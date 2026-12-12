@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
+public import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Languages.Probabilistic.ZeroCoin
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete `Game.IndistinguishableWithin` multi-session UC composition and sharpness
@@ -37,12 +36,14 @@ and `CslibFrontier.Crypto.Protocols.UC.MultiSession`) to explicit resource-index
    `composeMulti_concrete_to_emulates`):** equivalence with polynomial multi-session UC emulation,
    routed through the single-session bridge `emulatesDummyWithin_of_game`
    (`CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`).
-4. **Sharpness of the `m * ε` hybrid factor (`bernInitProto`, `falseInitProto`, `orMultiHybrid`,
-   `askOnceEnv`, `advantage_composeMulti_bernInit_eq`, `not_composeMulti_factor_lt`):** `m`
-   independent sessions of a `1`-party protocol sampling a `1 / 2 ^ L` trigger coin in `init` are
+4. **Sharpness of the `m * ε` hybrid factor (`bernInitProto`,
+   `advantage_composeMulti_bernInit_eq`, `not_composeMulti_factor_lt`):** `m` independent sessions
+   of a `1`-party protocol sampling a `1 / 2 ^ L` trigger coin in `init` are
    `1 / 2 ^ L`-indistinguishable in one session, yet any honest `orMultiHybrid m` polling all `m`
    sessions exhibits distinguishing advantage `1 - (1 - 1 / 2 ^ L) ^ m` against every (even
-   unbounded) simulator `S`, refuting every factor `c < m` in place of `m`.
+   unbounded) simulator `S`, refuting every factor `c < m` in place of `m`. The ideal protocol
+   `falseInitProto` and the caller hybrid `orMultiHybrid` are the shared OR-hybrid family of
+   `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`; the environment is `askOnceEnv`.
 
 ## Model and scope
 
@@ -58,9 +59,10 @@ execution path.
 * `Cslib.Crypto.Protocols.UC.ucMultiSimBound`,
   `Cslib.Crypto.Protocols.UC.ucSessionHopBound`: concrete multi-session simulator and single-hop
   environment call-budget formulas.
-* `Cslib.Crypto.Protocols.UC.bernInitProto`, `Cslib.Crypto.Protocols.UC.falseInitProto`,
-  `Cslib.Crypto.Protocols.UC.orMultiHybrid`: concrete `m`-session sharpness protocols and caller
-  hybrid, tested by the shared `1`-query environment `Cslib.Crypto.Protocols.UC.askOnceEnv`.
+* `Cslib.Crypto.Protocols.UC.bernInitProto`: concrete `m`-session sharpness protocol, an
+  instance of `coinOutputProto` from the shared OR-hybrid family in
+  `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`, tested by the shared `1`-query
+  environment `Cslib.Crypto.Protocols.UC.askOnceEnv`.
 
 ## Main results
 
@@ -431,72 +433,22 @@ theorem composeMulti_concrete_to_emulates {m n : ℕ}
 
 /-! ### 4. Tightness and sharpness of the `m * ε` multi-session hybrid factor -/
 
-private noncomputable def coinOutputProto {In NQ : Type} (coin : ProbComp Bool) :
-    Protocol 1 In Bool NQ Unit :=
-  fun _ _ =>
-    { State := Bool
-      init := coin
-      handle := fun q b => match q with
-        | .inl _ => pure (some b, b)
-        | .inr _ => pure ((), b) }
-
 /-- `1`-party protocol sampling a `1 / 2 ^ L` Bernoulli trigger bit at initialization and
 returning it on honest party input, for any party input type `In` and network query type `NQ`
 (both ignored). -/
 noncomputable def bernInitProto {In NQ : Type} (L : ℕ) : Protocol 1 In Bool NQ Unit :=
   coinOutputProto (ProbComp.sampleZeroCoin L)
 
-/-- Ideal reference protocol returning `false` on every honest party activation, for any party
-input type `In` and network query type `NQ` (both ignored). -/
-noncomputable def falseInitProto {In NQ : Type} : Protocol 1 In Bool NQ Unit :=
-  coinOutputProto (pure false)
-
-private def readSubSessionBit {m : ℕ} (j : Fin m) :
-    ProbOracleComp (multiPartySpec m 1 Unit Bool) Bool :=
-  (Option.getD · false) <$> ProbOracleComp.query (spec := multiPartySpec m 1 Unit Bool) ⟨j, 0, ()⟩
-
-/-- Multi-session hybrid calling party `0` of all `m` subroutine sessions in order and returning
-their Boolean OR. -/
-def orMultiHybrid (m : ℕ) : MultiHybridProtocol m 1 Unit Bool Unit Unit Unit Bool :=
-  fun _ _ =>
-    { State := Unit
-      init := pure ()
-      handle := fun q _ => match q with
-        | .inl _ => (fun b => (some b, ())) <$>
-            ((List.finRange m).foldlM
-              (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false)
-        | .inr _ => pure ((), ()) }
-
 /-- `bernInitProto L` uses `L` initialization coins and `0` calls per activation. -/
 theorem bernInitProto_isBounded {In NQ : Type} (L κ : ℕ) (C : Finset (Fin 1)) :
-    (bernInitProto (In := In) (NQ := NQ) L κ C).IsBounded L := by
-  refine ⟨?_, fun q b => by
-    rcases q with p | u <;> exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le L)⟩
-  exact ProbComp.isQueryBounded_sampleZeroCoin L
+    (bernInitProto (In := In) (NQ := NQ) L κ C).IsBounded L :=
+  coinOutputProto_isBounded (ProbComp.isQueryBounded_sampleZeroCoin L) κ C
 
-/-- `falseInitProto` makes `0` queries and draws `0` private coins. -/
-theorem falseInitProto_isBounded {In NQ : Type} (κ : ℕ) (C : Finset (Fin 1)) :
-    (falseInitProto (In := In) (NQ := NQ) κ C).IsBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure false 0, fun q b => by
-    rcases q with p | u <;> exact OracleComp.IsCostBounded.pure _ 0⟩
-
-/-- `orMultiHybrid m` makes at most `m` subroutine party queries per activation. -/
-theorem orMultiHybrid_isBounded (m κ : ℕ) (C : Finset (Fin 1)) :
-    (orMultiHybrid m κ C).IsBounded m := by
-  refine ⟨(OracleComp.IsCostBounded.pure () 0).mono (Nat.zero_le m), fun q _ => ?_⟩
-  rcases q with p | u
-  · dsimp only [orMultiHybrid, StateT.run]
-    have hread (j : Fin m) : OracleComp.IsQueryBounded (readSubSessionBit j) 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-    have hfold : OracleComp.IsQueryBounded
-        ((List.finRange m).foldlM
-          (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false)
-        ((List.finRange m).length * 1) :=
-      OracleComp.IsCostBounded.foldlM
-        (fun _ j => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hread j)) false _
-    rw [List.length_finRange, Nat.mul_one] at hfold
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hfold
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le m)
+private theorem eval_sampleZeroCoin_true_toNNReal (L : ℕ) :
+    ((ProbComp.sampleZeroCoin L).eval true).toNNReal = (1 : ℝ≥0) / 2 ^ L := by
+  have h := ProbComp.eval_sampleZeroCoin_true L
+  ennreal_to_nnreal at h
+  exact h
 
 /-- **Single-session upper bound (`≤ 1 / 2 ^ L`)**: `bernInitProto L` and `falseInitProto` are
 indistinguishable against every `dummyAdversary` environment (regardless of call count) with error
@@ -507,106 +459,9 @@ theorem bernInitProto_dummy_indistinguishableWithin {In NQ : Type} (L : ℕ) :
       (ucGame (falseInitProto (In := In) (NQ := NQ)) (dummyAdversary 1 _ _))
       ucWithinCalls
       (fun _ _ => (1 : ℝ≥0) / 2 ^ L) := by
-  intro κ _ test _
-  simp only [ucDummyGame, ucGame, exec_dummyAdversary]
-  rw [SSP.eval_run_eq_runWith, SSP.eval_run_eq_runWith]
-  change Game.advantage
-      ((ProbComp.sampleZeroCoin L).eval.bind fun s =>
-        (ProbOracleComp.runWith
-          (fun q st => Machine.closeEval
-            (((corruptRouter test.corrupted
-              (coinOutputProto (In := In) (NQ := NQ) (ProbComp.sampleZeroCoin L) κ
-                test.corrupted)).handle
-              q).run st))
-          (test.env κ test.aux) s).map Prod.fst)
-      ((PMF.pure false).bind fun s =>
-        (ProbOracleComp.runWith
-          (fun q st => Machine.closeEval
-            (((corruptRouter test.corrupted
-              (coinOutputProto (In := In) (NQ := NQ) (pure false) κ test.corrupted)).handle
-              q).run st))
-          (test.env κ test.aux) s).map Prod.fst) ≤
-      (1 : ℝ≥0) / 2 ^ L
-  have hclose : CloseTo (ProbComp.sampleZeroCoin L).eval (PMF.pure false)
-      (((1 : ℝ≥0) / 2 ^ L : ℝ≥0) : ℝ≥0∞) := by
-    simpa only [ENNReal.coe_div (pow_ne_zero L two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-      ENNReal.coe_ofNat] using ProbComp.closeTo_eval_sampleZeroCoin_pure_false L
-  exact Game.advantage_bind_le_of_closeTo hclose _
-
-private theorem closeEval_runFrom_foldlM_sessionRouter {m : ℕ}
-    (coin : ProbComp Bool) (κ : ℕ) (l : List (Fin m)) (acc : Bool) (s : Fin m → Bool) :
-    Machine.closeEval
-        ((sessionRouter (∅ : Finset (Fin 1)) fun _ =>
-            coinOutputProto (In := Unit) (NQ := Unit) coin κ ∅).runFrom
-          (liftMultiParty (NQ := RoutedNetQ 1 Unit Unit) (NR := RoutedNetR Bool Unit)
-            (l.foldlM (fun a j => (fun b => a || b) <$> readSubSessionBit j) acc))
-          s) =
-      PMF.pure (acc || l.any (fun j => s j), s) := by
-  induction l generalizing acc with
-  | nil => simp only [List.foldlM_nil, liftMultiParty_pure, List.any_nil, Bool.or_false]; rfl
-  | cons j js ih =>
-    rw [List.foldlM_cons, readSubSessionBit]
-    erw [Functor.map_map, map_eq_bind_pure_comp, bind_assoc]
-    have hstep :
-        Machine.closeEval
-          (((corruptRouter (∅ : Finset (Fin 1))
-            (coinOutputProto (In := Unit) (NQ := Unit) coin κ ∅)).handle
-            (.inl ((0 : Fin 1), ()))).run (s j)) =
-          PMF.pure (some (s j), s j) := by
-      rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty _)]
-      exact Machine.closeEval_pure (some (s j), s j)
-    refine (closeEval_runFrom_sessionRouter_liftMultiParty_query_pure (∅ : Finset (Fin 1))
-      (fun _ => coinOutputProto coin κ ∅) ⟨j, 0, ()⟩ s (some (s j)) (s j) _ hstep).trans ?_
-    simp only [Function.comp_apply, Option.getD_some, pure_bind]
-    erw [Function.update_eq_self]
-    rw [ih (acc || s j), List.any_cons, Bool.or_assoc]
-
-private theorem eval_exec_composeMulti_orMultiHybrid (m : ℕ) (coin : ProbComp Bool)
-    (S : ExecAdversary 1 Unit Bool
-      (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
-      (Unit ⊕ RoutedNetR Bool Unit)
-      (RoutedNetQ 1 Unit (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit)))
-      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
-    (κ : ℕ) :
-    (exec (composeMulti (orMultiHybrid m) (coinOutputProto coin)) S ∅ askOnceEnv κ []).eval =
-      (PMF.piFin fun _ : Fin m => coin.eval).map fun s => decide (∃ j : Fin m, s j = true) := by
-  rw [eval_exec_askOnceEnv_eq_dummy]
-  change (exec (composeFamily (orMultiHybrid m) fun _ => coinOutputProto coin)
-      (dummyAdversary 1 _ _) ∅ askOnceEnv κ []).eval = _
-  rw [exec_composeFamily_dummy]
-  have habs_prog :
-      absorbMultiHybrid ∅ (orMultiHybrid m) askOnceEnv κ [] =
-        liftMultiParty (NQ := RoutedNetQ 1 Unit Unit) (NR := RoutedNetR Bool Unit)
-          ((List.finRange m).foldlM
-            (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := by
-    dsimp only [absorbMultiHybrid, pkgAbsorbHetMultiHybrid, Machine.link, askOnceEnv]
-    change (ProbOracleComp.sample (pure () : ProbComp Unit) >>= fun s : Unit =>
-      Prod.fst <$> (routeCorrupt (∅ : Finset (Fin 1))
-        (multiHybridWrap (orMultiHybrid m κ ∅))).runFrom
-          ((fun o : Option Bool => o.getD false) <$>
-            ProbOracleComp.query
-              (spec := execSpec 1 Unit Bool _ _) (Sum.inl ((0 : Fin 1), ())))
-          s) = _
-    uc_norm [routeCorrupt_handle_inl, Finset.notMem_empty, ↓reduceIte]
-    erw [multiHybridWrap_handle_inl]
-    have hstep : ((orMultiHybrid m κ ∅).handle (.inl ((0 : Fin 1), ()))).run () =
-        (fun b : Bool => (some b, ())) <$>
-          ((List.finRange m).foldlM
-            (fun acc j => (fun b => acc || b) <$> readSubSessionBit j) false) := rfl
-    erw [hstep, liftMultiParty, liftHetMultiParty_map]
-    uc_norm [Option.getD_some]
-  rw [habs_prog, Machine.eval_run_eq_bind_closeEval]
-  have hinit :
-      (sessionRouter (∅ : Finset (Fin 1)) fun _ =>
-          coinOutputProto (In := Unit) (NQ := Unit) coin κ ∅).init.eval =
-        PMF.piFin fun _ : Fin m => coin.eval := by
-    change ProbComp.eval (OracleComp.pi fun _ : Fin m => coin) = _
-    exact ProbComp.eval_pi_eq_piFin _
-  rw [hinit, ← PMF.bind_pure_comp]
-  refine congrArg (PMF.piFin fun _ : Fin m => coin.eval).bind (funext fun s : Fin m → Bool => ?_)
-  have hany : (List.finRange m).any (fun j => s j) = decide (∃ j : Fin m, s j = true) :=
-    Bool.eq_iff_iff.mpr (by simp [List.any_eq_true, List.mem_finRange])
-  uc_norm [closeEval_runFrom_foldlM_sessionRouter, Bool.false_or, hany]
+  have h := coinOutputProto_dummy_indistinguishableWithin (In := In) (NQ := NQ)
+    (ProbComp.sampleZeroCoin L)
+  simpa only [bernInitProto, eval_sampleZeroCoin_true_toNNReal L] using h
 
 /-- **Exact multi-session lower bound (`= 1 - (1 - 1 / 2 ^ L) ^ m`)**: against ANY (possibly
 computationally and call-unbounded) simulator `S`, `askOnceEnv` distinguishes
@@ -625,45 +480,9 @@ theorem advantage_composeMulti_bernInit_eq (m L : ℕ)
           ⟨∅, askOnceEnv, []⟩ κ)
         (ucGame (composeMulti (orMultiHybrid m) falseInitProto) S ⟨∅, askOnceEnv, []⟩ κ) =
       1 - (1 - (1 : ℝ≥0) / 2 ^ L) ^ m := by
-  have hreal :
-      ucDummyGame (composeMulti (orMultiHybrid m) (bernInitProto (NQ := Unit) L))
-          ⟨∅, askOnceEnv, []⟩ κ =
-        (PMF.piFin fun _ : Fin m => (ProbComp.sampleZeroCoin L).eval).map
-          fun s => decide (∃ j : Fin m, s j = true) :=
-    eval_exec_composeMulti_orMultiHybrid m (ProbComp.sampleZeroCoin L) (dummyAdversary 1 _ _) κ
-  have hideal :
-      ucGame (composeMulti (orMultiHybrid m) falseInitProto) S ⟨∅, askOnceEnv, []⟩ κ =
-        PMF.pure false := by
-    rw [ucGame, falseInitProto, eval_exec_composeMulti_orMultiHybrid m (pure false) S κ]
-    have hconst : (PMF.piFin fun _ : Fin m => PMF.pure false) = PMF.pure fun _ => false := by
-      ext f
-      rw [PMF.piFin_apply, PMF.pure_apply]
-      split_ifs with hf
-      · subst hf; simp [PMF.pure_apply]
-      · obtain ⟨j, hj⟩ := Function.ne_iff.mp hf
-        exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp [PMF.pure_apply, hj])
-    rw [ProbComp.eval_pure, hconst, PMF.pure_map]
-    simp
-  have hfalse :
-      (ucDummyGame (composeMulti (orMultiHybrid m) (bernInitProto (NQ := Unit) L))
-          ⟨∅, askOnceEnv, []⟩ κ)
-        false = (((1 - (1 : ℝ≥0) / 2 ^ L) ^ m : ℝ≥0) : ℝ≥0∞) := by
-    rw [hreal, PMF.map_apply]
-    refine (tsum_eq_single (fun _ : Fin m => false) ?_).trans ?_
-    · intro s hs
-      have hex : ∃ j : Fin m, s j = true := by
-        by_contra hnone
-        push Not at hnone
-        exact hs (funext fun j => Bool.eq_false_iff.mpr (hnone j))
-      simp [hex]
-    · have hcond : (false = decide (∃ j : Fin m, (fun _ : Fin m => false) j = true)) = True :=
-        eq_true (by simp)
-      rw [hcond, ite_true, PMF.piFin_apply]
-      rw [Finset.prod_congr rfl (fun _ _ => ProbComp.eval_sampleZeroCoin_false L),
-        Finset.prod_const, Finset.card_fin, ENNReal.coe_pow]
-  rw [hideal, Game.advantage_pure_false,
-    eq_tsub_of_add_eq (Game.succProbability_add_failProbability _), Game.failProbability, hfalse,
-    ENNReal.toNNReal_coe]
+  simpa only [composeMulti, bernInitProto, eval_sampleZeroCoin_true_toNNReal L,
+    Finset.prod_const, Finset.card_fin] using
+    advantage_composeFamily_coinOutput_eq (fun _ : Fin m => ProbComp.sampleZeroCoin L) S κ
 
 /-- **Sharpness of the `m * ε` hybrid factor**: for every `m : ℕ` and every factor `c < m`
 (which implies `1 ≤ m`), there exists a coin parameter `L : ℕ` where single-session

@@ -175,16 +175,20 @@ private lemma map_histAnswer_eq_answer (q : PermQuery (R × C)) (h : Hist R C) :
       RandomPermutation.answer q (Hist.toCache h) := by
   cases q with
   | forward x =>
-    simp only [histAnswer, RandomPermutation.answer]
-    cases (Hist.toCache h).lookup x with
-    | some y => simp
+    cases hq : (Hist.toCache h).lookup x with
+    | some y =>
+      simp [histAnswer, hq, RandomPermutation.answer_forward_of_some hq]
     | none =>
+      rw [RandomPermutation.answer_forward_of_none hq]
+      simp only [histAnswer, hq]
       split_ifs <;> simp [PMF.map_comp, Function.comp_def, Hist.toCache]
   | inverse y =>
-    simp only [histAnswer, RandomPermutation.answer]
-    cases invLookup (Hist.toCache h) y with
-    | some x => simp
+    cases hq : invLookup (Hist.toCache h) y with
+    | some x =>
+      simp [histAnswer, hq, RandomPermutation.answer_inverse_of_some hq]
     | none =>
+      rw [RandomPermutation.answer_inverse_of_none hq]
+      simp only [histAnswer, hq]
       split_ifs <;> simp [PMF.map_comp, Function.comp_def, Hist.toCache]
 
 private lemma run_interpret_histAnswer_complete {β : Type}

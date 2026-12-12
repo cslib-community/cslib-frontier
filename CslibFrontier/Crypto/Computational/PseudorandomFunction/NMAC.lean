@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
-import CslibFrontier.Crypto.Primitives.UHF.Cascade
+public import CslibFrontier.Crypto.Primitives.UHF.Cascade
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -31,8 +31,8 @@ whole blocks. Both games answer malformed words with the empty word.
 
 * `Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable`: the zero-padding word model
   of Theorem 6.7 against uniform strict oracle-PPT tests.
-* `Cslib.Crypto.PRF.advantage_nmac_le`: the pointwise bound (6.20) with the exact
-  digest-collision pair count.
+* `Cslib.Crypto.PRF.advantage_nmac_le`: the uniform concrete bound (6.20) with the exact
+  digest-collision pair count and explicit outer and inner reductions.
 -/
 
 public section
@@ -123,63 +123,56 @@ theorem PseudorandomFunctionOver.nmac_indistinguishable
         (fun key hashKey msg hk hh _ =>
           hk ▸ (hF.length_eq key _ (hk.symm ▸ hDigestWidth hashKey msg hh)).le) A
 
-/-- The pointwise word-model bound (6.20) of [BonehShoup2023], v0.6, §6.5.1.2, printed p. 234,
-with the exact digest-collision pair count. The cascade digest fits in one base-PRF block.
-Both wrappers are strict oracle PPT and make at most `Q` queries at level `n`. The outer
-wrapper forwards padded digests under a sampled cascade key. The inner wrapper uses the
-ideal query collector when a delimiter is needed. At positive width, if the query cap exceeds
-the alphabet size, the birthday term already bounds advantage by one. The choice of inner
-program may depend on `n`. -/
+/-- The uniform concrete word-model bound (6.20) of [BonehShoup2023], v0.6, §6.5.1.2, printed
+p. 234, with the exact digest-collision pair count. The cascade digest fits in one base-PRF
+block. Both wrappers are explicit uniform programs across all security parameters, certified as
+strict oracle PPT and `Q n`-query bounded by `PRF.isOraclePPT_hashThenPRFWordReduction`,
+`PRF.isQueryBounded_hashThenPRFWordReduction`, `UHF.isOraclePPT_cascadeMultiQueryReduction`, and
+`UHF.isQueryBounded_cascadeMultiQueryReduction`. The outer wrapper forwards padded digests under
+a sampled cascade key, and the inner wrapper applies `UHF.cascadeMultiQueryReduction` to the
+ideal query collector, incurring the fair-coin dyadic sampling factor
+`dyadicSize (ℓ n + 1) * dyadicSize (Q n)` (at most `4 * (ℓ n + 1) * Q n` for positive caps).
+At positive width, if the query cap exceeds the alphabet size, the birthday term already bounds
+advantage by one. -/
 theorem PRF.advantage_nmac_le
-    {width ℓ : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
-    (hWidth : ComputableInPolyTime width encUnary encUnary)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    {width ℓ Q : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
     (hLen : ∀ key block, block.length = width key.length → (F key block).length = key.length)
-    (hEval : ComputableInPolyTime (fun p => F p.1 p.2) (encProd encBits encBits) encBits)
-    {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) (n Q : ℕ)
-    (hQ : (A n []).IsQueryBounded Q) (hFits : n ≤ width n) :
+    (A : OracleDistinguisher) (n : ℕ)
+    (hQ : (A n []).IsQueryBounded (Q n)) (hFits : n ≤ width n) :
     let valid := PRF.boundedBlockWordValid width ℓ
     let outer := PRF.hashThenPRFWordReduction id id valid (PRF.nmacDigest width F) A
-    IsOraclePPT encBool outer ∧ (outer n []).IsQueryBounded Q ∧
-    ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧ (inner n []).IsQueryBounded Q ∧
-      Game.advantage
-          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (PRF.nmacDigest width F) F A n))
-          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst) ≤
-        Game.advantage (ProbComp.eval (prfRealGame width F outer n))
-            (ProbComp.eval (prfIdealGame width id outer n)) +
-          ((Q * (ℓ n + 1) : ℕ) * Game.advantage (ProbComp.eval (prfRealGame width F inner n))
-            (ProbComp.eval (prfIdealGame width id inner n)) + Q.choose 2 / (2 : ℝ≥0) ^ n) := by
-  intro valid outer
-  let guess := fun p : ℕ × ℕ => PRF.hashThenPRFWordIdealQueries id valid A (p.1, [])
-  have hValid := PRF.computableInPolyTime_boundedBlockWordValid hWidth hℓ
-  have hOuterPPT : IsOraclePPT encBool outer :=
-    PRF.isOraclePPT_hashThenPRFWordReduction (keyLen := id) (outLen := id) (valid := valid)
-      (H := PRF.nmacDigest width F) .id' .id' hValid
-      (PRF.computableInPolyTime_nmacDigest hWidth hLen hEval) hA
-  refine ⟨hOuterPPT, PRF.isQueryBounded_hashThenPRFWordReduction id id valid _ hQ, ?_⟩
-  by_cases hLarge : 0 < width n ∧ 2 ^ width n < Q
-  · refine ⟨fun _ _ => pure false, (ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn,
-      .pure _ _, (Game.advantage_le_one _ _).trans ?_⟩
+    let inner := UHF.cascadeMultiQueryReduction width ℓ Q valid F
+      (fun p => PRF.hashThenPRFWordIdealQueries id valid A (p.1, []))
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (PRF.nmacDigest width F) F A n))
+        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst) ≤
+      Game.advantage (ProbComp.eval (prfRealGame width F outer n))
+          (ProbComp.eval (prfIdealGame width id outer n)) +
+        ((dyadicSize (ℓ n + 1) * dyadicSize (Q n) : ℕ) *
+            Game.advantage (ProbComp.eval (prfRealGame width F inner n))
+              (ProbComp.eval (prfIdealGame width id inner n)) +
+          (Q n).choose 2 / (2 : ℝ≥0) ^ n) := by
+  intro valid outer inner
+  by_cases hLarge : 0 < width n ∧ 2 ^ width n < Q n
+  · refine (Game.advantage_le_one _ _).trans ?_
     have hAlphabet : 2 ≤ 2 ^ width n := by
       simpa only [pow_one] using Nat.pow_le_pow_right (by decide : 0 < 2) hLarge.1
-    have hChoose : Q ≤ Q.choose 2 := by
+    have hChoose : Q n ≤ (Q n).choose 2 := by
       rw [Nat.choose_two_right, Nat.le_div_iff_mul_le (by decide)]
       exact Nat.mul_le_mul_left _ (by omega)
-    have hCount : (2 : ℕ) ^ n ≤ Q.choose 2 :=
+    have hCount : (2 : ℕ) ^ n ≤ (Q n).choose 2 :=
       (Nat.pow_le_pow_right (by decide) hFits).trans (hLarge.2.le.trans hChoose)
-    have hBirthday : (1 : ℝ≥0) ≤ Q.choose 2 / (2 : ℝ≥0) ^ n := by
+    have hBirthday : (1 : ℝ≥0) ≤ (Q n).choose 2 / (2 : ℝ≥0) ^ n := by
       rw [le_div_iff₀ (by positivity), one_mul]
       exact_mod_cast hCount
     exact (hBirthday.trans le_add_self).trans le_add_self
-  have _ := PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := valid) (outLen := id) .id' hValid hA
-  have hBound := UHF.succProbability_multiQueryGame_cascade_le_pointwise
-    (valid := valid) guess n (ℓ n) Q hWidth hValid hLen hEval (by realize_ppt [guess])
+  have hCollision := UHF.succProbability_multiQueryGame_cascade_le
+    (width := width) (ℓ := ℓ) (Q := Q) (valid := valid) (family := F)
+    (fun p => PRF.hashThenPRFWordIdealQueries id valid A (p.1, [])) n hLen
     (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
     (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).2)
-    (fun hw _ => Nat.le_of_not_gt (fun hq => hLarge ⟨hw, hq⟩))
+    (fun hw _ => Nat.le_of_not_gt fun hq => hLarge ⟨hw, hq⟩)
     (fun _ => PRF.length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)
-  obtain ⟨inner, hppt, hQuery, hCollision⟩ := hBound
-  refine ⟨inner, hppt, hQuery, ?_⟩
   have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
     PRF.length_nmacDigest hLen (hk.trans_le hFits) msg
   refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) valid
@@ -187,7 +180,7 @@ theorem PRF.advantage_nmac_le
     (fun key msg hk _ => hDigestWidth key msg hk)
     (fun key hashKey msg hk hh _ =>
       hk ▸ (hLen key _ (hk.symm ▸ hDigestWidth hashKey msg hh)).le) A).trans ?_
-  rw [multiQueryGame_nmacDigest hLen ℓ guess n hFits]
+  rw [multiQueryGame_nmacDigest hLen ℓ _ n hFits]
   exact add_le_add le_rfl hCollision
 
 end Cslib.Crypto

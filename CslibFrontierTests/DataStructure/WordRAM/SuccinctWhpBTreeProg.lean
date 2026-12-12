@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Descend
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
@@ -462,5 +464,46 @@ theorem two_slice_insert_concrete :
     hrep1 (Or.inl ⟨rfl, rfl⟩) hmax (by decide) (by decide)
 
 end ConcreteTwoSliceInsert
+
+/-! ## 4. Ordinary-import checks for `DescendLoopLayoutPre` and `DescendLoopGenPre` -/
+
+private example (w q cur fuel : ℕ) (r : BTreeSliceRef) (s : Memory.State)
+    (h : DescendLoopLayoutPre w (((r, q), cur), fuel + 1) s) :
+    DescendLoopLayoutPre w (((r, q), cur), 0) s ∧
+      ∃ B sl isRoot lo hi mf T,
+        r.Valid B w ∧ r.MemRep B.nSlice sl s.mem ∧ T.rootIdx = cur ∧
+        lo ≤ q ∧ q ≤ hi ∧ hi < 2 ^ r.fpBits ∧
+        ValidSubtree isRoot r.fpBits r.wValLane r.tMin sl.alloc sl.nodes lo hi mf T :=
+  ⟨descendLoopLayoutPre_zero w (r, q) cur s, descendLoopLayoutPre_succ_exists h⟩
+
+private example {w q cur fuel : ℕ} {cp : WhpCoreParams} {base sIdx : ℕ} {s : Memory.State}
+    (h1 : WhpLargeEnvGen w cp base) (h2 : sIdx < 3 * wpM cp)
+    (h3 : DescendLoopLayoutPre w (((whpBTreeSliceRef cp base sIdx, q), cur), fuel) s) :
+    DescendLoopGenPre w (((((cp, base), sIdx), q), cur), fuel) s ∧
+      (WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp) :=
+  let hgen : DescendLoopGenPre w (((((cp, base), sIdx), q), cur), fuel) s := ⟨h1, h2, h3⟩
+  ⟨hgen, hgen.1, hgen.2.1⟩
+
+private example :
+    (∀ (cp : WhpCoreParams) (base sIdx q newVal : ℕ),
+      (do
+        btreeUpdateGenProg ((((cp, base), sIdx), q), newVal)
+        pure ()) =
+      (do
+        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
+        btreeUpdateLayoutProg ((r, q), newVal)
+        pure ())) ∧
+    RealizesBounded .exact
+      (fun d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ => do
+        btreeUpdateGenProg d
+        pure ())
+      (encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
+      (encode (α := Unit))
+      BTreeModGenPre
+      (fun _ _ => 0) := by
+  refine ⟨fun cp base sIdx q newVal => ?_, ?_⟩
+  · rw [btreeUpdateGenProg_eq, bind_assoc]
+  · realize [realizesBounded_btreeUpdateGen]
+    exact h
 
 end CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBTreeProg

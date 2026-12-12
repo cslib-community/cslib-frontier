@@ -24,8 +24,10 @@ import Mathlib.Tactic.Ring
 allowed **only by `2`** (and positive scalar multiplication is eliminated in favor of addition)
 yields a proof system `CP₂` (`Cslib.Logic.PL.CuttingPlanesDiv2`) that polynomially simulates full
 cutting planes (`Cslib.Logic.PL.CuttingPlanes`) in total binary bit-size (`O(B⁵)` lines and
-bit-size; in line count alone, simulating a line of weight `W` incurs logarithmic `O(log W)`
-overhead, so unrestricted doubly-exponential weights can blow up line count exponentially).
+bit-size; in line count alone, simulating a line of support `≤ n` and weight `≤ W` takes at most
+`divStepBound n W` lines (`2 * n * (Nat.log 2 (W + 1) + 2)` plus
+`(Nat.log 2 ((n + 1) * W + 1) + 1) * (3 * Nat.log 2 (W + 1) + 7) + 6`), so unrestricted
+doubly-exponential weights can blow up line count exponentially).
 
 ## Proof outline
 
@@ -49,9 +51,10 @@ overhead, so unrestricted doubly-exponential weights can blow up line count expo
    is already a `CP` proof with identical lines and bit-size).
 4. **Direct bit-size simulation of resolution and `PHP^m_n` separation:** Cook–Coullard–Turán's
    resolution step uses only literal axioms, additions, and division by `2`, so resolution
-   simulates directly into `CP₂` (and `CP`) with coefficients in `{-2, -1, 0, 1, 2}` and
-   weight at most `4 * w + 2`; combined with `refutableInBitSize_pigeonhole`, `CP₂` refutes
-   `PHP^{n+1}_n` in polynomial bit-size and is exponentially stronger than resolution.
+   simulates directly into `CP₂` (and `CP`) with line `maxWeight ≤ 4 * w + 2` and support at
+   most `2 * w` (`IsProof.cuttingPlanesDiv2_weight`); combined with
+   `refutableInBitSize_pigeonhole`, `CP₂` refutes `PHP^{n+1}_n` in polynomial bit-size and is
+   exponentially stronger than resolution.
 
 ## Main definitions
 
@@ -412,7 +415,7 @@ private theorem extends_zero_pos_to_contra {M : ℕ} {S : Finset V} (h : IsProof
       have hI₀S : I₀.coeff.support ⊆ S := by simp [I₀]
       have hstep := Extends.divTwo h (fun _ => dvd_zero _) hmem hI₀M hI₀S
       have hdiv_eq : I₀.div 2 = ⟨0, (((b + 1) / 2 : ℕ) : ℤ)⟩ := by
-        refine div_eq_of Nat.two_pos (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
+        refine div_eq_of (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
       rw [hdiv_eq] at hstep
       have hlt : (b + 1) / 2 < b := by omega
       have hge1 : 1 ≤ (b + 1) / 2 := by omega
@@ -439,7 +442,7 @@ private theorem extends_zero_neg_to_neg_contra {M : ℕ} {S : Finset V} (h : IsP
       have hI₀S : I₀.coeff.support ⊆ S := by simp [I₀]
       have hstep := Extends.divTwo h (fun _ => dvd_zero _) hmem hI₀M hI₀S
       have hdiv_eq : I₀.div 2 = ⟨0, -((t / 2 : ℕ) : ℤ)⟩ := by
-        refine div_eq_of Nat.two_pos (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
+        refine div_eq_of (by simp [I₀]) ?_ ?_ <;> (simp only [I₀]; omega)
       rw [hdiv_eq] at hstep
       have hlt : t / 2 < t := by omega
       have hge1 : 1 ≤ t / 2 := by omega

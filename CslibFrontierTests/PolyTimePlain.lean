@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Tactic.Negligible
@@ -239,6 +240,34 @@ example : powMod 1 7 0 = 0 := by decide +kernel
 example : powMod 13 7 5 = 11 := by decide +kernel
 
 end CslibFrontierTests.PowModPlain
+
+namespace CslibFrontierTests.BinaryGcdPlain
+
+open Turing.MultiTapeTM BinaryGcd
+
+-- Concrete `ModInvState` equality/disequality, `Inhabited`, step progression, and fixed point.
+example :
+    modInvStep 11 (modInvInit 3 11) = ⟨3, 2, 1, 8⟩ ∧
+    (modInvStep 11)^[2] (modInvInit 3 11) = ⟨2, 1, 8, 4⟩ ∧
+    (modInvStep 11)^[3] (modInvInit 3 11) = ⟨1, 0, 4, 0⟩ ∧
+    modInvStep 11 ⟨1, 0, 4, 0⟩ = ⟨1, 0, 4, 0⟩ ∧
+    modInvStep 11 (modInvInit 3 11) ≠ modInvInit 3 11 ∧
+    (⟨3, 2, 1, 8⟩ : ModInvState) ≠ ⟨3, 2, 8, 1⟩ ∧
+    (default : ModInvState) = modInvInit 0 0 := by
+  decide
+
+-- Executable `modInv` values: coprime inverse, non-coprime gcd witness, and degenerate moduli.
+example :
+    modInv 3 11 = 4 ∧
+    3 * modInv 3 11 % 11 = 1 ∧
+    modInv 6 15 = 13 ∧
+    6 * modInv 6 15 % 15 = Nat.gcd 15 6 ∧
+    modInv 5 1 = 0 ∧
+    modInv 5 0 = 0 := by
+  unfold modInv
+  decide
+
+end CslibFrontierTests.BinaryGcdPlain
 
 namespace CslibFrontierTests.PolyTimePlainPrimitives
 

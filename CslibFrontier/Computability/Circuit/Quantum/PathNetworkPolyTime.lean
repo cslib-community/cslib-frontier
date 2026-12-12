@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.LastOccurrence
 import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
@@ -39,6 +40,9 @@ numbers, a constant list.
 public section
 
 namespace Cslib.Quantum.PathNetwork
+
+open GateCode (qubits)
+open List (lastOcc)
 
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Circuits.Frontier ExplicitTensorNetwork
 
@@ -95,13 +99,7 @@ end Data
 attribute [local fun_prop] computableInPolyTime_qubits_getD computableInPolyTime_occurrences
   computableInPolyTime_base
 
-theorem computableInPolyTime_lastOcc {qs : α → List ℕ} {j p : α → ℕ}
-    (hqs : ComputableInPolyTime qs inp (encList encUnary))
-    (hj : ComputableInPolyTime j inp encUnary) (hp : ComputableInPolyTime p inp encUnary) :
-    ComputableInPolyTime (fun a => lastOcc (qs a) (j a) (p a)) inp (encSilentOption encUnary) := by
-  polytime [lastOcc]
-
-attribute [local fun_prop] computableInPolyTime_lastOcc
+attribute [local fun_prop] List.computableInPolyTime_lastOcc
 
 /-! ### Vertices -/
 

@@ -62,9 +62,11 @@ and Jukna [Jukna2012]:
    `NOF.PublicCoin.two_mul_lt_four_pow_mul_of_ecomplexityFun_gip_le` yields:
    - Deterministic (`bns_obliviousBP_timeSpace_tradeoff`, and on canonical oblivious
      `BranchingProgram` via `ObliviousBP.ofBranchingProgram` in
-     `bns_branchingProgram_timeSpace_tradeoff`):
+     `bns_branchingProgram_timeSpace_tradeoff`), whenever `8 * d ≤ n / 2` and
+     `2 * bw ≤ n - n / 2`:
      `2 * m ≤ 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W)`.
-   - `1 / 3`-error randomized (`bns_randomizedObliviousBP_timeSpace_tradeoff`):
+   - `1 / 3`-error randomized (`bns_randomizedObliviousBP_timeSpace_tradeoff`), whenever
+     `8 * d ≤ n / 2` and `2 * bw ≤ n - n / 2`:
      `2 * m < 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W + 2)`.
    In particular, constant-pass (`T ≤ r * n`) randomized oblivious BPs require exponential width
    `W ≥ 2 ^ Ω(n / (r ^ 3 * 4 ^ r * log n))`, and polynomial width `W ≤ n ^ c` forces superlinear
@@ -1475,84 +1477,75 @@ private theorem exists_bns_schedule_gip_embedding {n T : ℕ} (var : Fin T → F
 on `labeledGIPSlice n`: for any deterministic `ObliviousBP (Fin n) Bool W T` (`1 ≤ W`) computing
 `labeledGIPSlice n`, setting `d := max 1 (2 * T / (n / 2))`, `bw := labeledGIPBitWidth n`, and
 `m := min ((n / 2) / (4 * d * (d + 1))) ((n - n / 2 - 2 * bw) / ((d + 1) * bw))`, whenever
-`8 * d ≤ n / 2` we have `2 * m ≤ 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W)`. -/
+`8 * d ≤ n / 2` and the two control-header fields fit (`2 * bw ≤ n - n / 2`) we have
+`2 * m ≤ 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W)`. -/
 theorem bns_obliviousBP_timeSpace_tradeoff {n W T : ℕ} (hW : 1 ≤ W)
     (P : ObliviousBP (Fin n) Bool W T)
     (hP : ∀ x : BitString n, P.eval x = labeledGIPSlice n x)
-    (hD : 8 * max 1 (2 * T / (n / 2)) ≤ n / 2) :
+    (hD : 8 * max 1 (2 * T / (n / 2)) ≤ n / 2)
+    (hfit_bw : 2 * labeledGIPBitWidth n ≤ n - n / 2) :
     let d := max 1 (2 * T / (n / 2))
     let bw := labeledGIPBitWidth n
     let m := min ((n / 2) / (4 * d * (d + 1))) ((n - n / 2 - 2 * bw) / ((d + 1) * bw))
     2 * m ≤ 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W) := by
   intro d bw m
-  by_cases hfit_bw : 2 * bw ≤ n - n / 2
-  · obtain ⟨q, cut, owner, X', β, z, hq_le, hcut0, hcut_last, hcut_mono, hdisj', havoid, hz⟩ :=
-      exists_bns_schedule_gip_embedding P.var hD hfit_bw
-    have hcomp := exists_nof_protocol_of_obliviousBP hW hdisj' β z cut hcut0 hcut_last hcut_mono
-      owner P havoid
-    have heq : (fun y : Fin (d + 1) → BitString m => P.eval (embedPartyBlocks X' β z y)) =
-        NOF.gip := funext fun y => (hP _).trans (hz y)
-    rw [heq] at hcomp
-    have hbns := NOF.Protocol.two_mul_le_four_pow_mul_of_ecomplexityFun_gip_le hcomp
-    rw [Fintype.card_fin] at hbns
-    exact hbns.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hq_le))
-  · have hm0 : m = 0 := by
-      have : n - n / 2 - 2 * bw = 0 := by omega
-      dsimp only [m]
-      rw [this, Nat.zero_div]
-      exact Nat.min_eq_right (Nat.zero_le _)
-    rw [hm0, mul_zero]; exact Nat.zero_le _
+  obtain ⟨q, cut, owner, X', β, z, hq_le, hcut0, hcut_last, hcut_mono, hdisj', havoid, hz⟩ :=
+    exists_bns_schedule_gip_embedding P.var hD hfit_bw
+  have hcomp := exists_nof_protocol_of_obliviousBP hW hdisj' β z cut hcut0 hcut_last hcut_mono
+    owner P havoid
+  have heq : (fun y : Fin (d + 1) → BitString m => P.eval (embedPartyBlocks X' β z y)) =
+      NOF.gip := funext fun y => (hP _).trans (hz y)
+  rw [heq] at hcomp
+  have hbns := NOF.Protocol.two_mul_le_four_pow_mul_of_ecomplexityFun_gip_le hcomp
+  rw [Fintype.card_fin] at hbns
+  exact hbns.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hq_le))
 
 /-- **Babai–Nisan–Szegedy (1992) time–space tradeoff for canonical oblivious `BranchingProgram`**
 on `labeledGIPSlice n`: any `P : BranchingProgram (Fin n) Bool` satisfying `P.RunsInTime T` and
 `P.IsOblivious T` and computing `labeledGIPSlice n` obeys
-`2 * m ≤ 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 P.size)`. -/
+`2 * m ≤ 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 P.size)` whenever `8 * d ≤ n / 2` and
+`2 * bw ≤ n - n / 2`. -/
 theorem bns_branchingProgram_timeSpace_tradeoff {n T : ℕ}
     (P : BranchingProgram (Fin n) Bool) (hrun : P.RunsInTime T) (hobl : P.IsOblivious T)
     (hP : ∀ x : BitString n, P.eval x = labeledGIPSlice n x)
-    (hD : 8 * max 1 (2 * T / (n / 2)) ≤ n / 2) :
+    (hD : 8 * max 1 (2 * T / (n / 2)) ≤ n / 2)
+    (hfit_bw : 2 * labeledGIPBitWidth n ≤ n - n / 2) :
     let d := max 1 (2 * T / (n / 2))
     let bw := labeledGIPBitWidth n
     let m := min ((n / 2) / (4 * d * (d + 1))) ((n - n / 2 - 2 * bw) / ((d + 1) * bw))
     2 * m ≤ 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 P.size) :=
   bns_obliviousBP_timeSpace_tradeoff (Fin.pos P.start)
     (ObliviousBP.ofBranchingProgram P T hobl)
-    (fun x => (ObliviousBP.eval_ofBranchingProgram P T hrun hobl x).trans (hP x)) hD
+    (fun x => (ObliviousBP.eval_ofBranchingProgram P T hrun hobl x).trans (hP x)) hD hfit_bw
 
 /-- **Babai–Nisan–Szegedy (1992) `1 / 3`-error randomized oblivious branching program time–space
 tradeoff** on `labeledGIPSlice n`: for any fixed-schedule `RandomizedObliviousBP (Fin n) Bool W T`
 (`1 ≤ W`) solving `labeledGIPSlice n` with error at most `1 / 3`, setting
 `d := max 1 (2 * T / (n / 2))`, `bw := labeledGIPBitWidth n`, and
 `m := min ((n / 2) / (4 * d * (d + 1))) ((n - n / 2 - 2 * bw) / ((d + 1) * bw))`, whenever
-`8 * d ≤ n / 2` we have `2 * m < 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W + 2)`. -/
+`8 * d ≤ n / 2` and `2 * bw ≤ n - n / 2` we have
+`2 * m < 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W + 2)`. -/
 theorem bns_randomizedObliviousBP_timeSpace_tradeoff {n W T : ℕ} (hW : 1 ≤ W)
     (R : RandomizedObliviousBP (Fin n) Bool W T)
     (hR : R.Solves (1 / 3) (labeledGIPSlice n))
-    (hD : 8 * max 1 (2 * T / (n / 2)) ≤ n / 2) :
+    (hD : 8 * max 1 (2 * T / (n / 2)) ≤ n / 2)
+    (hfit_bw : 2 * labeledGIPBitWidth n ≤ n - n / 2) :
     let d := max 1 (2 * T / (n / 2))
     let bw := labeledGIPBitWidth n
     let m := min ((n / 2) / (4 * d * (d + 1))) ((n - n / 2 - 2 * bw) / ((d + 1) * bw))
     2 * m < 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W + 2) := by
   intro d bw m
-  by_cases hfit_bw : 2 * bw ≤ n - n / 2
-  · obtain ⟨q, cut, owner, X', β, z, hq_le, hcut0, hcut_last, hcut_mono, hdisj', havoid, hz⟩ :=
-      exists_bns_schedule_gip_embedding R.var hD hfit_bw
-    have hcomp := exists_nof_publicCoin_of_randomizedObliviousBP hW hdisj' β z cut hcut0 hcut_last
-      hcut_mono owner R havoid hR
-    have heq : (fun y : Fin (d + 1) → BitString m =>
-        labeledGIPSlice n (embedPartyBlocks X' β z y)) = NOF.gip := funext hz
-    rw [heq] at hcomp
-    have hbns := NOF.PublicCoin.two_mul_lt_four_pow_mul_of_ecomplexityFun_gip_le hcomp
-    rw [Fintype.card_fin] at hbns
-    exact lt_of_lt_of_le hbns
-      (Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.mul_le_mul_right _ hq_le) 2))
-  · have hm0 : m = 0 := by
-      have : n - n / 2 - 2 * bw = 0 := by omega
-      dsimp only [m]
-      rw [this, Nat.zero_div]
-      exact Nat.min_eq_right (Nat.zero_le _)
-    rw [hm0, mul_zero]
-    exact Nat.mul_pos (pow_pos (by decide) _) (Nat.succ_pos _)
+  obtain ⟨q, cut, owner, X', β, z, hq_le, hcut0, hcut_last, hcut_mono, hdisj', havoid, hz⟩ :=
+    exists_bns_schedule_gip_embedding R.var hD hfit_bw
+  have hcomp := exists_nof_publicCoin_of_randomizedObliviousBP hW hdisj' β z cut hcut0 hcut_last
+    hcut_mono owner R havoid hR
+  have heq : (fun y : Fin (d + 1) → BitString m =>
+      labeledGIPSlice n (embedPartyBlocks X' β z y)) = NOF.gip := funext hz
+  rw [heq] at hcomp
+  have hbns := NOF.PublicCoin.two_mul_lt_four_pow_mul_of_ecomplexityFun_gip_le hcomp
+  rw [Fintype.card_fin] at hbns
+  exact lt_of_lt_of_le hbns
+    (Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.mul_le_mul_right _ hq_le) 2))
 
 end Cslib.BranchingPrograms
 

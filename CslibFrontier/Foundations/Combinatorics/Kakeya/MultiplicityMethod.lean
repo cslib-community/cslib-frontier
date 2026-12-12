@@ -19,25 +19,13 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.FieldDivision
-import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Finsupp.Order
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
-import Mathlib.LinearAlgebra.LinearIndependent.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1256,23 +1244,6 @@ section KakeyaBounds
 @[expose] def IsKakeyaSet {F : Type*} [Field F] {n : ℕ} (K : Finset (Fin n → F)) : Prop :=
   ∀ v : Fin n → F, v ≠ 0 → ∃ a : Fin n → F, ∀ t : F, a + t • v ∈ K
 
-private theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSemiring R]
-    {P : MvPolynomial σ R} (hP : P ≠ 0) :
-    MvPolynomial.homogeneousComponent P.totalDegree P ≠ 0 := by
-  classical
-  obtain ⟨β, hβ_mem, hβ_max⟩ := Finset.exists_max_image P.support
-    (fun s => s.sum (fun _ k => k)) (MvPolynomial.support_nonempty.mpr hP)
-  have hβ_deg : β.degree = P.totalDegree := by
-    refine le_antisymm (MvPolynomial.le_totalDegree hβ_mem) ?_
-    change P.totalDegree ≤ β.sum (fun _ k => k)
-    rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-    exact fun s hs => hβ_max s hs
-  intro h0
-  have hc := congrArg (fun f : MvPolynomial σ R => f.coeff β) h0
-  rw [MvPolynomial.coeff_homogeneousComponent, ite_eq_left hβ_deg, AddMonoidAlgebra.coeff_zero,
-    Finsupp.zero_apply] at hc
-  exact MvPolynomial.mem_support_iff.mp hβ_mem hc
-
 private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype F] {n d m ℓ : ℕ}
     {K : Finset (Fin n → F)} (hK : IsKakeyaSet K) {P : MvPolynomial (Fin n) F}
     (hP_deg : P.totalDegree ≤ d) (hP_van : ∀ a ∈ K, VanishesToOrder P a m)
@@ -1327,7 +1298,7 @@ theorem false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero
   set D := P.totalDegree
   set PD := MvPolynomial.homogeneousComponent D P
   have hPD_hom : PD.IsHomogeneous D := MvPolynomial.homogeneousComponent_isHomogeneous D P
-  have hPD_ne : PD ≠ 0 := homogeneousComponent_totalDegree_ne_zero hP_ne
+  have hPD_ne : PD ≠ 0 := MvPolynomial.homogeneousComponent_totalDegree_ne_zero hP_ne
   by_cases hD : D < r
   · obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr hPD_ne
     have hα_deg : α.sum (fun _ k => k) = D := by
