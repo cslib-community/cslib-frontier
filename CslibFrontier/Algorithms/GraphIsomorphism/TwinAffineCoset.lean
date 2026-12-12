@@ -125,6 +125,9 @@ multipede baseline).
 
 ## Main results
 
+* `exists_iso_bijOn_iff_twinAffineCore`: reduction of `(S, T)`-preserving graph isomorphism under
+  color-uniform target attachments to one core `twinAffineGIDecide` call plus an induced isomorphism
+  on `S` and `T`.
 * `card_multipedeVertex_of_isThreeUniform`: exact vertex count `3 * s + 5 * m + 2`.
 * `subsingleton_aut_multipedeGraph_of_injective`: strict rigidity (`|Aut| = 1`) for injective `A`.
 * `nonempty_iso_multipedeGraph_iff_sub_mem_range`: exact `im(A)` classification of multipede
@@ -5110,6 +5113,74 @@ theorem twinAffineGIDecide_multipedeInstance_eq_true_iff {m s N : ℕ}
   let φ₁ := encodeSimpleGraphInducedIso e₁ (multipedeGraph A b₁)
   let φ₂ := encodeSimpleGraphInducedIso e₂ (multipedeGraph A b₂)
   exact ⟨fun ⟨ψ⟩ => ⟨φ₁.symm.trans (ψ.trans φ₂)⟩, fun ⟨ψ⟩ => ⟨φ₁.trans (ψ.trans φ₂.symm)⟩⟩
+
+/-- Original reduction for color-uniform exceptional attachments. Suppose deleting `S` leaves a
+twin-affine resolved core `G.induce Sᶜ` and each vertex of `T` has constant adjacency on every
+round-`r` color class of `H.induce Tᶜ`. Then existence of an isomorphism `G ≃g H` mapping `S`
+bijectively onto `T` reduces to one call to `twinAffineGIDecide` on the encoded cores together with
+an induced isomorphism `G.induce S ≃g H.induce T` matching cross-edges by round-`r` refinement
+color. When `S` and `T` are isomorphism-invariant (`∀ ψ : G ≃g H, Set.BijOn ψ S T`), the left-hand
+side is equivalent to `Nonempty (G ≃g H)`. -/
+theorem exists_iso_bijOn_iff_twinAffineCore {V W : Type*}
+    {G : SimpleGraph V} {H : SimpleGraph W}
+    (S : Set V) (T : Set W)
+    [Fintype (Sᶜ : Set V)] [DecidableEq (Sᶜ : Set V)]
+    [DecidableRel (G.induce Sᶜ).Adj] [DecidableRel (H.induce Tᶜ).Adj]
+    [(H.induce Tᶜ).LocallyFinite]
+    {m n : ℕ} (e : Fin m ≃ (Sᶜ : Set V)) (f : Fin n ≃ (Tᶜ : Set W)) (r : ℕ)
+    (hres : IsTwinAffineResolved (G.induce Sᶜ))
+    (hflat : ∀ (j : T) (v w : (Tᶜ : Set W)),
+      (H.induce Tᶜ).refinementColoring (fun _ => ()) r v =
+        (H.induce Tᶜ).refinementColoring (fun _ => ()) r w →
+      (H.Adj j v ↔ H.Adj j w)) :
+    (∃ ψ : G ≃g H, Set.BijOn ψ S T) ↔
+      twinAffineGIDecide ⟨encodeSimpleGraph e (G.induce Sᶜ),
+        encodeSimpleGraph f (H.induce Tᶜ)⟩ = true ∧
+      ∃ τ : G.induce S ≃g H.induce T,
+        ∀ (i : S) (v : (Sᶜ : Set V)) (w : (Tᶜ : Set W)),
+          (H.induce Tᶜ).refinementColoring (fun _ => ()) r w =
+            (G.induce Sᶜ).refinementColoring (fun _ => ()) r v →
+          (H.Adj (τ i) w ↔ G.Adj i v) := by
+  classical
+  let a := encodeSimpleGraphInducedIso e (G.induce Sᶜ)
+  let b := encodeSimpleGraphInducedIso f (H.induce Tᶜ)
+  have hx : TwinAffineResolvedGI ⟨encodeSimpleGraph e (G.induce Sᶜ),
+      encodeSimpleGraph f (H.induce Tᶜ)⟩ := isTwinAffineResolved_of_iso a.symm hres
+  rw [twinAffineGIDecide_eq_true_iff_of_twinAffineResolved hx]
+  constructor
+  · rintro ⟨ψ, hψ⟩
+    let core : G.induce Sᶜ ≃g H.induce Tᶜ := ψ.induce (hψ.compl ψ.toEquiv.bijective)
+    let τ : G.induce S ≃g H.induce T := ψ.induce hψ
+    refine ⟨⟨a.trans (core.trans b.symm)⟩, τ, fun i v w hw => ?_⟩
+    have hc : (H.induce Tᶜ).refinementColoring (fun _ => ()) r (core v) =
+        (G.induce Sᶜ).refinementColoring (fun _ => ()) r v :=
+      core.refinementColoring_apply (fun _ => rfl) r v
+    exact (hflat (τ i) w (core v) (hw.trans hc.symm)).trans ψ.map_adj_iff
+  · rintro ⟨⟨φ⟩, τ, hcross⟩
+    let core : G.induce Sᶜ ≃g H.induce Tᶜ := a.symm.trans (φ.trans b)
+    have hmix (i : S) (v : (Sᶜ : Set V)) : H.Adj (τ i) (core v) ↔ G.Adj i v :=
+      hcross i v (core v) (core.refinementColoring_apply (fun _ => rfl) r v)
+    let σ := (Equiv.Set.sumCompl S).symm.trans
+      ((Equiv.sumCongr τ.toEquiv core.toEquiv).trans (Equiv.Set.sumCompl T))
+    have hσS (i : S) : σ i = τ i := by
+      simp [σ, Equiv.Set.sumCompl_symm_apply_of_mem i.property]
+    refine ⟨⟨σ, fun {u v} => ?_⟩, ?_, σ.injective.injOn, ?_⟩
+    · obtain ⟨i, rfl⟩ := (Equiv.Set.sumCompl S).surjective u
+      obtain ⟨j, rfl⟩ := (Equiv.Set.sumCompl S).surjective v
+      simp only [σ, Equiv.trans_apply, Equiv.symm_apply_apply]
+      rcases i with i | i <;> rcases j with j | j
+      · exact τ.map_adj_iff
+      · exact hmix i j
+      · exact (H.adj_comm _ _).trans ((hmix j i).trans (G.adj_comm _ _))
+      · exact core.map_adj_iff
+    · intro x hx
+      change σ x ∈ T
+      rw [hσS ⟨x, hx⟩]
+      exact (τ ⟨x, hx⟩).property
+    · intro y hy
+      refine ⟨(τ.symm ⟨y, hy⟩ : V), (τ.symm ⟨y, hy⟩).property, ?_⟩
+      change σ (τ.symm ⟨y, hy⟩) = y
+      simp [hσS]
 
 end TwinAffineCompleteness
 
