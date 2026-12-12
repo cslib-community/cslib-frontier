@@ -49,7 +49,8 @@ namespace Turing.MultiTapeTM.Universal
 
 -- vendored: `Tape.Covered`, `Tape.Covered.mono`, `Tape.Covered.apply` and
 -- `Tape.Covered.length_le` are public for nondeterministic machines
--- (`Universal/Nondeterministic.lean`) and windowed simulation (`Universal/Windowed.lean`)
+-- (`Universal/Nondeterministic.lean`), windowed simulation (`Universal/Windowed.lean`),
+-- and windowed speedup (`TimeSpace/WindowedSpeedup.lean`)
 /-- The cells of the zipper `t` are at positions in `V`. -/
 public structure Tape.Covered (t : Tape) (V : Set ℤ) : Prop where
   left : ∀ k < t.left.length, t.head - 1 - k ∈ V

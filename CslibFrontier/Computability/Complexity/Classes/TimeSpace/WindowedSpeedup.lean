@@ -16,7 +16,6 @@ public import CslibFrontier.Init
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Separation
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
@@ -72,7 +71,7 @@ Balancing `m = ⌊√((T + 1) / (min S T + min (log n) (log T) + 2))⌋ + 1` and
 
 ## Reusable kit
 
-* `Cslib.Complexity.winBlockStep_inO`, `.winBlockGoal_inO`, `.winBlockStep_iterate_output`,
+* `Cslib.Complexity.winBlockStep_inO`, `.winBlockStep_iterate_output`,
   `.winBlockStep_iterate_honest`: reusable runtime, soundness, and honest space/symbol bounds for
   iterated windowed block steps over an arbitrary input-window builder.
 
@@ -147,13 +146,9 @@ private lemma length_encWinIn_mkWinIn (x : List Bool) :
 
 private lemma mkWinIn_inO :
     ComputableInO mkWinIn encBits encWinIn (fun x => x.length) (fun x => x.length) := by
-  have hrev : ComputableInO List.reverse encBits encBits (fun x => x.length) (fun x => x.length) :=
-    ComputableInO.of_bounds (computableInTimeAndSpace_reverse fun _ => rfl) 4
-      (fun x => by simp only [encBits_apply]; omega) (fun _ => Nat.zero_le _)
-      (fun x => by simp only [encBits_apply, List.length_reverse]; omega)
   have hfwd := ((ComputableInO.const (encIn := encBits) (encMid := encList eSym)
     [some 0]).listAppend' codeBits_inO).of_enc_eq fun _ => rfl
-  have hrevC := (codeBits_inO.comp_linear hrev).listAppend'
+  have hrevC := (codeBits_inO.comp_linear ComputableInDegree.bitsReverse.inO_one).listAppend'
     (ComputableInO.const (encIn := encBits) (encMid := encList eSym) [some 0])
   have hlen := (ComputableInO.of_linear ComputableInDegree.natSucc).comp_linear
     ComputableInO.lengthNat
@@ -539,23 +534,6 @@ theorem winBlockStep_inO {π : Type} {eP : π ↪ List Bool} (d : Desc)
   change _ ≤ 20000 * (descLen d + 2) * E
   omega
 
-/-- Checking whether a simulated configuration's emitted output equals `[1]` (accepting bit
-`true`) in linear time. -/
-theorem winBlockGoal_inO {π : Type} {eP : π ↪ List Bool} :
-    ComputableInO (fun x : π × (SCfg × List ℕ) => let (_, (_, out)) := x; decide ([1] = out))
-      (encProd eP eCfgOut) encBool
-      (fun x => (encProd eP eCfgOut x).length)
-      (fun x => (encProd eP eCfgOut x).length) := by
-  have h := (ComputableInO.const (encIn := encProd eP eCfgOut)
-    (encMid := encList encUnary) [1]).eq' (ComputableInO.snd eP eCfgOut).snd'
-  have h1 : (encList encUnary [1]).length ≤ 4 := by decide
-  have h2 (x : π × (SCfg × List ℕ)) : (encList encUnary x.2.2).length ≤
-      (encProd eP eCfgOut x).length := by
-    simp only [eCfgOut, length_encProd]; omega
-  refine h.mono 64 (fun x => ?_) (fun x => ?_)
-  · nlinarith [h2 x]
-  · have hx := h2 x; enc_len at hx ⊢
-
 /-! ### Honest invariant along iterated windowed block steps -/
 
 private structure HonestWinCfg (d : Desc) (x : List ℕ) (V : ℕ → Set ℤ) (Pval : Option ℕ → Prop)
@@ -917,7 +895,7 @@ theorem TISP_subset_SigmaTwoTIME_of_split {t s m B τ : ℕ → ℕ}
     (mkWinIn_inO.comp_linear (ComputableInO.of_eq (encMid := encBits) fun _ => rfl))
     ((winBlockStep_inO d buildWin T_win buildInWin_inO buildInWin_cells).prod
       (ComputableInO.const (encMid := encBool) true))
-    (winBlockGoal_inO (eP := encWinIn)) ?_ ?_
+    (computableInO_decide_one_eq_output encWinIn eCfg) ?_ ?_
   · -- Soundness
     intro a bw m0 h
     have hout := winBlockStep_iterate_output d buildWin (mkWinIn (enc a)) (enc a) bw
