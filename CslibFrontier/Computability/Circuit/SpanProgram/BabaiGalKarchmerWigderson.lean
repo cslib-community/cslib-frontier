@@ -10,31 +10,30 @@ module
 public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
 public import CslibFrontier.Foundations.Data.BitString.Graph
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.BooleanAlgebra
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sum
 public import Mathlib.Data.Nat.Choose.Basic
-public import Mathlib.Data.Nat.Prime.Basic
+public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Logic.Relation
 import CslibFrontier.Computability.Circuit.SpanProgram.Composition
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.Choose
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Matrix.Basic
-import Mathlib.Data.Nat.Find
 import Mathlib.Data.Nat.Prime.Infinite
 import Mathlib.Tactic.Ring
 
@@ -59,8 +58,8 @@ and `CslibFrontierResults/` registration rather than claiming finished registere
 * Bipartite `(k, k)`-shattering lower bound (`choose_le_size_of_isBipartiteShattering`) and
   explicit Reed–Solomon shattering over `ZMod p` for prime `p > k ^ 3` yielding exact
   `(p ^ (k + 1)).choose k ≤ P.size` (`rsShatteringGraph_and_msp_lowerBound`) and purely discrete
-  field-uniform superpolynomial `∀ d, N ^ d < P.size` (`forall_pow_lt_size_rsNeighborhoodFn`, after
-  Babai, Gál, and Wigderson, 1999 and [Gal2001]; choosing `p = Θ(k ^ 3)` corresponds to
+  field-uniform superpolynomial `N ^ d < P.size` for `k ≥ d + 1` (`pow_lt_size_rsNeighborhoodFn`,
+  after Babai, Gál, and Wigderson, 1999 and [Gal2001]; choosing `p = Θ(k ^ 3)` corresponds to
   `N ^ (Ω(log N / log log N))` without `Real` logarithms).
 * Linear-matroid full-column-span MSPs (`exists_linearMatroid_monotoneSpanProgram`) built by
   composing `MonotoneSpanProgram.and`, `(m - 1) * C(m, 2)` all-field graphic-matroid connectedness
@@ -85,9 +84,8 @@ and `CslibFrontierResults/` registration rather than claiming finished registere
   neighborhood minterms `Δ_G(A)`.
 * `Cslib.Circuits.MonotoneSpanProgram.RSParty`,
   `Cslib.Circuits.MonotoneSpanProgram.rsShatteringGraph`,
-  `Cslib.Circuits.MonotoneSpanProgram.rsNeighborhoodFn`,
-  `Cslib.Circuits.MonotoneSpanProgram.rsMinPrime`: explicit Reed–Solomon bipartite shattering graph
-  over `ZMod p`, its induced monotone function, and the least prime above `k ^ 3`.
+  `Cslib.Circuits.MonotoneSpanProgram.rsNeighborhoodFn`: explicit Reed–Solomon bipartite shattering
+  graph over `ZMod p` and its induced monotone function.
 * `Cslib.Circuits.MonotoneSpanProgram.IsConnectedEdgeSet`: global undirected vertex reachability
   from vertex `0` on `Cslib.BitString.Graph.Edge m`.
 
@@ -105,8 +103,8 @@ and `CslibFrontierResults/` registration rather than claiming finished registere
 * `Cslib.Circuits.MonotoneSpanProgram.choose_le_size_of_isBipartiteShattering`: shattering-to-MSP
   `(Fintype.card L).choose k ≤ P.size` lower bound for primal and dual functions.
 * `Cslib.Circuits.MonotoneSpanProgram.rsShatteringGraph_and_msp_lowerBound`,
-  `Cslib.Circuits.MonotoneSpanProgram.forall_pow_lt_size_rsNeighborhoodFn`: Reed–Solomon `(k, k)`
-  shattering for prime `p > k ^ 3` and field-uniform superpolynomial `∀ d, N ^ d < P.size` bounds.
+  `Cslib.Circuits.MonotoneSpanProgram.pow_lt_size_rsNeighborhoodFn`: Reed–Solomon `(k, k)`
+  shattering for prime `p > k ^ 3` and field-uniform superpolynomial `N ^ d < P.size` bounds.
 * `Cslib.Circuits.MonotoneSpanProgram.exists_linearMatroid_monotoneSpanProgram`: exact
   `r * |Party|` monotone span program recognizing full-column-span subsets of an `r × |Party|`
   matrix.
@@ -434,7 +432,8 @@ theorem card_le_size_of_computes_hittingAccessFn {F Party U : Type*} [Field F]
   ∀ B T : Finset L, B.card = k → T.Nonempty → T.card ≤ t → Disjoint B T →
     ∃ r : R, (∀ b ∈ B, G b r = true) ∧ (∀ a ∈ T, G a r = false)
 
-/-- Bipartite neighborhood minterm `Δ_G(A) = inl(A) ∪ inr(Γ_G(A)) ⊆ L ⊕ R` (after Babai, Gál, and
+/-- Bipartite neighborhood minterm `Δ_G(A) = inl(A) ∪ inr(Γ_G(A)) ⊆ L ⊕ R`, where
+`Γ_G(A) = {r : R | ∀ a ∈ A, G a r = true}` is the common neighborhood of `A` (after Babai, Gál, and
 Wigderson, 1999). -/
 @[expose] def neighborhoodMinterm {L R : Type*} [Fintype R] [DecidableEq L] [DecidableEq R]
     (G : L → R → Bool) (A : Finset L) : Finset (L ⊕ R) :=
@@ -533,37 +532,9 @@ abbrev RSParty (p k : ℕ) : Type :=
   mintermAccessFn (fun A : {S : Finset (Fin (k + 1) → ZMod p) // S.card = k} =>
     neighborhoodMinterm (rsShatteringGraph p k) A.val) s
 
-private noncomputable def rsPoly {p k : ℕ} (g : Fin (k + 1) → ZMod p) : Polynomial (ZMod p) :=
-  ∑ d : Fin (k + 1), Polynomial.C (g d) * Polynomial.X ^ d.val
-
-private theorem eval_rsPoly {p k : ℕ} (g : Fin (k + 1) → ZMod p) (x : ZMod p) :
-    (rsPoly g).eval x = ∑ d : Fin (k + 1), g d * x ^ d.val := by
-  change (Polynomial.evalRingHom x) (rsPoly g) = _
-  rw [rsPoly, map_sum]
-  refine Finset.sum_congr rfl fun d _ => ?_
-  simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C,
-    Polynomial.eval_pow, Polynomial.eval_X]
-
-private theorem coeff_rsPoly {p k : ℕ} (g : Fin (k + 1) → ZMod p) (d : Fin (k + 1)) :
-    (rsPoly g).coeff d.val = g d := by
-  rw [rsPoly, Polynomial.finsetSum_coeff]
-  rw [Finset.sum_eq_single d (fun d' _ hd' => by
-      have hne : d.val ≠ d'.val := Fin.val_ne_of_ne hd'.symm
-      simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, hne, ↓reduceIte, mul_zero])
-    (fun hd => absurd (Finset.mem_univ d) hd)]
-  simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, ↓reduceIte, mul_one]
-
-private theorem natDegree_rsPoly_le {p k : ℕ} (g : Fin (k + 1) → ZMod p) :
-    (rsPoly g).natDegree ≤ k := by
-  refine (Polynomial.natDegree_sum_le univ _).trans ?_
-  rw [Finset.fold_max_le]
-  refine ⟨Nat.zero_le k, fun d _ => ?_⟩
-  exact (Polynomial.natDegree_C_mul_X_pow_le (g d) d.val).trans (Nat.lt_succ_iff.mp d.isLt)
-
-/-- For `k ≥ 1` and prime `p > k ^ 3`, `rsShatteringGraph p k` is `(k, k)`-shattering and forces
+/-- For any `k` and prime `p > k ^ 3`, `rsShatteringGraph p k` is `(k, k)`-shattering and forces
 all-field MSP size `≥ (p ^ (k + 1)).choose k` over `2 * p ^ (k + 1)` variables. -/
-theorem rsShatteringGraph_and_msp_lowerBound {p k : ℕ} [Fact p.Prime]
-    (hk : 1 ≤ k) (hp : k ^ 3 < p) :
+theorem rsShatteringGraph_and_msp_lowerBound {p k : ℕ} [Fact p.Prime] (hp : k ^ 3 < p) :
     Fintype.card (RSParty p k) = 2 * p ^ (k + 1) ∧
       IsBipartiteShattering (rsShatteringGraph p k) k k ∧
       ∀ {F : Type*} [Field F] (P : MonotoneSpanProgram F (RSParty p k)),
@@ -578,28 +549,16 @@ theorem rsShatteringGraph_and_msp_lowerBound {p k : ℕ} [Fact p.Prime]
   have hshat : IsBipartiteShattering (rsShatteringGraph p k) k k := by
     intro B T hB hT_ne hT_le hdisj
     let badPair (q : (Fin (k + 1) → ZMod p) × (Fin (k + 1) → ZMod p)) : Finset (ZMod p) :=
-      univ.filter fun x : ZMod p => (rsPoly q.1).eval x = (rsPoly q.2).eval x
+      univ.filter fun x : ZMod p => (Polynomial.ofFn (k + 1) (q.1 - q.2)).eval x = 0
     have hbad_pair_le : ∀ q ∈ B ×ˢ T, (badPair q).card ≤ k := by
       rintro ⟨b, a⟩ hmem
       rcases Finset.mem_product.mp hmem with ⟨hb, ha⟩
-      have hba : b ≠ a := fun hEq => Finset.disjoint_left.mp hdisj hb (hEq ▸ ha)
-      have hpoly_ne : rsPoly b - rsPoly a ≠ 0 := by
-        intro hsub
-        have hEq : rsPoly b = rsPoly a := sub_eq_zero.mp hsub
-        apply hba
-        ext d
-        rw [← coeff_rsPoly b d, ← coeff_rsPoly a d, hEq]
-      have hsub_roots : badPair (b, a) ⊆ (rsPoly b - rsPoly a).roots.toFinset := by
-        intro x hx
-        rw [Multiset.mem_toFinset, Polynomial.mem_roots hpoly_ne, Polynomial.IsRoot.def,
-          Polynomial.eval_sub, sub_eq_zero]
-        exact (Finset.mem_filter.mp hx).2
-      calc (badPair (b, a)).card
-          ≤ (rsPoly b - rsPoly a).roots.toFinset.card := Finset.card_le_card hsub_roots
-        _ ≤ (rsPoly b - rsPoly a).roots.card := Multiset.toFinset_card_le _
-        _ ≤ (rsPoly b - rsPoly a).natDegree := Polynomial.card_roots' _
-        _ ≤ max (rsPoly b).natDegree (rsPoly a).natDegree := Polynomial.natDegree_sub_le _ _
-        _ ≤ k := max_le (natDegree_rsPoly_le b) (natDegree_rsPoly_le a)
+      have hba_ne : b - a ≠ 0 :=
+        sub_ne_zero.mpr fun hEq => Finset.disjoint_left.mp hdisj hb (hEq ▸ ha)
+      have hpoly_ne : Polynomial.ofFn (k + 1) (b - a) ≠ 0 := fun h0 =>
+        hba_ne (Polynomial.injective_ofFn (k + 1) (h0.trans (Polynomial.ofFn_zero (k + 1)).symm))
+      exact (Polynomial.card_filter_eval_eq_zero_le hpoly_ne univ).trans
+        (Nat.lt_succ_iff.mp (Polynomial.ofFn_natDegree_lt (Nat.succ_pos k) (b - a)))
     let badAll : Finset (ZMod p) := (B ×ˢ T).biUnion badPair
     have hbad_lt : badAll.card < (univ : Finset (ZMod p)).card := by
       have hbi : badAll.card ≤ (B ×ˢ T).card * k := by
@@ -614,19 +573,20 @@ theorem rsShatteringGraph_and_msp_lowerBound {p k : ℕ} [Fact p.Prime]
           _ = k ^ 3 := by ring
       rw [Finset.card_univ, ZMod.card]
       exact (hbi.trans hprod).trans_lt hp
-    have hgood_ne : (univ \ badAll).Nonempty := by
-      rw [Finset.sdiff_nonempty]
-      intro hsub
-      exact (Nat.lt_irrefl _) (hbad_lt.trans_le (Finset.card_le_card hsub))
-    rcases hgood_ne with ⟨x₀, hx₀⟩
-    have hx₀_sep : ∀ b ∈ B, ∀ a ∈ T, (rsPoly b).eval x₀ ≠ (rsPoly a).eval x₀ := by
+    obtain ⟨x₀, _, hx₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hbad_lt
+    have hx₀_sep : ∀ b ∈ B, ∀ a ∈ T,
+        (Polynomial.ofFn (k + 1) b).eval x₀ ≠ (Polynomial.ofFn (k + 1) a).eval x₀ := by
       intro b hb a ha hEq
-      have hmem_bad : x₀ ∈ badAll := Finset.mem_biUnion.mpr
-        ⟨(b, a), Finset.mem_product.mpr ⟨hb, ha⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ x₀, hEq⟩⟩
-      exact (Finset.mem_sdiff.mp hx₀).2 hmem_bad
-    let vals : Finset (ZMod p) := T.image fun a => (rsPoly a).eval x₀
+      refine hx₀ (Finset.mem_biUnion.mpr ⟨(b, a), Finset.mem_product.mpr ⟨hb, ha⟩,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ x₀, ?_⟩⟩)
+      rw [map_sub, Polynomial.eval_sub, hEq, sub_self]
+    have heval : ∀ g : Fin (k + 1) → ZMod p,
+        (Polynomial.ofFn (k + 1) g).eval x₀ = ∑ d : Fin (k + 1), g d * x₀ ^ d.val := fun g => by
+      simp only [Polynomial.ofFn_eq_sum_monomial, Polynomial.eval_finsetSum,
+        Polynomial.eval_monomial]
+    let vals : Finset (ZMod p) := T.image fun a => (Polynomial.ofFn (k + 1) a).eval x₀
     rcases hT_ne with ⟨a₀, ha₀⟩
-    let v₀ : ZMod p := (rsPoly a₀).eval x₀
+    let v₀ : ZMod p := (Polynomial.ofFn (k + 1) a₀).eval x₀
     have hv₀_mem : v₀ ∈ vals := Finset.mem_image_of_mem _ ha₀
     let valList : List (ZMod p) := vals.toList
     have hlen_le : valList.length ≤ k := by
@@ -638,7 +598,7 @@ theorem rsShatteringGraph_and_msp_lowerBound {p k : ℕ} [Fact p.Prime]
     · rw [rsShatteringGraph, decide_eq_true_eq]
       intro j
       dsimp only
-      rw [← eval_rsPoly b x₀]
+      rw [← heval b]
       have hy_mem : y j ∈ vals := by
         by_cases hj : j.val < valList.length
         · simp only [y, hj, ↓reduceDIte]
@@ -650,74 +610,77 @@ theorem rsShatteringGraph_and_msp_lowerBound {p k : ℕ} [Fact p.Prime]
       exact hx₀_sep b hb a ha
     · rw [rsShatteringGraph, decide_eq_false_iff_not]
       intro hall
-      have hmem_list : (rsPoly a).eval x₀ ∈ valList :=
+      have hmem_list : (Polynomial.ofFn (k + 1) a).eval x₀ ∈ valList :=
         Finset.mem_toList.mpr (Finset.mem_image_of_mem _ ha)
       rcases List.getElem_of_mem hmem_list with ⟨idx, hidx, hget⟩
       let j : Fin k := ⟨idx, Nat.lt_of_lt_of_le hidx hlen_le⟩
-      have hyj : y j = (rsPoly a).eval x₀ := by simp only [y, j, hidx, ↓reduceDIte, hget]
+      have hyj : y j = (Polynomial.ofFn (k + 1) a).eval x₀ := by
+        simp only [y, j, hidx, ↓reduceDIte, hget]
       refine hall j ?_
       dsimp only
-      rw [← eval_rsPoly a x₀, hyj]
+      rw [← heval a, hyj]
   refine ⟨hcard, hshat, fun P hcomp => ?_⟩
-  rw [← hcardL]
-  exact choose_le_size_of_isBipartiteShattering hk hshat P (Or.inl hcomp)
-
-open scoped Classical in
-/-- Smallest prime strictly exceeding `k ^ 3` (via `Nat.exists_infinite_primes`, zero-`Real`). -/
-noncomputable def rsMinPrime (k : ℕ) : ℕ :=
-  Nat.find (Nat.exists_infinite_primes (k ^ 3 + 1))
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · rw [Nat.choose_zero_right]
+    have huniv : P.Accepts univ :=
+      (hcomp univ).mpr (decide_eq_true ⟨⟨∅, Finset.card_empty⟩, Finset.subset_univ _⟩)
+    by_contra hlt
+    have hrow0 : ∀ i : RSParty p 0, P.rowDim i = 0 := fun i =>
+      (Finset.sum_eq_zero_iff.mp (by omega : P.size = 0)) i (Finset.mem_univ i)
+    exact P.not_accepts_of_exists_nullVector P.target P.target_zero
+      (fun i _ => funext fun r => Fin.elim0 (r.cast (hrow0 i))) huniv
+  · rw [← hcardL]
+    exact choose_le_size_of_isBipartiteShattering hk hshat P (Or.inl hcomp)
 
 /-- Field-uniform superpolynomial all-field MSP lower bound (after Babai, Gál, and Wigderson, 1999;
-[Gal2001]): for every degree `d`, every `k ≥ d + 2`, every prime `p > k ^ 3`, and every field `F`
-of arbitrary characteristic, `(Fintype.card (RSParty p k)) ^ d < P.size` (with `rsMinPrime (d + 2)`
-witnessing that qualifying primes exist). Choosing `p = Θ(k ^ 3)` gives the
+[Gal2001]): for every degree `d`, every `k ≥ d + 1`, every prime `p > k ^ 3`, and every field `F`
+of arbitrary characteristic, `(Fintype.card (RSParty p k)) ^ d < P.size`. Choosing `p = Θ(k ^ 3)`
+(qualifying primes exist for every `k` by `Nat.exists_infinite_primes`) gives the
 `N ^ (Ω(log N / log log N))` bound of the cited papers; this theorem states the purely discrete
 superpolynomial form without `Real` logarithms. -/
-theorem forall_pow_lt_size_rsNeighborhoodFn (d : ℕ) :
-    (rsMinPrime (d + 2)).Prime ∧ (d + 2) ^ 3 < rsMinPrime (d + 2) ∧
-      ∀ {k p : ℕ} [Fact p.Prime], d + 2 ≤ k → k ^ 3 < p →
-        ∀ {F : Type*} [Field F] (P : MonotoneSpanProgram F (RSParty p k)),
-          (∀ s, P.Accepts s ↔ rsNeighborhoodFn p k s = true) →
-            (Fintype.card (RSParty p k)) ^ d < P.size := by
-  classical
-  have hfind := Nat.find_spec (Nat.exists_infinite_primes ((d + 2) ^ 3 + 1))
-  refine ⟨hfind.2, Nat.lt_of_succ_le hfind.1, fun {k p} _ hdk hp {F} _ P hcomp => ?_⟩
-  have hk1 : 1 ≤ k := by omega
-  have hk2 : 2 ≤ k := by omega
-  obtain ⟨hcard, _, hmsp⟩ := rsShatteringGraph_and_msp_lowerBound (p := p) hk1 hp
+theorem pow_lt_size_rsNeighborhoodFn {d k p : ℕ} [Fact p.Prime] (hdk : d + 1 ≤ k) (hp : k ^ 3 < p)
+    {F : Type*} [Field F] (P : MonotoneSpanProgram F (RSParty p k))
+    (hcomp : ∀ s, P.Accepts s ↔ rsNeighborhoodFn p k s = true) :
+    (Fintype.card (RSParty p k)) ^ d < P.size := by
+  obtain ⟨hcard, _, hmsp⟩ := rsShatteringGraph_and_msp_lowerBound (p := p) hp
   rw [hcard]
-  have hk_lt_p : k < p := by
-    have hk_le_cube : k ≤ k ^ 3 := by
-      calc k = k * 1 := (mul_one k).symm
-        _ ≤ k * (k * k) := Nat.mul_le_mul_left k (by nlinarith)
-        _ = k ^ 3 := by ring
-    exact hk_le_cube.trans_lt hp
-  have h2_le_p : 2 ≤ p := by omega
+  have hk1 : 1 ≤ k := by omega
+  have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   let M : ℕ := p ^ (k + 1)
   have hM_pos : 0 < M := pow_pos (by omega) (k + 1)
-  have hkM : k ≤ M := by
-    calc k ≤ p := hk_lt_p.le
-      _ = p ^ 1 := (pow_one p).symm
-      _ ≤ p ^ (k + 1) := Nat.pow_le_pow_right (by omega) (by omega)
-  have hkk_lt : k ^ k * 2 ^ d < M ^ 2 := by
-    have h1 : k ^ k < p ^ k := Nat.pow_lt_pow_left hk_lt_p (by omega)
-    have h2 : 2 ^ d ≤ p ^ k :=
-      (Nat.pow_le_pow_right (by omega) (by omega : d ≤ k)).trans (Nat.pow_le_pow_left h2_le_p k)
-    calc k ^ k * 2 ^ d
-        < p ^ k * p ^ k := Nat.mul_lt_mul_of_lt_of_le h1 h2 (pow_pos (by omega) k)
-      _ = p ^ (2 * k) := by rw [← pow_add, two_mul]
-      _ ≤ p ^ (2 * k + 2) := Nat.pow_le_pow_right (by omega) (by omega)
-      _ = M ^ 2 := by simp only [M, ← pow_mul, mul_comm (k + 1) 2, mul_add, mul_one]
-  have hM_sq_le : M ^ 2 ≤ M ^ (k - d) := Nat.pow_le_pow_right hM_pos (by omega)
+  have hkM : k ≤ M :=
+    (Nat.le_self_pow (by decide : 3 ≠ 0) k).trans <| hp.le.trans <|
+      by simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 0 < p) (by omega : 1 ≤ k + 1)
+  have hkk_lt : k ^ k * 2 ^ d < M := by
+    rcases eq_or_lt_of_le hk1 with rfl | hk2
+    · have hd0 : d = 0 := by omega
+      subst hd0
+      calc 1 ^ 1 * 2 ^ 0 = 1 := by decide
+        _ < p ^ 2 := by nlinarith
+    · have h2d : 2 ^ d ≤ k ^ k :=
+        (Nat.pow_le_pow_left hk2 d).trans (Nat.pow_le_pow_right (by omega) (by omega : d ≤ k))
+      calc k ^ k * 2 ^ d
+          ≤ k ^ k * k ^ k := Nat.mul_le_mul_left _ h2d
+        _ = k ^ (2 * k) := by rw [← pow_add, two_mul]
+        _ ≤ k ^ (3 * k) := Nat.pow_le_pow_right (by omega) (by omega)
+        _ = (k ^ 3) ^ k := by rw [← pow_mul]
+        _ < p ^ k := Nat.pow_lt_pow_left hp (by omega)
+        _ ≤ M := Nat.pow_le_pow_right (by omega) (by omega)
+  have hM_pow : M ≤ M ^ (k - d) := by
+    simpa only [pow_one] using Nat.pow_le_pow_right hM_pos (by omega : 1 ≤ k - d)
   have hprod_lt : k ^ k * (2 * M) ^ d < k ^ k * M.choose k := by
     calc k ^ k * (2 * M) ^ d
         = (k ^ k * 2 ^ d) * M ^ d := by rw [mul_pow, mul_assoc]
       _ < M ^ (k - d) * M ^ d :=
-          Nat.mul_lt_mul_of_lt_of_le (hkk_lt.trans_le hM_sq_le) le_rfl (pow_pos hM_pos d)
+          Nat.mul_lt_mul_of_lt_of_le (hkk_lt.trans_le hM_pow) le_rfl (pow_pos hM_pos d)
       _ = M ^ k := by rw [← pow_add, Nat.sub_add_cancel (by omega : d ≤ k)]
       _ ≤ k ^ k * M.choose k := by
           simpa [Nat.choose_self, Nat.mul_comm] using Nat.choose_mul_pow_le hkM k
   exact (Nat.lt_of_mul_lt_mul_left hprod_lt).trans_le (hmsp P hcomp)
+
+private example (d : ℕ) : ∃ k p, p.Prime ∧ d + 1 ≤ k ∧ k ^ 3 < p := by
+  obtain ⟨p, hp_ge, hp_prime⟩ := Nat.exists_infinite_primes ((d + 1) ^ 3 + 1)
+  exact ⟨d + 1, p, hp_prime, le_rfl, Nat.lt_of_succ_le hp_ge⟩
 
 private def andFin {F Party : Type*} [Field F] :
     ∀ {r : ℕ}, 1 ≤ r → (Fin r → MonotoneSpanProgram F Party) → MonotoneSpanProgram F Party
@@ -844,13 +807,8 @@ private theorem colSpan_graphIncMat_eq_top_iff (F : Type*) [Field F] {m : ℕ} (
       · have hw_mk : (⟨(⟨w.val - 1, by omega⟩ : Fin (m - 1)).val + 1, by omega⟩ : Fin m) = w :=
           Fin.ext (by dsimp only; omega)
         rw [← hw_mk, reducedVertexVec_succ, single_one_dotProduct]
-    have hmem : Pi.single j₀ (1 : F) ∈ colSpan := by
-      dsimp only [colSpan]
-      rw [htop]
-      exact Submodule.mem_top
-    dsimp only [colSpan] at hmem
-    rw [Submodule.mem_span_range_iff_exists_fun] at hmem
-    obtain ⟨c, hc⟩ := hmem
+    obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun F).mp
+      (htop ▸ (Submodule.mem_top : Pi.single j₀ (1 : F) ∈ ⊤))
     have hdot := congrArg (fun v => dotProduct v cutVec) hc
     rw [sum_dotProduct, single_one_dotProduct] at hdot
     have hlhs : ∑ e : s, dotProduct (c e • fun j : Fin (m - 1) => graphIncMat F j e.val) cutVec =
@@ -997,7 +955,7 @@ minterm count from the polynomial `(m - 1) * C(m, 2)` MSP size of global connect
 (`exists_graphConnected_monotoneSpanProgram`). -/
 theorem exists_exp_minimal_connectedEdgeSets {m : ℕ} (hm : 2 ≤ m) :
     ∃ M : Finset (Finset (BitString.Graph.Edge m)),
-      2 ^ (m - 2) ≤ M.card ∧
+      M.card = 2 ^ (m - 2) ∧
       ∀ s ∈ M, IsConnectedEdgeSet hm s ∧
         ∀ t : Finset (BitString.Graph.Edge m), t ⊂ s → ¬ IsConnectedEdgeSet hm t := by
   classical
