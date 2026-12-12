@@ -22,7 +22,9 @@ of a replacement.
 
 ## Main results
 
+* `Cslib.Circuits.Program.wireDepthsWith_simulateRenaming_le`: weighted depths of simulated wires.
 * `Cslib.Circuits.Program.wireDepths_simulateRenaming_le`: depths of simulated wires.
+* `Cslib.Circuits.Circuit.depthWith_simulate_le`: weighted depth of a simulated circuit.
 * `Cslib.Circuits.Circuit.depth_simulate_le`: the depth of a simulated circuit.
 * `Cslib.Circuits.Circuit.exists_simulation_depth_le`: simulation with bounds on size and depth.
 -/
@@ -35,49 +37,66 @@ universe v w u
 
 variable {σ : Signature.{v}} {τ : Signature.{w}} {U : Type u} {n g m : ℕ}
 
-/-- **The depth of a simulation**: a wire of the simulating program is at most as deep as the
-original wire, when every operation costs the depth of the circuit replacing it. -/
-theorem Program.wireDepths_simulateRenaming_le (p : Program σ n g)
+/-- **Weighted depth of a simulation**: under any target cost function `cost₂`, a wire of the
+simulating program has `cost₂`-depth at most its original depth when every operation `op` costs
+`(impl op).depthWith cost₂`. -/
+theorem Program.wireDepthsWith_simulateRenaming_le (cost₂ : τ.Op → ℕ) (p : Program σ n g)
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) (w : Wire n g) :
-    (p.simulateProgram impl).wireDepths (p.simulateRenaming impl w) ≤
-      p.wireDepthsWith (fun op => (impl op).depth) w := by
+    (p.simulateProgram impl).wireDepthsWith cost₂ (p.simulateRenaming impl w) ≤
+      p.wireDepthsWith (fun op => (impl op).depthWith cost₂) w := by
   induction p with
   | empty => cases w with
     | input i => exact le_rfl
     | gate j => exact j.elim0
   | gate q line ih =>
     dsimp only [simulateProgram, simulateRenaming, simulate, cost_gate] at ih ⊢
-    set cost : σ.Op → ℕ := fun op => (impl op).depth
+    set cost₁ : σ.Op → ℕ := fun op => (impl op).depthWith cost₂
     refine Wire.lastCases ?_ (fun w => ?_) w
     · simp only [Wire.Renaming.apply_gate, Wire.Renaming.skipLast_gates_last]
       rw [Program.wireDepthsWith_gateWire, Program.depthsWith_gate_last]
-      have hc := line.cost_le_depthWith cost (q.wireDepthsWith cost)
+      have hc := line.cost_le_depthWith cost₁ (q.wireDepthsWith cost₁)
       have hD (a : Fin (σ.Arity line.op)) :
-          (q.simulate impl).1.wireDepths (((q.simulate impl).2 ∘ line.wires) a) ≤
-            line.depthWith cost (q.wireDepthsWith cost) - (impl line.op).depth := by
+          (q.simulate impl).1.wireDepthsWith cost₂ (((q.simulate impl).2 ∘ line.wires) a) ≤
+            line.depthWith cost₁ (q.wireDepthsWith cost₁) - (impl line.op).depthWith cost₂ := by
         have := ih (line.wires a)
-        have := line.wireDepth_add_le_depthWith cost (q.wireDepthsWith cost) a
-        dsimp only [Function.comp_apply, cost] at *
+        have := line.wireDepth_add_le_depthWith cost₁ (q.wireDepthsWith cost₁) a
+        dsimp only [Function.comp_apply, cost₁] at *
         omega
-      have h := Program.wireDepths_append_appendedWire_le _ _ hD (impl line.op).program
+      have h := Program.wireDepthsWith_append_appendedWire_le _ _ cost₂ hD (impl line.op).program
         ((impl line.op).outputs 0)
-      have ho := (impl line.op).outputDepths_le_depth 0
-      dsimp only [Circuit.outputDepths, Function.comp_apply, cost] at hc ho h ⊢
+      have ho := (impl line.op).wireDepthsWith_outputs_le_depthWith cost₂ 0
+      dsimp only [cost₁] at hc ho h ⊢
       omega
     · rw [Wire.Renaming.skipLast_castSucc, Program.wireDepthsWith_gate_castSucc]
-      have hold := (Program.wireDepths_append_castAdd (q.simulate impl).1
-        ((q.simulate impl).2 ∘ line.wires) (impl line.op).program ((q.simulate impl).2 w)).trans_le
-        (ih w)
+      have hold := (Program.wireDepthsWith_append_castAdd (q.simulate impl).1
+        ((q.simulate impl).2 ∘ line.wires) cost₂ (impl line.op).program
+        ((q.simulate impl).2 w)).trans_le (ih w)
       cases w <;> exact hold
+
+/-- **The depth of a simulation**: a wire of the simulating program is at most as deep as the
+original wire, when every operation costs the depth of the circuit replacing it. -/
+theorem Program.wireDepths_simulateRenaming_le (p : Program σ n g)
+    (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) (w : Wire n g) :
+    (p.simulateProgram impl).wireDepths (p.simulateRenaming impl w) ≤
+      p.wireDepthsWith (fun op => (impl op).depth) w := by
+  simpa only [Program.wireDepthsWith_one, Circuit.depthWith_one] using
+    Program.wireDepthsWith_simulateRenaming_le 1 p impl w
+
+/-- The simulated circuit has `cost₂`-depth at most the original circuit's depth when every
+operation costs the `cost₂`-depth of its replacement. -/
+theorem Circuit.depthWith_simulate_le (cost₂ : τ.Op → ℕ) (c : Circuit σ n m)
+    (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) :
+    (c.simulate impl).depthWith cost₂ ≤ c.depthWith fun op => (impl op).depthWith cost₂ :=
+  (Circuit.depthWith_le_iff cost₂ _).2 fun j =>
+    (c.program.wireDepthsWith_simulateRenaming_le cost₂ impl (c.outputs j)).trans
+      (c.wireDepthsWith_outputs_le_depthWith _ j)
 
 /-- The simulated circuit is at most as deep as the original circuit when every operation costs
 the depth of its replacement. -/
 theorem Circuit.depth_simulate_le (c : Circuit σ n m)
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) :
-    (c.simulate impl).depth ≤ c.depthWith fun op => (impl op).depth :=
-  (Circuit.depth_le_iff _).2 fun j =>
-    (c.program.wireDepths_simulateRenaming_le impl (c.outputs j)).trans
-      (c.wireDepthsWith_outputs_le_depthWith _ j)
+    (c.simulate impl).depth ≤ c.depthWith fun op => (impl op).depth := by
+  simpa only [Circuit.depthWith_one] using Circuit.depthWith_simulate_le 1 c impl
 
 /-- **Simulation with bounds on size and depth**: if every operation of `I` is computed under `J`
 by a circuit with at most `size op` gates and depth at most `depth op`, then every circuit over
