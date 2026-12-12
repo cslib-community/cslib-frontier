@@ -219,8 +219,8 @@ example :
   cases hx0 : x 0 <;> cases hx1 : x 1 <;> cases hx2 : x 2 <;> cases b <;>
     simp [hx0, hx1, hx2] at hcnt ⊢
 
-/-- Exposed `hammingLayerObstruction` unfolds definitionally cross-module, and
-`exists_injective_polyHashMod` works at width `w = 0` for `n = 0` or `S = ∅`. -/
+-- Exposed `hammingLayerObstruction` unfolds definitionally cross-module and its validity and
+-- polytime bounds are publicly accessible alongside `computableInPolyTime_polyHashMod`.
 example (n : ℕ) :
     hammingLayerObstruction 0 1 = [([false], false), ([true], true)] ∧
     IsValidObstructionTable n (hammingLayerObstruction 0 n) ∧
@@ -231,6 +231,8 @@ example (n : ℕ) :
   ⟨rfl, isValid_hammingLayerObstruction 0 n, computableInPolyTime_hammingLayerObstruction 1,
     computableInPolyTime_polyHashMod⟩
 
+-- `exists_injective_polyHashMod` holds at `w = 0` for `n = 0` or `S = ∅`, and the public
+-- `polyHashMod` specification lemmas require no redundant hypotheses.
 example (n : ℕ) (S : Finset (BitString 0)) (T : Finset (BitString n))
     (hT : T = ∅) {w : ℕ} (hw : w ≠ 0) (α x : List Bool) (i : Fin w) :
     (∃ α₀ : BitString 0, ∀ x ∈ S, ∀ y ∈ S,
@@ -250,7 +252,7 @@ example (n : ℕ) (S : Finset (BitString 0)) (T : Finset (BitString n))
    exists_injective_polyHashMod T (by simp [hT]),
    length_polyHashMod [] α x,
    fieldOfBits_polyHashMod hw α x,
-   polyHashMod_eq_xorMask hw α i⟩
+   polyHashMod_eq_xorMask α i⟩
 
 end CslibFrontierTests.Computability.Complexity.ExplicitObstructions
 

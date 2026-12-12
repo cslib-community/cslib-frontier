@@ -493,10 +493,11 @@ private theorem xorMask_eq_sum {n : ℕ} (mask : Fin n → Bool) (x : BitString 
 
 /-- Every output bit of `polyHashMod (modulusBits w) α` is an `𝔽₂`-linear function `xorMask` of the
 input string. -/
-theorem polyHashMod_eq_xorMask {n w : ℕ} (hw : w ≠ 0) (α : List Bool) (i : Fin w) :
+theorem polyHashMod_eq_xorMask {n w : ℕ} (α : List Bool) (i : Fin w) :
     ∃ mask : Fin n → Bool, ∀ x : BitString n,
       (polyHashMod (BinaryField.modulusBits w) α (List.ofFn x)).getD i.val false =
         xorMask mask x := by
+  have hw : w ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt i.isLt)
   let a : BinaryField w := BinaryField.fieldOfBits (BinaryField.basis hw) α
   refine ⟨fun j => BinaryField.equivBits hw (a ^ j.val) i, fun x => ?_⟩
   rw [xorMask_eq_sum, ← BinaryField.equivBits_fieldOfBits hw, fieldOfBits_polyHashMod hw,
@@ -1492,7 +1493,7 @@ private theorem exists_agrees_compressed {A : ℕ → List (List Bool × Bool)} 
     have hm_ge : (1 + 3 * W) * b ≤ m := by rw [hb]; exact Nat.mul_div_le m (1 + 3 * W)
     have : b + 2 * k + k = (1 + 3 * W) * b := by dsimp [k]; ring
     omega
-  choose masks hmasks using fun i : Fin k => polyHashMod_eq_xorMask (n := n) hk0 (List.ofFn α) i
+  choose masks hmasks using fun i : Fin k => polyHashMod_eq_xorMask (n := n) (List.ofFn α) i
   obtain ⟨hfg, hcg⟩ := complexity_bounds_embedHashInput (m := m) (k := k) (hashLookupLang A W) pref
   refine ⟨fun z => (hashLookupLang A W).slice m (embedHashInput (m := m) pref z), masks,
     ?_, hfg, hcg⟩
