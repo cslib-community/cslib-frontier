@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ParityWires
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.BigOperators.Pi
 
 /-!
