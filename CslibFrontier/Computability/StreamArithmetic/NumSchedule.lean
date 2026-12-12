@@ -816,6 +816,11 @@ noncomputable def replayTagged (p : e.ScheduleContext)
     (requests : List (Option e.RelativeOperandCall)) : e.ScheduleContext :=
   requests.foldr (fun q ctx => ctx.stepTagged q) p
 
+/-- The empty trace leaves the initial context unchanged. -/
+theorem replayTagged_nil (p : e.ScheduleContext) : p.replayTagged [] = p := by
+  unfold replayTagged
+  rfl
+
 /-- The most recent request advances the context obtained from the older trace. -/
 theorem replayTagged_cons (p : e.ScheduleContext) (q : Option e.RelativeOperandCall)
     (qs : List (Option e.RelativeOperandCall)) :

@@ -3773,7 +3773,7 @@ example :
     let readOwner := RowOutputStack.ValueOperand.copyReadOwner base layout copyActionParams
       3 0 2 32 id (budget_id (.refl _))
     let numericOwner := RowOutputStack.ValueOperand.copyNumericOwner base layout copyActionParams
-      3 0 2 32 id (budget_id (.refl _))
+      3 0 2 32 id (budget_id (.refl _)) (copyEnabled := true) (motion := some motion)
     picked.1.elim (fun next => some next.2.1) (fun _ => none) = some entry ∧
       opened.1.elim (fun next => some next.2.1) (fun _ => none) = some (action .enter) ∧
       owner [(entry, none), (ordinary, none)] = some (.inl (.inr (.inr

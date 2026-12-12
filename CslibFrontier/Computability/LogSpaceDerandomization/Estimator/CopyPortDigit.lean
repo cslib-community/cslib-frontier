@@ -172,6 +172,15 @@ noncomputable def copyWeightedDigits (primary : Bool) (rounds : ℕ) (value : �
   NumCtx.dig (CopyWeightedInput.readDigit value detector)
     ⟨.main (copyWeightedExpr primary rounds), t, 0⟩
 
+/-- The copy stream is the digit of the weight expression at the root places. -/
+theorem copyWeightedDigits_eq (primary : Bool) (rounds : ℕ) (value : ℕ → Dig)
+    (detector : ℕ → ℕ → Dig) (place : ℕ) :
+    copyWeightedDigits primary rounds value detector place =
+      NumCtx.dig (CopyWeightedInput.readDigit value detector)
+        ⟨.main (copyWeightedExpr primary rounds), place, 0⟩ := by
+  unfold copyWeightedDigits
+  rfl
+
 open NumExpr Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
 /-- Run a node of the copy expression when the descriptor has selected a parent and
 an earlier row. A rejected copy answers zero without any numeric or lower-row requests. -/

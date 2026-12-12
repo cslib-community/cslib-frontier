@@ -584,7 +584,7 @@ noncomputable def withCopiedDetectors
   let address := RowOutputStack.ValueOperand.encCopyDetectorAddress
   let request : RowOutputStack.ValueOperand.ScopedPort × ℕ →
       RowOutputStack.ValueOperand.Call (Request baseQ) :=
-    fun (q, i) => .inr (.inr (q.withDetector i))
+    fun x => .inr (.inr (x.1.withDetector x.2))
   have requestSpace : ComputableInSpace request address
       (RowOutputStack.ValueOperand.encCall cmd) fun x => (address x).length :=
     budget_sumInr (budget_sumInr (RowOutputStack.ValueOperand.ScopedPort.budget_withDetector
