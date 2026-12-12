@@ -7691,6 +7691,7 @@ public import CslibFrontier.Foundations.Data.Nat.Card
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.Triality
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+public import CslibFrontier.Computability.Languages.D0L.Algebraic
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
 public import CslibFrontier.Computability.Automata.Omega.McNaughton
 public import CslibFrontier.Foundations.Probability.Gaussian.ConvexCap
@@ -13807,6 +13808,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTConcrete
 public import CslibFrontier.Crypto.Computational.NaorReingold.PRF
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Membership
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.SplitFlow
+public import CslibFrontier.Computability.Languages.D0L.Decidable
 public import CslibFrontier.Logics.FirstOrder.Ordered.Encoding
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.ExplicitTower
