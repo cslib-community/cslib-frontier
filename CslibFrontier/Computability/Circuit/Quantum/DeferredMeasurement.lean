@@ -75,7 +75,7 @@ private def swapCodes (a b : ℕ) : List PhaseGateCode :=
 /-- A 3-gate controlled-SWAP (Fredkin) gadget exchanging `a` and `b` when control `c` is `1`,
 reusing `GateCode.fredkinCodes`. -/
 private def cswapCodes (c a b : ℕ) : List PhaseGateCode :=
-  (GateCode.fredkinCodes c a b).map (false, ·)
+  (GateCode.fredkinCodes c a b).map (⟨false, ·⟩)
 
 /-- Replace the `1` to `3` wires of a `PhaseGateCode` with fresh ancillas `a0, a1, a2`, keeping
 the gate kind, phase-inversion flag, and arity unchanged. -/
