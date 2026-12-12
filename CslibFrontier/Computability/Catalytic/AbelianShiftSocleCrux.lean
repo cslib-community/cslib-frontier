@@ -39,11 +39,12 @@ variable (F : Type*) [Field F]
   smul_mem' := fun c _ ⟨f, hf⟩ => ⟨fun j x => c * f j x, fun R v => by simp [← Finset.mul_sum, hf]⟩
 
 /-- Augmentation ideal `m = ker(ε : F[G] →ₐ[F] F)` sending `[x] ↦ 1`. -/
-@[expose] noncomputable def augIdeal (G : Type*) [AddCommGroup G] : Ideal (AddMonoidAlgebra F G) :=
+noncomputable def augIdeal (G : Type*) [AddCommGroup G] : Ideal (AddMonoidAlgebra F G) :=
   RingHom.ker (AddMonoidAlgebra.lift F F G (1 : Multiplicative G →* F)).toRingHom
 
 /-- Membership in `augIdeal F G`: `a` lies in the augmentation ideal iff its augmentation
 vanishes. -/
+@[simp]
 theorem mem_augIdeal_iff {G : Type*} [AddCommGroup G] (a : AddMonoidAlgebra F G) :
     a ∈ augIdeal F G ↔ AddMonoidAlgebra.lift F F G (1 : Multiplicative G →* F) a = 0 :=
   Iff.rfl

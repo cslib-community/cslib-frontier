@@ -370,53 +370,6 @@ theorem readCodeSuffix_eq_codeSuffix {f : List Bool → ℝ} {x : List Bool} {g 
   simp only [readCodeSuffix, List.length_map, List.length_range] at hk
   simpa [readCodeSuffix, codeSuffix] using hread _ (by omega) (by omega)
 
-private theorem reverseDecodeStep_buf_inv {code : List Bool} {g i prefLen curLen : ℕ}
-    {st : ReverseDecodeState} (xi : Bool)
-    (htape_live : ∀ j, i ≤ g + j → (hj : j < code.length) → st.tape.getD (g + j) false = code[j]'hj)
-    (hread : ∀ j, prefLen ≤ j → (hj : j < code.length) → readCodeBit g st j = code[j]'hj)
-    (hbuf_mem : ∀ p ∈ st.buf, prefLen ≤ p.1 ∧ g + p.1 < i ∧ p.1 < code.length ∧
-      p.2 = code.getD p.1 false)
-    (hbuf_nd : (st.buf.map Prod.fst).Nodup) :
-    let buf1 := if g ≤ i ∧ i - g < code.length ∧ prefLen ≤ i - g then
-        st.buf ++ [(i - g, st.tape.getD i false)] else st.buf
-    let stMid : ReverseDecodeState := { tape := st.tape.set i xi, buf := buf1, sigma := st.sigma }
-    let buf2 := buf1.filter fun p => decide (curLen ≤ p.1)
-    (∀ j, prefLen ≤ j → (hj : j < code.length) → readCodeBit g stMid j = code[j]'hj) ∧
-    (∀ p ∈ buf2, curLen ≤ p.1 ∧ g + p.1 < i + 1 ∧ p.1 < code.length ∧ p.2 = code.getD p.1 false) ∧
-    (buf2.map Prod.fst).Nodup := by
-  dsimp only
-  have hgetD : ∀ k ≠ i, (st.tape.set i xi).getD k false = st.tape.getD k false :=
-    fun k hk => by simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm hk)]
-  refine ⟨fun j hj1 hj2 => ?_, fun p hp => ?_, ?_⟩
-  · rw [← hread j hj1 hj2]
-    simp only [readCodeBit]
-    cases hfind : st.buf.find? (fun p => decide (p.1 = j)) with
-    | some p => split_ifs <;> simp [List.find?_append, hfind]
-    | none =>
-      split_ifs with hc
-      · by_cases hgj : g + j = i
-        · simp [List.find?_append, hfind, show i - g = j by omega, hgj]
-        · rw [← hgetD _ hgj]
-          simp [List.find?_append, hfind, show i - g ≠ j by omega]
-      · rw [hfind]
-        exact hgetD (g + j) (by omega)
-  · obtain ⟨hp1, hcur⟩ := by simpa using hp
-    by_cases hmem : p ∈ st.buf
-    · exact ⟨hcur, by have := hbuf_mem p hmem; omega, (hbuf_mem p hmem).2.2⟩
-    · split_ifs at hp1 with hc
-      · obtain rfl : p = (i - g, st.tape.getD i false) := by simpa [hmem] using hp1
-        have hti := htape_live (i - g) (by omega) hc.2.1
-        exact ⟨hcur, by omega, hc.2.1, by simpa [Nat.add_sub_cancel' hc.1, hc.2.1] using hti⟩
-      · exact absurd hp1 hmem
-  · refine List.Nodup.sublist (List.filter_sublist.map _) ?_
-    split_ifs
-    · simp only [List.map_append, List.map_cons, List.map_nil, List.nodup_append, hbuf_nd,
-        List.nodup_singleton, List.mem_singleton, List.mem_map, true_and]
-      rintro _ ⟨p, hp, rfl⟩ _ rfl
-      have := (hbuf_mem p hp).2.1
-      omega
-    · exact hbuf_nd
-
 /-- Step-invariant preservation for `reverseDecodeStep`: advances `ReverseDecodeInv` from `i` to
 `i + 1`, preserving the `≤ 4`-bit buffer invariant while writing `x[i]` onto the tape. -/
 theorem reverseDecodeStep_preserves_inv {f : List Bool → ℝ} (hf : IsSemimeasure f)
@@ -426,13 +379,12 @@ theorem reverseDecodeStep_preserves_inv {f : List Bool → ℝ} (hf : IsSemimeas
     ReverseDecodeInv f x (x.length - (arithCode f x).length) (i + 1)
       (reverseDecodeStep f (x.length - (arithCode f x).length) (arithCode f x).length i st) := by
   have hsuf_eq := readCodeSuffix_eq_codeSuffix hinv
+  dsimp only [ReverseDecodeInv] at hinv ⊢
   set code := arithCode f x with hcode
   set g := x.length - code.length
+  set prefLen := (resolvedPrefix f x i).length with hprefLen
+  set curLen := (resolvedPrefix f x (i + 1)).length with hcurLen
   obtain ⟨hlen, hpref, htape_live, hread, hbuf_mem, hbuf_nd, _, hsig⟩ := hinv
-  simp only [← hcode] at htape_live hread hbuf_mem hsuf_eq
-  set prefLen := (resolvedPrefix f x i).length
-  set curLen := (resolvedPrefix f x (i + 1)).length
-  have hpref_le_cur : prefLen ≤ curLen := (resolvedPrefix_prefix_succ hf hi hpos).length_le
   have hxi : decodeNextBit f (x.take i) st.sigma
       (readCodeSuffix g code.length st prefLen) = x[i] := by
     rw [hsuf_eq, ← decodeNextBit_correct hf hpos hi]
@@ -443,58 +395,80 @@ theorem reverseDecodeStep_preserves_inv {f : List Bool → ℝ} (hf : IsSemimeas
     rw [List.take_set, List.take_succ_eq_append_getElem (by omega), hpref,
       List.set_append_right _ _ (by simp), List.take_succ_eq_append_getElem hi]
     simp [hi.le]
-  dsimp only [reverseDecodeStep]
-  rw [show (prefixCode f (st.tape.take i) i).length + prefixDepth f (st.tape.take i) i = prefLen by
-    rw [hpref, prefixCode_take _ _ le_rfl, prefixDepth_take _ _ le_rfl, ← resolvedPrefix_length],
-    hpref, hxi]
-  simp only [htape1_take, prefixCode_take _ _ le_rfl, prefixDepth_take _ _ le_rfl,
-    prefixCode_take _ _ (Nat.le_succ i), prefixDepth_take _ _ (Nat.le_succ i),
-    ← resolvedPrefix_length]
-  obtain ⟨hreadMid, hbuf2_mem, hbuf2_nd⟩ :=
-    reverseDecodeStep_buf_inv x[i] htape_live hread hbuf_mem hbuf_nd
-  refine ⟨by simp [hlen], htape1_take, fun j hj1 hj2 => ?_, ?_, hbuf2_mem, hbuf2_nd, ?_, ?_⟩
-  · simpa [List.getD_eq_getElem?_getD, List.getElem?_set_ne (by omega : i ≠ g + j)] using
-      htape_live j (by omega) hj2
-  · intro j hj1 hj2
-    rw [← hreadMid j (hpref_le_cur.trans hj1) hj2]
-    simp only [readCodeBit, List.find?_filter]
-    congr 2
-    ext p
-    by_cases h : p.1 = j <;> simp [h, hj1]
-  · dsimp only
-    have hsub := (hbuf2_nd.subperm (l₂ := List.range' curLen (i + 1 - g - curLen)) fun j hj => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hj
-      have := hbuf2_mem p hp
-      exact List.mem_range'_1.mpr (by omega)).length_le
-    have hsuf := suffix_length_le_of_hasFCR hf hpos hfcr (show i + 1 ≤ x.length by omega)
-    simp only [List.length_map, List.length_range', codeSuffix, List.length_drop,
-      ← hcode] at hsub hsuf
-    have hsuf' : code.length - curLen ≤ x.length - (i + 1) + 4 := hsuf
-    omega
-  · intro hS1
-    dsimp only
-    by_cases hcond : 1 ≤ prefixDepth f x (i + 1) ∧
-        (prefixCode f x (i + 1) ≠ prefixCode f x i ∨ prefixDepth f x i = 0)
-    · simp only [hcond]
-      have hidx_ge : prefLen ≤ (prefixCode f x (i + 1)).length := by
-        simp only [prefLen, resolvedPrefix_length]
-        rcases prefix_extend_dichotomy hf
-            (lt_of_lt_of_le hpos (semimeasure_anti_prefix hf (List.take_prefix (i + 1) x))) with
-          heq | ⟨_, ⟨_, hch⟩, _⟩
-        · simp [heq, hcond.2.resolve_left (not_not.mpr heq)]
-        · have := hch.length_le
-          simp only [List.length_append, List.length_singleton, List.length_replicate] at this
-          omega
-      have hcur_le : (prefixCode f x (i + 1)).length + prefixDepth f x (i + 1) ≤ code.length :=
-        resolvedPrefix_length f x (i + 1) ▸
-          (resolvedPrefix_prefix_arithCode hf hpos (by omega : i + 1 ≤ x.length)).length_le
-      rw [hreadMid _ hidx_ge (by omega),
-        List.getElem_of_eq (resolvedPrefix_append_codeSuffix hf hpos (i := i + 1) (by omega)).symm]
-      simp [resolvedPrefix, pendingBlock, show prefixDepth f x (i + 1) ≠ 0 by omega,
-        List.append_assoc]
-    · simp only [hcond, show prefixDepth f x (i + 1) ≠ 0 by omega, ↓reduceIte]
-      have ⟨heq, hS0⟩ := not_or.mp fun h => hcond ⟨hS1, h⟩
-      rw [hsig (Nat.pos_of_ne_zero hS0), resolvingBit_eq_of_prefixCode_eq (not_not.mp heq)]
+  simp only [reverseDecodeStep, hpref, prefixCode_take _ _ le_rfl, prefixDepth_take _ _ le_rfl,
+    ← resolvedPrefix_length, ← hprefLen, hxi, htape1_take, prefixCode_take _ _ (Nat.le_succ i),
+    prefixDepth_take _ _ (Nat.le_succ i), ← hcurLen]
+  set buf1 := if g ≤ i ∧ i - g < code.length ∧ prefLen ≤ i - g then
+    st.buf ++ [(i - g, st.tape.getD i false)] else st.buf
+  set stMid : ReverseDecodeState := { tape := st.tape.set i x[i], buf := buf1, sigma := st.sigma }
+  set buf2 := buf1.filter fun p => decide (curLen ≤ p.1)
+  have hreadMid : ∀ j, prefLen ≤ j → (hj : j < code.length) →
+      readCodeBit g stMid j = code[j]'hj := fun j hj1 hj2 => by
+    rw [← hread j hj1 hj2]
+    simp only [readCodeBit, stMid, buf1]
+    cases hfind : st.buf.find? (fun p => decide (p.1 = j)) with
+    | some p => split_ifs <;> simp [List.find?_append, hfind]
+    | none =>
+      by_cases hgj : g + j = i
+      · simp [show g ≤ i by omega, show i - g = j by omega, hj1, hj2, hfind, hgj]
+      · split_ifs
+        · simp [List.find?_append, hfind, show i - g ≠ j by omega,
+            List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm hgj)]
+        · simp [hfind, List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm hgj)]
+  have hbuf2_mem : ∀ p ∈ buf2, curLen ≤ p.1 ∧ g + p.1 < i + 1 ∧ p.1 < code.length ∧
+      p.2 = code.getD p.1 false := fun p hp => by
+    simp only [buf2, buf1, List.mem_filter, decide_eq_true_eq] at hp
+    by_cases hmem : p ∈ st.buf
+    · exact ⟨hp.2, Nat.lt_succ_of_lt (hbuf_mem p hmem).2.1, (hbuf_mem p hmem).2.2⟩
+    · split_ifs at hp with hc
+      · obtain rfl : p = (i - g, st.tape.getD i false) := by simpa [hmem] using hp.1
+        exact ⟨hp.2, by omega, hc.2.1,
+          by simpa [Nat.add_sub_cancel' hc.1, hc.2.1] using htape_live (i - g) (by omega) hc.2.1⟩
+      · exact absurd hp.1 hmem
+  have hbuf2_nd : (buf2.map Prod.fst).Nodup := List.Nodup.sublist (List.filter_sublist.map _) <| by
+    dsimp only [buf1]
+    split_ifs
+    · simp only [List.map_append, List.map_cons, List.map_nil, List.nodup_append, hbuf_nd,
+        List.nodup_singleton, List.mem_singleton, List.mem_map, true_and]
+      rintro _ ⟨p, hp, rfl⟩ _ rfl
+      have := (hbuf_mem p hp).2.1
+      omega
+    · exact hbuf_nd
+  refine ⟨by simp [hlen], trivial, fun j hj1 hj2 => by
+      simpa [List.getD_eq_getElem?_getD, List.getElem?_set_ne (by omega : i ≠ g + j)] using
+        htape_live j (by omega) hj2,
+    fun j hj1 hj2 => by
+      simpa [readCodeBit, buf2, stMid, List.find?_filter,
+        show (fun p : ℕ × Bool => decide (curLen ≤ p.1) && decide (p.1 = j)) =
+          fun p => decide (p.1 = j) from funext fun p => by by_cases h : p.1 = j <;> simp [h, hj1]]
+        using hreadMid j ((resolvedPrefix_prefix_succ hf hi hpos).length_le.trans hj1) hj2,
+    hbuf2_mem, hbuf2_nd, ?_, fun hS1 => by
+      simp only [hS1, true_and, show prefixDepth f x (i + 1) ≠ 0 by omega, ↓reduceIte]
+      split_ifs with hcond
+      · have hidx_ge : prefLen ≤ (prefixCode f x (i + 1)).length := by
+          rcases prefix_extend_dichotomy hf (lt_of_lt_of_le hpos
+              (semimeasure_anti_prefix hf (List.take_prefix (i + 1) x))) with
+            heq | ⟨_, ⟨_, hch⟩, _⟩
+          · simp [prefLen, resolvedPrefix_length, heq, hcond.resolve_left (not_not.mpr heq)]
+          · have hlen_ch := hch.length_le
+            simp [prefLen, resolvedPrefix_length] at hlen_ch ⊢
+            omega
+        have hcur_le : (prefixCode f x (i + 1)).length + prefixDepth f x (i + 1) ≤ code.length :=
+          resolvedPrefix_length f x (i + 1) ▸ (resolvedPrefix_prefix_arithCode hf hpos hi).length_le
+        rw [hreadMid _ hidx_ge (by omega),
+          List.getElem_of_eq (resolvedPrefix_append_codeSuffix hf hpos hi).symm]
+        simp [resolvedPrefix, pendingBlock, show prefixDepth f x (i + 1) ≠ 0 by omega,
+          List.append_assoc]
+      · obtain ⟨heq, hS0⟩ := not_or.mp hcond
+        rw [hsig (Nat.pos_of_ne_zero hS0), resolvingBit_eq_of_prefixCode_eq (not_not.mp heq)]⟩
+  have hsub := (hbuf2_nd.subperm (l₂ := List.range' curLen (i + 1 - g - curLen)) fun j hj => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hj
+    have := hbuf2_mem p hp
+    exact List.mem_range'_1.mpr (by omega)).length_le
+  have hsuf := suffix_length_le_of_hasFCR hf hpos hfcr hi
+  simp only [List.length_map, List.length_range', codeSuffix, List.length_drop,
+    ← hcode, ← hcurLen] at hsub hsuf
+  omega
 
 /-- Functional correctness and constant buffer bound (`≤ 4`) for the in-place reverse decoder:
 started on `0^g || A(x)` (where `g = |x| - |A(x)|`, `x` has an FCR, `f(x) > 0`, and
