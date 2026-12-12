@@ -7940,6 +7940,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalizat
 public import CslibFrontier.Computability.Circuit.Boolean.Sparse
 public import CslibFrontier.Computability.BranchingProgram.WidthBPSharpSAT
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Concrete
+public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsenConcrete
 public import CslibFrontier.Probability.LocalitySensitiveHash.PStable
 public import CslibFrontier.Computability.Interactive.Debate
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Bounds
