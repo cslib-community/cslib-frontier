@@ -217,10 +217,6 @@ theorem subst_var (T : Formula V) : T.subst Formula.var = T := by
   | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
     simp only [subst_and, subst_or, subst_imp, ihA, ihB]
 
-/-- Substitution commutes with `Formula.iff`. -/
-theorem subst_iff {α : Type*} (σ : α → Formula V) (A B : Formula α) :
-    (Formula.iff A B).subst σ = Formula.iff (A.subst σ) (B.subst σ) := rfl
-
 /-- An atom occurs in `Formula.iff φ ψ` iff it occurs in `φ` or in `ψ`. -/
 theorem Formula.mem_atoms_iff {φ ψ : Formula V} {v : V} :
     v ∈ (Formula.iff φ ψ).atoms ↔ v ∈ φ.atoms ∨ v ∈ ψ.atoms := by

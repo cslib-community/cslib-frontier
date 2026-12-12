@@ -2759,34 +2759,6 @@ private theorem mem_atoms_extDefFormula {d : ER.ExtDef V} {u : V ⊕ ℕ}
     List.mem_singleton, atoms_litPosFormula] at hu
   tauto
 
-private theorem mem_atoms_relabel_toFormula [DecidableEq V] {c : Clause V} {u : V ⊕ ℕ}
-    (hu : u ∈ (c.relabel (Sum.inl : V → V ⊕ ℕ)).toFormula.atoms) : ∃ v : V, u = .inl v := by
-  have himps : ∀ (Δ : List (Frege.Formula (V ⊕ ℕ))) (w : V ⊕ ℕ),
-      w ∈ (Frege.Formula.imps Δ ⊥).atoms → ∃ δ ∈ Δ, w ∈ δ.atoms := by
-    intro Δ w hw
-    induction Δ with
-    | nil =>
-      exact absurd hw List.not_mem_nil
-    | cons a Δ ih =>
-      rw [Frege.Formula.imps_cons, Proposition.atoms] at hw
-      rcases List.mem_append.1 hw with ha | hΔ
-      · exact ⟨a, List.mem_cons_self, ha⟩
-      · obtain ⟨δ, hδ, hwδ⟩ := ih hΔ
-        exact ⟨δ, List.mem_cons_of_mem _ hδ, hwδ⟩
-  obtain ⟨δ, hδ, huδ⟩ := himps _ u hu
-  obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hδ
-  have hl' : l ∈ c.relabel Sum.inl := List.mem_dedup.1 hl
-  obtain ⟨⟨v, b⟩, -, rfl⟩ := List.mem_map.1 hl'
-  cases b with
-  | false =>
-    change u ∈ (Proposition.atom (Sum.inl v)).atoms at huδ
-    rw [Proposition.atoms, List.mem_singleton] at huδ
-    exact ⟨v, huδ⟩
-  | true =>
-    change u ∈ (Proposition.neg (Proposition.atom (Sum.inl v))).atoms at huδ
-    simp only [Proposition.atoms, List.append_nil, List.mem_singleton] at huδ
-    exact ⟨v, huδ⟩
-
 private theorem isProof_extLines [DecidableEq V] (φ : CNF V) {ds : List (ER.ExtDef V)}
     (hds : ER.ValidExtSeq ds) :
     EF.IsProof ((φ.relabel Sum.inl).map Clause.toFormula) ⊥ (ds.map extDefFormula) := by
@@ -2803,8 +2775,9 @@ private theorem isProof_extLines [DecidableEq V] (φ : CNF V) {ds : List (ER.Ext
     · intro γ hγ hmem
       obtain ⟨c', hc', rfl⟩ := List.mem_map.1 hγ
       obtain ⟨c, -, rfl⟩ := List.mem_map.1 hc'
-      obtain ⟨v, hv⟩ := mem_atoms_relabel_toFormula hmem
-      cases hv
+      obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hmem
+      obtain ⟨⟨v, _⟩, -, heq⟩ := List.mem_map.1 hb
+      cases heq
     · exact List.not_mem_nil
     · intro χ hχ hmem
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hχ

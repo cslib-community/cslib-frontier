@@ -26,9 +26,7 @@ polynomially bounded on unsatisfiable CNF formulas
 Because every Frege derivation embeds into Extended Frege with identical lines and symbol size
 (`Cslib.Logic.PL.Frege.IsProof.toEF`), superpolynomial Extended Frege lower bounds imply
 superpolynomial Frege symbol-size lower bounds
-(`Cslib.Logic.PL.EF.SuperpolynomialLowerBound.frege`), and yield unsatisfiable CNFs exceeding every
-polynomial symbol-size bound
-(`Cslib.Logic.PL.EF.SuperpolynomialLowerBound.exists_gt_polynomial`).
+(`Cslib.Logic.PL.EF.SuperpolynomialLowerBound.frege`).
 
 ## Main definitions
 
@@ -45,8 +43,6 @@ polynomial symbol-size bound
   polynomial symbol-size Extended Frege refutations.
 * `Cslib.Logic.PL.EF.SuperpolynomialLowerBound.frege`: superpolynomial Extended Frege lower bounds
   imply superpolynomial Frege symbol-size lower bounds.
-* `Cslib.Logic.PL.EF.SuperpolynomialLowerBound.exists_gt_polynomial`: witness extraction against
-  any candidate polynomial symbol-size bound.
 
 ## References
 
@@ -101,15 +97,5 @@ bounds. -/
 theorem EF.SuperpolynomialLowerBound.frege (h : EF.SuperpolynomialLowerBound) :
     Frege.SuperpolynomialSymbolLowerBound :=
   fun hF => h (.of_frege hF)
-
-/-- Under `EF.SuperpolynomialLowerBound`, every polynomial `p` is exceeded by the minimum `EF`
-refutation symbol size of some unsatisfiable CNF `φ`. -/
-theorem EF.SuperpolynomialLowerBound.exists_gt_polynomial (h : EF.SuperpolynomialLowerBound)
-    (p : Polynomial ℕ) :
-    ∃ φ ∈ UNSAT, ∀ L, EF.IsProof (φ.map Clause.toFormula) ⊥ L →
-      (⊥ : Frege.Formula ℕ) ∈ L → p.eval (encCNF φ).length < Frege.proofSize L := by
-  by_contra hall
-  push Not at hall
-  exact h ⟨p, fun φ hφ => hall φ hφ⟩
 
 end Cslib.Logic.PL

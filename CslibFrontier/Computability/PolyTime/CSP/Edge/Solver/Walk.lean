@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -122,38 +122,6 @@ theorem computableInPolyTime_finish : ComputableInPolyTime
   fun_prop
 
 attribute [local fun_prop] computableInPolyTime_finish computableInPolyTime_edges
-
-private theorem poly_dedup : ComputableInPolyTime (List.dedup (α := ℕ))
-    (encList encNat) (encList encNat) := by
-  let step : List ℕ → ℕ → List ℕ := fun acc a => if a ∈ acc then acc else a :: acc
-  have hfold : ComputableInPolyTime (fun xs : List ℕ => xs.reverse.foldl step [])
-      (encList encNat) (encList encNat) := by
-    apply ComputableInPolyTime.foldlWithInput_of_bounded_growth
-      (encA := encNat) (encL := encList encNat) (encB := encList encNat)
-      (growth := fun xs => 2 * (encList encNat xs).length + 1)
-      (ComputableInPolyTime.const [])
-      ⟨by polytime, by polytime [step], inferInstance, inferInstance⟩
-    exact ⟨by growth_poly, fun xs acc a ha => by
-      have hb := length_le_encList_of_mem encNat (List.mem_reverse.mp ha)
-      dsimp only [step]
-      split
-      · omega
-      · simp only [encList_cons, List.length_append, length_delimit]
-        omega⟩
-  apply hfold.of_enc_eq
-  intro xs
-  congr 1
-  symm
-  rw [← List.foldr_eq_foldl_reverse]
-  induction xs with
-  | nil => rfl
-  | cons a xs ih => simp only [List.foldr_cons, ih, List.dedup_cons']
-
-private theorem poly_dedupWith {α : Type} {e : α ↪ List Bool} {xs : α → List ℕ}
-    (hx : ComputableInPolyTime xs e (encList encNat)) :
-    ComputableInPolyTime (fun a => (xs a).dedup) e (encList encNat) := poly_dedup.comp hx
-
-attribute [local fun_prop] poly_dedupWith
 
 /-- Binary-name internal-variable enumeration is native polynomial-time on every raw code. -/
 theorem computableInPolyTime_internal : ComputableInPolyTime
