@@ -431,59 +431,6 @@ end Truncate
 
 /-! ### Affine-projection monotonicity -/
 
-private theorem approximates_of_powerSeries (Qps : MvPolynomial σ (PowerSeries K)) :
-    Approximates (MvPolynomial.map (HahnSeries.ofPowerSeries ℤ K) Qps)
-      (MvPolynomial.map PowerSeries.constantCoeff Qps) := by
-  intro d i hi
-  rw [coeff_map, coeff_map]
-  by_cases h0 : i = 0
-  · subst h0
-    simp only [↓reduceIte, ← PowerSeries.coeff_zero_eq_constantCoeff]
-    exact HahnSeries.ofPowerSeries_apply_coeff (Qps.coeff d) 0
-  · simp only [h0, ↓reduceIte]
-    rw [HahnSeries.ofPowerSeries_apply, HahnSeries.embDomain_of_notMem_range]
-    rintro ⟨n, hn⟩
-    change (n : ℤ) = i at hn
-    omega
-
-private theorem map_aeval_map_C {R S T : Type*} [CommRing R] [CommRing S] [CommRing T]
-    (φ : S →+* T) (ψ : R →+* S) (χ : R →+* T) (hcomp : φ.comp ψ = χ)
-    (ρ : τ → MvPolynomial σ R) (Q : MvPolynomial τ S) :
-    MvPolynomial.map φ (aeval (fun j => MvPolynomial.map ψ (ρ j)) Q) =
-      aeval (fun j => MvPolynomial.map χ (ρ j)) (MvPolynomial.map φ Q) := by
-  have h : (MvPolynomial.map φ).comp (aeval (fun j => MvPolynomial.map ψ (ρ j))).toRingHom =
-      (aeval (fun j => MvPolynomial.map χ (ρ j))).toRingHom.comp (MvPolynomial.map φ) := by
-    ext c
-    · simp
-    · simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, aeval_X, map_X,
-        MvPolynomial.map_map, hcomp]
-  exact RingHom.congr_fun h Q
-
-/-- Approximation commutes with any polynomial substitution over `K`, lifted entrywise along
-`HahnSeries.C : K →+* K⸨X⸩`. -/
-theorem Approximates.aeval_map_C {Q : MvPolynomial τ K⸨X⸩} {g : MvPolynomial τ K}
-    (hQ : Approximates Q g) (ρ : τ → MvPolynomial σ K) :
-    Approximates (aeval (fun j => MvPolynomial.map HahnSeries.C (ρ j)) Q) (aeval ρ g) := by
-  obtain ⟨Qps, hQps_eq, hQps_const⟩ := hQ.exists_powerSeries_eq
-  let Rps : MvPolynomial σ (PowerSeries K) :=
-    aeval (fun j => MvPolynomial.map PowerSeries.C (ρ j)) Qps
-  have hR_ls : MvPolynomial.map (HahnSeries.ofPowerSeries ℤ K) Rps =
-      aeval (fun j => MvPolynomial.map HahnSeries.C (ρ j)) Q := by
-    rw [← hQps_eq]
-    exact map_aeval_map_C (HahnSeries.ofPowerSeries ℤ K) PowerSeries.C HahnSeries.C
-      (RingHom.ext fun a => HahnSeries.ofPowerSeries_C (Γ := ℤ) a) ρ Qps
-  have hR_const : MvPolynomial.map (PowerSeries.constantCoeff : PowerSeries K →+* K) Rps =
-      aeval ρ g := by
-    rw [← hQps_const]
-    have hid : (PowerSeries.constantCoeff : PowerSeries K →+* K).comp (PowerSeries.C (R := K)) =
-        RingHom.id K := by
-      ext a
-      simp
-    simpa only [MvPolynomial.map_id] using
-      map_aeval_map_C PowerSeries.constantCoeff PowerSeries.C (RingHom.id K) hid ρ Qps
-  rw [← hR_ls, ← hR_const]
-  exact approximates_of_powerSeries Rps
-
 /-- General affine substitution (`∀ j, (ρ j).totalDegree ≤ 1`) preserves border determinantal
 representation size without overhead. -/
 theorem HasBorderDeterminantalRepresentation.of_affine_subst {g : MvPolynomial τ K} {m : ℕ}
@@ -498,7 +445,7 @@ theorem HasBorderDeterminantalRepresentation.of_affine_subst {g : MvPolynomial �
     rw [AlgHom.map_det]
     rfl
   rw [hdet]
-  exact hQ.aeval_map_C ρ
+  exact hQ.aeval fun j => approximates_map_C (ρ j)
 
 /-- Affine-projection monotonicity for border determinantal representations. -/
 theorem HasBorderDeterminantalRepresentation.of_isAffineProjection {f : MvPolynomial σ K}

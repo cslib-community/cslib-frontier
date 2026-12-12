@@ -12,8 +12,8 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.DigitCodes
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.QueryDigits
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.SplitDigits
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -80,78 +80,26 @@ namespace Cslib.Algorithms.MatrixMultiplication.Schonhage.DenseRect
 theorem N0_ten_mul (m : ℕ) : N0 (10 * m) m = 3 ^ (9 * m) := by
   simp [N0, show 10 * m - m = 9 * m by omega]
 
-private theorem choose_mul_nine_pow_step (m j : ℕ) (hj : j < 10 * m) :
-    9 * (j + 1) * ((10 * m).choose (j + 1) * 9 ^ (10 * m - (j + 1))) =
-      (10 * m - j) * ((10 * m).choose j * 9 ^ (10 * m - j)) := by
-  have hch := Nat.choose_succ_right_eq (10 * m) j
-  have hpow : 9 * 9 ^ (10 * m - (j + 1)) = 9 ^ (10 * m - j) := by
-    rw [← pow_succ', show 10 * m - (j + 1) + 1 = 10 * m - j by omega]
-  calc 9 * (j + 1) * ((10 * m).choose (j + 1) * 9 ^ (10 * m - (j + 1)))
-      = ((10 * m).choose (j + 1) * (j + 1)) * (9 * 9 ^ (10 * m - (j + 1))) := by ring
-    _ = ((10 * m).choose j * (10 * m - j)) * 9 ^ (10 * m - j) := by rw [hch, hpow]
-    _ = (10 * m - j) * ((10 * m).choose j * 9 ^ (10 * m - j)) := by ring
-
-private theorem choose_mul_nine_pow_le_peak (m j : ℕ) (hj : j ≤ 10 * m) :
-    (10 * m).choose j * 9 ^ (10 * m - j) ≤ (10 * m).choose m * 9 ^ (10 * m - m) := by
-  let f (k : ℕ) := (10 * m).choose k * 9 ^ (10 * m - k)
-  change f j ≤ f m
-  have hinc : ∀ k < m, f k ≤ f (k + 1) := fun k hk => by
-    have hstep := choose_mul_nine_pow_step m k (by omega)
-    have hle : 9 * (k + 1) * f k ≤ 9 * (k + 1) * f (k + 1) := by
-      dsimp only [f]
-      rw [hstep]
-      exact Nat.mul_le_mul_right _ (by omega)
-    exact Nat.le_of_mul_le_mul_left hle (by omega)
-  have hdec : ∀ k, m ≤ k → k < 10 * m → f (k + 1) ≤ f k := fun k hmk hk => by
-    have hstep := choose_mul_nine_pow_step m k hk
-    have hle : 9 * (k + 1) * f (k + 1) ≤ 9 * (k + 1) * f k := by
-      dsimp only [f]
-      rw [hstep]
-      exact Nat.mul_le_mul_right _ (by omega)
-    exact Nat.le_of_mul_le_mul_left hle (by omega)
-  rcases le_total j m with hjm | hmj
-  · have hstep : ∀ k, j ≤ k → k ≤ m → f j ≤ f k := fun k hjk hkm => by
-      induction hjk with
-      | refl => exact le_rfl
-      | @step k _ ih => exact (ih (by omega)).trans (hinc k (by omega))
-    exact hstep m hjm le_rfl
-  · induction hmj with
-    | refl => exact le_rfl
-    | @step k hmk ih => exact (hdec k hmk (by omega)).trans (ih (by omega))
-
-private theorem ten_pow_eq_sum_choose (m : ℕ) :
-    10 ^ (10 * m) = ∑ j ∈ range (10 * m + 1), (10 * m).choose j * 9 ^ (10 * m - j) := by
-  have h := add_pow (1 : ℕ) 9 (10 * m)
-  rw [show (1 : ℕ) + 9 = 10 by decide] at h
-  rw [h]
-  refine sum_congr rfl fun j _ => ?_
-  simp only [one_pow, one_mul, Nat.cast_id, mul_comm]
-
 private theorem peak_eq_M (m : ℕ) :
-    (10 * m).choose m * 9 ^ (10 * m - m) = M (10 * m) m := by
+    (10 * m).choose m * 9 ^ (9 * m) = M (10 * m) m := by
   have h9 : 9 ^ (9 * m) = (3 ^ (9 * m)) ^ 2 := by
     calc 9 ^ (9 * m) = (3 ^ 2) ^ (9 * m) := by norm_num
       _ = 3 ^ (2 * (9 * m)) := by rw [← pow_mul]
       _ = 3 ^ (9 * m * 2) := by rw [mul_comm]
       _ = (3 ^ (9 * m)) ^ 2 := by rw [pow_mul]
-  rw [M, K, N0_ten_mul, show 10 * m - m = 9 * m by omega, h9]
+  rw [M, K, N0_ten_mul, h9]
 
 /-- At `L = 10 * m`, `M (10 * m) m` is a single binomial summand of `10 ^ (10 * m)`. -/
 theorem M_le_ten_pow (m : ℕ) : M (10 * m) m ≤ 10 ^ (10 * m) := by
-  rw [← peak_eq_M, ten_pow_eq_sum_choose]
-  exact single_le_sum (f := fun j => (10 * m).choose j * 9 ^ (10 * m - j))
-    (fun _ _ => Nat.zero_le _) (mem_range.mpr (by omega))
+  rw [← peak_eq_M, show 9 * m = 10 * m - m by omega]
+  exact Cslib.choose_mul_pow_le_add_one_pow 9 (10 * m) m
 
 /-- At `L = 10 * m`, `j = m` maximizes `(10 * m).choose j * 9 ^ (10 * m - j)`, so
 `10 ^ (10 * m) ≤ (10 * m + 1) * M (10 * m) m`. -/
 theorem ten_pow_le_mul_M (m : ℕ) :
     10 ^ (10 * m) ≤ (10 * m + 1) * M (10 * m) m := by
-  rw [← peak_eq_M, ten_pow_eq_sum_choose]
-  calc ∑ j ∈ range (10 * m + 1), (10 * m).choose j * 9 ^ (10 * m - j)
-      ≤ ∑ _j ∈ range (10 * m + 1), (10 * m).choose m * 9 ^ (10 * m - m) :=
-        sum_le_sum fun j hj =>
-          choose_mul_nine_pow_le_peak m j (Nat.lt_succ_iff.mp (mem_range.mp hj))
-    _ = (10 * m + 1) * ((10 * m).choose m * 9 ^ (10 * m - m)) := by simp
+  rw [← peak_eq_M]
+  exact Cslib.add_one_pow_le_mul_choose_mul_pow 9 m
 
 /-- At `L = 10 * m`, the band dimension `bandSize (10 * m) m` is at most `D m ^ 9 = (4 ^ m) ^ 9`.
 -/

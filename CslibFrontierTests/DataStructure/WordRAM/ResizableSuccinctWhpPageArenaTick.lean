@@ -77,6 +77,11 @@ private theorem fits_runTicks_tickTestPgL (i : Fin 13) :
     Fits 12 (WordEncoding.encode (α := PageArenaLayout × ℕ) (tickTestPgL, 2) i) := by
   fin_cases i <;> decide
 
+private example (i : Fin 12) :
+    WordEncoding.encode (α := PageArenaLayout × ℕ) (tickTestPgL, 2) (Fin.castAdd 1 i) =
+      encPageArenaLayout tickTestPgL i := by
+  fin_cases i <;> rfl
+
 /-- Ground memory image with `pageSize = 32` and `tailCount false = 88`. -/
 @[expose] def promoteSeedMem : ℕ → ℕ :=
   Function.update oneItemMem 5 88

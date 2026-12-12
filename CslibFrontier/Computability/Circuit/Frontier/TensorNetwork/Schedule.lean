@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 import CslibFrontier.Foundations.Combinatorics.WeightBudget
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.NatLog
+import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -688,38 +689,27 @@ theorem ActiveBounds.card_modeBudget_le {C s d M p : ℕ} (hB : ActiveBounds C s
     (by have := slotBits_eq s d; omega) (hB.nodePrecision_mul_taper_le i h hi hh) hP
 
 /-- **The excess exponents sum to `O(s / √⌊log₂ s⌋)`**: over at most `⌊log₂ s⌋` levels,
-`∑_d e_d ≤ (245760 C + 4) ⌊s / ⌊√⌊log₂ s⌋⌋⌋`. The terms decrease geometrically, as in the
-manuscript's `(√2 / 8) ^ d` (§D.4.7, p. 64). -/
+`∑_d e_d ≤ (70218 C + 4) s / √⌊log₂ s⌋`. The terms decrease geometrically by `1 / 8`, as in the
+manuscript's `(√2 / 8) ^ d` (§D.4.7, p. 64), and summing before dividing by `√⌊log₂ s⌋` achieves
+the integer ceiling `⌈4 · 15360 · 8 / 7⌉ = 70218`. -/
 theorem sum_branchExponent_le (C : ℕ) {s D : ℕ} (hs : 2 ≤ s) (hD : D ≤ Nat.log 2 s) :
     ∑ d ∈ range D, branchExponent C s d ≤
-      (245760 * C + 4) * (s / Nat.sqrt (Nat.log 2 s)) := by
+      (70218 * C + 4) * s / Nat.sqrt (Nat.log 2 s) := by
   set σ := Nat.sqrt (Nat.log 2 s)
-  set S := s / σ
   set X := 15360 * C * s / σ
-  have hσ1 : 1 ≤ σ := Nat.one_le_sqrt_log_two hs
-  have hS1 : 1 ≤ S := Nat.one_le_div_sqrt_log_two hs
-  have hDS : D ≤ S := hD.trans (Nat.log_two_le_div_sqrt_log_two s)
-  have hX : X ≤ 15360 * C * S + 15360 * C := Nat.mul_div_le_mul_div_add _ _ _
-  have hterm : ∀ d, 15360 * C * s / (σ * 8 ^ d) ≤ X / 2 ^ d := fun d => by
-    rw [← Nat.div_div_eq_div_mul]
-    gcongr; norm_num
-  have hgeo : ∑ d ∈ range D, X / 2 ^ d ≤ 2 * X := by
-    have h := sum_div_two_pow_succ_le (2 * X) D
-    have heq : ∀ d, 2 * X / 2 ^ (d + 1) = X / 2 ^ d := fun d => by
-      rw [pow_succ', Nat.mul_div_mul_left X (2 ^ d) two_pos]
-    simpa only [heq] using h
-  calc ∑ d ∈ range D, branchExponent C s d
-      = 4 * ∑ d ∈ range D, 15360 * C * s / (σ * 8 ^ d) + 4 * D := by
-        simp only [branchExponent, sum_add_distrib, ← mul_sum, sum_const, card_range,
-          smul_eq_mul]
-        ring
-    _ ≤ 4 * (2 * X) + 4 * S :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ ((sum_le_sum fun d _ => hterm d).trans hgeo))
-          (Nat.mul_le_mul_left _ hDS)
-    _ ≤ (245760 * C + 4) * S := by
-        have hCS : C ≤ C * S := Nat.le_mul_of_pos_right C hS1
-        have h1 : 15360 * C * S = 15360 * (C * S) := by ring
-        have h2 : (245760 * C + 4) * S = 245760 * (C * S) + 4 * S := by ring
-        omega
+  rw [Nat.le_div_iff_mul_le (Nat.one_le_sqrt_log_two hs)]
+  have hgeo : (∑ d ∈ range D, X / 8 ^ d) * 7 ≤ 8 * X := by
+    have h := (Nat.le_div_iff_mul_le (by decide : 0 < 8 - 1)).1
+      (Nat.geom_sum_le (b := 8) (by decide) X D)
+    linarith
+  have hX : X * σ ≤ 15360 * C * s := Nat.div_mul_le_self _ _
+  have hDσ : D * σ ≤ s :=
+    (Nat.mul_le_mul_right σ hD).trans (Nat.log_two_mul_sqrt_log_two_le s)
+  have heq : ∑ d ∈ range D, branchExponent C s d = 4 * (∑ d ∈ range D, X / 8 ^ d) + 4 * D := by
+    simp only [branchExponent, X, σ, Nat.div_div_eq_div_mul, sum_add_distrib, ← mul_sum,
+      sum_const, card_range, smul_eq_mul]
+    ring
+  rw [heq]
+  nlinarith
 
 end Cslib.Circuits.Frontier.ContractionSchedule
