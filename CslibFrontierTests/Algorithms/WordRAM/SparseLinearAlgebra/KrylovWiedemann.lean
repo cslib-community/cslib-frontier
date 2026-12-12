@@ -389,7 +389,8 @@ example :
         krylovSubspace S₂.toMatrix S₂.toRhs ∧
       projectedKrylovStepProgram = projectedKrylovStepCode.program rOut ∧
       adaptiveKrylovProgram = adaptiveKrylovCode.program rOut := by
-  intro S₁ u₁ S₂ hprime
+  intro S₁ u₁ S₂
+  have : Fact (2 : ℕ).Prime := ⟨Nat.prime_two⟩
   refine ⟨?_, ?_, rfl, rfl⟩
   · rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
     unfold wiedemannStreamStatus wiedemannStreamVec
