@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
@@ -50,10 +51,10 @@ example (hSAT : SAT ∉ P encCNF) :
       ∃ (G' : ℕ → (CNF ℕ × List Bool) × ((CNF ℕ × List Bool) × (CNF ℕ × List Bool)))
         (s : Polynomial ℕ),
         ComputableInPolyTime G' encUnary (encProd encPSAT (encProd encPSAT encPSAT)) ∧
-        (∀ m, m ≤ (encCNF (G' m).fst.fst).length ∧ (encCNF (G' m).fst.fst).length ≤ s.eval m ∧
-          m ≤ (encCNF (G' m).snd.fst.fst).length ∧ (encCNF (G' m).snd.fst.fst).length ≤ s.eval m ∧
-          m ≤ (encCNF (G' m).snd.snd.fst).length ∧ (encCNF (G' m).snd.snd.fst).length ≤ s.eval m) ∧
-        (∀ m, (∃ ψ : CNF ℕ, (encCNF ψ).length = m ∧ D' (ψ, []) ≠ decide ((ψ, []) ∈ PSAT)) →
+        (∀ m, m ≤ (encPSAT (G' m).fst).length ∧ (encPSAT (G' m).fst).length ≤ s.eval m ∧
+          m ≤ (encPSAT (G' m).snd.fst).length ∧ (encPSAT (G' m).snd.fst).length ≤ s.eval m ∧
+          m ≤ (encPSAT (G' m).snd.snd).length ∧ (encPSAT (G' m).snd.snd).length ≤ s.eval m) ∧
+        (∀ m, (∃ p : CNF ℕ × List Bool, (encPSAT p).length = m ∧ D' p ≠ decide (p ∈ PSAT)) →
           D' (G' m).fst ≠ decide ((G' m).fst ∈ PSAT) ∨
           D' (G' m).snd.fst ≠ decide ((G' m).snd.fst ∈ PSAT) ∨
           D' (G' m).snd.snd ≠ decide ((G' m).snd.snd ∈ PSAT)) ∧
@@ -160,6 +161,8 @@ example (hSAT : SAT ∉ P encCNF) :
     let ψ : CNF ℕ :=
       [[(2, true), (5, false)], [(5, true), (9, true)], [(2, false), (9, false)]]
     let m₀ := (encCNF ψ).length
+    let m₁ := (encPSAT (ψ, [false])).length
+    let D_empty : CNF ℕ × List Bool → Bool := fun p => p.2.isEmpty
     (∃ (G : ℕ → CNF ℕ × (CNF ℕ × CNF ℕ)) (s : Polynomial ℕ),
       m₀ ≤ (encCNF (G m₀).fst).length ∧ (encCNF (G m₀).fst).length ≤ s.eval m₀ ∧
       m₀ ≤ (encCNF (G m₀).snd.fst).length ∧ (encCNF (G m₀).snd.fst).length ≤ s.eval m₀ ∧
@@ -167,27 +170,38 @@ example (hSAT : SAT ∉ P encCNF) :
       ((G m₀).fst ∈ SAT ∨ (G m₀).snd.fst ∈ SAT ∨ (G m₀).snd.snd ∈ SAT)) ∧
     (∃ (G' : ℕ → (CNF ℕ × List Bool) × ((CNF ℕ × List Bool) × (CNF ℕ × List Bool)))
       (s : Polynomial ℕ),
-      m₀ ≤ (encCNF (G' m₀).fst.fst).length ∧ (encCNF (G' m₀).fst.fst).length ≤ s.eval m₀ ∧
-      ((G' m₀).fst ∈ PSAT ∨ (G' m₀).snd.fst ∈ PSAT ∨ (G' m₀).snd.snd ∈ PSAT)) := by
+      m₁ ≤ (encPSAT (G' m₁).fst).length ∧ (encPSAT (G' m₁).fst).length ≤ s.eval m₁ ∧
+      m₁ ≤ (encPSAT (G' m₁).snd.fst).length ∧ (encPSAT (G' m₁).snd.fst).length ≤ s.eval m₁ ∧
+      m₁ ≤ (encPSAT (G' m₁).snd.snd).length ∧ (encPSAT (G' m₁).snd.snd).length ≤ s.eval m₁ ∧
+      (D_empty (G' m₁).fst ≠ decide ((G' m₁).fst ∈ PSAT) ∨
+        D_empty (G' m₁).snd.fst ≠ decide ((G' m₁).snd.fst ∈ PSAT) ∨
+        D_empty (G' m₁).snd.snd ≠ decide ((G' m₁).snd.snd ∈ PSAT))) := by
   let ψ : CNF ℕ :=
     [[(2, true), (5, false)], [(5, true), (9, true)], [(2, false), (9, false)]]
   have hsat : ψ ∈ SAT := ⟨fun v => decide (v = 9), by decide⟩
   obtain ⟨hDetSAT, hDetPSAT⟩ := gsts_polyTime_triple_sat_and_psat_defeater hSAT
   obtain ⟨G, s, -, hlen, htr, -⟩ := hDetSAT (fun _ => false) (ComputableInPolyTime.const false)
-  obtain ⟨G', s', -, hlen', htr', -⟩ :=
-    hDetPSAT (fun _ => false) (ComputableInPolyTime.const false)
+  let D_empty : CNF ℕ × List Bool → Bool := fun p => p.2.isEmpty
+  have hD_empty : ComputableInPolyTime D_empty encPSAT encBool :=
+    (ComputableInPolyTime.listIsEmpty' encBool).comp
+      (ComputableInPolyTime.bitsToList.comp (ComputableInPolyTime.snd _ _))
+  obtain ⟨G', s', -, hlen', htr', -⟩ := hDetPSAT D_empty hD_empty
   refine ⟨⟨G, s, ?_⟩, ⟨G', s', ?_⟩⟩
   · have hl := hlen (encCNF ψ).length
     have hdef := htr (encCNF ψ).length ⟨ψ, rfl, by simp [hsat]⟩
     refine ⟨hl.1, hl.2.1, hl.2.2.1, hl.2.2.2.1, hl.2.2.2.2.1, hl.2.2.2.2.2, ?_⟩
     simpa only [ne_eq, false_eq_decide_iff, not_not] using hdef
-  · have hl := hlen' (encCNF ψ).length
-    have hpsat : (ψ, []) ∈ PSAT := by
-      obtain ⟨σ, hσ⟩ := hsat
-      exact ⟨σ, fun _ hi => absurd hi (Nat.not_lt_zero _), hσ⟩
-    have hdef := htr' (encCNF ψ).length ⟨ψ, rfl, by simp [hpsat]⟩
-    refine ⟨hl.1, hl.2.1, ?_⟩
-    simpa only [ne_eq, false_eq_decide_iff, not_not] using hdef
+  · have hl := hlen' (encPSAT (ψ, [false])).length
+    have hpsat : (ψ, [false]) ∈ PSAT := by
+      refine ⟨fun v => decide (v = 9), ?_, by decide⟩
+      intro i hi
+      have hi0 : i = 0 := by simp at hi; omega
+      subst hi0
+      rfl
+    have herr : D_empty (ψ, [false]) ≠ decide ((ψ, [false]) ∈ PSAT) := by
+      simp [D_empty, hpsat]
+    have hdef := htr' (encPSAT (ψ, [false])).length ⟨(ψ, [false]), rfl, herr⟩
+    exact ⟨hl.1, hl.2.1, hl.2.2.1, hl.2.2.2.1, hl.2.2.2.2.1, hl.2.2.2.2.2, hdef⟩
 
 open scoped Classical in
 /-- Instantiating `gsts_randomized_sat_defeater_of_SAT_notMem_BPP` on the concrete 1-coin fair

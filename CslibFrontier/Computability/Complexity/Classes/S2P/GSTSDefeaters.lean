@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Complexity.Reduction.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Probability.Concentration
@@ -51,9 +52,10 @@ and Ta-Shma (CCC 2005; *Computational Complexity* 16(3), 2007, Theorems 3.1 and 
    (`Cslib.Complexity.gsts_polyTime_triple_sat_and_psat_defeater`, GSTS 2007, Theorem 3.1):**
    Assuming `SAT ∉ P encCNF`, every deterministic polynomial-time candidate decider `D` for `SAT`
    (and every `D'` for prefix-`SAT`, `PSAT`) admits a deterministic polynomial-time generator `G`
-   producing, on unary input `m`, three formulas whose encoded lengths all lie in `[m, s(m)]`,
-   such that at least one formula defeats `D` at every length `m` where `D` errs on some formula
-   of encoded length `m` (and hence at infinitely many lengths `m`).
+   (respectively `G'`) producing, on unary input `m`, three formulas (respectively formula-prefix
+   pairs) whose encoded `encCNF` (respectively `encPSAT`) lengths all lie in `[m, s(m)]`, such
+   that at least one output defeats `D` (respectively `D'`) at every length `m` where the candidate
+   errs on some instance of encoded length `m` (and hence at infinitely many lengths `m`).
 3. **Randomized `5/48` split-coin `SAT` defeater
    (`Cslib.Complexity.gsts_randomized_sat_defeater_of_SAT_notMem_BPP`, GSTS 2007, Theorem 4.3):**
    Assuming `SAT ∉ BPP encCNF`, every polynomial-time randomized verifier `V` admits a
@@ -341,30 +343,55 @@ private theorem computableInPolyTime_decodeWit {γ : Type} {encIn : γ ↪ List 
   have _ := cnfDecoder.computableInPolyTime
   polytime [decodeWit]
 
-private def witCheck (D : CNF ℕ → Bool) (m : ℕ) (p : CNF ℕ × List Bool) : Bool :=
+private def witCheckBody (D : CNF ℕ → Bool) (p : CNF ℕ × List Bool) : Bool :=
   let ψ := p.1
   let α := p.2
   let n := ψ.distinctVars.length
-  ((encCNF ψ).length == m) &&
-    ((!D ψ && (α.length == n) && pinEval (ψ, α)) ||
-     ((α.length == n) && D (pinCNF ψ α) && !pinEval (ψ, α)) ||
-     (decide (α.length < n) && D (pinCNF ψ α) &&
-       !D (pinCNF ψ (α ++ [false])) && !D (pinCNF ψ (α ++ [true]))))
+  (!D ψ && (α.length == n) && pinEval (ψ, α)) ||
+    ((α.length == n) && D (pinCNF ψ α) && !pinEval (ψ, α)) ||
+    (decide (α.length < n) && D (pinCNF ψ α) &&
+      !D (pinCNF ψ (α ++ [false])) && !D (pinCNF ψ (α ++ [true])))
+
+private def witCheck (D : CNF ℕ → Bool) (m : ℕ) (p : CNF ℕ × List Bool) : Bool :=
+  ((encCNF p.1).length == m) && witCheckBody D p
+
+private def extractTripleBody (D : CNF ℕ → Bool) (p : CNF ℕ × List Bool) :
+    CNF ℕ × (CNF ℕ × CNF ℕ) :=
+  let ψ := p.1
+  let α := p.2
+  let n := ψ.distinctVars.length
+  if !D ψ && (α.length == n) && pinEval (ψ, α) then
+    (ψ, ψ, ψ)
+  else if (α.length == n) && D (pinCNF ψ α) && !pinEval (ψ, α) then
+    (pinCNF ψ α, pinCNF ψ α, pinCNF ψ α)
+  else
+    (pinCNF ψ α, pinCNF ψ (α ++ [false]), pinCNF ψ (α ++ [true]))
 
 private def extractTriple (D : CNF ℕ → Bool) (fallback : CNF ℕ) (m : ℕ)
     (p : CNF ℕ × List Bool) : CNF ℕ × (CNF ℕ × CNF ℕ) :=
-  let ψ := p.1
-  let α := p.2
-  let n := ψ.distinctVars.length
-  if (encCNF ψ).length == m then
-    if !D ψ && (α.length == n) && pinEval (ψ, α) then
-      (ψ, ψ, ψ)
-    else if (α.length == n) && D (pinCNF ψ α) && !pinEval (ψ, α) then
-      (pinCNF ψ α, pinCNF ψ α, pinCNF ψ α)
-    else
-      (pinCNF ψ α, pinCNF ψ (α ++ [false]), pinCNF ψ (α ++ [true]))
+  if (encCNF p.1).length == m then
+    extractTripleBody D p
   else
     (fallback, fallback, fallback)
+
+private theorem extractTripleBody_lengths (D : CNF ℕ → Bool) (p : CNF ℕ × List Bool) :
+    let (φ₁, φ₂, φ₃) := extractTripleBody D p
+    (encCNF p.1).length ≤ (encCNF φ₁).length ∧
+      (encCNF φ₁).length ≤ pinBound (encCNF p.1).length ∧
+      (encCNF p.1).length ≤ (encCNF φ₂).length ∧
+      (encCNF φ₂).length ≤ pinBound (encCNF p.1).length ∧
+      (encCNF p.1).length ≤ (encCNF φ₃).length ∧
+      (encCNF φ₃).length ≤ pinBound (encCNF p.1).length := by
+  dsimp only [extractTripleBody]
+  split_ifs with h1 h2
+  · have hhi : (encCNF p.1).length ≤ pinBound (encCNF p.1).length := le_pinBound _
+    exact ⟨le_rfl, hhi, le_rfl, hhi, le_rfl, hhi⟩
+  · obtain ⟨hlo, hhi⟩ := length_encCNF_pinCNF_bounds p.1 p.2
+    exact ⟨hlo, hhi, hlo, hhi, hlo, hhi⟩
+  · obtain ⟨hlo0, hhi0⟩ := length_encCNF_pinCNF_bounds p.1 p.2
+    obtain ⟨hlo1, hhi1⟩ := length_encCNF_pinCNF_bounds p.1 (p.2 ++ [false])
+    obtain ⟨hlo2, hhi2⟩ := length_encCNF_pinCNF_bounds p.1 (p.2 ++ [true])
+    exact ⟨hlo0, hhi0, hlo1, hhi1, hlo2, hhi2⟩
 
 private theorem extractTriple_lengths (D : CNF ℕ → Bool) (fallback : CNF ℕ) {m B : ℕ}
     (hmB : m ≤ B) (hfb_lo : m ≤ (encCNF fallback).length)
@@ -374,39 +401,28 @@ private theorem extractTriple_lengths (D : CNF ℕ → Bool) (fallback : CNF ℕ
       m ≤ (encCNF φ₂).length ∧ (encCNF φ₂).length ≤ pinBound B ∧
       m ≤ (encCNF φ₃).length ∧ (encCNF φ₃).length ≤ pinBound B := by
   dsimp only [extractTriple]
-  split_ifs with hm h1 h2
+  split_ifs with hm
   · have hlen : (encCNF p.1).length = m := beq_iff_eq.1 hm
-    have hhi : m ≤ pinBound B := hmB.trans (le_pinBound B)
-    rw [hlen]
-    exact ⟨le_rfl, hhi, le_rfl, hhi, le_rfl, hhi⟩
-  · have hlen : (encCNF p.1).length = m := beq_iff_eq.1 hm
-    obtain ⟨hlo, hhi⟩ := length_encCNF_pinCNF_bounds p.1 p.2
-    rw [hlen] at hlo hhi
-    have hhi' : (encCNF (pinCNF p.1 p.2)).length ≤ pinBound B := hhi.trans (pinBound_mono hmB)
-    exact ⟨hlo, hhi', hlo, hhi', hlo, hhi'⟩
-  · have hlen : (encCNF p.1).length = m := beq_iff_eq.1 hm
-    obtain ⟨hlo0, hhi0⟩ := length_encCNF_pinCNF_bounds p.1 p.2
-    obtain ⟨hlo1, hhi1⟩ := length_encCNF_pinCNF_bounds p.1 (p.2 ++ [false])
-    obtain ⟨hlo2, hhi2⟩ := length_encCNF_pinCNF_bounds p.1 (p.2 ++ [true])
-    rw [hlen] at hlo0 hhi0 hlo1 hhi1 hlo2 hhi2
-    exact ⟨hlo0, hhi0.trans (pinBound_mono hmB), hlo1, hhi1.trans (pinBound_mono hmB),
-      hlo2, hhi2.trans (pinBound_mono hmB)⟩
+    obtain ⟨a1, b1, a2, b2, a3, b3⟩ := extractTripleBody_lengths D p
+    rw [hlen] at a1 b1 a2 b2 a3 b3
+    have hb := pinBound_mono hmB
+    exact ⟨a1, b1.trans hb, a2, b2.trans hb, a3, b3.trans hb⟩
   · have hhi' : (encCNF fallback).length ≤ pinBound B := hfb_hi.trans (le_pinBound B)
     exact ⟨hfb_lo, hhi', hfb_lo, hhi', hfb_lo, hhi'⟩
 
 open scoped Classical in
-private theorem extractTriple_defeats (D : CNF ℕ → Bool) (fallback : CNF ℕ) {m : ℕ}
-    {p : CNF ℕ × List Bool} (hw : witCheck D m p = true) :
-    let (φ₁, φ₂, φ₃) := extractTriple D fallback m p
+private theorem extractTripleBody_defeats (D : CNF ℕ → Bool) {p : CNF ℕ × List Bool}
+    (hw : witCheckBody D p = true) :
+    let (φ₁, φ₂, φ₃) := extractTripleBody D p
     D φ₁ ≠ decide (φ₁ ∈ SAT) ∨ D φ₂ ≠ decide (φ₂ ∈ SAT) ∨ D φ₃ ≠ decide (φ₃ ∈ SAT) := by
-  simp only [witCheck, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+  simp only [witCheckBody, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
     beq_iff_eq, decide_eq_true_eq] at hw
-  rcases hw with ⟨hm, ((⟨⟨hDψ, hlen⟩, hev⟩ | ⟨⟨hlen, hDpin⟩, hev⟩) | ⟨⟨⟨hlt, hDpin⟩, hDf⟩, hDt⟩)⟩
-  · simp only [extractTriple, beq_iff_eq, hm, hDψ, hlen, hev, Bool.not_false, ite_true]
+  rcases hw with ((⟨⟨hDψ, hlen⟩, hev⟩ | ⟨⟨hlen, hDpin⟩, hev⟩) | ⟨⟨⟨hlt, hDpin⟩, hDf⟩, hDt⟩)
+  · simp only [extractTripleBody, hDψ, hlen, hev, Bool.not_false]
     left
     have hsat : p.1 ∈ SAT := ⟨pinAssign p.1 p.2, hev⟩
     simp [hDψ, hsat]
-  · simp only [extractTriple, beq_iff_eq, hm, ite_true]
+  · simp only [extractTripleBody]
     split_ifs with h1 h2
     · simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at h1
       left
@@ -420,7 +436,7 @@ private theorem extractTriple_defeats (D : CNF ℕ → Bool) (fallback : CNF ℕ
     · exfalso
       apply h2
       simp [hlen, hDpin, hev]
-  · simp only [extractTriple, beq_iff_eq, hm, ite_true]
+  · simp only [extractTripleBody]
     split_ifs with h1 h2
     · simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at h1
       left
@@ -434,6 +450,15 @@ private theorem extractTriple_defeats (D : CNF ℕ → Bool) (fallback : CNF ℕ
         · right; right; simp [hDt, ht]
       · left; simp [hDpin, hsat]
 
+open scoped Classical in
+private theorem extractTriple_defeats (D : CNF ℕ → Bool) (fallback : CNF ℕ) {m : ℕ}
+    {p : CNF ℕ × List Bool} (hw : witCheck D m p = true) :
+    let (φ₁, φ₂, φ₃) := extractTriple D fallback m p
+    D φ₁ ≠ decide (φ₁ ∈ SAT) ∨ D φ₂ ≠ decide (φ₂ ∈ SAT) ∨ D φ₃ ≠ decide (φ₃ ∈ SAT) := by
+  simp only [witCheck, Bool.and_eq_true] at hw
+  simp only [extractTriple, hw.1, ite_true]
+  exact extractTripleBody_defeats D hw.2
+
 private theorem extractTriple_mem_pinBound (D : CNF ℕ → Bool) (fallback : CNF ℕ) {m : ℕ}
     {p : CNF ℕ × List Bool} (hw : witCheck D m p = true) :
     let (φ₁, φ₂, φ₃) := extractTriple D fallback m p
@@ -442,18 +467,9 @@ private theorem extractTriple_mem_pinBound (D : CNF ℕ → Bool) (fallback : CN
   simp only [witCheck, Bool.and_eq_true, beq_iff_eq] at hw
   have hm := hw.1
   simp only [extractTriple, beq_iff_eq, hm, ite_true]
-  split_ifs
-  · have hle : m ≤ pinBound m := le_pinBound m
-    rw [hm]
-    exact ⟨hle, hle, hle⟩
-  · have h := (length_encCNF_pinCNF_bounds p.1 p.2).2
-    rw [hm] at h
-    exact ⟨h, h, h⟩
-  · have h0 := (length_encCNF_pinCNF_bounds p.1 p.2).2
-    have h1 := (length_encCNF_pinCNF_bounds p.1 (p.2 ++ [false])).2
-    have h2 := (length_encCNF_pinCNF_bounds p.1 (p.2 ++ [true])).2
-    rw [hm] at h0 h1 h2
-    exact ⟨h0, h1, h2⟩
+  obtain ⟨_, b1, _, b2, _, b3⟩ := extractTripleBody_lengths D p
+  rw [hm] at b1 b2 b3
+  exact ⟨b1, b2, b3⟩
 
 /-! ### Part 3: Deterministic self-reduction walk -/
 
@@ -524,16 +540,15 @@ private theorem detWalk_branch_or_leaf_true (D : CNF ℕ → Bool) (φ : CNF ℕ
     rwa [List.take_of_length_le (le_of_eq (length_detWalk D φ))] at hfull
 
 open scoped Classical in
-private theorem exists_witCheck_of_err (D : CNF ℕ → Bool) {m : ℕ} {ψ : CNF ℕ}
-    (hm : (encCNF ψ).length = m) (herr : D ψ ≠ decide (ψ ∈ SAT)) :
-    ∃ α : List Bool, α.length ≤ m ∧ witCheck D m (ψ, α) = true := by
-  have hdv_le : ψ.distinctVars.length ≤ m := hm ▸ length_distinctVars_le_encCNF ψ
+private theorem exists_witCheckBody_of_err (D : CNF ℕ → Bool) {ψ : CNF ℕ}
+    (herr : D ψ ≠ decide (ψ ∈ SAT)) :
+    ∃ α : List Bool, α.length ≤ ψ.distinctVars.length ∧ witCheckBody D (ψ, α) = true := by
   cases hD : D ψ
   · have hsat : ψ ∈ SAT := by
       by_contra hnsat
       exact herr (by simp [hD, hnsat])
     obtain ⟨σ, hσ⟩ := hsat
-    refine ⟨ψ.distinctVars.map σ, by simpa only [List.length_map] using hdv_le, ?_⟩
+    refine ⟨ψ.distinctVars.map σ, by simp, ?_⟩
     have hev : pinEval (ψ, ψ.distinctVars.map σ) = true := by
       rw [pinEval]
       have hcongr : ∀ v ∈ ψ.vars, pinAssign ψ (ψ.distinctVars.map σ) v = σ v := by
@@ -543,24 +558,32 @@ private theorem exists_witCheck_of_err (D : CNF ℕ → Bool) {m : ℕ} {ψ : CN
         rw [pinAssign, List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hi),
           List.getElem_map, List.getElem_idxOf hi]
       rw [CNF.eval_congr hcongr, hσ]
-    simp [witCheck, hm, hD, hev]
+    simp [witCheckBody, hD, hev]
   · have hnsat : ψ ∉ SAT := by
       intro hsat
       exact herr (by simp [hD, hsat])
     rcases detWalk_branch_or_leaf_true D ψ hD with ⟨i, hi, h0, hf, ht⟩ | hleaf
     · refine ⟨(detWalk D ψ).take i, ?_, ?_⟩
       · rw [List.length_take, length_detWalk]
-        exact (Nat.min_le_right _ _).trans hdv_le
+        exact Nat.min_le_right _ _
       · have hlen : ((detWalk D ψ).take i).length = i := by
           rw [List.length_take, length_detWalk]
           exact Nat.min_eq_left hi.le
-        simp [witCheck, hm, hlen, hi, h0, hf, ht]
-    · refine ⟨detWalk D ψ, (length_detWalk D ψ).le.trans hdv_le, ?_⟩
+        simp [witCheckBody, hlen, hi, h0, hf, ht]
+    · refine ⟨detWalk D ψ, (length_detWalk D ψ).le, ?_⟩
       have hev : pinEval (ψ, detWalk D ψ) = false := by
         cases h : pinEval (ψ, detWalk D ψ)
         · rfl
         · exfalso; exact hnsat ⟨pinAssign ψ (detWalk D ψ), h⟩
-      simp [witCheck, hm, length_detWalk, hleaf, hev]
+      simp [witCheckBody, length_detWalk, hleaf, hev]
+
+open scoped Classical in
+private theorem exists_witCheck_of_err (D : CNF ℕ → Bool) {m : ℕ} {ψ : CNF ℕ}
+    (hm : (encCNF ψ).length = m) (herr : D ψ ≠ decide (ψ ∈ SAT)) :
+    ∃ α : List Bool, α.length ≤ m ∧ witCheck D m (ψ, α) = true := by
+  have hdv_le : ψ.distinctVars.length ≤ m := hm ▸ length_distinctVars_le_encCNF ψ
+  obtain ⟨α, hα, hw⟩ := exists_witCheckBody_of_err D herr
+  exact ⟨α, hα.trans hdv_le, by simp [witCheck, hm, hw]⟩
 
 /-! ### Part 4: Padding a formula to encoded length at least `m` -/
 
@@ -600,18 +623,46 @@ private theorem computableInPolyTime_padToLen {γ : Type} {encIn : γ ↪ List B
 
 /-! ### Part 5: Deterministic poly-time `SAT` and `PSAT` triple defeaters -/
 
+private theorem computableInPolyTime_witCheckBody {γ : Type} {encIn : γ ↪ List Bool}
+    {D : γ → CNF ℕ → Bool}
+    (hD : ComputableInPolyTime (fun q : γ × CNF ℕ => D q.1 q.2) (encProd encIn encCNF) encBool)
+    {p : γ → CNF ℕ × List Bool} (hp : ComputableInPolyTime p encIn (encProd encCNF encBits)) :
+    ComputableInPolyTime (fun x => witCheckBody (D x) (p x)) encIn encBool := by
+  have _ := SAT.computableInPolyTime_distinctVars
+  have _ := hD.comp (g := fun x => (x, (p x).1)) (by polytime)
+  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 (p x).2)) (by polytime)
+  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 ((p x).2 ++ [false]))) (by polytime)
+  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 ((p x).2 ++ [true]))) (by polytime)
+  polytime [witCheckBody]
+
 private theorem computableInPolyTime_witCheck {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → CNF ℕ → Bool}
     (hD : ComputableInPolyTime (fun q : γ × CNF ℕ => D q.1 q.2) (encProd encIn encCNF) encBool)
     {m : γ → ℕ} (hm : ComputableInPolyTime m encIn encUnary)
     {p : γ → CNF ℕ × List Bool} (hp : ComputableInPolyTime p encIn (encProd encCNF encBits)) :
     ComputableInPolyTime (fun x => witCheck (D x) (m x) (p x)) encIn encBool := by
-  have _ := SAT.computableInPolyTime_distinctVars
-  have _ := hD.comp (g := fun x => (x, (p x).1)) (by polytime)
-  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 (p x).2)) (by polytime)
-  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 ((p x).2 ++ [false]))) (by polytime)
-  have _ := hD.comp (g := fun x => (x, pinCNF (p x).1 ((p x).2 ++ [true]))) (by polytime)
+  have _ := computableInPolyTime_witCheckBody hD hp
   polytime [witCheck]
+
+private theorem computableInPolyTime_extractTripleBody {γ : Type} {encIn : γ ↪ List Bool}
+    {D : γ → CNF ℕ → Bool}
+    (hD : ComputableInPolyTime (fun q : γ × CNF ℕ => D q.1 q.2) (encProd encIn encCNF) encBool)
+    {p : γ → CNF ℕ × List Bool} (hp : ComputableInPolyTime p encIn (encProd encCNF encBits)) :
+    ComputableInPolyTime (fun x => extractTripleBody (D x) (p x))
+      encIn (encProd encCNF (encProd encCNF encCNF)) := by
+  have _ := SAT.computableInPolyTime_distinctVars
+  have _ : ComputableInPolyTime (fun x => D x (p x).1) encIn encBool :=
+    hD.comp (g := fun x => (x, (p x).1)) (by polytime)
+  have _ : ComputableInPolyTime (fun x => D x (pinCNF (p x).1 (p x).2)) encIn encBool :=
+    hD.comp (g := fun x => (x, pinCNF (p x).1 (p x).2)) (by polytime)
+  have hcond1 : ComputableInPolyTime
+      (fun x => !D x (p x).1 && ((p x).2.length == (p x).1.distinctVars.length) &&
+        pinEval ((p x).1, (p x).2)) encIn encBool := by polytime
+  have hcond2 : ComputableInPolyTime
+      (fun x => ((p x).2.length == (p x).1.distinctVars.length) &&
+        D x (pinCNF (p x).1 (p x).2) && !pinEval ((p x).1, (p x).2)) encIn encBool := by polytime
+  dsimp only [extractTripleBody]
+  exact hcond1.ite (by polytime) (hcond2.ite (by polytime) (by polytime))
 
 private theorem computableInPolyTime_extractTriple {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → CNF ℕ → Bool}
@@ -621,22 +672,11 @@ private theorem computableInPolyTime_extractTriple {γ : Type} {encIn : γ ↪ L
     {p : γ → CNF ℕ × List Bool} (hp : ComputableInPolyTime p encIn (encProd encCNF encBits)) :
     ComputableInPolyTime (fun x => extractTriple (D x) (fb x) (m x) (p x))
       encIn (encProd encCNF (encProd encCNF encCNF)) := by
-  have _ := SAT.computableInPolyTime_distinctVars
-  have _ : ComputableInPolyTime (fun x => D x (p x).1) encIn encBool :=
-    hD.comp (g := fun x => (x, (p x).1)) (by polytime)
-  have _ : ComputableInPolyTime (fun x => D x (pinCNF (p x).1 (p x).2)) encIn encBool :=
-    hD.comp (g := fun x => (x, pinCNF (p x).1 (p x).2)) (by polytime)
+  have _ := computableInPolyTime_extractTripleBody hD hp
   have hcond0 : ComputableInPolyTime (fun x => (encCNF (p x).1).length == m x) encIn encBool := by
     polytime
-  have hcond1 : ComputableInPolyTime
-      (fun x => !D x (p x).1 && ((p x).2.length == (p x).1.distinctVars.length) &&
-        pinEval ((p x).1, (p x).2)) encIn encBool := by polytime
-  have hcond2 : ComputableInPolyTime
-      (fun x => ((p x).2.length == (p x).1.distinctVars.length) &&
-        D x (pinCNF (p x).1 (p x).2) && !pinEval ((p x).1, (p x).2)) encIn encBool := by polytime
   dsimp only [extractTriple]
-  exact hcond0.ite (hcond1.ite (by polytime) (hcond2.ite (by polytime) (by polytime)))
-    (by polytime)
+  exact hcond0.ite (by polytime) (by polytime)
 
 private theorem computableInPolyTime_detWalk (D : CNF ℕ → Bool)
     (hD : ComputableInPolyTime D encCNF encBool) {γ : Type} {encIn : γ ↪ List Bool}
@@ -922,13 +962,378 @@ private theorem gsts_polyTime_triple_sat_defeater (hSAT : SAT ∉ P encCNF)
 private theorem mem_PSAT_nil_iff (ψ : CNF ℕ) : (ψ, []) ∈ PSAT ↔ ψ ∈ SAT := by
   simp [PSAT, SAT, CNF.Satisfiable]
 
+private def psatDecoder : Decoder encPSAT :=
+  cnfDecoder.pair .bits
+
+private def psatUnits (α : List Bool) : CNF ℕ :=
+  SAT.units ((List.range α.length).zip α)
+
+private def psatReduce (p : CNF ℕ × List Bool) : CNF ℕ :=
+  psatUnits p.2 ++ p.1
+
+private def psatPad (m : ℕ) (p : CNF ℕ × List Bool) : CNF ℕ :=
+  padToLen m (psatReduce p)
+
+private def psatPadBound (m : ℕ) : ℕ :=
+  m * (8 * m + 11) + 25 * m + 55
+
+private noncomputable def psatPadBoundPoly : Polynomial ℕ :=
+  Polynomial.C 8 * Polynomial.X ^ 2 + Polynomial.C 36 * Polynomial.X + Polynomial.C 55
+
+private theorem psatPadBound_eq_eval (m : ℕ) :
+    psatPadBound m = psatPadBoundPoly.eval m := by
+  simp only [psatPadBound, psatPadBoundPoly, Polynomial.eval_add, Polynomial.eval_mul,
+    Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
+  ring
+
+private theorem le_psatPadBound (m : ℕ) : m ≤ psatPadBound m := by
+  dsimp only [psatPadBound]
+  omega
+
+private theorem mem_zip_range_iff {α : List Bool} {l : Literal ℕ} :
+    l ∈ (List.range α.length).zip α ↔ ∃ (i : ℕ) (hi : i < α.length), l = (i, α[i]) := by
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    have hi' : i < α.length := by
+      simp only [List.length_zip, List.length_range, min_self] at hi
+      exact hi
+    exact ⟨i, hi', by simp⟩
+  · rintro ⟨i, hi, rfl⟩
+    refine ⟨i, by simp [hi], by simp⟩
+
+private theorem psatReduce_mem_SAT_iff (p : CNF ℕ × List Bool) :
+    psatReduce p ∈ SAT ↔ p ∈ PSAT := by
+  change (∃ σ : ℕ → Bool, (psatUnits p.2 ++ p.1).eval σ = true) ↔
+    ∃ σ : ℕ → Bool, (∀ i (hi : i < p.2.length), σ i = p.2[i]) ∧ p.1.eval σ = true
+  refine exists_congr fun σ => ?_
+  rw [psatUnits, SAT.eval_units_append]
+  refine and_congr ⟨fun h i hi => ?_, fun h l hl => ?_⟩ Iff.rfl
+  · exact h (i, p.2[i]) (mem_zip_range_iff.2 ⟨i, hi, rfl⟩)
+  · obtain ⟨i, hi, rfl⟩ := mem_zip_range_iff.1 hl
+    exact h i hi
+
+private theorem psatPad_mem_SAT_iff (m : ℕ) (p : CNF ℕ × List Bool) :
+    psatPad m p ∈ SAT ↔ p ∈ PSAT :=
+  (padToLen_mem_SAT_iff m (psatReduce p)).trans (psatReduce_mem_SAT_iff p)
+
+private theorem length_encNat_le (v : ℕ) : (encNat v).length ≤ v := by
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  exact Nat.size_le.2 Nat.lt_two_pow_self
+
+private theorem length_encCNF_units_le_of_le (answers : List (Literal ℕ)) (B : ℕ)
+    (h : ∀ l ∈ answers, l.1 ≤ B) :
+    (encCNF (SAT.units answers)).length ≤ answers.length * (8 * B + 11) := by
+  induction answers with
+  | nil => simp [SAT.units, encCNF]
+  | cons l answers ih =>
+    have h₁ : (encCNF [[l]]).length ≤ 8 * B + 11 := by
+      have hv := length_encNat_le l.1
+      have hB := h l (List.mem_cons_self ..)
+      rw [SAT.length_encCNF_unit]
+      omega
+    have h₂ := ih fun l' hl' => h l' (List.mem_cons_of_mem _ hl')
+    rw [show SAT.units (l :: answers) = [[l]] ++ SAT.units answers from rfl,
+      SAT.length_encCNF_append, List.length_cons, Nat.succ_mul]
+    omega
+
+private theorem length_encCNF_padToLen_eq (m : ℕ) (φ : CNF ℕ) :
+    (encCNF (padToLen m φ)).length = 24 * m + 55 + (encCNF φ).length := by
+  let v : ℕ := ofBits (List.replicate m false ++ [true])
+  have hbits : v.bits = List.replicate m false ++ [true] := by
+    dsimp only [v]
+    rw [bits_ofBits, List.rdropWhile_concat_neg _ _ _ (by decide)]
+  have hnat : (encNat v).length = m + 1 := by
+    simp [encNat_apply, hbits]
+  rw [padToLen, SAT.pad, SAT.padClause]
+  simp only [encCNF, length_encList, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    List.length_cons, List.length_nil, length_encProd, encBool_apply]
+  rw [show (encNat (ofBits (List.replicate m false ++ [true]))).length = m + 1 from hnat]
+  ring
+
+private theorem length_encCNF_psatPad_bounds {m : ℕ} {p : CNF ℕ × List Bool}
+    (hp : (encPSAT p).length = m) :
+    m ≤ (encCNF (psatPad m p)).length ∧ (encCNF (psatPad m p)).length ≤ psatPadBound m := by
+  refine ⟨le_length_encCNF_padToLen m (psatReduce p), ?_⟩
+  have hprod : (encPSAT p).length = 2 * (encCNF p.1).length + 1 + p.2.length := by
+    simp [encPSAT]
+  have hp1 : (encCNF p.1).length ≤ m := by omega
+  have hp2 : p.2.length ≤ m := by omega
+  have hunits : (encCNF (psatUnits p.2)).length ≤ m * (8 * m + 11) := by
+    have h1 := length_encCNF_units_le_of_le ((List.range p.2.length).zip p.2) m fun l hl => by
+      obtain ⟨i, hi, rfl⟩ := mem_zip_range_iff.1 hl
+      omega
+    have hlen : ((List.range p.2.length).zip p.2).length = p.2.length := by simp
+    rw [hlen] at h1
+    exact h1.trans (Nat.mul_le_mul_right _ hp2)
+  rw [psatPad, length_encCNF_padToLen_eq, psatReduce, SAT.length_encCNF_append]
+  dsimp only [psatPadBound]
+  omega
+
+@[local fun_prop]
+private theorem computableInPolyTime_psatPad {γ : Type} {encIn : γ ↪ List Bool}
+    {m : γ → ℕ} {p : γ → CNF ℕ × List Bool}
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hp : ComputableInPolyTime p encIn encPSAT) :
+    ComputableInPolyTime (fun x => psatPad (m x) (p x)) encIn encCNF := by
+  have hrng : ComputableInPolyTime (fun x => List.range (p x).2.length) encIn (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp (by polytime)
+  have hbits : ComputableInPolyTime (fun x => (p x).2) encIn (encList encBool) :=
+    ComputableInPolyTime.bitsToList.comp (by polytime)
+  have hzip : ComputableInPolyTime (fun x => (List.range (p x).2.length).zip (p x).2)
+      encIn (encList (encProd encNat encBool)) :=
+    (ComputableInPolyTime.zip encNat encBool).comp (hrng.prod hbits)
+  have hunits : ComputableInPolyTime (fun x => psatUnits (p x).2) encIn encCNF := by
+    have _ := hzip
+    polytime [psatUnits, SAT.units, encCNF]
+  have hred : ComputableInPolyTime (fun x => psatReduce (p x)) encIn encCNF := by
+    have _ := hunits
+    polytime [psatReduce, encCNF]
+  exact computableInPolyTime_padToLen hm hred
+
+private def decodePSATWit (m B : ℕ) (w : List Bool) : (CNF ℕ × List Bool) × List Bool :=
+  let p := psatDecoder.decode (w.take m)
+  let k := ((w.drop m).take B).count true
+  let α := ((w.drop (m + B)).take B).take k
+  (p, α)
+
+private def encodePSATWit (_m B : ℕ) (p : CNF ℕ × List Bool) (α : List Bool) : List Bool :=
+  encPSAT p ++ List.replicate α.length true ++ List.replicate (B - α.length) false ++
+    α ++ List.replicate (B - α.length) false
+
+private theorem length_encodePSATWit {m B : ℕ} {p : CNF ℕ × List Bool} {α : List Bool}
+    (hp : (encPSAT p).length = m) (hα : α.length ≤ B) :
+    (encodePSATWit m B p α).length = m + 2 * B := by
+  simp only [encodePSATWit, List.length_append, List.length_replicate, hp]
+  omega
+
+private theorem decodePSATWit_encodePSATWit_append {m B : ℕ} {p : CNF ℕ × List Bool}
+    {α pad : List Bool} (hp : (encPSAT p).length = m) (hα : α.length ≤ B) :
+    decodePSATWit m B (encodePSATWit m B p α ++ pad) = (p, α) := by
+  have h1 : (encodePSATWit m B p α ++ pad).take m = encPSAT p := by
+    simp only [encodePSATWit, List.append_assoc]
+    rw [List.take_left' hp]
+  have h2 : ((encodePSATWit m B p α ++ pad).drop m).take B =
+      List.replicate α.length true ++ List.replicate (B - α.length) false := by
+    have hlen :
+        (List.replicate α.length true ++ List.replicate (B - α.length) false).length = B := by
+      simp only [List.length_append, List.length_replicate]; omega
+    simp only [encodePSATWit, List.append_assoc]
+    rw [List.drop_left' hp, ← List.append_assoc, List.take_left' hlen]
+  have hk : (((encodePSATWit m B p α ++ pad).drop m).take B).count true = α.length := by
+    rw [h2, List.count_append, List.count_replicate_self, List.count_replicate]
+    simp
+  have h3 : ((encodePSATWit m B p α ++ pad).drop (m + B)).take B =
+      α ++ List.replicate (B - α.length) false := by
+    have hpre : (encPSAT p ++ (List.replicate α.length true ++
+        List.replicate (B - α.length) false)).length = m + B := by
+      simp only [List.length_append, List.length_replicate, hp]; omega
+    have hmid : (α ++ List.replicate (B - α.length) false).length = B := by
+      simp only [List.length_append, List.length_replicate]; omega
+    have hrew : encodePSATWit m B p α ++ pad =
+        (encPSAT p ++ (List.replicate α.length true ++ List.replicate (B - α.length) false)) ++
+          ((α ++ List.replicate (B - α.length) false) ++ pad) := by
+      simp only [encodePSATWit, List.append_assoc]
+    rw [hrew, List.drop_left' hpre, List.take_left' hmid]
+  simp only [decodePSATWit, h1, psatDecoder.decode_enc, hk, h3, List.take_left]
+
+@[local fun_prop]
+private theorem computableInPolyTime_decodePSATWit {γ : Type} {encIn : γ ↪ List Bool}
+    {m B : γ → ℕ} {w : γ → List Bool}
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hB : ComputableInPolyTime B encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime (fun x => decodePSATWit (m x) (B x) (w x))
+      encIn (encProd encPSAT encBits) := by
+  have _ := psatDecoder.computableInPolyTime
+  polytime [decodePSATWit]
+
+private def psatWitCheck (D' : CNF ℕ × List Bool → Bool) (m : ℕ)
+    (w : (CNF ℕ × List Bool) × List Bool) : Bool :=
+  let p := w.1
+  let φ := psatPad m p
+  let D : CNF ℕ → Bool := fun χ => D' (χ, [])
+  ((encPSAT p).length == m) &&
+    ((D' p != D φ) || witCheckBody D (φ, w.2))
+
+@[local fun_prop]
+private theorem computableInPolyTime_psatWitCheck {γ : Type} {encIn : γ ↪ List Bool}
+    {D' : γ → CNF ℕ × List Bool → Bool}
+    (hD' : ComputableInPolyTime (fun q : γ × (CNF ℕ × List Bool) => D' q.1 q.2)
+      (encProd encIn encPSAT) encBool)
+    {m : γ → ℕ} (hm : ComputableInPolyTime m encIn encUnary)
+    {w : γ → (CNF ℕ × List Bool) × List Bool}
+    (hw : ComputableInPolyTime w encIn (encProd encPSAT encBits)) :
+    ComputableInPolyTime (fun x => psatWitCheck (D' x) (m x) (w x)) encIn encBool := by
+  have hD : ComputableInPolyTime (fun q : γ × CNF ℕ => D' q.1 (q.2, []))
+      (encProd encIn encCNF) encBool :=
+    hD'.comp (g := fun q : γ × CNF ℕ => (q.1, (q.2, []))) (by polytime)
+  have _ : ComputableInPolyTime (fun x => D' x (w x).1) encIn encBool :=
+    hD'.comp (g := fun x => (x, (w x).1)) (by polytime)
+  have hφ : ComputableInPolyTime (fun x => psatPad (m x) (w x).1) encIn encCNF := by polytime
+  have _ := @computableInPolyTime_witCheckBody γ encIn (fun x χ => D' x (χ, [])) hD
+    (fun x => (psatPad (m x) (w x).1, (w x).2)) (by polytime)
+  have hrest := hD.comp (g := fun x => (x, psatPad (m x) (w x).1)) (by polytime)
+  have _ := hrest
+  polytime [psatWitCheck]
+
+open scoped Classical in
+private theorem exists_psatWitCheck_of_err (D' : CNF ℕ × List Bool → Bool) {m : ℕ}
+    {p : CNF ℕ × List Bool} (hp : (encPSAT p).length = m) (herr : D' p ≠ decide (p ∈ PSAT)) :
+    ∃ α : List Bool, α.length ≤ psatPadBound m ∧ psatWitCheck D' m (p, α) = true := by
+  let D : CNF ℕ → Bool := fun χ => D' (χ, [])
+  let φ := psatPad m p
+  have hlen : ((encPSAT p).length == m) = true := beq_iff_eq.2 hp
+  by_cases hdiff : D' p ≠ D φ
+  · refine ⟨[], Nat.zero_le _, ?_⟩
+    simp only [psatWitCheck, hlen, Bool.true_and, Bool.or_eq_true, bne_iff_ne, ne_eq]
+    exact Or.inl hdiff
+  · push Not at hdiff
+    have herrφ : D φ ≠ decide (φ ∈ SAT) := by
+      simpa only [hdiff, psatPad_mem_SAT_iff m p, φ] using herr
+    obtain ⟨α, hαlen, hw⟩ := exists_witCheckBody_of_err D herrφ
+    have hdv : φ.distinctVars.length ≤ (encCNF φ).length := length_distinctVars_le_encCNF φ
+    have hhi := (length_encCNF_psatPad_bounds hp).2
+    refine ⟨α, hαlen.trans (hdv.trans hhi), ?_⟩
+    simp only [psatWitCheck, hlen, Bool.true_and, Bool.or_eq_true]
+    exact Or.inr hw
+
+private def extractPSATTriple (D' : CNF ℕ × List Bool → Bool) (fallback : CNF ℕ) (m : ℕ)
+    (w : (CNF ℕ × List Bool) × List Bool) :
+    (CNF ℕ × List Bool) × ((CNF ℕ × List Bool) × (CNF ℕ × List Bool)) :=
+  let p := w.1
+  let φ := psatPad m p
+  let D : CNF ℕ → Bool := fun χ => D' (χ, [])
+  if (encPSAT p).length == m then
+    if D' p != D φ then
+      (p, ((φ, []), (φ, [])))
+    else
+      let t := extractTripleBody D (φ, w.2)
+      ((t.1, []), ((t.2.1, []), (t.2.2, [])))
+  else
+    ((fallback, []), ((fallback, []), (fallback, [])))
+
+@[local fun_prop]
+private theorem computableInPolyTime_extractPSATTriple {γ : Type} {encIn : γ ↪ List Bool}
+    {D' : γ → CNF ℕ × List Bool → Bool}
+    (hD' : ComputableInPolyTime (fun q : γ × (CNF ℕ × List Bool) => D' q.1 q.2)
+      (encProd encIn encPSAT) encBool)
+    {fb : γ → CNF ℕ} (hfb : ComputableInPolyTime fb encIn encCNF)
+    {m : γ → ℕ} (hm : ComputableInPolyTime m encIn encUnary)
+    {w : γ → (CNF ℕ × List Bool) × List Bool}
+    (hw : ComputableInPolyTime w encIn (encProd encPSAT encBits)) :
+    ComputableInPolyTime (fun x => extractPSATTriple (D' x) (fb x) (m x) (w x))
+      encIn (encProd encPSAT (encProd encPSAT encPSAT)) := by
+  have hD : ComputableInPolyTime (fun q : γ × CNF ℕ => D' q.1 (q.2, []))
+      (encProd encIn encCNF) encBool :=
+    hD'.comp (g := fun q : γ × CNF ℕ => (q.1, (q.2, []))) (by polytime)
+  have hD'w : ComputableInPolyTime (fun x => D' x (w x).1) encIn encBool :=
+    hD'.comp (g := fun x => (x, (w x).1)) (by polytime)
+  have hφ : ComputableInPolyTime (fun x => psatPad (m x) (w x).1) encIn encCNF := by polytime
+  have hDφ : ComputableInPolyTime (fun x => D' x (psatPad (m x) (w x).1, [])) encIn encBool :=
+    hD.comp (g := fun x => (x, psatPad (m x) (w x).1)) (by polytime)
+  have ht : ComputableInPolyTime
+      (fun x => extractTripleBody (fun χ => D' x (χ, [])) (psatPad (m x) (w x).1, (w x).2))
+      encIn (encProd encCNF (encProd encCNF encCNF)) :=
+    computableInPolyTime_extractTripleBody hD (by polytime)
+  have hcond0 : ComputableInPolyTime (fun x => (encPSAT (w x).1).length == m x)
+      encIn encBool := by polytime
+  have hcond1 : ComputableInPolyTime
+      (fun x => D' x (w x).1 != D' x (psatPad (m x) (w x).1, [])) encIn encBool := by
+    have _ := hD'w
+    have _ := hDφ
+    polytime
+  dsimp only [extractPSATTriple]
+  exact hcond0.ite (hcond1.ite (by polytime) (by have _ := ht; polytime)) (by polytime)
+
+private theorem length_encPSAT_nil (φ : CNF ℕ) :
+    (encPSAT (φ, [])).length = 2 * (encCNF φ).length + 1 := by
+  simp [encPSAT]
+
+private theorem extractPSATTriple_lengths (D' : CNF ℕ × List Bool → Bool) (fallback : CNF ℕ)
+    {m B : ℕ} (hmB : m ≤ B) (hpadB : psatPadBound m ≤ B) (hfb_lo : m ≤ (encCNF fallback).length)
+    (hfb_hi : (encCNF fallback).length ≤ B) (w : (CNF ℕ × List Bool) × List Bool) :
+    let (p₁, p₂, p₃) := extractPSATTriple D' fallback m w
+    m ≤ (encPSAT p₁).length ∧ (encPSAT p₁).length ≤ 2 * pinBound B + 1 ∧
+      m ≤ (encPSAT p₂).length ∧ (encPSAT p₂).length ≤ 2 * pinBound B + 1 ∧
+      m ≤ (encPSAT p₃).length ∧ (encPSAT p₃).length ≤ 2 * pinBound B + 1 := by
+  dsimp only [extractPSATTriple]
+  split_ifs with hlen hdiff
+  · have hm : (encPSAT w.1).length = m := beq_iff_eq.1 hlen
+    obtain ⟨hloφ, hhiφ⟩ := length_encCNF_psatPad_bounds hm
+    have hhiφ_B : (encCNF (psatPad m w.1)).length ≤ B := hhiφ.trans hpadB
+    have hlo_ps : m ≤ (encPSAT (psatPad m w.1, [])).length := by
+      rw [length_encPSAT_nil]; omega
+    have hhi_ps : (encPSAT (psatPad m w.1, [])).length ≤ 2 * pinBound B + 1 := by
+      rw [length_encPSAT_nil]
+      have := hhiφ_B.trans (le_pinBound B)
+      omega
+    have hm_hi : m ≤ 2 * pinBound B + 1 := by
+      have := hmB.trans (le_pinBound B)
+      omega
+    exact ⟨hm ▸ le_rfl, hm ▸ hm_hi, hlo_ps, hhi_ps, hlo_ps, hhi_ps⟩
+  · have hm : (encPSAT w.1).length = m := beq_iff_eq.1 hlen
+    obtain ⟨hloφ, hhiφ⟩ := length_encCNF_psatPad_bounds hm
+    have hhiφ_B : (encCNF (psatPad m w.1)).length ≤ B := hhiφ.trans hpadB
+    have hbody := extractTripleBody_lengths (fun χ => D' (χ, [])) (psatPad m w.1, w.2)
+    have hb := pinBound_mono hhiφ_B
+    rcases hbody with ⟨a1, b1, a2, b2, a3, b3⟩
+    have h1lo :
+        m ≤ (encCNF (extractTripleBody (fun χ => D' (χ, [])) (psatPad m w.1, w.2)).1).length :=
+      hloφ.trans a1
+    have h1hi : (encCNF (extractTripleBody (fun χ => D' (χ, [])) (psatPad m w.1, w.2)).1).length ≤
+        pinBound B := b1.trans hb
+    have h2lo :
+        m ≤ (encCNF (extractTripleBody (fun χ => D' (χ, [])) (psatPad m w.1, w.2)).2.1).length :=
+      hloφ.trans a2
+    have h2hi : (encCNF (extractTripleBody (fun χ => D' (χ, [])) (psatPad m w.1, w.2)).2.1).length ≤
+        pinBound B := b2.trans hb
+    have h3lo :
+        m ≤ (encCNF (extractTripleBody (fun χ => D' (χ, [])) (psatPad m w.1, w.2)).2.2).length :=
+      hloφ.trans a3
+    have h3hi : (encCNF (extractTripleBody (fun χ => D' (χ, [])) (psatPad m w.1, w.2)).2.2).length ≤
+        pinBound B := b3.trans hb
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [length_encPSAT_nil] <;> omega
+  · have hfb_p : (encCNF fallback).length ≤ pinBound B := hfb_hi.trans (le_pinBound B)
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [length_encPSAT_nil] <;> omega
+
+open scoped Classical in
+private theorem extractPSATTriple_defeats (D' : CNF ℕ × List Bool → Bool) (fallback : CNF ℕ)
+    {m : ℕ} {w : (CNF ℕ × List Bool) × List Bool} (hw : psatWitCheck D' m w = true) :
+    let (p₁, p₂, p₃) := extractPSATTriple D' fallback m w
+    D' p₁ ≠ decide (p₁ ∈ PSAT) ∨ D' p₂ ≠ decide (p₂ ∈ PSAT) ∨ D' p₃ ≠ decide (p₃ ∈ PSAT) := by
+  simp only [psatWitCheck, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hw
+  rcases hw with ⟨hm, hdiff | hwit⟩
+  · simp only [extractPSATTriple, beq_iff_eq, hm, hdiff, ite_true]
+    simp only [bne_iff_ne, ne_eq] at hdiff
+    by_cases hp : D' w.1 = decide (w.1 ∈ PSAT)
+    · right; left
+      intro heq
+      apply hdiff
+      rw [hp, heq, decide_eq_decide]
+      exact (psatPad_mem_SAT_iff m w.1).symm.trans (mem_PSAT_nil_iff _).symm
+    · left; exact hp
+  · simp only [extractPSATTriple, beq_iff_eq, hm, ite_true]
+    split_ifs with hdiff
+    · simp only [bne_iff_ne, ne_eq] at hdiff
+      by_cases hp : D' w.1 = decide (w.1 ∈ PSAT)
+      · right; left
+        intro heq
+        apply hdiff
+        rw [hp, heq, decide_eq_decide]
+        exact (psatPad_mem_SAT_iff m w.1).symm.trans (mem_PSAT_nil_iff _).symm
+      · left; exact hp
+    · have hdef := extractTripleBody_defeats (fun χ => D' (χ, [])) hwit
+      simpa only [mem_PSAT_nil_iff] using hdef
+
 open scoped Classical in
 /-- Deterministic polynomial-time triple `SAT` and `PSAT` defeaters (Gutfreund, Shaltiel, and
 Ta-Shma, CCC 2005 / *Comput. Complexity* 2007, Theorem 3.1): assuming `SAT ∉ P encCNF`, every
 polynomial-time candidate decider `D` for `SAT` (and every `D'` for `PSAT`) admits a
-polynomial-time triple generator `G` whose outputs all have encoded lengths in `[m, s(m)]`,
-defeating `D` at every length `m` where `D` errs on some formula of encoded length `m` (and hence
-at infinitely many lengths `m`). -/
+polynomial-time triple generator `G` (respectively `G'`) whose outputs all have encoded lengths in
+`[m, s(m)]` (with `encCNF` for `SAT` and `encPSAT` for `PSAT`), defeating the candidate at every
+length `m` where it errs on some instance of encoded length `m` (and hence at infinitely many
+lengths `m`). -/
 theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
     (∀ D : CNF ℕ → Bool, ComputableInPolyTime D encCNF encBool →
       ∃ (G : ℕ → CNF ℕ × (CNF ℕ × CNF ℕ)) (s : Polynomial ℕ),
@@ -952,10 +1357,10 @@ theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
         (s : Polynomial ℕ),
         ComputableInPolyTime G' encUnary (encProd encPSAT (encProd encPSAT encPSAT)) ∧
         (∀ m, let (p₁, p₂, p₃) := G' m
-          m ≤ (encCNF p₁.fst).length ∧ (encCNF p₁.fst).length ≤ s.eval m ∧
-          m ≤ (encCNF p₂.fst).length ∧ (encCNF p₂.fst).length ≤ s.eval m ∧
-          m ≤ (encCNF p₃.fst).length ∧ (encCNF p₃.fst).length ≤ s.eval m) ∧
-        (∀ m, (∃ ψ : CNF ℕ, (encCNF ψ).length = m ∧ D' (ψ, []) ≠ decide ((ψ, []) ∈ PSAT)) →
+          m ≤ (encPSAT p₁).length ∧ (encPSAT p₁).length ≤ s.eval m ∧
+          m ≤ (encPSAT p₂).length ∧ (encPSAT p₂).length ≤ s.eval m ∧
+          m ≤ (encPSAT p₃).length ∧ (encPSAT p₃).length ≤ s.eval m) ∧
+        (∀ m, (∃ p : CNF ℕ × List Bool, (encPSAT p).length = m ∧ D' p ≠ decide (p ∈ PSAT)) →
           let (p₁, p₂, p₃) := G' m
           D' p₁ ≠ decide (p₁ ∈ PSAT) ∨
           D' p₂ ≠ decide (p₂ ∈ PSAT) ∨
@@ -969,19 +1374,234 @@ theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
   let D (ψ : CNF ℕ) : Bool := D' (ψ, [])
   have hD : ComputableInPolyTime D encCNF encBool :=
     hD'.comp (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const []))
-  obtain ⟨G, s, hG_poly, hG_len, hG_tr, hG_freq⟩ :=
-    gsts_polyTime_triple_sat_defeater hSAT D hD
+  let R : NPRelation encUnary :=
+    { certLength := Polynomial.X + Polynomial.C 2 * psatPadBoundPoly
+      verifier := fun q => psatWitCheck D' q.1 (decodePSATWit q.1 (psatPadBound q.1) q.2)
+      computableInPolyTime_verifier := computableInPolyTime_psatWitCheck
+        (hD'.comp (ComputableInPolyTime.snd _ _)) (by polytime)
+        (by
+          have _ : ComputableInPolyTime (fun q : ℕ × List Bool => psatPadBound q.1)
+              (encProd encUnary encBits) encUnary := by
+            polytime [psatPadBound]
+          exact computableInPolyTime_decodePSATWit (by polytime) (by assumption) (by polytime)) }
+  obtain ⟨red⟩ := CookLevin.SAT_levinHard encUnary R
+  let F₀ (m : ℕ) : CNF ℕ := red.toFun m
+  let F (m : ℕ) : CNF ℕ := padToLen m (F₀ m)
+  let findBr (m : ℕ) : Option ℕ :=
+    let φ := F m
+    let β := detWalk D φ
+    (List.range φ.distinctVars.length).find? fun i =>
+      let α := β.take i
+      D (pinCNF φ α) && !D (pinCNF φ (α ++ [false])) && !D (pinCNF φ (α ++ [true]))
+  let certOf (m : ℕ) : List Bool :=
+    SAT.padCertificate (F₀ m) ((F₀ m).vars.map (pinAssign (F m) (detWalk D (F m))))
   let G' (m : ℕ) : (CNF ℕ × List Bool) × ((CNF ℕ × List Bool) × (CNF ℕ × List Bool)) :=
-    (((G m).1, []), (((G m).2.1, []), ((G m).2.2, [])))
+    let φ := F m
+    let β := detWalk D φ
+    if !D φ then
+      ((φ, []), ((φ, []), (φ, [])))
+    else
+      match findBr m with
+      | some i =>
+        let α := β.take i
+        ((pinCNF φ α, []), ((pinCNF φ (α ++ [false]), []), (pinCNF φ (α ++ [true]), [])))
+      | none =>
+        if !pinEval (φ, β) then
+          ((pinCNF φ β, []), ((pinCNF φ β, []), (pinCNF φ β, [])))
+        else
+          extractPSATTriple D' φ m
+            (decodePSATWit m (psatPadBound m) (red.backwardWitness (m, certOf m)))
+  have hF₀ : ComputableInPolyTime F₀ encUnary encCNF := red.computableInPolyTime_toFun
+  have hF : ComputableInPolyTime F encUnary encCNF := by polytime [F]
+  have hβ : ComputableInPolyTime (fun m => detWalk D (F m)) encUnary encBits :=
+    computableInPolyTime_detWalk D hD hF
+  have hfindBr : ComputableInPolyTime findBr encUnary (encOption encUnary) := by
+    have _ := SAT.computableInPolyTime_distinctVars
+    refine ComputableInPolyTime.findWithInput (by polytime) ?_
+    have _ := hF.comp (ComputableInPolyTime.fst encUnary encUnary)
+    have _ := hβ.comp (ComputableInPolyTime.fst encUnary encUnary)
+    polytime
+  have hcertOf : ComputableInPolyTime certOf encUnary encBits := by
+    have _ := SAT.computableInPolyTime_vars
+    refine SAT.computableInPolyTime_padCertificate hF₀
+      (ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_)
+    have _ := hF.comp (ComputableInPolyTime.fst encUnary encNat)
+    have _ := hβ.comp (ComputableInPolyTime.fst encUnary encNat)
+    polytime
   have hG'_poly :
       ComputableInPolyTime G' encUnary (encProd encPSAT (encProd encPSAT encPSAT)) := by
-    polytime [G']
-  refine ⟨G', s, hG'_poly, hG_len, ?_, ?_⟩
-  · intro m ⟨ψ, hlen, herr⟩
-    have herrD : D ψ ≠ decide (ψ ∈ SAT) := by
-      simpa only [D, mem_PSAT_nil_iff] using herr
-    simpa only [G', D, mem_PSAT_nil_iff] using hG_tr m ⟨ψ, hlen, herrD⟩
-  · exact hG_freq.mono fun m hm => by simpa only [G', D, mem_PSAT_nil_iff] using hm
+    have _ := red.computableInPolyTime_backwardWitness
+    have _ : ComputableInPolyTime (fun m : ℕ => psatPadBound m) encUnary encUnary := by
+      polytime [psatPadBound]
+    have _ := computableInPolyTime_extractPSATTriple (D' := fun _ => D')
+      (hD'.comp (ComputableInPolyTime.snd encUnary encPSAT)) hF ComputableInPolyTime.id'
+      (by
+        have _ := computableInPolyTime_decodePSATWit (m := id) (B := psatPadBound)
+          (w := fun m => red.backwardWitness (m, certOf m)) ComputableInPolyTime.id'
+          (by polytime [psatPadBound]) (by polytime)
+        exact ‹ComputableInPolyTime
+          (fun m => decodePSATWit m (psatPadBound m) (red.backwardWitness (m, certOf m)))
+          encUnary (encProd encPSAT encBits)›)
+    have hbr_some : ComputableInPolyTime
+        (fun q : ℕ × ℕ =>
+          ((pinCNF (F q.1) ((detWalk D (F q.1)).take q.2), []),
+            ((pinCNF (F q.1) ((detWalk D (F q.1)).take q.2 ++ [false]), []),
+              (pinCNF (F q.1) ((detWalk D (F q.1)).take q.2 ++ [true]), []))))
+        (encProd encUnary encUnary) (encProd encPSAT (encProd encPSAT encPSAT)) := by
+      have _ := hF.comp (ComputableInPolyTime.fst encUnary encUnary)
+      have _ := hβ.comp (ComputableInPolyTime.fst encUnary encUnary)
+      polytime
+    refine ((by polytime : ComputableInPolyTime (fun m => !D (F m)) encUnary encBool).ite
+      (by polytime : ComputableInPolyTime (fun m => ((F m, []), ((F m, []), (F m, [])))) encUnary
+        (encProd encPSAT (encProd encPSAT encPSAT)))
+      (hfindBr.optionElimWithInput
+        (body := fun m i =>
+          ((pinCNF (F m) ((detWalk D (F m)).take i), []),
+            ((pinCNF (F m) ((detWalk D (F m)).take i ++ [false]), []),
+              (pinCNF (F m) ((detWalk D (F m)).take i ++ [true]), []))))
+        (by polytime : ComputableInPolyTime
+          (fun m => if !pinEval (F m, detWalk D (F m)) then
+            ((pinCNF (F m) (detWalk D (F m)), []),
+              ((pinCNF (F m) (detWalk D (F m)), []), (pinCNF (F m) (detWalk D (F m)), [])))
+          else extractPSATTriple D' (F m) m
+            (decodePSATWit m (psatPadBound m) (red.backwardWitness (m, certOf m))))
+          encUnary (encProd encPSAT (encProd encPSAT encPSAT))) hbr_some)).of_enc_eq fun m => ?_
+    dsimp only [G']
+    cases findBr m <;> rfl
+  obtain ⟨P, hP⟩ := hF.exists_polynomial_eval_length_le Polynomial.X
+  let Bpoly : Polynomial ℕ := P + psatPadBoundPoly
+  let s : Polynomial ℕ := Polynomial.C 2 * (pinBoundPoly.comp Bpoly) + Polynomial.C 1
+  have hF_le : ∀ m, (encCNF (F m)).length ≤ P.eval m := fun m => by
+    have h := hP m
+    simpa only [Polynomial.eval_X, encUnary_apply, List.length_replicate] using h
+  have hG'_len : ∀ m, let (p₁, p₂, p₃) := G' m
+      m ≤ (encPSAT p₁).length ∧ (encPSAT p₁).length ≤ s.eval m ∧
+      m ≤ (encPSAT p₂).length ∧ (encPSAT p₂).length ≤ s.eval m ∧
+      m ≤ (encPSAT p₃).length ∧ (encPSAT p₃).length ≤ s.eval m := by
+    intro m
+    set B := Bpoly.eval m
+    have hB_eq : B = P.eval m + psatPadBound m := by
+      simp only [B, Bpoly, Polynomial.eval_add, ← psatPadBound_eq_eval]
+    have hloF : m ≤ (encCNF (F m)).length := le_length_encCNF_padToLen m (F₀ m)
+    have hhiF : (encCNF (F m)).length ≤ B := by
+      have := hF_le m
+      omega
+    have hmB : m ≤ B := hloF.trans hhiF
+    have hpadB : psatPadBound m ≤ B := by omega
+    have hs_eq : s.eval m = 2 * pinBound B + 1 := by
+      simp only [s, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+        Polynomial.eval_comp, ← pinBound_eq_eval, B]
+    rw [hs_eq]
+    dsimp only [G']
+    cases h1 : D (F m)
+    · simp only [Bool.not_false, ite_true, length_encPSAT_nil]
+      have hpB := hhiF.trans (le_pinBound B)
+      exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+    · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+      cases hfind : findBr m with
+      | some i =>
+        obtain ⟨a0, b0⟩ := length_encCNF_pinCNF_bounds (F m) ((detWalk D (F m)).take i)
+        obtain ⟨a1, b1⟩ :=
+          length_encCNF_pinCNF_bounds (F m) ((detWalk D (F m)).take i ++ [false])
+        obtain ⟨a2, b2⟩ :=
+          length_encCNF_pinCNF_bounds (F m) ((detWalk D (F m)).take i ++ [true])
+        have hm0 := hloF.trans a0
+        have hm1 := hloF.trans a1
+        have hm2 := hloF.trans a2
+        have hM0 := b0.trans (pinBound_mono hhiF)
+        have hM1 := b1.trans (pinBound_mono hhiF)
+        have hM2 := b2.trans (pinBound_mono hhiF)
+        simp only [length_encPSAT_nil]
+        exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+      | none =>
+        dsimp only
+        cases h2 : pinEval (F m, detWalk D (F m))
+        · simp only [Bool.not_false, ite_true, length_encPSAT_nil]
+          obtain ⟨a0, b0⟩ := length_encCNF_pinCNF_bounds (F m) (detWalk D (F m))
+          have hm0 := hloF.trans a0
+          have hM0 := b0.trans (pinBound_mono hhiF)
+          exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+        · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+          exact extractPSATTriple_lengths D' (F m) hmB hpadB hloF hhiF _
+  have hG'_transfer :
+      ∀ m, (∃ p : CNF ℕ × List Bool, (encPSAT p).length = m ∧ D' p ≠ decide (p ∈ PSAT)) →
+        let (p₁, p₂, p₃) := G' m
+        D' p₁ ≠ decide (p₁ ∈ PSAT) ∨ D' p₂ ≠ decide (p₂ ∈ PSAT) ∨ D' p₃ ≠ decide (p₃ ∈ PSAT) := by
+    intro m ⟨p, hplen, hperr⟩
+    obtain ⟨α, hαlen, hwit⟩ := exists_psatWitCheck_of_err D' hplen hperr
+    have hm_R : m ∈ R.language := by
+      refine ⟨encodePSATWit m (psatPadBound m) p α, ?_, ?_⟩
+      · simp only [R, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+          Polynomial.eval_X, encUnary_apply, List.length_replicate, ← psatPadBound_eq_eval]
+        exact length_encodePSATWit hplen hαlen
+      · have hdec := decodePSATWit_encodePSATWit_append (pad := []) hplen hαlen
+        rw [List.append_nil] at hdec
+        simpa only [R, hdec] using hwit
+    have hF₀_sat : F₀ m ∈ SAT := by
+      rw [← SAT.language_npRelation]
+      exact (red.mem_language_iff m).1 hm_R
+    have hF_sat : F m ∈ SAT := (padToLen_mem_SAT_iff m (F₀ m)).2 hF₀_sat
+    dsimp only [G']
+    cases hDF : D (F m)
+    · simp only [Bool.not_false, ite_true, mem_PSAT_nil_iff]
+      left
+      simp [D, hDF, hF_sat]
+    · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+      cases hfind : findBr m with
+      | some i =>
+        have hpred := List.find?_some hfind
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpred
+        rcases hpred with ⟨⟨h0, hf⟩, ht⟩
+        simp only [mem_PSAT_nil_iff]
+        by_cases hsat : pinCNF (F m) ((detWalk D (F m)).take i) ∈ SAT
+        · rcases (pinCNF_mem_SAT_iff_or (F m) ((detWalk D (F m)).take i)).1 hsat with hsf | hst
+          · right; left; simp [D, hf, hsf]
+          · right; right; simp [D, ht, hst]
+        · left; simp [D, h0, hsat]
+      | none =>
+        have hnob : ∀ i < (F m).distinctVars.length,
+            ¬(D (pinCNF (F m) ((detWalk D (F m)).take i)) = true ∧
+              D (pinCNF (F m) ((detWalk D (F m)).take i ++ [false])) = false ∧
+              D (pinCNF (F m) ((detWalk D (F m)).take i ++ [true])) = false) := by
+          intro i hi ⟨h0, hf, ht⟩
+          have hmem : i ∈ List.range (F m).distinctVars.length := List.mem_range.2 hi
+          have hfalse := List.find?_eq_none.1 hfind i hmem
+          simp [h0, hf, ht] at hfalse
+        have hleaf : D (pinCNF (F m) (detWalk D (F m))) = true := by
+          rcases detWalk_branch_or_leaf_true D (F m) hDF with ⟨i, hi, h0, hf, ht⟩ | hleaf
+          · exact absurd ⟨h0, hf, ht⟩ (hnob i hi)
+          · exact hleaf
+        dsimp only
+        cases hev : pinEval (F m, detWalk D (F m))
+        · simp only [Bool.not_false, ite_true, mem_PSAT_nil_iff]
+          left
+          have hnsat : pinCNF (F m) (detWalk D (F m)) ∉ SAT := by
+            rw [pinCNF_mem_SAT_iff_pinEval (le_of_eq (length_detWalk D (F m)).symm)]
+            simp [hev]
+          simp [D, hleaf, hnsat]
+        · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+          have hF₀_eval : (F₀ m).eval (pinAssign (F m) (detWalk D (F m))) = true := by
+            rw [← eval_padToLen _ m (F₀ m)]
+            exact hev
+          have hcert : SAT.npRelation.IsWitness (F₀ m) (certOf m) :=
+            SAT.isWitness_padCertificate hF₀_eval
+          have hback : R.IsWitness m (red.backwardWitness (m, certOf m)) :=
+            red.isWitness_backwardWitness m (certOf m) hcert
+          exact extractPSATTriple_defeats D' (F m) hback.2
+  have hfreq : ∃ᶠ m in atTop,
+      let (p₁, p₂, p₃) := G' m
+      D' p₁ ≠ decide (p₁ ∈ PSAT) ∨ D' p₂ ≠ decide (p₂ ∈ PSAT) ∨ D' p₃ ≠ decide (p₃ ∈ PSAT) := by
+    rw [Filter.frequently_atTop]
+    intro M
+    have herr_inf := (Filter.frequently_atTop.1 (frequently_exists_err_of_SAT_notMem_P hSAT D hD)) M
+    obtain ⟨n, hnM, ψ, hψlen, hψerr⟩ := herr_inf
+    let m := 2 * n + 1
+    have hm_len : (encPSAT (ψ, [])).length = m := by
+      rw [length_encPSAT_nil, hψlen]
+    have herr_p : D' (ψ, []) ≠ decide ((ψ, []) ∈ PSAT) := by
+      simpa only [D, mem_PSAT_nil_iff] using hψerr
+    exact ⟨m, by omega, hG'_transfer m ⟨(ψ, []), hm_len, herr_p⟩⟩
+  exact ⟨G', s, hG'_poly, hG'_len, hG'_transfer, hfreq⟩
 
 /-! ### Part 6: Empirical acceptance estimation and Hoeffding concentration -/
 
