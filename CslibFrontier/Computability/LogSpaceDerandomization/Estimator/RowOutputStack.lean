@@ -3723,9 +3723,14 @@ def numericKind (node : (expr).ScheduledNode) : (installed).κ := by
 
 /-- Run an installed internal copy node with certified child calls. The
 budget keeps the relative request and digit place credits and pays the
-finite kind and local framing from a decrease in numeric schedule rank. -/
+finite kind and local framing from a decrease in numeric schedule rank.
+The forwarding factor scales the local credits, keeping the callback reserve
+available on the target stack. -/
 theorem withSchedule_node_calls
-    (a : α) (waiting : List (installed).Frame) (q : Req)
+    {TargetPar TargetReq : Type} {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
+    {target : ProcSystem ea etp etr eb es}
+    (lift : (installed).Forwarding target)
+    (a : α) (waiting : List target.Frame) (q : Req)
     (n : (expr).ScheduledNode) (row : RowCallData m) (ctx : (expr).ScheduleContext)
     (hnode : ctx.node = some n) (internal : n.val.leaf? = none)
     (legal : ctx.Legal ctx.cap (gapBound expr))
@@ -3734,14 +3739,16 @@ theorem withSchedule_node_calls
     let T := installed
     let tag := numericKind primary rounds entry entrySpace P idle decode decodeSpace encode
       encodeSpace lower lowerSpace configure configureSpace n
-    let args := T.par ((q, waiting), a)
+    let args := T.par ((q, lift.waiting waiting), a)
     let proc := copyWeightedNodeProc n
     let digit := NumCtx.dig read ⟨n.val, ctx.place, ctx.outer⟩
-    let budget := 2 * (er q).length + 66 * ctx.place + coefficient * ctx.rank + reserve
-    T.kind q = some tag → args.2 = some (row, ctx) →
+    let credit := 2 * (er q).length + 66 * ctx.place + coefficient * ctx.rank
+    let budget := lift.factor * credit + reserve
+    lift.admits q → T.kind q = some tag → args.2 = some (row, ctx) →
     n.val.slack + 4 * n.val.gap + 4 * Nat.card (expr).ScheduledNode + 16 +
         2 * Nat.card T.κ + 6 ≤ coefficient →
-    (T.encFrame (q, none)).length ≤ W → (es s).length ≤ W → budget ≤ W →
+    (target.encFrame (lift.frame (q, none))).length ≤ W →
+    (es s).length ≤ W → budget ≤ W →
     AnswerOk (encode digit) →
     (∀ z r, proc.Saves (true, ctx) z r →
       let expected := ScheduledNode.answer n ctx.place ctx.outer
@@ -3750,13 +3757,16 @@ theorem withSchedule_node_calls
     (∀ (z : (T.proc tag).Z) r, (T.proc tag).Saves args z (.inr r) →
       let child := ctx.step (ctx.resolveTagged r)
       child.Legal ctx.cap (gapBound expr) → child.rank < ctx.rank →
-      let saved := (q, some ⟨tag, z⟩)
-      Calls T.body T.encFrame es a W (saved :: waiting) ((((.inr r), none), none), s)
-        (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank + reserve)
+      let saved := lift.frame (q, some ⟨tag, z⟩)
+      Calls target.body target.encFrame es a W (saved :: waiting)
+        ((lift.frame (.inr r, none), none), s)
+        (lift.factor * (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank) +
+          reserve)
         (wide (.inr r) s) AnswerOk) →
-    Calls T.body T.encFrame es a W waiting (((q, none), none), s) budget
+    Calls target.body target.encFrame es a W waiting ((lift.frame (q, none), none), s) budget
       (encode digit, s) AnswerOk := by
-  intro T tag args proc digit budget selected configured enough room stateRoom budgetRoom good
+  intro T tag args proc digit credit budget admitted selected configured enough room stateRoom
+    budgetRoom good
     answers subcalls
   let narrow (r : Option (expr).RelativeOperandCall) (state : S) :=
     ScheduledNode.answer n ctx.place ctx.outer
@@ -3805,8 +3815,8 @@ theorem withSchedule_node_calls
         let child := ctx.step (ctx.resolveTagged r)
         child.Legal ctx.cap (gapBound expr) ∧ child.rank < ctx.rank ∧
         (T.encFrame (q, some ⟨tag, z⟩)).length + 1 +
-            (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank + reserve) ≤
-          budget := by
+            (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank) ≤
+          credit := by
     have extracts : ∀ (z : (T.proc tag).Z) req, (T.proc tag).Saves args z req →
         ∃ (r : Option (expr).RelativeOperandCall) (localState : proc.Z), req = .inr r ∧
           proc.Saves (true, ctx) localState r ∧ ((T.proc tag).enc z).length =
@@ -3831,21 +3841,89 @@ theorem withSchedule_node_calls
       (proc.enc localState).length + 3 + 1 +
       (2 * ((encRelativeScheduledRequest expr r).length + 1) +
         66 * (ctx.step (ctx.resolveTagged r)).place +
-        coefficient * (ctx.step (ctx.resolveTagged r)).rank + reserve) ≤ budget
+        coefficient * (ctx.step (ctx.resolveTagged r)).rank) ≤ credit
     change (proc.enc localState).length + 2 * (encRelativeScheduledRequest expr r).length +
       66 * (ctx.step (ctx.resolveTagged r)).place ≤ _ at bill
-    dsimp only [budget]
+    dsimp only [credit]
     omega
-  refine T.calls_raw (Inv := (· = s)) selected rfl ran room ?_ ?_ ?_ rfl good
-  · intro z request save
-    obtain ⟨_, _, _, _, _, _, paid⟩ := savedStep save
-    omega
+  refine lift.calls_raw a waiting (Inv := (· = s)) admitted selected ran room ?_ ?_ rfl good
   · intro _ live
     simpa only [live] using stateRoom
   · intro z request state save live
     subst state
     obtain ⟨r, localState, rfl, saved, childLegal, drop, paid⟩ := savedStep save
-    exact ⟨(answers localState r saved).2, _, paid, subcalls z r save childLegal drop⟩
+    have scaled := Nat.mul_le_mul_left lift.factor paid
+    rw [Nat.mul_add] at scaled
+    have frameRoom := lift.charge (q, some ⟨tag, z⟩)
+    have total := Nat.add_le_add_right ((Nat.add_le_add_right frameRoom _).trans scaled)
+      reserve
+    rw [Nat.add_assoc] at total
+    have same := subcalls z r save childLegal drop
+    exact ⟨by dsimp only [budget] at budgetRoom; omega, (answers localState r saved).2,
+      _, total, same⟩
+
+/-- A forwarded copy leaf starts the replayed lower call. Its saved local
+state is empty, so the callback budget pays only the framed request and kind. -/
+theorem withSchedule_leaf_calls
+    {TargetPar TargetReq : Type} {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
+    {target : ProcSystem ea etp etr eb es}
+    (lift : (installed).Forwarding target) (a : α) (waiting : List target.Frame) (q : Req)
+    (n : (expr).ScheduledNode) (isLeaf : n.val.leaf?.isSome = true)
+    (address : (RowCallData m ⊕ ℕ) × ℕ)
+    (s : S) (reply : B) (W remaining : ℕ) (AnswerOk : B → Prop) :
+    let T := installed
+    let tag := numericKind primary rounds entry entrySpace P idle decode decodeSpace encode
+      encodeSpace lower lowerSpace configure configureSpace n
+    let args := T.par ((q, lift.waiting waiting), a)
+    let child : Req := .inl (lower (args.1, address))
+    let _ := T.finite
+    let budget := lift.factor *
+      (2 * (er q).length + 2 * (encFinite T.κ tag).length + 4) + remaining
+    lift.admits q → T.kind q = some tag →
+    args.2.bind (fun x => x.2.node) = some n →
+    copyReadLeaf primary rounds args.2 = some address →
+    (target.encFrame (lift.frame (q, none))).length ≤ W →
+    (es s).length ≤ W → budget ≤ W → AnswerOk reply →
+    (∀ z : (T.proc tag).Z,
+      let saved := lift.frame (q, some ⟨tag, z⟩)
+      Calls target.body target.encFrame es a W (saved :: waiting)
+        ((lift.frame (child, none), none), s) remaining (reply, s) AnswerOk) →
+    Calls target.body target.encFrame es a W waiting ((lift.frame (q, none), none), s)
+      budget (reply, s) AnswerOk := by
+  intro T tag args child finite budget admitted kind hnode selected room stateRoom width good read
+  let oracle : Req → S → B × S := fun _ state => (reply, state)
+  have node : (nodeArgs primary rounds args).2.node = some n := by
+    rcases args with ⟨_, _ | ⟨_, _⟩⟩
+    · simp at hnode
+    · exact hnode
+  have run := leaf_runsTo primary rounds P idle decode decodeSpace encode encodeSpace
+    lower lowerSpace n isLeaf args node address selected oracle s
+  refine lift.calls_raw a waiting (Inv := (· = s)) admitted kind run room ?_ ?_ rfl good
+  · intro _ live
+    simpa only [live] using stateRoom
+  · intro z request state save live
+    subst state
+    let proc := leafProc (ep := ep) (eb := eb) (eq := eq)
+      primary rounds idle encode lower lowerSpace n
+    have controllerEq : T.proc tag = proc.raw := by
+      simp only [T, tag, numericKind, withSchedule, id_eq, controller, isLeaf, ↓reduceIte, proc]
+    have shape (z : (T.proc tag).Z) (h : (T.proc tag).Saves args z request) :
+        request = child ∧ ((T.proc tag).enc z).length = 0 := by
+      revert z
+      rw [controllerEq]
+      intro z h
+      constructor
+      · change (if _ then request = _ else False) at h
+        simpa [proc, leafProc, node, selected, child] using h
+      · rfl
+    obtain ⟨rfl, empty⟩ := shape z save
+    have paid := lift.charge (q, some ⟨tag, z⟩)
+    rw [T.length_encFrame_some, empty] at paid
+    have cost : (target.encFrame (lift.frame (q, some ⟨tag, z⟩))).length + 1 +
+        remaining ≤ budget := by
+      dsimp only [budget]
+      simpa only [Nat.zero_add] using Nat.add_le_add_right paid remaining
+    exact ⟨by omega, rfl, remaining, cost, read z⟩
 
 end Forwarding
 
