@@ -2961,20 +2961,15 @@ private theorem two_pow_multiW_le (nWire M : ℕ) :
       256 * (nWire + 1) ^ 2 * (M + 1) ^ 2 ∧
     2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2 + 1) ≤
       512 * (nWire + 1) ^ 2 * (M + 1) ^ 2 := by
-  have hlog1 : 2 ^ Nat.log 2 nWire ≤ nWire + 1 := by
-    rcases Nat.eq_zero_or_pos nWire with rfl | hpos
-    · simp
-    · exact (Nat.pow_log_le_self 2 hpos.ne').trans (Nat.le_succ _)
-  have hlog2 : 2 ^ Nat.log 2 (M + 1) ≤ M + 1 := Nat.pow_log_le_self 2 (Nat.succ_ne_zero M)
-  have hsq1 : (2 ^ Nat.log 2 nWire) ^ 2 ≤ (nWire + 1) ^ 2 := Nat.pow_le_pow_left hlog1 2
-  have hsq2 : (2 ^ Nat.log 2 (M + 1)) ^ 2 ≤ (M + 1) ^ 2 := Nat.pow_le_pow_left hlog2 2
-  have h1 : 2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2) =
-      256 * (2 ^ Nat.log 2 nWire) ^ 2 * (2 ^ Nat.log 2 (M + 1)) ^ 2 := by ring
-  have h2 : 2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2 + 1) =
-      512 * (2 ^ Nat.log 2 nWire) ^ 2 * (2 ^ Nat.log 2 (M + 1)) ^ 2 := by ring
-  rw [h1, h2]
-  exact ⟨Nat.mul_le_mul (Nat.mul_le_mul_left 256 hsq1) hsq2,
-    Nat.mul_le_mul (Nat.mul_le_mul_left 512 hsq1) hsq2⟩
+  have h1 : 2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2) ≤
+      256 * (nWire + 1) ^ 2 * (M + 1) ^ 2 := by
+    have hsq := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero M)) 2
+    calc 2 ^ (2 * (Nat.log 2 nWire + Nat.log 2 (M + 1) + 3) + 2)
+        = 16 * 2 ^ (2 * (Nat.log 2 nWire + 1) + 2) * (2 ^ Nat.log 2 (M + 1)) ^ 2 := by ring
+      _ ≤ 16 * (16 * (nWire + 1) ^ 2) * (M + 1) ^ 2 :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left 16 (two_pow_w_le nWire).1) hsq
+      _ = 256 * (nWire + 1) ^ 2 * (M + 1) ^ 2 := by ring
+  exact ⟨h1, by rw [pow_succ']; exact (Nat.mul_le_mul_left 2 h1).trans_eq (by ring)⟩
 
 private def buildMultiCtx (m : ℕ) (c : MultiOutACC0) : CompileCtx :=
   let nWire := c.numInputs + c.circuit.code.1.length
@@ -3141,35 +3136,36 @@ private theorem towerS_lift_bounds_multi (d : ℕ) {m : ℕ} (hm : 0 < m) (c : M
     _ = 2 ^ (3 * ℓ + 2) := by rw [← pow_add]; congr 1; omega
     _ ≤ 2 ^ B₀ := Nat.pow_le_pow_right (by decide) (by dsimp only [B₀]; omega)
 
-private structure CompileMultiSpec (d m : ℕ) (c : MultiOutACC0) : Prop where
-  arity_eq : (compileMultiSumFixed d m c).1.n = c.numInputs
-  gate_length : ∀ g ∈ (compileMultiSumFixed d m c).1.gates, g.length = c.numInputs
+private structure CompileMultiSpec (d m : ℕ) (c : MultiOutACC0)
+    (res : SymAndInstance × SymCountParam) : Prop where
+  arity_eq : res.1.n = c.numInputs
+  gate_length : ∀ g ∈ res.1.gates, g.length = c.numInputs
   gates_eq :
-    ((compileMultiSumFixed d m c).1.gates.map (gateSet c.numInputs) :
+    (res.1.gates.map (gateSet c.numInputs) :
       Multiset (Finset (Fin c.numInputs))) =
     ((SymAnd.collapseRun (topMulti (m := m) (multiSeedLog c) c.circuit.outputs)
       ((towerS c.circuit.program m (multiSeedLog c) d).map SLayer.lift)
       (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))).restrict slotInput).gates
   gates_length_le :
-    (compileMultiSumFixed d m c).1.gates.length ≤
+    res.1.gates.length ≤
       2 ^ (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2))
   gate_fanIn_le :
-    ∀ g ∈ (compileMultiSumFixed d m c).1.gates,
+    ∀ g ∈ res.1.gates,
       #(gateSet c.numInputs g) ≤
         (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2))
-  seedBits_eq : (compileMultiSumFixed d m c).2.seedBits = 2 * multiSeedLog c + 2
+  seedBits_eq : res.2.seedBits = 2 * multiSeedLog c + 2
   out_eq : ∀ (C' : SymAnd (Seed (multiSeedLog c) × Slot c.numInputs c.circuit.size m)) z,
     (SymAnd.collapseRun C'
       ((towerS c.circuit.program m (multiSeedLog c) d).map SLayer.lift)
       (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))).out z =
-    C'.out (SymOutParam.nestedMod (compileMultiSumFixed d m c).2.mods z)
-  mods_length_le : (compileMultiSumFixed d m c).2.mods.length ≤ d * (m + 2)
-  mods_le : ∀ M ∈ (compileMultiSumFixed d m c).2.mods,
+    C'.out (SymOutParam.nestedMod res.2.mods z)
+  mods_length_le : res.2.mods.length ≤ d * (m + 2)
+  mods_le : ∀ M ∈ res.2.mods,
     M ≤ 2 ^ (((3 * ((m + 1) ^ 2 + multiSeedLog c + 1)) + 2) *
       (2 * (3 * ((m + 1) ^ 2 + multiSeedLog c + 1))) ^ 5 ^ (d * (m + 2)))
 
 private theorem compileMultiSumFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m) (c : MultiOutACC0) :
-    CompileMultiSpec d m c := by
+    CompileMultiSpec d m c (compileMultiSumFixed d m c) := by
   let ℓ := multiSeedLog c
   let B₀ := 3 * ((m + 1) ^ 2 + ℓ + 1)
   let U := 2 ^ budgetExpMulti d m c
@@ -3233,13 +3229,8 @@ private theorem compileMultiSumFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m) (c : 
       exact Nat.min_eq_left hB₀_U
     dsimp only [compileMultiSumFixed, compileMultiWithBudget, resExec, W₀, U, ctx]
     rw [hB0_eq, hctx.hw]
-  refine ⟨rfl, by rw [hcompile_eq]; exact hinst_len, by rw [hcompile_eq]; exact hinst_gates,
-    by rw [hcompile_eq]; exact hcard, by rw [hcompile_eq]; exact hfan,
-    congrArg (fun p => p.2.seedBits) hcompile_eq,
-    fun C' z => by rw [hcompile_eq]; exact hOut C' z,
-    (congrArg (fun p => p.2.mods) hcompile_eq) ▸ hLen, fun M hM => ?_⟩
-  rw [hcompile_eq] at hM
-  exact hMods M hM
+  rw [hcompile_eq]
+  exact ⟨hctx.hn, hinst_len, hinst_gates, hcard, hfan, rfl, hOut, hLen, hMods⟩
 
 /-- Explicit shape, size, and AND-gate fan-in bounds on the output of `compileMultiSumFixed d m c`.
 -/

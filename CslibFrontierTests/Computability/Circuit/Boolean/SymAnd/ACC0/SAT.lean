@@ -8,8 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
-import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -29,7 +27,10 @@ Concrete and non-vacuous checks for
 * non-vacuity of `exists_acc0SAT_decider`: for depth `d = 1` and composite modulus `m = 6`,
   there exist both a satisfiable circuit and an unsatisfiable circuit satisfying the exact depth
   and `2 ^ (n ^ ε)` encoding-length bounds, on which the decider outputs `true` and `false`
-  respectively.
+  respectively;
+* `SymCountParam.decodeCount` on nested moduli and non-vacuity of `exists_acc0_sharpSatCounter`,
+  witnessing both `2 ^ n` and `0` on `constTrueExt n` and `constFalseExt n` at depth `d = 1` and
+  composite modulus `m = 6` within the `2 ^ (n ^ ε)` encoding-length regime.
 -/
 
 set_option linter.privateModule false
