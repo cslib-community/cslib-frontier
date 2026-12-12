@@ -4547,6 +4547,15 @@ private theorem select_step_shape {x : ℕ} {k : State K} {next : ℕ × Termina
     simp only [terminalGraph, terminalStep, hs, Option.elim_some, Option.some.injEq] at edge
     exact Or.inl ⟨leaf, edge.symm, rfl⟩
 
+private theorem completionEndpoint_withOrdinal (port : ℕ) (trail : List TerminalFrame)
+    (cursor : ℕ) :
+    TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port) trail cursor =
+      TerminalFrame.completionEndpoint p rounds N root trail cursor := by
+  induction trail generalizing cursor with
+  | nil => rfl
+  | cons record older ih =>
+    simp only [TerminalFrame.completionEndpoint, TerminalFrame.popStack_withOrdinal, ih]
+
 /-- A completed contour from a root port reconstructs the forward descent selected at
 that port. Its exact move and terminal maps produce the contour's endpoint. -/
 private theorem terminalGraph_resolvesOrigin_of_reach (x y : ℕ) (port : Fin K)
@@ -4663,15 +4672,144 @@ private theorem terminalGraph_resolvesOrigin_of_reach (x y : ℕ) (port : Fin K)
           simp only [List.map_cons] at popped
           rw [popped, Option.bind_some]
           exact ih
-  have sameCompletion (trail : List TerminalFrame) (cursor : ℕ) :
-      TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port.val) trail cursor =
-        TerminalFrame.completionEndpoint p rounds N root trail cursor := by
-    induction trail generalizing cursor with
-    | nil => rfl
+  simpa only [State.selectionContext, State.records, List.map_nil, List.append_nil,
+    completionEndpoint_withOrdinal] using invariant _ reaches root rfl
+
+private theorem exact_kind_of_leaf_move {owner : Context m} {leaf : TerminalFrame}
+    {x y token : ℕ}
+    (moved : (⟨[], leaf⟩ : ExactOrigin).move F input p rounds N owner none x = (some token, y)) :
+    DescriptorTerminal.kindAt m leaf.descriptor = none := by
+  cases hrow : owner.row with
+  | none => simp [ExactOrigin.move, ExactOrigin.context, TerminalFrame.replay,
+      TerminalFrame.owner, hrow] at moved
+  | some row =>
+    by_cases valid : leaf.groupLag ≤ row.query.producingGroup ∧
+        leaf.descriptor < descCount m p.walk N (leaf.slack row.query)
+    · let r := leaf.ownerRow row
+      have chosen : leaf.owner p N owner = some {owner with row := some r} := by
+        simp [TerminalFrame.owner, hrow, valid, r]
+      let desc := Desc.ofNat m N r.slack leaf.descriptor
+      have exactVisit : desc.exactVisit F input {p with roof := owner.roof} r.task N
+          r.query.budget r.slack owner.modulus r.environment x = (some token, y) := by
+        simpa [ExactOrigin.move, ExactOrigin.context, TerminalFrame.replay,
+          chosen, desc, r, TerminalFrame.ownerRow] using moved
+      exact (DescriptorTerminal.kindAt_eq_none_iff m N r.slack leaf.descriptor).mpr
+        (desc.exactVisit_kind F input _ _ _ _ _ _ _ _ exactVisit)
+    · simp [ExactOrigin.move, ExactOrigin.context, TerminalFrame.replay,
+        TerminalFrame.owner, hrow, valid] at moved
+
+/-- The selected recursive entries reached from this root port pass the contour's guard. -/
+@[expose] def ContourEntriesAdmitted (x : ℕ) (port : Fin K) : Prop :=
+  ∀ (k : State K) (owner : Context m) (r : SourceRecord K) (s z : ℕ),
+    let g := terminalGraph p rounds N root resolve accept motion F input
+    g.Reach (x, .select (.start port)) (s, .select k) →
+    TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
+    resolve (k.selectionContext owner) s = some r.terminal →
+    r.terminal.sourceEntry p rounds N owner motion.left s = some (r.incoming, z) →
+    accept (s, atSource ⟨r.terminal :: k.records.map SourceRecord.terminal, ⟨0, 0⟩⟩
+      [r.incoming]) = true
+
+/-- A selected descriptor descent gives a completed contour when its recursive
+entries pass the guard. The guard premise is restricted to entries reached from
+the requested root port. -/
+private theorem terminalGraph_reach_of_resolvesOrigin (x y : ℕ) (port : Fin K)
+    {o : ExactOrigin} {u v incoming : ℕ}
+    (descends : ResolvesOrigin F input p rounds N motion.left resolve
+      (root.withOrdinal port.val) x o u v incoming)
+    (endpoint : TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port.val)
+      o.stack v = some y)
+    (admitted : ContourEntriesAdmitted p rounds N root resolve accept motion F input x port) :
+    (terminalGraph p rounds N root resolve accept motion F input).Reach
+      (x, .select (.start port)) (y, .complete []) := by
+  let G := terminalGraph p rounds N root resolve accept motion F input
+  let start : ℕ × TerminalState K := (x, .select (.start port))
+  have descend {chosen : Context m} {s : ℕ} {o : ExactOrigin} {u v token : ℕ}
+      (descent : ResolvesOrigin F input p rounds N motion.left resolve chosen s o u v token) :
+      ∀ (k : State K) (owner : Context m),
+      TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
+      k.selectionContext owner = chosen → G.Reach start (s, .select k) →
+      ∃ (records : List (SourceRecord K)),
+        records.map SourceRecord.terminal = o.stack ++ k.records.map SourceRecord.terminal ∧
+        G.Reach (s, .select k) (v, .complete records) := by
+    induction descent with
+    | exact selected moved =>
+      rename_i owner leaf s v token
+      intro state replayedOwner replay chosen reaches
+      subst owner
+      have global : (origin state.records leaf).move F input p rounds N root none s =
+          (some token, v) := by
+        have ctx : (origin state.records leaf).context p rounds N root =
+            (⟨[], leaf⟩ : ExactOrigin).context p rounds N
+              (state.selectionContext replayedOwner) := by
+          simp only [ExactOrigin.context, origin, replay, Option.bind_some]
+          cases state <;> simp [State.selectionContext, TerminalFrame.replay,
+            TerminalFrame.owner_withOrdinal]
+        simpa only [ExactOrigin.move, ctx] using moved
+      have valid : TerminalTour.validCompletion p rounds N root
+          (state.records.map SourceRecord.terminal) leaf = true :=
+        (TerminalTour.legal_source_iff_validCompletion p rounds N root F.dIn _).mp
+          (ExactOrigin.move_valid F input p rounds N root global).1
+      have kind := exact_kind_of_leaf_move p rounds N F input moved
+      have selectedEdge := (terminalGraph_select_exact p rounds N root resolve accept motion
+        F input replay selected (by simp [kind]) valid).1
+      have edges := terminalGraph_exact_edges p rounds N root resolve accept motion
+        F input state.records leaf global
+      exact ⟨state.records, rfl, Relation.ReflTransGen.head selectedEdge
+        (Relation.ReflTransGen.head edges.1 (Relation.ReflTransGen.single edges.2.1))⟩
+    | child selected read entry descent ih =>
+      rename_i owner f call s z token inner u v incoming
+      intro state replayedOwner replay chosen reaches
+      subst owner
+      let record : SourceRecord K := ⟨f, token⟩
+      have entered : f.sourceEntry p rounds N replayedOwner motion.left s =
+          some (token, z) := by
+        cases state <;> simpa only [State.selectionContext, TerminalFrame.sourceEntry,
+          TerminalFrame.sourceOwner_withOrdinal] using entry
+      have lowerRead : f.read p rounds N replayedOwner = some call := by
+        cases state <;> simpa only [State.selectionContext, TerminalFrame.read_withOrdinal]
+          using read
+      have guarded : accept (s, source record state.records) = true :=
+        admitted state replayedOwner record s z reaches replay selected entered
+      have push := graph_enter p rounds N root resolve accept motion
+        (r := record) replay selected entered guarded
+      have edge := (terminalGraph_recursive p rounds N root resolve accept motion
+        F input push).1
+      let child := { replayedOwner with row := some (Row.ofCall call.row) }
+      have childReplay : TerminalFrame.replay p rounds N root
+          ((record :: state.records).map SourceRecord.terminal) = some child :=
+        TerminalFrame.replay_cons_of_read p rounds N root replay lowerRead
+      have childEq : (State.entered record state.records).selectionContext child =
+          {state.selectionContext replayedOwner with row := some (Row.ofCall call.row)} := by
+        cases state <;> rfl
+      obtain ⟨records, trail, path⟩ := ih (.entered record state.records) child childReplay
+        childEq (reaches.tail edge)
+      refine ⟨records, ?_, Relation.ReflTransGen.head edge path⟩
+      simpa only [State.records, List.map_cons, List.append_assoc, List.singleton_append, record]
+        using trail
+  obtain ⟨records, trail, walk⟩ := descend descends (.start port) root rfl rfl .refl
+  have trailEq : records.map SourceRecord.terminal = o.stack := by
+    simpa only [State.records, List.map_nil, List.append_nil] using trail
+  have complete (records : List (SourceRecord K)) (cursor : ℕ) :
+      TerminalFrame.completionEndpoint p rounds N root
+        (records.map SourceRecord.terminal) cursor = some y →
+      G.Reach (cursor, .complete records) (y, .complete []) := by
+    induction records generalizing cursor with
+    | nil =>
+      intro h
+      obtain rfl : cursor = y := Option.some.inj h
+      exact .refl
     | cons record older ih =>
-      simp only [TerminalFrame.completionEndpoint, TerminalFrame.popStack_withOrdinal, ih]
-  simpa only [State.selectionContext, State.records, List.map_nil, List.append_nil, sameCompletion]
-    using invariant _ reaches root rfl
+      intro h
+      change (TerminalFrame.popStack p rounds N root
+        (record.terminal :: older.map SourceRecord.terminal) cursor).bind _ = _ at h
+      obtain ⟨⟨target, _⟩, popped, finished⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨_, eq, undo⟩ := (TerminalFrame.popStack_eq_some_iff p rounds N root).mp popped
+      obtain ⟨rfl, rfl⟩ := List.cons.inj eq
+      exact Relation.ReflTransGen.head
+        (terminalGraph_completion_edges p rounds N root resolve accept motion F input
+          record older popped).1 (ih target finished)
+  exact walk.trans (complete records v (by
+    rwa [trailEq, ← completionEndpoint_withOrdinal p rounds N root port.val]))
 
 private theorem terminal_pre_eq {x y : ℕ × TerminalState K}
     (hx : TerminalLegal p rounds N root F.dIn x.2)
@@ -10762,6 +10900,30 @@ theorem terminalRecursivePairedRowMotion_position_resolves (row : RowCallData m)
     (replayRoot rounds depth (initial row)) resolve
     (accept (replayRoot rounds depth (initial row))) motion F a x y port reaches
   simpa only [owner, ordinal] using resolved
+
+/-- An admitted descriptor descent yields the requested endpoint when its
+positive-clock row's incoming column fits the motion's capacity. -/
+theorem terminalRecursivePairedRowMotion_position_of_resolves (row : RowCallData m)
+    (bound : TerminalFrame.stackClock p rounds N (replayRoot rounds depth (initial row)) [] ≤
+      row.clock) (positive : 0 < row.clock) (x y : ℕ)
+    (port : Fin K) (requested : outgoingPort row = some port)
+    (o : ExactOrigin) (u v incoming : ℕ) :
+    let motion := terminalRecursivePairedRowMotion p rounds N depth F a resolve accept
+      hN hdepth initial
+    let root := replayRoot rounds depth (initial row)
+    let owner := root.withOrdinal port.val
+    let g := terminalGraph p rounds N root resolve (accept root) motion F a
+    let clock := TerminalFrame.stackClock p rounds N root []
+    ContourEntriesAdmitted p rounds N root resolve (accept root) motion F a x port →
+    ResolvesOrigin F a p rounds N motion.left resolve owner x o u v incoming →
+    TerminalFrame.completionEndpoint p rounds N owner o.stack v = some y →
+    (g.marks true (clock + clock + 4) (y, .complete [])).length ≤ K →
+    (motion.left row x).map Prod.snd = some y := by
+  intro motion root owner graph clock admitted descends endpoint fits
+  have reached := terminalGraph_reach_of_resolvesOrigin p rounds N root resolve (accept root)
+    motion F a x y port descends endpoint admitted
+  exact (terminalRecursivePairedRowMotion_position_eq_some_iff p rounds N depth F a resolve
+    accept hN hdepth initial row bound x y).mpr ⟨positive, port, requested, reached, fits⟩
 
 /-- A positive row's forward and backward commands run to the recursive
 motion's answer. A rejected move returns the original cursor. -/
