@@ -5310,7 +5310,6 @@ public import CslibFrontier.Computability.WordRAM.RegisterFrame
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Contract
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Params
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnGateDigits
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnMultiplierDigits
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalLayout
@@ -11077,6 +11076,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.Transcript
 public import CslibFrontier.Foundations.Data.List.DotProduct
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.Succinct
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedMotion
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.ProducerQueries
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputToTape
@@ -11151,6 +11151,7 @@ public import CslibFrontier.Algorithms.PlantedClique.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.Circuit.Iteration
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Rank
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsifyContext
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.MidpointCertificates
