@@ -47,7 +47,7 @@ signed verifier whose batches remain hard over the field. Each is needed only in
 case. Their proofs for the source's universal verifier and compiler remain open in #8448. -/
 theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
     (compiler : PartyTensor.HasPorts K →
-      ∃ (a κ : ℝ) (C : ℕ), 0 < a ∧ 0 ≤ κ ∧ HasExactTaggedCompiler K a κ C)
+      ∃ (a κ : ℝ) (C : ℕ), 0 < a ∧ HasExactTaggedCompiler K a κ C)
     (workload : PartyTensor.HasPorts K →
       ∃ (g : ℕ → ℕ) (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2)
         (δ ξ : ℝ) (A : ℕ), 0 < δ ∧ 0 < ξ ∧
@@ -66,12 +66,12 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
   have vol : ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
       (t * listBits w : ℕ) * (w : ℝ) ^ ε < batchVolume K w t := by
     by_cases ports : PartyTensor.HasPorts K
-    · obtain ⟨a, κ, C, ha, hκ, hc⟩ := compiler ports
+    · obtain ⟨a, κ, C, ha, hc⟩ := compiler ports
       obtain ⟨g, ver, δ, ξ, A, hδ, hξ, hp, hh⟩ := workload ports
-      let v := 1 / (32 * (3 * κ + 2) * (2 : ℝ) ^ a)
+      let v := 1 / (32 * max (2 * κ) 1 * (2 : ℝ) ^ a)
       have hv : 0 < v := by dsimp [v]; positivity
       refine ⟨a / 2, by positivity, ?_⟩
-      filter_upwards [eventually_batch_volume_of_hard_verifier_of_compiler K ver ha hδ hξ hκ
+      filter_upwards [eventually_batch_volume_of_hard_verifier_of_compiler K ver ha hδ hξ
         hp hh hc, eventually_lt_mul_rpow ha hv, eventually_ge_atTop 1] with w hw hpow hw1
       intro t ht hmax
       obtain ⟨V, E, _, _, _, M, hM, hD, hmin⟩ := exists_network_eq_batchVolume K w t
