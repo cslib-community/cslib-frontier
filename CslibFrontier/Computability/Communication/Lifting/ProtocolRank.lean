@@ -72,6 +72,7 @@ theorem rank_le_two_mul_card_of_zero_block [Finite A] (M : Matrix A A F) (s : Fi
     _ ≤ (M - R).rank + R.rank := Cslib.ForMathlib.Matrix.rank_add_le _ _
     _ ≤ 2 * s.card := (Nat.add_le_add hC hR).trans_eq (two_mul s.card).symm
 
+open Cslib.ForMathlib in
 /-- A witness that agrees with a rank-`≤ t` matrix on each tile has rank at most the
 sum of the tile ranks times `t`. The tile supports may overlap. -/
 theorem rank_le_sum_rank_mul_of_tiling [Fintype I] (M : Matrix A B F) (N T : I → Matrix A B F)
