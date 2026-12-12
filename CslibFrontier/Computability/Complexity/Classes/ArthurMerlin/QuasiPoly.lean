@@ -87,7 +87,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 /-! ### Uniform quasipolynomial Merlin–Arthur (`MAQP`) and quasipolynomial space (`QPSPACE`) -/
 
 /-- **Uniform quasipolynomial-time Merlin–Arthur (`MAQP`)**: the union of
-`MATIME enc (fun n => 2 ^ (Nat.log 2 (n + 2)) ^ k)` over `k : ℕ`, matching `MAEXP` and `QPNP`. -/
+`MATIME enc (fun n => 2 ^ (Nat.log 2 (n + 2)) ^ k)` over `k : ℕ`, matching `MAEXP`. -/
 @[expose] def MAQP (enc : α ↪ List Bool) : Set (Set α) :=
   ⋃ k, MATIME enc fun n => 2 ^ (Nat.log 2 (n + 2)) ^ k
 
