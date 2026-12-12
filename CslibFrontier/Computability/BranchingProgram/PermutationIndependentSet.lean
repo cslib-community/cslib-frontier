@@ -10,10 +10,6 @@ module
 public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
 public import CslibFrontier.Computability.Complexity.FineGrained.PermutationIndependentSet
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Ring
 
 /-!
@@ -41,9 +37,8 @@ forces `σ` or `τ` to agree. So each node and edge serve at most `2 * n !` of t
 
 ## Main results
 
-* `Cslib.BranchingPrograms.NBP.factorial_le_of_hasLiveBound_independentSet`: a
-  sparse-reread extension charging a record of the live signed tests at the cut.
-
+* `Cslib.BranchingPrograms.NBP.factorial_le_of_hasLiveBound_independentSet`: original
+  sparse-reread lower bound charging a record of up to `r` live signed tests at the cut.
 * `Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_clique`: the lower
   bound for bipartite permutation clique.
 * `Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_independentSet`:
@@ -311,15 +306,13 @@ private theorem exists_recombine (h : DecidesClique P)
     {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
     (hv : W₁.node = W₂.node)
     (hle : (positive W₁.before).card ≤ (positive W₂.before).card)
-    (hshare : ∀ p ∈ W₁.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
-      p ∈ W₂.before)
-    (hback : ∀ p ∈ W₂.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
-      p ∈ W₁.before) :
+    (hshare : ∀ p, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
+      (p ∈ W₁.before ↔ p ∈ W₂.before)) :
     ∃ π π' : Equiv.Perm (Fin n),
       positive W₁.before ∪ positive ((W₂.edge, true) :: W₂.after) = cliqueEdges π π' := by
   let b := (W₂.edge, true) :: W₂.after
   have agree (p) (hp : p ∈ W₁.before) (q) (hq : q ∈ b) (he : p.1 = q.1) : p.2 = q.2 := by
-    have hp' := hshare p hp (he.symm ▸ List.mem_map_of_mem hq)
+    have hp' := (hshare p (he.symm ▸ List.mem_map_of_mem hq)).1 hp
     rw [← W₂.pass p (List.mem_append_left _ hp'), ← W₂.pass q (List.mem_append_right _ hq), he]
   have hpass : ∀ p ∈ W₁.before ++ b, decide (p.1 ∈ positive (W₁.before ++ b)) = p.2 := by
     rintro ⟨e, _ | _⟩ hp
@@ -340,14 +333,11 @@ private theorem exists_recombine (h : DecidesClique P)
   have hsub : positive W₂.before ∩ positive b ⊆ positive W₁.before ∩ positive b := by
     intro e he
     obtain ⟨hl, hr⟩ := Finset.mem_inter.mp he
-    exact Finset.mem_inter.mpr ⟨mem_positive.mpr (hback _ (mem_positive.mp hl)
-      (List.mem_map_of_mem (mem_positive.mp hr))), hr⟩
+    exact Finset.mem_inter.mpr ⟨mem_positive.mpr ((hshare _
+      (List.mem_map_of_mem (mem_positive.mp hr))).2 (mem_positive.mp hl)), hr⟩
   have hcard : (positive W₂.before ∪ positive b).card = n ^ 2 :=
     congrArg Finset.card W₂.union_split.symm |>.trans (card_cliqueEdges σ₂ τ₂)
-  have := Finset.card_le_card hsub
-  have := Finset.card_union_add_card_inter (positive W₁.before) (positive b)
-  have := Finset.card_union_add_card_inter (positive W₂.before) (positive b)
-  omega
+  finset_card [hcard]
 
 /-- Select the left (`false`) or right (`true`) endpoint of a bipartite edge. -/
 private def endPt (b : Bool) (e : BipartiteEdge n) : Fin n × Fin n :=
@@ -367,13 +357,11 @@ private theorem eq_side (b : Bool) (h : DecidesClique P)
     {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
     (hv : W₁.node = W₂.node) (he : W₁.edge = W₂.edge)
     (hle : (positive W₁.before).card ≤ (positive W₂.before).card)
-    (hshare : ∀ p ∈ W₁.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
-      p ∈ W₂.before)
-    (hback : ∀ p ∈ W₂.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
-      p ∈ W₁.before)
+    (hshare : ∀ p, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
+      (p ∈ W₁.before ↔ p ∈ W₂.before))
     (hu : ¬ ∃ e ∈ positive W₂.before, endPt (!b) e = endPt (!b) W₂.edge) :
     pickPerm b σ₁ τ₁ = pickPerm b σ₂ τ₂ := by
-  obtain ⟨π, π', hH⟩ := exists_recombine h W₁ W₂ hv hle hshare hback
+  obtain ⟨π, π', hH⟩ := exists_recombine h W₁ W₂ hv hle hshare
   have hmem : ∀ {σ τ : Equiv.Perm (Fin n)} {e : BipartiteEdge n},
       e ∈ cliqueEdges σ τ → (endPt b e).2 = pickPerm b σ τ (endPt b e).1 := by
     intro σ τ e he'; cases b
@@ -427,7 +415,7 @@ private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) {r : ℕ} (hP : P.H
     fun p => Classical.choice (exists_cut hn h p.1 p.2)
   choose D hsubD hcardD hlive using fun p => hP (W p).before
   let key := fun p => (((W p).node, (W p).edge), D p)
-  -- each node and edge serve at most `2 * n !` pairs of permutations
+  -- each node, edge, and live record serve at most `2 * n !` pairs of permutations
   have hfib : ∀ c ∈ Finset.univ.image key,
       (Finset.univ.filter fun p => key p = c).card ≤ 2 * n.factorial := by
     intro c _
@@ -438,28 +426,22 @@ private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) {r : ℕ} (hP : P.H
       rcases (W p).untouched with h | h
       · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hp, h⟩)
       · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hp, h⟩)
-    have hkey : ∀ p ∈ F, ∀ q ∈ F, (W p).node = (W q).node ∧
-        (W p).edge = (W q).edge ∧ D p = D q := by
-      intro p hp q hq
-      have he := ((Finset.mem_filter.mp hp).2).trans ((Finset.mem_filter.mp hq).2).symm
-      simpa only [key, Prod.mk.injEq, and_assoc] using he
     have side (b : Bool) (p) (hp : p ∈ U b) (q) (hq : q ∈ U b)
         (hle : (positive (W p).before).card ≤ (positive (W q).before).card) :
         pickPerm b p.1 p.2 = pickPerm b q.1 q.2 := by
-      obtain ⟨hv, he, hd⟩ :=
-        hkey p (Finset.mem_filter.mp hp).1 q (Finset.mem_filter.mp hq).1
-      have hroute := (W p).glue _ (hv ▸ (W q).suffix_mem)
+      have heq : key p = key q := ((Finset.mem_filter.mp (Finset.mem_filter.mp hp).1).2).trans
+        ((Finset.mem_filter.mp (Finset.mem_filter.mp hq).1).2).symm
+      obtain ⟨⟨hv, he⟩, hd⟩ := Prod.mk.inj heq |> And.imp_left Prod.mk.inj
       exact eq_side b h (W p) (W q) hv he hle
-        (fun x hx hm => List.mem_toFinset.mp (hsubD q (hd ▸ hlive p _ hroute x hx hm)))
-        (fun x hx hm => List.mem_toFinset.mp
-          (hsubD p (hd ▸ hlive q _ (W q).mem_routes x hx hm)))
+        (fun x hm =>
+          ⟨fun hx => hsubD q _ (hd ▸ hlive p _ ((W p).glue _ (hv ▸ (W q).suffix_mem)) x hx hm),
+           fun hx => hsubD p _ (hd ▸ hlive q _ (W q).mem_routes x hx hm)⟩)
         (Finset.mem_filter.mp hq).2
     have hcard (b : Bool) : (U b).card ≤ n.factorial := by
       refine (Finset.card_le_card_of_injOn (t := Finset.univ)
         (fun p => pickPerm (!b) p.1 p.2) (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_)
         |>.trans_eq (by simp [Fintype.card_perm])
-      have hother : pickPerm b p.1 p.2 = pickPerm b q.1 q.2 :=
-        (le_total _ _).elim (side b p hp q hq) fun hle => (side b q hq p hp hle).symm
+      have hother := (le_total _ _).elim (side b p hp q hq) fun hle => (side b q hq p hp hle).symm
       cases b
       · exact Prod.ext hother e
       · exact Prod.ext e hother
@@ -468,27 +450,25 @@ private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) {r : ℕ} (hP : P.H
   let records := (Finset.range (r + 1)).biUnion fun i =>
     (Finset.univ : Finset (BipartiteEdge n × Bool)).powersetCard i
   have hkeys : Finset.univ.image key ⊆ labels ×ˢ records := by
-    intro c hc
+    rintro _ hc
     obtain ⟨p, _, rfl⟩ := Finset.mem_image.mp hc
-    refine Finset.mem_product.mpr ⟨Finset.mem_image.mpr
-      ⟨_, List.mem_toFinset.mpr (W p).contact, rfl⟩, Finset.mem_biUnion.mpr ?_⟩
-    exact ⟨(D p).card, Finset.mem_range.mpr (Nat.lt_succ_of_le (hcardD p)),
-      Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, rfl⟩⟩
+    exact Finset.mem_product.mpr ⟨Finset.mem_image.mpr
+      ⟨_, List.mem_toFinset.mpr (W p).contact, rfl⟩, Finset.mem_biUnion.mpr
+      ⟨(D p).card, Finset.mem_range.mpr (Nat.lt_succ_of_le (hcardD p)),
+        Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, rfl⟩⟩⟩
   have hl : labels.card ≤ P.size :=
     Finset.card_image_le.trans ((List.toFinset_card_le _).trans_eq (length_contacts P))
   have hr : records.card ≤ ∑ i ∈ Finset.range (r + 1), (2 * n ^ 4).choose i := by
     have he : Fintype.card (BipartiteEdge n) = n ^ 4 := by
-      let e : BipartiteEdge n ≃ (Fin n × Fin n) × (Fin n × Fin n) :=
-        ⟨fun x => (x.left, x.right), fun x => ⟨x.1, x.2⟩, fun _ => rfl, fun _ => rfl⟩
-      rw [Fintype.card_congr e]
+      rw [Fintype.card_congr (⟨fun x => (x.left, x.right), fun x => ⟨x.1, x.2⟩,
+        fun _ => rfl, fun _ => rfl⟩ : BipartiteEdge n ≃ (Fin n × Fin n) × (Fin n × Fin n))]
       simp only [Fintype.card_prod, Fintype.card_fin]
       ring
-    apply Finset.card_biUnion_le.trans
-    simp [Finset.card_powersetCard, he, Nat.mul_comm (n ^ 4)]
+    exact Finset.card_biUnion_le.trans
+      (by simp [Finset.card_powersetCard, he, Nat.mul_comm (n ^ 4)])
   have h' := Finset.card_le_mul_card_image Finset.univ _ hfib
   rw [Finset.card_univ, Fintype.card_prod, Fintype.card_perm, Fintype.card_fin] at h'
-  have himg := Finset.card_le_card hkeys
-  rw [Finset.card_product] at himg
+  have himg := (Finset.card_le_card hkeys).trans_eq (Finset.card_product labels records)
   refine Nat.le_of_mul_le_mul_left (h'.trans ?_) n.factorial_pos
   exact (Nat.mul_le_mul_left _ (himg.trans (Nat.mul_le_mul hl hr))).trans_eq (by ring)
 
@@ -511,7 +491,7 @@ theorem factorial_le_two_mul_size_of_forall_accepts_iff_clique (hn : 1 ≤ n) (h
     (h : ∀ E : BipartiteEdge n → Bool, P.Accepts E ↔
       ∃ π₁ π₂ : Equiv.Perm (Fin n), ∀ j j', E ⟨(j, π₁ j), (j', π₂ j')⟩ = true) :
     n.factorial ≤ 2 * P.size := by
-  simpa using factorial_le_of_live_clique hn hP.hasLiveBound h
+  simpa using factorial_le_of_live_clique hn (hasLiveBound_zero_iff_isReadOnce.2 hP) h
 
 /-- Original sparse-reread lower bound. At each prefix up to `r` signed tests may be
 needed by possible continuations. The binomial sum pays both for their identities
@@ -526,7 +506,7 @@ theorem factorial_le_of_hasLiveBound_independentSet (hn : 1 ≤ n)
   set τ : BipartiteEdge n × Bool → List (Option (BipartiteEdge n × Bool)) :=
     fun p => [some (p.1, !p.2)] with hτ
   have hQ : (P.mapTests τ).HasLiveBound r :=
-    hP.mapValues (β := Bool) ⟨Bool.not, Bool.not, Bool.not_not, Bool.not_not⟩
+    hP.mapValues (Function.Involutive.injective Bool.not_not)
   have hsize : (P.mapTests τ).size ≤ P.size :=
     (size_mapTests_le (k := 1) (fun _ => by simp [hτ]) P).trans_eq (one_mul _)
   refine le_trans ?_ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hsize))
@@ -553,6 +533,33 @@ theorem factorial_le_two_mul_size_of_forall_accepts_iff_independentSet (hn : 1 �
       P.Accepts E ↔
         BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet) :
     n.factorial ≤ 2 * P.size := by
-  simpa using factorial_le_of_hasLiveBound_independentSet hn hP.hasLiveBound h
+  simpa using
+    factorial_le_of_hasLiveBound_independentSet hn (hasLiveBound_zero_iff_isReadOnce.2 hP) h
+
+-- Concrete regime & non-vacuity witness at `n = 16`, `r = 2`: a qualifying `HasLiveBound 2`
+-- decider exists, and every such decider satisfies the non-trivial lower bound `1218 ≤ P.size`.
+private example :
+    (∃ (k : ℕ) (P : NBP (BipartiteEdge 16) Bool k), P.HasLiveBound 2 ∧
+      ∀ E, P.Accepts E ↔
+        BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet) ∧
+    ∀ {k : ℕ} (P : NBP (BipartiteEdge 16) Bool k), P.HasLiveBound 2 →
+      (∀ E, P.Accepts E ↔
+        BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet) →
+      1218 ≤ P.size := by
+  classical
+  constructor
+  · obtain ⟨k, P, hP, -, -, hacc⟩ := exists_isReadOnce_accepts_iff_mem
+      (Finset.univ.filter fun E : BipartiteEdge 16 → Bool =>
+        BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet)
+    refine ⟨k, P, fun a => ?_, fun E => by simpa using hacc E⟩
+    obtain ⟨D, hsub, hcard, hlive⟩ := hasLiveBound_zero_iff_isReadOnce.2 hP a
+    exact ⟨D, hsub, hcard.trans (Nat.zero_le 2), hlive⟩
+  · intro k P hP hacc
+    have hlb := factorial_le_of_hasLiveBound_independentSet (n := 16) (r := 2) (by omega) hP hacc
+    have hfac : Nat.factorial 16 = 20922789888000 := by decide
+    have hsum : ∑ i ∈ Finset.range 3, (2 * 16 ^ 4).choose i = 8590000129 := by
+      simp [Finset.sum_range_succ, Nat.choose_two_right]
+    rw [hfac, hsum] at hlb
+    omega
 
 end Cslib.BranchingPrograms.NBP
