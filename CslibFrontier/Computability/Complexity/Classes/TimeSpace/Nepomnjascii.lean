@@ -16,7 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.Alternation.GuessVerify
 import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Separation
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.SigmaTwoBlock
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WindowedSpeedup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
@@ -253,7 +252,115 @@ theorem mem_SigmaKTIME_of_honest_time_le {k : ℕ} (hk : 0 < k) {A : Set α} {t 
       (hcomplete a ha L hL)
   · exact hsound a L hL (Alternation.mono (fun w hw => hg_imp (a, w) hw) hg)
 
-/-! ### Part 2: Compatibility of `SigmaKTIME 2` with `SigmaTwoTIME` -/
+/-! ### Part 2: Linear-time transducers and arithmetic helpers -/
+
+/-- Linear-time bitstring equality via `Internal.NativeCompiler.wordEqT`. -/
+private theorem bitsEq_inO :
+    ComputableInO (fun p : List Bool × List Bool => decide (p.1 = p.2))
+      (encProd encBits encBits) encBool
+      (fun p => (encProd encBits encBits p).length)
+      (fun p => (encProd encBits encBits p).length) :=
+  (Internal.NativeCompiler.wordEqT.computableInDegree fun p =>
+    (Internal.NativeCompiler.wordEqT_run_q₀ p.1 p.2).symm).inO_one
+
+/-- Repeated bitstring doubling: `repeatPow2 k w` has length `2 ^ k * w.length`. -/
+private def repeatPow2 : ℕ → List Bool → List Bool
+  | 0, w => w
+  | k + 1, w => let u := repeatPow2 k w; u ++ u
+
+private theorem length_repeatPow2 (k : ℕ) (w : List Bool) :
+    (repeatPow2 k w).length = 2 ^ k * w.length := by
+  induction k with
+  | zero => simp [repeatPow2]
+  | succ k ih =>
+    simp only [repeatPow2, List.length_append, ih, pow_succ]
+    ring
+
+private theorem repeatPow2_inO (k : ℕ) :
+    ComputableInO (repeatPow2 k) encBits encBits (fun w => w.length) (fun w => w.length) := by
+  induction k with
+  | zero =>
+    exact (ComputableInO.of_eq (encIn := encBits) (encMid := encBits) fun _ => rfl).mono 1
+      (fun _ => by enc_len)
+      (fun _ => by enc_len)
+  | succ k ih =>
+    exact (ih.bitsAppend' ih).mono 4 (fun _ => by omega) (fun _ => by omega)
+
+/-- Linear-time composition of a linear-time binary function with two linear-time projections. -/
+private theorem linPair {α β₁ β₂ γ : Type} {eX : α ↪ List Bool} {e₁ : β₁ ↪ List Bool}
+    {e₂ : β₂ ↪ List Bool} {eγ : γ ↪ List Bool} {f : β₁ × β₂ → γ} {g₁ : α → β₁} {g₂ : α → β₂}
+    (hf : ComputableInO f (encProd e₁ e₂) eγ
+      (fun p => (encProd e₁ e₂ p).length) (fun p => (encProd e₁ e₂ p).length))
+    (h₁ : ComputableInO g₁ eX e₁ (fun x => (eX x).length) (fun x => (eX x).length))
+    (h₂ : ComputableInO g₂ eX e₂ (fun x => (eX x).length) (fun x => (eX x).length)) :
+    ComputableInO (fun x => f (g₁ x, g₂ x)) eX eγ
+      (fun x => (eX x).length) (fun x => (eX x).length) :=
+  hf.comp_linear ((h₁.prod h₂).mono (T' := fun x => (eX x).length)
+    (S' := fun x => (eX x).length) 2 (fun _ => by omega) (fun _ => by omega))
+
+/-- Linear-time concatenation of two linear-time bitstring maps. -/
+private theorem linAppend {α : Type} {eX : α ↪ List Bool} {g₁ g₂ : α → List Bool}
+    (h₁ : ComputableInO g₁ eX encBits (fun x => (eX x).length) (fun x => (eX x).length))
+    (h₂ : ComputableInO g₂ eX encBits (fun x => (eX x).length) (fun x => (eX x).length)) :
+    ComputableInO (fun x => g₁ x ++ g₂ x) eX encBits
+      (fun x => (eX x).length) (fun x => (eX x).length) :=
+  (h₁.bitsAppend' h₂).mono (T' := fun x => (eX x).length)
+    (S' := fun x => (eX x).length) 2 (fun _ => by omega) (fun _ => by omega)
+
+private theorem honest_cfg_bounds {k : ℕ} {State : Type} [Fintype State]
+    (eS : State ↪ ℕ) (M : MultiTapeTM k Bool State) {y : List Bool} {b : Bool} {T s : ℕ}
+    (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
+    let d := desc eS eBit M
+    let c := (stepOut d (y.map eBit))^[j] (init d, [])
+    (eCfgOut c).length ≤
+        (26 * descLen d + 84) * (s + (encNat y.length).length + 2) ∧
+      c.1.workTapes.length ≤ descLen d ∧
+      c.1.inputPos ≤ y.length + 1 ∧
+      c.2.length ≤ 1 := by
+  set d := desc eS eBit M
+  set c := (stepOut d (y.map eBit))^[j] (init d, [])
+  obtain ⟨hcfg, hout_len, hpos⟩ := honest_bounds eS M hM j
+  have hinv := inv_iterate d (y.map eBit) j
+  have hlist : (encList encUnary c.2).length ≤ 2 * descLen d + 1 := by
+    have h := length_encList_le encUnary c.2 (b := descLen d) fun o ho => by
+      simpa only [encUnary_apply, List.length_replicate] using hinv.2.2 o ho
+    have : c.2.length * (2 * descLen d + 1) ≤ 1 * (2 * descLen d + 1) :=
+      Nat.mul_le_mul_right _ hout_len
+    omega
+  refine ⟨?_, hinv.1.tapes, hpos, hout_len⟩
+  simp only [eCfgOut, length_encProd]
+  nlinarith
+
+private lemma exists_pow_gt (b a n : ℕ) (ha : 0 < a) : ∃ x, n ^ b < x ^ a :=
+  ⟨n ^ b + 1, (Nat.lt_succ_self _).trans_le (Nat.le_self_pow ha.ne' _)⟩
+
+/-- Integer `a`-th root floor `⌊n ^ (b / a)⌋` in pure `ℕ`: largest `x` with `x ^ a ≤ n ^ b`. -/
+private def powRootFloor (b a n : ℕ) : ℕ :=
+  if ha : 0 < a then Nat.find (exists_pow_gt b a n ha) - 1 else 0
+
+private lemma powRootFloor_pow_le {b a n : ℕ} (ha : 0 < a) : (powRootFloor b a n) ^ a ≤ n ^ b := by
+  unfold powRootFloor
+  rw [dite_eq_left ha]
+  set k := Nat.find (exists_pow_gt b a n ha)
+  rcases Nat.eq_zero_or_pos k with hk0 | hkpos
+  · simp [hk0, Nat.zero_pow ha]
+  · have hprev : ¬ n ^ b < (k - 1) ^ a := Nat.find_min (exists_pow_gt b a n ha) (by omega)
+    omega
+
+private lemma lt_powRootFloor_succ_pow {b a n : ℕ} (ha : 0 < a) :
+    n ^ b < (powRootFloor b a n + 1) ^ a := by
+  unfold powRootFloor
+  rw [dite_eq_left ha]
+  exact (Nat.find_spec (exists_pow_gt b a n ha)).trans_le (Nat.pow_le_pow_left (by omega) a)
+
+private lemma powRootFloor_succ_pow_le {b a n : ℕ} (ha : 0 < a) :
+    (powRootFloor b a (n + 1) + 1) ^ a ≤ 2 ^ a * 2 * (n + 1) ^ b := by
+  have h1 := powRootFloor_pow_le (b := b) (n := n + 1) ha
+  have h2 : 1 ^ a ≤ (n + 1) ^ b := by rw [one_pow]; exact Nat.one_le_pow _ _ (Nat.succ_pos n)
+  calc (powRootFloor b a (n + 1) + 1) ^ a
+      ≤ 2 ^ a * ((powRootFloor b a (n + 1)) ^ a + 1 ^ a) := add_pow_le_two_pow_mul _ _ _
+    _ ≤ 2 ^ a * ((n + 1) ^ b + (n + 1) ^ b) := Nat.mul_le_mul_left _ (Nat.add_le_add h1 h2)
+    _ = 2 ^ a * 2 * (n + 1) ^ b := by ring
 
 /-- Exact compatibility of `SigmaKTIME 2` with `SigmaTwoTIME`. -/
 theorem SigmaKTIME_two_eq_SigmaTwoTIME {t : ℕ → ℕ} :

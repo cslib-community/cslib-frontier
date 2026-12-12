@@ -13,8 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import CslibFrontier.Foundations.Data.Nat.Doubling
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -22,9 +23,9 @@ import Mathlib.Tactic.Ring
 # Rounded power-of-two rational clocks
 
 Defines `Cslib.Complexity.pow2CeilClock E D n = 2 ^ ((E * (n + 1).size + D - 1) / D + 1)`, a
-linear-time computable power-of-two upper approximation to `(n + 1) ^ (E / D)`. Used by both
+linear-time computable power-of-two upper approximation to `(n + 1) ^ (E / D)`. Used by
 counting-hierarchy rational slowdown (`Cslib.Complexity.MajKTIME_rational_subset_PPTIME_succ_pow`)
-and windowed virtual-padding contraction (`Cslib.Complexity.windowedSlowdown_of_NTIME_subset_TISP`).
+and rational time–space padding constructions (#2896).
 
 ## Main definitions
 
@@ -82,9 +83,9 @@ theorem pow2CeilClock_pow_le (E D n : ℕ) :
       ring
     omega
   have h2sz : 2 ^ (n + 1).size ≤ 2 * (n + 1) := by
-    obtain ⟨k, hk⟩ := Nat.exists_eq_add_one.mpr (Nat.size_pos.mpr (Nat.succ_pos n))
-    have hlt : 2 ^ k ≤ n + 1 := Nat.lt_size.mp (hk ▸ Nat.lt_succ_self k)
-    rw [hk, pow_succ]
+    have hle := Nat.two_pow_size_le (n + 1)
+    obtain ⟨k, hk⟩ := dvd_pow_self 2 (Nat.size_pos.mpr (Nat.succ_pos n)).ne'
+    rw [hk] at hle ⊢
     omega
   calc 2 ^ (m * D) ≤ 2 ^ (E * (n + 1).size + 2 * D) := Nat.pow_le_pow_right (by omega) hmD
     _ = 2 ^ (2 * D) * (2 ^ (n + 1).size) ^ E := by rw [pow_add, pow_mul', Nat.mul_comm]
@@ -114,14 +115,8 @@ theorem pow2CeilClock_inO (E D : ℕ) :
           rw [encNat_apply, Nat.size_eq_bits_len]
           exact Nat.size_le_self z.length
         omega
-  have hm_pt : ComputableInPolyTime (fun s : ℕ => (E * s + D - 1) / D + 1) encNat encNat :=
-    ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_div.comp
-        ((ComputableInPolyTime.binary_sub'
-          (ComputableInPolyTime.binary_add'
-            (ComputableInPolyTime.binary_mul' (.const E) .id') (.const D)) (.const 1)).prod
-          (.const D)))
-      (.const 1)
+  have hm_pt : ComputableInPolyTime (fun s : ℕ => (E * s + D - 1) / D + 1) encNat encNat := by
+    fun_prop
   have hm_nat : ComputableInO (fun z : List Bool => (E * (z.length + 1).size + D - 1) / D + 1)
       encBits encNat (fun z => z.length) (fun z => z.length) := by
     refine (hm_pt.nat_inO.comp hsz).mono 4 (fun z => ?_) (fun z => ?_) <;>

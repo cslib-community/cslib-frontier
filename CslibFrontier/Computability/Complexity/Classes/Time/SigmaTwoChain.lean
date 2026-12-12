@@ -84,7 +84,7 @@ namespace Cslib.Complexity
 /-! ### Words agreeing at every position -/
 
 /-- Two words agreeing at every position up to the length of the second one are equal. -/
-theorem eq_of_forall_take_drop {P Q : List Bool}
+private theorem eq_of_forall_take_drop {P Q : List Bool}
     (h : ∀ j ≤ Q.length, (P.drop j).take 1 = (Q.drop j).take 1) : P = Q := by
   induction Q generalizing P with
   | nil => simpa [List.take_eq_nil_iff] using h 0 le_rfl
@@ -97,7 +97,7 @@ theorem eq_of_forall_take_drop {P Q : List Bool}
 
 /-- A framed word followed by `true` that is a prefix of another framed word followed by `true`
 is that word. -/
-theorem eq_of_delimit_prefix {w X : List Bool}
+private theorem eq_of_delimit_prefix {w X : List Bool}
     (h : delimit w ++ [true] <+: delimit X ++ [true]) : w = X :=
   let ⟨_, hr⟩ := h
   (delimit_append_inj (List.append_assoc _ _ _ ▸ hr)).1

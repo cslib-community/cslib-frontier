@@ -498,6 +498,27 @@ lemma length_view_run (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) :
     (view x (run d x n c).1).length = (view x c).length := by
   simp [view, length_workTapes_run]
 
+private lemma wstep_reads_eq (x : List ℕ) (q : Option ℕ) (p : ℕ) (i : Tape) (ws ts : List Tape)
+    (hlen : (i :: ws).length = (view x ⟨q, p, ts⟩).length)
+    (hagr : ∀ (k : ℕ) W F, (i :: ws)[k]? = some W → (view x ⟨q, p, ts⟩)[k]? = some F → Agr 1 W F) :
+    Agr 1 i (inCell x, p) ∧
+    (∀ (k : ℕ) W t, ws[k]? = some W → ts[k]? = some t → Agr 1 W (realView t)) ∧
+    i.read = inCell x p ∧ ws.map Tape.read = ts.map Tape.read := by
+  have hlen' : ws.length = ts.length := by simpa [view] using hlen
+  have hi : Agr 1 i (inCell x, p) := hagr 0 i _ rfl rfl
+  have hws : ∀ k W t, ws[k]? = some W → ts[k]? = some t → Agr 1 W (realView t) :=
+    fun k W t hW ht => hagr (k + 1) W (realView t) (by simpa using hW) (by simp [view, ht])
+  have hread : i.read = inCell x p := by simpa [cellAt_zero] using hi p (by simp) (by simp)
+  have hreads : ws.map Tape.read = ts.map Tape.read := List.ext_getElem? fun k => by
+    simp only [List.getElem?_map]
+    rcases hW : ws[k]? with _ | W
+    · simp [List.getElem?_eq_none_iff.2 (hlen'.symm.trans_le (List.getElem?_eq_none_iff.1 hW))]
+    · obtain ⟨t, ht⟩ := exists_getElem?_of_length hlen'.symm hW
+      have := hws k W t hW ht t.head (by simp [realView]) (by simp [realView])
+      simp only [realView, sub_self, cellAt_zero] at this
+      simp [ht, this]
+  exact ⟨hi, hws, hread, hreads⟩
+
 /-- **Correctness of the windowed simulation.** If every window agrees with its tape within
 distance `n` of the head, then `n` windowed steps emit the symbols and reach the state of `n`
 steps, and the windows keep agreeing with the tapes. -/
@@ -522,19 +543,7 @@ theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w : Win),
   | case2 w => -- 1 step: `wstep`
     obtain ⟨st, _ | ⟨i, ws⟩⟩ := w <;> rintro ⟨q, p, ts⟩ (rfl : st = q) hlen hagr
     · simp [view] at hlen
-    have hlen' : ws.length = ts.length := by simpa [view] using hlen
-    have hi : Agr 1 i (inCell x, p) := hagr 0 i _ rfl rfl
-    have hws : ∀ k W t, ws[k]? = some W → ts[k]? = some t → Agr 1 W (realView t) :=
-      fun k W t hW ht => hagr (k + 1) W (realView t) (by simpa using hW) (by simp [view, ht])
-    have hread : i.read = inCell x p := by simpa [cellAt_zero] using hi p (by simp) (by simp)
-    have hreads : ws.map Tape.read = ts.map Tape.read := List.ext_getElem? fun k => by
-      simp only [List.getElem?_map]
-      rcases hW : ws[k]? with _ | W
-      · simp [List.getElem?_eq_none_iff.2 (hlen'.symm.trans_le (List.getElem?_eq_none_iff.1 hW))]
-      · obtain ⟨t, ht⟩ := exists_getElem?_of_length hlen'.symm hW
-        have := hws k W t hW ht t.head (by simp [realView]) (by simp [realView])
-        simp only [realView, sub_self, cellAt_zero] at this
-        simp [ht, this]
+    obtain ⟨hi, hws, hread, hreads⟩ := wstep_reads_eq x st p i ws ts hlen hagr
     obtain ⟨m, hm₁, hm₂⟩ := moveIn_eq i (P := inPos i.read) (p := p)
       (by unfold inPos; split_ifs <;> simp) (by rw [hread, inPos_inCell]) (inputSymbol x p)
       (act d st (inputSymbol x p) (ts.map Tape.read)).inputTape
@@ -642,6 +651,31 @@ private lemma agr_block (x : List ℕ) (n : ℕ) (c : SCfg) (inW : Tape) (ws : L
     obtain ⟨t₀, ht₀, rfl⟩ := hF
     exact Agr.cut fun z _ _ => hws_agr k W₀ t₀ hW₀ ht₀ (z - t₀.head)
 
+private lemma sim_block_work_tr (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) (inW : Tape)
+    (ws : List Tape) (hws_len : ws.length = c.workTapes.length)
+    (htr : ∀ (k : ℕ) W F W' F', (⟨c.state, inW :: ws.map (cut n)⟩ : Win).tapes[k]? = some W →
+      (view x c)[k]? = some F → (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[k]? = some W' →
+      (view x (run d x n c).1)[k]? = some F' → Tr n W F W' F')
+    {k : ℕ} {W t : Tape}
+    (hW : (List.zipWith (paste n) ws
+      (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes.tail)[k]? = some W)
+    (ht : ((stepOut d x)^[n] (c, [])).1.workTapes[k]? = some t) :
+    ∃ W₀ I t₀, ws[k]? = some W₀ ∧
+      (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[k + 1]? = some I ∧
+      c.workTapes[k]? = some t₀ ∧ paste n W₀ I = W ∧
+      Tr n (cut n W₀) (realView t₀) I (realView t) := by
+  rw [List.getElem?_zipWith_eq_some] at hW
+  obtain ⟨W₀, I, hW₀, hI, rfl⟩ := hW
+  have hI' : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[k + 1]? = some I := by
+    simpa only [List.getElem?_tail] using hI
+  have ht_len : k < c.workTapes.length := by
+    have := (List.getElem?_eq_some_iff.1 hW₀).1
+    omega
+  obtain ⟨t₀, ht₀⟩ : ∃ t₀, c.workTapes[k]? = some t₀ :=
+    ⟨c.workTapes[k], List.getElem?_eq_getElem ht_len⟩
+  exact ⟨W₀, I, t₀, hW₀, hI', ht₀, rfl, htr (k + 1) (cut n W₀) (realView t₀) I (realView t)
+    (by simp [hW₀]) (by simp [view, ht₀]) hI' (by simp [view, run, ht])⟩
+
 /-- **Block correctness of the windowed simulation.** Starting from any configuration `c`, if `inW`
 agrees with the coded input around `c.inputPos` within radius `n` (with at least `n` cells on its
 left) and each `ws[k]` agrees with `c.workTapes[k]` at every offset, then `n` windowed steps emit
@@ -685,16 +719,8 @@ theorem sim_block_spec (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) (inW : Tap
     exact (htr 0 inW (inCell x, c.inputPos) W' (inCell x, (run d x n c).1.inputPos)
       rfl rfl hW' rfl).left hin_left
   · intro k W t hW ht z
-    rw [List.getElem?_zipWith_eq_some] at hW
-    obtain ⟨W₀, I, hW₀, hI, rfl⟩ := hW
-    have hI' : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[k + 1]? = some I := by
-      simpa only [List.getElem?_tail] using hI
-    have ht_len : k < c.workTapes.length := by
-      have := (List.getElem?_eq_some_iff.1 hW₀).1; omega
-    obtain ⟨t₀, ht₀⟩ : ∃ t₀, c.workTapes[k]? = some t₀ :=
-      ⟨c.workTapes[k], List.getElem?_eq_getElem ht_len⟩
-    have hT := htr (k + 1) (cut n W₀) (realView t₀) I (realView t)
-      (by simp [hW₀]) (by simp [view, ht₀]) hI' (by simp [view, run, ht])
+    obtain ⟨W₀, I, t₀, hW₀, _, ht₀, rfl, hT⟩ :=
+      sim_block_work_tr d x n c inW ws hws_len htr hW ht
     have hp := (tr_paste hT (lo := t.head + z) (hi := t.head + z)
       (fun u _ _ => hws_agr k W₀ t₀ hW₀ ht₀ (u - t₀.head))).1 (t.head + z) le_rfl le_rfl
     simpa only [realView, add_sub_cancel_left] using hp
@@ -790,19 +816,7 @@ private theorem sim_covered (d : Desc) (x : List ℕ) (n : ℕ) (V : ℕ → Set
   | case2 w =>
     obtain ⟨st, _ | ⟨i, ws⟩⟩ := w <;> rintro ⟨q, p, ts⟩ (rfl : st = q) hlen hagr hcov hvis
     · simp [view] at hlen
-    have hlen' : ws.length = ts.length := by simpa [view] using hlen
-    have hi : Agr 1 i (inCell x, p) := hagr 0 i _ rfl rfl
-    have hws : ∀ k W t, ws[k]? = some W → ts[k]? = some t → Agr 1 W (realView t) :=
-      fun k W t hW ht => hagr (k + 1) W (realView t) (by simpa using hW) (by simp [view, ht])
-    have hread : i.read = inCell x p := by simpa [cellAt_zero] using hi p (by simp) (by simp)
-    have hreads : ws.map Tape.read = ts.map Tape.read := List.ext_getElem? fun k => by
-      simp only [List.getElem?_map]
-      rcases hW : ws[k]? with _ | W
-      · simp [List.getElem?_eq_none_iff.2 (hlen'.symm.trans_le (List.getElem?_eq_none_iff.1 hW))]
-      · obtain ⟨t, ht⟩ := exists_getElem?_of_length hlen'.symm hW
-        have := hws k W t hW ht t.head (by simp [realView]) (by simp [realView])
-        simp only [realView, sub_self, cellAt_zero] at this
-        simp [ht, this]
+    obtain ⟨_, _, hread, hreads⟩ := wstep_reads_eq x st p i ws ts hlen hagr
     intro k W' t' hW' ht'
     simp only [wstep_eq, hreads, hread, inSym_inCell, List.getElem?_cons_succ,
       getElem?_applyTapes, Option.map_eq_some_iff] at hW'
@@ -911,16 +925,8 @@ theorem sim_block_covered (d : Desc) (x : List ℕ) (n : ℕ) (V : ℕ → Set �
     hvis
   dsimp only
   intro k W t hW ht
-  rw [List.getElem?_zipWith_eq_some] at hW
-  obtain ⟨W₀, I, hW₀, hI, rfl⟩ := hW
-  have hI' : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[k + 1]? = some I := by
-    simpa only [List.getElem?_tail] using hI
-  have ht_len : k < c.workTapes.length := by
-    have := (List.getElem?_eq_some_iff.1 hW₀).1; omega
-  obtain ⟨t₀, ht₀⟩ : ∃ t₀, c.workTapes[k]? = some t₀ :=
-    ⟨c.workTapes[k], List.getElem?_eq_getElem ht_len⟩
-  have hT := htr (k + 1) (cut n W₀) (realView t₀) I (realView t)
-    (by simp [hW₀]) (by simp [view, ht₀]) hI' (by simp [view, run, ht])
+  obtain ⟨W₀, I, t₀, hW₀, hI', ht₀, rfl, hT⟩ :=
+    sim_block_work_tr d x n c inW ws hws_len htr hW ht
   exact coveredAt_paste hT (hcov k W₀ t₀ hW₀ ht₀) (hcov_sim k I t hI' ht)
 
 /-! ### Sizes of the windows

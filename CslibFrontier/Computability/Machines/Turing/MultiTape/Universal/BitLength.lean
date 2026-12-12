@@ -62,15 +62,8 @@ theorem length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
 
 /-- Encoded bit-length bound for a framed list of `eSym`-coded symbols bounded by `B`. -/
 theorem length_encList_eSym_le {l : List (Option ℕ)} {B : ℕ}
-    (h : ∀ o ∈ l, o.getD 0 ≤ B) : (encList eSym l).length ≤ l.length * (4 * B + 7) := by
-  have h1 := length_encList_le eSym l (b := 2 * B + 3) fun o ho => by
-    have ho' := h o ho
-    cases o with
-    | none => simp only [eSym, encOption_none, List.length_nil]; omega
-    | some v =>
-      simp only [Option.getD_some] at ho'
-      simp only [eSym, encOption_some, List.length_cons, encUnary_apply, List.length_replicate]
-      omega
-  exact h1.trans (Nat.mul_le_mul_left _ (by omega))
+    (h : ∀ o ∈ l, o.getD 0 ≤ B) : (encList eSym l).length ≤ l.length * (4 * B + 7) :=
+  (length_encList_le eSym l (b := B + 1) fun o ho => length_eSym_le (h o ho)).trans
+    (Nat.mul_le_mul_left _ (by omega))
 
 end Turing.MultiTapeTM.Universal

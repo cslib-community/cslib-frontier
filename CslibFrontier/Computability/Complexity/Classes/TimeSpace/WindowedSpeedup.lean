@@ -130,9 +130,8 @@ private lemma length_encList_codeBits (x : List Bool) :
   induction x with
   | nil => simp
   | cons b x ih =>
-    have hb : (delimit (eSym (some (eBit b + 1)))).length ≤ 9 := by cases b <;> decide
-    simp only [List.map_cons, encList_cons, List.length_append, List.length_cons]
-    omega
+    have hb : eBit b ≤ 1 := by cases b <;> decide
+    enc_len [List.map_cons]
 
 private lemma length_encWinIn_mkWinIn (x : List Bool) :
     (encWinIn (mkWinIn x)).length ≤ 100 * (x.length + 1) := by
@@ -291,7 +290,7 @@ private lemma buildInWin_inO :
       (fun q => (eQ q).length) (fun q => (eQ q).length) := by
     refine ((ComputableInO.of_linear ComputableInDegree.natLe).comp_linear (hpos.prod hN)).mono 8
       (fun q => ?_) (fun q => ?_) <;>
-      · simp only [eQ, encWinIn_apply, encWinInFields, length_encProd]; omega
+      · enc_len [eQ, encWinIn_apply, encWinInFields]
   have hp : ComputableInO (fun q : WinIn × ℕ × ℕ => if q.2.1 ≤ q.1.len then q.2.1 else q.1.len)
       eQ encNat (fun q => (eQ q).length) (fun q => (eQ q).length) := by
     refine ((hle.ite hpos hN).of_enc_eq fun q => by by_cases h : q.2.1 ≤ q.1.len <;> simp [h]).mono
@@ -302,30 +301,23 @@ private lemma buildInWin_inO :
         · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, eQ, encWinIn_apply,
             encWinInFields, length_encProd]; omega
   have hpU := ComputableInO.natToUnary.comp hp
-  have hsub1 : ComputableInO
-      (fun q : WinIn × ℕ × ℕ => q.1.len - if q.2.1 ≤ q.1.len then q.2.1 else q.1.len)
-      eQ encNat (fun q => (eQ q).length + q.1.len) (fun q => (eQ q).length) := by
-    refine ((ComputableInO.of_linear ComputableInDegree.natSub).comp (hN.prod hp)).mono 16
+  have hsub (f : WinIn × ℕ × ℕ → ℕ)
+      (hf : ComputableInO f eQ encNat (fun q => (eQ q).length) (fun q => (eQ q).length))
+      (hfl : ∀ q, (encNat (f q)).length ≤ (eQ q).length) :
+      ComputableInO (fun q : WinIn × ℕ × ℕ => f q - if q.2.1 ≤ q.1.len then q.2.1 else q.1.len)
+        eQ encNat (fun q => (eQ q).length) (fun q => (eQ q).length) := by
+    refine ((ComputableInO.of_linear ComputableInDegree.natSub).comp (hf.prod hp)).mono 16
       (fun q => ?_) (fun q => ?_) <;>
       · have hp_le : (if q.2.1 ≤ q.1.len then q.2.1 else q.1.len) ≤ q.1.len := by
           split_ifs <;> omega
-        have h1 : (encNat (if q.2.1 ≤ q.1.len then q.2.1 else q.1.len)).length ≤
-            (encNat q.1.len).length := length_encNat_mono hp_le
-        simp only [eQ, encWinIn_apply, encWinInFields, length_encProd]
+        have h1 := length_encNat_mono hp_le
+        have h2 := hfl q
+        simp only [eQ, encWinIn_apply, encWinInFields, length_encProd] at h2 ⊢
         omega
-  have hsub1U := ComputableInO.natToUnary.comp hsub1
-  have hsub2 : ComputableInO
-      (fun q : WinIn × ℕ × ℕ => q.2.2 - if q.2.1 ≤ q.1.len then q.2.1 else q.1.len)
-      eQ encNat (fun q => (eQ q).length + q.1.len + q.2.2) (fun q => (eQ q).length) := by
-    refine ((ComputableInO.of_linear ComputableInDegree.natSub).comp (hB.prod hp)).mono 16
-      (fun q => ?_) (fun q => ?_) <;>
-      · have hp_le : (if q.2.1 ≤ q.1.len then q.2.1 else q.1.len) ≤ q.1.len := by
-          split_ifs <;> omega
-        have h1 : (encNat (if q.2.1 ≤ q.1.len then q.2.1 else q.1.len)).length ≤
-            (encNat q.1.len).length := length_encNat_mono hp_le
-        simp only [eQ, encWinIn_apply, encWinInFields, length_encProd]
-        omega
-  have hsub2U := ComputableInO.natToUnary.comp hsub2
+  have hsub1U := ComputableInO.natToUnary.comp (hsub (fun q => q.1.len) hN fun q => by
+    simp only [eQ, encWinIn_apply, encWinInFields, length_encProd]; omega)
+  have hsub2U := ComputableInO.natToUnary.comp (hsub (fun q => q.2.2) hB fun q => by
+    simp only [eQ, encWinIn_apply, encWinInFields, length_encProd]; omega)
   have hBU := ComputableInO.natToUnary.comp hB
   have hB1U := ComputableInO.unarySucc'.comp hBU
   have hleft1 := ((ComputableInDegree.takeUnary eSym).inO_one.comp
@@ -448,8 +440,7 @@ private lemma length_encList_map_cut_le (r : ℕ) (ts : List Tape) :
       have h1 := one_le_length_encIntUnary t.head
       have h2 := length_encList_take_le eSym t.left r
       have h3 := length_encList_take_le eSym t.right (r + 1)
-      simp only [cut, eTape_apply, length_encProd, encIntUnary_zero, List.length_singleton]
-      omega
+      enc_len [cut, eTape_apply, encIntUnary_zero]
     simp only [List.map_cons, encList_cons, List.length_append, length_delimit]
     omega
 
@@ -466,7 +457,7 @@ private lemma winBlockTakeTapes_inO {π : Type} {eP : π ↪ List Bool} (d : Des
     (hts0.prod (ComputableInO.const (encIn := eInB) (encMid := encUnary) (descLen d)))
   refine h.mono (4 * descLen d + 8) (fun q => ?_) (fun q => ?_) <;>
     · have h1 : (encList eTape q.2.1.1.workTapes).length ≤ (eInB q).length := by
-        simp only [eInB, eCfgOut, eCfg_apply, length_encProd]; omega
+        enc_len [eInB, eCfg_apply]
       change (eInB q).length + (eInB q).length +
           (encProd (encList eTape) encUnary (q.2.1.1.workTapes, descLen d)).length ≤
         (4 * descLen d + 8) * ((eInB q).length + 1)
@@ -550,7 +541,7 @@ private lemma winBlockInit_inO {π : Type} {eP : π ↪ List Bool} (d : Desc)
           (eInB q).length := by
         have h1 := length_encList_take_le eTape q.2.1.1.workTapes (descLen d)
         have h2 : (encList eTape q.2.1.1.workTapes).length ≤ (eInB q).length := by
-          simp only [eInB, eCfgOut, eCfg_apply, length_encProd]; omega
+          enc_len [eInB, eCfg_apply]
         omega
       have hnone : (eSym none).length = 0 := by simp [eSym, encOption_none]
       change (eInB q).length + ofBits q.2.2 + ((eInB q).length + (eInB q).length) +
@@ -648,36 +639,37 @@ theorem winBlockStep_inO {π : Type} {eP : π ↪ List Bool} (d : Desc)
   have hsim_len (q : π × (SCfg × List ℕ) × List Bool) :
       (eSol (sim (winBlockInit d buildWin q).desc (winBlockInit d buildWin q).steps
           (winBlockInit d buildWin q).win)).length ≤
-        (2000 * (descLen d + 2)) *
+        2000 * ((descLen d + 2) *
           ((2 * descLen d + maxWinVal (winBlockInit d buildWin q).win + 2) ^ 6 *
-            ((ofBits q.2.2 + 1) * (Nat.log 2 (ofBits q.2.2 + 1) + 1))) := by
+            ((ofBits q.2.2 + 1) * (Nat.log 2 (ofBits q.2.2 + 1) + 1)))) := by
     set B := ofBits q.2.2
     set M := maxWinVal (winBlockInit d buildWin q).win
     set Q := (2 * descLen d + M + 2) ^ 6 * ((B + 1) * (Nat.log 2 (B + 1) + 1))
     have hwin := length_eWin_le
       ((winv_winBlockInit d buildWin hcells q).sim (hDB := by dsimp only [winBlockInit]; omega) B)
-    have hout_e : (encList encUnary (sim d B (winBlockInit d buildWin q).win).out).length ≤
-        B * (2 * descLen d + 1) := length_encList_sim_out_le d B _
     have hwb : winBound (descLen d) (descLen d + M) 1 (2 * B + 1 + 2 * B) ≤
         500 * (descLen d + 2) * ((2 * descLen d + M + 2) * (B + 1)) := by
       unfold winBound
-      nlinarith
+      have h1 : 4 * 1 + 4 * (2 * B + 1 + 2 * B) * (2 * (descLen d + M) + 3) + 9 ≤
+          100 * ((2 * descLen d + M + 2) * (B + 1)) := by nlinarith
+      have h2 := Nat.mul_le_mul (show descLen d + 1 ≤ descLen d + 2 by omega) h1
+      have h3 : descLen d + 2 ≤ (descLen d + 2) * ((2 * descLen d + M + 2) * (B + 1)) :=
+        Nat.le_mul_of_pos_right _ (Nat.mul_pos (by omega) (Nat.succ_pos B))
+      linarith
     have hmul1 : (2 * descLen d + M + 2) * (B + 1) ≤ Q :=
-      Nat.mul_le_mul (Nat.le_self_pow (by decide) _)
-        (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-    have hD1 : 1 ≤ descLen d + 2 := by omega
-    have hQ1 : 1 ≤ Q :=
-      Nat.mul_pos (Nat.one_le_pow _ _ (by omega)) (Nat.mul_pos (Nat.succ_pos B) (Nat.succ_pos _))
+      Nat.mul_le_mul (Nat.le_self_pow (by decide) _) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
     have hwin2 : (eWin (sim d B (winBlockInit d buildWin q).win).win).length ≤
         500 * ((descLen d + 2) * Q) :=
       ((hwin.trans hwb).trans (Nat.mul_le_mul_left _ hmul1)).trans_eq (by ring)
-    have hmul3 : B * (2 * descLen d + 1) ≤ (descLen d + 2) * Q :=
-      ((show B * (2 * descLen d + 1) ≤ (2 * descLen d + M + 2) * (B + 1) by nlinarith).trans
-        hmul1).trans (Nat.le_mul_of_pos_left _ hD1)
-    have h1le : 1 ≤ (descLen d + 2) * Q := Nat.mul_pos hD1 hQ1
-    change (eSol (sim d B (winBlockInit d buildWin q).win)).length ≤ 2000 * (descLen d + 2) * Q
-    rw [show 2000 * (descLen d + 2) * Q = 2000 * ((descLen d + 2) * Q) by ring,
-      eSol_apply, eSolFields, length_encProd (enc₁ := eWin)]
+    have hout_e : (encList encUnary (sim d B (winBlockInit d buildWin q).win).out).length ≤
+        (descLen d + 2) * Q :=
+      ((length_encList_sim_out_le d B _).trans
+        (show B * (2 * descLen d + 1) ≤ (2 * descLen d + M + 2) * (B + 1) by nlinarith)).trans
+        (hmul1.trans (Nat.le_mul_of_pos_left _ (by omega)))
+    have h1le : 1 ≤ (descLen d + 2) * Q := Nat.mul_pos (by omega)
+      (Nat.mul_pos (Nat.one_le_pow _ _ (by omega)) (Nat.mul_pos (Nat.succ_pos B) (Nat.succ_pos _)))
+    change (eSol (sim d B (winBlockInit d buildWin q).win)).length ≤ 2000 * ((descLen d + 2) * Q)
+    rw [eSol_apply, eSolFields, length_encProd (enc₁ := eWin)]
     dsimp only
     omega
   have htail : ComputableInO (fun l : List Tape => l.tail) (encList eTape) (encList eTape)
@@ -687,32 +679,28 @@ theorem winBlockStep_inO {π : Type} {eP : π ↪ List Bool} (d : Desc)
         (ComputableInO.const (encIn := encList eTape) (encMid := encUnary) 1))
     exact (h.of_enc_eq fun l => by simp).mono 4 (fun l => by enc_len) (fun l => by enc_len)
   have hresTapes := hsimP.fst'.snd'
-  have hresTail := htail.comp hresTapes
-  have houterWin := eWin_mk_inO
-    (ComputableInO.const (encIn := eInB) (encMid := eSym) (none : Option ℕ)) htsCl
-  have hinnerWin := eWin_mk_inO
-    (ComputableInO.const (encIn := eInB) (encMid := eSym) (none : Option ℕ)) hresTail
-  have hnextWork := ((restore_inO.comp (hBU.prod (houterWin.prod hinnerWin))).of_enc_eq
-    (encC := eWinFields)
+  have hnextWork := ((restore_inO.comp (hBU.prod
+    ((eWin_mk_inO (ComputableInO.const (encIn := eInB) (encMid := eSym) none) htsCl).prod
+     (eWin_mk_inO (ComputableInO.const (encIn := eInB) (encMid := eSym) none)
+       (htail.comp hresTapes))))).of_enc_eq (encC := eWinFields)
     (g := fun q : π × (SCfg × List ℕ) × List Bool =>
       let w := restore (ofBits q.2.2) ⟨none, q.2.1.1.workTapes.take (descLen d)⟩
         ⟨none, (sim (winBlockInit d buildWin q).desc (winBlockInit d buildWin q).steps
           (winBlockInit d buildWin q).win).win.tapes.tail⟩
       (w.state, w.tapes)) fun _ => rfl).snd'
-  have hheadTape := (ComputableInO.headD' (enc := eTape) ⟨0, [], []⟩).comp hresTapes
   have hheadLeft : ComputableInO (fun t : Tape => t.left) eTape (encList eSym)
       (fun t => (eTape t).length) (fun t => (eTape t).length) :=
     ((ComputableInO.of_eq (encIn := eTape) (encMid := eTape) fun _ => rfl).of_enc_eq
       (encOut := encProd encIntUnary (encProd (encList eSym) (encList eSym)))
       (g := fun t : Tape => (t.head, t.left, t.right)) fun _ => rfl).snd'.fst'
-  have hleftLenNat := ComputableInO.unaryToNat.comp
-    ((ComputableInO.listLengthUnary eSym).comp (hheadLeft.comp hheadTape))
-  have hposAdd := (ComputableInO.of_linear ComputableInDegree.natAdd).comp (hpos.prod hleftLenNat)
-  have hnextPos := (ComputableInO.of_linear ComputableInDegree.natSub).comp (hposAdd.prod hBnat)
+  have hleftLenNat := ComputableInO.unaryToNat.comp ((ComputableInO.listLengthUnary eSym).comp
+    (hheadLeft.comp ((ComputableInO.headD' (enc := eTape) ⟨0, [], []⟩).comp hresTapes)))
+  have hnextPos := (ComputableInO.of_linear ComputableInDegree.natSub).comp
+    (((ComputableInO.of_linear ComputableInDegree.natAdd).comp (hpos.prod hleftLenNat)).prod hBnat)
   have hnextCfg := (hsimP.fst'.fst'.prod (hnextPos.prod hnextWork)).of_enc_eq (encOut := eCfg)
     (g := fun q => (winBlockStep d buildWin q).1) fun _ => rfl
-  have hnextOut := hout.listAppend' hsimP.snd'
-  have hall := (hnextCfg.prod hnextOut).of_enc_eq (g := winBlockStep d buildWin) fun _ => rfl
+  have hall := (hnextCfg.prod (hout.listAppend' hsimP.snd')).of_enc_eq
+    (g := winBlockStep d buildWin) fun _ => rfl
   refine hall.mono (200000 * (descLen d + 2) ^ 2) (fun q => ?_) (fun q => ?_)
   all_goals
     set B := ofBits q.2.2
@@ -720,58 +708,44 @@ theorem winBlockStep_inO {π : Type} {eP : π ↪ List Bool} (d : Desc)
     set Q := (2 * descLen d + M + 2) ^ 6 * ((B + 1) * (Nat.log 2 (B + 1) + 1))
     set W_sim := sim d B (winBlockInit d buildWin q).win
     set X_in := (eInB q).length
-    have hX_eq : (encProd eP (encProd eCfgOut encBits) q).length = X_in := rfl
-    have hsol : (eSol W_sim).length ≤ 2000 * (descLen d + 2) * Q := hsim_len q
-    have hB_le : B ≤ Q := by
-      have h1 : 1 ≤ (2 * descLen d + M + 2) ^ 6 := Nat.one_le_pow _ _ (by omega)
-      have h2 : 1 ≤ Nat.log 2 (B + 1) + 1 := Nat.succ_pos _
-      have : B ≤ (B + 1) * (Nat.log 2 (B + 1) + 1) :=
-        (Nat.le_succ B).trans (Nat.le_mul_of_pos_right _ h2)
-      exact this.trans (Nat.le_mul_of_pos_left _ h1)
-    have hts_len : (q.2.1.1.workTapes.take (descLen d)).length ≤ descLen d := by
-      simp only [List.length_take]; exact Nat.min_le_left _ _
-    have hts_e : (encList eTape (q.2.1.1.workTapes.take (descLen d))).length ≤ X_in := by
-      have h1 := length_encList_take_le eTape q.2.1.1.workTapes (descLen d)
-      have h2 : (encList eTape q.2.1.1.workTapes).length ≤ X_in := by
-        simp only [X_in, eInB, eCfgOut, eCfg_apply, length_encProd]; omega
-      omega
+    set E := X_in + ((encNat q.2.1.1.inputPos).length + 1) ^ 2 +
+      T_win (q.1, q.2.1.1.inputPos, B) + Q + 1
+    have hsol : (eSol W_sim).length ≤ 2000 * ((descLen d + 2) * Q) := hsim_len q
+    have hB_le : B ≤ Q := (Nat.le_succ B).trans ((Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans
+      (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by omega))))
+    have hts_e : (encList eTape (q.2.1.1.workTapes.take (descLen d))).length ≤ X_in :=
+      (length_encList_take_le eTape q.2.1.1.workTapes (descLen d)).trans
+        (by simp only [X_in, eInB, eCfgOut, eCfg_apply, length_encProd]; omega)
     have hres_tapes_e : (encList eTape W_sim.win.tapes).length ≤ (eSol W_sim).length := by
       simp only [eSol_apply, eSolFields, eWin_apply, eWinFields, length_encProd]; omega
-    have hres_tail_e : (encList eTape W_sim.win.tapes.tail).length ≤ (eSol W_sim).length :=
-      (length_encList_sublist eTape (List.tail_sublist _)).trans hres_tapes_e
-    have hhead_e : (eTape (W_sim.win.tapes.headD ⟨0, [], []⟩)).length ≤
-        (eSol W_sim).length + 10 := by
+    have hres_tail_e := (length_encList_sublist eTape (List.tail_sublist _)).trans hres_tapes_e
+    have hhead_e :
+        (eTape (W_sim.win.tapes.headD ⟨0, [], []⟩)).length ≤ (eSol W_sim).length + 10 := by
       cases h : W_sim.win.tapes with
-      | nil =>
-        have h0 : (eTape ⟨0, [], []⟩).length ≤ 10 := by decide
-        exact h0.trans (Nat.le_add_left _ _)
+      | nil => exact (show (eTape ⟨0, [], []⟩).length ≤ 10 by decide).trans (Nat.le_add_left _ _)
       | cons hd tl =>
-        have : (eTape hd).length ≤ (encList eTape (hd :: tl)).length := by
-          simp only [encList_cons, List.length_append, length_delimit]; omega
-        rw [← h] at this; exact this.trans (hres_tapes_e.trans (Nat.le_add_right _ _))
+        have : (eTape hd).length ≤ (encList eTape (hd :: tl)).length := by enc_len
+        rw [← h] at this
+        exact this.trans (hres_tapes_e.trans (Nat.le_add_right _ _))
     have hleft_e : (encList eSym (W_sim.win.tapes.headD ⟨0, [], []⟩).left).length ≤
         (eTape (W_sim.win.tapes.headD ⟨0, [], []⟩)).length := by
-      simp only [eTape_apply, length_encProd]; omega
+      simp only [eTape_apply, length_encProd]
+      omega
     have hllen_le : (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length ≤
         (encList eSym (W_sim.win.tapes.headD ⟨0, [], []⟩).left).length :=
       length_le_length_encList eSym _
     have hllen_sq : ((encNat (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length).length + 1) ^ 2 ≤
         8 * ((W_sim.win.tapes.headD ⟨0, [], []⟩).left.length + 1) := by
-      rw [length_encNat_eq_size]
-      exact size_succ_sq_le_linear _
+      rw [length_encNat_eq_size]; exact size_succ_sq_le_linear _
     have hB_sq : ((encNat B).length + 1) ^ 2 ≤ 8 * (B + 1) := by
-      rw [length_encNat_eq_size]
-      exact size_succ_sq_le_linear B
+      rw [length_encNat_eq_size]; exact size_succ_sq_le_linear B
     have hadd_sq : ((encNat (q.2.1.1.inputPos +
         (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length)).length + 1) ^ 2 ≤
         4 * ((encNat q.2.1.1.inputPos).length + 1) ^ 2 +
           4 * ((encNat (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length).length + 1) ^ 2 := by
-      have h1 : (encNat (q.2.1.1.inputPos +
-            (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length)).length ≤
-          max (encNat q.2.1.1.inputPos).length
-            (encNat (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length).length + 1 := by
-        simpa only [length_encNat_eq_size] using
-          Nat.size_add_le_max q.2.1.1.inputPos (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length
+      have h1 :=
+        Nat.size_add_le_max q.2.1.1.inputPos (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length
+      simp only [← length_encNat_eq_size] at h1
       exact (Nat.pow_le_pow_left (by omega) 2).trans (sq_add_le_four _ _)
     have hsub_sq : (2 * (encNat B).length + 1 +
         (encNat (q.2.1.1.inputPos +
@@ -788,54 +762,51 @@ theorem winBlockStep_inO {π : Type} {eP : π ↪ List Bool} (d : Desc)
         simp only [X_in, eInB, length_encProd, encBits_apply]
         omega)
     have hnone_len : (eSym none).length = 0 := by simp [eSym, encOption_none]
-    have hD2_pos : 1 ≤ (descLen d + 2) ^ 2 := Nat.one_le_pow _ _ (by omega)
-    have hsol_D2 : (eSol W_sim).length ≤ 2000 * ((descLen d + 2) ^ 2 * Q) :=
-      (hsol.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
-        (Nat.le_self_pow two_ne_zero _)))).trans_eq (by ring)
+    have hsol_E : (eSol W_sim).length ≤ 2000 * ((descLen d + 2) ^ 2 * E) :=
+      (hsol.trans (Nat.mul_le_mul_left 2000 (Nat.mul_le_mul (Nat.le_self_pow two_ne_zero _)
+        (by dsimp only [E]; omega))))
     have hrest_mul : ((q.2.1.1.workTapes.take (descLen d)).length + 1) *
         (2 * B + 1 + (2 * (2 * (eSym none).length + 1 +
             (encList eTape (q.2.1.1.workTapes.take (descLen d))).length) +
           1 + (2 * (eSym none).length + 1 + (encList eTape W_sim.win.tapes.tail).length)) + 1) ≤
-        4000 * ((descLen d + 2) ^ 2 * (X_in + Q + 1)) := by
+        4000 * ((descLen d + 2) ^ 2 * E) := by
       have h1 : 2 * B + 1 +
           (2 * (2 * (eSym none).length + 1 +
               (encList eTape (q.2.1.1.workTapes.take (descLen d))).length) +
             1 + (2 * (eSym none).length + 1 + (encList eTape W_sim.win.tapes.tail).length)) + 1 ≤
-          4000 * (descLen d + 2) * (X_in + Q + 1) := by
-        nlinarith only [hB_le, hts_e, hres_tail_e, hsol, hnone_len]
-      exact (Nat.mul_le_mul (by omega : (q.2.1.1.workTapes.take (descLen d)).length + 1 ≤
-        descLen d + 2) h1).trans_eq (by ring)
-    set E := X_in + ((encNat q.2.1.1.inputPos).length + 1) ^ 2 +
-      T_win (q.1, q.2.1.1.inputPos, B) + Q + 1
-    have hbase_D2 : E ≤ (descLen d + 2) ^ 2 * E := Nat.le_mul_of_pos_left _ hD2_pos
-    have hE_add : (descLen d + 2) ^ 2 * (X_in + Q + 1) ≤ (descLen d + 2) ^ 2 * E :=
-      Nat.mul_le_mul_left _ (by dsimp only [E]; omega)
-    have hQ_D2 : (descLen d + 2) ^ 2 * Q ≤ (descLen d + 2) ^ 2 * E :=
-      Nat.mul_le_mul_left _ (by dsimp only [E]; omega)
-    have hmul_assoc : 200000 * (descLen d + 2) ^ 2 * E = 200000 * ((descLen d + 2) ^ 2 * E) := by
-      ring
+          4000 * (descLen d + 2) * E := by
+        have hE : X_in + Q + 1 ≤ E := by dsimp only [E]; omega
+        nlinarith only [hB_le, hts_e, hres_tail_e, hsol, hnone_len, hE]
+      have htake : (q.2.1.1.workTapes.take (descLen d)).length + 1 ≤ descLen d + 2 := by
+        rw [List.length_take]
+        have := Nat.min_le_left (descLen d) q.2.1.1.workTapes.length
+        omega
+      exact (Nat.mul_le_mul htake h1).trans_eq
+        (show (descLen d + 2) * (4000 * (descLen d + 2) * E) = 4000 * ((descLen d + 2) ^ 2 * E) by
+          ring)
+    have hbase_D2 : E ≤ (descLen d + 2) ^ 2 * E :=
+      Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by omega))
+    have hmul_assoc :
+        200000 * (descLen d + 2) ^ 2 * E = 200000 * ((descLen d + 2) ^ 2 * E) := by ring
     have hgoal_eq : (descLen d + (descLen d + M) + 2) = 2 * descLen d + M + 2 := by omega
-    have h1 := hrest_mul.trans (Nat.mul_le_mul_left 4000 hE_add)
-    have h2 := hsol_D2.trans (Nat.mul_le_mul_left 2000 hQ_D2)
-    have hw1 : (winBlockInit d buildWin q).desc = d := rfl
-    have hw2 : (winBlockInit d buildWin q).steps = B := rfl
-    have hw3 : ofBits q.2.2 = B := rfl
-    have hW_eq : sim d B (winBlockInit d buildWin q).win = W_sim := rfl
     have ho1 : (encNat (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length).length ≤
         (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length := by
-      rw [length_encNat_eq_size]; exact Nat.size_le_self _
+      rw [length_encNat_eq_size]
+      exact Nat.size_le_self _
     have hp1 : (encNat (q.2.1.1.inputPos +
           (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length)).length ≤
         ((encNat (q.2.1.1.inputPos +
           (W_sim.win.tapes.headD ⟨0, [], []⟩).left.length)).length + 1) ^ 2 :=
       (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
-    clear hsim hsimP hsim_len htail hresTapes hresTail houterWin hinnerWin hnextWork hheadTape
-      hheadLeft hleftLenNat hposAdd hnextPos hnextCfg hnextOut hall htsCl hBnat hBU hsnd
-      hcfg hout hcf hpos
-    dsimp only [Function.comp_apply, eInB] at h1 h2 hbase_D2 hpos_enc hB_enc hts_e ⊢
-    simp only [hX_eq]
-    simp only [hw1, hw2, hw3, hW_eq, hgoal_eq, eWin_apply, eWinFields, length_encProd,
-      encUnary_apply, List.length_replicate]
+    clear hsim hsimP hsim_len htail hresTapes hnextWork hheadLeft hleftLenNat hnextPos hnextCfg
+      hall htsCl hBnat hBU hsnd hcfg hout hcf hpos
+    dsimp only [Function.comp_apply, eInB] at hrest_mul hsol_E hbase_D2 hpos_enc hB_enc hts_e ⊢
+    simp only [show (encProd eP (encProd eCfgOut encBits) q).length = X_in from rfl,
+      show (winBlockInit d buildWin q).desc = d from rfl,
+      show (winBlockInit d buildWin q).steps = B from rfl,
+      show ofBits q.2.2 = B from rfl,
+      show sim d B (winBlockInit d buildWin q).win = W_sim from rfl,
+      hgoal_eq, eWin_apply, eWinFields, length_encProd, encUnary_apply, List.length_replicate]
     change _ ≤ 200000 * (descLen d + 2) ^ 2 * E
     omega
 
@@ -1133,9 +1104,9 @@ private lemma length_honestWinCfg_le {k : ℕ} {State : Type} [Fintype State] (e
     cases h : s.1.state with
     | none => simp [eSym, encOption_none]
     | some v =>
-      rw [h] at hst; simp only [Option.getD_some] at hst
-      simp only [eSym, encOption_some, List.length_cons, encUnary_apply, List.length_replicate]
-      omega
+      rw [h] at hst
+      simp only [Option.getD_some] at hst
+      enc_len [eSym]
   have hpos_e : (encNat s.1.inputPos).length ≤ y.length.size + 1 := by
     have hp : s.1.inputPos ≤ y.length + 1 := by
       rw [hs.inputPos]; simpa only [List.length_map] using hinv.1.inputPos
@@ -1330,11 +1301,9 @@ theorem TISP_subset_SigmaTwoTIME_of_split {t s m B τ : ℕ → ℕ}
     obtain ⟨Kbig, hKbig⟩ : ∃ Kbig, Kbig = 8 * Kcfg * (c + 1) + 4 * Ksim * (2 * c + 2) ^ 2 + 2000 :=
       ⟨_, rfl⟩
     obtain ⟨Ktot, hKtot⟩ : ∃ Ktot, Ktot = Kbig * C + 200 := ⟨_, rfl⟩
-    have hKcfg_pos : 1 ≤ Kcfg := by rw [hKcfg]; omega
     have hKsim_ge4 : 4 ≤ Ksim := by
       rw [hKsim]
-      have : 4 ≤ 3 * D + 4 := by omega
-      exact this.trans (Nat.le_self_pow (by decide) _)
+      exact (by omega : 4 ≤ 3 * D + 4).trans (Nat.le_self_pow (by decide) _)
     refine ⟨Ktot, fun a ha => ?_⟩
     have ha : indicator A a = true := ha
     set n := (enc a).length with hn
@@ -1351,32 +1320,27 @@ theorem TISP_subset_SigmaTwoTIME_of_split {t s m B τ : ℕ → ℕ}
       (fun pos hpos B =>
         let ⟨hL, _, _, hbv, hinA⟩ := buildInWin_spec (enc a) hpos B
         ⟨hL, hbv, hinA⟩) B_a.bits i
-    have hcfg_le : ∀ i, (eCfgOut
+    have hcfg_le (i : ℕ) : (eCfgOut
         ((fun s => winBlockStep d buildWin
           (mkWinIn (enc a), (s, B_a.bits)))^[i] (init d, []))).length ≤
-        Kcfg * (S_a + n.size + 2) := fun i => by
+        Kcfg * (S_a + n.size + 2) := by
       rw [hKcfg]
       exact (hhon i).2.2.1
     have hwin_le : (encWinIn (mkWinIn (enc a))).length ≤ 100 * (n + 1) :=
       length_encWinIn_mkWinIn (enc a)
-    have hB_bits : B_a.bits.length ≤ B_a + 1 := by
-      rw [Nat.size_eq_bits_len B_a]
-      exact (Nat.size_le_self B_a).trans (Nat.le_succ B_a)
+    have hB_bits : B_a.bits.length ≤ B_a + 1 :=
+      (Nat.size_eq_bits_len B_a ▸ Nat.size_le_self B_a).trans (Nat.le_succ B_a)
     have hlog_B : Nat.log 2 (B_a + 1) + 1 ≤ (2 * c + 2) * ((B n).size + 1) := by
       have h1 : Nat.log 2 (B_a + 1) ≤ (B_a + 1).size :=
         (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) (Nat.lt_size_self (B_a + 1))).le
-      have h2 : (B_a + 1).size ≤ (B n).size + 2 * c + 1 := by
-        have hlt : B_a + 1 < 2 ^ ((B n).size + c + 1) := by
-          have ht : B n + 1 ≤ 2 ^ (B n).size := Nat.lt_size_self (B n)
-          have hc : c + 1 ≤ 2 ^ c := Nat.lt_two_pow_self
-          have h1 : B_a + 1 ≤ (c + 1) * (B n + 1) := by dsimp only [B_a]; nlinarith only
-          have h2 : (c + 1) * (B n + 1) ≤ 2 ^ c * 2 ^ (B n).size := Nat.mul_le_mul hc ht
-          have hpos : 0 < 2 ^ ((B n).size + c) := by positivity
-          rw [pow_succ, pow_add]
-          nlinarith only [h1, h2, hpos]
-        exact ((Nat.size_le).mpr hlt).trans (by omega)
+      have hlt : B_a + 1 < 2 ^ ((B n).size + c + 1) := by
+        have h2 := Nat.mul_le_mul (Nat.lt_two_pow_self (n := c)) (Nat.lt_size_self (B n))
+        have hpos : 0 < 2 ^ ((B n).size + c) := by positivity
+        rw [pow_succ, pow_add]
+        dsimp only [B_a]
+        nlinarith only [h2, hpos]
+      have h2 := Nat.size_le.mpr hlt
       nlinarith only [h1, h2]
-    have hCn := hC n
     have hSa : S_a + n.size + 2 ≤ (c + 1) * (s n + n.size + 2) := by
       dsimp only [S_a]
       nlinarith only
@@ -1384,12 +1348,10 @@ theorem TISP_subset_SigmaTwoTIME_of_split {t s m B τ : ℕ → ℕ}
       dsimp only [B_a]
       nlinarith only
     have hBprod : (B_a + 1) * (Nat.log 2 (B_a + 1) + 1) ≤
-        (2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1)) := by
-      have hsq : (c + 1) * (2 * c + 2) ≤ (2 * c + 2) ^ 2 := by nlinarith only
-      exact (Nat.mul_le_mul hBa hlog_B).trans (by
-        calc (c + 1) * (B n + 1) * ((2 * c + 2) * ((B n).size + 1))
-            = ((c + 1) * (2 * c + 2)) * ((B n + 1) * ((B n).size + 1)) := by ring
-          _ ≤ (2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1)) := Nat.mul_le_mul_right _ hsq)
+        (2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1)) :=
+      (Nat.mul_le_mul hBa hlog_B).trans (by
+        calc _ = ((c + 1) * (2 * c + 2)) * ((B n + 1) * ((B n).size + 1)) := by ring
+          _ ≤ _ := Nat.mul_le_mul_right _ (by nlinarith only))
     have hB_le_prod : B_a + 1 ≤ (2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1)) :=
       hBa.trans (Nat.mul_le_mul (by nlinarith only) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
     have hS_le_m : S_a + n.size + 2 ≤ (c + 1) * (m_a * (s n + n.size + 2)) :=
@@ -1399,27 +1361,21 @@ theorem TISP_subset_SigmaTwoTIME_of_split {t s m B τ : ℕ → ℕ}
         Ktot * τ n + Ktot := by
       have h1 : Kbig * ((n + 1) + m_a * (s n + n.size + 2) + (B n + 1) * ((B n).size + 1)) ≤
           Ktot * τ n + Ktot := by
-        have hm := Nat.mul_le_mul_left Kbig hCn
+        have hm := Nat.mul_le_mul_left Kbig (hC n)
         rw [show Kbig * (C * τ n + C) = (Kbig * C) * τ n + (Kbig * C) by ring] at hm
         have hle : Kbig * C ≤ Ktot := by rw [hKtot]; omega
         exact hm.trans (Nat.add_le_add (Nat.mul_le_mul_right _ hle) hle)
-      have hK_n : 1600 ≤ Kbig := by rw [hKbig]; omega
-      have hK_S : 8 * Kcfg * (c + 1) ≤ Kbig := by rw [hKbig]; omega
       have hK_B : (Ksim + 8) * (2 * c + 2) ^ 2 ≤ Kbig := by
         have := Nat.mul_le_mul_right ((2 * c + 2) ^ 2) (show Ksim + 8 ≤ 4 * Ksim by omega)
         rw [hKbig]
         omega
-      have hsum_K : 1600 * (n + 1) + 8 * (Kcfg * ((c + 1) * (m_a * (s n + n.size + 2)))) +
-          (Ksim + 8) * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) ≤
-          Kbig * ((n + 1) + m_a * (s n + n.size + 2) + (B n + 1) * ((B n).size + 1)) := by
-        calc _ = 1600 * (n + 1) + (8 * Kcfg * (c + 1)) * (m_a * (s n + n.size + 2)) +
+      refine (calc _ = 1600 * (n + 1) + (8 * Kcfg * (c + 1)) * (m_a * (s n + n.size + 2)) +
               ((Ksim + 8) * (2 * c + 2) ^ 2) * ((B n + 1) * ((B n).size + 1)) := by ring
           _ ≤ Kbig * (n + 1) + Kbig * (m_a * (s n + n.size + 2)) +
               Kbig * ((B n + 1) * ((B n).size + 1)) :=
-            Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_right _ hK_n)
-              (Nat.mul_le_mul_right _ hK_S)) (Nat.mul_le_mul_right _ hK_B)
-          _ = _ := by ring
-      exact hsum_K.trans h1
+            Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_right _ (by rw [hKbig]; omega))
+              (Nat.mul_le_mul_right _ (by rw [hKbig]; omega))) (Nat.mul_le_mul_right _ hK_B)
+          _ = _ := by ring).trans h1
     refine ⟨B_a.bits, m_a, ?_, fun i hi => ?_, ?_, ?_⟩
     · -- Goal accepts at `m_a`
       dsimp only
@@ -1432,108 +1388,64 @@ theorem TISP_subset_SigmaTwoTIME_of_split {t s m B τ : ℕ → ℕ}
       dsimp only
       set s_i :=
         (fun s => winBlockStep d buildWin (mkWinIn (enc a), (s, B_a.bits)))^[i] (init d, [])
-      have hpos_le : s_i.1.inputPos ≤ n + 1 := (hhon i).1
       have hpos_sq : ((encNat s_i.1.inputPos).length + 1) ^ 2 ≤ 32 * (n + 1) := by
         have h1 : (encNat s_i.1.inputPos).length ≤ (encNat (n + 1)).length :=
-          length_encNat_mono hpos_le
+          length_encNat_mono (hhon i).1
         have h2 : ((encNat (n + 1)).length + 1) ^ 2 ≤ 8 * (n + 2) := by
           rw [length_encNat_eq_size]
           exact size_succ_sq_le_linear (n + 1)
-        have h3 : ((encNat s_i.1.inputPos).length + 1) ^ 2 ≤ ((encNat (n + 1)).length + 1) ^ 2 :=
-          Nat.pow_le_pow_left (by omega) 2
-        omega
-      have hM_le : winBlockMaxVal d buildWin (mkWinIn (enc a), (s_i, B_a.bits)) ≤ D + 2 :=
-        (hhon i).2.2.2
-      have hMpow :
-          (2 * D + winBlockMaxVal d buildWin (mkWinIn (enc a), (s_i, B_a.bits)) + 2) ^ 6 ≤
-            Ksim := by
-        rw [hKsim]
-        exact Nat.pow_le_pow_left (by omega) 6
-      have hq_mul :
-          (2 * D + winBlockMaxVal d buildWin (mkWinIn (enc a), (s_i, B_a.bits)) + 2) ^ 6 *
+        exact (Nat.pow_le_pow_left (Nat.add_le_add_right h1 1) 2).trans (by omega)
+      have hq_mul : (2 * D + winBlockMaxVal d buildWin (mkWinIn (enc a), (s_i, B_a.bits)) + 2) ^ 6 *
             ((B_a + 1) * (Nat.log 2 (B_a + 1) + 1)) ≤
-            Ksim * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) :=
-        Nat.mul_le_mul hMpow hBprod
-      have hcfg_i : (eCfgOut s_i).length ≤
-          Kcfg * ((c + 1) * (m_a * (s n + n.size + 2))) :=
+            Ksim * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) := by
+        have hM_le : winBlockMaxVal d buildWin (mkWinIn (enc a), (s_i, B_a.bits)) ≤ D + 2 :=
+          (hhon i).2.2.2
+        rw [hKsim]
+        exact Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) 6) hBprod
+      have hcfg_i : (eCfgOut s_i).length ≤ Kcfg * ((c + 1) * (m_a * (s n + n.size + 2))) :=
         (hcfg_le i).trans (Nat.mul_le_mul_left _ hS_le_m)
       have hpair_len : (encProd encWinIn (encProd eCfgOut encBits)
           (mkWinIn (enc a), s_i, B_a.bits)).length ≤
           2 * (encWinIn (mkWinIn (enc a))).length +
-            2 * (eCfgOut s_i).length + B_a.bits.length + 2 := by
-        rw [length_encProd (enc₁ := encWinIn)]
-        dsimp only
-        rw [length_encProd (enc₁ := eCfgOut)]
-        dsimp only [encBits_apply]
-        omega
+            2 * (eCfgOut s_i).length + B_a.bits.length + 2 := by enc_len
       have hTwin_le :
           T_win (mkWinIn (enc a), s_i.1.inputPos, B_a) ≤ 300 * (n + 1) + 2 * B_a + 10 := by
         have hpos_e : (encNat s_i.1.inputPos).length ≤ ((encNat s_i.1.inputPos).length + 1) ^ 2 :=
           (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
-        have hB_e : (encNat B_a).length ≤ B_a := by
-          rw [length_encNat_eq_size]
-          exact Nat.size_le_self B_a
+        have hB_e : (encNat B_a).length ≤ B_a :=
+          length_encNat_eq_size B_a ▸ Nat.size_le_self B_a
         have hmk : (mkWinIn (enc a)).len = n + 1 := rfl
-        dsimp only [T_win]
-        rw [length_encProd (enc₁ := encWinIn)]
-        dsimp only
-        rw [length_encProd (enc₁ := encNat), hmk]
-        dsimp only
-        omega
-      change (encProd encWinIn (encProd eCfgOut encBits)
-          (mkWinIn (enc a), s_i, B_a.bits)).length +
-          ((encNat s_i.1.inputPos).length + 1) ^ 2 +
-          T_win (mkWinIn (enc a), s_i.1.inputPos, ofBits B_a.bits) +
-          (2 * D + winBlockMaxVal d buildWin (mkWinIn (enc a), s_i, B_a.bits) + 2) ^ 6 *
-            ((ofBits B_a.bits + 1) * (Nat.log 2 (ofBits B_a.bits + 1) + 1)) +
-          (encProd encWinIn (encProd eCfgOut encBits)
-            (mkWinIn (enc a), s_i, B_a.bits)).length ≤ Ktot * τ n + Ktot
-      rw [hob]
-      have h8B : 8 * (B_a + 1) ≤ 8 * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) :=
-        Nat.mul_le_mul_left 8 hB_le_prod
+        enc_len [T_win]
+      rw [show descLen d = D from rfl, hob]
+      have h8B := Nat.mul_le_mul_left 8 hB_le_prod
       have hKadd : (Ksim + 8) * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) =
           Ksim * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) +
             8 * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) := by ring
       omega
     · -- Final goal test cost
-      set s_m :=
-        (fun s => winBlockStep d buildWin (mkWinIn (enc a), (s, B_a.bits)))^[m_a] (init d, [])
-      have hcfg_m : (eCfgOut s_m).length ≤
+      have hcfg_m : (eCfgOut ((fun s => winBlockStep d buildWin
+          (mkWinIn (enc a), (s, B_a.bits)))^[m_a] (init d, []))).length ≤
           Kcfg * ((c + 1) * (m_a * (s n + n.size + 2))) :=
         (hcfg_le m_a).trans (Nat.mul_le_mul_left _ hS_le_m)
-      change (encProd encWinIn eCfgOut (mkWinIn (enc a), s_m)).length ≤
-        Ktot * τ n + Ktot
-      rw [length_encProd (enc₁ := encWinIn)]
-      dsimp only
-      omega
+      enc_len at hcfg_m ⊢
     · -- Existential certificate length
       have hl := length_encList_le eCfgOut
         ((List.range m_a).map fun i =>
           (fun s => winBlockStep d buildWin (mkWinIn (enc a), (s, B_a.bits)))^[i + 1] (init d, []))
         (b := Kcfg * (S_a + n.size + 2)) fun x hx => by
-        obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
-        exact hcfg_le (i + 1)
+          obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
+          exact hcfg_le (i + 1)
       rw [List.length_map, List.length_range] at hl
       have hl' : m_a * (2 * (Kcfg * (S_a + n.size + 2)) + 1) ≤
           3 * (Kcfg * ((c + 1) * (m_a * (s n + n.size + 2)))) := by
-        have h2 : 1 ≤ S_a + n.size + 2 := by omega
-        have h3 : 2 * (Kcfg * (S_a + n.size + 2)) + 1 ≤ 3 * (Kcfg * (S_a + n.size + 2)) := by
-          have : 1 ≤ Kcfg * (S_a + n.size + 2) := Nat.mul_pos hKcfg_pos h2
-          omega
-        calc m_a * (2 * (Kcfg * (S_a + n.size + 2)) + 1)
-            ≤ m_a * (3 * (Kcfg * (S_a + n.size + 2))) := Nat.mul_le_mul_left _ h3
-          _ ≤ m_a * (3 * (Kcfg * ((c + 1) * (s n + n.size + 2)))) :=
-              Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hSa))
-          _ = 3 * (Kcfg * ((c + 1) * (m_a * (s n + n.size + 2)))) := by ring
+        have h1 : 1 ≤ Kcfg * (S_a + n.size + 2) := Nat.mul_pos (by rw [hKcfg]; omega) (by omega)
+        exact (Nat.mul_le_mul_left m_a ((show 2 * (Kcfg * (S_a + n.size + 2)) + 1 ≤
+          3 * (Kcfg * (S_a + n.size + 2)) by omega).trans (Nat.mul_le_mul_left 3
+          (Nat.mul_le_mul_left Kcfg hSa)))).trans_eq (by ring)
       have h2B : 2 * (B_a + 1) ≤
-          (Ksim + 8) * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) := by
-        calc 2 * (B_a + 1) ≤ 2 * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) :=
-              Nat.mul_le_mul_left 2 hB_le_prod
-          _ ≤ (Ksim + 8) * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) :=
-              Nat.mul_le_mul_right _ (by omega)
-      rw [length_encProd (enc₁ := encBits)]
-      dsimp only [encBits_apply]
-      omega
+          (Ksim + 8) * ((2 * c + 2) ^ 2 * ((B n + 1) * ((B n).size + 1))) :=
+        (Nat.mul_le_mul_left 2 hB_le_prod).trans (Nat.mul_le_mul_right _ (by omega))
+      enc_len
 
 /-- **A windowed speedup step toward the textbook `TISP(t, s) ⊆ Σ₂TIME(√(t s))`** of
 [Kannan1984], [AroraBarak09, §5.4], and [FortnowLiptonVanMelkebeekViglas2005, Lemma 3.1], not that
@@ -1611,7 +1523,7 @@ theorem TISP_subset_SigmaTwoTIME_windowed {t s τ : ℕ → ℕ}
 
 /-- Combine two power bounds `x ^ D ≤ C₀ * (y + 1) ^ E` and `(y + 1) ^ P ≤ C₁ * (z + 1) ^ Q`
 with `E * Q ≤ P * D` into a linear bound `x ≤ (C₀ + 1) * (C₁ + 1) * (z + 1)`. -/
-theorem le_mul_of_pow_le_of_pow_le {x y z C₀ C₁ D E P Q : ℕ}
+private theorem le_mul_of_pow_le_of_pow_le {x y z C₀ C₁ D E P Q : ℕ}
     (hD : 0 < D) (hQ : 0 < Q)
     (hx : x ^ D ≤ C₀ * (y + 1) ^ E) (hz : (y + 1) ^ P ≤ C₁ * (z + 1) ^ Q) (hEP : E * Q ≤ P * D) :
     x ≤ (C₀ + 1) * (C₁ + 1) * (z + 1) := by
@@ -1729,22 +1641,20 @@ private lemma windowed_sqrt_term_pow_le {t s : ℕ → ℕ} {C D E F K : ℕ}
         rw [pow_succ]; ring
 
 /-- **Rational-exponent windowed speedup:** if `t₀ m ^ D ≤ C₀ * (m + 1) ^ E`,
-`s₀ m ^ D ≤ C₀ * (m + 1) ^ F` (`0 < D ≤ F`), and `(n + 1) ^ P ≤ C₁ * (τ n + 1) ^ Q` (`0 < Q`)
-with `F * Q ≤ P * D` and `(E + F) * Q < 2 * P * D` (strict inequality absorbs the `log t₀` factor
-in pure `ℕ`), then `TISP enc t₀ s₀ ⊆ Σ₂TIME enc τ`. -/
+`s₀ m ^ D ≤ C₀ * (m + 1) ^ F` (`0 < D`, allowing sublinear space `F < D`), and
+`(n + 1) ^ P ≤ C₁ * (τ n + 1) ^ Q` (`0 < Q ≤ P`) with `F * Q ≤ P * D` and
+`(E + F) * Q < 2 * P * D` (strict inequality absorbs the `log t₀` factor in pure `ℕ`), then
+`TISP enc t₀ s₀ ⊆ Σ₂TIME enc τ`. -/
 theorem TISP_subset_SigmaTwoTIME_windowed_rpow
     {t₀ s₀ τ : ℕ → ℕ} {C₀ C₁ D E F P Q : ℕ}
-    (hD : 0 < D) (hQ : 0 < Q) (hDF : D ≤ F)
+    (hD : 0 < D) (hQ : 0 < Q) (hQP : Q ≤ P)
     (ht₀ : ∀ m, t₀ m ^ D ≤ C₀ * (m + 1) ^ E) (hs₀ : ∀ m, s₀ m ^ D ≤ C₀ * (m + 1) ^ F)
     (hτ : ∀ n, (n + 1) ^ P ≤ C₁ * (τ n + 1) ^ Q) (hFP : F * Q ≤ P * D)
     (hstrict : (E + F) * Q < 2 * P * D) :
     TISP enc t₀ s₀ ⊆ SigmaTwoTIME enc τ := by
   let K := 4 * Q + 4
-  have hQ_le_P : Q ≤ P := by
-    have : D * Q ≤ P * D := (Nat.mul_le_mul_right Q hDF).trans hFP
-    nlinarith
   have hm_le (m : ℕ) : m + 1 ≤ (C₁ + 1) * (τ m + 1) :=
-    le_of_pow_le_mul_pow hQ ((Nat.pow_le_pow_right (Nat.succ_pos m) hQ_le_P).trans (hτ m))
+    le_of_pow_le_mul_pow hQ ((Nat.pow_le_pow_right (Nat.succ_pos m) hQP).trans (hτ m))
   have hs_le (m : ℕ) : s₀ m ≤ (C₀ + 1) * (C₁ + 1) * (τ m + 1) :=
     le_mul_of_pow_le_of_pow_le hD hQ (hs₀ m) (hτ m) hFP
   obtain ⟨C_sq, hsq1⟩ := windowed_sqrt_term_pow_le (K := K) hD ht₀ hs₀
