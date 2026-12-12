@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.ColumnCounts
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import Mathlib.Algebra.Group.Fin.Basic
+public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Probability.KLocality.ColumnCounts
 import CslibFrontier.Probability.KLocality.Energy
 
 /-!
@@ -28,16 +29,21 @@ encodings gives a matching lift for the uniform law.
 
 ## Main definitions
 
-* `EncodesSums` describes the operands and results of a list of additions.
+* `Cslib.BitString.EncodesSums` describes the operands and results of a list of additions.
 
 ## Main results
 
-* `le_localizationComplexity_sums` works for arbitrary finite nontrivial groups,
-  encodings and positive masses on the graph.
-* `localizationComplexity_uniform_modular_sums` applies to encodings with an affine
+* `Cslib.BitString.le_localizationComplexity_sums` works for arbitrary nontrivial groups,
+  injective encodings and positive masses on the graph.
+* `Cslib.BitString.localizationComplexity_uniform_modular_sums` applies to encodings with an affine
   decoder and quadratically exposed range.
-* `localizationComplexity_binary_sums` covers every positive binary word size.
-* `localizationComplexity_oneHot_sums` covers every modulus greater than one.
+* `Cslib.BitString.localizationComplexity_binary_sums` covers every positive binary word size.
+* `Cslib.BitString.localizationComplexity_oneHot_sums` covers every modulus greater than one.
+
+## References
+
+* Hidden-bit localization complexity follows [Schlesinger and Grochow][SchlesingerGrochow2026];
+  the group lower bound and modular-addition exact costs in this module are original.
 -/
 
 public section
@@ -56,12 +62,13 @@ variable {ι G : Type*} {n t : ℕ}
 
 /-- No pairwise lift can use fewer hidden bits than additions, even if hidden
 bits interact and the distribution on operands is arbitrary with full support. -/
-theorem le_localizationComplexity_sums [Finite ι] [AddGroup G] [Finite G] [Nontrivial G]
+theorem le_localizationComplexity_sums [Finite ι] [AddGroup G] [Nontrivial G]
     (e : G → ι → Bool) (he : Function.Injective e)
     {p : PMF ((Fin n × Bool × ι) ⊕ (Fin n × ι) → Bool)}
     (hp : ∀ x, x ∈ p.support ↔ EncodesSums e x) :
     (n : ℕ∞) ≤ localizationComplexity 2 p := by
   classical
+  have : Finite G := Finite.of_injective e he
   let := Fintype.ofFinite G
   by_cases ht : localizationComplexity 2 p = ⊤
   · rw [ht]
@@ -250,5 +257,26 @@ theorem localizationComplexity_oneHot_sums (ht : 1 < t)
   intro x
   simp only [Pi.pow_apply, Pi.sub_apply, Pi.one_apply, sq_eq_zero_iff, sub_eq_zero,
     eq_comm (a := (1 : ℝ)), Nat.cast_eq_one, weight_one_iff]
+
+-- Concrete regime witness: two copies of one-hot addition modulo 3 have nonempty, proper
+-- graph support and exact pairwise localization cost `2`.
+private example :
+    ∃ (A : Finset ((Fin 2 × Bool × Fin 3) ⊕ (Fin 2 × Fin 3) → Bool)) (hA : A.Nonempty),
+      (∀ x, x ∈ A ↔ EncodesSums (fun a i : Fin 3 => decide (i = a)) x) ∧
+      (∃ x, x ∉ A) ∧
+      localizationComplexity 2 (uniformOfFinset A hA) = (2 : ℕ) := by
+  classical
+  let e : Fin 3 → Fin 3 → Bool := fun a i => decide (i = a)
+  let A : Finset ((Fin 2 × Bool × Fin 3) ⊕ (Fin 2 × Fin 3) → Bool) :=
+    Finset.univ.filter (EncodesSums e)
+  have ha : ∀ x, x ∈ A ↔ EncodesSums e x := fun x => by simp [A]
+  have hA : A.Nonempty :=
+    ⟨Sum.elim (fun ji => e 2 ji.2.2) (fun ji => e 1 ji.2),
+      (ha _).mpr fun _ => ⟨2, 2, rfl, rfl, rfl⟩⟩
+  have hnot : ∃ x, x ∉ A := ⟨fun _ => false, fun hx => by
+    obtain ⟨a, _, ha', _, _⟩ := (ha _).mp hx 0
+    have hfalse := congrFun ha' a
+    simp [e] at hfalse⟩
+  exact ⟨A, hA, ha, hnot, localizationComplexity_oneHot_sums (by decide : 1 < 3) A hA ha⟩
 
 end Cslib.BitString
