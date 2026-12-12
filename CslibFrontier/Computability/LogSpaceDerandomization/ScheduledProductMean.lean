@@ -190,10 +190,10 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
       correctionAtom I τ KF Kc f (G' σ) X Z Zt Q hF ρF (g' σ) (drawF σ) x z *
         denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ) z y)
     (c := (b / a) * (f / πf)) (by positivity)
-    (fun σ x y => sum_nonneg fun z _ => mul_nonneg
+    (fun σ x y _ => sum_nonneg fun z _ => mul_nonneg
       (correctionAtom_nonneg hQ0 hρF0 hτ0 (hg0 σ) (drawF σ) x z)
       (denseAtom_nonneg hk0 hρB0 (drawB σ) z y))
-    (fun σ x y => sum_nonneg fun z _ => mul_nonneg
+    (fun σ x y _ => sum_nonneg fun z _ => mul_nonneg
       (correctionAtom_nonneg hQ0 hρF0 hτ0 (hg'0 σ) (drawF σ) x z)
       (denseAtom_nonneg hk0 hρB0 (drawB σ) z y))
   have hpayF := by

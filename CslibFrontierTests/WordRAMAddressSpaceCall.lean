@@ -203,9 +203,10 @@ example {callerPost : AddressSpaceStore Unit → Prop}
       (fun i => by cases i <;> simp [sliceAdapters, AddressSpaceAdapter.fixedSlice,
         AddressSpaceAdapter.tailSlice, h8])
   have hread4 : (y.addressSpaces ()).mem 4 = 42 := by
-    simpa [sliceAdapters, AddressSpaceAdapter.fixedSlice, AddressSpace.slice, sliceCallerRegs,
-      hreg 5 (by decide) (by decide), hreg 6 (by decide) (by decide)] using
-      (AddressSpace.read?_eq_some.mp hout).2
+    dsimp only [sliceAdapters, AddressSpaceAdapter.fixedSlice] at hout
+    rw [hreg 5 (by decide) (by decide), hreg 6 (by decide) (by decide),
+      AddressSpace.read?_slice (by decide)] at hout
+    exact (AddressSpace.read?_eq_some.mp hout).2
   have hun : ∀ idx, idx ≠ 4 → idx < 6 →
       (y.addressSpaces ()).mem idx = sliceCallerAddressSpace.mem idx :=
     fun idx h4 h6 => hframe.unowned_mem_eq () idx fun i hwi _ hown => by
@@ -232,7 +233,7 @@ example (fill : Unit → ℕ) :
     (x := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩) ⟨[], [], rfl, by simp⟩ (by decide)
   refine h.resolve_left ?_
   simp [sliceAdapters, AddressSpaceAdapter.tailSlice, Code.assemble, Cslib.Program.Code.assemble,
-    flatMachine, Atom.toInstr, stepWith, Op.eval, Data.put, sliceCallerAddressSpace,
+    Atom.toInstr, stepWith, Op.eval, Data.put, sliceCallerAddressSpace,
     AddressSpace.ofList, Fits]
 
 example (fill : Unit → ℕ) :
@@ -249,7 +250,7 @@ example (fill : Unit → ℕ) :
     (x := ⟨sliceCallerRegs, fun _ => sliceCallerAddressSpace⟩) ⟨[], [], rfl, by simp⟩ le_rfl
   refine ⟨hs0, hrest.resolve_left ?_⟩
   simp [sliceAdapters, AddressSpaceAdapter.fixedSlice, Code.assemble, Cslib.Program.Code.assemble,
-    flatMachine, Atom.toInstr, stepWith, Op.eval, Data.put, sliceCallerAddressSpace,
+    Atom.toInstr, stepWith, Op.eval, Data.put, sliceCallerAddressSpace,
     AddressSpace.ofList, Fits]
 
 example :

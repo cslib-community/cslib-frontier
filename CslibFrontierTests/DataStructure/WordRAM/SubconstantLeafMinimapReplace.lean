@@ -603,15 +603,12 @@ private theorem run_replace_ok {r C : ℕ} {frontier : Fin r}
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 24
     (testRepCtx, (xOld.val, ⟨xNew.val, q.val, v.val⟩)) testRepState0 hfit testRepState0_wf hpre
     hft.validHistory
-  obtain ⟨hfr', hleaf', hbits'⟩ := hft.post
+  obtain ⟨hfr', hwf_t', hleaf', hbits'⟩ := hft.post
   have hmy : y.mem = ((Memory.spec 24).clientState testRepState0
       (minimapReplaceGenProg (testRepCtx, (xOld.val, ⟨xNew.val, q.val, v.val⟩)))).mem :=
     congrArg Memory.State.mem hm
   obtain ⟨htab', htr'⟩ := replace_tables_congr (fun off wd h1 h2 => hmy ▸ hbits' off wd h1 h2)
-  have hwf' : Memory.WellFormed 24 (memoryState frontier y) := by
-    rw [hm]
-    have h := testRepState0_wf.run hft.validHistory
-    rwa [StateTransitionSpec.run_runClient] at h
+  have hwf' : Memory.WellFormed 24 (memoryState frontier y) := hm ▸ hwf_t'
   have hfr_y : (memoryState frontier y).frontier = 121 := by
     rw [hm, hfr']
     rfl
@@ -944,5 +941,34 @@ theorem test_native_minimap_relocLoop_two_word_slot :
     fun heq => hmn (congrArg Data.mem heq)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantLeafMinimapReplace
+
+section Regression14569
+
+open Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
+
+example :
+    Realizes .exact minimapRelocStepProg WordEncoding.encode WordEncoding.encode
+      MinimapRelocStepPre (fun _ _ => 0) :=
+  realizes_minimapRelocStep
+
+example {w totalBits numOps : ℕ} {a : RelocArgs} {st : RelocState} {s₀ t : Memory.State}
+    (hr : RelocValid w totalBits numOps a s₀)
+    (hidx_num : st.idx < numOps) (hfr_t : t.frontier = s₀.frontier) (hwf_t : Memory.WellFormed w t)
+    (hlo_lt : st.regLo < 2 ^ min a.memBits w) (hhi_lt : st.regHi < 2 ^ (a.memBits - w))
+    (hbits : ∀ off width,
+      (off + width ≤ a.slotsBitOff ∨ a.slotsBitOff + a.nLeaf * a.memBits ≤ off) →
+      readBitsAt a.streamBase off width w t.mem = readBitsAt a.streamBase off width w s₀.mem) :
+    Memory.WellFormed w ((Memory.spec w).clientState t (minimapRelocStepProg (a, st))) :=
+  (minimapRelocStep_framedTriple hr hidx_num hfr_t hwf_t hlo_lt hhi_lt hbits).post.2.2.2.2.1
+
+example (a : RelocArgs) (st : RelocState) (s₀ : Memory.State) :
+    memoryCost (minimapRelocStepProg (a, st)) s₀ ≥ 0 := by
+  dsimp only [minimapRelocStepProg]
+  exact Nat.zero_le _
+
+end Regression14569
 
 end

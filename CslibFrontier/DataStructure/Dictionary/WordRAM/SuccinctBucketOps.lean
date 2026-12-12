@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -254,7 +253,8 @@ def insertNewGenProg
   let tot ← readTotalSlotsGenProg (d.1, nestedCallBase d.2)
   let cap ← pure (dpNMax d.1)
   if tot < cap then do
-    let j_new ← readBucketCountGenProg (d.1, nestedCallPair d.2)
+    let j_new ← gmReadBucketCountProg
+      ((dpToGmParams d.1, nestedCallBase d.2), nestedCallBucket d.2)
     pushBackSlotGenProg (((d.1, nestedCallPair d.2), insertArgQuot d.2), insertArgVal d.2)
     prependIfIndexedGenProg ((d.1, (nestedCallPair d.2, insertArgMicro d.2)), j_new)
   else
@@ -320,17 +320,17 @@ theorem realizes_insertNewGen :
     prependIfIndexedGenPre_mk, PrependIfIndexedPre, prependIfIndexedGenProg_mk,
     nestedCallBase, nestedCallBucket, nestedCallPair, insertArgQuot, insertArgVal,
     insertArgMicro] using
-    [realizes_readTotalSlotsGen, realizes_readBucketCountGen, realizes_pushBackSlotGen,
-      realizes_prependIfIndexedGen]
+    [realizes_readTotalSlotsGen, realizesBounded_gmReadBucketCount.toRealizes,
+      realizes_pushBackSlotGen, realizes_prependIfIndexedGen]
   · exact h.1
   · exact h.2.2.2.2.2.1
-  · exact h.1
+  · exact h.1.toGmEnv
   · rw [clientState_readTotalSlotsProg]; exact h.2.2.2.2.2.1
   · exact h.2.1
-  · rw [clientState_readTotalSlotsProg, clientState_readBucketCountProg]
+  · rw [clientState_readTotalSlotsProg, clientState_gmReadBucketCountProg]
     rw [clientResult_readTotalSlotsProg] at hc
     exact ⟨h.1, h.2.2.2.2.2.1, h.2.1, hc, h.2.2.2.1, h.2.2.2.2.1⟩
-  · rw [clientState_readTotalSlotsProg, clientState_readBucketCountProg]
+  · rw [clientState_readTotalSlotsProg, clientState_gmReadBucketCountProg]
     rw [clientResult_readTotalSlotsProg] at hc
     have eff := pushBackSlotProg_effect (U := U) (V := V) (w := w₀) (n_max := n_max)
       (h_space := h_space) (base := d.1.1.1.1) (b := d.1.1.1.2) (q_val := d.1.1.2)
@@ -595,22 +595,24 @@ private theorem insertNewProg_bucket_spec
       hw hb hm_lt hj_lt_n (hinv.hchains.of_lm_eq hlm_pb) hj_not
   have hs' : s' = (Memory.spec 0).clientState s₁
       (prependIfIndexedProg U V w₀ n_max h_space (((base, b), m), j_new)) := by
-    simp only [s', d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
-      readBucketCountGenProg_mk, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk, pure_bind]
+    simp only [s', d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk,
+      succinct_param_simps, nestedCallBase, nestedCallBucket, nestedCallPair,
+      pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk, pure_bind]
     rw [StateTransitionSpec.clientState_bind, clientState_readTotalSlotsProg,
       clientResult_readTotalSlotsProg, ite_eq_left htot, StateTransitionSpec.clientState_bind,
-      clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s hb,
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb,
       StateTransitionSpec.clientState_bind]
+    rfl
   have hcost_in : memoryCost (insertNewProg U V w₀ n_max h_space d) s ≤
       26 + memoryCost (pushBackSlotProg U V w₀ n_max h_space (((base, b), q_target), v_new)) s := by
-    prog_cost [d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
-      readBucketCountGenProg_mk, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk,
-      nestedCallBase, nestedCallPair, insertArgQuot, insertArgVal, insertArgMicro,
+    prog_cost [d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk,
+      succinct_param_simps, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk,
+      nestedCallBase, nestedCallBucket, nestedCallPair, insertArgQuot, insertArgVal, insertArgMicro,
       clientState_readTotalSlotsProg, clientResult_readTotalSlotsProg, ite_eq_left htot,
-      clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s hb]
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb, gmSliceAt_dict_eq]
     linarith [memoryCost_readTotalSlotsProg_le U V w₀ n_max h_space base s,
-      memoryCost_readBucketCountProg_le (U := U) (V := V) (w := w₀) (n_max := n_max)
-        (h_space := h_space) (base, b) s,
+      memoryCost_gmReadBucketCountProg_le
+        ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b) s,
       memoryCost_prependIfIndexedProg_le U V w₀ n_max h_space (((base, b), m), j_new) s₁]
   rw [← hs'] at hf_pr hout_pr hq_pr hv_pr hgm_pr hchains'
   simp only [← hgm_pr, ← hq_pr,

@@ -475,43 +475,40 @@ example : ¬ Game.SuccWithin (sisFixedGame 3 1 2 3)
   not_sisFixed_succWithin_of_q_le_beta 2 1 (by decide) (by decide)
     ⟨0, rfl, le_rfl⟩ (by norm_num)
 
+private theorem qLeBetaParams_hm :
+    Turing.MultiTapeTM.ComputableInPolyTime qLeBetaParams.m
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
+  change Turing.MultiTapeTM.ComputableInPolyTime (fun κ => κ + 1) _ _
+  polytime
+
+private theorem qLeBetaParams_hq :
+    Turing.MultiTapeTM.ComputableInPolyTime qLeBetaParams.q
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat := by
+  change Turing.MultiTapeTM.ComputableInPolyTime (fun _ => 3) _ _
+  exact .const 3
+
 /-- Family `q ≤ β` refutation at nonzero `κ = 5` against non-constant `ε` (`κ / (κ + 6) < 1`)
-for arbitrary admitting `Within`. -/
+for uniform strict PPT solvers (`S.IsPPT`), discharged via `isPPT_qBasisSolver`. -/
 example : ¬ Game.SuccWithin (sisConcreteGame qLeBetaParams)
-    (fun _ (_ : Unit) S => S = qBasisSolver qLeBetaParams)
+    (fun _ (_ : Unit) S => S.IsPPT)
     (fun κ _ => (κ : ℝ≥0) / (κ + 6)) :=
   not_sisConcreteGame_succWithin_of_q_le_beta qLeBetaParams 5 () (by simp [qLeBetaParams])
-    (by simp [qLeBetaParams]) rfl (by norm_num)
+    (by simp [qLeBetaParams])
+    (isPPT_qBasisSolver qLeBetaParams qLeBetaParams_hm qLeBetaParams_hq) (by norm_num)
 
 /-- Asymptotic `¬ SIS` converse via `isPPT_qBasisSolver` and `not_sis_of_q_le_beta`. -/
-example : ¬ SIS qLeBetaParams := by
-  have hm : Turing.MultiTapeTM.ComputableInPolyTime qLeBetaParams.m
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
-    change Turing.MultiTapeTM.ComputableInPolyTime (fun κ => κ + 1) _ _
-    polytime
-  have hq : Turing.MultiTapeTM.ComputableInPolyTime qLeBetaParams.q
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat := by
-    change Turing.MultiTapeTM.ComputableInPolyTime (fun _ => 3) _ _
-    exact .const 3
-  exact not_sis_of_q_le_beta qLeBetaParams hm hq
+example : ¬ SIS qLeBetaParams :=
+  not_sis_of_q_le_beta qLeBetaParams qLeBetaParams_hm qLeBetaParams_hq
     (Filter.Eventually.frequently (Filter.Eventually.of_forall fun κ =>
       ⟨Nat.succ_pos κ, by simp [qLeBetaParams]⟩))
 
 /-- Asymptotic `¬ SISEll2` converse for the same `q ≤ β` parameter family. -/
-example : ¬ SISEll2 qLeBetaParams := by
-  have hm : Turing.MultiTapeTM.ComputableInPolyTime qLeBetaParams.m
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
-    change Turing.MultiTapeTM.ComputableInPolyTime (fun κ => κ + 1) _ _
-    polytime
-  have hq : Turing.MultiTapeTM.ComputableInPolyTime qLeBetaParams.q
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat := by
-    change Turing.MultiTapeTM.ComputableInPolyTime (fun _ => 3) _ _
-    exact .const 3
-  exact not_sisEll2_of_q_le_beta qLeBetaParams hm hq
+example : ¬ SISEll2 qLeBetaParams :=
+  not_sisEll2_of_q_le_beta qLeBetaParams qLeBetaParams_hm qLeBetaParams_hq
     (Filter.Eventually.frequently (Filter.Eventually.of_forall fun κ =>
       ⟨Nat.succ_pos κ, by simp [qLeBetaParams]⟩))
 
-/-! ### Compressing Ajtai pigeonhole refutation -/
+/-! ### Compressing Ajtai brute-force pigeonhole refutation -/
 
 private def compressingParams : SISParams where
   n _ := 1
@@ -520,27 +517,46 @@ private def compressingParams : SISParams where
   β _ := 1
   hq _ := inferInstance
 
-/-- Compressing `2 ^ 1 < 2 ^ (κ + 2)` breaks `ajtaiWordCollisionGame` at `κ = 3` against a
-non-constant bound `κ / (κ + 1) < 1`. -/
+/-- Executable brute-force check: at `κ = 0` (`n = 1, m = 2, q = 2`) on `A = !![1, 1]`,
+`compressingAjtaiCollider` computes the colliding pair `([false, false], [true, true])`. -/
+example :
+    compressingAjtaiCollider compressingParams 0 ⟨0, !![(1 : ZMod 2), 1]⟩ =
+      pure ([false, false], [true, true]) := by
+  dsimp only [compressingAjtaiCollider]
+  rfl
+
+/-- Compressing `2 ^ 1 < 2 ^ (κ + 2)` breaks `ajtaiWordCollisionGame` at `κ = 3` against
+unbounded adversaries (`fun _ _ _ => True`) and non-constant bound `κ / (κ + 1) < 1`, witnessed by
+the exponential-time brute-force search `compressingAjtaiCollider` (not a PPT attack). -/
 example : ¬ Game.SuccWithin (ajtaiWordCollisionGame compressingParams)
-    (fun _ (_ : Unit) F => F = compressingAjtaiCollider compressingParams)
+    (fun _ (_ : Unit) _ => True)
     (fun κ _ => (κ : ℝ≥0) / (κ + 1)) :=
   not_ajtaiWordCollision_succWithin_of_compressing compressingParams 3 ()
-    (by simp [compressingParams]) rfl (by norm_num)
+    (by simp [compressingParams]) trivial (by norm_num)
 
-/-! ### `ℓ₂`-SIS MR07 threshold and `ℓ_∞`/`ℓ₂` gap witness -/
+/-! ### `ℓ₂`-SIS MR07 brute-force threshold and `ℓ_∞`/`ℓ₂` gap witness -/
+
+/-- Executable brute-force check: on `q = 3, n = 1, m = 2` and `A = !![1, 2]`,
+`pigeonholeEll2FixedSolver 3 1 2` computes the short nonzero kernel vector `![-1, -1]`. -/
+example :
+    pigeonholeEll2FixedSolver 3 1 2 !![(1 : ZMod 3), 2] = pure ![-1, -1] := by
+  dsimp only [pigeonholeEll2FixedSolver]
+  congr 1
+  decide
 
 /-- Unconditional MR07 Lemma 5.2 threshold refutation (`√2 · 3^{1/2} = √6 ≤ 3`) on
-`sisEll2FixedGame` at `κ = 4` and non-constant `ε`. -/
+`sisEll2FixedGame` at `κ = 4` against unbounded adversaries (`fun _ _ _ => True`) and non-constant
+`ε`, witnessed by the exponential-time brute-force search `pigeonholeEll2FixedSolver` (not a PPT
+attack). -/
 example : ¬ Game.SuccWithin (sisEll2FixedGame 3 1 2 3)
-    (fun _ (_ : Unit) S => S = pigeonholeEll2FixedSolver 3 1 2 3)
+    (fun _ (_ : Unit) _ => True)
     (fun κ _ => (κ : ℝ≥0) / (κ + 2)) := by
   have hmr : Real.sqrt (2 : ℕ) * ((3 : ℕ) : ℝ) ^ (((1 : ℕ) : ℝ) / (2 : ℕ)) ≤ 3 := by
     norm_num only
     rw [← Real.sqrt_eq_rpow, ← Real.sqrt_mul (by norm_num)]
     calc Real.sqrt (2 * 3) ≤ Real.sqrt (3 ^ 2) := Real.sqrt_le_sqrt (by norm_num)
       _ = 3 := Real.sqrt_sq (by norm_num)
-  exact not_sisEll2Fixed_succWithin_of_pigeonhole 4 () (by decide) hmr rfl (by norm_num)
+  exact not_sisEll2Fixed_succWithin_of_pigeonhole 4 () (by decide) hmr trivial (by norm_num)
 
 private def mr07ToyParams : SISParams where
   n _ := 1
@@ -549,9 +565,11 @@ private def mr07ToyParams : SISParams where
   β _ := 3
   hq _ := inferInstance
 
-/-- Family MR07 Lemma 5.2 threshold refutation on `sisEll2ConcreteGame` at `κ = 2`. -/
+/-- Family MR07 Lemma 5.2 threshold refutation on `sisEll2ConcreteGame` at `κ = 2` against
+unbounded adversaries (`fun _ _ _ => True`), witnessed by the exponential-time brute-force search
+`pigeonholeEll2Solver` (not a PPT attack). -/
 example : ¬ Game.SuccWithin (sisEll2ConcreteGame mr07ToyParams)
-    (fun _ (_ : Unit) S => S = pigeonholeEll2Solver mr07ToyParams)
+    (fun _ (_ : Unit) _ => True)
     (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hmr : Real.sqrt (mr07ToyParams.m 2) *
       (mr07ToyParams.q 2 : ℝ) ^ ((mr07ToyParams.n 2 : ℝ) / mr07ToyParams.m 2) ≤
@@ -561,7 +579,7 @@ example : ¬ Game.SuccWithin (sisEll2ConcreteGame mr07ToyParams)
     rw [← Real.sqrt_eq_rpow, ← Real.sqrt_mul (by norm_num)]
     calc Real.sqrt (2 * 3) ≤ Real.sqrt (3 ^ 2) := Real.sqrt_le_sqrt (by norm_num)
       _ = 3 := Real.sqrt_sq (by norm_num)
-  exact not_sisEll2Concrete_succWithin_of_pigeonhole mr07ToyParams 2 () (by decide) hmr rfl
+  exact not_sisEll2Concrete_succWithin_of_pigeonhole mr07ToyParams 2 () (by decide) hmr trivial
     (by norm_num)
 
 /-- Concrete `ℓ₂`-SIS witness on `n = 1, m = 2, q = 3, β = √2` against `ε = 1 / 4 < 1 / 3`:
@@ -653,7 +671,7 @@ private theorem not_selfTarget_oneQuery_succWithin_zeroMat {d k n q : ℕ} [NeZe
         (fun (_ Q : ℕ) adv => ∀ A s, (adv A s).IsQueryBounded Q) (fun _ _ => ε) := by
   intro h
   classical
-  let pt0 : Point d n q := ([], 0)
+  let pt0 : Point d n q := ⟨[], 0⟩
   let y : C → Fin (k + 1) → Fin n → ℤ := fun c i j =>
     if i = Fin.last k then (encode c j).valMinAbs else 0
   let adv : Adversary d k n q C Coins := fun _ _ => do
@@ -676,8 +694,8 @@ private theorem not_selfTarget_oneQuery_succWithin_zeroMat {d k n q : ℕ} [NeZe
       (PMF.uniformOfFintype C).bind fun c => PMF.pure (c, [(pt0, c)]) :=
     Protocols.ROMSignature.run_oracle_of_lookup_eq_none rfl
   have hconst (c : C) :
-      (Protocols.ROMSignature.oracle C ([], product (0 : Matrix (Fin d) (Fin (k + 1))
-        (Fin n → ZMod q)) (y c)) [(pt0, c)]).bind
+      (Protocols.ROMSignature.oracle C ⟨[], product (0 : Matrix (Fin d) (Fin (k + 1))
+        (Fin n → ZMod q)) (y c)⟩ [(pt0, c)]).bind
           (fun r => PMF.pure (accepts (some ∘ encode) radius (y c) r.1)) = PMF.pure true := by
     rw [hzero_prod]
     have hrun_some : Protocols.ROMSignature.oracle C pt0 [(pt0, c)] =
@@ -691,8 +709,8 @@ private theorem not_selfTarget_oneQuery_succWithin_zeroMat {d k n q : ℕ} [NeZe
       OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
       StateT.run_bind, StateT.run_pure, PMF.bind_bind, PMF.pure_bind]
     change (coins.bind fun _ => (Protocols.ROMSignature.oracle C pt0 []).bind fun p =>
-      (Protocols.ROMSignature.oracle C ([], product (0 : Matrix (Fin d) (Fin (k + 1))
-        (Fin n → ZMod q)) (y p.1)) p.2).bind
+      (Protocols.ROMSignature.oracle C ⟨[], product (0 : Matrix (Fin d) (Fin (k + 1))
+        (Fin n → ZMod q)) (y p.1)⟩ p.2).bind
         fun r => PMF.pure (accepts (some ∘ encode) radius (y p.1) r.1)) = PMF.pure true
     rw [hfresh]
     simp only [PMF.bind_bind, PMF.pure_bind, hconst, PMF.bind_const]
@@ -710,6 +728,15 @@ example : ¬ Game.SuccWithin
     (fun (_ Q : ℕ) adv => ∀ A s, (adv A s).IsQueryBounded Q) (fun _ _ => (1 / 2 : ℝ≥0)) :=
   not_selfTarget_oneQuery_succWithin_zeroMat toyChallengeEncode 2
     (by decide) (PMF.pure ()) (by norm_num)
+
+/-- Computable `DecidableEq` on `ModuleSIS.SelfTarget.Point` across strict `module` boundaries:
+identifies equal points and distinguishes points differing in `msg` or `product`. -/
+example :
+    let p : ModuleSIS.SelfTarget.Point 1 1 2 := { msg := [true], product := fun _ _ => 0 }
+    (p = ⟨[true], 0⟩) ∧
+      (p ≠ { p with msg := [false] }) ∧
+      (p ≠ { p with product := fun _ _ => 1 }) := by
+  decide
 
 end CslibFrontierTests.Crypto.ConcreteSIS
 

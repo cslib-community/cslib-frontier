@@ -7,13 +7,8 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Finite
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerBound
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterReduction
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.RealGame
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Security
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Update
-import Mathlib.Data.Set.Finite.List
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false

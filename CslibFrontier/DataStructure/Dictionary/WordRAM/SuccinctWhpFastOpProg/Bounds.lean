@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 
 /-!
 # Shared Bucket & Value-Lane Bounds for Fast Operations

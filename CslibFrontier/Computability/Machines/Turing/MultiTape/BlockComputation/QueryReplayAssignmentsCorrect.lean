@@ -41,7 +41,7 @@ theorem labels_eq_unpackBits {k r m b : ℕ} (hb : b ≤ r * m) (hm : 0 < m)
         (Fin.succ (finProdFinEquiv (h, δ)) : Fin (k * 3 + 1)).val := by
       simp only [Fin.val_succ, finProdFinEquiv_apply_val]
       omega
-    change AssignmentLabels.label (_, _, _, _, 1 + 3 * h.val + δ.val) = _
+    change AssignmentLabels.label ⟨_, _, _, _, 1 + 3 * h.val + δ.val⟩ = _
     rw [hindex]
     exact AssignmentLabels.label_eq_ofFn_unpackBits hb hm counter
       (Fin.succ (finProdFinEquiv (h, δ)) : Fin (k * 3 + 1))

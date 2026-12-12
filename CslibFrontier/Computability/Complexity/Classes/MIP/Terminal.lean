@@ -42,7 +42,7 @@ open scoped ENNReal
 /-- Check the claimed constraint value, correcting the assignment value at each of the three
 literal addresses selected by the raw decoder. -/
 noncomputable def checkTerminal (x : Succinct3CNFInstance) (p precision : ℕ)
-    (r z : List ℕ) (claim : ℕ) : WordOracleComp Unit Bool :=
+    (r z : List ℕ) (claim : ℕ) : FunctionOracleComp Unit Bool :=
   verifyConstraint p x.clauseBits x.code.1 r z x.signWires claim fun j =>
     correctPoint p x.labelBits precision ((x.addressWires j).map fun w => z.getD w 0)
 

@@ -160,7 +160,9 @@ theorems), together with any realizing theorem's `Profile` and companion complet
   `Cslib.Crypto.Protocols.UC.NIZKState.acceptsProof`,
   `Cslib.Crypto.Protocols.UC.NIZKState.verdict`,
   `Cslib.Crypto.Protocols.UC.NIZKState.Settled`,
-  `Cslib.Crypto.Protocols.UC.NIZKState.Inv`: views, verification rules, and invariant.
+  `Cslib.Crypto.Protocols.UC.NIZKState.Inv`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.VerifyEntryOK`: views, verification rules, invariant,
+  and handle-indexed verification soundness tracking.
 * `Cslib.Crypto.Protocols.UC.fnizkOnInput`, `Cslib.Crypto.Protocols.UC.fnizkOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.fnizk`: deterministic transitions and ideal functionality.
 * `Cslib.Crypto.Protocols.UC.nizkInputPort`, `Cslib.Crypto.Protocols.UC.nizkPartyPort`,
@@ -172,6 +174,11 @@ theorems), together with any realizing theorem's `Profile` and companion complet
 * `Cslib.Crypto.Protocols.UC.NIZKState.inv_init`,
   `Cslib.Crypto.Protocols.UC.NIZKState.Inv.onInput`,
   `Cslib.Crypto.Protocols.UC.NIZKState.Inv.onBackdoor`: invariant preservation.
+* `Cslib.Crypto.Protocols.UC.fnizkOnInput_secParam`,
+  `Cslib.Crypto.Protocols.UC.fnizkOnBackdoor_secParam`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.VerifyEntryOK.onInput`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.VerifyEntryOK.onBackdoor`: security-parameter capture
+  and verify-entry soundness preservation across party inputs and backdoor queries.
 * `Cslib.Crypto.Protocols.UC.NIZKState.verdict_of_accepted`,
   `Cslib.Crypto.Protocols.UC.NIZKState.Inv.verdict_of_settled`,
   `Cslib.Crypto.Protocols.UC.NIZKState.settled_onBackdoor`,
@@ -832,6 +839,135 @@ theorem NIZKState.settled_verify_onBackdoor {n : ℕ} (R : ℕ → List Bool →
         | pending _ _ =>
           dsimp only
           rw [List.getElem?_set_ne hEq, he]
+
+/-! ### Security-parameter capture and verify-entry soundness tracking -/
+
+/-- `fnizkOnInput` never changes the captured security parameter. -/
+theorem fnizkOnInput_secParam {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
+    (stmtBound witBound proofBound : ℕ → ℕ) (j : Fin (n + 1)) (x : NIZKInput)
+    (s : NIZKState n) :
+    (fnizkOnInput R stmtBound witBound proofBound j x s).2.secParam = s.secParam := by
+  cases x with
+  | prove _ _ | verify _ _ =>
+    dsimp only [fnizkOnInput]
+    split_ifs <;> rfl
+  | pollProof h =>
+    dsimp only [fnizkOnInput]
+    cases s.proveEntries[h]? with
+    | none => rfl
+    | some e =>
+      dsimp only
+      split_ifs <;> [cases e.phase <;> rfl; rfl]
+  | pollVerify h =>
+    dsimp only [fnizkOnInput]
+    cases s.verifyEntries[h]? with
+    | none => rfl
+    | some e =>
+      dsimp only
+      split_ifs <;> [cases e.phase <;> rfl; rfl]
+
+/-- `fnizkOnBackdoor` never changes the captured security parameter. -/
+theorem fnizkOnBackdoor_secParam {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
+    (witBound proofBound : ℕ → ℕ) (q : NIZKBackQ) (s : NIZKState n) :
+    (fnizkOnBackdoor R witBound proofBound q s).2.secParam = s.secParam := by
+  cases q with
+  | poll => rfl
+  | deliverProof h _ =>
+    dsimp only [fnizkOnBackdoor]
+    cases s.proveEntries[h]? with
+    | none => rfl
+    | some e =>
+      dsimp only
+      cases e.phase <;> [dsimp only; rfl]
+      split_ifs <;> rfl
+  | deliverVerify h _ =>
+    dsimp only [fnizkOnBackdoor]
+    cases s.verifyEntries[h]? with
+    | none => rfl
+    | some e =>
+      dsimp only
+      cases e.phase <;> rfl
+
+/-- Soundness tracking for the verification entry at handle `h`: it is owned by `i₀` and is
+either still pending on statement `stmt`, settled as rejected, or settled as accepted together
+with a `witBound`-bounded `R`-witness for `stmt` at security parameter `κ`. -/
+@[expose] def NIZKState.VerifyEntryOK {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
+    (witBound : ℕ → ℕ) (κ : ℕ) (i₀ : Fin (n + 1)) (h : ℕ) (stmt : List Bool)
+    (s : NIZKState n) : Prop :=
+  ∃ e, s.verifyEntries[h]? = some e ∧ e.owner = i₀ ∧
+    match e.phase with
+    | .pending stmt' _ => stmt' = stmt
+    | .settled true => ∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true
+    | .settled false => True
+
+/-- `NIZKState.VerifyEntryOK` is preserved by every party input. -/
+theorem NIZKState.VerifyEntryOK.onInput {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
+    {stmtBound witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ}
+    {stmt : List Bool} {s : NIZKState n} (hs : s.VerifyEntryOK R witBound κ i₀ h stmt)
+    (j : Fin (n + 1)) (x : NIZKInput) :
+    (fnizkOnInput R stmtBound witBound proofBound j x s).2.VerifyEntryOK
+      R witBound κ i₀ h stmt := by
+  rcases hs with ⟨e, he, hown, hph⟩
+  refine ⟨e, ?_, hown, hph⟩
+  cases x <;> dsimp only [fnizkOnInput]
+  · split_ifs <;> exact he
+  · cases s.proveEntries[‹_›]? with
+    | none => exact he
+    | some ep =>
+      dsimp only
+      split_ifs <;> [cases ep.phase <;> exact he; exact he]
+  · split_ifs
+    · rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp he).1]
+      exact he
+    · exact he
+  · cases s.verifyEntries[‹_›]? with
+    | none => exact he
+    | some ev =>
+      dsimp only
+      split_ifs <;> [cases ev.phase <;> exact he; exact he]
+
+/-- `NIZKState.VerifyEntryOK` is preserved by every backdoor query from an invariant state at
+security parameter `κ`; settling the tracked entry as accepted extracts the witness. -/
+theorem NIZKState.VerifyEntryOK.onBackdoor {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
+    {witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ} {stmt : List Bool}
+    {s : NIZKState n} (hInv : s.Inv R witBound) (hsec : s.secParam = κ)
+    (hs : s.VerifyEntryOK R witBound κ i₀ h stmt) (q : NIZKBackQ) :
+    (fnizkOnBackdoor R witBound proofBound q s).2.VerifyEntryOK R witBound κ i₀ h stmt := by
+  rcases hs with ⟨e, he, hown, hph⟩
+  cases q with
+  | poll => exact ⟨e, he, hown, hph⟩
+  | deliverProof h' _ =>
+    cases hpe : s.proveEntries[h']? with
+    | none =>
+      simp only [fnizkOnBackdoor, hpe]
+      exact ⟨e, he, hown, hph⟩
+    | some ep =>
+      cases hpe2 : ep.phase <;> simp only [fnizkOnBackdoor, hpe, hpe2] <;> (try split_ifs) <;>
+        exact ⟨e, he, hown, hph⟩
+  | deliverVerify h' wit? =>
+    by_cases heq : h' = h
+    · subst heq
+      dsimp only [fnizkOnBackdoor]
+      rw [he]
+      dsimp only
+      cases hpe : e.phase with
+      | settled _ => exact ⟨e, he, hown, hpe ▸ hph⟩
+      | pending stmt' pf' =>
+        refine ⟨{ e with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 },
+          by rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp he).1], hown, ?_⟩
+        cases hv : (s.verdict R witBound stmt' pf' wit?).1
+        · trivial
+        · rw [← (by simpa [hpe] using hph : stmt' = stmt), ← hsec]
+          exact hInv.extractable_of_verdict_true hv
+    · cases hve : s.verifyEntries[h']? with
+      | none =>
+        simp only [fnizkOnBackdoor, hve]
+        exact ⟨e, he, hown, hph⟩
+      | some e' =>
+        cases hve2 : e'.phase <;> simp only [fnizkOnBackdoor, hve, hve2] <;>
+          first
+          | exact ⟨e, he, hown, hph⟩
+          | exact ⟨e, by rw [List.getElem?_set_ne heq, he], hown, hph⟩
 
 /-! ### Prover-identity independence and equivariance -/
 

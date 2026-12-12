@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineExpUniversalSim
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -15,21 +16,12 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalVeri
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
 import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 import CslibFrontier.Tactic.NatLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
@@ -60,9 +52,9 @@ RAM simulation.
 
 ## Main definitions
 
-* `Cslib.Complexity.FineExpLazyDiagonal.certLen`,
-  `Cslib.Complexity.FineExpLazyDiagonal.budget`,
-  `Cslib.Complexity.FineExpLazyDiagonal.horizon`: parameters of the fine exponential lazy diagonal.
+* `Cslib.Complexity.FineExpLazyDiagonal.horizon`: interval horizon of the fine exponential lazy
+  diagonal (the certificate length `Cslib.Complexity.FineExpLazyDiagonal.certLen` and step budget
+  `Cslib.Complexity.FineExpLazyDiagonal.budget` live in `FineExpUniversalSim`).
 * `Cslib.Complexity.fineExpLazyDiagonal`: the explicit separating language.
 
 ## Main results
@@ -95,19 +87,6 @@ namespace Cslib.Complexity
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Filter
 
 namespace FineExpLazyDiagonal
-
-/-- Certificate length on words of length `m`: `2 ^ (m - e * Nat.size (m + 1))`, which is
-`Θ(2 ^ m / (m + 1) ^ e)` and an exact power of two so it can be constructed in unary in time
-`O(2 ^ (m - 1))`. -/
-@[expose] def certLen (e m : ℕ) : ℕ :=
-  2 ^ (m - e * Nat.size (m + 1))
-
-/-- Step budget on input `y` (independent of the certificate `v`): when `|v| = certLen e |y|`, this
-equals `((encProd encBits encBits (y, v)).length + 1) * (Nat.size (|y| + 1) + 1)`, which
-eventually dominates every linear multiple of the pair length while remaining computable in
-polynomial time in `|y|` alone. -/
-@[expose] def budget (e : ℕ) (y _ : List Bool) : ℕ :=
-  (2 * y.length + 2 + certLen e y.length) * (Nat.size (y.length + 1) + 1)
 
 /-- Horizon of the interval starting at length `P`: `2 ^ (P + c)`. -/
 @[expose] def horizon (c P : ℕ) : ℕ :=
@@ -207,40 +186,6 @@ private theorem size_le_two_pow_iff (m r : ℕ) :
   have hpos : 0 < 2 ^ r := Nat.two_pow_pos r
   omega
 
-/-- The unary exponent `m - e * Nat.size (m + 1)` is polynomial-time from a bit string of length
-`m` (or `m - 1`). -/
-private theorem computableInPolyTime_certExp (e shift : ℕ) :
-    ComputableInPolyTime
-      (fun x : List Bool => (x.length + shift) - e * Nat.size (x.length + shift + 1))
-      encBits encUnary := by
-  have hlen : ComputableInPolyTime (fun x : List Bool => x.length + shift) encBits encUnary := by
-    fun_prop
-  have hsz : ComputableInPolyTime (fun x : List Bool => Nat.size (x.length + shift + 1))
-      encBits encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  fun_prop
-
-/-- The binary step budget `budget e y _` is polynomial-time in `y` alone. -/
-private theorem computableInPolyTime_budgetOfY (e : ℕ) :
-    ComputableInPolyTime (fun y : List Bool => budget e y []) encBits encNat := by
-  have hexp : ComputableInPolyTime (fun y : List Bool => y.length - e * Nat.size (y.length + 1))
-      encBits encUnary := by
-    simpa only [Nat.add_zero] using computableInPolyTime_certExp e 0
-  have hcert : ComputableInPolyTime (fun y : List Bool => certLen e y.length) encBits encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hexp
-  have hlin : ComputableInPolyTime (fun y : List Bool => 2 * y.length + 2) encBits encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hsz0 : ComputableInPolyTime (fun y : List Bool => Nat.size (y.length + 1))
-      encBits encUnary :=
-    ComputableInPolyTime.binary_size.comp
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have hsz : ComputableInPolyTime (fun y : List Bool => Nat.size (y.length + 1) + 1)
-      encBits encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  unfold budget
-  exact ComputableInPolyTime.binary_mul'
-    (ComputableInPolyTime.binary_add' hlin hcert) hsz
-
 /-- Horizon comparison `Nat.size (|x| + shift) ≤ 2 ^ (2 * |undelimit x| + 1 + c)` is polynomial-time
 in `x` alone, without ever materializing the exponential horizon in unary. -/
 private theorem computableInPolyTime_horizonTest (c shift : ℕ) :
@@ -262,100 +207,7 @@ private theorem computableInPolyTime_horizonTest (c shift : ℕ) :
     exact decide_eq_decide.mpr
       (size_le_two_pow_iff (x.length + shift) (2 * (undelimit x).length + 1 + c))
 
-/-- For `e ≥ 1`, `(n + 1 - e * Nat.size (n + 2) + 1) * certLen e (n + 1) ≤ 2 * 2 ^ n`. -/
-private theorem certExp_mul_certLen_le {e : ℕ} (he : 1 ≤ e) (n : ℕ) :
-    ((n + 1) - e * Nat.size (n + 2) + 1) * certLen e (n + 1) ≤ 2 * 2 ^ n := by
-  unfold certLen
-  rw [show n + 1 + 1 = n + 2 from rfl]
-  by_cases h : e * Nat.size (n + 2) ≤ n + 1
-  · have h1 : (n + 1) - e * Nat.size (n + 2) + 1 ≤ n + 2 := by omega
-    have := Nat.lt_size_self (n + 2)
-    have : Nat.size (n + 2) ≤ e * Nat.size (n + 2) := Nat.le_mul_of_pos_left _ he
-    nat_log
-  · have h0 : (n + 1) - e * Nat.size (n + 2) = 0 := by omega
-    rw [h0]
-    simp only [zero_add, pow_zero, mul_one]
-    have := Nat.one_le_two_pow (n := n)
-    omega
-
-/-- For `e ≥ d`, `(n + 2) ^ d * certLen e (n + 1) ≤ (n + 2) ^ d + 2 * 2 ^ n`. -/
-private theorem pow_mul_certLen_le {e d : ℕ} (hed : d ≤ e) (n : ℕ) :
-    (n + 2) ^ d * certLen e (n + 1) ≤ (n + 2) ^ d + 2 * 2 ^ n := by
-  unfold certLen
-  rw [show n + 1 + 1 = n + 2 from rfl]
-  by_cases h : e * Nat.size (n + 2) ≤ n + 1
-  · have : Nat.size (n + 2) * d ≤ e * Nat.size (n + 2) := by
-      rw [mul_comm]
-      exact Nat.mul_le_mul_right _ hed
-    have := Nat.lt_size_self (n + 2)
-    have h3 : (n + 2) ^ d * 2 ^ ((n + 1) - e * Nat.size (n + 2)) ≤ 2 * 2 ^ n := by nat_log
-    omega
-  · have h0 : (n + 1) - e * Nat.size (n + 2) = 0 := by omega
-    rw [h0, pow_zero, mul_one]
-    exact Nat.le_add_right _ _
-
-/-- Pure arithmetic kernel bounding the `O(t log t)` universal simulation cost. -/
-private theorem fineAccepts_arith (ce cO N A B D dlen Mlen Nl Bl Y E : ℕ)
-    (hDlen : dlen ≤ ce * D) (hM : Mlen ≤ 1) (hNl : Nl ≤ 3 * N) (hBl : Bl ≤ Y)
-    (hYpos : 1 ≤ Y)
-    (hE : E ≤ cO * (N + A + (N + (N + (2 * N + B))) +
-      ((2 * dlen + 1 + (2 * Nl + 1 + Bl)) + (dlen + Mlen + 2) ^ 6 * Y) + 1)) :
-    (N + A + (N + (N + (2 * N + B))) +
-      ((2 * dlen + 1 + (2 * Nl + 1 + Bl)) + (dlen + Mlen + 2) ^ 6 * Y)) + E + 1 ≤
-      (34 * (cO + 1) * (ce + 3) ^ 6 + 64) * (N + A + B + (D + 1) ^ 6 * Y + 1) := by
-  set W := N + A + B + (D + 1) ^ 6 * Y
-  have hDM : (dlen + Mlen + 2) ^ 6 ≤ (ce + 3) ^ 6 * (D + 1) ^ 6 := by
-    rw [← mul_pow]
-    refine Nat.pow_le_pow_left ?_ 6
-    have h1 : ce * D ≤ ce * (D + 1) := Nat.mul_le_mul_left _ (Nat.le_succ D)
-    have h2 : 3 ≤ 3 * (D + 1) := by omega
-    have : (ce + 3) * (D + 1) = ce * (D + 1) + 3 * (D + 1) := by ring
-    omega
-  have hUterm : (dlen + Mlen + 2) ^ 6 * Y ≤ (ce + 3) ^ 6 * ((D + 1) ^ 6 * Y) := by
-    rw [← mul_assoc]
-    exact Nat.mul_le_mul_right Y hDM
-  have hBl' : Bl ≤ (D + 1) ^ 6 * Y :=
-    hBl.trans (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)))
-  have hDle : dlen ≤ ce * ((D + 1) ^ 6 * Y) := by
-    have hD6 : D ≤ (D + 1) ^ 6 := (Nat.le_succ D).trans (Nat.le_self_pow (by decide) _)
-    exact hDlen.trans (Nat.mul_le_mul_left ce (hD6.trans (Nat.le_mul_of_pos_right _ hYpos)))
-  have hCore : N + A + (N + (N + (2 * N + B))) +
-      ((2 * dlen + 1 + (2 * Nl + 1 + Bl)) + (dlen + Mlen + 2) ^ 6 * Y) ≤
-      (18 + 2 * ce + (ce + 3) ^ 6) * (W + 1) := by
-    have hce1 : ce * ((D + 1) ^ 6 * Y) ≤ ce * (W + 1) := Nat.mul_le_mul_left ce (by omega)
-    have hce6 : (ce + 3) ^ 6 * ((D + 1) ^ 6 * Y) ≤ (ce + 3) ^ 6 * (W + 1) :=
-      Nat.mul_le_mul_left _ (by omega)
-    have heq : (18 + 2 * ce + (ce + 3) ^ 6) * (W + 1) =
-        18 * (W + 1) + 2 * (ce * (W + 1)) + (ce + 3) ^ 6 * (W + 1) := by ring
-    omega
-  have hce_le : 18 + 2 * ce + (ce + 3) ^ 6 ≤ 21 * (ce + 3) ^ 6 := by
-    have h1 : 1 ≤ (ce + 3) ^ 6 := Nat.one_le_pow _ _ (by omega)
-    have h2 : ce ≤ (ce + 3) ^ 6 := (by omega : ce ≤ ce + 3).trans (Nat.le_self_pow (by decide) _)
-    omega
-  have hCore2 : N + A + (N + (N + (2 * N + B))) +
-      ((2 * dlen + 1 + (2 * Nl + 1 + Bl)) + (dlen + Mlen + 2) ^ 6 * Y) ≤
-      21 * (ce + 3) ^ 6 * (W + 1) :=
-    hCore.trans (Nat.mul_le_mul_right _ hce_le)
-  have hE2 : E ≤ cO * (21 * (ce + 3) ^ 6 * (W + 1) + 1) :=
-    hE.trans (Nat.mul_le_mul_left cO (by omega))
-  set U := (ce + 3) ^ 6 * (W + 1)
-  have hCore3 : N + A + (N + (N + (2 * N + B))) +
-      ((2 * dlen + 1 + (2 * Nl + 1 + Bl)) + (dlen + Mlen + 2) ^ 6 * Y) ≤ 21 * U := by
-    rwa [show 21 * (ce + 3) ^ 6 * (W + 1) = 21 * U by dsimp only [U]; ring] at hCore2
-  have h1 : cO ≤ cO * (W + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos W)
-  have h2 : 1 ≤ (ce + 3) ^ 6 := Nat.one_le_pow _ _ (by omega)
-  have h3 : cO * (21 * (ce + 3) ^ 6 * (W + 1) + 1) = 21 * (cO * U) + cO := by
-    dsimp only [U]; ring
-  have h4 : (34 * (cO + 1) * (ce + 3) ^ 6 + 64) * (W + 1) =
-      34 * (cO * U) + 34 * U + 64 * (W + 1) := by dsimp only [U]; ring
-  have h5 : cO * (W + 1) ≤ cO * U := by
-    dsimp only [U]
-    rw [← mul_assoc, mul_comm cO ((ce + 3) ^ 6), mul_assoc]
-    exact Nat.le_mul_of_pos_left _ h2
-  omega
-
--- Compose through the named decoder and windowed simulator without unfolding them during `omega`.
-attribute [local irreducible] ComputableInO Universal.decodeDesc Universal.eDesc in
+attribute [local irreducible] ComputableInO in
 /-- **Fast `lazyAccepts` simulation** via the `O(t log t)` windowed universal machine: on input
 `(code, y, v)`, the simulation runs in time `O(|enc| + (|code| + 1)^dd + (|y| + 1)^db +
 ((|code| + 1)^ed + 1)^6 * (budget e y v + 1) * (log₂ (budget e y v + 1) + 1))`, with no quadratic
@@ -374,88 +226,19 @@ private theorem exists_computableInO_fineAccepts :
           (q.2.1.length + 1) ^ db +
           ((q.1.length + 1) ^ ed + 1) ^ 6 *
             ((budget e q.2.1 q.2.2 + 1) * (Nat.log 2 (budget e q.2.1 q.2.2 + 1) + 1))) := by
-  obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
-  obtain ⟨ce, hce⟩ := hdec.2
+  obtain ⟨dd, ed, hwin⟩ := exists_computableInO_windowedLazyAccepts
   refine ⟨dd, ed, fun e => ?_⟩
-  obtain ⟨db, _, hbud⟩ := (computableInPolyTime_budgetOfY e).exists_degree
-  refine ⟨db, ?_⟩
-  set enc := Diagonal.encLazyAcceptsInput
-  have hdesc := hdec.inO.comp (ComputableInO.fst encBits (encProd encBits encBits))
-  have hword : ComputableInO (fun q : List Bool × List Bool × List Bool => delimit q.2.1 ++ q.2.2)
-      enc encBits (fun q => (enc q).length) (fun q => (enc q).length) :=
-    (ComputableInO.snd encBits (encProd encBits encBits)).of_enc_eq fun _ => rfl
-  have hsym := Universal.computableInO_map_eBit.comp hword
-  have hy : ComputableInO (fun q : List Bool × List Bool × List Bool => q.2.1) enc encBits
-      (fun q => 2 * (enc q).length) (fun q => 2 * (enc q).length) := by
-    have h1 := (ComputableInO.fst encBits encBits).comp
-      (ComputableInO.snd encBits (encProd encBits encBits))
-    refine h1.mono 2 (fun q => ?_) (fun q => ?_)
-    all_goals
-      have hle := length_le_encProd_right encBits (encProd encBits encBits) q
-      dsimp only [Function.comp_apply, enc, Diagonal.encLazyAcceptsInput] at hle ⊢
-      omega
-  have hclock : ComputableInO (fun q : List Bool × List Bool × List Bool => budget e q.2.1 q.2.2)
-      enc encNat
-      (fun q => 2 * (enc q).length + (q.2.1.length + 1) ^ db)
-      (fun q => 2 * (enc q).length + (q.2.1.length + 1) ^ db) :=
-    (hbud.inO.comp hy).of_enc_eq fun _ => rfl
-  have hpre := hdesc.prod (hsym.prod hclock)
-  have hU := computableInO_universal_nlogn.comp hpre
-  have hv := Diagonal.computableInO_verdict_linear.comp hU
-  have hnot := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
-    (fun b : Bool => !b)).inO_one.comp hv
-  obtain ⟨cO, hcO⟩ := hU.length_le
-  refine (hnot.mono (34 * (cO + 1) * (ce + 3) ^ 6 + 64) (fun q => ?_) (fun q => ?_)).of_enc_eq
-    fun _ => rfl
+  obtain ⟨db, hacc⟩ := hwin e
+  have hfst := ComputableInO.fst encBits (encProd encBits encBits)
+  have hsnd := ComputableInO.snd encBits (encProd encBits encBits)
+  have hmap := (hfst.prod ((ComputableInO.fst encBits encBits).comp_linear hsnd)).prod hsnd
+  refine ⟨db, ((hacc.comp hmap).mono 6 (fun q => ?_) (fun q => ?_)).of_enc_eq fun _ => rfl⟩
   all_goals
-    have hDlen : descLen (decodeDesc q.1) ≤ ce * (q.1.length + 1) ^ ed := by
-      simpa only [descLen, encBits_apply] using hce q.1
-    have hM : listMax id ((delimit q.2.1 ++ q.2.2).map eBit) ≤ 1 := by
-      refine listMax_le fun a ha => ?_
-      obtain ⟨b, -, rfl⟩ := List.mem_map.mp ha
-      cases b <;> decide
-    have hWle : (delimit q.2.1 ++ q.2.2).length ≤ (enc q).length := by
-      simpa only [enc, Diagonal.encLazyAcceptsInput, encProd_apply, encBits_apply] using
-        length_le_encProd_right encBits (encProd encBits encBits) q
-    have hNl : ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length ≤
-        3 * (enc q).length := by
-      have := length_encList_map_eBit_le (delimit q.2.1 ++ q.2.2); omega
-    have hBl : (encNat (budget e q.2.1 q.2.2)).length ≤
-        (budget e q.2.1 q.2.2 + 1) * (Nat.log 2 (budget e q.2.1 q.2.2 + 1) + 1) :=
-      (length_encNat_le_self _).trans
-        ((Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
-    have heIn_eq :
-        (eIn (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, budget e q.2.1 q.2.2)).length =
-        2 * descLen (decodeDesc q.1) + 1 +
-          (2 * ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length + 1 +
-            (encNat (budget e q.2.1 q.2.2)).length) := by
-      simp only [eIn, length_encProd, descLen]
-    have hO := hcO q
-    simp only [Function.comp_apply, encBits_apply, encBool_apply, List.length_singleton] at hO ⊢
-    dsimp only [enc, Diagonal.encLazyAcceptsInput] at hO hWle hNl ⊢
-    rw [heIn_eq] at hO ⊢
-    have hE : (eOut (universal (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit,
-        budget e q.2.1 q.2.2))).length ≤
-        cO * ((encProd encBits (encProd encBits encBits) q).length + (q.1.length + 1) ^ dd +
-          ((encProd encBits (encProd encBits encBits) q).length +
-            ((encProd encBits (encProd encBits encBits) q).length +
-              (2 * (encProd encBits (encProd encBits encBits) q).length +
-                (q.2.1.length + 1) ^ db))) +
-          ((2 * descLen (decodeDesc q.1) + 1 +
-              (2 * ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length + 1 +
-                (encNat (budget e q.2.1 q.2.2)).length)) +
-            (descLen (decodeDesc q.1) + listMax id ((delimit q.2.1 ++ q.2.2).map eBit) + 2) ^ 6 *
-              ((budget e q.2.1 q.2.2 + 1) * (Nat.log 2 (budget e q.2.1 q.2.2 + 1) + 1))) + 1) :=
-      hO.trans (Nat.mul_le_mul_left cO (by omega))
-    have hArith := fineAccepts_arith ce cO (encProd encBits (encProd encBits encBits) q).length
-      ((q.1.length + 1) ^ dd) ((q.2.1.length + 1) ^ db) ((q.1.length + 1) ^ ed)
-      (descLen (decodeDesc q.1)) (listMax id ((delimit q.2.1 ++ q.2.2).map eBit))
-      ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length
-      (encNat (budget e q.2.1 q.2.2)).length
-      ((budget e q.2.1 q.2.2 + 1) * (Nat.log 2 (budget e q.2.1 q.2.2 + 1) + 1))
-      (eOut (universal (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit,
-        budget e q.2.1 q.2.2))).length
-      hDlen hM hNl hBl (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) hE
+    have hlen : (encWindowedInput ((q.1, q.2.1), q.2)).length ≤
+        2 * (Diagonal.encLazyAcceptsInput q).length := by
+      change (encWindowedInput ((q.1, q.2.1), (q.2.1, q.2.2))).length ≤ _
+      enc_len [encWindowedInput, Diagonal.encLazyAcceptsInput]
+    dsimp only [Function.comp_apply, budget, Diagonal.encLazyAcceptsInput] at *
     omega
 
 /-- Capped step budget polynomial in `((code, y), u)` (and equal to `budget e y _` when
@@ -627,22 +410,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
     rw [certLen]
     nat_log
   -- 1. Certificate length in unary in time `O(2 ^ n)`
-  have hExp := computableInPolyTime_certExp e 1
-  obtain ⟨Te, Se, hTe, hSe, hExpO⟩ := hExp.exists_computableInO
-  obtain ⟨CTe, hCTe⟩ := PolyBounded.exists_le_mul_two_pow hTe
-  obtain ⟨CSe, hCSe⟩ := PolyBounded.exists_le_mul_two_pow hSe
-  have hℓ : ComputableInO (fun x : List Bool => certLen e (x.length + 1)) encBits encUnary
-      (fun x => (CTe + 2) * 2 ^ x.length) (fun x => (CSe + 2) * 2 ^ x.length) := by
-    refine ((ComputableInO.unary_two_pow.comp hExpO).mono_le (fun x => ?_) (fun x => ?_)).of_enc_eq
-      fun _ => rfl
-    · have h1 := hCTe x
-      have h2 := certExp_mul_certLen_le (by omega : 1 ≤ e) x.length
-      simp only [encBits_apply] at h1 ⊢
-      unfold certLen at h2
-      rw [show x.length + 1 + 1 = x.length + 2 from rfl] at h2 ⊢
-      have : (CTe + 2) * 2 ^ x.length = CTe * 2 ^ x.length + 2 * 2 ^ x.length := by ring
-      omega
-    · simpa only [encBits_apply, add_mul, certLen] using Nat.add_le_add (hCSe x) (hcert_le x.length)
+  obtain ⟨CT, CS, hℓ⟩ := exists_computableInO_certLen (e := e) (by omega) 1
   -- 2. The three tests run in `O(|enc p| + (|p.1| + 1) ^ dt)` (no unary horizon!)
   obtain ⟨d1, _, hd1⟩ := (computableInPolyTime_horizonTest c 1).exists_degree
   have hh2 : ComputableInPolyTime (fun x : List Bool =>
@@ -694,8 +462,8 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
   obtain ⟨Cdb, hCdb⟩ := PolynomiallyBounded.exists_le_mul_two_pow
     (p := fun n => (n + 2) ^ db) (by fun_prop)
   obtain ⟨Csim, hCsim⟩ := PolynomiallyBounded.exists_le_mul_two_pow
-    (p := fun n => (n + 2) ^ (6 * ed + 3)) (by fun_prop)
-  set Ctotal := 2 + (CTe + 2) + 4 * (6 + Cdt) + (10 + Cdd + Cdb + 2560 * Csim + 5120)
+    (p := fun n => (n + 3) ^ (6 * ed + 3)) (by fun_prop)
+  set Ctotal := 2 + CT + 4 * (6 + Cdt) + (10 + Cdd + Cdb + 2560 * Csim + 5120)
   refine setOf_exists_mem_NTIME hℓ hV (C := Ctotal) fun x v hv => ?_
   set n := x.length with hn
   set V := certLen e (n + 1) with hVdef
@@ -726,53 +494,18 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
       (hCdd _).trans (Nat.mul_le_mul_left _ (hsh.trans ((Nat.le_succ n).trans hn2n)))
     have h3 : ((x ++ [false]).length + 1) ^ db ≤ Cdb * 2 ^ n := by
       simpa only [List.length_append, List.length_singleton, ← hn] using hCdb n
-    have hD6 : (((undelimit (undelimit x)).length + 1) ^ ed + 1) ^ 6 ≤ 64 * (n + 2) ^ (6 * ed) := by
-      have hL : (undelimit (undelimit x)).length + 1 ≤ n + 2 := by omega
-      have hDed : ((undelimit (undelimit x)).length + 1) ^ ed + 1 ≤ 2 * (n + 2) ^ ed := by
-        have hpow := Nat.pow_le_pow_left hL ed
-        have hpos : 1 ≤ (n + 2) ^ ed := Nat.one_le_pow _ _ (by omega)
-        omega
-      calc (((undelimit (undelimit x)).length + 1) ^ ed + 1) ^ 6
-          ≤ (2 * (n + 2) ^ ed) ^ 6 := Nat.pow_le_pow_left hDed 6
-        _ = 64 * (n + 2) ^ (6 * ed) := by rw [mul_pow, ← pow_mul, mul_comm ed 6]; norm_num
-    have hbud_le : budget e (x ++ [false]) v + 1 ≤ 8 * (n + 2) ^ 2 * V := by
-      have hV1 : 1 ≤ V := Nat.one_le_two_pow
-      have hsz : Nat.size (n + 2) + 1 ≤ 2 * (n + 2) := by
-        have : Nat.size (n + 2) ≤ n + 2 := Nat.size_le.2 Nat.lt_two_pow_self
-        omega
-      have hlin : 2 * (n + 1) + 2 + V ≤ 3 * (n + 2) * V := by
-        have h3 : 2 * (n + 1) + 2 ≤ 2 * (n + 2) * V := by
-          calc 2 * (n + 1) + 2 ≤ 2 * (n + 2) := by omega
-            _ ≤ 2 * (n + 2) * V := Nat.le_mul_of_pos_right _ hV1
-        have h4 : V ≤ (n + 2) * V := Nat.le_mul_of_pos_left V (by omega)
-        have : 3 * (n + 2) * V = 2 * (n + 2) * V + (n + 2) * V := by ring
-        omega
-      simp only [budget, List.length_append, List.length_singleton, ← hn, ← hVdef]
-      rw [show n + 1 + 1 = n + 2 from rfl]
-      have hprod : (2 * (n + 1) + 2 + V) * (Nat.size (n + 2) + 1) ≤
-          (3 * (n + 2) * V) * (2 * (n + 2)) := Nat.mul_le_mul hlin hsz
-      have hpos : 1 ≤ (n + 2) ^ 2 * V := Nat.mul_pos (Nat.pow_pos (by omega)) hV1
-      have : 8 * (n + 2) ^ 2 * V = (3 * (n + 2) * V) * (2 * (n + 2)) + 2 * ((n + 2) ^ 2 * V) := by
-        ring
-      omega
-    have hlog_le : Nat.log 2 (budget e (x ++ [false]) v + 1) + 1 ≤ 5 * (n + 2) := by
-      have hpow8 : 8 * (n + 2) ^ 2 * V ≤ 2 ^ (3 * n + 8) := by nat_log
-      have : Nat.log 2 (budget e (x ++ [false]) v + 1) < 5 * (n + 2) := by nat_log
-      omega
     have hmain : (((undelimit (undelimit x)).length + 1) ^ ed + 1) ^ 6 *
         ((budget e (x ++ [false]) v + 1) * (Nat.log 2 (budget e (x ++ [false]) v + 1) + 1)) ≤
         (2560 * Csim + 5120) * 2 ^ n := by
-      have hprod := Nat.mul_le_mul hD6 (Nat.mul_le_mul hbud_le hlog_le)
-      have hrw : 64 * (n + 2) ^ (6 * ed) * (8 * (n + 2) ^ 2 * V * (5 * (n + 2))) =
-          2560 * ((n + 2) ^ (6 * ed + 3) * V) := by
-        rw [show 6 * ed + 3 = 6 * ed + 2 + 1 by omega, pow_succ, pow_add]
-        ring
-      have hmulV := pow_mul_certLen_le (e := e) (d := 6 * ed + 3) (by omega) n
-      have hpow_le := hCsim n
-      calc _ ≤ 2560 * ((n + 2) ^ (6 * ed + 3) * V) := by rwa [← hrw]
-        _ ≤ 2560 * ((n + 2) ^ (6 * ed + 3) + 2 * 2 ^ n) := Nat.mul_le_mul_left 2560 hmulV
-        _ ≤ 2560 * (Csim * 2 ^ n + 2 * 2 ^ n) := Nat.mul_le_mul_left 2560 (by omega)
-        _ = (2560 * Csim + 5120) * 2 ^ n := by ring
+      have h1 := windowedSim_mainTerm_le (e := e) (ed := ed)
+        (codeLen := (undelimit (undelimit x)).length) (y := x ++ [false]) (v := v) (by omega) <| by
+          simp only [List.length_append, List.length_singleton, ← hn]
+          omega
+      have h2 := hCsim n
+      simp only [List.length_append, List.length_singleton, ← hn] at h1
+      rw [show n + 1 + 2 = n + 3 by omega, pow_succ' 2 n] at h1
+      have : (2560 * Csim + 5120) * 2 ^ n = 2560 * (Csim * 2 ^ n + 2 * 2 ^ n) := by ring
+      omega
     have heq : (10 + Cdd + Cdb + 2560 * Csim + 5120) * 2 ^ n =
         10 * 2 ^ n + Cdd * 2 ^ n + Cdb * 2 ^ n + (2560 * Csim + 5120) * 2 ^ n := by ring
     omega

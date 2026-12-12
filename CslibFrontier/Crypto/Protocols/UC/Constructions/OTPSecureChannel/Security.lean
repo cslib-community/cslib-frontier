@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Invariant
 public import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 
 /-!
@@ -519,7 +517,9 @@ private theorem padInv_keep (q : (Fin 2 × SmtInput) ⊕ PadRealQ) {s : PadSimSt
     rw [hst]
     exact hinv
 
-private theorem padIdealMachine_init :
+/-- Library infrastructure (no cited result): the ideal machine starts from the initial simulator
+state and the empty `fsmt` state. -/
+theorem padIdealMachine_init :
     (padIdealMachine P P.ctGen κ C).init.eval =
       PMF.pure (PadSimState.initial κ C, ({ secParam := κ } : SmtState)) := by
   change ProbComp.eval ((pure ({ secParam := κ } : SmtState) : ProbComp SmtState) >>= fun sP =>
@@ -635,6 +635,21 @@ theorem padProtocol_realizes (P : PadScheme) (p : Polynomial ℕ)
         (eval_exec_pad_eq P C Z κ z)).trans (Game.advantage_self _))⟩
   exact h.emulatesWithin.emulates fun _ _ => negligible_zero
 
+/-- Library infrastructure (no cited result): pointwise call budget of the ideal `(fke, fauth)`
+subroutine family, `qKey` for session `0` (`fke`) and `0` for session `1` (`fauth`). -/
+theorem padSubProtocols_isBounded (P : PadScheme) {κ qKey : ℕ}
+    (hkey : (P.keyGen κ).IsQueryBounded qKey) (C : Finset (Fin 2)) (j : Fin 2) :
+    (padSubProtocols P j κ C).IsBounded (if j = 0 then qKey else 0) := by
+  fin_cases j
+  · refine ⟨?_, fun q _ => by rcases q with ⟨i, _⟩ | q <;> exact OracleComp.IsCostBounded.pure _ _⟩
+    by_cases hC : C = ∅
+    · simp only [padSubProtocols, padSubFuncs, IdealFunctionality.toProtocol, fke, hC, ↓reduceIte]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hkey
+    · simp only [padSubProtocols, padSubFuncs, IdealFunctionality.toProtocol, fke, hC, ↓reduceIte]
+      exact OracleComp.IsCostBounded.pure _ _
+  · exact ⟨OracleComp.IsCostBounded.pure _ _,
+      fun q _ => by rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ _⟩
+
 /-- Modular `(fke, fauth)` UC composition step for `padProtocol`: replacing both `fke` (session `0`)
 and `fauth` (session `1`) by any call-bounded protocols `π 0` realizing `fke` and `π 1` realizing
 `fauth` yields a protocol realizing `fsmt`. -/
@@ -646,21 +661,10 @@ theorem padProtocol_realizes_compose (P : PadScheme) {NQ NR : Fin 2 → Type}
     (hct : ∀ κ, (P.ctGen κ).IsQueryBounded (pCt.eval κ))
     (hReal : ∀ j, Realizes (π j) (padSubFuncs P j)) :
     Realizes (composeHetFamily (padProtocol P) π) (fsmt P.msgDom) := by
-  have hF : ∀ j, (padSubFuncs P j).toProtocol.PolyBounded
-      (if j = 0 then pKey else 0) := by
-    intro j
-    fin_cases j
-    · intro κ C
-      refine ⟨?_, fun q s => ?_⟩
-      · by_cases hC : C = ∅
-        · simp only [padSubFuncs, IdealFunctionality.toProtocol, fke, hC, ↓reduceIte]
-          exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hkey κ)
-        · simp only [padSubFuncs, IdealFunctionality.toProtocol, fke, hC, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ _
-      · rcases q with ⟨i, _⟩ | q <;> exact OracleComp.IsCostBounded.pure _ _
-    · intro κ C
-      exact ⟨OracleComp.IsCostBounded.pure _ _,
-        fun q s => by rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ _⟩
+  have hF : ∀ j, (padSubFuncs P j).toProtocol.PolyBounded (if j = 0 then pKey else 0) :=
+    fun j κ C => by
+      simpa only [apply_ite (Polynomial.eval κ), Polynomial.eval_zero] using
+        padSubProtocols_isBounded P (hkey κ) C j
   exact Realizes.composeHetFamily_trans (padProtocol_polyBounded P) hπ hF hReal
     (padProtocol_realizes P pCt hct)
 

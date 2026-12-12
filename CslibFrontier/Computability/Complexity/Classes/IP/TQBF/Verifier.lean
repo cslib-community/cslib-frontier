@@ -224,19 +224,19 @@ def opNext (a : StepData) (word : List Bool) (z : ℕ) : VState :=
     evalCoeffListMod a.modulus z (replyOf a word)⟩ :: a.below, true⟩
 
 /-- The reply to the message of a step, of which `D + 1` rows are read. -/
-noncomputable def ask (a : StepData) : WordOracleComp Unit (List Bool) :=
+noncomputable def ask (a : StepData) : FunctionOracleComp Unit (List Bool) :=
   List.take (replyLimit a.modulus a.degree) <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), message a)
 
 /-- The continuation of a step on an operator after the reply `word`. -/
 noncomputable def opCont (o : ArithQBF.Operator) (a : StepData) (word : List Bool) :
-    WordOracleComp Unit VState :=
+    FunctionOracleComp Unit VState :=
   if opCheck o a word then
     (fun z => opNext a word z) <$> ProbOracleComp.sample (sampleMod a.modulus)
   else pure (reject a)
 
 /-- A step on a token of kind `k`. -/
-noncomputable def stepAt : ArithQBF.Kind → StepData → WordOracleComp Unit VState
+noncomputable def stepAt : ArithQBF.Kind → StepData → FunctionOracleComp Unit VState
   | .var, a => pure ⟨a.tokens.tail, a.below,
       decide (lookupPt a.top.point a.head.2 % a.modulus = a.top.value % a.modulus)⟩
   | .top, a => pure ⟨a.tokens.tail, a.below, decide (1 % a.modulus = a.top.value % a.modulus)⟩
@@ -261,7 +261,7 @@ noncomputable def stepAt : ArithQBF.Kind → StepData → WordOracleComp Unit VS
 
 /-- **One step of the machine**: while every check passed and tokens remain, process the next
 token; otherwise stay put. -/
-noncomputable def step (I : LoopInput) (st : VState) : WordOracleComp Unit VState :=
+noncomputable def step (I : LoopInput) (st : VState) : FunctionOracleComp Unit VState :=
   if st.passed && !st.tokens.isEmpty then stepAt (st.tokens.headD (.top, 0)).1 ⟨I, st⟩ else pure st
 
 /-- The input of the machine started at a claim: the parameters and tokens of the machine, and the
@@ -283,7 +283,7 @@ one. -/
 def ClaimInput.init (J : ClaimInput) : VState := ⟨J.input.tokens, [J.claim], true⟩
 
 /-- **The machine started at a claim** runs one step per token from `J.init`. -/
-noncomputable def loopFrom (J : ClaimInput) : WordOracleComp Unit VState :=
+noncomputable def loopFrom (J : ClaimInput) : FunctionOracleComp Unit VState :=
   OracleComp.iterate J.input.tokens.length (step J.input) J.init
 
 /-- The claim that the formula has value `1` at the origin. -/
@@ -291,7 +291,7 @@ def originClaim (I : LoopInput) : Claim := ⟨I.xs.map fun x => (x, 0), 1⟩
 
 /-- **The machine** is the machine started at the claim that the formula has value `1` at the
 origin. -/
-noncomputable def loop (I : LoopInput) : WordOracleComp Unit VState :=
+noncomputable def loop (I : LoopInput) : FunctionOracleComp Unit VState :=
   loopFrom ⟨I, originClaim I⟩
 
 /-! ### The step in polynomial time -/
@@ -542,7 +542,7 @@ def loopInput (ψ : QBF ℕ) : LoopInput where
 
 /-- **The verifier**: reject a formula with a free variable, and otherwise run the machine on the
 arithmetization and accept when every check passed. -/
-noncomputable def verifier (ψ : QBF ℕ) : WordOracleComp Unit Bool :=
+noncomputable def verifier (ψ : QBF ℕ) : FunctionOracleComp Unit Bool :=
   if decide ψ.Closed then VState.passed <$> loop (loopInput ψ) else pure false
 
 /-- By Bertrand's postulate, the modulus is a prime above the bound. -/

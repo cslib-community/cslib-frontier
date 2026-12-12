@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.RealizePPT
@@ -17,7 +19,7 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete Boundary Attacks and Refutations for SIS and Ajtai Hashing
 
 Provides concrete `Game` wrappers (`sisFixedGame`, `sisConcreteGame`, `ajtaiWordCollisionGame`),
-explicit boundary attacks (`qBasisFixedSolver`, `qBasisSolver`, `compressingAjtaiCollider`),
+computable boundary attacks (`qBasisFixedSolver`, `qBasisSolver`, `compressingAjtaiCollider`),
 and unconditional lower bounds (`succProbability = 1`) refuting `Game.SuccWithin` (for arbitrary
 admissible `(Within, ε)` and security parameter `κ`) and asymptotic `SIS`:
 
@@ -26,9 +28,12 @@ admissible `(Within, ε)` and security parameter `κ`) and asymptotic `SIS`:
   `sisFixedGame` and family `sisConcreteGame`, is uniform strict PPT when `P.m` and `P.q` are
   computable in polynomial time (`isPPT_qBasisSolver`), and refutes asymptotic `SIS P` whenever
   `0 < P.m κ ∧ P.q κ ≤ P.β κ` holds infinitely often (`not_sis_of_q_le_beta`).
-* **Compressing pigeonhole regime (`q ^ n < 2 ^ m`)**: by the pigeonhole principle on
-  `{0, 1}^m → ℤ_q^n`, `compressingAjtaiCollider` succeeds in `ajtaiWordCollisionGame` with
-  probability `1`, refuting any `Game.SuccWithin` bound `< 1` admitting it.
+* **Compressing pigeonhole regime (`q ^ n < 2 ^ m`)**: `compressingAjtaiCollider` performs a
+  computable brute-force search over all `2 ^ P.m κ` length-`P.m κ` bitstrings (`BitString.enumList`
+  and `collidingPairList?`). By the pigeonhole principle on `{0, 1}^m → ℤ_q^n`, it succeeds in
+  `ajtaiWordCollisionGame` with probability `1`, refuting `Game.SuccWithin` for any `(Within, ε)`
+  admitting this exponential-time search (such as unbounded adversaries) with `ε κ r < 1`. It is
+  not claimed to be polynomial time.
 
 ## Main definitions
 
@@ -37,8 +42,8 @@ admissible `(Within, ε)` and security parameter `κ`) and asymptotic `SIS`:
   family Ajtai word collisions.
 * `Cslib.Crypto.qBasisVec`, `Cslib.Crypto.qBasisFixedSolver`, `Cslib.Crypto.qBasisSolver`:
   deterministic `q · e₀` SIS solver for the `q ≤ β` regime.
-* `Cslib.Crypto.compressingAjtaiCollider`: pigeonhole collision finder for compressing Ajtai
-  parameters (`q ^ n < 2 ^ m`).
+* `Cslib.Crypto.compressingAjtaiCollider`: computable exponential-time brute-force collision finder
+  for compressing Ajtai parameters (`q ^ n < 2 ^ m`).
 
 ## Main results
 
@@ -125,16 +130,15 @@ theorem exists_compressing_ajtaiWordCollision {q n m : ℕ} [NeZero q]
     rw [hbin v₁, hbin v₂]
     exact heq
 
-/-- Pigeonhole collision finder for `ajtaiWordHash`: whenever `q ^ n < 2 ^ m` at `x.secParam`,
-returns two distinct length-`m` bitstrings colliding under `ajtaiHash x.matrix`. -/
-@[expose] noncomputable def compressingAjtaiCollider (P : SISParams) :
+/-- Computable brute-force collision finder for `ajtaiWordHash`: enumerates all
+`2 ^ (P.m x.secParam)` bitstrings of length `P.m x.secParam` (`BitString.enumList`) and returns the
+first colliding pair under `ajtaiWordHash P x` via `collidingPairList?`, or `([], [])` if none
+exists. This is an exponential-time search and is not claimed to be polynomial time. -/
+@[expose] def compressingAjtaiCollider (P : SISParams) :
     CollisionFinderFor P.Input :=
   fun _ x =>
     pure <|
-      if h : P.q x.secParam ^ P.n x.secParam < 2 ^ P.m x.secParam then
-        Classical.choose (exists_compressing_ajtaiWordCollision x.matrix h)
-      else
-        ([], [])
+      (collidingPairList? (ajtaiWordHash P x) (BitString.enumList (P.m x.secParam))).getD ([], [])
 
 end GamesAndSolvers
 
@@ -245,8 +249,8 @@ end QLeBeta
 
 section CompressingAjtai
 
-/-- Whenever `P.q κ ^ P.n κ < 2 ^ P.m κ`, `compressingAjtaiCollider P` finds a valid length-`P.m κ`
-word collision in `ajtaiWordCollisionGame P` with probability `1`. -/
+/-- Whenever `P.q κ ^ P.n κ < 2 ^ P.m κ`, the brute-force collider `compressingAjtaiCollider P`
+finds a valid length-`P.m κ` word collision in `ajtaiWordCollisionGame P` with probability `1`. -/
 theorem succProbability_ajtaiWordCollisionGame_compressing (P : SISParams) (κ : ℕ)
     (hqn : P.q κ ^ P.n κ < 2 ^ P.m κ) :
     Game.succProbability (ajtaiWordCollisionGame P (compressingAjtaiCollider P) κ) = 1 := by
@@ -255,17 +259,24 @@ theorem succProbability_ajtaiWordCollisionGame_compressing (P : SISParams) (κ :
     ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
   refine Game.succProbability_bind_eq_of_support _ fun A _ =>
     Game.succProbability_eq_one_iff.mpr ?_
-  have hspec := Classical.choose_spec (exists_compressing_ajtaiWordCollision A hqn)
+  obtain ⟨⟨w₁, w₂⟩, hw₁, hw₂, hne, hhash⟩ := exists_compressing_ajtaiWordCollision A hqn
+  have hsome :
+      (collidingPairList? (ajtaiWordHash P ⟨κ, A⟩) (BitString.enumList (P.m κ))).isSome :=
+    isSome_collidingPairList?_iff.mpr
+      ⟨w₁, BitString.mem_enumList.mpr hw₁, w₂, BitString.mem_enumList.mpr hw₂, hne, hhash⟩
+  obtain ⟨⟨a, b⟩, hab⟩ := Option.isSome_iff_exists.mp hsome
+  obtain ⟨ha, hb, hab_ne, hab_hash⟩ := collidingPairList?_eq_some hab
   have hcol : isCollisionFor (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam) κ
-      ⟨κ, A⟩ (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).1
-      (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).2 = true := by
+      ⟨κ, A⟩ a b = true := by
     rw [isCollisionFor_eq_true_iff]
-    exact ⟨beq_iff_eq.mpr hspec.1, beq_iff_eq.mpr hspec.2.1, hspec.2.2.1, hspec.2.2.2⟩
-  simp [hqn, hcol]
+    exact ⟨beq_iff_eq.mpr (BitString.mem_enumList.mp ha),
+      beq_iff_eq.mpr (BitString.mem_enumList.mp hb), hab_ne, hab_hash⟩
+  simp [hab, hcol]
 
-/-- Unconditional compressing pigeonhole refutation for `ajtaiWordCollisionGame`: whenever
-`P.q κ ^ P.n κ < 2 ^ P.m κ`, any `(Within, ε)` admitting `compressingAjtaiCollider P` at `(κ, r)`
-with `ε κ r < 1` refutes `Game.SuccWithin`. -/
+/-- Brute-force compressing pigeonhole refutation for `ajtaiWordCollisionGame`: whenever
+`P.q κ ^ P.n κ < 2 ^ P.m κ`, any `(Within, ε)` admitting the exponential-time search
+`compressingAjtaiCollider P` at `(κ, r)` (for instance, unbounded adversaries) with `ε κ r < 1`
+refutes `Game.SuccWithin`. -/
 theorem not_ajtaiWordCollision_succWithin_of_compressing (P : SISParams) {Resource : Type*}
     {Within : ℕ → Resource → CollisionFinderFor P.Input → Prop} {ε : ℕ → Resource → ℝ≥0}
     (κ : ℕ) (r : Resource) (hqn : P.q κ ^ P.n κ < 2 ^ P.m κ)

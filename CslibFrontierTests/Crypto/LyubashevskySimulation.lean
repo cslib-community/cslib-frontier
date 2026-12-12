@@ -542,7 +542,7 @@ private theorem accepting (S : Matrix (Fin 8) (Fin 1) ℤ)
   · have hc : (Int.cast ∘ lyubashevskyChallenge (fun _ : Fin 1 => false) :
         Fin 1 → ZMod 17) = 0 := by funext i; rfl
     simp [hc]
-  · constructor
+  · refine ⟨by decide, ?_, ?_⟩
     · rw [public_response S hS, mem_intBox]
       intro i
       split_ifs

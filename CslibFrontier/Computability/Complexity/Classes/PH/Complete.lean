@@ -32,8 +32,7 @@ At higher levels, `SigmaPHard k`, `SigmaPComplete k`, `PiPHard k`, `PiPComplete 
 [Arora and Barak, Claim 5.7 and Chapter 5, Exercise 4][AroraBarak07]:
 
 * Any `PH`-complete language lies in some level `Σₖ`, and reducing every `PH` problem to it pulls
-  `PH` into `Σₖ` (`Cslib.Complexity.PHComplete.exists_forall_PH_eq_SigmaP`). In particular, a
-  `PH`-hard language in `P` forces `PH = P` (`Cslib.Complexity.PHHard.PH_eq_P_of_mem_P`).
+  `PH` into `Σₖ` (`Cslib.Complexity.PHComplete.exists_forall_PH_eq_SigmaP`).
 * Conversely, if `PH = Σₖ`, any `Σₖ`-complete language is `PH`-complete
   (`Cslib.Complexity.SigmaPComplete.phComplete_of_forall_PH_eq_SigmaP`). The level-`k` universal
   machine language `Cslib.Complexity.TMSigmaSAT` (`Cslib.Complexity.TMSigmaSAT.sigmaPComplete` in
@@ -56,9 +55,7 @@ At higher levels, `SigmaPHard k`, `SigmaPComplete k`, `PiPHard k`, `PiPComplete 
   `Cslib.Complexity.NPComplete.compl_notMem_NP`: the complement of an NP-complete language is not
   in `NP` unless `NP = coNP` [Goldreich, Proposition 2.34][Goldreich2008].
 * `Cslib.Complexity.PHHard.PH_eq_SigmaP_of_mem_SigmaP`,
-  `Cslib.Complexity.PHHard.PH_eq_P_of_mem_P`,
   `Cslib.Complexity.PHComplete.exists_forall_PH_eq_SigmaP`,
-  `Cslib.Complexity.PHComplete.exists_one_le_forall_PH_eq_SigmaP`,
   `Cslib.Complexity.PHComplete.exists_PiP_encBits_eq_SigmaP`: Claim 5.7 (`PH`-completeness collapses
   `PH`).
 * `Cslib.Complexity.SigmaPComplete.phComplete_of_forall_PH_eq_SigmaP`,
@@ -142,13 +139,6 @@ theorem PHHard.PH_eq_SigmaP_of_mem_SigmaP {k : ℕ} (hB : PHHard encB B) (hk : B
     (enc : α ↪ List Bool) : PH enc = SigmaP k enc :=
   Set.Subset.antisymm (fun A hA => (hB enc A hA).mem_SigmaP hk) (SigmaP_subset_PH k)
 
-/-- **Arora–Barak Claim 5.7 (`P` special case):** if a `PH`-hard problem lies in `P`, then
-`PH = P` for every instance encoding. -/
-theorem PHHard.PH_eq_P_of_mem_P (hB : PHHard encB B) (hP : B ∈ P encB) (enc : α ↪ List Bool) :
-    PH enc = P enc := by
-  rw [← SigmaP_zero] at hP ⊢
-  exact PHHard.PH_eq_SigmaP_of_mem_SigmaP hB hP enc
-
 /-- **Arora–Barak Claim 5.7 (forward direction):** if `B` is `PH`-complete, then the polynomial
 hierarchy collapses to some level `Σₖ` at every instance encoding. -/
 theorem PHComplete.exists_forall_PH_eq_SigmaP (hB : PHComplete encB B) :
@@ -156,20 +146,15 @@ theorem PHComplete.exists_forall_PH_eq_SigmaP (hB : PHComplete encB B) :
   obtain ⟨k, hk⟩ := mem_PH.mp hB.1
   exact ⟨k, fun enc => PHHard.PH_eq_SigmaP_of_mem_SigmaP hB.2 hk enc⟩
 
-/-- **Arora–Barak Claim 5.7 (positive-level form):** if `B` is `PH`-complete, then the polynomial
-hierarchy collapses to some level `Σₖ` with `1 ≤ k` at every instance encoding. -/
-theorem PHComplete.exists_one_le_forall_PH_eq_SigmaP (hB : PHComplete encB B) :
-    ∃ k, 1 ≤ k ∧ ∀ {α : Type} (enc : α ↪ List Bool), PH enc = SigmaP k enc := by
-  obtain ⟨k, hk⟩ := hB.exists_forall_PH_eq_SigmaP
-  refine ⟨max k 1, le_max_right k 1, fun enc => Set.Subset.antisymm ?_ (SigmaP_subset_PH _)⟩
-  exact (hk enc).subset.trans (SigmaP_mono (le_max_left k 1))
-
 /-- **Arora–Barak Claim 5.7 (`Πₖ = Σₖ` form):** if `B` is `PH`-complete, then
 `PiP k encBits = SigmaP k encBits` for some `k ≥ 1`. -/
 theorem PHComplete.exists_PiP_encBits_eq_SigmaP (hB : PHComplete encB B) :
     ∃ k, 1 ≤ k ∧ PiP k encBits = SigmaP k encBits := by
-  obtain ⟨k, hk1, hk⟩ := hB.exists_one_le_forall_PH_eq_SigmaP
-  exact ⟨k, hk1, (forall_PH_eq_SigmaP_iff_PiP_encBits_eq_SigmaP hk1).mp hk⟩
+  obtain ⟨k, hk⟩ := hB.exists_forall_PH_eq_SigmaP
+  refine ⟨max k 1, le_max_right k 1,
+    (forall_PH_eq_SigmaP_iff_PiP_encBits_eq_SigmaP (le_max_right k 1)).mp fun enc =>
+      Set.Subset.antisymm ((hk enc).subset.trans (SigmaP_mono (le_max_left k 1)))
+        (SigmaP_subset_PH _)⟩
 
 /-- **Converse of Claim 5.7 for any `Σₖ`-complete problem:** if `PH = Σₖ` at every encoding, then
 every `Σₖ`-complete problem is `PH`-complete. -/

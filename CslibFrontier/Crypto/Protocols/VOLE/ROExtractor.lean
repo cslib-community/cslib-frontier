@@ -99,9 +99,9 @@ verify-gated handler soundness-transfer interface.
 * Bounded conditional step toward #7068 (#4987): models a single-repetition flat `2 ^ d`-leaf
   `leaf_hash::shake` commitment taking `VOLEITHSoundnessError` (`ε_rel`) as a hypothesis;
   multi-tree BAVC (`T_open`, grinding bits), full `VOLEHash`/`ZKHash` reductions (#4987),
-  ideal-cipher AES-CTR extraction, and machine-checked PPT/`TimeM` runtime certificates remain open
-  under #7068. All reductions are explicit `ProbComp`/`ProbOracleComp` programs with query-cost
-  bounds, not Word-RAM or Turing-machine time bounds.
+  ideal-cipher AES-CTR extraction, and multi-tape TM / Word-RAM `IsPPT`/`IsOraclePPT` efficiency
+  certificates remain open under #7068. All reductions are explicit `ProbComp`/`ProbOracleComp`
+  programs with query-cost bounds, not Word-RAM or Turing-machine time bounds.
 
 ## References
 

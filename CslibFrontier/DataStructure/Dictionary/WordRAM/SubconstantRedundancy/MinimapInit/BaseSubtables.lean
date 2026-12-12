@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ScanAct
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.Reindex
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
@@ -60,9 +59,10 @@ infrastructure.
   frontier/element-table/return-value invariance for committing a round (`commitRoundStepProg` /
   `commitRoundLoopProg`).
 * `MinimapBaseSubEnv.Valid.mmTabBitOff_le_subTabOff`,
-  `MinimapBaseSubEnv.Valid.subTab_entry_in_tables`, `MinimapBaseSubEnv.bufEndBit_le_writeEnd`,
-  `MinimapBaseSubEnv.writeEndBit_le_endBit`, `MinimapBaseSubEnv.Valid.frontier_writeEnd`,
-  `strided_entry_lt`, `MinimapBaseSubEnv.Valid.elem_entry_lt`,
+  `MinimapBaseSubEnv.Valid.subTab_entry_in_tables`, `MinimapBaseSubEnv.Valid.subTab_entry_lt`,
+  `MinimapBaseSubEnv.bufEndBit_le_writeEnd`, `MinimapBaseSubEnv.writeEndBit_le_endBit`,
+  `MinimapBaseSubEnv.Valid.frontier_writeEnd`, `strided_entry_lt`,
+  `MinimapBaseSubEnv.Valid.elem_entry_lt`,
   `MinimapBaseSubEnv.scheme_entry_lt`, `MinimapBaseSubEnv.Valid.buf_entry_lt`,
   `MinimapBaseSubEnv.act_entry_lt`, `MinimapBaseSubEnv.Valid.slotBits_le_w`,
   `MinimapBaseSubEnv.actEndBit_le_writeEnd`, `MinimapBaseSubEnv.Valid.roundFacts`,
@@ -236,7 +236,8 @@ theorem MinimapBaseSubEnv.Valid.subTab_entry_in_tables {env : MinimapBaseSubEnv}
   rw [Nat.add_mul, Nat.one_mul, Nat.add_mul] at hhi
   exact ⟨by omega, by omega⟩
 
-private theorem MinimapBaseSubEnv.Valid.subTab_entry_lt {env : MinimapBaseSubEnv}
+/-- Subtable bit position `(subIdx, u)` lies strictly below `writeEndBit`. -/
+theorem MinimapBaseSubEnv.Valid.subTab_entry_lt {env : MinimapBaseSubEnv}
     {X fr subIdx u : ℕ} (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn)
     (hu : u < env.mm.uLeaf) : env.mm.subTabOff + (subIdx * env.mm.uLeaf + u) *
         env.mm.subEntryBits < env.writeEndBit := by

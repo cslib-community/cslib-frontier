@@ -52,16 +52,18 @@ generation are out of scope here (tracked in #5684).
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.evalCommit`: evaluate a degree-`≤ t`
   group-commitment vector `C : Fin (t + 1) → G` at `x : F`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commitPoly`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commit`: coefficient-wise commitments to a
-  polynomial or Shamir sharing `(r, a₀)`.
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commit`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commitVecOfC0`: coefficient-wise
+  commitments and Lagrange-interpolated commitments from `C₀` and `t` shares.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.verifyShare`: Feldman share verification
   predicate `s • g = evalCommit C (params.point i)`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.verifyShare_commit`: honest completeness.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.evalCommit_eq_sum_eval_basis_smul`:
-  Lagrange interpolation of `evalCommit C x` in `G` from any `t + 1 ≤ J.card` parties.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.evalCommit_eq_sum_eval_basis_smul`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commitVecOfC0_eq_commit`:
+  Lagrange interpolation of `evalCommit C x` and commitment vectors in `G`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.reconstruct_smul_eq_commit_zero_of_verified`:
   any authorized verified coalition reconstructs `a` with `a • g = C 0`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.existsUnique_poly_of_verified`,
@@ -290,6 +292,44 @@ theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
     _ = ∑ j ∈ J₀,
           (Lagrange.basis J₀ params.point j).coeff m.val • evalCommit C (params.point j) := by
         refine sum_congr rfl fun j _ => by simp only [evalCommit, smul_sum]
+
+/-- Interpolated Feldman commitment vector determined by constant-term commitment `C₀ : G`
+together with `t` party shares `σT : T → F` on `T` (`T.card = params.threshold`). -/
+@[expose] noncomputable def commitVecOfC0 [DecidableEq Party]
+    (params : Params F Party) (g : G) (T : Finset Party) (C₀ : G) (σT : T → F)
+    (m : Fin (params.threshold + 1)) : G :=
+  (Lagrange.basis (Finset.insertNone T) params.pointOrZero none).coeff m.val • C₀ +
+    ∑ j : T,
+      ((Lagrange.basis (Finset.insertNone T) params.pointOrZero (some j.val)).coeff m.val *
+        σT j) • g
+
+/-- When `C₀ = s • g` and `T.card = params.threshold`, `commitVecOfC0` equals the Feldman
+commitment `commit params g (interpCoeffs params T hT.le s σT) s`. -/
+theorem commitVecOfC0_eq_commit [DecidableEq Party]
+    (params : Params F Party) (g : G) (T : Finset Party) (hT : T.card = params.threshold)
+    (s : F) (σT : T → F) :
+    commitVecOfC0 params g T (s • g) σT =
+      commit params g (interpCoeffs params T hT.le s σT) s := by
+  let r := interpCoeffs params T hT.le s σT
+  let f := Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r)
+  have hdeg : f.degree < ↑(Finset.insertNone T).card := by
+    rw [Finset.card_insertNone, hT]
+    exact Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ s params.threshold r
+  have hf := Lagrange.eq_interpolate
+    (params.pointOrZero_injective.injOn (s := ↑(Finset.insertNone T))) hdeg
+  ext m
+  rw [commit_eq_commitPoly, commitPoly]
+  have hm := congrArg (fun p : _root_.Polynomial F => p.coeff m.val) hf
+  rw [Lagrange.interpolate_apply, _root_.Polynomial.finsetSum_coeff, Finset.sum_insertNone] at hm
+  simp only [_root_.Polynomial.coeff_C_mul, f, Params.pointOrZero_none,
+    Params.pointOrZero_some] at hm
+  rw [← _root_.Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_zero_sharingPolynomial] at hm
+  rw [hm, add_smul, sum_smul, commitVecOfC0, mul_comm s _, mul_smul]
+  refine congrArg (_ + ·) (Finset.sum_bij (fun (j : T) _ => j.val)
+    (fun j _ => j.property) (fun _ _ _ _ h => Subtype.ext h)
+    (fun i hi => ⟨⟨i, hi⟩, Finset.mem_univ _, rfl⟩) (fun j _ => ?_))
+  rw [show _root_.Polynomial.eval (params.point j.val) f = σT j from
+    share_interpCoeffs params T hT.le s σT j, mul_comm (σT j)]
 
 end AddCommMonoid
 

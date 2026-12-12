@@ -215,25 +215,16 @@ def runStrategy {α : Type} :
     return ((c, τ), a)
 
 /-- The result of running a verifier against a prover strategy with result type `α`: the transcript,
-the verifier's output statement (`none` when it rejects) and the prover's result. Its components
-are named by `Execution.transcript`, `Execution.output` and `Execution.result`, which `simp` unfolds
-to the projections. -/
-abbrev Execution (s : Spec) (StmtOut α : Type) : Type := Transcript s × Option StmtOut × α
-
-/-- The transcript of an execution. -/
-@[simp] abbrev Execution.transcript {s : Spec} {StmtOut α : Type} (r : Execution s StmtOut α) :
-    Transcript s :=
-  r.1
-
-/-- The verifier's output statement in an execution, or `none` when it rejects. -/
-@[simp] abbrev Execution.output {s : Spec} {StmtOut α : Type} (r : Execution s StmtOut α) :
-    Option StmtOut :=
-  r.2.1
-
-/-- The prover's result in an execution: for an honest run of a reduction, its output statement and
-witness. -/
-@[simp] abbrev Execution.result {s : Spec} {StmtOut α : Type} (r : Execution s StmtOut α) : α :=
-  r.2.2
+the verifier's output statement (`none` when it rejects) and the prover's result. -/
+@[ext]
+structure Execution (s : Spec) (StmtOut α : Type) : Type where
+  /-- The transcript of an execution. -/
+  transcript : Transcript s
+  /-- The verifier's output statement in an execution, or `none` when it rejects. -/
+  output : Option StmtOut
+  /-- The prover's result in an execution: for an honest run of a reduction, its output statement
+  and witness. -/
+  result : α
 
 /-- Run the verifier's decision on a transcript, answering its queries about the prover's messages
 from the transcript. -/
@@ -252,7 +243,7 @@ def Verifier.execute {s : Spec} {StmtIn StmtOut α : Type} (V : Verifier oV s St
   let st ← liftProver P
   let (τ, a) ← liftProver (runStrategy s V.samplers st)
   let out ← V.output (oP := oP) x τ
-  return (τ, out, a)
+  return { transcript := τ, output := out, result := a }
 
 /-- An honest run of a reduction on `x` with witness `w`. -/
 def Reduction.run {s : Spec} {StmtIn WitIn StmtOut WitOut : Type}

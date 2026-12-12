@@ -353,6 +353,35 @@ def wrappedDeBruijnAffineSlot (clockTail : List Bool) (k : ℕ) (i : Fin 18) : A
     ⟨[false, true],
       wrappedDeBruijnShiftWord clockTail k (List.ofFn fun j => BitString.bitEquiv (c j))⟩
 
+/-- Every encoded query in the wrapped coloring has nonzero slope in a quotient of
+degree at least two. Over an irreducible modulus, each affine query therefore permutes
+the field. -/
+theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero
+    (clockTail modulusTail : List Bool) (k : ℕ) (i : Fin 18) (hwidth : 1 < modulusTail.length) :
+    AdjoinRoot.mk (polyOfBits (modulusTail ++ [true]))
+      (polyOfBits (wrappedDeBruijnAffineSlot clockTail k i).scale) ≠ 0 := by
+  have hmonic := monic_polyOfBits_append_true modulusTail
+  have hdegree := natDegree_polyOfBits_append_true modulusTail
+  have hone : AdjoinRoot.mk (polyOfBits (modulusTail ++ [true])) (polyOfBits [true]) ≠ 0 := by
+    have heq : polyOfBits [true] = 1 := by
+      simpa only [List.replicate_zero, List.nil_append, pow_zero] using
+        polyOfBits_replicate_append_true 0
+    rw [heq]
+    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt hmonic one_ne_zero (by
+      rw [natDegree_one, hdegree]
+      omega)
+  unfold wrappedDeBruijnAffineSlot
+  rcases wrappedDeBruijnQueryIndex.symm i with u | (u | c)
+  · cases u
+    exact hone
+  · cases u
+    exact hone
+  · have heq : polyOfBits [false, true] = Polynomial.X := by
+      simpa only [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append,
+        pow_one] using polyOfBits_replicate_append_true 1
+    rw [heq]
+    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt hmonic X_ne_zero (by rwa [natDegree_X, hdegree])
+
 /-- Decoding an encoded coloring query gives the affine map at that query's index, even
 when the address word exceeds the verifier's modulus width. -/
 theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_address
@@ -448,11 +477,11 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
   let scale : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 1) (Sum.elim (fun _ => 1) (fun _ => AdjoinRoot.root q)) (index.symm i)
   have hroot : AdjoinRoot.root q ≠ 0 := by
-    intro h
-    rw [← AdjoinRoot.mk_X, AdjoinRoot.mk_eq_zero] at h
-    have hle := natDegree_le_of_dvd h X_ne_zero
-    rw [natDegree_X] at hle
-    omega
+    rw [← AdjoinRoot.mk_X]
+    have hmonic := monic_of_ne_zero (Fact.out : Irreducible q).ne_zero
+    exact AdjoinRoot.mk_ne_zero_of_natDegree_lt hmonic X_ne_zero (by
+      rw [natDegree_X]
+      omega)
   have hscale (i : Fin 18) : scale i ≠ 0 := by
     dsimp only [scale]
     rcases index.symm i with _ | (_ | _)

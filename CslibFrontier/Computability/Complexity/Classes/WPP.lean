@@ -22,8 +22,10 @@ target; LWPP restricts that target to depend on input length. We follow
 [Hemaspaandra et al., Definitions 2.4–2.5][HemaspaandraEtAl2018], crediting the original
 [Fenner–Fortnow–Kurtz][FennerFortnowKurtz1994] definitions. Targets use binary integers
 `encIntBin`; the length argument of LWPP uses unary `encUnary`, so an exponentially large
-numeric target is permitted. These are verifier-based counting classes, without a proved
-nondeterministic-machine characterization.
+numeric target is permitted. Both classes are defined via verifier-based `GapP` functions; the
+equivalence of `GapP` with native counting machines is proved in
+`CslibFrontier.Computability.Complexity.Classes.SharpP.GapMachine`
+(`Cslib.Complexity.mem_GapP_iff_exists_machine`).
 
 In addition to the basic containments (`SPP ⊆ LWPP ⊆ WPP`, `UP ⊆ FewP ⊆ LWPP ⊆ WPP`, and
 `WPP ⊆ C=P ∩ coC=P`) and Boolean closures (complement, intersection, union, difference, and

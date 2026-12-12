@@ -35,6 +35,7 @@ namespace Cslib.Complexity.MaxSAT
 
 open Cslib.Logic.PL Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Frontier
   Turing.MultiTapeTM ComputableInPolyTime
+open scoped Cslib.Complexity.MaxSAT
 
 private abbrev literalEncoding := encProd encNat encBool
 private abbrev clauseEncoding := encList literalEncoding
@@ -77,7 +78,7 @@ private theorem clauseCode_polyTime :
     (by polytime)
 
 private theorem scoreCircuit_code (F : Instance) :
-    (scoreCircuit F).code = appendCodes F.1 (F.2.map (clauseCode F.1)) := by
+    (scoreCircuit F).code = appendCodes F.numVars (F.clauses.map (clauseCode F.numVars)) := by
   rw [scoreCircuit, ← appendCodes_code]
   refine congrArg _ (List.ext_getElem (by simp) fun _ _ _ => ?_)
   simp [clauseCode_eq]
@@ -91,26 +92,26 @@ theorem computableInPolyTime_scoreCircuit :
 /-- Native compilation of a threshold query to the complete typed circuit encoding. -/
 theorem computableInPolyTime_thresholdCircuit :
     ComputableInPolyTime
-      (fun ((numVars, clauses), cutoff) =>
-        (⟨numVars, thresholdCircuit (numVars, clauses) cutoff⟩ : Σ n, Circuit signature n 1))
+      (fun q : Query =>
+        (⟨q.inst.numVars, thresholdCircuit q.inst q.cutoff⟩ : Σ n, Circuit signature n 1))
       encQuery (Boolean.encCircuit 1) := by
   have hcode : ComputableInPolyTime
-      (fun p : Query =>
-        compCode p.1.1 (linearThresholdCircuit p.1.2.length p.2).code (scoreCircuit p.1).code)
-      encQuery encCode := by
-    refine computableInPolyTime_compCode (by polytime)
+      (fun q : Query =>
+        compCode q.inst.numVars (linearThresholdCircuit q.inst.clauses.length q.cutoff).code
+          (scoreCircuit q.inst).code) encQuery encCode :=
+    computableInPolyTime_compCode (by polytime)
       (computableInPolyTime_linearThresholdCircuit.comp
-        (g := fun p : Query => (p.1.2.length, p.2)) (by polytime))
-      (computableInPolyTime_scoreCircuit.comp (g := Prod.fst) (by polytime))
-  refine (ComputableInPolyTime.prod (f := fun p : Query => p.1.1) (enc₁ := encUnary)
-    (by polytime) hcode).of_enc_eq fun p => ?_
+        (g := fun q : Query => (q.inst.clauses.length, q.cutoff)) (by polytime))
+      (computableInPolyTime_scoreCircuit.comp (g := Query.inst) (by polytime))
+  refine (ComputableInPolyTime.prod (f := fun q : Query => q.inst.numVars) (enc₁ := encUnary)
+    (by polytime) hcode).of_enc_eq fun q => ?_
   simp [Boolean.encCircuit_apply, compCode_code, thresholdCircuit]
 
-private def compiledFormula (p : Query) : CNF ℕ :=
-  Compiler.toCNF (thresholdCircuit p.1 p.2) interpretation (fun _ b => b)
+private def compiledFormula (q : Query) : CNF ℕ :=
+  Compiler.toCNF (thresholdCircuit q.inst q.cutoff) interpretation (fun _ b => b)
 
-private def countShift (p : Query) : ℕ :=
-  Compiler.freeShift (thresholdCircuit p.1 p.2) interpretation (fun _ b => b)
+private def countShift (q : Query) : ℕ :=
+  Compiler.freeShift (thresholdCircuit q.inst q.cutoff) interpretation (fun _ b => b)
 
 private theorem compiledFormula_polyTime :
     ComputableInPolyTime compiledFormula encQuery encCNF :=
@@ -123,39 +124,39 @@ private theorem countShift_polyTime :
     Boolean.encOp interpretation (fun (_ : Fin 1) b => b)).comp
       computableInPolyTime_thresholdCircuit).of_enc_eq fun _ => rfl
 
-private theorem thresholdCircuit_fanIn (p : Query) :
-    (thresholdCircuit p.1 p.2).FanInAtMost 2 :=
+private theorem thresholdCircuit_fanIn (q : Query) :
+    (thresholdCircuit q.inst q.cutoff).FanInAtMost 2 :=
   Circuit.fanInAtMost_of_arity_le Boolean.arity_le_two _
 
-private theorem compiledFormula_width (p : Query) (cl : Clause ℕ)
-    (hcl : cl ∈ compiledFormula p) : cl.length ≤ 3 :=
+private theorem compiledFormula_width (q : Query) (cl : Clause ℕ)
+    (hcl : cl ∈ compiledFormula q) : cl.length ≤ 3 :=
   Compiler.length_le_of_mem_toCNF interpretation (fun _ b => b)
-    (thresholdCircuit_fanIn p) hcl
+    (thresholdCircuit_fanIn q) hcl
 
-private theorem compiledFormula_density (p : Query) :
-    (compiledFormula p).length ≤ 8 * ((compiledFormula p).numVars + 1) :=
-  Compiler.length_toCNF_le_numVars interpretation (fun _ b => b) (thresholdCircuit_fanIn p)
+private theorem compiledFormula_density (q : Query) :
+    (compiledFormula q).length ≤ 8 * ((compiledFormula q).numVars + 1) :=
+  Compiler.length_toCNF_le_numVars interpretation (fun _ b => b) (thresholdCircuit_fanIn q)
 
-private theorem compiledFormula_vars (p : Query) :
-    (compiledFormula p).numVars ≤ 957 * workSize p.1 + 957 :=
+private theorem compiledFormula_vars (q : Query) :
+    (compiledFormula q).numVars ≤ 957 * workSize q.inst + 957 :=
   (Compiler.numVars_toCNF_le interpretation (fun _ b => b)
-    (thresholdCircuit_fanIn p)).trans (by have := size_thresholdCircuit_le p.1 p.2; omega)
+    (thresholdCircuit_fanIn q)).trans (by have := size_thresholdCircuit_le q.inst q.cutoff; omega)
 
 /-- One native machine computes the exact threshold count in the contraction rate, with an
 explicit structural parameter and polynomial space. Its constants are independent of clause
 width, density, cutoff, and declared unused variables. -/
 theorem exists_thresholdCounter :
     ∃ (count : Query → ℕ) (A e b : ℕ),
-      (∀ p, count p = thresholdCount p.1 p.2) ∧
+      (∀ q, count q = thresholdCount q.inst q.cutoff) ∧
       ComputableInO count encQuery encNat
-        (fun p => 2 ^ (A * (workSize p.1 + 1) / Nat.sqrt (Nat.log 2 (workSize p.1 + 2))) *
-          ((encQuery p).length + 1) ^ e)
-        (fun p => ((encQuery p).length + 1) ^ b) := by
+        (fun q => 2 ^ (A * (workSize q.inst + 1) / Nat.sqrt (Nat.log 2 (workSize q.inst + 2))) *
+          ((encQuery q).length + 1) ^ e)
+        (fun q => ((encQuery q).length + 1) ^ b) := by
   obtain ⟨count, A, e, b, hspec, hinO⟩ :=
     ContractionCounting.exists_shiftedCounter_of_polyTime_toCNF 3 8 957
-      compiledFormula_polyTime countShift_polyTime (fun p => workSize p.1)
+      compiledFormula_polyTime countShift_polyTime (fun q => workSize q.inst)
       compiledFormula_width compiledFormula_density compiledFormula_vars
-  refine ⟨count, A, e, b, fun p => ?_, hinO⟩
+  refine ⟨count, A, e, b, fun q => ?_, hinO⟩
   rw [hspec, countShift, compiledFormula,
     ← Compiler.acceptCount_eq_two_pow_freeShift_mul_modelCount,
     ← Circuit.satCount_eq_acceptCount, satCount_thresholdCircuit]

@@ -906,17 +906,18 @@ theorem topCleanOneMetaProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : B
         · have hs := hcv.topClean_startSwap_spec (by omega) ha1 ht0 ht2 h3
           have hfidx := findTopSwapIdxProg_framedTriple hval hfr hrep hcv h3
           have hu_le := hcv.unresLen_le_bFull.trans hBf_lt.le
+          have hidx_lt := hs.idx_lt
           have hrb := ft_rdBlk_eq hval hfr (by omega : 4 * bp.findTopSwapIdx + 3 < 4 * L.maxBlks)
-            (hrep.unresStack _ hs.1)
+            (hrep.unresStack _ hidx_lt)
           obtain ⟨_, s₁, -, -, hst, -, -, f₁, hw₁, hrep₁, hbmo₁⟩ :=
             (startTopSwapProg_framedTriple hval hwf hfr hrep hcv (by omega : P < L.maxBlks)
-              (hs.2.1.trans hBf_lt)).exists_eq
+              (hs.dst_lt.trans hBf_lt)).exists_eq
           have hst' := hst.frame_mono L.reg_sub_fp.1
           obtain ⟨r, t, -, -, hstep, -, hr, ft, hwt, hrep₂, hbmo₂⟩ :=
-            (topSwapStepOneAtProg_framedTriple hval hw₁ (f₁ ▸ hfr) hrep₁ hs.2.2.2.2.1
+            (topSwapStepOneAtProg_framedTriple hval hw₁ (f₁ ▸ hfr) hrep₁ hs.coreValid
               rfl rfl rfl).exists_eq
           framed_triple [hrep.hdr_unresLen, h3]
-          rw [hs.2.2.2.2.2.2.2.2.2.2]
+          rw [hs.topCleanOne_eq]
           exact ⟨hr, ft.trans f₁, hwt, hrep₂, hbmo₁.trans hbmo₂⟩
         · framed_triple [hrep.hdr_unresLen, h3]
           simpa only [BlockPoolState.topCleanOne, P, hlt2, ha1, ht0, ht2, h3, ↓reduceIte]
@@ -945,16 +946,17 @@ private theorem topClean_start_realize_obligs {w : ℕ} {L : BlockPoolLayout} {b
   dsimp only at *
   have hur : readPacked L.blkBase L.ptrBits L.w s.mem (4 * bp.findTopSwapIdx + 3) =
       bp.unresStack bp.findTopSwapIdx := by
-    simpa only [BlockPoolLayout.rdUnresStack] using hrep.unresStack _ hs.1
+    simpa only [BlockPoolLayout.rdUnresStack] using hrep.unresStack _ hs.idx_lt
   rw [hidx_s, hidx_r, hur]
   have hft := framedTriple_iff_realization.mp (startTopSwapProg_framedTriple hval hm hfr hrep hcv
-    (by omega : bp.bFull - 2 < L.maxBlks) (hs.2.1.trans hBf_lt))
+    (by omega : bp.bFull - 2 < L.maxBlks) (hs.dst_lt.trans hBf_lt))
   have := hcv.unresLen_le_bFull
+  have hidx_lt := hs.idx_lt
   exact ⟨by omega, (by omega : 4 * bp.findTopSwapIdx + 3 < 4 * L.maxBlks).trans hval.hfitBlk,
     ⟨hval, hfr, (by omega : bp.bFull - 2 < L.maxBlks).trans hval.fits_maxBlks,
-      (hs.2.1.trans hBf_lt).trans hval.fits_maxBlks⟩,
+      (hs.dst_lt.trans hBf_lt).trans hval.fits_maxBlks⟩,
     bp.startTopSwap (bp.bFull - 2) (bp.unresStack bp.findTopSwapIdx),
-      hval, hft.2.2.2.2.1 ▸ hfr, hft.2.2.2.2.2.2.1, hs.2.2.2.2.1, rfl, rfl, rfl⟩
+      hval, hft.2.2.2.2.1 ▸ hfr, hft.2.2.2.2.2.2.1, hs.coreValid, rfl, rfl, rfl⟩
 
 private theorem realizesBounded_topCleanActiveBranch :
     RealizesBounded .exact topCleanActiveBranchProg

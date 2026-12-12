@@ -7,44 +7,43 @@ Authors: Anthropic, Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunGood
 public import CslibFrontier.Computability.Circuit.Arithmetic.ClauseSum
-public import Mathlib.LinearAlgebra.Matrix.Defs
-import Mathlib.Tactic.Ring
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Run
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
 import Mathlib.Tactic.DeriveFintype
 
 /-!
-# The certificates of a run as an assignment on a finite domain
+# Run certificates as a finite-domain clause sum
 
-A certificate of a run of a multi-tape automaton (M1's `Tape.Good`) consists of the letters, the
-states, the head places and the tape contents. Here they are one function `g : RunAssignment` on
-the finite domain `RunVar`: a letter for every step, a state for every time, a place for every
-channel and time, and a content for every tape cell. Its one-hot bits, together with the code bits
-of the input, are the bits `RunBit` of a clause sum.
-
-Two families of clauses check a certificate:
-* the weighted clauses `RunStep`, one per step, letter and pair of states, carry the matrix entry
-  of the step (`prod_stepLits`);
-* the forbidding clauses `RunRule`, with weight `0` when they are in force (`RunRule.InForce`),
-  forbid exactly the assignments that are no certificate (`respectsRules_iff_good`,
-  `prod_ruleLits`).
+Encodes matched-run certificates `Tape.Good` as assignments `Tape.RunAssignment` on a finite domain
+`Tape.RunVar` with weighted step clauses (`Tape.RunStep`) and forbidding consistency clauses
+(`Tape.RunRule`), bounds the cardinalities of variables, values, and clauses (`Tape.RunVar.card_le`,
+`Tape.RunStep.card_le`, `Tape.RunRule.card_le`), and proves that at the code of an input the
+domain clause sum equals the automaton value (`Tape.runVal_eq_domainClauseSum`).
 
 ## Main definitions
 
-* `Tape.RunVar`, `Tape.RunVar.Dom`, `Tape.RunAssignment`, `Tape.RunBit`.
-* `Tape.RunStep`, `Tape.RunRule`, `Tape.stepLits`, `Tape.ruleLits`, `Tape.RunRule.InForce`.
-* `Tape.RespectsRules`, `Tape.runLits`, `Tape.runWeights`.
+* `Tape.RunVar`, `Tape.RunVar.Dom`, `Tape.RunAssignment`, `Tape.RunBit`: finite-domain certificate
+  variables and one-hot bits.
+* `Tape.RunStep`, `Tape.RunRule`, `Tape.stepLits`, `Tape.ruleLits`, `Tape.RunRule.InForce`,
+  `Tape.RespectsRules`, `Tape.runLits`, `Tape.runWeights`: step and consistency clauses.
 
 ## Main results
 
-* `Tape.respectsRules_iff_good`, `Tape.prod_stepLits`, `Tape.prod_ruleLits`.
+* `Tape.respectsRules_iff_good`, `Tape.prod_stepLits`, `Tape.prod_ruleLits`: equivalence with
+  `Tape.Good` and clause-product evaluations.
+* `Tape.Ch.card`, `Tape.card_letter_le`, `Tape.RunVar.card_le`, `Tape.card_sigma_dom_le`,
+  `Tape.RunStep.card_le`, `Tape.RunRule.card_le`, `Tape.length_wordOf_ofFn`: cardinality bounds.
+* `Tape.existsUnique_good`, `Tape.runVal_eq_domainClauseSum`: uniqueness of certificates and
+  automaton value as a domain clause sum.
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
-  module `Nc.RunSum`
+  modules `Nc.RunSum`, `Nc.RunCount`, and `Nc.RunVal`
 -/
+
+/-! ## Run certificates as a finite-domain assignment -/
 
 public section
 
@@ -421,3 +420,202 @@ theorem prod_ruleLits [Fintype Γ] [Fintype S] (i e : Q) (x : Fin N × Option Γ
     exact prod_eq_zero (mem_univ r) (by rw [ite_eq_left hl, ite_eq_left hr])
 
 end Cslib.Circuits.Arithmetic.Separation.Tape
+
+end
+
+/-! ## Cardinality bounds on variables and clauses -/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic.Separation.Tape
+
+open Finset
+
+theorem Ch.card (S : Type) [Fintype S] (n : ℕ) :
+    Fintype.card (Ch S (Fin n)) = 2 * Fintype.card S + n := by
+  rw [Fintype.card_congr (chSumEquiv S (Fin n)), Fintype.card_sum, Fintype.card_prod,
+    Fintype.card_bool, Fintype.card_fin]
+  ring
+
+variable {Γ S Q : Type} [Fintype Γ] [Fintype S] [Fintype Q] {n t M B : ℕ}
+
+theorem card_letter_le (hΓ : Fintype.card Γ ≤ B) (hS : Fintype.card S ≤ B) (hn : n ≤ B)
+    (hB : 1 ≤ B) : Fintype.card (Letter S (Fin n) Γ) ≤ 4 * B ^ 2 := by
+  rw [Fintype.card_option, Fintype.card_prod, Ch.card]
+  calc (2 * Fintype.card S + n) * Fintype.card Γ + 1 ≤ (2 * B + B) * B + 1 * 1 := by gcongr
+    _ ≤ (2 * B + B) * B + B * B := by gcongr
+    _ = 4 * B ^ 2 := by ring
+
+theorem RunVar.card_le (hS : Fintype.card S ≤ B) (hn : n ≤ B) (ht : t + 1 ≤ B)
+    (hM : M ≤ B) : Fintype.card (RunVar S n t M) ≤ 6 * B ^ 2 := by
+  have : 1 ≤ B := by omega
+  rw [RunVar.card]
+  calc t + (t + 1) + (2 * Fintype.card S + n) * (t + 1) + Fintype.card S * M
+      ≤ B * 1 + B * 1 + (2 * B + B) * B + B * B := by gcongr <;> omega
+    _ ≤ B * B + B * B + (2 * B + B) * B + B * B := by gcongr
+    _ = 6 * B ^ 2 := by ring
+
+/-- The one-hot bits as a sum of products. -/
+private def RunVar.equivSigma (Γ S Q : Type) (n t M : ℕ) :
+    (Σ d : RunVar S n t M, d.Dom Γ Q) ≃ (Fin t × Letter S (Fin n) Γ) ⊕ (Fin (t + 1) × Q) ⊕
+      ((Ch S (Fin n) × Fin (t + 1)) × Fin M) ⊕ ((S × Fin M) × Option Γ) where
+  toFun
+    | ⟨.letter τ, a⟩ => .inl (τ, a)
+    | ⟨.state τ, q⟩ => .inr (.inl (τ, q))
+    | ⟨.place z τ, m⟩ => .inr (.inr (.inl ((z, τ), m)))
+    | ⟨.content s p, y⟩ => .inr (.inr (.inr ((s, p), y)))
+  invFun
+    | .inl (τ, a) => ⟨.letter τ, a⟩
+    | .inr (.inl (τ, q)) => ⟨.state τ, q⟩
+    | .inr (.inr (.inl ((z, τ), m))) => ⟨.place z τ, m⟩
+    | .inr (.inr (.inr ((s, p), y))) => ⟨.content s p, y⟩
+  left_inv := by rintro ⟨_ | _ | _ | _, _⟩ <;> rfl
+  right_inv := by rintro (⟨_, _⟩ | ⟨_, _⟩ | ⟨⟨_, _⟩, _⟩ | ⟨⟨_, _⟩, _⟩) <;> rfl
+
+theorem card_sigma_dom_le
+    (hΓ : Fintype.card Γ + 1 ≤ B) (hS : Fintype.card S ≤ B) (hQ : Fintype.card Q ≤ B)
+    (hn : n ≤ B) (ht : t + 1 ≤ B) (hM : M ≤ B) :
+    Fintype.card (Σ d : RunVar S n t M, d.Dom Γ Q) ≤ 9 * B ^ 3 := by
+  have hB : 1 ≤ B := by omega
+  have hL := card_letter_le (Γ := Γ) (S := S) (n := n) (by omega) hS hn (by omega)
+  have h : Fintype.card (Σ d : RunVar S n t M, d.Dom Γ Q) =
+      t * Fintype.card (Letter S (Fin n) Γ) + ((t + 1) * Fintype.card Q +
+        (((2 * Fintype.card S + n) * (t + 1)) * M +
+          (Fintype.card S * M) * (Fintype.card Γ + 1))) := by
+    rw [Fintype.card_congr (RunVar.equivSigma Γ S Q n t M)]
+    simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, Fintype.card_option, Ch.card]
+  rw [h]
+  calc _ ≤ B * (4 * B ^ 2) + (B * B * 1 + (((2 * B + B) * B) * B + (B * B) * B)) := by
+        rw [mul_one]
+        gcongr
+        omega
+    _ ≤ B * (4 * B ^ 2) + (B * B * B + (((2 * B + B) * B) * B + (B * B) * B)) := by gcongr
+    _ = 9 * B ^ 3 := by ring
+
+theorem RunStep.card_le (hΓ : Fintype.card Γ + 1 ≤ B) (hS : Fintype.card S ≤ B)
+    (hQ : Fintype.card Q ≤ B) (hn : n ≤ B) (ht : t ≤ B) :
+    Fintype.card (RunStep Γ S Q n t) ≤ 4 * B ^ 5 := by
+  have hL := card_letter_le (Γ := Γ) (S := S) (n := n) (by omega) hS hn (by omega)
+  rw [RunStep.card]
+  calc _ ≤ B * (4 * B ^ 2 * (B * B)) := by gcongr
+    _ = 4 * B ^ 5 := by ring
+
+theorem RunRule.card_le (hΓ : Fintype.card Γ + 1 ≤ B) (hS : Fintype.card S ≤ B) (hn : n ≤ B)
+    (ht : t ≤ B) (hM : M ≤ B) : Fintype.card (RunRule Γ S n t M) ≤ 25 * B ^ 5 := by
+  have hB : 1 ≤ B := by omega
+  have hL := card_letter_le (Γ := Γ) (S := S) (n := n) (by omega) hS hn (by omega)
+  have hΓ' : Fintype.card Γ ≤ B := by omega
+  have h (k : ℕ) (hk : k ≤ 5 := by decide) : B ^ k ≤ B ^ 5 := Nat.pow_le_pow_right hB hk
+  rw [RunRule.card]
+  calc _ ≤ 2 + (2 * B + B) + (2 * B + B) * (B * (B * (4 * B ^ 2))) + B * (B * B) +
+        B * (2 * (B * (B * B))) + B * (2 * (B * B)) + B * (B * (B * B)) + B * B := by gcongr
+    _ = 2 * B ^ 0 + 3 * B ^ 1 + 12 * B ^ 5 + 3 * B ^ 3 + 3 * B ^ 4 + B ^ 2 := by ring
+    _ ≤ 25 * B ^ 5 := by
+      have : B ^ 0 ≤ B ^ 5 ∧ B ^ 1 ≤ B ^ 5 ∧ B ^ 2 ≤ B ^ 5 ∧ B ^ 3 ≤ B ^ 5 ∧ B ^ 4 ≤ B ^ 5 :=
+        ⟨h 0, h 1, h 2, h 3, h 4⟩
+      omega
+
+omit [Fintype Γ] in
+/-- The total length of the words with their separators. -/
+theorem length_wordOf_ofFn (u : Fin n → List Γ) :
+    (wordOf (List.ofFn u)).length = (∑ j, (u j).length) + n := by
+  rw [length_wordOf, List.map_ofFn, List.sum_ofFn, List.length_ofFn]
+  rfl
+
+end Cslib.Circuits.Arithmetic.Separation.Tape
+
+end
+
+/-! ## Automaton value as a domain clause sum -/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic.Separation.Tape
+
+open Finset
+
+variable {F : Type*} [CommRing F] {Γ S Q : Type} [DecidableEq Γ] [DecidableEq S] {n t M N : ℕ}
+
+/-- The assignment of the hidden variables made of letters `o`, states `q`, places `P` and
+contents `c`. -/
+private def RunAssignment.mk (o : Fin t → Letter S (Fin n) Γ) (q : Fin (t + 1) → Q)
+    (P : Ch S (Fin n) → Fin (t + 1) → Fin M) (c : S → Fin M → Option Γ) :
+    RunAssignment Γ S Q n t M
+  | .letter τ => o τ
+  | .state τ => q τ
+  | .place z τ => P z τ
+  | .content s p => c s p
+
+/-- **The certificates of a matched run.** For a matched run `o` with states `q` from `i` to `e`
+there is exactly one certificate with these letters and states, and every certificate comes from
+such a run. -/
+theorem existsUnique_good (i e : Q) (u : Fin n → List Γ) (hM : N + t < M)
+    (hN : (wordOf (List.ofFn u)).length ≤ N) (o : Fin t → Letter S (Fin n) Γ)
+    (q : Fin (t + 1) → Q) :
+    ((Matched (List.ofFn o) u ∧ q 0 = i ∧ q (Fin.last t) = e) →
+      ∃! g : RunAssignment Γ S Q n t M, (g.letter = o ∧ g.state = q) ∧
+        Good i e (code N u) g.letter g.state g.place g.content) ∧
+    ∀ g : RunAssignment Γ S Q n t M, g.letter = o → g.state = q →
+      Good i e (code N u) g.letter g.state g.place g.content →
+        Matched (List.ofFn o) u ∧ q 0 = i ∧ q (Fin.last t) = e := by
+  refine ⟨fun ⟨h, hi, he⟩ => ?_, fun g h1 h2 hg =>
+    h1 ▸ h2 ▸ ⟨hg.matched (by omega), hg.first, hg.last⟩⟩
+  obtain ⟨P, c, hg⟩ := exists_good hM hN h hi he
+  refine existsUnique_of_exists_of_unique ⟨RunAssignment.mk o q P c, ⟨rfl, rfl⟩, hg⟩ ?_
+  rintro g g' ⟨⟨a1, a2⟩, hg⟩ ⟨⟨a1', a2'⟩, hg'⟩
+  have h1 := a1.trans a1'.symm
+  have h2 := a2.trans a2'.symm
+  funext d
+  rcases d with τ | τ | ⟨z, τ⟩ | ⟨s, p⟩
+  · exact congrFun h1 τ
+  · exact congrFun h2 τ
+  · apply Fin.ext
+    change (g.place z τ : ℕ) = g'.place z τ
+    rw [hg.place z τ, hg'.place z τ, hg.place_zero, hg'.place_zero, h1]
+  · change g.content s p = g'.content s p
+    rw [hg.contents s false p, hg'.contents s false p, h1]
+
+open scoped Classical in
+/-- **The value of an automaton is a clause sum**: at the code of the input `u`, the clause sum
+of the run clauses with the matrix entries of `mu` as weights is the value of `mu` on `u`. -/
+theorem runVal_eq_domainClauseSum [Fintype Γ] [Fintype S] [Fintype Q] [DecidableEq Q]
+    (mu : Letter S (Fin n) Γ → Matrix Q Q F) (i e : Q) (u : Fin n → List Γ) (hM : N + t < M)
+    (hN : (wordOf (List.ofFn u)).length ≤ N) :
+    domainClauseSum (runLits (Γ := Γ) (S := S) (n := n) (t := t) (M := M) (N := N) i e)
+      (runWeights mu) (code N u) = runVal mu i e t u := by
+  have hl : domainClauseSum (runLits (Γ := Γ) (S := S) (n := n) (t := t) (M := M) (N := N) i e)
+      (runWeights mu) (code N u) = ∑ g : RunAssignment Γ S Q n t M,
+        if Good i e (code N u) g.letter g.state g.place g.content then
+          ∏ τ, mu (g.letter τ) (g.state τ.castSucc) (g.state τ.succ) else 0 := by
+    unfold domainClauseSum
+    refine sum_congr rfl fun (g : RunAssignment Γ S Q n t M) _ => ?_
+    rw [Fintype.prod_sum_type, ← mul_boole]
+    exact congrArg₂ (· * ·)
+      ((prod_congr rfl fun _ _ => by congr).trans (prod_stepLits mu (code N u) g))
+      ((prod_congr rfl fun _ _ => by congr).trans (prod_ruleLits (F := F) i e (code N u) g))
+  have hr : runVal mu i e t u = ∑ y : (Fin t → Letter S (Fin n) Γ) × (Fin (t + 1) → Q),
+      if Matched (List.ofFn y.1) u ∧ y.2 0 = i ∧ y.2 (Fin.last t) = e then
+        ∏ τ, mu (y.1 τ) (y.2 τ.castSucc) (y.2 τ.succ) else 0 := by
+    unfold runVal
+    rw [Fintype.sum_prod_type]
+    refine sum_congr rfl fun o _ => ?_
+    by_cases ho : Matched (List.ofFn o) u
+    · rw [ite_eq_left ho, List.map_ofFn, Matrix.list_prod_ofFn_apply]
+      exact sum_congr rfl fun _ _ => by simp [ho]
+    · simp [ho]
+  rw [hl, hr, ← sum_filter, ← sum_filter]
+  refine sum_bij (fun g _ => (g.letter, g.state)) ?_ ?_ ?_ fun _ _ => rfl
+  · exact fun g hg => mem_filter.mpr
+      ⟨mem_univ _, (existsUnique_good i e u hM hN _ _).2 g rfl rfl (mem_filter.mp hg).2⟩
+  · intro g hg g' hg' heq
+    obtain ⟨h1, h2⟩ := Prod.mk.inj heq
+    exact ((existsUnique_good i e u hM hN _ _).1
+      ((existsUnique_good i e u hM hN _ _).2 g' rfl rfl (mem_filter.mp hg').2)).unique
+      ⟨⟨h1, h2⟩, (mem_filter.mp hg).2⟩ ⟨⟨rfl, rfl⟩, (mem_filter.mp hg').2⟩
+  · rintro ⟨o, q⟩ hy
+    obtain ⟨g, ⟨⟨h1, h2⟩, hg⟩, -⟩ := (existsUnique_good i e u hM hN o q).1 (mem_filter.mp hy).2
+    exact ⟨g, mem_filter.mpr ⟨mem_univ _, hg⟩, Prod.ext h1 h2⟩
+
+end Cslib.Circuits.Arithmetic.Separation.Tape
+
+end

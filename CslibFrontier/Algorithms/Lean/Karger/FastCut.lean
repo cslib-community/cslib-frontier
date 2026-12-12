@@ -122,7 +122,7 @@ theorem survives_contractLaw {n k target : ℕ} (ht : 2 ≤ target) (htk : targe
     {W₀ : Fin n → Fin n → ℕ} (hmin : 0 < minCut W₀)
     {W : Fin k → Fin k → ℕ} {part : Fin n → Fin k} (hC : IsContractionOf W₀ part W)
     {B : Finset (Fin k)} (hB : IsNonTrivialCut B)
-    (hBmin : cutWeight W₀ (pullbackCut part B) = minCut W₀) :
+    (hBmin : ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀) :
     ((target * (target - 1) : ℕ) : ℝ≥0∞) / ((k * (k - 1) : ℕ) : ℝ≥0∞) ≤
       (contractLaw (⟨k, W⟩, target)).toOuterMeasure
         {G | Survives W₀ (pullbackCut part B) target G} := by
@@ -215,20 +215,19 @@ theorem answerLaw_hit_prob_ge {n k : ℕ} (hk : 2 ≤ k)
     {W₀ : Fin n → Fin n → ℕ} (hmin : 0 < minCut W₀)
     {W : Fin k → Fin k → ℕ} {part : Fin n → Fin k} (hC : IsContractionOf W₀ part W)
     {B : Finset (Fin k)} (hB : IsNonTrivialCut B)
-    (hBmin : cutWeight W₀ (pullbackCut part B) = minCut W₀) :
+    (hBmin : ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀) :
     (2 : ℝ≥0∞) / ((k * (k - 1) : ℕ) : ℝ≥0∞) ≤
-      (answerLaw ⟨k, W⟩).toOuterMeasure {v | v = minCut W₀} := by
+      (answerLaw ⟨k, W⟩).toOuterMeasure {v | (v : ℕ∞) = minCut W₀} := by
   rw [answerLaw_eq, PMF.toOuterMeasure_map_apply]
   have hsurv := survives_contractLaw (target := 2) le_rfl hk hmin hC hB hBmin
   refine hsurv.trans (MeasureTheory.measure_mono fun G hG => ?_)
   obtain ⟨W', part', B', rfl, hC', hpb⟩ := hG
   have hB' : IsNonTrivialCut B' :=
     isNonTrivialCut_of_pullbackCut part' (hpb ▸ isNonTrivialCut_pullbackCut hC.surj hB)
-  have hcut : W' 0 1 = minCut W₀ := by
+  have hcut : (W' 0 1 : ℕ∞) = minCut W₀ := by
     rw [← cutWeight_fin_two hC'.multigraph hB', ← cutWeight_pullbackCut hC', hpb, hBmin]
-  change totalDoubledWeight W' / 2 = minCut W₀
-  rw [totalDoubledWeight_fin_two hC'.multigraph, ← hcut]
-  omega
+  change ((totalDoubledWeight W' / 2 : ℕ) : ℕ∞) = minCut W₀
+  rw [totalDoubledWeight_fin_two hC'.multigraph, Nat.mul_div_right _ (by omega), hcut]
 
 /-- A represented minimum cut is found with probability at least `2 / (d + 30)` when the
 recursive depth is at most `d`. Probability reasoning concerns only the specification law. -/
@@ -237,9 +236,9 @@ theorem fastCutLaw_hit_prob_ge {n : ℕ} {W₀ : Fin n → Fin n → ℕ}
     ∀ d {k : ℕ} {W : Fin k → Fin k → ℕ} {part : Fin n → Fin k},
       2 ≤ k → fastCutDepth k ≤ d → IsContractionOf W₀ part W →
       ∀ B : Finset (Fin k), IsNonTrivialCut B →
-        cutWeight W₀ (pullbackCut part B) = minCut W₀ →
+        ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀ →
         (2 : ℝ≥0∞) / ((d + 30 : ℕ) : ℝ≥0∞) ≤
-          (fastCutLaw k ⟨k, W⟩).toOuterMeasure {v | v = minCut W₀} := by
+          (fastCutLaw k ⟨k, W⟩).toOuterMeasure {v | (v : ℕ∞) = minCut W₀} := by
   intro d
   induction d with
   | zero =>
@@ -257,12 +256,12 @@ theorem fastCutLaw_hit_prob_ge {n : ℕ} {W₀ : Fin n → Fin n → ℕ}
         dsimp only [t]; rw [fastCutDepth_of_ge_seven hk7] at hd; omega
       let branch := (contractLaw (⟨k, W⟩, t)).bind fun child => fastCutLaw t child
       have hbranch : (1 : ℝ≥0∞) / ((d + 30 : ℕ) : ℝ≥0∞) ≤
-          branch.toOuterMeasure {v | v = minCut W₀} := by
+          branch.toOuterMeasure {v | (v : ℕ∞) = minCut W₀} := by
         have hsurv := (half_le_threshold_survival hk7).trans
           (survives_contractLaw ht htk hmin hC hB hBmin)
         have hprod := Probability.PMF.toOuterMeasure_bind_ge_mul_ennreal
           (contractLaw (⟨k, W⟩, t)) (fun child => fastCutLaw t child)
-          {G | Survives W₀ (pullbackCut part B) t G} {v | v = minCut W₀} hsurv
+          {G | Survives W₀ (pullbackCut part B) t G} {v | (v : ℕ∞) = minCut W₀} hsurv
           (s₂ := (2 : ℝ≥0∞) / ((d + 30 : ℕ) : ℝ≥0∞)) fun G _ hG => by
             obtain ⟨W', part', B', rfl, hC', hpb⟩ := hG
             exact ih ht hd' hC' B'
@@ -277,13 +276,15 @@ theorem fastCutLaw_hit_prob_ge {n : ℕ} {W₀ : Fin n → Fin n → ℕ}
         exact minCut_le_of_mem_support_fastCutLaw ht hC' hv
       rw [fastCutLaw_node hk7]
       exact Probability.PMF.two_branch_hit_prob_ge branch (fun _ => branch) min
-        {v | v = minCut W₀} {v | v = minCut W₀} (s := d + 30) (by omega) hbranch
-        (fun a _ (ha : a = minCut W₀) b hb => by
-          change min a b = _; rw [ha, min_eq_left (hge b hb)])
+        {v | (v : ℕ∞) = minCut W₀} {v | (v : ℕ∞) = minCut W₀} (s := d + 30) (by omega) hbranch
+        (fun a _ (ha : (a : ℕ∞) = minCut W₀) b hb => by
+          change ((min a b : ℕ) : ℕ∞) = _
+          rw [min_eq_left (ENat.natCast_le_natCast.mp (ha.trans_le (hge b hb))), ha])
         (fun a ha _ => hbranch.trans <| by
           rw [PMF.toOuterMeasure_map_apply]
-          exact MeasureTheory.measure_mono fun b (hb : b = minCut W₀) => by
-            change min a b = _; rw [hb, min_eq_right (hge a ha)])
+          exact MeasureTheory.measure_mono fun b (hb : (b : ℕ∞) = minCut W₀) => by
+            change ((min a b : ℕ) : ℕ∞) = _
+            rw [min_eq_right (ENat.natCast_le_natCast.mp (hb.trans_le (hge a ha))), hb])
     · rw [fastCutLaw_leaf (by omega)]
       exact (ENNReal.div_le_div_left (by exact_mod_cast Nat.le_add_left 30 (d + 1)) _).trans
         ((base_survival_ge hk (by omega)).trans (answerLaw_hit_prob_ge hk hmin hC hB hBmin))
@@ -293,7 +294,7 @@ The connectedness hypothesis is the existing positive-minimum-cut condition. -/
 theorem fastCutLaw_root_hit_prob_ge {n : ℕ} (hn : 2 ≤ n)
     {W : Fin n → Fin n → ℕ} (hW : IsMultigraph W) (hmin : 0 < minCut W) :
     (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞) ≤
-      (fastCutLaw n ⟨n, W⟩).toOuterMeasure {v | v = minCut W} := by
+      (fastCutLaw n ⟨n, W⟩).toOuterMeasure {v | (v : ℕ∞) = minCut W} := by
   obtain ⟨C, hC, hCmin⟩ := exists_minCut_achiever (by rw [Fintype.card_fin]; omega) W
   rw [← root_hit_prob_eq]
   exact fastCutLaw_hit_prob_ge hmin _ hn (fastCutDepth_le_two_mul_log n)
@@ -324,12 +325,23 @@ theorem eq_zero_of_mem_support_fastCutHighProbLaw {n : ℕ} (hn : 2 ≤ n)
 `1 / (2 n)`. The bound is for the recursive specification's answer law. -/
 theorem fastCutHighProbLaw_failure_le {n : ℕ} (hn : 2 ≤ n)
     {W : Fin n → Fin n → ℕ} (hW : IsMultigraph W) (hmin : 0 < minCut W) :
-    (fastCutHighProbLaw n ⟨n, W⟩).toOuterMeasure {v | v ≠ minCut W} ≤
+    (fastCutHighProbLaw n ⟨n, W⟩).toOuterMeasure {v | (v : ℕ∞) ≠ minCut W} ≤
       (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞) := by
-  have hmiss := Probability.PMF.toOuterMeasure_compl_le_one_sub _ _
-    (fastCutLaw_root_hit_prob_ge hn hW hmin)
+  have hcard : 2 ≤ Fintype.card (Fin n) := by
+    rw [Fintype.card_fin]
+    exact hn
+  obtain ⟨C, _, hCmin⟩ := exists_minCut_achiever hcard W
+  have hset : {v : ℕ | (v : ℕ∞) ≠ minCut W} = {v : ℕ | v ≠ cutWeight W C} := by
+    ext v
+    simp [← hCmin]
+  rw [hset]
+  have hmiss : (fastCutLaw n ⟨n, W⟩).toOuterMeasure {v | v ≠ cutWeight W C} ≤
+      1 - (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞) := by
+    refine Probability.PMF.toOuterMeasure_compl_le_one_sub _ {v | v = cutWeight W C} ?_
+    simpa only [← hCmin, ENat.natCast_inj] using fastCutLaw_root_hit_prob_ge hn hW hmin
   exact (minRuns_ne_le
-    (fun _ hv => minCut_le_of_mem_support_fastCutLaw hn (isContractionOf_id hW) hv)
+    (fun _ hv => ENat.natCast_le_natCast.mp
+      (hCmin.trans_le (minCut_le_of_mem_support_fastCutLaw hn (isContractionOf_id hW) hv)))
     hmiss (fastCutTrials n)).trans (fastCutHighProb_failure_le n)
 
 /-- Updating a previously valid least answer cannot increase a trial's failure probability.
@@ -338,15 +350,15 @@ theorem fastCutLaw_update_failure_le {n : ℕ} (hn : 2 ≤ n)
     {W : Fin n → Fin n → ℕ} (hW : IsMultigraph W) (hmin : 0 < minCut W)
     (i b : ℕ) (hb : 0 < i → minCut W ≤ b) :
     ((fastCutLaw n ⟨n, W⟩).map (fun v => if i = 0 then v else min v b)).toOuterMeasure
-        {v | v ≠ minCut W} ≤
+        {v | (v : ℕ∞) ≠ minCut W} ≤
       (1 : ℝ≥0∞) - (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞) := by
   refine le_trans ?_ (Probability.PMF.toOuterMeasure_compl_le_one_sub _ _
     (fastCutLaw_root_hit_prob_ge hn hW hmin))
   rw [PMF.toOuterMeasure_map_apply]
-  refine MeasureTheory.measure_mono fun v hv heq => hv ?_
-  change (if i = 0 then v else min v b) = minCut W
+  refine MeasureTheory.measure_mono fun v hv (heq : (v : ℕ∞) = minCut W) => hv ?_
+  change (((if i = 0 then v else min v b) : ℕ) : ℕ∞) = minCut W
   split_ifs with hi
   · exact heq
-  · rw [heq, min_eq_left (hb (Nat.pos_of_ne_zero hi))]
+  · rw [min_eq_left (ENat.natCast_le_natCast.mp (heq.trans_le (hb (Nat.pos_of_ne_zero hi)))), heq]
 
 end Cslib.Algorithms.Lean.Karger

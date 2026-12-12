@@ -426,9 +426,15 @@ theorem card_filter_le_abs_andreevBlockSum_sub_half (b m : ℕ) (S : Finset (Fin
     (#{w : BitString (2 ^ b + b * m) |
       t ≤ |(andreevBlockSum b m S w : ℝ) - (#S * m : ℝ) / 2|} : ℝ) ≤
       2 * 2 ^ (2 ^ b + b * m) * exp (-(2 * t ^ 2 / (#S * m))) := by
-  simpa [cast_andreevBlockSum_eq_card_filter, card_andreevBlockSupport, Fintype.card_fin,
-    Nat.cast_mul] using
-    Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le (andreevBlockSupport m S) ht
+  rcases (andreevBlockSupport m S).eq_empty_or_nonempty with hempty | hne
+  · have hSm : #S * m = 0 := by rw [← card_andreevBlockSupport m S, hempty, card_empty]
+    rw [show (#S * m : ℝ) = 0 by exact_mod_cast hSm]
+    simp only [div_zero, neg_zero, exp_zero, mul_one]
+    exact_mod_cast ((card_le_univ _).trans_eq BitString.card).trans
+      (Nat.le_mul_of_pos_left _ two_pos)
+  · simpa [cast_andreevBlockSum_eq_card_filter, card_andreevBlockSupport, Fintype.card_fin,
+      Nat.cast_mul] using
+      Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le (andreevBlockSupport m S) hne ht
 
 /-- Uniform Hoeffding tail bound for `andreevBlockSum` with denominator `b * m` in the exponent,
 valid for all `S : Finset (Fin b)` (including `S = ∅` or `m = 0`). -/
@@ -517,6 +523,7 @@ theorem card_filter_le_abs_andreevTableScore (b m : ℕ) (S : Finset (Fin b))
     exact ⟨fun h => by linarith, fun h => by linarith⟩
   rw [hbij]
   simpa [card_andreevTableSupport, Fintype.card_fin] using
-    Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le (andreevTableSupport b m) ht
+    Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le (andreevTableSupport b m)
+      (card_pos.mp (by rw [card_andreevTableSupport]; positivity)) ht
 
 end Cslib.Circuits.Boolean.WeightedThreshold

@@ -5,25 +5,25 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Paging.LRU
-public import CslibFrontier.DataStructure.Paging.Marking
+import CslibFrontier.DataStructure.Paging.LRU
+import CslibFrontier.DataStructure.Paging.Marking
+import CslibFrontier.DataStructure.Paging.Partition
+import CslibFrontier.Init
 import Mathlib.Algebra.Field.Rat
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for Behavioural Online Strategies and Randomized Marking
+# Tests for Randomized Marking and McGeoch–Sleator Partition Paging
 
-Kernel-checked rational expected costs (`decide` + `norm_num`, zero `native_decide`), warmup and
-phase-reset boundary checks, comparison against deterministic LRU on the cyclic nemesis sequence,
-non-lazy offline schedule admissibility, deterministic strategy embedding (`ofDetStrategy`), and
-concrete `BehavioralStrategy.IsCompetitive` instantiations for
-`CslibFrontier.DataStructure.Online.Behavioral` and `CslibFrontier.DataStructure.Paging.Marking`.
+Covers kernel-checked rational expected costs for randomized marking and Partition across warmup,
+empty intermediate blocks, cyclic nemesis comparisons against LRU, strict `k = 2, n = 4`
+separation between Partition and Marking, non-lazy offline schedule admissibility, deterministic
+embedding (`ofDetStrategy`), and tight `H_k` / `2 H_k` competitiveness instantiations.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.PagingMarking
 
@@ -35,188 +35,228 @@ private theorem ofReal_div_nat (a b : ℕ) (hb : 0 < b) :
   have hb' : (0 : ℝ) < b := Nat.cast_pos.mpr hb
   rw [ENNReal.ofReal_div_of_pos hb', ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
 
-/-! ### Exact rational expected costs on small instances -/
+private theorem nonLazyValidSchedule :
+    (problem ℕ 2).ValidSchedule ({0, 1} : Finset ℕ) [2, 0] [{2}, {2, 0}] := by
+  refine ⟨?_, ?_, trivial⟩
+  · simp [ValidStep]
+  · refine ⟨by simp, by simp, by simp, ?_⟩
+    intro x hx
+    simp at hx ⊢
+    tauto
 
-/-- Capacity `2`, full initial cache `{0, 1}`, requests `[2, 0]`:
-`2` triggers a phase reset (cost `1`, evicting `0` or `1` each w.p. `1/2`), and stale request `0`
-faults w.p. `1/2`, for total expected cost `3 / 2`. -/
-example : trackerExpectedCost 2 (initTracker [0, 1].toFinset) [2, 0] = 3 / 2 := by
-  simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-  norm_num
+/-! ### Randomized Marking traces and competitiveness -/
 
-example :
-    (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0] = 3 / 2 := by
-  have hvalid : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
-  have htr : trackerExpectedCost 2 (initTracker ({0, 1} : Finset ℕ)) [2, 0] = 3 / 2 := by
-    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  rw [expectedCost_markingStrategy_eq (by omega) hvalid, htr]
-  simpa using ofReal_div_nat 3 2 (by omega)
-
-/-- Capacity `3`, full initial cache `{0, 1, 2}`, requests `[3, 0, 1]`:
-one clean miss (`3`, cost `1`) followed by two stale requests (`0` w.p. `1/3`, `1` w.p. `1/2`)
-attains `1 + 1/3 + 1/2 = 11 / 6 = harmonic 3` (`H_3 · #clean` with equality). -/
-example :
-    trackerExpectedCost 3 (initTracker ({0, 1, 2} : Finset ℕ)) [3, 0, 1] = 11 / 6 ∧
-      harmonic 3 = 11 / 6 ∧
-      cleanCount 3 (initTracker ({0, 1, 2} : Finset ℕ)) [3, 0, 1] = 1 := by
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  · simp only [harmonic_succ, harmonic_zero]
-    norm_num
-  · simp only [cleanCount, isCleanReq, stepTracker, initTracker]
-    decide
+section Marking
 
 example :
-    (markingStrategy 3 (by omega)).expectedCost ({0, 1, 2} : Finset ℕ) [3, 0, 1] = 11 / 6 := by
-  have hvalid : ValidCache 3 ({0, 1, 2} : Finset ℕ) := by simp [ValidCache]
-  have htr : trackerExpectedCost 3 (initTracker ({0, 1, 2} : Finset ℕ)) [3, 0, 1] = 11 / 6 := by
-    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  rw [expectedCost_markingStrategy_eq (by omega) hvalid, htr]
-  simpa using ofReal_div_nat 11 6 (by omega)
-
-/-- Two clean misses before a stale request (`k = 3`, `{0, 1, 2}`, `[3, 4, 0]`):
-`3` (cost `1`), `4` (cost `1`), and stale `0` (faults w.p. `2/3`), giving `8 / 3`. -/
-example :
+    (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0] = 3 / 2 ∧
+    (markingStrategy 3 (by omega)).expectedCost ({0, 1, 2} : Finset ℕ) [3, 0, 1] = 11 / 6 ∧
+    cleanCount 3 (initTracker ({0, 1, 2} : Finset ℕ)) [3, 0, 1] = 1 ∧
     (markingStrategy 3 (by omega)).expectedCost ({0, 1, 2} : Finset ℕ) [3, 4, 0] = 8 / 3 := by
-  have hvalid : ValidCache 3 ({0, 1, 2} : Finset ℕ) := by simp [ValidCache]
-  have htr : trackerExpectedCost 3 (initTracker ({0, 1, 2} : Finset ℕ)) [3, 4, 0] = 8 / 3 := by
-    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  rw [expectedCost_markingStrategy_eq (by omega) hvalid, htr]
-  simpa using ofReal_div_nat 8 3 (by omega)
+  have hv2 : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
+  have hv3 : ValidCache 3 ({0, 1, 2} : Finset ℕ) := by simp [ValidCache]
+  refine ⟨?_, ?_, by simp only [cleanCount, isCleanReq, stepTracker, initTracker]; decide, ?_⟩
+  · have htr : trackerExpectedCost 2 (initTracker ({0, 1} : Finset ℕ)) [2, 0] = 3 / 2 := by
+      simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]; norm_num
+    rw [expectedCost_markingStrategy_eq (by omega) hv2, htr]
+    simpa using ofReal_div_nat 3 2 (by omega)
+  · have htr : trackerExpectedCost 3 (initTracker ({0, 1, 2} : Finset ℕ)) [3, 0, 1] = 11 / 6 := by
+      simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]; norm_num
+    rw [expectedCost_markingStrategy_eq (by omega) hv3, htr]
+    simpa using ofReal_div_nat 11 6 (by omega)
+  · have htr : trackerExpectedCost 3 (initTracker ({0, 1, 2} : Finset ℕ)) [3, 4, 0] = 8 / 3 := by
+      simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]; norm_num
+    rw [expectedCost_markingStrategy_eq (by omega) hv3, htr]
+    simpa using ofReal_div_nat 8 3 (by omega)
 
-/-! ### Non-full initial caches and multi-phase reset boundaries -/
-
-/-- Empty initial cache (`|s₀| = 0 < 2`): `[0, 1]` insert without eviction (cost `2`), `0` hits
-(cost `0`), `2` resets the phase (cost `1`), and stale `1` faults w.p. `1/2`, totaling `7 / 2`. -/
+-- Non-full initial caches (`∅` and `{0}`) and phase-reset boundaries.
 example :
-    (markingStrategy 2 (by omega)).expectedCost (∅ : Finset ℕ) [0, 1, 0, 2, 1] = 7 / 2 := by
-  have htr : trackerExpectedCost 2 (initTracker (∅ : Finset ℕ)) [0, 1, 0, 2, 1] = 7 / 2 := by
-    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  rw [expectedCost_markingStrategy_eq (by omega) (validCache_empty 2), htr]
-  simpa using ofReal_div_nat 7 2 (by omega)
-
-/-- Partially filled initial cache (`s₀ = {0}`, `|s₀| = 1 < 2`): `0` hits, `1` inserts without
-eviction (cost `1`), `2` triggers the first phase reset (cost `1`), and stale `0` faults w.p.
-`1/2`, totaling `5 / 2`. -/
-example :
+    (markingStrategy 2 (by omega)).expectedCost (∅ : Finset ℕ) [0, 1, 0, 2, 1] = 7 / 2 ∧
     (markingStrategy 2 (by omega)).expectedCost ({0} : Finset ℕ) [0, 1, 2, 0] = 5 / 2 := by
-  have hvalid : ValidCache 2 ({0} : Finset ℕ) := by simp [ValidCache]
-  have htr : trackerExpectedCost 2 (initTracker ({0} : Finset ℕ)) [0, 1, 2, 0] = 5 / 2 := by
-    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  rw [expectedCost_markingStrategy_eq (by omega) hvalid, htr]
-  simpa using ofReal_div_nat 5 2 (by omega)
+  have hv1 : ValidCache 2 ({0} : Finset ℕ) := by simp [ValidCache]
+  constructor
+  · have htr : trackerExpectedCost 2 (initTracker (∅ : Finset ℕ)) [0, 1, 0, 2, 1] = 7 / 2 := by
+      simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]; norm_num
+    rw [expectedCost_markingStrategy_eq (by omega) (validCache_empty 2), htr]
+    simpa using ofReal_div_nat 7 2 (by omega)
+  · have htr : trackerExpectedCost 2 (initTracker ({0} : Finset ℕ)) [0, 1, 2, 0] = 5 / 2 := by
+      simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]; norm_num
+    rw [expectedCost_markingStrategy_eq (by omega) hv1, htr]
+    simpa using ofReal_div_nat 5 2 (by omega)
 
-/-- On the cyclic nemesis sequence `[2, 0, 1, 2, 0, 1]` from `{0, 1}` (`k = 2`), randomized marking
-incurs expected cost `9 / 2` across three phase resets, whereas computable `lruFaults` incurs `5`
-faults from initial recency list `[0, 1]` and `6` faults from `[1, 0]` (`9 / 2 < 5 < 6`;
-`lruStrategy.init` uses noncomputable `Finset.toList`). -/
-example :
-    (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0, 1, 2, 0, 1] =
-      9 / 2 := by
-  have hvalid : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
-  have htr :
-      trackerExpectedCost 2 (initTracker ({0, 1} : Finset ℕ)) [2, 0, 1, 2, 0, 1] = 9 / 2 := by
-    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  rw [expectedCost_markingStrategy_eq (by omega) hvalid, htr]
-  simpa using ofReal_div_nat 9 2 (by omega)
-
+-- Cyclic nemesis `[2, 0, 1, 2, 0, 1]`: Marking (`9 / 2`) strictly beats LRU (`5` and `6`).
 example :
     lruFaults 2 [0, 1] [2, 0, 1, 2, 0, 1] = 5 ∧
       lruFaults 2 [1, 0] [2, 0, 1, 2, 0, 1] = 6 ∧
+      (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0, 1, 2, 0, 1] = 9 / 2 ∧
       (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0, 1, 2, 0, 1] <
-        (lruFaults 2 [0, 1] [2, 0, 1, 2, 0, 1] : ℝ≥0∞) ∧
-      (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0, 1, 2, 0, 1] <
-        (lruFaults 2 [1, 0] [2, 0, 1, 2, 0, 1] : ℝ≥0∞) := by
+        (lruFaults 2 [0, 1] [2, 0, 1, 2, 0, 1] : ℝ≥0∞) := by
   have hlru01 : lruFaults 2 [0, 1] [2, 0, 1, 2, 0, 1] = 5 := by decide
   have hlru10 : lruFaults 2 [1, 0] [2, 0, 1, 2, 0, 1] = 6 := by decide
-  have hvalid : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
+  have hv : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
   have htr :
       trackerExpectedCost 2 (initTracker ({0, 1} : Finset ℕ)) [2, 0, 1, 2, 0, 1] = 9 / 2 := by
-    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]
-    norm_num
-  have hmark :
+    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]; norm_num
+  have hreal :
       (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0, 1, 2, 0, 1] =
         ENNReal.ofReal ((9 : ℝ) / 2) := by
-    rw [expectedCost_markingStrategy_eq (by omega) hvalid, htr]
-    norm_num
+    rw [expectedCost_markingStrategy_eq (by omega) hv, htr]; norm_num
   refine ⟨hlru01, hlru10, ?_, ?_⟩
-  · rw [hlru01, hmark, ← ENNReal.ofReal_natCast 5]
+  · rw [hreal]; simpa using ofReal_div_nat 9 2 (by omega)
+  · rw [hlru01, hreal, ← ENNReal.ofReal_natCast 5]
     exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
-  · rw [hlru10, hmark, ← ENNReal.ofReal_natCast 6]
-    exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
 
-/-! ### Non-lazy offline schedules -/
-
-/-- A non-lazy valid offline schedule from `{0, 1}` (`k = 2`) on `[2, 0]` that drops *both* `{0, 1}`
-on the first miss (`{0, 1} ↦ {2} ↦ {2, 0}`, incurring `2` faults): `markingStrategy_expectedCost_le`
-applies directly without any lazy-schedule assumption. -/
-example :
-    let s₀ : Finset ℕ := {0, 1}
-    let reqs : List ℕ := [2, 0]
-    let offStates : List (Finset ℕ) := [{2}, {2, 0}]
-    (problem ℕ 2).ValidSchedule s₀ reqs offStates ∧
-      (markingStrategy 2 (by omega)).expectedCost s₀ reqs ≤
-        2 * ENNReal.ofReal (harmonic 2) * (problem ℕ 2).scheduleCost s₀ reqs offStates := by
-  dsimp only
-  have hs₀ : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
-  have hv : (problem ℕ 2).ValidSchedule ({0, 1} : Finset ℕ) [2, 0] [{2}, {2, 0}] := by
-    refine ⟨?_, ?_, trivial⟩
-    · simp [ValidStep]
-    · refine ⟨by simp, by simp, by simp, ?_⟩
-      intro x hx
-      simp at hx ⊢
-      tauto
-  exact ⟨hv, markingStrategy_expectedCost_le (by omega) hs₀ hv⟩
-
-/-! ### Deterministic strategy embedding (`BehavioralStrategy.ofDetStrategy`) -/
-
-/-- Embedding `lruStrategy` into `BehavioralStrategy` preserves both exact cost on admissible
-initial caches and `(k, 0)`-competitiveness. -/
-example :
+-- Non-lazy offline schedules and deterministic embedding (`ofDetStrategy`).
+example (k : ℕ) (hk : 0 < k) :
+    (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0] ≤
+        2 * ENNReal.ofReal (harmonic 2) * (problem ℕ 2).scheduleCost ({0, 1} : Finset ℕ)
+          [2, 0] [{2}, {2, 0}] ∧
     (BehavioralStrategy.ofDetStrategy (lruStrategy (α := ℕ) 2 (by omega))).expectedCost
       ({0, 1} : Finset ℕ) [2, 0, 1] =
-      (lruStrategy (α := ℕ) 2 (by omega)).cost ({0, 1} : Finset ℕ) [2, 0, 1] := by
-  have hs₀ : (problem ℕ 2).ValidInit ({0, 1} : Finset ℕ) := by simp [ValidCache]
-  exact BehavioralStrategy.expectedCost_ofDetStrategy (lruStrategy (α := ℕ) 2 (by omega)) hs₀
-    [2, 0, 1]
+      (lruStrategy (α := ℕ) 2 (by omega)).cost ({0, 1} : Finset ℕ) [2, 0, 1] ∧
+    (BehavioralStrategy.ofDetStrategy (lruStrategy (α := ℕ) k hk)).IsCompetitive k (0 : ℕ) := by
+  have hv : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
+  exact ⟨markingStrategy_expectedCost_le (by omega) hv nonLazyValidSchedule,
+    BehavioralStrategy.expectedCost_ofDetStrategy (lruStrategy (α := ℕ) 2 (by omega)) hv [2, 0, 1],
+    (BehavioralStrategy.isCompetitive_ofDetStrategy_iff _ k 0).mpr (lruStrategy_isCompetitive k hk)⟩
 
-example (k : ℕ) (hk : 0 < k) :
-    (BehavioralStrategy.ofDetStrategy (lruStrategy (α := ℕ) k hk)).IsCompetitive k (0 : ℕ) :=
-  (BehavioralStrategy.isCompetitive_ofDetStrategy_iff _ k 0).mpr (lruStrategy_isCompetitive k hk)
-
-/-! ### Concrete `BehavioralStrategy.IsCompetitive` instances for `markingStrategy` -/
-
-/-- For `k = 2`, `2 * H_2 = 2 * (3 / 2) = 3`, so `markingStrategy 2` is `(3, 0)`-competitive. -/
-theorem markingStrategy_two_isCompetitive :
-    (markingStrategy (α := ℕ) 2 (by omega)).IsCompetitive 3 0 := by
-  have h := markingStrategy_isCompetitive (α := ℕ) (k := 2) (by omega)
-  have hH2 : (2 : ℝ≥0∞) * ENNReal.ofReal (harmonic 2) = 3 := by
-    have hq : (2 : ℝ) * (harmonic 2 : ℝ) = ((3 : ℕ) : ℝ) := by
-      simp only [harmonic_succ, harmonic_zero]
-      norm_num
-    rw [← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul (by norm_num), hq, ENNReal.ofReal_natCast]
-    norm_cast
-  rwa [hH2] at h
-
-/-- For `k = 3`, `2 * H_3 = 2 * (11 / 6) = 11 / 3`, so `markingStrategy 3` is
-`(11 / 3, 0)`-competitive. -/
-theorem markingStrategy_three_isCompetitive :
+example :
+    (markingStrategy (α := ℕ) 2 (by omega)).IsCompetitive 3 0 ∧
     (markingStrategy (α := ℕ) 3 (by omega)).IsCompetitive (11 / 3) 0 := by
-  have h := markingStrategy_isCompetitive (α := ℕ) (k := 3) (by omega)
-  have hH3 : (2 : ℝ≥0∞) * ENNReal.ofReal (harmonic 3) = 11 / 3 := by
-    have hq : (2 : ℝ) * (harmonic 3 : ℝ) = ((11 : ℕ) : ℝ) / ((3 : ℕ) : ℝ) := by
-      simp only [harmonic_succ, harmonic_zero]
-      norm_num
-    rw [← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul (by norm_num), hq,
-      ofReal_div_nat 11 3 (by omega)]
+  constructor
+  · have h := markingStrategy_isCompetitive (α := ℕ) (k := 2) (by omega)
+    have hH2 : (2 : ℝ≥0∞) * ENNReal.ofReal (harmonic 2) = 3 := by
+      have hq : (2 : ℝ) * (harmonic 2 : ℝ) = ((3 : ℕ) : ℝ) := by
+        simp only [harmonic_succ, harmonic_zero]; norm_num
+      rw [← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul (by norm_num), hq, ENNReal.ofReal_natCast]
+      norm_cast
+    rwa [hH2] at h
+  · have h := markingStrategy_isCompetitive (α := ℕ) (k := 3) (by omega)
+    have hH3 : (2 : ℝ≥0∞) * ENNReal.ofReal (harmonic 3) = 11 / 3 := by
+      have hq : (2 : ℝ) * (harmonic 3 : ℝ) = ((11 : ℕ) : ℝ) / ((3 : ℕ) : ℝ) := by
+        simp only [harmonic_succ, harmonic_zero]; norm_num
+      rw [← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul (by norm_num), hq,
+        ofReal_div_nat 11 3 (by omega)]
+      norm_cast
+    rwa [hH3] at h
+
+end Marking
+
+/-! ### McGeoch–Sleator Partition traces, separation from Marking, and `H_k` tightness -/
+
+section Partition
+
+example :
+    partExpectedCost 1 (initPartTracker (∅ : Finset ℕ)) [0, 1, 0, 2] = 4 ∧
+    outsideCount 1 (initPartTracker (∅ : Finset ℕ)) [0, 1, 0, 2] = 4 ∧
+    (partitionStrategy 1 (by omega)).expectedCost ({0} : Finset ℕ) [0, 0, 1, 1] = 1 ∧
+    partExpectedCost 2 (initPartTracker (∅ : Finset ℕ)) [0, 1, 2, 0, 1, 2] = 5 ∧
+    outsideCount 2 (initPartTracker (∅ : Finset ℕ)) [0, 1, 2, 0, 1, 2] = 4 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp [partExpectedCost, stepPartCost, blocksMissProb, stepPartTracker, initPartTracker,
+      dropZeroQuota, blocksPages, lastQuota, lastQuotaFrom]
+    norm_num
+  · simp [outsideCount, isOutsideReq, stepPartTracker, initPartTracker, dropZeroQuota,
+      blocksPages, lastQuota, lastQuotaFrom]
+  · have hv : ValidCache 1 ({0} : Finset ℕ) := by simp [ValidCache]
+    have htr : partExpectedCost 1 (initPartTracker ({0} : Finset ℕ)) [0, 0, 1, 1] = 1 := by
+      simp [partExpectedCost, stepPartCost, blocksMissProb, stepPartTracker, initPartTracker,
+        dropZeroQuota, blocksPages, lastQuota, lastQuotaFrom]
+    rw [expectedCost_partitionStrategy_eq (by omega) hv, htr]; norm_num
+  · simp [partExpectedCost, stepPartCost, blocksMissProb, tailHitProb, stepPartTracker,
+      initPartTracker, dropZeroQuota, blocksPages, lastQuota, lastQuotaFrom, promoteBlocks,
+      decQuotas]
+    norm_num
+  · simp [outsideCount, isOutsideReq, stepPartTracker, initPartTracker, dropZeroQuota,
+      blocksPages, lastQuota, lastQuotaFrom, promoteBlocks, decQuotas]
+
+-- Concrete `k = 2, n = 4` separation: Partition (`27 / 4`) strictly beats Marking (`8`).
+example :
+    let reqs : List (Fin 4) := [2, 3, 0, 1, 3, 2, 1, 0]
+    (partitionStrategy 2 (by omega)).expectedCost ({0, 1} : Finset (Fin 4)) reqs = 27 / 4 ∧
+      (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset (Fin 4)) reqs = 8 ∧
+      (partitionStrategy 2 (by omega)).expectedCost ({0, 1} : Finset (Fin 4)) reqs <
+        (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset (Fin 4)) reqs := by
+  dsimp only
+  have hv : ValidCache 2 ({0, 1} : Finset (Fin 4)) := by unfold ValidCache; decide
+  have hpart_q :
+      partExpectedCost 2 (initPartTracker ({0, 1} : Finset (Fin 4)))
+        [2, 3, 0, 1, 3, 2, 1, 0] = 27 / 4 := by
+    simp [partExpectedCost, stepPartCost, blocksMissProb, tailHitProb, stepPartTracker,
+      initPartTracker, dropZeroQuota, blocksPages, lastQuota, lastQuotaFrom, promoteBlocks,
+      decQuotas]
+    norm_num
+  have hmark_q :
+      trackerExpectedCost 2 (initTracker ({0, 1} : Finset (Fin 4)))
+        [2, 3, 0, 1, 3, 2, 1, 0] = 8 := by
+    simp only [trackerExpectedCost, stepTrackerCost, stepTracker, initTracker]; norm_num
+  have hpart_real :
+      (partitionStrategy 2 (by omega)).expectedCost ({0, 1} : Finset (Fin 4))
+        [2, 3, 0, 1, 3, 2, 1, 0] = ENNReal.ofReal ((27 : ℝ) / 4) := by
+    rw [expectedCost_partitionStrategy_eq (by omega) hv, hpart_q]; norm_num
+  have hpart :
+      (partitionStrategy 2 (by omega)).expectedCost ({0, 1} : Finset (Fin 4))
+        [2, 3, 0, 1, 3, 2, 1, 0] = 27 / 4 := by
+    rw [hpart_real]; simpa using ofReal_div_nat 27 4 (by omega)
+  have hmark :
+      (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset (Fin 4))
+        [2, 3, 0, 1, 3, 2, 1, 0] = 8 := by
+    rw [expectedCost_markingStrategy_eq (by omega) hv, hmark_q]; norm_num
+  refine ⟨hpart, hmark, ?_⟩
+  rw [hpart_real, hmark, ← ENNReal.ofReal_ofNat 8]
+  exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
+
+-- `k = 3` (`23 / 9` vs `8 / 3`) and `k = 4` empty intermediate block (`S_i = ∅`, `k_i < k_{i-1}`).
+example :
+    partExpectedCost 3 (initPartTracker ({0, 1, 2} : Finset ℕ)) [3, 4, 0] = 23 / 9 ∧
+    runPartTracker 4 (initPartTracker ({0, 1, 2, 3} : Finset ℕ)) [4, 5, 4] =
+        ⟨[⟨{0, 1, 2, 3}, 3⟩, ⟨∅, 2⟩], {4, 5}⟩ ∧
+    partExpectedCost 4 (initPartTracker ({0, 1, 2, 3} : Finset ℕ)) [4, 5, 4, 0] = 11 / 4 ∧
+    (partitionStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0] ≤
+      ENNReal.ofReal (harmonic 2) * (problem ℕ 2).scheduleCost ({0, 1} : Finset ℕ)
+        [2, 0] [{2}, {2, 0}] := by
+  have hv2 : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
+  refine ⟨?_, ?_, ?_, partitionStrategy_expectedCost_le (by omega) hv2 nonLazyValidSchedule⟩
+  · simp [partExpectedCost, stepPartCost, blocksMissProb, tailHitProb, stepPartTracker,
+      initPartTracker, dropZeroQuota, blocksPages, lastQuota, lastQuotaFrom]
+    norm_num
+  · simp [runPartTracker, stepPartTracker, initPartTracker, dropZeroQuota, blocksPages,
+      lastQuota, lastQuotaFrom, promoteBlocks, decQuotas]
+  · simp [partExpectedCost, stepPartCost, blocksMissProb, tailHitProb, stepPartTracker,
+      initPartTracker, dropZeroQuota, blocksPages, lastQuota, lastQuotaFrom, promoteBlocks,
+      decQuotas]
+    norm_num
+
+-- Tightness and separation on `Fin 4` at `k = 2`, plus `(11 / 6, 0)`-competitiveness at `k = 3`.
+example {b : ℝ≥0∞} (hb : b ≠ ⊤) :
+    (partitionStrategy (α := ℕ) 3 (by omega)).IsCompetitive (11 / 6) 0 ∧
+    (partitionStrategy (α := Fin 4) 2 (by omega)).IsCompetitive (3 / 2) 0 ∧
+      ¬ (partitionStrategy (α := Fin 4) 2 (by omega)).IsCompetitiveFrom ∅ (7 / 5) b ∧
+      ¬ (markingStrategy (α := Fin 4) 2 (by omega)).IsCompetitive (3 / 2) b := by
+  have hH3 : ENNReal.ofReal (harmonic 3) = 11 / 6 := by
+    have hq : (harmonic 3 : ℝ) = ((11 : ℕ) : ℝ) / ((6 : ℕ) : ℝ) := by
+      simp only [harmonic_succ, harmonic_zero]; norm_num
+    rw [hq, ofReal_div_nat 11 6 (by omega)]
     norm_cast
-  rwa [hH3] at h
+  have hH2 : ENNReal.ofReal (harmonic 2) = (3 : ℝ≥0∞) / 2 := by
+    have hq : (harmonic 2 : ℝ) = 3 / 2 := by
+      simp only [harmonic_succ, harmonic_zero]; norm_num
+    rw [hq, ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat]
+  have hcomp3 := partitionStrategy_isCompetitive (α := ℕ) (k := 3) (by omega)
+  rw [hH3] at hcomp3
+  obtain ⟨hcomp, hlb⟩ := partitionStrategy_tight_on_fin (k := 2) (n := 4) (by omega) (by omega)
+  obtain ⟨_, hmark⟩ := partitionStrategy_vs_markingStrategy_fin_four
+  rw [hH2] at hcomp
+  refine ⟨hcomp3, hcomp, hlb (partitionStrategy 2 (by omega)) ?_ hb, ?_⟩
+  · rw [hH2]
+    have h75 : ((7 : ℝ≥0∞) / 5) = ENNReal.ofReal (7 / 5) := by
+      rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat]
+    have h32 : ((3 : ℝ≥0∞) / 2) = ENNReal.ofReal (3 / 2) := by
+      rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat]
+    rw [h75, h32]
+    exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
+  · simpa only [hH2] using hmark hb
+
+end Partition
 
 end CslibFrontierTests.PagingMarking

@@ -290,7 +290,7 @@ private theorem permanent_fromBlocks_two_relays {n : ℕ} {R : Type*} [CommRing 
       (Matrix.of fun i (k : Fin 2) => if (i = i₁ ∧ k = 0) ∨ (i = i₂ ∧ k = 1) then y else 0)
       (Matrix.of fun (k : Fin 2) j => if (k = 0 ∧ j = j₁) ∨ (k = 1 ∧ j = j₂) then 1 else 0)
       (1 : Matrix (Fin 2) (Fin 2) R)).permanent :=
-    Matrix.permanent_submatrix_equiv _ _
+    Cslib.ForMathlib.Matrix.permanent_submatrix_equiv _ _
   have hlast1 : e2.symm (Fin.last (n + 2)) = Sum.inr 1 := by
     apply e2.injective
     ext
@@ -366,9 +366,10 @@ theorem permanent_mergeMatrix {α R : Type*} [Fintype α] [DecidableEq α] [Comm
     · fin_cases k <;> simp [eqv, he4]
     · fin_cases k <;> fin_cases l <;> simp [eqv, he4]
     · fin_cases k <;> fin_cases l <;> simp [eqv, he4]
-  rw [← Matrix.permanent_submatrix_equiv eqv, hsub, Matrix.permanent_fromBlocks_zero,
+  rw [← Cslib.ForMathlib.Matrix.permanent_submatrix_equiv eqv, hsub,
+    Matrix.permanent_fromBlocks_zero,
     Matrix.permanent_one, mul_one, permanent_fromBlocks_two_relays,
-    ← Matrix.permanent_submatrix_equiv e.symm A]
+    ← Cslib.ForMathlib.Matrix.permanent_submatrix_equiv e.symm A]
   congr 1
   ext i j
   simp only [Matrix.add_apply, Matrix.of_apply, M₀', Matrix.submatrix_apply, eraseTwo,
@@ -586,7 +587,7 @@ private lemma evalLast_mergeSubst_permanent {d k : ℕ} (S : Fin d → Fin d →
           Matrix.of_apply]
         fin_cases r <;> fin_cases c <;>
           simp [gadgetSubst, replaceLastEntry, y, map_neg, map_zero, map_one]
-  rw [hsub, Matrix.permanent_submatrix_equiv]
+  rw [hsub, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv]
   refine permanent_mergeMatrix (substMatrix (evalLast b S)) i₁ j₁ i₂ j₂ hne
     (by rw [← map_ofNat MvPolynomial.C 2, ← map_mul, hhalf, map_one])
     (by cases b <;> simp [y]) ?_ ?_
@@ -768,7 +769,8 @@ private lemma substMatrix_blockTwoSubst_permanent {d k : ℕ} (T : Fin d → Fin
   have htwo : (Matrix.of fun _ _ : Fin 1 => MvPolynomial.C (2 : K)).permanent =
       (2 : MvPolynomial (Fin k) K) := by
     rw [Matrix.permanent_unique, Matrix.of_apply, map_ofNat]
-  rw [hsub, Matrix.permanent_submatrix_equiv, Matrix.permanent_fromBlocks_zero, htwo, mul_comm]
+  rw [hsub, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv, Matrix.permanent_fromBlocks_zero,
+    htwo, mul_comm]
 
 private lemma card_varPos_blockTwoSubst {d k : ℕ} (T : Fin d → Fin d → Fin k ⊕ K) (v : Fin k) :
     (varPos (blockTwoSubst T) v).card = (varPos T v).card := by

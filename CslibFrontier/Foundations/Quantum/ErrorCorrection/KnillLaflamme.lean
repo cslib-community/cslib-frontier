@@ -13,7 +13,6 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
 # Knill-Laflamme quantum error-correction characterization
@@ -40,11 +39,11 @@ the Quantum Singleton, Quantum Hamming, and Eastin-Knill modules.
 * `Cslib.Quantum.ErrorCorrection.KnillLaflammeCondition`,
   `Cslib.Quantum.ErrorCorrection.ExistsRecoveryChannel`: the algebraic Knill-Laflamme condition
   and existence of a CPTP recovery channel.
-* `Cslib.Quantum.ErrorCorrection.liftOp`, `Cslib.Quantum.ErrorCorrection.IsSupportedOn`,
-  `Cslib.Quantum.ErrorCorrection.oneLocalOp`, `Cslib.Quantum.ErrorCorrection.HasDistance`,
-  `Cslib.Quantum.ErrorCorrection.transversalMatrix`,
-  `Cslib.Quantum.ErrorCorrection.ActsTriviallyOnCode`: multi-qudit locality, code distance, and
-  transversal operators.
+* `Cslib.Quantum.ErrorCorrection.configSplitEquiv`, `Cslib.Quantum.ErrorCorrection.liftOp`,
+  `Cslib.Quantum.ErrorCorrection.IsSupportedOn`, `Cslib.Quantum.ErrorCorrection.oneLocalOp`,
+  `Cslib.Quantum.ErrorCorrection.HasDistance`, `Cslib.Quantum.ErrorCorrection.transversalMatrix`,
+  `Cslib.Quantum.ErrorCorrection.ActsTriviallyOnCode`: multi-qudit bipartitions, locality, code
+  distance, and transversal operators.
 
 ## Main results
 
@@ -232,6 +231,58 @@ theorem sum_orthogonal [Fintype ι] {α : Type*} (s : Finset α) (P : α → Mat
     · intro b hb hba
       exact horth a ha b hb (Ne.symm hba)
     · intro ha'; exact absurd ha ha'
+
+/-- The pure-state projector `|v⟩⟨v|` of a unit vector `v` is a code projector. -/
+theorem of_pureState [Fintype ι] {v : EuclideanSpace ℂ ι} (hv : ‖v‖ = 1) :
+    IsCodeProjector (pureState v) :=
+  ⟨(isDensityMatrix_pureState hv).posSemidef.isHermitian, pureState_mul_self_of_norm_eq_one v hv⟩
+
+/-- Conjugating a code projector by a unitary matrix yields a code projector. -/
+theorem conj_unitary [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
+    {U : Matrix ι ι ℂ} (hU : U ∈ unitaryGroup ι ℂ) :
+    IsCodeProjector (U * P * Uᴴ) where
+  isHermitian := by
+    rw [IsHermitian, conjTranspose_mul, conjTranspose_mul, conjTranspose_conjTranspose,
+      hP.conjTranspose_eq, Matrix.mul_assoc]
+  idempotent := by
+    have hU'U : Uᴴ * U = 1 := by
+      simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp hU
+    calc (U * P * Uᴴ) * (U * P * Uᴴ)
+        = U * P * ((Uᴴ * U) * (P * Uᴴ)) := by simp only [Matrix.mul_assoc]
+      _ = U * (P * P) * Uᴴ := by
+          rw [hU'U, Matrix.one_mul]
+          simp only [Matrix.mul_assoc]
+      _ = U * P * Uᴴ := by rw [hP.idempotent]
+
+/-- Reindexing a code projector by an equivalence yields a code projector. -/
+theorem submatrix_equiv [Fintype ι] [Fintype ι'] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
+    (e : ι' ≃ ι) :
+    IsCodeProjector (P.submatrix e e) where
+  isHermitian := by
+    rw [IsHermitian, conjTranspose_submatrix, hP.conjTranspose_eq]
+  idempotent := by
+    rw [Matrix.submatrix_mul_equiv P P e e e, hP.idempotent]
+
+/-- If two code projectors satisfy `P * Q * P = P`, then every vector fixed by `P` is also fixed
+by `Q`. -/
+theorem mulVec_eq_self_of_proj_sandwich [Fintype ι] {P Q : Matrix ι ι ℂ}
+    (hP : IsCodeProjector P) (hQ : IsCodeProjector Q) (hPQP : P * Q * P = P)
+    {v : ι → ℂ} (hv : P *ᵥ v = v) :
+    Q *ᵥ v = v := by
+  classical
+  have hdot : star v ⬝ᵥ ((1 - Q) *ᵥ v) = 0 := by
+    have hQP : star v ⬝ᵥ (Q *ᵥ v) = star v ⬝ᵥ v := by
+      calc star v ⬝ᵥ (Q *ᵥ v)
+          = star (P *ᵥ v) ⬝ᵥ (Q *ᵥ (P *ᵥ v)) := by rw [hv]
+        _ = (star v ᵥ* Pᴴ) ⬝ᵥ (Q *ᵥ (P *ᵥ v)) := by rw [Matrix.star_mulVec]
+        _ = star v ⬝ᵥ ((P * Q * P) *ᵥ v) := by
+            rw [hP.conjTranspose_eq, ← dotProduct_mulVec]
+            simp only [Matrix.mulVec_mulVec, Matrix.mul_assoc]
+        _ = star v ⬝ᵥ v := by rw [hPQP, hv]
+    rw [Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub, hQP, sub_self]
+  have h0 : (1 - Q) *ᵥ v = 0 := hQ.one_sub.posSemidef.dotProduct_mulVec_zero_iff.mp hdot
+  rw [Matrix.sub_mulVec, Matrix.one_mulVec, sub_eq_zero] at h0
+  exact h0.symm
 
 /-- Every code projector `P` admits an orthonormal basis of its code subspace
 `v : Fin (codeDim P) → EuclideanSpace ℂ ι` such that `P = ∑ r, pureState (v r)`. -/
@@ -853,6 +904,21 @@ abbrev QuditConfig (n q : ℕ) := Fin n → Fin q
 /-- Linear operators on the `n`-qudit state space `(ℂ^q)^{⊗ n}`. -/
 abbrev QuditOp (n q : ℕ) := Matrix (QuditConfig n q) (QuditConfig n q) ℂ
 
+/-- Canonical splitting of `n`-qudit computational basis configurations along a subset `S ⊆ Fin n`
+and its complement `Sᶜ`. -/
+@[expose] def configSplitEquiv (S : Finset (Fin n)) :
+    QuditConfig n q ≃ (S → Fin q) × ((Sᶜ : Finset (Fin n)) → Fin q) where
+  toFun x := (fun i => x i.val, fun i => x i.val)
+  invFun p i := if h : i ∈ S then p.fst ⟨i, h⟩ else p.snd ⟨i, Finset.mem_compl.mpr h⟩
+  left_inv x := by
+    funext i
+    by_cases h : i ∈ S <;> simp [h]
+  right_inv p := by
+    ext i
+    · simp [i.property]
+    · have hi : i.val ∉ S := Finset.mem_compl.mp i.property
+      simp [hi]
+
 /-- Lift an operator `A` on the subsystem `S ⊆ Fin n` to the full `n`-qudit register by acting
 as the identity outside `S`. -/
 @[expose] def liftOp (S : Finset (Fin n)) (A : Matrix (S → Fin q) (S → Fin q) ℂ) :
@@ -872,11 +938,14 @@ some operator `A_S` on `S`. -/
 @[expose] def transversalMatrix (U : Fin n → Matrix (Fin q) (Fin q) ℂ) : QuditOp n q :=
   fun x y => ∏ i : Fin n, U i (x i) (y i)
 
-/-- A quantum code projector `P` on `n` qudits has **distance `d`** if every operator supported on
-fewer than `d` qudits acts as a scalar multiple of `P` when sandwiched by `P`. -/
+/-- A quantum code projector `P` on `n` qudits has **distance `d`** if `2 ≤ codeDim P`
+(excluding degenerate rank-`≤ 1` projectors, where `P * O * P = c • P` holds vacuously for every
+operator `O` and every `d`) and every operator supported on fewer than `d` qudits acts as a scalar
+multiple of `P` when sandwiched by `P`. -/
 @[expose] def HasDistance (P : QuditOp n q) (d : ℕ) : Prop :=
-  ∀ S : Finset (Fin n), S.card < d → ∀ O : QuditOp n q, IsSupportedOn S O →
-    ∃ c : ℂ, P * O * P = c • P
+  2 ≤ codeDim P ∧
+    ∀ S : Finset (Fin n), S.card < d → ∀ O : QuditOp n q, IsSupportedOn S O →
+      ∃ c : ℂ, P * O * P = c • P
 
 /-- A unitary (or general) operator `U` acts trivially on the code subspace `P` up to a unit
 global phase if `U * P = z • P` for some `z : ℂ` with `‖z‖ = 1`. -/
@@ -1079,10 +1148,11 @@ theorem transversalMatrix_mem_unitaryGroup {U : Fin n → Matrix (Fin q) (Fin q)
 
 theorem HasDistance.mono {P : QuditOp n q} {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) (hd : HasDistance P d₂) :
     HasDistance P d₁ :=
-  fun S hS O hO => hd S (lt_of_lt_of_le hS h) O hO
+  ⟨hd.1, fun S hS O hO => hd.2 S (lt_of_lt_of_le hS h) O hO⟩
 
-theorem HasDistance.one {P : QuditOp n q} (hP : IsCodeProjector P) : HasDistance P 1 := by
-  intro S hS O hO
+theorem HasDistance.one {P : QuditOp n q} (hP : IsCodeProjector P) (hdim : 2 ≤ codeDim P) :
+    HasDistance P 1 := by
+  refine ⟨hdim, fun S hS O hO => ?_⟩
   obtain rfl : S = ∅ := Finset.card_eq_zero.mp (Nat.lt_one_iff.mp hS)
   obtain ⟨A, rfl⟩ := hO
   let e : (∅ : Finset (Fin n)) → Fin q := fun i => (Finset.notMem_empty i.val i.property).elim
@@ -1107,14 +1177,14 @@ theorem HasDistance.knillLaflamme_of_support_union_lt {α : Type*} {P : QuditOp 
   have h : ∀ a b, ∃ c : ℂ, P * (E a)ᴴ * E b * P = c • P := fun a b => by
     have hprod : IsSupportedOn (S a ∪ S b) ((E a)ᴴ * E b) :=
       isSupportedOn_mul (isSupportedOn_conjTranspose (hsupp a)) (hsupp b)
-    simpa only [Matrix.mul_assoc] using hd (S a ∪ S b) (hcard a b) _ hprod
+    simpa only [Matrix.mul_assoc] using hd.2 (S a ∪ S b) (hcard a b) _ hprod
   choose c hc using h
   exact ⟨c, hc⟩
 
 theorem HasDistance.proj_mul_oneLocal_mul_proj {P : QuditOp n q} {d : ℕ}
     (hd : HasDistance P d) (hd2 : 2 ≤ d) (i : Fin n) (A : Matrix (Fin q) (Fin q) ℂ) :
     ∃ c : ℂ, P * oneLocalOp i A * P = c • P :=
-  hd {i} (by rw [Finset.card_singleton]; omega) (oneLocalOp i A) (oneLocalOp_isSupportedOn i A)
+  hd.2 {i} (by rw [Finset.card_singleton]; omega) (oneLocalOp i A) (oneLocalOp_isSupportedOn i A)
 
 end QuditRegister
 

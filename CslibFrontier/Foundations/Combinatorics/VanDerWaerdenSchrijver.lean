@@ -24,7 +24,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Gurvits's degree-refined capacity bound and Schrijver's regular bipartite permanent bound
 
-Building on the real-stable polynomial capacity engine `MvPolynomial.IsRealStable`,
+Building on the real-stable polynomial capacity engine
+`Cslib.ForMathlib.MvPolynomial.IsRealStable`,
 `MvPolynomial.capacity`, `MvPolynomial.isRealStable_coeff_one_finSuccEquiv`, and
 `MvPolynomial.capacity_step_of_degree_le` in
 `CslibFrontier.Foundations.Combinatorics.VanDerWaerden`, this file develops:
@@ -54,7 +55,7 @@ Building on the real-stable polynomial capacity engine `MvPolynomial.IsRealStabl
 ## Main results
 
 * `Cslib.VanDerWaerden.isHStable_iff_isRealStable_of_isHomogeneous`: equivalence between
-  `IsHStable` and nonzero `MvPolynomial.IsRealStable` for homogeneous polynomials.
+  `IsHStable` and nonzero `Cslib.ForMathlib.MvPolynomial.IsRealStable` for homogeneous polynomials.
 * `Cslib.VanDerWaerden.sliceDeriv_isHStable`: stability preservation under `∂_{x₀}|_{x₀ = 0}`.
 * `Cslib.VanDerWaerden.gurvits_step`: single-variable degree-`D` capacity drop inequality.
 * `Cslib.VanDerWaerden.gurvits_capacity_lower_bound`: Gurvits's master lower bound on the
@@ -234,7 +235,7 @@ theorem prod_gurvitsFactor_eq_factorial_div_pow (n : ℕ) :
       push_cast
       field_simp
 
-/-! ### Bridge between `IsHStable` and `MvPolynomial.IsRealStable` for homogeneous polynomials -/
+/-! ### Bridge between `IsHStable` and `Cslib.ForMathlib.MvPolynomial.IsRealStable` -/
 
 private theorem isNonnegPoly_coeff_finSuccEquiv {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     (hp : IsNonnegPoly p) (k : ℕ) :
@@ -272,7 +273,7 @@ private theorem aeval_smul_of_isHomogeneous {n d : ℕ} {p : MvPolynomial (Fin n
 nonzero and real-stable on `{Im > 0}` (via the `90°` rotation `z ↦ ±i z`). -/
 theorem isHStable_iff_isRealStable_of_isHomogeneous {n d : ℕ} {p : MvPolynomial (Fin n) ℝ}
     (hdeg : p.IsHomogeneous d) :
-    IsHStable p ↔ p ≠ 0 ∧ p.IsRealStable := by
+    IsHStable p ↔ p ≠ 0 ∧ Cslib.ForMathlib.MvPolynomial.IsRealStable p := by
   constructor
   · intro hp
     refine ⟨fun h0 => hp (fun _ => 1) (fun _ => by simp) (by simp [h0]), Or.inr fun w hw => ?_⟩
@@ -308,7 +309,8 @@ theorem gurvits_step {n d D : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     (hD : ∀ m, p.coeff m ≠ 0 → m 0 ≤ D) :
     gurvitsFactor D * p.capacity ≤
       ((MvPolynomial.finSuccEquiv ℝ n p).coeff 1).capacity := by
-  have hrs : p.IsRealStable := ((isHStable_iff_isRealStable_of_isHomogeneous hdeg).1 hp).2
+  have hrs : Cslib.ForMathlib.MvPolynomial.IsRealStable p :=
+    ((isHStable_iff_isRealStable_of_isHomogeneous hdeg).1 hp).2
   rcases Nat.eq_zero_or_pos D with rfl | hD_pos
   · have hstep := MvPolynomial.capacity_step_of_degree_le hrs hp_nn (D := 1) le_rfl
       (fun m hm => (hD m hm).trans (Nat.zero_le 1))
@@ -558,14 +560,28 @@ private theorem card_filter_comp_equiv {ι κ : Type*} [Fintype ι] [Fintype κ]
       Equiv.apply_symm_apply e b⟩)
 
 /-- **Schrijver's theorem for `k`-regular bipartite graphs [Schrijver1998]:**
-Every `k`-regular bipartite graph (`2 ≤ k`) on equal-sized finite parts `α`, `β` of size `n` has
-at least `(((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n` perfect matchings. -/
+Every `k`-regular bipartite graph (`2 ≤ k`) on finite parts `α`, `β` (necessarily of equal size
+`n = Fintype.card α`) has at least `(((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n` perfect
+matchings. -/
 theorem schrijver_card_filter_forall_rel_ge {α β : Type*} [Fintype α] [Fintype β]
     [DecidableEq α] [DecidableEq β] (R : α → β → Prop) [DecidableRel R]
-    {k : ℕ} (hk : 2 ≤ k) (hcard : Fintype.card α = Fintype.card β)
+    {k : ℕ} (hk : 2 ≤ k)
     (hleft : ∀ a : α, #{b : β | R a b} = k) (hright : ∀ b : β, #{a : α | R a b} = k) :
     (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ Fintype.card α ≤
       (#{e : α ≃ β | ∀ a, R a (e a)} : ℝ) := by
+  have hcard : Fintype.card α = Fintype.card β := by
+    have hmul : Fintype.card α * k = Fintype.card β * k := by
+      calc Fintype.card α * k
+          = ∑ a : α, #{b : β | R a b} := by
+            simp only [hleft, Finset.sum_const, Finset.card_univ, smul_eq_mul]
+        _ = ∑ a : α, ∑ b : β, if R a b then 1 else 0 := by
+            simp only [Finset.sum_boole, Nat.cast_id]
+        _ = ∑ b : β, ∑ a : α, if R a b then 1 else 0 := Finset.sum_comm
+        _ = ∑ b : β, #{a : α | R a b} := by
+            simp only [Finset.sum_boole, Nat.cast_id]
+        _ = Fintype.card β * k := by
+            simp only [hright, Finset.sum_const, Finset.card_univ, smul_eq_mul]
+    exact Nat.eq_of_mul_eq_mul_right (by omega) hmul
   set n := Fintype.card α
   let eα : Fin n ≃ α := (Fintype.equivFin α).symm
   let eβ : Fin n ≃ β := (Fintype.equivFinOfCardEq hcard.symm).symm

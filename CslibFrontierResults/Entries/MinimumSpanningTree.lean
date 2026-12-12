@@ -35,10 +35,8 @@ register_result "gallager-humblet-spira-blue-rule-mst-uniqueness" where
     Set.InjOn w G.edgeSet, SimpleGraph.IsMOE.mem_edgeSet_of_isMST_of_injOn, \
     SimpleGraph.IsMST.eq_of_injOn, and SimpleGraph.existsUnique_isMST_of_injOn prove that every \
     cut-MOE belongs to every MST and that the MST is unique (Property 2), bridged to sequential \
-    Kruskal in Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST. The companion event-driven \
-    fragment-phase GHS protocol and 5 N log₂ N + 2 E message bound in \
-    Computability.Distributed.MinimumSpanningTree.GHS remain unregistered as a milestone step \
-    toward #7508."
+    Kruskal in Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST. The asynchronous \
+    message-passing GHS protocol and its 5 N log₂ N + 2 E message bound remain open in #7508."
 
 register_result "pettie-ramachandran-optimal-mst-wordram" where
   title := "Optimal deterministic minimum spanning tree on the word RAM"

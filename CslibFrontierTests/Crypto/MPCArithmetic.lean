@@ -50,10 +50,45 @@ example :
        (∑ i : Fin 3, sampleInput7 i) * (∑ i : Fin 3, sampleInput7 i)) ∧
     canonicalSqrt 7 (2 : ZMod 7) = 3 ∧ canonicalSqrt 7 (2 : ZMod 7) ^ 2 = 2 := by decide
 
--- Fiber values at `r = 3, 4` and negative boundaries at `q = 2` and `r = 0`.
+-- Concrete SPDZ `AuthSquare` online squaring and pair-against-pair sacrifice pass/fail checks
+-- over `ZMod 7` with global MAC key `alpha = 3`.
+example :
+    let alpha : ZMod 7 := 3
+    let sx : AuthShare 7 3 := ⟨1, ![2, 1, 2], ![4, 0, 0]⟩
+    let sq : AuthSquare 7 3 := ⟨⟨0, ![1, 1, 0], ![6, 0, 0]⟩, ⟨0, ![2, 1, 1], ![5, 0, 0]⟩⟩
+    let sqAux : AuthSquare 7 3 := ⟨⟨0, ![2, 2, 1], ![1, 0, 0]⟩, ⟨0, ![2, 1, 1], ![5, 0, 0]⟩⟩
+    let sqBad : AuthSquare 7 3 := ⟨⟨0, ![1, 1, 0], ![6, 0, 0]⟩, ⟨0, ![2, 2, 1], ![1, 0, 0]⟩⟩
+    let d : ZMod 7 := sx.secret - sq.r.secret
+    let t : ZMod 7 := 2
+    let rho : ZMod 7 := t * sq.r.secret - sqAux.r.secret
+    (authSquareOnline sq d).Valid alpha ∧
+    (authSquareOnline sq d).secret = sx.secret * sx.secret ∧
+    (authSquareSacrificePair sq sqAux t rho).Valid alpha ∧
+    (authSquareSacrificePair sq sqAux t rho).secret = 0 ∧
+    (authSquareSacrificePair sqBad sqAux t rho).Valid alpha ∧
+    (authSquareSacrificePair sqBad sqAux t rho).secret ≠ 0 := by
+  intro alpha sx sq sqAux sqBad d t rho
+  have hsq : sq.Valid alpha := ⟨by decide, by decide⟩
+  have haux : sqAux.Valid alpha := ⟨by decide, by decide⟩
+  have hbad : sqBad.Valid alpha := ⟨by decide, by decide⟩
+  have hsqIs : sq.IsSquare := by
+    unfold AuthSquare.IsSquare
+    decide
+  refine ⟨Valid.authSquareOnline d hsq, secret_authSquareOnline_eq_sq sx sq d rfl hsqIs,
+    Valid.authSquareSacrificePair t rho hsq haux, ?_,
+    Valid.authSquareSacrificePair t rho hbad haux, ?_⟩
+  · rw [secret_authSquareSacrificePair_eq sq sqAux t rho rfl]
+    decide
+  · rw [secret_authSquareSacrificePair_eq sqBad sqAux t rho rfl]
+    decide
+
+-- Fiber values at `r = 3, 4` and negative boundaries at `q = 2` and `r = 0` (`ZMod` total-field
+-- `inv_zero : (0 : ZMod q)⁻¹ = 0` makes `2⁻¹ = 0` in `ZMod 2` and `0⁻¹ = 0` in `ZMod 7`, matching
+-- the algebraic obstructions `¬ IsUnit (2 : ZMod 2)` and `¬ IsUnit (canonicalSqrt 7 0)`).
 example :
     let c := canonicalSqrt 7 (2 : ZMod 7)
     randBitOfSquare 7 c 3 = 1 ∧ randBitOfSquare 7 c 4 = 0 ∧
+      ¬ IsUnit (2 : ZMod 2) ∧ ¬ IsUnit (canonicalSqrt 7 (0 : ZMod 7)) ∧
       (∀ c r : ZMod 2, randBitOfSquare 2 c r = 0) ∧
       randBitOfSquare 7 (canonicalSqrt 7 0) 0 = (4 : ZMod 7) ∧
       randBitOfSquare 7 (canonicalSqrt 7 0) 0 ≠ 0 ∧
@@ -68,6 +103,7 @@ example :
       inv_mul_cancel₀ (by decide), one_mul]
   refine ⟨by simp only [randBitOfSquare, hc, h3inv, h2inv]; decide,
     by simp only [randBitOfSquare, hc, h3inv, h2inv]; decide,
+    by decide, by decide,
     fun c r => by simp only [randBitOfSquare, show (2 : ZMod 2) = 0 by decide, inv_zero, mul_zero],
     by simp only [randBitOfSquare, hc0, inv_zero, mul_zero, zero_add, one_mul, h2inv],
     by simp only [randBitOfSquare, hc0, inv_zero, mul_zero, zero_add, one_mul, h2inv]; decide,
@@ -173,30 +209,28 @@ section BarIlanBeaver
 
 open Cslib.Crypto.Protocols.MPC.BarIlanBeaver
 
-/-- Zero-sum boundary on `invProtocol`: there exists a supported execution on zero inputs, and
-every supported execution outputs shares summing to `0 = (0 : ZMod 7)⁻¹`. -/
+/-- Zero-sum boundary on `invProtocol`: supported executions exist on zero inputs, and every
+supported execution outputs shares summing to `0 = (0 : ZMod 7)⁻¹`. -/
 example :
-    ∃ res ∈ ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0)).support,
-      (∑ i : Fin 3, res.snd i) = 0 := by
-  obtain ⟨res, hres⟩ :=
-    PMF.support_nonempty ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0))
-  exact ⟨res, hres, by simpa using sum_output_invProtocol (fun _ : Fin 3 => (0 : ZMod 7)) hres⟩
+    ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0)).support.Nonempty ∧
+    ∀ res ∈ ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) (fun _ => 0)).support,
+      (∑ i : Fin 3, res.snd i) = 0 :=
+  ⟨PMF.support_nonempty _,
+    fun _ hres => by simpa using sum_output_invProtocol (fun _ : Fin 3 => (0 : ZMod 7)) hres⟩
 
-/-- Zero-denominator and empty-party (`m = 0`) boundary on `divProtocol`: supported executions
-exist and sum to `0`. -/
+/-- Zero-denominator and empty-party (`m = 0`) boundaries on `divProtocol`: supported executions
+exist and every supported execution outputs shares summing to `0`. -/
 example :
-    (∃ res ∈ ((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
-        (fun _ => (1, 0))).support, (∑ i : Fin 3, res.snd i) = 0) ∧
-    (∃ res ∈ ((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0).support,
-      (∑ i : Fin 0, res.snd i) = 0) := by
-  refine ⟨?_, ?_⟩
-  · obtain ⟨res, hres⟩ :=
-      PMF.support_nonempty ((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
-        (fun _ => (1, 0)))
-    exact ⟨res, hres, by simpa using sum_output_divProtocol (fun _ : Fin 3 => (1, 0)) hres⟩
-  · obtain ⟨res, hres⟩ :=
-      PMF.support_nonempty ((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0)
-    exact ⟨res, hres, by simp⟩
+    (((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
+        (fun _ => (1, 0))).support.Nonempty ∧
+      ∀ res ∈ ((divProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3)
+          (fun _ => (1, 0))).support, (∑ i : Fin 3, res.snd i) = 0) ∧
+    (((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0).support.Nonempty ∧
+      ∀ res ∈ ((divProtocol (ZMod 7) 0).evalWith (invWorld (ZMod 7) 0) Fin.elim0).support,
+        (∑ i : Fin 0, res.snd i) = 0) :=
+  ⟨⟨PMF.support_nonempty _,
+      fun _ hres => by simpa using sum_output_divProtocol (fun _ : Fin 3 => (1, 0)) hres⟩,
+    ⟨PMF.support_nonempty _, fun _ _ => by simp⟩⟩
 
 end BarIlanBeaver
 

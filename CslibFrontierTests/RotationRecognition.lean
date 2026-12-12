@@ -58,3 +58,8 @@ example : ofCSP ([⟨true, [0]⟩, ⟨true, []⟩, ⟨true, [0]⟩] : CSP Bool �
 -- Huge unused relation metadata changes neither dense scopes nor fixed/free words.
 example : ofCSP ([⟨2 ^ 250, [0, 0]⟩, ⟨0, []⟩] : CSP ℕ ℕ) =
     ofCSP ([⟨0, [0, 0]⟩, ⟨0, []⟩] : CSP ℕ ℕ) := rfl
+
+-- Encoded words for `Segment` match the former left-grouped `((ℕ × ℕ) × Bool)` tuple encoding.
+open Turing.MultiTapeTM in
+example (s : Segment) :
+    encSegment s = encProd (encProd encNat encNat) encBool ((s.source, s.target), s.frozen) := rfl

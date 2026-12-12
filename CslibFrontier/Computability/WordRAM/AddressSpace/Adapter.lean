@@ -25,7 +25,7 @@ frontiers.
 Three built-in adapters are provided:
 
 * `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter.passthrough`: exposes a backing caller address
-  space verbatim over any basis `B` with capability weakening along `AddressSpaceMode.Le`.
+  space verbatim over any basis `B` with capability weakening along `≤` on `AddressSpaceMode`.
 * `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter.fixedSlice`: exposes a contiguous fixed slice
   `[regs base, regs base + regs len)` (permitting empty slices with `regs len = 0` and arbitrary
   `regs base`) over any basis receiving a homomorphism from `Basis.additive`, faulting via an
@@ -43,8 +43,7 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
 ## Main definitions
 
 * `Cslib.WordRAM.AddressSpace.MutatesOnly`: single-operation frame contract on registers, untouched
-  address spaces, capability bounds, cell widths, boundedness, unowned cells, and frontier-change
-  suffixes.
+  address spaces, cell widths, boundedness, unowned cells, and frontier-change suffixes.
 * `Cslib.WordRAM.AddressSpace.AddressSpaceAdapter`: virtual address space binding pairing compiled
   `Code` handlers with view, owned region, geometry invariant, peak headroom, and local
   `CodeExecPeak` simulation proofs.
@@ -68,24 +67,16 @@ namespace Cslib.WordRAM.AddressSpace
 /-! ## Adapter contract -/
 
 /-- Single-operation caller-state frame recording that transitioning from `x` to `y` changes only
-registers in `allowedRegs`, leaves address spaces other than `target` equal, respects capability
-mode `m`, preserves `target`'s cell width and `AddressSpace.Bounded`, preserves cells outside
-`owns x.regs`, and shifts `target`'s frontier only across a suffix owned by `owns x.regs`. -/
-structure MutatesOnly {ι_p : Type*} {r_p : ℕ} (target : ι_p) (m : AddressSpaceMode)
+registers in `allowedRegs`, leaves address spaces other than `target` equal, preserves `target`'s
+cell width and `AddressSpace.Bounded`, preserves cells outside `owns x.regs`, and shifts `target`'s
+frontier only across a suffix owned by `owns x.regs`. -/
+structure MutatesOnly {ι_p : Type*} {r_p : ℕ} (target : ι_p)
     (owns : (Fin r_p → ℕ) → ℕ → Prop) (allowedRegs : Set (Fin r_p))
     (x y : Data ι_p r_p) : Prop where
   /-- Registers outside `allowedRegs` keep their prior values. -/
   regs_eq : ∀ r, r ∉ allowedRegs → y.regs r = x.regs r
   /-- Caller address spaces distinct from `target` are unchanged. -/
   other_addressSpaces : ∀ t, t ≠ target → y.addressSpaces t = x.addressSpaces t
-  /-- Read-only adapters leave `target` completely unchanged. -/
-  readOnly_eq : m.canWrite = false → y.addressSpaces target = x.addressSpaces target
-  /-- Adapters without grow permission never enlarge `target`'s frontier. -/
-  frontier_le :
-    m.canGrow = false → (y.addressSpaces target).frontier ≤ (x.addressSpaces target).frontier
-  /-- Adapters without shrink permission never decrease `target`'s frontier. -/
-  le_frontier :
-    m.canShrink = false → (x.addressSpaces target).frontier ≤ (y.addressSpaces target).frontier
   /-- The backing address space retains its cell width. -/
   width_eq : (y.addressSpaces target).width = (x.addressSpaces target).width
   /-- The backing address space remains bounded when it starts bounded. -/
@@ -165,7 +156,7 @@ structure AddressSpaceAdapter {ι_p : Type*} [DecidableEq ι_p] (σ_p : AddressS
     headroom w x.regs (view x).frontier →
     (view x).write? (x.regs a) (x.regs s) = some t' →
     CodeExecPeak w (store ht a s) x
-      (fun y pk => view y = t' ∧ inv y ∧ MutatesOnly target m owns scratch x y ∧
+      (fun y pk => view y = t' ∧ inv y ∧ MutatesOnly target owns scratch x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier ∧
         ∀ t, pk t = (x.addressSpaces t).frontier)
       maxSteps
@@ -175,7 +166,7 @@ structure AddressSpaceAdapter {ι_p : Type*} [DecidableEq ι_p] (σ_p : AddressS
     headroom w x.regs ((view x).frontier + 1) → Fits w ((view x).frontier + 1) →
     CodeExecPeak w (grow d ht) x (fun y pk =>
       ∃ v t', (view x).push? v = some t' ∧ view y = t' ∧ y.regs d = (view x).frontier ∧
-        inv y ∧ MutatesOnly target m owns ({d} ∪ scratch) x y ∧
+        inv y ∧ MutatesOnly target owns ({d} ∪ scratch) x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier + 1 ∧
         ∀ t, pk t = (y.addressSpaces t).frontier)
       maxSteps
@@ -183,7 +174,7 @@ structure AddressSpaceAdapter {ι_p : Type*} [DecidableEq ι_p] (σ_p : AddressS
   shrink_spec : ∀ {w ht} {x : Data ι_p r_p} {t' : AddressSpace},
     inv x → headroom w x.regs (view x).frontier → (view x).pop? = some t' →
     CodeExecPeak w (shrink ht) x
-      (fun y pk => view y = t' ∧ inv y ∧ MutatesOnly target m owns scratch x y ∧
+      (fun y pk => view y = t' ∧ inv y ∧ MutatesOnly target owns scratch x y ∧
         (y.addressSpaces target).frontier + 1 = (x.addressSpaces target).frontier ∧
         ∀ t, pk t = (x.addressSpaces t).frontier)
       maxSteps
@@ -216,16 +207,12 @@ private theorem slice_write? {bank bank' t' : AddressSpace} {base len i v : ℕ}
   · rfl
   · rfl
   · dsimp only [AddressSpace.slice]
-    split
-    · rename_i hj
-      rcases eq_or_ne j i with rfl | hne
-      · simp
-      · have hne' : base + j ≠ base + i := by omega
-        rw [Function.update_of_ne hne', Function.update_of_ne hne,
-          ite_eq_left_iff.mpr fun h => absurd hj h]
-    · rename_i hj
-      have hne : j ≠ i := by omega
-      rw [Function.update_of_ne hne, ite_eq_right_iff.mpr fun h => absurd h hj]
+    by_cases hj : j < len ∧ base + j < bank.frontier
+    · rcases eq_or_ne j i with rfl | hne
+      · simp [hj]
+      · simp [hj, Function.update_of_ne (show base + j ≠ base + i by omega),
+          Function.update_of_ne hne]
+    · simp [hj, Function.update_of_ne (show j ≠ i by omega)]
 
 private theorem slice_push? {bank bank' : AddressSpace} {base v : ℕ}
     (hbase : base ≤ bank.frontier) (hp : bank.push? v = some bank') :
@@ -239,8 +226,9 @@ private theorem slice_push? {bank bank' : AddressSpace} {base v : ℕ}
     omega
   · dsimp only [AddressSpace.slice]
     rcases lt_trichotomy j (bank.frontier - base) with hlt | rfl | hgt
-    · have hne : base + j ≠ bank.frontier := by omega
-      simp [show j < bank.frontier + 1 - base by omega, hlt, Nat.ne_of_lt hlt, hne]
+    · simp [show j < bank.frontier + 1 - base by omega, show base + j < bank.frontier + 1 by omega,
+        hlt, show base + j < bank.frontier by omega, Nat.ne_of_lt hlt,
+        show base + j ≠ bank.frontier by omega]
     · simp [show bank.frontier - base < bank.frontier + 1 - base by omega,
         show base + (bank.frontier - base) = bank.frontier by omega]
     · simp [show ¬ j < bank.frontier + 1 - base by omega, show ¬ j < bank.frontier - base by omega,
@@ -258,18 +246,16 @@ private theorem slice_pop? {bank bank' t' : AddressSpace} {base : ℕ}
     omega
   · dsimp only [AddressSpace.slice]
     by_cases hlt : j < bank.frontier - base - 1
-    · have h1 : j < bank.frontier - 1 - base := by omega
-      have h2 : j < bank.frontier - base := by omega
-      have hne1 : base + j ≠ bank.frontier - 1 := by omega
-      have hne2 : j ≠ bank.frontier - base - 1 := by omega
-      simp [h1, h2, hne1, hne2]
-    · have h1 : ¬ j < bank.frontier - 1 - base := by omega
-      rcases eq_or_ne j (bank.frontier - base - 1) with rfl | hne
-      · simp [h1]
-      · simp [h1, show ¬ j < bank.frontier - base by omega, hne]
+    · simp [show j < bank.frontier - 1 - base by omega, show base + j < bank.frontier - 1 by omega,
+        show j < bank.frontier - base by omega, show base + j < bank.frontier by omega,
+        show base + j ≠ bank.frontier - 1 by omega, show j ≠ bank.frontier - base - 1 by omega]
+    · rcases eq_or_ne j (bank.frontier - base - 1) with rfl | hne
+      · simp [show ¬ bank.frontier - base - 1 < bank.frontier - 1 - base by omega]
+      · simp [show ¬ j < bank.frontier - 1 - base by omega,
+          show ¬ j < bank.frontier - base by omega, hne]
 
 local macro "mapAddBinOp" φ:term:arg op:term:arg d:term:arg a:term:arg b:term:arg : term =>
-  `((Op.alu (B := .additive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapOp $φ)
+  `((Op.alu (B := .additive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapSimulates (.ofHom $φ))
 
 local macro "oobFaultCode" tmp:term:arg target:term:arg : term =>
   `(.seq (.op (.addressSpaceLen $tmp $target)) (.op (.load $tmp $target $tmp)))
@@ -318,13 +304,26 @@ private theorem fixedSlice_view_congr {target : ι_p} {base len : Fin r_p} {x y 
   have hb := hr base (Set.mem_insert base {len})
   have hl := hr len (Set.mem_insert_of_mem base rfl)
   refine ⟨?_, fun hinv => ?_⟩
-  · ext i
-    · exact hw
-    · simp [AddressSpace.slice, hl]
-    · simp only [AddressSpace.slice, hb, hl]
-      split
-      · exact hmem (x.regs base + i) ⟨by omega, by omega⟩
-      · rfl
+  · rcases eq_or_ne (x.regs len) 0 with h0 | hpos
+    · ext i <;> simp [AddressSpace.slice, hw, hl, h0]
+    · have hf : x.regs base + x.regs len ≤
+          min (x.addressSpaces target).frontier (y.addressSpaces target).frontier ∨
+          (y.addressSpaces target).frontier = (x.addressSpaces target).frontier := by
+        by_cases heq : (y.addressSpaces target).frontier = (x.addressSpaces target).frontier
+        · exact Or.inr heq
+        · have := hfr heq (x.regs base + x.regs len - 1) ⟨by omega, by omega⟩
+          exact Or.inl (by omega)
+      ext i
+      · exact hw
+      · dsimp only [AddressSpace.slice]
+        omega
+      · simp only [AddressSpace.slice, hb, hl]
+        have hiff : (i < x.regs len ∧ x.regs base + i < (y.addressSpaces target).frontier) ↔
+            (i < x.regs len ∧ x.regs base + i < (x.addressSpaces target).frontier) := by omega
+        by_cases hi : i < x.regs len ∧ x.regs base + i < (x.addressSpaces target).frontier
+        · simp only [hi, hiff.mpr hi]
+          exact hmem (x.regs base + i) ⟨by omega, by omega⟩
+        · simp only [hi, mt hiff.mp hi, ↓reduceIte]
   · rcases eq_or_ne (x.regs len) 0 with h0 | hpos
     · exact Or.inl (hl.trans h0)
     · have hle := hinv.resolve_left hpos
@@ -366,57 +365,52 @@ private theorem tailSlice_view_congr {target : ι_p} {base : Fin r_p} {x y : Dat
 
 variable [DecidableEq ι_p] {σ_p : AddressSpaceSig ι_p} {B : Basis} {w : ℕ}
 
-private theorem mutatesOnly_write {target : ι_p} {m : AddressSpaceMode}
+private theorem mutatesOnly_write {target : ι_p}
     {owns : (Fin r_p → ℕ) → ℕ → Prop} {allowed : Set (Fin r_p)} {x y : Data ι_p r_p}
-    {bank' : AddressSpace} {idx v : ℕ} (ht : m.canWrite = true)
+    {bank' : AddressSpace} {idx v : ℕ}
     (hown : owns x.regs idx) (hw : (x.addressSpaces target).write? idx v = some bank')
     (hreg : ∀ r, r ∉ allowed → y.regs r = x.regs r)
     (hbank : y.addressSpaces = Function.update x.addressSpaces target bank') :
-    MutatesOnly target m owns allowed x y := by
+    MutatesOnly target owns allowed x y := by
   have hbd : (x.addressSpaces target).Bounded → (y.addressSpaces target).Bounded := fun hb => by
     simpa [hbank] using hb.write? hw
   obtain ⟨-, -, rfl⟩ := AddressSpace.write?_eq_some.mp hw
   refine ⟨hreg, fun t hne => by simp [hbank, Function.update_of_ne hne],
-    fun hro => absurd ht (by simp [hro]), fun _ => by simp [hbank], fun _ => by simp [hbank],
     by simp [hbank], hbd, fun j hj => ?_, fun hne => absurd (by simp [hbank]) hne⟩
   have hji : j ≠ idx := fun h => hj (h ▸ hown)
   simp [hbank, Function.update_of_ne hji]
 
-private theorem mutatesOnly_push {target : ι_p} {m : AddressSpaceMode}
+private theorem mutatesOnly_push {target : ι_p}
     {owns : (Fin r_p → ℕ) → ℕ → Prop} {allowed : Set (Fin r_p)} {x y : Data ι_p r_p}
-    {bank' : AddressSpace} {v : ℕ} (ht : m.canGrow = true)
+    {bank' : AddressSpace} {v : ℕ}
     (hsuf : ∀ idx, (x.addressSpaces target).frontier ≤ idx → owns x.regs idx)
     (hp : (x.addressSpaces target).push? v = some bank')
     (hreg : ∀ r, r ∉ allowed → y.regs r = x.regs r)
     (hbank : y.addressSpaces = Function.update x.addressSpaces target bank') :
-    MutatesOnly target m owns allowed x y := by
+    MutatesOnly target owns allowed x y := by
   have hbd : (x.addressSpaces target).Bounded → (y.addressSpaces target).Bounded := fun hb => by
     simpa [hbank] using hb.push? hp
-  have hcw : m.canWrite = true := match m, ht with | .readWrite _, _ => rfl
   obtain ⟨-, rfl⟩ := AddressSpace.push?_eq_some.mp hp
   refine ⟨hreg, fun t hne => by simp [hbank, Function.update_of_ne hne],
-    fun hro => absurd hcw (by simp [hro]), fun hng => absurd ht (by simp [hng]),
-    fun _ => by simp [hbank], by simp [hbank], hbd, fun j hj => ?_, fun _ j hj => ?_⟩
+    by simp [hbank], hbd, fun j hj => ?_, fun _ j hj => ?_⟩
   · have hne : j ≠ (x.addressSpaces target).frontier := fun h => hj (hsuf _ h.ge)
     simp [hbank, Function.update_of_ne hne]
   · simp only [hbank, Function.update_self] at hj
     exact hsuf j (by omega)
 
-private theorem mutatesOnly_pop {target : ι_p} {m : AddressSpaceMode}
+private theorem mutatesOnly_pop {target : ι_p}
     {owns : (Fin r_p → ℕ) → ℕ → Prop} {allowed : Set (Fin r_p)} {x y : Data ι_p r_p}
-    {bank' : AddressSpace} (ht : m.canShrink = true)
+    {bank' : AddressSpace}
     (hsuf : ∀ idx, (x.addressSpaces target).frontier - 1 ≤ idx → owns x.regs idx)
     (hp : (x.addressSpaces target).pop? = some bank')
     (hreg : ∀ r, r ∉ allowed → y.regs r = x.regs r)
     (hbank : y.addressSpaces = Function.update x.addressSpaces target bank') :
-    MutatesOnly target m owns allowed x y := by
+    MutatesOnly target owns allowed x y := by
   have hbd : (x.addressSpaces target).Bounded → (y.addressSpaces target).Bounded := fun hb => by
     simpa [hbank] using hb.pop? hp
-  have hcw : m.canWrite = true := match m, ht with | .readWrite _, _ => rfl
   obtain ⟨hpos, rfl⟩ := AddressSpace.pop?_eq_some.mp hp
   refine ⟨hreg, fun t hne => by simp [hbank, Function.update_of_ne hne],
-    fun hro => absurd hcw (by simp [hro]), fun _ => by simp [hbank],
-    fun hns => absurd ht (by simp [hns]), by simp [hbank], hbd, fun j hj => ?_, fun _ j hj => ?_⟩
+    by simp [hbank], hbd, fun j hj => ?_, fun _ j hj => ?_⟩
   · have hne : j ≠ (x.addressSpaces target).frontier - 1 := fun h => hj (hsuf _ h.ge)
     simp [hbank, Function.update_of_ne hne]
   · simp only [hbank, Function.update_self] at hj
@@ -425,14 +419,14 @@ private theorem mutatesOnly_pop {target : ι_p} {m : AddressSpaceMode}
 private theorem eval_add (φ : Basis.additive.Hom B) {d a b : Fin r_p} {x : Data ι_p r_p}
     (hfit : Fits w (x.regs a + x.regs b)) :
     (mapAddBinOp φ .add d a b : Op σ_p B r_p).eval w x = some (x.set d (x.regs a + x.regs b)) := by
-  rw [Op.eval_mapOp]
+  rw [Op.eval_mapSimulates_ofHom]
   simp [Op.eval, Basis.additive, Basis.restrict, StandardOp.eval, Data.put, hfit]
 
 private theorem eval_tailSub (φ : Basis.additive.Hom B) {d base : Fin r_p}
     {x : Data ι_p r_p} {f b : ℕ} (hd : x.regs d = f) (hb : x.regs base = b)
     (hfit : f - b < 2 ^ w) :
     (mapAddBinOp φ .sub d d base : Op σ_p B r_p).eval w x = some (x.set d (f - b)) := by
-  rw [Op.eval_mapOp]
+  rw [Op.eval_mapSimulates_ofHom]
   simp [Op.eval, Basis.additive, Basis.restrict, StandardOp.eval, Data.put, hd, hb, hfit, Fits]
 
 private theorem exec_two {o₁ o₂ : Op σ_p B r_p} {x y z : Data ι_p r_p}
@@ -461,12 +455,14 @@ private theorem exec_slice_load {target : ι_p} (φ : Basis.additive.Hom B)
   dsimp only [AddressSpace.slice] at hltA ⊢
   have hle := hlen.resolve_left (by omega)
   have hltW := hbw.resolve_left (by omega)
+  have hcond : x.regs a < len ∧ x.regs base + x.regs a < (x.addressSpaces target).frontier := by
+    omega
   have hr' : (x.addressSpaces target).read? (x.regs base + x.regs a) =
       some ((x.addressSpaces target).mem _) :=
-    AddressSpace.read?_eq_some.mpr ⟨by omega, rfl⟩
+    AddressSpace.read?_eq_some.mpr ⟨hcond.2, rfl⟩
   have hfit' : Fits w ((x.addressSpaces target).mem (x.regs base + x.regs a)) := by
     dsimp only [AddressSpace.slice] at hfit
-    simpa [hltA] using hfit
+    simpa [hcond] using hfit
   refine (exec_two
       (post := fun y => y.regs d = (x.addressSpaces target).mem (x.regs base + x.regs a) ∧
         y.addressSpaces = x.addressSpaces ∧
@@ -475,11 +471,11 @@ private theorem exec_slice_load {target : ι_p} (φ : Basis.additive.Hom B)
     (z := (x.set tmp (x.regs base + x.regs a)).set d
       ((x.addressSpaces target).mem (x.regs base + x.regs a)))
     (by simp [Op.eval, Data.set, hr', Data.put, hfit']) rfl ?_).mono
-    (fun _ _ ⟨⟨h1, h2, h3⟩, hpk⟩ => ⟨by simpa [hltA] using h1, h2, h3, hpk⟩) le_rfl
+    (fun _ _ ⟨⟨h1, h2, h3⟩, hpk⟩ => ⟨by simpa [hcond] using h1, h2, h3, hpk⟩) le_rfl
   exact ⟨by simp [Data.set], rfl, fun r hrd hrt => by
     simp [Data.set, Function.update_of_ne hrd, Function.update_of_ne hrt]⟩
 
-private theorem exec_slice_store {target : ι_p} {m : AddressSpaceMode} (ht : m.canWrite = true)
+private theorem exec_slice_store {target : ι_p}
     (ht' : (σ_p target).canWrite = true) (φ : Basis.additive.Hom B)
     {base tmp a s : Fin r_p} {owns : (Fin r_p → ℕ) → ℕ → Prop} {x : Data ι_p r_p}
     {len : ℕ} {t' : AddressSpace} (hs_s : s ≠ tmp) (hown : owns x.regs (x.regs base + x.regs a))
@@ -491,7 +487,7 @@ private theorem exec_slice_store {target : ι_p} {m : AddressSpaceMode} (ht : m.
       (.op (.store target ht' tmp s))) x
       (fun y pk => (∃ bank', y = (x.set tmp (x.regs base + x.regs a)).setAddressSpace target bank' ∧
         bank'.slice (x.regs base) len = t' ∧ bank'.frontier = (x.addressSpaces target).frontier ∧
-        MutatesOnly target m owns {tmp} x y) ∧ ∀ t, pk t = (x.addressSpaces t).frontier) 2 := by
+        MutatesOnly target owns {tmp} x y) ∧ ∀ t, pk t = (x.addressSpaces t).frontier) 2 := by
   obtain ⟨hltA, hfv, -⟩ := AddressSpace.write?_eq_some.mp hw
   dsimp only [AddressSpace.slice] at hltA hfv
   have hle := hlen.resolve_left (by omega)
@@ -506,7 +502,7 @@ private theorem exec_slice_store {target : ι_p} {m : AddressSpaceMode} (ht : m.
     (z := (x.set tmp (x.regs base + x.regs a)).setAddressSpace target bank')
     (by simp [Op.eval, Data.set, hst, hw']) rfl
     ⟨bank', rfl, slice_write? hw' hw, hf',
-      mutatesOnly_write ht hown hw'
+      mutatesOnly_write hown hw'
         (fun r hr => by simp [Data.set, Data.setAddressSpace, Function.update_of_ne hr]) rfl⟩
 
 private theorem exec_addressSpaceWidth {target : ι_p} {d : Fin r_p} {s : Set (Fin r_p)}
@@ -519,47 +515,47 @@ private theorem exec_addressSpaceWidth {target : ι_p} {d : Fin r_p} {s : Set (F
   (CodeExecPeak.op (y := x.set d (x.addressSpaces target).width)
     (by simpa [Op.eval, Data.put] using hfit) eval_set_reg).mono (fun _ _ h => h) hb
 
-private theorem passthrough_store_spec {target : ι_p} {m : AddressSpaceMode}
-    {ht : m.canWrite = true} (hwrite : (σ_p target).canWrite = true) {a s : Fin r_p}
+private theorem passthrough_store_spec {target : ι_p}
+    (hwrite : (σ_p target).canWrite = true) {a s : Fin r_p}
     {x : Data ι_p r_p} {t' : AddressSpace}
     (hw : (x.addressSpaces target).write? (x.regs a) (x.regs s) = some t') :
     CodeExecPeak w (.op (.store (σ := σ_p) (B := B) target hwrite a s)) x
       (fun y pk => y.addressSpaces target = t' ∧ True ∧
-        MutatesOnly target m (fun _ _ => True) ∅ x y ∧
+        MutatesOnly target (fun _ _ => True) ∅ x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier ∧
         ∀ t, pk t = (x.addressSpaces t).frontier) 1 := by
   have hf : t'.frontier = (x.addressSpaces target).frontier :=
     (AddressSpace.write?_eq_some.mp hw).2.2 ▸ rfl
   exact .op (y := x.setAddressSpace target t') (by simp [Op.eval, hw])
-    ⟨by simp [Data.setAddressSpace], trivial, mutatesOnly_write ht trivial hw (fun _ _ => rfl) rfl,
+    ⟨by simp [Data.setAddressSpace], trivial, mutatesOnly_write trivial hw (fun _ _ => rfl) rfl,
       by simp [Data.setAddressSpace, hf], fun _ => rfl⟩
 
-private theorem passthrough_grow_spec {target : ι_p} {m : AddressSpaceMode}
-    {d : Fin r_p} {ht : m.canGrow = true} (hgrow : (σ_p target).canGrow = true) {x : Data ι_p r_p}
+private theorem passthrough_grow_spec {target : ι_p}
+    {d : Fin r_p} (hgrow : (σ_p target).canGrow = true) {x : Data ι_p r_p}
     (hfit : Fits w ((x.addressSpaces target).frontier + 1)) :
     CodeExecPeak w (.grow (σ := σ_p) (B := B) d target hgrow) x
       (fun y pk => ∃ v t', (x.addressSpaces target).push? v = some t' ∧
         y.addressSpaces target = t' ∧
         y.regs d = (x.addressSpaces target).frontier ∧ True ∧
-        MutatesOnly target m (fun _ _ => True) ({d} ∪ ∅) x y ∧
+        MutatesOnly target (fun _ _ => True) ({d} ∪ ∅) x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier + 1 ∧
         ∀ t, pk t = (y.addressSpaces t).frontier) 1 :=
   .grow hfit fun v t' hp => by
     have hf : t'.frontier = (x.addressSpaces target).frontier + 1 :=
       (AddressSpace.push?_eq_some.mp hp).2 ▸ rfl
     exact ⟨v, t', hp, by simp [Data.set, Data.setAddressSpace], by simp [Data.set], trivial,
-      mutatesOnly_push ht (fun _ _ => trivial) hp
+      mutatesOnly_push (fun _ _ => trivial) hp
         (fun r hr => by
           simp [Data.set, Data.setAddressSpace,
             Function.update_of_ne (fun h => hr (Or.inl h))]) rfl,
       by simp [Data.set, Data.setAddressSpace, hf], fun _ => rfl⟩
 
-private theorem passthrough_shrink_spec {target : ι_p} {m : AddressSpaceMode}
-    {ht : m.canShrink = true} (hshrink : (σ_p target).canShrink = true) {x : Data ι_p r_p}
+private theorem passthrough_shrink_spec {target : ι_p}
+    (hshrink : (σ_p target).canShrink = true) {x : Data ι_p r_p}
     {t' : AddressSpace} (hp : (x.addressSpaces target).pop? = some t') :
     CodeExecPeak w (.op (.shrink (σ := σ_p) (B := B) target hshrink)) x
       (fun y pk => y.addressSpaces target = t' ∧ True ∧
-        MutatesOnly target m (fun _ _ => True) ∅ x y ∧
+        MutatesOnly target (fun _ _ => True) ∅ x y ∧
         (y.addressSpaces target).frontier + 1 = (x.addressSpaces target).frontier ∧
         ∀ t, pk t = (x.addressSpaces t).frontier) 1 := by
   have hf : t'.frontier + 1 = (x.addressSpaces target).frontier := by
@@ -568,7 +564,7 @@ private theorem passthrough_shrink_spec {target : ι_p} {m : AddressSpaceMode}
     omega
   exact .op (y := x.setAddressSpace target t') (by simp [Op.eval, hp])
     ⟨by simp [Data.setAddressSpace], trivial,
-      mutatesOnly_pop ht (fun _ _ => trivial) hp (fun _ _ => rfl) rfl,
+      mutatesOnly_pop (fun _ _ => trivial) hp (fun _ _ => rfl) rfl,
       by simp [Data.setAddressSpace, hf], fun _ => rfl⟩
 
 private theorem fixedSlice_load_spec {target : ι_p} (φ : Basis.additive.Hom B)
@@ -585,12 +581,15 @@ private theorem fixedSlice_load_spec {target : ι_p} (φ : Basis.additive.Hom B)
         (∀ r, r ≠ d → r ∉ ({tmp} : Set (Fin r_p)) → y.regs r = x.regs r) ∧
         ∀ t, pk t = (x.addressSpaces t).frontier) 3 :=
   .branch_pos
-    (by simpa [Cond.holds_eq, AddressSpace.slice] using (AddressSpace.read?_eq_some.mp hr).1)
+    (by
+      have hlt := (AddressSpace.read?_eq_some.mp hr).1
+      dsimp only [AddressSpace.slice] at hlt
+      simpa [Cond.holds_eq] using Nat.lt_of_lt_of_le hlt (Nat.min_le_left _ _))
     (exec_slice_load φ hinv hh hr hfit)
 
-private theorem fixedSlice_store_spec {target : ι_p} {m : AddressSpaceMode}
+private theorem fixedSlice_store_spec {target : ι_p}
     (φ : Basis.additive.Hom B) {base len tmp a s : Fin r_p} (hbt : base ≠ tmp) (hlt : len ≠ tmp)
-    {ht : m.canWrite = true} (hwrite : (σ_p target).canWrite = true) {x : Data ι_p r_p}
+    (hwrite : (σ_p target).canWrite = true) {x : Data ι_p r_p}
     {t' : AddressSpace} (hs_s : s ∉ ({tmp} : Set (Fin r_p)))
     (hinv : x.regs len = 0 ∨ x.regs base + x.regs len ≤ (x.addressSpaces target).frontier)
     (hh : x.regs len = 0 ∨ x.regs base + x.regs len ≤ 2 ^ w)
@@ -602,17 +601,18 @@ private theorem fixedSlice_store_spec {target : ι_p} {m : AddressSpaceMode}
         (oobFaultCode tmp target)) x
       (fun y pk => (y.addressSpaces target).slice (y.regs base) (y.regs len) = t' ∧
         (y.regs len = 0 ∨ y.regs base + y.regs len ≤ (y.addressSpaces target).frontier) ∧
-        MutatesOnly target m (fun regs idx => regs base ≤ idx ∧ idx < regs base + regs len)
+        MutatesOnly target (fun regs idx => regs base ≤ idx ∧ idx < regs base + regs len)
           {tmp} x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier ∧
         ∀ t, pk t = (x.addressSpaces t).frontier) 3 := by
-  have hltA : x.regs a < x.regs len := (AddressSpace.write?_eq_some.mp hw).1
+  have hltA : x.regs a < x.regs len :=
+    Nat.lt_of_lt_of_le (AddressSpace.write?_eq_some.mp hw).1 (Nat.min_le_left _ _)
   have hle := hinv.resolve_left (by omega)
   have hbt' := Function.update_of_ne hbt (x.regs base + x.regs a) x.regs
   have hlt' := Function.update_of_ne hlt (x.regs base + x.regs a) x.regs
   exact .branch_pos (by simpa [Cond.holds_eq] using hltA)
     ((exec_slice_store (owns := fun regs idx => regs base ≤ idx ∧ idx < regs base + regs len)
-      ht hwrite φ hs_s ⟨by omega, by omega⟩ hinv hh hw).mono
+      hwrite φ hs_s ⟨by omega, by omega⟩ hinv hh hw).mono
       (fun _ _ ⟨⟨bank', hy, hsub, hf', hmut⟩, hpk⟩ => by
         subst hy
         exact ⟨by simpa [Data.set, Data.setAddressSpace, hbt', hlt'] using hsub,
@@ -635,8 +635,8 @@ private theorem tailSlice_load_spec {target : ι_p} (φ : Basis.additive.Hom B)
   exact (exec_slice_load φ (Or.inr (by omega)) (Or.inr (by omega)) hr hfit).mono
     (fun _ _ h => h) (by omega)
 
-private theorem tailSlice_store_spec {target : ι_p} {m : AddressSpaceMode}
-    (φ : Basis.additive.Hom B) {base tmp a s : Fin r_p} (hbt : base ≠ tmp) {ht : m.canWrite = true}
+private theorem tailSlice_store_spec {target : ι_p}
+    (φ : Basis.additive.Hom B) {base tmp a s : Fin r_p} (hbt : base ≠ tmp)
     (hwrite : (σ_p target).canWrite = true) {x : Data ι_p r_p} {t' : AddressSpace}
     (hs_s : s ∉ ({tmp} : Set (Fin r_p)))
     (hinv : x.regs base ≤ (x.addressSpaces target).frontier)
@@ -648,21 +648,21 @@ private theorem tailSlice_store_spec {target : ι_p} {m : AddressSpaceMode}
       (fun y pk => (y.addressSpaces target).slice (y.regs base)
           ((y.addressSpaces target).frontier - y.regs base) = t' ∧
         y.regs base ≤ (y.addressSpaces target).frontier ∧
-        MutatesOnly target m (fun regs idx => regs base ≤ idx) {tmp} x y ∧
+        MutatesOnly target (fun regs idx => regs base ≤ idx) {tmp} x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier ∧
         ∀ t, pk t = (x.addressSpaces t).frontier) 3 := by
   dsimp only [Fits] at hh
   have hbt' := Function.update_of_ne hbt (x.regs base + x.regs a) x.regs
   exact (exec_slice_store (owns := fun regs idx => regs base ≤ idx)
-    ht hwrite φ hs_s (by omega) (Or.inr (by omega)) (Or.inr (by omega)) hw).mono
+    hwrite φ hs_s (by omega) (Or.inr (by omega)) (Or.inr (by omega)) hw).mono
     (fun _ _ ⟨⟨bank', hy, hsub, hf', hmut⟩, hpk⟩ => by
       subst hy
       exact ⟨by simpa [Data.set, Data.setAddressSpace, hbt', hf'] using hsub,
         by simp [Data.set, Data.setAddressSpace, hbt', hf', hinv], hmut,
         by simp [Data.set, Data.setAddressSpace, hf'], hpk⟩) (by omega)
 
-private theorem tailSlice_grow_spec {target : ι_p} {m : AddressSpaceMode}
-    (φ : Basis.additive.Hom B) {base tmp d : Fin r_p} {ht : m.canGrow = true}
+private theorem tailSlice_grow_spec {target : ι_p}
+    (φ : Basis.additive.Hom B) {base tmp d : Fin r_p}
     (hgrow : (σ_p target).canGrow = true) {x : Data ι_p r_p}
     (hd_p : d ∉ ({base} : Set (Fin r_p))) (hinv : x.regs base ≤ (x.addressSpaces target).frontier)
     (hh : Fits w (x.regs base + ((x.addressSpaces target).frontier - x.regs base + 1))) :
@@ -675,7 +675,7 @@ private theorem tailSlice_grow_spec {target : ι_p} {m : AddressSpaceMode}
           ((y.addressSpaces target).frontier - y.regs base) = t' ∧
         y.regs d = (x.addressSpaces target).frontier - x.regs base ∧
         y.regs base ≤ (y.addressSpaces target).frontier ∧
-        MutatesOnly target m (fun regs idx => regs base ≤ idx) ({d} ∪ {tmp}) x y ∧
+        MutatesOnly target (fun regs idx => regs base ≤ idx) ({d} ∪ {tmp}) x y ∧
         (y.addressSpaces target).frontier = (x.addressSpaces target).frontier + 1 ∧
         ∀ t, pk t = (y.addressSpaces t).frontier) 3 := by
   dsimp only [Fits] at hh
@@ -705,14 +705,14 @@ private theorem tailSlice_grow_spec {target : ι_p} {m : AddressSpaceMode}
   have hinv2 : x.regs base ≤ bank'.frontier := by omega
   exact CodeExecPeak.op hsub ⟨v, t', hsp, by rwa [hbd2, ht2], by simp [Data.set],
     by rwa [hbd2, ht2],
-    mutatesOnly_push ht (fun _ hi => by omega) hp
+    mutatesOnly_push (fun _ hi => by omega) hp
       (fun r hr => by
         simp [Data.set, x1, Data.setAddressSpace,
           Function.update_of_ne (fun h => hr (Or.inl h))]) rfl,
     by rw [ht2, hf'], fun t => by simp [hpk₁ t, x1, Data.set]⟩
 
-private theorem tailSlice_shrink_spec {target : ι_p} {m : AddressSpaceMode}
-    {base tmp : Fin r_p} (hbt : base ≠ tmp) {ht : m.canShrink = true}
+private theorem tailSlice_shrink_spec {target : ι_p}
+    {base tmp : Fin r_p} (hbt : base ≠ tmp)
     (hshrink : (σ_p target).canShrink = true)
     {x : Data ι_p r_p} {t' : AddressSpace} (hinv : x.regs base ≤ (x.addressSpaces target).frontier)
     (hh : Fits w (x.regs base + ((x.addressSpaces target).frontier - x.regs base)))
@@ -725,7 +725,7 @@ private theorem tailSlice_shrink_spec {target : ι_p} {m : AddressSpaceMode}
       (fun y pk => (y.addressSpaces target).slice (y.regs base)
           ((y.addressSpaces target).frontier - y.regs base) = t' ∧
         y.regs base ≤ (y.addressSpaces target).frontier ∧
-        MutatesOnly target m (fun regs idx => regs base ≤ idx) {tmp} x y ∧
+        MutatesOnly target (fun regs idx => regs base ≤ idx) {tmp} x y ∧
         (y.addressSpaces target).frontier + 1 = (x.addressSpaces target).frontier ∧
         ∀ t, pk t = (x.addressSpaces t).frontier) 3 := by
   obtain ⟨hpos, -⟩ := AddressSpace.pop?_eq_some.mp hp
@@ -756,7 +756,7 @@ private theorem tailSlice_shrink_spec {target : ι_p} {m : AddressSpaceMode}
       (by simp [Op.eval, Data.set, hp'])
       ⟨by simpa [Data.set, Data.setAddressSpace, hbt'] using slice_pop? (by omega) hp' hp,
         by simpa [Data.set, Data.setAddressSpace, hbt'] using hinv2,
-        mutatesOnly_pop ht (fun _ hi => by omega) hp'
+        mutatesOnly_pop (fun _ hi => by omega) hp'
           (fun r hr => by simp [Data.set, Data.setAddressSpace, Function.update_of_ne hr]) rfl,
         by simp [Data.set, Data.setAddressSpace, hf'], fun t => by simp [hpk₁ t, Data.set]⟩)
 
@@ -795,7 +795,7 @@ namespace AddressSpaceAdapter
 /-- Verbatim adapter binding a callee port of mode `m` directly to caller address space `target`
 with capability weakening `hcompat`. Works over any operation basis `B` with step dilation `1`. -/
 @[expose] def passthrough {ι_p : Type*} [DecidableEq ι_p] {σ_p : AddressSpaceSig ι_p}
-    (target : ι_p) (m : AddressSpaceMode) (hcompat : m.Le (σ_p target)) (B : Basis) (r_p : ℕ) :
+    (target : ι_p) (m : AddressSpaceMode) (hcompat : m ≤ σ_p target) (B : Basis) (r_p : ℕ) :
     AddressSpaceAdapter σ_p m B r_p where
   target := target
   scratch := ∅
@@ -823,12 +823,9 @@ with capability weakening `hcompat`. Works over any operation basis `B` with ste
   view_congr _ := by exact passthrough_view_congr
   load_spec _ _ _ _ _ hr hfit := by
     exact .op (Option.bind_eq_some_iff.mpr ⟨_, hr, Data.put_eq_some.mpr ⟨hfit, rfl⟩⟩) eval_set_reg
-  store_spec {_ ht _ _ _ _} _ _ _ _ := by
-    exact passthrough_store_spec (ht := ht) _
-  grow_spec {_ _ ht _} _ _ _ _ := by
-    exact passthrough_grow_spec (ht := ht) _
-  shrink_spec {_ ht _ _} _ _ := by
-    exact passthrough_shrink_spec (ht := ht) _
+  store_spec _ _ _ _ := by exact passthrough_store_spec _
+  grow_spec _ _ _ _ := by exact passthrough_grow_spec _
+  shrink_spec _ _ := by exact passthrough_shrink_spec _
   addressSpaceLen_spec _ _ _ _ hfit := by exact .op (Data.put_eq_some.mpr ⟨hfit, rfl⟩) eval_set_reg
   addressSpaceWidth_spec _ _ _ := by exact exec_addressSpaceWidth le_rfl
 
@@ -839,8 +836,8 @@ are permitted with arbitrary `regs base`. Accessing an index `a ≥ regs len` br
 in `stepWith` (one step earlier at `.addressSpaceLen tmp target` when
 `¬ Fits w (x.addressSpaces target).frontier`). -/
 @[expose] def fixedSlice {ι_p : Type*} [DecidableEq ι_p] {σ_p : AddressSpaceSig ι_p} {B : Basis}
-    {r_p : ℕ} (target : ι_p) (m : AddressSpaceMode) (hm : m.Le (.readWrite .fixed))
-    (hcompat : m.Le (σ_p target))
+    {r_p : ℕ} (target : ι_p) (m : AddressSpaceMode) (hm : m ≤ .readWrite .fixed)
+    (hcompat : m ≤ σ_p target)
     (φ : Basis.additive.Hom B) (base len tmp : Fin r_p) (hbt : base ≠ tmp) (hlt : len ≠ tmp) :
     AddressSpaceAdapter σ_p m B r_p where
   target := target
@@ -875,14 +872,19 @@ in `stepWith` (one step earlier at `.addressSpaceLen tmp target` when
     hr base (Set.mem_insert base {len}) ▸ hr len (Set.mem_insert_of_mem base rfl) ▸ Iff.rfl
   view_congr := by exact fixedSlice_view_congr
   load_spec _ _ _ := by exact fixedSlice_load_spec φ
-  store_spec {_ ht _ _ _ _} _ := by exact fixedSlice_store_spec φ hbt hlt (ht := ht) _
+  store_spec _ := by exact fixedSlice_store_spec φ hbt hlt _
   grow_spec {_ _ ht} :=
     let ⟨_, hgrow, _⟩ := hm
     nomatch hgrow ht
   shrink_spec {_ ht} :=
     let ⟨_, _, hshrink⟩ := hm
     nomatch hshrink ht
-  addressSpaceLen_spec _ _ _ _ _ := by
+  addressSpaceLen_spec {_ _ x} _ _ hinv _ _ := by
+    have hf :
+        ((x.addressSpaces target).slice (x.regs base) (x.regs len)).frontier = x.regs len := by
+      dsimp only [AddressSpace.slice]
+      omega
+    rw [hf]
     exact (CodeExecPeak.op rfl eval_set_reg).mono (fun _ _ h => h) (by decide)
   addressSpaceWidth_spec _ _ _ := by exact exec_addressSpaceWidth (by decide)
 
@@ -893,7 +895,7 @@ out-of-bounds read on `target` if the tail is empty (or faulting earlier at
 `.addressSpaceLen tmp target` when `¬ Fits w (x.addressSpaces target).frontier`). -/
 @[expose] def tailSlice {ι_p : Type*} [DecidableEq ι_p] {σ_p : AddressSpaceSig ι_p} {B : Basis}
     {r_p : ℕ}
-    (target : ι_p) (m : AddressSpaceMode) (hcompat : m.Le (σ_p target)) (φ : Basis.additive.Hom B)
+    (target : ι_p) (m : AddressSpaceMode) (hcompat : m ≤ σ_p target) (φ : Basis.additive.Hom B)
     (base tmp : Fin r_p) (hbt : base ≠ tmp) : AddressSpaceAdapter σ_p m B r_p where
   target := target
   scratch := {tmp}
@@ -923,11 +925,18 @@ out-of-bounds read on `target` if the tail is empty (or faulting earlier at
   headroom_congr hr h := hr base rfl ▸ h
   owns_congr hr _ := hr base rfl ▸ Iff.rfl
   view_congr := by exact tailSlice_view_congr
-  load_spec _ _ _ := by exact tailSlice_load_spec φ
-  store_spec {_ ht _ _ _ _} _ := by exact tailSlice_store_spec φ hbt (ht := ht) _
-  grow_spec {_ _ ht _} _ hd_p hinv hh _ := by exact tailSlice_grow_spec φ (ht := ht) _ hd_p hinv hh
-  shrink_spec {_ ht _ _} := by exact tailSlice_shrink_spec hbt (ht := ht) _
-  addressSpaceLen_spec _ hd_p hinv hh _ := by exact tailSlice_addressSpaceLen_spec φ hd_p hinv hh
+  load_spec _ _ _ hinv hh := by
+    exact tailSlice_load_spec φ hinv (by simpa [AddressSpace.slice] using hh)
+  store_spec _ hs hinv hh := by
+    exact tailSlice_store_spec φ hbt _ hs hinv (by simpa [AddressSpace.slice] using hh)
+  grow_spec _ hd_p hinv hh _ := by
+    simpa only [AddressSpace.slice, Nat.min_self] using
+      tailSlice_grow_spec φ _ hd_p hinv (by simpa [AddressSpace.slice] using hh)
+  shrink_spec hinv hh := by
+    exact tailSlice_shrink_spec hbt _ hinv (by simpa [AddressSpace.slice] using hh)
+  addressSpaceLen_spec _ hd_p hinv hh _ := by
+    simpa only [AddressSpace.slice, Nat.min_self] using
+      tailSlice_addressSpaceLen_spec φ hd_p hinv (by simpa [AddressSpace.slice] using hh)
   addressSpaceWidth_spec _ _ _ := by exact exec_addressSpaceWidth (by decide)
 
 end AddressSpaceAdapter
@@ -937,8 +946,8 @@ end AddressSpaceAdapter
 /-- Loading through `AddressSpaceAdapter.fixedSlice` at an index `x.regs a ≥ x.regs len` transitions
 to `.fault` in `stepWith` within at most three steps. -/
 theorem fixedSlice_load_oob {ι_p : Type*} [DecidableEq ι_p] {σ_p : AddressSpaceSig ι_p} {B : Basis}
-    {r_p w pc : ℕ} {target : ι_p} {m : AddressSpaceMode} (hm : m.Le (.readWrite .fixed))
-    (hcompat : m.Le (σ_p target)) (φ : Basis.additive.Hom B)
+    {r_p w pc : ℕ} {target : ι_p} {m : AddressSpaceMode} (hm : m ≤ .readWrite .fixed)
+    (hcompat : m ≤ σ_p target) (φ : Basis.additive.Hom B)
     {base len tmp d a : Fin r_p} (hbt : base ≠ tmp) (hlt : len ≠ tmp)
     (fill : ι_p → ℕ) {caller : Program σ_p B r_p} {x : Data ι_p r_p}
     (hc : Cslib.Program.Contains caller pc
@@ -952,7 +961,7 @@ theorem fixedSlice_load_oob {ι_p : Type*} [DecidableEq ι_p] {σ_p : AddressSpa
           stepWith w fill caller ⟨pc + 2, x.set tmp (x.addressSpaces target).frontier⟩ =
             .fault)) := by
   dsimp only [AddressSpaceAdapter.fixedSlice, Code.assemble, Cslib.Program.Code.assemble,
-    flatMachine, Atom.toInstr, Cslib.Program.Code.size, List.cons_append, List.nil_append] at hc
+    Atom.toInstr, Cslib.Program.Code.size, List.cons_append, List.nil_append] at hc
   have h0 : caller[pc]? = some (.branch (.lt a len) (pc + 4)) := hc.head
   have h1 : caller[pc + 1]? = some (.op (.addressSpaceLen tmp target)) := hc.cons_tail.head
   have h2 : caller[pc + 2]? = some (.op (.load tmp target tmp)) := hc.cons_tail.cons_tail.head
@@ -967,7 +976,7 @@ theorem fixedSlice_load_oob {ι_p : Type*} [DecidableEq ι_p] {σ_p : AddressSpa
 most three steps, preventing underflow into caller cells below `regs base`. -/
 theorem tailSlice_shrink_underflow {ι_p : Type*} [DecidableEq ι_p] {σ_p : AddressSpaceSig ι_p}
     {B : Basis}
-    {r_p w pc : ℕ} {target : ι_p} {m : AddressSpaceMode} (hcompat : m.Le (σ_p target))
+    {r_p w pc : ℕ} {target : ι_p} {m : AddressSpaceMode} (hcompat : m ≤ σ_p target)
     (ht : m.canShrink = true) (φ : Basis.additive.Hom B)
     {base tmp : Fin r_p} (hbt : base ≠ tmp)
     (fill : ι_p → ℕ) {caller : Program σ_p B r_p} {x : Data ι_p r_p}
@@ -980,7 +989,7 @@ theorem tailSlice_shrink_underflow {ι_p : Type*} [DecidableEq ι_p] {σ_p : Add
         .next ⟨pc + 2, x.set tmp (x.addressSpaces target).frontier⟩ ∧
       stepWith w fill caller ⟨pc + 2, x.set tmp (x.addressSpaces target).frontier⟩ = .fault) := by
   dsimp only [AddressSpaceAdapter.tailSlice, Code.assemble, Cslib.Program.Code.assemble,
-    flatMachine, Atom.toInstr, Cslib.Program.Code.size, List.cons_append, List.nil_append] at hc
+    Atom.toInstr, Cslib.Program.Code.size, List.cons_append, List.nil_append] at hc
   have h0 : caller[pc]? = some (.op (.addressSpaceLen tmp target)) := hc.head
   have h1 : caller[pc + 1]? = some (.branch (.lt base tmp) (pc + 4)) := hc.cons_tail.head
   have h2 : caller[pc + 2]? = some (.op (.load tmp target tmp)) := hc.cons_tail.cons_tail.head

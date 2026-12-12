@@ -298,7 +298,7 @@ theorem incidenceLabel_normalizeEmptyFactors {V F T G : Type*} [DecidableEq F]
 omit [DecidableEq A] in
 /-- **Lemma 4.5 (balanced variable and factor schedules, pp. 30–31)**:
 Suppose each variable in `V` occurs in at most `b` incidences of `A`, each factor in `F`
-contains at most `w` incidences of `A`, `0 < b + w`, and the size hypotheses (4.13) hold:
+contains at most `w` incidences of `A`, and the size hypotheses (4.13) hold:
 `2 * (b + w) * Fintype.card ((T → G) × (T → G)) ^ 2 ≤ Fintype.card A` and
 `2 * Fintype.card T * Fintype.card G ^ 2 ≤ Fintype.card V`.
 Then for any default group `g₀ : G`, there exist schedules `a : V → T → G` and `d : F → T → G`
@@ -317,7 +317,6 @@ theorem exists_balanced_schedules {T V F G : Type*}
     (varOf : A → V) (factorOf : A → F) {b w : ℕ}
     (hb : ∀ e : A, #{e' : A | varOf e' = varOf e} ≤ b)
     (hw : ∀ e : A, #{e' : A | factorOf e' = factorOf e} ≤ w)
-    (hbw : 0 < b + w)
     (hincidenceSize :
       2 * (b + w) * Fintype.card ((T → G) × (T → G)) ^ 2 ≤ Fintype.card A)
     (hgroupSize : 2 * Fintype.card T * Fintype.card G ^ 2 ≤ Fintype.card V)
@@ -330,30 +329,48 @@ theorem exists_balanced_schedules {T V F G : Type*}
       (∀ t : T, ∀ g : G,
         occupancy (fun v => a v t) g * Fintype.card G ≤ 2 * Fintype.card V) := by
   cases nonempty_fintype F
-  have hA : 0 < Fintype.card A :=
-    (show 0 < 2 * (b + w) * Fintype.card ((T → G) × (T → G)) ^ 2 by positivity).trans_le
-      hincidenceSize
-  let obj (p : (V → T → G) × (F → T → G)) : ℚ :=
-    potential (incidenceLabel varOf factorOf p.1 p.2) / ((Fintype.card A : ℚ) * (b + w : ℕ)) +
-      (∑ t : T, potential (fun v => p.1 v t)) / ((Fintype.card T : ℚ) * Fintype.card V)
-  obtain ⟨⟨a, d₀⟩, hle⟩ := exists_le_expect obj
-  have hpot : obj (a, d₀) ≤ 2 := hle.trans <| by
-    rw [expect_prod]
-    simp only [obj, Finset.expect_add_distrib, Fintype.expect_const]
-    refine (add_le_add (b := 1) (d := 1) ?_ ?_).trans_eq (by norm_num)
-    · simp_rw [div_eq_mul_inv, ← Finset.expect_mul, ← div_eq_mul_inv]
-      rw [div_le_one (by positivity)]
-      simpa only [Nat.cast_add] using expect_incidence_potential_le varOf factorOf hb hw
-    · simp_rw [div_eq_mul_inv, ← Finset.expect_mul, ← div_eq_mul_inv]
-      rw [div_le_one (by positivity)]
-      exact expect_group_potential_le
-  have hbounds := incidence_and_group_bounds
-    (incidenceLabel varOf factorOf a d₀) (fun t v => a v t) (b + w)
-    hA hbw Fintype.card_pos Fintype.card_pos hincidenceSize hgroupSize hpot
-  refine ⟨a, normalizeEmptyFactors factorOf g₀ d₀,
-    fun _ => normalizeEmptyFactors_of_not_exists factorOf g₀ d₀, ?_, hbounds.2⟩
-  rw [incidenceLabel_normalizeEmptyFactors]
-  exact hbounds.1
+  rcases Nat.eq_zero_or_pos (b + w) with hbw0 | hbw
+  · have hb0 : b = 0 := by omega
+    have : IsEmpty A := ⟨fun e => by
+      have hpos : 0 < #{e' : A | varOf e' = varOf e} :=
+        Finset.card_pos.mpr ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
+      have hle := hb e
+      omega⟩
+    obtain ⟨a, ha⟩ := exists_le_expect (fun a : V → T → G => ∑ t : T, potential (fun v => a v t))
+    have hpot : ∑ t : T, potential (fun v => a v t) ≤ (Fintype.card T : ℚ) * Fintype.card V :=
+      ha.trans expect_group_potential_le
+    refine ⟨a, fun _ _ => g₀, fun _ _ => rfl, fun u => ?_, fun t g => ?_⟩
+    · simp only [occupancy, Fintype.card_eq_zero, zero_mul, Nat.zero_le]
+    · refine occupancy_mul_card_le_of_variance_bound (fun v => a v t) (Fintype.card T) ?_
+        hgroupSize g
+      have hle := Finset.single_le_sum (fun t' _ => potential_nonneg (fun v => a v t'))
+        (Finset.mem_univ t)
+      have hTV : (0 : ℚ) ≤ (Fintype.card T : ℚ) * Fintype.card V := by positivity
+      linarith
+  · have hA : 0 < Fintype.card A :=
+      (show 0 < 2 * (b + w) * Fintype.card ((T → G) × (T → G)) ^ 2 by positivity).trans_le
+        hincidenceSize
+    let obj (p : (V → T → G) × (F → T → G)) : ℚ :=
+      potential (incidenceLabel varOf factorOf p.1 p.2) / ((Fintype.card A : ℚ) * (b + w : ℕ)) +
+        (∑ t : T, potential (fun v => p.1 v t)) / ((Fintype.card T : ℚ) * Fintype.card V)
+    obtain ⟨⟨a, d₀⟩, hle⟩ := exists_le_expect obj
+    have hpot : obj (a, d₀) ≤ 2 := hle.trans <| by
+      rw [expect_prod]
+      simp only [obj, Finset.expect_add_distrib, Fintype.expect_const]
+      refine (add_le_add (b := 1) (d := 1) ?_ ?_).trans_eq (by norm_num)
+      · simp_rw [div_eq_mul_inv, ← Finset.expect_mul, ← div_eq_mul_inv]
+        rw [div_le_one (by positivity)]
+        simpa only [Nat.cast_add] using expect_incidence_potential_le varOf factorOf hb hw
+      · simp_rw [div_eq_mul_inv, ← Finset.expect_mul, ← div_eq_mul_inv]
+        rw [div_le_one (by positivity)]
+        exact expect_group_potential_le
+    have hbounds := incidence_and_group_bounds
+      (incidenceLabel varOf factorOf a d₀) (fun t v => a v t) (b + w)
+      hA hbw Fintype.card_pos Fintype.card_pos hincidenceSize hgroupSize hpot
+    refine ⟨a, normalizeEmptyFactors factorOf g₀ d₀,
+      fun _ => normalizeEmptyFactors_of_not_exists factorOf g₀ d₀, ?_, hbounds.2⟩
+    rw [incidenceLabel_normalizeEmptyFactors]
+    exact hbounds.1
 
 /-! ### Explicit factor-scope incidence type `A = {(f, v) : f ∈ F, v ∈ I_f}` (eq. 4.1, p. 26) -/
 
@@ -418,7 +435,7 @@ theorem exists_scopeFactorOf_eq_iff {F V : Type*} (scope : F → Finset V) (f : 
     exact ⟨⟨f, ⟨v, hv⟩⟩, rfl⟩
 
 /-- **Lemma 4.5 for explicit factor scopes `scope : F → Finset V` (pp. 30–31)**:
-When `∀ f, #(scope f) ≤ w`, `∀ v, #{f | v ∈ scope f} ≤ b`, `0 < b + w`, and the size bounds
+When `∀ f, #(scope f) ≤ w`, `∀ v, #{f | v ∈ scope f} ≤ b`, and the size bounds
 (4.13) hold for `M = Fintype.card (ScopeIncidence scope) = ∑ f, #(scope f)`, there exist
 schedules `a : V → T → G` and `d : F → T → G` such that `d f = fun _ => g₀` whenever
 `scope f = ∅`, every label pair `u` has incidence occupancy at most `2 * M / D`, and every
@@ -431,7 +448,6 @@ theorem exists_balanced_schedules_of_scopes {T V F G : Type*}
     (scope : F → Finset V) {b w : ℕ}
     (hb : ∀ v : V, #{f : F | v ∈ scope f} ≤ b)
     (hw : ∀ f : F, #(scope f) ≤ w)
-    (hbw : 0 < b + w)
     (hincidenceSize :
       2 * (b + w) * Fintype.card ((T → G) × (T → G)) ^ 2 ≤
         Fintype.card (ScopeIncidence scope))
@@ -450,7 +466,7 @@ theorem exists_balanced_schedules_of_scopes {T V F G : Type*}
       (A := ScopeIncidence scope) (scopeVarOf scope) (scopeFactorOf scope)
       (fun e => (card_filter_scopeVarOf_eq scope e).le.trans (hb (scopeVarOf scope e)))
       (fun e => (card_filter_scopeFactorOf_eq scope e).le.trans (hw (scopeFactorOf scope e)))
-      hbw hincidenceSize hgroupSize g₀
+      hincidenceSize hgroupSize g₀
   refine ⟨a, d, fun f hf => hempty f ?_, hinc, hgrp⟩
   rw [exists_scopeFactorOf_eq_iff, hf]
   exact Finset.not_nonempty_empty

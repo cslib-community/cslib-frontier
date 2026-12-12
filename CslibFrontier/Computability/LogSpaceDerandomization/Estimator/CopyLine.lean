@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
-import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -88,7 +86,6 @@ theorem sum_parent_le (i : Fin (HP.m + 1)) (t : Fin J) (k : ℕ) (st : List (ZMo
   rw [hsym] at h
   exact mem_filter.mpr ⟨mem_univ _, h⟩
 
-open Classical in
 variable (HP) in
 /-- The copy of the table `T` with the weight `w`, at the symbols `i` and `j`. -/
 @[expose] noncomputable def copyTable (i j : Fin (HP.m + 1)) (w : Environment P J → ZMod P → ℝ)

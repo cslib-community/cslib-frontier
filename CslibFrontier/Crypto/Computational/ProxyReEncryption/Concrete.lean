@@ -23,8 +23,13 @@ finite `ZMod q`-module (`Cslib.Crypto.ddhAdvantage`). Secret keys are sampled un
 ## Scope
 
 Fixed-group single-ciphertext games (`ProbComp`, fixed `(m₀, m₁)` with no encryption or
-re-encryption oracles, so **not** full IND-CPA). Polynomial-time Turing encodings (`IsPPT`) and full
-CCA/PRE oracles are out of scope (#5285, #11120). Sampling keys over `(ZMod q)ˣ`
+re-encryption oracles, so **not** full IND-CPA). Word-level uniform strict-PPT certification and
+asymptotic fixed-message hiding under `PrimeOrderGroupFamily.DDH` live in
+`CslibFrontier.Crypto.Computational.ProxyReEncryption.Security`
+(`bbsSingleMsgDDHDistinguisher`, `isPPT_bbsSingleMsgDDHDistinguisher`,
+`negligible_bbsSingleMsgWordGame_of_ddh`), alongside deterministic-schedule chosen-message
+`INDCPAOn` theorems; full adaptive PRE with re-encryption/re-key oracles remains out of scope
+(#5285, #5293, #11120). Sampling keys over `(ZMod q)ˣ`
 (`Game.advantage_bind_units_le`) costs `(q - q.totient) / q` at each challenge bit, which is `q⁻¹`
 for prime `q`. The reduction reuses `Cslib.Crypto.ddhRealExperiment`, `ddhRandomExperiment`,
 `ddhAdvantage`, and `Cslib.Crypto.uniformOfFintype_bind_smul_add` from

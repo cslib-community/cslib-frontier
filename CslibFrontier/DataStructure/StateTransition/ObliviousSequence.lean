@@ -26,13 +26,19 @@ Shared by the fixed-capacity and resizable randomized Word-RAM `ObliviousSequenc
 
 * `LatentState`, `StepOutcome`, `SeqOutcome`, `SeqOutcome.ofLatentState`, `SeqOutcome.appendStep`:
   machine-polymorphic latent-state, single-step outcome, and accumulated-transcript records.
+* `PrefixExecSteps`: generic prefix-indexed multi-operation distributional execution relation for
+  oblivious sequences.
 * `TraceLatent`, `TraceInitInv`: coupled `(seed, state, trace)` latent state and initial
   distributional invariant for lifting a relational state-transition certificate to an
   oblivious-sequence certificate.
 
 ## Main results
 
-* `traceInitInv_map_init`: establishes `TraceInitInv` on an initialized `PMF (Seed × Machine)`.
+* `forall_support_map_ofLatentState`, `traceInitInv_map_init`, `traceInit_lift`: initial support
+  transfer and `TraceInitInv` construction on an initialized `PMF (Seed × Machine)`.
+* `PrefixExecSteps.mono`, `PrefixExecSteps.preserve`, `PrefixExecSteps.add_one`,
+  `PrefixExecSteps.transcript_prefix`: generic monotonicity, support-invariant preservation,
+  per-step `+ 1` compilation cost, and transcript-prefix lemmas.
 * `toOblivious_steps_exec`: lifts a relational `ExecSteps` expected-amortized telescope into a
   model's oblivious-sequence execution relation, certifying both
   `(D.toObliviousSequenceSpec s₀).Contract` and the state-independent `opCharge` bound.
@@ -99,6 +105,107 @@ structure SeqOutcome (Latent : Type z) {Op : Type u} (Result : Op → Type v) (M
   data := q.data
   transcript := t.transcript ++ [⟨o, q.result⟩]
 
+/-- Transfer a support property from `ν₀ : PMF (LatentState Latent Machine)` to
+`ν₀.map SeqOutcome.ofLatentState`. -/
+theorem forall_support_map_ofLatentState {Latent : Type z} {Op : Type u}
+    {Result : Op → Type v} {Machine : Type w}
+    {ν₀ : PMF (LatentState Latent Machine)} {Q : SeqOutcome Latent Result Machine → Prop}
+    (hQ : ∀ u ∈ ν₀.support, Q (.ofLatentState u)) :
+    ∀ t ∈ (ν₀.map (SeqOutcome.ofLatentState (Result := Result))).support, Q t :=
+  fun _ ht => let ⟨u, hu, hut⟩ := (PMF.mem_support_map_iff _ _ _).mp ht; hut ▸ hQ u hu
+
+/-! ### Generic prefix-indexed oblivious-sequence execution relation -/
+
+/-- Generic prefix-indexed multi-operation distributional execution relation over `SeqOutcome`,
+parameterized by a prefix-aware single-operation step judgment `stepCond`. -/
+inductive PrefixExecSteps {Op : Type u} {Result : Op → Type v}
+    {Latent : Type z} {Machine : Type w}
+    (stepCond : List Op → (o : Op) → Machine →
+      PMF (StepOutcome Latent (Result o) Machine) → ℝ≥0∞ → Prop) :
+    List Op → List Op → PMF (SeqOutcome Latent Result Machine) →
+      PMF (SeqOutcome Latent Result Machine) → ℝ≥0∞ → Prop where
+  | nil (prefOps : List Op) (ν : PMF (SeqOutcome Latent Result Machine)) :
+      PrefixExecSteps stepCond prefOps [] ν ν 0
+  | cons {prefOps : List Op} {o : Op} {ops : List Op}
+      {ν ν_final : PMF (SeqOutcome Latent Result Machine)}
+      {μ_step : SeqOutcome Latent Result Machine → PMF (StepOutcome Latent (Result o) Machine)}
+      {T_step : SeqOutcome Latent Result Machine → ℝ≥0∞} {T_rest : ℝ≥0∞} :
+      (∀ t ∈ ν.support, stepCond prefOps o t.data (μ_step t) (T_step t)) →
+      PrefixExecSteps stepCond (prefOps ++ [o]) ops
+        (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final T_rest →
+      PrefixExecSteps stepCond prefOps (o :: ops) ν ν_final ((∑' t, ν t * T_step t) + T_rest)
+
+/-- Lift a `PrefixExecSteps` derivation along a pointwise implication of step judgments. -/
+theorem PrefixExecSteps.mono {Op : Type u} {Result : Op → Type v}
+    {Latent : Type z} {Machine : Type w}
+    {step₁ step₂ : List Op → (o : Op) → Machine →
+      PMF (StepOutcome Latent (Result o) Machine) → ℝ≥0∞ → Prop}
+    {prefOps remOps : List Op} {ν ν_final : PMF (SeqOutcome Latent Result Machine)} {T_ops : ℝ≥0∞}
+    (h : PrefixExecSteps step₁ prefOps remOps ν ν_final T_ops)
+    (himp : ∀ {pref o x μ T}, step₁ pref o x μ T → step₂ pref o x μ T) :
+    PrefixExecSteps step₂ prefOps remOps ν ν_final T_ops := by
+  induction h with
+  | nil prefOps ν => exact .nil prefOps ν
+  | cons hs _ ih => exact .cons (fun t ht => himp (hs t ht)) ih
+
+/-- Preserve a prefix-indexed machine-state invariant across a `PrefixExecSteps` derivation. -/
+theorem PrefixExecSteps.preserve {Op : Type u} {Result : Op → Type v}
+    {Latent : Type z} {Machine : Type w}
+    {stepCond : List Op → (o : Op) → Machine →
+      PMF (StepOutcome Latent (Result o) Machine) → ℝ≥0∞ → Prop}
+    {prefOps remOps : List Op} {ν ν_final : PMF (SeqOutcome Latent Result Machine)} {T_ops : ℝ≥0∞}
+    (h : PrefixExecSteps stepCond prefOps remOps ν ν_final T_ops)
+    (Inv : List Op → Machine → Prop)
+    (hpres : ∀ {pref o x μ T}, Inv pref x → stepCond pref o x μ T →
+      ∀ q ∈ μ.support, Inv (pref ++ [o]) q.data)
+    (h₀ : ∀ t ∈ ν.support, Inv prefOps t.data) :
+    ∀ t ∈ ν_final.support, Inv (prefOps ++ remOps) t.data := by
+  induction h with
+  | nil prefOps _ => simpa only [List.append_nil] using h₀
+  | cons hstep _ ih =>
+    simpa only [List.append_assoc, List.singleton_append] using
+      ih (Probability.PMF.forall_mem_support_bind.mpr fun t ht => by
+        rw [PMF.support_map, Set.forall_mem_image]
+        exact fun q hq => hpres (h₀ t ht) (hstep t ht) q hq)
+
+/-- Lift a `PrefixExecSteps` derivation when each compiled step adds `+ 1` instruction. -/
+theorem PrefixExecSteps.add_one {Op : Type u} {Result : Op → Type v}
+    {Latent : Type z} {Machine : Type w}
+    {step₁ step₂ : List Op → (o : Op) → Machine →
+      PMF (StepOutcome Latent (Result o) Machine) → ℝ≥0∞ → Prop}
+    {prefOps remOps : List Op} {ν ν_final : PMF (SeqOutcome Latent Result Machine)} {T_ops : ℝ≥0∞}
+    (h : PrefixExecSteps step₁ prefOps remOps ν ν_final T_ops)
+    (himp : ∀ {pref o x μ T}, step₁ pref o x μ T → step₂ pref o x μ (T + 1)) :
+    PrefixExecSteps step₂ prefOps remOps ν ν_final (T_ops + (remOps.length : ℝ≥0∞)) := by
+  induction h with
+  | nil prefOps ν => simpa using PrefixExecSteps.nil prefOps ν
+  | @cons prefOps o ops ν ν_final μ_step T_step T_rest hstep _ ih =>
+    have hcost : (∑' t, ν t * (T_step t + 1)) + (T_rest + (ops.length : ℝ≥0∞)) =
+        ((∑' t, ν t * T_step t) + T_rest) + ((o :: ops).length : ℝ≥0∞) := by
+      simp_rw [mul_add, tsum_add, mul_one, ν.tsum_coe, List.length_cons, Nat.cast_add, Nat.cast_one]
+      ac_rfl
+    rw [← hcost]
+    exact .cons (μ_step := μ_step) (T_step := fun t => T_step t + 1)
+      (fun t ht => himp (hstep t ht)) ih
+
+/-- Every support state `t ∈ ν.support` extends along `PrefixExecSteps` to some final support state
+`u ∈ ν_final.support` whose transcript has `t.transcript` as a prefix. -/
+theorem PrefixExecSteps.transcript_prefix {Op : Type u} {Result : Op → Type v}
+    {Latent : Type z} {Machine : Type w}
+    {stepCond : List Op → (o : Op) → Machine →
+      PMF (StepOutcome Latent (Result o) Machine) → ℝ≥0∞ → Prop}
+    {prefOps remOps : List Op} {ν ν_final : PMF (SeqOutcome Latent Result Machine)} {T_ops : ℝ≥0∞}
+    (h : PrefixExecSteps stepCond prefOps remOps ν ν_final T_ops)
+    {t : SeqOutcome Latent Result Machine} (ht : t ∈ ν.support) :
+    ∃ u ∈ ν_final.support, t.transcript <+: u.transcript := by
+  induction h generalizing t with
+  | nil _ _ => exact ⟨t, ht, List.prefix_refl _⟩
+  | @cons _ o _ ν _ μ_step _ _ _ _ ih =>
+    obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
+    obtain ⟨u, hu, hpref⟩ := ih (t := t.appendStep o q) <|
+      (PMF.mem_support_bind_iff _ _ _).mpr ⟨t, ht, (PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩⟩
+    exact ⟨u, hu, (List.prefix_append t.transcript [⟨o, q.result⟩]).trans hpref⟩
+
 /-! ### Lifting relational `ExecSteps` to `toObliviousSequenceSpec` -/
 
 /-- Coupled latent seed, current abstract state, and accumulated relational transcript prefix for
@@ -137,6 +244,26 @@ theorem traceInitInv_map_init {D : StateTransitionSpec.{u, v, z}}
   refine ⟨fun θ => by rw [PMF.map_comp]; exact hseed θ, fun _ ht => ?_⟩
   obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
   exact ⟨rfl, rfl, hsupp p hp⟩
+
+/-- Lift an initial coupled distribution `ν₀ : PMF (Seed × Machine)` to
+`PMF (LatentState (TraceLatent D Seed) Machine)`, preserving its machine-data marginal,
+establishing `TraceInitInv`, and transporting any support predicate `P` on machine states. -/
+theorem traceInit_lift {D : StateTransitionSpec.{u, v, z}}
+    {Seed : Type s} {Machine : Type w}
+    {s₀ : D.State} {sc : SeedConstraint Seed D.State}
+    {rep : Seed → D.State → Machine → Prop} {potential : Seed → Machine → ℕ} {initPotential : ℕ}
+    (P : Machine → Prop) {ν₀ : PMF (Seed × Machine)}
+    (hseed : ∀ θ, (ν₀.map Prod.fst) θ ≤ sc.slack * sc.lawAt s₀ θ)
+    (hsupp : ∀ p ∈ ν₀.support, rep p.1 s₀ p.2 ∧ potential p.1 p.2 ≤ initPotential ∧ P p.2) :
+    let ν₀' : PMF (LatentState (TraceLatent D Seed) Machine) :=
+      ν₀.map fun p => ⟨⟨p.1, s₀, []⟩, p.2⟩
+    ν₀.map Prod.snd = ν₀'.map LatentState.data ∧
+    TraceInitInv s₀ sc rep potential initPotential ν₀' ∧
+    ∀ t ∈ ν₀'.support, P t.data :=
+  ⟨by rw [PMF.map_comp]; rfl,
+    traceInitInv_map_init hseed fun p hp => let ⟨hr, hpot, _⟩ := hsupp p hp; ⟨hr, hpot⟩,
+    fun _ ht => let ⟨p, hp, hpeq⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+      hpeq ▸ (hsupp p hp).2.2⟩
 
 private def projSeq {D : StateTransitionSpec.{u, v, z}} {Seed : Type s} {Machine : Type w}
     (t : SeqOutcome (TraceLatent D Seed) D.Result Machine) :
