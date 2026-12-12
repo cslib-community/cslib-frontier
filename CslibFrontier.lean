@@ -8776,6 +8776,7 @@ public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGree
 public import CslibFrontier.Computability.Interactive.GKR.Layered
 public import CslibFrontier.Foundations.Data.Nat.AffineBound
 public import CslibFrontier.Computability.Complexity.Classes.Selective
+public import CslibFrontier.Foundations.Data.BitString.TwoThresholdCover
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Descend
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingProfiles
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Security
