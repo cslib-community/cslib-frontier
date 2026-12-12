@@ -241,6 +241,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.CayleyTower
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeLifts
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Prefix
 public import CslibFrontier.Foundations.Order.BoundedPotential.Product
+public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Replication
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.ArthurMerlin
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveBlocks
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
@@ -3044,6 +3045,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Insert
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.BundlePriceAuction
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
+public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Separation
 public import CslibFrontier.Tactic.LogSpace
 public import CslibFrontier.Computability.Complexity.Problems.EUThreeSAT
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.PartialTag
@@ -9470,6 +9472,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.SylvesterIne
 public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition
 public import CslibFrontier.Foundations.Data.Nat.ProgressionFreeAddress
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
+public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Construction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations.Degree
