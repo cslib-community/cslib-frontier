@@ -268,6 +268,141 @@ example :
       (inputWeight negateCircuit.program) (fun _ => 1)
       (fun _ _ => (one_smul ℝ _).symm) negatePrior_eval (oneBit_rectangleFree _)
 
+/-- Concrete 3-gate separation witness where `realizedCuts` strictly beats `directionMenuSum` in
+both directions: duplicate gates merge to 1 cut (vs. menu sum 2), and unreachable syntactic biases
+plus a constant realized cut collapse 4 syntactic biases to 1. -/
+private def collapsedCutProg : Program signature 2 3 :=
+  let l0 : Line signature 2 0 := ⟨⟨1, fun _ => 1, 1⟩, fun _ => .input 0⟩
+  let l1 : Line signature 2 1 := ⟨⟨1, fun _ => 1, 1⟩, fun _ => .input 0⟩
+  let l2 : Line signature 2 2 :=
+    ⟨⟨3, fun | 0 => 1 | 1 => 1 | 2 => 2, 1⟩, fun | 0 => .input 1 | 1 => .gate 0 | 2 => .gate 1⟩
+  ((Program.empty.gate l0).gate l1).gate l2
+
+private def collapsedCutDir : Fin 3 → Fin 2
+  | 0 => 0
+  | 1 => 0
+  | 2 => 1
+
+private theorem collapsedCutProg_weights (g : Fin 3) :
+    (collapsedCutProg.lines g).op.threshold = 1 ∧
+    (∀ i, inputWeight collapsedCutProg g i = if collapsedCutDir g = i then 1 else 0) ∧
+    (∀ j, gateWeight collapsedCutProg g j =
+      if g = 2 ∧ j = 0 then 1 else if g = 2 ∧ j = 1 then 2 else 0) := by
+  have hlw (g : Fin 3) (w : Wire 2 3) : lineWeight (collapsedCutProg.lines g) w =
+      if g = 2 then
+        (if w = .input 1 then 1 else 0) + (if w = .gate 0 then 1 else 0) +
+          (if w = .gate 1 then 2 else 0)
+      else if w = .input 0 then 1 else 0 := by
+    fin_cases g
+    · change (∑ _ : Fin 1 with (Wire.input 0 : Wire 2 3) = w, (1 : ℝ)) = _
+      by_cases hw : w = .input 0 <;> simp [hw, eq_comm]
+    · change (∑ _ : Fin 1 with (Wire.input 0 : Wire 2 3) = w, (1 : ℝ)) = _
+      by_cases hw : w = .input 0 <;> simp [hw, eq_comm]
+    · change (∑ a : Fin 3 with (match a with
+          | 0 => .input 1 | 1 => .gate 0 | 2 => .gate 1 : Wire 2 3) = w,
+        (match a with | 0 => (1 : ℝ) | 1 => 1 | 2 => 2)) = _
+      rw [Finset.sum_filter, Fin.sum_univ_three]
+      simp [eq_comm]
+  refine ⟨by fin_cases g <;> rfl, fun i => ?_, fun j => ?_⟩
+  · fin_cases g <;> fin_cases i <;> simp [inputWeight, hlw, collapsedCutDir]
+  · fin_cases g <;> fin_cases j <;> simp [gateWeight, hlw]
+
+private theorem collapsedCutProg_directionGates :
+    directionGates collapsedCutProg collapsedCutDir 0 = {0, 1} ∧
+    directionGates collapsedCutProg collapsedCutDir 1 = {2} := by
+  have hmem (g : Fin 3) : g ∈ inputGates collapsedCutProg :=
+    (mem_inputGates _ g).mpr ⟨collapsedCutDir g, by simp [(collapsedCutProg_weights g).2.1]⟩
+  refine ⟨?_, ?_⟩
+  · ext g
+    fin_cases g <;> simp [hmem, collapsedCutDir]
+  · ext g
+    fin_cases g <;> simp [hmem, collapsedCutDir]
+
+private theorem collapsedCutProg_cut01 {g : Fin 3} (hg : g = 0 ∨ g = 1) (x y : Fin 2 → Bool) :
+    decide ((collapsedCutProg.lines g).op.threshold ≤
+      (∑ i, inputWeight collapsedCutProg g i * (y i).toNat) +
+      ∑ j, gateWeight collapsedCutProg g j *
+        (collapsedCutProg.eval interpretation x j).toNat) = y 0 := by
+  have hth := (collapsedCutProg_weights g).1
+  have hin := (collapsedCutProg_weights g).2.1
+  have hgw := (collapsedCutProg_weights g).2.2
+  rcases hg with rfl | rfl <;> cases hy : y 0 <;> simp [hth, hin, hgw, collapsedCutDir, hy]
+
+example :
+    (realizedCuts collapsedCutProg (directionGates collapsedCutProg collapsedCutDir 0) univ).card =
+      1 ∧
+    directionMenuSum collapsedCutProg collapsedCutDir 0 = 2 := by
+  classical
+  have hdir0 := collapsedCutProg_directionGates.1
+  refine ⟨?_, ?_⟩
+  · suffices realizedCuts collapsedCutProg
+        (directionGates collapsedCutProg collapsedCutDir 0) univ = {fun y => y.val 0} by
+      rw [this, card_singleton]
+    ext q
+    simp only [realizedCuts, hdir0, mem_filter, mem_biUnion, mem_insert, mem_singleton,
+      mem_image, mem_univ, true_and]
+    exact ⟨fun ⟨⟨_, hg, _, hq⟩, _⟩ => hq ▸ funext fun y => collapsedCutProg_cut01 hg _ y.val,
+      fun hq => hq ▸ ⟨⟨0, Or.inl rfl, fun _ => false,
+        funext fun y => collapsedCutProg_cut01 (Or.inl rfl) _ _⟩,
+        ⟨fun _ => false, mem_univ _⟩, ⟨fun _ => true, mem_univ _⟩, by decide⟩⟩
+  · have hb (g : Fin 3) (hg : g = 0 ∨ g = 1) : biasMenu collapsedCutProg g = {0} := by
+      have hgw := (collapsedCutProg_weights g).2.2
+      ext β
+      rcases hg with rfl | rfl <;> simp [biasMenu, hgw, eq_comm]
+    simp [directionMenuSum, hdir0, hb 0 (Or.inl rfl), hb 1 (Or.inr rfl)]
+
+example :
+    (realizedCuts collapsedCutProg (directionGates collapsedCutProg collapsedCutDir 1) univ).card =
+      1 ∧
+    4 ≤ directionMenuSum collapsedCutProg collapsedCutDir 1 := by
+  classical
+  have hdir1 := collapsedCutProg_directionGates.2
+  have hth2 := (collapsedCutProg_weights 2).1
+  have hin2 := (collapsedCutProg_weights 2).2.1
+  have hgw2 := (collapsedCutProg_weights 2).2.2
+  have hev (x : Fin 2 → Bool) :
+      collapsedCutProg.eval interpretation x 0 = x 0 ∧
+      collapsedCutProg.eval interpretation x 1 = x 0 :=
+    ⟨(eval_gate_eq _ x 0).trans (collapsedCutProg_cut01 (Or.inl rfl) x x),
+     (eval_gate_eq _ x 1).trans (collapsedCutProg_cut01 (Or.inr rfl) x x)⟩
+  refine ⟨?_, ?_⟩
+  · suffices realizedCuts collapsedCutProg
+        (directionGates collapsedCutProg collapsedCutDir 1) univ = {fun y => y.val 1} by
+      rw [this, card_singleton]
+    have hcut2 (x y : Fin 2 → Bool) :
+        decide ((collapsedCutProg.lines 2).op.threshold ≤
+          (∑ i, inputWeight collapsedCutProg 2 i * (y i).toNat) +
+          ∑ j, gateWeight collapsedCutProg 2 j *
+            (collapsedCutProg.eval interpretation x j).toNat) = (x 0 || y 1) := by
+      cases hx : x 0 <;> cases hy : y 1 <;>
+        simp [hth2, hin2, hgw2, collapsedCutDir, (hev x).1, (hev x).2, hx, hy, Fin.sum_univ_three]
+      norm_num
+    ext q
+    simp only [realizedCuts, hdir1, mem_filter, mem_biUnion, mem_singleton,
+      mem_image, mem_univ, true_and]
+    refine ⟨fun ⟨⟨_, hg, x, hq⟩, ⟨a, b, hab⟩⟩ => ?_, fun hq => hq ▸ ⟨⟨2, rfl, fun _ => false,
+      funext fun y => by simpa using hcut2 (fun _ => false) y.val⟩,
+      ⟨fun _ => false, mem_univ _⟩, ⟨fun _ => true, mem_univ _⟩, by decide⟩⟩
+    subst hg hq
+    cases hx : x 0
+    · exact funext fun y => by simpa [hx] using hcut2 x y.val
+    · have heq : (x 0 || a.val 1) = (x 0 || b.val 1) := by simp [hx]
+      exact (hab ((hcut2 x a.val).trans (heq.trans (hcut2 x b.val).symm))).elim
+  · have hmem2 (u : Fin 3 → Bool) :
+        ((u 0).toNat : ℝ) + 2 * (u 1).toNat ∈ biasMenu collapsedCutProg 2 := by
+      simpa [hgw2, Fin.sum_univ_three] using gateBias_mem_biasMenu collapsedCutProg 2 u
+    have hsub : ({0, 1, 2, 3} : Finset ℝ) ⊆ biasMenu collapsedCutProg 2 := by
+      intro β hβ
+      simp only [mem_insert, mem_singleton] at hβ
+      rcases hβ with rfl | rfl | rfl | rfl
+      · simpa using hmem2 (fun _ => false)
+      · simpa using hmem2 (fun | 0 => true | _ => false)
+      · simpa using hmem2 (fun | 1 => true | _ => false)
+      · exact (by norm_num : (3 : ℝ) = ((true).toNat : ℝ) + 2 * (true).toNat) ▸
+          hmem2 (fun _ => true)
+    have hc : ({0, 1, 2, 3} : Finset ℝ).card = 4 := by norm_num
+    simpa [directionMenuSum, hdir1] using hc ▸ card_le_card hsub
+
 /-! ### Pending-bias column-lattice box separation and boundary checks -/
 
 -- Columns `(1, 1)` (twice) and `(0, -m)` (twice) yield a lattice box of size at most 9
@@ -462,6 +597,67 @@ example {g : ℕ} (p : Program signature 2000000 g)
 -- comparison obtained by combining the classical rank-three transversal bound with rank two.
 example : (4 / 7 : ℝ) < 2 / 3 ∧ (3 / 5 : ℝ) < 2 / 3 := by
   norm_num
+
+-- Grouping 2,000,000 inputs into 1,000,000 pairs so that every gate meets at most three blocks
+-- with block incidence at most four forces at least 1,141,212 input-reading gates (beating the
+-- 8 / 15 * 2,000,000 < 1,066,667 asymptotic ceiling of the ungrouped support-four bound).
+example {g : ℕ} (p : Program signature 2000000 g)
+    (readout : (Fin g → Bool) → Bool) {f : Cslib.BooleanFunction 2000000}
+    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} 32000016)
+    (hblocks : ∀ j, ((inputSupport p j).image fun x : Fin 2000000 =>
+      (⟨x.val / 2, by omega⟩ : Fin 1000000)).card ≤ 3)
+    (hdeg : ∀ i : Fin 1000000, (Finset.univ.filter fun j : Fin g =>
+      i ∈ (inputSupport p j).image fun x : Fin 2000000 =>
+        (⟨x.val / 2, by omega⟩ : Fin 1000000)).card ≤ 4) :
+    1141212 ≤ (inputGates p).card := by
+  let label : Fin 2000000 → Fin 1000000 := fun x => ⟨x.val / 2, by omega⟩
+  have h := le_inputGates_of_blocks p readout hreadout hf (k := 25) (by norm_num) ∅ label
+  simp only [Finset.card_empty, Nat.cast_zero, zero_add, Finset.sdiff_empty,
+    Finset.compl_empty] at h
+  have hfiber (i : Fin 1000000) : (Finset.univ.filter fun x => label x = i).card = 2 := by
+    have heq : (Finset.univ.filter fun x => label x = i) =
+        {⟨2 * i.val, by omega⟩, ⟨2 * i.val + 1, by omega⟩} := by
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+        Finset.mem_singleton, Fin.ext_iff, label]
+      omega
+    rw [heq, Finset.card_pair]
+    simp [Fin.ext_iff]
+  have hsupp : (∑ j ∈ inputGates p, (1 - (1 / 2 : ℝ) ^ ((inputSupport p j).image label).card)) ≤
+      (7 / 8 : ℝ) * (inputGates p).card := by
+    calc
+      _ ≤ ∑ _j ∈ inputGates p, (1 - (1 / 2 : ℝ) ^ 3) :=
+        Finset.sum_le_sum fun j _ => sub_le_sub_left
+          (pow_le_pow_of_le_one (by norm_num) (by norm_num) (hblocks j)) 1
+      _ = _ := by simp only [Finset.sum_const, nsmul_eq_mul]; ring
+  let V : ℝ := ∑ i : Fin 1000000,
+    (max ((Finset.univ.filter fun x => label x = i).card : ℝ)
+      (((Finset.univ.filter fun j : Fin g => i ∈ (inputSupport p j).image label).card : ℝ) -
+        (Finset.univ.filter fun x => label x = i).card)) ^ 2
+  have hsum : V ≤ 4000000 := by
+    calc
+      V ≤ ∑ _i : Fin 1000000, (2 : ℝ) ^ 2 := Finset.sum_le_sum fun i _ => by
+        simp only [hfiber i, Nat.cast_ofNat]
+        let di : ℕ := (Finset.univ.filter fun j : Fin g => i ∈ (inputSupport p j).image label).card
+        have hdi : (di : ℝ) ≤ 4 := by exact_mod_cast hdeg i
+        have hlo : 0 ≤ max (2 : ℝ) ((di : ℝ) - 2) := le_trans (by norm_num) (le_max_left _ _)
+        have hhi : max (2 : ℝ) ((di : ℝ) - 2) ≤ 2 := max_le le_rfl (by linarith)
+        change (max (2 : ℝ) ((di : ℝ) - 2)) ^ 2 ≤ _
+        nlinarith
+      _ = _ := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+        norm_num
+  have hroot : Real.sqrt (V / 2) ≤ 1415 := by
+    refine (Real.sqrt_le_sqrt (by linarith : V / 2 ≤ 2000000)).trans ?_
+    rw [Real.sqrt_le_left (by norm_num)]
+    norm_num
+  change (2000000 : ℝ) ≤ 2 * ((∑ j ∈ inputGates p,
+    (1 - (1 / 2 : ℝ) ^ ((inputSupport p j).image label).card)) + (25 : ℕ) + Real.sqrt (V / 2)) at h
+  by_contra! hsmall
+  have hq : ((inputGates p).card : ℝ) ≤ 1141211 := by exact_mod_cast Nat.le_sub_one_of_lt hsmall
+  simp only [Nat.cast_ofNat] at h
+  linarith
 
 end SupportBoundAsymptotics
 

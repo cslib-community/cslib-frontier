@@ -723,7 +723,7 @@ private theorem uniform_map_scaleShiftSample {d q t : ℕ} [NeZero q] (hcop : Na
 
 /-- Fixed-secret BGV encryption law: samples a uniform mask `a` and modular error
 `e ← errorLaw`, and applies the shared `Basic.encryptMod` operation. -/
-noncomputable def encryptLaw {d q t : ℕ} [NeZero q]
+@[expose] noncomputable def encryptLaw {d q t : ℕ} [NeZero q]
     (errorLaw : PMF (Negacyclic (ZMod q) d)) (s : Negacyclic (ZMod q) d)
     (m : Negacyclic (ZMod t) d) : PMF (Ciphertext d q) := do
   let a ← PMF.uniformOfFintype (Negacyclic (ZMod q) d)
@@ -742,7 +742,7 @@ theorem encryptLaw_map_castPoly {d q t : ℕ} [NeZero q]
   simp only [encryptLaw, encrypt, pmf_norm]
 
 /-- Distribution of a symmetric BGV ciphertext encrypting `m`, factored through `encryptLaw`. -/
-noncomputable def ciphertextLaw {d q t : ℕ} [NeZero q]
+@[expose] noncomputable def ciphertextLaw {d q t : ℕ} [NeZero q]
     (secretLaw errorLaw : PMF (Negacyclic (ZMod q) d))
     (m : Negacyclic (ZMod t) d) : PMF (Ciphertext d q) := do
   let s ← secretLaw
@@ -948,7 +948,7 @@ private theorem computableInPolyTime_scaleShiftWord
   exact ((hscaledRows.of_enc_eq fun _ => rfl).prod hshiftedB).of_enc_eq fun _ => rfl
 
 /-- Encoded BGV ciphertext ensemble encrypting plaintext family `m κ` at security parameter `κ`. -/
-noncomputable def encodedEnsemble (d q t : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+@[expose] noncomputable def encodedEnsemble (d q t : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (secret error : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (d κ)))
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) : PMF (List Bool) :=
   (ciphertextLaw (secret κ) (error κ) (m κ)).map encodeCiphertext
@@ -1069,7 +1069,7 @@ instance {d q ℓ : ℕ} : Nonempty (EvalKeyPair d q ℓ) :=
 /-- Joint distribution of BGV relinearization (`s^2 → s`) and substitution (`τ_k(s) → s`, Galois
 when `Nat.Coprime k d`) evaluation keys paired with a BGV encryption of `m` sampled via
 `encryptLaw` under the same secret `s`. -/
-noncomputable def withEvalKeysLaw {d q t : ℕ} (ℓ : ℕ) [NeZero q] (b k : ℕ)
+@[expose] noncomputable def withEvalKeysLaw {d q t : ℕ} (ℓ : ℕ) [NeZero q] (b k : ℕ)
     (hk : Odd k) (secretLaw errorLaw : PMF (Negacyclic (ZMod q) d))
     (m : Negacyclic (ZMod t) d) : PMF (EvalKeyPair d q ℓ × Ciphertext d q) := do
   let s ← secretLaw
@@ -1095,7 +1095,7 @@ theorem withEvalKeysLaw_map_castPoly {d q t : ℕ} (ℓ : ℕ) [NeZero q] (b k :
   simp only [withEvalKeysLaw, encryptLaw_map_castPoly, pmf_norm]
 
 /-- Hybrid joint distribution where `(rlk, autk)` are independent uniform evaluation keys. -/
-noncomputable def withUniformEvalKeysLaw {d q t : ℕ} (ℓ : ℕ) [NeZero q]
+@[expose] noncomputable def withUniformEvalKeysLaw {d q t : ℕ} (ℓ : ℕ) [NeZero q]
     (secretLaw errorLaw : PMF (Negacyclic (ZMod q) d)) (m : Negacyclic (ZMod t) d) :
     PMF (EvalKeyPair d q ℓ × Ciphertext d q) := do
   let evk ← PMF.uniformOfFintype (EvalKeyPair d q ℓ)
@@ -1156,7 +1156,7 @@ theorem evalKey_fixedMessage_advantage_le {d q t ℓ : ℕ} [NeZero q]
   encProd (encProd encBits encBits) encBits ((encodeKSK evk.rlk, encodeKSK evk.autk), sampleWord)
 
 /-- Real circular-security ensemble: `(rlk(s), autk(s))` paired with rank-1 `(a, a * s + e)`. -/
-noncomputable def circularRealEnsemble (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+@[expose] noncomputable def circularRealEnsemble (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (hk : ∀ κ, Odd (k κ))
     (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))) (κ : ℕ) : PMF (List Bool) := do
   let s ← secret κ
@@ -1169,7 +1169,7 @@ noncomputable def circularRealEnsemble (d q t b ℓ k : ℕ → ℕ) [∀ κ, Ne
   return encodeEvalAndSample ⟨rlk, autk⟩ (ModuleLWE.encodeSample (A, ModuleLWE.sample A s e))
 
 /-- Ideal circular-security ensemble: uniform `(rlk, autk)` paired with uniform `(a, u)`. -/
-noncomputable def circularIdealEnsemble (d q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ) :
+@[expose] noncomputable def circularIdealEnsemble (d q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)] (κ : ℕ) :
     PMF (List Bool) := do
   let evk ← PMF.uniformOfFintype (EvalKeyPair (d κ) (q κ) (ℓ κ))
   let p ← PMF.uniformOfFintype
@@ -1194,7 +1194,7 @@ errors by themselves give no guarantee about the correlated payload. The checked
 proved here keeps the Module-LWE sample and discards the keys to recover rank-1
 `DecisionModuleLWEWith` (`CircularSecure.decisionModuleLWEWith`), while the converse is not known
 to follow from `DecisionModuleLWEWith` alone. -/
-def CircularSecure (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+@[expose] def CircularSecure (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (hk : ∀ κ, Odd (k κ))
     (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))) : Prop :=
   ComputationallyIndistinguishable (circularRealEnsemble d q t b ℓ k hk secret error)
@@ -1230,7 +1230,7 @@ theorem CircularSecure.decisionModuleLWEWith {d q t b ℓ k : ℕ → ℕ} [∀ 
   rwa [hL, hR] at hmap
 
 /-- Encoded joint ensemble of BGV evaluation keys `(rlk, autk)` and encryption of `m`. -/
-noncomputable def evalKeyEncodedEnsemble (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+@[expose] noncomputable def evalKeyEncodedEnsemble (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (hk : ∀ κ, Odd (k κ))
     (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) : PMF (List Bool) :=
