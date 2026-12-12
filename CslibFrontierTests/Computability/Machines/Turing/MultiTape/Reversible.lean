@@ -95,4 +95,18 @@ theorem univ_mem_revDTIME : (Set.univ : Set (List Bool)) ∈ RevDTIME encBits (f
   simp only [indicator, encBool_apply, Set.mem_univ]
   exact ⟨h.1, h.2.1.mono (by omega), h.2.2.mono (by omega)⟩
 
+/-- Cross-module definitional unfolding checks for `BdState`, `normalizeBoundaryTM`,
+`Bennett73State`, `histWidth`, and `bennett73TM` without `import all`. -/
+example :
+    ((normalizeBoundaryTM constTrueRevTM true).q₀ : BdState Unit) = .init ∧
+    ((normalizeBoundaryTM constTrueRevTM true).tr .init none (fun _ => none)).state =
+      some (.emitHalt true) ∧
+    histWidth 0 Unit =
+      Nat.size (Fintype.card (LiveBd Unit × Option Bool × (Fin 0 → Option Bool))) + 1 ∧
+    ((bennett73TM constTrueRevTM true).q₀ : Bennett73State 0 Unit) = .boot ∧
+    ((bennett73TM constTrueRevTM true).tr .boot none (fun _ => none)).state = some .bootMove := by
+  refine ⟨rfl, ?_, rfl, rfl, ?_⟩
+  · simp only [normalizeBoundaryTM, normalizeBoundaryTMImpl, tr_ofTr, normalizeBoundaryTr]
+  · simp only [bennett73TM, bennett73TMImpl, tr_ofTr, bennett73Tr, histOnlyAction]
+
 end CslibFrontierTests.Computability.Machines.Turing.MultiTape.Reversible

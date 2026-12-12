@@ -10,14 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
+public import Mathlib.Data.Fintype.Card
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Fintype.Option
+public import Mathlib.Data.Fintype.Prod
+public import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -291,7 +291,7 @@ theorem decOutTag_append (w : List Bool) (o : Option Bool) :
 /-- Internal control state of `normalizeBoundaryTM`: tracks input-boundary zone `bd : Fin 3`
 (`0` = left wall `0`, `1` = strictly inside `1 .. n`, `2` = right wall `n + 1`) and output summary
 `Fin 3`, with a fresh zero-in-degree `init` state and single-emit halting states `emitHalt b`. -/
-private inductive BdStateImpl (State : Type*) where
+inductive BdStateImpl (State : Type*) where
   | init
   | run (q : State) (bd : Fin 3) (outTag : Fin 3)
   | checkBd (q : State) (dir : Bool) (outTag : Fin 3)
@@ -299,9 +299,9 @@ private inductive BdStateImpl (State : Type*) where
   deriving DecidableEq
 
 /-- Control state type of `normalizeBoundaryTM`. -/
-def BdState (State : Type*) : Type _ := BdStateImpl State
+abbrev BdState (State : Type*) : Type _ := BdStateImpl State
 
-private instance {State : Type*} [Finite State] : Finite (BdStateImpl State) :=
+instance {State : Type*} [Finite State] : Finite (BdStateImpl State) :=
   Finite.of_injective
     (fun s : BdStateImpl State => match s with
       | .init => (Sum.inl () : Unit ⊕ ((State × Fin 3 × Fin 3) ⊕ ((State × Bool × Fin 3) ⊕ Bool)))
@@ -309,9 +309,6 @@ private instance {State : Type*} [Finite State] : Finite (BdStateImpl State) :=
       | .checkBd q d o => .inr (.inr (.inl (q, d, o)))
       | .emitHalt ans => .inr (.inr (.inr ans)))
     (by intro a b h; cases a <;> cases b <;> simp_all)
-
-instance {State : Type*} [Finite State] : Finite (BdState State) :=
-  inferInstanceAs (Finite (BdStateImpl State))
 
 /-- Effective non-clamping input move given known boundary zone `bd : Fin 3`. -/
 @[expose] def clampInputMove (bd : Fin 3) (d : SignType) : SignType :=
@@ -326,8 +323,8 @@ private theorem clampInputMove_eq (bd : Fin 3) (d : SignType) :
       else d := rfl
 
 /-- Transition function of `normalizeBoundaryTM`. -/
-private noncomputable def normalizeBoundaryTr {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
-    (emptyAns : Bool) :
+@[expose] noncomputable def normalizeBoundaryTr {k : ℕ} {State : Type*}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
     BdStateImpl State → Option Bool → (Fin k → Option Bool) → Action k Bool (BdStateImpl State)
   | .init, none, _ =>
     { inputTape := 0, workTapes := fun _ => (none, 0), output := none,
@@ -365,14 +362,15 @@ private noncomputable def normalizeBoundaryTr {k : ℕ} {State : Type*} (M : Mul
   | .emitHalt ans, _, _ =>
     { inputTape := 0, workTapes := fun _ => (none, 0), output := some ans, state := none }
 
-private noncomputable def normalizeBoundaryTMImpl {k : ℕ} {State : Type*}
+/-- Internal `BdStateImpl`-valued transition machine backing `normalizeBoundaryTM`. -/
+@[expose] noncomputable def normalizeBoundaryTMImpl {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) : MultiTapeTM k Bool (BdStateImpl State) :=
   ofTr .init (normalizeBoundaryTr M emptyAns)
 
 /-- Boundary-aware single-emit normal form of a `MultiTapeTM` decider. Preserves the number of
 work tapes `k` and visited work-tape cells verbatim while guaranteeing `NoInputClamp` on every
 reachable configuration and a single output emission `[b]` on halting. -/
-noncomputable def normalizeBoundaryTM {k : ℕ} {State : Type*}
+@[expose] noncomputable def normalizeBoundaryTM {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) : MultiTapeTM k Bool (BdState State) :=
   normalizeBoundaryTMImpl M emptyAns
 
@@ -386,7 +384,7 @@ private def BdInv {k : ℕ} {State : Type*} {input : List Bool}
       (bd = 1 ↔ 1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ input.length)
   | _ => True
 
-private theorem normalizeBoundaryTM_tr_state_ne_init {k : ℕ} {State : Type*}
+theorem normalizeBoundaryTM_tr_state_ne_init {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : BdStateImpl State)
     (inp : Option Bool) (w : Fin k → Option Bool) :
     ((normalizeBoundaryTMImpl M emptyAns).tr q inp w).state ≠ some BdStateImpl.init := by
@@ -408,7 +406,7 @@ private theorem normalizeBoundaryTM_tr_state_ne_init {k : ℕ} {State : Type*}
   | checkBd q dir outTag => cases inp <;> simp [normalizeBoundaryTr]
   | emitHalt ans => simp [normalizeBoundaryTr]
 
-private theorem normalizeBoundaryTM_tr_halt_and_out_iff {k : ℕ} {State : Type*}
+theorem normalizeBoundaryTM_tr_halt_and_out_iff {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : BdStateImpl State)
     (inp : Option Bool) (w : Fin k → Option Bool) :
     (((normalizeBoundaryTMImpl M emptyAns).tr q inp w).state = none ↔
@@ -1107,13 +1105,13 @@ section Bennett1973
 
 /-- Cyclic permutation of `Option Bool` (`none ↦ some true ↦ some false ↦ none`) used for
 reversible origin-marker creation on tape `k`. -/
-private def cycleOptBool : Option Bool → Option Bool
+@[expose] def cycleOptBool : Option Bool → Option Bool
   | none => some true
   | some true => some false
   | some false => none
 
 /-- Inverse cyclic permutation (`some true ↦ none ↦ some false ↦ some true`). -/
-private def cycleOptBoolInv : Option Bool → Option Bool
+@[expose] def cycleOptBoolInv : Option Bool → Option Bool
   | some true => none
   | none => some false
   | some false => some true
@@ -1127,24 +1125,24 @@ private theorem cycleOptBool_cycleOptBoolInv (x : Option Bool) :
   cases x with | none => rfl | some b => cases b <;> rfl
 
 /-- Live (non-halting-emitter) states of `BdStateImpl State`. -/
-private abbrev LiveBd (State : Type) := { s : BdStateImpl State // ∀ ans, s ≠ .emitHalt ans }
+abbrev LiveBd (State : Type) := { s : BdStateImpl State // ∀ ans, s ≠ .emitHalt ans }
 
 /-- Non-initial states of `BdStateImpl State` (every live successor of `normalizeBoundaryTM` is
 non-initial). -/
-private abbrev NonInitBd (State : Type) := { s : BdStateImpl State // s ≠ .init }
+abbrev NonInitBd (State : Type) := { s : BdStateImpl State // s ≠ .init }
 
 /-- One history record saved on the binary history tape per forward step of `M_bd`. -/
-private abbrev HistRecord (k : ℕ) (State : Type) :=
+abbrev HistRecord (k : ℕ) (State : Type) :=
   LiveBd State × Option Bool × (Fin k → Option Bool)
 
-private noncomputable instance {State : Type} [Fintype State] : Fintype (LiveBd State) :=
+noncomputable instance {State : Type} [Fintype State] : Fintype (LiveBd State) :=
   Fintype.ofFinite _
 
-private noncomputable instance {State : Type} [Fintype State] : Fintype (NonInitBd State) :=
+noncomputable instance {State : Type} [Fintype State] : Fintype (NonInitBd State) :=
   Fintype.ofFinite _
 
 /-- Fixed positive bit-width sufficient to encode one step history record of `bennett73TM`. -/
-noncomputable def histWidth (k : ℕ) (State : Type) [Fintype State] : ℕ :=
+@[expose] noncomputable def histWidth (k : ℕ) (State : Type) [Fintype State] : ℕ :=
   Nat.size (Fintype.card (HistRecord k State)) + 1
 
 /-- `histWidth k State` is always positive. -/
@@ -1152,11 +1150,11 @@ theorem histWidth_pos (k : ℕ) (State : Type) [Fintype State] : 1 ≤ histWidth
   Nat.succ_pos _
 
 /-- Fixed-width binary encoding of a `HistRecord`. -/
-private noncomputable def encodeHist {k : ℕ} {State : Type} [Fintype State]
+@[expose] noncomputable def encodeHist {k : ℕ} {State : Type} [Fintype State]
     (r : HistRecord k State) : List Bool :=
   Cslib.BitString.binaryWord (histWidth k State) (Fintype.equivFin (HistRecord k State) r).val
 
-private theorem length_encodeHist {k : ℕ} {State : Type} [Fintype State]
+theorem length_encodeHist {k : ℕ} {State : Type} [Fintype State]
     (r : HistRecord k State) : (encodeHist r).length = histWidth k State := by
   refine Cslib.BitString.length_binaryWord ?_
   have hlt := (Fintype.equivFin (HistRecord k State) r).isLt
@@ -1174,13 +1172,13 @@ private theorem encodeHist_injective {k : ℕ} {State : Type} [Fintype State] :
   exact (Fintype.equivFin (HistRecord k State)).injective (Fin.ext hv)
 
 /-- Strict suffix bit lists of length `< W`. -/
-private abbrev StrictBits (W : ℕ) := { l : List Bool // l.length < W }
+abbrev StrictBits (W : ℕ) := { l : List Bool // l.length < W }
 
 /-- Full bit lists of length `= W`. -/
-private abbrev FullBits (W : ℕ) := { l : List Bool // l.length = W }
+abbrev FullBits (W : ℕ) := { l : List Bool // l.length = W }
 
 /-- Decode a full `W`-bit list back to its unique `HistRecord`, if any. -/
-private noncomputable def decodeHist? {k : ℕ} {State : Type} [Fintype State]
+@[expose] noncomputable def decodeHist? {k : ℕ} {State : Type} [Fintype State]
     (bs : List Bool) : Option (HistRecord k State) :=
   Function.extend encodeHist some (fun _ => none) bs
 
@@ -1205,8 +1203,8 @@ private theorem decodeHist?_eq_some_iff {k : ℕ} {State : Type} [Fintype State]
     exact decodeHist?_encodeHist r
 
 /-- Every `LiveBd` state has a non-halting, non-initial successor under `normalizeBoundaryTM`. -/
-private noncomputable def liveBdNext {k : ℕ} {State : Type} (M : MultiTapeTM k Bool State)
-    (emptyAns : Bool) : HistRecord k State → NonInitBd State
+@[expose] noncomputable def liveBdNext {k : ℕ} {State : Type}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) : HistRecord k State → NonInitBd State
   | (⟨q, hlive⟩, inp, w) =>
     let act := (normalizeBoundaryTMImpl M emptyAns).tr q inp w
     have hne_none : act.state ≠ none := by
@@ -1217,8 +1215,8 @@ private noncomputable def liveBdNext {k : ℕ} {State : Type} (M : MultiTapeTM k
       apply normalizeBoundaryTM_tr_state_ne_init M emptyAns q inp w
       rw [← heq, Option.some_get]⟩
 
-private theorem liveBdNext_spec {k : ℕ} {State : Type} (M : MultiTapeTM k Bool State)
-    (emptyAns : Bool) : ∀ (r : HistRecord k State),
+private theorem liveBdNext_spec {k : ℕ} {State : Type}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) : ∀ (r : HistRecord k State),
     match r with
     | (⟨q, _⟩, inp, w) =>
       ((normalizeBoundaryTMImpl M emptyAns).tr q inp w).state =
@@ -1228,7 +1226,7 @@ private theorem liveBdNext_spec {k : ℕ} {State : Type} (M : MultiTapeTM k Bool
 
 /-- Internal control state of Bennett's (1973) zero-error-state globally bijective history-tape
 simulator `bennett73TM` on `normalizeBoundaryTM M emptyAns`. -/
-private inductive Bennett73StateImpl (k : ℕ) (State : Type) [Fintype State] where
+inductive Bennett73StateImpl (k : ℕ) (State : Type) [Fintype State] where
   | boot
   | bootMove
   | fwd (q : BdStateImpl State) (v : Bool)
@@ -1247,10 +1245,10 @@ private inductive Bennett73StateImpl (k : ℕ) (State : Type) [Fintype State] wh
 
 /-- Control state type of Bennett's (1973) clean reversible history-tape simulator
 `bennett73TM`. -/
-def Bennett73State (k : ℕ) (State : Type) [Fintype State] : Type :=
+abbrev Bennett73State (k : ℕ) (State : Type) [Fintype State] : Type :=
   Bennett73StateImpl k State
 
-private instance {W : ℕ} : Finite (StrictBits W) := by
+instance {W : ℕ} : Finite (StrictBits W) := by
   let f : StrictBits W → (Fin W → Option Bool) := fun l i => l.val[i.val]?
   refine Finite.of_injective f fun a b h => Subtype.ext ?_
   have heq : ∀ i < W, a.val[i]? = b.val[i]? := fun i hi => congrFun h ⟨i, hi⟩
@@ -1260,13 +1258,13 @@ private instance {W : ℕ} : Finite (StrictBits W) := by
   · rw [List.getElem?_eq_none (by have := a.property; omega),
       List.getElem?_eq_none (by have := b.property; omega)]
 
-private instance {W : ℕ} : Finite (FullBits W) := by
+instance {W : ℕ} : Finite (FullBits W) := by
   let f : FullBits W → (Fin W → Bool) := fun l i => l.val[i.val]'(l.property.symm ▸ i.isLt)
   refine Finite.of_injective f fun a b h => Subtype.ext ?_
   refine List.ext_getElem (a.property.trans b.property.symm) fun i hi₁ _ => ?_
   simpa [f] using congrFun h ⟨i, a.property ▸ hi₁⟩
 
-private instance {k : ℕ} {State : Type} [Fintype State] : Finite (Bennett73StateImpl k State) := by
+instance {k : ℕ} {State : Type} [Fintype State] : Finite (Bennett73StateImpl k State) := by
   let S := BdStateImpl State
   let W := histWidth k State
   let R := HistRecord k State
@@ -1288,16 +1286,13 @@ private instance {k : ℕ} {State : Type} [Fintype State] : Finite (Bennett73Sta
     | .finishHalt v => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr v)))))))))
   exact Finite.of_injective toSum fun x y h => by cases x <;> cases y <;> simp_all [toSum]
 
-instance {k : ℕ} {State : Type} [Fintype State] : Finite (Bennett73State k State) :=
-  inferInstanceAs (Finite (Bennett73StateImpl k State))
-
 /-- Lift a `Fin k` work-tape action to `Fin (k + 1)` with a specified action on history tape `k`. -/
-private def liftWorkAction {k : ℕ} (w : Fin k → Option (Option Bool) × SignType)
+@[expose] def liftWorkAction {k : ℕ} (w : Fin k → Option (Option Bool) × SignType)
     (h : Option (Option Bool) × SignType) : Fin (k + 1) → Option (Option Bool) × SignType :=
   Fin.lastCases h w
 
 /-- Pure write-only action (zero head moves) on tapes `0 .. k - 1`. -/
-private def writeOnlyAction {k : ℕ} {St : Type*} (w : Fin k → Option (Option Bool))
+@[expose] def writeOnlyAction {k : ℕ} {St : Type*} (w : Fin k → Option (Option Bool))
     (next : Option St) : Action (k + 1) Bool St where
   inputTape := 0
   workTapes := liftWorkAction (fun i => (w i, 0)) (none, 0)
@@ -1305,7 +1300,7 @@ private def writeOnlyAction {k : ℕ} {St : Type*} (w : Fin k → Option (Option
   state := next
 
 /-- Pure head-move action (no tape writes). -/
-private def moveOnlyAction {k : ℕ} {St : Type*} (dIn : SignType) (dW : Fin k → SignType)
+@[expose] def moveOnlyAction {k : ℕ} {St : Type*} (dIn : SignType) (dW : Fin k → SignType)
     (dHist : SignType) (next : Option St) : Action (k + 1) Bool St where
   inputTape := dIn
   workTapes := liftWorkAction (fun i => (none, dW i)) (none, dHist)
@@ -1313,7 +1308,7 @@ private def moveOnlyAction {k : ℕ} {St : Type*} (dIn : SignType) (dW : Fin k �
   state := next
 
 /-- Action touching only history tape `k`. -/
-private def histOnlyAction {k : ℕ} {St : Type*} (hWrite : Option (Option Bool)) (dHist : SignType)
+@[expose] def histOnlyAction {k : ℕ} {St : Type*} (hWrite : Option (Option Bool)) (dHist : SignType)
     (next : Option St) : Action (k + 1) Bool St where
   inputTape := 0
   workTapes := liftWorkAction (fun _ => (none, 0)) (hWrite, dHist)
@@ -1321,17 +1316,17 @@ private def histOnlyAction {k : ℕ} {St : Type*} (hWrite : Option (Option Bool)
   state := next
 
 /-- Post-write work symbols after applying `M_bd.tr` to a history record. -/
-private noncomputable def postWork {k : ℕ} {State : Type} (M : MultiTapeTM k Bool State)
-    (emptyAns : Bool) : HistRecord k State → Fin k → Option Bool
+@[expose] noncomputable def postWork {k : ℕ} {State : Type}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) : HistRecord k State → Fin k → Option Bool
   | (⟨q, _⟩, inp, w), i =>
     (((normalizeBoundaryTMImpl M emptyAns).tr q inp w).workTapes i).1.getD (w i)
 
 /-- Head of a nonempty `FullBits W` (`1 ≤ W`). -/
-private def fullBitsHead {W : ℕ} (hW : 1 ≤ W) (bs : FullBits W) : Bool :=
+@[expose] def fullBitsHead {W : ℕ} (hW : 1 ≤ W) (bs : FullBits W) : Bool :=
   bs.val.head (by intro h; have := bs.property; simp [h] at this; omega)
 
 /-- Tail of a nonempty `FullBits W` (`1 ≤ W`), returning a `StrictBits W`. -/
-private def fullBitsTail {W : ℕ} (hW : 1 ≤ W) (bs : FullBits W) : StrictBits W :=
+@[expose] def fullBitsTail {W : ℕ} (hW : 1 ≤ W) (bs : FullBits W) : StrictBits W :=
   ⟨bs.val.tail, by
     cases h : bs.val with
     | nil => have := bs.property; simp [h] at this; omega
@@ -1350,7 +1345,7 @@ private theorem cons_fullBitsHead_tail {W : ℕ} (hW : 1 ≤ W) (bs : FullBits W
 open scoped Classical in
 /-- Transition function of `bennett73TM M emptyAns`: zero error states, locally bijective at
 every live transition. -/
-private noncomputable def bennett73Tr {k : ℕ} {State : Type} [Fintype State]
+@[expose] noncomputable def bennett73Tr {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
     Bennett73StateImpl k State → Option Bool → (Fin (k + 1) → Option Bool) →
       Action (k + 1) Bool (Bennett73StateImpl k State) :=
@@ -1434,7 +1429,8 @@ private noncomputable def bennett73Tr {k : ℕ} {State : Type} [Fintype State]
     | .finishHalt v =>
       { inputTape := 0, workTapes := fun _ => (none, 0), output := some v, state := none }
 
-private noncomputable def bennett73TMImpl {k : ℕ} {State : Type} [Fintype State]
+/-- Internal `Bennett73StateImpl`-valued reversible machine backing `bennett73TM`. -/
+@[expose] noncomputable def bennett73TMImpl {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
     MultiTapeTM (k + 1) Bool (Bennett73StateImpl k State) :=
   ofTr .boot (bennett73Tr M emptyAns)
@@ -1443,7 +1439,7 @@ private noncomputable def bennett73TMImpl {k : ℕ} {State : Type} [Fintype Stat
 `normalizeBoundaryTM M emptyAns` forward while pushing fixed-width history records onto tape `k`,
 XORs the verdict into finite control at halting, and runs backwards erasing tape `k` and
 uncomputing all `k` work tapes back to blank before emitting `[b]` and halting [Bennett1973]. -/
-noncomputable def bennett73TM {k : ℕ} {State : Type} [Fintype State]
+@[expose] noncomputable def bennett73TM {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
     MultiTapeTM (k + 1) Bool (Bennett73State k State) :=
   bennett73TMImpl M emptyAns
