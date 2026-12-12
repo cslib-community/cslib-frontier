@@ -48,6 +48,9 @@ are handled by the existing native circuit semantics.
   `Cslib.Circuits.Boolean.WeightedThreshold.circuit_two_mul_lt_of_inputSupport_card_le_three`:
   the stronger finite incidence bound when each gate reads at most three original inputs.
 
+* `Cslib.Circuits.Boolean.WeightedThreshold.le_inputGates_of_uniform_blocks` counts
+  distinct blocks read by each gate after fixing inputs.
+
 ## References
 
 The lower-bound refinement combines the existing fixed-coordinate rectangle
@@ -233,6 +236,61 @@ theorem le_inputGates_of_bounded_incidence (p : Program signature n g)
   have hmul := mul_le_mul_of_nonneg_left hroot (by positivity : (0 : ℝ) ≤ D + 1)
   rw [Fintype.card_coe (inputGates p)] at h
   cast_nlinarith
+
+/-- Original block cut bound. Label the inputs outside `F` in equal blocks of size `w`.
+The sets `S` cover the residual block labels read by each gate. A support of size four
+meeting only three blocks costs `7/8` in the sum instead of `15/16`. -/
+theorem le_inputGates_of_uniform_blocks {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (p : Program signature n g) (readout : (Fin g → Bool) → Bool)
+    {f : Cslib.BooleanFunction n} {K k : ℕ}
+    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) (hK : K ≤ 2 ^ k)
+    (F : Finset (Fin n)) (label : Fin n → ι) (w : ℕ)
+    (hw : ∀ i, (Fᶜ.filter fun x => label x = i).card = w)
+    (S : inputGates p → Finset ι)
+    (hs : ∀ j : inputGates p, ∀ x ∈ inputSupport p j.val, x ∉ F → label x ∈ S j)
+    (D : ℕ) (hD : ∀ i, (univ.filter fun j => i ∈ S j).card ≤ D) :
+    (n : ℝ) ≤ F.card + 2 * ((∑ j, (1 - (1 / 2 : ℝ) ^ (S j).card)) + k +
+      (D + w : ℝ) * Real.sqrt (Fintype.card ι / 2)) := by
+  classical
+  let lift (U : Finset ι) := Fᶜ.filter fun x => label x ∈ U
+  have size (U : Finset ι) : (lift U).card = w * U.card := by
+    rw [card_eq_sum_card_fiberwise (s := lift U) (f := label) (t := U)
+      (fun x hx => (mem_filter.mp hx).2)]
+    rw [mul_comm, ← smul_eq_mul, ← sum_const]
+    refine sum_congr rfl fun i hi => ?_
+    rw [← hw i]
+    apply congrArg Finset.card
+    ext x
+    simp only [lift, mem_filter]
+    exact ⟨fun ⟨⟨hx, _⟩, he⟩ => ⟨hx, he⟩, fun ⟨hx, he⟩ => ⟨⟨hx, he.symm ▸ hi⟩, he⟩⟩
+  have touch (U : Finset ι) :
+      (univ.filter fun j => ¬ Disjoint (inputSupport p j) (lift U)).card ≤
+        (univ.filter fun j => ¬ Disjoint (S j) U).card := by
+    rw [← card_filter_inputGates p (fun j => ¬ Disjoint (inputSupport p j) (lift U)) (by
+      intro j hj
+      obtain ⟨x, hx, _⟩ := not_disjoint_iff.mp hj
+      exact (mem_inputGates_iff_inputSupport_nonempty p j).mpr ⟨x, hx⟩)]
+    refine card_le_card fun j hj => mem_filter.mpr ⟨mem_univ _, ?_⟩
+    obtain ⟨x, hx, hu⟩ := not_disjoint_iff.mp (mem_filter.mp hj).2
+    obtain ⟨hF, hU⟩ := mem_filter.mp hu
+    exact not_disjoint_iff.mpr ⟨_, hs j x hx (mem_compl.mp hF), hU⟩
+  have h := Cslib.HypergraphCut.mul_card_le_of_deficit w S hD (k := k) (by
+    intro U
+    have hd : Disjoint (lift U) (lift Uᶜ) := disjoint_left.mpr fun _ hx hy =>
+      mem_compl.mp (mem_filter.mp hy).2 (mem_filter.mp hx).2
+    have hcut := disjoint_deficit_lt p readout hreadout hf hK _ _ hd
+    rw [size, size] at hcut
+    rcases hcut with h | h
+    · left
+      cast_linarith [touch U]
+    · right
+      cast_linarith [touch Uᶜ])
+  have ht := size univ
+  simp only [lift, mem_univ, filter_true, card_univ] at ht
+  have hc := card_compl_add_card F
+  rw [Fintype.card_fin] at hc
+  cast_linarith
 
 /-- A weighted threshold program whose gates each read at most `d` original inputs satisfies
 `n ≤ (2 (1 - 2⁻ᵈ) + d / (T + 1)) q + 2 k + (T + 1) √(2 n)` for every `T`, where `q` is
