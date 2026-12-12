@@ -16,6 +16,7 @@ import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.AllOutOfR
+import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.FieldOps
 
 /-!
 # Tests for General Access-Structure Secret Sharing and Distribution Designs
@@ -641,6 +642,54 @@ example :
   intro j hj
   obtain rfl : j = false := Finset.mem_singleton.mp hj
   rfl
+
+-- Concrete arithmetic-circuit evaluation and exact field-operation counts over `ZMod 5` (`α = 2`).
+example (m : ZMod 5) (k : PaddedKey (ZMod 5)) :
+    let out := (shareCircuit (2 : ZMod 5) k.branch).eval
+      (Cslib.Circuits.arithInterpretation (ZMod 5)) ![m, k.index]
+    tagShare (shareTags k.branch).1 (out 0) = paddedFirst m k ∧
+      tagShare (shareTags k.branch).2 (out 1) = paddedSecond (2 : ZMod 5) m k ∧
+      (reconstructCircuit (2 : ZMod 5) (shareTags k.branch).1 (shareTags k.branch).2).eval
+        (Cslib.Circuits.arithInterpretation (ZMod 5)) ![out 0, out 1] 0 = m := by
+  have hsh := shareCircuit_eval (2 : ZMod 5) m k
+  refine ⟨hsh.1, hsh.2, ?_⟩
+  rw [reconstructCircuit_eval, hsh.1, hsh.2]
+  exact reconstruct_paddedShares (by decide : (2 : ZMod 5) ≠ 1) m k
+
+example :
+    (shareCircuit (2 : ZMod 5) (some .central)).innerSize = 3 ∧
+      (shareCircuit (2 : ZMod 5) (some .left)).innerSize = 1 ∧
+      (shareCircuit (2 : ZMod 5) (some .right)).innerSize = 2 ∧
+      (reconstructCircuit (2 : ZMod 5) false false).innerSize = 3 ∧
+      (reconstructCircuit (2 : ZMod 5) true true).innerSize = 0 := by
+  simp [shareCircuit_innerSize, reconstructCircuit_innerSize]
+
+-- Unified literal-bit Theorem 1.1 instance at `b = 2`: sharing (`shareC`) and reconstruction
+-- (`recC`) each run in `≤ 3` field operations and compose to round-trip every 2-bit message on
+-- every 4-bit key.
+example :
+    ∃ (scheme : AccessScheme (Fin 2 → Bool) (Fin 4 → Bool) Bool (fun _ => Fin 3 → Bool))
+      (em : V4 ≃ (Fin 2 → Bool))
+      (shareC : Option Branch → Cslib.Circuits.Circuit (Cslib.Circuits.arithSignature V4) 2 2)
+      (recC : Bool → Bool → Cslib.Circuits.Circuit (Cslib.Circuits.arithSignature V4) 2 1),
+      (∀ br, (shareC br).innerSize ≤ 3) ∧
+      (∀ t₁ t₂, (recC t₁ t₂).innerSize ≤ 3) ∧
+      ∀ k m,
+        let pk := (encodePaddedKey em).symm k
+        let out := (shareC pk.branch).eval (Cslib.Circuits.arithInterpretation V4)
+          ![em.symm m, pk.index]
+        let s₀ := encodeShare em (tagShare (shareTags pk.branch).1 (out 0))
+        let s₁ := encodeShare em (tagShare (shareTags pk.branch).2 (out 1))
+        scheme.share k m false = s₀ ∧ scheme.share k m true = s₁ ∧
+        em ((recC (s₀ 0) (s₁ 0)).eval (Cslib.Circuits.arithInterpretation V4)
+          ![em.symm (Fin.tail s₀), em.symm (Fin.tail s₁)] 0) = m := by
+  obtain ⟨_, scheme, em, shareC, recC, hacc, _, _, _, _, hshC, hrecC, hsh, hrec⟩ :=
+    binary_string_separation_with_field_ops 2 (by decide)
+  refine ⟨scheme, em, shareC, recC, hshC, hrecC, fun k m => ?_⟩
+  obtain ⟨h0, h1⟩ := hsh k m
+  have hcorr := scheme.correct k m Finset.univ (by rw [hacc]; simp)
+  rw [hrec, h0, h1] at hcorr
+  exact ⟨h0, h1, hcorr⟩
 
 end CslibFrontierTests.ImperfectRandomness
 
