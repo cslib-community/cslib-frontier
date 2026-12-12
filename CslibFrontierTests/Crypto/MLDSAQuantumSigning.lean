@@ -152,3 +152,19 @@ example : switchMessage.MessagesFit 3 ∧ ¬ switchMessage.MessagesFit 2 := by
     Set.mem_univ, Set.mem_singleton_iff, exists_prop, true_and] at hf
   obtain ⟨_, rfl⟩ := hf
   exact (by decide : 1 ≤ 3)
+
+-- `simulateFreshSigningAttempt` and `signingMaskLaw` unfold across the `module` boundary, so the
+-- public simulator is determined on every public key, including keys without a short secret.
+example (P : MLDSA.Params) (d ω : ℕ) (hβ : P.β < P.γ₁) (pk : MLDSA.PublicKey P)
+    (c : Fin P.n → ZMod P.q) :
+    MLDSA.simulateFreshSigningAttempt P d ω hβ pk c =
+      (PMF.sampleWithRatio (PMF.uniformOfFinset (MLDSA.simulatedResponseSet P)
+        (MLDSA.simulatedResponseSet_nonempty P hβ)) ((2 * (P.γ₁ - P.β) - 1) ^ (P.ℓ * P.n))
+        ((2 * P.γ₁) ^ (P.ℓ * P.n)) (pow_pos (by omega) _)).map
+        fun oz => oz.bind (MLDSA.finishSimulatedAttempt P d ω pk c) :=
+  rfl
+
+example (P : MLDSA.Params) (hγ : 0 < P.γ₁) :
+    MLDSA.signingMaskLaw P hγ =
+      PMF.uniformOfFinset (MLDSA.signingMaskSet P) (MLDSA.signingMaskSet_nonempty P hγ) :=
+  rfl
