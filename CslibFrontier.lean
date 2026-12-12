@@ -6522,6 +6522,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.FoldableIOPP
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Basic
 public import CslibFrontier.Computability.Communication.NOF.ExactlyN
+public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.WeightedHistogram
 public import CslibFrontier.Computability.WordRAM.SelectedFieldScatter
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
 public import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint

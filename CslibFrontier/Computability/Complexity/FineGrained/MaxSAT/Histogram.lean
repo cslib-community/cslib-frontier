@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.MaxSAT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
@@ -40,8 +39,6 @@ For the general propositional weighted partial MaxSAT definition and its bridge 
 ## Main results
 
 * `MaxSAT.histogramFromCounts_thresholdCounts`: adjacent differences recover every exact count.
-* `MaxSAT.packedDigit_packedWeight`: each digit of a weighted partition sum counts feasible
-  assignments at the corresponding score. `MaxSAT.packedDigit_polyTime` certifies decoding.
 * `MaxSAT.optimumFromCounts_thresholdCounts`: positive threshold counts recover the optimum.
 * `MaxSAT.exists_histogram_algorithm`, `MaxSAT.exists_optimum_algorithm`: native resource bounds.
 * `MaxSAT.exists_sparse_histogram_algorithm`, `MaxSAT.exists_sparse_optimum_algorithm`:
@@ -65,69 +62,6 @@ def exactCount (F : Instance) (q : ℕ) : ℕ :=
 /-- The complete score distribution, including the zero-score coefficient. -/
 def histogram (F : Instance) : List ℕ :=
   (List.range (F.clauses.length + 1)).map (exactCount F)
-
-/-! ### Packing weighted scores (original results) -/
-
-/-- The soft clauses contribute powers of a common radix on satisfaction. The sum runs over
-all declared variables, even the ones absent from the clauses. -/
-def packedWeight {n : ℕ} (F : Cslib.Logic.PL.MaxSAT (Fin n)) : ℕ :=
-  ∑ x ∈ Finset.univ.filter (fun x : BitString n => F.hard.eval x = true),
-    (F.soft.map fun cw => if cw.1.eval x then (2 ^ (n + 1)) ^ cw.2 else 1).prod
-
-/-- Extract the block at score `q` from a packed sum over `n` Boolean variables. -/
-def packedDigit (n q z : ℕ) : ℕ :=
-  z / (2 ^ (n + 1)) ^ q % 2 ^ (n + 1)
-
-open ComputableInPolyTime in
-/-- Digit extraction takes polynomial time given the sum in binary and the index and
-variable count in unary. -/
-theorem packedDigit_polyTime {α : Type} {enc : α ↪ List Bool} {n q z : α → ℕ}
-    (hn : ComputableInPolyTime n enc encUnary) (hq : ComputableInPolyTime q enc encUnary)
-    (hz : ComputableInPolyTime z enc encNat) :
-    ComputableInPolyTime (fun a => packedDigit (n a) (q a) (z a)) enc encNat := by
-  have hbase := binary_two_pow.comp (unary_add' hn (const 1))
-  exact binary_mod' (binary_div' hz (binary_pow' hbase hq)) hbase
-
-/-- Each radix digit counts exactly the feasible assignments attaining its weighted score.
-The extra bit accommodates even a single score shared by all assignments. -/
-theorem packedDigit_packedWeight {n : ℕ} (F : Cslib.Logic.PL.MaxSAT (Fin n)) (q : ℕ) :
-    packedDigit n q (packedWeight F) =
-      ((Finset.univ.filter (fun x : BitString n => F.hard.eval x = true)).filter
-        (fun x => F.satisfiedWeight x = q)).card := by
-  let s := Finset.univ.filter (fun x : BitString n => F.hard.eval x = true)
-  let b : ℕ := 2 ^ (n + 1)
-  let t (i : ℕ) := ∑ x ∈ s, if i ≤ F.satisfiedWeight x then b ^ (F.satisfiedWeight x - i) else 0
-  have hsmall (i : ℕ) : (s.filter (fun x => F.satisfiedWeight x = i)).card < b := by
-    refine (Finset.card_le_univ _).trans_lt ?_
-    rw [BitString.card]
-    exact pow_lt_pow_right₀ (by decide : 1 < (2 : ℕ)) (Nat.lt_succ_self n)
-  have hstep (i : ℕ) :
-      t i = (s.filter (fun x => F.satisfiedWeight x = i)).card + b * t (i + 1) := by
-    unfold t
-    rw [Finset.card_filter, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rcases lt_trichotomy (F.satisfiedWeight x) i with h | h | h
-    · simp [h.ne, h.not_ge, show ¬i + 1 ≤ F.satisfiedWeight x by omega]
-    · simp [h]
-    · rw [if_pos h.le, if_neg h.ne', if_pos (Nat.succ_le_of_lt h), zero_add,
-        show F.satisfiedWeight x - i = F.satisfiedWeight x - (i + 1) + 1 by omega, pow_succ']
-  have hdiv (i : ℕ) : packedWeight F / b ^ i = t i := by
-    induction i with
-    | zero =>
-      simp only [pow_zero, Nat.div_one, t, Nat.zero_le, ↓reduceIte, Nat.sub_zero, packedWeight]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      unfold Cslib.Logic.PL.MaxSAT.satisfiedWeight
-      induction F.soft with
-      | nil => simp
-      | cons cw cs ih =>
-        rw [List.map_cons, List.prod_cons, ih, List.map_cons, List.sum_cons, pow_add b]
-        cases cw.1.eval x <;> simp [b]
-    | succ i ih =>
-      have hb : 0 < b := pow_pos (by decide) _
-      rw [pow_succ, ← Nat.div_div_eq_div_mul, ih, hstep, Nat.add_mul_div_left _ _ hb,
-        Nat.div_eq_of_lt (hsmall i), zero_add]
-  change packedWeight F / b ^ q % b = _
-  rw [hdiv, hstep, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (hsmall q)]
 
 /-- Maximum number of simultaneously satisfied clauses. -/
 def optimum (F : Instance) : ℕ := Finset.univ.sup (score F)
