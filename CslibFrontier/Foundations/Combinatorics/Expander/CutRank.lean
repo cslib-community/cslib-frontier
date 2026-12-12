@@ -148,12 +148,11 @@ theorem card_mul_card_le_cutRank_sub_pivots_mul [Field K] (G : RotationMap V D)
   exact_mod_cast hcover.trans (Nat.add_le_add_left
     (Nat.mul_le_mul_right _ (Nat.le_sub_of_add_le hrk)) _)
 
-variable {G : RotationMap V D}
-
 /-- **Tanner's neighborhood estimate**, in division-free form
 [Hoory, Linial, and Wigderson, Theorem 4.15][HooryLinialWigderson2006]. The normalized spectral
 bound controls the full neighborhood of every vertex set, including neighbors inside the set. -/
-theorem IsSimple.card_mul_card_le_card_neighbors_mul (hG : G.IsSimple) (S : Finset V) :
+theorem IsSimple.card_mul_card_le_card_neighbors_mul {G : RotationMap V D} (hG : G.IsSimple)
+    (S : Finset V) :
     (#S : ℝ) * Fintype.card V ≤
       #(S.biUnion (fun v ↦ G.toSimpleGraph.neighborFinset v)) *
         (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
@@ -201,6 +200,7 @@ private theorem balanced_cut_rank_bound {n s r : ℝ} (hn : 0 ≤ n) (hr : 0 ≤
   convert hpoly.trans (mul_le_mul_of_nonneg_left hbound (by norm_num : (0 : ℝ) ≤ 41))
     using 1 <;> ring
 
+omit [Nonempty D] in
 /-- Every balanced cut of a degree-seven regular rotation map with normalized spectral expansion
 at most `7 / 10` has adjacency cut rank at least `n / 41`, over every field. Both sides of the cut
 must contain at least `n / 3` vertices. The theorem assumes the rotation map and its spectral
@@ -209,6 +209,7 @@ theorem card_le_fortyOne_mul_cutRank [Field K] (G : RotationMap V D)
     (hD : Fintype.card D = 7) (hμ : G.spectralExpansion ≤ 7 / 10) (S : Finset V)
     (hlo : Fintype.card V ≤ 3 * #S) (hhi : 3 * #S ≤ 2 * Fintype.card V) :
     Fintype.card V ≤ 41 * (G.toSimpleGraph.adjMatrix K).cutRank (↑S : Set V) := by
+  have : Nonempty D := Fintype.card_pos_iff.mp (by omega)
   have hσ : G.spectralExpansion ^ 2 ≤ (49 / 100 : ℝ) := calc
     G.spectralExpansion ^ 2 ≤ (7 / 10 : ℝ) ^ 2 := pow_le_pow_left₀ G.spectralExpansion_nonneg hμ 2
     _ = 49 / 100 := by norm_num

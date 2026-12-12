@@ -155,7 +155,6 @@ example : 2 ≤ (rookMap.toSimpleGraph.adjMatrix (ZMod 2)).cutRank
     nlinarith [rookMap.spectralExpansion_nonneg]
   have hr : (1 : ℝ) < ((rookMap.toSimpleGraph.adjMatrix (ZMod 2)).cutRank (↑X : Set _) : ℝ) := by
     nlinarith
-  exact_mod_cast (show (1 : ℕ) < (rookMap.toSimpleGraph.adjMatrix (ZMod 2)).cutRank (↑X : Set _) by
-    exact_mod_cast hr)
+  exact_mod_cast hr
 
 end CslibFrontierTests.RankSupport
