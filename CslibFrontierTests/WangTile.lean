@@ -139,6 +139,28 @@ example (input : List Bool) :
     obtain ⟨f, _, hf⟩ := (Robinson.tilesPlane_removeSeed_iff _).mp h
     simpa using (hf 0 0).1
 
+-- Ordinary `module` imports expose `Supports.inhabited`, so `(hS.inhabited.default).val = default`
+-- and the default `hd := by rfl` proof of `eval_restrict_dom` hold by `rfl`, including on
+-- non-subsingleton state types such as `Fin 2`.
+example {Γ Λ : Type*} [Inhabited Γ] [Inhabited Λ] (M : Turing.TM0.Machine Γ Λ) {S : Set Λ}
+    (hS : Turing.TM0.Supports M S) (l : List Γ) :
+    let _ := hS.inhabited
+    (hS.inhabited.default).val = default ∧
+      ((Turing.TM0.eval (Turing.TM0.restrict M hS) l).Dom ↔ (Turing.TM0.eval M l).Dom) :=
+  let _ := hS.inhabited
+  ⟨rfl, Turing.TM0.eval_restrict_dom M hS (l := l)⟩
+
+private theorem supports_crossM : Turing.TM0.Supports crossM {q : Fin 2 | q = 0 ∨ q = 1} :=
+  ⟨Or.inl rfl, fun {q a q' s} _ _ => by fin_cases q' <;> simp⟩
+
+example (l : List Bool) :
+    let _ := supports_crossM.inhabited
+    (supports_crossM.inhabited.default).val = (default : Fin 2) ∧
+      ((Turing.TM0.eval (Turing.TM0.restrict crossM supports_crossM) l).Dom ↔
+        (Turing.TM0.eval crossM l).Dom) :=
+  let _ := supports_crossM.inhabited
+  ⟨rfl, Turing.TM0.eval_restrict_dom crossM supports_crossM (l := l)⟩
+
 example (f : List Cslib.WangTile → Bool) (hf : Computable f) :
     ¬ ∀ τ, f τ = true ↔ TilesPlane τ := by
   intro decides

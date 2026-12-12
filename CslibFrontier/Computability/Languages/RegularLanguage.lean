@@ -8,6 +8,7 @@ module
 -- upstream: candidate (additions to `Cslib/Computability/Languages/RegularLanguage.lean`)
 
 public import CslibFrontier.Computability.Automata.NA.Map
+public import Cslib.Computability.Languages.LanguageHom
 public import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Tactic.FinIndex
 
@@ -31,6 +32,8 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
 ## Main results
 
 * `Cslib.Language.IsRegular.map`: the image of a regular language along a letter map is regular.
+* `Cslib.Language.IsRegular.image`: the image of a regular language over a finite alphabet along a
+  language homomorphism is regular.
 * `Cslib.Language.IsRegular.setOf_forall_mem`, `Cslib.Language.IsRegular.setOf_exists_mem`,
   `Cslib.Language.IsRegular.setOf_exists_lt`, `Cslib.Language.IsRegular.setOf_forall_getElem`,
   `Cslib.Language.IsRegular.setOf_exists_getElem`: regularity of the positional languages.
@@ -149,5 +152,29 @@ theorem IsRegular.of_finite {l : Language Symbol} (h : Set.Finite (α := List Sy
   | @insert w s _ _ ih =>
     exact (congrArg Language.IsRegular (Set.insert_eq w s).symm).mp
       ((IsRegular.singleton w).add ih)
+
+/-- The image of a regular language over a finite alphabet along a language homomorphism is
+regular. -/
+theorem IsRegular.image [Finite Symbol] (h : _root_.Language.Hom Symbol Symbol')
+    {l : _root_.Language Symbol} (hl : l.IsRegular) : (l.image h).IsRegular := by
+  obtain ⟨r, rfl⟩ := IsRegular.iff_regex.mp hl
+  clear hl
+  induction r with
+  | zero =>
+    simp [_root_.Language.image_zero]
+  | epsilon =>
+    simp [_root_.Language.image_one]
+  | char a =>
+    simpa [RegularExpression.matches'_char, _root_.Language.image_singleton] using
+      IsRegular.singleton (h [a])
+  | plus r₁ r₂ ih₁ ih₂ =>
+    simpa [RegularExpression.matches'_add, _root_.Language.image_add] using
+      IsRegular.add ih₁ ih₂
+  | comp r₁ r₂ ih₁ ih₂ =>
+    simpa [RegularExpression.matches'_mul, _root_.Language.image_mul] using
+      IsRegular.mul ih₁ ih₂
+  | star r ih =>
+    simpa [RegularExpression.matches'_star, _root_.Language.image_kstar] using
+      IsRegular.kstar ih
 
 end Cslib.Language
