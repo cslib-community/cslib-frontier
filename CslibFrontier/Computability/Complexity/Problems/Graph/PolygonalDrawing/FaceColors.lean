@@ -83,7 +83,7 @@ private theorem Frame.mem_endpoint (F : Frame D) (k : D.SegmentIndex × Bool) :
 private theorem Frame.height (F : Frame D) (hsimple : ∀ e, (D.route e).IsSimple)
     (i : D.SegmentIndex) : (F.a i).im ≠ (F.b i).im := by
   intro h
-  exact (hsimple i.1).segment_ne i.2 (F.heights (F.mem_start i) (F.mem_finish i) h)
+  exact (hsimple i.edge).segment_ne i.segment (F.heights (F.mem_start i) (F.mem_finish i) h)
 
 private noncomputable def Frame.scale (F : Frame D) : ℂ →ᵃ[ℝ] ℂ :=
   ((LinearMap.mulLeft ℂ F.u).restrictScalars ℝ).toAffineMap
@@ -175,13 +175,13 @@ private theorem Frame.contacts_of_regular (F : Frame D) (hD : D.HasRegularContac
 
 private theorem Frame.even (F : Frame D) (x : Fin G.edges.length → Bool) (hx : G.VertexEven x)
     (p : ℂ) :
-    (∑ i : D.SegmentIndex, ((if F.a i = p then x i.1 else 0) +
-      (if F.b i = p then x i.1 else 0))) = false :=
+    (∑ i : D.SegmentIndex, ((if F.a i = p then x i.edge else 0) +
+      (if F.b i = p then x i.edge else 0))) = false :=
   D.segment_endpoints_even x hx F.u p
 
 private noncomputable def Frame.color (F : Frame D) (x : Fin G.edges.length → Bool)
     (k : D.SegmentIndex × Bool) : Bool :=
-  rayGermColor F.a F.b (fun i => x i.1) (rayEndpoint F.a F.b k) (rayEndVector F.a F.b k)
+  rayGermColor F.a F.b (fun i => x i.edge) (rayEndpoint F.a F.b k) (rayEndVector F.a F.b k)
 
 private theorem Frame.color_adjacent (F : Frame D) (hc : F.Contacts)
     (x : Fin G.edges.length → Bool) (hx : G.VertexEven x) (p : ℂ)
@@ -191,17 +191,17 @@ private theorem Frame.color_adjacent (F : Frame D) (hc : F.Contacts)
       ¬sbtw ((rayEndVector F.a F.b k).arg : Real.Angle)
         ((rayEndVector F.a F.b j).arg : Real.Angle)
         ((rayEndVector F.a F.b l).arg : Real.Angle)) :
-    F.color x k + F.color x l = x k.1.1 := by
+    F.color x k + F.color x l = x k.1.edge := by
   unfold Frame.color
   rw [hk, hl]
-  exact rayGermColor_adjacent F.a F.b (fun i => x i.1) hc.height p
+  exact rayGermColor_adjacent F.a F.b (fun i => x i.edge) hc.height p
     (F.even x hx p) k l hk hl hkl
     (fun j f hj hf h => hc.distinct f j (hj.trans hf.symm) h) hgap
 
 private theorem Frame.color_ends (F : Frame D) (hD : D.IsEmbedding) (hc : F.Contacts)
     (x : Fin G.edges.length → Bool) (hx : G.VertexEven x) (i : D.SegmentIndex) :
-    F.color x (i, false) + F.color x (i, true) = x i.1 := by
-  exact rayGermColor_ends F.a F.b (fun i => x i.1) hc.height (F.even x hx) i
+    F.color x (i, false) + F.color x (i, true) = x i.edge := by
+  exact rayGermColor_ends F.a F.b (fun i => x i.edge) hc.height (F.even x hx) i
     (F.disjoint hD i) (F.remote hD.segment_endpoint_contact) hc.distinct
 
 private theorem Frame.color_bend (F : Frame D) (hc : F.Contacts)
@@ -269,13 +269,13 @@ private theorem Frame.color_vertex (F : Frame D) (hc : F.Contacts)
   by_cases had : a = d
   · have hfixed : r.rotate d = d := had ▸ har
     have hsum : (∑ j : D.SegmentIndex × Bool,
-        if rayEndpoint F.a F.b j = p then x j.1.1 else 0) = x d.1 := by
+        if rayEndpoint F.a F.b j = p then x j.1.edge else 0) = x d.1 := by
       rw [Finset.sum_eq_single k (fun j _ hj => ite_eq_right fun hp => hj ?_) (by simp)]
       · exact ite_eq_left hk
       · obtain ⟨c, hcv, hcj⟩ := hclass j hp
         exact (((r.sameCycle_iff c d).mpr hcv).eq_of_right hfixed ▸ hcj).symm
     have heven : (∑ j : D.SegmentIndex × Bool,
-        if rayEndpoint F.a F.b j = p then x j.1.1 else 0) = 0 := by
+        if rayEndpoint F.a F.b j = p then x j.1.edge else 0) = 0 := by
       simpa only [Fintype.sum_prod_type, Fintype.sum_bool, rayEndpoint,
         Bool.false_eq_true, ↓reduceIte, add_comm, Bool.zero_eq_false] using F.even x hx p
     change F.color x (D.segmentEnd d) + F.color x (D.segmentEnd a) = x d.1
@@ -295,12 +295,12 @@ private theorem Frame.color_vertex (F : Frame D) (hc : F.Contacts)
 open Classical in
 private noncomputable def Frame.crossingParity (F : Frame D) (x : Fin G.edges.length → Bool)
     (i : D.SegmentIndex) : Bool :=
-  ∑ j, (@ite Bool (j = i) (Classical.propDecidable _) 0 (x j.1)) * decide
+  ∑ j, (@ite Bool (j = i) (Classical.propDecidable _) 0 (x j.edge)) * decide
     ((openSegment ℝ (F.a j) (F.b j) ∩ openSegment ℝ (F.a i) (F.b i)).Nonempty)
 
 private theorem Frame.color_regular_segment (F : Frame D) (hD : D.HasRegularContacts)
     (hc : F.Contacts) (x : Fin G.edges.length → Bool) (hx : G.VertexEven x) (i : D.SegmentIndex) :
-    F.color x (i, false) + F.color x (i, true) = x i.1 + F.crossingParity x i := by
+    F.color x (i, false) + F.color x (i, true) = x i.edge + F.crossingParity x i := by
   have hnodes (j : D.SegmentIndex) (t : ℝ) (ht : t ∈ Set.Ioo 0 1) :
       AffineMap.lineMap (F.a i) (F.b i) t ≠ F.a j ∧
       AffineMap.lineMap (F.a i) (F.b i) t ≠ F.b j := by
@@ -320,7 +320,7 @@ private theorem Frame.color_regular_segment (F : Frame D) (hD : D.HasRegularCont
     cases tag
     · exact (hD.endpoints_avoid_interiors k j).1 hopen
     · exact (hD.endpoints_avoid_interiors k j).2 hopen
-  exact rayGermColor_ends_add_eq_crossings F.a F.b (fun j => x j.1) hc.height
+  exact rayGermColor_ends_add_eq_crossings F.a F.b (fun j => x j.edge) hc.height
     (F.even x hx) i (fun j _ _ => hnodes j)
     (fun j hji _ => F.regular_open_inter hD j i hji)
     (fun side => F.remote hcontact (i, side)) (fun side => hc.distinct (i, side))
@@ -332,7 +332,7 @@ private theorem Frame.sum_crossingParity (F : Frame D) (x : Fin G.edges.length �
         (D.route f).intersectionParity (D.route e) := by
   classical
   unfold Frame.crossingParity
-  simp_rw [F.open_inter, Set.image_nonempty, Fintype.sum_sigma]
+  simp_rw [F.open_inter, Set.image_nonempty, D.sum_segmentIndex]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun f _ => ?_
   by_cases hfe : f = e
@@ -351,7 +351,7 @@ private theorem Frame.sum_crossingParity (F : Frame D) (x : Fin G.edges.length �
         exact hji (hsimple.index_time_eq_of_eval_eq_of_mem_Ioo j i hs
           ⟨ht.1.le, ht.2.le⟩ (hsz.trans htz.symm)).1
       simp [hn, ← Bool.zero_eq_false]
-  · simp only [Sigma.mk.injEq, hfe, false_and, ↓reduceIte,
+  · simp only [SegmentIndex.mk.injEq, hfe, false_and, ↓reduceIte,
       Route.intersectionParity, Finset.mul_sum, segmentStart, segmentFinish]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
@@ -421,7 +421,7 @@ theorem IsEmbedding.exists_faceColors {G : Graph} {D : PolygonalDrawing G}
     (fun d => F.color_vertex hc hR x hx d (RotationSystem.vertex_mem hG d))
 
 private noncomputable def Frame.rayColor (F : Frame D) (x : Fin G.edges.length → Bool)
-    (z : ℂ) : Bool := rayParity F.a F.b (fun j => x j.1) (F.u * z)
+    (z : ℂ) : Bool := rayParity F.a F.b (fun j => x j.edge) (F.u * z)
 
 open Classical in
 private noncomputable def Frame.complementColor (F : Frame D) (x : Fin G.edges.length → Bool)
@@ -437,29 +437,29 @@ private theorem Frame.complementColor_eq (F : Frame D) (hD : D.IsEmbedding)
   rw [Frame.complementColor, dite_eq_left hC]
   refine isPreconnected_connectedComponentIn.constant ?_ hC.some_mem hmem
   intro w hw
-  have havoid (i : D.SegmentIndex) (_ : x i.1 = true) :
+  have havoid (i : D.SegmentIndex) (_ : x i.edge = true) :
       F.u * w ∉ segment ℝ (F.a i) (F.b i) := by
     rw [segment_eq_image_lineMap]
     rintro ⟨t, ht, heq⟩
     rw [F.lineMap] at heq
     have hp := mul_left_cancel₀ F.nonzero heq
     exact connectedComponentIn_subset _ _ hw (mem_union_right _
-      (mem_iUnion.mpr ⟨i.1, hp ▸ (D.route i.1).at_mem_support i.2 ht⟩))
-  have hloc := eventually_rayParity_eq_of_even F.a F.b (fun j => x j.1)
+      (mem_iUnion.mpr ⟨i.edge, hp ▸ (D.route i.edge).at_mem_support i.segment ht⟩))
+  have hloc := eventually_rayParity_eq_of_even F.a F.b (fun j => x j.edge)
     (F.height hD.simple) (F.even x hx) (F.u * w) havoid
   exact ((continuousAt_const.congr_of_eventuallyEq hloc).comp
     (show ContinuousAt (fun p : ℂ => F.u * p) w by fun_prop)).continuousWithinAt
 
 private theorem Frame.side_at_horizontal_shift (F : Frame D) (hD : D.IsEmbedding)
     (i : D.SegmentIndex) (t s : ℝ) :
-    let z := (D.route i.1).eval i.2 t
+    let z := (D.route i.edge).eval i.segment t
     let v := F.b i - F.a i
     D.segmentSide i (z + (s : ℂ) / F.u) = -(s * v.im) / Complex.normSq v := by
   let a := D.segmentStart i
   let b := D.segmentFinish i
-  let z := (D.route i.1).eval i.2 t
+  let z := (D.route i.edge).eval i.segment t
   let v := F.b i - F.a i
-  have hab := (hD.simple i.1).segment_ne i.2
+  have hab := (hD.simple i.edge).segment_ne i.segment
   have hzero := (D.mem_range_lineMap_iff_side_eq_zero i hab.symm z).mp ⟨t, rfl⟩
   have hv : v = F.u * (b - a) := by simp only [v, Frame.a, Frame.b, mul_sub, a, b]
   change (((z + (s : ℂ) / F.u) - a) / (b - a)).im = _
@@ -474,10 +474,10 @@ private theorem Frame.side_colors (F : Frame D) (hD : D.IsEmbedding)
     (i : D.SegmentIndex) {left right : Set ℂ}
     (hleft : D.IsSegmentSideComponent i 1 left)
     (hright : D.IsSegmentSideComponent i (-1) right) :
-    F.complementColor x left + F.complementColor x right = x i.1 := by
+    F.complementColor x left + F.complementColor x right = x i.edge := by
   let t : ℝ := 1 / 2
   have ht : t ∈ Ioo (0 : ℝ) 1 := ⟨by norm_num [t], by norm_num [t]⟩
-  let z := (D.route i.1).eval i.2 t
+  let z := (D.route i.edge).eval i.segment t
   let p (s : ℝ) := z + (s : ℂ) / F.u
   let v := F.b i - F.a i
   have hv : v.im ≠ 0 := sub_ne_zero.mpr (F.height hD.simple i).symm
@@ -486,7 +486,7 @@ private theorem Frame.side_colors (F : Frame D) (hD : D.IsEmbedding)
   obtain ⟨S, hS, hr⟩ := hright.2 t ht
   let ε := min R (min L S)
   have hε : 0 < ε := lt_min hR (lt_min hL hS)
-  have hpar := eventually_rayParity_add_horizontal F.a F.b (fun j => x j.1)
+  have hpar := eventually_rayParity_add_horizontal F.a F.b (fun j => x j.edge)
     (F.height hD.simple) i t ht (F.u * z) (F.lineMap i t).symm
     (fun j hj h => F.disjoint hD i j hj t ht ((F.lineMap i t).symm ▸ h))
   have hp0 : p 0 = z := by simp only [p, Complex.ofReal_zero, zero_div, add_zero]
@@ -519,7 +519,7 @@ private theorem Frame.side_colors (F : Frame D) (hD : D.IsEmbedding)
     have hreg := Metric.ball_subset_ball (min_le_left R (min L S)) hb
     have hlin := (Set.ext_iff.mp hball (p u)).mp ⟨hreg, hmem⟩
     exact hside ((D.mem_range_lineMap_iff_side_eq_zero i
-      ((hD.simple i.1).segment_ne i.2).symm (p u)).mp hlin.2)
+      ((hD.simple i.edge).segment_ne i.segment).symm (p u)).mp hlin.2)
   have hpa := havoid hp hne
   have hna := havoid hn (hopp ▸ neg_ne_zero.mpr hne)
   have hscale (u : ℝ) : F.u * p u = F.u * z + (u : ℂ) := by
