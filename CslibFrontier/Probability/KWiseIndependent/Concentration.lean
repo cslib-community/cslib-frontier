@@ -17,6 +17,7 @@ import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -67,6 +68,10 @@ the base (`m * (m ^ 2 * max (∑ x ∈ S, v x) 1 / a ^ 2) ^ m`).
 * `Cslib.Probability.dens_abs_sum_restrict_sub_expect_le`: `2m`-th moment tail bound for sums of
   `[0, 1]`-valued functions of pairwise disjoint hash restrictions `(B b).restrict (h θ)` of size
   at most `K` under `(2 * m * K)`-wise independence.
+* `Cslib.Probability.dens_kWise_heavyBucket_le`: union bound for `t`-element bucket load under
+  `k`-wise independence.
+* `Cslib.Probability.dens_kWise_weightedBucket_le`: moment-concentration union bound for weighted
+  bucket sums under `(2 * m)`-wise independence.
 
 ## References
 
@@ -309,5 +314,138 @@ theorem dens_abs_sum_restrict_sub_expect_le {ι α β Y : Type*} [Fintype ι] [F
       if a ≤ |∑ b ∈ R, (score b ((B b).restrict (h θ)) - 𝔼 θ', score b ((B b).restrict (h θ')))|
         then (1 : ℝ) else 0
   rwa [hev] at hconc
+
+/-- Union bound for bucket load under a `k`-wise independent hash family: the fraction of seeds
+placing at least `t ≤ k` elements of `H` in any single bucket of `Fin r` is at most
+`r * (#H / r) ^ t`. -/
+theorem dens_kWise_heavyBucket_le {Ω X : Type*} [Fintype Ω]
+    {r k : ℕ} {h : Ω → X → Fin r} (hh : IsKWiseIndependentHash k h)
+    (H : Finset X) {t : ℕ} (ht : t ≤ k) :
+    (dens {hs : Ω | ∃ j : Fin r, t ≤ #(H.filter fun i => h hs i = j)} : ℝ) ≤
+      (r : ℝ) * ((#H : ℝ) / (r : ℝ)) ^ t := by
+  classical
+  have hsub :
+      (Finset.univ.filter fun hs => ∃ j : Fin r, t ≤ #(H.filter fun i => h hs i = j)) ⊆
+      (Finset.univ : Finset (Fin r)).biUnion fun j =>
+        (H.powersetCard t).biUnion fun T =>
+          Finset.univ.filter fun hs => T.restrict (h hs) = fun _ => j := by
+    intro hs hhs
+    obtain ⟨j, hj⟩ := (Finset.mem_filter.mp hhs).2
+    obtain ⟨T, hTsub, hTcard⟩ := Finset.exists_subset_card_eq hj
+    refine Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _,
+      Finset.mem_biUnion.mpr ⟨T, Finset.mem_powersetCard.mpr
+        ⟨hTsub.trans (Finset.filter_subset _ _), hTcard⟩,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, funext fun ⟨i, hi⟩ =>
+          (Finset.mem_filter.mp (hTsub hi)).2⟩⟩⟩
+  have hcard_pow : #(H.powersetCard t) ≤ (#H) ^ t := by
+    rw [Finset.card_powersetCard]
+    have h1 : (#H).choose t * t.factorial ≤ (#H) ^ t := by
+      rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
+      exact Nat.descFactorial_le_pow #H t
+    exact (Nat.le_mul_of_pos_right _ (Nat.factorial_pos t)).trans h1
+  have hdens_T (j : Fin r) (T : Finset X) (hT : #T = t) :
+      (dens {hs : Ω | T.restrict (h hs) = fun _ => j} : ℝ) = ((r : ℝ) ^ t)⁻¹ := by
+    have hd := hh.dens_filter_restrict_eq (hT.le.trans ht) (fun _ => j)
+    rw [hT, Fintype.card_fin] at hd
+    have hcast : (dens {hs : Ω | T.restrict (h hs) = fun _ => j} : ℝ) =
+        (((r : ℚ≥0) ^ t)⁻¹ : ℚ≥0) := by exact_mod_cast hd
+    simpa using hcast
+  have hreal :
+      (dens {hs : Ω | ∃ j : Fin r, t ≤ #(H.filter fun i => h hs i = j)} : ℝ) ≤
+      ∑ j : Fin r, ∑ T ∈ H.powersetCard t,
+        (dens {hs : Ω | T.restrict (h hs) = fun _ => j} : ℝ) := by
+    have hq := (dens_le_dens hsub).trans
+      (dens_biUnion_le.trans (Finset.sum_le_sum fun _ _ => dens_biUnion_le))
+    simpa only [NNRat.cast_sum] using (NNRat.cast_le (K := ℝ)).mpr hq
+  refine hreal.trans ?_
+  calc ∑ j : Fin r, ∑ T ∈ H.powersetCard t, (dens {hs : Ω | T.restrict (h hs) = fun _ => j} : ℝ)
+      ≤ ∑ _j : Fin r, ((#H : ℝ) / (r : ℝ)) ^ t := Finset.sum_le_sum fun j _ => by
+        calc ∑ T ∈ H.powersetCard t, (dens {hs : Ω | T.restrict (h hs) = fun _ => j} : ℝ)
+            = (#(H.powersetCard t) : ℝ) * ((r : ℝ) ^ t)⁻¹ := by
+              rw [Finset.sum_congr rfl fun T hT => hdens_T j T (Finset.mem_powersetCard.mp hT).2]
+              simp
+          _ ≤ ((#H : ℝ) ^ t) * ((r : ℝ) ^ t)⁻¹ := by gcongr; exact_mod_cast hcard_pow
+          _ = ((#H : ℝ) / (r : ℝ)) ^ t := by rw [div_pow, div_eq_mul_inv]
+    _ = (r : ℝ) * ((#H : ℝ) / (r : ℝ)) ^ t := by simp
+
+/-- Moment-concentration union bound for weighted bucket sums under a `(2 * m)`-wise independent
+hash family: if weights `w i ≤ W` on `S` have per-bucket mean `(∑ i ∈ S, w i) / (W * r) ≤ μ_mean`,
+`μ_mean ≤ μ`, `m ≤ μ`, and `W * (μ_mean + 4 * μ) ≤ cap`, then the fraction of seeds where any
+bucket reaches at least `cap` is at most `r * (2 * (1 / 2) ^ m)`. -/
+theorem dens_kWise_weightedBucket_le {Ω X : Type*} [Fintype Ω]
+    {r m W cap : ℕ} (hW : 1 ≤ W)
+    {h : Ω → X → Fin r} (hh : IsKWiseIndependentHash (2 * m) h)
+    (S : Finset X) (w : X → ℕ) (hw : ∀ i ∈ S, w i ≤ W)
+    {μ_mean μ : ℝ} (hmean : (∑ i ∈ S, (w i : ℝ)) / ((W : ℝ) * (r : ℝ)) ≤ μ_mean)
+    (hmean_le : μ_mean ≤ μ) (hm_le : (m : ℝ) ≤ μ)
+    (hcap : (W : ℝ) * (μ_mean + 4 * μ) ≤ (cap : ℝ)) :
+    (dens {hs : Ω | ∃ j : Fin r, cap ≤ ∑ i ∈ S with h hs i = j, w i} : ℝ) ≤
+      (r : ℝ) * (2 * ((1 : ℝ) / 2) ^ m) := by
+  classical
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · rcases Nat.eq_zero_or_pos r with rfl | hr
+    · simp [dens]
+    · have hd1 : (dens {hs : Ω | ∃ j : Fin r, cap ≤ ∑ i ∈ S with h hs i = j, w i} : ℝ) ≤ 1 := by
+        exact_mod_cast dens_le_one
+      have hr1 : (1 : ℝ) ≤ (r : ℝ) := by exact_mod_cast hr
+      simpa only [pow_zero, mul_one] using hd1.trans (by linarith)
+  have hW_pos : (0 : ℝ) < (W : ℝ) := by exact_mod_cast hW
+  have hμ_pos : (0 : ℝ) < μ := (by exact_mod_cast hm : (0 : ℝ) < (m : ℝ)).trans_le hm_le
+  have hbucket (j : Fin r) :
+      (dens {hs : Ω | cap ≤ ∑ i ∈ S with h hs i = j, w i} : ℝ) ≤
+        2 * ((1 : ℝ) / 2) ^ m := by
+    have : Nonempty (Fin r) := ⟨j⟩
+    let g (i : X) (y : Fin r) : ℝ := if y = j then (w i : ℝ) / (W : ℝ) else 0
+    have hg : ∀ i ∈ S, ∀ y, g i y ∈ Set.Icc (0 : ℝ) 1 := fun i hi y => by
+      dsimp only [g]
+      split_ifs
+      · exact ⟨by positivity, (div_le_one hW_pos).mpr (by exact_mod_cast hw i hi)⟩
+      · exact ⟨le_rfl, zero_le_one⟩
+    have hexp_g (i : X) : (𝔼 y : Fin r, g i y) = (w i : ℝ) / ((W : ℝ) * (r : ℝ)) := by
+      rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+      simp only [g, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, div_div]
+    have hmean_g : ∑ i ∈ S, (𝔼 y : Fin r, g i y) ≤ μ_mean := by
+      simpa only [hexp_g, ← Finset.sum_div] using hmean
+    have hconc := dens_abs_sum_sub_expect_le (m := m) hm hh S g hg
+      (μ := μ) (hmean_g.trans hmean_le) (by linarith) (a := 4 * μ) (by positivity)
+    have hsub_ev :
+        (Finset.univ.filter fun hs => cap ≤ ∑ i ∈ S with h hs i = j, w i) ⊆
+        Finset.univ.filter fun hs =>
+          4 * μ ≤ |∑ i ∈ S, (g i (h hs i) - 𝔼 y, g i y)| := by
+      intro hs hhs
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      have hge : (cap : ℝ) ≤ ((∑ i ∈ S with h hs i = j, w i : ℕ) : ℝ) := by
+        exact_mod_cast (Finset.mem_filter.mp hhs).2
+      have hsum_g : ∑ i ∈ S, g i (h hs i) =
+          ((∑ i ∈ S with h hs i = j, w i : ℕ) : ℝ) / (W : ℝ) := by
+        simp only [g, Finset.sum_ite, Finset.sum_const_zero, add_zero, ← Finset.sum_div,
+          Nat.cast_sum]
+      have hge_div : μ_mean + 4 * μ ≤ ∑ i ∈ S, g i (h hs i) := by
+        rw [hsum_g, le_div_iff₀ hW_pos]
+        linarith
+      rw [Finset.sum_sub_distrib]
+      exact (by linarith : 4 * μ ≤ (∑ i ∈ S, g i (h hs i)) - ∑ i ∈ S, 𝔼 y, g i y).trans
+        (le_abs_self _)
+    refine ((by exact_mod_cast dens_le_dens hsub_ev : _ ≤ _).trans hconc).trans ?_
+    have hfrac : 3 * (m : ℝ) * μ / (4 * μ) ^ 2 ≤ 1 / 2 := by
+      rw [div_le_iff₀ (by positivity)]
+      nlinarith
+    gcongr
+  have hsub_u :
+      (Finset.univ.filter fun hs => ∃ j : Fin r, cap ≤ ∑ i ∈ S with h hs i = j, w i) ⊆
+      (Finset.univ : Finset (Fin r)).biUnion fun j =>
+        Finset.univ.filter fun hs => cap ≤ ∑ i ∈ S with h hs i = j, w i := by
+    intro hs hhs
+    obtain ⟨j, hj⟩ := (Finset.mem_filter.mp hhs).2
+    exact Finset.mem_biUnion.mpr
+      ⟨j, Finset.mem_univ _, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩⟩
+  have hreal :
+      (dens {hs : Ω | ∃ j : Fin r, cap ≤ ∑ i ∈ S with h hs i = j, w i} : ℝ) ≤
+      ∑ j : Fin r, (dens {hs : Ω | cap ≤ ∑ i ∈ S with h hs i = j, w i} : ℝ) := by
+    simpa only [NNRat.cast_sum] using
+      (NNRat.cast_le (K := ℝ)).mpr ((dens_le_dens hsub_u).trans dens_biUnion_le)
+  calc _ ≤ ∑ _j : Fin r, (2 * ((1 : ℝ) / 2) ^ m) :=
+          hreal.trans (Finset.sum_le_sum fun j _ => hbucket j)
+    _ = (r : ℝ) * (2 * ((1 : ℝ) / 2) ^ m) := by simp
 
 end Cslib.Probability

@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BranchingProgram.Regular
-public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.DoublyExpSchedule
+public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.SpectralComposition
+import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.DoublyExpSchedule
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Tactic.SumRing
@@ -67,7 +68,7 @@ This obstructs extending the width-free permutation spectral-composition lemma
   Programs*][BRRY2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.PRG.INW
 
@@ -139,14 +140,14 @@ section ShiftRegister
 
 /-- The `(k - 1)`-step binary shift register on `2 ^ k` states
 (`step _ s b = (2 * s + b) mod 2 ^ k`). -/
-def shiftRegisterROBP (k : ℕ) : ReadOnceProgram (k - 1) (Fin (2 ^ k)) Bool where
+@[expose] def shiftRegisterROBP (k : ℕ) : ReadOnceProgram (k - 1) (Fin (2 ^ k)) Bool where
   start := ⟨0, by positivity⟩
   step _ s b := ⟨(2 * s.val + if b then 1 else 0) % 2 ^ k, Nat.mod_lt _ (by positivity)⟩
   accept _ := false
 
 /-- The alternating parity unit vector `s ↦ (-1)^(s mod 2) / √(2 ^ k)` in `1^⊥` on
 `Fin (2 ^ k)`. -/
-noncomputable def parityUnitVec (k : ℕ) : Fin (2 ^ k) → ℝ :=
+@[expose] noncomputable def parityUnitVec (k : ℕ) : Fin (2 ^ k) → ℝ :=
   fun s => (if s.val % 2 = 0 then (1 : ℝ) else -1) / Real.sqrt (2 ^ k)
 
 /-- For every `k ≥ 1`, the binary shift register on `2 ^ k` states is a regular ROBP. -/
