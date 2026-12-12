@@ -618,7 +618,7 @@ theorem eq_zero_of_tendsto_subseq_of_lyapunov {v : E → E} {U K : Set E} {V : E
       hlim (hφ_ev.mono fun n hn => hKU (hxK (φ n) hn)))
   obtain ⟨n₀, hn₀_nn, hn₀_lt⟩ := (hφ_ev.and (hV_eps.eventually (Iio_mem_nhds hV_lt))).exists
   have hV_le : V y ≤ V (x (φ n₀ + ε)) := le_of_tendsto hV_phi
-    ((hφ_top (eventually_ge_atTop (φ n₀ + ε))).mono fun n hn =>
+    ((hφ_top.eventually (eventually_ge_atTop (φ n₀ + ε))).mono fun n hn =>
       hV_anti (add_nonneg hn₀_nn hε.le) (le_trans (add_nonneg hn₀_nn hε.le) hn) hn)
   linarith
 
