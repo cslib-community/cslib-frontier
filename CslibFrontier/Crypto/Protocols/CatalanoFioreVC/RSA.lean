@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -52,9 +53,9 @@ exponents):
   (`updateCommitMod_commitMod`, `updateOpenMod_openAtMod`, `verifyMod_update`).
 * `extractRootMod`: polynomial-time root extraction via Shamir's trick (`Cslib.Crypto.commonRoot`),
   recovering an `e_i`-th root of `a` modulo `N` from any valid equivocation at a prime position `i`
-  (`extractRootMod_pow_modEq_of_prime`) and coinciding in `(ZMod N)ˣ` with
-  `CatalanoFioreVC.extractRoot` whenever `Nat.Coprime (e_i) N.totient`
-  (`extractRootMod_eq_extractRoot_zmod`).
+  (`extractRootMod_pow_modEq_of_prime`) and coinciding unconditionally in `(ZMod N)ˣ` with
+  `CatalanoFioreVC.extractRoot` (including in the `StrongRSA` setting where `e_i` is not assumed
+  coprime to `φ(N)`) (`extractRootMod_eq_extractRoot_zmod`).
 
 ## Efficiency certificates
 
@@ -699,8 +700,9 @@ theorem verifyMod_update {N a : ℕ} (ha : Nat.Coprime a N) (es : List ℕ)
   exact Verify.update _ _ hv ⟨j, hj⟩ δ
 
 /-- One ordered branch of `extractRootMod`: from `Verify` equations in `(ZMod N)ˣ` with `m₁ < m₂`,
-Shamir's trick (`commonRoot`) extracts an `e_i`-th root of `a` modulo `N`. -/
-private theorem commonRoot_pow_modEq_of_verify {N a : ℕ} (hN : 0 < N) (ha : Nat.Coprime a N)
+Shamir's trick (`commonRoot`) yields a unit whose `e_i`-th power is `a` and whose
+`(∏_{j ≠ i} e_j) * (m₂ - m₁)`-th power is `Λ₁ / Λ₂`. -/
+private theorem commonRoot_zmod_powers_of_verify {N a : ℕ} (hN : 0 < N) (ha : Nat.Coprime a N)
     {es : List ℕ} {i : Fin es.length} (hP : (es[i.val]).Coprime (prodExceptList es i.val))
     {C Λ₁ Λ₂ : ℕ} {hC : Nat.Coprime C N} {hΛ₁ : Nat.Coprime Λ₁ N} {hΛ₂ : Nat.Coprime Λ₂ N}
     {m₁ m₂ : ℤ}
@@ -709,8 +711,11 @@ private theorem commonRoot_pow_modEq_of_verify {N a : ℕ} (hN : 0 < N) (ha : Na
     (h₂ : Verify (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
       (ZMod.unitOfCoprime C hC) (ZMod.unitOfCoprime Λ₂ hΛ₂) i m₂)
     (hlt : m₁ < m₂) (hm : (es[i.val]).Coprime (m₂ - m₁).natAbs) :
-    commonRoot N (es[i.val]) (prodExceptList es i.val * (m₂ - m₁).natAbs)
-      (Λ₁ * BinaryGcd.modInv Λ₂ N % N) a ^ (es[i.val]) ≡ a [MOD N] := by
+    ∃ hr : Nat.Coprime (commonRoot N (es[i.val]) (prodExceptList es i.val * (m₂ - m₁).natAbs)
+        (Λ₁ * BinaryGcd.modInv Λ₂ N % N) a) N,
+      ZMod.unitOfCoprime _ hr ^ (es[i.val] : ℤ) = ZMod.unitOfCoprime a ha ∧
+      ZMod.unitOfCoprime _ hr ^ ((prodExceptList es i.val : ℤ) * (m₂ - m₁)) =
+        ZMod.unitOfCoprime Λ₁ hΛ₁ / ZMod.unitOfCoprime Λ₂ hΛ₂ := by
   set uA := ZMod.unitOfCoprime a ha
   set uΛ₁ := ZMod.unitOfCoprime Λ₁ hΛ₁
   set uΛ₂ := ZMod.unitOfCoprime Λ₂ hΛ₂
@@ -737,7 +742,69 @@ private theorem commonRoot_pow_modEq_of_verify {N a : ℕ} (hN : 0 < N) (ha : Na
   have hwe : w ^ (es[i.val]) ≡ a ^ (prodExceptList es i.val * d) [MOD N] := by
     rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_pow, hw_cast,
       ← Units.val_pow_eq_pow_val, hq, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime]
-  exact commonRoot_pow_modEq_right hN (hP.mul_right hm) hw_cop hwe
+  have hcop : (es[i.val]).Coprime (prodExceptList es i.val * d) := hP.mul_right hm
+  refine ⟨commonRoot_coprime hN hcop hw_cop ha hwe, Units.ext ?_, Units.ext ?_⟩
+  · rw [zpow_natCast, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ZMod.coe_unitOfCoprime,
+      ← Nat.cast_pow, ZMod.natCast_eq_natCast_iff]
+    exact commonRoot_pow_modEq_right hN hcop hw_cop hwe
+  · rw [← hd, ← Nat.cast_mul, zpow_natCast, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime,
+      ← hw_cast, ← Nat.cast_pow, ZMod.natCast_eq_natCast_iff]
+    exact commonRoot_pow_modEq_left hN hcop hw_cop hwe
+
+/-- `extractRootMod` coincides unconditionally in `(ZMod N)ˣ` with the group-level
+`CatalanoFioreVC.extractRoot` (including in the `StrongRSA` setting where `e_i` is not assumed
+coprime to `N.totient`), proved via both congruences of Shamir's trick (`commonRoot`) and
+`eq_zpow_mul_zpow_of_zpow_eq`. -/
+theorem extractRootMod_eq_extractRoot_zmod {N a : ℕ} (ha : Nat.Coprime a N)
+    {es : List ℕ} (hnd : es.Nodup) (hprimes : ∀ e ∈ es, e.Prime)
+    {C Λ₁ Λ₂ i : ℕ} (hi : i < es.length) {m₁ m₂ : ℤ}
+    (h₁ : verifyMod (derivePublicParams N a es) C Λ₁ i m₁ = true)
+    (h₂ : verifyMod (derivePublicParams N a es) C Λ₂ i m₂ = true)
+    (hne : m₁ ≠ m₂) (hm₁ : 0 ≤ m₁) (hm₁' : m₁ < es[i]'hi) (hm₂ : 0 ≤ m₂)
+    (hm₂' : m₂ < es[i]'hi) :
+    ∃ (hΛ₁ : Nat.Coprime Λ₁ N) (hΛ₂ : Nat.Coprime Λ₂ N),
+      ((extractRootMod N a es i m₁ m₂ Λ₁ Λ₂ : ℕ) : ZMod N) =
+        ((extractRoot (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val]) ⟨i, hi⟩ m₁ m₂
+          (ZMod.unitOfCoprime Λ₁ hΛ₁) (ZMod.unitOfCoprime Λ₂ hΛ₂) : (ZMod N)ˣ) : ZMod N) := by
+  have hN : 0 < N := pos_modulus_of_verifyMod h₁
+  obtain ⟨_, hC, hΛ₁, hv₁⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₁ i m₁).mp h₁
+  obtain ⟨_, _, hΛ₂, hv₂⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₂ i m₂).mp h₂
+  refine ⟨hΛ₁, hΛ₂, ?_⟩
+  have hp : (es[i]'hi).Prime := hprimes _ (List.getElem_mem hi)
+  have hP : (es[i]'hi).Coprime (prodExceptList es i) := by
+    rw [prodExceptList_eq es ⟨i, hi⟩, prodExcept]
+    refine Nat.coprime_prod_right_iff.mpr fun j hj => ?_
+    have hne_idx : (⟨i, hi⟩ : Fin es.length) ≠ j := (Finset.ne_of_mem_erase hj).symm
+    have hne_val : es[i]'hi ≠ es[j.val] := fun heq =>
+      hne_idx (Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp heq))
+    exact (Nat.coprime_primes hp (hprimes _ (List.getElem_mem j.isLt))).mpr hne_val
+  have hm : (es[i]'hi).Coprime (m₂ - m₁).natAbs :=
+    hp.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt (by omega) (by omega))
+  have hpow : ∃ hr : Nat.Coprime (extractRootMod N a es i m₁ m₂ Λ₁ Λ₂) N,
+      ZMod.unitOfCoprime _ hr ^ (es[i]'hi : ℤ) = ZMod.unitOfCoprime a ha ∧
+      ZMod.unitOfCoprime _ hr ^ ((prodExceptList es i : ℤ) * (m₂ - m₁)) =
+        ZMod.unitOfCoprime Λ₁ hΛ₁ / ZMod.unitOfCoprime Λ₂ hΛ₂ := by
+    unfold extractRootMod
+    rw [List.getD_eq_getElem es 0 hi]
+    split_ifs with hlt
+    · exact commonRoot_zmod_powers_of_verify hN ha (i := ⟨i, hi⟩) hP hv₁ hv₂ hlt hm
+    · obtain ⟨hr, hre, hrd⟩ := commonRoot_zmod_powers_of_verify hN ha (i := ⟨i, hi⟩) hP hv₂ hv₁
+        (lt_of_le_of_ne (not_lt.mp hlt) hne.symm)
+        ((by omega : (m₁ - m₂).natAbs = (m₂ - m₁).natAbs) ▸ hm)
+      refine ⟨hr, hre, ?_⟩
+      rw [show (prodExceptList es i : ℤ) * (m₂ - m₁) =
+          -((prodExceptList es i : ℤ) * (m₁ - m₂)) by ring, zpow_neg, hrd, inv_div]
+  obtain ⟨hr, hre, hrd⟩ := hpow
+  have hcop : IsCoprime (es[i]'hi : ℤ)
+      ((prodExcept (fun k : Fin es.length => es[k.val]) ⟨i, hi⟩ : ℤ) * (m₂ - m₁)) := by
+    rw [← prodExceptList_eq es ⟨i, hi⟩]
+    exact (Nat.isCoprime_iff_coprime.mpr hP).mul_right (Int.isCoprime_iff_gcd_eq_one.mpr hm)
+  have hbez := Int.gcd_eq_gcd_ab (es[i]'hi : ℤ)
+    ((prodExcept (fun k : Fin es.length => es[k.val]) ⟨i, hi⟩ : ℤ) * (m₂ - m₁))
+  rw [Int.isCoprime_iff_gcd_eq_one.mp hcop, Nat.cast_one] at hbez
+  rw [prodExceptList_eq es ⟨i, hi⟩] at hrd
+  simpa only [ZMod.coe_unitOfCoprime, extractRoot] using
+    congrArg Units.val (eq_zpow_mul_zpow_of_zpow_eq hbez.symm hre hrd)
 
 /-- **Modular root extraction for prime exponents**: from two valid modular openings of the same
 commitment at a prime position `i` to distinct messages in `[0, e_i)` under distinct prime
@@ -776,69 +843,17 @@ theorem extractRootMod_pow_modEq_of_prime {N a : ℕ}
     · exact ha_of_pos (by omega) h₁
   obtain ⟨_, hC, hΛ₁, hv₁⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₁ i m₁).mp h₁
   obtain ⟨_, _, hΛ₂, hv₂⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₂ i m₂).mp h₂
-  have hp : (es[i]'hi).Prime := hprimes _ (List.getElem_mem hi)
-  have hP : (es[i]'hi).Coprime (prodExceptList es i) := by
-    rw [prodExceptList_eq es ⟨i, hi⟩, prodExcept]
-    refine Nat.coprime_prod_right_iff.mpr fun j hj => ?_
-    have hne_idx : (⟨i, hi⟩ : Fin es.length) ≠ j := (Finset.ne_of_mem_erase hj).symm
-    have hne_val : es[i]'hi ≠ es[j.val] := fun heq =>
-      hne_idx (Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp heq))
-    exact (Nat.coprime_primes hp (hprimes _ (List.getElem_mem j.isLt))).mpr hne_val
-  have hei : es.getD i 0 = es[i]'hi := List.getD_eq_getElem es 0 hi
-  unfold extractRootMod
-  rw [hei]
-  split_ifs with hlt
-  · have hm : (es[i]'hi).Coprime (m₂ - m₁).natAbs :=
-      hp.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt (by omega) (by omega))
-    exact commonRoot_pow_modEq_of_verify hN ha (i := ⟨i, hi⟩) hP hv₁ hv₂ hlt hm
-  · have hlt' : m₂ < m₁ := lt_of_le_of_ne (not_lt.mp hlt) hne.symm
-    have hm : (es[i]'hi).Coprime (m₁ - m₂).natAbs :=
-      hp.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt (by omega) (by omega))
-    exact commonRoot_pow_modEq_of_verify hN ha (i := ⟨i, hi⟩) hP hv₂ hv₁ hlt' hm
-
-/-- When `e_i` is coprime to `N.totient` (as in an RSA modulus family), `extractRootMod` coincides
-in `(ZMod N)ˣ` with the group-level `CatalanoFioreVC.extractRoot` (whose `e_i`-th power is `a` by
-`CatalanoFioreVC.extractRoot_pow_of_prime`). -/
-theorem extractRootMod_eq_extractRoot_zmod {N a : ℕ} (ha : Nat.Coprime a N)
-    {es : List ℕ} (hnd : es.Nodup) (hprimes : ∀ e ∈ es, e.Prime)
-    {C Λ₁ Λ₂ i : ℕ} (hi : i < es.length) (hcopN : Nat.Coprime (es[i]'hi) N.totient)
-    {m₁ m₂ : ℤ}
-    (h₁ : verifyMod (derivePublicParams N a es) C Λ₁ i m₁ = true)
-    (h₂ : verifyMod (derivePublicParams N a es) C Λ₂ i m₂ = true)
-    (hne : m₁ ≠ m₂) (hm₁ : 0 ≤ m₁) (hm₁' : m₁ < es[i]'hi) (hm₂ : 0 ≤ m₂)
-    (hm₂' : m₂ < es[i]'hi) :
-    ∃ (hΛ₁ : Nat.Coprime Λ₁ N) (hΛ₂ : Nat.Coprime Λ₂ N),
-      ((extractRootMod N a es i m₁ m₂ Λ₁ Λ₂ : ℕ) : ZMod N) =
-        ((extractRoot (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val]) ⟨i, hi⟩ m₁ m₂
-          (ZMod.unitOfCoprime Λ₁ hΛ₁) (ZMod.unitOfCoprime Λ₂ hΛ₂) : (ZMod N)ˣ) : ZMod N) := by
-  have hN : 0 < N := pos_modulus_of_verifyMod h₁
-  have : NeZero N := ⟨hN.ne'⟩
-  obtain ⟨_, hC, hΛ₁, hv₁⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₁ i m₁).mp h₁
-  obtain ⟨_, _, hΛ₂, hv₂⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₂ i m₂).mp h₂
-  refine ⟨hΛ₁, hΛ₂, ?_⟩
-  have hpow := extractRootMod_pow_modEq_of_prime hnd hprimes hi h₁ h₂ hne hm₁ hm₁' hm₂ hm₂'
-  have hp : (es[i]'hi).Prime := hprimes _ (List.getElem_mem hi)
-  have hroot_cop : Nat.Coprime (extractRootMod N a es i m₁ m₂ Λ₁ Λ₂) N :=
-    (Nat.coprime_pow_left_iff hp.pos _ _).mp (hpow.gcd_eq.trans ha)
+  obtain ⟨_, _, heq⟩ :=
+    extractRootMod_eq_extractRoot_zmod ha hnd hprimes hi h₁ h₂ hne hm₁ hm₁' hm₂ hm₂'
   have hpair : Pairwise fun j k : Fin es.length => (es[j.val]).Coprime (es[k.val]) := fun j k hjk =>
     (Nat.coprime_primes (hprimes _ (List.getElem_mem j.isLt))
       (hprimes _ (List.getElem_mem k.isLt))).mpr
       (fun heq => hjk (Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp heq)))
   have hcore := extractRoot_pow_of_prime (ZMod.unitOfCoprime a ha)
-    (fun k : Fin es.length => es[k.val]) hpair (i := ⟨i, hi⟩) hp hv₁ hv₂ hne hm₁ hm₁' hm₂ hm₂'
-  have hcard : (Nat.card (ZMod N)ˣ).Coprime (es[i]'hi) := by
-    rw [Nat.card_eq_fintype_card, ZMod.card_units_eq_totient]
-    exact hcopN.symm
-  have hunit_eq : ZMod.unitOfCoprime (extractRootMod N a es i m₁ m₂ Λ₁ Λ₂) hroot_cop =
-      extractRoot (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val]) ⟨i, hi⟩ m₁ m₂
-        (ZMod.unitOfCoprime Λ₁ hΛ₁) (ZMod.unitOfCoprime Λ₂ hΛ₂) := by
-    refine (powCoprime hcard).injective ?_
-    simp only [powCoprime_apply, hcore]
-    exact Units.ext (by
-      rw [Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, ZMod.coe_unitOfCoprime,
-        ← Nat.cast_pow, ZMod.natCast_eq_natCast_iff]
-      exact hpow)
-  simpa only [ZMod.coe_unitOfCoprime] using congrArg Units.val hunit_eq
+    (fun k : Fin es.length => es[k.val]) hpair (i := ⟨i, hi⟩) (hprimes _ (List.getElem_mem hi))
+    hv₁ hv₂ hne hm₁ hm₁' hm₂ hm₂'
+  rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, heq, ← Units.val_pow_eq_pow_val, hcore,
+    ZMod.coe_unitOfCoprime]
 
 /-! ### Uniform polynomial-time certificates for scheme operations -/
 
