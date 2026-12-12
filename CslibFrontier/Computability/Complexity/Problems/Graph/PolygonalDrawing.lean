@@ -57,13 +57,45 @@ variable {G : Graph} (D : PolygonalDrawing G)
 @[expose] noncomputable def direction (d : Dart G) : Real.Angle := (D.germ d).arg
 
 /-- An actual listed segment, retaining its edge occurrence and its position on that route. -/
-abbrev SegmentIndex := (e : Fin G.edges.length) × Fin (D.route e).segments
+structure SegmentIndex where
+  /-- The listed edge occurrence. -/
+  edge : Fin G.edges.length
+  /-- The segment index along `D.route edge`. -/
+  segment : Fin (D.route edge).segments
+
+/-- Two segment indices are equal when they select the same edge and segment position. -/
+@[ext]
+theorem SegmentIndex.ext {D : PolygonalDrawing G} :
+    ∀ {a b : D.SegmentIndex}, a.edge = b.edge → a.segment.val = b.segment.val → a = b
+  | ⟨e, _⟩, ⟨f, _⟩, hedge, hseg => by
+    obtain rfl : e = f := hedge
+    exact congrArg (SegmentIndex.mk e) (Fin.ext hseg)
+
+instance : DecidableEq D.SegmentIndex := fun a b =>
+  decidable_of_iff (a.edge = b.edge ∧ a.segment.val = b.segment.val)
+    ⟨fun ⟨he, hs⟩ => SegmentIndex.ext he hs, fun h => h ▸ ⟨rfl, rfl⟩⟩
+
+/-- Equivalence between `D.SegmentIndex` and the dependent pair of edge and segment indices. -/
+@[expose] def segmentIndexEquiv :
+    D.SegmentIndex ≃ (e : Fin G.edges.length) × Fin (D.route e).segments where
+  toFun s := ⟨s.edge, s.segment⟩
+  invFun s := ⟨s.1, s.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance : Fintype D.SegmentIndex :=
+  Fintype.ofEquiv _ D.segmentIndexEquiv.symm
+
+/-- Sum over all listed segments grouped by edge occurrence and segment position. -/
+theorem sum_segmentIndex {M : Type*} [AddCommMonoid M] (f : D.SegmentIndex → M) :
+    ∑ s : D.SegmentIndex, f s = ∑ e, ∑ i : Fin (D.route e).segments, f ⟨e, i⟩ :=
+  (D.segmentIndexEquiv.symm.sum_comp f).symm.trans (Fintype.sum_sigma _)
 
 /-- First listed point of an actual segment. -/
-@[expose] def segmentStart (s : D.SegmentIndex) : ℂ := (D.route s.1).point s.2.castSucc
+@[expose] def segmentStart (s : D.SegmentIndex) : ℂ := (D.route s.edge).point s.segment.castSucc
 
 /-- Second listed point of an actual segment. -/
-@[expose] def segmentFinish (s : D.SegmentIndex) : ℂ := (D.route s.1).point s.2.succ
+@[expose] def segmentFinish (s : D.SegmentIndex) : ℂ := (D.route s.edge).point s.segment.succ
 
 /-- Geometric embedding of the indexed multigraph. Every intersection below is tested at
 arbitrary real parameters of actual straight segments. Endpoint closure of an individual

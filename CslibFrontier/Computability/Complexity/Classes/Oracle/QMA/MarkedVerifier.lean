@@ -71,15 +71,15 @@ open Finset Matrix Turing.MultiTapeTM
 /-! ### Circuit building blocks for the 1-query marked-state verifier -/
 
 private def finishCheckCodes (n : ℕ) : List GateCode :=
-  (false, 3 * n + 2, [3 * n, 3 * n + 1]) :: GateCode.swapWireCodes 0 (3 * n + 2)
+  ⟨false, 3 * n + 2, [3 * n, 3 * n + 1]⟩ :: GateCode.swapWireCodes 0 (3 * n + 2)
 
 private def witnessWireList (n : ℕ) : List ℕ :=
   (List.range n).map (· + n)
 
 private def markedVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
-  (GateCode.checkAllTrueCodes (2 * n) n).map (fun g => .gate (false, g)) ++
+  (GateCode.checkAllTrueCodes (2 * n) n).map (fun g => .gate ⟨false, g⟩) ++
     hadamardTestCodes (3 * n + 1) (witnessWireList n) ++
-    (finishCheckCodes n).map (fun g => .gate (false, g))
+    (finishCheckCodes n).map (fun g => .gate ⟨false, g⟩)
 
 private def markedVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
   if ℓ = 0 then
@@ -134,13 +134,6 @@ def markedStateVerifier : UniformUnitaryOracleVerifierFamily where
   description := markedVerifierDesc
   computableInPolyTime_description := by
     open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
-    have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-        encGateCode encUnitaryOracleGateCode := by
-      fun_prop
     have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (2 * n) n)
         encUnary (encList encGateCode) := by
       unfold GateCode.checkAllTrueCodes
@@ -179,7 +172,7 @@ theorem markedStateVerifier_queryCount (ℓ : ℕ) :
     unfold markedVerifierInstructions hadamardTestCodes UnitaryOracleCircuit.queryCount
     rw [List.countP_append, List.countP_append, List.countP_map, List.countP_map]
     have h0a : ∀ l : List GateCode,
-        l.countP (UnitaryOracleGateCode.isQuery ∘ fun g => .gate (false, g)) = 0 := fun l => by
+        l.countP (UnitaryOracleGateCode.isQuery ∘ fun g => .gate ⟨false, g⟩) = 0 := fun l => by
       rw [List.countP_eq_zero]
       intro _ _
       simp [UnitaryOracleGateCode.isQuery]
@@ -193,10 +186,10 @@ private theorem readBit_finishCheckCodes_zero (n : ℕ) (z : Fin (3 * n + 3) →
     (GateCode.classicalRun (finishCheckCodes n) z) ⟨0, by omega⟩ =
       (readBit z (3 * n) && readBit z (3 * n + 1)) := by
   rw [finishCheckCodes, GateCode.classicalRun_cons]
-  set y := GateCode.classicalStep (false, 3 * n + 2, [3 * n, 3 * n + 1]) z
+  set y := GateCode.classicalStep ⟨false, 3 * n + 2, [3 * n, 3 * n + 1]⟩ z
   have hy : readBit y (3 * n + 2) = (readBit z (3 * n) && readBit z (3 * n + 1)) := by
     rw [GateCode.readBit_classicalStep]
-    simp only [GateCode.target_mk, GateCode.controls_mk, show 3 * n + 2 < 3 * n + 3 by omega,
+    simp only [show 3 * n + 2 < 3 * n + 3 by omega,
       and_true, decide_true, Bool.true_and, List.all_cons, List.all_nil, Bool.and_true, hz2,
       Bool.false_xor]
   have hswap := GateCode.readBit_classicalRun_swapWireCodes (by omega : 0 ≠ 3 * n + 2)

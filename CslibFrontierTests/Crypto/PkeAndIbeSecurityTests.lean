@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
 import CslibFrontier.Crypto.Computational.GoldwasserMicali
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.Malleability
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Encoding
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
 import CslibFrontier.Crypto.Computational.Paillier
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Malleability

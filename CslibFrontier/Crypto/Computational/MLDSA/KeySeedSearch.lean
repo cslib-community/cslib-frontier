@@ -378,7 +378,7 @@ private theorem queriesKeySeed_of_change {C : QuantumSigningForger} (s : Level) 
     Xofs.shake256QueryInput addr = some (keySeedInput s seed) := by
   obtain ⟨x, decoded, ne⟩ :=
     Xofs.shake256QueryInput_of_queryTable_ne (H := H.withKeySeedExpansion s seed out)
-      (G := H) rfl hit
+      (G := H) (fun _ _ => rfl) hit
   exact decoded.trans (congrArg some (by_contra fun miss => ne (by
     simp only [Xofs.withKeySeedExpansion, ExtendableOutput.withPrefixes, ite_eq_right miss])))
 
@@ -397,6 +397,7 @@ theorem changed_keySeed_le (C : QuantumSigningForger) (s : Level) (H : Xofs)
 
 /-- Measure the selected coherent address of the background device. Test whether the XOR
 response at that address would change if the 128-byte key expansion were installed. -/
+@[expose]
 noncomputable def keySeedQueryHit (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (a b n j : ℕ) : Game := do
   let rows ← PMF.uniformOfFintype (SigningMaskSeeds n)

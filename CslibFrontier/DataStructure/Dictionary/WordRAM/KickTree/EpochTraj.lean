@@ -545,7 +545,7 @@ theorem encodeKey_cubbyPair_eq_cubbyPairOfSeeds01 {c U n_max : ℕ}
     ((encodeKey c U n_max θ u).fac, (encodeKey c U n_max θ u).cLocal) =
       cubbyPairOfSeeds01 hs5 (θ 0) (θ 1) u := by
   rw [cubbyPairOfSeeds01, encodeKey_fac_eq_facOfSeed0 hs5 θ u,
-    encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ u]
+    encodeKey_cLocal_eq_cLoc01Seed hth θ u]
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 

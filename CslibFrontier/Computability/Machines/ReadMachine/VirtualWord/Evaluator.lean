@@ -285,7 +285,7 @@ theorem evaluate_inSpace (δ : Bool × Bool → Bool) :
   obtain ⟨hq, hn, he, hh, hf⟩ := components_inSpace δ
   exact (machine δ).computableInSpace (encS := encState) (f := evaluate δ) hq hn he hh hf
     (fun p => 2 * (encData p.data).length + 2 + 2 * width p.data)
-    (fun p => (first_halt δ p).1) (fun p => (first_halt δ p).2)
+    (fun p => (first_halt δ p).1)
     (fun p => (output δ p).symm)
     (fun p => (encData p.data).length + Nat.log2 (Runtime.encInput p).length + 1)
     (fun p => by omega) ⟨48, fun p t ht => length_run_le δ p ht⟩
@@ -314,7 +314,7 @@ theorem evaluate_inOriginalLogSpace (δ : Bool × Bool → Bool) :
     (f := fun p : {p : Runtime.Input // Runtime.Admissible p} => evaluate δ p.val)
     hq hn he hh hf
     (fun p => 2 * (encData p.val.data).length + 2 + 2 * width p.val.data)
-    (fun p => (first_halt δ p.val).1) (fun p => (first_halt δ p.val).2)
+    (fun p => (first_halt δ p.val).1)
     (fun p => (output δ p.val).symm)
     (fun p => 17 * (Nat.log2 p.val.original.length + 1))
     (fun p => by

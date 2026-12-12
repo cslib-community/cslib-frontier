@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.SuppCases
@@ -30,7 +31,8 @@ plaintext `A2B` masked-decomposition and statistical flooding lemmas over `ZMod 
 
 1. **daBit Correlation (`DaBit`, `sampleDaBit`):** consistent additive sharings `([b]_q, [b]_2)`
    of a uniform secret bit `b : Bool`, support characterization (`mem_support_sampleDaBit_iff`),
-   and proper-coalition marginal uniformity (`eval_restrict_sampleDaBit`).
+   proper-coalition marginal uniformity (`eval_restrict_sampleDaBit`), and joint secret independence
+   (`eval_bit_restrict_sampleDaBit`).
 2. **Exact Boolean-to-Arithmetic (`B2A`) Shares (`b2aLocalShare`, `b2aAuthShare`):** masking an
    input bit `[x]_2` by `[b]_2`, opening `c = x ⊕ b`, and computing
    `[x]_q = if c then 1 - [b]_q else [b]_q`, including lifting to SPDZ `AuthShare`
@@ -39,8 +41,9 @@ plaintext `A2B` masked-decomposition and statistical flooding lemmas over `ZMod 
    `b2aFunctionality` with additive output correctness (`sum_output_b2aProtocol`) and exact
    proper-coalition perfect semi-honest privacy (`perfectSemiHonestPrivateProper_b2aProtocol`).
 4. **Extended daBits (`EdaBit`, `sampleEdaBit`, `bitsToZMod`, `a2bMasked`):** consistent pairs
-   `([r]_q, ([r_0]_2, …, [r_{k-1}]_2))` with `r = ∑ j, r_j * 2^j`, exact proper-coalition privacy
-   (`eval_restrict_sampleEdaBit`), masked binary extraction (`a2bMasked_add_zmod_pow_two`,
+   `([r]_q, ([r_0]_2, …, [r_{k-1}]_2))` with `r = ∑ j, r_j * 2^j`, proper-coalition marginal
+   uniformity (`eval_restrict_sampleEdaBit`) and joint secret independence
+   (`eval_bits_restrict_sampleEdaBit`), masked binary extraction (`a2bMasked_add_zmod_pow_two`,
    `a2bMasked_add_pow_two`), modular-wrap identities (`val_sub_bitsToZMod_wrap_int`,
    `val_add_bitsToZMod_wrap_int`), exact `ZMod (2 ^ k)` masking (`eval_map_add_bitsToZMod_pow_two`),
    and statistical flooding bounds over `ZMod q` (`dist_add_bitsToZMod_le`,
@@ -91,8 +94,9 @@ plaintext `A2B` masked-decomposition and statistical flooding lemmas over `ZMod 
 
 * `Cslib.Crypto.Protocols.MPC.DaBit.consistent_iff`,
   `Cslib.Crypto.Protocols.MPC.mem_support_sampleDaBit_iff`,
-  `Cslib.Crypto.Protocols.MPC.eval_restrict_sampleDaBit`: support characterization and
-  proper-coalition marginal uniformity of `sampleDaBit`.
+  `Cslib.Crypto.Protocols.MPC.eval_restrict_sampleDaBit`,
+  `Cslib.Crypto.Protocols.MPC.eval_bit_restrict_sampleDaBit`: support characterization, marginal
+  share uniformity, and joint bit-and-share secret independence of `sampleDaBit`.
 * `Cslib.Crypto.Protocols.MPC.sum_b2aLocalShare_eq`,
   `Cslib.Crypto.Protocols.MPC.valid_b2aAuthShare`,
   `Cslib.Crypto.Protocols.MPC.valShares_b2aAuthShare_eq`,
@@ -103,8 +107,9 @@ plaintext `A2B` masked-decomposition and statistical flooding lemmas over `ZMod 
   proper-coalition perfect semi-honest privacy for `b2aProtocol`.
 * `Cslib.Crypto.Protocols.MPC.bitsToZMod_eq_sum`,
   `Cslib.Crypto.Protocols.MPC.consistent_of_mem_support_sampleEdaBit`,
-  `Cslib.Crypto.Protocols.MPC.eval_restrict_sampleEdaBit`: `edaBit` consistency and proper-coalition
-  marginal uniformity.
+  `Cslib.Crypto.Protocols.MPC.eval_restrict_sampleEdaBit`,
+  `Cslib.Crypto.Protocols.MPC.eval_bits_restrict_sampleEdaBit`: `edaBit` consistency, marginal
+  share uniformity, and joint bit-string-and-share secret independence.
 * `Cslib.Crypto.Protocols.MPC.a2bMasked_add_zmod_pow_two`,
   `Cslib.Crypto.Protocols.MPC.a2bMasked_add_pow_two`,
   `Cslib.Crypto.Protocols.MPC.val_sub_bitsToZMod_wrap_int`,
@@ -192,11 +197,21 @@ end DaBit
 
 /-- Ideal correlated `daBit` sampler: draws `b ← uniform Bool`, then independent uniform additive
 `m`-party shares of `(b.toNat : ZMod q)` and `bitEquiv.symm b : ZMod 2`. -/
-noncomputable def sampleDaBit (q m : ℕ) [NeZero q] : ProbComp (DaBit q m) := do
+@[expose] noncomputable def sampleDaBit (q m : ℕ) [NeZero q] : ProbComp (DaBit q m) := do
   let b ← ProbComp.uniform Bool
   let arith ← ProbComp.sampleAdditiveShares m (b.toNat : ZMod q)
   let bool ← ProbComp.sampleAdditiveShares m (bitEquiv.symm b)
   return ⟨arith, bool⟩
+
+/-- Evaluation of `sampleDaBit q m` as uniform sampling of the secret bit followed by independent
+arithmetic and Boolean additive shares. -/
+theorem eval_sampleDaBit (q m : ℕ) [NeZero q] :
+    ProbComp.eval (sampleDaBit q m) =
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (ProbComp.eval (ProbComp.sampleAdditiveShares m (b.toNat : ZMod q))).bind fun arith =>
+          (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitEquiv.symm b))).bind fun bool =>
+            PMF.pure (⟨arith, bool⟩ : DaBit q m) := by
+  simp only [sampleDaBit, pmf_norm, ProbComp.eval_uniform]
 
 /-- Exact support characterization of `sampleDaBit`: `d` is supported iff `d.Consistent`. -/
 theorem mem_support_sampleDaBit_iff {q m : ℕ} [NeZero m] [NeZero q] (d : DaBit q m) :
@@ -211,19 +226,57 @@ theorem mem_support_sampleDaBit_iff {q m : ℕ} [NeZero m] [NeZero q] (d : DaBit
       (ProbComp.mem_support_sampleAdditiveShares_iff _ _).mpr ha,
       d.boolShares, (ProbComp.mem_support_sampleAdditiveShares_iff _ _).mpr hu, rfl⟩
 
+/-- For any proper coalition `I ≠ Finset.univ`, the secret bit `d.bit` and the corrupted parties'
+`daBit` shares `(I.restrict d.arithShares, I.restrict d.boolShares)` are jointly uniformly
+distributed on `Bool × (I → ZMod q) × (I → ZMod 2)`, proving exact secret independence. -/
+theorem eval_bit_restrict_sampleDaBit {q m : ℕ} [NeZero q]
+    (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
+    (ProbComp.eval (sampleDaBit q m)).map (fun d =>
+        (d.bit, I.restrict d.arithShares, I.restrict d.boolShares)) =
+      PMF.uniformOfFintype (Bool × ((i : I) → ZMod q) × ((i : I) → ZMod 2)) := by
+  have : NeZero m := ⟨by rintro rfl; exact hI (by ext x; exact x.elim0)⟩
+  simp only [sampleDaBit, pmf_norm, ProbComp.eval_uniform]
+  have hpair : ∀ b : Bool,
+      ((ProbComp.eval (ProbComp.sampleAdditiveShares m (b.toNat : ZMod q))).bind fun a =>
+        (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitEquiv.symm b))).bind fun u =>
+          PMF.pure (({ arithShares := a, boolShares := u } : DaBit q m).bit,
+            I.restrict a, I.restrict u)) =
+        (PMF.uniformOfFintype (((i : I) → ZMod q) × ((i : I) → ZMod 2))).map (b, ·) := by
+    intro b
+    have hinner :
+        (ProbComp.eval (ProbComp.sampleAdditiveShares m (b.toNat : ZMod q))).bind (fun a =>
+          (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitEquiv.symm b))).bind fun u =>
+            PMF.pure (({ arithShares := a, boolShares := u } : DaBit q m).bit,
+              I.restrict a, I.restrict u)) =
+          (ProbComp.eval (ProbComp.sampleAdditiveShares m (b.toNat : ZMod q))).bind fun a =>
+            (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitEquiv.symm b))).bind fun u =>
+              PMF.pure (b, I.restrict a, I.restrict u) := by
+      refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
+      refine PMF.bind_congr_on_support _ _ _ fun u hu => ?_
+      have hsum : ({ arithShares := a, boolShares := u } : DaBit q m).bit = b := by
+        simp only [DaBit.bit, DaBit.boolSecret]
+        rw [ProbComp.sum_sampleAdditiveShares _ hu, RingEquiv.apply_symm_apply]
+      rw [hsum]
+    rw [hinner]
+    have hprod := bind_map_prod_uniform _ _ I.restrict I.restrict
+      (ProbComp.eval_restrict_sampleAdditiveShares I hI (b.toNat : ZMod q))
+      (ProbComp.eval_restrict_sampleAdditiveShares I hI (bitEquiv.symm b))
+    rw [← hprod]
+    simp only [pmf_norm]
+  simp_rw [hpair, Cslib.Probability.PMF.uniformOfFintype_bind_map]
+  exact PMF.map_id _
+
 /-- For any proper coalition `I ≠ Finset.univ`, the corrupted parties' `daBit` shares
-`(I.restrict d.arithShares, I.restrict d.boolShares)` are uniformly distributed on
-`(I → ZMod q) × (I → ZMod 2)`, independent of the underlying bit. -/
-theorem eval_restrict_sampleDaBit {q m : ℕ} [NeZero m] [NeZero q]
+`(I.restrict d.arithShares, I.restrict d.boolShares)` are marginally uniformly distributed on
+`(I → ZMod q) × (I → ZMod 2)`. Corollary of `eval_bit_restrict_sampleDaBit`. -/
+theorem eval_restrict_sampleDaBit {q m : ℕ} [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
     (ProbComp.eval (sampleDaBit q m)).map (fun d => (I.restrict d.arithShares,
         I.restrict d.boolShares)) =
       PMF.uniformOfFintype (((i : I) → ZMod q) × ((i : I) → ZMod 2)) := by
-  simp only [sampleDaBit, pmf_norm, ProbComp.eval_uniform]
-  drop_uniform with b
-  exact bind_map_prod_uniform _ _ I.restrict I.restrict
-    (ProbComp.eval_restrict_sampleAdditiveShares I hI _)
-    (ProbComp.eval_restrict_sampleAdditiveShares I hI _)
+  simpa only [PMF.map_comp, Function.comp_def,
+    Cslib.Probability.PMF.uniformOfFintype_prod_map_snd] using
+    congrArg (·.map Prod.snd) (eval_bit_restrict_sampleDaBit (q := q) I hI)
 
 /-! ### 2. Boolean-to-Arithmetic (`B2A`) Conversion and SPDZ `AuthShare` Lifting -/
 
@@ -291,8 +344,16 @@ theorem secret_b2aAuthShare_eq {q m : ℕ} [NeZero m] (x b : Bool) {sb : AuthSha
   Answer _ _ := ZMod q × ZMod 2
 
 /-- Ideal memoryless world answering `.oracle ()` queries via `sampleDaBit q m`. -/
-noncomputable def daBitWorld (q m : ℕ) [NeZero q] : MultiOracleWorld (daBitSpec q m) :=
+@[expose] noncomputable def daBitWorld (q m : ℕ) [NeZero q] : MultiOracleWorld (daBitSpec q m) :=
   fun () _ => (fun d => fun i => (d.arithShares i, d.boolShares i)) <$> sampleDaBit q m
+
+/-- Evaluation of `daBitWorld q m` as pushing `sampleDaBit q m` forward to per-party
+`(arith, bool)` share pairs. -/
+theorem eval_daBitWorld {q m : ℕ} [NeZero q] (u : Unit)
+    (q_ : (i : Fin m) → (daBitSpec q m).Query u i) :
+    ProbComp.eval (daBitWorld q m u q_) =
+      (ProbComp.eval (sampleDaBit q m)).map fun d i => (d.arithShares i, d.boolShares i) := by
+  simp only [daBitWorld, ProbComp.eval_map]
 
 /-- Schedule for `b2aProtocol q m`: one `daBit` oracle round followed by one all-to-all broadcast
 round in `ZMod 2`. -/
@@ -304,13 +365,25 @@ round in `ZMod 2`. -/
 1. Query `daBitSpec` for shares `(b_i^A, b_i^B)` of a random bit `b`.
 2. Broadcast `c_i = x_i + b_i^B : ZMod 2`.
 3. Reconstruct `c = bitEquiv (∑ j, c_j)` and output `b2aLocalShare c i b_i^A : ZMod q`. -/
-def b2aProtocol (q m : ℕ) :
+@[expose] def b2aProtocol (q m : ℕ) :
     Protocol m (daBitSpec q m) (b2aSchedule q m)
       (fun _ => ZMod 2) (fun _ => Unit) (fun _ => ZMod q) :=
   oracleBroadcastProtocol (spec := daBitSpec q m) ()
     (fun _ _ => ())
     (fun _ x_i pair => x_i + pair.snd)
     (fun i msgs pair => b2aLocalShare (bitEquiv (∑ j : Fin m, msgs j)) i pair.fst)
+
+/-- Exact joint view-and-output evaluation of `b2aProtocol q m` in `daBitWorld q m`. -/
+theorem evalWith_b2aProtocol {q m : ℕ} [NeZero q] (x : Fin m → ZMod 2) :
+    (b2aProtocol q m).evalWith (daBitWorld q m) x =
+      (ProbComp.eval (sampleDaBit q m)).map fun d =>
+        (fun i => oracleBroadcastView (spec := daBitSpec q m) () i (x i)
+          (d.arithShares i, d.boolShares i) (fun j => x j + d.boolShares j),
+         fun i => b2aLocalShare (bitEquiv (∑ j : Fin m, (x j + d.boolShares j)))
+           i (d.arithShares i)) := by
+  rw [b2aProtocol, evalWith_oracleBroadcastProtocol, daBitWorld, ProbComp.eval_map,
+    PMF.map_comp]
+  rfl
 
 /-- Output correctness of `b2aProtocol`: every supported execution outputs additive `ZMod q`
 shares summing to `((bitEquiv (∑ i, x i)).toNat : ZMod q)`. -/
@@ -342,7 +415,7 @@ samples a uniform public masked bit `c : Bool` and uniform broadcast shares `cE`
 `Finset.univ.erase j₀` (for an honest party `j₀ ∉ I`) summing to `bitEquiv.symm c`, recovers each
 corrupted party `i ∈ I`'s Boolean share as `msgs i.val + xI i` and its arithmetic `daBit` share via
 the involution `b2aLocalShare c i.val (outI i)`. -/
-noncomputable def b2aSim (q m : ℕ) (I : Finset (Fin m)) :
+@[expose] noncomputable def b2aSim (q m : ℕ) (I : Finset (Fin m)) :
     CoalitionSimulator (b2aSchedule q m) (fun _ => ZMod 2) (fun _ => Unit) (fun _ => ZMod q) I :=
   fun xI outI => do
     let c ← ProbComp.uniform Bool
@@ -357,6 +430,22 @@ noncomputable def b2aSim (q m : ℕ) (I : Finset (Fin m)) :
       return fun i =>
         oracleBroadcastView (spec := daBitSpec q m) () i.val (xI i)
           (b2aLocalShare c i.val (outI i), xI i) (fun _ => 0)
+
+/-- Evaluation of `b2aSim q m I` for a proper coalition `I ≠ Finset.univ`, expressing the
+simulated corrupted view distribution directly as a uniform bind over masked bit `c` and honest
+broadcast shares. -/
+theorem eval_b2aSim {q m : ℕ} (I : Finset (Fin m))
+    (hIc : (Iᶜ : Finset (Fin m)).Nonempty)
+    (xI : (i : I) → ZMod 2) (outI : (i : I) → ZMod q) :
+    ProbComp.eval (b2aSim q m I xI outI) =
+      (PMF.uniformOfFintype Bool).bind fun c =>
+        (PMF.uniformOfFintype
+            ((k : (Finset.univ.erase hIc.choose : Finset (Fin m))) → ZMod 2)).map fun cE =>
+          let msgs := ProbComp.completeSharesErase hIc.choose (bitEquiv.symm c) cE
+          fun i => oracleBroadcastView (spec := daBitSpec q m) () i.val (xI i)
+            (b2aLocalShare c i.val (outI i), msgs i.val + xI i) msgs := by
+  simp only [b2aSim, hIc, ↓reduceDIte, pmf_norm, ProbComp.eval_uniform]
+  rfl
 
 private def b2aCoinsEquiv {q m : ℕ} (jSim : Fin m) (x : Fin m → ZMod 2) :
     (Bool × (Finset.univ.erase jSim → ZMod q) × (Finset.univ.erase jSim → ZMod 2)) ≃
@@ -492,12 +581,23 @@ end EdaBit
 
 /-- Ideal correlated `edaBit` sampler: draws uniform `r : BitString k`, then independent uniform
 additive `m`-party shares of `bitsToZMod q r` in `ZMod q` and of each `r j` in `ZMod 2`. -/
-noncomputable def sampleEdaBit (q k m : ℕ) [NeZero q] : ProbComp (EdaBit q k m) := do
+@[expose] noncomputable def sampleEdaBit (q k m : ℕ) [NeZero q] : ProbComp (EdaBit q k m) := do
   let r ← ProbComp.uniform (BitString k)
   let arith ← ProbComp.sampleAdditiveShares m (bitsToZMod q r)
   let bits ← OracleComp.pi (fun j : Fin k =>
     ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j)))
   return ⟨arith, bits⟩
+
+/-- Evaluation of `sampleEdaBit q k m` as uniform sampling of `r : BitString k` followed by
+independent arithmetic and bitwise Boolean additive shares. -/
+theorem eval_sampleEdaBit (q k m : ℕ) [NeZero q] :
+    ProbComp.eval (sampleEdaBit q k m) =
+      (PMF.uniformOfFintype (BitString k)).bind fun r =>
+        (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitsToZMod q r))).bind fun arith =>
+          (ProbComp.eval (OracleComp.pi fun j : Fin k =>
+              ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j)))).bind fun bits =>
+            PMF.pure (⟨arith, bits⟩ : EdaBit q k m) := by
+  simp only [sampleEdaBit, pmf_norm, ProbComp.eval_uniform]
 
 /-- Every `e` in the support of `sampleEdaBit q k m` satisfies `e.Consistent`. -/
 theorem consistent_of_mem_support_sampleEdaBit {q k m : ℕ} [NeZero m] [NeZero q]
@@ -511,29 +611,81 @@ theorem consistent_of_mem_support_sampleEdaBit {q k m : ℕ} [NeZero m] [NeZero 
   simp only [EdaBit.bits]
   rw [ProbComp.sum_sampleAdditiveShares _ hj, RingEquiv.apply_symm_apply]
 
+/-- For every proper coalition `I ≠ Finset.univ`, the shared bit string `e.bits` and the corrupted
+parties' `edaBit` shares `(I.restrict e.arithShares, fun j => I.restrict (e.bitShares j))` are
+jointly uniformly distributed on `BitString k × (I → ZMod q) × (Fin k → I → ZMod 2)`, proving exact
+secret independence. -/
+theorem eval_bits_restrict_sampleEdaBit {q k m : ℕ} [NeZero q]
+    (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
+    (ProbComp.eval (sampleEdaBit q k m)).map (fun e =>
+        (e.bits, I.restrict e.arithShares, fun j => I.restrict (e.bitShares j))) =
+      PMF.uniformOfFintype (BitString k × ((i : I) → ZMod q) × (Fin k → (i : I) → ZMod 2)) := by
+  have : NeZero m := ⟨by rintro rfl; exact hI (by ext x; exact x.elim0)⟩
+  simp only [sampleEdaBit, pmf_norm, ProbComp.eval_uniform]
+  have hpair : ∀ r : BitString k,
+      ((ProbComp.eval (ProbComp.sampleAdditiveShares m (bitsToZMod q r))).bind fun a =>
+        (ProbComp.eval (OracleComp.pi fun j : Fin k =>
+            ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j)))).bind fun bitSh =>
+          PMF.pure (({ arithShares := a, bitShares := bitSh } : EdaBit q k m).bits,
+            I.restrict a, fun j => I.restrict (bitSh j))) =
+        (PMF.uniformOfFintype
+          (((i : I) → ZMod q) × (Fin k → (i : I) → ZMod 2))).map (r, ·) := by
+    intro r
+    have hinner :
+        (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitsToZMod q r))).bind (fun a =>
+          (ProbComp.eval (OracleComp.pi fun j : Fin k =>
+              ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j)))).bind fun bitSh =>
+            PMF.pure (({ arithShares := a, bitShares := bitSh } : EdaBit q k m).bits,
+              I.restrict a, fun j => I.restrict (bitSh j))) =
+          (ProbComp.eval (ProbComp.sampleAdditiveShares m (bitsToZMod q r))).bind fun a =>
+            (ProbComp.eval (OracleComp.pi fun j : Fin k =>
+                ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j)))).bind fun bitSh =>
+              PMF.pure (r, I.restrict a, fun j => I.restrict (bitSh j)) := by
+      refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
+      refine PMF.bind_congr_on_support _ _ _ fun bitSh hbitSh => ?_
+      have hbits : ({ arithShares := a, bitShares := bitSh } : EdaBit q k m).bits = r := by
+        ext j
+        have hj := (ProbComp.mem_support_pi_iff _ _).mp hbitSh j
+        simp only [EdaBit.bits]
+        rw [ProbComp.sum_sampleAdditiveShares _ hj, RingEquiv.apply_symm_apply]
+      rw [hbits]
+    rw [hinner]
+    have hbitsUnif :
+        (ProbComp.eval (OracleComp.pi fun j : Fin k =>
+            ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j)))).map
+            (fun (bitSh : Fin k → Fin m → ZMod 2) j => I.restrict (bitSh j)) =
+          PMF.uniformOfFintype (Fin k → (i : I) → ZMod 2) := by
+      rw [← ProbComp.eval_pi_map]
+      have hcongr :
+          ProbComp.eval (OracleComp.pi fun j : Fin k =>
+            I.restrict <$> ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j))) =
+          ProbComp.eval (OracleComp.pi fun _ : Fin k => ProbComp.uniform (I → ZMod 2)) :=
+        ProbComp.eval_pi_congr fun j => by
+          rw [ProbComp.eval_map, ProbComp.eval_restrict_sampleAdditiveShares I hI,
+            ProbComp.eval_uniform]
+      rw [hcongr, ProbComp.eval_pi]
+      simp only [ProbComp.eval_uniform, Cslib.Probability.PMF.pi_uniformOfFintype]
+    have hprod := bind_map_prod_uniform _ _ I.restrict
+      (fun (bitSh : Fin k → Fin m → ZMod 2) j => I.restrict (bitSh j))
+      (ProbComp.eval_restrict_sampleAdditiveShares I hI (bitsToZMod q r))
+      hbitsUnif
+    rw [← hprod]
+    simp only [pmf_norm]
+  simp_rw [hpair, Cslib.Probability.PMF.uniformOfFintype_bind_map]
+  exact PMF.map_id _
+
 /-- For every proper coalition `I ≠ Finset.univ`, the corrupted parties' `edaBit` shares
-`(I.restrict e.arithShares, fun j => I.restrict (e.bitShares j))` are uniformly distributed and
-statistically independent of the shared value `r`. -/
-theorem eval_restrict_sampleEdaBit {q k m : ℕ} [NeZero m] [NeZero q]
+`(I.restrict e.arithShares, fun j => I.restrict (e.bitShares j))` are marginally uniformly
+distributed on `(I → ZMod q) × (Fin k → I → ZMod 2)`. Corollary of
+`eval_bits_restrict_sampleEdaBit`. -/
+theorem eval_restrict_sampleEdaBit {q k m : ℕ} [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
     (ProbComp.eval (sampleEdaBit q k m)).map (fun e =>
         (I.restrict e.arithShares, fun j => I.restrict (e.bitShares j))) =
       PMF.uniformOfFintype (((i : I) → ZMod q) × (Fin k → (i : I) → ZMod 2)) := by
-  simp only [sampleEdaBit, pmf_norm, ProbComp.eval_uniform]
-  drop_uniform with r
-  refine bind_map_prod_uniform _ _ I.restrict
-    (fun (bitSh : Fin k → Fin m → ZMod 2) j => I.restrict (bitSh j))
-    (ProbComp.eval_restrict_sampleAdditiveShares I hI _) ?_
-  rw [← ProbComp.eval_pi_map]
-  have hcongr :
-      ProbComp.eval (OracleComp.pi fun j : Fin k =>
-        I.restrict <$> ProbComp.sampleAdditiveShares m (bitEquiv.symm (r j))) =
-      ProbComp.eval (OracleComp.pi fun _ : Fin k => ProbComp.uniform (I → ZMod 2)) :=
-    ProbComp.eval_pi_congr fun j => by
-      rw [ProbComp.eval_map, ProbComp.eval_restrict_sampleAdditiveShares I hI,
-        ProbComp.eval_uniform]
-  rw [hcongr, ProbComp.eval_pi]
-  simp only [ProbComp.eval_uniform, Cslib.Probability.PMF.pi_uniformOfFintype]
+  simpa only [PMF.map_comp, Function.comp_def,
+    Cslib.Probability.PMF.uniformOfFintype_prod_map_snd] using
+    congrArg (·.map Prod.snd) (eval_bits_restrict_sampleEdaBit (q := q) (k := k) I hI)
 
 /-- Masked `A2B` bit-string reconstruction from public `c : ZMod q` and `edaBit` bits
 `r : BitString k`, computing `(c - r) mod 2^k` as a `BitString k` (recovering `x mod 2^k` when

@@ -59,6 +59,8 @@ equal-key `PairNode` layout (`exists_u2_pairNode_layout`) are original to this l
   natural-number prefix slack and real effective-cut bounds.
 * `Cslib.Circuits.Frontier.Multigraph.exists_u2_pairNode_layout`: grid reduction for `PairNode`
   threshold layouts.
+* `Cslib.Circuits.Frontier.Multigraph.ncard_matching_touching_le`: original vertex-boundary bound
+  on the matching edges touching a marked vertex set.
 -/
 
 public section
@@ -171,6 +173,47 @@ theorem exists_isMatching_seven_eighths [Finite V] (hloop : G.Loopless)
   refine ⟨M, hM, h78, ?_⟩
   rw [G.ncard_matchedVertices_eq_two_mul hloop hM] at h78
   omega
+
+/-- **Vertex-boundary bound on matching loss** (original to this library). In a loopless
+multigraph, the matching edges touching a finite marked set `D` with finite outside vertex
+boundary `G.matchedVertices (G.edgeCut D) \ D` number at most
+`min D.ncard ((D.ncard + (G.matchedVertices (G.edgeCut D) \ D).ncard) / 2)`: each dropped edge
+covers a distinct vertex of `D`, and counting both endpoints covers two vertices inside the union
+of `D` and its outside neighbours. -/
+theorem ncard_matching_touching_le (hloop : G.Loopless) {M : Set E} (hM : G.IsMatching M)
+    (D : Set V) (hD : D.Finite := by toFinite_tac)
+    (hB : (G.matchedVertices (G.edgeCut D) \ D).Finite := by toFinite_tac) :
+    (M ∩ G.touching D).ncard ≤ min D.ncard
+      ((D.ncard + (G.matchedVertices (G.edgeCut D) \ D).ncard) / 2) := by
+  classical
+  let L := M ∩ G.touching D
+  have hL : G.IsMatching L := hM.mono inter_subset_left
+  refine le_min ?_ ?_
+  · let f (e : E) := if G.src e ∈ D then G.src e else G.tgt e
+    have hf (e : E) : f e ∈ ({G.src e, G.tgt e} : Set V) := by
+      by_cases h : G.src e ∈ D <;> simp [f, h]
+    refine ncard_le_ncard_of_injOn f ?_ ?_ hD
+    · rintro e ⟨_, he⟩
+      by_cases h : G.src e ∈ D
+      · simp [f, h]
+      · simp [f, h, Or.resolve_left he h]
+    · intro e he e' he' heq
+      by_contra hne
+      exact disjoint_left.mp (hL he he' hne) (hf e) (heq.symm ▸ hf e')
+  · have hsub : G.matchedVertices L ⊆ D ∪ (G.matchedVertices (G.edgeCut D) \ D) := by
+      rintro v ⟨e, ⟨_, ht⟩, hv⟩
+      by_cases h : v ∈ D
+      · exact Or.inl h
+      refine Or.inr ⟨⟨e, ?_, hv⟩, h⟩
+      intro heq
+      have hs : G.src e ∈ D := Or.elim ht id heq.mpr
+      rcases hv with rfl | rfl
+      · exact h hs
+      · exact h (heq.mp hs)
+    have h := (ncard_le_ncard hsub (hD.union hB)).trans (ncard_union_le _ _)
+    rw [G.ncard_matchedVertices_eq_two_mul hloop hL] at h
+    change L.ncard ≤ _
+    omega
 
 end CubicMatching
 

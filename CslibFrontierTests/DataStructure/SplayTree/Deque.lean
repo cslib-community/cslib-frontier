@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.DataStructure.SplayTree.Deque.Lifetime
 import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalLift
+import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
 import CslibFrontier.DataStructure.SplayTree.Deque.SplayExecution
 import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
 import Mathlib.Data.Finset.Sort
@@ -148,5 +149,25 @@ example :
       sampleGreedyOps ⟨2, by decide⟩ := by
   rw [sampleTreeHistory_eq]
   decide
+
+/-! ### Ordinary-import checks for `Physical.Lift.label` and `height_core` (`#14149`) -/
+
+example {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {u : Finset ℤ}
+    {rs : List LifetimeRow} (L : Physical.Lift s ops u rs)
+    (i : Fin rs.length) (x : L.activeKeys i) (y : Physical.before s ops i)
+    {X : Fin rs.length → Finset (Fin n)} (hX : ∀ k, X k ⊆ L.activeKeys k)
+    (hraw : ∀ k, (L.atOp k).key ∈ X k) {z : Fin rs.length}
+    (hz : L.labeled.dateColumns.address z = coreAddress rs (L.same.stateEquiv i y).val) :
+    ((rs.map LifetimeRow.cmd)[i.val]'(by simp)).live
+      (Physical.before u (rs.map LifetimeRow.cmd) i) = rs[i].live ∧
+    (L.label i x).val = ((L.same.rowEquiv i (L.length_eq.symm ▸ i.isLt)) x).val ∧
+    L.column i x = (L.labeled.rowEncoding i).column (L.label i x).val ∧
+    (L.label i ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩).val = rs[i].key ∧
+    (L.same.stateEquiv i y).val =
+      (L.label i ⟨y.val, Finset.mem_insert_of_mem y.property⟩).val ∧
+    colHeightBelow (L.grid X hX) z (Physical.Lift.time i) =
+      colHeightBelow (Physical.Lift.physicalGrid X) y.val (Physical.Lift.time i) :=
+  ⟨L.targetLive i, by dsimp only [Physical.Lift.label]; rfl, rfl,
+    L.label_endpoint i, L.label_before i y, L.height_core hX hraw i y hz⟩
 
 end Cslib.DataStructure.SplayTree.Deque.Tests

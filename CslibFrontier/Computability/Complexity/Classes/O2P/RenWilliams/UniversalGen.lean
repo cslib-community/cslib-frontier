@@ -30,7 +30,7 @@ generator and compression circuit library:
   polynomial-time computability of `(n, N) ↦ rwGenCode n N` in unary
   (`computableInPolyTime_rwGenCode`).
 * `CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Compression`:
-  multiplexer trees (`rwMuxVecCircuit`, `rwMuxTreeCircuit`), trivial truth-table synthesis
+  multiplexer trees (`rwMuxTreeCircuit`), trivial truth-table synthesis
   (`exists_circuit_trivial_of_truthTable`), and Korten GGM compression circuits
   (`rwGGMTreeCircuit`, `exists_circuit_of_ggm_layers`).
 -/

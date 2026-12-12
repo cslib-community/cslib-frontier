@@ -604,6 +604,40 @@ example :
     (fun _ => 2) (fun _ => d23) (fun _ => d23BadTriple) (fun _ _ => 1)
     (n₀ := 0) (r₀ := ()) rfl (by rw [d23_order_eq]; exact half_lt_self (by positivity))
 
+/-- External-`module` transparency check: `chaumPedersenZeroProver` unfolds definitionally
+through ordinary public imports (no `import all`). -/
+example (k : ℕ → ℕ)
+    (c₀ : ∀ i : ℕ × schnorrGroups.Desc, Fin (k i.1) → ZMod (schnorrGroups.order i.2))
+    (i : ℕ × schnorrGroups.Desc) (yWord sWord cWord : List Bool) :
+    (schnorrGroups.chaumPedersenZeroProver k c₀).commit i yWord =
+      (let vWord := undelimit (dropDelimited yWord)
+       let wWord := dropDelimited (dropDelimited yWord)
+       let ts := (List.range (k i.1)).map fun j =>
+         let e := schnorrGroups.order i.2 - if h : j < k i.1 then (c₀ i ⟨j, h⟩).val else 0
+         encProd encBits encBits
+           (schnorrGroups.smul (i.2, e, vWord), schnorrGroups.smul (i.2, e, wWord))
+       pure (encList encBits ts, [])) ∧
+    (schnorrGroups.chaumPedersenZeroProver k c₀).respond i sWord cWord =
+      pure (encList encBits (List.replicate (k i.1) (encNat 0))) :=
+  ⟨rfl, rfl⟩
+
+/-- External `module` callers can also inspect `chaumPedersenZeroProver`'s encoded commitment and
+response directly via `chaumPedersenZeroProver_commit_eq` and `chaumPedersenZeroProver_respond_eq`:
+with `c₀ = 0`, the prover commits to the encoded group-identity pair `(0, 0)` on every coordinate
+and responds `0` regardless of state and challenge words. -/
+example (k : ℕ → ℕ) (i : ℕ × schnorrGroups.Desc)
+    (u v w : schnorrGroups.Carrier i.2) (sWord cWord : List Bool) :
+    (schnorrGroups.chaumPedersenZeroProver k (fun _ _ => 0)).commit i
+        (schnorrGroups.chaumPedersenEncoding.statement i (u, v, w)) =
+      pure ((schnorrGroups.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i
+        (fun _ => (0, 0)), []) ∧
+    (schnorrGroups.chaumPedersenZeroProver k (fun _ _ => 0)).respond i sWord cWord =
+      pure
+        ((schnorrGroups.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
+  refine ⟨?_, schnorrGroups.chaumPedersenZeroProver_respond_eq k (fun _ _ => 0) i sWord cWord⟩
+  simpa only [neg_zero, zero_smul] using
+    schnorrGroups.chaumPedersenZeroProver_commit_eq k (fun _ _ => 0) i u v w
+
 private noncomputable def d23StmtMix (_ : ℕ) :
     PMF (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23) :=
   (PMF.uniformOfFintype Bool).map fun b => if b then d23GoodTriple else d23BadTriple
@@ -676,7 +710,7 @@ namespace CslibFrontierTests.Crypto.ConcreteSigmaEfficient
 private def parityRel (_ : Unit) (x : Bool × Bool) (y : Bool) : Prop :=
   xor x.1 x.2 = y
 
-private def parityEnc :
+def parityEnc :
     Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) where
   index := encUnit
   statement := fun _ => encBool
@@ -687,7 +721,7 @@ private def parityEnc :
 private def parityEncW : ∀ _ : Unit, (Bool × Bool) ↪ List Bool :=
   fun _ => encProd encBool encBool
 
-private noncomputable def paritySigma :
+noncomputable def paritySigma :
     ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool)
   | () =>
       { State := Bool × Bool
@@ -701,7 +735,7 @@ private noncomputable def paritySigma :
 
 private def x₀ : ∀ _ : Unit, Bool × Bool := fun _ => (true, false)
 private def x₁ : ∀ _ : Unit, Bool × Bool := fun _ => (false, true)
-private def y₀ : ∀ _ : Unit, Bool := fun _ => true
+def y₀ : ∀ _ : Unit, Bool := fun _ => true
 
 private theorem rel_x₀ : parityRel () (x₀ ()) (y₀ ()) := rfl
 private theorem rel_x₁ : parityRel () (x₁ ()) (y₀ ()) := rfl
@@ -745,7 +779,7 @@ private theorem verifierRealizedBy_parityVerWord :
   cases y <;> cases t <;> cases c <;> cases z1 <;> cases z2 <;>
     simp [parityVerWord, parityEnc, paritySigma]
 
-private noncomputable def parityWordSim :
+noncomputable def parityWordSim :
     Unit × List Bool × List Bool → ProbComp (List Bool × List Bool) :=
   fun input => do
     let z₁ ← ProbComp.uniform Bool
@@ -932,7 +966,7 @@ example :
     PolyBounded.of_forall_le cg dg fun _ => le_rfl⟩,
     fun _ => ⟨hcompC.mono hlec, hcompG.mono hleg⟩⟩
 
-private noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
+noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
   fun _ => ProbComp.uniform Bool
 
 private noncomputable def parityConstChallenge : Unit → ProbComp Bool :=
@@ -964,7 +998,7 @@ private theorem paritySimulate_accepts_unique :
   cases htz
   cases c₀ <;> cases c <;> cases z₁ <;> cases z₂ <;> simp [paritySigma, Accepts, y₀]
 
-private theorem parity_wordAcceptanceGame_eq (n : ℕ) :
+theorem parity_wordAcceptanceGame_eq (n : ℕ) :
     Game.succProbability
       (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
         (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) n) = 1 / 2 := by
@@ -977,18 +1011,15 @@ private theorem parity_wordAcceptanceGame_eq (n : ℕ) :
   simpa [Fintype.card_bool] using h
 
 /-- Exact `1 / 2` acceptance sharpness and strict PPT certification for the parity
-word-guessing prover. -/
+word-guessing prover on `paritySigma` and `parityEnc`. -/
 theorem parity_wordGuessing_sharpness_witness :
-    ∃ (P : ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool))
-      (enc : Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool))
-      (sampleChallenge : Unit → ProbComp Bool)
-      (wordSim : Unit × List Bool × List Bool → ProbComp (List Bool × List Bool)),
-      MaliciousProver.IsPPT enc.index (wordGuessingProver enc sampleChallenge wordSim) ∧
+    MaliciousProver.IsPPT parityEnc.index
+        (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) ∧
       ∀ n, Game.succProbability
-        (wordAcceptanceGame P enc () true (wordGuessingProver enc sampleChallenge wordSim) n) =
+        (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
+          (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) n) =
           1 / 2 :=
-  ⟨paritySigma, parityEnc, paritySampleChallenge, parityWordSim,
-    isPPT_parityGuessingProver, parity_wordAcceptanceGame_eq⟩
+  ⟨isPPT_parityGuessingProver, parity_wordAcceptanceGame_eq⟩
 
 -- Exact `1 / 2` sharpness and PPT certification also hold for a deterministic challenge sampler.
 example (n : ℕ) :
