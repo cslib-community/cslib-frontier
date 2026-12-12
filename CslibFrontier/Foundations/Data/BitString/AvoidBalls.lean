@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Weight
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Deterministic avoidance of a list of Hamming balls
@@ -19,9 +18,14 @@ cube. Count overlaps with multiplicity. The two totals sum to the old total by P
 identity, so a strict volume deficit survives every choice. The centers can be read
 column by column. They may repeat and their radii can differ.
 
+## Main definitions
+
+* `Cslib.BitString.avoidBalls`: selects a bit string coordinate by coordinate to stay outside
+  the indexed family of closed Hamming balls.
+
 ## Main results
 
-* `Cslib.BitString.hammingDist_avoidBalls` proves that `Cslib.BitString.avoidBalls`
+* `Cslib.BitString.hammingDist_avoidBalls`: proves that `Cslib.BitString.avoidBalls`
   misses every closed ball if the sum of their sizes is smaller than the cube.
 -/
 

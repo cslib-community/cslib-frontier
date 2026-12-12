@@ -12,8 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.AvoidBalls
 public import Cslib.Computability.Circuit.Boolean.Counting
 import CslibFrontier.Foundations.Data.BitString.ThreeProbeCover
 import CslibFrontier.Foundations.Data.Nat.Factorial
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Ring
 
 /-!
@@ -24,11 +22,16 @@ covering radius. Choose a word outside these balls by conditional counting, then
 decode it once. The selected seed can depend on the entire family. We charge the
 gates of the action only. Enumerating the actions can take exponential time.
 
+## Main definitions
+
+* `Cslib.Circuits.Boolean.indexedSeed`: decodes a word avoiding enlarged Hamming balls around
+  the listed indexed actions.
+
 ## Main results
 
-* `Cslib.Circuits.Boolean.hammingDist_indexedSeed` verifies the selector given a
+* `Cslib.Circuits.Boolean.hammingDist_indexedSeed`: verifies the selector given a
   decoder and an explicit action table, allowing a different radius for each action.
-* `Cslib.Circuits.Boolean.exists_threeProbe_far_family` uses the three-read cover
+* `Cslib.Circuits.Boolean.exists_threeProbe_far_family`: uses the three-read cover
   to handle several gate budgets and error thresholds with one seed.
   This specialization is existential in the code, decoder and enumeration.
 -/

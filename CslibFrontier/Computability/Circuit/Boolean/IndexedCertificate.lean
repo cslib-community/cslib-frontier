@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.IndexedAction
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # How many continuation answers certify a hard word?
@@ -148,7 +147,7 @@ theorem card_indexed_family_certificate {δ : Type*} [Fintype δ]
       exact hc j b)
   let u (j : δ) (b : Bool) := Classical.choice (emb j b)
   let f : δ × Bool × Fin (r + e + 1) → δ × ι × BooleanFunction m :=
-    fun z => (z.1, (u z.1 z.2.1 z.2.2).val, p z.1 z.2.1)
+    fun ⟨j, b, k⟩ => (j, (u j b k).val, p j b)
   have hinj : Function.Injective f := by
     rintro ⟨j, b, k⟩ ⟨j', b', k'⟩ h
     simp only [f, Prod.mk.injEq] at h
@@ -156,8 +155,8 @@ theorem card_indexed_family_certificate {δ : Type*} [Fintype δ]
     obtain rfl := hp j h₂
     obtain rfl := (u j b).injective (Subtype.ext h₁)
     rfl
-  have hsub : univ.image f ⊆ Q := image_subset_iff.mpr fun z _ =>
-    (mem_filter.mp (u z.1 z.2.1 z.2.2).property).2
+  have hsub : univ.image f ⊆ Q := image_subset_iff.mpr fun ⟨j, b, k⟩ _ =>
+    (mem_filter.mp (u j b k).property).2
   simpa only [card_image_of_injective _ hinj, card_univ, Fintype.card_prod,
     Fintype.card_bool, Fintype.card_fin] using card_le_card hsub
 
