@@ -6859,6 +6859,7 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Smooth
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan
 public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Probability.BernoulliComparison
+public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.ReadHeader
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlotInv
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.PlessAndDelsarte
@@ -10481,6 +10482,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzParameters
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Foundations.Data.List.SelectDistinct
+public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineNewtonStep
 public import CslibFrontier.Logics.Propositional.Resolution.ResK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
