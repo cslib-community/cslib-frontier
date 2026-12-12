@@ -43,7 +43,7 @@ reference board, and that the tap of the noise netlist is the rail of the LC fil
 netlists are certified separately). For a WDDL netlist the exactly-one-rail hypothesis is a
 theorem (`Cslib.Digital.DualRailNetlist.toDeclared`); the example at the end applies it to the
 half adder of `CslibFrontierTests.DualRail` and recovers the `0.24 µA` of
-`CslibFrontierTests.DualRailTraces`.
+`CslibFrontierTests.SupplyFilterTraces`.
 -/
 
 set_option linter.privateModule false
@@ -129,7 +129,7 @@ noncomputable def adderDecl (C : ℕ → ℝ) (K : ℕ) : DeclaredDualRail DualR
     (1 / 10 ^ 8) K (sum_abs_trianglePulse_le (by norm_num) K)
 
 /-- Through `toDeclared`, the half adder's data-dependent current is at most `0.24 µA`, as in
-`CslibFrontierTests.DualRailTraces.adderCurrent_sub_le`. -/
+`CslibFrontierTests.SupplyFilterTraces.adderCurrent_sub_le`. -/
 example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 11 / 10 ^ 16) (K : ℕ)
     (r r' : DualRail.halfAdder.ValidRun) (t : ℝ) :
     |(adderDecl C K).current r t - (adderDecl C K).current r' t| ≤ 3 / 12500000 := by
