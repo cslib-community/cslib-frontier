@@ -408,8 +408,6 @@ private def queryVrfAdversary : VRFAdversary primePairing :=
 private theorem queryVrfAdversary_isPPT : queryVrfAdversary.IsPPT :=
   queryVrfAdversaryOf_isPPT primePairing
 
-example : queryVrfAdversary.IsPPT := queryVrfAdversary_isPPT
-
 private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
 
@@ -431,7 +429,7 @@ private theorem primePairingDbdhiBreaker_isPPT : primePairingDbdhiBreaker.IsPPT 
   refine (hp.beq (.const [true])).isPPTOn.congr fun x => ?_
   simp [primePairingDbdhiBreaker, ProbComp.eval_pure]
 
-/-- `primePairing` violates `QDBDHI` even with exponentially growing `bertrandPrime n > 2 ^ n`. -/
+-- `primePairing` violates `QDBDHI` even with exponentially growing `bertrandPrime n > 2 ^ n`.
 example : ¬ primePairing.QDBDHI (fun n => n + 1) fun n => PMF.pure (bertrandPrime n) := by
   intro hQDBDHI
   have hev : ∀ᶠ n in Filter.atTop, (3 / 5 : ℝ≥0) ≤ Game.advantage
