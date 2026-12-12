@@ -6528,7 +6528,6 @@ public import CslibFrontier.Computability.Circuit.SpanProgram.EliminationSynthes
 public import CslibFrontier.GameTheory.PredictionMarket.LMSR
 public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI.DyadicCover
 public import CslibFrontier.Crypto.Protocols.MAC.PolynomialEvaluation
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClippedError
 public import CslibFrontier.Probability.IID.CollisionCount
 public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogram
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RawControllerNeed
