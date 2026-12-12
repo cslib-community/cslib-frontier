@@ -108,27 +108,22 @@ def stepOrNormal : (M : Term Var) → M.LC → StepOrNormal M
   | .fvar x, _ => .normal (normal_fvar x)
   | .abs M, lc =>
       let x := fresh M.fv
-      have hopen : (M ^ fvar x).LC := beta_lc lc (.fvar x)
-      match stepOrNormal (M ^ fvar x) hopen with
+      match stepOrNormal (M ^ fvar x) (beta_lc lc (.fvar x)) with
       | .normal hn => .normal (normal_abs_of_open x hn)
       | .step N h =>
-          .step (.abs (N ^* x)) (by
-            rw [open_close_var x M (fresh_notMem M.fv)]
-            exact step_abs_close h)
-  | .app (.bvar _) _, lc => False.elim (by cases lc with | app h _ => cases h)
-  | .app (.abs M) N, lc =>
-      have hM : M.abs.LC := by cases lc; assumption
-      have hN : N.LC := by cases lc; assumption
-      .step (M ^ N) (.base (.beta hM hN))
-  | .app (.fvar x) N, lc =>
-      have hN : N.LC := by cases lc; assumption
-      appChoice (.fvar x) hN (by intro h; cases h)
-        (.normal (normal_fvar x)) (fun _ => stepOrNormal N hN)
-  | .app (.app L R) N, lc =>
-      have hM : (L.app R).LC := by cases lc; assumption
-      have hN : N.LC := by cases lc; assumption
-      appChoice hM hN (by intro h; cases h)
-        (stepOrNormal (.app L R) hM) (fun _ => stepOrNormal N hN)
+          .step (.abs (N ^* x))
+            (open_close_var x M (fresh_notMem M.fv) ▸ step_abs_close h)
+  | .app M N, lc =>
+      have ⟨hM, hN⟩ : M.LC ∧ N.LC := by cases lc; exact ⟨‹_›, ‹_›⟩
+      match M, hM with
+      | .bvar _, hM => False.elim (by cases hM)
+      | .abs M, hM => .step (M ^ N) (.base (.beta hM hN))
+      | .fvar x, _ =>
+          appChoice (.fvar x) hN (fun h => nomatch h)
+            (.normal (normal_fvar x)) (fun _ => stepOrNormal N hN)
+      | .app L R, hM =>
+          appChoice hM hN (fun h => nomatch h)
+            (stepOrNormal (.app L R) hM) (fun _ => stepOrNormal N hN)
 termination_by M _ => nodeCount M
 decreasing_by
   all_goals simp only [open', nodeCount_openRec_fvar, nodeCount]

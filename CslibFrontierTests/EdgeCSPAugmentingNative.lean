@@ -6,7 +6,8 @@ Authors: OpenAI
 
 module
 
-import all CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option -- shake: keep
 import Mathlib.Tactic.FinCases
 
 /-!

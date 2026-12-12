@@ -126,9 +126,11 @@ theorem concrete_step_schemeSpec :
 witnessing both `max_iterLog_two_le_logLogFactor` and `logLogFactor_le_two_mul_max_iterLog_two`. -/
 theorem iterLog_bridge_at_five :
     max (Nat.iterLog 2 5) 1 = 1 ∧
+    Cslib.DataStructure.Dictionary.Dynamic.logLogFactor 5 = 2 ∧
     max (Nat.iterLog 2 5) 1 ≤ Cslib.DataStructure.Dictionary.Dynamic.logLogFactor 5 ∧
     Cslib.DataStructure.Dictionary.Dynamic.logLogFactor 5 ≤ 2 * max (Nat.iterLog 2 5) 1 :=
-  ⟨by decide, max_iterLog_two_le_logLogFactor 5, logLogFactor_le_two_mul_max_iterLog_two 5⟩
+  ⟨by decide, by decide,
+    max_iterLog_two_le_logLogFactor 5, logLogFactor_le_two_mul_max_iterLog_two 5⟩
 
 /-! ## 3. Hypothesis-satisfiability and API-applicability checks via `trinomialPolyHash` -/
 

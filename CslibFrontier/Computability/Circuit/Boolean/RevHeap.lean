@@ -48,7 +48,7 @@ theorem revHeapNode_add_one (r lvl q : ℕ) :
     revHeapNode r lvl q + 1 = revHeapNode r lvl (q + 1) :=
   Nat.add_assoc _ _ 1
 
-theorem revHeapNode_lt {r lvl q : ℕ} (hlvl : lvl ≤ r) (hq : q < 2 ^ (r - lvl)) :
+theorem revHeapNode_lt {r lvl q : ℕ} (hq : q < 2 ^ (r - lvl)) :
     revHeapNode r lvl q < 2 * 2 ^ r - 1 := by
   dsimp only [revHeapNode]
   nat_log
@@ -71,7 +71,7 @@ theorem revHeapNode_succ_ge {r lvl q : ℕ} (hlvl : lvl + 1 ≤ r) :
 theorem revHeapNode_succ_sub_lt {r lvl q : ℕ} (hlvl : lvl + 1 ≤ r)
     (hq : q < 2 ^ (r - (lvl + 1))) :
     revHeapNode r (lvl + 1) q - 2 ^ r < 2 ^ r - 1 := by
-  have hlt := revHeapNode_lt hlvl hq
+  have hlt := revHeapNode_lt hq
   nat_log
 
 theorem two_mul_revHeapNode_succ_sub {r lvl q : ℕ} (hlvl : lvl + 1 ≤ r) :

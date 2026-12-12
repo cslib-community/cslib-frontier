@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Total decoders for extended unbounded fan-in circuit codes
@@ -24,6 +25,11 @@ word and invert the encodings on their images.
 * `Cslib.Circuits.Boolean.Unbounded.decExtOp`: total polynomial-time decoder for `encExtOp`.
 * `Cslib.Circuits.Boolean.Unbounded.decExtCode`: total polynomial-time decoder for raw
   `extSignature` circuit codes `Circuit.encCode encExtOp`.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.Unbounded.computableInPolyTime_extArity`: arity of `extSignature`
+  operations is polynomial-time computable from `encExtOp`.
 -/
 
 public section
@@ -68,5 +74,20 @@ def decExtOp : Decoder encExtOp :=
 def decExtCode : Decoder (Circuit.encCode encExtOp) :=
   Decoder.pair (Decoder.list (Decoder.pair decExtOp (Decoder.list Decoder.nat)))
     (Decoder.list Decoder.nat)
+
+/-- The arity of an `extSignature` operation is computable in polynomial time from `encExtOp`. -/
+theorem computableInPolyTime_extArity :
+    ComputableInPolyTime extSignature.Arity encExtOp encNat := by
+  have h1 : ComputableInPolyTime (fun op : ExtOp =>
+      if op.toNat = 0 then 1 else (op.toNat - 1) / 3) encExtOp encNat := by
+    realize_ppt
+  refine h1.of_enc_eq fun op => congrArg encNat ?_
+  rcases op with (_ | m | m) | m
+  · rfl
+  · simp [ExtOp.arity, Op.arity, ExtOp.toNat]
+  · simp [ExtOp.arity, Op.arity, ExtOp.toNat]
+    omega
+  · simp [ExtOp.arity, ExtOp.toNat]
+    omega
 
 end Cslib.Circuits.Boolean.Unbounded

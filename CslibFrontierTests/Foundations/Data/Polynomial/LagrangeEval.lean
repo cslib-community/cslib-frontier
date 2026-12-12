@@ -194,6 +194,7 @@ end CslibFrontierTests.RingLagrange
 namespace CslibFrontierTests.TaperedHermite
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (hermiteBasis)
 
 /-! ### Valuations on the grid `[-4, 4)`
 
