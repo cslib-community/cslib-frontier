@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Two-stage spatial-hashing fuzzy PSI without `3δ` leakage
+# Ideal two-stage spatial-hashing fuzzy PSI without `3δ` leakage
 
 In fuzzy PSI over the integer lattice, a receiver holding points `Y` learns which of them lie within
 `L_∞` distance `δ` of some sender center in `X`. Garimella, Rosulek and Singh
@@ -33,24 +33,28 @@ grid cell of width `2δ + 1`, and the receiver queries the at most `2 ^ d` cells
 distance up to `3δ` can share a cell with a center (`cellInter_ne_fuzzyInter`, sharp by
 `distLinf_le_three_mul_of_mem_cellCoverLinf`).
 
-This file analyzes a two-stage protocol that reveals exactly the fuzzy intersection in the
-semi-honest, receiver-output-only model. Stage 1 uses the VOLE-based OPRF (`slackOPRFExecDist`) and
-a full public random function `H₂` to give the parties additive shares of `(x, 0)` whenever the
-receiver queries the cell of center `x`, and of a random-looking value otherwise. Stage 2 is an
-ideal functionality that checks, on the shares, that the authentication component is `0` and that
-the point component is in the modular `δ`-ball of the receiver's point, and reveals one bit per
-receiver point (and nothing to the sender). The analysis is **original**, in the ideal-VOLE,
-non-programmable full random-function and ideal-stage-2 hybrid, after [GarimellaRosulekSingh2022];
-it is not a statement of that paper's theorems.
+This file analyzes a two-stage protocol in the ideal-VOLE and ideal-stage-2 hybrid that reveals
+exactly the fuzzy intersection in the semi-honest, receiver-output-only model. Stage 1 uses the
+VOLE-based OPRF (`slackOPRFExecDist`) and a full public random function `H₂` to give the parties
+additive shares of `(x, 0)` whenever the receiver queries the cell of center `x`, and of a
+random-looking value otherwise. Stage 2 is an ideal functionality that checks, on the shares, that
+the authentication component is `0` and that the point component is in the modular `δ`-ball of the
+receiver's point, and reveals one bit per receiver point (and nothing to the sender). The analysis
+is **original**, in the ideal-VOLE, non-programmable full random-function and ideal-stage-2 hybrid,
+after [GarimellaRosulekSingh2022]; it is not a statement of that paper's theorems.
 
 ## Scope
 
 * **Model**: semi-honest parties, receiver-output-only (the sender receives no stage-2 output).
-  Malicious security is out of scope (tracked in #14000).
-* **Hybrid functionalities**: VOLE is modeled by `voleIdealDist`, `H₂` is a non-programmable uniform
-  random function exposed in full in both parties' views, and stage 2 is an ideal functionality.
-  Instantiating stage 2 with a concrete DIF/FSS or 2PC subprotocol (for example `SuccinctBallDIF`)
-  is tracked in #14000.
+  Malicious security and mutual output are out of scope (tracked in #14000).
+* **Ideal VOLE and random function**: VOLE is modeled by `voleIdealDist` (instantiating
+  `voleIdealDist` with a concrete computational VOLE protocol is tracked in #14000), and `H₂` is a
+  non-programmable uniform random function exposed in full in both parties' views.
+* **Ideal stage 2**: Stage 1 sends an `nX`-entry `sS`-masked table while ideal stage 2 checks all
+  `nX * (queryCells δ Y).card` pairs `(a, q)`. Because `sS` is held back from the receiver's view
+  and consumed only inside ideal stage 2, `sS` unconditionally pads `stage1Msg` in this hybrid;
+  instantiating stage 2 with a concrete DIF/FSS or 2PC subprotocol (such as `SuccinctBallDIF`) must
+  match that interface and is tracked in #14000.
 
 ## Main definitions
 
@@ -60,19 +64,21 @@ it is not a statement of that paper's theorems.
 * `TwoStageExecution`, `TwoStageSenderView`, `TwoStageReceiverView`: execution transcripts and the
   parties' complete semi-honest views (including the full public random function `H₂` and each
   party's local coins).
-* `twoStageExecDist`, `twoStageOutput`, `twoStageSim`: execution, receiver output, simulator.
+* `twoStageIdealExecDist`, `twoStageOutput`, `twoStageSim`: ideal-hybrid execution, receiver output,
+  and non-programmable simulator.
 
 ## Main results
 
 * `cellInter_ne_fuzzyInter`: comparing cells leaks non-matches at distance `3δ`.
-* `twoStage_fuzzyInter_subset_output`: no false negatives.
-* `twoStage_output_ne_prob_le`: assuming `4δ < M`, a right inverse `R`, and distinct OKVS rows for
-  distinct center/query cells, the output differs from the fuzzy intersection with probability at
-  most `2 * nX * nY * 2 ^ d / |F|`.
-* `twoStage_receiver_private`: the semi-honest sender's complete view is exactly uniform.
-* `twoStage_sender_sim_le`: the semi-honest receiver's complete view (with full access to `H₂`) is
-  within `2 * nX * nY * 2 ^ d / |F|` of a simulator that sees only `Y`, `nX`, and the fuzzy
-  intersection.
+* `twoStage_ideal_fuzzyInter_subset_output`: no false negatives in the ideal hybrid.
+* `twoStage_ideal_output_ne_prob_le`: assuming `4δ < M`, a right inverse `R`, and distinct OKVS
+  rows for distinct center/query cells, the ideal-hybrid output differs from the fuzzy intersection
+  with probability at most `2 * nX * nY * 2 ^ d / |F|`.
+* `twoStage_ideal_receiver_private`: the semi-honest sender's complete view is exactly uniform in
+  the ideal-VOLE, receiver-output-only hybrid.
+* `twoStage_ideal_sender_sim_le`: the semi-honest receiver's complete view (with full access to
+  `H₂`) in the ideal-VOLE / ideal-stage-2 hybrid is within `2 * nX * nY * 2 ^ d / |F|` of a
+  simulator that sees only `Y`, `nX`, and the fuzzy intersection.
 
 ## References
 
@@ -98,7 +104,7 @@ variable {d nX nY : ℕ}
 /-- The `L_∞` distance `distLinf` as a `SymmDist`. -/
 @[expose] def linfDist : SymmDist (Fin d → ℤ) where
   toFun := distLinf
-  self_zero' x := by simp [distLinf]
+  self_zero' := distLinf_self
   symm' := distLinf_comm
   triangle' := distLinf_triangle
 
@@ -182,9 +188,9 @@ theorem exists_spatialQueryKeys_eq_iff {δ : ℕ} {Y : Fin nY → Fin d → ℤ}
 @[expose] def inBallMod (M δ : ℕ) (y : Fin d → ℤ) (z : Fin d → ZMod M) : Prop :=
   ∀ r, ∃ t ∈ Finset.Icc (-(δ : ℤ)) δ, z r = ((y r + t : ℤ) : ZMod M)
 
-instance (M δ : ℕ) (y : Fin d → ℤ) (z : Fin d → ZMod M) : Decidable (inBallMod M δ y z) := by
-  unfold inBallMod
-  infer_instance
+instance (M δ : ℕ) (y : Fin d → ℤ) (z : Fin d → ZMod M) : Decidable (inBallMod M δ y z) :=
+  inferInstanceAs
+    (Decidable (∀ r, ∃ t ∈ Finset.Icc (-(δ : ℤ)) δ, z r = ((y r + t : ℤ) : ZMod M)))
 
 /-- Every point within `L_∞` distance `δ` of `y` passes the modular ball check. -/
 theorem inBallMod_of_distLinf_le {M δ : ℕ} {x y : Fin d → ℤ} (h : distLinf x y ≤ δ) :
@@ -240,15 +246,20 @@ receiver-output-only model, the sender receives no stage-2 output). -/
   /-- The sender's own stage-1 additive shares `sS`. -/
   shares : Fin nX → (Fin d → ZMod M) × G
 
+/-- Equivalence between `TwoStageSenderView` and the nested product of its five fields. -/
+@[expose] def TwoStageSenderView.equiv (G : Type*) (d m nX M : ℕ) :
+    TwoStageSenderView G d m nX M ≃
+      (((G × (Fin m → G)) × (Fin m → G)) × (G → (Fin d → ZMod M) × G)) ×
+        (Fin nX → (Fin d → ZMod M) × G) where
+  toFun s := ((((s.delta, s.tagVec), s.msgA), s.oracle), s.shares)
+  invFun
+    | ((((delta, tagVec), msgA), oracle), shares) => ⟨delta, tagVec, msgA, oracle, shares⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
 instance {G : Type*} [Fintype G] [DecidableEq G] {d m nX M : ℕ} [NeZero M] :
     Fintype (TwoStageSenderView G d m nX M) :=
-  Fintype.ofEquiv ((((G × (Fin m → G)) × (Fin m → G)) × (G → (Fin d → ZMod M) × G)) ×
-      (Fin nX → (Fin d → ZMod M) × G))
-    { toFun := fun ((((delta, tagVec), msgA), oracle), shares) =>
-        ⟨delta, tagVec, msgA, oracle, shares⟩
-      invFun := fun s => ((((s.delta, s.tagVec), s.msgA), s.oracle), s.shares)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+  Fintype.ofEquiv _ (TwoStageSenderView.equiv G d m nX M).symm
 
 instance {G : Type*} [Nonempty G] {d m nX M : ℕ} :
     Nonempty (TwoStageSenderView G d m nX M) :=
@@ -347,10 +358,10 @@ private theorem twoStageOutput_eq_zero [DecidableEq R] (O : LinearOKVS (Fin d �
 
 variable {F : Type*} [Field F]
 
-/-- One run: the receiver's store and the VOLE correlation (`slackOPRFExecDist` on its query
-cells), a uniform random function `H₂ : F → (Fin d → ZMod M) × F`, and the sender's uniform
-stage-1 shares `sS`. -/
-@[expose] noncomputable def twoStageExecDist [Fintype F] [DecidableEq F]
+/-- One ideal-hybrid run: the receiver's store and the ideal VOLE correlation (`slackOPRFExecDist`
+on its query cells), a uniform random function `H₂ : F → (Fin d → ZMod M) × F`, and the sender's
+uniform stage-1 shares `sS`. -/
+@[expose] noncomputable def twoStageIdealExecDist [Fintype F] [DecidableEq F]
     (O : LinearOKVS (Fin d → ℤ) F m)
     (H : (Fin d → ℤ) → F) (δ M : ℕ) [NeZero M] (Y : Fin nY → Fin d → ℤ)
     (Rinv : Matrix (Fin m) (Fin (queryCells δ Y).card) F) (nX : ℕ) :
@@ -359,22 +370,22 @@ stage-1 shares `sS`. -/
     (PMF.uniformOfFintype (F → (Fin d → ZMod M) × F)).bind fun H₂ =>
       (PMF.uniformOfFintype (Fin nX → (Fin d → ZMod M) × F)).map fun sS => ⟨P, c, H₂, sS⟩
 
-/-- The semi-honest sender's complete view of a run. -/
-@[expose] noncomputable def twoStageSenderViewDist [Fintype F] [DecidableEq F]
+/-- The semi-honest sender's complete view of an ideal-hybrid run. -/
+@[expose] noncomputable def twoStageIdealSenderViewDist [Fintype F] [DecidableEq F]
     (O : LinearOKVS (Fin d → ℤ) F m)
     (H : (Fin d → ℤ) → F) (δ M : ℕ) [NeZero M] (Y : Fin nY → Fin d → ℤ)
     (Rinv : Matrix (Fin m) (Fin (queryCells δ Y).card) F) (nX : ℕ) :
     PMF (TwoStageSenderView F d m nX M) :=
-  (twoStageExecDist O H δ M Y Rinv nX).map fun e =>
+  (twoStageIdealExecDist O H δ M Y Rinv nX).map fun e =>
     ⟨e.vole.delta, e.vole.w, voleReceiverMessage e.vole e.storeP, e.oracle, e.shares⟩
 
-/-- The semi-honest receiver's complete view of a run. -/
-@[expose] noncomputable def twoStageReceiverViewDist [Fintype F] [DecidableEq F]
+/-- The semi-honest receiver's complete view of an ideal-hybrid run. -/
+@[expose] noncomputable def twoStageIdealReceiverViewDist [Fintype F] [DecidableEq F]
     (O : LinearOKVS (Fin d → ℤ) F m)
     (H : (Fin d → ℤ) → F) (δ M : ℕ) [NeZero M] (X : Fin nX → Fin d → ℤ) (Y : Fin nY → Fin d → ℤ)
     (Rinv : Matrix (Fin m) (Fin (queryCells δ Y).card) F) :
     PMF (TwoStageReceiverView F d m nX nY M) :=
-  (twoStageExecDist O H δ M Y Rinv nX).map fun e =>
+  (twoStageIdealExecDist O H δ M Y Rinv nX).map fun e =>
     ⟨e.storeP, e.vole.u, e.vole.v, voleReceiverMessage e.vole e.storeP, e.oracle,
       twoStageStage1Msg O H δ M X e.vole e.storeP e.oracle e.shares,
       fun b => decide (Y b ∈ twoStageOutput O H δ M X Y e.vole e.storeP e.oracle e.shares)⟩
@@ -390,21 +401,23 @@ variable {F : Type*} [Field F] [Fintype F] [DecidableEq F] {m : ℕ}
   {δ M : ℕ} [NeZero M] {X : Fin nX → Fin d → ℤ} {Y : Fin nY → Fin d → ℤ}
   {R : Matrix (Fin m) (Fin (queryCells δ Y).card) F}
 
-private theorem twoStageExecDist_support (hR : O.rowMatrix (spatialQueryKeys δ Y) * R = 1)
+private theorem twoStageIdealExecDist_support (hR : O.rowMatrix (spatialQueryKeys δ Y) * R = 1)
     {e : TwoStageExecution F d m nX M}
-    (he : e ∈ (twoStageExecDist O H δ M Y R nX).support) :
+    (he : e ∈ (twoStageIdealExecDist O H δ M Y R nX).support) :
     (∀ q, O.decode e.storeP (spatialQueryKeys δ Y q) = H (spatialQueryKeys δ Y q)) ∧
       e.vole.Valid := by
-  supp_cases he [twoStageExecDist, slackOPRFExecDist] with ⟨-, ⟨P, hP, c, hc, rfl⟩, H₂, sS, rfl⟩
+  supp_cases he [twoStageIdealExecDist, slackOPRFExecDist] with
+    ⟨-, ⟨P, hP, c, hc, rfl⟩, H₂, sS, rfl⟩
   exact ⟨encodeDist_correct O _ hR _ _ hP, valid_of_mem_support_voleIdealDist hc⟩
 
-/-- **No false negatives.** In every run, the output contains the fuzzy intersection. -/
-theorem twoStage_fuzzyInter_subset_output (hR : O.rowMatrix (spatialQueryKeys δ Y) * R = 1)
+/-- **No false negatives in the ideal-VOLE / ideal-stage-2 hybrid.** In every supported run, the
+ideal stage-2 output contains the fuzzy intersection. -/
+theorem twoStage_ideal_fuzzyInter_subset_output (hR : O.rowMatrix (spatialQueryKeys δ Y) * R = 1)
     {e : TwoStageExecution F d m nX M}
-    (he : e ∈ (twoStageExecDist O H δ M Y R nX).support) :
+    (he : e ∈ (twoStageIdealExecDist O H δ M Y R nX).support) :
     fuzzyInter linfDist δ X (Finset.univ.image Y) ⊆
       twoStageOutput O H δ M X Y e.vole e.storeP e.oracle e.shares := by
-  obtain ⟨hP, hvalid⟩ := twoStageExecDist_support hR he
+  obtain ⟨hP, hvalid⟩ := twoStageIdealExecDist_support hR he
   intro y hy
   obtain ⟨hyY, a, ha⟩ := Finset.mem_filter.mp hy
   rw [linfDist_apply, distLinf_comm] at ha
@@ -436,11 +449,11 @@ private theorem uniform_auth_collision {u v : F} (huv : u ≠ v) :
 /-- For keys with distinct rows, the authentication components of the two masks agree with
 probability at most `2 / |F|`: an OPRF collision or a random-function collision. -/
 private theorem twoStage_tag_collision_le {g k : Fin d → ℤ} (hrow : O.row g ≠ O.row k) :
-    (twoStageExecDist O H δ M Y R nX).toOuterMeasure
+    (twoStageIdealExecDist O H δ M Y R nX).toOuterMeasure
         {e | (e.oracle (senderOPRF O H e.vole e.storeP g) -
           e.oracle (receiverOPRF O e.vole k)).2 = 0} ≤
       2 * (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  rw [twoStageExecDist, two_mul]
+  rw [twoStageIdealExecDist, two_mul]
   refine (PMF.toOuterMeasure_bind_failure_le _ _
     {pc | senderOPRF O H pc.2 pc.1 g ≠ receiverOPRF O pc.2 k} _ _ fun pc _ hpc => ?_).trans
     (add_le_add ?_ le_rfl)
@@ -469,35 +482,35 @@ different cells have masks whose authentication components agree. -/
 private theorem twoStage_exists_tag_collision (hM : 4 * δ < M)
     (hR : O.rowMatrix (spatialQueryKeys δ Y) * R = 1)
     {e : TwoStageExecution F d m nX M}
-    (he : e ∈ (twoStageExecDist O H δ M Y R nX).support)
+    (he : e ∈ (twoStageIdealExecDist O H δ M Y R nX).support)
     (hne : twoStageOutput O H δ M X Y e.vole e.storeP e.oracle e.shares ≠
       fuzzyInter linfDist δ X (Finset.univ.image Y)) :
     ∃ p : Fin nX × Fin (queryCells δ Y).card, gridCell δ (X p.1) ≠ spatialQueryKeys δ Y p.2 ∧
       (e.oracle (senderOPRF O H e.vole e.storeP (gridCell δ (X p.1))) -
         e.oracle (receiverOPRF O e.vole (spatialQueryKeys δ Y p.2))).2 = 0 := by
   obtain ⟨y, hy, hyn⟩ := Finset.exists_of_ssubset
-    ((twoStage_fuzzyInter_subset_output hR he).lt_of_ne (Ne.symm hne))
+    ((twoStage_ideal_fuzzyInter_subset_output hR he).lt_of_ne (Ne.symm hne))
   obtain ⟨hyY, a, q, hqy, hhit⟩ := Finset.mem_filter.mp hy
   simp only [twoStage_share_add_eq] at hhit
   refine ⟨(a, q), fun hcell => hyn ?_, by simpa using hhit.1⟩
-  obtain ⟨hP, hvalid⟩ := twoStageExecDist_support hR he
+  obtain ⟨hP, hvalid⟩ := twoStageIdealExecDist_support hR he
   rw [hcell, voleOPRF_eq_of_decode_eq O H hvalid (hP q), sub_self, add_zero] at hhit
   refine Finset.mem_filter.mpr ⟨hyY, a, ?_⟩
   rw [linfDist_apply, distLinf_comm]
   exact distLinf_le_of_inBallMod hM (hcell ▸ hqy) hhit.2
 
-/-- **Error bound.** If `4δ < M`, `R` is a right inverse, and every pair of distinct center and
-query cells has distinct OKVS rows, then the output differs from the fuzzy intersection with
-probability at most `2 * nX * nY * 2 ^ d / |F|`. -/
-theorem twoStage_output_ne_prob_le (hM : 4 * δ < M)
+/-- **Error bound in the ideal-VOLE / ideal-stage-2 hybrid.** If `4δ < M`, `R` is a right inverse,
+and every pair of distinct center and query cells has distinct OKVS rows, then the ideal stage-2
+output differs from the fuzzy intersection with probability at most `2 * nX * nY * 2 ^ d / |F|`. -/
+theorem twoStage_ideal_output_ne_prob_le (hM : 4 * δ < M)
     (hR : O.rowMatrix (spatialQueryKeys δ Y) * R = 1)
     (hrow : ∀ a q, gridCell δ (X a) ≠ spatialQueryKeys δ Y q →
       O.row (gridCell δ (X a)) ≠ O.row (spatialQueryKeys δ Y q)) :
-    ((twoStageExecDist O H δ M Y R nX).toOuterMeasure
+    ((twoStageIdealExecDist O H δ M Y R nX).toOuterMeasure
         {e | twoStageOutput O H δ M X Y e.vole e.storeP e.oracle e.shares ≠
           fuzzyInter linfDist δ X (Finset.univ.image Y)}).toReal ≤
       2 * nX * nY * 2 ^ d / Fintype.card F := by
-  let μ := twoStageExecDist O H δ M Y R nX
+  let μ := twoStageIdealExecDist O H δ M Y R nX
   let B : Fin nX × Fin (queryCells δ Y).card → Set (TwoStageExecution F d m nX M) := fun p =>
     {e | gridCell δ (X p.1) ≠ spatialQueryKeys δ Y p.2 ∧
       (e.oracle (senderOPRF O H e.vole e.storeP (gridCell δ (X p.1))) -
@@ -526,49 +539,40 @@ theorem twoStage_output_ne_prob_le (hM : 4 * δ < M)
           mul_div_assoc', div_le_div_iff_of_pos_right (by exact_mod_cast Fintype.card_pos)]
         cast_nlinarith [Nat.cast_nonneg (α := ℝ) nX]
 
-private def senderViewEquiv (G : Type*) (d m nX M : ℕ) :
-    TwoStageSenderView G d m nX M ≃
-      (((G × (Fin m → G)) × (Fin m → G)) × (G → (Fin d → ZMod M) × G)) ×
-        (Fin nX → (Fin d → ZMod M) × G) where
-  toFun s := ((((s.delta, s.tagVec), s.msgA), s.oracle), s.shares)
-  invFun p := ⟨p.1.1.1.1, p.1.1.1.2, p.1.1.2, p.1.2, p.2⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-/-- **Semi-honest receiver privacy.** In the ideal-VOLE, receiver-output-only model, the sender's
+/-- **Semi-honest receiver privacy in the ideal-VOLE, receiver-output-only hybrid.** The sender's
 complete view (VOLE share, incoming `A = P - u`, full `H₂`, and own stage-1 shares `sS`) is
 exactly uniform, whatever `Y` is. -/
-theorem twoStage_receiver_private (O : LinearOKVS (Fin d → ℤ) F m) (H : (Fin d → ℤ) → F)
+theorem twoStage_ideal_receiver_private (O : LinearOKVS (Fin d → ℤ) F m) (H : (Fin d → ℤ) → F)
     (δ M : ℕ) [NeZero M] (Y : Fin nY → Fin d → ℤ)
     (R : Matrix (Fin m) (Fin (queryCells δ Y).card) F) (nX : ℕ) :
-    twoStageSenderViewDist O H δ M Y R nX =
+    twoStageIdealSenderViewDist O H δ M Y R nX =
       PMF.uniformOfFintype (TwoStageSenderView F d m nX M) := by
-  have hproj : twoStageSenderViewDist O H δ M Y R nX =
+  have hproj : twoStageIdealSenderViewDist O H δ M Y R nX =
       ((((encodeDist (O.rowMatrix (spatialQueryKeys δ Y)) R (H ∘ spatialQueryKeys δ Y)).bind
           fun P => (voleIdealDist F m).map fun c =>
             (c.receiverView, voleReceiverMessage c P)).bind fun v =>
         (PMF.uniformOfFintype (F → (Fin d → ZMod M) × F)).map fun H₂ => (v, H₂)).bind fun vH =>
         (PMF.uniformOfFintype (Fin nX → (Fin d → ZMod M) × F)).map fun sS => (vH, sS)).map
-        (senderViewEquiv F d m nX M).symm := by
-    simp only [twoStageSenderViewDist, twoStageExecDist, slackOPRFExecDist, senderViewEquiv,
-      pmf_norm, PMF.map, Function.comp_def, VOLECorrelation.receiverView]
+        (TwoStageSenderView.equiv F d m nX M).symm := by
+    simp only [twoStageIdealSenderViewDist, twoStageIdealExecDist, slackOPRFExecDist,
+      TwoStageSenderView.equiv, pmf_norm, PMF.map, Function.comp_def, VOLECorrelation.receiverView]
     rfl
   rw [hproj, volePSI_ideal_receiver_private, PMF.uniformOfFintype_prod,
     PMF.uniformOfFintype_prod]
-  relabel_uniform (senderViewEquiv F d m nX M).symm
+  relabel_uniform (TwoStageSenderView.equiv F d m nX M).symm
 
-/-- **Semi-honest sender privacy (simulation).** In the ideal-VOLE, non-programmable full
-random-function (`H₂`) and ideal stage-2 hybrid, under the hypotheses of
-`twoStage_output_ne_prob_le`, the receiver's complete view is within `2 * nX * nY * 2 ^ d / |F|`
-of `twoStageSim` given only `Y`, `nX` and the fuzzy intersection. -/
-theorem twoStage_sender_sim_le (hM : 4 * δ < M)
+/-- **Semi-honest sender privacy in the ideal-VOLE / ideal-stage-2 hybrid.** In the ideal-VOLE,
+non-programmable full random-function (`H₂`) and ideal stage-2 hybrid, under the hypotheses of
+`twoStage_ideal_output_ne_prob_le`, the receiver's complete view is within
+`2 * nX * nY * 2 ^ d / |F|` of `twoStageSim` given only `Y`, `nX` and the fuzzy intersection. -/
+theorem twoStage_ideal_sender_sim_le (hM : 4 * δ < M)
     (hR : O.rowMatrix (spatialQueryKeys δ Y) * R = 1)
     (hrow : ∀ a q, gridCell δ (X a) ≠ spatialQueryKeys δ Y q →
       O.row (gridCell δ (X a)) ≠ O.row (spatialQueryKeys δ Y q)) :
-    dist (twoStageReceiverViewDist O H δ M X Y R)
+    dist (twoStageIdealReceiverViewDist O H δ M X Y R)
         (twoStageSim O H δ M Y R nX (fuzzyInter linfDist δ X (Finset.univ.image Y))) ≤
       2 * nX * nY * 2 ^ d / Fintype.card F := by
-  let μ := twoStageExecDist O H δ M Y R nX
+  let μ := twoStageIdealExecDist O H δ M Y R nX
   let mkView (e : TwoStageExecution F d m nX M) (out : Fin nY → Bool) :
       TwoStageReceiverView F d m nX nY M :=
     ⟨e.storeP, e.vole.u, e.vole.v, voleReceiverMessage e.vole e.storeP, e.oracle, e.shares, out⟩
@@ -576,8 +580,9 @@ theorem twoStage_sender_sim_le (hM : 4 * δ < M)
     fun b => decide (Y b ∈ twoStageOutput O H δ M X Y e.vole e.storeP e.oracle 0)
   let idealOut : Fin nY → Bool :=
     fun b => decide (Y b ∈ fuzzyInter linfDist δ X (Finset.univ.image Y))
-  have hreal : twoStageReceiverViewDist O H δ M X Y R = μ.map fun e => mkView e (realOut e) := by
-    simp only [twoStageReceiverViewDist, μ, twoStageExecDist, pmf_norm]
+  have hreal : twoStageIdealReceiverViewDist O H δ M X Y R =
+      μ.map fun e => mkView e (realOut e) := by
+    simp only [twoStageIdealReceiverViewDist, μ, twoStageIdealExecDist, pmf_norm]
     refine congrArg _ (funext fun pc => congrArg _ (funext fun H₂ => ?_))
     let e := Equiv.subLeft fun a : Fin nX => (embedMod M (X a), (0 : F)) +
       H₂ (senderOPRF O H pc.2 pc.1 (gridCell δ (X a)))
@@ -589,7 +594,7 @@ theorem twoStage_sender_sim_le (hM : 4 * δ < M)
     simp only [mkView, realOut, twoStageOutput_eq_zero O H δ M X Y pc.2 pc.1 H₂ sS, hmsg]
   have hsim : twoStageSim O H δ M Y R nX (fuzzyInter linfDist δ X (Finset.univ.image Y)) =
       μ.map fun e => mkView e idealOut := by
-    simp only [twoStageSim, μ, twoStageExecDist, slackOPRFExecDist, voleIdealDist, pmf_norm,
+    simp only [twoStageSim, μ, twoStageIdealExecDist, slackOPRFExecDist, voleIdealDist, pmf_norm,
       voleReceiverMessage, voleCommitWitness, mkView, idealOut, voleSample_u,
       voleSample_v, PMF.bind_const]
   have hprob : (μ.toOuterMeasure {e | realOut e ≠ idealOut}).toReal ≤
@@ -602,15 +607,15 @@ theorem twoStage_sender_sim_le (hM : 4 * δ < M)
   refine (PMF.dist_map_map_le μ _ _).trans ((PMF.toOuterMeasure_toReal_mono_on_support μ
     fun e _ (he : mkView e (realOut e) ≠ mkView e idealOut) (hout : realOut e = idealOut) =>
       he (by rw [hout])).trans (hprob.trans ?_))
-  exact twoStage_output_ne_prob_le hM hR hrow
+  exact twoStage_ideal_output_ne_prob_le hM hR hrow
 
 end Analysis
 
 /-- A concrete instance over `ZMod 17` in dimension `1` with `δ = 1`, `M = 5`, and a rate-1
 polynomial OKVS (`m = 2`): center `0` and receiver point `3` share a cell cover at distance
 `3 > δ` (`3 ∈ cellInter \ fuzzyInter`), center `6` has an unqueried cell `2 ∉ queryCells`
-(exercising `hrow` non-vacuously), and both `twoStage_output_ne_prob_le` and
-`twoStage_sender_sim_le` evaluate to `8 / 17 < 1`. -/
+(exercising `hrow` non-vacuously), and both `twoStage_ideal_output_ne_prob_le` and
+`twoStage_ideal_sender_sim_le` evaluate to `8 / 17 < 1`. -/
 private example :
     letI : Fact (Nat.Prime 17) := ⟨by norm_num⟩
     let X : Fin 2 → Fin 1 → ℤ := ![fun _ => 0, fun _ => 6]
@@ -620,10 +625,10 @@ private example :
     Y 0 ∈ cellInter 1 X Y ∧ Y 0 ∉ fuzzyInter linfDist 1 X (Finset.univ.image Y) ∧
       gridCell 1 (X 1) ∉ Set.range (spatialQueryKeys 1 Y) ∧
       ∃ R : Matrix (Fin 2) (Fin (queryCells 1 Y).card) (ZMod 17),
-        ((twoStageExecDist O (fun z => (z 0 : ZMod 17)) 1 5 Y R 2).toOuterMeasure
+        ((twoStageIdealExecDist O (fun z => (z 0 : ZMod 17)) 1 5 Y R 2).toOuterMeasure
           {e | twoStageOutput O (fun z => (z 0 : ZMod 17)) 1 5 X Y e.vole e.storeP e.oracle
             e.shares ≠ fuzzyInter linfDist 1 X (Finset.univ.image Y)}).toReal ≤ 8 / 17 ∧
-        dist (twoStageReceiverViewDist O (fun z => (z 0 : ZMod 17)) 1 5 X Y R)
+        dist (twoStageIdealReceiverViewDist O (fun z => (z 0 : ZMod 17)) 1 5 X Y R)
           (twoStageSim O (fun z => (z 0 : ZMod 17)) 1 5 Y R 2
             (fuzzyInter linfDist 1 X (Finset.univ.image Y))) ≤ 8 / 17 := by
   let : Fact (Nat.Prime 17) := ⟨by norm_num⟩
@@ -671,7 +676,7 @@ private example :
     rw [ZMod.card]
     norm_num
   exact ⟨hcell, hnot, hunq, R,
-    (twoStage_output_ne_prob_le (by norm_num) hR hrow).trans_eq hval,
-    (twoStage_sender_sim_le (by norm_num) hR hrow).trans_eq hval⟩
+    (twoStage_ideal_output_ne_prob_le (by norm_num) hR hrow).trans_eq hval,
+    (twoStage_ideal_sender_sim_le (by norm_num) hR hrow).trans_eq hval⟩
 
 end Cslib.Crypto.Protocols.StructureAwarePSI
