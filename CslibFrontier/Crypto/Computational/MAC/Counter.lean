@@ -162,7 +162,7 @@ state: below `2 ^ M.nonceLen n` and on a `M.msgLen n`-bit message, tag the messa
 the word `encProd encBits encBits (nonce, tag)` and advance; otherwise answer the empty word and
 keep the counter, as the counter signing oracle does. -/
 def counterHandler (n : ℕ) (bound : ℕ → ℕ → ℕ) (request : Unit × List Bool) :
-    StateT ℕ (WordOracleComp Unit) (List Bool) := fun j =>
+    StateT ℕ (FunctionOracleComp Unit) (List Bool) := fun j =>
   if j < 2 ^ M.nonceLen n && request.2.length == M.msgLen n then
     (fun tag => (encProd encBits encBits (BitString.lowBits (M.nonceLen n) j, tag), j + 1)) <$>
       (List.take (bound n request.2.length) <$>

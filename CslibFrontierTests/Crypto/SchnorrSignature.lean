@@ -748,6 +748,23 @@ private def machine : MultiTapePTM 0 Bool Bool Bool where
       (fun _ => none) (fun _ => 0)
     else .query bit true
 
+-- External-`module` transparency check: both `schnorrForkRun` and `schnorrForkPass` unfold
+-- definitionally through ordinary public imports (no `import all`).
+example (input : SchnorrForkPassInput) :
+    schnorrForkRun machine 2 0 0 0 input =
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          (fun request state => pure (schnorrForkStep input.banks request state)))
+        (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) 2 0 0 0
+          (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩ :=
+  rfl
+
+example (input : SchnorrForkPassInput) :
+    schnorrGroups.schnorrForkPass machine 2 0 0 0 d23 input =
+      schnorrGroups.schnorrForkFinish d23 input.publicKey input.banks.answers <$>
+        schnorrForkRun machine 2 0 0 0 input :=
+  rfl
+
 -- With the group fixed to `d23`, the pass of this machine is strict PPT in its pass input.
 example : IsPPTOn encSchnorrForkPassInput (encProd encUnary (encProd encBits encBits))
     (schnorrGroups.schnorrForkPass machine 2 0 0 0 d23) :=

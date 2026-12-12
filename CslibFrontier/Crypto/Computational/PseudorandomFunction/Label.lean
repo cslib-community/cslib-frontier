@@ -143,7 +143,8 @@ end PRF
 /-- The reduction's answer to one request of a label distinguisher run at parameter `m - 1`: an
 `(m - 1)`-bit tweak `t` is answered by the first `m` bits of the reply to `0 ‖ t` followed by the
 first bit of the reply to `1 ‖ t`; any other request by the empty word, without a query. -/
-private def labelHandler (m : ℕ) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+private def labelHandler (m : ℕ) (request : Unit × List Bool) : FunctionOracleComp Unit
+    (List Bool) :=
   if request.2.length + 1 = m then do
     let value ← List.take m <$> ProbOracleComp.query ((), false :: request.2)
     (value ++ ·) <$> (List.take 1 <$> ProbOracleComp.query ((), true :: request.2))
@@ -178,7 +179,7 @@ private theorem run_adapt_labelReduction (W : OracleDistinguisher) (n : ℕ)
         (fun x => pure (f x)) =
       (ProbOracleComp.simulate PRF.labelQuery ((labelCodec n).adapt (W n []))).run
         (fun x => pure (f x)) := by
-  simp only [labelReduction, OracleCodec.run_adapt, wordOracle_bitString,
+  simp only [labelReduction, OracleCodec.run_adapt, functionOracle_bitString,
     ProbOracleComp.run_simulate, PRF.run_labelQuery, Nat.add_sub_cancel]
   congr 1
   funext ⟨⟨⟩, word⟩
@@ -193,9 +194,9 @@ private theorem run_adapt_labelReduction (W : OracleDistinguisher) (n : ℕ)
     simp only [labelHandler, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map,
       ProbOracleComp.run_query, hvalue, map_pure, pure_bind, List.take_of_length_le
         (List.length_ofFn (f := f (Fin.cons false (BitString.ofList n word)))).le,
-      labelCodec, OracleCodec.wordOracle, OracleCodec.bitString, hword, PRF.label]
+      labelCodec, OracleCodec.functionOracle, OracleCodec.bitString, hword, PRF.label]
     simp [List.ofFn_succ]
-  · simp [labelHandler, labelCodec, OracleCodec.wordOracle, OracleCodec.bitString, hword]
+  · simp [labelHandler, labelCodec, OracleCodec.functionOracle, OracleCodec.bitString, hword]
 
 /-- **The reduction's advantage is the label advantage.** For a length-preserving family, the word
 PRF advantage of `labelReduction W` at parameter `n + 1` is the finite PRF advantage of the label

@@ -12,9 +12,9 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.LinearAlgebra.Multilinear.Basic
 public import Mathlib.Logic.Equiv.Prod
 public import Mathlib.RingTheory.Finiteness.Defs
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dual.Lemmas
 
 /-!
 # Partition rank and slice-zero analytic rank of multilinear forms
@@ -22,8 +22,8 @@ import Mathlib.LinearAlgebra.Dual.Lemmas
 This module defines partition rank (`Cslib.Tensor.HasPartitionRank`) and the mode-`j` slice-zero
 finset (`Cslib.Tensor.sliceZeroFinset`) for arbitrary-order multilinear forms
 `T : (∀ k : Fin d, V k) →ₘₗ[F] F` over finite-dimensional vector spaces, establishes invariance
-of analytic-rank density under surjective linear pullbacks and mode changes, and proves the exact
-order-`2` partition-rank bound.
+of analytic-rank density under surjective linear pullbacks and mode changes, and proves the
+order-`2` partition-rank bound from slice-zero density.
 
 In the division-free integer formulation of [Lovett2019] (equation (1)), a `d`-linear form `T`
 over a finite field `F` has analytic rank at most `A` when
@@ -49,8 +49,8 @@ objective), this forms the base layer for partition-rank vs. analytic-rank bound
   density under surjective linear pullbacks.
 * `Cslib.Tensor.card_sliceZeroFinset_mode_symm`: analytic-rank density is independent of the
   chosen mode `j` (`Fintype.card (V j) * |Z_j(T)| = Fintype.card (V k) * |Z_k(T)|`).
-* `Cslib.Tensor.hasPartitionRank_two_of_sliceZero`: exact order-`2` equivalence between
-  slice-zero density and partition rank (`d = 2`, arbitrary finite field `F`).
+* `Cslib.Tensor.hasPartitionRank_two_of_sliceZero`: order-`2` partition-rank bound from
+  slice-zero density (`d = 2`, arbitrary finite field `F`).
 
 ## References
 
@@ -66,7 +66,8 @@ open scoped BigOperators
 
 /-- Partition rank at most `r` for a `d`-linear form `T : (∀ k : Fin d, V k) →ₘₗ[R] R`: `T`
 decomposes as a sum of at most `r` products `A i (x|_{I i}) * B i (x|_{univ \ I i})` where each
-`I i` is a nonempty proper subset of `Fin d`. -/
+`I i` is a nonempty proper subset of `Fin d`. For `d ≤ 1`, no proper nonempty bipartition of
+`Fin d` exists, so only `T = 0` satisfies `HasPartitionRank r T`. -/
 @[expose] def HasPartitionRank {R : Type*} [CommSemiring R] {d : ℕ} {V : Fin d → Type*}
     [∀ k, AddCommMonoid (V k)] [∀ k, Module R (V k)]
     (r : ℕ) (T : (∀ k : Fin d, V k) →ₘₗ[R] R) : Prop :=
@@ -127,10 +128,8 @@ theorem zero_mem_sliceZeroFinset {F : Type*} [CommSemiring F] {d : ℕ} (hd : 2 
     (0 : ∀ k : {k : Fin d // k ≠ j}, V k.val) ∈ sliceZeroFinset j T := by
   rw [mem_sliceZeroFinset_iff]
   intro v
-  obtain ⟨k, hkj⟩ : ∃ k : Fin d, k ≠ j := by
-    by_cases h0 : j.val = 0
-    · exact ⟨⟨1, by omega⟩, fun h => by have := congrArg Fin.val h; dsimp only at this; omega⟩
-    · exact ⟨⟨0, by omega⟩, fun h => by have := congrArg Fin.val h; dsimp only at this; omega⟩
+  have : Nontrivial (Fin d) := Fin.nontrivial_iff_two_le.mpr hd
+  obtain ⟨k, hkj⟩ := exists_ne j
   exact T.map_coord_zero k
     (by simp only [Equiv.piSplitAt_symm_apply, hkj, ↓reduceDIte, Pi.zero_apply])
 
@@ -145,8 +144,8 @@ theorem hasPartitionRank_zero_of_sliceZero_ge {F : Type*} [CommSemiring F] {d : 
     (le_antisymm (Finset.card_le_univ _) (by simpa only [Fintype.card_pi] using hark))
   have hT0 : T = 0 := by
     ext x
-    have hy : (fun k : {k : Fin d // k ≠ j} => x k.val) ∈ sliceZeroFinset j T := by
-      rw [huniv]; exact Finset.mem_univ _
+    have hy : (fun k : {k : Fin d // k ≠ j} => x k.val) ∈ sliceZeroFinset j T :=
+      huniv ▸ Finset.mem_univ _
     have h0 := mem_sliceZeroFinset_iff.mp hy (x j)
     have hinv : (Equiv.piSplitAt j V).symm (x j, fun k : {k : Fin d // k ≠ j} => x k.val) = x :=
       (Equiv.piSplitAt j V).left_inv x
@@ -164,30 +163,6 @@ private lemma map_piSplitAt_symm {d : ℕ} {V W : Fin d → Type*} (j : Fin d)
   · subst h; rfl
   · rfl
 
-private lemma card_fiber_linearMap_surjective {F U U' : Type*} [CommSemiring F]
-    [AddCommGroup U] [Module F U] [Fintype U] [AddCommGroup U'] [Module F U'] [Fintype U']
-    (f : U →ₗ[F] U') (hf : Function.Surjective f) (y : U') :
-    letI := Classical.decEq U'
-    (Finset.univ.filter fun x : U => f x = y).card * Fintype.card U' = Fintype.card U := by
-  classical
-  have hcard_eq : ∀ z : U',
-      (Finset.univ.filter fun x : U => f x = z).card =
-        (Finset.univ.filter fun x : U => f x = 0).card := fun z => by
-    obtain ⟨x₀, rfl⟩ := hf z
-    refine Finset.card_bij (fun x _ => x - x₀) (fun x hx => ?_)
-      (fun x₁ _ x₂ _ h => sub_left_inj.mp h) (fun w hw => ⟨w + x₀, ?_, add_sub_cancel_right w x₀⟩)
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and, map_sub] at hx ⊢
-      rw [hx, sub_self]
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and, map_add] at hw ⊢
-      rw [hw, zero_add]
-  rw [hcard_eq y]
-  have hsum : Fintype.card U = ∑ z : U', (Finset.univ.filter fun x : U => f x = z).card := by
-    rw [← Finset.card_univ, Finset.card_eq_sum_ones,
-      ← Finset.sum_fiberwise_of_maps_to (g := f) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
-    exact Finset.sum_congr rfl fun z _ => (Finset.card_eq_sum_ones _).symm
-  rw [hsum, Finset.sum_congr rfl fun z _ => hcard_eq z, Finset.sum_const, Finset.card_univ,
-    smul_eq_mul, mul_comm]
-
 private lemma card_preimage_pi_surjective {F ι : Type*} [CommSemiring F] [Fintype ι] [DecidableEq ι]
     {V W : ι → Type*} [∀ k, AddCommGroup (V k)] [∀ k, Module F (V k)] [∀ k, Fintype (V k)]
     [∀ k, AddCommGroup (W k)] [∀ k, Module F (W k)] [∀ k, Fintype (W k)]
@@ -197,36 +172,24 @@ private lemma card_preimage_pi_surjective {F ι : Type*} [CommSemiring F] [Finty
         ∏ k : ι, Fintype.card (V k) =
       S.card * ∏ k : ι, Fintype.card (W k) := by
   classical
-  let π : (∀ k, W k) → (∀ k, V k) := fun y k => f k (y k)
-  have hfib : ∀ v : ∀ k, V k,
-      (Finset.univ.filter fun y : ∀ k, W k => π y = v).card * ∏ k : ι, Fintype.card (V k) =
-        ∏ k : ι, Fintype.card (W k) := fun v => by
-    have hprod : (Finset.univ.filter fun y : ∀ k, W k => π y = v).card =
-        ∏ k : ι, (Finset.univ.filter fun w : W k => f k w = v k).card := by
-      have heq : (Finset.univ.filter fun y : ∀ k, W k => π y = v) =
-          Fintype.piFinset fun k => Finset.univ.filter fun w : W k => f k w = v k := by
-        ext y
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset,
-          funext_iff, π]
-      rw [heq, Fintype.card_piFinset]
-    rw [hprod, ← Finset.prod_mul_distrib]
-    exact Finset.prod_congr rfl fun k _ => card_fiber_linearMap_surjective (f k) (hf k) (v k)
-  change (Finset.univ.filter fun y : ∀ k, W k => π y ∈ S).card * _ = _
-  rw [Finset.card_eq_sum_ones,
-    ← Finset.sum_fiberwise_of_maps_to (g := π) (t := S) (fun _ hy => (Finset.mem_filter.mp hy).2),
-    Finset.sum_mul]
-  have hterm : ∀ v ∈ S,
-      (∑ y ∈ (Finset.univ.filter fun y => π y ∈ S) with π y = v, 1) *
-          ∏ k : ι, Fintype.card (V k) =
-        ∏ k : ι, Fintype.card (W k) := fun v hv => by
-    have hfilt : ((Finset.univ.filter fun y => π y ∈ S).filter fun y => π y = v) =
-        Finset.univ.filter fun y => π y = v := by
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_iff_right_iff_imp]
-      intro h; exact h ▸ hv
-    rw [← Finset.card_eq_sum_ones, hfilt]
-    exact hfib v
-  rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul]
+  let π : (∀ k, W k) →+ (∀ k, V k) :=
+    { toFun := fun y k => f k (y k)
+      map_zero' := funext fun k => map_zero (f k)
+      map_add' := fun x y => funext fun k => map_add (f k) (x k) (y k) }
+  have hsurj : Function.Surjective π := fun v =>
+    ⟨fun k => (hf k (v k)).choose, funext fun k => (hf k (v k)).choose_spec⟩
+  let s : Finset (∀ k, W k) := Finset.univ.filter fun y : ∀ k, W k => (fun k => f k (y k)) ∈ S
+  change s.card * _ = _
+  rw [Finset.card_eq_sum_card_fiberwise (s := s) (t := S) (f := π)
+      fun _ hy => (Finset.mem_filter.mp hy).2,
+    Finset.sum_mul, Finset.sum_congr rfl fun v hv => ?_, Finset.sum_const, smul_eq_mul]
+  have hfilt : (s.filter fun y => π y = v) = Finset.univ.filter fun y => π y = v := by
+    ext y
+    simp only [s, Finset.mem_filter, Finset.mem_univ, true_and, and_iff_right_iff_imp]
+    rintro rfl
+    exact hv
+  simpa only [hfilt, Fintype.card_pi] using
+    AddMonoidHom.card_filter_eq_mul_card_of_surjective π hsurj v
 
 /-- Pulling back a multilinear form along linear maps surjective on all modes `k ≠ j` does not
 decrease mode-`j` slice-zero density. -/
@@ -393,49 +356,24 @@ theorem exists_fin_surjective_section {F : Type*} [Field F] {d : ℕ} {V : Fin d
       (b k).equivFun v := funext fun i => by simp only [i.isLt, ↓reduceDIte]
   rw [hfun, LinearEquiv.symm_apply_apply]
 
-private def twoModeInsert {d : ℕ} {V : Fin d → Type*} {a b : Fin d}
+private def twoModeInsert {d : ℕ} {V : Fin d → Type*} [∀ m, Zero (V m)] {a b : Fin d}
     (u : ∀ m : {m : Fin d // m ≠ a ∧ m ≠ b}, V m.val) (va : V a) (vb : V b) :
-    ∀ m : Fin d, V m := fun m =>
-  if h1 : m = a then h1 ▸ va
-  else if h2 : m = b then h2 ▸ vb
-  else u ⟨m, h1, h2⟩
+    ∀ m : Fin d, V m :=
+  Function.update
+    (Function.update (fun m => if h : m ≠ a ∧ m ≠ b then u ⟨m, h⟩ else 0) b vb) a va
 
 private def twoModeLinear {F : Type*} [CommSemiring F] {d : ℕ} {V : Fin d → Type*}
     [∀ m, AddCommMonoid (V m)] [∀ m, Module F (V m)] {a b : Fin d} (hab : a ≠ b)
     (T : (∀ k : Fin d, V k) →ₘₗ[F] F) (u : ∀ m : {m : Fin d // m ≠ a ∧ m ≠ b}, V m.val) :
     V b →ₗ[F] Module.Dual F (V a) where
   toFun vb :=
-    { toFun := fun va => T (twoModeInsert u va vb)
-      map_add' := fun x y => by
-        have h : ∀ w, twoModeInsert u w vb = Function.update (twoModeInsert u 0 vb) a w := fun w =>
-          funext fun m => by
-            by_cases h1 : m = a
-            · subst h1; simp only [twoModeInsert, ↓reduceDIte, Function.update_self]
-            · simp only [Function.update_of_ne h1, twoModeInsert, h1, ↓reduceDIte]
-        rw [h (x + y), h x, h y, T.map_update_add]
-      map_smul' := fun c x => by
-        have h : ∀ w, twoModeInsert u w vb = Function.update (twoModeInsert u 0 vb) a w := fun w =>
-          funext fun m => by
-            by_cases h1 : m = a
-            · subst h1; simp only [twoModeInsert, ↓reduceDIte, Function.update_self]
-            · simp only [Function.update_of_ne h1, twoModeInsert, h1, ↓reduceDIte]
-        rw [h (c • x), h x, T.map_update_smul, RingHom.id_apply, smul_eq_mul] }
+    T.toLinearMap (Function.update (fun m => if h : m ≠ a ∧ m ≠ b then u ⟨m, h⟩ else 0) b vb) a
   map_add' x y := LinearMap.ext fun va => by
-    have h : ∀ w, twoModeInsert u va w = Function.update (twoModeInsert u va 0) b w := fun w =>
-      funext fun m => by
-        by_cases h2 : m = b
-        · subst h2; simp only [twoModeInsert, Ne.symm hab, ↓reduceDIte, Function.update_self]
-        · simp only [Function.update_of_ne h2, twoModeInsert, h2, ↓reduceDIte]
-    change T (twoModeInsert u va (x + y)) = T (twoModeInsert u va x) + T (twoModeInsert u va y)
-    rw [h (x + y), h x, h y, T.map_update_add]
+    simp only [MultilinearMap.toLinearMap_apply, LinearMap.add_apply, Function.update_comm hab.symm,
+      T.map_update_add]
   map_smul' c x := LinearMap.ext fun va => by
-    have h : ∀ w, twoModeInsert u va w = Function.update (twoModeInsert u va 0) b w := fun w =>
-      funext fun m => by
-        by_cases h2 : m = b
-        · subst h2; simp only [twoModeInsert, Ne.symm hab, ↓reduceDIte, Function.update_self]
-        · simp only [Function.update_of_ne h2, twoModeInsert, h2, ↓reduceDIte]
-    change T (twoModeInsert u va (c • x)) = c * T (twoModeInsert u va x)
-    rw [h (c • x), h x, T.map_update_smul, RingHom.id_apply, smul_eq_mul]
+    simp only [MultilinearMap.toLinearMap_apply, LinearMap.smul_apply, RingHom.id_apply,
+      smul_eq_mul, Function.update_comm hab.symm, T.map_update_smul]
 
 private lemma card_sliceZeroFinset_eq_sum_ker {F : Type*} [CommSemiring F] {d : ℕ}
     {V : Fin d → Type*} [∀ m, AddCommMonoid (V m)] [∀ m, Module F (V m)] [∀ m, Fintype (V m)]
@@ -458,12 +396,15 @@ private lemma card_sliceZeroFinset_eq_sum_ker {F : Type*} [CommSemiring F] {d : 
   have hsplit : ∀ (p : Rest × V b) (va : V a),
       (Equiv.piSplitAt a V).symm (va, e.symm p) = twoModeInsert p.1 va p.2 := fun p va => by
     funext m
-    simp only [Equiv.piSplitAt_symm_apply, twoModeInsert]
+    simp only [Equiv.piSplitAt_symm_apply, twoModeInsert, Function.update]
     by_cases h1 : m = a
-    · subst h1; simp only [↓reduceDIte]
+    · subst h1
+      simp only [↓reduceDIte]
     · by_cases h2 : m = b
-      · subst h2; simp only [h1, ↓reduceDIte, e, Equiv.coe_fn_symm_mk]
-      · simp only [h1, h2, ↓reduceDIte, e, Equiv.coe_fn_symm_mk]
+      · subst h2
+        simp only [h1, ↓reduceDIte, e, Equiv.coe_fn_symm_mk]
+      · simp only [h1, h2, ↓reduceDIte, ne_eq, not_false_eq_true, and_self, e,
+          Equiv.coe_fn_symm_mk]
   have hbij : (sliceZeroFinset a T).card =
       (Finset.univ.filter fun p : Rest × V b =>
         p.2 ∈ LinearMap.ker (twoModeLinear hab T p.1)).card := by
@@ -501,10 +442,7 @@ private lemma card_ker_flip_eq {F U W : Type*} [Field F]
   classical
   by_cases hU : ∃ u : U, u ≠ 0
   · obtain ⟨u₀, hu₀⟩ := hU
-    have : Finite F := Finite.of_injective (fun c : F => c • u₀) fun c₁ c₂ h => by
-      dsimp only at h
-      have h0 : (c₁ - c₂) • u₀ = 0 := by rw [sub_smul, h, sub_self]
-      exact sub_eq_zero.mp ((smul_eq_zero.mp h0).resolve_right hu₀)
+    have : Finite F := Finite.of_injective _ (smul_left_injective F hu₀)
     let _ : Fintype F := Fintype.ofFinite F
     have hflip : L.flip = L.dualMap.comp (Module.evalEquiv F U).toLinearMap := by
       ext u w; rfl
@@ -556,14 +494,14 @@ theorem card_sliceZeroFinset_mode_symm {F : Type*} [Field F] {d : ℕ}
   have hflip : twoModeLinear (Ne.symm hjk) T (eRest u) = (twoModeLinear hjk T u).flip := by
     ext vj vk
     change T (twoModeInsert (eRest u) vk vj) = T (twoModeInsert u vj vk)
-    congr 1
+    rw [twoModeInsert, twoModeInsert, Function.update_comm hjk]
+    congr 3
     funext m
-    simp only [twoModeInsert]
-    by_cases hm1 : m = j
-    · subst hm1; simp only [hjk, ↓reduceDIte]
-    · by_cases hm2 : m = k
-      · subst hm2; simp only [hm1, ↓reduceDIte]
-      · simp only [hm1, hm2, ↓reduceDIte, eRest, Equiv.coe_fn_mk]
+    by_cases hm : m ≠ j ∧ m ≠ k
+    · rw [dite_eq_left_of_eq_true (eq_true ⟨hm.2, hm.1⟩), dite_eq_left_of_eq_true (eq_true hm)]
+      rfl
+    · rw [dite_eq_right_of_eq_false (eq_false fun h => hm ⟨h.2, h.1⟩),
+        dite_eq_right_of_eq_false (eq_false hm)]
   rw [hflip]
   exact card_ker_flip_eq (twoModeLinear hjk T u)
 
@@ -580,7 +518,7 @@ private def singletonMultilinear {R : Type*} [CommSemiring R] {d : ℕ} {V : Fin
       Subtype.ext (Finset.mem_singleton.mp (hS ▸ m.property))
     simp only [Function.update_self, map_smul, RingHom.id_apply, smul_eq_mul]
 
-/-- Exact order-`2` partition-rank bound: over any finite field `F`, any bilinear form
+/-- Order-`2` partition-rank bound: over any finite field `F`, any bilinear form
 `T : (∀ k : Fin 2, V k) →ₘₗ[F] F` (`d = 2`) satisfying
 `Fintype.card F ^ A * (sliceZeroFinset j T).card ≥ ∏ k ≠ j, Fintype.card (V k.val)` has
 partition rank at most `A`. -/
@@ -592,10 +530,8 @@ theorem hasPartitionRank_two_of_sliceZero {F : Type*} [Field F] [Fintype F]
     HasPartitionRank A T := by
   classical
   have h01 : (0 : Fin 2) ≠ 1 := by decide
-  have hempty : ∀ m : {m : Fin 2 // m ≠ 0 ∧ m ≠ 1}, False := fun ⟨⟨m, hm⟩, h0, h1⟩ => by
-    have : m ≠ 0 := fun h => h0 (Fin.ext h)
-    have : m ≠ 1 := fun h => h1 (Fin.ext h)
-    omega
+  have hempty : ∀ m : {m : Fin 2 // m ≠ 0 ∧ m ≠ 1}, False := fun ⟨m, h0, h1⟩ => by
+    fin_cases m <;> contradiction
   let u₀ : ∀ m : {m : Fin 2 // m ≠ 0 ∧ m ≠ 1}, V m.val := fun m => (hempty m).elim
   let _ : Unique (∀ m : {m : Fin 2 // m ≠ 0 ∧ m ≠ 1}, V m.val) :=
     ⟨⟨u₀⟩, fun _ => funext fun m => (hempty m).elim⟩
@@ -604,11 +540,7 @@ theorem hasPartitionRank_two_of_sliceZero {F : Type*} [Field F] [Fintype F]
     rw [card_sliceZeroFinset_eq_sum_ker h01 T, Fintype.sum_unique, Nat.card_eq_fintype_card,
       Subsingleton.elim default u₀]
   have hark0 : Fintype.card F ^ A * (sliceZeroFinset 0 T).card ≥ Fintype.card (V 1) := by
-    have huniv : (Finset.univ : Finset {k : Fin 2 // k ≠ 0}) = {⟨1, by decide⟩} := by
-      ext ⟨⟨k, hk⟩, hne⟩
-      simp only [Finset.mem_univ, Finset.mem_singleton, Subtype.mk.injEq, Fin.ext_iff, true_iff]
-      have : k ≠ 0 := fun h => hne (Fin.ext h)
-      omega
+    have huniv : (Finset.univ : Finset {k : Fin 2 // k ≠ 0}) = {⟨1, by decide⟩} := by decide
     have hmul : Fintype.card (V 0) * Fintype.card (V 1) ≤
         Fintype.card (V 0) * (Fintype.card F ^ A * (sliceZeroFinset 0 T).card) := by
       calc Fintype.card (V 0) * Fintype.card (V 1)
@@ -644,7 +576,9 @@ theorem hasPartitionRank_two_of_sliceZero {F : Type*} [Field F] [Fintype F]
     rw [Submodule.coe_sum] at h
     exact h.symm.trans (Finset.sum_congr rfl fun α _ => by
       simp only [SetLike.val_smul, Module.Basis.coord_apply])
-  calc T x = L (x 1) (x 0) := by rw [← hx]; rfl
+  calc T x = L (x 1) (x 0) := by
+          rw [← hx]
+          rfl
     _ = (∑ α : Fin r, (b.coord α (L.rangeRestrict (x 1))) • (b α).val) (x 0) := by rw [hrep]
     _ = ∑ α : Fin r, (b α).val (x 0) * b.coord α (L.rangeRestrict (x 1)) := by
         rw [LinearMap.coe_sum, Finset.sum_apply]
@@ -685,12 +619,7 @@ private example :
     rw [hset, Finset.card_singleton]
   have hpr1 : HasPartitionRank 1 T :=
     hasPartitionRank_two_of_sliceZero T 0 (by
-      have huniv : (Finset.univ : Finset {k : Fin 2 // k ≠ 0}) = {⟨1, by decide⟩} := by
-        ext ⟨k, hk⟩
-        simp only [Finset.mem_univ, Finset.mem_singleton, Subtype.mk.injEq, true_iff]
-        fin_cases k
-        · exact absurd rfl hk
-        · rfl
+      have huniv : (Finset.univ : Finset {k : Fin 2 // k ≠ 0}) = {⟨1, by decide⟩} := by decide
       rw [hcard, huniv, Finset.prod_singleton, ZMod.card]
       norm_num)
   have hpr0 : ¬ HasPartitionRank 0 T := by

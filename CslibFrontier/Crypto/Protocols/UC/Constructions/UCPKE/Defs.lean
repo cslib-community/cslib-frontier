@@ -555,18 +555,21 @@ private theorem deferred_to_ideal_party_step (E : WordPKEScheme) (κ : ℕ) (C :
   · cases x with
     | keyGen | decrypt _ =>
       cases keys <;> cases p0 <;> simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke,
-        deferredToIdeal, StateT.run]
+        PKEState.input, deferredToIdeal, StateT.run]
     | poll =>
       rcases r0 with _ | (_ | c) <;> cases keys <;> simp [deferredPkeMachine,
-        IdealFunctionality.toProtocol, fpke, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
+        IdealFunctionality.toProtocol, fpke, PKEState.input, deferredToIdeal, deferredReady0ToIdeal,
+        StateT.run]
     | encrypt _ _ =>
-      simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run]
+      simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, PKEState.input,
+        deferredToIdeal, StateT.run]
   · cases x with
     | encrypt _ m =>
       cases p1 <;> cases hv : E.validMsg κ m <;> simp [deferredPkeMachine,
-        IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run, hv]
+        IdealFunctionality.toProtocol, fpke, PKEState.input, deferredToIdeal, StateT.run, hv]
     | poll | keyGen | decrypt _ =>
-      simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run]
+      simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, PKEState.input,
+        deferredToIdeal, StateT.run]
 
 private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finset (Fin 2)}
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (d : DeferredPKEState)
@@ -598,7 +601,8 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
       simp only [f, pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_query, idealNetOracle_inl, hi, ↓reduceIte,
         ProbOracleComp.runWith_pure, pmf_norm]
-      simpa only [fpke, StateT.run, PMF.map, Function.comp_def] using hStep
+      simpa only [fpke, StateT.run, PMF.map, Function.comp_def, ProbComp.eval_pure,
+        PMF.pure_bind] using hStep
     · refine (congrArg (PMF.map f)
         (closeEval_corruptRouter_inr_inl_notMem C (deferredPkeMachine E κ) hi x d)).trans ?_
       simp only [f, pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
@@ -614,11 +618,11 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
     on_goal 4 => cases p1
     all_goals
       dsimp only [f, deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
-      simp only [pkeSim, queryNet, idealNetOracle_inr, fpke, StateT.run, Option.isNone_none,
-        beq_self_eq_true, Bool.and_self, Bool.not_true, Bool.false_and, Bool.false_eq_true,
-        ↓reduceIte, Option.map_none, Option.map_some, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        uc_norm, pmf_norm]
+      simp only [pkeSim, queryNet, idealNetOracle_inr, fpke, PKEState.backdoor, StateT.run,
+        Option.isNone_none, beq_self_eq_true, Bool.and_self, Bool.not_true, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte, Option.map_none, Option.map_some,
+        ProbOracleComp.runWith_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, uc_norm, pmf_norm]
 
 /-- Exact real/ideal execution equality when decryptor `0 : Fin 2` is statically corrupted:
 `pkeProtocol E` with any adversary `A` induces the exact same output distribution as `fpke` with

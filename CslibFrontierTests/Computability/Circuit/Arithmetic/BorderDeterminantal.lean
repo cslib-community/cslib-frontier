@@ -93,7 +93,7 @@ example :
 example :
     ∃ A : Matrix (Fin 3) (Fin 3) (MvPolynomial (Fin 9) ℚ[T;T⁻¹]),
       (∀ i j, (A i j).totalDegree ≤ 1) ∧
-        Approximates (MvPolynomial.map LaurentPolynomial.toLaurentSeries A.det)
+        Approximates (MvPolynomial.map Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial A.det)
           (lmrBoundaryPoly ℚ) :=
   hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial.1
     hasBorderDeterminantalRepresentation_lmrBoundaryPoly

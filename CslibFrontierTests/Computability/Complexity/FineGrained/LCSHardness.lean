@@ -16,7 +16,7 @@ Strict-`module` concrete boundary and non-vacuity witnesses exercising
 `CslibFrontier.Computability.Complexity.FineGrained.LCSHardness` and the unfolding theorems in
 `CslibFrontier.Computability.Complexity.FineGrained.OVToLCS`:
 * tight boundary encodings `encLCSFin6 ⟨[], [], 0⟩ = [false, false]` (length `2`) and
-  `encLCSFin6 (ovToLCS ([], [])) = [false, false, true]` (length `3`),
+  `encLCSFin6 (ovToLCS ⟨[], []⟩) = [false, false, true]` (length `3`),
 * concrete `instToy ∈ LCSFin6` / `instDisjoint ∉ LCSFin6` checks and exact `length_encLCSFin6_eq`
   evaluation,
 * cross-module concrete checks of `ovToLCS_fst_of_nonempty`, `ovToLCS_snd_of_nonempty`,
@@ -38,8 +38,8 @@ example :
   decide
 
 example :
-    encLCSFin6 (ovToLCS ([], [])) = [false, false, true] ∧
-      (encLCSFin6 (ovToLCS ([], []))).length = 3 := by
+    encLCSFin6 (ovToLCS ⟨[], []⟩) = [false, false, true] ∧
+      (encLCSFin6 (ovToLCS ⟨[], []⟩)).length = 3 := by
   rw [ovToLCS_of_empty (Or.inl rfl), encLCSFin6_apply, encLCSFin6Fields]
   decide
 
@@ -63,7 +63,7 @@ example :
 /-! ### 2. Concrete `OVToLCS` unfolding and membership witnesses -/
 
 example :
-    let pDimZero : List (List Bool) × List (List Bool) := ([[]], [[]])
+    let pDimZero : OVInstance := ⟨[[]], [[]]⟩
     (ovToLCS pDimZero).fst.length = 34 ∧
       (ovToLCS pDimZero).snd.length = 34 ∧
       (ovToLCS pDimZero).target = 31 ∧
@@ -75,12 +75,12 @@ example :
   · rw [ovToLCS_target_of_nonempty (by decide) (by decide)]; decide
 
 example :
-    let pYes : List (List Bool) × List (List Bool) :=
-      ([[true, true], [true, false]], [[true, false], [false, true]])
-    let pNo : List (List Bool) × List (List Bool) :=
-      ([[true, true], [true, false]], [[true, true], [true, false]])
-    let pRaggedYes : List (List Bool) × List (List Bool) := ([[true]], [[false, true]])
-    let pRaggedNo : List (List Bool) × List (List Bool) := ([[true]], [[true, false]])
+    let pYes : OVInstance :=
+      ⟨[[true, true], [true, false]], [[true, false], [false, true]]⟩
+    let pNo : OVInstance :=
+      ⟨[[true, true], [true, false]], [[true, true], [true, false]]⟩
+    let pRaggedYes : OVInstance := ⟨[[true]], [[false, true]]⟩
+    let pRaggedNo : OVInstance := ⟨[[true]], [[true, false]]⟩
     ovToLCS pYes ∈ LCSFin6 ∧
       ovToLCS pNo ∉ LCSFin6 ∧
       ovToLCS pRaggedYes ∈ LCSFin6 ∧

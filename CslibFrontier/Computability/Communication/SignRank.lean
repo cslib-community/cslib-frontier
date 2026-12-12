@@ -213,7 +213,7 @@ theorem signRank_comap_le [Finite Y] [Finite Y'] (f : X → Y → Bool) (a : X' 
     signRank (fun x y => !f x y) = signRank f := by
   have key (g : X → Y → Bool) : signRank (fun x y => !g x y) ≤ signRank g := by
     obtain ⟨A, hA, hr⟩ := exists_signRepresents_rank_eq g
-    exact (signRank_le_rank hA.neg).trans (by rw [Matrix.rank_neg, hr])
+    exact (signRank_le_rank hA.neg).trans (by rw [Cslib.ForMathlib.Matrix.rank_neg, hr])
   refine le_antisymm (key f) ?_
   simpa using key fun x y => !f x y
 

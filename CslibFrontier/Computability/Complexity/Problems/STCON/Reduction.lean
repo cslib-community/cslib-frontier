@@ -210,8 +210,8 @@ private theorem reachesOut_ones {b body exit M : ℕ} {bound : Expr}
     (hbody : (writer ntm D).instr body = emit true (b + 2))
     (hbound : ∀ i, bound.eval [w.length, i, 0, 0] = M) (hM : M ≤ B) (hL : w.length ≤ B)
     {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
-    (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B) (b, [w.length, i₀, 0, 0])
-      (exit, [w.length, M, 0, 0]) (List.replicate M true) :=
+    (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B) ⟨b, [w.length, i₀, 0, 0]⟩
+      ⟨exit, [w.length, M, 0, 0]⟩ (List.replicate M true) :=
   reachesOut_forCode_emit (fun i => [w.length, i, 0, 0]) hcode hbody (fun _ => rfl)
     (fun _ _ => rfl) hbound (fun hk => forall_mem_four_le hL (hk.trans hM) (by omega) (by omega))
     (forall_mem_four_le hL hi₀ (by omega) (by omega))
@@ -220,7 +220,7 @@ private theorem reachesOut_ones {b body exit M : ℕ} {bound : Expr}
 private theorem reachesOut_bit {l : ℕ} {e : Expr} {regs : List ℕ} {b : Bool}
     (hl : (writer ntm D).instr l = lt (const 0) e 31 32) (he : e.eval regs = b.toNat)
     (hB : ∀ r ∈ regs, r ≤ B) :
-    (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B) (l, regs) (22, regs) [b] := by
+    (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B) ⟨l, regs⟩ ⟨22, regs⟩ [b] := by
   refine ReachesOut.lt hl hB ?_
   rw [eval_const, he]
   cases b
@@ -234,7 +234,7 @@ private theorem reachesOut_entry_symbol (hL : w.length ≤ B)
     (hv : v < vertexBound (k := k) (radix D w.length) + 1) (hy : y ≤ 2) :
     ∃ y' ≤ 2, y' = symbolCode w[queryIndex (k := k) (radix D w.length) u]? ∧
       (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
-        (24, [w.length, u, v, y]) (29, [w.length, u, v, y']) [] := by
+        ⟨24, [w.length, u, v, y]⟩ ⟨29, [w.length, u, v, y']⟩ [] := by
   have hB : ∀ r ∈ [w.length, u, v, y], r ≤ B :=
     forall_mem_four_le hL (by omega) (by omega) (by omega)
   have hcode : (writer ntm D).CodeAt 24
@@ -251,7 +251,7 @@ private theorem reachesOut_entry (hL : w.length ≤ B)
     (hv : v < vertexBound (k := k) (radix D w.length) + 1)
     (hy : y ≤ 2) :
     ∃ y' ≤ 2, (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
-      (23, [w.length, u, v, y]) (22, [w.length, u, v, y']) [sinkAdj ntm D w u v] := by
+      ⟨23, [w.length, u, v, y]⟩ ⟨22, [w.length, u, v, y']⟩ [sinkAdj ntm D w u v] := by
   have hB : ∀ {y'}, y' ≤ 2 → ∀ r ∈ [w.length, u, v, y'], r ≤ B := fun hy' =>
     forall_mem_four_le hL (by omega) (by omega) (by omega)
   by_cases hvb : v < vertexBound (k := k) (radix D w.length)
@@ -277,7 +277,7 @@ private theorem reachesOut_entry (hL : w.length ≤ B)
 private theorem reachesOut_matrix (hL : w.length ≤ B)
     (hN : vertexBound (k := k) (radix D w.length) + 1 ≤ B) (h2 : 2 ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     ∃ regs, (writer ntm D).ReachesOut (delimit w) ((writer ntm D).Active B)
-      (17, [w.length, i₀, 0, 0]) (33, regs)
+      ⟨17, [w.length, i₀, 0, 0]⟩ ⟨33, regs⟩
       ((List.range (vertexBound (k := k) (radix D w.length) + 1)).flatMap fun u =>
         (List.range (vertexBound (k := k) (radix D w.length) + 1)).map (sinkAdj ntm D w u)) ∧
       ∀ r ∈ regs, r ≤ B := by
@@ -334,7 +334,7 @@ theorem computableInLogSpace_configurationInstance :
         (show (writer ntm D).instr 11 = _ from rfl) (hreg _ (by omega))
         (hones₃.trans (ReachesOut.emit (show (writer ntm D).instr 16 = _ from rfl)
           (hreg _ (by omega)) hmat))))))
-  refine ⟨(33, regs), _, [], hchain, rfl, ?_, hregs⟩
+  refine ⟨⟨33, regs⟩, _, [], hchain, rfl, ?_, hregs⟩
   rw [encSTCON_apply, STCONInstance.encode,
     STCONInstance.matrix_eq_flatMap _ (sinkAdj ntm D w) (adj_configurationInstance ntm c w)]
   simp [configurationInstance, VB, S, D]

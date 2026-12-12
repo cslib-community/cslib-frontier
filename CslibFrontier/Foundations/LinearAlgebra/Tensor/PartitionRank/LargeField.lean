@@ -489,7 +489,7 @@ private lemma totalDegree_adjProj_le {F σ : Type*} [CommRing F] {N r μ d_v : �
   | succ r' =>
     have hdet : ((M.submatrix I J).det).totalDegree ≤ (r' + 1) * μ := by
       simpa only [Fintype.card_fin] using
-        MvPolynomial.totalDegree_det_le (M.submatrix I J) μ (fun _ _ => hdeg _ _)
+        Cslib.ForMathlib.MvPolynomial.totalDegree_det_le (M.submatrix I J) μ (fun _ _ => hdeg _ _)
     have hadj : ∀ α β, ((M.submatrix I J).adjugate α β).totalDegree ≤ r' * μ := fun α β => by
       simpa only [Nat.add_sub_cancel] using totalDegree_adjugate_submatrix_le hdeg I J α β
     have hmul : (r' + 1) * μ = r' * μ + μ := by ring
@@ -1959,7 +1959,7 @@ private lemma totalDegree_prod_towerDet_le {F : Type*} [Field F] {d N : ℕ} (hd
         have hjlt := j.isLt
         have hmat_j := (towerMat_and_Y_totalDegree_le hd T ω A ⟨j.val, by omega⟩
           (fun t ht1 htlt => hrank t ht1 (by dsimp only at htlt; omega))).1
-        have hd_j := MvPolynomial.totalDegree_det_le
+        have hd_j := Cslib.ForMathlib.MvPolynomial.totalDegree_det_le
           ((towerMat hd T ω ⟨j.val, by omega⟩).submatrix
             (towerI hd T ω ⟨j.val, by omega⟩) (towerJ hd T ω ⟨j.val, by omega⟩))
           (muSeq A (j.val + 1)) (fun _ _ => hmat_j _ _)
@@ -2057,8 +2057,9 @@ private lemma bad_anchor_weight_le_step {F : Type*} [Field F] [Fintype F] {d N :
     have hPne : Pprod ≠ 0 := mul_ne_zero hQne (Finset.prod_ne_zero_iff.mpr fun j _ =>
       towerDet_ne_zero hd T ω ⟨j.val, by have := s.isLt; omega⟩)
     have hPdeg : Pprod.totalDegree ≤ (A + 2) * muSeq A (d - 1) - (d - 2) := by
-      have hQdeg := MvPolynomial.totalDegree_det_le ((towerMat hd T ω s).submatrix I' J')
-        (muSeq A (s.val + 1)) (fun _ _ => (towerMat_and_Y_totalDegree_le hd T ω A s hω'.1).1 _ _)
+      have hQdeg := Cslib.ForMathlib.MvPolynomial.totalDegree_det_le
+        ((towerMat hd T ω s).submatrix I' J') (muSeq A (s.val + 1))
+        (fun _ _ => (towerMat_and_Y_totalDegree_le hd T ω A s hω'.1).1 _ _)
       rw [Fintype.card_fin] at hQdeg
       have hprod_deg := totalDegree_prod_towerDet_le hd T ω A s.val (by omega) hω'.1
       have hdelta := delta_mono A (s₁ := s.val + 1) (s₂ := d - 1) (by omega)
@@ -2208,8 +2209,8 @@ private lemma exists_good_anchor_and_eval {F : Type*} [Field F] [Fintype F] {d N
     have hPeq : Pstar = ∏ j : Fin (d - 1), towerDet hd T ω ⟨j.val, by omega⟩ := rfl
     rw [hPeq]
     omega
-  obtain ⟨u, _, hu⟩ := MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hPstar_ne
-    (S := (Finset.univ : Finset F)) (by simpa only [Finset.card_univ] using hPstar_deg)
+  obtain ⟨u, _, hu⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card
+    hPstar_ne (S := (Finset.univ : Finset F)) (by simpa only [Finset.card_univ] using hPstar_deg)
   exact ⟨ω, u, hω_good, fun s h0 => hu (by
     simp only [Pstar, map_prod]
     exact Finset.prod_eq_zero (Finset.mem_univ s) h0)⟩

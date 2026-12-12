@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NEXPNotACC0
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.CircuitFact31
@@ -55,8 +56,33 @@ register_result "williams-nexp-not-in-acc0" where
   scope := "Some language of bit strings in nondeterministic time 2^n has no nonuniform \
     polynomial-size circuit family of constant depth over negation, unbounded fan-in AND and OR, \
     and MOD_m gates, for any depth and any m at least 2. The corollary states the same for some \
-    language in NEXP. The quasi-polynomial strengthenings of Section 5.1 and the exponential \
-    size-depth tradeoff for E^NP (Theorem 1.2) are not included."
+    language in NEXP. The quasi-polynomial strengthenings of Section 5.1 are not included; the \
+    exponential size-depth tradeoff for E^NP (Theorem 1.2) is registered separately as \
+    williams-enp-acc0-tradeoff."
+
+register_result "williams-enp-acc0-tradeoff" where
+  title := "Williams: exponential size-depth tradeoff for E^NP against AC⁰[m] circuits"
+  topic := "circuit complexity"
+  sources := [
+    { paper := Williams2014, theorem := "Theorem 1.2",
+      locator := "July 31, 2012 version, p. 3 (statement) and Section 5, p. 17 (proof)" }
+  ]
+  theorems := [Cslib.Circuits.Boolean.SymAnd.exists_mem_ENP_exp_size_depth_lower_bound]
+  review := .agentReviewed
+  reviewNote := "Non-author agent primary-source check (automated agent review, not human review) \
+    by reviewer-jetski-a29a-14732-r1 at \
+    https://github.com/cslib-community/cslib-frontier/pull/14732#issuecomment-7621603963 against \
+    Williams's July 31, 2012 full version (acc-lbs.pdf: Abstract p. 1, Section 1 pp. 2-3, \
+    Section 2 p. 5, Section 3 pp. 7-8, Section 5 p. 17)."
+  scope := "For every constant depth d and modulus m (unrestricted natural numbers; m >= 2 is \
+    Williams's Theorem 1.2, while m = 0 and m = 1 cover AC⁰ via MOD_0 = OR and MOD_1 = false), \
+    there exist a real exponent epsilon > 0 and a language L in E^NP (ENP encBits) such that \
+    infinitely often in input length n, every depth-at-most-d AC⁰[m] circuit (over \
+    Unbounded.extSignature with modGate m) computing L.slice n has size strictly greater than \
+    2 ^ (n ^ epsilon). Both epsilon and L depend only on d and m. Accepted formal-setting \
+    deviations: (a) Circuit.size counts gates rather than wires; (b) modGate tests m not dividing \
+    the input sum and Circuit.depth counts NOT gates (equivalent across all d up to one NOT layer \
+    per MOD_m gate); (c) infinitely-often (Filter.Frequently atTop) strict size lower bound."
 
 register_result "ikw-easy-witness-lemma" where
   title := "Impagliazzo–Kabanets–Wigderson: if NEXP has polynomial-size circuits, verifiers with \

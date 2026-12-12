@@ -128,16 +128,16 @@ private abbrev ProbeBots (c n_max : ℕ) : Type :=
 
 private def probeEquiv23 (c U n_max : ℕ) :
     (Fin 23 → SingleKickSeed c U n_max) ≃ ProbeTops c U n_max × ProbeBots c n_max :=
-  (Equiv.piCongrRight fun _ => (Equiv.prodAssoc _ _ _).symm).trans
+  (Equiv.piCongrRight fun _ => BitPackedDoubleTabulation.Seed.equivTopBot).trans
     (Equiv.arrowProdEquivProdArrow _ _ _)
 
 private theorem map_uniform_projProbeJ {c U n_max : ℕ} (j : Fin 23) :
     (PMF.uniformOfFintype (ProbeTops c U n_max × ProbeBots c n_max)).map
-        (fun p => (((p.1 j).1, ((p.1 j).2, p.2 j)) : SingleKickSeed c U n_max)) =
+        (fun p => (⟨(p.1 j).1, (p.1 j).2, p.2 j⟩ : SingleKickSeed c U n_max)) =
       PMF.uniformOfFintype (SingleKickSeed c U n_max) := by
   have hcomp :
       (fun p : ProbeTops c U n_max × ProbeBots c n_max =>
-        (((p.1 j).1, ((p.1 j).2, p.2 j)) : SingleKickSeed c U n_max)) =
+        (⟨(p.1 j).1, (p.1 j).2, p.2 j⟩ : SingleKickSeed c U n_max)) =
       (fun τ : Fin 23 → SingleKickSeed c U n_max => τ j) ∘ (probeEquiv23 c U n_max).symm := rfl
   rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (probeEquiv23 c U n_max).symm]
   exact Cslib.Probability.PMF.uniformOfFintype_pi_map_eval j
@@ -247,7 +247,7 @@ private noncomputable def saltedBotEval {c U n_max : ℕ}
   BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
     (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
     (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max)
-    ((tops j).1, ((tops j).2, b)) (⟨0, Nat.two_pow_pos _⟩, z.val)
+    ⟨(tops j).1, (tops j).2, b⟩ (⟨0, Nat.two_pow_pos _⟩, z.val)
 
 private theorem isKWise_saltedBotEval {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (W_glob : Fin 23 → Finset (Fin (2 ^ SuccinctWhp.w0Whp U))) (tops : ProbeTops c U n_max)
@@ -566,10 +566,10 @@ private theorem cubbyKickHash_overSeeds01_eq_botCubbyHash {c U k n_max : ℕ}
     (tops : ProbeTops c U n_max) (bots : ProbeBots c n_max)
     (x0 : wg.W_glob 0) (x22 : wg.W_glob j22Fin) {u : Fin U} (hu_fc : u ∈ U_fc fc) :
     cubbyKickHash c U k n_max (overSeeds01 c U n_max s0 s1 (fun j =>
-        ((tops j).1, ((tops j).2, bots j)))) u =
+        ⟨(tops j).1, (tops j).2, bots j⟩)) u =
       botHashFromWg wg fc tops x0 x22 bots u := by
   let ell := Dynamic.logLogFactor n_max
-  let τ : Fin 23 → SingleKickSeed c U n_max := fun j => ((tops j).1, ((tops j).2, bots j))
+  let τ : Fin 23 → SingleKickSeed c U n_max := fun j => ⟨(tops j).1, (tops j).2, bots j⟩
   let θ_cur := overSeeds01 c U n_max s0 s1 τ
   have hcomp := cubbyKickHash_eq_composed (k := k) hth hkey wg.hs5 θ_cur (f := fc.1) (cl := fc.2)
     (u := u) (by dsimp only [θ_cur]; rw [overSeeds01_zero]; exact (hcubby_fc u hu_fc).1)
@@ -704,7 +704,7 @@ private theorem expect_snapCubby_bot_le {c U k n_max : ℕ}
     𝔼 bots : ProbeBots c n_max,
       ((cubbyKickParams k n_max).snapshotProbeBound
         (cubbyKickHash c U k n_max
-          (overSeeds01 c U n_max s0 s1 (fun j => ((tops j).1, ((tops j).2, bots j)))))
+          (overSeeds01 c U n_max s0 s1 (fun j => ⟨(tops j).1, (tops j).2, bots j⟩)))
         Sx x : ℝ) ≤
       1148 * ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ) := by
   have hx_fc : x ∈ U_fc fc := hsub_Sx (Finset.mem_insert_self _ _)
