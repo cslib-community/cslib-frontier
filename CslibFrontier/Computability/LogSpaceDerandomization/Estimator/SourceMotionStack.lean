@@ -21770,10 +21770,19 @@ local notation "sharedScoreContext" => (sharedRowContext ∘ Prod.fst ∘ Prod.s
 local notation "sharedScoreSpace" =>
   scoredRowRoot_space (encTallyParams := encTallyParams) (K := K) sharedRowContext sharedRowSpace
 
+private theorem ordinalProbeCharge_le_clock {frame overhead groupFactor lift rate slack clock : ℕ}
+    (hframe : frame ≤ overhead * slack) (hslack : slack ≤ clock) :
+    frame + groupFactor * slack + lift * (rate * clock) ≤
+      (overhead + groupFactor + lift * rate) * clock := by
+  simp only [Nat.add_mul, Nat.mul_assoc]
+  exact Nat.add_le_add_right
+    (Nat.add_le_add (hframe.trans (Nat.mul_le_mul_left overhead hslack))
+      (Nat.mul_le_mul_left groupFactor hslack)) _
+
 /-- Run the scored child guard with native ordinal scans on the same evaluator.
 The underlying arithmetic meaning supplies only the ordinary retention probes.
-Each probe's budget is proportional to the replayed group's slack, and the
-guard's full saved-frame and request charge is linear in the parent clock. -/
+The scan frames are charged to the replayed group's slack. Its retention probes
+use the smaller child clock, so the complete guard fits the parent clock. -/
 theorem scoredTerminalShared_childGuard_calls :
     let sysHere := (sharedTerminal).withRequestTrace
     ∃ A G D B : ℕ, ∀ (a : α) (X : arithmetic.Meaning a),
@@ -21816,7 +21825,7 @@ theorem scoredTerminalShared_childGuard_calls :
       let groupCharge (row : KeptVisitInput) (addr : TerminalFrame.OrdinalRequest) :=
         let group := addr.replay row
         2 * (OrdinalStack.encRequest capacity (.inr (.inl (some addr)))).length +
-          G * group.slack + D * (rate * group.slack)
+          G * group.slack + D * (rate * (row.budget + 1))
       source.1 = .inl (.inr (.inl q)) → routeCallback q .guard = .guard →
       root.ValidEnvironment → root.ValidGroup → root.KindBound rounds depth →
       (sysHere.encFrame (entry, none)).length ≤ W → budget ≤ W →
@@ -21836,7 +21845,7 @@ theorem scoredTerminalShared_childGuard_calls :
             i < descriptorCandidateCount m p.walk capacity N (groups group.budget)
               group.producingGroup) →
           let par := arithmetic.par ((keepProbe i, history), a)
-          X.Legal par ∧ X.need par ≤ rate * group.slack ∧
+          X.Legal par ∧ X.need par ≤ rate * (row.budget + 1) ∧
             X.value par state =
               (.inl (.inr (.inr (i.elim false (scopedKeep group.producingGroup)))), state)) →
       Calls sysHere.body sysHere.encFrame (encMotionState encVertexMemory) a W
@@ -21909,7 +21918,8 @@ theorem scoredTerminalShared_childGuard_calls :
     have slackBound : slack ≤ clock :=
       (dyadicSlack_groups_le row.budget (row.producingGroup - lag)).trans
         (Nat.succ_le_of_lt smaller)
-    have needed : need addr ≤ B * (A + G + D * rate) * slack := by
+    have childBound : row.budget + 1 ≤ clock := Nat.succ_le_of_lt smaller
+    have needed : need addr ≤ B * (A + G + D * rate) * clock := by
       rcases valid with rfl | ⟨c, rfl, valid⟩
       · exact Nat.zero_le _
       · let r : TerminalFrame.OrdinalRequest := ⟨lag, c⟩
@@ -21918,13 +21928,14 @@ theorem scoredTerminalShared_childGuard_calls :
         apply Nat.mul_le_mul_left
         dsimp only [groupCharge]
         rw [TerminalFrame.OrdinalRequest.replay_slack]
-        simp only [Nat.add_mul, Nat.mul_assoc]
-        exact Nat.add_le_add_right (Nat.add_le_add_right lengthBound _) _
+        exact ((ordinalProbeCharge_le_clock (lift := D) (rate := rate) lengthBound
+          (dyadicSlack_groups_le row.budget (row.producingGroup - lag))).trans
+            (Nat.mul_le_mul_left _ childBound))
     change A * slack + need addr ≤ budget
     calc
-      _ ≤ A * slack + B * (A + G + D * rate) * slack := Nat.add_le_add_left needed _
-      _ = (A + B * (A + G + D * rate)) * slack := (Nat.add_mul _ _ _).symm
-      _ ≤ (A + B * (A + G + D * rate)) * clock := Nat.mul_le_mul_left _ slackBound
+      _ ≤ A * clock + B * (A + G + D * rate) * clock :=
+        Nat.add_le_add (Nat.mul_le_mul_left _ slackBound) needed
+      _ = (A + B * (A + G + D * rate)) * clock := (Nat.add_mul _ _ _).symm
       _ ≤ budget := budgetMin
   · intro z addr f owner row lag request next hsite hquery leLag validLag horizon hs hframe hcost
     obtain ⟨rowData, hrow, rowEq⟩ := Context.row_of_query hquery
@@ -21964,7 +21975,7 @@ theorem scoredTerminalShared_childGuard_calls :
       q false caller source waiting a replay callerTag sourceTag ⟨node, _, picked, checked⟩
     obtain ⟨restore, run⟩ := runReply a X hX admit activeGroup
       (caller :: source :: waiting) addr scopedKeep word cursor memory
-      (addr.elim 0 fun r => rate * (r.replay rowData.query).slack) W frameBudget
+      (addr.elim 0 fun _ => rate * (rowData.query.budget + 1)) W frameBudget
       ownerReplay hrow (fun _ => ⟨emptyFit, liveFit⟩)
       (fun r hr => by
         obtain ⟨lagOk, valid⟩ := positive r hr
@@ -21979,7 +21990,7 @@ theorem scoredTerminalShared_childGuard_calls :
         B * addr.elim 0 (fun r =>
           2 * (OrdinalStack.encRequest capacity (.inr (.inl addr))).length +
             G * (r.replay rowData.query).slack +
-              D * addr.elim 0 (fun r => rate * (r.replay rowData.query).slack)) := by
+              D * addr.elim 0 (fun _ => rate * (rowData.query.budget + 1))) := by
       change need addr = _
       dsimp only [need]
       rw [hscope]
@@ -22243,7 +22254,7 @@ theorem scoredTerminalShared_selector_graph_calls :
       let groupCharge (row : KeptVisitInput) (addr : TerminalFrame.OrdinalRequest) :=
         let group := addr.replay row
         2 * (OrdinalStack.encRequest capacity (.inr (.inl (some addr)))).length +
-          G * group.slack + D * (rate * group.slack)
+          G * group.slack + D * (rate * (row.budget + 1))
       sysHere.kind entry = some kind →
       (P.par ((.inr (.inl .idle), waiting), a)).contour.1 = root →
       (sysHere.encFrame (entry, none)).length ≤ W → budget ≤ W →
@@ -22279,7 +22290,7 @@ theorem scoredTerminalShared_selector_graph_calls :
             i < descriptorCandidateCount m p.walk capacity N (groups group.budget)
               group.producingGroup) →
           let par := arithmetic.par ((keepProbe i, history), a)
-          X.Legal par ∧ X.need par ≤ rate * group.slack ∧
+          X.Legal par ∧ X.need par ≤ rate * (row.budget + 1) ∧
             X.value par s = (.inl (.inr (.inr
               (i.elim false (keep (k.selectionContext owner) s.1 group.producingGroup)))), s)) →
       (∀ addr s, X.Inv s → AnswerOk (.inl (.inl (.inr (.inr (.inl (answer addr s).1)))))) →
@@ -22411,10 +22422,12 @@ theorem scoredTerminalShared_selector_graph_calls :
     have slackBound : slack ≤ clock + 1 :=
       (dyadicSlack_groups_le row.budget (row.producingGroup - lag)).trans
         (Nat.succ_le_succ rowBounds.2.2)
-    have enoughHere : overhead + B * (L + G + D * rate) * slack ≤ budget := by
+    have enoughHere : overhead + B * (L + G + D * rate) * (clock + 1) ≤ budget := by
       change 2 * (sharedGraphEnc entry).length + A * slack + _ ≤ budget
+      refine (Nat.add_le_add_right
+        (Nat.add_le_add_left (Nat.mul_le_mul_left A slackBound) _) _).trans ?_
       rw [Nat.add_assoc, ← Nat.add_mul]
-      exact (Nat.add_le_add_left (Nat.mul_le_mul_left _ slackBound) _).trans enough
+      exact enough
     refine ⟨(Nat.le_add_right _ _).trans enoughHere, ?_⟩
     rintro ⟨w, s⟩ ⟨hw, good⟩
     change w = word at hw
@@ -22439,7 +22452,7 @@ theorem scoredTerminalShared_selector_graph_calls :
       | some r =>
         exact (Nat.add_le_add_right (Nat.add_le_add_right
           (Nat.mul_le_mul_left B (Nat.succ_le_succ (Nat.le_max_right ..))) _) _).trans fits
-    let payment := addr.elim 0 fun r => rate * (r.replay row).slack
+    let payment := addr.elim 0 fun _ => rate * (row.budget + 1)
     have recovered' : TerminalFrame.replay p rounds N
         (P.par ((.inr (.inl .idle), waiting), a)).contour.1
         (k.records.map SourceRecord.terminal) = some owner := by
@@ -22471,28 +22484,22 @@ theorem scoredTerminalShared_selector_graph_calls :
     have paid : B * (addr.elim 0 fun r =>
         2 * (OrdinalStack.encRequest capacity (.inr (.inl addr))).length +
           G * (r.replay row).slack + D * payment) ≤
-          B * (L + G + D * rate) * slack := by
+          B * (L + G + D * rate) * (clock + 1) := by
       cases hr : addr with
       | none => exact Nat.zero_le _
       | some r =>
         obtain ⟨lagEq, checked⟩ := valid r hr
         have lagOk : r.lag ≤ row.producingGroup := lagEq ▸ horizon
         have lengthBound := wire rowBounds.1 lagOk checked
-        have rSlack : (r.replay row).slack = slack :=
-          (TerminalFrame.OrdinalRequest.replay_slack r row).trans
-            (congrArg (fun l => Cslib.RowCompression.dyadicSlack (groups row.budget)
-              (row.producingGroup - l)) lagEq)
-        have rateEq : payment = rate * slack := by
-          dsimp only [payment]
-          rw [hr, Option.elim_some, rSlack]
-        rw [Option.elim_some, Nat.mul_assoc]
+        have rateEq : payment = rate * (row.budget + 1) := by
+          simp only [payment, hr, Option.elim_some]
+        rw [Option.elim_some, Nat.mul_assoc, rateEq]
         apply Nat.mul_le_mul_left
-        rw [rSlack, rateEq]
-        rw [rSlack] at lengthBound
-        calc
-          _ ≤ L * slack + G * slack + D * (rate * slack) :=
-            Nat.add_le_add_right (Nat.add_le_add_right lengthBound _) _
-          _ = _ := by ring
+        have hslack : (r.replay row).slack ≤ row.budget + 1 := by
+          rw [TerminalFrame.OrdinalRequest.replay_slack]
+          exact dyadicSlack_groups_le _ _
+        exact (ordinalProbeCharge_le_clock (lift := D) (rate := rate) lengthBound hslack).trans
+          (Nat.mul_le_mul_left _ (Nat.succ_le_succ rowBounds.2.2))
     have enoughChild := paid.trans (Nat.le_sub_of_add_le
       ((Nat.add_comm _ _).le.trans enoughHere))
     change Calls sysHere.body sysHere.encFrame (encMotionState encVertexMemory) a W
@@ -22544,7 +22551,7 @@ theorem scoredTerminalShared_exposure_calls (hθ : 0 ≤ θ) :
       let groupCharge (r : TerminalFrame.OrdinalRequest) :=
         let group := r.replay row
         2 * (OrdinalStack.encRequest capacity (.inr (.inl (some r)))).length +
-          G * group.slack + D * (rate * group.slack)
+          G * group.slack + D * (rate * (row.budget + 1))
       let arithBudget := rate * (row.budget + 1)
       source.1 = .inl (.inr (.inl q)) → routeCallback q .guard = .exposure →
       root.query = some row → guardedSource q = some node →
@@ -22580,7 +22587,7 @@ theorem scoredTerminalShared_exposure_calls (hθ : 0 ≤ θ) :
             i < descriptorCandidateCount m p.walk capacity N (groups group.budget)
               group.producingGroup) →
           let par := arithmetic.par ((keepProbe i, history), a)
-          X.Legal par ∧ X.need par ≤ rate * group.slack ∧
+          X.Legal par ∧ X.need par ≤ rate * (row.budget + 1) ∧
             X.value par state = (.inl (.inr (.inr (i.elim false (keep group.producingGroup)))),
               state)) →
       (∀ (caller : sysHere.Frame) (r : ContributionStack.Route capacity), caller.1 = entry →
@@ -22639,22 +22646,22 @@ theorem scoredTerminalShared_exposure_calls (hθ : 0 ≤ θ) :
     | retention address =>
       obtain ⟨f, _, _, lag, _, valid, frame⟩ := h
       let slack := Cslib.RowCompression.dyadicSlack (groups row.budget) (row.producingGroup - lag)
-      have covered : need (.inr (.inl address)) ≤ B * (A + G + D * rate) * slack := by
+      have hslack : slack ≤ row.budget + 1 := dyadicSlack_groups_le ..
+      have covered : need (.inr (.inl address)) ≤ B * (A + G + D * rate) * (row.budget + 1) := by
         rcases valid with rfl | ⟨i, rfl, _⟩
         · exact Nat.zero_le _
         · change B * groupCharge ⟨lag, i⟩ ≤ _
           rw [Nat.mul_assoc]
           apply Nat.mul_le_mul_left
-          dsimp only [groupCharge, slack]
+          dsimp only [groupCharge]
           rw [TerminalFrame.OrdinalRequest.replay_slack]
-          simp only [Nat.add_mul, Nat.mul_assoc]
-          exact Nat.add_le_add_right (Nat.add_le_add_right (lenBound.trans frame) _) _
+          exact ordinalProbeCharge_le_clock (lift := D) (rate := rate)
+            (lenBound.trans frame) hslack
       change cost + need (.inr (.inl address)) ≤ budget
       calc
-        _ ≤ A * slack + B * (A + G + D * rate) * slack := Nat.add_le_add frame covered
-        _ = (A + B * (A + G + D * rate)) * slack := (Nat.add_mul ..).symm
-        _ ≤ (A + B * (A + G + D * rate)) * (row.budget + 1) :=
-          Nat.mul_le_mul_left _ (dyadicSlack_groups_le ..)
+        _ ≤ A * (row.budget + 1) + B * (A + G + D * rate) * (row.budget + 1) :=
+          Nat.add_le_add (frame.trans (Nat.mul_le_mul_left _ hslack)) covered
+        _ = (A + B * (A + G + D * rate)) * (row.budget + 1) := (Nat.add_mul ..).symm
         _ ≤ _ := (Nat.mul_le_mul_right _ (Nat.le_add_right ..)).trans budgetMin
   · intro z r request next caller bound hframe hcost
     have callerTag : caller.1 = entry := rfl
@@ -22745,7 +22752,7 @@ theorem scoredTerminalShared_exposure_calls (hθ : 0 ≤ θ) :
       change AnswerOk (.inl (.inl (.inr (model request s).1))) at admitted'
       rw [value] at admitted'
       obtain ⟨restore, run⟩ := runReply a X hX admit activeGroup (caller :: source :: waiting)
-        addr keep word cursor memory (addr.elim 0 fun r => rate * (r.replay rowData.query).slack)
+        addr keep word cursor memory (addr.elim 0 fun _ => rate * (rowData.query.budget + 1))
         W frameBudget owner rowDataEq (fun _ => ⟨emptyFit, liveFit⟩)
         (fun r hr => by
           rcases valid with none | ⟨i, eq, valid⟩
@@ -22765,7 +22772,7 @@ theorem scoredTerminalShared_exposure_calls (hθ : 0 ≤ θ) :
       have charge : B * addr.elim 0 (fun r =>
           2 * (OrdinalStack.encRequest capacity (.inr (.inl addr))).length +
             G * (r.replay rowData.query).slack +
-            D * addr.elim 0 (fun r => rate * (r.replay rowData.query).slack)) =
+            D * addr.elim 0 (fun _ => rate * (rowData.query.budget + 1))) =
           need request := by
         cases addr <;> simp only [request, exposureRequest, retainedScoreRoute,
           need, groupCharge, Option.elim_none, Option.elim_some, Nat.mul_zero]
@@ -22846,7 +22853,7 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
       let groupCharge (row : KeptVisitInput) (addr : TerminalFrame.OrdinalRequest) :=
         let group := addr.replay row
         2 * (OrdinalStack.encRequest capacity (.inr (.inl (some addr)))).length +
-          G * group.slack + D * (rate * group.slack)
+          G * group.slack + D * (rate * (row.budget + 1))
       X.Inv (cursor, memory) ∧ B * (frameBudget + 1) + 2 * (encNat word).length + 1 ≤ W ∧
       (∀ req x mem, X.Inv (x, mem) →
         X.Inv ((graphReply req x).2, mem) ∧ AnswerOk (.inr (graphReply req x).1)) ∧
@@ -22909,12 +22916,12 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
                     (sharedReplay (caller :: source :: history))
               addr.lag ≤ row.producingGroup → group.validCandidate m p.walk capacity N = true →
               2 * (OrdinalStack.encRequest capacity request).length + Hc * group.slack +
-                  Ic * (rate * group.slack) + 1 ≤ Ic * (X.W + 1) ∧
+                  Ic * (rate * (row.budget + 1)) + 1 ≤ Ic * (X.W + 1) ∧
               ∀ i : Option ℕ, (i.elim True fun i =>
                   i < descriptorCandidateCount m p.walk capacity N (groups group.budget)
                     group.producingGroup) →
                 let par := arithmetic.par ((keepProbe i, probeHistory), a)
-                X.Legal par ∧ X.need par ≤ rate * group.slack ∧
+                X.Legal par ∧ X.need par ≤ rate * (row.budget + 1) ∧
                   X.value par state =
                     (.inl (.inr (.inr (i.elim false (scopedKeep group.producingGroup)))), state))) ∧
           (∀ (fg : (sharedTrace).Frame) (w x : ℕ) (mem : VertexMemory),
@@ -22957,12 +22964,12 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
                     (sharedReplay (caller :: fg :: history))
               addr.lag ≤ row.producingGroup → group.validCandidate m p.walk capacity N = true →
               2 * (OrdinalStack.encRequest capacity request).length + Re * group.slack +
-                  Se * (rate * group.slack) + 1 ≤ Se * (X.W + 1) ∧
+                  Se * (rate * (row.budget + 1)) + 1 ≤ Se * (X.W + 1) ∧
               ∀ i : Option ℕ, (i.elim True fun i =>
                   i < descriptorCandidateCount m p.walk capacity N (groups group.budget)
                     group.producingGroup) →
                 let par := arithmetic.par ((keepProbe i, probeHistory), a)
-                X.Legal par ∧ X.need par ≤ rate * group.slack ∧
+                X.Legal par ∧ X.need par ≤ rate * (row.budget + 1) ∧
                   X.value par state =
                     (.inl (.inr (.inr (i.elim false (keep root x group.producingGroup)))), state)) ∧
             (∀ (caller : (sharedTrace).Frame) (r : ContributionStack.Route capacity),
@@ -22992,7 +22999,7 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
             i < descriptorCandidateCount m p.walk capacity N (groups group.budget)
               group.producingGroup) →
           let par := arithmetic.par ((keepProbe i, history), a)
-          X.Legal par ∧ X.need par ≤ rate * group.slack ∧
+          X.Legal par ∧ X.need par ≤ rate * (row.budget + 1) ∧
             X.value par s = (.inl (.inr (.inr
               (i.elim false (keep (k.selectionContext owner) s.1 group.producingGroup)))), s))) →
       (∀ cmd waiting cursor memory (child : PairedChild m K)
