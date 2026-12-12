@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Languages.Code.Basic
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.InformationTheory.Coding.PrefixFree
 
+import CslibFrontier.Computability.Languages.SardinasPatterson -- shake: keep
+
 /-!
 # Hierarchy of Variable-Length Word Codes and Online Prefix Decoding
 
@@ -26,8 +28,13 @@ This module develops the classical hierarchy of variable-length code classes fro
         ⊂ infix-free, outfix-free (incomparable)
         ⊂ biprefix (IsBiprefix = IsPrefixFree ∧ IsSuffixFree)
         ⊂ prefix-free (IsPrefixFree), suffix-free (IsSuffixFree)
-        ⊂ uniquely decodable codes (IsUniquelyDecodable)
+        ⊂ uniquely decodable codes (IsUniquelyDecodable)   [requiring `[] ∉ C`]
 ```
+
+Following Mathlib's `IsPrefixFree` convention, the structural classes `IsHypercode` through
+`IsPrefixFree` / `IsSuffixFree` admit `{[]}`, whereas `IsUniquelyDecodable` excludes `[]`; hence
+the final inclusion into `IsUniquelyDecodable` requires `[] ∉ C` (as stated on the corresponding
+theorems).
 
 Every inclusion and every strictness / incomparability separation is formally proved, together
 with reversal duality (`Language.reverse`), prefix-code composition along prefix-free language
@@ -258,38 +265,47 @@ theorem isUniquelyDecodable_of_length_eq {n : ℕ} (hn : 0 < n) (hC : ∀ w ∈ 
     omega
 
 /-- Prefix-code composition: if `C` is prefix-free and `h : Language.Hom α β` maps distinct letters
-to distinct nonempty words forming a prefix-free code, then `h '' C` is prefix-free. -/
+to distinct words forming a prefix-free set, then `h '' C` is prefix-free. -/
 theorem isPrefixFree_image_languageHom {C : Set (List α)} (hC : IsPrefixFree C)
     {h : _root_.Language.Hom α β}
     (hinj : Function.Injective fun a => h [a])
-    (hpf : IsPrefixFree (Set.range fun a => h [a]))
-    (hε : [] ∉ Set.range fun a => h [a]) :
+    (hpf : IsPrefixFree (Set.range fun a => h [a])) :
     IsPrefixFree (h '' C) := by
-  have hpref : ∀ x y : List α, h x <+: h y → x <+: y := by
-    intro x
-    induction x with
-    | nil => intro y _; exact List.nil_prefix
-    | cons a xs ih =>
-      intro y hp
-      cases y with
-      | nil =>
-        rcases hp with ⟨t, ht⟩
-        rw [_root_.Language.Hom.map_cons, _root_.Language.Hom.map_nil, List.append_assoc] at ht
-        have ha : h [a] = [] := (List.append_eq_nil_iff.mp ht).1
-        exact absurd ⟨a, ha⟩ hε
-      | cons b ys =>
-        rcases hp with ⟨t, ht⟩
-        rw [_root_.Language.Hom.map_cons h a xs, _root_.Language.Hom.map_cons h b ys,
-          List.append_assoc] at ht
-        have hab_eq : h [a] = h [b] := by
-          rcases List.append_eq_append_iff.mp ht with ⟨r, hrb, _⟩ | ⟨r, hra, _⟩
-          · exact hpf _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ ⟨r, hrb.symm⟩
-          · exact (hpf _ ⟨b, rfl⟩ _ ⟨a, rfl⟩ ⟨r, hra.symm⟩).symm
-        obtain rfl : a = b := hinj hab_eq
-        have htail : h xs <+: h ys := ⟨t, List.append_cancel_left ht⟩
-        exact List.cons_prefix_cons.mpr ⟨rfl, ih ys htail⟩
-  rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hp
-  exact congrArg h (hC x hx y hy (hpref x y hp))
+  by_cases hε : [] ∈ Set.range fun a => h [a]
+  · have hnil : ∀ x : List α, h x = [] := by
+      have ha : ∀ a : α, h [a] = [] := fun a =>
+        (hpf [] hε (h [a]) ⟨a, rfl⟩ List.nil_prefix).symm
+      intro x
+      induction x with
+      | nil => exact _root_.Language.Hom.map_nil h
+      | cons a xs ih => rw [_root_.Language.Hom.map_cons, ha a, ih, List.nil_append]
+    rintro _ ⟨x, _, rfl⟩ _ ⟨y, _, rfl⟩ _
+    rw [hnil x, hnil y]
+  · have hpref : ∀ x y : List α, h x <+: h y → x <+: y := by
+      intro x
+      induction x with
+      | nil => intro y _; exact List.nil_prefix
+      | cons a xs ih =>
+        intro y hp
+        cases y with
+        | nil =>
+          rcases hp with ⟨t, ht⟩
+          rw [_root_.Language.Hom.map_cons, _root_.Language.Hom.map_nil, List.append_assoc] at ht
+          have ha : h [a] = [] := (List.append_eq_nil_iff.mp ht).1
+          exact absurd ⟨a, ha⟩ hε
+        | cons b ys =>
+          rcases hp with ⟨t, ht⟩
+          rw [_root_.Language.Hom.map_cons h a xs, _root_.Language.Hom.map_cons h b ys,
+            List.append_assoc] at ht
+          have hab_eq : h [a] = h [b] := by
+            rcases List.append_eq_append_iff.mp ht with ⟨r, hrb, _⟩ | ⟨r, hra, _⟩
+            · exact hpf _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ ⟨r, hrb.symm⟩
+            · exact (hpf _ ⟨b, rfl⟩ _ ⟨a, rfl⟩ ⟨r, hra.symm⟩).symm
+          obtain rfl : a = b := hinj hab_eq
+          have htail : h xs <+: h ys := ⟨t, List.append_cancel_left ht⟩
+          exact List.cons_prefix_cons.mpr ⟨rfl, ih ys htail⟩
+    rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hp
+    exact congrArg h (hC x hx y hy (hpref x y hp))
 
 end CodeClasses
 
@@ -445,84 +461,17 @@ nor suffix-free (`{[0,1], [0,1,1], [0,0,1,1]}`). -/
 theorem exists_isUniquelyDecodable_not_isPrefixFree_not_isSuffixFree :
     ∃ C : Set (List Bool),
       IsUniquelyDecodable C ∧ ¬ IsPrefixFree C ∧ ¬ IsSuffixFree C := by
-  let C : Set (List Bool) := {[false, true], [false, true, true], [false, false, true, true]}
-  have hhead : ∀ L : List (List Bool), (∀ w ∈ L, w ∈ C) →
-      ∀ b t, L.flatten = b :: t → b = false := by
-    intro L hL b t hflat
-    cases L with
-    | nil => simp at hflat
-    | cons w ws =>
-      rcases hL w List.mem_cons_self with rfl | rfl | rfl
-      · exact (List.cons.inj hflat).1.symm
-      · exact (List.cons.inj hflat).1.symm
-      · exact (List.cons.inj hflat).1.symm
-  refine ⟨C, ?_, ?_, ?_⟩
-  · intro L₁ L₂ h₁ h₂ hflat
-    induction L₁ generalizing L₂ with
-    | nil =>
-      cases L₂ with
-      | nil => rfl
-      | cons w ws =>
-        rcases h₂ w List.mem_cons_self with rfl | rfl | rfl <;> simp at hflat
-    | cons c₁ R₁ ih =>
-      cases L₂ with
-      | nil =>
-        rcases h₁ c₁ List.mem_cons_self with rfl | rfl | rfl <;> simp at hflat
-      | cons c₂ R₂ =>
-        have hc : c₁ = c₂ := by
-          rcases h₁ c₁ List.mem_cons_self with rfl | rfl | rfl <;>
-          rcases h₂ c₂ List.mem_cons_self with rfl | rfl | rfl
-          · rfl
-          · exfalso
-            simp only [List.flatten_cons, List.cons_append, List.nil_append,
-              List.cons.injEq, true_and] at hflat
-            exact absurd (hhead R₁ (fun w hw => h₁ w (List.mem_cons_of_mem _ hw)) true _ hflat)
-              (by decide)
-          · simp at hflat
-          · exfalso
-            simp only [List.flatten_cons, List.cons_append, List.nil_append,
-              List.cons.injEq, true_and] at hflat
-            exact absurd (hhead R₂ (fun w hw => h₂ w (List.mem_cons_of_mem _ hw)) true _ hflat.symm)
-              (by decide)
-          · rfl
-          · simp at hflat
-          · simp at hflat
-          · simp at hflat
-          · rfl
-        subst hc
-        congr 1
-        have htail : R₁.flatten = R₂.flatten := by
-          simp only [List.flatten_cons] at hflat
-          exact List.append_cancel_left hflat
-        exact ih R₂ (fun w hw => h₁ w (List.mem_cons_of_mem _ hw))
-          (fun w hw => h₂ w (List.mem_cons_of_mem _ hw)) htail
-  · intro hpf
-    exact absurd (hpf [false, true] (by simp [C]) [false, true, true] (by simp [C])
-      ⟨[true], rfl⟩) (by decide)
-  · intro hsf
-    exact absurd (hsf [false, true, true] (by simp [C]) [false, false, true, true] (by simp [C])
-      ⟨[false], rfl⟩) (by decide)
+  refine ⟨(({[false, true], [false, true, true], [false, false, true, true]} :
+      Finset (List Bool)) : Set (List Bool)), by decide, by decide, fun hsf => ?_⟩
+  exact absurd (hsf [false, true, true] (by decide) [false, false, true, true] (by decide)
+    ⟨[false], rfl⟩) (by decide)
 
 /-- Boundary witness: a finite set of nonempty binary words that fails unique decodability
 (`{[0], [0,1], [1,0]}`, where `0 · 10 = 01 · 0`). -/
 theorem exists_not_isUniquelyDecodable_of_nil_notMem :
-    ∃ C : Set (List Bool), [] ∉ C ∧ ¬ IsUniquelyDecodable C := by
-  refine ⟨{[false], [false, true], [true, false]}, by decide, fun hud => ?_⟩
-  have heq : [[false], [true, false]] = [[false, true], [false]] :=
-    hud [[false], [true, false]] [[false, true], [false]]
-      (by
-        intro w hw
-        rcases List.mem_cons.mp hw with rfl | hw'
-        · simp
-        · rw [List.mem_singleton.mp hw']
-          simp)
-      (by
-        intro w hw
-        rcases List.mem_cons.mp hw with rfl | hw'
-        · simp
-        · rw [List.mem_singleton.mp hw']
-          simp) rfl
-  exact absurd heq (by decide)
+    ∃ C : Set (List Bool), [] ∉ C ∧ ¬ IsUniquelyDecodable C :=
+  ⟨(({[false], [false, true], [true, false]} : Finset (List Bool)) : Set (List Bool)),
+    by decide, by decide⟩
 
 end StrictSeparations
 
@@ -695,18 +644,24 @@ theorem prefixDecode_eq_some_iff {S : Finset (List α)}
     prefixDecode S w = some L ↔ (∀ c ∈ L, c ∈ S) ∧ L.flatten = w :=
   ⟨prefixDecode_sound, fun ⟨hL, hflat⟩ => hflat ▸ prefixDecode_flatten hpf hε hL⟩
 
-/-- Decidable membership in `submonoidOfLanguage S` (equivalently `S∗`) for a finite prefix code
-`S` (`[] ∉ S`) via `prefixDecode`. -/
+/-- Decidable membership in `submonoidOfLanguage S` (equivalently `S∗`) for any finite prefix-free
+set `S` via `prefixDecode`. -/
 theorem mem_submonoidOfLanguage_iff_prefixDecode_isSome {S : Finset (List α)}
-    (hpf : IsPrefixFree (S : Set (List α))) (hε : [] ∉ S) (w : List α) :
+    (hpf : IsPrefixFree (S : Set (List α))) (w : List α) :
     FreeMonoid.ofList w ∈ submonoidOfLanguage (S : Set (List α)) ↔
       (prefixDecode S w).isSome = true := by
   rw [mem_submonoidOfLanguage_iff, Option.isSome_iff_exists]
   constructor
   · rintro ⟨L, hL, hLS⟩
-    exact ⟨L, (prefixDecode_eq_some_iff hpf hε).mpr ⟨hLS, hL.symm⟩⟩
+    by_cases hε : [] ∈ S
+    · have hnil : L.flatten = [] :=
+        List.flatten_eq_nil_iff.mpr fun c hc => (hpf [] hε c (hLS c hc) List.nil_prefix).symm
+      rw [FreeMonoid.toList_ofList] at hL
+      rw [hL, hnil]
+      exact ⟨[], prefixDecode_nil S⟩
+    · exact ⟨L, (prefixDecode_eq_some_iff hpf hε).mpr ⟨hLS, hL.symm⟩⟩
   · rintro ⟨L, hdec⟩
-    rcases (prefixDecode_eq_some_iff hpf hε).mp hdec with ⟨hLS, hflat⟩
+    rcases prefixDecode_sound hdec with ⟨hLS, hflat⟩
     exact ⟨L, hflat.symm, hLS⟩
 
 /-! ### Checked computable evaluation witnesses -/

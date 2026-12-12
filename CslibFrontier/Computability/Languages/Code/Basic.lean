@@ -10,7 +10,6 @@ module
 public import Cslib.Computability.Languages.LanguageHom
 public import CslibFrontier.Init
 public import Mathlib.Algebra.FreeMonoid.Basic
-public import Mathlib.Algebra.Group.Submonoid.Basic
 public import Mathlib.Algebra.Group.Submonoid.Operations
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
 

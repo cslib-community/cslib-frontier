@@ -41,8 +41,8 @@ general $D$-ary variable-length code theory of [JurgensenKonstantinidis1997], [B
    (`exists_isPrefixFree_iff_kraft_le_one`), and by an injective uniquely decodable code if and
    only if $\forall a \in s, 0 < \ell(a)$ and $\sum_{a \in s} D^{-\ell(a)} \le 1$
    (`exists_isUniquelyDecodable_iff_kraft_le_one`). In particular, every finite uniquely decodable
-   code has a length-preserving bijection to a finite prefix-free uniquely decodable code
-   (`exists_isPrefixFree_with_same_lengths_of_isUniquelyDecodable`).
+   code over an arbitrary alphabet has a length-preserving bijection to a finite prefix-free
+   uniquely decodable code (`exists_isPrefixFree_with_same_lengths_of_isUniquelyDecodable`).
 3. **Maximal codes, completeness, and Schützenberger's theorem**:
    - Every maximal code over any alphabet is complete (every word occurs as a contiguous factor of
      `C∗`), proved via unbordered word extensions for nontrivial alphabets and direct factor
@@ -78,8 +78,10 @@ general $D$-ary variable-length code theory of [JurgensenKonstantinidis1997], [B
   code-preserving insertion of uncompletable unbordered words.
 * `Cslib.Language.isCompleteLanguage_of_isMaximalCode`: every maximal code is complete.
 * `Cslib.Language.sum_submonoidOfLanguage_le_inv_one_sub`,
-  `Cslib.Language.factor_of_submonoid_decomp`: Kraft weight bound on `S∗` when the Kraft sum is
-  `< 1` and suffix–star–prefix factor decomposition of long factors of `S∗`.
+  `Cslib.Language.factor_of_submonoid_decomp`,
+  `Cslib.Language.one_le_kraft_of_isCompleteLanguage`: Kraft weight bound on `S∗` when the Kraft
+  sum is `< 1`, suffix–star–prefix factor decomposition of long factors of `S∗`, and Kraft sum
+  lower bound `≥ 1` for arbitrary complete finite languages.
 * `Cslib.Language.isMaximalCode_iff_isCompleteLanguage`,
   `Cslib.Language.isMaximalCode_iff_kraft_eq_one`: Schützenberger's characterization of finite
   maximal codes.
@@ -186,10 +188,7 @@ private theorem card_filter_prefix_wordsOfLen [Fintype α] [DecidableEq α]
       omega
   rw [heq, Finset.card_image_of_injective _ (List.append_right_injective w), card_wordsOfLen]
 
-/-- Counting lemma for prefix-free word allocation: if `S` is a finite set of words of length at
-most `L` with `∑ w ∈ S, |α| ^ (L - |w|) < |α| ^ L`, then some word of length `L` has no prefix in
-`S`. -/
-theorem exists_word_length_no_prefix_of_sum_lt [Fintype α] {S : Finset (List α)} {L : ℕ}
+private theorem exists_word_length_no_prefix_of_sum_lt [Fintype α] {S : Finset (List α)} {L : ℕ}
     (hL : ∀ w ∈ S, w.length ≤ L)
     (hlt : (∑ w ∈ S, Fintype.card α ^ (L - w.length)) < Fintype.card α ^ L) :
     ∃ u : List α, u.length = L ∧ ∀ w ∈ S, ¬ w <+: u := by
@@ -349,25 +348,69 @@ theorem exists_isUniquelyDecodable_iff_kraft_le_one {ι : Type*} [Fintype α] [N
     exact ⟨code, hinj, hpf.isUniquelyDecodable hε, hlen⟩
 
 /-- **McMillan's Length-Preserving Prefix Reduction** [McMillan1956; JurgensenKonstantinidis1997]:
-for every finite uniquely decodable code `S` over a finite nonempty alphabet `α`, there exists an
+for every finite uniquely decodable code `S` over an arbitrary alphabet `α`, there exists an
 injective length-preserving re-encoding `code : List α → List α` on `S` whose image is a
 prefix-free uniquely decodable code. -/
-theorem exists_isPrefixFree_with_same_lengths_of_isUniquelyDecodable [Finite α] [Nonempty α]
+theorem exists_isPrefixFree_with_same_lengths_of_isUniquelyDecodable
     {S : Finset (List α)} (hud : IsUniquelyDecodable (S : Set (List α))) :
     ∃ code : List α → List α,
       Set.InjOn code (S : Set (List α)) ∧
       IsPrefixFree (code '' (S : Set (List α))) ∧
       IsUniquelyDecodable (code '' (S : Set (List α))) ∧
       ∀ w ∈ S, (code w).length = w.length := by
-  have := Fintype.ofFinite α
-  have hkraft : (∑ w ∈ S, (1 / (Fintype.card α : ℝ)) ^ w.length) ≤ 1 :=
-    hud.finsetSum_one_div_card_pow_length_le_one
-  obtain ⟨code, hinj, hpf, hlen⟩ := (exists_isPrefixFree_iff_kraft_le_one S List.length).mpr hkraft
+  classical
+  rcases S.eq_empty_or_nonempty with rfl | ⟨w₀, hw₀⟩
+  · exact ⟨id, by simp, fun _ hx => by simp at hx, by simpa using IsUniquelyDecodable.empty,
+      by simp⟩
+  let used : Finset α := S.biUnion List.toFinset
+  obtain ⟨a₀, ha₀⟩ :=
+    List.exists_mem_of_ne_nil w₀ fun hnil => hud.epsilon_notMem (hnil ▸ hw₀)
+  let d₀ : used := ⟨a₀, Finset.mem_biUnion.mpr ⟨w₀, hw₀, List.mem_toFinset.mpr ha₀⟩⟩
+  have : Nonempty used := ⟨d₀⟩
+  let toUsed : List α → List used :=
+    List.map fun a => if h : a ∈ used then ⟨a, h⟩ else d₀
+  have hmap_mem : ∀ w ∈ S, (toUsed w).map Subtype.val = w := fun w hw => by
+    rw [List.map_map]
+    refine (List.map_congr_left fun a ha => ?_).trans (List.map_id w)
+    have hau : a ∈ used := Finset.mem_biUnion.mpr ⟨w, hw, List.mem_toFinset.mpr ha⟩
+    simp [hau]
+  have hinj_toUsed : Set.InjOn toUsed (S : Set (List α)) := fun x hx y hy h => by
+    rw [← hmap_mem x hx, ← hmap_mem y hy, h]
+  have hemb_inj : Function.Injective (List.map (Subtype.val : used → α)) :=
+    List.map_injective_iff.mpr Subtype.val_injective
+  have hud' : IsUniquelyDecodable ((S.image toUsed : Finset (List used)) : Set (List used)) := by
+    intro L₁ L₂ h₁ h₂ hflat
+    have hmemS : ∀ {L : List (List used)}, (∀ u ∈ L, u ∈ S.image toUsed) →
+        ∀ w ∈ L.map (List.map Subtype.val), w ∈ (S : Set (List α)) := by
+      intro L hL w hw
+      rcases List.mem_map.mp hw with ⟨u, huL, rfl⟩
+      rcases Finset.mem_image.mp (hL u huL) with ⟨v, hvS, rfl⟩
+      simpa [hmap_mem v hvS] using hvS
+    exact List.map_injective_iff.mpr hemb_inj <| hud _ _ (hmemS h₁) (hmemS h₂) <| by
+      rw [← List.map_flatten, hflat, List.map_flatten]
+  have hkraft : (∑ w ∈ S, (1 / (Fintype.card used : ℝ)) ^ w.length) ≤ 1 := by
+    have hle := hud'.finsetSum_one_div_card_pow_length_le_one
+    rw [Finset.sum_image hinj_toUsed] at hle
+    simpa [toUsed] using hle
+  obtain ⟨code₀, hinj₀, hpf₀, hlen₀⟩ :=
+    (exists_isPrefixFree_iff_kraft_le_one (α := used) S List.length).mpr hkraft
+  let code : List α → List α := fun w => (code₀ w).map Subtype.val
+  have hpf : IsPrefixFree (code '' (S : Set (List α))) := by
+    rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hp
+    have hp₀ : code₀ x <+: code₀ y := by
+      rcases hp with ⟨t, ht⟩
+      change (code₀ x).map Subtype.val ++ t = (code₀ y).map Subtype.val at ht
+      have htake : (code₀ y).take (code₀ x).length = code₀ x := hemb_inj <| by
+        rw [List.map_take, ← ht, ← List.length_map (f := Subtype.val), List.take_left]
+      exact htake ▸ List.take_prefix _ _
+    exact congrArg (List.map Subtype.val) (hpf₀ _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hp₀)
+  have hlen : ∀ w ∈ S, (code w).length = w.length := fun w hw =>
+    (List.length_map _).trans (hlen₀ w hw)
   have hε : [] ∉ code '' (S : Set (List α)) := by
     rintro ⟨w, hw, hnil⟩
     have hw0 : w.length = 0 := by simpa [hnil] using (hlen w hw).symm
     exact hud.epsilon_notMem (List.eq_nil_of_length_eq_zero hw0 ▸ hw)
-  exact ⟨code, hinj, hpf, hpf.isUniquelyDecodable hε, hlen⟩
+  exact ⟨code, fun x hx y hy h => hinj₀ hx hy (hemb_inj h), hpf, hpf.isUniquelyDecodable hε, hlen⟩
 
 end PrefixCountingAndKraft
 
@@ -391,8 +434,7 @@ contiguous factor of some word in `submonoidOfLanguage C` (equivalently `C∗`)
 @[expose] def IsCompleteLanguage (C : Set (List α)) : Prop :=
   ∀ z : List α, ∃ y : List α, FreeMonoid.ofList y ∈ submonoidOfLanguage C ∧ z <:+: y
 
-/-- Every finite uniquely decodable code whose Kraft sum equals `1` is a maximal code. -/
-theorem isMaximalCode_of_kraft_eq_one [Fintype α] [Nonempty α] {S : Finset (List α)}
+private theorem isMaximalCode_of_kraft_eq_one [Fintype α] [Nonempty α] {S : Finset (List α)}
     (hud : IsUniquelyDecodable (S : Set (List α)))
     (hkraft : ∑ w ∈ S, (1 / (Fintype.card α : ℝ)) ^ w.length = 1) :
     IsMaximalCode (S : Set (List α)) := by
@@ -624,12 +666,12 @@ private theorem prefix_flatten_eq_append {S : Set (List α)} :
         rw [FreeMonoid.ofList_append]
         exact Submonoid.mul_mem _ (ofList_mem_submonoidOfLanguage (hL c List.mem_cons_self)) hxM
 
-/-- Any contiguous factor `z` of a word in `submonoidOfLanguage S` longer than the maximum word
-length of `S` decomposes as `s ++ x ++ t` with `s` a suffix of a word in `S` (or `[]`),
+/-- Any contiguous factor `z` of a word in `submonoidOfLanguage S` of length at least the maximum
+word length of `S` decomposes as `s ++ x ++ t` with `s` a suffix of a word in `S` (or `[]`),
 `x ∈ submonoidOfLanguage S`, and `t` a prefix of a word in `S` (or `[]`). -/
 theorem factor_of_submonoid_decomp {S : Finset (List α)} {z y : List α}
     (hy : FreeMonoid.ofList y ∈ submonoidOfLanguage (S : Set (List α)))
-    (hinf : z <:+: y) (hlen : S.sup List.length < z.length) :
+    (hinf : z <:+: y) (hlen : S.sup List.length ≤ z.length) :
     ∃ s x t : List α,
       (s = [] ∨ ∃ c ∈ S, s <:+ c) ∧
       FreeMonoid.ofList x ∈ submonoidOfLanguage (S : Set (List α)) ∧
@@ -642,9 +684,11 @@ theorem factor_of_submonoid_decomp {S : Finset (List α)} {z y : List α}
   clear hLflat huv hy
   induction L generalizing u with
   | nil =>
-    have := congrArg List.length huv'
-    simp only [List.flatten_nil, List.length_append, List.length_nil] at this
-    omega
+    have hz : z = [] := by
+      have := congrArg List.length huv'
+      simp only [List.flatten_nil, List.length_append, List.length_nil] at this
+      exact List.eq_nil_of_length_eq_zero (by omega)
+    exact ⟨[], [], [], Or.inl rfl, Submonoid.one_mem _, Or.inl rfl, by simp [hz]⟩
   | cons c cs ih =>
     simp only [List.flatten_cons] at huv'
     rw [List.append_assoc] at huv'
@@ -669,9 +713,12 @@ theorem factor_of_submonoid_decomp {S : Finset (List α)} {z y : List α}
           simp only [List.length_append] at this
           omega
         rcases List.append_eq_append_iff.mp hzv with ⟨r, hseq, _⟩ | ⟨z', hzeq, hz'v⟩
-        · have := congrArg List.length hseq
-          simp only [List.length_append] at this
-          omega
+        · have hr : r = [] := by
+            have := congrArg List.length hseq
+            simp only [List.length_append] at this
+            exact List.eq_nil_of_length_eq_zero (by omega)
+          exact ⟨s, [], [], Or.inr ⟨c, hLS c List.mem_cons_self, ⟨u, hceq.symm⟩⟩,
+            Submonoid.one_mem _, Or.inl rfl, by simpa [hr] using hseq.symm⟩
         · obtain ⟨x, t, hxM, ht, rfl⟩ := prefix_flatten_eq_append cs
             (fun d hd => hLS d (List.mem_cons_of_mem c hd)) z' v hz'v.symm
           refine ⟨s, x, t, Or.inr ⟨c, hLS c List.mem_cons_self, ⟨u, hceq.symm⟩⟩, hxM, ht, ?_⟩
