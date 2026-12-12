@@ -184,47 +184,81 @@ example (M : MACScheme) :
     fun_prop
   exact ⟨hE, M.isPPTOn_blockwiseSign hE, M.computableInPolyTime_blockwiseVerify hE⟩
 
-/-- External `module` checks exercising `@[expose]` blockwise codecs, `blockwiseVerify`, and the
-public `blockwiseSigningOracle` / `BlockwiseMACForger.toAdversary` bridging lemmas. -/
+/-! ### External `module` checks for `@[expose]` blockwise MAC API -/
+
+open Probability Turing.MultiTapeTM in
+private noncomputable def idMAC : MACScheme :=
+  { msgLen := fun _ => 12
+    msgLen_polyTime := by realize_ppt
+    keyGen := fun _ => pure []
+    sign := fun _ m => pure m
+    verify := fun _ m t => decide (t = m)
+    keyGen_ppt := by realize_ppt
+    sign_ppt := by realize_ppt
+    verify_polyTime := by realize_ppt
+    verify_sign := fun _ _ _ _ _ t ht => by
+      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at ht
+      simp [ht] }
+
+open Probability Turing.MultiTapeTM in
+/-- Unfolding checks across the `module` boundary for `@[expose]` `tagDecoder`, `freshBlockPair`,
+`authenticatedInputs`, `blockwiseSimulator`, `blockwiseReduction`, `blockwiseWordSigningOracle`,
+and `BlockwiseMACForger.toAdversary`. -/
 example :
     tagDecoder.decode (encTag (ident, [zeros, ones])) = (ident, [zeros, ones]) ∧
     freshBlockPair fullEncoder 12 [(zeros ++ ones, (ident, [zeros, ones]))]
       (zeros ++ ones) (ident, [zeros, ones]) = ([], []) ∧
     freshBlockPair fullEncoder 12 [(zeros ++ ones, (ident, [zeros, ones]))]
       (ones ++ zeros) (ident, [ones, zeros]) =
-        (fullEncoder 3 12 ident 6 1 ones, ones) :=
-  ⟨tagDecoder.decode_enc _, by decide, by decide⟩
+        (fullEncoder 3 12 ident 6 1 ones, ones) := by
+  refine ⟨?_, by decide, by decide⟩
+  simp only [tagDecoder, encTag, encProd, Decoder.pair, Decoder.list, Decoder.bits,
+    Function.Embedding.coeFn_mk, undelimit_delimit_append, dropDelimited_delimit_append,
+    frames_encList, List.map_id, id_eq, List.map_cons, List.map_nil, encBits_apply]
 
 open Probability Turing.MultiTapeTM in
-/-- Positive and negative `blockwiseVerify` witnesses on a constant-key identity MAC at `L = 12`
-together with an `eval_blockwiseSigningOracle` support witness. -/
+/-- Cross-`module` unfolding of `BlockwiseMACForger.toAdversary`, `blockwiseWordSigningOracle`,
+`blockwiseSimulator`, and `blockwiseReduction`. -/
+example (F : BlockwiseMACForger) (n : ℕ) (sk m : List Bool) (log : List (List Bool × Tag)) :
+    (F.toAdversary n = ProbOracleComp.simulate
+        (fun request : Unit × List Bool => do
+          let tag ← ProbOracleComp.query (spec := fun _ : List Bool => Tag) request.2
+          return encTag tag)
+        (F n [])) ∧
+    (idMAC.blockwiseWordSigningOracle fullEncoder n sk ((), m) log = do
+      let tag ← idMAC.blockwiseSign fullEncoder n sk m
+      return (encTag tag, (m, tag) :: log)) ∧
+    (idMAC.blockwiseSimulator fullEncoder n m log = do
+      let r ← ProbOracleComp.sample (BitString.sampleList (fieldWidth (idMAC.msgLen n)))
+      let tags ← (blockInputs fullEncoder (idMAC.msgLen n) r m).mapM fun x =>
+        (ProbOracleComp.query ((), x) : FunctionOracleComp Unit (List Bool))
+      return ((r, tags), (m, (r, tags)) :: log)) ∧
+    (idMAC.blockwiseReduction fullEncoder F.toAdversary n [] = do
+      let ((msg, tag), log') ← (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (idMAC.blockwiseSimulator fullEncoder n)) (F.toAdversary n)).run []
+      return freshBlockPair fullEncoder (idMAC.msgLen n) log' msg tag) :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+open Probability in
+/-- Positive and negative `blockwiseVerify` witnesses on `idMAC` at `L = 12` together with an
+`eval_blockwiseSigningOracle` support witness. -/
 example :
     let tag1 : Tag := (ident, blockInputs fullEncoder 12 ident (zeros ++ ones))
     let badTag : Tag := (ident, [zeros])
-    let idMAC : MACScheme :=
-      { msgLen := fun _ => 12
-        msgLen_polyTime := by realize_ppt
-        keyGen := fun _ => pure []
-        sign := fun _ m => pure m
-        verify := fun _ m t => decide (t = m)
-        keyGen_ppt := by realize_ppt
-        sign_ppt := by realize_ppt
-        verify_polyTime := by realize_ppt
-        verify_sign := fun _ _ _ _ _ t ht => by
-          rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at ht
-          simp [ht] }
     idMAC.blockwiseVerify fullEncoder 0 [] (zeros ++ ones) tag1 = true ∧
     idMAC.blockwiseVerify fullEncoder 0 [] (zeros ++ ones) badTag = false ∧
     idMAC.blockwiseVerify fullEncoder 0 [] [] (ident, []) = false ∧
     ((tag1, [(zeros ++ ones, tag1)]) ∈
       (ProbComp.eval
         (idMAC.blockwiseSigningOracle fullEncoder 0 [] (zeros ++ ones) [])).support) := by
-  intro tag1 badTag idMAC
+  intro tag1 badTag
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine idMAC.blockwiseVerify_of_forall₂ fullEncoder (by decide) (by decide) ?_
+    dsimp only [tag1, idMAC]
     rw [List.forall₂_same]
     intro x _
-    simp [idMAC]
+    simp
   · decide
   · decide
   · rw [idMAC.eval_blockwiseSigningOracle]
@@ -234,60 +268,52 @@ example :
     rw [List.mapM_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff]
     simp
 
-open Probability Turing.MultiTapeTM in
+open Probability in
 /-- Concrete 1-query non-forging adversary fails `blockwiseGame` and `blockwiseRepeatGame`
-on the constant-key identity MAC, exercising `@[expose]` unfolding and `eval_blockwiseGame` /
-`eval_blockwiseRepeatGame`. -/
+on `idMAC`, exercising `eval_blockwiseGame` and `eval_blockwiseRepeatGame`. -/
 example :
-    let idMAC : MACScheme :=
-      { msgLen := fun _ => 12
-        msgLen_polyTime := by realize_ppt
-        keyGen := fun _ => pure []
-        sign := fun _ m => pure m
-        verify := fun _ m t => decide (t = m)
-        keyGen_ppt := by realize_ppt
-        sign_ppt := by realize_ppt
-        verify_polyTime := by realize_ppt
-        verify_sign := fun _ _ _ _ _ t ht => by
-          rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at ht
-          simp [ht] }
     let singleQueryAdv : BlockwiseMACAdversary := fun _ => do
       let tag ← ProbOracleComp.query (spec := fun _ : List Bool => Tag) (zeros ++ ones)
       return (zeros ++ ones, tag)
     ProbComp.eval (idMAC.blockwiseGame fullEncoder singleQueryAdv 0) true = 0 ∧
       ProbComp.eval (idMAC.blockwiseRepeatGame fullEncoder singleQueryAdv 0) true = 0 := by
-  intro idMAC singleQueryAdv
-  constructor
+  intro singleQueryAdv
+  have hsupp : ∀ sk out,
+      out ∈ (idMAC.blockwiseRun fullEncoder singleQueryAdv 0 sk).support →
+      ∃ r tags, out = ((zeros ++ ones, (r, tags)), [(zeros ++ ones, (r, tags))]) := by
+    intro sk out hout
+    simp only [MACScheme.blockwiseRun, singleQueryAdv, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      idMAC.eval_blockwiseSigningOracle, PMF.bind_bind, PMF.pure_bind,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hout
+    rcases hout with ⟨r, _, tags, _, rfl⟩
+    exact ⟨r, tags, rfl⟩
+  have hzero : ∀ (f : List Bool → (List Bool × Tag) × List (List Bool × Tag) → PMF Bool),
+      (∀ sk r tags,
+        f sk ((zeros ++ ones, (r, tags)), [(zeros ++ ones, (r, tags))]) = PMF.pure false) →
+      ((ProbComp.eval (idMAC.keyGen 0)).bind fun sk =>
+        (idMAC.blockwiseRun fullEncoder singleQueryAdv 0 sk).bind (f sk)) true = 0 := by
+    intro f hf
+    simp only [PMF.bind_apply, tsum_eq_zero_iff, mul_eq_zero]
+    intro sk
+    by_cases hsk : sk ∈ (ProbComp.eval (idMAC.keyGen 0)).support
+    · right
+      rintro ⟨⟨msg, tag⟩, log⟩
+      by_cases hout :
+          ((msg, tag), log) ∈ (idMAC.blockwiseRun fullEncoder singleQueryAdv 0 sk).support
+      · obtain ⟨r, tags, heq⟩ := hsupp sk _ hout
+        right
+        rw [heq, hf sk r tags, PMF.pure_apply]
+        simp
+      · left; exact (PMF.apply_eq_zero_iff _ _).mpr hout
+    · left; exact (PMF.apply_eq_zero_iff _ _).mpr hsk
+  refine ⟨?_, ?_⟩
   · rw [idMAC.eval_blockwiseGame]
-    simp only [PMF.bind_apply, tsum_eq_zero_iff, mul_eq_zero]
-    intro sk
-    right
-    intro out
-    by_cases hout : out ∈ (idMAC.blockwiseRun fullEncoder singleQueryAdv 0 sk).support
-    · right
-      simp only [MACScheme.blockwiseRun, singleQueryAdv, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        idMAC.eval_blockwiseSigningOracle, PMF.bind_bind, PMF.pure_bind,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hout
-      rcases hout with ⟨_, _, _, _, rfl⟩
-      simp [PMF.pure_apply]
-    · left
-      exact (PMF.apply_eq_zero_iff _ _).mpr hout
+    refine hzero _ fun sk r tags => ?_
+    simp
   · rw [idMAC.eval_blockwiseRepeatGame]
-    simp only [PMF.bind_apply, tsum_eq_zero_iff, mul_eq_zero]
-    intro sk
-    right
-    intro out
-    by_cases hout : out ∈ (idMAC.blockwiseRun fullEncoder singleQueryAdv 0 sk).support
-    · right
-      simp only [MACScheme.blockwiseRun, singleQueryAdv, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        idMAC.eval_blockwiseSigningOracle, PMF.bind_bind, PMF.pure_bind,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hout
-      rcases hout with ⟨_, _, _, _, rfl⟩
-      simp [PMF.pure_apply]
-    · left
-      exact (PMF.apply_eq_zero_iff _ _).mpr hout
+    refine hzero _ fun sk r tags => ?_
+    simp
 
 end Cslib.Crypto.VariableLengthMACTests
 
