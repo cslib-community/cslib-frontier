@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
