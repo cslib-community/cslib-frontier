@@ -9,18 +9,20 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Equality
 public import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
-public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
+public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
+import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # Native generation of selected-key comparisons
 
 The equality test and strict lexicographic comparison each extend a suffix formula by six gates
 per coordinate. A reverse scan builds their actual circuit codes at polynomial cost.
+Only the key length is needed in unary. The total input width is supplied in binary.
 
 ## References
 
@@ -112,26 +114,29 @@ private theorem raw_uniform {α : Type} {enc : α ↪ List Bool} {n : α → ℕ
     (hs : ComputableInPolyTime s enc encCode) (hp : ComputableInPolyTime p enc pairEnc) :
     ComputableInPolyTime (fun x => raw e (n x) (p x) (s x)) enc encCode := by
   have nd (op : Op) (xs : α → List Code) (h : ComputableInPolyTime xs enc (encList encCode)) :
-      ComputableInPolyTime (fun x => node (n x) op (xs x)) enc encCode :=
-    Circuit.computableInPolyTime_compCode hn (const _)
-      (Circuit.computableInPolyTime_appendCodes hn h)
-  have a := (const (encOut := encList encGate) []).prod
-    (((fst encNat encNat).comp hp).cons' (const []))
-  have b := (const (encOut := encList encGate) []).prod
-    (((snd encNat encNat).comp hp).cons' (const []))
-  have nt {f : α → Code} (hf : ComputableInPolyTime f enc encCode) :=
-    nd .not _ (hf.cons' (const []))
-  have an {f g : α → Code} (hf : ComputableInPolyTime f enc encCode)
-      (hg : ComputableInPolyTime g enc encCode) := nd .and _ (hf.cons' (hg.cons' (const [])))
-  have or {f g : α → Code} (hf : ComputableInPolyTime f enc encCode)
-      (hg : ComputableInPolyTime g enc encCode) := nd .or _ (hf.cons' (hg.cons' (const [])))
-  cases e
-  · exact or (an (nt a) b) (an (or (nt a) b) hs)
-  · exact an (or (an a b) (an (nt a) (nt b))) hs
+      ComputableInPolyTime (fun x => node (n x) op (xs x)) enc encCode := by
+    polytime [node]
+  have a : ComputableInPolyTime (fun x => ([], [(p x).1])) enc encCode := by
+    polytime
+  have b : ComputableInPolyTime (fun x => ([], [(p x).2])) enc encCode := by
+    polytime
+  cases e <;> simp only [raw, Bool.false_eq_true, ite_false, ite_true] <;> polytime
+
+private theorem length_code_of_gate_bound {n g : ℕ} (c : Circuit signature n 1)
+    (hg : c.size ≤ g) :
+    (encCode c.code).length ≤ 2 * g * (23 + 8 * (n + g).size) + 1 + (2 * (n + g).size + 1) := by
+  have hw (w : Wire n c.size) : (encNat w.toNat).length ≤ (n + g).size :=
+    length_encNat_le_of_lt_two_pow (w.toNat_lt.trans_le
+      ((Nat.add_le_add_left hg n).trans (Nat.lt_size_self _).le))
+  have hgate := length_encList_encGate_le c hw
+  have hout : (encList encNat c.code.2).length ≤ 1 * (2 * (n + g).size + 1) := by
+    simpa [Circuit.code] using length_encList_encNat_wires_le c.outputs fun j => hw (c.outputs j)
+  simp only [encCode, length_encProd]
+  nlinarith [Nat.mul_le_mul_right (23 + 8 * (n + g).size) hg]
 
 private theorem keys_uniform {α : Type} {enc : α ↪ List Bool} {n k : α → ℕ}
     {l r : (a : α) → Fin (k a) → Fin (n a)} (e : Bool)
-    (hn : ComputableInPolyTime n enc encUnary) (hk : ComputableInPolyTime k enc encUnary)
+    (hn : ComputableInPolyTime n enc encNat) (hk : ComputableInPolyTime k enc encUnary)
     (hl : ComputableInPolyTime (fun q : Σ a, Fin (k a) => (l q.1 q.2).val)
       (Circuit.encWithFinUnary enc k) encNat)
     (hr : ComputableInPolyTime (fun q : Σ a, Fin (k a) => (r q.1 q.2).val)
@@ -147,38 +152,33 @@ private theorem keys_uniform {α : Type} {enc : α ↪ List Bool} {n k : α → 
     simpa only [ls, ps, List.map_reverse, List.map_ofFn, pairVal, Function.comp_def] using hrev
   let init := fun a => (Formula.const (n := n a) e).toCircuit.code
   have hi : ComputableInPolyTime init enc encCode :=
-    computableInPolyTime_code_const_toCircuit e (unary_to_binary.comp hn)
-  have step := raw_uniform e
-    ((unary_to_binary.comp hn).comp ((fst enc encCode).comp (fst (encProd enc encCode) pairEnc)))
-    ((snd enc encCode).comp (fst (encProd enc encCode) pairEnc)) (snd (encProd enc encCode) pairEnc)
-  let g := fun a => 1 + 6*k a
-  let bound := fun a => 2*g a*(23+8*(n a+g a))+1+(2*(n a+g a)+1)
-  have hb : ComputableInPolyTime bound enc encUnary := by dsimp [bound,g]; fun_prop
-  have hbound : PolyBounded (fun a => (enc a).length) bound := by
-    simpa only [encUnary_apply, List.length_replicate] using hb.polyBounded_length
+    computableInPolyTime_code_const_toCircuit e hn
+  have step : ComputableInPolyTime (fun q : (α × Code) × Pair =>
+      raw e (n q.1.1) q.2 q.1.2) (encProd (encProd enc encCode) pairEnc) encCode :=
+    raw_uniform e (by polytime) (by polytime) (by polytime)
+  let g := fun a => 1 + 6 * k a
+  let L := fun a => (n a + g a).size
+  let bound := fun a => 2 * g a * (23 + 8 * L a) + 1 + (2 * L a + 1)
+  have hg : ComputableInPolyTime g enc encUnary := by polytime [g]
+  have hL : ComputableInPolyTime L enc encUnary :=
+    binary_size.comp (binary_add' hn (unary_to_binary.comp hg))
+  have hb : ComputableInPolyTime bound enc encUnary := by polytime [bound]
   have hfold := foldlWith (step := fun a acc val => raw e (n a) val acc)
-    (id' (encIn := enc)) hlist hi step hbound (by
+    (id' (encIn := enc)) hlist hi step hb.polyBounded (by
       intro a i _
-      let pairs := (ps a).reverse.take i
       change (encCode ((((ps a).reverse.map pairVal).take i).foldl _
         (Formula.const (n := n a) e).toCircuit.code)).length ≤ _
       rw [← List.map_take, raw_fold]
-      have h := length_encCode_le
-        ((pairs.foldl (fun a p => extend e p a) (Formula.const e)).toCircuit)
-      have hg : (pairs.foldl (fun a p => extend e p a) (Formula.const e)).size ≤ g a := by
-        simp only [fold_size, Formula.size_const, g, pairs, List.length_take, List.length_reverse,
-          ps, List.length_ofFn]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_left 6 (min_le_right _ _)) 1
-      simp only [Formula.size_toCircuit] at h
-      apply h.trans
-      dsimp only [bound]
-      gcongr; omega)
+      apply length_code_of_gate_bound (g := g a)
+      simp only [Formula.size_toCircuit, fold_size, Formula.size_const, g, List.length_take,
+        List.length_reverse, ps, List.length_ofFn]
+      exact Nat.add_le_add_left (Nat.mul_le_mul_left 6 (min_le_right _ _)) 1)
   simpa only [ls, init, raw_fold, List.foldl_reverse, ps, keys] using hfold
 
 /-- Generate the native equality test on two uniformly selected lists of physical input bits. -/
 theorem equalBits_uniform {α : Type} {enc : α ↪ List Bool} {n k : α → ℕ}
     {l r : (a : α) → Fin (k a) → Fin (n a)}
-    (hn : ComputableInPolyTime n enc encUnary) (hk : ComputableInPolyTime k enc encUnary)
+    (hn : ComputableInPolyTime n enc encNat) (hk : ComputableInPolyTime k enc encUnary)
     (hl : ComputableInPolyTime (fun q : Σ a, Fin (k a) => (l q.1 q.2).val)
       (Circuit.encWithFinUnary enc k) encNat)
     (hr : ComputableInPolyTime (fun q : Σ a, Fin (k a) => (r q.1 q.2).val)
@@ -190,7 +190,7 @@ theorem equalBits_uniform {α : Type} {enc : α ↪ List Bool} {n k : α → ℕ
 selections, including repeated wires and empty keys. -/
 theorem lexLt_uniform {α : Type} {enc : α ↪ List Bool} {n k : α → ℕ}
     {l r : (a : α) → Fin (k a) → Fin (n a)}
-    (hn : ComputableInPolyTime n enc encUnary) (hk : ComputableInPolyTime k enc encUnary)
+    (hn : ComputableInPolyTime n enc encNat) (hk : ComputableInPolyTime k enc encUnary)
     (hl : ComputableInPolyTime (fun q : Σ a, Fin (k a) => (l q.1 q.2).val)
       (Circuit.encWithFinUnary enc k) encNat)
     (hr : ComputableInPolyTime (fun q : Σ a, Fin (k a) => (r q.1 q.2).val)
