@@ -70,11 +70,6 @@ theorem potential_of {Nn : ℕ} (Φ : Fin Nn → ℝ) {y : ℕ} (hy : y ≠ 0) (
   unfold potential
   rw [dite_eq_left (show y ≠ 0 ∧ y - 1 < Nn from ⟨hy, by omega⟩)]
 
-/-- Reading `potential ψ` at successor index `k + 1`. -/
-theorem potential_succ {a : ℕ} (ψ : Fin a → ℝ) (k : Fin a) :
-    potential ψ ((k : ℕ) + 1) = ψ k := by
-  simp [potential]
-
 /-- The ground node `0` always has potential `0`. -/
 theorem potential_zero {a : ℕ} (ψ : Fin a → ℝ) : potential ψ 0 = 0 := by
   simp [potential]
@@ -124,7 +119,7 @@ private theorem forall_split {a b d : ℕ} (h : d = a + b) (P : Fin d → Prop) 
   i ⟨b, lt_length_withPorts ports b⟩
 
 /-- The currents of the port branches among the branch currents of `c.withPorts ports`. -/
-def portCurrents (ports : Fin n → Port) (i : Fin (c.withPorts ports).branches.length → ℝ)
+@[expose] def portCurrents (ports : Fin n → Port) (i : Fin (c.withPorts ports).branches.length → ℝ)
     (j : Fin n) : ℝ :=
   i ⟨c.branches.length + j, add_lt_length_withPorts ports j⟩
 

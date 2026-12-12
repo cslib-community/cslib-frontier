@@ -46,6 +46,11 @@ namespace Cslib.Electrical
 theorem Part.node_zero (P : Part) : P.node 0 = 0 := by
   simp [Part.node]
 
+/-- Reading `potential ψ` at successor index `k + 1`. -/
+private theorem Netlist.potential_succ {a : ℕ} (ψ : Fin a → ℝ) (k : Fin a) :
+    potential ψ ((k : ℕ) + 1) = ψ k := by
+  simp [potential]
+
 /-- **Port currents summed over the local nodes sent to a global node** are the currents that the
 renamed ports inject there. -/
 theorem Part.sum_injection_rename (P : Part) {m : ℕ} (ports : Fin m → Port) (J : Fin m → ℝ)

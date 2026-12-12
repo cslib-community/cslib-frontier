@@ -372,20 +372,6 @@ private theorem spread_nonneg (hE : ∀ i j, (E i j).Contains (S i j)) :
   push_cast
   exact Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun j _ => (hE i j).radius_nonneg
 
-/-- The exact vector in `ℂⁿ` of a list of Gaussian rationals. -/
-private theorem cast_witness (C : Matrix (Fin n) (Fin n) ℚi) (v : List ℚi) :
-    ((gaussNormSq (C *ᵥ gaussVec (n := n) v) : ℚ) : ℝ) =
-      ‖WithLp.toLp 2 (C.map toComplex *ᵥ (⇑toComplex ∘ gaussVec (n := n) v))‖ ^ 2 := by
-  rw [cast_gaussNormSq, map_mulVec_toComplex]
-
-private theorem cast_gauss_sq (c : ℚ) (C : Matrix (Fin n) (Fin n) ℚi) (v : List ℚi) :
-    ((c ^ 2 * gaussNormSq (gaussVec (n := n) v) : ℚ) : ℝ) =
-      (c : ℝ) ^ 2 * ‖WithLp.toLp 2 (⇑toComplex ∘ gaussVec (n := n) v)‖ ^ 2 ∧
-    ((gaussNormSq (C *ᵥ gaussVec (n := n) v) : ℚ) : ℝ) =
-      ‖WithLp.toLp 2 (C.map toComplex *ᵥ (⇑toComplex ∘ gaussVec (n := n) v))‖ ^ 2 := by
-  rw [Rat.cast_mul, Rat.cast_pow, cast_gaussNormSq, cast_witness]
-  exact ⟨rfl, rfl⟩
-
 private theorem rat_gauss_lt_norm_iff (c : ℚ) (C : Matrix (Fin n) (Fin n) ℚi) {v : List ℚi}
     (hc : 0 ≤ (c : ℝ)) :
     (c ^ 2 * gaussNormSq (gaussVec (n := n) v) < gaussNormSq (C *ᵥ gaussVec (n := n) v) ↔
@@ -394,10 +380,11 @@ private theorem rat_gauss_lt_norm_iff (c : ℚ) (C : Matrix (Fin n) (Fin n) ℚi
     (gaussNormSq (C *ᵥ gaussVec (n := n) v) < c ^ 2 * gaussNormSq (gaussVec (n := n) v) ↔
       ‖WithLp.toLp 2 (C.map toComplex *ᵥ (⇑toComplex ∘ gaussVec (n := n) v))‖ <
         (c : ℝ) * ‖WithLp.toLp 2 (⇑toComplex ∘ gaussVec (n := n) v)‖) := by
-  have ⟨e1, e2⟩ := cast_gauss_sq c C v
-  simp only [← Rat.cast_lt (K := ℝ), e1, e2, ← mul_pow]
+  simp only [← Rat.cast_lt (K := ℝ), Rat.cast_mul, Rat.cast_pow, cast_gaussNormSq,
+    map_mulVec_toComplex, ← mul_pow]
   exact ⟨sq_lt_sq₀ (mul_nonneg hc (norm_nonneg _)) (norm_nonneg _),
     sq_lt_sq₀ (norm_nonneg _) (mul_nonneg hc (norm_nonneg _))⟩
+
 /-- **`pass` on an upper gain bound**: `‖S v‖ ≤ g ‖v‖` for every `v`, for every `S` whose entries
 lie in the disks. -/
 theorem norm_mulVec_le_of_gainLeMargin {O : GainOracle n} {g : ℚ}
