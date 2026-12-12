@@ -69,8 +69,8 @@ families over the planar `(2n + 1) × (2n + 1)` 2D grid (`4-CNF`) and the degree
      refutations (`exists_polynomiallyBounded_frege_gridTseitin`,
      `exists_polynomiallyBounded_frege_grid3Tseitin`), yielding the unconditional
      non-polynomial-simulation separation between bounded-depth `AC⁰`-Frege and ordinary `Frege`
-     (derived from the stretched-exponential `2 ^ (⌊n ^ (1 / (2 * 4 ^ (d + 4)))⌋ / 512)` lower
-     bounds) on a **`3-CNF`** family
+     (derived from the stretched-exponential `2 ^ (⌊n ^ (1 / (2 * 4 ^ (d + K₀)))⌋ / 512)` lower
+     bounds, witnessed internally at `K₀ = 4`) on a **`3-CNF`** family
      (`not_exists_polynomiallyBounded_bdFrege_simulates_grid3Tseitin`) and on the `4-CNF` 2D grid
      (`not_exists_polynomiallyBounded_bdFrege_simulates_gridTseitin`).
 
