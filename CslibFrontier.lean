@@ -9260,6 +9260,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.GameTheory.Congestion.Queueing
 public import CslibFrontier.Probability.Rewinding
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
+public import CslibFrontier.Computability.BranchingProgram.Erasure
 public import CslibFrontier.Computability.Circuit.Boolean.Layered
 public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.SylvesterInertia
