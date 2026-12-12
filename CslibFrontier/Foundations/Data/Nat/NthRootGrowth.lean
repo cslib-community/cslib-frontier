@@ -33,6 +33,8 @@ need it do not widen the import fan-out of a hub such as
   `2 ^ (K₂ * Nat.nthRoot (2 * r) n)` is eventually at most `2 ^ Nat.nthRoot r n`.
 * `Nat.eventually_mul_pow_le_two_pow_nthRoot`: for `0 < r`, every polynomial is eventually at
   most `2 ^ Nat.nthRoot r n`.
+* `Nat.nthRoot_add_one_pow_le`: `(Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * 2 * m` for `a ≠ 0` and
+  `0 < m`.
 * `Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot`: for `0 < r`, if `V` is polynomially
   bounded and `S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n`, then
   `2 ^ (c₀ * (log₂ (V + S) + 1) ^ k₀)` is eventually at most `2 ^ Nat.nthRoot r n`.
@@ -134,3 +136,21 @@ theorem Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r)
       ≤ (t ^ (k₀ + 1)) ^ r := Nat.pow_le_pow_left hexp r
     _ = t ^ ((k₀ + 1) * r) := by rw [← pow_mul]
     _ ≤ n := htn
+
+/-- Upper power bound `(Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * 2 * m` for `a ≠ 0` and `0 < m`. -/
+theorem Nat.nthRoot_add_one_pow_le {a m : ℕ} (ha : a ≠ 0) (hm : 0 < m) :
+    (Nat.nthRoot a m + 1) ^ a ≤ 2 ^ a * 2 * m := by
+  have h1 : (Nat.nthRoot a m) ^ a ≤ m := Nat.pow_nthRoot_le (.inl ha)
+  have hmax : (Nat.nthRoot a m + 1) ^ a ≤ (2 * max (Nat.nthRoot a m) 1) ^ a :=
+    Nat.pow_le_pow_left (by omega) a
+  calc (Nat.nthRoot a m + 1) ^ a
+      ≤ 2 ^ a * max (Nat.nthRoot a m) 1 ^ a := by simpa [mul_pow] using hmax
+    _ ≤ 2 ^ a * ((Nat.nthRoot a m) ^ a + 1) := by
+        refine Nat.mul_le_mul_left _ ?_
+        rcases le_total (Nat.nthRoot a m) 1 with h | h
+        · rw [max_eq_right h, one_pow]
+          exact Nat.le_add_left _ _
+        · rw [max_eq_left h]
+          exact Nat.le_add_right _ _
+    _ ≤ 2 ^ a * (m + m) := Nat.mul_le_mul_left _ (by omega)
+    _ = 2 ^ a * 2 * m := by ring
