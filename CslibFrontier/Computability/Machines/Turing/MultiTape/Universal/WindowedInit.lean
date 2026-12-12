@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
@@ -305,78 +306,13 @@ theorem initProb_inO :
 
 /-! ### Binary-word input cell recoding and blank padding -/
 
-/-- Map each bit `b` to `some (eBit b + 1)` in linear time by composing three 2-bit transducers. -/
+/-- Map each bit `b` to `some (eBit b + 1)` in linear time via `computableInDegree_map_eBit` and
+`recode_inO`. -/
 theorem codeBits_inO :
     ComputableInO (fun x : List Bool => x.map fun b => some (eBit b + 1)) encBits (encList eSym)
-      (fun x => x.length) (fun x => x.length) := by
-  let t1 : Transducer Bool Unit :=
-    { q₀ := (), step := fun _ b => ((), [b, b]), final := fun _ => [],
-      length_step_le := fun _ _ => by simp, length_final_le := fun _ => by simp }
-  let t2 : Transducer Bool Bool :=
-    { q₀ := false,
-      step := fun s b =>
-        if s then (false, if b then [true, false] else [false]) else (true, [true, true]),
-      final := fun _ => [],
-      length_step_le := fun s b => by cases s <;> cases b <;> simp,
-      length_final_le := fun _ => by simp }
-  let t3 : Transducer Bool Unit :=
-    { q₀ := (), step := fun _ b => ((), if b then [true, true] else [false]), final := fun _ => [],
-      length_step_le := fun _ b => by cases b <;> simp, length_final_le := fun _ => by simp }
-  have h123 (x : List Bool) :
-      t3.run () (t2.run false (t1.run () x)) =
-        encList eSym (x.map fun b => some (eBit b + 1)) := by
-    induction x with
-    | nil => rfl
-    | cons b x ih =>
-      have hf : delimit (eSym (some (eBit false + 1))) =
-          [true, true, true, true, false] := by decide
-      have ht : delimit (eSym (some (eBit true + 1))) =
-          [true, true, true, true, true, true, false] := by decide
-      cases b
-      · simp only [List.map_cons, encList_cons, hf, Transducer.run_cons, t1, t2, t3,
-          Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append]
-        exact congrArg (fun r => true :: true :: true :: true :: false :: r) ih
-      · simp only [List.map_cons, encList_cons, ht, Transducer.run_cons, t1, t2, t3,
-          Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append]
-        exact congrArg (fun r => true :: true :: true :: true :: true :: true :: false :: r) ih
-  have hlen1 (x : List Bool) : (t1.run () x).length = 2 * x.length := by
-    induction x with
-    | nil => rfl
-    | cons b x ih =>
-      simp only [t1, Transducer.run_cons, List.length_append, List.length_cons, List.length_nil, ih]
-      omega
-  have hlen2 (x : List Bool) : (t2.run false (t1.run () x)).length ≤ 4 * x.length := by
-    induction x with
-    | nil => simp [t1, t2, Transducer.run]
-    | cons b x ih =>
-      cases b
-      · have hstep : t2.run false (t1.run () (false :: x)) =
-            true :: true :: false :: t2.run false (t1.run () x) := rfl
-        rw [hstep]
-        simp only [List.length_cons]
-        omega
-      · have hstep : t2.run false (t1.run () (true :: x)) =
-            true :: true :: true :: false :: t2.run false (t1.run () x) := rfl
-        rw [hstep]
-        simp only [List.length_cons]
-        omega
-  have h1 : ComputableInO (fun x : List Bool => t1.run () x) encBits encBits
       (fun x => x.length) (fun x => x.length) :=
-    (ComputableInDegree.of_transducer t1 fun _ => rfl).inO_one
-  have h2 : ComputableInO (fun w : List Bool => t2.run false w) encBits encBits
-      (fun w => w.length) (fun w => w.length) :=
-    (ComputableInDegree.of_transducer t2 fun _ => rfl).inO_one
-  have h3 : ComputableInO (fun w : List Bool => t3.run () w) encBits encBits
-      (fun w => w.length) (fun w => w.length) :=
-    (ComputableInDegree.of_transducer t3 fun _ => rfl).inO_one
-  have hcomp := h3.comp (h2.comp h1)
-  refine (hcomp.of_enc_eq (encC := encList eSym)
-    (g := fun x : List Bool => x.map fun b => some (eBit b + 1))
-    (fun x => (h123 x).symm)).mono 16 (fun x => ?_) (fun x => ?_) <;>
-    · have := hlen1 x
-      have := hlen2 x
-      dsimp only [Function.comp_apply]
-      omega
+  (recode_inO.comp_linear computableInDegree_map_eBit.inO_one).of_enc_eq fun x => by
+    simp [Function.comp_apply, List.map_map]
 
 /-- `n ↦ List.replicate n none` in linear time (since `delimit (eSym none) = [false]`). -/
 theorem repNone_inO :

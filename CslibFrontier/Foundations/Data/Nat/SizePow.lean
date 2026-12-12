@@ -18,8 +18,7 @@ import Mathlib.Tactic.Ring
 # Polynomial powers of binary length are linear in the value
 
 For every fixed degree `K`, `(n.size + 1) ^ K = O(n + 1)`. This follows directly from
-`Cslib.PolynomiallyBounded.exists_le_mul_two_pow` and `Nat.two_pow_size_le`. Placing it in its
-own small topic module avoids editing the `BinarySize` hub.
+`Cslib.PolynomiallyBounded.exists_le_mul_two_pow` and `Nat.two_pow_size_le`.
 
 ## Main results
 

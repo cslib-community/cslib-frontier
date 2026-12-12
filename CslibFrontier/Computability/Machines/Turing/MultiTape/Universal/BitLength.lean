@@ -29,8 +29,6 @@ hierarchy theorems and the time-space speedup bound the universal machine's inpu
   encoded within two bits.
 * `Turing.MultiTapeTM.Universal.length_eSym_inputSymbol_le`: so is every input symbol of a word of
   bits.
-* `Turing.MultiTapeTM.Universal.length_encList_eSym_le`: a framed list of symbols bounded by `B`
-  takes at most `l.length * (4 * B + 7)` bits.
 -/
 
 public section
@@ -59,11 +57,5 @@ theorem length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
   · exact Nat.zero_le _
   · rw [← List.map_drop, List.head?_map]
     exact getD_map_eBit_le _
-
-/-- Encoded bit-length bound for a framed list of `eSym`-coded symbols bounded by `B`. -/
-theorem length_encList_eSym_le {l : List (Option ℕ)} {B : ℕ}
-    (h : ∀ o ∈ l, o.getD 0 ≤ B) : (encList eSym l).length ≤ l.length * (4 * B + 7) :=
-  (length_encList_le eSym l (b := B + 1) fun o ho => length_eSym_le (h o ho)).trans
-    (Nat.mul_le_mul_left _ (by omega))
 
 end Turing.MultiTapeTM.Universal
