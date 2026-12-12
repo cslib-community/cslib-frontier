@@ -44,10 +44,11 @@ private theorem first_contact_from_complement (hD : D.IsEmbedding) (i₀ : D.Seg
     ∃ (w' : ℂ) (i : D.SegmentIndex) (t : ℝ), t ∈ Ioo 0 1 ∧
       connectedComponentIn D.supportᶜ w' = connectedComponentIn D.supportᶜ w ∧
       w' ∉ range (AffineMap.lineMap (D.segmentStart i) (D.segmentFinish i) : ℝ → ℂ) ∧
-      ∀ u ∈ Ico (0 : ℝ) 1, AffineMap.lineMap w' ((D.route i.1).eval i.2 t) u ∉ D.support := by
+      ∀ u ∈ Ico (0 : ℝ) 1,
+        AffineMap.lineMap w' ((D.route i.edge).eval i.segment t) u ∉ D.support := by
   classical
   obtain ⟨R, hR, hball⟩ := Metric.isOpen_iff.mp D.isCompact_support.isClosed.isOpen_compl w hw
-  let q := (D.route i₀.1).eval i₀.2 (1 / 2)
+  let q := (D.route i₀.edge).eval i₀.segment (1 / 2)
   let P := D.vertex '' {v | v ∈ G.vertices} ∪ range (rayEndpoint D.segmentStart D.segmentFinish)
   have hP : P.Finite := (G.vertices.finite_toSet.image D.vertex).union (finite_range _)
   let _ : Finite {p // p ∈ P \ {q}} := (hP.sdiff (t := {q})).to_subtype
@@ -56,7 +57,7 @@ private theorem first_contact_from_complement (hD : D.IsEmbedding) (i₀ : D.Seg
   let b : I → ℂ := Sum.elim D.segmentFinish Subtype.val
   have hne (j : I) : a j ≠ b j := by
     rcases j with i | j
-    · exact (hD.simple i.1).segment_ne i.2
+    · exact (hD.simple i.edge).segment_ne i.segment
     · exact Ne.symm j.property.2
   obtain ⟨w', hw', hlines⟩ := Cslib.exists_mem_ball_avoiding_lines a b hne w hR
   have hcomp : connectedComponentIn D.supportᶜ w' = connectedComponentIn D.supportᶜ w :=
@@ -64,14 +65,14 @@ private theorem first_contact_from_complement (hD : D.IsEmbedding) (i₀ : D.Seg
       (Metric.mem_ball_self hR) hball hw')).symm
   let p := AffineMap.lineMap (k := ℝ) w' q
   have hq : q ∈ D.support := mem_union_right _ (mem_iUnion.mpr
-    ⟨i₀.1, (D.route i₀.1).at_mem_support i₀.2 (by constructor <;> norm_num)⟩)
+    ⟨i₀.edge, (D.route i₀.edge).at_mem_support i₀.segment (by constructor <;> norm_num)⟩)
   have hp0 : p 0 ∉ D.support := by
     simpa only [p, AffineMap.lineMap_apply_zero, Set.mem_compl_iff] using hball hw'
   have hp1 : p 1 ∈ D.support := by simpa only [p, AffineMap.lineMap_apply_one] using hq
   obtain ⟨s, hs, hhit, hfirst⟩ := Continuous.exists_first_mem_closed
     (f := p) AffineMap.lineMap_continuous zero_le_one D.isCompact_support.isClosed hp0 hp1
   have hsec : ∃ (i : D.SegmentIndex) (t : ℝ), t ∈ Ioo 0 1 ∧
-      (D.route i.1).eval i.2 t = p s := by
+      (D.route i.edge).eval i.segment t = p s := by
     by_cases hq' : p s = q
     · exact ⟨i₀, 1 / 2, by constructor <;> norm_num, hq'.symm⟩
     have hnP : p s ∉ P := by
@@ -111,11 +112,11 @@ private theorem IsEmbedding.exists_incident_dart_of_complement (hD : D.IsEmbeddi
     ∃ d, comp d = connectedComponentIn D.supportᶜ w := by
   let first : D.SegmentIndex := ⟨⟨0, List.length_pos_iff.mpr hE⟩, 0⟩
   obtain ⟨w', i, t, ht, hcomp, hline, hfirst⟩ := first_contact_from_complement hD first w hw
-  let z := (D.route i.1).eval i.2 t
+  let z := (D.route i.edge).eval i.segment t
   let p := AffineMap.lineMap (k := ℝ) w' z
   let S := affineSpan ℝ ({D.segmentStart i, D.segmentFinish i} : Set ℂ)
   have hz : z ∈ S := AffineMap.lineMap_mem_affineSpan_pair t _ _
-  have hne := ((hD.simple i.1).segment_ne i.2).symm
+  have hne := ((hD.simple i.edge).segment_ne i.segment).symm
   have hoff (u : ℝ) (hu : u < 1) : D.segmentSide i (p u) ≠ 0 := by
     intro he
     have hp : p u ∈ S := mem_affineSpan_pair_iff_exists_lineMap_eq.mpr
@@ -124,8 +125,8 @@ private theorem IsEmbedding.exists_incident_dart_of_complement (hD : D.IsEmbeddi
     change AffineMap.lineMap z (AffineMap.lineMap w' z u) (1 / (1 - u)) ∈ S at hw'
     rw [lineMap_from_right_eq_left w' z hu.ne] at hw'
     exact hline (mem_affineSpan_pair_iff_exists_lineMap_eq.mp hw')
-  obtain ⟨a, ha, hab⟩ := (hside (i.1, false) i.2).2 t ht
-  obtain ⟨b, hb, hbb⟩ := (hside (i.1, true) i.2).2 t ht
+  obtain ⟨a, ha, hab⟩ := (hside (i.edge, false) i.segment).2 t ht
+  obtain ⟨b, hb, hbb⟩ := (hside (i.edge, true) i.segment).2 t ht
   have hε := lt_min ha hb
   have hc : ContinuousAt (p : ℝ → ℂ) 1 := AffineMap.lineMap_continuous.continuousAt
   obtain ⟨δ, hδ, hclose⟩ := Metric.continuousAt_iff.mp hc (min a b) hε
@@ -152,10 +153,10 @@ private theorem IsEmbedding.exists_incident_dart_of_complement (hD : D.IsEmbeddi
       connectedComponentIn D.supportᶜ (p u) :=
     hcomp.symm.trans (connectedComponentIn_eq hpmem)
   rcases lt_or_gt_of_ne (hoff u hu.2) with h | h
-  · refine ⟨(i.1, false), (hab (p u) ⟨Metric.ball_subset_ball (min_le_left _ _) hbmem,
+  · refine ⟨(i.edge, false), (hab (p u) ⟨Metric.ball_subset_ball (min_le_left _ _) hbmem,
       hfirst u hu⟩ ?_).symm.trans hsame.symm⟩
     simpa only [Bool.false_eq_true, ↓reduceIte, mul_neg_one, neg_pos] using h
-  · refine ⟨(i.1, true), (hbb (p u) ⟨Metric.ball_subset_ball (min_le_right _ _) hbmem,
+  · refine ⟨(i.edge, true), (hbb (p u) ⟨Metric.ball_subset_ball (min_le_right _ _) hbmem,
       hfirst u hu⟩ ?_).symm.trans hsame.symm⟩
     simpa only [↓reduceIte, mul_one] using h
 

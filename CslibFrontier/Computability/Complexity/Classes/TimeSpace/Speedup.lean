@@ -44,8 +44,8 @@ padding.
 each step copies the whole configuration of `O(s + log n)` bits, so a block of `√T` steps costs
 `√T · s` rather than `√T + s`. For a machine that reads its own instance,
 `Cslib.Complexity.TISP_subset_SigmaTwoTIME_windowed` replaces the block check by the windowed
-simulation and gets `n + s + √(t · (s + log n)) · log t`, which matches the textbook `√(t s)` up
-to a logarithmic factor when `log n ≤ s ≤ t`.
+simulation and gets `√(t · (min s t + min (log n) (log t))) · log t`, which matches the textbook
+`√(t s)` up to a logarithmic factor when `log n ≤ s ≤ t`.
 
 ## Main results
 
@@ -419,7 +419,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
       rw [hsim, ((hM a).runFrom_of_le hJ).2, ha]
       rfl
     · -- a checked block
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       rw [hiter]
       dsimp only
       rw [hob]
@@ -436,7 +437,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
         Nat.mul_le_mul_left _ (by omega)
       enc_len at hblk ⊢
     · -- the final test
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       refine le_trans ?_ hKW
       change (encProd eP (encProd eCfg (encList encUnary)) (P a, _)).length ≤ K * W
       rw [hiter]

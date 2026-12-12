@@ -2377,7 +2377,7 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
           8 * 3 ^ Da + 8 * x.length + 8 * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) + 8 := by ring
       omega
   have h1 := encRoundState_mk_inO ((hg.prod hpos).prod (hra.prod hJ.computableInO))
-    (ComputableInDegree.replicateFalse.inO_one.comp_linear hr) hallBits
+    ((ComputableInDegree.bitsReplicate false).inO_one.comp_linear hr) hallBits
     (ComputableInO.const (encMid := encBool) false)
   refine (h1.of_enc_eq (g := diagInitState J α β) fun _ => rfl).mono 16 (fun x => ?_) fun x => ?_
   all_goals

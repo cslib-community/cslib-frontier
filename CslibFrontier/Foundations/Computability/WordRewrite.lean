@@ -33,12 +33,15 @@ so the existing correspondence constructions use the same rules.
   `Cslib.PostCorrespondence.Domino.isInfix_map_append_iff`,
   `Cslib.PostCorrespondence.Domino.isInfix_map_iff`: rewriting and applicability of a mapped domino
   against a mapped word (optionally followed by a disjoint suffix).
+* `Cslib.PostCorrespondence.Rewrites.mono`: enlarging the rule set preserves single-step rewriting.
 * `Cslib.PostCorrespondence.Rewrites.append_left`,
   `Cslib.PostCorrespondence.Rewrites.append_right`: single rewriting steps are closed under
   prepending and appending arbitrary words.
 * `Cslib.PostCorrespondence.reflTransGen_rewrites_append_left`,
   `Cslib.PostCorrespondence.reflTransGen_rewrites_append_right`: multi-step rewriting is closed
   under prepending and appending arbitrary words.
+* `Cslib.PostCorrespondence.eq_of_append_cons_of_forall_not`: unique splitting of a list around a
+  marker satisfying a predicate absent from both sides.
 -/
 
 public section
@@ -230,6 +233,12 @@ theorem rewrites_iff_exists_domino {R : Domino α → Prop} {u v : List α} :
   · rintro ⟨d, hd, p, s, hu, hv⟩
     exact ⟨p, d, s, hd, hu, hv⟩
 
+/-- Enlarging the rule set preserves single-step rewriting. -/
+theorem Rewrites.mono {R₁ R₂ : Domino α → Prop} (hsub : ∀ d, R₁ d → R₂ d)
+    {u v : List α} (h : Rewrites R₁ u v) : Rewrites R₂ u v := by
+  obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
+  exact ⟨p, d, s, hsub d hd, rfl, rfl⟩
+
 theorem Rewrites.append_left {R : Domino α → Prop} {u v : List α} (h : Rewrites R u v)
     (w : List α) : Rewrites R (w ++ u) (w ++ v) := by
   obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
@@ -251,5 +260,24 @@ theorem reflTransGen_rewrites_append_right {R : Domino α → Prop} {u v : List 
     (h : ReflTransGen (Rewrites R) u v) (w : List α) :
     ReflTransGen (Rewrites R) (u ++ w) (v ++ w) :=
   ReflTransGen.lift (· ++ w) (fun _ _ (h : Rewrites R _ _) => h.append_right w) _ _ h
+
+/-- Unique splitting around a marker satisfying `P`: if `P y` and no element of `u` or `v`
+satisfies `P`, then `p ++ y :: s = u ++ x :: v` forces `p = u`, `y = x`, and `s = v`. -/
+theorem eq_of_append_cons_of_forall_not {P : α → Prop} {x y : α} (hy : P y)
+    {p s u v : List α} (hu : ∀ z ∈ u, ¬P z) (hv : ∀ z ∈ v, ¬P z)
+    (heq : p ++ y :: s = u ++ x :: v) : p = u ∧ y = x ∧ s = v := by
+  induction p generalizing u with
+  | nil =>
+    cases u with
+    | nil => exact ⟨rfl, List.cons.inj heq⟩
+    | cons a u' => exact absurd hy (hu y ((List.cons.inj heq).1 ▸ List.mem_cons_self))
+  | cons a p' ih =>
+    cases u with
+    | nil =>
+      exact absurd hy (hv y ((List.cons.inj heq).2 ▸ List.mem_append_right p' List.mem_cons_self))
+    | cons b u' =>
+      obtain ⟨rfl, hrest⟩ := List.cons.inj heq
+      obtain ⟨h1, h2, h3⟩ := ih (fun z hz => hu z (List.mem_cons_of_mem _ hz)) hrest
+      exact ⟨congrArg (a :: ·) h1, h2, h3⟩
 
 end Cslib.PostCorrespondence

@@ -21,7 +21,6 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WindowedSpeedup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
@@ -1346,7 +1345,7 @@ private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
   obtain ⟨C_sz, hC_sz⟩ := exists_pow_length_encNat_le (2 * q)
   constructor
   · let C_s2 := (2 * (K_cfg * (cM + 2) + 2)) ^ (2 * q) * (C ^ 2 + 2 ^ (2 * q) * C_sz + 1)
-    let C_tot := 2 ^ (2 * q) * 2 * C_s2
+    let C_tot := 2 ^ (2 * q) * C_s2
     refine ⟨C_tot + 1, fun n => (Nat.pow_le_pow_iff_left h2q.ne').mp ?_⟩
     have hS_pow : (K_cfg * (cM * (s n + 1) + n.size + 2) + 1) ^ (2 * q) ≤
         C_s2 * (n + 1) ^ (2 * r + 1) := by
@@ -1387,8 +1386,8 @@ private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
             omega
     rw [mul_pow, mul_pow]
     calc (m_fn n) ^ (2 * q) * (K_cfg * (cM * (s n + 1) + n.size + 2) + 1) ^ (2 * q)
-        ≤ (2 ^ (2 * q) * 2 * (n + 1) ^ (q - r)) * (C_s2 * (n + 1) ^ (2 * r + 1)) :=
-          Nat.mul_le_mul (Nat.nthRoot_add_one_pow_le h2q.ne' (Nat.pow_pos (Nat.succ_pos n))) hS_pow
+        ≤ (2 ^ (2 * q) * (n + 1) ^ (q - r)) * (C_s2 * (n + 1) ^ (2 * r + 1)) :=
+          Nat.mul_le_mul (Nat.nthRoot_add_one_pow_le (Nat.pow_pos (Nat.succ_pos n))) hS_pow
       _ = C_tot * (n + 1) ^ ((q - r) + (2 * r + 1)) := by
           dsimp only [C_tot]
           rw [pow_add]

@@ -15,15 +15,18 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space
+public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThresholdNC
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EXPEqMA
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
+import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import Mathlib.Tactic.GCongr
+import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -64,6 +67,10 @@ via `EasyWitness` yields the joint uniform and fixed-level circuit collapses und
   `Cslib.Circuits.Boolean.EXP_collapse_of_EXP_subset_NCPoly`,
   `Cslib.Circuits.Boolean.NEXP_collapse_of_NEXP_subset_NCPoly`: simultaneous fixed-level `NC k₀`
   and Merlin–Arthur / PH collapses for `PSPACE`, `EXP`, and `NEXP`.
+* `Cslib.Circuits.Boolean.NEXP_subset_PPoly_of_NTIME_two_pow_nthRoot_subset_PPoly`,
+  `Cslib.Circuits.Boolean.NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC`:
+  polynomial padding transfers from `NTIME (2 ^ Nat.nthRoot t n)` (`t ≥ 1`) to `NEXP` for
+  `P/poly` and `NC k`.
 
 ## References
 
@@ -78,7 +85,7 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
-open Cslib.Complexity Finset Turing.MultiTapeTM
+open Cslib.Complexity Turing.MultiTapeTM
 
 /-- **Non-uniform `NC/poly`**: languages over `Bool` decided by polynomial-size,
 polylogarithmic-depth fan-in-2 De Morgan circuits (`⋃ i, NC i`). -/
@@ -106,145 +113,6 @@ theorem NCPoly_eq_iUnion_TC : NCPoly = ⋃ i, TC i :=
   (Set.iUnion_mono fun i => (NC_subset_AC i).trans (AC_subset_TC i)).antisymm <|
     Set.iUnion_subset fun i => (TC_subset_NC_succ i).trans (Set.subset_iUnion NC (i + 1))
 
-/-! ### Real-weight threshold gates in `NC/poly` -/
-
-/-- Strict integer threshold realization of an arbitrary real-weight `WeightedThreshold.Op` via
-`SmallWeights.exists_small_real_threshold`. -/
-private noncomputable def realOpToInt (op : WeightedThreshold.Op) : IntThreshold.Op :=
-  let h := SmallWeights.exists_small_real_threshold op.weight op.threshold
-  ⟨op.arity, h.choose, h.choose_spec.choose - 1⟩
-
-private theorem realOpToInt_eval (op : WeightedThreshold.Op) (x : BitString op.arity) :
-    IntThreshold.interpretation (realOpToInt op) x = WeightedThreshold.interpretation op x := by
-  have hspec :=
-    (SmallWeights.exists_small_real_threshold op.weight op.threshold).choose_spec.choose_spec.2.2 x
-  have hsumR : (∑ i, if x i then op.weight i else 0) = ∑ i, op.weight i * (x i).toNat :=
-    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-  have hsumZ :
-      (∑ i, if x i then (realOpToInt op).weight i else 0) =
-        ∑ i, (realOpToInt op).weight i * ((x i).toNat : ℤ) :=
-    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-  dsimp only [realOpToInt] at hsumZ ⊢
-  rw [hsumR, hsumZ] at hspec
-  simp only [IntThreshold.interpretation, WeightedThreshold.interpretation, decide_eq_decide,
-    Int.sub_one_lt_iff]
-  exact hspec.symm
-
-private theorem width_realOpToInt_le (op : WeightedThreshold.Op) :
-    (realOpToInt op).width ≤ (op.arity + 2) ^ 2 := by
-  obtain ⟨hw, ht, -⟩ :=
-    (SmallWeights.exists_small_real_threshold op.weight op.threshold).choose_spec.choose_spec
-  refine ((realOpToInt op).width_le (B := SmallWeights.weightBound op.arity + 1)
-    (fun i => (hw i).trans (by push_cast; linarith)) ?_).trans
-    (Nat.size_le.mpr (SmallWeights.mul_weightBound_add_lt_two_pow op.arity le_rfl))
-  let t := (SmallWeights.exists_small_real_threshold op.weight op.threshold).choose_spec.choose
-  change |t - 1| ≤ ((SmallWeights.weightBound op.arity + 1 : ℕ) : ℤ)
-  have htri := abs_sub t 1
-  have h1 : |(1 : ℤ)| = 1 := by decide
-  push_cast
-  linarith
-
-/-- Deduplicate repeated argument wires of a real-weight threshold gate via `lineWeight`. -/
-private noncomputable def dedupRealLine {n g : ℕ} (line : Line WeightedThreshold.signature n g) :
-    Line WeightedThreshold.signature n g :=
-  let L := (List.ofFn line.wires).dedup
-  ⟨⟨L.length, fun i => WeightedThreshold.lineWeight line (L.get i), line.op.threshold⟩, L.get⟩
-
-private theorem eval_dedupRealLine {n g : ℕ} (line : Line WeightedThreshold.signature n g)
-    (x : Fin n → Bool) (gates : Fin g → Bool) :
-    (dedupRealLine line).eval WeightedThreshold.interpretation x gates =
-      line.eval WeightedThreshold.interpretation x gates := by
-  classical
-  set L := (List.ofFn line.wires).dedup
-  change decide (line.op.threshold ≤
-      ∑ i : Fin L.length,
-        WeightedThreshold.lineWeight line (L.get i) * (Wire.elim x gates (L.get i)).toNat) =
-    decide (line.op.threshold ≤
-      ∑ a : Fin line.op.arity, line.op.weight a * (Wire.elim x gates (line.wires a)).toNat)
-  congr 2
-  have hinj : Function.Injective L.get := List.nodup_iff_injective_get.mp (List.nodup_dedup _)
-  have hrange :
-      (∑ i : Fin L.length,
-          WeightedThreshold.lineWeight line (L.get i) * (Wire.elim x gates (L.get i)).toNat) =
-        ∑ w : Wire n g, WeightedThreshold.lineWeight line w * (Wire.elim x gates w).toNat := by
-    rw [← Finset.sum_image (f := fun w => WeightedThreshold.lineWeight line w *
-          ((Wire.elim x gates w).toNat : ℝ)) (g := L.get) (fun _ _ _ _ h => hinj h)]
-    refine Finset.sum_subset (subset_univ _) fun w _ hnot => ?_
-    have hzero : WeightedThreshold.lineWeight line w = 0 :=
-      Finset.sum_eq_zero fun a ha => by
-        exfalso
-        have hmem : w ∈ L :=
-          (mem_filter.mp ha).2 ▸ List.mem_dedup.mpr (List.mem_ofFn.mpr ⟨a, rfl⟩)
-        obtain ⟨i, hi⟩ := List.mem_iff_get.mp hmem
-        exact hnot (mem_image.mpr ⟨i, mem_univ i, hi⟩)
-    rw [hzero, zero_mul]
-  rw [hrange, ← sum_fiberwise univ line.wires
-    (fun a => line.op.weight a * ((Wire.elim x gates (line.wires a)).toNat : ℝ))]
-  refine sum_congr rfl fun w _ => ?_
-  rw [WeightedThreshold.lineWeight, sum_mul]
-  exact sum_congr rfl fun a ha => by rw [(mem_filter.mp ha).2]
-
-private theorem depth_dedupRealLine_le {n g : ℕ} (line : Line WeightedThreshold.signature n g)
-    (depths : Wire n g → ℕ) : (dedupRealLine line).depth depths ≤ line.depth depths := by
-  refine ((Line.depth_le_add_one_iff _ depths (d := line.depth depths - 1)).2 fun i => ?_).trans
-    (Nat.sub_add_cancel (line.depth_pos depths)).le
-  obtain ⟨a, ha⟩ := List.mem_ofFn.mp (List.mem_dedup.mp (List.get_mem _ i))
-  simpa only [dedupRealLine, ← ha] using Nat.le_sub_one_of_lt (line.wireDepth_lt_depth depths a)
-
-private theorem weightedThreshold_polylogDepth_subset_NC_succ (i : ℕ) :
-    PolylogDepth WeightedThreshold.interpretation i ⊆ NC (i + 1) := by
-  rintro L ⟨c, s, hs, hC⟩
-  obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log
-    (s := fun n => (n + s n + 2) ^ 2 + 2) (by fun_prop)
-  refine ⟨c * (14 * e + 9), fun n => s n * (70 * (n + s n + 1) * ((n + s n + 2) ^ 2 + 2) ^ 2),
-    by fun_prop, fun n => ?_⟩
-  obtain ⟨C, hCc, hCd, hCs⟩ := hC n
-  let M := C.mapLines dedupRealLine
-  let impl : ∀ op : WeightedThreshold.Op, Circuit Boolean.signature op.arity 1 :=
-    fun op => (realOpToInt op).deMorganCircuit
-  have hcomp (op : WeightedThreshold.Op) :
-      (impl op).Computes Boolean.interpretation (single (WeightedThreshold.interpretation op)) :=
-    fun x => funext fun j => by
-      rw [Subsingleton.elim j 0]
-      exact ((realOpToInt op).eval_deMorganCircuit x).trans (realOpToInt_eval op x)
-  have harity (k : Fin M.size) : (M.program.lines k).op.arity ≤ n + s n :=
-    (Program.arity_lines_mapLines_le (f := dedupRealLine) (B := id) monotone_id
-      (fun _ => (List.nodup_dedup _).length_le_card.trans_eq Wire.card) C.program k).trans
-      (Nat.add_le_add_left hCs n)
-  refine ⟨M.simulate impl, fun x =>
-    (congrFun (Circuit.eval_simulate M impl hcomp) x).trans
-      ((congrFun (Circuit.eval_mapLines eval_dedupRealLine C) x).trans (hCc x)), ?_, ?_⟩
-  · have hstep (k : Fin M.size) :
-        (impl (M.program.lines k).op).depth ≤ (14 * e + 9) * (Nat.log 2 n + 1) := by
-      set op := (M.program.lines k).op
-      have ha : op.arity ≤ n + s n := harity k
-      have hw : (realOpToInt op).width ≤ (n + s n + 2) ^ 2 :=
-        (width_realOpToInt_le op).trans (by gcongr)
-      have h1 : Nat.clog 2 ((realOpToInt op).width + 2) ≤ e * (Nat.log 2 n + 1) :=
-        (Nat.clog_mono_right 2 (Nat.add_le_add_right hw 2)).trans (he n)
-      have h2 : Nat.clog 2 (op.arity + 1) ≤ e * (Nat.log 2 n + 1) :=
-        (Nat.clog_mono_right 2 (show op.arity + 1 ≤ (n + s n + 2) ^ 2 + 2 by nlinarith)).trans
-          (he n)
-      have hd := (realOpToInt op).depth_deMorganCircuit_le
-      change (realOpToInt op).deMorganCircuit.depth ≤ _
-      change (realOpToInt op).deMorganCircuit.depth ≤
-        9 + 2 * Nat.clog 2 ((realOpToInt op).width + 2) + 12 * Nat.clog 2 (op.arity + 1) at hd
-      nlinarith
-    exact ((Circuit.depth_simulate_le M impl).trans
-      ((M.depthWith_le_mul_depth hstep).trans
-        (Nat.mul_le_mul_left _ ((Circuit.depth_mapLines_le depth_dedupRealLine_le C).trans
-          hCd)))).trans_eq (by ring)
-  · rw [Circuit.size_simulate, Program.cost_eq_sum]
-    refine ((Finset.sum_le_card_nsmul _ _ _ fun k _ => ?_).trans_eq
-      (by rw [card_univ, Fintype.card_fin, smul_eq_mul, Circuit.size_mapLines])).trans
-      (Nat.mul_le_mul_right _ hCs)
-    have ha : (M.program.lines k).op.arity ≤ n + s n := harity k
-    have hw : (realOpToInt (M.program.lines k).op).width ≤ (n + s n + 2) ^ 2 :=
-      (width_realOpToInt_le _).trans (by gcongr)
-    refine (realOpToInt (M.program.lines k).op).size_deMorganCircuit_le.trans ?_
-    change 70 * ((M.program.lines k).op.arity + 1) * _ ≤ _
-    gcongr
-
 /-- **`NC/poly = THR/poly`**: arbitrary real-weight linear threshold gates do not change
 polylogarithmic depth. -/
 theorem NCPoly_eq_iUnion_weightedThreshold :
@@ -254,7 +122,7 @@ theorem NCPoly_eq_iUnion_weightedThreshold :
       (PolylogDepth.mono (J := WeightedThreshold.interpretation)
         WeightedThreshold.ofThreshold))).antisymm <|
     Set.iUnion_subset fun i =>
-      (weightedThreshold_polylogDepth_subset_NC_succ i).trans (Set.subset_iUnion NC (i + 1))
+      (WeightedThreshold.polylogDepth_subset_NC_succ i).trans (Set.subset_iUnion NC (i + 1))
 
 /-! ### Prefix hardwiring over the De Morgan basis -/
 
@@ -409,5 +277,76 @@ theorem NEXP_collapse_of_NEXP_subset_NCPoly
     Set.Subset.antisymm (hNPH.le.trans PH_subset_PSPACE)
       (PSPACE_subset_EXP.trans EXP_subset_NEXP)
   exact ⟨hNM, hNE, hNS2, hNPH, hNPS⟩
+
+/-! ### Polynomial padding transfers for `P/poly` and `NCᵏ` -/
+
+/-- Polynomial padding transfer: `NTIME(2 ^ n^{1/t}) ⊆ P/poly` (`t ≥ 1`) implies `NEXP ⊆ P/poly`. -/
+theorem NEXP_subset_PPoly_of_NTIME_two_pow_nthRoot_subset_PPoly {t : ℕ} (ht : 1 ≤ t)
+    (h : ∀ L : Language Bool,
+      (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ PPoly) :
+    ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ PPoly := by
+  intro L hL
+  obtain ⟨k, hLk⟩ := mem_NEXP_iff.1 hL
+  let p : ℕ := t * (k + 1)
+  let L_pad : Language Bool := polynomialPadded (L : Set (List Bool)) p
+  obtain ⟨cP, dP, hCP⟩ := polynomiallyBounded_iff_le.mp
+    (mem_PPoly.mp (h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLk)))
+  let M (n : ℕ) : ℕ := 2 * n + 1 + (n + 1) ^ p
+  refine mem_PPoly.mpr (PolynomiallyBounded.mono_of_le (g := fun n => cP * (M n + 1) ^ dP + 2)
+    (by dsimp only [M]; fun_prop) fun n => ?_)
+  have hslice : L.slice n =
+      fun x => L_pad.slice (M n) (substitute (paddingSubstitution n ((n + 1) ^ p)) x) := by
+    funext x
+    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, Language.slice_eq_true_iff,
+      ofFn_substitute_paddingSubstitution]
+    exact (delimit_append_replicate_mem_polynomialPadded_iff (by simp)).symm
+  rw [hslice]
+  exact (complexity_substitute_le (paddingSubstitution n ((n + 1) ^ p)) (L_pad.slice (M n))).trans
+    (Nat.add_le_add_right (hCP (M n)) 2)
+
+/-- Polynomial padding transfer: `NTIME(2 ^ n^{1/t}) ⊆ NC k` (`t ≥ 1`) implies `NEXP ⊆ NC k`. -/
+theorem NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC {k t : ℕ} (ht : 1 ≤ t)
+    (h : ∀ L : Language Bool,
+      (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ NC k) :
+    ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ NC k := by
+  intro L hL
+  obtain ⟨e, hLe⟩ := mem_NEXP_iff.1 hL
+  let p : ℕ := t * (e + 1)
+  let L_pad : Language Bool := polynomialPadded (L : Set (List Bool)) p
+  obtain ⟨c, s, hs, hC⟩ := h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLe)
+  let M (n : ℕ) : ℕ := 2 * n + 1 + (n + 1) ^ p
+  have hM_pb : PolynomiallyBounded M := by dsimp only [M]; fun_prop
+  obtain ⟨eM, heM⟩ := PolynomiallyBounded.exists_clog_le_mul_log (s := fun n => M n + 1)
+    (by fun_prop)
+  refine ⟨c * (eM + 1) ^ k + 1, fun n => s (M n) + 2, by fun_prop, fun n => ?_⟩
+  obtain ⟨C, hCc, hCd, hCs⟩ := hC (M n)
+  let ρ := paddingSubstitution n ((n + 1) ^ p)
+  refine ⟨C.comp (substituteCircuit ρ), fun x => ?_, ?_, ?_⟩
+  · funext o
+    rw [Subsingleton.elim o 0, Circuit.eval_comp, eval_substituteCircuit,
+      Circuit.computes_single_iff.mp hCc, Bool.eq_iff_iff]
+    simp only [single_apply, Language.slice_eq_true_iff, ρ, ofFn_substitute_paddingSubstitution]
+    exact delimit_append_replicate_mem_polynomialPadded_iff (by simp)
+  · have hlogM : Nat.log 2 (M n) + 1 ≤ (eM + 1) * (Nat.log 2 n + 1) := by
+      have h1 : Nat.log 2 (M n) ≤ Nat.clog 2 (M n + 1) :=
+        (Nat.log_mono_right (Nat.le_succ _)).trans (Nat.log_le_clog 2 _)
+      have h2 := h1.trans (heM n)
+      have h3 : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
+      nlinarith
+    have hpow : (Nat.log 2 (M n) + 1) ^ k ≤ (eM + 1) ^ k * (Nat.log 2 n + 1) ^ k := by
+      rw [← Nat.mul_pow]
+      exact Nat.pow_le_pow_left hlogM k
+    have hbase : 1 ≤ (Nat.log 2 n + 1) ^ k := Nat.one_le_pow k _ (Nat.succ_pos _)
+    have hdepth : (C.comp (substituteCircuit ρ)).depth ≤ C.depth + 1 := by
+      have := depth_substituteCircuit_le ρ
+      circuit_bound
+    calc (C.comp (substituteCircuit ρ)).depth
+        ≤ C.depth + 1 := hdepth
+      _ ≤ c * (Nat.log 2 (M n) + 1) ^ k + 1 := Nat.add_le_add_right hCd 1
+      _ ≤ c * ((eM + 1) ^ k * (Nat.log 2 n + 1) ^ k) + (Nat.log 2 n + 1) ^ k :=
+          Nat.add_le_add (Nat.mul_le_mul_left c hpow) hbase
+      _ = (c * (eM + 1) ^ k + 1) * (Nat.log 2 n + 1) ^ k := by ring
+  · simp only [Circuit.size_comp, size_substituteCircuit]
+    omega
 
 end Cslib.Circuits.Boolean

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.FirstOrder.Reduction.QuantifierFree
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Tactic.FirstOrder
-import Mathlib.Tactic.FinCases
 
 /-!
 # Independent set, clique and vertex cover as classes of finite structures
@@ -79,7 +78,7 @@ these facts about sets of vertices.
 * [M. R. Garey and D. S. Johnson, *Computers and Intractability*][GareyJohnson1979]
 -/
 
-@[expose] public section
+public section
 
 universe w
 
@@ -97,7 +96,7 @@ inductive SizedGraphRel : ℕ → Type
 
 /-- The vocabulary of graphs with a size relation: a binary edge relation and a unary relation
 whose number of elements is a target size. -/
-def sizedGraph : Language := ⟨fun _ => Empty, SizedGraphRel⟩
+@[expose] def sizedGraph : Language := ⟨fun _ => Empty, SizedGraphRel⟩
   deriving IsRelational
 
 namespace sizedGraph
@@ -112,20 +111,20 @@ protected abbrev size : sizedGraph.Relations 1 := .size
 
 /-- **Independent set**: the structures whose graph has an independent set, a set of vertices no
 two distinct of which are adjacent, with as many vertices as the size relation holds of. -/
-def IndependentSet : Set (Bundled.{w} sizedGraph.Structure) :=
+@[expose] def IndependentSet : Set (Bundled.{w} sizedGraph.Structure) :=
   {M | ∃ s : Set M, s.ncard = {x : M | RelMap sizedGraph.size ![x]}.ncard ∧
     s.Pairwise fun x y => ¬ RelMap sizedGraph.adj ![x, y]}
 
 /-- **Clique**: the structures whose graph has a clique, a set of vertices any two distinct of
 which are adjacent, with as many vertices as the size relation holds of. -/
-def Clique : Set (Bundled.{w} sizedGraph.Structure) :=
+@[expose] def Clique : Set (Bundled.{w} sizedGraph.Structure) :=
   {M | ∃ s : Set M, s.ncard = {x : M | RelMap sizedGraph.size ![x]}.ncard ∧
     s.Pairwise fun x y => RelMap sizedGraph.adj ![x, y]}
 
 /-- **Vertex cover**: the structures whose graph has a vertex cover, a set of vertices containing
 an endpoint of every edge between distinct vertices, with as many vertices as the size relation
 holds of. -/
-def VertexCover : Set (Bundled.{w} sizedGraph.Structure) :=
+@[expose] def VertexCover : Set (Bundled.{w} sizedGraph.Structure) :=
   {M | ∃ s : Set M, s.ncard = {x : M | RelMap sizedGraph.size ![x]}.ncard ∧
     ∀ x y, x ≠ y → RelMap sizedGraph.adj ![x, y] → x ∈ s ∨ y ∈ s}
 
@@ -199,14 +198,14 @@ end IsoClosed
 /-! ### Reductions -/
 
 /-- Complement the edge relation off the diagonal, keeping the size relation. -/
-def complementEdges : Interpretation sizedGraph sizedGraph Unit where
+@[expose] def complementEdges : Interpretation sizedGraph sizedGraph Unit where
   domain := ⊤
   rel
     | .adj => ∼(rel₂ sizedGraph.adj (0, ()) (1, ())) ⊓ ∼(varEq (0, ()) (1, ()))
     | .size => rel₁ sizedGraph.size (0, ())
 
 /-- Complement the size relation, keeping the edge relation. -/
-def complementSize : Interpretation sizedGraph sizedGraph Unit where
+@[expose] def complementSize : Interpretation sizedGraph sizedGraph Unit where
   domain := ⊤
   rel
     | .adj => rel₂ sizedGraph.adj (0, ()) (1, ())
