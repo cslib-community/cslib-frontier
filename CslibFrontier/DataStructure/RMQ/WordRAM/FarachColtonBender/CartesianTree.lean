@@ -166,30 +166,6 @@ private structure CartesianInv {n : ℕ} (A : Fin n → ℕ) (k : ℕ) (st : Car
     | some p => CartesianParentInv A st k u p
   unproc : ∀ u : Fin n, k ≤ u.val → CartesianUnproc st u
 
-/-- Consequences when `popWhileGt` pops nothing (`last = none`). -/
-private structure LastPoppedNone {n : ℕ} (st : CartesianState n) (k : ℕ)
-    (popped rem : List (Fin n)) : Prop where
-  popped_nil : popped = []
-  k_eq_zero : rem = [] → k = 0
-  right_head : ∀ p ps, rem = p :: ps → st.right p = none
-  hi_head : ∀ p ps, rem = p :: ps → st.hi p = k
-
-/-- Link properties of the last popped node `c` when the remaining stack is `p :: ps`. -/
-private structure LastPoppedCons {n : ℕ} (st : CartesianState n) (c p : Fin n) : Prop where
-  parent_eq : st.parent c = some p
-  right_eq : st.right p = some c
-  lo_eq : st.lo c = p.val + 1
-
-/-- Consequences when `popWhileGt` pops a nonempty prefix ending at `c` (`last = some c`). -/
-private structure LastPoppedSome {n : ℕ} (A : Fin n → ℕ) (st : CartesianState n) (k : ℕ)
-    (i c : Fin n) (popped rem : List (Fin n)) : Prop where
-  mem_popped : c ∈ popped
-  val_lt : A i < A c
-  hi_eq : st.hi c = k
-  parent_nil : rem = [] → st.parent c = none
-  lo_nil : rem = [] → st.lo c = 0
-  of_rem_cons : ∀ p ps, rem = p :: ps → LastPoppedCons st c p
-
 private theorem popWhileGt_spec {n : ℕ} (A : Fin n → ℕ) (i : Fin n) :
     ∀ (stk : List (Fin n)) (acc : Option (Fin n)),
       ∃ popped : List (Fin n),
@@ -240,172 +216,54 @@ private theorem cartesianInv_init {n : ℕ} (A : Fin n → ℕ) :
   parent_inv _ hu := by omega
   unproc _ _ := ⟨rfl, rfl, rfl⟩
 
-private theorem cartesianInv_step {n : ℕ} (A : Fin n → ℕ) {k : ℕ} (hk : k < n)
-    {st : CartesianState n} (hinv : CartesianInv A k st) :
-    CartesianInv A (k + 1) (cartesianStep A st ⟨k, hk⟩) := by
-  set i : Fin n := ⟨k, hk⟩
-  -- Phase 1: decompose `st.stack = popped ++ rem` via `popWhileGt_spec` and establish
-  -- spine membership, disjointness, and boundary properties of `last`.
+/-- Decomposition of the right spine at `popWhileGt A i st.stack none = (last, rem)`:
+the old spine splits at a single edge between `last` (if any) and `rem.head?` (if any),
+and every remaining link stays inside `rem`. -/
+private structure SpineSplice {n : ℕ} (A : Fin n → ℕ) (st : CartesianState n) (k : ℕ)
+    (i : Fin n) (popped : List (Fin n)) (last : Option (Fin n)) (rem : List (Fin n)) :
+    Prop where
+  result : popWhileGt A i st.stack none = (last, rem)
+  decomp : st.stack = popped ++ rem
+  last_eq : last = popped.getLast?
+  pop_gt : ∀ x ∈ popped, A i < A x
+  rem_sub : ∀ x ∈ rem, x ∈ st.stack
+  pop_sub : ∀ x ∈ popped, x ∈ st.stack
+  disjoint : ∀ x ∈ popped, x ∉ rem
+  last_mem : ∀ c, last = some c → c ∈ popped
+  rem_lt : ∀ x ∈ rem, x.val < k
+  rem_ne : ∀ x ∈ rem, x ≠ i
+  sorted : rem.Pairwise (fun a b => b.val < a.val)
+  ordered : rem.Pairwise (fun a b => A b ≤ A a)
+  rem_le : ∀ x ∈ rem, A x ≤ A i
+  rem_links : ∀ j (hj : j + 1 < rem.length),
+    st.parent rem[j] = some rem[j + 1] ∧ st.right rem[j + 1] = some rem[j]
+  parent_edge : ∀ c, last = some c → st.parent c = rem.head?
+  right_edge : ∀ p, rem.head? = some p → st.right p = last
+  retained : ∀ u ∈ rem, rem.head? ≠ some u → ∃ r ∈ rem, st.right u = some r
+
+private theorem spineSplice {n : ℕ} (A : Fin n → ℕ) (i : Fin n)
+    {st : CartesianState n} (hinv : CartesianInv A i.val st) :
+    ∃ popped last rem, SpineSplice A st i.val i popped last rem := by
   obtain ⟨popped, hstk_eq, hpop_gt, hrem_le, hlast_eq⟩ := popWhileGt_spec A i st.stack none
   rcases hpair : popWhileGt A i st.stack none with ⟨last, rem⟩
   rw [hpair] at hstk_eq hrem_le hlast_eq
   dsimp only at hstk_eq hrem_le hlast_eq
+  have hlast_eq' : last = popped.getLast? := by
+    cases h : popped.getLast? <;> simpa [h] using hlast_eq
   have hrem_sub : ∀ x ∈ rem, x ∈ st.stack := fun x hx => hstk_eq ▸ List.mem_append_right _ hx
   have hpop_sub : ∀ x ∈ popped, x ∈ st.stack := fun x hx => hstk_eq ▸ List.mem_append_left _ hx
-  have hnod_stk : st.stack.Nodup :=
-    hinv.stack_sorted.imp fun h => Fin.ne_of_gt h
   have hdisj : ∀ x ∈ popped, x ∉ rem := by
-    rw [hstk_eq, List.nodup_append] at hnod_stk
-    obtain ⟨_, _, hdisj_ab⟩ := hnod_stk
-    exact fun x hx hxr => hdisj_ab x hx x hxr rfl
-  have hlast_none : last = none → LastPoppedNone st k popped rem := by
-    intro hln
-    have hpop : popped = [] := by
-      by_contra hne_pop
-      rw [hln, List.getLast?_eq_some_getLast hne_pop] at hlast_eq
-      cases hlast_eq
-    refine ⟨hpop, ?_, ?_, ?_⟩
-    · intro hrem
-      by_contra hk0
-      have hne := hinv.stack_ne (by omega)
-      rw [hstk_eq, hpop, hrem] at hne
-      exact hne rfl
-    · intro p ps hrem
-      have hstk_p : st.stack = p :: ps := by rw [hstk_eq, hpop, hrem, List.nil_append]
-      have hne : st.stack ≠ [] := by
-        rw [hstk_p]
-        exact List.cons_ne_nil _ _
-      have hhd : st.stack.head hne = p := by simp [hstk_p]
-      have hrp := hinv.stack_head_right hne
-      rwa [hhd] at hrp
-    · intro p ps hrem
-      have hstk_p : st.stack = p :: ps := by rw [hstk_eq, hpop, hrem, List.nil_append]
-      exact (hinv.mem_stack_iff p (hinv.stack_lt p (hstk_p ▸ List.mem_cons_self ..))).mp
-        (hstk_p ▸ List.mem_cons_self ..)
-  have hlast_some : ∀ c, last = some c → LastPoppedSome A st k i c popped rem := by
-    intro c hls
-    have hne_pop : popped ≠ [] := by
-      intro hpop
-      rw [hls, hpop] at hlast_eq
-      cases hlast_eq
-    have hc_eq : c = popped.getLast hne_pop := by
-      rw [hls, List.getLast?_eq_some_getLast hne_pop] at hlast_eq
-      exact Option.some.inj hlast_eq
-    have hc_mem : c ∈ popped := hc_eq ▸ List.getLast_mem hne_pop
-    have hc_stk : c ∈ st.stack := hpop_sub c hc_mem
-    have hc_lt : c.val < k := hinv.stack_lt c hc_stk
-    have hhic : st.hi c = k := (hinv.mem_stack_iff c hc_lt).mp hc_stk
-    have hrem_nil : rem = [] → st.parent c = none ∧ st.lo c = 0 := by
-      intro hrem
-      have hstk_p : st.stack = popped := by rw [hstk_eq, hrem, List.append_nil]
-      have hne_stk : st.stack ≠ [] := by
-        rw [hstk_p]
-        exact hne_pop
-      have hlast_stk : st.stack.getLast hne_stk = c := by
-        rw [hc_eq]
-        simp [hstk_p]
-      have hpc : st.parent c = none := hlast_stk ▸ hinv.stack_last_parent hne_stk
-      -- Walk upward from index `0` to the root `c`, preserving `lo = 0` at each parent step.
-      have hlo0 : st.lo c = 0 := by
-        by_contra hpos
-        have h0_lt : 0 < k := by omega
-        let z : Fin n := ⟨0, by omega⟩
-        have hup : ∀ (fuel : ℕ) (v : Fin n), v.val < k → st.lo v = 0 →
-            k - (st.hi v - st.lo v) ≤ fuel → st.lo c = 0 := by
-          intro fuel
-          induction fuel with
-          | zero =>
-            intro v hv hlov hgap
-            have hiv := hinv.interval_valid v hv
-            have hhi := hiv.hi_le
-            have hvp := hinv.parent_inv v hv
-            cases hpar : st.parent v with
-            | none =>
-              rw [hpar] at hvp
-              obtain ⟨_, hv_last⟩ := hvp
-              exact (hv_last.trans hlast_stk) ▸ hlov
-            | some p =>
-              rw [hpar] at hvp
-              have hp_iv := hinv.interval_valid p hvp.lt_k
-              have hp_lo := hp_iv.lo_le
-              have hp_lt := hp_iv.lt_hi
-              have hp_hi := hp_iv.hi_le
-              rcases hvp.is_child with hL | hR
-              · have hli := hinv.left_inv p hvp.lt_k
-                rw [hL] at hli
-                have hli_lo := hli.lo_eq
-                have hli_hi := hli.hi_eq
-                omega
-              · have hri := hinv.right_inv p hvp.lt_k
-                rw [hR] at hri
-                have hri_lo := hri.lo_eq
-                omega
-          | succ fuel ihf =>
-            intro v hv hlov hgap
-            have hvp := hinv.parent_inv v hv
-            cases hpar : st.parent v with
-            | none =>
-              rw [hpar] at hvp
-              obtain ⟨_, hv_last⟩ := hvp
-              exact (hv_last.trans hlast_stk) ▸ hlov
-            | some p =>
-              rw [hpar] at hvp
-              have hp_iv := hinv.interval_valid p hvp.lt_k
-              have hp_lt := hp_iv.lt_hi
-              rcases hvp.is_child with hL | hR
-              · have hli := hinv.left_inv p hvp.lt_k
-                rw [hL] at hli
-                have hli_lo := hli.lo_eq
-                have hli_hi := hli.hi_eq
-                exact ihf p hvp.lt_k (by omega) (by omega)
-              · have hri := hinv.right_inv p hvp.lt_k
-                rw [hR] at hri
-                have hri_lo := hri.lo_eq
-                omega
-        have hz_iv := hinv.interval_valid z h0_lt
-        have hz_lo : st.lo z ≤ 0 := hz_iv.lo_le
-        have hz_lt : 0 < st.hi z := hz_iv.lt_hi
-        have hz_hi : st.hi z ≤ k := hz_iv.hi_le
-        exact hpos (hup k z h0_lt (by omega) (by omega))
-      exact ⟨hpc, hlo0⟩
-    refine ⟨hc_mem, hpop_gt c hc_mem, hhic, fun h => (hrem_nil h).1, fun h => (hrem_nil h).2, ?_⟩
-    intro p ps hrem
-    have hpop_pos : 0 < popped.length := List.length_pos_of_ne_nil hne_pop
-    have hidx_c : popped.length - 1 < popped.length := by omega
-    have hidx_p : popped.length - 1 + 1 < st.stack.length := by
-      rw [hstk_eq, hrem, List.length_append, List.length_cons]
-      omega
-    have hget_c : st.stack[popped.length - 1] = c := by
-      simp only [hstk_eq, List.getElem_append_left hidx_c]
-      rw [hc_eq]
-      exact (List.getLast_eq_getElem hne_pop).symm
-    have hget_p : st.stack[popped.length - 1 + 1] = p := by
-      have heq_len : popped.length - 1 + 1 = popped.length := by omega
-      simp only [hstk_eq, hrem, heq_len, List.getElem_append_right le_rfl, Nat.sub_self,
-        List.getElem_cons_zero]
-    obtain ⟨hpc, hrp⟩ := hinv.stack_links (popped.length - 1) hidx_p
-    rw [hget_c, hget_p] at hpc hrp
-    have hp_lt : p.val < k :=
-      hinv.stack_lt p (hrem_sub p (by rw [hrem]; exact List.mem_cons_self ..))
-    have hri := hinv.right_inv p hp_lt
-    rw [hrp] at hri
-    exact ⟨hpc, hrp, hri.lo_eq⟩
-  -- Phase 2: ordering and field-update equations for `st' := cartesianStep A st i`.
-  have hrem_lt : ∀ x ∈ rem, x.val < k := fun x hx => hinv.stack_lt x (hrem_sub x hx)
-  have hrem_ne_i : ∀ x ∈ rem, x ≠ i := fun x hx he => by
-    have := hrem_lt x hx
-    subst he
-    simp [i] at this
-  have hrem_sorted : rem.Pairwise (fun a b => b.val < a.val) := by
-    have hpw := hinv.stack_sorted
-    rw [hstk_eq, List.pairwise_append] at hpw
-    obtain ⟨_, hrem_pw, _⟩ := hpw
-    exact hrem_pw
-  have hrem_val : rem.Pairwise (fun a b => A b ≤ A a) := by
-    have hpw := hinv.stack_val
-    rw [hstk_eq, List.pairwise_append] at hpw
-    obtain ⟨_, hrem_pw, _⟩ := hpw
-    exact hrem_pw
+    have hnod : st.stack.Nodup := hinv.stack_sorted.imp fun h => Fin.ne_of_gt h
+    rw [hstk_eq, List.nodup_append] at hnod
+    exact fun x hx hxr => hnod.2.2 x hx x hxr rfl
+  have hlast_mem : ∀ c, last = some c → c ∈ popped := fun c h =>
+    List.mem_of_getLast? (hlast_eq' ▸ h)
+  have hrem_lt : ∀ x ∈ rem, x.val < i.val := fun x hx => hinv.stack_lt x (hrem_sub x hx)
+  have hrem_ne : ∀ x ∈ rem, x ≠ i := fun x hx => Fin.ne_of_lt (hrem_lt x hx)
+  have hrem_sorted : rem.Pairwise (fun a b => b.val < a.val) :=
+    (List.pairwise_append.mp (hstk_eq ▸ hinv.stack_sorted)).2.1
+  have hrem_val : rem.Pairwise (fun a b => A b ≤ A a) :=
+    (List.pairwise_append.mp (hstk_eq ▸ hinv.stack_val)).2.1
   have hhead_le : ∀ x ∈ rem, A x ≤ A i := by
     cases hrem : rem with
     | nil => simp
@@ -415,81 +273,134 @@ private theorem cartesianInv_step {n : ℕ} (A : Fin n → ℕ) {k : ℕ} (hk : 
       rcases List.mem_cons.mp hx with rfl | hxp
       · exact hrem_le
       · exact le_trans ((List.pairwise_cons.mp hrem_val).1 x hxp) hrem_le
+  have hrem_links : ∀ j (hj : j + 1 < rem.length),
+      st.parent rem[j] = some rem[j + 1] ∧ st.right rem[j + 1] = some rem[j] := fun j hj => by
+    have hb : popped.length + j + 1 < st.stack.length := by
+      rw [hstk_eq, List.length_append]
+      omega
+    simpa [hstk_eq, Nat.add_assoc, List.getElem_append_right] using
+      hinv.stack_links (popped.length + j) hb
+  have hbridge : ∀ (hne : popped ≠ []) (p : Fin n) (ps : List (Fin n)), rem = p :: ps →
+      st.parent (popped.getLast hne) = some p ∧ st.right p = some (popped.getLast hne) := by
+    intro hne p ps hr
+    have hpos := List.length_pos_of_ne_nil hne
+    have hidx_p : popped.length - 1 + 1 < st.stack.length := by
+      rw [hstk_eq, hr, List.length_append, List.length_cons]
+      omega
+    simpa [hstk_eq, hr, List.getElem_append_left (Nat.sub_lt hpos Nat.zero_lt_one),
+      ← List.getLast_eq_getElem hne, Nat.sub_add_cancel hpos] using
+      hinv.stack_links (popped.length - 1) hidx_p
+  refine ⟨popped, last, rem, hpair, hstk_eq, hlast_eq', hpop_gt, hrem_sub, hpop_sub, hdisj,
+    hlast_mem, hrem_lt, hrem_ne, hrem_sorted, hrem_val, hhead_le, hrem_links, ?_, ?_, ?_⟩
+  · intro c hc
+    have hne : popped ≠ [] := List.ne_nil_of_mem (hlast_mem c hc)
+    have hce : popped.getLast hne = c := Option.some.inj (by
+      rwa [← List.getLast?_eq_some_getLast hne, ← hlast_eq'])
+    cases hr : rem with
+    | nil =>
+      have hne_stk : st.stack ≠ [] := (hstk_eq.trans (by rw [hr, List.append_nil])).symm ▸ hne
+      have hgl : st.stack.getLast hne_stk = c := by simp [hstk_eq, hr, hce]
+      exact hgl ▸ hinv.stack_last_parent hne_stk
+    | cons p ps => exact hce ▸ (hbridge hne p ps hr).1
+  · intro p hp
+    obtain ⟨ps, hr⟩ := List.head?_eq_some_iff.mp hp
+    by_cases hne : popped = []
+    · have hsp : st.stack = p :: ps := by simp [hstk_eq, hne, hr]
+      have hne_stk : st.stack ≠ [] := hsp.symm ▸ List.cons_ne_nil _ _
+      have hhd : st.stack.head hne_stk = p := by simp [hsp]
+      rw [hlast_eq', hne, List.getLast?_nil, ← hhd]
+      exact hinv.stack_head_right hne_stk
+    · rw [hlast_eq', List.getLast?_eq_some_getLast hne]
+      exact (hbridge hne p ps hr).2
+  · intro u hu htop
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hu
+    cases j with
+    | zero => exact absurd (by rw [List.head?_eq_getElem?, List.getElem?_eq_getElem hj]) htop
+    | succ j => exact ⟨rem[j], List.getElem_mem _, (hrem_links j hj).2⟩
+
+/-- Exact write footprint and boundary updates of `cartesianStep`: each node field changes
+only at its designated splice boundary, while the entire surviving spine updates `hi`. -/
+private structure CartesianFrame {n : ℕ} (st result : CartesianState n) (i : Fin n)
+    (last : Option (Fin n)) (rem : List (Fin n)) : Prop where
+  stack_eq : result.stack = i :: rem
+  left_i : result.left i = last
+  left : ∀ u, u ≠ i → result.left u = st.left u
+  lo_i : result.lo i = last.elim i.val st.lo
+  lo : ∀ u, u ≠ i → result.lo u = st.lo u
+  hi_eq : ∀ u, result.hi u = if u = i then i.val + 1 else if u ∈ rem then i.val + 1 else st.hi u
+  hi : ∀ u, u ≠ i → u ∉ rem → result.hi u = st.hi u
+  right_head : ∀ p, rem.head? = some p → result.right p = some i
+  right : ∀ u, rem.head? ≠ some u → result.right u = st.right u
+  parent_i : result.parent i = rem.head?
+  parent_last : ∀ c, last = some c → result.parent c = some i
+  parent : ∀ u, u ≠ i → last ≠ some u → result.parent u = st.parent u
+
+private theorem cartesianFrame {n : ℕ} {A : Fin n → ℕ} {st : CartesianState n}
+    {i : Fin n} {last : Option (Fin n)} {rem : List (Fin n)}
+    (hpair : popWhileGt A i st.stack none = (last, rem)) (hlast_ne : last ≠ some i) :
+    CartesianFrame st (cartesianStep A st i) i last rem where
+  stack_eq := by simp [cartesianStep, hpair]
+  left_i := by simp [cartesianStep, hpair]
+  left u hu := by simp [cartesianStep, hpair, hu]
+  lo_i := by cases last <;> simp [cartesianStep, hpair]
+  lo u hu := by simp [cartesianStep, hpair, hu]
+  hi_eq u := by simp [cartesianStep, hpair]
+  hi u hu hr := by simp [cartesianStep, hpair, hu, hr]
+  right_head p hp := by
+    obtain ⟨ps, rfl⟩ := List.head?_eq_some_iff.mp hp
+    simp [cartesianStep, hpair]
+  right u hp := by
+    cases rem with
+    | nil => simp [cartesianStep, hpair]
+    | cons p ps =>
+      have hne : u ≠ p := fun h => hp (congrArg some h.symm)
+      simp [cartesianStep, hpair, hne]
+  parent_i := by
+    cases last with
+    | none => cases rem <;> simp [cartesianStep, hpair]
+    | some c =>
+      have hne : i ≠ c := fun h => hlast_ne (congrArg some h.symm)
+      cases rem <;> simp [cartesianStep, hpair, hne]
+  parent_last c hc := by
+    subst hc
+    cases rem <;> simp [cartesianStep, hpair]
+  parent u hu hc := by
+    cases last with
+    | none => cases rem <;> simp [cartesianStep, hpair, hu]
+    | some c =>
+      have hne : u ≠ c := fun h => hc (congrArg some h.symm)
+      cases rem <;> simp [cartesianStep, hpair, hu, hne]
+
+private theorem cartesianInv_step {n : ℕ} (A : Fin n → ℕ) {k : ℕ} (hk : k < n)
+    {st : CartesianState n} (hinv : CartesianInv A k st) :
+    CartesianInv A (k + 1) (cartesianStep A st ⟨k, hk⟩) := by
+  set i : Fin n := ⟨k, hk⟩
+  obtain ⟨popped, last, rem, hpair, hstk_eq, hlast_eq, hpop_gt, hrem_sub, hpop_sub, hdisj,
+    hlast_mem, hrem_lt, hrem_ne_i, hrem_sorted, hrem_val, hhead_le, hrem_links, hparent,
+    hright, hretained⟩ := spineSplice A i hinv
+  have hlast_lt : ∀ c, last = some c → c.val < k := fun c hc =>
+    hinv.stack_lt c (hpop_sub c (hlast_mem c hc))
+  have hlast_ne_i : last ≠ some i := fun h => absurd (hlast_lt i h) (lt_irrefl k)
+  have hright_i : rem.head? ≠ some i := fun h => hrem_ne_i i (List.mem_of_mem_head? h) rfl
   set st' := cartesianStep A st i
-  have hst'_left : ∀ u, st'.left u = Function.update st.left i last u := fun u => by
-    simp [st', cartesianStep, hpair]
-  have hst'_right_nil : rem = [] → ∀ u, st'.right u = st.right u := fun hrem u => by
-    simp [st', cartesianStep, hpair, hrem]
-  have hst'_right_cons : ∀ p ps, rem = p :: ps →
-      ∀ u, st'.right u = Function.update st.right p (some i) u := fun p ps hrem u => by
-    simp [st', cartesianStep, hpair, hrem]
-  have hst'_parent_i : st'.parent i = rem.head? := by
-    have hstep : st'.parent i =
-        (match last with
-         | none => match rem with
-             | [] => Function.update st.parent i none
-             | p :: _ => Function.update st.parent i (some p)
-         | some c => Function.update
-             (match rem with
-              | [] => Function.update st.parent i none
-              | p :: _ => Function.update st.parent i (some p)) c (some i)) i := by
-      simp [st', cartesianStep, hpair]
-    rw [hstep]
-    cases hlast : last with
-    | none => cases hrem : rem <;> simp
-    | some c =>
-      have hci : i ≠ c := fun he => by
-        have := hinv.stack_lt c (hpop_sub c (hlast_some c hlast).mem_popped)
-        subst he
-        simp [i] at this
-      dsimp only
-      rw [Function.update_of_ne hci]
-      cases hrem : rem <;> simp
-  have hst'_parent_last : ∀ c, last = some c → st'.parent c = some i := fun c hlast => by
-    simp [st', cartesianStep, hpair, hlast]
-  have hst'_parent_other : ∀ u, u ≠ i → last ≠ some u → st'.parent u = st.parent u := by
-    intro u hui huc
-    have hstep : st'.parent u =
-        (match last with
-         | none => match rem with
-             | [] => Function.update st.parent i none
-             | p :: _ => Function.update st.parent i (some p)
-         | some c => Function.update
-             (match rem with
-              | [] => Function.update st.parent i none
-              | p :: _ => Function.update st.parent i (some p)) c (some i)) u := by
-      simp [st', cartesianStep, hpair]
-    rw [hstep]
-    cases hlast : last with
-    | none => cases hrem : rem <;> exact Function.update_of_ne hui _ _
-    | some c =>
-      have hne_c : u ≠ c := fun he => huc (by rw [hlast, he])
-      dsimp only
-      rw [Function.update_of_ne hne_c]
-      cases hrem : rem <;> exact Function.update_of_ne hui _ _
-  have hst'_lo : ∀ u, st'.lo u =
-      Function.update st.lo i (last.elim k st.lo) u := fun u => by
-    cases hlast : last <;> simp [st', cartesianStep, hpair, hlast, i]
-  have hst'_hi : ∀ u, st'.hi u =
-      if u = i then k + 1 else if u ∈ rem then k + 1 else st.hi u := fun u => by
-    simp [st', cartesianStep, hpair, i]
-  have hst'_stack : st'.stack = i :: rem := by
-    simp [st', cartesianStep, hpair]
-  -- Phase 3: verify all thirteen fields of `CartesianInv A (k + 1) st'`.
+  have frame : CartesianFrame st st' i last rem := cartesianFrame hpair hlast_ne_i
+  have hlt_of_ne : ∀ {u : Fin n}, u.val < k + 1 → u ≠ i → u.val < k := fun {u} hu hne => by
+    have : u.val ≠ k := fun h => hne (Fin.ext h)
+    omega
   refine
     { stack_lt := fun u hu => by
-        rw [hst'_stack] at hu
+        rw [frame.stack_eq] at hu
         rcases List.mem_cons.mp hu with rfl | hur
         · exact Nat.lt_succ_self k
         · exact Nat.lt_succ_of_lt (hrem_lt u hur)
       stack_ne := fun _ => by
-        rw [hst'_stack]
+        rw [frame.stack_eq]
         exact List.cons_ne_nil _ _
       stack_sorted := by
-        rw [hst'_stack]
-        exact List.pairwise_cons.mpr ⟨fun b hb => hrem_lt b hb, hrem_sorted⟩
+        rw [frame.stack_eq]
+        exact List.pairwise_cons.mpr ⟨hrem_lt, hrem_sorted⟩
       stack_val := by
-        rw [hst'_stack]
+        rw [frame.stack_eq]
         exact List.pairwise_cons.mpr ⟨hhead_le, hrem_val⟩
       stack_links := fun j hj => ?_
       stack_head_right := fun hne => ?_
@@ -501,373 +412,201 @@ private theorem cartesianInv_step {n : ℕ} (A : Fin n → ℕ) {k : ℕ} (hk : 
       parent_inv := fun u hu => ?_
       unproc := fun u hu => ?_ }
   · -- `stack_links`: parent/right-child links along `i :: rem`.
-    cases hrem : rem with
-    | nil =>
-      rw [hst'_stack, hrem] at hj
-      simp at hj
-    | cons p ps =>
-      have hst_get : ∀ m (hm : m < st'.stack.length),
-          st'.stack[m]'hm = (i :: p :: ps)[m]'(by rwa [hst'_stack, hrem] at hm) := fun m hm => by
-        simp [hst'_stack, hrem]
-      rw [hst_get j (by omega), hst_get (j + 1) hj]
-      cases j with
-      | zero =>
-        simp only [List.getElem_cons_zero, List.getElem_cons_succ]
-        refine ⟨?_, ?_⟩
-        · rw [hst'_parent_i, hrem]
-          rfl
-        · rw [hst'_right_cons p ps hrem]
-          simp
-      | succ j =>
-        simp only [List.getElem_cons_succ]
-        have hj_rem : j + 1 < rem.length := by
-          rw [hst'_stack] at hj
-          simpa using hj
-        have hj_stk : popped.length + j + 1 < st.stack.length := by
-          rw [hstk_eq, List.length_append]
-          omega
-        obtain ⟨hpar_old, hrig_old⟩ := hinv.stack_links (popped.length + j) hj_stk
-        have hget1 : st.stack[popped.length + j] = (p :: ps)[j]'(by rw [← hrem]; omega) := by
-          simp [hstk_eq, hrem, List.getElem_append_right]
-        have hget2 : st.stack[popped.length + j + 1] =
-            (p :: ps)[j + 1]'(by rw [← hrem]; exact hj_rem) := by
-          have : popped.length + j + 1 = popped.length + (j + 1) := by omega
-          simp [hstk_eq, hrem, this, List.getElem_append_right]
-        rw [hget1, hget2] at hpar_old hrig_old
-        have hj_pps : j < (p :: ps).length := by
-          rw [← hrem]
-          omega
-        have hmem_j : (p :: ps)[j]'hj_pps ∈ rem := by
-          let x := (p :: ps)[j]'hj_pps
-          have hm : x ∈ p :: ps := List.getElem_mem hj_pps
-          change x ∈ rem
-          rwa [hrem]
-        have hne1 : (p :: ps)[j]'hj_pps ≠ i := hrem_ne_i _ hmem_j
-        have hnot_last : last ≠ some ((p :: ps)[j]'hj_pps) := fun hls =>
-          hdisj _ (hlast_some _ hls).mem_popped hmem_j
-        have hj_ps : j < ps.length := by
-          rw [hrem] at hj_rem
-          simpa using hj_rem
-        have hne2 : ps[j]'hj_ps ≠ p := by
-          have hps : (p :: ps).Pairwise (fun a b => b.val < a.val) := by rwa [← hrem]
-          exact Fin.ne_of_lt ((List.pairwise_cons.mp hps).1 _ (List.getElem_mem hj_ps))
-        constructor
-        · rw [hst'_parent_other _ hne1 hnot_last]
-          exact hpar_old
-        · rw [hst'_right_cons p ps hrem, Function.update_of_ne hne2]
-          exact hrig_old
+    have hget : ∀ m (hm : m < st'.stack.length),
+        st'.stack[m]'hm = (i :: rem)[m]'(by rwa [frame.stack_eq] at hm) := fun m hm => by
+      simp [frame.stack_eq]
+    rw [hget j (by omega), hget (j + 1) hj]
+    cases j with
+    | zero =>
+      simp only [List.getElem_cons_zero, List.getElem_cons_succ]
+      have hrem_pos : 0 < rem.length := by
+        rw [frame.stack_eq, List.length_cons] at hj
+        omega
+      have h0 : rem.head? = some (rem[0]'hrem_pos) := by
+        rw [List.head?_eq_getElem?, List.getElem?_eq_getElem]
+      exact ⟨frame.parent_i.trans h0, frame.right_head _ h0⟩
+    | succ j =>
+      simp only [List.getElem_cons_succ]
+      have hj_rem : j + 1 < rem.length := by
+        rw [frame.stack_eq, List.length_cons] at hj
+        omega
+      obtain ⟨hpar_old, hrig_old⟩ := hrem_links j hj_rem
+      have hmem_j : rem[j]'(by omega) ∈ rem := List.getElem_mem _
+      have hne_i : rem[j]'(by omega) ≠ i := hrem_ne_i _ hmem_j
+      have hnot_last : last ≠ some (rem[j]'(by omega)) := fun hls =>
+        hdisj _ (hlast_mem _ hls) hmem_j
+      have hnot_head : rem.head? ≠ some (rem[j + 1]'hj_rem) := fun h => by
+        have hlt := (List.pairwise_iff_getElem.mp hrem_sorted) 0 (j + 1)
+          (by omega) hj_rem (Nat.zero_lt_succ j)
+        have h0 : rem[0]'(by omega) = rem[j + 1]'hj_rem := Option.some.inj (by
+          rw [← List.getElem?_eq_getElem (by omega), ← List.head?_eq_getElem?, h])
+        omega
+      exact ⟨(frame.parent _ hne_i hnot_last).trans hpar_old,
+        (frame.right _ hnot_head).trans hrig_old⟩
   · -- `stack_head_right`: new top `i` has no right child.
-    have hhd : st'.stack.head hne = i := by simp [hst'_stack]
-    rw [hhd]
-    have hri_none := (hinv.unproc i le_rfl).right_none
-    cases hrem : rem with
-    | nil =>
-      rw [hst'_right_nil hrem]
-      exact hri_none
-    | cons p ps =>
-      have hne_ip : i ≠ p := (hrem_ne_i p (by rw [hrem]; exact List.mem_cons_self ..)).symm
-      rw [hst'_right_cons p ps hrem, Function.update_of_ne hne_ip]
-      exact hri_none
+    have hhd : st'.stack.head hne = i := by simp [frame.stack_eq]
+    rw [hhd, frame.right i hright_i]
+    exact (hinv.unproc i le_rfl).right_none
   · -- `stack_last_parent`: bottom of stack (the root) has `parent = none`.
     cases hrem : rem with
     | nil =>
-      have hgl : st'.stack.getLast hne = i := by simp [hst'_stack, hrem]
-      rw [hgl, hst'_parent_i, hrem]
+      have hgl : st'.stack.getLast hne = i := by simp [frame.stack_eq, hrem]
+      rw [hgl, frame.parent_i, hrem]
       rfl
     | cons p ps =>
       have hne_rem : (p :: ps) ≠ [] := List.cons_ne_nil _ _
       set root := (p :: ps).getLast hne_rem
-      have hgl : st'.stack.getLast hne = root := by simp [hst'_stack, hrem, root]
-      rw [hgl]
-      have hroot_rem : root ∈ rem := by
-        rw [hrem]
-        exact List.getLast_mem hne_rem
-      have hroot_ne_i : root ≠ i := hrem_ne_i root hroot_rem
-      have hnot_last : last ≠ some root := fun hls =>
-        hdisj root (hlast_some root hls).mem_popped hroot_rem
+      have hgl : st'.stack.getLast hne = root := by simp [frame.stack_eq, hrem, root]
+      have hroot_rem : root ∈ rem := hrem ▸ List.getLast_mem hne_rem
+      have hnot_last : last ≠ some root := fun hls => hdisj root (hlast_mem root hls) hroot_rem
       have hne_stk : st.stack ≠ [] := by
         rw [hstk_eq, hrem]
         exact List.append_ne_nil_of_right_ne_nil _ hne_rem
       have hroot_stk : st.stack.getLast hne_stk = root := by
         simp [hstk_eq, hrem, List.getLast_append_of_ne_nil _ hne_rem, root]
-      rw [hst'_parent_other root hroot_ne_i hnot_last]
+      rw [hgl, frame.parent root (hrem_ne_i root hroot_rem) hnot_last]
       exact hroot_stk ▸ hinv.stack_last_parent hne_stk
   · -- `interval_valid`: `[lo u, hi u) ⊆ [0, k + 1)` contains `u`.
-    refine ⟨?_, ?_, ?_⟩
-    · rw [hst'_lo]
-      by_cases hui : u = i
-      · subst hui
-        rw [Function.update_self]
-        cases hlast : last with
-        | none => exact le_rfl
-        | some c =>
-          have hc_lt : c.val < k := hinv.stack_lt c (hpop_sub c (hlast_some c hlast).mem_popped)
-          have hci := hinv.interval_valid c hc_lt
-          have hlo := hci.lo_le
-          change st.lo c ≤ k
-          omega
-      · have hu_lt : u.val < k := by
-          have : u.val ≠ k := fun h => hui (Fin.ext h)
-          omega
-        rw [Function.update_of_ne hui]
-        exact (hinv.interval_valid u hu_lt).lo_le
-    · rw [hst'_hi]
-      by_cases hui : u = i
-      · subst hui
-        simp [i]
-      · have hu_lt : u.val < k := by
-          have : u.val ≠ k := fun h => hui (Fin.ext h)
-          omega
-        have hlt := (hinv.interval_valid u hu_lt).lt_hi
-        simp only [hui, ↓reduceIte]
-        split_ifs <;> omega
-    · rw [hst'_hi]
-      by_cases hui : u = i
-      · simp [hui]
-      · have hu_lt : u.val < k := by
-          have : u.val ≠ k := fun h => hui (Fin.ext h)
-          omega
-        have hle := (hinv.interval_valid u hu_lt).hi_le
-        simp only [hui, ↓reduceIte]
-        split_ifs <;> omega
-  · -- `mem_stack_iff`: `u ∈ i :: rem ↔ st'.hi u = k + 1`.
-    rw [hst'_stack, hst'_hi]
     by_cases hui : u = i
     · subst hui
-      simp
-    · have hu_lt : u.val < k := by
-        have : u.val ≠ k := fun h => hui (Fin.ext h)
+      refine ⟨?_, by simp [frame.hi_eq, i], by simp [frame.hi_eq, i]⟩
+      rw [frame.lo_i]
+      cases hlast : last with
+      | none => exact le_rfl
+      | some c =>
+        have hlo := (hinv.interval_valid c (hlast_lt c hlast)).lo_le
+        have hc_lt := hlast_lt c hlast
+        change st.lo c ≤ k
         omega
-      have hle := (hinv.interval_valid u hu_lt).hi_le
+    · have hiv := hinv.interval_valid u (hlt_of_ne hu hui)
+      have hlo := hiv.lo_le
+      have hlt := hiv.lt_hi
+      have hhi := hiv.hi_le
+      refine ⟨(frame.lo u hui).symm ▸ hlo, ?_, ?_⟩ <;>
+        · rw [frame.hi_eq]
+          simp only [hui, i, ↓reduceIte]
+          split_ifs <;> omega
+  · -- `mem_stack_iff`: `u ∈ i :: rem ↔ st'.hi u = k + 1`.
+    rw [frame.stack_eq, frame.hi_eq]
+    by_cases hui : u = i
+    · subst hui
+      simp [i]
+    · have hle := (hinv.interval_valid u (hlt_of_ne hu hui)).hi_le
       simp only [List.mem_cons, hui, false_or, ↓reduceIte]
       split_ifs with hur
-      · simp [hur]
+      · simp [hur, i]
       · simp only [hur, false_iff]
         omega
   · -- `left_inv`: left child interval and parent link.
-    rw [hst'_left]
     by_cases hui : u = i
     · subst hui
-      rw [Function.update_self]
+      rw [frame.left_i]
       cases hlast : last with
       | none =>
-        rw [hst'_lo, Function.update_self, hlast]
+        rw [frame.lo_i, hlast]
         rfl
       | some c =>
-        have hcs := hlast_some c hlast
-        have hc_lt : c.val < k := hinv.stack_lt c (hpop_sub c hcs.mem_popped)
+        have hc_mem := hlast_mem c hlast
+        have hc_lt := hlast_lt c hlast
         have hc_ne_i : c ≠ i := Fin.ne_of_lt hc_lt
-        have hc_not_rem : c ∉ rem := hdisj c hcs.mem_popped
-        refine ⟨hc_lt, hst'_parent_last c hlast, ?_, ?_⟩
-        · rw [hst'_lo, hst'_lo, Function.update_of_ne hc_ne_i, Function.update_self, hlast]
-          rfl
-        · rw [hst'_hi]
-          simp only [hc_ne_i, hc_not_rem, ↓reduceIte]
-          exact hcs.hi_eq
-    · have hu_lt : u.val < k := by
-        have : u.val ≠ k := fun h => hui (Fin.ext h)
-        omega
-      rw [Function.update_of_ne hui]
+        have hhi_c := (hinv.mem_stack_iff c hc_lt).mp (hpop_sub c hc_mem)
+        refine ⟨hc_lt, frame.parent_last c hlast, ?_,
+          (frame.hi c hc_ne_i (hdisj c hc_mem)).trans hhi_c⟩
+        rw [frame.lo c hc_ne_i, frame.lo_i, hlast]
+        rfl
+    · have hu_lt := hlt_of_ne hu hui
+      rw [frame.left u hui]
       have hli := hinv.left_inv u hu_lt
       cases hlu : st.left u with
       | none =>
         rw [hlu] at hli
-        rw [hst'_lo, Function.update_of_ne hui]
-        exact hli
+        exact (frame.lo u hui).trans hli
       | some l =>
         rw [hlu] at hli
         have hl_ne_i : l ≠ i := Fin.ne_of_lt (lt_trans hli.lt hu_lt)
-        have hl_not_stk : l ∉ st.stack := by
-          intro hls
+        have hl_not_stk : l ∉ st.stack := fun hls => by
           have hhi_l := (hinv.mem_stack_iff l (lt_trans hli.lt hu_lt)).mp hls
           have := hli.hi_eq
           omega
-        have hl_not_rem : l ∉ rem := fun h => hl_not_stk (hrem_sub l h)
         have hl_not_last : last ≠ some l := fun hls =>
-          hl_not_stk (hpop_sub l (hlast_some l hls).mem_popped)
-        refine ⟨hli.lt, ?_, ?_, ?_⟩
-        · rw [hst'_parent_other l hl_ne_i hl_not_last]
-          exact hli.parent_eq
-        · rw [hst'_lo, hst'_lo, Function.update_of_ne hl_ne_i, Function.update_of_ne hui]
-          exact hli.lo_eq
-        · rw [hst'_hi]
-          simp only [hl_ne_i, hl_not_rem, ↓reduceIte]
-          exact hli.hi_eq
-  · -- `right_inv`: right child interval and parent link.
+          hl_not_stk (hpop_sub l (hlast_mem l hls))
+        exact ⟨hli.lt, (frame.parent l hl_ne_i hl_not_last).trans hli.parent_eq,
+          (frame.lo l hl_ne_i).trans (hli.lo_eq.trans (frame.lo u hui).symm),
+          (frame.hi l hl_ne_i (fun h => hl_not_stk (hrem_sub l h))).trans hli.hi_eq⟩
+  · -- The right child changes precisely at the head of the surviving spine.
     by_cases hui : u = i
     · subst hui
-      have hri_none := (hinv.unproc i le_rfl).right_none
-      have hru' : st'.right i = none := by
-        cases hrem : rem with
-        | nil =>
-          rw [hst'_right_nil hrem]
-          exact hri_none
-        | cons p ps =>
-          have hne_ip : i ≠ p := (hrem_ne_i p (by rw [hrem]; exact List.mem_cons_self ..)).symm
-          rw [hst'_right_cons p ps hrem, Function.update_of_ne hne_ip]
-          exact hri_none
-      rw [hru', hst'_hi]
+      rw [frame.right i hright_i, (hinv.unproc i le_rfl).right_none, frame.hi_eq]
       simp [i]
-    · have hu_lt : u.val < k := by
-        have : u.val ≠ k := fun h => hui (Fin.ext h)
-        omega
-      cases hrem : rem with
-      | nil =>
-        rw [hst'_right_nil hrem]
+    have hu_lt := hlt_of_ne hu hui
+    by_cases htop : rem.head? = some u
+    · rw [frame.right_head u htop]
+      refine ⟨hu_lt, Nat.lt_succ_self k, frame.parent_i.trans htop, ?_, ?_⟩
+      · rw [frame.lo_i]
         have hri := hinv.right_inv u hu_lt
-        cases hru : st.right u with
+        cases hlast : last with
         | none =>
-          rw [hru] at hri
-          rw [hst'_hi]
-          simp only [hui, hrem, List.not_mem_nil, ↓reduceIte]
-          exact hri
-        | some r =>
-          rw [hru] at hri
-          have hr_ne_i : r ≠ i := Fin.ne_of_lt hri.lt_k
-          have hr_not_last : last ≠ some r := fun hls => by
-            have hpar := (hlast_some r hls).parent_nil hrem
-            have := hri.parent_eq
-            rw [hpar] at this
-            cases this
-          refine ⟨hri.lt, Nat.lt_succ_of_lt hri.lt_k, ?_, ?_, ?_⟩
-          · rw [hst'_parent_other r hr_ne_i hr_not_last]
-            exact hri.parent_eq
-          · rw [hst'_lo, Function.update_of_ne hr_ne_i]
-            exact hri.lo_eq
-          · rw [hst'_hi, hst'_hi]
-            simp only [hr_ne_i, hui, hrem, List.not_mem_nil, ↓reduceIte]
-            exact hri.hi_eq
-      | cons p ps =>
-        rw [hst'_right_cons p ps hrem]
-        by_cases hup : u = p
-        · subst hup
-          rw [Function.update_self]
-          refine ⟨hu_lt, Nat.lt_succ_self k, ?_, ?_, ?_⟩
-          · rw [hst'_parent_i, hrem]
-            rfl
-          · rw [hst'_lo, Function.update_self]
-            cases hlast : last with
-            | none =>
-              have hri := hinv.right_inv u hu_lt
-              rw [(hlast_none hlast).right_head u ps hrem] at hri
-              have hhi_u := (hlast_none hlast).hi_head u ps hrem
-              simp only [Option.elim]
-              omega
-            | some c =>
-              exact ((hlast_some c hlast).of_rem_cons u ps hrem).lo_eq
-          · rw [hst'_hi, hst'_hi]
-            simp [hui, hrem]
-        · rw [Function.update_of_ne hup]
-          have hri := hinv.right_inv u hu_lt
-          cases hru : st.right u with
-          | none =>
-            rw [hru] at hri
-            have hu_not_rem : u ∉ rem := by
-              rw [hrem]
-              intro hum
-              rcases List.mem_cons.mp hum with rfl | hups
-              · exact hup rfl
-              · obtain ⟨j, hj, hju⟩ := List.getElem_of_mem hups
-                have hj_stk : popped.length + j + 1 < st.stack.length := by
-                  rw [hstk_eq, hrem, List.length_append, List.length_cons]
-                  omega
-                have hr_stk := (hinv.stack_links (popped.length + j) hj_stk).2
-                have hget : st.stack[popped.length + j + 1] = u := by
-                  have : popped.length + j + 1 = popped.length + (j + 1) := by omega
-                  simp [hstk_eq, hrem, this, List.getElem_append_right, hju]
-                rw [hget, hru] at hr_stk
-                cases hr_stk
-            rw [hst'_hi]
-            simp only [hui, hu_not_rem, ↓reduceIte]
-            exact hri
-          | some r =>
-            rw [hru] at hri
-            have hr_ne_i : r ≠ i := Fin.ne_of_lt hri.lt_k
-            have hr_not_last : last ≠ some r := fun hls => by
-              have hpar := ((hlast_some r hls).of_rem_cons p ps hrem).parent_eq
-              have := hri.parent_eq
-              rw [hpar] at this
-              exact hup (Option.some.inj this).symm
-            refine ⟨hri.lt, Nat.lt_succ_of_lt hri.lt_k, ?_, ?_, ?_⟩
-            · rw [hst'_parent_other r hr_ne_i hr_not_last]
-              exact hri.parent_eq
-            · rw [hst'_lo, Function.update_of_ne hr_ne_i]
-              exact hri.lo_eq
-            · rw [hst'_hi, hst'_hi]
-              simp only [hr_ne_i, hui, ↓reduceIte]
-              have hr_iff_u : r ∈ rem ↔ u ∈ rem := by
-                constructor
-                · intro hrm
-                  have hhir_k : st.hi r = k := (hinv.mem_stack_iff r hri.lt_k).mp (hrem_sub r hrm)
-                  have hhiu_k : st.hi u = k := hri.hi_eq.symm.trans hhir_k
-                  have hu_stk : u ∈ st.stack := (hinv.mem_stack_iff u hu_lt).mpr hhiu_k
-                  rw [hstk_eq, List.mem_append] at hu_stk
-                  rcases hu_stk with hupop | hurem
-                  · have hpw := hinv.stack_sorted
-                    rw [hstk_eq, List.pairwise_append] at hpw
-                    obtain ⟨_, _, hcross⟩ := hpw
-                    have := hcross u hupop r hrm
-                    have := hri.lt
-                    omega
-                  · exact hurem
-                · intro hum
-                  have hhiu_k : st.hi u = k := (hinv.mem_stack_iff u hu_lt).mp (hrem_sub u hum)
-                  have hhir_k : st.hi r = k := hri.hi_eq.trans hhiu_k
-                  have hr_stk : r ∈ st.stack := (hinv.mem_stack_iff r hri.lt_k).mpr hhir_k
-                  rw [hstk_eq, List.mem_append] at hr_stk
-                  rcases hr_stk with hrpop | hrrem
-                  · have hne_pop : popped ≠ [] := List.ne_nil_of_mem hrpop
-                    set c := popped.getLast hne_pop
-                    have hlast_c : last = some c := by
-                      rw [hlast_eq, List.getLast?_eq_some_getLast hne_pop]
-                    obtain ⟨idx, hidx, hidx_eq⟩ := List.getElem_of_mem hrpop
-                    by_cases hlast_idx : idx = popped.length - 1
-                    · have hrc : r = c := by
-                        rw [← hidx_eq]
-                        change popped[idx] = popped.getLast hne_pop
-                        rw [List.getLast_eq_getElem hne_pop]
-                        congr 1
-                      have hpar := hri.parent_eq
-                      rw [hrc, ((hlast_some c hlast_c).of_rem_cons p ps hrem).parent_eq] at hpar
-                      exact absurd (Option.some.inj hpar).symm hup
-                    · have hidx_stk : idx + 1 < st.stack.length := by
-                        rw [hstk_eq, List.length_append]
-                        omega
-                      have hpar_idx := (hinv.stack_links idx hidx_stk).1
-                      have hget1 : st.stack[idx] = r := by
-                        simp [hstk_eq, List.getElem_append_left hidx, hidx_eq]
-                      have hget2 : st.stack[idx + 1] = popped[idx + 1]'(by omega) := by
-                        have hlt_pop : idx + 1 < popped.length := by omega
-                        simp [hstk_eq, List.getElem_append_left hlt_pop]
-                      rw [hget1, hget2, hri.parent_eq] at hpar_idx
-                      have hu_pop : u ∈ popped := Option.some.inj hpar_idx ▸ List.getElem_mem _
-                      exact absurd hum (hdisj u hu_pop)
-                  · exact hrrem
-              by_cases hrm : r ∈ rem <;> by_cases hum : u ∈ rem
-              · simp [hrm, hum]
-              · exact absurd (hr_iff_u.mp hrm) hum
-              · exact absurd (hr_iff_u.mpr hum) hrm
-              · simp [hrm, hum, hri.hi_eq]
+          rw [hright u htop, hlast] at hri
+          have hhi_u := (hinv.mem_stack_iff u hu_lt).mp (hrem_sub u (List.mem_of_mem_head? htop))
+          change k = u.val + 1
+          omega
+        | some c =>
+          rw [hright u htop, hlast] at hri
+          exact hri.lo_eq
+      · rw [frame.hi_eq, frame.hi_eq]
+        simp [hui, List.mem_of_mem_head? htop]
+    rw [frame.right u htop]
+    have hri := hinv.right_inv u hu_lt
+    cases hru : st.right u with
+    | none =>
+      rw [hru] at hri
+      have hum : u ∉ rem := fun hm => by
+        obtain ⟨r, _, hr⟩ := hretained u hm htop
+        rw [hru] at hr
+        cases hr
+      exact (frame.hi u hui hum).trans hri
+    | some r =>
+      rw [hru] at hri
+      have hri' : r ≠ i := Fin.ne_of_lt hri.lt_k
+      have hnr : last ≠ some r := fun h => htop ((hparent r h).symm.trans hri.parent_eq)
+      refine ⟨hri.lt, Nat.lt_succ_of_lt hri.lt_k,
+        (frame.parent r hri' hnr).trans hri.parent_eq,
+        (frame.lo r hri').trans hri.lo_eq, ?_⟩
+      have hr_iff_u : r ∈ rem ↔ u ∈ rem := by
+        constructor
+        · intro hrm
+          have hrk := (hinv.mem_stack_iff r hri.lt_k).mp (hrem_sub r hrm)
+          have hm := (hinv.mem_stack_iff u hu_lt).mpr (hri.hi_eq.symm.trans hrk)
+          rw [hstk_eq, List.mem_append] at hm
+          rcases hm with hpop | hrem
+          · have hpw := hinv.stack_sorted
+            rw [hstk_eq, List.pairwise_append] at hpw
+            exact False.elim (lt_asymm hri.lt (hpw.2.2 u hpop r hrm))
+          · exact hrem
+        · intro hum
+          obtain ⟨v, hv, hrv⟩ := hretained u hum htop
+          rw [hru] at hrv
+          exact (Option.some.inj hrv).symm ▸ hv
+      rw [frame.hi_eq, frame.hi_eq]
+      simp only [hri', hui, ↓reduceIte, hr_iff_u, hri.hi_eq]
   · -- `parent_inv`: parent link, heap inequality, and child consistency.
     by_cases hui : u = i
     · subst hui
-      rw [hst'_parent_i]
+      rw [frame.parent_i]
       cases hrem : rem with
       | nil =>
-        refine ⟨by rw [hst'_stack]; exact List.cons_ne_nil _ _, ?_⟩
-        simp [hst'_stack, hrem]
+        refine ⟨frame.stack_eq.symm ▸ List.cons_ne_nil _ _, ?_⟩
+        simp [frame.stack_eq, hrem]
       | cons p ps =>
-        rw [hrem] at hrem_le
-        refine ⟨Nat.lt_succ_of_lt (hrem_lt p (by rw [hrem]; exact List.mem_cons_self ..)), hrem_le,
-          Or.inr (by rw [hst'_right_cons p ps hrem, Function.update_self])⟩
-    · have hu_lt : u.val < k := by
-        have : u.val ≠ k := fun h => hui (Fin.ext h)
-        omega
+        have hp_mem : p ∈ rem := hrem ▸ List.mem_cons_self ..
+        exact ⟨Nat.lt_succ_of_lt (hrem_lt p hp_mem), hhead_le p hp_mem,
+          Or.inr (frame.right_head p (hrem ▸ rfl))⟩
+    · have hu_lt := hlt_of_ne hu hui
       by_cases huc : last = some u
-      · rw [hst'_parent_last u huc]
-        exact ⟨Nat.lt_succ_self k, le_of_lt (hlast_some u huc).val_lt,
-          Or.inl (by rw [hst'_left, Function.update_self, huc])⟩
-      · rw [hst'_parent_other u hui huc]
+      · rw [frame.parent_last u huc]
+        exact ⟨Nat.lt_succ_self k, le_of_lt (hpop_gt u (hlast_mem u huc)),
+          Or.inl (frame.left_i.trans huc)⟩
+      · rw [frame.parent u hui huc]
         have hpi := hinv.parent_inv u hu_lt
         cases hpu : st.parent u with
         | none =>
@@ -882,60 +621,27 @@ private theorem cartesianInv_step {n : ℕ} (A : Fin n → ℕ) {k : ℕ} (hk : 
               simp [hstk_p]
             exact absurd hlast_u huc
           | cons p ps =>
-            refine ⟨by rw [hst'_stack]; exact List.cons_ne_nil _ _, ?_⟩
+            refine ⟨frame.stack_eq.symm ▸ List.cons_ne_nil _ _, ?_⟩
             have hlast_eq' : st.stack.getLast hne_old = (p :: ps).getLast (List.cons_ne_nil _ _) :=
               by simp [hstk_eq, hrem, List.getLast_append_of_ne_nil _ (List.cons_ne_nil _ _)]
-            simpa [hst'_stack, hrem] using hu_last.trans hlast_eq'
+            simpa [frame.stack_eq, hrem] using hu_last.trans hlast_eq'
         | some p =>
           rw [hpu] at hpi
           have hp_ne_i : p ≠ i := Fin.ne_of_lt hpi.lt_k
           refine ⟨Nat.lt_succ_of_lt hpi.lt_k, hpi.val_le, ?_⟩
           rcases hpi.is_child with hL | hR
-          · exact Or.inl (by rw [hst'_left, Function.update_of_ne hp_ne_i]; exact hL)
-          · right
-            cases hrem : rem with
-            | nil =>
-              rw [hst'_right_nil hrem]
-              exact hR
-            | cons p' ps =>
-              rw [hst'_right_cons p' ps hrem]
-              by_cases hpp' : p = p'
-              · subst hpp'
-                cases hlast : last with
-                | none =>
-                  rw [(hlast_none hlast).right_head p ps hrem] at hR
-                  cases hR
-                | some c =>
-                  rw [((hlast_some c hlast).of_rem_cons p ps hrem).right_eq] at hR
-                  exact absurd (by rw [hlast, Option.some.inj hR]) huc
-              · rw [Function.update_of_ne hpp']
-                exact hR
-  · -- `unproc`: nodes `u ≥ k + 1` keep all pointers `none`.
-    have hu_ge : k ≤ u.val := by omega
-    have hu_ne_i : u ≠ i := fun he => by
-      subst he
-      simp [i] at hu
-      omega
-    have hun := hinv.unproc u hu_ge
-    refine ⟨?_, ?_, ?_⟩
-    · rw [hst'_left, Function.update_of_ne hu_ne_i]
-      exact hun.left_none
-    · cases hrem : rem with
-      | nil =>
-        rw [hst'_right_nil hrem]
-        exact hun.right_none
-      | cons p ps =>
-        have hup : u ≠ p := fun he => by
-          have := hrem_lt p (by rw [hrem]; exact List.mem_cons_self ..)
-          subst he
-          omega
-        rw [hst'_right_cons p ps hrem, Function.update_of_ne hup]
-        exact hun.right_none
-    · have hu_not_last : last ≠ some u := fun hls => by
-        have := hinv.stack_lt u (hpop_sub u (hlast_some u hls).mem_popped)
-        omega
-      rw [hst'_parent_other u hu_ne_i hu_not_last]
-      exact hun.parent_none
+          · exact Or.inl ((frame.left p hp_ne_i).trans hL)
+          · have hne : rem.head? ≠ some p := fun h => huc ((hright p h).symm.trans hR)
+            exact Or.inr ((frame.right p hne).trans hR)
+  · -- All pointers of unprocessed nodes lie outside the splice.
+    have hun := hinv.unproc u (by omega)
+    have hui : u ≠ i := Fin.ne_of_gt (Nat.lt_of_succ_le hu)
+    have htop : rem.head? ≠ some u := fun h =>
+      Nat.not_lt_of_ge (Nat.le_of_succ_le hu) (hrem_lt u (List.mem_of_mem_head? h))
+    have hlast : last ≠ some u := fun h =>
+      Nat.not_lt_of_ge (Nat.le_of_succ_le hu) (hlast_lt u h)
+    exact ⟨(frame.left u hui).trans hun.left_none, (frame.right u htop).trans hun.right_none,
+      (frame.parent u hui hlast).trans hun.parent_none⟩
 
 private theorem cartesianInv_run {n : ℕ} (A : Fin n → ℕ) :
     ∀ k (hk : k ≤ n), CartesianInv A k (cartesianRun A k hk) := by
