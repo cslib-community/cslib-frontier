@@ -15183,6 +15183,7 @@ public import CslibFrontier.Computability.PCP.GapTheorem
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryPrefix
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Classes
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.ZModTwo
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel.Converse
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.SwitchGadget.CycleAnalysis
 public import CslibFrontier.Foundations.Combinatorics.SoulesPermanent
