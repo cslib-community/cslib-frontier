@@ -64,6 +64,9 @@ disjointness relation `uniqueDisjointnessRel` [Sergeev2026UniqueDisjointness]:
 * `Cslib.Communication.Nondeterministic.eventually_partitionCoverNumber_uniqueDisjointnessRel_lt`:
   asymptotic `rk_+ U_n < (189 / 100) ^ n` form of Theorem 1.
 * `Cslib.Communication.Nondeterministic.exists_coverNumber_uniqueDisjointnessRel_le`,
+* `Cslib.Communication.Nondeterministic.IsPartitionCover.uniqueDisjointness_split`: original
+  product construction for covers on two coordinate blocks, including prescribed local weights.
+
   `Cslib.Communication.Nondeterministic.two_pow_mul_coverNumber_uniqueDisjointnessRel_le`:
   explicit `8 (|α| + 1) ^ 7 (3 / 2) ^ |α|` upper bound on `coverNumber` (Theorem 2).
 * `Cslib.Communication.Nondeterministic.exists_poly_coverNumber_uniqueDisjointnessRel`:
@@ -182,6 +185,47 @@ end Helpers
 /-! ### Section 2: Theorem 1 — SUM-rank / Partition Cover Number Upper Bound -/
 
 section Theorem1
+
+/-- Original block composition for unique disjointness. The two local covers may prescribe
+independent row and column families, for instance different weights on each block.
+The joint rectangles use pairs of local witnesses, with uniqueness on every disjoint pair
+in the combined domain even when the rectangles allow several different unions. -/
+theorem IsPartitionCover.uniqueDisjointness_split {α ι κ : Type*} [DecidableEq α]
+    {A B A' B' : Set (Finset α)}
+    {C : ι → Set (Finset α) × Set (Finset α)} {D : κ → Set (Finset α) × Set (Finset α)}
+    (hC : IsPartitionCover true (uniqueDisjointnessRel α) A B C)
+    (hD : IsPartitionCover true (uniqueDisjointnessRel α) A' B' D) (S : Finset α) :
+    IsPartitionCover true (uniqueDisjointnessRel α)
+      {a | a ∩ S ∈ A ∧ a \ S ∈ A'} {b | b ∩ S ∈ B ∧ b \ S ∈ B'}
+      (fun w : ι × κ =>
+        ({a | a ∩ S ∈ (C w.1).1 ∧ a \ S ∈ (D w.2).1},
+         {b | b ∩ S ∈ (C w.1).2 ∧ b \ S ∈ (D w.2).2})) := by
+  constructor
+  · rintro ⟨i, j⟩ a ⟨ha, ha'⟩ ⟨hu, hu'⟩ b ⟨hb, hb'⟩ ⟨hv, hv'⟩
+    have h₁ : ((a ∩ S) ∩ (b ∩ S)).card ≠ 1 := hC.1 i _ ha hu _ hb hv
+    have h₂ : ((a \ S) ∩ (b \ S)).card ≠ 1 := hD.1 j _ ha' hu' _ hb' hv'
+    have hleft : (a ∩ S) ∩ (b ∩ S) = (a ∩ b) ∩ S := by
+      ext x
+      simp only [mem_inter]
+      tauto
+    have hright : (a \ S) ∩ (b \ S) = (a ∩ b) \ S := by
+      ext x
+      simp only [mem_inter, mem_sdiff]
+      tauto
+    rw [hleft] at h₁
+    rw [hright] at h₂
+    change (a ∩ b).card ≠ 1
+    rw [← card_inter_add_card_sdiff (a ∩ b) S]
+    omega
+  · rintro a ⟨ha, ha'⟩ b ⟨hb, hb'⟩ h
+    have hd : Disjoint a b := not_not.mp h
+    obtain ⟨i, ⟨hu, hv⟩, hi⟩ := hC.2 _ ha _ hb
+      (not_not.mpr (hd.mono inter_subset_left inter_subset_left))
+    obtain ⟨j, ⟨hu', hv'⟩, hj⟩ := hD.2 _ ha' _ hb'
+      (not_not.mpr (hd.mono sdiff_subset sdiff_subset))
+    refine ⟨(i, j), ⟨⟨hu, hu'⟩, ⟨hv, hv'⟩⟩, ?_⟩
+    rintro ⟨i', j'⟩ ⟨⟨hu₁, hu₂⟩, ⟨hv₁, hv₂⟩⟩
+    exact Prod.ext (hi i' ⟨hu₁, hv₁⟩) (hj j' ⟨hu₂, hv₂⟩)
 
 private theorem partitionCoverNumber_weightSlice_le_choose_left {α : Type*} [Fintype α]
     [DecidableEq α] (p q : ℕ) :
