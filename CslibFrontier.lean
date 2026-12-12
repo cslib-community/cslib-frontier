@@ -4889,6 +4889,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTimePoly
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedPoA
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.NoPorts
+public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold.ZqCfi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HeadCounters
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.Queyranne
@@ -7463,6 +7464,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RoutingValues
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySignedMean
 public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
 public import CslibFrontier.Algorithms.Lean.IterativeCompression.OddCycleTransversal
+public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold.FoModTwo
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.OptBranchingEntry
 public import CslibFrontier.Crypto.Protocols.MPC.ABY
