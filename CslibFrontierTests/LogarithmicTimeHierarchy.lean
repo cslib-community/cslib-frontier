@@ -77,20 +77,20 @@ example : ([false] ∉ ({[true]} : Set (List Bool)) ∧ [true] ∈ ({[true]} : S
     exact iff_of_false hne Formula.realize_bot.mp
   exact ⟨by simp, LH_subset_L hmem, LH_subset_AC0 hmem⟩
 
-/-- Regression check for Issue #15177 (`DLOGTIMEUniformAC0 = Complexity.LH encBits`):
-an input-dependent language transfers through `DLOGTIMEUniformAC0` into `Complexity.LH encBits`,
-and `Language.ofSlices majority` witnesses `Complexity.LH encBits ⊂ DLOGTIMEUniformTC0` and
-`Complexity.LH encBits ⊂ AC0`. -/
+/-- Regression check for Issue #15177 (`DLOGTIMEUniformAC0 = LH encBits`):
+an input-dependent language transfers through `DLOGTIMEUniformAC0` into `LH encBits`,
+and `Language.ofSlices Cslib.majority` witnesses `LH encBits ⊂ DLOGTIMEUniformTC0` and
+`LH encBits ⊂ AC0`. -/
 example :
     let A : Set (List Bool) := {w | w[0]? = some true}
-    DLOGTIMEUniformAC0 = Complexity.LH encBits ∧
+    DLOGTIMEUniformAC0 = LH encBits ∧
     A ∈ DLOGTIMEUniformAC0 ∧
-    A ∈ Complexity.LH encBits ∧
-    Language.ofSlices majority ∉ Complexity.LH encBits ∧
-    Complexity.LH encBits ⊂ DLOGTIMEUniformTC0 ∧
-    Complexity.LH encBits ⊂ AC0 := by
+    A ∈ LH encBits ∧
+    Language.ofSlices Cslib.majority ∉ LH encBits ∧
+    LH encBits ⊂ DLOGTIMEUniformTC0 ∧
+    LH encBits ⊂ AC0 := by
   intro A
-  have hA_LH : A ∈ Complexity.LH encBits := by
+  have hA_LH : A ∈ LH encBits := by
     let L := wordLanguage Bool
     refine ⟨Relations.formula₁ ((LHom.sumInl : L →ᴸ language L).onRelation
       (wordLanguage.letterSymb true)) (zero L), fun w hw => ?_⟩
