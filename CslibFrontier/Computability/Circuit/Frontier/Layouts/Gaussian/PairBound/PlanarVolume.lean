@@ -452,8 +452,6 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
 theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (hy : |y| < 1)
     (hx : |x| ≠ 1) (hd : d ≠ 0) :
     0 ≤ pairCxMax u v x y d := by
-  have hx_ne1 : x ≠ 1 := fun h => hx (by simp [h])
-  have hx_nen1 : x ≠ -1 := fun h => hx (by simp [h])
   rcases abs_lt.mp hy with ⟨hy0, hy1⟩
   have h1my : 0 < 1 - y := by linarith only [hy1]
   have h1py : 0 < 1 + y := by linarith only [hy0]
@@ -466,7 +464,7 @@ theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (hy : |
       (div_nonneg zero_le_one (mul_nonneg (sq_nonneg _) h1my.le)))
       (div_nonneg h1my.le (sq_nonneg _)))
       (div_nonneg zero_le_one (by linarith only [hxm1])))
-  · have hxm : x < -1 := lt_of_le_of_ne (not_lt.mp hxm1) hx_nen1
+  · have hxm : x < -1 := lt_of_le_of_ne (not_lt.mp hxm1) (fun h => hx (by simp [h]))
     by_cases hd0 : 0 < d
     · refine le_trans ?_ (le_max_right _ _)
       exact mul_nonneg huv (add_nonneg (add_nonneg (add_nonneg
