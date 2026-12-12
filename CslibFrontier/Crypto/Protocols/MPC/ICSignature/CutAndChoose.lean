@@ -21,7 +21,7 @@ a receiver `R`. In its *verification of check vectors* (section "The Information
 Protocol", subsection "Verification of Check Vectors", p. 76) the dealer hands `INT` the value `s`
 with `2 * k` masks `y i` and hands `R` the `2 * k` check vectors `(b i, c i)`. `INT` picks `k` of
 the `2 * k` indices at random, `R` reveals those check vectors, and `INT` concludes that `R` will
-accept `s` exactly when all `k` revealed vectors satisfy `s + b i * y i = c i`. Later `R` accepts
+accept `s` exactly when all `k` revealed vectors satisfy `s + y i * b i = c i`. Later `R` accepts
 a value handed over by `INT` when at least one of the `k` unrevealed check vectors satisfies the
 equation.
 
@@ -178,7 +178,7 @@ end CutChoose
 draws a uniformly random set `D` of `k` of the `2 * k` indices, and the experiment returns `true`
 when the intermediary is satisfied by the revealed check vectors although the receiver will
 reject on the unrevealed ones. -/
-noncomputable def cutChooseFooledGame {F : Type} [Add F] [Mul F] [DecidableEq F] {k : ℕ}
+@[expose] noncomputable def cutChooseFooledGame {F : Type} [Add F] [Mul F] [DecidableEq F] {k : ℕ}
     (sig : BatchSignature F (2 * k)) (checks : Fin (2 * k) → CheckVec F) : ProbComp Bool := do
   let D ← $ᵗ (CutChoose.Challenge k)
   return decide (CutChoose.IntAccepts sig checks D ∧ ¬ CutChoose.RecvAccepts sig checks D)
@@ -220,8 +220,8 @@ dealer generates `2 * k` check vectors for `s` (`icBatchGen`), the cheating inte
 chooses the revealed set, sees the revealed check vectors and hands a value and masks to the
 receiver, and the experiment returns `true` when that value differs from `s` and the receiver
 accepts it on some unrevealed check vector. -/
-noncomputable def cutChooseForgeGame {F : Type} [CommRing F] [Fintype F] [DecidableEq F] {k : ℕ}
-    (s : F) (adv : CutChoose.Forger F k) : ProbComp Bool := do
+@[expose] noncomputable def cutChooseForgeGame {F : Type} [CommRing F] [Fintype F] [DecidableEq F]
+    {k : ℕ} (s : F) (adv : CutChoose.Forger F k) : ProbComp Bool := do
   let (sig, checks) ← icBatchGen F (2 * k) s
   let D := adv.challenge sig
   let sig' := adv.forge sig (CutChoose.revealed checks D.val)
