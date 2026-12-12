@@ -152,3 +152,52 @@ example : switchMessage.MessagesFit 3 ∧ ¬ switchMessage.MessagesFit 2 := by
     Set.mem_univ, Set.mem_singleton_iff, exists_prop, true_and] at hf
   obtain ⟨_, rfl⟩ := hf
   exact (by decide : 1 ≤ 3)
+
+-- Cross-module kernel transparency (`@[expose]`) for `queryAddress`, `unpad`,
+-- `shake256QueryInput`, `queryTable`, and `prefixLookup`, including malformed all-`false` addresses
+-- and length-preserving encoding of `[false]` vs `[]`.
+example :
+    Xofs.unpad [false, true, false] = some [false] ∧
+      Xofs.unpad [false, false] = none ∧
+      Xofs.queryAddress 2 true [false] (by decide) ≠ Xofs.queryAddress 2 true [] (by decide) ∧
+      Xofs.shake256QueryInput (some (Xofs.queryAddress 2 true [false] (by decide))) =
+        some [false] ∧
+      Xofs.shake256QueryInput (a := 2) (some 0) = none ∧
+      Xofs.shake.queryTable 2 1 0 = 0 ∧
+      Xofs.prefixLookup 1 (Xofs.queryAddress 2 false [true] (by decide)) = (fun _ => true) ∧
+      Xofs.prefixLookup 1 (0 : BitString 4) = 0 := by
+  decide
+
+private def zeroStream : ExtendableOutput where
+  read _ n := List.replicate n 0
+  length_read _ _ := List.length_replicate
+  take_read _ _ _ h := by simp [Nat.min_eq_left h]
+
+-- `shake256QueryInput_of_queryTable_ne` applies even when `H.h128 ≠ G.h128` globally (differing on
+-- long inputs `x.length > a`), as long as `h128` agrees on `x.length ≤ a` at `b`.
+example :
+    let h128' : ExtendableOutput := zeroStream.withPrefixes fun x =>
+      if x.length = 3 then some [1] else none
+    let h256' : ExtendableOutput := zeroStream.withPrefixes fun x =>
+      if x = [true] then some [1] else none
+    let H : Xofs := ⟨zeroStream, zeroStream⟩
+    let G : Xofs := ⟨h128', h256'⟩
+    H.h128 ≠ G.h128 ∧
+      ∃ raw, Xofs.shake256QueryInput (some (Xofs.queryAddress 2 true [true] (by decide))) =
+        some raw ∧ H.h256.read raw 1 ≠ G.h256.read raw 1 := by
+  intro h128' h256' H G
+  refine ⟨fun heq => by
+      have hb : zeroStream.read [false, false, false] 1 = h128'.read [false, false, false] 1 :=
+        congrArg (fun f => f.read [false, false, false] 1) heq
+      exact (by decide : [0] ≠ ([1] : List Byte)) hb,
+    Xofs.shake256QueryInput_of_queryTable_ne (a := 2) (b := 1) (H := H) (G := G)
+      (fun x hx => by
+        have hne : x.length ≠ 3 := by omega
+        simp [H, G, h128', ExtendableOutput.withPrefixes, hne])
+      (addr := some (Xofs.queryAddress 2 true [true] (by decide)))
+      (by
+        simp only [Option.any_some, decide_eq_true_eq]
+        intro eq
+        have hbit := congrArg List.ofFn eq
+        rw [Xofs.queryTable_queryAddress, Xofs.queryTable_queryAddress] at hbit
+        exact (by decide : [0] ≠ ([1] : List Byte)) (Keccak.bytesToBitsLE_injective hbit))⟩
