@@ -5049,6 +5049,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.RelativeShearTran
 public import CslibFrontier.Computability.Circuit.Wiring
 public import CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLowerBound
 public import CslibFrontier.DataStructure.Dictionary.UniformProbing
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ParityWires
 public import CslibFrontier.Crypto.Protocols.SecretSharing.RampScheme.NestedCode
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
