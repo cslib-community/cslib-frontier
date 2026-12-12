@@ -40,15 +40,13 @@ public section
 
 namespace Cslib.Quantum.PathNetwork
 
+open GateCode (qubits)
+
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Circuits.Frontier ExplicitTensorNetwork
 
 variable {α : Type} {inp : α ↪ List Bool}
 
 /-! ### Reformulations for the polynomial-time combinators -/
-
-/-- The qubits of a gate code, read by projections, as the pair combinators compute them. -/
-private theorem qubits_eq_proj : qubits = fun g : GateCode => g.2.1 :: g.2.2 :=
-  funext fun ⟨_, _, _⟩ => rfl
 
 private theorem gatePorts_eq (gs : List GateCode) (c i : ℕ) :
     gatePorts gs c i =
@@ -82,14 +80,11 @@ include hgs
 theorem computableInPolyTime_qubits_getD {i : α → ℕ} (hi : ComputableInPolyTime i inp encUnary) :
     ComputableInPolyTime (fun a => qubits ((gs a).getD (i a) default)) inp
       (encList encUnary) := by
-  rw [qubits_eq_proj]
-  polytime
+  polytime [qubits]
 
 theorem computableInPolyTime_occurrences :
     ComputableInPolyTime (fun a => occurrences (gs a)) inp (encList encUnary) := by
-  unfold occurrences
-  rw [qubits_eq_proj]
-  polytime
+  polytime [occurrences, qubits]
 
 attribute [local fun_prop] computableInPolyTime_occurrences
 

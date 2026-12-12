@@ -29,6 +29,7 @@ in row-major order to block pairs. This specifies a deterministic instance of th
 ## Main results
 
 * `MaskTable.card_validMasks`: exactly `L.choose m` valid masks exist.
+* `MaskTable.exists_of_lt_prefixCount`: every rank below `prefixCount L m M` is realized below `M`.
 -/
 
 @[expose] public section
@@ -128,6 +129,22 @@ theorem prefixCount_lt {L m a b : ℕ} (ha : population L a = m) (hab : a < b) :
     prefixCount L m a < prefixCount L m b := by
   have h := prefixCount_mono L m (Nat.succ_le_of_lt hab)
   rw [prefixCount_succ, ite_eq_left ha] at h; omega
+
+/-- Every rank strictly below `prefixCount L m M` is realized by some valid mask below `M`. -/
+theorem exists_of_lt_prefixCount {L m M c : ℕ} (hc : c < prefixCount L m M) :
+    ∃ a < M, population L a = m ∧ prefixCount L m a = c := by
+  induction M with
+  | zero =>
+    rw [prefixCount_zero] at hc
+    omega
+  | succ M ih =>
+    rw [prefixCount_succ] at hc
+    by_cases hlt : c < prefixCount L m M
+    · obtain ⟨a, ha, hp, hr⟩ := ih hlt
+      exact ⟨a, by omega, hp, hr⟩
+    · split_ifs at hc with hp
+      · exact ⟨M, by omega, hp, by omega⟩
+      · omega
 
 /-- The finite complete scan has exactly the binomial count. -/
 theorem prefixCount_full (L m : ℕ) : prefixCount L m (2 ^ L) = K L m := by

@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 
@@ -55,17 +55,17 @@ open scoped NNReal
 
 /-- Build the little-endian coefficients of `β * ∏ m ∈ msgs, (X + m)` modulo `q`, returning `[]`
 when `q = 0`. -/
-def polyProd (q β : ℕ) (msgs : List ℕ) : List ℕ :=
+@[expose] def polyProd (q β : ℕ) (msgs : List ℕ) : List ℕ :=
   msgs.foldl (fun acc m => PrimeOrderGroupFamily.polyMulLinear q m acc)
     (if q = 0 then [] else [β % q])
 
 /-- Single synthetic-division step dividing by `(X + m) mod q` from highest degree down. -/
-private def polyDivLinearStep (qm : ℕ × ℕ) (st : List ℕ × ℕ) (c : ℕ) : List ℕ × ℕ :=
+@[expose] def polyDivLinearStep (qm : ℕ × ℕ) (st : List ℕ × ℕ) (c : ℕ) : List ℕ × ℕ :=
   if qm.1 = 0 then ([], 0)
   else (st.2 :: st.1, (c % qm.1 + (qm.1 - (qm.2 * st.2) % qm.1)) % qm.1)
 
 /-- Divide `cs` by `(X + m)` modulo `q`, returning `(quotient, remainder)`. -/
-def polyDivLinear (q m : ℕ) (cs : List ℕ) : List ℕ × ℕ :=
+@[expose] def polyDivLinear (q m : ℕ) (cs : List ℕ) : List ℕ × ℕ :=
   cs.reverse.foldl (polyDivLinearStep (q, m)) ([], 0)
 
 /-! ### Algebraic invariants and bounds -/
@@ -89,6 +89,28 @@ theorem polyProd_length_le (q β : ℕ) (msgs : List ℕ) :
     (if q = 0 then [] else [β % q])
   refine h.trans ?_
   split_ifs <;> simp [Nat.add_comm]
+
+private theorem mem_foldl_polyMulLinear_lt {q : ℕ} :
+    ∀ (msgs init : List ℕ), (∀ x ∈ init, x < q) →
+      ∀ a ∈ msgs.foldl (fun acc m => PrimeOrderGroupFamily.polyMulLinear q m acc) init, a < q
+  | [], _, hinit, _, ha => hinit _ ha
+  | m :: msgs, init, _, a, ha =>
+    mem_foldl_polyMulLinear_lt msgs (PrimeOrderGroupFamily.polyMulLinear q m init)
+      (fun _ hx => PrimeOrderGroupFamily.mem_polyMulLinear_lt hx) a ha
+
+/-- Every coefficient emitted by `polyProd q β msgs` is strictly less than `q`. -/
+theorem mem_polyProd_lt {q β : ℕ} {msgs : List ℕ} {a : ℕ} (ha : a ∈ polyProd q β msgs) :
+    a < q := by
+  refine mem_foldl_polyMulLinear_lt msgs _ ?_ a ha
+  split_ifs with hq
+  · simp
+  · intro x hx
+    simp only [List.mem_singleton] at hx
+    exact hx ▸ Nat.mod_lt β (Nat.pos_of_ne_zero hq)
+
+/-- At modulus `q = 0`, `polyProd` returns the empty coefficient list. -/
+@[simp] theorem polyProd_zero (β : ℕ) (msgs : List ℕ) : polyProd 0 β msgs = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun _ ha => Nat.not_lt_zero _ (mem_polyProd_lt ha)
 
 private theorem polyDivLinear_foldl_inv {q m : ℕ} (hq : 0 < q) (pre : List ℕ) :
     ∀ acc0 r0, (∀ x ∈ acc0, x < q) → r0 < q →
@@ -165,6 +187,25 @@ theorem evalCoeffList_polyDivLinear {q m : ℕ} (hq : 0 < q) (cs : List ℕ) (x 
   rw [polyDivLinear_foldl_eval hq x cs.reverse [] 0]
   simp [hornerZMod_reverse]
 
+/-- At modulus `q = 0`, `polyDivLinear` returns `([], 0)`. -/
+@[simp] theorem polyDivLinear_zero (m : ℕ) (cs : List ℕ) :
+    polyDivLinear 0 m cs = ([], 0) := by
+  unfold polyDivLinear
+  have h : ∀ xs : List ℕ, xs.foldl (polyDivLinearStep (0, m)) ([], 0) = ([], 0) := by
+    intro xs
+    induction xs with
+    | nil => rfl
+    | cons c xs ih => simpa [polyDivLinearStep] using ih
+  exact h cs.reverse
+
+/-- Every quotient coefficient emitted by `polyDivLinear q m cs` is strictly less than `q`. -/
+theorem mem_polyDivLinear_quot_lt {q m : ℕ} {cs : List ℕ} {a : ℕ}
+    (ha : a ∈ (polyDivLinear q m cs).1) : a < q := by
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · simp at ha
+  · exact (polyDivLinear_foldl_inv (m := m) hq cs.reverse [] 0
+      (fun _ hx => by simp at hx) hq).1 a ha
+
 /-- Remainder of `polyDivLinear q m cs` is strictly below `q`. -/
 theorem polyDivLinear_rem_lt {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
     (polyDivLinear q m cs).2 < q :=
@@ -174,16 +215,7 @@ theorem polyDivLinear_rem_lt {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
 theorem polyDivLinear_quot_length_le {q m : ℕ} (cs : List ℕ) :
     (polyDivLinear q m cs).1.length ≤ cs.length := by
   rcases Nat.eq_zero_or_pos q with rfl | hq
-  · unfold polyDivLinear
-    have hstep : ∀ (xs : List ℕ) (st : List ℕ × ℕ),
-        (xs.foldl (polyDivLinearStep (0, m)) st).1.length ≤ st.1.length := by
-      intro xs
-      induction xs with
-      | nil => intro st; exact le_rfl
-      | cons x xs ih =>
-        intro st
-        exact (ih ([], 0)).trans (Nat.zero_le _)
-    exact Nat.le_trans (hstep cs.reverse ([], 0)) (Nat.zero_le _)
+  · simp
   · unfold polyDivLinear
     have hi := (polyDivLinear_foldl_inv (m := m) hq cs.reverse [] 0
       (fun _ hx => by simp at hx) hq).2.2

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Model
-public import CslibFrontier.Computability.WordRAM.SymbolicExec
-public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+public import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
@@ -193,23 +193,6 @@ theorem edge_end_le_headBase {L j : ℕ} {g : Graph (Fin L → Fin L)}
   have : j * (L + 2) + (L + 2) ≤ g.edges.length * (L + 2) := by
     simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (L + 2) hj
   wram_omega
-
-/-- Every encoded edge record fits within `wordBound g`. -/
-theorem edge_end_le_wordBound {L j : ℕ} {g : Graph (Fin L → Fin L)}
-    (hj : j < g.edges.length) : 4 + j * (L + 2) + (L + 2) ≤ wordBound g :=
-  (edge_end_le_headBase hj).trans (by wram_omega : headBase g ≤ outBaseAddr g + slots g + 2)
-    |>.trans (outBaseAddr_lt_wordBound g)
-
-/-- Basic linear bound relating `|g.edges|`, `slots g`, and `L` to `wordBound g`. -/
-theorem edges_lt_wordBound {L : ℕ} (g : Graph (Fin L → Fin L)) :
-    g.edges.length + slots g + L + 4 ≤ wordBound g := by
-  simp only [wordBound]
-  nlinarith
-
-/-- Self-copy instruction `r ← r` executes in 1 step as a no-op. -/
-theorem exec_nop {w : ℕ} (r : Fin 34) (x : Data 34) :
-    Exec (B := .standard) w (.op (.copy r r)) x x 1 :=
-  Exec.copy_self
 
 /-- Distinct slots `u ≠ w` occupy disjoint `L`-word rows in `tabBase g`. -/
 theorem not_in_tabRow {L u w a : ℕ} {g : Graph (Fin L → Fin L)}
@@ -472,6 +455,18 @@ theorem TableStateAt.of_eq {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (F
     TableStateAt g S y :=
   h.frame hc rfl (tabBase g + slots g * L) le_rfl fun _ _ => congrFun hm _
 
+/-- A slot in range whose visited flag is nonzero holds some table in `S`. -/
+theorem TableStateAt.get_some_of_vis_ne_zero {L : ℕ} {g : Graph (Fin L → Fin L)}
+    {S : State (Fin L)} {x : Data 34} (h : TableStateAt g S x) {v : ℕ} (hv : v < slots g)
+    (hvis : x.mem (visBase g + v) ≠ 0) : ∃ f, S.get v = some f :=
+  Option.ne_none_iff_exists'.mp fun hn => hvis (h.vis_none v hv hn)
+
+/-- A slot in range whose visited flag is not `1` is unvisited in `S`. -/
+theorem TableStateAt.get_none_of_vis_ne_one {L : ℕ} {g : Graph (Fin L → Fin L)}
+    {S : State (Fin L)} {x : Data 34} (h : TableStateAt g S x) {v : ℕ} (hv : v < slots g)
+    (hvis : x.mem (visBase g + v) ≠ 1) : S.get v = none :=
+  Option.eq_none_iff_forall_ne_some.mpr fun f hf => hvis (h.vis_some v hv f hf).1
+
 /-- Transport `TableStateAt` across storing the entry `o` at slot `v`: the visited flag of `v`, and
 its row when `o = some f`, hold the new entry, and memory below `candBase g` is otherwise
 unchanged. -/
@@ -524,6 +519,19 @@ theorem StateAt.frame_inv {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (Fi
     hS.pot_le,
     fun a ha => by rw [hfr _ (by wram_omega)]; exact hS.cand_mem a ha,
     hsl, hS.stack_lt,
+    hS.stack_mem.frame (fun a _ _ => hfr _ (by wram_omega)),
+    hcl, hS.comp_le, hS.comp_lt,
+    hS.comp_mem.frame (fun a _ _ => hfr _ (by wram_omega))⟩
+
+/-- Updating `S.cand` and writing only `[candBase g, candBase g + L)` preserves `StateAt`. -/
+theorem StateAt.with_cand {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (Fin L)}
+    {x y : Data 34} {cand' : Fin L → Bool} (hS : StateAt g S x) (hc : ConstRegs g y)
+    (hcand : ∀ a (ha : a < L), y.mem (candBase g + a) = (cand' ⟨a, ha⟩).toNat)
+    (hsl : y.regs rStackLen = S.stack.length) (hcl : y.regs rCompLen = S.comp.length)
+    (hfr : ∀ a, ¬ (candBase g ≤ a ∧ a < candBase g + L) → y.mem a = x.mem a) :
+    StateAt g { S with cand := cand' } y :=
+  ⟨hS.toTableStateAt.frame hc rfl (candBase g) (by wram_omega) (fun a ha => hfr a (by omega)),
+    hS.pot_le, hcand, hsl, hS.stack_lt,
     hS.stack_mem.frame (fun a _ _ => hfr _ (by wram_omega)),
     hcl, hS.comp_le, hS.comp_lt,
     hS.comp_mem.frame (fun a _ _ => hfr _ (by wram_omega))⟩

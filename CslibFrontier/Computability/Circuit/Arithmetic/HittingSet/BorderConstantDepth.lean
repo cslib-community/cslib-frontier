@@ -407,7 +407,8 @@ theorem exists_border_root_formula_of_generator_vanishing {K L : Type*} [Field K
       have hpos : 1 ≤ 2 ^ a * (a + 1) := Nat.mul_pos (Nat.two_pow_pos a) (Nat.succ_pos a)
       exact (nodeCount_ofSparse_X_or_C_le_two hXCL).trans (by omega)
   · rw [SPFormula.polynomial_substFormula]
-    simpa only [Fs, SPFormula.polynomial_ofSparse, G_L] using happrox.aeval_map_C G
+    simpa only [Fs, SPFormula.polynomial_ofSparse, G_L] using
+      happrox.aeval fun j => approximates_map_C (G j)
 
 /-! ### Characteristic-zero constant-depth border root extraction -/
 
@@ -538,7 +539,8 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
   change Approximates (rename (immVarEquiv ν δ) G.polynomial) (imm K ν δ)
   rw [← rename_polynomial_immFormula (K := K) ν, MvPolynomial.rename_eq_aeval,
     MvPolynomial.rename_eq_aeval]
-  simpa only [map_X, Function.comp_def] using hG.aeval_map_C (fun v => X (immVarEquiv ν δ v))
+  simpa only [map_X, Function.comp_def] using
+    hG.aeval fun v => approximates_map_C (X (immVarEquiv ν δ v))
 
 private theorem unfold_poly_le {n c Δ B : ℕ} (hn : 2 ≤ n) (hB : B ≤ n ^ c) {δ : ℕ}
     (hδ : δ ≤ Δ) : (B + n + 1) ^ (2 * δ + 1) ≤ n ^ ((c + 2) * (2 * Δ + 1)) := by
