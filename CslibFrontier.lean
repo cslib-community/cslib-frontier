@@ -6031,6 +6031,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.WeightedIndex
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
+public import CslibFrontier.Computability.Circuit.Boolean.Localization
 public import CslibFrontier.MachineLearning.PACLearning.AgnosticVCSharp
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RawInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
