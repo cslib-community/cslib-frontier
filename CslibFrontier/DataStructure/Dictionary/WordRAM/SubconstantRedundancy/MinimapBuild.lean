@@ -205,11 +205,9 @@ theorem leafBuildDict_valuesBounded {U' Q V : ℕ} (S : Finset (Fin U'))
     (f : Fin U' → Fin Q × Fin V) : Dictionary.ValuesBounded (Q * V) (leafBuildDict S f) := by
   intro k val hkv
   dsimp only [leafBuildDict] at hkv
-  split_ifs at hkv with hk
-  have h1 : ((f k).1.val + 1) * V ≤ Q * V := Nat.mul_le_mul_right V (f k).1.isLt
-  rw [Nat.succ_mul] at h1
-  have h2 := (f k).2.isLt
-  exact (Option.some.inj hkv) ▸ by omega
+  split_ifs at hkv
+  exact (Option.some.inj hkv) ▸
+    Nat.mul_comm (f k).1.val V ▸ Nat.mul_add_lt_mul_of_lt_of_lt (f k).1.isLt (f k).2.isLt
 
 /-- Domain cardinality of `leafBuildDict S f` equals `S.card`. -/
 theorem leafBuildDict_dom_card {U' Q V n' : ℕ} (S : Finset (Fin U')) (hS : S.card = n')
@@ -236,14 +234,6 @@ private theorem spillUniv_le_pow_w_of_rep {e : MinimapEnv} {X w : ℕ}
     Nat.le_self_pow (by omega) _
   exact ((hpow.trans (Nat.le_mul_of_pos_left _ hc)).trans htab.hdrUniv_le_pow).trans
     (Nat.pow_le_pow_right two_pos (hew ▸ htab.hdrBits_le_w))
-
-private theorem powK_entry_lt_totalBits {e : MinimapEnv} {totalBits r : ℕ}
-    (hhb1 : 1 ≤ e.hdrBits) (htab_bd : mmLookupEndOff e ≤ totalBits) (hr : r ≤ e.nLeaf) :
-    e.mmTabBitOff + r * e.hdrBits < totalBits := by
-  have := StrideOmega.mul_add_le_of_lt (s := e.hdrBits) (by omega : r < e.nLeaf + 1)
-  have := Nat.le_mul_of_pos_right (e.nLeaf + 1) hhb1
-  dsimp only [mmLookupEndOff, mmSubTabOff] at htab_bd
-  omega
 
 private theorem subTab_entry_lt_totalBits {e : MinimapEnv} {totalBits subIdx a : ℕ}
     (hso : e.subTabOff = mmSubTabOff e) (hseb1 : 1 ≤ e.subEntryBits)
@@ -419,8 +409,7 @@ private theorem realizes_leafReadPayload :
     try rw [Nat.add_zero]
     try rw [clientState_leafPayloadIdx]
     try rw [clientResult_leafPayloadIdx hrw]
-    try rw [clientState_readOptBitsGenProg]
-    try rw [clientState_readOptBitsGenProg]
+    repeat rw [clientState_readOptBitsGenProg]
     try rw [clientResult_readBitsAtGenProg]
     first
     | exact ⟨env.sub.re.len, rfl, hw, hrad.keyBits_le, hnl_eq.symm ▸ hr_lt, by
@@ -431,8 +420,7 @@ private theorem realizes_leafReadPayload :
     | exact ⟨totalBits, hew, hw, hsebw, hsOff_lt, hfr_st⟩
     | (simp only [readPackedGenProg, hrw, hew, hst_rp, clientResult_readPackedProg,
          Nat.add_zero, clientResult_leafPayloadIdx hrw, clientResult_readBitsAtGenProg] at *
-       try rw [clientState_readOptBitsGenProg] at *
-       try rw [clientState_readOptBitsGenProg] at *
+       repeat rw [clientState_readOptBitsGenProg] at *
        try rw [clientState_leafPayloadIdx] at *
        omega)
 
@@ -550,7 +538,7 @@ private theorem realizes_leafPackAndWriteSlot :
     have hw : 0 < w := by omega
     have hw_fit : w < 2 ^ w := Nat.lt_two_pow_self
     have hfr_fit : s.frontier < 2 ^ w := hmem.frontier_fits
-    have hr_pow_lt := powK_entry_lt_totalBits hhb1 htab_bd hr_lt.le
+    have hr_pow_lt := minimap_powK_off_lt hhb1 hr_lt.le htab_bd
     have hb_mul := StrideOmega.mul_add_le_of_lt (s := env.sp.memBits) hb_lt
     dsimp only [LeafMinimapBuildEnv.slotsEndBit] at hsl_bd
     rcases hpck_eq : (Memory.spec 0).clientResult s
@@ -607,7 +595,7 @@ private theorem leafPackAndWriteSlot_ft {w totalBits Q V qvLen : ℕ} {env : Lea
     And.left (And.right hpck_ft.post)
   have hk_rd := readBitsAtGenProg_framedTriple (a := ⟨env.sub.mm.streamBase,
     env.sub.mm.mmTabBitOff + r * env.sub.mm.hdrBits, env.sub.mm.hdrBits, env.sub.mm.w⟩)
-    hew hw (powK_entry_lt_totalBits htab.hdrBits_pos htab_bd hr.le) hfr
+    hew hw (minimap_powK_off_lt htab.hdrBits_pos hr.le htab_bd) hfr
   have hkPowR : readBitsAt env.sub.mm.streamBase
       (env.sub.mm.mmTabBitOff + r * env.sub.mm.hdrBits) env.sub.mm.hdrBits env.sub.mm.w s.mem =
       (Spillover.spillUniv (Q * V) env.sub.mm.nLeaf) ^ r := by
@@ -799,7 +787,6 @@ private theorem slot_step_preserves_state {w totalBits Q V qvLen : ℕ} {env : L
             simpa only [region_simps, hrad_sort.w_eq] using ha)))))
           (lt_of_lt_of_eq hj hsub_lay.nLeaf_eq.symm)
     have hmul := StrideOmega.mul_add_le_of_lt (s := env.qBits + env.vBits) hjl
-    have hqv_bd : env.qvBitOff + qvLen * (env.qBits + env.vBits) ≤ totalBits := hlay.qv_bd
     have hqv_disj := hlay.slots_qv_disj
     dsimp only [LeafMinimapBuildEnv.qvLayout, LeafQvLayout.endBit,
       LeafMinimapBuildEnv.slotsEndBit] at hqv_disj
@@ -941,7 +928,7 @@ private theorem realizes_leafWriteHdr :
     obtain ⟨totalBits, hew, hw, hhb1, hhbw, htab_bd, hhdr_bd, hhdr_lt, hfit_tb, hfr⟩ := h
     have hw_fit : w < 2 ^ w := Nat.lt_two_pow_self
     have hfr_fit : s.frontier < 2 ^ w := hmem.frontier_fits
-    have hpowN_lt := powK_entry_lt_totalBits hhb1 htab_bd le_rfl
+    have hpowN_lt := minimap_powK_off_lt hhb1 le_rfl htab_bd
     have hhdr_lt_tb : env.loc.hdrBitOff < totalBits := by omega
     dsimp only [BitAccessPre, Fits] at *
     try rw [clientResult_readBitsAtGenProg] at *
@@ -989,7 +976,7 @@ private theorem leafWriteHdr_ft {w totalBits Q V qvLen : ℕ} {env : LeafMinimap
     header_add_mul_lt_pow htab_slot.hdrUniv_le_pow (finFunctionFinEquiv sv').isLt subIdxFin.isLt
   have hhdr_lt_w : hdrVal < 2 ^ w :=
     hhdr_lt_pow.trans_le (Nat.pow_le_pow_right two_pos (hew ▸ htab_slot.hdrBits_le_w))
-  have hpowN_off := powK_entry_lt_totalBits htab_slot.hdrBits_pos htab_bd le_rfl
+  have hpowN_off := minimap_powK_off_lt htab_slot.hdrBits_pos le_rfl htab_bd
   have hr_k : Memory.FramedTriple w sSlot
       (readBitsAtGenProg ⟨env.sub.mm.streamBase,
         env.sub.mm.mmTabBitOff + env.sub.mm.nLeaf * env.sub.mm.hdrBits,
@@ -1267,99 +1254,154 @@ theorem realizes_minimapBuildLeaf :
 /-! ## Non-Vacuity Check -/
 
 private def testLeafMem (a : ℕ) : ℕ :=
-  if a = 3 then 1 else if a = 15 then 337 else if a = 19 then 198
-  else if a = 16 ∨ a = 17 ∨ a = 18 then 1 else 0
+  if a = 0 then 1 else if a = 3 then 2 else if a = 15 then 321 else if a = 16 then 178
+  else if a = 17 then 1073 else if a = 18 then 449 else if a = 19 then 768
+  else if a = 20 then 1 else 0
 
 private def testLeafEnv : LeafMinimapBuildEnv :=
-  { sub := ⟨⟨11, 15, 2, 1, 1, 11, 1, 22, 44⟩, ⟨0, 3, 6, 9, 12, 3, 1, 1, 1, 1, 1, 11⟩,
+  { sub := ⟨⟨11, 15, 2, 2, 2, 3, 3, 18, 27⟩, ⟨0, 3, 6, 9, 12, 3, 2, 1, 1, 1, 2, 11⟩,
       0, 2, 1⟩
-    qvBitOff := 48, qBits := 1, vBits := 1, sp := ⟨11, 2, 0, 0, 2⟩, loc := ⟨55, 66⟩ }
+    qvBitOff := 33, qBits := 7, vBits := 6, sp := ⟨11, 64, 0, 32, 12⟩, loc := ⟨83, 59⟩ }
 
-private theorem testLeaf_singleton_rank (a : Fin 2) :
-    (Cslib.BitString.subsetEquiv 2 1 ⟨({a} : Finset (Fin 2)), Finset.card_singleton a⟩).val =
-      1 - a.val := by
-  have hemb : ({a} : Finset (Fin 2)).orderEmbOfFin (Finset.card_singleton a) 0 = a :=
-    Finset.mem_singleton.mp (({a} : Finset (Fin 2)).orderEmbOfFin_mem (Finset.card_singleton a) 0)
-  rw [Cslib.BitString.subsetEquiv_val_eq_sum]
-  simp only [Finset.univ_unique, Fin.default_eq_zero, Fin.isValue, Finset.sum_singleton]
-  rw [congrArg Fin.val hemb]
-  fin_cases a <;> decide
+private abbrev testScheme : DynamicMatching.Scheme 2 2 :=
+  fun _ => Equiv.swap (1 : Fin 4) (2 : Fin 4)
 
 private theorem testLeaf_valid :
-    Memory.WellFormed 11 ⟨testLeafMem, 24⟩ ∧
-    testLeafEnv.Valid 11 68 2 2 2 ⟨2, 2, 48, 0, 0⟩ (fun _ => Equiv.refl _)
-      ({0} : Finset (Fin 2)) rfl (fun _ => (1, 1)) ⟨testLeafMem, 24⟩ := by
-  have hpw1 : packedWords 1 1 11 = 3 := by decide
-  have hwf : Memory.WellFormed 11 ⟨testLeafMem, 24⟩ := ⟨by decide, fun a => by
+    Memory.WellFormed 11 ⟨testLeafMem, 25⟩ ∧
+    testLeafEnv.Valid 11 86 128 64 2 ⟨2, 2, 33, 0, 0⟩ testScheme
+      Finset.univ (Finset.card_fin 2) ![(64, 5), (65, 3)] ⟨testLeafMem, 25⟩ := by
+  have hpw1 : packedWords 2 1 11 = 3 := by decide
+  have hwf : Memory.WellFormed 11 ⟨testLeafMem, 25⟩ := ⟨by decide, fun a => by
     dsimp only [testLeafMem]
     split_ifs <;> decide⟩
-  have hsl : LeafBuildLayout testLeafEnv.sub 11 68 ⟨2, 2, 48, 0, 0⟩ 24 :=
-    ⟨by decide, by decide, rfl, rfl, Set.disjoint_iff.mpr fun a ⟨h1, h2⟩ => by
-        simp only [region_simps, testLeafEnv, hpw1, show packedWords 68 1 11 = 9 from by decide,
+  have hsl : LeafBuildLayout testLeafEnv.sub 11 86 ⟨2, 2, 33, 0, 0⟩ 25 := ⟨by decide, by decide,
+      rfl, rfl, Set.disjoint_iff.mpr fun a ⟨h1, h2⟩ => by
+        simp only [region_simps, testLeafEnv, hpw1, show packedWords 86 1 11 = 10 from by decide,
           Set.mem_union, Set.mem_Ico, Nat.zero_lt_one, ↓reduceIte] at h1 h2
-        omega,
-      rfl, by decide, by decide, by decide, by decide, by decide⟩
-  have hrad : RadixSortValid 11 testLeafEnv.sub.re ⟨testLeafMem, 24⟩ :=
+        omega, rfl, by decide, by decide, by decide, by decide, by decide⟩
+  have hrad : RadixSortValid 11 testLeafEnv.sub.re ⟨testLeafMem, 25⟩ :=
     ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, fun a ha => by
         simp only [region_simps, testLeafEnv, hpw1, Set.mem_union, Set.mem_Ico,
           Nat.zero_lt_one, ↓reduceIte] at ha
         dsimp only
         omega,
       by simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, forall_eq,
-           forall_eq_or_imp, List.Pairwise.nil, and_true, false_implies, implies_true,
+           forall_eq_or_imp, List.Pairwise.nil, and_true, false_implies, implies_true, Set.mem_Ico,
            Set.disjoint_iff, Set.subset_def, Set.mem_inter_iff, Set.mem_empty_iff_false,
-           Set.mem_Ico, region_simps, testLeafEnv, hpw1, Nat.zero_lt_one, ↓reduceIte]
+           region_simps, testLeafEnv, hpw1, Nat.zero_lt_one, ↓reduceIte]
          refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
          all_goals exact fun _ _ => by omega⟩
-  have htab : MinimapTablesRep testLeafEnv.sub.mm 4 (fun _ => Equiv.refl _) testLeafMem :=
+  have htab : MinimapTablesRep testLeafEnv.sub.mm (128 * 64) testScheme testLeafMem :=
     ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩,
-      fun r (hr : r ≤ 1) => by interval_cases r <;> decide,
+      fun r (hr : r ≤ 2) => by interval_cases r <;> decide,
       fun subIdx u => by
-        dsimp only [testLeafEnv] at subIdx u ⊢
-        have hmem_iff (i : Fin (Nat.choose 2 1)) (v : Fin 2) :
-            v ∈ ((Cslib.BitString.subsetEquiv 2 1).symm i).val ↔ v.val = 1 - i.val := by
-          have hi2 : i.val ≤ 1 := by
-            have := lt_of_lt_of_eq i.isLt (Nat.choose_one_right 2)
-            omega
-          have h0 : (Cslib.BitString.subsetEquiv 2 1).symm i =
-              ⟨({⟨1 - i.val, by omega⟩} : Finset (Fin 2)), Finset.card_singleton _⟩ :=
-            (Equiv.symm_apply_eq _).mpr (Fin.ext (by
-              rw [testLeaf_singleton_rank]
-              exact (Nat.sub_sub_self hi2).symm))
-          simp only [h0, Finset.mem_singleton, Fin.ext_iff]
-        split_ifs with hu
-        · have hmem : u.val = 1 - subIdx.val := (hmem_iff subIdx u).mp hu
-          have h1 : readBitsAt 15 (44 + (subIdx.val * 2 + u.val) * 1) 1 11 testLeafMem = 1 := by
-            fin_cases subIdx <;> fin_cases u <;> revert hmem <;> decide
+        have h01 : ∀ x : Fin 2, x = 0 ∨ x = 1 := by decide
+        have heval (S' : Finset (Fin 2)) (hc : S'.card = 2) (v : Fin 2) : (if hv : v ∈ S' then
+            1 + ((S'.orderIsoOfFin hc).symm ⟨v, hv⟩).val + 2 * (DynamicMatching.matching
+              testScheme S' hc.le ⟨v, hv⟩).val else 0) = 1 + 3 * v.val := by
+          obtain rfl := Finset.eq_univ_of_card S' (hc.trans (Finset.card_fin 2).symm)
+          let emb := (Finset.univ : Finset (Fin 2)).orderEmbOfFin hc
+          have hord (r : Fin 2) : (emb r).val = r.val := by
+            have := emb.strictMono (by decide : (0 : Fin 2) < 1)
+            have := And.intro (emb 0).isLt (emb 1).isLt
+            rcases h01 r with rfl | rfl <;> omega
+          have hrk : ((Finset.univ.orderIsoOfFin hc).symm ⟨v, Finset.mem_univ v⟩).val =
+              v.val := by
+            have happ := congrArg Fin.val (congrArg Subtype.val
+              ((Finset.univ.orderIsoOfFin hc).apply_symm_apply ⟨v, Finset.mem_univ v⟩))
+            rwa [← hord]
+          have hmo := (DynamicMatching.matching_apply testScheme _ hc.le ⟨v, Finset.mem_univ v⟩)
+            |>.symm.trans (DynamicMatching.matchOpt_eq_matchOptOn _ _ ▸
+              DynamicMatching.matchOptOn_eq_some_of_roundMatchOpt (b := v) _ _ _
+                (by decide : 0 < 2) (by
+                  rw [DynamicMatching.stateAt_zero, DynamicMatching.roundMatchOpt_eq_some_iff]
+                  rcases h01 v with rfl | rfl <;> decide))
+          simp only [Finset.mem_univ, ↓reduceDIte, hrk, ← congrArg Fin.val (Option.some.inj hmo)]
           omega
-        · have hmem : u.val ≠ 1 - subIdx.val := fun h => hu ((hmem_iff subIdx u).mpr h)
-          fin_cases subIdx <;> fin_cases u <;> revert hmem <;> decide⟩
+        dsimp only [testLeafEnv] at subIdx u ⊢
+        refine Eq.trans ?_ (heval _ _ u).symm
+        fin_cases subIdx
+        fin_cases u <;> decide⟩
+  have hp2 : ∀ p ∈ extractPairs 0 3 1 1 11 2 testLeafMem, p = (1, 0) ∨ p = (0, 1) := by decide
   exact ⟨hwf, ⟨rfl, by decide, rfl, by decide, by decide, by decide, by decide, by decide,
       by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩,
-    ⟨hsl, hrad, htab,
-      ⟨fun m (hm : m ≤ 2) j (hj : j ≤ 1) => by interval_cases m <;> interval_cases j <;> decide⟩,
-      by simp only [extractPairs, testLeafEnv, List.range_one, List.map_cons, List.map_nil,
-           List.nodup_cons, List.not_mem_nil, not_false_eq_true, List.nodup_nil, and_self],
-      fun p hp => (List.mem_singleton.mp (by simpa only [extractPairs, testLeafEnv, List.range_one,
-          List.map_cons, List.map_nil] using hp)) ▸
-        ⟨by decide, Finset.mem_singleton.mpr (Fin.ext (by decide))⟩⟩,
-    fun p hp => (List.mem_singleton.mp (by simpa only [extractPairs, testLeafEnv, List.range_one,
-        List.map_cons, List.map_nil] using hp)) ▸
-      ⟨by decide, by decide, by decide, by decide⟩⟩
+    ⟨hsl, hrad, htab, ⟨fun m (hm : m ≤ 2) j (hj : j ≤ 2) => by
+        interval_cases m <;> interval_cases j <;> decide⟩, by decide, fun p hp => by
+        rcases hp2 p hp with rfl | rfl <;> exact ⟨by decide, Finset.mem_univ _⟩⟩,
+    fun p hp => by
+      rcases hp2 p hp with rfl | rfl <;> exact ⟨by decide, by decide, by decide, by decide⟩⟩
 
-private example : ∃ (s₀ : Memory.State) (Q V : ℕ) (scheme : DynamicMatching.Scheme 2 1)
+private example : ∃ (s₀ : Memory.State) (Q V : ℕ) (scheme : DynamicMatching.Scheme 2 2)
     (S : Finset (Fin 2)) (f : Fin 2 → Fin Q × Fin V),
     let s₁ := (Memory.spec 0).clientState s₀ (minimapBuildLeafGenProg testLeafEnv)
     let sDict : Dictionary.State 2 := leafBuildDict S f
-    ∃ (hb : Dictionary.ValuesBounded (Q * V) sDict) (hd : (Dictionary.dom sDict).card = 1),
+    ∃ (hb : Dictionary.ValuesBounded (Q * V) sDict) (hd : (Dictionary.dom sDict).card = 2),
+      let enc := Minimap.encode le_rfl scheme sDict hb hd
+      11 < testLeafEnv.sp.memBits ∧ 2 ≤ Spillover.spillUniv (Q * V) 2 ∧
       s₁.frontier = s₀.frontier ∧ MinimapTablesRep testLeafEnv.sub.mm (Q * V) scheme s₁.mem ∧
       LeafMinimapRep testLeafEnv.sub.mm testLeafEnv.sp.memBits (Q * V) scheme
-        testLeafEnv.loc (Minimap.encode le_rfl scheme sDict hb hd) s₁.mem := by
+        testLeafEnv.loc enc s₁.mem ∧
+      enc.header.val ≠ 0 ∧ (enc.slots 0).val ≠ (enc.slots 1).val := by
   obtain ⟨hwf, hv⟩ := testLeaf_valid
   obtain ⟨_, _, _, _, hfr, htab₁, hrep₁, _⟩ :=
     framedTriple_iff_realization.mp (minimapBuildLeafProg_ft hwf hv)
-  exact ⟨⟨testLeafMem, 24⟩, 2, 2, fun _ => Equiv.refl _, {0}, fun _ => (1, 1),
-    _, _, hfr, htab₁, hrep₁⟩
+  let f : Fin 2 → Fin 128 × Fin 64 := ![(64, 5), (65, 3)]
+  let sDict := leafBuildDict (Finset.univ : Finset (Fin 2)) f
+  let hb := leafBuildDict_valuesBounded Finset.univ f
+  let hd := leafBuildDict_dom_card Finset.univ (Finset.card_fin 2) f
+  let enc := Minimap.encode le_rfl testScheme sDict hb hd
+  have hq (u : Fin 2) :
+      Minimap.query testScheme enc u = some (if u.val = 0 then 4101 else 4163) :=
+    (Minimap.query_encode le_rfl testScheme sDict hb hd u).trans (by fin_cases u <;> decide)
+  have hmem (u : Fin 2) : u ∈
+      ((Minimap.headerEquiv 2 2 (Spillover.spillUniv (128 * 64) 2)).symm enc.header).1.val :=
+    Finset.eq_univ_of_card _ (((Minimap.headerEquiv 2 2 _).symm enc.header).1.property.trans
+      (Finset.card_fin 2).symm) ▸ Finset.mem_univ u
+  have hquery (u : Fin 2) (val : ℕ) (hq : Minimap.query testScheme enc u = some val) :
+      let dec := (Minimap.headerEquiv 2 2 (Spillover.spillUniv (128 * 64) 2)).symm enc.header
+      ∃ (k : ℕ) (b : Fin 2), k = (dec.2 ((dec.1.val.orderIsoOfFin dec.1.property).symm
+        ⟨u, hmem u⟩)).val ∧ val = k * 4096 + (enc.slots b).val := by
+    simp only [Minimap.query, Minimap.queryFin,
+      Minimap.lookupHeader_of_mem le_rfl testScheme enc.header (hmem u)] at hq
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hq
+    have hdv := congrArg Spillover.decodeVal ((Spillover.decode?_eq_some_iff 2 _ x).mp hx)
+    rw [Spillover.decodeVal_encode, Spillover.decodeVal] at hdv
+    let dec := (Minimap.headerEquiv 2 2 (Spillover.spillUniv (128 * 64) 2)).symm enc.header
+    refine ⟨_, DynamicMatching.matching testScheme dec.1.val dec.1.property.le ⟨u, hmem u⟩,
+      rfl, hdv.trans ?_⟩
+    exact congrArg (· + _)
+      (congrArg (_ * ·) (by decide : 2 ^ Spillover.memBits (128 * 64) 2 = 4096))
+  have hhdr : enc.header.val ≠ 0 := by
+    intro hz
+    have hsub0 : (Cslib.BitString.subsetEquiv 2 2 ⟨Finset.univ, Finset.card_fin 2⟩).val = 0 :=
+      Nat.lt_one_iff.mp (Nat.choose_self 2 ▸ (Cslib.BitString.subsetEquiv 2 2 _).isLt)
+    have hdec : (Minimap.headerEquiv 2 2 (Spillover.spillUniv (128 * 64) 2)).symm enc.header =
+        (⟨Finset.univ, Finset.card_fin 2⟩, fun _ => ⟨0, by decide⟩) :=
+      (Equiv.symm_apply_eq _).mpr (Fin.ext (by
+        rw [hz, Minimap.val_headerEquiv, finFunctionFinEquiv_apply, hsub0]
+        simp only [Nat.zero_mul, Finset.sum_const_zero, MulZeroClass.mul_zero, Nat.add_zero]))
+    obtain ⟨k, b, hk, hval⟩ := hquery 0 4101 (hq 0)
+    have hk0 : ∀ (d : { S' : Finset (Fin 2) // S'.card = 2 } ×
+          (Fin 2 → Fin (Spillover.spillUniv (128 * 64) 2))) (i : Fin 2), d =
+        (⟨Finset.univ, Finset.card_fin 2⟩, fun _ => ⟨0, by decide⟩) → (d.2 i).val = 0 := by
+      rintro _ _ rfl
+      rfl
+    rw [hk0 _ _ hdec] at hk
+    have hlt : (enc.slots b).val < 4096 := Nat.lt_of_lt_of_eq (enc.slots b).isLt (by decide)
+    omega
+  have hslots : (enc.slots 0).val ≠ (enc.slots 1).val := by
+    intro heq
+    obtain ⟨k0, b0, _, hv0⟩ := hquery 0 4101 (hq 0)
+    obtain ⟨k1, b1, _, hv1⟩ := hquery 1 4163 (hq 1)
+    have hslot_eq (b : Fin 2) : (enc.slots b).val = (enc.slots 0).val := by
+      fin_cases b
+      · rfl
+      · exact heq.symm
+    rw [hslot_eq b0] at hv0
+    rw [hslot_eq b1] at hv1
+    omega
+  exact ⟨⟨testLeafMem, 25⟩, 128, 64, testScheme, Finset.univ, f, hb, hd,
+    by decide, by decide, hfr, htab₁, hrep₁, hhdr, hslots⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 
