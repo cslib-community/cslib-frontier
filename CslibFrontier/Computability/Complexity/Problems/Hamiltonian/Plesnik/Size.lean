@@ -38,6 +38,7 @@ private theorem slab_length (mirror : Bool) (join : A → Coupling V)
         cases p <;> simp [ColumnPiece.before] at * <;> omega
     _ = _ := congrArg List.length (columnPieces_before ks xs)
 
+/-- The number of routed occurrences, with three literal positions per clause. -/
 def width (F : Formula n) := 3 * F.length
 
 private theorem occurrence_count (F : Formula n) : (occurrences F).length = width F := by

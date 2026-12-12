@@ -35,18 +35,22 @@ instance lineDecidable (V W : Type) [DecidableEq V] [DecidableEq W] (n : Nat) :
   | 0 => exact (inferInstance : DecidableEq W)
   | n + 1 => letI := lineDecidable V W n; exact (inferInstance : DecidableEq (Sum V (Line V W n)))
 
+/-- Concatenate `n` copies of the same station followed by a final station. -/
 def line [DecidableEq V] (a : Station V) (b : Station W) : (n : Nat) → Station (Line V W n)
   | 0 => b
   | n + 1 => a.append (line a b n)
 
+/-- Include a vertex of the indexed repeated station in the line. -/
 def atCell {V W : Type} : (n : Nat) → Fin n → V → Line V W n
   | 0, i => Fin.elim0 i
   | n + 1, i => Fin.cases Sum.inl (fun j v => Sum.inr (atCell n j v)) i
 
+/-- Include a vertex of the final station in the line. -/
 def atTail {V W : Type} : (n : Nat) → W → Line V W n
   | 0, w => w
   | n + 1, w => .inr (atTail n w)
 
+/-- Assemble a slot selection on the line from its station selections. -/
 def assign {V W : Type} : (n : Nat) → (Fin n → V → Bool) → (W → Bool) → Line V W n → Bool
   | 0, _, last => last
   | n + 1, rows, last => Sum.elim (rows 0) (assign n (fun j => rows j.succ) last)

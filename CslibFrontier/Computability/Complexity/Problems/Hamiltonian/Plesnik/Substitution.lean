@@ -70,6 +70,7 @@ private theorem containing_one {V : Type} {D : V → V → Prop} {src dst : Bool
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
       exact h.elim (fun e => ((by decide : (1 : Fin 8) ∉ [7, 3]) (e ▸ inside)).elim) Or.inr
 
+/-- The list of internal XOR vertices traversed on the chosen side. -/
 def body (side : Bool) := if side then top else bottom
 
 private theorem body_legal {V : Type} (D : V → V → Prop) (src dst : Bool →
@@ -94,13 +95,16 @@ theorem links_mem {V I} {legal : V → List I → V → Prop} {root : V}
     step must be an ordinary arc, even when its endpoints agree with one of
     the two distinguished (possibly parallel) arcs. -/
 def vacant {V I : Type} (xs : List V) : List (Block V I) := xs.map (fun u => (u,[]))
+/-- A list of host blocks with a payload only at the indicated step. -/
 def withStep {V I : Type} (pre : List V) (u : V) (payload : List I) (post : List V) :=
   vacant pre ++ (u, payload) :: vacant post
 
+/-- A step along an ordinary arc with no token or along the arc named by a singleton token. -/
 def old {V : Type} (D : V → V → Prop) (src dst : Bool → V) (u : V) (token : List Bool) (v : V) :
   Prop :=
   (token = [] ∧ D u v) ∨ ∃ side, token = [side] ∧ u = src side ∧ v = dst side
 
+/-- A host Hamiltonian cycle that uses one marked arc and ordinary arcs elsewhere. -/
 def CoupledHamiltonian {V : Type} (D : V → V → Prop) (src dst : Bool → V) (root : V) : Prop :=
   ∃ (pre : List V) (u : V) (side : Bool) (post : List V),
     (pre++u :: post).head? = some root ∧ (pre++u :: post).Nodup ∧ (∀ v, v ∈ pre++u :: post) ∧

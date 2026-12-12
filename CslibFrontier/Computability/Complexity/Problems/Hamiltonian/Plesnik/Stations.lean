@@ -26,18 +26,25 @@ variable {A V W : Type} {r : ℕ}
 /-- A station is a directed two-terminal region. The exit's destination is
     supplied by the next station, or by the root when closing a cycle. -/
 structure Station (V : Type) where
+  /-- The start of the spanning path through the station. -/
   entry : V
+  /-- The end of the spanning path through the station. -/
   exit : V
+  /-- The stored destination of each slot. The exit’s destinations are replaced on assembly. -/
   dest : V → Bool → V
+  /-- Whether each slot is available for selection, including at the exit. -/
   enabled : V → Bool → Bool
 
 namespace Station
 
+/-- The internal arc from a non-exit vertex to the destination of its selected slot. -/
 def step (g : Station V) (p : V → Bool) (u v : V) : Prop := u ≠ g.exit ∧ g.dest u (p u) = v
 
+/-- Enabled slot choices whose internal arcs form a spanning path from entry to exit. -/
 def Uses (g : Station V) (p : V → Bool) : Prop :=
   (∀ u, g.enabled u (p u) = true) ∧ Tour.SpanningRoute (g.step p) g.entry g.exit
 
+/-- Close a station into a slot graph by redirecting its exit slots to its entry. -/
 def close [DecidableEq V] (g : Station V) : SlotGraph V where
   root := g.entry
   dest := fun u s => if u = g.exit then g.entry else g.dest u s
@@ -75,6 +82,7 @@ theorem close_iff [DecidableEq V] (g : Station V) (p : V → Bool) : g.close.Use
   · rintro ⟨vs, r, nd, cov⟩
     exact ⟨vs, finish r, nd, cov⟩
 
+/-- Connect two stations by redirecting the first exit slots to the second entry. -/
 def append [DecidableEq V] (g : Station V) (h : Station W) : Station (Sum V W) where
   entry := .inl g.entry
   exit := .inr h.exit

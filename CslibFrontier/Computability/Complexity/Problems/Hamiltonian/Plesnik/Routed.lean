@@ -57,6 +57,7 @@ private theorem order_len (F : Formula n) (k : Nat) : (orderAt F k).length = 3 *
 def serpent (F : Formula n) (j : Fin (columns F)) :=
   if j.val % 2 = 0 then (orderAt F (j.val + 1)).reverse else orderAt F (j.val + 1)
 
+/-- Relay coordinates in column order and in the traversal order within each column. -/
 def relayNames (F : Formula n) : List (Fin (columns F) × Occurrence F) :=
   (List.finRange (columns F)).flatMap (fun j => (serpent F j).map (j,·))
 
@@ -65,6 +66,7 @@ theorem relay_count (F : Formula n) : (relayNames F).length = columns F * (3 * F
     dsimp [serpent];split <;> simp [order_len]
   simp [relayNames, List.length_flatMap, row, List.map_const']
 
+/-- Branch labels for the clause, relay, variable and spare stations of the routed graph. -/
 abbrev Name (F : Formula n) := Base.Branch F.length (relayNames F).length n
 
 /-- A relay is allocated for every occurrence in each column. -/
@@ -76,6 +78,7 @@ theorem mem_relayNames (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) 
   exact List.mem_flatMap.mpr
     ⟨j, List.mem_ofFn.mpr ⟨_, rfl⟩, List.mem_map.mpr ⟨o, mem, rfl⟩⟩
 
+/-- The index of an occurrence’s relay in the specified column. -/
 def relayId (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Fin (relayNames F).length :=
   ⟨(relayNames F).idxOf (j, o), List.idxOf_lt_length_of_mem (mem_relayNames F j o)⟩
 
@@ -85,14 +88,18 @@ theorem relay_lookup (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) :
   rw [← List.getElem?_eq_getElem (l := relayNames F) (h := (relayId F j o).isLt)]
   exact List.getElem?_idxOf (mem_relayNames F j o)
 
+/-- The previous branch for an occurrence, starting at its literal site before column zero. -/
 def prior (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Name F :=
   if h:j.val = 0 then .literal o.1 o.2 else .relay (relayId F ⟨j.val-1, by omega⟩ o)
 
+/-- The index of the final routing column before the variable connections. -/
 def lastCol (F : Formula n) : Fin (columns F) := ⟨columns F-1, by rw [columns_eq]; omega⟩
 
+/-- The XOR coupling joining an occurrence’s previous branch to its relay in this column. -/
 def spanLink (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Coupling (Name F) :=
   ((prior F j o, false), (.relay (relayId F j o), true))
 
+/-- The XOR coupling joining an occurrence’s last relay to its signed variable branch. -/
 def fanLink (F : Formula n) (o : Occurrence F) : Coupling (Name F) :=
   ((.relay (relayId F (lastCol F) o), false), (.variable (target F o).1 (target F o).2, true))
 
@@ -158,6 +165,7 @@ private theorem opposite_slot (p : A → Bool) (u v : A) :
   dsimp [agrees, selected]
   cases p u <;> cases p v <;> decide
 
+/-- The assignment agrees along every occurrence route and satisfies variable consistency. -/
 def RoutedLinks (F : Formula n) (p : Name F → Bool) : Prop :=
   (∀ j o, p (prior F j o) = p (.relay (relayId F j o))) ∧
   (∀ o, p (.relay (relayId F (lastCol F) o)) = p (.variable (target F o).1 (target F o).2)) ∧
@@ -207,6 +215,7 @@ theorem routed_modes (F : Formula n) :
     · intro o
       exact (relay _ o).trans (links o)
 
+/-- The routed slot graph and the inclusion of its original station vertices. -/
 def routedGraph (F : Formula n) := patchProgram (base F.length (relayNames F).length n) vertex
   (routedProgram F)
 

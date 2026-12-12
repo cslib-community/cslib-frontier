@@ -24,6 +24,7 @@ namespace Cslib.Complexity.Plesnik
 
 variable {n r : ℕ}
 
+/-- A two-vertex relay with both entry slots and only the `false` exit slot enabled. -/
 def doubleStation : Station (Fin 2) where
   entry := 0
   exit := 1
@@ -40,13 +41,16 @@ theorem double_iff (p : Fin 2 → Bool) : doubleStation.Uses p ↔ p 1 = false :
 
 namespace ThreeOr
 
+/-- The 24-vertex three-literal clause gadget with entry `0` and exit `17`. -/
 def clauseStation : Station (Fin 24) where
   entry := 0
   exit := 17
   dest := fun i b => ((next i)[if b then 1 else 0]?).getD i
   enabled := fun i b => if i = 17 then !b else ((next i)[if b then 1 else 0]?).isSome
 
+/-- The vertex with the literal choice slot for a clause position. -/
 def site : Fin 3 → Fin 24 | 0 => 0 | 1 => 8 | _ => 16
+/-- The internal successor of a literal site’s `true` slot. -/
 def innerEntry : Fin 3 → Fin 24 | 0 => 2 | 1 => 10 | _ => 18
 
 private theorem scan {p : Fin 24 → Bool} {u : Fin 24} {xs : List (Fin 24)}

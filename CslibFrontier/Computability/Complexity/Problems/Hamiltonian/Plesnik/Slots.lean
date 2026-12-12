@@ -26,17 +26,23 @@ variable {A V I : Type} {k : ℕ}
 /-- A finite-port directed graph. Slot identities distinguish parallel arcs.
     A disabled slot has no arc and its stored destination is immaterial. -/
 structure SlotGraph (V : Type) where
+  /-- The vertex at which a tour starts and closes. -/
   root : V
+  /-- The stored destination of each of a vertex’s two slots. -/
   dest : V → Bool → V
+  /-- Whether a slot contributes its arc to the graph. -/
   enabled : V → Bool → Bool
 
+/-- A vertex and the Boolean index of one of its outgoing slots. -/
 abbrev Tag (V : Type) := V × Bool
 namespace SlotGraph
 
+/-- Every selected slot is enabled and their arcs form a Hamiltonian cycle. -/
 def Uses (g : SlotGraph V) (pick : V → Bool) : Prop :=
   (∀ u, g.enabled u (pick u) = true) ∧ Tour.HamiltonianCycle (fun u v => g.dest u (pick u) = v)
     g.root
 
+/-- Directed adjacency induced by the enabled outgoing slots. -/
 def adj (g : SlotGraph V) (u v : V) : Prop := ∃ b, g.enabled u b = true ∧ g.dest u b = v
 
 private theorem map_steps {D E : V → V → Prop} {root u : V} {xs : List V}
@@ -100,6 +106,7 @@ def innerDest {V} (dst : Bool → V) (i : Fin 8) (s : Bool) : Sum V (Fin 8) := m
 /-- The slots present at an internal XOR vertex. -/
 def innerEnabled (i : Fin 8) (s : Bool) := !s || (i == 1 || i == 3 || i == 4 || i == 6)
 
+/-- Replace two tagged slots by the two sides of an eight-vertex XOR gadget. -/
 def xor [DecidableEq V] (g : SlotGraph V) (a b : Tag V) : SlotGraph (Sum V (Fin 8)) where
   root := .inl g.root
   dest
@@ -110,6 +117,7 @@ def xor [DecidableEq V] (g : SlotGraph V) (a b : Tag V) : SlotGraph (Sum V (Fin 
     | .inl u, s => g.enabled u s
     | .inr i, s => innerEnabled i s
 
+/-- The selection chooses the slot identified by the tag. -/
 def selected (pick : V → Bool) (tag : Tag V) : Prop := pick tag.1 = tag.2
 
 private def freeze (g : SlotGraph (Sum V I)) (p : V → Bool) : SlotGraph (Sum V I) :=

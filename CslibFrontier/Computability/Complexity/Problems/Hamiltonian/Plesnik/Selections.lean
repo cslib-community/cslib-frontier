@@ -42,6 +42,7 @@ theorem follow_mono {V} {D E : V → V → Prop} {r u : V} {xs : List V}
   | nil => exact imp u r h
   | cons a xs ih => exact ⟨imp u a h.1, ih h.2⟩
 
+/-- A list following `D` and returning to `root` if nonempty. -/
 def round {V} (D : V → V → Prop) (root : V) : List V → Prop
   | [] => True
   | v :: vs => Follow D root v vs
@@ -79,9 +80,11 @@ def fixed {V} (pick : V → Sum V Bool) (src dst : Bool → V) :
   | .inr i, .inl v => (i = 3 ∧ v = dst true) ∨ (i = 4 ∧ v = dst false)
   | .inr i, .inr j => j ∈ next i
 
+/-- A selection uses a marked side only at that side’s designated source. -/
 def admissible {V} (pick : V → Sum V Bool) (src : Bool → V) :=
   ∀ u s, pick u = .inr s → u = src s
 
+/-- Resolve an ordinary successor directly or a marked side through its designated destination. -/
 def target {V} (pick : V → Sum V Bool) (dst : Bool → V) (u : V) := (pick u).elim id dst
 
 private theorem forget_fixed {V} (pick : V → Sum V Bool) (src dst : Bool →
