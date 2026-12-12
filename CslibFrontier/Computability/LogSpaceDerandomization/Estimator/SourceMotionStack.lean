@@ -17840,6 +17840,33 @@ theorem scoredTerminal_replayedProbe_charge
     rw [split]
     omega
 
+-- Recover both the raw tally arguments and the fixed request tag consumed
+-- by the controller. The argument calculation is shared by the generic
+-- bucket evaluator and callers that already have a run at the physical input.
+private theorem scoredTallyRowSystem_tally_params :
+    let dispatcher := ScoreTerminalTour.RoutedTally.systemWithReplay
+      (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
+        (budget_const zeroDig) localScoreSpace init hinit select hselect raw
+    let placeSpace := budget_comp_linear (g := place) hplace (fst encTPar (encScoredQuery K))
+    let scoping := scoredTallyRowSystem ec e row replayRow hcontext place hplace p N
+      classify θ b precision raw init hinit select hselect hplaceBound rowScope
+    ∀ (waiting : List scoping.Frame) (a : α),
+      let tourHistory := ScoreStack.tourWaiting (tourScope := tallyScope)
+        dispatcher row p.walk N classify θ b precision
+        replayRow (place ∘ Prod.fst) hcontext placeSpace waiting
+      let args := scoping.par ((.inl (.inl none), waiting), a)
+      args.1 = (rowScope.update (select (init a,
+        ScoreTerminalTour.RoutedTally.replayPrecision tourHistory), replayRow args.2.1), .nop) := by
+  intro dispatcher placeSpace scoping waiting a tourHistory args
+  have replay := ScoreStack.system_tour_parameters (tourScope := tallyScope)
+    dispatcher row p.walk N classify θ b precision replayRow (place ∘ Prod.fst) hcontext
+    placeSpace (.inl none) waiting a
+  change _ = (tallyScope).update (dispatcher.par ((.inl none, tourHistory), a),
+    replayRow args.2.1) at replay
+  rw [replay, ScoreTerminalTour.RoutedTally.systemWithReplay_parameters,
+    ScoreStack.TourScope.withRequest_apply]
+  rfl
+
 /-- At the precision selected by the marker, the raw tally issues its score
 queries to the native terminal stack. Each child certificate runs above the
 actual saved tally frame and pays for its own nested calls. -/
@@ -17866,25 +17893,20 @@ theorem scoredTerminal_replayedTally_calls :
     let embed := ScoreStack.embedTourFrame (tourScope := tallyScope) dispatcher row p.walk N
       classify θ b precision
       replayRow (place ∘ Prod.fst) hcontext placeSpace
-    ∀ (t : ℕ) (waiting : List terminal.Frame) (a : α)
+    ∀ (waiting : List terminal.Frame) (a : α)
       (s : ℕ × ℕ × C) (out : scoreAnswer × ℕ × ℕ × C)
       (W fuel : ℕ) (Inv : (ℕ × ℕ × C) → Prop)
       (AnswerOk : ScoredTerminalReply K capacity → Prop)
       (model : scoreQuery → (ℕ × ℕ × C) → scoreAnswer × ℕ × ℕ × C),
     let sysHere := terminal.withRequestTrace
-    let tourHistory :=
-      ScoreStack.tourWaiting (tourScope := tallyScope) dispatcher row p.walk N classify θ b
-        precision replayRow (place ∘ Prod.fst) hcontext placeSpace (historyOf waiting)
     let entry : TerminalCall (ScoreStack.StackRequest e K capacity) K :=
       .inl (.inl (.inl (.inl none)))
-    let rowParams := (fun (_, params, _) => params)
+    let params := (fun (tallyArgs, _, _) => tallyArgs.1)
       (scoping.par ((.inl (.inl none), historyOf waiting), a))
-    let params := rowScope.update (select (init a, some t), replayRow rowParams)
     let suspend (z : raw.Z) : terminal.Frame :=
       scoredTerminalBaseFrame ec e F scoping readContext contextSpace forwardProc
         p rounds N depth hN hdepth classify θ b precision
         (embed (savedFrame z))
-    ScoreTerminalTour.RoutedTally.replayPrecision tourHistory = some t →
     raw.RunsTo params model (raw.start params, none) s out →
     (sysHere.encFrame (entry, none)).length ≤ W →
     (∀ live, Inv live → (encMotionState ec live).length ≤ W) →
@@ -17899,23 +17921,17 @@ theorem scoredTerminal_replayedTally_calls :
       (((entry, none), none), s) fuel
       (out.map (fun r => .inl (.inl (.inl (.inl r)))) id) AnswerOk := by
   intro scoreQuery scoreAnswer dispatcher placeSpace scoping readContext contextSpace
-    terminal historyOf savedFrame embed t waiting a s out W fuel Inv AnswerOk model
-    sysHere tourHistory entry rowParams params suspend hprecision run hentry hstate children hs
+    terminal historyOf savedFrame embed waiting a s out W fuel Inv AnswerOk model
+    sysHere entry params suspend run hentry hstate children hs
       admitted
   let model' (q : ScoreStack.TourCall K) (live : ℕ × ℕ × C) :
       (ScoreTerminalTour.Answer (Node K) ⊕ (Bool ⊕ Dig)) × ℕ × ℕ × C :=
     (model (ScoreTerminalTour.RoutedTally.scoreRequest q) live).map Sum.inl id
-  have he₀ : dispatcher.par ((.inl none, tourHistory), a) = (select (init a, some t), .nop) := by
-    rw [ScoreTerminalTour.RoutedTally.systemWithReplay_parameters]
-    let neutralRequest : scoreQuery := .nop
-    exact congrArg (fun scope => (select (init a, scope), neutralRequest)) hprecision
+  have replay := scoredTallyRowSystem_tally_params ec e row replayRow hcontext place hplace
+    p N classify θ b precision raw init hinit select hselect hplaceBound rowScope
+    (historyOf waiting) a
   have he : (scoping.par ((.inl (.inl none), historyOf waiting), a)).1 = (params, .nop) := by
-    have replay := ScoreStack.system_tour_parameters (tourScope := tallyScope)
-      dispatcher row p.walk N classify θ b precision replayRow (place ∘ Prod.fst) hcontext
-      placeSpace (.inl none) (historyOf waiting) a
-    change _ = (tallyScope).update (dispatcher.par ((.inl none, tourHistory), a),
-      replayRow rowParams) at replay
-    rw [replay, he₀, ScoreStack.TourScope.withRequest_apply]
+    exact Prod.ext rfl (congrArg Prod.snd replay)
   have rawRun := ScoreTerminalTour.RoutedTally.system_tally_runsTo
     (readAt := unusedDigitLeaf) (other := localScoreReply) hplace
     (budget_const zeroDig) localScoreSpace
@@ -18549,11 +18565,25 @@ theorem scoredTerminal_bucketTally_calls {ι : Type} (hθ : 0 ≤ θ) :
   have hmark : motion.mark = SourceTour.mark :=
     (congrArg Tour.Control.mark hcontrol).trans
       (SourceTour.graph_mark p rounds N tallyRoot moves.left moves.back F a)
+  have replay := scoredTallyRowSystem_tally_params ec e row replayRow hcontext place hplace
+    p N classify θ b precision raw init hinit select hselect hplaceBound rowScope
+    (historyOf waiting) a
+  change (scoping.par ((.inl (.inl none), historyOf waiting), a)).1 =
+    (rowScope.update (select (init a, ScoreTerminalTour.RoutedTally.replayPrecision tourWaiting),
+      tallyRoot), .nop) at replay
+  rw [hprecision] at replay
+  have nativeParams : (fun (tallyArgs, _, _) => tallyArgs.1)
+      (scoping.par ((.inl (.inl none), historyOf waiting), a)) = scopedParams := by
+    rcases loaded : scoping.par ((.inl (.inl none), historyOf waiting), a) with
+      ⟨⟨actual, call⟩, row, request⟩
+    rw [loaded] at replay
+    exact congrArg Prod.fst replay
   refine scoredTerminal_replayedTally_calls ec e F row replayRow hcontext place hplace
     forwardProc p rounds N depth hN hdepth classify θ b precision raw init hinit select hselect
-    hplaceBound rowScope t waiting a s out W fuel Active AnswerOk model hprecision run hentry
-    hstate ?_ hs admitted
-  intro z q live tallySave active
+    hplaceBound rowScope waiting a s out W fuel Active AnswerOk model (nativeParams ▸ run)
+    hentry hstate ?_ hs admitted
+  intro z q live physicalSave active
+  have tallySave : raw.Saves scopedParams z q := nativeParams ▸ physicalSave
   obtain ⟨fits, queryFits, remains, replyOk⟩ := hrequests z q live tallySave active
   have projected : historyOf (suspend z :: waiting) =
       (.inl (.inl none), none) :: historyOf waiting :=
@@ -19387,6 +19417,27 @@ noncomputable def nativeRankTally (m : ℕ) (p : EstimatorParams) (rounds N K de
     (fun x => let ⟨_, group, _⟩ := replayRoot_valid rounds depth x.owner; group)
     (fun x => let ⟨_, _, kind⟩ := replayRoot_valid rounds depth x.owner; kind) ports
 
+/-- Carry catalytic memory through the retained tour. It is independent of
+the source control and the digit-address calculation. -/
+def retainedTallyMotion {K : ℕ} (C : Type)
+    (retained : Tour ℕ (Node K) (Candidate K) (Query K) (Answer K)) :
+    Tour (ℕ × C) (Node K) (Candidate K) (Query K) (Answer K) :=
+  { toControl := retained.toControl
+    step := fun (state, node) =>
+      (retained.step (state.1, node)).map fun (target, next) => ((target, state.2), next)
+    pre := fun (state, node) i =>
+      (retained.pre (state.1, node) i).map fun (target, prev) => ((target, state.2), prev) }
+
+/-- Interpret the source and digit requests of a retained bucket, carrying the
+catalytic register through each reply. -/
+noncomputable def retainedTallyReply {C : Type} {K : ℕ}
+    (retained : Tour ℕ (Node K) (Candidate K) (Query K) (Answer K))
+    (place : ℕ) (read : Node K → ℕ → ℕ → Dig) :
+    ScoreTerminalTour.Request (Node K) (Candidate K) → (ℕ × ℕ × C) →
+      ScoreTerminalTour.Answer (Node K) × ℕ × ℕ × C :=
+  ScoreTerminalTour.reply (retainedTallyMotion C retained) place (fun node s => read node s.1)
+    (fun q state => (transitionReply retained q state.1).map id (fun target => (target, state.2)))
+
 /-- A rank tally runs the retained graph with its replayed row and leaves the word,
 cursor, and catalytic memory intact. The motion model retains the source
 graph's control, and the rank uses the saturated count of marked starts. -/
@@ -19403,21 +19454,14 @@ theorem nativeRankTally_retained_runsTo {α C : Type} {ea : α ↪ List Bool}
     let height := 2 * TerminalFrame.stackClock p rounds N owner [] + 3 +
       (2 * (params.place + 5) + 2)
     let scored := ScoreTerminalTour.tour retained params.place read
-    let motion : Tour (ℕ × C) (Node K) (Candidate K) (Query K) (Answer K) :=
-      { toControl := retained.toControl
-        step := fun (state, node) =>
-          (retained.step (state.1, node)).map fun (target, next) => ((target, state.2), next)
-        pre := fun (state, node) i =>
-          (retained.pre (state.1, node) i).map fun (target, prev) => ((target, state.2), prev) }
-    let move (q : Query K) (state : ℕ × C) :=
-      (transitionReply retained q state.1).map id (fun target => (target, state.2))
+    let motion := retainedTallyMotion C retained
     let sink : Node K := .motion (.complete [])
     let count := (scored.marks true height ((word, cursor), .motion sink)).length
     motion.toControl = (SourceTour.graph p rounds N owner moves.left moves.back F a).toControl ∧
-      tally.RunsTo params (ScoreTerminalTour.reply motion params.place (fun node s => read node s.1)
-        move) (tally.start params, none) (word, cursor, memory)
+      tally.RunsTo params (retainedTallyReply retained params.place read)
+        (tally.start params, none) (word, cursor, memory)
         (some (.inl (min k count)), word, cursor, memory) := by
-  intro tally owner retained height scored motion move sink count
+  intro tally owner retained height scored motion sink count
   constructor
   · change retained.toControl = _
     dsimp only [retained]
@@ -19710,6 +19754,62 @@ noncomputable def nativeScoredRankPassParams
     forward p rounds N depth hN hdepth classify θ b precision history
   let (params, _, _) := (nativeRow).par ((.inl (.inl none), projected), a)
   params.1
+
+open ScoreStack.BucketRank in
+/-- Execute one retained-source bucket on its physical rank-pass history.
+The retained walk supplies the raw run at the controller's actual parameters.
+Each score query is certified over the saved tally frame on the terminal stack. -/
+theorem nativeScoredRankPass_calls_of_retained
+    (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K))
+    (previous : Bool) (a : α) (waiting : List (nativeRanked).Frame)
+    (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
+    (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
+    (exposed : ℕ × Node K → Bool) (word cursor : ℕ) (memory : C) (W fuel : ℕ)
+    (Inv : ℕ × ℕ × C → Prop) (AnswerOk : ScoredTerminalReply K capacity → Prop) :
+    let terminal := nativeTerminal
+    let protocol := scoredTerminalRankProtocol e K capacity
+    let history := routedPassHistory protocol terminal k cap hcap rank previous a waiting
+    let params := nativeScoredRankPassParams ec e F row replayRow hcontext forward
+      p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
+    let owner := replayRoot rounds depth params.owner
+    let retained := (retainedGraph p rounds N owner moves.left moves.back F a ordinal).guardMarks
+      exposed
+    let height := 2 * TerminalFrame.stackClock p rounds N owner [] + 3 +
+      (2 * (params.place + 5) + 2)
+    let scored := ScoreTerminalTour.tour retained params.place read
+    let sink : Node K := .motion (.complete [])
+    let count := (scored.marks true height ((word, cursor), .motion sink)).length
+    let model : ScoreTerminalTour.Request (Node K) (Candidate K) → (ℕ × ℕ × C) →
+        ScoreTerminalTour.Answer (Node K) × ℕ × ℕ × C :=
+      retainedTallyReply retained params.place read
+    let output : ScoredTerminalReply K capacity :=
+      .inl (.inl (.inl (.inl (some (.inl (min k count))))))
+    (terminal.encFrame (protocol.tally, none)).length ≤ W →
+    (∀ live, Inv live → (encMotionState ec live).length ≤ W) →
+    (∀ z q live, (nativeTally).Saves params z q → Inv live →
+      let suspended := (nativeScoredRank_tallyFrames ec e F row replayRow hcontext forward
+        p rounds N depth hN hdepth classify θ b precision k cap hcap z q).1
+      (terminal.encFrame suspended).length ≤ W ∧ Inv (model q live).2 ∧
+        ∃ cost, (terminal.encFrame suspended).length + 1 + cost ≤ fuel ∧
+          Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec) a W
+            (suspended :: history) (((.inl (.inl (.inl (.inr (.inl q)))), none), none), live) cost
+            ((model q live).map (fun r => .inl (.inl (.inl (.inl r)))) id) AnswerOk) →
+    Inv (word, cursor, memory) →
+    AnswerOk output →
+    Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec) a W history
+      (((protocol.tally, none), none), word, cursor, memory) fuel
+      (output, word, cursor, memory) AnswerOk := by
+  intro terminal protocol history params owner retained height scored sink count model output
+    frameSpace stateSpace children valid good
+  have rawRun := (nativeRankTally_retained_runsTo m F a p rounds N K depth k hN hdepth
+    params moves read ordinal exposed word cursor memory).2
+  exact scoredTerminal_replayedTally_calls ec e F row replayRow hcontext
+    RankTallyParams.place RankTallyParams.place_space forward p rounds N depth hN hdepth
+    classify θ b precision nativeTally (RankTallyParams.initial ∘ cap)
+    (RankTallyParams.initial_space cap hcap) RankTallyParams.select RankTallyParams.select_space
+    RankTallyParams.place_bound RankTallyParams.scope history a (word, cursor, memory)
+    (some (.inl (min k count)), word, cursor, memory) W fuel Inv AnswerOk model
+    rawRun frameSpace stateSpace children valid good
 
 open ScoreStack.BucketRank in
 /-- The first pass uses the capped precision and the second uses its predecessor.
