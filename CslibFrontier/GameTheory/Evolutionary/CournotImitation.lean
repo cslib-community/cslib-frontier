@@ -683,16 +683,6 @@ noncomputable def perturbedChain (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 
     (h1 : inertia < 1) (ε : ℝ) : MarkovChain G.State :=
   ⟨fun s => piFintype (G.perturbedStep inertia h0 h1 ε s)⟩
 
-theorem perturbedChain_apply (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 < inertia)
-    (h1 : inertia < 1) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (s : G.State) :
-    G.perturbedChain inertia h0 h1 ε s =
-      piFintype fun i =>
-        (coin ⟨ε, hε0, hε1⟩).bind fun b =>
-          if b then uniformOfFintype G.Output else G.imitateStep inertia h0 h1 s i := by
-  unfold perturbedChain perturbedStep
-  simp only [show clamp01 ε = ⟨ε, hε0, hε1⟩ from
-    Subtype.ext (clamp01_eq_of_mem_Icc ⟨hε0, hε1⟩)]
-
 /-- Number of firms whose transition `s i → s' i` cannot arise without mutation. -/
 noncomputable def mutCount (G : CournotOligopoly) (s s' : G.State) : ℕ :=
   open Classical in
@@ -727,15 +717,26 @@ theorem mutCost_eq_zero_iff (G : CournotOligopoly) (s s' : G.State) :
   rw [mutCost_eq_natCast, Nat.cast_eq_zero, G.mutCount_eq_zero_iff]
 
 private theorem perturbedStep_apply_toReal (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 < inertia)
-    (h1 : inertia < 1) {ε : ℝ} (hε : ε ∈ Set.Ioo 0 1) (s : G.State) (i : Fin G.numFirms)
+    (h1 : inertia < 1) {ε : ℝ} (hε : ε ∈ Set.Icc 0 1) (s : G.State) (i : Fin G.numFirms)
     (q : G.Output) :
     (G.perturbedStep inertia h0 h1 ε s i q).toReal =
       (1 - ε) * (G.imitateStep inertia h0 h1 s i q).toReal +
         ε * (Fintype.card G.Output : ℝ)⁻¹ := by
   rw [perturbedStep, bind_apply_toReal, Fintype.sum_bool]
-  simp only [coin_apply_toReal, clamp01_eq_of_mem_Icc ⟨hε.1.le, hε.2.le⟩, ↓reduceIte,
+  simp only [coin_apply_toReal, clamp01_eq_of_mem_Icc hε, ↓reduceIte,
     Bool.false_eq_true, uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
   ring
+
+theorem perturbedChain_apply (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 < inertia)
+    (h1 : inertia < 1) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (s s' : G.State) :
+    (G.perturbedChain inertia h0 h1 ε s s').toReal =
+      ∏ i : Fin G.numFirms,
+        ((1 - ε) * (G.imitateStep inertia h0 h1 s i (s' i)).toReal +
+          ε * (G.grid.card : ℝ)⁻¹) := by
+  unfold perturbedChain
+  rw [piFintype_apply, ENNReal.toReal_prod]
+  refine Finset.prod_congr rfl fun i _ => ?_
+  rw [perturbedStep_apply_toReal G inertia h0 h1 ⟨hε0, hε1⟩ s i (s' i), Fintype.card_coe]
 
 theorem perturbedChain_pos (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 < inertia)
     (h1 : inertia < 1) {ε : ℝ} (hε : ε ∈ Set.Ioo 0 1) (s s' : G.State) :
@@ -744,7 +745,7 @@ theorem perturbedChain_pos (G : CournotOligopoly) (inertia : ℝ) (h0 : 0 < iner
   change 0 < (piFintype (G.perturbedStep inertia h0 h1 ε s) s').toReal
   rw [piFintype_apply, ENNReal.toReal_prod]
   refine Finset.prod_pos fun i _ => ?_
-  rw [perturbedStep_apply_toReal G inertia h0 h1 hε s i (s' i)]
+  rw [perturbedStep_apply_toReal G inertia h0 h1 ⟨hε.1.le, hε.2.le⟩ s i (s' i)]
   have hcard_pos : (0 : ℝ) < Fintype.card G.Output := by exact_mod_cast Fintype.card_pos
   have h1m : 0 ≤ (1 - ε) * (G.imitateStep inertia h0 h1 s i (s' i)).toReal :=
     mul_nonneg (sub_nonneg.2 hε.2.le) ENNReal.toReal_nonneg
@@ -781,7 +782,7 @@ private theorem isRegularPerturbation_tendsto_zero (G : CournotOligopoly) (inert
       (G.imitateStep inertia h0 h1 s i (s' i)).toReal (Fintype.card G.Output : ℝ)⁻¹
     refine hlim.congr' ?_
     filter_upwards [Ioo_mem_nhdsGT zero_lt_one] with ε hε
-    exact (perturbedStep_apply_toReal G inertia h0 h1 hε s i (s' i)).symm
+    exact (perturbedStep_apply_toReal G inertia h0 h1 ⟨hε.1.le, hε.2.le⟩ s i (s' i)).symm
   have hprod : Tendsto
       (fun ε => ∏ i : Fin G.numFirms, (G.perturbedStep inertia h0 h1 ε s i (s' i)).toReal)
       (𝓝[>] 0) (𝓝 (∏ i : Fin G.numFirms, (G.imitateStep inertia h0 h1 s i (s' i)).toReal)) :=
@@ -837,7 +838,7 @@ private theorem isRegularPerturbation_scaling_finite (G : CournotOligopoly) (ine
     calc ∏ i ∈ M, (G.perturbedStep inertia h0 h1 ε s i (s' i)).toReal
         = ∏ _i ∈ M, (ε * (Fintype.card G.Output : ℝ)⁻¹) := by
           refine Finset.prod_congr rfl fun i hi => ?_
-          rw [perturbedStep_apply_toReal G inertia h0 h1 hε s i (s' i)]
+          rw [perturbedStep_apply_toReal G inertia h0 h1 ⟨hε.1.le, hε.2.le⟩ s i (s' i)]
           have hi' : ¬ (s' i = s i ∨ ∃ j ∈ G.bestFirms s, s j = s' i) :=
             (Finset.mem_filter.1 hi).2
           have hzero : G.imitateStep inertia h0 h1 s i (s' i) = 0 := by
@@ -848,7 +849,8 @@ private theorem isRegularPerturbation_scaling_finite (G : CournotOligopoly) (ine
   have hMc_prod : ∏ i ∈ Mᶜ, (G.perturbedStep inertia h0 h1 ε s i (s' i)).toReal =
       ∏ i ∈ Mᶜ, ((1 - ε) * (G.imitateStep inertia h0 h1 s i (s' i)).toReal +
         ε * (Fintype.card G.Output : ℝ)⁻¹) :=
-    Finset.prod_congr rfl fun i _ => perturbedStep_apply_toReal G inertia h0 h1 hε s i (s' i)
+    Finset.prod_congr rfl fun i _ =>
+      perturbedStep_apply_toReal G inertia h0 h1 ⟨hε.1.le, hε.2.le⟩ s i (s' i)
   rw [hM_prod, hMc_prod, mul_pow]
   have hεM : ε ^ M.card ≠ 0 := (pow_pos hε.1 _).ne'
   field_simp [hεM]

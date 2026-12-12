@@ -901,8 +901,9 @@ private theorem step_mul_ofReal_pow_sub {p x : ℝ≥0∞} {b₀ M' C ε : ℝ}
         ENNReal.ofReal_le_ofReal
           (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hMC hb₀) (pow_nonneg hε0 R))
 
+omit [Fintype S] [DecidableEq S] in
 private theorem step_mul_le_of_radius_bound (P : MarkovChain S) (B Q : Set S)
-    [DecidablePred (· ∈ B)] [DecidablePred (· ∈ Q)] (cost : S → S → ℕ∞) (w u z : S)
+    [DecidablePred (· ∈ Q)] (cost : S → S → ℕ∞) (w u z : S)
     {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     (hstep : ∀ y' : S, (cost u y' = ⊤ → P u y' = 0) ∧
       (∀ d : ℕ, cost u y' = d → P u y' ≤ ENNReal.ofReal (b₀ * ε ^ d)))
@@ -914,6 +915,7 @@ private theorem step_mul_le_of_radius_bound (P : MarkovChain S) (B Q : Set S)
     P u z * x z ≤
       (if cost u z = 0 then P u z else 0) * (if z ∈ Q then x z else 0) +
         ENNReal.ofReal (b₀ * (1 + ∑ d' ∈ range R, f d') * ε ^ R) := by
+  classical
   have hb_le : b₀ ≤ b₀ * (1 + ∑ d' ∈ range R, f d') := by
     have : 0 ≤ ∑ d' ∈ range R, f d' := sum_nonneg fun d' _ => hf d'
     nlinarith
@@ -941,7 +943,8 @@ private theorem step_mul_le_of_radius_bound (P : MarkovChain S) (B Q : Set S)
               (huR.trans ((radius_le_cost_of_notMem hnot).trans_eq hd)))
           have hc0 : cost u z ≠ 0 := fun h0 => hzero_in ⟨h0, hzB⟩
           have hd_pos : 1 ≤ d := Nat.pos_of_ne_zero fun h0 => hc0 (by simpa [h0] using hd)
-          have hsub_lt : R - d < R := Nat.sub_lt (hd_pos.trans_lt hdR) hd_pos
+          have hsub_lt : R - d < R :=
+            Nat.sub_lt (Nat.zero_lt_one.trans (hd_pos.trans_lt hdR)) hd_pos
           have hzR : ((R - d : ℕ) : ℕ∞) ≤ radius cost B z :=
             radius_sub_le_of_cost_eq huR hd hdR
           have hf_le : f (R - d) ≤ 1 + ∑ d' ∈ range R, f d' := by
@@ -1008,7 +1011,7 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B Q : S
 private theorem exitPartialSum_le_of_step_sum_le (P : MarkovChain S) (B Q : Set S)
     [DecidablePred (· ∈ B)] [DecidablePred (· ∈ Q)] (cost : S → S → ℕ∞)
     (w : S) (hwB : w ∈ B) (hQB : Q ⊆ B)
-    {K₀ : ℕ} {c₀ a M_real : ℝ} (hc₀_pos : 0 < c₀) (hc₀_le : c₀ ≤ 1)
+    {K₀ : ℕ} {c₀ a M_real : ℝ} (hc₀_le : c₀ ≤ 1)
     (ha0 : 0 ≤ a) (hM_nonneg : 0 ≤ M_real) (hM_step : ((K₀ + 1 : ℕ) : ℝ) * a ≤ c₀ * M_real)
     (hinB : ∀ y ∈ B, inBSurvival P B w K₀ y ≤ ENNReal.ofReal (1 - c₀))
     (hstepA : ∀ y ∈ Q, y ≠ w → ∀ s,
@@ -1103,7 +1106,7 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
                 hε.1.le hε1 (hstep ε hε u) k huQ.2 (fun _ hvB hvR => ⟨hvB, hvR⟩) M hM_nonneg
                 (fun v => exitPartialSum_le_one (P ε) B w s v) (exitPartialSum_self (P ε) B hwB s)
                 fun d' hd' v hvB hvR => by
-                  simpa only [M, dif_pos hd'] using (hM_fn d' hd').2 ε hε v hvB hvR s
+                  simpa only [M, hd', ↓reduceDIte] using (hM_fn d' hd').2 ε hε v hvB hvR s
           _ = (∑ z : S, (if cost u z = 0 then (P ε) u z else 0) *
                   (if z ∈ Q then exitPartialSum (P ε) B w s z else 0)) +
                 ENNReal.ofReal (stepC * ε ^ k) := by
@@ -1117,9 +1120,8 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
       have heq : c₀ * Mk = ((K₀ + 1 : ℕ) : ℝ) * stepC + c₀ := by
         simp only [Mk]
         field_simp [hc₀_ne]
-        ring
       exact exitPartialSum_le_of_step_sum_le (P ε) B Q cost w hwB (fun _ hu => hu.1)
-        hc₀_pos hc₀_le (mul_nonneg (mul_nonneg (Nat.cast_nonneg _) hC_jump_nonneg)
+        hc₀_le (mul_nonneg (mul_nonneg (Nat.cast_nonneg _) hC_jump_nonneg)
           (pow_nonneg hε.1.le k))
         (mul_nonneg hMk_pos.le (pow_nonneg hε.1.le k)) (by nlinarith [pow_nonneg hε.1.le k])
         (hinB ε hε) hstepA t y ⟨hyB, hyR⟩
@@ -1333,7 +1335,7 @@ private theorem step_mul_hittingTime_le (P : MarkovChain S) (B : Set S) [Decidab
           rw [mul_add, mul_assoc]
       _ ≤ ENNReal.ofReal (b₀ * ε) * ENNReal.ofReal C_inB +
             ENNReal.ofReal (C_exit * ε ^ (r + 1)) * ENNReal.ofReal (C_hit / ε ^ r) :=
-          add_le_add (mul_le_mul' (hP_y hyw) hinB) (mul_le_mul_left hmaxSurv _)
+          add_le_add (mul_le_mul' (hP_y hyw) hinB) (mul_le_mul' hexit hmaxSurv)
       _ = ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) := by
           rw [← ENNReal.ofReal_mul (mul_nonneg hb₀ hε.le),
             ← ENNReal.ofReal_mul (mul_nonneg hC_exit (pow_nonneg hε.le (r + 1))),
@@ -1344,8 +1346,8 @@ private theorem step_mul_hittingTime_le (P : MarkovChain S) (B : Set S) [Decidab
           have hεr : ε ^ r ≠ 0 := (pow_pos hε r).ne'
           rw [pow_succ]
           field_simp [hεr]
-          ring
 
+omit [Fintype S] [DecidableEq S] in
 private theorem step_le_mul_eps_of_absorbing {P : MarkovChain S} {cost : S → S → ℕ∞} {w y : S}
     {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hcost_ne0 : cost w y ≠ 0)
     (hstep : (cost w y = ⊤ → P w y = 0) ∧

@@ -238,11 +238,11 @@ example :
         (coin ⟨1 / 2, by norm_num, by norm_num⟩).bind (fun keep =>
           if keep then PMF.pure (w (0 : Fin 2))
           else (uniformOfFinset (linDuopoly.bestFirms w) (linDuopoly.bestFirms_nonempty w)).map w) ∧
-      linDuopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) (1 / 4) w =
-        (piFintype fun i =>
-          (coin ⟨1 / 4, by norm_num, by norm_num⟩).bind fun b =>
-            if b then uniformOfFintype linDuopoly.Output
-            else linDuopoly.imitateStep (1 / 2) (by norm_num) (by norm_num) w i) ∧
+      (linDuopoly.perturbedChain (1 / 2) (by norm_num) (by norm_num) (1 / 4) w w).toReal =
+        (∏ i : Fin 2,
+          ((1 - (1 / 4 : ℝ)) *
+            (linDuopoly.imitateStep (1 / 2) (by norm_num) (by norm_num) w i (w i)).toReal +
+            (1 / 4 : ℝ) * (linDuopoly.grid.card : ℝ)⁻¹)) ∧
       linDuopoly.mutCount w w = 0 ∧
       linDuopoly.mutCost w w = 0 ∧
       linDuopoly.mutCount w w ≤ linDuopoly.numFirms ∧
@@ -255,7 +255,7 @@ example :
   refine ⟨linDuopoly.unperturbedChain_apply (1 / 2) (by norm_num) (by norm_num) w,
     linDuopoly.imitateStep_apply (1 / 2) (by norm_num) (by norm_num) w (0 : Fin 2),
     linDuopoly.perturbedChain_apply (1 / 2) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) w,
+      (by norm_num) (by norm_num) w w,
     ?_, ?_, linDuopoly.mutCount_le_numFirms w w, ?_, ?_, ?_⟩
   · exact (linDuopoly.mutCount_eq_zero_iff w w).2 fun _ => Or.inl rfl
   · exact (linDuopoly.mutCost_eq_zero_iff w w).2 fun _ => Or.inl rfl
