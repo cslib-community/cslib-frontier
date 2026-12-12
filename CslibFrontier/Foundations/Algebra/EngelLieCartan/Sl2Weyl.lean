@@ -153,6 +153,16 @@ section Weyl
 
 variable {K : Type u} [Field K] [CharZero K]
 
+omit [CharZero K] in
+/-- If `f : V →ₗ[K] W` restricts to nonzero scalar multiplication `c • ·` on `W ≤ V`,
+then `IsCompl W (LinearMap.ker f)`. -/
+private lemma isCompl_ker_of_scalar_on_submodule {V : Type v} [AddCommGroup V] [Module K V]
+    {W : Submodule K V} (f : V →ₗ[K] W) {c : K} (hc : c ≠ 0)
+    (hf : ∀ w : W, f w.val = c • w) : IsCompl W (LinearMap.ker f) := by
+  rw [← LinearMap.ker_smul f c⁻¹ (inv_ne_zero hc)]
+  exact LinearMap.isCompl_of_proj fun w => by
+    rw [LinearMap.smul_apply, hf w, smul_smul, inv_mul_cancel₀ hc, one_smul]
+
 /-- Every `1`-dimensional `sl_2(K)`-representation over `[CharZero K]` is trivial
 (`E = F = H = 0`). -/
 private lemma sl2_trivial_of_finrank_eq_one {V : Type v} [AddCommGroup V] [Module K V]
@@ -166,39 +176,20 @@ private lemma sl2_trivial_of_finrank_eq_one {V : Type v} [AddCommGroup V] [Modul
   have hm0 : m = 0 := by omega
   subst hm0
   have hWtop : W = ⊤ := Submodule.eq_top_of_finrank_eq (by omega)
-  have hstd0 : (sl2StdRep K 0).E = 0 ∧ (sl2StdRep K 0).F = 0 ∧ (sl2StdRep K 0).H = 0 := by
-    refine ⟨?_, ?_, ?_⟩
-    · apply LinearMap.ext
-      intro x
-      ext j
-      fin_cases j
-      simp
-    · apply LinearMap.ext
-      intro x
-      ext j
-      fin_cases j
-      simp
-    · apply LinearMap.ext
-      intro x
-      ext j
-      fin_cases j
-      simp
-  refine ⟨?_, ?_, ?_⟩
-  · ext v
+  have hzero : ∀ (f : Module.End K V) (g : Module.End K (Fin 1 → K)),
+      (∀ x, (φ (g x)).val = f (φ x).val) → (∀ x, g x 0 = 0) → f = 0 := by
+    intro f g hfg hg0
+    ext v
     obtain ⟨x, hx⟩ := φ.surjective ⟨v, hWtop ▸ Submodule.mem_top⟩
     have hv : (φ x).val = v := congrArg Subtype.val hx
-    rw [← hv, ← hE x, hstd0.left, LinearMap.zero_apply, map_zero]
+    have hgx : g x = 0 := funext fun j => by
+      fin_cases j
+      exact hg0 x
+    rw [← hv, ← hfg x, hgx, map_zero]
     rfl
-  · ext v
-    obtain ⟨x, hx⟩ := φ.surjective ⟨v, hWtop ▸ Submodule.mem_top⟩
-    have hv : (φ x).val = v := congrArg Subtype.val hx
-    rw [← hv, ← hF x, hstd0.right.left, LinearMap.zero_apply, map_zero]
-    rfl
-  · ext v
-    obtain ⟨x, hx⟩ := φ.surjective ⟨v, hWtop ▸ Submodule.mem_top⟩
-    have hv : (φ x).val = v := congrArg Subtype.val hx
-    rw [← hv, ← hH x, hstd0.right.right, LinearMap.zero_apply, map_zero]
-    rfl
+  exact ⟨hzero ρ.E (sl2StdRep K 0).E hE (fun _ => by simp),
+    hzero ρ.F (sl2StdRep K 0).F hF (fun _ => by simp),
+    hzero ρ.H (sl2StdRep K 0).H hH (fun _ => by simp)⟩
 
 /-- Base case of codimension-1 Weyl splitting when `W ≅ sl2StdRep K m` is irreducible. -/
 private lemma sl2_weyl_codim_one_irred {V : Type v} [AddCommGroup V] [Module K V]
@@ -248,40 +239,23 @@ private lemma sl2_weyl_codim_one_irred {V : Type v} [AddCommGroup V] [Module K V
       exact zero_mem U
   · -- `m ≥ 1`: Casimir acts by `c = m(m + 2) ≠ 0` on `W` and maps `V → W`.
     let C := sl2Casimir ρ
-    let emb : (Fin (m + 1) → K) →ₗ[K] V := W.subtype.comp φ.toLinearMap
-    have hC_W : ∀ w ∈ W, C w = (((m * (m + 2) : ℕ) : K)) • w := by
-      intro w hw
-      obtain ⟨x, hx⟩ := φ.surjective ⟨w, hw⟩
-      have hxw : emb x = w := congrArg Subtype.val hx
-      rw [← hxw, sl2Casimir_intertwine emb hE hF hH x, sl2Casimir_stdRep, map_smul]
     have hC_im : ∀ v : V, C v ∈ W := fun v => by
       simp only [C, sl2Casimir, LinearMap.add_apply, LinearMap.smul_apply, LinearMap.comp_apply]
       exact add_mem (W.smul_mem _ (add_mem (him_E _) (him_F _))) (him_H _)
     have hc_ne : (((m * (m + 2) : ℕ) : K)) ≠ 0 :=
       Nat.cast_ne_zero.mpr (Nat.mul_ne_zero hm0 (by omega))
-    let U := LinearMap.ker C
-    have hU_sub : ρ.IsSubrep U := by
-      refine ⟨fun v hv => ?_, fun v hv => ?_, fun v hv => ?_⟩
-      · rw [LinearMap.mem_ker] at hv ⊢
-        rw [sl2Casimir_comm_E, hv, map_zero]
-      · rw [LinearMap.mem_ker] at hv ⊢
-        rw [sl2Casimir_comm_F, hv, map_zero]
-      · rw [LinearMap.mem_ker] at hv ⊢
-        rw [sl2Casimir_comm_H, hv, map_zero]
-    have hcompl : IsCompl W U := by
-      refine ⟨?_, ?_⟩
-      · rw [Submodule.disjoint_def]
-        intro w hwW hwU
-        rw [LinearMap.mem_ker, hC_W w hwW] at hwU
-        exact (smul_eq_zero.mp hwU).resolve_left hc_ne
-      · rw [codisjoint_iff, eq_top_iff]
-        intro v _
-        rw [Submodule.mem_sup]
-        let c : K := ((m * (m + 2) : ℕ) : K)
-        refine ⟨c⁻¹ • C v, W.smul_mem _ (hC_im v), v - c⁻¹ • C v, ?_, add_sub_cancel _ _⟩
-        rw [LinearMap.mem_ker, map_sub, map_smul, hC_W (C v) (hC_im v), smul_smul,
-          inv_mul_cancel₀ hc_ne, one_smul, sub_self]
-    exact ⟨U, hU_sub, hcompl⟩
+    have hU_sub : ρ.IsSubrep (LinearMap.ker C) := by
+      have hker : ∀ (T : Module.End K V), (∀ v, C (T v) = T (C v)) →
+          ∀ v ∈ LinearMap.ker C, T v ∈ LinearMap.ker C := fun T hT v hv => by
+        rw [LinearMap.mem_ker] at hv ⊢
+        rw [hT, hv, map_zero]
+      exact ⟨hker ρ.E (sl2Casimir_comm_E ρ), hker ρ.F (sl2Casimir_comm_F ρ),
+        hker ρ.H (sl2Casimir_comm_H ρ)⟩
+    have hcompl : IsCompl W (LinearMap.ker C) := by
+      rw [← LinearMap.ker_codRestrict W C hC_im]
+      exact isCompl_ker_of_scalar_on_submodule (C.codRestrict W hC_im) hc_ne fun w =>
+        Subtype.ext (sl2Casimir_eq_smul_of_stdRep_equiv φ hE hF hH w.property)
+    exact ⟨LinearMap.ker C, hU_sub, hcompl⟩
 
 /-- Codimension-1 complement in Weyl's theorem for `sl_2(K)` via the Casimir operator. -/
 private lemma sl2_weyl_codim_one :
@@ -294,15 +268,9 @@ private lemma sl2_weyl_codim_one :
   | ind d ih =>
     intro V _ _ _ ρ W hW hd hcodim
     have hq_triv := sl2_trivial_of_finrank_eq_one (sl2Quot ρ hW) hcodim
-    have him_E : ∀ v : V, ρ.E v ∈ W := fun v =>
-      (Submodule.Quotient.mk_eq_zero W).mp
-        (LinearMap.congr_fun hq_triv.left (Submodule.Quotient.mk v))
-    have him_F : ∀ v : V, ρ.F v ∈ W := fun v =>
-      (Submodule.Quotient.mk_eq_zero W).mp
-        (LinearMap.congr_fun hq_triv.right.left (Submodule.Quotient.mk v))
-    have him_H : ∀ v : V, ρ.H v ∈ W := fun v =>
-      (Submodule.Quotient.mk_eq_zero W).mp
-        (LinearMap.congr_fun hq_triv.right.right (Submodule.Quotient.mk v))
+    have him : ∀ (T : Module.End K V) (hT : ∀ v ∈ W, T v ∈ W),
+        Submodule.mapQ W W T hT = 0 → ∀ v : V, T v ∈ W := fun _ _ h0 v =>
+      (Submodule.Quotient.mk_eq_zero W).mp (LinearMap.congr_fun h0 (Submodule.Quotient.mk v))
     by_cases hd0 : d = 0
     · have hWbot : W = ⊥ := Submodule.finrank_eq_zero.mp (hd.trans hd0)
       subst hWbot
@@ -314,127 +282,86 @@ private lemma sl2_weyl_codim_one :
       have hW₁_le : W₁ ≤ W := Submodule.map_subtype_le W W₁'
       have hW₁_sub : ρ.IsSubrep W₁ := sl2_isSubrep_map_subtype hW hW₁'_sub
       by_cases hW₁_eq : W₁ = W
-      · -- `W` itself is irreducible `≅ sl2StdRep K m`.
-        have hW₁'_top : W₁' = ⊤ := by
-          rw [eq_top_iff]
-          intro w _
-          have hw1 : w.val ∈ W₁ := hW₁_eq.symm ▸ w.property
-          rcases hw1 with ⟨w', hw', hww'⟩
+      · have hW₁'_top : W₁' = ⊤ := eq_top_iff.mpr fun w _ => by
+          rcases (hW₁_eq.symm ▸ w.property : w.val ∈ W₁) with ⟨w', hw', hww'⟩
           exact (Subtype.ext hww') ▸ hw'
         let φW : (Fin (m + 1) → K) ≃ₗ[K] W :=
           φ.trans ((LinearEquiv.ofEq W₁' ⊤ hW₁'_top).trans Submodule.topEquiv)
-        exact sl2_weyl_codim_one_irred ρ W hW him_E him_F him_H φW
-          (fun x => congrArg Subtype.val (hE x))
-          (fun x => congrArg Subtype.val (hF x))
+        exact sl2_weyl_codim_one_irred ρ W hW (him ρ.E hW.map_E hq_triv.left)
+          (him ρ.F hW.map_F hq_triv.right.left) (him ρ.H hW.map_H hq_triv.right.right) φW
+          (fun x => congrArg Subtype.val (hE x)) (fun x => congrArg Subtype.val (hF x))
           (fun x => congrArg Subtype.val (hH x))
       · -- `W₁ < W`: pass to `V ⧸ W₁`, lift its complement `U`, and split `W₁ ⊂ U`.
         have hW₁_pos : 0 < Module.finrank K W₁ := by
-          have h1 : Module.finrank K W₁ = Module.finrank K W₁' :=
-            Submodule.finrank_map_subtype_eq W W₁'
-          rw [h1, ← φ.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
+          rw [Submodule.finrank_map_subtype_eq, ← φ.finrank_eq, Module.finrank_fintype_fun_eq_card,
+            Fintype.card_fin]
           exact Nat.succ_pos m
-        have hW₁_lt : W₁ < W := lt_of_le_of_ne hW₁_le hW₁_eq
-        have hW₁_fin_lt : Module.finrank K W₁ < d := hd ▸ Submodule.finrank_lt_finrank_of_lt hW₁_lt
+        have hW₁_fin_lt : Module.finrank K W₁ < d :=
+          hd ▸ Submodule.finrank_lt_finrank_of_lt (lt_of_le_of_ne hW₁_le hW₁_eq)
         let Wq : Submodule K (V ⧸ W₁) := W.map W₁.mkQ
-        have hWq_sub : (sl2Quot ρ hW₁_sub).IsSubrep Wq := by
-          refine ⟨?_, ?_, ?_⟩
-          · rintro _ ⟨w, hw, rfl⟩
-            exact ⟨ρ.E w, hW.map_E w hw, rfl⟩
-          · rintro _ ⟨w, hw, rfl⟩
-            exact ⟨ρ.F w, hW.map_F w hw, rfl⟩
-          · rintro _ ⟨w, hw, rfl⟩
-            exact ⟨ρ.H w, hW.map_H w hw, rfl⟩
-        have hWq_dim_lt : Module.finrank K Wq < d := by
-          have hker : LinearMap.ker (W₁.mkQ.domRestrict W) = W₁.comap W.subtype := by
-            ext ⟨w, hw⟩
-            simp [Submodule.Quotient.mk_eq_zero]
-          have hker_dim : Module.finrank K (W₁.comap W.subtype) = Module.finrank K W₁ := by
-            have heq : (W₁.comap W.subtype).map W.subtype = W₁ := by
-              rw [Submodule.map_comap_eq, Submodule.range_subtype, inf_eq_right.mpr hW₁_le]
-            conv_rhs => rw [← heq]
-            exact (Submodule.finrank_map_subtype_eq W (W₁.comap W.subtype)).symm
-          have hrn := LinearMap.finrank_range_add_finrank_ker (W₁.mkQ.domRestrict W)
-          have hrg : LinearMap.range (W₁.mkQ.domRestrict W) = Wq := by
-            ext x
-            simp [Wq]
-          rw [hrg, hker, hker_dim, hd] at hrn
-          omega
+        have hWq_sub : (sl2Quot ρ hW₁_sub).IsSubrep Wq :=
+          ⟨fun _ ⟨w, hw, h⟩ => h ▸ ⟨ρ.E w, hW.map_E w hw, rfl⟩,
+           fun _ ⟨w, hw, h⟩ => h ▸ ⟨ρ.F w, hW.map_F w hw, rfl⟩,
+           fun _ ⟨w, hw, h⟩ => h ▸ ⟨ρ.H w, hW.map_H w hw, rfl⟩⟩
         have hWq_codim : Module.finrank K ((V ⧸ W₁) ⧸ Wq) = 1 := by
-          let e : ((V ⧸ W₁) ⧸ Wq) ≃ₗ[K] (V ⧸ W) :=
-            Submodule.quotientQuotientEquivQuotient W₁ W hW₁_le
-          rw [e.finrank_eq, hcodim]
+          rw [(Submodule.quotientQuotientEquivQuotient W₁ W hW₁_le).finrank_eq, hcodim]
+        have hWq_dim_lt : Module.finrank K Wq < d := by
+          have h1 := Submodule.finrank_quotient_add_finrank W₁
+          have h2 := Submodule.finrank_quotient_add_finrank Wq
+          have h3 := Submodule.finrank_quotient_add_finrank W
+          omega
         obtain ⟨Uq, hUq_sub, hUq_compl⟩ :=
           ih (Module.finrank K Wq) hWq_dim_lt (sl2Quot ρ hW₁_sub) Wq hWq_sub rfl hWq_codim
         let U : Submodule K V := Uq.comap W₁.mkQ
         have hU_sub : ρ.IsSubrep U :=
-          ⟨fun v hv => hUq_sub.map_E _ hv, fun v hv => hUq_sub.map_F _ hv,
-            fun v hv => hUq_sub.map_H _ hv⟩
+          ⟨fun _ hv => hUq_sub.map_E _ hv, fun _ hv => hUq_sub.map_F _ hv,
+            fun _ hv => hUq_sub.map_H _ hv⟩
         have hW₁_le_U : W₁ ≤ U := fun v hv => by
           change Submodule.Quotient.mk v ∈ Uq
           rw [(Submodule.Quotient.mk_eq_zero W₁).mpr hv]
           exact zero_mem Uq
-        have hWU_top : W ⊔ U = ⊤ := by
-          rw [eq_top_iff]
-          intro v _
-          have hq : W₁.mkQ v ∈ Wq ⊔ Uq := hUq_compl.sup_eq_top ▸ Submodule.mem_top
-          rcases Submodule.mem_sup.mp hq with ⟨_, ⟨w, hw, rfl⟩, uq, huq, heq⟩
+        have hWU_top : W ⊔ U = ⊤ := eq_top_iff.mpr fun v _ => by
+          rcases Submodule.mem_sup.mp (hUq_compl.sup_eq_top ▸ Submodule.mem_top :
+            W₁.mkQ v ∈ Wq ⊔ Uq) with ⟨_, ⟨w, hw, rfl⟩, uq, huq, heq⟩
           obtain ⟨u, rfl⟩ := Submodule.Quotient.mk_surjective W₁ uq
-          have hdiff : v - (w + u) ∈ W₁ :=
-            (Submodule.Quotient.mk_eq_zero W₁).mp (by
-              change W₁.mkQ (v - (w + u)) = 0
-              rw [map_sub, map_add, ← heq]
-              simp [Submodule.mkQ_apply])
-          have hv_eq : v = w + ((v - (w + u)) + u) := by abel
-          rw [hv_eq]
-          exact Submodule.mem_sup.mpr ⟨w, hw, (v - (w + u)) + u,
-            add_mem (hW₁_le_U hdiff) huq, rfl⟩
-        have hWU_inf : W ⊓ U = W₁ := by
-          refine le_antisymm ?_ (le_inf hW₁_le hW₁_le_U)
-          intro v ⟨hvW, hvU⟩
-          have hq : W₁.mkQ v ∈ Wq ⊓ Uq := ⟨⟨v, hvW, rfl⟩, hvU⟩
-          rw [hUq_compl.disjoint.eq_bot, Submodule.mem_bot] at hq
-          exact (Submodule.Quotient.mk_eq_zero W₁).mp hq
+          have hdiff : v - (w + u) ∈ W₁ := (Submodule.Quotient.mk_eq_zero W₁).mp (by
+            change W₁.mkQ (v - (w + u)) = 0
+            rw [map_sub, map_add, ← heq]
+            simp [Submodule.mkQ_apply])
+          exact Submodule.mem_sup.mpr
+            ⟨w, hw, (v - (w + u)) + u, add_mem (hW₁_le_U hdiff) huq, by abel⟩
+        have hWU_inf : W ⊓ U = W₁ := le_antisymm (fun v ⟨hvW, hvU⟩ =>
+          (Submodule.Quotient.mk_eq_zero W₁).mp
+            ((Submodule.mem_bot K).mp (hUq_compl.disjoint.le_bot ⟨⟨v, hvW, rfl⟩, hvU⟩)))
+          (le_inf hW₁_le hW₁_le_U)
         let W₁U : Submodule K U := W₁.comap U.subtype
-        have hW₁U_sub : (sl2Restrict ρ hU_sub).IsSubrep W₁U :=
-          ⟨fun u hu => hW₁_sub.map_E u.val hu, fun u hu => hW₁_sub.map_F u.val hu,
-            fun u hu => hW₁_sub.map_H u.val hu⟩
-        have hW₁U_dim : Module.finrank K W₁U = Module.finrank K W₁ := by
-          have heq : W₁U.map U.subtype = W₁ := by
-            rw [Submodule.map_comap_eq, Submodule.range_subtype, inf_eq_right.mpr hW₁_le_U]
-          rw [← heq, Submodule.finrank_map_subtype_eq]
+        have hW₁U_map : W₁U.map U.subtype = W₁ := by
+          rw [Submodule.map_comap_eq, Submodule.range_subtype, inf_eq_right.mpr hW₁_le_U]
+        have hW₁U_dim : Module.finrank K W₁U = Module.finrank K W₁ :=
+          (hW₁U_map ▸ Submodule.finrank_map_subtype_eq U W₁U).symm
         have hW₁U_codim : Module.finrank K (U ⧸ W₁U) = 1 := by
-          have hrn1 := Submodule.finrank_quotient_add_finrank W
-          have hrn2 := Submodule.finrank_quotient_add_finrank W₁U
-          have hmod := Submodule.finrank_sup_add_finrank_inf_eq W U
-          rw [hWU_top, hWU_inf, finrank_top] at hmod
-          rw [hcodim] at hrn1
-          rw [hW₁U_dim] at hrn2
+          have h1 := Submodule.finrank_quotient_add_finrank W
+          have h2 := Submodule.finrank_quotient_add_finrank W₁U
+          have h3 := Submodule.finrank_sup_add_finrank_inf_eq W U
+          rw [hWU_top, hWU_inf, finrank_top] at h3
           omega
         obtain ⟨LU, hLU_sub, hLU_compl⟩ :=
-          ih (Module.finrank K W₁) hW₁_fin_lt (sl2Restrict ρ hU_sub) W₁U hW₁U_sub hW₁U_dim
-            hW₁U_codim
+          ih (Module.finrank K W₁) hW₁_fin_lt (sl2Restrict ρ hU_sub) W₁U
+            ⟨fun u hu => hW₁_sub.map_E u.val hu, fun u hu => hW₁_sub.map_F u.val hu,
+              fun u hu => hW₁_sub.map_H u.val hu⟩ hW₁U_dim hW₁U_codim
         let Lsub : Submodule K V := LU.map U.subtype
-        have hLsub_sub : ρ.IsSubrep Lsub := sl2_isSubrep_map_subtype hU_sub hLU_sub
-        refine ⟨Lsub, hLsub_sub, ?_, ?_⟩
-        · rw [Submodule.disjoint_def]
-          rintro v hvW ⟨u, huL, rfl⟩
-          have huW₁ : u ∈ W₁U := by
+        have hW₁_sup_Lsub : W₁ ⊔ Lsub = U := by
+          rw [← hW₁U_map, ← Submodule.map_sup, hLU_compl.sup_eq_top, Submodule.map_top,
+            Submodule.range_subtype]
+        refine ⟨Lsub, sl2_isSubrep_map_subtype hU_sub hLU_sub,
+          Submodule.disjoint_def.mpr fun v hvW ⟨u, huL, huEq⟩ => ?_, codisjoint_iff.mpr ?_⟩
+        · have huW₁ : u ∈ W₁U := by
             change u.val ∈ W₁
             rw [← hWU_inf]
-            exact ⟨hvW, u.property⟩
-          have hu0 : u = 0 := Submodule.disjoint_def.mp hLU_compl.disjoint u huW₁ huL
-          rw [hu0]
+            exact ⟨(show u.val = v from huEq) ▸ hvW, u.property⟩
+          rw [← huEq, Submodule.disjoint_def.mp hLU_compl.disjoint u huW₁ huL]
           rfl
-        · rw [codisjoint_iff, eq_top_iff]
-          intro v _
-          have hv : v ∈ W ⊔ U := hWU_top ▸ Submodule.mem_top
-          rcases Submodule.mem_sup.mp hv with ⟨w, hw, u, hu, rfl⟩
-          have hu' : (⟨u, hu⟩ : U) ∈ W₁U ⊔ LU := hLU_compl.sup_eq_top ▸ Submodule.mem_top
-          rcases Submodule.mem_sup.mp hu' with ⟨u₁, hu₁, u₂, hu₂, hsum⟩
-          have heq : u = u₁.val + u₂.val := (congrArg Subtype.val hsum).symm
-          rw [heq, ← add_assoc]
-          exact Submodule.mem_sup.mpr ⟨w + u₁.val, add_mem hw (hW₁_le hu₁), u₂.val, ⟨u₂, hu₂, rfl⟩,
-            rfl⟩
+        · rw [← sup_eq_left.mpr hW₁_le, sup_assoc, hW₁_sup_Lsub, hWU_top]
 
 /-- Given an `sl_2(K)`-representation on `E` and a codimension-1 subrepresentation `U₀ = ker f`
 cut out by a surjective functional `f : E →ₗ[K] K`, Weyl's codimension-1 lemma produces an
@@ -478,187 +405,104 @@ private lemma sl2_weyl_complete_reducibility {V : Type v} [AddCommGroup V] [Modu
   set ρHom : Sl2Rep K (V →ₗ[K] W) := sl2HomRep ρ ρW
   let U₁ : Submodule K (V →ₗ[K] W) :=
     { carrier := {f | ∃ c : K, ∀ w : W, f w.val = c • w}
-      add_mem' := by
-        rintro f g ⟨a, ha⟩ ⟨b, hb⟩
-        exact ⟨a + b, fun w => by simp [ha w, hb w, add_smul]⟩
+      add_mem' := fun ⟨a, ha⟩ ⟨b, hb⟩ => ⟨a + b, fun w => by simp [ha w, hb w, add_smul]⟩
       zero_mem' := ⟨0, fun w => by simp⟩
-      smul_mem' := by
-        rintro c f ⟨a, ha⟩
-        exact ⟨c * a, fun w => by simp [ha w, mul_smul]⟩ }
+      smul_mem' := fun c _ ⟨a, ha⟩ => ⟨c * a, fun w => by simp [ha w, mul_smul]⟩ }
   let U₀ : Submodule K U₁ :=
     { carrier := {f | ∀ w : W, f.val w.val = 0}
       add_mem' := fun hf hg w => by simp [hf w, hg w]
       zero_mem' := fun _ => rfl
-      smul_mem' := fun c _ hf w => by simp [hf w] }
-  have hU₁_sub : ρHom.IsSubrep U₁ := by
-    refine ⟨?_, ?_, ?_⟩
-    · rintro f ⟨c, hc⟩
-      refine ⟨0, fun w => ?_⟩
-      simp only [ρHom, sl2HomRep, actHom, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.sub_apply,
-        LinearMap.comp_apply, zero_smul]
-      have h1 : f (ρ.E w.val) = c • ρW.E w := hc (ρW.E w)
-      rw [hc w, map_smul, h1, sub_self]
-    · rintro f ⟨c, hc⟩
-      refine ⟨0, fun w => ?_⟩
-      simp only [ρHom, sl2HomRep, actHom, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.sub_apply,
-        LinearMap.comp_apply, zero_smul]
-      have h1 : f (ρ.F w.val) = c • ρW.F w := hc (ρW.F w)
-      rw [hc w, map_smul, h1, sub_self]
-    · rintro f ⟨c, hc⟩
-      refine ⟨0, fun w => ?_⟩
-      simp only [ρHom, sl2HomRep, actHom, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.sub_apply,
-        LinearMap.comp_apply, zero_smul]
-      have h1 : f (ρ.H w.val) = c • ρW.H w := hc (ρW.H w)
-      rw [hc w, map_smul, h1, sub_self]
-  have hU₀_sub : (sl2Restrict ρHom hU₁_sub).IsSubrep U₀ := by
-    refine ⟨?_, ?_, ?_⟩
-    · intro f hf w
-      change (actHom ρ.E ρW.E f.val) w.val = 0
-      simp only [actHom, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.sub_apply, LinearMap.comp_apply]
-      have hEw : ρ.E w.val = (ρW.E w).val := rfl
-      rw [hf w, map_zero, hEw, hf (ρW.E w), sub_self]
-    · intro f hf w
-      change (actHom ρ.F ρW.F f.val) w.val = 0
-      simp only [actHom, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.sub_apply, LinearMap.comp_apply]
-      have hFw : ρ.F w.val = (ρW.F w).val := rfl
-      rw [hf w, map_zero, hFw, hf (ρW.F w), sub_self]
-    · intro f hf w
-      change (actHom ρ.H ρW.H f.val) w.val = 0
-      simp only [actHom, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.sub_apply, LinearMap.comp_apply]
-      have hHw : ρ.H w.val = (ρW.H w).val := rfl
-      rw [hf w, map_zero, hHw, hf (ρW.H w), sub_self]
-  -- Extract the scalar functional `evalScal : U₁ →ₗ[K] K` with kernel `U₀` and find an invariant.
+      smul_mem' := fun _ _ hf w => by simp [hf w] }
+  have hact_zero : ∀ (X : Module.End K V) (XW : Module.End K W),
+      (∀ w : W, (XW w).val = X w.val) → ∀ f ∈ U₁, ∀ w : W, actHom X XW f w.val = 0 := by
+    rintro X XW hXW f ⟨c, hc⟩ w
+    change XW (f w.val) - f (X w.val) = 0
+    rw [hc w, map_smul, ← hXW w, hc (XW w), sub_self]
+  have hU₁_sub : ρHom.IsSubrep U₁ :=
+    ⟨fun f hf => ⟨0, fun w =>
+      (hact_zero ρ.E ρW.E (fun _ => rfl) f hf w).trans (zero_smul K w).symm⟩,
+     fun f hf => ⟨0, fun w =>
+      (hact_zero ρ.F ρW.F (fun _ => rfl) f hf w).trans (zero_smul K w).symm⟩,
+     fun f hf => ⟨0, fun w =>
+      (hact_zero ρ.H ρW.H (fun _ => rfl) f hf w).trans (zero_smul K w).symm⟩⟩
+  have hU₀_sub : (sl2Restrict ρHom hU₁_sub).IsSubrep U₀ :=
+    ⟨fun f _ w => hact_zero ρ.E ρW.E (fun _ => rfl) f.val f.property w,
+     fun f _ w => hact_zero ρ.F ρW.F (fun _ => rfl) f.val f.property w,
+     fun f _ w => hact_zero ρ.H ρW.H (fun _ => rfl) f.val f.property w⟩
+  -- Read off the scalar `evalScal f` on `W` via a basis coordinate of `W`.
+  have hW_pos : 0 < Module.finrank K W := by
+    by_contra h0
+    exact hWbot (Submodule.finrank_eq_zero.mp (by omega))
+  let b := Module.finBasis K W
+  let i₀ : Fin (Module.finrank K W) := ⟨0, hW_pos⟩
+  let evalScal : U₁ →ₗ[K] K :=
+    { toFun := fun f => b.repr (f.val (b i₀).val) i₀
+      map_add' := fun _ _ => by simp
+      map_smul' := fun _ _ => by simp }
+  have heval_spec : ∀ (f : U₁) (w : W), f.val w.val = evalScal f • w := by
+    intro f w
+    rcases f.property with ⟨c, hc⟩
+    have hce : evalScal f = c := by
+      change b.repr (f.val (b i₀).val) i₀ = c
+      rw [hc (b i₀), map_smul, Finsupp.smul_apply, b.repr_self, Finsupp.single_eq_same,
+        smul_eq_mul, mul_one]
+    rw [hce, hc w]
+  have heval_ker : LinearMap.ker evalScal = U₀ := by
+    ext f
+    refine ⟨fun h w => by rw [heval_spec f w, h, zero_smul], fun hf => ?_⟩
+    change b.repr (f.val (b i₀).val) i₀ = 0
+    rw [hf (b i₀), map_zero, Finsupp.zero_apply]
   obtain ⟨W_lin, hW_lin⟩ := Submodule.exists_isCompl W
   let π₀ : V →ₗ[K] W := W.projectionOnto W_lin hW_lin
   have hπ₀_mem : π₀ ∈ U₁ := ⟨1, fun w => by simp [π₀]⟩
-  obtain ⟨w₀, hw₀_mem, hw₀_ne⟩ : ∃ w ∈ W, w ≠ 0 := by
-    by_contra hnone
-    push Not at hnone
-    exact hWbot (eq_bot_iff.mpr fun x hx => (Submodule.mem_bot K).mpr (hnone x hx))
-  have hscalar : ∀ f : U₁, ∃! c : K, ∀ w : W, f.val w.val = c • w := by
-    intro f
-    rcases f.property with ⟨c, hc⟩
-    refine ⟨c, hc, fun c' hc' => ?_⟩
-    have h1 := hc ⟨w₀, hw₀_mem⟩
-    have h2 := hc' ⟨w₀, hw₀_mem⟩
-    rw [h1] at h2
-    have hsub : (c - c') • (⟨w₀, hw₀_mem⟩ : W) = 0 := by rw [sub_smul, h2, sub_self]
-    exact (sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right
-      (fun h => hw₀_ne (congrArg Subtype.val h)))).symm
-  let evalScal : U₁ →ₗ[K] K :=
-    { toFun := fun f => (hscalar f).choose
-      map_add' := fun f g => by
-        refine ((hscalar (f + g)).unique ?_ (hscalar (f + g)).choose_spec.left).symm
-        intro w
-        change f.val w.val + g.val w.val = _
-        rw [(hscalar f).choose_spec.left w, (hscalar g).choose_spec.left w, add_smul]
-      map_smul' := fun r f => by
-        refine ((hscalar (r • f)).unique ?_ (hscalar (r • f)).choose_spec.left).symm
-        intro w
-        change r • f.val w.val = _
-        rw [(hscalar f).choose_spec.left w, smul_smul]
-        rfl }
-  have heval_ker : LinearMap.ker evalScal = U₀ := by
-    ext f
-    simp only [LinearMap.mem_ker]
-    constructor
-    · intro h w
-      have hch : (hscalar f).choose = 0 := h
-      rw [(hscalar f).choose_spec.left w, hch, zero_smul]
-    · intro hf
-      exact ((hscalar f).unique (fun w => by rw [hf w, zero_smul])
-        (hscalar f).choose_spec.left).symm
-  have heval_surj : Function.Surjective evalScal := by
-    intro c
-    refine ⟨c • ⟨π₀, hπ₀_mem⟩, ?_⟩
-    exact ((hscalar _).unique (fun w => by simp [π₀]) (hscalar _).choose_spec.left).symm
+  have heval_surj : Function.Surjective evalScal := fun c => ⟨c • ⟨π₀, hπ₀_mem⟩, by
+    change b.repr (c • π₀ (b i₀).val) i₀ = c
+    simp [π₀, b.repr_self]⟩
   obtain ⟨φ₀, hc_ne, hφ₀_E0, hφ₀_F0, hφ₀_H0⟩ :=
     sl2_codim_one_exists_invariant (sl2Restrict ρHom hU₁_sub) U₀ hU₀_sub
       evalScal heval_ker heval_surj
-  -- The kernel of the invariant retraction `φ₀` is the desired `sl_2`-invariant complement `U`.
-  have hcomm_of_actHom : ∀ (X : Module.End K V) (XW : Module.End K W),
-      actHom X XW φ₀.val = 0 → ∀ v : V, φ₀.val (X v) = XW (φ₀.val v) := fun X XW h0 v =>
-    (sub_eq_zero.mp (LinearMap.congr_fun h0 v)).symm
-  have hφ₀_E := hcomm_of_actHom ρ.E ρW.E (congrArg Subtype.val hφ₀_E0)
-  have hφ₀_F := hcomm_of_actHom ρ.F ρW.F (congrArg Subtype.val hφ₀_F0)
-  have hφ₀_H := hcomm_of_actHom ρ.H ρW.H (congrArg Subtype.val hφ₀_H0)
-  let U : Submodule K V := LinearMap.ker φ₀.val
-  refine ⟨U, ?_, ?_, ?_⟩
-  · refine ⟨fun v hv => ?_, fun v hv => ?_, fun v hv => ?_⟩
-    · rw [LinearMap.mem_ker] at hv ⊢
-      rw [hφ₀_E, hv, map_zero]
-    · rw [LinearMap.mem_ker] at hv ⊢
-      rw [hφ₀_F, hv, map_zero]
-    · rw [LinearMap.mem_ker] at hv ⊢
-      rw [hφ₀_H, hv, map_zero]
-  · rw [Submodule.disjoint_def]
-    intro w hwW hwU
-    rw [LinearMap.mem_ker] at hwU
-    have h1 := (hscalar φ₀).choose_spec.left ⟨w, hwW⟩
-    rw [hwU] at h1
-    have hw0 := (smul_eq_zero.mp h1.symm).resolve_left hc_ne
-    exact congrArg Subtype.val hw0
-  · rw [codisjoint_iff, eq_top_iff]
-    intro v _
-    rw [Submodule.mem_sup]
-    let c := evalScal φ₀
-    refine ⟨c⁻¹ • (φ₀.val v).val, W.smul_mem _ (φ₀.val v).property, v - c⁻¹ • (φ₀.val v).val,
-      ?_, add_sub_cancel _ _⟩
-    rw [LinearMap.mem_ker, map_sub, map_smul]
-    have h1 : φ₀.val (φ₀.val v).val = c • φ₀.val v := (hscalar φ₀).choose_spec.left (φ₀.val v)
-    rw [h1, smul_smul, inv_mul_cancel₀ hc_ne, one_smul, sub_self]
+  have hker_inv : ∀ (X : Module.End K V) (XW : Module.End K W),
+      actHom X XW φ₀.val = 0 → ∀ v ∈ LinearMap.ker φ₀.val, X v ∈ LinearMap.ker φ₀.val := by
+    intro X XW h0 v hv
+    rw [LinearMap.mem_ker] at hv ⊢
+    have hcomm := (sub_eq_zero.mp (LinearMap.congr_fun h0 v)).symm
+    rw [LinearMap.comp_apply, LinearMap.comp_apply] at hcomm
+    rw [hcomm, hv, map_zero]
+  exact ⟨LinearMap.ker φ₀.val,
+    ⟨hker_inv ρ.E ρW.E (congrArg Subtype.val hφ₀_E0),
+     hker_inv ρ.F ρW.F (congrArg Subtype.val hφ₀_F0),
+     hker_inv ρ.H ρW.H (congrArg Subtype.val hφ₀_H0)⟩,
+    isCompl_ker_of_scalar_on_submodule φ₀.val hc_ne (heval_spec φ₀)⟩
 
 /-! ### Hard Lefschetz, weight symmetry, unimodality, and classification -/
 
+/-- Unified Hard Lefschetz and weight-space decomposition predicate for an `sl_2`-representation. -/
+private structure Sl2HasLefschetz {V : Type v} [AddCommGroup V] [Module K V]
+    (ρ : Sl2Rep K V) : Prop where
+  iSup_weightSpace_eq_top : (⨆ w : ℤ, ρ.weightSpace w) = ⊤
+  pow_E_inj : ∀ (a : ℕ) (k : ℤ), k + (a : ℤ) ≤ 0 →
+    ∀ v ∈ ρ.weightSpace k, (ρ.E ^ a) v = 0 → v = 0
+  pow_E_surj : ∀ (a : ℕ) (k : ℤ), -(a : ℤ) ≤ k →
+    ∀ u ∈ ρ.weightSpace (k + 2 * (a : ℤ)), ∃ v ∈ ρ.weightSpace k, (ρ.E ^ a) v = u
+
+omit [CharZero K] in
+private lemma sl2_pow_E_intertwine {V₁ : Type v} {V₂ : Type w} [AddCommGroup V₁] [Module K V₁]
+    [AddCommGroup V₂] [Module K V₂] {ρ₁ : Sl2Rep K V₁} {ρ₂ : Sl2Rep K V₂}
+    (f : V₁ →ₗ[K] V₂) (hE : ∀ x, f (ρ₁.E x) = ρ₂.E (f x)) (a : ℕ) (x : V₁) :
+    (ρ₂.E ^ a) (f x) = f ((ρ₁.E ^ a) x) := by
+  induction a with
+  | zero => simp
+  | succ a ih =>
+    rw [pow_succ', pow_succ', Module.End.mul_eq_comp, Module.End.mul_eq_comp,
+      LinearMap.comp_apply, LinearMap.comp_apply, ih, hE]
+
 /-- Hard Lefschetz and weight-space decomposition on the standard irreducible `sl2StdRep K m`. -/
 private lemma sl2StdRep_lefschetz (K : Type u) [Field K] [CharZero K] (m : ℕ) :
-    (⨆ w : ℤ, (sl2StdRep K m).weightSpace w) = ⊤ ∧
-    (∀ w : ℕ,
-      (∀ v ∈ (sl2StdRep K m).weightSpace (-(w : ℤ)),
-        ((sl2StdRep K m).E ^ w) v ∈ (sl2StdRep K m).weightSpace (w : ℤ)) ∧
-      (∀ v ∈ (sl2StdRep K m).weightSpace (-(w : ℤ)), ((sl2StdRep K m).E ^ w) v = 0 → v = 0) ∧
-      (∀ u ∈ (sl2StdRep K m).weightSpace (w : ℤ),
-        ∃ v ∈ (sl2StdRep K m).weightSpace (-(w : ℤ)), ((sl2StdRep K m).E ^ w) v = u)) ∧
-    (∀ k : ℤ, k ≤ -1 →
-      ∀ v ∈ (sl2StdRep K m).weightSpace k, (sl2StdRep K m).E v = 0 → v = 0) ∧
-    (∀ k : ℤ, -1 ≤ k →
-      ∀ u ∈ (sl2StdRep K m).weightSpace (k + 2),
-        ∃ v ∈ (sl2StdRep K m).weightSpace k, (sl2StdRep K m).E v = u) := by
+    Sl2HasLefschetz (sl2StdRep K m) := by
   have hsingle_wt : ∀ j : Fin (m + 1),
-      Pi.single j (1 : K) ∈ (sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ)) := by
-    intro j
-    rw [Sl2Rep.mem_weightSpace_iff]
-    ext r
-    rw [sl2StdRep_H_apply, Pi.smul_apply, smul_eq_mul]
-    by_cases hr : r = j
-    · subst hr
-      simp
-    · simp [hr]
-  have hE_single : ∀ j : Fin (m + 1), (hj : 0 < j.val) →
-      (sl2StdRep K m).E (Pi.single j (1 : K)) =
-        (((j.val * (m + 1 - j.val) : ℕ) : K)) • Pi.single ⟨j.val - 1, by omega⟩ (1 : K) := by
-    intro j hj
-    ext r
-    simp only [sl2StdRep_E_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply]
-    by_cases hr : r = ⟨j.val - 1, by omega⟩
-    · subst hr
-      have hlt : j.val - 1 + 1 < m + 1 := by omega
-      have hidx : (⟨j.val - 1 + 1, hlt⟩ : Fin (m + 1)) = j := Fin.ext (Nat.sub_add_cancel hj)
-      have h1 : j.val - 1 + 1 = j.val := by omega
-      have h2 : m - (j.val - 1) = m + 1 - j.val := by omega
-      rw [dite_eq_left hlt, hidx, h1, h2]
-      simp
-    · rw [ite_eq_right hr, mul_zero]
-      by_cases hlt : r.val + 1 < m + 1
-      · rw [dite_eq_left hlt]
-        have hne : (⟨r.val + 1, hlt⟩ : Fin (m + 1)) ≠ j := fun h =>
-          hr (Fin.ext (by
-            have hval := congrArg Fin.val h
-            dsimp only at hval ⊢
-            omega))
-        rw [ite_eq_right hne, mul_zero]
-      · rw [dite_eq_right hlt]
-  have hE_pow_single : ∀ (a : ℕ) (j : Fin (m + 1)), (ha : a ≤ j.val) →
+      Pi.single j (1 : K) ∈ (sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ)) := fun j =>
+    (Sl2Rep.mem_weightSpace_iff ..).mpr (sl2StdRep_H_single K m j)
+  have hE_pow_single : ∀ (a : ℕ) (j : Fin (m + 1)), a ≤ j.val →
       ∃ c : K, c ≠ 0 ∧
         ((sl2StdRep K m).E ^ a) (Pi.single j (1 : K)) =
           c • Pi.single ⟨j.val - a, by omega⟩ (1 : K) := by
@@ -666,324 +510,167 @@ private lemma sl2StdRep_lefschetz (K : Type u) [Field K] [CharZero K] (m : ℕ) 
     induction a with
     | zero =>
       intro j _
-      refine ⟨1, one_ne_zero, ?_⟩
-      simp
+      exact ⟨1, one_ne_zero, by simp⟩
     | succ a ih =>
       intro j ha
       obtain ⟨c, hc, hstep⟩ := ih j (by omega)
-      rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply, hstep, map_smul]
-      have hpos : 0 < (⟨j.val - a, by omega⟩ : Fin (m + 1)).val := by
+      have hpos_j : 0 < (⟨j.val - a, by omega⟩ : Fin (m + 1)).val := by
         dsimp only
         omega
-      rw [hE_single ⟨j.val - a, by omega⟩ hpos, smul_smul]
-      have hpos_coef : 0 < (j.val - a) * (m + 1 - (j.val - a)) :=
-        Nat.mul_pos (by omega) (by omega)
-      refine ⟨c * (((j.val - a) * (m + 1 - (j.val - a)) : ℕ) : K),
-        mul_ne_zero hc (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hpos_coef)), ?_⟩
-      congr 1
-  have hwt_eq_span : ∀ j : Fin (m + 1),
-      (sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ)) = K ∙ Pi.single j (1 : K) := by
-    intro j
-    have hle : K ∙ Pi.single j (1 : K) ≤ (sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ)) :=
-      Submodule.span_singleton_le_iff_mem _ _ |>.mpr (hsingle_wt j)
-    have hne : (Pi.single j (1 : K) : Fin (m + 1) → K) ≠ 0 := fun h =>
-      (one_ne_zero : (1 : K) ≠ 0) (by simpa using congrFun h j)
-    have hfin1 : Module.finrank K (K ∙ (Pi.single j (1 : K) : Fin (m + 1) → K)) = 1 :=
-      finrank_span_singleton hne
-    exact (Submodule.eq_of_le_of_finrank_eq hle
-      (hfin1.trans ((sl2StdRep_irred_and_weights K m).right.left j).symm)).symm
-  -- Assemble span of weight spaces, `E^w` bijectivity, and unimodality on `sl2StdRep K m`.
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [eq_top_iff]
-    intro x _
-    have hx : x = ∑ j : Fin (m + 1), x j • Pi.single j (1 : K) := by
+      rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply, hstep, map_smul,
+        sl2StdRep_E_single K m ⟨j.val - a, by omega⟩ hpos_j, smul_smul]
+      have hpos : 0 < (j.val - a) * (m + 1 - (j.val - a)) := Nat.mul_pos (by omega) (by omega)
+      exact ⟨c * (((j.val - a) * (m + 1 - (j.val - a)) : ℕ) : K),
+        mul_ne_zero hc (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hpos)), rfl⟩
+  refine ⟨eq_top_iff.mpr fun x _ => ?_, fun a k hk v hv hEv0 => ?_, fun a k hk u hu => ?_⟩
+  · have hx : x = ∑ j : Fin (m + 1), x j • Pi.single j (1 : K) := by
       ext r
       simp [Pi.single_apply]
     rw [hx]
-    refine Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ ?_
-    exact Submodule.mem_iSup_of_mem ((m : ℤ) - 2 * (j.val : ℤ)) (hsingle_wt j)
-  · intro w
-    have hmap : ∀ v ∈ (sl2StdRep K m).weightSpace (-(w : ℤ)),
-        ((sl2StdRep K m).E ^ w) v ∈ (sl2StdRep K m).weightSpace (w : ℤ) := by
-      intro v hv
-      rw [Sl2Rep.mem_weightSpace_iff] at hv ⊢
-      rw [sl2_H_pow_E (sl2StdRep K m) hv w]
-      congr 1
-      push_cast
-      ring
-    refine ⟨hmap, ?_, ?_⟩
-    · intro v hv hEv0
-      by_cases hex : ∃ j : Fin (m + 1), -(w : ℤ) = (m : ℤ) - 2 * (j.val : ℤ)
-      · rcases hex with ⟨j, hj⟩
-        rw [hj, hwt_eq_span j, Submodule.mem_span_singleton] at hv
-        rcases hv with ⟨a, rfl⟩
-        have hwj : w ≤ j.val := by omega
-        obtain ⟨c, hc, hpow⟩ := hE_pow_single w j hwj
-        rw [map_smul, hpow, smul_smul] at hEv0
-        have ha0 : a * c = 0 := (smul_eq_zero.mp hEv0).resolve_right
-          (fun h => (one_ne_zero : (1 : K) ≠ 0) (by simpa using congrFun h ⟨j.val - w, by omega⟩))
-        rw [(mul_eq_zero.mp ha0).resolve_right hc, zero_smul]
-      · rw [(sl2StdRep_irred_and_weights K m).right.right (-(w : ℤ)) hex, Submodule.mem_bot] at hv
-        exact hv
-    · intro u hu
-      by_cases hex : ∃ j : Fin (m + 1), (w : ℤ) = (m : ℤ) - 2 * (j.val : ℤ)
-      · rcases hex with ⟨j, hj⟩
-        rw [hj, hwt_eq_span j, Submodule.mem_span_singleton] at hu
-        rcases hu with ⟨a, rfl⟩
-        have hjw : j.val + w < m + 1 := by omega
-        let j' : Fin (m + 1) := ⟨j.val + w, hjw⟩
-        have hj'_eq : -(w : ℤ) = (m : ℤ) - 2 * (j'.val : ℤ) := by
-          dsimp only [j']
-          omega
-        obtain ⟨c, hc, hpow⟩ := hE_pow_single w j' (Nat.le_add_left w j.val)
-        have hidx : (⟨j'.val - w, by omega⟩ : Fin (m + 1)) = j :=
-          Fin.ext (Nat.add_sub_cancel j.val w)
-        rw [hidx] at hpow
-        refine ⟨(a * c⁻¹) • Pi.single j' (1 : K),
-          Submodule.smul_mem _ _ (hj'_eq ▸ hsingle_wt j'), ?_⟩
-        rw [map_smul, hpow, smul_smul, mul_assoc, inv_mul_cancel₀ hc, mul_one]
-      · rw [(sl2StdRep_irred_and_weights K m).right.right (w : ℤ) hex, Submodule.mem_bot] at hu
-        exact ⟨0, zero_mem _, by rw [map_zero, hu]⟩
-  · intro k hk v hv hEv0
-    by_cases hex : ∃ j : Fin (m + 1), k = (m : ℤ) - 2 * (j.val : ℤ)
+    exact Submodule.sum_mem _ fun j _ =>
+      Submodule.smul_mem _ _ (Submodule.mem_iSup_of_mem _ (hsingle_wt j))
+  · by_cases hex : ∃ j : Fin (m + 1), k = (m : ℤ) - 2 * (j.val : ℤ)
     · rcases hex with ⟨j, hj⟩
-      rw [hj, hwt_eq_span j, Submodule.mem_span_singleton] at hv
-      rcases hv with ⟨a, rfl⟩
-      have hj_pos : 0 < j.val := by omega
-      rw [map_smul, hE_single j hj_pos, smul_smul] at hEv0
-      have hpos : 0 < j.val * (m + 1 - j.val) := Nat.mul_pos hj_pos (by omega)
-      have hcne : (((j.val * (m + 1 - j.val) : ℕ) : K)) ≠ 0 :=
-        Nat.cast_ne_zero.mpr (Nat.ne_of_gt hpos)
-      have ha0 : a * (((j.val * (m + 1 - j.val) : ℕ) : K)) = 0 :=
-        (smul_eq_zero.mp hEv0).resolve_right
-          (fun h => (one_ne_zero : (1 : K) ≠ 0) (by simpa using congrFun h ⟨j.val - 1, by omega⟩))
-      rw [(mul_eq_zero.mp ha0).resolve_right hcne, zero_smul]
-    · rw [(sl2StdRep_irred_and_weights K m).right.right k hex, Submodule.mem_bot] at hv
-      exact hv
-  · intro k hk u hu
-    by_cases hex : ∃ j : Fin (m + 1), k + 2 = (m : ℤ) - 2 * (j.val : ℤ)
+      rw [hj, sl2StdRep_weightSpace_eq_span K m j, Submodule.mem_span_singleton] at hv
+      rcases hv with ⟨r, rfl⟩
+      obtain ⟨c, hc, hpow⟩ := hE_pow_single a j (by omega)
+      rw [map_smul, hpow, smul_smul] at hEv0
+      have hr0 : r * c = 0 := (smul_eq_zero.mp hEv0).resolve_right fun h =>
+        (one_ne_zero : (1 : K) ≠ 0) (by simpa using congrFun h ⟨j.val - a, by omega⟩)
+      rw [(mul_eq_zero.mp hr0).resolve_right hc, zero_smul]
+    · exact (Submodule.mem_bot K).mp ((sl2StdRep_irred_and_weights K m).right.right k hex ▸ hv)
+  · by_cases hex : ∃ j : Fin (m + 1), k + 2 * (a : ℤ) = (m : ℤ) - 2 * (j.val : ℤ)
     · rcases hex with ⟨j, hj⟩
-      rw [hj, hwt_eq_span j, Submodule.mem_span_singleton] at hu
-      rcases hu with ⟨a, rfl⟩
-      have hj1 : j.val + 1 < m + 1 := by omega
-      let j' : Fin (m + 1) := ⟨j.val + 1, hj1⟩
+      rw [hj, sl2StdRep_weightSpace_eq_span K m j, Submodule.mem_span_singleton] at hu
+      rcases hu with ⟨r, rfl⟩
+      let j' : Fin (m + 1) := ⟨j.val + a, by omega⟩
       have hj'_eq : k = (m : ℤ) - 2 * (j'.val : ℤ) := by
         dsimp only [j']
         omega
-      have hpos : 0 < j'.val * (m + 1 - j'.val) :=
-        Nat.mul_pos (Nat.succ_pos j.val) (Nat.sub_pos_of_lt hj1)
-      have hcne : (((j'.val * (m + 1 - j'.val) : ℕ) : K)) ≠ 0 :=
-        Nat.cast_ne_zero.mpr (Nat.ne_of_gt hpos)
-      refine ⟨(a * (((j'.val * (m + 1 - j'.val) : ℕ) : K))⁻¹) • Pi.single j' (1 : K),
-        Submodule.smul_mem _ _ (hj'_eq ▸ hsingle_wt j'), ?_⟩
-      rw [map_smul, hE_single j' (Nat.succ_pos j.val), smul_smul, mul_assoc,
-        inv_mul_cancel₀ hcne, mul_one]
-      have hidx : (⟨j'.val - 1, by omega⟩ : Fin (m + 1)) = j :=
-        Fin.ext (Nat.add_sub_cancel j.val 1)
-      rw [hidx]
-    · rw [(sl2StdRep_irred_and_weights K m).right.right (k + 2) hex, Submodule.mem_bot] at hu
+      obtain ⟨c, hc, hpow⟩ := hE_pow_single a j' (Nat.le_add_left a j.val)
+      have hidx : (⟨j'.val - a, by omega⟩ : Fin (m + 1)) = j := Fin.ext (Nat.add_sub_cancel j.val a)
+      rw [hidx] at hpow
+      refine ⟨(r * c⁻¹) • Pi.single j' (1 : K), Submodule.smul_mem _ _ (hj'_eq ▸ hsingle_wt j'), ?_⟩
+      rw [map_smul, hpow, smul_smul, mul_assoc, inv_mul_cancel₀ hc, mul_one]
+    · rw [(sl2StdRep_irred_and_weights K m).right.right _ hex, Submodule.mem_bot] at hu
       exact ⟨0, zero_mem _, by rw [map_zero, hu]⟩
+
+omit [CharZero K] in
+private lemma mem_iSup_weightSpace_of_intertwine {V₁ : Type v} {V₂ : Type w}
+    [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
+    {ρ₁ : Sl2Rep K V₁} {ρ₂ : Sl2Rep K V₂} (f : V₁ →ₗ[K] V₂)
+    (hH : ∀ x, f (ρ₁.H x) = ρ₂.H (f x)) (htop : (⨆ w : ℤ, ρ₁.weightSpace w) = ⊤) (x : V₁) :
+    f x ∈ ⨆ w : ℤ, ρ₂.weightSpace w :=
+  (iSup_mono fun w => by
+    rintro _ ⟨y, hy, rfl⟩
+    exact (Sl2Rep.mem_weightSpace_iff ..).mpr (by
+      rw [← hH, (Sl2Rep.mem_weightSpace_iff ..).mp hy, map_smul]) :
+    (⨆ w : ℤ, (ρ₁.weightSpace w).map f) ≤ ⨆ w : ℤ, ρ₂.weightSpace w)
+    (Submodule.map_iSup f _ ▸ ⟨x, htop ▸ Submodule.mem_top, rfl⟩)
+
+omit [CharZero K] in
+private lemma Sl2HasLefschetz.of_equiv {V₁ : Type v} {V₂ : Type w}
+    [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
+    {ρ₁ : Sl2Rep K V₁} {ρ₂ : Sl2Rep K V₂} (h₁ : Sl2HasLefschetz ρ₁) (φ : V₁ ≃ₗ[K] V₂)
+    (hE : ∀ x, φ (ρ₁.E x) = ρ₂.E (φ x)) (hH : ∀ x, φ (ρ₁.H x) = ρ₂.H (φ x)) :
+    Sl2HasLefschetz ρ₂ := by
+  have hwt : ∀ (w : ℤ) (x : V₁), φ x ∈ ρ₂.weightSpace w ↔ x ∈ ρ₁.weightSpace w := fun w x => by
+    simp only [Sl2Rep.mem_weightSpace_iff, ← hH, ← map_smul, φ.injective.eq_iff]
+  refine ⟨eq_top_iff.mpr fun v _ => ?_, fun a k hk v hv hEv => ?_, fun a k hk u hu => ?_⟩
+  · obtain ⟨x, rfl⟩ := φ.surjective v
+    exact mem_iSup_weightSpace_of_intertwine φ.toLinearMap hH h₁.iSup_weightSpace_eq_top x
+  · obtain ⟨x, rfl⟩ := φ.surjective v
+    have hEx : (ρ₁.E ^ a) x = 0 := φ.injective
+      ((sl2_pow_E_intertwine φ.toLinearMap hE a x).symm.trans (hEv.trans (map_zero φ).symm))
+    rw [h₁.pow_E_inj a k hk x ((hwt k x).mp hv) hEx, map_zero]
+  · obtain ⟨y, rfl⟩ := φ.surjective u
+    obtain ⟨x, hx, hEx⟩ := h₁.pow_E_surj a k hk y ((hwt _ y).mp hu)
+    exact ⟨φ x, (hwt k x).mpr hx,
+      (sl2_pow_E_intertwine φ.toLinearMap hE a x).trans (congrArg φ hEx)⟩
+
+omit [CharZero K] in
+private lemma Sl2HasLefschetz.of_isCompl {V : Type v} [AddCommGroup V] [Module K V]
+    {ρ : Sl2Rep K V} {W U : Submodule K V} (hW : ρ.IsSubrep W) (hU : ρ.IsSubrep U)
+    (hcompl : IsCompl W U) (hLW : Sl2HasLefschetz (sl2Restrict ρ hW))
+    (hLU : Sl2HasLefschetz (sl2Restrict ρ hU)) : Sl2HasLefschetz ρ := by
+  have hE_sub : ∀ {S : Submodule K V} (hS : ρ.IsSubrep S) (a : ℕ) (s : S),
+      (ρ.E ^ a) s.val = (((sl2Restrict ρ hS).E ^ a) s).val := fun {S} _ a s =>
+    sl2_pow_E_intertwine S.subtype (fun _ => rfl) a s
+  have hWU_zero : ∀ {a b : V}, a ∈ W → b ∈ U → a + b = 0 → a = 0 ∧ b = 0 :=
+    fun {a _} ha hb hab => by
+    have ha0 : a = 0 := (Submodule.mem_bot K).mp
+      (hcompl.disjoint.le_bot ⟨ha, eq_neg_of_add_eq_zero_left hab ▸ U.neg_mem hb⟩)
+    exact ⟨ha0, by rwa [ha0, zero_add] at hab⟩
+  have hwt_split : ∀ (w : ℤ) (v : V), v ∈ ρ.weightSpace w →
+      ∃ (x : W) (u : U), v = x.val + u.val ∧
+        x ∈ (sl2Restrict ρ hW).weightSpace w ∧ u ∈ (sl2Restrict ρ hU).weightSpace w := by
+    intro w v hv
+    rcases Submodule.mem_sup.mp (hcompl.sup_eq_top ▸ Submodule.mem_top : v ∈ W ⊔ U) with
+      ⟨w0, hw0, u0, hu0, rfl⟩
+    let x : W := ⟨w0, hw0⟩
+    let u : U := ⟨u0, hu0⟩
+    have hHsum : (ρ.H x.val - (w : K) • x.val) + (ρ.H u.val - (w : K) • u.val) = 0 := by
+      have hker := (Sl2Rep.mem_weightSpace_iff ρ w _).mp hv
+      rw [map_add, smul_add] at hker
+      calc (ρ.H x.val - (w : K) • x.val) + (ρ.H u.val - (w : K) • u.val)
+          = (ρ.H x.val + ρ.H u.val) - ((w : K) • x.val + (w : K) • u.val) := by abel
+        _ = 0 := sub_eq_zero.mpr hker
+    obtain ⟨hW0, hU0⟩ := hWU_zero
+      (sub_mem (hW.map_H _ x.property) (W.smul_mem _ x.property))
+      (sub_mem (hU.map_H _ u.property) (U.smul_mem _ u.property)) hHsum
+    exact ⟨x, u, rfl, (Sl2Rep.mem_weightSpace_iff ..).mpr (Subtype.ext (sub_eq_zero.mp hW0)),
+      (Sl2Rep.mem_weightSpace_iff ..).mpr (Subtype.ext (sub_eq_zero.mp hU0))⟩
+  have hwt_join : ∀ (w : ℤ) (x : W) (u : U),
+      x ∈ (sl2Restrict ρ hW).weightSpace w → u ∈ (sl2Restrict ρ hU).weightSpace w →
+      x.val + u.val ∈ ρ.weightSpace w := fun w x u hx hu => by
+    rw [Sl2Rep.mem_weightSpace_iff] at hx hu ⊢
+    rw [map_add, smul_add, show ρ.H x.val = (w : K) • x.val from congrArg Subtype.val hx,
+      show ρ.H u.val = (w : K) • u.val from congrArg Subtype.val hu]
+  refine ⟨eq_top_iff.mpr fun v _ => ?_, fun a k hk v hv hEv0 => ?_, fun a k hk u hu => ?_⟩
+  · rcases Submodule.mem_sup.mp (hcompl.sup_eq_top ▸ Submodule.mem_top : v ∈ W ⊔ U) with
+      ⟨w0, hw0, u0, hu0, rfl⟩
+    exact add_mem
+      (mem_iSup_weightSpace_of_intertwine W.subtype (fun _ => rfl)
+        hLW.iSup_weightSpace_eq_top ⟨w0, hw0⟩)
+      (mem_iSup_weightSpace_of_intertwine U.subtype (fun _ => rfl)
+        hLU.iSup_weightSpace_eq_top ⟨u0, hu0⟩)
+  · rcases hwt_split k v hv with ⟨x, u, rfl, hx, hu⟩
+    rw [map_add, hE_sub hW, hE_sub hU] at hEv0
+    obtain ⟨hW0, hU0⟩ := hWU_zero (((sl2Restrict ρ hW).E ^ a) x).property
+      (((sl2Restrict ρ hU).E ^ a) u).property hEv0
+    rw [hLW.pow_E_inj a k hk x hx (Subtype.ext hW0), hLU.pow_E_inj a k hk u hu (Subtype.ext hU0)]
+    simp
+  · rcases hwt_split (k + 2 * (a : ℤ)) u hu with ⟨x, u', rfl, hx, hu'⟩
+    obtain ⟨x', hx', hEx'⟩ := hLW.pow_E_surj a k hk x hx
+    obtain ⟨u'', hu'', hEu''⟩ := hLU.pow_E_surj a k hk u' hu'
+    exact ⟨x'.val + u''.val, hwt_join k x' u'' hx' hu'', by
+      rw [map_add, hE_sub hW, hE_sub hU, hEx', hEu'']⟩
 
 /-- Inductive proof of weight decomposition and Hard Lefschetz by splitting off an irreducible
 summand via Weyl complete reducibility. -/
 private lemma sl2Rep_weight_and_lefschetz :
     ∀ (d : ℕ) {V : Type v} [AddCommGroup V] [Module K V] [FiniteDimensional K V]
-      (ρ : Sl2Rep K V), Module.finrank K V = d →
-      (⨆ w : ℤ, ρ.weightSpace w) = ⊤ ∧
-      (∀ w : ℕ,
-        (∀ v ∈ ρ.weightSpace (-(w : ℤ)), (ρ.E ^ w) v ∈ ρ.weightSpace (w : ℤ)) ∧
-        (∀ v ∈ ρ.weightSpace (-(w : ℤ)), (ρ.E ^ w) v = 0 → v = 0) ∧
-        (∀ u ∈ ρ.weightSpace (w : ℤ), ∃ v ∈ ρ.weightSpace (-(w : ℤ)), (ρ.E ^ w) v = u)) ∧
-      (∀ k : ℤ, k ≤ -1 → ∀ v ∈ ρ.weightSpace k, ρ.E v = 0 → v = 0) ∧
-      (∀ k : ℤ, -1 ≤ k →
-        ∀ u ∈ ρ.weightSpace (k + 2), ∃ v ∈ ρ.weightSpace k, ρ.E v = u) := by
+      (ρ : Sl2Rep K V), Module.finrank K V = d → Sl2HasLefschetz ρ := by
   intro d
   induction d using Nat.strong_induction_on with
   | ind d ih =>
     intro V _ _ _ ρ hd
     by_cases hd0 : d = 0
-    · have hsub : Subsingleton V := Module.finrank_zero_iff.mp (hd.trans hd0)
-      refine ⟨Subsingleton.elim _ _, fun _ => ⟨fun _ _ => Subsingleton.elim _ _,
-        fun _ _ _ => Subsingleton.elim _ _, fun u _ => ⟨0, zero_mem _, Subsingleton.elim _ _⟩⟩,
-        fun _ _ _ _ _ => Subsingleton.elim _ _,
-        fun _ _ u _ => ⟨0, zero_mem _, Subsingleton.elim _ _⟩⟩
-    · -- Split `V = W ⊕ U` with `W ≅ sl2StdRep K m` via Weyl complete reducibility.
-      have hnt : Nontrivial V := Module.nontrivial_of_finrank_pos (R := K) (by omega)
-      obtain ⟨m, W, φ, hW_sub, hE, hF, hH⟩ := sl2_exists_highest_weight_subrep ρ hnt
+    · have : Subsingleton V := Module.finrank_zero_iff.mp (hd.trans hd0)
+      exact ⟨Subsingleton.elim _ _, fun _ _ _ _ _ _ => Subsingleton.elim _ _,
+        fun _ _ _ _ _ => ⟨0, zero_mem _, Subsingleton.elim _ _⟩⟩
+    · have hnt : Nontrivial V := Module.nontrivial_of_finrank_pos (R := K) (by omega)
+      obtain ⟨m, W, φ, hW_sub, hE, _, hH⟩ := sl2_exists_highest_weight_subrep ρ hnt
       obtain ⟨U, hU_sub, hcompl⟩ := sl2_weyl_complete_reducibility ρ W hW_sub
       have hW_dim : Module.finrank K W = m + 1 := by
         rw [← φ.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
       have hU_lt : Module.finrank K U < d := by
-        have hadd := Submodule.finrank_add_eq_of_isCompl hcompl
+        have := Submodule.finrank_add_eq_of_isCompl hcompl
         omega
-      obtain ⟨hU_top, hU_lef, hU_inj, hU_surj⟩ :=
-        ih (Module.finrank K U) hU_lt (sl2Restrict ρ hU_sub) rfl
-      obtain ⟨hS_top, hS_lef, hS_inj, hS_surj⟩ := sl2StdRep_lefschetz K m
-      have hE_pow_φ : ∀ (r : ℕ) (x : Fin (m + 1) → K),
-          (ρ.E ^ r) (φ x).val = (φ (((sl2StdRep K m).E ^ r) x)).val := by
-        intro r
-        induction r with
-        | zero =>
-          intro x
-          simp
-        | succ r ihr =>
-          intro x
-          rw [pow_succ', pow_succ', Module.End.mul_eq_comp, Module.End.mul_eq_comp,
-            LinearMap.comp_apply, LinearMap.comp_apply, ihr, ← hE]
-      have hE_pow_U : ∀ (r : ℕ) (u : U),
-          (ρ.E ^ r) u.val = (((sl2Restrict ρ hU_sub).E ^ r) u).val := by
-        intro r
-        induction r with
-        | zero =>
-          intro u
-          simp
-        | succ r ihr =>
-          intro u
-          rw [pow_succ', pow_succ', Module.End.mul_eq_comp, Module.End.mul_eq_comp,
-            LinearMap.comp_apply, LinearMap.comp_apply, ihr]
-          rfl
-      -- Decompose weight vectors cleanly across the direct sum `W ⊕ U`.
-      have hwt_split : ∀ (w : ℤ) (v : V), v ∈ ρ.weightSpace w →
-          ∃ (x : Fin (m + 1) → K) (u : U),
-            v = (φ x).val + u.val ∧
-            x ∈ (sl2StdRep K m).weightSpace w ∧
-            u ∈ (sl2Restrict ρ hU_sub).weightSpace w := by
-        intro w v hv
-        have hsup : v ∈ W ⊔ U := hcompl.sup_eq_top ▸ Submodule.mem_top
-        rcases Submodule.mem_sup.mp hsup with ⟨w0, hw0, u0, hu0, rfl⟩
-        obtain ⟨x, hx⟩ := φ.surjective ⟨w0, hw0⟩
-        have hxw0 : (φ x).val = w0 := congrArg Subtype.val hx
-        subst hxw0
-        let u : U := ⟨u0, hu0⟩
-        have hker : ρ.H ((φ x).val + u.val) = (w : K) • ((φ x).val + u.val) := by
-          rw [Sl2Rep.weightSpace, LinearMap.mem_ker, LinearMap.sub_apply, LinearMap.smul_apply,
-            LinearMap.id_apply] at hv
-          exact sub_eq_zero.mp hv
-        rw [map_add, smul_add] at hker
-        have hdiff : ρ.H (φ x).val - (w : K) • (φ x).val = -((ρ.H u.val) - (w : K) • u.val) := by
-          exact eq_neg_of_add_eq_zero_left (by
-            calc (ρ.H (φ x).val - (w : K) • (φ x).val) + (ρ.H u.val - (w : K) • u.val)
-                = (ρ.H (φ x).val + ρ.H u.val) - ((w : K) • (φ x).val + (w : K) • u.val) := by abel
-              _ = 0 := sub_eq_zero.mpr hker)
-        have hmW : ρ.H (φ x).val - (w : K) • (φ x).val ∈ W :=
-          sub_mem (hW_sub.map_H _ (φ x).property) (W.smul_mem _ (φ x).property)
-        have hmU : -((ρ.H u.val) - (w : K) • u.val) ∈ U :=
-          U.neg_mem (sub_mem (hU_sub.map_H _ u.property) (U.smul_mem _ u.property))
-        have hW0 : ρ.H (φ x).val - (w : K) • (φ x).val = 0 :=
-          (Submodule.mem_bot K).mp (hcompl.disjoint.le_bot ⟨hmW, hdiff ▸ hmU⟩)
-        have hU0 : ρ.H u.val - (w : K) • u.val = 0 := by
-          rw [hW0] at hdiff
-          exact neg_eq_zero.mp hdiff.symm
-        refine ⟨x, u, rfl, ?_, ?_⟩
-        · rw [Sl2Rep.weightSpace, LinearMap.mem_ker]
-          apply φ.injective
-          apply Subtype.ext
-          rw [map_zero, ZeroMemClass.coe_zero, LinearMap.sub_apply, LinearMap.smul_apply,
-            LinearMap.id_apply, map_sub, map_smul, Submodule.coe_sub, SetLike.val_smul, hH x]
-          exact hW0
-        · rw [Sl2Rep.weightSpace, LinearMap.mem_ker]
-          exact Subtype.ext hU0
-      have hwt_join : ∀ (w : ℤ) (x : Fin (m + 1) → K) (u : U),
-          x ∈ (sl2StdRep K m).weightSpace w → u ∈ (sl2Restrict ρ hU_sub).weightSpace w →
-          (φ x).val + u.val ∈ ρ.weightSpace w := by
-        intro w x u hx hu
-        rw [Sl2Rep.weightSpace, LinearMap.mem_ker, LinearMap.sub_apply, LinearMap.smul_apply,
-          LinearMap.id_apply] at hx hu ⊢
-        have hx' : ρ.H (φ x).val - (w : K) • (φ x).val = 0 := by
-          have := congrArg (fun a => (φ a).val) hx
-          rw [map_sub, map_smul, map_zero, Submodule.coe_sub, SetLike.val_smul, hH x] at this
-          exact this
-        have hu' : ρ.H u.val - (w : K) • u.val = 0 := congrArg Subtype.val hu
-        rw [map_add, smul_add]
-        calc ρ.H (φ x).val + ρ.H u.val - ((w : K) • (φ x).val + (w : K) • u.val)
-            = (ρ.H (φ x).val - (w : K) • (φ x).val) + (ρ.H u.val - (w : K) • u.val) := by abel
-          _ = 0 := by rw [hx', hu', add_zero]
-      -- Combine the properties on `W ≅ sl2StdRep K m` and on `U`.
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · rw [eq_top_iff]
-        intro v _
-        rcases Submodule.mem_sup.mp (hcompl.sup_eq_top ▸ Submodule.mem_top : v ∈ W ⊔ U) with
-          ⟨w0, hw0, u0, hu0, rfl⟩
-        obtain ⟨x, hx⟩ := φ.surjective ⟨w0, hw0⟩
-        have hxw0 : (φ x).val = w0 := congrArg Subtype.val hx
-        subst hxw0
-        have hx_sup : (φ x).val ∈ ⨆ w : ℤ, ρ.weightSpace w := by
-          have hx' : x ∈ ⨆ w : ℤ, (sl2StdRep K m).weightSpace w := hS_top ▸ Submodule.mem_top
-          let fφ : (Fin (m + 1) → K) →ₗ[K] V := W.subtype.comp φ.toLinearMap
-          have hmem : fφ x ∈ (⨆ w : ℤ, (sl2StdRep K m).weightSpace w).map fφ := ⟨x, hx', rfl⟩
-          rw [Submodule.map_iSup] at hmem
-          have hle : (⨆ w : ℤ, ((sl2StdRep K m).weightSpace w).map fφ) ≤
-              ⨆ w : ℤ, ρ.weightSpace w := iSup_mono fun w => by
-            rintro _ ⟨y, hy, rfl⟩
-            simpa only [fφ, LinearMap.comp_apply, Submodule.coe_subtype,
-              LinearEquiv.coe_toLinearMap,
-              ZeroMemClass.coe_zero, add_zero] using hwt_join w y 0 hy (zero_mem _)
-          exact hle hmem
-        have hu_sup : u0 ∈ ⨆ w : ℤ, ρ.weightSpace w := by
-          have hu' : (⟨u0, hu0⟩ : U) ∈ ⨆ w : ℤ, (sl2Restrict ρ hU_sub).weightSpace w :=
-            hU_top ▸ Submodule.mem_top
-          have hmem : U.subtype ⟨u0, hu0⟩ ∈
-              (⨆ w : ℤ, (sl2Restrict ρ hU_sub).weightSpace w).map U.subtype := ⟨⟨u0, hu0⟩, hu', rfl⟩
-          rw [Submodule.map_iSup] at hmem
-          have hle : (⨆ w : ℤ, ((sl2Restrict ρ hU_sub).weightSpace w).map U.subtype) ≤
-              ⨆ w : ℤ, ρ.weightSpace w := iSup_mono fun w => by
-            rintro _ ⟨y, hy, rfl⟩
-            simpa only [Submodule.coe_subtype, map_zero, ZeroMemClass.coe_zero, zero_add] using
-              hwt_join w 0 y (zero_mem _) hy
-          exact hle hmem
-        exact add_mem hx_sup hu_sup
-      · intro w
-        refine ⟨?_, ?_, ?_⟩
-        · intro v hv
-          rcases hwt_split (-(w : ℤ)) v hv with ⟨x, u, rfl, hx, hu⟩
-          rw [map_add, hE_pow_φ, hE_pow_U]
-          exact hwt_join w _ _ ((hS_lef w).left x hx) ((hU_lef w).left u hu)
-        · intro v hv hEv0
-          rcases hwt_split (-(w : ℤ)) v hv with ⟨x, u, rfl, hx, hu⟩
-          rw [map_add, hE_pow_φ, hE_pow_U] at hEv0
-          have hW0 : (φ (((sl2StdRep K m).E ^ w) x)).val = 0 := by
-            have hneg : (φ (((sl2StdRep K m).E ^ w) x)).val =
-                -(((sl2Restrict ρ hU_sub).E ^ w) u).val := eq_neg_of_add_eq_zero_left hEv0
-            exact (Submodule.mem_bot K).mp (hcompl.disjoint.le_bot
-              ⟨(φ _).property, hneg ▸ U.neg_mem (((sl2Restrict ρ hU_sub).E ^ w) u).property⟩)
-          have hU0 : (((sl2Restrict ρ hU_sub).E ^ w) u).val = 0 := by
-            rw [hW0, zero_add] at hEv0
-            exact hEv0
-          have hx0 : x = 0 := (hS_lef w).right.left x hx
-            (φ.injective (Subtype.ext (hW0.trans (congrArg Subtype.val (map_zero φ)).symm)))
-          have hu0 : u = 0 := (hU_lef w).right.left u hu (Subtype.ext hU0)
-          rw [hx0, hu0, map_zero]
-          simp
-        · intro v hv
-          rcases hwt_split (w : ℤ) v hv with ⟨x, u, rfl, hx, hu⟩
-          obtain ⟨x', hx', hEx'⟩ := (hS_lef w).right.right x hx
-          obtain ⟨u', hu', hEu'⟩ := (hU_lef w).right.right u hu
-          refine ⟨(φ x').val + u'.val, hwt_join (-(w : ℤ)) x' u' hx' hu', ?_⟩
-          rw [map_add, hE_pow_φ, hE_pow_U, hEx', hEu']
-      · intro k hk v hv hEv0
-        rcases hwt_split k v hv with ⟨x, u, rfl, hx, hu⟩
-        rw [map_add, ← hE x] at hEv0
-        have hW0 : (φ ((sl2StdRep K m).E x)).val = 0 := by
-          have hneg : (φ ((sl2StdRep K m).E x)).val = -(ρ.E u.val) :=
-            eq_neg_of_add_eq_zero_left hEv0
-          exact (Submodule.mem_bot K).mp (hcompl.disjoint.le_bot
-            ⟨(φ _).property, hneg ▸ U.neg_mem (hU_sub.map_E u.val u.property)⟩)
-        have hU0 : ρ.E u.val = 0 := by
-          rw [hW0, zero_add] at hEv0
-          exact hEv0
-        have hx0 : x = 0 := hS_inj k hk x hx
-          (φ.injective (Subtype.ext (hW0.trans (congrArg Subtype.val (map_zero φ)).symm)))
-        have hu0 : u = 0 := hU_inj k hk u hu (Subtype.ext hU0)
-        rw [hx0, hu0, map_zero]
-        simp
-      · intro k hk v hv
-        rcases hwt_split (k + 2) v hv with ⟨x, u, rfl, hx, hu⟩
-        obtain ⟨x', hx', hEx'⟩ := hS_surj k hk x hx
-        obtain ⟨u', hu', hEu'⟩ := hU_surj k hk u hu
-        refine ⟨(φ x').val + u'.val, hwt_join k x' u' hx' hu', ?_⟩
-        rw [map_add, ← hE x', hEx']
-        congr 1
-        exact congrArg Subtype.val hEu'
+      exact Sl2HasLefschetz.of_isCompl hW_sub hU_sub hcompl
+        ((sl2StdRep_lefschetz K m).of_equiv φ
+          (fun x => Subtype.ext (hE x)) (fun x => Subtype.ext (hH x)))
+        (ih (Module.finrank K U) hU_lt (sl2Restrict ρ hU_sub) rfl)
 
 /-- **Complete `sl_2(K)` representation theory over every `[Field K] [CharZero K]`:** Weyl's
 complete reducibility, integer weight-space decomposition, Hard Lefschetz symmetry and
@@ -1008,58 +695,59 @@ theorem sl2Rep_weyl_lefschetz_and_classification {V : Type v}
         (∀ x, φ ((sl2StdRep K (Module.finrank K V - 1)).E x) = ρ.E (φ x)) ∧
         (∀ x, φ ((sl2StdRep K (Module.finrank K V - 1)).F x) = ρ.F (φ x)) ∧
         ∀ x, φ ((sl2StdRep K (Module.finrank K V - 1)).H x) = ρ.H (φ x)) := by
-  obtain ⟨htop, hlef, hinj, hsurj⟩ :=
-    sl2Rep_weight_and_lefschetz (Module.finrank K V) ρ rfl
-  refine ⟨sl2_weyl_complete_reducibility ρ, htop, ?_, ?_, ?_, ?_⟩
+  have hL := sl2Rep_weight_and_lefschetz (Module.finrank K V) ρ rfl
+  refine ⟨sl2_weyl_complete_reducibility ρ, hL.iSup_weightSpace_eq_top, ?_, ?_, ?_, ?_⟩
   · -- Hard Lefschetz bijectivity and weight-space dimension symmetry.
     intro w
-    rcases hlef w with ⟨hmap, hinj_w, hsurj_w⟩
+    have hmap : ∀ v ∈ ρ.weightSpace (-(w : ℤ)), (ρ.E ^ w) v ∈ ρ.weightSpace (w : ℤ) :=
+      fun v hv => by
+        rw [Sl2Rep.mem_weightSpace_iff] at hv ⊢
+        rw [sl2_H_pow_E ρ hv w]
+        congr 1
+        push_cast
+        ring
+    have hinj_w := hL.pow_E_inj w (-(w : ℤ)) (by omega)
+    have hsurj_w : ∀ u ∈ ρ.weightSpace (w : ℤ),
+        ∃ v ∈ ρ.weightSpace (-(w : ℤ)), (ρ.E ^ w) v = u := by
+      simpa [show (-(w : ℤ)) + 2 * (w : ℤ) = (w : ℤ) by omega] using
+        hL.pow_E_surj w (-(w : ℤ)) le_rfl
     refine ⟨hmap, hinj_w, hsurj_w, ?_⟩
     let f : ρ.weightSpace (-(w : ℤ)) →ₗ[K] ρ.weightSpace (w : ℤ) :=
       { toFun := fun v => ⟨(ρ.E ^ w) v.val, hmap v.val v.property⟩
         map_add' := fun a b => Subtype.ext (map_add _ a.val b.val)
         map_smul' := fun c a => Subtype.ext (map_smul _ c a.val) }
-    have hbij : Function.Bijective f := by
-      refine ⟨fun a b h => Subtype.ext ?_, fun u => ?_⟩
-      · have h0 : (ρ.E ^ w) (a.val - b.val) = 0 := by
+    have hbij : Function.Bijective f :=
+      ⟨fun a b h => Subtype.ext (sub_eq_zero.mp (hinj_w _ (sub_mem a.property b.property) (by
           rw [map_sub]
-          exact sub_eq_zero.mpr (congrArg Subtype.val h)
-        exact sub_eq_zero.mp (hinj_w _ (sub_mem a.property b.property) h0)
-      · obtain ⟨v, hv, hEv⟩ := hsurj_w u.val u.property
-        exact ⟨⟨v, hv⟩, Subtype.ext hEv⟩
+          exact sub_eq_zero.mpr (congrArg Subtype.val h)))),
+       fun u => by
+        obtain ⟨v, hv, hEv⟩ := hsurj_w u.val u.property
+        exact ⟨⟨v, hv⟩, Subtype.ext hEv⟩⟩
     exact (LinearEquiv.ofBijective f hbij).finrank_eq
   · -- Unimodality (increasing leg): `E : V_k → V_{k + 2}` is injective for `k ≤ -1`.
     intro k hk
-    refine ⟨hinj k hk, ?_⟩
-    let f : ρ.weightSpace k →ₗ[K] ρ.weightSpace (k + 2) :=
-      { toFun := fun v => ⟨ρ.E v.val, ρ.E_mem_weightSpace v.property⟩
-        map_add' := fun a b => Subtype.ext (map_add _ a.val b.val)
-        map_smul' := fun c a => Subtype.ext (map_smul _ c a.val) }
-    have hf_inj : Function.Injective f := fun a b h => Subtype.ext (by
-      have h0 : ρ.E (a.val - b.val) = 0 := by
+    have hinj : ∀ v ∈ ρ.weightSpace k, ρ.E v = 0 → v = 0 := by
+      simpa [pow_one] using hL.pow_E_inj 1 k (by omega)
+    refine ⟨hinj, LinearMap.finrank_le_finrank_of_injective (f := ρ.weightShiftE k) fun a b h =>
+      Subtype.ext (sub_eq_zero.mp (hinj _ (sub_mem a.property b.property) (by
         rw [map_sub]
-        exact sub_eq_zero.mpr (congrArg Subtype.val h)
-      exact sub_eq_zero.mp (hinj k hk _ (sub_mem a.property b.property) h0))
-    exact LinearMap.finrank_le_finrank_of_injective hf_inj
+        exact sub_eq_zero.mpr (congrArg Subtype.val h))))⟩
   · -- Unimodality (decreasing leg): `E : V_k → V_{k + 2}` is surjective for `-1 ≤ k`.
     intro k hk
-    refine ⟨hsurj k hk, ?_⟩
-    let f : ρ.weightSpace k →ₗ[K] ρ.weightSpace (k + 2) :=
-      { toFun := fun v => ⟨ρ.E v.val, ρ.E_mem_weightSpace v.property⟩
-        map_add' := fun a b => Subtype.ext (map_add _ a.val b.val)
-        map_smul' := fun c a => Subtype.ext (map_smul _ c a.val) }
-    have hf_surj : Function.Surjective f := fun u => by
-      obtain ⟨v, hv, hEv⟩ := hsurj k hk u.val u.property
+    have hsurj : ∀ u ∈ ρ.weightSpace (k + 2), ∃ v ∈ ρ.weightSpace k, ρ.E v = u := by
+      simpa [pow_one] using hL.pow_E_surj 1 k (by omega)
+    refine ⟨hsurj, ?_⟩
+    have hf_surj : Function.Surjective (ρ.weightShiftE k) := fun u => by
+      obtain ⟨v, hv, hEv⟩ := hsurj u.val u.property
       exact ⟨⟨v, hv⟩, Subtype.ext hEv⟩
-    have hrn := LinearMap.finrank_range_add_finrank_ker f
+    have hrn := LinearMap.finrank_range_add_finrank_ker (ρ.weightShiftE k)
     rw [LinearMap.range_eq_top.mpr hf_surj, finrank_top] at hrn
     omega
   · -- Classification of nontrivial irreducible representations.
     rintro ⟨hdim_pos, hirred⟩
     have hnt : Nontrivial V := Module.nontrivial_of_finrank_pos hdim_pos
     obtain ⟨m, W, φ, hW_sub, hE, hF, hH⟩ := sl2_exists_highest_weight_subrep ρ hnt
-    have hW_ne : W ≠ ⊥ := by
-      intro hbot
+    have hW_ne : W ≠ ⊥ := fun hbot => by
       have hdim : Module.finrank K W = 0 := by rw [hbot, finrank_bot]
       have hdim' : Module.finrank K W = m + 1 := by
         rw [← φ.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
@@ -1070,12 +758,7 @@ theorem sl2Rep_weyl_lefschetz_and_classification {V : Type v}
         Fintype.card_fin]
     have hm_eq : Module.finrank K V - 1 = m := by omega
     rw [hm_eq]
-    let eTop : W ≃ₗ[K] V :=
-      (LinearEquiv.ofEq W ⊤ hW_top).trans Submodule.topEquiv
-    refine ⟨φ.trans eTop, fun x => ?_, fun x => ?_, fun x => ?_⟩
-    · exact hE x
-    · exact hF x
-    · exact hH x
+    exact ⟨φ.trans ((LinearEquiv.ofEq W ⊤ hW_top).trans Submodule.topEquiv), hE, hF, hH⟩
 
 end Weyl
 
