@@ -500,6 +500,59 @@ example :
       rw [advantage_scOfRCReal_extractUnchosen_eq_one]
       norm_num)
 
+/-- External `module` usability checks (without `import all`) for exposed OT combiner views,
+extractors, `unleakOTSim`, `receiverUnchosenAt`, and `evalWith_unleakOTProtocol`. -/
+example :
+    (∃ res ∈ ((unleakOTProtocol Unit () 1 (ZMod 7)).evalWith
+        (otBehaviorWorld 1 (ZMod 7) (fun _ => .ideal))
+        (Fin.cases (fun _ bit => if bit then (5 : ZMod 7) else 2) (fun _ _ => true))).support,
+      res.2 1 0 = 5) ∧
+    (let x : (i : Fin 2) → (batchOTSpec 1 (ZMod 7)).Query () i :=
+      fun
+      | ⟨0, _⟩ => fun _ _ => 0
+      | ⟨1, _⟩ => fun _ => true
+    let y : (i : Fin 2) → (batchOTSpec 1 (ZMod 7)).Answer () i :=
+      fun
+      | ⟨0, _⟩ => ()
+      | ⟨1, _⟩ => fun _ => 5
+    ∃ v ∈ (ProbComp.eval (unleakOTSim Unit () 1 (ZMod 7) {1}
+        (Finset.restrict {1} x) (Finset.restrict {1} y))).support,
+      (v ⟨1, by decide⟩).coins = ()) ∧
+    receiverUnchosenAt (fun _ => false)
+      (fun _ => 0, some fun _ b => if b then 1 else 0)
+      (fun _ => 0, some fun _ _ => 0)
+      (fun _ => 0, none)
+      (fun _ _ _ => 1) = some 0 ∧
+    (let v : (i : Fin 2) → PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
+        (Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2)) (fun _ => Unit)
+          (singleOTSchedule Unit () 1 (ZMod 2)))
+        (Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
+          (singleOTSchedule Unit () 1 (ZMod 2))) i :=
+      fun
+      | ⟨0, _⟩ =>
+        { input := fun _ _ => 0
+          coins := ((), fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm)
+              (fun _ _ => (0 : ZMod 2)), ())
+          received := (fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer false)
+              hs.symm) none,
+            fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer true)
+              hs.symm) none, ()) }
+      | ⟨1, _⟩ =>
+        { input := fun _ => false
+          coins := ((), fun _ hs => cast (congrArg (senderOTCoins 1 (ZMod 2)) hs.symm) (), ())
+          received :=
+            (fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer false) hs.symm)
+              (fun _ => 0, some fun _ _ => 1),
+            fun _ hs => cast (congrArg ((leakyBatchOTSpec Bool 1 (ZMod 2)).Answer true) hs.symm)
+              (fun _ => 0, some fun _ _ => 0), ()) }
+    senderBatchExtractUnchosen (Finset.restrict {1} v) = some 1) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [evalWith_unleakOTProtocol, PMF.support_pure]
+    exact ⟨_, rfl, rfl⟩
+  · simp [unleakOTSim]
+  · rfl
+  · rfl
+
 /-! ### 2. `daBit`/`edaBit`: distinct-input `B2A` privacy, `< 1` regime, and wrap boundary -/
 
 /-- External `module` usability check for `inputIndistinguishableWithin_b2aProtocol`: two distinct
