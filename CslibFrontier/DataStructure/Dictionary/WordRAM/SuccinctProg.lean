@@ -699,25 +699,24 @@ theorem fits_const_of_dictEnv {U V w₀ n_max h_space w base c : ℕ}
 
 theorem fits_of_le_globalMetaLen {U V w₀ n_max h_space w base x : ℕ}
     (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hb_pos : 0 < bucketBits n_max)
-    (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
     (hx : x ≤ globalMetaLen n_max) : Fits w x := by
+  obtain ⟨hw, hnU, hU, -⟩ := dictEnvGen_mk_bounds h
   rcases h.env with ⟨rfl, _⟩
   exact (max_n_one_lt_two_pow_w hw hnU hU).of_le
     ((hx.trans (globalMetaLen_le_of_bucketBits_pos hb_pos)).trans (le_max_left _ _))
 
 theorem fits_of_le_max_n_one {U V w₀ n_max h_space w base x : ℕ}
     (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
-    (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
     (hx : x ≤ max n_max 1) : Fits w x := by
+  obtain ⟨hw, hnU, hU, -⟩ := dictEnvGen_mk_bounds h
   rcases h.env with ⟨rfl, _⟩
   exact (max_n_one_lt_two_pow_w hw hnU hU).of_le hx
 
 set_option hygiene false in
 /-- Closes a routine side goal left by `realizeDict`/`realizeDictWith` over `GlobalMeta`: the entry
 envelope or an index bound from the context (possibly under the branch condition), or a `Fits`
-goal for a small constant, a `GlobalMeta` index or a value at most `n_max`. It uses the names
-`hw`, `hnU` and `hU` that `realizeDict` binds, and matches hypotheses only up to reducible
-unfolding, so that it never evaluates the programs inside `clientResult`. -/
+goal for a small constant, a `GlobalMeta` index or a value at most `n_max`. It matches hypotheses
+only up to reducible unfolding, so that it never evaluates the programs inside `clientResult`. -/
 scoped macro "dictSide" : tactic =>
   `(tactic| first
     | with_reducible assumption
@@ -726,10 +725,10 @@ scoped macro "dictSide" : tactic =>
     | with_reducible exact fits_const_of_dictEnv (c := 2) ‹_› (by decide)
     | with_reducible exact fits_const_of_dictEnv (c := 3) ‹_› (by decide)
     | with_reducible exact fits_const_of_dictEnv (c := 4) ‹_› (by decide)
-    | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ‹_›)
-    | with_reducible exact fits_of_le_max_n_one ‹_› hw hnU hU (le_trans ‹_› (Nat.le_max_left _ 1))
+    | with_reducible exact fits_of_le_globalMetaLen ‹_› ‹_› (Nat.le_of_lt ‹_›)
+    | with_reducible exact fits_of_le_max_n_one ‹_› (le_trans ‹_› (Nat.le_max_left _ 1))
     | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
-    | (refine fits_of_le_globalMetaLen ‹_› ‹_› hw hnU hU (Nat.le_of_lt ?_)
+    | (refine fits_of_le_globalMetaLen ‹_› ‹_› (Nat.le_of_lt ?_)
        apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
     | exact fits_const_of_dictEnv ‹_› (by omega))
 
@@ -814,7 +813,6 @@ theorem clientResult_resolveIndexedSlotProg {U V w n_max h_space : ℕ}
       rfl
 
 private theorem resolveIndexedSlot_slab_fit {U V w₀ n_max h_space w : ℕ}
-    (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
     (hb_pos : 0 < bucketBits n_max) (d : (ℕ × ℕ) × ℕ) (s : Memory.State)
     (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) d.1.1)
     (hinv : SlotStoreInv n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem))
@@ -840,7 +838,7 @@ private theorem resolveIndexedSlot_slab_fit {U V w₀ n_max h_space w : ℕ}
       d.1.2 (d.2 / slabSize n_max) < gmAt d.1.1 U V w₀ n_max h_space s.mem 0 :=
     hslab.nslabs_eq ▸ hslab.ptr_lt d.1.2 hb _ hs_q
   have htot := hinv.multi_total_le hb_pos
-  exact fits_of_le_max_n_one henv hw hnU hU (by stride_omega [slabSize_pos n_max])
+  exact fits_of_le_max_n_one henv (by stride_omega [slabSize_pos n_max])
 
 private theorem resolveIndexedSlot_tailIdx_lt {U V w₀ n_max h_space : ℕ}
     (hb_pos : 0 < bucketBits n_max)
@@ -910,10 +908,10 @@ theorem realizes_resolveIndexedSlotGen :
   · rw [clientResult_readGMProg _ hq]
     have hbc := bCount_le_n_max hinv b
     simp only [bCount, ‹¬bucketBits n_max = 0›, ↓reduceIte, hb, gmQIdx] at hbc
-    exact fits_of_le_max_n_one hdict hw hnU hU (by omega)
+    exact fits_of_le_max_n_one hdict (by omega)
   · exact Nat.ne_of_gt (slabSize_pos n_max)
   · exact Nat.le_sub_one_of_lt (Nat.mod_lt j (slabSize_pos n_max))
-  · exact resolveIndexedSlot_slab_fit hw hnU hU hb_pos ((base, b), j) s hdict hinv hb hj_cap hc
+  · exact resolveIndexedSlot_slab_fit hb_pos ((base, b), j) s hdict hinv hb hj_cap hc
   · omega
   · exact resolveIndexedSlot_tail_le hb_pos ((base, b), j) s hinv hb hj_bc hc
 

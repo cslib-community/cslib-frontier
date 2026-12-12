@@ -281,7 +281,7 @@ theorem realizes_ovfStepGen :
     exact (slotOf_lt_and_injective h.2.2.2.1).1 d1.1.2 h.2.1 d2.1.1.1.1 h.2.2.1
   · have hbc := bCount_le_n_max h.2.2.2.1 d1.1.2
     have := h.2.2.1
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
+    exact fits_of_le_max_n_one h.1 (by omega)
   · exact fits_const_of_dictEnv h.1 (by decide)
 
 /-- Loop context `d.1.1` in an overflow-loop input `((ctx, acc), fuel)`. -/
