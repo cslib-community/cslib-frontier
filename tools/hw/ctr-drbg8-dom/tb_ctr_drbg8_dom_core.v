@@ -57,6 +57,18 @@ module tb;
   reg watch_keys = 0;
   reg [7:0] m;
 
+  // the S-box's PRD is held during each evaluation: unchanged after every cycle in which an
+  // evaluation runs and does not end (a cycle with sbox_use and no sbox_req)
+  reg [27:0] prd_prev; reg prd_hold = 1'b0; integer n_eval = 0;
+  always @(posedge clk) begin
+    if (prd_hold && dut.prd_q !== prd_prev) begin
+      $display("PRD FAIL: changed during an evaluation"); errors = errors + 1;
+    end
+    if (dut.sbox_use && dut.sbox_req) n_eval = n_eval + 1;
+    prd_hold <= dut.sbox_use && !dut.sbox_req;
+    prd_prev <= dut.prd_q;
+  end
+
   always @(posedge clk) if (watch_keys && dut.adv && dut.kupd && dut.call == 0) begin
     word = {word[23:0], (dut.u_sa.kt ^ dut.u_sb.kt)
             ^ (dut.odd ? (dut.u_sa.kr[16] ^ dut.u_sb.kr[16]) : (dut.u_sa.kr[0] ^ dut.u_sb.kr[0]))};
@@ -127,6 +139,7 @@ module tb;
     seed = 8'h80; run(2'd2); $display("reseed: %0d cycles", cycles);
     run(2'd1); if (block !== GEN3) begin $display("GEN3 FAIL %h", block); errors = errors + 1; end
     else $display("GEN3 ok %h (generate: %0d cycles)", block, cycles);
+    $display("PRD held in %0d evaluations", n_eval);
     if (errors == 0) $display("ALL TESTS PASSED");
     else $display("%0d ERRORS", errors);
     $finish;

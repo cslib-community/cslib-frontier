@@ -26,10 +26,14 @@
 //    gate each share with out_valid, then one XOR (`ctr_drbg8_dom_unmask`), so update blocks (new
 //    Key and V) never reach the recombination.
 //  * Randomness: `ctr_drbg8_dom_core` takes 8 fresh bits per cycle on rnd_i (ideal randomness).
-//    Its consumers never overlap: the S-box (the byte is given to all four stage fields of its
-//    28-bit PRD input; each stage registers its field only in its own cycle, so an evaluation
-//    consumes 28 bits), the Key refresh (load frame), the increment (rnd_i[0] for the DOM AND,
-//    rnd_i[1] for the refresh). `ctr_drbg8_dom` drives rnd_i from the stream cipher Kreyvium
+//    In the load frame they go to the Key refresh (the byte) and the increment (rnd_i[0] for the
+//    DOM AND, rnd_i[1] for the V refresh); in every other cycle all 8 go into a 28-bit fill
+//    register. The S-box's 28-bit PRD input is a register `prd_q`, loaded from the fill only while
+//    the S-box is idle or in the last cycle of an evaluation, so it is held for the whole
+//    evaluation (as OpenTitan's `prd_sub_bytes_q`, loaded with `state_we`). Between two loads used
+//    by evaluations the fill takes at least 5 x 8 = 40 new bits, so every evaluation's 28 bits are
+//    fresh, and no bit of rnd_i reaches two consumers. `ctr_drbg8_dom` drives rnd_i from the
+//    stream cipher Kreyvium
 //    (`ctr_drbg8_dom_kreyvium`, 8 key-stream bits per cycle), rekeyed from a 2-share key and IV
 //    at every instantiate and reseed; its security as a mask generator is an assumption.
 // Throughput: an AES call is 1,872 cycles (load 32, increment 256, 14 round frames 448, S-box
@@ -163,6 +167,18 @@ module ctr_drbg8_dom_core (
   wire adv = !inc_act && (!sbox_use || sbox_req);
   wire inc_rot = inc_act && inc_ph;
 
+  // the S-box's PRD: 28 bits held during each evaluation, refilled from rnd_i outside the load
+  // frame (whose randomness goes to the Key refresh and the increment)
+  logic [27:0] prd_fill, prd_q;
+  always_ff @(posedge clk_i) begin
+    if (rst_i) begin
+      prd_fill <= 28'd0; prd_q <= 28'd0;
+    end else begin
+      if (!load) prd_fill <= {prd_fill[19:0], rnd_i};
+      if (!sbox_use || sbox_req) prd_q <= prd_fill;
+    end
+  end
+
   logic [7:0] sbox_in_a, sbox_in_b, sbox_out_a, sbox_out_b;
   aes_sbox_dom u_sbox (
     .clk_i     (clk_i),
@@ -173,7 +189,7 @@ module ctr_drbg8_dom_core (
     .op_i      (aes_pkg::CIPH_FWD),
     .data_i    (sbox_in_a),
     .mask_i    (sbox_in_b),
-    .prd_i     ({rnd_i, rnd_i, rnd_i[3:0], rnd_i}),
+    .prd_i     (prd_q),
     .data_o    (sbox_out_a),
     .mask_o    (sbox_out_b),
     .prd_o     ()

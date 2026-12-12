@@ -31,8 +31,20 @@ The schedule is that of `ctr_drbg8.sv`, with these changes:
 - the output shares are gated by `out_valid` in their own registers before they are XORed.
 
 Throughput: an AES call is 1,872 cycles, a generate request 7,520 and a reseed 5,648 (the
-unmasked core: 512 and 2,080). Randomness consumed per AES call: 276 S-box evaluations of 28 bits,
-256 bits of Key refresh and 256 bits for the increment, 8,240 bits; at most 8 bits per cycle.
+unmasked core: 512 and 2,080).
+
+Randomness, per cycle (8 bits on `rnd_i`, each bit to one consumer):
+- load frame (288 cycles per AES call): the byte re-shares a Key byte (32 cycles, 256 bits), and
+  during the increment `rnd_i[0]` is the DOM AND's fresh bit and `rnd_i[1]` re-shares the sum bit
+  (128 bits each);
+- every other cycle: all 8 bits shift into a 28-bit fill register. The S-box's PRD input is a
+  second 28-bit register, loaded from the fill only while the S-box is idle or in the last cycle
+  of an evaluation, and held for the whole five-cycle evaluation, as OpenTitan's core holds
+  `prd_sub_bytes_q`. Between two loads that evaluations use, the fill takes at least 40 new bits,
+  so each evaluation's 28 PRD bits are fresh and are not used by anything else.
+
+Per AES call, 276 evaluations use 7,728 PRD bits (of 12,672 drawn into the fill), and the Key
+refresh and the increment use 512 bits.
 
 Mask generator: every instantiate and reseed command first rekeys Kreyvium. The core requests 32
 bytes on `ent_a_i` / `ent_b_i` (`ent_req_o` / `ent_ack_i`, one byte per handshake), each as two
@@ -53,9 +65,11 @@ does not match the reference implementation's published test vector, which this 
   pseudorandom generator is an assumption. Its key and IV must be full entropy. Kreyvium runs
   unmasked: its key and state are not shares (the key and IV arrive as shares and are combined
   when loaded).
-- First-order security of the gadgets: OpenTitan reports its DOM S-box verified with Coco-Alma
-  (header of `aes_sbox_dom.sv`); with one S-box, every evaluation takes fresh randomness (no reuse
-  of randomness from neighbouring S-boxes). The composition, the transitions in the registers and
+- First-order security of the gadgets: OpenTitan reports its DOM S-box verified with Coco-Alma in
+  transient mode (header of `aes_sbox_dom.sv`), under OpenTitan's schedule: inputs and the 28 PRD
+  bits held for the whole evaluation. This core keeps both (the stall, and the held PRD register
+  above). With one S-box, every evaluation takes fresh randomness (no reuse of randomness from
+  neighbouring S-boxes). The composition, the transitions in the registers and
   the glitch behaviour of the synthesized netlist are for the masking track's netlist proofs.
 - Not implemented, as in `../ctr-drbg8/`: the derivation function, additional input, prediction
   resistance and the reseed counter.
@@ -80,6 +94,8 @@ sharings of Key, V, the provided data and the Kreyvium key and IV.
    plaintext minus one; `gen_expected.py` also checks them against the reference model;
 3. AES-256(K, V + 1) for V with carries over 1, 4 and 8 bytes, the 2^128 wrap and four random V;
 4. CTR_DRBG: instantiate, two generates, a reseed and a generate against `ref_ctr_drbg.py`.
+5. throughout, the S-box's PRD register does not change within an evaluation (56,856
+   evaluations).
 
 `tb_ctr_drbg8_dom.v` (the core with Kreyvium):
 1. Kreyvium known answers: for the reference implementation's test vector (its 46 published bits)
