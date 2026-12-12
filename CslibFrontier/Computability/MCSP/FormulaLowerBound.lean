@@ -272,8 +272,8 @@ theorem formulaSize_slice_lower_bound
       (Nat.one_le_pow _ 2 (by decide)) ⟨2 * k, hm⟩ hshrink 4
       (fun _ hfree hfixed hhash f => by
         simpa only [hPow3] using expect_formulaSize_comp_hashFill_le hhash
-          (decodeRestrictionWord ⟨2 * k, hm⟩) hP hn (by rw [hPow3]; norm_cast)
-          (by simpa only [hPow2] using hfree) hfixed f)
+          (decodeRestrictionWord ⟨2 * k, hm⟩) (lt_of_lt_of_le (by decide) hP) hn
+          (by rw [hPow3]; norm_cast) (by simpa only [hPow2] using hfree) hfixed f)
       r hcutoff
 
 /-- A cubic cutoff that admits zero completions of up to `m` polynomial restriction rounds
