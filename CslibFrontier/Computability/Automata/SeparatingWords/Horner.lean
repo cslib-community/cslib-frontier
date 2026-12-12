@@ -544,7 +544,8 @@ theorem hornerDist_le_two_mul {s t : List Bool} (hlen : s.length = t.length) (hn
 theorem two_le_hornerDist {s t : List Bool} (hne : s ≠ t) :
     2 ≤ hornerDist s t := by
   rcases hornerDist_mem_of_nonempty (hornerDist_nonempty_of_ne hne) with
-    ⟨m, hm, b, rfl, _, hsep⟩
+    ⟨m, _, _, hm_eq, _, hsep⟩
+  rw [← hm_eq]
   exact_mod_cast (two_le_card_of_existsSeparates hsep).trans_eq (Fintype.card_fin _)
 
 theorem hornerDist_spec {s t : List Bool} (hne : s ≠ t) :
@@ -555,10 +556,11 @@ theorem hornerDist_spec {s t : List Bool} (hne : s ≠ t) :
 
 theorem hornerDist_lt_top {s t : List Bool} (hne : s ≠ t) : hornerDist s t < ⊤ := by
   obtain ⟨m, _, _, hm, _, _⟩ := hornerDist_spec hne
-  exact hm ▸ ENat.natCast_lt_top m
+  rw [hm]
+  exact ENat.natCast_lt_top m
 
 theorem hornerDist_eq_top_iff {s t : List Bool} : hornerDist s t = ⊤ ↔ s = t := by
-  refine ⟨fun htop ↦ ?_, fun h ↦ h ▸ hornerDist_self s⟩
+  refine ⟨fun htop ↦ ?_, fun h ↦ by rw [h, hornerDist_self]⟩
   by_contra hne
   exact (hornerDist_lt_top hne).ne htop
 
@@ -615,7 +617,9 @@ theorem hornerDist_le_hornerSepDist {s t : List Bool} (hlen : s.length = t.lengt
     (le_csSup (hornerSepDist_set_bddAbove s.length) ⟨s, t, rfl, hlen.symm, hne, hm⟩)
 
 theorem hornerSepDist_le_two_mul (n : ℕ) : hornerSepDist n ≤ 2 * n :=
-  hornerSepDist_le fun _ _ hs ht hne ↦ hs ▸ hornerDist_le_two_mul (hs.trans ht.symm) hne
+  hornerSepDist_le fun _ _ hs ht hne ↦ by
+    rw [← hs]
+    exact hornerDist_le_two_mul (hs.trans ht.symm) hne
 
 theorem two_le_hornerSepDist {n : ℕ} (hn : 1 ≤ n) : 2 ≤ hornerSepDist n := by
   obtain ⟨m, s, t, hs, ht, hne, hm⟩ := hornerSepDist_set_nonempty hn
@@ -699,11 +703,12 @@ theorem forallSepDist_spec {α : Type*} {x y : List α} (hne : x ≠ y) :
 theorem forallSepDist_lt_top {α : Type*} {x y : List α} (hne : x ≠ y) :
     forallSepDist x y < ⊤ := by
   obtain ⟨m, _, hm, _⟩ := forallSepDist_spec hne
-  exact hm ▸ ENat.natCast_lt_top m
+  rw [hm]
+  exact ENat.natCast_lt_top m
 
 theorem forallSepDist_eq_top_iff {α : Type*} {x y : List α} :
     forallSepDist x y = ⊤ ↔ x = y := by
-  refine ⟨fun htop ↦ ?_, fun h ↦ h ▸ forallSepDist_self x⟩
+  refine ⟨fun htop ↦ ?_, fun h ↦ by rw [h, forallSepDist_self]⟩
   by_contra hne
   exact (forallSepDist_lt_top hne).ne htop
 
@@ -732,8 +737,9 @@ theorem forallSepDist_le_hornerSepDist {α : Type*} {x y : List α}
 
 theorem maxForallSepDist_le_hornerSepDist (α : Type*) (n : ℕ) :
     maxForallSepDist α n ≤ hornerSepDist n :=
-  maxForallSepDist_le fun _ _ hx hy hne ↦
-    hx ▸ forallSepDist_le_hornerSepDist (hx.trans hy.symm) hne
+  maxForallSepDist_le fun _ _ hx hy hne ↦ by
+    rw [← hx]
+    exact forallSepDist_le_hornerSepDist (hx.trans hy.symm) hne
 
 private theorem sepDist_set_bddAbove (β : Type*) (n : ℕ) :
     BddAbove {m : ℕ | ∃ x y : List β,
@@ -742,7 +748,7 @@ private theorem sepDist_set_bddAbove (β : Type*) (n : ℕ) :
   rintro m ⟨x, y, hx, hy, hne, hm⟩
   have hle : forallSepDist x y ≤ (2 * n : ℕ) :=
     (forallSepDist_le_hornerSepDist (hx.trans hy.symm) hne).trans
-      (ENat.natCast_le_natCast.mpr (hx ▸ hornerSepDist_le_two_mul n))
+      (ENat.natCast_le_natCast.mpr (by rw [hx]; exact hornerSepDist_le_two_mul n))
   rw [hm] at hle
   exact ENat.natCast_le_natCast.mp hle
 
