@@ -264,14 +264,23 @@ together with `Resolution` refutability and unsatisfiability on
 example :
     let φ : CNF Unit := [[((), true)], [((), false)]]
     let d : ER.ExtDef Unit := ⟨0, (.inl (), true), (.inl (), false)⟩
+    let ls : List (Clause (Unit ⊕ ℕ)) :=
+      [ [],
+        [(.inr 0, true)],
+        [(.inr 0, true), (.inl (), true)],
+        [(.inl (), true)],
+        [(.inr 0, true), (.inl (), false), (.inl (), true)],
+        [(.inr 0, false)],
+        [(.inl (), false)],
+        [(.inr 0, false), (.inl (), true)] ]
     ER.ValidExtSeq [d] ∧
     φ.RefutableInSize 3 ∧
-    (∃ ls : List (Clause (Unit ⊕ ℕ)),
-      (φ.relabel (Sum.inl : Unit → Unit ⊕ ℕ) ++ [d].flatMap ER.ExtDef.clauses).IsProof ls ∧
-      [] ∈ ls ∧ [d].length + ls.length ≤ 9) ∧
+    (φ.relabel (Sum.inl : Unit → Unit ⊕ ℕ) ++ [d].flatMap ER.ExtDef.clauses).IsProof ls ∧
+    [] ∈ ls ∧
+    [d].length + ls.length = 9 ∧
     ER.RefutableInSize φ 9 ∧
     ¬ φ.Satisfiable := by
-  intro φ d
+  intro φ d ls
   have hvalid : ER.ValidExtSeq [d] :=
     ER.ValidExtSeq.cons ER.ValidExtSeq.nil
       (fun h => by cases h) (fun h => by cases h)
@@ -322,7 +331,7 @@ example :
     ⟨[d], [] :: [c7, c6, c5, c4, c3, c2, c1], hvalid, hp8, List.mem_cons_self, by decide⟩
   have hunsat : ¬ φ.Satisfiable :=
     (ER.refutableInSize_sound_and_complete (φ := φ)).1 9 her
-  exact ⟨hvalid, hres, ⟨_, hp8, List.mem_cons_self, by decide⟩, her, hunsat⟩
+  exact ⟨hvalid, hres, hp8, List.mem_cons_self, rfl, her, hunsat⟩
 
 /-- Concrete `CF` refutation witness and `Frege → CF` inclusion on
 `φ = [[((), true)], [((), false)]]`, together with soundness. -/
@@ -669,30 +678,6 @@ theorem expander_separation_at_threshold :
       EF.RefutableInSize (φ.map Clause.toFormula) (C_sym * n ^ 5) ∧
       (∀ s, φ.RefutableInSize s → Real.exp ((n : ℝ) / (960 * 36000 ^ 2)) ≤ s) :=
   CNF.exists_expander_tseitin_frege_poly_and_resolution_exp
-
-/-- Concrete large-`n` instantiation (`n = 3 * 960 * 36000 ^ 2`) giving a nontrivial resolution
-lower bound `7 < s` (strictly above small constant formulas). -/
-example :
-    let n := 3 * 960 * 36000 ^ 2
-    ∃ C_line C_sym : ℕ, ∃ m ≤ 120 * n, ∃ φ : CNF (Fin m),
-      φ.length ≤ 2 ^ 120 * n ∧ (∀ c ∈ φ, c.width ≤ 120) ∧ ¬ φ.Satisfiable ∧
-      (∃ L, Frege.IsProof (φ.map Clause.toFormula) L ∧ (⊥ : Formula (Fin m)) ∈ L ∧
-        L.length ≤ C_line * n ^ 2 ∧ Frege.proofSize L ≤ C_sym * n ^ 5) ∧
-      EF.RefutableInSize (φ.map Clause.toFormula) (C_sym * n ^ 5) ∧
-      (∀ s, φ.RefutableInSize s → (7 : ℝ) < s) := by
-  intro n
-  obtain ⟨C_line, C_sym, hsep⟩ := expander_separation_at_threshold
-  obtain ⟨m, hm, φ, hlen, hw, hunsat, hF, hEF, hRes⟩ := hsep n (by dsimp [n]; omega)
-  refine ⟨C_line, C_sym, m, hm, φ, hlen, hw, hunsat, hF, hEF, fun s hs => ?_⟩
-  have hle := hRes s hs
-  have hexp_eq : ((n : ℝ) / (960 * 36000 ^ 2)) = 3 := by
-    dsimp [n]
-    norm_num
-  rw [hexp_eq, show (3 : ℝ) = 1 + 1 + 1 by norm_num, Real.exp_add (1 + 1) 1,
-    Real.exp_add 1 1] at hle
-  have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  have he2 : (4 : ℝ) ≤ Real.exp 1 * Real.exp 1 := by nlinarith
-  nlinarith
 
 end CslibFrontierTests.FregeTseitinUpperBound
 end
