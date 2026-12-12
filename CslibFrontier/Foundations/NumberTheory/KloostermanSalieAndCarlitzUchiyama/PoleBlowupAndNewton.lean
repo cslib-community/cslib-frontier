@@ -32,6 +32,8 @@ extension bounds into sharp Weil eigenvalue bounds:
   `[IsAlgClosed K]`.
 * `Cslib.NumberTheory.power_sums_eq_of_recurrence`: extracts `S_seq m = -∑ i, α i ^ m` from the
   Carlitz–Newton recurrence.
+* `Cslib.NumberTheory.exists_frobenius_roots_of_finite_L_poly`: factors a terminating degree-`D`
+  Carlitz `L`-polynomial and recovers its reciprocal root power sums.
 * `Cslib.NumberTheory.power_sum_top_isolation`: isolates the dependence of the `d`-th root power
   sum on the `(n - d)`-th polynomial coefficient.
 * `Cslib.NumberTheory.multiset_prod_roots_sum_and_inv_sum`: Vieta formulas for the sum and
@@ -512,6 +514,56 @@ theorem power_sums_eq_of_recurrence {D : ℕ} (M_seq S_seq : ℕ → ℂ) (α : 
       rw [ih m hmlt hm1, neg_mul]
     rw [htail_eq] at h1
     linear_combination -h1 + h2
+
+/-- Given `(M_seq, S_seq)` satisfying the Carlitz–Newton recurrence with `M_seq 0 = 1` and
+`M_seq n = 0` for all `n > D` (`1 ≤ D`), factors the degree-`D` `L`-polynomial
+`X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)` into linear factors
+`∏ i : Fin D, (X - C (α i))` and recovers `S_seq m = -∑ i : Fin D, (α i) ^ m` for every
+`m ≥ 1`. -/
+theorem exists_frobenius_roots_of_finite_L_poly {D : ℕ} (hD : 1 ≤ D) (M_seq S_seq : ℕ → ℂ)
+    (hM0 : M_seq 0 = 1) (hM_vanish : ∀ n : ℕ, D < n → M_seq n = 0)
+    (hrec : ∀ n : ℕ, 1 ≤ n →
+      (n : ℂ) * M_seq n = ∑ m ∈ Ico 1 (n + 1), S_seq m * M_seq (n - m)) :
+    ∃ α : Fin D → ℂ,
+      X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k) = ∏ i : Fin D, (X - C (α i)) ∧
+      (∀ m : ℕ, 1 ≤ m → S_seq m = -∑ i : Fin D, (α i) ^ m) := by
+  let P_L : ℂ[X] := X ^ D + ∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)
+  have hrest_lt : (∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)).natDegree < D :=
+    natDegree_sum_lt (Ico 1 (D + 1)) _ hD fun k hk =>
+      (natDegree_C_mul_X_pow_le _ _).trans_lt (by
+        have := (mem_Ico.mp hk).1
+        omega)
+  have hPL_mon : P_L.Monic :=
+    monic_X_pow_add (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr hrest_lt))
+  have hPL_deg : P_L.natDegree = D := by
+    have hlt : (∑ k ∈ Ico 1 (D + 1), C (M_seq k) * X ^ (D - k)).natDegree <
+        ((X : ℂ[X]) ^ D).natDegree := by
+      rwa [natDegree_X_pow]
+    exact (natDegree_add_eq_left_of_natDegree_lt hlt).trans (natDegree_X_pow D)
+  obtain ⟨α, hPL_fac, _⟩ := exists_algClosed_linear_factors D P_L hPL_mon hPL_deg
+  have hc_match : ∀ k : ℕ, M_seq k = rootProdRevCoeff α k := by
+    intro k
+    dsimp only [rootProdRevCoeff]
+    rw [← hPL_fac]
+    by_cases hkD : k ≤ D
+    · rw [ite_eq_left hkD]
+      by_cases hk0 : k = 0
+      · subst hk0
+        rw [Nat.sub_zero, hM0, ← hPL_deg, hPL_mon.coeff_natDegree]
+      · dsimp only [P_L]
+        rw [coeff_add, coeff_X_pow, ite_eq_right (by omega), zero_add, finsetSum_coeff,
+          sum_eq_single k]
+        · simp [coeff_C_mul, coeff_X_pow]
+        · intro j hj hjk
+          have hne_sub : D - k ≠ D - j := by
+            have := (mem_Ico.mp hj).2
+            omega
+          simp [coeff_C_mul, coeff_X_pow, hne_sub]
+        · intro hnot
+          exact absurd (mem_Ico.mpr ⟨by omega, by omega⟩) hnot
+    · rw [ite_eq_right hkD]
+      exact hM_vanish k (by omega)
+  exact ⟨α, hPL_fac, power_sums_eq_of_recurrence M_seq S_seq α hc_match hrec⟩
 
 /-- For a monic polynomial `P : K[X]` of degree `n` (`d ≤ n`) over `[IsAlgClosed K]`, the `d`-th
 root power sum minus `-(d : K) * P.coeff (n - d)` depends only on the top `d - 1` coefficients

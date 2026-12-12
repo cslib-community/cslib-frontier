@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomials
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.TraceAndGaussSums
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.PoleBlowupAndNewton
 
@@ -18,7 +19,9 @@ import CslibFrontier.Tactic.NatDegree
 This module develops the finite-field `L`-function recurrence of Carlitz (1969) over
 `F₀ = GaloisField p r` inside `K_alg = AlgebraicClosure F₀`:
 
-* Tuple indexing (`monicOfTuple`, `monicDegFinset`, `monicDegSum`) of monic degree-`n` polynomials.
+* Tuple indexing (`monicOfTuple`, `monicDegFinset`, re-exported from
+  `CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomials`) and degree-`n` sums
+  (`monicDegSum`) of monic polynomials.
 * Frobenius fixed-point embeddings (`galoisFieldLift`, `galoisField_ext_embed_props`) for
   extension towers `GaloisField p (r * m) →ₐ[ZMod p] AlgebraicClosure (GaloisField p r)`.
 * Frobenius orbit polynomial descent and multiplicity divisibility (`frobenius_orbit_poly_props`).
@@ -57,102 +60,12 @@ namespace Cslib.NumberTheory
 open Finset Polynomial
 open scoped BigOperators
 
-/-! ### Monic polynomial tuple indexing -/
-
-section MonicPolys
-
-variable {R : Type*} [CommRing R]
-
-/-- Adding a polynomial of degree `< n` to `X ^ n` yields a monic polynomial of degree `n`. -/
-theorem monic_and_natDegree_X_pow_add [Nontrivial R]
-    {n : ℕ} {P : R[X]} (hP : P.natDegree < n) :
-    (X ^ n + P).Monic ∧ (X ^ n + P).natDegree = n := by
-  have hdeg : (X ^ n + P).natDegree = n := by
-    rw [natDegree_add_eq_left_of_natDegree_lt (by rwa [natDegree_X_pow]), natDegree_X_pow]
-  refine ⟨?_, hdeg⟩
-  rw [Monic, leadingCoeff, hdeg, coeff_add, coeff_X_pow, ite_eq_left rfl,
-    coeff_eq_zero_of_natDegree_lt hP, add_zero]
-
-/-- The monic degree-`n` polynomial `X ^ n + ∑ j : Fin n, C (c j) * X ^ j` built from a coefficient
-tuple `c : Fin n → R`. -/
-@[expose] noncomputable def monicOfTuple (n : ℕ) (c : Fin n → R) : R[X] :=
-  X ^ n + ∑ j : Fin n, C (c j) * X ^ j.val
-
-/-- `monicOfTuple n c` is monic of `natDegree = n`. -/
-theorem monicOfTuple_monic_and_deg [Nontrivial R] (n : ℕ) (c : Fin n → R) :
-    (monicOfTuple n c).Monic ∧ (monicOfTuple n c).natDegree = n := by
-  by_cases hn0 : n = 0
-  · subst hn0
-    simp [monicOfTuple]
-  · exact monic_and_natDegree_X_pow_add
-      (natDegree_sum_lt univ _ (by omega) fun j _ =>
-        (natDegree_C_mul_X_pow_le (c j) j.val).trans_lt j.isLt)
-
-/-- For `k < n`, the `k`-th coefficient of `monicOfTuple n c` is `c ⟨k, hk⟩`. -/
-theorem monicOfTuple_coeff_lt {n : ℕ} (c : Fin n → R) {k : ℕ} (hk : k < n) :
-    (monicOfTuple n c).coeff k = c ⟨k, hk⟩ := by
-  dsimp only [monicOfTuple]
-  rw [coeff_add, coeff_X_pow, ite_eq_right (by omega), zero_add, finsetSum_coeff,
-    sum_eq_single ⟨k, hk⟩]
-  · simp [coeff_C_mul, coeff_X_pow]
-  · intro j _ hj
-    have hne : k ≠ j.val := fun hv => hj (Fin.ext hv.symm)
-    simp [coeff_C_mul, coeff_X_pow, hne]
-  · intro hnot
-    exact absurd (mem_univ _) hnot
-
-private theorem eq_monicOfTuple_of_monic_deg [Nontrivial R]
-    {n : ℕ} {g : R[X]} (hmon : g.Monic) (hdeg : g.natDegree = n) :
-    g = monicOfTuple n (fun j => g.coeff j.val) := by
-  ext k
-  rcases lt_trichotomy k n with hlt | heq | hgt
-  · rw [monicOfTuple_coeff_lt _ hlt]
-  · subst heq
-    have h1 := monicOfTuple_monic_and_deg k (fun j => g.coeff j.val)
-    have hc1 : g.coeff k = 1 := hdeg ▸ hmon.coeff_natDegree
-    have hc2 : (monicOfTuple k (fun j => g.coeff j.val)).coeff k = 1 := by
-      have hcoeff := h1.1.coeff_natDegree
-      rwa [h1.2] at hcoeff
-    rw [hc1, hc2]
-  · have h1 := (monicOfTuple_monic_and_deg n (fun j => g.coeff j.val)).2
-    rw [coeff_eq_zero_of_natDegree_lt (hdeg.symm ▸ hgt),
-      coeff_eq_zero_of_natDegree_lt (h1.symm ▸ hgt)]
-
-end MonicPolys
-
-/-- Finite set of all monic polynomials of degree `n` over a finite field `F₀`. -/
-@[expose] noncomputable def monicDegFinset (F₀ : Type*) [Field F₀] [Fintype F₀] [DecidableEq F₀]
-    (n : ℕ) : Finset F₀[X] :=
-  (univ : Finset (Fin n → F₀)).image (monicOfTuple n)
+/-! ### Monic polynomial sums -/
 
 /-- Sum of `Φ g` over all monic degree-`k` polynomials `g : F₀[X]`. -/
 @[expose] noncomputable def monicDegSum {F₀ : Type*} [Field F₀] [Fintype F₀] [DecidableEq F₀]
     (Φ : F₀[X] → ℂ) (k : ℕ) : ℂ :=
   ∑ g ∈ monicDegFinset F₀ k, Φ g
-
-private theorem mem_monicDegFinset_iff {F₀ : Type*} [Field F₀] [Fintype F₀] [DecidableEq F₀]
-    {n : ℕ} {g : F₀[X]} :
-    g ∈ monicDegFinset F₀ n ↔ g.Monic ∧ g.natDegree = n := by
-  simp only [monicDegFinset, mem_image, mem_univ, true_and]
-  exact ⟨fun ⟨c, hc⟩ => hc ▸ monicOfTuple_monic_and_deg n c,
-    fun ⟨hm, hd⟩ => ⟨fun j => g.coeff j.val, (eq_monicOfTuple_of_monic_deg hm hd).symm⟩⟩
-
-/-- `monicOfTuple n` is injective on coefficient tuples `Fin n → R`. -/
-theorem monicOfTuple_injective {R : Type*} [CommRing R] (n : ℕ) :
-    Function.Injective (monicOfTuple (R := R) n) := by
-  intro c₁ c₂ heq
-  funext j
-  have h := congrArg (fun P : R[X] => P.coeff j.val) heq
-  rwa [monicOfTuple_coeff_lt c₁ j.isLt, monicOfTuple_coeff_lt c₂ j.isLt] at h
-
-private theorem monicDegFinset_zero (F₀ : Type*) [Field F₀] [Fintype F₀] [DecidableEq F₀] :
-    monicDegFinset F₀ 0 = {1} := by
-  dsimp only [monicDegFinset]
-  have huniv0 : (univ : Finset (Fin 0 → F₀)) = {Fin.elim0} := by
-    ext f
-    simp [funext_iff]
-  have hm0 : monicOfTuple (R := F₀) 0 Fin.elim0 = 1 := by simp [monicOfTuple]
-  rw [huniv0, image_singleton, hm0]
 
 /-- Degree-`0` monic sum evaluates to `Φ 1`. -/
 theorem monicDegSum_zero {F₀ : Type*} [Field F₀] [Fintype F₀] [DecidableEq F₀] (Φ : F₀[X] → ℂ) :
@@ -487,6 +400,508 @@ private theorem frobenius_orbit_poly_props {p r : ℕ} [Fact p.Prime] (hr : 1 �
 
 /-! ### Carlitz's finite-Euler-product logarithmic-derivative recurrence -/
 
+private theorem carlitz_monic_char_exists {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
+    (allowZero : Bool)
+    (θ : AlgebraicClosure (GaloisField p r) → AlgebraicClosure (GaloisField p r))
+    (hθ_frob : ∀ z : AlgebraicClosure (GaloisField p r), θ (z ^ (p ^ r)) = (θ z) ^ (p ^ r)) :
+    ∃ Φ : (GaloisField p r)[X] → ℂ,
+      Φ 1 = 1 ∧
+      (∀ g : (GaloisField p r)[X], g.Monic →
+        (allowZero = false ∧ g.coeff 0 = 0 → Φ g = 0) ∧
+        ((allowZero = true ∨ g.coeff 0 ≠ 0) →
+          ∃ s_F : GaloisField p r,
+            algebraMap (GaloisField p r) (AlgebraicClosure (GaloisField p r)) s_F =
+              ((g.map (algebraMap (GaloisField p r)
+                (AlgebraicClosure (GaloisField p r)))).roots.map θ).sum ∧
+            Φ g = traceAddChar p (GaloisField p r) s_F)) ∧
+      (∀ g₁ g₂ : (GaloisField p r)[X], g₁.Monic → g₂.Monic → Φ (g₁ * g₂) = Φ g₁ * Φ g₂) := by
+  classical
+  let F₀ := GaloisField p r
+  let K_alg := AlgebraicClosure F₀
+  let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
+  let _ : Fintype F₀ := Fintype.ofFinite F₀
+  have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
+  have hcard_F₀ : Fintype.card F₀ = p ^ r := card_galoisField hr
+  let frobHom : K_alg →+* K_alg := iterateFrobenius K_alg p r
+  have hfixed_F₀ := (fixed_pow_eq_image_of_card ι₀ hcard_F₀).2
+  have hsum_mem : ∀ g : F₀[X], g.Monic →
+      ((g.map ι₀).roots.map θ).sum ∈ Set.range ι₀ := by
+    intro g _
+    rw [← hfixed_F₀, ← iterateFrobenius_def p r]
+    have hroots_frob : (g.map ι₀).roots.map frobHom = (g.map ι₀).roots :=
+      (galoisField_map_iterateFrobenius g).2
+    change frobHom.toAddMonoidHom (((g.map ι₀).roots.map θ).sum) = _
+    rw [AddMonoidHom.map_multiset_sum frobHom.toAddMonoidHom, Multiset.map_map]
+    have hcomp : (frobHom.toAddMonoidHom ∘ θ) = (θ ∘ frobHom) :=
+      funext fun z => by
+        change frobHom (θ z) = θ (frobHom z)
+        rw [iterateFrobenius_def, iterateFrobenius_def, hθ_frob]
+    rw [hcomp, ← Multiset.map_map, hroots_frob]
+  let Φ (g : F₀[X]) : ℂ :=
+    if hg : g.Monic then
+      if allowZero = false ∧ g.coeff 0 = 0 then 0
+      else traceAddChar p F₀ (hsum_mem g hg).choose
+    else 0
+  have hΦ_one : Φ 1 = 1 := by
+    dsimp only [Φ]
+    rw [dite_eq_left monic_one, ite_eq_right (fun h => by simp at h)]
+    have h0 : (hsum_mem 1 monic_one).choose = 0 := by
+      apply ι₀.injective
+      rw [(hsum_mem 1 monic_one).choose_spec]
+      simp
+    rw [h0, (traceAddChar p F₀).map_zero_eq_one]
+  have hΦ_spec : ∀ g : F₀[X], g.Monic →
+      (allowZero = false ∧ g.coeff 0 = 0 → Φ g = 0) ∧
+      ((allowZero = true ∨ g.coeff 0 ≠ 0) →
+        ∃ s_F : F₀, ι₀ s_F = ((g.map ι₀).roots.map θ).sum ∧ Φ g = traceAddChar p F₀ s_F) := by
+    intro g hg
+    refine ⟨fun hcond => ?_, fun hok => ?_⟩
+    · dsimp only [Φ]
+      rw [dite_eq_left hg, ite_eq_left hcond]
+    · have hnot : ¬ (allowZero = false ∧ g.coeff 0 = 0) := by
+        rintro ⟨hf, hc0⟩
+        rcases hok with ht | hne
+        · rw [hf] at ht
+          exact Bool.false_ne_true ht
+        · exact hne hc0
+      refine ⟨(hsum_mem g hg).choose, (hsum_mem g hg).choose_spec, ?_⟩
+      dsimp only [Φ]
+      rw [dite_eq_left hg, ite_eq_right hnot]
+  refine ⟨Φ, hΦ_one, hΦ_spec, fun g₁ g₂ hg₁ hg₂ => ?_⟩
+  have hg12 : (g₁ * g₂).Monic := hg₁.mul hg₂
+  have hc0_mul : (g₁ * g₂).coeff 0 = g₁.coeff 0 * g₂.coeff 0 := mul_coeff_zero g₁ g₂
+  by_cases hkill : allowZero = false ∧ (g₁.coeff 0 = 0 ∨ g₂.coeff 0 = 0)
+  · have hkill12 : allowZero = false ∧ (g₁ * g₂).coeff 0 = 0 :=
+      ⟨hkill.1, by
+        rw [hc0_mul, mul_eq_zero]
+        exact hkill.2⟩
+    rw [(hΦ_spec (g₁ * g₂) hg12).1 hkill12]
+    rcases hkill.2 with hc1 | hc2
+    · rw [(hΦ_spec g₁ hg₁).1 ⟨hkill.1, hc1⟩, zero_mul]
+    · rw [(hΦ_spec g₂ hg₂).1 ⟨hkill.1, hc2⟩, mul_zero]
+  · have hok1 : allowZero = true ∨ g₁.coeff 0 ≠ 0 := by
+      cases h_az : allowZero
+      · exact Or.inr fun hc1 => hkill ⟨h_az, Or.inl hc1⟩
+      · exact Or.inl rfl
+    have hok2 : allowZero = true ∨ g₂.coeff 0 ≠ 0 := by
+      cases h_az : allowZero
+      · exact Or.inr fun hc2 => hkill ⟨h_az, Or.inr hc2⟩
+      · exact Or.inl rfl
+    have hok12 : allowZero = true ∨ (g₁ * g₂).coeff 0 ≠ 0 := by
+      cases h_az : allowZero
+      · right
+        rw [hc0_mul]
+        exact mul_ne_zero (hok1.resolve_left (by simp [h_az])) (hok2.resolve_left (by simp [h_az]))
+      · exact Or.inl rfl
+    obtain ⟨s₁, hs₁, hΦ₁⟩ := (hΦ_spec g₁ hg₁).2 hok1
+    obtain ⟨s₂, hs₂, hΦ₂⟩ := (hΦ_spec g₂ hg₂).2 hok2
+    obtain ⟨s₁₂, hs₁₂, hΦ₁₂⟩ := (hΦ_spec (g₁ * g₂) hg12).2 hok12
+    have hs_add : s₁₂ = s₁ + s₂ := by
+      apply ι₀.injective
+      rw [ι₀.map_add, hs₁₂, hs₁, hs₂, Polynomial.map_mul,
+        roots_mul (mul_ne_zero (hg₁.map ι₀).ne_zero (hg₂.map ι₀).ne_zero),
+        Multiset.map_add, Multiset.sum_add]
+    rw [hΦ₁₂, hΦ₁, hΦ₂, hs_add, (traceAddChar p F₀).map_add_eq_mul]
+
+private noncomputable def frobFixedFinset (p r : ℕ) [Fact p.Prime]
+    [DecidableEq (AlgebraicClosure (GaloisField p r))] (m : ℕ) :
+    Finset (AlgebraicClosure (GaloisField p r)) :=
+  ((X : (AlgebraicClosure (GaloisField p r))[X]) ^ ((p ^ r) ^ m) - X).roots.toFinset
+
+private theorem mem_frobFixedFinset_iff {p r m : ℕ} [Fact p.Prime] (hr : 1 ≤ r) (hm : 1 ≤ m)
+    [DecidableEq (AlgebraicClosure (GaloisField p r))]
+    (z : AlgebraicClosure (GaloisField p r)) :
+    z ∈ frobFixedFinset p r m ↔ z ^ ((p ^ r) ^ m) = z := by
+  have hq_gt1 : 1 < (p ^ r) ^ m :=
+    one_lt_pow₀ (one_lt_pow₀ (Fact.out : p.Prime).one_lt (by omega)) (by omega)
+  have hp_ne :
+      ((X : (AlgebraicClosure (GaloisField p r))[X]) ^ ((p ^ r) ^ m) - X) ≠ 0 :=
+    (monic_X_pow_sub (by
+      rw [degree_X]
+      exact Nat.cast_lt.mpr hq_gt1)).ne_zero
+  rw [frobFixedFinset, Multiset.mem_toFinset, mem_roots hp_ne, IsRoot.def, eval_sub, eval_X_pow,
+    eval_X, sub_eq_zero]
+
+private noncomputable def carlitzOrbitVal {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
+    [DecidableEq (AlgebraicClosure (GaloisField p r))]
+    (Φ : (GaloisField p r)[X] → ℂ) (m : ℕ) (z : AlgebraicClosure (GaloisField p r)) : ℂ :=
+  if h : 1 ≤ m ∧ z ^ ((p ^ r) ^ m) = z then
+    let pr := frobenius_orbit_poly_props hr ⟨m, h.1, h.2⟩
+    Φ (pr.choose_spec.choose ^ (m / pr.choose))
+  else 0
+
+private noncomputable def carlitzTraceSeq {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
+    [DecidableEq (AlgebraicClosure (GaloisField p r))]
+    (Φ : (GaloisField p r)[X] → ℂ) (m : ℕ) : ℂ :=
+  ∑ z ∈ frobFixedFinset p r m, carlitzOrbitVal hr Φ m z
+
+private theorem algebraMap_trace_galoisField_eq_sum_pow {p k : ℕ} [Fact p.Prime] (hk : 1 ≤ k)
+    {K : Type*} [Field K] [Algebra (ZMod p) K]
+    (σ : GaloisField p k →ₐ[ZMod p] K) (x : GaloisField p k) :
+    algebraMap (ZMod p) K (Algebra.trace (ZMod p) (GaloisField p k) x) =
+      ∑ a ∈ range k, (σ x) ^ (p ^ a) := by
+  have h1 := FiniteField.algebraMap_trace_eq_sum_pow (ZMod p) (GaloisField p k) x
+  have hfin : Module.finrank (ZMod p) (GaloisField p k) = k := GaloisField.finrank p (by omega)
+  rw [Nat.card_zmod, hfin] at h1
+  have h2 := congrArg σ h1
+  rw [← σ.comp_algebraMap, RingHom.comp_apply]
+  change σ (algebraMap (ZMod p) (GaloisField p k) _) = _
+  rw [h2, map_sum]
+  exact sum_congr rfl fun a _ => map_pow σ x (p ^ a)
+
+private theorem carlitzTraceSeq_eq_ext_sum {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
+    [DecidableEq (AlgebraicClosure (GaloisField p r))]
+    (allowZero : Bool)
+    (θ : AlgebraicClosure (GaloisField p r) → AlgebraicClosure (GaloisField p r))
+    (hθ_frob : ∀ z : AlgebraicClosure (GaloisField p r), θ (z ^ (p ^ r)) = (θ z) ^ (p ^ r))
+    {Φ : (GaloisField p r)[X] → ℂ}
+    (hΦ_spec : ∀ g : (GaloisField p r)[X], g.Monic →
+      (allowZero = false ∧ g.coeff 0 = 0 → Φ g = 0) ∧
+      ((allowZero = true ∨ g.coeff 0 ≠ 0) →
+        ∃ s_F : GaloisField p r,
+          algebraMap (GaloisField p r) (AlgebraicClosure (GaloisField p r)) s_F =
+            ((g.map (algebraMap (GaloisField p r)
+              (AlgebraicClosure (GaloisField p r)))).roots.map θ).sum ∧
+          Φ g = traceAddChar p (GaloisField p r) s_F))
+    (m : ℕ) (hm1 : 1 ≤ m)
+    [Fintype (GaloisField p (r * m))] [DecidableEq (GaloisField p (r * m))]
+    (θ_m : GaloisField p (r * m) → GaloisField p (r * m))
+    (hθ_m : ∀ x : GaloisField p (r * m), (allowZero = true ∨ x ≠ 0) →
+      galoisFieldLift p r m (θ_m x) = θ (galoisFieldLift p r m x)) :
+    carlitzTraceSeq hr Φ m = ∑ x : GaloisField p (r * m),
+      if allowZero = false ∧ x = 0 then (0 : ℂ)
+      else traceAddChar p (GaloisField p (r * m)) (θ_m x) := by
+  let F₀ := GaloisField p r
+  let K_alg := AlgebraicClosure F₀
+  let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
+  let E_m := GaloisField p (r * m)
+  let σ_m : E_m →ₐ[ZMod p] K_alg := galoisFieldLift p r m
+  have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
+  have hθ_iter : ∀ (t : ℕ) (w : K_alg), θ (w ^ ((p ^ r) ^ t)) = (θ w) ^ ((p ^ r) ^ t) := by
+    intro t
+    induction t with
+    | zero => simp
+    | succ t iht =>
+      intro w
+      rw [pow_succ, pow_mul, hθ_frob, iht, ← pow_mul, ← pow_succ]
+  have hcard_Em : Fintype.card E_m = (p ^ r) ^ m := by
+    rw [← pow_mul, ← Nat.card_eq_fintype_card]
+    exact GaloisField.card p (r * m) (by positivity)
+  have hU_eq : frobFixedFinset p r m = univ.image σ_m.toRingHom :=
+    (fixed_pow_eq_image_of_card σ_m.toRingHom hcard_Em).1
+  dsimp only [carlitzTraceSeq]
+  rw [hU_eq, sum_image (fun _ _ _ _ h => σ_m.injective h)]
+  refine sum_congr rfl fun x _ => ?_
+  have hzm : (σ_m x) ^ ((p ^ r) ^ m) = σ_m x := by
+    rw [← map_pow, ← hcard_Em, FiniteField.pow_card]
+  dsimp only [carlitzOrbitVal]
+  rw [dite_eq_left ⟨hm1, hzm⟩]
+  set pr := frobenius_orbit_poly_props hr ⟨m, hm1, hzm⟩
+  set d_z := pr.choose
+  set P_z := pr.choose_spec.choose
+  obtain ⟨hd_pos, hd_iff, hPz_mon, _, hPz_c0, hPz_map, _⟩ := pr.choose_spec.choose_spec
+  have hd_dvd : d_z ∣ m := (hd_iff m hm1).mp hzm
+  have hk_pos : 1 ≤ m / d_z := Nat.div_pos (Nat.le_of_dvd hm1 hd_dvd) hd_pos
+  have hpow_mon : (P_z ^ (m / d_z)).Monic := hPz_mon.pow _
+  have hpow_c0 : (P_z ^ (m / d_z)).coeff 0 = (P_z.coeff 0) ^ (m / d_z) := by
+    rw [coeff_zero_eq_eval_zero, eval_pow, ← coeff_zero_eq_eval_zero]
+  by_cases hkill : allowZero = false ∧ x = 0
+  · rw [ite_eq_left hkill]
+    have hz0 : σ_m x = 0 := by rw [hkill.2, map_zero]
+    have hc0 : (P_z ^ (m / d_z)).coeff 0 = 0 := by
+      rw [hpow_c0, hPz_c0.mpr hz0, zero_pow (by omega)]
+    exact (hΦ_spec _ hpow_mon).1 ⟨hkill.1, hc0⟩
+  · rw [ite_eq_right hkill]
+    have hok_x : allowZero = true ∨ x ≠ 0 := by
+      cases h_az : allowZero
+      · exact Or.inr fun hx0 => hkill ⟨h_az, hx0⟩
+      · exact Or.inl rfl
+    have hok_P : allowZero = true ∨ (P_z ^ (m / d_z)).coeff 0 ≠ 0 := by
+      cases h_az : allowZero
+      · right
+        have hz_ne : σ_m x ≠ 0 :=
+          (map_ne_zero_iff σ_m σ_m.injective).mpr (hok_x.resolve_left (by simp [h_az]))
+        rw [hpow_c0]
+        exact pow_ne_zero _ (mt hPz_c0.mp hz_ne)
+      · exact Or.inl rfl
+    obtain ⟨s_F, hs_F, hΦ_eq⟩ := (hΦ_spec _ hpow_mon).2 hok_P
+    rw [hΦ_eq]
+    dsimp only [traceAddChar]
+    simp only [AddChar.compAddMonoidHom_apply, LinearMap.toAddMonoidHom_coe]
+    congr 1
+    apply (algebraMap (ZMod p) K_alg).injective
+    have htr_F₀ :=
+      algebraMap_trace_galoisField_eq_sum_pow hr (IsScalarTower.toAlgHom (ZMod p) F₀ K_alg) s_F
+    have htr_Em := algebraMap_trace_galoisField_eq_sum_pow (Nat.mul_pos hr hm1) σ_m (θ_m x)
+    have hsF_sum : ι₀ s_F = ∑ j ∈ range m, (θ (σ_m x)) ^ ((p ^ r) ^ j) := by
+      let Q_z : K_alg[X] := ∏ j ∈ range d_z, (X - C ((σ_m x) ^ ((p ^ r) ^ j)))
+      have hQ_mon : Q_z.Monic := monic_prod_of_monic _ _ fun j _ => monic_X_sub_C _
+      have hQ_roots : Q_z.roots = (range d_z).val.map (fun j => (σ_m x) ^ ((p ^ r) ^ j)) := by
+        dsimp only [Q_z]
+        rw [roots_prod _ _ hQ_mon.ne_zero]
+        simp only [roots_X_sub_C, Multiset.bind_singleton]
+      rw [hs_F, Polynomial.map_pow, hPz_map]
+      change (((Q_z ^ (m / d_z)).roots.map θ).sum) = _
+      rw [roots_pow, Multiset.map_nsmul, Multiset.sum_nsmul, hQ_roots, Multiset.map_map]
+      change (m / d_z) • (∑ j ∈ range d_z, θ ((σ_m x) ^ ((p ^ r) ^ j))) = _
+      simp_rw [hθ_iter]
+      have hrange_eq : range m = range (d_z * (m / d_z)) :=
+        congrArg range (Nat.mul_div_cancel' hd_dvd).symm
+      conv_rhs => rw [hrange_eq, sum_range_mul_add d_z (m / d_z)]
+      have hper_d : (σ_m x) ^ ((p ^ r) ^ d_z) = σ_m x := (hd_iff d_z hd_pos).mpr dvd_rfl
+      have hblock : ∀ k ∈ range d_z,
+          (∑ j ∈ range (m / d_z), (θ (σ_m x)) ^ ((p ^ r) ^ (d_z * j + k))) =
+            (m / d_z) • ((θ (σ_m x)) ^ ((p ^ r) ^ k)) := by
+        intro k _
+        have h1 : ∀ j ∈ range (m / d_z),
+            (θ (σ_m x)) ^ ((p ^ r) ^ (d_z * j + k)) = (θ (σ_m x)) ^ ((p ^ r) ^ k) := by
+          intro j _
+          rw [← hθ_iter, ← hθ_iter, pow_add, pow_mul, pow_mul (p ^ r) d_z j,
+            pow_pow_eq_self hper_d j]
+        rw [sum_congr rfl h1, sum_const, card_range]
+      rw [sum_congr rfl hblock, ← smul_sum]
+    rw [htr_F₀, htr_Em]
+    change (∑ a ∈ range r, (ι₀ s_F) ^ p ^ a) = _
+    rw [hsF_sum, sum_range_mul_add r m]
+    refine sum_congr rfl fun a _ => ?_
+    rw [sum_pow_char_pow]
+    refine sum_congr rfl fun j _ => ?_
+    rw [hθ_m x hok_x, ← pow_mul, ← pow_mul, ← pow_add]
+
+private theorem root_mem_biUnion_frobFixedFinset {p r n : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
+    [Fintype (GaloisField p r)] [DecidableEq (GaloisField p r)]
+    [DecidableEq (AlgebraicClosure (GaloisField p r))]
+    {g : (GaloisField p r)[X]} (hg : g ∈ monicDegFinset (GaloisField p r) n)
+    {z : AlgebraicClosure (GaloisField p r)}
+    (hz : z ∈ (g.map (algebraMap (GaloisField p r) (AlgebraicClosure (GaloisField p r)))).roots) :
+    z ∈ (Ico 1 (n + 1)).biUnion (frobFixedFinset p r) := by
+  let F₀ := GaloisField p r
+  let K_alg := AlgebraicClosure F₀
+  have hcard_F₀ : Fintype.card F₀ = p ^ r := card_galoisField hr
+  obtain ⟨hg_mon, hg_deg⟩ := mem_monicDegFinset_iff.mp hg
+  have hz_int : IsIntegral F₀ z := by
+    refine ⟨g, hg_mon, ?_⟩
+    rw [← eval_map]
+    exact isRoot_of_mem_roots hz
+  let P_min := minpoly F₀ z
+  have hP_dvd : P_min ∣ g := by
+    refine minpoly.dvd F₀ z ?_
+    rw [← eval_map_algebraMap]
+    exact isRoot_of_mem_roots hz
+  have hP_pos : 1 ≤ P_min.natDegree := minpoly.natDegree_pos hz_int
+  have hP_le_n : P_min.natDegree ≤ n :=
+    (natDegree_le_of_dvd hP_dvd hg_mon.ne_zero).trans_eq hg_deg
+  let m := P_min.natDegree
+  let L_sub := IntermediateField.adjoin F₀ ({z} : Set K_alg)
+  have hfin_L : Module.finrank F₀ L_sub = m := IntermediateField.adjoin.finrank hz_int
+  have : Module.Finite F₀ L_sub :=
+    Module.finite_of_finrank_pos (by omega : 0 < Module.finrank F₀ L_sub)
+  have hnat_L : Nat.card L_sub = (p ^ r) ^ m := by
+    rw [Module.natCard_eq_pow_finrank (K := F₀) (V := L_sub),
+      Nat.card_eq_fintype_card, hcard_F₀, hfin_L]
+  have hp_pos : 0 < p := (Fact.out : p.Prime).pos
+  have : Finite L_sub := Nat.finite_of_card_ne_zero (by
+    rw [hnat_L]
+    positivity)
+  let _ : Fintype L_sub := Fintype.ofFinite L_sub
+  have hcard_L : Fintype.card L_sub = (p ^ r) ^ m := by
+    rw [← Nat.card_eq_fintype_card, hnat_L]
+  let z_L : L_sub := ⟨z, IntermediateField.subset_adjoin F₀ ({z} : Set K_alg) rfl⟩
+  have hz_pow : z ^ ((p ^ r) ^ m) = z := by
+    have hL := FiniteField.pow_card z_L
+    rw [hcard_L] at hL
+    exact congrArg Subtype.val hL
+  rw [mem_biUnion]
+  exact ⟨m, mem_Ico.mpr ⟨hP_pos, by omega⟩, (mem_frobFixedFinset_iff hr hP_pos z).mpr hz_pow⟩
+
+private theorem sum_monicDegFinset_filter_dvd {F₀ : Type*} [Field F₀] [Fintype F₀]
+    [DecidableEq F₀] {Φ : F₀[X] → ℂ}
+    (hΦ_mul : ∀ g₁ g₂ : F₀[X], g₁.Monic → g₂.Monic → Φ (g₁ * g₂) = Φ g₁ * Φ g₂)
+    {P : F₀[X]} [DecidablePred (P ∣ ·)] (hP_mon : P.Monic) (n : ℕ) :
+    (∑ g ∈ (monicDegFinset F₀ n).filter (fun g => P ∣ g), Φ g) =
+      if P.natDegree ≤ n then Φ P * monicDegSum Φ (n - P.natDegree) else 0 := by
+  split_ifs with hle
+  · dsimp only [monicDegSum]
+    rw [mul_sum]
+    symm
+    refine sum_bij (fun h _ => P * h) ?_ ?_ ?_ ?_
+    · intro h hh
+      obtain ⟨hh_mon, hh_deg⟩ := mem_monicDegFinset_iff.mp hh
+      have hg_mon : (P * h).Monic := hP_mon.mul hh_mon
+      have hg_deg : (P * h).natDegree = n := by
+        rw [natDegree_mul hP_mon.ne_zero hh_mon.ne_zero, hh_deg]
+        omega
+      rw [mem_filter, mem_monicDegFinset_iff]
+      exact ⟨⟨hg_mon, hg_deg⟩, ⟨h, rfl⟩⟩
+    · intro h₁ _ h₂ _ heq
+      exact mul_left_cancel₀ hP_mon.ne_zero heq
+    · intro g hg
+      rw [mem_filter, mem_monicDegFinset_iff] at hg
+      obtain ⟨⟨hg_mon, hg_deg⟩, ⟨h, rfl⟩⟩ := hg
+      have hh_ne : h ≠ 0 := right_ne_zero_of_mul hg_mon.ne_zero
+      have hh_mon : h.Monic := by
+        rw [Monic]
+        have hlc : P.leadingCoeff * h.leadingCoeff = 1 := by
+          rw [← leadingCoeff_mul]
+          exact hg_mon.leadingCoeff
+        rwa [hP_mon.leadingCoeff, one_mul] at hlc
+      have hh_deg : h.natDegree = n - P.natDegree := by
+        rw [natDegree_mul hP_mon.ne_zero hh_ne] at hg_deg
+        omega
+      exact ⟨h, mem_monicDegFinset_iff.mpr ⟨hh_mon, hh_deg⟩, rfl⟩
+    · intro h hh
+      exact (hΦ_mul P h hP_mon (mem_monicDegFinset_iff.mp hh).1).symm
+  · refine sum_eq_zero fun g hg => ?_
+    exfalso
+    rw [mem_filter, mem_monicDegFinset_iff] at hg
+    exact hle ((natDegree_le_of_dvd hg.2 hg.1.1.ne_zero).trans_eq hg.1.2)
+
+private theorem nat_mul_monicDegSum_eq_sum_rootCount {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
+    [Fintype (GaloisField p r)] [DecidableEq (GaloisField p r)]
+    [DecidableEq (AlgebraicClosure (GaloisField p r))]
+    (Φ : (GaloisField p r)[X] → ℂ) (n : ℕ) :
+    (n : ℂ) * monicDegSum Φ n =
+      ∑ z ∈ (Ico 1 (n + 1)).biUnion (frobFixedFinset p r),
+        ∑ k ∈ Ico 1 (n + 1),
+          ∑ g ∈ (monicDegFinset (GaloisField p r) n).filter (fun g =>
+              k ≤ ((g.map (algebraMap (GaloisField p r)
+                (AlgebraicClosure (GaloisField p r)))).roots).count z), Φ g := by
+  let F₀ := GaloisField p r
+  let K_alg := AlgebraicClosure F₀
+  let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
+  let U_all : Finset K_alg := (Ico 1 (n + 1)).biUnion (frobFixedFinset p r)
+  dsimp only [monicDegSum]
+  rw [mul_sum]
+  have hper_g : ∀ g ∈ monicDegFinset F₀ n,
+      (n : ℂ) * Φ g = ∑ z ∈ U_all, (((g.map ι₀).roots.count z : ℕ) : ℂ) * Φ g := by
+    intro g hg
+    obtain ⟨_, hg_deg⟩ := mem_monicDegFinset_iff.mp hg
+    rw [← sum_mul]
+    congr 1
+    rw [← Nat.cast_sum]
+    congr 1
+    have hcard_roots : ((g.map ι₀).roots).card = n := by
+      rw [IsAlgClosed.card_roots_eq_natDegree, natDegree_map_eq_of_injective ι₀.injective, hg_deg]
+    conv_lhs => rw [← hcard_roots, ← Multiset.toFinset_sum_count_eq ((g.map ι₀).roots)]
+    refine sum_subset
+      (fun z hz => root_mem_biUnion_frobFixedFinset hr hg (Multiset.mem_toFinset.mp hz))
+      (fun z _ hz => Multiset.count_eq_zero.mpr (mt Multiset.mem_toFinset.mpr hz))
+  rw [sum_congr rfl hper_g, sum_comm]
+  refine sum_congr rfl fun z _ => ?_
+  have htele_cnt : ∀ g ∈ monicDegFinset F₀ n,
+      (((g.map ι₀).roots.count z : ℕ) : ℂ) * Φ g =
+        ∑ k ∈ Ico 1 (n + 1), if k ≤ ((g.map ι₀).roots).count z then Φ g else 0 := by
+    intro g hg
+    obtain ⟨_, hg_deg⟩ := mem_monicDegFinset_iff.mp hg
+    have hcnt_le : ((g.map ι₀).roots).count z ≤ n :=
+      (Multiset.count_le_card _ _).trans_eq (by
+        rw [IsAlgClosed.card_roots_eq_natDegree, natDegree_map_eq_of_injective ι₀.injective,
+          hg_deg])
+    have hfilt_eq : (Ico 1 (n + 1)).filter (fun k => k ≤ ((g.map ι₀).roots).count z) =
+        Ico 1 (((g.map ι₀).roots).count z + 1) := by
+      ext k
+      simp only [mem_filter, mem_Ico]
+      omega
+    rw [sum_ite, sum_const_zero, add_zero, hfilt_eq, sum_const, Nat.card_Ico,
+      Nat.add_sub_cancel, nsmul_eq_mul]
+  rw [sum_congr rfl htele_cnt, sum_comm]
+  exact sum_congr rfl fun k _ => (sum_filter _ _).symm
+
+private theorem carlitz_euler_recurrence {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
+    [Fintype (GaloisField p r)] [DecidableEq (GaloisField p r)]
+    [DecidableEq (AlgebraicClosure (GaloisField p r))]
+    {Φ : (GaloisField p r)[X] → ℂ}
+    (hΦ_mul : ∀ g₁ g₂ : (GaloisField p r)[X], g₁.Monic → g₂.Monic → Φ (g₁ * g₂) = Φ g₁ * Φ g₂)
+    (n : ℕ) (_hn1 : 1 ≤ n) :
+    (n : ℂ) * monicDegSum Φ n =
+      ∑ m ∈ Ico 1 (n + 1), carlitzTraceSeq hr Φ m * monicDegSum Φ (n - m) := by
+  classical
+  let F₀ := GaloisField p r
+  let K_alg := AlgebraicClosure F₀
+  let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
+  let U_all : Finset K_alg := (Ico 1 (n + 1)).biUnion (frobFixedFinset p r)
+  rw [nat_mul_monicDegSum_eq_sum_rootCount hr Φ n]
+  have hcongr_z : ∀ z ∈ U_all,
+      (∑ k ∈ Ico 1 (n + 1),
+          ∑ g ∈ (monicDegFinset F₀ n).filter (fun g => k ≤ ((g.map ι₀).roots).count z), Φ g) =
+        ∑ m ∈ Ico 1 (n + 1),
+          if z ∈ frobFixedFinset p r m then carlitzOrbitVal hr Φ m z * monicDegSum Φ (n - m)
+          else 0 := by
+    intro z hz
+    have hex_z : ∃ s : ℕ, 1 ≤ s ∧ z ^ ((p ^ r) ^ s) = z := by
+      obtain ⟨m₀, hm₀, hzm₀⟩ := mem_biUnion.mp hz
+      exact ⟨m₀, (mem_Ico.mp hm₀).1, (mem_frobFixedFinset_iff hr (mem_Ico.mp hm₀).1 z).mp hzm₀⟩
+    set pr := frobenius_orbit_poly_props hr hex_z
+    set d_z := pr.choose
+    set P_z := pr.choose_spec.choose
+    obtain ⟨hd_pos, hd_iff, hPz_mon, hPz_deg, _, _, hPz_dvd⟩ := pr.choose_spec.choose_spec
+    have hinner_zk : ∀ k ∈ Ico 1 (n + 1),
+        (∑ g ∈ (monicDegFinset F₀ n).filter (fun g => k ≤ ((g.map ι₀).roots).count z), Φ g) =
+          ∑ m ∈ Ico 1 (n + 1),
+            if z ∈ frobFixedFinset p r m ∧ k * d_z = m then
+              carlitzOrbitVal hr Φ m z * monicDegSum Φ (n - m)
+            else 0 := by
+      intro k hk
+      have hk1 : 1 ≤ k := (mem_Ico.mp hk).1
+      have hfilt_dvd :
+          (monicDegFinset F₀ n).filter (fun g => k ≤ ((g.map ι₀).roots).count z) =
+            (monicDegFinset F₀ n).filter (fun g => P_z ^ k ∣ g) :=
+        filter_congr fun g hg => (hPz_dvd g k (mem_monicDegFinset_iff.mp hg).1).symm
+      rw [hfilt_dvd, sum_monicDegFinset_filter_dvd hΦ_mul (hPz_mon.pow k) n, natDegree_pow, hPz_deg]
+      by_cases hm_le : k * d_z ≤ n
+      · have hm_pos : 1 ≤ k * d_z := Nat.mul_pos hk1 hd_pos
+        rw [ite_eq_left hm_le, sum_eq_single (k * d_z)]
+        · have hzm_p : z ^ ((p ^ r) ^ (k * d_z)) = z :=
+            (hd_iff (k * d_z) hm_pos).mpr ⟨k, (Nat.mul_comm _ _).symm⟩
+          have hz_in_m : z ∈ frobFixedFinset p r (k * d_z) :=
+            (mem_frobFixedFinset_iff hr hm_pos z).mpr hzm_p
+          rw [ite_eq_left ⟨hz_in_m, rfl⟩]
+          dsimp only [carlitzOrbitVal]
+          rw [dite_eq_left ⟨hm_pos, hzm_p⟩]
+          change Φ (P_z ^ k) * monicDegSum Φ (n - k * d_z) =
+            Φ (P_z ^ (k * d_z / d_z)) * monicDegSum Φ (n - k * d_z)
+          rw [Nat.mul_div_cancel k hd_pos]
+        · intro m _ hm_ne
+          exact ite_eq_right fun h => hm_ne h.2.symm
+        · intro hnot
+          exact absurd (mem_Ico.mpr ⟨hm_pos, by omega⟩) hnot
+      · rw [ite_eq_right hm_le, eq_comm]
+        refine sum_eq_zero fun m hm => ite_eq_right fun h => ?_
+        have := (mem_Ico.mp hm).2
+        omega
+    rw [sum_congr rfl hinner_zk, sum_comm]
+    refine sum_congr rfl fun m hm => ?_
+    have hm1 : 1 ≤ m := (mem_Ico.mp hm).1
+    have hm_le_n : m ≤ n := by
+      have := (mem_Ico.mp hm).2
+      omega
+    by_cases hzm : z ∈ frobFixedFinset p r m
+    · rw [ite_eq_left hzm]
+      have hdvd : d_z ∣ m := (hd_iff m hm1).mp ((mem_frobFixedFinset_iff hr hm1 z).mp hzm)
+      let k₀ := m / d_z
+      have hk₀_pos : 1 ≤ k₀ := Nat.div_pos (Nat.le_of_dvd hm1 hdvd) hd_pos
+      have hk₀_le : k₀ ≤ n := (Nat.div_le_self m d_z).trans hm_le_n
+      rw [sum_eq_single k₀]
+      · exact ite_eq_left ⟨hzm, Nat.div_mul_cancel hdvd⟩
+      · intro k _ hk_ne
+        refine ite_eq_right fun ⟨_, hkm⟩ => hk_ne ?_
+        dsimp only [k₀]
+        rw [← hkm, Nat.mul_div_cancel _ hd_pos]
+      · intro hnot
+        exact absurd (mem_Ico.mpr ⟨hk₀_pos, by omega⟩) hnot
+    · rw [ite_eq_right hzm]
+      exact sum_eq_zero fun k _ => ite_eq_right fun h => hzm h.1
+  rw [sum_congr rfl hcongr_z, sum_comm]
+  refine sum_congr rfl fun m hm => ?_
+  have hsub_m : frobFixedFinset p r m ⊆ U_all := subset_biUnion_of_mem (frobFixedFinset p r) hm
+  rw [sum_ite, sum_const_zero, add_zero, ← sum_mul]
+  have hfilt_U : U_all.filter (· ∈ frobFixedFinset p r m) = frobFixedFinset p r m := by
+    ext z
+    simp only [mem_filter]
+    exact ⟨fun h => h.2, fun h => ⟨hsub_m h, h⟩⟩
+  rw [hfilt_U]
+  rfl
+
 /-- Carlitz–Frobenius recurrence over `F₀ = GaloisField p r`: given a Frobenius-equivariant
 function `θ` on `AlgebraicClosure F₀` and a flag `allowZero`, constructs a completely
 multiplicative character `Φ : F₀[X] → ℂ` on monic polynomials and an extension-field trace-sum
@@ -521,469 +936,10 @@ theorem carlitz_frobenius_recurrence {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
         (n : ℂ) * monicDegSum Φ n =
           ∑ m ∈ Ico 1 (n + 1), S_seq m * monicDegSum Φ (n - m) := by
   classical
-  -- Phase 1: construct the multiplicative character `Φ` on monic polynomials via root sums.
-  let F₀ := GaloisField p r
-  let K_alg := AlgebraicClosure F₀
-  let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
-  have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
-  obtain ⟨q, hq_def⟩ : ∃ q : ℕ, q = p ^ r := ⟨_, rfl⟩
-  have hcard_F₀ : Fintype.card F₀ = q := hq_def ▸ card_galoisField hr
-  have hq_pos : 0 < q := hq_def ▸ pow_pos (Fact.out : p.Prime).pos r
-  let frobHom : K_alg →+* K_alg := iterateFrobenius K_alg p r
-  have hfrob_apply : ∀ w : K_alg, frobHom w = w ^ q := fun w =>
-    hq_def ▸ iterateFrobenius_def p r w
-  have hfixed_F₀ := (fixed_pow_eq_image_of_card ι₀ hcard_F₀).2
-  have hθ_frob_q : ∀ z : K_alg, θ (z ^ q) = (θ z) ^ q := hq_def ▸ hθ_frob
-  have hθ_iter : ∀ (t : ℕ) (w : K_alg), θ (w ^ (q ^ t)) = (θ w) ^ (q ^ t) := by
-    intro t
-    induction t with
-    | zero => simp
-    | succ t iht =>
-      intro w
-      rw [pow_succ, pow_mul, hθ_frob_q, iht, ← pow_mul, ← pow_succ]
-  have hsum_mem : ∀ g : F₀[X], g.Monic →
-      ((g.map ι₀).roots.map θ).sum ∈ Set.range ι₀ := by
-    intro g _
-    rw [← hfixed_F₀, ← hfrob_apply]
-    have hroots_frob : (g.map ι₀).roots.map frobHom = (g.map ι₀).roots :=
-      (galoisField_map_iterateFrobenius g).2
-    change frobHom.toAddMonoidHom (((g.map ι₀).roots.map θ).sum) = _
-    rw [AddMonoidHom.map_multiset_sum frobHom.toAddMonoidHom, Multiset.map_map]
-    have hcomp : (frobHom.toAddMonoidHom ∘ θ) = (θ ∘ frobHom) :=
-      funext fun z => by
-        change frobHom (θ z) = θ (frobHom z)
-        rw [hfrob_apply, hfrob_apply, hθ_frob_q]
-    rw [hcomp, ← Multiset.map_map, hroots_frob]
-  let Φ (g : F₀[X]) : ℂ :=
-    if hg : g.Monic then
-      if allowZero = false ∧ g.coeff 0 = 0 then 0
-      else traceAddChar p F₀ (hsum_mem g hg).choose
-    else 0
-  have hΦ_one : Φ 1 = 1 := by
-    dsimp only [Φ]
-    rw [dite_eq_left monic_one]
-    have hc0 : (1 : F₀[X]).coeff 0 ≠ 0 := by simp
-    have hnot : ¬ (allowZero = false ∧ (1 : F₀[X]).coeff 0 = 0) := fun h => hc0 h.2
-    rw [ite_eq_right hnot]
-    have h0 : (hsum_mem 1 monic_one).choose = 0 := by
-      apply ι₀.injective
-      rw [(hsum_mem 1 monic_one).choose_spec]
-      simp
-    rw [h0, (traceAddChar p F₀).map_zero_eq_one]
-  have hΦ_spec : ∀ g : F₀[X], g.Monic →
-      (allowZero = false ∧ g.coeff 0 = 0 → Φ g = 0) ∧
-      ((allowZero = true ∨ g.coeff 0 ≠ 0) →
-        ∃ s_F : F₀, ι₀ s_F = ((g.map ι₀).roots.map θ).sum ∧ Φ g = traceAddChar p F₀ s_F) := by
-    intro g hg
-    constructor
-    · intro hcond
-      dsimp only [Φ]
-      rw [dite_eq_left hg, ite_eq_left hcond]
-    · intro hok
-      have hnot : ¬ (allowZero = false ∧ g.coeff 0 = 0) := by
-        rintro ⟨hf, hc0⟩
-        rcases hok with ht | hne
-        · rw [hf] at ht
-          exact Bool.false_ne_true ht
-        · exact hne hc0
-      refine ⟨(hsum_mem g hg).choose, (hsum_mem g hg).choose_spec, ?_⟩
-      dsimp only [Φ]
-      rw [dite_eq_left hg, ite_eq_right hnot]
-  have hΦ_mul : ∀ g₁ g₂ : F₀[X], g₁.Monic → g₂.Monic → Φ (g₁ * g₂) = Φ g₁ * Φ g₂ := by
-    intro g₁ g₂ hg₁ hg₂
-    have hg12 : (g₁ * g₂).Monic := hg₁.mul hg₂
-    have hc0_mul : (g₁ * g₂).coeff 0 = g₁.coeff 0 * g₂.coeff 0 := mul_coeff_zero g₁ g₂
-    by_cases hkill : allowZero = false ∧ (g₁.coeff 0 = 0 ∨ g₂.coeff 0 = 0)
-    · have hkill12 : allowZero = false ∧ (g₁ * g₂).coeff 0 = 0 :=
-        ⟨hkill.1, by
-          rw [hc0_mul, mul_eq_zero]
-          exact hkill.2⟩
-      rw [(hΦ_spec (g₁ * g₂) hg12).1 hkill12]
-      rcases hkill.2 with hc1 | hc2
-      · rw [(hΦ_spec g₁ hg₁).1 ⟨hkill.1, hc1⟩, zero_mul]
-      · rw [(hΦ_spec g₂ hg₂).1 ⟨hkill.1, hc2⟩, mul_zero]
-    · have hok1 : allowZero = true ∨ g₁.coeff 0 ≠ 0 := by
-        cases h_az : allowZero
-        · right
-          exact fun hc1 => hkill ⟨h_az, Or.inl hc1⟩
-        · exact Or.inl rfl
-      have hok2 : allowZero = true ∨ g₂.coeff 0 ≠ 0 := by
-        cases h_az : allowZero
-        · right
-          exact fun hc2 => hkill ⟨h_az, Or.inr hc2⟩
-        · exact Or.inl rfl
-      have hok12 : allowZero = true ∨ (g₁ * g₂).coeff 0 ≠ 0 := by
-        cases h_az : allowZero
-        · right
-          rw [hc0_mul]
-          exact mul_ne_zero (hok1.resolve_left (by simp [h_az]))
-            (hok2.resolve_left (by simp [h_az]))
-        · exact Or.inl rfl
-      obtain ⟨s₁, hs₁, hΦ₁⟩ := (hΦ_spec g₁ hg₁).2 hok1
-      obtain ⟨s₂, hs₂, hΦ₂⟩ := (hΦ_spec g₂ hg₂).2 hok2
-      obtain ⟨s₁₂, hs₁₂, hΦ₁₂⟩ := (hΦ_spec (g₁ * g₂) hg12).2 hok12
-      have hs_add : s₁₂ = s₁ + s₂ := by
-        apply ι₀.injective
-        rw [ι₀.map_add, hs₁₂, hs₁, hs₂, Polynomial.map_mul,
-          roots_mul (mul_ne_zero (hg₁.map ι₀).ne_zero (hg₂.map ι₀).ne_zero),
-          Multiset.map_add, Multiset.sum_add]
-      rw [hΦ₁₂, hΦ₁, hΦ₂, hs_add, (traceAddChar p F₀).map_add_eq_mul]
-  -- Phase 2: define `S_seq m` on the Frobenius fixed points `U_set m` and match extension sums.
-  let U_set (m : ℕ) : Finset K_alg := ((X : K_alg[X]) ^ (q ^ m) - X).roots.toFinset
-  have hmem_Uset : ∀ {m : ℕ} (_ : 1 ≤ m) (z : K_alg), z ∈ U_set m ↔ z ^ (q ^ m) = z := by
-    intro m hm1 z
-    have hq_gt1 : 1 < q ^ m := one_lt_pow₀ (hcard_F₀ ▸ Fintype.one_lt_card) (by omega)
-    have hp_ne : ((X : K_alg[X]) ^ (q ^ m) - X) ≠ 0 :=
-      (monic_X_pow_sub (by
-        rw [degree_X]
-        exact Nat.cast_lt.mpr hq_gt1)).ne_zero
-    rw [Multiset.mem_toFinset, mem_roots hp_ne, IsRoot.def, eval_sub, eval_X_pow, eval_X,
-      sub_eq_zero]
-  let z_val (m : ℕ) (z : K_alg) : ℂ :=
-    if h : 1 ≤ m ∧ z ^ (q ^ m) = z then
-      let pr := frobenius_orbit_poly_props hr ⟨m, h.1, hq_def ▸ h.2⟩
-      Φ (pr.choose_spec.choose ^ (m / pr.choose))
-    else 0
-  let S_seq (m : ℕ) : ℂ := ∑ z ∈ U_set m, z_val m z
-  have hS_seq_eq : ∀ (m : ℕ), 1 ≤ m →
-      ∀ [Fintype (GaloisField p (r * m))] [DecidableEq (GaloisField p (r * m))],
-      ∀ (θ_m : GaloisField p (r * m) → GaloisField p (r * m)),
-        (∀ x : GaloisField p (r * m),
-          (allowZero = true ∨ x ≠ 0) →
-            galoisFieldLift p r m (θ_m x) = θ (galoisFieldLift p r m x)) →
-        S_seq m = ∑ x : GaloisField p (r * m),
-          if allowZero = false ∧ x = 0 then (0 : ℂ)
-          else traceAddChar p (GaloisField p (r * m)) (θ_m x) := by
-    intro m hm1 instFinEm instDecEm θ_m hθ_m
-    let E_m := GaloisField p (r * m)
-    let σ_m : E_m →ₐ[ZMod p] K_alg := galoisFieldLift p r m
-    have hcard_Em : Fintype.card E_m = q ^ m := by
-      rw [hq_def, ← pow_mul, ← Nat.card_eq_fintype_card]
-      exact GaloisField.card p (r * m) (by positivity)
-    have hU_eq : U_set m = univ.image σ_m.toRingHom :=
-      (fixed_pow_eq_image_of_card σ_m.toRingHom hcard_Em).1
-    dsimp only [S_seq]
-    rw [hU_eq, sum_image (fun _ _ _ _ h => σ_m.injective h)]
-    refine sum_congr rfl fun x _ => ?_
-    have hzm : (σ_m x) ^ (q ^ m) = σ_m x := by
-      rw [← map_pow, ← hcard_Em, FiniteField.pow_card]
-    dsimp only [z_val]
-    rw [dite_eq_left ⟨hm1, hzm⟩]
-    set pr := frobenius_orbit_poly_props hr ⟨m, hm1, hq_def ▸ hzm⟩
-    set d_z := pr.choose
-    set P_z := pr.choose_spec.choose
-    obtain ⟨hd_pos, hd_iff, hPz_mon, hPz_deg, hPz_c0, hPz_map, _⟩ := pr.choose_spec.choose_spec
-    have hd_dvd : d_z ∣ m := (hd_iff m hm1).mp (hq_def ▸ hzm)
-    have hk_pos : 1 ≤ m / d_z := Nat.div_pos (Nat.le_of_dvd hm1 hd_dvd) hd_pos
-    have hpow_mon : (P_z ^ (m / d_z)).Monic := hPz_mon.pow _
-    have hpow_c0 : (P_z ^ (m / d_z)).coeff 0 = (P_z.coeff 0) ^ (m / d_z) := by
-      rw [coeff_zero_eq_eval_zero, eval_pow, ← coeff_zero_eq_eval_zero]
-    by_cases hkill : allowZero = false ∧ x = 0
-    · rw [ite_eq_left hkill]
-      have hz0 : σ_m x = 0 := by rw [hkill.2, map_zero]
-      have hc0 : (P_z ^ (m / d_z)).coeff 0 = 0 := by
-        rw [hpow_c0, hPz_c0.mpr hz0, zero_pow (by omega)]
-      exact (hΦ_spec _ hpow_mon).1 ⟨hkill.1, hc0⟩
-    · rw [ite_eq_right hkill]
-      have hok_x : allowZero = true ∨ x ≠ 0 := by
-        cases h_az : allowZero
-        · right
-          exact fun hx0 => hkill ⟨h_az, hx0⟩
-        · exact Or.inl rfl
-      have hok_P : allowZero = true ∨ (P_z ^ (m / d_z)).coeff 0 ≠ 0 := by
-        cases h_az : allowZero
-        · right
-          have hx_ne : x ≠ 0 := hok_x.resolve_left (by simp [h_az])
-          have hz_ne : σ_m x ≠ 0 := (map_ne_zero_iff σ_m σ_m.injective).mpr hx_ne
-          rw [hpow_c0]
-          exact pow_ne_zero _ (mt hPz_c0.mp hz_ne)
-        · exact Or.inl rfl
-      obtain ⟨s_F, hs_F, hΦ_eq⟩ := (hΦ_spec _ hpow_mon).2 hok_P
-      rw [hΦ_eq]
-      dsimp only [traceAddChar]
-      simp only [AddChar.compAddMonoidHom_apply, LinearMap.toAddMonoidHom_coe]
-      congr 1
-      apply (algebraMap (ZMod p) K_alg).injective
-      have htr_F₀ : algebraMap (ZMod p) K_alg (Algebra.trace (ZMod p) F₀ s_F) =
-          ∑ a ∈ range r, (ι₀ s_F) ^ (p ^ a) := by
-        have h1 := FiniteField.algebraMap_trace_eq_sum_pow (ZMod p) F₀ s_F
-        have hfin_r : Module.finrank (ZMod p) F₀ = r := GaloisField.finrank p (by omega)
-        rw [Nat.card_zmod, hfin_r] at h1
-        have h2 := congrArg ι₀ h1
-        rw [IsScalarTower.algebraMap_eq (ZMod p) F₀ K_alg, RingHom.comp_apply, h2, map_sum ι₀]
-        exact sum_congr rfl fun a _ => map_pow ι₀ s_F (p ^ a)
-      have htr_Em : algebraMap (ZMod p) K_alg (Algebra.trace (ZMod p) E_m (θ_m x)) =
-          ∑ i ∈ range (r * m), (θ (σ_m x)) ^ (p ^ i) := by
-        have h1 := FiniteField.algebraMap_trace_eq_sum_pow (ZMod p) E_m (θ_m x)
-        have hfin_rm : Module.finrank (ZMod p) E_m = r * m :=
-          GaloisField.finrank p (by positivity)
-        rw [Nat.card_zmod, hfin_rm] at h1
-        have h2 := congrArg σ_m.toRingHom h1
-        have htower : algebraMap (ZMod p) K_alg = σ_m.toRingHom.comp (algebraMap (ZMod p) E_m) :=
-          (σ_m.comp_algebraMap).symm
-        rw [htower, RingHom.comp_apply, h2, map_sum σ_m.toRingHom]
-        refine sum_congr rfl fun i _ => ?_
-        rw [map_pow]
-        exact congrArg (· ^ p ^ i) (hθ_m x hok_x)
-      have hsF_sum : ι₀ s_F = ∑ j ∈ range m, (θ (σ_m x)) ^ (q ^ j) := by
-        let Q_z : K_alg[X] := ∏ j ∈ range d_z, (X - C ((σ_m x) ^ (q ^ j)))
-        have hPz_map_q : P_z.map ι₀ = Q_z := by
-          rw [hPz_map]
-          dsimp only [Q_z, d_z]
-          exact prod_congr rfl fun j _ => by rw [hq_def]
-        rw [hs_F, Polynomial.map_pow, hPz_map_q]
-        have hQ_mon : Q_z.Monic := monic_prod_of_monic _ _ fun j _ => monic_X_sub_C _
-        have hQ_roots : Q_z.roots = (range d_z).val.map (fun j => (σ_m x) ^ (q ^ j)) := by
-          dsimp only [Q_z]
-          rw [roots_prod _ _ hQ_mon.ne_zero]
-          simp only [roots_X_sub_C, Multiset.bind_singleton]
-        change (((Q_z ^ (m / d_z)).roots.map θ).sum) = _
-        rw [roots_pow, Multiset.map_nsmul, Multiset.sum_nsmul, hQ_roots, Multiset.map_map]
-        change (m / d_z) • (∑ j ∈ range d_z, θ ((σ_m x) ^ (q ^ j))) = _
-        simp_rw [hθ_iter]
-        have hm_eq : m = d_z * (m / d_z) := (Nat.mul_div_cancel' hd_dvd).symm
-        have hrange_eq : range m = range (d_z * (m / d_z)) := congrArg range hm_eq
-        conv_rhs => rw [hrange_eq, sum_range_mul_add d_z (m / d_z)]
-        have hper_d : (σ_m x) ^ (q ^ d_z) = σ_m x :=
-          hq_def.symm ▸ (hd_iff d_z hd_pos).mpr dvd_rfl
-        have hblock : ∀ k ∈ range d_z,
-            (∑ j ∈ range (m / d_z), (θ (σ_m x)) ^ (q ^ (d_z * j + k))) =
-              (m / d_z) • ((θ (σ_m x)) ^ (q ^ k)) := by
-          intro k _
-          have h1 : ∀ j ∈ range (m / d_z),
-              (θ (σ_m x)) ^ (q ^ (d_z * j + k)) = (θ (σ_m x)) ^ (q ^ k) := by
-            intro j _
-            rw [← hθ_iter, ← hθ_iter, pow_add, pow_mul, pow_mul q d_z j,
-              pow_pow_eq_self hper_d j]
-          rw [sum_congr rfl h1, sum_const, card_range]
-        rw [sum_congr rfl hblock, ← smul_sum]
-      rw [htr_F₀, htr_Em, hsF_sum, sum_range_mul_add r m]
-      refine sum_congr rfl fun a _ => ?_
-      rw [sum_pow_char_pow]
-      refine sum_congr rfl fun j _ => ?_
-      rw [← pow_mul, hq_def, ← pow_mul, ← pow_add]
-  -- Phase 3: double-count root multiplicities over `monicDegFinset F₀ n` for the recurrence.
-  refine ⟨Φ, S_seq, hΦ_one, hΦ_spec, hΦ_mul, hS_seq_eq, fun n hn1 => ?_⟩
-  let M_seq (k : ℕ) : ℂ := monicDegSum Φ k
-  change (n : ℂ) * M_seq n = ∑ m ∈ Ico 1 (n + 1), S_seq m * M_seq (n - m)
-  let U_all : Finset K_alg := (Ico 1 (n + 1)).biUnion U_set
-  have hroot_in_Uall : ∀ g ∈ monicDegFinset F₀ n, ∀ z ∈ (g.map ι₀).roots, z ∈ U_all := by
-    intro g hg z hz
-    obtain ⟨hg_mon, hg_deg⟩ := mem_monicDegFinset_iff.mp hg
-    have hz_int : IsIntegral F₀ z := by
-      refine ⟨g, hg_mon, ?_⟩
-      rw [← eval_map]
-      exact isRoot_of_mem_roots hz
-    let P_min := minpoly F₀ z
-    have hP_dvd : P_min ∣ g := by
-      refine minpoly.dvd F₀ z ?_
-      rw [← eval_map_algebraMap]
-      exact isRoot_of_mem_roots hz
-    have hP_pos : 1 ≤ P_min.natDegree := minpoly.natDegree_pos hz_int
-    have hP_le_n : P_min.natDegree ≤ n :=
-      (natDegree_le_of_dvd hP_dvd hg_mon.ne_zero).trans_eq hg_deg
-    let m := P_min.natDegree
-    let L_sub := IntermediateField.adjoin F₀ ({z} : Set K_alg)
-    have hfin_L : Module.finrank F₀ L_sub = m := IntermediateField.adjoin.finrank hz_int
-    have : Module.Finite F₀ L_sub :=
-      Module.finite_of_finrank_pos (by omega : 0 < Module.finrank F₀ L_sub)
-    have hnat_L : Nat.card L_sub = q ^ m := by
-      rw [Module.natCard_eq_pow_finrank (K := F₀) (V := L_sub),
-        Nat.card_eq_fintype_card, hcard_F₀, hfin_L]
-    have : Finite L_sub := Nat.finite_of_card_ne_zero (by
-      rw [hnat_L]
-      positivity)
-    let instFinL : Fintype L_sub := Fintype.ofFinite L_sub
-    have hcard_L : Fintype.card L_sub = q ^ m := by
-      rw [← Nat.card_eq_fintype_card, hnat_L]
-    let z_L : L_sub := ⟨z, IntermediateField.subset_adjoin F₀ ({z} : Set K_alg) rfl⟩
-    have hz_pow : z ^ (q ^ m) = z := by
-      have hL := FiniteField.pow_card z_L
-      rw [hcard_L] at hL
-      exact congrArg Subtype.val hL
-    rw [mem_biUnion]
-    exact ⟨m, mem_Ico.mpr ⟨hP_pos, by omega⟩, (hmem_Uset hP_pos z).mpr hz_pow⟩
-  have hlhs_count :
-      (n : ℂ) * M_seq n =
-        ∑ z ∈ U_all, ∑ k ∈ Ico 1 (n + 1),
-          ∑ g ∈ (monicDegFinset F₀ n).filter (fun g =>
-              k ≤ ((g.map ι₀).roots).count z), Φ g := by
-    dsimp only [M_seq, monicDegSum]
-    rw [mul_sum]
-    have hper_g : ∀ g ∈ monicDegFinset F₀ n,
-        (n : ℂ) * Φ g =
-          ∑ z ∈ U_all, (((g.map ι₀).roots.count z : ℕ) : ℂ) * Φ g := by
-      intro g hg
-      obtain ⟨_, hg_deg⟩ := mem_monicDegFinset_iff.mp hg
-      rw [← sum_mul]
-      congr 1
-      rw [← Nat.cast_sum]
-      congr 1
-      have hcard_roots : ((g.map ι₀).roots).card = n := by
-        rw [IsAlgClosed.card_roots_eq_natDegree, natDegree_map_eq_of_injective ι₀.injective, hg_deg]
-      conv_lhs => rw [← hcard_roots, ← Multiset.toFinset_sum_count_eq ((g.map ι₀).roots)]
-      refine sum_subset (fun z hz => ?_) (fun z _ hz => ?_)
-      · exact hroot_in_Uall g hg z (Multiset.mem_toFinset.mp hz)
-      · exact Multiset.count_eq_zero.mpr (mt Multiset.mem_toFinset.mpr hz)
-    rw [sum_congr rfl hper_g, sum_comm]
-    refine sum_congr rfl fun z _ => ?_
-    have htele_cnt : ∀ g ∈ monicDegFinset F₀ n,
-        (((g.map ι₀).roots.count z : ℕ) : ℂ) * Φ g =
-          ∑ k ∈ Ico 1 (n + 1), if k ≤ ((g.map ι₀).roots).count z then Φ g else 0 := by
-      intro g hg
-      obtain ⟨_, hg_deg⟩ := mem_monicDegFinset_iff.mp hg
-      have hcnt_le : ((g.map ι₀).roots).count z ≤ n := by
-        calc ((g.map ι₀).roots).count z
-            ≤ ((g.map ι₀).roots).card := Multiset.count_le_card _ _
-          _ = n := by
-            rw [IsAlgClosed.card_roots_eq_natDegree,
-              natDegree_map_eq_of_injective ι₀.injective, hg_deg]
-      have hfilt_eq : (Ico 1 (n + 1)).filter (fun k => k ≤ ((g.map ι₀).roots).count z) =
-          Ico 1 (((g.map ι₀).roots).count z + 1) := by
-        ext k
-        simp only [mem_filter, mem_Ico]
-        omega
-      rw [sum_ite, sum_const_zero, add_zero, hfilt_eq, sum_const, Nat.card_Ico,
-        Nat.add_sub_cancel, nsmul_eq_mul]
-    rw [sum_congr rfl htele_cnt, sum_comm]
-    exact sum_congr rfl fun k _ => (sum_filter _ _).symm
-  rw [hlhs_count]
-  have hinner_zk : ∀ z (hz : z ∈ U_all), ∀ k ∈ Ico 1 (n + 1),
-      (∑ g ∈ (monicDegFinset F₀ n).filter (fun g => k ≤ ((g.map ι₀).roots).count z), Φ g) =
-        ∑ m ∈ Ico 1 (n + 1),
-          if z ∈ U_set m ∧
-              k * (frobenius_orbit_poly_props hr
-                (by obtain ⟨m₀, hm₀, hzm₀⟩ := mem_biUnion.mp hz
-                    exact ⟨m₀, (mem_Ico.mp hm₀).1,
-                      hq_def ▸ (hmem_Uset (mem_Ico.mp hm₀).1 z).mp hzm₀⟩)).choose = m
-          then z_val m z * M_seq (n - m) else 0 := by
-    intro z hz k hk
-    have hex_z : ∃ s : ℕ, 1 ≤ s ∧ z ^ ((p ^ r) ^ s) = z := by
-      obtain ⟨m₀, hm₀, hzm₀⟩ := mem_biUnion.mp hz
-      exact ⟨m₀, (mem_Ico.mp hm₀).1, hq_def ▸ (hmem_Uset (mem_Ico.mp hm₀).1 z).mp hzm₀⟩
-    set pr := frobenius_orbit_poly_props hr hex_z
-    set d_z := pr.choose
-    set P_z := pr.choose_spec.choose
-    obtain ⟨hd_pos, hd_iff, hPz_mon, hPz_deg, _, _, hPz_dvd⟩ := pr.choose_spec.choose_spec
-    have hk1 : 1 ≤ k := (mem_Ico.mp hk).1
-    let m_prod := k * d_z
-    have hm_pos : 1 ≤ m_prod := Nat.mul_pos hk1 hd_pos
-    by_cases hm_le : m_prod ≤ n
-    · rw [sum_eq_single m_prod]
-      · have hz_in_m : z ∈ U_set m_prod :=
-          (hmem_Uset hm_pos z).mpr
-            (hq_def.symm ▸ (hd_iff m_prod hm_pos).mpr ⟨k, (Nat.mul_comm _ _).symm⟩)
-        rw [ite_eq_left ⟨hz_in_m, rfl⟩]
-        have hzval_eq : z_val m_prod z = Φ (P_z ^ k) := by
-          dsimp only [z_val]
-          have hzm_p : z ^ (q ^ m_prod) = z := (hmem_Uset hm_pos z).mp hz_in_m
-          rw [dite_eq_left ⟨hm_pos, hzm_p⟩]
-          have hdiv_k : m_prod / d_z = k := Nat.mul_div_cancel k hd_pos
-          have hpr_eq : frobenius_orbit_poly_props hr ⟨m_prod, hm_pos, hq_def ▸ hzm_p⟩ = pr := rfl
-          rw [hpr_eq]
-          change Φ (P_z ^ (m_prod / d_z)) = Φ (P_z ^ k)
-          rw [hdiv_k]
-        rw [hzval_eq]
-        dsimp only [M_seq, monicDegSum]
-        rw [mul_sum]
-        symm
-        refine sum_bij (fun h _ => P_z ^ k * h) ?_ ?_ ?_ ?_
-        · intro h hh
-          obtain ⟨hh_mon, hh_deg⟩ := mem_monicDegFinset_iff.mp hh
-          have hg_mon : (P_z ^ k * h).Monic := (hPz_mon.pow k).mul hh_mon
-          have hg_deg : (P_z ^ k * h).natDegree = n := by
-            rw [natDegree_mul (hPz_mon.pow k).ne_zero hh_mon.ne_zero,
-              natDegree_pow, hPz_deg, hh_deg]
-            dsimp only [m_prod, d_z] at hm_le ⊢
-            omega
-          rw [mem_filter, mem_monicDegFinset_iff]
-          exact ⟨⟨hg_mon, hg_deg⟩, (hPz_dvd _ k hg_mon).mp ⟨h, rfl⟩⟩
-        · intro h₁ _ h₂ _ heq
-          exact mul_left_cancel₀ (hPz_mon.pow k).ne_zero heq
-        · intro g hg
-          rw [mem_filter, mem_monicDegFinset_iff] at hg
-          obtain ⟨⟨hg_mon, hg_deg⟩, hcnt⟩ := hg
-          obtain ⟨h, rfl⟩ := (hPz_dvd g k hg_mon).mpr hcnt
-          have hh_ne : h ≠ 0 := right_ne_zero_of_mul hg_mon.ne_zero
-          have hh_mon : h.Monic := by
-            rw [Monic]
-            have hlc : (P_z ^ k).leadingCoeff * h.leadingCoeff = 1 := by
-              rw [← leadingCoeff_mul]
-              exact hg_mon.leadingCoeff
-            rwa [(hPz_mon.pow k).leadingCoeff, one_mul] at hlc
-          have hh_deg : h.natDegree = n - m_prod := by
-            rw [natDegree_mul (hPz_mon.pow k).ne_zero hh_ne,
-              natDegree_pow, hPz_deg] at hg_deg
-            dsimp only [m_prod, d_z] at hg_deg ⊢
-            omega
-          exact ⟨h, mem_monicDegFinset_iff.mpr ⟨hh_mon, hh_deg⟩, rfl⟩
-        · intro h hh
-          exact (hΦ_mul (P_z ^ k) h (hPz_mon.pow k) (mem_monicDegFinset_iff.mp hh).1).symm
-      · intro m _ hm_ne
-        exact ite_eq_right fun h => hm_ne h.2.symm
-      · intro hnot
-        exact absurd (mem_Ico.mpr ⟨hm_pos, by omega⟩) hnot
-    · have hfilt_empty :
-          (monicDegFinset F₀ n).filter (fun g => k ≤ ((g.map ι₀).roots).count z) = ∅ := by
-        ext g
-        simp only [mem_filter, notMem_empty, iff_false, not_and]
-        intro hg hcnt
-        obtain ⟨hg_mon, hg_deg⟩ := mem_monicDegFinset_iff.mp hg
-        have hdvd := (hPz_dvd g k hg_mon).mpr hcnt
-        have hle := (natDegree_le_of_dvd hdvd hg_mon.ne_zero).trans_eq hg_deg
-        rw [natDegree_pow, hPz_deg] at hle
-        exact hm_le hle
-      rw [hfilt_empty, sum_empty, eq_comm]
-      refine sum_eq_zero fun m hm => ite_eq_right fun h => ?_
-      have hm_le_n : m ≤ n := by
-        have := (mem_Ico.mp hm).2
-        omega
-      exact hm_le (by
-        dsimp only [m_prod]
-        rw [h.2]
-        exact hm_le_n)
-  -- Phase 4: exchange `(z, k, m) ↦ (m, z, k)` and collapse the unique `k = m / d_z`.
-  have hcongr_z : ∀ z ∈ U_all,
-      (∑ k ∈ Ico 1 (n + 1),
-          ∑ g ∈ (monicDegFinset F₀ n).filter (fun g => k ≤ ((g.map ι₀).roots).count z), Φ g) =
-        ∑ m ∈ Ico 1 (n + 1), if z ∈ U_set m then z_val m z * M_seq (n - m) else 0 := by
-    intro z hz
-    rw [sum_congr rfl fun k hk => hinner_zk z hz k hk, sum_comm]
-    refine sum_congr rfl fun m hm => ?_
-    have hm1 : 1 ≤ m := (mem_Ico.mp hm).1
-    have hm_le_n : m ≤ n := by
-      have := (mem_Ico.mp hm).2
-      omega
-    have hex_z : ∃ s : ℕ, 1 ≤ s ∧ z ^ ((p ^ r) ^ s) = z := by
-      obtain ⟨m₀, hm₀, hzm₀⟩ := mem_biUnion.mp hz
-      exact ⟨m₀, (mem_Ico.mp hm₀).1, hq_def ▸ (hmem_Uset (mem_Ico.mp hm₀).1 z).mp hzm₀⟩
-    set pr := frobenius_orbit_poly_props hr hex_z
-    set d_z := pr.choose
-    obtain ⟨hd_pos, hd_iff, _⟩ := pr.choose_spec.choose_spec
-    by_cases hzm : z ∈ U_set m
-    · rw [ite_eq_left hzm]
-      have hdvd : d_z ∣ m := (hd_iff m hm1).mp (hq_def ▸ (hmem_Uset hm1 z).mp hzm)
-      let k₀ := m / d_z
-      have hk₀_pos : 1 ≤ k₀ := Nat.div_pos (Nat.le_of_dvd hm1 hdvd) hd_pos
-      have hk₀_le : k₀ ≤ n := (Nat.div_le_self m d_z).trans hm_le_n
-      rw [sum_eq_single k₀]
-      · exact ite_eq_left ⟨hzm, Nat.div_mul_cancel hdvd⟩
-      · intro k _ hk_ne
-        refine ite_eq_right fun ⟨_, hkm⟩ => hk_ne ?_
-        have hk_eq : k = m / d_z := by rw [← hkm, Nat.mul_div_cancel _ hd_pos]
-        exact hk_eq
-      · intro hnot
-        exact absurd (mem_Ico.mpr ⟨hk₀_pos, by omega⟩) hnot
-    · rw [ite_eq_right hzm]
-      exact sum_eq_zero fun k _ => ite_eq_right fun h => hzm h.1
-  rw [sum_congr rfl hcongr_z, sum_comm]
-  refine sum_congr rfl fun m hm => ?_
-  have hsub_m : U_set m ⊆ U_all := subset_biUnion_of_mem U_set hm
-  rw [sum_ite, sum_const_zero, add_zero, ← sum_mul]
-  have hfilt_U : U_all.filter (· ∈ U_set m) = U_set m := by
-    ext z
-    simp only [mem_filter]
-    exact ⟨fun h => h.2, fun h => ⟨hsub_m h, h⟩⟩
-  rw [hfilt_U]
+  obtain ⟨Φ, hΦ_one, hΦ_spec, hΦ_mul⟩ := carlitz_monic_char_exists hr allowZero θ hθ_frob
+  exact ⟨Φ, carlitzTraceSeq hr Φ, hΦ_one, hΦ_spec, hΦ_mul,
+    fun m hm1 _ _ θ_m hθ_m =>
+      carlitzTraceSeq_eq_ext_sum hr allowZero θ hθ_frob hΦ_spec m hm1 θ_m hθ_m,
+    carlitz_euler_recurrence hr hΦ_mul⟩
 
 end Cslib.NumberTheory
