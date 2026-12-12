@@ -78,11 +78,24 @@ theorem coefficientMod_surjective [NeZero p] :
     Function.Surjective (coefficientMod L b p) :=
   fun a ↦ ⟨coefficientLift L b p a, coefficientMod_coefficientLift L b p a⟩
 
+end ZLattice
+
+namespace Cslib.ForMathlib.ZLattice
+
+variable {E : Type*} [AddCommGroup E] [Module ℝ E] (L : Submodule ℤ E) (p : ℕ)
+
 /-- The integer scalar image of a lattice is contained in the original lattice. -/
 theorem natCast_smul_le : (p : ℝ) • L ≤ L := by
   intro x hx
   obtain ⟨y, hy, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists x (p : ℝ) L).mp hx
   exact Nat.cast_smul_eq_nsmul ℝ p y ▸ L.nsmul_mem hy p
+
+end Cslib.ForMathlib.ZLattice
+
+namespace ZLattice
+
+variable {E ι : Type*} [AddCommGroup E] [Module ℝ E] [Fintype ι]
+variable (L : Submodule ℤ E) (b : Module.Basis ι ℤ L) (p : ℕ)
 
 /-- The zero coefficient fiber is the actual pointwise scalar image. -/
 theorem coefficientMod_eq_zero_iff (v : L) :
@@ -122,7 +135,8 @@ fiber. This equivalence carries counting sums without an index or covolume facto
 @[expose] def coefficientFiberEquiv [NeZero p] (a : ι → ZMod p) :
     ↥((p : ℝ) • L) ≃ {v : L // coefficientMod L b p v = a} where
   toFun w := ⟨⟨(w : E) + (coefficientLift L b p a : E),
-    L.add_mem (natCast_smul_le L p w.property) (coefficientLift L b p a).property⟩, by
+    L.add_mem (Cslib.ForMathlib.ZLattice.natCast_smul_le L p w.property)
+      (coefficientLift L b p a).property⟩, by
       apply Eq.trans _ (coefficientMod_coefficientLift L b p a)
       apply (coefficientMod_eq_iff_sub_mem L b p _ _).mpr
       simpa only [add_sub_cancel_right] using w.property⟩

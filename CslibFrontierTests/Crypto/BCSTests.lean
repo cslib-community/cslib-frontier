@@ -1232,7 +1232,7 @@ def largeChalIOP : PublicCoinIOP 2 1 Bool Bool Bool (Fin 64) where
   queries _ _ := [(⟨0, by decide⟩, ⟨0, by decide⟩), (⟨1, by decide⟩, ⟨0, by decide⟩)]
   decide x chals ans :=
     match ans with
-    | [a₀, a₁] => x && (a₀ || decide (chals ⟨0, by decide⟩ = 0)) && a₁
+    | [a₀, a₁] => (x && a₀ && a₁) || decide (chals ⟨0, by decide⟩ = 0)
     | _ => false
 
 theorem largeChalIOP_complete : IOPCompleteness largeChalIOP largeRel := by
@@ -1281,6 +1281,30 @@ theorem largeChalIOP_escape (x : Bool) (pref : List (OracleTable 1 Bool × Fin 6
             ((1 : ℝ≥0∞) / Fintype.card (Fin 64)) :=
           PMF.toOuterMeasure_uniformOfFintype_mem_list_le [0]
       _ = 1 / 64 := by simp [Fintype.card_fin]
+
+/-- Concrete soundness-escape witness at the false statement `x = false`
+(`¬ ∃ w, largeRel false w`): every interactive prover `P` succeeds in `iopInteractiveGame` with
+exact probability `1 / 64`, matching `largeChalIOP_escape`. -/
+theorem largeChalIOP_interactive_false_eq (P : InteractiveIOPProver 1 Bool (Fin 64)) :
+    iopInteractiveGame largeChalIOP false P true = 1 / 64 := by
+  have hgame :
+      iopInteractiveGame largeChalIOP false P =
+        (PMF.uniformOfFintype (Fin 64)).bind fun c : Fin 64 => PMF.pure (decide (c = 0)) := by
+    simp [iopInteractiveGame, iopRunRounds, PMF.map, Function.comp_def, iopVerify, iopAnswers,
+      largeChalIOP]
+  rw [hgame, PMF.bind_apply, tsum_eq_single (0 : Fin 64)]
+  · simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
+  · intro c hc
+    simp [hc]
+
+-- Concrete cheating witness at the false statement `x = false`: `false` has no `largeRel`-witness,
+-- yet the causal prover `largeChalIOP.proveRound · false false` accepts with probability `1 / 64`.
+example :
+    ¬ (∃ w, largeRel false w) ∧
+      iopInteractiveGame largeChalIOP false
+        (InteractiveIOPProver.ofCausal fun j prev => largeChalIOP.proveRound j false false prev)
+        true = 1 / 64 :=
+  ⟨fun ⟨_, h, _⟩ => Bool.false_ne_true h, largeChalIOP_interactive_false_eq _⟩
 
 /-- Adaptive out-of-order cheating prover over `Chal = Fin 64` (`t_FS = 2`, `t_MT = 2`). -/
 def largeChalCheater :

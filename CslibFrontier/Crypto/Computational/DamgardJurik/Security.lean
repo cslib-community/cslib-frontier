@@ -419,7 +419,7 @@ private theorem bijective_coprodS (d : Desc) (s : ℕ) :
     simp only [MonoidHom.coprod_apply, map_one, mul_one] at hab
     exact Prod.ext (oneAddPowHom_injective_desc d s (hab.trans (map_one _).symm)) rfl
   · rw [Fintype.card_prod, ZMod.card_units_eq_totient, ZMod.card_units_eq_totient,
-      Nat.totient_pow_succ, Fintype.card_congr Multiplicative.toAdd, ZMod.card]
+      Cslib.ForMathlib.Nat.totient_pow_succ, Fintype.card_congr Multiplicative.toAdd, ZMod.card]
 
 /-- For every balanced modulus `d : Desc` and `s : ℕ`,
 `(a, b) ↦ (1 + N) ^ a * b ^ (N ^ s)` is a group isomorphism

@@ -60,9 +60,9 @@ variable [DecidableEq Operation]
 /-- Execute one native step, retaining all machine storage and the handler's state. A query is
 answered by the handler, which may draw private coins and call the external oracle. -/
 noncomputable def step (machine : MultiTapePTM k Bool Control Operation)
-    (handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State))
+    (handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State))
     (a : α) (pair : FiniteConfig k Bool Control Operation × State) :
-    WordOracleComp External (FiniteConfig k Bool Control Operation × State) :=
+    FunctionOracleComp External (FiniteConfig k Bool Control Operation × State) :=
   match pair.1.tapes.state with
   | none => pure pair
   | some control => do
@@ -77,7 +77,7 @@ noncomputable def step (machine : MultiTapePTM k Bool Control Operation)
 /-- One interpreted step retains the full finite configuration and the handler's final state.
 The equality is one of oracle programs, so it holds for every later external oracle. -/
 theorem step_eq_run_interpret (machine : MultiTapePTM k Bool Control Operation)
-    (handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State))
+    (handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State))
     (a : α) (pair : FiniteConfig k Bool Control Operation × State) :
     step machine handler a pair =
       (OracleComp.interpret
@@ -166,7 +166,7 @@ PPT. Only the selected transition runs, so a non-query step makes no external ca
 theorem isOraclePPTOn_step [Fintype Operation] {input : α ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
     (machine : MultiTapePTM k Bool Control Operation)
-    {handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State)}
     (hhandler : IsOraclePPTOn
       (encProd input (encProd (encProd operationEncoding encBits) stateEncoding))
       (encProd encBits stateEncoding)
@@ -234,7 +234,7 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
     (machine : MultiTapePTM k Bool Control Operation)
     {word : α → List Bool} {count : α → ℕ}
-    {handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State)}
     {initial : α → State} (hword : ComputableInPolyTime word input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
     (hhandler : IsOraclePPTOn
@@ -313,7 +313,7 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
   refine (hloop.map hproject).congr fun a _ _ _ => ?_
   congr 2
   rw [MultiTapePTM.runOracle]
-  change _ = (OracleComp.interpret (m := StateT State (WordOracleComp External)) _
+  change _ = (OracleComp.interpret (m := StateT State (FunctionOracleComp External)) _
     (MultiTapeMachine.run machine _ _ (count a) (word a))).run (initial a)
   rw [← MultiTapeMachine.finiteRunFrom_init, MultiTapeMachine.finiteRunFrom,
     OracleComp.interpret_map, StateT.run_map, OracleComp.run_interpret_iterate]
