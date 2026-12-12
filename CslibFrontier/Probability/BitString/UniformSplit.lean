@@ -34,6 +34,8 @@ Saved-coin evaluators parse one flat uniform tape into sequential segments with 
   `uniformList n`.
 * `Cslib.BitString.uniformList_map_listRows`: mapping an evaluator over `listRows count width`
   gives `(PMF.iid ((uniformList width).map f) count).map List.ofFn`.
+* `Cslib.BitString.mem_support_of_uniformList_map`: any image of a length-`k` bit list lies in
+  the support of a distribution realized by mapping over `uniformList k`.
 -/
 
 public section
@@ -80,5 +82,14 @@ theorem uniformList_map_listRows {α : Type*} (count width : ℕ) (f : List Bool
     ← PMF.map_comp, uniformList_listRows, PMF.map_comp, uniformList, PMF.map_comp,
     PMF.iid_map, PMF.iid_uniformOfFintype, PMF.map_comp]
   congr 1; funext rows; simp [Function.comp_def]
+
+/-- Any image of a length-`k` bit list lies in the support of a distribution realized by mapping
+`f` over `uniformList k`. -/
+theorem mem_support_of_uniformList_map {α : Type*} {p : PMF α} {k : ℕ}
+    {f : List Bool → α} {s : List Bool}
+    (hlaw : p = (uniformList k).map f) (hs : s.length = k) :
+    f s ∈ p.support := by
+  rw [hlaw, PMF.mem_support_map_iff]
+  exact ⟨s, mem_support_uniformList_iff.mpr hs, rfl⟩
 
 end Cslib.BitString
