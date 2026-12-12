@@ -25,6 +25,7 @@ fixed widths has, in each window of bits, the bits of the corresponding field.
 * `Nat.testBit_sub_two_pow`, `Nat.eq_two_pow_of_testBit`: removing a set bit, and the numbers
   with a single set bit.
 * `Nat.testBit_add_four_mul`: the bits of a two-bit tag followed by a payload.
+* `Nat.testBit_add_two_pow_mul`: the bits of a `k`-bit low field followed by a high field.
 * `Nat.testBit_add_two_pow_mul_add_two_pow_mul`: the bits of three packed fields.
 -/
 
@@ -79,6 +80,11 @@ theorem testBit_add_one_eq_xor (c q : ℕ) :
 theorem testBit_add_four_mul {tag : ℕ} (htag : tag < 4) (pay i : ℕ) :
     (tag + 4 * pay).testBit i = if i < 2 then tag.testBit i else pay.testBit (i - 2) := by
   rw [Nat.add_comm, show 4 = 2 ^ 2 from rfl, Nat.testBit_two_pow_mul_add _ htag]
+
+/-- The bits of a low `k`-bit field `a < 2 ^ k` followed by a high field `b`. -/
+theorem testBit_add_two_pow_mul {a b k : ℕ} (ha : a < 2 ^ k) (j : ℕ) :
+    (a + 2 ^ k * b).testBit j = if j < k then a.testBit j else b.testBit (j - k) := by
+  rw [Nat.add_comm, Nat.testBit_two_pow_mul_add _ ha]
 
 /-- The bits of three fields of widths `s` and `cb` and a high field. -/
 theorem testBit_add_two_pow_mul_add_two_pow_mul {s cb sl C Tm : ℕ} (hsl : sl < 2 ^ s)

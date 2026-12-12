@@ -1328,35 +1328,77 @@ private theorem isQueryBounded_nmacQueryPair (n : ℕ) :
       exact ProbOracleComp.IsQueryBounded.query ((), List.replicate n true)
     · exact .pure _ _
 
-/-- Pointwise NMAC cascade bound instantiated at `n = 2`, `Q = 2` (`Q ≤ 2 ^ width 2` and
+/-- Uniform concrete NMAC cascade bound instantiated at `n = 2`, `Q = 2` (`Q ≤ 2 ^ width 2` and
 `(2.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 2 < 1`) with non-trivial `toggle` PRF and strict-PPT 2-query
-distinguisher `nmacQueryPair`. -/
+distinguisher `nmacQueryPair`, certifying both explicit wrappers. -/
 example :
     ((2 : ℕ).choose 2 : NNReal) / (2 : NNReal) ^ 2 < 1 ∧
     (let valid := PRF.boundedBlockWordValid id (fun _ => 2)
     let outer := PRF.hashThenPRFWordReduction id id valid
       (PRF.nmacDigest id toggle) nmacQueryPair
+    let inner := UHF.cascadeMultiQueryReduction id (fun _ => 2) (fun _ => 2) valid toggle
+      (fun p => PRF.hashThenPRFWordIdealQueries id valid nmacQueryPair (p.1, []))
     IsOraclePPT encBool outer ∧ (outer 2 []).IsQueryBounded 2 ∧
-    ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧ (inner 2 []).IsQueryBounded 2 ∧
-      Game.advantage
-          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
-            (PRF.nmacDigest id toggle) toggle nmacQueryPair 2))
-          ((ProbComp.eval
-            (PRF.hashThenPRFWordIdealRun id valid nmacQueryPair (2, []))).map Prod.fst) ≤
-        Game.advantage (ProbComp.eval (prfRealGame id toggle outer 2))
-            (ProbComp.eval (prfIdealGame id id outer 2)) +
-          (((2 * (2 + 1) : ℕ) : NNReal) *
-            Game.advantage (ProbComp.eval (prfRealGame id toggle inner 2))
-              (ProbComp.eval (prfIdealGame id id inner 2)) +
-            ((2 : ℕ).choose 2 : NNReal) / (2 : NNReal) ^ 2)) := by
+    IsOraclePPT encBool inner ∧ (inner 2 []).IsQueryBounded 2 ∧
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+          (PRF.nmacDigest id toggle) toggle nmacQueryPair 2))
+        ((ProbComp.eval
+          (PRF.hashThenPRFWordIdealRun id valid nmacQueryPair (2, []))).map Prod.fst) ≤
+      Game.advantage (ProbComp.eval (prfRealGame id toggle outer 2))
+          (ProbComp.eval (prfIdealGame id id outer 2)) +
+        (((dyadicSize (2 + 1) * dyadicSize 2 : ℕ) : NNReal) *
+          Game.advantage (ProbComp.eval (prfRealGame id toggle inner 2))
+            (ProbComp.eval (prfIdealGame id id inner 2)) +
+          ((2 : ℕ).choose 2 : NNReal) / (2 : NNReal) ^ 2)) := by
   have hEval : ComputableInPolyTime (fun p : List Bool × List Bool => toggle p.1 p.2)
       (encProd encBits encBits) encBits := by
     polytime [toggle]
   have hId : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by polytime
-  have h := PRF.advantage_nmac_le hId (.const 2)
-    (fun key block _ => length_toggle key block) hEval isOraclePPT_nmacQueryPair 2 2
-    (isQueryBounded_nmacQueryPair 2) le_rfl
-  exact ⟨by norm_num, h⟩
+  have hValid := PRF.computableInPolyTime_boundedBlockWordValid hId (.const 2)
+  have hCollect : IsPPTOn (encProd encUnary encUnary) (encList encBits)
+      (fun p => PRF.hashThenPRFWordIdealQueries id (PRF.boundedBlockWordValid id (fun _ => 2))
+        nmacQueryPair (p.1, [])) :=
+    (PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := PRF.boundedBlockWordValid id (fun _ => 2))
+      (outLen := id) hId hValid isOraclePPT_nmacQueryPair).preprocess
+      (input := encProd encUnary encUnary) (prepare := fun p : ℕ × ℕ => (p.1, [])) (by polytime)
+  refine ⟨by norm_num,
+    PRF.isOraclePPT_hashThenPRFWordReduction (keyLen := id) (outLen := id)
+      (valid := PRF.boundedBlockWordValid id (fun _ => 2))
+      (H := PRF.nmacDigest id toggle) hId hId hValid
+      (PRF.computableInPolyTime_nmacDigest hId (fun key block _ => length_toggle key block) hEval)
+      isOraclePPT_nmacQueryPair,
+    PRF.isQueryBounded_hashThenPRFWordReduction id id _ _ (isQueryBounded_nmacQueryPair 2),
+    UHF.isOraclePPT_cascadeMultiQueryReduction hId (.const 2) (.const 2) hValid
+      (fun key block _ => length_toggle key block) hEval hCollect,
+    UHF.isQueryBounded_cascadeMultiQueryReduction id (fun _ => 2) (fun _ => 2) _ toggle _ 2 [],
+    PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => 2)
+      (fun key block _ => length_toggle key block) nmacQueryPair 2
+      (isQueryBounded_nmacQueryPair 2) le_rfl⟩
+
+/-- The uniform NMAC bound applies across all parameters and query caps `Q ≥ 2`, including
+width zero (`n = 0`) and caps exceeding the positive-width block alphabet (`Q > 2 ^ n`),
+using the same explicit `inner` wrapper. -/
+example (n Q : ℕ) (hQ : 2 ≤ Q) :
+    let valid := PRF.boundedBlockWordValid id (fun _ => 2)
+    let outer := PRF.hashThenPRFWordReduction id id valid
+      (PRF.nmacDigest id toggle) nmacQueryPair
+    let inner := UHF.cascadeMultiQueryReduction id (fun _ => 2) (fun _ => Q) valid toggle
+      (fun p => PRF.hashThenPRFWordIdealQueries id valid nmacQueryPair (p.1, []))
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+          (PRF.nmacDigest id toggle) toggle nmacQueryPair n))
+        ((ProbComp.eval
+          (PRF.hashThenPRFWordIdealRun id valid nmacQueryPair (n, []))).map Prod.fst) ≤
+      Game.advantage (ProbComp.eval (prfRealGame id toggle outer n))
+          (ProbComp.eval (prfIdealGame id id outer n)) +
+        (((dyadicSize (2 + 1) * dyadicSize Q : ℕ) : NNReal) *
+          Game.advantage (ProbComp.eval (prfRealGame id toggle inner n))
+            (ProbComp.eval (prfIdealGame id id inner n)) +
+          (Q.choose 2 : NNReal) / (2 : NNReal) ^ n) :=
+  PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => Q)
+    (fun key block _ => length_toggle key block) nmacQueryPair n
+    ((isQueryBounded_nmacQueryPair n).mono hQ) le_rfl
 
 end CslibFrontierTests.Crypto.Cascade
 
