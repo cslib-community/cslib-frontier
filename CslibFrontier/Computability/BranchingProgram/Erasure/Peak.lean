@@ -179,12 +179,8 @@ private theorem weight_pow (y : X k) : weight k y = 2 ^ zeros y := by
   refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
   change (if step k (step k (fun _ => 0) a) b = y then 1 else 0) =
     ∏ i, if step k (step k (fun _ => 0) a) b i = y i then 1 else 0
-  split
-  · rename_i h
-    simp [h]
-  · rename_i h
-    obtain ⟨i, hi⟩ := Function.ne_iff.mp h
-    exact (prod_eq_zero (mem_univ i) (ite_eq_right hi)).symm
+  simp only [Fintype.prod_boole, funext_iff]
+  congr 1
 
 private theorem incoming_step_eq (m : X k → ℕ) (y : X k) :
     incoming (step k) m y = ∑ x, m x * ∑ a, if step k x a = y then 1 else 0 := by
@@ -540,10 +536,6 @@ private theorem count_below {m b H : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ
       4 ^ k * mass k (2 * i + 2) y ≤ H * 2 ^ zeros y) :
     2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
       3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * H := by
-  by_cases hk : k = 0
-  · have he : s = ∅ := eq_empty_of_forall_notMem fun i hi =>
-      (hs i hi).1.ne (space_eq_four_pow k (by simp [hk]))
-    simp [he]
   have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : 18 * 2 ^ m ≤ 18 * 2 ^ n := by
     have h : m ≤ n := Nat.le_of_not_gt fun bad => by
       have := Nat.pow_lt_pow_left bad (show 2 ≠ 0 by decide)
@@ -551,9 +543,7 @@ private theorem count_below {m b H : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ
     exact Nat.mul_le_mul_left 18 (Nat.pow_le_pow_right (by decide) h)
   have bound := card_le_of_gain_bound (k := k)
     (fun i => total k (2 * i)) (jump k) (fun i => mass k (2 * i + 2)) (slack k)
-    (pair_slack k) (slack_sum k) (ordered k) ratio
-    (by simp_rw [← weight_pow]; exact weight_sum k)
-    (Nat.pos_of_ne_zero hk) b s (by
+    (pair_slack k) (slack_sum k) (ordered k) ratio b s (by
       intro i hi
       have h := hs i hi
       rw [space_eq, space_eq] at h
@@ -607,22 +597,16 @@ This removes the factor of `k` from `space_eq_four_pow` at the cost of a larger
 constant. The lower bound follows from `space_bounds`. -/
 theorem space_eq_four_pow_of_long {t : ℕ} (ht : 2 ^ 23 * 4 ^ k ≤ t * 3 ^ k) :
     space k t = 4 ^ k := by
-  by_cases hk : k = 0
-  · exact space_eq_four_pow k (by simp [hk])
   rw [space_eq]
   refine le_antisymm (total_le k t) (le_of_not_gt fun h => ?_)
   have count := card_le_of_history_bounds (k := k)
     (fun i => total k (2 * i)) (jump k) (fun i => mass k (2 * i + 2)) (slack k)
-    (pair_counts k) (pair_slack k) (slack_sum k) (ordered k)
-    (by simp_rw [← weight_pow]; exact weight_sum k)
-    (Nat.pos_of_ne_zero hk) (range (t / 2 + 1)) (by
+    (fun i y => (pair_counts k i y).2) (pair_slack k) (slack_sum k) (ordered k)
+    (range (t / 2 + 1)) (by
       intro i hi
       have hi' := mem_range.mp hi
-      have hs := strict k (2 * i) ((total_mono k (show 2 * i ≤ t by omega)).trans_lt h)
-      have h1 := gain_le k (2 * i)
-      have h2 : total k (2 * i + 2) ≤ total k (2 * i + 1) + 3 ^ k := gain_le k _
-      unfold jump
-      omega)
+      have hlt := (total_mono k (show 2 * i ≤ t by omega)).trans_lt h
+      exact Nat.sub_pos_of_lt (strict k (2 * i) hlt))
   rw [card_range] at count
   have lt := Nat.mul_lt_mul_of_pos_right (show t < 2 * (t / 2 + 1) by omega)
     (show 0 < 3 ^ k from Nat.pow_pos (by decide))

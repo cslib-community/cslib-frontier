@@ -75,6 +75,11 @@ private theorem zeros_cons (i : Fin 3) (x : Dest k) :
     zeros (Fin.cons i x) = (if i = 0 then 1 else 0) + zeros x := by
   simp only [zeros, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ]
 
+private theorem sum_two_pow_zeros (k : ℕ) : ∑ y : Dest k, 2 ^ zeros y = 4 ^ k := by
+  simp_rw [zeros, ← prod_pow_eq_pow_sum]
+  rw [← Fintype.prod_sum (fun (_ : Fin k) (a : Fin 3) => 2 ^ if a = 0 then 1 else 0)]
+  simp [Fin.sum_univ_three]
+
 private theorem moment_succ (f : ℤ → ℤ) :
     moment (k + 1) f = moment k (fun d => 5 * f d + 2 * (f (d + 1) + f (d - 1))) := by
   unfold moment
@@ -290,10 +295,21 @@ private theorem many_marked (hk : 0 < k) {a : ℕ} (ha : 0 < a)
   linarith only [bound, lower, upper, Nat.zero_le (3 ^ k * 3 ^ k * (4 ^ k * a))]
 
 variable (w g : ℕ → ℕ) (p r : ℕ → (Fin k → Fin 3) → ℕ)
-  (hp : ∀ i y, 0 < p i y ∧ p i y ≤ 2 ^ zeros y)
+  (hp : ∀ i y, p i y ≤ 2 ^ zeros y)
   (hr : ∀ i y, 4 ^ k * p i y = w i * 2 ^ zeros y + r i y)
   (hsum : ∀ i, ∑ y, r i y = 4 ^ k * g i)
   (hsep : ∀ i j, i < j → w i + g i ≤ w j)
+
+include hsep in
+private theorem sum_le_of_sep {M : ℕ} (s : Finset ℕ) (hM : ∀ i ∈ s, w i + g i ≤ M) :
+    ∑ i ∈ s, g i ≤ M := by
+  induction s using Finset.induction_on_max generalizing M with
+  | empty => simp
+  | insert m t hmax ih =>
+    rw [sum_insert (fun hm => (hmax m hm).false)]
+    have ht := ih (M := w m) fun i hi => hsep i m (hmax i hi)
+    have hm := hM m (mem_insert_self m t)
+    omega
 
 variable {R : ℕ} (hR : ∀ n : ℕ, k ≤ 9 * n ^ 2 → R ≤ 18 * 2 ^ n)
 
@@ -330,9 +346,7 @@ private theorem few_marked {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
     omega
   · simp [mark, hf]
 
-variable (hw : ∑ y : Fin k → Fin 3, 2 ^ zeros y = 4 ^ k) (hk : 0 < k)
-
-include hr hsum hsep hw hk
+include hr hsum hsep
 
 include hR in
 private theorem bound_scale {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
@@ -340,6 +354,22 @@ private theorem bound_scale {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
     (hcap : ∀ i ∈ s, ∀ y, 3 ^ k * r i y ≤ 128 * 4 ^ k * g i →
       0 < p i y ∧ 4 ^ k * p i y ≤ H * 2 ^ zeros y) :
     R * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * R * a + 18 * 3 ^ k) * H := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · have hcard : s.card ≤ H :=
+      calc s.card = ∑ _ ∈ s, 1 := by simp
+        _ ≤ ∑ i ∈ s, g i := sum_le_sum fun i hi => ha.trans_le (hs i hi).1
+        _ ≤ H := sum_le_of_sep w g hsep s fun i hi => by
+          have h0 : p i Fin.elim0 = w i + r i Fin.elim0 := by
+            simpa [zeros] using hr i Fin.elim0
+          have hs0 : r i Fin.elim0 = g i := by
+            rw [← Fintype.sum_subsingleton (r i) Fin.elim0, hsum i, pow_zero, one_mul]
+          have hc : p i Fin.elim0 ≤ H := by
+            simpa [zeros] using
+              (hcap i hi Fin.elim0 (by simp only [pow_zero, one_mul, hs0]; omega)).2
+          omega
+    have hR0 : R ≤ 18 := by simpa using hR 0 (by simp)
+    simpa only [pow_zero, mul_one] using
+      (Nat.mul_le_mul hR0 hcard).trans (Nat.mul_le_mul_right H (by omega))
   have lo := sum_le_sum (s := s) fun i hi => many_marked hk ha (r i) (by
     rw [hsum]
     exact (Nat.mul_le_mul_left _ (hs i hi).2.le).trans_eq (by ring))
@@ -347,7 +377,7 @@ private theorem bound_scale {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
   have hi := sum_le_sum (s := univ) fun x => fun _ =>
     sum_le_sum (s := univ) fun y => fun _ =>
       few_marked w g p r hr hsep hR ha s (fun i hi => (hs i hi).1) hcap x y
-  simp only [← mul_sum, sum_add_distrib, hw, sum_const, card_univ, smul_eq_mul] at hi
+  simp only [← mul_sum, sum_add_distrib, sum_two_pow_zeros, sum_const, card_univ, smul_eq_mul] at hi
   simp only [Dest, Fintype.card_fun, Fintype.card_fin] at hi
   let c := 4 ^ k * (R * 3 ^ k * 3 ^ k)
   simp_rw [← mul_assoc (4 ^ k) (R * 3 ^ k * 3 ^ k)] at hi
@@ -385,7 +415,7 @@ theorem card_le_of_gain_bound (b : ℕ) (s : Finset ℕ)
     have lo := ih (s.filter test)
       (fun i hi => ⟨(hs i (mem_filter.mp hi).1).1, (mem_filter.mp hi).2⟩)
       (fun i hi => hcap i (mem_filter.mp hi).1)
-    have hi := bound_scale w g p r hr hsum hsep hR hw hk (Nat.two_pow_pos b)
+    have hi := bound_scale w g p r hr hsum hsep hR (Nat.two_pow_pos b)
       (s.filter fun i => ¬test i) (fun i hi => by
         obtain ⟨hi, ht⟩ := mem_filter.mp hi
         rw [← pow_succ']
@@ -397,37 +427,60 @@ include hp in
 starts at `w i`. Counts `p i` are bounded by the two-letter history counts and
 overshoot the ideal proportional allocation by `r i / 4^k` in each coordinate.
 The separation hypothesis orders the intervals by increasing width. -/
-theorem card_le_of_history_bounds (s : Finset ℕ)
-    (hs : ∀ i ∈ s, 0 < g i ∧ g i ≤ 2 * 3 ^ k) :
+theorem card_le_of_history_bounds (s : Finset ℕ) (hs : ∀ i ∈ s, 0 < g i) :
     s.card * 3 ^ k ≤ 2 ^ 22 * 4 ^ k := by
+  have hbound (i : ℕ) : w i + g i ≤ 4 ^ k := by
+    apply Nat.le_of_mul_le_mul_left _ (show 0 < 4 ^ k by positivity)
+    calc 4 ^ k * (w i + g i) = ∑ y : Dest k, 4 ^ k * p i y := by
+          simp only [hr, sum_add_distrib, ← mul_sum, sum_two_pow_zeros, hsum]
+          ring
+      _ ≤ 4 ^ k * 4 ^ k := by
+          rw [← sum_two_pow_zeros, mul_sum]
+          exact sum_le_sum fun y _ => Nat.mul_le_mul_left _ (hp i y)
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · have hcard : s.card ≤ 1 := by
+      simpa using (sum_le_sum hs).trans (sum_le_of_sep w g hsep s fun i _ => hbound i)
+    omega
+  rcases s.eq_empty_or_nonempty with rfl | hne
+  · simp
+  let m := s.min' hne
+  let s' := s.erase m
+  have hpos (i : ℕ) (hi : i ∈ s') (y : Dest k) : 0 < p i y := by
+    have hmi : m < i :=
+      lt_of_le_of_ne (min'_le s i (mem_of_mem_erase hi)) (ne_of_mem_erase hi).symm
+    have hw : 0 < w i :=
+      (hs m (min'_mem s hne)).trans_le ((Nat.le_add_left _ _).trans (hsep m i hmi))
+    exact Nat.pos_of_mul_pos_left (by rw [hr i y]; positivity)
+  let s₁ := s'.filter fun i => g i ≤ 2 * 3 ^ k
+  let s₂ := s'.filter fun i => ¬g i ≤ 2 * 3 ^ k
+  have hlarge : s₂.card * 3 ^ k ≤ 4 ^ k := by
+    simpa only [sum_const, smul_eq_mul] using (sum_le_sum fun i hi => Nat.le_of_lt <|
+      (Nat.le_mul_of_pos_left _ (by decide)).trans_lt (not_le.mp (mem_filter.mp hi).2)).trans
+      (sum_le_of_sep w g hsep s₂ fun i _ => hbound i)
   let b := (2 * 3 ^ k).log2 + 1
-  have ht : 2 * 3 ^ k < 2 ^ b := Nat.lt_log2_self
   have hb : b ≤ 4 * k := by
-    have h : 2 * 3 ^ k ≤ 2 ^ (2 * k + 1) := by
-      rw [pow_succ', pow_mul]
-      exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left (by decide) _)
-    have hl : (2 * 3 ^ k).log2 ≤ 2 * k + 1 := by
-      apply Nat.le_of_not_gt
-      intro bad
-      have hpow := (Nat.le_log2 (show 2 * 3 ^ k ≠ 0 by positivity)).mp bad
-      rw [pow_succ] at hpow
-      have hh : 0 < 2 ^ (2 * k + 1) := by positivity
-      omega
-    unfold b
+    have hl : (2 * 3 ^ k).log2 < 2 * k + 2 := (Nat.log2_lt (by positivity)).mpr <|
+      (Nat.mul_lt_mul_of_pos_right (by decide : 2 < 2 ^ 2) (by positivity)).trans_le <| by
+        rw [pow_add, pow_mul, mul_comm]
+        exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (show 3 ≤ 2 ^ 2 by decide) k)
     omega
-  have hb' : 2 ^ b ≤ 4 * 3 ^ k := by
-    unfold b
-    rw [pow_succ]
-    have := Nat.log2_self_le (show 2 * 3 ^ k ≠ 0 by positivity)
-    omega
-  have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : k ≤ 18 * 2 ^ n := by
-    have := sq_le_pow n
-    omega
-  have bound := card_le_of_gain_bound w g p r hr hsum hsep ratio hw hk b s
-    (fun i hi => ⟨(hs i hi).1, (hs i hi).2.trans_lt ht⟩)
-    (fun i _ y _ => ⟨(hp i y).1, Nat.mul_le_mul_left (4 ^ k) (hp i y).2⟩)
-  apply Nat.le_of_mul_le_mul_left _ (show 0 < k * 3 ^ k by positivity)
-  have l := Nat.mul_le_mul_right (k * 4 ^ k) hb'
-  have u := Nat.mul_le_mul_right (3 ^ k * 4 ^ k) hb
-  linarith only [bound, l, u, Nat.zero_le (k * 3 ^ k * 4 ^ k)]
+  have hb' : 2 ^ b ≤ 4 * 3 ^ k :=
+    (pow_succ 2 _).le.trans <|
+      (Nat.mul_le_mul_right 2 (Nat.log2_self_le (by positivity))).trans_eq (by ring)
+  have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : k ≤ 18 * 2 ^ n :=
+    hn.trans ((Nat.mul_le_mul_left 9 (sq_le_pow n)).trans_eq (by ring))
+  have bound := card_le_of_gain_bound w g p r hr hsum hsep ratio b s₁
+    (fun i hi => ⟨hs i (mem_of_mem_erase (mem_filter.mp hi).1),
+      (mem_filter.mp hi).2.trans_lt Nat.lt_log2_self⟩)
+    (fun i hi y _ => ⟨hpos i (mem_filter.mp hi).1 y, Nat.mul_le_mul_left (4 ^ k) (hp i y)⟩)
+  have hsmall : s₁.card * 3 ^ k ≤ 3393216 * 4 ^ k := by
+    apply Nat.le_of_mul_le_mul_left _ (show 0 < k * 3 ^ k by positivity)
+    linarith only [bound, Nat.mul_le_mul_right (k * 4 ^ k) hb',
+      Nat.mul_le_mul_right (3 ^ k * 4 ^ k) hb]
+  calc s.card * 3 ^ k = (s₁.card + s₂.card + 1) * 3 ^ k := by
+        rw [← card_erase_add_one (min'_mem s hne), card_filter_add_card_filter_not]
+    _ = s₁.card * 3 ^ k + s₂.card * 3 ^ k + 3 ^ k := by ring
+    _ ≤ 3393216 * 4 ^ k + 4 ^ k + 4 ^ k :=
+        Nat.add_le_add (Nat.add_le_add hsmall hlarge) (Nat.pow_le_pow_left (by decide) k)
+    _ ≤ 2 ^ 22 * 4 ^ k := by linarith only [Nat.zero_le (4 ^ k)]
 end Cslib.BranchingPrograms.Erasure.trailingOnes
