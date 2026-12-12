@@ -347,7 +347,7 @@ abbrev baseHAddr (σ m n : ℕ) : ℕ :=
 abbrev baseHRowAddr (σ m n : ℕ) : ℕ :=
   baseHAddr σ m n + colBlocks (blockSize σ m n) n
 /-- One-past-end address of the entire Word-RAM workspace. -/
-abbrev memEndAddr (σ m n : ℕ) : ℕ :=
+private abbrev memEndAddr (σ m n : ℕ) : ℕ :=
   baseHRowAddr σ m n + colBlocks (blockSize σ m n) n * blockSize σ m n
 
 attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
@@ -428,11 +428,6 @@ private theorem pow_sigma_le_tableSize (σ m n : ℕ) :
   have h2 : 1 ≤ 3 ^ blockSize σ m n * σ ^ blockSize σ m n :=
     Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos hσ)
   exact (Nat.le_mul_of_pos_left _ h1).trans (Nat.le_mul_of_pos_right _ h2)
-
-/-- `3 ^ t * σ ^ t ≤ tableSize σ m n`. -/
-theorem prod_pow_le_tableSize (σ m n : ℕ) :
-    3 ^ blockSize σ m n * σ ^ blockSize σ m n ≤ tableSize σ m n :=
-  Nat.le_mul_self _
 
 /-! ## Word-Width Bounds, Packed Block Codes, and Table Invariants -/
 

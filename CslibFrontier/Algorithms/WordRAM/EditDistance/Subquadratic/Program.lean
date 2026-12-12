@@ -58,7 +58,7 @@ open Cslib.WordRAM
 open FourRussiansTiling
 
 attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
-  baseHRowAddr memEndAddr workspaceBound
+  baseHRowAddr workspaceBound
 
 /-! ## Register Layout -/
 
@@ -691,7 +691,7 @@ private theorem exec_setupPart2Code {σ m n w : ℕ} (hσ : 1 ≤ σ)
       x₁.mem = s5.mem ∧ LayoutRegs σ m n x₁ := by
   let t := blockSize σ m n
   have hS_le : tableSize σ m n ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_le σ m n
-  have := prod_pow_le_tableSize σ m n
+  have : 3 ^ t * σ ^ t ≤ tableSize σ m n := Nat.le_mul_self _
   have := Nat.div_le_self m t
   have := blockSize_le_add σ m n
   have := colBlocks_le (n := n) (blockSize_pos σ m n)
@@ -765,14 +765,14 @@ theorem exec_unpackBase3Digits {σ m n w code dstBase B : ℕ} {body : Code .sta
       st.regs rCol = k → st.regs rRemV = code / 3 ^ k →
       ∃ z, ExecWithin w body st z B ∧
         z.regs rCol = k + 1 ∧ z.regs rRemV = code / 3 ^ (k + 1) ∧
-        z.mem = Function.update st.mem (dstBase + k) (decodeRadix 3 k code)) :
+        z.mem = Function.update st.mem (dstBase + k) (code / 3 ^ k % 3)) :
     ∃ y, ExecWithin w (.loop (.lt rCol rT) body) x y (blockSize σ m n * (B + 2) + 2) ∧
       (∀ c : Fin (blockSize σ m n), y.mem (dstBase + c.val) = decodeDiff code c) ∧
       (∀ a, ¬(dstBase ≤ a ∧ a < dstBase + blockSize σ m n) → y.mem a = x.mem a) := by
   let t := blockSize σ m n
   let Pinv (k : ℕ) (st : Data 38) : Prop :=
     st.regs rRemV = code / 3 ^ k ∧
-    (∀ c < k, st.mem (dstBase + c) = decodeRadix 3 c code) ∧
+    (∀ c < k, st.mem (dstBase + c) = code / 3 ^ c % 3) ∧
     (∀ a, ¬(dstBase ≤ a ∧ a < dstBase + t) → st.mem a = x.mem a)
   refine WP.exists_execWithin ?_
   refine WP.loop_count (N := t) (T := B) Pinv hpres hlay.rt

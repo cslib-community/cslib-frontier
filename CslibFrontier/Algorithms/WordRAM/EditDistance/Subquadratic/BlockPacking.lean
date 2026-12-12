@@ -44,7 +44,7 @@ open FourRussiansReg
 open FourRussiansCode
 
 attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
-  baseHRowAddr memEndAddr workspaceBound
+  baseHRowAddr workspaceBound
 
 private theorem exec_packBlocksCode {σ m n w B N baseAddr : ℕ}
     {limReg baseReg : Fin 38} {innerBody : Code .standard 38}

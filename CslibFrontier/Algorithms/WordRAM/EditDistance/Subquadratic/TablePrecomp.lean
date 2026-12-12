@@ -40,7 +40,7 @@ open FourRussiansReg
 open FourRussiansCode
 
 attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
-  baseHRowAddr memEndAddr workspaceBound
+  baseHRowAddr workspaceBound
 
 /-- Prefix invariant during table precomputation: entries `0, …, idx - 1` of `tableH` and `tableV`
 hold their decoded `encodedBlockHOut` / `encodedBlockVOut` values. -/
@@ -81,7 +81,7 @@ private theorem exec_unpackBufHCode {σ m n w hInCode : ℕ}
         have : hInCode / 3 ^ k / 3 ≤ hInCode := (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
         wram_exec * [unpackBufHBody, h1, h3, hbuf, hsrem, hk_eq]
         exact ⟨by wram_simp, by wram_simp [Nat.div_div_eq_div_mul, ← pow_succ],
-          by wram_simp [decodeRadix]⟩))
+          by wram_simp⟩))
     framed with v₁ m₁ ⟨hbuf₁, hout₁⟩
   exact ⟨by omega, hbuf₁, hout₁⟩
 
@@ -134,7 +134,7 @@ private theorem exec_precompInnerLoopCode {σ m n w vCode : ℕ} (hσ : 1 ≤ σ
     wram_exec * [precompInnerBody, hlay.rsig, hlay.baseBufH, hsrem, hk_eq, hread]
     have hdec : decide (uSym.val = vCode / σ ^ k % σ) =
         decide (uSym = decodeSym σ hσ vCode ⟨k, hk⟩) := by
-      simp [decodeSym, decodeRadix, Fin.ext_iff]
+      simp [decodeSym, Fin.ext_iff]
     wram_call (exec_cellStepCode (w := w) (by wram_simp [hlay.zero]) (by wram_simp [hlay.two])
         (by fits)) framed with v₁ m₁ ⟨hm₁, hv₁⟩
     wram_simp [ha, hsv, hread] at hm₁ hv₁
@@ -244,8 +244,8 @@ private theorem exec_precompOuterLoopCode {σ m n w uCode vCode hInCode vInCode 
     wram_exec * [precompOuterBody, radixAccumStep, hlay.rsig, hlay.three, hsremU, hsremVIn, hv]
     wram_call (exec_precompInnerLoopCode hσ hw (uF ⟨r, hr⟩)
         (blockTransitionPrefix uF vF hF vInF r hr_le).hOut (vInF ⟨r, hr⟩)
-        (by struct_frame hlay) (by wram_simp [uF, decodeSym, decodeRadix])
-        (by wram_simp [vInF, decodeDiff, decodeRadix]) (by wram_simp) (by wram_simp) hv_lt
+        (by struct_frame hlay) (by wram_simp [uF, decodeSym])
+        (by wram_simp [vInF, decodeDiff]) (by wram_simp) (by wram_simp) hv_lt
         (fun c => by wram_simp [hsbuf c])) framed with v₂ m₂ ⟨hv₂, hbuf₂, hout₂⟩
     obtain ⟨hfMul, hfAdd, hf3r1, hpack_step⟩ :=
       packRadix_vOut_step (uF := uF) (vF := vF) (hF := hF) (vInF := vInF) hfitP3 hr

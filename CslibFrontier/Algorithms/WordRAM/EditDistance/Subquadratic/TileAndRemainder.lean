@@ -53,7 +53,24 @@ open FourRussiansReg
 open FourRussiansCode
 
 attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
-  baseHRowAddr memEndAddr workspaceBound
+  baseHRowAddr workspaceBound
+
+private theorem packRadix_allTwos (t : ℕ) : packRadix 3 t (fun _ => 2) = 3 ^ t - 1 := by
+  induction t with
+  | zero => simp [packRadix]
+  | succ t ih =>
+    rw [packRadix, Finset.sum_range_succ, ← packRadix, ih, pow_succ]
+    have hpos : 1 ≤ 3 ^ t := Nat.one_le_pow t 3 (by decide)
+    omega
+
+private theorem decodeDiff_packRadix_if {t : ℕ} (f : ℕ → ℕ) (hf : ∀ j < t, f j ≤ 2)
+    (k : Fin t) :
+    decodeDiff (packRadix 3 t fun j => if j < t then f j else 0) k = f k.val := by
+  dsimp only [decodeDiff]
+  rw [packRadix_field _ (fun j hj => by
+    rw [ite_eq_left hj]
+    have := hf j hj
+    omega) k.isLt, ite_eq_left k.isLt]
 
 /-- Base-`3` packed horizontal shifted-difference block at block row `p` and column block `q`. -/
 def tileHCode (I : FinAlphabetInstance) (p q : ℕ) : ℕ :=
@@ -108,7 +125,7 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
       decodeSym I.sigma I.sigma_pos (srcBlockCode I p) r = I.src[p * t + r.val]'(by omega) := by
     intro r
     apply Fin.ext
-    dsimp only [decodeSym, decodeRadix, srcBlockCode, blockWordCode]
+    dsimp only [decodeSym, srcBlockCode, blockWordCode]
     rw [packRadix_field _ (fun i _ => by
       split_ifs with h
       · exact (I.src[p * t + i]'h).isLt
@@ -119,7 +136,7 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
       decodeSym I.sigma I.sigma_pos (tgtBlockCode I q) c = yPad[q * t + c.val]'(by omega) := by
     intro c
     apply Fin.ext
-    dsimp only [decodeSym, decodeRadix, tgtBlockCode, blockWordCode]
+    dsimp only [decodeSym, tgtBlockCode, blockWordCode]
     rw [packRadix_field _ (fun i _ => by
       split_ifs with h
       · exact (I.tgt[q * t + i]'h).isLt
@@ -133,11 +150,11 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
   have hh : ∀ c : Fin t, decodeDiff (tileHCode I p q) c =
       horizDiff I.src yPad (p * t) (q * t + c.val) := fun c =>
     decodeDiff_packRadix_if (fun k => horizDiff I.src yPad (p * t) (q * t + k))
-      (fun k _ => horizDiff_le_two _ _ _ _) c.isLt
+      (fun k _ => horizDiff_le_two _ _ _ _) c
   have hvi : ∀ r : Fin t, decodeDiff (tileVCode I p q) r =
       vertDiff I.src yPad (p * t + r.val) (q * t) := fun r =>
     decodeDiff_packRadix_if (fun k => vertDiff I.src yPad (p * t + k) (q * t))
-      (fun k _ => vertDiff_le_two _ _ _ _) r.isLt
+      (fun k _ => vertDiff_le_two _ _ _ _) r
   obtain ⟨hH, hV⟩ := blockTransition_eq_diffs (x := I.src) (y := yPad) hpi hqj _ _ hu hv _ _ hh hvi
   refine ⟨?_, ?_⟩
   · conv_lhs => dsimp only [encodedBlockHOut]
@@ -422,7 +439,7 @@ theorem exec_unpackHCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w
             (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
           wram_exec * [unpackHInnerBody, h1, h3, hbase, hrow, hsrem, hk_eq]
           refine ⟨by wram_simp, by wram_simp [Nat.div_div_eq_div_mul, ← pow_succ], ?_⟩
-          wram_simp [decodeRadix, Nat.add_assoc]))
+          wram_simp [Nat.add_assoc]))
       framed with v₂ m₂ ⟨hdig₂, hout₂⟩
     have : q + 1 ≤ Q * t :=
       le_trans hq (Nat.le_mul_of_pos_right Q (blockSize_pos I.sigma I.src.length I.tgt.length))
@@ -441,8 +458,8 @@ theorem exec_unpackHCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w
       rw [hidx, hdig₂ ⟨j - q * t, hc⟩]
       have hdec := decodeDiff_packRadix_if
         (fun c => horizDiff I.src yPad (P * t) (q * t + c))
-        (fun c _ => horizDiff_le_two _ _ _ _) hc
-      simpa only [decodeDiff, tileHCode, P, t, yPad, show q * t + (j - q * t) = j by omega]
+        (fun c _ => horizDiff_le_two _ _ _ _) ⟨j - q * t, hc⟩
+      simpa only [tileHCode, P, t, yPad, show q * t + (j - q * t) = j by omega]
         using hdec
   · intro _ _ _ ⟨hylow, hyrow⟩
     have hstep : 1 + (Q * (8 * t + 7 + 2) + 2) ≤ 8 * I.src.length + 25 * I.tgt.length + 19 :=
@@ -542,22 +559,21 @@ theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.Fit
       y.regs regAns = editDist Costs.unit I.src I.tgt := by
   have hws := hw
   dsimp only [FinAlphabetInstance.FitsWidth, workspaceBound] at hws
-  let t := blockSize I.sigma I.src.length I.tgt.length
-  let P := I.src.length / t
-  have hPt_le : P * t ≤ I.src.length := Nat.div_mul_le_self I.src.length t
-  have hrem_lt : I.src.length - P * t < t :=
-    (Nat.sub_eq_of_eq_add' (Nat.div_add_mod' I.src.length t).symm).symm ▸
-      Nat.mod_lt I.src.length (blockSize_pos I.sigma I.src.length I.tgt.length)
-  have hn_le_Qt : I.tgt.length ≤ colBlocks t I.tgt.length * t :=
-    le_colBlocks_mul (blockSize_pos I.sigma I.src.length I.tgt.length)
-  have := baseHRowAddr_add_Qt_le I.sigma I.src.length I.tgt.length
+  set m := I.src.length
+  set n := I.tgt.length
+  let t := blockSize I.sigma m n
+  let P := m / t
+  have ht_pos : 1 ≤ t := blockSize_pos I.sigma m n
+  have hPt_le : P * t ≤ m := Nat.div_mul_le_self m t
+  have hrem_lt : m - P * t < t := by stride_omega
+  have hn_le_Qt : n ≤ colBlocks t n * t := le_colBlocks_mul ht_pos
+  have := baseHRowAddr_add_Qt_le I.sigma m n
   let Pout (i : ℕ) (st : Data 38) : Prop :=
-    (∀ a < baseHRowAddr I.sigma I.src.length I.tgt.length, st.mem a = x.mem a) ∧
-    (∀ j < I.tgt.length, st.mem (baseHRowAddr I.sigma I.src.length I.tgt.length + j) =
-      horizDiff I.src I.tgt i j)
+    (∀ a < baseHRowAddr I.sigma m n, st.mem a = x.mem a) ∧
+    (∀ j < n, st.mem (baseHRowAddr I.sigma m n + j) = horizDiff I.src I.tgt i j)
   refine WP.exists_execWithin ?_
   wram_exec * [remainderAndSumCode, hlay.rp, hlay.rt]
-  refine WP.loop_count (N := I.src.length) (T := 21 * I.tgt.length + 7) Pout (by decide)
+  refine WP.loop_count (N := m) (T := 21 * n + 7) Pout (by decide)
     (by wram_simp [hlay.rm]) (by wram_simp [Nat.div_mul_le_self])
     ⟨fun _ _ => rfl, fun j hj => by wram_simp [hrow0 j hj]⟩ ?_ ?_
   · intro i hi _ _ hi_eq ⟨hslow, hsrow⟩
@@ -570,25 +586,21 @@ theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.Fit
     wram_simp at hx1_row
     wram_exec * [hlay.rm]
     let Psum (k : ℕ) (st : Data 38) : Prop :=
-      st.mem = m₁ ∧
-      st.regs rOutCode = I.src.length + ∑ j ∈ Finset.range k, horizDiff I.src I.tgt I.src.length j
-    refine WP.loop_count (N := I.tgt.length) (T := 4) Psum (by decide) (by wram_simp [hlay.rn])
+      st.mem = m₁ ∧ st.regs rOutCode = m + ∑ j ∈ Finset.range k, horizDiff I.src I.tgt m j
+    refine WP.loop_count (N := n) (T := 4) Psum (by decide) (by wram_simp [hlay.rn])
       (by wram_simp [Nat.zero_le])
       ⟨by wram_simp, by wram_simp [Finset.range_zero, Finset.sum_empty, Nat.add_zero]⟩ ?_ ?_
     · intro k hk _ _ hk_eq ⟨hsmem, hsout⟩
       wram_simp at hk_eq hsmem hsout
-      have hread : m₁ (baseHRowAddr I.sigma I.src.length I.tgt.length + k) =
-          horizDiff I.src I.tgt I.src.length k := hx1_row k hk
-      have hsum_le : ∑ j ∈ Finset.range (k + 1), horizDiff I.src I.tgt I.src.length j ≤
-          2 * I.tgt.length := by
-        calc ∑ j ∈ Finset.range (k + 1), horizDiff I.src I.tgt I.src.length j
+      have hread : m₁ (baseHRowAddr I.sigma m n + k) = horizDiff I.src I.tgt m k := hx1_row k hk
+      have hsum_le : ∑ j ∈ Finset.range (k + 1), horizDiff I.src I.tgt m j ≤ 2 * n := by
+        calc ∑ j ∈ Finset.range (k + 1), horizDiff I.src I.tgt m j
             ≤ ∑ _j ∈ Finset.range (k + 1), 2 :=
-              Finset.sum_le_sum fun j _ => horizDiff_le_two I.src I.tgt I.src.length j
+              Finset.sum_le_sum fun j _ => horizDiff_le_two I.src I.tgt m j
           _ = (k + 1) * 2 := by simp
-          _ ≤ 2 * I.tgt.length := by omega
-      have hfAdd : Fits w (I.src.length +
-          ∑ j ∈ Finset.range k, horizDiff I.src I.tgt I.src.length j +
-          horizDiff I.src I.tgt I.src.length k) := by
+          _ ≤ 2 * n := by omega
+      have hfAdd : Fits w (m + ∑ j ∈ Finset.range k, horizDiff I.src I.tgt m j +
+          horizDiff I.src I.tgt m k) := by
         rw [Nat.add_assoc, ← Finset.sum_range_succ]
         fits
       wram_exec * [finalSumBody, hlay.baseHRow, hlay.one, hsout, hk_eq, hsmem, hread]
@@ -596,21 +608,16 @@ theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.Fit
         by wram_simp [Finset.sum_range_succ, Nat.add_assoc]⟩
     · intro _ _ _ ⟨_, hx3_out⟩
       wram_simp at hx3_out
-      have hfSub : Fits w (I.src.length +
-          ∑ j ∈ Finset.range I.tgt.length, horizDiff I.src I.tgt I.src.length j -
-          I.tgt.length) := by
+      have hfSub : Fits w (m + ∑ j ∈ Finset.range n, horizDiff I.src I.tgt m j - n) := by
         rw [← editDist_eq_sum_horizDiff I.src I.tgt]
         have := editDist_unit_le_add I.src I.tgt
         fits
       wram_exec * [hlay.rn, hx3_out]
-      have hstep : 1 + ((I.src.length - P * t) * (21 * I.tgt.length + 7 + 2) + 2) + 2 +
-          (I.tgt.length * (4 + 2) + 2) + 1 ≤
-          21 * t * I.tgt.length + 9 * I.src.length + 15 * I.tgt.length + 28 := by
-        have hmul : (I.src.length - P * t) * (21 * I.tgt.length + 9) ≤
-            t * (21 * I.tgt.length + 9) :=
+      have hstep : 1 + ((m - P * t) * (21 * n + 7 + 2) + 2) + 2 + (n * (4 + 2) + 2) + 1 ≤
+          21 * t * n + 9 * m + 15 * n + 28 := by
+        have hmul : (m - P * t) * (21 * n + 9) ≤ t * (21 * n + 9) :=
           Nat.mul_le_mul_right _ hrem_lt.le
-        have ht_le : t ≤ I.src.length + I.tgt.length + 2 :=
-          blockSize_le_add I.sigma I.src.length I.tgt.length
+        have ht_le : t ≤ m + n + 2 := blockSize_le_add I.sigma m n
         nlinarith
       refine ⟨?_, ?_⟩
       · wram_simp

@@ -34,7 +34,7 @@ Pure combinatorial core of the Masek–Paterson Four-Russians edit-distance algo
    into `⌊m / t⌋ × ⌈n / t⌉` blocks (`tileAllBlockRows_eq_diffs`) plus `< t` remainder rows
    (`sweepRemainderRows_eq_diffs`) propagates exact differential rows across the full DP grid.
 3. **Radix encoding and decoding bridges:** Flat index arithmetic (`flatBlockIdx`), base-`σ` /
-   base-`3` digit extraction (`decodeRadix`, `decodeSym`, `decodeDiff`), and encoded block outputs
+   base-`3` digit extraction (`decodeSym`, `decodeDiff`), and encoded block outputs
    (`encodedBlockHOut`, `encodedBlockVOut`) connecting pure block transitions to flat lookup tables.
 
 ## Main definitions
@@ -702,17 +702,13 @@ theorem sweepRemainderRows_eq_diffs {α : Type*} [DecidableEq α] (x y : List α
 
 /-! ## Section 3: Radix Encoding and Decoding Bridges for Block Lookup Tables -/
 
-/-- Extract the `i`-th base-`base` digit from `code`. -/
-@[expose] def decodeRadix (base i code : ℕ) : ℕ :=
-  code / base ^ i % base
-
 /-- Decode the `i`-th symbol in `Fin σ` from a base-`σ` packed substring word. -/
 @[expose] def decodeSym (σ : ℕ) (hσ : 1 ≤ σ) {t : ℕ} (code : ℕ) (i : Fin t) : Fin σ :=
-  ⟨decodeRadix σ i.val code, Nat.mod_lt _ hσ⟩
+  ⟨code / σ ^ i.val % σ, Nat.mod_lt _ hσ⟩
 
 /-- Decode the `i`-th shifted difference in `{0, 1, 2}` from a base-`3` packed difference word. -/
 @[expose] def decodeDiff {t : ℕ} (code : ℕ) (i : Fin t) : ℕ :=
-  decodeRadix 3 i.val code
+  code / 3 ^ i.val % 3
 
 /-- Packed base-`3` bottom-edge output of `blockTransition` on encoded inputs. -/
 @[expose] def encodedBlockHOut (σ : ℕ) (hσ : 1 ≤ σ) (t uCode vCode hInCode vInCode : ℕ) : ℕ :=
@@ -729,24 +725,6 @@ theorem sweepRemainderRows_eq_diffs {α : Type*} [DecidableEq α] (x y : List α
 /-- Flat lookup-table index for a quadruple `(uCode, vCode, hInCode, vInCode)`. -/
 @[expose] def flatBlockIdx (σ t uCode vCode hInCode vInCode : ℕ) : ℕ :=
   ((uCode * σ ^ t + vCode) * 3 ^ t + hInCode) * 3 ^ t + vInCode
-
-/-- Packing all `2`s in base `3` over `t` digits produces `3 ^ t - 1`. -/
-theorem packRadix_allTwos (t : ℕ) : packRadix 3 t (fun _ => 2) = 3 ^ t - 1 := by
-  induction t with
-  | zero => simp [packRadix]
-  | succ t ih =>
-    rw [packRadix, Finset.sum_range_succ, ← packRadix, ih, pow_succ]
-    have hpos : 1 ≤ 3 ^ t := Nat.one_le_pow t 3 (by decide)
-    omega
-
-/-- Decoding coordinate `k < t` from a base-`3` packed vector with entries `≤ 2` recovers `f k`. -/
-theorem decodeDiff_packRadix_if {t k : ℕ} (f : ℕ → ℕ) (hf : ∀ j < t, f j ≤ 2) (hk : k < t) :
-    decodeRadix 3 k (packRadix 3 t fun j => if j < t then f j else 0) = f k := by
-  dsimp only [decodeRadix]
-  rw [packRadix_field _ (fun j hj => by
-    rw [ite_eq_left hj]
-    have := hf j hj
-    omega) hk, ite_eq_left hk]
 
 /-- Flat block indices lie strictly below `(3 ^ t * σ ^ t)²`. -/
 theorem flatBlockIdx_lt {σ t uCode vCode hInCode vInCode : ℕ}

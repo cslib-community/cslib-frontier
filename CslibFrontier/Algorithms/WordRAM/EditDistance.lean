@@ -936,9 +936,6 @@ private theorem exec_weightedSetup {w : ℕ} (I : WeightedInstance)
   wram_simp *
   omega
 
-private theorem mul_lt_sq {σ a : ℕ} (ha : a < σ) : a * σ < σ * σ :=
-  Nat.mul_lt_mul_of_pos_right ha (Nat.zero_lt_of_lt ha)
-
 private structure WeightedCtx (w : ℕ) (I : WeightedInstance) (x₀ : Data 22) : Prop where
   hwAddr : Fits w (I.encode.length + I.tgt.length + 4)
   hwVal : Fits w I.valueBound
@@ -1019,7 +1016,7 @@ private theorem exec_weightedBorderCell {w : ℕ} {I : WeightedInstance} {x₀ :
   have ha_lt : (I.src[I.src.length - 1 - s]).val < I.sigma :=
     (I.src[I.src.length - 1 - s]).isLt
   have hmul_lt : (I.src[I.src.length - 1 - s]).val * I.sigma < I.sigma * I.sigma :=
-    mul_lt_sq ha_lt
+    Nat.mul_lt_mul_of_pos_right ha_lt (Nat.zero_lt_of_lt ha_lt)
   have hread_del := weighted_read_del_mem ctx hmemlt I.src[I.src.length - 1 - s]
   have h1 := del_le_maxOpCost I I.src[I.src.length - 1 - s]
   have h2 := weighted_entry_le I s 0

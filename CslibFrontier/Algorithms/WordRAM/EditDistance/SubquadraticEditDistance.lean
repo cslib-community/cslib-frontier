@@ -114,7 +114,7 @@ open FourRussiansReg
 open FourRussiansCode
 
 attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
-  baseHRowAddr memEndAddr workspaceBound
+  baseHRowAddr workspaceBound
 
 /-! ## Block-Tiled Evaluator and Equivalence -/
 
