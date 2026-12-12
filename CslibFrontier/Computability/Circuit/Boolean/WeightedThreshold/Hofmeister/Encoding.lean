@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
+public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
@@ -22,7 +23,6 @@ import CslibFrontier.Computability.Circuit.Encoding.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.FoldMax
-import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -41,7 +41,7 @@ polynomial-time basis bridges:
   (`majority`) gate-for-gate into `IntThreshold.signature`, preserving exact depth and semantics in
   polynomial time.
 * `thresholdToMajoritySigma` lowers `Threshold.signature` into `Unbounded.extSignature` via
-  uniform size-3 majority blocks, preserving `extMajorityCost`-depth at most `thresholdCost`-depth
+  uniform size-3 majority blocks, preserving `majorityCost`-depth at most `thresholdCost`-depth
   and at most doubling raw depth in polynomial time.
 
 ## Main definitions
@@ -59,9 +59,8 @@ polynomial-time basis bridges:
 * `Cslib.Circuits.Boolean.WeightedThreshold.extToIntThresholdCircuit`,
   `Cslib.Circuits.Boolean.WeightedThreshold.extToIntThresholdSigma`: gate-for-gate embedding of
   `Unbounded.extSignature` (`majority`) into `IntThreshold.signature`.
-* `Cslib.Circuits.Boolean.WeightedThreshold.extMajorityCost`: majority-gate depth cost over
-  `Unbounded.extSignature` (`0` on negations and nullary constants, `1` on remaining gates).
-* `Cslib.Circuits.Boolean.WeightedThreshold.thresholdToMajoritySigma`: lowering of
+* `Cslib.Circuits.Boolean.WeightedThreshold.thresholdToMajorityCircuit`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.thresholdToMajoritySigma`: lowering of
   `Threshold.signature` circuits to `Unbounded.extSignature` via uniform size-3 majority blocks.
 
 ## Main results
@@ -336,17 +335,6 @@ theorem computableInPolyTime_extToIntThresholdSigma :
 
 /-! ### 4. Basis bridge: `Threshold.signature` to `Unbounded.extSignature` (`majority`) -/
 
-/-- Majority-gate depth cost over `Unbounded.extSignature`: negations and nullary constants
-(`true = .ac (.and 0)`, `false = .ac (.or 0)`) are free (`0`), while majority gates and
-non-nullary conjunctions/disjunctions cost `1`. -/
-@[expose] def extMajorityCost : Unbounded.ExtOp → ℕ
-  | .ac .not => 0
-  | .ac (.and 0) => 0
-  | .ac (.or 0) => 0
-  | .ac (.and (_ + 1)) => 1
-  | .ac (.or (_ + 1)) => 1
-  | .gate _ => 1
-
 /-- Uniform size-3 negation block matching the 3-gate size of
 `Threshold.majorityCircuit (.threshold m j)` so `Circuit.code_simulate_uniform` applies directly. -/
 private def thrMajNot : Circuit Unbounded.extSignature 1 1 :=
@@ -375,25 +363,12 @@ private theorem computes_thrMajImpl (op : Threshold.Op) :
   | threshold m j => exact Threshold.computes_majorityCircuit (.threshold m j)
 
 private theorem depthWith_thrMajImpl_le (op : Threshold.Op) :
-    (thrMajImpl op).depthWith extMajorityCost ≤ Threshold.thresholdCost op := by
-  have hconst (m : ℕ) (b : Bool) :
-      (Unbounded.constCircuit (n := m) Unbounded.toExt b).depthWith extMajorityCost ≤ 0 := by
-    cases b <;>
-    · unfold Unbounded.constCircuit
-      refine (Circuit.depthWith_le_mul_depth (b := 0) _ fun k => ?_).trans_eq (Nat.zero_mul _)
-      rcases k with ⟨k, hk⟩
-      have hk0 : k = 0 := by change k < 1 at hk; omega
-      subst hk0
-      rfl
+    (thrMajImpl op).depthWith majorityCost ≤ Threshold.thresholdCost op := by
   cases op with
   | not =>
-    change thrMajNot.depthWith extMajorityCost ≤ 0
+    change thrMajNot.depthWith majorityCost ≤ 0
     decide
-  | threshold m j =>
-    have hct := hconst m true
-    have hcf := hconst m false
-    circuit_bound [thrMajImpl, Threshold.majorityCircuit, thresholdCircuitOfMajority, padCircuit,
-      extMajorityCost, Threshold.thresholdCost_threshold]
+  | threshold m j => exact Threshold.depthWith_majorityCircuit_le (.threshold m j)
 
 private theorem depth_thrMajImpl_le (op : Threshold.Op) : (thrMajImpl op).depth ≤ 2 := by
   cases op with
@@ -416,20 +391,16 @@ private theorem uniform_thrMajImpl (op : Threshold.Op) :
       add_zero]
     omega
 
-/-- Lower single-output `Threshold.signature` circuits to `Unbounded.extSignature` via uniform
+/-- Lower a single-output `Threshold.signature` circuit to `Unbounded.extSignature` via uniform
 size-3 majority blocks. -/
+def thresholdToMajorityCircuit {n : ℕ} (C : Circuit Threshold.signature n 1) :
+    Circuit Unbounded.extSignature n 1 :=
+  C.simulate thrMajImpl
+
+/-- Sigma-level packaging of `thresholdToMajorityCircuit` for polynomial-time encoding bounds. -/
 @[expose] def thresholdToMajoritySigma (c : Σ n, Circuit Threshold.signature n 1) :
     Σ n, Circuit Unbounded.extSignature n 1 :=
-  ⟨c.fst, c.snd.simulate fun
-    | .not =>
-      { size := 3
-        program :=
-          (((Program.empty (σ := Unbounded.extSignature) (inputCount := 1)).gate
-            ⟨Unbounded.ExtOp.ac (.and 0), Fin.elim0⟩).gate
-            ⟨Unbounded.ExtOp.ac (.or 0), Fin.elim0⟩).gate
-            ⟨Unbounded.ExtOp.ac .not, fun _ => Wire.input 0⟩
-        outputs := fun _ => Wire.gate 2 }
-    | .threshold m j => Threshold.majorityCircuit (.threshold m j)⟩
+  ⟨c.fst, thresholdToMajorityCircuit c.snd⟩
 
 /-- `thresholdToMajoritySigma` preserves Boolean evaluation. -/
 theorem eval_thresholdToMajoritySigma (c : Σ n, Circuit Threshold.signature n 1) :
@@ -437,11 +408,11 @@ theorem eval_thresholdToMajoritySigma (c : Σ n, Circuit Threshold.signature n 1
       c.snd.eval Threshold.interpretation := by
   exact c.snd.eval_simulate thrMajImpl computes_thrMajImpl
 
-/-- `thresholdToMajoritySigma` preserves `extMajorityCost`-depth `≤ thresholdCost`-depth. -/
+/-- `thresholdToMajoritySigma` preserves `majorityCost`-depth `≤ thresholdCost`-depth. -/
 theorem majorityDepth_thresholdToMajoritySigma_le (c : Σ n, Circuit Threshold.signature n 1) :
-    (thresholdToMajoritySigma c).snd.depthWith extMajorityCost ≤
+    (thresholdToMajoritySigma c).snd.depthWith majorityCost ≤
       c.snd.depthWith Threshold.thresholdCost := by
-  have h1 := c.snd.depthWith_simulate_le extMajorityCost thrMajImpl
+  have h1 := c.snd.depthWith_simulate_le majorityCost thrMajImpl
   have h2 := c.snd.depthWith_mono depthWith_thrMajImpl_le
   exact h1.trans h2
 

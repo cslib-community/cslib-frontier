@@ -54,7 +54,7 @@ circuits (`Circuit Threshold.signature n 1`) and majority circuits
   `hofDagWireBound` (`size_compileIntThrDepth_le`, `totalFanIn_compileIntThrDepth_le`), and runs
   in native `MultiTapeTM` polynomial time (`computableInPolyTime_compileIntThrDepth`).
 * Composing with `thresholdToMajoritySigma` yields `compileIntThrDepthMajority d` targeting
-  `Unbounded.extSignature` (`majority`) with `extMajorityCost`-depth `≤ d + 1`, raw depth
+  `Unbounded.extSignature` (`majority`) with `majorityCost`-depth `≤ d + 1`, raw depth
   `≤ 2 * (d + 2)`, and polynomial-time computability.
 
 ## Main definitions
@@ -2916,7 +2916,7 @@ end PolyTimeCompiler
 
 /-! ### 5. Composed `Unbounded.extSignature` (`majority`) compiler -/
 
-/-- Lowered `Unbounded.extSignature` (`majority`) Hofmeister compiler of `extMajorityCost`-depth
+/-- Lowered `Unbounded.extSignature` (`majority`) Hofmeister compiler of `majorityCost`-depth
 `≤ d + 1`. -/
 @[expose] def compileIntThrDepthMajority (d : ℕ) (c : Σ n, Circuit IntThreshold.signature n 1) :
     Σ n, Circuit Unbounded.extSignature n 1 :=
@@ -2929,10 +2929,10 @@ theorem eval_compileIntThrDepthMajority {d : ℕ} (c : Σ n, Circuit IntThreshol
       c.snd.eval IntThreshold.interpretation :=
   (eval_thresholdToMajoritySigma (compileIntThrDepth d c)).trans (eval_compileIntThrDepth c hd)
 
-/-- `compileIntThrDepthMajority d` achieves `extMajorityCost`-depth at most `d + 1`. -/
+/-- `compileIntThrDepthMajority d` achieves `majorityCost`-depth at most `d + 1`. -/
 theorem majorityDepth_compileIntThrDepthMajority_le (d : ℕ)
     (c : Σ n, Circuit IntThreshold.signature n 1) :
-    (compileIntThrDepthMajority d c).snd.depthWith extMajorityCost ≤ d + 1 :=
+    (compileIntThrDepthMajority d c).snd.depthWith majorityCost ≤ d + 1 :=
   (majorityDepth_thresholdToMajoritySigma_le (compileIntThrDepth d c)).trans
     (thresholdDepth_compileIntThrDepth_le d c)
 

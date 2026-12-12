@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
-import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
@@ -107,7 +106,7 @@ open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
     ComputableInPolyTime (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.extSignature n 1))
       encUnary (Unbounded.encExtCircuit 1) ∧
     ∀ n, (C n).Computes (Unbounded.extInterpretation majority) (single (L.slice n)) ∧
-      (C n).depthWith extMajorityCost ≤ d ∧ (C n).depth ≤ 2 * (d + 1)}
+      (C n).depthWith majorityCost ≤ d ∧ (C n).depth ≤ 2 * (d + 1)}
 
 /-- **`P`-uniform `IntThrDepth d ⊆ P`-uniform `MajDepth (d + 1)`**: executable single-prime
 Hofmeister compilation upgrades non-uniform `THR^d ⊆ MAJ^{d+1}` to `P`-uniformity. -/
@@ -140,16 +139,16 @@ theorem PUniformIntThrDepth_subset_PUniformExtMajDepth_succ (d : ℕ) :
   (c.snd.satCount I : ℚ) / ((2 ^ c.fst : ℕ) : ℚ)
 
 /-- Superpolynomial-savings exact SAT hypothesis for unweighted `MAJ^d` circuits
-(`Unbounded.encExtCircuit 1` of `extMajorityCost`-depth `≤ d` and raw depth `≤ 2 * (d + 1)`). -/
+(`Unbounded.encExtCircuit 1` of `majorityCost`-depth `≤ d` and raw depth `≤ 2 * (d + 1)`). -/
 @[expose] def HasSuperpolyMajDepthSATDecider (d : ℕ) : Prop :=
   ∀ a k : ℕ, ∃ (n₀ : ℕ)
     (decideSAT : (Σ n, Circuit Unbounded.extSignature n 1) → Bool)
     (T S : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
     ComputableInO decideSAT (Unbounded.encExtCircuit 1) encBool T S ∧
-    (∀ c, n₀ ≤ c.fst → c.snd.depthWith extMajorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
+    (∀ c, n₀ ≤ c.fst → c.snd.depthWith majorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
       (Unbounded.encExtCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       (decideSAT c = true ↔ c ∈ SignatureCircuitSAT (Unbounded.extInterpretation majority))) ∧
-    ∃ M : ℕ, ∀ c, n₀ ≤ c.fst → c.snd.depthWith extMajorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
+    ∃ M : ℕ, ∀ c, n₀ ≤ c.fst → c.snd.depthWith majorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
       (Unbounded.encExtCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       T c ≤ M * (2 ^ c.fst / (c.fst + 1) ^ k) + M
 
@@ -248,7 +247,7 @@ theorem exists_intThrDepthSAT_of_majDepthSuccSAT (d : ℕ)
   lift_superpoly_savings_via_polytime
     (sizeA := Sigma.fst) (sizeB := Sigma.fst)
     (P := fun c => c.snd.depth ≤ d)
-    (Q := fun b => b.snd.depthWith extMajorityCost ≤ d + 1 ∧ b.snd.depth ≤ 2 * (d + 1 + 1))
+    (Q := fun b => b.snd.depthWith majorityCost ≤ d + 1 ∧ b.snd.depth ≤ 2 * (d + 1 + 1))
     (SpecA := fun c res => res = true ↔ c ∈ SignatureCircuitSAT IntThreshold.interpretation)
     (SpecB := fun b res =>
       res = true ↔ b ∈ SignatureCircuitSAT (Unbounded.extInterpretation majority))
@@ -272,10 +271,10 @@ circuits with additive error `ε n`. -/
     (approxCAPP : (Σ n, Circuit Unbounded.extSignature n 1) → ℚ)
     (T S : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
     ComputableInO approxCAPP (Unbounded.encExtCircuit 1) encRat T S ∧
-    (∀ c, n₀ ≤ c.fst → c.snd.depthWith extMajorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
+    (∀ c, n₀ ≤ c.fst → c.snd.depthWith majorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
       (Unbounded.encExtCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       |approxCAPP c - circuitAcceptProb (Unbounded.extInterpretation majority) c| ≤ ε c.fst) ∧
-    ∃ M : ℕ, ∀ c, n₀ ≤ c.fst → c.snd.depthWith extMajorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
+    ∃ M : ℕ, ∀ c, n₀ ≤ c.fst → c.snd.depthWith majorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
       (Unbounded.encExtCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       T c ≤ M * (2 ^ c.fst / (c.fst + 1) ^ k) + M
 
@@ -303,7 +302,7 @@ theorem exists_intThrDepthCAPP_of_majDepthSuccCAPP (d : ℕ) (ε : ℕ → ℚ)
   lift_superpoly_savings_via_polytime
     (sizeA := Sigma.fst) (sizeB := Sigma.fst)
     (P := fun c => c.snd.depth ≤ d)
-    (Q := fun b => b.snd.depthWith extMajorityCost ≤ d + 1 ∧ b.snd.depth ≤ 2 * (d + 1 + 1))
+    (Q := fun b => b.snd.depthWith majorityCost ≤ d + 1 ∧ b.snd.depth ≤ 2 * (d + 1 + 1))
     (SpecA := fun c res => |res - circuitAcceptProb IntThreshold.interpretation c| ≤ ε c.fst)
     (SpecB := fun b res =>
       |res - circuitAcceptProb (Unbounded.extInterpretation majority) b| ≤ ε b.fst)
@@ -414,7 +413,7 @@ private example :
       (Unbounded.extInterpretation majority) (fun i => i.val = 0) 0 = true ∧
     (compileIntThrDepthMajority 2 negL2).snd.eval
       (Unbounded.extInterpretation majority) (fun _ => true) 0 = false ∧
-    (compileIntThrDepthMajority 2 negL2).snd.depthWith extMajorityCost ≤ 3 ∧
+    (compileIntThrDepthMajority 2 negL2).snd.depthWith majorityCost ≤ 3 ∧
     (compileIntThrDepth 2 negL2).snd.depthWith Threshold.thresholdCost ≤ 3 ∧
     (compileIntThrDepth 2 negL2).snd.depth ≤ 4 ∧
     (((9 : ℤ) * 2 - (2 : ℤ) * 2 ≤
@@ -640,14 +639,14 @@ private example :
     rw [hp, sub_self, abs_zero]
   exact ⟨hprob, hsat0, hcapp0⟩
 
-/-- Single step of the zero-`extMajorityCost` evaluator (negates on `.not`, emits `1` on `and 0`
+/-- Single step of the zero-`majorityCost` evaluator (negates on `.not`, emits `1` on `and 0`
 and `0` on `or 0`). -/
 private def zeroMajStep (p : List Bool × (Unbounded.ExtOp × List ℕ)) : List Bool :=
   let opNum := p.2.1.toNat
   p.1 ++ [if opNum = 0 then !(p.1.getD (p.2.2.getD 0 0) false) else decide (opNum = 1)]
 
 private theorem zeroMaj_prog_spec {n g : ℕ} (p : Program Unbounded.extSignature n g)
-    (w : Wire n g) (hw0 : p.wireDepthsWith extMajorityCost w = 0) :
+    (w : Wire n g) (hw0 : p.wireDepthsWith majorityCost w = 0) :
     ((∀ x, Wire.elim x (p.eval (Unbounded.extInterpretation majority) x) w = false) ∨
      (∀ x, Wire.elim x (p.eval (Unbounded.extInterpretation majority) x) w = true) ∨
      (∃ i : Fin n, ∀ x, Wire.elim x (p.eval (Unbounded.extInterpretation majority) x) w = x i) ∨
@@ -694,11 +693,11 @@ private theorem zeroMaj_prog_spec {n g : ℕ} (p : Program Unbounded.extSignatur
       refine Fin.lastCases (fun hw0 => ?_) (fun k hw0 => ?_) j
       · rw [Program.wireDepthsWith_gateWire, Program.depthsWith_gate_last] at hw0
         have hcost0 :=
-          Nat.eq_zero_of_le_zero ((line.cost_le_depthWith extMajorityCost _).trans hw0.le)
+          Nat.eq_zero_of_le_zero ((line.cost_le_depthWith majorityCost _).trans hw0.le)
         have harg0 (a : Fin (Unbounded.extSignature.Arity line.op)) :
-            p.wireDepthsWith extMajorityCost (line.wires a) = 0 := by
-          have := line.wireDepth_add_le_depthWith extMajorityCost
-            (p.wireDepthsWith extMajorityCost) a
+            p.wireDepthsWith majorityCost (line.wires a) = 0 := by
+          have := line.wireDepth_add_le_depthWith majorityCost
+            (p.wireDepthsWith majorityCost) a
           omega
         have hlast (b : Bool) :
             ((p.gate line).code.foldl (fun acc row => zeroMajStep (acc, row))
@@ -730,13 +729,13 @@ private theorem zeroMaj_prog_spec {n g : ℕ} (p : Program Unbounded.extSignatur
           | zero =>
             exact ⟨Or.inr (Or.inl fun _ => by simp [Program.eval_gate_last, Line.eval]), fun b => by
               rw [hlast b]; simp [Program.eval_gate_last, Line.eval, Unbounded.ExtOp.toNat]⟩
-          | succ _ => simp [extMajorityCost] at hcost0
+          | succ _ => simp [majorityCost] at hcost0
         · cases k with
           | zero =>
             exact ⟨Or.inl fun _ => by simp [Program.eval_gate_last, Line.eval], fun b => by
               rw [hlast b]; simp [Program.eval_gate_last, Line.eval, Unbounded.ExtOp.toNat]⟩
-          | succ _ => simp [extMajorityCost] at hcost0
-        · simp [extMajorityCost] at hcost0
+          | succ _ => simp [majorityCost] at hcost0
+        · simp [majorityCost] at hcost0
       · have hprev := ih (.gate k) (by simpa [Program.wireDepthsWith, Program.depthsWith] using hw0)
         refine ⟨by simpa [Program.eval_gate_castSucc] using hprev.1, fun b => ?_⟩
         rw [htr_app, zeroMajStep, List.getD_append _ _ _ _
@@ -773,11 +772,11 @@ private theorem cpt_zeroMajEvalConst (b : Bool) :
     (listGetD_binary (encA := encNat) 0 hac.snd'.snd' (const 0))
 
 private theorem zeroMajEvalConst_eq {n : ℕ} (C : Circuit Unbounded.extSignature n 1)
-    (hdep : C.depthWith extMajorityCost ≤ 0) (b : Bool) :
+    (hdep : C.depthWith majorityCost ≤ 0) (b : Bool) :
     zeroMajEvalConst b ⟨n, C⟩ =
       C.eval (Unbounded.extInterpretation majority) (fun _ => b) 0 := by
   have htr := (zeroMaj_prog_spec C.program (C.outputs 0)
-    (Nat.eq_zero_of_le_zero ((C.wireDepthsWith_outputs_le_depthWith extMajorityCost 0).trans
+    (Nat.eq_zero_of_le_zero ((C.wireDepthsWith_outputs_le_depthWith majorityCost 0).trans
       hdep))).2 b
   dsimp only [zeroMajEvalConst]
   rw [show C.code.2.getD 0 0 = (C.outputs 0).toNat by
@@ -797,7 +796,7 @@ private example : HasSuperpolyMajDepthSATDecider 0 := by
   refine ⟨n₀, dec0, T, S, hO, fun ⟨n, C⟩ _ hdep _ _ => ?_, 1,
     fun c hn _ _ hlen => hdom c hn hlen⟩
   have hclass := (zeroMaj_prog_spec C.program (C.outputs 0)
-    (Nat.eq_zero_of_le_zero ((C.wireDepthsWith_outputs_le_depthWith extMajorityCost 0).trans
+    (Nat.eq_zero_of_le_zero ((C.wireDepthsWith_outputs_le_depthWith majorityCost 0).trans
       hdep))).1
   simp only [dec0, zeroMajEvalConst_eq C hdep, Bool.or_eq_true, mem_SignatureCircuitSAT]
   refine ⟨fun h => h.elim (fun hf => ⟨fun _ => false, hf⟩) (fun ht => ⟨fun _ => true, ht⟩), ?_⟩
@@ -828,7 +827,7 @@ private example : HasMajDepthCAPP 0 (fun _ => 0) := by
   refine ⟨n₀, capp0, T, S, hO, fun ⟨n, C⟩ _ hdep _ _ => ?_, 1,
     fun c hn _ _ hlen => hdom c hn hlen⟩
   have hclass := (zeroMaj_prog_spec C.program (C.outputs 0)
-    (Nat.eq_zero_of_le_zero ((C.wireDepthsWith_outputs_le_depthWith extMajorityCost 0).trans
+    (Nat.eq_zero_of_le_zero ((C.wireDepthsWith_outputs_le_depthWith majorityCost 0).trans
       hdep))).1
   have heq : capp0 ⟨n, C⟩ = circuitAcceptProb (Unbounded.extInterpretation majority) ⟨n, C⟩ := by
     dsimp only [capp0]
