@@ -254,7 +254,7 @@ theorem errorProb_mapTree_eq_zero {γ : Type*} (φ : DecisionTree ι β → Deci
 
 /-- Post-process the output of a randomized decision tree with `g`: draw a tree from `μ` and
 relabel its leaves with `g` (`DecisionTree.map`). -/
-noncomputable def mapOutput {γ : Type*} (g : β → γ) (μ : RandomizedDecisionTree ι β) :
+@[expose] noncomputable def mapOutput {γ : Type*} (g : β → γ) (μ : RandomizedDecisionTree ι β) :
     RandomizedDecisionTree ι γ :=
   mapTree (DecisionTree.map g) μ
 
