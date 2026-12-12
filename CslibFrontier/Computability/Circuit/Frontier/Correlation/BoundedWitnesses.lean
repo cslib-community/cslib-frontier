@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
-import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialBasis
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.RealLog
@@ -205,8 +205,7 @@ theorem abs_correlation_quadForm_le_of_witnessAverageTail
         ((Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
     |correlation {x | BitString.quadForm Q x}
       {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-        2 * δ + √(1 + 4 * (((2 ^ d - 1 : ℕ) : ℝ) +
-          ((2 ^ d - 1 : ℕ) : ℝ) * δ)) * r := by
+        2 * δ + √(1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ)) * r := by
   rw [← accepted_hiddenNetwork_one c I Acc]
   exact (Compiler.hiddenNetwork c I fun _ => Acc).abs_correlation_le_of_binomialAverageTail
     L Q hd hr (sum_feasibleCutStates_tail_le c I Acc L ht) hgap
