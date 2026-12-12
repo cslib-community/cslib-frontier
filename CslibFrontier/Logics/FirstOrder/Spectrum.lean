@@ -62,6 +62,7 @@ signature with functions to a finite relational one in the standard sense.
 ## Main results
 
 * `Cslib.Logic.FO.isBoundedSpectrum_iff_isESOBoundedSpectrum`,
+  `Cslib.Logic.FO.isBoundedAritySpectrum_iff_exists_isBoundedSpectrum`,
   `Cslib.Logic.FO.isFOSpectrum_iff_esoDefinable`,
   `Cslib.Logic.FO.isFOSpectrum_iff_isSigmaOneSpectrum_one`: equivalence between first-order
   relational spectra and `ESO` / `Σ_1^1` over `Language.empty` on nonempty finite structures.
@@ -100,7 +101,7 @@ open FirstOrder FirstOrder.Language FirstOrder.Language.Structure CategoryTheory
 namespace Cslib.Logic
 
 /-- The finite relational vocabulary of the empty language (`0` relation symbols). -/
-def Vocabulary.empty : Vocabulary FirstOrder.Language.empty where
+@[expose] def Vocabulary.empty : Vocabulary FirstOrder.Language.empty where
   count := 0
   symbol := _root_.Equiv.equivOfIsEmpty _ _
 
@@ -119,7 +120,7 @@ namespace FO
 
 /-- The **spectrum** of a first-order sentence `φ`: the set of positive finite cardinalities
 `n > 0` for which `Fin n` admits an `L`-structure satisfying `φ` [Asser1955]. -/
-def spectrum {L : Language.{u, v}} (φ : L.Sentence) : Set ℕ :=
+@[expose] def spectrum {L : Language.{u, v}} (φ : L.Sentence) : Set ℕ :=
   {n | 0 < n ∧ ∃ _ : L.Structure (Fin n), Fin n ⊨ φ}
 
 @[simp]
@@ -129,20 +130,20 @@ theorem mem_spectrum {L : Language.{u, v}} {φ : L.Sentence} {n : ℕ} :
 
 /-- `S` is a **first-order (relational) spectrum** if it is the spectrum of some sentence over a
 finite relational language `L : Language.{0, 0}` (`[L.IsRelational]`, `Nonempty (Vocabulary L)`). -/
-def IsFOSpectrum (S : Set ℕ) : Prop :=
+@[expose] def IsFOSpectrum (S : Set ℕ) : Prop :=
   ∃ (L : Language.{0, 0}) (_ : L.IsRelational),
     Nonempty (Vocabulary L) ∧ ∃ φ : L.Sentence, spectrum φ = S
 
 /-- `S` is a **first-order spectrum of arity at most `d`** if it is the spectrum of some sentence
 over a finite relational language all of whose relation symbols have arity `≤ d` (with unbounded
 quantifier rank). -/
-def IsBoundedAritySpectrum (d : ℕ) (S : Set ℕ) : Prop :=
+@[expose] def IsBoundedAritySpectrum (d : ℕ) (S : Set ℕ) : Prop :=
   ∃ (L : Language.{0, 0}) (_ : L.IsRelational),
     Nonempty (Vocabulary L) ∧ (∀ n, d < n → IsEmpty (L.Relations n)) ∧
       ∃ φ : L.Sentence, spectrum φ = S
 
 /-- `S` is a **first-order spectrum of arity at most `d` and quantifier rank at most `q`**. -/
-def IsBoundedSpectrum (d q : ℕ) (S : Set ℕ) : Prop :=
+@[expose] def IsBoundedSpectrum (d q : ℕ) (S : Set ℕ) : Prop :=
   ∃ (L : Language.{0, 0}) (_ : L.IsRelational),
     Nonempty (Vocabulary L) ∧ (∀ n, d < n → IsEmpty (L.Relations n)) ∧
       ∃ φ : L.Sentence, quantifierRank φ ≤ q ∧ spectrum φ = S
@@ -197,6 +198,13 @@ theorem IsBoundedSpectrum.mono {d d' q q' : ℕ} (hdd : d ≤ d') (hqq : q ≤ q
     (h : IsBoundedSpectrum d q S) : IsBoundedSpectrum d' q' S :=
   let ⟨L, hrel, hv, har, φ, hqr, hφ⟩ := h
   ⟨L, hrel, hv, fun n hn => har n (by omega), φ, hqr.trans hqq, hφ⟩
+
+/-- A set is a bounded-arity spectrum of arity at most `d` if and only if it has some bounded
+quantifier-rank witness of arity at most `d`. -/
+theorem isBoundedAritySpectrum_iff_exists_isBoundedSpectrum {d : ℕ} {S : Set ℕ} :
+    IsBoundedAritySpectrum d S ↔ ∃ q, IsBoundedSpectrum d q S :=
+  ⟨fun ⟨L, hrel, hv, har, φ, hφ⟩ => ⟨quantifierRank φ, L, hrel, hv, har, φ, le_rfl, hφ⟩,
+   fun ⟨_, h⟩ => h.isBoundedAritySpectrum⟩
 
 theorem IsFOSpectrum.exists_isBoundedSpectrum {S : Set ℕ} (h : IsFOSpectrum S) :
     ∃ d q, IsBoundedSpectrum d q S := by
