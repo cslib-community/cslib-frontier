@@ -687,9 +687,7 @@ theorem wordDeleteAtGenProg_eq_pure (W j word : ℕ) :
 theorem clientResult_wordDeleteAtGenProg (W j word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordDeleteAtGenProg ((W, j), word)) =
       wordDeleteAt W j word := by
-  simp only [wordDeleteAtGenProg, pure_bind, StateTransitionSpec.clientResult_pure,
-    Nat.one_shiftLeft]
-  rfl
+  rw [wordDeleteAtGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_wordDeleteAtGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordDeleteAtGenProg d) = s := rfl
@@ -776,7 +774,7 @@ theorem realizesBounded_wordUpdateAtGen :
 
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
 theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
-    (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
+    (hq : q ≤ 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
     (hlanes : ∀ j < m, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
     let W := fpBits + 2
     let onesM := swarOnes W m
@@ -873,7 +871,7 @@ theorem realizesBounded_swarRankScalar :
         rw [Nat.pow_add]
         omega
       exact h1.trans (Nat.pow_lt_pow_right (by decide) hwK_lt)
-    have hones := swarRank_lhs_bounds hq hkw hlanes
+    have hones := swarRank_lhs_bounds hq.le hkw hlanes
     try simp only [Nat.one_shiftLeft]
     first
     | exact Nat.two_pow_pos _

@@ -61,6 +61,10 @@ standard arithmetic and bitwise word operations (`+`, `-`, `*`, `/`, `%`, `&&&`,
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.swarRank_eq_count_lt`:
   exact equality between `swarRank` and
   `#((Finset.range m).filter fun j => laneGet W keysWord j < q)`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.ltMask_eq_sum`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.laneGet_mul_swarOnes`:
+  bitwise `ltMask` sum characterization and prefix-sum lane extraction for
+  `w * swarOnes W capLanes`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.swarRank_le_cnt`:
   unconditional upper bound `swarRank fpBits capLanes cnt q keysWord ≤ cnt`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.frame`:
@@ -306,7 +310,7 @@ private theorem laneGet_ltMask_le_one (fpBits m q keysWord j : ℕ) :
 /-- Borrow-free bitwise characterization of `ltMask`: sums `2 ^ (j * (fpBits + 2))` over lanes
 satisfying `laneGet (fpBits + 2) keysWord j < q`. -/
 theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
-    (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
+    (hq : q ≤ 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
     (hlanes : ∀ j < m, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
     ltMask fpBits m q keysWord =
       ∑ j ∈ range m,
@@ -394,7 +398,9 @@ private theorem sum_filter_add_eq_le {m capLanes s : ℕ} {f : ℕ → ℕ}
             (Nat.add_left_cancel ((mem_filter.mp h₁).2.trans (mem_filter.mp h₂).2.symm))
     _ = m := card_range m
 
-private theorem laneGet_mul_swarOnes {W m capLanes w : ℕ} (hW : 1 ≤ W) (hcap : 1 ≤ capLanes)
+/-- Extract the accumulation lane `capLanes - 1` of `w * swarOnes W capLanes` for a `{0, 1}`-lane
+word `w` with `m < 2 ^ W`. -/
+theorem laneGet_mul_swarOnes {W m capLanes w : ℕ} (hW : 1 ≤ W) (hcap : 1 ≤ capLanes)
     (hw : w < 2 ^ (m * W)) (hmW : m < 2 ^ W) (hlanes : ∀ j < m, laneGet W w j ≤ 1) :
     laneGet W (w * swarOnes W capLanes) (capLanes - 1) =
       ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = capLanes - 1),
@@ -454,7 +460,7 @@ theorem swarRank_eq_count_lt {fpBits capLanes m q keysWord : ℕ}
   have hW : 1 ≤ W := by omega
   have hcap_pos : 1 ≤ capLanes := by omega
   let b (j : ℕ) : ℕ := if laneGet W keysWord j < q then 1 else 0
-  have hlt_eq := ltMask_eq_sum fpBits m q keysWord hq hkw hlanes
+  have hlt_eq := ltMask_eq_sum fpBits m q keysWord hq.le hkw hlanes
   have hb_lt : ∀ j < m, b j < 2 ^ W := fun _ _ => by
     have : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
     dsimp only [b]
