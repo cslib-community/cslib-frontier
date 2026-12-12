@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
@@ -20,7 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySize
 fold's accumulator size follows from a pure value invariant (such as remaining below a polynomial
 modulus or within a bounded option/list domain), `foldlWith_inv`, `foldl_inv`, and
 `foldlWith_nat_le` avoid prefix bookkeeping and manual `Nat.size` conversions. Combined with
-`length_encList_le_mul`, `length_encList_unary_le`, and `length_encOption_le`, these rules
+`length_encList_le_mul`, `length_mem_le_encList`, `length_encList_unary_le`, and
+`length_encOption_le`, these rules
 eliminate repetitive accumulator-bound proofs across polynomial-time compilers, graph algorithms,
 and interactive verifiers.
 
@@ -28,6 +30,7 @@ and interactive verifiers.
 
 * `Turing.MultiTapeTM.length_encList_le_mul`: length bound for framed lists given length and
   element-size bounds.
+* `Turing.MultiTapeTM.length_mem_le_encList`: membership length bound inside a framed list.
 * `Turing.MultiTapeTM.length_encList_unary_le`: length bound for framed lists of bounded unary
   naturals.
 * `Turing.MultiTapeTM.length_encOption_le`: length bound for optional encoded values.
@@ -49,6 +52,14 @@ theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) {l : List α}
     (hlen : l.length ≤ n) (helem : ∀ a ∈ l, (enc a).length ≤ b) :
     (encList enc l).length ≤ n * (2 * b + 1) :=
   (length_encList_le enc l helem).trans (Nat.mul_le_mul_right _ hlen)
+
+/-- Every element of a framed list has encoded length at most the encoded list length. -/
+theorem length_mem_le_encList {α : Type} (enc : α ↪ List Bool) {a : α} {xs : List α}
+    (ha : a ∈ xs) : (enc a).length ≤ (encList enc xs).length := by
+  rw [length_encList]
+  have hle := List.single_le_sum (fun x _ => Nat.zero_le x) (2 * (enc a).length + 1)
+    (List.mem_map_of_mem (f := fun y => 2 * (enc y).length + 1) ha)
+  omega
 
 /-- A framed list of at most `n` unary naturals, each at most `b`, encodes in at most
 `n * (2 * b + 1)` bits. -/

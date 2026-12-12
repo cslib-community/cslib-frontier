@@ -12,12 +12,14 @@ public import Mathlib.Algebra.Group.Defs
 public import Mathlib.Data.List.Basic
 
 /-!
-# `filterMap` and guarded `flatMap` as a filter followed by a map
+# `filterMap`, guarded `flatMap`, and `Option`-valued `mapM`
 
 `l.filterMap f` keeps the elements on which `f` is defined and maps them by `f`, read with any
 default (`List.filterMap_eq_map_filter`). This is the form that list combinators which filter and
 map separately compute. Likewise a `flatMap` whose block is guarded by `if p a then f a else []`
-filters by `p` first (`List.flatMap_ite`).
+filters by `p` first (`List.flatMap_ite`). For `Option`-valued `List.mapM`, unfolding one `cons`
+step (`List.mapM_option_cons_eq_some`) shows both head/tail success and length preservation
+(`List.length_mapM_option`).
 
 ## Main results
 
@@ -31,6 +33,8 @@ filters by `p` first (`List.flatMap_ite`).
   over `l`.
 * `List.sum_map_filterMap_le`: a sum over the values of `filterMap f` is at most a sum over the
   list that bounds every value.
+* `List.mapM_option_cons_eq_some`, `List.length_mapM_option`: step unfolding and length
+  preservation for `Option`-valued `List.mapM`.
 -/
 
 public section
@@ -98,5 +102,22 @@ theorem sum_map_filterMap_le {α β : Type*} {f : α → Option β} {C : β → 
     cases hf : f a with
     | none => simpa [filterMap_cons, hf] using ih.trans (Nat.le_add_left _ _)
     | some b => simpa [filterMap_cons, hf] using Nat.add_le_add (h a b hf) ih
+
+/-- Unfolding `List.mapM f (a :: as) = some bs` over `Option` into head and tail successes. -/
+theorem mapM_option_cons_eq_some {α β : Type*} (f : α → Option β) (a : α) (as : List α)
+    (bs : List β) (h : (a :: as).mapM f = some bs) :
+    ∃ b bs', f a = some b ∧ as.mapM f = some bs' ∧ bs = b :: bs' := by
+  simp only [List.mapM_cons, Option.bind_eq_bind, Option.pure_def,
+    Option.bind_eq_some_iff, Option.some.injEq] at h
+  rcases h with ⟨b, hb, bs', hbs', rfl⟩
+  exact ⟨b, bs', hb, hbs', rfl⟩
+
+/-- Successful `Option`-valued `List.mapM` preserves list length. -/
+theorem length_mapM_option {α β : Type*} {f : α → Option β} :
+    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ys.length = xs.length
+  | [], _, h => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; rfl
+  | x :: xs, ys, h => by
+    obtain ⟨_, _, _, hxs, rfl⟩ := mapM_option_cons_eq_some f x xs ys h
+    simp [length_mapM_option hxs]
 
 end List
