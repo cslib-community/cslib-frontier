@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Finset.Average
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
@@ -37,6 +38,9 @@ for `mcspSquare` formalized here are original to this development.
 * `Cslib.MCSP.SuperTwoN.rankOneQuad`: canonical rank-1 quadratic Boolean probe over `BitString m`.
 
 ## Main results
+
+* `Cslib.MCSP.SuperTwoN.card_rankOneQuad_restrict_of_card_le_three`: exact label counts
+  for supports of size at most three, conditional on the two quadratic directions.
 
 * `Cslib.MCSP.SuperTwoN.mcspSquare_accepts_rankOneQuad`: `mcspSquare m` accepts every rank-1
   quadratic probe (`13 ≤ m`), through the synthesis bound `≤ 12m + 8`.
@@ -111,6 +115,45 @@ private theorem IsForestMask.trace_eq {n g : ℕ} {p : Program signature n g} {r
   · exact hFixed (h.2 r hr)
 
 /-! ### Affine and quadratic vanishing bounds over `GF(2)` -/
+
+open scoped Classical in
+/-- Original exact small-support count. On up to three distinct inputs every labelling
+occurs equally often, even with the quadratic directions fixed. In particular the weighted
+constant-probe probability `(|U| - 1) / 2^|U|` equals `1/4` for both pairs and triples. -/
+theorem card_rankOneQuad_restrict_of_card_le_three {m : ℕ} (U : Finset (BitString m))
+    (hU : U.card ≤ 3) (c d : BitString m) (y : U → Bool) :
+    (Finset.univ.filter fun ab : BitString m × Bool =>
+      U.restrict (rankOneQuad ab.1 ab.2 c d) = y).card * 2 ^ U.card = 2 ^ (m + 1) := by
+  let e : BitString m × Bool ≃ BitString (m + 1) :=
+    (Equiv.prodComm _ _).trans (Fin.consEquiv (fun _ => Bool))
+  let f (ab : BitString m × Bool) (x : BitString m) := e ab ⬝ᵥ Fin.cons true x
+  let q (x : BitString m) := (c ⬝ᵥ x) && (d ⬝ᵥ x)
+  have he (ab : BitString m × Bool) (x : BitString m) :
+      f ab x = (ab.2 ^^ (ab.1 ⬝ᵥ x)) := by
+    change Matrix.vecCons ab.2 ab.1 ⬝ᵥ Matrix.vecCons true x = _
+    rw [Matrix.cons_dotProduct_cons, Bool.mul_eq_and, Bool.and_true, Bool.add_eq_xor]
+  have hxor (a b z : Bool) : (a ^^ b) = z ↔ a = (z ^^ b) := by
+    cases a <;> cases b <;> cases z <;> decide
+  have eq (ab : BitString m × Bool) :
+      U.restrict (rankOneQuad ab.1 ab.2 c d) = y ↔
+        U.restrict (f ab) = fun x => y x ^^ q x := by
+    rw [funext_iff, funext_iff]
+    refine forall_congr' fun x => ?_
+    change rankOneQuad ab.1 ab.2 c d x = y x ↔ f ab x = (y x ^^ q x)
+    rw [he]
+    exact hxor _ _ _
+  have h := ((BitString.LinearHash.isKWiseIndependentHash_dotProduct_cons_true m).comp_seedEquiv
+    e).dens_filter_restrict_eq hU (fun x => y x ^^ q x)
+  rw [Finset.dens_eq_card_div_card, Fintype.card_prod, Fintype.card_bool, BitString.card,
+    ← pow_succ, inv_eq_one_div] at h
+  have h' := (div_eq_div_iff (by positivity) (by positivity)).mp h
+  simp only [one_mul] at h'
+  have hset : (Finset.univ.filter fun ab : BitString m × Bool =>
+      U.restrict (rankOneQuad ab.1 ab.2 c d) = y) =
+      Finset.univ.filter fun ab => U.restrict (f ab) = fun x => y x ^^ q x :=
+    Finset.filter_congr fun ab _ => eq ab
+  rw [hset]
+  exact_mod_cast h'
 
 open scoped Classical in
 /-- The set of affine parameters `(a, b0)` that are identically equal to `target` on `U`. -/
