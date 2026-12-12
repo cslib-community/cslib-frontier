@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.KLocality.Exposure
 import CslibFrontier.Foundations.BooleanAnalysis.LocalExtrema
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import Mathlib.Algebra.Group.Fin.Basic
+import Mathlib.Data.Fintype.Sigma
 
 /-!
 # Quantitative direct products for nonlocal supports
@@ -33,6 +34,12 @@ each hidden string can cover.
   `4 ^ (d - 1) * (q ^ 2 * 2 ^ m) ^ d` where `d = 2 ^ k` and m is the bit budget.
   Thus the cost grows at least logarithmically for fixed order and alphabet.
   No independence or separation of the hidden bits by block is required.
+* `IsKLocal.support_ncard_product_le` bounds the number of supported pairs
+  of visible and hidden words. This counts every extension.
+* `support_ncard_le_of_localizationComplexity_le` gives a density bound even
+  when some product words are missing. For equal factor sizes, keeping a
+  fraction ρ loses at most log₂(1/ρ) bits from the full product lower bound.
+  The distribution still has to be supported inside the product.
 
 This is a direct argument in the framework of
 [Schlesinger and Grochow][SchlesingerGrochow2026].
@@ -144,6 +151,100 @@ private theorem exists_raise [DecidableEq J]
       const_mem_lowDegree (ι := ι) 1 (bitVal ℝ ((u t (x t)).val i))
   exact const_mem_lowDegree 1 (bitVal ℝ (y i))
 
+private def readBlocks (u : ∀ j, Fin q → ↥(S j)) (x : J → Fin q) (ji : J × ι) : Bool :=
+  (u ji.1 (x ji.1)).val ji.2
+
+private theorem exists_scores [Fintype J] [DecidableEq J] [NeZero q]
+    (h : ∀ j, ¬IsKLocal (k + 1) (uniformOfFinset (S j) (hs j)))
+    (hsize : ∀ j, (S j).card ≤ q) {r : PMF (J × ι ⊕ Fin l → Bool)}
+    (hr : IsKLocal (k + 1) r)
+    (hout : ∀ w ∈ r.support, ∀ j, (fun i => w (.inl (j, i))) ∈ S j) :
+    ∃ (u : ∀ j, Fin q → ↥(S j)) (F : BitString l → (J → Fin q) → ℝ),
+      (∀ j, Surjective (u j)) ∧ (∀ d y, F y ∈ interactions (reflectBlock d) univ (k + 1)) ∧
+      ∀ x y, Sum.elim (readBlocks u x) y ∈ r.support →
+        (Fintype.card J : ℝ) ≤ ∑ d, score (reflectBlock d) univ (F y) x := by
+  classical
+  have letter (j) : ∃ u : Fin q → ↥(S j), Surjective u := by
+    have : Nonempty ↥(S j) := nonempty_coe_sort.mpr (hs j)
+    obtain ⟨e⟩ : Nonempty (↥(S j) ↪ Fin q) :=
+      Embedding.nonempty_of_card_le (by simpa using hsize j)
+    exact ⟨invFun e, invFun_surjective e.injective⟩
+  choose u hu using letter
+  obtain ⟨E, hd, hn, hz, _⟩ := hr.exists_support_energy
+  let f (y : BitString l) (x : J → Fin q) := E (Sum.elim (readBlocks u x) y)
+  have hf (d : Fin q) (y : BitString l) :
+      (fun x => -f y x) ∈ interactions (reflectBlock d) univ (k + 1) := by
+    apply Submodule.neg_mem _ (x := f y)
+    apply interactions_of_mem_lowDegree (fun j a => (u j a).val)
+      (E := fun b => E (Sum.elim b y)) _ d
+    apply comp_mem_lowDegree (φ := fun b => Sum.elim b y) _ hd
+    rintro (i | i)
+    · exact bitVal_mem_lowDegree i
+    exact const_mem_lowDegree 1 (bitVal ℝ (y i))
+  refine ⟨u, fun y x => -f y x, hu, hf, fun x y hy => ?_⟩
+  exact card_le_score _ _ ((hz _).mpr hy) (fun _ => hn _)
+    (exists_raise h u hu hd hn (fun w hw => hout w ((hz w).mp hw)) y x)
+
+/-- **Counting all extensions.** The joint support counts each pair of a visible
+word and one of its possible hidden strings. Only containment in the product
+of allowed visible letters is needed. For equal alphabet sizes, its fraction
+of all possible pairs decays at least as the reciprocal of the `2 ^ k`-th
+root of the number of blocks, with a constant independent of the hidden length. -/
+theorem IsKLocal.support_ncard_product_le [Finite J] {r : PMF (J × ι ⊕ Fin l → Bool)}
+    (hr : IsKLocal (k + 1) r)
+    (h : ∀ j, ¬IsKLocal (k + 1) (uniformOfFinset (S j) (hs j)))
+    (hsize : ∀ j, (S j).card ≤ q)
+    (hout : ∀ w ∈ r.support, ∀ j, (fun i => w (.inl (j, i))) ∈ S j) :
+    Nat.card J * r.support.ncard ^ (2 ^ k) ≤
+      4 ^ (2 ^ k - 1) * (q ^ 2 * 2 ^ l * q ^ Nat.card J) ^ (2 ^ k) := by
+  classical
+  let := Fintype.ofFinite J
+  cases isEmpty_or_nonempty J with
+  | inl hJ => simp
+  | inr hJ =>
+    have : NeZero q :=
+      ⟨(lt_of_lt_of_le (card_pos.mpr (hs hJ.some)) (hsize hJ.some)).ne'⟩
+    obtain ⟨u, F, hu, hF, hx⟩ := exists_scores h hsize hr hout
+    let X (y : BitString l) := univ.filter fun x => Sum.elim (readBlocks u x) y ∈ r.support
+    have hb := sum_card_pow_le reflectBlock F reflectBlock_involutive reflectBlock_commute
+      hF X (fun y x hmem => hx x y (mem_filter.mp hmem).2)
+    have hc : r.support.ncard ≤ ∑ y, (X y).card := by
+      let g (a : Σ y, ↥(X y)) : ↥r.support :=
+        ⟨Sum.elim (readBlocks u a.2.val) a.1, (mem_filter.mp a.2.property).2⟩
+      have hg : Surjective g := by
+        rintro ⟨w, hw⟩
+        choose x he using fun j => hu j ⟨_, hout w hw j⟩
+        have ew : Sum.elim (readBlocks u x) (w ∘ Sum.inr) = w := by
+          funext a
+          rcases a with ⟨j, i⟩ | i
+          · simp only [Sum.elim_inl, readBlocks, he]
+          rfl
+        refine ⟨⟨w ∘ Sum.inr, x, mem_filter.mpr ⟨mem_univ _, ?_⟩⟩, Subtype.ext ew⟩
+        rwa [ew]
+      have hgcard := Nat.card_le_card_of_surjective g hg
+      rw [Nat.card_coe_set_eq, Nat.card_sigma] at hgcard
+      simpa only [Nat.card_eq_fintype_card, Fintype.card_coe] using hgcard
+    rw [Nat.card_eq_fintype_card]
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hb
+    exact (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hc _)).trans hb
+
+/-- **Direct products with deletions.** The visible support can be any subset
+of the product. The bound charges the actual number of supported words.
+No assumptions on the masses of retained words are needed. -/
+theorem support_ncard_le_of_localizationComplexity_le [Finite J]
+    (h : ∀ j, ¬IsKLocal (k + 1) (uniformOfFinset (S j) (hs j)))
+    (hsize : ∀ j, (S j).card ≤ q) {p : PMF (J × ι → Bool)}
+    (hout : ∀ x ∈ p.support, ∀ j, (fun i => x (j, i)) ∈ S j)
+    (hm : localizationComplexity (k + 1) p ≤ m) :
+    Nat.card J * p.support.ncard ^ (2 ^ k) ≤
+      4 ^ (2 ^ k - 1) * (q ^ 2 * 2 ^ m * q ^ Nat.card J) ^ (2 ^ k) := by
+  obtain ⟨l, hl, r, hr, rfl⟩ := localizationComplexity_le_iff.mp hm
+  rw [PMF.support_map] at hout ⊢
+  have hb := hr.support_ncard_product_le h hsize (fun w hw => hout _ ⟨w, hw, rfl⟩)
+  refine le_trans ?_ (le_trans hb ?_)
+  · exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Set.ncard_image_le (Set.toFinite _)) _)
+  gcongr
+
 /-- **Quantitative direct product.** Each factor may have its own nonlocal support,
 of size at most `q`. With order `k + 1` and budget `m`, the number of factors
 is at most `4 ^ (2 ^ k - 1) * (q ^ 2 * 2 ^ m) ^ (2 ^ k)`. -/
@@ -160,38 +261,19 @@ theorem card_le_of_localizationComplexity_product_le [Finite J]
   | inr hJ =>
     have : NeZero q :=
       ⟨(lt_of_lt_of_le (card_pos.mpr (hs hJ.some)) (hsize hJ.some)).ne'⟩
-    have letter (j) : ∃ u : Fin q → ↥(S j), Surjective u := by
-      have : Nonempty ↥(S j) := nonempty_coe_sort.mpr (hs j)
-      obtain ⟨e⟩ : Nonempty (↥(S j) ↪ Fin q) :=
-        Embedding.nonempty_of_card_le (by simpa using hsize j)
-      exact ⟨invFun e, invFun_surjective e.injective⟩
-    choose u hu using letter
     obtain ⟨l, hl, r, hr, rfl⟩ := localizationComplexity_le_iff.mp hm
-    obtain ⟨E, hd, hn, hz, _⟩ := hr.exists_support_energy
     rw [PMF.support_map] at hp
-    let v (x : J → Fin q) (ji : J × ι) := (u ji.1 (x ji.1)).val ji.2
-    let f (y : BitString l) (x : J → Fin q) := E (Sum.elim (v x) y)
-    have hf (d : Fin q) (y : BitString l) :
-        (fun x => -f y x) ∈ interactions (reflectBlock d) univ (k + 1) := by
-      apply Submodule.neg_mem _ (x := f y)
-      apply interactions_of_mem_lowDegree (fun j a => (u j a).val)
-        (E := fun b => E (Sum.elim b y)) _ d
-      apply comp_mem_lowDegree (φ := fun b => Sum.elim b y) _ hd
-      rintro (i | i)
-      · exact bitVal_mem_lowDegree i
-      exact const_mem_lowDegree 1 (bitVal ℝ (y i))
-    have hx (x : J → Fin q) :
-        ∃ y, (Fintype.card J : ℝ) ≤ ∑ d, score (reflectBlock d) univ (fun z => -f y z) x := by
-      obtain ⟨z, hmem, he⟩ := (hp (v x)).mpr fun j => (u j (x j)).property
-      refine ⟨z ∘ Sum.inr, card_le_score _ _ ?_ (fun _ => hn _) ?_⟩
-      · unfold f
-        rw [← he, hz]
-        convert hmem using 1
-        funext i
-        cases i <;> rfl
-      exact exists_raise h u hu hd hn (fun w hw => (hp _).mp ⟨w, (hz w).mp hw, rfl⟩) _ x
-    have hb := card_le_of_cover reflectBlock (fun y x => -f y x)
-      reflectBlock_involutive reflectBlock_commute hf hx
+    obtain ⟨u, F, _, hF, hscore⟩ := exists_scores h hsize hr
+      (fun w hw => (hp _).mp ⟨w, hw, rfl⟩)
+    have hx (x : J → Fin q) : ∃ y, (Fintype.card J : ℝ) ≤
+        ∑ d, score (reflectBlock d) univ (F y) x := by
+      obtain ⟨z, hmem, he⟩ := (hp (readBlocks u x)).mpr fun j => (u j (x j)).property
+      refine ⟨z ∘ Sum.inr, hscore _ _ ?_⟩
+      rw [← he]
+      convert hmem using 1
+      funext i
+      cases i <;> rfl
+    have hb := card_le_of_cover reflectBlock F reflectBlock_involutive reflectBlock_commute hF hx
     rw [Nat.card_eq_fintype_card]
     simp only [Fintype.card_fin, Fintype.card_fun, Fintype.card_bool] at hb
     exact hb.trans (by gcongr)
