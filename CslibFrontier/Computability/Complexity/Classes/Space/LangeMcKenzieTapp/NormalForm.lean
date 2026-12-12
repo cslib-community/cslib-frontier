@@ -517,7 +517,7 @@ private theorem paddedBoundaryTM_sim_checkBd (M : MultiTapeTM K Bool State) {inp
   simp only [paddedBoundaryTr, Action.apply_state, Option.some.injEq]
   rw [Cfg.inputSymbol_eq_inputAt, hcb1_ip, hcm_step, Action.apply_inputPos, hd_eq_act]
   exact congrArg (fun b => PaddedBdState.run q' b out')
-    (posBd_after_checkBd cm.inputPos act.inputTape hbd1 (hd_eq_act ▸ hdir))
+    (posBd_after_checkBd cm.inputPos act.inputTape hbd1)
 
 private theorem paddedBoundaryTM_sim_step (M : MultiTapeTM K Bool State) {input : List Bool}
     (hne : 1 ≤ input.length) {cm : Cfg K Bool State input} {q : State} (hcm_st : cm.state = some q)
@@ -594,7 +594,7 @@ private theorem paddedBoundaryTM_sim_step (M : MultiTapeTM K Bool State) {input 
     have hcb1_ip : (P.step cb).inputPos = (M.step cm).inputPos := by
       rw [hcb1, htr_live, hcm_step]
       simpa only [Action.apply_inputPos, hin_pos] using
-        moveInputPos_clampInputMove cm.inputPos act.inputTape hne
+        moveInputPos_clampInputMove cm.inputPos act.inputTape
     have hcb1_wt : (P.step cb).workTapes = (M.step cm).workTapes := by
       rw [hcb1, htr_live, hcm_step]
       funext i z

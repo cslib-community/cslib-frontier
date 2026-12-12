@@ -66,15 +66,11 @@ def ofCircuitFamily (F : UniformCircuitFamily) : UniformOracleCircuitFamily wher
       responseWidth := 0
       quantumInputWidth := 0
       outputWidth := 1
-      instructions := (F.gates (2 * n + 1 + ℓ)).map fun g => .gate (false, g) }
+      instructions := (F.gates (2 * n + 1 + ℓ)).map fun g => .gate ⟨false, g⟩ }
   computableInPolyTime_description := by
     open scoped OracleInputSize OracleCircuitDescription in
     have hw := F.computableInPolyTime_width
     have hg := F.computableInPolyTime_gates
-    have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-        encGateCode encPhaseGateCode := by
-      unfold encPhaseGateCode
-      fun_prop
     fun_prop
   wellFormed n ℓ := by
     refine ⟨?_, ?_, ?_, ?_⟩
@@ -86,7 +82,7 @@ def ofCircuitFamily (F : UniformCircuitFamily) : UniformOracleCircuitFamily wher
       exact F.width_pos _
     intro instruction hinstruction
     change instruction ∈ (F.gates (2 * n + 1 + ℓ)).map
-      (fun g => OracleGateCode.gate (false, g)) at hinstruction
+      (fun g => OracleGateCode.gate ⟨false, g⟩) at hinstruction
     obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hinstruction
     exact F.wellFormed _ g hg
 
@@ -109,9 +105,9 @@ theorem within_resources_ofCircuitFamily (F : UniformCircuitFamily) (n ℓ : ℕ
           (F.gates (2 * n + 1 + ℓ)).length ∧
         OracleCircuit.queryCount ((ofCircuitFamily F).description n ℓ).instructions = 0 := by
     change OracleCircuit.gateCount
-        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate (false, g)) = _ ∧
+        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate ⟨false, g⟩) = _ ∧
       OracleCircuit.queryCount
-        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate (false, g)) = _
+        ((F.gates (2 * n + 1 + ℓ)).map fun g => OracleGateCode.gate ⟨false, g⟩) = _
     simp [OracleCircuit.gateCount, OracleCircuit.queryCount,
       OracleGateCode.isQuery, List.countP_map, Function.comp_def]
   rw [OracleCircuit.Within, hcounts.1, hcounts.2]
@@ -137,13 +133,13 @@ private theorem decisionLaw_ofCircuitFamily_apply_true (F : UniformCircuitFamily
     change Circuit.eval
       (OracleCircuit.toCircuit (F.width (2 * n + 1 + x.length)) H
         ((F.gates (2 * n + 1 + x.length)).map
-          fun g => OracleGateCode.gate (false, g)))
+          fun g => OracleGateCode.gate ⟨false, g⟩))
       (ket (inputState (F.width (2 * n + 1 + x.length))
         (word ++ List.ofFn fun _ : Fin 0 => false))) = _
     rw [List.ofFn_zero, List.append_nil]
     rw [show ((F.gates (2 * n + 1 + x.length)).map
-          fun g => OracleGateCode.gate (false, g)) =
-        ((F.gates (2 * n + 1 + x.length)).map fun g => (false, g)).map
+          fun g => OracleGateCode.gate ⟨false, g⟩) =
+        ((F.gates (2 * n + 1 + x.length)).map fun g => ⟨false, g⟩).map
           OracleGateCode.gate by simp only [List.map_map]; rfl,
       OracleCircuit.toCircuit_map_gate, Circuit.ofPhaseCodes_map]
     rfl

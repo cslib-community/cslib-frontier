@@ -72,8 +72,12 @@ from a source.
   `Cslib.WordRAM.OfTuring.loop_spec_of_step`, `Cslib.WordRAM.OfTuring.loop_spec`: the setup
   represents the initial configuration, one step follows one step of the machine (for either the
   default scalar output or a custom output invariant), and the loop follows the run to its halt.
-* `Cslib.WordRAM.OfTuring.executes_simProgram`: a halting run of `t` steps is simulated within
-  `simTime k m t` instructions, returning the value `Cslib.BitString.lsbValue` of the output tape.
+* `Cslib.WordRAM.Code.not_readsWidth_additive`: no structured program over `Basis.additive` reads
+  the word size.
+* `Cslib.WordRAM.OfTuring.exec_simCode`, `Cslib.WordRAM.OfTuring.executes_simProgram`: a halting
+  run of `t` steps is simulated by `simCode` within `simTime k m t - 1` instructions (and by
+  `simProgram` within `simTime k m t` instructions including the final `halt`), returning the value
+  `Cslib.BitString.lsbValue` of the output tape.
 * `Turing.MultiTapeTM.ComputableInPolyTime.exists_wordRAM`,
   `Turing.MultiTapeTM.ComputableInPolyTime.exists_wordRAM_nat`: a function computable in polynomial
   time by a Turing machine is computed by a uniform word-RAM program in polynomially many
@@ -1207,17 +1211,35 @@ theorem loop_spec (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {w
       stepCode_spec δ hq hx (hstep ▸ hfit (j + 1) (by omega)) hbound
         (hstep ▸ hout (j + 1) (by omega))) d
 
-/-- **Turing machines on the word RAM.** Let `tm` be a machine with `k` work tapes and transition
+/-- No structured program over `Basis.additive` reads the word size. -/
+theorem _root_.Cslib.WordRAM.Code.not_readsWidth_additive {r : ℕ} (c : Code .additive r) :
+    ¬ c.ReadsWidth := by
+  induction c with
+  | skip => exact id
+  | op o =>
+    cases o with
+    | const | copy | load | store => exact id
+    | alu f _ _ =>
+      rcases f with ⟨f, hf⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+      rcases hf with rfl | rfl <;>
+        simp [Code.ReadsWidth, Op.ReadsWidth, Basis.additive, Basis.restrict, Basis.standard]
+  | seq _ _ ih₁ ih₂ => exact fun h => h.elim ih₁ ih₂
+  | branch _ _ _ ih₁ ih₂ => exact fun h => h.elim ih₁ ih₂
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
+  | rand => exact id
+
+/-- **Structured execution of `simCode`.** Let `tm` be a machine with `k` work tapes and transition
 function `δ`, whose states are numbered by `e`. If `tm` halts on `inp` within `t` steps, then at
-every word size `w` whose words hold `simBound k m |inp| t` and the length of the output tape, the
-simulator halts on `inp.map Bool.toNat` within `simTime k m t` instructions, returning the output
-tape read as a little-endian binary number. -/
-theorem executes_simProgram (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {t : ℕ}
+every word size `w` whose words hold `simBound k m |inp| t` and the length of the output tape,
+`simCode δ tm.q₀ e` terminates on `Data.init (inp.map Bool.toNat)` within `simTime k m t - 1`
+instructions, storing the output tape read as a little-endian binary number in `rVal`. -/
+theorem exec_simCode (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {t : ℕ}
     (ht : (tm.runFrom (tm.initCfg inp) t).state = none) {w : ℕ}
     (hw : simBound k m inp.length t < 2 ^ w)
     (hout : (tm.runFrom (tm.initCfg inp) t).output.length < w) :
-    ∃ n ≤ simTime k m t, Executes w (simProgram δ tm.q₀ e) (State.init (inp.map Bool.toNat))
-      (BitString.lsbValue (tm.runFrom (tm.initCfg inp) t).output) n := by
+    ∃ y, ExecWithin w (simCode δ tm.q₀ e) (Data.init (inp.map Bool.toNat)) y (simTime k m t - 1) ∧
+      y.regs rVal = BitString.lsbValue (tm.runFrom (tm.initCfg inp) t).output := by
   obtain ⟨t₀, ht₀, hhalts⟩ := MultiTapeTM.exists_haltsAt ht
   have hk : 2 * k ≤ 2 * k * (t + 1) := Nat.le_mul_of_pos_right _ (by omega)
   have hbound : inp.length + 2 * k + m + 2 < 2 ^ w := by wram_omega [hw]
@@ -1233,11 +1255,25 @@ theorem executes_simProgram (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃
   obtain ⟨x, hx₁, hsx⟩ := setupCode_spec (e := e) (w := w) tm.q₀ inp hbound
   obtain ⟨y, hy₁, hsy⟩ := loop_spec (δ := δ) hδ e (fun _ => hhalts.not_halted) hhalts.halted hfit
     hbound hout' t₀ 0 x (by omega) hsx
-  obtain ⟨n, hn, hexec⟩ := hx₁.seq hy₁
-  refine ⟨n + 1, ?_, ?_⟩
+  refine ⟨y, (hx₁.seq hy₁).mono ?_, ?_⟩
   · unfold simTime; stride_omega
-  · have h := hexec.executes rVal
-    rwa [hsy.val, ← hhalts.runFrom_eq ht₀] at h
+  · rw [hsy.val, ← hhalts.runFrom_eq ht₀]
+
+/-- **Turing machines on the word RAM.** Let `tm` be a machine with `k` work tapes and transition
+function `δ`, whose states are numbered by `e`. If `tm` halts on `inp` within `t` steps, then at
+every word size `w` whose words hold `simBound k m |inp| t` and the length of the output tape, the
+simulator halts on `inp.map Bool.toNat` within `simTime k m t` instructions, returning the output
+tape read as a little-endian binary number. -/
+theorem executes_simProgram (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {t : ℕ}
+    (ht : (tm.runFrom (tm.initCfg inp) t).state = none) {w : ℕ}
+    (hw : simBound k m inp.length t < 2 ^ w)
+    (hout : (tm.runFrom (tm.initCfg inp) t).output.length < w) :
+    ∃ n ≤ simTime k m t, Executes w (simProgram δ tm.q₀ e) (State.init (inp.map Bool.toNat))
+      (BitString.lsbValue (tm.runFrom (tm.initCfg inp) t).output) n := by
+  obtain ⟨y, ⟨n, hn, hexec⟩, hyVal⟩ := exec_simCode hδ e ht hw hout
+  refine ⟨n + 1, by unfold simTime at hn ⊢; omega, ?_⟩
+  have h := hexec.executes rVal
+  rwa [hyVal] at h
 
 end Run
 

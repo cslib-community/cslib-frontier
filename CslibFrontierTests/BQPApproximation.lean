@@ -190,7 +190,7 @@ example : acceptProb (2 + xorGates.length + 1) (Reversible.circuitCodes 2 (xorGa
   exact (Reversible.acceptProb_circuitCodes (n := 2) (xorGates, [5]) rfl).trans (ite_eq_right h)
 
 example : OracleCircuit.Within
-    ((Reversible.circuitCodes 2 (xorGates, [5])).map fun g => OracleGateCode.gate (false, g))
+    ((Reversible.circuitCodes 2 (xorGates, [5])).map fun g => OracleGateCode.gate ⟨false, g⟩)
     7 (encList encGateCode (Reversible.circuitCodes 2 (xorGates, [5]))).length
     ⟨7, 15, 0, (encList encGateCode (Reversible.circuitCodes 2 (xorGates, [5]))).length⟩ :=
   Reversible.within_circuitCodes 2 (xorGates, [5])

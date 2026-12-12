@@ -10,9 +10,10 @@ module
 import CslibFrontier.Init
 import CslibFrontier.Logics.Propositional.Resolution.FusionInterpolation
 import CslibFrontier.Logics.Propositional.Resolution.GraphIsomorphism
+import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Logics.Propositional.Resolution.PyramidOrPebbling
 
-/-! # Tests for Resolution on graph isomorphism, fusion, and OR-pebbling -/
+/-! # Tests for Resolution on graph isomorphism, fusion, OR-pebbling, and `minTreeSize` -/
 
 set_option linter.privateModule false
 
@@ -1038,4 +1039,33 @@ theorem diamond_dag_full_witness :
   exact hunsat ((CNF.satisfiable_relabel (finBoolEquiv 4).injective diamondCNF).mp hsat)
 
 end CslibFrontierTests.Logics.Propositional.Resolution.PyramidOrPebbling
+end
+
+/-! ## Logics/Propositional/Resolution/TreeLikePigeonholeTight.lean (`minTreeSize : ℕ∞`) -/
+
+section
+namespace CslibFrontierTests.Logics.Propositional.Resolution.MinTreeSize
+
+open Cslib.Logic.PL CNF
+
+/-- Regression witness (`#12408`): `minTreeSize` returns `⊤ : ℕ∞` on satisfiable formulas (`[]`,
+`orderingExt 0`, `pigeonhole 2 2`, `functionalPigeonhole 2 2`) rather than `0`, equals `1` on
+`[[]]`, and is finite on unsatisfiable `pigeonhole 2 1`. -/
+example :
+    minTreeSize ([] : CNF (Fin 1)) = ⊤ ∧
+      minTreeSize (orderingExt 0) = ⊤ ∧
+      minTreeSize (pigeonhole 2 2) = ⊤ ∧
+      minTreeSize (functionalPigeonhole 2 2) = ⊤ ∧
+      minTreeSize ([[]] : CNF (Fin 1)) = 1 ∧
+      minTreeSize (pigeonhole 2 1) ≠ ⊤ := by
+  refine ⟨minTreeSize_eq_top_iff_satisfiable.2 ⟨fun _ => false, rfl⟩,
+    minTreeSize_eq_top_iff_satisfiable.2 (satisfiable_orderingExt_iff.2 rfl),
+    minTreeSize_eq_top_iff_satisfiable.2 (satisfiable_pigeonhole_iff.2 (by decide)),
+    minTreeSize_eq_top_iff_satisfiable.2 (satisfiable_functionalPigeonhole_iff.2 (by decide)),
+    le_antisymm (minTreeSize_le_size (.mem List.mem_cons_self))
+      (le_minTreeSize_of_forall fun d => ENat.natCast_le_natCast.2 d.size_pos), ?_⟩
+  obtain ⟨d, -⟩ := Derivation.exists_size_le_pow_pigeonhole (m := 2) (n := 1) (by decide)
+  exact minTreeSize_ne_top_iff.2 ⟨d⟩
+
+end CslibFrontierTests.Logics.Propositional.Resolution.MinTreeSize
 end

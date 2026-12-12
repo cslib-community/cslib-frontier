@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Concrete
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Concrete
 import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Concrete
+import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing.CoinOblivious
 
 /-!
 # Boundary and refutation witnesses for reusable fuzzy extractors and symmetric PIR
@@ -24,7 +25,8 @@ Private regression tests checking non-vacuous instantiations of:
   concrete threshold decoding boundary witness at `q = 5`.
 * `PIR/Symmetric/Concrete`: `Scheme`-level query- and data-privacy instantiations on `toyScheme`,
   concrete refutation via `toyEqualityAttack`, and explicit `IsPrivateWith` / `IsDataPrivateWith`
-  nonvacuity falsifiers (`toyScheme_not_isPrivateWith`, `leakDBScheme_not_isDataPrivateWith`).
+  nonvacuity falsifiers (`toyScheme_not_isPrivateWith`, `leakDBScheme_not_isDataPrivateWith`,
+  `toyScheme_toRandomized_not_isPrivateWith`, `leakDBScheme_toRandomized_not_isDataPrivateWith`).
 -/
 
 set_option linter.privateModule false
@@ -264,5 +266,15 @@ private theorem leakDBScheme_not_isDataPrivateWith :
     simp [Game.succProbability]
   rw [hadv] at hle
   exact absurd (NNReal.coe_le_coe.mpr hle) (by norm_num)
+
+private theorem toyScheme_toRandomized_not_isPrivateWith :
+    ¬ (toyScheme 2 2).toRandomized.IsPrivateWith (1 / 2) := fun h =>
+  toyScheme_not_isPrivateWith fun D Q₀ Q₁ adv => by
+    simpa using h D Q₀ Q₁ adv
+
+private theorem leakDBScheme_toRandomized_not_isDataPrivateWith :
+    ¬ leakDBScheme.toRandomized.IsDataPrivateWith (1 / 2) := fun h =>
+  leakDBScheme_not_isDataPrivateWith fun D₀ D₁ Q hD adv => by
+    simpa using h D₀ D₁ Q hD adv
 
 end CslibFrontierTests.Crypto.ConcreteReusableFeSymPir

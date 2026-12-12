@@ -89,4 +89,16 @@ example (N' : MonotoneSwitchingNetwork (2 * 2))
   pow_le_size_undir_dirDistStConnectivity (r := 0) (m := 0) (N := 2) (k := 3)
     (by decide) (by decide) hN'
 
+example :
+    (MonotoneSwitchingNetwork.ofFormula (.input (0 : Fin 1))).evalDir (fun _ => true) = true ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .and ![.input (0 : Fin 2), .input 1])).evalDir ![true, true] = true ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .and ![.input (0 : Fin 2), .input 1])).evalDir ![true, false] = false ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .or ![.input (0 : Fin 2), .input 1])).evalUndir ![false, true] = true ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .or ![.input (0 : Fin 2), .input 1])).evalUndir ![false, false] = false := by
+  decide
+
 end CslibFrontierTests.Computability.Circuit.Monotone.SwitchingNetwork

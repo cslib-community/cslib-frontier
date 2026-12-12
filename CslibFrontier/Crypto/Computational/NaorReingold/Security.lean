@@ -13,21 +13,14 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Computational.ElGamal.KDF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Computability.Probabilistic.LinearHash
-import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -141,7 +134,7 @@ private instance carrier_finite (F : PrimeOrderGroupFamily) (d : F.Desc) : Finit
 `n + (F.encDesc d).length` statistical slack bits so that the statistical error
 `1 / 2 ^ (n + |encDesc d|)` offsets polynomial query counts depending on `|encDesc d|`
 (original). -/
-noncomputable def sampleNaorReingoldExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
+@[expose] noncomputable def sampleNaorReingoldExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
   F.sampleExp (n + (F.encDesc d).length) d
 
 /-- Every value supported by `sampleNaorReingoldExp` is strictly less than `F.order d`. -/
@@ -321,12 +314,12 @@ private theorem multiDDHRandomTupleLaw_naorReingoldWordLevelTest (F : PrimeOrder
 abbrev NaorReingoldCache := List (List Bool × (List Bool × List Bool))
 
 /-- Encoding of `NaorReingoldCache`. -/
-def naorReingoldCacheEncoding : NaorReingoldCache ↪ List Bool :=
+@[expose] def naorReingoldCacheEncoding : NaorReingoldCache ↪ List Bool :=
   encList (encProd encBits (encProd encBits encBits))
 
 /-- Executable rerandomized pair sampler for `naorReingoldFrontierOracle`: draw two exponents via
 `sampleNaorReingoldExp` and apply `ddhFixedUWordRerandomize`. -/
-noncomputable def sampleNaorReingoldPair (n : ℕ) (d : F.Desc) (u v w : List Bool) :
+@[expose] noncomputable def sampleNaorReingoldPair (n : ℕ) (d : F.Desc) (u v w : List Bool) :
     ProbComp (List Bool × List Bool) := do
   let σ ← F.sampleNaorReingoldExp n d
   let τ ← F.sampleNaorReingoldExp n d
@@ -336,7 +329,7 @@ noncomputable def sampleNaorReingoldPair (n : ℕ) (d : F.Desc) (u v w : List Bo
 4.18(b); [NaorReingold2004], Theorem 4.1): on a valid `m`-bit query, memoize a freshly
 rerandomized DDH pair on `query.take k`, select the `query[k]` child, and evaluate the remaining
 suffix with `naorReingoldWordSuffix`. Malformed queries return `[]` without modifying the cache. -/
-noncomputable def naorReingoldFrontierOracle (n m k : ℕ) (d : F.Desc) (u v w : List Bool)
+@[expose] noncomputable def naorReingoldFrontierOracle (n m k : ℕ) (d : F.Desc) (u v w : List Bool)
     (αs : List ℕ) (query : List Bool) : StateT NaorReingoldCache ProbComp (List Bool) :=
   fun cache =>
     if query.length = m then do
@@ -351,7 +344,7 @@ distinguisher `adv` that reads the group parameters directly: sample a hybrid le
 `k ← sampleDyadicIndex (inLen n)`, draw suffix exponents `αs`, and run `adv n d` against
 `naorReingoldFrontierOracle`, given the encodings of the three DDH elements, from an empty cache
 ([BonehShoup2023], Exercises 10.4(b) & 10.11; [NaorReingold2004], Theorem 4.1). -/
-noncomputable def naorReingoldDescToDDHDistinguisher (inLen : ℕ → ℕ)
+@[expose] noncomputable def naorReingoldDescToDDHDistinguisher (inLen : ℕ → ℕ)
     (adv : ℕ → F.Desc → FunctionOracleComp Unit Bool) : F.DDHDistinguisher :=
   fun n d u v w => do
     let m := inLen n
@@ -367,7 +360,7 @@ noncomputable def naorReingoldDescToDDHDistinguisher (inLen : ℕ → ℕ)
 
 /-- `naorReingoldDescToDDHDistinguisher` for an `OracleDistinguisher`, which reads the encoded
 group parameters `F.encDesc d`. -/
-noncomputable def naorReingoldToDDHDistinguisher (inLen : ℕ → ℕ)
+@[expose] noncomputable def naorReingoldToDDHDistinguisher (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) : F.DDHDistinguisher :=
   F.naorReingoldDescToDDHDistinguisher inLen fun n d => adversary n (F.encDesc d)
 

@@ -14,8 +14,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonholeTi
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Width, clause space, and tree-like resolution lower bounds for `EGT_n`
@@ -282,19 +280,18 @@ theorem two_pow_le_size_add_one_orderingExt {n : ℕ} (d : (orderingExt n).Deriv
       have := le_of_refutableInSpace_orderingExt hs
       omega
 
-/-- **Minimum tree-like resolution size lower bound for `EGT_n`**: for every `n ≥ 1`,
-`2 ^ (n / 2 - 1) ≤ minTreeSize (orderingExt n) + 1`. -/
-theorem two_pow_le_minTreeSize_add_one_orderingExt {n : ℕ} (hn : 1 ≤ n) :
-    2 ^ (n / 2 - 1) ≤ minTreeSize (orderingExt n) + 1 := by
-  obtain ⟨ls, hp, hnil, -⟩ := refutableInSize_orderingExt hn
-  have hne : Nonempty ((orderingExt n).Derivation []) :=
-    derives_iff_nonempty_derivation.1 (hp.derives hnil)
-  have hmin : 2 ^ (n / 2 - 1) - 1 ≤ minTreeSize (orderingExt n) :=
-    le_minTreeSize_of_forall hne fun d => by
-      have h := two_pow_le_size_add_one_orderingExt d
-      omega
+/-- **Minimum tree-like resolution size lower bound for `EGT_n`**: for every `n : ℕ`,
+`2 ^ (n / 2 - 1) ≤ minTreeSize (orderingExt n) + 1` in `ℕ∞` (with `minTreeSize (orderingExt 0) = ⊤`
+since `orderingExt 0` is satisfiable). -/
+theorem two_pow_le_minTreeSize_add_one_orderingExt {n : ℕ} :
+    (2 : ℕ∞) ^ (n / 2 - 1) ≤ minTreeSize (orderingExt n) + 1 := by
+  have hmin : ((2 ^ (n / 2 - 1) - 1 : ℕ) : ℕ∞) ≤ minTreeSize (orderingExt n) :=
+    le_minTreeSize_of_forall fun d =>
+      ENat.natCast_le_natCast.2 (by have h := two_pow_le_size_add_one_orderingExt d; omega)
   have hpos : 1 ≤ 2 ^ (n / 2 - 1) := Nat.one_le_two_pow
-  omega
+  calc (2 : ℕ∞) ^ (n / 2 - 1)
+      = ((2 ^ (n / 2 - 1) - 1 : ℕ) : ℕ∞) + 1 := by exact_mod_cast (Nat.sub_add_cancel hpos).symm
+    _ ≤ minTreeSize (orderingExt n) + 1 := add_le_add_left hmin 1
 
 /-! ### Optimality of the size–width tradeoff and DAG-vs-tree-like separation -/
 
@@ -322,12 +319,12 @@ theorem dag_vs_treelike_resolution_separation {n : ℕ} (hn : 1 ≤ n) :
       (orderingExt n).RefutableInSize (5 * n ^ 3) ∧
       (∀ s, (orderingExt n).RefutableInSpace s → n / 2 ≤ s) ∧
       (∀ d : (orderingExt n).Derivation [], 2 ^ (n / 2 - 1) ≤ d.size + 1) ∧
-      2 ^ (n / 2 - 1) ≤ minTreeSize (orderingExt n) + 1 :=
+      (2 : ℕ∞) ^ (n / 2 - 1) ≤ minTreeSize (orderingExt n) + 1 :=
   ⟨fun _ hc => width_le_three_of_mem_orderingExt hc,
     refutableInSize_orderingExt hn,
     fun _ hs => le_of_refutableInSpace_orderingExt hs,
     fun d => two_pow_le_size_add_one_orderingExt d,
-    two_pow_le_minTreeSize_add_one_orderingExt hn⟩
+    two_pow_le_minTreeSize_add_one_orderingExt⟩
 
 end CNF
 

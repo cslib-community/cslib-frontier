@@ -36,22 +36,48 @@ preserve the input length, including empty inputs and inputs starting with zero.
     BitString (a + 2) :=
   Fin.cons strength (BitString.ofList (a + 1) (List.replicate (a - x.length) false ++ true :: x))
 
+/-- The leading bit of `queryAddress` selects SHAKE256 (`true`) or SHAKE128 (`false`). -/
+@[simp] theorem queryAddress_zero (a : ℕ) (strength : Bool) (x : List Bool) (hx : x.length ≤ a) :
+    queryAddress a strength x hx 0 = strength := rfl
+
 /-- Strip leading padding zero bits up to the first `true` delimiter bit. -/
 @[expose] def unpad : List Bool → Option (List Bool)
   | [] => none
   | true :: x => some x
   | false :: x => unpad x
 
+/-- Unpadding the empty list fails because no delimiter bit is present. -/
+@[simp] theorem unpad_nil : unpad [] = none := rfl
+
+/-- Unpadding stops at the `true` delimiter and returns the trailing raw input bits. -/
+@[simp] theorem unpad_cons_true (x : List Bool) : unpad (true :: x) = some x := rfl
+
+/-- Unpadding skips leading `false` padding bits before the delimiter. -/
+@[simp] theorem unpad_cons_false (x : List Bool) : unpad (false :: x) = unpad x := rfl
+
+/-- Unpadding an all-`false` list returns `none`. -/
+@[simp] theorem unpad_replicate_false : ∀ k : ℕ, unpad (List.replicate k false) = none
+  | 0 => rfl
+  | k + 1 => by simp only [List.replicate_succ, unpad_cons_false, unpad_replicate_false k]
+
 /-- Decode a measured SHAKE256 address. A missing address, SHAKE128 tag or missing delimiter
 has no SHAKE256 input. -/
 @[expose] def shake256QueryInput {a : ℕ} (addr : Option (BitString (a + 2))) : Option (List Bool) :=
   addr.bind fun v => if v 0 then unpad (List.ofFn fun i : Fin (a + 1) => v i.succ) else none
 
-private theorem unpad_word (k : ℕ) (x : List Bool) :
+/-- Unpadding zero-padded input preceded by a `true` delimiter recovers the raw payload. -/
+@[simp] theorem unpad_word (k : ℕ) (x : List Bool) :
     unpad (List.replicate k false ++ true :: x) = some x := by
   induction k with
   | zero => rfl
   | succ k ih => simpa only [List.replicate_succ, List.cons_append, unpad] using ih
+
+private theorem unpad_queryAddress (a : ℕ) (strength : Bool) (x : List Bool) (hx : x.length ≤ a) :
+    unpad (List.ofFn fun i : Fin (a + 1) => queryAddress a strength x hx i.succ) = some x := by
+  have len : (List.replicate (a - x.length) false ++ true :: x).length = a + 1 := by
+    simp only [List.length_append, List.length_replicate, List.length_cons]
+    lia
+  simp only [queryAddress, Fin.cons_succ, BitString.ofFn_ofList len, unpad_word]
 
 private theorem unpad_length {x : List Bool} : ∀ w : List Bool,
     unpad w = some x → x.length < w.length
@@ -59,9 +85,27 @@ private theorem unpad_length {x : List Bool} : ∀ w : List Bool,
   | true :: _, h => Option.some.inj h ▸ Nat.lt_succ_self _
   | false :: w, h => (unpad_length w h).trans (Nat.lt_succ_self _)
 
+private theorem unpad_ofFn_length_le {a : ℕ} {v : BitString (a + 2)} {x : List Bool}
+    (h : unpad (List.ofFn fun i : Fin (a + 1) => v i.succ) = some x) : x.length ≤ a := by
+  have hlt := unpad_length _ h
+  rw [List.length_ofFn] at hlt
+  exact Nat.lt_succ_iff.mp hlt
+
 /-- Decoding a missing address yields `none`. -/
 @[simp] theorem shake256QueryInput_none {a : ℕ} :
     shake256QueryInput (a := a) none = none := by
+  rfl
+
+/-- Decoding an address whose delimiter is missing yields `none`. -/
+theorem shake256QueryInput_of_unpad_none {a : ℕ} (v : BitString (a + 2))
+    (h : unpad (List.ofFn fun i : Fin (a + 1) => v i.succ) = none) :
+    shake256QueryInput (some v) = none := by
+  simp only [shake256QueryInput, Option.bind_some, h]
+  cases v 0 <;> rfl
+
+/-- Decoding the all-zero coherent address yields `none`. -/
+@[simp] theorem shake256QueryInput_zero {a : ℕ} :
+    shake256QueryInput (a := a) (some 0) = none :=
   rfl
 
 /-- Decoding a well-formed coherent query address recovers its raw bit string for SHAKE256
@@ -70,11 +114,8 @@ theorem shake256QueryInput_queryAddress (a : ℕ) (strength : Bool) (x : List Bo
     (hx : x.length ≤ a) :
     shake256QueryInput (some (queryAddress a strength x hx)) =
       if strength then some x else none := by
-  have len : (List.replicate (a - x.length) false ++ true :: x).length = a + 1 := by
-    simp only [List.length_append, List.length_replicate, List.length_cons]
-    lia
-  simp only [shake256QueryInput, queryAddress, Option.bind_some, Fin.cons_zero, Fin.cons_succ,
-    BitString.ofFn_ofList len, unpad_word]
+  simp only [shake256QueryInput, Option.bind_some, unpad_queryAddress]
+  simp only [queryAddress, Fin.cons_zero]
 
 /-- The XOR oracle's output bits in FIPS 202 least-significant-bit-first order.
 An address without a delimiter has the all-zero response. -/
@@ -84,6 +125,20 @@ An address without a delimiter has the all-zero response. -/
   | none => 0
   | some x => BitString.ofList (8 * bytes)
       (Keccak.bytesToBitsLE ((if address 0 then H.h256 else H.h128).read x bytes))
+
+/-- A malformed coherent address with no delimiter yields the all-zero XOR response. -/
+theorem queryTable_of_unpad_none (H : Xofs) (a bytes : ℕ) (address : BitString (a + 2))
+    (h : unpad (List.ofFn fun i : Fin (a + 1) => address i.succ) = none) :
+    H.queryTable a bytes address = 0 := by
+  simp only [queryTable, h]
+
+/-- Querying the all-zero coherent address yields the all-zero XOR response. -/
+@[simp] theorem queryTable_zero (H : Xofs) (a bytes : ℕ) :
+    H.queryTable a bytes 0 = 0 :=
+  H.queryTable_of_unpad_none a bytes 0
+    (by
+      rw [show (List.ofFn fun i : Fin (a + 1) => (0 : BitString (a + 2)) i.succ) =
+          List.replicate (a + 1) false from List.ofFn_const (a + 1) false, unpad_replicate_false])
 
 /-- Two XOF pairs that agree on every raw input up to `a` bits for `bytes` output bytes
 induce the same coherent XOR query table. -/
@@ -96,17 +151,15 @@ theorem queryTable_congr {H G : Xofs} {a bytes : ℕ}
   cases hx : unpad (List.ofFn (fun i : Fin (a + 1) => q i.succ)) with
   | none => rfl
   | some x =>
-    have hlen : x.length ≤ a := by
-      have := unpad_length _ hx
-      rw [List.length_ofFn] at this
-      exact Nat.lt_succ_iff.mp this
+    have hlen := unpad_ofFn_length_le hx
     cases q 0 with
     | false => simp only [Bool.false_eq_true, ↓reduceIte, h128 x hlen]
     | true => simp only [↓reduceIte, h256 x hlen]
 
-/-- When the SHAKE128 streams agree, unequal coherent responses identify a successfully
-decoded SHAKE256 address whose two raw byte reads differ. -/
-theorem shake256QueryInput_of_queryTable_ne {a b : ℕ} {H G : Xofs} (h128 : H.h128 = G.h128)
+/-- When SHAKE128 streams agree up to `a` bits at output length `b`, unequal coherent responses
+identify a decoded SHAKE256 address whose two raw byte reads differ. -/
+theorem shake256QueryInput_of_queryTable_ne {a b : ℕ} {H G : Xofs}
+    (h128 : ∀ x, x.length ≤ a → H.h128.read x b = G.h128.read x b)
     {addr : Option (BitString (a + 2))}
     (hit : addr.any (fun v => decide (H.queryTable a b v ≠ G.queryTable a b v)) = true) :
     ∃ raw, shake256QueryInput addr = some raw ∧ H.h256.read raw b ≠ G.h256.read raw b := by
@@ -118,9 +171,10 @@ theorem shake256QueryInput_of_queryTable_ne {a b : ℕ} {H G : Xofs} (h128 : H.h
   cases h : unpad (List.ofFn fun i : Fin (a + 1) => v i.succ) with
   | none => exact (hit (by rw [h])).elim
   | some raw =>
+    have hlen := unpad_ofFn_length_le h
     rw [h] at hit
     cases tag : v 0 with
-    | false => exact (hit (by simp only [tag, Bool.false_eq_true, ↓reduceIte, h128])).elim
+    | false => exact (hit (by simp only [tag, Bool.false_eq_true, ↓reduceIte, h128 raw hlen])).elim
     | true =>
       exact ⟨raw, by simp only [shake256QueryInput, Option.bind_some, tag, ↓reduceIte, h],
         fun eq => hit (by simp only [tag, ↓reduceIte, eq])⟩
@@ -131,11 +185,8 @@ theorem queryTable_queryAddress (H : Xofs) (a bytes : ℕ) (strength : Bool) (x 
     (hx : x.length ≤ a) :
     List.ofFn (H.queryTable a bytes (queryAddress a strength x hx)) =
       Keccak.bytesToBitsLE ((if strength then H.h256 else H.h128).read x bytes) := by
-  have len : (List.replicate (a - x.length) false ++ true :: x).length = a + 1 := by
-    simp only [List.length_append, List.length_replicate, List.length_cons]
-    lia
-  simp only [queryTable, queryAddress, Fin.cons_succ, BitString.ofFn_ofList len, unpad_word,
-    Fin.cons_zero]
+  simp only [queryTable, unpad_queryAddress]
+  simp only [queryAddress, Fin.cons_zero]
   apply BitString.ofFn_ofList
   let stream := if strength then H.h256 else H.h128
   change (Keccak.bytesToBitsLE (stream.read x bytes)).length = 8 * bytes
@@ -197,13 +248,10 @@ private theorem addressOf_injective (a : ℕ) : Function.Injective (addressOf a)
   subst u
   let decode (v : BitString (a + 2)) := Xofs.unpad (List.ofFn fun i : Fin (a + 1) => v i.succ)
   have dec (w : Xofs.RawWord a) : decode (addressOf a (t, w)) = some (List.ofFn w.2) := by
-    have len : (List.replicate (a - (List.ofFn w.2).length) false ++ true :: List.ofFn w.2).length
-        = a + 1 := by
-      simp only [List.length_append, List.length_replicate, List.length_cons, List.length_ofFn]
-      have := w.1.isLt
-      lia
-    simp only [decode, addressOf, Xofs.queryAddress, Fin.cons_succ, BitString.ofFn_ofList len,
-      Xofs.unpad_word]
+    unfold addressOf decode
+    exact Xofs.unpad_queryAddress a t (List.ofFn w.2) (by
+      rw [List.length_ofFn]
+      exact Nat.le_of_lt_succ w.1.isLt)
   have he := congrArg decode h
   rw [dec, dec] at he
   have words : List.ofFn x = List.ofFn y := Option.some.inj he
@@ -392,6 +440,27 @@ address selects zero, and the native raw response ignores the selected word ther
   match Xofs.unpad (List.ofFn fun i : Fin (a + 1) => x i.succ) with
   | none => 0
   | some word => BitString.ofList _ word
+
+/-- A malformed coherent address with no delimiter decodes to zero in `prefixLookup`. -/
+theorem Xofs.prefixLookup_of_unpad_none (n : ℕ) {a : ℕ} (x : BitString (a + 2))
+    (h : Xofs.unpad (List.ofFn fun i : Fin (a + 1) => x i.succ) = none) :
+    Xofs.prefixLookup n x = 0 := by
+  simp only [Xofs.prefixLookup, h]
+
+/-- The all-zero coherent address decodes to zero in `prefixLookup`. -/
+@[simp] theorem Xofs.prefixLookup_zero (n a : ℕ) :
+    Xofs.prefixLookup n (0 : BitString (a + 2)) = 0 :=
+  Xofs.prefixLookup_of_unpad_none n 0
+    (by
+      rw [show (List.ofFn fun i : Fin (a + 1) => (0 : BitString (a + 2)) i.succ) =
+          List.replicate (a + 1) false from List.ofFn_const (a + 1) false,
+        Xofs.unpad_replicate_false])
+
+/-- Decoding a well-formed `n`-bit coherent query address recovers its `n`-bit payload. -/
+@[simp] theorem Xofs.prefixLookup_queryAddress (n a : ℕ) (strength : Bool)
+    (x : BitString n) (hx : (List.ofFn x).length ≤ a) :
+    Xofs.prefixLookup n (Xofs.queryAddress a strength (List.ofFn x) hx) = x := by
+  simp only [Xofs.prefixLookup, Xofs.unpad_queryAddress, BitString.ofList_ofFn]
 
 /-- A native raw query to an installed byte-list prefix table reads at most one entry. The
 equality also covers SHAKE128, malformed words and requests extending beyond the installed

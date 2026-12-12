@@ -54,7 +54,7 @@ namespace Layout
 
 /-- The encoding of layouts used to compute their derived parameters: the three parameters in
 unary. -/
-private enc_structure encLayout : Layout where
+enc_structure encLayout : Layout where
   k : encUnary, S : encUnary, κ : encUnary
 
 -- Keep `fun_prop` and unification from unfolding the definitions that have their own rules.
@@ -117,12 +117,14 @@ private theorem poly_getD_bits {d : Bool} {l : γ → List Bool}
 attribute [local fun_prop] u2b poly_schedule binary_testBit_binary poly_testBit_decide
   poly_getD_bits binary_mod' cons' listAppend'
 
-private theorem poly_τ : ComputableInPolyTime Layout.τ encLayout encUnary := by
+/-- The time-bit width `Layout.τ` is polynomial-time in unary. -/
+theorem poly_τ : ComputableInPolyTime Layout.τ encLayout encUnary := by
   unfold Layout.τ; fun_prop
 
 attribute [local fun_prop] poly_τ
 
-private theorem poly_W : ComputableInPolyTime Layout.W encLayout encUnary := by
+/-- The position-bit width `Layout.W` is polynomial-time in unary. -/
+theorem poly_W : ComputableInPolyTime Layout.W encLayout encUnary := by
   unfold Layout.W; fun_prop
 
 attribute [local fun_prop] poly_W
@@ -132,30 +134,36 @@ private theorem poly_C : ComputableInPolyTime Layout.C encLayout encUnary := by
 
 attribute [local fun_prop] poly_C
 
-private theorem poly_RB : ComputableInPolyTime Layout.RB encLayout encUnary := by
+/-- The record bit-width `Layout.RB` is polynomial-time in unary. -/
+theorem poly_RB : ComputableInPolyTime Layout.RB encLayout encUnary := by
   unfold Layout.RB; fun_prop
 
-private theorem poly_P : ComputableInPolyTime Layout.P encLayout encUnary := by
+/-- The sorting-network payload width `Layout.P` is polynomial-time in unary. -/
+theorem poly_P : ComputableInPolyTime Layout.P encLayout encUnary := by
   unfold Layout.P; fun_prop
 
-private theorem poly_L : ComputableInPolyTime Layout.L encLayout encUnary := by
+/-- The number of sorting-network layers `Layout.L` is polynomial-time in unary. -/
+theorem poly_L : ComputableInPolyTime Layout.L encLayout encUnary := by
   unfold Layout.L; fun_prop
 
-private theorem poly_N : ComputableInPolyTime Layout.N encLayout encNat := by
+/-- The time horizon `Layout.N = 2 ^ τ` is polynomial-time in binary. -/
+theorem poly_N : ComputableInPolyTime Layout.N encLayout encNat := by
   unfold Layout.N; fun_prop
 
 attribute [local fun_prop] poly_RB poly_P poly_L poly_N
 
-private theorem poly_MAXI : ComputableInPolyTime Layout.MAXI encLayout encNat := by
+/-- The maximum non-switch constraint count `Layout.MAXI` is polynomial-time in binary. -/
+theorem poly_MAXI : ComputableInPolyTime Layout.MAXI encLayout encNat := by
   unfold Layout.MAXI; fun_prop
 
-private theorem poly_AUX : ComputableInPolyTime Layout.AUX encLayout encNat := by
+/-- The first fresh-variable index `Layout.AUX` is polynomial-time in binary. -/
+theorem poly_AUX : ComputableInPolyTime Layout.AUX encLayout encNat := by
   unfold Layout.AUX Layout.inner; fun_prop
 
 attribute [local fun_prop] poly_MAXI poly_AUX
 
 /-- The number of fresh variables of a constraint is polynomial-time in unary. -/
-private theorem poly_A {Λ : γ → Layout} {R : γ → ℕ}
+theorem poly_A {Λ : γ → Layout} {R : γ → ℕ}
     (hΛ : ComputableInPolyTime Λ encIn encLayout)
     (hR : ComputableInPolyTime R encIn encUnary) :
     ComputableInPolyTime (fun a => (Λ a).A (R a)) encIn encUnary := by
@@ -172,7 +180,7 @@ private theorem poly_G {Λ : γ → Layout} {R : γ → ℕ}
 attribute [local fun_prop] poly_A poly_G
 
 /-- The exponent of a layer is polynomial-time. -/
-private theorem poly_expo {Λ : γ → Layout} {ℓ : γ → ℕ}
+theorem poly_expo {Λ : γ → Layout} {ℓ : γ → ℕ}
     (hΛ : ComputableInPolyTime Λ encIn encLayout) (hℓ : ComputableInPolyTime ℓ encIn encNat) :
     ComputableInPolyTime (fun a => (Λ a).expo (ℓ a)) encIn encUnary := by
   polytime [Layout.expo]

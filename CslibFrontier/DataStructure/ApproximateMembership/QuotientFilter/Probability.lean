@@ -159,7 +159,7 @@ theorem card_quotHash_eq_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 2 ^ 
   let Bot := ReducedBotSeed w₀ b b 5
   have hgood (α : Top)
       (hne : multiplyShiftReduced U w₀ (3 * b) α x ≠ multiplyShiftReduced U w₀ (3 * b) α y) :
-      #{β : Bot | quotHash U w₀ n (α, β) x = quotHash U w₀ n (α, β) y} * 2 ^ b ≤
+      #{β : Bot | quotHash U w₀ n ⟨α, β⟩ x = quotHash U w₀ n ⟨α, β⟩ y} * 2 ^ b ≤
         Fintype.card Bot := by
     let x' := multiplyShiftReduced U w₀ (3 * b) α x
     let y' := multiplyShiftReduced U w₀ (3 * b) α y
@@ -184,24 +184,31 @@ theorem card_quotHash_eq_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 2 ^ 
     exact (Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos b) (by linear_combination hsq :
       2 ^ b * (#{β : Bot | H β x' = H β y'} * 2 ^ b) = 2 ^ b * Fintype.card Bot)).le
   have hprod : #{θ : QuotSeed w₀ n | quotHash U w₀ n θ x = quotHash U w₀ n θ y} =
-      ∑ α : Top, #{β : Bot | quotHash U w₀ n (α, β) x = quotHash U w₀ n (α, β) y} := by
-    simpa only [Finset.card_filter] using Fintype.sum_prod_type _
+      ∑ α : Top, #{β : Bot | quotHash U w₀ n ⟨α, β⟩ x = quotHash U w₀ n ⟨α, β⟩ y} := by
+    simp only [Finset.card_filter]
+    rw [Fintype.sum_equiv ReducedPolySeed.equivProd
+        (fun θ => if quotHash U w₀ n θ x = quotHash U w₀ n θ y then 1 else 0)
+        (fun p => if quotHash U w₀ n ⟨p.1, p.2⟩ x = quotHash U w₀ n ⟨p.1, p.2⟩ y then 1 else 0)
+        (fun _ => rfl),
+      Fintype.sum_prod_type]
   let eqTop (α : Top) : Prop :=
     multiplyShiftReduced U w₀ (3 * b) α x = multiplyShiftReduced U w₀ (3 * b) α y
   rw [hprod, Finset.sum_mul, ← Finset.sum_filter_add_sum_filter_not Finset.univ eqTop]
   have hbad : #{α : Top | eqTop α} * 2 ^ b ≤ Fintype.card Top :=
     card_multiplyShiftReduced_mul_le hw₀ hU (by have := three_le_quotBits w₀ n; omega) hxy
   have hsum_bad : (∑ α ∈ Finset.univ.filter eqTop,
-      #{β : Bot | quotHash U w₀ n (α, β) x = quotHash U w₀ n (α, β) y} * 2 ^ b) ≤
+      #{β : Bot | quotHash U w₀ n ⟨α, β⟩ x = quotHash U w₀ n ⟨α, β⟩ y} * 2 ^ b) ≤
       Fintype.card Top * Fintype.card Bot :=
     (Finset.sum_le_sum fun _ _ => Nat.mul_le_mul_right _ (Finset.card_le_univ _)).trans <| by
       rw [Finset.sum_const, smul_eq_mul]; exact (Nat.mul_le_mul_right _ hbad).trans_eq' (by ring)
   have hsum_good : (∑ α ∈ Finset.univ.filter (fun α => ¬eqTop α),
-      #{β : Bot | quotHash U w₀ n (α, β) x = quotHash U w₀ n (α, β) y} * 2 ^ b) ≤
+      #{β : Bot | quotHash U w₀ n ⟨α, β⟩ x = quotHash U w₀ n ⟨α, β⟩ y} * 2 ^ b) ≤
       Fintype.card Top * Fintype.card Bot :=
     (Finset.sum_le_sum fun α hα => hgood α (Finset.mem_filter.mp hα).2).trans <| by
       rw [Finset.sum_const, smul_eq_mul]; exact Nat.mul_le_mul_right _ (Finset.card_le_univ _)
-  linarith [Fintype.card_prod Top Bot]
+  have hcard : Fintype.card (QuotSeed w₀ n) = Fintype.card Top * Fintype.card Bot :=
+    (Fintype.card_congr ReducedPolySeed.equivProd).trans (Fintype.card_prod Top Bot)
+  linarith
 
 /-- Counting false-positive bound over `FilterSeed w₀ n`: for any `S : Finset (Fin U)` with
 `#S ≤ n` and any `u ∉ S` (`0 < w₀`, `U ≤ 2 ^ w₀`), the number of seeds `p : FilterSeed w₀ n` for
@@ -299,9 +306,9 @@ representing `S` (`#S ≤ n`). -/
     (θ : QuotSeed w₀ n) : ℕ :=
   let b := quotBits w₀ n
   let T : Finset (Fin U) := insert u (S.erase u)
-  if θ.1 ∈ reducedGoodTop U w₀ (3 * b) T then
+  if θ.top ∈ reducedGoodTop U w₀ (3 * b) T then
     1 + ∑ j ∈ Finset.Icc 1 b,
-      if scaleOverload b (fun β' x => quotHash U w₀ n (θ.1, β') x) (S.erase u) u j θ.2
+      if scaleOverload b (fun β' x => quotHash U w₀ n ⟨θ.top, β'⟩ x) (S.erase u) u j θ.bot
       then 2 ^ j else 0
   else
     2 ^ b
@@ -318,7 +325,7 @@ theorem FilterInv.clusterLen_le_seedClusterBound {U w₀ n f : ℕ}
   split_ifs with hgood
   · rw [← Nat.sub_le_iff_le_add', ← Nat.cast_le (α := ℝ)]
     simpa [Nat.cast_ite, mul_ite] using hinv.clusterLen_sub_one_le_sum_scaleOverload
-      (fun β' x => quotHash U w₀ n (θ.1, β') x) θ.2 hS_lt u
+      (fun β' x => quotHash U w₀ n ⟨θ.top, β'⟩ x) θ.bot hS_lt u
   · exact (hinv.clusterLen_le_card hS_lt _).trans hS_lt.le
 
 /-- For any top-level seed `α ∈ reducedGoodTop U w₀ (3 * quotBits w₀ n) (insert u (S.erase u))`
@@ -330,7 +337,7 @@ theorem sum_seedClusterBound_sub_one_goodTop_le {U w₀ n : ℕ} (hU : U ≤ 2 ^
     {α : ReducedTopSeed w₀}
     (hα : α ∈ reducedGoodTop U w₀ (3 * quotBits w₀ n) (insert u (S.erase u))) :
     (∑ β : ReducedBotSeed w₀ (quotBits w₀ n) (quotBits w₀ n) 5,
-      (seedClusterBound U w₀ n S u (α, β) - 1)) ≤
+      (seedClusterBound U w₀ n S u ⟨α, β⟩ - 1)) ≤
       288 * Fintype.card (ReducedBotSeed w₀ (quotBits w₀ n) (quotBits w₀ n) 5) := by
   classical
   let b := quotBits w₀ n
@@ -342,22 +349,22 @@ theorem sum_seedClusterBound_sub_one_goodTop_le {U w₀ n : ℕ} (hU : U ≤ 2 ^
   have hS'_card : #S' ≤ effCap w₀ n :=
     ((Finset.card_subtype (· ∈ T) (S.erase u)).trans_le (Finset.card_filter_le _ _)).trans
       (Finset.card_erase_le.trans (card_le_effCap hU hS))
-  let hT : Bot → T → Fin (2 ^ b) := fun β x => quotHash U w₀ n (α, β) x.val
+  let hT : Bot → T → Fin (2 ^ b) := fun β x => quotHash U w₀ n ⟨α, β⟩ x.val
   have hkT : IsKWiseIndependentHash 5 hT :=
     isKWiseIndependentHash_reducedPolyHash_of_injOn (mem_reducedGoodTop.mp hα)
   have hov_eq (j : ℕ) (β : Bot) :
-      scaleOverload b (fun β' x => quotHash U w₀ n (α, β') x) (S.erase u) u j β ↔
+      scaleOverload b (fun β' x => quotHash U w₀ n ⟨α, β'⟩ x) (S.erase u) u j β ↔
         scaleOverload b hT S' u' j β := by
     dsimp only [scaleOverload, hT, u', S']
     have hf : (((S.erase u).subtype (· ∈ T)).filter fun x : T =>
-          quotHash U w₀ n (α, β) x.val ∈ scaleWindow b (quotHash U w₀ n (α, β) u) j) =
+          quotHash U w₀ n ⟨α, β⟩ x.val ∈ scaleWindow b (quotHash U w₀ n ⟨α, β⟩ u) j) =
         ((S.erase u).filter fun x =>
-          quotHash U w₀ n (α, β) x ∈ scaleWindow b (quotHash U w₀ n (α, β) u) j).subtype
+          quotHash U w₀ n ⟨α, β⟩ x ∈ scaleWindow b (quotHash U w₀ n ⟨α, β⟩ u) j).subtype
           (· ∈ T) := by ext ⟨x, hx⟩; simp
     rw [hf, Finset.card_subtype,
       Finset.filter_true_of_mem fun _ hx => Finset.mem_insert_of_mem (Finset.mem_filter.mp hx).1]
   have hpt (β : Bot) :
-      ((seedClusterBound U w₀ n S u (α, β) - 1 : ℕ) : ℝ) =
+      ((seedClusterBound U w₀ n S u ⟨α, β⟩ - 1 : ℕ) : ℝ) =
         ∑ j ∈ Finset.Icc 1 b,
           (2 ^ j : ℝ) * (if scaleOverload b hT S' u' j β then (1 : ℝ) else 0) := by
     simp only [seedClusterBound, ite_eq_left hα, Nat.add_sub_cancel_left, Nat.cast_sum]
@@ -365,8 +372,8 @@ theorem sum_seedClusterBound_sub_one_goodTop_le {U w₀ n : ℕ} (hU : U ≤ 2 ^
     rw [if_congr (hov_eq j β) rfl rfl]
     split_ifs <;> simp
   have hexp :
-      (𝔼 β : Bot, ((seedClusterBound U w₀ n S u (α, β) - 1 : ℕ) : ℝ)) ≤ 288 :=
-    calc (𝔼 β : Bot, ((seedClusterBound U w₀ n S u (α, β) - 1 : ℕ) : ℝ))
+      (𝔼 β : Bot, ((seedClusterBound U w₀ n S u ⟨α, β⟩ - 1 : ℕ) : ℝ)) ≤ 288 :=
+    calc (𝔼 β : Bot, ((seedClusterBound U w₀ n S u ⟨α, β⟩ - 1 : ℕ) : ℝ))
         = ∑ j ∈ Finset.Icc 1 b,
             𝔼 β : Bot, (2 ^ j : ℝ) * (if scaleOverload b hT S' u' j β then (1 : ℝ) else 0) := by
           simp_rw [hpt]; exact Finset.expect_sum_comm _ _ _
@@ -404,16 +411,18 @@ theorem sum_seedClusterBound_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 
   let T : Finset (Fin U) := insert u (S.erase u)
   let Good : Finset Top := reducedGoodTop U w₀ (3 * b) T
   let Bad : Finset Top := Finset.univ \ Good
+  have hcard : Fintype.card (QuotSeed w₀ n) = Fintype.card Top * Fintype.card Bot :=
+    (Fintype.card_congr ReducedPolySeed.equivProd).trans (Fintype.card_prod Top Bot)
   have hgood_each (α : Top) (hα : α ∈ Good) :
-      (∑ β : Bot, seedClusterBound U w₀ n S u (α, β)) ≤ 289 * Fintype.card Bot := by
+      (∑ β : Bot, seedClusterBound U w₀ n S u ⟨α, β⟩) ≤ 289 * Fintype.card Bot := by
     have hle := Finset.sum_le_sum fun (β : Bot) (_ : β ∈ Finset.univ) =>
-      Nat.sub_le_iff_le_add.mp (le_rfl : seedClusterBound U w₀ n S u (α, β) - 1 ≤ _)
+      Nat.sub_le_iff_le_add.mp (le_rfl : seedClusterBound U w₀ n S u ⟨α, β⟩ - 1 ≤ _)
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one] at hle
     linarith [sum_seedClusterBound_sub_one_goodTop_le hU hS u hα]
-  have hsum_good : (∑ α ∈ Good, ∑ β : Bot, seedClusterBound U w₀ n S u (α, β)) ≤
+  have hsum_good : (∑ α ∈ Good, ∑ β : Bot, seedClusterBound U w₀ n S u ⟨α, β⟩) ≤
       289 * Fintype.card (QuotSeed w₀ n) :=
     (Finset.sum_le_sum hgood_each).trans <| by
-      rw [Finset.sum_const, smul_eq_mul, Fintype.card_prod]
+      rw [Finset.sum_const, smul_eq_mul, hcard]
       exact (Nat.mul_le_mul_left 289 (Nat.mul_le_mul_right _ (Finset.card_le_univ Good))).trans_eq'
         (by ring)
   have hT_le : #T ≤ 2 ^ b := by
@@ -429,14 +438,16 @@ theorem sum_seedClusterBound_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 
           Nat.mul_le_mul (Nat.mul_le_mul hT_le ((Nat.sub_le _ _).trans hT_le))
             (Fintype.card_fin _).symm.le
       _ = Fintype.card Top * 2 ^ (2 * b) := by rw [← pow_add, ← two_mul, mul_comm]
-  have hsum_bad : (∑ α ∈ Bad, ∑ β : Bot, seedClusterBound U w₀ n S u (α, β)) ≤
+  have hsum_bad : (∑ α ∈ Bad, ∑ β : Bot, seedClusterBound U w₀ n S u ⟨α, β⟩) ≤
       Fintype.card (QuotSeed w₀ n) := by
     have hval (α : Top) (hα : α ∈ Bad) (β : Bot) :
-        seedClusterBound U w₀ n S u (α, β) = 2 ^ b := ite_eq_right (Finset.mem_sdiff.mp hα).2
+        seedClusterBound U w₀ n S u ⟨α, β⟩ = 2 ^ b := ite_eq_right (Finset.mem_sdiff.mp hα).2
     rw [Finset.sum_congr rfl fun α hα => Finset.sum_congr rfl fun β _ => hval α hα β]
-    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_prod]
+    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, hcard]
     exact (Nat.mul_le_mul_right _ hbad_card).trans_eq' (by ring)
-  rw [Fintype.sum_prod_type, ← Finset.sum_sdiff (Finset.subset_univ Good)]
+  rw [Fintype.sum_equiv ReducedPolySeed.equivProd (fun θ => seedClusterBound U w₀ n S u θ)
+      (fun p => seedClusterBound U w₀ n S u ⟨p.1, p.2⟩) (fun _ => rfl),
+    Fintype.sum_prod_type, ← Finset.sum_sdiff (Finset.subset_univ Good)]
   linarith
 
 /-- **`ℝ≥0∞` expectation bound on `seedClusterBound` under `filterSeedLaw w₀ n`**:

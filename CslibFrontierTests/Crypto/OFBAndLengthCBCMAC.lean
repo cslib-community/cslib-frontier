@@ -177,4 +177,18 @@ example :
 #guard_msgs in
 #print axioms run_ofbChainQueries
 
+/-- Ordinary external `module` clients can unfold all four newly exposed definitions in
+`OFBMode.Uniform` (`ofbWordEncrypt`, `ofbWordDecrypt`, `ofbKeystreamStep`, and
+`ofbKeystreamQueries`) by `rfl`. -/
+example (family : List Bool → List Bool → List Bool) (n blocks : ℕ)
+    (state : List Bool × List Bool) (iv : List Bool) :
+    ofbWordEncrypt family = ivStreamEncrypt (ofbWordKeystream family) ∧
+    ofbWordDecrypt family = ivStreamDecrypt (ofbWordKeystream family) ∧
+    ofbKeystreamStep n state =
+      ((fun y => (y, state.2 ++ y)) <$>
+        (List.take n <$> ProbOracleComp.query ((), state.1))) ∧
+    ofbKeystreamQueries n iv blocks =
+      (Prod.snd <$> OracleComp.iterate blocks (ofbKeystreamStep n) (iv, [])) :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 end CslibFrontierTests.Crypto.OFBAndLengthCBCMAC

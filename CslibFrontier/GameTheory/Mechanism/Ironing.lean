@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Analysis.Convex.SecantSlope
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
@@ -36,8 +37,8 @@ with equality at `0` and local constancy wherever cumulative slack is positive.
 
 This module develops five parts extending `CslibFrontier/GameTheory/Mechanism/OptimalAuction.lean`
 (see `CslibFrontier/GameTheory/Mechanism/ConstructiveIroning.lean` for the unconditional
-concave-envelope construction of continuous and discrete ironed virtual valuations and the
-unconditional DSIC and Bayes–Nash / BIC irregular optimal auction theorems):
+continuous concave-envelope construction and the unconditional DSIC and Bayes–Nash / BIC
+irregular optimal auction theorems):
 
 1. **Continuous Myerson ironing inequalities** (`IsIronedVirtualValue`,
    `IsIronedVirtualValue.integral_virtualValue_mul_le`,
@@ -66,15 +67,19 @@ unconditional DSIC and Bayes–Nash / BIC irregular optimal auction theorems):
    Theorem 13.18 (p. 338), proved for arbitrary probability measures concentrated on `[0, hᵢ]`
    without regularity or density assumptions, together with `opt(F) = φ⁻¹(0)` for regular
    densities (`IsRegular.isMonopolyPrice_reservePrice`).
-5. **Discrete finite-support virtual valuations, discrete ironing inequalities, `DOP`, and
+5. **Discrete finite-support virtual valuations, constructive discrete ironing, `DOP`, and
    single-item `EM`** (`DiscretePrior`, `DiscretePrior.virtualValue`,
-   `IsDiscreteIronedVirtualValue`, `empiricalMonopolyPrice`, `dopMechanism`, `dopBadBids`,
+   `IsDiscreteIronedVirtualValue`, `DiscretePrior.ironedVirtualValue`,
+   `DiscretePrior.ironedVirtualBid`, `empiricalMonopolyPrice`, `dopMechanism`, `dopBadBids`,
+   `empiricalDiscretePrior`, `empiricalDiscretePrior_val`, `empiricalDiscretePrior_prob`,
+   `empiricalDiscretePrior_val_last_eq`, `empiricalSingleItemAlloc`,
    `empiricalSingleItemMechanism`):
-   [HartlineKarlin2007], Exercise 13.3 (p. 360) via summation by parts, discrete ironing
-   inequality and pooling equality via Abel summation, Definitions 13.19–13.21 and the parametric
-   `k²`-bidder generalization of Example 13.23 (pp. 339–340) proving unbounded `k` vs. `k²` gap
-   for `DOP`, and Exercise 13.4 (p. 360) showing that single-item `EM` (`VA_{opt(F_{b₋ᵢ})}`)
-   collapses identically to the reserve-free Vickrey auction.
+   [HartlineKarlin2007], Exercise 13.3 (p. 360) via summation by parts, constructive discrete
+   ironing via the upper concave envelope of the discrete quantile revenue curve, top-point
+   invariance (`IsDiscreteIronedVirtualValue.last_eq_and_lt`), Definitions 13.19–13.21 and the
+   parametric `k²`-bidder generalization of Example 13.23 (pp. 339–340), and Exercise 13.4
+   (p. 360) constructing single-item `EM` directly from discrete ironing on `F_{b₋ᵢ}` and deducing
+   `EM = Vickrey` from top-point invariance.
 
 ## Main definitions
 
@@ -86,12 +91,17 @@ unconditional DSIC and Bayes–Nash / BIC irregular optimal auction theorems):
   price `opt(F)`, and fixed posted-price digital goods auction ([HartlineKarlin2007],
   Definition 13.17).
 * `SingleParameter.DiscretePrior`, `SingleParameter.DiscretePrior.virtualValue`,
-  `SingleParameter.IsDiscreteIronedVirtualValue`: discrete finite-support priors, virtual
-  valuations, and discrete ironed virtual valuations ([HartlineKarlin2007], Exercise 13.3).
+  `SingleParameter.IsDiscreteIronedVirtualValue`,
+  `SingleParameter.DiscretePrior.ironedVirtualValue`,
+  `SingleParameter.DiscretePrior.ironedVirtualBid`: discrete finite-support priors, virtual
+  valuations, and constructive discrete ironed virtual valuations ([HartlineKarlin2007],
+  Exercise 13.3).
 * `SingleParameter.empiricalMonopolyPrice`, `SingleParameter.dopMechanism`,
-  `SingleParameter.dopBadBids`, `SingleParameter.empiricalSingleItemMechanism`: empirical monopoly
-  price `opt(F_{b₋ᵢ})`, `DOP`, its parametric `k²`-bidder worst-case family, and single-item `EM`
-  ([HartlineKarlin2007], Definitions 13.19–13.21, Example 13.23).
+  `SingleParameter.dopBadBids`, `SingleParameter.empiricalDiscretePrior`,
+  `SingleParameter.empiricalSingleItemAlloc`, `SingleParameter.empiricalSingleItemMechanism`:
+  empirical monopoly price `opt(F_{b₋ᵢ})`, `DOP`, its parametric `k²`-bidder worst-case family,
+  and single-item `EM` via discrete ironing on `F_{b₋ᵢ}` ([HartlineKarlin2007],
+  Definitions 13.19–13.21, Example 13.23, Exercise 13.4).
 
 ## Main results
 
@@ -111,10 +121,13 @@ unconditional DSIC and Bayes–Nash / BIC irregular optimal auction theorems):
 * `SingleParameter.integral_sum_payment_le_postedPriceDigitalGoods`: optimal Bayesian digital goods
   auction via monopoly pricing without regularity ([HartlineKarlin2007], Theorem 13.18).
 * `SingleParameter.DiscretePrior.expectedEnvelopePayment_eq_expectedVirtualSurplus`,
+  `SingleParameter.DiscretePrior.isDiscreteIronedVirtualValue_ironedVirtualValue`,
+  `SingleParameter.IsDiscreteIronedVirtualValue.eq_ironedVirtualValue`,
+  `SingleParameter.IsDiscreteIronedVirtualValue.last_eq_and_lt`,
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_le`,
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_eq`: discrete virtual-surplus
-  identity ([HartlineKarlin2007], Exercise 13.3), discrete ironing inequality, and discrete pooling
-  equality.
+  identity ([HartlineKarlin2007], Exercise 13.3), constructive discrete ironing, top-point
+  invariance, discrete ironing inequality, and discrete pooling equality.
 * `SingleParameter.empiricalSingleItemMechanism_allocation`,
   `SingleParameter.empiricalSingleItemMechanism_payment`: single-item `EM` equals Vickrey on all
   nonnegative bid profiles ([HartlineKarlin2007], Exercise 13.4).
@@ -1476,6 +1489,311 @@ theorem not_monotone_virtualWelfareMaximizer_of_gt {j k : Fin (m + 1)} (hjk : j 
   have hle := hmono hjk.le
   linarith
 
+private theorem envelopePayment_indicator_ge (t j : Fin (m + 1)) :
+    D.envelopePayment (fun r => if t ≤ r then 1 else 0) j = if t ≤ j then D.val t else 0 := by
+  induction j using Fin.induction with
+  | zero =>
+    simp only [envelopePayment, filter_succ_le_zero, Finset.sum_empty, sub_zero]
+    by_cases ht : t ≤ 0
+    · have ht0 : t = 0 := Fin.ext (Nat.eq_zero_of_le_zero ht)
+      subst ht0
+      simp
+    · simp [ht]
+  | succ i ih =>
+    have hsub := D.envelopePayment_succ_sub (fun r => if t ≤ r then 1 else 0) i
+    by_cases h2 : t ≤ i.succ
+    · by_cases h1 : t ≤ i.castSucc
+      · simp only [h1, h2, ↓reduceIte] at ih hsub ⊢
+        linarith
+      · have ht_eq : t = i.succ := le_antisymm h2 (by fin_index)
+        subst ht_eq
+        simp only [h1, ↓reduceIte, le_refl, sub_zero, mul_one] at ih hsub
+        simp only [le_refl, ↓reduceIte]
+        linarith
+    · have h1 : ¬ t ≤ i.castSucc := fun h => h2 (h.trans i.castSucc_le_succ)
+      simp only [h1, h2, ↓reduceIte, sub_self, mul_zero] at ih hsub ⊢
+      linarith
+
+private theorem sum_virtualValue_Ici (t : Fin (m + 1)) :
+    (∑ j with t ≤ j, D.prob j * D.virtualValue j) =
+      (∑ j with t ≤ j, D.prob j) * D.val t := by
+  have hL : (∑ j with t ≤ j, D.prob j * D.virtualValue j) =
+      ∑ j, D.prob j * D.virtualValue j * (if t ≤ j then (1 : ℝ) else 0) := by
+    simp_rw [mul_ite, mul_one, mul_zero, ← Finset.sum_filter]
+  have hR : (∑ j, D.prob j * D.envelopePayment (fun r => if t ≤ r then 1 else 0) j) =
+      (∑ j with t ≤ j, D.prob j) * D.val t := by
+    simp_rw [D.envelopePayment_indicator_ge, mul_ite, mul_zero, ← Finset.sum_filter,
+      ← Finset.sum_mul]
+  rw [hL, ← D.expectedEnvelopePayment_eq_expectedVirtualSurplus, hR]
+
+/-- Cumulative upper-tail probability `q(s)` of the top `s` discrete types (`0 ≤ s ≤ m + 1`). -/
+private def upperTailProb (s : Fin (m + 2)) : ℝ :=
+  ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j
+
+/-- Cumulative upper-tail virtual surplus `R(s)` of the top `s` discrete types. -/
+private noncomputable def upperTailVirtualSurplus (s : Fin (m + 2)) : ℝ :=
+  ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * D.virtualValue j
+
+private theorem sum_upperTail_zero {m : ℕ} (g : Fin (m + 1) → ℝ) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + (0 : Fin (m + 2)).val, g j) = 0 :=
+  Finset.sum_eq_zero fun j hj => by
+    have h1 := (Finset.mem_filter.1 hj).2
+    have := j.isLt
+    simp only [Fin.val_zero, add_zero] at h1
+    omega
+
+private theorem sum_upperTail_last {m : ℕ} (g : Fin (m + 1) → ℝ) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + (Fin.last (m + 1)).val, g j) = ∑ j, g j :=
+  Finset.sum_congr (by ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and,
+    Fin.val_last, iff_true]; omega) fun _ _ => rfl
+
+private theorem sum_upperTail_succ {m : ℕ} (g : Fin (m + 1) → ℝ) (s : Fin (m + 1)) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.succ.val, g j) =
+      (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.castSucc.val, g j) + g (Fin.rev s) := by
+  have hfilt : (Finset.univ.filter fun j : Fin (m + 1) => m + 1 ≤ j.val + s.succ.val) =
+      insert (Fin.rev s) (Finset.univ.filter fun j : Fin (m + 1) =>
+        m + 1 ≤ j.val + s.castSucc.val) := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.val_succ,
+      Fin.val_castSucc, Fin.ext_iff, Fin.val_rev]
+    omega
+  have hnot : Fin.rev s ∉ (Finset.univ.filter fun j : Fin (m + 1) =>
+      m + 1 ≤ j.val + s.castSucc.val) := by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_rev, Fin.val_castSucc]
+    omega
+  rw [hfilt, Finset.sum_insert hnot, add_comm]
+
+private theorem sum_upperTail_rev_succ {m : ℕ} (g : Fin (m + 1) → ℝ) (k : Fin (m + 1)) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + (Fin.rev k).succ.val, g j) = ∑ j with k ≤ j, g j :=
+  Finset.sum_congr (by ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and,
+    Fin.val_succ, Fin.val_rev, Fin.le_def]; omega) fun _ _ => rfl
+
+private theorem upperTailProb_zero : D.upperTailProb 0 = 0 := sum_upperTail_zero D.prob
+
+private theorem upperTailVirtualSurplus_zero : D.upperTailVirtualSurplus 0 = 0 :=
+  sum_upperTail_zero _
+
+private theorem upperTailVirtualSurplus_last :
+    D.upperTailVirtualSurplus (Fin.last (m + 1)) = ∑ j, D.prob j * D.virtualValue j :=
+  sum_upperTail_last _
+
+private theorem upperTailProb_succ (s : Fin (m + 1)) :
+    D.upperTailProb s.succ = D.upperTailProb s.castSucc + D.prob (Fin.rev s) :=
+  sum_upperTail_succ D.prob s
+
+private theorem upperTailProb_strictMono : StrictMono D.upperTailProb :=
+  Fin.strictMono_iff_lt_succ.2 fun s => by
+    rw [D.upperTailProb_succ s]; linarith [D.prob_pos (Fin.rev s)]
+
+private theorem upperTailVirtualSurplus_rev_succ (k : Fin (m + 1)) :
+    D.upperTailVirtualSurplus (Fin.rev k).succ =
+      ∑ j with k ≤ j, D.prob j * D.virtualValue j :=
+  sum_upperTail_rev_succ _ k
+
+/-- Affine majorants `(slope, intercept)` of the discrete quantile revenue curve
+`(D.upperTailProb, D.upperTailVirtualSurplus)`. -/
+private structure DiscreteAffineMajorant (D : DiscretePrior m) where
+  slope : ℝ
+  intercept : ℝ
+  le : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ slope * D.upperTailProb s + intercept
+
+/-- Upper concave envelope of the discrete quantile revenue curve on `Fin (m + 2)`. -/
+private noncomputable def discreteRevenueEnvelope (s : Fin (m + 2)) : ℝ :=
+  ⨅ p : DiscreteAffineMajorant D, p.slope * D.upperTailProb s + p.intercept
+
+private theorem discreteAffineMajorant_nonempty : Nonempty (DiscreteAffineMajorant D) :=
+  ⟨⟨0, Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ D.upperTailVirtualSurplus, fun s => by
+    simpa only [zero_mul, zero_add] using
+      Finset.le_sup' D.upperTailVirtualSurplus (Finset.mem_univ s)⟩⟩
+
+private theorem discreteRevenueEnvelope_bddBelow (s : Fin (m + 2)) :
+    BddBelow (range fun p : DiscreteAffineMajorant D =>
+      p.slope * D.upperTailProb s + p.intercept) :=
+  ⟨D.upperTailVirtualSurplus s, by rintro _ ⟨p, rfl⟩; exact p.le s⟩
+
+private theorem upperTailVirtualSurplus_le_envelope (s : Fin (m + 2)) :
+    D.upperTailVirtualSurplus s ≤ D.discreteRevenueEnvelope s := by
+  have : Nonempty (DiscreteAffineMajorant D) := D.discreteAffineMajorant_nonempty
+  exact le_ciInf fun p => p.le s
+
+private theorem discreteRevenueEnvelope_le (s : Fin (m + 2)) {a b : ℝ}
+    (hL : ∀ r : Fin (m + 2), D.upperTailVirtualSurplus r ≤ a * D.upperTailProb r + b) :
+    D.discreteRevenueEnvelope s ≤ a * D.upperTailProb s + b :=
+  ciInf_le (D.discreteRevenueEnvelope_bddBelow s) ⟨a, b, hL⟩
+
+private theorem discreteRevenueEnvelope_zero : D.discreteRevenueEnvelope 0 = 0 := by
+  refine le_antisymm ?_ (by simpa only [D.upperTailVirtualSurplus_zero] using
+    D.upperTailVirtualSurplus_le_envelope 0)
+  set a : ℝ := Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ fun r : Fin (m + 1) =>
+    D.upperTailVirtualSurplus r.succ / D.upperTailProb r.succ
+  have hmaj : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ a * D.upperTailProb s + 0 :=
+    Fin.cases (by simp only [D.upperTailVirtualSurplus_zero, D.upperTailProb_zero, mul_zero,
+      add_zero, le_refl]) fun r => by
+      have hpos : 0 < D.upperTailProb r.succ := by
+        simpa only [D.upperTailProb_zero] using D.upperTailProb_strictMono (Fin.succ_pos r)
+      have hle := (div_le_iff₀ hpos).1 (Finset.le_sup' (f := fun j : Fin (m + 1) =>
+        D.upperTailVirtualSurplus j.succ / D.upperTailProb j.succ) (Finset.mem_univ r))
+      linarith
+  simpa only [D.upperTailProb_zero, mul_zero, add_zero] using D.discreteRevenueEnvelope_le 0 hmaj
+
+private theorem discreteRevenueEnvelope_last :
+    D.discreteRevenueEnvelope (Fin.last (m + 1)) =
+      D.upperTailVirtualSurplus (Fin.last (m + 1)) := by
+  refine le_antisymm ?_ (D.upperTailVirtualSurplus_le_envelope _)
+  set a : ℝ := Finset.univ.inf' ⟨0, Finset.mem_univ _⟩ fun r : Fin (m + 1) =>
+    (D.upperTailVirtualSurplus (Fin.last (m + 1)) - D.upperTailVirtualSurplus r.castSucc) /
+      (D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb r.castSucc)
+  set b : ℝ := D.upperTailVirtualSurplus (Fin.last (m + 1)) - a * D.upperTailProb (Fin.last (m + 1))
+  have hmaj : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ a * D.upperTailProb s + b :=
+    Fin.lastCases (by simp only [b]; linarith) fun r => by
+      have hpos : 0 < D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb r.castSucc :=
+        sub_pos.2 (D.upperTailProb_strictMono (Fin.castSucc_lt_last r))
+      have hle := (le_div_iff₀ hpos).1 (Finset.inf'_le (f := fun j : Fin (m + 1) =>
+        (D.upperTailVirtualSurplus (Fin.last (m + 1)) - D.upperTailVirtualSurplus j.castSucc) /
+          (D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb j.castSucc)) (Finset.mem_univ r))
+      dsimp only [b]; linarith
+  have h := D.discreteRevenueEnvelope_le (Fin.last (m + 1)) hmaj
+  dsimp only [b] at h; linarith
+
+private theorem discreteRevenueEnvelope_slope_anti {r₁ r₂ r₃ : Fin (m + 2)}
+    (h12 : r₁ < r₂) (h23 : r₂ < r₃) :
+    (D.discreteRevenueEnvelope r₃ - D.discreteRevenueEnvelope r₂) /
+        (D.upperTailProb r₃ - D.upperTailProb r₂) ≤
+      (D.discreteRevenueEnvelope r₂ - D.discreteRevenueEnvelope r₁) /
+        (D.upperTailProb r₂ - D.upperTailProb r₁) := by
+  have : Nonempty (DiscreteAffineMajorant D) := D.discreteAffineMajorant_nonempty
+  have hq12 : 0 < D.upperTailProb r₂ - D.upperTailProb r₁ :=
+    sub_pos.2 (D.upperTailProb_strictMono h12)
+  have hq23 : 0 < D.upperTailProb r₃ - D.upperTailProb r₂ :=
+    sub_pos.2 (D.upperTailProb_strictMono h23)
+  have hq13 : 0 < D.upperTailProb r₃ - D.upperTailProb r₁ := by linarith
+  have hconc : ((D.upperTailProb r₃ - D.upperTailProb r₂) * D.discreteRevenueEnvelope r₁ +
+      (D.upperTailProb r₂ - D.upperTailProb r₁) * D.discreteRevenueEnvelope r₃) /
+      (D.upperTailProb r₃ - D.upperTailProb r₁) ≤ D.discreteRevenueEnvelope r₂ :=
+    le_ciInf fun p => (div_le_iff₀ hq13).2 (by
+      have h1 : D.discreteRevenueEnvelope r₁ ≤ p.slope * D.upperTailProb r₁ + p.intercept :=
+        ciInf_le (D.discreteRevenueEnvelope_bddBelow r₁) p
+      have h3 : D.discreteRevenueEnvelope r₃ ≤ p.slope * D.upperTailProb r₃ + p.intercept :=
+        ciInf_le (D.discreteRevenueEnvelope_bddBelow r₃) p
+      have hlin : (D.upperTailProb r₃ - D.upperTailProb r₂) *
+            (p.slope * D.upperTailProb r₁ + p.intercept) +
+          (D.upperTailProb r₂ - D.upperTailProb r₁) *
+            (p.slope * D.upperTailProb r₃ + p.intercept) =
+          (p.slope * D.upperTailProb r₂ + p.intercept) *
+            (D.upperTailProb r₃ - D.upperTailProb r₁) := by ring
+      linarith [mul_le_mul_of_nonneg_left h1 hq23.le, mul_le_mul_of_nonneg_left h3 hq12.le])
+  rw [div_le_div_iff₀ hq23 hq12]
+  rw [div_le_iff₀ hq13] at hconc
+  linarith [show (D.discreteRevenueEnvelope r₃ - D.discreteRevenueEnvelope r₂) *
+        (D.upperTailProb r₂ - D.upperTailProb r₁) -
+      (D.discreteRevenueEnvelope r₂ - D.discreteRevenueEnvelope r₁) *
+        (D.upperTailProb r₃ - D.upperTailProb r₂) =
+      ((D.upperTailProb r₃ - D.upperTailProb r₂) * D.discreteRevenueEnvelope r₁ +
+        (D.upperTailProb r₂ - D.upperTailProb r₁) * D.discreteRevenueEnvelope r₃) -
+      D.discreteRevenueEnvelope r₂ * (D.upperTailProb r₃ - D.upperTailProb r₁) by ring]
+
+private theorem discreteRevenueEnvelope_eq_chord_of_lt (s : Fin m)
+    (hlt : D.upperTailVirtualSurplus s.succ.castSucc <
+      D.discreteRevenueEnvelope s.succ.castSucc) :
+    (D.discreteRevenueEnvelope s.succ.succ - D.discreteRevenueEnvelope s.succ.castSucc) /
+        (D.upperTailProb s.succ.succ - D.upperTailProb s.succ.castSucc) =
+      (D.discreteRevenueEnvelope s.succ.castSucc - D.discreteRevenueEnvelope s.castSucc.castSucc) /
+        (D.upperTailProb s.succ.castSucc - D.upperTailProb s.castSucc.castSucc) := by
+  set a : Fin (m + 2) := s.castSucc.castSucc
+  set mid : Fin (m + 2) := s.succ.castSucc
+  set b : Fin (m + 2) := s.succ.succ
+  have ham : a < mid := by simp [a, mid, Fin.lt_def]
+  have hmb : mid < b := by simp [mid, b, Fin.lt_def]
+  have hab : a < b := ham.trans hmb
+  have hqab : 0 < D.upperTailProb b - D.upperTailProb a :=
+    sub_pos.2 (D.upperTailProb_strictMono hab)
+  have hqam : 0 < D.upperTailProb mid - D.upperTailProb a :=
+    sub_pos.2 (D.upperTailProb_strictMono ham)
+  have hqmb : 0 < D.upperTailProb b - D.upperTailProb mid :=
+    sub_pos.2 (D.upperTailProb_strictMono hmb)
+  set sl : ℝ := (D.discreteRevenueEnvelope b - D.discreteRevenueEnvelope a) /
+    (D.upperTailProb b - D.upperTailProb a)
+  set ic : ℝ := D.discreteRevenueEnvelope a - sl * D.upperTailProb a
+  set d : ℝ := max 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic))
+  have hmaj : ∀ r : Fin (m + 2),
+      D.upperTailVirtualSurplus r ≤ sl * D.upperTailProb r + (ic + d) := fun r => by
+    by_cases hrmid : r = mid
+    · rw [hrmid]
+      linarith [le_max_right 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic))]
+    · have hout : r ≤ a ∨ b ≤ r := by fin_index [a, mid, b]
+      have hsec := le_secant_outside_of_slope_anti (D.upperTailProb_strictMono.strictMonoOn univ)
+        (fun _ _ _ _ _ _ huv hvw => D.discreteRevenueEnvelope_slope_anti huv hvw)
+        trivial trivial trivial hab hout
+      have hle_d : 0 ≤ d := le_max_left _ _
+      have hlin : D.discreteRevenueEnvelope a + sl * (D.upperTailProb r - D.upperTailProb a) =
+          sl * D.upperTailProb r + ic := by simp only [ic]; ring
+      linarith [D.upperTailVirtualSurplus_le_envelope r]
+  have hmid_le : D.discreteRevenueEnvelope mid ≤ sl * D.upperTailProb mid + (ic + d) :=
+    D.discreteRevenueEnvelope_le mid hmaj
+  have hmid_eq : D.discreteRevenueEnvelope mid ≤ sl * D.upperTailProb mid + ic := by
+    dsimp only [d] at hmid_le
+    rcases le_total 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic)) with h | h
+    · rw [max_eq_right h] at hmid_le; linarith
+    · rw [max_eq_left h, add_zero] at hmid_le; exact hmid_le
+  refine le_antisymm (D.discreteRevenueEnvelope_slope_anti ham hmb) ?_
+  have hba_eq : sl * (D.upperTailProb b - D.upperTailProb a) =
+      D.discreteRevenueEnvelope b - D.discreteRevenueEnvelope a := div_mul_cancel₀ _ hqab.ne'
+  have h1 : (D.discreteRevenueEnvelope mid - D.discreteRevenueEnvelope a) /
+      (D.upperTailProb mid - D.upperTailProb a) ≤ sl :=
+    (div_le_iff₀ hqam).2 (by simp only [ic] at hmid_eq; linarith)
+  have h2 : sl ≤ (D.discreteRevenueEnvelope b - D.discreteRevenueEnvelope mid) /
+      (D.upperTailProb b - D.upperTailProb mid) :=
+    (le_div_iff₀ hqmb).2 (by
+      simp only [ic] at hmid_eq
+      linarith [show sl * (D.upperTailProb b - D.upperTailProb a) =
+        sl * (D.upperTailProb b - D.upperTailProb mid) +
+          sl * (D.upperTailProb mid - D.upperTailProb a) by ring])
+  exact h1.trans h2
+
+/-- **Constructive discrete Myerson ironed virtual valuation** ([Myerson1981];
+[HartlineKarlin2007], Exercise 13.3, p. 360): the incremental slope of the discrete upper concave
+envelope of the quantile revenue curve across type `k`. -/
+noncomputable def ironedVirtualValue (k : Fin (m + 1)) : ℝ :=
+  (D.discreteRevenueEnvelope (Fin.rev k).succ -
+    D.discreteRevenueEnvelope (Fin.rev k).castSucc) / D.prob k
+
+private theorem sum_ironedVirtualValue_upperTail (s : Fin (m + 2)) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * D.ironedVirtualValue j) =
+      D.discreteRevenueEnvelope s := by
+  induction s using Fin.inductionOn with
+  | zero => rw [sum_upperTail_zero, D.discreteRevenueEnvelope_zero]
+  | succ s ih =>
+    rw [sum_upperTail_succ, ih, ironedVirtualValue, Fin.rev_rev,
+      mul_div_cancel₀ _ (D.prob_pos (Fin.rev s)).ne']
+    ring
+
+private theorem sum_ironedVirtualValue_Ici (k : Fin (m + 1)) :
+    (∑ j with k ≤ j, D.prob j * D.ironedVirtualValue j) =
+      D.discreteRevenueEnvelope (Fin.rev k).succ := by
+  rw [← sum_upperTail_rev_succ, D.sum_ironedVirtualValue_upperTail]
+
+private theorem upperTailProb_succ_sub_castSucc (s : Fin (m + 1)) :
+    D.upperTailProb s.succ - D.upperTailProb s.castSucc = D.prob (Fin.rev s) := by
+  rw [D.upperTailProb_succ s, add_sub_cancel_left]
+
+private theorem ironedVirtualValue_castSucc_eq (i : Fin m) :
+    D.ironedVirtualValue i.castSucc =
+      (D.discreteRevenueEnvelope (Fin.rev i).succ.succ -
+        D.discreteRevenueEnvelope (Fin.rev i).succ.castSucc) /
+      (D.upperTailProb (Fin.rev i).succ.succ - D.upperTailProb (Fin.rev i).succ.castSucc) := by
+  rw [ironedVirtualValue, Fin.rev_castSucc, D.upperTailProb_succ_sub_castSucc, ← Fin.rev_castSucc,
+    Fin.rev_rev]
+
+private theorem ironedVirtualValue_succ_eq (i : Fin m) :
+    D.ironedVirtualValue i.succ =
+      (D.discreteRevenueEnvelope (Fin.rev i).succ.castSucc -
+        D.discreteRevenueEnvelope (Fin.rev i).castSucc.castSucc) /
+      (D.upperTailProb (Fin.rev i).succ.castSucc -
+        D.upperTailProb (Fin.rev i).castSucc.castSucc) := by
+  have hmid : (Fin.rev i).castSucc.succ = (Fin.rev i).succ.castSucc := by ext; simp
+  rw [ironedVirtualValue, Fin.rev_succ, ← hmid, D.upperTailProb_succ_sub_castSucc, ← Fin.rev_succ,
+    Fin.rev_rev]
+
 end DiscretePrior
 
 /-- `φBar` is a **discrete ironed virtual valuation** for `D : DiscretePrior m`:
@@ -1543,6 +1861,203 @@ theorem sum_virtualValue_mul_eq (hφ : IsDiscreteIronedVirtualValue D φBar)
   · rw [hpool i (hφ.eq_of_lt i hlt), sub_self, zero_mul]
 
 end IsDiscreteIronedVirtualValue
+
+namespace DiscretePrior
+
+variable {m : ℕ} (D : DiscretePrior m)
+
+/-- **Constructive discrete Myerson ironing theorem** ([Myerson1981]; [HartlineKarlin2007],
+Exercise 13.3, p. 360): for every `DiscretePrior m`, `D.ironedVirtualValue` unconditionally
+satisfies `IsDiscreteIronedVirtualValue D D.ironedVirtualValue`. -/
+theorem isDiscreteIronedVirtualValue_ironedVirtualValue :
+    IsDiscreteIronedVirtualValue D D.ironedVirtualValue where
+  monotone := by
+    refine Fin.monotone_iff_le_succ.2 fun i => ?_
+    rw [D.ironedVirtualValue_castSucc_eq, D.ironedVirtualValue_succ_eq]
+    exact D.discreteRevenueEnvelope_slope_anti (by fin_index) (by fin_index)
+  tail_le k := by
+    rw [D.sum_ironedVirtualValue_Ici k, ← D.upperTailVirtualSurplus_rev_succ k]
+    exact D.upperTailVirtualSurplus_le_envelope _
+  sum_eq := by
+    rw [← D.upperTailVirtualSurplus_last, ← D.discreteRevenueEnvelope_last,
+      ← D.sum_ironedVirtualValue_upperTail, sum_upperTail_last]
+  eq_of_lt i hlt := by
+    have hmid : (Fin.rev i).castSucc.succ = (Fin.rev i).succ.castSucc := by ext; simp
+    rw [D.sum_ironedVirtualValue_Ici i.succ, ← D.upperTailVirtualSurplus_rev_succ i.succ,
+      Fin.rev_succ, hmid] at hlt
+    rw [D.ironedVirtualValue_castSucc_eq, D.ironedVirtualValue_succ_eq]
+    exact D.discreteRevenueEnvelope_eq_chord_of_lt (Fin.rev i) hlt
+
+end DiscretePrior
+
+/-- **Uniqueness of discrete ironed virtual valuations:** any `φBar` satisfying
+`IsDiscreteIronedVirtualValue D φBar` equals the constructed `D.ironedVirtualValue` pointwise. -/
+theorem IsDiscreteIronedVirtualValue.eq_ironedVirtualValue {m : ℕ} {D : DiscretePrior m}
+    {φBar : Fin (m + 1) → ℝ} (hφ : IsDiscreteIronedVirtualValue D φBar) :
+    φBar = D.ironedVirtualValue := by
+  set φ₀ : Fin (m + 1) → ℝ := D.ironedVirtualValue
+  have h₀ : IsDiscreteIronedVirtualValue D φ₀ := D.isDiscreteIronedVirtualValue_ironedVirtualValue
+  have h1 : ∑ j, D.prob j * φBar j * φBar j ≤ ∑ j, D.prob j * φ₀ j * φBar j := by
+    rw [← hφ.sum_virtualValue_mul_eq fun _ h => h]
+    exact h₀.sum_virtualValue_mul_le hφ.monotone
+  have h2 : ∑ j, D.prob j * φ₀ j * φ₀ j ≤ ∑ j, D.prob j * φBar j * φ₀ j := by
+    rw [← h₀.sum_virtualValue_mul_eq fun _ h => h]
+    exact hφ.sum_virtualValue_mul_le h₀.monotone
+  have hsum0 : ∑ j, D.prob j * (φBar j - φ₀ j) ^ 2 = 0 := by
+    have hle : ∑ j, D.prob j * (φBar j - φ₀ j) ^ 2 ≤ 0 := by
+      have hid : ∑ j, D.prob j * (φBar j - φ₀ j) ^ 2 =
+          (∑ j, D.prob j * φBar j * φBar j - ∑ j, D.prob j * φ₀ j * φBar j) +
+            (∑ j, D.prob j * φ₀ j * φ₀ j - ∑ j, D.prob j * φBar j * φ₀ j) := by
+        sum_ring
+      linarith
+    exact le_antisymm hle
+      (Finset.sum_nonneg fun j _ => mul_nonneg (D.prob_pos j).le (sq_nonneg _))
+  have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
+    mul_nonneg (D.prob_pos j).le (sq_nonneg (φBar j - φ₀ j))).1 hsum0
+  ext k
+  have hk := mul_eq_zero.1 (hterm k (Finset.mem_univ k))
+  exact sub_eq_zero.1 (sq_eq_zero_iff.1 (hk.resolve_left (D.prob_pos k).ne'))
+
+/-- **Top support point invariance under discrete ironing** ([HartlineKarlin2007],
+Exercise 13.4, p. 360): in any discrete prior `D`, any `IsDiscreteIronedVirtualValue D φBar`
+leaves the top support point `Fin.last m` unpooled with ironed virtual valuation
+`D.val (Fin.last m)`, while every strictly lower support point `k < Fin.last m` has
+`φBar k < D.val (Fin.last m)`. -/
+theorem IsDiscreteIronedVirtualValue.last_eq_and_lt {m : ℕ} {D : DiscretePrior m}
+    {φBar : Fin (m + 1) → ℝ} (hφ : IsDiscreteIronedVirtualValue D φBar) :
+    φBar (Fin.last m) = D.val (Fin.last m) ∧ ∀ k < Fin.last m, φBar k < D.val (Fin.last m) := by
+  have hfilt_last : (Finset.univ.filter fun j : Fin (m + 1) => Fin.last m ≤ j) =
+      {Fin.last m} := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+    exact ⟨fun h => le_antisymm (Fin.le_last j) h, fun h => h ▸ le_rfl⟩
+  have hlast_ge : D.val (Fin.last m) ≤ φBar (Fin.last m) := by
+    have htail := hφ.tail_le (Fin.last m)
+    rw [hfilt_last, Finset.sum_singleton, Finset.sum_singleton, D.virtualValue_last] at htail
+    exact le_of_mul_le_mul_left htail (D.prob_pos (Fin.last m))
+  set S : Finset (Fin (m + 1)) := Finset.univ.filter fun k => φBar k = φBar (Fin.last m)
+  have hSne : S.Nonempty := ⟨Fin.last m, Finset.mem_filter.2 ⟨Finset.mem_univ _, rfl⟩⟩
+  set t : Fin (m + 1) := S.min' hSne
+  have ht_eq : φBar t = φBar (Fin.last m) := (Finset.mem_filter.1 (S.min'_mem hSne)).2
+  have htail_ge : ∑ j with t ≤ j, D.prob j * φBar j ≤
+      ∑ j with t ≤ j, D.prob j * D.virtualValue j := by
+    by_contra hlt
+    have hlt' := not_le.1 hlt
+    by_cases ht0 : t = 0
+    · rw [ht0] at hlt'
+      have hfilt0 : (Finset.univ.filter fun j : Fin (m + 1) => (0 : Fin (m + 1)) ≤ j) =
+          Finset.univ := Finset.filter_true_of_mem fun j _ => Fin.zero_le j
+      rw [hfilt0] at hlt'
+      linarith [hφ.sum_eq]
+    · set i : Fin m := t.pred ht0
+      have hi_succ : i.succ = t := Fin.succ_pred t ht0
+      have hpool : φBar i.castSucc = φBar (Fin.last m) :=
+        (hφ.eq_of_lt i (hi_succ ▸ hlt')).trans (hi_succ ▸ ht_eq)
+      exact not_lt.2 (S.min'_le i.castSucc (Finset.mem_filter.2 ⟨Finset.mem_univ _, hpool⟩))
+        (by change i.castSucc < t; rw [← hi_succ]; exact i.castSucc_lt_succ)
+  have htail_eq : ∑ j with t ≤ j, D.prob j * D.virtualValue j =
+      ∑ j with t ≤ j, D.prob j * φBar j := le_antisymm (hφ.tail_le t) htail_ge
+  have hsum_phi : ∑ j with t ≤ j, D.prob j * φBar j =
+      (∑ j with t ≤ j, D.prob j) * φBar (Fin.last m) := by
+    rw [Finset.sum_mul]
+    exact Finset.sum_congr rfl fun j hj => by
+      have htj : t ≤ j := (Finset.mem_filter.1 hj).2
+      rw [le_antisymm (hφ.monotone (Fin.le_last j)) (ht_eq ▸ hφ.monotone htj)]
+  have hprob_pos : 0 < ∑ j with t ≤ j, D.prob j :=
+    Finset.sum_pos (fun j _ => D.prob_pos j) ⟨t, Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩⟩
+  rw [D.sum_virtualValue_Ici, hsum_phi] at htail_eq
+  have hphi_val_t : φBar (Fin.last m) = D.val t :=
+    (mul_left_cancel₀ hprob_pos.ne' htail_eq).symm
+  have ht_last : t = Fin.last m :=
+    le_antisymm (Fin.le_last t) (D.strictMono.le_iff_le.1 (hlast_ge.trans_eq hphi_val_t))
+  refine ⟨hphi_val_t.trans (congrArg D.val ht_last), fun k hk => ?_⟩
+  rw [← ht_last, ← hphi_val_t]
+  refine lt_of_le_of_ne (hφ.monotone hk.le) fun heq => ?_
+  exact not_lt.2 (S.min'_le k (Finset.mem_filter.2 ⟨Finset.mem_univ _, heq⟩))
+    (by change k < t; rw [ht_last]; exact hk)
+
+/-- Extension of `D.ironedVirtualValue` to arbitrary real bids `z`: equal to `z` on
+`(D.val (Fin.last m), ∞)`, stepwise `D.ironedVirtualValue` on `[D.val 0, D.val (Fin.last m)]`,
+and strictly below `D.ironedVirtualValue 0` for `z < D.val 0`. -/
+@[expose] noncomputable def DiscretePrior.ironedVirtualBid {m : ℕ} (D : DiscretePrior m)
+    (z : ℝ) : ℝ :=
+  if D.val (Fin.last m) < z then z
+  else if h0 : D.val 0 ≤ z then
+    let idx := Finset.univ.filter fun k : Fin (m + 1) => D.val k ≤ z
+    D.ironedVirtualValue (idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩)
+  else min (D.ironedVirtualValue 0 - 1) (z - 1)
+
+/-- At each discrete support value `D.val k`, `D.ironedVirtualBid` agrees with
+`D.ironedVirtualValue k`. -/
+theorem DiscretePrior.ironedVirtualBid_val {m : ℕ} (D : DiscretePrior m) (k : Fin (m + 1)) :
+    D.ironedVirtualBid (D.val k) = D.ironedVirtualValue k := by
+  have hnot_gt : ¬ D.val (Fin.last m) < D.val k :=
+    not_lt.2 (D.strictMono.monotone (Fin.le_last k))
+  have h0 : D.val 0 ≤ D.val k := D.strictMono.monotone (Fin.zero_le k)
+  simp only [DiscretePrior.ironedVirtualBid, hnot_gt, ↓reduceIte, h0, ↓reduceDIte]
+  let idx := Finset.univ.filter fun j : Fin (m + 1) => D.val j ≤ D.val k
+  have hmax : idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩ = k := by
+    refine le_antisymm ?_
+      (Finset.le_max' idx k (Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩))
+    refine Finset.max'_le idx _ _ fun j hj => ?_
+    exact D.strictMono.le_iff_le.1 (Finset.mem_filter.1 hj).2
+  exact congrArg D.ironedVirtualValue hmax
+
+/-- Any bid `z` strictly below the top support value `D.val (Fin.last m)` has ironed virtual
+bid strictly below `D.val (Fin.last m)`. -/
+theorem DiscretePrior.ironedVirtualBid_lt_last_of_lt {m : ℕ} (D : DiscretePrior m) {z : ℝ}
+    (hz : z < D.val (Fin.last m)) :
+    D.ironedVirtualBid z < D.val (Fin.last m) := by
+  have his := D.isDiscreteIronedVirtualValue_ironedVirtualValue
+  have htop := his.last_eq_and_lt
+  simp only [DiscretePrior.ironedVirtualBid, not_lt.2 hz.le, ↓reduceIte]
+  split_ifs with h0
+  · set idx := Finset.univ.filter fun k : Fin (m + 1) => D.val k ≤ z
+    set k := idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩
+    have hk_mem : k ∈ idx := Finset.max'_mem idx _
+    have hk_lt : k < Fin.last m := lt_of_le_of_ne (Fin.le_last k) fun heq => by
+      have := (Finset.mem_filter.1 hk_mem).2
+      rw [heq] at this
+      exact not_lt.2 this hz
+    exact htop.2 k hk_lt
+  · have hmin : min (D.ironedVirtualValue 0 - 1) (z - 1) ≤ D.ironedVirtualValue 0 - 1 :=
+      min_le_left _ _
+    have hle : D.ironedVirtualValue 0 ≤ D.val (Fin.last m) := by
+      rw [← htop.1]
+      exact his.monotone (Fin.zero_le _)
+    linarith
+
+/-- A bid reaches the top support value `D.val (Fin.last m)` iff its ironed virtual bid reaches
+`D.val (Fin.last m)`. -/
+theorem DiscretePrior.ironedVirtualBid_ge_last_iff {m : ℕ} (D : DiscretePrior m) {z : ℝ} :
+    D.val (Fin.last m) ≤ D.ironedVirtualBid z ↔ D.val (Fin.last m) ≤ z := by
+  constructor
+  · intro h
+    by_contra hlt
+    exact not_le.2 (D.ironedVirtualBid_lt_last_of_lt (not_le.1 hlt)) h
+  · intro h
+    rcases h.eq_or_lt with heq | hlt
+    · rw [← heq, D.ironedVirtualBid_val (Fin.last m),
+        (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1]
+    · simp only [DiscretePrior.ironedVirtualBid, hlt, ↓reduceIte]
+      exact hlt.le
+
+/-- A bid strictly exceeds the top support value `D.val (Fin.last m)` iff its ironed virtual bid
+strictly exceeds `D.val (Fin.last m)`. -/
+theorem DiscretePrior.ironedVirtualBid_gt_last_iff {m : ℕ} (D : DiscretePrior m) {z : ℝ} :
+    D.val (Fin.last m) < D.ironedVirtualBid z ↔ D.val (Fin.last m) < z := by
+  constructor
+  · intro h
+    by_cases hgt : D.val (Fin.last m) < z
+    · exact hgt
+    · have hle : D.ironedVirtualBid z ≤ D.val (Fin.last m) := by
+        rcases (not_lt.1 hgt).eq_or_lt with heq | hlt
+        · rw [heq, D.ironedVirtualBid_val (Fin.last m),
+            (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1]
+        · exact (D.ironedVirtualBid_lt_last_of_lt hlt).le
+      exact False.elim (not_le.2 h hle)
+  · intro h
+    simp [DiscretePrior.ironedVirtualBid, h]
 
 /-! ### Empirical monopoly pricing, `DOP`, Example 13.23, and single-item `EM` (Exercise 13.4) -/
 
@@ -1668,9 +2183,8 @@ theorem empiricalMonopolyPrice_update {ι : Type*} [Fintype ι] [DecidableEq ι]
   unfold empiricalMonopolyPrice empiricalMonopolyPriceOn
   simp_rw [hcand, hrev]
 
-/-- Key observation for Exercise 13.4: the empirical monopoly price `opt(F_{b₋ᵢ})` never exceeds
-the highest other bid `maxⱼ≠ᵢ bⱼ` (since every candidate price is either `0` or `bⱼ` for some
-`j ≠ i`). -/
+/-- The empirical monopoly price `opt(F_{b₋ᵢ})` never exceeds the highest other bid `maxⱼ≠ᵢ bⱼ`,
+since every candidate price is either `0` or `bⱼ` for some `j ≠ i`. -/
 theorem empiricalMonopolyPrice_le_highestOtherBid {ι : Type*} [Fintype ι] [LinearOrder ι]
     (b : ι → ℝ) (i : ι) :
     empiricalMonopolyPrice b i ≤ Vickrey.highestOtherBid b i := by
@@ -1830,51 +2344,241 @@ theorem dopMechanism_sum_payment_dopBadBids {k : ℕ} (hk : 2 ≤ k) :
   simp only [cut, nsmul_eq_mul, mul_one]
 
 open Classical in
-/-- **Empirical Myerson single-item mechanism (`EM`)** ([HartlineKarlin2007], Definition 13.20,
-Theorem 13.15, Theorem 13.18, and Exercise 13.4, pp. 338–339, 360): instantiates the i.i.d.
-optimal single-item reserve-price auction `VA_{opt(F_{b₋ᵢ})}` for each bidder `i` using the
-empirical monopoly price `opt(F_{b₋ᵢ})` of the other bids.
+/-- The **empirical discrete prior `F_{b₋ᵢ}`** on the distinct bid values of bidders `j ≠ i`
+whenever `b₋ᵢ` is nonempty and nonnegative ([HartlineKarlin2007], Definition 13.20,
+pp. 338–339). -/
+noncomputable def empiricalDiscretePrior {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
+    (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j) :
+    DiscretePrior (((Finset.univ.erase i).image b).card - 1) :=
+  let S : Finset ℝ := (Finset.univ.erase i).image b
+  have hSne : S.Nonempty := hne.image b
+  have hScard : S.card = (S.card - 1) + 1 := (Nat.succ_pred_eq_of_pos hSne.card_pos).symm
+  let val : Fin (S.card - 1 + 1) → ℝ := fun k => S.orderEmbOfFin hScard k
+  { val := val
+    prob := fun k =>
+      (((Finset.univ.erase i).filter fun j => b j = val k).card : ℝ) /
+        ((Finset.univ.erase i).card : ℝ)
+    strictMono := (S.orderEmbOfFin hScard).strictMono
+    val_zero_nonneg := by
+      have hmem : val 0 ∈ S := Finset.orderEmbOfFin_mem S hScard 0
+      obtain ⟨j, hj, hbj⟩ := Finset.mem_image.1 hmem
+      exact hbj ▸ hb j hj
+    prob_pos := fun k => by
+      have hmem : val k ∈ S := Finset.orderEmbOfFin_mem S hScard k
+      obtain ⟨j, hj, hbj⟩ := Finset.mem_image.1 hmem
+      have hnum : (0 : ℝ) < ((Finset.univ.erase i).filter fun j => b j = val k).card := by
+        exact_mod_cast Finset.card_pos.2 ⟨j, Finset.mem_filter.2 ⟨hj, hbj⟩⟩
+      have hden : (0 : ℝ) < (Finset.univ.erase i).card := by
+        exact_mod_cast Finset.card_pos.2 hne
+      exact div_pos hnum hden
+    sum_prob := by
+      let fiber : Fin (S.card - 1 + 1) → Finset ι :=
+        fun k => (Finset.univ.erase i).filter fun j => b j = val k
+      have hdisj :
+          ((Finset.univ : Finset (Fin (S.card - 1 + 1))) : Set _).PairwiseDisjoint fiber := by
+        intro k₁ _ k₂ _ hkne
+        exact Finset.disjoint_filter.2 fun j _ hj₁ hj₂ =>
+          hkne ((S.orderEmbOfFin hScard).injective (hj₁.symm.trans hj₂))
+      have hbi : Finset.univ.biUnion fiber = Finset.univ.erase i := by
+        ext j
+        simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_filter, fiber]
+        constructor
+        · rintro ⟨_, hj, _⟩; exact hj
+        · intro hj
+          have hmemS : b j ∈ (S : Set ℝ) := Finset.mem_coe.2 (Finset.mem_image_of_mem b hj)
+          rw [← Finset.range_orderEmbOfFin S hScard] at hmemS
+          obtain ⟨k, hk⟩ := hmemS
+          exact ⟨k, hj, hk.symm⟩
+      have hcard_sum : ∑ k : Fin (S.card - 1 + 1), (fiber k).card =
+          (Finset.univ.erase i).card := by
+        rw [← Finset.card_biUnion hdisj, hbi]
+      have hden_ne : ((Finset.univ.erase i).card : ℝ) ≠ 0 := by
+        exact_mod_cast (Finset.card_pos.2 hne).ne'
+      calc ∑ k : Fin (S.card - 1 + 1), ((fiber k).card : ℝ) / ((Finset.univ.erase i).card : ℝ)
+          = (∑ k : Fin (S.card - 1 + 1), ((fiber k).card : ℝ)) /
+              ((Finset.univ.erase i).card : ℝ) := (Finset.sum_div _ _ _).symm
+        _ = ((Finset.univ.erase i).card : ℝ) / ((Finset.univ.erase i).card : ℝ) := by
+            congr 1; exact_mod_cast hcard_sum
+        _ = 1 := div_self hden_ne }
 
-In any discrete distribution on `v₀ < ⋯ < vₘ` (`n ≥ 2`), the top support point `vₘ = maxⱼ≠ᵢ bⱼ` is
-an extreme vertex of the quantile revenue curve `(0, 0) → (fₘ, fₘ vₘ)` (since `vₖ q < vₘ q` for
-all `k < m`), so `vₘ` is never pooled downward under discrete ironing and retains ironed virtual
-valuation `vₘ ≥ 0` while all lower support points have ironed virtual valuation `< vₘ`; thus bidder
-`i` still beats the existing `vₘ` bidder in `b₋ᵢ` only above `maxⱼ≠ᵢ bⱼ` and pays `maxⱼ≠ᵢ bⱼ`
-(formalizing general multi-environment `EM` simulation over arbitrary cost functions `c` is tracked
-in #7789). -/
+/-- Strict order-embedding value of support point `k` in `empiricalDiscretePrior b i hne hb`. -/
+theorem empiricalDiscretePrior_val {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
+    (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j)
+    (k : Fin (((Finset.univ.erase i).image b).card - 1 + 1)) :
+    (empiricalDiscretePrior b i hne hb).val k =
+      ((Finset.univ.erase i).image b).orderEmbOfFin
+        (Nat.succ_pred_eq_of_pos (hne.image b).card_pos).symm k := by
+  classical
+  rfl
+
+/-- Empirical probability mass of support point `k` in `empiricalDiscretePrior b i hne hb`. -/
+theorem empiricalDiscretePrior_prob {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
+    (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j)
+    (k : Fin (((Finset.univ.erase i).image b).card - 1 + 1)) :
+    (empiricalDiscretePrior b i hne hb).prob k =
+      (((Finset.univ.erase i).filter fun j =>
+          b j = (empiricalDiscretePrior b i hne hb).val k).card : ℝ) /
+        ((Finset.univ.erase i).card : ℝ) := by
+  classical
+  rfl
+
+/-- The top support value of `empiricalDiscretePrior b i hne hb` equals
+`Vickrey.highestOtherBid b i`. -/
+theorem empiricalDiscretePrior_val_last_eq {ι : Type*} [Fintype ι] [LinearOrder ι]
+    (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
+    (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j) :
+    (empiricalDiscretePrior b i hne hb).val
+        (Fin.last (((Finset.univ.erase i).image b).card - 1)) =
+      Vickrey.highestOtherBid b i := by
+  classical
+  let S : Finset ℝ := (Finset.univ.erase i).image b
+  have hSne : S.Nonempty := hne.image b
+  have hScard : S.card = (S.card - 1) + 1 := (Nat.succ_pred_eq_of_pos hSne.card_pos).symm
+  let D := empiricalDiscretePrior b i hne hb
+  have hlast_mem : D.val (Fin.last (S.card - 1)) ∈ S := by
+    change S.orderEmbOfFin hScard (Fin.last (S.card - 1)) ∈ S
+    exact Finset.orderEmbOfFin_mem S hScard _
+  have hle : D.val (Fin.last (S.card - 1)) ≤ Vickrey.highestOtherBid b i := by
+    obtain ⟨j, hj, hbj⟩ := Finset.mem_image.1 hlast_mem
+    exact hbj ▸ Vickrey.le_highestOtherBid (Finset.ne_of_mem_erase hj)
+  have hge : Vickrey.highestOtherBid b i ≤ D.val (Fin.last (S.card - 1)) := by
+    refine Vickrey.highestOtherBid_le_iff.2 ⟨D.val_nonneg _, fun j hj => ?_⟩
+    have hj_mem : j ∈ Finset.univ.erase i := Finset.mem_erase.2 ⟨hj, Finset.mem_univ j⟩
+    have hmemS : b j ∈ (S : Set ℝ) := Finset.mem_coe.2 (Finset.mem_image_of_mem b hj_mem)
+    rw [← Finset.range_orderEmbOfFin S hScard] at hmemS
+    obtain ⟨k, hk⟩ := hmemS
+    have hvk : D.val k = b j := hk
+    exact hvk ▸ D.strictMono.monotone (Fin.le_last k)
+  exact le_antisymm hle hge
+
+private theorem exists_eq_highestOtherBid {ι : Type*} [Fintype ι] [LinearOrder ι]
+    (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
+    (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j) :
+    ∃ j ∈ Finset.univ.erase i, b j = Vickrey.highestOtherBid b i := by
+  classical
+  let S : Finset ℝ := (Finset.univ.erase i).image b
+  have hSne : S.Nonempty := hne.image b
+  have hScard : S.card = (S.card - 1) + 1 := (Nat.succ_pred_eq_of_pos hSne.card_pos).symm
+  have hmem : S.orderEmbOfFin hScard (Fin.last (S.card - 1)) ∈ S :=
+    Finset.orderEmbOfFin_mem S hScard _
+  obtain ⟨j, hj, hbj⟩ := Finset.mem_image.1 hmem
+  refine ⟨j, hj, ?_⟩
+  rw [hbj]
+  exact empiricalDiscretePrior_val_last_eq b i hne hb
+
+open Classical in
+/-- **Single-item Empirical Myerson (`EM`) allocation rule** ([HartlineKarlin2007], Definition 13.20
+and Exercise 13.4, pp. 338–339, 360): when competitor bids `b₋ᵢ` are nonempty and nonnegative,
+builds the empirical discrete prior `D = F_{b₋ᵢ}`, computes its discrete ironed virtual valuation
+`D.ironedVirtualBid` via `D.ironedVirtualValue`, and awards the item to bidder `i` iff `i`'s
+ironed virtual valuation is nonnegative and exceeds (with tie-breaking to smaller indices) every
+competitor `j ≠ i`'s ironed virtual valuation under `F_{b₋ᵢ}`. -/
+@[expose] noncomputable def empiricalSingleItemAlloc {ι : Type*} [Fintype ι] [LinearOrder ι]
+    (b : ι → ℝ) (i : ι) : ℝ :=
+  if hne : (Finset.univ.erase i).Nonempty then
+    if hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j then
+      let D := empiricalDiscretePrior b i hne hb
+      if 0 ≤ D.ironedVirtualBid (b i) ∧
+          ∀ j, j ≠ i → D.ironedVirtualBid (b j) ≤ D.ironedVirtualBid (b i) ∧
+            (j < i → D.ironedVirtualBid (b j) < D.ironedVirtualBid (b i)) then 1 else 0
+    else Vickrey.allocation b i
+  else if 0 ≤ b i then 1 else 0
+
+/-- **Empirical Myerson single-item mechanism (`EM`)** ([HartlineKarlin2007], Definition 13.20,
+Theorem 13.15, Theorem 13.18, and Exercise 13.4, pp. 338–339, 360): pairs the discrete-ironed
+empirical virtual-welfare allocation rule `empiricalSingleItemAlloc` with its critical-bid
+Myerson payment (`criticalBidMechanism`). -/
 @[expose] noncomputable def empiricalSingleItemMechanism {ι : Type*} [Fintype ι] [LinearOrder ι] :
-    Mechanism ι where
-  allocation b i := if Vickrey.Wins b i ∧ empiricalMonopolyPrice b i ≤ b i then 1 else 0
-  payment b i :=
-    max (empiricalMonopolyPrice b i) (Vickrey.highestOtherBid b i) *
-      if Vickrey.Wins b i ∧ empiricalMonopolyPrice b i ≤ b i then 1 else 0
+    Mechanism ι :=
+  criticalBidMechanism empiricalSingleItemAlloc
 
 /-- **Single-item `EM` has the exact Vickrey allocation** on every nonnegative bid profile `b ≥ 0`
-([HartlineKarlin2007], Exercise 13.4, p. 360), since `opt(F_{b₋ᵢ}) ≤ maxⱼ≠ᵢ bⱼ`. -/
+([HartlineKarlin2007], Exercise 13.4, p. 360), deduced from discrete-ironing top-point invariance
+(`IsDiscreteIronedVirtualValue.last_eq_and_lt`) on `F_{b₋ᵢ}`. -/
 theorem empiricalSingleItemMechanism_allocation {ι : Type*} [Fintype ι] [LinearOrder ι]
     {b : ι → ℝ} (hb : 0 ≤ b) :
     empiricalSingleItemMechanism.allocation b = Vickrey.mechanism.allocation b := by
+  classical
   funext i
-  have hle_high := empiricalMonopolyPrice_le_highestOtherBid b i
-  simp only [empiricalSingleItemMechanism, Vickrey.mechanism, Vickrey.allocation]
-  split_ifs with h1 h2 h2
-  · rfl
-  · exact absurd h1.1 h2
-  · exact absurd ⟨h2, hle_high.trans
-      (Vickrey.highestOtherBid_le_iff.2 ⟨hb i, fun j hj => (h2 j hj).1⟩)⟩ h1
-  · rfl
+  change empiricalSingleItemAlloc b i = Vickrey.allocation b i
+  unfold empiricalSingleItemAlloc
+  by_cases hne : (Finset.univ.erase i).Nonempty
+  · have hb' : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j := fun j _ => hb j
+    rw [dite_eq_left hne, dite_eq_left hb', Vickrey.allocation]
+    dsimp only
+    let D := empiricalDiscretePrior b i hne hb'
+    set M : ℝ := Vickrey.highestOtherBid b i
+    have htop : D.val (Fin.last _) = M := empiricalDiscretePrior_val_last_eq b i hne hb'
+    have hge : ∀ {z : ℝ}, M ≤ D.ironedVirtualBid z ↔ M ≤ z :=
+      htop ▸ D.ironedVirtualBid_ge_last_iff
+    have hgt : ∀ {z : ℝ}, M < D.ironedVirtualBid z ↔ M < z :=
+      htop ▸ D.ironedVirtualBid_gt_last_iff
+    have hlt : ∀ {z : ℝ}, z < M → D.ironedVirtualBid z < M :=
+      fun hz => htop ▸ D.ironedVirtualBid_lt_last_of_lt (htop.symm ▸ hz)
+    have hlast_phi : D.ironedVirtualBid M = M := by
+      rw [← htop, D.ironedVirtualBid_val,
+        (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1]
+    obtain ⟨j₀, hj₀, hbj₀⟩ := exists_eq_highestOtherBid b i hne hb'
+    have hj₀_ne : j₀ ≠ i := Finset.ne_of_mem_erase hj₀
+    have hbj₀M : b j₀ = M := hbj₀
+    have hiff : (0 ≤ D.ironedVirtualBid (b i) ∧
+        ∀ j, j ≠ i → D.ironedVirtualBid (b j) ≤ D.ironedVirtualBid (b i) ∧
+          (j < i → D.ironedVirtualBid (b j) < D.ironedVirtualBid (b i))) ↔
+        Vickrey.Wins b i := by
+      constructor
+      · rintro ⟨_, hall⟩
+        have hbi_ge : M ≤ b i := hge.1 (by
+          rw [← hlast_phi, ← hbj₀M]
+          exact (hall j₀ hj₀_ne).1)
+        intro j hj
+        refine ⟨(Vickrey.le_highestOtherBid (b := b) hj).trans hbi_ge, fun hji => ?_⟩
+        rcases (Vickrey.le_highestOtherBid (b := b) hj).eq_or_lt with hjeq | hjlt
+        · have hjeqM : b j = M := hjeq
+          have hlt_phi : M < D.ironedVirtualBid (b i) := by
+            rw [← hlast_phi, ← hjeqM]
+            exact (hall j hj).2 hji
+          exact hjeqM.symm ▸ hgt.1 hlt_phi
+        · exact hjlt.trans_le hbi_ge
+      · intro hwin
+        have hphi_ge : M ≤ D.ironedVirtualBid (b i) :=
+          hge.2 (hbj₀M ▸ (hwin j₀ hj₀_ne).1)
+        refine ⟨(Vickrey.highestOtherBid_nonneg b i).trans hphi_ge, fun j hj => ?_⟩
+        rcases (Vickrey.le_highestOtherBid (b := b) hj).eq_or_lt with hjeq | hjlt
+        · have hjeqM : b j = M := hjeq
+          rw [hjeqM, hlast_phi]
+          exact ⟨hphi_ge, fun hji => hgt.2 (hjeqM ▸ (hwin j hj).2 hji)⟩
+        · exact ⟨(hlt hjlt).le.trans hphi_ge, fun _ => (hlt hjlt).trans_le hphi_ge⟩
+    exact ite_congr (propext hiff) (fun _ => rfl) (fun _ => rfl)
+  · have hbi : (0 : ℝ) ≤ b i := hb i
+    rw [dite_eq_right hne, ite_eq_left hbi, Vickrey.allocation]
+    have hwin : Vickrey.Wins b i := fun j hj =>
+      False.elim (hne ⟨j, Finset.mem_erase.2 ⟨hj, Finset.mem_univ j⟩⟩)
+    rw [ite_eq_left hwin]
 
 /-- **Single-item `EM` has the exact Vickrey payment** on every nonnegative bid profile `b ≥ 0`
-([HartlineKarlin2007], Exercise 13.4, p. 360), since `max(opt(F_{b₋ᵢ}), maxⱼ≠ᵢ bⱼ) = maxⱼ≠ᵢ bⱼ`. -/
+([HartlineKarlin2007], Exercise 13.4, p. 360), since its critical bid equals
+`Vickrey.highestOtherBid`. -/
 theorem empiricalSingleItemMechanism_payment {ι : Type*} [Fintype ι] [LinearOrder ι]
     {b : ι → ℝ} (hb : 0 ≤ b) :
     empiricalSingleItemMechanism.payment b = Vickrey.mechanism.payment b := by
   funext i
-  change max (empiricalMonopolyPrice b i) (Vickrey.highestOtherBid b i) *
-      empiricalSingleItemMechanism.allocation b i =
+  change criticalBid empiricalSingleItemAlloc b i * empiricalSingleItemMechanism.allocation b i =
     Vickrey.highestOtherBid b i * Vickrey.mechanism.allocation b i
-  rw [max_eq_right (empiricalMonopolyPrice_le_highestOtherBid b i),
-    congrFun (empiricalSingleItemMechanism_allocation hb) i]
+  have hcrit : criticalBid empiricalSingleItemAlloc b i = criticalBid Vickrey.allocation b i := by
+    simp only [criticalBid]
+    congr 1
+    ext z
+    simp only [Set.mem_ofPred_eq, and_congr_right_iff]
+    intro hz
+    have hupd := congrFun (empiricalSingleItemMechanism_allocation (update_nonneg hb i hz)) i
+    change empiricalSingleItemAlloc (Function.update b i z) i =
+        Vickrey.allocation (Function.update b i z) i at hupd
+    rw [hupd]
+  rw [hcrit, Vickrey.criticalBid_allocation]
+  rw [congrFun (empiricalSingleItemMechanism_allocation hb) i]
 
 theorem empiricalSingleItemMechanism_isDSIC {ι : Type*} [Fintype ι] [LinearOrder ι] :
     (empiricalSingleItemMechanism (ι := ι)).IsDSIC :=
