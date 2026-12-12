@@ -172,14 +172,16 @@ theorem non_css_31_clifford_encoder_witness :
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp g₀ (![1, 0, 0], 0) = 1 := by decide
         have h1 : pauliSymp g₁ (![1, 0, 0], 0) = 0 := by decide
-        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_one, mul_zero, add_zero] at h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_zero, h0, h1, mul_one,
+          mul_zero, add_zero] at h
         exact h
       have hc1 : c 1 = 0 := by
         have h := congrArg (fun p => pauliSymp p (0, ![0, 0, 1])) hc
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp g₀ (0, ![0, 0, 1]) = 0 := by decide
         have h1 : pauliSymp g₁ (0, ![0, 0, 1]) = 1 := by decide
-        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_zero, mul_one, zero_add] at h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_zero, h0, h1, mul_zero,
+          mul_one, zero_add] at h
         exact h
       intro i; fin_cases i <;> assumption
   have hrange : Set.range ![g₀, g₁] = {g₀, g₁} := by
@@ -253,9 +255,7 @@ theorem clifford_transitive_one_qubit_witness :
     have hmem : ((![1], 0) : PauliVec 1) ∈ L₂.lagrangian.carrier := by
       rw [← heq]; exact Submodule.mem_span_singleton_self _
     rcases Submodule.mem_span_singleton.mp hmem with ⟨c, hc⟩
-    fin_cases c
-    · simp only [zero_smul] at hc; revert hc; decide
-    · simp only [one_smul] at hc; revert hc; decide
+    fin_cases c <;> revert hc <;> decide
   exact ⟨L₁, L₂, hne, clifford_transitive_stabilizerVec L₁ L₂⟩
 
 private lemma span_bell_finrank :
@@ -269,14 +269,16 @@ private lemma span_bell_finrank :
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp ((![1, 1], 0) : PauliVec 2) (0, ![1, 0]) = 1 := by decide
         have h1 : pauliSymp ((0, ![1, 1]) : PauliVec 2) (0, ![1, 0]) = 0 := by decide
-        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_one, mul_zero, add_zero] at h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_zero, h0, h1, mul_one,
+          mul_zero, add_zero] at h
         exact h
       have hc1 : c 1 = 0 := by
         have h := congrArg (fun p => pauliSymp p (![1, 0], 0)) hc
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
         have h0 : pauliSymp ((![1, 1], 0) : PauliVec 2) (![1, 0], 0) = 0 := by decide
         have h1 : pauliSymp ((0, ![1, 1]) : PauliVec 2) (![1, 0], 0) = 1 := by decide
-        rw [Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, mul_zero, mul_one, zero_add] at h
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_zero, h0, h1, mul_zero,
+          mul_one, zero_add] at h
         exact h
       intro i; fin_cases i <;> assumption
   have hr : Set.range ![((![1, 1], 0) : PauliVec 2), (0, ![1, 1])] =
@@ -292,7 +294,7 @@ to the computational basis state `L₀` (`|00⟩⟨00|`). -/
 theorem clifford_transitive_bell_witness :
     let SBell : Submodule (ZMod 2) (PauliVec 2) :=
       Submodule.span (ZMod 2) {(![1, 1], 0), (0, ![1, 1])}
-    have hBell_iso : IsIsotropic SBell := fun p hp q hq => by
+    have _hBell_iso : IsIsotropic SBell := fun p hp q hq => by
       rw [Submodule.mem_span_pair] at hp hq
       rcases hp with ⟨a₀, a₁, rfl⟩; rcases hq with ⟨b₀, b₁, rfl⟩
       have h01 : pauliSymp ((![1, 1], 0) : PauliVec 2) (0, ![1, 1]) = 0 := by decide
