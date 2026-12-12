@@ -346,12 +346,12 @@ end Simulation
 open MultiTapeTM Simulation
 
 /-- Run a query machine on the original input from a state computed in space `O(S)`.
-From that state, the executor first halts at step `time a` with output `encOut (f a)`. If its states
+From that state, the executor halts by step `time a` with output `encOut (f a)`. If its states
 have encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
 input, and its query, transition, emission, halting test and final word are computable
 within space linear in the encoded state, then `f` is computable within space `O(S a)`. The input
 is not charged, so `S` may be much smaller than the length of the input. -/
-private theorem computableInSpaceFrom_of_firstHalt {α β : Type} {enc : α ↪ List Bool}
+theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool}
     {encOut : β ↪ List Bool} {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next (encStateRead encS) encS
@@ -363,22 +363,34 @@ private theorem computableInSpaceFrom_of_firstHalt {α β : Type} {enc : α ↪ 
     {start : α → σ} {f : α → β} (time S : α → ℕ)
     (hinit : ComputableInSpace start enc encS S)
     (hhalt : ∀ a, M.halted (M.runFrom (enc a) (start a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, M.halted (M.runFrom (enc a) (start a) t) = false)
     (hf : ∀ a, encOut (f a) = M.outputFrom (enc a) (start a) (time a))
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a, (encS (M.runFrom (enc a) (start a) t)).length ≤ c * S a) :
     ∃ t c, ComputableInTimeAndSpace f enc encOut t fun a => c * S a := by
+  classical
+  have hex (a : α) : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true := ⟨time a, hhalt a⟩
+  let time' (a : α) : ℕ := Nat.find (hex a)
+  have hhalt' (a : α) : M.halted (M.runFrom (enc a) (start a) (time' a)) = true :=
+    Nat.find_spec (hex a)
+  have hpre' (a : α) : ∀ t < time' a, M.halted (M.runFrom (enc a) (start a) t) = false :=
+    fun _ ht => Bool.eq_false_iff.mpr (Nat.find_min (hex a) ht)
+  have hle (a : α) : time' a ≤ time a := Nat.find_le (hhalt a)
+  have hf' (a : α) : encOut (f a) = M.outputFrom (enc a) (start a) (time' a) := by
+    rw [hf a, outputFrom, outputFrom]
+    have hstable := ({ M with init := start a } : QueryMachine σ).output_add_of_halted
+      (enc a) (hhalt' a) (time a - time' a)
+    rwa [Nat.add_sub_of_le (hle a)] at hstable
   let started (a : α) : QueryMachine σ := { M with init := start a }
   let initial (a : α) : PassState σ := ⟨start a, 0, none⟩
   obtain ⟨cS, hS⟩ := hsize
   have hS1 (a : α) : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
   have hS' (a : α) (t : ℕ) :
       (encS (M.runFrom (enc a) (start a) t)).length ≤ cS * S a := by
-    rcases le_or_gt t (time a) with h | h
-    · exact hS a t h
+    rcases le_or_gt t (time' a) with h | h
+    · exact hS a t (h.trans (hle a))
     · change (encS ((started a).run (enc a) t)).length ≤ _
-      rw [(started a).run_eq_of_le _ (hhalt a) h.le]
-      exact hS a _ le_rfl
+      rw [(started a).run_eq_of_le _ (hhalt' a) h.le]
+      exact hS a _ (hle a)
   -- the parts of the simulation
   have hinitial : ComputableInSpace initial enc (encPass encS) S :=
     encPass_mk_budget encS hinit (ComputableInSpace.budget_const 0)
@@ -421,46 +433,46 @@ private theorem computableInSpaceFrom_of_firstHalt {α β : Type} {enc : α ↪ 
         (enc a) i)).length ≤ K * S a := by
     simpa only [streamState_zero] using hlenQ a i (Nat.zero_le _)
   -- the passes
-  have hpass (a : α) : ∀ i ≤ time a - 1,
+  have hpass (a : α) : ∀ i ≤ time' a - 1,
       (passCont M) (passState (initial a) (passNext M) (passEnd M) (enc a)
-        (i + 1)) = decide (i < time a - 1) := by
+        (i + 1)) = decide (i < time' a - 1) := by
     intro i hi
     rw [hP, passCont]
-    have hfirst : M.halted (M.runFrom (enc a) (start a) (i + 1)) = true ↔ time a ≤ i + 1 :=
-      (started a).halted_run_iff (enc a) (hhalt a) (hpre a) (i + 1)
-    rcases Nat.eq_zero_or_pos (time a) with h0 | hpos
+    have hfirst : M.halted (M.runFrom (enc a) (start a) (i + 1)) = true ↔ time' a ≤ i + 1 :=
+      (started a).halted_run_iff (enc a) (hhalt' a) (hpre' a) (i + 1)
+    rcases Nat.eq_zero_or_pos (time' a) with h0 | hpos
     · rw [h0] at hfirst hi ⊢
       have hi0 : i = 0 := by omega
       subst hi0
       simp [hfirst.mpr (by omega)]
-    · by_cases hlt : i < time a - 1
-      · have : M.halted (M.runFrom (enc a) (start a) (i + 1)) = false := hpre a _ (by omega)
+    · by_cases hlt : i < time' a - 1
+      · have : M.halted (M.runFrom (enc a) (start a) (i + 1)) = false := hpre' a _ (by omega)
         simp [this, hlt]
       · simp [hfirst.mpr (by omega), hlt]
   -- the output
   have hout (a : α) : encOut (f a) =
-      ((List.range (time a - 1 + 1)).map fun i =>
+      ((List.range (time' a - 1 + 1)).map fun i =>
         streamEmit (passNext M) (fun p => encBits ((fun _ => ([] : List Bool)) p))
           (passState (initial a) (passNext M) (passEnd M) (enc a) i)
           (enc a) ++
         encBits ((passEmit M) (streamState (passState (initial a)
           (passNext M) (passEnd M) (enc a) i) (passNext M) (enc a) (enc a).length))).flatten ++
       encBits ((passFinish M) (passState (initial a) (passNext M) (passEnd M)
-        (enc a) (time a - 1 + 1))) := by
-    rw [hf, outputFrom, (started a).output_eq_of_not_halted _ (hpre a)]
+        (enc a) (time' a - 1 + 1))) := by
+    rw [hf', outputFrom, (started a).output_eq_of_not_halted _ (hpre' a)]
     simp only [encBits_apply, streamEmit_const_nil, List.nil_append, hP,
       (streamState_passNext_length M), passEmit, passFinish]
-    rcases Nat.eq_zero_or_pos (time a) with h0 | hpos
+    rcases Nat.eq_zero_or_pos (time' a) with h0 | hpos
     · rw [h0]
       have h1 : M.runFrom (enc a) (start a) 1 = start a :=
-        (started a).run_eq_of_le (enc a) (h0 ▸ hhalt a) (Nat.zero_le _)
-      have h2 : M.halted (start a) = true := by simpa [h0] using hhalt a
+        (started a).run_eq_of_le (enc a) (h0 ▸ hhalt' a) (Nat.zero_le _)
+      have h2 : M.halted (start a) = true := by simpa [h0] using hhalt' a
       simp [h1, h2, started]
     · rw [Nat.sub_add_cancel hpos]
       simp only [read, started, run, runFrom]
       congr 2
       refine List.map_congr_left fun i hi => ?_
-      have hlive := hpre a i (List.mem_range.mp hi)
+      have hlive := hpre' a i (List.mem_range.mp hi)
       simp only [runFrom] at hlive
       simp only [hlive, Bool.false_eq_true, ↓reduceIte]
       rfl
@@ -473,10 +485,10 @@ private theorem computableInSpaceFrom_of_firstHalt {α β : Type} {enc : α ↪ 
     (fun a => enc a) (fun a => by simp)
     (init := initial) (next := (passNext M))
     (emit := fun _ => ([] : List Bool)) (passEmit := (passEmit M)) (passEnd := (passEnd M))
-    (cont := (passCont M)) (finish := (passFinish M)) (g := f) (passes := fun a => time a - 1)
+    (cont := (passCont M)) (finish := (passFinish M)) (g := f) (passes := fun a => time' a - 1)
     hI hN hE hPE hPN hC hF
     hpass hout
-    (tMax := fun a => ∑ i ∈ Finset.range (time a - 1 + 1),
+    (tMax := fun a => ∑ i ∈ Finset.range (time' a - 1 + 1),
       ((∑ j ∈ Finset.range (enc a).length,
         (tN (streamState (passState (initial a) (passNext M) (passEnd M)
           (enc a) i) (passNext M) (enc a) j, (enc a).getD j false) + cE)) +
@@ -522,56 +534,16 @@ private theorem computableInSpaceFrom_of_firstHalt {α β : Type} {enc : α ↪ 
   refine ⟨_, c * (2 * cI + cF * (K + 1) +
       (2 * cN + cPE + cPN + cC + 4) * (2 * K + 3) + (K + 1) + 1),
     h.mono (fun _ => le_rfl) fun a => ?_⟩
-  have h₁ := hlenP a (time a - 1 + 1)
+  have h₁ := hlenP a (time' a - 1 + 1)
   have hL := hS1 a
   have hInit := Nat.mul_le_mul_left cI hL
   dsimp only at ⊢
   generalize S a = L at *
   generalize (encPass encS (passState (initial a) (passNext M) (passEnd M)
-    (enc a) (time a - 1 + 1))).length = E at *
+    (enc a) (time' a - 1 + 1))).length = E at *
   rw [Nat.mul_assoc]
   refine Nat.mul_le_mul_left c ?_
   nlinarith only [h₁, hL, hInit]
-
-/-- Run a query machine on the original input from a state computed in space `O(S)`.
-From that state, the executor halts by step `time a` with output `encOut (f a)`. If its states
-have encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
-input, and its query, transition, emission, halting test and final word are computable
-within space linear in the encoded state, then `f` is computable within space `O(S a)`. The input
-is not charged, so `S` may be much smaller than the length of the input. -/
-theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encStateRead encS) encS
-      fun p => (encStateRead encS p).length)
-    (hemit : ComputableInSpace M.emit (encStateRead encS) encBits
-      fun p => (encStateRead encS p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
-    {start : α → σ} {f : α → β} (time S : α → ℕ)
-    (hinit : ComputableInSpace start enc encS S)
-    (hhalt : ∀ a, M.halted (M.runFrom (enc a) (start a) (time a)) = true)
-    (hf : ∀ a, encOut (f a) = M.outputFrom (enc a) (start a) (time a))
-    (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hsize : ∃ c, ∀ a, ∀ t ≤ time a, (encS (M.runFrom (enc a) (start a) t)).length ≤ c * S a) :
-    ∃ t c, ComputableInTimeAndSpace f enc encOut t fun a => c * S a := by
-  classical
-  let time' (a : α) : ℕ :=
-    Nat.find (⟨time a, hhalt a⟩ : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true)
-  have hhalt' (a : α) : M.halted (M.runFrom (enc a) (start a) (time' a)) = true :=
-    Nat.find_spec (⟨time a, hhalt a⟩ : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true)
-  have hpre' (a : α) : ∀ t < time' a, M.halted (M.runFrom (enc a) (start a) t) = false :=
-    fun _ ht => Bool.eq_false_iff.mpr
-      (Nat.find_min (⟨time a, hhalt a⟩ : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true) ht)
-  have hle (a : α) : time' a ≤ time a := Nat.find_le (hhalt a)
-  have hf' (a : α) : encOut (f a) = M.outputFrom (enc a) (start a) (time' a) := by
-    rw [hf a, outputFrom, outputFrom]
-    have hstable := ({ M with init := start a } : QueryMachine σ).output_add_of_halted
-      (enc a) (hhalt' a) (time a - time' a)
-    rwa [Nat.add_sub_of_le (hle a)] at hstable
-  obtain ⟨c, hc⟩ := hsize
-  exact M.computableInSpaceFrom_of_firstHalt hquery hnext hemit hhalted hfinish time' S hinit
-    hhalt' hpre' hf' hlog ⟨c, fun a t ht => hc a t (ht.trans (hle a))⟩
 
 /-- The fixed-start case of `computableInSpaceFrom` uses the machine's own initial state. -/
 theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
