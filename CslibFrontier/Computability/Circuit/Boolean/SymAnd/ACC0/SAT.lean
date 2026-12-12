@@ -10,14 +10,11 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
-import Cslib.Computability.Circuit.Composition
-import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -26,8 +23,6 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
-import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -866,7 +861,8 @@ private theorem computableInPolyTime_acc0GuardRaw (d q : ℕ) :
 private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
     ComputableInPolyTime (acc0Guard d q) (Unbounded.encExtCircuit 1) encBool := by
   have := computableInPolyTime_acc0GuardRaw d q
-  have := computableInPolyTime_extCircuit_depth
+  have := Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1
   have := ComputableInPolyTime.encoding_length (Unbounded.encExtCircuit 1)
   have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
     Unbounded.encExtOp 1).fst'
