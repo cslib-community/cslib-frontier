@@ -20,7 +20,7 @@ Derives the bad-database / good-database compressed-oracle splitting reduction
 `qrom_preimage_bound_quad`) in the Quantum Random Oracle Model (QROM) from
 `CslibFrontier.Crypto.Quantum.QROM.CompressedOracle` ([Zhandry2019]).
 
-Any `q`-query quantum algorithm (`QuantumOracleAlg`: fixed query count `q`, additive XOR oracle
+Any `q`-query quantum algorithm (`QuantumOracleAlg`: fixed query count `q`, additive oracle
 `addStep`, finite domain `ι`, finite `[AddCommGroup Y]`, subnormalized initial state `‖A.init‖ ≤ 1`)
 finds an input mapping into a target set `T` with probability at most
 `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|`. These are unverified-locator
@@ -51,13 +51,6 @@ open scoped BigOperators
 /-! ### Shared Compressed-Oracle Reduction Helpers -/
 
 section Helpers
-
-private theorem norm_projOutcomes_le' {κ : Type*} [Fintype κ]
-    (P : κ → Prop) [DecidablePred P] (ψ : EuclideanSpace ℂ κ) :
-    ‖projOutcomes P ψ‖ ≤ ‖ψ‖ := by
-  refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  rw [norm_projOutcomes_sq, ← measureProb_univ]
-  exact measureProb_le_measureProb_univ ψ _
 
 private theorem inner_projOutcomes_self_eq_norm_sq {κ : Type*} [Fintype κ]
     (P : κ → Prop) [DecidablePred P] (v : EuclideanSpace ℂ κ) :
@@ -108,23 +101,30 @@ theorem qrom_bad_good_split_bound {ι Y W : Type*}
     (Bad : OracleDB ι Y → Prop) [DecidablePred Bad]
     (Hit : (ι × Y × W) × OracleDB ι Y → Prop) [DecidablePred Hit]
     (himp : ∀ a H, E a H → Hit (a, Option.some ∘ H))
-    {cBad cGood : ℝ} (hcBad : 0 ≤ cBad) (hcGood : 0 ≤ cGood)
+    {cBad cGood : ℝ} (hcGood : 0 ≤ cGood)
     (hbad : ‖projDB Bad (compJointRun A q)‖ ≤ cBad * ‖A.init‖)
     (hgood : ∀ φ : JointState ι Y W,
       (∀ a D, Bad D → φ.ofLp (a, D) = 0) → ‖projOutcomes Hit (decompAll φ)‖ ≤ cGood * ‖φ‖) :
     (𝔼 H : ι → Y, measureProb (A.runAt addStep H q) (univ.filter fun a => E a H)) ≤
       (cBad + cGood) ^ 2 := by
+  by_cases hA0 : ‖A.init‖ = 0
+  · have hφ0 : compJointRun A q = 0 := norm_eq_zero.mp ((norm_compJointRun A q).trans hA0)
+    refine (measureProb_event_le_projOutcomes A q E Hit himp).trans ?_
+    rw [hφ0, map_zero, map_zero, norm_zero, zero_pow two_ne_zero]
+    exact sq_nonneg _
+  have hcBad : 0 ≤ cBad := nonneg_of_mul_nonneg_left ((norm_nonneg _).trans hbad)
+    (lt_of_le_of_ne (norm_nonneg _) (Ne.symm hA0))
   let φ := compJointRun A q
   let ψ_bad := projDB Bad φ
   let ψ_good := projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => ¬ Bad p.2) φ
   have h1 : ‖projOutcomes Hit (decompAll ψ_bad)‖ ≤ cBad := by
-    have hnorm := (norm_projOutcomes_le' Hit (decompAll ψ_bad)).trans_eq (decompAll.norm_map _)
+    have hnorm := (norm_projOutcomes_le Hit (decompAll ψ_bad)).trans_eq (decompAll.norm_map _)
     exact (hnorm.trans hbad).trans (mul_le_of_le_one_right hcBad hinit)
   have h2 : ‖projOutcomes Hit (decompAll ψ_good)‖ ≤ cGood := by
     have hg := hgood ψ_good fun a D hD => by
       simp only [ψ_good, projOutcomes_apply, hD, not_true_eq_false, ↓reduceIte]
     have hng : ‖ψ_good‖ ≤ 1 :=
-      (norm_projOutcomes_le' _ φ).trans ((norm_compJointRun A q).le.trans hinit)
+      (norm_projOutcomes_le _ φ).trans ((norm_compJointRun A q).le.trans hinit)
     exact hg.trans (mul_le_of_le_one_right hcGood hng)
   have htri : ‖projOutcomes Hit (decompAll φ)‖ ≤ cBad + cGood := by
     have hde : projOutcomes Hit (decompAll φ) =
@@ -254,7 +254,7 @@ theorem qrom_preimage_bound
     simpa only [sum_const, card_range, nsmul_eq_mul] using hb
   have hres := qrom_bad_good_split_bound A hinit q (fun a H => H (outX a) ∈ T) (BadPreimage T)
     (HitPreimage T outX) (fun a H hH => ⟨H (outX a), hH, rfl⟩)
-    (by positivity) (Real.sqrt_nonneg _) hbad (norm_hitPreimage_decompAll_good_le T outX)
+    (Real.sqrt_nonneg _) hbad (norm_hitPreimage_decompAll_good_le T outX)
   refine hres.trans_eq ?_
   rw [Real.sqrt_div (by positivity), Real.sqrt_div (by positivity), mul_div_assoc', ← add_div,
     div_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
