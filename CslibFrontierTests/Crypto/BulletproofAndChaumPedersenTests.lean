@@ -594,23 +594,19 @@ private theorem bertrandPrime_bound (n : ℕ) :
   subst hd
   exact (exists_bertrandPrime n).choose_spec.2.1
 
--- Asymptotic soundness and extraction over the Bertrand setup follow directly from
--- `primeFields.DiscreteLog` (note `primeFields` itself has trivial DL since `ZMod p` addition is
--- linear).
-example (hDL : primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)))
-    {A : primeFields.IPAStepAdversary} (hA : A.IsPPT)
-    {P : primeFields.IPARound1Prover} (hP : P.IsPPT) :
+-- Asymptotic soundness and extraction over any genuine `PrimeOrderGroupFamily` and setup
+-- satisfying `F.DiscreteLog setup` (note `primeFields` has trivial additive DL in `ZMod p`, so
+-- `primeFields.DiscreteLog` is uninhabited and is not assumed here).
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup)
+    {A : F.IPAStepAdversary} (hA : A.IsPPT)
+    {P : F.IPARound1Prover} (hP : P.IsPPT) :
     Negligible (fun n =>
-        Game.succProbability (primeFields.ipaStepSoundGame
-          (fun n => PMF.pure (bertrandPrime n)) (fun _ => 0) A n)) ∧
+        Game.succProbability (F.ipaStepSoundGame setup (fun _ => 0) A n)) ∧
       Negligible (fun n =>
-        Game.succProbability (primeFields.ipaTreeExtractFailGame
-          (fun n => PMF.pure (bertrandPrime n)) P n)) ∧
+        Game.succProbability (F.ipaTreeExtractFailGame setup P n)) ∧
       ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
-        (Game.succProbability (primeFields.ipaRound1AcceptGame
-          (fun n => PMF.pure (bertrandPrime n)) P n) : ℝ) ^ 4 ≤
-          Game.succProbability (primeFields.ipaTreeExtractSuccGame
-            (fun n => PMF.pure (bertrandPrime n)) P n) + ν n :=
+        (Game.succProbability (F.ipaRound1AcceptGame setup P n) : ℝ) ^ 4 ≤
+          Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n :=
   ⟨hDL.negligible_ipaStepSoundGame (.const 1) hA,
     hDL.negligible_ipaTreeExtractFailGame hP,
     hDL.succProbability_ipaRound1AcceptGame_pow_four_le hP⟩
