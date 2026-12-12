@@ -274,10 +274,6 @@ private theorem line_count (hp : 1 < p) (k : ℕ) :
     rw [Nat.mul_add, ← add_assoc, ← he, pow_succ' p (k + 1), add_comm (p ^ (k + 1)),
       ← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega)]
 
-private theorem digit_shift (hp : 1 < p) (j : ℕ) :
-    (p.digits (p * j)).sum = (p.digits j).sum := by
-  rw [digit_step hp, Nat.mul_mod_right, Nat.mul_div_right _ (by omega), zero_add]
-
 /-- Construct the prescribed number of points at normalized deficiency `k`, using
 `k + 2` coordinates. -/
 private theorem attain (α : Type*) [Fintype α] (hp : p.Prime) (hα : Fintype.card α = p)
@@ -302,7 +298,7 @@ private theorem attain (α : Type*) [Fintype α] (hp : p.Prime) (hα : Fintype.c
     rw [pow_succ' p (k + 1), hj, Nat.mul_add]
     omega
   have hl := count_eq hp hcom
-  rw [digit_shift hp.one_lt] at hl
+  rw [show p * j = j * p ^ 1 by rw [pow_one, mul_comm], Nat.sum_digits_mul_pow hp.pos] at hl
   have hle := Nat.mul_le_mul_left (p - 1)
     (show k + 2 + u.factorial.factorization p ≤ k + 1 + k by omega)
   have hd : (p.digits j).sum + (p - 1) * d ≤ j := by omega
@@ -414,7 +410,7 @@ public theorem exists_pointCount_iff {f t : ℕ} (hn : 0 < n) (hf : 0 < f) :
   · rintro ⟨⟨s, hs⟩, hvol, hl, hu⟩
     rw [pow_succ'] at hvol hl hu
     let j := 2 ^ n - s
-    rw [show 2 * 2 ^ n - f = 2 * j by omega, digit_shift (by decide : 1 < 2)]
+    rw [show 2 * 2 ^ n - f = j * 2 ^ 1 by omega, Nat.sum_digits_mul_pow (by decide : 0 < 2)]
       at hl
     have hd : (Nat.digits 2 j).sum + (2 - 1) * (j - t) ≤ j := by omega
     obtain ⟨P, hP, hpt, hc⟩ := exists_cover Bool (by decide : 1 < 2) Fintype.card_bool

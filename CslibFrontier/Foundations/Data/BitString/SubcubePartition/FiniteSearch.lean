@@ -24,7 +24,7 @@ In dimension `n`, a family of `n + k` cells can be listed as a ternary matrix wi
 
 * `Cslib.BitString.SubcubePartition.card_degreeCandidates_le` bounds the whole search
   space, including the families that fail the partition or nonsingularity checks.
-* `Cslib.BitString.SubcubePartition.encard_nonsingular_le` bounds the number of
+* `Cslib.BitString.SubcubePartition.encard_nonsingular_le`: bounds the number of
   nonsingular partitions of deficiency `k`, with coordinates named by `Fin n`.
 -/
 

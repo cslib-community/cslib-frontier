@@ -155,10 +155,33 @@ private theorem double_block [Fintype ι] [DecidableEq ι] [Nonempty ι] [Fintyp
 /-- Forbid one prefix at each of the lengths determined by the marker positions
 `r * i + 1` in each of two disjoint blocks. Completing by singletons gives exactly
 `2 * r` nonsingleton cells, with any number `s` of extra bits. -/
-public theorem exists_minimalCover_two_blocks (r s : ℕ) (hr : 2 ≤ r) :
+public theorem exists_minimalCover_two_blocks (r s : ℕ) :
     ∃ P : Finset (PartialAssignment (Fin (2 * r ^ 2 + s))), IsMinimalCover P ∧
       pointCount P = (2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s ∧
       P.card = pointCount P + 2 * r := by
+  rcases eq_or_ne r 0 with rfl | hr0
+  · obtain ⟨P, hp, hc, hpt, _⟩ :=
+      exists_of_disjoint (ι := Fin (2 * 0 ^ 2 + s)) (I := Empty) Empty.elim (fun i => i.elim)
+    have hpc := hpt (fun i => i.elim)
+    exact ⟨P, hp.isMinimalCover, by simpa [hpc] using hc, by simpa using hpc⟩
+  rcases eq_or_ne r 1 with rfl | hr1
+  · let i₀ : Fin (2 * 1 ^ 2 + s) := ⟨0, by omega⟩
+    let f : Bool → PartialAssignment (Fin (2 * 1 ^ 2 + s)) :=
+      fun b => Function.update empty i₀ (some b)
+    obtain ⟨P, hp, hc, hpt, _⟩ := exists_of_disjoint f fun a b x ha hb =>
+      (ha i₀ a (by simp [f])).symm.trans (hb i₀ b (by simp [f]))
+    have hfree (b : Bool) : (f b).free = univ.erase i₀ := by
+      ext i
+      by_cases hi : i = i₀ <;> simp [f, hi]
+    have hpow : 2 ^ (2 * 1 ^ 2 + s) = 2 * 2 ^ (2 * 1 ^ 2 + s - 1) := by
+      rw [← pow_succ', Nat.sub_add_cancel (by omega)]
+    have hpc := hpt fun b => ⟨⟨1, by omega⟩, by simp [hfree, i₀]⟩
+    simp only [hfree, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin,
+      Fintype.card_bool, sum_const, Nat.nsmul_eq_mul] at hc hpc
+    refine ⟨P, hp.isMinimalCover, ?_, by omega⟩
+    simp
+    omega
+  have hr : 2 ≤ r := by omega
   let k (i : Fin r) : Fin (r ^ 2) := ⟨r * i.val + 1, by
     have h := Nat.mul_le_mul_left r (show i.val + 1 ≤ r from i.isLt)
     rw [Nat.mul_succ] at h

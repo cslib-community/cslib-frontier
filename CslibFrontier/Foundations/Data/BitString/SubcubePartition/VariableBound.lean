@@ -121,11 +121,13 @@ theorem IsPartition.variable_bound (h : IsPartition P) (hs : Nonsingular P) :
   obtain ⟨hl, hr⟩ := h.matching_bounds hs hm
   omega
 
+omit [Nonempty ι] in
 /-- In equality above dimension three there is an everywhere fixed coordinate, with
 every other variable confined to just one of its two branches. -/
 theorem IsPartition.selector_of_equality (h : IsPartition P) (hs : Nonsingular P)
     (hn : 3 < Fintype.card ι) (he : 5 * Fintype.card ι + 5 = 4 * P.card) :
     ∃ i, (∀ ρ ∈ P, ρ i ≠ none) ∧ ∀ j ≠ i, ∃ b, ∀ ρ ∈ P, ρ j ≠ none → ρ i = some b := by
+  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   rw [← Nat.card_eq_fintype_card] at hn he
   obtain ⟨M, hm⟩ := Cslib.ForMathlib.SimpleGraph.exists_isMaximumMatching (crossingGraph P)
   obtain ⟨S, hl, heq, ho⟩ := exists_deletion h hs hm
