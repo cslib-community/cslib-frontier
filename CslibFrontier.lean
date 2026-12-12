@@ -10944,6 +10944,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceFlatMap
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound
 public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ToeplitzMinor
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.ExactOne
 public import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
@@ -12528,6 +12529,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.Nisan
 public import CslibFrontier.Computability.Catalytic.MixedRadixSperner
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.HankelCut
 public import CslibFrontier.Foundations.Combinatorics.CompositionMoment
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Assembly.Reorient
