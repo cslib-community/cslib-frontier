@@ -2,20 +2,62 @@
 
 ## Three main theorems
 
-### 1. Constant-size lifting to real communication
+### 1. Lifting deterministic communication lower bounds to real communication
 
-Let $R$ be any search relation on $m$ bits with a finite answer set. Allow every
-answer off the promise. Alice holds $a_i\in[256]$ and Bob holds arbitrary tables
-$Y_i\in\{0,1\}^{256}$. Suppose a protocol always finds a valid answer for
-$z_i=Y_i[a_i]$ using at most $r$ adaptive comparisons of private real values.
-Then **over every field** there are multilinear polynomials $p_j$, one per answer,
-such that for every Boolean $z$,
+**Any deterministic communication lower bound for a search problem lifted with
+8-entry balanced Index transfers, up to a constant factor, to real communication
+with 16-entry balanced Index.** The outer relation stays the same. The transfer
+uses the full deterministic lower bound, even when no polynomial degree argument
+is known for it.
+
+**General theorem in the manuscript.** For every promise search relation
+$R\subseteq\{0,1\}^m\times\mathcal A$ with finitely many answers,
 
 $$
-\deg p_j\le 3072r,\qquad \sum_j p_j(z)=1,\qquad
-p_j(z)=0\quad\text{if }j\text{ is invalid at }z.
+\boxed{D_{\mathbb R}\bigl(R\circ\mathrm{BInd}_{16}^{m}\bigr)
+\ \ge\ \Omega\!\left(D^{\mathrm{cc}}\bigl(R\circ\mathrm{BInd}_{8}^{m}\bigr)\right).}
 $$
 
+Here $\mathrm{BInd}_q(a,Y)=Y_a$ for $a\in[q]$ and $Y\in\{0,1\}^q$ of weight $q/2$.
+Alice holds the $m$ addresses, Bob the $m$ tables. They must output a valid answer
+for the string of lookup bits. $D^{\mathrm{cc}}$ counts deterministic bits and
+$D_{\mathbb R}$ counts adaptive comparisons of arbitrary private real values.
+The implied constant is independent of $m$ and $R$.
+
+**Protocol simulation proved in Lean.** Write $\mathrm{Ind}_q$ for Index with
+unrestricted tables. For every unsatisfiable CNF $F$ on $m$ variables, let
+$\mathrm{Search}(F)$ ask for a falsified clause. For $R=\mathrm{Search}(F)$,
+and more generally whenever each answer is valid on a subcube or nowhere,
+
+$$
+D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
+\ \ge\ \frac{1}{775}\,D^{\mathrm{cc}}\bigl(R\circ\mathrm{Ind}_{16}^{m}\bigr).
+$$
+
+The proof runs in the reverse direction. A protocol using $r$ real comparisons
+on the larger tables yields a deterministic protocol using at most $775r$ bits
+on the smaller tables, independently of clause width. For arbitrary promise
+relations the Lean simulation gives
+
+$$
+D^{\mathrm{cc}}\bigl(R\circ\mathrm{Ind}_{16}^{m}\bigr)
+\ \le\ 768\,D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
++\lceil\log_2(4m+1)\rceil.
+$$
+
+The general balanced-table simulation above remains outside the formalization.
+
+**All-field degree bound proved in Lean.** For every such promise relation and
+every field $\mathbb F$, repetition removes the additive term in the degree bound,
+
+$$
+D_{\mathbb R}\bigl(R\circ\mathrm{Ind}_{256}^{m}\bigr)
+\ \ge\ \frac{d_{\mathbb F}(R)}{3072}.
+$$
+
+Here $d_{\mathbb F}(R)$ is the minimum of $\max_j\deg p_j$ over multilinear
+polynomials satisfying $\sum_j p_j(z)=1$ and $p_j(z)=0$ whenever $j$ is invalid
+at $z$. All answers are allowed off the promise.
 For clause search this bounds Boolean-cube Nullstellensatz degree.
 [The linear dependence on degree is sharp](#constant-size-lifting-to-real-communication).
 
@@ -46,7 +88,7 @@ Cutting Planes refutation with arbitrary integer coefficients, and every real
 protocol finding a false clause with Alice holding the addresses and Bob the tables.
 [Stabbing Planes depth and real search cost are optimal at $\Theta(N/\log N)$](#optimal-proof-depth-with-short-resolution-refutations).
 
-Lean proves the lifting theorem, the lower bounds, the small circuits and the short
+Lean proves the indicated simulation and degree bounds, the small circuits and the short
 Resolution refutations. The matching upper bounds below are mathematical arguments
 outside this formalization. Optimality for exponential size bounds is up to constants
 in the exponent.
@@ -139,12 +181,6 @@ It runs many independent copies of the protocol and tensors their
 [degree witnesses](../../Communication/Lifting/DegreePower.lean). The degree gap
 grows linearly in the number of copies while the extra communication grows only
 logarithmically.
-
-**Beyond the Lean results.** The working manuscript also treats the protocol
-simulation for arbitrary promise relations with balanced tables, where exactly
-half the entries are one. Writing $R_q^{\mathrm{bal}}$ for that lift, it states
-$D(R_8^{\mathrm{bal}})\le O(D_{\mathbb R}(R_{16}^{\mathrm{bal}}))$.
-That general constant-overhead simulation remains outside the formalization.
 
 ## Optimal monotone formula size
 
