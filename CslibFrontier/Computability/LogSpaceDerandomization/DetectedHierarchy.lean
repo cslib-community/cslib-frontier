@@ -126,7 +126,7 @@ theorem hierarchyCorrection_eq (l : ℕ) : hierarchyCorrection P e X Y S l =
 
 /-- The projection `hierarchyProj` at stage `l` is `P.proj` precomposed on the rows with
 `e l`. -/
-theorem hierarchyProj_eq (l : ℕ) : hierarchyProj P e X Y S l =
+@[simp] theorem hierarchyProj_eq (l : ℕ) : hierarchyProj P e X Y S l =
     (P.proj (X l) (Y l) (q⁻¹ ^ l) (hierarchy P e X Y S l)).submatrix (e l) id := by rfl
 
 /-- A hierarchy projection reads the parent coordinate and applies its actual copy weight. -/
@@ -144,11 +144,11 @@ theorem hierarchyProj_mulVec (l : ℕ) (v : V l → ℝ) (a : V (l + 1)) :
 
 omit [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)] in
 /-- At stage `0`, the all-primary copy of a base vertex `x` is `x` itself. -/
-theorem primaryCopy_zero (x : V 0) : primaryCopy P e x 0 = x := by rfl
+@[simp] theorem primaryCopy_zero (x : V 0) : primaryCopy P e x 0 = x := by rfl
 
 omit [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)] in
 /-- At stage `l + 1`, the all-primary copy of `x` is copy `0` of `primaryCopy P e x l`. -/
-theorem primaryCopy_succ (x : V 0) (l : ℕ) :
+@[simp] theorem primaryCopy_succ (x : V 0) (l : ℕ) :
     primaryCopy P e x (l + 1) = (e l).symm (toLex (primaryCopy P e x l, 0)) := by rfl
 
 variable {P e X Y S}

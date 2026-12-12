@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLeaves
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryContractionMachine
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -400,7 +399,7 @@ theorem exists_entryAnalysis
         activeBounds_onSchedule_rootCall hg hm2 hq₀ rfl (hsA m (by omega))
       obtain ⟨N, H, he, hN, hH⟩ := FastContraction.exists_eval_onSchedule entry hB hroot rfl
         (by omega)
-      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hq₀ hN,
+      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hq₀ (by decide) hN,
         hH.trans ((Nat.log_lt_self 2 (by omega)).le.trans (Nat.le_succ _))⟩
     · obtain ⟨N, H, he, hH⟩ := FastContraction.exists_eval_reachInv (ev := entry) (mk := nativeMk)
         (x₀ := x₀) rfl

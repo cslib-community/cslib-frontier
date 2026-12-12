@@ -14,8 +14,6 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.FinRange
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -30,7 +28,7 @@ Algorithms*][FiatKarpLubyMcGeochSleatorYoung1991] (`arXiv:cs/0205038v1`, numberi
 `marking.tex`):
 
 1. **Section 5, Theorem 4 and Corollary 5 (`H_k` lower bound against an oblivious adversary):**
-   Over any page universe containing a `(k + 1)`-element subset `S` (`0 < k`), no randomized online
+   Over any page universe containing at least `k + 1` pages (`k + 1 ≤ S.card`), no randomized online
    paging algorithm — whether formulated as a behavioural strategy (`Online.BehavioralStrategy`,
    covering `markingStrategy`) or as a discrete mixture of deterministic strategies
    (`Online.RandStrategy`) — is `(c, b)`-competitive for any `c < H_k` and finite additive constant
@@ -57,8 +55,8 @@ Algorithms*][FiatKarpLubyMcGeochSleatorYoung1991] (`arXiv:cs/0205038v1`, numberi
 ## Main definitions
 
 * `Cslib.DataStructure.Paging.ObliviousPagingCost`: prefix-additive expected-cost interface on a
-  `(k + 1)`-page subset (`0 ≤ Δcost` and `1 ≤ ∑_{x ∈ S} Δcost(σ, x)`), satisfied by both
-  `BehavioralStrategy` and `RandStrategy`.
+  page subset `S` (`0 ≤ Δcost` and `1 ≤ ∑_{x ∈ S} Δcost(σ, x)`), satisfied whenever `k + 1 ≤ S.card`
+  by both `BehavioralStrategy` and `RandStrategy`.
 
 ## Main results
 
@@ -95,10 +93,10 @@ variable {α : Type} [DecidableEq α]
 
 /-! ### Oblivious nemesis sequence construction (FKLMSY Section 5) -/
 
-/-- Abstract oblivious expected-cost functional over a `(k + 1)`-page set `S`: starting at zero on
-`[]`, appending a single request `x` incurs nonnegative expected step cost
-`cost (σ ++ [x]) - cost σ`, and because any valid capacity-`k` cache misses at least one page of
-`S`, the sum of expected step costs over `S` is at least `1` after every prefix `σ`. -/
+/-- Abstract oblivious expected-cost functional over a page set `S`: starting at zero on `[]`,
+appending a single request `x` incurs nonnegative expected step cost `cost (σ ++ [x]) - cost σ`,
+and whenever `k + 1 ≤ S.card` any valid capacity-`k` cache misses at least one page of `S`, so the
+sum of expected step costs over `S` is at least `1` after every prefix `σ`. -/
 structure ObliviousPagingCost (S : Finset α) (cost : List α → ℝ) : Prop where
   /-- Empty request sequence incurs zero expected cost. -/
   cost_nil : cost [] = 0
@@ -106,16 +104,6 @@ structure ObliviousPagingCost (S : Finset α) (cost : List α → ℝ) : Prop wh
   step_nonneg : ∀ σ x, 0 ≤ cost (σ ++ [x]) - cost σ
   /-- Across `S`, expected miss probabilities sum to at least `1` after every prefix `σ`. -/
   one_le_sum_step : ∀ σ, (1 : ℝ) ≤ ∑ x ∈ S, (cost (σ ++ [x]) - cost σ)
-
-omit [DecidableEq α] in
-private theorem exists_elem_ge_avg {M : Finset α} (hM : M.Nonempty) (f : α → ℝ) :
-    ∃ x ∈ M, (∑ y ∈ M, f y) / (M.card : ℝ) ≤ f x := by
-  have hpos : (0 : ℝ) < M.card := Nat.cast_pos.mpr hM.card_pos
-  by_contra! hlt
-  have hsum : ∑ y ∈ M, f y < ∑ _y ∈ M, (∑ z ∈ M, f z) / (M.card : ℝ) :=
-    Finset.sum_lt_sum_of_nonempty hM fun y hy => hlt y hy
-  rw [Finset.sum_const, nsmul_eq_mul, mul_div_cancel₀ _ hpos.ne'] at hsum
-  exact lt_irrefl _ hsum
 
 private theorem sum_ite_notMem_ennreal (S T : Finset α) :
     (∑ x ∈ S, if x ∈ T then (0 : ℝ≥0∞) else 1) = ((S \ T).card : ℝ≥0∞) := by
@@ -162,10 +150,9 @@ private theorem subphase_loop {S M : Finset α} {cost : List α → ℝ}
           rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hMS]
         have hU_sum : 1 - ε ≤ ∑ x ∈ S \ M, (cost ((σ ++ mid) ++ [x]) - cost (σ ++ mid)) := by
           linarith
-        obtain ⟨j, hj, hj_ge⟩ := exists_elem_ge_avg hU_ne
-          (fun x => cost ((σ ++ mid) ++ [x]) - cost (σ ++ mid))
-        have hj_bound : (1 - ε) / u ≤ cost ((σ ++ mid) ++ [j]) - cost (σ ++ mid) :=
-          (div_le_div_of_nonneg_right hU_sum hu_pos.le).trans hj_ge
+        obtain ⟨j, hj, hj_bound⟩ := Finset.exists_le_of_card_mul_le_sum hU_ne
+          (f := fun x => cost ((σ ++ mid) ++ [x]) - cost (σ ++ mid))
+          (c := (1 - ε) / u) (by rwa [mul_div_cancel₀ _ hu_pos.ne'])
         have heps_u : u⁻¹ ≤ ε + (1 - ε) / u := by
           rw [inv_eq_one_div, ← sub_nonneg]
           have hcalc : ε + (1 - ε) / u - 1 / u = (u - 1) * ε / u := by field_simp; ring
@@ -176,11 +163,10 @@ private theorem subphase_loop {S M : Finset α} {cost : List α → ℝ}
         rw [heq]
         linarith
       · push Not at hP
-        obtain ⟨i, hi, hi_ge⟩ := exists_elem_ge_avg hM_ne
-          (fun x => cost ((σ ++ mid) ++ [x]) - cost (σ ++ mid))
         have hM_pos : (0 : ℝ) < M.card := Nat.cast_pos.mpr hM_ne.card_pos
-        have hi_step : ε / (M.card : ℝ) ≤ cost ((σ ++ mid) ++ [i]) - cost (σ ++ mid) :=
-          (div_le_div_of_nonneg_right hP.le hM_pos.le).trans hi_ge
+        obtain ⟨i, hi, hi_step⟩ := Finset.exists_le_of_card_mul_le_sum hM_ne
+          (f := fun x => cost ((σ ++ mid) ++ [x]) - cost (σ ++ mid))
+          (c := ε / (M.card : ℝ)) (by rw [mul_div_cancel₀ _ hM_pos.ne']; exact hP.le)
         have hmid' : ∀ x ∈ mid ++ [i], x ∈ M := by
           intro x hx
           rcases List.mem_append.mp hx with hx | hx
@@ -196,70 +182,72 @@ private theorem subphase_loop {S M : Finset α} {cost : List α → ℝ}
           linarith
 
 /-- **Subphase lemma** ([FiatKarpLubyMcGeochSleatorYoung1991], Section 5): for any prefix `σ` and
-nonempty marked subset `M ⊂ S` (`M ⊆ S`, `(S \ M).Nonempty`), there is a finite sequence of marked
-requests `mid` followed by an unmarked request `j ∈ S \ M` increasing expected cost by at least
-`1 / |S \ M|`. -/
+marked set `M` leaving at least one page of `S` unmarked (`(S \ M).Nonempty`), there is a finite
+sequence of marked requests `mid` followed by an unmarked request `j ∈ S \ M` increasing expected
+cost by at least `1 / |S \ M|`. -/
 theorem exists_subphase {S M : Finset α} {cost : List α → ℝ}
-    (hcost : ObliviousPagingCost S cost) (hMS : M ⊆ S) (hM_ne : M.Nonempty)
-    (hU_ne : (S \ M).Nonempty) (σ : List α) :
+    (hcost : ObliviousPagingCost S cost) (hU_ne : (S \ M).Nonempty) (σ : List α) :
     ∃ mid : List α, ∃ j ∈ S \ M,
       (∀ x ∈ mid, x ∈ M) ∧
       (((S \ M).card : ℝ)⁻¹ ≤ cost (σ ++ (mid ++ [j])) - cost σ) := by
-  by_cases hP0 : ∑ x ∈ M, (cost (σ ++ [x]) - cost σ) ≤ 0
+  set M' := S ∩ M
+  have hM'S : M' ⊆ S := Finset.inter_subset_left
+  have hdiff : S \ M' = S \ M := Finset.sdiff_inter_self_left S M
+  by_cases hP0 : ∑ x ∈ M', (cost (σ ++ [x]) - cost σ) ≤ 0
   · have htot := hcost.one_le_sum_step σ
     have hsplit : ∑ x ∈ S, (cost (σ ++ [x]) - cost σ) =
-        ∑ x ∈ M, (cost (σ ++ [x]) - cost σ) + ∑ x ∈ S \ M, (cost (σ ++ [x]) - cost σ) := by
-      rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hMS]
+        ∑ x ∈ M', (cost (σ ++ [x]) - cost σ) + ∑ x ∈ S \ M', (cost (σ ++ [x]) - cost σ) := by
+      rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hM'S]
+    rw [hdiff] at hsplit
     have hU_sum : (1 : ℝ) ≤ ∑ x ∈ S \ M, (cost (σ ++ [x]) - cost σ) := by linarith
-    obtain ⟨j, hj, hj_ge⟩ := exists_elem_ge_avg hU_ne (fun x => cost (σ ++ [x]) - cost σ)
     have hu_pos : (0 : ℝ) < (S \ M).card := Nat.cast_pos.mpr hU_ne.card_pos
-    refine ⟨[], j, hj, fun _ h => False.elim (List.not_mem_nil h), ?_⟩
-    simp only [List.nil_append]
-    have hdiv :
-        ((S \ M).card : ℝ)⁻¹ ≤ (∑ x ∈ S \ M, (cost (σ ++ [x]) - cost σ)) / (S \ M).card := by
-      rw [inv_eq_one_div]
-      exact div_le_div_of_nonneg_right hU_sum hu_pos.le
-    exact hdiv.trans hj_ge
+    obtain ⟨j, hj, hj_ge⟩ := Finset.exists_le_of_card_mul_le_sum hU_ne
+      (f := fun x => cost (σ ++ [x]) - cost σ) (c := ((S \ M).card : ℝ)⁻¹)
+      (by rwa [mul_inv_cancel₀ hu_pos.ne'])
+    exact ⟨[], j, hj, fun _ h => False.elim (List.not_mem_nil h), by simpa only [List.nil_append]⟩
   · push Not at hP0
-    obtain ⟨i₀, hi₀, hε⟩ := Finset.exists_pos_of_sum_pos (s := M)
-      (f := fun x => cost (σ ++ [x]) - cost σ) (by linarith)
+    obtain ⟨i₀, hi₀, hε⟩ := Finset.exists_pos_of_sum_pos (s := M')
+      (f := fun x => cost (σ ++ [x]) - cost σ) hP0
+    have hM'_ne : M'.Nonempty := ⟨i₀, hi₀⟩
+    have hU'_ne : (S \ M').Nonempty := hdiff ▸ hU_ne
     set ε := cost (σ ++ [i₀]) - cost σ
-    have hM_pos : (0 : ℝ) < M.card := Nat.cast_pos.mpr hM_ne.card_pos
-    have hstep_pos : 0 < ε / (M.card : ℝ) := div_pos hε hM_pos
-    obtain ⟨fuel, hfuel⟩ := exists_nat_gt ((((S \ M).card : ℝ)⁻¹ - ε) / (ε / (M.card : ℝ)))
-    have hfuel' : (fuel : ℝ) * (ε / (M.card : ℝ)) > ((S \ M).card : ℝ)⁻¹ - ε :=
+    have hM_pos : (0 : ℝ) < M'.card := Nat.cast_pos.mpr hM'_ne.card_pos
+    have hstep_pos : 0 < ε / (M'.card : ℝ) := div_pos hε hM_pos
+    obtain ⟨fuel, hfuel⟩ := exists_nat_gt ((((S \ M').card : ℝ)⁻¹ - ε) / (ε / (M'.card : ℝ)))
+    have hfuel' : (fuel : ℝ) * (ε / (M'.card : ℝ)) > ((S \ M').card : ℝ)⁻¹ - ε :=
       (div_lt_iff₀ hstep_pos).mp hfuel
-    exact subphase_loop hcost hMS hM_ne hU_ne hε σ fuel [i₀]
+    obtain ⟨mid, j, hj, hmid, hgain⟩ := subphase_loop hcost hM'S hM'_ne hU'_ne hε σ fuel [i₀]
       (fun x hx => by rw [List.mem_singleton.mp hx]; exact hi₀) hfuel' le_rfl
+    rw [hdiff] at hj hgain
+    exact ⟨mid, j, hj, fun x hx => Finset.mem_of_mem_inter_right (hmid x hx), hgain⟩
 
 omit [DecidableEq α] in
 private theorem exists_growPhase {k : ℕ} {S : Finset α} {cost : List α → ℝ}
     (hcost : ObliviousPagingCost S cost) (hS : S.card = k + 1) :
     ∀ (rem : ℕ) (M : Finset α) (σ : List α),
-      M ⊆ S → M.Nonempty → M.card ≤ k → k - M.card = rem →
+      M ⊆ S → M.card ≤ k → k - M.card = rem →
       ∃ body : List α, ∃ M_end : Finset α,
         M ⊆ M_end ∧ M_end ⊆ S ∧ M_end.card = k ∧
         (∀ x ∈ body, x ∈ M_end) ∧
         ((harmonic (k + 1 - M.card) : ℝ) - 1 ≤ cost (σ ++ body) - cost σ)
-  | 0, M, σ, hMS, _, hMk, hrem => by
+  | 0, M, σ, hMS, hMk, hrem => by
     have hcard : M.card = k := by omega
     refine ⟨[], M, Finset.Subset.refl M, hMS, hcard, fun _ h => False.elim (List.not_mem_nil h), ?_⟩
     rw [show k + 1 - M.card = 1 by omega, List.append_nil, sub_self]
     simp only [harmonic_succ, harmonic_zero]
     norm_num
-  | rem + 1, M, σ, hMS, hM_ne, hMk, hrem => by
+  | rem + 1, M, σ, hMS, hMk, hrem => by
     classical
     have hM_lt : M.card < k := by omega
     have hU_card : (S \ M).card = k + 1 - M.card := by finset_card
     have hU_ne : (S \ M).Nonempty := Finset.card_pos.mp (by omega)
-    obtain ⟨mid, j, hj, hmid, hsub_cost⟩ := exists_subphase hcost hMS hM_ne hU_ne σ
+    obtain ⟨mid, j, hj, hmid, hsub_cost⟩ := exists_subphase hcost hU_ne σ
     obtain ⟨hjS, hjM⟩ := Finset.mem_sdiff.mp hj
     set M' := insert j M
     have hM'_sub : M' ⊆ S := Finset.insert_subset hjS hMS
-    have hM'_ne : M'.Nonempty := ⟨j, Finset.mem_insert_self j M⟩
     have hM'_card : M'.card = M.card + 1 := Finset.card_insert_of_notMem hjM
     obtain ⟨body', M_end, hM'_end, hMend_S, hMend_card, hbody', hgrow_cost⟩ :=
-      exists_growPhase hcost hS rem M' (σ ++ (mid ++ [j])) hM'_sub hM'_ne (by omega) (by omega)
+      exists_growPhase hcost hS rem M' (σ ++ (mid ++ [j])) hM'_sub (by omega) (by omega)
     refine ⟨(mid ++ [j]) ++ body', M_end, (Finset.subset_insert j M).trans hM'_end,
       hMend_S, hMend_card, ?_, ?_⟩
     · intro x hx
@@ -297,15 +285,14 @@ theorem exists_phase {k : ℕ} (hk : 0 < k) {S M_prev : Finset α} {cost : List 
       (problem α k).finalState M_prev offStates = M_next ∧
       (problem α k).scheduleCost M_prev phase offStates = 1 ∧
       (harmonic k : ℝ) ≤ cost (σ ++ phase) - cost σ := by
-  have hM_ne : M_prev.Nonempty := Finset.card_pos.mp (hM_card ▸ hk)
   have hU_card : (S \ M_prev).card = 1 := by finset_card
   have hU_ne : (S \ M_prev).Nonempty := Finset.card_pos.mp (by omega)
-  obtain ⟨pre, x_new, hx_new, hpre, hcost_pre⟩ := exists_subphase hcost hM_sub hM_ne hU_ne σ
+  obtain ⟨pre, x_new, hx_new, hpre, hcost_pre⟩ := exists_subphase hcost hU_ne σ
   rw [hU_card, Nat.cast_one, inv_one] at hcost_pre
   obtain ⟨hx_S, hx_notM⟩ := Finset.mem_sdiff.mp hx_new
   obtain ⟨body, M_next, hsing_sub, hMnext_S, hMnext_card, hbody, hcost_body⟩ :=
     exists_growPhase hcost hS (k - 1) {x_new} (σ ++ (pre ++ [x_new]))
-      (Finset.singleton_subset_iff.mpr hx_S) (Finset.singleton_nonempty x_new)
+      (Finset.singleton_subset_iff.mpr hx_S)
       (by simp only [Finset.card_singleton]; exact hk)
       (by simp only [Finset.card_singleton])
   simp only [Finset.card_singleton, Nat.add_sub_cancel] at hcost_body
@@ -511,10 +498,10 @@ private theorem one_le_sum_toReal_tsum {β : Type*} (π : PMF β) (S : Finset α
       _ = _ := by simp only [Finset.mul_sum]
   ennreal_to_real using hsum_enn
 
-/-- Every `BehavioralStrategy (problem α k)` satisfies `ObliviousPagingCost` on any `(k + 1)`-page
-subset `S` from any admissible initial cache `s₀`. -/
+/-- Every `BehavioralStrategy (problem α k)` satisfies `ObliviousPagingCost` on any subset `S`
+with `k + 1 ≤ S.card` from any admissible initial cache `s₀`. -/
 theorem obliviousPagingCost_behavioral {k : ℕ} (B : BehavioralStrategy (problem α k))
-    {s₀ S : Finset α} (hs₀ : ValidCache k s₀) (hS : S.card = k + 1) :
+    {s₀ S : Finset α} (hs₀ : ValidCache k s₀) (hS : k + 1 ≤ S.card) :
     ObliviousPagingCost S (fun σ => (B.expectedCost s₀ σ).toReal) where
   cost_nil := ENNReal.toReal_zero
   step_nonneg σ x := by
@@ -561,10 +548,10 @@ private theorem randStrategy_expectedCost_paging_le_length {k : ℕ}
   Cslib.Probability.PMF.tsum_mul_le_of_support μ fun _ _ =>
     Nat.cast_le.mpr (scheduleCost_le_length k s₀ rs _)
 
-/-- Every `RandStrategy (problem α k)` satisfies `ObliviousPagingCost` on any `(k + 1)`-page subset
-`S` from any admissible initial cache `s₀`. -/
+/-- Every `RandStrategy (problem α k)` satisfies `ObliviousPagingCost` on any subset `S` with
+`k + 1 ≤ S.card` from any admissible initial cache `s₀`. -/
 theorem obliviousPagingCost_rand {k : ℕ} (μ : RandStrategy (problem α k))
-    {s₀ S : Finset α} (hs₀ : ValidCache k s₀) (hS : S.card = k + 1) :
+    {s₀ S : Finset α} (hs₀ : ValidCache k s₀) (hS : k + 1 ≤ S.card) :
     ObliviousPagingCost S (fun σ => (μ.expectedCost s₀ σ).toReal) where
   cost_nil := by
     have hA0 : ∀ A : DetStrategy (problem α k), A.cost s₀ [] = 0 := fun _ => rfl
@@ -627,12 +614,15 @@ theorem obliviousPagingCost_rand {k : ℕ} (μ : RandStrategy (problem α k))
 
 /-! ### Main `H_k` lower-bound theorems (FKLMSY Theorem 4 & Corollary 5) -/
 
-private theorem not_competitive_of_oblivious_cost {k : ℕ} (hk : 0 < k) {s₀ S : Finset α}
+private theorem not_competitive_of_oblivious_cost {k : ℕ} {s₀ S : Finset α}
     {costE : List α → ℝ≥0∞} (hs₀ : ValidCache k s₀) (hS : S.card = k + 1)
     (hobl : ObliviousPagingCost S (fun σ => (costE σ).toReal))
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤)
     (hcomp : ∀ reqs offStates, (problem α k).ValidSchedule s₀ reqs offStates →
       costE reqs ≤ c * (problem α k).scheduleCost s₀ reqs offStates + b) : False := by
+  have hk : 0 < k := Nat.pos_of_ne_zero fun hk0 => by
+    subst hk0
+    simp only [harmonic_zero, Rat.cast_zero, ENNReal.ofReal_zero, not_lt_zero] at hc
   have hc_ne_top : c ≠ ⊤ := ne_top_of_lt hc
   have hc_lt : c.toReal < (harmonic k : ℝ) := by ennreal_to_real using hc
   obtain ⟨M₀, hM₀_sub, hM₀_card⟩ :=
@@ -659,20 +649,26 @@ private theorem not_competitive_of_oblivious_cost {k : ℕ} (hk : 0 < k) {s₀ S
     simp only [gap]; ring
   cast_nlinarith [ENNReal.toReal_nonneg (a := c)]
 
-/-- **Exact `m`-phase randomized lower-bound witness (`BehavioralStrategy`)**: from any full initial
-cache `s₀ ⊆ S` (`s₀.card = k`, `S.card = k + 1`, `0 < k`), there is a request sequence on which
-`B.expectedCost` is at least `m * H_k` while a valid offline schedule incurs exactly `m` faults. -/
+/-- **Exact `m`-phase randomized lower-bound witness (`BehavioralStrategy`)**: over any page
+universe containing at least `k + 1` pages (`k + 1 ≤ S.card`, `0 < k`), from any full initial cache
+`s₀` (`s₀.card = k`) there is a request sequence on which `B.expectedCost` is at least `m * H_k`
+while a valid offline schedule incurs exactly `m` faults. -/
 theorem exists_witness_behavioral_of_card_eq {k : ℕ} (hk : 0 < k)
     (B : BehavioralStrategy (problem α k)) {s₀ S : Finset α}
-    (hs₀_sub : s₀ ⊆ S) (hs₀_card : s₀.card = k) (hS : S.card = k + 1) (m : ℕ) :
+    (hs₀_card : s₀.card = k) (hS : k + 1 ≤ S.card) (m : ℕ) :
     ∃ reqs offStates,
       (problem α k).ValidSchedule s₀ reqs offStates ∧
       (problem α k).scheduleCost s₀ reqs offStates = m ∧
       (m : ℝ≥0∞) * ENNReal.ofReal (harmonic k) ≤ B.expectedCost s₀ reqs := by
   have hs₀ : ValidCache k s₀ := hs₀_card.le
-  have hobl := obliviousPagingCost_behavioral B hs₀ hS
+  obtain ⟨x, hx⟩ := Finset.card_pos.mp (show 0 < (S \ s₀).card by finset_card)
+  have hx_not : x ∉ s₀ := (Finset.mem_sdiff.mp hx).2
+  set S' := insert x s₀
+  have hS'_card : S'.card = k + 1 := by
+    rw [Finset.card_insert_of_notMem hx_not, hs₀_card]
+  have hobl := obliviousPagingCost_behavioral B hs₀ hS'_card.ge
   obtain ⟨reqs, offStates, hv, hcost, hgain⟩ :=
-    exists_phases hk hobl hS hs₀_sub hs₀_card m []
+    exists_phases hk hobl hS'_card (Finset.subset_insert x s₀) hs₀_card m []
   simp only [List.nil_append, hobl.cost_nil, sub_zero] at hgain
   refine ⟨reqs, offStates, hv, hcost, ?_⟩
   rw [← ENNReal.ofReal_natCast m, ← ENNReal.ofReal_mul (Nat.cast_nonneg m),
@@ -680,74 +676,76 @@ theorem exists_witness_behavioral_of_card_eq {k : ℕ} (hk : 0 < k)
   exact ENNReal.ofReal_le_ofReal hgain
 
 /-- **FKLMSY Theorem 4 & Corollary 5 (`BehavioralStrategy.IsCompetitiveFrom`)**
-[FiatKarpLubyMcGeochSleatorYoung1991]: over any universe containing a `(k + 1)`-element subset `S`
-(`0 < k`), no behavioural randomized paging strategy is `(c, b)`-competitive from any admissible
-initial cache `s₀` (including `∅`) for `c < H_k` and finite `b ≠ ⊤`. -/
-theorem not_isCompetitiveFrom_behavioral_of_lt {k : ℕ} (hk : 0 < k)
+[FiatKarpLubyMcGeochSleatorYoung1991]: over any universe containing at least `k + 1` pages
+(`k + 1 ≤ S.card`), no behavioural randomized paging strategy is `(c, b)`-competitive from any
+admissible initial cache `s₀` (including `∅`) for `c < H_k` and finite `b ≠ ⊤`. -/
+theorem not_isCompetitiveFrom_behavioral_of_lt {k : ℕ}
     (B : BehavioralStrategy (problem α k)) {s₀ S : Finset α}
-    (hs₀ : ValidCache k s₀) (hS : S.card = k + 1)
+    (hs₀ : ValidCache k s₀) (hS : k + 1 ≤ S.card)
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤) :
-    ¬ B.IsCompetitiveFrom s₀ c b :=
-  not_competitive_of_oblivious_cost hk hs₀ hS (obliviousPagingCost_behavioral B hs₀ hS) hc hb
+    ¬ B.IsCompetitiveFrom s₀ c b := by
+  obtain ⟨S', _, hS'⟩ := Finset.exists_subset_card_eq hS
+  exact not_competitive_of_oblivious_cost hs₀ hS'
+    (obliviousPagingCost_behavioral B hs₀ hS'.ge) hc hb
 
 /-- **FKLMSY Corollary 5 (`BehavioralStrategy.IsCompetitive`)**
-[FiatKarpLubyMcGeochSleatorYoung1991]: over `≥ k + 1` pages (`0 < k`), no behavioural randomized
-paging strategy is `(c, b)`-competitive for `c < H_k` and `b ≠ ⊤`. -/
-theorem not_isCompetitive_behavioral_of_lt {k : ℕ} (hk : 0 < k)
-    (B : BehavioralStrategy (problem α k)) {S : Finset α} (hS : S.card = k + 1)
+[FiatKarpLubyMcGeochSleatorYoung1991]: over `≥ k + 1` pages (`k + 1 ≤ S.card`), no behavioural
+randomized paging strategy is `(c, b)`-competitive for `c < H_k` and `b ≠ ⊤`. -/
+theorem not_isCompetitive_behavioral_of_lt {k : ℕ}
+    (B : BehavioralStrategy (problem α k)) {S : Finset α} (hS : k + 1 ≤ S.card)
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤) :
     ¬ B.IsCompetitive c b :=
-  fun h => not_isCompetitiveFrom_behavioral_of_lt hk B (validCache_empty k) hS hc hb
+  fun h => not_isCompetitiveFrom_behavioral_of_lt B (validCache_empty k) hS hc hb
     (h ∅ (validCache_empty k))
 
-/-- Over `≥ k + 1` pages (`0 < k`), no behavioural randomized paging strategy is
+/-- Over `≥ k + 1` pages (`k + 1 ≤ S.card`), no behavioural randomized paging strategy is
 `(c, b)`-competitive across arbitrary initial caches for `c < H_k` and `b ≠ ⊤`. -/
-theorem not_isCompetitiveAnyInit_behavioral_of_lt {k : ℕ} (hk : 0 < k)
-    (B : BehavioralStrategy (problem α k)) {S : Finset α} (hS : S.card = k + 1)
+theorem not_isCompetitiveAnyInit_behavioral_of_lt {k : ℕ}
+    (B : BehavioralStrategy (problem α k)) {S : Finset α} (hS : k + 1 ≤ S.card)
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤) :
     ¬ B.IsCompetitiveAnyInit c b :=
-  fun h => not_isCompetitive_behavioral_of_lt hk B hS hc hb h.toIsCompetitive
+  fun h => not_isCompetitive_behavioral_of_lt B hS hc hb h.toIsCompetitive
 
-/-- Canonical `BehavioralStrategy` lower bound on `Fin n` (`0 < k < n`): no behavioural strategy is
+/-- Canonical `BehavioralStrategy` lower bound on `Fin n` (`k < n`): no behavioural strategy is
 `(c, b)`-competitive from `∅` for `c < H_k` and `b ≠ ⊤`. -/
-theorem fin_not_isCompetitiveFrom_empty_behavioral_of_lt {k n : ℕ} (hk : 0 < k) (hkn : k < n)
+theorem fin_not_isCompetitiveFrom_empty_behavioral_of_lt {k n : ℕ} (hkn : k < n)
     (B : BehavioralStrategy (problem (Fin n) k))
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤) :
-    ¬ B.IsCompetitiveFrom ∅ c b := by
-  obtain ⟨S, _, hS⟩ := Finset.exists_subset_card_eq
-    (s := (Finset.univ : Finset (Fin n))) (by simp only [Finset.card_fin]; omega : k + 1 ≤ _)
-  exact not_isCompetitiveFrom_behavioral_of_lt hk B (validCache_empty k) hS hc hb
+    ¬ B.IsCompetitiveFrom ∅ c b :=
+  not_isCompetitiveFrom_behavioral_of_lt B (validCache_empty k)
+    (S := Finset.univ) ((Finset.card_fin n).symm ▸ Nat.succ_le_of_lt hkn) hc hb
 
 /-- **FKLMSY Theorem 4 & Corollary 5 (`RandStrategy.IsCompetitiveFrom`)**
-[FiatKarpLubyMcGeochSleatorYoung1991]: over any universe containing a `(k + 1)`-element subset `S`
-(`0 < k`), no discrete-mixture randomized paging strategy is `(c, b)`-competitive from any
+[FiatKarpLubyMcGeochSleatorYoung1991]: over any universe containing at least `k + 1` pages
+(`k + 1 ≤ S.card`), no discrete-mixture randomized paging strategy is `(c, b)`-competitive from any
 admissible initial cache `s₀` for `c < H_k` and `b ≠ ⊤`. -/
-theorem not_isCompetitiveFrom_rand_of_lt {k : ℕ} (hk : 0 < k)
+theorem not_isCompetitiveFrom_rand_of_lt {k : ℕ}
     (μ : RandStrategy (problem α k)) {s₀ S : Finset α}
-    (hs₀ : ValidCache k s₀) (hS : S.card = k + 1)
+    (hs₀ : ValidCache k s₀) (hS : k + 1 ≤ S.card)
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤) :
-    ¬ μ.IsCompetitiveFrom s₀ c b :=
-  not_competitive_of_oblivious_cost hk hs₀ hS (obliviousPagingCost_rand μ hs₀ hS) hc hb
+    ¬ μ.IsCompetitiveFrom s₀ c b := by
+  obtain ⟨S', _, hS'⟩ := Finset.exists_subset_card_eq hS
+  exact not_competitive_of_oblivious_cost hs₀ hS'
+    (obliviousPagingCost_rand μ hs₀ hS'.ge) hc hb
 
 /-- **FKLMSY Corollary 5 (`RandStrategy.IsCompetitive`)** [FiatKarpLubyMcGeochSleatorYoung1991]:
-over `≥ k + 1` pages (`0 < k`), no `RandStrategy` is `(c, b)`-competitive for `c < H_k` and
-`b ≠ ⊤`. -/
-theorem not_isCompetitive_rand_of_lt {k : ℕ} (hk : 0 < k)
-    (μ : RandStrategy (problem α k)) {S : Finset α} (hS : S.card = k + 1)
+over `≥ k + 1` pages (`k + 1 ≤ S.card`), no `RandStrategy` is `(c, b)`-competitive for `c < H_k`
+and `b ≠ ⊤`. -/
+theorem not_isCompetitive_rand_of_lt {k : ℕ}
+    (μ : RandStrategy (problem α k)) {S : Finset α} (hS : k + 1 ≤ S.card)
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤) :
     ¬ μ.IsCompetitive c b :=
-  fun h => not_isCompetitiveFrom_rand_of_lt hk μ (validCache_empty k) hS hc hb
+  fun h => not_isCompetitiveFrom_rand_of_lt μ (validCache_empty k) hS hc hb
     (h ∅ (validCache_empty k))
 
-/-- Canonical `RandStrategy` lower bound on `Fin n` (`0 < k < n`): no `RandStrategy` is
+/-- Canonical `RandStrategy` lower bound on `Fin n` (`k < n`): no `RandStrategy` is
 `(c, b)`-competitive from `∅` for `c < H_k` and `b ≠ ⊤`. -/
-theorem fin_not_isCompetitiveFrom_empty_rand_of_lt {k n : ℕ} (hk : 0 < k) (hkn : k < n)
+theorem fin_not_isCompetitiveFrom_empty_rand_of_lt {k n : ℕ} (hkn : k < n)
     (μ : RandStrategy (problem (Fin n) k))
     {c b : ℝ≥0∞} (hc : c < ENNReal.ofReal (harmonic k)) (hb : b ≠ ⊤) :
-    ¬ μ.IsCompetitiveFrom ∅ c b := by
-  obtain ⟨S, _, hS⟩ := Finset.exists_subset_card_eq
-    (s := (Finset.univ : Finset (Fin n))) (by simp only [Finset.card_fin]; omega : k + 1 ≤ _)
-  exact not_isCompetitiveFrom_rand_of_lt hk μ (validCache_empty k) hS hc hb
+    ¬ μ.IsCompetitiveFrom ∅ c b :=
+  not_isCompetitiveFrom_rand_of_lt μ (validCache_empty k)
+    (S := Finset.univ) ((Finset.card_fin n).symm ▸ Nat.succ_le_of_lt hkn) hc hb
 
 /-! ### FKLMSY Theorem 2: `markingStrategy` is `(H_k, 0)`-competitive on `≤ k + 1` pages -/
 
@@ -909,39 +907,40 @@ private theorem cleanCount_warmup_card_le {k : ℕ} (hk : 0 < k) {U : Finset α}
 ([FiatKarpLubyMcGeochSleatorYoung1991], Section 3, proof of Theorem 2): when the initial cache `s₀`
 and all requested pages lie in a set `U` of size at most `k + 1`, `cleanCount` never exceeds the
 fault cost of any valid offline schedule from `s₀` (factor `1` instead of `2`). -/
-theorem cleanCount_le_scheduleCost_of_subset {k : ℕ} (hk : 0 < k) {U s₀ : Finset α}
-    (hU : U.card ≤ k + 1) (hs₀ : ValidCache k s₀) (hs₀U : s₀ ⊆ U)
+theorem cleanCount_le_scheduleCost_of_subset {k : ℕ} {U s₀ : Finset α}
+    (hU : U.card ≤ k + 1) (hs₀U : s₀ ⊆ U)
     {reqs : List α} (hreqs : ∀ p ∈ reqs, p ∈ U) {offStates : List (Finset α)}
     (hv : (problem α k).ValidSchedule s₀ reqs offStates) :
-    cleanCount k (initTracker s₀) reqs ≤ (problem α k).scheduleCost s₀ reqs offStates :=
-  cleanCount_warmup_card_le hk hU hs₀ hs₀U (Finset.Subset.refl s₀) hreqs hv
+    cleanCount k (initTracker s₀) reqs ≤ (problem α k).scheduleCost s₀ reqs offStates := by
+  rcases reqs with _ | ⟨p, rs⟩
+  · exact Nat.zero_le _
+  · rcases offStates with _ | ⟨s', ss⟩
+    · exact nomatch hv
+    · have hk : 0 < k := lt_of_lt_of_le (Finset.card_pos.mpr ⟨p, hv.1.2.2.1⟩) hv.1.2.1
+      exact cleanCount_warmup_card_le hk hU hv.1.1 hs₀U (Finset.Subset.refl s₀) hreqs hv
 
 /-- Expected-cost bound of `markingStrategy` when `s₀` and `reqs` lie in `U` with `U.card ≤ k + 1`:
 `E[MARK] ≤ H_k · OPT`. -/
 theorem markingStrategy_expectedCost_le_of_subset {k : ℕ} (hk : 0 < k) {U s₀ : Finset α}
-    (hU : U.card ≤ k + 1) (hs₀ : ValidCache k s₀) (hs₀U : s₀ ⊆ U)
+    (hU : U.card ≤ k + 1) (hs₀U : s₀ ⊆ U)
     {reqs : List α} (hreqs : ∀ p ∈ reqs, p ∈ U) {offStates : List (Finset α)}
     (hv : (problem α k).ValidSchedule s₀ reqs offStates) :
     (markingStrategy k hk).expectedCost s₀ reqs ≤
       ENNReal.ofReal (harmonic k) * (problem α k).scheduleCost s₀ reqs offStates := by
-  rw [expectedCost_markingStrategy_eq hk hs₀]
-  have h1 := trackerExpectedCost_le_harmonic_mul_cleanCount hk hs₀ reqs
-  have h2 : (cleanCount k (initTracker s₀) reqs : ℚ) ≤
-      ((problem α k).scheduleCost s₀ reqs offStates : ℚ) := by
-    exact_mod_cast cleanCount_le_scheduleCost_of_subset hk hU hs₀ hs₀U hreqs hv
-  have hrat : trackerExpectedCost k (initTracker s₀) reqs ≤
-      harmonic k * ((problem α k).scheduleCost s₀ reqs offStates : ℚ) :=
-    h1.trans (mul_le_mul_of_nonneg_left h2 (harmonic_nonneg k))
-  have hreal : (trackerExpectedCost k (initTracker s₀) reqs : ℝ) ≤
-      (harmonic k : ℝ) * ((problem α k).scheduleCost s₀ reqs offStates : ℝ) := by
-    simpa only [Rat.cast_mul, Rat.cast_natCast] using (Rat.cast_le (K := ℝ)).mpr hrat
-  have hhk : (0 : ℝ) ≤ (harmonic k : ℝ) := by exact_mod_cast harmonic_nonneg k
-  calc ENNReal.ofReal (trackerExpectedCost k (initTracker s₀) reqs)
-      ≤ ENNReal.ofReal
-          ((harmonic k : ℝ) * ((problem α k).scheduleCost s₀ reqs offStates : ℝ)) :=
-        ENNReal.ofReal_le_ofReal hreal
-    _ = ENNReal.ofReal (harmonic k) * (problem α k).scheduleCost s₀ reqs offStates := by
-        rw [ENNReal.ofReal_mul hhk, ENNReal.ofReal_natCast]
+  rcases reqs with _ | ⟨p, rs⟩
+  · exact zero_le
+  · rcases offStates with _ | ⟨s', ss⟩
+    · exact nomatch hv
+    · rw [expectedCost_markingStrategy_eq hk hv.1.1]
+      have hrat : trackerExpectedCost k (initTracker s₀) (p :: rs) ≤
+          harmonic k * ((problem α k).scheduleCost s₀ (p :: rs) (s' :: ss) : ℚ) :=
+        (trackerExpectedCost_le_harmonic_mul_cleanCount hk hv.1.1 _).trans <|
+          mul_le_mul_of_nonneg_left
+            (by exact_mod_cast cleanCount_le_scheduleCost_of_subset hU hs₀U hreqs hv)
+            (harmonic_nonneg k)
+      rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by exact_mod_cast harmonic_nonneg k)]
+      exact ENNReal.ofReal_le_ofReal (by
+        simpa only [Rat.cast_mul, Rat.cast_natCast] using (Rat.cast_le (K := ℝ)).mpr hrat)
 
 /-- **FKLMSY Theorem 2 (`markingthm2`)** [FiatKarpLubyMcGeochSleatorYoung1991]: on any page
 universe of size at most `k + 1` (`0 < k`), `markingStrategy` is `(H_k, 0)`-competitive against an
@@ -949,10 +948,10 @@ oblivious adversary. -/
 theorem markingStrategy_isCompetitive_of_card_le [Fintype α] {k : ℕ} (hk : 0 < k)
     (hcard : Fintype.card α ≤ k + 1) :
     (markingStrategy (α := α) k hk).IsCompetitive (ENNReal.ofReal (harmonic k)) 0 := by
-  intro s₀ hs₀ reqs offStates hv
+  intro s₀ _ reqs offStates hv
   rw [add_zero]
   exact markingStrategy_expectedCost_le_of_subset hk (U := Finset.univ)
-    (by simpa only [Finset.card_univ] using hcard) hs₀ (Finset.subset_univ _)
+    (by simpa only [Finset.card_univ] using hcard) (Finset.subset_univ _)
     (fun _ _ => Finset.mem_univ _) hv
 
 /-- **Exact `H_k` randomized minimax value on `Fin (k + 1)`** (combining FKLMSY Theorem 2 and
@@ -965,7 +964,7 @@ theorem markingStrategy_tight_on_fin_succ {k : ℕ} (hk : 0 < k) :
         c < ENNReal.ofReal (harmonic k) → b ≠ ⊤ → ¬ B.IsCompetitiveFrom ∅ c b :=
   ⟨markingStrategy_isCompetitive_of_card_le hk (by simp),
     fun B {_ _} hc hb =>
-      fin_not_isCompetitiveFrom_empty_behavioral_of_lt hk (Nat.lt_succ_self k) B hc hb⟩
+      fin_not_isCompetitiveFrom_empty_behavioral_of_lt (Nat.lt_succ_self k) B hc hb⟩
 
 end Nemesis
 

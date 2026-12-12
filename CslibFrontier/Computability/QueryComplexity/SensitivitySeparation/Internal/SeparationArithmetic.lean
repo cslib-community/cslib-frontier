@@ -7,11 +7,11 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 import Mathlib.Analysis.SpecificLimits.Normed
-import Mathlib.Tactic.Convert
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -46,13 +46,10 @@ infinity with `d`. At depth nine this bound equals `128 / 121 > 1`, giving the s
 
 public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
-noncomputable section
 open Filter
 open scoped Topology
-
-namespace Internal
 
 /-- For `L ≠ 0` and `M ≠ 0`,
 `(M ^ 2 * k ^ d) / (2 * L * M ^ (d + 1)) ^ 2 = (k / M ^ 2) ^ d / (4 * L ^ 2)`. -/
@@ -131,8 +128,4 @@ theorem quantitative_ratio_tendsto :
   simpa only [Function.comp_def, inv_div] using tendsto_inv_nhdsGT_zero.comp
     (tendsto_nhdsWithin_iff.mpr ⟨hz, .of_forall fun d => Set.mem_Ioi.mpr (by positivity)⟩)
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal
