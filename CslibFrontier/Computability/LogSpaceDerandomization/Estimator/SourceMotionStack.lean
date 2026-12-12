@@ -5547,6 +5547,70 @@ private theorem terminalGraph_hasBelow (node : ℕ × TerminalState K) :
   · exact ⟨_, terminalGraph_complete_below p rounds N root resolve accept motion F input
       x records⟩
 
+/-- A root start whose port selects a recursive descriptor leaves only through the guarded
+entry. If it reaches the sink, its selected record passed the outer guard. -/
+private theorem terminalGraph_start_accept {x y : ℕ} {port : Fin K}
+    (recursive : ∀ f, resolve (root.withOrdinal port.val) x = some f →
+      (DescriptorTerminal.kindAt m f.descriptor).isSome = true)
+    (reaches : (terminalGraph p rounds N root resolve accept motion F input).Reach
+      (x, .select (.start port)) (y, .complete [])) :
+    ∃ (r : SourceRecord K) (z : ℕ), resolve (root.withOrdinal port.val) x = some r.terminal ∧
+      r.terminal.sourceEntry p rounds N root motion.left x = some (r.incoming, z) ∧
+      accept (x, atSource ⟨[r.terminal], ⟨0, 0⟩⟩ [r.incoming]) = true := by
+  rcases Relation.ReflTransGen.cases_head reaches with same | ⟨next, edge, _⟩
+  · cases same
+  have notExact : exactSelection p rounds N root resolve (.start port) x = none := by
+    cases chosen : resolve (root.withOrdinal port.val) x with
+    | none => simp [exactSelection, selected, State.selectionContext, State.records,
+        TerminalFrame.replay, chosen]
+    | some f =>
+      have exact : DescriptorTerminal.kindAt m f.descriptor ≠ none :=
+        Option.isSome_iff_ne_none.mp (recursive f chosen)
+      simp [exactSelection, selected, State.selectionContext, State.records,
+        TerminalFrame.replay, chosen, exact]
+  simp only [terminalGraph, terminalStep, notExact, Option.elim_none,
+    Option.map_eq_some_iff] at edge
+  obtain ⟨⟨target, state⟩, moved, _⟩ := edge
+  rcases state with _ | ⟨r, older⟩
+  · change step p rounds N root resolve accept motion.left (x, .start port) = _ at moved
+    simp only [step, bind, Option.bind_eq_some_iff] at moved
+    obtain ⟨_, _, _, _, ⟨_, _⟩, _, moved⟩ := moved
+    split at moved <;> cases moved
+  · obtain ⟨rfl, owner, replayed, chosen, entry, guard⟩ :=
+      (step_spec p rounds N root resolve accept motion).mp moved
+    have rootEq : owner = root := by
+      simpa [State.records, TerminalFrame.replay] using replayed.symm
+    subst owner
+    exact ⟨r, target, chosen, entry, guard⟩
+
+/-- **Counted contour starts passed the outer guard.** Suppose no root port selects an exact
+descriptor at the cursor of a start that the contour counts at its sink. Then that start
+is a root port whose selected record passed `accept` on entry. With the exposed source guard,
+`exposedSourceGuard_outer` reduces this to the exposure test of that record.
+
+Exact root selections are the only edges that skip the guard. With the retention bits
+`digitStreamKeep` they do not occur at a typed row whose task is not the first-stage bin
+task (`ForwardTerminal.digitStreamKeep_resolveKept_recursive`). -/
+theorem terminalGraph_marks_accept {b : Bool} {h y : ℕ} {s : ℕ × TerminalState K}
+    (recursive : ∀ (port : Fin K) f, resolve (root.withOrdinal port.val) s.1 = some f →
+      (DescriptorTerminal.kindAt m f.descriptor).isSome = true)
+    (counted : s ∈ (terminalGraph p rounds N root resolve accept motion F input).marks b h
+      (y, .complete [])) :
+    ∃ (port : Fin K) (r : SourceRecord K) (z : ℕ), s.2 = .select (.start port) ∧
+      resolve (root.withOrdinal port.val) s.1 = some r.terminal ∧
+      r.terminal.sourceEntry p rounds N root motion.left s.1 = some (r.incoming, z) ∧
+      accept (s.1, atSource ⟨[r.terminal], ⟨0, 0⟩⟩ [r.incoming]) = true := by
+  obtain ⟨marked, _, _, reaches⟩ := (terminalGraph_sound p rounds N root resolve accept motion
+    F input).mem_marks (terminalLegal_complete_nil p rounds N root F.dIn) trivial counted
+  rcases s with ⟨x, k | _ | _ | _⟩
+  · cases k with
+    | start port =>
+      obtain ⟨r, z, chosen, entry, guard⟩ := terminalGraph_start_accept p rounds N root resolve
+        accept motion F input (recursive port) reaches
+      exact ⟨port, r, z, rfl, chosen, entry, guard⟩
+    | entered => simp [terminalGraph, terminalControl, mark] at marked
+  all_goals simp [terminalGraph, terminalControl] at marked
+
 end Terminal
 
 end ActiveTrail

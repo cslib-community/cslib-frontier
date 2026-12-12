@@ -319,6 +319,76 @@ theorem descriptorCandidateRow_digitStreamKeep_tests
   exact (ClampedRowDigits.iterate_spec X concreteParams.K _ ηBits M inc
     HierarchyBase.K_pos hΔ hinc (groups M) le_rfl).1 j hj
 
+omit [Fact P.Prime] in
+/-- Only the first-stage bin task has lines of exact entries. -/
+private theorem bin_of_exact_mem_lineSet {n pad k : ℕ} {τ : RowTask P concreteParams}
+    (h : .exact k ∈ lineSet n pad τ) : τ.kind = .bin ∧ τ.stage = 0 := by
+  obtain ⟨_, l, κ, _⟩ := τ
+  cases κ <;> cases l <;> simp only [lineSet, mem_insert, mem_union, mem_image] at h <;>
+    first | exact ⟨rfl, rfl⟩ | (split_ifs at h <;> simp at h) | simp at h
+
+open Classical in
+/-- **Exact descriptors are never retained outside the first-stage bin task.** At a typed
+row call whose task is not the bin task of stage zero, every address that the retention
+bits of `digitStreamKeep` resolve names a recursive descriptor. An exact descriptor names
+a line of exact entries, which only that task has, so it has no endpoint and fails the
+representative test of every retention decision.
+
+Correction tasks (`RowKind.corr`, `RowKind.pilotCorr`) satisfy the hypothesis. The root
+of a terminal contour over such a row therefore never takes the exact-selection edge,
+which skips the outer exposure guard
+(`GuardedMotion.Stack.ActiveTrail.terminalGraph_marks_accept`). -/
+theorem digitStreamKeep_resolveKept_recursive
+    (Q : PortSystem (F.hierarchyBase concreteParams a) E N) (p : EstimatorParams)
+    (read : DescriptorRead concreteParams.m) (ζBits ηBits c margin modulus roof : ℕ)
+    (τ : RowTask P concreteParams) (M port : ℕ) (σ : Environment P 3)
+    (hcover : ∀ {k}, k < M → Q.CoversRowsAt k) (hτ : ¬ (τ.kind = .bin ∧ τ.stage = 0))
+    (x j o : ℕ) {f : TerminalFrame}
+    (h : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
+      (digitStreamKeep Q p read ζBits ηBits c margin
+        ⟨modulus, roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ x) j o = some f) :
+    (DescriptorTerminal.kindAt concreteParams.m f.descriptor).isSome = true := by
+  let z : ZMod P := x
+  have cursor : digitStreamKeep Q p read ζBits ηBits c margin
+      ⟨modulus, roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ x =
+      digitStreamKeep Q p read ζBits ηBits c margin
+        ⟨modulus, roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ z.val := by
+    unfold digitStreamKeep
+    rw [ZMod.natCast_zmod_val]
+  rw [cursor, digitStreamKeep_ofCall Q p read ζBits ηBits c margin modulus roof τ M port σ z
+    hcover] at h
+  let X := descriptorCandidateRow Q p τ M hcover σ z fun _ _ => false
+  let Y := ClampedRowDigits.candidateRow X concreteParams.K (c + 4 + margin) ηBits M
+    (read.incrementDigits F a p τ N M ζBits c margin σ z)
+  have same := ClampedRowDigits.candidateRow_eq X concreteParams.K (c + 4 + margin) ηBits M
+    (read.incrementDigits F a p τ N M ζBits c margin σ z)
+  obtain ⟨value, some⟩ := TerminalFrame.resolveKept_term concreteParams.m p.walk
+    concreteParams.K N M Y (j := j) (fun k _ => congrArg (fun Z => Z.terms k) same)
+    (fun k _ c _ => ClampedRowDigits.candidateRow_keep_isRep X concreteParams.K _ ηBits M _ k c)
+    o
+  change (Y.pos _ (j + 1) o).isSome = (TerminalFrame.resolveKept concreteParams.m p.walk
+    concreteParams.K N M Y.keep j o).isSome at some
+  change Y.pos _ (j + 1) o = (TerminalFrame.resolveKept concreteParams.m p.walk
+    concreteParams.K N M Y.keep j o).bind _ at value
+  rw [h, Option.isSome_some] at some
+  rw [h, Option.bind_some] at value
+  rw [value] at some
+  let d := dyadicSlack (groups M) (j - f.groupLag)
+  let D := Desc.ofNat concreteParams.m N d f.descriptor
+  have endpoint : (D.pos Q p τ M d σ z).isSome = true := by
+    rwa [congrArg (fun Z => Z.term (j - f.groupLag) f.descriptor) same] at some
+  rw [DescriptorTerminal.kindAt_eq concreteParams.m N d, Option.isSome_iff_ne_none]
+  intro exact
+  have exactKind : D.kind = .exact :=
+    (DescriptorTerminal.kindAt_eq_none_iff concreteParams.m N d f.descriptor).mp
+      ((DescriptorTerminal.kindAt_eq concreteParams.m N d f.descriptor).trans exact)
+  unfold Desc.pos at endpoint
+  split_ifs at endpoint with admissible
+  · have fits := admissible.1.kind_fits
+    rw [DescKind.Fits, exactKind] at fits
+    exact hτ (bin_of_exact_mem_lineSet fits.1)
+  · simp at endpoint
+
 end DigitStreamKeep
 
 section RetainedLookup
