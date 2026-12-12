@@ -24,13 +24,9 @@ full-word (`L = w`) regimes, and instantiates an end-to-end witness for array po
 
 * `Cslib.WordRAM.FourRussians.popcountFamily`: minimal `MixedOpFamily` containing
   `popcountBitOp` as a `FullWordFriendly` operation.
-* `Cslib.WordRAM.FourRussians.arrayPopcountCode`: uncapped `popcountFamily` program reading
-  `n = mem[0]` and summing `v.bitIndices.length` (`popcountBitOp w (mem[i])`) over `i = 1..n`.
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.two_pow_logWidth_rpow_le`: exponential-in-`logWidth` subpolynomial
-  bound helper.
 * `Cslib.WordRAM.FourRussians.elimFriendly_space_execBounded`,
   `Cslib.WordRAM.FourRussians.elimFriendly_fullWord_execBounded`,
   `Cslib.WordRAM.FourRussians.elimFriendly_fullWord_of_space_le_time`,
@@ -40,8 +36,9 @@ full-word (`L = w`) regimes, and instantiates an end-to-end witness for array po
 * `Cslib.WordRAM.FourRussians.popcountBitOp_fullWordFriendly`: `FullWordFriendly` witness for
   `popcountBitOp`.
 * `Cslib.WordRAM.FourRussians.arrayPopcount_standard`: live end-to-end standard Word-RAM witness
-  computing array popcount within `(n + 1) + O_δ((n + 1)^δ)` space (`ExecBounded`) and
-  `O_δ(n + 1)` instructions (`ExecBounded` and `Executes`).
+  computing array popcount in `n + 1 + C * (n + 1)^δ` space (`ExecBounded`) and `C * (n + 1)`
+  instructions (`ExecBounded` and `Executes`) for `Cw`- and `δ`-dependent constants under
+  `w ≤ logWidth Cw (n + 1)`, `wMin ≤ w`, `InputFits w input`, and `Fits w (n * w)`.
 -/
 
 public section
@@ -54,7 +51,7 @@ open scoped ENNReal
 /-! ## §1. Friendly `L = w` & Log-Space Corollaries -/
 
 /-- Bound `1 + 2 ^ ((min δ 1 / max Cw 1) * w)` by `3 * (max M 1) ^ δ` when `w ≤ logWidth Cw M`. -/
-theorem two_pow_logWidth_rpow_le {w Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
+private theorem two_pow_logWidth_rpow_le {w Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
     (hw : w ≤ logWidth Cw M) :
     (1 : ℝ) + (2 : ℝ) ^ ((min δ 1 / (max Cw 1 : ℕ)) * (w : ℝ)) ≤
       3 * (max M 1 : ℝ) ^ δ := by
@@ -121,8 +118,11 @@ private theorem friendly_rpow_pair {C cMax val₁ val₂ w Cw M : ℕ} {δ : ℝ
   simp only [Nat.mul_zero, pow_zero] at h0
   exact ⟨by cast_nlinarith [h0.1, hrpow], by cast_nlinarith [h0.2, hrpow]⟩
 
-/-- Friendly space-bounded corollary (`F.qCompat = 0`, `Lc = 0`, `Lf = L`): under
-`L ≤ logWidth C_w M`, extra words and build time are `≤ C' * (max M 1) ^ δ`. -/
+/-- Friendly space-bounded corollary setting compatible-operation bit cap `Lc = 0` and friendly
+bit cap `Lf = L` (with no restriction on `F.qCompat`): when `L ≤ logWidth Cw M`, extra space and
+build time are `≤ C * (max M 1) ^ δ`, and `capMixedCode 0 L c` lifts when `max (aMax * L) wMin ≤ w`
+and `Fits w (M + extra L)`. Here `1 ≤ Cw` is the non-vacuous regime (`Cw = 0` gives
+`logWidth 0 M = 0`, forcing `L = 0`). -/
 theorem elimFriendly_space_execBounded (F : MixedOpFamily) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (rAux aMax wMin K C : ℕ) (extra build : ℕ → ℕ)
@@ -176,7 +176,10 @@ private theorem elimMixed_widthOne_execBounded (F : MixedOpFamily)
   intro w Lc Lf M T x y d haw
   exact hrun (by simpa only [haOne, one_mul] using haw)
 
-/-- Full-word `L = w` specialization when every friendly operation satisfies `FullWordFriendly`. -/
+/-- Full-word (`Lc = 0`, `Lf = w`) specialization for any `MixedOpFamily` whose friendly
+operations satisfy `FullWordFriendly`: under `w ≤ logWidth Cw M`, extra space and build time are
+`≤ C * (max M 1) ^ δ`, and `capMixedCode 0 w c` lifts when `wMin ≤ w` and `Fits w (M + extra w)`
+(`1 ≤ Cw` is the non-vacuous regime since `Cw = 0` forces `w = 0`). -/
 theorem elimFriendly_fullWord_execBounded (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -235,8 +238,9 @@ private theorem fullWord_build_le_time {cMax C b val T : ℕ} {ε w : ℝ}
           ring
   exact_mod_cast h1'
 
-/-- Full-word `L = w` corollary when working space `M ≤ T`: space is `M + O_δ(M^δ)` and total
-time is `≤ C' * (T + 1)`. -/
+/-- Full-word (`Lc = 0`, `Lf = w`) corollary when working space `M ≤ T`: under `w ≤ logWidth Cw M`,
+`wMin ≤ w`, `M ≤ T`, and `Fits w (M + extra w)`, extra space is `≤ C * (max M 1) ^ δ` and total
+time is `≤ C * (T + 1)` (`1 ≤ Cw` is the non-vacuous regime since `Cw = 0` forces `w = 0`). -/
 theorem elimFriendly_fullWord_of_space_le_time (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -277,7 +281,9 @@ theorem elimFriendly_fullWord_of_space_le_time (F : MixedOpFamily)
     hrun (max_le le_rfl hw_min) hfit hd hdr h0 hL hM hw hlt hge hex
   exact ⟨y', hy'.mono (by nlinarith), hyr, hym⟩
 
-/-- Full-word `L = w` corollary when `w ≤ logWidth C_t T`: total time is `≤ C' * (T + 1)`. -/
+/-- Full-word (`Lc = 0`, `Lf = w`) corollary under `w ≤ logWidth Cw M` for extra space
+(`≤ C * (max M 1) ^ δ`) and `w ≤ logWidth Ct T`, `wMin ≤ w`, `Fits w (M + extra w)` for total time
+`≤ C * (T + 1)` (`1 ≤ Cw` and `1 ≤ Ct` form the non-vacuous regime). -/
 theorem elimFriendly_fullWord_of_logTime (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw Ct : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -322,7 +328,10 @@ theorem elimFriendly_fullWord_of_logTime (F : MixedOpFamily)
       hrun (max_le le_rfl hw_min) hfit hd hdr h0 hL hM hw hlt hge hex
     exact ⟨y', hy'.mono (by nlinarith), hyr, hym⟩
 
-/-- Randomized full-word `L = w` corollary via `elimMixed_execCodeDist`, guarded by `opOk`. -/
+/-- Randomized full-word (`Lc = 0`, `Lf = w`) corollary via `elimMixed_execCodeDist_of_lowering`
+when every friendly operation satisfies `FullWordFriendly`, guarding `opOk` operations and requiring
+`w ≤ logWidth Cw M` for the `extra`/`build` bounds and `wMin ≤ w`, `Fits w (M + extra w)` for
+execution (`1 ≤ Cw` is the non-vacuous regime since `Cw = 0` forces `w = 0`). -/
 theorem elimFriendly_fullWord_execCodeDist (F : MixedOpFamily)
     (h1 : ∀ j, FullWordFriendly (F.friendly j)) {r : ℕ}
     (c : Code (F.toBasis .standard none none) r) (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
@@ -362,15 +371,16 @@ theorem elimFriendly_fullWord_execCodeDist (F : MixedOpFamily)
 
 /-! ## §2. End-to-End Witness (`popcountBitOp` & `arrayPopcount_standard`) -/
 
+private theorem shiftRight_lt_two_pow_of_lt {x k₁ k₂ : ℕ} (hx : x < 2 ^ (k₁ + k₂)) :
+    x >>> k₁ < 2 ^ k₂ := by
+  rw [Nat.shiftRight_eq_div_pow, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos k₁)]
+  rwa [mul_comm, ← pow_add]
+
 private theorem popcountBitOp_split (k₁ k₂ x : ℕ) (hx : x < 2 ^ (k₁ + k₂)) :
     popcountBitOp (k₁ + k₂) ⟨x, hx⟩ =
       popcountBitOp k₁ ⟨x % 2 ^ k₁, Nat.mod_lt _ (Nat.two_pow_pos k₁)⟩ +
-        popcountBitOp k₂ ⟨x >>> k₁, by
-          rw [Nat.shiftRight_eq_div_pow]
-          exact Nat.div_lt_of_lt_mul (by rwa [← pow_add])⟩ := by
-  have hlt : x >>> k₁ < 2 ^ k₂ := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (by rwa [← pow_add])
+        popcountBitOp k₂ ⟨x >>> k₁, shiftRight_lt_two_pow_of_lt hx⟩ := by
+  have hlt : x >>> k₁ < 2 ^ k₂ := shiftRight_lt_two_pow_of_lt hx
   have h1 := popcount_mod_add k₁ k₂ x
   rw [Nat.mod_eq_of_lt hx, ← Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt hlt] at h1
   exact h1
@@ -380,41 +390,55 @@ private theorem popcountBitOp_congr {k₁ k₂ : ℕ}
     popcountBitOp k₁ x₁ = popcountBitOp k₂ x₂ :=
   congrArg (fun v : ℕ => v.bitIndices.length) hx
 
-private def popcountChunkCode (r : ℕ) :
+private def popcountChunkBranch : Code (extendBitOps .standard ![popcountBitOp]) 9 :=
+  .branch (.lt 0 3) (.op (.copy 8 0)) (.op (.copy 8 3))
+
+private def popcountChunkTail : Code (extendBitOps .standard ![popcountBitOp]) 9 :=
+  .seq (.op (.alu (Sum.inr 0) 5 ![8, 5]))
+    (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 5]))
+      (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftRight)) 1 ![1, 8]))
+        (.op (.alu (Sum.inl (StandardOp.bin .sub)) 0 ![0, 8]))))
+
+private def popcountChunkWithMask (cRest : Code (extendBitOps .standard ![popcountBitOp]) 9) :
     Code (extendBitOps .standard ![popcountBitOp]) 9 :=
-  let loopBody : Code (extendBitOps .standard ![popcountBitOp]) 9 :=
-    .seq (.branch (.lt 0 3) (.op (.copy 8 0)) (.op (.copy 8 3)))
-      (.seq (.op (.const 4 1))
-        (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftLeft)) 4 ![4, 8]))
-          (.seq (.op (.alu (Sum.inl (StandardOp.bin .sub)) 4 ![4, 7]))
-            (.seq (.op (.alu (Sum.inl (StandardOp.bin .and)) 5 ![1, 4]))
-              (.seq (.op (.alu (Sum.inr 0) 5 ![8, 5]))
-                (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 5]))
-                  (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftRight)) 1 ![1, 8]))
-                    (.op (.alu (Sum.inl (StandardOp.bin .sub)) 0 ![0, 8])))))))))
+  .seq popcountChunkBranch
+    (.seq (.op (.const 4 1))
+      (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftLeft)) 4 ![4, 8]))
+        (.seq (.op (.alu (Sum.inl (StandardOp.bin .sub)) 4 ![4, 7]))
+          (.seq (.op (.alu (Sum.inl (StandardOp.bin .and)) 5 ![1, 4])) cRest))))
+
+private def popcountChunkBody : Code (extendBitOps .standard ![popcountBitOp]) 9 :=
+  popcountChunkWithMask popcountChunkTail
+
+private def popcountChunkWithInit (r : ℕ)
+    (cRest : Code (extendBitOps .standard ![popcountBitOp]) 9) :
+    Code (extendBitOps .standard ![popcountBitOp]) 9 :=
   .seq (.op (.const 2 0))
     (.seq (.op (.const 6 0))
       (.seq (.op (.const 7 1))
         (.seq (.op (.const 8 r))
           (.seq (.op (.alu (Sum.inl (StandardOp.bin .div)) 3 ![0, 8]))
-            (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 3 ![3, 7]))
-              (.loop (.lt 6 0) loopBody))))))
+            (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 3 ![3, 7])) cRest)))))
+
+private def popcountChunkCode (r : ℕ) :
+    Code (extendBitOps .standard ![popcountBitOp]) 9 :=
+  popcountChunkWithInit r (.loop (.lt 6 0) popcountChunkBody)
 
 private theorem popcountChunkCode_ok (r : ℕ) :
     IsRegOnlyCode (popcountChunkCode r) ∧ ¬(popcountChunkCode r).ReadsWidth := by
   refine ⟨?_, ?_⟩
-  · dsimp only [popcountChunkCode, IsRegOnlyCode, IsRegOnlyOp]
+  · dsimp only [popcountChunkCode, popcountChunkWithInit, popcountChunkBody,
+      popcountChunkWithMask, popcountChunkBranch, popcountChunkTail, IsRegOnlyCode, IsRegOnlyOp]
     repeat' first | exact True.intro | constructor
   · intro h
-    dsimp only [popcountChunkCode, Code.ReadsWidth, Op.ReadsWidth, extendBitOps,
-      Basis.standard] at h
+    dsimp only [popcountChunkCode, popcountChunkWithInit, popcountChunkBody,
+      popcountChunkWithMask, popcountChunkBranch, popcountChunkTail, Code.ReadsWidth,
+      Op.ReadsWidth, extendBitOps, Basis.standard] at h
     repeat rcases h with h | h
 
 private theorem popcountChunk_branch {L r w rem xCur acc b4 b5 b8 : ℕ}
     (m : ℕ → ℕ) :
-    ExecWithin w (capBitOps (L / r + 1)
-        (.branch (B := extendBitOps .standard ![popcountBitOp])
-          (.lt 0 3) (.op (.copy 8 0)) (.op (.copy 8 3))))
+    ExecWithin w (capBitOps (L / r + 1) popcountChunkBranch)
       { regs := ![rem, xCur, acc, L / r + 1, b4, b5, 0, 1, b8], mem := m }
       { regs := ![rem, xCur, acc, L / r + 1, b4, b5, 0, 1, min rem (L / r + 1)], mem := m }
       3 := by
@@ -444,12 +468,7 @@ private theorem popcountChunk_mask {L r w rem xCur acc b4 b5 b8 : ℕ}
           2 ^ min rem (L / r + 1) - 1, xCur % 2 ^ min rem (L / r + 1), 0, 1,
           min rem (L / r + 1)],
         mem := m } u Trest) :
-    ExecWithin w (capBitOps (L / r + 1)
-      (Code.seq (.branch (.lt 0 3) (.op (.copy 8 0)) (.op (.copy 8 3)))
-        (.seq (.op (.const 4 1))
-          (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftLeft)) 4 ![4, 8]))
-            (.seq (.op (.alu (Sum.inl (StandardOp.bin .sub)) 4 ![4, 7]))
-              (.seq (.op (.alu (Sum.inl (StandardOp.bin .and)) 5 ![1, 4])) cRest))))))
+    ExecWithin w (capBitOps (L / r + 1) (popcountChunkWithMask cRest))
       { regs := ![rem, xCur, acc, L / r + 1, b4, b5, 0, 1, b8], mem := m } u (7 + Trest) := by
   let use := min rem (L / r + 1)
   have huse_w : use < w := (min_le_right _ _).trans_lt hchunk
@@ -502,12 +521,7 @@ private theorem popcountChunk_tail {L r w rem xCur acc : ℕ}
     (hx : xCur < 2 ^ rem) (hacc : acc + popcountBitOp rem ⟨xCur, hx⟩ ≤ L) (m : ℕ → ℕ) :
     let use := min rem (L / r + 1)
     let pv := popcountBitOp use ⟨xCur % 2 ^ use, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
-    ExecWithin w (capBitOps (L / r + 1)
-      (Code.seq (B := extendBitOps .standard ![popcountBitOp]) (r := 9)
-        (.op (.alu (Sum.inr 0) 5 ![8, 5]))
-        (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 5]))
-          (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftRight)) 1 ![1, 8]))
-            (.op (.alu (Sum.inl (StandardOp.bin .sub)) 0 ![0, 8]))))))
+    ExecWithin w (capBitOps (L / r + 1) popcountChunkTail)
       { regs := ![rem, xCur, acc, L / r + 1, 2 ^ use - 1, xCur % 2 ^ use, 0, 1, use], mem := m }
       { regs := ![rem - use, xCur >>> use, acc + pv, L / r + 1, 2 ^ use - 1, pv, 0, 1, use],
         mem := m } 4 := by
@@ -567,42 +581,22 @@ private theorem popcountChunk_tail {L r w rem xCur acc : ℕ}
 
 private theorem popcountChunk_step {L r w rem xCur acc b4 b5 b8 : ℕ}
     (hLw : L ≤ w) (hw : 3 ≤ w) (hchunk : L / r + 1 < w) (hrem_L : rem ≤ L)
-    (_hrem_pos : 0 < rem) (hx : xCur < 2 ^ rem) (hacc : acc + popcountBitOp rem ⟨xCur, hx⟩ ≤ L)
+    (hx : xCur < 2 ^ rem) (hacc : acc + popcountBitOp rem ⟨xCur, hx⟩ ≤ L)
     (m : ℕ → ℕ) :
-    let body : Code (extendBitOps .standard ![popcountBitOp]) 9 :=
-      Code.seq (.branch (.lt 0 3) (.op (.copy 8 0)) (.op (.copy 8 3)))
-        (.seq (.op (.const 4 1))
-          (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftLeft)) 4 ![4, 8]))
-            (.seq (.op (.alu (Sum.inl (StandardOp.bin .sub)) 4 ![4, 7]))
-              (.seq (.op (.alu (Sum.inl (StandardOp.bin .and)) 5 ![1, 4]))
-                (.seq (.op (.alu (Sum.inr 0) 5 ![8, 5]))
-                  (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 5]))
-                    (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftRight)) 1 ![1, 8]))
-                      (.op (.alu (Sum.inl (StandardOp.bin .sub)) 0 ![0, 8])))))))))
     let use := min rem (L / r + 1)
     let x' := xCur >>> use
     let acc' := acc + popcountBitOp use ⟨xCur % 2 ^ use, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
-    ∃ b4' b5', ExecWithin w (capBitOps (L / r + 1) body)
+    ∃ b4' b5', ExecWithin w (capBitOps (L / r + 1) popcountChunkBody)
       { regs := ![rem, xCur, acc, L / r + 1, b4, b5, 0, 1, b8], mem := m }
       { regs := ![rem - use, x', acc', L / r + 1, b4', b5', 0, 1, use], mem := m } 11 ∧
       x' < 2 ^ (rem - use) ∧
-      acc' + popcountBitOp (rem - use) ⟨x', by
-        dsimp only [x']
-        rw [Nat.shiftRight_eq_div_pow]
-        exact Nat.div_lt_of_lt_mul (by
-          rw [← pow_add, show use + (rem - use) = rem by omega]
-          exact hx)⟩ =
+      acc' + popcountBitOp (rem - use) ⟨x',
+        shiftRight_lt_two_pow_of_lt ((Nat.add_sub_cancel' (min_le_left _ _)).symm ▸ hx)⟩ =
         acc + popcountBitOp rem ⟨xCur, hx⟩ := by
-  intro body use x' acc'
-  have hx'_lt : x' < 2 ^ (rem - use) := by
-    dsimp only [x']
-    rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (by
-      rw [← pow_add, show use + (rem - use) = rem by omega]
-      exact hx)
-  have hsplit := popcountBitOp_split use (rem - use) xCur (by
-    rw [show use + (rem - use) = rem by omega]
-    exact hx)
+  intro use x' acc'
+  have hx' : xCur < 2 ^ (use + (rem - use)) := (Nat.add_sub_cancel' (min_le_left _ _)).symm ▸ hx
+  have hx'_lt : x' < 2 ^ (rem - use) := shiftRight_lt_two_pow_of_lt hx'
+  have hsplit := popcountBitOp_split use (rem - use) xCur hx'
   have hsplit' : popcountBitOp rem ⟨xCur, hx⟩ =
       popcountBitOp use ⟨xCur % 2 ^ use, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ +
         popcountBitOp (rem - use) ⟨x', hx'_lt⟩ := by
@@ -621,17 +615,7 @@ private theorem popcountChunk_loop {L r w : ℕ} (hLw : L ≤ w) (hw : 3 ≤ w) 
     ∀ q rem xCur acc b4 b5 b8 : ℕ,
       rem ≤ L → (hx : xCur < 2 ^ rem) → rem ≤ q * (L / r + 1) →
       acc + popcountBitOp rem ⟨xCur, hx⟩ ≤ L →
-      ∃ b4' b5' b8', ExecWithin w (capBitOps (L / r + 1)
-        ((.loop (.lt 6 0) (Code.seq (.branch (.lt 0 3) (.op (.copy 8 0)) (.op (.copy 8 3)))
-          (.seq (.op (.const 4 1))
-            (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftLeft)) 4 ![4, 8]))
-              (.seq (.op (.alu (Sum.inl (StandardOp.bin .sub)) 4 ![4, 7]))
-                (.seq (.op (.alu (Sum.inl (StandardOp.bin .and)) 5 ![1, 4]))
-                  (.seq (.op (.alu (Sum.inr 0) 5 ![8, 5]))
-                    (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 5]))
-                      (.seq (.op (.alu (Sum.inl (StandardOp.bin .shiftRight)) 1 ![1, 8]))
-                        (.op (.alu (Sum.inl (StandardOp.bin .sub)) 0 ![0, 8]))))))))))) :
-          Code (extendBitOps .standard ![popcountBitOp]) 9))
+      ∃ b4' b5' b8', ExecWithin w (capBitOps (L / r + 1) (.loop (.lt 6 0) popcountChunkBody))
         { regs := ![rem, xCur, acc, L / r + 1, b4, b5, 0, 1, b8], mem := m }
         { regs := ![0, 0, acc + popcountBitOp rem ⟨xCur, hx⟩, L / r + 1, b4', b5', 0, 1, b8'],
           mem := m }
@@ -655,7 +639,7 @@ private theorem popcountChunk_loop {L r w : ℕ} (hLw : L ≤ w) (hw : 3 ≤ w) 
         (ExecWithin.loop_exit (cond := .lt 6 0) (Nat.lt_irrefl 0)) (by omega)⟩
     · have hpos : 0 < rem := Nat.pos_of_ne_zero h0
       obtain ⟨b4', b5', hbody, hx', hsplit⟩ :=
-        popcountChunk_step hLw hw hchunk hrem_L hpos hx hacc m (b4 := b4) (b5 := b5) (b8 := b8)
+        popcountChunk_step hLw hw hchunk hrem_L hx hacc m (b4 := b4) (b5 := b5) (b8 := b8)
       have hrem'_q : rem - min rem (L / r + 1) ≤ q * (L / r + 1) := by
         have hq' : rem ≤ q * (L / r + 1) + (L / r + 1) := Nat.succ_mul q (L / r + 1) ▸ hq
         rcases min_cases rem (L / r + 1) with ⟨hmin, _⟩ | ⟨hmin, hle⟩
@@ -687,13 +671,7 @@ private theorem popcountChunk_init {L r w : ℕ} (x : Fin (2 ^ L)) (d : Data 9)
     (hrest : ExecWithin w (capBitOps (L / r + 1) cRest)
       { regs := ![L, x.val, 0, L / r + 1, d.regs 4, d.regs 5, 0, 1, r], mem := d.mem }
       u Trest) :
-    ExecWithin w (capBitOps (L / r + 1)
-      (Code.seq (B := extendBitOps .standard ![popcountBitOp]) (r := 9) (.op (.const 2 0))
-        (.seq (.op (.const 6 0))
-          (.seq (.op (.const 7 1))
-            (.seq (.op (.const 8 r))
-              (.seq (.op (.alu (Sum.inl (StandardOp.bin .div)) 3 ![0, 8]))
-                (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 3 ![3, 7])) cRest)))))))
+    ExecWithin w (capBitOps (L / r + 1) (popcountChunkWithInit r cRest))
       d u (6 + Trest) := by
   have h1f : Fits w 1 := Nat.one_lt_two_pow_iff.mpr (by omega)
   have hs1 : ExecWithin w (capBitOps (L / r + 1)
@@ -793,24 +771,21 @@ theorem popcountBitOp_fullWordFriendly : FullWordFriendly popcountBitOp := by
     exact Fin.forall_fin_one.mpr
       (FullWordFriendly.toLookupTableFriendly popcountBitOp_fullWordFriendly)
 
-/-- Array popcount program over `popcountFamily`: reads `n = mem[0]`, stores `n + 1` in register
-`0`, iterates `i = 1..n`, and accumulates `popcountBitOp w (mem[i])` in register `2` within
-`ExecBounded w (n + 1)`. -/
-def arrayPopcountCode : Code (popcountFamily.toBasis .standard none none) 6 :=
+private def arrayPopcountBody : Code (popcountFamily.toBasis .standard none none) 6 :=
+  .seq (.op (.load 3 1))
+    (.seq (.op (.alu (Sum.inl StandardOp.width) 5 Fin.elim0))
+      (.seq (.op (.alu (Sum.inr ⟨0, Nat.zero_lt_one⟩) 3 ![5, 3]))
+        (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 3]))
+          (.op (.alu (Sum.inl (StandardOp.bin .add)) 1 ![1, 4])))))
+
+private def arrayPopcountCode : Code (popcountFamily.toBasis .standard none none) 6 :=
   .seq (.op (.const 1 1))
     (.seq (.op (.const 4 1))
       (.seq (.op (.const 2 0))
         (.seq (.op (.const 3 0))
           (.seq (.op (.load 0 3))
             (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 0 ![0, 4]))
-              (.loop (.lt 1 0)
-                (.seq (.op (.load 3 1))
-                  (.seq (.op (.alu (Sum.inl StandardOp.width) 5 Fin.elim0))
-                    (.seq (.op (.alu
-                        (Sum.inr ⟨0, Nat.zero_lt_one⟩)
-                        3 ![5, 3]))
-                      (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 3]))
-                        (.op (.alu (Sum.inl (StandardOp.bin .add)) 1 ![1, 4]))))))))))))
+              (.loop (.lt 1 0) arrayPopcountBody))))))
 
 private theorem exec_popcountFamily_alu {w M r v : ℕ} {d : Data r}
     (dst a0 a1 : Fin r) (h0 : d.regs a0 = w) (h1 : d.regs a1 = v) (hv : v < 2 ^ w)
@@ -861,16 +836,7 @@ private theorem arrayPopcountCode_step {w : ℕ} {input : List ℕ}
     (hif : InputFits w input) (hfit_len : Fits w (input.length + 1))
     (hfit_sum : Fits w (input.length * w)) {k acc b3 b5 : ℕ} (hk_lt : k < input.length)
     (hacc : acc = ((input.take k).map fun v => v.bitIndices.length).sum) :
-    let body : Code (popcountFamily.toBasis .standard none none) 6 :=
-      Code.seq (.op (.load 3 1))
-        (.seq (.op (.alu (Sum.inl StandardOp.width) 5 Fin.elim0))
-          (.seq (.op (.alu (Sum.inr ⟨0, by
-              dsimp only [popcountFamily]
-              exact Nat.zero_lt_one⟩)
-              3 ![5, 3]))
-            (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 3]))
-              (.op (.alu (Sum.inl (StandardOp.bin .add)) 1 ![1, 4])))))
-    ExecBounded w (input.length + 1) (capMixedCode 0 w body)
+    ExecBounded w (input.length + 1) (capMixedCode 0 w arrayPopcountBody)
       { regs := ![input.length + 1, k + 1, acc, b3, 1, b5],
         mem := (Data.init input : Data 6).mem }
       { regs := ![input.length + 1, k + 2, acc + input[k].bitIndices.length,
@@ -878,7 +844,6 @@ private theorem arrayPopcountCode_step {w : ℕ} {input : List ℕ}
         mem := (Data.init input : Data 6).mem } 5 ∧
       ((input.take (k + 1)).map fun v => v.bitIndices.length).sum =
         acc + input[k].bitIndices.length := by
-  intro body
   have hv_fit : Fits w input[k] := hif.2 input[k] (List.getElem_mem hk_lt)
   have hmem_k : (Data.init input : Data 6).mem (k + 1) = input[k] := by
     simp only [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk_lt,
@@ -935,16 +900,7 @@ private theorem arrayPopcountCode_loop {w : ℕ} {input : List ℕ}
     ∀ k acc b3 b5 : ℕ, k ≤ input.length →
       acc = ((input.take k).map fun v => v.bitIndices.length).sum →
       ∃ b3' b5', ExecBounded w (input.length + 1)
-        (capMixedCode 0 w ((.loop (.lt 1 0)
-          (.seq (.op (.load 3 1))
-            (.seq (.op (.alu (Sum.inl StandardOp.width) 5 Fin.elim0))
-              (.seq (.op (.alu (Sum.inr ⟨0, by
-                  dsimp only [popcountFamily]
-                  exact Nat.zero_lt_one⟩)
-                  3 ![5, 3]))
-                (.seq (.op (.alu (Sum.inl (StandardOp.bin .add)) 2 ![2, 3]))
-                  (.op (.alu (Sum.inl (StandardOp.bin .add)) 1 ![1, 4])))))) :
-          Code (popcountFamily.toBasis .standard none none) 6)))
+        (capMixedCode 0 w (.loop (.lt 1 0) arrayPopcountBody))
         { regs := ![input.length + 1, k + 1, acc, b3, 1, b5],
           mem := (Data.init input : Data 6).mem }
         { regs := ![input.length + 1, input.length + 1,
@@ -1025,14 +981,11 @@ private def arrayPopcountParamsCode : Code .standard 10 :=
           (.seq (.op (.const 9 1))
             (.op (Op.bin .add 8 8 9))))))
 
-private def arrayPopcountLiftReg (rAux : ℕ) (i : Fin 10) : Fin (6 + (4 + rAux)) :=
-  ⟨i.val, by omega⟩
-
 private theorem arrayPopcountParams_execBounded {rAux w : ℕ} {input : List ℕ} (hw : 1 ≤ w)
     (hif : InputFits w input) (hfit_len : Fits w (input.length + 1)) :
     ∃ d : Data (6 + (4 + rAux)),
       ExecBounded w (input.length + 1)
-        (.seq (arrayPopcountParamsCode.rename (arrayPopcountLiftReg rAux))
+        (.seq (arrayPopcountParamsCode.rename (liftParamsReg 6 rAux))
           (.op (.alu .width ⟨9, by omega⟩ Fin.elim0)))
         (.init input) d 7 ∧
       d.Bounded w ∧
@@ -1066,25 +1019,24 @@ private theorem arrayPopcountParams_execBounded {rAux w : ℕ} {input : List ℕ
       (congrArg (fun z => some (z + 1)) (Data.init_mem_zero (r := 10) input)) hfit_len
   have hp : ExecBounded w (input.length + 1) arrayPopcountParamsCode s0 y0 6 :=
     hs1.seq (hs2.seq (hs3.seq (hs4.seq (hs5.seq hs6))))
-  have hinj : Function.Injective (arrayPopcountLiftReg rAux) :=
-    fun _ _ h => Fin.ext (congrArg (fun x : Fin (6 + (4 + rAux)) => x.val) h)
-  have hcom : ((Data.init input : Data (6 + (4 + rAux))).comap (arrayPopcountLiftReg rAux)) = s0 :=
+  have hinj : Function.Injective (liftParamsReg 6 rAux) := Fin.castLE_injective (by omega)
+  have hcom : ((Data.init input : Data (6 + (4 + rAux))).comap (liftParamsReg 6 rAux)) = s0 :=
     Data.ext (funext fun _ => rfl) rfl
   have hp' : ExecBounded w (input.length + 1)
-      (arrayPopcountParamsCode.rename (arrayPopcountLiftReg rAux)) (.init input)
-      (y0.extend (arrayPopcountLiftReg rAux) (.init input)) 6 := by
+      (arrayPopcountParamsCode.rename (liftParamsReg 6 rAux)) (.init input)
+      (y0.extend (liftParamsReg 6 rAux) (.init input)) 6 := by
     simpa only [hcom] using hp.rename hinj
-  let d := (y0.extend (arrayPopcountLiftReg rAux) (.init input)).set ⟨9, by omega⟩ w
+  let d := (y0.extend (liftParamsReg 6 rAux) (.init input)).set ⟨9, by omega⟩ w
   have hd : ExecBounded w (input.length + 1)
-      (.seq (arrayPopcountParamsCode.rename (arrayPopcountLiftReg rAux))
+      (.seq (arrayPopcountParamsCode.rename (liftParamsReg 6 rAux))
         (.op (.alu .width ⟨9, by omega⟩ Fin.elim0))) (.init input) d 7 :=
     hp'.seq (.alu (v := w) rfl Nat.lt_two_pow_self)
   have hmem : d.mem = (Data.init input : Data 6).mem := rfl
-  have hreg : ∀ i : Fin 10, i.val ≠ 9 → d.regs (arrayPopcountLiftReg rAux i) = y0.regs i :=
+  have hreg : ∀ i : Fin 10, i.val ≠ 9 → d.regs (liftParamsReg 6 rAux i) = y0.regs i :=
     fun i hi => by
-      have hne : arrayPopcountLiftReg rAux i ≠ ⟨9, by omega⟩ :=
+      have hne : liftParamsReg 6 rAux i ≠ ⟨9, by omega⟩ :=
         ne_of_apply_ne Fin.val (by
-          dsimp only [arrayPopcountLiftReg]
+          simp only [liftParamsReg, Fin.val_castLE]
           omega)
       rw [Data.set_regs, Function.update_of_ne hne]
       exact hinj.extend_apply y0.regs (Data.init input : Data (6 + (4 + rAux))).regs i
@@ -1129,9 +1081,15 @@ private theorem arrayPopcount_fits_extra {Cw C₀ n w ex : ℕ} (hw3 : 3 ≤ w)
   have he_le : ex ≤ n := by exact_mod_cast (sq_le_sq₀ (by positivity) (by positivity)).mp he2
   exact (by nlinarith [le_max_right (2 * C₀ ^ 2) 2] : n + 1 + ex ≤ n * w).trans_lt hfit_sum
 
-/-- Live end-to-end standard Word-RAM realization of array popcount within
-`(n + 1) + O_δ((n + 1)^δ)` space (`ExecBounded`) and `O_δ(n + 1)` instructions (`ExecBounded`
-and `Executes`), with extra table words hidden completely from caller hypotheses. -/
+/-- Live end-to-end standard Word-RAM realization of array popcount (`n = input.length`)
+within `n + 1 + extra w` space (`extra w ≤ C * (max M 1) ^ δ` when `w ≤ logWidth Cw M`) and
+`C * (n + 1)` instructions (`ExecBounded` and `Executes`), where `wMin`, `C`, and `extra`
+depend on `Cw` and `δ`. Admissible executions require `w ≤ logWidth Cw (n + 1)`, the
+threshold `wMin ≤ w`, fitting input words (`InputFits w input`), and `Fits w (n * w)`
+(`n * w < 2 ^ w`), discharging table addressability `Fits w (n + 1 + extra w)` internally.
+Non-vacuous `Cw` choices require `2 ≤ Cw`: for `Cw ≤ 1`, `3 ≤ wMin ≤ w` and
+`w ≤ logWidth Cw (n + 1)` force `3 ≤ n` and `2 ^ w ≤ 2 * n + 2 < 3 * n ≤ n * w`, contradicting
+`Fits w (n * w)` (the `Cw = 2` regime is witnessed inline). -/
 theorem arrayPopcount_standard (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (rTot wMin C : ℕ) (extra : ℕ → ℕ) (out : Fin rTot) (code : Code .standard rTot),
       (∀ {w M : ℕ}, w ≤ logWidth Cw M →
@@ -1153,7 +1111,7 @@ theorem arrayPopcount_standard (Cw : ℕ) {δ : ℝ} (hδ : 0 < δ) :
       (lt_min hδ (by norm_num))
   let out : Fin (6 + (4 + rAux)) := Fin.castAdd (4 + rAux) 2
   let fullCode : Code .standard (6 + (4 + rAux)) :=
-    .seq (.seq (arrayPopcountParamsCode.rename (arrayPopcountLiftReg rAux))
+    .seq (.seq (arrayPopcountParamsCode.rename (liftParamsReg 6 rAux))
         (.op (.alu .width ⟨9, by omega⟩ Fin.elim0)))
       compiled
   refine ⟨6 + (4 + rAux),
