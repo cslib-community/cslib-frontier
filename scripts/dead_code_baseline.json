@@ -160,7 +160,6 @@
   "CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/PolyTimeBinaryPower.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/IntervalTensor.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/Machines/Turing/MultiTape/Universal/Machine.lean": ["import:Mathlib.Tactic.Ring"],
-  "CslibFrontier/Computability/PCP/Approximation/Hastad/Hardness.lean": ["import:Mathlib.Tactic.FieldSimp"],
   "CslibFrontier/Computability/PCP/Encoded/Iteration.lean": ["import:CslibFrontier.Tactic.PolyTime"],
   "CslibFrontier/Computability/PolyTime/BitString/TannerSearch.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/PolyTime/Graph/RotationSystem.lean": ["import:CslibFrontier.Tactic.EncLen"],

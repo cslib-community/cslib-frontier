@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.FGLSS
 public import CslibFrontier.Computability.Complexity.Problems.Graph
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.PCP.Approximation.AssignmentConsistency
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantita
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.DropRight
 
 /-!
 # Constructing the FGLSS graph on a native multi-tape machine
