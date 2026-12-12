@@ -98,6 +98,8 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
 * `Cslib.Crypto.PRF.eval_pmac0DigestReduction_idealRun`: the decision law with a uniform table.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0MaskReduction_residue`: fixed-width residue queries.
 * `Cslib.Crypto.PRF.eval_hashThenPRFWordRealGame_pmac0DigestReduction`: the three-key game law.
+* `Cslib.Crypto.PRF.withSetup_realInner_eq_pmac0RealWordGame`: the same game law over a setup law.
+* `Cslib.Crypto.PRF.withSetup_idealInner_eq_realOuter`: the next hybrid over the same setup law.
 * `Cslib.Crypto.PRF.eval_pmac0RealWordGame_congr_inner`: the real game only evaluates residues.
 * `Cslib.Crypto.PRF.eval_prfRealGame_pmac0OuterReduction`: the real outer experiment
   reproduces the lazy ideal inner experiment.
@@ -873,6 +875,36 @@ theorem eval_hashThenPRFWordRealGame_pmac0DigestReduction
     ite_eq_left hlen, BitString.ofFn_ofList hlen, table, BitString.ofFn_ofList_eq_take,
     List.take_append_of_le_length hreply]
 
+
+/-- With sampled public parameters at one security level, the real inner experiment and
+the word PMAC0 experiment use the same descriptor for the test and its query guard.
+The equality assumes the declared digest prefix is present on encoded residues for
+each descriptor in the support of the setup law. -/
+theorem withSetup_realInner_eq_pmac0RealWordGame {α : Type}
+    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth : α → ℕ)
+    (inner outer : List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool)
+    (hfit : ∀ input ∈ setup.support, p input ≤ 2 ^ width input)
+    (hinner : ∀ input ∈ setup.support, ∀ key query, key.length = n → query.length = width input →
+      BitString.binaryValue query < p input → digestWidth input ≤ (inner key query).length) :
+    Game.withSetup setup (fun input => do
+      let maskKey ← BitString.sampleList (pmac0MaskKeyWidth (p input) n)
+      let innerKey ← BitString.sampleList n
+      (pmac0DigestReductionOn (fun _ => n) p ℓ width digestWidth outWidth outer A input).run
+        fun req => pure (if pmac0TaggedWordValid (p input) (ℓ input) (width input) req.2 then
+          hashThenPRF (pmac0MaskWordHash (fun _ => p input) (fun _ => ℓ input)
+            (fun _ => width input) n) inner (maskKey, innerKey) req.2 else [])) =
+    Game.withSetup setup (fun input =>
+      pmac0RealWordGame (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
+        (fun _ => digestWidth input) (fun _ => outWidth input) inner outer
+        (fun _ _ => A input) n) := by
+  unfold Game.withSetup
+  refine PMF.bind_congr_on_support _ _ _ fun input hinput => ?_
+  simpa only [hashThenPRFWordRealGame, pmac0DigestReduction, pmac0DigestReductionOn] using
+    eval_hashThenPRFWordRealGame_pmac0DigestReduction
+      (p := fun _ => p input) (ℓ := fun _ => ℓ input) (width := fun _ => width input)
+      (digestWidth := fun _ => digestWidth input) (outWidth := fun _ => outWidth input)
+      inner outer (fun _ _ => A input) n (hfit input hinput) (hinner input hinput)
+
 end
 
 /-! ## The PMAC0 outer challenger games -/
@@ -927,6 +959,29 @@ theorem eval_prfRealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth :
       StateT.lift (pure (reply digest))).run cache = (reply <$> digestRun).run cache
     simp [StateT.run_bind, StateT.run_lift, StateT.run_map, bind_pure_comp]
   · rfl
+
+/-- After sampling the public descriptor, switching the inner challenger to a shared
+random table gives the real outer challenge for the same descriptor and test. -/
+theorem withSetup_idealInner_eq_realOuter {α : Type}
+    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth : α → ℕ)
+    (outer : List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool) :
+    Game.withSetup setup (fun input =>
+      Prod.fst <$> hashThenPRFWordIdealRun (fun _ => digestWidth input)
+        (fun _ => pmac0TaggedWordValid (p input) (ℓ input) (width input))
+        (fun _ _ =>
+          pmac0DigestReductionOn (fun _ => n) p ℓ width digestWidth outWidth outer A input)
+        (n, [])) =
+    Game.withSetup setup (fun input =>
+      prfRealGame (fun _ => digestWidth input) outer
+        (pmac0OuterReduction (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
+          (fun _ => digestWidth input) (fun _ => outWidth input) (fun _ _ => A input)) n) := by
+  unfold Game.withSetup
+  refine PMF.bind_congr_on_support _ _ _ fun input _ => ?_
+  simpa only [ProbComp.eval_map, hashThenPRFWordIdealRun, pmac0DigestReduction,
+    pmac0DigestReductionOn] using
+    (eval_prfRealGame_pmac0OuterReduction (fun _ => p input) (fun _ => ℓ input)
+      (fun _ => width input) (fun _ => digestWidth input) (fun _ => outWidth input)
+      outer (fun _ _ => A input) n).symm
 
 /-- The ideal outer experiment first chooses an independent tagged inner table and
 a uniform function on digests. It evaluates the composed table on each valid message
