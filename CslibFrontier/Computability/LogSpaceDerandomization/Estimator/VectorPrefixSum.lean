@@ -168,7 +168,8 @@ theorem budget_vecGroupDigitPlan {α : Type} {enc : α ↪ List Bool} {S M d i t
 /-- The selected line descends by the group slack and uses a bounded wrapped word. -/
 theorem vecGroupDigitPlan_bounds (M walk d i t : ℕ) {p : VecGroupDigitPlan}
     (h : vecGroupDigitPlan M walk d i t = some p) :
-    p.digit.walk.clock + d ≤ M ∧ p.digit.walk.word.length ≤ 4 * walk * d := by
+    p.digit.walk.clock + d ≤ M ∧ p.digit.walk.word.length ≤ 4 * walk * d ∧
+      p.digit.place ≤ t := by
   obtain ⟨digit, hplan, rfl⟩ := Option.map_eq_some_iff.mp h
   exact VecWalkTerm.digitPlan_bounds _ M walk d t hplan
 
@@ -206,6 +207,10 @@ theorem VecGroupDigitPlan.budget_target {α : Type} {enc : α ↪ List Bool} {S 
 /-- The guarded operand keeps the planned earlier clock in its target. -/
 @[simp] theorem VecGroupDigitPlan.target_clock (p : VecGroupDigitPlan) (a : VecCallData) (P : ℕ) :
     (p.target a P).request.context.clock = p.digit.walk.clock := by simp [target]
+
+/-- The guarded operand keeps the planned digit place in its target. -/
+@[simp] theorem VecGroupDigitPlan.target_place (p : VecGroupDigitPlan) (a : VecCallData) (P : ℕ) :
+    (p.target a P).request.place = p.digit.place := by simp [target]
 
 /-- Translate a flat operand into its earlier line digit call, or reject it. -/
 noncomputable def VecCallData.groupDigitRequest (a : VecCallData)

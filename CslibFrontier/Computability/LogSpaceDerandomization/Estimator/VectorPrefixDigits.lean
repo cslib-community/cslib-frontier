@@ -85,16 +85,18 @@ theorem VecWalkTerm.budget_digitPlan {α : Type} {enc : α ↪ List Bool} {S : �
   intro x
   cases h : (q x).plan (M x) walk (d x) <;> simp [digitPlan, h]
 
-/-- Before any cursor test, the digit plan descends by the group slack with a bounded walk. -/
+/-- Before the cursor test, the digit plan spends the group slack. The walk length
+is bounded and the digit place can only decrease. -/
 theorem VecWalkTerm.digitPlan_bounds (q : VecWalkTerm) (M walk d t : ℕ)
     {p : VecWalkDigitPlan} (h : q.digitPlan M walk d t = some p) :
-    p.walk.clock + d ≤ M ∧ p.walk.word.length ≤ 4 * walk * d := by
+    p.walk.clock + d ≤ M ∧ p.walk.word.length ≤ 4 * walk * d ∧ p.place ≤ t := by
   unfold digitPlan at h
   dsimp only at h
   split at h
   · cases h
   · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
-    exact q.plan_bounds M walk d hw
+    obtain ⟨clock, word⟩ := q.plan_bounds M walk d hw
+    exact ⟨clock, word, Nat.sub_le ..⟩
 
 /-- Test the walk at the shared cursor and return its earlier digit request. -/
 @[expose] def VecWalkDigitPlan.resolve (p : VecWalkDigitPlan) (a : VecCallData) (P m x : ℕ) :

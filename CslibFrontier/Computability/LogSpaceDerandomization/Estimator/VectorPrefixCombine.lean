@@ -283,12 +283,17 @@ theorem budget_vectorOperandPlan {α : Type} {enc : α ↪ List Bool} {S M d t :
     obtain ⟨i, j⟩ := ij
     simp [vectorOperandPlan, h]
 
-/-- The decoded operand pays the group slack and uses a bounded wrapped word. -/
+/-- Decode the operand's clock, word and precision within the group and saved offset. -/
 theorem vectorOperandPlan_bounds (M walk d t : ℕ) (q : Option IndexedDigitOffset)
     {p : VecGroupDigitPlan} (h : vectorOperandPlan M walk d t q = some p) :
-    p.digit.walk.clock + d ≤ M ∧ p.digit.walk.word.length ≤ 4 * walk * d := by
-  obtain ⟨⟨i, j⟩, _, hplan⟩ := Option.bind_eq_some_iff.mp h
-  exact vecGroupDigitPlan_bounds M walk d i j hplan
+    p.digit.walk.clock + d ≤ M ∧ p.digit.walk.word.length ≤ 4 * walk * d ∧
+      (encNat p.digit.place).length ≤
+        (encNat t).length + (encOption encIndexedDigitOffset q).length + 1 := by
+  obtain ⟨⟨i, j⟩, decoded, hplan⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨clock, word, place⟩ := vecGroupDigitPlan_bounds M walk d i j hplan
+  refine ⟨clock, word, ?_⟩
+  simp only [length_encNat_eq_size]
+  exact (Nat.size_le_size place).trans (IndexedDigitOffset.size_decodeRequest_le decoded)
 
 private noncomputable def prefixSumProc : Proc encNat encIndexedDigitRequest encDig encDig :=
   (sumProc encDig vectorSum_some_space).comap (fun t => (t, 1, 1, 2))

@@ -285,11 +285,13 @@ theorem length_step_le (lines : ℕ) (p : VectorPrefixContext) (q : VectorPrefix
 noncomputable def operandPlan (walk : ℕ) (p : VectorPrefixContext) : Option VecGroupDigitPlan :=
   vectorOperandPlan p.clock walk p.slack p.place p.pending
 
-/-- An admitted operand uses a bounded walk and spends at least the group's slack. -/
+/-- Bound the admitted operand clock, walk length and encoded place. -/
 theorem operandPlan_bounds (walk : ℕ) {p : VectorPrefixContext} {plan : VecGroupDigitPlan}
     (h : p.operandPlan walk = some plan) :
     plan.digit.walk.clock + p.slack ≤ p.clock ∧
-      plan.digit.walk.word.length ≤ 4 * walk * p.slack :=
+      plan.digit.walk.word.length ≤ 4 * walk * p.slack ∧
+      (encNat plan.digit.place).length ≤
+        (encNat p.place).length + (encOption encIndexedDigitOffset p.pending).length + 1 :=
   vectorOperandPlan_bounds p.clock walk p.slack p.place p.pending h
 
 /-- The unary table clock pays for decoding the group word, even on an arbitrary stack. -/

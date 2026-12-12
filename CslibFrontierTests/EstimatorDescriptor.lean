@@ -1683,7 +1683,7 @@ example :
     exact ctx.slack_pos
   have rank := RankTallyParams.replayDetector_of_walk 1 2 3 3 site
     (parent := parent) (r := row) rfl (by norm_num) hi ⟨σ, rfl⟩ waiting slack found
-  obtain ⟨plan, hp, scope, _⟩ :=
+  obtain ⟨plan, hp, scope, _, _⟩ :=
     RankTallyParams.replayDetector_scope params 1 2 3 2 1 3 rank
   have entry : detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
       some ⟨address.place, some (detectorScopeCall expr 1 1

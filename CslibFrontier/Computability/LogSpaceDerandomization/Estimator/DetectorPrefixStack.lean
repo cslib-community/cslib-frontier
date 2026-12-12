@@ -321,13 +321,38 @@ private theorem passed_space :
 
 private def checkRequest : VectorPrefixRequest := ⟨.check, none⟩
 
-private def digitController (walk scale rounds : ℕ) :
+private def digitBody (walk scale rounds : ℕ) :
     Proc params cmd answer answer :=
   let prepared := (detectorRankEntryProc (m := m) e K capacity walk scale rounds k).comap
     Prod.snd (snd ep (RankTallyParams.encDetectorReplay m))
-  let tagged := prepared.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
-  tagged.askGuard (.inr (.inr checkRequest)) (.inl zeroDig) passed
-    (passed_space (K := K) (capacity := capacity) (k := k))
+  prepared.mapAsk (Sum.inl ∘ Prod.snd) (budget_sumInl (snd _ _))
+
+private def digitController (walk scale rounds : ℕ) :
+    Proc params cmd answer answer :=
+  (digitBody (m := m) e walk scale rounds).askGuard (.inr (.inr checkRequest))
+    (.inl zeroDig) passed (passed_space (K := K) (capacity := capacity) (k := k))
+
+private theorem digitController_saves (walk scale rounds : ℕ)
+    (base : RPar) (roof : ℕ) (owner : Context m) (site : DetectorSite)
+    (waiting : VectorPrefixContext) :
+    let proc := digitController (m := m) (ep := ep) (K := K) (capacity := capacity)
+      (k := k) e walk scale rounds
+    ∀ {z : proc.Z} {q : Request baseQ}, proc.Saves (base, roof, owner, site, waiting) z q →
+      (q = .inr (.inr checkRequest) ∧ (proc.enc z).length = 0) ∨
+        ∃ entry, q = .inl (.inr (.inl entry)) ∧ (proc.enc z).length = 1 ∧
+          detectorRankEntry e K capacity walk scale rounds roof owner site waiting = some entry := by
+  intro proc z q saved
+  rcases Proc.askGuard_saves (digitBody (m := m) e walk scale rounds)
+      (.inr (.inr checkRequest)) (.inl zeroDig) passed
+      (passed_space (K := K) (capacity := capacity) (k := k)) saved with h | ⟨f, hs, hlen⟩
+  · exact .inl h
+  · let rank := detectorRankEntryProc (m := m) e K capacity walk scale rounds k
+    obtain ⟨r, hr, rfl⟩ : ∃ r, rank.Saves (roof, owner, site, waiting) f r ∧ q = .inl r := hs
+    obtain ⟨empty, entry, found, rfl⟩ :=
+      detectorRankEntryProc_saves e K capacity walk scale rounds k roof owner site waiting f r hr
+    change (proc.enc z).length =
+      ((detectorRankEntryProc (m := m) e K capacity walk scale rounds k).enc f).length + 1 at hlen
+    exact .inr ⟨entry, rfl, hlen.trans (congrArg (· + 1) empty), found⟩
 
 private def controller (walk scale rounds : ℕ) : kindType → RawProc params cmd answer answer
   | .inl k =>
@@ -486,6 +511,65 @@ noncomputable def system :
   kind_space := kind_space ec e P
   leaf_space := leaf_space ec e P idle owner ownerSpace roof roofSpace
   par_space := parameters_space ec e P idle owner ownerSpace roof roofSpace
+
+/-- The guarded digit saves either the tag-only check or the scoped rank request.
+In the rank branch the charge includes the actual suspended frame, the binary place
+and relative operand, and a term linear in the drop from the parent row clock. -/
+theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
+    let S := system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace
+    ∃ B : ℕ, ∀ (waiting : List S.Frame) (a : α) (r : VectorPrefixRequest)
+      (tag : S.κ) (z : (S.proc tag).Z) (child : Request baseQ),
+      let q : Request baseQ := .inr (.inr r)
+      r.call = .digit →
+      S.kind q = some tag →
+      (S.proc tag).Saves (S.par ((q, waiting), a)) z child →
+      let (_, cap, parent, site, current) := S.par ((q, waiting), a)
+      let cost := (S.encFrame (q, some ⟨tag, z⟩)).length + 1 + 2 * (cmd child).length
+      (child = .inr (.inr ⟨.check, none⟩) ∧ cost ≤ 2 * (cmd q).length + B) ∨
+        ∃ plan entry, current.operandPlan walk = some plan ∧
+          detectorRankEntry e K capacity walk scale rounds cap parent site current = some entry ∧
+          child = .inl (.inr (.inl entry)) ∧
+          cost ≤ 2 * (cmd q).length + 4 * (encNat current.place).length +
+            4 * (encOption encIndexedDigitOffset current.pending).length +
+            B * (parent.rowBudget - plan.digit.walk.clock + 1) := by
+  intro S
+  let _ := S.finite
+  obtain ⟨D, bound⟩ := detectorRankEntry_length_le (m := m) e p K capacity walk scale rounds N
+  let fixed := 2 * Nat.card S.κ + 16 + 2 * (cmd (.inr (.inr checkRequest))).length
+  refine ⟨2 * D + fixed, ?_⟩
+  intro waiting a r tag z child q hd hk saved
+  have found : S.kind q = some (.inr (.inr ())) := by
+    change (prefixKind (.inr r)).map Sum.inr = _
+    simp only [prefixKind, hd, Option.map_some]
+    rfl
+  obtain rfl := Option.some.inj (hk.symm.trans found)
+  rcases hpar : S.par ((q, waiting), a) with ⟨base, cap, parent, site, current⟩
+  -- The procedure uses exactly the reconstructed parameter values on this frame.
+  change (digitController (m := m) e walk scale rounds).Saves
+    (S.par ((q, waiting), a)) z child at saved
+  rw [hpar] at saved
+  have tagBits := (length_encFinite_lt (α := S.κ) (.inr (.inr ()))).le
+  rw [S.length_encFrame_some q (.inr (.inr ())) z]
+  rcases digitController_saves (ep := ep) (k := k) e walk scale rounds
+      base cap parent site current saved with ⟨rfl, hz⟩ | ⟨entry, rfl, hz, he⟩
+  · refine .inl ⟨rfl, ?_⟩
+    change ((S.proc (.inr (.inr ()))).enc z).length = 0 at hz
+    unfold fixed
+    omega
+  · obtain ⟨plan, hp, hsize⟩ := bound he
+    refine .inr ⟨plan, entry, hp, he, rfl, ?_⟩
+    change ((S.proc (.inr (.inr ()))).enc z).length = 1 at hz
+    change (encRankEntry (encTerminalCall (ScoreStack.encRequest e K capacity) K) entry).length ≤
+      _ at hsize
+    simp only [encRequest, encRoutedRequest, encSum_inl, encSum_inr, List.length_cons]
+    have room : fixed ≤ fixed * (parent.rowBudget - plan.digit.walk.clock + 1) :=
+      Nat.le_mul_of_pos_right fixed (Nat.succ_pos _)
+    have overhead : 2 * (encFinite S.κ (.inr (.inr ()))).length + 15 ≤ fixed := by
+      unfold fixed
+      omega
+    rw [Nat.add_mul, Nat.mul_assoc]
+    omega
 
 /-- The state-reading check rejects an occupied word without changing any register. -/
 theorem system_check_occupied
