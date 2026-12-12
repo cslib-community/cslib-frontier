@@ -11,13 +11,7 @@ public import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Computational.Pairing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -118,8 +112,8 @@ sample master secret `s ← P.G₀.sampleExp n d`, and return `(mpk, msk) = (⟨
 theorem extractFromPoint_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (s : ℕ)
     (Q : P.G₁.Carrier d) :
     extractFromPoint P d s (P.G₁.encode d Q) =
-      P.G₁.encode d (extractKey (s : ZMod (P.G₀.order d)) Q) := by
-  exact P.G₁.smul_encode d s Q
+      P.G₁.encode d (extractKey (s : ZMod (P.G₀.order d)) Q) :=
+  P.G₁.smul_encode d s Q
 
 /-- **`BasicIdent` encryption** of an encoded target-group message `m` to encoded master public key
 `pk` and encoded identity point `qid`: sample `r ← P.G₀.sampleExp n d` and output
@@ -184,22 +178,9 @@ theorem decryptWord_encryptToPoint (P : PairingGroupFamily) (n : ℕ) (d : P.G�
   simp only [encryptToPoint, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.support_pure, Set.mem_singleton_iff] at hct
   obtain ⟨r, _, rfl⟩ := hct
-  have hct_eq :
-      encProd encBits encBits
-        (P.G₀.smul (d, r, P.G₀.encode d (P.G₀.generator d)),
-         P.GT.add (d, P.GT.encode d M,
-           P.GT.smul (d, r, P.pairEncoded (d,
-             P.G₀.encode d ((s : ZMod (P.G₀.order d)) • P.G₀.generator d), P.G₁.encode d Q)))) =
-      encProd encBits encBits
-        (P.G₀.encode d ((toParams P d).encrypt id ((toParams P d).mpk (s : ZMod (P.G₀.order d))) Q
-          (r : ZMod (P.G₀.order d)) M).u,
-         P.GT.encode d ((toParams P d).encrypt id ((toParams P d).mpk (s : ZMod (P.G₀.order d))) Q
-          (r : ZMod (P.G₀.order d)) M).v) := by
-    simp only [toParams, Params.encrypt, Params.mpk, id_eq, P.G₀.smul_encode,
-      P.pairEncoded_encode, P.GT.smul_encode, P.GT.add_encode]
-  rw [hct_eq]
   dsimp only [decryptWord]
   rw [undelimit_encProd, dropDelimited_encProd, encBits_apply, encBits_apply,
+    P.G₀.smul_encode, P.pairEncoded_encode, P.GT.smul_encode, P.GT.add_encode,
     extractFromPoint_encode, P.pairEncoded_encode, P.GT.toFamily.wordSub_encode]
   exact congrArg (P.GT.encode d)
     ((toParams P d).decrypt_encrypt id (s : ZMod (P.G₀.order d)) Q (r : ZMod (P.G₀.order d)) M)
