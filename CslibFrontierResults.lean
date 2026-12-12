@@ -4,6 +4,7 @@ import CslibFrontierResults.Entries.WilliamsNEXPNotACC0
 import CslibFrontierResults.Entries.OracleProtocolVertexCover
 import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.CDCLSimulation
+import CslibFrontierResults.Entries.GabberGalil
 import CslibFrontierResults.Entries.McNaughton
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.DeltaSigma
@@ -240,6 +241,7 @@ import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.MacWilliamsGleasonAndMDS
 import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.MissingStringAdviceHierarchy
+import CslibFrontierResults.Entries.OmegaLARAndInfiniteTrees
 import CslibFrontierResults.Entries.MurtyLemkeTrap
 import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
@@ -259,6 +261,7 @@ import CslibFrontierResults.Entries.B2Equivalence
 import CslibFrontierResults.Entries.LocalGoldreichLevin
 import CslibFrontierResults.Entries.EXPCollapse
 import CslibFrontierResults.Entries.LocalityUpperBounds
+import CslibFrontierResults.Entries.SaglamGVBound
 import CslibFrontierResults.Entries.F2PolySystemSAT
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
@@ -283,6 +286,7 @@ import CslibFrontierResults.Entries.Sazonov
 import CslibFrontierResults.Entries.StieltjesConcentration
 import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
+import CslibFrontierResults.Entries.DigitalImagesWFA
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.MinCCHardness
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
@@ -320,6 +324,7 @@ import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.AC0ShortPointList
 import CslibFrontierResults.Entries.ProtocolBalancing
+import CslibFrontierResults.Entries.D0LSequenceEquivalence
 import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CAT0Quadrilateral
