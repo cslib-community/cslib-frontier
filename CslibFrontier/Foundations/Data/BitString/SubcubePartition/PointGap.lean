@@ -11,11 +11,12 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeSe
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Lattice.Nat
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeBound
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeGap
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Factorial
-import CslibFrontier.Foundations.Data.BitString.SubcubePartition.GapScale
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.ProductCover
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Square
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Unbounded
+import Mathlib.Tactic.Ring
 
 /-!
 # The logarithmic gap between full-clause maxima
@@ -39,50 +40,6 @@ public section
 namespace Cslib.BitString.SubcubePartition
 
 open Finset
-
-variable {ι : Type*} [Fintype ι] [DecidableEq ι] {P : Finset (PartialAssignment ι)}
-
-/-- A point cell contributes to every variable's degree. -/
-theorem pointCount_le_degree (P : Finset (PartialAssignment ι)) (i : ι) :
-    pointCount P ≤ degree P i := by
-  apply card_le_card
-  intro ρ hr
-  obtain ⟨hρ, he⟩ := mem_filter.mp hr
-  exact mem_filter.mpr ⟨hρ, fun hi => by
-    have := PartialAssignment.mem_free.mpr hi
-    simp [he] at this⟩
-
-private theorem tight_of_pos (hp : 0 < pointCount P) : Tight P :=
-  tight_iff_degree_pos.mpr fun i => hp.trans_le (pointCount_le_degree P i)
-
-omit [DecidableEq ι] in
-/-- Some variable in a minimal cover has degree at most the deficiency plus one
-and the floor of its base-two logarithm. -/
-theorem IsMinimalCover.exists_degree_le_log [Nonempty ι] (h : IsMinimalCover P) {k : ℕ}
-    (hk : P.card = Fintype.card ι + k) : ∃ i, degree P i ≤ k + 1 + Nat.log 2 k := by
-  by_contra! hgt
-  let a := Nat.log 2 k
-  have hpow : k + 1 + a + 1 < 2 ^ (a + 1 + 1) := by
-    have he : k < 2 ^ (a + 1) := Nat.lt_pow_succ_log_self (by decide) k
-    have := Nat.lt_two_pow_self (n := a + 1)
-    rw [pow_succ]
-    omega
-  have := h.degree_bound (by omega) hpow hgt
-  omega
-
-/-- The degree bound caps the point count for every minimal cover. -/
-theorem IsMinimalCover.pointCount_le_log (h : IsMinimalCover P) {k : ℕ}
-    (hk : P.card = Fintype.card ι + k) :
-    pointCount P ≤ k + 1 + Nat.log 2 k := by
-  cases isEmpty_or_nonempty ι with
-  | inl he =>
-    have := card_filter_le P (fun ρ => ρ.free = ∅)
-    rw [Fintype.card_eq_zero] at hk
-    unfold pointCount
-    omega
-  | inr hn =>
-    obtain ⟨i, hi⟩ := h.exists_degree_le_log hk
-    exact (pointCount_le_degree P i).trans hi
 
 variable {k : ℕ}
 
@@ -128,10 +85,10 @@ private theorem square_transfer (r : ℕ) (hr : 3 ≤ r)
   have hk0 : 0 < k := lt_of_lt_of_le (Nat.pow_pos (by decide)) hl
   obtain ⟨P, hp, hf, hc⟩ := exists_minimalCover_two_blocks r s (by omega)
   have he : P.card = 2 * r ^ 2 + s + k := by omega
-  have ht : Tight P := tight_of_pos (by omega)
+  have ht : Tight P := tight_of_pointCount_pos (by omega)
   have hm := (isGreatest_minimal_pointCount hk0).2
     (show pointCount P ∈ pointCounts (fun _ => IsMinimalCover) k from ⟨_, P, hp, ht, he, rfl⟩)
-  have hb := factorial_le_of_square hr hs hk (by omega)
+  have hb := factorial_le_of_square hr hs hk hL
   refine ⟨k, hl, hu, ?_⟩
   rw [pointGap, sSup_partitions hk0]
   omega
@@ -141,8 +98,43 @@ Together with `pointGap_le_log` this gives a limsup of one. -/
 theorem pointGap_logarithmic (q K : ℕ) (hq : 1 ≤ q) :
     ∃ k ≥ K, 2 ≤ k ∧ (q - 1) * Nat.clog 2 k ≤ q * pointGap k ∧
       pointGap k ≤ Nat.log 2 k := by
-  obtain ⟨k, hk, hl⟩ := exists_gap_ge_clog_mul square_transfer q (K + 2) hq
-  exact ⟨k, by omega, by omega, hl, pointGap_le_log (by omega)⟩
+  let t := 4 * q + (K + 2) + 12
+  let r := 2 ^ (2 * t)
+  let c := Nat.clog 2 (4 * r + 1)
+  let s := Nat.clog 2 (2 * r ^ 2 + 1)
+  have ht : 2 * t < r := Nat.lt_two_pow_self
+  have hr : 2 * t ^ 2 + 1 ≤ r := Nat.two_mul_sq_add_one_le_two_pow_two_mul t
+  have hs : s ≤ 2 * r :=
+    Nat.clog_le_of_le_pow (Nat.two_mul_sq_add_one_le_two_pow_two_mul r)
+  have hc : c ≤ 2 * t + 3 :=
+    Nat.clog_le_of_le_pow (by rw [pow_add]; change 4 * r + 1 ≤ r * 8; omega)
+  have hsmall : q * (5 + 2 * c) ≤ 2 * r := calc
+    q * (5 + 2 * c) ≤ q * (8 * t) := Nat.mul_le_mul_left q (by omega)
+    _ = 2 * (4 * q) * t := by ring
+    _ ≤ 2 * t * t := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by omega))
+    _ = 2 * t ^ 2 := by ring
+    _ ≤ 2 * r := by omega
+  let E := 3 * r + 2 * r * c
+  have hcost : q * (E + s) ≤ 2 * r ^ 2 := calc
+    q * (E + s) ≤ q * (E + 2 * r) := Nat.mul_le_mul_left _ (Nat.add_le_add_left hs _)
+    _ = q * (5 + 2 * c) * r := by unfold E; ring
+    _ ≤ 2 * r * r := Nat.mul_le_mul_right _ hsmall
+    _ = 2 * r ^ 2 := by ring
+  have hguard := (Nat.le_mul_of_pos_left _ hq).trans hcost
+  have hfit : r + 2 * r * c + 2 * r ≤ 2 * r ^ 2 := by omega
+  obtain ⟨k, hlo, hhi, hg⟩ := square_transfer r (by omega) hfit
+  have hlarge := ((show K + 2 ≤ r by omega).trans (Nat.le_self_pow two_ne_zero r)).trans
+    Nat.lt_two_pow_self.le
+  have hscale : (q - 1) * Nat.clog 2 k ≤ q * pointGap k := by
+    refine (Nat.mul_le_mul_left _ (Nat.clog_le_of_le_pow hhi)).trans ?_
+    rw [Nat.sub_mul, one_mul, Nat.sub_le_iff_le_add]
+    have hle : 2 * r ^ 2 + s ≤ pointGap k + (E + s) := by
+      change 2 * r ^ 2 ≤ pointGap k + 3 * r + 2 * r * c at hg
+      omega
+    refine (Nat.mul_le_mul_left q hle).trans ?_
+    rw [Nat.mul_add]
+    exact Nat.add_le_add_left (hcost.trans (Nat.le_add_right _ s)) _
+  exact ⟨k, by omega, by omega, hscale, pointGap_le_log (by omega)⟩
 
 /-- The finite optimum obeys the same logarithmic degree bound as all minimal covers. -/
 theorem hittingDegree_le_log (hk : 2 ≤ k) : hittingDegree k ≤ k + 1 + Nat.log 2 k := by

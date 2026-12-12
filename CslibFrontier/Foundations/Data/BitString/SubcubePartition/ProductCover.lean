@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Reindex
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Completion
 import Mathlib.Order.Interval.Finset.Fin
 
@@ -25,46 +24,13 @@ other block.
 
 * `exists_minimalCover_two_blocks` constructs a minimal cover with a prescribed square
   times a power of two as its number of singleton cells.
-* `IsMinimalCover.reindex` and `pointCount_reindex` transport the construction along an
-  equivalence of coordinates.
 -/
 
 namespace Cslib.BitString.SubcubePartition
 
 open Finset PartialAssignment
 
-variable {ι κ I : Type*} {P : Finset (PartialAssignment ι)}
-
-/-- Renaming coordinates preserves minimality of a cover of the entire cube. -/
-public theorem IsMinimalCover.reindex (h : IsMinimalCover P) (e : ι ≃ κ) :
-    IsMinimalCover (reindex e P) := by
-  have agrees (ρ : PartialAssignment κ) (x : κ → Bool) :
-      Agrees (ρ ∘ e) (x ∘ e) ↔ ρ.Agrees x := e.forall_congr fun _ => Iff.rfl
-  constructor
-  · intro x _
-    obtain ⟨ρ, hρ, ha⟩ := h.covers (x ∘ e) (agrees_empty _)
-    refine ⟨ρ ∘ e.symm, mem_reindex.mpr ?_, (agrees _ _).mp ?_⟩
-    · simpa [Function.comp_def] using hρ
-    · simpa [Function.comp_def] using ha
-  · intro ρ hρ
-    obtain ⟨x, _, ha, hu⟩ := h.witness _ (mem_reindex.mp hρ)
-    refine ⟨x ∘ e.symm, agrees_empty _, (agrees _ _).mp ?_, fun σ hσ hb => ?_⟩
-    · simpa [Function.comp_def] using ha
-    · have hs := (agrees _ _).mpr hb
-      simp only [Function.comp_def, e.symm_apply_apply] at hs
-      have he := hu _ (mem_reindex.mp hσ) hs
-      ext1 i
-      obtain ⟨j, rfl⟩ := e.surjective i
-      exact congrFun he j
-
-/-- Renaming coordinates leaves the number of singleton cells unchanged. -/
-@[simp] public theorem pointCount_reindex [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
-    (e : ι ≃ κ) (P : Finset (PartialAssignment ι)) :
-    pointCount (reindex e P) = pointCount P := by
-  rw [pointCount, filter_reindex, card_reindex, pointCount]
-  refine congrArg card (filter_congr fun ρ _ => ?_)
-  simp only [eq_empty_iff_forall_notMem, mem_free, Function.comp_apply]
-  exact e.symm.forall_congr fun _ => Iff.rfl
+variable {ι I : Type*}
 
 /-- Complete an indexed family of nonpoint cells with private points by adding the uncovered
 inputs as singleton cells. The initial cells may overlap. -/

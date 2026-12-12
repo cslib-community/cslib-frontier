@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 public import Mathlib.Data.Finset.Sigma
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Sharpness
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Choose.Bounds
 

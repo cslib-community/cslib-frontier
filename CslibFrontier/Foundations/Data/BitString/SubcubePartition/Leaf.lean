@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Seed
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Reindex
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Logic.Equiv.Option
 
 /-!
 # Five-cell nonsingular partitions in dimension three

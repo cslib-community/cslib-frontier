@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Completion
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 public import Mathlib.Data.Fintype.Sum
-import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Reindex
-import Mathlib.Algebra.BigOperators.Intervals
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Completion
 import Mathlib.Algebra.Ring.GeomSum
 
 /-!

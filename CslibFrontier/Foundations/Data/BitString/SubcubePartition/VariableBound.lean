@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatchingDeletion
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TutteBerge
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Forest
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Rank
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatchingDeletion
 
 /-!
 # The variable bound for nonsingular hitting formulas

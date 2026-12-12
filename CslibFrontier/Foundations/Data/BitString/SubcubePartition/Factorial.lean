@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
-public import CslibFrontier.Foundations.Data.Nat.DigitSum
+public import Mathlib.Data.Nat.Digits.Defs
 public import Mathlib.Data.Nat.Factorial.Basic
+public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Order.Lattice.Nat
+import CslibFrontier.Foundations.Data.Nat.DigitSum
 import Mathlib.Data.Nat.Choose.Factorization
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Data.Fintype.Option
 
 /-!
 # The number of points in a subcube partition
@@ -246,11 +245,8 @@ private theorem point_bounds (hp : p.Prime) (hα : Fintype.card α = p) (h : Cov
   rw [show p ^ n - (points P).card = ∑ ρ ∈ T, p ^ dimension ρ by omega,
     show P.card - (points P).card = T.card by omega]
   refine ⟨dvd_sum fun ρ hρ => dvd_pow_self p (hpos ρ hρ).ne', ?_, ?_⟩
-  · refine (hp.sum_digits_sum_le T fun ρ => p ^ dimension ρ).trans ?_
-    have he (i : ℕ) : (p.digits (p ^ i)).sum = 1 := by
-      simpa [Nat.digits_of_lt p 1 one_ne_zero hp.one_lt] using
-        Nat.sum_digits_mul_pow hp.one_lt 1 i
-    simp [he]
+  · refine (Nat.sum_digits_sum_le p T fun ρ => p ^ dimension ρ).trans ?_
+    simp [Nat.sum_digits_pow hp.pos]
   · rw [mul_comm, ← smul_eq_mul, ← sum_const]
     exact sum_le_sum fun ρ hρ => Nat.le_self_pow (hpos ρ hρ).ne' p
 
@@ -342,13 +338,13 @@ public theorem le_sInf_pow_dvd_factorial (hp : p.Prime) (hk : 0 < k) :
     (List.le_sum_of_mem (List.getLast_mem _))
   omega
 
-/-- In positive dimension over a prime alphabet the normalized deficiency is `k` when there are
+/-- Over a prime alphabet the normalized deficiency is `k` when there are
 `1 + (p - 1) * (n + k - 1)` cells. The greatest possible number of singleton cells
 is the least `s` with `p^k ∣ s!`. A cell is a word over the alphabet with optional
 letters, and every input agrees with exactly one cell. -/
 public theorem isGreatest_pointCount_of_prime (α : Type*) [Fintype α]
     (hp : p.Prime) (hα : Fintype.card α = p) (hk : 0 < k) :
-    IsGreatest {f | ∃ (n : ℕ) (P : Finset (Fin n → Option α)), 0 < n ∧
+    IsGreatest {f | ∃ (n : ℕ) (P : Finset (Fin n → Option α)),
         (∀ x : Fin n → α, ∃! ρ, ρ ∈ P ∧ ∀ i b, ρ i = some b → x i = b) ∧
         P.card = 1 + (p - 1) * (n + k - 1) ∧ (P.filter fun ρ => ∀ i, ρ i ≠ none).card = f}
       (sInf {s : ℕ | p ^ k ∣ s.factorial}) := by
@@ -371,9 +367,9 @@ public theorem isGreatest_pointCount_of_prime (α : Type*) [Fintype α]
     rw [hu, Nat.succ_eq_add_one, hs] at hle
     have hsk : s ≤ k := Nat.le_of_mul_le_mul_left hle hp.pos
     obtain ⟨P, hP, hf, hc⟩ := attain α hp hα hs hsk hmin
-    refine ⟨k + 2, P, by omega, hP, ?_, hf.trans hu.symm⟩
+    refine ⟨k + 2, P, hP, ?_, hf.trans hu.symm⟩
     rw [hc, show k + 2 + k - 1 = k + 1 + k by omega]
-  · rintro f ⟨n, P, _, hP, hc, hf⟩
+  · rintro f ⟨n, P, hP, hc, hf⟩
     change (points P).card = f at hf
     obtain ⟨hv, _, hl, _⟩ := point_bounds hp hα (P := P) hP
     have hf' : f ≤ P.card := by
@@ -395,12 +391,6 @@ public theorem isGreatest_pointCount_of_prime (α : Type*) [Fintype α]
 private theorem pointCount_eq (P : Finset (PartialAssignment (Fin n))) :
     pointCount P = (points P).card := by
   simp [pointCount, PartialAssignment.free, points, filter_eq_empty_iff]
-
-private theorem tight_of_point {P : Finset (PartialAssignment (Fin n))}
-    (h : 0 < (points P).card) : Tight P := by
-  obtain ⟨ρ, hρ⟩ := card_pos.mp h
-  obtain ⟨hp, ha⟩ := mem_filter.mp hρ
-  exact fun i => ⟨ρ, hp, ha i⟩
 
 /-- Fix a positive dimension and a positive number `f` of singleton cells. The possible
 numbers `t` of other cells range from the binary digit sum of the remaining volume
@@ -429,7 +419,8 @@ public theorem exists_pointCount_iff {f t : ℕ} (hn : 0 < n) (hf : 0 < f) :
     have hd : (Nat.digits 2 j).sum + (2 - 1) * (j - t) ≤ j := by omega
     obtain ⟨P, hP, hpt, hc⟩ := exists_cover Bool (by decide : 1 < 2) Fintype.card_bool
       (n := n) (s := s) (by omega) hd
-    exact ⟨P, hP, tight_of_point (by omega), by omega, (pointCount_eq P).trans (by omega)⟩
+    exact ⟨P, hP, tight_of_pointCount_pos (by rw [pointCount_eq]; omega),
+      by omega, (pointCount_eq P).trans (by omega)⟩
 
 -- The six-dimensional case has exactly four to twenty-three other cells.
 private example (t : ℕ) :
@@ -447,21 +438,17 @@ public theorem isGreatest_pointCount (hk : 0 < k) :
     IsGreatest {f | ∃ (n : ℕ) (P : Finset (PartialAssignment (Fin n))), IsPartition P ∧
       Tight P ∧ P.card = n + k ∧ pointCount P = f}
       (sInf {s : ℕ | 2 ^ k ∣ s.factorial}) := by
-  obtain ⟨⟨n, P, _, hP, hc, hf⟩, hmax⟩ :=
+  obtain ⟨⟨n, P, hP, hc, hf⟩, hmax⟩ :=
     isGreatest_pointCount_of_prime Bool Nat.prime_two Fintype.card_bool hk
   constructor
   · change (points P).card = _ at hf
-    have hpos : 0 < (points P).card := by
-      rw [hf]
+    have hpos : 0 < pointCount P := by
+      rw [pointCount_eq, hf]
       exact (factorial_threshold Nat.prime_two hk).1
-    exact ⟨n, P, hP, tight_of_point hpos, by omega, (pointCount_eq P).trans hf⟩
+    exact ⟨n, P, hP, tight_of_pointCount_pos hpos, by omega, (pointCount_eq P).trans hf⟩
   · rintro f ⟨m, Q, hQ, _, hcard, hpt⟩
     rw [pointCount_eq] at hpt
-    rcases m with _ | m
-    · have hle := (point_bounds Nat.prime_two Fintype.card_bool (P := Q) hQ).1
-      rw [pow_zero, hpt] at hle
-      exact hle.trans (factorial_threshold Nat.prime_two hk).1
-    · exact hmax ⟨m + 1, Q, Nat.succ_pos _, hQ, by omega, hpt⟩
+    exact hmax ⟨m, Q, hQ, by omega, hpt⟩
 
 /-- When the binary expansion of `B` consists of `e` ones followed by at least one
 zero, the maximum number of points at deficiency `B - e + 1` is `B + 2`. -/

@@ -24,7 +24,7 @@ normalized count independently of the number of variables.
 
 * `IsMinimalCover.card_models_nonpoints` identifies the count after deletion.
 * `IsMinimalCover.normalized_nonpoints` expresses it in terms of deficiency.
-* `IsMinimalCover.pointCount_le_fifty` excludes all counts above 50 at deficiency 47.
+* `IsMinimalCover.pointCount_lt` turns normalized count bounds into point count bounds.
 -/
 
 public section
@@ -114,20 +114,5 @@ theorem IsMinimalCover.pointCount_lt (h : IsMinimalCover P) {k t : ℕ}
   have hb := one_le_normalizedCount hm
   rw [h.normalized_nonpoints hk] at hb
   exact (not_lt.mpr (hb.trans (pow_ratio ht hle))) hl
-
-/-- For deficiency 47 exactly 51 and 52 points would require forbidden
-normalized counts. From 53 on the normalized count would be below one. -/
-theorem IsMinimalCover.pointCount_le_fifty (h : IsMinimalCover P)
-    (hk : P.card = Fintype.card ι + 47) : pointCount P ≤ 50 := by
-  have hl := h.pointCount_lt hk (by decide : 0 < 53) (by norm_num)
-  by_contra! hv
-  have he := h.normalized_nonpoints hk
-  rcases (by omega : pointCount P = 51 ∨ pointCount P = 52) with hf | hf
-  · apply normalizedCount_ne_51_div_16 (nonpoints P)
-    rw [he, hf]
-    norm_num
-  · apply normalizedCount_ne_13_div_8 (nonpoints P)
-    rw [he, hf]
-    norm_num
 
 end Cslib.BitString.SubcubePartition

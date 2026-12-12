@@ -7,14 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 public import Mathlib.Data.Nat.Log
-import Mathlib.Algebra.Algebra.Bilinear
-import Mathlib.Algebra.Algebra.Pi
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.SesquilinearForm.Basic
 import Mathlib.Tactic.NormNum

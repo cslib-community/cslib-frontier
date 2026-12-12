@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Option
 
 /-!
 # Saturation of minimal covers

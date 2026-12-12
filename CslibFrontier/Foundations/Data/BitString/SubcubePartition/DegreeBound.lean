@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Saturation
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Saturation
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
-import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
 
 /-!
 # Minimum variable degree versus deficiency
@@ -24,7 +25,8 @@ the original target, rounded up, and it stays positive even at the last split.
 ## Main results
 
 * `IsMinimalCover.degree_bound` bounds all finite minimal covers.
-* `IsMinimalCover.exists_degree_le_52` gives the sharp degree obstruction at deficiency 47.
+* `IsMinimalCover.exists_degree_le_log` and `IsMinimalCover.pointCount_le_log` give
+  logarithmic bounds on minimum variable degree and singleton cell count.
 -/
 
 public section
@@ -147,12 +149,32 @@ theorem IsMinimalCover.degree_bound [Nonempty ι] (h : IsMinimalCover P) {a d : 
   have hm := (hg i).trans (degree_le_card P i)
   simpa using relative_bound h hd hm ha (fun j _ => hg j)
 
-/-- Every minimally unsatisfiable family of deficiency 47 on a nonempty set of
-variables has a variable of degree at most 52. -/
-theorem IsMinimalCover.exists_degree_le_52 [Nonempty ι] (h : IsMinimalCover P)
-    (hk : P.card = Fintype.card ι + 47) : ∃ i, degree P i ≤ 52 := by
-  by_contra! hf
-  have := h.degree_bound (by decide : 0 < 53) (by decide : 53 < 2 ^ (5 + 1)) hf
+/-- Some variable in a minimal cover has degree at most the deficiency plus one
+and the floor of its base-two logarithm. -/
+theorem IsMinimalCover.exists_degree_le_log [Nonempty ι] (h : IsMinimalCover P) {k : ℕ}
+    (hk : P.card = Fintype.card ι + k) : ∃ i, degree P i ≤ k + 1 + Nat.log 2 k := by
+  by_contra! hgt
+  let a := Nat.log 2 k
+  have hpow : k + 1 + a + 1 < 2 ^ (a + 1 + 1) := by
+    have he : k < 2 ^ (a + 1) := Nat.lt_pow_succ_log_self (by decide) k
+    have := Nat.lt_two_pow_self (n := a + 1)
+    rw [pow_succ]
+    omega
+  have := h.degree_bound (by omega) hpow hgt
   omega
+
+/-- The degree bound caps the point count for every minimal cover. -/
+theorem IsMinimalCover.pointCount_le_log [DecidableEq ι] (h : IsMinimalCover P) {k : ℕ}
+    (hk : P.card = Fintype.card ι + k) :
+    pointCount P ≤ k + 1 + Nat.log 2 k := by
+  cases isEmpty_or_nonempty ι with
+  | inl he =>
+    have := card_filter_le P (fun ρ => ρ.free = ∅)
+    rw [Fintype.card_eq_zero] at hk
+    unfold pointCount
+    omega
+  | inr hn =>
+    obtain ⟨i, hi⟩ := h.exists_degree_le_log hk
+    exact (pointCount_le_degree P i).trans hi
 
 end Cslib.BitString.SubcubePartition

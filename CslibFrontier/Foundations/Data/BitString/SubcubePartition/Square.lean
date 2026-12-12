@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Nat.DigitSum
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Lattice.Nat
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Foundations.Data.Nat.DigitSum
 import Mathlib.Data.Nat.Choose.Factorization
 
 /-!
@@ -24,7 +24,6 @@ coefficients. Grouping equal exponents bounds the digit sum even after a small s
 
 ## Main results
 
-* `Cslib.BitString.SubcubePartition.sum_digits_square_sub_le` is the digit bound.
 * `Cslib.BitString.SubcubePartition.exists_deficiency_square` bounds the resulting deficiency.
 * `Cslib.BitString.SubcubePartition.factorial_le_of_square` bounds the least factorial
   divisible by a given power of two along the resulting family of deficiencies.
@@ -38,15 +37,14 @@ variable {r s k : ℕ}
 
 private theorem digits_add_le (x y : ℕ) :
     (Nat.digits 2 (x + y)).sum ≤ (Nat.digits 2 x).sum + (Nat.digits 2 y).sum := by
-  simpa using Nat.prime_two.sum_digits_sum_le (univ : Finset Bool)
+  simpa using Nat.sum_digits_sum_le 2 (univ : Finset Bool)
     (fun b => if b then x else y)
 
 /-- A block of at most `n` binary digits, allowing also the single bit at position `n`. -/
 private theorem digits_le {x n : ℕ} (hn : 0 < n) (hx : x ≤ 2 ^ n) :
     (Nat.digits 2 x).sum ≤ n := by
   rcases hx.eq_or_lt with rfl | hlt
-  · have he : (Nat.digits 2 (2 ^ n)).sum = 1 := by
-      simpa using Nat.sum_digits_mul_pow (by decide : 1 < 2) 1 n
+  · rw [Nat.sum_digits_pow (by decide : 0 < 2) n]
     omega
   have hlen := (Nat.digits_length_le_iff (by decide : 1 < 2) x).mpr hlt
   have hs := List.sum_le_length_nsmul (Nat.digits 2 x) 1
@@ -75,11 +73,11 @@ private theorem digits_product_le (hr : 3 ≤ r) {P : Finset (ℕ × ℕ)}
       change a = c at he
       exact Prod.ext he (show b = d by omega)
   rw [← sum_fiberwise_of_maps_to' hg (fun i => (2 ^ r) ^ i)]
-  refine (Nat.prime_two.sum_digits_sum_le _ _).trans ?_
+  refine (Nat.sum_digits_sum_le 2 _ _).trans ?_
   calc
     _ ≤ ∑ _i ∈ range (2 * r - 2), Nat.clog 2 (4 * r + 1) := by
       refine sum_le_sum fun i _ => ?_
-      rw [sum_const, smul_eq_mul, ← pow_mul, Nat.sum_digits_mul_pow (by decide : 1 < 2)]
+      rw [sum_const, smul_eq_mul, ← pow_mul, Nat.sum_digits_mul_pow (by decide : 0 < 2)]
       exact digits_le (Nat.clog_pos (by decide) (by omega))
         ((hcard i).trans ((show r ≤ 4 * r + 1 by omega).trans (Nat.le_pow_clog (by decide) _)))
     _ = _ := by simp
@@ -153,17 +151,15 @@ private theorem digits_body_le (hr : 3 ≤ r) (w : ℕ)
       r + 1 + (2 * r - 2) * Nat.clog 2 (4 * r + 1) := by
   refine (digits_add_le _ _).trans (Nat.add_le_add ?_ ?_)
   · refine (digits_add_le _ _).trans (Nat.add_le_add ?_ ?_)
-    · rw [Nat.sum_digits_mul_pow (by decide : 1 < 2)]
+    · rw [Nat.sum_digits_mul_pow (by decide : 0 < 2)]
       exact digits_le (by omega) (Nat.sub_le _ _)
-    · have he : (Nat.digits 2 (2 ^ b)).sum = 1 := by
-        simpa using Nat.sum_digits_mul_pow (by decide : 1 < 2) 1 b
-      exact he.le
-  · rw [mul_comm 4 w, show 4 = 2 ^ 2 by decide, Nat.sum_digits_mul_pow (by decide : 1 < 2)]
+    · exact (Nat.sum_digits_pow (by decide : 0 < 2) b).le
+  · rw [mul_comm 4 w, show 4 = 2 ^ 2 by decide, Nat.sum_digits_mul_pow (by decide : 0 < 2)]
     exact hw
 
 /-- Subtracting at most `2^s` from the shifted square leaves its binary digit sum small.
 The constant term absorbs the subtraction. -/
-public theorem sum_digits_square_sub_le {j : ℕ} (hr : 3 ≤ r) (hj : j ≤ 2 ^ s) :
+private theorem sum_digits_square_sub_le {j : ℕ} (hr : 3 ≤ r) (hj : j ≤ 2 ^ s) :
     (Nat.digits 2 ((2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s - j)).sum ≤
       r + 2 * r * Nat.clog 2 (4 * r + 1) + s := by
   let X := 2 ^ r
@@ -186,7 +182,7 @@ public theorem sum_digits_square_sub_le {j : ℕ} (hr : 3 ≤ r) (hj : j ≤ 2 ^
     ring
   rw [block_size_eq, hsquare, add_mul, Nat.add_sub_assoc (by omega : j ≤ 4 * 2 ^ s)]
   refine (digits_add_le _ _).trans ?_
-  rw [Nat.sum_digits_mul_pow (by decide : 1 < 2)]
+  rw [Nat.sum_digits_mul_pow (by decide : 0 < 2)]
   have hbody : (Nat.digits 2 M).sum ≤ r + 1 + (2 * r - 2) * Nat.clog 2 (4 * r + 1) :=
     digits_body_le hr w (digits_product_le hr (erase_subset _ _)) a b
   have htail := digits_le (x := 4 * 2 ^ s - j) (by omega : 0 < 2 + s)
@@ -243,7 +239,7 @@ corresponding upper bound on the maximum point count in an exact partition. -/
 public theorem factorial_le_of_square (hr : 3 ≤ r) (hs : 2 * r ^ 2 < 2 ^ s)
     (hk : k + (2 * r ^ 2 + s) =
       (2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s + 2 * r)
-    (hL : r + 2 * r * Nat.clog 2 (4 * r + 1) + s + 2 * r ≤ 2 * r ^ 2 + s) :
+    (hL : r + 2 * r * Nat.clog 2 (4 * r + 1) + 2 * r ≤ 2 * r ^ 2) :
     sInf {u : ℕ | 2 ^ k ∣ u.factorial} ≤ k + (r + 2 * r * Nat.clog 2 (4 * r + 1) + s) := by
   let L := r + 2 * r * Nat.clog 2 (4 * r + 1) + s
   let f := (2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s

@@ -66,4 +66,13 @@ theorem Nonsingular.reindex (h : Nonsingular P) (e : ι ≃ κ) :
   rw [filter_reindex, card_reindex]
   exact h (e.symm i) b
 
+/-- Renaming coordinates leaves the number of singleton cells unchanged. -/
+@[simp] theorem pointCount_reindex [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
+    (e : ι ≃ κ) (P : Finset (PartialAssignment ι)) :
+    pointCount (reindex e P) = pointCount P := by
+  rw [pointCount, filter_reindex, card_reindex, pointCount]
+  refine congrArg card (filter_congr fun ρ _ => ?_)
+  simp only [eq_empty_iff_forall_notMem, PartialAssignment.mem_free, Function.comp_apply]
+  exact e.symm.forall_congr fun _ => Iff.rfl
+
 end Cslib.BitString.SubcubePartition

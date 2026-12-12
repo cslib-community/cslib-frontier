@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.PointDeletion
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.BinaryAlternating
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Labeled
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.PointDeletion
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -79,7 +80,7 @@ private theorem alternating_point_bound {r n k m : ℕ} (hr : 0 < r) (hn : 3 * r
     have hb := binaryRuns_le_normalizedCount_sq (nonpoints Q)
     rw [hQ.card_models_nonpoints, hQ.normalized_nonpoints hq] at hb
     have hh : (r : ℚ) < 4 ^ (m - pointCount Q) := calc
-      _ ≤ (binaryRuns (pointCount Q) : ℚ) := Nat.cast_le.mpr hruns
+      _ ≤ (Nat.binaryRuns (pointCount Q) : ℚ) := Nat.cast_le.mpr hruns
       _ ≤ _ := hb
       _ < ((2 : ℚ) ^ (m - pointCount Q)) ^ 2 :=
         pow_lt_pow_left₀ (scale hf.le) (by positivity) (by decide)

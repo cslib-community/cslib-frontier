@@ -20,19 +20,19 @@ bound on its length.
 
 ## Main definitions
 
-* `binaryRuns` counts the maximal runs of ones.
-* `signedWeight` is the minimum length of a sum of signed powers of two.
+* `Nat.binaryRuns` counts the maximal runs of ones.
+* `Nat.signedWeight` is the minimum length of a sum of signed powers of two.
 
 ## Main results
 
-* `binaryRuns_le_signedWeight` bounds the number of runs by the signed weight.
-* `signedWeight_add_le` and `signedWeight_sub_le` give subadditivity for both
+* `Nat.binaryRuns_le_signedWeight` bounds the number of runs by the signed weight.
+* `Nat.signedWeight_add_le` and `Nat.signedWeight_sub_le` give subadditivity for both
   addition and subtraction.
 -/
 
 public section
 
-namespace Cslib.BitString.SubcubePartition
+namespace Nat
 
 /-- Count the top bit of each run of ones. The low bit contributes exactly
 when it is one and its immediate successor is zero. -/
@@ -171,4 +171,4 @@ theorem binaryRuns_le_signedWeight (n : ℕ) : binaryRuns n ≤ signedWeight n :
   rw [zero_add, hp, binaryRuns_zero] at h₁
   omega
 
-end Cslib.BitString.SubcubePartition
+end Nat
