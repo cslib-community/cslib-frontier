@@ -14,10 +14,13 @@ import Mathlib.Tactic.Linarith
 /-!
 # Disjoint occurrence under Bernoulli sampling
 
-For increasing events on subsets of a finite set, disjoint occurrence has probability
-at most the product of the event probabilities [vanDenBergKesten1985, Theorem 3.3].
-Here the independent coordinates have a common selection probability `p ≤ 1 / 2`.
-The proof uses induction on the ground set.
+The van den Berg–Kesten inequality [vanDenBergKesten1985] bounds the probability that two
+increasing events occur disjointly by the product of their probabilities, for independent
+coordinates with arbitrary selection probabilities. This file does not prove that theorem. It
+proves only the special case of a common selection probability `p ≤ 1 / 2`, which is all its
+clients need; the case `1 / 2 < p ≤ 1` is left open here. The proof uses induction on the
+ground set, and the restriction `p ≤ 1 / 2` is used to keep the coefficient `1 - 2 * p` of the
+inductive step nonnegative.
 
 ## Main definitions
 
@@ -26,8 +29,8 @@ The proof uses induction on the ground set.
 
 ## Main results
 
-* `Cslib.Combinatorics.BernoulliSubset.bernProb_disjointOccurrence_le` proves the
-  van den Berg–Kesten bound for increasing events in this range of `p`.
+* `Cslib.Combinatorics.BernoulliSubset.bernProb_disjointOccurrence_le_of_le_half` proves the
+  special case `p ≤ 1 / 2` of the van den Berg–Kesten bound for increasing events.
 * `Cslib.Combinatorics.BernoulliSubset.bernProb_exists_pairwiseDisjoint_sdiff_le`
   iterates this bound for witnesses avoiding a fixed set.
 -/
@@ -73,9 +76,11 @@ private theorem sections_le [DecidableEq α] (s : Finset α) (x : α) {p : ℝ}
         hB (subset_insert_iff.mpr Subset.rfl) hb⟩
   split_ifs <;> grind
 
-/-- For increasing events and sampling probability at most one half, the probability of
-disjoint occurrence is at most the product of the event probabilities. -/
-theorem bernProb_disjointOccurrence_le (s : Finset α) {p : ℝ} (hp0 : 0 ≤ p)
+/-- The special case `p ≤ 1 / 2` of the van den Berg–Kesten inequality: this is not the full
+theorem of [vanDenBergKesten1985], which allows every `0 ≤ p ≤ 1`. For increasing events and
+sampling probability at most one half, the probability of disjoint occurrence is at most the
+product of the event probabilities. -/
+theorem bernProb_disjointOccurrence_le_of_le_half (s : Finset α) {p : ℝ} (hp0 : 0 ≤ p)
     (hp : p ≤ 1 / 2) {A B : Finset α → Prop} (hA : Monotone A) (hB : Monotone B) :
     bernProb s p (DisjointOccurrence A B) ≤ bernProb s p A * bernProb s p B := by
   classical
@@ -125,7 +130,7 @@ theorem bernProb_exists_pairwiseDisjoint_sdiff_le [DecidableEq α] (s T : Finset
     exact bernProb_le_one s hp0 hp1 _
   | succ k ih =>
     rw [pow_succ]
-    refine le_trans ?_ ((bernProb_disjointOccurrence_le s hp0 hp (hP k) hE).trans
+    refine le_trans ?_ ((bernProb_disjointOccurrence_le_of_le_half s hp0 hp (hP k) hE).trans
       (mul_le_mul_of_nonneg_right ih (bernProb_nonneg s hp0 hp1 E)))
     refine bernProb_mono hp0 hp1 ?_
     rintro S _ ⟨D, hD, hd⟩
