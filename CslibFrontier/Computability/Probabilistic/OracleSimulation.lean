@@ -51,7 +51,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess {Operation α β Caller State : T
     [DecidableEq Operation]
     {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)

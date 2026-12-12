@@ -80,7 +80,7 @@ variable {S : Type}
 /-! ### Verdicts of the machine -/
 
 /-- The verdict of the machine after `n` steps from the state `st`. -/
-noncomputable def verdict (I : LoopInput) (st : VState) (n : ℕ) : WordOracleComp Unit Bool :=
+noncomputable def verdict (I : LoopInput) (st : VState) (n : ℕ) : FunctionOracleComp Unit Bool :=
   VState.passed <$> OracleComp.iterate n (Machine.step I) st
 
 private theorem verdict_succ (I : LoopInput) (st : VState) (n : ℕ) :

@@ -126,7 +126,7 @@ theorem RefutableInDegree.aeval_of_totalDegree_le_one [Nontrivial R] {τ : Type*
     le_totalDegree (by rw [support_X_mul]; exact Finset.mem_map_of_mem _ hm)
   have h3 : p.totalDegree = m.degree := hmax
   rw [map_add, Finsupp.degree_single] at h2
-  have h4 := totalDegree_aeval_le hg p
+  have h4 := Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hg p
   have h5 := hg v
   omega
 

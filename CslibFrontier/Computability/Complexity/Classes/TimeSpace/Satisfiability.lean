@@ -773,8 +773,9 @@ formula. -/
 public theorem notMem_TISP_of_mem_iff_satisfiable {L : Set (CNF ℕ)}
     (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {t s : ℕ → ℕ}
     {p r q C : ℕ} (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
-    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     L ∉ TISP encCNF t s := by
+  have hq : 0 < q := by omega
   intro h
   -- the slowdown pays at least linear time for the reduction, so its exponent is `u / q`
   obtain ⟨u, hu⟩ : ∃ u, u = max p q := ⟨_, rfl⟩
@@ -813,18 +814,18 @@ by a deterministic multitape machine in time `O(n ^ (p / q))` and work space `O(
 between natural powers. -/
 public theorem SAT_notMem_TISP {t s : ℕ → ℕ} {p r q C : ℕ}
     (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
-    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     SAT ∉ TISP encCNF t s :=
-  notMem_TISP_of_mem_iff_satisfiable (fun _ _ => mem_SAT) ht hs hq hlin hquad
+  notMem_TISP_of_mem_iff_satisfiable (fun _ _ => mem_SAT) ht hs hlin hquad
 
 /-- **Time–space lower bound for `3SAT`**: `Cslib.Complexity.SAT_notMem_TISP` for formulas of
 width three. -/
 public theorem ThreeSAT_notMem_TISP {t s : ℕ → ℕ} {p r q C : ℕ}
     (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
-    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     ThreeSAT ∉ TISP encCNF t s :=
   notMem_TISP_of_mem_iff_satisfiable (L := ThreeSAT) (fun _ h => ⟨And.right, fun hs => ⟨h, hs⟩⟩) ht
-    hs hq hlin hquad
+    hs hlin hquad
 
 /-- **Time–space lower bound for `SAT` with real exponents**: for `0 ≤ β`, `α + 2 * β < 2` and
 `α * (α + 2 * β) < 2`, `SAT` is not decided by a deterministic multitape machine in time `O(n ^ α)`
@@ -832,9 +833,9 @@ and work space `O(n ^ β)`. -/
 public theorem SAT_notMem_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 * β < 2)
     (hquad : α * (α + 2 * β) < 2) :
     SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊) := by
-  obtain ⟨t, s, p, r, q, ht, hs, hq, hlin', hquad', hsub⟩ :=
+  obtain ⟨t, s, p, r, q, ht, hs, -, hlin', hquad', hsub⟩ :=
     exists_nat_bounds_of_rpow hβ hlin hquad
-  exact fun h => SAT_notMem_TISP ht hs hq hlin' hquad' (hsub _ h)
+  exact fun h => SAT_notMem_TISP ht hs hlin' hquad' (hsub _ h)
 
 /-! ### Up to the golden ratio -/
 

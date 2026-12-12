@@ -43,7 +43,7 @@ secure here. `Protocol.staticAdvantage` and `Protocol.StaticallySecure` leave
 
 ## Main definitions
 
-* `Cslib.Crypto.AKE.Adversary`: active AKE adversary with word-oracle queries `Op`.
+* `Cslib.Crypto.AKE.Adversary`: active AKE adversary with function-oracle queries `Op`.
 * `Cslib.Crypto.AKE.Protocol.run`: execution in Experiment 0 (`ideal = none`) or Experiment 1
   (`ideal = some idl`).
 * `Cslib.Crypto.AKE.Protocol.staticAdvantage`: distinguishing advantage `|Pr[W₀] − Pr[W₁]|`.
@@ -73,7 +73,7 @@ open scoped NNReal
 
 /-- Active AKE adversary taking unary security parameter `n` and empty auxiliary input `[]`, with
 oracle access to `Op` ([BonehShoup2023], §21.9, pp. 886–888). -/
-abbrev Adversary : Type := ℕ → List Bool → WordOracleComp Op Bool
+abbrev Adversary : Type := ℕ → List Bool → FunctionOracleComp Op Bool
 
 namespace Protocol
 
