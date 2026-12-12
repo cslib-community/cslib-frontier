@@ -42,16 +42,15 @@ variable {α β : Type*}
 theorem abs_toOuterMeasure_toReal_sub_le_dist [Fintype α] (p q : PMF α) (event : Set α) :
     |(p.toOuterMeasure event).toReal - (q.toOuterMeasure event).toReal| ≤ dist p q := by
   classical
-  let score : α → ℝ := fun a => (if a ∈ event then 1 else 0) - 1 / 2
-  have hscore (a : α) : |score a| ≤ 1 / 2 := by
-    by_cases ha : a ∈ event <;> norm_num [score, ha]
-  have hmean (r : PMF α) :
-      ∑ a, (r a).toReal * score a = (r.toOuterMeasure event).toReal - 1 / 2 := by
-    simp only [score, mul_sub, mul_ite, mul_one, mul_zero, Finset.sum_sub_distrib,
-      ← Finset.sum_mul, sum_toReal, one_mul, toOuterMeasure_apply_toReal]
-  have h := abs_sum_mul_sub_le p q score hscore
-  rwa [hmean, hmean, sub_sub_sub_cancel_right, show (2 : ℝ) * (1 / 2) = 1 by norm_num,
-    one_mul] at h
+  let score : α → ℝ := fun a => if a ∈ event then 1 else 0
+  have hzero (a : α) : 0 ≤ score a := by
+    dsimp [score]
+    split <;> norm_num
+  have hone (a : α) : score a ≤ 1 := by
+    dsimp [score]
+    split <;> norm_num
+  simpa only [score, mul_ite, mul_one, mul_zero, toOuterMeasure_apply_toReal, one_mul] using
+    abs_sum_mul_sub_le_of_nonneg p q score hzero hone
 
 /-- A randomized distinguisher `T` outputs any given value `b` with probabilities, under `p` and
 under `q`, that differ by at most the statistical distance of `p` and `q`. -/
