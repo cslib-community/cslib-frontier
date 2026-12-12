@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Scaling
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMCode
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Tactic.WramOmega
@@ -27,9 +25,9 @@ import Mathlib.Tactic.Ring
 # Word-RAM memory layout, context invariants, and loop/frame combinators
 
 Defines the flat workspace address map (`inCostAddr` .. `outAddr`), word-width fit lemmas, the
-persistent context invariant `CtxInv` and `ctxPreserve` macro, register-frame helper `RegFrame`,
-the matrix representation `WorkRep`, loop combinators (`exec_loop_count_zero`, `exec_loop_2d`),
-and the specs for `setupCode`, `zeroNOutCode`, and `infeasOutCode`.
+persistent context invariant `CtxInv` and `ctxPreserve` macro, register-frame helper `RegFrame` and
+`regFrame` macro, the matrix representation `WorkRep`, loop combinators (`exec_loop_count_zero`,
+`exec_loop_2d`), and the specs for `setupCode`, `zeroNOutCode`, and `infeasOutCode`.
 
 ## Implementation notes
 
@@ -76,12 +74,8 @@ open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 attribute [scoped wram_arith]
   inCostAddr inBalAddr capAddr scCostAddr flowAddr exAddr piAddr curAddr ordAddr outAddr
 
-theorem capAddr_le_scCost (n : ℕ) : capAddr n ≤ scCostAddr n := by wram_omega
 theorem capAddr_le_flow (n : ℕ) : capAddr n ≤ flowAddr n := by wram_omega
 theorem capAddr_le_ex (n : ℕ) : capAddr n ≤ exAddr n := by wram_omega
-theorem capAddr_le_pi (n : ℕ) : capAddr n ≤ piAddr n := by wram_omega
-theorem capAddr_le_cur (n : ℕ) : capAddr n ≤ curAddr n := by wram_omega
-theorem capAddr_le_ord (n : ℕ) : capAddr n ≤ ordAddr n := by wram_omega
 theorem capAddr_le_outAddr (n : ℕ) : capAddr n ≤ outAddr n := by wram_omega
 
 theorem cap_ne_scCost {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
@@ -96,10 +90,6 @@ theorem ex_ne_ord {n a b : ℕ} (ha : a < n + 1) :
     exAddr n + a ≠ ordAddr n + b := by wram_omega
 theorem cur_ne_ord {n a b : ℕ} (ha : a < n + 1) :
     curAddr n + a ≠ ordAddr n + b := by wram_omega
-
-theorem flatMap_finRange_length {α : Type*} (n : ℕ) (f : Fin n → Fin n → α) :
-    ((List.finRange n).flatMap fun u => (List.finRange n).map fun v => f u v).length = n * n := by
-  simp [List.length_flatMap, List.map_const', List.sum_replicate]
 
 /-! ### Initial memory readout and word-size fit lemmas -/
 
@@ -127,7 +117,7 @@ private theorem init_mem_cap (inst : CostFlowInstance) (u v : Fin inst.n) :
   rw [init_mem_encode_tail]
   set capL := (List.finRange inst.n).flatMap fun a => (List.finRange inst.n).map fun b =>
     inst.cap a b
-  have hcapLen : capL.length = inst.n * inst.n := flatMap_finRange_length _ _
+  have hcapLen : capL.length = inst.n * inst.n := List.length_flatMap_finRange _
   have hlt1 : u.val * inst.n + v.val < capL.length :=
     hcapLen.symm ▸ List.mul_add_lt_sq u.isLt v.isLt
   have hlt12 : u.val * inst.n + v.val < (capL ++
@@ -149,8 +139,8 @@ private theorem init_mem_cost (inst : CostFlowInstance) (u v : Fin inst.n) :
     inst.cap a b
   set costL := (List.finRange inst.n).flatMap fun a => (List.finRange inst.n).map fun b =>
     Signed.encode (inst.cost a b)
-  have hcapLen : capL.length = inst.n * inst.n := flatMap_finRange_length _ _
-  have hcostLen : costL.length = inst.n * inst.n := flatMap_finRange_length _ _
+  have hcapLen : capL.length = inst.n * inst.n := List.length_flatMap_finRange _
+  have hcostLen : costL.length = inst.n * inst.n := List.length_flatMap_finRange _
   have hlt2 : u.val * inst.n + v.val < costL.length :=
     hcostLen.symm ▸ List.mul_add_lt_sq u.isLt v.isLt
   have hlt12 : inst.n * inst.n + (u.val * inst.n + v.val) < (capL ++ costL).length := by
@@ -169,7 +159,7 @@ private theorem init_mem_bal (inst : CostFlowInstance) (v : Fin inst.n) :
   have h12Len : (((List.finRange inst.n).flatMap fun a => (List.finRange inst.n).map fun b =>
       inst.cap a b) ++ ((List.finRange inst.n).flatMap fun a => (List.finRange inst.n).map fun b =>
       Signed.encode (inst.cost a b))).length = 2 * inst.n * inst.n := by
-    rw [List.length_append, flatMap_finRange_length, flatMap_finRange_length]
+    rw [List.length_append, List.length_flatMap_finRange, List.length_flatMap_finRange]
     ring
   rw [List.getElem?_append_right (by omega), h12Len, Nat.add_sub_cancel_left,
     List.getElem?_map, List.getElem?_eq_getElem (by simp [v.isLt]), List.getElem_finRange]
@@ -370,16 +360,6 @@ structure CtxInv (inst : CostFlowInstance) (x : Data 38) : Prop where
   /-- Read-only input memory below `capAddr inst.n` agrees with `Data.init inst.encode`. -/
   mem_input : ∀ a < capAddr inst.n, x.mem a = (Data.init inst.encode : Data 38).mem a
 
-theorem reg_ne_of_le_22 {i r : Fin 38} (hi : i.val ≤ 22) (hr : 23 ≤ r.val) : i ≠ r := by
-  intro h
-  rw [h] at hi
-  omega
-
-theorem reg_ne_of_ge_9 {i r : Fin 38} (hi : 9 ≤ i.val) (hr : r.val < 9) : i ≠ r := by
-  intro h
-  rw [h] at hi
-  omega
-
 theorem CtxInv.of_regs_mem {inst : CostFlowInstance} {x y : Data 38} (hx : CtxInv inst x)
     (hr : ∀ i : Fin 38, 9 ≤ i.val → i.val ≤ 22 → y.regs i = x.regs i)
     (hm : ∀ a < capAddr inst.n, y.mem a = x.mem a) : CtxInv inst y where
@@ -432,20 +412,39 @@ abbrev RegFrame (S : List (Fin 38)) (x y : Data 38) : Prop :=
   [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩, ⟨4, by decide⟩,
    ⟨5, by decide⟩, ⟨6, by decide⟩, ⟨7, by decide⟩, ⟨8, by decide⟩]
 
+theorem RegFrame.refl {S : List (Fin 38)} (x : Data 38) : RegFrame S x x :=
+  fun _ _ => rfl
+
+theorem RegFrame.set {S : List (Fin 38)} {x y : Data 38} (h : RegFrame S x y)
+    {r : Fin 38} (hr : r ∈ S := by decide) (v : ℕ) : RegFrame S x (y.set r v) :=
+  fun r' hr' => (Data.set_regs_of_ne (fun (heq : r' = r) => hr' (heq ▸ hr)) v).trans (h r' hr')
+
+theorem RegFrame.write {S : List (Fin 38)} {x y : Data 38} (h : RegFrame S x y)
+    (a v : ℕ) : RegFrame S x (y.write a v) :=
+  h
+
 theorem RegFrame.apply {S : List (Fin 38)} {x y : Data 38} (h : RegFrame S x y)
     (r : Fin 38) (hr : r ∉ S := by decide) : y.regs r = x.regs r :=
   h r hr
 
-theorem RegFrame.trans {S₁ S₂ : List (Fin 38)} {x y z : Data 38}
-    (h₁ : RegFrame S₁ x y) (h₂ : RegFrame S₂ y z) : RegFrame (S₁ ++ S₂) x z :=
-  fun r hr => (h₂ r fun h => hr (List.mem_append_right _ h)).trans
-    (h₁ r fun h => hr (List.mem_append_left _ h))
+theorem RegFrame.trans {S : List (Fin 38)} {x y z : Data 38}
+    (h₁ : RegFrame S x y) (h₂ : RegFrame S y z) : RegFrame S x z :=
+  fun r hr => (h₂ r hr).trans (h₁ r hr)
 
 theorem RegFrame.mono {S₁ S₂ : List (Fin 38)} {x y : Data 38}
     (h : RegFrame S₁ x y) (hsub : ∀ r ∈ S₁, r ∈ S₂ := by decide) : RegFrame S₂ x y :=
   fun r hr => h r fun h1 => hr (hsub r h1)
 
-theorem RegFrame.of_ge_9 {x y : Data 38} (h : ∀ r : Fin 38, 9 ≤ r.val → y.regs r = x.regs r) :
+/-- Discharge `RegFrame S x y` across chains of `Data.set` and `Data.write` updates. -/
+scoped macro "regFrame" : tactic =>
+  `(tactic| repeat first
+    | exact RegFrame.refl _
+    | assumption
+    | (refine RegFrame.set ?_ (by decide) _)
+    | (refine RegFrame.write ?_ _ _))
+
+private theorem RegFrame.of_ge_9 {x y : Data 38}
+    (h : ∀ r : Fin 38, 9 ≤ r.val → y.regs r = x.regs r) :
     RegFrame signedScratchRegs x y := fun r hr =>
   h r (Nat.le_of_not_lt fun hlt => hr (by
     have hall : ∀ i : Fin 38, i.val < 9 → i ∈ signedScratchRegs := by decide
@@ -523,17 +522,6 @@ theorem exec_loop_count_zero (w : ℕ) {rLim : Fin 38} {bound : ℕ}
     (fun s hs hlt => hstep (s.regs rIdx) s hlt rfl hs) hle0 (h0 ▸ hxP)
   rw [h0, Nat.sub_zero] at hy_ex
   exact ⟨y, hy_ex, hy_P⟩
-
-theorem rowMajor_ne_of_ne {N ku kv : ℕ} (hku : ku < N) (hkv : kv < N)
-    {u v : Fin N} (hne : ¬ (u.val = ku ∧ v.val = kv)) :
-    u.val * N + v.val ≠ ku * N + kv := fun h => hne (by
-  have h1 : u = ⟨ku, hku⟩ ∧ v = ⟨kv, hkv⟩ := List.fin_mul_add_inj.mp h
-  exact ⟨congrArg Fin.val h1.1, congrArg Fin.val h1.2⟩)
-
-theorem encode_natCast_eq_add_self (k : ℕ) : Signed.encode (k : ℤ) = k + k := by
-  unfold Signed.encode
-  rw [ite_eq_right (by omega : ¬ ((k : ℤ) < 0)), Int.natAbs_natCast]
-  omega
 
 theorem fin_filter_insert_sum_le {m : ℕ} (f : Fin m → ℕ) (B : ℕ)
     (hf : ∀ z, f z ≤ B) {k : ℕ} (hlt : k < m) :

@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMStep
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMSaturate
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMStep
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -44,9 +44,6 @@ open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
-
-attribute [local wram_arith]
-  inCostAddr inBalAddr capAddr scCostAddr flowAddr exAddr piAddr curAddr ordAddr outAddr
 
 /-! ### Discharge subroutine (`dischargeCode`) -/
 
@@ -95,14 +92,14 @@ private theorem dischargeSlotCode_spec (hw : Fits w inst.wordBound) (hctx : Scal
     have hbr := ExecWithin.branch_pos (cond := .eq rEx cOne) (neg := advanceCurCode)
       (by simp [Cond.holds_eq, hx₁_exr, ite_eq_left hadm, hx₁_c.hcOne]) hy_ex
     simp only [discharge, ite_eq_left hact, dite_eq_left hc, ite_eq_left hadm]
-    exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c, (hx₁_fr.trans hy_fr).mono,
+    exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c, hx₁_fr.mono.trans hy_fr.mono,
       hy_cur, hy_del, hy_rep⟩
   · obtain ⟨y, hy_ex, hy_c, hy_fr, hy_cur, hy_rep⟩ :=
       advanceCurCode_spec inst M hw hctx u hc hx₁_c hx₁_rep hx₁_u hx₁_cur
     have hbr := ExecWithin.branch_neg (cond := .eq rEx cOne) (pos := pushStepCode)
       (by simp [Cond.holds_eq, hx₁_exr, ite_eq_right hadm, hx₁_c.hcOne]) hy_ex
     simp only [discharge, ite_eq_left hact, dite_eq_left hc, ite_eq_right hadm]
-    exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c, (hx₁_fr.trans hy_fr).mono,
+    exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c, hx₁_fr.mono.trans hy_fr.mono,
       by simpa only [Function.update_self] using hy_cur, (hy_fr.apply rDelta).trans hx₁_del, hy_rep⟩
 
 private theorem dischargeInitCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
@@ -125,18 +122,12 @@ private theorem dischargeInitCode_spec (hw : Fits w inst.wordBound) (hctx : Scal
   by_cases hneg : f.excess u < 0
   · wram_exec [hx.hcZero, hx.hbaseCur, hrU, hrep.hcur u, hx.hbaseEx, hrep.hex u, hx.hcTwo,
       Signed.encode_mod_two, hneg, hf_curu, hf_exu, hf_mod]
-    refine ⟨by ctxPreserve, rfl, fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2],
-      by wram_simp, by wram_simp, ?_⟩
+    refine ⟨by ctxPreserve, rfl, by regFrame, by wram_simp, by wram_simp, ?_⟩
     wram_simp
     omega
   · wram_exec [hx.hcZero, hx.hbaseCur, hrU, hrep.hcur u, hx.hbaseEx, hrep.hex u, hx.hcTwo,
       Signed.encode_mod_two, Signed.encode_div_two, hneg, hf_curu, hf_exu, hf_mod, hf_div]
-    refine ⟨by ctxPreserve, rfl, fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2],
-      by wram_simp, by wram_simp, ?_⟩
+    refine ⟨by ctxPreserve, rfl, by regFrame, by wram_simp, by wram_simp, ?_⟩
     wram_simp
     omega
 
@@ -252,7 +243,7 @@ private theorem dischargeLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
         have huw_end : uWork u (discharge (scaledNetwork M) ε u fuel r₁) ≤ uWork u r₁ :=
           (discharge_cur_other_and_uWork hε hopt₀ hget fuel r₁ hinv₁).1
         exact ⟨y, (ExecWithin.loop_iter hcond hx₁_ex hy_ex).mono (by omega),
-          hy_c, (hx₁_fr.trans hy_fr).mono, hy_rel, hy_rep⟩
+          hy_c, hx₁_fr.trans hy_fr, hy_rel, hy_rep⟩
     · rw [discharge_of_not_pos (scaledNetwork M) ε u r hact 1,
         discharge_of_not_pos (scaledNetwork M) ε u r hact fuel]
       have hdel0 : x.regs rDelta = 0 := by
@@ -293,7 +284,7 @@ private theorem dischargeCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
       (hx₁_mem.symm ▸ hrep) ((hx₁_fr.apply rN).trans hrN) ((hx₁_fr.apply rTwoN).trans hr2N)
       ((hx₁_fr.apply rEpsEnc).trans hrEE) ((hx₁_fr.apply rU).trans hrU) hx₁_cur hx₁_del
       (by simpa using hx₁_rel)
-  exact ⟨y, (hx₁_ex.seq hy_ex).mono (by omega), hy_c, (hx₁_fr.trans hy_fr).mono, hy_rel, hy_rep⟩
+  exact ⟨y, (hx₁_ex.seq hy_ex).mono (by omega), hy_c, hx₁_fr.mono.trans hy_fr, hy_rel, hy_rep⟩
 
 end Discharge
 
@@ -355,10 +346,7 @@ private theorem shiftOrderLoop_spec (hw : Fits w inst.wordBound) (hctx : Scaling
       wram_exec [shiftOrderBody, hidx, hx.hcOne, show k + 1 - 1 = k by omega, hx.hbaseOrd, hmk,
         fits_addr_of_le_2n hw (by omega : k ≤ _), fits_ordAddr_add hw (by omega : k ≤ _),
         fits_ordAddr_add hw (by omega : k + 1 ≤ _)]
-      exact ⟨by ctxPreserve, fun r hr => by
-          simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-          wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2],
-        by wram_simp, rfl⟩
+      exact ⟨by ctxPreserve, by regFrame, by wram_simp, rfl⟩
     obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_fr, hx₁_idx, hx₁_mem⟩ := hstep
     obtain ⟨y, hy_ex, hy_c, hy_fr, hy_out, hy_mid, hy_hi⟩ :=
       shiftOrderLoop_spec hw hctx hlen hpos (m0 := m0) k (by omega) x₁ hx₁_c hx₁_idx
@@ -381,7 +369,7 @@ private theorem shiftOrderLoop_spec (hw : Fits w inst.wordBound) (hctx : Scaling
           exact hhi i hi1 hi2 z hg)
     have hcond : Cond.Holds (.lt cZero rIdx) x := by simp [Cond.holds_lt, hx.hcZero, hidx]
     exact ⟨y, (ExecWithin.loop_iter hcond hx₁_ex hy_ex).mono (by omega),
-      hy_c, (hx₁_fr.trans hy_fr).mono, hy_out, hy_mid, hy_hi⟩
+      hy_c, hx₁_fr.trans hy_fr, hy_out, hy_mid, hy_hi⟩
 
 private theorem shiftOrderCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {f : Pseudoflow (scaledNetwork M)} {π : Fin N → ℤ} {cur : Fin N → ℕ} {ord : List (Fin N)}
@@ -480,15 +468,15 @@ private theorem outerRefineBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
   have h2 : ExecWithin (B := .standard) w (ram[ rU ← *rAddr ]) x₀ x₁ 1 := by
     simpa [x₁, x₀, hrep.hord st.pos hpos u hget] using
       ExecWithin.load (B := .standard) (w := w) (x := x₀) (d := rU) (a := rAddr)
-  have hx₁_fr : RegFrame [rAddr, rU] x x₁ := fun r hr => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-    wram_simp [x₁, x₀, hr.1, hr.2]
+  have hx₁_fr : RegFrame [rAddr, rU] x x₁ := by
+    dsimp only [x₁, x₀]
+    regFrame
   obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_fr, hx₂_rel, hx₂_rep⟩ :=
     dischargeCode_spec inst M hw hctx hε hε_le hopt₀ hpi0_bound hinv hget (by ctxPreserve)
       (by simpa only [x₁, x₀, Data.set_mem] using hrep)
       ((hx₁_fr.apply rN).trans hrN) ((hx₁_fr.apply rTwoN).trans hr2N)
       ((hx₁_fr.apply rEpsEnc).trans hrEE) (by simp [x₁])
-  have hfr₀₂ : RegFrame (rU :: dischargeDirty) x x₂ := (hx₁_fr.trans hx₂_fr).mono
+  have hfr₀₂ : RegFrame (rU :: dischargeDirty) x x₂ := hx₁_fr.mono.trans hx₂_fr.mono
   have hx₂_pos : x₂.regs rPos = st.pos := (hfr₀₂.apply rPos).trans hrPos
   have hstep := refine_step_inv hε hopt₀ st hinv hpos hget
   have hrank_lt := hstep.rank_lt
@@ -509,10 +497,10 @@ private theorem outerRefineBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
     have hinc := exec_inc_reg hx₂_c rPos hx₂_pos (fits_addr_of_le_2n hw (by omega))
     have hbr := ExecWithin.branch_neg (cond := .eq rRel cOne) (pos := shiftOrderCode)
       (by simp [Cond.holds_eq, hx₂_rel0, hx₂_c.hcOne]) hinc
+    have hfr₀₂' : RegFrame (rU :: rPos :: dischargeDirty) x x₂ := hfr₀₂.mono
     refine ⟨x₂.set rPos (st.pos + 1), 99 * (uWork u (initDischarge st) - uWork u res) + 117,
       (h1.seq (h2.seq (hx₂_ex.seq hbr))).mono (by omega), ?_,
-      by ctxPreserve, (hfr₀₂.trans (fun r hr =>
-        Data.set_regs_of_ne (by simpa using hr) _ : RegFrame [rPos] x₂ _)).mono,
+      by ctxPreserve, by regFrame,
       by
         rw [hst1_eq]
         wram_simp,
@@ -531,7 +519,7 @@ private theorem outerRefineBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
       (by simp [Cond.holds_eq, hx₂_rel1, hx₂_c.hcOne]) hy_ex
     refine ⟨y, 99 * (uWork u (initDischarge st) - uWork u res) + 8 * st.pos + 121,
       (h1.seq (h2.seq (hx₂_ex.seq hbr))).mono (by omega), ?_,
-      hy_c, (hfr₀₂.trans hy_fr).mono, hst1_eq ▸ hy_pos, hst1_eq ▸ hy_rep⟩
+      hy_c, hfr₀₂.mono.trans hy_fr.mono, hst1_eq ▸ hy_pos, hst1_eq ▸ hy_rep⟩
     unfold outerPot
     have hmul : (8 * N + 12) * remRel (refineLoop (scaledNetwork M) ε 1 st) + (8 * N + 12) ≤
         (8 * N + 12) * remRel st := by
@@ -585,7 +573,7 @@ private theorem refineLoopCode_spec (hw : Fits w inst.wordBound) (hctx : Scaling
           ((hx₁_fr.apply rN).trans hrN) ((hx₁_fr.apply rTwoN).trans hr2N)
           ((hx₁_fr.apply rEpsEnc).trans hrEE) hx₁_pos
       exact ⟨y, (ExecWithin.loop_iter hcond hx₁_ex hy_ex).mono (by omega),
-        hy_c, (hx₁_fr.trans hy_fr).mono, hy_rep⟩
+        hy_c, hx₁_fr.trans hy_fr, hy_rep⟩
     · rw [refineLoop_of_not_lt (scaledNetwork M) ε st hpos 1,
         refineLoop_of_not_lt (scaledNetwork M) ε st hpos fuel]
       exact ⟨x, (ExecWithin.loop_exit (by

@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMLayout
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Scaling
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
@@ -40,6 +40,12 @@ open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
 open Cslib.WordRAM.Signed
+
+private theorem rowMajor_ne_of_ne {N ku kv : ℕ} (hku : ku < N) (hkv : kv < N)
+    {u v : Fin N} (hne : ¬ (u.val = ku ∧ v.val = kv)) :
+    u.val * N + v.val ≠ ku * N + kv := fun h => hne (by
+  have h1 : u = ⟨ku, hku⟩ ∧ v = ⟨kv, hkv⟩ := List.fin_mul_add_inj.mp h
+  exact ⟨congrArg Fin.val h1.1, congrArg Fin.val h1.2⟩)
 
 /-! ### Balance check (`balCheckCode`) -/
 
@@ -85,21 +91,15 @@ private theorem capSumLoop_spec (hw : Fits w inst.wordBound) (u : Fin inst.n) (i
             have hcap_m : t.mem (2 + (j * inst.n + u.val)) = inst.cap v u := htc.mem_cap v u
             wram_exec [capSumBody, hj, htc.hrNOrig, htu, htc.hcTwo, hcap_m, htc.hcOne,
               hf_pos, hf_j1]
-            exact ⟨by ctxPreserve, rfl, fun r hr => by
-                simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-                wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2],
-              by wram_simp, by wram_simp⟩
+            exact ⟨by ctxPreserve, rfl, by regFrame, by wram_simp, by wram_simp⟩
           · dsimp only [entry] at hf_pos ⊢
             simp only [↓reduceIte] at hf_pos ⊢
             have hcap_m : t.mem (2 + (u.val * inst.n + j)) = inst.cap u v := htc.mem_cap u v
             wram_exec [capSumBody, hj, htc.hrNOrig, htu, htc.hcTwo, hcap_m, htc.hcOne,
               hf_pos, hf_j1]
-            exact ⟨by ctxPreserve, rfl, fun r hr => by
-                simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-                wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2],
-              by wram_simp, by wram_simp⟩
+            exact ⟨by ctxPreserve, rfl, by regFrame, by wram_simp, by wram_simp⟩
         obtain ⟨t', ht'ex, ht'c, ht'm, ht'fr, ht'pos, ht'v⟩ := hstep
-        refine ⟨t', ht'ex, ⟨ht'c, ht'm.trans htmem, (htfr.trans ht'fr).mono, ?_⟩, ht'v⟩
+        refine ⟨t', ht'ex, ⟨ht'c, ht'm.trans htmem, htfr.trans ht'fr, ?_⟩, ht'v⟩
         rw [ht'pos, Finset.filter_fin_lt_succ hjlt, Finset.sum_insert hnv, htpos]
         omega)
       hv ⟨hx, rfl, fun _ _ => rfl, by simp [hpos]⟩
@@ -548,29 +548,57 @@ private theorem phase1Art_cell_eq {k : ℕ} (hlt : k < inst.n) (u w' : Fin (inst
     exact ⟨by split_ifs <;> first | rfl | omega, by split_ifs <;> first | rfl | omega⟩
   · simp [hu, hw']
 
-private theorem phase1Art_write_mem {k r_w c_w : ℕ}
-    (hr_w : r_w < inst.n + 1) (hc_w : c_w < inst.n + 1) (vcap vcost : ℕ) {mem : ℕ → ℕ}
+private theorem phase1Art_write_mem {k : ℕ} (hlt : k < inst.n) (isPos : Bool)
+    (hbal : if isPos then 0 < inst.balance ⟨k, hlt⟩ else inst.balance ⟨k, hlt⟩ < 0)
+    {mem : ℕ → ℕ}
     (hfl : ∀ u w' : Fin (inst.n + 1), mem (flowAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = 0)
     (hcap : ∀ u w' : Fin (inst.n + 1),
       mem (capAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = phase1CapFn inst k u w')
     (hcost : ∀ u w' : Fin (inst.n + 1),
-      mem (scCostAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = phase1CostFn inst k u w')
-    (hcell : ∀ u w' : Fin (inst.n + 1),
-      (u.val = r_w ∧ w'.val = c_w →
-        vcap = phase1CapFn inst (k + 1) u w' ∧ vcost = phase1CostFn inst (k + 1) u w') ∧
-      (¬ (u.val = r_w ∧ w'.val = c_w) →
-        phase1CapFn inst k u w' = phase1CapFn inst (k + 1) u w' ∧
-        phase1CostFn inst k u w' = phase1CostFn inst (k + 1) u w')) :
+      mem (scCostAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = phase1CostFn inst k u w') :
     (∀ u w' : Fin (inst.n + 1),
-      phase1ArtWriteMem inst.n r_w c_w vcap vcost mem
+      phase1ArtWriteMem inst.n (cond isPos inst.n k) (cond isPos k inst.n)
+          (inst.balance ⟨k, hlt⟩).natAbs (2 * (inst.n + 2) + 1) mem
         (flowAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = 0) ∧
     (∀ u w' : Fin (inst.n + 1),
-      phase1ArtWriteMem inst.n r_w c_w vcap vcost mem
+      phase1ArtWriteMem inst.n (cond isPos inst.n k) (cond isPos k inst.n)
+          (inst.balance ⟨k, hlt⟩).natAbs (2 * (inst.n + 2) + 1) mem
         (capAddr inst.n + (u.val * (inst.n + 1) + w'.val)) = phase1CapFn inst (k + 1) u w') ∧
     (∀ u w' : Fin (inst.n + 1),
-      phase1ArtWriteMem inst.n r_w c_w vcap vcost mem
+      phase1ArtWriteMem inst.n (cond isPos inst.n k) (cond isPos k inst.n)
+          (inst.balance ⟨k, hlt⟩).natAbs (2 * (inst.n + 2) + 1) mem
         (scCostAddr inst.n + (u.val * (inst.n + 1) + w'.val)) =
           phase1CostFn inst (k + 1) u w') := by
+  set r_w := cond isPos inst.n k
+  set c_w := cond isPos k inst.n
+  have hr_w : r_w < inst.n + 1 := by
+    cases isPos
+    · exact Nat.lt_succ_of_lt hlt
+    · exact Nat.lt_succ_self _
+  have hc_w : c_w < inst.n + 1 := by
+    cases isPos
+    · exact Nat.lt_succ_self _
+    · exact Nat.lt_succ_of_lt hlt
+  have hcell : ∀ u w' : Fin (inst.n + 1),
+      (u.val = r_w ∧ w'.val = c_w →
+        (inst.balance ⟨k, hlt⟩).natAbs = phase1CapFn inst (k + 1) u w' ∧
+        2 * (inst.n + 2) + 1 = phase1CostFn inst (k + 1) u w') ∧
+      (¬ (u.val = r_w ∧ w'.val = c_w) →
+        phase1CapFn inst k u w' = phase1CapFn inst (k + 1) u w' ∧
+        phase1CostFn inst k u w' = phase1CostFn inst (k + 1) u w') := fun u w' => by
+    cases isPos
+    · simp only [Bool.false_eq_true, ↓reduceIte, r_w, c_w, Bool.cond_false] at hbal ⊢
+      exact ⟨fun ⟨hu, hw'⟩ => ⟨by
+          rw [show (inst.balance ⟨k, hlt⟩).natAbs = (-inst.balance ⟨k, hlt⟩).toNat by omega]
+          simp [phase1CapFn, hu, hw', hlt, hbal], by simp [phase1CostFn, hu, hw', hlt, hbal]⟩,
+        fun hne => phase1Art_cell_eq inst hlt u w' (fun ⟨_, _, h3⟩ => by omega)
+          (fun ⟨h1, h2, _⟩ => hne ⟨h1, h2⟩)⟩
+    · simp only [↓reduceIte, r_w, c_w, Bool.cond_true] at hbal ⊢
+      exact ⟨fun ⟨hu, hw'⟩ => ⟨by
+          rw [show (inst.balance ⟨k, hlt⟩).natAbs = (inst.balance ⟨k, hlt⟩).toNat by omega]
+          simp [phase1CapFn, hu, hw', hlt, hbal], by simp [phase1CostFn, hu, hw', hlt, hbal]⟩,
+        fun hne => phase1Art_cell_eq inst hlt u w' (fun ⟨h1, h2, _⟩ => hne ⟨h1, h2⟩)
+          (fun ⟨_, _, h3⟩ => by omega)⟩
   have hlt_off := List.mul_add_lt_sq hr_w hc_w
   refine ⟨fun u w' => by
       dsimp only [phase1ArtWriteMem]
@@ -583,9 +611,8 @@ private theorem phase1Art_write_mem {k r_w c_w : ℕ}
       dsimp only [phase1ArtWriteMem]
       rw [Function.update_of_ne (cap_ne_scCost hlt_uw)]
       by_cases heq : u.val = r_w ∧ w'.val = c_w
-      · rcases heq with ⟨hu_eq, hw_eq⟩
-        rw [hu_eq, hw_eq, Function.update_self]
-        exact (heq_case ⟨hu_eq, hw_eq⟩).1
+      · rw [heq.1, heq.2, Function.update_self]
+        exact (heq_case heq).1
       · have hne := rowMajor_ne_of_ne hr_w hc_w heq
         rw [Function.update_of_ne (by omega), hcap u w']
         exact (hne_case heq).1,
@@ -593,9 +620,8 @@ private theorem phase1Art_write_mem {k r_w c_w : ℕ}
       obtain ⟨heq_case, hne_case⟩ := hcell u w'
       dsimp only [phase1ArtWriteMem]
       by_cases heq : u.val = r_w ∧ w'.val = c_w
-      · rcases heq with ⟨hu_eq, hw_eq⟩
-        rw [hu_eq, hw_eq, Function.update_self]
-        exact (heq_case ⟨hu_eq, hw_eq⟩).2
+      · rw [heq.1, heq.2, Function.update_self]
+        exact (heq_case heq).2
       · update_simp [rowMajor_ne_of_ne hr_w hc_w heq, hlt_off]
         rw [hcost u w']
         exact (hne_case heq).2⟩
@@ -652,61 +678,43 @@ private theorem phase1ArtBody_spec (hw : Fits w inst.wordBound) (hin : InputFits
   obtain ⟨hf_ibk, hf_mag, hf_sgn⟩ := fits_balance_parts inst hw hin v
   have _ := fits_addr hw le_rfl
   unfold phase1ArtBody
-  by_cases hpos : 0 < inst.balance v
+  rcases lt_trichotomy (inst.balance v) 0 with hneg | hbal0 | hpos
+  · have hmag_pos : 0 < (inst.balance v).natAbs := by omega
+    wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hrNOrig, hsn,
+      hsc.hbaseCap, hsc.hbaseScCost, hsdel, hsc.hcOne,
+      Signed.encode_div_two, Signed.encode_mod_two, hneg, hmag_pos, hf_ibk, hf_mag, hf_sgn,
+      fits_capAddr_add hw (by nlinarith only [hlt] : k * (inst.n + 1) + inst.n ≤ _),
+      fits_scCostAddr_add hw (by nlinarith only [hlt] : k * (inst.n + 1) + inst.n ≤ _)]
+    obtain ⟨hfl', hcap', hcost'⟩ := phase1Art_write_mem inst hlt false hneg hsfl hscap hscost
+    exact ⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel],
+      by wram_simp,
+      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_false] using hfl',
+      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_false] using hcap',
+      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_false] using hcost'⟩
+  · have hnot_neg : ¬ inst.balance v < 0 := by omega
+    have hmag0 : (inst.balance v).natAbs = 0 := by simp [hbal0]
+    wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hcOne,
+      Signed.encode_div_two, Signed.encode_mod_two, hnot_neg, hmag0, hf_ibk, hf_mag, hf_sgn]
+    have hcell0 (u w' : Fin (inst.n + 1)) :=
+      phase1Art_cell_eq inst hlt u w' (fun ⟨_, _, h⟩ => by simp [v, hbal0] at h)
+        (fun ⟨_, _, h⟩ => by simp [v, hbal0] at h)
+    refine ⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel],
+      by wram_simp, hsfl,
+      fun u w' => by simpa only [Data.set_mem, hscap u w'] using (hcell0 u w').1,
+      fun u w' => by simpa only [Data.set_mem, hscost u w'] using (hcell0 u w').2⟩
   · have hmag_pos : 0 < (inst.balance v).natAbs := by omega
     have hnot_neg : ¬ inst.balance v < 0 := by omega
-    have hmag_toNat : (inst.balance v).natAbs = (inst.balance v).toNat := by omega
     wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hrNOrig, hsn,
       hsc.hbaseCap, hsc.hbaseScCost, hsdel, hsc.hcOne,
       Signed.encode_div_two, Signed.encode_mod_two, hnot_neg, hmag_pos, hf_ibk, hf_mag, hf_sgn,
       fits_capAddr_add hw (by nlinarith only [hlt] : inst.n * (inst.n + 1) + k ≤ _),
       fits_scCostAddr_add hw (by nlinarith only [hlt] : inst.n * (inst.n + 1) + k ≤ _)]
-    obtain ⟨hfl', hcap', hcost'⟩ := phase1Art_write_mem inst (by omega) (by omega)
-      (inst.balance v).natAbs (2 * (inst.n + 2) + 1) hsfl hscap hscost fun u w' =>
-      ⟨fun ⟨hu, hw'⟩ => ⟨by
-            rw [hmag_toNat]
-            simp [phase1CapFn, hu, hw', hlt, hpos, v],
-          by simp [phase1CostFn, hu, hw', hlt, hpos, v]⟩,
-       fun hne => phase1Art_cell_eq inst hlt u w' (fun ⟨h1, h2, _⟩ => hne ⟨h1, h2⟩)
-         (fun ⟨_, _, h3⟩ => hnot_neg h3)⟩
+    obtain ⟨hfl', hcap', hcost'⟩ := phase1Art_write_mem inst hlt true hpos hsfl hscap hscost
     exact ⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel],
-      by wram_simp, by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem] using hfl',
-      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem] using hcap',
-      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem] using hcost'⟩
-  · by_cases hneg : inst.balance v < 0
-    · have hmag_pos : 0 < (inst.balance v).natAbs := by omega
-      have hmag_toNat : (inst.balance v).natAbs = (-inst.balance v).toNat := by omega
-      wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hrNOrig, hsn,
-        hsc.hbaseCap, hsc.hbaseScCost, hsdel, hsc.hcOne,
-        Signed.encode_div_two, Signed.encode_mod_two, hneg, hmag_pos, hf_ibk, hf_mag, hf_sgn,
-        fits_capAddr_add hw (by nlinarith only [hlt] : k * (inst.n + 1) + inst.n ≤ _),
-        fits_scCostAddr_add hw (by nlinarith only [hlt] : k * (inst.n + 1) + inst.n ≤ _)]
-      obtain ⟨hfl', hcap', hcost'⟩ := phase1Art_write_mem inst (by omega) (by omega)
-        (inst.balance v).natAbs (2 * (inst.n + 2) + 1) hsfl hscap hscost fun u w' =>
-        ⟨fun ⟨hu, hw'⟩ => ⟨by
-              rw [hmag_toNat]
-              simp [phase1CapFn, hu, hw', hlt, hneg, v],
-            by simp [phase1CostFn, hu, hw', hlt, hneg, v]⟩,
-         fun hne => phase1Art_cell_eq inst hlt u w' (fun ⟨_, _, h3⟩ => hpos h3)
-           (fun ⟨h1, h2, _⟩ => hne ⟨h1, h2⟩)⟩
-      exact ⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel],
-        by wram_simp, by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem] using hfl',
-        by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem] using hcap',
-        by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem] using hcost'⟩
-    · have hbal0 : inst.balance v = 0 := by omega
-      have hmag0 : (inst.balance v).natAbs = 0 := by
-        rw [hbal0]
-        rfl
-      wram_exec [hk, hsc.hrInBal, hbal_mem, hsc.hcTwo, hsc.hcZero, hsc.hcOne,
-        Signed.encode_div_two, Signed.encode_mod_two, hneg, hmag0, hf_ibk, hf_mag, hf_sgn]
-      refine ⟨by ctxPreserve, by wram_simp [hsn], by wram_simp [hs2n], by wram_simp [hsdel],
-        by wram_simp, hsfl, fun u w' => ?_, fun u w' => ?_⟩
-      · simp only [Data.set_mem, hscap u w']
-        exact (phase1Art_cell_eq inst hlt u w' (fun ⟨_, _, h⟩ => hpos h)
-          (fun ⟨_, _, h⟩ => hneg h)).1
-      · simp only [Data.set_mem, hscost u w']
-        exact (phase1Art_cell_eq inst hlt u w' (fun ⟨_, _, h⟩ => hpos h)
-          (fun ⟨_, _, h⟩ => hneg h)).2
+      by wram_simp,
+      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_true] using hfl',
+      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_true] using hcap',
+      by simpa only [phase1ArtWriteMem, Data.set_mem, Data.write_mem, Bool.cond_true] using hcost'⟩
 
 private theorem phase1ArtLoop_spec (hw : Fits w inst.wordBound) (hin : InputFits w inst.encode)
     {x : Data 38} (hx : CtxInv inst x) (hrN : x.regs rN = inst.n + 1)
@@ -810,15 +818,11 @@ private theorem checkArcSatCode_spec (hw : Fits w inst.wordBound)
   by_cases hsat : f.toFun a b = (phase1Network inst).cap a b
   · wram_exec [hrow, hsn, hcol, hcol_ne, hsc.hbaseFlow, hrep.hflow a b, hsc.hbaseCap,
       hrep.hcap a b, hsat, hf1, hf2, hf3, hf4]
-    refine ⟨by ctxPreserve, rfl, fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2], ?_⟩
+    refine ⟨by ctxPreserve, rfl, by regFrame, ?_⟩
     wram_simp [hrel, hsat]
   · wram_exec [hrow, hsn, hcol, hcol_ne, hsc.hbaseFlow, hrep.hflow a b, hsc.hbaseCap,
       hrep.hcap a b, hsc.hcZero, hsat, hf1, hf2, hf3, hf4]
-    refine ⟨by ctxPreserve, rfl, fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2], ?_⟩
+    refine ⟨by ctxPreserve, rfl, by regFrame, ?_⟩
     simp [hsat]
 
 theorem phase1SatCheckCode_spec (hw : Fits w inst.wordBound)

@@ -58,11 +58,6 @@ theorem sum_ite_and_fin_right {n : ℕ} (a b x : Fin n) (c : ℤ) :
     simp only [true_and, ↓reduceIte, Finset.sum_ite_eq', Finset.mem_univ]
   · simp [h]
 
-theorem sum_balance_eq_zero_of_flow {V : Type*} [Fintype V] {M : CostNetwork V ℤ} (f : M.Flow) :
-    (∑ v : V, M.balance v) = 0 := by
-  have h := Finset.sum_congr rfl fun v (_ : v ∈ Finset.univ) => (f.balance_eq v).symm
-  rw [h, Finset.sum_sub_distrib, Finset.sum_comm, sub_self]
-
 theorem pseudoflow_ext {n : ℕ} {M : CostNetwork (Fin n) ℤ} {a b : Pseudoflow M}
     (h : a.toFun = b.toFun) : a = b := by
   cases a

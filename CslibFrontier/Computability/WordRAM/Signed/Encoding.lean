@@ -25,6 +25,7 @@ one unsigned word of `w + 1` bits. The signed range is the existing `GenericRAM.
 ## Main results
 
 * `Signed.decode_encode`: encoding preserves the integer.
+* `Signed.encode_natCast_eq_add_self`: encoding a nonnegative integer `(k : ℤ)` equals `k + k`.
 * `Signed.encode_le_two_mul_add_one`: magnitude bound `encode z ≤ 2 * M + 1` for `z.natAbs ≤ M`.
 * `Signed.encode_fits`: one additional unsigned bit suffices for every signed input.
 
@@ -66,6 +67,12 @@ theorem decode_encode (z : ℤ) : decode (encode z) = z := by
 /-- Different integers have different encoded words. -/
 theorem encode_injective : Function.Injective encode :=
   Function.LeftInverse.injective decode_encode
+
+/-- Encoding a nonnegative integer `(k : ℤ)` equals `k + k`. -/
+theorem encode_natCast_eq_add_self (k : ℕ) : encode (k : ℤ) = k + k := by
+  unfold encode
+  simp only [Int.natAbs_natCast, show ¬ ((k : ℤ) < 0) by omega, ↓reduceIte, add_zero]
+  omega
 
 /-- Upper bound `encode z ≤ 2 * M + 1` from a magnitude bound `z.natAbs ≤ M`. -/
 theorem encode_le_two_mul_add_one {z : ℤ} {M : ℕ} (h : z.natAbs ≤ M) :

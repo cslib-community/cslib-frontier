@@ -36,7 +36,8 @@ admissible-order structures used by the pure and Word-RAM cost-scaling solvers.
 * `Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.sharpCycleNetwork`, `sharpCycleZeroFlow`,
   `sharpCycleUnitFlow`: explicit directed `n`-cycle witness at `|c_π| = (n - 1) * ε`.
 * `Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.Pseudoflow`, `Pseudoflow.IsAdmissible`,
-  `AdmissibleOrdered`, `RefineState`, `ofFlow`: pseudoflows and relabel-to-front phase state.
+  `AdmissibleOrdered`, `RefineState`, `ofFlow`, `flowDiffRel`: pseudoflows, flow-difference
+  reachability, and relabel-to-front phase state.
 
 ## Main results
 
@@ -130,23 +131,19 @@ theorem cost_natAbs_le_maxAbsCost (inst : CostFlowInstance) (u v : Fin inst.n) :
   Finset.le_sup (f := fun p : Fin inst.n × Fin inst.n => (inst.cost p.fst p.snd).natAbs)
     (Finset.mem_univ (u, v))
 
-private theorem flatMap_finRange_length {α : Type*} (n : ℕ) (g : Fin n → Fin n → α) :
-    ((List.finRange n).flatMap fun u => (List.finRange n).map (g u)).length = n * n := by
-  simp [List.length_flatMap, List.map_const', List.sum_replicate]
-
 private theorem flatMap_finRange_eq_imp {α : Type*} {n : ℕ} {f g : Fin n → Fin n → α}
     (h : ((List.finRange n).flatMap fun u => (List.finRange n).map (f u)) =
       ((List.finRange n).flatMap fun u => (List.finRange n).map (g u))) (u v : Fin n) :
     f u v = g u v := by
   have hlt : u.val * n + v.val < n * n := List.mul_add_lt_sq u.isLt v.isLt
-  have ha := List.getElem_flatMap_finRange f u v ((flatMap_finRange_length n f).symm ▸ hlt)
-  have hb := List.getElem_flatMap_finRange g u v ((flatMap_finRange_length n g).symm ▸ hlt)
+  have ha := List.getElem_flatMap_finRange f u v ((List.length_flatMap_finRange f).symm ▸ hlt)
+  have hb := List.getElem_flatMap_finRange g u v ((List.length_flatMap_finRange g).symm ▸ hlt)
   rw [← ha, ← hb]
   simp only [h]
 
 theorem length_encode (inst : CostFlowInstance) :
     inst.encode.length = 1 + 2 * inst.n * inst.n + inst.n := by
-  simp only [encode, List.length_cons, List.length_append, flatMap_finRange_length,
+  simp only [encode, List.length_cons, List.length_append, List.length_flatMap_finRange,
     List.length_map, List.length_finRange]
   ring
 

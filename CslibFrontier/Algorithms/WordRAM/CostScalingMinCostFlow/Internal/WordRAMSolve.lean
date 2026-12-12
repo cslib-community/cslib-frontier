@@ -7,12 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMPrep
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMRefine
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMLayout
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Scaling
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMPrep
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMRefine
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
-import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -52,9 +55,6 @@ open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
 
-attribute [local wram_arith]
-  inCostAddr inBalAddr capAddr scCostAddr flowAddr exAddr piAddr curAddr ordAddr outAddr
-
 /-! ### Output buffer serialization (`writeOutCode`) -/
 
 section WriteOutput
@@ -69,7 +69,7 @@ private theorem outputList_eq_flowPi (n base : ℕ) (f : Fin n → Fin n → ℕ
   set L := 1 :: (((List.finRange n).flatMap fun u => (List.finRange n).map fun v => f u v) ++
     ((List.finRange n).map fun v => Signed.encode (π v)))
   have hL_len : L.length = 1 + n * n + n := by
-    simp only [L, List.length_cons, List.length_append, flatMap_finRange_length,
+    simp only [L, List.length_cons, List.length_append, List.length_flatMap_finRange,
       List.length_map, List.length_finRange]
     omega
   rw [outputList_eq_iff]
@@ -91,7 +91,8 @@ private theorem outputList_eq_flowPi (n base : ℕ) (f : Fin n → Fin n → ℕ
       let u : Fin n := ⟨(i.val - 1) / n, Nat.div_lt_of_lt_mul hlt_fl⟩
       let v : Fin n := ⟨(i.val - 1) % n, Nat.mod_lt _ hn⟩
       have hk_eq : u.val * n + v.val = i.val - 1 := by
-        simpa [u, v, Nat.mul_comm] using Nat.div_add_mod (i.val - 1) n
+        dsimp only [u, v]
+        stride_omega
       have haddr : base + 1 + i.val = base + 2 + (u.val * n + v.val) := by
         rw [hk_eq]
         omega
@@ -100,7 +101,7 @@ private theorem outputList_eq_flowPi (n base : ℕ) (f : Fin n → Fin n → ℕ
       rw [List.getElem_append_left (by simp [hlt_fl])]
       have hlen_fl : u.val * n + v.val <
           ((List.finRange n).flatMap fun a => (List.finRange n).map fun b => f a b).length := by
-        rw [flatMap_finRange_length, hk_eq]
+        rw [List.length_flatMap_finRange, hk_eq]
         exact hlt_fl
       have hget := List.getElem_flatMap_finRange f u v hlen_fl
       simpa only [← hk_eq] using hget.symm
@@ -114,10 +115,10 @@ private theorem outputList_eq_flowPi (n base : ℕ) (f : Fin n → Fin n → ℕ
       have hge_fl :
           ((List.finRange n).flatMap fun a => (List.finRange n).map fun b => f a b).length ≤
           i.val - 1 := by
-        rw [flatMap_finRange_length]
+        rw [List.length_flatMap_finRange]
         omega
       rw [List.getElem_append_right hge_fl]
-      simp only [flatMap_finRange_length, List.getElem_map, List.getElem_finRange]
+      simp only [List.length_flatMap_finRange, List.getElem_map, List.getElem_finRange]
       rfl
 
 variable (inst : CostFlowInstance) {w : ℕ}
@@ -146,12 +147,8 @@ private theorem copyRangeCode_spec {rSrc rLim : Fin 38} {srcBase dstBase len : �
         have hsp := (hsfr.apply rPos).trans hrPos
         have hval : s.mem (srcBase + k) = x.mem (srcBase + k) := hslow _ (by omega)
         wram_exec [copyRangeBody, hsr, hk, hval, hsp, hsc.hcOne,
-          hf_src k hlt, hf_dst k hlt, hf_len.of_le (by omega : k + 1 ≤ len)]
-        refine ⟨⟨by ctxPreserve, fun r hr => by
-            simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-            rw [Data.set_regs_of_ne hr.1, Data.write_regs, Data.set_regs_of_ne hr.2.1,
-              Data.set_regs_of_ne hr.2.2, Data.set_regs_of_ne hr.2.1]
-            exact hsfr r (by simp [hr.1, hr.2.1, hr.2.2]),
+          hf_src k hlt, hf_dst k hlt, (by fits : Fits w (k + 1))]
+        refine ⟨⟨by ctxPreserve, by regFrame,
           fun a ha => (Data.write_mem_of_ne (by omega) _).trans (hslow a ha),
           fun i hi => by
             by_cases hik : i = k
@@ -160,9 +157,7 @@ private theorem copyRangeCode_spec {rSrc rLim : Fin 38} {srcBase dstBase len : �
             · exact (Data.write_mem_of_ne (by omega) _).trans (hscp i (by omega))⟩,
           by wram_simp⟩)
       (x := x.set rIdx 0) (by simp)
-      ⟨by ctxPreserve, fun r hr => Data.set_regs_of_ne (by
-          simp only [List.mem_cons, not_or] at hr
-          exact hr.1) _, fun _ _ => rfl, fun _ h => by omega⟩
+      ⟨by ctxPreserve, by regFrame, fun _ _ => rfl, fun _ h => by omega⟩
   exact ⟨y, (hidx0.seq hy_ex).mono (by omega), hyc, hyfr, hylow, hycp⟩
 
 private theorem writeOutHdr_spec (hw : Fits w inst.wordBound) {x : Data 38} (hx : CtxInv inst x) :
@@ -183,7 +178,7 @@ private theorem writeOutHdr_spec (hw : Fits w inst.wordBound) {x : Data 38} (hx 
       simp [Data.set_mem, Data.write_mem_of_ne (by omega : a ≠ outAddr inst.n + 1),
         Data.write_mem_of_ne (by omega : a ≠ outAddr inst.n)]⟩
 
-theorem writeOutCode_spec (hw : Fits w inst.wordBound)
+private theorem writeOutCode_spec (hw : Fits w inst.wordBound)
     {f : Fin inst.n → Fin inst.n → ℕ} {π : Fin inst.n → ℤ}
     {x : Data 38} (hx : CtxInv inst x)
     (hflow : ∀ u v : Fin inst.n, x.mem (flowAddr inst.n + (u.val * inst.n + v.val)) = f u v)
@@ -334,10 +329,7 @@ private theorem maxScCostBody_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
     wram_exec [maxScCostLoad, hx.hbaseScCost, hrIdx, hcost u v, hx.hcTwo, Signed.encode_div_two,
       fits_scCostAddr_add hw (by omega : u.val * N + v.val ≤ _),
       fits_of_le_two_maxScaledCost hw hctx (by omega : ((scaledNetwork M).cost u v).natAbs ≤ _)]
-    exact ⟨by ctxPreserve, rfl, fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2],
-      by wram_simp⟩
+    exact ⟨by ctxPreserve, rfl, by regFrame, by wram_simp⟩
   obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_mem, hx₁_fr, hx₁_exr⟩ := hload
   have hx₁_del : x₁.regs rDelta = x.regs rDelta := hx₁_fr.apply rDelta
   have hcmp : ∃ x₂, ExecWithin w maxScCostCmp x₁ x₂ 3 ∧ CtxInv inst x₂ ∧ x₂.mem = x.mem ∧
@@ -350,8 +342,7 @@ private theorem maxScCostBody_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
             simp only [Cond.holds_lt, hx₁_del, hx₁_exr]
             exact hlt_d)
           (ExecWithin.copy (d := rDelta) (s := rEx))).mono (by omega),
-        by ctxPreserve, hx₁_mem, (RegFrame.mono (S₁ := [rDelta]) fun r hr =>
-          Data.set_regs_of_ne (by simpa using hr) _),
+        by ctxPreserve, hx₁_mem, by regFrame,
         by simp [hx₁_exr, Nat.max_eq_right hlt_d.le]⟩
     · refine ⟨x₁.set rEx (x₁.regs rEx),
         (ExecWithin.branch_neg (x := x₁) (cond := .lt rDelta rEx)
@@ -359,17 +350,15 @@ private theorem maxScCostBody_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
             simp only [Cond.holds_lt, hx₁_del, hx₁_exr]
             exact hlt_d)
           (ExecWithin.copy (d := rEx) (s := rEx))).mono (by omega),
-        by ctxPreserve, hx₁_mem, (RegFrame.mono (S₁ := [rEx]) fun r hr =>
-          Data.set_regs_of_ne (by simpa using hr) _),
+        by ctxPreserve, hx₁_mem, by regFrame,
         by wram_simp [hx₁_del, Nat.max_eq_left (not_lt.mp hlt_d)]⟩
   obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_mem, hx₂_fr, hx₂_del⟩ := hcmp
-  have hfr₀₂ : RegFrame [rAddr, rAddr2, rEx, rDelta] x x₂ := (hx₁_fr.trans hx₂_fr).mono
+  have hfr₀₂ : RegFrame [rAddr, rAddr2, rEx, rDelta] x x₂ := hx₁_fr.mono.trans hx₂_fr.mono
   have hinc := exec_inc_reg hx₂_c rIdx ((hfr₀₂.apply rIdx).trans hrIdx)
     (fits_addr_of_le_sq hw (by omega))
+  have hfr₀₂' : RegFrame [rAddr, rAddr2, rEx, rDelta, rIdx] x x₂ := hfr₀₂.mono
   exact ⟨x₂.set rIdx (u.val * N + v.val + 1), (hx₁_ex.seq (hx₂_ex.seq hinc)).mono (by omega),
-    by ctxPreserve, hx₂_mem, (hfr₀₂.trans (fun r hr =>
-      Data.set_regs_of_ne (by simpa using hr) _ : RegFrame [rIdx] x₂ _)).mono,
-    by wram_simp [hx₂_del], by simp⟩
+    by ctxPreserve, hx₂_mem, by regFrame, by wram_simp [hx₂_del], by simp⟩
 
 private theorem maxScCostLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {x : Data 38} (hx : CtxInv inst x)
@@ -405,7 +394,7 @@ private theorem maxScCostLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
         obtain ⟨s', hs'_ex, hs'_c, hs'_mem, hs'_fr, hs'_del, hs'_idx⟩ :=
           maxScCostBody_spec inst M hw hctx u v hsc (hk.trans hk_eq.symm)
             (fun a b => hsmem.symm ▸ hcost a b)
-        refine ⟨s', hs'_ex, ⟨hs'_c, hs'_mem.trans hsmem, (hsfr.trans hs'_fr).mono, ?_⟩,
+        refine ⟨s', hs'_ex, ⟨hs'_c, hs'_mem.trans hsmem, hsfr.trans hs'_fr, ?_⟩,
           hs'_idx.trans (by rw [hk_eq])⟩
         rw [hfilt, Finset.sup_insert, ← hsdel, max_comm]
         exact hs'_del)
@@ -418,7 +407,7 @@ private theorem maxScCostLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingC
   rw [hfilt_all] at hy_del
   exact ⟨y, hy_ex.mono (by nlinarith only []), hy_c, hy_mem, hy_fr, hy_del⟩
 
-theorem initScaleCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
+private theorem initScaleCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {f₀ : Pseudoflow M} {x : Data 38} (hx : CtxInv inst x)
     (hrN : x.regs rN = N) (hr2N : x.regs rTwoN = 2 * N)
     (hrep : WorkRep inst.n N M f₀ x.mem) :
@@ -525,7 +514,7 @@ private theorem costScaleLoopCode_spec (hw : Fits w inst.wordBound) (hctx : Scal
       wram_exec [hrEps, hx.hcTwo, hdiv, fits_of_le_two_maxScaledCost hw hctx (by omega : 2 ^ k ≤ _),
         fits_of_le_two_maxScaledCost hw hctx (by omega : 2 ^ k + 2 ^ k ≤ _)]
       exact ⟨by ctxPreserve, rfl, by wram_simp [hrN], by wram_simp [hr2N],
-        by wram_simp, by wram_simp [encode_natCast_eq_add_self]⟩
+        by wram_simp, by wram_simp [Signed.encode_natCast_eq_add_self]⟩
     obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_mem, hx₁_n, hx₁_2n, hx₁_e, hx₁_ee⟩ := hpre
     have hopt2 : IsEpsOptimal (scaledNetwork M) f₀ π₀ (2 * ((2 ^ k : ℕ) : ℤ)) := by
       intro a ha
@@ -567,7 +556,7 @@ private theorem costScaleLoopCode_spec (hw : Fits w inst.wordBound) (hctx : Scal
         k * (1800 * N * N * N + 26) + (1800 * N * N * N + 26) := Nat.succ_mul k _
     omega
 
-theorem costScaleCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
+private theorem costScaleCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     (f₀ : M.Flow) {x : Data 38} (hx : CtxInv inst x)
     (hrN : x.regs rN = N) (hr2N : x.regs rTwoN = 2 * N)
     (hrep : WorkRep inst.n N M (ofFlow f₀) x.mem) :

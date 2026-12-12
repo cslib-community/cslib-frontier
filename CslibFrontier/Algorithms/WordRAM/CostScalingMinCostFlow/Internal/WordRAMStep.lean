@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.W
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -46,9 +45,6 @@ open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
-
-attribute [local wram_arith]
-  inCostAddr inBalAddr capAddr scCostAddr flowAddr exAddr piAddr curAddr ordAddr outAddr
 
 /-! ### Helper definitions for slot indexing, push updates, and register frames -/
 
@@ -117,9 +113,9 @@ private theorem loadSlot_pos_spec (hw : Fits w inst.wordBound)
   obtain ⟨y₂, hy₂_ex, hy₂_ctx, hy₂_mem, hfr₂, _, hy₂_exr⟩ :=
     exec_signedSub_pi_mod2 inst hw hy₁_ctx ((hfr_y₁.apply rV).trans hx₁_v) hf_piv hr1_sf hpv_sf
       hy₁_res (hy₁_mem ▸ hpv_m)
-  have hfr_tail : RegFrame (rAddr :: rEx :: signedScratchRegs) x₁ y₂ := (hfr_y₁.trans hfr₂).mono
+  have hfr_tail : RegFrame (rAddr :: rEx :: signedScratchRegs) x₁ y₂ := hfr_y₁.mono.trans hfr₂
   refine ⟨y₁, y₂, hy₁_ex, hy₂_ex, hy₂_ctx, hy₂_mem.trans hy₁_mem,
-    (hfr₁.trans hfr_tail).mono, (hfr_tail.apply rV).trans hx₁_v,
+    hfr₁.trans hfr_tail.mono, (hfr_tail.apply rV).trans hx₁_v,
     (hfr_tail.apply rIdx).trans hx₁_idx, (hfr_tail.apply rRc).trans hx₁_rc, ?_⟩
   rw [hy₂_exr, hrc_eq]
   simp only [hpos, true_and]
@@ -159,11 +155,9 @@ private theorem loadSlotFwdCode_spec (hw : Fits w inst.wordBound) (hctx : Scalin
       hx.hcZero, hpos, hx.hbaseScCost, hrep.hcost u v, hx.hbasePi, hrep.hpi u,
       hf1, hf2, hf3, hf4, hf_rc, hf5, hf6]
     refine WP.name fun x₁ hx₁ => ?_
-    have hfr₁ : RegFrame loadSlotDirty x x₁ := (RegFrame.mono (S₁ :=
-        [rV, rIdx, rAddr, rRc, rAddr2, Signed.left, Signed.right]) fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    have hfr₁ : RegFrame loadSlotDirty x x₁ := by
       rw [hx₁]
-      wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2.1, hr.2.2.2.2.2.2])
+      regFrame
     obtain ⟨y₁, y₂, hy₁_ex, hy₂_ex, hy₂_post⟩ := loadSlot_pos_spec inst M hw (a := ⟨u, v, true⟩)
       (idx_val := u.val * N + v.val) hx (hx₁ ▸ rfl) hfr₁
       (by
@@ -187,10 +181,7 @@ private theorem loadSlotFwdCode_spec (hw : Fits w inst.wordBound) (hctx : Scalin
     exact WP.of_execWithin hy₁_ex (WP.of_execWithin hy₂_ex ⟨by omega, hy₂_post⟩)
   · wram_exec [hrCur, hrU, hrN, hx.hbaseCap, hrep.hcap u v, hx.hbaseFlow, hrep.hflow u v,
       hx.hcZero, hpos, hf1, hf2, hf3, hf4, hf_rc]
-    exact loadSlot_zero_post inst M (a := ⟨u, v, true⟩) hx rfl
-      (RegFrame.mono (S₁ := [rV, rIdx, rAddr, rRc, rAddr2, rEx]) fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2])
+    exact loadSlot_zero_post inst M (a := ⟨u, v, true⟩) hx rfl (by regFrame)
       (by wram_simp) (by wram_simp)
       (by
         wram_simp
@@ -225,11 +216,9 @@ private theorem loadSlotBwdCode_spec (hw : Fits w inst.wordBound) (hctx : Scalin
     wram_exec [hrCur, hrN, hsub, hrU, hx.hbaseFlow, hrep.hflow v u, hx.hcZero, hpos, hx.hbasePi,
       hrep.hpi u, hx.hbaseScCost, hrep.hcost v u, hf0, hf1, hf2, hf3, hf4, hf5]
     refine WP.name fun x₁ hx₁ => ?_
-    have hfr₁ : RegFrame loadSlotDirty x x₁ := (RegFrame.mono (S₁ :=
-        [rV, rIdx, rAddr, rRc, Signed.left, Signed.right]) fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    have hfr₁ : RegFrame loadSlotDirty x x₁ := by
       rw [hx₁]
-      wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2])
+      regFrame
     obtain ⟨y₁, y₂, hy₁_ex, hy₂_ex, hy₂_post⟩ := loadSlot_pos_spec inst M hw (a := ⟨u, v, false⟩)
       (idx_val := v.val * N + u.val) hx (hx₁ ▸ rfl) hfr₁
       (by
@@ -253,10 +242,7 @@ private theorem loadSlotBwdCode_spec (hw : Fits w inst.wordBound) (hctx : Scalin
     exact WP.of_execWithin hy₁_ex (WP.of_execWithin hy₂_ex ⟨by omega, hy₂_post⟩)
   · wram_exec [hrCur, hrN, hsub, hrU, hx.hbaseFlow, hrep.hflow v u, hx.hcZero, hpos,
       hf0, hf1, hf2, hf3]
-    exact loadSlot_zero_post inst M (a := ⟨u, v, false⟩) hx rfl
-      (RegFrame.mono (S₁ := [rV, rIdx, rAddr, rRc, rEx]) fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2])
+    exact loadSlot_zero_post inst M (a := ⟨u, v, false⟩) hx rfl (by regFrame)
       (by wram_simp) (by wram_simp)
       (by
         wram_simp
@@ -319,10 +305,7 @@ theorem advanceCurCode_spec (inst : CostFlowInstance) {N : ℕ} (M : CostNetwork
   have hf_c1 : Fits w (c + 1) := fits_addr_of_le_2n hw (by omega)
   obtain ⟨hf_curu, hge_curu⟩ := curAddr_fits_ge inst hw hctx u
   wram_exec [advanceCurCode, hrCur, hx.hcOne, hx.hbaseCur, hrU, hf_c1, hf_curu]
-  refine ⟨by ctxPreserve, fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-      wram_simp [hr.1, hr.2],
-    by wram_simp, ?_⟩
+  refine ⟨by ctxPreserve, by regFrame, by wram_simp, ?_⟩
   simpa only [Data.write_mem, Data.set_mem] using hrep.update_cur hN1 u (c + 1)
 
 private theorem pushMinCode_spec (inst : CostFlowInstance) {w exNat rcCap : ℕ}
@@ -355,10 +338,7 @@ private theorem pushFlowLoadCode_spec (inst : CostFlowInstance) {w idx flVal : �
       RegFrame [rAddr, rEx] x x₁ ∧
       x₁.regs rAddr = flowAddr inst.n + idx ∧ x₁.regs rEx = flVal := by
   wram_exec [pushFlowLoadCode, hx.hbaseFlow, hrIdx, hm, hf_fl]
-  exact ⟨by ctxPreserve, rfl, fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-      wram_simp [hr.1, hr.2],
-    by wram_simp, by wram_simp⟩
+  exact ⟨by ctxPreserve, rfl, by regFrame, by wram_simp, by wram_simp⟩
 
 private theorem pushFlowDeltaCode_spec (inst : CostFlowInstance) {w c N flVal δ : ℕ}
     (hf_new : Fits w (if c < N then flVal + δ else flVal - δ)) {x : Data 38} (hx : CtxInv inst x)
@@ -405,10 +385,7 @@ private theorem pushFlowExUTail_spec (inst : CostFlowInstance) {w idx flNew exNa
         (exAddr inst.n + uVal) ((exNat - δ) + (exNat - δ)) := by
   wram_exec [pushFlowExUTail, hrAddr, hrEx, hrDel, hrA2, hx.hbaseEx, hrU,
     hf_sub, hf_2exu, hf_exu]
-  exact ⟨by ctxPreserve, fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-      wram_simp [hr.1, hr.2.1, hr.2.2],
-    by wram_simp, rfl⟩
+  exact ⟨by ctxPreserve, by regFrame, by wram_simp, rfl⟩
 
 private theorem fits_val_of_two_ex_bound {inst : CostFlowInstance} {w k : ℕ}
     (hw : Fits w inst.wordBound) (hk : k ≤ 2 * (inst.n + 1) ^ 2 * inst.maxCap) :
@@ -520,7 +497,7 @@ private theorem pushFlowExUBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
   have hδ_le_ex : δ ≤ exNat := Nat.min_le_left _ _
   have hnew_exu_enc : (exNat - δ) + (exNat - δ) = Signed.encode (f'.excess u) := by
     have hEq : f'.excess u = ((exNat - δ : ℕ) : ℤ) := by omega
-    rw [hEq, encode_natCast_eq_add_self]
+    rw [hEq, Signed.encode_natCast_eq_add_self]
   have hfl_val : x.mem (flowAddr inst.n + idx) = slotArcFlowVal f u a := by
     dsimp only [idx, slotArcIdx, slotArcFlowVal]
     split_ifs
@@ -544,7 +521,7 @@ private theorem pushFlowExUBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
       ((hx₂_fr.apply rAddr2).trans ((hx₁_fr.apply rAddr2).trans hrA2))
       ((hx₂_fr.apply rU).trans ((hx₁_fr.apply rU).trans hrU))
   exact ⟨x₃, (hx₁_ex.seq (hx₂_ex.seq hx₃_ex)).mono (by omega), hx₃_c,
-    ((hx₁_fr.trans hx₂_fr).trans hx₃_fr).mono, hx₃_del, by
+    (hx₁_fr.mono.trans hx₂_fr.mono).trans hx₃_fr, hx₃_del, by
       rw [hx₃_mem, hx₂_mem, hx₁_mem,
         slotArcFlowVal_pushArc f u hc δ (Nat.min_le_right _ _), hnew_exu_enc]
       rfl⟩
@@ -704,7 +681,7 @@ theorem pushStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N
       ((hx₀_fr.apply rN).trans hrN) ((hx₀_fr.apply rU).trans hrU)
       ((hx₀_fr.apply rCur).trans hrCur) ((hx₀_fr.apply rDelta).trans hrDel)
       ((hx₀_fr.apply rIdx).trans hrIdx) hx₀_a2
-  have hfr₀₁ : RegFrame [rAddr, rAddr2, rEx, rDelta] x x₁ := (hx₀_fr.trans hx₁_fr).mono
+  have hfr₀₁ : RegFrame [rAddr, rAddr2, rEx, rDelta] x x₁ := hx₀_fr.mono.trans hx₁_fr.mono
   -- Phase 2: add `δ` to `excess v` via `exec_exCellSignedOp` and advance `cur u` on saturation.
   have hmv : x₁.mem (exAddr inst.n + v.val) = Signed.encode (f.excess v) := by
     have hsq : N * N ≤ (inst.n + 1) * (inst.n + 1) := Nat.mul_le_mul hN1 hN1
@@ -725,9 +702,10 @@ theorem pushStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N
       ((hx₂_fr.apply rAddr2).trans ((hx₁_fr.apply rAddr2).trans hx₀_a2))
       ((hx₂_fr.apply rRc).trans ((hfr₀₁.apply rRc).trans hrRc))
   have hfr₂y : RegFrame (rCur :: rAddr :: rEx :: signedScratchRegs) x₁ y :=
-    (hx₂_fr.trans hy_fr).mono
+    hx₂_fr.mono.trans hy_fr.mono
   exact ⟨y, ((hx₀_ex.seq hx₁_ex).seq (hx₂_ex.seq hy_ex)).mono (by omega), hy_c,
-    (hfr₀₁.trans hfr₂y).mono, hy_cur, ((hfr₂y.apply rDelta).trans hx₁_del).trans hnew_del, hy_rep⟩
+    hfr₀₁.mono.trans hfr₂y.mono, hy_cur,
+    ((hfr₂y.apply rDelta).trans hx₁_del).trans hnew_del, hy_rep⟩
 
 theorem relabelStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {f : Pseudoflow (scaledNetwork M)} {π : Fin N → ℤ} {cur : Fin N → ℕ} {ord : List (Fin N)}
@@ -753,25 +731,17 @@ theorem relabelStepCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx ins
   obtain ⟨y₁, hy₁_ex, hy₁_ctx, hy₁_mem, hy₁_res, hf₁⟩ := exec_signedSub_ctx_3set hw hx
     (by decide) (by decide) (by decide) hpu_sf hε_sf x₁ hx₁
     (hx₁ ▸ by wram_simp) (hx₁ ▸ by wram_simp)
-  have hfr_x₁ : RegFrame (rAddr :: signedScratchRegs) x x₁ :=
-    (RegFrame.mono (S₁ := [rAddr, Signed.left, Signed.right]) fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-      rw [hx₁]
-      wram_simp [hr.1, hr.2.1, hr.2.2])
+  have hfr_x₁ : RegFrame (rAddr :: signedScratchRegs) x x₁ := by
+    rw [hx₁]
+    regFrame
   have hy₁_addr : y₁.regs rAddr = piAddr inst.n + u.val := by
     rw [hf₁.apply rAddr, hx₁]
     wram_simp
   have hy₁_u : y₁.regs rU = u.val := (hf₁.apply rU).trans ((hfr_x₁.apply rU).trans hrU)
   refine WP.of_execWithin hy₁_ex ?_
   wram_exec [hy₁_addr, hy₁_res, hy₁_ctx.hcZero, hy₁_ctx.hbaseCur, hy₁_u, hy₁_ctx.hcOne, hf_curu]
-  have hfr_end : RegFrame [rCur, rAddr, rRel] y₁
-      (((((y₁.write (piAddr inst.n + u.val) (Signed.encode (π u - ε))).set rCur 0).set
-        rAddr (curAddr inst.n + u.val)).write (curAddr inst.n + u.val) 0).set rRel 1) :=
-    fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-      wram_simp [hr.1, hr.2.1, hr.2.2]
-  refine ⟨by ctxPreserve, ((hfr_x₁.trans hf₁).trans hfr_end).mono,
-    by wram_simp, by wram_simp, ?_⟩
+  have hfr_y₁ : RegFrame relabelStepDirty x y₁ := hfr_x₁.mono.trans hf₁.mono
+  refine ⟨by ctxPreserve, by regFrame, by wram_simp, by wram_simp, ?_⟩
   refine hrep.of_agree_lt_pi hN1 (fun a ha => by
       rw [Data.set_mem, Data.write_mem_of_ne (by wram_omega), Data.set_mem,
         Data.set_mem, Data.write_mem_of_ne (by omega), hy₁_mem])

@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.WordRAM.ListOutput
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
 import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMSolve
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.WordRAM.Turing.ListOutput
+import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -214,7 +216,7 @@ theorem costScale_spec {n : ℕ} {M : CostNetwork (Fin n) ℤ} {C : ℕ}
     exists_compSlackness_of_scaled_one_optimal h1opt_f, h1opt_f,
     fun v => (hpi_abs v).trans (by nlinarith), fun a => ?_⟩
   have hrc_cost : ((scaledNetwork M).resCost a).natAbs ≤ (n + 1) * C :=
-    Internal.resCost_natAbs_le (scaledNetwork M) (fun u v => by
+    CostNetwork.resCost_natAbs_le (scaledNetwork M) (fun u v => by
       simp only [scaledNetwork, Fintype.card_fin, Int.natAbs_mul, Int.natAbs_natCast]
       exact Nat.mul_le_mul_left (n + 1) (hC u v)) a
   have h1 := Int.natAbs_sub_le ((scaledNetwork M).resCost a + res.snd a.src) (res.snd a.dst)
@@ -356,7 +358,7 @@ private theorem length_answerWords_le (inst : CostFlowInstance) :
   cases inst.solve with
   | none => simp
   | some res =>
-    simp only [List.length_cons, List.length_append, Internal.flatMap_finRange_length,
+    simp only [List.length_cons, List.length_append, List.length_flatMap_finRange,
       List.length_map, List.length_finRange]
     omega
 

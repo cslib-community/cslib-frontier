@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Discharge
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Size
@@ -123,14 +124,6 @@ theorem two_pow_size_sub_one_le (m : ℕ) : 2 ^ m.size - 1 ≤ 2 * m := by
     have h2 : 2 ^ m.size = 2 * 2 ^ (m.size - 1) := by
       conv_lhs => rw [← Nat.sub_add_cancel hs, pow_succ']
     omega
-
-theorem resCost_natAbs_le {V : Type*} (M : CostNetwork V ℤ) {B : ℕ}
-    (hB : ∀ u v, (M.cost u v).natAbs ≤ B) (a : ResArc V) :
-    (M.resCost a).natAbs ≤ B := by
-  rcases a with ⟨u, v, b⟩
-  cases b
-  · simpa only [CostNetwork.resCost, Bool.false_eq_true, ↓reduceIte, Int.natAbs_neg] using hB v u
-  · simpa only [CostNetwork.resCost, ↓reduceIte] using hB u v
 
 theorem isEpsOptimal_init_zero_pi {n : ℕ} (M : CostNetwork (Fin n) ℤ)
     (f₀Sc : (scaledNetwork M).Flow) :

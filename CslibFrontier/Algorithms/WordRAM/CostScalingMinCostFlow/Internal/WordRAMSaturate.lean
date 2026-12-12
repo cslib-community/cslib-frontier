@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMLayout
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Scaling
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
@@ -235,7 +236,7 @@ theorem exec_exCellSignedOp (inst : CostFlowInstance) {w k : ℕ}
     ∃ y, ExecWithin w (exUpdateCode rVtx rAmt op) x y (k + 4) ∧
       CtxInv inst y ∧ RegFrame (rAddr :: signedScratchRegs) x y ∧
       y.mem = Function.update x.mem (exAddr inst.n + vIdx) (Signed.encode res) := by
-  have h2d_enc : δ + δ = Signed.encode (δ : ℤ) := (encode_natCast_eq_add_self δ).symm
+  have h2d_enc : δ + δ = Signed.encode (δ : ℤ) := (Signed.encode_natCast_eq_add_self δ).symm
   wram_exec [exUpdateCode, hx.hbaseEx, hv, hmem, hamt, hf_ex, hf_2d, hrAmt_ne_a, hrAmt_ne_l]
   refine WP.name fun x₁ hx₁ => ?_
   have hx₁_ctx : CtxInv inst x₁ := by
@@ -322,10 +323,7 @@ private theorem satInitLoop_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx
       wram_exec [satInitBody, hk, hsc.hbaseEx, hsc.hbaseCur, hsc.hbaseOrd, hsc.hcZero, hsc.hcOne,
         fits_exAddr_add hw (by omega : k ≤ _), fits_curAddr_add hw (by omega : k ≤ _),
         fits_ordAddr_add hw (by omega : k ≤ _), fits_addr_of_le_2n hw (by omega : k + 1 ≤ _)]
-      refine ⟨⟨by ctxPreserve, fun r hr => by
-          simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-          wram_simp [hr.1, hr.2]
-          exact hsfr r (by simp [hr.1, hr.2]),
+      refine ⟨⟨by ctxPreserve, by regFrame,
         hsrep.of_agree_lt_ex hN1 fun a ha => by update_simp,
         fun v => by
           have hv := v.isLt
@@ -413,14 +411,11 @@ private theorem satCellCalc_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx
     wram_simp [hrV]
   obtain ⟨y₂, hy₂_ex, hy₂_ctx, hy₂_mem, hfr₂, hy₂_res, hy₂_exr⟩ :=
     exec_signedSub_pi_mod2 inst hw hy₁_ctx hy₁_v hf5 hsum_sf hpv_sf hy₁_res (hy₁_mem ▸ hrep.hpi v)
-  have hfr_x₁ : RegFrame (rIdx :: rAddr :: signedScratchRegs) x x₁ := fun r hr => by
-    simp only [List.mem_cons, not_or] at hr
-    have hl : r ≠ Signed.left := fun h => hr.2.2 (h ▸ by decide)
-    have hrg : r ≠ Signed.right := fun h => hr.2.2 (h ▸ by decide)
+  have hfr_x₁ : RegFrame (rIdx :: rAddr :: signedScratchRegs) x x₁ := by
     rw [hx₁]
-    wram_simp [hr.1, hr.2.1, hl, hrg]
+    regFrame
   have hfr : RegFrame (rIdx :: rAddr :: rEx :: signedScratchRegs) x y₂ :=
-    ((hfr_x₁.trans hf₁).trans hfr₂).mono
+    (hfr_x₁.mono.trans hf₁.mono).trans hfr₂.mono
   refine WP.of_execWithin hy₁_ex (WP.of_execWithin hy₂_ex ⟨by omega,
     hy₂_ctx, hy₂_mem.trans hy₁_mem, hfr, ?_, hy₂_res, hy₂_exr⟩)
   rw [hfr₂.apply rIdx, hf₁.apply rIdx, hx₁]
@@ -617,10 +612,7 @@ private theorem satCellNeg_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx 
       x₂.mem = Function.update x₁.mem (flowAddr inst.n + (u.val * N + v.val)) (M.cap u v) := by
     wram_exec [satCellNegPre, hx₁_c.hbaseCap, hx₁_idx, hrep.hcap u v, hx₁_c.hbaseFlow,
       hrep.hflow u v, hf_cap, hf_fl, hf_sub]
-    exact ⟨by ctxPreserve, fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2.1, hr.2.2],
-      by wram_simp, rfl⟩
+    exact ⟨by ctxPreserve, by regFrame, by wram_simp, rfl⟩
   obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_fr, hx₂_del, hx₂_mem⟩ := hpre
   obtain ⟨y, hy_ex, hy_c, hy_fr, hy_rep⟩ := satCellBranch_spec inst M hw hctx u v
     ((scaledNetwork M).cap u v) le_rfl (M.cap u v - f.toFun u v)
@@ -630,7 +622,7 @@ private theorem satCellNeg_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx 
       omega)
     hrep hx₂_c ((hx₂_fr.apply rU).trans hx₁_u) ((hx₂_fr.apply rV).trans hx₁_v) hx₂_del hx₂_mem
   exact ⟨y, (hx₂_ex.seq (by simpa only [↓reduceIte] using hy_ex)).mono (by omega),
-    hy_c, (hx₂_fr.trans hy_fr).mono, hy_rep⟩
+    hy_c, hx₂_fr.mono.trans hy_fr.mono, hy_rep⟩
 
 private theorem satCellPos_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {f : Pseudoflow (scaledNetwork M)} {π : Fin N → ℤ} {cur : Fin N → ℕ} {ord : List (Fin N)}
@@ -647,10 +639,7 @@ private theorem satCellPos_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx 
       x₂.regs rDelta = f.toFun u v ∧
       x₂.mem = Function.update x₁.mem (flowAddr inst.n + (u.val * N + v.val)) 0 := by
     wram_exec [satCellPosPre, hx₁_c.hbaseFlow, hx₁_idx, hrep.hflow u v, hx₁_c.hcZero, hf_fl]
-    exact ⟨by ctxPreserve, fun r hr => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-        wram_simp [hr.1, hr.2],
-      by wram_simp, rfl⟩
+    exact ⟨by ctxPreserve, by regFrame, by wram_simp, rfl⟩
   obtain ⟨x₂, hx₂_ex, hx₂_c, hx₂_fr, hx₂_del, hx₂_mem⟩ := hpre
   obtain ⟨y, hy_ex, hy_c, hy_fr, hy_rep⟩ := satCellBranch_spec inst M hw hctx u v 0 (Nat.zero_le _)
     (f.toFun u v) ((f.le_cap u v).trans (hctx.hcap_bound u v)) false
@@ -659,7 +648,7 @@ private theorem satCellPos_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx 
       omega)
     hrep hx₂_c ((hx₂_fr.apply rU).trans hx₁_u) ((hx₂_fr.apply rV).trans hx₁_v) hx₂_del hx₂_mem
   exact ⟨y, (hx₂_ex.seq (by simpa only [Bool.false_eq_true, ↓reduceIte] using hy_ex)).mono
-    (by omega), hy_c, (hx₂_fr.trans hy_fr).mono, hy_rep⟩
+    (by omega), hy_c, hx₂_fr.mono.trans hy_fr.mono, hy_rep⟩
 
 private theorem satCellCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N M)
     {f : Pseudoflow (scaledNetwork M)} {π : Fin N → ℤ} {cur : Fin N → ℕ} {ord : List (Fin N)}
@@ -684,58 +673,38 @@ private theorem satCellCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx
     have hbr := ExecWithin.branch_pos (cond := .eq rEx cOne)
       (neg := Code.branch (.lt cZero Signed.result) satCellPos (ram[ rEx ← rEx ]))
       (by simp [Cond.holds_eq, hex1, hx₁_c.hcOne]) hy_ex
-    have hsat_eq : satUpdateArc M π f u v =
-        setArcFlow f u v ((scaledNetwork M).cap u v) le_rfl := by
-      unfold satUpdateArc
-      rw [ite_eq_left hneg]
-    rw [hsat_eq]
-    exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c, (hx₁_fr.trans hy_fr).mono, hy_rep⟩
+    rw [show satUpdateArc M π f u v = setArcFlow f u v ((scaledNetwork M).cap u v) le_rfl from
+      ite_eq_left hneg]
+    exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c, hx₁_fr.mono.trans hy_fr.mono, hy_rep⟩
   · have hex0 : x₁.regs rEx = 0 := by simpa [hneg] using hx₁_exr
     by_cases hpos : 0 < rc
     · have hres_pos : 0 < Signed.encode rc := by
         unfold Signed.encode
-        have hne : rc ≠ 0 := by omega
-        have hna : 1 ≤ rc.natAbs := Int.natAbs_pos.mpr hne
+        have hna : 1 ≤ rc.natAbs := Int.natAbs_pos.mpr (by omega)
         rw [ite_eq_right hneg]
         omega
       obtain ⟨y, hy_ex, hy_c, hy_fr, hy_rep⟩ :=
         satCellPos_spec inst M hw hctx u v hx₁_c hx₁_rep hx₁_u hx₁_v hx₁_idx
       have hbr2 := ExecWithin.branch_pos (cond := .lt cZero Signed.result)
         (neg := ram[ rEx ← rEx ])
-        (by
-          simp only [Cond.holds_lt, hx₁_c.hcZero, hx₁_res]
-          exact hres_pos) hy_ex
+        (by simpa only [Cond.holds_lt, hx₁_c.hcZero, hx₁_res] using hres_pos) hy_ex
       have hbr1 := ExecWithin.branch_neg (cond := .eq rEx cOne) (pos := satCellNeg)
         (by simp [Cond.holds_eq, hex0, hx₁_c.hcOne]) hbr2
-      have hsat_eq : satUpdateArc M π f u v = setArcFlow f u v 0 (Nat.zero_le _) := by
-        unfold satUpdateArc
-        rw [ite_eq_right hneg, ite_eq_left hpos]
-      rw [hsat_eq]
-      exact ⟨y, (hx₁_ex.seq hbr1).mono (by omega), hy_c, (hx₁_fr.trans hy_fr).mono, hy_rep⟩
-    · have hrc0 : rc = 0 := by omega
-      have hres0 : x₁.regs Signed.result = 0 := by
-        rw [hx₁_res, hrc0]
-        rfl
+      rw [show satUpdateArc M π f u v = setArcFlow f u v 0 (Nat.zero_le _) from
+        (ite_eq_right hneg).trans (ite_eq_left hpos)]
+      exact ⟨y, (hx₁_ex.seq hbr1).mono (by omega), hy_c, hx₁_fr.mono.trans hy_fr.mono, hy_rep⟩
+    · have hres0 : x₁.regs Signed.result = 0 := by
+        simp [hx₁_res, show rc = 0 by omega, Signed.encode]
       have hbr2 := ExecWithin.branch_neg (w := w) (x := x₁) (cond := .lt cZero Signed.result)
-        (pos := satCellPos)
-        (by
-          simp only [Cond.holds_lt, hx₁_c.hcZero, hres0]
-          omega)
+        (pos := satCellPos) (by simp [Cond.holds_lt, hx₁_c.hcZero, hres0])
         (ExecWithin.copy (d := rEx) (s := rEx))
       have hbr1 := ExecWithin.branch_neg (cond := .eq rEx cOne) (pos := satCellNeg)
         (by simp [Cond.holds_eq, hex0, hx₁_c.hcOne]) hbr2
-      have hsat_eq : satUpdateArc M π f u v = f := by
-        unfold satUpdateArc
-        rw [ite_eq_right hneg, ite_eq_right hpos]
-      rw [hsat_eq]
-      refine ⟨x₁.set rEx (x₁.regs rEx), (hx₁_ex.seq hbr1).mono (by omega), by ctxPreserve,
-        fun r hr => by
-          simp only [List.mem_cons, not_or] at hr
-          rw [Data.set_regs_of_ne hr.2.2.1]
-          exact hx₁_fr r (by simp [hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.2.2]),
-        ?_⟩
-      rw [Data.set_mem, hx₁_mem]
-      exact hrep
+      rw [show satUpdateArc M π f u v = f from (ite_eq_right hneg).trans (ite_eq_right hpos)]
+      have hx₁_fr' : RegFrame (rIdx :: rAddr :: rEx :: rRc :: rDelta :: signedScratchRegs) x x₁ :=
+        hx₁_fr.mono
+      exact ⟨x₁.set rEx (x₁.regs rEx), (hx₁_ex.seq hbr1).mono (by omega), by ctxPreserve,
+        by regFrame, hx₁_mem.symm ▸ hrep⟩
 
 /-- Partial saturation pseudoflow: saturated on all pairs `(a, b)` lexicographically before
 `(ku, kv)`. -/
@@ -790,18 +759,10 @@ theorem saturateCode_spec (hw : Fits w inst.wordBound) (hctx : ScalingCtx inst N
   obtain ⟨x₁, hx₁_ex, hx₁_c, hx₁_fr, hx₁_rep⟩ :=
     satInitLoop_spec inst M hw hctx (x := x.set rIdx 0) (by ctxPreserve)
       (by wram_simp [hrN]) (by simp) hrep hpi
-  have hx₁_n : x₁.regs rN = N := by
-    rw [hx₁_fr.apply rN]
-    wram_simp [hrN]
-  have hx₁_2n : x₁.regs rTwoN = 2 * N := by
-    rw [hx₁_fr.apply rTwoN]
-    wram_simp [hrTwoN]
-  have hx₁_e : x₁.regs rEps = x.regs rEps := by
-    rw [hx₁_fr.apply rEps]
-    wram_simp
-  have hx₁_ee : x₁.regs rEpsEnc = x.regs rEpsEnc := by
-    rw [hx₁_fr.apply rEpsEnc]
-    wram_simp
+  have hx₁_n : x₁.regs rN = N := (hx₁_fr.apply rN).trans (by wram_simp [hrN])
+  have hx₁_2n : x₁.regs rTwoN = 2 * N := (hx₁_fr.apply rTwoN).trans (by wram_simp [hrTwoN])
+  have hx₁_e : x₁.regs rEps = x.regs rEps := (hx₁_fr.apply rEps).trans (by wram_simp)
+  have hx₁_ee : x₁.regs rEpsEnc = x.regs rEpsEnc := (hx₁_fr.apply rEpsEnc).trans (by wram_simp)
   have hpref0 : satPrefix M π₀ (ofFlow f₀) 0 0 = ofFlow f₀ := by
     apply pseudoflow_ext
     funext a b
