@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Encoding.EvaluationTime
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
@@ -18,8 +17,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
 # Arithmetic circuit evaluation with a runtime modulus
@@ -29,9 +31,19 @@ constants suffice to evaluate an arithmetic circuit in polynomial bit time.
 The evaluator reduces every value modulo the given modulus. Empty or invalid
 wire references read zero, and modulus zero uses modulus one.
 
-The trace and output evaluators each have a polynomial-time multi-tape machine.
-For nonzero moduli, `modularOutputs_code` relates the second evaluator to typed circuit
-evaluation over `ZMod p`. The code length bound charges constants and wire indices.
+## Main definitions
+
+* `modularGateValue` evaluates a single encoded gate.
+* `modularTrace` records the input residues and the residue after each gate.
+* `modularOutputs` reads the designated outputs from the trace.
+
+## Main results
+
+* `computableInPolyTime_modularTrace` and `computableInPolyTime_modularOutputs` give
+  polynomial-time multi-tape machines for the trace and outputs.
+* `modularOutputs_code` identifies the outputs with typed circuit evaluation over
+  `ZMod p` when `p ≠ 0`.
+* `length_enc_modular_code_le` bounds the code length, including constants and wire indices.
 -/
 
 public section
@@ -60,21 +72,14 @@ private abbrev encGateStep :
     ((ℕ × List ℕ) × (ArithOp ℕ × List ℕ)) ↪ List Bool :=
   encProd (encProd encNat (encList encNat)) (Circuit.encGate (ArithOp.encoding encNat))
 
+attribute [local fun_prop] binary_max' binary_mod'
+
 private theorem modularGateValue_polyTime :
     ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ArithOp ℕ × List ℕ) =>
       modularGateValue q.1.1 q.1.2 q.2) encGateStep encNat := by
   let encTag := encSum encBool encNat
-  have hp : ComputableInPolyTime (fun q => q.1.1) encGateStep encNat := (fst _ _).fst'
-  have htrace : ComputableInPolyTime (fun q => q.1.2) encGateStep (encList encNat) :=
-    (fst _ _).snd'
-  have hindex : ComputableInPolyTime (fun q => q.2.2) encGateStep (encList encNat) :=
-    (snd _ _).snd'
-  have harg (i : ℕ) : ComputableInPolyTime (fun q => q.2.2[i]?.elim 0 (q.1.2.getD · 0))
-      encGateStep encNat :=
-    optionElimWithInput (getElem? hindex (const i)) (const 0)
-      (listGetD_binary 0 (htrace.comp (fst encGateStep encNat)) (snd encGateStep encNat))
   have hop : ComputableInPolyTime (fun q => q.2.1) encGateStep (ArithOp.encoding encNat) :=
-    (snd _ _).fst'
+    by polytime
   have htag : ComputableInPolyTime (fun q => ArithOp.equivSum q.2.1) encGateStep encTag :=
     hop.of_enc_eq (fun _ => rfl)
   let branch (q : (ℕ × List ℕ) × (ArithOp ℕ × List ℕ)) (multiply : Bool) :=
@@ -82,12 +87,18 @@ private theorem modularGateValue_polyTime :
     if multiply then w 0 * w 1 else w 0 + w 1
   have hbinary : ComputableInPolyTime (fun q => branch q.1 q.2)
       (encProd encGateStep encBool) encNat := by
-    have ha := (harg 0).comp (fst encGateStep encBool)
-    have hb := (harg 1).comp (fst encGateStep encBool)
-    exact ite (snd _ _) (binary_mul' ha hb) (binary_add' ha hb)
+    have harg (i : ℕ) : ComputableInPolyTime (fun q => q.1.2.2[i]?.elim 0 (q.1.1.2.getD · 0))
+        (encProd encGateStep encBool) encNat :=
+      optionElimWithInput (encB := encNat)
+        (getElem? (encL := encList encNat) (by polytime) (const i)) (const 0)
+        (listGetD_binary 0 (encL := encList encNat) (by polytime) (by polytime))
+    polytime [branch]
   have hg := sumElimWithInput (left := branch) (right := fun _ c => c)
-    htag hbinary (snd encGateStep encNat)
-  refine (binary_mod' hg (binary_max' hp (const 1))).of_enc_eq ?_
+    htag hbinary (by polytime)
+  have hmod : ComputableInPolyTime (fun q =>
+      (ArithOp.equivSum q.2.1).elim (branch q) id % max q.1.1 1) encGateStep encNat := by
+    polytime
+  refine hmod.of_enc_eq ?_
   rintro ⟨_, op, _⟩
   cases op <;> rfl
 
@@ -103,22 +114,16 @@ and code, with no unit-cost field operations. -/
 theorem computableInPolyTime_modularTrace :
     ComputableInPolyTime (fun q => modularTrace q.1 q.2.1 q.2.2) encModularTraceArgs
       (encList encNat) := by
-  have hp : ComputableInPolyTime (fun q => q.1) encModularTraceArgs encNat := fst _ _
-  have hinput : ComputableInPolyTime (fun q => q.2.1) encModularTraceArgs (encList encNat) :=
-    (snd _ _).fst'
-  have hgates : ComputableInPolyTime (fun q => q.2.2) encModularTraceArgs
-      (encList (Circuit.encGate (ArithOp.encoding encNat))) := (snd _ _).snd'
-  have hinit : ComputableInPolyTime (fun q => q.2.1.map (· % max q.1 1))
-      encModularTraceArgs (encList encNat) :=
-    mapWithInput hinput (binary_mod' (snd _ _) (binary_max' (hp.comp (fst _ _)) (const 1)))
-  have hstep : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ArithOp ℕ × List ℕ) =>
-      q.1.2 ++ [modularGateValue q.1.1 q.1.2 q.2]) encGateStep (encList encNat) :=
-    listAppend' (fst _ _).snd' (cons' modularGateValue_polyTime (const []))
+  have hgate := modularGateValue_polyTime
   unfold modularTrace
-  refine foldlWith_of_bounded_growth (step := fun p tr g => tr ++ [modularGateValue p tr g])
-    hp hgates hinit hstep
-    (growth := fun q => 2 * (encNat q.1).length + 1)
-    ((PolyBounded.const 2).mul hp.polyBounded_length |>.add (.const 1)) ?_
+  refine foldlWith_of_bounded_growth (encP := encNat) (encIn := encModularTraceArgs)
+    (encA := Circuit.encGate (ArithOp.encoding encNat))
+    (encL := encList (Circuit.encGate (ArithOp.encoding encNat)))
+    (par := fun q => q.1)
+    (step := fun p tr g => tr ++ [modularGateValue p tr g])
+    ?_ ?_ ?_ ?_ (growth := fun q => 2 * (encNat q.1).length + 1) ?_ ?_
+  iterate 4 polytime
+  · growth_poly
   intro q tr g _
   have h := length_encNat_mono (modularGateValue_le q.1 tr g)
   simp only [encList_append, encList_cons, encList_nil, List.append_nil, List.length_append,
@@ -140,13 +145,11 @@ abbrev encModularEvalArgs : (ℕ × List ℕ × (List (ArithOp ℕ × List ℕ) 
 theorem computableInPolyTime_modularOutputs :
     ComputableInPolyTime (fun q => modularOutputs q.1 q.2.1 q.2.2) encModularEvalArgs
       (encList encNat) := by
-  have hc : ComputableInPolyTime (fun q => q.2.2) encModularEvalArgs
-      (Circuit.encCode (ArithOp.encoding encNat)) := (snd _ _).snd'
-  have htrace : ComputableInPolyTime (fun q => modularTrace q.1 q.2.1 q.2.2.1)
-      encModularEvalArgs (encList encNat) :=
-    computableInPolyTime_modularTrace.comp
-      ((fst _ _).prod ((snd _ _).fst'.prod hc.fst'))
-  exact mapWithInput hc.snd' (listGetD_binary 0 (htrace.comp (fst _ _)) (snd _ _))
+  have htrace := computableInPolyTime_modularTrace
+  unfold modularOutputs
+  refine mapWithInput (encA := encNat) ?_ ?_
+  · polytime
+  exact listGetD_binary 0 (encL := encList encNat) (by polytime) (by polytime)
 
 private theorem modularGateValue_zmod {p : ℕ} [NeZero p] (xs : List (ZMod p))
     (g : ArithOp (ZMod p) × List ℕ) :
@@ -162,17 +165,16 @@ private theorem modularGateValue_zmod {p : ℕ} [NeZero p] (xs : List (ZMod p))
     | some a =>
       simp only [arg, val, h, Option.elim_some]
       exact (ZMod.val_zero (n := p) ▸ List.getD_map (l := xs) (d := 0) ZMod.val)
-  have hp : 1 ≤ p := Nat.one_le_iff_ne_zero.mpr (NeZero.ne p)
   cases op with
   | add =>
     change (val 0 + val 1) % max p 1 = (arg 0 + arg 1).val
-    rw [max_eq_left hp, hwire, hwire, ZMod.val_add]
+    rw [max_eq_left NeZero.one_le, hwire, hwire, ZMod.val_add]
   | mul =>
     change val 0 * val 1 % max p 1 = (arg 0 * arg 1).val
-    rw [max_eq_left hp, hwire, hwire, ZMod.val_mul]
+    rw [max_eq_left NeZero.one_le, hwire, hwire, ZMod.val_mul]
   | const c =>
     change c.val % max p 1 = c.val
-    rw [max_eq_left hp, Nat.mod_eq_of_lt (ZMod.val_lt c)]
+    rw [max_eq_left NeZero.one_le, Nat.mod_eq_of_lt (ZMod.val_lt c)]
 
 private theorem modularTrace_zmod {p : ℕ} [NeZero p] (xs : List (ZMod p))
     (gates : List (ArithOp (ZMod p) × List ℕ)) :
@@ -180,10 +182,9 @@ private theorem modularTrace_zmod {p : ℕ} [NeZero p] (xs : List (ZMod p))
       (evalCode (arithInterpretation (ZMod p)) 0 xs gates).map ZMod.val := by
   unfold modularTrace
   rw [List.foldl_map, List.map_map]
-  have hp : 1 ≤ p := Nat.one_le_iff_ne_zero.mpr (NeZero.ne p)
   have hx : (fun a : ZMod p => a.val % max p 1) = ZMod.val := by
     funext a
-    exact (congrArg (a.val % ·) (max_eq_left hp)).trans (Nat.mod_eq_of_lt (ZMod.val_lt a))
+    rw [max_eq_left NeZero.one_le, Nat.mod_eq_of_lt (ZMod.val_lt a)]
   change List.foldl _ (xs.map (fun a => a.val % max p 1)) gates = _
   rw [hx]
   unfold evalCode
@@ -248,16 +249,13 @@ theorem length_enc_modular_code_le {p N M : ℕ} [NeZero p]
         (Nat.mul_le_mul_right _ (by cases L.op <;> simp))
     have hr := hop L.code.1
     change (Circuit.encGate e (ArithOp.map ZMod.val L.code.1, L.code.2)).length ≤ _
-    rw [Circuit.encGate, length_encProd]
-    dsimp only
-    omega
+    enc_len [Circuit.encGate]
   have hgsize : d.code.1.length ≤ G := by
     exact (Circuit.length_code_fst d).trans_le hG
   have hg := length_encList_le_mul (Circuit.encGate e) hgsize hline
   have ho : (encList encNat d.code.2).length ≤ M * (2 * W + 1) :=
     Boolean.length_encList_encNat_wires_le d.outputs (fun j => hw ((d.outputs j).toNat_lt))
   change (Circuit.encCode e d.code).length ≤ _
-  rw [Circuit.encCode, length_encProd]
-  omega
+  enc_len [Circuit.encCode]
 
 end Cslib.Circuits.Arithmetic
