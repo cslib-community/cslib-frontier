@@ -132,7 +132,7 @@ private theorem det_step_exec (φ : exactAdditive.Simulates B)
   -- Phase 1: transfer invariant, potential, and argument match to the virtual entry state `xV`.
   let xV := entryVirtRData base ip z
   have hpers := entryVirtRData_persistent P base inRegs hin_only z
-  have hxV_bdd := entryVirtRData_bounded base ip hres.bounded (C.bounded hrep)
+  have hxV_bdd := entryVirtRData_bounded base ip hres.bounded.regs_fits (C.bounded hrep)
   have hxV_rep : C.rep s xV := C.rep_supported hpers rfl (fun _ _ _ => rfl) hxV_bdd hrep
   have hpot_eq : C.potential xV = C.potential x :=
     C.potential_supported hpers rfl (fun _ _ _ => rfl) hrep
@@ -373,7 +373,7 @@ private theorem rand_step_exec (φ : exactAdditive.Simulates B)
     supp_cases ht [ν] with ⟨t', ht', rfl⟩
     obtain ⟨hv, ⟨hres, hrep⟩, harg, hfit⟩ := hsupp t' ht'
     refine ⟨hv, C.rep_supported (hpers t') rfl (fun _ _ _ => rfl)
-      (entryVirtRData_bounded base ip hres.bounded (C.bounded hrep)) hrep,
+      (entryVirtRData_bounded base ip hres.bounded.regs_fits (C.bounded hrep)) hrep,
       entryVirtRData_argMatch base inRegs hin_nd harg, ?_⟩
     dsimp only [toV]
     fits

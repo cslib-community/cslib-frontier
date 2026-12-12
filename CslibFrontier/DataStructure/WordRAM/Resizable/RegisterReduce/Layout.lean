@@ -7,7 +7,6 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.RegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 import CslibFrontier.Foundations.Data.List.LookupBEq
@@ -42,13 +41,14 @@ representation invariant (`ResRep`), the virtual/physical state constructors (`i
 
 ## Implementation notes
 
-This module is purely static: it depends on neither `RCode` operational semantics nor `PMF`.
-Virtual registers `0 .. r_ds - 1` occupy `[base + 1, base + 1 + r_ds)` behind the `1`-word
-doorstep cell `mem[base] = 0`, caller memory `[0, base)` is untouched, and active suffix words
-`a ≥ base` and `frontier` are shifted up by `r_ds + 1`. Modeling `ResRep` as a `Prop`-valued
-structure gives named projections (`bounded`, `base_eq`, `door_eq`, `frontier_ge`) and reusable
-agreement lemmas (`ResRep.of_agree`, `ResRep.decoded_regs_eq`, `ResRep.decoded_mem_eq`) shared
-across the deterministic, randomized, and oblivious-sequence reductions.
+This module defines only static register-bank geometry, doorstep decoding, and state
+constructors/invariants (no `RCode` compilation or execution proofs). Virtual registers
+`0 .. r_ds - 1` occupy `[base + 1, base + 1 + r_ds)` behind the `1`-word doorstep cell
+`mem[base] = 0`, caller memory `[0, base)` is untouched, and active suffix words `a ≥ base` and
+`frontier` are shifted up by `r_ds + 1`. Modeling `ResRep` as a `Prop`-valued structure gives
+named projections (`bounded`, `base_eq`, `door_eq`, `frontier_ge`) and reusable agreement lemmas
+(`ResRep.of_agree`, `ResRep.decoded_regs_eq`, `ResRep.decoded_mem_eq`) shared across the
+deterministic, randomized, and oblivious-sequence reductions.
 -/
 
 public section
@@ -56,7 +56,7 @@ public section
 namespace Cslib.DataStructure.WordRAM.Resizable.RegisterReduce
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterReduce
-open Cslib.WordRAM.Resizable Cslib.WordRAM.Resizable.RegisterReduce
+open Cslib.WordRAM.Resizable
 open Cslib.WordRAM.FourRussians
 open Cslib.DataStructure Cslib.DataStructure.WordRAM.RegisterReduce
 open Cslib.DataStructure.WordRAM.Resizable
@@ -302,9 +302,10 @@ theorem liftInitRData_mem_lt {r_ds k_init k_in k_out : ℕ} (base : ℕ)
   embMem_eq_of_lt base 1 (r_ds + 1) 0 y.toData hlt
 
 private theorem liftInitRData_bounded {r_ds k_init k_in k_out w base : ℕ}
-    {x₀ : RData (resPhysRegs k_init k_in k_out)} (hx₀ : x₀.Bounded w) {y : RData r_ds}
-    (hyb : y.Bounded w) (hylo : base ≤ y.frontier) (hfit : Fits w (y.frontier + (r_ds + 1))) :
-    (liftInitRData base x₀.regs y).Bounded w := by
+    {initRegs : Fin (resPhysRegs k_init k_in k_out) → ℕ} (hr : ∀ q, Fits w (initRegs q))
+    {y : RData r_ds} (hyb : y.Bounded w) (hylo : base ≤ y.frontier)
+    (hfit : Fits w (y.frontier + (r_ds + 1))) :
+    (liftInitRData base initRegs y).Bounded w := by
   refine ⟨⟨fun q => ?_, (emb_bounded (by fits) (fits_zero w) hyb.1).2⟩, hfit,
     fun a ha => ?_⟩
   · by_cases h1 : q = res1
@@ -315,25 +316,26 @@ private theorem liftInitRData_bounded {r_ds k_init k_in k_out w base : ℕ}
         simp [liftInitRData, clearCoreRegs, h1]
       · by_cases hb : q = resBase
         · subst hb
-          have hrb : (liftInitRData base x₀.regs y).regs resBase = base := by
+          have hrb : (liftInitRData base initRegs y).regs resBase = base := by
             simp [liftInitRData, clearCoreRegs, res1_ne_resBase.symm, res0_ne_resBase.symm]
-          change Fits w ((liftInitRData base x₀.regs y).regs resBase)
+          change Fits w ((liftInitRData base initRegs y).regs resBase)
           rw [hrb]
           fits
-        · simp [liftInitRData, clearCoreRegs, h1, h0, hb, hx₀.regs_fits q]
+        · simp [liftInitRData, clearCoreRegs, h1, h0, hb, hr q]
   · simp only [liftInitRData, embMem, memInsert] at ha ⊢
     have h1 : ¬a < base := by omega
     have h2 : ¬a < base + (r_ds + 1) := by omega
     simp only [h1, h2, ↓reduceIte]
     exact hyb.zero_above (by omega)
 
-/-- `liftInitRData` establishes `ResRep` whenever `x₀` and `y` are `w`-bounded with `y.frontier`
-in `[base, 2 ^ w - (r_ds + 1))`. -/
+/-- `liftInitRData` establishes `ResRep` whenever `initRegs` fits in `w` bits and `y` is
+`w`-bounded with `y.frontier` in `[base, 2 ^ w - (r_ds + 1))`. -/
 theorem liftInitRData_resRep {r_ds k_init k_in k_out w base : ℕ}
-    {x₀ : RData (resPhysRegs k_init k_in k_out)} (hx₀ : x₀.Bounded w) {y : RData r_ds}
-    (hyb : y.Bounded w) (hylo : base ≤ y.frontier) (hfit : Fits w (y.frontier + (r_ds + 1))) :
-    ResRep base r_ds resBase w (liftInitRData base x₀.regs y) :=
-  ⟨liftInitRData_bounded hx₀ hyb hylo hfit,
+    {initRegs : Fin (resPhysRegs k_init k_in k_out) → ℕ} (hr : ∀ q, Fits w (initRegs q))
+    {y : RData r_ds} (hyb : y.Bounded w) (hylo : base ≤ y.frontier)
+    (hfit : Fits w (y.frontier + (r_ds + 1))) :
+    ResRep base r_ds resBase w (liftInitRData base initRegs y) :=
+  ⟨liftInitRData_bounded hr hyb hylo hfit,
     by simp [liftInitRData, clearCoreRegs, res1_ne_resBase.symm, res0_ne_resBase.symm],
     embMem_door (by omega) (by omega) _, Nat.le_add_left _ _⟩
 
@@ -375,17 +377,17 @@ theorem entryVirtRData_mem_lt {r_ds r_phys : ℕ} (base : ℕ)
     (entryVirtRData base inPairs z).mem addr = z.mem addr := by
   simp [entryVirtRData, decodeRPhys, decodePhys, shiftAddr_lt hlt]
 
-/-- `entryVirtRData` is `w`-bounded whenever both `z` and `decodeRPhys base r_ds z` are
-`w`-bounded. -/
+/-- `entryVirtRData` is `w`-bounded whenever every register of `z` fits in `w` bits and
+`decodeRPhys base r_ds z` is `w`-bounded. -/
 theorem entryVirtRData_bounded {r_ds r_phys w : ℕ} (base : ℕ)
     (inPairs : List (Fin r_phys × Fin r_ds)) {z : RData r_phys}
-    (hz : z.Bounded w) (hx : (decodeRPhys base r_ds z).Bounded w) :
+    (hz : ∀ q, Fits w (z.regs q)) (hx : (decodeRPhys base r_ds z).Bounded w) :
     (entryVirtRData base inPairs z).Bounded w := by
   refine ⟨⟨fun i => ?_, fun a => hx.mem_fits a⟩, hx.frontier_fits, fun a ha => hx.zero_above ha⟩
   dsimp only [entryVirtRData, updateVirtRegs, RData.toData_regs]
   cases inPairs.find? (fun p => decide (p.2 = i)) with
   | none => exact hx.regs_fits i
-  | some p => exact hz.regs_fits p.1
+  | some p => exact hz p.1
 
 /-! ## Indexing lemmas for `resIndexedIn` and `resIndexedOut` -/
 

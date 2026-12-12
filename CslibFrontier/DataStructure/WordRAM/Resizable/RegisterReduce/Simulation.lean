@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce.Layout
 import CslibFrontier.Computability.WordRAM.Resizable.RandomizedRename
 import CslibFrontier.Foundations.Data.List.LookupBEq
@@ -537,7 +538,7 @@ theorem reduceResizableSubroutineCode_initCode_demonic {bound initTime : ℕ}
     subst hy0
     exact coreMap_rextend_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase
       (by simp [rInit]) _ _ y0
-  exact ⟨hpre.seq_eq hmid, liftInitRData_resRep hx₀ hyb hylo (by fits)⟩
+  exact ⟨hpre.seq_eq hmid, liftInitRData_resRep hx₀.regs_fits hyb hylo (by fits)⟩
 
 /-- Distributional simulation theorem for
 `(reduceResizableSubroutineCode φ P inRegs outRegs).initCode`: lifts any `ExecRCodeDistAbove`
@@ -581,7 +582,7 @@ theorem reduceResizableSubroutineCode_initCode_dist {bound : ℕ}
     exact congrArg (ν₀.map ·) (funext fun a => coreMap_rextend_clear res0_ne_res1 res0_ne_resBase
       res1_ne_resBase (by simp [rInit]) _ _ (getData a))
   · obtain ⟨hlo, hhi⟩ := hsup (getData a) ((PMF.mem_support_map_iff ..).mpr ⟨a, ha, rfl⟩)
-    exact liftInitRData_resRep hx₀ (hsupp a ha) hlo (by fits)
+    exact liftInitRData_resRep hx₀.regs_fits (hsupp a ha) hlo (by fits)
 
 /-- Deterministic simulation theorem for `(reduceResizableSubroutineCode φ P inRegs outRegs).code`.
 -/
