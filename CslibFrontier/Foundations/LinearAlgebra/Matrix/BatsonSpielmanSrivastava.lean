@@ -15,6 +15,7 @@ public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Star.Real
@@ -120,16 +121,12 @@ private theorem dotProduct_vecMulVec_mulVec [Fintype ι] (v x : ι → ℝ) :
     x ⬝ᵥ (vecMulVec v v *ᵥ x) = (v ⬝ᵥ x) ^ 2 := by
   rw [Matrix.vecMulVec_mulVec, dotProduct_smul, op_smul_eq_mul, dotProduct_comm x v, sq]
 
-private theorem trace_mul_vecMulVec [Fintype ι] (M : Matrix ι ι ℝ) (v : ι → ℝ) :
-    (M * vecMulVec v v).trace = v ⬝ᵥ (M *ᵥ v) := by
-  rw [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm]
-
 private theorem sum_dotProduct_mulVec_of_isotropic [Fintype ι] [DecidableEq ι] {m : ℕ}
     {v : Fin m → (ι → ℝ)} (hv : ∑ i : Fin m, vecMulVec (v i) (v i) = 1) (B : Matrix ι ι ℝ) :
     ∑ i : Fin m, v i ⬝ᵥ (B *ᵥ v i) = B.trace := by
   calc ∑ i : Fin m, v i ⬝ᵥ (B *ᵥ v i)
       = ∑ i : Fin m, (B * vecMulVec (v i) (v i)).trace :=
-        Finset.sum_congr rfl fun i _ => (trace_mul_vecMulVec B (v i)).symm
+        Finset.sum_congr rfl fun i _ => (trace_mul_vecMulVec_self B (v i)).symm
     _ = (B * ∑ i : Fin m, vecMulVec (v i) (v i)).trace := by
         rw [Matrix.mul_sum, Matrix.trace_sum]
     _ = B.trace := by rw [hv, mul_one]

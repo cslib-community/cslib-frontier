@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1293,7 +1292,9 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
   obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
   -- Bound `(n - log_q |S_n|) + log_q K_n < (ε / L) * n` for the fully-depleted case `|S'| < K_n`.
   have herr := (isLittleO_sub_logb_ncard hSK.isLittleO_deficit).add (hSK.isLittleO_log.logb qU)
-  filter_upwards [H C, herr.eventually_le_mul (div_pos hε (mul_pos two_pos hLpos)),
+  filter_upwards [H C,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr
+      (div_pos hε (mul_pos two_pos hLpos)),
     hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
     eventually_ge_atTop 1] with n hn herrn hfreen hbign hn1
   intro σ I Acc c hfan hdec

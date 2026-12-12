@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Languages.SyntacticMonoid
 public import CslibFrontier.Foundations.Algebra.AperiodicMonoid
 public import CslibFrontier.Logics.SecondOrder.WordMSO.McNaughtonPapert
+import CslibFrontier.Computability.Languages.SyntacticMonoid
 import CslibFrontier.Foundations.Data.List.Append
 
 /-!
@@ -304,18 +305,6 @@ theorem IsAperiodicOfIndex.isAperiodicMonoid_syntacticMonoid {n : ℕ} {L : _roo
   rw [← map_pow, ← map_pow, ← FreeMonoid.ofList_toList x, ← ofList_rep, ← ofList_rep]
   exact Language.homSyntacticMonoid_iff_myhillCongruence.2 fun w z =>
     (h w (FreeMonoid.toList x) z).symm
-
-/-- A word lies in `L` exactly when its syntactic image lies in the image of `L`. -/
-private theorem preimage_image_homSyntacticMonoid (L : _root_.Language α) :
-    (L.homSyntacticMonoid ∘ FreeMonoid.ofList) ⁻¹'
-      ((L.homSyntacticMonoid ∘ FreeMonoid.ofList) '' L) = L := by
-  apply le_antisymm
-  · rintro x ⟨y, hy, heq⟩
-    have heq := Language.homSyntacticMonoid_iff_myhillCongruence.mp heq
-    specialize heq [] []
-    simp only [List.nil_append, List.append_nil] at heq
-    exact heq.mp hy
-  · exact Set.subset_preimage_image _ _
 
 end Syntactic
 
@@ -882,7 +871,7 @@ theorem isStarFree_iff_isRegular_and_isAperiodicMonoid_syntacticMonoid :
   · have : Finite L.SyntacticMonoid := (Language.IsRegular.iff_finite_syntacticMonoid L).1 hreg
     have := isStarFree_preimage_of_isAperiodicMonoid hap L.homSyntacticMonoid
       ((L.homSyntacticMonoid ∘ FreeMonoid.ofList) '' L)
-    rwa [preimage_image_homSyntacticMonoid] at this
+    rwa [Language.preimage_image_homSyntacticMonoid] at this
 
 /-- **Schützenberger's theorem**, monoid form: over a finite alphabet, a language is star-free if
 and only if it is recognized by a finite aperiodic monoid. -/
@@ -893,7 +882,8 @@ theorem isStarFree_iff_exists_isAperiodicMonoid :
   · obtain ⟨hreg, hap⟩ := isStarFree_iff_isRegular_and_isAperiodicMonoid_syntacticMonoid.1 h
     exact ⟨L.SyntacticMonoid, inferInstance,
       (Language.IsRegular.iff_finite_syntacticMonoid L).1 hreg, hap, L.homSyntacticMonoid,
-      (L.homSyntacticMonoid ∘ FreeMonoid.ofList) '' L, preimage_image_homSyntacticMonoid L⟩
+      (L.homSyntacticMonoid ∘ FreeMonoid.ofList) '' L,
+      Language.preimage_image_homSyntacticMonoid L⟩
   · rw [← hfS]
     exact isStarFree_preimage_of_isAperiodicMonoid hM f S
 

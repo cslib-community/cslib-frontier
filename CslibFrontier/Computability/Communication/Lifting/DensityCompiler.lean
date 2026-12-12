@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.SimulationTrace
-public import CslibFrontier.Computability.Communication.Lifting.DensityOracle
 public import CslibFrontier.Computability.Communication.Protocol.Alternating
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import Mathlib.Data.Finset.Piecewise
@@ -23,7 +22,7 @@ simulation. These local hypotheses can be proved from single-block discrepancy. 
 ownership ensures that the next speaker has density `σ` and the next listener has density `τ`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -32,12 +31,12 @@ open Finset
 variable {n m : ℕ}
 
 /-- Densities indexed by the next speaker: `true` means Alice. -/
-def TurnDense (τ σ : ℝ) (turn : Bool) (F : Finset (Fin n))
+@[expose] def TurnDense (τ σ : ℝ) (turn : Bool) (F : Finset (Fin n))
     (X Y : Finset (Fin n → Fin m)) : Prop :=
   if turn then IsDense σ F X ∧ IsDense τ F Y else IsDense τ F X ∧ IsDense σ F Y
 
 /-- Outside the free coordinates the rectangle realizes the already queried assignment. -/
-def OutputFixed (g : Fin m → Fin m → Bool) (F : Finset (Fin n))
+@[expose] def OutputFixed (g : Fin m → Fin m → Bool) (F : Finset (Fin n))
     (X Y : Finset (Fin n → Fin m)) (ρ : Fin n → Bool) : Prop :=
   ∀ x ∈ X, ∀ y ∈ Y, ∀ i ∉ F, g (x i) (y i) = ρ i
 

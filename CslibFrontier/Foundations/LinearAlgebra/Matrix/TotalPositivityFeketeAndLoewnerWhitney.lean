@@ -64,8 +64,8 @@ families:
   `Matrix.border` / `Matrix.det_mul_det_fromBlocks_fin2` from `Bareiss.lean`, and
   `Matrix.exists_submatrix_det_ne_zero` / `Matrix.rank_eq_zero_iff` from `Rank.lean` via private
   imports. Symmetric `pascalMatrix` (`C(i + j, i)`, strictly TP with unit initial minors)
-  complements the binomial determinant nonnegativity in
-  `LindstromGesselViennotAndJacobiTrudi.lean` (under `CslibFrontier/Foundations/Combinatorics/`).
+  complements the binomial determinant nonnegativity in `JacobiTrudiAndMacMahon.lean` (under
+  `CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/`).
 
 ## Implementation notes
 

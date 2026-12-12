@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.ENNRealToReal
@@ -300,9 +298,6 @@ theorem sum_output_beaverSquareProtocol {p m : ℕ} [NeZero p] [NeZero m]
   obtain ⟨t, ht, rfl⟩ := hres
   exact sum_beaverSquareShare_eq_sq x t ((mem_support_sampleSquareShares_iff t).mp ht)
 
-private def beaverSquareBaseTerm {p : ℕ} (m : ℕ) (i : Fin m) (d ri : ZMod p) : ZMod p :=
-  (if i.val = 0 then d * d else 0) + 2 * d * ri
-
 /-- Proper-coalition simulator for `beaverSquareProtocol p m`: samples uniform masks `rI` for
 corrupted parties `i ∈ I` and independent uniform masked openings `msgsCompl` for honest parties
 `j ∈ Iᶜ`, computes the public opening `d = ∑ j, msgs j`, and reconstructs each corrupted party's
@@ -332,6 +327,8 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
   intro I hI x
   obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
   have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
+  let baseTerm (i : Fin m) (d ri : ZMod p) : ZMod p :=
+    (if i.val = 0 then d * d else 0) + 2 * d * ri
   simp only [pmf_norm, Protocol.realJoint, beaverSquareProtocol,
     evalWith_oracleBroadcastProtocol, squareTripleWorld, squareTripleFunctionality,
     sampleSquareShares, idealJoint, sharedSquareFunctionality, beaverSquareSim, bind_pure_comp,
@@ -339,7 +336,7 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
   exact Beaver.idealJoint_eq_realJoint_maskedOpening (G := ZMod p) I x
     (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i))
     ((∑ i : Fin m, x i) * (∑ i : Fin m, x i))
-    (beaverSquareBaseTerm m)
+    baseTerm
     (fun i ri si msgs => oracleBroadcastView (spec := squareTripleSpec p m) ()
       i (x i) ⟨ri, si⟩ msgs)
     (fun r s hs => sum_beaverSquareShare_eq_sq x (fun i => ⟨r i, s i⟩) hs)
