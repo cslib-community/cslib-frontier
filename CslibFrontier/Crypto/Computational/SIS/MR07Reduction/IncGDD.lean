@@ -23,30 +23,24 @@ public import CslibFrontier.Crypto.Computational.SIS.Ell2
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core
 public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction.Shorten
 public import CslibFrontier.Crypto.Computational.SIS.MR07Samplers
-public import CslibFrontier.Foundations.Data.List.DotProduct
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Languages.Probabilistic.Traverse
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Probability.StatisticalDistance.UniformMod
-import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
@@ -1414,16 +1408,11 @@ private lemma idealIncGDDStep_unfold (P : SISParams) (F : P.Solver) (inp : IncGD
   have : Nonempty (Fin (Nat.floor (P.β inp.secParam : ℝ))) :=
     ⟨⟨0, Nat.floor_pos.mpr (by exact_mod_cast hβ)⟩⟩
   change (PMF.uniformOfFintype _).bind _ = _
-  rw [← PMF.uniformOfFintype_map_equiv eGuess, PMF.bind_map, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun j => ?_)
-  rw [PMF.bind_map, ← PMF.uniformOfFintype_prod, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun sgn => ?_)
-  rw [PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun idx => ?_)
+  relabel_uniform eGuess with g
+  rcases g with ⟨j, sgn, idx⟩
   have hidx_val : (finCongr hfloor.symm idx).val = idx.val := rfl
   simp only [eGuess, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply, hidx_val,
-    Function.comp_apply, idealInnerBody, Fin.ext_iff, ← hs_eq]
+    idealInnerBody, Fin.ext_iff, ← hs_eq]
 
 /-- Full 4-stage `CloseTo` bridge from concrete `singleIncGDDCall` to `MR07Core.idealIncGDDStep`,
 discharging both `1 ≤ q * s` and the 1-D dual-mass bound automatically from `hdual`. -/

@@ -176,84 +176,28 @@ theorem mr07_hprec_ok {n m β : ℕ} (κ c : ℕ) (hn : 1 ≤ n) (hm : 1 ≤ m) 
     Nat.le_mul_of_pos_left _ h1
   omega
 
-private lemma mr07_mn_div_pow_errBits_le {n m β : ℕ} (κ c : ℕ)
-    (hm : 1 ≤ m) (hβ : 1 ≤ β) :
-    (m : ℝ) * (n : ℝ) / (2 : ℝ) ^ mr07ErrBits n m β κ c ≤
+private lemma mr07_clog_term_le {n m β : ℕ} (κ c k fn : ℕ) (f : ℝ)
+    (hm : 1 ≤ m) (hβ : 1 ≤ β) (hf0 : 0 < f) (hf : f ≤ fn) (hk : 4 ≤ 2 ^ k) :
+    (m : ℝ) * (n : ℝ) *
+        (f / (2 : ℝ) ^ (Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1) + k)) ≤
       1 / (96 * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c))) := by
-  let K : ℝ := 2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)
-  have hKpos : 0 < K := by
-    have : (0 : ℝ) < β := Nat.cast_pos.mpr hβ
-    have : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-    positivity
-  have hclog := Nat.le_pow_clog (by decide : 1 < 2) (48 * m ^ 2 * n * β * (κ + 1) ^ c + 1)
-  have hpow : (2 : ℝ) ^ mr07ErrBits n m β κ c =
-      4 * (2 : ℝ) ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c + 1) := by
-    dsimp only [mr07ErrBits]
-    rw [pow_add]
-    ring
-  have hident : 96 * (m : ℝ) * (n : ℝ) * K =
-      4 * (48 * (m : ℝ) ^ 2 * (n : ℝ) * (β : ℝ) * ((κ + 1 : ℝ) ^ c)) := by
-    dsimp only [K]
-    ring
-  have h2L_ge : 96 * (m : ℝ) * (n : ℝ) * K ≤ (2 : ℝ) ^ mr07ErrBits n m β κ c := by
-    rw [hpow]
-    cast_linarith only [hclog, hident]
-  rw [div_le_div_iff₀ (by positivity) (by positivity)]
-  nlinarith
-
-private lemma mr07_prec_term_le {n m β : ℕ} (κ c : ℕ) (hm : 1 ≤ m) (hβ : 1 ≤ β) :
-    let L := mr07ErrBits n m β κ c
-    (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ mr07Prec n m β κ c) ≤
-      1 / (96 * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c))) := by
-  intro L
-  let K : ℝ := 2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)
-  let argN : ℕ := 48 * m ^ 2 * n * β * (κ + 1) ^ c * (8 * L + 24) + 1
-  have hKpos : 0 < K := by
-    have : (0 : ℝ) < β := Nat.cast_pos.mpr hβ
-    have : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-    positivity
-  have hpow : (2 : ℝ) ^ mr07Prec n m β κ c = 16 * (2 : ℝ) ^ Nat.clog 2 argN := by
-    dsimp only [mr07Prec, argN]
-    rw [pow_add]
-    ring
-  have harg_eq : (argN : ℝ) = 24 * (m : ℝ) * (n : ℝ) * K * (8 * (L : ℝ) + 24) + 1 := by
-    dsimp only [argN, K]
-    push_cast
-    ring
-  have h2prec_ge : 96 * (m : ℝ) * (n : ℝ) * K * (8 * (L : ℝ) + 24) ≤
-      (2 : ℝ) ^ mr07Prec n m β κ c := by
-    have hnn : 0 ≤ (m : ℝ) * (n : ℝ) * K * (8 * (L : ℝ) + 24) := by positivity
-    cast_linarith only [Nat.le_pow_clog (by decide : 1 < 2) argN, hpow, harg_eq, hnn]
+  have hclog := Nat.le_pow_clog (by decide : 1 < 2) (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1)
+  have hkR : (4 : ℝ) ≤ (2 : ℝ) ^ k := by exact_mod_cast hk
+  have hA : (48 * (m : ℝ) ^ 2 * (n : ℝ) * (β : ℝ) * ((κ + 1 : ℝ) ^ c)) * f ≤
+      (2 : ℝ) ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1) :=
+    (mul_le_mul_of_nonneg_left hf (by positivity)).trans (by cast_linarith only [hclog])
+  have hden : 96 * (m : ℝ) * (n : ℝ) * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)) * f ≤
+      (2 : ℝ) ^ (Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c * fn + 1) + k) := by
+    rw [show 96 * (m : ℝ) * (n : ℝ) * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)) * f =
+        4 * ((48 * (m : ℝ) ^ 2 * (n : ℝ) * (β : ℝ) * ((κ + 1 : ℝ) ^ c)) * f) by ring,
+      pow_add, mul_comm ((2 : ℝ) ^ _)]
+    exact mul_le_mul hkR hA (by positivity) (by positivity)
+  have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hβR : (0 : ℝ) < β := Nat.cast_pos.mpr hβ
   rw [← mul_div_assoc, div_le_div_iff₀ (by positivity) (by positivity)]
-  linarith only [h2prec_ge, show (m : ℝ) * (n : ℝ) * (8 * (L : ℝ) + 24) * (96 * K) =
-    96 * (m : ℝ) * (n : ℝ) * K * (8 * (L : ℝ) + 24) by ring]
-
-private lemma mr07_tail_term_le {m β L : ℕ} (κ c : ℕ) (hm : 1 ≤ m) (hβ : 1 ≤ β) (hL : 2 ≤ L) :
-    (1 + mr07Eps m β κ c) / (1 - mr07Eps m β κ c) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)) ≤
-      1 / (2 : ℝ) ^ L := by
-  have hε_le : mr07Eps m β κ c ≤ 1 / 400 := by
-    dsimp only [mr07Eps]
-    refine div_le_div_of_nonneg_left (by norm_num) (by norm_num) ?_
-    have : 0 < β * m ^ 2 * (κ + 1) ^ c := by positivity
-    cast_linarith only [this]
-  have hfrac : (1 + mr07Eps m β κ c) / (1 - mr07Eps m β κ c) ≤ 3 / 2 := by
-    rw [div_le_iff₀ (by linarith only [hε_le])]
-    linarith only [hε_le]
-  have hsq : 2 * (L : ℝ) ≤ (L : ℝ) ^ 2 := by cast_nlinarith only [hL]
-  have harg : -Real.pi * (L : ℝ) ^ 2 ≤ -((L : ℝ) + 2) := by
-    cast_nlinarith only [Real.pi_gt_three, hL, hsq]
-  have hsplit : Real.exp (-((L : ℝ) + 2)) = Real.exp (-2 : ℝ) * Real.exp (-(L : ℝ)) := by
-    rw [← Real.exp_add, show -2 + -(L : ℝ) = -((L : ℝ) + 2) by ring]
-  have hexp : Real.exp (-Real.pi * (L : ℝ) ^ 2) ≤ (1 / 3 : ℝ) * (1 / (2 : ℝ) ^ L) :=
-    ((Real.exp_le_exp.mpr harg).trans_eq hsplit).trans <|
-      mul_le_mul Real.exp_neg_two_le_one_third
-        ((Real.exp_le_half_pow L le_rfl).trans_eq (by rw [one_div_pow]))
-        (Real.exp_pos _).le (by norm_num)
-  calc (1 + mr07Eps m β κ c) / (1 - mr07Eps m β κ c) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2))
-      ≤ (3 / 2 : ℝ) * (2 * ((1 / 3 : ℝ) * (1 / (2 : ℝ) ^ L))) :=
-        mul_le_mul hfrac (mul_le_mul_of_nonneg_left hexp (by norm_num))
-          (by positivity) (by norm_num)
-    _ = 1 / (2 : ℝ) ^ L := by ring
+  linarith only [hden, show (m : ℝ) * (n : ℝ) * f *
+      (96 * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c))) =
+    96 * (m : ℝ) * (n : ℝ) * (2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)) * f by ring]
 
 /-- Complete 5-term `CloseTo` error bound for one `singleIncGDDCall`:
 `mr07SingleCallErr ≤ 6 / (96 K) = 1 / (16 K) ≤ 1 / (12 K)` where `K = 2 β m (κ + 1)^c`. -/
@@ -273,51 +217,66 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
   have hL_ge2 : 2 ≤ L := by
     dsimp only [L, mr07ErrBits]
     omega
-  have hmn_div_2L : (m : ℝ) * (n : ℝ) / (2 : ℝ) ^ L ≤ 1 / (96 * K) :=
-    mr07_mn_div_pow_errBits_le κ c hm hβ
+  have hmn_div_2L : (m : ℝ) * (n : ℝ) / (2 : ℝ) ^ L ≤ 1 / (96 * K) := by
+    have h := mr07_clog_term_le (n := n) κ c 2 1 1 hm hβ one_pos (by norm_num) (by norm_num)
+    rw [mul_one, ← mul_div_assoc, mul_one] at h
+    exact h
   have ht1 : 2 * (2 : ℝ) ^ (-(L : ℤ)) ≤ 2 / (96 * K) := by
-    rw [zpow_neg, zpow_natCast]
-    have h1 : (1 : ℝ) ≤ (m : ℝ) * (n : ℝ) := by cast_nlinarith only [hm, hn]
-    have h2 : (1 : ℝ) / (2 : ℝ) ^ L ≤ 1 / (96 * K) :=
-      (div_le_div_of_nonneg_right h1 (by positivity)).trans hmn_div_2L
-    have h3 : (2 : ℝ) * ((2 : ℝ) ^ L)⁻¹ = 2 * ((1 : ℝ) / (2 : ℝ) ^ L) := by ring
-    have h4 : (2 : ℝ) * (1 / (96 * K)) = 2 / (96 * K) := by ring
-    linarith only [h2, h3, h4]
+    have h1 := (div_le_div_of_nonneg_right (by cast_nlinarith only [hm, hn] :
+      (1 : ℝ) ≤ (m : ℝ) * (n : ℝ)) (by positivity)).trans hmn_div_2L
+    rw [zpow_neg, zpow_natCast, ← one_div]
+    exact (mul_le_mul_of_nonneg_left h1 (by norm_num : (0 : ℝ) ≤ 2)).trans_eq (by ring)
   have ht2 : (m : ℝ) * ((n : ℝ) / (2 : ℝ) ^ L) ≤ 1 / (96 * K) := by
     simpa only [mul_div_assoc'] using hmn_div_2L
   have ht3 :
       (m : ℝ) * (n : ℝ) * (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials ≤ 1 / (96 * K) := by
-    have hpow : (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials ≤ 1 / (2 : ℝ) ^ L := by
-      refine (Real.one_sub_pow_le_exp (div_le_one_of_le₀ (by cast_linarith only [hL_ge2])
+    have hpow : (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials ≤ 1 / (2 : ℝ) ^ L :=
+      (Real.one_sub_pow_le_exp (div_le_one_of_le₀ (by cast_linarith only [hL_ge2])
           (by positivity)) (le_of_eq <| by
             dsimp only [maxTrials, mr07MaxTrials, L]
             push_cast
             field_simp)).trans
         ((Real.exp_le_half_pow L le_rfl).trans_eq (by rw [one_div_pow]))
-    calc (m : ℝ) * (n : ℝ) * (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials
-        ≤ (m : ℝ) * (n : ℝ) * (1 / (2 : ℝ) ^ L) :=
-          mul_le_mul_of_nonneg_left hpow (by positivity)
-      _ = (m : ℝ) * (n : ℝ) / (2 : ℝ) ^ L := by ring
-      _ ≤ 1 / (96 * K) := hmn_div_2L
-  have ht4 : (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) ≤ 1 / (96 * K) :=
-    mr07_prec_term_le κ c hm hβ
+    exact ((mul_le_mul_of_nonneg_left hpow (by positivity)).trans_eq (by ring)).trans hmn_div_2L
+  have ht4 : (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) ≤ 1 / (96 * K) := by
+    simpa only [prec, mr07Prec, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
+      mr07_clog_term_le κ c 4 (8 * L + 24) (8 * (L : ℝ) + 24) hm hβ (by positivity)
+        (by push_cast; rfl) (by norm_num)
   have ht5 : (m : ℝ) * (n : ℝ) *
-      ((1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2))) ≤ 1 / (96 * K) :=
-    ((mul_le_mul_of_nonneg_left (mr07_tail_term_le κ c hm hβ hL_ge2)
+      ((1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2))) ≤ 1 / (96 * K) := by
+    have hε_le : ε ≤ 1 / 400 :=
+      div_le_div_of_nonneg_left (by norm_num) (by norm_num) (by
+        have : 0 < β * m ^ 2 * (κ + 1) ^ c := by positivity
+        cast_linarith only [this])
+    have hfrac : (1 + ε) / (1 - ε) ≤ 3 / 2 := by
+      rw [div_le_iff₀ (by linarith only [hε_le])]
+      linarith only [hε_le]
+    have hsq : 2 * (L : ℝ) ≤ (L : ℝ) ^ 2 := by cast_nlinarith only [hL_ge2]
+    have harg : -Real.pi * (L : ℝ) ^ 2 ≤ -2 + -(L : ℝ) := by
+      cast_nlinarith only [Real.pi_gt_three, hL_ge2, hsq]
+    have hexp : Real.exp (-Real.pi * (L : ℝ) ^ 2) ≤ (1 / 3 : ℝ) * (1 / (2 : ℝ) ^ L) :=
+      ((Real.exp_le_exp.mpr harg).trans_eq (Real.exp_add _ _)).trans <|
+        mul_le_mul Real.exp_neg_two_le_one_third
+          ((Real.exp_le_half_pow L le_rfl).trans_eq (by rw [one_div_pow]))
+          (Real.exp_pos _).le (by norm_num)
+    exact ((mul_le_mul_of_nonneg_left (mul_le_mul hfrac
+      (mul_le_mul_of_nonneg_left hexp (by norm_num)) (by positivity) (by norm_num))
       (by positivity)).trans_eq (by ring)).trans hmn_div_2L
-  have hsum : 6 / (96 * K) ≤ 1 / (12 * K) := by
-    rw [div_le_div_iff₀ (mul_pos (by norm_num) hKpos) (mul_pos (by norm_num) hKpos)]
-    linarith only [hKpos]
-  linarith only [ht1, ht2, ht3, ht4, ht5, hsum,
-    show (m : ℝ) * ((n : ℝ) *
-      ((1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials
-        + (8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec
-        + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)))) =
-      (m : ℝ) * (n : ℝ) * (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials +
-        (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) +
-        (m : ℝ) * (n : ℝ) * ((1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2))) by ring,
-    show 2 / (96 * K) + 1 / (96 * K) + 1 / (96 * K) + 1 / (96 * K) + 1 / (96 * K) =
-      6 / (96 * K) by ring]
+  calc 2 * (2 : ℝ) ^ (-(L : ℤ)) +
+        (m : ℝ) * ((n : ℝ) * ((1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials +
+          (8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec +
+          (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)))) +
+        (m : ℝ) * ((n : ℝ) / (2 : ℝ) ^ L)
+      = 2 * (2 : ℝ) ^ (-(L : ℤ)) +
+          ((m : ℝ) * (n : ℝ) * (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials +
+           (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) +
+           (m : ℝ) * (n : ℝ) * ((1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2)))) +
+          (m : ℝ) * ((n : ℝ) / (2 : ℝ) ^ L) := by ring
+    _ ≤ 2 / (96 * K) + (1 / (96 * K) + 1 / (96 * K) + 1 / (96 * K)) + 1 / (96 * K) := by
+          gcongr
+    _ = 1 / (16 * K) := by ring
+    _ ≤ 1 / (12 * K) :=
+      div_le_div_of_nonneg_left (by norm_num) (by positivity) (by linarith only [hKpos])
 
 /-- Single-call success probability lower bound: when `1 / (κ + 1)^c ≤ adv` and
 `η ≤ 1 / (12 K)`, `mr07Eps` satisfies the `MR07Core` threshold and the single-call success
@@ -692,111 +651,6 @@ private lemma mr07GIVPShortenStep_drop_failure_le
   rw [hr_eq] at hu_sol
   exact (MR07Shorten.shortenGuardedStep_of_incGDD hli hnorm_iStar ht_orth ht_lo ht_hi hu_sol).2
 
-private lemma shortenGood_step (P : SISParams) (c : ℕ) (F : P.Solver) (κ : ℕ)
-    (hn : 1 ≤ P.n κ) (B : Matrix (Fin (P.n κ)) (Fin (P.n κ)) ℤ) (hB : B.det ≠ 0)
-    (T : IntTable) {T' : IntTable} (hGood : ShortenGood B hB T)
-    (hT' : T' ∈ (ProbComp.eval
-      (mr07GIVPShortenStep P c F ⟨κ, RowTable.ofMatrix B⟩ T)).support) :
-    ShortenGood B hB T' ∧
-      ‖intColCast B (Matrix.of fun i j => T'.entry i.val j.val) hB‖ ≤
-        ‖intColCast B (Matrix.of fun i j => T.entry i.val j.val) hB‖ := by
-  obtain ⟨hTeq, -, hdetT, hsubT⟩ := hGood.props
-  obtain ⟨hr, hc, hwf, hli, hmem⟩ := hGood
-  supp_cases hT' [mr07GIVPShortenStep] with ⟨u, hu, rfl⟩
-  obtain ⟨hu_len, hu_mem⟩ :=
-    mem_support_mr07IncGDDReduction_mem_intLattice P F
-      (mr07ShortenIncInput P c ⟨κ, RowTable.ofMatrix B⟩ T)
-      B (Matrix.of fun i j => T.entry i.val j.val) hB hdetT hsubT rfl hTeq hu
-  let iStar : Fin (P.n κ) :=
-    ⟨intTableMaxSqNormIdx T, by
-      have hlt := intTableMaxSqNormIdx_lt T (by omega)
-      omega⟩
-  have hcol := guardedUpdateIntTable_eq_shortenGuardedStep B hB T hr hc hwf iStar u hu_len hu_mem
-  have hwf' := (guardedUpdateIntTable_invariants (P.n κ) T iStar.val u).2 ⟨hr, hc, hwf⟩
-  have hinv := MR07Shorten.shortenGuardedStep_invariants hli hmem
-    (Fin.cast (finrank_intLattice hB).symm iStar) (WithLp.toLp 2 fun i => (u.getD i.val 0 : ℝ))
-  rw [← hcol] at hinv
-  exact ⟨⟨hwf'.1, hwf'.2.1, hwf'.2.2.1, hinv.1, hinv.2.1⟩, hinv.2.2⟩
-
-private lemma shortenGood_pot_bounds {n : ℕ} (hn : 1 ≤ n)
-    (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) :
-    (∀ T, ShortenGood B hB T →
-      1 ≤ MR07Shorten.sqNormProd (intColCast B (Matrix.of fun i j => T.entry i.val j.val) hB)) ∧
-    ((13 / 16 : ℝ) ^ 2) ^ MR07Shorten.shortenRoundBound n
-      (intTableMaxColSqNorm (RowTable.ofMatrix B)) *
-      MR07Shorten.sqNormProd (intColCast B
-        (Matrix.of fun i j => (RowTable.ofMatrix B).entry i.val j.val) hB) < 1 := by
-  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  refine ⟨fun T ⟨_, _, _, hli, hmem⟩ => MR07Shorten.one_le_sqNormProd hli fun i j =>
-      Cslib.Algorithms.LatticeReduction.exists_int_inner_of_mem_span (fun a b => by
-        simp only [intCol, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
-        exact ⟨∑ k : Fin n, B k b * B k a, by
-          push_cast
-          rfl⟩) (hmem i) (hmem j), ?_⟩
-  let B₀ := RowTable.ofMatrix B
-  have hB_le : ∀ j, ‖intColCast B (Matrix.of fun i j => B₀.entry i.val j.val) hB j‖ ^ 2 ≤
-      (intTableMaxColSqNorm B₀ : ℝ) := fun j => by
-    let k : Fin n := Fin.cast (finrank_intLattice hB) j
-    rw [show ‖intColCast B (Matrix.of fun i j => B₀.entry i.val j.val) hB j‖ ^ 2 =
-        ((intTableColSqNorm B₀ k.val : ℕ) : ℝ) from
-      (intTableColSqNorm_cast_eq_norm_sq B₀ rfl k).symm]
-    exact_mod_cast intTableColSqNorm_le_max B₀ k.isLt
-  exact (mul_le_mul_of_nonneg_left (by
-    simpa only [finrank_intLattice hB] using MR07Shorten.sqNormProd_le_pow hB_le)
-    (by positivity)).trans_lt (MR07Shorten.pow_shortenRoundBound_mul_lt_one hn)
-
-private lemma mr07GIVPShortenStep_inv_err_le (P : SISParams) (c : ℕ) (F : P.Solver) (κ : ℕ)
-    (hn : 1 ≤ P.n κ) (hm : 1 ≤ P.m κ) (hβ : 1 ≤ P.β κ)
-    (hq : 8 * (P.n κ : ℝ) * Real.sqrt (P.m κ) * (P.β κ : ℝ) ≤ (P.q κ : ℝ))
-    (hadv : 1 / ((κ + 1 : ℝ) ^ c) ≤ (sisEll2Advantage (P.q κ) (P.β κ : ℝ) (F κ) : ℝ))
-    (B : Matrix (Fin (P.n κ)) (Fin (P.n κ)) ℤ) (hB : B.det ≠ 0) (T : IntTable)
-    (i : ℕ) (hGood : ShortenGood B hB T)
-    (hdisj : GIVP.IsSolution (fun L => ZLattice.smoothingParameter L (mr07Eps (P.m κ) (P.β κ) κ c))
-        (8 * (P.β κ : ℝ) * Real.sqrt (P.n κ)) (intLattice B)
-        (intColCast B (Matrix.of fun i j => T.entry i.val j.val) hB) ∨
-      MR07Shorten.sqNormProd (intColCast B (Matrix.of fun i j => T.entry i.val j.val) hB) ≤
-        ((13 / 16 : ℝ) ^ 2) ^ i *
-        MR07Shorten.sqNormProd (intColCast B
-          (Matrix.of fun i j => (RowTable.ofMatrix B).entry i.val j.val) hB)) :
-    let R := MR07Shorten.shortenRoundBound (P.n κ) (intTableMaxColSqNorm (RowTable.ofMatrix B))
-    let pSingle : ℝ := 1 / (12 * (2 * (P.β κ : ℝ) * (P.m κ : ℝ)) * ((κ + 1 : ℝ) ^ c))
-    ((ProbComp.eval (mr07GIVPShortenStep P c F ⟨κ, RowTable.ofMatrix B⟩ T)).toOuterMeasure
-      {T' | ¬ (ShortenGood B hB T' ∧
-        (GIVP.IsSolution (fun L => ZLattice.smoothingParameter L (mr07Eps (P.m κ) (P.β κ) κ c))
-            (8 * (P.β κ : ℝ) * Real.sqrt (P.n κ)) (intLattice B)
-            (intColCast B (Matrix.of fun i j => T'.entry i.val j.val) hB) ∨
-          MR07Shorten.sqNormProd (intColCast B (Matrix.of fun i j => T'.entry i.val j.val) hB) ≤
-            ((13 / 16 : ℝ) ^ 2) ^ (i + 1) *
-            MR07Shorten.sqNormProd (intColCast B
-              (Matrix.of fun i j => (RowTable.ofMatrix B).entry i.val j.val) hB)))}).toReal ≤
-      (1 - pSingle) ^ mr07AmpTrials (P.m κ) (P.β κ) κ c R := by
-  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  by_cases hSol : GIVP.IsSolution
-      (fun L => ZLattice.smoothingParameter L (mr07Eps (P.m κ) (P.β κ) κ c))
-      (8 * (P.β κ : ℝ) * Real.sqrt (P.n κ)) (intLattice B)
-      (intColCast B (Matrix.of fun i j => T.entry i.val j.val) hB)
-  · have hT := (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
-        (ZLattice.smoothingParameter_nonneg (intLattice B) _))).mpr hSol.norm_le
-    rw [Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ ?_,
-      ENNReal.toReal_zero]
-    · exact pow_nonneg (by linarith [show 1 / (12 * (2 * (P.β κ : ℝ) * (P.m κ : ℝ)) *
-        ((κ + 1 : ℝ) ^ c)) ≤ 1 from (div_le_one (by positivity)).mpr (by
-          have : (1 : ℝ) ≤ (P.β κ : ℝ) * (P.m κ : ℝ) * ((κ + 1 : ℝ) ^ c) := by
-            have hκc : (1 : ℝ) ≤ (κ + 1 : ℝ) ^ c := one_le_pow₀ (by linarith)
-            have : (1 : ℝ) ≤ (P.β κ : ℝ) * (P.m κ : ℝ) := by exact_mod_cast Nat.mul_le_mul hβ hm
-            nlinarith
-          linarith)]) _
-    · intro T' hT' hbad
-      have ⟨hGood', hle⟩ := shortenGood_step P c F κ hn B hB T hGood hT'
-      exact hbad ⟨hGood', Or.inl ⟨hGood'.2.2.2.1, hGood'.2.2.2.2,
-        fun j => (norm_le_pi_norm _ j).trans (hle.trans hT)⟩⟩
-  · refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _
-        fun T' hT' hbad hle => hbad ⟨(shortenGood_step P c F κ hn B hB T hGood hT').1,
-          Or.inr ((hle.trans (mul_le_mul_of_nonneg_left (hdisj.resolve_left hSol)
-            (by positivity))).trans_eq (by ring))⟩)
-      (mr07GIVPShortenStep_drop_failure_le P c F κ hn hm hβ hq hadv B hB T hGood
-        fun h => hSol (by rwa [← mul_assoc] at h))
-
 /-- Quantitative `GIVP` success probability lower bound (finite-parameter step toward
 `[MicciancioRegev2007]` Lemma 5.10 and Corollary 5.13, §5.3, pp. 24–25): at any `κ` where
 `64 * (P.n κ)^2 * P.m κ * (P.β κ)^2 ≤ (P.q κ)^2` and `1 / (κ + 1)^c ≤ sisEll2Advantage`, for every
@@ -832,12 +686,10 @@ theorem mr07GIVPReduction_succProb_ge
   let Solves T := GIVP.IsSolution φ (8 * (P.β κ : ℝ) * Real.sqrt n) (intLattice B) (cols T)
   let potential T := MR07Shorten.sqNormProd (cols T)
   set pSingle : ℝ := 1 / (12 * (2 * (P.β κ : ℝ) * (P.m κ : ℝ)) * ((κ + 1 : ℝ) ^ c))
-  have hp_le1 : pSingle ≤ 1 := by
-    have h1 : (1 : ℝ) ≤ (P.β κ : ℝ) * (P.m κ : ℝ) * ((κ + 1 : ℝ) ^ c) := by
-      have hκc : (1 : ℝ) ≤ (κ + 1 : ℝ) ^ c := one_le_pow₀ (by linarith)
-      have : (1 : ℝ) ≤ (P.β κ : ℝ) * (P.m κ : ℝ) := by exact_mod_cast Nat.mul_le_mul hβ hm
-      nlinarith
-    exact (div_le_one (by positivity)).mpr (by linarith only [h1])
+  have hp_le1 : pSingle ≤ 1 := (div_le_one (by positivity)).mpr <| by
+    have hbm : (1 : ℝ) ≤ (P.β κ : ℝ) * (P.m κ : ℝ) := by cast_nlinarith only [hβ, hm]
+    have hκc : (1 : ℝ) ≤ (κ + 1 : ℝ) ^ c := one_le_pow₀ (by linarith)
+    cast_nlinarith only [hbm, hκc]
   have hB₀_mat : (Matrix.of fun i j => B₀.entry i.val j.val) = B := by
     ext i j
     exact RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt
@@ -846,13 +698,64 @@ theorem mr07GIVPReduction_succProb_ge
     · exact (linearIndependent_equiv (finCongr (finrank_intLattice hB))).mpr
         ((linearIndependent_intCol_iff_det_ne_zero B).mpr hB)
     · exact Submodule.subset_span ⟨Fin.cast (finrank_intLattice hB) j, rfl⟩
-  obtain ⟨hPot_lb, hPot_end⟩ := shortenGood_pot_bounds hn B hB
+  have hPot_lb : ∀ T, ShortenGood B hB T → 1 ≤ potential T := fun T ⟨_, _, _, hli, hmem⟩ =>
+    MR07Shorten.one_le_sqNormProd hli fun i j =>
+      Cslib.Algorithms.LatticeReduction.exists_int_inner_of_mem_span (fun a b =>
+        ⟨∑ k : Fin n, B k b * B k a, by
+          simp only [intCol, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+          push_cast
+          rfl⟩)
+        (hmem i) (hmem j)
+  have hB_le : ∀ j, ‖cols B₀ j‖ ^ 2 ≤ (intTableMaxColSqNorm B₀ : ℝ) := fun j => by
+    let k : Fin n := Fin.cast (finrank_intLattice hB) j
+    rw [show ‖cols B₀ j‖ ^ 2 = ((intTableColSqNorm B₀ k.val : ℕ) : ℝ) from
+      (intTableColSqNorm_cast_eq_norm_sq B₀ rfl k).symm]
+    exact_mod_cast intTableColSqNorm_le_max B₀ k.isLt
+  have hPot_end : ((13 / 16 : ℝ) ^ 2) ^ R * potential B₀ < 1 :=
+    (mul_le_mul_of_nonneg_left (by
+      simpa only [finrank_intLattice hB] using MR07Shorten.sqNormProd_le_pow hB_le)
+      (by positivity)).trans_lt (MR07Shorten.pow_shortenRoundBound_mul_lt_one hn)
+  have hstep : ∀ T {T'}, ShortenGood B hB T →
+      T' ∈ (ProbComp.eval (mr07GIVPShortenStep P c F ⟨κ, B₀⟩ T)).support →
+      ShortenGood B hB T' ∧ ‖cols T'‖ ≤ ‖cols T‖ := by
+    intro T T' hGood hT'
+    obtain ⟨hTeq, -, hdetT, hsubT⟩ := hGood.props
+    obtain ⟨hr, hc, hwf, hli, hmem⟩ := hGood
+    supp_cases hT' [mr07GIVPShortenStep] with ⟨u, hu, rfl⟩
+    obtain ⟨hu_len, hu_mem⟩ :=
+      mem_support_mr07IncGDDReduction_mem_intLattice P F (mr07ShortenIncInput P c ⟨κ, B₀⟩ T)
+        B (entryMat T) hB hdetT hsubT rfl hTeq hu
+    let iStar : Fin n := ⟨intTableMaxSqNormIdx T, by
+      have := intTableMaxSqNormIdx_lt T (by omega)
+      omega⟩
+    have hcol := guardedUpdateIntTable_eq_shortenGuardedStep B hB T hr hc hwf iStar u hu_len hu_mem
+    have hwf' := (guardedUpdateIntTable_invariants n T iStar.val u).2 ⟨hr, hc, hwf⟩
+    have hinv := MR07Shorten.shortenGuardedStep_invariants hli hmem
+      (Fin.cast (finrank_intLattice hB).symm iStar) (WithLp.toLp 2 fun i => (u.getD i.val 0 : ℝ))
+    rw [← hcol] at hinv
+    exact ⟨⟨hwf'.1, hwf'.2.1, hwf'.2.2.1, hinv.1, hinv.2.1⟩, hinv.2.2⟩
   let inv : ℕ → IntTable → Prop := fun i T =>
     ShortenGood B hB T ∧ (Solves T ∨ potential T ≤ ((13 / 16 : ℝ) ^ 2) ^ i * potential B₀)
   have hloop := ProbComp.iterate_failure_toReal_le_mul R (mr07GIVPShortenStep P c F ⟨κ, B₀⟩) B₀ inv
-    ⟨hGood₀, Or.inr (by simp)⟩ (pow_nonneg (sub_nonneg.mpr hp_le1) _)
-    fun i _ T ⟨hGood, hdisj⟩ =>
-      mr07GIVPShortenStep_inv_err_le P c F κ hn hm hβ hqR hadv B hB T i hGood hdisj
+    ⟨hGood₀, Or.inr (by simp)⟩
+    (pow_nonneg (sub_nonneg.mpr hp_le1) (mr07AmpTrials (P.m κ) (P.β κ) κ c R))
+    fun i _ T ⟨hGood, hdisj⟩ => by
+      by_cases hSol : Solves T
+      · have hT := (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
+            (ZLattice.smoothingParameter_nonneg (intLattice B) _))).mpr hSol.norm_le
+        rw [Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+            (fun T' hT' hbad => by
+              have ⟨hGood', hle⟩ := hstep T hGood hT'
+              exact hbad ⟨hGood', Or.inl ⟨hGood'.2.2.2.1, hGood'.2.2.2.2,
+                fun j => (norm_le_pi_norm _ j).trans (hle.trans hT)⟩⟩),
+          ENNReal.toReal_zero]
+        exact pow_nonneg (sub_nonneg.mpr hp_le1) _
+      · refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _
+            fun T' hT' hbad hle => hbad ⟨(hstep T hGood hT').1,
+              Or.inr ((hle.trans (mul_le_mul_of_nonneg_left (hdisj.resolve_left hSol)
+                (by positivity))).trans_eq (by ring))⟩)
+          (mr07GIVPShortenStep_drop_failure_le P c F κ hn hm hβ hqR hadv B hB T hGood
+            fun h => hSol (by rwa [← mul_assoc] at h))
   have htot := (mr07_total_succProb_ge κ R
     (mr07_amp_round_failure_le κ c R hm hβ le_rfl hp_le1)).2
   set μ := ProbComp.eval (OracleComp.iterate R (mr07GIVPShortenStep P c F ⟨κ, B₀⟩) B₀)

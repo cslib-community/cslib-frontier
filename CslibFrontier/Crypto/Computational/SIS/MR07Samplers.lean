@@ -34,7 +34,6 @@ import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
