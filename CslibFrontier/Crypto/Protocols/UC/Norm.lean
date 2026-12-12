@@ -156,18 +156,20 @@ private def canWhnfRedFVar (id : FVarId) : MetaM Bool := do
   | _ => return false
 
 private def canWhnfRed (env : Lean.Environment) (e : Expr) : MetaM Bool := do
-  if (← read).customCanUnfoldPredicate?.isSome then return true
+  if (← read).customCanUnfoldPredicate?.isSome ||
+      !((← getConfig).canUnfoldPredicateConfig matches .default) then
+    return true
   let e := e.consumeMData
   match e with
   | .bvar _ | .sort _ | .lit _ | .forallE _ _ _ _ | .lam _ _ _ _ => return false
   | .fvar id => canWhnfRedFVar id
-  | .letE _ _ _ b nondep => return !nondep && !b.hasLooseBVars
+  | .letE _ _ _ b _ => return !b.hasLooseBVars
   | .proj _ _ _ | .mvar _ => return true
   | _ =>
     match e.getAppFn.consumeMData with
     | .const nm _ => canWhnfRedConst env nm
     | .fvar id => canWhnfRedFVar id
-    | .lam _ _ _ _ | .letE _ _ _ _ _ | .proj _ _ _ | .mvar _ => return true
+    | .lam _ _ _ _ | .letE _ _ _ _ _ | .proj _ _ _ | .mvar _ | .app .. => return true
     | _ => return false
 
 private def whnfRedNoZeta (e : Expr) : MetaM Expr := do
