@@ -69,6 +69,16 @@ and on a virtually padded input.
 * `Cslib.Complexity.mem_SigmaTwoTIME_of_chain_of_mem_NTIME`: the same when the wrong claims about
   the step form a problem in `NTIME`.
 
+## Reusable chain helpers
+
+* `Cslib.Complexity.eq_of_forall_take_drop`, `Cslib.Complexity.eq_of_delimit_prefix`,
+  `Cslib.Complexity.add_two_mul_length_le_of_drop_frames`: framed-word extensionality and length
+  bounds for chain verification.
+* `Cslib.Complexity.exists_replay`: linear-time prefix replay of any `ComputableInO` function.
+* `Cslib.Complexity.cvPos`, `Cslib.Complexity.pick`, `Cslib.Complexity.length_pick`,
+  `Cslib.Complexity.leadingTrues_pick`, `Cslib.Complexity.cvPos_pick`: universal block indexing
+  and padded index-position selection words shared by chain-based alternation verifiers.
+
 ## References
 
 * [R. Kannan, *Towards Separating Nondeterminism from Determinism*][Kannan1984]

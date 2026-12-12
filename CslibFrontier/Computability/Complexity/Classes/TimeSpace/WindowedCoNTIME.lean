@@ -25,7 +25,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
@@ -814,9 +813,9 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
       (∀ i < m,
         let s_i := (fun s => next (W.P z, (s, bw)))^[i] (init d, [])
         let eInB := encProd W.eP (encProd eCfgOut encBits)
-        (eInB (W.P z, (s_i, bw))).length + ((encNat s_i.1.inputPos).length + 1) ^ 2 +
+        (eInB (W.P z, (s_i, bw))).length +
           W.tWin (W.P z, s_i.1.inputPos, ofBits bw) +
-          (2 * descLen d + winBlockMaxVal d W.buildWin (W.P z, (s_i, bw)) + 2) ^ 6 *
+          (descLen d + winBlockMaxVal d W.buildWin (W.P z, (s_i, bw)) + 2) ^ 6 *
             ((ofBits bw + 1) * (Nat.log 2 (ofBits bw + 1) + 1)) ≤
           D_t * (Nat.nthRoot bD ((z.length + 1) ^ bN) + 1) + D_t) ∧
       (encProd W.eP eCfgOut
@@ -837,7 +836,8 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
       ⟨hL, (W.hbuildWin_cells (W.P z) pos B).2.2, hin⟩
   refine ⟨fun z bw m hacc => ?_, ?_⟩
   · have hout : ((stepOut d ((W.ι z).map eBit))^[ofBits bw * m] (init d, [])).2 = [1] :=
-      (winBlockStep_iterate_output d W.buildWin (W.P z) (W.ι z) (hspec z) bw m).symm.trans
+      (winBlockStep_iterate_output d W.buildWin (W.P z) (W.ι z) bw
+        (fun pos hpos => let ⟨hL, _, hin⟩ := hspec z pos hpos (ofBits bw); ⟨hL, hin⟩) m).symm.trans
         (of_decide_eq_true hacc).symm
     have hsim := congrArg Prod.fst (simulate_desc W.eS eBit W.M (W.ι z) (ofBits bw * m))
     have hpre := (W.hM z).output_runFrom_prefix (ofBits bw * m)
@@ -875,7 +875,8 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
       rw [pow_mul]
       calc (m ^ mD) ^ D ≤ (2 ^ mD * 2 * (n + 1) ^ mN) ^ D :=
             Nat.pow_le_pow_left
-              (Nat.nthRoot_add_one_pow_le hmD.ne' (Nat.pow_pos (Nat.succ_pos n))) D
+              ((Nat.nthRoot_add_one_pow_le (Nat.pow_pos (Nat.succ_pos n))).trans
+                (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (by decide)))) D
         _ = (2 ^ mD * 2) ^ D * (n + 1) ^ (mN * D) := by rw [mul_pow, ← pow_mul]
     have hS_pow : (W.sA z) ^ (mD * D) ≤ (W.c0 + 1) ^ mD * (n + 1) ^ (F * mD + 1) := by
       rw [Nat.mul_comm mD D, pow_mul]
@@ -1004,8 +1005,8 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
   let K_sz_in := 2 * (C_Bpow + 3) + (E + 1) + 4
   let D_u := 8 * K_cfg * (C_mS + 1) + 4 * K_szB + 16
   obtain ⟨D_t, hDt_eq⟩ : ∃ D_t : ℕ, D_t =
-      64 * (W.c0 + K_cfg * (C_mS + 1) + K_szB + 1) + 16 * K_sz ^ 2 +
-      W.c0 * K_sz_in ^ (W.dLog + 2) * (C_Bf + 1) + (3 * Dd + 8) ^ 6 * K_szB * (C_Bf + 1) + 100 :=
+      64 * (W.c0 + K_cfg * (C_mS + 1) + K_szB + 1) +
+      W.c0 * K_sz_in ^ (W.dLog + 2) * (C_Bf + 1) + (2 * Dd + 4) ^ 6 * K_szB * (C_Bf + 1) + 100 :=
     ⟨_, rfl⟩
   refine ⟨D_u, D_t, fun z hz => ?_⟩
   set n := z.length
@@ -1020,9 +1021,13 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
     dsimp only [B]
     omega
   have hhon (i : ℕ) :=
-    winBlockStep_iterate_honest W.eS W.M W.buildWin (W.P z) (W.hM z) (hspec z) bw i
+    winBlockStep_iterate_honest W.eS W.M W.buildWin (W.P z) (W.hM z) bw
+      (fun pos hpos =>
+        let ⟨hL, hbv, hin⟩ := hspec z pos hpos (ofBits bw)
+        ⟨hL, fun o ho => (hbv o ho).trans (Nat.le_add_left 2 _), hin⟩) i
   have hcfg_le (i : ℕ) : (eCfgOut ((fun s => next (W.P z, (s, bw)))^[i] (init d, []))).length ≤
-      K_cfg * (W.sA z + (W.ι z).length.size + 2) := (hhon i).2.2.1
+      K_cfg * (W.sA z + (W.ι z).length.size + 2) :=
+    (hhon i).2.2.1.trans (Nat.mul_le_mul_left K_cfg (by omega))
   have hcfg_lin (i : ℕ) : (eCfgOut ((fun s => next (W.P z, (s, bw)))^[i] (init d, []))).length ≤
       K_cfg * (C_mS + 1) * (n + 1) := by
     have hS := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (hmS_bound z)
@@ -1069,19 +1074,6 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
           enc_len
         nlinarith
       exact he.trans (Nat.mul_le_mul (by omega) hrt_n)
-    have h2_bound : ((encNat s_i.1.inputPos).length + 1) ^ 2 ≤
-        16 * K_sz ^ 2 * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) := by
-      have hpos_sz : (encNat s_i.1.inputPos).length + 1 ≤ K_sz * (n.size + 1) := by
-        have hlt := (length_encNat_mono hp_hon).trans (length_encNat_add_le (W.ι z).length 1)
-        rw [length_encNat_eq_size (W.ι z).length] at hlt
-        have h2 : (W.ι z).length.size + 2 ≤ K_sz * (n.size + 1) := hι_sz z
-        omega
-      calc ((encNat s_i.1.inputPos).length + 1) ^ 2
-          ≤ K_sz ^ 2 * (n.size + 1) ^ 2 := (Nat.pow_le_pow_left hpos_sz 2).trans_eq (mul_pow _ _ _)
-        _ ≤ K_sz ^ 2 * (8 * (n + 1)) := Nat.mul_le_mul_left _ (size_succ_sq_le_linear n)
-        _ = 8 * K_sz ^ 2 * (n + 1) := by ring
-        _ ≤ 16 * K_sz ^ 2 * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) :=
-            Nat.mul_le_mul (by omega) hrt_n
     have hbig_sz : (n + B + 2).size + 1 ≤ K_sz_in * (n.size + 1) := by
       have hle : n + B + 1 ≤ (C_Bpow + 2) * (n + 1) ^ (E + 1) := by
         have hn1 : n + 1 ≤ (n + 1) ^ (E + 1) := Nat.le_self_pow (Nat.succ_ne_zero E) _
@@ -1111,27 +1103,26 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
             linarith
         _ ≤ _ := Nat.add_le_add_left
             ((Nat.mul_le_mul_left _ hBlog_z).trans_eq (mul_assoc _ _ _).symm) _
-    have h4_bound : (2 * Dd + winBlockMaxVal d W.buildWin (W.P z, (s_i, bw)) + 2) ^ 6 *
+    have h4_bound : (Dd + winBlockMaxVal d W.buildWin (W.P z, (s_i, bw)) + 2) ^ 6 *
         ((B + 1) * (Nat.log 2 (B + 1) + 1)) ≤
-        (3 * Dd + 8) ^ 6 * K_szB * (C_Bf + 1) * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) := by
-      have h1 : 2 * Dd + winBlockMaxVal d W.buildWin (W.P z, (s_i, bw)) + 2 ≤ 3 * Dd + 8 := by
+        (2 * Dd + 4) ^ 6 * K_szB * (C_Bf + 1) * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) := by
+      have h1 : Dd + winBlockMaxVal d W.buildWin (W.P z, (s_i, bw)) + 2 ≤ 2 * Dd + 4 := by
         have hmax : winBlockMaxVal d W.buildWin (W.P z, (s_i, bw)) ≤ Dd + 2 := (hhon i).2.2.2
         omega
       have h2 : Nat.log 2 (B + 1) + 1 ≤ K_szB * (n.size + 1) ^ (W.dLog + 2) :=
         hlogB.trans (Nat.mul_le_mul_left _ (Nat.le_self_pow (by omega) _))
-      calc _ ≤ (3 * Dd + 8) ^ 6 * K_szB * ((B + 1) * (n.size + 1) ^ (W.dLog + 2)) :=
+      calc _ ≤ (2 * Dd + 4) ^ 6 * K_szB * ((B + 1) * (n.size + 1) ^ (W.dLog + 2)) :=
             (Nat.mul_le_mul (Nat.pow_le_pow_left h1 6) (Nat.mul_le_mul_left _ h2)).trans_eq
               (by ring)
         _ ≤ _ := (Nat.mul_le_mul_left _ hBlog_z).trans_eq (mul_assoc _ _ _).symm
     have hDt_exp : D_t * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) =
         64 * (W.c0 + K_cfg * (C_mS + 1) + K_szB + 1) * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) +
-        16 * K_sz ^ 2 * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) +
         W.c0 * K_sz_in ^ (W.dLog + 2) * (C_Bf + 1) * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) +
-        (3 * Dd + 8) ^ 6 * K_szB * (C_Bf + 1) * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) +
+        (2 * Dd + 4) ^ 6 * K_szB * (C_Bf + 1) * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) +
         100 * (Nat.nthRoot bD ((n + 1) ^ bN) + 1) := by
-      rw [hDt_eq, Nat.add_mul, Nat.add_mul, Nat.add_mul, Nat.add_mul]
+      rw [hDt_eq, Nat.add_mul, Nat.add_mul, Nat.add_mul]
     rw [hbw_val]
-    linarith only [h1_bound, h2_bound, hterm3, h4_bound, hDt_exp]
+    linarith only [h1_bound, hterm3, h4_bound, hDt_exp]
   · have hP_l := W.hP_len z
     have hcfg_m := hcfg_lin m
     have hlen : (encProd W.eP eCfgOut
@@ -1180,15 +1171,15 @@ private lemma wcChainNext_inO {A : Set (List Bool)} {E F D : ℕ}
       (encProd eCfgOut encBool)
       (fun q =>
         let eInB := encProd W.eP (encProd eCfgOut encBits)
-        (eInB q).length + ((encNat q.2.1.1.inputPos).length + 1) ^ 2 +
+        (eInB q).length +
           W.tWin (q.1, q.2.1.1.inputPos, ofBits q.2.2) +
-          (2 * descLen d + winBlockMaxVal d W.buildWin q + 2) ^ 6 *
+          (descLen d + winBlockMaxVal d W.buildWin q + 2) ^ 6 *
             ((ofBits q.2.2 + 1) * (Nat.log 2 (ofBits q.2.2 + 1) + 1)))
       (fun q =>
         let eInB := encProd W.eP (encProd eCfgOut encBits)
-        (eInB q).length + ((encNat q.2.1.1.inputPos).length + 1) ^ 2 +
+        (eInB q).length +
           W.tWin (q.1, q.2.1.1.inputPos, ofBits q.2.2) +
-          (2 * descLen d + winBlockMaxVal d W.buildWin q + 2) ^ 6 *
+          (descLen d + winBlockMaxVal d W.buildWin q + 2) ^ 6 *
             ((ofBits q.2.2 + 1) * (Nat.log 2 (ofBits q.2.2 + 1) + 1))) :=
   ((winBlockStep_inO (desc W.eS eBit W.M) W.buildWin W.tWin W.hbuildWin_inO
     fun p pos B => ⟨(W.hbuildWin_cells p pos B).1, (W.hbuildWin_cells p pos B).2.1⟩).prod
@@ -1231,12 +1222,14 @@ private theorem mem_SigmaTwoTIME_of_windowedVirtualInput_base {A : Set (List Boo
   refine mem_SigmaTwoTIME_of_chain (eS := eCfgOut)
     (t := fun m => Nat.nthRoot aD ((m + 1) ^ aN) + 1) (s₀ := (init d, []))
     (next := winBlockStep d W.buildWin) W.hP_inO (wcChainNext_inO W)
-    (winBlockGoal_inO (eP := W.eP)) hsound
+    (computableInO_decide_one_eq_output W.eP eCfg) hsound
     ⟨4 * (D_t + D_u + 1), fun z hz => ?_⟩
   obtain ⟨bw, m, hacc, hTn, hTg, hu⟩ := hcomp z hz
   refine ⟨bw, m, hacc, fun i hi => ?_, ?_, ?_⟩
-  · exact (hTn i hi).trans (Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (by omega))
-  · exact hTg.trans (Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (by omega))
+  · exact (hTn i hi).trans
+      (Nat.add_le_add (Nat.mul_le_mul (by omega) (Nat.le_add_left _ _)) (by omega))
+  · exact hTg.trans
+      (Nat.add_le_add (Nat.mul_le_mul (by omega) (Nat.le_add_left _ _)) (by omega))
   · exact (hu.trans (Nat.mul_le_mul_left D_u (nthRoot_pow_ge_succ haD haN.le z.length))).trans
       ((Nat.mul_le_mul_right _ (by omega)).trans (Nat.le_add_right _ _))
 
@@ -1282,7 +1275,7 @@ private theorem exists_coNTIME_of_windowedVirtualInput_step {A : Set (List Bool)
   obtain ⟨hsound, D_u, D_t, hcomp⟩ :=
     windowedVirtualInput_chain_bounds W hD hbD hmD hm_space hB_time hbN
   exact exists_coNTIME_of_chain hbD hbN W.hP_inO (wcChainNext_inO W)
-    (winBlockGoal_inO (eP := W.eP)) hsound
+    (computableInO_decide_one_eq_output W.eP eCfg) hsound
     ⟨D_u, 4 * D_t + 4, fun z hz => by
       obtain ⟨bw, m, hacc, hTn, hTg, hu⟩ := hcomp z hz
       exact ⟨bw, m, hacc,
@@ -1445,14 +1438,13 @@ private theorem mem_SigmaTwoTIME_of_windowedVirtualInput_of_gap {cN sN cD aN aD 
 
 /-- **Conditional `coNTIME(M^r) ⊆ Σ₂TIME(M^a)` contraction under `WindowedSlowdown`:**
 with `1 < c = cN / cD` and `r = rN / rD ≥ 1`, whenever `(c + δ) · r < (c + δ) / (c + δ - 1)` —
-i.e., `rN * (cN + sN - cD) < rD * cD` — and `δ = sN / cD` satisfies `sN * rN < cD * rD`, every
-`L ∈ NTIME(M^{rN / rD})` satisfies `Lᶜ ∈ Σ₂TIME(M^{aN / aD})` for every `aN / aD > 1`. -/
+i.e., `rN * (cN + sN - cD) < rD * cD` (which already implies `rN * sN < rD * cD` since `cD < cN`) —
+every `L ∈ NTIME(M^{rN / rD})` satisfies `Lᶜ ∈ Σ₂TIME(M^{aN / aD})` for every `aN / aD > 1`. -/
 theorem coNTIME_rpow_subset_SigmaTwoTIME_rpow_of_windowedSlowdown {cN sN cD rN rD aN aD : ℕ}
     (hcD : 0 < cD) (hcN_gt : cD < cN)
     (hrD : 0 < rD) (hrN : rD ≤ rN)
     (haD : 0 < aD) (haN : aD < aN)
     (hSlow : WindowedSlowdown cN sN cD)
-    (hr_space : sN * rN < cD * rD)
     (hr_lt : rN * (cN + sN - cD) < rD * cD) :
     ∀ {L : Set (List Bool)},
       L ∈ NTIME encBits (fun m => Nat.nthRoot rD ((m + 1) ^ rN) + 1) →
@@ -1490,7 +1482,8 @@ theorem coNTIME_rpow_subset_SigmaTwoTIME_rpow_of_windowedSlowdown {cN sN cD rN r
   obtain ⟨J, hJ⟩ := Filter.eventually_atTop.mp
     ((tendsto_pow_atTop_atTop_of_one_lt hlam_gt1).eventually_gt_atTop ((xstar - 2) / (xstar - x0)))
   have hJ_ineq : lam ^ J * (xstar - x0) > xstar - 2 := (div_lt_iff₀ hgap_pos).mp (hJ J le_rfl)
-  have hF_lt : rN * sN < rD * cD := by rwa [Nat.mul_comm rN sN, Nat.mul_comm rD cD]
+  have hF_lt : rN * sN < rD * cD :=
+    (Nat.mul_lt_mul_of_pos_left (by omega : sN < cN + sN - cD) (by omega : 0 < rN)).trans hr_lt
   exact mem_SigmaTwoTIME_of_windowedVirtualInput_of_gap hcD hcN_gt haD haN hSlow J
     (Nat.mul_pos hrD hcD) hF_lt W (by simpa only [x0, Nat.cast_add, Nat.cast_mul] using hJ_ineq)
 
@@ -1502,7 +1495,7 @@ private lemma wcRepSomeOne_inO :
       (fun n => n) (fun n => n) := by
   have hrep : ComputableInO (fun n : ℕ => List.replicate n false) encUnary encBits
       (fun n => n) (fun n => n) :=
-    ComputableInDegree.replicateFalse.inO_one.mono 1
+    (ComputableInDegree.bitsReplicate false).inO_one.mono 1
       (fun _ => by simp [encUnary_apply]) (fun _ => by simp [encUnary_apply])
   exact ((codeBits_inO.comp hrep).of_enc_eq
     (g := fun n : ℕ => List.replicate n (some 1)) fun n => congrArg (encList eSym) (by
@@ -1962,9 +1955,9 @@ private lemma buildVPadWin_inO :
     fun _ => by omega
   have hcode_len (l : List Bool) :
       (encList eSym (l.map fun b => some (eBit b + 1))).length ≤ 15 * l.length := by
-    have h := length_encList_eSym_le (B := 2) (l := l.map fun b => some (eBit b + 1)) fun o ho => by
+    have h := length_encList_le eSym (l.map fun b => some (eBit b + 1)) (b := 3) fun o ho => by
       obtain ⟨b, -, rfl⟩ := List.mem_map.mp ho
-      cases b <;> decide
+      exact length_eSym_le (b := 2) (by cases b <;> decide)
     rw [List.length_map] at h
     omega
   have hsome0_len : (encList eSym [some 0]).length = 3 := by decide
@@ -2039,9 +2032,9 @@ private lemma buildVPadWin_inO :
     intro v k hv hop ⟨hk, hkl⟩
     refine ⟨(hop.comp hk).mono 6 (fun q => ?_) (fun q => ?_),
       ⟨45, fun q => by
-        have h := length_encList_eSym_le (B := 2) (l := List.replicate (k q) v) fun o ho => by
+        have h := length_encList_le eSym (List.replicate (k q) v) (b := 3) fun o ho => by
           obtain rfl := List.eq_of_mem_replicate ho
-          exact hv
+          exact length_eSym_le hv
         rw [List.length_replicate] at h
         have := hkl q
         nlinarith⟩⟩ <;>
@@ -2288,8 +2281,8 @@ theorem windowedSlowdown_of_NTIME_subset_TISP {t s : ℕ → ℕ} {p r_sp q C : 
 /-- **Conditional Williams-style `coNTIME ⊆ Σ₂TIME` contraction from `NTIME(n) ⊆ TISP(t, s)`:**
 composing `windowedSlowdown_of_NTIME_subset_TISP` with
 `coNTIME_rpow_subset_SigmaTwoTIME_rpow_of_windowedSlowdown`, if `NTIME(n) ⊆ TISP(t, s)` with
-`t m ^ q ≤ C * (m + 1) ^ p`, `s m ^ q ≤ C * (m + 1) ^ r_sp`, `q < p`, `r_sp * rN < q * rD`,
-and `rN * (p + r_sp - q) < rD * q`, then every `L ∈ NTIME(M^{rN / rD})` satisfies
+`t m ^ q ≤ C * (m + 1) ^ p`, `s m ^ q ≤ C * (m + 1) ^ r_sp`, `q < p`, and
+`rN * (p + r_sp - q) < rD * q`, then every `L ∈ NTIME(M^{rN / rD})` satisfies
 `Lᶜ ∈ Σ₂TIME(M^{aN / aD})` for every `aN / aD > 1`. -/
 theorem coNTIME_rpow_subset_SigmaTwoTIME_rpow_of_NTIME_subset_TISP
     {t s : ℕ → ℕ} {p r_sp q C rN rD aN aD : ℕ}
@@ -2299,12 +2292,11 @@ theorem coNTIME_rpow_subset_SigmaTwoTIME_rpow_of_NTIME_subset_TISP
     (hNTISP : NTIME encBits id ⊆ TISP encBits t s)
     (ht : ∀ m, t m ^ q ≤ C * (m + 1) ^ p)
     (hs : ∀ m, s m ^ q ≤ C * (m + 1) ^ r_sp)
-    (hr_space : r_sp * rN < q * rD)
     (hr_lt : rN * (p + r_sp - q) < rD * q) :
     ∀ {L : Set (List Bool)},
       L ∈ NTIME encBits (fun m => Nat.nthRoot rD ((m + 1) ^ rN) + 1) →
       Lᶜ ∈ SigmaTwoTIME encBits (fun m => Nat.nthRoot aD ((m + 1) ^ aN) + 1) :=
   coNTIME_rpow_subset_SigmaTwoTIME_rpow_of_windowedSlowdown hq hp hrD hrN haD haN
-    (windowedSlowdown_of_NTIME_subset_TISP hNTISP ht hs) hr_space hr_lt
+    (windowedSlowdown_of_NTIME_subset_TISP hNTISP ht hs) hr_lt
 
 end Cslib.Complexity
