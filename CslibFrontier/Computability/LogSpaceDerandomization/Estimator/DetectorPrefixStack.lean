@@ -1587,7 +1587,8 @@ noncomputable def retainedRankDigit (a : α) (lower : Option (RankTallyParams m)
     (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
     (exposed : ℕ × Node K → Bool) (cursor place : ℕ) : Dig :=
   lower.elim zeroDig fun params =>
-    let count := nativeRetainedBucketCount F a p rounds N params.owner moves read ordinal
+    let count := nativeRetainedBucketCount F a p rounds N params.owner moves.left moves.back read
+      ordinal
       exposed cursor
     scoreBucketRankDigit (fun v q => min k (count v q)) k (min place (cap a))
 
@@ -1604,7 +1605,8 @@ theorem abs_retainedRankPrefix_sub_lt {P : ℕ} [Fact P.Prime]
     (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
     (exposed : ℕ × Node K → Bool) (source : ZMod P → ℕ → Dig)
     (q : Bool × Fin (HP.m + 1)) (hT : T ≤ cap a) :
-    let count := nativeRetainedBucketCount F a p rounds N params.owner moves read ordinal
+    let count := nativeRetainedBucketCount F a p rounds N params.owner moves.left moves.back read
+      ordinal
       exposed y.val
     let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
     (∀ t ≤ T, ∀ bucket, 0 < bucket → bucket ≤ 2 ^ t →
@@ -1746,7 +1748,8 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
   have native := runRank motionCoefficient coeffFits rank a history scale roof parent site current
     params moves read ordinal exposed (cursor, memory) tallySpace W tallyFuel rankFuel Inv
     keep streams positions parentEq found selected inputs
-  let count := nativeRetainedBucketCount F a p rounds N params.owner moves read ordinal
+  let count := nativeRetainedBucketCount F a p rounds N params.owner moves.left moves.back read
+      ordinal
     exposed cursor
   have replyEq : rankDigit rank =
       scoreBucketRankDigit (fun v q => min k (count v q)) k (min rank.place (cap a)) := by

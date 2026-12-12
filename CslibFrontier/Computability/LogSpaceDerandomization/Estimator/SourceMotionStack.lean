@@ -19313,33 +19313,71 @@ theorem replayDetector_root (walk scale rounds roof depth : ℕ)
     exact (enterDetector_root rounds depth roof (call := call) hdepth entered).2.2.2
   · cases admitted
 
-/-- The guarded owner recovered at a detector rank is the score row of the
-replayed detector line. -/
+/-- A successful detector replay selects the score call of its scheduled vector
+walk. The same plan provides the row clock and the moved environment. -/
+theorem replayDetector_owner (walk scale rounds roof : ℕ)
+    {parent : Context m} {site : DetectorSite} {waiting : VectorPrefixContext}
+    {params : RankTallyParams m} {row : Row m} (hr : parent.row = some row)
+    (replayed : replayDetector walk scale rounds roof parent site waiting = some params) :
+    ∃ plan, waiting.operandPlan walk = some plan ∧
+      let target := (plan.target (site.vector row.portCall) parent.modulus).request.context
+      params.owner = {parent with row := some (Row.ofCall (target.scoreCall site.index 0))} := by
+  unfold replayDetector at replayed
+  rw [hr, Option.bind_some] at replayed
+  split at replayed
+  · obtain ⟨call, address, entered⟩ := Option.bind_eq_some_iff.mp replayed
+    obtain ⟨_, plan, planned, line⟩ :=
+      (VectorPrefixContext.detectorRankAddress_eq_some_iff walk scale).mp address
+    obtain ⟨i, detector, _, _, rfl⟩ := DetectorRankCall.ofLine_eq_some_iff.mp line
+    have targetKind : (site.vector row.portCall).task.kind = .detector site.index := by
+      unfold DetectorSite.vector
+      split <;> rfl
+    have index : site.index = i := VecKind.detector.inj (targetKind.symm.trans detector)
+    subst i
+    unfold enterDetector at entered
+    obtain ⟨owner, enteredRow, rfl⟩ := Option.map_eq_some_iff.mp entered
+    exact ⟨plan, planned, ((enterScopedRow_eq_some_iff rounds).mp enteredRow).1⟩
+  · cases replayed
+
+/-- The guarded owner recovered at a detector rank has the requested score index. -/
 theorem replayDetector_score_row (walk scale rounds roof : ℕ)
     {parent : Context m} {site : DetectorSite} {waiting : VectorPrefixContext}
     {params : RankTallyParams m}
     (replayed : replayDetector walk scale rounds roof parent site waiting = some params) :
     ∃ r, params.owner.row = some r ∧ r.task.kind = .score site.index := by
-  obtain ⟨row, _, admitted⟩ := Option.bind_eq_some_iff.mp replayed
-  change (if detectorReplayFits rounds site row waiting then
-    (waiting.detectorRankAddress walk scale (site.vector row.portCall) parent.modulus).bind
-      (enterDetector rounds roof parent) else none) = some params at admitted
-  split at admitted
-  · obtain ⟨call, address, entered⟩ := Option.bind_eq_some_iff.mp admitted
-    obtain ⟨_, _, _, line⟩ :=
-      (VectorPrefixContext.detectorRankAddress_eq_some_iff walk scale).mp address
-    obtain ⟨i, detector, _, _, kind⟩ := DetectorRankCall.ofLine_eq_some_iff.mp line
-    have target : (site.vector row.portCall).task.kind = .detector site.index := by
-      unfold DetectorSite.vector
-      split <;> rfl
-    have index : site.index = i := VecKind.detector.inj (target.symm.trans detector)
-    subst i
-    unfold enterDetector at entered
-    obtain ⟨owner, enteredRow, rfl⟩ := Option.map_eq_some_iff.mp entered
-    obtain ⟨rfl, _, _, _, _, _, _, _⟩ := (enterScopedRow_eq_some_iff rounds).mp enteredRow
-    exact ⟨Row.ofCall call.score, rfl,
-      (congrArg (fun c : DetectorRankCall m => (Row.ofCall c.score).task.kind) kind).trans rfl⟩
-  · cases admitted
+  obtain ⟨row, present, _⟩ := Option.bind_eq_some_iff.mp replayed
+  obtain ⟨plan, _, owner⟩ := replayDetector_owner walk scale rounds roof present replayed
+  rw [owner]
+  exact ⟨_, rfl, rfl⟩
+
+open Cslib.Probability in
+/-- The replayed score row is the mathematical detector score in the environment
+moved by the scheduled word. Its budget is the walk's earlier budget and its
+ordinal starts at zero. -/
+theorem replayDetector_owner_ofTask {P : ℕ} [Fact P.Prime]
+    {HP : Matrix.FourthRootHierarchyParams 16 1 16 32 8}
+    (walk scale rounds roof : ℕ) {parent : Context HP.m} {row : Row HP.m}
+    {site : DetectorSite} {waiting : VectorPrefixContext} {params : RankTallyParams HP.m}
+    (v : VecTask P) (M : ℕ) (σ : Environment P 3)
+    (hr : parent.row = some row) (hmod : parent.modulus = P)
+    (vector : site.vector row.portCall = ⟨.ofTask v, M, ofEnv σ⟩)
+    (replayed : replayDetector walk scale rounds roof parent site waiting = some params) :
+    ∃ plan, waiting.operandPlan walk = some plan ∧
+      let moved := v.frame.move 0 (plan.digit.walk.word.map Letter.wrapped) σ
+      let score : RowCallData HP.m :=
+        ⟨.ofTask (v.score (HP := HP) site.index), plan.digit.walk.clock, ofEnv moved, 0⟩
+      params.owner = ⟨P, parent.roof, some (Row.ofCall score)⟩ := by
+  obtain ⟨plan, planned, owner⟩ := replayDetector_owner walk scale rounds roof hr replayed
+  refine ⟨plan, planned, ?_⟩
+  rw [owner, vector, hmod]
+  have target : (plan.target ⟨.ofTask v, M, ofEnv σ⟩ P).request.context =
+      ⟨.ofTask v, plan.digit.walk.clock,
+        ofEnv (v.frame.move 0 (plan.digit.walk.word.map Letter.wrapped) σ)⟩ := by
+    change (⟨.ofTask v, M, ofEnv σ⟩ : VecCallData).walkTarget P plan.digit.walk.clock
+      plan.digit.walk.word = _
+    unfold VecCallData.walkTarget
+    rw [VecTaskData.frame_ofTask, RowFrameData.move_ofFrame]
+  rw [target, VecCallData.scoreCall_ofTask (HP := HP)]
 
 /-- Recover the rank scope in the live register budget. The walked task and its
 unary clock are recomputed from the enclosing row and the waiting prefix. -/
@@ -19885,19 +19923,6 @@ noncomputable def retainedTallyReply {C : Type} {K : ℕ}
   ScoreTerminalTour.reply (retainedTallyMotion C retained) place (fun node s => read node s.1)
     (fun q state => (transitionReply retained q state.1).map id (fun target => (target, state.2)))
 
-/-- The bucket multiplicity of the exposed starts in one retained score tour.
-The walk starts at the completed sink with the supplied word and cursor. -/
-noncomputable def nativeRetainedBucketCount {α : Type} {ea : α ↪ List Bool} {m K : ℕ}
-    (F : PairedTimeLayerFamily ea) (a : α) (p : EstimatorParams) (rounds N : ℕ)
-    (owner : Context m) (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
-    (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
-    (exposed : ℕ × Node K → Bool) (cursor place word : ℕ) : ℕ :=
-  let retained := (retainedGraph p rounds N owner moves.left moves.back F a ordinal).guardMarks
-    exposed
-  let height := 2 * TerminalFrame.stackClock p rounds N owner [] + 3 + (2 * (place + 5) + 2)
-  let scored := ScoreTerminalTour.tour retained place read
-  (scored.marks true height ((word, cursor), .motion (.motion (.complete [])))).length
-
 /-- A rank tally runs the retained graph with its replayed row and leaves the word,
 cursor, and catalytic memory intact. The motion model retains the source
 graph's control, and the rank uses the saturated count of marked starts. -/
@@ -19913,7 +19938,8 @@ theorem nativeRankTally_retained_runsTo {α C : Type} {ea : α ↪ List Bool}
     let retained := (retainedGraph p rounds N owner moves.left moves.back F a ordinal).guardMarks
       exposed
     let motion := retainedTallyMotion C retained
-    let count := nativeRetainedBucketCount F a p rounds N owner moves read ordinal exposed
+    let count := nativeRetainedBucketCount F a p rounds N owner moves.left moves.back read
+      ordinal exposed
       cursor params.place word
     motion.toControl = (SourceTour.graph p rounds N owner moves.left moves.back F a).toControl ∧
       tally.RunsTo params (retainedTallyReply retained params.place read)
@@ -20490,7 +20516,8 @@ theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ)
       p rounds N depth hN hdepth classify θ b precision k cap hcap unitScore
       rank previous a waiting
     let owner := replayRoot rounds depth params.owner
-    let count := nativeRetainedBucketCount F a p rounds N owner moves read ordinal exposed
+    let count := nativeRetainedBucketCount F a p rounds N owner moves.left moves.back read
+      ordinal exposed
       cursor params.place word
     let output : ScoredTerminalReply K capacity :=
       .inl (.inl (.inl (.inl (some (.inl (min k count))))))
@@ -21034,7 +21061,8 @@ theorem nativeScoredRank_calls_of_detector_retained {ι : Type} (hθ : 0 ≤ θ)
       let u := min rank.place (cap a)
       let entry : RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K) :=
         .inr (.inl rank)
-      let count := nativeRetainedBucketCount F a p rounds N lower.owner moves read ordinal
+      let count := nativeRetainedBucketCount F a p rounds N lower.owner moves.left moves.back
+        read ordinal
         exposed s.1
       replayRow (row.par ((.inl (.inr (.inl none)), (nativeRowsWith unitScore) waiting), a)) =
         parent →
@@ -21065,7 +21093,8 @@ theorem nativeScoredRank_calls_of_detector_retained {ι : Type} (hθ : 0 ≤ θ)
     smallOk, countOk, stateFits, initial, hpar, hleaf, children⟩ := inputs
   let validReply (v : ScoredTerminalReply K capacity) := (encReply v).length ≤ replyBudget a
   refine runRank rank a waiting scale roof parent site current lower
-    (fun owner => nativeRetainedBucketCount F a p rounds N owner moves read ordinal exposed s.1)
+    (fun owner => nativeRetainedBucketCount F a p rounds N owner moves.left moves.back read
+      ordinal exposed s.1)
     s W W' n fuel replay owner found selected width passRoom entryRoom cost live ?_
   intro previous q hq v params actual stable
   have fixed : params.owner = replayRoot rounds depth params.owner := by

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnGateDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
 
 /-!
 # Retained histories and score buckets
@@ -262,7 +262,7 @@ The exposure uses the clamped row and padded rank. Retained-list agreement cover
 present and absent ordinals. Accepted marks agree with the source digits through `t + 4`.
 The outer exposure test agrees with eligibility at starts that reach the target.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
-theorem marks_retained_scoreBucket
+theorem nativeRetainedBucketCount_eq_card
     (back : RowCallData concreteParams.m → Fin K → ℕ → Option ℕ)
     (inverse : ∀ row x y i, left row x = some (i, y) ↔ back row i y = some x)
     (τ : RowTask P concreteParams) (σ : Environment P 3) (M : ℕ) (hM : M ≤ bound) (y : ZMod P)
@@ -308,11 +308,14 @@ theorem marks_retained_scoreBucket
     (∀ x ∈ sources, ∀ k,
       (x.val, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
       eligible x.val k → ∀ j ≤ t + 4, readPort k x.val j = read x j) →
-    ((ScoreTerminalTour.tour (g.guardMarks exposed) t readPort).marks true
-      (height + (2 * (t + 5) + 2)) ((word, y.val), .motion (.motion (.complete [])))).length =
+    SourceTour.nativeRetainedBucketCount F a p concreteParams.k N root left back readPort
+      ordinal exposed y.val t word =
       (sources.filter fun x => scoreWord (read x) t = word).card := by
   intro call owner root n cap X pos address selects sources eligible ordinal g height
     state terminals hstable htests hpositions he hr hread hexposed hdigit
+  change ((ScoreTerminalTour.tour (g.guardMarks exposed) t readPort).marks true
+    (height + (2 * (t + 5) + 2)) ((word, y.val), .motion (.motion (.complete [])))).length =
+      (sources.filter fun x => scoreWord (read x) t = word).card
   let sink := SourceTour.Node.motion (K := K) (TerminalTour.Node.complete [])
   let guarded := g.guardMarks exposed
   let start (x : ZMod P) (i : Fin cap) (k : SourceTour.Node K) :=

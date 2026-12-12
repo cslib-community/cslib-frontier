@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowAccess
+public import CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcAnswer
@@ -962,6 +963,21 @@ theorem routedRetainedExposureProc_saves (m walk capacity N K : ℕ) (c : RowAcc
     change (base.enc z).length + _ + 1 ≤ C * d
     simpa only [C, Nat.mul_assoc] using translated_charge hD r h
   exact RetainedRequestBound.transport_charge hbase (fun d _ => htrans d)
+
+/-- The bucket multiplicity of the exposed starts in one retained score tour.
+The walk starts at the completed sink with the supplied word and cursor. -/
+@[expose] noncomputable def nativeRetainedBucketCount
+    {α : Type} {ea : α ↪ List Bool} {m K : ℕ} (F : PairedTimeLayerFamily ea)
+    (a : α) (p : EstimatorParams) (rounds N : ℕ)
+    (owner : Context m) (left : RowCallData m → ℕ → Option (Fin K × ℕ))
+    (back : RowCallData m → Fin K → ℕ → Option ℕ) (read : Node K → ℕ → ℕ → Dig)
+    (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
+    (exposed : ℕ × Node K → Bool) (cursor place word : ℕ) : ℕ :=
+  let retained := (retainedGraph p rounds N owner left back F a ordinal).guardMarks
+    exposed
+  let height := 2 * TerminalFrame.stackClock p rounds N owner [] + 3 + (2 * (place + 5) + 2)
+  let scored := ScoreTerminalTour.tour retained place read
+  (scored.marks true height ((word, cursor), .motion (.motion (.complete [])))).length
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal.SourceTour
 
