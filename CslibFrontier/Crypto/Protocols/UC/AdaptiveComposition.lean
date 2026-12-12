@@ -60,6 +60,7 @@ not alter `view` for `.nonErasing` protocols).
   `Cslib.Crypto.Protocols.UC.absorbAdaptiveHybrid`: environment running `ρ` internally against the
   subroutine.
 * `Cslib.Crypto.Protocols.UC.adaptiveHybridSimMachine`,
+  `Cslib.Crypto.Protocols.UC.liftSimSubNet`,
   `Cslib.Crypto.Protocols.UC.adaptiveHybridSim`: composed adaptive simulator wrapping a subroutine
   dummy simulator `S_D`.
 * `Cslib.Crypto.Protocols.UC.absorbAdaptiveCheckPoly`: call-budget polynomial of the
@@ -367,6 +368,13 @@ subroutine party activations to `.inl (.party ...)`. -/
         (.inl (.party i x)) :=
   OracleComp.interpret_query _ _
 
+/-- A private coin draw passes through `liftSubParty` unchanged. -/
+@[simp] theorem liftSubParty_sample (program : ProbComp α) :
+    liftSubParty (n := n) (SubIn := SubIn) (SubOut := SubOut) (AdvQ := AdvQ) (AdvR := AdvR)
+      (ProbOracleComp.sample program) = ProbOracleComp.sample program := by
+  erw [liftSubParty, ProbOracleComp.interpret_sample]
+  exact (OracleComp.substitute_eq_interpret _ _).symm
+
 /-- Translate a routed subroutine network query into a subroutine `AdaptiveNetQ`. -/
 @[expose] def routedToAdaptiveNetQ : RoutedNetQ n SubIn NQ → AdaptiveNetQ n SubIn NQ
   | .inl (j, subX) => .party j subX
@@ -487,19 +495,22 @@ private theorem absorbAdaptiveMachine_handle_inr_corrupt (mode : CorruptionMode)
   | .net (.inl r) => .net (.inl r)
   | _ => .party none
 
-private def toSubPartyReply {Viewρ : Type} :
+/-- Project a subroutine `.party` reply from a composed `AdaptiveNetR`. -/
+@[expose] def toSubPartyReply {Viewρ : Type} :
     AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) (AdaptiveHybridView Viewρ View₂) →
       AdaptiveNetR SubOut NR View₂
   | .net (.inr (.inl out)) => .party out
   | _ => .party none
 
-private def toSubNetReply {Viewρ : Type} :
+/-- Project a subroutine `.net` reply from a composed `AdaptiveNetR`. -/
+@[expose] def toSubNetReply {Viewρ : Type} :
     AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) (AdaptiveHybridView Viewρ View₂) →
       AdaptiveNetR SubOut NR View₂
   | .net (.inr (.inr r)) => .net r
   | _ => .party none
 
-private def toSubCorruptReply {Viewρ : Type} :
+/-- Project a subroutine `.corrupt` reply from a composed `AdaptiveNetR`. -/
+@[expose] def toSubCorruptReply {Viewρ : Type} :
     AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) (AdaptiveHybridView Viewρ View₂) →
       AdaptiveNetR SubOut NR View₂
   | .corrupt (some rep) => .corrupt (some rep.current.sub)
@@ -507,7 +518,7 @@ private def toSubCorruptReply {Viewρ : Type} :
 
 /-- Lift a subroutine-simulator network computation into the composed network port, gating
 `.corrupt` queries by `expectedC`. -/
-def liftSimSubNet (expectedC : Finset (Fin n))
+@[expose] def liftSimSubNet (expectedC : Finset (Fin n))
     (program :
       ProbOracleComp (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂)) α) :
     ProbOracleComp
@@ -542,7 +553,7 @@ def liftSimSubNet (expectedC : Finset (Fin n))
 @[simp] theorem liftSimSubNet_pure (expectedC : Finset (Fin n)) (a : α) :
     liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
       (SubIn := SubIn) (SubOut := SubOut) (NQ₂ := NQ₂) (NR₂ := NR₂) (Viewρ := Viewρ)
-      (View₂ := View₂) expectedC (pure a) = pure a := by
+      (View₂ := View₂) expectedC (pure a) = pure a :=
   rfl
 
 /-- Sequencing a subroutine-simulator network computation commutes with `liftSimSubNet`. -/
@@ -556,8 +567,17 @@ def liftSimSubNet (expectedC : Finset (Fin n))
       liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         (Viewρ := Viewρ) expectedC program >>= fun a =>
           liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-            (Viewρ := Viewρ) expectedC (next a) := by
-  exact OracleComp.interpret_bind _ _ _
+            (Viewρ := Viewρ) expectedC (next a) :=
+  OracleComp.interpret_bind _ _ _
+
+/-- A private coin draw passes through `liftSimSubNet` unchanged. -/
+@[simp] theorem liftSimSubNet_sample (expectedC : Finset (Fin n)) (program : ProbComp α) :
+    liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (SubIn := SubIn) (SubOut := SubOut) (NQ₂ := NQ₂) (NR₂ := NR₂) (Viewρ := Viewρ)
+      (View₂ := View₂) expectedC (ProbOracleComp.sample program) =
+      ProbOracleComp.sample program := by
+  erw [liftSimSubNet, ProbOracleComp.interpret_sample]
+  exact (OracleComp.substitute_eq_interpret _ _).symm
 
 /-- A subroutine `.party` query under `liftSimSubNet` routes through `.net (.inr (.inl _))`. -/
 @[simp] theorem liftSimSubNet_query_party (expectedC : Finset (Fin n))
@@ -567,16 +587,12 @@ def liftSimSubNet (expectedC : Finset (Fin n))
       (ProbOracleComp.query
         (spec := netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
         (.party j subX)) =
-      ((fun r => match r with | .net (.inr (.inl out)) => .party out | _ => .party none) <$>
+      (toSubPartyReply <$>
         ProbOracleComp.query
           (spec := netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
             (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
-          (.net (.inr (.inl (j, subX))))) := by
-  erw [liftSimSubNet, OracleComp.interpret_query]
-  exact congrArg (· <$> _) (funext fun r => by
-    cases r with
-    | net x => cases x with | inl _ => rfl | inr y => cases y <;> rfl
-    | _ => rfl)
+          (.net (.inr (.inl (j, subX))))) :=
+  OracleComp.interpret_query _ _
 
 /-- A subroutine `.net` query under `liftSimSubNet` routes through `.net (.inr (.inr _))`. -/
 @[simp] theorem liftSimSubNet_query_net (expectedC : Finset (Fin n)) (nq : NQ₂) :
@@ -586,16 +602,12 @@ def liftSimSubNet (expectedC : Finset (Fin n))
       (ProbOracleComp.query
         (spec := netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
         (.net nq)) =
-      ((fun r => match r with | .net (.inr (.inr r')) => .net r' | _ => .party none) <$>
+      (toSubNetReply <$>
         ProbOracleComp.query
           (spec := netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
             (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
-          (.net (.inr (.inr nq)))) := by
-  erw [liftSimSubNet, OracleComp.interpret_query]
-  exact congrArg (· <$> _) (funext fun r => by
-    cases r with
-    | net x => cases x with | inl _ => rfl | inr y => cases y <;> rfl
-    | _ => rfl)
+          (.net (.inr (.inr nq)))) :=
+  OracleComp.interpret_query _ _
 
 /-- A `.corrupt` query under `liftSimSubNet` forwards `.corrupt j` when `j ∈ expectedC` and
 returns `.corrupt none` otherwise. -/
@@ -607,22 +619,13 @@ returns `.corrupt none` otherwise. -/
         (spec := netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
         (.corrupt j)) =
       (if j ∈ expectedC then
-        (fun r => match r with
-          | .corrupt (some rep) => .corrupt (some rep.current.sub)
-          | _ => .corrupt none) <$>
+        toSubCorruptReply <$>
           ProbOracleComp.query
             (spec := netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
               (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
             (.corrupt j)
-      else pure (.corrupt none)) := by
-  erw [liftSimSubNet, OracleComp.interpret_query]
-  by_cases hj : j ∈ expectedC
-  · simp only [sumHandler, hj, ↓reduceIte]
-    exact congrArg (· <$> _) (funext fun r => by
-      cases r with
-      | corrupt rep => cases rep <;> rfl
-      | _ => rfl)
-  · simp [sumHandler, hj]
+      else pure (.corrupt none)) :=
+  OracleComp.interpret_query _ _
 
 /-- Composed simulator machine wrapping subroutine dummy simulator `S_D` and tracking expected
 corruptions starting from `C₀`. -/

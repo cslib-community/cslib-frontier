@@ -876,4 +876,37 @@ example :
   erw [pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
   rfl
 
+/-- Concrete `module`-mode witness exercising `routedToAdaptiveNetQ` and `liftSimSubNet`'s
+`@[simp]` suite (`bind`, `sample`, `query_party`, `pure`) with `toSubPartyReply`. -/
+example (b : Bool) :
+    let A := absorbAdaptiveMachine (NQ := Unit) (NR := Unit) (View₁ := Option Bool) .adaptive
+      ({0} : Finset (Fin 2)) (tagHybrid .erasing) 0
+    let s0 : A.State := hybridRouterInit (tagHybrid .erasing) 0 {0} (fun _ => none)
+    ((A.handle (.inr (.net (.inr (.inl (1, none)))))).run s0 =
+      ((fun r => (.net (.inr (AdaptiveNetR.toRoutedNetR r)), s0)) <$>
+        ProbOracleComp.query
+          (spec := adaptiveExecSpec 2 (Option Bool) (Option Bool)
+            (AdaptiveNetQ 2 (Option Bool) Unit) (AdaptiveNetR (Option Bool) Unit (Option Bool)))
+          (.inr (.party 1 none)))) ∧
+    (liftSimSubNet (In := Option Bool) (Out := Option Bool) (NetQ := Unit) (NetR := Unit)
+      (SubIn := Option Bool) (SubOut := Option Bool) (NQ₂ := Unit) (NR₂ := Unit)
+      (Viewρ := Option Bool) (View₂ := Option Bool) {0}
+      (do
+        let _ ← ProbOracleComp.sample (pure b : ProbComp Bool)
+        ProbOracleComp.query
+          (spec := netSpec (AdaptiveNetQ 2 (Option Bool) Unit)
+            (AdaptiveNetR (Option Bool) Unit (Option Bool)))
+          (.party 1 none)) =
+      do
+        let _ ← ProbOracleComp.sample (pure b : ProbComp Bool)
+        toSubPartyReply <$> ProbOracleComp.query
+          (spec := netSpec (AdaptiveNetQ 2 (Option Bool) (Unit ⊕ RoutedNetQ 2 (Option Bool) Unit))
+            (AdaptiveNetR (Option Bool) (Unit ⊕ RoutedNetR (Option Bool) Unit)
+              (AdaptiveHybridView (Option Bool) (Option Bool))))
+          (.net (.inr (.inl (1, none))))) := by
+  refine ⟨?_, ?_⟩
+  · simp only [absorbAdaptiveMachine, StateT.run, routedToAdaptiveNetQ]
+    rfl
+  · simp only [liftSimSubNet_bind, liftSimSubNet_sample, liftSimSubNet_query_party]
+
 end CslibTests.Crypto.UCAdaptiveComposition
