@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
+public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 
@@ -30,6 +30,7 @@ using `Cslib.Crypto.PrimeOrderGroupFamily.polyMulLinear`.
 ## Main results
 
 - `Cslib.Crypto.DodisYampolskiyVRF.length_shiftedLinearPoly_le`
+- `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_aux`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_none`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_some`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_shiftedLinearPoly`
@@ -43,14 +44,24 @@ namespace Cslib.Crypto.DodisYampolskiyVRF
 
 open Cslib.Crypto.PrimeOrderGroupFamily
 
-private def shiftedRoots (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
+namespace Detail
+
+/-- Linear root shifts `(j - xGuess) mod q` for `j < bound` excluding `xGuess` and
+`skipSecond`. -/
+@[expose]
+def shiftedRoots (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
   ((List.range bound).filter fun j =>
     decide (j ≠ xGuess) && match skipSecond with
       | none => true
       | some x => decide (j ≠ x)).map fun j => (j + q - xGuess % q) % q
 
+end Detail
+
+open Detail
+
 /-- Builds the coefficient list modulo `q` of
 `∏_{j < bound, j ≠ xGuess, j ∉ skipSecond} (X + j - xGuess)`. -/
+@[expose]
 def shiftedLinearPoly (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
   (shiftedRoots q bound xGuess skipSecond).foldl
     (fun acc c => polyMulLinear q c acc) [1 % q]
@@ -81,7 +92,9 @@ private lemma list_prod_range_filter {q : ℕ} (bound : ℕ) (p : ℕ → Bool) 
   ext j
   simp
 
-private lemma evalCoeffList_shiftedLinearPoly_aux {q : ℕ} [NeZero q] (bound xGuess : ℕ)
+/-- Evaluating `shiftedLinearPoly q bound xGuess skipSecond` at `α : ZMod q` equals the product
+of `α + j - xGuess` over filtered `j < bound`. -/
+theorem evalCoeffList_shiftedLinearPoly_aux {q : ℕ} [NeZero q] (bound xGuess : ℕ)
     (skipSecond : Option ℕ) (α : ZMod q) :
     Polynomial.evalCoeffList α
       ((shiftedLinearPoly q bound xGuess skipSecond).map Nat.cast) =
