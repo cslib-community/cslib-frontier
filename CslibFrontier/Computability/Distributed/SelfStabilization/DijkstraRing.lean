@@ -20,13 +20,13 @@ the convergence bounds with the sharp periodic counterexamples into exact necess
 characterizations:
 
 * `DijkstraRing.Defs`: local privilege predicate, central-daemon (`dijkstraRing`) and simultaneous
-  atomic-subset (`dijkstraDistRing`) transition systems, deadlock-freedom, two-plateau legitimate
-  configurations, closure under both daemons, and exact `n`-step round-robin token circulation
-  ([Dijkstra][Dijkstra1974], pp. 643–644).
-* `DijkstraRing.Convergence`: discrepancy-potential worst-case convergence bounds
-  (`dijkstraDistRing_mTr_legitimate_of_le`, `dijkstraDistRing_selfStabilizing_of_le`,
-  `dijkstraRing_mTr_legitimate_of_le`) and Note 1 central-daemon stabilization for `n - 1 ≤ K`
-  (`dijkstraRing_selfStabilizing_of_pred_le`).
+  atomic-subset (`dijkstraDistRing`) transition systems, privileged sets, and canonical two-plateau
+  configurations ([Dijkstra][Dijkstra1974], pp. 643–644).
+* `DijkstraRing.Convergence`: deadlock-freedom, two-plateau characterization, closure under both
+  daemons, exact `n`-step round-robin token circulation, discrepancy-potential worst-case
+  convergence bounds (`dijkstraDistRing_mTr_legitimate_of_le`,
+  `dijkstraDistRing_selfStabilizing_of_le`, `dijkstraRing_mTr_legitimate_of_le`), and Note 1
+  central-daemon stabilization for `n - 1 ≤ K` (`dijkstraRing_selfStabilizing_of_pred_le`).
 * `DijkstraRing.Counterexamples`: explicit periodic non-stabilizing executions showing sharpness of
   `n - 1 ≤ K` under the central daemon (`dijkstraRing_not_selfStabilizing_of_lt_pred`) and `n ≤ K`
   in the simultaneous atomic-subset model (`dijkstraDistRing_not_selfStabilizing_of_lt`).

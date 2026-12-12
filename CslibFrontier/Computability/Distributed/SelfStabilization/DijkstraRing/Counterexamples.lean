@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.SelfStabilization.DijkstraRing.Defs
+import CslibFrontier.Computability.Distributed.SelfStabilization.DijkstraRing.Convergence
 import Mathlib.Algebra.Group.Fin.Basic
 
 /-!
