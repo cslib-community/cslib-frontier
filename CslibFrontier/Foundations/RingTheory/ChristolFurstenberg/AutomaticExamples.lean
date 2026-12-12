@@ -12,10 +12,11 @@ public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Christol
 public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FormalSeries
 public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Furstenberg
 public import Mathlib.Data.Nat.Digits.Defs
+public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.ZMod.Defs
+public import Mathlib.FieldTheory.Finite.Basic
 
 import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FractionBridge
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.RingTheory.Polynomial.RationalRoot
 
 /-!
@@ -293,12 +294,16 @@ structure ThueMorseSpec : Prop where
   /-- Exact quadratic equation `(1 + X)^3 * T^2 + (1 + X)^2 * T + X = 0`. -/
   quad_eq : (1 + seriesX) ^ 3 * tmSeries ^ 2 + (1 + seriesX) ^ 2 * tmSeries + seriesX = 0
   /-- `tmSeries` is algebraic over `(ZMod 2)[X]`. -/
-  isAlgebraic : IsAlgebraicSeries tmSeries
+  isAlgebraic :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    IsAlgebraicSeries tmSeries
   /-- `tmBit` is computed by a 2-state LSD `2`-DFAO. -/
   exists_automaton :
     ∃ A : FiniteLSDAutomaton 2 (le_refl 2) (ZMod 2) (Fin 2), ∀ n : ℕ, A.evalNat n = tmBit n
   /-- `tmSeries` is not rational over `(ZMod 2)[X]`. -/
-  not_isRational : ¬ IsRationalSeries tmSeries
+  not_isRational :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    ¬ IsRationalSeries tmSeries
 
 /-- Thue–Morse recurrence, exact quadratic equation `(1 + X)^3 * T^2 + (1 + X)^2 * T + X = 0`,
 2-state `2`-automaticity, and irrationality over `(ZMod 2)[X]`. -/
@@ -474,13 +479,17 @@ structure RudinShapiroSpec : Prop where
     (1 + seriesX) ^ 5 * rudinShapiroSeries ^ 2 + (1 + seriesX) ^ 4 * rudinShapiroSeries +
       seriesX ^ 3 = 0
   /-- `rudinShapiroSeries` is algebraic over `(ZMod 2)[X]`. -/
-  isAlgebraic : IsAlgebraicSeries rudinShapiroSeries
+  isAlgebraic :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    IsAlgebraicSeries rudinShapiroSeries
   /-- `rudinShapiroBit` is computed by a 4-state LSD `2`-DFAO. -/
   exists_automaton :
     ∃ A : FiniteLSDAutomaton 2 (le_refl 2) (ZMod 2) (Fin 4),
       ∀ n : ℕ, A.evalNat n = rudinShapiroBit n
   /-- `rudinShapiroSeries` is not rational over `(ZMod 2)[X]`. -/
-  not_isRational : ¬ IsRationalSeries rudinShapiroSeries
+  not_isRational :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    ¬ IsRationalSeries rudinShapiroSeries
 
 /-- W. Rudin (1959) and H. S. Shapiro (1951) recurrence, exact quadratic equation
 `(1 + X)^5 * R^2 + (1 + X)^4 * R + X^3 = 0`, 4-state `2`-automaticity, and irrationality over
@@ -713,7 +722,9 @@ structure BaumSweetSpec : Prop where
   /-- Ore `2`-linearized relation `B^4 + X * B^2 + B = 0`. -/
   ore_eq : baumSweetSeries ^ 4 + seriesX * baumSweetSeries ^ 2 + baumSweetSeries = 0
   /-- `baumSweetSeries` is algebraic over `(ZMod 2)[X]`. -/
-  isAlgebraic : IsAlgebraicSeries baumSweetSeries
+  isAlgebraic :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    IsAlgebraicSeries baumSweetSeries
   /-- `baumSweetBit` is computed by a 3-state LSD `2`-DFAO. -/
   exists_automaton :
     ∃ A : FiniteLSDAutomaton 2 (le_refl 2) (ZMod 2) (Fin 3),
@@ -962,7 +973,11 @@ theorem baumSweetSeries_not_quadratic
     omega
 
 /-- The Baum–Sweet series is not rational over `(ZMod 2)[X]`. -/
-theorem not_isRationalSeries_baumSweetSeries : ¬ IsRationalSeries baumSweetSeries := by
+theorem not_isRationalSeries_baumSweetSeries :
+    let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    ¬ IsRationalSeries baumSweetSeries := by
+  dsimp only
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   rintro ⟨A, B, hB_ne, hBA⟩
   let P : Polynomial (Polynomial (ZMod 2)) := Polynomial.C B * Polynomial.X - Polynomial.C A
   have hP_ne : P ≠ 0 := fun h0 => by

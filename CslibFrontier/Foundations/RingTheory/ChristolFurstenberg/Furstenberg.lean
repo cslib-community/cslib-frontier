@@ -300,17 +300,19 @@ end RingClosure
 
 /-! ### Rational series and eventual periodicity -/
 
-/-- `f ∈ R[[X]]` is rational over `R[X]` if `B(X) * f(X) = A(X)` for some `A, B ∈ R[X]`, `B ≠ 0`. -/
-@[expose] def IsRationalSeries {R : Type u} [CommRing R] (f : FormalSeries R) : Prop :=
+/-- `f ∈ R[[X]]` is rational over `R[X]` (for an integral domain `R`) if `B(X) * f(X) = A(X)`
+for some `A, B ∈ R[X]`, `B ≠ 0`. -/
+@[expose] def IsRationalSeries {R : Type u} [CommRing R] [IsDomain R] (f : FormalSeries R) :
+    Prop :=
   ∃ A B : Polynomial R, B ≠ 0 ∧ polyToSeries B * f = polyToSeries A
 
 /-- Eventual periodicity of a sequence `a : ℕ → α` (`∀ n ≥ N, a (n + p) = a n` with `p ≥ 1`). -/
 @[expose] def IsEventuallyPeriodicSeq {α : Type u} (a : ℕ → α) : Prop :=
   ∃ N p : ℕ, 1 ≤ p ∧ ∀ n : ℕ, N ≤ n → a (n + p) = a n
 
-/-- Every rational formal power series over any commutative ring `R` is algebraic over `R[X]`. -/
-theorem isAlgebraicSeries_of_isRationalSeries {R : Type u} [CommRing R] {f : FormalSeries R}
-    (hf : IsRationalSeries f) : IsAlgebraicSeries f := by
+/-- Every rational formal power series over any integral domain `R` is algebraic over `R[X]`. -/
+theorem isAlgebraicSeries_of_isRationalSeries {R : Type u} [CommRing R] [IsDomain R]
+    {f : FormalSeries R} (hf : IsRationalSeries f) : IsAlgebraicSeries f := by
   rcases hf with ⟨A, B, hB_ne, hBA⟩
   let P : Polynomial (Polynomial R) := Polynomial.C B * Polynomial.X - Polynomial.C A
   have hP_ne : P ≠ 0 := fun h0 => by
