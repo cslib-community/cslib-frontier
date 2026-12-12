@@ -674,28 +674,25 @@ private theorem decode₀_lhsExtractTail_eq (P : DecodablePairingGroupFamily) (d
     ← sub_eq_add_neg, hdiff]
   exact modInv_smul_cancel hA _
 
-private theorem lhsExtractFromSim_type1 (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
+private theorem lhsExtractFromSim_reindexed (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
     (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ) (hm : tagDim n = m)
     (α β : ZMod (P.G₀.order desc)) (ys aVec : Fin d → ZMod (P.G₀.order desc))
     (fg : LHSWordForgery) (stR : LHSRealState P desc) (simHT : List LHSHashWordEntry)
     (yMiss cs : Fin m → ZMod (P.G₀.order desc)) (hc : stR.collided = false)
-    (hnone : (stR.signedTable.filter fun p => decide (p.1 = fg.id)).isEmpty = true)
     (hvis : lhsVerifySim P (lhsReindexedCaller P n desc d α β ys aVec)
       ((lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss).map
         LHSResolvedTag.elemWord) fg = true) :
     lhsExtractFromSim P tagDim (lhsReindexedCaller P n desc d α β ys aVec)
         (fg, lhsSimStateOfReal P desc d m (fun i => ys i • P.G₀.generator desc) α stR simHT)
         (List.ofFn fun k => (cs k).val) (List.ofFn fun k => (yMiss k - cs k * β).val) =
+      let c := lhsReindexedCaller P n desc d α β ys aVec
+      let resolved := lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss
+      let hits := (stR.signedTable.map (lhsRealSignedEntryOf P desc d m
+        (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
+        fun e => decide (e.fid = fg.id)
       elem₀OrZero P desc
-        (lhsExtractType1 P (lhsReindexedCaller P n desc d α β ys aVec)
-          (lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss) fg) := by
-  have hshEmpty : ((stR.signedTable.map (lhsRealSignedEntryOf P desc d m
-      (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
-        fun e => decide (e.fid = fg.id)).isEmpty = true := by
-    rw [List.isEmpty_iff, List.filter_eq_nil_iff]
-    rintro e he hd
-    rcases List.mem_map.mp he with ⟨p, hp, rfl⟩
-    exact List.not_mem_nil (List.isEmpty_iff.mp hnone ▸ List.mem_filter.mpr ⟨hp, hd⟩)
+        (if hits.isEmpty then lhsExtractType1 P c resolved fg
+         else lhsExtractType2 P c (hits.headD ⟨[], [], []⟩) fg) := by
   let c := lhsReindexedCaller P n desc d α β ys aVec
   have hsec : c.secParam = n := rfl
   have hdesc : c.desc = desc := rfl
@@ -705,41 +702,7 @@ private theorem lhsExtractFromSim_type1 (P : DecodablePairingGroupFamily) (tagDi
   change lhsExtractFromSim P tagDim c _ _ _ = _
   dsimp only [lhsExtractFromSim, lhsSimStateOfReal]
   rw [hsec, hm, hdesc, hres]
-  simp only [c, hvis, hc, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hshEmpty]
-
-private theorem lhsExtractFromSim_type2 (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
-    (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ) (hm : tagDim n = m)
-    (α β : ZMod (P.G₀.order desc)) (ys aVec : Fin d → ZMod (P.G₀.order desc))
-    (fg : LHSWordForgery) (stR : LHSRealState P desc) (simHT : List LHSHashWordEntry)
-    (yMiss cs : Fin m → ZMod (P.G₀.order desc)) (hc : stR.collided = false)
-    (p : List Bool × List (List ℕ))
-    (hne : ((stR.signedTable.map (lhsRealSignedEntryOf P desc d m
-      (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
-        fun e => decide (e.fid = fg.id)).isEmpty = false)
-    (huniq : ((stR.signedTable.map (lhsRealSignedEntryOf P desc d m
-      (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
-        fun e => decide (e.fid = fg.id)).headD ⟨[], [], []⟩ =
-      lhsRealSignedEntryOf P desc d m (fun i => ys i • P.G₀.generator desc) α stR.hashTable p)
-    (hvis : lhsVerifySim P (lhsReindexedCaller P n desc d α β ys aVec)
-      ((lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss).map
-        LHSResolvedTag.elemWord) fg = true) :
-    lhsExtractFromSim P tagDim (lhsReindexedCaller P n desc d α β ys aVec)
-        (fg, lhsSimStateOfReal P desc d m (fun i => ys i • P.G₀.generator desc) α stR simHT)
-        (List.ofFn fun k => (cs k).val) (List.ofFn fun k => (yMiss k - cs k * β).val) =
-      elem₀OrZero P desc
-        (lhsExtractType2 P (lhsReindexedCaller P n desc d α β ys aVec)
-          (lhsRealSignedEntryOf P desc d m (fun i => ys i • P.G₀.generator desc) α
-            stR.hashTable p) fg) := by
-  let c := lhsReindexedCaller P n desc d α β ys aVec
-  have hsec : c.secParam = n := rfl
-  have hdesc : c.desc = desc := rfl
-  have hres : ((List.range m).map fun j => lhsResolveTag P c simHT fg.id j
-        (List.ofFn fun k => (cs k).val) (List.ofFn fun k => (yMiss k - cs k * β).val)) =
-      lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss := rfl
-  change lhsExtractFromSim P tagDim c _ _ _ = _
-  dsimp only [lhsExtractFromSim, lhsSimStateOfReal]
-  rw [hsec, hm, hdesc, hres]
-  simp only [c, hvis, hc, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hne, huniq]
+  simp only [c, hvis, hc, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
 
 /-- **Algebraic Type-1 extraction correctness:** when `fg.id` was never signed and the hidden
 `v₀`-exponent combination `A₁` is nonzero modulo `q`, `lhsExtractFromSim` decodes to
@@ -773,14 +736,8 @@ theorem lhsExtractType1_ok (P : DecodablePairingGroupFamily) (tagDim : ℕ → �
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
   let H := lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss
   -- Since `fg.id` is unsigned, all existing hash entries for `fg.id` came from `Hash` queries.
-  have hFH : ∀ e ∈ stR.hashTable, e.fid = fg.id → e.fromHash = true := fun e he hfid => by
-    cases hfrom : e.fromHash with
-    | true => rfl
-    | false =>
-      obtain ⟨p, hp, hpe⟩ := hinv.hashFromSigned e he hfrom
-      exact absurd (List.isEmpty_iff.mp hnone ▸
-        List.mem_filter.mpr ⟨hp, decide_eq_true (hpe.trans hfid)⟩) List.not_mem_nil
-  have hExps := lhsExtract_resolved_exps P n desc d m α β ys aVec stR hsim fg.id cs yMiss hFH
+  have hExps := lhsExtract_resolved_exps P n desc d m α β ys aVec stR hsim fg.id cs yMiss
+    (hinv.fromHash_of_not_signed hnone)
   obtain ⟨hvis, σ, hval, hdecσ, hVer⟩ :=
     lhsExtract_sim_verify P n desc d m α β ys aVec fg stR hsim yMiss cs hforg
   have hσEq : σ = α • hashVec (lhsParams P desc gs H) fg.id tv :=
@@ -797,8 +754,16 @@ theorem lhsExtractType1_ok (P : DecodablePairingGroupFamily) (tagDim : ℕ → �
   have hhv := lhsExtractType1_hashVec_eq P n desc d m α β ys aVec fg stR fg.id yMiss cs
     (fun j => (hExps j).1)
   have hencσ : P.G₀.encode desc σ = fg.signature := (P.encode_eq_of_decode₀_eq_some hdecσ).symm
-  rw [lhsExtractFromSim_type1 P tagDim n desc d m hm α β ys aVec fg stR simHT yMiss cs hc hnone
+  have hshEmpty : ((stR.signedTable.map (lhsRealSignedEntryOf P desc d m
+      (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
+        fun e => decide (e.fid = fg.id)).isEmpty = true := by
+    rw [List.isEmpty_iff, List.filter_eq_nil_iff]
+    rintro e he hd
+    rcases List.mem_map.mp he with ⟨p, hp, rfl⟩
+    exact List.not_mem_nil (List.isEmpty_iff.mp hnone ▸ List.mem_filter.mpr ⟨hp, hd⟩)
+  rw [lhsExtractFromSim_reindexed P tagDim n desc d m hm α β ys aVec fg stR simHT yMiss cs hc
     hvis]
+  simp only [hshEmpty, ↓reduceIte]
   dsimp only [lhsExtractType1]
   have hcDesc : c.desc = desc := rfl
   have hcU₀ : c.u₀Word = P.G₀.encode desc (α • P.G₀.generator desc) := rfl
@@ -990,8 +955,10 @@ theorem lhsExtractType2_ok (P : DecodablePairingGroupFamily) (tagDim : ℕ → �
   have hAne : dotMod q Δs c.aList ≠ 0 := fun h0 =>
     hA₂ (by rw [← hACast, h0, Nat.cast_zero])
   have hencσ : P.G₀.encode desc σ = fg.signature := (P.encode_eq_of_decode₀_eq_some hdecσ).symm
-  rw [lhsExtractFromSim_type2 P tagDim n desc d m hm α β ys aVec fg stR simHT yMiss cs hc p
-    hne huniq hvis]
+  rw [lhsExtractFromSim_reindexed P tagDim n desc d m hm α β ys aVec fg stR simHT yMiss cs hc
+    hvis]
+  dsimp only [gs] at hne huniq
+  simp only [hne, Bool.false_eq_true, ↓reduceIte, huniq]
   dsimp only [lhsExtractType2]
   have hseBasis : (lhsRealSignedEntryOf P desc d m gs α stR.hashTable p).basis = p.2 := rfl
   have hcDesc : c.desc = desc := rfl

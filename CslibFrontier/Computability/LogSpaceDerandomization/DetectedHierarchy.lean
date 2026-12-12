@@ -137,6 +137,13 @@ def primaryCopy (x : V 0) : ∀ l, V l
   | 0 => x
   | l + 1 => (e l).symm (toLex (primaryCopy x l, 0))
 
+omit [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)] in
+@[simp] theorem primaryCopy_zero (x : V 0) : primaryCopy P e x 0 = x := by rfl
+
+omit [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)] in
+@[simp] theorem primaryCopy_succ (x : V 0) (l : ℕ) :
+    primaryCopy P e x (l + 1) = (e l).symm (toLex (primaryCopy P e x l, 0)) := by rfl
+
 variable {P e X Y S}
 
 /-- **Every stage is a valid input of the next**: if `S` is strictly upper triangular,
