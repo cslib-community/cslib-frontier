@@ -115,9 +115,9 @@ theorem val_map_mul (k : ℕ) (c : List ℕ) : val p fl (c.map (k * ·)) = k * v
 /-! ### Changing the precision -/
 
 /-- Reduction `A_N → A_n` from a higher precision to a lower one. -/
-noncomputable def reduce {n N : ℕ} (h : n ≤ N) (fl : List ℕ) : Ring N fl →+* Ring n fl :=
+@[expose] noncomputable def reduce {n N : ℕ} (h : n ≤ N) (fl : List ℕ) : Ring N fl →+* Ring n fl :=
   AdjoinRoot.map (ZMod.castHom (pow_dvd_pow 2 h) (ZMod (2 ^ n))) _ _
-    (GaloisRing.map_castHom_map (monicOf fl) (pow_dvd_pow 2 h)).symm.dvd
+    (by exact (GaloisRing.map_castHom_map (monicOf fl) (pow_dvd_pow 2 h)).symm.dvd)
 
 /-- **Reduction keeps the coordinates.** -/
 theorem reduce_val {n N : ℕ} (h : n ≤ N) (c : List ℕ) :
