@@ -245,15 +245,6 @@ private theorem exists_lagrangeRootEval_eq {F : Type*} [Field F] [CharZero F] {N
   simp only [← smul_eq_C_mul]
   rw [add_comm, ← hD, shift_neg_shift]
 
-private theorem polynomial_coeffLast_nodeCount {R : Type*} [Field R] [CharZero R] {n : ℕ}
-    (i : ℕ) (F : SPFormula R (n + 1)) :
-    (SPFormula.coeffLast i F.nodeCount F).polynomial =
-      (lastVariableEquiv R n F.polynomial).coeff i :=
-  SPFormula.polynomial_coeffLast (fun α => (eval_lastVariableEquiv (C α) F.polynomial).symm)
-    (by rw [natDegree_lastVariableEquiv]
-        exact (degreeOf_le_totalDegree _ _).trans (SPFormula.totalDegree_polynomial_le_nodeCount F))
-    i
-
 private theorem polynomial_substFormula_shift {R : Type*} [Field R] {n : ℕ}
     (a : Fin n → R) (F : SPFormula R n) :
     (SPFormula.substFormula (SPFormula.affineInput id (fun _ => 1) a) F).polynomial =
@@ -261,54 +252,10 @@ private theorem polynomial_substFormula_shift {R : Type*} [Field R] {n : ℕ}
   simp only [SPFormula.polynomial_substFormula, SPFormula.polynomial_affineInput, id, C_1, one_mul]
   rfl
 
-private def addLastInput {R : Type*} [CommSemiring R] {n : ℕ} :
-    Fin (n + 1) → SPFormula R (n + 2) :=
-  Fin.lastCases (SPFormula.add ![1, 1] ![.input (Fin.last n).castSucc, .input (Fin.last (n + 1))])
-    fun k => .input k.castSucc.castSucc
-
-private noncomputable def derivLast {R : Type*} [Field R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) : SPFormula R (n + 1) :=
-  SPFormula.add ![(j.factorial : R)]
-    ![SPFormula.coeffLast j (SPFormula.substFormula addLastInput F).nodeCount
-      (SPFormula.substFormula addLastInput F)]
-
-private theorem lastVariableEquiv_derivLast {R : Type*} [Field R] [CharZero R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) :
-    lastVariableEquiv R n (derivLast j F).polynomial =
-      Polynomial.derivative^[j] (lastVariableEquiv R n F.polynomial) := by
-  rw [derivLast, SPFormula.polynomial_add, Fin.sum_univ_one, Matrix.cons_val_zero,
-    Matrix.cons_val_zero, polynomial_coeffLast_nodeCount, SPFormula.polynomial_substFormula,
-    ← smul_eq_C_mul]
-  exact lastVariableEquiv_factorial_smul_coeff_of_addLast
-    (by simp [addLastInput, Fin.sum_univ_two]) (fun k => by simp [addLastInput]) j F.polynomial
-
-private theorem productDepth_derivLast_le {R : Type*} [Field R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) :
-    (derivLast j F).productDepth ≤ F.productDepth := by
-  rw [derivLast, SPFormula.productDepth_add]
-  refine Finset.sup_le fun i _ => ?_
-  fin_cases i
-  refine (SPFormula.productDepth_coeffLast_le _ _ _).trans <|
-    (SPFormula.productDepth_substFormula_le (B := 0) (fun k => ?_) F).trans_eq (add_zero _)
-  refine Fin.lastCases ?_ (fun k => by simp [addLastInput]) k
-  simp [addLastInput, SPFormula.productDepth_add, Fin.forall_fin_two]
-
-private theorem nodeCount_derivLast_le {R : Type*} [Field R] {n : ℕ}
-    (j : ℕ) (F : SPFormula R (n + 1)) :
-    (derivLast j F).nodeCount ≤ (3 * F.nodeCount + 1) * (3 * F.nodeCount) + 2 := by
-  have hH : (SPFormula.substFormula addLastInput F).nodeCount ≤ 3 * F.nodeCount :=
-    (SPFormula.nodeCount_substFormula_le (S := 3)
-      (Fin.lastCases (by simp [addLastInput, Fin.sum_univ_two]) fun _ => by simp [addLastInput])
-      (by norm_num) F).trans_eq (mul_comm _ _)
-  rw [derivLast, Formula.nodeCount_gate, Fin.sum_univ_one, Matrix.cons_val_zero]
-  have := SPFormula.nodeCount_coeffLast_le j (SPFormula.substFormula addLastInput F).nodeCount
-    (SPFormula.substFormula addLastInput F)
-  nlinarith only [hH, this]
-
-private noncomputable def lagrangeRootFormula {R : Type*} [Field R] {N : ℕ}
+private noncomputable def lagrangeRootFormula {R : Type*} [Field R] [CharZero R] {N : ℕ}
     (j D : ℕ) (x₀ : Fin N → R) (α c : R) (F : SPFormula R (N + 1)) : SPFormula R N :=
   let QF := SPFormula.substFormula (SPFormula.affineInput id (fun _ => 1) (Fin.lastCases α x₀))
-    (derivLast j F)
+    (SPFormula.derivLast j F)
   let G₀ : SPFormula R (N + 1) := SPFormula.add ![1, -c⁻¹] ![.input (Fin.last N), QF]
   let Pm : ℕ → SPFormula R (N + 1) := fun m => SPFormula.prodOn (range (m + 1)) fun _ => G₀
   let S : SPFormula R N := SPFormula.sumOn (range (2 * (D + 1))) (fun m => ((m : R) + 1)⁻¹)
@@ -326,7 +273,7 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
   classical
   dsimp only [lagrangeRootFormula]
   set QF := SPFormula.substFormula (SPFormula.affineInput id (fun _ => 1) (Fin.lastCases α x₀))
-    (derivLast j F) with hQF
+    (SPFormula.derivLast j F) with hQF
   set G₀ : SPFormula R (N + 1) := SPFormula.add ![1, -c⁻¹] ![.input (Fin.last N), QF] with hG₀
   set Pm : ℕ → SPFormula R (N + 1) := fun m => SPFormula.prodOn (range (m + 1)) fun _ => G₀ with hPm
   set S : SPFormula R N := SPFormula.sumOn (range (2 * (D + 1))) (fun m => ((m : R) + 1)⁻¹)
@@ -338,15 +285,17 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
       ((Polynomial.derivative^[j] (lastVariableEquiv R N F.polynomial)).map
         (shift x₀ : _ →ₐ[R] _).toRingHom)
     have hQFp : lastVariableEquiv R N QF.polynomial = Q := by
-      rw [hQF, polynomial_substFormula_shift, lastVariableEquiv_shift, lastVariableEquiv_derivLast]
+      rw [hQF, polynomial_substFormula_shift, lastVariableEquiv_shift,
+        SPFormula.lastVariableEquiv_derivLast]
     have hG₀p : lastVariableEquiv R N G₀.polynomial = Polynomial.X - Polynomial.C (C c⁻¹) * Q := by
       simp [hG₀, Fin.sum_univ_two, lastVariableEquiv_X_last, hQFp]; ring
     have hSp : S.polynomial = ∑ m ∈ range (2 * (D + 1)), C (((m : R) + 1)⁻¹) *
         ((Polynomial.X - Polynomial.C (C c⁻¹) * Q) ^ (m + 1)).coeff m := by
       rw [hS, SPFormula.polynomial_sumOn]
       refine sum_congr rfl fun m _ => ?_
-      rw [polynomial_coeffLast_nodeCount, hPm, SPFormula.polynomial_prodOn, map_prod, prod_const,
-        card_range, hG₀p]
+      rw [SPFormula.coeffLast, SPFormula.polynomial_coeffLastNodes _
+          ((degreeOf_le_totalDegree _ _).trans (SPFormula.totalDegree_polynomial_le_nodeCount _)),
+        hPm, SPFormula.polynomial_prodOn, map_prod, prod_const, card_range, hG₀p]
     have hTp : T.polynomial = truncateTotalDegree D S.polynomial + C α := by
       simp only [hT, SPFormula.polynomial_add, Fin.sum_univ_two, Matrix.cons_val_zero,
         Matrix.cons_val_one, C_1, one_mul, SPFormula.polynomial_const, hL,
@@ -357,7 +306,7 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
   · have hQFd : QF.productDepth ≤ F.productDepth :=
       (SPFormula.productDepth_substFormula_le (B := 0)
         (fun k => (SPFormula.productDepth_affineInput _ _ _ k).le) _).trans
-        ((add_zero _).trans_le (productDepth_derivLast_le j F))
+        ((add_zero _).trans_le (SPFormula.productDepth_derivLast_le j F))
     have hG₀d : G₀.productDepth ≤ F.productDepth := by
       simp [hG₀, SPFormula.productDepth_add, Fin.forall_fin_two, hQFd]
     have hSd : S.productDepth ≤ F.productDepth + 1 := SPFormula.productDepth_sumOn_le _ fun m _ =>
@@ -372,8 +321,9 @@ private theorem lagrangeRootFormula_spec {R : Type*} [Field R] [CharZero R] {N :
   · set s := F.nodeCount
     have hpos : 0 < (D + 1) * (s + 1) ^ 2 :=
       Nat.mul_pos (Nat.succ_pos D) (Nat.pow_pos (Nat.succ_pos s))
-    have hDer : _ ≤ (3 * s + 1) * (3 * s) + 2 := nodeCount_derivLast_le j F
-    have hQFn : QF.nodeCount ≤ (derivLast j F).nodeCount * 3 :=
+    have hDer : (SPFormula.derivLast j F).nodeCount ≤ 3 * (s + 1) * s + 2 :=
+      SPFormula.nodeCount_derivLast_le j F
+    have hQFn : QF.nodeCount ≤ (SPFormula.derivLast j F).nodeCount * 3 :=
       SPFormula.nodeCount_substFormula_le (fun k => (SPFormula.nodeCount_affineInput _ _ _ k).le)
         (by decide) _
     have hG₀b : G₀.nodeCount ≤ 44 * (s + 1) ^ 2 := by

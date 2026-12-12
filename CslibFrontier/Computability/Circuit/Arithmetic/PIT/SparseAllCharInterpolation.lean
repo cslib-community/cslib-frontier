@@ -1470,7 +1470,7 @@ private theorem aeval_pow_eq_eval_map {K L : Type*} [CommSemiring K] [CommSemiri
     MvPolynomial.aeval (fun i => α ^ w i) f =
       (MvPolynomial.aeval (fun i : Fin n => (Polynomial.X : Polynomial L) ^ w i)
         (MvPolynomial.map (algebraMap K L) f)).eval α := by
-  rw [MvPolynomial.eval_polynomial_aeval, MvPolynomial.aeval_def,
+  rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval, MvPolynomial.aeval_def,
     MvPolynomial.eval₂_eq_eval_map]
   exact congrArg (fun p => MvPolynomial.eval p (MvPolynomial.map (algebraMap K L) f))
     (funext fun i => by rw [Polynomial.eval_pow, Polynomial.eval_X])

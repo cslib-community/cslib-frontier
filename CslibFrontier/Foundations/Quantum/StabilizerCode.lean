@@ -518,14 +518,15 @@ private theorem isDecoupled_biUnion_right {n : ℕ} {ι : Type*} {G : Finset (Pa
       · exact Finset.disjoint_left.mp h2 hqg hqj
 
 /-- Splitting a cleaning operator `g ∈ span G` into its generators touching `M` and generators
-disjoint from `M` localizes `p + gIn` to `S ∪ (extBoundary G M)`. -/
+disjoint from `M` localizes `p + gIn` to `(S ∪ B) \ M`, where `B` is the union of supports of
+generators in `G` intersecting `M`. -/
 private theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec n)}
     {V : Submodule (ZMod 2) (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = V)
     {M S : Finset (Fin n)} {p g : PauliVec n}
     (hpMS : pauliSupp p ⊆ M ∪ S) (hg : g ∈ V) (hclean : pauliSupp (p + g) ⊆ Mᶜ) :
     ∃ gIn ∈ V, pauliSupp (p + gIn) ⊆
-      S ∪ ((G.filter fun x => ¬ Disjoint (pauliSupp x) M).biUnion pauliSupp \ M) := by
+      (S ∪ (G.filter fun x => ¬ Disjoint (pauliSupp x) M).biUnion pauliSupp) \ M := by
   let Gin : Finset (PauliVec n) := G.filter fun x => ¬ Disjoint (pauliSupp x) M
   let Gout : Finset (PauliVec n) := G.filter fun x => Disjoint (pauliSupp x) M
   have hGsplit : (G : Set (PauliVec n)) = (Gin : Set (PauliVec n)) ∪ (Gout : Set (PauliVec n)) := by
@@ -558,11 +559,12 @@ private theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec
     exact (pauliSupp_add_subset _ _).trans (Finset.union_subset hclean hgOut_supp)
   refine ⟨gIn, hgIn_V, fun i hi => ?_⟩
   have hnotM : i ∉ M := Finset.mem_compl.mp (hpIn_notM hi)
+  refine Finset.mem_sdiff.mpr ⟨?_, hnotM⟩
   rcases Finset.mem_union.mp (pauliSupp_add_subset p gIn hi) with hip | hig
   · rcases Finset.mem_union.mp (hpMS hip) with hiM | hiS
     · exact absurd hiM hnotM
     · exact Finset.mem_union_left _ hiS
-  · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hgIn_supp hig, hnotM⟩)
+  · exact Finset.mem_union_right _ (hgIn_supp hig)
 
 /-- If `U, V ≤ PauliVec n` satisfy `finrank U < finrank V` and every `p ∈ V \ U` has
 Pauli weight at least `d`, then `d ≤ n`. -/
@@ -662,12 +664,13 @@ theorem sympOrth_inf_pauliSupportedOn_union_le_of_isDecoupled {n : ℕ} {G : Fin
   exact V.add_mem hp1V (h₂ ⟨hp2U, pauliSupp_pauliRestrict_subset M₂ p⟩)
 
 /-- Local-cleaning expansion step: if `p ∈ V` supported in `M ∪ S` can be cleaned off `M` by
-`g ∈ U = span G` and `S` plus the exterior `G`-boundary of `M` has size `< d`, then `p ∈ U`. -/
+`g ∈ U = span G` and `(S ∪ B) \ M` (where `B` is the union of supports of generators in `G`
+touching `M`) has size `< d`, then `p ∈ U`. -/
 theorem mem_of_boundary_cleaning_lt {n d : ℕ} {G : Finset (PauliVec n)}
     {U V : Submodule (ZMod 2) (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = U) (hUV : U ≤ V)
     (hD : ∀ p ∈ V, p ∉ U → d ≤ pauliVecWeight p) {M S : Finset (Fin n)}
-    (hbd : (S ∪ ((G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d)
+    (hbd : ((S ∪ (G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp) \ M).card < d)
     {p g : PauliVec n} (hpV : p ∈ V) (hpMS : pauliSupp p ⊆ M ∪ S) (hg : g ∈ U)
     (hclean : pauliSupp (p + g) ⊆ Mᶜ) : p ∈ U := by
   obtain ⟨gIn, hgIn, hpIn_bd⟩ := exists_boundary_cleaning_of_span hG hpMS hg hclean
@@ -806,13 +809,13 @@ theorem isCorrectable_biUnion_of_pairwise_decoupled {ι : Type*}
 
 /-- **Abstract Local-Cleaning Expansion Lemma** (stabilizer-code expansion step derived from
 `cleaning_lemma`, supporting the hypercube-correctability argument of [BravyiPoulinTerhal2010]):
-if `M` is correctable and the union of `S` with the exterior generator-boundary of `M` has
-cardinality strictly less than `d`, then `M ∪ S` is correctable. -/
+if `M` is correctable and `(S ∪ B) \ M` (i.e., `S \ M` together with the exterior
+generator-boundary of `M`) has cardinality strictly less than `d`, then `M ∪ S` is correctable. -/
 theorem isCorrectable_union_of_boundary_lt (C : StabilizerCode n) {G : Finset (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = C.stab)
     {d : ℕ} (hD : C.HasDistance d) {M S : Finset (Fin n)}
     (hM : C.IsCorrectable M)
-    (hbd : (S ∪ ((G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d) :
+    (hbd : ((S ∪ (G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp) \ M).card < d) :
     C.IsCorrectable (M ∪ S) := by
   intro p ⟨hpC, hpMS⟩
   obtain ⟨s, hs, hclean⟩ := C.cleaning_lemma hM hpC
