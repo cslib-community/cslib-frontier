@@ -22,6 +22,11 @@ adding signed rectangle counts over feasible cut states, even though these recta
 
 ## Main results
 
+* `eventually_abs_correlation_hardForm_le_of_totalWitnesses` bounds absolute correlation
+  with the nonconstructively chosen family `hardForm` by `2 δ + 2^(-n/1000000)` for large
+  visible length `n`, fan-in at most two, at most `2.8 n` inner gates and at most `δ` excess
+  witnesses on average.
+
 * `abs_correlation_quadForm_le_of_cover_mass` bounds correlation from the total size of
   an arbitrary rectangle cover, counting overlaps.
 * `Network.abs_correlation_le_of_totalMultiplicity` uses the sum of feasible state counts.
@@ -196,5 +201,69 @@ theorem abs_correlation_quadForm_le_of_totalWitnesses {σ : Signature} {n k : �
   have H := N.abs_correlation_le_of_totalMultiplicity L Q M hM
   simp only [Fintype.card_fin] at H
   exact H
+
+
+open Filter
+
+universe v
+
+private theorem correlation_le_of_rank_gap {z A M D W K r δ : ℝ}
+    (hz : z ≤ 1) (hA : A ≤ D) (hD : 0 < D) (hW : 1 ≤ W) (hK : 0 < K)
+    (hr : 0 ≤ r) (hgap : 16 * W ≤ r ^ 2 * K) (hM : M ≤ A + δ * D)
+    (h : z * D ≤ 2 * (M - A + √(W * M * D / K)) + √(D * D / K)) :
+    z ≤ 2 * δ + r := by
+  by_cases hδ : 1 ≤ 2 * δ
+  · linarith only [hz, hδ, hr]
+  have hmass : M ≤ 2 * D := by
+    linarith only [hA, hM, hD, mul_le_mul_of_nonneg_right (le_of_not_ge hδ) hD.le]
+  have h₁ : √(W * M * D / K) ≤ 3 * r * D / 8 := by
+    apply Real.sqrt_le_iff.mpr
+    refine ⟨by positivity, (div_le_iff₀ hK).mpr ?_⟩
+    have hw := mul_le_mul_of_nonneg_right hmass (show 0 ≤ W * D by positivity)
+    linarith only [hw, mul_le_mul_of_nonneg_right hgap (sq_nonneg D),
+      show 0 ≤ W * D ^ 2 by positivity]
+  have h₂ : √(D * D / K) ≤ r * D / 4 := by
+    apply Real.sqrt_le_iff.mpr
+    refine ⟨by positivity, (div_le_iff₀ hK).mpr ?_⟩
+    linarith only [mul_le_mul_of_nonneg_right hgap (sq_nonneg D),
+      mul_le_mul_of_nonneg_right hW (sq_nonneg D)]
+  apply le_of_mul_le_mul_right _ hD
+  linarith only [h, h₁, h₂, hM]
+
+/-- **Average excess witnesses at 2.8 n gates.** Count accepting input-witness pairs
+beyond one per accepted input, and divide by the number of visible inputs. If this
+average is at most `δ`, the correlation penalty is at most `2 δ`. The bound is uniform
+in the witness length and in `δ`, which may depend on the circuit and on `n`. -/
+theorem eventually_abs_correlation_hardForm_le_of_totalWitnesses :
+    ∀ᶠ n : ℕ in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
+      (Acc : Set Bool) (c : Circuit σ (n + k) 1), c.FanInAtMost 2 →
+      (c.innerSize : ℝ) ≤ 14 / 5 * n →
+      let T := {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}
+      ∀ δ : ℝ, 0 ≤ δ →
+        (∑ x, ({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard : ℝ)) ≤
+          T.ncard + δ * 2 ^ n →
+        |correlation {x | hardForm n x} T| ≤ 2 * δ + (2 : ℝ) ^ (-(1 / 1000000 : ℝ) * n) := by
+  filter_upwards [eventually_small_or_exists_rank_gap (d := 1) le_rfl] with n hcut
+  intro k σ I Acc c hfan hsize T δ hδ hM
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have hT : N.accepted = T := by
+    simp only [T, N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
+  have H := hcut k σ I Acc c hfan (by push_cast; linarith)
+  simp only [Nat.cast_one, div_one, Nat.mul_one] at H
+  rw [← hT] at hM ⊢
+  rcases H with hs | ⟨L, hL⟩
+  · exact hs.trans (le_add_of_nonneg_left (by positivity))
+  have hA : (N.accepted.ncard : ℝ) ≤ 2 ^ n := by
+    have ha := ncard_le_card N.accepted
+    rw [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at ha
+    exact_mod_cast ha
+  refine correlation_le_of_rank_gap (W := 2 ^ (N.edgeCut L).ncard)
+    (K := 2 ^ (hardMatrix n + (hardMatrix n)ᵀ).cutRank (N.readIn L))
+    (abs_correlation_le_one _ _) hA (by positivity)
+    (one_le_pow₀ (by norm_num)) (by positivity) (by positivity) ?_ hM
+    (abs_correlation_quadForm_le_of_totalWitnesses c I Acc L (hardMatrix n))
+  refine le_trans ?_ hL
+  rw [pow_add, pow_succ]
+  exact le_of_eq (by ring)
 
 end Cslib.Circuits.Frontier

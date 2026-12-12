@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
@@ -101,10 +102,10 @@ private theorem eventually_narrow_layout (hd : 1 ≤ d) {γ : ℝ} (hγ : 0 < γ
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE 3 →
       ∀ s r : ℕ, G.cycleRank + r ≤ s + 1 → Nat.card V ≤ 4 * s + 3 →
       (d : ℝ) * (s - (n : ℝ)) ≤ 9 / 5 * n → (n : ℝ) - r ≤ 5 * γ * n →
-      ∃ π : Layout V, 1 + (((G.width π + 1) * d : ℕ) : ℝ) + γ * n - ((n / 2 : ℕ) : ℝ) ≤
+      ∃ π : Layout V, 3 + (((G.width π + 1) * d : ℕ) : ℝ) + γ * n - ((n / 2 : ℕ) : ℝ) ≤
         -(2 * γ) * n := by
   obtain ⟨C, hC⟩ := layoutBound_pairBound (γ / 100) (by positivity)
-  filter_upwards [eventually_const_le_mul ((d : ℝ) * (C + 1) + d + 3)
+  filter_upwards [eventually_const_le_mul ((d : ℝ) * (C + 1) + d + 5)
     (show (0 : ℝ) < 1 / 1000000 by norm_num)] with n hbudget
   intro V E _ _ G hconn hloop hdeg s r hcycle hV hsize hread
   obtain ⟨π, hπ⟩ := hC V E G hconn hloop hdeg
@@ -153,19 +154,18 @@ private theorem small_of_unread {V E : Type} (N : Network Bool (Fin n) V E)
   rw [hc, Nat.cast_zero]
   linarith
 
-/-- **Bounded-witness gate lower bound.** For each fixed positive `d`, every circuit of
-fan-in at most two with at most `(1 + 9/(5d)) n` inner gates and at most `d` accepting
-witnesses on each visible input has exponentially small absolute correlation with
-`hardForm n`. The witness length is arbitrary and the basis may depend on `n`. For `d = 1`
-this gives `2.8 n` gates, and for `d = 2` it gives `1.9 n`. -/
-theorem eventually_abs_correlation_hardForm_le_of_boundedWitnesses (hd : 1 ≤ d) :
+/-- Either the unread visible coordinates alone force low correlation, or there is a
+cut whose polar rank pays for degree-`d` interpolation with a factor of eight to spare.
+No restriction on the witness count enters the choice of cut. -/
+theorem eventually_small_or_exists_rank_gap (hd : 1 ≤ d) :
     ∀ᶠ n : ℕ in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ (n + k) 1), c.FanInAtMost 2 →
       (d : ℝ) * ((c.innerSize : ℝ) - n) ≤ 9 / 5 * n →
-      (∀ x, {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard ≤ d) →
-      |correlation {x | hardForm n x}
-        {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-          (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n) := by
+      let N := Compiler.hiddenNetwork c I fun _ => Acc
+      let r := (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n)
+      |correlation {x | hardForm n x} N.accepted| ≤ r ∨
+        ∃ L, (2 : ℝ) ^ (((N.edgeCut L).ncard + 1) * d + 3) ≤
+          r ^ 2 * 2 ^ (hardMatrix n + (hardMatrix n)ᵀ).cutRank (N.readIn L) := by
   let γ : ℝ := (1 / 1000000) / d
   have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
   have hγ : 0 < γ := div_pos (by norm_num) (zero_lt_one.trans_le hd')
@@ -174,16 +174,13 @@ theorem eventually_abs_correlation_hardForm_le_of_boundedWitnesses (hd : 1 ≤ d
     exact div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0)
   filter_upwards [eventually_narrow_layout hd hγ hγd, isLittleO_hardDeficiency.eventually_le_mul hγ,
     eventually_const_le_mul 1 hγ] with n hlayout he hn
-  intro k σ I Acc c hfan hsize h
+  intro k σ I Acc c hfan hsize
   let N := Compiler.hiddenNetwork c I fun _ => Acc
-  have hacc : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
-    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
-  rw [← hacc]
   have hQ (U : Set (Fin n)) (hU : U.ncard = n / 2) :
       ((n / 2 : ℕ) : ℝ) ≤ (hardMatrix n + (hardMatrix n)ᵀ).cutRank U + γ * n :=
     (half_le_cutRank_hardMatrix_add n U hU).trans (add_le_add_right he _)
   by_cases hm : 5 * γ * n ≤ ((min N.readᶜ.ncard (n / 2) : ℕ) : ℝ)
-  · exact small_of_unread N hn hQ hm
+  · exact Or.inl (small_of_unread N hn hQ hm)
   have hhalf : 5 * γ * n ≤ ((n / 2 : ℕ) : ℝ) := by
     have hh : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
       exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
@@ -205,20 +202,47 @@ theorem eventually_abs_correlation_hardForm_le_of_boundedWitnesses (hd : 1 ≤ d
     (Compiler.card_vertex_le hfan) hsize (by linarith only [hm, ht'])
   obtain ⟨t, -, hX⟩ := N.exists_ncard_readIn_initial_eq π
     (Compiler.ncard_readAt_hiddenNetwork_le c I _) hread
+  refine Or.inr ⟨π.initial t, ?_⟩
   let G := Compiler.graph c
-  let X := N.readIn (π.initial t)
-  have H := sq_correlation_quadForm_mul_le_of_boundedWitnesses c I Acc h
-    (π.initial t) (hardMatrix n)
-  have H' : correlation {x | hardForm n x} N.accepted ^ 2 *
-      2 ^ (hardMatrix n + (hardMatrix n)ᵀ).cutRank X ≤ 2 * 2 ^ ((G.width π + 1) * d) := by
-    refine H.trans ?_
-    have hb := (choose_le_width_pow (G.frontier π t).ncard d).trans
-      (Nat.pow_le_pow_right (by decide : 0 < 2)
-        (Nat.mul_le_mul_right d (Nat.add_le_add_right (G.ncard_frontier_le_width π t) 1)))
-    exact_mod_cast hb.trans (Nat.le_mul_of_pos_left _ two_pos)
-  apply abs_le_two_rpow_of_sq_le
-  refine (le_rpow_of_mul_two_pow_le H' (r := ((n / 2 : ℕ) : ℝ) - γ * n)
-    (by linarith only [hQ X hX])).trans ?_
-  exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith only [hπ])
+  let m := (G.width π + 1) * d
+  let ρ := (hardMatrix n + (hardMatrix n)ᵀ).cutRank (N.readIn (π.initial t))
+  have hm' : ((N.edgeCut (π.initial t)).ncard + 1) * d ≤ m :=
+    Nat.mul_le_mul_right d (Nat.add_le_add_right (G.ncard_frontier_le_width π t) 1)
+  have he : 3 + (m : ℝ) - ρ ≤ -(2 * γ) * n := by
+    have hr := hQ _ hX
+    unfold m ρ
+    linarith only [hπ, hr]
+  refine (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) (Nat.add_le_add_right hm' 3)).trans ?_
+  change (2 : ℝ) ^ (m + 3) ≤ (2 ^ (-γ * n)) ^ 2 * 2 ^ ρ
+  real_log [he]
+
+/-- **Bounded-witness gate lower bound.** For each fixed positive `d`, every circuit of
+fan-in at most two with at most `(1 + 9/(5d)) n` inner gates and at most `d` accepting
+witnesses on each visible input has exponentially small absolute correlation with
+`hardForm n`. The witness length is arbitrary and the basis may depend on `n`. For `d = 1`
+this gives `2.8 n` gates, and for `d = 2` it gives `1.9 n`. -/
+theorem eventually_abs_correlation_hardForm_le_of_boundedWitnesses (hd : 1 ≤ d) :
+    ∀ᶠ n : ℕ in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
+      (Acc : Set Bool) (c : Circuit σ (n + k) 1), c.FanInAtMost 2 →
+      (d : ℝ) * ((c.innerSize : ℝ) - n) ≤ 9 / 5 * n →
+      (∀ x, {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard ≤ d) →
+      |correlation {x | hardForm n x}
+        {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
+          (2 : ℝ) ^ (-((1 / 1000000 : ℝ) / d) * n) := by
+  filter_upwards [eventually_small_or_exists_rank_gap hd] with n hcut
+  intro k σ I Acc c hfan hsize h
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have hacc : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
+    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]
+  rw [← hacc]
+  rcases hcut k σ I Acc c hfan hsize with hs | ⟨L, hL⟩
+  · exact hs
+  have H := sq_correlation_quadForm_mul_le_of_boundedWitnesses c I Acc h L (hardMatrix n)
+  apply abs_le_of_sq_le_sq _ (by positivity)
+  apply le_of_mul_le_mul_right _ (by positivity :
+    (0 : ℝ) < 2 ^ (hardMatrix n + (hardMatrix n)ᵀ).cutRank (N.readIn L))
+  refine H.trans (le_trans ?_ hL)
+  exact_mod_cast (choose_le_width_pow (N.edgeCut L).ncard d).trans
+    (Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_add_right _ 3))
 
 end Cslib.Circuits.Frontier
