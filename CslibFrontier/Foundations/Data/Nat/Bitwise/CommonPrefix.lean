@@ -27,6 +27,7 @@ proof of [Bogdanov and Trevisan, Claim 20][BogdanovTrevisan2006].
   their exclusive or is below `2 ^ k`.
 * `Nat.lt_commonPrefix_mid_le`: the split of `A < B` at their highest differing bit.
 * `Nat.div_two_pow_sub_succ`: one MSB-first binary prefix step `v / 2 ^ (r - (t + 1))`.
+* `Nat.mod_two_pow_succ_testBit`: one LSB-first binary suffix step `v % 2 ^ (k + 1)`.
 
 ## References
 
@@ -81,10 +82,12 @@ theorem lt_commonPrefix_mid_le {A B : ℕ} (hAB : A < B) :
 /-- Extending an MSB-first binary prefix by one bit shifts left and adds `v.testBit (r - 1 - t)`. -/
 theorem div_two_pow_sub_succ (v r t : ℕ) (ht : t < r) :
     v / 2 ^ (r - (t + 1)) = 2 * (v / 2 ^ (r - t)) + (v.testBit (r - 1 - t)).toNat := by
-  have he : r - t = (r - (t + 1)) + 1 := by omega
-  have hsub : r - 1 - t = r - (t + 1) := by omega
-  rw [he, pow_succ, ← Nat.div_div_eq_div_mul, hsub, Nat.testBit_eq_decide_div_mod_eq]
-  have hdm := (Nat.div_add_mod (v / 2 ^ (r - (t + 1))) 2).symm
-  rcases Nat.mod_two_eq_zero_or_one (v / 2 ^ (r - (t + 1))) with h | h <;> simp [h] <;> omega
+  rw [show r - t = (r - (t + 1)) + 1 by omega, pow_succ, ← Nat.div_div_eq_div_mul,
+    show r - 1 - t = r - (t + 1) by omega, Nat.toNat_testBit, Nat.div_add_mod]
+
+/-- Extending an LSB-first binary suffix by one bit adds `(v.testBit k).toNat * 2 ^ k`. -/
+theorem mod_two_pow_succ_testBit (v k : ℕ) :
+    v % 2 ^ (k + 1) = v % 2 ^ k + (v.testBit k).toNat * 2 ^ k := by
+  rw [Nat.mod_pow_succ, Nat.toNat_testBit, Nat.mul_comm (2 ^ k), Nat.add_comm]
 
 end Nat

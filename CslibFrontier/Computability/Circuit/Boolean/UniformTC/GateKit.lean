@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 public import CslibFrontier.Computability.Circuit.Boolean.DepthTime
-public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import CslibFrontier.Foundations.Data.BitString.Binary
 
 /-!
@@ -25,12 +24,6 @@ Lightweight gate-primitive module for uniform TCⁱ, ACⁱ[q], and NC circuit co
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.getD_evalCode_const`, `Cslib.Circuits.Boolean.getD_evalCode_not`,
-  `Cslib.Circuits.Boolean.getD_evalCode_and`, `Cslib.Circuits.Boolean.getD_evalCode_or`,
-  `Cslib.Circuits.Boolean.getD_wireDepthsCode_const`,
-  `Cslib.Circuits.Boolean.getD_wireDepthsCode_not`,
-  `Cslib.Circuits.Boolean.getD_wireDepthsCode_and`,
-  `Cslib.Circuits.Boolean.getD_wireDepthsCode_or`: single-gate De Morgan trace and depth getters.
 * `Cslib.Circuits.Boolean.UniformTC.fullAdderGate_wf`,
   `Cslib.Circuits.Boolean.UniformTC.eval_fullAdderGate`,
   `Cslib.Circuits.Boolean.UniformTC.depth_fullAdderGate`: well-formedness, exact evaluation, and
@@ -43,136 +36,41 @@ Lightweight gate-primitive module for uniform TCⁱ, ACⁱ[q], and NC circuit co
 
 public section
 
-namespace Cslib.Circuits.Boolean
-
-/-! ### Single-gate De Morgan trace and depth getters -/
-
-/-- A constant gate at index `j` writes `b` to trace wire `n + j`. -/
-theorem getD_evalCode_const {n j : ℕ} {b : Bool} {x : List Bool}
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature x.length 0 gs)
-    (hx : x.length = n) (hget : gs[j]? = some (.const b, [])) :
-    (evalCode interpretation false x gs).getD (n + j) false = b := by
-  have h := getD_evalCode interpretation false x hwf hget
-  rwa [hx] at h
-
-/-- A negation gate at index `j` writes `!tr[a]` to trace wire `n + j`. -/
-theorem getD_evalCode_not {n j a : ℕ} {x : List Bool}
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature x.length 0 gs)
-    (hx : x.length = n) (hget : gs[j]? = some (.not, [a])) :
-    (evalCode interpretation false x gs).getD (n + j) false =
-      !(evalCode interpretation false x gs).getD a false := by
-  have h := getD_evalCode interpretation false x hwf hget
-  rwa [hx] at h
-
-/-- A conjunction gate at index `j` writes `tr[a] && tr[b]` to trace wire `n + j`. -/
-theorem getD_evalCode_and {n j a b : ℕ} {x : List Bool}
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature x.length 0 gs)
-    (hx : x.length = n) (hget : gs[j]? = some (.and, [a, b])) :
-    (evalCode interpretation false x gs).getD (n + j) false =
-      ((evalCode interpretation false x gs).getD a false &&
-        (evalCode interpretation false x gs).getD b false) := by
-  have h := getD_evalCode interpretation false x hwf hget
-  rwa [hx] at h
-
-/-- A disjunction gate at index `j` writes `tr[a] || tr[b]` to trace wire `n + j`. -/
-theorem getD_evalCode_or {n j a b : ℕ} {x : List Bool}
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature x.length 0 gs)
-    (hx : x.length = n) (hget : gs[j]? = some (.or, [a, b])) :
-    (evalCode interpretation false x gs).getD (n + j) false =
-      ((evalCode interpretation false x gs).getD a false ||
-        (evalCode interpretation false x gs).getD b false) := by
-  have h := getD_evalCode interpretation false x hwf hget
-  rwa [hx] at h
-
-private theorem depthInterpretation_unary (values : Fin (signature.Arity Op.not) → ℕ) :
-    depthInterpretation (σ := signature) 1 Op.not values = values 0 + 1 := by
-  simp only [depthInterpretation, Pi.one_apply, Fin.foldl_succ_last, Fin.foldl_zero, Nat.zero_max]
-  rfl
-
-private theorem depthInterpretation_bin {op : Op} (h : signature.Arity op = 2)
-    (values : Fin (signature.Arity op) → ℕ) :
-    depthInterpretation (σ := signature) 1 op values =
-      max (values ⟨0, by omega⟩) (values ⟨1, by omega⟩) + 1 := by
-  cases op with
-  | const _ => cases h
-  | not => cases h
-  | and | or =>
-    simp only [depthInterpretation, Pi.one_apply, Fin.foldl_succ_last, Fin.foldl_zero, Nat.zero_max]
-    rfl
-
-/-- A constant gate at index `j` has wire depth `1` at `n + j`. -/
-theorem getD_wireDepthsCode_const {n j : ℕ} {b : Bool} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hget : gs[j]? = some (.const b, [])) :
-    (wireDepthsCode n gs).getD (n + j) 0 = 1 := by
-  have h := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-    (by simpa only [List.length_replicate] using hwf) hget
-  rw [List.length_replicate] at h
-  exact h
-
-/-- A negation gate at index `j` has wire depth `wd[a] + 1` at `n + j`. -/
-theorem getD_wireDepthsCode_not {n j a : ℕ} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hget : gs[j]? = some (.not, [a])) :
-    (wireDepthsCode n gs).getD (n + j) 0 = (wireDepthsCode n gs).getD a 0 + 1 := by
-  have h := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-    (by simpa only [List.length_replicate] using hwf) hget
-  rw [List.length_replicate] at h
-  exact h.trans (depthInterpretation_unary _)
-
-/-- A conjunction gate at index `j` has wire depth `max wd[a] wd[b] + 1` at `n + j`. -/
-theorem getD_wireDepthsCode_and {n j a b : ℕ} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hget : gs[j]? = some (.and, [a, b])) :
-    (wireDepthsCode n gs).getD (n + j) 0 =
-      max ((wireDepthsCode n gs).getD a 0) ((wireDepthsCode n gs).getD b 0) + 1 := by
-  have h := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-    (by simpa only [List.length_replicate] using hwf) hget
-  rw [List.length_replicate] at h
-  exact h.trans (depthInterpretation_bin rfl _)
-
-/-- A disjunction gate at index `j` has wire depth `max wd[a] wd[b] + 1` at `n + j`. -/
-theorem getD_wireDepthsCode_or {n j a b : ℕ} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hget : gs[j]? = some (.or, [a, b])) :
-    (wireDepthsCode n gs).getD (n + j) 0 =
-      max ((wireDepthsCode n gs).getD a 0) ((wireDepthsCode n gs).getD b 0) + 1 := by
-  have h := getD_evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-    (by simpa only [List.length_replicate] using hwf) hget
-  rw [List.length_replicate] at h
-  exact h.trans (depthInterpretation_bin rfl _)
-
-namespace UniformTC
+namespace Cslib.Circuits.Boolean.UniformTC
 
 /-! ### 15-gate 1-bit full adder primitive -/
 
 /-- Closed-form 15-gate De Morgan 1-bit full adder at base wire `baseA` on earlier wires `a, b, c`:
 offset `9` outputs `(a ^^ b) ^^ c` (depth `≤ max(a,b,c) + 6`) and offset `14` outputs
 `maj3 a b c` (depth `≤ max(a,b,c) + 3`). -/
-@[expose] def fullAdderGate (baseA a b c : ℕ) : ℕ → Op × List ℕ
-  | 0 => (.not, [a])
-  | 1 => (.not, [b])
-  | 2 => (.and, [a, baseA + 1])
-  | 3 => (.and, [baseA, b])
-  | 4 => (.or, [baseA + 2, baseA + 3])
-  | 5 => (.not, [baseA + 4])
-  | 6 => (.not, [c])
-  | 7 => (.and, [baseA + 4, baseA + 6])
-  | 8 => (.and, [baseA + 5, c])
-  | 9 => (.or, [baseA + 7, baseA + 8])
-  | 10 => (.and, [a, b])
-  | 11 => (.and, [a, c])
-  | 12 => (.and, [b, c])
-  | 13 => (.or, [baseA + 11, baseA + 12])
-  | _ => (.or, [baseA + 10, baseA + 13])
+@[expose] def fullAdderGate (baseA a b c off : ℕ) : Op × List ℕ :=
+  if off < 7 then
+    if off = 0 then (.not, [a])
+    else if off = 1 then (.not, [b])
+    else if off = 2 then (.and, [a, baseA + 1])
+    else if off = 3 then (.and, [baseA, b])
+    else if off = 4 then (.or, [baseA + 2, baseA + 3])
+    else if off = 5 then (.not, [baseA + 4])
+    else (.not, [c])
+  else
+    if off = 7 then (.and, [baseA + 4, baseA + 6])
+    else if off = 8 then (.and, [baseA + 5, c])
+    else if off = 9 then (.or, [baseA + 7, baseA + 8])
+    else if off = 10 then (.and, [a, b])
+    else if off = 11 then (.and, [a, c])
+    else if off = 12 then (.and, [b, c])
+    else if off = 13 then (.or, [baseA + 11, baseA + 12])
+    else (.or, [baseA + 10, baseA + 13])
 
-/-- Every gate `off < 15` of `fullAdderGate baseA a b c` has valid arity and earlier input wires. -/
+/-- Every gate `off` of `fullAdderGate baseA a b c` has valid arity and earlier input wires. -/
 theorem fullAdderGate_wf {baseA a b c off : ℕ}
-    (ha : a < baseA) (hb : b < baseA) (hc : c < baseA) (hoff : off < 15) :
+    (ha : a < baseA) (hb : b < baseA) (hc : c < baseA) :
     let g := fullAdderGate baseA a b c off
     g.2.length = signature.Arity g.1 ∧ ∀ w ∈ g.2, w < baseA + off := by
-  have : off = 0 ∨ off = 1 ∨ off = 2 ∨ off = 3 ∨ off = 4 ∨ off = 5 ∨ off = 6 ∨ off = 7 ∨
-      off = 8 ∨ off = 9 ∨ off = 10 ∨ off = 11 ∨ off = 12 ∨ off = 13 ∨ off = 14 := by omega
-  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl <;>
+  dsimp only [fullAdderGate]
+  split_ifs <;>
     exact ⟨rfl, fun w hw => by
-      simp only [fullAdderGate, List.mem_cons, List.not_mem_nil, or_false] at hw
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
       rcases hw with rfl | rfl <;> omega⟩
 
 /-- Exact trace evaluation of `fullAdderGate`: offset `9` computes `(a ^^ b) ^^ c` and offset `14`
@@ -189,18 +87,18 @@ theorem eval_fullAdderGate {n baseA a b c : ℕ} {x : List Bool}
   intro tr
   have hnot (off u : ℕ) (hoff : off < 15) (heq : fullAdderGate baseA a b c off = (.not, [u])) :
       tr.getD (baseA + off) false = !tr.getD u false := by
-    have h := getD_evalCode_not hwf hx (heq ▸ hget off hoff)
-    rwa [show n + (baseA - n + off) = baseA + off by omega] at h
+    have h := getD_evalCode_not hwf (heq ▸ hget off hoff)
+    rwa [hx, show n + (baseA - n + off) = baseA + off by omega] at h
   have hand (off u v : ℕ) (hoff : off < 15)
       (heq : fullAdderGate baseA a b c off = (.and, [u, v])) :
       tr.getD (baseA + off) false = (tr.getD u false && tr.getD v false) := by
-    have h := getD_evalCode_and hwf hx (heq ▸ hget off hoff)
-    rwa [show n + (baseA - n + off) = baseA + off by omega] at h
+    have h := getD_evalCode_and hwf (heq ▸ hget off hoff)
+    rwa [hx, show n + (baseA - n + off) = baseA + off by omega] at h
   have hor (off u v : ℕ) (hoff : off < 15)
       (heq : fullAdderGate baseA a b c off = (.or, [u, v])) :
       tr.getD (baseA + off) false = (tr.getD u false || tr.getD v false) := by
-    have h := getD_evalCode_or hwf hx (heq ▸ hget off hoff)
-    rwa [show n + (baseA - n + off) = baseA + off by omega] at h
+    have h := getD_evalCode_or hwf (heq ▸ hget off hoff)
+    rwa [hx, show n + (baseA - n + off) = baseA + off by omega] at h
   have h0 : tr.getD baseA false = !tr.getD a false := by
     simpa only [add_zero] using hnot 0 a (by decide) rfl
   have h1 := hnot 1 b (by decide) rfl
@@ -332,6 +230,4 @@ theorem traceWordVal_csa42_mod {tr : List Bool} {w : ℕ}
     Nat.add_mod ((BitString.equivFin w _ : ℕ) + _),
     val_csaSum_add_val_csaCarry_mod, ← Nat.add_mod, Nat.add_assoc]
 
-end UniformTC
-
-end Cslib.Circuits.Boolean
+end Cslib.Circuits.Boolean.UniformTC

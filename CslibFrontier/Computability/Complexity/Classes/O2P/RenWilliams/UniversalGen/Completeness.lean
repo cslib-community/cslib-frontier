@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Code
 public import CslibFrontier.Computability.MCSP.NP
+import CslibFrontier.Computability.Circuit.Boolean.DepthTime
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -55,30 +56,6 @@ section TraceGadgets
 variable {xList : List Bool} {gates : List (Op × List ℕ)}
 variable (hcode : Program.IsCodeFrom signature xList.length 0 gates)
 include hcode
-
-private theorem getD_evalCode_const {j : ℕ} {b : Bool}
-    (hg : gates[j]? = some (Op.const b, [])) :
-    (evalCode interpretation false xList gates).getD (xList.length + j) false = b := by
-  simpa [interpretation] using getD_evalCode interpretation false xList hcode hg
-
-private theorem getD_evalCode_not {j a : ℕ} (hg : gates[j]? = some (Op.not, [a])) :
-    (evalCode interpretation false xList gates).getD (xList.length + j) false =
-      !((evalCode interpretation false xList gates).getD a false) := by
-  simpa [interpretation, Fin.val_zero] using getD_evalCode interpretation false xList hcode hg
-
-private theorem getD_evalCode_and {j a b : ℕ} (hg : gates[j]? = some (Op.and, [a, b])) :
-    (evalCode interpretation false xList gates).getD (xList.length + j) false =
-      ((evalCode interpretation false xList gates).getD a false &&
-        (evalCode interpretation false xList gates).getD b false) := by
-  simpa [interpretation, Fin.val_zero, Fin.val_one] using
-    getD_evalCode interpretation false xList hcode hg
-
-private theorem getD_evalCode_or {j a b : ℕ} (hg : gates[j]? = some (Op.or, [a, b])) :
-    (evalCode interpretation false xList gates).getD (xList.length + j) false =
-      ((evalCode interpretation false xList gates).getD a false ||
-        (evalCode interpretation false xList gates).getD b false) := by
-  simpa [interpretation, Fin.val_zero, Fin.val_one] using
-    getD_evalCode interpretation false xList hcode hg
 
 private theorem eval_rwMuxGates {start sel lo hi : ℕ} (hle : xList.length ≤ start)
     (hmux : ∀ k < 4, gates[start - xList.length + k]? = (rwMuxGates start sel lo hi)[k]?) :

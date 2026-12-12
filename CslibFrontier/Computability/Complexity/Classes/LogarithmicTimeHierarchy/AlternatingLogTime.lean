@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHier
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import Mathlib.Basic.Sign.Defs
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
 import CslibFrontier.Logics.FirstOrder.Ordered.Division
@@ -3317,10 +3318,6 @@ private theorem tapeBits_update_cell {L u v j : ℕ} {b : Bool} (hj : j < L)
       simp only [tapeBits, hL, hrest z.toNat hi hne]
     · simp only [tapeBits_none hL]
 
-private theorem nat_mod_pow_succ_eq (x k : ℕ) :
-    x % 2 ^ (k + 1) = x % 2 ^ k + (x.testBit k).toNat * 2 ^ k := by
-  rw [Nat.mod_pow_succ, Nat.toNat_testBit, Nat.mul_comm (2 ^ k), Nat.add_comm]
-
 /-- LSB-first streaming comparison update (`b₁` vs `b₂`, higher bits override lower bits). -/
 private def updateCmp (cmp : Ordering) (b₁ b₂ : Bool) : Ordering :=
   if b₁ = b₂ then cmp else if b₁ then .gt else .lt
@@ -3335,8 +3332,8 @@ private theorem foldCmp_eq_compare (u v k : ℕ) :
   | zero => simp only [foldCmp, pow_zero, Nat.mod_one]; rfl
   | succ k ih =>
     rw [foldCmp, ih]
-    have hu := nat_mod_pow_succ_eq u k
-    have hv := nat_mod_pow_succ_eq v k
+    have hu := Nat.mod_two_pow_succ_testBit u k
+    have hv := Nat.mod_two_pow_succ_testBit v k
     have hu_lt : u % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos k)
     have hv_lt : v % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos k)
     rw [hu, hv]
@@ -5804,7 +5801,7 @@ private theorem foSentenceMachine_binsearch {K : ℕ} {ψ : NNF 0} (b0 b10 b11 :
       have hrem : (w.length - 1) / 2 ^ (p + 1) * 2 ^ (p + 1) +
           (w.length - 1) % 2 ^ (p + 1) = w.length - 1 := by
         simpa only [Nat.mul_comm] using Nat.div_add_mod (w.length - 1) (2 ^ (p + 1))
-      have hmod := nat_mod_pow_succ_eq (w.length - 1) p
+      have hmod := Nat.mod_two_pow_succ_testBit (w.length - 1) p
       have hm_lt : (w.length - 1) % 2 ^ p < 2 ^ p := Nat.mod_lt _ (Nat.two_pow_pos p)
       have hcv : candVal + (w.length - 1) % 2 ^ (p + 1) = (w.length - 1) + 2 ^ p := by
         dsimp only [candVal, bsVal]
