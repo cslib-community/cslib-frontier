@@ -4801,6 +4801,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootPr
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Input
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NativeScoredContour
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.CHSH
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.LearningParams
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
