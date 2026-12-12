@@ -59,8 +59,6 @@ of each anchor up to one spare incidence. -/
 structure Guard (L : Type) [Fintype L] (n : ℕ) where
   /-- Directed cross-layer relation between anchor copies. -/
   edge : L → L → Prop
-  /-- No layer has a cross-layer edge to itself. -/
-  loopless : ∀ i, ¬edge i i
   /-- No two-step directed path closes a 2-cycle or shortcuts along a single edge. -/
   separated : ∀ i j k, edge i j → edge j k → i ≠ k ∧ ¬edge i k
   /-- Every biclique of cross-layer edges has size bounded by the sum of its sides. -/
@@ -114,10 +112,10 @@ structure Layer (n : ℕ) where
   /-- The `row`/`col` witnesses and anchor labels cover the same main edges as `word` and labels. -/
   cheap : ∀ x y, (word x = word y ∨ (∃ a, a ∈ left x ∧ a ∈ right y)) ↔
     ((∃ t, t ∈ row x ∧ t ∈ col y) ∨ (∃ a, a ∈ left x ∧ a ∈ right y))
-  /-- Any pair of functions agreeing on all unlabelled same-word pairs factors through `word`. -/
-  path : ∀ {W : Type} (u v : X → W),
-    (∀ x y, word x = word y → (¬∃ a, a ∈ left x ∧ a ∈ right y) → u x = v y) →
-    ∃ f : S → W, (∀ x, u x = f (word x)) ∧ (∀ y, v y = f (word y))
+  /-- Any function constant across unlabelled same-word pairs factors through `word`. -/
+  path : ∀ {W : Type} (u : X → W),
+    (∀ x y, word x = word y → (¬∃ a, a ∈ left x ∧ a ∈ right y) → u x = u y) →
+    ∃ f : S → W, ∀ x, u x = f (word x)
   /-- Distinct words admit a pair of inputs sharing no anchor label. -/
   missing : ∀ s t, s ≠ t → ∃ x y, word x = s ∧ word y = t ∧
     ¬∃ a, a ∈ left x ∧ a ∈ right y
@@ -231,7 +229,8 @@ private theorem Guard.guard_charge {s t u v : Finset L} (hs : s ⊆ u) (ht : t �
     exact (card_filter_le _ _).trans <| (card_product s t).symm ▸ G.sparse _ _ fun i hi j hj =>
       (h i (hs hi) j (ht hj)).resolve_left fun hij => disjoint_left.mp hd (hs hi) (hij.symm ▸ ht hj)
   obtain ⟨k, hku, hkv⟩ := not_disjoint_iff.mp hd
-  have noLoop : ∀ i j, G.edge i j → i ≠ j := fun i j he hij => G.loopless j (hij ▸ he)
+  have noLoop : ∀ i j, G.edge i j → i ≠ j :=
+    fun _ _ he hij => (G.separated _ _ _ (hij ▸ he) (hij ▸ he)).1 rfl
   rcases G.singleton_side hku hkv h with rfl | rfl
   · refine (card_le_card (t := {k} ×ˢ (t \ {k})) ?_).trans (by simp)
     simp only [subset_iff, mem_filter, mem_product, mem_sdiff, mem_singleton] at hs ⊢
@@ -380,7 +379,7 @@ private theorem word_witness [Finite W] (U V : (L × (D.A ⊕ D.X)) → Finset W
   choose t tu tv tsep using fun x => extra x x rfl (D.diagonal x)
   have hU (x : D.X) := residual_unique (D.left_card x) (hu _) hInjective (al · x) (tu x) (tsep x)
   have hV (y : D.X) := residual_unique (D.right_card y) (hv _) hInjective (ar · y) (tv y) (tsep y)
-  obtain ⟨f, hf, _⟩ := D.path t t fun x y h hxy => by
+  obtain ⟨f, hf⟩ := D.path t fun x y h hxy => by
     obtain ⟨w, hw, hw', hsep⟩ := extra x y h hxy
     exact ((hU x).2 w hw hsep).symm.trans ((hV y).2 w hw' hsep)
   exact ⟨fun x => (hU x).1, f, fun x => hf x ▸ ⟨tu x, tv x⟩⟩

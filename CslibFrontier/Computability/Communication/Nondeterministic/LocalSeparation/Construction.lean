@@ -179,7 +179,6 @@ theorem exists_guard (n : ℕ) :
   classical
   refine ⟨Vertex n, inferInstance, inferInstance, ⟨{
     edge := arc
-    loopless := fun x h => (show ∀ c : Fin 3, c + 1 ≠ c by decide) x.1 h.1
     separated := ?_
     sparse := sparse
     mass := ?_
@@ -374,18 +373,13 @@ private theorem covered_pair (n s : ℕ) (e : Stage d ↪ (Fin ℓ → Bool)) (r
 
 -- A common value propagates from each stage to the root along parent edges.
 private theorem common_path (n s : ℕ) (e : Stage d ↪ (Fin ℓ → Bool)) (r : Fin d)
-    (S : Finset (Fin d)) {W : Type} (u v : Stage d → W)
-    (h : ∀ z w, (¬∃ a, a ∈ labelsL n s e r z S ∧ a ∈ labelsR n s e r w S) → u z = v w) :
-    ∀ z, u z = v (r, 0) ∧ v z = v (r, 0) := by
-  have hself (z) : u z = v z := h z z (by
+    (S : Finset (Fin d)) {W : Type} (u : Stage d → W)
+    (h : ∀ z w, (¬∃ a, a ∈ labelsL n s e r z S ∧ a ∈ labelsR n s e r w S) → u z = u w) :
+    ∀ z, u z = u (r, 0) := by
+  have hup (z) : u z = u (parent r z) := h _ _ (by
     rw [labels_iff]
-    simp [target])
-  have hup (z) : v z = v (parent r z) :=
-    (hself z).symm.trans (h _ _ (by
-      rw [labels_iff]
-      simp [target_parent]))
+    simp [target_parent])
   rintro ⟨i, j⟩
-  rw [hself, and_self]
   induction j using Fin.induction with
   | zero => simpa [parent] using hup (i, 0)
   | succ j ih =>
@@ -431,11 +425,8 @@ private def treeLayer (n s : ℕ) (e : Stage d ↪ (Fin ℓ → Bool)) (r : Fin 
     rintro ⟨S, z⟩ ⟨T, w⟩
     simpa only [Subtype.val_inj] using
       covered_pair n s e r z w S.val T.val (hdist S S.property T T.property)
-  path := by
-    intro W u v h
-    have hc (S : C) := common_path n s e r S.val (fun z => u (S, z)) (fun w => v (S, w))
-      fun z w => h (S, z) (S, w) rfl
-    exact ⟨fun S => v (S, r, 0), fun (S, z) => (hc S z).1, fun (S, z) => (hc S z).2⟩
+  path := fun u h => ⟨fun S => u (S, r, 0), fun (S, z) =>
+    common_path n s e r S.val (fun z => u (S, z)) (fun z w => h (S, z) (S, w) rfl) z⟩
   missing := by
     intro S T h
     obtain ⟨z, hz⟩ := separated_pair n s e r (mt Subtype.ext h)

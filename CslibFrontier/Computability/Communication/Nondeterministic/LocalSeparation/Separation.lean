@@ -144,7 +144,7 @@ private theorem exists_large_layer {k : ℕ} (hk : 128 ≤ k) :
       hDC ▸ Nat.pos_of_mul_pos_left ((Nat.choose_pos (by omega)).trans_le hbin)
     obtain ⟨z⟩ := Fintype.card_pos_iff.mp hDS
     by_contra h
-    exact h ⟨(D.path id id fun x => (h ⟨x⟩).elim).choose z⟩
+    exact h ⟨(D.path id fun x => (h ⟨x⟩).elim).choose z⟩
   · rw [hDC]
     apply Nat.le_of_mul_le_mul_left _ (show 0 < 2 * s by omega)
     calc
