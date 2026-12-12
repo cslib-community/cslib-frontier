@@ -112,7 +112,7 @@ below are presented as self-contained formalizations in this library's exact mod
   `O_k(n³)` `Res(k + 1)` refutation vs. `2 ^ Ω_k(n)` DAG-like `Res(k)` lower bound on
   `resKHierarchyCNF k n`.
 * `Cslib.Logic.PL.ResKHierarchy.resK_strict_hierarchy_superpolynomial`: strict infinite separation
-  `Res(k) ⊊ Res(k + 1)` against every polynomial degree `d`.
+  `Res(k) ⊊ Res(k + 1)` (`k ≥ 1`) against every polynomial degree `d`.
 * `Cslib.Logic.PL.ResKHierarchy.resolution_vs_res2_exponential_separation`: explicit `k = 1`,
   `n ≥ 1` exponential separation between canonical Resolution and `Res(2)`.
 
