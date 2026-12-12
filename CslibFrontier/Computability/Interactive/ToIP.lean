@@ -29,7 +29,7 @@ import CslibFrontier.Tactic.RealizePPT
 A public-coin interactive protocol (`Cslib.Interactive.Verifier` and
 `Cslib.Interactive.Reduction` in `World.plain`) exchanges typed prover messages `M` and public
 verifier challenges `C` according to a round specification `s : Spec`. In contrast, the complexity
-class `Cslib.Complexity.IP` runs a word-level oracle verifier (`WordOracleComp Unit Bool`)
+class `Cslib.Complexity.IP` runs a word-level oracle verifier (`FunctionOracleComp Unit Bool`)
 against an arbitrary stateful, randomized bit-string prover (`Cslib.Complexity.Prover Unit`).
 
 This module bridges the two models:
@@ -42,7 +42,7 @@ This module bridges the two models:
    the typed transcript stub.
 2. **Word-level verifier compilation** (`runWordRounds`, `Verifier.wordVerifierWith`,
    `Verifier.wordVerifier`):
-   Compiles a typed `Interactive.Verifier` into a `WordOracleComp Unit Bool`.
+   Compiles a typed `Interactive.Verifier` into a `FunctionOracleComp Unit Bool`.
 3. **Completeness transfer** (`honestWordProver`, `Reduction.Complete.acceptProb_wordVerifier`):
    When the round codecs are lawful (`RoundCodecs.Lawful`), an honest typed prover compiles to a
    word-level prover with the exact same acceptance probability, transferring completeness error
@@ -290,7 +290,7 @@ with the resulting typed transcript. -/
 @[expose]
 noncomputable def runWordRounds :
     (s : Spec) → RoundCodecs s → PerChallenge ProbComp s →
-      WordOracleComp Unit (Bool × Transcript s)
+      FunctionOracleComp Unit (Bool × Transcript s)
   | [], (), () => pure (true, ())
   | .prover _ _ :: s, (c, cs), smp => do
       let raw ← List.take c.limit <$> ProbOracleComp.query ((), [])
@@ -310,7 +310,7 @@ decodes validly and `V.outputOn x` returns `some _`. -/
 noncomputable def Verifier.wordVerifierWith
     (V : Verifier OracleSpec.empty s Statement OutStmt)
     (codecs : RoundCodecs s) (smp : PerChallenge ProbComp s) (x : Statement) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   (fun out : Bool × Transcript s => out.1 && (V.outputOn x out.2).isSome) <$>
     runWordRounds s codecs smp
 
@@ -319,7 +319,7 @@ own challenge samplers `V.samplers`. -/
 @[expose]
 noncomputable def Verifier.wordVerifier
     (V : Verifier OracleSpec.empty s Statement OutStmt)
-    (codecs : RoundCodecs s) (x : Statement) : WordOracleComp Unit Bool :=
+    (codecs : RoundCodecs s) (x : Statement) : FunctionOracleComp Unit Bool :=
   V.wordVerifierWith codecs V.samplers x
 
 /-! ### Honest prover compilation and completeness transfer -/
@@ -908,7 +908,8 @@ def RoundCodecs.IsPolyTime :
       c.IsPolyTime encC smp ∧ RoundCodecs.IsPolyTime encs cs smps
 
 /-- When the round codecs and challenge samplers of `s` are polynomial-time, `runWordRounds` is a
-uniform polynomial-time word-oracle computation (`IsOraclePPTOn`) for any input encoding `encIn`. -/
+uniform polynomial-time function-oracle computation (`IsOraclePPTOn`) for any input encoding
+`encIn`. -/
 theorem isOraclePPTOn_runWordRounds {α : Type} (encIn : α ↪ List Bool) :
     ∀ (s : Spec) (encs : RoundEncodings s) (codecs : RoundCodecs s)
       (smp : PerChallenge ProbComp s),

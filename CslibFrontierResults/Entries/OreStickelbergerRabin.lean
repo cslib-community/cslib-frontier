@@ -82,8 +82,10 @@ register_result "stickelberger-carlitz-swan-finite-field-factorization" where
   topic := "coding theory"
   sources := [
     { paper := Swan1962,
-      theorem := "Corollary 1, Corollary 3, Theorem 2, and Corollary 5",
-      locator := "Pacific J. Math. 12(3), Section 2 pp. 1101-1103 and Section 5 p. 1105" }
+      theorem := "Section 2 Corollary 1, Corollary 3 (integer-lift specialization), and Example \
+        (8 ∣ n binary trinomial specialization); Section 4 Theorem 2 and Corollary 5",
+      locator := "Pacific J. Math. 12(3) (MSP open PDF pjm-v12-n3-p27-s.pdf, SHA-256 db8a7349), \
+        §2 printed pp. 1101–1103 (PDF pp. 4–6) and §4 printed pp. 1105–1106 (PDF pp. 8–9)" }
   ]
   theorems := [
     Cslib.FieldTheory.OreStickelberger.stickelberger_parity_iff,
@@ -95,11 +97,22 @@ register_result "stickelberger-carlitz-swan-finite-field-factorization" where
     Cslib.FieldTheory.OreStickelberger.discr_trinomial_general,
     Cslib.FieldTheory.OreStickelberger.discr_trinomial
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review). Checked monicIrredFactorCount, \
+    swanSquarefreeEvenFactors, all four primary theorems, and both trinomial-discriminant \
+    corollaries against Swan1962 MSP open PDF \
+    (https://msp.org/pjm/1962/12-3/pjm-v12-n3-p27-s.pdf, 11 PDF pp., SHA-256 db8a7349): §2 \
+    Cor. 1 (p. 1101 / PDF p. 4), Cor. 3 (p. 1102 / PDF p. 5), Example (pp. 1102–1103 / PDF \
+    pp. 5–6), and §4 Thm. 2 & Cor. 5 with reciprocal-trinomial remark (pp. 1105–1106 / PDF \
+    pp. 8–9)."
   scope := "Proves Stickelberger's discriminant parity criterion over odd-characteristic finite \
     fields (stickelberger_parity_iff, Swan 1962 Cor. 1; historically Stickelberger 1897), the \
     mod-8 integer-lift discriminant criterion over 𝔽₂ (carlitz_stickelberger_mod_eight, Swan \
-    1962 Cor. 3; historically Carlitz 1953), the trinomial discriminant formula (Swan 1962 \
-    Thm. 2), and Swan's binary trinomial parity and 8 ∣ n reducibility theorems \
-    (swan_zmod_two_trinomial_iff, swan_not_irreducible_trinomial_of_eight_dvd, Swan 1962 \
-    Cor. 5 and §2 pp. 1102-1103)."
+    1962 Cor. 3 — stated there for monic lifts over the 2-adic integers ℤ₂, specialized here to \
+    monic integer lifts f : Polynomial ℤ; historically Carlitz 1953), the trinomial discriminant \
+    formula (Swan 1962 Thm. 2), and Swan's binary trinomial parity and 8 ∣ n reducibility \
+    theorems (swan_zmod_two_trinomial_iff, swan_not_irreducible_trinomial_of_eight_dvd, Swan \
+    1962 Cor. 5 with the p. 1106 reciprocal reduction x^n + x^(n-k) + 1 for odd n, odd k, and \
+    §2 Example specialized to binary trinomials x^(8k) + x^m + 1 over ZMod 2 rather than general \
+    f(x)^8 + x^m over arbitrary characteristic-2 finite fields)."

@@ -182,7 +182,7 @@ enc_structure encSchnorrRelatedNonceInput (F : PrimeOrderGroupFamily) :
 challenges via `ProbOracleComp.query` on `(msg₀, t₀)` and `(msg₁, t₁)`, then applies
 `schnorrRelatedNonceExtractWord`. -/
 @[expose] def schnorrRelatedNonceWordAdversary (F : PrimeOrderGroupFamily)
-    (input : SchnorrRelatedNonceInput F) : WordOracleComp Unit (List Bool) := do
+    (input : SchnorrRelatedNonceInput F) : FunctionOracleComp Unit (List Bool) := do
   let sigPair₀ := (Decoder.bits.pair Decoder.bits).decode input.sig₀
   let sigPair₁ := (Decoder.bits.pair Decoder.bits).decode input.sig₁
   let ro₀ ← List.take input.chalLen <$>
@@ -207,13 +207,13 @@ theorem isOraclePPTOn_schnorrRelatedNonceWordAdversary (F : PrimeOrderGroupFamil
   have _ := F.computableInPolyTime_schnorrRelatedNonceExtractWord
   realize_ppt [schnorrRelatedNonceWordAdversary]
 
-/-- Native `WordOracleComp` affine related-nonce key-recovery game: `schnorrSigKeyGen` draws
+/-- Native `FunctionOracleComp` affine related-nonce key-recovery game: `schnorrSigKeyGen` draws
 `(pk, sk)`, `sampleExp` draws `r₀`, `r₁ := a * r₀ + b`, two signatures on `msg₀` and `msg₁` are
 computed via `schnorrSignCoins` against an `m`-bit stateful random oracle, and `adversary` queries
 the same oracle to recover `sk` (public key `pk` is omitted from the adversary input). -/
 @[expose] noncomputable def schnorrRelatedNonceWordGame (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (m : ℕ) (a b : ZMod (F.order d)) (msg₀ msg₁ : List Bool)
-    (adversary : SchnorrRelatedNonceInput F → WordOracleComp Unit (List Bool)) : Game := do
+    (adversary : SchnorrRelatedNonceInput F → FunctionOracleComp Unit (List Bool)) : Game := do
   let keys ← ProbComp.eval (F.schnorrSigKeyGen n d)
   let r₀ ← ProbComp.eval (F.sampleExp n d)
   let r₀Z : ZMod (F.order d) := r₀

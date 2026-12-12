@@ -671,8 +671,8 @@ comparability graph of any partial order `α` (the *incomparability* or *cocompa
 perfect. Together with `SimpleGraph.isPerfect_comparabilityGraph`, both comparability graphs and
 their complements are perfect. -/
 theorem isPerfect_compl_comparabilityGraph [PartialOrder α] :
-    (SimpleGraph.comparabilityGraph α)ᶜ.IsPerfect := by
-  rw [SimpleGraph.isPerfect_iff_forall_colorable]
+    Cslib.ForMathlib.SimpleGraph.IsPerfect (SimpleGraph.comparabilityGraph α)ᶜ := by
+  rw [Cslib.ForMathlib.SimpleGraph.isPerfect_iff_forall_colorable]
   intro S
   rw [SimpleGraph.induce_compl_comparabilityGraph,
     SimpleGraph.colorable_compl_comparabilityGraph_iff, exists_chain_coloring_iff]

@@ -50,7 +50,7 @@ def senderSchedule (choices : List Bool) (request : SenderOperation × List Bool
 /-- The complete sender sees no receiver call or answer. The honest receiver retains its private
 selection index across calls and consumes each accepted table before the sender resumes. -/
 noncomputable def senderAdapter {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     ProbOracleComp (senderSpec ⊕ₒ receiverSpec)
       (Phased.Observation × Phased.Observation × Output) := do
   let choices ← ProbOracleComp.sample (BitString.sampleList k)
@@ -125,7 +125,7 @@ private theorem senderStore_observations (k : ℕ) (choices : List Bool)
   · simp [Store.observations, senderStore, Session.observation, hc]
 
 private theorem run_senderSchedule {Output : Type} (k : ℕ) (choices : List Bool)
-    (hchoices : choices.length = k) (program : WordOracleComp SenderOperation Output) :
+    (hchoices : choices.length = k) (program : FunctionOracleComp SenderOperation Output) :
     ProbOracleComp.runWith (world k).impl
       ((OracleComp.interpret
         (OracleComp.sumHandler
@@ -148,7 +148,7 @@ private theorem run_senderSchedule {Output : Type} (k : ℕ) (choices : List Boo
   convert hh.symm using 1
 
 private theorem run_senderTail {Output : Type} (k : ℕ) (choices : List Bool)
-    (hchoices : choices.length = k) (program : WordOracleComp SenderOperation Output) :
+    (hchoices : choices.length = k) (program : FunctionOracleComp SenderOperation Output) :
     (ProbOracleComp.runWith (world k).impl (do
       let (out, _) ← (OracleComp.interpret
         (OracleComp.sumHandler
@@ -173,7 +173,7 @@ private theorem run_senderTail {Output : Type} (k : ℕ) (choices : List Bool)
 explicit honest-receiver scheduler. The equality retains receipt, final observation and arbitrary
 adversary output; it does not quantify over other interleavings. -/
 theorem eval_senderAdapter {Output : Type} (k : ℕ)
-    (program : WordOracleComp SenderOperation Output) :
+    (program : FunctionOracleComp SenderOperation Output) :
     (world k).eval (senderAdapter k program) = ProbComp.eval (completeSenderReal k program) := by
   rw [Interactive.World.eval, senderAdapter, ProbOracleComp.runWith_bind]
   simp only [pmf_norm, ProbOracleComp.runWith_sample, BitString.eval_sampleList,

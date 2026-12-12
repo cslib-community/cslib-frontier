@@ -49,11 +49,11 @@ open Probability
 /-- A table on `n`-bit strings presents `randomFunctionOracle n f` on the word channel: through
 `OracleCodec.bitString n`, an `n`-bit request is answered by the bits of the table's value and any
 other request by the empty word. -/
-theorem wordOracle_bitString {m : Type → Type*} [Monad m] [LawfulMonad m] (n : ℕ)
+theorem functionOracle_bitString {m : Type → Type*} [Monad m] [LawfulMonad m] (n : ℕ)
     (f : BitString n → BitString n) :
-    (OracleCodec.bitString n).wordOracle (fun x => (pure (f x) : m (BitString n))) =
+    (OracleCodec.bitString n).functionOracle (fun x => (pure (f x) : m (BitString n))) =
       fun request => pure (randomFunctionOracle n f request.2) :=
-  wordOracle_bitStrings n n f
+  functionOracle_bitStrings n n f
 
 namespace PRF
 
@@ -77,13 +77,13 @@ theorem eval_realExperiment_atLevel_adapt {family : List Bool → List Bool → 
     (hlength key query (hq.trans hk.symm)).trans hk
   simp only [realExperiment, prfRealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform,
     BitString.eval_sampleList, BitString.uniformList, PMF.bind_map, OracleCodec.run_adapt,
-    wordOracle_bitString, Function.comp_def, atLevel, randomFunctionOracle_keyed hwidth]
+    functionOracle_bitString, Function.comp_def, atLevel, randomFunctionOracle_keyed hwidth]
 
 /-- The finite ideal PRF experiment on `(OracleCodec.bitString n).adapt (A n [])` equals
 `prfIdealGame id id A n`. -/
 theorem idealExperiment_adapt (A : OracleDistinguisher) (n : ℕ) :
     idealExperiment ((OracleCodec.bitString n).adapt (A n [])) = prfIdealGame id id A n := by
-  simp only [idealExperiment, prfIdealGame, id_eq, OracleCodec.run_adapt, wordOracle_bitString]
+  simp only [idealExperiment, prfIdealGame, id_eq, OracleCodec.run_adapt, functionOracle_bitString]
 
 /-- **Finite and word PRF games agree.** For a length-preserving family, the finite PRF advantage
 of the adapted word distinguisher against `PRF.atLevel family n` is the advantage of `A` between

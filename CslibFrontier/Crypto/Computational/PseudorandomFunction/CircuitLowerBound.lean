@@ -154,9 +154,9 @@ returning `[]` on malformed queries. -/
 /-- A Boolean-output PRF ensemble [FanLiYang2022, Definitions 4.4–4.5, pp. 26–27]. Every uniform
 strict oracle-PPT adversary on unary parameter `n` has negligible distinguishing advantage between
 a single function drawn from `D n` and a uniform Boolean function on `n` bits. The source takes
-`n ≥ 1`. Here `n = 0` is immaterial to negligibility, and both word oracles return `[]` on queries
-of other lengths. The distribution and its functions may be inefficient to sample and evaluate.
-In particular, the uniform function ensemble satisfies this condition. -/
+`n ≥ 1`. Here `n = 0` is immaterial to negligibility, and both function oracles return `[]` on
+queries of other lengths. The distribution and its functions may be inefficient to sample and
+evaluate. In particular, the uniform function ensemble satisfies this condition. -/
 @[expose] def BooleanPRF (D : ∀ n, PMF (BooleanFunction n)) : Prop :=
   Game.Indistinguishable (booleanPRFRealGame D) booleanPRFIdealGame (IsOraclePPT encBool)
 
@@ -167,7 +167,7 @@ key and reading the first output bit on `n`-bit inputs. -/
   (BitString.uniformList n).map fun key => KabanetsCai.restriction (family key) n n
 
 /-- Forward a single-channel query and truncate the oracle's reply to at most `1` bit. -/
-private def firstBitQuery (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+private def firstBitQuery (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), request.2)
 
 /-- Convert an adversary expecting `1`-bit oracle replies into an adversary against an `n`-bit PRF
