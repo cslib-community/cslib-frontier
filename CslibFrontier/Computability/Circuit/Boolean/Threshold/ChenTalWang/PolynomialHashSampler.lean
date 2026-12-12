@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.LayerSampler
 public import CslibFrontier.Probability.KWiseIndependent.Polynomial
-import Mathlib.Data.Fintype.Fin
 
 /-!
 # Layers sampled by the polynomial hash over a field of size `2^L`
@@ -25,12 +24,10 @@ the proof of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang2026].
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.ChenTalWang.dyadicSel`
-* `Cslib.Circuits.Boolean.ChenTalWang.enumEmbedding`
 * `Cslib.Circuits.Boolean.ChenTalWang.polyHashLayer`
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.card_dyadicSel`
 * `Cslib.Circuits.Boolean.ChenTalWang.dens_polyHashLayerPoly_ne_le`
 
 ## References
@@ -38,7 +35,7 @@ the proof of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang2026].
 * [L. Chen, A. Tal, Y. Wang, *ECCC TR26-039*, Lemma 5.1][ChenTalWang2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.ChenTalWang
 
@@ -51,7 +48,7 @@ variable {F : Type*} [Fintype F] {m : ℕ}
 noncomputable def dyadicSel (F : Type*) [Fintype F] (L k : ℕ) : Finset F :=
   {y | ((Fintype.equivFin F y : Fin (Fintype.card F)) : ℕ) < 2 ^ (L - k)}
 
-theorem card_dyadicSel (L : ℕ) (hF : Fintype.card F = 2 ^ L) (k : ℕ) :
+private theorem card_dyadicSel (L : ℕ) (hF : Fintype.card F = 2 ^ L) (k : ℕ) :
     #(dyadicSel F L k) = 2 ^ (L - k) := by
   have h : (dyadicSel F L k).map (Fintype.equivFin F).toEmbedding =
       univ.filter (fun i : Fin (Fintype.card F) => (i : ℕ) < 2 ^ (L - k)) := by
@@ -65,13 +62,14 @@ theorem card_dyadicSel (L : ℕ) (hF : Fintype.card F = 2 ^ L) (k : ℕ) :
   rw [← card_map (Fintype.equivFin F).toEmbedding, h, Fin.card_filter_val_lt, hF]
   exact min_eq_right (Nat.pow_le_pow_right (by norm_num) (Nat.sub_le L k))
 
-theorem dyadicSel_zero (L : ℕ) (hF : Fintype.card F = 2 ^ L) : dyadicSel F L 0 = univ := by
+private theorem dyadicSel_zero (L : ℕ) (hF : Fintype.card F = 2 ^ L) : dyadicSel F L 0 = univ := by
   ext y
   simp only [dyadicSel, mem_filter, mem_univ, true_and, Nat.sub_zero, iff_true]
   exact hF ▸ (Fintype.equivFin F y).isLt
 
 /-- The coordinates `Fin m` embedded into `F` along the fixed enumeration. -/
-noncomputable def enumEmbedding (F : Type*) [Fintype F] (hm : m ≤ Fintype.card F) : Fin m ↪ F :=
+private noncomputable def enumEmbedding (F : Type*) [Fintype F] (hm : m ≤ Fintype.card F) :
+    Fin m ↪ F :=
   (Fin.castLEEmb hm).trans (Fintype.equivFin F).symm.toEmbedding
 
 variable [Field F] [DecidableEq F]
@@ -91,7 +89,7 @@ theorem dens_polyHashLayerPoly_ne_le (L r K : ℕ) (hF : Fintype.card F = 2 ^ L)
     (hx : ρ.Agrees x) (w : ℕ) (hw : 0 < w) (hμ : (#ρ.free : ℝ) / 2 ^ K ≤ 2 * w / 3) :
     (dens {c : Fin (2 * r) → F | ∃ s, eval (fun i => bitVal (ZMod 2) (x i))
         (layerPoly (polyHashLayer L r hm c) (subcubeAdvice (polyHashLayer L r hm c) ρ K) w K K s)
-          ≠ if weightOn univ x = s then 1 else 0} : ℝ) ≤
+          ≠ if weight x = s then 1 else 0} : ℝ) ≤
       (K + 1) * (r * (r ^ 2 * max (#ρ.free : ℝ) 1 / ((w : ℝ) / 3) ^ 2) ^ r) := by
   refine dens_layerPoly_ne_le hr (isKWiseIndependentHash_polynomialHash (2 * r))
     (enumEmbedding F hm) (dyadicSel F L) (dyadicSel_zero L hF) (fun k hk => ?_) ρ x hx w hw hμ

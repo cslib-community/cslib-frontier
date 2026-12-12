@@ -7,17 +7,14 @@ Authors: Alexej Hörner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.SubcubeAdvice
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Sampling the layers with a limited-independence hash
@@ -38,7 +35,6 @@ arbitrary limited-independence sampler, with an explicit error.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.dens_layer_deviation_le`
 * `Cslib.Circuits.Boolean.ChenTalWang.dens_layerPoly_ne_le`
 
 ## References
@@ -46,7 +42,7 @@ arbitrary limited-independence sampler, with an explicit error.
 * [L. Chen, A. Tal, Y. Wang, *ECCC TR26-039*, Lemma 5.1][ChenTalWang2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.ChenTalWang
 
@@ -63,7 +59,7 @@ def sampledLayer (ι : Fin m ↪ F) (sel : ℕ → Finset F) (H : Ω → F → F
 /-- **Deviation of a layer count.** For a `2r`-wise independent hash family, the count of `T` in
 layer `k` deviates from its mean `#T · #(sel k) / |F|` by at least `a` on at most a
 `r (r² max(mean, 1) / a²)^r` fraction of seeds. -/
-theorem dens_layer_deviation_le {H : Ω → F → F} {r : ℕ} (hr : 1 ≤ r)
+private theorem dens_layer_deviation_le {H : Ω → F → F} {r : ℕ} (hr : 1 ≤ r)
     (hH : IsKWiseIndependentHash (2 * r) H) (ι : Fin m ↪ F) (sel : ℕ → Finset F) (k : ℕ)
     (T : Finset (Fin m)) {a : ℝ} (ha : 0 < a) :
     (dens {ω | a ≤ |(#(T ∩ sampledLayer ι sel H ω k) : ℝ) -
@@ -91,10 +87,10 @@ theorem dens_layer_deviation_le {H : Ω → F → F} {r : ℕ} (hr : 1 ≤ r)
   exact h
 
 /-- The free coordinates of `ρ` on which `x` is `1`. -/
-def onesFree (ρ : PartialAssignment (Fin m)) (x : BitString m) : Finset (Fin m) :=
+private def onesFree (ρ : PartialAssignment (Fin m)) (x : BitString m) : Finset (Fin m) :=
   {i ∈ ρ.free | x i = true}
 
-theorem weightOn_inter_free (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m))
+private theorem weightOn_inter_free (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m))
     (x : BitString m) : weightOn (L ∩ ρ.free) x = #(onesFree ρ x ∩ L) := by
   unfold weightOn onesFree
   congr 1
@@ -116,19 +112,21 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
     (hμ : (#ρ.free : ℝ) / 2 ^ K ≤ 2 * w / 3) :
     (dens {ω | ∃ s, eval (fun i => bitVal (ZMod 2) (x i))
         (layerPoly (sampledLayer ι sel H ω) (subcubeAdvice (sampledLayer ι sel H ω) ρ K) w K K s)
-          ≠ if weightOn univ x = s then 1 else 0} : ℝ) ≤
+          ≠ if weight x = s then 1 else 0} : ℝ) ≤
       (K + 1) * (r * (r ^ 2 * max (#ρ.free : ℝ) 1 / ((w : ℝ) / 3) ^ 2) ^ r) := by
   classical
   set T := onesFree ρ x
   set a : ℝ := (w : ℝ) / 3 with ha_def
-  have ha : 0 < a := by rw [ha_def]; positivity
+  have ha : 0 < a := by
+    rw [ha_def]
+    positivity
   set dev : Ω → ℕ → ℝ := fun ω k =>
     (#(T ∩ sampledLayer ι sel H ω k) : ℝ) - #T * ((#(sel k) : ℝ) / Fintype.card F)
   have hTJ : (#T : ℝ) ≤ #ρ.free := by exact_mod_cast card_filter_le _ _
   -- bad seeds lie in the union of the deviation events
   have hsub : ({ω | ∃ s, eval (fun i => bitVal (ZMod 2) (x i))
         (layerPoly (sampledLayer ι sel H ω) (subcubeAdvice (sampledLayer ι sel H ω) ρ K) w K K s)
-          ≠ if weightOn univ x = s then 1 else 0} : Finset Ω) ⊆
+          ≠ if weight x = s then 1 else 0} : Finset Ω) ⊆
       (range (K + 1)).biUnion (fun k => ({ω | a ≤ |dev ω k|} : Finset Ω)) := by
     intro ω hω
     by_contra hnot
@@ -143,8 +141,10 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
       simp only [dev, hsel k hk]
       ring
     have hlay0 : sampledLayer ι sel H ω 0 = univ := by
-      ext i; simp [sampledLayer, hsel0]
+      ext i
+      simp [sampledLayer, hsel0]
     apply hs
+    change _ = if weightOn univ x = s then 1 else 0
     rw [← hlay0]
     refine eval_layerPoly_subcubeAdvice _ ρ w K x hx ?_ (fun k hk => ?_) s
     · have h1 := hcnt K le_rfl
@@ -152,21 +152,28 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
       have h3 : (#T : ℝ) / 2 ^ K ≤ 2 * w / 3 :=
         le_trans (div_le_div_of_nonneg_right hTJ (by positivity)) hμ
       have : (weightOn (sampledLayer ι sel H ω K ∩ ρ.free) x : ℝ) ≤ w := by
-        rw [h1]; rw [ha_def] at h2; linarith
+        rw [h1]
+        rw [ha_def] at h2
+        linarith
       exact_mod_cast this
     · have h1 := hcnt k (by omega)
       have h2 := hcnt (k + 1) (by omega)
       have e1 := abs_lt.1 (hdev k (by omega))
       have e2 := abs_lt.1 (hdev (k + 1) (by omega))
       have hT2 : (#T : ℝ) / 2 ^ k = 2 * ((#T : ℝ) / 2 ^ (k + 1)) := by
-        rw [pow_succ]; field_simp
+        rw [pow_succ]
+        field_simp
       have key : ((weightOn (sampledLayer ι sel H ω k ∩ ρ.free) x : ℤ) : ℝ) -
           2 * (weightOn (sampledLayer ι sel H ω (k + 1) ∩ ρ.free) x : ℤ) =
             dev ω k - 2 * dev ω (k + 1) := by
-        push_cast; rw [h1, h2, hT2]; ring
+        push_cast
+        rw [h1, h2, hT2]
+        ring
       have : |((weightOn (sampledLayer ι sel H ω k ∩ ρ.free) x : ℤ) : ℝ) -
           2 * (weightOn (sampledLayer ι sel H ω (k + 1) ∩ ρ.free) x : ℤ)| ≤ (w : ℝ) := by
-        rw [key, abs_le]; rw [ha_def] at e1 e2; constructor <;> linarith
+        rw [key, abs_le]
+        rw [ha_def] at e1 e2
+        constructor <;> linarith
       exact_mod_cast this
   -- union bound
   have hbound : ∀ k ∈ range (K + 1), ((({ω | a ≤ |dev ω k|} : Finset Ω)).dens : ℝ) ≤
@@ -176,8 +183,11 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
     gcongr
     rw [hsel k (Nat.lt_succ_iff.1 (mem_range.1 hk))]
     calc (#T : ℝ) * (1 / 2 ^ k) ≤ #T * 1 := by
-          gcongr; exact div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity)
-      _ ≤ #ρ.free := by rw [mul_one]; exact hTJ
+          gcongr
+          exact div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity)
+      _ ≤ #ρ.free := by
+          rw [mul_one]
+          exact hTJ
   calc _ ≤ ((((range (K + 1)).biUnion (fun k => ({ω | a ≤ |dev ω k|} : Finset Ω))).dens : ℝ)) := by
         exact_mod_cast dens_le_dens hsub
     _ ≤ ∑ k ∈ range (K + 1), ((({ω | a ≤ |dev ω k|} : Finset Ω)).dens : ℝ) := by
@@ -186,6 +196,9 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
           (t := fun k => ({ω | a ≤ |dev ω k|} : Finset Ω)))
     _ ≤ ∑ _k ∈ range (K + 1), (r * (r ^ 2 * max (#ρ.free : ℝ) 1 / a ^ 2) ^ r : ℝ) :=
         sum_le_sum hbound
-    _ = _ := by rw [sum_const, card_range, nsmul_eq_mul]; push_cast; ring
+    _ = _ := by
+        rw [sum_const, card_range, nsmul_eq_mul]
+        push_cast
+        ring
 
 end Cslib.Circuits.Boolean.ChenTalWang

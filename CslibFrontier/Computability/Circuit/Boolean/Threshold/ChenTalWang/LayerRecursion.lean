@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.WindowPolynomial
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Tactic.Ring
 
 /-!
 # Layer recursion for list-approximating `1hotSUM`
@@ -43,7 +42,7 @@ that the last advice `a_K` is arbitrary rather than `0`.
 * [L. Chen, A. Tal, Y. Wang, *ECCC TR26-039*, Lemma 5.1][ChenTalWang2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.ChenTalWang
 
@@ -71,11 +70,14 @@ theorem eval_windowIndicator (L : Finset (Fin m)) (w : ℕ) (c : ℤ) (s : ℕ) 
   have h1 := Int.self_le_toNat (c - w)
   rw [abs_le] at h
   apply hs
-  · rw [Int.toNat_le]; omega
-  · have : ((weightOn L x : ℕ) : ℤ) ≤ (((c - w).toNat + 2 * w : ℕ) : ℤ) := by push_cast; omega
+  · rw [Int.toNat_le]
+    omega
+  · have : ((weightOn L x : ℕ) : ℤ) ≤ (((c - w).toNat + 2 * w : ℕ) : ℤ) := by
+      push_cast
+      omega
     exact_mod_cast this
 
-theorem weightOn_le (L : Finset (Fin m)) (x : BitString m) : weightOn L x ≤ m :=
+private theorem weightOn_le (L : Finset (Fin m)) (x : BitString m) : weightOn L x ≤ m :=
   (card_filter_le _ _).trans ((card_le_univ L).trans (by simp))
 
 /-- The recursion from the last layer `K` backwards: `layerPoly … j` belongs to layer `K - j`. -/
@@ -95,7 +97,16 @@ theorem totalDegree_layerPoly_le (layer : ℕ → Finset (Fin m)) (a : ℕ → �
     total_degree [totalDegree_windowIndicator_le]
     exact le_of_eq (by ring)
 
+/-- `layerPoly … K` only reads the advice entries `a k` with `k ≤ K`. -/
+theorem layerPoly_congr (layer : ℕ → Finset (Fin m)) {a a' : ℕ → ℤ} (w K : ℕ)
+    (h : ∀ k ≤ K, a k = a' k) (j s : ℕ) :
+    layerPoly layer a w K j s = layerPoly layer a' w K j s := by
+  induction j generalizing s with
+  | zero => simp only [layerPoly, h K le_rfl]
+  | succ j ih => simp only [layerPoly, h (K - (j + 1)) (Nat.sub_le _ _), ih]
+
 /-- Condition (4) of the source at layer `k`. -/
+@[expose]
 def LayerCondition (layer : ℕ → Finset (Fin m)) (a : ℕ → ℤ) (w k : ℕ) (x : BitString m) : Prop :=
   |(weightOn (layer k) x : ℤ) - 2 * weightOn (layer (k + 1)) x - a k| ≤ w
 
@@ -106,7 +117,9 @@ private theorem eval_layerPoly_aux (layer : ℕ → Finset (Fin m)) (a : ℕ →
         if weightOn (layer (K - j)) x = s then 1 else 0 := by
   intro j
   induction j with
-  | zero => intro _ _ s; simpa [layerPoly] using eval_windowIndicator (layer K) w (a K) s x hK
+  | zero =>
+      intro _ _ s
+      simpa [layerPoly] using eval_windowIndicator (layer K) w (a K) s x hK
   | succ j ih =>
     intro hj hB s
     have ih' := ih (by omega) (fun k h1 h2 => hB k (by omega) h2)

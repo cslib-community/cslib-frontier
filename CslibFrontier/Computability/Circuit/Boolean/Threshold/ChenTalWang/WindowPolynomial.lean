@@ -14,7 +14,6 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.LinearAlgebra.Matrix.Block
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -34,11 +33,9 @@ is invertible over every commutative ring.
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.ChenTalWang.weightOn`: number of ones of `x` on `L`.
-* `Cslib.Circuits.Boolean.ChenTalWang.esymmOn`: elementary symmetric polynomial on `L`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.eval_esymmOn`: `e_j(x|_L) = C(weightOn L x, j)`.
 * `Cslib.Circuits.Boolean.ChenTalWang.exists_window_poly`: functions of the weight on a window of
   width `D` are `𝔽₂`-polynomials of total degree at most `D`.
 
@@ -47,7 +44,7 @@ is invertible over every commutative ring.
 * [L. Chen, A. Tal, Y. Wang, *ECCC TR26-039*, Lemma 5.1][ChenTalWang2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.ChenTalWang
 
@@ -56,18 +53,20 @@ open Finset MvPolynomial Cslib.BitString
 variable {m : ℕ}
 
 /-- Number of ones of `x` on the coordinate set `L`. -/
+@[expose]
 def weightOn (L : Finset (Fin m)) (x : BitString m) : ℕ := #{i ∈ L | x i = true}
 
 /-- Elementary symmetric polynomial of degree `j` in the variables of `L`. -/
-noncomputable def esymmOn (L : Finset (Fin m)) (j : ℕ) : MvPolynomial (Fin m) (ZMod 2) :=
+private noncomputable def esymmOn (L : Finset (Fin m)) (j : ℕ) : MvPolynomial (Fin m) (ZMod 2) :=
   ∑ S ∈ L.powersetCard j, ∏ i ∈ S, X i
 
-theorem totalDegree_esymmOn_le (L : Finset (Fin m)) (j : ℕ) : (esymmOn L j).totalDegree ≤ j := by
+private theorem totalDegree_esymmOn_le (L : Finset (Fin m)) (j : ℕ) :
+    (esymmOn L j).totalDegree ≤ j := by
   unfold esymmOn
   total_degree
   exact (mem_powersetCard.1 ‹_›).2.le
 
-theorem eval_esymmOn (L : Finset (Fin m)) (j : ℕ) (x : BitString m) :
+private theorem eval_esymmOn (L : Finset (Fin m)) (j : ℕ) (x : BitString m) :
     eval (fun i => bitVal (ZMod 2) (x i)) (esymmOn L j) = ((weightOn L x).choose j : ZMod 2) := by
   classical
   unfold esymmOn weightOn
@@ -87,8 +86,10 @@ theorem eval_esymmOn (L : Finset (Fin m)) (j : ℕ) (x : BitString m) :
     ext S
     simp only [mem_filter, mem_powersetCard]
     constructor
-    · rintro ⟨⟨_, h⟩, h'⟩; exact ⟨h', h⟩
-    · rintro ⟨h', h⟩; exact ⟨⟨h'.trans (filter_subset _ _), h⟩, h'⟩
+    · rintro ⟨⟨_, h⟩, h'⟩
+      exact ⟨h', h⟩
+    · rintro ⟨h', h⟩
+      exact ⟨⟨h'.trans (filter_subset _ _), h⟩, h'⟩
   rw [h0, add_zero, h1]
   refine sum_congr rfl fun S hS => ?_
   have hS' := (mem_powersetCard.1 hS).1
@@ -107,7 +108,9 @@ private theorem binomMat_eq_mul (a D : ℕ) :
   rw [Fin.sum_univ_eq_sum_range (fun i => if i ≤ (j : ℕ) then
       ((u : ℕ).choose i : ZMod 2) * (a.choose (j - i) : ZMod 2) else 0), ← sum_filter]
   have hf : (range (D + 1)).filter (· ≤ (j : ℕ)) = range (j + 1) := by
-    ext k; simp only [mem_filter, mem_range]; omega
+    ext k
+    simp only [mem_filter, mem_range]
+    omega
   rw [hf, add_comm a, Nat.add_choose_eq, Nat.sum_antidiagonal_eq_sum_range_succ_mk]
   push_cast
   rfl

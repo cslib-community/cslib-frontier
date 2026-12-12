@@ -28,7 +28,6 @@ the choice of `a(X, r)` in the proof of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ChenTalWang.weightOn_eq_add_fixedWeight`
 * `Cslib.Circuits.Boolean.ChenTalWang.abs_subcubeAdvice_le`
 * `Cslib.Circuits.Boolean.ChenTalWang.eval_layerPoly_subcubeAdvice`
 
@@ -37,7 +36,7 @@ the choice of `a(X, r)` in the proof of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang
 * [L. Chen, A. Tal, Y. Wang, *ECCC TR26-039*, Lemma 5.1][ChenTalWang2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.ChenTalWang
 
@@ -49,10 +48,11 @@ variable {m : ℕ}
 def fixedWeight (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m)) : ℕ :=
   #{i ∈ L | ρ i = some true}
 
-theorem fixedWeight_le (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m)) : fixedWeight L ρ ≤ m :=
+private theorem fixedWeight_le (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m)) :
+    fixedWeight L ρ ≤ m :=
   (card_filter_le _ _).trans ((card_le_univ L).trans (by simp))
 
-theorem weightOn_eq_add_fixedWeight (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m))
+private theorem weightOn_eq_add_fixedWeight (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m))
     (x : BitString m) (hx : ρ.Agrees x) :
     weightOn L x = weightOn (L ∩ ρ.free) x + fixedWeight L ρ := by
   unfold weightOn fixedWeight
