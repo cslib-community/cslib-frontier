@@ -71,6 +71,26 @@ theorem hasFiniteVCDim_of_finite [Finite α] (C : ConceptClass α Bool) : HasFin
   have := Fintype.ofFinite α
   hasFiniteVCDim_iff.mpr ⟨Fintype.card α, fun W _ => W.card_le_univ⟩
 
+/-- Unboundedness equivalence for `⨆ W : Finset α, ⨆ _ : P W, (W.card : ℕ∞)`. -/
+theorem iSup_finset_card_ne_top_iff {P : Finset α → Prop} :
+    (⨆ W : Finset α, ⨆ _ : P W, (W.card : ℕ∞)) ≠ ⊤ ↔
+      ∃ n : ℕ, ∀ W : Finset α, P W → W.card ≤ n :=
+  ⟨fun h => let ⟨n, hn⟩ := ENat.ne_top_iff_exists.mp h
+    ⟨n, fun W hW => Nat.cast_le.mp (hn ▸ le_iSup₂_of_le W hW le_rfl)⟩,
+   fun ⟨n, hn⟩ => ne_top_of_le_ne_top (ENat.natCast_ne_top n)
+    (iSup₂_le_iff.mpr fun W hW => Nat.cast_le.mpr (hn W hW))⟩
+
+/-- A positive finite supremum of `Finset.card` over `P` is attained by some witness `W`. -/
+theorem exists_finset_card_eq_of_iSup {P : Finset α → Prop} {d : ℕ}
+    (hd : (⨆ W : Finset α, ⨆ _ : P W, (W.card : ℕ∞)) = d) (hpos : 0 < d) :
+    ∃ W : Finset α, W.card = d ∧ P W := by
+  rcases d with _ | n
+  · cases hpos
+  · obtain ⟨W, hlt⟩ := lt_iSup_iff.mp <|
+      (show (n : ℕ∞) < (n + 1 : ℕ) by exact_mod_cast Nat.lt_succ_self n).trans_eq hd.symm
+    obtain ⟨hW, hlt⟩ := lt_iSup_iff.mp hlt
+    exact ⟨W, (Nat.cast_le.mp (hd ▸ le_iSup₂_of_le W hW le_rfl)).antisymm (Nat.cast_lt.mp hlt), hW⟩
+
 /-- If `c ⁻¹' {true} ∩ W = T`, then membership of `x ∈ W` in `T` coincides with `c x = true`. -/
 theorem eval_eq_bool_of_inter_eq {c : α → Bool} {W T : Set α}
     (h : c ⁻¹' {true} ∩ W = T) {x : α} (hx : x ∈ W) :

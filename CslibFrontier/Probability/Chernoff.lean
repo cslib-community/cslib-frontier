@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.Product.MapMeasure
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
@@ -276,5 +277,57 @@ theorem pi_sum_abs_sub_mean_ge_mul (p : ∀ i, PMF (α i)) (score : ∀ i, α i 
     exact div_le_div_of_nonneg_left (by positivity) (by norm_num) (by norm_num)
   linarith [pi_sum_ge_one_add_mul_of_le_one p score hscore le_rfl hδ hδ₁,
     pi_sum_le_one_sub_mul p score hscore le_rfl hδ]
+
+/-- **Lower-tail multiplicative Chernoff bound for i.i.d. event counts on `Measure.pi`**: on `n`
+i.i.d. draws from a probability measure `D`, the probability that the number of draws falling in a
+measurable event `E` is at most `(1 - δ) * (n * (D E).toReal)` is at most
+`exp (-δ² * (n * (D E).toReal) / 2)`. -/
+theorem measure_pi_count_le_one_sub_mul {γ : Type*} [MeasurableSpace γ] (D : Measure γ)
+    [MeasureTheory.IsProbabilityMeasure D] (n : ℕ) {E : Set γ} [DecidablePred (· ∈ E)]
+    (hE : MeasurableSet E) {δ : ℝ} (hδ : 0 ≤ δ) :
+    MeasureTheory.Measure.pi (fun _ : Fin n => D)
+        {S : Fin n → γ | ((Finset.univ.filter fun i => S i ∈ E).card : ℝ) ≤
+          (1 - δ) * (n * (D E).toReal)} ≤
+      ENNReal.ofReal (Real.exp (-(δ ^ 2 * (n * (D E).toReal) / 2))) := by
+  let f : γ → Bool := fun x => decide (x ∈ E)
+  have hf : Measurable f := by
+    have : f = fun x => if x ∈ E then true else false := funext fun x => by simp [f]
+    rw [this]
+    exact Measurable.ite hE measurable_const measurable_const
+  let qPmf : PMF Bool := (D.map f).toPMF
+  have hmap : (MeasureTheory.Measure.pi fun _ : Fin n => D).map (fun S i => f (S i)) =
+      (pi fun _ : Fin n => qPmf).toMeasure :=
+    map_measurePi_eq_toMeasure_pi _ fun _ => hf.aemeasurable
+  have hfm : Measurable fun (S : Fin n → γ) i => f (S i) :=
+    measurable_pi_iff.2 fun i => hf.comp (measurable_pi_apply i)
+  have hqt : (qPmf true).toReal = (D E).toReal := by
+    have hft : f ⁻¹' {true} = E := by ext x; simp [f]
+    rw [MeasureTheory.Measure.toPMF_apply, MeasureTheory.Measure.map_apply hf
+      (measurableSet_singleton _), hft]
+  let score : Fin n → Bool → ℝ := fun _ b => if b = true then 1 else 0
+  have hscore : ∀ i b, b ∈ qPmf.support → score i b ∈ Set.Icc (0 : ℝ) 1 := by
+    intro _ b _; cases b <;> simp [score]
+  have hmean : ∑ i : Fin n, ∑ a, (qPmf a).toReal * score i a = n * (D E).toReal := by
+    simp only [score, Fintype.sum_bool, ite_true, mul_one, Bool.false_eq_true, ite_false,
+      mul_zero, add_zero, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hqt]
+  have hcount (S : Fin n → γ) :
+      ((Finset.univ.filter fun i => S i ∈ E).card : ℝ) = ∑ i : Fin n, score i (f (S i)) := by
+    simp only [score, f, ← Finset.sum_boole, decide_eq_true_eq]
+  calc MeasureTheory.Measure.pi (fun _ : Fin n => D)
+          {S : Fin n → γ | ((Finset.univ.filter fun i => S i ∈ E).card : ℝ) ≤
+            (1 - δ) * (n * (D E).toReal)}
+      = MeasureTheory.Measure.pi (fun _ : Fin n => D)
+          ((fun S i => f (S i)) ⁻¹' {b : Fin n → Bool |
+            ∑ i, score i (b i) ≤ (1 - δ) * (n * (D E).toReal)}) := by
+          congr 1; ext S; simp [hcount]
+    _ = (pi fun _ : Fin n => qPmf).toOuterMeasure
+          {b : Fin n → Bool | ∑ i, score i (b i) ≤ (1 - δ) * (n * (D E).toReal)} := by
+          rw [← MeasureTheory.Measure.map_apply hfm (Set.toFinite _).measurableSet, hmap,
+            PMF.toMeasure_apply_eq_toOuterMeasure]
+    _ ≤ ENNReal.ofReal (Real.exp (-(δ ^ 2 * (n * (D E).toReal) / 2))) := by
+          have hne := toOuterMeasure_ne_top (pi fun _ : Fin n => qPmf)
+            {b : Fin n → Bool | ∑ i, score i (b i) ≤ (1 - δ) * (n * (D E).toReal)}
+          rw [ENNReal.le_ofReal_iff_toReal_le hne (Real.exp_pos _).le]
+          exact pi_sum_le_one_sub_mul (fun _ : Fin n => qPmf) score hscore hmean.ge hδ
 
 end Cslib.Probability.PMF

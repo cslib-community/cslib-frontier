@@ -10381,6 +10381,7 @@ public import CslibFrontier.GameTheory.Cooperative.FacilityLocationLowerBound
 public import CslibFrontier.Algorithms.Lean.StableMatching.Lattice
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotForm
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.OracleWeights
+public import CslibFrontier.MachineLearning.PACLearning.DSDimension.Core
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
 public import CslibFrontier.Crypto.Primitives.Garbling.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm.Init
@@ -11166,6 +11167,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
 public import CslibFrontier.Logics.Propositional.Resolution.RandomCNF
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 public import CslibFrontier.Computability.MCSP.Magnification.MergeTree.Circuit
+public import CslibFrontier.MachineLearning.PACLearning.GraphDimension
 public import CslibFrontier.Computability.BranchingProgram.WidthBP
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Computability.Circuit.Boolean.ProductPhaseBilinear.PolygonConvexity

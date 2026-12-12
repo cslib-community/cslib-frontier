@@ -7,78 +7,41 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
+public import CslibFrontier.MachineLearning.PACLearning.DSDimension.Core
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Graph Dimension, Pseudo-Cubes, and the Daniely–Shalev-Shwartz Dimension
+# Multiclass Dimension Hierarchy, Equivalence, and Separations
 
-For binary classification (`β = Bool`), the Vapnik–Chervonenkis dimension characterizes both
-uniform convergence and PAC learnability. For multiclass concept classes `C : ConceptClass α β`,
-three distinct combinatorial dimensions govern different regimes:
+Building on `GraphDimension.lean`, `DSDimension/Core.lean`, and `NatarajanDimension.lean`, this
+module establishes:
 
-1. **Natarajan dimension** (`NatarajanShatters`, `natarajanDim` in
-   `CslibFrontier/MachineLearning/PACLearning/NatarajanDimension.lean`; [Natarajan1989]): pairs of
-   witness labelings `f₀, f₁ : α → β` realizing all `2 ^ |W|` binary choices on `W`.
-2. **Daniely–Shalev-Shwartz (DS) dimension** (`IsPseudoCube`, `DSShatters`, `dsDim`;
-   [DanielyShalevShwartz2014]; [BrukhimCarmonDinurMoranYehudayoff2022]): the largest size of a
-   finite set `W` on which the restriction of `C` contains a **pseudo-cube** — a nonempty finite
-   set `P` of labelings of `W` in which every `f ∈ P` and coordinate `i ∈ W` admits an
-   *`i`-neighbor* `g ∈ P` differing from `f` exclusively at `i`. Finite DS dimension characterizes
-   multiclass PAC learnability over arbitrary label spaces [BrukhimCarmonDinurMoranYehudayoff2022].
-3. **Graph dimension** (`GraphShatters`, `graphDim`; [Natarajan1989];
-   [BenDavidCesaBianchiHausslerLong1995]): a single reference labeling `f : α → β` against which
-   every subset `B ⊆ W` is realized by some `c ∈ C` agreeing with `f` on `B` and disagreeing with
-   `f` on `W \ B`, equivalently the VC dimension of the binary concept-graph class `conceptGraph C`
-   on `α × β` (`graphDim_eq_evcDim_conceptGraph`).
-
-This module develops `GraphShatters`/`graphDim` and `IsPseudoCube`/`DSShatters`/`dsDim`, connects
-them to Sauer's lemma (`GrowthFunction.lean`) and Natarajan's lemma (`NatarajanDimension.lean`),
-proves the universal hierarchy `natarajanDim C ≤ dsDim C ≤ graphDim C` together with their
-quantitative `O(d log |β|)` equivalence over finite label spaces (`graphDim_le_mul_natarajanDim`),
-and establishes strict separations at both inequalities (`hexagonClass` for `|β| = 3` and
-`revealingSetClass` for infinite label spaces).
-
-## Main definitions
-
-- `GraphShatters C W`, `graphDim C`, `HasFiniteGraphDim C`: graph shattering and graph dimension.
-- `conceptGraph C`: the binary graph class `{(x, y) ↦ decide (c x = y) | c ∈ C}` on `α × β`.
-- `IsPseudoCube P`: a nonempty `Finset (ι → β)` closed under coordinate `i`-neighbors.
-- `DSShatters C W`, `dsDim C`, `HasFiniteDSDim C`: DS-shattering and the Daniely–Shalev-Shwartz
-  dimension.
-- `hexagonClass`: the 6-cycle `{f : Fin 2 → Fin 3 | f 0 ≠ f 1}` separating `natarajanDim` from
-  `dsDim` at three labels.
-- `revealingSetClass α`: the class `{x ↦ if x ∈ B then none else some B | B : Finset α}` separating
-  `dsDim` (`= 1`) from `graphDim` (`= ⊤`) on infinite domains.
+1. **The universal hierarchy** `natarajanDim C ≤ dsDim C ≤ graphDim C`.
+2. **Quantitative equivalence over finite label spaces** [BenDavidCesaBianchiHausslerLong1995]:
+   `graphDim C ≤ 4 * natarajanDim C * (⌊log₂ |β|⌋ + 2)`, so `HasFiniteDSDim`, `HasFiniteGraphDim`,
+   and `HasFiniteNatarajanDim` coincide whenever `β` is finite.
+3. **Strict separations** at both inequalities:
+   - `hexagonClass`: `natarajanDim = 1 < 2 = dsDim = graphDim` on `Fin 2 → Fin 3`
+     [DanielyShalevShwartz2014; BrukhimCarmonDinurMoranYehudayoff2022].
+   - `revealingSetClass α`: `natarajanDim = dsDim = 1 < ⊤ = graphDim` on infinite domains
+     [BenDavidCesaBianchiHausslerLong1995; DanielyShalevShwartz2014].
 
 ## Main results
 
-- `graphDim_eq_evcDim_conceptGraph`: `graphDim C = evcDim (conceptGraph C)`.
-- `ncard_restriction_le_sum_choose_graphDim`: Sauer–Shelah growth bound
-  `((· ∘ x) '' C).ncard ≤ ∑_{i ≤ d} C(n |β|, i)` for classes of graph dimension at most `d`.
-- `IsPseudoCube.image_precomp`: injective coordinate projections of pseudo-cubes are pseudo-cubes.
-- `IsPseudoCube.two_pow_card_le_card`: every pseudo-cube on `ι` has at least `2 ^ |ι|` elements.
-- `isPseudoCube_iff_eq_univ_of_card_eq_two`, `dsDim_eq_evcDim`: on two-element label spaces (and
-  `Bool`), pseudo-cubes are full Boolean hypercubes and `dsDim C = evcDim C`.
-- `DSShatters.finite`: only finite sets can be DS-shattered.
-- `NatarajanShatters.dsShatters`, `DSShatters.graphShatters`, `natarajanDim_le_dsDim`,
-  `dsDim_le_graphDim`: the multiclass shattering and dimension hierarchy
-  `natarajanDim C ≤ dsDim C ≤ graphDim C`.
-- `GraphShatters.two_pow_card_le_natarajanSum`, `card_le_of_graphShatters`,
-  `graphDim_le_mul_natarajanDim`, `hasFiniteDSDim_iff_hasFiniteNatarajanDim`,
-  `hasFiniteGraphDim_iff_hasFiniteNatarajanDim`: over finite label spaces,
-  `graphDim C ≤ 4 * natarajanDim C * (⌊log₂ |β|⌋ + 2)`, so finiteness of all three dimensions is
-  equivalent.
-- `natarajanDim_hexagonClass`, `dsDim_hexagonClass`, `graphDim_hexagonClass`: `1 < 2 = 2` on
-  `Fin 2 → Fin 3`.
+- `NatarajanShatters.dsShatters`, `NatarajanShatters.graphShatters`, `natarajanDim_le_dsDim`,
+  `natarajanDim_le_graphDim`: multiclass shattering and dimension inequalities.
+- `GraphShatters.two_pow_card_le_natarajanSum`, `natarajanSum_two_mul_lt_two_pow`,
+  `card_le_of_graphShatters`, `graphDim_le_mul_natarajanDim`, `dsDim_le_mul_natarajanDim`,
+  `hasFiniteDSDim_iff_hasFiniteNatarajanDim`, `hasFiniteGraphDim_iff_hasFiniteNatarajanDim`.
+- `natarajanDim_hexagonClass`, `dsDim_hexagonClass`, `graphDim_hexagonClass`.
 - `natarajanDim_revealingSetClass`, `dsDim_revealingSetClass`,
-  `graphDim_revealingSetClass_of_infinite`: `1 = 1 < ⊤` on infinite domains.
+  `graphDim_revealingSetClass_of_infinite`.
 
 ## References
 
@@ -89,8 +52,6 @@ and establishes strict separations at both inequalities (`hexagonClass` for `|β
 * [A. Daniely, S. Shalev-Shwartz, *Optimal Learners for Multiclass
   Problems*][DanielyShalevShwartz2014]
 * [B. K. Natarajan, *On Learning Sets and Functions*][Natarajan1989]
-* [S. Shalev-Shwartz, S. Ben-David, *Understanding Machine Learning: From Theory to
-  Algorithms*][ShalevShwartzBenDavid2014]
 -/
 
 public section
@@ -99,386 +60,7 @@ open Finset
 
 namespace Cslib.MachineLearning.PACLearning
 
-variable {α β γ ι κ : Type*}
-
-/-! ### Graph shattering and the graph dimension -/
-
-/-- A concept class `C` *G-shatters* (graph-shatters) a set `W` if there is a reference labeling
-`f : α → β` such that for every `B ⊆ W` some concept `c ∈ C` agrees with `f` on `B` and disagrees
-with `f` at every point of `W \ B` [Natarajan1989; BenDavidCesaBianchiHausslerLong1995]. -/
-@[expose] def GraphShatters (C : ConceptClass α β) (W : Set α) : Prop :=
-  ∃ f : α → β, ∀ B ⊆ W, ∃ c ∈ C, (∀ x ∈ B, c x = f x) ∧ ∀ x ∈ W \ B, c x ≠ f x
-
-/-- The *graph dimension* of `C` is the supremum in `ℕ∞` of the sizes of finite G-shattered sets. -/
-noncomputable def graphDim (C : ConceptClass α β) : ℕ∞ :=
-  ⨆ W : Finset α, ⨆ _ : GraphShatters C ↑W, (W.card : ℕ∞)
-
-/-- The graph dimension is finite. -/
-@[expose] def HasFiniteGraphDim (C : ConceptClass α β) : Prop := graphDim C ≠ ⊤
-
-theorem GraphShatters.subset {C : ConceptClass α β} {W V : Set α}
-    (hW : GraphShatters C W) (hVW : V ⊆ W) : GraphShatters C V :=
-  let ⟨f, h⟩ := hW
-  ⟨f, fun B hB => let ⟨c, hc, h₀, h₁⟩ := h B (hB.trans hVW)
-    ⟨c, hc, h₀, fun x hx => h₁ x ⟨hVW hx.1, hx.2⟩⟩⟩
-
-theorem GraphShatters.superset {C C' : ConceptClass α β} {W : Set α}
-    (hW : GraphShatters C W) (hCC' : C ⊆ C') : GraphShatters C' W :=
-  let ⟨f, h⟩ := hW
-  ⟨f, fun B hB =>
-    let ⟨c, hc, h₀, h₁⟩ := h B hB
-    ⟨c, hCC' hc, h₀, h₁⟩⟩
-
-theorem GraphShatters.nonempty {C : ConceptClass α β} {W : Set α}
-    (hW : GraphShatters C W) : C.Nonempty :=
-  let ⟨_, h⟩ := hW
-  let ⟨c, hc, _⟩ := h ∅ (Set.empty_subset W)
-  ⟨c, hc⟩
-
-theorem graphShatters_empty {C : ConceptClass α β} (hC : C.Nonempty) :
-    GraphShatters C ∅ :=
-  let ⟨c, hc⟩ := hC
-  ⟨c, fun _ hB => ⟨c, hc, fun _ hx => (hB hx).elim, fun _ hx => hx.1.elim⟩⟩
-
-theorem GraphShatters.card_le_graphDim {C : ConceptClass α β} {W : Finset α}
-    (hW : GraphShatters C ↑W) : (W.card : ℕ∞) ≤ graphDim C :=
-  le_iSup₂_of_le W hW le_rfl
-
-theorem graphDim_le_iff {C : ConceptClass α β} {d : ℕ∞} :
-    graphDim C ≤ d ↔ ∀ W : Finset α, GraphShatters C ↑W → (W.card : ℕ∞) ≤ d :=
-  iSup₂_le_iff
-
-private theorem iSup_ne_top_iff {P : Finset α → Prop} :
-    (⨆ W : Finset α, ⨆ _ : P W, (W.card : ℕ∞)) ≠ ⊤ ↔
-      ∃ n : ℕ, ∀ W : Finset α, P W → W.card ≤ n :=
-  ⟨fun h => let ⟨n, hn⟩ := ENat.ne_top_iff_exists.mp h
-    ⟨n, fun W hW => Nat.cast_le.mp (hn ▸ le_iSup₂_of_le W hW le_rfl)⟩,
-   fun ⟨n, hn⟩ => ne_top_of_le_ne_top (ENat.natCast_ne_top n)
-    (iSup₂_le_iff.mpr fun W hW => Nat.cast_le.mpr (hn W hW))⟩
-
-theorem hasFiniteGraphDim_iff {C : ConceptClass α β} :
-    HasFiniteGraphDim C ↔ ∃ n : ℕ, ∀ W : Finset α, GraphShatters C ↑W → W.card ≤ n :=
-  iSup_ne_top_iff
-
-theorem hasFiniteGraphDim_of_finite [Finite α] (C : ConceptClass α β) :
-    HasFiniteGraphDim C :=
-  have := Fintype.ofFinite α
-  hasFiniteGraphDim_iff.mpr ⟨Fintype.card α, fun W _ => W.card_le_univ⟩
-
-private theorem exists_finset_card_eq_of_iSup {P : Finset α → Prop} {d : ℕ}
-    (hd : (⨆ W : Finset α, ⨆ _ : P W, (W.card : ℕ∞)) = d) (hpos : 0 < d) :
-    ∃ W : Finset α, W.card = d ∧ P W := by
-  rcases d with _ | n
-  · cases hpos
-  · obtain ⟨W, hlt⟩ := lt_iSup_iff.mp <|
-      (show (n : ℕ∞) < (n + 1 : ℕ) by exact_mod_cast Nat.lt_succ_self n).trans_eq hd.symm
-    obtain ⟨hW, hlt⟩ := lt_iSup_iff.mp hlt
-    exact ⟨W, (Nat.cast_le.mp (hd ▸ le_iSup₂_of_le W hW le_rfl)).antisymm (Nat.cast_lt.mp hlt), hW⟩
-
-theorem exists_graphShatters_card_eq {C : ConceptClass α β} {d : ℕ}
-    (hd : graphDim C = d) (hpos : 0 < d) :
-    ∃ W : Finset α, W.card = d ∧ GraphShatters C ↑W :=
-  exists_finset_card_eq_of_iSup hd hpos
-
-/-- Binary concept-graph class `{(x, y) ↦ decide (c x = y) | c ∈ C}` on `α × β`. -/
-@[expose] def conceptGraph (C : ConceptClass α β) [DecidableEq β] :
-    ConceptClass (α × β) Bool :=
-  (fun c (p : α × β) => decide (c p.1 = p.2)) '' C
-
-/-- The graph dimension of `C` equals the extended VC dimension of `conceptGraph C`. -/
-theorem graphDim_eq_evcDim_conceptGraph (C : ConceptClass α β) [DecidableEq β] :
-    graphDim C = evcDim (conceptGraph C) := by
-  classical
-  refine le_antisymm (graphDim_le_iff.mpr fun W hW => ?_) (evcDim_le_iff.mpr fun S hS => ?_)
-  · obtain ⟨f, hf⟩ := hW
-    let emb : α ↪ α × β := ⟨fun x => (x, f x), fun _ _ h => congrArg Prod.fst h⟩
-    have hsh : SetShatters (conceptGraph C) ↑(W.map emb) := fun T hT => by
-      obtain ⟨c, hc, h₀, h₁⟩ := hf {x ∈ (↑W : Set α) | (x, f x) ∈ T} fun _ hx => hx.1
-      refine ⟨fun p => decide (c p.1 = p.2), ⟨c, hc, rfl⟩, Set.ext fun p => ?_⟩
-      simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_iff]
-      refine ⟨fun ⟨hp_eq, hpS⟩ => ?_, fun hpT => ?_⟩
-      · rcases mem_map.mp hpS with ⟨x, hxW, rfl⟩
-        exact by_contra fun hxT => h₁ x ⟨hxW, fun h => hxT h.2⟩ hp_eq
-      · rcases mem_map.mp (hT hpT) with ⟨x, hxW, rfl⟩
-        exact ⟨h₀ x ⟨hxW, hpT⟩, hT hpT⟩
-    simpa only [card_map] using hsh.card_le_evcDim
-  · rcases S.eq_empty_or_nonempty with rfl | ⟨_, _⟩
-    · simp
-    · obtain ⟨_, ⟨c₀, _, rfl⟩, hcS⟩ := hS ↑S Set.Subset.rfl
-      have hc_eq : ∀ p ∈ (↑S : Set (α × β)), c₀ p.1 = p.2 := fun p hp =>
-        of_decide_eq_true (show p ∈ (fun p : α × β => decide (c₀ p.1 = p.2)) ⁻¹' {true} ∩ ↑S from
-          hcS.symm ▸ hp).1
-      have hinj : Set.InjOn Prod.fst (↑S : Set (α × β)) := fun p₁ hp₁ p₂ hp₂ hf_eq =>
-        Prod.ext hf_eq ((hc_eq p₁ hp₁).symm.trans ((congrArg c₀ hf_eq).trans (hc_eq p₂ hp₂)))
-      let W := S.image Prod.fst
-      let f : α → β := fun x => if h : ∃ y, (x, y) ∈ S then h.choose else c₀ x
-      have hf_mem : ∀ x ∈ W, (x, f x) ∈ S := fun x hx => by
-        rcases mem_image.mp hx with ⟨⟨x', y⟩, hp, rfl⟩
-        simpa only [f, show ∃ y', (x', y') ∈ S from ⟨y, hp⟩, ↓reduceDIte] using
-          (show ∃ y', (x', y') ∈ S from ⟨y, hp⟩).choose_spec
-      have hW_sh : GraphShatters C ↑W := ⟨f, fun B hB => by
-        obtain ⟨_, ⟨c, hc, rfl⟩, hcT⟩ := hS {p ∈ (↑S : Set (α × β)) | p.1 ∈ B} fun _ hp => hp.1
-        refine ⟨c, hc, fun x hxB => ?_, fun x hx hceq => ?_⟩
-        · exact of_decide_eq_true
-            (show (x, f x) ∈ (fun p : α × β => decide (c p.1 = p.2)) ⁻¹' {true} ∩ ↑S from
-              hcT ▸ ⟨hf_mem x (hB hxB), hxB⟩).1
-        · exact hx.2 (show (x, f x) ∈ {p ∈ (↑S : Set (α × β)) | p.1 ∈ B} from
-            hcT ▸ ⟨decide_eq_true hceq, hf_mem x hx.1⟩).2⟩
-      rw [← card_image_of_injOn hinj]
-      exact hW_sh.card_le_graphDim
-
-/-- With `Bool` labels, graph shattering coincides with ordinary VC shattering. -/
-theorem graphShatters_iff_setShatters {C : ConceptClass α Bool} {W : Set α} :
-    GraphShatters C W ↔ SetShatters C W := by
-  classical
-  constructor
-  · rintro ⟨f, h⟩ W' hW'
-    obtain ⟨c, hc, h₀, h₁⟩ := h {x ∈ W | f x = decide (x ∈ W')} fun _ hx => hx.1
-    refine ⟨c, hc, Set.ext fun x => ?_⟩
-    simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff]
-    refine ⟨fun ⟨hcx, hx⟩ => ?_, fun hx => ⟨?_, hW' hx⟩⟩ <;>
-      by_cases hB : f x = decide (x ∈ W')
-    · simpa [hB, hcx] using (h₀ x ⟨hx, hB⟩).symm
-    · have := h₁ x ⟨hx, fun hm => hB hm.2⟩
-      cases hf : f x <;> cases hd : decide (x ∈ W') <;> simp_all
-    · simpa [hx] using (h₀ x ⟨hW' hx, hB⟩).trans hB
-    · have := h₁ x ⟨hW' hx, fun hm => hB hm.2⟩
-      cases hf : f x <;> cases hc' : c x <;> simp_all
-  · intro h
-    refine ⟨fun _ => true, fun B hB => ?_⟩
-    obtain ⟨c, hc, hcB⟩ := h B hB
-    exact ⟨c, hc, fun x hx => (show x ∈ c ⁻¹' {true} ∩ W from hcB ▸ hx).1,
-      fun x hx => by simpa [hx.1] using (show x ∉ c ⁻¹' {true} ∩ W from hcB ▸ hx.2)⟩
-
-/-- With `Bool` labels, the graph and extended VC dimensions agree. -/
-theorem graphDim_eq_evcDim (C : ConceptClass α Bool) : graphDim C = evcDim C := by
-  simp only [graphDim, evcDim, graphShatters_iff_setShatters]
-
-/-- **Sauer–Shelah growth bound for graph dimension** [Natarajan1989;
-BenDavidCesaBianchiHausslerLong1995]: if `graphDim C ≤ d` and `β` is finite, `C` realizes at most
-`∑_{i ≤ d} C(n |β|, i)` labelings on any `n` points `x : Fin n → α`. -/
-theorem ncard_restriction_le_sum_choose_graphDim [Fintype β] {C : ConceptClass α β} {d : ℕ}
-    (hd : graphDim C ≤ d) {n : ℕ} (x : Fin n → α) :
-    ((· ∘ x) '' C).ncard ≤ ∑ i ∈ range (d + 1), (n * Fintype.card β).choose i := by
-  classical
-  let e : Fin (n * Fintype.card β) ≃ Fin n × β :=
-    (finProdFinEquiv.symm.trans (Equiv.prodCongr (Equiv.refl _) (Fintype.equivFin β).symm))
-  let pts : Fin (n * Fintype.card β) → α × β := fun j => ((x (e j).1), (e j).2)
-  let encode : (Fin n → β) → (Fin (n * Fintype.card β) → Bool) :=
-    fun v j => decide (v (e j).1 = (e j).2)
-  have hinj : Function.Injective encode := fun v₁ v₂ heq => funext fun i => by
-    have h := congrFun heq (e.symm (i, v₁ i))
-    simp only [encode, Equiv.apply_symm_apply] at h
-    exact (of_decide_eq_true h.symm).symm
-  have hsub : encode '' ((· ∘ x) '' C) ⊆ restriction (conceptGraph C) pts := by
-    rintro _ ⟨_, ⟨c, hc, rfl⟩, rfl⟩
-    exact mem_restriction.mpr ⟨fun p => decide (c p.1 = p.2), ⟨c, hc, rfl⟩, fun _ => rfl⟩
-  have hevc : ∀ W : Finset (α × β), SetShatters (conceptGraph C) ↑W → W.card ≤ d := fun W hW =>
-    Nat.cast_le.mp (hW.card_le_evcDim.trans ((graphDim_eq_evcDim_conceptGraph C).symm.le.trans hd))
-  calc ((· ∘ x) '' C).ncard
-      = (encode '' ((· ∘ x) '' C)).ncard := (Set.ncard_image_of_injective _ hinj).symm
-    _ ≤ (restriction (conceptGraph C) pts).ncard :=
-        Set.ncard_le_ncard hsub (Set.toFinite _)
-    _ ≤ growthFunction (conceptGraph C) (n * Fintype.card β) :=
-        ncard_restriction_le_growthFunction (conceptGraph C) pts
-    _ ≤ ∑ i ∈ range (d + 1), (n * Fintype.card β).choose i :=
-        growthFunction_le_sum_choose hevc _
-
-/-! ### Pseudo-cubes and the Daniely–Shalev-Shwartz (DS) dimension -/
-
-/-- A finite set `P` of labelings `ι → β` is a **pseudo-cube** on `ι` if it is nonempty and every
-`f ∈ P` and coordinate `i : ι` admits an *`i`-neighbor* `g ∈ P` differing from `f` exclusively at
-coordinate `i` [DanielyShalevShwartz2014; BrukhimCarmonDinurMoranYehudayoff2022]. -/
-@[expose] def IsPseudoCube (P : Finset (ι → β)) : Prop :=
-  P.Nonempty ∧ ∀ f ∈ P, ∀ i : ι, ∃ g ∈ P, g i ≠ f i ∧ ∀ j, j ≠ i → g j = f j
-
-/-- Precomposing along an injection projects a pseudo-cube onto a smaller coordinate set. -/
-theorem IsPseudoCube.image_precomp [DecidableEq (κ → β)] {P : Finset (ι → β)}
-    (hP : IsPseudoCube P) {e : κ → ι} (he : Function.Injective e) :
-    IsPseudoCube (P.image (· ∘ e)) := by
-  rcases hP with ⟨hne, hnbr⟩
-  refine ⟨hne.image _, fun h hh k => ?_⟩
-  rcases mem_image.mp hh with ⟨f, hfP, rfl⟩
-  obtain ⟨g, hgP, hne_k, heq⟩ := hnbr f hfP (e k)
-  exact ⟨g ∘ e, mem_image_of_mem _ hgP, hne_k, fun k' hk' => heq (e k') (he.ne hk')⟩
-
-private theorem card_pseudoCube_fin :
-    ∀ {n : ℕ} {P : Finset (Fin n → β)}, IsPseudoCube P → 2 ^ n ≤ P.card
-  | 0, _, ⟨hne, _⟩ => by simpa using Finset.card_pos.mpr hne
-  | n + 1, P, hP => by
-    classical
-    let P' : Finset (Fin n → β) := P.image (· ∘ Fin.succ)
-    have hfib : ∀ t ∈ P', 2 ≤ (P.filter fun f => f ∘ Fin.succ = t).card := fun t ht => by
-      rcases mem_image.mp ht with ⟨f, hfP, rfl⟩
-      obtain ⟨g, hgP, h0, hother⟩ := hP.2 f hfP 0
-      exact Finset.one_lt_card_iff.mpr ⟨g, f,
-        mem_filter.mpr ⟨hgP, funext fun j => hother j.succ (Fin.succ_ne_zero j)⟩,
-        mem_filter.mpr ⟨hfP, rfl⟩, fun heq => h0 (congrFun heq 0)⟩
-    calc 2 ^ (n + 1)
-        = 2 * 2 ^ n := by ring
-      _ ≤ 2 * P'.card :=
-          Nat.mul_le_mul_left 2 (card_pseudoCube_fin (hP.image_precomp (Fin.succ_injective n)))
-      _ = ∑ _t ∈ P', 2 := by rw [sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ t ∈ P', (P.filter fun f => f ∘ Fin.succ = t).card := sum_le_sum hfib
-      _ = P.card := (card_eq_sum_card_fiberwise fun f hf => mem_image_of_mem _ hf).symm
-
-/-- Every pseudo-cube on a finite coordinate set `ι` has at least `2 ^ |ι|` elements. -/
-theorem IsPseudoCube.two_pow_card_le_card [Fintype ι] {P : Finset (ι → β)}
-    (hP : IsPseudoCube P) : 2 ^ Fintype.card ι ≤ P.card := by
-  classical
-  let e : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
-  have hPe : IsPseudoCube (P.image (· ∘ e)) := hP.image_precomp e.injective
-  have hinj : Function.Injective (fun f : ι → β => f ∘ e) :=
-    fun f₁ f₂ h => funext fun i => by simpa using congrFun h (e.symm i)
-  calc 2 ^ Fintype.card ι
-      ≤ (P.image (· ∘ e)).card := card_pseudoCube_fin hPe
-    _ = P.card := card_image_of_injective P hinj
-
-/-- Over a two-element label space, a finite family on `ι` is a pseudo-cube iff it is the entire
-hypercube `Finset.univ`. -/
-theorem isPseudoCube_iff_eq_univ_of_card_eq_two [DecidableEq ι] [Fintype ι] [Fintype β]
-    (hβ : Fintype.card β = 2) (P : Finset (ι → β)) :
-    IsPseudoCube P ↔ P = Finset.univ := by
-  classical
-  constructor
-  · intro hP
-    refine eq_univ_of_card P (le_antisymm (card_le_univ P) ?_)
-    have hcard : Fintype.card (ι → β) = 2 ^ Fintype.card ι := by
-      rw [Fintype.card_pi, prod_const, card_univ, hβ]
-    exact hcard ▸ hP.two_pow_card_le_card
-  · rintro rfl
-    have : Nonempty β := Fintype.card_pos_iff.mp (by omega)
-    refine ⟨univ_nonempty, fun f _ i => ?_⟩
-    obtain ⟨b, hb⟩ := Fintype.exists_ne_of_one_lt_card (by omega : 1 < Fintype.card β) (f i)
-    exact ⟨Function.update f i b, mem_univ _, by simp [hb],
-      fun _ hj => Function.update_of_ne hj b f⟩
-
-/-- A concept class `C` *DS-shatters* a set `W` if the restriction of `C` to `W` contains a
-pseudo-cube on `W` [DanielyShalevShwartz2014; BrukhimCarmonDinurMoranYehudayoff2022]. -/
-@[expose] def DSShatters (C : ConceptClass α β) (W : Set α) : Prop :=
-  ∃ P : Finset (W → β), (↑P : Set (W → β)) ⊆ (fun c (x : W) => c x.val) '' C ∧ IsPseudoCube P
-
-/-- The *Daniely–Shalev-Shwartz (DS) dimension* of `C` is the supremum in `ℕ∞` of the sizes of
-finite DS-shattered sets [DanielyShalevShwartz2014; BrukhimCarmonDinurMoranYehudayoff2022]. -/
-noncomputable def dsDim (C : ConceptClass α β) : ℕ∞ :=
-  ⨆ W : Finset α, ⨆ _ : DSShatters C ↑W, (W.card : ℕ∞)
-
-/-- The DS dimension is finite. -/
-@[expose] def HasFiniteDSDim (C : ConceptClass α β) : Prop := dsDim C ≠ ⊤
-
-/-- Only finite sets can be DS-shattered: each coordinate of `W` requires a distinct `i`-neighbor in
-the finite pseudo-cube `P`. -/
-theorem DSShatters.finite {C : ConceptClass α β} {W : Set α} (hW : DSShatters C W) :
-    W.Finite := by
-  obtain ⟨P, _, ⟨f, hfP⟩, hnbr⟩ := hW
-  choose g hgP hne heq using hnbr f hfP
-  have : Finite W := Finite.of_injective (fun x : W => (⟨g x, hgP x⟩ : P)) fun x₁ x₂ h =>
-    by_contra fun hx => hne x₁ ((congrFun (congrArg Subtype.val h) x₁).trans (heq x₂ x₁ hx))
-  exact Set.toFinite W
-
-theorem DSShatters.subset {C : ConceptClass α β} {W V : Set α}
-    (hW : DSShatters C W) (hVW : V ⊆ W) : DSShatters C V := by
-  classical
-  obtain ⟨P, hPsub, hP⟩ := hW
-  refine ⟨P.image (· ∘ Set.inclusion hVW), fun _ hg => ?_,
-    hP.image_precomp (Set.inclusion_injective hVW)⟩
-  rcases mem_image.mp (mem_coe.mp hg) with ⟨_, hfP, rfl⟩
-  obtain ⟨c, hc, rfl⟩ := hPsub hfP
-  exact ⟨c, hc, rfl⟩
-
-theorem DSShatters.superset {C C' : ConceptClass α β} {W : Set α}
-    (hW : DSShatters C W) (hCC' : C ⊆ C') : DSShatters C' W :=
-  let ⟨P, hPsub, hP⟩ := hW
-  ⟨P, hPsub.trans (Set.image_mono hCC'), hP⟩
-
-theorem DSShatters.nonempty {C : ConceptClass α β} {W : Set α}
-    (hW : DSShatters C W) : C.Nonempty :=
-  let ⟨_, hPsub, ⟨_, hfP⟩, _⟩ := hW
-  let ⟨c, hc, _⟩ := hPsub hfP
-  ⟨c, hc⟩
-
-theorem dsShatters_empty {C : ConceptClass α β} (hC : C.Nonempty) :
-    DSShatters C ∅ :=
-  let ⟨c, hc⟩ := hC
-  ⟨{fun x : (∅ : Set α) => c x.val}, by simpa using ⟨c, hc, rfl⟩,
-    singleton_nonempty _, fun _ _ i => i.property.elim⟩
-
-/-- DS-shattering transfers along restrictions `e : γ → α`: if `(· ∘ e) '' C` DS-shatters `W`,
-then `e` is injective on `W` and `C` DS-shatters `e '' W`. -/
-theorem DSShatters.of_restrict {C : ConceptClass α β} {e : γ → α} {W : Set γ}
-    (hW : DSShatters ((· ∘ e) '' C) W) : Set.InjOn e W ∧ DSShatters C (e '' W) := by
-  classical
-  obtain ⟨P, hPsub, ⟨f₀, hf₀⟩, hnbr⟩ := hW
-  have hinj : Set.InjOn e W := fun i hi j hj hij => by_contra fun hne => by
-    obtain ⟨g, hgP, hgi, hgj⟩ := hnbr f₀ hf₀ ⟨i, hi⟩
-    obtain ⟨_, ⟨c₁, _, rfl⟩, hc₁⟩ := hPsub hf₀
-    obtain ⟨_, ⟨c₂, _, rfl⟩, hc₂⟩ := hPsub hgP
-    have hneq : (⟨j, hj⟩ : W) ≠ ⟨i, hi⟩ := fun h => hne (Subtype.mk.inj h).symm
-    have h1 : c₁ (e i) = f₀ ⟨i, hi⟩ := congrFun hc₁ ⟨i, hi⟩
-    have h2 : c₁ (e j) = f₀ ⟨j, hj⟩ := congrFun hc₁ ⟨j, hj⟩
-    have h3 : c₂ (e i) = g ⟨i, hi⟩ := congrFun hc₂ ⟨i, hi⟩
-    have h4 : c₂ (e j) = g ⟨j, hj⟩ := congrFun hc₂ ⟨j, hj⟩
-    exact hgi (by rw [← h3, hij, h4, hgj ⟨j, hj⟩ hneq, ← h2, ← hij, h1])
-  let eqv : W ≃ (e '' W) := Equiv.Set.imageOfInjOn e W hinj
-  refine ⟨hinj, P.image (· ∘ eqv.symm), fun _ hg => ?_,
-    IsPseudoCube.image_precomp ⟨⟨f₀, hf₀⟩, hnbr⟩ eqv.symm.injective⟩
-  rcases mem_image.mp (mem_coe.mp hg) with ⟨_, hfP, rfl⟩
-  obtain ⟨_, ⟨c, hc, rfl⟩, rfl⟩ := hPsub hfP
-  exact ⟨c, hc, funext fun y => congrArg (fun z : e '' W => c z.val) (eqv.apply_symm_apply y).symm⟩
-
-theorem DSShatters.card_le_dsDim {C : ConceptClass α β} {W : Finset α}
-    (hW : DSShatters C ↑W) : (W.card : ℕ∞) ≤ dsDim C :=
-  le_iSup₂_of_le W hW le_rfl
-
-theorem dsDim_le_iff {C : ConceptClass α β} {d : ℕ∞} :
-    dsDim C ≤ d ↔ ∀ W : Finset α, DSShatters C ↑W → (W.card : ℕ∞) ≤ d :=
-  iSup₂_le_iff
-
-theorem hasFiniteDSDim_iff {C : ConceptClass α β} :
-    HasFiniteDSDim C ↔ ∃ n : ℕ, ∀ W : Finset α, DSShatters C ↑W → W.card ≤ n :=
-  iSup_ne_top_iff
-
-theorem hasFiniteDSDim_of_finite [Finite α] (C : ConceptClass α β) :
-    HasFiniteDSDim C :=
-  have := Fintype.ofFinite α
-  hasFiniteDSDim_iff.mpr ⟨Fintype.card α, fun W _ => W.card_le_univ⟩
-
-theorem exists_dsShatters_card_eq {C : ConceptClass α β} {d : ℕ}
-    (hd : dsDim C = d) (hpos : 0 < d) :
-    ∃ W : Finset α, W.card = d ∧ DSShatters C ↑W :=
-  exists_finset_card_eq_of_iSup hd hpos
-
-/-- For a finite set `W` and `Bool` labels, DS-shattering coincides with ordinary VC shattering. -/
-theorem dsShatters_iff_setShatters {C : ConceptClass α Bool} {W : Finset α} :
-    DSShatters C ↑W ↔ SetShatters C ↑W := by
-  classical
-  constructor
-  · rintro ⟨P, hPsub, hP⟩ T hT
-    have hPuniv : P = Finset.univ :=
-      (isPseudoCube_iff_eq_univ_of_card_eq_two Fintype.card_bool P).mp hP
-    obtain ⟨c, hc, hcf⟩ := hPsub (hPuniv ▸ mem_univ fun x : (↑W : Set α) => decide (x.val ∈ T))
-    refine ⟨c, hc, Set.ext fun x => ?_⟩
-    simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff]
-    exact ⟨fun ⟨hcx, hxW⟩ => by simpa [hcx] using (congrFun hcf ⟨x, hxW⟩).symm,
-      fun hxT => ⟨by simpa [hxT] using congrFun hcf ⟨x, hT hxT⟩, hT hxT⟩⟩
-  · intro hsh
-    refine ⟨Finset.univ, fun f _ => ?_,
-      (isPseudoCube_iff_eq_univ_of_card_eq_two Fintype.card_bool _).mpr rfl⟩
-    obtain ⟨c, hc, hcT⟩ :=
-      hsh {x ∈ (↑W : Set α) | ∃ hx : x ∈ W, f ⟨x, hx⟩ = true} fun _ hx => hx.1
-    refine ⟨c, hc, funext fun ⟨x, hxW⟩ => ?_⟩
-    by_cases hfx : f ⟨x, hxW⟩ = true
-    · exact (show x ∈ c ⁻¹' {true} ∩ ↑W from hcT ▸ ⟨hxW, hxW, hfx⟩).1.trans hfx.symm
-    · have hnot : x ∉ c ⁻¹' {true} ∩ ↑W := fun hm =>
-        let ⟨_, _, ht⟩ := hcT ▸ hm
-        hfx ht
-      cases hcx : c x
-      · exact hcx.trans (Bool.eq_false_iff.mpr hfx).symm
-      · exact (hnot ⟨hcx, hxW⟩).elim
-
-/-- With `Bool` labels, the DS and extended VC dimensions agree. -/
-theorem dsDim_eq_evcDim (C : ConceptClass α Bool) : dsDim C = evcDim C := by
-  simp only [dsDim, evcDim, dsShatters_iff_setShatters]
+variable {α β : Type*}
 
 /-! ### The multiclass dimension hierarchy `natarajanDim ≤ dsDim ≤ graphDim` -/
 
@@ -509,40 +91,6 @@ theorem NatarajanShatters.dsShatters {C : ConceptClass α β} {W : Finset α}
     · have hij : j.val ≠ i.val := fun heq => hj (Subtype.ext heq)
       by_cases hiB : i.val ∈ B <;> simp [cubeMap, B', hiB, hij]
 
-/-- Every finite DS-shattered set is G-shattered: starting from any anchor `f₀ ∈ P`, walking along
-coordinate neighbors one element of `W \ B` at a time produces a labeling in `P` agreeing with `f₀`
-on `B` and disagreeing with `f₀` on `W \ B`. -/
-theorem DSShatters.graphShatters {C : ConceptClass α β} {W : Finset α}
-    (hW : DSShatters C ↑W) : GraphShatters C ↑W := by
-  classical
-  obtain ⟨P, hPsub, ⟨f₀, hf₀⟩, hnbr⟩ := hW
-  obtain ⟨c₀, _, hcf₀⟩ := hPsub hf₀
-  have hwalk : ∀ D : Finset (↑W : Set α),
-      ∃ h ∈ P, (∀ x ∈ D, h x ≠ f₀ x) ∧ ∀ x ∉ D, h x = f₀ x := fun D => by
-    induction D using Finset.induction with
-    | empty => exact ⟨f₀, hf₀, fun _ hx => (notMem_empty _ hx).elim, fun _ _ => rfl⟩
-    | insert i D hiD ih =>
-      obtain ⟨h, hhP, hneD, heqD⟩ := ih
-      obtain ⟨h', hh'P, h'i, h'other⟩ := hnbr h hhP i
-      refine ⟨h', hh'P, fun x hx => ?_, fun x hx => ?_⟩
-      · rcases mem_insert.mp hx with rfl | hxD
-        · exact heqD x hiD ▸ h'i
-        · exact h'other x (fun heq => hiD (heq ▸ hxD)) ▸ hneD x hxD
-      · exact (h'other x (fun heq => hx (heq ▸ mem_insert_self i D))).trans
-          (heqD x fun hm => hx (mem_insert_of_mem hm))
-  refine ⟨c₀, fun B hB => ?_⟩
-  let D : Finset (↑W : Set α) := Finset.univ.filter fun x => x.val ∉ B
-  obtain ⟨h, hhP, hneD, heqD⟩ := hwalk D
-  obtain ⟨c, hc, hch⟩ := hPsub hhP
-  exact ⟨c, hc, fun x hxB =>
-      (congrFun hch ⟨x, hB hxB⟩).trans
-        ((heqD ⟨x, hB hxB⟩ (by simp [D, hxB])).trans (congrFun hcf₀ ⟨x, hB hxB⟩).symm),
-    fun x hx => by
-      have h1 : c x = h ⟨x, hx.1⟩ := congrFun hch ⟨x, hx.1⟩
-      have h2 : c₀ x = f₀ ⟨x, hx.1⟩ := congrFun hcf₀ ⟨x, hx.1⟩
-      rw [h1, h2]
-      exact hneD ⟨x, hx.1⟩ (by simp [D, hx.2])⟩
-
 /-- Every N-shattered set is G-shattered. -/
 theorem NatarajanShatters.graphShatters {C : ConceptClass α β} {W : Set α}
     (hW : NatarajanShatters C W) : GraphShatters C W :=
@@ -553,10 +101,6 @@ theorem NatarajanShatters.graphShatters {C : ConceptClass α β} {W : Set α}
 /-- The Natarajan dimension never exceeds the Daniely–Shalev-Shwartz dimension. -/
 theorem natarajanDim_le_dsDim (C : ConceptClass α β) : natarajanDim C ≤ dsDim C :=
   natarajanDim_le_iff.mpr fun _ hW => hW.dsShatters.card_le_dsDim
-
-/-- The Daniely–Shalev-Shwartz dimension never exceeds the graph dimension. -/
-theorem dsDim_le_graphDim (C : ConceptClass α β) : dsDim C ≤ graphDim C :=
-  dsDim_le_iff.mpr fun _ hW => hW.graphShatters.card_le_graphDim
 
 /-- The Natarajan dimension never exceeds the graph dimension. -/
 theorem natarajanDim_le_graphDim (C : ConceptClass α β) : natarajanDim C ≤ graphDim C :=
@@ -589,33 +133,14 @@ theorem GraphShatters.two_pow_card_le_natarajanSum [Fintype β] {C : ConceptClas
     _ ≤ ((· ∘ e) '' C).ncard := Set.ncard_image_le (Set.toFinite _)
     _ ≤ natarajanSum W.card (Fintype.card β) d := ncard_restriction_le_natarajanSum hd e
 
-/-- **Ben-David–Cesa-Bianchi–Haussler–Long `O(d log |β|)` graph-dimension bound**
-[BenDavidCesaBianchiHausslerLong1995]: over a finite label space `β`, if every finite N-shattered
-set of `C` has size at most `d`, then every finite G-shattered set of `C` has size at most
-`4 * d * (⌊log₂ |β|⌋ + 2)`. -/
-theorem card_le_of_graphShatters [Fintype β] {C : ConceptClass α β} {W : Finset α} {d : ℕ}
-    (hW : GraphShatters C ↑W) (hd : ∀ V : Finset α, NatarajanShatters C ↑V → V.card ≤ d) :
-    W.card ≤ 4 * d * (Nat.log 2 (Fintype.card β) + 2) := by
-  set k := Fintype.card β
-  rcases Nat.eq_zero_or_pos k with hk0 | hkpos
-  · have : IsEmpty β := Fintype.card_eq_zero_iff.mp hk0
-    rcases W.eq_empty_or_nonempty with rfl | ⟨x, _⟩
-    · simp
-    · exact isEmptyElim (hW.choose x)
-  rcases Nat.eq_zero_or_pos d with rfl | hdpos
-  · have h := hW.two_pow_card_le_natarajanSum hd
-    rw [natarajanSum_zero_right] at h
-    by_contra hne
-    have : 1 < 2 ^ W.card := Nat.one_lt_pow (by omega) (by decide)
-    omega
-  set s := 2 * d * (Nat.log 2 k + 2)
-  suffices hlt : W.card < 2 * s by
-    have : 2 * s = 4 * d * (Nat.log 2 k + 2) := by dsimp only [s]; ring
-    omega
-  by_contra hge
-  obtain ⟨V, hVW, hVcard⟩ := exists_subset_card_eq (not_lt.mp hge)
-  have hsum : 2 ^ (2 * s) ≤ natarajanSum (2 * s) k d := by
-    simpa only [hVcard] using (hW.subset (coe_subset.mpr hVW)).two_pow_card_le_natarajanSum hd
+/-- Numerical contradiction for [BenDavidCesaBianchiHausslerLong1995]: at `s = 2 d (⌊log₂ k⌋ + 2)`
+with `d > 0` and `k > 0`, `2 ^ (2 s) ≤ natarajanSum (2 s) k d` is impossible. -/
+theorem natarajanSum_two_mul_lt_two_pow {d k : ℕ} (hdpos : 0 < d) (hkpos : 0 < k) :
+    let s := 2 * d * (Nat.log 2 k + 2)
+    natarajanSum (2 * s) k d < 2 ^ (2 * s) := by
+  intro s
+  by_contra hnot
+  have hsum : 2 ^ (2 * s) ≤ natarajanSum (2 * s) k d := not_lt.mp hnot
   have hnatar := natarajanSum_le_sum_choose_mul (2 * s) d hkpos
   have hmul3 : 2 ^ (2 * s) * 3 ^ (2 * s) ≤ 3 ^ d * 4 ^ (2 * s) * k ^ (2 * d) := by
     calc 2 ^ (2 * s) * 3 ^ (2 * s)
@@ -656,6 +181,35 @@ theorem card_le_of_graphShatters [Fintype β] {C : ConceptClass α β} {W : Fins
       _ < 4 ^ s * 2 ^ s := Nat.mul_lt_mul_of_pos_left hcoeff_lt (by positivity)
       _ = 8 ^ s := (mul_pow 4 2 s).symm
   exact absurd h9lt8 (not_lt_of_ge (Nat.pow_le_pow_left (by decide : 8 ≤ 9) s))
+
+/-- **Ben-David–Cesa-Bianchi–Haussler–Long `O(d log |β|)` graph-dimension bound**
+[BenDavidCesaBianchiHausslerLong1995]: over a finite label space `β`, if every finite N-shattered
+set of `C` has size at most `d`, then every finite G-shattered set of `C` has size at most
+`4 * d * (⌊log₂ |β|⌋ + 2)`. -/
+theorem card_le_of_graphShatters [Fintype β] {C : ConceptClass α β} {W : Finset α} {d : ℕ}
+    (hW : GraphShatters C ↑W) (hd : ∀ V : Finset α, NatarajanShatters C ↑V → V.card ≤ d) :
+    W.card ≤ 4 * d * (Nat.log 2 (Fintype.card β) + 2) := by
+  set k := Fintype.card β
+  rcases Nat.eq_zero_or_pos k with hk0 | hkpos
+  · have : IsEmpty β := Fintype.card_eq_zero_iff.mp hk0
+    rcases W.eq_empty_or_nonempty with rfl | ⟨x, _⟩
+    · simp
+    · exact isEmptyElim (hW.choose x)
+  rcases Nat.eq_zero_or_pos d with rfl | hdpos
+  · have h := hW.two_pow_card_le_natarajanSum hd
+    rw [natarajanSum_zero_right] at h
+    by_contra hne
+    have : 1 < 2 ^ W.card := Nat.one_lt_pow (by omega) (by decide)
+    omega
+  set s := 2 * d * (Nat.log 2 k + 2)
+  suffices hlt : W.card < 2 * s by
+    have : 2 * s = 4 * d * (Nat.log 2 k + 2) := by dsimp only [s]; ring
+    omega
+  by_contra hge
+  obtain ⟨V, hVW, hVcard⟩ := exists_subset_card_eq (not_lt.mp hge)
+  have hsum : 2 ^ (2 * s) ≤ natarajanSum (2 * s) k d := by
+    simpa only [hVcard] using (hW.subset (coe_subset.mpr hVW)).two_pow_card_le_natarajanSum hd
+  exact absurd hsum (not_le_of_gt (natarajanSum_two_mul_lt_two_pow hdpos hkpos))
 
 /-- Over a finite label space, `graphDim C ≤ 4 * natarajanDim C * (⌊log₂ |β|⌋ + 2)`. -/
 theorem graphDim_le_mul_natarajanDim [Fintype β] (C : ConceptClass α β) :

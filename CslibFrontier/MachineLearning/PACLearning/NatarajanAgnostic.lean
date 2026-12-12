@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
+public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
+public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergenceProperty
+public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 import CslibFrontier.MachineLearning.PACLearning.AgnosticVCSharp
-import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
+import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds

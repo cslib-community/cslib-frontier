@@ -119,11 +119,6 @@ private def natarajanDecode {W : Finset α} [DecidableEq β] (f₀ : α → β) 
     (↑W : Set α) → Bool :=
   fun x => decide (h x.val = f₀ x.val)
 
-private theorem isProbabilityMeasure_map_of_measurable {γ δ : Type*}
-    [MeasurableSpace γ] [MeasurableSpace δ] {μ : Measure γ} [IsProbabilityMeasure μ]
-    {f : γ → δ} (hf : Measurable f) : IsProbabilityMeasure (μ.map f) :=
-  ⟨by rw [Measure.map_apply hf MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
-
 private theorem measurableEmbedding_natarajanEncode {W : Finset α} {f₀ f₁ : α → β}
     (hne : ∀ x ∈ W, f₀ x ≠ f₁ x) :
     MeasurableEmbedding (natarajanEncode (W := W) f₀ f₁) := by
@@ -269,14 +264,29 @@ private theorem natarajan_dom_witness {C : ConceptClass α β} {W : Finset α} [
           error (D.map (natarajanEncode (W := W) f₀ f₁)) (A ω S)} ∂Q ≤ ↑δ.val) ∧
       ∀ ω, (Measure.pi fun _ : Fin m => D)
         {S | optimalError D (Set.univ : ConceptClass (↑W : Set α) Bool) + ↑ε.val <
-          error D (natarajanDecode (W := W) f₀ (A ω (natarajanEncode (W := W) f₀ f₁ ∘ S)))} ≤
+          error D (natarajanDecode (W := W) f₀
+            (A ω (natarajanEncode (W := W) f₀ f₁ ∘ S)))} ≤
         (Measure.pi fun _ : Fin m => D.map (natarajanEncode (W := W) f₀ f₁))
           {S | optimalError (D.map (natarajanEncode (W := W) f₀ f₁)) C + ↑ε.val <
             error (D.map (natarajanEncode (W := W) f₀ f₁)) (A ω S)} := by
   have _ : IsProbabilityMeasure (D.map (natarajanEncode (W := W) f₀ f₁)) :=
-    isProbabilityMeasure_map_of_measurable (measurableEmbedding_natarajanEncode hne).measurable
+    ⟨by
+      rw [Measure.map_apply (measurableEmbedding_natarajanEncode hne).measurable
+        MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
   have hres := hA _ hmem
   exact ⟨hres.1, hres.2, fun ω => failure_natarajanDecode_le hne hshat D (A ω) ↑ε.val⟩
+
+private noncomputable def natarajanDomLearner {W : Finset α} [DecidableEq β] (f₀ f₁ : α → β)
+    {m : ℕ} {Ω : Type*} (A : Ω → Learner α β m) : Ω → Learner (↑W : Set α) Bool m :=
+  fun ω S => natarajanDecode (W := W) f₀ (A ω (natarajanEncode (W := W) f₀ f₁ ∘ S))
+
+private noncomputable def natarajanDomFail (C : ConceptClass α β) {W : Finset α}
+    (f₀ f₁ : α → β) {m : ℕ} (ε : Set.Ioo (0 : ℝ≥0) 1) {Ω : Type*} (A : Ω → Learner α β m) :
+    Measure ((↑W : Set α) × Bool) → Ω → ℝ≥0∞ :=
+  fun D ω => (Measure.pi fun _ : Fin m => D.map (natarajanEncode (W := W) f₀ f₁))
+    {S : LabeledSample α β m |
+      optimalError (D.map (natarajanEncode (W := W) f₀ f₁)) C + ↑ε.val <
+        error (D.map (natarajanEncode (W := W) f₀ f₁)) (A ω S)}
 
 private theorem setShatters_univ_all {γ : Type*} :
     SetShatters (Set.univ : ConceptClass γ Bool) Set.univ := by
@@ -294,6 +304,31 @@ section EHKV
 
 variable {α β : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
   [MeasurableSpace β] [MeasurableSingletonClass β]
+
+open Classical in
+private theorem ehkv_bin_pullback_le {s : Type*} [MeasurableSpace s] [MeasurableSingletonClass s]
+    [Finite s] {m : ℕ} {ε : ℝ} (P : Measure s) [IsProbabilityMeasure P] (c : Set s)
+    (A : Learner s Bool m) (Dbin : Measure (s × Bool)) [IsProbabilityMeasure Dbin]
+    (hDbin : Dbin = P.map fun x => (x, decide (x ∈ c)))
+    (hreal : IsRealizableBy Dbin (Set.univ : ConceptClass s Bool)) :
+    (Measure.pi fun _ : Fin m => P) {xs : Fin m → s |
+        hypothesisError P ((A (sampleOf c xs)) ⁻¹' {true}) c > ENNReal.ofReal ε} ≤
+      (Measure.pi fun _ : Fin m => Dbin) {T : LabeledSample s Bool m |
+        optimalError Dbin (Set.univ : ConceptClass s Bool) + ENNReal.ofReal ε <
+          error Dbin (A T)} := by
+  have herr_eq (T : LabeledSample s Bool m) :
+      error Dbin (A T) = hypothesisError P ((A T) ⁻¹' {true}) c := by
+    rw [hDbin]
+    convert error_map_eq_hypothesisError P ((A T) ⁻¹' {true}) c
+      (((A T) ⁻¹' {true}).toFinite.measurableSet) (c.toFinite.measurableSet)
+    cases h : A T _ <;> simp [h]
+  rw [show Measure.pi (fun _ : Fin m => Dbin) =
+      (Measure.pi fun _ : Fin m => P).map (sampleOf c) from
+        hDbin.symm ▸ pi_map_sampleOf P .of_discrete,
+    Measure.map_apply .of_discrete .of_discrete]
+  exact le_of_eq <| congrArg (Measure.pi fun _ : Fin m => P) <| Set.ext fun xs => by
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hreal.optimalError_eq_zero, zero_add, herr_eq,
+      gt_iff_lt]
 
 open Classical in
 private theorem ehkv_of_dom {s : Type*} [MeasurableSpace s] [MeasurableSingletonClass s]
@@ -315,81 +350,46 @@ private theorem ehkv_of_dom {s : Type*} [MeasurableSpace s] [MeasurableSingleton
   by_contra hlt
   push Not at hlt
   set Ws : Finset s := Finset.univ
-  have hWs_card : 2 ≤ Ws.card := by rwa [Finset.card_univ]
+  have hWs_card : 2 ≤ Ws.card := (Finset.card_univ (α := s)).symm ▸ hs2
   obtain ⟨w₀, hw₀⟩ : Ws.Nonempty := Finset.card_pos.mp (by omega)
-  set W' : Finset s := Ws.erase w₀ with hW'_def
-  set d : ℕ := W'.card with hd_def
-  have hd : 1 ≤ W'.card := by
-    rw [Finset.card_erase_of_mem hw₀]
-    omega
+  set W' : Finset s := Ws.erase w₀
+  set d : ℕ := W'.card
+  have hd : 1 ≤ W'.card := by rw [Finset.card_erase_of_mem hw₀]; omega
   set P : Measure s := adversarialMeasure Ws w₀ (ε : ℝ)
-  have hP_prob : IsProbabilityMeasure P := adversarialMeasure_isProbabilityMeasure hε0 hε hd
+  have _ : IsProbabilityMeasure P := adversarialMeasure_isProbabilityMeasure hε0 hε hd
   have hP_w : ∀ w ∈ W', P {w} = ENNReal.ofReal (8 * (ε : ℝ) / W'.card) :=
     fun _ hw => adversarialMeasure_singleton hw
-  have hP_supp : P (↑Ws : Set s)ᶜ = 0 := adversarialMeasure_support hw₀
   have hm_real : (m : ℝ) < (W'.card : ℝ) / (32 * (ε : ℝ)) := by
-    have hd_eq : (W'.card : ℝ) = (Fintype.card s : ℝ) - 1 := by
-      rw [Finset.card_erase_of_mem hw₀, Finset.card_univ, Nat.cast_sub (by omega), Nat.cast_one]
-    rw [hd_eq, lt_div_iff₀ (by positivity)]
+    rw [Finset.card_erase_of_mem hw₀, Finset.card_univ, Nat.cast_sub (by omega), Nat.cast_one,
+      lt_div_iff₀ (by positivity)]
     linarith
-  set μ : Measure (Fin m → s) := Measure.pi fun _ : Fin m => P
   set B : Set (Fin m → s) := {xs | (seenElements W' xs).card ≤ d / 2}
-  have hB_prob : ENNReal.ofReal (1 / 2) < μ B :=
+  have hB_prob : ENNReal.ofReal (1 / 2) < (Measure.pi fun _ : Fin m => P) B :=
     markov_bad_samples hw₀ hWs_card hε0 hε hm_real P hP_w
   let concepts : Finset s → Set s := fun S => {w₀} ∪ (↑S : Set s)
   let Dbin : Finset s → Measure (s × Bool) := fun S => P.map fun x => (x, decide (x ∈ concepts S))
   have hDbin_prob (S : Finset s) : IsProbabilityMeasure (Dbin S) :=
-    isProbabilityMeasure_map_of_measurable .of_discrete
+    ⟨by rw [Measure.map_apply .of_discrete MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
   have hDbin_real (S : Finset s) : IsRealizableBy (Dbin S) (Set.univ : ConceptClass s Bool) :=
     ⟨fun x => decide (x ∈ concepts S), Set.mem_univ _, error_realizable_self_eq_zero P .of_discrete⟩
-  let Abin : Ω → LabeledSample s Bool m → Set s := fun ω T => (A ω T) ⁻¹' {true}
-  have hterm_le (S : Finset s) (ω : Ω) :
-      μ {xs : Fin m → s |
-          hypothesisError P (Abin ω (sampleOf (concepts S) xs)) (concepts S) >
-            ENNReal.ofReal (ε : ℝ)} ≤ G (Dbin S) ω := by
-    have := hDbin_prob S
-    have hopt0 : optimalError (Dbin S) (Set.univ : ConceptClass s Bool) = 0 :=
-      (hDbin_real S).optimalError_eq_zero
-    have herr_eq (T : LabeledSample s Bool m) :
-        error (Dbin S) (A ω T) = hypothesisError P (Abin ω T) (concepts S) := by
-      have hfn : A ω T = fun x => decide (x ∈ Abin ω T) := funext fun x => by simp [Abin]
-      rw [hfn]
-      convert error_map_eq_hypothesisError P (Abin ω T) (concepts S)
-        ((Abin ω T).toFinite.measurableSet) ((concepts S).toFinite.measurableSet)
-    have hpull : μ {xs : Fin m → s |
-          hypothesisError P (Abin ω (sampleOf (concepts S) xs)) (concepts S) >
-            ENNReal.ofReal (ε : ℝ)} =
-        (Measure.pi fun _ : Fin m => Dbin S) {T : LabeledSample s Bool m |
-          optimalError (Dbin S) (Set.univ : ConceptClass s Bool) + ↑ε.val <
-            error (Dbin S) (A ω T)} := by
-      rw [show Measure.pi (fun _ : Fin m => Dbin S) = μ.map (sampleOf (concepts S)) by
-            convert pi_map_sampleOf P ((concepts S).toFinite.measurableSet),
-        Measure.map_apply .of_discrete (Set.toFinite _).measurableSet]
-      congr 1
-      ext xs
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, hopt0, zero_add, herr_eq,
-        ENNReal.ofReal_coe_nnreal, gt_iff_lt]
-    rw [hpull]
-    exact (hG (Dbin S) (hDbin_real S)).2.2 ω
-  have hintegrate : (2 ^ d / 2 : ℕ) • μ B ≤ ∑ S ∈ W'.powerset, ∫⁻ ω, G (Dbin S) ω ∂Q := by
-    calc (2 ^ d / 2 : ℕ) • μ B
-        = ∫⁻ _ : Ω, ((2 ^ d / 2 : ℕ) • μ B : ℝ≥0∞) ∂Q := by
-          rw [lintegral_const, measure_univ, mul_one]
-      _ ≤ ∫⁻ ω, ∑ S ∈ W'.powerset, G (Dbin S) ω ∂Q := lintegral_mono fun ω =>
-          (ehkv_sum_lower_bound hWs_card hw₀ hε0 (Abin ω) P hP_w hP_supp concepts
-            fun S _ => by simp [concepts, Ws]).trans (Finset.sum_le_sum fun S _ => hterm_le S ω)
-      _ = ∑ S ∈ W'.powerset, ∫⁻ ω, G (Dbin S) ω ∂Q :=
-          lintegral_finsetSum' W'.powerset fun S _ => by
-            have := hDbin_prob S
-            exact (hG (Dbin S) (hDbin_real S)).1
-  have hδE : (↑δ.val : ℝ≥0∞) < ENNReal.ofReal (1 / 14) := by
-    rw [← ENNReal.ofReal_coe_nnreal]
-    exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr hδ
-  have hcombined : (2 ^ d / 2 : ℕ) • μ B < (2 ^ d : ℕ) • ENNReal.ofReal (1 / 14) :=
+  have hintegrate : (2 ^ d / 2 : ℕ) • (Measure.pi fun _ : Fin m => P) B ≤
+      ∑ S ∈ W'.powerset, ∫⁻ ω, G (Dbin S) ω ∂Q := by
+    rw [← lintegral_finsetSum' W'.powerset fun S _ => (hG (Dbin S) (hDbin_real S)).1,
+      ← mul_one ((2 ^ d / 2 : ℕ) • (Measure.pi fun _ : Fin m => P) B), ← measure_univ (μ := Q),
+      ← lintegral_const]
+    exact lintegral_mono fun ω =>
+      (ehkv_sum_lower_bound hWs_card hw₀ hε0 (fun T => (A ω T) ⁻¹' {true}) P hP_w
+        (adversarialMeasure_support hw₀) concepts fun S _ => by simp [concepts, Ws]).trans <|
+        Finset.sum_le_sum fun S _ => (ehkv_bin_pullback_le P (concepts S) (A ω) (Dbin S)
+          (by dsimp only [Dbin]; congr!) (hDbin_real S)).trans <| by
+          simpa [ENNReal.ofReal_coe_nnreal] using (hG (Dbin S) (hDbin_real S)).2.2 ω
+  have hcombined : (2 ^ d / 2 : ℕ) • (Measure.pi fun _ : Fin m => P) B <
+      (2 ^ d : ℕ) • ENNReal.ofReal (1 / 14) :=
     hintegrate.trans_lt <| (ENNReal.sum_lt_sum_of_nonempty W'.powerset_nonempty fun S _ => by
       have := hDbin_prob S
-      exact (hG (Dbin S) (hDbin_real S)).2.1.trans_lt hδE).trans_eq (by
-        rw [Finset.sum_const, Finset.card_powerset])
+      exact (hG (Dbin S) (hDbin_real S)).2.1.trans_lt <|
+        ENNReal.ofReal_coe_nnreal.symm ▸ (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr hδ
+      ).trans_eq (by rw [Finset.sum_const, Finset.card_powerset])
   exact ehkv_final_contradiction hd hB_prob hcombined
 
 /-- **Multiclass EHKV lower bound `Ω(d / ε)`** [EHKV1989, §3, Theorem 1]
@@ -411,11 +411,7 @@ theorem card_le_of_natarajanShatters_isRPACLearnerFor.{u} {C : ConceptClass α �
     rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq, Set.ncard_coe_finset]
   rw [← hcard]
   exact ehkv_of_dom hε hδ Q
-    (fun ω S => natarajanDecode (W := W) f₀ (A ω (natarajanEncode (W := W) f₀ f₁ ∘ S)))
-    (fun D ω => (Measure.pi fun _ : Fin m => D.map (natarajanEncode (W := W) f₀ f₁))
-      {S : LabeledSample α β m |
-        optimalError (D.map (natarajanEncode (W := W) f₀ f₁)) C + ↑ε.val <
-          error (D.map (natarajanEncode (W := W) f₀ f₁)) (A ω S)})
+    (natarajanDomLearner f₀ f₁ A) (natarajanDomFail C f₀ f₁ ε A)
     fun D _ hD =>
       natarajan_dom_witness hne hshat hA D (h𝒟 (isRealizableBy_map_natarajanEncode hne hshat hD))
 
@@ -500,11 +496,7 @@ theorem natarajan_realizable_log_lower_bound_randomized.{u} {C : ConceptClass α
     (c₀ := fun _ => false) (c₁ := fun x => decide (x = p₀))
     (Set.mem_univ _) (Set.mem_univ _)
     (by simp [hp_ne.symm]) (by simp) hε subset_rfl Q
-    (fun ω S => natarajanDecode (W := W) f₀ (A ω (natarajanEncode (W := W) f₀ f₁ ∘ S)))
-    (fun D ω => (Measure.pi fun _ : Fin m => D.map (natarajanEncode (W := W) f₀ f₁))
-      {S : LabeledSample α β m |
-        optimalError (D.map (natarajanEncode (W := W) f₀ f₁)) C + ↑ε.val <
-          error (D.map (natarajanEncode (W := W) f₀ f₁)) (A ω S)})
+    (natarajanDomLearner f₀ f₁ A) (natarajanDomFail C f₀ f₁ ε A)
     fun D _ hD =>
       natarajan_dom_witness hne hshat hA D (h𝒟 (isRealizableBy_map_natarajanEncode hne hshat hD))
 
@@ -580,11 +572,7 @@ theorem natarajan_agnostic_log_lower_bound_randomized.{u} {C : ConceptClass α �
     (x₀ := (⟨x₀, hx₀⟩ : (↑W : Set α)))
     (c₀ := fun _ => false) (c₁ := fun _ => true) (Set.mem_univ _) (Set.mem_univ _)
     (by decide) hε Q
-    (fun ω S => natarajanDecode (W := W) f₀ (A ω (natarajanEncode (W := W) f₀ f₁ ∘ S)))
-    (fun D ω => (Measure.pi fun _ : Fin m => D.map (natarajanEncode (W := W) f₀ f₁))
-      {S : LabeledSample α β m |
-        optimalError (D.map (natarajanEncode (W := W) f₀ f₁)) C + ↑ε.val <
-          error (D.map (natarajanEncode (W := W) f₀ f₁)) (A ω S)})
+    (natarajanDomLearner f₀ f₁ A) (natarajanDomFail C f₀ f₁ ε A)
     fun D _ => natarajan_dom_witness hne hshat hA D (Set.mem_univ _)
 
 /-- **Multiclass agnostic Natarajan-dimension lower bound `Ω(d / ε²)`**
@@ -605,11 +593,7 @@ theorem natarajan_agnostic_dim_lower_bound_randomized.{u} {C : ConceptClass α �
   rw [← hcard]
   exact agnostic_vc_lower_bound_of_dom (C := (Set.univ : ConceptClass (↑W : Set α) Bool))
     setShatters_univ_all hε hδ Q
-    (fun ω S => natarajanDecode (W := W) f₀ (A ω (natarajanEncode (W := W) f₀ f₁ ∘ S)))
-    (fun D ω => (Measure.pi fun _ : Fin m => D.map (natarajanEncode (W := W) f₀ f₁))
-      {S : LabeledSample α β m |
-        optimalError (D.map (natarajanEncode (W := W) f₀ f₁)) C + ↑ε.val <
-          error (D.map (natarajanEncode (W := W) f₀ f₁)) (A ω S)})
+    (natarajanDomLearner f₀ f₁ A) (natarajanDomFail C f₀ f₁ ε A)
     fun D _ => natarajan_dom_witness hne hshat hA D (Set.mem_univ _)
 
 /-- **Combined multiclass agnostic PAC lower bound `Ω((d + log (1 / δ)) / ε²)`**

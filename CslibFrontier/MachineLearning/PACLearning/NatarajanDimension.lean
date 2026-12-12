@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
-public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.Set.Card
+import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Tactic.SumRing
@@ -251,14 +251,8 @@ theorem natarajanDim_le_iff {C : ConceptClass α β} {d : ℕ∞} :
 /-- A class has finite Natarajan dimension iff its finite N-shattered sets have bounded size. -/
 theorem hasFiniteNatarajanDim_iff {C : ConceptClass α β} :
     HasFiniteNatarajanDim C ↔
-      ∃ n : ℕ, ∀ W : Finset α, NatarajanShatters C ↑W → W.card ≤ n := by
-  constructor
-  · intro hC
-    obtain ⟨n, hn⟩ := ENat.ne_top_iff_exists.mp hC
-    exact ⟨n, fun W hW => Nat.cast_le.mp (hn ▸ hW.card_le_natarajanDim)⟩
-  · rintro ⟨n, hn⟩
-    exact ne_top_of_le_ne_top (ENat.natCast_ne_top n)
-      (natarajanDim_le_iff.mpr fun W hW => Nat.cast_le.mpr (hn W hW))
+      ∃ n : ℕ, ∀ W : Finset α, NatarajanShatters C ↑W → W.card ≤ n :=
+  iSup_finset_card_ne_top_iff
 
 /-- Every class on a finite domain has finite Natarajan dimension. -/
 theorem hasFiniteNatarajanDim_of_finite [Finite α] (C : ConceptClass α β) :
@@ -269,13 +263,8 @@ theorem hasFiniteNatarajanDim_of_finite [Finite α] (C : ConceptClass α β) :
 /-- A positive finite Natarajan dimension is attained by an N-shattered set of that size. -/
 theorem exists_natarajanShatters_card_eq {C : ConceptClass α β} {d : ℕ}
     (hd : natarajanDim C = d) (hpos : 0 < d) :
-    ∃ W : Finset α, W.card = d ∧ NatarajanShatters C ↑W := by
-  obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
-  have hlt : (n : ℕ∞) < natarajanDim C := by rw [hd]; exact_mod_cast Nat.lt_succ_self n
-  simp only [natarajanDim, lt_iSup_iff] at hlt
-  obtain ⟨W, hW, hlt⟩ := hlt
-  exact ⟨W, (Nat.cast_le.mp (hd ▸ hW.card_le_natarajanDim)).antisymm
-    (Nat.cast_lt.mp hlt), hW⟩
+    ∃ W : Finset α, W.card = d ∧ NatarajanShatters C ↑W :=
+  exists_finset_card_eq_of_iSup hd hpos
 
 /-! ### Natarajan's lemma -/
 
@@ -363,8 +352,68 @@ private theorem natarajanShatters_insert_zero {n : ℕ} {R : Set (Fin (n + 1) �
       · simp only [Fin.cons_zero, hxB, ↓reduceIte]
       · simpa only [Fin.cons_succ] using h₁ i ⟨hmem i hx, fun h => hxB h.2⟩
 
+/-- Fiberwise counting bound splitting `R : Finset (Fin (n + 1) → β)` into tail images plus pairs
+of labels extending a common tail. -/
+private theorem card_le_image_tail_add_sum_powersetCard [Fintype β] [DecidableEq β] {n : ℕ}
+    (R : Finset (Fin (n + 1) → β)) :
+    let V : (Fin n → β) → Finset β := fun g => univ.filter fun b => Fin.cons b g ∈ R
+    let R' := R.image Fin.tail
+    let Rp : Finset β → Finset (Fin n → β) := fun p => R'.filter fun g => p ⊆ V g
+    R.card ≤ R'.card + ∑ p ∈ univ.powersetCard 2, (Rp p).card := by
+  intro V R' Rp
+  have hfib : ∀ g ∈ R', (R.filter fun f => Fin.tail f = g).card = (V g).card := fun g _ => by
+    refine card_nbij' (fun f => f 0) (fun b => Fin.cons b g)
+      (fun f hf => by
+        simp only [mem_coe, mem_filter] at hf
+        simpa only [mem_coe, mem_filter, mem_univ, true_and, V, ← hf.2, Fin.cons_self_tail]
+          using hf.1)
+      (fun b hb => by
+        simp only [mem_coe, mem_filter, mem_univ, true_and, V] at hb
+        exact mem_filter.2 ⟨hb, Fin.tail_cons _ _⟩)
+      (fun f hf => by dsimp only; rw [← (mem_filter.1 hf).2, Fin.cons_self_tail])
+      fun b _ => Fin.cons_zero _ _
+  calc R.card = ∑ g ∈ R', (R.filter fun f => Fin.tail f = g).card :=
+        card_eq_sum_card_fiberwise fun f hf => mem_image_of_mem _ hf
+    _ = ∑ g ∈ R', (V g).card := sum_congr rfl hfib
+    _ ≤ ∑ g ∈ R', (1 + (V g).card.choose 2) :=
+        sum_le_sum fun g _ => le_one_add_choose_two _
+    _ = R'.card + ∑ g ∈ R',
+          (((univ : Finset β).powersetCard 2).filter fun p => p ⊆ V g).card := by
+        rw [sum_add_distrib, sum_const, smul_eq_mul, mul_one]
+        congr 1
+        refine sum_congr rfl fun g _ => ?_
+        rw [← card_powersetCard]
+        exact congrArg Finset.card <| Finset.ext fun p => by
+          simp only [mem_powersetCard, mem_filter, subset_univ, true_and]
+          tauto
+    _ = R'.card + ∑ p ∈ univ.powersetCard 2, (Rp p).card :=
+        congrArg (R'.card + ·) (by simpa only [card_filter, Rp] using sum_comm)
+
+/-- Tails extending with both labels of a 2-element set `p` N-shatter only sets of size `< d`. -/
+private theorem filter_pair_tail_natarajanShatters_le [Fintype β] [DecidableEq β] {n d : ℕ}
+    {R : Finset (Fin (n + 1) → β)}
+    (hR : ∀ W : Finset (Fin (n + 1)), NatarajanShatters (R : Set (Fin (n + 1) → β)) ↑W →
+      W.card ≤ d)
+    {p : Finset β} (hp : p ∈ (univ : Finset β).powersetCard 2) (W : Finset (Fin n))
+    (hW : NatarajanShatters
+      (((R.image Fin.tail).filter fun g => p ⊆ univ.filter fun b => Fin.cons b g ∈ R :
+        Finset (Fin n → β)) : Set (Fin n → β)) ↑W) :
+    W.card + 1 ≤ d := by
+  obtain ⟨b₀, b₁, hb, rfl⟩ := card_eq_two.1 (mem_powersetCard.1 hp).2
+  have hW' : NatarajanShatters {g | Fin.cons b₀ g ∈ R ∧ Fin.cons b₁ g ∈ R} ↑W :=
+    hW.superset fun g hg => by
+      simp only [coe_filter, Set.mem_ofPred_eq, insert_subset_iff, singleton_subset_iff,
+        mem_filter, mem_univ, true_and] at hg
+      exact hg.2
+  have h0 : (0 : Fin (n + 1)) ∉ W.map (Fin.succEmb n) := by
+    simp only [mem_map, Fin.coe_succEmb, not_exists, not_and]
+    exact fun i _ => Fin.succ_ne_zero i
+  have := hR (insert 0 (W.map (Fin.succEmb n)))
+    (by rw [coe_insert, coe_map]; exact natarajanShatters_insert_zero hb hW')
+  rwa [card_insert_of_notMem h0, card_map] at this
+
 /-- **Natarajan's lemma** for finite sets of labelings of `Fin n`. -/
-private theorem card_le_natarajanSum [Fintype β] :
+theorem card_le_natarajanSum [Fintype β] :
     ∀ (n d : ℕ) (R : Finset (Fin n → β)),
       (∀ W : Finset (Fin n), NatarajanShatters (R : Set (Fin n → β)) ↑W → W.card ≤ d) →
       R.card ≤ natarajanSum n (Fintype.card β) d := by
@@ -372,92 +421,31 @@ private theorem card_le_natarajanSum [Fintype β] :
   intro n
   induction n with
   | zero =>
-    intro d R _
-    rw [natarajanSum_zero_left]
-    exact Finset.card_le_one.2 fun a _ b _ => Subsingleton.elim a b
+    exact fun d _ _ => (natarajanSum_zero_left _ d).symm ▸
+      Finset.card_le_one.2 fun _ _ _ _ => Subsingleton.elim _ _
   | succ n ih =>
     intro d R hR
-    -- Labels at `0` with which a tail `g` extends inside `R`.
-    set V : (Fin n → β) → Finset β := fun g => univ.filter fun b => Fin.cons b g ∈ R
     set R' := R.image Fin.tail
     set Rp : Finset β → Finset (Fin n → β) := fun p =>
-      R'.filter fun g => p ⊆ V g
-    -- Each member of `R` is determined by its tail and its label at `0`.
-    have hfib : ∀ g ∈ R', (R.filter fun f => Fin.tail f = g).card = (V g).card := fun g _ => by
-      refine card_nbij' (fun f => f 0) (fun b => Fin.cons b g) (fun f hf => ?_) (fun b hb => ?_)
-        (fun f hf => ?_) fun b _ => Fin.cons_zero _ _
-      · simp only [mem_coe, mem_filter] at hf
-        simpa only [mem_coe, mem_filter, mem_univ, true_and, V, ← hf.2, Fin.cons_self_tail]
-          using hf.1
-      · simp only [mem_coe, mem_filter, mem_univ, true_and, V] at hb
-        exact mem_filter.2 ⟨hb, Fin.tail_cons _ _⟩
-      · dsimp only
-        rw [← (mem_filter.1 hf).2, Fin.cons_self_tail]
-    have hcount : R.card ≤ R'.card + ∑ p ∈ univ.powersetCard 2, (Rp p).card := by
-      calc R.card = ∑ g ∈ R', (R.filter fun f => Fin.tail f = g).card :=
-            card_eq_sum_card_fiberwise fun f hf => mem_image_of_mem _ hf
-        _ = ∑ g ∈ R', (V g).card := sum_congr rfl hfib
-        _ ≤ ∑ g ∈ R', (1 + (V g).card.choose 2) :=
-            sum_le_sum fun g _ => le_one_add_choose_two _
-        _ = R'.card + ∑ g ∈ R',
-              (((univ : Finset β).powersetCard 2).filter fun p => p ⊆ V g).card := by
-            rw [sum_add_distrib, sum_const, smul_eq_mul, mul_one]
-            congr 1
-            refine sum_congr rfl fun g _ => ?_
-            rw [← card_powersetCard]
-            congr 1
-            ext p
-            simp only [mem_powersetCard, mem_filter, subset_univ, true_and]
-            tauto
-        _ = R'.card + ∑ p ∈ univ.powersetCard 2, (Rp p).card := by
-            congr 1
-            simp only [card_filter, Rp]
-            exact sum_comm
-    -- The tails N-shatter only sets of at most `d` points.
+      R'.filter fun g => p ⊆ univ.filter fun b => Fin.cons b g ∈ R
+    have hcount : R.card ≤ R'.card + ∑ p ∈ univ.powersetCard 2, (Rp p).card :=
+      card_le_image_tail_add_sum_powersetCard R
     have hR' : ∀ W : Finset (Fin n), NatarajanShatters (R' : Set (Fin n → β)) ↑W →
-        W.card ≤ d := by
-      intro W hW
-      rw [coe_image] at hW
-      have := hR (W.map (Fin.succEmb n)) (by
-        rw [coe_map]
-        exact natarajanShatters_image_succ hW)
-      rwa [card_map] at this
-    -- The tails extending with both labels of a pair N-shatter only sets of at most `d - 1`
-    -- points.
-    have hRp : ∀ p ∈ (univ : Finset β).powersetCard 2, ∀ W : Finset (Fin n),
-        NatarajanShatters (Rp p : Set (Fin n → β)) ↑W → W.card + 1 ≤ d := by
-      intro p hp W hW
-      obtain ⟨b₀, b₁, hb, rfl⟩ := card_eq_two.1 (mem_powersetCard.1 hp).2
-      have hW' : NatarajanShatters {g | Fin.cons b₀ g ∈ R ∧ Fin.cons b₁ g ∈ R} ↑W := by
-        refine hW.superset fun g hg => ?_
-        simp only [coe_filter, Set.mem_ofPred_eq, insert_subset_iff, singleton_subset_iff,
-          mem_filter, mem_univ, true_and, Rp, V] at hg
-        exact hg.2
-      have h0 : (0 : Fin (n + 1)) ∉ W.map (Fin.succEmb n) := by
-        simp only [mem_map, Fin.coe_succEmb, not_exists, not_and]
-        exact fun i _ => Fin.succ_ne_zero i
-      have := hR (insert 0 (W.map (Fin.succEmb n))) (by
-        rw [coe_insert, coe_map]
-        exact natarajanShatters_insert_zero hb hW')
-      rwa [card_insert_of_notMem h0, card_map] at this
+        W.card ≤ d := fun W hW => by
+      simpa [card_map] using hR (W.map (Fin.succEmb n)) <|
+        (coe_map (Fin.succEmb n) W).symm ▸ natarajanShatters_image_succ
+          ((coe_image (f := Fin.tail) (s := R)).symm ▸ hW)
     rcases d with _ | d
-    · -- With `d = 0` no pair of labels extends a common tail.
-      have hzero : ∀ p ∈ (univ : Finset β).powersetCard 2, (Rp p).card = 0 := fun p hp =>
-        card_eq_zero.2 <| not_nonempty_iff_eq_empty.1 fun hne => by
-          simpa using hRp p hp ∅ (by
-            rw [coe_empty]
-            exact natarajanShatters_empty (coe_nonempty.2 hne))
+    · have hzero : ∀ p ∈ (univ : Finset β).powersetCard 2, (Rp p).card = 0 := fun p hp =>
+        card_eq_zero.2 <| not_nonempty_iff_eq_empty.1 fun hne =>
+          Nat.not_succ_le_zero _ <| filter_pair_tail_natarajanShatters_le hR hp ∅ <|
+            (coe_empty (α := Fin n)).symm ▸ natarajanShatters_empty (coe_nonempty.2 hne)
       rw [sum_congr rfl hzero, sum_const_zero, add_zero] at hcount
       simpa only [natarajanSum_zero_right] using hcount.trans (ih 0 R' hR')
-    · have hle : ∀ p ∈ (univ : Finset β).powersetCard 2,
-          (Rp p).card ≤ natarajanSum n (Fintype.card β) d :=
-        fun p hp => ih d (Rp p) fun W hW => by have := hRp p hp W hW; omega
-      calc R.card ≤ R'.card + ∑ p ∈ univ.powersetCard 2, (Rp p).card := hcount
-        _ ≤ natarajanSum n (Fintype.card β) (d + 1) +
-            ∑ _p ∈ (univ : Finset β).powersetCard 2, natarajanSum n (Fintype.card β) d :=
-          add_le_add (ih (d + 1) R' hR') (sum_le_sum hle)
-        _ = natarajanSum (n + 1) (Fintype.card β) (d + 1) := by
-          rw [sum_const, card_powersetCard, card_univ, smul_eq_mul, natarajanSum_succ]
+    · refine hcount.trans <| (add_le_add (ih (d + 1) R' hR') <| sum_le_sum fun p hp =>
+        ih d (Rp p) fun W hW =>
+          Nat.le_of_lt_succ (filter_pair_tail_natarajanShatters_le hR hp W hW)).trans_eq ?_
+      rw [sum_const, card_powersetCard, card_univ, smul_eq_mul, natarajanSum_succ]
 
 /-- **Natarajan's lemma** [ShalevShwartzBenDavid2014, Lemma 29.4 and Exercise 29.3]: a set of
 labelings of `n` points with `k` labels whose N-shattered finite sets have at most `d` points has

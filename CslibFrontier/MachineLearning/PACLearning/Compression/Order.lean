@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Basic
 public import Mathlib.MeasureTheory.Constructions.BorelSpace.Order
-public import Mathlib.Order.Interval.Set.OrdConnected
-public import Mathlib.Order.UpperLower.Basic
 public import Mathlib.Data.List.MinMax
+import Mathlib.Order.Interval.Set.OrdConnected
+import Mathlib.Order.UpperLower.Basic
 
 /-!
 # Compression schemes for thresholds and intervals

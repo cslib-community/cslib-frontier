@@ -241,73 +241,43 @@ theorem measure_pi_bernstein_single_le (D : Measure (α × β)) [IsProbabilityMe
   · refine (measure_mono_null (fun S hS => ?_) measure_empty).le.trans zero_le
     rw [mem_ofPred_eq, ← hpz] at hS
     exact absurd hS (not_lt.2 (by positivity))
-  set f : α × β → Bool := fun x => decide (h x.1 ≠ x.2)
-  have hft : f ⁻¹' {true} = {x : α × β | h x.1 ≠ x.2} := by ext x; simp [f]
-  have hf : Measurable f := measurable_to_bool (hft ▸ hh)
-  set qPmf : PMF Bool := (D.map f).toPMF
-  have hmap : (Measure.pi fun _ : Fin n => D).map (fun S i => f (S i)) =
-      (Cslib.Probability.PMF.pi fun _ : Fin n => qPmf).toMeasure :=
-    Cslib.Probability.PMF.map_measurePi_eq_toMeasure_pi _ fun _ => hf.aemeasurable
-  have hfm : Measurable fun (S : Fin n → α × β) i => f (S i) :=
-    measurable_pi_iff.2 fun i => hf.comp (measurable_pi_apply i)
-  have hqt : (qPmf true).toReal = p := by
-    rw [Measure.toPMF_apply, Measure.map_apply hf (measurableSet_singleton _), hft]; rfl
-  let score : Fin n → Bool → ℝ := fun _ b => if b = true then 1 else 0
-  have hscore : ∀ i b, b ∈ qPmf.support → score i b ∈ Set.Icc (0 : ℝ) 1 := by
-    intro _ b _; cases b <;> simp [score]
-  have hmean : ∑ i : Fin n, ∑ a, (qPmf a).toReal * score i a = n * p := by
-    simp only [score, Fintype.sum_bool, ite_true, mul_one, Bool.false_eq_true, ite_false,
-      mul_zero, add_zero, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hqt]
   set δ : ℝ := Real.sqrt (2 * c / p)
   have hδ0 : 0 ≤ δ := Real.sqrt_nonneg _
-  have hcount (S : LabeledSample α β n) :
-      (empiricalMiscount h S : ℝ) = ∑ i : Fin n, score i (f (S i)) := by
-    simp only [empiricalMiscount, score, f, ← Finset.sum_boole, decide_eq_true_eq]
   have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have hsub : {S : LabeledSample α β n |
         (empiricalMiscount h S : ℝ) / n + c +
           Real.sqrt (c ^ 2 + 2 * ((empiricalMiscount h S : ℝ) / n) * c) < p} ⊆
-      (fun S i => f (S i)) ⁻¹' {b : Fin n → Bool |
-        ∑ i, score i (b i) ≤ (1 - δ) * (n * p)} := by
+      {S : LabeledSample α β n |
+        ((Finset.univ.filter fun i => S i ∈ {p : α × β | h p.1 ≠ p.2}).card : ℝ) ≤
+          (1 - δ) * (n * p)} := by
     intro S hS
-    simp only [mem_ofPred_eq, mem_preimage, ← hcount]
+    have hcnt : ((Finset.univ.filter fun i => S i ∈ {p : α × β | h p.1 ≠ p.2}).card : ℝ) =
+        empiricalMiscount h S := by
+      congr 1
     set q := (empiricalMiscount h S : ℝ) / n
+    change q + c + Real.sqrt (c ^ 2 + 2 * q * c) < p at hS
     have hq0 : 0 ≤ q := div_nonneg (Nat.cast_nonneg _) hnR.le
-    have hlt_sqrt : Real.sqrt (c ^ 2 + 2 * q * c) < p - q - c := by
-      linarith [show q + c + Real.sqrt (c ^ 2 + 2 * q * c) < p from hS]
+    have hlt_sqrt : Real.sqrt (c ^ 2 + 2 * q * c) < p - q - c := by linarith
     have hpos_rhs : 0 < p - q - c := (Real.sqrt_nonneg _).trans_lt hlt_sqrt
     have hsq := (Real.sqrt_lt' hpos_rhs).1 hlt_sqrt
     have hδp : δ * p ≤ p - q := by
       refine (pow_le_pow_iff_left₀ (by positivity) (by linarith) two_ne_zero).1 ?_
       have : (δ * p) ^ 2 = 2 * c * p := by
         rw [mul_pow, Real.sq_sqrt (by positivity)]
-        field_simp
+        field_simp [hppos.ne']
       nlinarith
-    rw [show (empiricalMiscount h S : ℝ) = n * q by dsimp only [q]; field_simp]
+    change ((Finset.univ.filter fun i => S i ∈ {p : α × β | h p.1 ≠ p.2}).card : ℝ) ≤
+      (1 - δ) * (n * p)
+    rw [hcnt, show (empiricalMiscount h S : ℝ) = n * q by dsimp only [q]; field_simp]
     nlinarith
-  calc Measure.pi (fun _ : Fin n => D)
-          {S | (empiricalMiscount h S : ℝ) / n + c +
-              Real.sqrt (c ^ 2 + 2 * ((empiricalMiscount h S : ℝ) / n) * c) < p}
-      ≤ Measure.pi (fun _ : Fin n => D)
-          ((fun S i => f (S i)) ⁻¹' {b : Fin n → Bool |
-            ∑ i, score i (b i) ≤ (1 - δ) * (n * p)}) := measure_mono hsub
-    _ = ((Cslib.Probability.PMF.pi fun _ : Fin n => qPmf).toMeasure)
-          {b : Fin n → Bool | ∑ i, score i (b i) ≤ (1 - δ) * (n * p)} := by
-        rw [← Measure.map_apply hfm (Set.toFinite _).measurableSet, hmap]
-    _ = (Cslib.Probability.PMF.pi fun _ : Fin n => qPmf).toOuterMeasure
-          {b : Fin n → Bool | ∑ i, score i (b i) ≤ (1 - δ) * (n * p)} :=
-        PMF.toMeasure_apply_eq_toOuterMeasure _ _
-    _ ≤ ENNReal.ofReal (Real.exp (-(n * c))) := by
-        have hne := Cslib.Probability.PMF.toOuterMeasure_ne_top
-          (Cslib.Probability.PMF.pi fun _ : Fin n => qPmf)
-          {b : Fin n → Bool | ∑ i, score i (b i) ≤ (1 - δ) * (n * p)}
-        rw [ENNReal.le_ofReal_iff_toReal_le hne (Real.exp_pos _).le]
-        have hch := Cslib.Probability.PMF.pi_sum_le_one_sub_mul
-          (fun _ : Fin n => qPmf) score hscore (μ := n * p) (δ := δ) hmean.ge hδ0
-        have hrate : δ ^ 2 * (n * p) / 2 = n * c := by
-          rw [Real.sq_sqrt (by positivity)]
-          field_simp
-        rwa [hrate] at hch
+  have hp_eq : p = (D {p | h p.1 ≠ p.2}).toReal := rfl
+  have hrate : δ ^ 2 * (n * p) / 2 = n * c := by
+    rw [Real.sq_sqrt (by positivity)]
+    field_simp [hppos.ne']
+  refine (measure_mono hsub).trans ?_
+  have hcb := Cslib.Probability.PMF.measure_pi_count_le_one_sub_mul D n hh hδ0
+  rw [← hp_eq, hrate] at hcb
+  convert hcb using 4
 
 end SingleHypothesis
 
@@ -342,6 +312,29 @@ private theorem measurable_error_toReal (D : Measure (α × β)) [IsProbabilityM
       (by fun_prop)
   exact (measurable_measure_prodMk_left hs).ennreal_toReal
 
+private theorem heldOutMiscount_reindex_eq {m : ℕ} (J : Finset (Fin m)) (h : α → β)
+    (eqv : Fin (m - J.card) ≃ {i : Fin m // i ∉ J})
+    (u : (i : {i // i ∈ J}) → α × β) (v : (i : {i // i ∉ J}) → α × β) :
+    heldOutMiscount J h
+        ((MeasurableEquiv.piEquivPiSubtypeProd (fun _ : Fin m => α × β) (· ∈ J)).symm (u, v)) =
+      empiricalMiscount h (fun j : Fin (m - J.card) => v (eqv j)) := by
+  classical
+  refine Finset.card_bij
+    (fun i hi => eqv.symm ⟨i, Finset.mem_compl.1 (Finset.mem_filter.1 hi).1⟩) ?_ ?_ ?_
+  · intro i hi
+    simp only [Finset.mem_filter, Finset.mem_compl, Finset.mem_univ, true_and] at hi ⊢
+    simpa only [Equiv.apply_symm_apply, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, hi.1,
+      dite_false] using hi.2
+  · intro i₁ _ i₂ _ h12
+    have := congrArg (Subtype.val ∘ eqv) h12
+    simpa only [Function.comp_apply, Equiv.apply_symm_apply] using this
+  · intro j hj
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
+    refine ⟨(eqv j).val, Finset.mem_filter.2 ⟨Finset.mem_compl.2 (eqv j).property, ?_⟩, ?_⟩
+    · simpa only [MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, (eqv j).property,
+        dite_false, Subtype.coe_eta] using hj
+    · exact eqv.symm_apply_apply j
+
 /-- Generic conditional hold-out inequality: if `g` depends only on the coordinates in `J` and an
 event `P(q, p)` of `(heldOutError, error.toReal)` has probability at most `bound` for every fixed
 hypothesis `h` with measurable misclassification set on `Fin (m - J.card)` i.i.d. examples, then
@@ -367,66 +360,35 @@ private theorem measure_pi_holdout_of_pred (D : Measure (α × β)) [IsProbabili
   rw [← he.symm.measure_preimage_equiv T, Measure.prod_apply (e.symm.measurable hT)]
   have hcard : Fintype.card {i : Fin m // i ∉ J} = m - J.card := by
     rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_coe]
-  have hcard_compl : Jᶜ.card = m - J.card := by
-    rw [Finset.card_compl, Fintype.card_fin]
-  let eqv : Fin (m - J.card) ≃ {i : Fin m // i ∉ J} :=
-    (Fintype.equivFinOfCardEq hcard).symm
-  have hslice (S : LabeledSample α β m) : MeasurableSet {p : α × β | g S p.1 ≠ p.2} :=
-    hgm.preimage (f := fun p : α × β => ((S, p.1), p.2)) (by fun_prop)
+  let eqv : Fin (m - J.card) ≃ {i : Fin m // i ∉ J} := (Fintype.equivFinOfCardEq hcard).symm
+  let reidx : ((i : {i // i ∉ J}) → α × β) ≃ᵐ LabeledSample α β (m - J.card) :=
+    MeasurableEquiv.piCongrLeft (fun _ => α × β) eqv.symm
+  have hmp : MeasurePreserving reidx (Measure.pi fun _ : {i // i ∉ J} => D)
+      (Measure.pi fun _ : Fin (m - J.card) => D) :=
+    measurePreserving_piCongrLeft (fun _ : Fin (m - J.card) => D) eqv.symm
   have hbound (u : (i : {i // i ∈ J}) → α × β) :
       Measure.pi (fun _ : {i // i ∉ J} => D) (Prod.mk u ⁻¹' (e.symm ⁻¹' T)) ≤ bound := by
     rcases (Prod.mk u ⁻¹' (e.symm ⁻¹' T)).eq_empty_or_nonempty with h0 | ⟨v₀, _⟩
     · rw [h0, measure_empty]; exact zero_le
     set h := g (e.symm (u, v₀))
-    have hconst (v : (i : {i // i ∉ J}) → α × β) : g (e.symm (u, v)) = h :=
-      hg fun i hi => by
-        simp only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, Finset.mem_coe.1 hi,
-          dite_true]
-    have hcount_eq (v : (i : {i // i ∉ J}) → α × β) :
-        heldOutMiscount J h (e.symm (u, v)) =
-          empiricalMiscount h (fun j : Fin (m - J.card) => v (eqv j)) := by
-      refine Finset.card_bij
-        (fun i hi => eqv.symm ⟨i, Finset.mem_compl.1 (Finset.mem_filter.1 hi).1⟩) ?_ ?_ ?_
-      · intro i hi
-        simp only [Finset.mem_filter, Finset.mem_compl, Finset.mem_univ, true_and] at hi ⊢
-        simpa only [Equiv.apply_symm_apply, e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply,
-          hi.1, dite_false] using hi.2
-      · intro i₁ hi₁ i₂ hi₂ h12
-        have := congrArg (Subtype.val ∘ eqv) h12
-        simpa only [Function.comp_apply, Equiv.apply_symm_apply] using this
-      · intro j hj
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-        refine ⟨(eqv j).val, Finset.mem_filter.2 ⟨Finset.mem_compl.2 (eqv j).property, ?_⟩, ?_⟩
-        · simpa only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, (eqv j).property,
-            dite_false, Subtype.coe_eta] using hj
-        · exact eqv.symm_apply_apply j
-    let reidx : ((i : {i // i ∉ J}) → α × β) ≃ᵐ LabeledSample α β (m - J.card) :=
-      MeasurableEquiv.piCongrLeft (fun _ => α × β) eqv.symm
-    have hmp : MeasurePreserving reidx
-        (Measure.pi fun _ : {i // i ∉ J} => D)
-        (Measure.pi fun _ : Fin (m - J.card) => D) :=
-      measurePreserving_piCongrLeft (fun _ : Fin (m - J.card) => D) eqv.symm
-    have hreidx_apply (v : (i : {i // i ∉ J}) → α × β) (j : Fin (m - J.card)) :
-        reidx v j = v (eqv j) := by
-      simp only [reidx, MeasurableEquiv.coe_piCongrLeft, Equiv.piCongrLeft_apply_eq_cast,
-        Equiv.symm_symm, cast_eq]
+    have hconst (v) : g (e.symm (u, v)) = h :=
+      hg fun i hi => by simp only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply,
+        Finset.mem_coe.1 hi, dite_true]
     have hpre : Prod.mk u ⁻¹' (e.symm ⁻¹' T) ⊆
-        reidx ⁻¹' {w : LabeledSample α β (m - J.card) |
-          P ((empiricalMiscount h w : ℝ) / ((m - J.card : ℕ) : ℝ)) (error D h).toReal} := by
-      intro v hv
+        reidx ⁻¹' {w | P ((empiricalMiscount h w : ℝ) / ((m - J.card : ℕ) : ℝ))
+          (error D h).toReal} := fun v hv => by
       change P (heldOutError J (g (e.symm (u, v))) (e.symm (u, v)))
         (error D (g (e.symm (u, v)))).toReal at hv
-      rw [hconst v, heldOutError, hcard_compl, hcount_eq v] at hv
-      have hfn : (fun j => v (eqv j)) = reidx v := funext fun j => (hreidx_apply v j).symm
+      rw [hconst v, heldOutError, Finset.card_compl, Fintype.card_fin,
+        heldOutMiscount_reindex_eq J h eqv u v] at hv
+      have hfn : (fun j => v (eqv j)) = reidx v := funext fun j => by
+        simp [reidx, MeasurableEquiv.coe_piCongrLeft, Equiv.piCongrLeft_apply_eq_cast]
       simpa only [mem_preimage, mem_ofPred_eq, hfn] using hv
     calc Measure.pi (fun _ : {i // i ∉ J} => D) (Prod.mk u ⁻¹' (e.symm ⁻¹' T))
-        ≤ Measure.pi (fun _ : {i // i ∉ J} => D)
-            (reidx ⁻¹' {w | P ((empiricalMiscount h w : ℝ) / ((m - J.card : ℕ) : ℝ))
-              (error D h).toReal}) := measure_mono hpre
-      _ = Measure.pi (fun _ : Fin (m - J.card) => D)
-            {w | P ((empiricalMiscount h w : ℝ) / ((m - J.card : ℕ) : ℝ))
-              (error D h).toReal} := hmp.measure_preimage_equiv _
-      _ ≤ bound := hsingle h (hslice _)
+        ≤ Measure.pi (fun _ : {i // i ∉ J} => D) _ := measure_mono hpre
+      _ = Measure.pi (fun _ : Fin (m - J.card) => D) _ := hmp.measure_preimage_equiv _
+      _ ≤ bound := hsingle h (hgm.preimage (f := fun p : α × β =>
+          ((e.symm (u, v₀), p.1), p.2)) (by fun_prop))
   refine (lintegral_mono hbound).trans_eq ?_
   rw [lintegral_const, measure_univ, mul_one]
 
@@ -441,58 +403,11 @@ private theorem measure_pi_union_compression_le (D : Measure (α × β))
     Measure.pi (fun _ : Fin m => D)
         {S | P (heldOutError (κ.keptSet S) (κ.learner S) S)
           (error D (κ.learner S)).toReal} ≤
-      ((m + 1) ^ k : ℕ) * bound := by
-  classical
-  set μ := Measure.pi (fun _ : Fin m => D)
-  let g (ι : Σ j : Fin (k + 1), Fin j → Fin m) (S : LabeledSample α β m) : α → β :=
-    κ.reconstruct (List.ofFn (S ∘ ι.2))
-  let J (ι : Σ j : Fin (k + 1), Fin j → Fin m) : Finset (Fin m) := Finset.univ.image ι.2
-  let B (ι : Σ j : Fin (k + 1), Fin j → Fin m) : Set (LabeledSample α β m) :=
-    {S | P (heldOutError (J ι) (g ι S) S) (error D (g ι S)).toReal}
-  have hsub : {S : LabeledSample α β m |
-        P (heldOutError (κ.keptSet S) (κ.learner S) S) (error D (κ.learner S)).toReal} ⊆
-      ⋃ ι, B ι := by
-    intro S hS
-    let j : Fin (k + 1) := ⟨(κ.compress S).length, Nat.lt_succ_of_le (κ.length_compress_le S)⟩
-    let r : Fin j → Fin m := fun t => (κ.compress S)[t.val]
-    refine Set.mem_iUnion.2 ⟨⟨j, r⟩, ?_⟩
-    have hlist : List.ofFn (S ∘ r) = (κ.compress S).map S :=
-      List.ext_getElem (by simp [j]) fun t _ _ => by simp [r]
-    have hset_eq : J ⟨j, r⟩ = κ.keptSet S := by
-      ext a
-      simp only [J, GeneralCompressionScheme.keptSet, Finset.mem_image, Finset.mem_univ, true_and,
-        List.mem_toFinset, List.mem_iff_getElem]
-      constructor
-      · rintro ⟨t, rfl⟩; exact ⟨t.val, t.isLt, rfl⟩
-      · rintro ⟨t, ht, rfl⟩; exact ⟨⟨t, ht⟩, rfl⟩
-    change P (heldOutError (J ⟨j, r⟩) (g ⟨j, r⟩ S) S) (error D (g ⟨j, r⟩ S)).toReal
-    have hg_eq : g ⟨j, r⟩ S = κ.learner S := by
-      simp only [g, GeneralCompressionScheme.learner, hlist]
-    rw [hset_eq, hg_eq]
-    exact hS
-  exact (measure_mono hsub).trans (SampleCompressionScheme.measure_iUnion_indexLists_le μ B hstep)
-
-private theorem card_image_le_k {k m : ℕ} (ι : Σ j : Fin (k + 1), Fin j → Fin m) :
-    (Finset.univ.image ι.2).card ≤ k :=
-  (Finset.card_image_le).trans (by
-    rw [Finset.card_univ, Fintype.card_fin]
-    exact Nat.lt_succ_iff.1 ι.1.isLt)
-
-omit [MeasurableSpace α] [MeasurableSpace β] [DecidableEq β] in
-private theorem dependsOn_ofFn {m j : ℕ} (ρ : List (α × β) → α → β) (r : Fin j → Fin m) :
-    DependsOn (fun S : LabeledSample α β m => ρ (List.ofFn (S ∘ r)))
-      ((Finset.univ.image r : Finset (Fin m)) : Set (Fin m)) :=
-  fun _ _ h => congrArg (fun l => ρ (List.ofFn l)) <|
-    funext fun t => h _ (Finset.mem_coe.2 (Finset.mem_image_of_mem _ (Finset.mem_univ t)))
-
-omit [DecidableEq β] in
-private theorem measurableSet_uncurry_ofFn {m j : ℕ} {ρ : List (α × β) → α → β}
-    (hρ : MeasurableReconstruction ρ) (r : Fin j → Fin m) :
-    MeasurableSet {q : (LabeledSample α β m × α) × β |
-      Function.uncurry (fun S : LabeledSample α β m => ρ (List.ofFn (S ∘ r))) q.1 ≠ q.2} := by
-  have hm : Measurable fun q : (LabeledSample α β m × α) × β =>
-      ((fun t => q.1.1 (r t), q.1.2), q.2) := by fun_prop
-  exact (hρ j).preimage hm
+      ((m + 1) ^ k : ℕ) * bound :=
+  SampleCompressionScheme.measure_pi_compress_indexLists_le (Measure.pi fun _ : Fin m => D)
+    κ.compress κ.reconstruct (fun J h S => P (heldOutError J h S) (error D h).toReal) bound
+    {S | P (heldOutError (κ.keptSet S) (κ.learner S) S) (error D (κ.learner S)).toReal}
+    (Filter.Eventually.of_forall fun S hS => ⟨κ.length_compress_le S, hS⟩) hstep
 
 end Holdout
 

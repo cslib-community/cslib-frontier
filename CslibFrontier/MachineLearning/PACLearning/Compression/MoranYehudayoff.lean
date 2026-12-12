@@ -11,9 +11,10 @@ public import CslibFrontier.MachineLearning.PACLearning.Compression.Basic
 public import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
 public import CslibFrontier.MachineLearning.PACLearning.EpsilonApproximation
 public import CslibFrontier.MachineLearning.PACLearning.EpsilonNet
-public import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
+public import CslibFrontier.MachineLearning.PACLearning.UniformConvergenceProperty
 import CslibFrontier.MachineLearning.PACLearning.Compression.Shattering
 import CslibFrontier.MachineLearning.PACLearning.Compression.VCDimension
+import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -151,23 +152,19 @@ private theorem log_60_lt_nine_div_two : Real.log 60 < 9 / 2 := by
   have h60 : (60 : ℝ) ^ 2 < (2.718 : ℝ) ^ 9 := by norm_num
   real_log [h60, he]
 
+private theorem mul_add_log_pos {a b x y : ℝ} (ha : 0 < a) (hb : 0 ≤ b) (hx : 1 ≤ x)
+    (hy : 1 < y) : 0 < a * (b * Real.log x + Real.log y) :=
+  mul_pos ha (add_pos_of_nonneg_of_pos (mul_nonneg hb (Real.log_nonneg hx)) (Real.log_pos hy))
+
 private theorem vcSampleSize_one_third_half_pos (d : ℕ) :
     0 < vcSampleSize d (1 / 3) (1 / 2) := by
   rw [vcSampleSize]
-  have h1 : 0 ≤ Real.log (48 / (1 / 3)) := Real.log_nonneg (by norm_num)
-  have h2 : 0 < Real.log (4 / (1 / 2)) := Real.log_pos (by norm_num)
-  have hd : (0 : ℝ) ≤ d := Nat.cast_nonneg d
-  have hmul : 0 ≤ (d : ℝ) * Real.log (48 / (1 / 3)) := mul_nonneg hd h1
-  positivity
+  exact mul_add_log_pos (by norm_num) (Nat.cast_nonneg d) (by norm_num) (by norm_num)
 
 private theorem uniformConvergenceSampleSize_one_sixth_half_pos (dStar : ℕ) :
     0 < uniformConvergenceSampleSize dStar (1 / 6) (1 / 2) := by
   rw [uniformConvergenceSampleSize]
-  have h1 : 0 ≤ Real.log (10 / (1 / 6)) := Real.log_nonneg (by norm_num)
-  have h2 : 0 < Real.log (4 / (1 / 2)) := Real.log_pos (by norm_num)
-  have hd : (0 : ℝ) ≤ dStar := Nat.cast_nonneg dStar
-  have hmul : 0 ≤ 2 * (dStar : ℝ) * Real.log (10 / (1 / 6)) := by positivity
-  positivity
+  exact mul_add_log_pos (by norm_num) (by positivity) (by norm_num) (by norm_num)
 
 /-- The subsample size `moranYehudayoffSubsampleSize d` is strictly positive. -/
 theorem moranYehudayoffSubsampleSize_pos (d : ℕ) : 0 < moranYehudayoffSubsampleSize d :=
