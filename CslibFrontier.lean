@@ -5323,6 +5323,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Concrete
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Time
+public import CslibFrontier.Foundations.Algebra.HolographicSizeOneBasis
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
 public import CslibFrontier.Probability.StatisticalDistance.Event
 public import CslibFrontier.Probability.SaksZhou.Snap
