@@ -148,6 +148,56 @@ theorem totalDegree_toPoly [IsDomain R] (t : Summand σ R) (hc : t.weight ≠ 0)
     (pow_ne_zero 2 hs), totalDegree_C, sq, totalDegree_mul_of_isDomain hs hs, hprod _ hS]
   ring
 
+private theorem prod_inter_sq_mul_symmDiff [DecidableEq (MvPolynomial σ R)]
+    (S₁ S₂ : Finset (MvPolynomial σ R)) :
+    (∏ f ∈ S₁, f) * (∏ f ∈ S₂, f) =
+      (∏ f ∈ S₁ ∩ S₂, f) ^ 2 * ∏ f ∈ symmDiff S₁ S₂, f := by
+  have h1 : ∏ f ∈ S₁, f = (∏ f ∈ S₁ ∩ S₂, f) * ∏ f ∈ S₁ \ S₂, f :=
+    (Finset.prod_inter_mul_prod_sdiff S₁ S₂ id).symm
+  have h2 : ∏ f ∈ S₂, f = (∏ f ∈ S₂ ∩ S₁, f) * ∏ f ∈ S₂ \ S₁, f :=
+    (Finset.prod_inter_mul_prod_sdiff S₂ S₁ id).symm
+  have hsd : ∏ f ∈ symmDiff S₁ S₂, f = (∏ f ∈ S₁ \ S₂, f) * ∏ f ∈ S₂ \ S₁, f := by
+    rw [Finset.symmDiff_def, Finset.prod_union disjoint_sdiff_sdiff]
+  rw [h1, h2, hsd, Finset.inter_comm S₂ S₁]
+  ring
+
+private theorem deg_inter_symmDiff [DecidableEq (MvPolynomial σ R)]
+    (S₁ S₂ : Finset (MvPolynomial σ R)) :
+    2 * ∑ f ∈ S₁ ∩ S₂, f.totalDegree + ∑ f ∈ symmDiff S₁ S₂, f.totalDegree =
+      ∑ f ∈ S₁, f.totalDegree + ∑ f ∈ S₂, f.totalDegree := by
+  have h1 : ∑ f ∈ S₁, f.totalDegree =
+      ∑ f ∈ S₁ ∩ S₂, f.totalDegree + ∑ f ∈ S₁ \ S₂, f.totalDegree :=
+    (Finset.sum_inter_add_sum_sdiff S₁ S₂ MvPolynomial.totalDegree).symm
+  have h2 : ∑ f ∈ S₂, f.totalDegree =
+      ∑ f ∈ S₂ ∩ S₁, f.totalDegree + ∑ f ∈ S₂ \ S₁, f.totalDegree :=
+    (Finset.sum_inter_add_sum_sdiff S₂ S₁ MvPolynomial.totalDegree).symm
+  have hsd : ∑ f ∈ symmDiff S₁ S₂, f.totalDegree =
+      ∑ f ∈ S₁ \ S₂, f.totalDegree + ∑ f ∈ S₂ \ S₁, f.totalDegree := by
+    rw [Finset.symmDiff_def, Finset.sum_union disjoint_sdiff_sdiff]
+  rw [h1, h2, hsd, Finset.inter_comm S₂ S₁]
+  omega
+
+private noncomputable def mulComb [DecidableEq (MvPolynomial σ R)]
+    (t₁ t₂ : Summand σ R) : Summand σ R :=
+  ⟨symmDiff t₁.factors t₂.factors, t₁.weight * t₂.weight,
+    t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f⟩
+
+private theorem toPoly_mulComb [DecidableEq (MvPolynomial σ R)]
+    (t₁ t₂ : Summand σ R) : (t₁.mulComb t₂).toPoly = t₁.toPoly * t₂.toPoly := by
+  have hpr := prod_inter_sq_mul_symmDiff t₁.factors t₂.factors
+  simp only [mulComb, toPoly_def, map_mul, mul_pow]
+  rw [mul_assoc (C t₁.weight * C t₂.weight), mul_assoc (t₁.base ^ 2 * t₂.base ^ 2), ← hpr]
+  ring
+
+private theorem degree_mulComb_le [DecidableEq (MvPolynomial σ R)]
+    (t₁ t₂ : Summand σ R) : (t₁.mulComb t₂).degree ≤ t₁.degree + t₂.degree := by
+  simp only [mulComb, degree_def]
+  have hmul : (t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f).totalDegree ≤
+      t₁.base.totalDegree + t₂.base.totalDegree +
+        ∑ f ∈ t₁.factors ∩ t₂.factors, f.totalDegree := by total_degree
+  have hsum := deg_inter_symmDiff t₁.factors t₂.factors
+  omega
+
 end Summand
 
 variable [LinearOrder R]
@@ -428,6 +478,42 @@ theorem totalDegree_le_of_mem_cone {p : MvPolynomial σ R} (hp : p ∈ cone I E 
   have h2 (i : Fin sums.length) : sums[i.val].toPoly.totalDegree ≤ d :=
     sums[i.val].totalDegree_toPoly_le.trans (hsD _ (List.getElem_mem i.isLt))
   total_degree [h1, h2]
+
+private theorem summand_mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {t₁ : Summand σ R}
+    (hf₁ : ↑t₁.factors ⊆ I) (hw₁ : 0 ≤ t₁.weight) (hd₁ : t₁.degree ≤ d₁)
+    {q : MvPolynomial σ R} (hq : q ∈ cone I E d₂) :
+    t₁.toPoly * q ∈ cone I E (d₁ + d₂) := by
+  classical
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hq
+  rw [mul_add, ← List.sum_map_mul_left, ← List.sum_map_mul_left]
+  refine add_mem_cone
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun r hr => ?_)
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun t₂ ht₂ => ?_)
+  · rw [← mul_assoc]
+    exact mul_mem_cone_of_mem_E (heM r hr) <| by
+      rw [mul_assoc]
+      exact (totalDegree_mul _ _).trans
+        (Nat.add_le_add (t₁.totalDegree_toPoly_le.trans hd₁) (heD r hr))
+  · rw [← t₁.toPoly_mulComb t₂]
+    refine summand_toPoly_mem_cone (fun f hf => ?_) (mul_nonneg hw₁ (hsW t₂ ht₂))
+      ((t₁.degree_mulComb_le t₂).trans (Nat.add_le_add hd₁ (hsD t₂ ht₂)))
+    rcases Finset.mem_symmDiff.1 hf with ⟨h, _⟩ | ⟨h, _⟩
+    exacts [hf₁ h, hsF t₂ ht₂ h]
+
+/-- `cone` is closed under multiplication: multiplying elements of `cone I E d₁` and
+`cone I E d₂` produces an element of `cone I E (d₁ + d₂)`. -/
+theorem mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {p q : MvPolynomial σ R}
+    (hp : p ∈ cone I E d₁) (hq : q ∈ cone I E d₂) : p * q ∈ cone I E (d₁ + d₂) := by
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
+  rw [add_mul, ← List.sum_map_mul_right, ← List.sum_map_mul_right]
+  refine add_mem_cone
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun r hr => ?_)
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun t ht =>
+      summand_mul_mem_cone (hsF t ht) (hsW t ht) (hsD t ht) hq)
+  rw [mul_right_comm]
+  exact mul_mem_cone_of_mem_E (heM r hr) <| by
+    rw [← mul_right_comm]
+    exact (totalDegree_mul _ _).trans (Nat.add_le_add (heD r hr) (totalDegree_le_of_mem_cone hq))
 
 end Cone
 
