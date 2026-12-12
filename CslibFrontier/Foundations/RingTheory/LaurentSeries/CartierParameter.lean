@@ -8,20 +8,20 @@ module
 -- upstream: candidate (Mathlib)
 
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.Cartier
-import Mathlib.Algebra.MvPolynomial.Eval
+import CslibFrontier.Foundations.RingTheory.LaurentSeries
 
 /-!
 # Cartier on a change of parameter
 
 Section 18 of [OpenAI2026HamiltonianPermanent] uses the inverse Cartier rule
 for a differential written in another coordinate. We first differentiate a universal
-lift of the Laurent series in characteristic zero, cancel the factor of the
-characteristic there, and then specialize its coefficients.
+lift of the Laurent series in characteristic zero, cancel the factor `p`
+there, and then specialize its coefficients.
 
-`exists_frobenius_expansion` groups the exponents modulo `p`. The parameter rule
-`cartier_parameter_zpow_iterate` applies to integer powers, including poles. The
-one-variable pullback identity `cartier_map` holds for all Laurent field embeddings
-between perfect coefficient fields of the same positive characteristic.
+`exists_frobenius_expansion` groups the exponents modulo `p`. The parameter rules
+`cartier_parameter_zpow` and `cartier_parameter_zpow_iterate` allow integer powers,
+including poles. The one-variable pullback identity `cartier_map` holds for all Laurent
+field embeddings between perfect coefficient fields of the same exponential characteristic.
 
 ## References
 
@@ -33,7 +33,7 @@ public section
 
 namespace LaurentSeries
 
-open HahnSeries Finset
+open HahnSeries Finset Cslib.RingTheory.LaurentSeries
 open scoped LaurentSeries
 
 variable {R : Type*} [CommRing R]
@@ -94,12 +94,6 @@ private theorem coeff_pow_derivative_lift {S : Type*} [CommRing S] [IsDomain S] 
   apply mul_left_cancel₀ (show ((m + 1 : ℕ) : S) ≠ 0 by exact_mod_cast hp.ne')
   linear_combination -h
 
-private def coeffMap {A B : Type*} [CommRing A] [CommRing B] (φ : A →+* B) :
-    A⸨X⸩ →* B⸨X⸩ where
-  toFun x := x.map φ
-  map_one' := HahnSeries.map_one φ.toMonoidWithZeroHom
-  map_mul' _ _ := HahnSeries.map_mul φ.toNonUnitalRingHom
-
 private theorem coeff_pow_euler (x : R⸨X⸩) {p : ℕ} (hp : 0 < p) (j : ℤ) :
     (x ^ (p - 1) * euler x).coeff ((p : ℤ) * j) = (j : R) * (x ^ p).coeff ((p : ℤ) * j) := by
   classical
@@ -108,22 +102,18 @@ private theorem coeff_pow_euler (x : R⸨X⸩) {p : ℕ} (hp : 0 < p) (j : ℤ) 
   let X : A⸨X⸩ :=
     ⟨fun i => if x.coeff i = 0 then 0 else MvPolynomial.X i,
       x.isPWO_support.mono (fun i hi h => hi (by simp [h]))⟩
-  have hφ : coeffMap φ X = x := by
+  have hφ : mapHom φ X = x := by
     ext i
     change φ (if x.coeff i = 0 then 0 else MvPolynomial.X i) = x.coeff i
     split_ifs with h
     · simp [h]
     · exact MvPolynomial.eval₂_X ..
-  have he : coeffMap φ (euler X) = euler x := by
+  have he : mapHom φ (euler X) = euler x := by
     ext i
-    change φ ((i : A) * X.coeff i) = (i : R) * x.coeff i
-    rw [map_mul, map_intCast]
-    exact congrArg ((i : R) * ·) (congrArg (fun f : R⸨X⸩ => f.coeff i) hφ)
+    rw [coeff_mapHom, euler_coeff, map_mul, map_intCast, ← coeff_mapHom, hφ, euler_coeff]
   have h := congrArg φ (coeff_pow_derivative_lift X hp j)
-  rw [map_mul, map_intCast] at h
-  change ((coeffMap φ) (X ^ (p - 1) * euler X)).coeff _ =
-    (j : R) * ((coeffMap φ) (X ^ p)).coeff _ at h
-  rwa [map_mul, map_pow, map_pow, hφ, he] at h
+  rwa [map_mul, map_intCast, ← coeff_mapHom, ← coeff_mapHom, map_mul, map_pow, map_pow,
+    hφ, he] at h
 
 variable {k : Type*} [Field k] (p : ℕ) [ExpChar k p] [PerfectRing k p]
 
@@ -133,7 +123,8 @@ private theorem coeff_frobenius_mul (f : k⸨X⸩) (j : ℤ) :
     ext i
     have hp : 0 < (p : ℤ) := by exact_mod_cast expChar_pos k p
     by_cases hi : i = -1
-    · subst i; simp
+    · subst i
+      simp
     · have hne : (p : ℤ) * (i + 1) - 1 ≠ -1 := by
         intro h
         have hmul : (p : ℤ) * (i + 1) = 0 := by omega
@@ -227,8 +218,8 @@ theorem derivative_zpow (t : k⸨X⸩) (ht : t ≠ 0) (n : ℤ) :
   linear_combination h
 
 /-- Cartier in any nonzero parameter reads the exponent class `-1` modulo the
-characteristic, allowing poles as well as regular powers. -/
-theorem cartier_parameter_zpow [CharP k p] (t : k⸨X⸩) (ht : t ≠ 0) (n : ℤ) :
+exponential characteristic, allowing poles as well as regular powers. -/
+theorem cartier_parameter_zpow (t : k⸨X⸩) (ht : t ≠ 0) (n : ℤ) :
     cartier p 1 (t ^ n * derivative k t) =
       if (p : ℤ) ∣ n + 1 then t ^ ((n + 1) / p - 1) * derivative k t else 0 := by
   split_ifs with hd
@@ -243,7 +234,11 @@ theorem cartier_parameter_zpow [CharP k p] (t : k⸨X⸩) (ht : t ≠ 0) (n : �
     rw [hpow, mul_assoc]
     simpa only [pow_one, cartier_parameter_derivative] using
       cartier_pow_mul p 1 (t ^ (m - 1)) (t ^ (p - 1) * derivative k t)
-  · have hc : ((n + 1 : ℤ) : k) ≠ 0 := mt (CharP.intCast_eq_zero_iff k p _).mp hd
+  · have : CharP k p := by
+      cases ‹ExpChar k p› with
+      | zero => simp at hd
+      | prime => assumption
+    have hc : ((n + 1 : ℤ) : k) ≠ 0 := mt (CharP.intCast_eq_zero_iff k p _).mp hd
     have h := cartier_derivative p 1 Nat.zero_lt_one (t ^ (n + 1))
     rw [derivative_zpow t ht, add_sub_cancel_right, ← zsmul_eq_mul, map_zsmul, zsmul_eq_mul] at h
     exact (mul_eq_zero.mp h).resolve_left (fun hz => hc (by
@@ -252,7 +247,7 @@ theorem cartier_parameter_zpow [CharP k p] (t : k⸨X⸩) (ht : t ≠ 0) (n : �
 
 /-- Iterated Cartier in the parameter `t` reads exactly the Laurent exponents that are
 `-1` modulo `p^u`, without assuming that `t` is the formal series variable. -/
-theorem cartier_parameter_zpow_iterate [CharP k p] (u : ℕ) (t : k⸨X⸩) (ht : t ≠ 0) (n : ℤ) :
+theorem cartier_parameter_zpow_iterate (u : ℕ) (t : k⸨X⸩) (ht : t ≠ 0) (n : ℤ) :
     cartier p u (t ^ n * derivative k t) =
       if (p : ℤ) ^ u ∣ n + 1 then t ^ ((n + 1) / (p : ℤ) ^ u - 1) * derivative k t
       else 0 := by
@@ -271,7 +266,7 @@ theorem cartier_parameter_zpow_iterate [CharP k p] (u : ℕ) (t : k⸨X⸩) (ht 
       rw [mul_comm (p : ℤ) m, mul_comm (p : ℤ) ((p : ℤ) ^ u), Int.mul_ediv_mul_of_pos_left _ _ hp]
     · rw [ite_eq_right hd, map_zero, ite_eq_right (fun h => hd ((dvd_mul_right _ _).trans h))]
 
-private theorem cartier_expansion [CharP k p] (t : k⸨X⸩) (ht : t ≠ 0) (a : Fin p → k⸨X⸩) :
+private theorem cartier_expansion (t : k⸨X⸩) (ht : t ≠ 0) (a : Fin p → k⸨X⸩) :
     cartier p 1 ((∑ r, a r ^ p * t ^ (r : ℕ)) * derivative k t) =
       a ⟨p - 1, by have := expChar_pos k p; omega⟩ * derivative k t := by
   have hp := expChar_pos k p
@@ -294,7 +289,7 @@ private theorem cartier_expansion [CharP k p] (t : k⸨X⸩) (ht : t ≠ 0) (a :
 
 /-- Cartier commutes with field embeddings after pulling back the differential by the
 image of the local parameter. The embedding may be ramified or inseparable. -/
-theorem cartier_map [CharP k p] {K : Type*} [Field K] [ExpChar K p] [CharP K p]
+theorem cartier_map {K : Type*} [Field K] [ExpChar K p]
     [PerfectRing K p] (φ : k⸨X⸩ →+* K⸨X⸩) (u : ℕ) (f : k⸨X⸩) :
     let t := φ (single 1 1)
     cartier p u (φ f * derivative K t) = φ (cartier p u f) * derivative K t := by
