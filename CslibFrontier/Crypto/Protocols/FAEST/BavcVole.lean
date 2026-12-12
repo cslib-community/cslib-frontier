@@ -10,20 +10,20 @@ module
 public import CslibFrontier.Crypto.Protocols.FAEST.Challenge
 public import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
-public import CslibFrontier.Crypto.Protocols.FAEST.VoleHash
 import Mathlib.Tactic.Ring
 
 /-!
 # Multi-Tree FAEST v2.0 BAVC, OneTree Co-Path Counting, and BAVC-to-VOLE Conversion
 
 Formalizes the multi-tree FAEST v2.0 Batched All-but-One Vector Commitment (BAVC) in OneTree
-representation, its parameter arithmetic (`n_Δ = λ - w`, `τ` trees, `T_open` sibling cap, and
-serialized signature byte length), OneTree co-path counting (`|copath| + 2 * τ = |M| + 1`),
+representation, its challenge-splitting and leaf-count arithmetic (`n_Δ = λ - w`, `τ` trees,
+`L = ∑ 2^{d_i}`, `T_open` sibling cap), OneTree co-path counting (`|copath| + 2 * τ = |M| + 1`),
 co-path localization and seed-reconstruction completeness, and honest / arbitrary-correction
-multi-tree BAVC-to-VOLE correlation preservation (extending
-`Cslib.Crypto.FAEST.conversionCorrelation_valid`). Deterministic sequential-fold collision
-extraction and OneTree opening consistency live in
-`CslibFrontier.Crypto.Protocols.FAEST.BavcEquivocation`.
+multi-tree BAVC-to-VOLE correlation preservation (composing
+`Cslib.Crypto.FAEST.conversionCorrelation` and `conversionCorrelation_valid` with
+`VOLECorrelation.addConst` and `VOLECorrelation.commitWitness` from
+`CslibFrontier.Crypto.Protocols.VOLE.Basic`). Deterministic sequential-fold collision extraction
+and OneTree opening consistency live in `CslibFrontier.Crypto.Protocols.FAEST.BavcEquivocation`.
 
 These modules are intermediate deterministic and algebraic building blocks toward #4987;
 computational PRG/RO hiding, concrete AES/QuickSilver circuits, and full FAEST signature
@@ -31,11 +31,8 @@ reductions remain open under #4987.
 
 ## Main definitions
 
-* `Cslib.Crypto.FAEST.FaestBavcParams`, `Cslib.Crypto.FAEST.FaestBavcParams.Valid`: FAEST v2.0
-  multi-tree parameter record (`n_Δ = λ - w`, `L`, `T_open`, `ellHatBits ≤ 8192`, wire byte size).
-* `Cslib.Crypto.FAEST.faest128sParams`, `Cslib.Crypto.FAEST.faest256sParams`: FAEST-128s
-  (`λ=128, τ=11, w=7, L=22528, T_open=102, 4506 B`) and FAEST-256s
-  (`λ=256, τ=22, w=6, L=61440, T_open=245, 20696 B`) parameter records.
+* `Cslib.Crypto.FAEST.FaestBavcParams`: FAEST v2.0 multi-tree BAVC parameter record wrapping
+  `ChallengeParams` with OneTree sibling cap `tOpen` and Even–Mansour mode flag `isEm`.
 * `Cslib.Crypto.FAEST.posInTree`, `Cslib.Crypto.FAEST.posInTreeFin`: OneTree leaf placement into
   `[L - 1, 2 * L - 1)`.
 * `Cslib.Crypto.FAEST.IsMarkedClosure`, `Cslib.Crypto.FAEST.markOneTree`,
@@ -45,7 +42,7 @@ reductions remain open under #4987.
 * `Cslib.Crypto.FAEST.oneTreeSeed`, `Cslib.Crypto.FAEST.reconstructOneTreeSeed`: OneTree seed
   expansion and verifier reconstruction from co-path siblings.
 * `Cslib.Crypto.FAEST.multiTreeU0`, `Cslib.Crypto.FAEST.multiTreeCorrection`,
-  `Cslib.Crypto.FAEST.effectiveWitnessRow`, `Cslib.Crypto.FAEST.multiTreeVerifierColMalicious`,
+  `Cslib.Crypto.FAEST.effectiveWitnessRow`,
   `Cslib.Crypto.FAEST.multiTreeMaliciousCorrelation`,
   `Cslib.Crypto.FAEST.multiTreeConversionCorrelation`, `Cslib.Crypto.FAEST.grindingTailCorrelation`:
   multi-tree BAVC-to-VOLE conversion for arbitrary and honest correction strings `c_i`.
@@ -54,8 +51,9 @@ reductions remain open under #4987.
 
 * `Cslib.Crypto.FAEST.sum_treeDepth_eq_nDelta`, `Cslib.Crypto.FAEST.sum_treeLeaves_eq_totalLeavesL`:
   challenge bit-width (`∑ d_i = λ - w`) and total leaf count (`∑ 2^{d_i} = L`) identities.
-* `Cslib.Crypto.FAEST.posInTree_bounds`, `Cslib.Crypto.FAEST.posInTree_injective`: disjoint leaf
-  embedding of all `τ` trees into `[L - 1, 2L - 1)`.
+* `Cslib.Crypto.FAEST.posInTree_bounds`, `Cslib.Crypto.FAEST.posInTree_injective`,
+  `Cslib.Crypto.FAEST.posInTreeFin_not_mem_markedSet`: disjoint leaf embedding of all `τ` trees
+  into `[L - 1, 2L - 1)` and unmarkedness of non-challenged leaves.
 * `Cslib.Crypto.FAEST.card_copathSiblings_eq`, `Cslib.Crypto.FAEST.tOpenAccepted_iff_nh_le`:
   OneTree co-path size identity `|copath| + 2 * τ = |M| + 1` and `T_open` threshold check.
 * `Cslib.Crypto.FAEST.reconstructOneTreeSeed_eq_of_copath_agree`,
@@ -71,7 +69,8 @@ reductions remain open under #4987.
 
 * [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
 * `CslibFrontier.Crypto.Protocols.FAEST.Challenge`,
-  `CslibFrontier.Crypto.Protocols.FAEST.Conversion`.
+  `CslibFrontier.Crypto.Protocols.FAEST.Conversion`,
+  `CslibFrontier.Crypto.Protocols.VOLE.Basic`.
 -/
 
 public section
@@ -82,47 +81,40 @@ open Finset Cslib Cslib.Crypto.Protocols.VOLE
 
 /-! ### 1. Multi-Tree FAEST v2.0 Parameters and Exact `n_Δ = λ - w` Arithmetic -/
 
-/-- Full FAEST v2.0 multi-tree BAVC parameter record wrapping `ChallengeParams`. -/
+/-- FAEST v2.0 multi-tree BAVC parameter record wrapping `ChallengeParams`. -/
 structure FaestBavcParams where
   /-- Core challenge-splitting parameters `(λ, τ, w)` enforcing `n_Δ = λ - w`. -/
   chal : ChallengeParams
   /-- Maximum allowed OneTree co-path sibling count `T_open`. -/
   tOpen : ℕ
-  /-- Circuit witness length `ell` in bits. -/
-  ell : ℕ
-  /-- Whether Even-Mansour (`comSize = 2λ/8`) or standard AES (`3λ/8`) mode is active. -/
+  /-- Whether Even–Mansour (`comBytes = 2λ/8`) or standard AES (`3λ/8`) mode is active. -/
   isEm : Bool := false
-  /-- Locked serialized signature/proof length in bytes. -/
-  proofBytes : ℕ
 
 namespace FaestBavcParams
 
 /-- Computational security parameter `λ` in bits. -/
-@[expose] def lambdaBits (p : FaestBavcParams) : ℕ := p.chal.securityBits
+abbrev lambdaBits (p : FaestBavcParams) : ℕ := p.chal.securityBits
 
 /-- Number of VOLE / BAVC repetitions `τ`. -/
-@[expose] def tau (p : FaestBavcParams) : ℕ := p.chal.repetitions
+abbrev tau (p : FaestBavcParams) : ℕ := p.chal.repetitions
 
 /-- Grinding zero-bit count `w`. -/
-@[expose] def wGrind (p : FaestBavcParams) : ℕ := p.chal.grindingBits
+abbrev wGrind (p : FaestBavcParams) : ℕ := p.chal.grindingBits
 
 /-- Exact non-grinding challenge width `n_Δ = λ - w`. -/
-@[expose] def nDelta (p : FaestBavcParams) : ℕ := p.chal.nonGrindingBits
+abbrev nDelta (p : FaestBavcParams) : ℕ := p.chal.nonGrindingBits
 
 /-- Number of larger trees `τ₁ = n_Δ mod τ`. -/
-@[expose] def tau1 (p : FaestBavcParams) : ℕ := p.chal.largeCount
+abbrev tau1 (p : FaestBavcParams) : ℕ := p.chal.largeCount
 
 /-- Number of smaller trees `τ₀ = τ - τ₁`. -/
-@[expose] def tau0 (p : FaestBavcParams) : ℕ := p.chal.smallCount
+abbrev tau0 (p : FaestBavcParams) : ℕ := p.chal.smallCount
 
 /-- Depth `k = floor(n_Δ / τ) + 1` of the first `τ₁` larger trees. -/
-@[expose] def largeDepth (p : FaestBavcParams) : ℕ := p.chal.largeWidth
+abbrev largeDepth (p : FaestBavcParams) : ℕ := p.chal.largeWidth
 
 /-- Depth `d_i` of tree `i` (`k` for `i < τ₁`, `k - 1` otherwise). -/
-@[expose] def treeDepth (p : FaestBavcParams) (i : ℕ) : ℕ := p.chal.blockWidth i
-
-/-- Leaf count `N_i = 2 ^ d_i` of tree `i`. -/
-@[expose] def treeLeaves (p : FaestBavcParams) (i : ℕ) : ℕ := 2 ^ p.treeDepth i
+abbrev treeDepth (p : FaestBavcParams) (i : ℕ) : ℕ := p.chal.blockWidth i
 
 /-- Total OneTree leaf count `L = τ₁ · 2^k + τ₀ · 2^{k-1}`. -/
 @[expose] def totalLeavesL (p : FaestBavcParams) : ℕ :=
@@ -135,32 +127,9 @@ namespace FaestBavcParams
 @[expose] def comBytes (p : FaestBavcParams) : ℕ :=
   if p.isEm then 2 * p.lambdaBytes else 3 * p.lambdaBytes
 
-/-- Extended VOLE row width in bytes: `ell / 8 + 3 * (λ / 8) + 2`. -/
-@[expose] def ellHatBytes (p : FaestBavcParams) : ℕ :=
-  p.ell / 8 + 3 * p.lambdaBytes + 2
-
-/-- Extended VOLE row width `ellHat` in bits. -/
-@[expose] def ellHatBits (p : FaestBavcParams) : ℕ := 8 * p.ellHatBytes
-
-/-- BAVC decommitment length in bytes: `comBytes * τ + T_open * (λ / 8)`. -/
-@[expose] def decomBytes (p : FaestBavcParams) : ℕ :=
-  p.comBytes * p.tau + p.tOpen * p.lambdaBytes
-
-/-- Expected FAEST v2.0 wire signature byte length (including `16`-byte salt/iv and `4`-byte
-grinding counter). -/
-@[expose] def expectedSigBytes (p : FaestBavcParams) : ℕ :=
-  (p.tau - 1) * p.ellHatBytes + (p.lambdaBytes + 2) + p.ell / 8 +
-    2 * p.lambdaBytes + p.decomBytes + p.lambdaBytes + 16 + 4
-
-/-- Complete parameter validity predicate (byte alignment, `T_open`, `lHat ≤ 2^13`, exact wire
-length). -/
-@[expose] def Valid (p : FaestBavcParams) : Prop :=
-  p.lambdaBits % 8 = 0 ∧ p.ell % 8 = 0 ∧ 1 ≤ p.tOpen ∧
-    p.ellHatBits ≤ maxVoleHashBits ∧ p.proofBytes = p.expectedSigBytes
-
 /-- Every `FaestBavcParams` has at least one total leaf (`1 ≤ L`). -/
 theorem totalLeavesL_pos (p : FaestBavcParams) : 1 ≤ p.totalLeavesL := by
-  unfold totalLeavesL tau0 tau1
+  dsimp only [totalLeavesL, tau0, tau1]
   have hpos : 0 < p.chal.repetitions := p.chal.repetitions_pos
   have hsum := p.chal.smallCount_add_largeCount
   have hpow1 : 1 ≤ 2 ^ p.largeDepth := Nat.one_le_two_pow
@@ -173,8 +142,7 @@ theorem totalLeavesL_pos (p : FaestBavcParams) : 1 ≤ p.totalLeavesL := by
 
 end FaestBavcParams
 
-/-- Sum of `blockWidth` over the first `n` indices equals `blockOffset n`. -/
-theorem sum_treeDepth_prefix (p : FaestBavcParams) (n : ℕ) :
+private theorem sum_treeDepth_prefix (p : FaestBavcParams) (n : ℕ) :
     ∑ i : Fin n, p.treeDepth i.val = p.chal.blockOffset n := by
   induction n with
   | zero =>
@@ -183,7 +151,6 @@ theorem sum_treeDepth_prefix (p : FaestBavcParams) (n : ℕ) :
     rw [Fin.sum_univ_castSucc]
     simp only [Fin.val_castSucc, Fin.val_last]
     rw [ih, ChallengeParams.blockOffset_succ]
-    rfl
 
 /-- **Exact challenge bit-width identity**: the `τ` tree depths sum to exactly `n_Δ = λ - w`. -/
 theorem sum_treeDepth_eq_nDelta (p : FaestBavcParams) :
@@ -193,13 +160,13 @@ theorem sum_treeDepth_eq_nDelta (p : FaestBavcParams) :
 
 /-- **Exact total leaf-count identity**: `∑_{i < τ} 2 ^ d_i = L = τ₁ · 2^k + τ₀ · 2^{k-1}`. -/
 theorem sum_treeLeaves_eq_totalLeavesL (p : FaestBavcParams) :
-    ∑ i : Fin p.tau, p.treeLeaves i.val = p.totalLeavesL := by
-  have hrew : ∑ i : Fin p.tau, p.treeLeaves i.val =
+    ∑ i : Fin p.tau, 2 ^ p.treeDepth i.val = p.totalLeavesL := by
+  have hrew : ∑ i : Fin p.tau, 2 ^ p.treeDepth i.val =
       ∑ i : Fin p.tau,
         if i.val < p.tau1 then 2 ^ p.largeDepth else 2 ^ (p.largeDepth - 1) := by
     refine Finset.sum_congr rfl fun i _ => ?_
-    dsimp only [FaestBavcParams.treeLeaves, FaestBavcParams.treeDepth, ChallengeParams.blockWidth,
-      FaestBavcParams.tau1, FaestBavcParams.largeDepth]
+    dsimp only [FaestBavcParams.treeDepth, ChallengeParams.blockWidth, FaestBavcParams.tau1,
+      FaestBavcParams.largeDepth]
     by_cases h : i.val < p.chal.largeCount <;> simp only [h, ↓reduceIte]
   rw [hrew, Finset.sum_ite, Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
   have hle : p.tau1 ≤ p.tau := p.chal.largeCount_le
@@ -215,53 +182,11 @@ theorem sum_treeLeaves_eq_totalLeavesL (p : FaestBavcParams) :
     have hadd := Finset.card_filter_add_card_filter_not
       (s := (Finset.univ : Finset (Fin p.tau))) (p := fun i : Fin p.tau => i.val < p.tau1)
     rw [hc1, Finset.card_univ, Fintype.card_fin] at hadd
-    unfold FaestBavcParams.tau0 ChallengeParams.smallCount
-    change (Finset.univ.filter fun i : Fin p.tau => ¬ i.val < p.tau1).card = p.tau - p.tau1
+    dsimp only [FaestBavcParams.tau0, FaestBavcParams.tau, FaestBavcParams.tau1,
+      ChallengeParams.smallCount] at hadd ⊢
     omega
   rw [hc1, hc2]
   rfl
-
-/-- Locked FAEST-128s v2.0 parameter set (`λ=128, τ=11, w=7, L=22528, T_open=102, 4506 B`). -/
-@[expose] def faest128sParams : FaestBavcParams :=
-  { chal := { securityBits := 128, repetitions := 11, grindingBits := 7,
-              grindingBits_le := by omega, repetitions_pos := by omega, repetitions_le := by omega }
-    tOpen := 102, ell := 1280, isEm := false, proofBytes := 4506 }
-
-/-- Locked FAEST-256s v2.0 parameter set (`λ=256, τ=22, w=6, L=61440, T_open=245, 20696 B`). -/
-@[expose] def faest256sParams : FaestBavcParams :=
-  { chal := { securityBits := 256, repetitions := 22, grindingBits := 6,
-              grindingBits_le := by omega, repetitions_pos := by omega, repetitions_le := by omega }
-    tOpen := 245, ell := 3104, isEm := false, proofBytes := 20696 }
-
--- Concrete positive and negative parameter checks for FAEST-128s and FAEST-256s.
-private example :
-    faest128sParams.Valid ∧
-    faest128sParams.nDelta = 121 ∧ faest128sParams.totalLeavesL = 22528 ∧
-    faest128sParams.expectedSigBytes = 4506 ∧ faest128sParams.ellHatBits = 1680 ∧
-    faest256sParams.Valid ∧
-    faest256sParams.nDelta = 250 ∧ faest256sParams.totalLeavesL = 61440 ∧
-    faest256sParams.expectedSigBytes = 20696 ∧ faest256sParams.ellHatBits = 3888 := by
-  unfold FaestBavcParams.Valid
-  decide
-
-private example :
-    let p1 : FaestBavcParams :=
-      { faest128sParams with
-        chal := { securityBits := 128, repetitions := 11, grindingBits := 10,
-                  grindingBits_le := by omega, repetitions_pos := by omega,
-                  repetitions_le := by omega } }
-    let p2 : FaestBavcParams :=
-      { faest256sParams with
-        chal := { securityBits := 256, repetitions := 22, grindingBits := 10,
-                  grindingBits_le := by omega, repetitions_pos := by omega,
-                  repetitions_le := by omega } }
-    ¬ ({ faest256sParams with tOpen := 246 }).Valid ∧
-    ({ faest256sParams with tOpen := 246 }).expectedSigBytes = 20728 ∧
-    p1.totalLeavesL = 19456 ∧ p2.totalLeavesL = 53248 := by
-  refine ⟨fun h => ?_, by decide, by decide, by decide⟩
-  rcases h with ⟨_, _, _, _, hbytes⟩
-  change (20696 : ℕ) = 20728 at hbytes
-  omega
 
 /-! ### 2. OneTree Leaf Placement (`posInTree`), Marking, and Co-Path Counting -/
 
@@ -302,9 +227,7 @@ private theorem largeIndex_of_ge_half (p : FaestBavcParams) (i : Fin p.tau)
     i.val < p.tau1 := by
   by_contra h
   have hd : p.treeDepth i.val = p.largeDepth - 1 := by
-    unfold FaestBavcParams.treeDepth ChallengeParams.blockWidth
-    simp only [FaestBavcParams.tau1, FaestBavcParams.largeDepth] at h ⊢
-    simp only [h, ↓reduceIte]
+    simp only [ChallengeParams.blockWidth, h, ↓reduceIte]
   exact hge (Nat.lt_of_lt_of_eq j.isLt (congrArg (2 ^ ·) hd))
 
 /-- Every `posInTree p i j` lies strictly inside the OneTree leaf band `[L - 1, 2 * L - 1)`. -/
@@ -325,9 +248,7 @@ theorem posInTree_bounds (p : FaestBavcParams) (i : Fin p.tau)
     omega
   · have hi1 : i.val < p.tau1 := largeIndex_of_ge_half p i j hlt
     have hd : p.treeDepth i.val = p.largeDepth := by
-      unfold FaestBavcParams.treeDepth ChallengeParams.blockWidth
-      simp only [FaestBavcParams.tau1, FaestBavcParams.largeDepth] at hi1 ⊢
-      simp only [hi1, ↓reduceIte]
+      simp only [ChallengeParams.blockWidth, hi1, ↓reduceIte]
     have hj : j.val < 2 ^ p.largeDepth := Nat.lt_of_lt_of_eq j.isLt (congrArg (2 ^ ·) hd)
     have h2 := mul_add_lt_mul (show j.val - 2 ^ (p.largeDepth - 1) < 2 ^ (p.largeDepth - 1) by
       have := two_pow_largeDepth_eq p
@@ -582,10 +503,24 @@ theorem tOpenAccepted_iff_nh_le (p : FaestBavcParams)
   dsimp only [M] at *
   omega
 
+/-- Every non-challenged leaf `(i, j)` (`j ≠ iDelta i`) lies outside the marked ancestor closure
+`markedSet L (challengedLeafSet p iDelta)`. -/
+theorem posInTreeFin_not_mem_markedSet (p : FaestBavcParams)
+    (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
+    {i : Fin p.tau} {j : Fin (2 ^ p.treeDepth i.val)} (hji : j ≠ iDelta i) :
+    posInTreeFin p i j ∉ markedSet p.totalLeavesL (challengedLeafSet p iDelta) := by
+  have hM := isMarkedClosure_markedSet (challengedLeafSet_leaves p iDelta)
+  rw [hM.leafMem _ (posInTree_bounds p i j).1]
+  intro hin
+  obtain ⟨i', _, heq⟩ := Finset.mem_image.mp hin
+  have hsig := posInTree_injective p (a₁ := ⟨i', iDelta i'⟩) (a₂ := ⟨i, j⟩) (congrArg Fin.val heq)
+  obtain ⟨rfl, hj⟩ := Sigma.ext_iff.mp hsig
+  exact hji (eq_of_heq hj).symm
+
 /-! ### 3. OneTree Seed Expansion, Co-Path Localization, and Reconstruction Completeness -/
 
 /-- Honest top-down OneTree PRG seed at node `α : Fin (2 * L - 1)` from `rootSeed`. -/
-@[expose] def oneTreeSeed {Seed : Type} {L : ℕ} (expand : Seed → ℕ → Seed × Seed)
+@[expose] def oneTreeSeed {Seed : Type*} {L : ℕ} (expand : Seed → ℕ → Seed × Seed)
     (rootSeed : Seed) (α : Fin (2 * L - 1)) : Seed :=
   if α.val = 0 then rootSeed
   else
@@ -599,7 +534,7 @@ decreasing_by
 
 /-- Verifier OneTree seed reconstruction from co-path seeds `copathVal` for any unmarked node `α`.
 -/
-@[expose] def reconstructOneTreeSeed {Seed : Type} {L : ℕ} (expand : Seed → ℕ → Seed × Seed)
+@[expose] def reconstructOneTreeSeed {Seed : Type*} {L : ℕ} (expand : Seed → ℕ → Seed × Seed)
     (M : Finset (Fin (2 * L - 1))) (copathVal : Fin (2 * L - 1) → Seed)
     (α : Fin (2 * L - 1)) : Seed :=
   if α.val = 0 then copathVal α
@@ -616,7 +551,7 @@ decreasing_by
 /-- **OneTree co-path localization**: for any nonempty leaf subset `S` and ancestor closure `M`,
 `reconstructOneTreeSeed` at every unmarked node `α ∉ M` depends only on `copathVal` at
 `copathSiblings L M` (and is independent of values at marked/challenged nodes in `M`). -/
-theorem reconstructOneTreeSeed_eq_of_copath_agree {Seed : Type} {L : ℕ}
+theorem reconstructOneTreeSeed_eq_of_copath_agree {Seed : Type*} {L : ℕ}
     (expand : Seed → ℕ → Seed × Seed)
     {S M : Finset (Fin (2 * L - 1))} (hM : IsMarkedClosure L S M) (hne : S.Nonempty)
     (c₁ c₂ : Fin (2 * L - 1) → Seed)
@@ -656,7 +591,7 @@ theorem reconstructOneTreeSeed_eq_of_copath_agree {Seed : Type} {L : ℕ}
 /-- **OneTree BAVC seed-reconstruction completeness**: whenever `copathVal` agrees with
 `oneTreeSeed` on every node in `copathSiblings L M`, `reconstructOneTreeSeed` recovers the exact
 `oneTreeSeed` at every unmarked node `α ∉ M` (in particular every non-challenged leaf). -/
-theorem reconstructOneTreeSeed_eq_oneTreeSeed {Seed : Type} {L : ℕ}
+theorem reconstructOneTreeSeed_eq_oneTreeSeed {Seed : Type*} {L : ℕ}
     (expand : Seed → ℕ → Seed × Seed) (rootSeed : Seed)
     {S M : Finset (Fin (2 * L - 1))} (hM : IsMarkedClosure L S M) (hne : S.Nonempty)
     (copathVal : Fin (2 * L - 1) → Seed)
@@ -703,15 +638,13 @@ theorem reconstructOneTreeSeed_eq_oneTreeSeed {Seed : Type} {L : ℕ}
 @[expose] def multiTreeCorrection (p : FaestBavcParams) {outLen : ℕ}
     (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen)
     (i : Fin p.tau) : BitString outLen :=
-  multiTreeU0 p rows + (convertExpandedRows (p.treeDepth i.val) (rows i)).u
+  voleCommitWitness (multiTreeU0 p rows) (convertExpandedRows (p.treeDepth i.val) (rows i)).u
 
 /-- At tree `i = 0`, the honest correction string `c_0 = u₀ ⊕ u₀` is identically zero. -/
 theorem multiTreeCorrection_zero (p : FaestBavcParams) {outLen : ℕ}
     (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen) :
-    multiTreeCorrection p rows ⟨0, p.chal.repetitions_pos⟩ = 0 := by
-  funext k
-  simp only [multiTreeCorrection, multiTreeU0, Pi.add_apply, Pi.zero_apply]
-  cases (convertExpandedRows (p.treeDepth 0) (rows ⟨0, p.chal.repetitions_pos⟩)).u k <;> rfl
+    multiTreeCorrection p rows ⟨0, p.chal.repetitions_pos⟩ = 0 :=
+  BitString.add_self _
 
 /-- Effective witness row induced by tree `i` under arbitrary prover-chosen correction string
 `c i : BitString outLen`: `u_eff i = u_i ⊕ c_i`. -/
@@ -720,44 +653,24 @@ theorem multiTreeCorrection_zero (p : FaestBavcParams) {outLen : ℕ}
     (c : Fin p.tau → BitString outLen) (i : Fin p.tau) : BitString outLen :=
   (convertExpandedRows (p.treeDepth i.val) (rows i)).u + c i
 
-/-- Multi-tree verifier adjusted VOLE column under arbitrary prover-chosen correction strings
-`c : Fin τ → BitString outLen`: `q_{i,j} = qtmp_{i,j} ⊕ δ_{i,j} · c_i`. -/
-@[expose] def multiTreeVerifierColMalicious (p : FaestBavcParams) {outLen : ℕ}
-    (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen)
-    (c : Fin p.tau → BitString outLen) (i : Fin p.tau)
-    (delta : Fin (2 ^ p.treeDepth i.val)) (j : Fin (p.treeDepth i.val)) : BitString outLen :=
-  (convertExpandedRows (p.treeDepth i.val) (verifierRows (rows i) delta)).columns j +
-    fun k => (BitString.equivFin (p.treeDepth i.val)).symm delta j * c i k
-
-/-- Arbitrary-correction VOLE correlation for repetition `i < τ` and level `j < d_i`, relating
-verifier column `q_{i,j}` to effective witness `u_i ⊕ c_i`. -/
+/-- Arbitrary-correction VOLE correlation for repetition `i < τ` and level `j < d_i`, shifting
+`conversionCorrelation` by prover-chosen correction string `c i` via `VOLECorrelation.addConst`. -/
 @[expose] def multiTreeMaliciousCorrelation (p : FaestBavcParams) {outLen : ℕ}
     (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen)
     (c : Fin p.tau → BitString outLen) (i : Fin p.tau)
     (delta : Fin (2 ^ p.treeDepth i.val)) (j : Fin (p.treeDepth i.val)) :
-    VOLECorrelation Bool outLen where
-  u := effectiveWitnessRow p rows c i
-  v := (convertExpandedRows (p.treeDepth i.val) (rows i)).columns j
-  delta := (BitString.equivFin (p.treeDepth i.val)).symm delta j
-  w := multiTreeVerifierColMalicious p rows c i delta j
+    VOLECorrelation Bool outLen :=
+  (conversionCorrelation (rows i) delta j).addConst (c i)
 
 /-- **Arbitrary-correction BAVC-to-VOLE algebraic identity**: for any correction vector
-`c : Fin τ → BitString outLen`, `q_{i,j} = (u_i ⊕ c_i) · δ_{i,j} ⊕ v_{i,j}` holds unconditionally.
--/
+`c : Fin τ → BitString outLen`, `multiTreeMaliciousCorrelation` satisfies `VOLECorrelation.Valid`
+against `effectiveWitnessRow p rows c i`. -/
 theorem multiTreeMaliciousCorrelation_valid (p : FaestBavcParams) {outLen : ℕ}
     (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen)
     (c : Fin p.tau → BitString outLen) (i : Fin p.tau)
     (delta : Fin (2 ^ p.treeDepth i.val)) (j : Fin (p.treeDepth i.val)) :
-    (multiTreeMaliciousCorrelation p rows c i delta j).Valid := by
-  intro k
-  have hsingle := congrFun (convertExpandedRows_correlation (rows i) delta j) k
-  simp only [multiTreeMaliciousCorrelation, multiTreeVerifierColMalicious, effectiveWitnessRow,
-    Pi.add_apply] at hsingle ⊢
-  rw [hsingle]
-  cases (convertExpandedRows (p.treeDepth i.val) (rows i)).columns j k <;>
-  cases (BitString.equivFin (p.treeDepth i.val)).symm delta j <;>
-  cases c i k <;>
-  cases (convertExpandedRows (p.treeDepth i.val) (rows i)).u k <;> rfl
+    (multiTreeMaliciousCorrelation p rows c i delta j).Valid :=
+  (conversionCorrelation_valid (rows i) delta j).addConst (c i)
 
 /-- All `τ` trees induce the same effective witness `u₀ = multiTreeU0 p rows` under arbitrary `c`
 if and only if `c` equals the honest correction vector `multiTreeCorrection p rows`. -/
@@ -768,36 +681,24 @@ theorem multiTreeMalicious_consistent_iff (p : FaestBavcParams) {outLen : ℕ}
       (∀ i : Fin p.tau, c i = multiTreeCorrection p rows i) := by
   constructor
   · intro heff i
-    have h0 := heff i
-    dsimp only [effectiveWitnessRow] at h0
-    dsimp only [multiTreeCorrection]
-    have hadd := congrArg ((convertExpandedRows (p.treeDepth i.val) (rows i)).u + ·) h0
-    rw [BitString.add_cancel_left, add_comm] at hadd
+    have hadd := congrArg ((convertExpandedRows (p.treeDepth i.val) (rows i)).u + ·) (heff i)
+    rw [effectiveWitnessRow, BitString.add_cancel_left, add_comm] at hadd
     exact hadd
   · intro hc i
-    dsimp only [effectiveWitnessRow]
-    rw [hc i]
-    dsimp only [multiTreeCorrection]
-    rw [add_comm (multiTreeU0 p rows)]
-    exact BitString.add_cancel_left _ _
+    rw [effectiveWitnessRow, hc i]
+    change (convertExpandedRows (p.treeDepth i.val) (rows i)).u +
+        (multiTreeU0 p rows - (convertExpandedRows (p.treeDepth i.val) (rows i)).u) =
+      multiTreeU0 p rows
+    exact add_sub_cancel _ _
 
-/-- Honest multi-tree verifier adjusted VOLE column `q_{i, j} = qtmp_{i, j} ⊕ δ_{i, j} · c_i`. -/
-@[expose] def multiTreeVerifierCol (p : FaestBavcParams) {outLen : ℕ}
-    (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen)
-    (i : Fin p.tau) (delta : Fin (2 ^ p.treeDepth i.val)) (j : Fin (p.treeDepth i.val)) :
-    BitString outLen :=
-  multiTreeVerifierColMalicious p rows (multiTreeCorrection p rows) i delta j
-
-/-- Honest multi-tree VOLE correlation for repetition `i < τ` and tree level `j < d_i`, sharing
-the common prover vector `u₀` across all `τ` trees. -/
+/-- Honest multi-tree VOLE correlation for repetition `i < τ` and tree level `j < d_i`, committing
+`conversionCorrelation` to the shared global prover vector `multiTreeU0 p rows` via
+`VOLECorrelation.commitWitness`. -/
 @[expose] def multiTreeConversionCorrelation (p : FaestBavcParams) {outLen : ℕ}
     (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen)
     (i : Fin p.tau) (delta : Fin (2 ^ p.treeDepth i.val)) (j : Fin (p.treeDepth i.val)) :
-    VOLECorrelation Bool outLen where
-  u := multiTreeU0 p rows
-  v := (convertExpandedRows (p.treeDepth i.val) (rows i)).columns j
-  delta := (BitString.equivFin (p.treeDepth i.val)).symm delta j
-  w := multiTreeVerifierCol p rows i delta j
+    VOLECorrelation Bool outLen :=
+  (conversionCorrelation (rows i) delta j).commitWitness (multiTreeU0 p rows)
 
 /-- **Multi-tree BAVC-to-VOLE correlation preservation**: for every repetition `i : Fin τ` and
 level `j : Fin d_i`, the honest correction-adjusted verifier column satisfies
@@ -805,12 +706,8 @@ level `j : Fin d_i`, the honest correction-adjusted verifier column satisfies
 theorem multiTreeConversionCorrelation_valid (p : FaestBavcParams) {outLen : ℕ}
     (rows : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) → BitString outLen)
     (i : Fin p.tau) (delta : Fin (2 ^ p.treeDepth i.val)) (j : Fin (p.treeDepth i.val)) :
-    (multiTreeConversionCorrelation p rows i delta j).Valid := by
-  have heff : effectiveWitnessRow p rows (multiTreeCorrection p rows) i = multiTreeU0 p rows :=
-    (multiTreeMalicious_consistent_iff p rows (multiTreeCorrection p rows)).mpr (fun _ => rfl) i
-  have hval := multiTreeMaliciousCorrelation_valid p rows (multiTreeCorrection p rows) i delta j
-  simpa only [multiTreeMaliciousCorrelation, multiTreeConversionCorrelation, multiTreeVerifierCol,
-    heff] using hval
+    (multiTreeConversionCorrelation p rows i delta j).Valid :=
+  (conversionCorrelation_valid (rows i) delta j).commitWitness (multiTreeU0 p rows)
 
 /-- Zero-padded grinding-tail VOLE row for `r ∈ [n_Δ, λ)`. -/
 @[expose] def grindingTailCorrelation {outLen : ℕ} (u : BitString outLen) (deltaBit : Bool) :
@@ -858,8 +755,9 @@ theorem multiTreeVole_from_decodeAllChall3_valid (p : FaestBavcParams) {outLen :
   constructor
   · intro i j
     refine ⟨multiTreeConversionCorrelation_valid p rows i (iDelta i) j, ?_⟩
-    dsimp only [multiTreeConversionCorrelation]
-    rw [hiDelta]
+    dsimp only [multiTreeConversionCorrelation, VOLECorrelation.commitWitness,
+      conversionCorrelation]
+    conv_lhs => rw [hiDelta]
     change (BitString.equivFin (p.chal.blockWidth i.val)).symm
       (BitString.equivFin (p.chal.blockWidth i.val) (challengeBlock p.chal chall3 i)) j = _
     rw [Equiv.symm_apply_apply]
