@@ -9,15 +9,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
+public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.Common
 /-!
 # Unshifted Resizable Four-Russians Lowering
 
 Provides the mid-operation confinement predicates (`RDemonicExecAbove`, `ExecRCodeDistAbove`),
-unshifted embeddings (`embedRData`, `comapRData`), the unshifted compiler `compileMixedRCode`, its
-width-blindness lemma, and unshifted deterministic and distributional simulation theorems on the
-Resizable Word RAM. Zero-base relocation, table-initialization prefix assembly, and
-subroutine-level packaging live in downstream modules alongside their behavioral theorems.
+the unshifted embedding `embedRData` (whose projection is `RData.comap (Fin.castAdd _)`), the
+unshifted compiler `compileMixedRCode`, its width-blindness lemma, and unshifted deterministic and
+distributional simulation theorems on the Resizable Word RAM. Zero-base relocation,
+table-initialization prefix assembly, and subroutine-level packaging live in downstream modules
+alongside their behavioral theorems.
 
 ## Main definitions
 
@@ -27,9 +29,8 @@ subroutine-level packaging live in downstream modules alongside their behavioral
   `Cslib.DataStructure.WordRAM.FourRussians.RDemonicExecAbove`,
   `Cslib.DataStructure.WordRAM.FourRussians.ExecRCodeDistAbove`: deterministic and distributional
   execution predicates confining stores and shrinks above a base address.
-* `Cslib.DataStructure.WordRAM.FourRussians.embedRData`,
-  `Cslib.DataStructure.WordRAM.FourRussians.comapRData`: unshifted resizable data embedding and
-  projection.
+* `Cslib.DataStructure.WordRAM.FourRussians.embedRData`: unshifted resizable data embedding; the
+  matching forgetful map is `Cslib.WordRAM.Resizable.RData.comap (Fin.castAdd nAux)`.
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode`: unshifted lowered resizable program
   compiler.
 
@@ -283,27 +284,22 @@ section Embeddings
   mem := x.mem
   frontier := x.frontier
 
-/-- Recover underlying `RData r` by forgetting auxiliary registers. -/
-@[expose] def comapRData {r nAux : ℕ} (x : RData (r + nAux)) : RData r where
-  regs := x.regs ∘ Fin.castAdd nAux
-  mem := x.mem
-  frontier := x.frontier
-
 private theorem embedRData_injective {r nAux : ℕ} (aux : Fin nAux → ℕ) :
     Function.Injective (embedRData (r := r) aux) := fun x y h =>
   have hd := @embedData_injective r nAux aux x.toData y.toData (congrArg RData.toData h)
   RData.ext (congrArg Data.regs hd) (congrArg Data.mem hd)
     (congrArg (RData.frontier (r := r + nAux)) h)
 
-/-- Reconstruct `d = embedRData aux (comapRData d)` when auxiliary registers match `aux`. -/
+/-- Reconstruct `d = embedRData aux (d.comap (Fin.castAdd nAux))` when auxiliary registers
+match `aux`. -/
 theorem embedRData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : RData (r + nAux)}
     (h : ∀ j, d.regs (Fin.natAdd r j) = aux j) :
-    d = embedRData aux (comapRData d) :=
+    d = embedRData aux (d.comap (Fin.castAdd nAux)) :=
   RData.ext (congrArg Data.regs (embedData_eq_of aux (d := d.toData) h)) rfl rfl
 
-/-- Projecting an embedded `RData` recovers the original `RData`. -/
-theorem comapRData_embedRData {r nAux : ℕ} (aux : Fin nAux → ℕ) (x : RData r) :
-    comapRData (embedRData aux x) = x :=
+/-- Projecting an embedded `RData` along `Fin.castAdd` recovers the original `RData`. -/
+theorem comap_embedRData {r nAux : ℕ} (aux : Fin nAux → ℕ) (x : RData r) :
+    (embedRData aux x).comap (Fin.castAdd nAux) = x :=
   RData.ext (funext fun i => Fin.append_left x.regs aux i) rfl rfl
 
 private theorem embedRData_toData {r nAux : ℕ} (aux : Fin nAux → ℕ) (x : RData r) :
@@ -403,7 +399,7 @@ theorem subRStep_alu_inr {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds w Lc Lf
     (args : Fin ((F.toBasis .standard (some Lc) (some Lf)).Arity (.inr i)) → Fin r_ds)
     (x : RData r_ds) (d' : RData (r_ds + subAuxCount qTab mScr)) {v : ℕ}
     (hd'r : d'.regs = Fin.append x.regs (subAuxRegs L.B mScr tabBase space' w Lc Lf))
-    (hrep : (L.B.bank tabBase w Lc Lf).Rep d'.mem) (hd'b : d'.Bounded w)
+    (hrep : (L.B.bank tabBase w Lc Lf).Rep d'.mem) (hd'b : d'.toData.Bounded w)
     (hfr_ge : tabBase + L.B.tableWords Lc Lf ≤ d'.frontier) (hpk : d'.frontier ≤ L_peak)
     (hfv : (F.toBasis .standard (some Lc) (some Lf)).interp w (.inr i) (x.regs ∘ args) =
       some v) :
@@ -426,7 +422,7 @@ theorem subRStep_alu_inr {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds w Lc Lf
     (subScrReg r_ds qTab mScr hm) d'.toData v rfl rfl hok hrep haw (subScrReg_inj hm)
     (fun j => ⟨subScr_ne_left hm j a0, subScr_ne_left hm j a1, subScr_ne_left hm j d,
       subScr_ne_env hm j⟩)
-    hd'b.1
+    hd'b
     (funext fun u => hd'd ▸ embedData_auxRegs_env L.B x₀ u) (harg ▸ hfv)
   obtain ⟨y₂, hy₂, hy₂m, hy₂p, hy₂z⟩ := clearRangeCode_execBounded (B := .standard) (w := w)
     (L := 0) (r_ds + 5 + (4 * qTab + 1)) nScr (by
@@ -478,25 +474,21 @@ private theorem subRStep_demonic {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds
         (· = embedRData aux y') ∧ (L.B.bank tabBase w Lc Lf).Rep y'.mem ∧ y'.Bounded w :=
     ⟨(RDemonicExec.op (y := embedRData aux y') hx_pk he rfl).mono (Nat.le_max_left 1 _)
       fun _ h => h.symm, hr', hb'⟩
-  have iteEq {p : Prop} [Decidable p] {a : RData r_ds}
-      (h : (if p then some a else none) = some y) : p ∧ a = y := by
-    split_ifs at h with hp
-    exact ⟨hp, Option.some.inj h⟩
   cases o with
   | load d a =>
-    obtain ⟨ha_lt, rfl⟩ := iteEq ho
+    rcases Option.ite_none_right_eq_some.mp ho with ⟨ha_lt, ⟨⟩⟩
     exact stepOp hrep hyb (by
       simp only [evalResizable, embedRData, Fin.append_left, ha_lt, ↓reduceIte]
       exact congrArg some (embedRData_set aux x d _).symm)
   | store a s =>
-    obtain ⟨ha_lt, rfl⟩ := iteEq ho
+    rcases Option.ite_none_right_eq_some.mp ho with ⟨ha_lt, ⟨⟩⟩
     have hr' : (L.B.bank tabBase w Lc Lf).Rep (x.write (x.regs a) (x.regs s)).mem :=
       bank_rep_preserves_outside hrep fun addr _ ha2 =>
         Function.update_of_ne (Nat.ne_of_lt (ha2.trans_le hwout)) _ _
     exact stepOp hr' hyb (by
       simp only [evalResizable, embedRData, Fin.append_left, ha_lt, ↓reduceIte, RData.write])
   | const d v =>
-    obtain ⟨hf, rfl⟩ := iteEq ho
+    rcases Option.ite_none_right_eq_some.mp ho with ⟨hf, ⟨⟩⟩
     exact stepOp hrep hyb (by simp only [evalResizable, RData.put, hf, ↓reduceIte, embedRData_set])
   | copy d s =>
     obtain rfl := Option.some.inj ho
@@ -505,12 +497,12 @@ private theorem subRStep_demonic {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds
         Fin.append_left _ _ _, embedRData_set])
   | alu f d args =>
     obtain ⟨v, hfv, hput⟩ := Option.bind_eq_some_iff.mp ho
-    obtain ⟨hf, rfl⟩ := iteEq hput
+    rcases Option.ite_none_right_eq_some.mp hput with ⟨hf, ⟨⟩⟩
     cases f with
     | inl f => exact stepOp hrep hyb (alu_inl_eval_embed aux hfv hf)
     | inr i =>
       exact ⟨subRStep_alu_inr hm haw hok i d args x (embedRData aux x)
-        rfl hrep (subAuxRegs_rBounded hok hflc hflf hfsp hx) hfr_ge hx_pk hfv, hrep, hyb⟩
+        rfl hrep (subAuxRegs_bounded hok hflc hflf hfsp hx.1) hfr_ge hx_pk hfv, hrep, hyb⟩
 
 private theorem compileMixedCapR_demonicExecAbove {F : MixedOpFamily} {qTab nScr K aMax w₀
     r_ds w Lc Lf tabBase space' L_peak : ℕ} (L : MixedSubLower F qTab nScr K aMax w₀)
@@ -889,10 +881,14 @@ private example :
 
 private example :
     let aux := subAuxRegs rlTestBank 17 0 4 8 1 0
-    let x0 : RData 3 := ⟨![2, 1, 0], rlTestMem, 5⟩
+    let x0 : RData 3 := ⟨![0, 1, 0], rlTestMem, 5⟩
     let c : RCode (rlTestFamily.toBasis .standard none none) 3 := .op (.load 0 1)
-    comapRData (embedRData aux x0) = x0 ∧
+    (embedRData aux x0).comap (Fin.castAdd _) = x0 ∧
+      (embedRData aux x0).Bounded 8 ∧
       ¬(compileMixedRCode (Nat.zero_le 17) rlTestLower.emitOp c).ReadsWidth :=
-  ⟨comapRData_embedRData _ _, compileMixedRCode_not_readsWidth _ rlTestLower.hnw id⟩
+  ⟨comap_embedRData _ _,
+    subAuxRegs_rBounded rlTestBank_ok (by decide) (by decide) (by decide)
+      (rlTest_x0_bd (Nat.zero_le 1)),
+    compileMixedRCode_not_readsWidth _ rlTestLower.hnw id⟩
 
 end Cslib.DataStructure.WordRAM.FourRussians
