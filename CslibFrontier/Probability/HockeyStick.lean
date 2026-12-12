@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.FDivergence
-public import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Analysis.SpecialFunctions.Exp
@@ -34,8 +34,8 @@ divergence* `hockeyStick c p q = ∑' a, (p a - c * q a)` is the total truncated
   characterization.
 * `Cslib.Probability.PMF.hockeyStick_eq_zero_iff`,
   `Cslib.Probability.PMF.hockeyStick_one_le_iff_closeTo`: pure-ratio and `c = 1` characterizations.
-* `Cslib.Probability.PMF.tsum_mul_le_mul_tsum_mul_add_hockeyStick`: `[0, 1]`-valued expectation
-  transfer.
+* `Cslib.Probability.PMF.tsum_mul_le_mul_tsum_mul_add_hockeyStick`,
+  `Cslib.Probability.PMF.tsum_mul_le_add_of_closeTo`: `[0, 1]`-valued expectation transfer.
 * `Cslib.Probability.PMF.hockeyStick_eq_efDiv`: identification as a Csiszár `f`-divergence.
 * `Cslib.Probability.PMF.hockeyStick_bind_le`, `Cslib.Probability.PMF.hockeyStick_map_le`:
   data processing via `FDivergence`.
@@ -163,7 +163,7 @@ theorem hockeyStick_anti {c₁ c₂ : ℝ≥0∞} (hc : c₁ ≤ c₂) (p q : PM
   tsum_le_tsum fun a => tsub_le_tsub_left (mul_le_mul_of_nonneg_right hc zero_le) (p a)
 
 /-- At `c = 1`, the hockey-stick divergence characterizes statistical closeness (`CloseTo`). -/
-theorem hockeyStick_one_le_iff_closeTo {α : Type} (p q : PMF α) (δ : ℝ≥0∞) :
+theorem hockeyStick_one_le_iff_closeTo {α : Type*} (p q : PMF α) (δ : ℝ≥0∞) :
     hockeyStick 1 p q ≤ δ ↔ CloseTo p q δ := by
   simpa [hockeyStick] using closeTo_iff_tsum_tsub_le.symm
 
@@ -184,6 +184,13 @@ theorem tsum_mul_le_mul_tsum_mul_add_hockeyStick (c : ℝ≥0∞) (p q : PMF α)
             gcongr; exact mul_le_of_le_one_right' (hg a)
     _ = c * ∑' a, q a * g a + hockeyStick c p q := by
         rw [tsum_add, ENNReal.tsum_mul_left, hockeyStick]
+
+/-- Expectations of `[0, 1]`-valued functions differ by at most `δ` under `CloseTo p q δ`. -/
+theorem tsum_mul_le_add_of_closeTo {p q : PMF α} {δ : ℝ≥0∞} (hδ : CloseTo p q δ)
+    {g : α → ℝ≥0∞} (hg : ∀ a, g a ≤ 1) :
+    ∑' a, p a * g a ≤ ∑' a, q a * g a + δ := by
+  simpa only [one_mul] using (tsum_mul_le_mul_tsum_mul_add_hockeyStick 1 p q hg).trans
+    (add_le_add le_rfl ((hockeyStick_one_le_iff_closeTo p q δ).mpr hδ))
 
 /-- Identification of finite-factor hockey-stick divergence as a Csiszár `f`-divergence with
 generator `hockeyStickGen c.toReal` and recession slope `1`. -/

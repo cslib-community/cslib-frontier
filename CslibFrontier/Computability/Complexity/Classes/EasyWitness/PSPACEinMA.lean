@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.AdviceE
 public import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
 public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
 public import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -42,6 +44,8 @@ accepted with the same probability (`Cslib.Complexity.Interaction.acceptProb_ofH
   a history-dependent prover depends only on its replies to the histories that can occur.
 * `Cslib.Complexity.EasyWitness.PSPACE_subset_MA_of_PSPACE_subset_PPoly`: if `PSPACE ⊆ P/poly`,
   then `PSPACE ⊆ MA`.
+* `Cslib.Complexity.EasyWitness.PSPACE_eq_MA_of_PSPACE_subset_PPoly`: if `PSPACE ⊆ P/poly`,
+  then `PSPACE enc = MA enc` for every instance encoding `enc`.
 
 ## References
 
@@ -225,5 +229,19 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
       (c * ((encBits a).length + 1) ^ d) (fun h q => G' (delimit a ++ w₀, (h, q)))
       (fun h q => bestR (a, (h, q))) (fun h q => hρw h q) hgg]
     exact hbestacc a ha
+
+/-- **`PSPACE = MA` for every instance encoding if `PSPACE ⊆ P/poly`**
+[ImpagliazzoKabanetsWigderson2002], [BabaiFortnowNisanWigderson1993]: lifts
+`PSPACE_subset_MA_of_PSPACE_subset_PPoly` along `image_TQBF_pspaceHard`, with the reverse
+inclusion `MA ⊆ Σ₂ᵖ ⊆ PSPACE`. -/
+theorem PSPACE_eq_MA_of_PSPACE_subset_PPoly
+    (hS : ∀ L : Language Bool, (L : Set (List Bool)) ∈ PSPACE encBits →
+      L ∈ Cslib.Circuits.Boolean.PPoly)
+    {α : Type} (enc : α ↪ List Bool) : PSPACE enc = MA enc := by
+  have hTQBF : encQBF '' TQBF ∈ MA encBits :=
+    PSPACE_subset_MA_of_PSPACE_subset_PPoly hS image_TQBF_mem_PSPACE
+  exact Set.Subset.antisymm
+    (fun _ hA => (image_TQBF_pspaceHard enc _ hA).mem_MA hTQBF)
+    (MA_subset_SigmaP_two.trans (SigmaP_subset_PSPACE 2))
 
 end Cslib.Complexity.EasyWitness
