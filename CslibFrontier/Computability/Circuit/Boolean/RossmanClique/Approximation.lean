@@ -311,7 +311,7 @@ structure ApproxParams where
   (1 / 4 : ℝ) ^ ℓ * (n : ℝ) ^ (1 - (ℓ : ℝ) * βStep)
 
 /-- Extend values on input wires and non-`.not` gates across `.not` gates in topological order. -/
-private def extendNot {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+@[expose] def extendNot {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
     (inVal : Fin (edgeCount n) → SignedPairDNF n)
     (gateVal : Fin g → SignedPairDNF n) : Wire (edgeCount n) g → SignedPairDNF n :=
   let gateRec : ∀ j : ℕ, j < g → SignedPairDNF n :=
@@ -325,13 +325,15 @@ private def extendNot {g : ℕ} (prog : Program Unbounded.signature (edgeCount n
         gateVal k
   Wire.elim inVal fun k => gateRec k.val k.isLt
 
-private theorem extendNot_input {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+/-- `extendNot` evaluates input wires directly to `inVal`. -/
+theorem extendNot_input {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
     (inVal : Fin (edgeCount n) → SignedPairDNF n)
     (gateVal : Fin g → SignedPairDNF n) (i : Fin (edgeCount n)) :
     extendNot prog inVal gateVal (.input i) = inVal i :=
   rfl
 
-private theorem extendNot_gate_not {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+/-- `extendNot` negates the wire value across a `.not` gate. -/
+theorem extendNot_gate_not {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
     (inVal : Fin (edgeCount n) → SignedPairDNF n)
     (gateVal : Fin g → SignedPairDNF n) (k : Fin g) (hop : (prog.lines k).op = .not) :
     extendNot prog inVal gateVal (.gate k) =
@@ -344,7 +346,8 @@ private theorem extendNot_gate_not {g : ℕ} (prog : Program Unbounded.signature
   | input i => rfl
   | gate j' => rfl
 
-private theorem extendNot_gate_ne_not {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+/-- `extendNot` preserves `gateVal` on non-`.not` gates. -/
+theorem extendNot_gate_ne_not {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
     (inVal : Fin (edgeCount n) → SignedPairDNF n)
     (gateVal : Fin g → SignedPairDNF n) (k : Fin g) (hop : (prog.lines k).op ≠ .not) :
     extendNot prog inVal gateVal (.gate k) = gateVal k := by
@@ -363,7 +366,7 @@ structure ApproxState (n g : ℕ) where
   allGood : Bool
 
 /-- Initial layer-0 approximator state on `(univ, ∅)`: exact on all depth-0 wires. -/
-noncomputable def baseApproxState {g : ℕ}
+@[expose] noncomputable def baseApproxState {g : ℕ}
     (prog : Program Unbounded.signature (edgeCount n) g) : ApproxState n g where
   level := 0
   wireApprox := extendNot prog (fun i => SignedPairDNF.edgeLit ((edgeEquiv n).symm i))
@@ -380,8 +383,31 @@ noncomputable def baseApproxState {g : ℕ}
     (baseApproxState prog).allGood = true := by
   unfold baseApproxState; rfl
 
+@[simp] theorem baseApproxState_wireApprox_input {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g) (i : Fin (edgeCount n)) :
+    (baseApproxState prog).wireApprox (.input i) =
+      SignedPairDNF.edgeLit ((edgeEquiv n).symm i) :=
+  rfl
+
+theorem baseApproxState_wireApprox_gate_not {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g) (k : Fin g)
+    (hop : (prog.lines k).op = .not) :
+    (baseApproxState prog).wireApprox (.gate k) =
+      ((baseApproxState prog).wireApprox ((prog.lines k).wires ⟨0, by simp [hop]⟩)).not := by
+  unfold baseApproxState
+  dsimp only
+  exact extendNot_gate_not prog _ _ k hop
+
+theorem baseApproxState_wireApprox_gate_ne_not {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g) (k : Fin g)
+    (hop : (prog.lines k).op ≠ .not) :
+    (baseApproxState prog).wireApprox (.gate k) = SignedPairDNF.const false := by
+  unfold baseApproxState
+  dsimp only
+  exact extendNot_gate_ne_not prog _ _ k hop
+
 /-- Normalized child list for one line of a program (negating children for `.or`). -/
-private def gateChildrenLine {g : ℕ} (prev : Wire (edgeCount n) g → SignedPairDNF n)
+@[expose] def gateChildrenLine {g : ℕ} (prev : Wire (edgeCount n) g → SignedPairDNF n)
     (l : Line Unbounded.signature (edgeCount n) g) : List (SignedPairDNF n) :=
   match l with
   | ⟨.and _, wires⟩ => List.ofFn fun a => prev (wires a)
@@ -389,7 +415,7 @@ private def gateChildrenLine {g : ℕ} (prev : Wire (edgeCount n) g → SignedPa
   | ⟨.not, _⟩ => []
 
 /-- Normalized child list for an `.and` or `.or` gate (negating children for `.or`). -/
-private def gateChildren {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+@[expose] def gateChildren {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
     (prev : Wire (edgeCount n) g → SignedPairDNF n) (k : Fin g) : List (SignedPairDNF n) :=
   gateChildrenLine prev (prog.lines k)
 
@@ -437,7 +463,7 @@ private theorem gateChildrenLine_eval_or {g : ℕ} (prev : Wire (edgeCount n) g 
     SignedPairDNF.eval_not, Bool.not_eq_true']
 
 /-- Unshrunk raw `SignedPairDNF` for a non-`.not` gate `k` at layer `ℓ → ℓ + 1`. -/
-private noncomputable def rawGateAt {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+@[expose] noncomputable def rawGateAt {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
     (P : ApproxParams) (U : Finset (Fin n)) (st : ApproxState n g) (k : Fin g) :
     SignedPairDNF n :=
   if prog.depthsWith Unbounded.andOrCost k ≤ st.level then
@@ -455,7 +481,7 @@ private noncomputable def rawGateAt {g : ℕ} (prog : Program Unbounded.signatur
     SignedPairDNF.const false
 
 /-- Good subsampling/shrink event for stepping `(U, st) → (U', G_step)`. -/
-private def StepGood {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+@[expose] def StepGood {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
     (P : ApproxParams) (U U' : Finset (Fin n)) (G_step : Finset (Edge n))
     (st : ApproxState n g) : Prop :=
   sizeThresh n P.βStep (st.level + 1) ≤ (U'.card : ℝ) ∧ P.k ≤ U'.card ∧
@@ -464,7 +490,8 @@ private def StepGood {g : ℕ} (prog : Program Unbounded.signature (edgeCount n)
       ShrinkGoodFor U' G_step P.p P.γShrunk (rawGateAt prog P U st k).body
 
 /-- One-layer state transition `stepApproxState`. -/
-noncomputable def stepApproxState {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
+@[expose] noncomputable def stepApproxState {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g)
     (P : ApproxParams) (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n))
     (st : ApproxState n g) : ApproxState n g :=
   open scoped Classical in
@@ -485,6 +512,55 @@ noncomputable def stepApproxState {g : ℕ} (prog : Program Unbounded.signature 
     (st : ApproxState n g) :
     (stepApproxState prog P U U' G_ext G_step st).level = st.level + 1 := by
   unfold stepApproxState; rfl
+
+theorem stepApproxState_allGood {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g)
+    (P : ApproxParams) (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n))
+    (st : ApproxState n g) :
+    (stepApproxState prog P U U' G_ext G_step st).allGood =
+      (st.allGood && @decide (StepGood prog P U U' G_step st) (Classical.propDecidable _)) := by
+  unfold stepApproxState; rfl
+
+@[simp] theorem stepApproxState_allGood_of_false {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g)
+    (P : ApproxParams) (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n))
+    {st : ApproxState n g} (h : st.allGood = false) :
+    (stepApproxState prog P U U' G_ext G_step st).allGood = false := by
+  simp [stepApproxState, h]
+
+theorem stepApproxState_wireApprox_input {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g)
+    (P : ApproxParams) (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n))
+    (st : ApproxState n g) (i : Fin (edgeCount n)) :
+    (stepApproxState prog P U U' G_ext G_step st).wireApprox (.input i) =
+      open scoped Classical in
+      let e := (edgeEquiv n).symm i
+      if e ∈ cliqueEdges U' then SignedPairDNF.edgeLit e
+      else SignedPairDNF.const (decide (e ∈ G_ext ∪ G_step)) := by
+  unfold stepApproxState; rfl
+
+theorem stepApproxState_wireApprox_gate_not {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g)
+    (P : ApproxParams) (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n))
+    (st : ApproxState n g) (k : Fin g) (hop : (prog.lines k).op = .not) :
+    (stepApproxState prog P U U' G_ext G_step st).wireApprox (.gate k) =
+      ((stepApproxState prog P U U' G_ext G_step st).wireApprox
+        ((prog.lines k).wires ⟨0, by simp [hop]⟩)).not := by
+  unfold stepApproxState
+  dsimp only
+  exact extendNot_gate_not prog _ _ k hop
+
+theorem stepApproxState_wireApprox_gate_ne_not {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g)
+    (P : ApproxParams) (U U' : Finset (Fin n)) (G_ext G_step : Finset (Edge n))
+    (st : ApproxState n g) (k : Fin g) (hop : (prog.lines k).op ≠ .not) :
+    (stepApproxState prog P U U' G_ext G_step st).wireApprox (.gate k) =
+      if prog.depthsWith Unbounded.andOrCost k ≤ st.level + 1 then
+        restrictRawSigned U' G_step P.s (rawGateAt prog P U st k)
+      else SignedPairDNF.const false := by
+  unfold stepApproxState
+  dsimp only
+  exact extendNot_gate_ne_not prog _ _ k hop
 
 /-! ### Section 3: Structural invariant, exact evaluation, and `SmallOn` step -/
 
