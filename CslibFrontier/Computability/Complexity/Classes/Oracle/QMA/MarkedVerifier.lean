@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflecti
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
 /-!
 # 1-Query `QMA^U` Verifier for the Unitary Marked-State Language
