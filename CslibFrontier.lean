@@ -9950,6 +9950,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredQuery
 public import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 public import CslibFrontier.Computability.Complexity.Classes.Inclusions
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Concentration
+public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr
 public import CslibFrontier.Foundations.Data.List.CourseOfValues
 public import CslibFrontier.Crypto.Primitives.AggregateMAC.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Core
