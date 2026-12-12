@@ -237,7 +237,7 @@ theorem rightTaggedPairConditionalTraceNormSq_le (Q : PMF Transcript) (e : Fin m
 
 /-- Average the squared trace norm between the winning-law states at the selected prior
 question and at its anchor value. Both states use the same restored transcript. -/
-noncomputable def taggedPairAnchorTraceNormSq (Q : PMF Transcript) (read : PairQ → U)
+@[expose] noncomputable def taggedPairAnchorTraceNormSq (Q : PMF Transcript) (read : PairQ → U)
     (tag : PairQ → Message) (anchor : U) (e : Fin m ≃ Free)
     (ρ : Label × (Fin m → U) → Matrix D D ℂ) : ℝ :=
   let P := Q.map (questionTranscriptProjection C read e)
