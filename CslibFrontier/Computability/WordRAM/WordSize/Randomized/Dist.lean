@@ -39,26 +39,6 @@ open scoped ENNReal
 
 /-! ## Section 4: Fixed-memory distributional lifting -/
 
-private theorem expect_bind_steps {r : ℕ} (m₁ : ProbComp (Data r × ℕ))
-    (m₂ : Data r → ProbComp (Data r × ℕ)) (d : ℕ) :
-    ProbComp.expect (do
-        let z₁ ← m₁
-        let z₂ ← m₂ z₁.1
-        pure (z₂.1, z₁.2 + z₂.2 + d)) (fun z => (z.2 : ℝ≥0∞)) =
-      ProbComp.expect m₁ (fun z => (z.2 : ℝ≥0∞)) + d +
-        ∑' y, (Prod.fst <$> m₁).eval y * ProbComp.expect (m₂ y) (fun z => (z.2 : ℝ≥0∞)) := by
-  simp only [ProbComp.expect_bind, ProbComp.expect_pure, Nat.cast_add]
-  have hinner (z₁ : Data r × ℕ) :
-      ProbComp.expect (m₂ z₁.1) (fun z₂ => (z₁.2 : ℝ≥0∞) + (z₂.2 : ℝ≥0∞) + d) =
-        ((z₁.2 : ℝ≥0∞) + d) + ProbComp.expect (m₂ z₁.1) (fun z₂ => (z₂.2 : ℝ≥0∞)) := by
-    rw [show (fun z₂ : Data r × ℕ => (z₁.2 : ℝ≥0∞) + (z₂.2 : ℝ≥0∞) + d) =
-        fun z₂ => ((z₁.2 : ℝ≥0∞) + d) + (z₂.2 : ℝ≥0∞) from funext fun _ => by ac_rfl,
-      ProbComp.expect_add, ProbComp.expect_const]
-  simp_rw [hinner]
-  rw [ProbComp.expect_add, ProbComp.expect_add, ProbComp.expect_const,
-    ← ProbComp.expect_map Prod.fst m₁ (fun y => ProbComp.expect (m₂ y) fun z₂ => (z₂.2 : ℝ≥0∞))]
-  rfl
-
 private theorem execCodeDistBounded_elim {B : Basis} {r w L : ℕ}
     {P : Code B r → Data r → PMF (Data r) → ℝ≥0∞ → Prop}
     (h_congr : ∀ {c x μ μ' T T'}, P c x μ T → μ = μ' → T ≤ T' → P c x μ' T')
@@ -134,7 +114,8 @@ private theorem execCodeDistBounded_elim {B : Basis} {r w L : ℕ}
       exact h_congr (h_seq (.of_execRandBounded h₁) ih₁ fun _ hy =>
           let ⟨z, hz, hzy⟩ := mem_fst hy
           hzy ▸ ih₂ z hz)
-        (eval_bind m₁ m₂ (· + ·)).symm (by simpa using (expect_bind_steps m₁ m₂ 0).ge)
+        (eval_bind m₁ m₂ (· + ·)).symm
+        (by simpa using (ExecCodeDist.expect_snd_bindSteps m₁ m₂ 0).ge)
     | @branch_pos cond pos neg x m hc _ ih =>
       exact h_congr (h_branch_pos (neg := neg) hc ih) (by simp [Functor.map_map])
         (by simp [ProbComp.expect_map, ProbComp.expect_add, ProbComp.expect_const])
@@ -149,13 +130,13 @@ private theorem execCodeDistBounded_elim {B : Basis} {r w L : ℕ}
           let ⟨z, hz, hzy⟩ := mem_fst hy
           hzy ▸ ihl z hz)
         (eval_bind mb ml (fun a b => a + b + 2)).symm
-        (by simpa using (expect_bind_steps mb ml 2).ge)
+        (by simpa using (ExecCodeDist.expect_snd_bindSteps mb ml 2).ge)
     | @loopUntil_iter cond body x mb ml hc hb _ ihb ihl =>
       exact h_congr (h_loopUntil_iter hc (.of_execRandBounded hb) ihb fun _ hy =>
           let ⟨z, hz, hzy⟩ := mem_fst hy
           hzy ▸ ihl z hz)
         (eval_bind mb ml (fun a b => a + b + 2)).symm
-        (by simpa using (expect_bind_steps mb ml 2).ge)
+        (by simpa using (ExecCodeDist.expect_snd_bindSteps mb ml 2).ge)
   | mono _ hle ih => exact h_congr ih rfl hle
   | seq h₁ _ ih₁ ih₂ => exact h_seq h₁ ih₁ ih₂
   | branch_pos hc _ ih => exact h_branch_pos hc ih
@@ -640,6 +621,24 @@ private theorem multiDist_sim_core {isExact : Bool} {r C a base S w₁ w₂ maxB
                 (multiLoopCode C a isU cond body) tgt μ ((F : ℝ≥0∞) * T_src - (6 * D + 5 : ℕ)) ∧
               (∀ z ∈ μ.support, MultiRel r D base S w₁ w₂ (dec z) z ∧
                 ∀ j < base, z.mem j = tgt.mem j) ∧ μ.map dec = μ_src)
+  have hloop_step (isU : Bool) (cond : Cond r) (body : Code (wordBasis isExact) r)
+      {x : Data r} {μb : PMF (Data r)} {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞}
+      {Tl : Data r → ℝ≥0∞} (hc : if isU then ¬cond.Holds x else cond.Holds x)
+      (hb : ExecCodeDistBounded w₁ S body x μb Tb) (ihb : P body x μb Tb)
+      (ihl : ∀ y ∈ μb.support, P (if isU then .loopUntil cond body else .loop cond body)
+        y (μl y) (Tl y)) :
+      P (if isU then .loopUntil cond body else .loop cond body) x (μb.bind μl)
+        (Tb + 2 + ∑' y, μb y * Tl y) := by
+    intro hbits htail
+    have hbb : maxConstBits body ≤ maxBits := by cases isU <;> exact hbits
+    have hge : (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * (Tb + 2 + ∑' y, μb y * Tl y) := by
+      rw [mul_add, mul_add]
+      exact (show (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * 2 by exact_mod_cast (by omega)).trans
+        (le_add_self.trans le_self_add)
+    have hin tgt hr hsy := multiDist_loopIter hw₂ isU cond body htail hc hb tgt hsy
+      ((ihb hbb htail).1 tgt hr) fun y hy hty => (ihl y hy hbits hty).2 isU cond body rfl
+    exact ⟨multiDist_loopPre hw₂ isU cond body hge hin, fun u _ _ heq => by
+      cases isU <;> cases u <;> cases heq <;> exact hin⟩
   suffices P c src μ_src T_src from this hbits htail
   refine execCodeDistBounded_elim (P := P) (h := h) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · intro c x μ μ' T T' ih hμ hT hbits htail
@@ -719,26 +718,8 @@ private theorem multiDist_sim_core {isExact : Bool} {r C a base S w₁ w₂ maxB
       fun u _ _ heq => by
         cases u <;> cases heq
         exact hin⟩
-  · intro cond body x μb μl Tb Tl hc hb ihb ihl hbits htail
-    have hge : (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * (Tb + 2 + ∑' y, μb y * Tl y) := by
-      rw [mul_add, mul_add]
-      exact (show (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * 2 by exact_mod_cast (by omega)).trans
-        (le_add_self.trans le_self_add)
-    have hin tgt hr hsy := multiDist_loopIter hw₂ false cond body htail hc hb tgt hsy
-      ((ihb hbits htail).1 tgt hr) fun y hy hty => (ihl y hy hbits hty).2 false cond body rfl
-    exact ⟨multiDist_loopPre hw₂ false cond body hge hin, fun u _ _ heq => by
-      cases u <;> cases heq
-      exact hin⟩
-  · intro cond body x μb μl Tb Tl hc hb ihb ihl hbits htail
-    have hge : (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * (Tb + 2 + ∑' y, μb y * Tl y) := by
-      rw [mul_add, mul_add]
-      exact (show (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * 2 by exact_mod_cast (by omega)).trans
-        (le_add_self.trans le_self_add)
-    have hin tgt hr hsy := multiDist_loopIter hw₂ true cond body htail hc hb tgt hsy
-      ((ihb hbits htail).1 tgt hr) fun y hy hty => (ihl y hy hbits hty).2 true cond body rfl
-    exact ⟨multiDist_loopPre hw₂ true cond body hge hin, fun u _ _ heq => by
-      cases u <;> cases heq
-      exact hin⟩
+  · exact fun hc hb ihb ihl => hloop_step false _ _ hc hb ihb ihl
+  · exact fun hc hb ihb ihl => hloop_step true _ _ hc hb ihb ihl
   · intro cond body I Q μ_body T_body B_body p_exit x hp_pos hp_top hb ihb hB hinv hp_exit hx
       hbits htail
     have hge : (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) := by

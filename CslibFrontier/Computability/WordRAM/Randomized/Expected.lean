@@ -1062,7 +1062,10 @@ private theorem eval_fst_bindSteps (m₁ : ProbComp (Data r × ℕ))
   simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
 
-private theorem expect_snd_bindSteps (m₁ : ProbComp (Data r × ℕ))
+/-- Expected step count of a two-stage randomized computation with additive overhead `d`,
+decomposed into the first stage's expectation, `d`, and the second stage's conditional
+expectation. -/
+theorem expect_snd_bindSteps (m₁ : ProbComp (Data r × ℕ))
     (m₂ : Data r → ProbComp (Data r × ℕ)) (d : ℕ) :
     ProbComp.expect (do
         let z₁ ← m₁
