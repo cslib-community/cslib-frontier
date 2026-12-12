@@ -12,8 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Data.Matrix.Basic
 import Mathlib.Data.Nat.Size
-import Mathlib.Data.ZMod.Basic
-import Cslib.Probability.PMF
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation

@@ -15,7 +15,6 @@ import CslibFrontier.Probability.PMF.Option.Bind
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Data.Nat.BinarySize
-import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.FieldSimp
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
