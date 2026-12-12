@@ -10,13 +10,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
-import Mathlib.Order.Interval.Finset.Fin
-import Mathlib.Tactic.Zify
-import Mathlib.Data.Finset.Sort
-import Mathlib.LinearAlgebra.Vandermonde
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Ring
 
 /-!
 # Pollard's bound at an attained representation count
@@ -310,7 +303,7 @@ namespace Cslib
 public theorem cyclic_pollard_of_exact {N : ℕ} [NeZero N] (A B : Finset (ZMod N))
     (w : ZMod N) (t : ℕ) (hw : #{x ∈ A | w - x ∈ B} = t) :
     t * (#A + #B - t) ≤ ∑ z : ZMod N, min t #{x ∈ A | z - x ∈ B} :=
-  ExactLevel.estimate ZMod.stdAddChar ZMod.injective_stdAddChar
+  ExactLevel.estimate (ZMod.stdAddChar (N := N)) ZMod.injective_stdAddChar
     ZMod.stdAddChar.map_add_eq_mul A B w t hw
 
 end Cslib
