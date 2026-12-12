@@ -12,7 +12,6 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Counting with context-dependent rectangles
@@ -23,44 +22,54 @@ take tuples of letters and let each test distinguish any two coordinates, using 
 other coordinates as context. The two sides of a rectangle then each omit one
 coordinate, even though the test as a whole may read every coordinate.
 
-## Main result
+## Main results
 
-* `Cslib.Complexity.exists_sum_eq_context_rectangles` is an original decomposition of
+* `Cslib.exists_sum_eq_context_rectangles` is an original finite decomposition of
   weighted counts. A short list of labels suffices outside a bounded set of exceptional
   solutions. A label may denote unrelated rectangles in different contexts. The number
-  of labels depends on the largest local ratio of left incidence to threshold. The
-  exceptional set is controlled by a weighted sum of right incidences.
+  of labels depends on the largest local ratio of left incidence to threshold, while the
+  exceptional set is controlled by a weighted sum of right incidences. Consumed for
+  three-block triangle tensor contractions in
+  `CslibFrontier.Computability.Complexity.FineGrained.ContextRectangleTriangles`.
 -/
 
-namespace Cslib.Complexity
+namespace Cslib
 
 open Finset
 
-open Classical in
-/-- Pad a family of rectangles with empty rectangles, preserving all multiplicities. -/
-private theorem pad_rectangles {A B : Type*} (H : Finset (Finset A × Finset B)) {k : ℕ}
-    (hk : #H ≤ k) :
-    ∃ T : Fin k → Finset A × Finset B, ∀ p : A × B,
-      #{j | p ∈ (T j).1 ×ˢ (T j).2} = #{q ∈ H | p ∈ q.1 ×ˢ q.2} := by
+/-- Pad a family of rectangles with empty rectangles, preserving all multiplicities and
+recording that every slot comes from `H` or is empty. -/
+private theorem pad_rectangles {A B : Type*} [DecidableEq A] [DecidableEq B]
+    (H : Finset (Finset A × Finset B)) {k : ℕ} (hk : #H ≤ k) :
+    ∃ T : Fin k → Finset A × Finset B,
+      (∀ j, T j ∈ H ∨ T j = (∅, ∅)) ∧
+      ∀ p : A × B, #{j | p ∈ (T j).1 ×ˢ (T j).2} = #{q ∈ H | p ∈ q.1 ×ˢ q.2} := by
+  classical
   obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le (α := ↥H) (β := Fin k) (by simpa using hk)
-  refine ⟨Function.extend e Subtype.val (fun _ => (∅, ∅)), fun p => ?_⟩
-  symm
-  rw [card_filter, card_filter, sum_subtype H (p := fun q => q ∈ H) fun _ => Iff.rfl]
-  refine Fintype.sum_of_injective e e.injective _ _ ?_ ?_
-  · intro j hj
-    rw [Function.extend_apply' _ _ j hj]
-    simp
-  · intro q
-    rw [e.injective.extend_apply]
+  refine ⟨Function.extend e Subtype.val (fun _ => (∅, ∅)), fun j => ?_, fun p => ?_⟩
+  · by_cases hj : j ∈ Set.range e
+    · obtain ⟨q, rfl⟩ := hj
+      rw [e.injective.extend_apply]
+      exact Or.inl q.property
+    · exact Or.inr (Function.extend_apply' _ _ j hj)
+  · symm
+    rw [card_filter, card_filter, sum_subtype H (p := fun q => q ∈ H) fun _ => Iff.rfl]
+    refine Fintype.sum_of_injective e e.injective _ _ ?_ ?_
+    · intro j hj
+      rw [Function.extend_apply' _ _ j hj]
+      simp
+    · intro q
+      rw [e.injective.extend_apply]
 
-open Classical in
 /-- Bound the number of inputs in the thin rectangles of one test by summing
 their areas over the context fibers. -/
 private theorem card_thin_rectangles_le {X A B C : Type*} [Fintype C]
+    [DecidableEq A] [DecidableEq B]
     (D : Finset X) (c : X → C) (p : X → A × B) (Q : C → Finset (Finset A × Finset B))
     (h : Set.InjOn (fun x => (c x, p x)) D) (w : C → ℕ) :
     #{x ∈ D | ∃ q ∈ Q (c x), #q.1 ≤ w (c x) ∧ p x ∈ q.1 ×ˢ q.2} ≤
       ∑ z, w z * ∑ q ∈ Q z, #q.2 := by
+  classical
   rw [card_eq_sum_card_fiberwise (f := c) (t := univ) (fun _ _ => mem_univ _)]
   refine sum_le_sum fun z _ => ?_
   let U := (Q z).filter fun q => #q.1 ≤ w z
@@ -80,11 +89,11 @@ private theorem card_thin_rectangles_le {X A B C : Type*} [Fintype C]
   exact sum_le_sum fun q hq => (card_product _ _).trans_le
     (Nat.mul_le_mul_right _ (mem_filter.mp hq).2)
 
-open Classical in
 /-- At an input with at most one hit, losing that hit to the thin part is the
 only possible source of error after filtering. -/
-private theorem card_retained_hits {A B : Type*} (Q : Finset (Finset A × Finset B))
-    (p : A × B) (w : ℕ) (P : Prop) (h : #{q ∈ Q | p ∈ q.1 ×ˢ q.2} = if P then 1 else 0) :
+private theorem card_retained_hits {A B : Type*} [DecidableEq A] [DecidableEq B]
+    (Q : Finset (Finset A × Finset B)) (p : A × B) (w : ℕ) (P : Prop) [Decidable P]
+    (h : #{q ∈ Q | p ∈ q.1 ×ˢ q.2} = if P then 1 else 0) :
     #{q ∈ Q.filter (fun q => w < #q.1) | p ∈ q.1 ×ˢ q.2} =
       if P ∧ ¬∃ q ∈ Q, #q.1 ≤ w ∧ p ∈ q.1 ×ˢ q.2 then 1 else 0 := by
   have hs := card_filter_add_card_filter_not
@@ -96,20 +105,23 @@ private theorem card_retained_hits {A B : Type*} (Q : Finset (Finset A × Finset
   simp only [ht]
   grind only
 
-open Classical in
-/-- Each input in `D` is identified by its context `c i` and pair of symbols `p i`, for
-each test `i`. On these inputs exactly one rectangle of `Q i (c i x)` contains the pair
-when `P i x` holds, and none otherwise. Rectangles may overlap away from the input domain.
+/-- On the joint solutions `{x | x ∈ D ∧ ∀ j, P j x}`, each test `i` is identified by its
+context `c i` and pair of symbols `p i`. On every input `x ∈ D`, exactly one rectangle of
+`Q i (c i x)` contains `p i x` when `P i x` holds, and none otherwise. Rectangles may overlap
+away from `D`.
 
 Write `L i z` and `R i z` for the sums of the left and right sizes in context `z`.
-For test `i` use `max_z ⌊L i z / (w i z + 1)⌋` labels. Each label gives separate predicates
-on the two symbols. For any choice of weights, the count splits exactly into the sum over
-label vectors and a sum over at most `∑ i, ∑ z, w i z * R i z` exceptional solutions. -/
+For test `i`, use `max_z ⌊L i z / (w i z + 1)⌋` labels; each slot receives either a heavy
+rectangle from `Q i z` (`w i z < #q.1`) or the empty rectangle `(∅, ∅)`. For any choice of
+additive weights, the weighted solution count splits exactly into a sum over at most
+`∑ i, ∑ z, w i z * R i z` exceptional solutions and a sum over label vectors of separate
+rectangle tests. -/
 public theorem exists_sum_eq_context_rectangles {X I : Type*} [Fintype I] [DecidableEq I]
-    {A B C : I → Type*} [∀ i, Fintype (C i)] (D : Finset X) (P : I → X → Prop)
+    {A B C : I → Type*} [∀ i, Fintype (C i)] [∀ i, DecidableEq (A i)] [∀ i, DecidableEq (B i)]
+    (D : Finset X) (P : I → X → Prop) [∀ i, DecidablePred (P i)]
     (c : ∀ i, X → C i) (p : ∀ i, X → A i × B i)
     (Q : ∀ i, C i → Finset (Finset (A i) × Finset (B i)))
-    (hinj : ∀ i, Set.InjOn (fun x => (c i x, p i x)) D)
+    (hinj : ∀ i, Set.InjOn (fun x => (c i x, p i x)) {x | x ∈ D ∧ ∀ j, P j x})
     (hQ : ∀ i, ∀ x ∈ D,
       #{q ∈ Q i (c i x) | p i x ∈ q.1 ×ˢ q.2} = if P i x then 1 else 0)
     (w : ∀ i, C i → ℕ) :
@@ -117,6 +129,7 @@ public theorem exists_sum_eq_context_rectangles {X I : Type*} [Fintype I] [Decid
     ∃ (E : Finset X) (T : ∀ i, C i → Fin (k i) → Finset (A i) × Finset (B i)),
       E ⊆ {x ∈ D | ∀ i, P i x} ∧
       #E ≤ ∑ i, ∑ z, w i z * ∑ q ∈ Q i z, #q.2 ∧
+      (∀ i z j, (T i z j ∈ Q i z ∧ w i z < #(T i z j).1) ∨ T i z j = (∅, ∅)) ∧
       ∀ {R : Type*} [AddCommMonoid R] (f : X → R),
         (∑ x ∈ D with ∀ i, P i x, f x) =
           (∑ x ∈ E, f x) +
@@ -135,14 +148,17 @@ public theorem exists_sum_eq_context_rectangles {X I : Type*} [Fintype I] [Decid
   let thin := fun i x => ∃ q ∈ Q i (c i x), #q.1 ≤ w i (c i x) ∧ p i x ∈ q.1 ×ˢ q.2
   let S := D.filter fun x => ∀ i, P i x
   let G := fun x => ∀ i, ¬thin i x
-  refine ⟨S.filter fun x => ¬G x, T, filter_subset _ _, ?_, ?_⟩
-  · refine (card_le_card (t := univ.biUnion fun i => D.filter (thin i)) ?_).trans
+  refine ⟨S.filter fun x => ¬G x, T, filter_subset _ _, ?_,
+    fun i z j => ((hT i z).1 j).imp mem_filter.mp id, ?_⟩
+  · classical
+    refine (card_le_card (t := univ.biUnion fun i => S.filter (thin i)) ?_).trans
       (card_biUnion_le.trans (sum_le_sum fun i _ =>
-        card_thin_rectangles_le D (c i) (p i) (Q i) (hinj i) (w i)))
+        card_thin_rectangles_le S (c i) (p i) (Q i)
+          (by simpa only [S, coe_filter] using hinj i) (w i)))
     intro x hx
     obtain ⟨hx, h⟩ := mem_filter.mp hx
     obtain ⟨i, hi⟩ := _root_.not_forall_not.mp h
-    exact mem_biUnion.mpr ⟨i, mem_univ i, mem_filter.mpr ⟨(mem_filter.mp hx).1, hi⟩⟩
+    exact mem_biUnion.mpr ⟨i, mem_univ i, mem_filter.mpr ⟨hx, hi⟩⟩
   intro R _ f
   rw [← sum_filter_add_sum_filter_not S G, add_comm]
   congr 1
@@ -154,8 +170,9 @@ public theorem exists_sum_eq_context_rectangles {X I : Type*} [Fintype I] [Decid
   simp_rw [← Fintype.prod_boole]
   rw [← Fintype.prod_sum (fun i (j : Fin (k i)) =>
     if p i x ∈ (T i (c i x) j).1 ×ˢ (T i (c i x) j).2 then (1 : ℕ) else 0)]
-  simp_rw [← card_filter, hT, H, fun i => card_retained_hits _ _ (w i (c i x)) _ (hQ i x hx)]
+  simp_rw [← card_filter, (hT _ _).2, H,
+    fun i => card_retained_hits _ _ (w i (c i x)) _ (hQ i x hx)]
   rw [Fintype.prod_boole]
   simp only [G, thin, forall_and, ite_smul, one_nsmul, zero_nsmul]
 
-end Cslib.Complexity
+end Cslib
