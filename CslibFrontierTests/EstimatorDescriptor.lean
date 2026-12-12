@@ -1641,61 +1641,43 @@ example :
     rw [eq, Option.isNone_iff_eq_none.mp hn]
     rfl
 
-open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
--- A detector rank keeps the field modulus and exponent roof from the caller,
--- and the row clock from the walk. Its precision is capped separately.
-example :
-    let vector : VecCallData := ⟨⟨1, 0, [], 1, .detector 2⟩, 8, env⟩
-    let ctx (place : ℕ) : VectorPrefixContext :=
-      ⟨8, 3, place, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
-    let rank (roof place : ℕ) := RankTallyParams.detector (m := 3) 1 2 roof 27
-      (ctx place) vector 11
-    (rank 3 35).any (fun q =>
-      q.place == 1 && q.owner.modulus == 11 && q.owner.roof == 27 &&
-        q.owner.rowBudget + (ctx 35).slack ≤ 8) = true ∧
-      (rank 0 35).map RankTallyParams.place = some 0 ∧
-      (rank 3 33).isNone = true := by
-  decide +kernel
-
 open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail Cslib.Probability in
--- A rank at the earlier score task passes guarded replay in a canonical field environment.
-example :
-    let frame : Frame 11 4 1 := Classical.choice (Frame.nonempty (by decide))
-    let σ : Environment 11 3 := fun _ => (0, frame)
-    let vector : VecCallData := ⟨⟨1, 0, [], 1, .detector 2⟩, 8, ofEnv σ⟩
-    let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
-    let rank := RankTallyParams.detector (m := 3) 1 2 3 27 ctx vector 11
-    ∃ q, rank = some q ∧ SourceTour.replayRoot 3 44 q.owner = q.owner := by
-  intro frame σ vector ctx rank
-  have present : rank.isSome = true := by decide +kernel
-  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp present
-  refine ⟨q, hq, RankTallyParams.detector_root 1 2 3 27 3 44 ?_ rfl ?_ ⟨σ, rfl⟩ hq⟩
-  · norm_num
-  · decide
-
-open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail Cslib.Probability in
--- Both endpoint detectors admit the addressed earlier row, with the original field and roof.
+-- Both endpoint detectors replay the same walked owner at every precision roof.
 example :
     let frame : Frame 11 4 1 := Classical.choice (Frame.nonempty (by decide))
     let σ : Environment 11 3 := fun _ => (0, frame)
     let owner : RowCallData 3 := ⟨⟨⟨0, 1, 1, 1, 1, [1], [2, 3]⟩,
       1, .score 0, false⟩, 9, ofEnv σ, 0⟩
-    let parent : Context 3 := ⟨11, 27, some (Row.ofCall owner)⟩
+    let row := Row.ofCall owner
+    let parent : Context 3 := ⟨11, 27, some row⟩
     let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
     ∀ terminal : Bool,
-      let vector := if terminal then owner.terminalDetectorCall 2 else owner.sourceDetectorCall 2
-      ∃ address, ctx.detectorRankAddress 1 2 vector parent.modulus = some address ∧
-        RankTallyParams.enterDetector 3 3 parent address =
-          some ⟨3, address.place, {parent with row := some (Row.ofCall address.score)}⟩ := by
-  intro frame σ owner parent ctx terminal vector
-  have present : (ctx.detectorRankAddress (m := 3) 1 2 vector parent.modulus).isSome = true := by
+      let site : DetectorSite := ⟨terminal, 2⟩
+      ∃ address, ctx.detectorRankAddress 1 2 (site.vector row) parent.modulus = some address ∧
+        ∀ precisionRoof, RankTallyParams.replayDetector 1 2 3 precisionRoof parent site ctx =
+          some ⟨precisionRoof, address.place,
+            {parent with row := some (Row.ofCall address.score)}⟩ := by
+  intro frame σ owner row parent ctx terminal site
+  have present :
+      (ctx.detectorRankAddress (m := 3) 1 2 (site.vector row) parent.modulus).isSome := by
     cases terminal <;> decide +kernel
   obtain ⟨address, found⟩ := Option.isSome_iff_exists.mp present
-  refine ⟨address, found, RankTallyParams.enterDetector_of_walk 1 2 3 3 terminal
-    (r := Row.ofCall owner) (waiting := ctx) (i := 2) rfl (by norm_num) (by decide)
-    ⟨σ, rfl⟩ ?_ ?_⟩
-  · cases terminal <;> decide +kernel
-  · exact found
+  refine ⟨address, found, fun roof =>
+    RankTallyParams.replayDetector_of_walk 1 2 3 roof site
+      (r := row) rfl (by norm_num) (show 2 ≤ 3 by decide) ⟨σ, rfl⟩ ?_ found⟩
+  cases terminal <;> decide +kernel
+
+open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
+-- A rank can only be replayed from the digit phase and its own vector clock.
+example :
+    let owner : RowCallData 3 := ⟨⟨⟨0, 1, 1, 1, 1, [], []⟩,
+      1, .score 0, false⟩, 9, env, 0⟩
+    let parent : Context 3 := ⟨11, 27, some (Row.ofCall owner)⟩
+    let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
+    (RankTallyParams.replayDetector 1 2 3 3 parent ⟨true, 2⟩ {ctx with clock := 9}).isNone ∧
+      (RankTallyParams.replayDetector 1 2 3 3 parent ⟨false, 2⟩
+        {ctx with request := ⟨.check, none⟩}).isNone := by
+  decide +kernel
 
 open Cslib.SignedDigitStream Cslib.StreamArithmetic in
 -- A rejected row makes no read, and a wide output reads only the row at the requested place.

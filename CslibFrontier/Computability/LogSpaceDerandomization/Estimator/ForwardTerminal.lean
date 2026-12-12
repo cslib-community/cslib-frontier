@@ -17984,10 +17984,12 @@ private theorem budget_contextLocalResult {α : Type} {enc : α ↪ List Bool} {
 noncomputable abbrev encReadRegisters (m K : ℕ) : Invocation m K × ℕ × VertexMemory ↪ List Bool :=
   encPair (encInvocation m K) (encPair encNat encVertexMemory)
 
-private def Row.portCall (r : Row m) : RowCallData m :=
+/-- Recover the active row call with its selected port and binary clock. -/
+@[expose] def Row.portCall (r : Row m) : RowCallData m :=
   ⟨r.task, r.query.budget, r.environment, r.query.ordinal⟩
 
-private theorem budget_portCall {X : Type} {e : X ↪ List Bool} {B : X → ℕ}
+/-- Recover the active row call within the existing row's register budget. -/
+theorem Row.budget_portCall {X : Type} {e : X ↪ List Bool} {B : X → ℕ}
     {row : X → Row m} (hr : ComputableInSpace row e encRow B) :
     ComputableInSpace (fun x => (row x).portCall) e encRowCallData B :=
   encRowCallData_mk_budget (encRow_task_budget hr)
@@ -18117,7 +18119,7 @@ theorem readWithPairedMotion_inSpace {α : Type} {encA : α ↪ List Bool}
   have hrow := encContext_row_budget (encInvocation_base_budget m K regs.fst')
   have hx := regs.snd'.fst'
   have hm := regs.snd'.snd'
-  have hr := budget_portCall (budget_optionGetD (emptyRow m) hrow)
+  have hr := Row.budget_portCall (budget_optionGetD (emptyRow m) hrow)
   have read := budget_productReply M hr (budget_optionGetD none htok) hx hc hin hmove
   have hresult := budget_prod (budget_finite (encC := encReply K) descriptorVisitReply read.fst')
     (budget_prod read.snd' hm)
