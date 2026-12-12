@@ -37,9 +37,8 @@ whenever `Nat.Coprime a m`.
 * `Turing.MultiTapeTM.BinaryGcd.gcdStep`: one Euclidean remainder step on `ℕ × ℕ`.
 * `Turing.MultiTapeTM.BinaryGcd.gcdCount`: the fuel `a.bits.length + b.bits.length + 1` sufficient
   to reach a zero remainder.
-* `Turing.MultiTapeTM.BinaryGcd.ModInvState`, `.encModInvState`: state
-  `⟨rem0, rem1, coeff0, coeff1⟩` of the extended-Euclidean modular-inverse loop and its framed
-  binary encoding.
+* `Turing.MultiTapeTM.BinaryGcd.ModInvState`: state `⟨rem0, rem1, coeff0, coeff1⟩` of the
+  extended-Euclidean modular-inverse loop.
 * `Turing.MultiTapeTM.BinaryGcd.modInv`: unsigned extended-Euclidean modular inverse modulo `m`.
 
 ## Main results
@@ -201,11 +200,6 @@ structure ModInvState where
   coeff1 : ℕ
   deriving DecidableEq, Inhabited
 
-/-- Framed binary encoding of `ModInvState`: `rem0`, `rem1`, and `coeff0` each framed (`encNat`),
-followed by `coeff1` (`encNat`). -/
-enc_structure encModInvState : ModInvState where
-  rem0 : encNat, rem1 : encNat, coeff0 : encNat, coeff1 : encNat
-
 /-- Initial state `⟨m, a, 0, if m ≤ 1 then 0 else 1⟩` for the unsigned extended-Euclidean
 modular-inverse loop. -/
 def modInvInit (a m : ℕ) : ModInvState :=
@@ -338,27 +332,16 @@ theorem natCast_modInv_eq_inv_of_prime {a q : ℕ} (hq : q.Prime) (ha1 : 1 ≤ a
   natCast_modInv_eq_inv hq.pos
     (hq.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha1 hlt)).symm
 
-/-- At every extended-Euclidean step, the encoded state has length at most
-`7 * (encProd encNat encNat (a, m)).length`. -/
-private theorem length_encModInvState_iterate_modInvStep_le (a m i : ℕ) :
-    (encModInvState ((modInvStep m)^[i] (modInvInit a m))).length ≤
-      7 * (encProd encNat encNat (a, m)).length := by
-  have hmax := max_iterate_gcdStep_le (m, a) i
-  rw [← remPair_iterate_modInvStep a m i] at hmax
-  have hsr₁ := Nat.size_le_size ((le_max_left _ _).trans hmax)
-  have hsr₂ := Nat.size_le_size ((le_max_right _ _).trans hmax)
-  have hm : (max m a).size ≤ m.size + a.size := by grind
-  have hst₁ := Nat.size_le_size (coeff_iterate_modInvStep_le a m i).1
-  have hst₂ := Nat.size_le_size (coeff_iterate_modInvStep_le a m i).2
-  simp only [encModInvState_apply, encModInvStateFields, length_encProd, encNat_apply,
-    Nat.size_eq_bits_len] at hsr₁ hsr₂ hm hst₁ hst₂ ⊢
-  lia
-
 attribute [irreducible] modInv
 
 end Turing.MultiTapeTM.BinaryGcd
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
+
+/-- Framed binary encoding of `BinaryGcd.ModInvState`: `rem0`, `rem1`, and `coeff0` each framed
+(`encNat`), followed by `coeff1` (`encNat`). -/
+private enc_structure encModInvState : BinaryGcd.ModInvState where
+  rem0 : encNat, rem1 : encNat, coeff0 : encNat, coeff1 : encNat
 
 /-- Iterate the binary Euclidean step a supplied unary number of times. -/
 theorem binary_gcdIterate :
@@ -389,18 +372,33 @@ theorem binary_gcd' {α : Type} {input : α ↪ List Bool} {left right : α → 
     ComputableInPolyTime (fun a => Nat.gcd (left a) (right a)) input encNat :=
   binary_gcd.comp (hleft.prod hright)
 
-open scoped BinaryGcd in
+/-- At every extended-Euclidean step, the encoded state has length at most
+`7 * (encProd encNat encNat (a, m)).length`. -/
+private theorem length_encModInvState_iterate_modInvStep_le (a m i : ℕ) :
+    (encModInvState ((BinaryGcd.modInvStep m)^[i] (BinaryGcd.modInvInit a m))).length ≤
+      7 * (encProd encNat encNat (a, m)).length := by
+  have hmax := BinaryGcd.max_iterate_gcdStep_le (m, a) i
+  rw [← BinaryGcd.remPair_iterate_modInvStep a m i] at hmax
+  have hsr₁ := Nat.size_le_size ((le_max_left _ _).trans hmax)
+  have hsr₂ := Nat.size_le_size ((le_max_right _ _).trans hmax)
+  have hm : (max m a).size ≤ m.size + a.size := by grind
+  have hst₁ := Nat.size_le_size (BinaryGcd.coeff_iterate_modInvStep_le a m i).1
+  have hst₂ := Nat.size_le_size (BinaryGcd.coeff_iterate_modInvStep_le a m i).2
+  simp only [encModInvState_apply, encModInvStateFields, length_encProd, encNat_apply,
+    Nat.size_eq_bits_len] at hsr₁ hsr₂ hm hst₁ hst₂ ⊢
+  lia
+
 /-- Unsigned modular inverse of binary naturals via the extended Euclidean algorithm. -/
 @[fun_prop, program_certificate]
 theorem binary_modInv : ComputableInPolyTime (fun p : ℕ × ℕ => BinaryGcd.modInv p.1 p.2)
     (encProd encNat encNat) encNat := by
   unfold BinaryGcd.modInv
-  refine BinaryGcd.encModInvState_coeff0_polyTime <| iterateWith (snd encNat encNat)
+  refine encModInvState_coeff0_polyTime <| iterateWith (snd encNat encNat)
     (by polytime [BinaryGcd.gcdCount]) (by polytime [BinaryGcd.modInvInit]) ?_
     (bound := fun p => 7 * (encProd encNat encNat p).length) ((PolyBounded.const 7).mul .self)
-    fun p i _ => BinaryGcd.length_encModInvState_iterate_modInvStep_le p.1 p.2 i
+    fun p i _ => length_encModInvState_iterate_modInvStep_le p.1 p.2 i
   unfold BinaryGcd.modInvStep BinaryGcd.modInvNext
-  exact ite_decide (by polytime) (snd _ _) (BinaryGcd.encModInvState_mk_polyTime
+  exact ite_decide (by polytime) (snd _ _) (encModInvState_mk_polyTime
     (by fun_prop) (by polytime) (by fun_prop) (by polytime))
 
 /-- Unsigned modular inverse of computed binary values, fixing their intermediate encodings for
