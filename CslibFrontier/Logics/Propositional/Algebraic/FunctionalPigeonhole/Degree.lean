@@ -7,6 +7,7 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
@@ -51,9 +52,14 @@ most one pigeon.
 
 * `Cslib.Logic.PL.Algebraic.le_of_pc_refutableInDegree_algFPHP`: every polynomial calculus
   refutation of `algFPHP m n R` has degree at least `⌈n / 2⌉ + 1`.
+* `Cslib.Logic.PL.Algebraic.le_of_pc_refutableInDegree_algFPHPWithTwins`: twin-variable `PCR`
+  transfer of the `⌈n / 2⌉ + 1` degree lower bound to `algFPHPWithTwins m n R` via the
+  degree-preserving `PCR → PC` projection of [AlekhnovichBenSassonRazborovWigderson2002, §4.1].
 
 ## References
 
+* [M. Alekhnovich, E. Ben-Sasson, A. A. Razborov, A. Wigderson, *Space complexity in propositional
+  calculus*, §4.1][AlekhnovichBenSassonRazborovWigderson2002]
 * [R. Impagliazzo, P. Pudlák, J. Sgall, *Lower bounds for the polynomial calculus and the Gröbner
   basis algorithm*][ImpagliazzoPudlakSgall1999]
 * [A. A. Razborov, *Lower bounds for the polynomial calculus*][Razborov1998]
@@ -902,5 +908,15 @@ public theorem le_of_pc_refutableInDegree_algFPHP [Nontrivial R] {d : ℕ} (hn :
   refine span_mono ?_ hmem
   rintro _ ⟨a, ⟨ha, h⟩, rfl⟩
   exact ⟨⟨a, ha⟩, h, rfl⟩
+
+/-- **Twin-variable `PCR` transfer of the algebraic functional PHP degree lower bound.**
+Over every nontrivial commutative ring, with `n ≥ 1` holes and any number `m` of pigeons, every
+twin-variable `PCR` refutation of `algFPHPWithTwins m n R` has degree at least `⌈n / 2⌉ + 1`.
+Transferred from the single-variable `PC` lower bound `le_of_pc_refutableInDegree_algFPHP`
+(Theorem 2.9 of ECCC TR97-042 of [ImpagliazzoPudlakSgall1999], Theorem 3.1 of [Razborov1998]) via
+the degree-preserving `PCR → PC` projection of [AlekhnovichBenSassonRazborovWigderson2002, §4.1]. -/
+public theorem le_of_pc_refutableInDegree_algFPHPWithTwins [Nontrivial R] {d : ℕ} (hn : 1 ≤ n)
+    (h : PC.RefutableInDegree (algFPHPWithTwins m n R) d) : (n + 1) / 2 + 1 ≤ d :=
+  le_of_pc_refutableInDegree_algFPHP hn (refutableInDegree_algFPHPWithTwins_iff.1 h)
 
 end Cslib.Logic.PL.Algebraic

@@ -54,7 +54,8 @@ private theorem time_map_with_retained {α β γ σ δ Operation : Type}
     [DecidableEq Operation] {input : α ↪ List Bool} {frame : σ ↪ List Bool}
     {small : β ↪ List Bool} {result : γ ↪ List Bool} {output : δ ↪ List Bool}
     {prepare : α → β} {keep : α → σ} {post : σ × γ → δ}
-    {prog : β → WordOracleComp Operation γ} {time : β → ℕ} {read finish : α → ℕ} {T S : σ × γ → ℕ}
+    {prog : β → FunctionOracleComp Operation γ} {time : β → ℕ} {read finish : α → ℕ}
+    {T S : σ × γ → ℕ}
     (hp : Turing.MultiTapePTM.Internal.Oracle.ComputesTidilyInTimeOn small result time prog)
     (hprepare : ComputableInO prepare input small read read)
     (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read read)
@@ -79,7 +80,7 @@ private theorem time_map_with_retained {α β γ σ δ Operation : Type}
   let coreTime := time src
   let total := copyTime + (5 * firstTime + coreTime + 9)
   have hprep : P.ComputesTidily (input a) firstTime (small <$> (pure src :
-      WordOracleComp Operation β)) := by simpa [src, firstTime] using hP a
+      FunctionOracleComp Operation β)) := by simpa [src, firstTime] using hP a
   have hcore := ComputesTidily.comp_encoded small true hprep
     (prog₂ := fun v => result <$> prog v) (t₂ := coreTime) (tm₂ := N)
     (fun b State oracle s s' hb => by
@@ -118,7 +119,7 @@ theorem IsOraclePPTOn.exists_time_map_with_retained {α β γ σ δ Operation : 
     [DecidableEq Operation] {input : α ↪ List Bool} {frame : σ ↪ List Bool}
     {small : β ↪ List Bool} {result : γ ↪ List Bool} {output : δ ↪ List Bool}
     {prepare : α → β} {keep : α → σ} {post : σ × γ → δ}
-    {prog : β → WordOracleComp Operation γ} {read finish : α → ℕ} {T S : σ × γ → ℕ}
+    {prog : β → FunctionOracleComp Operation γ} {read finish : α → ℕ} {T S : σ × γ → ℕ}
     (hp : IsOraclePPTOn small result prog)
     (hprepare : ComputableInO prepare input small read read)
     (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read read)
@@ -163,14 +164,14 @@ private theorem computableInTimeAndSpace_boolNot :
 computation `yes a`, returning `false` when `cond a = false` without issuing external queries. -/
 theorem ComputesOracleInTimeOn.condFalse {Operation α : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {cond : α → Bool} {tc sc ty : α → ℕ}
-    {yes : α → WordOracleComp Operation Bool}
+    {yes : α → FunctionOracleComp Operation Bool}
     (hcond : ComputableInTimeAndSpace cond input encBool tc sc)
     (hyes : ComputesOracleInTimeOn input encBool ty yes) :
     ComputesOracleInTimeOn input encBool
       (fun a => 4 * tc a + 2 * (input a).length + 4 * ty a + 29)
       (fun a => if cond a then yes a else pure false) := by
   let notCond : α → ProbComp Bool := fun a => pure (!cond a)
-  let notYes : α → WordOracleComp Operation Bool := fun a => Bool.not <$> yes a
+  let notYes : α → FunctionOracleComp Operation Bool := fun a => Bool.not <$> yes a
   have hnc : ComputesInTimeOn input encBool (fun a => 2 * tc a + 5) notCond := by
     simpa [notCond] using (hcond.computesInTimeOn.map computableInTimeAndSpace_boolNot
       (tf' := fun _ => 1) fun _ _ _ => le_rfl)

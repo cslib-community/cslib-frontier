@@ -1596,7 +1596,7 @@ private theorem exists_pdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS
   obtain ⟨cS, hS⟩ := hsize
   have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length := by
     space [PushdownQueryMachine.halted]
-  have hflag : ComputableInSpace (fun p : PassState σ => pdaFlagWord (M.pdaNext p.1))
+  have hflag : ComputableInSpace (fun p : PassState σ => pdaFlagWord (M.pdaNext p.state))
       (encPass encS) encBits fun p => (encPass encS p).length := by
     space
   let spec : Turing.QueryMachine.PassMachineSpec (Option EvalStackSym × Bool) enc encS start S := {
@@ -1625,7 +1625,7 @@ private theorem exists_pdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS
   let : ∀ p, Finite (C.SP p) := C.finiteP
   let : Finite C.SF := C.finiteF
   let B (s : σ) (fl : List Bool) :=
-    passTapes C.V C.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl
+    passTapes C.V C.C (delimit (encPass encS (⟨s, 0, none⟩ : PassState σ))) fl
   exact ⟨{
     k := C.k, SI := C.SI, SP := fun t b => C.SP (t, b), SF := C.SF
     finiteI := inferInstance

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -10,6 +10,7 @@ module
 import CslibFrontier.GameTheory.FairDivision.Basic
 import CslibFrontier.GameTheory.FairDivision.Proportional
 import CslibFrontier.GameTheory.FairDivision.SelfridgeConway
+import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSFourAgents
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -18,6 +19,8 @@ import CslibFrontier.GameTheory.FairDivision.Indivisible.NashWelfare
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Algebra.Order.Ring.Int
+import CslibFrontier.GameTheory.FairDivision.EFX.PositiveCounterexample
+import CslibFrontier.GameTheory.FairDivision.EFXApproximation
 
 /-!
 # Fair division tests (cake-cutting and indivisible goods)
@@ -640,4 +643,100 @@ theorem degenMarket_two_stage_mnw :
   have hmnw := degenMarket.isEF1_and_isParetoOptimal_maxNashWelfareAllocation (by decide)
   exact ⟨by decide, by decide, by decide, by decide, by decide, hmnw.2.1, hmnw.2.2⟩
 
+/-! ### Four-agent maximin-share counterexamples -/
+
+-- This concrete allocation attains minimum utility 20, so the bound is sharp.
+example : let a : MMSImpossibility.Allocation :=
+    ![0, 0, 0, 1, 0, 1, 2, 2, 2, 3, 3]
+    (fun i => MMSImpossibility.value (MMSImpossibility.agentType i)
+      ((BundleAllocation.ofAssignment a).bundle i)) = ![22, 20, 20, 24] := by decide
+
+-- Source chores instance: the first source partition attains maximum cost 93.
+example : let a : MMSImpossibility.Allocation :=
+    ![0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3]
+    (fun i => MMSChores.cost (MMSImpossibility.agentType i)
+      ((BundleAllocation.ofAssignment a).bundle i)) =
+      ![90, 90, 93, 81] := by decide
+
 end CslibFrontierTests.FairDivisionIndivisible
+
+/-! ### Positive EFX counterexample witnesses -/
+
+section
+
+namespace CslibFrontierTests.FairDivision
+
+open Cslib.GameTheory.FairDivision.Indivisible
+open PositiveCounterexample
+
+/-- Figure 2's allocation `(x,y,cdp,abq)`. -/
+private def initial : BundleAllocation 4 8 :=
+  BundleAllocation.ofAssignment ![0, 1, 3, 3, 2, 2, 2, 3]
+
+/-- Figure 2's dominating allocation `(x,bcq,yp,ad)`. -/
+private def improvement : BundleAllocation 4 8 :=
+  BundleAllocation.ofAssignment ![0, 2, 3, 1, 1, 3, 2, 1]
+
+example : valuation.toMonotoneValuation.IsEFX initial := by decide
+
+example : (fun i : Fin 4 => valuation.bundleVal i (initial.bundle i)) = ![7, 7, 8, 6] := by
+  decide
+
+example : (fun i : Fin 4 => valuation.bundleVal i (improvement.bundle i)) = ![7, 8, 8, 6] := by
+  decide
+
+example : ¬ valuation.toMonotoneValuation.IsParetoOptimal initial := by
+  rintro ⟨_, h⟩
+  apply h
+  refine ⟨improvement, BundleAllocation.isComplete_ofAssignment _, ?_, ?_⟩
+  · decide
+  · decide
+
+end CslibFrontierTests.FairDivision
+
+end
+
+/-! ### Approximate-EFX counterexample witnesses -/
+
+section
+
+namespace CslibFrontierTests.FairDivision.Approximation
+
+open Cslib.GameTheory.FairDivision.Indivisible
+open ApproximateCounterexample
+
+/-- Complete allocation `(x,y,abcpq,de)` in the nine-good order. -/
+private def initial : BundleAllocation 4 9 :=
+  BundleAllocation.ofAssignment ![0, 1, 2, 2, 2, 3, 3, 2, 2]
+
+/-- The paper's trade `(x,bce,yp,adq)`. -/
+private def improvement : BundleAllocation 4 9 :=
+  BundleAllocation.ofAssignment ![0, 2, 3, 1, 1, 3, 1, 2, 3]
+
+/-- This nine-good allocation satisfies EFX at the smallest parameter. -/
+example : (valuation 6).toMonotoneValuation.IsApproximateEFX 1 initial := by
+  rw [MonotoneValuation.isApproximateEFX_one_iff]
+  decide
+
+example : (fun i : Fin 4 => (valuation 6).bundleVal i (initial.bundle i)) =
+    ![18, 18, 11, 12] := by decide
+
+example : (fun i : Fin 4 => (valuation 6).bundleVal i (improvement.bundle i)) =
+    ![18, 18, 16, 14] := by decide
+
+example : ¬ (valuation 6).toMonotoneValuation.IsParetoOptimal initial := by
+  rintro ⟨_, h⟩
+  apply h
+  refine ⟨improvement, BundleAllocation.isComplete_ofAssignment _, ?_, ?_⟩
+  · decide
+  · decide
+
+/-- Giving everything to one agent fails the factor-one removal test. -/
+example : ¬ (valuation 6).toMonotoneValuation.IsApproximateEFX 1
+    (BundleAllocation.ofAssignment (fun _ => 0)) := by
+  rw [MonotoneValuation.isApproximateEFX_one_iff]
+  decide
+
+end CslibFrontierTests.FairDivision.Approximation
+
+end

@@ -131,7 +131,7 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
 
 * `Cslib.Crypto.Encryption.CCA2AdversaryOf`, `Cslib.Crypto.Encryption.CCA2Adversary`,
   `Cslib.Crypto.Encryption.WordCCA2Adversary`: two-stage 1CCA adversaries with
-  `WordOracleComp Unit` decryption-oracle access in Phase 1 (`choose`) and Phase 2 (`guess`).
+  `FunctionOracleComp Unit` decryption-oracle access in Phase 1 (`choose`) and Phase 2 (`guess`).
 * `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT`,
   `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsQueryBounded`: uniform strict oracle PPT admissibility
   and per-stage decryption-query bounds.
@@ -213,10 +213,10 @@ Both stages have access to the single-channel decryption oracle (`Operation = Un
 structure CCA2AdversaryOf (Msg : Type) where
   /-- Phase 1: given the unary security parameter `n` and encoded public key `pk`, make decryption
   queries, choose two challenge messages `(m₀, m₁) : Msg × Msg`, and save a state word. -/
-  choose : ℕ → List Bool → WordOracleComp Unit ((Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → FunctionOracleComp Unit ((Msg × Msg) × List Bool)
   /-- Phase 2: given `n`, the saved state word, and the challenge ciphertext `ct`, make decryption
   queries (where querying `ct` is rejected) and output a guess bit. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict oracle PPT admissibility of both stages of a `CCA2AdversaryOf Msg` with respect
 to message encoding `encMsg`. -/

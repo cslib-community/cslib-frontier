@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# The affine consistency comparison on word oracles
+# The affine consistency comparison on function oracles
 
 Read the labeling values at the affine addresses in slot order, then read the comparison
 value at the supplied point. The constraint's variables are the labeling values followed
@@ -62,7 +62,7 @@ private def agrees (p : AffineWordComparison) (labels : List (List Bool))
 /-- Run the affine consistency comparison using the supplied labeling and comparison channels.
 The comparison reply is read to the table width, with any missing bits filled by zero. -/
 def check {Op : Type} (labelChannel comparisonChannel : Op) (p : AffineWordComparison) :
-    WordOracleComp Op Bool := do
+    FunctionOracleComp Op Bool := do
   let labels ← readAffineLabels labelChannel p.slots p.modulusTail p.point
   p.agrees labels <$> (List.take p.table.length <$>
     ProbOracleComp.query (comparisonChannel, p.point))

@@ -289,7 +289,8 @@ A long query sends its next block to the channel for its parent prefix. Only the
 @[expose]
 noncomputable def cascadeChildRoute (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ) (query : List Bool)
-    (state : CascadeChildRouterState) : WordOracleComp ℕ (List Bool × CascadeChildRouterState) :=
+    (state : CascadeChildRouterState) : FunctionOracleComp ℕ
+    (List Bool × CascadeChildRouterState) :=
   if valid query then
     let width := inLen n
     let cut := depth * width
@@ -314,7 +315,7 @@ by the order in which parent prefixes are first encountered. -/
 @[expose]
 noncomputable def cascadeChildRouter (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ)
-    (program : WordOracleComp Unit Bool) : WordOracleComp ℕ Bool :=
+    (program : FunctionOracleComp Unit Bool) : FunctionOracleComp ℕ Bool :=
   Prod.fst <$> (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (fun request state => cascadeChildRoute valid inLen family n depth request.2 state))
@@ -323,7 +324,7 @@ noncomputable def cascadeChildRouter (valid : List Bool → Bool) (inLen : ℕ �
 /-- Each original external query produces at most one child-oracle query. -/
 theorem isQueryBounded_cascadeChildRouter (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ)
-    {program : WordOracleComp Unit Bool} {budget : ℕ}
+    {program : FunctionOracleComp Unit Bool} {budget : ℕ}
     (h : program.IsQueryBounded budget) :
     (cascadeChildRouter valid inLen family n depth program).IsQueryBounded budget := by
   refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun q state => ?_) h _
@@ -392,7 +393,7 @@ The child's input is the next block padded to width if the caller allows a parti
 noncomputable def cascadeChildPrefixGame (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ)
     (distribution : PMF (BitString (inLen n) → BitString n))
-    (program : WordOracleComp Unit Bool) : PMF Bool :=
+    (program : FunctionOracleComp Unit Bool) : PMF Bool :=
   (ProbOracleComp.runWith (fun request =>
     cascadeChildPrefixOracle valid inLen family n depth distribution request.2)
       program ⟨[], fun _ => none⟩).map Prod.fst
@@ -494,7 +495,7 @@ natural number. -/
 theorem runWith_cascadeChildRouter_eq_prefixGame (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ)
     (distribution : PMF (BitString (inLen n) → BitString n))
-    (program : WordOracleComp Unit Bool) :
+    (program : FunctionOracleComp Unit Bool) :
     (ProbOracleComp.runWith (cascadeChildChannelOracle distribution)
       (cascadeChildRouter valid inLen family n depth program) []).map Prod.fst =
       cascadeChildPrefixGame valid inLen family n depth distribution program := by
@@ -801,7 +802,7 @@ private theorem finiteStep {count width n : ℕ}
 Drawing all of them up front preserves the output distribution, including adaptive calls,
 repeated channels, and requests that skip an unseen channel. -/
 theorem runWith_cascadeChildChannelOracle_eq_finite {α : Type} {count width n : ℕ}
-    (source : PMF (BitString width → BitString n)) {program : WordOracleComp ℕ α}
+    (source : PMF (BitString width → BitString n)) {program : FunctionOracleComp ℕ α}
     (hbudget : program.IsQueryBounded count) :
     (ProbOracleComp.runWith (cascadeChildChannelOracle source) program []).map Prod.fst =
       (PMF.pi (fun _ : Fin count => source)).bind fun table =>

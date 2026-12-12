@@ -25,10 +25,12 @@ polynomial-time certificates. The mathematical model is the existing Mathlib sub
 import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 
 open Cslib.Complexity Cslib.Complexity.Graph Turing.MultiTapeTM
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 ```
 
 ```lean -show
 open Cslib.Complexity Cslib.Complexity.Graph Turing.MultiTapeTM
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 ```
 
 # Search and interpret the result
@@ -59,7 +61,7 @@ The output has an associated subgraph in the original mathematical model. Its ed
 exactly the returned pairs in either orientation:
 
 ```lean
-example (G : Graph) : G.maximumMatchingSubgraph.IsMaximumMatching :=
+example (G : Graph) : IsMaximumMatching G.maximumMatchingSubgraph :=
   maximumMatchingSubgraph_isMaximumMatching G
 
 example (G : Graph) (M : G.induced.Subgraph) (hM : M.IsMatching) :

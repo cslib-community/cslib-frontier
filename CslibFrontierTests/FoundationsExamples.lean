@@ -223,7 +223,8 @@ private theorem blockMat_eq :
 -- Subadditivity bounds its rank by the number of rank-one summands.
 example : blockMat.rank ≤ 2 := by
   rw [blockMat_eq]
-  exact (rank_add_le _ _).trans (add_le_add (rank_vecMulVec_le _ _) (rank_vecMulVec_le _ _))
+  exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
+    (add_le_add (rank_vecMulVec_le _ _) (rank_vecMulVec_le _ _))
 
 -- The same bound from rank budgets for the linear maps of the summands.
 example : blockMat.rank ≤ 2 := by

@@ -284,11 +284,11 @@ def wordConsDecWitBit (rowLen : ℕ → ℕ) (decWit : ℕ → List Bool → Lis
 
 /-- Uniform word-level unextracted ROM credit-conservation adversary. -/
 abbrev WordROMConservationAdversary :=
-  ℕ → List Bool → WordOracleComp ROMWordOp (List Bool)
+  ℕ → List Bool → FunctionOracleComp ROMWordOp (List Bool)
 
 /-- Fix the commitment-key component `ck` of a word-level conservation adversary. -/
 def WordROMConservationAdversary.atKey (A : WordROMConservationAdversary) (ck : List Bool) :
-    ℕ → List Bool → WordOracleComp ROMWordOp (List Bool) :=
+    ℕ → List Bool → FunctionOracleComp ROMWordOp (List Bool) :=
   fun n pk => A n (encWordPair (pk, ck))
 
 end
@@ -600,7 +600,7 @@ private noncomputable def consSignBranchWord (d : ℕ) (sdLen comLen rowLen chal
       List Bool → List Bool → List Bool → Bool)
     (sigBound : ℕ → ℕ → ℕ)
     (param : ℕ × List Bool) (arg : List Bool) (roSt : WordVOLETraceState d) :
-    WordOracleComp Unit (List Bool × WordVOLETraceState d) := do
+    FunctionOracleComp Unit (List Bool × WordVOLETraceState d) := do
   let vRes ← ProbOracleComp.sample
     (consVerifyStep d sdLen comLen rowLen chalLen expand chalToIdx checkRel
       param.1 param.2 arg roSt)

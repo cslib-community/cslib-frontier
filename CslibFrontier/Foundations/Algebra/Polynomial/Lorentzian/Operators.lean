@@ -19,7 +19,8 @@ import Mathlib.Tactic.Positivity
 # Lorentzian-Preserving Linear and Algebraic Operators
 
 Proves that `IsLorentzian` is closed under nonnegative directional derivatives (`dirDeriv`),
-nonnegative linear variable substitutions (`MvPolynomial.linearSubst`), variable renamings
+nonnegative linear variable substitutions (`Cslib.ForMathlib.MvPolynomial.linearSubst`),
+variable renamings
 (`MvPolynomial.rename`), and polynomial products (`*`) (Brändén–Huh 2020, Theorem 2.10 and
 Corollary 2.32).
 
@@ -48,6 +49,7 @@ public section
 namespace Cslib.Lorentzian
 
 open Finset Matrix MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (linearSubst pderiv_linearSubst)
 open scoped BigOperators
 
 /-! ### Directional Derivatives -/
@@ -387,26 +389,26 @@ variable {σ τ : Type*}
 
 private lemma eval_linearSubst [Fintype τ] (A : Matrix σ τ ℝ)
     (P : MvPolynomial σ ℝ) (x : τ → ℝ) :
-    MvPolynomial.eval x (MvPolynomial.linearSubst A P) =
+    MvPolynomial.eval x (linearSubst A P) =
       MvPolynomial.eval (A.mulVec x) P := by
   induction P using MvPolynomial.induction_on with
   | C r =>
-    simp [MvPolynomial.linearSubst]
+    simp [linearSubst]
   | add P Q ihP ihQ => rw [map_add, map_add, map_add, ihP, ihQ]
   | mul_X P i ihP =>
     rw [map_mul, map_mul, map_mul, ihP, MvPolynomial.eval_X]
     congr 1
-    unfold MvPolynomial.linearSubst
+    unfold linearSubst
     rw [MvPolynomial.aeval_X, map_sum]
     simp only [map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, mulVec, dotProduct]
 
 /-- Linear variable substitutions preserve homogeneity of degree `d`. -/
 lemma isHomogeneous_linearSubst [Fintype τ] (A : Matrix σ τ ℝ)
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : P.IsHomogeneous d) :
-    (MvPolynomial.linearSubst A P).IsHomogeneous d := by
+    (linearSubst A P).IsHomogeneous d := by
   rw [P.as_sum, map_sum]
   refine MvPolynomial.IsHomogeneous.sum P.support _ _ fun α hα => ?_
-  rw [MvPolynomial.monomial_eq, map_mul, MvPolynomial.linearSubst, MvPolynomial.aeval_C,
+  rw [MvPolynomial.monomial_eq, map_mul, linearSubst, MvPolynomial.aeval_C,
     Algebra.algebraMap_eq_smul_one, ← MvPolynomial.C_eq_smul_one, map_finsuppProd]
   have hC : (MvPolynomial.C (P.coeff α) : MvPolynomial τ ℝ).IsHomogeneous 0 :=
     MvPolynomial.isHomogeneous_C τ (P.coeff α)
@@ -474,11 +476,11 @@ private lemma isNonnegCoeff_prod {ι : Type*} (s : Finset ι) {f : ι → MvPoly
 lemma isNonnegCoeff_linearSubst [Fintype τ]
     {A : Matrix σ τ ℝ} (hA : ∀ i j, 0 ≤ A i j)
     {P : MvPolynomial σ ℝ} (hP : ∀ α, 0 ≤ P.coeff α) :
-    ∀ α, 0 ≤ (MvPolynomial.linearSubst A P).coeff α := by
+    ∀ α, 0 ≤ (linearSubst A P).coeff α := by
   classical
   rw [P.as_sum, map_sum]
   refine isNonnegCoeff_sum P.support fun α _ => ?_
-  rw [MvPolynomial.monomial_eq, map_mul, MvPolynomial.linearSubst, MvPolynomial.aeval_C,
+  rw [MvPolynomial.monomial_eq, map_mul, linearSubst, MvPolynomial.aeval_C,
     Algebra.algebraMap_eq_smul_one, ← MvPolynomial.C_eq_smul_one, map_finsuppProd]
   refine isNonnegCoeff_mul (fun β => by
     rw [MvPolynomial.coeff_C]
@@ -498,7 +500,7 @@ lemma isNonnegCoeff_linearSubst [Fintype τ]
 private lemma linearSubst_isLorentzian_of_pos [Fintype σ] [Fintype τ]
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian d P)
     {A : Matrix σ τ ℝ} (hA : ∀ i j, 0 < A i j) :
-    IsLorentzian d (MvPolynomial.linearSubst A P) := by
+    IsLorentzian d (linearSubst A P) := by
   classical
   by_cases hτ : IsEmpty τ
   · cases d with
@@ -507,7 +509,7 @@ private lemma linearSubst_isLorentzian_of_pos [Fintype σ] [Fintype τ]
         isNonnegCoeff_linearSubst (fun i j => (hA i j).le) hP.coeff_nonneg,
         fun _ _ _ _ i _ => (hτ.false i).elim, fun _ h => by omega⟩
     | succ d =>
-      have h0 : MvPolynomial.linearSubst A P = 0 := by
+      have h0 : linearSubst A P = 0 := by
         ext α
         have hsum0 : ∑ j : τ, α j = 0 := Finset.sum_eq_zero fun j _ => (hτ.false j).elim
         rw [isHomogeneous_coeff_eq_zero (isHomogeneous_linearSubst A hP.isHomogeneous) (by omega)]
@@ -523,7 +525,7 @@ private lemma linearSubst_isLorentzian_of_pos [Fintype σ] [Fintype τ]
         ∃ Q : MvPolynomial σ ℝ,
           ((∑ j : τ, γ j) ≤ d → IsLorentzian (d - ∑ j : τ, γ j) Q) ∧
           (d < (∑ j : τ, γ j) → Q = 0) ∧
-          iterPDeriv γ (MvPolynomial.linearSubst A P) = MvPolynomial.linearSubst A Q := by
+          iterPDeriv γ (linearSubst A P) = linearSubst A Q := by
       refine finsupp_induction_single_one ?_ ?_
       · refine ⟨P, fun _ => by
           simpa only [Finsupp.coe_zero, Pi.zero_apply, Finset.sum_const_zero, Nat.sub_zero]
@@ -557,15 +559,15 @@ private lemma linearSubst_isLorentzian_of_pos [Fintype σ] [Fintype τ]
             unfold Q' dirDeriv
             exact Finset.sum_eq_zero fun i _ => by
               rw [pderiv_eq_zero_of_isHomogeneous_zero hQ0 i, mul_zero]
-        · rw [iterPDeriv_add_single, hQeq, MvPolynomial.pderiv_linearSubst]
+        · rw [iterPDeriv_add_single, hQeq, pderiv_linearSubst]
           unfold Q' dirDeriv
           rw [map_sum]
           refine Finset.sum_congr rfl fun i _ => ?_
           rw [map_mul]
-          change A i j • MvPolynomial.linearSubst A (MvPolynomial.pderiv i Q) =
-            MvPolynomial.linearSubst A (MvPolynomial.C (A i j)) *
-              MvPolynomial.linearSubst A (MvPolynomial.pderiv i Q)
-          rw [MvPolynomial.linearSubst, MvPolynomial.aeval_C, Algebra.algebraMap_eq_smul_one,
+          change A i j • linearSubst A (MvPolynomial.pderiv i Q) =
+            linearSubst A (MvPolynomial.C (A i j)) *
+              linearSubst A (MvPolynomial.pderiv i Q)
+          rw [linearSubst, MvPolynomial.aeval_C, Algebra.algebraMap_eq_smul_one,
             smul_mul_assoc, one_mul]
     obtain ⟨Q, hQlor, hQzero, hQeq⟩ := hstep β
     rw [hQeq]
@@ -591,13 +593,13 @@ lemma tendsto_coeff_linearSubst [Fintype τ]
     {Aseq : ℕ → Matrix σ τ ℝ} {A : Matrix σ τ ℝ}
     (hlim : ∀ i j, Filter.Tendsto (fun k => Aseq k i j) Filter.atTop (nhds (A i j)))
     (P : MvPolynomial σ ℝ) :
-    ∀ α : τ →₀ ℕ, Filter.Tendsto (fun k => (MvPolynomial.linearSubst (Aseq k) P).coeff α)
-      Filter.atTop (nhds ((MvPolynomial.linearSubst A P).coeff α)) := by
+    ∀ α : τ →₀ ℕ, Filter.Tendsto (fun k => (linearSubst (Aseq k) P).coeff α)
+      Filter.atTop (nhds ((linearSubst A P).coeff α)) := by
   classical
   induction P using MvPolynomial.induction_on with
   | C r =>
     intro α
-    simp only [MvPolynomial.linearSubst, MvPolynomial.aeval_C, Algebra.algebraMap_eq_smul_one]
+    simp only [linearSubst, MvPolynomial.aeval_C, Algebra.algebraMap_eq_smul_one]
     exact tendsto_const_nhds
   | add P Q ihP ihQ =>
     intro α
@@ -606,21 +608,21 @@ lemma tendsto_coeff_linearSubst [Fintype τ]
   | mul_X P i ihP =>
     intro α
     have hXi : ∀ B : Matrix σ τ ℝ,
-        MvPolynomial.linearSubst B (P * MvPolynomial.X i) =
-          MvPolynomial.linearSubst B P * ∑ j : τ, MvPolynomial.C (B i j) * MvPolynomial.X j := by
+        linearSubst B (P * MvPolynomial.X i) =
+          linearSubst B P * ∑ j : τ, MvPolynomial.C (B i j) * MvPolynomial.X j := by
       intro B
       rw [map_mul]
-      unfold MvPolynomial.linearSubst
+      unfold linearSubst
       rw [MvPolynomial.aeval_X]
     simp_rw [hXi, Finset.mul_sum, MvPolynomial.coeff_sum]
     refine tendsto_finsetSum Finset.univ fun j _ => ?_
     have hterm : ∀ B : Matrix σ τ ℝ,
-        (MvPolynomial.linearSubst B P * (MvPolynomial.C (B i j) * MvPolynomial.X j)).coeff α =
+        (linearSubst B P * (MvPolynomial.C (B i j) * MvPolynomial.X j)).coeff α =
           B i j * (if j ∈ α.support then
-            (MvPolynomial.linearSubst B P).coeff (α - Finsupp.single j 1) else 0) := by
+            (linearSubst B P).coeff (α - Finsupp.single j 1) else 0) := by
       intro B
-      rw [← mul_assoc, mul_comm (MvPolynomial.linearSubst B P), mul_assoc,
-        MvPolynomial.coeff_C_mul, mul_comm (MvPolynomial.linearSubst B P),
+      rw [← mul_assoc, mul_comm (linearSubst B P), mul_assoc,
+        MvPolynomial.coeff_C_mul, mul_comm (linearSubst B P),
         MvPolynomial.coeff_X_mul']
     simp_rw [hterm]
     by_cases hmem : j ∈ α.support
@@ -629,12 +631,13 @@ lemma tendsto_coeff_linearSubst [Fintype τ]
     · simp only [hmem, ↓reduceIte, mul_zero]
       exact tendsto_const_nhds
 
-/-- Nonnegative linear substitutions `MvPolynomial.linearSubst A` (`A ≥ 0`) preserve
+/-- Nonnegative linear substitutions `Cslib.ForMathlib.MvPolynomial.linearSubst A` (`A ≥ 0`)
+preserve
 `IsLorentzian` (Brändén–Huh 2020, Theorem 2.10). -/
 theorem IsLorentzian.linearSubst [Fintype σ] [Fintype τ]
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian d P)
     {A : Matrix σ τ ℝ} (hA : ∀ i j, 0 ≤ A i j) :
-    IsLorentzian d (MvPolynomial.linearSubst A P) := by
+    IsLorentzian d (linearSubst A P) := by
   let Aseq : ℕ → Matrix σ τ ℝ := fun k => Matrix.of fun i j => A i j + 1 / ((k : ℝ) + 1)
   have hAseq_pos : ∀ k i j, 0 < Aseq k i j := fun k i j => by
     simp only [Aseq, Matrix.of_apply]
@@ -679,16 +682,17 @@ theorem IsLorentzian.rename [Fintype σ] [Fintype τ]
   have hA : ∀ i j, 0 ≤ A i j := fun i j => by
     simp only [A, Matrix.of_apply]
     split_ifs <;> norm_num
-  have heq : ∀ R : MvPolynomial σ ℝ, MvPolynomial.rename f R = MvPolynomial.linearSubst A R := by
+  have heq : ∀ R : MvPolynomial σ ℝ,
+      MvPolynomial.rename f R = Cslib.ForMathlib.MvPolynomial.linearSubst A R := by
     intro R
     induction R using MvPolynomial.induction_on with
     | C r =>
-      simp [MvPolynomial.linearSubst]
+      simp [Cslib.ForMathlib.MvPolynomial.linearSubst]
     | add R₁ R₂ ih₁ ih₂ => rw [map_add, map_add, ih₁, ih₂]
     | mul_X R i ih =>
       rw [map_mul, map_mul, ih, MvPolynomial.rename_X]
       congr 1
-      unfold MvPolynomial.linearSubst
+      unfold Cslib.ForMathlib.MvPolynomial.linearSubst
       rw [MvPolynomial.aeval_X]
       have hterm : ∀ j : τ, MvPolynomial.C (A i j) * MvPolynomial.X j =
           if f i = j then MvPolynomial.X j else 0 := fun j => by
