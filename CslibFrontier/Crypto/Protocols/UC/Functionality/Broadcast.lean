@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 
 /-!
 # Ideal `n`-party single-sender broadcast functionality `fbc`
@@ -230,12 +230,13 @@ abbrev BroadcastProg (n : ℕ) (M α : Type) : Type :=
 /-- Reflexive, transitive per-activation invariant of `fbc`: `senderCorrupt` is constant,
 `submitted` and `outcome` are write-once, and with an honest sender any latched outcome equals
 `some m` for the recorded `submitted = some m`. -/
-private abbrev BroadcastStepRel {n : ℕ} {M : Type} :
+abbrev BroadcastStepRel {n : ℕ} {M : Type} :
     BroadcastState n M → BroadcastState n M → Prop :=
   SubmitLatchRel (fun s => s.senderCorrupt = false)
     BroadcastState.submitted BroadcastState.outcome
 
-private theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
+/-- Every party input to `fbc` preserves `BroadcastStepRel`. -/
+theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
     (x : BroadcastInput M) (s : BroadcastState n M) :
     BroadcastStepRel s (s.onInput sender i x).2 := by
   cases x with
@@ -248,7 +249,8 @@ private theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
     dsimp only [BroadcastState.onInput]
     split_ifs <;> exact SubmitLatchRel.refl _ _ _ _
 
-private theorem broadcastStepRel_onBackdoor {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
+/-- Every backdoor query to `fbc` preserves `BroadcastStepRel`. -/
+theorem broadcastStepRel_onBackdoor {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
     (s : BroadcastState n M) : BroadcastStepRel s (s.onBackdoor q).2 := by
   cases q with
   | poll => exact SubmitLatchRel.refl _ _ _ _
@@ -352,16 +354,11 @@ theorem fbc_validity {n : ℕ} {M α : Type} (sender : Fin n) (κ : ℕ) (C : Fi
     (by rw [hstate, decide_eq_false hs]) (by rw [hstate]) hv
   rw [Option.some.inj ((hrel.submitted_mono m (by rw [hstate])).symm.trans hsub')]
 
-/-- Party inputs to `fbc` preserve `senderCorrupt`, `outcome`, and any already-recorded
-`submitted` value. -/
-theorem BroadcastState.onInput_preserves {n : ℕ} {M : Type} (sender i : Fin n)
+/-- Party inputs to `fbc` leave `BroadcastState.outcome` unchanged. -/
+theorem BroadcastState.onInput_outcome_eq {n : ℕ} {M : Type} (sender i : Fin n)
     (x : BroadcastInput M) (s : BroadcastState n M) :
-    let s' := (s.onInput sender i x).2
-    s'.senderCorrupt = s.senderCorrupt ∧ s'.outcome = s.outcome ∧
-      (∀ m, s.submitted = some m → s'.submitted = some m) := by
-  cases x with
-  | broadcast m => simp only [BroadcastState.onInput]; split_ifs <;> simp_all
-  | poll => simp only [BroadcastState.onInput]; split_ifs <;> simp
+    (s.onInput sender i x).2.outcome = s.outcome := by
+  cases x <;> simp only [BroadcastState.onInput] <;> split_ifs <;> rfl
 
 /-- Party inputs from any party `i ≠ sender` leave `BroadcastState.submitted` unchanged. -/
 theorem BroadcastState.onInput_submitted_of_ne {n : ℕ} {M : Type} {sender i : Fin n}
@@ -371,23 +368,16 @@ theorem BroadcastState.onInput_submitted_of_ne {n : ℕ} {M : Type} {sender i : 
   | broadcast _ => simp [BroadcastState.onInput, hne]
   | poll => simp only [BroadcastState.onInput]; split_ifs <;> rfl
 
-/-- Backdoor queries to `fbc` preserve `senderCorrupt`, `submitted`, any already-latched `outcome`,
-and the honest-sender invariant that `outcome` is either `none` or `some (some m)` for
-`submitted = some m`. -/
-theorem BroadcastState.onBackdoor_preserves {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
-    (s : BroadcastState n M) :
-    let s' := (s.onBackdoor q).2
-    s'.senderCorrupt = s.senderCorrupt ∧ s'.submitted = s.submitted ∧
-      (∀ v, s.outcome = some v → s'.outcome = some v) ∧
-      ((!s.senderCorrupt → s.outcome = none ∨
-          ∃ m, s.submitted = some m ∧ s.outcome = some (some m)) →
-        !s'.senderCorrupt → s'.outcome = none ∨
-          ∃ m, s'.submitted = some m ∧ s'.outcome = some (some m)) := by
+/-- Backdoor queries to `fbc` leave `BroadcastState.submitted` unchanged. -/
+theorem BroadcastState.onBackdoor_submitted_eq {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
+    (s : BroadcastState n M) : (s.onBackdoor q).2.submitted = s.submitted := by
   cases q with
-  | poll => exact ⟨rfl, rfl, fun _ h => h, id⟩
   | finalize =>
-    cases hm : s.submitted <;> (dsimp [BroadcastState.onBackdoor]; split_ifs) <;> simp_all
-  | corruptBroadcast _ => dsimp [BroadcastState.onBackdoor]; split_ifs <;> simp_all
-  | deliver _ => dsimp [BroadcastState.onBackdoor]; split_ifs <;> simp_all
+    cases hsub : s.submitted with
+    | none => simp [BroadcastState.onBackdoor, hsub]
+    | some _ => simp only [BroadcastState.onBackdoor, hsub]; split_ifs <;> simp [hsub]
+  | poll => rfl
+  | corruptBroadcast _ | deliver _ =>
+    dsimp [BroadcastState.onBackdoor]; split_ifs <;> rfl
 
 end Cslib.Crypto.Protocols.UC

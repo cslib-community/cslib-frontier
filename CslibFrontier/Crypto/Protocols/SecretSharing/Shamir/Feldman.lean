@@ -53,8 +53,9 @@ generation are out of scope here (tracked in #5684).
   group-commitment vector `C : Fin (t + 1) → G` at `x : F`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commitPoly`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commit`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commitVecOfC0`: coefficient-wise
-  commitments and Lagrange-interpolated commitments from `C₀` and `t` shares.
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.interpCoeffCommit`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.interpCoeffCommitOfShares`: coefficient-wise
+  commitments and Lagrange-interpolated commitments from `pk₀` and node commitments or `t` shares.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.verifyShare`: Feldman share verification
   predicate `s • g = evalCommit C (params.point i)`.
 
@@ -62,7 +63,9 @@ generation are out of scope here (tracked in #5684).
 
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.verifyShare_commit`: honest completeness.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.evalCommit_eq_sum_eval_basis_smul`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.commitVecOfC0_eq_commit`:
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.interpCoeffCommit_eq_coeff_smul`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.interpCoeffCommitOfShares_eq_commit`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.interpCoeffCommitOfShares_interpCoeffs`:
   Lagrange interpolation of `evalCommit C x` and commitment vectors in `G`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman.reconstruct_smul_eq_commit_zero_of_verified`:
   any authorized verified coalition reconstructs `a` with `a • g = C 0`.
@@ -293,43 +296,81 @@ theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
           (Lagrange.basis J₀ params.point j).coeff m.val • evalCommit C (params.point j) := by
         refine sum_congr rfl fun j _ => by simp only [evalCommit, smul_sum]
 
-/-- Interpolated Feldman commitment vector determined by constant-term commitment `C₀ : G`
-together with `t` party shares `σT : T → F` on `T` (`T.card = params.threshold`). -/
-@[expose] noncomputable def commitVecOfC0 [DecidableEq Party]
-    (params : Params F Party) (g : G) (T : Finset Party) (C₀ : G) (σT : T → F)
-    (m : Fin (params.threshold + 1)) : G :=
-  (Lagrange.basis (Finset.insertNone T) params.pointOrZero none).coeff m.val • C₀ +
-    ∑ j : T,
-      ((Lagrange.basis (Finset.insertNone T) params.pointOrZero (some j.val)).coeff m.val *
-        σT j) • g
+/-- **Lagrange-in-the-exponent monomial commitment interpolator**: given `pk0 = f(0) • g` and
+`vkL l = f(point l) • g` on a node set `L` with `params.threshold ≤ L.card`, computes the `k`-th
+monomial coefficient commitment `f.coeff k • g` using only public group operations and no discrete
+logarithms. -/
+@[expose] noncomputable def interpCoeffCommit [DecidableEq Party] (params : Params F Party)
+    (L : Finset Party) (pk0 : G) (vkL : Party → G) (k : Fin (params.threshold + 1)) : G :=
+  (Lagrange.basis (insertNone L) params.pointOrZero none).coeff k.val • pk0 +
+    ∑ l ∈ L, (Lagrange.basis (insertNone L) params.pointOrZero (some l)).coeff k.val • vkL l
 
-/-- When `C₀ = s • g` and `T.card = params.threshold`, `commitVecOfC0` equals the Feldman
-commitment `commit params g (interpCoeffs params T hT.le s σT) s`. -/
-theorem commitVecOfC0_eq_commit [DecidableEq Party]
-    (params : Params F Party) (g : G) (T : Finset Party) (hT : T.card = params.threshold)
-    (s : F) (σT : T → F) :
-    commitVecOfC0 params g T (s • g) σT =
-      commit params g (interpCoeffs params T hT.le s σT) s := by
-  let r := interpCoeffs params T hT.le s σT
-  let f := Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r)
-  have hdeg : f.degree < ↑(Finset.insertNone T).card := by
-    rw [Finset.card_insertNone, hT]
-    exact Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ s params.threshold r
-  have hf := Lagrange.eq_interpolate
-    (params.pointOrZero_injective.injOn (s := ↑(Finset.insertNone T))) hdeg
-  ext m
-  rw [commit_eq_commitPoly, commitPoly]
-  have hm := congrArg (fun p : _root_.Polynomial F => p.coeff m.val) hf
-  rw [Lagrange.interpolate_apply, _root_.Polynomial.finsetSum_coeff, Finset.sum_insertNone] at hm
-  simp only [_root_.Polynomial.coeff_C_mul, f, Params.pointOrZero_none,
-    Params.pointOrZero_some] at hm
-  rw [← _root_.Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_zero_sharingPolynomial] at hm
-  rw [hm, add_smul, sum_smul, commitVecOfC0, mul_comm s _, mul_smul]
-  refine congrArg (_ + ·) (Finset.sum_bij (fun (j : T) _ => j.val)
-    (fun j _ => j.property) (fun _ _ _ _ h => Subtype.ext h)
-    (fun i hi => ⟨⟨i, hi⟩, Finset.mem_univ _, rfl⟩) (fun j _ => ?_))
-  rw [show _root_.Polynomial.eval (params.point j.val) f = σT j from
-    share_interpCoeffs params T hT.le s σT j, mul_comm (σT j)]
+/-- Exactness of `interpCoeffCommit`: whenever `params.threshold ≤ L.card`, interpolating from
+`secret • g` and `fun i => share params r secret i • g` reproduces
+`commit params g r secret k`. -/
+theorem interpCoeffCommit_eq_coeff_smul [DecidableEq Party] (params : Params F Party)
+    {L : Finset Party} (hL : params.threshold ≤ L.card) (g : G) (secret : F)
+    (r : Randomness params) (k : Fin (params.threshold + 1)) :
+    interpCoeffCommit params L (secret • g) (fun i => share params r secret i • g) k =
+      commit params g r secret k := by
+  let p := Polynomial.sharingPolynomial secret (Polynomial.tailPolynomial params.threshold r)
+  have hdeg : p.degree < #(insertNone L) := by
+    refine (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ secret
+      params.threshold r).trans_le ?_
+    rw [card_insertNone]
+    exact_mod_cast Nat.succ_le_succ hL
+  have hpoly : p = Lagrange.interpolate (insertNone L) params.pointOrZero
+      (fun o => p.eval (params.pointOrZero o)) :=
+    Lagrange.eq_interpolate (params.pointOrZero_injective.injOn (s := ↑(insertNone L))) hdeg
+  have hcoeff : p.coeff k.val =
+      (Lagrange.basis (insertNone L) params.pointOrZero none).coeff k.val * secret +
+        ∑ l ∈ L, (Lagrange.basis (insertNone L) params.pointOrZero (some l)).coeff k.val *
+          share params r secret l := by
+    conv_lhs => rw [hpoly, Lagrange.interpolate_apply, _root_.Polynomial.finsetSum_coeff]
+    rw [sum_insertNone]
+    simp only [_root_.Polynomial.coeff_C_mul, Params.pointOrZero_none, Params.pointOrZero_some,
+      mul_comm]
+    have hzero : p.eval 0 = secret := by simp [p, Polynomial.sharingPolynomial_eval]
+    rw [hzero]
+    rfl
+  rw [commit_eq_commitPoly, commitPoly, hcoeff, add_smul, sum_smul, interpCoeffCommit]
+  congr 1
+  · rw [mul_smul]
+  · exact sum_congr rfl fun l _ => by rw [mul_smul]
+
+/-- Share-form wrapper around `interpCoeffCommit`: interpolates the Feldman commitment vector from
+constant-term commitment `pk0` and shares `shares : L → F` on `L`. -/
+@[expose] noncomputable def interpCoeffCommitOfShares [DecidableEq Party]
+    (params : Params F Party) (g : G) (L : Finset Party) (pk0 : G) (shares : L → F)
+    (k : Fin (params.threshold + 1)) : G :=
+  interpCoeffCommit params L pk0 (fun i => if hi : i ∈ L then shares ⟨i, hi⟩ • g else 0) k
+
+/-- Exactness of `interpCoeffCommitOfShares` on honest Shamir shares `share params r secret`. -/
+theorem interpCoeffCommitOfShares_eq_commit [DecidableEq Party] (params : Params F Party)
+    (g : G) {L : Finset Party} (hL : params.threshold ≤ L.card) (secret : F)
+    (r : Randomness params) :
+    interpCoeffCommitOfShares params g L (secret • g) (fun i => share params r secret i.val) =
+      commit params g r secret := by
+  funext k
+  have hcongr :
+      interpCoeffCommitOfShares params g L (secret • g)
+          (fun i => share params r secret i.val) k =
+        interpCoeffCommit params L (secret • g) (fun i => share params r secret i • g) k := by
+    unfold interpCoeffCommitOfShares interpCoeffCommit
+    exact congrArg (_ + ·) (Finset.sum_congr rfl fun l hl => by simp [hl])
+  exact hcongr.trans (interpCoeffCommit_eq_coeff_smul params hL g secret r k)
+
+/-- Exactness of `interpCoeffCommitOfShares` against `interpCoeffs params L hL.le secret σL`. -/
+theorem interpCoeffCommitOfShares_interpCoeffs [DecidableEq Party]
+    (params : Params F Party) (g : G) {L : Finset Party} (hL : L.card = params.threshold)
+    (secret : F) (σL : L → F) :
+    interpCoeffCommitOfShares params g L (secret • g) σL =
+      commit params g (interpCoeffs params L hL.le secret σL) secret := by
+  have hσ : (fun i : L => share params (interpCoeffs params L hL.le secret σL) secret i.val) =
+      σL := funext (share_interpCoeffs params L hL.le secret σL)
+  simpa only [hσ] using
+    interpCoeffCommitOfShares_eq_commit params g hL.ge secret
+      (interpCoeffs params L hL.le secret σL)
 
 end AddCommMonoid
 

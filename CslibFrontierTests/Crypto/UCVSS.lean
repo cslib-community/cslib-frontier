@@ -754,49 +754,41 @@ private theorem closeEval_runFrom_runSub (κ : ℕ) (C : Finset (Fin 3)) (qs : L
     rw [runSub, bind_assoc, Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _ h1]
     exact ih _
 
-private theorem closeEval_runFrom_check (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
-    (st : (vssP κ C).State) {α : Type}
-    (k : RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold) → E2EProg α) :
-    Machine.closeEval ((vssP κ C).runFrom
-        (ProbOracleComp.query (.inr (.inr (.inl (.stepPartyCheck i)))) >>= k) st) =
-      Machine.closeEval ((vssP κ C).runFrom (k (.inr (.inl .ack)))
-        (onHybP (stepPartyCheckPure 0 params23 g23 codec23 i) st)) :=
-  Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _
-    ((closeEval_real_stepPartyCheck 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [hi]; rfl))
+private inductive E2EHonestStep
+  | check
+  | finishDeal
+  | openStep
+  | finishOpen
 
-private theorem closeEval_runFrom_finishDeal (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3}
-    (hi : i ∉ C) (st : (vssP κ C).State) {α : Type}
-    (k : RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold) → E2EProg α) :
-    Machine.closeEval ((vssP κ C).runFrom
-        (ProbOracleComp.query (.inr (.inr (.inl (.stepFinishDeal i)))) >>= k) st) =
-      Machine.closeEval ((vssP κ C).runFrom (k (.inr (.inl .ack)))
-        (onHybP (stepFinishDealPure 0 params23 g23 codec23 i) st)) :=
-  Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _
-    ((closeEval_real_stepFinishDeal 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [hi]; rfl))
+private abbrev E2EHonestStep.toQ (i : Fin 3) (s : E2EHonestStep) : VSSHybridNetQ 3 :=
+  E2EHonestStep.casesOn s (.stepPartyCheck i) (.stepFinishDeal i) (.stepOpen i)
+    (.stepFinishOpen i)
 
-private theorem closeEval_runFrom_open (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
-    (st : (vssP κ C).State) {α : Type}
-    (k : RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold) → E2EProg α) :
-    Machine.closeEval ((vssP κ C).runFrom
-        (ProbOracleComp.query (.inr (.inr (.inl (.stepOpen i)))) >>= k) st) =
-      Machine.closeEval ((vssP κ C).runFrom (k (.inr (.inl .ack)))
-        (onHybP (stepOpenPure 0 params23 codec23 i) st)) :=
-  Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _
-    ((closeEval_real_stepOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [hi]; rfl))
+private noncomputable def E2EHonestStep.toPure (i : Fin 3) : E2EHonestStep →
+    VSSHybridState 3 Q23 G23 params23 → VSSNetState 3 Q23 G23 params23.threshold →
+    VSSHybridState 3 Q23 G23 params23 × VSSNetState 3 Q23 G23 params23.threshold
+  | .check => stepPartyCheckPure 0 params23 g23 codec23 i
+  | .finishDeal => stepFinishDealPure 0 params23 g23 codec23 i
+  | .openStep => stepOpenPure 0 params23 codec23 i
+  | .finishOpen => stepFinishOpenPure params23 g23 i
 
-private theorem closeEval_runFrom_finishOpen (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3}
-    (hi : i ∉ C) (st : (vssP κ C).State) {α : Type}
+private theorem closeEval_runFrom_step (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
+    (step : E2EHonestStep) (st : (vssP κ C).State) {α : Type}
     (k : RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold) → E2EProg α) :
     Machine.closeEval ((vssP κ C).runFrom
-        (ProbOracleComp.query (.inr (.inr (.inl (.stepFinishOpen i)))) >>= k) st) =
+        (ProbOracleComp.query (.inr (.inr (.inl (step.toQ i)))) >>= k) st) =
       Machine.closeEval ((vssP κ C).runFrom (k (.inr (.inl .ack)))
-        (onHybP (stepFinishOpenPure params23 g23 i) st)) :=
-  Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _
-    ((closeEval_real_stepFinishOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [hi]; rfl))
+        (onHybP (step.toPure i) st)) := by
+  refine Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _ ?_
+  cases step
+  · exact (closeEval_real_stepPartyCheck 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp [E2EHonestStep.toPure, hi]; rfl)
+  · exact (closeEval_real_stepFinishDeal 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp [E2EHonestStep.toPure, hi]; rfl)
+  · exact (closeEval_real_stepOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp [E2EHonestStep.toPure, hi]; rfl)
+  · exact (closeEval_real_stepFinishOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
+      (by simp [E2EHonestStep.toPure, hi]; rfl)
 
 private theorem closeEval_runFrom_openReq (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
     (st : (vssP κ C).State) {α : Type} (k : Option (VSSOutput Q23) → E2EProg α) :
@@ -936,33 +928,34 @@ example (κ : ℕ) :
       (stH, List.foldl (fun s q => (s.stepRouted 0 codec23 {2} q).2) stN
         [.inr (.shareB 0 .arm), .inr (.shareB 1 .arm)])) st₁
     have hdeal : Machine.closeEval ((P.handle (.inl (0, .deal 5))).run s₀) = PMF.pure (none, st₁) :=
-      (closeEval_real_party 0 params23 g23 codec23 κ {2} 0 (.deal 5) s₀.1 s₀.2).trans (by
+      (closeEval_real_party 0 params23 g23 codec23 κ {2} 0 (.deal 5) s₀.1 s₀.2).trans <| by
         simp [st₁, s₀]
-        rfl)
+        rfl
     rw [Machine.closeEval_runFrom_query_pure P _ s₀ _ _ _ hdeal, closeEval_runFrom_runSub,
       Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
     have hstep : Machine.closeEval ((P.handle (.inr (.inr (.inl .stepDealer)))).run st₂) =
         (ProbComp.uniform (Shamir.Randomness params23)).eval.map fun r =>
           (.inr (.inl .ack), onHybP (stepDealerWithRand 0 params23 g23 codec23 r 5) st₂) :=
-      (closeEval_real_stepDealer 0 params23 g23 codec23 κ {2} st₂.1 st₂.2).trans (by
+      (closeEval_real_stepDealer 0 params23 g23 codec23 κ {2} st₂.1 st₂.2).trans <| by
         simp [st₂, st₁, onHybP]
-        rfl)
+        rfl
     rw [hstep, PMF.bind_map, ProbComp.eval_uniform, PMF.map_bind]
     simp only [Function.comp_def]
     refine (congrArg (PMF.bind _) (funext fun r => ?_)).trans (PMF.bind_const _ _)
     have h01 : (0 : Fin 3) ∉ ({2} : Finset _) ∧ (1 : Fin 3) ∉ ({2} : Finset _) := by decide
-    rw [closeEval_runFrom_runSub, closeEval_runFrom_check κ {2} h01.1,
-      closeEval_runFrom_check κ {2} h01.2, closeEval_runFrom_runSub,
-      closeEval_runFrom_finishDeal κ {2} h01.1, closeEval_runFrom_finishDeal κ {2} h01.2,
-      closeEval_runFrom_poll κ {2} h01.2, closeEval_runFrom_openReq κ {2} h01.1,
-      closeEval_runFrom_openReq κ {2} h01.2, closeEval_runFrom_open κ {2} h01.1,
-      closeEval_runFrom_open κ {2} h01.2, closeEval_runFrom_runSub,
-      closeEval_runFrom_finishOpen κ {2} h01.2, closeEval_runFrom_poll κ {2} h01.2,
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    rw [closeEval_runFrom_runSub, closeEval_runFrom_step κ {2} h01.1 .check,
+      closeEval_runFrom_step κ {2} h01.2 .check, closeEval_runFrom_runSub,
+      closeEval_runFrom_step κ {2} h01.1 .finishDeal,
+      closeEval_runFrom_step κ {2} h01.2 .finishDeal, closeEval_runFrom_poll κ {2} h01.2,
+      closeEval_runFrom_openReq κ {2} h01.1, closeEval_runFrom_openReq κ {2} h01.2,
+      closeEval_runFrom_step κ {2} h01.1 .openStep, closeEval_runFrom_step κ {2} h01.2 .openStep,
+      closeEval_runFrom_runSub, closeEval_runFrom_step κ {2} h01.2 .finishOpen,
+      closeEval_runFrom_poll κ {2} h01.2, Machine.runFrom_pure, Machine.closeEval_pure,
+      PMF.pure_map]
     congr 1
-    simp only [st₂, st₁, s₀, onHybP, stepDealerWithRand, sendSharesNet, List.foldl,
-      show (List.finRange 3) = [0, 1, 2] from rfl, VSSNetState.stepRouted, routedPure_inl,
-      routedPure_inr, VSSNetState.init, VSSNetState.onInput, VSSNetState.onBackdoor,
+    simp only [st₂, st₁, s₀, onHybP, E2EHonestStep.toPure, stepDealerWithRand, sendSharesNet,
+      List.foldl, show (List.finRange 3) = [0, 1, 2] from rfl, VSSNetState.stepRouted,
+      routedPure_inl, routedPure_inr, VSSNetState.init, VSSNetState.onInput, VSSNetState.onBackdoor,
       BroadcastState.onInput, BroadcastState.onBackdoor, SmtState.input, SmtState.backdoor,
       stepPartyCheckPure, Shamir.Feldman.verifyShare_commit, stepFinishDealPure, stepOpenPure,
       stepFinishOpenPure, VSSHybridState.partyView, pollComplainMap, hasComplaint, shareDom,
@@ -979,8 +972,8 @@ example (κ : ℕ) :
       ucGame (fvssCommitted 3 0 Q23 G23 g23).toProtocol
         (vssSim 3 0 Q23 G23 params23 g23 codec23) test κ := by
     simp only [ucDummyGame, ucGame, exec_dummyAdversary]
-    exact eval_exec_vssProtocol_eq_ideal 0 params23 (schnorrGroups.generator_ne_zero d23)
-      codec23 κ {2} (fun _ => by decide) (fun h => by simp at h) (test.env κ test.aux)
+    exact eval_exec_vssProtocol_eq_ideal 0 params23 (schnorrGroups.generator_ne_zero d23) codec23
+      κ {2} (fun _ => by decide) (fun h => by simp at h) (test.env κ test.aux)
   simp [Game.succProbability, heval, ← hid]
 
 /-- End-to-end corrupt-dealer (`C = {0}`) completeness and `0`-error simulation witness: both
@@ -1003,22 +996,22 @@ example (κ : ℕ) :
     rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval P _, hinit, PMF.pure_bind]
     dsimp only [corruptE2EProg, qParty, qHyb]
     rw [closeEval_runFrom_runSub,
-      closeEval_runFrom_check κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
-      closeEval_runFrom_check κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .check,
+      closeEval_runFrom_step κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))) .check,
       closeEval_runFrom_runSub,
-      closeEval_runFrom_finishDeal κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
-      closeEval_runFrom_finishDeal κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .finishDeal,
+      closeEval_runFrom_step κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))) .finishDeal,
       closeEval_runFrom_poll κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
       closeEval_runFrom_openReq κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
       closeEval_runFrom_openReq κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))),
-      closeEval_runFrom_open κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
-      closeEval_runFrom_open κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .openStep,
+      closeEval_runFrom_step κ {0} (by decide : (2 : Fin 3) ∉ ({0} : Finset (Fin 3))) .openStep,
       closeEval_runFrom_runSub,
-      closeEval_runFrom_finishOpen κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
+      closeEval_runFrom_step κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))) .finishOpen,
       closeEval_runFrom_poll κ {0} (by decide : (1 : Fin 3) ∉ ({0} : Finset (Fin 3))),
       Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     congr 1
-    dsimp only [s₀, onHybP]
+    dsimp only [s₀, onHybP, E2EHonestStep.toPure]
     simp only [show (List.finRange 3) = [0, 1, 2] from rfl, List.foldl, VSSNetState.stepRouted,
       routedPure_inl, routedPure_inr, VSSNetState.init, VSSNetState.onInput,
       VSSNetState.onBackdoor, BroadcastState.onInput, BroadcastState.onBackdoor, SmtState.input,

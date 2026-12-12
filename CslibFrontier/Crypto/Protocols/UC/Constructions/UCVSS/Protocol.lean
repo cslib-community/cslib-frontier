@@ -1498,40 +1498,38 @@ theorem flushSharesNet_fields {n : ℕ} (dealer : Fin n) {F G : Type} {t : ℕ}
     obtain ⟨h1c, h1co, h1r, h1o, h1m⟩ := h1
     exact ⟨hc.trans h1c, hco.trans h1co, hr.trans h1r, ho.trans h1o, fun j => (hm j).trans (h1m j)⟩
 
-/-- `VSSNetState.onInput` preserves `senderCorrupt`, `outcome`, and write-once `submitted` on
-`commitBcast`, `complainBcast`, and `resolveBcast`. -/
-theorem vssNet_onInput_broadcast_preserves {n : ℕ} {F G : Type} {t : ℕ}
+/-- `VSSNetState.onInput` preserves `BroadcastStepRel` on `commitBcast`, `complainBcast`, and
+`resolveBcast`. -/
+theorem vssNet_onInput_broadcastStepRel {n : ℕ} {F G : Type} {t : ℕ}
     (dealer : Fin n) (codec : ShareCodec F) (i : Fin n) (x : VSSSubIn n F G t)
     (s : VSSNetState n F G t) :
     let s' := (s.onInput dealer codec i x).2
-    s'.commitBcast.senderCorrupt = s.commitBcast.senderCorrupt ∧
-      s'.commitBcast.outcome = s.commitBcast.outcome ∧
-      (∀ m, s.commitBcast.submitted = some m → s'.commitBcast.submitted = some m) ∧
-      (∀ j, (s'.complainBcast j).senderCorrupt = (s.complainBcast j).senderCorrupt ∧
-        (s'.complainBcast j).outcome = (s.complainBcast j).outcome ∧
-        (∀ b, (s.complainBcast j).submitted = some b → (s'.complainBcast j).submitted = some b)) ∧
-      s'.resolveBcast.senderCorrupt = s.resolveBcast.senderCorrupt ∧
-      s'.resolveBcast.outcome = s.resolveBcast.outcome ∧
-      (∀ m, s.resolveBcast.submitted = some m → s'.resolveBcast.submitted = some m) := by
+    BroadcastStepRel s.commitBcast s'.commitBcast ∧
+      (∀ j, BroadcastStepRel (s.complainBcast j) (s'.complainBcast j)) ∧
+      BroadcastStepRel s.resolveBcast s'.resolveBcast := by
   cases x with
   | sendCommit C_vec =>
-    have h := BroadcastState.onInput_preserves dealer i (.broadcast C_vec) s.commitBcast
-    exact ⟨h.1, h.2.1, h.2.2, fun j => ⟨rfl, rfl, fun _ hj => hj⟩, rfl, rfl, fun _ hr => hr⟩
+    dsimp only [VSSNetState.onInput]
+    exact ⟨broadcastStepRel_onInput dealer i (.broadcast C_vec) s.commitBcast,
+      fun _ => SubmitLatchRel.refl _ _ _ _, SubmitLatchRel.refl _ _ _ _⟩
   | sendComplain b =>
-    have h := BroadcastState.onInput_preserves i i (.broadcast b) (s.complainBcast i)
-    refine ⟨rfl, rfl, fun _ hc => hc, fun j => ?_, rfl, rfl, fun _ hr => hr⟩
+    dsimp only [VSSNetState.onInput]
+    refine ⟨SubmitLatchRel.refl _ _ _ _, fun j => ?_, SubmitLatchRel.refl _ _ _ _⟩
     rcases eq_or_ne j i with rfl | hji
-    · simpa [VSSNetState.onInput] using h
-    · simp [VSSNetState.onInput, Function.update_of_ne hji]
+    · simpa using broadcastStepRel_onInput j j (.broadcast b) (s.complainBcast j)
+    · simp [Function.update_of_ne hji, SubmitLatchRel.refl]
   | sendResolve m =>
-    have h := BroadcastState.onInput_preserves dealer i (.broadcast m) s.resolveBcast
-    exact ⟨rfl, rfl, fun _ hc => hc, fun j => ⟨rfl, rfl, fun _ hj => hj⟩, h.1, h.2.1, h.2.2⟩
+    dsimp only [VSSNetState.onInput]
+    exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,
+      broadcastStepRel_onInput dealer i (.broadcast m) s.resolveBcast⟩
   | sendOpen _ | pollCommit | pollComplain _ | pollResolve | pollOpen _ | recvShare =>
-    exact ⟨rfl, rfl, fun _ hc => hc, fun j => ⟨rfl, rfl, fun _ hj => hj⟩, rfl, rfl, fun _ hr => hr⟩
+    dsimp only [VSSNetState.onInput]
+    exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,
+      SubmitLatchRel.refl _ _ _ _⟩
   | sendShare _ _ | flushShare _ =>
     dsimp [VSSNetState.onInput]
-    split_ifs <;> exact ⟨rfl, rfl, fun _ hc => hc, fun j => ⟨rfl, rfl, fun _ hj => hj⟩,
-      rfl, rfl, fun _ hr => hr⟩
+    split_ifs <;> exact ⟨SubmitLatchRel.refl _ _ _ _, fun _ => SubmitLatchRel.refl _ _ _ _,
+      SubmitLatchRel.refl _ _ _ _⟩
 
 /-- Corrupted-party `VSSNetState.onInput` never modifies honest parties' `complainBcast.submitted`,
 or `commitBcast.submitted`/`resolveBcast.submitted` when `dealer ∉ C`. -/
