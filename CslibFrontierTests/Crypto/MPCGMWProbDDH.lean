@@ -56,7 +56,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (nSec : ℕ)
         9 ∧
     (∀ D₁, setupSemiHonestAdvantage (setup nSec)
         (fun d => gmwDDHOTProbProtocol F nSec d 2 1 1 twoPartyAndCircuit) (fun _ => noOracleWorld)
-        (.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {1}
+        (fun _ => .ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {1}
         (fun d => gmwDDHOTProbSim F nSec d 2 1 1 twoPartyAndCircuit {1}) (x nSec) (D₁ nSec) ≤
       (∑ j ∈ receiverOracleRounds {1} (gmwOT12Schedule 2 1 1 twoPartyAndCircuit),
         Game.advantage
@@ -72,17 +72,17 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (nSec : ℕ)
     (∀ D₀ : ℕ → _,
       setupSemiHonestAdvantage (setup nSec)
         (fun d => gmwDDHOTProbProtocol F nSec d 2 1 1 twoPartyAndCircuit) (fun _ => noOracleWorld)
-        (.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {0}
+        (fun _ => .ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {0}
         (fun d => gmwDDHOTProbSim F nSec d 2 1 1 twoPartyAndCircuit {0}) (x nSec) (D₀ nSec) ≤
           (9 : ℝ≥0) * (2 / 2 ^ nSec) ∧
       Negligible fun k =>
         setupSemiHonestAdvantage (setup k)
           (fun d => gmwDDHOTProbProtocol F k d 2 1 1 twoPartyAndCircuit) (fun _ => noOracleWorld)
-          (.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {0}
+          (fun _ => .ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {0}
           (fun d => gmwDDHOTProbSim F k d 2 1 1 twoPartyAndCircuit {0}) (x k) (D₀ k)) ∧
     (∀ Dₑ, setupSemiHonestAdvantage (setup nSec)
         (fun d => gmwDDHOTProbProtocol F nSec d 2 1 1 twoPartyAndCircuit) (fun _ => noOracleWorld)
-        (.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) ∅
+        (fun _ => .ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) ∅
         (fun d => gmwDDHOTProbSim F nSec d 2 1 1 twoPartyAndCircuit ∅) (x nSec) Dₑ = 0) := by
   have hrecv1 : (receiverOracleRounds ({1} : Finset (Fin 2))
       (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card = 9 := by decide
@@ -108,7 +108,7 @@ pointwise `PMF.pure d`, statistical bound `9 * (2 / 2 ^ 5) = 18 / 32 < 1`) and `
 example (F : PrimeOrderGroupFamily) (d : F.Desc) (x : F.Desc → (i : Fin 2) → BitString 1) :
     (∀ D, setupSemiHonestAdvantage (PMF.pure d)
         (fun d' => gmwDDHOTProbProtocol F 5 d' 2 1 1 twoPartyAndCircuit) (fun _ => noOracleWorld)
-        (.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {0}
+        (fun _ => .ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) {0}
         (fun d' => gmwDDHOTProbSim F 5 d' 2 1 1 twoPartyAndCircuit {0}) x D ≤
       (9 : ℝ≥0) * (2 / 2 ^ 5)) ∧
     (9 : ℝ≥0) * (2 / 2 ^ 5) < 1 ∧
@@ -131,7 +131,8 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (nSec : ℕ)
     (senderOracleRounds ({1} : Finset (Fin 2)) sc₀).card = 0 ∧
     ∀ D, setupSemiHonestAdvantage (setup nSec)
         (fun d => gmwDDHOTProbRandomizedProtocol F nSec d 2 1 1 1 twoPartyMaskCircuit)
-        (fun _ => noOracleWorld) (randomizedCircuitFunctionality 2 1 1 1 twoPartyMaskCircuit) {1}
+        (fun _ => noOracleWorld)
+        (fun _ => randomizedCircuitFunctionality 2 1 1 1 twoPartyMaskCircuit) {1}
         (fun d => gmwDDHOTProbRandomizedSim F nSec d 2 1 1 1 twoPartyMaskCircuit {1})
         (x nSec) (D nSec) ≤
       (∑ j ∈ receiverOracleRounds {1} sc₀,

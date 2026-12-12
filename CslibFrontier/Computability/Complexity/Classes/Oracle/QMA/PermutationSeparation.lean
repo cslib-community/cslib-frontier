@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -23,28 +24,26 @@ language `permPreimageLanguage D` lies in `ForwardQMAWithDistPermOracle D encBit
 
 ## Proof outline
 
-Let `enum : ℕ → UniformUnitaryOracleVerifierFamily` enumerate all uniform unitary-oracle verifier
-families. Stage `k` examines `V = enum k`:
+We apply `Cslib.Complexity.exists_forall_of_blocks` over the countable subtype of forward-only
+verifier families `{ V : UniformUnitaryOracleVerifierFamily // V.IsForwardOnly }`. Given a
+protected arity bound `m`, the stage for `V` selects an even arity `n = 2 * t + 2 > max m 5` large
+enough that `4 * m_n ≤ 2 ^ (n - n / 2)` and `648 * T_n < √(2 ^ (n / 2 - 1))`, where
+`m_n = (V.description n).witnessLength` and
+`T_n = (V.description n).instructions.queryCountAt n` (guaranteed by
+`UniformUnitaryOracleVerifierFamily.exists_poly_bound` and
+`Cslib.PolynomiallyBounded.eventually_lt_two_pow`):
 
-* If `V` is not forward-only (`¬V.IsForwardOnly`), stage `k` skips `V` while advancing the
-  protected arity bound.
-* Otherwise, stage `k` selects an even arity `n = 2 * t + 2 > max bound_k 5` large enough that
-  `4 * m_n ≤ 2 ^ (n - n / 2)` and `648 * T_n < √(2 ^ (n / 2 - 1))`, where
-  `m_n = (V.description n).witnessLength` and
-  `T_n = (V.description n).instructions.queryCountAt n` (guaranteed by
-  `UniformUnitaryOracleVerifierFamily.exists_poly_bound` and
-  `Cslib.PolynomiallyBounded.eventually_lt_two_pow`).
-  * If `n ≤ maxQueryArity`, applying `Cslib.Quantum.exists_yesSpec_or_noSpec_defeats_forward_qcma`
-    over the finite base-oracle ensemble `D_k.SampleOther B n` yields a nonempty YES or NO
-    permutation finset `S` at arity `n` that defeats `V` on `1^n` via
-    `UniformUnitaryOracleVerifierFamily.expectedAcceptProb_plant_eq_avg`.
-  * If `maxQueryArity < n`, planting at arity `n` leaves `V.expectedAcceptProb` invariant
-    (`expectedAcceptProb_plant_of_gt`), so leaving `{bitFlip0 n}` (NO) when some classical witness
-    accepts with probability `> 1 / 3` or planting a bucketed YES finset otherwise defeats `V`.
+* If `n ≤ maxQueryArity`, applying `Cslib.Quantum.exists_yesSpec_or_noSpec_defeats_forward_qcma`
+  over the finite base-oracle ensemble `D.SampleOther B n` yields a nonempty YES or NO
+  permutation finset `S` at arity `n` that defeats `V` on `1^n` via
+  `UniformUnitaryOracleVerifierFamily.expectedAcceptProb_plant_eq_avg`.
+* If `maxQueryArity < n`, planting at arity `n` leaves `V.expectedAcceptProb` invariant
+  (`expectedAcceptProb_plant_of_gt`), so leaving `{bitFlip0 n}` (NO) when some classical witness
+  accepts with probability `> 1 / 3` or planting `{Equiv.refl _}` (YES) otherwise defeats `V`.
 
-Passing to the limit distributional oracle `D r := (diagSeq enum (r + 1)).oracle.perms r`
-preserves `IsPreimageDistOracle D` and defeats every forward-only `QCMA^D` verifier
-simultaneously.
+Each block carries the nonempty YES/NO preimage invariant (defaulting to `{bitFlip0 k}`), so the
+assembled distributional oracle `D` satisfies `IsPreimageDistOracle D` and defeats every
+forward-only `QCMA^D` verifier simultaneously.
 
 ## Scientific scope and honest model boundary
 
@@ -155,25 +154,21 @@ private theorem exists_permStageLen (V : UniformUnitaryOracleVerifierFamily) (B 
 
 /-! ### Stage-by-stage diagonalization over distributional permutation oracles -/
 
-private structure PermDiagState where
-  oracle : DistPermOracle
-  bound : ℕ
-  isPre : IsPreimageDistOracle oracle
-
 private theorem exists_defeating_finset (V : UniformUnitaryOracleVerifierFamily)
-    (hfwd : V.IsForwardOnly) (st : PermDiagState) :
-    let n := Classical.choose (exists_permStageLen V st.bound)
+    (hfwd : V.IsForwardOnly) (D : DistPermOracle) {n : ℕ} (hn6 : 6 ≤ n)
+    (hm_le : 4 * (V.description n).witnessLength ≤ 2 ^ (n - n / 2))
+    (hT_lt : 648 * ((V.description n).instructions.queryCountAt n : ℝ) <
+      Real.sqrt ((2 : ℝ) ^ (n / 2 - 1))) :
     let x := List.replicate n true
     ∃ (S : Finset (Equiv.Perm (Fin n → Bool))) (hS : S.Nonempty),
-      ((IsYesDistPermAt (st.oracle.plant n S hS) n ∧
+      ((IsYesDistPermAt (D.plant n S hS) n ∧
           ∀ y : Fin (V.description x.length).witnessLength → Bool,
-            V.expectedAcceptProb (st.oracle.plant n S hS) x (ket y) < 2 / 3) ∨
-        (IsNoDistPermAt (st.oracle.plant n S hS) n ∧
+            V.expectedAcceptProb (D.plant n S hS) x (ket y) < 2 / 3) ∨
+        (IsNoDistPermAt (D.plant n S hS) n ∧
           ∃ y : Fin (V.description x.length).witnessLength → Bool,
-            1 / 3 < V.expectedAcceptProb (st.oracle.plant n S hS) x (ket y))) := by
+            1 / 3 < V.expectedAcceptProb (D.plant n S hS) x (ket y))) := by
   classical
-  intro n x
-  obtain ⟨_, hn6, hm_le, hT_lt⟩ := Classical.choose_spec (exists_permStageLen V st.bound)
+  intro x
   have hxlen : x.length = n := List.length_replicate
   by_cases hBn : n ≤ (V.description x.length).instructions.maxQueryArity
   · set B := (V.description x.length).instructions.maxQueryArity
@@ -186,143 +181,57 @@ private theorem exists_defeating_finset (V : UniformUnitaryOracleVerifierFamily)
         Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) := by
       rw [hxlen]; exact hT_lt
     obtain ⟨S, hS, hcase⟩ := exists_yesSpec_or_noSpec_defeats_forward_qcma hn6
-      (st.oracle.realizeOther B n) (V.description x.length).instructions hwf.instructions
+      (D.realizeOther B n) (V.description x.length).instructions hwf.instructions
       hfwd_at (fun y => V.initialState x (ket y))
       (fun y => by rw [LinearIsometry.norm_map, norm_ket]) hm' hT'
     refine ⟨S, hS, ?_⟩
     have hprob (y : Fin (V.description x.length).witnessLength → Bool) :
-        V.expectedAcceptProb (st.oracle.plant n S hS) x (ket y) =
-          (Fintype.card (st.oracle.SampleOther B n) : ℝ)⁻¹ *
-            ∑ so : st.oracle.SampleOther B n, (S.card : ℝ)⁻¹ *
+        V.expectedAcceptProb (D.plant n S hS) x (ket y) =
+          (Fintype.card (D.SampleOther B n) : ℝ)⁻¹ *
+            ∑ so : D.SampleOther B n, (S.card : ℝ)⁻¹ *
               ∑ σ ∈ S, measureProb
                 ((UnitaryOracleCircuit.toCircuit (V.description x.length).width
-                  (plantPerm (st.oracle.realizeOther B n so) n σ)
+                  (plantPerm (D.realizeOther B n so) n σ)
                   (V.description x.length).instructions).eval (V.initialState x (ket y)))
                 (accepting (V.description x.length).width) := by
       simpa only [UniformUnitaryOracleVerifierFamily.acceptProb,
         UniformUnitaryOracleVerifierFamily.run] using
-        V.expectedAcceptProb_plant_eq_avg st.oracle x hBn S hS (ket y)
+        V.expectedAcceptProb_plant_eq_avg D x hBn S hS (ket y)
     rcases hcase with ⟨hYes, hfailY⟩ | ⟨hNo, y, hfailN⟩
     · left
       refine ⟨?_, fun y => by rw [hprob y]; exact hfailY y⟩
       unfold IsYesDistPermAt
-      rw [st.oracle.plant_perms_self n S hS]
+      rw [D.plant_perms_self n S hS]
       exact hYes
     · right
       refine ⟨?_, y, by rw [hprob y]; exact hfailN⟩
       unfold IsNoDistPermAt
-      rw [st.oracle.plant_perms_self n S hS]
+      rw [D.plant_perms_self n S hS]
       exact hNo
   · push Not at hBn
     by_cases hsound : ∃ y : Fin (V.description x.length).witnessLength → Bool,
-        1 / 3 < V.expectedAcceptProb st.oracle x (ket y)
+        1 / 3 < V.expectedAcceptProb D x (ket y)
     · refine ⟨{bitFlip0 n}, Finset.singleton_nonempty _, Or.inr ⟨?_, ?_⟩⟩
       · unfold IsNoDistPermAt
-        rw [st.oracle.plant_perms_self]
+        rw [D.plant_perms_self]
         intro σ hσ
         rw [Finset.mem_singleton.mp hσ]
         exact isNoPreimagePerm_bitFlip0 (by omega)
       · obtain ⟨y, hy⟩ := hsound
         refine ⟨y, ?_⟩
-        rwa [V.expectedAcceptProb_plant_of_gt st.oracle x hBn]
+        rwa [V.expectedAcceptProb_plant_of_gt D x hBn]
     · push Not at hsound
       refine ⟨{Equiv.refl _}, Finset.singleton_nonempty _, Or.inl ⟨?_, fun y => ?_⟩⟩
       · unfold IsYesDistPermAt
-        rw [st.oracle.plant_perms_self]
+        rw [D.plant_perms_self]
         refine ⟨targetPrefix n, ?_, card_targetPrefix n, fun σ hσ => ?_⟩
         · have h := isYesPreimagePerm_refl (n := n) (by omega)
           simpa [IsYesPreimagePerm, preimageSet] using h
         · obtain rfl := Finset.mem_singleton.mp hσ
           ext z
           simp [mem_preimageSet]
-      · rw [V.expectedAcceptProb_plant_of_gt st.oracle x hBn]
+      · rw [V.expectedAcceptProb_plant_of_gt D x hBn]
         linarith [hsound y]
-
-private noncomputable def permDiagStep (V : UniformUnitaryOracleVerifierFamily)
-    (st : PermDiagState) : ℕ × PermDiagState :=
-  open Classical in
-  if hfwd : V.IsForwardOnly then
-    let n : ℕ := Classical.choose (exists_permStageLen V st.bound)
-    let S : Finset (Equiv.Perm (Fin n → Bool)) :=
-      Classical.choose (exists_defeating_finset V hfwd st)
-    let hS : S.Nonempty :=
-      Classical.choose (Classical.choose_spec (exists_defeating_finset V hfwd st))
-    let hdef := Classical.choose_spec (Classical.choose_spec (exists_defeating_finset V hfwd st))
-    let nextBound : ℕ := max n (V.description n).instructions.maxQueryArity
-    (n,
-      { oracle := st.oracle.plant n S hS
-        bound := nextBound
-        isPre := fun k hk => by
-          by_cases hkn : k = n
-          · subst hkn
-            rcases hdef with ⟨hY, _⟩ | ⟨hN, _⟩
-            · exact Or.inl hY
-            · exact Or.inr hN
-          · have hpeq := st.oracle.plant_perms_ne (n := n) S hS hkn
-            rcases st.isPre k hk with hY | hN
-            · left; unfold IsYesDistPermAt at hY ⊢; rwa [hpeq]
-            · right; unfold IsNoDistPermAt at hN ⊢; rwa [hpeq] })
-  else
-    (st.bound + 1, { oracle := st.oracle, bound := st.bound + 1, isPre := st.isPre })
-
-private noncomputable def permDiagSeq (enum : ℕ → UniformUnitaryOracleVerifierFamily) :
-    ℕ → PermDiagState
-  | 0 =>
-    { oracle := DistPermOracle.singleton bitFlip0
-      bound := 0
-      isPre := fun k hk => Or.inr fun σ hσ => by
-        have h : σ = bitFlip0 k := Finset.mem_singleton.mp hσ
-        exact h ▸ isNoPreimagePerm_bitFlip0 (by omega) }
-  | k + 1 => (permDiagStep (enum k) (permDiagSeq enum k)).2
-
-private noncomputable def permDiagStageLen (enum : ℕ → UniformUnitaryOracleVerifierFamily)
-    (k : ℕ) : ℕ :=
-  (permDiagStep (enum k) (permDiagSeq enum k)).1
-
-private theorem permDiagStep_bound_gt (V : UniformUnitaryOracleVerifierFamily)
-    (st : PermDiagState) : st.bound < (permDiagStep V st).2.bound := by
-  classical
-  unfold permDiagStep
-  split_ifs with hfwd
-  · have hB := (Classical.choose_spec (exists_permStageLen V st.bound)).1
-    exact lt_of_lt_of_le hB (le_max_left _ _)
-  · exact Nat.lt_succ_self st.bound
-
-private theorem permDiagStep_preserves (V : UniformUnitaryOracleVerifierFamily)
-    (st : PermDiagState) {r : ℕ} (hr : r ≤ st.bound) :
-    (permDiagStep V st).2.oracle.perms r = st.oracle.perms r := by
-  classical
-  unfold permDiagStep
-  split_ifs with hfwd
-  · have hB := (Classical.choose_spec (exists_permStageLen V st.bound)).1
-    exact st.oracle.plant_perms_ne _
-      (Classical.choose (Classical.choose_spec (exists_defeating_finset V hfwd st))) (by omega)
-  · rfl
-
-private theorem permDiagStep_fwd_spec (V : UniformUnitaryOracleVerifierFamily)
-    (hfwd : V.IsForwardOnly) (st : PermDiagState) :
-    let res := permDiagStep V st
-    let n := res.1
-    let st' := res.2
-    let x := List.replicate n true
-    st.bound < n ∧ 6 ≤ n ∧ n ≤ st'.bound ∧
-    (V.description x.length).instructions.maxQueryArity ≤ st'.bound ∧
-    ((IsYesDistPermAt st'.oracle n ∧
-        ∀ y : Fin (V.description x.length).witnessLength → Bool,
-          V.expectedAcceptProb st'.oracle x (ket y) < 2 / 3) ∨
-      (IsNoDistPermAt st'.oracle n ∧
-        ∃ y : Fin (V.description x.length).witnessLength → Bool,
-          1 / 3 < V.expectedAcceptProb st'.oracle x (ket y))) := by
-  classical
-  unfold permDiagStep
-  rw [dite_eq_left hfwd]
-  dsimp only
-  set n := Classical.choose (exists_permStageLen V st.bound)
-  obtain ⟨hB, hn6, _, _⟩ := Classical.choose_spec (exists_permStageLen V st.bound)
-  have hdef := Classical.choose_spec (Classical.choose_spec (exists_defeating_finset V hfwd st))
-  refine ⟨hB, hn6, le_max_left _ _, ?_, hdef⟩
-  rw [List.length_replicate]
-  exact le_max_right _ _
 
 /-! ### Main separation theorems -/
 
@@ -334,62 +243,64 @@ theorem exists_isPreimageDistOracle_notMem_ForwardQCMAWithDistPermOracle :
     ∃ D : DistPermOracle,
       IsPreimageDistOracle D ∧
         permPreimageLanguage D ∉ ForwardQCMAWithDistPermOracle D encBits := by
-  have : Nonempty UniformUnitaryOracleVerifierFamily := ⟨subsetPreimageVerifier⟩
-  obtain ⟨enum, henum⟩ := exists_surjective_nat UniformUnitaryOracleVerifierFamily
-  let D : DistPermOracle :=
-    { perms := fun r => (permDiagSeq enum (r + 1)).oracle.perms r
-      nonempty := fun r => (permDiagSeq enum (r + 1)).oracle.nonempty r }
-  have hD_eq (k r : ℕ) (hr : r ≤ (permDiagSeq enum k).bound) :
-      D.perms r = (permDiagSeq enum k).oracle.perms r :=
-    diagOracle_eq_of_stable (fun m => (permDiagSeq enum m).oracle.perms)
-      (fun m => (permDiagSeq enum m).bound)
-      (fun m => permDiagStep_bound_gt (enum m) (permDiagSeq enum m))
-      (fun m r hr => permDiagStep_preserves (enum m) (permDiagSeq enum m) hr) k r hr
-  have hD_pre : IsPreimageDistOracle D := fun r hr => by
-    rcases (permDiagSeq enum (r + 1)).isPre r hr with hY | hN
-    · exact Or.inl hY
-    · exact Or.inr hN
-  refine ⟨D, hD_pre, ?_⟩
-  rintro ⟨V, hfwd, hV⟩
-  obtain ⟨k, rfl⟩ := henum V
-  obtain ⟨_, hn6, hn_le, hmax_le, hdef⟩ :=
-    permDiagStep_fwd_spec (enum k) hfwd (permDiagSeq enum k)
-  set n := permDiagStageLen enum k
-  set x := List.replicate n true
-  have hprob_eq (y : Fin ((enum k).description x.length).witnessLength → Bool) :
-      (enum k).expectedAcceptProb D x (ket y) =
-        (enum k).expectedAcceptProb (permDiagSeq enum (k + 1)).oracle x (ket y) :=
-    (enum k).expectedAcceptProb_congr x (ket y) fun r hr =>
-      hD_eq (k + 1) r (hr.trans hmax_le)
-  have hDn : D.perms n = (permDiagSeq enum (k + 1)).oracle.perms n := hD_eq (k + 1) n hn_le
-  have hmem_iff : x ∈ permPreimageLanguage D ↔ IsYesDistPermAt D n := by
-    constructor
-    · rintro ⟨m, _, hxm, hmY⟩
-      have hmn : m = n := by
-        have := congrArg List.length hxm
-        simpa [x] using this.symm
-      exact hmn ▸ hmY
-    · intro hY
-      exact ⟨n, hn6, rfl, hY⟩
-  rcases hdef with ⟨hY, hfailY⟩ | ⟨hN, y, hfailN⟩
-  · have hx_in : x ∈ permPreimageLanguage D := by
-      rw [hmem_iff]
-      unfold IsYesDistPermAt at hY ⊢
-      rwa [hDn]
-    obtain ⟨y, hy⟩ := (hV x).1 hx_in
-    have hy' : 2 / 3 ≤ (enum k).expectedAcceptProb D x (ket y) := hy
-    rw [hprob_eq y] at hy'
-    exact not_lt_of_ge hy' (hfailY y)
-  · have hx_not : x ∉ permPreimageLanguage D := by
-      rw [hmem_iff]
-      intro hYD
-      have hND : IsNoDistPermAt D n := by
-        unfold IsNoDistPermAt at hN ⊢
-        rwa [hDn]
-      exact not_isYesDistPermAt_and_isNoDistPermAt hYD hND
-    have hle : (enum k).expectedAcceptProb D x (ket y) ≤ 1 / 3 := (hV x).2 hx_not y
-    rw [hprob_eq y] at hle
-    exact not_lt_of_ge hle hfailN
+  classical
+  let PermBlock (k : ℕ) : Type :=
+    { S : Finset (Equiv.Perm (Fin k → Bool)) // S.Nonempty ∧ (6 ≤ k →
+        (∃ T ⊆ halfZero k, T.card = 2 ^ (k - k / 2) ∧ ∀ σ ∈ S, preimageSet σ = T) ∨
+        (∀ σ ∈ S, IsNoPreimagePerm σ)) }
+  let permOracleOf (b : ∀ k, PermBlock k) : DistPermOracle :=
+    ⟨fun k => (b k).val, fun k => (b k).property.1⟩
+  let empty (k : ℕ) : PermBlock k :=
+    ⟨{bitFlip0 k}, Finset.singleton_nonempty _, fun hk => Or.inr fun σ hσ =>
+      Finset.mem_singleton.mp hσ ▸ isNoPreimagePerm_bitFlip0 (by omega)⟩
+  obtain ⟨b, hb⟩ := exists_forall_of_blocks
+    (ι := { V : UniformUnitaryOracleVerifierFamily // V.IsForwardOnly })
+    (Block := PermBlock) empty
+    (fun V c => ∃ x : List Bool,
+      ¬((x ∈ permPreimageLanguage (permOracleOf c) →
+            ∃ y : Fin (V.val.description x.length).witnessLength → Bool,
+              2 / 3 ≤ V.val.expectedAcceptProb (permOracleOf c) x (ket y)) ∧
+        (x ∉ permPreimageLanguage (permOracleOf c) →
+            ∀ y : Fin (V.val.description x.length).witnessLength → Bool,
+              V.val.expectedAcceptProb (permOracleOf c) x (ket y) ≤ 1 / 3)))
+    fun ⟨V, hfwd⟩ b m hbm => by
+      obtain ⟨n, hmn, hn6, hm_le, hT_lt⟩ := exists_permStageLen V m
+      set D₀ := permOracleOf b
+      set x := List.replicate n true
+      obtain ⟨S, hS, hdef⟩ := exists_defeating_finset V hfwd D₀ hn6 hm_le hT_lt
+      let blk : PermBlock n := ⟨S, hS, fun _ => hdef.imp
+        (fun ⟨hY, _⟩ => by simpa only [IsYesDistPermAt, D₀.plant_perms_self] using hY)
+        (fun ⟨hN, _⟩ => by simpa only [IsNoDistPermAt, D₀.plant_perms_self] using hN)⟩
+      set m' := max n (V.description n).instructions.maxQueryArity
+      refine ⟨m', Function.update b n blk,
+        fun r hr => (Function.update_of_ne (by omega) _ _).trans (hbm r (by omega)),
+        fun r hr => Function.update_of_ne (by omega) _ _,
+        fun c hc => ⟨x, fun ⟨hyes, hno⟩ => ?_⟩⟩
+      have hperms (r : ℕ) (hr : r ≤ m') :
+          (permOracleOf c).perms r = (D₀.plant n S hS).perms r := by
+        have hcr := congrArg Subtype.val (hc r hr)
+        by_cases hrn : r = n
+        · subst hrn
+          simpa [permOracleOf, blk, Function.update_self] using hcr
+        · simpa [permOracleOf, D₀, Function.update_of_ne hrn,
+            DistPermOracle.plant_perms_ne _ _ _ hrn] using hcr
+      have hprob_eq (y : Fin (V.description x.length).witnessLength → Bool) :
+          V.expectedAcceptProb (permOracleOf c) x (ket y) =
+            V.expectedAcceptProb (D₀.plant n S hS) x (ket y) :=
+        V.expectedAcceptProb_congr x (ket y) fun r hr =>
+          hperms r ((by rwa [List.length_replicate] at hr : r ≤ _).trans (le_max_right _ _))
+      have hDn := hperms n (le_max_left _ _)
+      rcases hdef with ⟨hY, hfailY⟩ | ⟨hN, y, hfailN⟩
+      · obtain ⟨y, hy⟩ := hyes ⟨n, hn6, rfl, by rwa [IsYesDistPermAt, hDn]⟩
+        exact not_lt_of_ge (hprob_eq y ▸ hy) (hfailY y)
+      · have hx_not : x ∉ permPreimageLanguage (permOracleOf c) := by
+          rintro ⟨k, _, hxk, hkY⟩
+          have hkn : k = n := by simpa [x] using (congrArg List.length hxk).symm
+          exact not_isYesDistPermAt_and_isNoDistPermAt (hkn ▸ hkY) (by rwa [IsNoDistPermAt, hDn])
+        exact not_lt_of_ge (hprob_eq y ▸ hno hx_not y) hfailN
+  refine ⟨permOracleOf b, fun r hr => (b r).property.2 hr, fun ⟨V, hfwd, hV⟩ => ?_⟩
+  obtain ⟨x, hx⟩ := hb ⟨V, hfwd⟩
+  exact hx (hV x)
 
 /-- **Forward-only distributional in-place permutation oracle separation of `QMA` and `QCMA`**:
 there exists a distributional in-place permutation oracle `D : DistPermOracle` (every sampled

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
@@ -230,7 +231,8 @@ theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
     ∃ B : Set (List Bool), unaryLengthLanguage B ∉ coNPWithOracle B encBits := by
   obtain ⟨b, hb⟩ := exists_forall_of_blocks (Block := fun _ => Set (List Bool)) (fun _ => ∅) _
     exists_coNP_stage
-  refine ⟨{v | v ∈ b v.length}, fun ⟨p, V, hVc, hV⟩ => ?_⟩
+  refine ⟨{v | v ∈ b v.length}, fun h => ?_⟩
+  obtain ⟨p, V, hVc, hV⟩ := mem_NPWithOracle.1 h
   obtain ⟨candidate, hcandidate⟩ := ClockedOracleMachine.exists_interpret_accept_eq hVc
   obtain ⟨n, hn⟩ := hb (candidate, p)
   apply hn

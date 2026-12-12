@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Randomized
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.SOA
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Agnostic online learning
@@ -241,20 +242,14 @@ theorem expectedMistakes_agnosticSOA_le {C : ConceptClass α Bool} {d : ℕ}
       (S.countP fun p => c p.1 ≠ p.2) + 2 * √(T * d * Real.log (T + 1)) := by
   have hI := mistakeRounds_soa_mem_flipSets hC S hS hc
   have hNpos : (0 : ℝ) < Fintype.card (flipSets T d) := by exact_mod_cast Fintype.card_pos
-  have hN : Real.log (Fintype.card (flipSets T d)) ≤ T :=
-    calc Real.log (Fintype.card (flipSets T d)) ≤ Real.log ((2 : ℝ) ^ T) :=
-          Real.log_le_log hNpos (by
-            rw [Fintype.card_coe]
-            exact_mod_cast card_flipSets_le_two_pow T d)
-      _ = T * Real.log 2 := Real.log_pow _ _
-      _ ≤ T := by
-          nlinarith [Real.log_le_sub_one_of_pos zero_lt_two]
-  have hNd : Real.log (Fintype.card (flipSets T d)) ≤ d * Real.log (T + 1) :=
-    calc Real.log (Fintype.card (flipSets T d)) ≤ Real.log (((T : ℝ) + 1) ^ d) :=
-          Real.log_le_log hNpos (by
-            rw [Fintype.card_coe]
-            exact_mod_cast card_flipSets_le T d)
-      _ = d * Real.log (T + 1) := Real.log_pow _ _
+  have hN : Real.log (Fintype.card (flipSets T d)) ≤ T := by
+    have hle : (Fintype.card (flipSets T d) : ℝ) ≤ (2 : ℝ) ^ T :=
+      Fintype.card_coe _ ▸ by exact_mod_cast card_flipSets_le_two_pow T d
+    real_log [hle, Real.log_le_sub_one_of_pos zero_lt_two]
+  have hNd : Real.log (Fintype.card (flipSets T d)) ≤ d * Real.log (T + 1) := by
+    have hle : (Fintype.card (flipSets T d) : ℝ) ≤ ((T : ℝ) + 1) ^ d :=
+      Fintype.card_coe _ ▸ by exact_mod_cast card_flipSets_le T d
+    real_log [hle]
   have h := expectedMistakes_hedgeLearner_le (fun I : flipSets T d => flipExpert (soa C) I) hN
     S hS ⟨_, hI⟩
   rw [mistakes_flipExpert_mistakeRounds] at h

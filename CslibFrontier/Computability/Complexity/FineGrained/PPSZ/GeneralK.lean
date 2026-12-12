@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Limit
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -433,10 +434,7 @@ theorem integral_R_eq_integral_one_sub_S (hk : 2 ≤ k) :
 private theorem sum_sub_rpow_eq {a : ℝ} (ha : 0 < a) (ht : 0 ≤ t) (N : ℕ) :
     ∑ i ∈ Finset.range N, (t ^ i - t ^ ((i : ℝ) + a)) =
       (∑ i ∈ Finset.range N, t ^ i) * (1 - t ^ a) := by
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Real.rpow_add' ht (by positivity), Real.rpow_natCast]
-  ring
+  sum_ring [fun i : ℕ => Real.rpow_add' ht (by positivity : (i : ℝ) + a ≠ 0), Real.rpow_natCast]
 
 /-- The integral of the partial sums:
 `∫₀¹ (t ^ i - t ^ (i + a)) dt = 1 / (i + 1) - 1 / (i + a + 1)`. -/

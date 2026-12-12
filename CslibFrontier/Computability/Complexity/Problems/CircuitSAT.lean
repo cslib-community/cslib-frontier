@@ -106,8 +106,10 @@ def verifier : (Σ n, Circuit signature n 1) × List Bool → Bool
 
 /-- `CircuitSAT.verifier` verifies `CircuitSAT` with certificates as long as the encoded
 circuit. -/
-theorem isVerifier : IsVerifier (encCircuit 1) Polynomial.X verifier CircuitSAT := by
-  refine IsVerifier.of_padding (fun c w _ hw => ⟨_, hw⟩) fun c ⟨x, hx⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ CircuitSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval ((encCircuit 1) a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun c w _ hw => ⟨_, hw⟩) fun c ⟨x, hx⟩ => ?_
   refine ⟨List.ofFn x, by simpa using le_length_encCircuit c, fun k => ?_⟩
   rw [verifier]
   convert hx using 3 with i
@@ -121,7 +123,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **Circuit satisfiability is in `NP`**, with certificates as long as the encoded circuit. -/
 theorem mem_NP : CircuitSAT ∈ NP (encCircuit 1) :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end CircuitSAT
 

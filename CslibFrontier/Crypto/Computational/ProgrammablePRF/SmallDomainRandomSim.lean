@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPrivacy
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainEfficiency
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -171,29 +170,6 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM GGM
 open scoped NNReal
 
-/-- **Efficiency certificate** of the simulator `smallDomainRandomSim`: it samples `ballBits n`,
-`n · n`, `binBits n` and `n` bits and pads the ball. -/
-private theorem isPPTOn_smallDomainRandomSim {binBits ballBits : ℕ → ℕ}
-    (hbinBits : ComputableInPolyTime binBits encUnary encUnary)
-    (hballBits : ComputableInPolyTime ballBits encUnary encUnary) :
-    IsPPTOn encUnary encSmallDomainProgKey (smallDomainRandomSim binBits ballBits) := by
-  ppt [smallDomainRandomSim]
-
-/-- **Efficiency certificate** of the reduction `privacyToCopath`: its first stage runs the
-adversary's first stage, samples and pads a ball and tests validity, its second stage samples an
-offset and a padding key and runs the adversary's second stage. -/
-private theorem isPPT_privacyToCopath {binBits ballBits : ℕ → ℕ}
-    (hbinBits : ComputableInPolyTime binBits encUnary encUnary)
-    (hballBits : ComputableInPolyTime ballBits encUnary encUnary)
-    {σ : Type} (encσ : σ ↪ List Bool)
-    (adversary : ℕ → TwoStage Unit (List Bool × List Bool) (Option SmallDomainProgKey) Bool σ)
-    (hadversary : TwoStage.IsPPT encUnit (encProd encBits encBits)
-      (encOption encSmallDomainProgKey) encBool encσ adversary) :
-    TwoStage.IsPPT encUnit encBits encPuncturedKeyWord encBool encσ
-      (privacyToCopath binBits ballBits adversary) where
-  choose := by ppt [privacyToCopath]
-  guess := by ppt [privacyToCopath]
-
 /-- **Corollary 5.2** ([GhoshalZhouShiPeng2025], Section 5.1) for Figure 2 on GGM: with
 `n = 2 ^ binBits` bins and `m = 2 ^ ballBits` balls, the small-domain programmable PRF has
 `√(n/m)/2`-XOR functional programming privacy with the simulator `smallDomainRandomSim`, which
@@ -223,14 +199,14 @@ theorem PseudorandomGenerator.smallDomainPRF_xorProgPrivate_randomSim
         encSmallDomainProgKey encBits
         (xorFamily (smallDomainPRF generator binBits ballBits).outLen)
         (smallDomainRandomSim binBits ballBits) (binBallError binBits ballBits) := by
-  refine ⟨isPPTOn_smallDomainRandomSim hbinBits hballBits, ?_⟩
+  refine ⟨by realize_ppt [smallDomainRandomSim], ?_⟩
   intro σ encσ adversary hadversary
   obtain ⟨ν, hν, hbound⟩ := hgenerator.ggmBinPuncture hdouble hbinBits hballBits hballs encσ
     (privacyToBinPuncture binBits adversary)
     (isPPT_privacyToBinPuncture hbinBits encσ adversary hadversary)
   have hcopath := hgenerator.ggmCopathSecure hdouble (inLen := fun n => n)
     ComputableInPolyTime.id' encσ (privacyToCopath binBits ballBits adversary)
-    (isPPT_privacyToCopath hbinBits hballBits encσ adversary hadversary)
+    ⟨by realize_ppt [privacyToCopath], by realize_ppt [privacyToCopath]⟩
   obtain ⟨N0, hN0⟩ := Filter.eventually_atTop.1
     ((PolynomiallyBounded.eventually_lt_two_pow hballs).mono fun _ hn =>
       ((Nat.pow_lt_pow_iff_right one_lt_two).1 hn).le)

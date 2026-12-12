@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 import CslibFrontier.Computability.Circuit.Inputization
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.MvPolynomial.Funext
 
 /-!
@@ -323,9 +324,7 @@ theorem admissibleExponent_three : AdmissibleExponent K 3 := by
   obtain ⟨C, hC, hsize⟩ := exists_circuit_trivial (K := K) n
   refine ⟨C, hC, ?_⟩
   have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  have h3 : (n : ℝ) ^ (3 : ℕ) ≤ (n : ℝ) ^ (3 + ε) := by
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le hn' (by cast_linarith)
+  have h3 : (n : ℝ) ^ (3 : ℕ) ≤ (n : ℝ) ^ (3 + ε) := by real_log
   have h1 : (1 : ℝ) ≤ (n : ℝ) ^ (3 : ℕ) := one_le_pow₀ hn'
   calc (C.size : ℝ) ≤ ((2 * n ^ 3 + 1 : ℕ) : ℝ) := by exact_mod_cast hsize
     _ = 2 * (n : ℝ) ^ (3 : ℕ) + 1 := by push_cast; ring
@@ -394,22 +393,16 @@ theorem two_le_of_admissibleExponent [Nontrivial K] {τ : ℝ} (h : AdmissibleEx
   have hle (n : ℕ) (hn : 1 ≤ n) : (n : ℝ) ^ ε ≤ c := by
     obtain ⟨C, hC, hsize⟩ := hC n hn
     have hn' : (0 : ℝ) < n := by exact_mod_cast hn
-    have hsq : (n : ℝ) ^ ε * (n : ℝ) ^ (τ + ε) ≤ c * (n : ℝ) ^ (τ + ε) := by
-      rw [← Real.rpow_add hn']
-      have h2 : ε + (τ + ε) = 2 := by rw [hε]; ring
-      rw [h2, Real.rpow_two]
-      calc (n : ℝ) ^ 2 = ((n * n : ℕ) : ℝ) := by push_cast; ring
-        _ ≤ (C.size : ℝ) := by exact_mod_cast mul_self_le_size hC
-        _ ≤ c * (n : ℝ) ^ (τ + ε) := hsize
-    exact le_of_mul_le_mul_right hsq (Real.rpow_pos_of_pos hn' _)
+    have hsq : (n : ℝ) ^ 2 ≤ c * (n : ℝ) ^ (τ + ε) :=
+      (show (n : ℝ) ^ 2 ≤ (C.size : ℝ) by
+        simpa [sq] using (Nat.cast_le (α := ℝ)).mpr (mul_self_le_size hC)).trans hsize
+    rw [hε] at hsq ⊢
+    real_log [hsq]
   -- but `n ^ ε` exceeds `c` for `n` beyond `c ^ (1 / ε)`
   set n : ℕ := ⌈c ^ (1 / ε)⌉₊ + 1 with hn
   have hcn : c ^ (1 / ε) < n := by
     rw [hn, Nat.cast_add, Nat.cast_one]; exact (Nat.le_ceil _).trans_lt (lt_add_one _)
-  have hlt : c < (n : ℝ) ^ ε := by
-    calc c = (c ^ (1 / ε)) ^ ε := by
-          rw [← Real.rpow_mul hc.le, one_div_mul_cancel hε0.ne', Real.rpow_one]
-      _ < (n : ℝ) ^ ε := Real.rpow_lt_rpow (Real.rpow_nonneg hc.le _) hcn hε0
+  have hlt : c < (n : ℝ) ^ ε := by real_log [hcn]
   exact absurd (hle n (by omega)) (not_le.mpr hlt)
 
 theorem omega_le_of_admissibleExponent [Nontrivial K] {τ : ℝ} (h : AdmissibleExponent K τ) :
@@ -706,9 +699,7 @@ theorem admissibleExponent_of_rank {v r : ℕ} (hv : 2 ≤ v) (hr : Rank r (mm v
   set R : ℝ := (v : ℝ) ^ (τ + ε) with hR
   have hrR : (r : ℝ) < R :=
     hτ.trans_lt (Real.rpow_lt_rpow_of_exponent_lt hv1 (by linarith))
-  have hv2R : (v : ℝ) ^ 2 ≤ R := by
-    rw [hR, ← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le hv1.le (by cast_linarith)
+  have hv2R : (v : ℝ) ^ 2 ≤ R := by real_log [R]
   have hR1 : 1 ≤ R := le_trans (by nlinarith) hv2R
   have hR0 : 0 < R := by linarith
   have hRr : 0 < R - r := by linarith
@@ -753,11 +744,7 @@ theorem admissibleExponent_of_rank {v r : ℕ} (hv : 2 ≤ v) (hr : Rank r (mm v
   refine ⟨C, hC, ?_⟩
   have hn1 : (1 : ℝ) ≤ (n : ℝ) ^ (τ + ε) :=
     Real.one_le_rpow (by exact_mod_cast hn) (by linarith)
-  have hRj : R ^ j = ((v ^ j : ℕ) : ℝ) ^ (τ + ε) := by
-    rw [hR, ← Real.rpow_mul_natCast (by positivity), mul_comm,
-      Real.rpow_natCast_mul (by positivity)]
-    push_cast
-    rfl
+  have hRj : R ^ j = ((v ^ j : ℕ) : ℝ) ^ (τ + ε) := by real_log [R]
   have hle : ((v ^ j : ℕ) : ℝ) ^ (τ + ε) ≤ ((v * n : ℕ) : ℝ) ^ (τ + ε) :=
     Real.rpow_le_rpow (by positivity) (by exact_mod_cast hjn) (by linarith)
   calc (C.size : ℝ) ≤ Cc * R ^ j + 1 := by cast_linarith

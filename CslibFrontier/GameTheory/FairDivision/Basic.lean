@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.FreeM
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -327,9 +328,7 @@ theorem bundleVal_perm {B₁ B₂ : List CakePiece} (h : B₁.Perm B₂) :
 /-- Every bundle of pieces contained in `[0, 1]` has nonnegative value. -/
 theorem bundleVal_nonneg {B : List CakePiece}
     (hB : ∀ p ∈ B, 0 ≤ p.left ∧ p.right ≤ 1) : 0 ≤ v.bundleVal B :=
-  List.sum_nonneg fun _ hx => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
-    exact v.val_nonneg (hB p hp).1 (hB p hp).2
+  List.sum_map_nonneg fun p hp => v.val_nonneg (hB p hp).1 (hB p hp).2
 
 end CakeValuation
 

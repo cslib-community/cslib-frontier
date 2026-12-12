@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Combinatorics.HalesJewett
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Tactic.Linarith
@@ -805,11 +806,8 @@ private theorem four_mul_sqrt_log_add_ten_lt_clog {N : ℕ} (hN : 2 ^ 30 ≤ N) 
     4 * Nat.sqrt (Nat.log 2 (N + 1)) + 10 < Nat.clog 2 (N + 1) := by
   set L := Nat.log 2 (N + 1)
   set s := Nat.sqrt L
-  have hclog31 : 30 < Nat.clog 2 (N + 1) :=
-    (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
-  have hL_le : L ≤ Nat.clog 2 (N + 1) :=
-    (Nat.pow_le_pow_iff_right one_lt_two).mp
-      ((Nat.pow_log_le_self 2 (Nat.succ_ne_zero N)).trans (Nat.le_pow_clog one_lt_two (N + 1)))
+  have hclog31 : 30 < Nat.clog 2 (N + 1) := by nat_log
+  have hL_le : L ≤ Nat.clog 2 (N + 1) := by nat_log
   by_cases hs : s ≤ 5
   · omega
   · have hsq : s * s ≤ L := Nat.sqrt_le L

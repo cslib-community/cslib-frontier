@@ -319,19 +319,6 @@ example :
           true ⟨[5], [1, 0], -1⟩) = true := by
   decide +kernel
 
--- Distributional bridges connect the serialized algorithms to the typed key and encryption laws.
-example :
-    (ProbComp.eval (DualRegev.keyGenSerialized 1 2 4)).map Prod.fst =
-      (ProbComp.eval (DualRegev.keyGen 1 2 4)).map
-        (fun keys => DualRegev.serializePublicKey keys.1) :=
-  DualRegev.eval_keyGenSerialized_fst 1 2 4
-
-example (μ : Bool) :
-    ProbComp.eval (DualRegev.encryptSerialized 1 2 4 1
-        (DualRegev.serializePublicKey dualToyPK) μ) =
-      (ProbComp.eval (DualRegev.encrypt 1 dualToyPK μ)).map DualRegev.serializeCiphertext :=
-  DualRegev.eval_encryptSerialized_serializePublicKey dualToyPK μ
-
 -- Serialized dual-Regev key generation and encryption satisfy strict uniform PPT certificates
 -- on the GSW parameter family.
 example :
@@ -357,53 +344,11 @@ example :
   DualRegev.computableInPolyTime_decryptSerialized (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop)
 
-example (μ : Bool) {keys : List Bool × List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (DualRegev.keyGenSerialized 1 2 4)).support)
-    {ciphertext : List Bool}
-    (hc : ciphertext ∈ (ProbComp.eval (DualRegev.encryptSerialized 1 2 4 1 keys.1 μ)).support) :
-    DualRegev.decryptSerialized 2 4 keys.2 ciphertext = μ :=
-  DualRegev.keyGenSerialized_encryptSerialized_correct (by decide) (by decide) hkeys μ hc
-
 -- The uniform hidden-bit (m + 1)-sample Decision-LWE reduction is uniform strict PPT.
 example :
     IsPPT encBool (DualRegev.lweDistinguisher Homomorphic.GSW.Parameters.dimension
       Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width keyAdversary) :=
   DualRegev.isPPT_lweDistinguisher (by fun_prop) (by fun_prop) (by fun_prop) keyAdversary_isPPT
-
--- Concrete and asymptotic IND-CPA security instantiate on the GSW parameter family, assuming only
--- (m + 1)-sample Decision LWE.
-example (security : ℕ) :
-    Encryption.advantage
-      (Encryption.game
-        (fun k => DualRegev.keyGenSerialized (Homomorphic.GSW.Parameters.dimension k)
-          (Homomorphic.GSW.Parameters.samples k) (Homomorphic.GSW.Parameters.width k))
-        (fun k => DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension k)
-          (Homomorphic.GSW.Parameters.samples k) (Homomorphic.GSW.Parameters.width k)
-          (Homomorphic.GSW.Parameters.noise k))
-        keyAdversary) security ≤
-      2 * Game.advantage
-        (distinguishingGame
-          (LWE.realEnsemble Homomorphic.GSW.Parameters.dimension
-            (fun k => Homomorphic.GSW.Parameters.samples k + 1)
-            Homomorphic.GSW.Parameters.width
-            (fun k => LWE.noiseLaw (Homomorphic.GSW.Parameters.width k)
-              (Homomorphic.GSW.Parameters.noise k)) security)
-          (DualRegev.lweDistinguisher Homomorphic.GSW.Parameters.dimension
-            Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width
-            keyAdversary security))
-        (distinguishingGame
-          (LWE.uniformEnsemble Homomorphic.GSW.Parameters.dimension
-            (fun k => Homomorphic.GSW.Parameters.samples k + 1)
-            Homomorphic.GSW.Parameters.width security)
-          (DualRegev.lweDistinguisher Homomorphic.GSW.Parameters.dimension
-            Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width
-            keyAdversary security)) +
-        DualRegev.hidingError (Homomorphic.GSW.Parameters.dimension security)
-          (Homomorphic.GSW.Parameters.samples security)
-          (Homomorphic.GSW.Parameters.width security) :=
-  DualRegev.advantage_game_le Homomorphic.GSW.Parameters.dimension
-    Homomorphic.GSW.Parameters.samples Homomorphic.GSW.Parameters.width
-    Homomorphic.GSW.Parameters.noise keyAdversary security
 
 private theorem dualRegev_entropy_margin (security : ℕ) :
     Homomorphic.GSW.Parameters.width security * Homomorphic.GSW.Parameters.dimension security +
@@ -429,14 +374,6 @@ example (hLWE : DecisionLWE Homomorphic.GSW.Parameters.dimension
     Homomorphic.GSW.Parameters.computableInPolyTime_width
     (Filter.Eventually.of_forall dualRegev_entropy_margin) hLWE
     keyAdversary keyAdversary_isPPT
-
-example (a b : DualRegev.SerializedKeyInputs) (hp : a.publicPart = b.publicPart)
-    (hb : a.bits = b.bits) : a = b :=
-  DualRegev.SerializedKeyInputs.ext hp hb
-
-example (a b : DualRegev.SerializedEncCoins) (hs : a.secret = b.secret)
-    (he : a.error = b.error) (hs0 : a.scalarError = b.scalarError) : a = b :=
-  DualRegev.SerializedEncCoins.ext hs he hs0
 
 section DualRegevOpened
 

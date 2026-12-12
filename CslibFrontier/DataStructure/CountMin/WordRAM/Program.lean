@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Model
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -490,7 +491,7 @@ private theorem queryBodyCode_exec {base d w₀ M w k : ℕ}
   have hv_f : v = f k := by simp [f, v, j₀, hk]
   apply WP.exists_execWithin
   rw [queryBodyCode]
-  refine WP.seq (WP.of_execWithin hhash.within ?_)
+  wram_call hhash.within
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
   · wram_exec * []
     struct_frame hinv
@@ -523,18 +524,14 @@ private theorem queryLoopCode_exec {base d w₀ M w k : ℕ}
     (hinv : QueryInv base d w₀ M w hM s u x₀.mem k x) :
     ∃ y, ExecWithin w queryLoopCode x y (20 * (d - k) + 2) ∧
       QueryInv base d w₀ M w hM s u x₀.mem d y := by
-  generalize hn : d - k = n
-  induction n generalizing k x with
-  | zero =>
-    have hkd : k = d := by have := hinv.k_le; omega
-    subst hkd
-    exact ⟨x, .loop_exit (by simp [Cond.Holds, hinv.cur_eq, hinv.d_eq]), hinv⟩
-  | succ n ih =>
-    have hk : k < d := by omega
-    obtain ⟨y₁, hbody, hinv₁⟩ := queryBodyCode_exec hw₀ hM hw hfit hrep₀ hinv hk
-    obtain ⟨y₂, hrest, hinv₂⟩ := ih hinv₁ (by omega)
-    have hcond : (Cond.lt rCur rD).Holds x := by simp [Cond.Holds, hinv.cur_eq, hinv.d_eq, hk]
-    exact ⟨y₂, (ExecWithin.loop_iter hcond hbody hrest).mono (by omega), hinv₂⟩
+  have hle := hinv.k_le
+  unfold queryLoopCode
+  wram_loop_count (QueryInv base d w₀ M w hM s u x₀.mem) limit d cost 18 [hinv.cur_eq, hinv.d_eq]
+  · intro k hk v m _ hI
+    wram_call (queryBodyCode_exec hw₀ hM hw hfit hrep₀ hI hk) with z hIz
+    exact ⟨le_rfl, hIz.cur_eq, hIz⟩
+  · intro v m _ hI
+    exact ⟨by omega, hI⟩
 
 /-! ## Unified operation theorem (`opCode_spec`) -/
 

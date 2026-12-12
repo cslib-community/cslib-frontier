@@ -441,7 +441,8 @@ private theorem exists_mem_labels {G : Graph (β → γ)} {T : Finset ℕ} {d : 
 
 /-- **Soundness.** A Label Cover instance of value at most `δ < 1 / g²` gives a no-instance with
 gap `g` and proportion `1`: every assignment of weight at most `2gm` falsifies some formula. -/
-theorem minRep_mem_no [Nonempty β] [DecidableEq γ] {G : Graph (β → γ)} {Δ : ℕ} {g δ : ℝ}
+theorem minRep_mem_no [Nonempty β] [Nonempty γ] [DecidableEq γ] {G : Graph (β → γ)} {Δ : ℕ}
+    {g δ : ℝ}
     (hΔ : 2 * nβ ≤ Δ) (hg : 1 ≤ g) (hδ : δ < 1 / g ^ 2)
     (hG : 1 - (G.toGraph projectionEval).unsatVal ≤ δ) :
     minRep eβ eγ G ∈ (GapCMMSA Δ g 1).no := by

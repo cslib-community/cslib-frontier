@@ -4,19 +4,23 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Communication.NOF.Discrepancy
+import CslibFrontier.Computability.Communication.NOF.ExactlyN
+import CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound
+import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
+import CslibFrontier.Computability.Communication.NOF.Grolmusz
 import CslibFrontier.Computability.Communication.NOF.TwoParty
 import CslibFrontier.Probability.PMF
 
 /-!
-Regression clients for number-on-forehead protocols: running a protocol, the trivial protocol, a
-lower bound from the definition, cylinder intersections (one example and one non-example), the
-discrepancy of a constant function, and, through the two-player bridge, the two-party inner-product
-discrepancy bound read as a lower bound on two-player NOF public-coin protocols.
+Consolidated tests for number-on-forehead (NOF) communication complexity: protocols, cylinder
+intersections, discrepancy, Exactly-N (`N = 0, 1` and Behrend bounds), generalized inner product
+(GIP), and Grolmusz's protocol (including the one-player boundary).
 -/
 
-open Cslib Cslib.Communication Cslib.Communication.NOF Finset Probability
-
 namespace CommunicationNOFTests
+
+open Cslib Cslib.Communication Cslib.Communication.NOF Finset Probability
 
 /-! ### Running a protocol -/
 
@@ -121,3 +125,186 @@ example {n c : ℕ} {γ : ℝ} {μ : NOF.PublicCoin (fun _ : Fin 2 => BitString 
     _ = 4 ^ c := mul_one _
 
 end CommunicationNOFTests
+
+namespace CommunicationNOFExactlyNTests
+
+open Cslib Cslib.Communication Cslib.Communication.NOF Filter
+
+/-! ### Leaves -/
+
+/-- Player `0` announces the conjunction of the bits it sees, then player `1` announces `x 0`. -/
+private def twoRounds : NOF.Protocol (fun _ : Fin 3 => Bool) Bool :=
+  .speak 0 (fun v => v ⟨1, by decide⟩ && v ⟨2, by decide⟩) (.output false)
+    (.speak 1 (fun v => v ⟨0, by decide⟩) (.output false) (.output true))
+
+example : twoRounds.leafCount = 3 := by
+  simp [twoRounds]
+
+/-- The input `(1, 1, 1)` reaches the rightmost leaf. -/
+example : (twoRounds.leaf ![true, true, true] : ℕ) = 2 := by
+  simp [twoRounds]
+
+/-- The input `(1, 0, 1)` reaches the leftmost leaf. -/
+example : (twoRounds.leaf ![true, false, true] : ℕ) = 0 := by
+  simp [twoRounds]
+
+/-! ### Exactly-N -/
+
+example : exactlyN 5 ![1, 2, 2] = true := exactlyN_eq_true_iff.mpr (by decide)
+
+example : exactlyN 5 ![1, 2, 3] = false := by
+  rw [Bool.eq_false_iff, ne_eq, exactlyN_eq_true_iff]
+  decide
+
+/-- With `N = 0` every input is `(0, 0, 0)`, so Exactly-0 is constant and needs no bits. -/
+example : NOF.Protocol.ecomplexityFun (exactlyN 0) = 0 := by
+  refine nonpos_iff_eq_zero.mp (ViewProtocol.ecomplexityFun_le_iff (k := 0) |>.mpr
+    ⟨.output true, funext fun x => ?_, le_rfl⟩)
+  rw [ViewProtocol.run_output, eq_comm, exactlyN_eq_true_iff]
+  simp only [Fin.val_eq_zero, add_zero]
+
+/-- Exactly-1 is not constant, so every protocol computing it writes a bit. -/
+example : 1 ≤ NOF.Protocol.ecomplexityFun (exactlyN 1) := by
+  refine ViewProtocol.le_ecomplexityFun_iff.mpr fun p hp => ?_
+  cases p with
+  | output z =>
+    have h0 := congrFun hp ![0, 0, 0]
+    have h1 := congrFun hp ![1, 0, 0]
+    simp only [ViewProtocol.run_output] at h0 h1
+    have h0' : exactlyN 1 ![0, 0, 0] = false := by
+      rw [Bool.eq_false_iff, ne_eq, exactlyN_eq_true_iff]
+      decide
+    have h1' : exactlyN 1 ![1, 0, 0] = true := exactlyN_eq_true_iff.mpr (by decide)
+    exact absurd ((h0.trans h0').symm.trans (h1.trans h1')) (by decide)
+  | speak i send p₀ p₁ => simp
+
+/-! ### The corners-theorem lower bound -/
+
+/-- The hypothesis of the lower bound holds for all large `N`, so the bound is not vacuous. -/
+example (c : ℕ) : ∃ N, cornersTheoremBound ((2 ^ c : ℝ)⁻¹ / 9) ≤ N / 2 + 1 :=
+  ⟨2 * cornersTheoremBound ((2 ^ c : ℝ)⁻¹ / 9), by omega⟩
+
+/-! ### Coloring converse and Behrend boundary witnesses -/
+
+/-- The `N = 1` triangle `{(0, 0), (1, 0), (0, 1)}` is corner-free `2`-colored by `p.1 + p.2`
+modulo `2`: `(0, 0)` has color `0` while `(1, 0)` and `(0, 1)` have color `1`, so
+`ExactlyN.coloringProtocol 1` computes `exactlyN 1` directly with depth at most `4`. -/
+example :
+    let col : ℕ × ℕ → Fin 2 := fun p => ⟨(p.1 + p.2) % 2, Nat.mod_lt _ (by decide)⟩
+    (ExactlyN.coloringProtocol 1 col).run = exactlyN 1 ∧
+      (ExactlyN.coloringProtocol 1 col).depth ≤ 4 := by
+  intro col
+  refine ⟨ExactlyN.run_coloringProtocol fun k x₁ y₁ x₂ y₂ ⟨⟨h1, e1⟩, ⟨h2, _⟩, ⟨h3, e3⟩, hs⟩ => ?_,
+    (ExactlyN.depth_coloringProtocol_le 1 col).trans (by decide)⟩
+  have c1 : (x₁ + y₁) % 2 = (x₂ + y₁) % 2 := by
+    have := congrArg Fin.val (e1.trans e3.symm); simpa [col] using this
+  omega
+
+/-- At `N = 100`, the Behrend protocol uses at most `19` bits, beating the trivial `101`-bit
+bound. -/
+example : NOF.Protocol.ecomplexityFun (exactlyN 100) ≤ 19 := by
+  have hlog : Nat.log 2 (100 + 1) < 7 :=
+    Nat.log_lt_of_lt_pow (by decide) (by decide : 100 + 1 < 2 ^ 7)
+  have hsqrt : Nat.sqrt (Nat.log 2 (100 + 1)) ≤ 2 := by
+    by_contra h
+    have h3 : 3 ≤ Nat.sqrt (Nat.log 2 (100 + 1)) := by omega
+    have hsq := (Nat.mul_le_mul h3 h3).trans (Nat.sqrt_le (Nat.log 2 (100 + 1)))
+    omega
+  exact (ExactlyN.ecomplexityFun_le_behrend 100).trans
+    (by exact_mod_cast (by omega : 4 * Nat.sqrt (Nat.log 2 (100 + 1)) + 11 ≤ 19))
+
+end CommunicationNOFExactlyNTests
+
+namespace CommunicationNOFGIPTests
+
+open Cslib Cslib.Communication Cslib.Communication.NOF Finset Probability BitString
+open scoped BigOperators
+
+/-- Three players with the strings `11`, `11`, `01`: only position `1` is all ones. -/
+example : gip (fun i : Fin 3 => if i = 2 then ![false, true] else ![true, true]) = true := by
+  decide
+
+/-- Three players with the strings `11`, `11`, `11`: two positions are all ones. -/
+example : gip (fun _ : Fin 3 => ![true, true]) = false := by
+  decide
+
+/-- With two players and one position the bias is `1 / 2`: `(-1) ^ (x ∧ y)` averages to `1 / 2`. -/
+example : 𝔼 c : Fin 2 → BitString 1, signVal (gip c) = 1 / 2 := by
+  rw [expect_signVal_gip]
+  norm_num
+
+/-- For three players with `1000` bits each, `R_{1/3}(GIP)` lies between `30` and `1001`. -/
+example :
+    30 ≤ PublicCoin.ecomplexityFun (1 / 3) (gip : (Fin 3 → BitString 1000) → Bool) ∧
+      PublicCoin.ecomplexityFun (1 / 3) (gip : (Fin 3 → BitString 1000) → Bool) ≤ 1001 := by
+  have hup : PublicCoin.ecomplexityFun (1 / 3) (gip : (Fin 3 → BitString 1000) → Bool) ≤
+      1000 + 1 :=
+    (ViewProtocol.PublicCoin.ecomplexity_le_protocol (by norm_num)).trans
+      (Protocol.ecomplexityFun_le_succ (X := fun _ : Fin 3 => BitString 1000) (i := 0) (j := 1)
+        (by decide) (fun v => v ⟨0, by decide⟩) id (fun _ => rfl) gip)
+  refine ⟨?_, hup⟩
+  obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp (ne_top_of_le_ne_top (by decide) hup)
+  have := PublicCoin.two_mul_lt_four_pow_mul_of_ecomplexityFun_gip_le hc.symm.le
+  norm_num at this
+  rw [← hc]
+  exact_mod_cast (by omega : 30 ≤ c)
+
+/-- **One player sees nothing**: a public-coin protocol of a single player for the generalized
+inner product of `n ≥ 1` bits cannot have error below `1 / 2`, at any cost. -/
+example {n c : ℕ} (hn : n ≠ 0) {γ : ℝ} (hγ : 0 ≤ γ)
+    (h : PublicCoin.ecomplexityFun (1 / 2 - γ) (gip : (Fin 1 → BitString n) → Bool) ≤ c) :
+    γ = 0 := by
+  have hp := PublicCoin.pow_le_of_ecomplexityFun_gip_le hγ h
+  norm_num [zero_pow hn] at hp
+  linarith
+
+end CommunicationNOFGIPTests
+
+namespace CommunicationNOFGrolmuszTests
+
+open Cslib Cslib.Communication Cslib.Communication.NOF Finset BitString
+
+/-! ### The chain -/
+
+/-- The column `(1, 1, 1)` against the pattern `z = (0, 1)`: the two bits add up to `1`. -/
+example : ∑ t, Grolmusz.chainTerm ![false, true] true ![true, true] t = true := by
+  rw [Grolmusz.sum_chainTerm _ _ _ (by decide)]
+  decide
+
+/-- The column `(1, 0, 0)` against the pattern `z = (0, 1)`: the bits add up to `0`. -/
+example : ∑ t, Grolmusz.chainTerm ![false, true] true ![false, false] t = false := by
+  rw [Grolmusz.sum_chainTerm _ _ _ (by decide)]
+  decide
+
+/-! ### Upper bounds -/
+
+/-! ### The sandwich with the lower bound -/
+
+/-- Grolmusz's upper bound and the Babai–Nisan–Szegedy lower bound together:
+`D(GIP) ≤ k (n / (2 ^ k - 1) + 2)`, and every bound `c` on `D(GIP)` has `2 n ≤ 4 ^ (k + 1) c`. -/
+example {k : ℕ} (hk : k ≠ 0) (n : ℕ) :
+    2 * n ≤ 4 ^ (k + 1) * (k * (n / (2 ^ k - 1) + 2)) := by
+  have h := Protocol.two_mul_le_four_pow_mul_of_ecomplexityFun_gip_le
+    (Grolmusz.ecomplexityFun_gip_le hk n)
+  simpa only [Fintype.card_fin] using h
+
+/-! ### One player -/
+
+/-- A single player sees nothing, so every protocol computes a constant. -/
+theorem run_eq_of_card_one {X : Fin 1 → Type} {Z : Type} (p : Protocol X Z) (x y : ∀ i, X i) :
+    p.run x = p.run y := by
+  induction p with
+  | output z => rfl
+  | speak i send p₀ p₁ ih₀ ih₁ =>
+    have hv : view i x = view i y := funext fun j => absurd (Subsingleton.elim j.val i) j.property
+    simp only [ViewProtocol.run_speak, hv, ih₀, ih₁]
+
+/-- No protocol computes the generalized inner product of one bit held by one player: its
+communication complexity is `⊤`. -/
+example : Protocol.ecomplexityFun (gip : (Fin 1 → BitString 1) → Bool) = ⊤ := by
+  refine top_le_iff.mp (ViewProtocol.le_ecomplexityFun_iff.mpr fun p hp => ?_)
+  have h := run_eq_of_card_one p (fun _ _ => false) (fun _ _ => true)
+  simp only [NOF.Protocol.run, hp] at h
+  exact absurd h (by decide)
+
+end CommunicationNOFGrolmuszTests

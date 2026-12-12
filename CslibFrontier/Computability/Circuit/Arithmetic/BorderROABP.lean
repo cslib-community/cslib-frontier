@@ -15,7 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
-import Mathlib.Data.Finset.Prod
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Unrestricted-pole-order, unrestricted-layer-degree border ROABPs
@@ -1028,10 +1028,8 @@ private theorem exists_balanced_matching_of_nodup_contains_X {n : ℕ}
     · simp at hv₁
   have hlX_mem (i : Fin n) : i ∈ lX :=
     List.mem_filterMap.2 ⟨borderROABPXVar n i, hx_mem i, by simp [extractX, borderROABPXVar]⟩
-  have hlX_len : lX.length = n := by
-    have hto : lX.toFinset = Finset.univ :=
-      Finset.eq_univ_iff_forall.2 fun i => List.mem_toFinset.2 (hlX_mem i)
-    rw [← List.toFinset_card_of_nodup hlX_nodup, hto, Finset.card_univ, Fintype.card_fin]
+  have hlX_len : lX.length = n :=
+    (hlX_nodup.length_eq_card_of_forall_mem hlX_mem).trans (Fintype.card_fin n)
   let k := n / 2
   have hk_le : k ≤ lX.length := hlX_len.symm ▸ Nat.div_le_self n 2
   have hlt_a (r : Fin k) : r.val < lX.length := lt_of_lt_of_le r.isLt hk_le

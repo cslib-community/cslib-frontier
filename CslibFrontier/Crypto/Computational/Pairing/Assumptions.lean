@@ -13,10 +13,6 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -93,7 +89,9 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF PrimeOrderGroupFamily
+
+attribute [local fun_prop] PairingGroupFamily.computableInPolyTime_pairEncoded
 
 section FixedExperiments
 
@@ -437,12 +435,11 @@ private def dbdhIdentityTest : P.DBDHDistinguisher :=
   fun _ _ u₀ _ _ _ z => pure (decide (u₀ = 0) && decide (z = 0))
 
 private theorem isPPT_dbdhIdentityTest : P.dbdhIdentityTest.IsPPT := by
-  have hd := P.encDBDHInput_groupParameters_polyTime .id'
-  refine (((P.encDBDHInput_leftZero_polyTime .id').beq
-    (P.G₀.computableInPolyTime_encode_zero hd)).bool_and'
-    ((P.encDBDHInput_candidateTarget_polyTime .id').beq
-      (P.GT.toFamily.computableInPolyTime_encode_zero hd))).isPPTOn.congr fun x => ?_
-  simp only [dbdhIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
+  refine (by realize_ppt : IsPPTOn P.encDBDHInput encBool fun x =>
+      pure (decide (P.G₀.encode x.groupParameters x.leftZero = P.G₀.encode x.groupParameters 0) &&
+        decide (P.GT.encode x.groupParameters x.candidateTarget =
+          P.GT.encode x.groupParameters 0))).congr fun x => ?_
+  simp only [dbdhIdentityTest, ProbComp.eval_pure,
     (P.G₀.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
 
 /-- **Expected inverse group order is negligible under `DecisionBDH`** (original): if
@@ -488,21 +485,6 @@ theorem DecisionBDH.negligible_inv_order {P : PairingGroupFamily} {d : ℕ → P
   decide (P.pairEncoded (d, u, v) =
     P.pairEncoded (d, P.G₀.encode d (P.G₀.generator d), w))
 
-private theorem computableInPolyTime_symmetricDDHCheck :
-    ComputableInPolyTime
-      (fun x : P.G₀.DDHInput =>
-        P.symmetricDDHCheck x.groupParameters
-          (P.G₀.encode x.groupParameters x.leftPublic)
-          (P.G₀.encode x.groupParameters x.rightPublic)
-          (P.G₀.encode x.groupParameters x.candidateShared))
-      P.G₀.encDDHInput encBool := by
-  have _ := P.computableInPolyTime_pairEncoded
-  have _ := P.G₀.encDDHInput_groupParameters_polyTime .id'
-  have _ := P.G₀.encDDHInput_leftPublic_polyTime .id'
-  have _ := P.G₀.encDDHInput_rightPublic_polyTime .id'
-  have _ := P.G₀.encDDHInput_candidateShared_polyTime .id'
-  realize_ppt [symmetricDDHCheck]
-
 /-- Distinguisher checking equation (15.8) when `P` is a symmetric pairing (`P.G₁ = P.G₀.self`).
 -/
 @[expose] def symmetricDDHDistinguisher : P.G₀.DDHDistinguisher :=
@@ -510,8 +492,9 @@ private theorem computableInPolyTime_symmetricDDHCheck :
     pure (P.symmetricDDHCheck d (P.G₀.encode d u) (P.G₀.encode d v) (P.G₀.encode d w))
 
 /-- `symmetricDDHDistinguisher` is uniform strict PPT. -/
-theorem isPPT_symmetricDDHDistinguisher : P.symmetricDDHDistinguisher.IsPPT :=
-  P.computableInPolyTime_symmetricDDHCheck.isPPTOn
+theorem isPPT_symmetricDDHDistinguisher : P.symmetricDDHDistinguisher.IsPPT := by
+  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, symmetricDDHDistinguisher,
+    symmetricDDHCheck]
 
 private theorem symmetricDDHCheck_eq_of_symmetric (h : P.G₁ = P.G₀.self) (d : P.G₀.Desc)
     (α β γ : ZMod (P.G₀.order d)) :
@@ -579,7 +562,6 @@ theorem isPPT_dlTargetToZeroAdversary
       fun x => adversary x.1 x.2) :
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encBits)) encBits
       fun x => P.dlTargetToZeroAdversary adversary x.1 x.2 := by
-  have _ := P.computableInPolyTime_pairEncoded
   realize_ppt [dlTargetToZeroAdversary]
 
 /-- **Discrete-log hardness in `G₀` implies discrete-log hardness in `GT`** ([BonehShoup2023],
@@ -611,7 +593,6 @@ theorem isPPT_dlTargetToOneAdversary
       fun x => adversary x.1 x.2) :
     IsPPTOn (encProd encUnary (encProd P.G₁.toFamily.encDesc encBits)) encBits
       fun x => P.dlTargetToOneAdversary adversary x.1 x.2 := by
-  have _ := P.computableInPolyTime_pairEncoded
   realize_ppt [dlTargetToOneAdversary]
 
 /-- **Discrete-log hardness in `G₁` implies discrete-log hardness in `GT`** ([BonehShoup2023],

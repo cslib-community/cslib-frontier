@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Descend
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Layout-Parameterized Leaf-Locate Prefix (`btreeLocateHitLayoutProg`)
@@ -159,10 +160,7 @@ private theorem btreeLocateHitLayout_empty {r : BTreeSliceRef} {B : BTreePoolBou
   · unfold btreeLocateHitLayoutProg
     rw [clientState_bind, hst_h, hres_h]
     simp [ha0, StateTransitionSpec.clientState_pure (D := Memory.spec 0)]
-  · unfold btreeLocateHitLayoutProg
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst_h, hres_h,
-      memoryCost_readSliceHeaderLayout]
-    simp [ha0]
+  · prog_cost [btreeLocateHitLayoutProg, hst_h, hres_h, memoryCost_readSliceHeaderLayout, ha0]
   · unfold btreeLocateHitLayoutProg
     refine Memory.RWConfined.bind_same hrw_h ?_
     rw [hst_h, hres_h]
@@ -199,18 +197,11 @@ private theorem btreeLocateHitLayout_nonempty_cost_res {r : BTreeSliceRef} {B : 
       metaCount (sl.nodes (descendToLeaf r.fpBits r.wValLane r.tMin sl.nodes
         hMaxBTree sl.root q)).metaWord := rfl
   refine ⟨?_, ?_⟩
-  · unfold btreeLocateHitLayoutProg
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst_h, hres_h,
-      memoryCost_readSliceHeaderLayout]
-    simp only [pure_bind]
-    rw [ite_eq_right ha_ne, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hdl_st, hdl_res,
-      hdl_mc, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hnd_st, hnd_res,
-      memoryCost_readBTreeNodeLayout, hMaxBTree_eq, swarRankScalarProg_eq_pure]
-    simp only [memoryCost_bind, memoryCost_pure,
-      StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-      StateTransitionSpec.clientResult_pure (D := Memory.spec 0),
-      checkLeafHitGenProg_eq_pure, memoryCost_ite]
-    split_ifs <;> omega
+  · have := hMaxBTree_eq
+    prog_cost [btreeLocateHitLayoutProg, hst_h, hres_h, memoryCost_readSliceHeaderLayout,
+      ite_eq_right ha_ne, hdl_st, hdl_res, hdl_mc, hnd_st, hnd_res,
+      memoryCost_readBTreeNodeLayout, swarRankScalarProg_eq_pure,
+      checkLeafHitGenProg_eq_pure]
   · unfold btreeLocateHitLayoutProg
     rw [clientResult_bind, hst_h, hres_h]
     simp only [pure_bind]

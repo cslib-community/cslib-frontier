@@ -116,31 +116,30 @@ theorem computableInPolyTime_fifthRoot :
 @[fun_prop]
 theorem computableInPolyTime_primeThresholdBound :
     ComputableInPolyTime primeThresholdBound encUnary encUnary := by
-  unfold primeThresholdBound; fun_prop
+  polytime [primeThresholdBound]
 
 /-- `primeDeg` is computable in polynomial time on unary naturals. -/
 @[fun_prop]
 theorem computableInPolyTime_primeDeg :
-    ComputableInPolyTime primeDeg encUnary encUnary := by
-  exact optionGetDWithInput (findWithInput
-    (mapWithInput (f := fun N i => primeThresholdBound N + 1 + i) (by fun_prop) (by fun_prop))
-    ((by fun_prop : ComputableInPolyTime (fun b : ℕ => decide b.Prime) encUnary encBool).comp
-      (snd encUnary encUnary))) (by fun_prop)
+    ComputableInPolyTime primeDeg encUnary encUnary :=
+  optionGetDWithInput (findWithInput
+    (mapWithInput (f := fun N i => primeThresholdBound N + 1 + i) (by polytime) (by polytime))
+    ((by polytime : ComputableInPolyTime (fun b : ℕ => decide b.Prime) encUnary encBool).comp
+      (snd encUnary encUnary))) (by polytime)
 
 /-- `ordTwoMod` is computable in polynomial time on unary naturals. -/
 theorem computableInPolyTime_ordTwoMod :
     ComputableInPolyTime ordTwoMod encUnary encUnary := by
   have hmod : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ (p.2 + 1) % p.1)
       (encProd encUnary encUnary) encNat :=
-    binary_mod' (binary_two_pow.comp (by fun_prop)) (by fun_prop)
-  have hf : ComputableInPolyTime
-      (fun q : ℕ => (List.range (q - 1)).find? fun i => 2 ^ (i + 1) % q == 1)
-      encUnary (encSilentOption encUnary) :=
-    findWithInput (range.comp (by fun_prop)) (hmod.beq (.const 1))
-  convert optionElimWithInput (body := fun _ x : ℕ => x + 1) hf (.const 0) (by fun_prop) using 1
-  funext q
+    binary_mod' (binary_two_pow.comp (by polytime)) (by polytime)
+  refine (optionElimWithInput (encA := encUnary) (encB := encUnary) (encC := encUnary)
+    (body := fun _ x : ℕ => x + 1)
+    (findWithInput (list := fun q => List.range (q - 1))
+      (test := fun q i => 2 ^ (i + 1) % q == 1) (by polytime) (hmod.beq (.const 1)))
+    (.const 0) (by polytime)).of_enc_eq fun q => congrArg encUnary ?_
   unfold ordTwoMod
-  cases (List.find? (fun i => 2 ^ (i + 1) % q == 1) (List.range (q - 1))) <;> rfl
+  cases List.find? (fun i => 2 ^ (i + 1) % q == 1) (List.range (q - 1)) <;> rfl
 
 /-- `qAdicValTwoPowSubOne` is computable in polynomial time on unary naturals. -/
 theorem computableInPolyTime_qAdicValTwoPowSubOne :
@@ -181,15 +180,12 @@ private theorem polyTrim_eq_take (p : List Bool) :
 
 /-- `polyTrim` is computable in polynomial time on bit lists. -/
 theorem computableInPolyTime_polyTrim : ComputableInPolyTime polyTrim encBits encBits := by
-  have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => trimStep p.1 p.2)
-      (encProd (encProd encUnary encUnary) encBool) (encProd encUnary encUnary) := by
-    unfold trimStep; fun_prop
   have hfold : ComputableInPolyTime (fun p : List Bool => p.foldl trimStep (0, 0))
       encBits (encProd encUnary encUnary) := by
     refine foldl' (encA := encBool) (encL := encBits) (encB := encProd encUnary encUnary)
-      id' (.const (0, 0)) hstep
+      id' (.const (0, 0)) (by polytime [trimStep])
       (B := fun p : List Bool => (encProd encUnary encUnary (p.length, p.length)).length)
-      (by fun_prop : ComputableInPolyTime (fun p : List Bool => (p.length, p.length))
+      (by polytime : ComputableInPolyTime (fun p : List Bool => (p.length, p.length))
         encBits (encProd encUnary encUnary)).polyBounded_length fun p i _ => ?_
     have hb := foldl_trimStep_bounds (p.take i) 0 0 le_rfl
     enc_len [List.length_take, Nat.zero_add] at hb ⊢
@@ -227,7 +223,7 @@ theorem computableInPolyTime_polyMul :
       (par := id) (list := fun x : (List Bool × List Bool) × ℕ => List.range (x.2 + 1))
       (step := fun (x : (List Bool × List Bool) × ℕ) (acc : Bool) (i : ℕ) =>
         acc ^^ (x.1.1.getD i false && x.1.2.getD (x.2 - i) false))
-      id' (by fun_prop) (.const false) (by fun_prop)
+      id' (by polytime) (.const false) (by polytime)
       (B := fun _ => max (encBool false).length (encBool true).length)
       (.const _) fun _ _ _ => by cases (_ : List ℕ).foldl _ _ <;> simp
   polytime [polyMul]
@@ -261,10 +257,10 @@ private theorem polyTime_polyDivMod :
       (encProd encBits encBits) (encProd encBits encBits) :=
   (iterateWith_spec
     (invariant := fun p _ st => st.1.length ≤ p.1.length ∧ st.2.length ≤ p.1.length)
-    (by fun_prop) (by fun_prop) (by fun_prop) polyTime_polyDivModStep
+    (by polytime) (by polytime) (by polytime) polyTime_polyDivModStep
     (fun p => ⟨by simp, length_polyTrim_le p.1⟩)
     (fun _ _ _ _ hst => length_polyDivModStep_le _ _ _ hst.1 hst.2)
-    (by fun_prop : ComputableInPolyTime (fun p : List Bool × List Bool => 3 * p.1.length + 1)
+    (by polytime : ComputableInPolyTime (fun p : List Bool × List Bool => 3 * p.1.length + 1)
       (encProd encBits encBits) encUnary).polyBounded
     fun _ _ _ _ hst => by enc_len).1
 
@@ -290,19 +286,16 @@ private theorem length_polyGcdStep_le (a b : List Bool) {n : ℕ}
 /-- `polyGcd` is computable in polynomial time. -/
 theorem computableInPolyTime_polyGcd :
     ComputableInPolyTime (fun p : List Bool × List Bool => polyGcd p.1 p.2)
-      (encProd encBits encBits) encBits := by
-  have hstep : ComputableInPolyTime (fun x : Bool × List Bool × List Bool => polyGcdStep x.2)
-      (encProd encBool (encProd encBits encBits)) (encProd encBits encBits) := by
-    unfold polyGcdStep; fun_prop
-  exact (fst encBits encBits).comp (iterateWith_spec
+      (encProd encBits encBits) encBits :=
+  (fst encBits encBits).comp (iterateWith_spec
     (step := fun (_ : Bool) x => polyGcdStep x)
     (invariant := fun p _ st =>
       st.1.length ≤ max p.1.length p.2.length ∧ st.2.length ≤ max p.1.length p.2.length)
-    (.const true) (by fun_prop) (by fun_prop) hstep
+    (.const (encOut := encBool) true) (by polytime) (by polytime) (by polytime [polyGcdStep])
     (fun p => ⟨(length_polyTrim_le p.1).trans (le_max_left _ _),
       (length_polyTrim_le p.2).trans (le_max_right _ _)⟩)
     (fun _ _ _ _ hst => length_polyGcdStep_le _ _ hst.1 hst.2)
-    (by fun_prop : ComputableInPolyTime
+    (by polytime : ComputableInPolyTime
       (fun p : List Bool × List Bool => 3 * max p.1.length p.2.length + 1)
       (encProd encBits encBits) encUnary).polyBounded
     fun _ _ _ _ hst => by enc_len).1
@@ -328,7 +321,7 @@ private theorem polyTime_kernelBasisBits :
     (.const true) (snd _ _) (bitsSingles.comp (fst _ _))
     (polyTime_kernelStepBits.comp
       (((snd encBool (encList encBits)).comp (fst _ _)).prod (snd _ _)))
-    (by fun_prop : ComputableInPolyTime
+    (by polytime : ComputableInPolyTime
       (fun p : ℕ × List (List Bool) => p.1 * (2 * p.1 + 1))
       (encProd encUnary (encList encBits)) encUnary).polyBounded
     fun p i _ => ?_
@@ -396,9 +389,7 @@ private theorem length_polyMul_le' (a b : List Bool) :
 
 private theorem polyTime_primeGeThree :
     ComputableInPolyTime (fun q : ℕ => decide (q.Prime ∧ 3 ≤ q)) encUnary encBool := by
-  have heq : (fun q : ℕ => decide (q.Prime ∧ 3 ≤ q)) =
-      fun q => decide q.Prime && decide (3 ≤ q) := by funext q; simp
-  rw [heq]; fun_prop
+  polytime
 
 private theorem polyTime_shoupCyclicFactorBounded :
     ComputableInPolyTime
@@ -407,13 +398,11 @@ private theorem polyTime_shoupCyclicFactorBounded :
           if q.Prime ∧ 3 ≤ q then qAdicValTwoPowSubOne q (ordTwoMod q) - 1 else 0]
           (berlekampIrreducibleFactor (List.replicate q true)))
       encUnary encBits := by
+  have _ := computableInPolyTime_qAdicValTwoPowSubOne
+  have _ := computableInPolyTime_ordTwoMod
   have hcnt : ComputableInPolyTime
       (fun q : ℕ => if q.Prime ∧ 3 ≤ q then qAdicValTwoPowSubOne q (ordTwoMod q) - 1 else 0)
-      encUnary encUnary := by
-    have hk := computableInPolyTime_qAdicValTwoPowSubOne.comp
-      (id'.prod computableInPolyTime_ordTwoMod)
-    convert ite' polyTime_primeGeThree (unary_sub.comp (hk.prod (.const 1))) (.const 0) using 1
-    funext q; by_cases h : q.Prime ∧ 3 ≤ q <;> simp [h]
+      encUnary encUnary := by polytime
   refine (iterateWith_spec
     (invariant := fun q k g =>
       g = (fun f => berlekampIrreducibleFactor (polyComposePow q f))^[k]
@@ -439,14 +428,14 @@ private theorem polyTime_shoupCyclicFactorBounded :
 private theorem polyTime_shoupUnitVec (idx : ℕ) :
     ComputableInPolyTime
       (fun q : ℕ => (List.range q).map fun i => if i == idx then [true] else [])
-      encUnary (encList encBits) :=
-  mapWithInput range (by fun_prop)
+      encUnary (encList encBits) := by
+  polytime
 
 private theorem polyTime_shoupLAdd :
     ComputableInPolyTime
       (fun p : ℕ × List (List Bool) × List (List Bool) => shoupLAdd p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd (encList encBits) (encList encBits))) (encList encBits) :=
-  mapWithInput (by fun_prop) (by fun_prop)
+      (encProd encUnary (encProd (encList encBits) (encList encBits))) (encList encBits) := by
+  polytime [shoupLAdd]
 
 private def shoupLMulSum (a b : List (List Bool)) (cnt off1 off2 : ℕ) : List Bool :=
   (List.range cnt).foldl
@@ -484,16 +473,16 @@ private theorem polyTime_shoupLMulSum :
         polyAdd x.1.2
           (polyMul (x.1.1.1.1.getD (x.1.1.2.1 + x.2) [])
             (x.1.1.1.2.getD (x.1.1.2.2 - x.2) [])))
-      (encProd (encProd EA encBits) encUnary) encBits := by fun_prop
+      (encProd (encProd EA encBits) encUnary) encBits := by polytime
   have hbound : ComputableInPolyTime
       (fun p : (List (List Bool) × List (List Bool)) × (ℕ × ℕ × ℕ) =>
         (encList encBits p.1.1).length + (encList encBits p.1.2).length)
-      (encProd EP (encProd encUnary (encProd encUnary encUnary))) encUnary := by fun_prop
+      (encProd EP (encProd encUnary (encProd encUnary encUnary))) encUnary := by polytime
   exact foldlWith (encA := encUnary) (encP := EA) (encL := encList encUnary) (encB := encBits)
     (par := fun p => (p.1, p.2.2)) (list := fun p => List.range p.2.1)
     (step := fun par acc t =>
       polyAdd acc (polyMul (par.1.1.getD (par.2.1 + t) []) (par.1.2.getD (par.2.2 - t) [])))
-    (by fun_prop) (by fun_prop) (.const []) hstep hbound.polyBounded
+    (by polytime) (by polytime) (.const []) hstep hbound.polyBounded
     fun p i _ => by
       simpa only [encBits_apply] using
         length_foldl_shoupLMulSum_le p.1.1 p.1.2 p.2.2.1 p.2.2.2 ((List.range p.2.1).take i)
@@ -567,7 +556,7 @@ private theorem polyTime_shoupLFrobQBounded :
     (invariant := fun p _ x =>
       x.length ≤ p.1.1 + p.2.length ∧
         ∀ v ∈ x, v.length ≤ p.1.2.length + (encList encBits p.2).length)
-    (fst _ _) (by fun_prop) (snd _ _) hstep
+    (fst _ _) (by polytime) (snd _ _) hstep
     (fun _ => ⟨Nat.le_add_left _ _, fun _ hv => by
       simpa only [encBits_apply] using
         (length_le_encList_of_mem encBits hv).trans (Nat.le_add_left _ _)⟩)
@@ -575,7 +564,7 @@ private theorem polyTime_shoupLFrobQBounded :
       obtain ⟨hl, hrows⟩ := length_shoupLMul _ _ _ _ (isEmpty_polyTrim_false_of_lt_ite hk)
       exact ⟨by unfold shoupFrobStep; exact hl.le.trans (Nat.le_add_right _ _), fun v hv => by
         unfold shoupFrobStep at hv; exact (hrows v hv).trans (Nat.le_add_right _ _)⟩)
-    (by fun_prop : ComputableInPolyTime
+    (by polytime : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List (List Bool) =>
         (p.1.1 + p.2.length) * (2 * (p.1.2.length + (encList encBits p.2).length) + 1))
       (encProd (encProd encUnary encBits) (encList encBits)) encUnary).polyBounded
@@ -609,20 +598,14 @@ private theorem polyTime_shoupBetaBounded :
       (fun x : (ℕ × List Bool) × (List (List Bool) × List (List Bool)) => shoupBetaStep x.1 x.2)
       (encProd (encProd encUnary encBits) (encProd (encList encBits) (encList encBits)))
       (encProd (encList encBits) (encList encBits)) := by
-    unfold shoupBetaStep
-    exact (polyTime_shoupLAdd.comp
-      (((fst encUnary encBits).comp (fst (encProd encUnary encBits)
-        (encProd (encList encBits) (encList encBits)))).prod
-        (snd (encProd encUnary encBits) (encProd (encList encBits) (encList encBits))))).prod
-      (polyTime_shoupLFrobQBounded.comp
-        ((fst (encProd encUnary encBits) (encProd (encList encBits) (encList encBits))).prod
-          ((snd (encList encBits) (encList encBits)).comp
-            (snd (encProd encUnary encBits) (encProd (encList encBits) (encList encBits))))))
+    have _ := polyTime_shoupLAdd
+    have _ := polyTime_shoupLFrobQBounded
+    polytime [shoupBetaStep]
   refine (fst (encList encBits) (encList encBits)).comp (iterateWith_spec
     (invariant := fun p _ st =>
       st.1.length ≤ p.1 ∧ st.2.length ≤ p.1 ∧
         (∀ v ∈ st.1, v.length ≤ p.2.length + 1) ∧ ∀ v ∈ st.2, v.length ≤ p.2.length + 1)
-    id' (by fun_prop)
+    id' (by polytime)
     ((replicate (fst _ _) (.const [])).prod ((polyTime_shoupUnitVec 1).comp (fst _ _))) hstep
     (fun _ => ⟨by simp, by simp, fun _ hv => by simp [(List.mem_replicate.mp hv).2],
       fun _ hv => by rcases List.mem_map.mp hv with ⟨_, _, rfl⟩; split_ifs <;> simp⟩)
@@ -645,7 +628,7 @@ private theorem polyTime_shoupBetaBounded :
           exact ⟨hl.le, fun v hv => (hrows v hv).trans (Nat.le_succ _)⟩
       unfold shoupBetaStep
       exact ⟨by simp [shoupLAdd], h2.1, h1_rows, h2.2⟩)
-    (by fun_prop : ComputableInPolyTime
+    (by polytime : ComputableInPolyTime
       (fun p : ℕ × List Bool => 3 * (p.1 * (2 * (p.2.length + 1) + 1)) + 1)
       (encProd encUnary encBits) encUnary).polyBounded
     fun p _ st _ hinv => by
@@ -686,22 +669,18 @@ private theorem polyTime_shoupPowersBounded :
       (fun x : ((ℕ × List Bool) × List (List Bool)) ×
           (List (List (List Bool)) × List (List Bool)) =>
         shoupPowersStep x.1 x.2) (encProd EIn ESt) ESt := by
-    unfold shoupPowersStep
-    exact ((snoc (encList encBits)).comp (snd EIn ESt)).prod
-      (polyTime_shoupLMul.comp
-        (((fst (encProd encUnary encBits) (encList encBits)).comp (fst EIn ESt)).prod
-          (((snd (encList (encList encBits)) (encList encBits)).comp (snd EIn ESt)).prod
-            ((snd (encProd encUnary encBits) (encList encBits)).comp (fst EIn ESt)))))
+    have _ := polyTime_shoupLMul
+    polytime [shoupPowersStep, EIn, ESt]
   have hbound : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List (List Bool) =>
         2 * ((p.1.1 + 1) * (2 * (p.1.1 * (2 * (p.1.2.length + 1) + 1)) + 1)) + 1 +
-          p.1.1 * (2 * (p.1.2.length + 1) + 1)) EIn encUnary := by fun_prop
+          p.1.1 * (2 * (p.1.2.length + 1) + 1)) EIn encUnary := by polytime
   refine (fst (encList (encList encBits)) (encList encBits)).comp (iterateWith_spec
     (invariant := fun p k st =>
       st.1.length = k ∧ st.2.length ≤ p.1.1 ∧
         (∀ u ∈ st.1, u.length ≤ p.1.1 ∧ ∀ v ∈ u, v.length ≤ p.1.2.length + 1) ∧
         ∀ v ∈ st.2, v.length ≤ p.1.2.length + 1)
-    id' (by fun_prop)
+    id' (by polytime)
     ((const ([] : List (List (List Bool)))).prod
       ((polyTime_shoupUnitVec 0).comp ((fst encUnary encBits).comp (fst _ _)))) hstep
     (fun _ => ⟨by simp, by simp, by simp,
@@ -730,9 +709,8 @@ private theorem polyTime_shoupMinPolyMatrix :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List (List (List Bool)) => shoupMinPolyMatrix p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) (encList (encList encBits)))
-      (encList encBits) :=
-  mapWithInput (by fun_prop)
-    (listToBits.comp (mapWithInput (by fun_prop) (by fun_prop)))
+      (encList encBits) := by
+  polytime [shoupMinPolyMatrix]
 
 section ShoupIrreducibleSection
 attribute [local irreducible] shoupCyclicFactor shoupBetaBounded shoupPowersBounded
@@ -748,7 +726,7 @@ theorem computableInPolyTime_shoupIrreducibleBits :
   have hmat := polyTime_shoupMinPolyMatrix.comp
     ((id'.prod computableInPolyTime_ordTwoMod).prod hpows)
   have hvec := computableInPolyTime_kernelVecBits.comp
-    ((by fun_prop : ComputableInPolyTime (fun q : ℕ => q + 1) encUnary encUnary).prod hmat)
+    ((by polytime : ComputableInPolyTime (fun q : ℕ => q + 1) encUnary encUnary).prod hmat)
   convert ite' polyTime_primeGeThree hvec (.const []) using 1
   funext q; unfold shoupIrreducibleBits
   by_cases h : q.Prime ∧ 3 ≤ q

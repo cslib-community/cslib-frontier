@@ -57,7 +57,7 @@ theorem realizes_scatterStep : Realizes .exact
     (.refl _) (WordEncoding.encode (α := Option ℕ × ℕ)) scatterStepSafe (fun _ _ => 0) := by
   realize [realizes_link]
   all_goals first
-    | exact h.1.of_le (by have := h.2.1; have := h.2.2.1; omega)
+    | fits [h.1, h.2.1, h.2.2.1]
     | exact h.2.2.2 (by assumption)
     | omega
 
@@ -75,7 +75,7 @@ private theorem scatterStep_progress {n sz w md : ℕ} {z : Fin n} {g : Cell →
   rcases h.table.lookup (d := T.deg) (by omega) with ⟨h0, _⟩ | ⟨i, hi, hdi, hci, _, hno⟩
   · have h0' : g (.cons T.deg) = 0 := h0
     simp only [h0', ite_true, Record.wp_write_bind, Record.wp_pure, Cell.ok]
-    exact ⟨⟨by omega, hfit.of_le T.root.isLt⟩, Or.inl trivial⟩
+    exact ⟨⟨by omega, by fits⟩, Or.inl trivial⟩
   · have hci' : g (.cons T.deg) = slots[i].root.val + 1 := hci
     simp only [hci', Nat.add_one_ne_zero, ite_false, Record.wp_write_bind, Nat.add_sub_cancel,
       Cell.ok]
@@ -97,9 +97,8 @@ theorem scatterStepSafe_of_placing {n sz w base md : ℕ} {z : Fin n}
     scatterStepSafe w ![n, base, T.root.val, md] mem := by
   have hdn := h.deg_bounds.2
   have hdeg : mem.mem (base + 5 * n + T.root.val) = T.deg := by
-    have hd := ValidSubtree.deg_root h.valid.1
     simpa only [view, Record.Layout.abs, Cell.ok, T.root.isLt, ite_true, layout,
-      FHTree.deg] using hd
+      FHTree.deg] using ValidSubtree.deg_root h.valid.1
   change Fits w (base + (9 * n + 5)) ∧ T.root.val < n ∧
     mem.mem (base + 5 * n + T.root.val) ≤ n ∧ _
   refine ⟨hfit, T.root.isLt, by omega, ?_⟩
@@ -121,14 +120,13 @@ theorem scatterStepSafe_of_placing {n sz w base md : ℕ} {z : Fin n}
     rw [hci', Nat.add_sub_cancel]
     let clear : Memory.State :=
       ⟨Function.update mem.mem (base + 8 * n + T.deg) 0, mem.frontier⟩
-    have ha := (layout n base).abs_write (m := mem) (i := .cons T.deg)
-      (by change T.deg ≤ n; omega) 0
     let old := view n ((layout n base).abs mem)
     have hv : view n ((layout n base).abs clear) =
         { old with cons := Function.update old.cons T.deg 0 } := by
       change view n ((layout n base).abs
         ⟨Function.update mem.mem ((layout n base).addr (.cons T.deg)) 0, mem.frontier⟩) = _
-      rw [ha, view_update_cons]
+      rw [(layout n base).abs_write (m := mem) (i := .cons T.deg) (by change T.deg ≤ n; omega) 0,
+        view_update_cons]
     obtain ⟨hT, hS, _, _⟩ := h.collide hi hdi hno hv
     exact linkSafe_of_validRoots hfit hT hS
 
@@ -145,7 +143,7 @@ private theorem scatter_whileSafe {n sz w base : ℕ} {z : Fin n}
   | 0, _, _, _, _, _, _, hfuel => absurd hfuel (Nat.not_lt_zero _)
   | fuel + 1, mem, T, slots, md, halloc, h, hfuel => by
     have hsafe := scatterStepSafe_of_placing hfit h
-    have hprog := scatterStep_progress (hfit.of_le (by omega)) h
+    have hprog := scatterStep_progress (w := w) (by fits) h
     obtain ⟨hrec, hpost⟩ := (Record.wp_iff _ _ _).mp hprog
     obtain ⟨_, hres, habs, hi'⟩ :=
       (Record.refinement (layout n base) w).simulates_client (scatterStep (T.root.val, md))
@@ -179,10 +177,8 @@ theorem scatterSafe_of_placing {n sz w base md : ℕ} {z : Fin n}
     {mem : Memory.State} {T : FHTree n} {slots : List (FHTree n)}
     (hfit : Fits w (base + (9 * n + 5))) (halloc : (layout n base).Inv mem)
     (h : Placing sz z (view n ((layout n base).abs mem)) T slots md) :
-    scatterSafe w ![n, base, T.root.val, md] mem := by
-  exact ⟨hfit, T.root.isLt, scatter_whileSafe hfit (n + 1) halloc h (by
-    have := h.length_lt
-    omega)⟩
+    scatterSafe w ![n, base, T.root.val, md] mem :=
+  ⟨hfit, T.root.isLt, scatter_whileSafe hfit (n + 1) halloc h (Nat.lt_succ_of_le h.length_lt.le)⟩
 
 /-- One uniform native emitter for the complete original consolidation recursion. It preserves
 both the linked memory source and its returned maximum degree, using the shared while rule. -/
@@ -192,7 +188,7 @@ theorem realizes_scatter : Realizes .exact
     (.refl _) (WordEncoding.encode (α := ℕ)) scatterSafe (fun _ _ => 0) := by
   realize [realizes_scatterStep] rewriting [link_scatter_eq_boundedWhile]
   all_goals first
-    | exact h.1.of_le (by omega)
+    | fits [h.1]
     | exact fun _ => h.2.2
 
 end Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native

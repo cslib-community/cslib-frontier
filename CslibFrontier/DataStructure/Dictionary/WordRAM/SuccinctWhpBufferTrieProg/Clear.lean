@@ -114,20 +114,11 @@ private theorem realizesBounded_bufClearStepsGen :
       BufClearStepsGenPre
       (fun _ _ => 0) := by
   unfold bufClearStepsGenProg
-  have hmrt := realizesBounded_mkBufRtGen
-  have hc_rt := realizesBounded_bufClearStepsRt
-  realize
-  all_goals
-    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, k⟩
-    obtain ⟨c, U, V, w₀, n_max, tr, henv, rfl, hep, hrep, hclr⟩ := h
-    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
-      (w := w₀) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    first
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [hrt_st, hrt_res]
-       exact ⟨mkBufRt_valid henv hep, tr, mkBufRt_memRep_iff.mp hrep, hclr⟩)
+  exact realizesBounded_bufBindMkRt_of realizesBounded_bufClearStepsRt
+    fun _ _ _ _ _ _ ⟨c, U, V, _, n_max, tr, henv, hcp, hep, hrep, hclr⟩ => by
+      have hw_eq := henv.2.2.1; subst hw_eq
+      exact ⟨c, U, V, n_max, henv, hcp, mkBufRt_valid henv hep, tr,
+        mkBufRt_memRep_iff.mp hrep, hclr⟩
 
 theorem realizes_bufClearStepsGen :
     Realizes .exact bufClearStepsGenProg
@@ -154,22 +145,9 @@ theorem bufClearStepsGenProg_spec {c U V w n_max base ep k : ℕ}
   obtain ⟨hfr, hmc, hvp, hrep', hrw⟩ :=
     bufClearStepsRtProg_spec hv_rt (mkBufRt_memRep_iff.mp hrep) hclr (k := k)
   unfold bufClearStepsGenProg
-  have hrw_gen : Memory.RWConfined
-      ((mkBufRt c U V w n_max base ep).hdrSet ∪ (mkBufRt c U V w n_max base ep).childSet ∪
-        (mkBufRt c U V w n_max base ep).metaSet)
-      ((mkBufRt c U V w n_max base ep).hdrSet ∪ (mkBufRt c U V w n_max base ep).childSet ∪
-        (mkBufRt c U V w n_max base ep).metaSet) s
-      (mkBufRtGenProg ((mkWhpCoreParams c U V w n_max, base), ep) >>= fun rt =>
-        bufClearStepsRtProg (rt, k)) :=
-    bufBindMkRt_rwConfined henv hrw
-  obtain ⟨hst_g, -, hmc_g, hvp_g⟩ :=
-    bufBindMkRt_spec (rtProg := fun rt => bufClearStepsRtProg (rt, k)) henv hep rfl rfl hmc hvp
-  refine ⟨hst_g ▸ hfr, hmc_g, hvp_g, ?_, ?_⟩
-  · rw [hst_g]
-    exact mkBufRt_memRep_iff.mpr hrep'
-  · exact bufEpFrame_of_rwConfined henv.2.1 hep hrw_gen Set.subset_union_left
-      (BufRt.ItemsTailFrame.of_disjoint hv_rt.hw_pos (disjoint_hcm_items hv_rt)
-        fun _ ha => hrw_gen.mem_eq_of_not_mem ha)
+  exact bufBindMkRt_mut_spec henv hep Set.subset_union_left hfr hmc hvp hrep' hrw
+    (BufRt.ItemsTailFrame.of_disjoint hv_rt.hw_pos (disjoint_hcm_items hv_rt)
+      fun _ ha => hrw.mem_eq_of_not_mem ha)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

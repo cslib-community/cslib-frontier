@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time access to binary matrix words
@@ -68,14 +67,6 @@ theorem matrixBinaryRowDot {α : Type} {input : α ↪ List Bool}
         Cslib.Matrix.binaryEntry (colsA a) (width a) (wordA a) (rowA a) (j + colOffsetA a) *
           Cslib.Matrix.binaryEntry (colsB a) (width a) (wordB a) (rowB a) j).sum)
       input encNat := by
-  have hp := id' (encIn := encProd input encUnary)
-  have hcolA : ComputableInPolyTime (fun p : α × ℕ => p.2 + colOffsetA p.1)
-      (encProd input encUnary) encUnary :=
-    unary_add.comp (hp.snd'.prod (hcolOffsetA.comp hp.fst'))
-  have htermA := matrixBinaryEntry (hcolsA.comp hp.fst') (hwidth.comp hp.fst')
-    (hwordA.comp hp.fst') (hrowA.comp hp.fst') hcolA
-  have htermB := matrixBinaryEntry (hcolsB.comp hp.fst') (hwidth.comp hp.fst')
-    (hwordB.comp hp.fst') (hrowB.comp hp.fst') hp.snd'
-  exact binary_sum.comp (mapWithInput (range.comp hcount) (binary_mul' htermA htermB))
+  polytime
 
 end Turing.MultiTapeTM.ComputableInPolyTime

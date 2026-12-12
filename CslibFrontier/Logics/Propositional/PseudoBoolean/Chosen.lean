@@ -28,20 +28,22 @@ of the encodings are stated through it.
 * `Cslib.Logic.PL.VeriPB.mem_chosen`, `Cslib.Logic.PL.VeriPB.exists_chosen_eq`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB
 
 variable {n : ℕ}
 
 /-- The elements of `Fin n` that an assignment chooses: those whose variable is true. -/
-def chosen (n : ℕ) (σ : ℕ → Bool) : Finset (Fin n) := Finset.univ.filter fun v => σ v.val
+@[expose] def chosen (n : ℕ) (σ : ℕ → Bool) : Finset (Fin n) := Finset.univ.filter fun v => σ v.val
 
 @[simp] theorem mem_chosen {σ : ℕ → Bool} {v : Fin n} : v ∈ chosen n σ ↔ σ v.val = true := by
   simp [chosen]
 
 /-- **Every set of elements is chosen** by some assignment. -/
 theorem exists_chosen_eq (s : Finset (Fin n)) : ∃ σ, chosen n σ = s :=
-  ⟨fun v => decide (∃ h : v < n, (⟨v, h⟩ : Fin n) ∈ s), by ext v; simp⟩
+  ⟨fun v => decide (∃ h : v < n, (⟨v, h⟩ : Fin n) ∈ s), by
+    ext v
+    simp⟩
 
 end Cslib.Logic.PL.VeriPB

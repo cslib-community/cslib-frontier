@@ -48,8 +48,8 @@ the combined item width `keyBits U + valBits V = 2 * w` exceeds a single `w`-bit
 ## Main results
 
 * `pairQuotAt_writePair_self`, `pairValAt_writePair_self`, `pairQuotAt_writePair_of_ne`,
-  `pairValAt_writePair_of_ne`, `writePair_outside`: readback, isolation, and outside-frame array
-  laws for 2-slice `(q_bits, v_bits)` dense pair streams.
+  `pairValAt_writePair_of_ne`, `writePair_apply_of_outside`, `writePair_outside`: readback,
+  isolation, and outside-frame array laws for 2-slice `(q_bits, v_bits)` dense pair streams.
 * `realizesBounded_readPairGen`, `realizesBounded_writePairGen`, `realizesBounded_swapPairGen`:
   parameter-free `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
 * `rwConfined_readPairGen`, `rwConfined_writePairGen`, `rwConfined_swapPairGen`:
@@ -110,6 +110,16 @@ theorem pairValAt_writePair_of_ne {itemBase q_bits v_bits w d d' q v : ℕ} (hw 
   unfold writePair
   rw [pairValAt_writePairVal_of_ne hw _ hne, pairValAt_writePairQuot hw]
 
+/-- Writing `(q, v)` at slot `d` leaves every word address strictly outside
+`[itemBase + wOffQ q_bits v_bits w d, itemBase + wOffV q_bits v_bits w d + 1]` unchanged. -/
+theorem writePair_apply_of_outside {itemBase q_bits v_bits w d q v addr : ℕ} (mem : ℕ → ℕ)
+    (hout : addr < itemBase + wOffQ q_bits v_bits w d ∨
+      itemBase + wOffV q_bits v_bits w d + 1 < addr) :
+    writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
+  have hle : wOffQ q_bits v_bits w d ≤ wOffV q_bits v_bits w d := Nat.le_add_right _ _
+  unfold writePair writePairVal writePairQuot
+  rw [writeBitSlice_outside (by omega) (by omega), writeBitSlice_outside (by omega) (by omega)]
+
 /-- `writePair` at slot `d < n` leaves every word address outside
 `[itemBase, itemBase + packedWords n (q_bits + v_bits) w)` unchanged. -/
 theorem writePair_outside {itemBase n q_bits v_bits w d q v addr : ℕ} (hw : 0 < w) (hd : d < n)
@@ -118,8 +128,7 @@ theorem writePair_outside {itemBase n q_bits v_bits w d q v addr : ℕ} (hw : 0 
     writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
   have hltQ := wOffQ_add_one_lt_packedWords (q_bits := q_bits) (v_bits := v_bits) hw hd
   have hltV := wOffV_add_one_lt_packedWords (q_bits := q_bits) (v_bits := v_bits) hw hd
-  unfold writePair writePairVal writePairQuot
-  rw [writeBitSlice_outside (by omega) (by omega), writeBitSlice_outside (by omega) (by omega)]
+  exact writePair_apply_of_outside mem (by omega)
 
 /-! ## Section 2: `Memory.Prog` 2-Slice Pair Accessors via `RealizesBounded` and `FramedTriple` -/
 

@@ -17,6 +17,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -880,12 +881,7 @@ theorem sqrt_lower_bound_equality {n : ℕ} {ε : ℝ}
   have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
   have htwo_log2 : (1 : ℝ) < 2 * Real.log 2 := by
     have h4 : Real.exp 1 < 4 := by linarith [Real.exp_one_lt_d9]
-    have hlog4 : (1 : ℝ) < Real.log 4 := by
-      rw [← Real.log_exp 1]
-      exact Real.log_lt_log (Real.exp_pos 1) h4
-    have heq4 : Real.log 4 = 2 * Real.log 2 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]; norm_num
-    linarith
+    real_log [h4]
   set B : ℝ := 2 * ((c + 1 : ℝ)) * Real.log 2 / (1 - 2 * ε) ^ 2
   have hB0 : 0 ≤ B := by positivity
   let t : ℕ := Nat.floor B + 1
@@ -902,11 +898,7 @@ theorem sqrt_lower_bound_equality {n : ℕ} {ε : ℝ}
       have hBmul : B * ((1 - 2 * ε) ^ 2 / 2) = ((c + 1 : ℝ)) * Real.log 2 := by
         simp only [B]; field_simp
       linarith [show 2 * (t : ℝ) * ((1 - 2 * ε) / 2) ^ 2 = (t : ℝ) * ((1 - 2 * ε) ^ 2 / 2) by ring]
-    have hpow_eq : (2 : ℝ) ^ (c + 1) = Real.exp (((c + 1 : ℝ)) * Real.log 2) := by
-      rw [mul_comm, Real.exp_mul, Real.exp_log (by norm_num : (0 : ℝ) < 2), ← Real.rpow_natCast]
-      norm_cast
-    rw [hpow_eq, ← Real.exp_add]
-    exact Real.exp_lt_one_iff.mpr (by linarith)
+    real_log
   have hntc : (n : ℝ) ≤ (t : ℝ) * (c : ℝ) := by
     exact_mod_cast P.le_mul_of_computes_equality hP hε hhoeff
   have hstep : (n : ℝ) ≤ (B + 1) * (c : ℝ) :=

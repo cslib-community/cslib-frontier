@@ -127,7 +127,7 @@ private theorem solveAuctionProg_realizes :
     rcases h with ⟨_, _, _, hfout, _, _, _, _⟩
     first
     | assumption
-    | exact hfout.of_le (by omega)
+    | fits
 
 private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
     {cost : Fin a.n × Fin a.n → ℤ} {s₀ : Memory.State}
@@ -154,25 +154,25 @@ private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
       Fits w (ws.outBase + ws.n + 1) := by
   let base := s₀.frontier
   let s₁ : Memory.State := ⟨s₀.mem, base + (a.n * a.n + a.n + a.n + a.n + a.n + 1)⟩
-  have hf_fr1 : Fits w s₁.frontier :=
-    hfit_fr.of_le (by dsimp only [s₁, base]; rw [hs₀_fr]; omega)
+  have hf_fr1 : Fits w s₁.frontier := by
+    dsimp only [s₁, base]
+    rw [hs₀_fr]
+    fits
   obtain ⟨hsafe_scan, hv_scan, hmc_scan, hs₂_eq, hM_le, hM_ge⟩ :=
     scanMaxProg_spec (s₀ := s₁) hcost_mem hmag
-      (by dsimp only [s₁, base]; rw [hs₀_fr]; omega)
-      hfit2 (hf_fr1.of_le (by dsimp only [s₁, base]; rw [hs₀_fr]; omega))
+      (by dsimp only [s₁, base]; rw [hs₀_fr]; omega) hfit2 (by fits)
   let M := (Memory.spec 0).clientResult s₁ (scanMaxProg ⟨a.matBase, a.n * a.n⟩)
   let ws₀ : AuctionWS :=
     ⟨a.n, a.eps, a.scale, M, a.matBase, base, base + a.n * a.n, base + a.n * a.n + a.n,
       base + a.n * a.n + a.n + a.n, base + a.n * a.n + a.n + a.n + a.n⟩
   have hws₁ : ValidWS ws₀ s₁ :=
     ⟨rfl, rfl, rfl, rfl, by dsimp only [ws₀, s₁]; omega⟩
-  have hfit_ws : Fits w (ws₀.outBase + ws₀.n + 1) :=
-    hf_fr1.of_le (by dsimp only [ws₀, s₁]; omega)
+  have hfit_ws : Fits w (ws₀.outBase + ws₀.n + 1) := by dsimp only [ws₀, s₁] at hf_fr1 ⊢; fits
   have hfit_val : Fits w (ws₀.scale * (2 * ws₀.M)) := by dsimp only [ws₀]; fits
   have hfit_core : Fits w (4 * ws₀.scale * ws₀.M + 2 * ws₀.eps) := by dsimp only [ws₀]; fits
   obtain ⟨hsafe_fill, hv_fill, hmc_fill, hfr_fill, _, hC_filled⟩ :=
     fillC_spec ws₀ s₁ hsc hs₀_fr.symm.le (by dsimp only [ws₀, s₁]; omega)
-      hcost_mem hM_ge hfit2 (hfit_ws.of_le (by dsimp only [ws₀]; omega)) hfit_val
+      hcost_mem hM_ge hfit2 (by dsimp only [ws₀] at hfit_ws ⊢; fits) hfit_val
   let s₃ := (Memory.spec 0).clientState s₁ (fillCProg ws₀)
   have hws₃ : ValidWS ws₀ s₃ := hws₁.of_frontier_eq hfr_fill
   let C_work : Fin a.n × Fin a.n → ℕ := fun p => a.scale * (cost p + (M : ℤ)).toNat
@@ -207,10 +207,8 @@ private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
   refine ⟨?_, ?_⟩
   · dsimp only [SolveAuctionSafe]
     rw [hs₂_eq]
-    exact ⟨(by fits), hf_fr1.of_le (by dsimp only [s₁, base]; omega),
-      hf_fr1.of_le (by dsimp only [s₁, base]; omega),
-      hfit_ws.of_le (by dsimp only [ws₀]; omega),
-      hsafe_scan, hsafe_fill, hsafe_core, hsafe_scat⟩
+    dsimp only [s₁, base, ws₀] at hf_fr1 hfit_ws ⊢
+    exact ⟨by fits, by fits, by fits, by fits, hsafe_scan, hsafe_fill, hsafe_core, hsafe_scat⟩
   · unfold solveAuctionProg
     framed_triple
     · exact ⟨hws₄.of_frontier_eq hfr_scat, rfl, rfl, hM_le, hM_ge, hC_scat, hout_scat, hfit_ws⟩

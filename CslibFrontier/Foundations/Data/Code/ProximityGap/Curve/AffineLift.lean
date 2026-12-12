@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.FieldTheory.Finiteness
@@ -271,11 +272,9 @@ private theorem exists_submodule_eq_top_of_cover {F : Type*} [Field F] [Fintype 
   have hpigeon : (Fintype.card F) ^ ℓ ≤ L * (U c).card := calc
     (Fintype.card F) ^ ℓ = (Finset.univ : Finset (Fin ℓ → F)).card := by
         rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-    _ ≤ (L_star.biUnion U).card := Finset.card_le_card fun z _ =>
-        let ⟨a, ha, hm⟩ := hcover z; mem_biUnion.2 ⟨a, ha, mem_filter.2 ⟨mem_univ z, hm⟩⟩
-    _ ≤ ∑ a ∈ L_star, (U a).card := Finset.card_biUnion_le
-    _ ≤ L_star.card * (U c).card :=
-        (Finset.sum_le_sum fun a ha => hmax a ha).trans_eq (by simp)
+    _ ≤ L_star.card * (U c).card := Finset.card_le_card_mul_of_forall_exists U
+        (fun z _ => (hcover z).imp fun _ ⟨ha, hm⟩ => ⟨ha, mem_filter.2 ⟨mem_univ z, hm⟩⟩)
+        fun a ha => hmax a ha
     _ ≤ L * (U c).card := Nat.mul_le_mul_right _ hLcard
   have hpow : (Fintype.card F) ^ ℓ = Fintype.card F * (Fintype.card F) ^ (ℓ - 1) := by
     conv_lhs => rw [← Nat.sub_add_cancel hℓ, pow_succ, Nat.mul_comm]

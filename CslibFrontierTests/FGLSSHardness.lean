@@ -1,33 +1,84 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.PCP.Approximation.FGLSSRuntime
 import CslibFrontier.Computability.PCP.Approximation.IndependentSet
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 
 /-!
-# Checked client: FGLSS every-constant Independent Set and Clique hardness
+# FGLSS reduction and Independent Set / Clique hardness tests
 
-Ordinary-import `module` client for the FGLSS reduction and every-constant inapproximability
-theorems in `CslibFrontier.Computability.PCP.Approximation.IndependentSet` and `FGLSSRuntime`:
-
-* Concrete 1-coin, 1-query verifier `oneCoinConflict` on `Bool` whose `false` instance produces two
-  conflicting accepting views (independence number `1` vs target `2`), amplified by `repeatAll` to
-  arbitrary constant soundness;
-* Every-constant `NP`-hardness and `PromiseP` non-membership of `GapIndependentSet s` and
-  `GapClique s` for `0 < s < 1`, including the former fixed constant `1 - 1 / (3 * 2 ^ 77)` and
-  arbitrarily small constants, together with nonemptiness of both sides of the promise;
-* Sharpness of both hypotheses `0 < s` and `s < 1`: for `s = 0` and for `1 ≤ s`,
-  `GapIndependentSet s` lies unconditionally in `PromiseP`.
+Consolidated ordinary-import client tests for FGLSS graphs and hardness reductions.
 -/
 
 set_option linter.privateModule false
 
+/-! ## Checked client of Goldreich Exercise 9.18, items 2–4: for a PCP verifier of a problem `A`, -/
+namespace Section_FGLSS
+namespace CslibFrontierTests.FGLSS
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+example {α : Type} {enc : α ↪ List Bool} {r q : ℕ → ℕ} {V : PCPVerifier α} {A : Set α}
+    (hV : IsPCPVerifier enc r q V A) {a b : α} (ha : a ∈ A) (hb : b ∉ A)
+    (hcoins : V.coins a = V.coins b) :
+    2 * (V.fglssGraph b).indepNum ≤ (V.fglssGraph a).indepNum := by
+  rw [hV.indepNum_fglssGraph_eq_of_mem ha, hcoins]
+  exact hV.two_mul_indepNum_fglssGraph_le_of_not_mem hb
+
+example {α : Type} (V : PCPVerifier α) (a : α) :
+    ∃ π : List Bool, ∀ π' : List Bool,
+      acceptCount (fun x => V.accepts x.1 π' x.2) a (V.coins a) ≤
+        acceptCount (fun x => V.accepts x.1 π x.2) a (V.coins a) := by
+  obtain ⟨π, hπ⟩ := V.exists_acceptCount_eq_indepNum_fglssGraph a
+  exact ⟨π, fun π' => hπ ▸ PCPVerifier.acceptCount_le_indepNum_fglssGraph π'⟩
+
+/-- No coins, two queries of position `0`, accept when the answers differ. -/
+def conflicting : PCPVerifier Unit where
+  coins _ := 0
+  queries _ := [0, 0]
+  verdict x := x.2.getD 0 false != x.2.getD 1 false
+
+local instance : IsEmpty {v : conflicting.View () // conflicting.IsFGLSSVertex () v} :=
+  ⟨fun ⟨v, hv⟩ => by
+    have h := hv.consistent.eq (i := ⟨0, by simp [conflicting]⟩)
+      (j := ⟨1, by simp [conflicting]⟩) rfl
+    exact absurd h (by simpa [conflicting, List.ofFn_succ] using hv.accepts)⟩
+
+example : (conflicting.fglssGraph ()).indepNum = 0 := by
+  obtain ⟨S, hS⟩ := (conflicting.fglssGraph ()).exists_isNIndepSet_indepNum
+  rw [← hS.card_eq, Finset.eq_empty_of_isEmpty S, Finset.card_empty]
+
+/-- A verifier whose random strings and answer strings are both empty. -/
+def noQueries : PCPVerifier (List Bool) where
+  coins _ := 0
+  queries _ := []
+  verdict _ := true
+
+example :
+    ∃ T S, PolyBounded (fun x : List Bool => x.length + 1) T ∧
+      PolyBounded (fun x : List Bool => x.length + 1) S ∧
+      ComputableInO noQueries.fglssEdgeList encBits encGraph T S := by
+  have h : noQueries.PolyTime encBits :=
+    ⟨ComputableInPolyTime.const _, ComputableInPolyTime.const _, ComputableInPolyTime.const _⟩
+  simpa [noQueries] using noQueries.computableInO_fglssEdgeList h (fun _ => 0) (by simp [noQueries])
+
+example : (conflicting.fglssEdgeList ()).vertices = [] := by
+  by_contra h
+  obtain ⟨n, hn⟩ := List.exists_mem_of_ne_nil _ h
+  exact isEmptyElim ((conflicting.fglssGraphIso ()).symm ⟨n, hn⟩)
+
+end CslibFrontierTests.FGLSS
+end Section_FGLSS
+
+/-! ## Checked client: FGLSS every-constant Independent Set and Clique hardness -/
+namespace Section_FGLSSHardness
 namespace CslibFrontierTests.FGLSSHardness
 
 open Cslib.Complexity Turing.MultiTapeTM
@@ -240,3 +291,4 @@ example {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s < 1) :
   linarith
 
 end CslibFrontierTests.FGLSSHardness
+end Section_FGLSSHardness

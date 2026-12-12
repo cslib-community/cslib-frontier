@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Crypto.Computational.NaorReingold.Security
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
@@ -20,11 +19,7 @@ import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.BitString.UniformSplit
-import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -144,40 +139,6 @@ private theorem evalNaorReingoldTape_take (inLen outLen : ℕ → ℕ) (desc : �
   unfold evalNaorReingoldTape
   rw [parseNaorReingoldTape_take hlim]
 
-private theorem computableInPolyTime_parseNaorReingoldTape {α : Type} {input : α ↪ List Bool}
-    {count expWidth hashLen : α → ℕ} {tape : α → List Bool}
-    (hcount : ComputableInPolyTime count input encUnary)
-    (hexp : ComputableInPolyTime expWidth input encUnary)
-    (hhash : ComputableInPolyTime hashLen input encUnary)
-    (htape : ComputableInPolyTime tape input encBits) :
-    ComputableInPolyTime
-      (fun a => parseNaorReingoldTape (count a) (expWidth a) (hashLen a) (tape a))
-      input (encProd encNat (encProd (encList encNat) encBits)) := by
-  unfold parseNaorReingoldTape
-  fun_prop
-
-private theorem computableInPolyTime_naorReingoldHashedWordEval_comp {F : PrimeOrderGroupFamily}
-    {α : Type} {enc : α ↪ List Bool} {bound : F.Desc → ℕ}
-    {outLen : α → ℕ} {d : α → F.Desc} {seed : α → List Bool} {α₀ : α → ℕ}
-    {αs : α → List ℕ} {xs : α → List Bool}
-    (hbound : ComputableInPolyTime bound F.encDesc encUnary)
-    (hout : ComputableInPolyTime outLen enc encUnary)
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hseed : ComputableInPolyTime seed enc encBits)
-    (hα₀ : ComputableInPolyTime α₀ enc encNat)
-    (hαs : ComputableInPolyTime αs enc (encList encNat))
-    (hxs : ComputableInPolyTime xs enc encBits) :
-    ComputableInPolyTime
-      (fun a =>
-        F.naorReingoldHashedWordEval (outLen a) bound (d a) (seed a) (α₀ a) (αs a) (xs a))
-      enc encBits :=
-  (F.computableInPolyTime_naorReingoldHashedWordEval hbound).comp
-    (hout.prod (hd.prod (hseed.prod (hα₀.prod (hαs.prod hxs)))))
-
-attribute [local fun_prop]
-  computableInPolyTime_parseNaorReingoldTape
-  computableInPolyTime_naorReingoldHashedWordEval_comp
-
 private theorem computableInPolyTime_evalNaorReingoldTape_of {F : PrimeOrderGroupFamily}
     {α : Type} {input : α ↪ List Bool}
     {inLen outLen : ℕ → ℕ} {desc : ℕ → F.Desc} {bound : F.Desc → ℕ} {expWidth : ℕ → ℕ}
@@ -194,7 +155,8 @@ private theorem computableInPolyTime_evalNaorReingoldTape_of {F : PrimeOrderGrou
       (fun a => F.evalNaorReingoldTape inLen outLen desc bound expWidth
         (param a) (tape a) (query a))
       input encBits := by
-  realize_ppt [evalNaorReingoldTape]
+  have _ := F.computableInPolyTime_naorReingoldHashedWordEval hbound
+  realize_ppt [evalNaorReingoldTape, parseNaorReingoldTape]
 
 attribute [local fun_prop] computableInPolyTime_evalNaorReingoldTape_of
 
@@ -455,11 +417,6 @@ private theorem eval_prfTapeDistinguisher (F : PrimeOrderGroupFamily)
   rw [hrw, PMF.map_comp]
   exact PMF.map_id _
 
-private theorem isOraclePPT_const_nil {adv : OracleDistinguisher}
-    (hadv : IsOraclePPT encBool adv) :
-    IsOraclePPT encBool (fun k (_ : List Bool) => adv k []) := by
-  realize_ppt
-
 private theorem negligible_naorReingoldHashedGame_ideal_pure {F : PrimeOrderGroupFamily}
     {desc : ℕ → F.Desc} {bound : F.Desc → ℕ}
     (hDDH : F.DDH (fun n => PMF.pure (desc n)))
@@ -482,7 +439,7 @@ private theorem negligible_naorReingoldHashedGame_ideal_pure {F : PrimeOrderGrou
     (fun n _ hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact hbound n)
     (fun n => (F.prime_order (desc n)).pos)
     (fun _ _ hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact le_rfl)
-    hneg (isOraclePPT_const_nil hadversary)
+    hneg (by realize_ppt)
 
 /-- **Uniform `PseudorandomFunction` security of `naorReingoldSeededPRF`** (paraphrase of
 [NaorReingold2004], Section 4.1, Construction 4.2 and Theorem 4.3, combined with PRG key
@@ -670,7 +627,7 @@ private theorem negligible_naorReingoldHashedGame_ideal_const_pure {F : PrimeOrd
     ((ComputableInPolyTime.encoding_length F.encDesc).comp hdesc).polynomiallyBounded
     (fun _ _ hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact le_rfl)
     (fun n _ hd x => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact hbound (desc n) x)
-    (isOraclePPT_const_nil hadv)
+    (by realize_ppt)
 
 /-- **Existence of a uniform `PseudorandomGenerator` from DDH alone**: for any deterministic
 polynomial-time prime-order group family `desc : ℕ → F.Desc` satisfying

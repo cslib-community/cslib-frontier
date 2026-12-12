@@ -1056,11 +1056,13 @@ theorem perfectSemiHonestPrivate_multiPartyMul (m : ℕ) [NeZero m] :
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
   have hsum : ∑ i : Fin m, y i = (∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2) :=
     ProbComp.sum_sampleAdditiveShares _ hy
-  relabel_uniform (· + sigmaShift I x) with r
-  dsimp [F, Function.comp]
-  refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) ?_)
-  · dsimp only
-    rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property]
-  · exact (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x) hsum).symm
+  conv_rhs =>
+    rw [← PMF.uniformOfFintype_map_equiv (Equiv.addRight (sigmaShift I x)), PMF.map_comp]
+  refine congrArg (PMF.map · (PMF.uniformOfFintype (OrderedPair m → Bool))) (funext fun r => ?_)
+  dsimp only [Function.comp_apply, F, Equiv.coe_addRight]
+  exact Prod.ext (funext fun i => by
+    dsimp only
+    rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property])
+    (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x) hsum).symm
 
 end Cslib.Crypto.Protocols.MPC

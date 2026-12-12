@@ -363,7 +363,7 @@ private theorem hybViewWord_eq (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx 
 the answers collected so far, `lowBits k` of that number, and keep the first `k + 2` bits of the
 reply. Answer `8 g + 2 i + a` is then the answer to the tweak of slot `a` of row `i` of gate `g`. -/
 private noncomputable def replyStep (k : ℕ) (rs : List (List Bool)) :
-    WordOracleComp Unit (List (List Bool)) :=
+    FunctionOracleComp Unit (List (List Bool)) :=
   replyStepWord (k + 2) (BitString.lowBits k rs.length) rs
 
 /-- **The PRF reduction** for a `prv.sim` adversary `B`, at label parameter `k`, with step range
@@ -390,14 +390,14 @@ noncomputable def prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary Valid
 private theorem run_iterate_replyStep (k : ℕ) (T : BitString k → BitString (k + 1) × Bool)
     (c : ℕ) :
     ProbOracleComp.run (OracleComp.iterate c (replyStep k) [])
-        ((labelCodec k).wordOracle fun t => pure (T t)) =
+        ((labelCodec k).functionOracle fun t => pure (T t)) =
       pure ((List.range c).map fun idx =>
         labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) := by
   unfold replyStep
   simpa only [List.take_of_length_le (length_labelBits _).le] using
     run_iterate_replyStepWord (k + 2) c (BitString.lowBits k) _
       (fun idx => labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) fun idx _ => by
-        simp [OracleCodec.wordOracle, labelCodec, OracleCodec.bitString, labelBits]
+        simp [OracleCodec.functionOracle, labelCodec, OracleCodec.bitString, labelBits]
 
 /-- The answers collected from a label table, read as an oracle on the slots of `toCircuit f`,
 are the table at the slots' tweaks. -/

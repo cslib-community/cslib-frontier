@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Computability.WordRAM.Realization.Wire
 
 /-!
 # Fast Insertion Read-Only Pre-Check Guards
@@ -49,8 +49,6 @@ open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-attribute [local simp] clientResult_pure_whp clientState_pure_whp
-
 /-- Guard 1 (`insCheckCapPoolGenProg`): check `totalLocalCoordsWhp ≤ X ∨ (cf ≤ X ∧ poolFreeTop = 0)`
 without mutating memory, returning `(0, 0)` if rejected or `(1, X)` if accepted. -/
 @[irreducible] def insCheckCapPoolGenProg :
@@ -60,9 +58,7 @@ without mutating memory, returning `(0, 0)` if rejected or `(1, X)` if accepted.
     let z1 ← pure 1
     let X ← readBktFieldGenProg (((cp, base), b), z0)
     let top ← readHdrProg (base, hdrPoolFreeTop)
-    let tl ← pure (wpTotalLoc cp)
-    let cf ← pure (wpCapFront cp)
-    if tl ≤ X ∨ (cf ≤ X ∧ top = z0) then
+    if wpTotalLoc cp ≤ X ∨ (wpCapFront cp ≤ X ∧ top = z0) then
       pure (z0, z0)
     else
       pure (z1, X)
@@ -73,23 +69,43 @@ theorem realizes_insCheckCapPoolGen :
       (WordEncoding.encode (α := ℕ × ℕ))
       (fun w ((cp, base), b) _ => WhpLargeEnvGen w cp base ∧ b < wpM cp)
       (fun _ _ => 0) := by
-  unfold insCheckCapPoolGenProg
-  realize [realizes_readBktFieldGen, realizes_readHdr]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, b⟩
-    dsimp only at *
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hb⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    rw [wp_large_M hth] at hb
-    try simp only [wp_large_M hth] at *
-    first
-    | decide
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by decide)
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact hb
-  )
+  let D := (WhpCoreParams × ℕ) × ℕ
+  let wBase : Wire (fun d : D => d.1.2) := Wire.fst.projSnd
+  have h0 := Wire.pureConst (ε := D) 0
+  have h1 := Wire.pureConst (ε := D × ℕ) 1
+  have h2 := (((Wire.fst (α := D) (β := ℕ)).liftFst (β := ℕ)).prod
+    ((Wire.snd (α := D) (β := ℕ)).liftFst (β := ℕ))).realizes realizes_readBktFieldGen
+  have h3 := (((wBase.liftFst (β := ℕ)).liftFst (β := ℕ)).liftFst (β := ℕ)).appConst
+    hdrPoolFreeTop realizes_readHdr
+  let D4 := (((D × ℕ) × ℕ) × ℕ) × ℕ
+  let wZ0 : Wire (fun d : D4 => d.1.1.1.2) := Wire.snd.liftFst.liftFst.liftFst
+  let wZ1 : Wire (fun d : D4 => d.1.1.2) := Wire.snd.liftFst.liftFst
+  let wX : Wire (fun d : D4 => d.1.2) := Wire.snd.liftFst
+  let wCp : Wire (fun d : D4 => d.1.1.1.1.1.1) :=
+    Wire.fst.projFst.liftFst.liftFst.liftFst.liftFst
+  have hRet0 := (wZ0.prod wZ0).pureWire
+  have hRet1 := (wZ1.prod wX).pureWire
+  have hBr := Wire.branchLe (show Wire (fun d : D4 => d.1.1.1.1.1.1 26) from wCp.wordAt 26) wX hRet0
+    (Wire.branchLe (show Wire (fun d : D4 => d.1.1.1.1.1.1 24) from wCp.wordAt 24) wX
+      (Wire.snd.branchEq wZ0 hRet0 hRet1) hRet1)
+  refine ((h0.bind₀ (h1.bind₀ (h2.bind₀ (h3.bind₀ hBr)))).congr fun ⟨⟨cp, base⟩, b⟩ => by
+    unfold insCheckCapPoolGenProg
+    dsimp only [wpTotalLoc, wpCapFront]
+    refine congrArg (PFunctor.FreeM.bind (pure 0)) (funext fun z0 =>
+      congrArg (PFunctor.FreeM.bind (pure 1)) (funext fun z1 =>
+        congrArg (PFunctor.FreeM.bind _) (funext fun X =>
+          congrArg (PFunctor.FreeM.bind _) (funext fun top => by
+            by_cases htl : cp 26 ≤ X <;> by_cases hcf : cp 24 ≤ X <;>
+              by_cases ht : top = z0 <;> simp [htl, hcf, ht]))))).consequence
+    ?_ (fun _ _ => le_rfl)
+  rintro w ⟨⟨cp, base⟩, b⟩ s _ _ ⟨⟨c, U, V, _, n_max, henv, rfl⟩, hb⟩
+  cases henv.2.2.1
+  have hst0 : (Memory.spec 0).clientState s (pure 0) = s := rfl
+  have hst1 : (Memory.spec 0).clientState s (pure 1) = s := rfl
+  simp only [clientResult_pure_whp, hst0, hst1]
+  exact ⟨henv.fits_const (by decide), henv.fits_const (by decide),
+    ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hb, by decide⟩,
+    ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩, by split_ifs⟩
 
 theorem insCheckCapPoolGenProg_spec {c U V w n_max base b : ℕ}
     {fs : FastState} {s : Memory.State}
@@ -113,152 +129,28 @@ theorem insCheckCapPoolGenProg_spec {c U V w n_max base b : ℕ}
     (base := base) (hdrOff := hdrPoolFreeTop) (s := s) (by decide)
   rw [hrep.2.2.1] at ht_res
   dsimp only
-  unfold insCheckCapPoolGenProg; dsimp only
+  unfold insCheckCapPoolGenProg
+  dsimp only
   simp only [wp_large_totalLoc hth, wp_large_capFront hth, pure_bind]
   exact CostBoundedStep.toSpec (.bind ⟨hc0_st, hc0_res, hc0_mc.le, hc0_vp⟩ <|
     .bind ⟨ht_st, ht_res, ht_mc.le, ht_vp⟩ <| .ite (.pure _ _) (.pure _ _)) rfl
-
-/-- Return `1` iff `(bufLookup (fs.buf ep) rKey).isSome`, else `0` (`d = (((cp, base), ep), rKey)`).
--/
-@[irreducible] private def insBufIsSomeGenProg :
-    ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
-  | d => do
-    let lk ← bufLookupGenProg d
-    pure lk.1
-
-private theorem realizes_insBufIsSomeGen :
-    Realizes .exact insBufIsSomeGenProg
-      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      BufReadGenPre
-      (fun _ _ => 0) := by
-  unfold insBufIsSomeGenProg
-  realize [realizes_bufLookupGen]
-  exact h
-
-private theorem insBufIsSomeGenProg_spec {c U V w n_max base ep rKey : ℕ}
-    {fs : FastState} {mapFn : ℕ → Option (ℕ × ℕ)} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1)
-    (hrep : FastMemRep base c U V w n_max fs s.mem)
-    (hv : ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf ep) mapFn) :
-    let prog := insBufIsSomeGenProg (((mkWhpCoreParams c U V w n_max, base), ep), rKey)
-    (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog =
-      (if (bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf ep) rKey).isSome then 1 else 0) ∧
-    memoryCost prog s ≤ 2 * cTabWhp c + 8 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  obtain ⟨hl_st, hl_res, hl_mc, hl_vp⟩ :=
-    bufLookupGenProg_spec henv hep (hrep.buf_rep hep) hv (rKey := rKey) (s := s)
-  dsimp only
-  unfold insBufIsSomeGenProg
-  exact CostBoundedStep.toSpec (.bind ⟨hl_st, hl_res, hl_mc, hl_vp⟩ (.pure _ _))
-    (by rcases bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf ep) rKey with _ | ⟨_, _⟩ <;> rfl)
-
-/-- Return `1` iff `fs.rebStage ≤ 3 ∧ (bufLookup (fs.buf fs.oldEp) rKey).isSome`
-(`d = ((cp, base), rKey)`). -/
-@[irreducible] private def insOldBufSomeGenProg :
-    (WhpCoreParams × ℕ) × ℕ → Memory.Prog ℕ
-  | ((cp, base), rKey) => do
-    let z0 ← pure 0
-    let z3 ← pure 3
-    let stg ← readHdrProg (base, hdrRebStage)
-    let oldEp ← readOldEpProg base
-    if stg ≤ z3 then
-      insBufIsSomeGenProg (((cp, base), oldEp), rKey)
-    else
-      pure z0
-
-private theorem realizes_insOldBufSomeGen :
-    Realizes .exact insOldBufSomeGenProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w ((cp, base), _) s =>
-        ∃ (c U V w₀ n_max : ℕ) (fs : FastState),
-          WhpLargeEnv c U V w₀ n_max w base ∧
-          cp = mkWhpCoreParams c U V w₀ n_max ∧
-          FastMemRep base c U V w₀ n_max fs s.mem ∧
-          (fs.curEp = 0 ∨ fs.curEp = 1) ∧
-          (fs.rebStage ≤ 3 →
-            ∃ oldMap, ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) oldMap))
-      (fun _ _ => 0) := by
-  unfold insOldBufSomeGenProg
-  realize [realizes_readHdr, realizes_readOldEp, realizes_insBufIsSomeGen]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, rKey⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hce, hbo_fn⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have h2w := henv.two_le_w
-    have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-    have hold_or : fs.oldEp = 0 ∨ fs.oldEp = 1 := by
-      rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
-    obtain ⟨hst_st, hst_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
-      (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-    rw [hrep.2.2.2.2.2.1] at hst_res
-    obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
-      (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-      hrep.2.2.2.1 (s := s)
-    simp only [hst_st, hst_res, hro_st, hro_res] at *
-    first
-    | exact h2w
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by decide)
-    | (obtain ⟨oldMap, hv_old⟩ := hbo_fn (by omega)
-       exact ⟨c, U, V, w, n_max, fs.buf fs.oldEp, oldMap, henv, rfl, hold_or,
-         hrep.buf_rep hold_or, hv_old⟩)
-  )
-
-private theorem insOldBufSomeGenProg_spec {c U V w n_max base rKey : ℕ}
-    {fs : FastState} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hce : fs.curEp = 0 ∨ fs.curEp = 1)
-    (hbo_fn : fs.rebStage ≤ 3 →
-      ∃ oldMap, ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) oldMap)
-    (hrep : FastMemRep base c U V w n_max fs s.mem) :
-    let prog := insOldBufSomeGenProg ((mkWhpCoreParams c U V w n_max, base), rKey)
-    (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog =
-      (if fs.rebStage ≤ 3 ∧
-          (bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) rKey).isSome
-       then 1 else 0) ∧
-    memoryCost prog s ≤ 2 * cTabWhp c + 10 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-  have hold_or : fs.oldEp = 0 ∨ fs.oldEp = 1 := by
-    rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
-  obtain ⟨hst_st, hst_res, hst_mc, hst_vp⟩ := readHdrProg_large_spec c U V w n_max
-    (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-  rw [hrep.2.2.2.2.2.1] at hst_res
-  obtain ⟨hro_st, hro_res, hro_mc, hro_vp⟩ := readOldEpProg_spec (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-    hrep.2.2.2.1 (s := s)
-  unfold insOldBufSomeGenProg
-  simp only [pure_bind]
-  refine CostBoundedStep.toSpec (C := 1 + (1 + (2 * cTabWhp c + 8)))
-    (.bind ⟨hst_st, hst_res, hst_mc.le, hst_vp⟩ <|
-      .bind ⟨hro_st, hro_res, hro_mc.le, hro_vp⟩ ?_) rfl
-  by_cases hle3 : fs.rebStage ≤ 3
-  · obtain ⟨oldMap, hv_old⟩ := hbo_fn hle3
-    obtain ⟨hb1, hb2, hb3, hb4⟩ := insBufIsSomeGenProg_spec henv hold_or hrep hv_old (rKey := rKey)
-    simpa only [hle3, true_and, ↓reduceIte] using
-      (⟨hb1, hb2, hb3, hb4⟩ : CostBoundedStep ..)
-  · simpa only [hle3, false_and, ↓reduceIte] using
-      (CostBoundedStep.pure s 0).mono (Nat.zero_le _)
 
 /-- Guard 2 (`insCheckRKeyGuardsGenProg`): return `0` if `rKey` collides in `buf curEp` or active
 `buf oldEp`, else `1` (`d = ((cp, base), rKey)`). -/
 @[irreducible] def insCheckRKeyGuardsGenProg :
     (WhpCoreParams × ℕ) × ℕ → Memory.Prog ℕ
   | ((cp, base), rKey) => do
-    let z0 ← pure 0
-    let z1 ← pure 1
     let curEp ← readHdrProg (base, hdrCurEp)
-    let cHit ← insBufIsSomeGenProg (((cp, base), curEp), rKey)
-    let oHit ← insOldBufSomeGenProg ((cp, base), rKey)
-    if cHit = z1 ∨ oHit = z1 then
-      pure z0
+    let cLk ← bufLookupGenProg (((cp, base), curEp), rKey)
+    let stg ← readHdrProg (base, hdrRebStage)
+    let oldEp ← readOldEpProg base
+    if cLk.1 = 1 then
+      pure 0
+    else if stg ≤ 3 then do
+      let oLk ← bufLookupGenProg (((cp, base), oldEp), rKey)
+      if oLk.1 = 1 then pure 0 else pure 1
     else
-      pure z1
+      pure 1
 
 theorem realizes_insCheckRKeyGuardsGen :
     Realizes .exact insCheckRKeyGuardsGenProg
@@ -274,28 +166,61 @@ theorem realizes_insCheckRKeyGuardsGen :
           (fs.rebStage ≤ 3 →
             ∃ oldMap, ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) oldMap))
       (fun _ _ => 0) := by
-  unfold insCheckRKeyGuardsGenProg
-  realize [realizes_readHdr, realizes_insBufIsSomeGen, realizes_insOldBufSomeGen]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, rKey⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, fs, curMap, henv, rfl, hrep, hce, hv_cur, hbo_fn⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-    obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
-      (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-    rw [hrep.2.2.2.1] at hce_res
-    obtain ⟨hc_st, _, _, _⟩ :=
-      insBufIsSomeGenProg_spec henv hce hrep hv_cur (rKey := rKey) (s := s)
-    obtain ⟨ho_st, _, _, _⟩ :=
-      insOldBufSomeGenProg_spec henv hce hbo_fn hrep (rKey := rKey) (s := s)
-    simp only [hce_st, hce_res, hc_st, ho_st] at *
-    first
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by decide)
-    | exact ⟨c, U, V, w, n_max, fs.buf fs.curEp, curMap, henv, rfl, hce, hrep.buf_rep hce, hv_cur⟩
-    | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hce, hbo_fn⟩
-  )
+  let D := (WhpCoreParams × ℕ) × ℕ
+  let wBase : Wire (fun d : D => d.1.2) := Wire.fst.projSnd
+  have h1 := wBase.appConst hdrCurEp realizes_readHdr
+  have h2 := (((Wire.fst (α := D) (β := ℕ)).projFst.prod Wire.snd).prod
+    (Wire.fst (α := D) (β := ℕ)).projSnd).realizes realizes_bufLookupGen
+  let D2 := (D × ℕ) × (ℕ × (ℕ × ℕ))
+  let wD2 : Wire (fun d : D2 => d.1.1) := Wire.fst.liftFst
+  have h3 := (wBase.comp wD2).appConst hdrRebStage realizes_readHdr
+  have h4 := ((wBase.comp wD2).liftFst (β := ℕ)).realizes realizes_readOldEp
+  let D4 := (D2 × ℕ) × ℕ
+  let wD4 : Wire (fun d : D4 => d.1.1.1.1) := wD2.liftFst.liftFst
+  have hOLk := (((wD4.projFst.prod Wire.snd).prod wD4.projSnd)).realizes realizes_bufLookupGen
+  have hOB := hOLk.bind₀ ((Wire.snd (α := D4) (β := ℕ × (ℕ × ℕ))).projFst.branchEqConst 1
+    (Wire.pureConst 0) (Wire.pureConst 1))
+  have hBr := ((Wire.snd (α := D × ℕ) (β := ℕ × (ℕ × ℕ))).projFst.liftFst.liftFst).branchEqConst 1
+    (Wire.pureConst 0) (Wire.bindConst 3 (Wire.branchLe
+      (Wire.snd (α := D2) (β := ℕ)).liftFst.liftFst Wire.snd
+      (Wire.fst.realizes hOB) (Wire.fst.realizes (Wire.pureConst 1))))
+  refine ((h1.bind₀ (h2.bind₀ (h3.bind₀ (h4.bind₀ hBr)))).congr fun ⟨⟨cp, base⟩, rKey⟩ => by
+    unfold insCheckRKeyGuardsGenProg
+    rfl).consequence ?_ (fun _ _ => le_rfl)
+  rintro w ⟨⟨cp, base⟩, rKey⟩ s _ _ h
+  obtain ⟨c, U, V, _, n_max, fs, curMap, henv, rfl, hrep, hce, hv_cur, hbo_fn⟩ := h
+  cases henv.2.2.1
+  have h2w := henv.two_le_w
+  have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
+  have hold_or : fs.oldEp = 0 ∨ fs.oldEp = 1 := by
+    rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
+  obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
+    (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
+  rw [hrep.2.2.2.1] at hce_res
+  obtain ⟨hc_st, _, _, _⟩ :=
+    bufLookupGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
+  obtain ⟨hst_st, hst_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
+    (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
+  rw [hrep.2.2.2.2.2.1] at hst_res
+  obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
+    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce hrep.2.2.2.1 (s := s)
+  simp only [hce_st, hce_res, hc_st, hst_st, hst_res, hro_st, hro_res]
+  refine ⟨⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩,
+    ⟨c, U, V, w, n_max, fs.buf fs.curEp, curMap, henv, rfl, hce, hrep.buf_rep hce, hv_cur⟩,
+    ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩,
+    ⟨h2w, henv.fits_hdr_addr (by decide)⟩, henv.fits_const (by decide), ?_⟩
+  by_cases h1 : ((Memory.spec 0).clientResult s
+      (bufLookupGenProg (((mkWhpCoreParams c U V w n_max, base), fs.curEp), rKey))).1 = 1
+  · exact (ite_eq_left h1).symm ▸ henv.fits_const (by decide)
+  · rw [ite_eq_right h1]
+    refine ⟨henv.fits_const (by decide), ?_⟩
+    by_cases hle3 : fs.rebStage ≤ 3
+    · rw [ite_eq_left hle3]
+      obtain ⟨oldMap, hv_old⟩ := hbo_fn hle3
+      exact ⟨⟨c, U, V, w, n_max, fs.buf fs.oldEp, oldMap, henv, rfl, hold_or,
+          hrep.buf_rep hold_or, hv_old⟩,
+        henv.fits_const (by decide), by split_ifs <;> exact henv.fits_const (by decide)⟩
+    · exact (ite_eq_right hle3).symm ▸ henv.fits_const (by decide)
 
 theorem insCheckRKeyGuardsGenProg_spec {c U V w n_max base rKey : ℕ}
     {fs : FastState} {curMap : ℕ → Option (ℕ × ℕ)} {s : Memory.State}
@@ -315,98 +240,52 @@ theorem insCheckRKeyGuardsGenProg_spec {c U V w n_max base rKey : ℕ}
     memoryCost prog s ≤ 4 * cTabWhp c + 19 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
+  have hold_or : fs.oldEp = 0 ∨ fs.oldEp = 1 := by
+    rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
   obtain ⟨hce_st, hce_res, hce_mc, hce_vp⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
   rw [hrep.2.2.2.1] at hce_res
   obtain ⟨hc_st, hc_res, hc_mc, hc_vp⟩ :=
-    insBufIsSomeGenProg_spec henv hce hrep hv_cur (rKey := rKey) (s := s)
-  obtain ⟨ho_st, ho_res, ho_mc, ho_vp⟩ :=
-    insOldBufSomeGenProg_spec henv hce hbo_fn hrep (rKey := rKey) (s := s)
+    bufLookupGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
+  obtain ⟨hst_st, hst_res, hst_mc, hst_vp⟩ := readHdrProg_large_spec c U V w n_max
+    (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
+  rw [hrep.2.2.2.2.2.1] at hst_res
+  obtain ⟨hro_st, hro_res, hro_mc, hro_vp⟩ := readOldEpProg_spec (w := w)
+    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce hrep.2.2.2.1 (s := s)
   dsimp only
-  unfold insCheckRKeyGuardsGenProg; dsimp only; simp only [pure_bind]
-  refine CostBoundedStep.toSpec (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <|
-    .bind ⟨hc_st, hc_res, hc_mc, hc_vp⟩ <| .bind ⟨ho_st, ho_res, ho_mc, ho_vp⟩ <|
-    .ite (.pure _ _) (.pure _ _)) ?_
-  split_ifs <;> simp_all
-
-/-- Read `(fpOfSaltOpt (bktSalt b) u_val, liveSliceIdx b)` without mutating memory. -/
-@[irreducible] private def insEvalLiveFpGenProg :
-    (WhpParams × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | ((wp, base), (b, u_val)) => do
-    let si ← readLiveSaltIdxGenProg ((wp.1, base), b)
-    let hrt ← mkHashRtGenProg (wp, base)
-    let fp ← fpOfSaltOptRtProg ((hrt, si.1), u_val)
-    pure (fp, si.2)
-
-private theorem realizes_insEvalLiveFpGen :
-    Realizes .exact insEvalLiveFpGenProg
-      (WordEncoding.encode (α := (WhpParams × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((wp, base), (b, _)) s =>
-        ∃ (c U V w₀ n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState),
-          WhpLargeEnv c U V w₀ n_max w base ∧
-          wp = mkWhpParams c U V w₀ n_max ∧
-          SeedWhpMemRep base c U w₀ n_max θ s.mem ∧
-          FastMemRep base c U V w₀ n_max fs s.mem ∧
-          b < numBucketsWhp n_max ∧
-          fs.liveRole b < 3)
-      (fun _ _ => 0) := by
-  unfold insEvalLiveFpGenProg
-  realize [realizes_readLiveSaltIdxGen, realizes_mkHashRtGen, realizes_fpOfSaltOptRt]
-  all_goals (
-    rcases d with ⟨⟨wp, base⟩, ⟨b, u_val⟩⟩
-    dsimp only at *
-    try simp only [Prod.mk.eta] at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hlr⟩ := h
-    obtain rfl := henv.2.2.1
-    have hth := henv.2.2.2.1
-    have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-      simp [mkWhpParams, Nat.not_lt.mpr hth]
-    obtain ⟨hrs_st, hrs_res, _, _⟩ := readLiveSaltIdxGenProg_spec henv hb hrep (s := s)
-    obtain ⟨hmh_st, hmh_res, _, _⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
-      (w := w) (n_max := n_max) (base := base) hth s
-    obtain ⟨hfp_st, _, _, _⟩ :=
-      fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u_val) henv hseed (s := s)
-    simp only [hcp_eq, hrs_st, hrs_res, hmh_st, hmh_res, hfp_st] at *
-    first
-    | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hlr⟩
-    | exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩
-  )
-
-private theorem insEvalLiveFpGenProg_step {c U V w n_max base b u_val : ℕ}
-    {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
-    (hrep : FastMemRep base c U V w n_max fs s.mem)
-    (hb : b < numBucketsWhp n_max) :
-    CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
-      (insEvalLiveFpGenProg ((mkWhpParams c U V w n_max, base), (b, u_val))) s
-      (if hs : fs.bktSalt b < sMaxWhp c n_max then
-        if hu : u_val < U then fpHash c U n_max θ.2 ⟨fs.bktSalt b, hs⟩ ⟨u_val, hu⟩ else 0
-       else 0, fs.liveSliceIdx b)
-      (hashEvalCostWhp c + 4) := by
-  have hth := henv.2.2.2.1
-  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-    simp [mkWhpParams, Nat.not_lt.mpr hth]
-  obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readLiveSaltIdxGenProg_spec henv hb hrep (s := s)
-  obtain ⟨hmh_st, hmh_res, hmh_mc, hmh_vp⟩ :=
-    mkHashRtGenProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max) (base := base) hth s
-  obtain ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ :=
-    fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u_val) henv hseed (s := s)
-  unfold insEvalLiveFpGenProg
+  unfold insCheckRKeyGuardsGenProg
   dsimp only
-  rw [hwp1]
-  exact .mono (.bind ⟨hrs_st, hrs_res, hrs_mc.le, hrs_vp⟩ <|
-    .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ <| .bind ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ <|
-    .pure _ _)
+  refine CostBoundedStep.toSpec (C := 1 + ((2 * cTabWhp c + 8) + (1 + (1 + (2 * cTabWhp c + 8)))))
+    (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <| .bind ⟨hc_st, hc_res, hc_mc, hc_vp⟩ <|
+      .bind ⟨hst_st, hst_res, hst_mc.le, hst_vp⟩ <| .bind ⟨hro_st, hro_res, hro_mc.le, hro_vp⟩ ?_)
+    rfl
+  cases hc : bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey with
+  | some p =>
+    simpa only [Option.isSome_some, true_or, ↓reduceIte] using
+      (CostBoundedStep.pure s 0).mono (Nat.zero_le (2 * cTabWhp c + 8))
+  | none =>
+    simp only [Option.isSome_none, Bool.false_eq_true, false_or, zero_ne_one, ↓reduceIte]
+    by_cases hle3 : fs.rebStage ≤ 3
+    · obtain ⟨oldMap, hv_old⟩ := hbo_fn hle3
+      obtain ⟨ho_st, ho_res, ho_mc, ho_vp⟩ :=
+        bufLookupGenProg_spec henv hold_or (hrep.buf_rep hold_or) hv_old (rKey := rKey) (s := s)
+      rw [ite_eq_left hle3]
+      refine CostBoundedStep.mono (C := (2 * cTabWhp c + 8) + 0)
+        (.bind ⟨ho_st, ho_res, ho_mc, ho_vp⟩ ?_) (by omega)
+      cases ho : bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) rKey <;>
+        simpa [hle3, ho] using (CostBoundedStep.pure s _ : CostBoundedStep _ _ s _ s _ 0)
+    · simpa only [hle3, false_and, ↓reduceIte] using
+        (CostBoundedStep.pure s 1).mono (Nat.zero_le (2 * cTabWhp c + 8))
 
 /-- Read `(hasFpCollision, (fp, liveSliceIdx b))` for key `u` without mutating memory. -/
 @[irreducible] def insReadFpLiveGenProg :
     (WhpParams × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
   | ((wp, base), (b, u_val)) => do
-    let fl ← insEvalLiveFpGenProg ((wp, base), (b, u_val))
-    let lk ← btreeLookupGenProg (((wp.1, base), fl.2), fl.1)
-    pure (lk.1, fl)
+    let si ← readLiveSaltIdxGenProg ((wp.1, base), b)
+    let hrt ← mkHashRtGenProg (wp, base)
+    let fp ← fpOfSaltOptRtProg ((hrt, si.1), u_val)
+    let lk ← btreeLookupGenProg (((wp.1, base), si.2), fp)
+    pure (lk.1, (fp, si.2))
 
 theorem realizes_insReadFpLiveGen :
     Realizes .exact insReadFpLiveGenProg
@@ -423,29 +302,42 @@ theorem realizes_insReadFpLiveGen :
           fs.liveInsCount b ≤ 8 * (slabScale n_max) ^ 12 ∧
           ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices (fs.liveSliceIdx b)) lm)
       (fun _ _ => 0) := by
-  unfold insReadFpLiveGenProg
-  realize [realizes_insEvalLiveFpGen, realizes_btreeLookupGen]
-  all_goals (
-    rcases d with ⟨⟨wp, base⟩, ⟨b, u_val⟩⟩
-    dsimp only at *
-    try simp only [Prod.mk.eta] at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fs, lm, henv, rfl, hseed, hrep, hb, hlr, hins, hv_sl⟩ := h
-    obtain rfl := henv.2.2.1
-    have hth := henv.2.2.2.1
-    have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-      simp [mkWhpParams, Nat.not_lt.mpr hth]
-    have hev_step := insEvalLiveFpGenProg_step (u_val := u_val) henv hseed hrep hb (s := s)
-    have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
-      unfold FastState.liveSliceIdx; omega
-    have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.2
-    obtain ⟨hbt_st, _, _, _⟩ :=
-      btreeLookupGenProg_spec henv hlIdx hins (hrep.slice_rep hlIdx) hv_sl hfp_lt (s := s)
-    simp only [hcp_eq, hev_step.clientState_eq, hev_step.clientResult_eq, hbt_st] at *
-    first
-    | exact ⟨c, U, V, w, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hlr⟩
-    | exact ⟨c, U, V, w, n_max, fs.liveInsCount b, fs.slices (fs.liveSliceIdx b), lm,
-        henv, rfl, hlIdx, hins, hrep.slice_rep hlIdx, hv_sl, hfp_lt⟩
-  )
+  let D := (WhpParams × ℕ) × (ℕ × ℕ)
+  let wCp : Wire (fun d : D => d.1.1.1) := Wire.fst.projFst.projFst
+  let wBase : Wire (fun d : D => d.1.2) := Wire.fst.projSnd
+  have h1 := ((wCp.prod wBase).prod Wire.snd.projFst).realizes realizes_readLiveSaltIdxGen
+  have h2 := (Wire.fst (α := D) (β := ℕ × ℕ)).projFst.realizes realizes_mkHashRtGen
+  let D2 := (D × (ℕ × ℕ)) × HashRt
+  let wD2 : Wire (fun d : D2 => d.1.1) := Wire.fst.liftFst
+  let wSi2 : Wire (fun d : D2 => d.1.2.2) := (Wire.snd (α := D) (β := ℕ × ℕ)).projSnd.liftFst
+  have h3 := ((Wire.snd.prod (Wire.snd (α := D) (β := ℕ × ℕ)).projFst.liftFst).prod
+    wD2.projSnd.projSnd).realizes realizes_fpOfSaltOptRt
+  have h4 := ((((wCp.comp wD2).liftFst.prod (wBase.comp wD2).liftFst).prod wSi2.liftFst).prod
+    Wire.snd).realizes realizes_btreeLookupGen
+  have h5 := ((Wire.snd (α := D2 × ℕ) (β := ℕ × ℕ)).projFst.prod
+    ((Wire.snd (α := D2) (β := ℕ)).liftFst.prod wSi2.liftFst.liftFst)).pureWire
+  refine ((h1.bind₀ (h2.bind₀ (h3.bind₀ (h4.bind₀ h5)))).congr fun ⟨⟨wp, base⟩, ⟨b, u_val⟩⟩ => by
+    unfold insReadFpLiveGenProg
+    rfl).consequence ?_ (fun _ _ => le_rfl)
+  rintro w ⟨⟨wp, base⟩, ⟨b, u_val⟩⟩ s _ _ h
+  obtain ⟨c, U, V, _, n_max, θ, fs, lm, henv, rfl, hseed, hrep, hb, hlr, hins, hv_sl⟩ := h
+  cases henv.2.2.1
+  have hth := henv.2.2.2.1
+  have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
+    simp [mkWhpParams, Nat.not_lt.mpr hth]
+  obtain ⟨hrs_st, hrs_res, _, _⟩ := readLiveSaltIdxGenProg_spec henv hb hrep (s := s)
+  obtain ⟨hmh_st, hmh_res, _, _⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
+    (w := w) (n_max := n_max) (base := base) hth s
+  obtain ⟨hfp_st, hfp_res, _, _⟩ :=
+    fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u_val) henv hseed (s := s)
+  have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
+    dsimp only [FastState.liveSliceIdx]; omega
+  have hfp_lt := fpOfSaltOpt_lt c U n_max (fs.bktSalt b) u_val θ.2
+  simp only [hcp_eq, hrs_st, hrs_res, hmh_st, hmh_res, hfp_st, hfp_res]
+  exact ⟨⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hlr⟩, trivial,
+    ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩,
+    ⟨c, U, V, w, n_max, fs.liveInsCount b, fs.slices (fs.liveSliceIdx b), lm,
+      henv, rfl, hlIdx, hins, hrep.slice_rep hlIdx, hv_sl, hfp_lt⟩, trivial⟩
 
 theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {lm : ℕ → Option ℕ} {s : Memory.State} (u : Fin U)
@@ -471,133 +363,41 @@ theorem insReadFpLiveGenProg_spec {c U V w n_max base b : ℕ}
   have hfp_eq : (if hs : fs.bktSalt b < sMaxWhp c n_max then
       if hu : u.val < U then fpHash c U n_max θ.2 ⟨fs.bktSalt b, hs⟩ ⟨u.val, hu⟩ else 0
      else 0) = fp := by simp [fp, fpOfSalt, u.isLt]
-  have hev := insEvalLiveFpGenProg_step (u_val := u.val) henv hseed hrep hb (s := s)
-  rw [hfp_eq] at hev
+  obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readLiveSaltIdxGenProg_spec henv hb hrep (s := s)
+  obtain ⟨hmh_st, hmh_res, hmh_mc, hmh_vp⟩ :=
+    mkHashRtGenProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max) (base := base) hth s
+  obtain ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ :=
+    fpOfSaltOptRtProg_spec (salt := fs.bktSalt b) (kv := u.val) henv hseed (s := s)
+  rw [hfp_eq] at hfp_res
   have hfp_lt : fp < 2 ^ fpBitsWhp n_max := hfp_eq ▸ fpOfSaltOpt_lt c U n_max _ _ θ.2
   have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by
-    unfold FastState.liveSliceIdx; omega
+    dsimp only [FastState.liveSliceIdx]; omega
   obtain ⟨hbt_st, hbt_res, hbt_mc, hbt_vp⟩ :=
     btreeLookupGenProg_spec henv hlIdx hins (hrep.slice_rep hlIdx) hv_sl hfp_lt (s := s)
   rw [← hv_sl.lookup_eq hth hins hfp_lt] at hbt_res
   dsimp only
-  unfold insReadFpLiveGenProg; dsimp only
+  unfold insReadFpLiveGenProg
+  dsimp only
   rw [hwp1]
   refine CostBoundedStep.toSpec
-    (.bind hev <| .bind ⟨hbt_st, hbt_res, hbt_mc, hbt_vp⟩ <| .pure _ _) ?_
+    (.bind ⟨hrs_st, hrs_res, hrs_mc.le, hrs_vp⟩ <| .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ <|
+      .bind ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ <| .bind ⟨hbt_st, hbt_res, hbt_mc, hbt_vp⟩ <|
+      .pure _ _) ?_
   cases btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
     (fs.slices (fs.liveSliceIdx b)) fp <;> rfl
-
-/-- Read `(fs.buf fs.curEp).itemAlloc` from headers `hdrBuf0ItemAlloc` / `hdrBuf1ItemAlloc`. -/
-@[irreducible] private def insReadCurBufItemAllocProg (base : ℕ) : Memory.Prog ℕ := do
-  let z0 ← pure 0
-  let curEp ← readHdrProg (base, hdrCurEp)
-  if curEp = z0 then
-    readHdrProg (base, hdrBuf0ItemAlloc)
-  else
-    readHdrProg (base, hdrBuf1ItemAlloc)
-
-private theorem realizes_insReadCurBufItemAlloc :
-    Realizes .exact insReadCurBufItemAllocProg
-      (WordEncoding.encode (α := ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w base _ => 2 ≤ w ∧ Fits w (base + 32))
-      (fun _ _ => 0) := by
-  unfold insReadCurBufItemAllocProg
-  realize [realizes_readHdr]
-  all_goals (
-    obtain ⟨_, hfit32⟩ := h
-    exact hfit32.of_le (by dsimp [hdrCurEp, hdrBuf0ItemAlloc, hdrBuf1ItemAlloc]; omega)
-  )
-
-private theorem insReadCurBufItemAllocProg_spec {c U V w n_max base : ℕ}
-    {fs : FastState} {s : Memory.State}
-    (_henv : WhpLargeEnv c U V w n_max w base)
-    (hce : fs.curEp = 0 ∨ fs.curEp = 1)
-    (hrep : FastMemRep base c U V w n_max fs s.mem) :
-    let prog := insReadCurBufItemAllocProg base
-    (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog = (fs.buf fs.curEp).itemAlloc ∧
-    memoryCost prog s ≤ 2 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-  obtain ⟨hce_st, hce_res, hce_mc, hce_vp⟩ := readHdrProg_large_spec c U V w n_max
-    (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-  rw [hrep.2.2.2.1] at hce_res
-  obtain ⟨_, _hv, _hna, hmIa, _⟩ := hrep.buf_rep hce
-  obtain ⟨hi_st, hi_res, hi_mc, hi_vp⟩ := readHdrProg_spec (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (base := base)
-    (hdrOff := if fs.curEp = 0 then hdrBuf0ItemAlloc else hdrBuf1ItemAlloc)
-    (by split_ifs <;> dsimp [hdrBuf0ItemAlloc, hdrBuf1ItemAlloc] <;> omega) (s := s)
-  unfold insReadCurBufItemAllocProg
-  simp only [pure_bind]
-  refine CostBoundedStep.toSpec (C := 1 + 1)
-    (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ ?_) rfl
-  have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
-      (readHdrProg (base, if fs.curEp = 0 then hdrBuf0ItemAlloc else hdrBuf1ItemAlloc)) s
-      (fs.buf fs.curEp).itemAlloc 1 := ⟨hi_st, hi_res.trans hmIa, hi_mc.le, hi_vp⟩
-  split_ifs with hc0 <;> simpa only [hc0, ↓reduceIte] using hstep
-
-/-- Guard 3 active helper (`hasFpCollision = true`): return `0` iff
-`!bufEverPresent (buf curEp) rKey ∧ 2 * sMaxWhp ≤ (buf curEp).itemAlloc`, else `1`. -/
-@[irreducible] private def insCheckFpCapActiveGenProg :
-    (WhpCoreParams × ℕ) × ℕ → Memory.Prog ℕ
-  | ((cp, base), rKey) => do
-    let z0 ← pure 0
-    let z1 ← pure 1
-    let curEp ← readHdrProg (base, hdrCurEp)
-    let ev ← bufEverPresentGenProg (((cp, base), curEp), rKey)
-    let ia ← insReadCurBufItemAllocProg base
-    let cap ← pure (wpBufItemCap cp)
-    if ev = z0 ∧ cap ≤ ia then
-      pure z0
-    else
-      pure z1
-
-private theorem realizes_insCheckFpCapActiveGen :
-    Realizes .exact insCheckFpCapActiveGenProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w ((cp, base), _) s =>
-        ∃ (c U V w₀ n_max : ℕ) (fs : FastState) (curMap : ℕ → Option (ℕ × ℕ)),
-          WhpLargeEnv c U V w₀ n_max w base ∧
-          cp = mkWhpCoreParams c U V w₀ n_max ∧
-          FastMemRep base c U V w₀ n_max fs s.mem ∧
-          (fs.curEp = 0 ∨ fs.curEp = 1) ∧
-          ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) curMap)
-      (fun _ _ => 0) := by
-  unfold insCheckFpCapActiveGenProg
-  realize [realizes_readHdr, realizes_bufEverPresentGen, realizes_insReadCurBufItemAlloc]
-  all_goals (
-    rcases d with ⟨⟨cp, base⟩, rKey⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, fs, curMap, henv, rfl, hrep, hce, hv_cur⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have h2w := henv.two_le_w
-    have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-    obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
-      (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-    rw [hrep.2.2.2.1] at hce_res
-    obtain ⟨hev_st, _, _, _⟩ :=
-      bufEverPresentGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
-    obtain ⟨hia_st, _, _, _⟩ := insReadCurBufItemAllocProg_spec henv hce hrep (s := s)
-    simp only [hce_st, hce_res, hev_st, hia_st] at *
-    first
-    | exact h2w
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_hdr_addr (by decide)
-    | exact henv.fits_largeSpace.of_le (by omega)
-    | exact ⟨c, U, V, w, n_max, fs.buf fs.curEp, curMap, henv, rfl, hce, hrep.buf_rep hce, hv_cur⟩
-  )
 
 /-- Guard 3 wrapper (`d = (((cp, base), hasCol), rKey)`). -/
 @[irreducible] def insCheckFpCapOptGenProg :
     ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | (((cp, base), hasCol), rKey) => do
-    let z1 ← pure 1
-    if hasCol = z1 then
-      insCheckFpCapActiveGenProg ((cp, base), rKey)
+    if hasCol = 1 then do
+      let curEp ← readHdrProg (base, hdrCurEp)
+      let ev ← bufEverPresentGenProg (((cp, base), curEp), rKey)
+      let ia ← if curEp = 0 then readHdrProg (base, hdrBuf0ItemAlloc)
+               else readHdrProg (base, hdrBuf1ItemAlloc)
+      if ev = 0 ∧ wpBufItemCap cp ≤ ia then pure 0 else pure 1
     else
-      pure z1
+      pure 1
 
 theorem realizes_insCheckFpCapOptGen :
     Realizes .exact insCheckFpCapOptGenProg
@@ -611,17 +411,53 @@ theorem realizes_insCheckFpCapOptGen :
           (fs.curEp = 0 ∨ fs.curEp = 1) ∧
           ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) curMap)
       (fun _ _ => 0) := by
-  unfold insCheckFpCapOptGenProg
-  realize [realizes_insCheckFpCapActiveGen]
-  all_goals (
-    rcases d with ⟨⟨⟨cp, base⟩, hasCol⟩, rKey⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, fs, curMap, henv, rfl, hrep, hce, hv_cur⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    first
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, fs, curMap, henv, rfl, hrep, hce, hv_cur⟩
-  )
+  let D := ((WhpCoreParams × ℕ) × ℕ) × ℕ
+  let wCpBase : Wire (fun d : D => d.1.1) := Wire.fst.projFst
+  let wBase : Wire (fun d : D => d.1.1.2) := wCpBase.projSnd
+  have h1 := wBase.appConst hdrCurEp realizes_readHdr
+  have h2 := ((wCpBase.liftFst.prod Wire.snd).prod
+    (Wire.fst (α := D) (β := ℕ)).projSnd).realizes realizes_bufEverPresentGen
+  have h3 := ((Wire.snd (α := D) (β := ℕ)).liftFst (β := ℕ)).branchEqConst 0
+    (((wBase.liftFst (β := ℕ)).liftFst (β := ℕ)).appConst hdrBuf0ItemAlloc realizes_readHdr)
+    (((wBase.liftFst (β := ℕ)).liftFst (β := ℕ)).appConst hdrBuf1ItemAlloc realizes_readHdr)
+  have h4 := ((Wire.snd (α := D × ℕ) (β := ℕ)).liftFst (β := ℕ)).branchEqConst 0
+    (Wire.branchLe (show Wire (fun d : ((D × ℕ) × ℕ) × ℕ => d.1.1.1.1.1.1 21) from
+      (((wCpBase.projFst.liftFst (β := ℕ)).liftFst (β := ℕ)).liftFst (β := ℕ)).wordAt 21) Wire.snd
+      (Wire.pureConst 0) (Wire.pureConst 1)) (Wire.pureConst 1)
+  have hBr := (Wire.fst (α := (WhpCoreParams × ℕ) × ℕ) (β := ℕ)).projSnd.branchEqConst 1
+    (h1.bind₀ (h2.bind₀ (h3.bind₀ h4))) (Wire.pureConst 1)
+  refine (hBr.congr fun ⟨⟨⟨cp, base⟩, hasCol⟩, rKey⟩ => by
+    unfold insCheckFpCapOptGenProg
+    dsimp only [wpBufItemCap]
+    by_cases hc : hasCol = 1
+    · simp only [hc, ↓reduceIte]
+      refine congrArg (PFunctor.FreeM.bind _) (funext fun curEp =>
+        congrArg (PFunctor.FreeM.bind _) (funext fun ev => by
+          by_cases he0 : curEp = 0
+          all_goals
+            simp only [he0, ↓reduceIte]
+            exact congrArg (PFunctor.FreeM.bind _) (funext fun ia => by
+              by_cases he : ev = 0 <;> by_cases hcap : cp 21 ≤ ia <;> simp [he, hcap])))
+    · simp only [hc, ↓reduceIte]).consequence ?_ (fun _ _ => le_rfl)
+  rintro w ⟨⟨⟨cp, base⟩, hasCol⟩, rKey⟩ s _ _ h
+  obtain ⟨c, U, V, _, n_max, fs, curMap, henv, rfl, hrep, hce, hv_cur⟩ := h
+  cases henv.2.2.1
+  have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
+  obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
+    (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
+  rw [hrep.2.2.2.1] at hce_res
+  obtain ⟨hev_st, _, _, _⟩ :=
+    bufEverPresentGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
+  refine ⟨henv.fits_const (by decide), ?_⟩
+  by_cases hc : hasCol = 1
+  · rw [ite_eq_left hc]
+    refine ⟨⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩, ?_⟩
+    simp only [hce_st, hce_res, hev_st]
+    refine ⟨⟨c, U, V, w, n_max, fs.buf fs.curEp, curMap, henv, rfl, hce, hrep.buf_rep hce, hv_cur⟩,
+      ⟨henv.fits_const (by decide), by
+        split_ifs <;> exact ⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩⟩,
+      henv.fits_const (by decide), by split_ifs <;> exact henv.fits_const (by decide)⟩
+  · exact (ite_eq_right hc).symm ▸ henv.fits_const (by decide)
 
 theorem insCheckFpCapOptGenProg_spec {c U V w n_max base rKey : ℕ}
     {fs : FastState} {curMap : ℕ → Option (ℕ × ℕ)} {s : Memory.State} (hasFpCollision : Bool)
@@ -642,26 +478,38 @@ theorem insCheckFpCapOptGenProg_spec {c U V w n_max base rKey : ℕ}
   have hth := henv.2.2.2.1
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
   dsimp only
-  unfold insCheckFpCapOptGenProg; dsimp only; simp only [pure_bind]
+  unfold insCheckFpCapOptGenProg
+  dsimp only
   cases hasFpCollision with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, zero_ne_one, false_and, memoryCost_pure]
     exact ⟨rfl, rfl, Nat.zero_le _, validProg_pure _⟩
   | true =>
-    simp only [↓reduceIte, true_and]
+    simp only [↓reduceIte, true_and, wp_large_bufItemCap hth]
     obtain ⟨hce_st, hce_res, hce_mc, hce_vp⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
     rw [hrep.2.2.2.1] at hce_res
     obtain ⟨hev_st, hev_res, hev_mc, hev_vp⟩ :=
       bufEverPresentGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
-    obtain ⟨hia_st, hia_res, hia_mc, hia_vp⟩ :=
-      insReadCurBufItemAllocProg_spec henv hce hrep (s := s)
-    unfold insCheckFpCapActiveGenProg; dsimp only
-    simp only [wp_large_bufItemCap hth, pure_bind]
-    refine CostBoundedStep.toSpec (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <|
-      .bind ⟨hev_st, hev_res, hev_mc, hev_vp⟩ <| .bind ⟨hia_st, hia_res, hia_mc, hia_vp⟩ <|
-      .ite (.pure _ _) (.pure _ _)) ?_
-    cases bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey <;> simp
+    obtain ⟨_, _, _, hmIa, _⟩ := hrep.buf_rep hce
+    obtain ⟨hi_st, hi_res, hi_mc, hi_vp⟩ := readHdrProg_spec (w := w)
+      (F := base + largeSpaceWhp c U V w n_max) (base := base)
+      (hdrOff := if fs.curEp = 0 then hdrBuf0ItemAlloc else hdrBuf1ItemAlloc)
+      (by split_ifs <;> dsimp [hdrBuf0ItemAlloc, hdrBuf1ItemAlloc] <;> omega) (s := s)
+    have h_r : (if (if bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey
+          then 1 else 0) = 0 ∧ 2 * sMaxWhp c n_max ≤ (fs.buf fs.curEp).itemAlloc then 0 else 1) =
+        (if (!bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey) = true ∧
+          2 * sMaxWhp c n_max ≤ (fs.buf fs.curEp).itemAlloc then 0 else 1) := by
+      cases bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) rKey <;> simp
+    refine CostBoundedStep.toSpec (C := 1 + ((2 * cTabWhp c + 2) + (1 + 0)))
+      (.bind ⟨hce_st, hce_res, hce_mc.le, hce_vp⟩ <| .bind ⟨hev_st, hev_res, hev_mc, hev_vp⟩ ?_) h_r
+    have h : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+        (readHdrProg (base, if fs.curEp = 0 then hdrBuf0ItemAlloc else hdrBuf1ItemAlloc)) s
+        (fs.buf fs.curEp).itemAlloc 1 := ⟨hi_st, hi_res.trans hmIa, hi_mc.le, hi_vp⟩
+    by_cases hc0 : fs.curEp = 0
+    all_goals
+      simp only [hc0, ↓reduceIte] at h ⊢
+      exact .bind h (.ite (.pure _ _) (.pure _ _))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

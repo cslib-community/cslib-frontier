@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import Mathlib.Data.Fin.Tuple.Sort
 
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Data.List.MinMax
 
 /-!
@@ -926,16 +927,12 @@ theorem internalGateCount_le_numNodes (C : PoweringCircuit R σ) :
 theorem nonSumGateCount_le_internalGateCount (C : PoweringCircuit R σ) :
     C.nonSumGateCount ≤ C.internalGateCount := by
   rw [nonSumGateCount_eq, internalGateCount_eq]
-  refine Finset.card_le_card fun k hk => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
-  cases h : C.gates k <;> simp [h] at hk ⊢
+  exact Finset.card_filter_le_card_filter fun k _ hk => by cases h : C.gates k <;> simp [h] at hk ⊢
 
 theorem nonSumGateCount_le_nonAddSize (C : PoweringCircuit R σ) :
     C.nonSumGateCount ≤ C.nonAddSize := by
   rw [nonSumGateCount_eq, nonAddSize_eq]
-  refine Finset.card_le_card fun k hk => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
-  cases h : C.gates k <;> simp [h] at hk ⊢
+  exact Finset.card_filter_le_card_filter fun k _ hk => by cases h : C.gates k <;> simp [h] at hk ⊢
 
 theorem nonAddSize_le_numNodes (C : PoweringCircuit R σ) :
     C.nonAddSize ≤ C.numNodes := by

@@ -11,16 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Powerset
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Prod
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Explicit Spielman Expander Constants and Permutation Uniformity
@@ -68,46 +64,33 @@ namespace Cslib.Circuits.Linear.MatroidGirthLB
 theorem inv_spielmanDelta0_eq :
     1 / spielmanDelta0 = 2592 * Real.exp 5 * Real.sqrt 2 := by
   unfold spielmanDelta0 spielmanAlpha spielmanK
-  have h10 : Real.exp 10 = (Real.exp 5) ^ 2 := by rw [← Real.exp_natCast_mul]; norm_num
-  have hsqrt : Real.sqrt (Real.exp 10 * (18 : ℝ) ^ 3) = 54 * Real.exp 5 * Real.sqrt 2 := by
-    rw [h10, show (Real.exp 5) ^ 2 * (18 : ℝ) ^ 3 = (54 * Real.exp 5) ^ 2 * 2 by ring,
-      Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by positivity)]
-  rw [hsqrt]
-  have hne : Real.exp 5 ≠ 0 := ne_of_gt (Real.exp_pos 5)
-  have hne2 : Real.sqrt 2 ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr (by norm_num))
-  field_simp [hne, hne2]
-  ring
+  real_log
 
 /-- Tight integer enclosure `544029 < 1 / δ₀ < 544030`. -/
 theorem inv_spielmanDelta0_bounds :
     (544029 : ℝ) < 1 / spielmanDelta0 ∧ 1 / spielmanDelta0 < (544030 : ℝ) := by
   rw [inv_spielmanDelta0_eq]
-  have h5 : Real.exp 5 = (Real.exp 1) ^ 5 := by rw [← Real.exp_natCast_mul]; norm_num
-  have he1 : (2.7182818283 : ℝ) ^ 5 < Real.exp 5 :=
-    h5 ▸ pow_lt_pow_left₀ Real.exp_one_gt_d9 (by norm_num) (by norm_num)
-  have he2 : Real.exp 5 < (2.7182818286 : ℝ) ^ 5 :=
-    h5 ▸ pow_lt_pow_left₀ Real.exp_one_lt_d9 (le_of_lt (Real.exp_pos 1)) (by norm_num)
-  have hs1 : (1.4142135 : ℝ) < Real.sqrt 2 := by rw [Real.lt_sqrt (by norm_num)]; norm_num
-  have hs2 : Real.sqrt 2 < (1.4142136 : ℝ) := by rw [Real.sqrt_lt' (by norm_num)]; norm_num
   constructor
-  · have hmul : (2.7182818283 : ℝ) ^ 5 * (1.4142135 : ℝ) < Real.exp 5 * Real.sqrt 2 :=
-      mul_lt_mul he1 (le_of_lt hs1) (by norm_num) (le_of_lt (Real.exp_pos 5))
-    have hnum : (544029 : ℝ) < 2592 * ((2.7182818283 : ℝ) ^ 5 * (1.4142135 : ℝ)) := by norm_num
-    linarith
-  · have hmul : Real.exp 5 * Real.sqrt 2 < (2.7182818286 : ℝ) ^ 5 * (1.4142136 : ℝ) :=
-      mul_lt_mul he2 (le_of_lt hs2) (Real.sqrt_pos.mpr (by norm_num)) (by positivity)
-    have hnum : 2592 * ((2.7182818286 : ℝ) ^ 5 * (1.4142136 : ℝ)) < (544030 : ℝ) := by norm_num
-    linarith
+  · have hnum : (544029 : ℝ) ^ 2 < (2592 * (2.7182818283 : ℝ) ^ 5) ^ 2 * 2 := by norm_num
+    real_log [Real.exp_one_gt_d9, hnum]
+  · have hnum : (2592 * (2.7182818286 : ℝ) ^ 5) ^ 2 * 2 < (544030 : ℝ) ^ 2 := by norm_num
+    real_log [Real.exp_one_lt_d9, hnum]
 
 /-- The base block length `spielmanM0` equals `544029`. -/
 theorem spielmanM0_eq : spielmanM0 = 544029 := by
   unfold spielmanM0
   obtain ⟨h1, h2⟩ := inv_spielmanDelta0_bounds
   rw [Nat.floor_eq_iff (by linarith)]
-  exact ⟨by push_cast; linarith, by push_cast; linarith⟩
+  refine ⟨?_, ?_⟩
+  · push_cast
+    linarith
+  · push_cast
+    linarith
 
 /-- Positivity of `spielmanK`. -/
-theorem spielmanK_pos : 0 < spielmanK := by unfold spielmanK; positivity
+theorem spielmanK_pos : 0 < spielmanK := by
+  unfold spielmanK
+  positivity
 
 /-- Positivity of `spielmanAlpha`. -/
 theorem spielmanAlpha_pos : 0 < spielmanAlpha :=
@@ -129,11 +112,15 @@ theorem spielmanDelta0_lt_inv_544029 : spielmanDelta0 < 1 / 544029 := by
 
 /-- Upper bound `α < 1 / 20000`. -/
 theorem spielmanAlpha_lt : spielmanAlpha < 1 / 20000 := by
-  have h := spielmanDelta0_lt_inv_544029; unfold spielmanDelta0 at h; linarith
+  have h := spielmanDelta0_lt_inv_544029
+  unfold spielmanDelta0 at h
+  linarith
 
 /-- Upper bound `ρ < 1 / 2`. -/
 theorem spielmanRho_lt_half : spielmanRho < 1 / 2 := by
-  have h := spielmanDelta0_lt_inv_544029; unfold spielmanRho; linarith
+  have h := spielmanDelta0_lt_inv_544029
+  unfold spielmanRho
+  linarith
 
 /-- The floor definition of `m₀` gives `δ₀ · m₀ ≤ 1`. -/
 theorem spielmanDelta0_mul_m0_le_one : spielmanDelta0 * (spielmanM0 : ℝ) ≤ 1 := by
@@ -226,7 +213,9 @@ theorem card_perm_image_eq_const {α : Type*} [Fintype α] [DecidableEq α]
   refine Finset.card_bij (fun τ _ => ρ * τ) ?_ (fun _ _ _ _ h => mul_left_cancel h) ?_
   · intro τ hτ
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hτ ⊢
-    calc S.image (ρ * τ) = (S.image τ).image ρ := by rw [Finset.image_image]; rfl
+    calc S.image (ρ * τ) = (S.image τ).image ρ := by
+          rw [Finset.image_image]
+          rfl
       _ = A₁.image ρ := by rw [hτ]
       _ = A₂ := hρ
   · intro τ hτ
@@ -238,7 +227,9 @@ theorem card_perm_image_eq_const {α : Type*} [Fintype α] [DecidableEq α]
       ext x
       simp only [Finset.mem_image, Function.comp_apply, ρinv, Equiv.Perm.inv_def,
         Equiv.symm_apply_apply, exists_eq_right]
-    calc S.image (ρ⁻¹ * τ) = (S.image τ).image ρinv := by rw [Finset.image_image]; rfl
+    calc S.image (ρ⁻¹ * τ) = (S.image τ).image ρinv := by
+          rw [Finset.image_image]
+          rfl
       _ = A₂.image ρinv := by rw [hτ]
       _ = A₁ := hρ'
 
@@ -253,7 +244,8 @@ theorem card_perm_eq_choose_mul_fiber {α : Type*} [Fintype α] [DecidableEq α]
   have hpart : (Finset.univ : Finset (Equiv.Perm α)).card =
       ∑ A ∈ P, (Finset.univ.filter (fun τ : Equiv.Perm α => S.image τ = A)).card := by
     rw [Finset.sum_card_fiberwise_eq_card_filter]
-    congr 1; ext τ
+    congr 1
+    ext τ
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, P, Finset.mem_powersetCard,
       Finset.subset_univ, Finset.card_image_of_injective _ τ.injective]
   rw [← Finset.card_univ, hpart]

@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.RP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
 import CslibFrontier.Computability.Probabilistic.Repeat
@@ -246,22 +244,16 @@ private theorem isPPTOn_prefixDensityTrial (p : Polynomial ℕ)
     {V : List Bool × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
     IsPPTOn encBits encBool (prefixDensityTrial p V) := by
-  have hdec : ComputableInPolyTime prefixDensityQueryDecoder.decode encBits encPrefixDensityQuery :=
-    prefixDensityQueryDecoder.computableInPolyTime
-  have hinst : ComputableInPolyTime (fun u => (prefixDensityQueryDecoder.decode u).inst)
-      encBits encBits := encPrefixDensityQuery_inst_polyTime hdec
-  have hpref : ComputableInPolyTime (fun u => (prefixDensityQueryDecoder.decode u).pref)
-      encBits encBits := encPrefixDensityQuery_pref_polyTime hdec
+  have _ := prefixDensityQueryDecoder.computableInPolyTime
   have hcount : ComputableInPolyTime
       (fun u => p.eval (prefixDensityQueryDecoder.decode u).inst.length -
         (prefixDensityQueryDecoder.decode u).pref.length)
-      encBits encUnary := by fun_prop
+      encBits encUnary := by polytime
   have heval : ComputableInPolyTime
       (fun x : List Bool × List Bool =>
         V ((prefixDensityQueryDecoder.decode x.1).inst,
           (prefixDensityQueryDecoder.decode x.1).pref ++ x.2))
-      (encProd encBits encBits) encBool := by
-    polytime
+      (encProd encBits encBits) encBool := by polytime
   exact IsPPTOn.of_seeded hcount heval
 
 private theorem eval_prefixDensityTrial_true_toReal (p : Polynomial ℕ)
@@ -503,29 +495,20 @@ theorem singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP
       (fun q : (List Bool × List Bool) × ℕ =>
         prefixSearchStep D (Prod.fst q.1) (Prod.snd q.1) q.2)
       (encProd (encProd encBits encBits) encUnary) encBits := by
-    let encIn := encProd (encProd encBits encBits) encUnary
-    have hquery : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun q : (List Bool × List Bool) × ℕ =>
-          (⟨Prod.fst q.1, Prod.snd q.1 ++ [false], q.2⟩ : PrefixDensityQuery))
-        encIn encPrefixDensityQuery :=
-      encPrefixDensityQuery_mk_polyTime (by polytime) (by polytime) (by polytime)
-    have hcond : ComputableInPolyTime
-        (fun q : (List Bool × List Bool) × ℕ =>
-          D (encPrefixDensityQuery ⟨Prod.fst q.1, Prod.snd q.1 ++ [false], q.2⟩))
-        encIn encBool :=
-      hD_poly.comp
-        ((ComputableInPolyTime.of_eq (f := encPrefixDensityQuery) (encOut := encBits)
-          fun _ => rfl).comp hquery)
-    exact hcond.ite (by polytime) (by polytime)
+          encPrefixDensityQuery ⟨q.1.1, q.1.2 ++ [false], q.2⟩)
+        (encProd (encProd encBits encBits) encUnary) encBits :=
+      ComputableInPolyTime.encoding_comp (by polytime)
+    polytime [prefixSearchStep]
   have hR_poly : ComputableInPolyTime R encBits encBits := by
     refine ComputableInPolyTime.foldlWith_of_bounded_growth (encA := encUnary)
       (encL := encList encUnary) (encB := encBits) (encP := encBits)
       (par := id) (list := fun x => List.range (p.eval x.length)) (init := fun _ => [])
-      (step := prefixSearchStep D) ComputableInPolyTime.id' (by fun_prop)
-      (ComputableInPolyTime.const []) hstep_poly (growth := fun _ => 1) (.const 1) ?_
-    intro x state k _
-    simp only [prefixSearchStep, encBits_apply]
-    split_ifs <;> simp
+      (step := prefixSearchStep D) (by polytime) (by polytime) (.const []) hstep_poly
+      (growth := fun _ => 1) (.const 1) fun x state k _ => by
+        simp only [prefixSearchStep, encBits_apply]
+        split_ifs <;> simp
   refine ⟨R, hR_poly, fun x hx => ?_⟩
   set m := p.eval x.length with hm_def
   rcases Nat.eq_zero_or_pos m with hm0 | hm_pos
@@ -622,19 +605,6 @@ private theorem computableInPolyTime_lautemannInnerVerifier (q p' : Polynomial �
     (hV' : ComputableInPolyTime V' (encProd encBits encBits) encBool) :
     ComputableInPolyTime (lautemannInnerVerifier q p' V') (encProd encBits encBits) encBool := by
   have := pairBitsDecoder.computableInPolyTime
-  have hrowR := ComputableInPolyTime.bitsRowWithInput
-    (input := encProd (encProd encBits encBits) encUnary)
-    (width := fun a : (List Bool × List Bool) × ℕ =>
-      p'.eval (pairBitsDecoder.decode a.1.1).1.length)
-    (row := fun _ => 0) (word := fun a => a.1.2)
-    (by polytime) (ComputableInPolyTime.const 0) (by polytime)
-  have hrowS := ComputableInPolyTime.bitsRowWithInput
-    (input := encProd (encProd encBits encBits) encUnary)
-    (width := fun a : (List Bool × List Bool) × ℕ =>
-      p'.eval (pairBitsDecoder.decode a.1.1).1.length)
-    (row := fun a => a.2) (word := fun a => (pairBitsDecoder.decode a.1.1).2)
-    (by polytime) (by polytime) (by polytime)
-  have := ComputableInPolyTime.bitsZipWithInput Bool.xor hrowR hrowS
   polytime [lautemannInnerVerifier]
 
 private theorem lautemannInnerVerifier_eq_true_iff (q p' : Polynomial ℕ)

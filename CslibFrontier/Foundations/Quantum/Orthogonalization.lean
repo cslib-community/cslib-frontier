@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.Orthogonalization
+public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Foundations.Quantum.Algebra.FamApprox
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
 import CslibFrontier.Foundations.Algebra.BigOperators.Selection

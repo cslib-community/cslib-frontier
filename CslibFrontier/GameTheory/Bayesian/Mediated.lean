@@ -12,14 +12,13 @@ public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Option
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Mediated games and `k`-resilient correlated equilibria
@@ -612,11 +611,7 @@ theorem evenParityUniform_isExAnte2ResilientCE :
         ((1 / 4 : ℝ) * ∑ p : Bool × Bool,
           parityAntiCoordGame.payoff i
             (patchCoalition C (fun j : C => δ j (recVec p j.val)) (recVec p))) := by
-    simp_rw [hpi_eq, PMF.sum_map_mul]
-    rw [Finset.sum_comm, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun δ _ => ?_
-    rw [← Finset.mul_sum]
-    ring
+    sum_ring [hpi_eq, PMF.sum_map_mul]
   rw [havg]
   exact PMF.sum_mul_le tablePMF _ (3 / 2) hdet
 

@@ -12,10 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.A0PP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
 import CslibFrontier.Computability.Circuit.Quantum.PhaseOracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 
@@ -457,28 +453,12 @@ private theorem isOraclePPTOn_phaseQueryProg :
     cases q.ctrl.elim true (fun c => s.getD c false)
     · simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure]
     · simp only [↓reduceIte, OracleComp.interpret_map]
-  have hp : ComputableInPolyTime (id : UnitaryOracleQueryCode × List Bool → _)
-      (encProd encUnitaryOracleQueryCode encBits) (encProd encUnitaryOracleQueryCode encBits) :=
-    ComputableInPolyTime.id'
-  have hs := hp.snd'
-  have hctrl : ComputableInPolyTime (fun p : UnitaryOracleQueryCode × List Bool => p.1.ctrl)
-      (encProd encUnitaryOracleQueryCode encBits) (encOption encUnary) := by fun_prop
-  have hreq : ComputableInPolyTime
-      (fun p : UnitaryOracleQueryCode × List Bool => p.1.wires.map fun w => p.2.getD w false)
-      (encProd encUnitaryOracleQueryCode encBits) encBits := by fun_prop
-  have hctrlBit : ComputableInPolyTime
-      (fun p : UnitaryOracleQueryCode × List Bool => p.1.ctrl.elim true fun c => p.2.getD c false)
-      (encProd encUnitaryOracleQueryCode encBits) encBool :=
-    ComputableInPolyTime.optionElimWithInput hctrl (.const true) (by fun_prop)
-  have hupd : ComputableInPolyTime
-      (fun pa : (UnitaryOracleQueryCode × List Bool) × Bool => (pa.1.2, pa.2))
-      (encProd (encProd encUnitaryOracleQueryCode encBits) encBool) (encProd encBits encBool) := by
-    have hp0 := ComputableInPolyTime.fst (encProd encUnitaryOracleQueryCode encBits) encBool
-    have hans := ComputableInPolyTime.snd (encProd encUnitaryOracleQueryCode encBits) encBool
-    exact (hs.comp hp0).prod hans
   simp only [hstep_eq]
-  refine IsOraclePPTOn.cond hctrlBit ?_ (hs.prod (.const false)).isOraclePPTOn
-  exact (isOraclePPTOn_queryBit hreq).map_with hupd
+  exact IsOraclePPTOn.cond (by polytime)
+    ((isOraclePPTOn_queryBit (by polytime)).map_with (by polytime))
+    (by polytime : ComputableInPolyTime
+      (fun p : UnitaryOracleQueryCode × List Bool => (p.2, false))
+      (encProd encUnitaryOracleQueryCode encBits) (encProd encBits encBool)).isOraclePPTOn
 
 /-! ### `GapP^A`, `A₀PP^A`, `PP^A`, and `PSPACE` containment for phase-oracle `QMA` -/
 

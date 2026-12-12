@@ -139,8 +139,8 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
           hu₃_regs⟩ :=
         exec_trieSet (lo := free) (free := curFree) ((u₁.set rTrieRoot free).set rTrieKey
           (setMask dom[p])) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-          (by regs_frame) (by regs_frame) (by regs_frame) hfree_pos (by omega) (by omega) hS_sub
-          (by simpa only [Data.set_mem, hu₁_mem] using hsrep) (setMask_lt _) hcf_fit hfit_d
+          (by regs_frame) (by regs_frame) (by regs_frame) (by omega) hS_sub
+          (by simpa only [Data.set_mem, hu₁_mem] using hsrep) (setMask_lt _) hcf_fit
           (by fits [setMask_lt dom[p]])
       wram_call he_set
       wram_exec *

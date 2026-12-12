@@ -9,14 +9,15 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.MonotoneReal
+import CslibFrontier.Foundations.Data.ENat.IInf
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
 /-!
 # Monotone Real Circuits, Triangle-DAGs, and the `MonRealDAG` Bridge
 
-Establishes the exact size equivalence between fan-in-2 monotone real circuits separating `U × V`
-and Triangle-DAGs covering `U × V` (after [HrubesPudlak2017], [HrubesPudlak2018]),
+Establishes the exact size equivalence in `ℕ∞` between fan-in-2 monotone real circuits separating
+`U × V` and Triangle-DAGs covering `U × V` ([HrubesPudlak2018], Section 3 Theorem 5),
 together with a canonical zero-loss embedding from Pudlák's polymorphic
 `Cslib.Logic.PL.CuttingPlanes.MonRealDAG` [Pudlak1997] into `MonotoneRealCircuit 2`.
 
@@ -30,9 +31,11 @@ together with a canonical zero-loss embedding from Pudlák's polymorphic
 3. **Triangle-DAGs → Circuits (`triangleDAG_to_circuit`):** constructs a
    fan-in-2 monotone real circuit of the exact same size `S` from any Triangle-DAG covering
    `U × V` via the finite-infimum monotone gate construction of [HrubesPudlak2018].
-4. **Equivalence (`minMonotoneRealCircuitSize_eq_minTriangleDAGSize`):** combines both directions
-   to deduce `minMonotoneRealCircuitSize U V = minTriangleDAGSize U V` (used in the downstream
-   Triangle-DAG lower-bound assembly tracked in issue #12099).
+4. **Equivalence (`minMonotoneRealCircuitSize_eq_minTriangleDAGSize`) and finiteness
+   (`minTriangleDAGSize_ne_top_of_not_subset`):** combines both directions to deduce
+   `minMonotoneRealCircuitSize U V = minTriangleDAGSize U V` in `ℕ∞` for all nonempty `U, V` (both
+   equal `⊤` when `U × V` is not monotone-separable), and witnesses finiteness for monotone-
+   separable pairs via a monotone DNF construction.
 5. **Bridge from `MonRealDAG` (`circuitOfMonRealDAG`, `eval_circuitOfMonRealDAG`):** embeds any
    `D : Cslib.Logic.PL.CuttingPlanes.MonRealDAG N ℝ` into `MonotoneRealCircuit 2 N D.size`
    preserving evaluation identically on every `x : Finset (Fin N)`.
@@ -54,16 +57,16 @@ together with a canonical zero-loss embedding from Pudlák's polymorphic
 * `Cslib.Circuits.Monotone.RealWPluck.circuit_to_triangleDAG`,
   `Cslib.Circuits.Monotone.RealWPluck.triangleDAG_to_circuit`: bidirectional conversions between
   separating fan-in-2 monotone real circuits and covering Triangle-DAGs.
+* `Cslib.Circuits.Monotone.RealWPluck.minTriangleDAGSize_ne_top_of_not_subset`: finiteness of
+  `minTriangleDAGSize U V` on monotone-separable nonempty `(U, V)`.
 * `Cslib.Circuits.Monotone.RealWPluck.minMonotoneRealCircuitSize_eq_minTriangleDAGSize`: exact size
-  equivalence `minMonotoneRealCircuitSize U V = minTriangleDAGSize U V` (after [HrubesPudlak2017],
-  [HrubesPudlak2018]).
+  equivalence `minMonotoneRealCircuitSize U V = minTriangleDAGSize U V` in `ℕ∞`
+  ([HrubesPudlak2018], Section 3 Theorem 5).
 * `Cslib.Circuits.Monotone.RealWPluck.eval_circuitOfMonRealDAG`: evaluation agreement between
   `circuitOfMonRealDAG D` and `D.eval`.
 
 ## References
 
-* [P. Hrubeš and P. Pudlák, *Random formulas, monotone circuits, and
-  interpolation*][HrubesPudlak2017]
 * [P. Hrubeš and P. Pudlák, *A note on monotone real circuits*][HrubesPudlak2018]
 * [P. Pudlák, *Lower bounds for resolution and cutting plane proofs and monotone
   computations*][Pudlak1997]
@@ -366,7 +369,7 @@ private theorem circuit_to_triangleDAG_of_no_const {n S : ℕ} {U V : Finset (Fi
   }⟩
 
 /-- Every fan-in-2 monotone real circuit of size `S` separating nonempty `U × V` induces a
-Triangle-DAG of size `S' ≤ S` covering `U × V` [HrubesPudlak2017], [HrubesPudlak2018]. -/
+Triangle-DAG of size `S' ≤ S` covering `U × V` [HrubesPudlak2018]. -/
 theorem circuit_to_triangleDAG {n : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) :
     ∀ S : ℕ, (∃ C : MonotoneRealCircuit 2 n S, Separates C U V) →
@@ -544,7 +547,7 @@ private def zeroCircuit (n S : ℕ) : MonotoneRealCircuit 2 n S where
   out := Wire.const 0
 
 /-- Every Triangle-DAG of size `S` covering `U × V` yields a fan-in-2 monotone real
-circuit of size `S` separating `U × V` (after [HrubesPudlak2017], [HrubesPudlak2018]). -/
+circuit of size `S` separating `U × V` ([HrubesPudlak2018], Section 3 Theorem 5). -/
 theorem triangleDAG_to_circuit {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (T : TriangleDAG n S U V) :
     ∃ C : MonotoneRealCircuit 2 n S, Separates C U V := by
@@ -824,26 +827,28 @@ private theorem exists_triangleDAG_of_sep {n : ℕ} {U V : Finset (Finset (Fin n
   obtain ⟨S', _, hT⟩ := circuit_to_triangleDAG hU hV S ⟨C, hC⟩
   exact ⟨S', hT⟩
 
-/-- **Monotone Real Circuits ↔ Triangle-DAGs Exact Size Equivalence** (after [HrubesPudlak2017],
-[HrubesPudlak2018]). For nonempty finite `U, V ⊆ 2^{[n]}` with `x ⊈ y` for all
-`(x, y) ∈ U × V`, the minimum size of a fan-in-2 monotone real circuit separating `U × V`
-equals the minimum size of a Triangle-DAG covering `U × V`. -/
+/-- Every monotone-separable pair `(U, V)` of nonempty families admits a finite Triangle-DAG,
+so `minTriangleDAGSize U V ≠ ⊤`. -/
+theorem minTriangleDAGSize_ne_top_of_not_subset {n : ℕ} {U V : Finset (Finset (Fin n))}
+    (hU : U.Nonempty) (hV : V.Nonempty) (hsep : ∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y) :
+    minTriangleDAGSize U V ≠ ⊤ :=
+  (ENat.iInf_subtype_natCast_ne_top_iff (d := fun S => S)).2
+    (exists_triangleDAG_of_sep hU hV hsep)
+
+/-- **Monotone Real Circuits ↔ Triangle-DAGs Exact Size Equivalence** ([HrubesPudlak2018],
+Section 3 Theorem 5). For nonempty finite `U, V ⊆ 2^{[n]}`, the minimum size in `ℕ∞` of a
+fan-in-2 monotone real circuit separating `U × V` equals the minimum size of a Triangle-DAG
+covering `U × V` (both equal `⊤` when `U × V` is not monotone-separable). -/
 theorem minMonotoneRealCircuitSize_eq_minTriangleDAGSize {n : ℕ}
-    {U V : Finset (Finset (Fin n))}
-    (hU : U.Nonempty) (hV : V.Nonempty)
-    (hsep : ∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y) :
+    {U V : Finset (Finset (Fin n))} (hU : U.Nonempty) (hV : V.Nonempty) :
     minMonotoneRealCircuitSize U V = minTriangleDAGSize U V := by
-  unfold minMonotoneRealCircuitSize minTriangleDAGSize
-  let A : Set ℕ := { S : ℕ | ∃ C : MonotoneRealCircuit 2 n S, Separates C U V }
-  let B : Set ℕ := { S : ℕ | Nonempty (TriangleDAG n S U V) }
-  change sInf A = sInf B
-  have hA : A.Nonempty := exists_separating_circuit_of_sep hsep
-  have hB : B.Nonempty := exists_triangleDAG_of_sep hU hV hsep
   apply le_antisymm
-  · obtain ⟨T⟩ := Nat.sInf_mem hB
-    exact Nat.sInf_le (triangleDAG_to_circuit T)
-  · obtain ⟨S', hS'le, hS'B⟩ := circuit_to_triangleDAG hU hV (sInf A) (Nat.sInf_mem hA)
-    exact le_trans (Nat.sInf_le hS'B) hS'le
+  · refine (ENat.le_iInf_subtype_natCast_iff (d := fun S => S)).mpr fun S ⟨T⟩ => ?_
+    obtain ⟨C, hC⟩ := triangleDAG_to_circuit T
+    exact minMonotoneRealCircuitSize_le C hC
+  · refine (ENat.le_iInf_subtype_natCast_iff (d := fun S => S)).mpr fun S hC => ?_
+    obtain ⟨S', hS'le, ⟨T⟩⟩ := circuit_to_triangleDAG hU hV S hC
+    exact (minTriangleDAGSize_le T).trans (ENat.natCast_le_natCast.mpr hS'le)
 
 /-! ### Bridge from `Cslib.Logic.PL.CuttingPlanes.MonRealDAG` -/
 

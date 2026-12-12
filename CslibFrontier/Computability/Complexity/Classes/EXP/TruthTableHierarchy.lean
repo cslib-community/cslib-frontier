@@ -20,8 +20,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Flatten
 
@@ -1652,8 +1654,7 @@ private theorem bttThresh_le_two_pow_of_le {k L : ℕ}
     bttThresh k (2 ^ (L / (2 * (k + 1)))) ≤ 2 ^ L := by
   have h1 := bttThresh_le_pow k (2 ^ (L / (2 * (k + 1))))
   rw [mul_pow, ← pow_mul] at h1
-  have hexp1 : (2 * (k + 1)) ^ k ≤ 2 ^ (L - L / 2) :=
-    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by norm_num) (by omega))
+  have hexp1 : (2 * (k + 1)) ^ k < 2 ^ ((2 * (k + 1)) ^ k) := Nat.lt_two_pow_self
   have hexp2 : (L / (2 * (k + 1))) * k ≤ L / 2 := by
     have hmul : 2 * (k + 1) * (L / (2 * (k + 1))) ≤ L := Nat.mul_div_le L (2 * (k + 1))
     have : 2 * ((L / (2 * (k + 1))) * k) ≤ L := by
@@ -1662,12 +1663,7 @@ private theorem bttThresh_le_two_pow_of_le {k L : ℕ}
         _ ≤ (2 * (k + 1)) * (L / (2 * (k + 1))) := Nat.mul_le_mul_right _ (by omega)
         _ ≤ L := hmul
     omega
-  calc bttThresh k (2 ^ (L / (2 * (k + 1))))
-      ≤ (2 * (k + 1)) ^ k * 2 ^ ((L / (2 * (k + 1))) * k) := h1
-    _ ≤ 2 ^ (L - L / 2) * 2 ^ (L / 2) :=
-        Nat.mul_le_mul hexp1 (Nat.pow_le_pow_right (by norm_num) hexp2)
-    _ = 2 ^ (L - L / 2 + L / 2) := (pow_add 2 _ _).symm
-    _ = 2 ^ L := by rw [Nat.sub_add_cancel (Nat.div_le_self L 2)]
+  exact h1.trans (by nat_log)
 
 private theorem diagStep_iterate_ids_subset (par : BTTParam) (initSt : BTTState) (m : ℕ)
     (h0 : (initSt.buckets.flatMap (List.map BTTEntry.id) ++ initSt.assigned.map Prod.fst) ⊆
@@ -1693,29 +1689,6 @@ private theorem diagStep_iterate_ids_subset (par : BTTParam) (initSt : BTTState)
           List.mem_append_right _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
         exact ih (List.mem_append_left _
           (List.mem_flatMap.mpr ⟨B, hB, (stepBucket_ids_sublist par B).subset hmem⟩))
-
-private theorem find?_eq_some_of_nodup_fst {l : List (ℕ × Bool)} {idx : ℕ} {val : Bool}
-    (hnd : (l.map Prod.fst).Nodup) (hmem : (idx, val) ∈ l) :
-    (l.find? fun a => decide (a.1 = idx)) = some (idx, val) := by
-  have huniq : ∀ {m : List (ℕ × Bool)} {a b : ℕ × Bool},
-      (m.map Prod.fst).Nodup → a ∈ m → b ∈ m → a.1 = b.1 → a = b := by
-    intro m a b hnd' ha hb heq
-    induction m with
-    | nil => simp at ha
-    | cons hd tl ih =>
-      simp only [List.map_cons, List.nodup_cons] at hnd'
-      simp only [List.mem_cons] at ha hb
-      rcases ha with rfl | ha <;> rcases hb with rfl | hb
-      · rfl
-      · exact absurd (heq ▸ List.mem_map.mpr ⟨b, hb, rfl⟩) hnd'.1
-      · exact absurd (heq.symm ▸ List.mem_map.mpr ⟨a, ha, rfl⟩) hnd'.1
-      · exact ih hnd'.2 ha hb
-  obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp
-    (List.find?_isSome (p := fun a : ℕ × Bool => decide (a.1 = idx)).mpr
-      ⟨(idx, val), hmem, decide_eq_true rfl⟩)
-  have hp_fst : p.1 = idx :=
-    of_decide_eq_true (List.find?_some (p := fun a : ℕ × Bool => decide (a.1 = idx)) hp)
-  rw [hp, huniq hnd (List.mem_of_find?_eq_some hp) hmem hp_fst]
 
 private theorem bttInit_goodBucket {S : Set (List Bool)} {k Qmax N : ℕ} {d_r d_q : Desc}
     {r : List Bool → ℕ} {q : List Bool × ℕ → List Bool} {par : BTTParam}
@@ -1867,7 +1840,7 @@ private theorem bttDiagTest_eq_of_killed {S : Set (List Bool)} {k L Qmax : ℕ}
       some (idx, val) := by
     rw [show bttDiagRun (w, 2 ^ w.length) = ((diagStep par)^[k + 1] initSt).assigned by
       simp only [bttDiagRun, hdec_k, hpar_eq, hinit_eq]]
-    exact find?_eq_some_of_nodup_fst hnodup_final hmem_final
+    exact List.find?_eq_some_of_nodup_map hnodup_final hmem_final
   have hans_eq : (e.pairs.map fun p => p.2.getD false) = truthTableAnswers (q ⁻¹' S) r w := by
     rw [map_getD_eq_decide_mem he_agree he_free, truthTableAnswers_eq_map_range]
     rw [show (e.pairs.map fun p => decide (p.1 ∈ S)) =

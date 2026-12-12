@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -118,10 +119,9 @@ theorem secBits_of_le_one {w₀ b : ℕ} (hb : b ≤ 1) : secBits w₀ b = 0 := 
 theorem two_pow_topBits_le (w₀ n : ℕ) : 2 ^ topBits w₀ n ≤ 4 * n + 1 := by
   rcases eq_or_ne n 0 with rfl | hn
   · simp [topBits]
-  · calc 2 ^ topBits w₀ n ≤ 2 ^ Nat.clog 2 (2 * n) :=
-          Nat.pow_le_pow_right two_pos (min_le_right _ _)
-      _ ≤ 2 * (2 * n) := Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
-      _ ≤ 4 * n + 1 := by omega
+  · have htop : topBits w₀ n ≤ Nat.clog 2 (2 * n) := min_le_right _ _
+    have hclog := Nat.pow_clog_le_mul (b := 2) (n := 2 * n) Nat.one_lt_two (by omega)
+    nat_log
 
 /-- For every nonempty bucket of `b` keys, `2 ^ secBits w₀ b ≤ 4 * b ^ 2`. -/
 theorem two_pow_secBits_le {w₀ b : ℕ} (hb : b ≠ 0) : 2 ^ secBits w₀ b ≤ 4 * b ^ 2 := by
@@ -130,14 +130,13 @@ theorem two_pow_secBits_le {w₀ b : ℕ} (hb : b ≠ 0) : 2 ^ secBits w₀ b �
     have : 1 ≤ b ^ 2 := Nat.one_le_pow 2 b (Nat.pos_of_ne_zero hb)
     omega
   · have hmul0 : 2 * b * (b - 1) ≠ 0 := Nat.mul_ne_zero (by omega) (by omega)
-    have hmul2 : 2 * (2 * b * (b - 1)) ≤ 4 * b ^ 2 :=
-      calc 2 * (2 * b * (b - 1)) = 4 * (b * (b - 1)) := by ring
-        _ ≤ 4 * (b * b) := Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left b (Nat.sub_le b 1))
-        _ = 4 * b ^ 2 := by rw [sq]
-    calc 2 ^ secBits w₀ b ≤ 2 ^ Nat.clog 2 (2 * b * (b - 1)) :=
-          Nat.pow_le_pow_right two_pos (min_le_right _ _)
-      _ ≤ 2 * (2 * b * (b - 1)) := Nat.pow_clog_le_mul Nat.one_lt_two hmul0
-      _ ≤ 4 * b ^ 2 := hmul2
+    have hsec : secBits w₀ b ≤ Nat.clog 2 (2 * b * (b - 1)) := min_le_right _ _
+    have hclog : 2 ^ Nat.clog 2 (2 * b * (b - 1)) ≤ 2 * (2 * b * (b - 1)) :=
+      Nat.pow_clog_le_mul Nat.one_lt_two hmul0
+    have hmul2 : 2 * (2 * b * (b - 1)) ≤ 4 * b ^ 2 := by
+      have : b * (b - 1) ≤ b * b := Nat.mul_le_mul_left b (Nat.sub_le b 1)
+      nlinarith
+    nat_log
 
 /-! ### Concrete Word-RAM FKS table descriptor -/
 
@@ -430,8 +429,7 @@ theorem wordAt_fits {T : Table w₀} {keys : List (Fin (2 ^ w₀))} {w : ℕ}
     Fits w (T.wordAt keys off) := by
   have h2w0 : 2 ^ w₀ < 2 ^ w := Nat.pow_lt_pow_right one_lt_two (by omega)
   have hw0_lt : w₀ < 2 ^ w := Nat.lt_two_pow_self.trans h2w0
-  have hseed_lt : 2 ^ (w₀ - 1) < 2 ^ w :=
-    (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)).trans_lt h2w0
+  have hseed_lt : 2 ^ (w₀ - 1) < 2 ^ w := by nat_log
   by_cases h0 : off = 0
   · exact h0 ▸ (wordAt_zero T keys).symm ▸ hw0_lt
   by_cases h1 : off = 1

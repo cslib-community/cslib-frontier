@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Native
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling
 public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
@@ -39,12 +40,36 @@ namespace Cslib.Crypto
 open Turing.MultiTapeTM Probability ProbComp
 open scoped ENNReal
 
-private abbrev Params := ((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ
+/-- Private parameter bundle for native Module-LWE key generation: module rank, ring degree,
+secret/error centered-binomial widths, matrix-sampling precision, and binary modulus. -/
+private structure Params where
+  /-- Module rank `k` (unary `encUnary`). -/
+  rank : ℕ
+  /-- Polynomial ring degree `n` (unary `encUnary`). -/
+  degree : ℕ
+  /-- Centered-binomial width `ηs` for the secret (unary `encUnary`). -/
+  secretWidth : ℕ
+  /-- Centered-binomial width `ηe` for the error (unary `encUnary`). -/
+  errorWidth : ℕ
+  /-- Sampling precision bits (unary `encUnary`). -/
+  precision : ℕ
+  /-- Binary modulus `q` (`encNat`). -/
+  modulus : ℕ
+
+private def Params.ofTuple : (((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ) → Params
+  | (((k, n), ηs, ηe), precision, q) => ⟨k, n, ηs, ηe, precision, q⟩
+
 private abbrev Rows := List (List ℤ)
 
-private def inputEncoding : Params ↪ List Bool :=
-  encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
-    (encProd encUnary encNat)
+/-- Private flat encoding of `Params`: framed unary `rank`, `degree`, `secretWidth`, `errorWidth`,
+and `precision`, followed by binary `encNat` `modulus`. -/
+private enc_structure encParams : Params where
+  rank : encUnary,
+  degree : encUnary,
+  secretWidth : encUnary,
+  errorWidth : encUnary,
+  precision : encUnary,
+  modulus : encNat
 
 private def rowEncoding : Rows ↪ List Bool := encList (encList encIntBin)
 
@@ -65,13 +90,13 @@ private noncomputable def sampledKeys
     (sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool))
     (run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool) → List Bool)
     (a : Params) : ProbComp (List Bool × List Bool) := do
-  let secret ← OracleComp.replicate a.1.1.1
-    (OracleComp.replicate a.1.1.2 (sampleCenteredBinomial a.1.2.1))
-  let matrix ← sample (((a.1.1.1, a.1.1.1), a.1.1.2), a.2.1, a.2.2)
-  let error ← OracleComp.replicate a.1.1.1
-    (OracleComp.replicate a.1.1.2 (sampleCenteredBinomial a.1.2.2))
+  let secret ← OracleComp.replicate a.rank
+    (OracleComp.replicate a.degree (sampleCenteredBinomial a.secretWidth))
+  let matrix ← sample (((a.rank, a.rank), a.degree), a.precision, a.modulus)
+  let error ← OracleComp.replicate a.rank
+    (OracleComp.replicate a.degree (sampleCenteredBinomial a.errorWidth))
   return (encodeRows secret,
-    run ((a.1.1, a.2.2), (matrix, encodeRows secret, encodeRows error)))
+    run (((a.rank, a.degree), a.modulus), (matrix, encodeRows secret, encodeRows error)))
 
 private theorem sampledKeys_ppt
     (sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool))
@@ -82,17 +107,17 @@ private theorem sampledKeys_ppt
     (hrun : ComputableInPolyTime run
       (encProd (encProd (encProd encUnary encUnary) encNat)
         (encProd encBits (encProd encBits encBits))) encBits) :
-    IsPPTOn inputEncoding (encProd encBits encBits) (sampledKeys sample run) := by
+    IsPPTOn encParams (encProd encBits encBits) (sampledKeys sample run) := by
   have _ : ComputableInPolyTime encodeRows (encList (encList encIntBin)) encBits :=
     encodeRows_polyTime
   have _ := isPPTOn_moduleLWECenteredBinomialRows
-  realize_ppt [sampledKeys, inputEncoding]
+  realize_ppt [sampledKeys]
 
 private theorem sampledKeys_eval
     (sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool))
     (run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool) → List Bool)
     (k n ηs ηe precision q : ℕ) :
-    eval (sampledKeys sample run (((k, n), ηs, ηe), precision, q)) = (do
+    eval (sampledKeys sample run ⟨k, n, ηs, ηe, precision, q⟩) = (do
       let z ← eval (OracleComp.replicateFin k (OracleComp.replicateFin n
         (sampleCenteredBinomial ηs)))
       let word ← eval (sample (((k, k), n), precision, q))
@@ -140,10 +165,12 @@ theorem exists_isPPTOn_moduleLWEKeyGenJoint :
           (actual.map Prod.snd) ((k : ℝ≥0∞) * k * n / 2 ^ precision) := by
   obtain ⟨sample, hppt, hlaw⟩ := exists_isPPTOn_sampleEncodedModuleMatrixWithPrecision
   obtain ⟨run, hnative, hrun⟩ := exists_computableInPolyTime_moduleLWEKeyGen
-  refine ⟨sampledKeys sample run, sampledKeys_ppt sample run hppt hnative,
+  refine ⟨fun p => sampledKeys sample run (Params.ofTuple p),
+    (sampledKeys_ppt sample run hppt hnative).preprocess (prepare := Params.ofTuple)
+      (by realize_ppt [Params.ofTuple]),
     fun k n ηs ηe precision q hq => ?_⟩
   let : NeZero q := ⟨hq.ne'⟩
-  dsimp only
+  dsimp only [Params.ofTuple]
   have hraw := sampledKeys_eval sample run k n ηs ηe precision q
   obtain ⟨hmatrix, hclose⟩ := hlaw k k n precision q hq
   let matrices : PMF (Matrix (Fin k) (Fin k) (Fin n → ZMod q)) :=

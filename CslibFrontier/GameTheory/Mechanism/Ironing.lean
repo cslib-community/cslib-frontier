@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Integral.Prod
@@ -852,8 +853,7 @@ namespace Vickrey
 /-- Algebraic rewrite `(∑ᵢ ψᵢ yᵢ) - v₀ ∑ᵢ yᵢ = ∑ᵢ (ψᵢ - v₀) yᵢ` for linear seller costs. -/
 theorem sum_mul_sub_const_mul_sum {ι : Type*} [Fintype ι] (ψ y : ι → ℝ) (v₀ : ℝ) :
     (∑ i, ψ i * y i) - v₀ * ∑ i, y i = ∑ i, (ψ i - v₀) * y i := by
-  rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring
 
 /-- If the payment total is not integrable but the seller cost is, the profit integral is `0`. -/
 private theorem integral_sub_eq_zero_of_not_integrable {α : Type*} [MeasurableSpace α]
@@ -1412,9 +1412,7 @@ theorem expectedEnvelopePayment_eq_expectedVirtualSurplus (x : Fin (m + 1) → �
       (∑ k, D.prob k * D.val k * x k) -
         ∑ k : Fin (m + 1), ∑ i : Fin m with i.succ ≤ k,
           D.prob k * ((D.val i.succ - D.val i.castSucc) * x i.castSucc) := by
-    rw [← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    simp only [envelopePayment, mul_sub, Finset.mul_sum, mul_assoc]
+    sum_ring [envelopePayment]
   have hswap : (∑ k : Fin (m + 1), ∑ i : Fin m with i.succ ≤ k,
         D.prob k * ((D.val i.succ - D.val i.castSucc) * x i.castSucc)) =
       ∑ i : Fin m, (D.val i.succ - D.val i.castSucc) *
@@ -1441,8 +1439,7 @@ theorem expectedEnvelopePayment_eq_expectedVirtualSurplus (x : Fin (m + 1) → �
       (∑ i : Fin m, (D.prob i.castSucc * D.val i.castSucc * x i.castSucc -
         (D.val i.succ - D.val i.castSucc) * (∑ k with i.castSucc < k, D.prob k) * x i.castSucc)) +
         D.prob (Fin.last m) * D.val (Fin.last m) * x (Fin.last m) := by
-    rw [Finset.sum_sub_distrib]
-    ring
+    sum_ring
   rw [hmerge]
   congr 1
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -1513,10 +1510,9 @@ private theorem sum_ironed_sub_virtualValue_mul (hφ : IsDiscreteIronedVirtualVa
       ∑ i : Fin m, (x i.succ - x i.castSucc) *
         ((∑ j with i.succ ≤ j, D.prob j * φBar j) -
           ∑ j with i.succ ≤ j, D.prob j * D.virtualValue j) := by
-  rw [← Finset.sum_sub_distrib]
-  have hrew : (∑ j, (D.prob j * φBar j * x j - D.prob j * D.virtualValue j * x j)) =
-      ∑ j, (D.prob j * φBar j - D.prob j * D.virtualValue j) * x j :=
-    Finset.sum_congr rfl fun j _ => by ring
+  have hrew : (∑ j, D.prob j * φBar j * x j) - (∑ j, D.prob j * D.virtualValue j * x j) =
+      ∑ j, (D.prob j * φBar j - D.prob j * D.virtualValue j) * x j := by
+    sum_ring
   have hab := Fin.sum_univ_smul_by_parts_tail
     (fun j => D.prob j * φBar j - D.prob j * D.virtualValue j) x
   simp only [smul_eq_mul] at hab

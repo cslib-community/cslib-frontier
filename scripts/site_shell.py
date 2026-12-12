@@ -49,28 +49,35 @@ SHELL_BAR_END = "<!-- /csf-shell-bar -->"
 NAVBAR_SITE_START = "<!-- csf-navbar-site -->"
 NAVBAR_SITE_END = "<!-- /csf-navbar-site -->"
 
-_DATA_JSON_OPEN_RE = re.compile(r'<script\s+id="data"\s+type="application/json">')
+SHELL_HEAD_BLOCK_RE = re.compile(
+    re.escape(SHELL_HEAD_START) + r".*?" + re.escape(SHELL_HEAD_END),
+    re.DOTALL,
+)
+SHELL_BAR_BLOCK_RE = re.compile(
+    re.escape(SHELL_BAR_START) + r".*?" + re.escape(SHELL_BAR_END),
+    re.DOTALL,
+)
+NAVBAR_SITE_BLOCK_RE = re.compile(
+    re.escape(NAVBAR_SITE_START) + r".*?" + re.escape(NAVBAR_SITE_END),
+    re.DOTALL,
+)
+DATA_JSON_RE = re.compile(
+    r'<script\s+id="data"\s+type="application/json">(.*?)</script>',
+    re.DOTALL,
+)
 ID_ATTR_RE = re.compile(r'id="([^"]*)"')
-_TITLE_OPEN_RE = re.compile(r"<title>", re.IGNORECASE)
-_TITLE_CLOSE_RE = re.compile(r"</title>", re.IGNORECASE)
-_H1_OPEN_RE = re.compile(r"<h1\b", re.IGNORECASE)
-_H1_CLOSE_RE = re.compile(r"</h1>", re.IGNORECASE)
-_TH_ROW_OPEN_RE = re.compile(r'<th scope="row"(?=[\s>])')
-_DATA_CSF_SURFACE_ATTR_RE = re.compile(r'(?<!\s)\s++data-csf-surface="[^"]*"')
+TITLE_RE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 BIB_ENTRY_RE = re.compile(r"^\s*@\w+\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 REF_DEF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?\s*$")
-_HEADING_PREFIX_RE = re.compile(r"^ {0,3}(#{1,6})\s+")
-HR_RE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
-TABLE_SEP_RE = re.compile(
-    r"^\s*+(?:\|\s*+)?(?::?-{3,}:?\s*+\|\s*+)+:?-{3,}:?\s*+(?:\|\s*+)?$"
-)
+HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
+HR_RE = re.compile(r"^(?: {0,3}[-*_][ \t]*){3,}$")
+TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$")
 LIST_ITEM_RE = re.compile(r"^( *)([-+*]|[0-9]{1,9}[.)])[ \t]+(.*)$")
 ALERT_RE = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$", re.IGNORECASE)
+CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1", re.DOTALL)
 HTML_ANCHOR_RE = re.compile(r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>', re.IGNORECASE)
 REF_LINK_RE = re.compile(r"\[([^\[\]]+)\]\[([^\[\]\n]*)\]")
-_WORD_CHAR_RE = re.compile(r"\w")
-_PLACEHOLDER_NONCE_RE = re.compile(r"\x00T(\d+):")
 
 DOCGEN_SHELL_PAGES = (
     "api.html",
@@ -1759,180 +1766,12 @@ def fmt_compact(value: int) -> str:
     return f"{value:,}"
 
 
-def _strip_md_inline_links(text: str) -> str:
-    """Replace Markdown `[label](url)` links (including empty `()`) with `label` in O(n) time."""
-    if "[" not in text:
-        return text
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        open_b = text.find("[", i)
-        if open_b == -1:
-            out.append(text[i:])
-            break
-        close_b = text.find("]", open_b + 1)
-        if close_b == -1:
-            out.append(text[i:])
-            break
-        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
-            out.append(text[i : close_b + 1])
-            i = close_b + 1
-            continue
-        close_p = text.find(")", close_b + 2)
-        if close_p == -1:
-            out.append(text[i:])
-            break
-        out.append(text[i:open_b])
-        out.append(text[open_b + 1 : close_b])
-        i = close_p + 1
-    return "".join(out)
-
-
-def _strip_md_ref_links(text: str) -> str:
-    """Replace Markdown `[label][ref]` links (including empty `[]`) with `label` in O(n) time."""
-    if "[" not in text:
-        return text
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        open_b = text.find("[", i)
-        if open_b == -1:
-            out.append(text[i:])
-            break
-        close_b = text.find("]", open_b + 1)
-        if close_b == -1:
-            out.append(text[i:])
-            break
-        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "[":
-            out.append(text[i : close_b + 1])
-            i = close_b + 1
-            continue
-        close_r = text.find("]", close_b + 2)
-        if close_r == -1:
-            out.append(text[i:])
-            break
-        out.append(text[i:open_b])
-        out.append(text[open_b + 1 : close_b])
-        i = close_r + 1
-    return "".join(out)
-
-
-def _strip_html_tags(text: str, repl: str = "") -> str:
-    """Replace `<...>` HTML tag spans (matching `r'<[^>]+>'`) in O(n) time."""
-    if "<" not in text:
-        return text
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        lt = text.find("<", i)
-        if lt == -1:
-            out.append(text[i:])
-            break
-        gt = text.find(">", lt + 1)
-        if gt == -1:
-            out.append(text[i:])
-            break
-        if gt == lt + 1:
-            out.append(text[i : gt + 1])
-            i = gt + 1
-            continue
-        out.append(text[i:lt])
-        if repl:
-            out.append(repl)
-        i = gt + 1
-    return "".join(out)
-
-
-def _strip_delimited_blocks(text: str, start_marker: str, end_marker: str) -> str:
-    """Remove every non-overlapping `start_marker ... end_marker` block in O(n) time."""
-    if start_marker not in text:
-        return text
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    start_len = len(start_marker)
-    end_len = len(end_marker)
-    while i < n:
-        start = text.find(start_marker, i)
-        if start == -1:
-            out.append(text[i:])
-            break
-        end = text.find(end_marker, start + start_len)
-        if end == -1:
-            out.append(text[i:])
-            break
-        out.append(text[i:start])
-        i = end + end_len
-    return "".join(out)
-
-
-def _match_heading(line: str) -> tuple[int, str] | None:
-    """Parse an ATX heading line (matching `^ {0,3}(#{1,6})\\s+(.+?)\\s*#*\\s*$`) in O(n) time."""
-    if "\n" in line:
-        return None
-    m = _HEADING_PREFIX_RE.match(line)
-    if m is None:
-        return None
-    level = len(m.group(1))
-    start = m.end()
-    end = len(line)
-    if start == end:
-        if end - m.end(1) < 2:
-            return None
-        return level, line[end - 1 : end]
-    while end > start + 1 and line[end - 1].isspace():
-        end -= 1
-    hash_end = end
-    while end > start + 1 and line[end - 1] == "#":
-        end -= 1
-    if end < hash_end:
-        while end > start + 1 and line[end - 1].isspace():
-            end -= 1
-    return level, line[start:end]
-
-
-def _strip_title_suffix(title: str, dashes: str, needle: str) -> str:
-    """Strip trailing `\\s*[<dashes>]\\s*<needle>.*$` and outer whitespace in O(n) time."""
-    end = len(title) - 1 if title.endswith("\n") else len(title)
-    line_start = title.rfind("\n", 0, end) + 1
-    search_from = line_start
-    while True:
-        pos = title.find(needle, search_from, end)
-        if pos == -1:
-            return title.strip()
-        j = pos - 1
-        while j >= 0 and title[j].isspace():
-            j -= 1
-        if j >= 0 and title[j] in dashes:
-            return title[:j].strip()
-        search_from = pos + 1
-
-
-def _iter_th_row_contents(text: str):
-    """Yield inner HTML of every `<th scope="row"...>...</th>` cell in O(n) time."""
-    pos = 0
-    while True:
-        m = _TH_ROW_OPEN_RE.search(text, pos)
-        if m is None:
-            return
-        gt = text.find(">", m.end())
-        if gt == -1:
-            return
-        close = text.find("</th>", gt + 1)
-        if close == -1:
-            return
-        yield text[gt + 1 : close]
-        pos = close + 5
-
-
 def slugify_heading(raw_heading: str, counts: dict[str, int]) -> str:
     """GitHub-style Markdown heading slug matching `scripts/check_operator_manual.py`."""
-    cleaned = _strip_md_ref_links(_strip_md_inline_links(raw_heading))
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", raw_heading)
+    cleaned = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", cleaned)
     cleaned = cleaned.replace("`", "")
-    cleaned = _strip_html_tags(html.unescape(cleaned)).lower()
+    cleaned = re.sub(r"<[^>]+>", "", html.unescape(cleaned)).lower()
     slug = re.sub(r"[^\w\-\s]", "", cleaned).strip().replace(" ", "-")
     slug = slug or "section"
     number = counts.get(slug, 0)
@@ -2002,7 +1841,7 @@ def git_head_sha(repo: Path) -> str:
     try:
         proc = subprocess.run(
             ["git", "rev-parse", "HEAD"],
-            cwd=repo, check=True, capture_output=True, text=True, timeout=30,
+            cwd=repo, check=True, capture_output=True, text=True,
         )
         sha = proc.stdout.strip()
         if re.fullmatch(r"[0-9a-f]{7,40}", sha):
@@ -2015,22 +1854,18 @@ def git_head_sha(repo: Path) -> str:
 def extract_embedded_json(page: Path) -> dict | None:
     if not page.is_file():
         return None
-    text = page.read_text(encoding="utf-8")
-    match = _DATA_JSON_OPEN_RE.search(text)
+    match = DATA_JSON_RE.search(page.read_text(encoding="utf-8"))
     if match is None:
         return None
-    end = text.find("</script>", match.end())
-    if end == -1:
-        return None
     try:
-        data = json.loads(text[match.end() : end])
+        data = json.loads(match.group(1))
     except json.JSONDecodeError:
         return None
     return data if isinstance(data, dict) else None
 
 
 def clean_html_text(fragment: str) -> str:
-    return " ".join(html.unescape(_strip_html_tags(fragment, " ")).split())
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).split())
 
 
 # ---------------------------------------------------------------------------
@@ -2089,10 +1924,10 @@ def parse_assumptions_inventory(
     current_section = "Assumptions"
     in_table = False
     for line in path.read_text(encoding="utf-8").splitlines():
-        hm = _match_heading(line)
-        if hm is not None:
-            if hm[0] == 2:
-                current_section = hm[1].strip()
+        hm = HEADING_RE.match(line)
+        if hm:
+            if len(hm.group(1)) == 2:
+                current_section = hm.group(2).strip()
             in_table = False
             continue
         stripped = line.strip()
@@ -2170,8 +2005,8 @@ def parse_class_inclusions(docs: Path) -> dict[str, object]:
     theorems: list[tuple[str, str, str]] = []
     if page.is_file():
         text = page.read_text(encoding="utf-8")
-        for cell_html in _iter_th_row_contents(text):
-            label = clean_html_text(cell_html)
+        for match in re.finditer(r'<th scope="row"(?:\s[^>]*)?>(.*?)</th>', text, re.DOTALL):
+            label = clean_html_text(match.group(1))
             if label and label not in seen:
                 seen.add(label)
                 classes.append(label)
@@ -2225,7 +2060,7 @@ def discover_guide_entries(docs: Path) -> tuple[list[tuple[str, str]], list[dict
             and (child / "index.html").is_file()
         ):
             title = extract_page_title(child / "index.html") or child.name.replace("-", " ")
-            title = _strip_title_suffix(title, "—–-", "A Guide to cslib-frontier")
+            title = re.sub(r"\s*[—–-]\s*A Guide to cslib-frontier.*$", "", title).strip()
             chapters.append((f"guide/{child.name}/", title))
 
     search_items: list[dict[str, str]] = []
@@ -2238,7 +2073,7 @@ def discover_guide_entries(docs: Path) -> tuple[list[tuple[str, str]], list[dict
         title = extract_page_title(html_page, text)
         if not title:
             continue
-        clean_title = _strip_title_suffix(title, "—–-", "A Guide to cslib-frontier")
+        clean_title = re.sub(r"\s*[—–-]\s*A Guide to cslib-frontier.*$", "", title).strip()
         url = rel[:-len("index.html")] if rel.endswith("/index.html") else rel
         depth = len(parts) - 2  # guide/index.html -> 0, guide/Chap/index.html -> 1
         subtitle = "Checked Lean guide" if depth <= 0 else (
@@ -2256,19 +2091,11 @@ def discover_guide_entries(docs: Path) -> tuple[list[tuple[str, str]], list[dict
 
 def extract_page_title(page: Path, text: str | None = None) -> str:
     content = text if text is not None else page.read_text(encoding="utf-8")
-    t_open = _TITLE_OPEN_RE.search(content)
-    if t_open is not None:
-        t_close = _TITLE_CLOSE_RE.search(content, t_open.end())
-        if t_close is not None:
-            return clean_html_text(content[t_open.end() : t_close.start()])
-    h_open = _H1_OPEN_RE.search(content)
-    if h_open is not None:
-        gt = content.find(">", h_open.end())
-        if gt != -1:
-            h_close = _H1_CLOSE_RE.search(content, gt + 1)
-            if h_close is not None:
-                return clean_html_text(content[gt + 1 : h_close.start()])
-    return ""
+    match = TITLE_RE.search(content)
+    if match:
+        return clean_html_text(match.group(1))
+    h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", content, re.IGNORECASE | re.DOTALL)
+    return clean_html_text(h1.group(1)) if h1 else ""
 
 
 def discover_subsite_pages(docs: Path, subsite: str) -> list[tuple[str, str]]:
@@ -2281,12 +2108,12 @@ def discover_subsite_pages(docs: Path, subsite: str) -> list[tuple[str, str]]:
         if page.name == "index.html":
             continue
         title = extract_page_title(page) or page.stem.replace("-", " ").title()
-        title = _strip_title_suffix(title, "·—–-", "cslib-frontier")
+        title = re.sub(r"\s*[·—–-]\s*cslib-frontier.*$", "", title).strip()
         found.append((f"{subsite}/{page.name}", title))
     for child in sorted(sub_dir.iterdir()):
         if child.is_dir() and not child.name.startswith(("-", "_")) and (child / "index.html").is_file():
             title = extract_page_title(child / "index.html") or child.name.replace("-", " ").title()
-            title = _strip_title_suffix(title, "·—–-", "cslib-frontier")
+            title = re.sub(r"\s*[·—–-]\s*cslib-frontier.*$", "", title).strip()
             found.append((f"{subsite}/{child.name}/", title))
     return found
 
@@ -2353,230 +2180,80 @@ def parse_table_alignments(sep_line: str) -> list[str]:
 
 
 def strip_markdown_inline(text: str) -> str:
-    cleaned = _strip_md_ref_links(_strip_md_inline_links(text))
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    cleaned = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", cleaned)
     cleaned = cleaned.replace("`", "").replace("**", "")
     return " ".join(cleaned.split())
 
 
-def _pick_placeholder_prefix(raw: str) -> str:
-    """Return a short `\\x00`-framed prefix guaranteed absent from `raw` in O(n) time."""
-    if "\x00" not in raw:
-        return "\x00T"
-    used = {m.group(1) for m in _PLACEHOLDER_NONCE_RE.finditer(raw)}
-    nonce = 0
-    while str(nonce) in used:
-        nonce += 1
-    return f"\x00T{nonce}:"
-
-
-def _replace_code_spans(text: str, render_cb) -> str:
-    """Replace CommonMark inline code spans (matching maximal backtick runs) in O(n) time."""
-    if "`" not in text:
-        return text
-    n = len(text)
-    last_by_len: dict[int, int] = {}
-    next_run: dict[int, int] = {}
-    run_len: dict[int, int] = {}
-    i = 0
-    while i < n:
-        bt = text.find("`", i)
-        if bt == -1:
-            break
-        end = bt + 1
-        while end < n and text[end] == "`":
-            end += 1
-        k = end - bt
-        run_len[bt] = k
-        prev = last_by_len.get(k)
-        if prev is not None:
-            next_run[prev] = bt
-        last_by_len[k] = bt
-        i = end
-
-    out: list[str] = []
-    i = 0
-    while i < n:
-        bt = text.find("`", i)
-        if bt == -1:
-            out.append(text[i:])
-            break
-        out.append(text[i:bt])
-        k = run_len[bt]
-        close = next_run.get(bt)
-        if close is not None:
-            out.append(render_cb(text[bt + k:close]))
-            i = close + k
-        else:
-            out.append(text[bt:bt + k])
-            i = bt + k
-    return "".join(out)
-
-
-def _replace_bold(text: str, *, allow_newline: bool = True) -> str:
-    """Replace `**...**` strong spans in a single O(n) pass."""
-    if "**" not in text:
-        return text
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        open_idx = text.find("**", i)
-        if open_idx == -1:
-            out.append(text[i:])
-            break
-        close_idx = text.find("**", open_idx + 3)
-        if close_idx == -1:
-            out.append(text[i:])
-            break
-        if not allow_newline and text.find("\n", open_idx + 2, close_idx) != -1:
-            out.append(text[i:open_idx + 2])
-            i = open_idx + 2
-            continue
-        out.append(text[i:open_idx])
-        out.append(f"<strong>{text[open_idx + 2:close_idx]}</strong>")
-        i = close_idx + 2
-    return "".join(out)
-
-
-def _replace_italic(text: str, *, allow_newline: bool = True) -> str:
-    """Replace single-`*` emphasis spans in a single O(n) pass."""
-    if "*" not in text:
-        return text
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        star = text.find("*", i)
-        if star == -1:
-            out.append(text[i:])
-            break
-        if star + 1 < n and text[star + 1] == "*":
-            end = star + 2
-            while end < n and text[end] == "*":
-                end += 1
-            out.append(text[i:end])
-            i = end
-            continue
-        if (
-            (star == 0 or (text[star - 1] != "*" and not _WORD_CHAR_RE.match(text[star - 1])))
-            and star + 1 < n
-            and not text[star + 1].isspace()
-            and text[star + 1] != "*"
-        ):
-            close = text.find("*", star + 1)
-            if (
-                close != -1
-                and not text[close - 1].isspace()
-                and (
-                    close + 1 == n
-                    or (text[close + 1] != "*" and not _WORD_CHAR_RE.match(text[close + 1]))
-                )
-                and (allow_newline or text.find("\n", star + 1, close) == -1)
-            ):
-                out.append(text[i:star])
-                out.append(f"<em>{text[star + 1:close]}</em>")
-                i = close + 1
-                continue
-        out.append(text[i:star + 1])
-        i = star + 1
-    return "".join(out)
-
-
 def scan_inline_links(text: str, render_cb) -> str:
-    """Replace Markdown `[label](url)` links (handling balanced parentheses in URLs) in O(n) time."""
-    if "](" not in text:
-        return text
-    n = len(text)
-    # Precompute matching brackets and parentheses in one O(n) pass each so unclosed openers never
-    # trigger O(n^2) rescans.
-    match_bracket: dict[int, int] = {}
-    bstack: list[int] = []
-    match_paren: dict[int, int] = {}
-    pstack: list[int] = []
-    for idx, ch in enumerate(text):
-        if ch == "[":
-            bstack.append(idx)
-        elif ch == "]" and bstack:
-            match_bracket[bstack.pop()] = idx
-        elif ch == "(":
-            pstack.append(idx)
-        elif ch == ")" and pstack:
-            match_paren[pstack.pop()] = idx
-
-    last_rparen = text.rfind(")")
-    angle_fail_until = -1
+    """Replace Markdown `[label](url)` links (handling balanced parentheses in URLs)."""
     out: list[str] = []
     i = 0
+    n = len(text)
     while i < n:
         lb = text.find("[", i)
         if lb == -1:
             out.append(text[i:])
             break
         out.append(text[i:lb])
-        rb = match_bracket.get(lb)
-        j = rb + 1 if rb is not None else n
-        if rb is None or j >= n or text[j] != "(":
+        # Find matching `]` without nested unescaped `[`.
+        depth = 1
+        j = lb + 1
+        while j < n and depth > 0:
+            if text[j] == "[":
+                depth += 1
+            elif text[j] == "]":
+                depth -= 1
+            j += 1
+        if depth != 0 or j >= n or text[j] != "(":
             out.append("[")
             i = lb + 1
             continue
+        label = text[lb + 1:j - 1]
         k = j + 1
         while k < n and text[k] in " \t\n":
             k += 1
         if k < n and text[k] == "<":
-            if k < angle_fail_until or k > last_rparen:
-                out.append("[")
-                i = lb + 1
-                continue
             gt = text.find(">", k + 1)
             if gt == -1:
-                angle_fail_until = n
                 out.append("[")
                 i = lb + 1
                 continue
+            url = text[k + 1:gt].strip()
             end = text.find(")", gt + 1)
             if end == -1:
-                angle_fail_until = max(angle_fail_until, gt)
                 out.append("[")
                 i = lb + 1
                 continue
-            label = text[lb + 1:rb]
-            url = text[k + 1:gt].strip()
             out.append(render_cb(label, url))
             i = end + 1
             continue
-        if k >= n or k > last_rparen or text[k] == ")":
-            out.append("[")
-            i = lb + 1
-            continue
+        pdepth = 1
         url_start = k
-        failed_url = False
-        while k < n:
+        while k < n and pdepth > 0:
             ch = text[k]
-            if ch in " \t\n" or ch == ")":
+            if ch in " \t\n" and pdepth == 1:
                 break
             if ch == "(":
-                close_p = match_paren.get(k)
-                if close_p is None:
-                    failed_url = True
+                pdepth += 1
+            elif ch == ")":
+                pdepth -= 1
+                if pdepth == 0:
                     break
-                k = close_p + 1
-                continue
             k += 1
-        if failed_url or k >= n or k == url_start:
+        url = text[url_start:k]
+        # Skip optional link title until closing `)`.
+        while k < n and pdepth > 0:
+            if text[k] == ")":
+                pdepth -= 1
+                if pdepth == 0:
+                    break
+            k += 1
+        if pdepth != 0 or not url:
             out.append("[")
             i = lb + 1
             continue
-        url_end = k
-        if text[k] != ")":
-            # Skip optional link title until closing `)`.
-            end = text.find(")", k)
-            if end == -1:
-                out.append("[")
-                i = lb + 1
-                continue
-            k = end
-        label = text[lb + 1:rb]
-        url = text[url_start:url_end]
         out.append(render_cb(label, url))
         i = k + 1
     return "".join(out)
@@ -2625,8 +2302,6 @@ class WorkflowLinkRewriter:
         frag = f"#{split.fragment}" if split.fragment else ""
         if not rel_path:
             return frag or None
-        if "\x00" in rel_path:
-            return None
         target = (source_md.parent / rel_path).resolve()
         try:
             repo_rel = target.relative_to(self.repo).as_posix()
@@ -2655,37 +2330,33 @@ def render_inline(
     rewriter: WorkflowLinkRewriter,
 ) -> str:
     """Render inline Markdown to safe HTML, protecting code spans and explicit `<a id>` anchors."""
-    prefix = _pick_placeholder_prefix(raw)
-    placeholder_re = re.compile(re.escape(prefix) + r"(\d+)\x00")
     tokens: list[str] = []
 
     def stash(rendered_html: str) -> str:
         idx = len(tokens)
         tokens.append(rendered_html)
-        return f"{prefix}{idx}\x00"
+        return f"\x00T{idx}\x00"
 
     def restore(s: str) -> str:
-        if prefix not in s:
-            return s
-        return placeholder_re.sub(lambda m: tokens[int(m.group(1))], s)
+        return re.sub(r"\x00T(\d+)\x00", lambda m: tokens[int(m.group(1))], s)
 
     work = HTML_ANCHOR_RE.sub(lambda m: stash(f'<a id="{esc(m.group(1))}"></a>'), raw)
-    code_plain: dict[int, str] = {}
+    code_plain: dict[str, str] = {}
 
-    def replace_code(body: str) -> str:
+    def replace_code(m: re.Match[str]) -> str:
+        body = m.group(2)
         if len(body) >= 2 and body.startswith(" ") and body.endswith(" ") and body.strip():
             body = body[1:-1]
-        idx = len(tokens)
         ph = stash(f"<code>{esc(body)}</code>")
-        code_plain[idx] = body
+        code_plain[ph] = body
         return ph
 
-    work = _replace_code_spans(work, replace_code)
+    work = CODE_SPAN_RE.sub(replace_code, work)
 
     def format_label(label_text: str) -> str:
         escaped = esc(label_text)
-        escaped = _replace_bold(escaped, allow_newline=False)
-        escaped = _replace_italic(escaped, allow_newline=False)
+        escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+        escaped = re.sub(r"(?<!\w)\*([^\s*](?:.*?[^\s*])?)\*(?!\w)", r"<em>\1</em>", escaped)
         return restore(escaped)
 
     def build_link(label: str, url: str) -> str:
@@ -2700,13 +2371,8 @@ def render_inline(
     def replace_ref_link(m: re.Match[str]) -> str:
         label = m.group(1)
         raw_key = m.group(2) or label
-        if prefix in raw_key:
-            raw_key = placeholder_re.sub(
-                lambda pm: f"`{code_plain[int(pm.group(1))]}`"
-                if int(pm.group(1)) in code_plain
-                else pm.group(0),
-                raw_key,
-            )
+        for ph, plain in code_plain.items():
+            raw_key = raw_key.replace(ph, f"`{plain}`")
         key = " ".join(raw_key.split()).casefold()
         url = ref_defs.get(key)
         if url is None:
@@ -2715,8 +2381,12 @@ def render_inline(
 
     work = REF_LINK_RE.sub(replace_ref_link, work)
     escaped = esc(work)
-    escaped = _replace_bold(escaped, allow_newline=True)
-    escaped = _replace_italic(escaped, allow_newline=True)
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped, flags=re.DOTALL)
+    escaped = re.sub(
+        r"(?<![\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?![\w*])",
+        r"<em>\1</em>",
+        escaped,
+    )
     return restore(escaped)
 
 
@@ -2794,9 +2464,10 @@ def render_markdown_document(
                 cls = f' class="language-{esc(lang)}"' if lang else ""
                 out.append(f"<pre><code{cls}>{esc(chr(10).join(code_lines))}</code></pre>")
                 continue
-            hm = _match_heading(line)
-            if hm is not None:
-                level, raw_h = hm[0], hm[1].strip()
+            hm = HEADING_RE.match(line)
+            if hm:
+                level = len(hm.group(1))
+                raw_h = hm.group(2).strip()
                 slug = slugify_heading(raw_h, heading_counts)
                 rendered_h = inline(raw_h)
                 plain_h = clean_html_text(rendered_h)
@@ -2908,7 +2579,7 @@ def render_markdown_document(
                     or REF_DEF_RE.match(nxt)
                     or ns.startswith("<!--")
                     or FENCE_RE.match(nxt)
-                    or _match_heading(nxt) is not None
+                    or HEADING_RE.match(nxt)
                     or HR_RE.match(nxt)
                     or ns.startswith(">")
                     or LIST_ITEM_RE.match(nxt)
@@ -2995,9 +2666,7 @@ def render_markdown_document(
                     sub_chunks.append(f"<pre><code{cls}>{esc(chr(10).join(clines))}</code></pre>")
                     continue
                 if cur_indent > base_indent or not (
-                    _match_heading(cur) is not None
-                    or HR_RE.match(cur)
-                    or cs.startswith(("|", ">", "<!--"))
+                    HEADING_RE.match(cur) or HR_RE.match(cur) or cs.startswith(("|", ">", "<!--"))
                 ):
                     item_text.append(cur.strip())
                     i += 1
@@ -3234,8 +2903,8 @@ def inject_shell_into_page(
     """Inject (or idempotently refresh) the global top bar and shell assets in `page`."""
     rel_page = page.relative_to(docs).as_posix()
     original = page.read_text(encoding="utf-8")
-    cleaned = _strip_delimited_blocks(original, SHELL_HEAD_START, SHELL_HEAD_END)
-    cleaned = _strip_delimited_blocks(cleaned, SHELL_BAR_START, SHELL_BAR_END)
+    cleaned = SHELL_HEAD_BLOCK_RE.sub("", original)
+    cleaned = SHELL_BAR_BLOCK_RE.sub("", cleaned)
 
     head_close = re.search(r"</head>", cleaned, re.IGNORECASE)
     body_open = re.search(r"<body\b[^>]*>", cleaned, re.IGNORECASE)
@@ -3248,7 +2917,7 @@ def inject_shell_into_page(
 
     # Set data-csf-surface on <html> without disturbing other attributes.
     def set_html_surface(m: re.Match[str]) -> str:
-        tag = _DATA_CSF_SURFACE_ATTR_RE.sub("", m.group(0))
+        tag = re.sub(r'\s+data-csf-surface="[^"]*"', "", m.group(0))
         return tag[:-1] + f' data-csf-surface="{esc(surface)}">'
 
     updated = re.sub(r"<html\b[^>]*>", set_html_surface, cleaned, count=1, flags=re.IGNORECASE)
@@ -3274,7 +2943,7 @@ def update_docgen_navbar(docs: Path, nav_items: list[tuple[str, str, str]]) -> N
     if not navbar.is_file():
         return
     original = navbar.read_text(encoding="utf-8")
-    cleaned = _strip_delimited_blocks(original, NAVBAR_SITE_START, NAVBAR_SITE_END)
+    cleaned = NAVBAR_SITE_BLOCK_RE.sub("", original)
     links = ['<div class="nav_link"><a href="./">home</a></div>']
     for key, label, url in nav_items:
         if key == "api":

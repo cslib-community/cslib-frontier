@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
@@ -176,23 +177,17 @@ theorem card_edist_le_le (hD : ∀ v, G.degree v ≤ D) (u : V) (r : ℕ) :
     rw [h0, card_singleton, pow_zero]
   | succ r ih =>
     classical
-    have hsub : ({v | G.edist u v ≤ ((r + 1 : ℕ) : ℕ∞)} : Finset V) ⊆
-        ({v | G.edist u v ≤ r} : Finset V) ∪ ({v | G.edist u v = r + 1} : Finset V) := by
-      intro v hv
-      rw [mem_filter] at hv
-      rw [mem_union, mem_filter, mem_filter]
-      obtain ⟨n, hn, hle⟩ := ENat.le_natCast_iff.mp hv.2
-      rw [hn]
-      rcases Nat.lt_or_ge n (r + 1) with h | h
-      · exact Or.inl ⟨mem_univ v, by exact_mod_cast (by omega : n ≤ r)⟩
-      · exact Or.inr ⟨mem_univ v, by rw [show n = r + 1 by omega]; push_cast; rfl⟩
+    have hcard : #({v | G.edist u v ≤ ((r + 1 : ℕ) : ℕ∞)} : Finset V) ≤
+        #({v | G.edist u v ≤ r} : Finset V) + #({v | G.edist u v = r + 1} : Finset V) :=
+      card_filter_le_add univ fun v _ hv => by
+        obtain ⟨n, hn, hle⟩ := ENat.le_natCast_iff.mp hv
+        rw [hn]
+        rcases Nat.lt_or_ge n (r + 1) with h | h
+        · exact Or.inl (by exact_mod_cast (by omega : n ≤ r))
+        · exact Or.inr (by rw [show n = r + 1 by omega]; push_cast; rfl)
     have hs := card_edist_eq_add_one_le hD u r
     have hp : D * (D - 1) ^ r ≤ D * (D + 1) ^ r := by gcongr; omega
-    calc _ ≤ #(({v | G.edist u v ≤ r} : Finset V) ∪ ({v | G.edist u v = r + 1} : Finset V)) :=
-          card_le_card hsub
-      _ ≤ #({v | G.edist u v ≤ r} : Finset V) + #({v | G.edist u v = r + 1} : Finset V) :=
-          card_union_le _ _
-      _ ≤ (D + 1) ^ r + D * (D + 1) ^ r := by omega
+    calc _ ≤ (D + 1) ^ r + D * (D + 1) ^ r := by omega
       _ = (D + 1) ^ (r + 1) := by ring
 
 open Classical in

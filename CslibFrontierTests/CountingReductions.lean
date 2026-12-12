@@ -155,6 +155,27 @@ example :
       6 := by
   decide
 
+-- Semantic equivalence (`CSP.eval_toOneHotCNF_iff`) on `ternaryNeqCSP` (`0 < 3`, vars `< 2`):
+example :
+    (CSP.toOneHotCNF 3 2 ternaryNeqCSP neqSem3).eval
+        (fun x => decide (x = 0 ∨ x = 4)) = true ∧
+      (∀ τ : ℕ → Fin 1,
+        CSP.eval (Rel := Unit) (fun _ _ => false) τ [⟨(), [0]⟩] = false) ∧
+      (CSP.toOneHotCNF 1 0 ([⟨(), [0]⟩] : CSP Unit ℕ) fun _ _ => false).eval
+        (fun _ => false) = true := by
+  refine ⟨?_, fun τ => rfl, ?_⟩
+  · refine (CSP.eval_toOneHotCNF_iff (by decide) ternaryNeqCSP neqSem3
+      (by decide) _).mpr ⟨fun v => if v = 0 then 0 else 1, by decide, fun v hv a => ?_⟩
+    fin_cases a <;> interval_cases v <;> decide
+  · rw [CSP.eval_toOneHotCNF]
+    refine ⟨fun v hv => False.elim (Nat.not_lt_zero _ hv), fun c hc ts hlen _ => ?_⟩
+    simp only [List.mem_singleton] at hc
+    subst hc
+    rcases ts with _ | ⟨a, _ | _⟩ <;> simp at hlen
+    have : a = 0 := Subsingleton.elim _ _
+    subst this
+    decide
+
 /-! ### 6. Row 5: Set splitting with subsets of size `≤ k` -/
 
 /-- Ground `{0, 1, 2}` with single hyperedge `[0, 1, 2]` (`k = 3`) has `2^3 - 2 = 6` ordered
@@ -241,6 +262,60 @@ example :
   let φ : CNF ℕ := [[(7, true), (7, true)]]
   (SharpTwoSAT (SharpTwoSATParity.parityQuery φ false),
     SharpTwoSAT (SharpTwoSATParity.parityQuery φ true))
+
+-- Strict `module`-boundary evaluation checks for the three `CNF` graph counting bijections:
+section GraphCountingEquivChecks
+
+example {V : Type*} [DecidableEq V] {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (σ : {σ : vs.toFinset → Bool //
+      (CNF.indepSetCNF vs es).eval (fun v => if hv : v ∈ vs.toFinset then σ ⟨v, hv⟩ else false) =
+        true})
+    (S : {S : Finset {v : V // v ∈ vs} // G.IsIndepSet (S : Set {v : V // v ∈ vs})})
+    (u : {v : V // v ∈ vs}) (v : vs.toFinset) :
+    (u ∈ (CNF.indepSetCNFEquiv hG σ).val ↔
+        σ.val ⟨u.val, List.mem_toFinset.mpr u.property⟩ = true) ∧
+      (((CNF.indepSetCNFEquiv hG).symm S).val v = true ↔
+        ⟨v.val, List.mem_toFinset.mp v.property⟩ ∈ S.val) := by
+  simp
+
+example {V : Type*} [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (σ : {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool //
+      (CNF.coloringCNF q vs es).eval
+        (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) =
+          true})
+    (C : G.Coloring (Fin q)) (u : {v : V // v ∈ vs}) (c : ℕ) (hc : c < q)
+    (p : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ))) :
+    ((CNF.coloringCNFEquiv hG σ u).val = c ↔
+        σ.val ⟨(u.val, c),
+          Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr hc⟩⟩ =
+          true) ∧
+      (((CNF.coloringCNFEquiv hG).symm C).val p = true ↔
+        p.val.2 =
+          (C ⟨p.val.1, List.mem_toFinset.mp (Finset.mem_product.mp p.property).1⟩).val) :=
+  ⟨by simpa [Fin.ext_iff] using CNF.coloringCNFEquiv_apply_eq_iff hG σ u ⟨c, hc⟩, by simp⟩
+
+example {V : Type*} [DecidableEq V] (U : Finset V) (sets : List (List V))
+    (hsets : ∀ s ∈ sets, ∀ x ∈ s, x ∈ U)
+    (σ : {σ : U → Bool //
+      (CNF.setSplittingCNF sets).eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true})
+    (P : {P : Finset V × Finset V //
+      P.1 ∪ P.2 = U ∧ Disjoint P.1 P.2 ∧
+        ∀ s ∈ sets, (∃ x ∈ s, x ∈ P.1) ∧ (∃ y ∈ s, y ∈ P.2)})
+    {v w : V} (hv : v ∈ U) (hw : w ∉ U) (x : U) :
+    (v ∈ (CNF.setSplittingCNFEquiv U sets hsets σ).val.1 ↔ σ.val ⟨v, hv⟩ = true) ∧
+      (v ∈ (CNF.setSplittingCNFEquiv U sets hsets σ).val.2 ↔ σ.val ⟨v, hv⟩ = false) ∧
+      (w ∉ (CNF.setSplittingCNFEquiv U sets hsets σ).val.1 ∧
+        w ∉ (CNF.setSplittingCNFEquiv U sets hsets σ).val.2) ∧
+      (((CNF.setSplittingCNFEquiv U sets hsets).symm P).val x = true ↔ x.val ∈ P.val.1) := by
+  simp [hv, hw]
+
+end GraphCountingEquivChecks
 
 -- Strict `module`-boundary type checks of main completeness and runtime-transfer endpoints:
 section EndpointChecks

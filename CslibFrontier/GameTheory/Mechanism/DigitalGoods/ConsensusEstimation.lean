@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Tactic.FieldSimp
@@ -174,21 +175,12 @@ theorem roundDown_le {α : ℝ} (hα : 1 < α) (u : ℝ) {V : ℝ} (hV : 0 ≤ V
   rcases hV.eq_or_lt with rfl | hpos
   · rw [roundDown_of_nonpos α u le_rfl]
   · simp only [roundDown, hpos, ↓reduceIte]
-    have hexp : (⌊Real.logb α V - u⌋ : ℝ) + u ≤ Real.logb α V := by
-      linarith [Int.floor_le (Real.logb α V - u)]
-    calc α ^ ((⌊Real.logb α V - u⌋ : ℝ) + u)
-        ≤ α ^ (Real.logb α V) := Real.rpow_le_rpow_of_exponent_le hα.le hexp
-      _ = V := Real.rpow_logb (by linarith) hα.ne' hpos
+    real_log [Real.logb, Int.floor_le (Real.logb α V - u)]
 
 theorem div_lt_roundDown {α : ℝ} (hα : 1 < α) (u : ℝ) {V : ℝ} (hV : 0 < V) :
     V / α < roundDown α u V := by
   simp only [roundDown, hV, ↓reduceIte]
-  have hexp : Real.logb α V - 1 < (⌊Real.logb α V - u⌋ : ℝ) + u := by
-    linarith [Int.sub_one_lt_floor (Real.logb α V - u)]
-  calc V / α = α ^ (Real.logb α V) / α ^ (1 : ℝ) := by
-        rw [Real.rpow_logb (by linarith) hα.ne' hV, Real.rpow_one]
-    _ = α ^ (Real.logb α V - 1) := (Real.rpow_sub (by linarith) _ _).symm
-    _ < α ^ ((⌊Real.logb α V - u⌋ : ℝ) + u) := Real.rpow_lt_rpow_of_exponent_lt hα hexp
+  real_log [Real.logb, Int.sub_one_lt_floor (Real.logb α V - u)]
 
 /-- For fixed `α > 1` and `u`, `roundDown α u` is monotone on `[0, ∞)` (in fact on `ℝ`). -/
 theorem roundDown_mono {α : ℝ} (hα : 1 < α) (u : ℝ) : Monotone (roundDown α u) := by
@@ -228,9 +220,7 @@ private theorem roundDown_consensus_set_eq {α ρ V : ℝ} (hα : 1 < α) (hρ1 
   intro f d
   set x : ℝ := Real.logb α V with hx
   have hd0 : 0 ≤ d := Real.logb_nonneg hα hρ1
-  have hd1 : d ≤ 1 := by
-    have hlogα : Real.logb α α = 1 := Real.logb_self_eq_one hα
-    exact (Real.logb_le_logb_of_le hα (by linarith) hρα).trans_eq hlogα
+  have hd1 : d ≤ 1 := by real_log [d, Real.logb, hρα]
   have hf0 : 0 ≤ f := Int.fract_nonneg x
   have hf1 : f < 1 := Int.fract_lt_one x
   have hf_def : f = x - (⌊x⌋ : ℝ) := rfl
@@ -310,8 +300,7 @@ theorem volume_real_roundDown_consensus {α ρ V : ℝ} (hα : 1 < α) (hρ1 : 1
   rw [roundDown_consensus_set_eq hα hρ1 hρα hV]
   set f : ℝ := Int.fract (Real.logb α V)
   set d : ℝ := Real.logb α ρ
-  have hd1 : d ≤ 1 :=
-    (Real.logb_le_logb_of_le hα (by linarith) hρα).trans_eq (Real.logb_self_eq_one hα)
+  have hd1 : d ≤ 1 := by real_log [d, Real.logb, hρα]
   have hf1 : f < 1 := Int.fract_lt_one _
   split_ifs with hdf
   · have hdisj : Disjoint (Set.Icc (0 : ℝ) (f - d)) (Set.Ioc f 1) :=
@@ -372,8 +361,7 @@ private theorem integral_rpow_add {α : ℝ} (hα : 1 < α) (c a b : ℝ) :
     ∫ u in a..b, α ^ (c + u) = (α ^ (c + b) - α ^ (c + a)) / Real.log α := by
   have hα0 : 0 < α := by linarith
   have hlog_pos : 0 < Real.log α := Real.log_pos hα
-  have hrew : ∀ u : ℝ, α ^ (c + u) = α ^ c * Real.exp (Real.log α * u) := fun u => by
-    rw [Real.rpow_add hα0, Real.rpow_def_of_pos hα0, Real.rpow_def_of_pos hα0]
+  have hrew : ∀ u : ℝ, α ^ (c + u) = α ^ c * Real.exp (Real.log α * u) := fun u => by real_log
   simp_rw [hrew, intervalIntegral.integral_const_mul]
   rw [intervalIntegral.integral_comp_mul_left (fun t => Real.exp t) hlog_pos.ne',
     integral_exp]
@@ -421,8 +409,7 @@ theorem integral_roundDown {α V : ℝ} (hα : 1 < α) (hV : 0 < V) :
     integral_rpow_add hα (k : ℝ) 0 f, integral_rpow_add hα ((k : ℝ) - 1) f 1]
   have hkf1 : ((k : ℝ) - 1) + 1 = (k : ℝ) := by ring
   have hkf2 : ((k : ℝ) - 1) + f = x - 1 := by linarith
-  have hsub1 : α ^ (x - 1) = V / α := by
-    rw [Real.rpow_sub hα0, Real.rpow_one, hαx]
+  have hsub1 : α ^ (x - 1) = V / α := by real_log [hαx]
   rw [hkf, add_zero, hkf1, hkf2, hαx, hsub1]
   have hαsub : α - 1 ≠ 0 := by linarith
   field_simp [hlog_pos.ne', hα0.ne', hαsub]

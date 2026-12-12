@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # A bit of Nisan's generator on demand
@@ -196,32 +197,19 @@ private theorem size_foldl_le (n k z b : ℕ) (l : List ℕ) (x : ℕ) (hx : x.s
   · exact Nat.size_le.mpr (toeplitzHashNat_lt_two_pow_size _ _ _ _)
   · exact hy
 
+attribute [local fun_prop] budget_toeplitzHashNat budget_natTestBit
+
 private theorem blockStep_inSpace :
     ComputableInSpace blockStep encBlockState encBlockState
       fun s => (encBlockState s).length := by
-  have h := budget_id (BigOLe.refl fun s => (encBlockState s).length)
-  have hn := encBlockState_n_budget h
-  have hk := encBlockState_k_budget h
-  have hz := encBlockState_z_budget h
-  have hb := encBlockState_b_budget h
-  have hl := encBlockState_level_budget h
-  have hx := encBlockState_block_budget h
-  have hhash := budget_toeplitzHashNat hn hz
-    (budget_natAdd hn (budget_natMul hl
-      (budget_natSub (budget_natMul (budget_const 3) hn) (budget_const 1)))) hx
-  have hbit := budget_natTestBit hb (budget_natSub (budget_natSub hk (budget_const 1)) hl)
-  exact encBlockState_mk_budget hn hk hz hb (budget_natSucc hl) (budget_ite hbit hhash hx)
+  space [blockStep]
 
 private theorem blockNat_inSpace :
     ComputableInSpace (fun q : NisanBitArgs => blockNat q.n q.k q.z q.j) encNisanBitArgs
       encNat fun q => (encNisanBitArgs q).length := by
-  have h := budget_id (BigOLe.refl fun q => (encNisanBitArgs q).length)
-  have hn := encNisanBitArgs_n_budget h
-  have hk := encNisanBitArgs_k_budget h
-  have hz := encNisanBitArgs_z_budget h
-  have hj := encNisanBitArgs_j_budget h
-  have hinit := encBlockState_mk_budget hn hk hz hj (budget_const 0) hz
-  have hloop := budget_iterate hk hinit blockStep_inSpace
+  have hloop := budget_iterate (n := NisanBitArgs.k)
+    (init := fun q : NisanBitArgs => ⟨q.n, q.k, q.z, q.j, 0, q.z⟩)
+    (by space) (by space) blockStep_inSpace
     (B := fun q => 4 * ((encNisanBitArgs q).length + 1)) (fun q t ht => by
       rw [iterate_blockStep]
       have h1 := length_encNat_mono ht
@@ -234,6 +222,7 @@ private theorem blockNat_inSpace :
 
 /-- Read the packed block register in the budget of the four binary arguments. Its low `n`
 bits are the block indexed by `t`. -/
+@[local fun_prop]
 theorem budget_blockNat {α : Type} {enc : α ↪ List Bool} {B n k z t : α → ℕ}
     (hn : ComputableInSpace n enc encNat B) (hk : ComputableInSpace k enc encNat B)
     (hz : ComputableInSpace z enc encNat B) (ht : ComputableInSpace t enc encNat B) :
@@ -247,12 +236,6 @@ hash. -/
 theorem computableInSpace_bitGeneratorNat :
     ComputableInSpace (fun q : NisanBitArgs => bitGeneratorNat q.n q.k q.z q.j) encNisanBitArgs
       encBool fun q => (encNisanBitArgs q).length := by
-  have h := budget_id (BigOLe.refl fun q => (encNisanBitArgs q).length)
-  have hn := encNisanBitArgs_n_budget h
-  have hj := encNisanBitArgs_j_budget h
-  exact budget_natTestBit
-    (budget_blockNat hn (encNisanBitArgs_k_budget h) (encNisanBitArgs_z_budget h)
-      (budget_natDiv hj hn))
-    (budget_natMod hj hn)
+  space [bitGeneratorNat]
 
 end Cslib.Crypto.PRG.Nisan

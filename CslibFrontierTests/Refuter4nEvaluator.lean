@@ -7,10 +7,10 @@ Authors: Christian Reitwiessner, Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
-public import CslibFrontier.Foundations.Data.BitString.Parity
-public meta import CslibFrontier.Foundations.Data.BitString.Parity
+import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
+meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
+import CslibFrontier.Foundations.Data.BitString.Parity
+meta import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -27,18 +27,16 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
   Memory outside the window and the output block is kept (`exec_evalMany`).
 * `parityEvaluator n`: an evaluator for `Cslib.parity n` by a shift-and-mask loop over the `n`
   bits of the packed point, with no workspace, at the widths `w ≥ n + 1`, within `6 n + 6`
-  instructions; `exec_evalMany` instantiated with it as an ordinary module client.
+  instructions.
 * `windowEvaluator`: an evaluator with a one-cell window that it writes before reading, with
-  `exec_evalMany` at a window disjoint from the source and output blocks, and interpreter runs
-  from a dirty window.
+  interpreter runs from a dirty window.
 * Runs of the interpreter `Code.eval` on `parityCode n` and on `evalMany (parityEvaluator n)`
   for concrete points, with dirty memory and registers: results and instruction counts within
   the proved bounds.
 -/
 
+set_option linter.privateModule false
 set_option linter.hashCommand false
-
-public section
 
 namespace CslibFrontierTests.Refuter4nEvaluator
 
@@ -283,32 +281,6 @@ def parityEvaluator (n : ℕ) : FramedEvaluator n (parity n) 7 where
 
 end Parity
 
-
-/-- The certificate of `parityEvaluator 4` at width `5`, as an ordinary module client. -/
-example (x : BitString 4) (s : Data 7) (hx : s.regs 0 = pointWord x) (hb : s.regs 1 = 0) :
-    ∃ t, ExecWithin 5 (parityEvaluator 4).code s t 30 ∧ t.regs 2 = (parity 4 x).toNat ∧
-      t.mem 9 = s.mem 9 := by
-  have hfit : Fits 5 (s.regs 1 + 0) := by rw [hb]; decide
-  obtain ⟨t, ht, hout, -, -, hmem⟩ := (parityEvaluator 4).exec (w := 5) x s
-    (show 4 + 1 ≤ 5 by decide) hfit hx
-  exact ⟨t, ht, hout,
-    Modifies.block_iff.1 hmem 9 (Or.inr (show s.regs 1 + 0 ≤ 9 by rw [hb]; decide))⟩
-
-/-- `exec_evalMany` for the parity evaluator: `k` calls charged `k * (6 n + 13) + 4`. -/
-example {w b src dst : ℕ} (xs : List (BitString 3)) (s : Data 13) (hw : 4 ≤ w)
-    (hcnt : s.regs 8 = xs.length) (hsrc : s.regs 9 = src) (hdst : s.regs 10 = dst)
-    (hb : s.regs 1 = b) (hpts : ∀ (j : ℕ) (hj : j < xs.length), s.mem (src + j) = pointWord xs[j])
-    (hfb : Fits w b) (hfs : Fits w (src + xs.length)) (hfd : Fits w (dst + xs.length))
-    (hsd : ∀ i < xs.length, ∀ j < xs.length, dst + i ≠ src + j) :
-    ∃ t, ExecWithin w (evalMany (parityEvaluator 3)) s t (xs.length * 31 + 4) ∧
-      ∀ (j : ℕ) (hj : j < xs.length), t.mem (dst + j) = (parity 3 xs[j]).toNat := by
-  obtain ⟨t, ht, hres, -⟩ := exec_evalMany (parityEvaluator 3) xs s hw hcnt hsrc hdst
-    hb hpts (by simpa [parityEvaluator] using hfb) hfs hfd
-    (fun j _ => show src + j < b ∨ b + 0 ≤ src + j by omega)
-    (fun j _ => show dst + j < b ∨ b + 0 ≤ dst + j by omega)
-    hsd
-  exact ⟨t, ht, hres⟩
-
 /-! ### An evaluator with a workspace
 
 `windowEvaluator` reads bit `0` of a one-bit point through its one-cell window: it stores the
@@ -418,19 +390,5 @@ def windowManyOk (vs : List ℕ) : Bool :=
 
 #guard windowManyOk [1, 0, 1, 1]
 #guard windowManyOk []
-
-/-- `exec_evalMany` for the window evaluator, with the window at a base `b` disjoint from the
-source and output blocks. -/
-example {w b src dst : ℕ} (xs : List (BitString 1)) (s : Data 10) (hw : 2 ≤ w)
-    (hcnt : s.regs 5 = xs.length) (hsrc : s.regs 6 = src) (hdst : s.regs 7 = dst)
-    (hb : s.regs 1 = b) (hpts : ∀ (j : ℕ) (hj : j < xs.length), s.mem (src + j) = pointWord xs[j])
-    (hfb : Fits w (b + 1)) (hfs : Fits w (src + xs.length)) (hfd : Fits w (dst + xs.length))
-    (hbs : src + xs.length ≤ b) (hbd : b + 1 ≤ dst)
-    (hsd : ∀ i < xs.length, ∀ j < xs.length, dst + i ≠ src + j) :
-    ∃ t, ExecWithin w (evalMany windowEvaluator) s t (xs.length * 11 + 4) ∧
-      ∀ (j : ℕ) (hj : j < xs.length), t.mem (dst + j) = (xs[j] 0).toNat := by
-  obtain ⟨t, ht, hres, -⟩ := exec_evalMany windowEvaluator xs s hw hcnt hsrc hdst hb hpts hfb
-    hfs hfd (fun j hj => Or.inl (by omega)) (fun j _ => Or.inr (show b + 1 ≤ dst + j by omega)) hsd
-  exact ⟨t, ht, hres⟩
 
 end CslibFrontierTests.Refuter4nEvaluator

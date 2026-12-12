@@ -666,8 +666,12 @@ private theorem levelWeight_two_indicator_le {ι : Type*} [Fintype ι] [Decidabl
   have he : Real.exp 1 < 3 := lt_trans Real.exp_one_lt_d9 (by norm_num)
   by_cases hL : 1 ≤ L
   · have hkα : (2 : ℝ) ≤ 2 * L := by linarith
+    have hA : A.Nonempty := by
+      by_contra h
+      rw [Set.not_nonempty_iff_eq_empty] at h
+      simp only [α, h, Set.indicator_empty, expect_const_zero, lt_self_iff_false] at hα
     have hW := BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow
-      (k := 2) (by decide) A hkα
+      (k := 2) (by decide) A hA hkα
     have hsub : BitString.levelWeight 2 (A.indicator 1) ≤
         ∑ S with #S ≤ 2, BitString.fourierCoeff (A.indicator 1) S ^ 2 := by
       rw [BitString.levelWeight]
@@ -1159,7 +1163,8 @@ theorem bhm_set_l1_bias_sq_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n)
     intro k hk hkL
     have hk1 : 1 ≤ k := (mem_Icc.mp hk).1
     have hW := BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow
-      (by omega : 0 < 2 * k) (A : Set (BitString (2 * n))) (by cast_linarith [hkL])
+      (by omega : 0 < 2 * k) (A : Set (BitString (2 * n))) (Finset.coe_nonempty.mpr hA)
+      (by cast_linarith [hkL])
     refine (sum_le_sum_of_subset_of_nonneg (fun S hS => ?_) fun _ _ _ => sq_nonneg _).trans hW
     simp only [mem_filter, mem_univ, true_and] at hS ⊢
     omega

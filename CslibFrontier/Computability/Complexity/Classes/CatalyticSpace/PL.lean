@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
-import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.NL
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Closure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.CounterBounds
@@ -37,7 +38,9 @@ model; `PL = PL(poly)` is not formalized here) lies inside deterministic catalyt
 * `Cslib.Complexity.CatalyticStep.BPL_subset_CL`: **`BPL enc ⊆ CL enc`**,
 * `Cslib.Complexity.CatalyticStep.RL_subset_CL`: **`RL enc ⊆ CL enc`**,
 * `Cslib.Complexity.CatalyticStep.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**,
-* `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**.
+* `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**,
+* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL enc ⊆ CL enc`**,
+* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
 
 ## Proof architecture
 
@@ -59,7 +62,7 @@ the `(N + 1) × (N + 1)` augmented `{0, 1, 2}`-entry block matrix
    `LogSpaceReducible enc encMatPowThreshold A MatPowThreshold`.
 4. **Closure of `CatalyticStep.CL`**: composing with `LogSpaceReducible.mem_CL` and
    `CatalyticStep.MatPowThreshold_mem_CL` gives `PL enc ⊆ CL enc`, from which `BPL`, `RL`, `CeqL`,
-   and `coCeqL ⊆ CL` follow immediately.
+   `coCeqL`, `NL`, and `coNL ⊆ CL` follow immediately (with `NL ⊆ C=L ⊆ CL`).
 
 This formalizes the inclusion `PL(poly) ⊆ CL` originally implied by Buhrman, Cleve, Koucký, Loff,
 and Speelman's `TC¹ ⊆ CL` [BuhrmanCleveKouckyLoffSpeelman2014] via iterated integer matrix powering.
@@ -73,6 +76,8 @@ and Speelman's `TC¹ ⊆ CL` [BuhrmanCleveKouckyLoffSpeelman2014] via iterated i
 * `Cslib.Complexity.CatalyticStep.RL_subset_CL`: **`RL enc ⊆ CL enc`**.
 * `Cslib.Complexity.CatalyticStep.CeqL_subset_CL`: **`CeqL enc ⊆ CL enc`**.
 * `Cslib.Complexity.CatalyticStep.coCeqL_subset_CL`: **`coCeqL enc ⊆ CL enc`**.
+* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL enc ⊆ CL enc`**.
+* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL enc ⊆ CL enc`**.
 
 ## References
 
@@ -393,7 +398,7 @@ private theorem reachesOut_plSteps {D d B : ℕ} (w : List Bool)
     (hL : w.length ≤ B) (hP : plSteps d w.length ≤ B) :
     ∀ (rem j : ℕ), j + rem = Nat.clog 2 (polyClock d w.length + 1) →
       (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
-        (3, [w.length, 0, 0, 0, 2 ^ j]) (5, [w.length, 0, 0, 0, plSteps d w.length]) [] := by
+        ⟨3, [w.length, 0, 0, 0, 2 ^ j]⟩ ⟨5, [w.length, 0, 0, 0, plSteps d w.length]⟩ [] := by
   intro rem
   induction rem with
   | zero =>
@@ -436,8 +441,8 @@ private theorem reachesOut_plOnes {D d B b body exit Nval : ℕ} {bound : Expr} 
     (hN : Nval ≤ B) (hL : w.length ≤ B) (hP : plSteps d w.length ≤ B)
     {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
-      (b, [w.length, i₀, 0, 0, plSteps d w.length])
-      (exit, [w.length, Nval, 0, 0, plSteps d w.length]) (List.replicate Nval true) := by
+      ⟨b, [w.length, i₀, 0, 0, plSteps d w.length]⟩
+      ⟨exit, [w.length, Nval, 0, 0, plSteps d w.length]⟩ (List.replicate Nval true) := by
   obtain ⟨regs', hreach, hinv⟩ := reachesOut_forCode (w := delimit w) (o := fun _ => [true])
     (N := Nval) hcode
     (fun j regs => regs = [w.length, j, 0, 0, plSteps d w.length] ∧ j ≤ Nval) hN
@@ -464,8 +469,8 @@ private theorem reachesOut_plEntry {D d B : ℕ} (w : List Bool)
     (hu : u ≤ vertexBound (k := k) (radix D w.length) + 1)
     (hv : v < vertexBound (k := k) (radix D w.length) + 1) (hy : y ≤ 2) :
     ∃ y' ≤ 2, (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
-      (36, [w.length, u, v, y, plSteps d w.length])
-      (35, [w.length, u, v, y', plSteps d w.length])
+      ⟨36, [w.length, u, v, y, plSteps d w.length]⟩
+      ⟨35, [w.length, u, v, y', plSteps d w.length]⟩
       [decide (0 < sinkCoinCount M D w u v), decide (1 < sinkCoinCount M D w u v)] := by
   let P := plWriter M D d
   let c := sinkCoinCount M D w u v
@@ -473,15 +478,15 @@ private theorem reachesOut_plEntry {D d B : ℕ} (w : List Bool)
   have hB : ∀ {y'}, y' ≤ 2 → ∀ r ∈ [w.length, u, v, y', plSteps d w.length], r ≤ B := fun hy' =>
     bounded_regs5 hL (by omega) (by omega) (by omega) hP
   have h44 : P.ReachesOut (delimit w) (P.Active B)
-      (44, [w.length, u, v, c, plSteps d w.length])
-      (35, [w.length, u, v, c, plSteps d w.length])
+      ⟨44, [w.length, u, v, c, plSteps d w.length]⟩
+      ⟨35, [w.length, u, v, c, plSteps d w.length]⟩
       [decide (0 < c), decide (1 < c)] := by
     have hbit (lbl tLbl fLbl next thr : ℕ)
         (hlt : P.instr lbl = lt (const thr) (reg 3) tLbl fLbl)
         (hT : P.instr tLbl = emit true next) (hF : P.instr fLbl = emit false next) :
         P.ReachesOut (delimit w) (P.Active B)
-          (lbl, [w.length, u, v, c, plSteps d w.length])
-          (next, [w.length, u, v, c, plSteps d w.length]) [decide (thr < c)] := by
+          ⟨lbl, [w.length, u, v, c, plSteps d w.length]⟩
+          ⟨next, [w.length, u, v, c, plSteps d w.length]⟩ [decide (thr < c)] := by
       refine ReachesOut.lt hlt (hB hc2) ?_
       simp only [eval_const, eval_reg, List.getD_cons_zero, List.getD_cons_succ]
       by_cases h : thr < c
@@ -501,12 +506,12 @@ private theorem reachesOut_plEntry {D d B : ℕ} (w : List Bool)
     let sym := symbolCode w[queryIndex (k := k) (radix D w.length) u]?
     have hsym2 : sym ≤ 2 := Nat.le_of_lt_succ (symbolCode_lt _)
     have hread : P.ReachesOut (delimit w) (P.Active B)
-        (37, [w.length, u, v, y, plSteps d w.length])
-        (42, [w.length, u, v, sym, plSteps d w.length]) [] := by
+        ⟨37, [w.length, u, v, y, plSteps d w.length]⟩
+        ⟨42, [w.length, u, v, sym, plSteps d w.length]⟩ [] := by
       simpa [sym] using reachesOut_readSymbolCode (w := w) hcode (by simp) (hB hy)
     have hassign : P.ReachesOut (delimit w) (P.Active B)
-        (42, [w.length, u, v, sym, plSteps d w.length])
-        (44, [w.length, u, v, c, plSteps d w.length]) [] := by
+        ⟨42, [w.length, u, v, sym, plSteps d w.length]⟩
+        ⟨44, [w.length, u, v, c, plSteps d w.length]⟩ [] := by
       refine ReachesOut.assign (show P.instr 42 = _ from rfl) (hB hsym2) ?_
       have hev := eval_coinCountExpr M (B := radixExpr D (reg 0)) (n := reg 0) (u := reg 1)
         (v := reg 2) (sym := reg 3) (regs := [w.length, u, v, sym, plSteps d w.length]) rfl
@@ -517,8 +522,8 @@ private theorem reachesOut_plEntry {D d B : ℕ} (w : List Bool)
     exact ((hread.trans hassign).trans h44).of_eq (by simp [c])
   · simp only [hvb, ↓reduceIte]
     have hassign : P.ReachesOut (delimit w) (P.Active B)
-        (43, [w.length, u, v, y, plSteps d w.length])
-        (44, [w.length, u, v, c, plSteps d w.length]) [] := by
+        ⟨43, [w.length, u, v, y, plSteps d w.length]⟩
+        ⟨44, [w.length, u, v, c, plSteps d w.length]⟩ [] := by
       refine ReachesOut.assign (show P.instr 43 = _ from rfl) (hB hy) ?_
       have hceq : (bad (k := k) (State := State) (radix D w.length) w.length u).toNat = c := by
         simp [c, sinkCoinCount, hvb]
@@ -532,8 +537,8 @@ private theorem reachesOut_plRow {D d B : ℕ} (w : List Bool)
     (hu : u < vertexBound (k := k) (radix D w.length) + 1)
     (hx : x ≤ vertexBound (k := k) (radix D w.length) + 1) (hy : y ≤ 2) :
     ∃ y' ≤ 2, (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
-      (33, [w.length, u, x, y, plSteps d w.length])
-      (32, [w.length, u, vertexBound (k := k) (radix D w.length) + 1, y', plSteps d w.length])
+      ⟨33, [w.length, u, x, y, plSteps d w.length]⟩
+      ⟨32, [w.length, u, vertexBound (k := k) (radix D w.length) + 1, y', plSteps d w.length]⟩
       ((List.range (vertexBound (k := k) (radix D w.length) + 1)).flatMap fun v =>
         [decide (0 < sinkCoinCount M D w u v), decide (1 < sinkCoinCount M D w u v)]) := by
   have hcode : (plWriter M D d).CodeAt 33 (forCode 33 2 (plNumVerticesExpr k D) 36 32) :=
@@ -560,7 +565,7 @@ private theorem reachesOut_plMatrix {D d B : ℕ} (w : List Bool)
     (hL : w.length ≤ B) (hN : vertexBound (k := k) (radix D w.length) + 1 ≤ B)
     (h2 : 2 ≤ B) (hP : plSteps d w.length ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     ∃ regs, (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
-      (30, [w.length, i₀, 0, 0, plSteps d w.length]) (50, regs)
+      ⟨30, [w.length, i₀, 0, 0, plSteps d w.length]⟩ ⟨50, regs⟩
       (List.twoBitTable (vertexBound (k := k) (radix D w.length) + 1) (sinkCoinCount M D w)) ∧
       ∀ r ∈ regs, r ≤ B := by
   have hcode : (plWriter M D d).CodeAt 30 (forCode 30 1 (plNumVerticesExpr k D) 33 50) :=
@@ -644,7 +649,7 @@ private theorem computableInLogSpace_plMatPowInstance (c d : ℕ) :
     0 (Nat.zero_le _)
   -- 2 → 5: compute L = plSteps d w.length into reg 4
   have hinitL : (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
-      (2, [w.length, 0, 0, 0, 0]) (5, [w.length, 0, 0, 0, L]) [] := by
+      ⟨2, [w.length, 0, 0, 0, 0]⟩ ⟨5, [w.length, 0, 0, 0, L]⟩ [] := by
     refine ReachesOut.assign (show (plWriter M D d).instr 2 = _ from rfl)
       (bounded_regs5 hLen (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _)) ?_
     simpa only [eval_const, List.set_cons_succ, List.set_cons_zero, pow_zero] using
@@ -677,7 +682,7 @@ private theorem computableInLogSpace_plMatPowInstance (c d : ℕ) :
             (hreg _ hP)
             (hones₅.trans (ReachesOut.emit (show (plWriter M D d).instr 29 = _ from rfl)
               (hreg _ (by omega)) hmat)))))))))))
-  refine ⟨(50, regs), _, [], hchain, rfl, ?_, hregs⟩
+  refine ⟨⟨50, regs⟩, _, [], hchain, rfl, ?_, hregs⟩
   have htable_eq : (plMatPowInstance M c d w).matrixBits =
       List.twoBitTable (VB + 1) (sinkCoinCount M D w) := by
     simp only [MatPowThresholdInstance.matrixBits, MatPowThresholdInstance.entryNat,
@@ -695,7 +700,7 @@ end PLWriter
 
 end PLInstance
 
-/-! ### Main theorems: `PL ⊆ CL`, `BPL ⊆ CL`, `RL ⊆ CL`, `CeqL ⊆ CL`, `coCeqL ⊆ CL` -/
+/-! ### Main theorems: `PL`, `BPL`, `RL`, `CeqL`, `coCeqL`, `NL`, and `coNL` in `CL` -/
 
 /-- **Every `PL` language logspace many-one reduces to `MatPowThreshold`**, via the augmented
 fair-coin compact configuration matrix. -/
@@ -740,6 +745,18 @@ deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
 [BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
 theorem coCeqL_subset_CL {α : Type} {enc : α ↪ List Bool} : coCeqL enc ⊆ CL enc :=
   fun _ hA => compl_mem_CL_iff.mp (CeqL_subset_CL hA)
+
+/-- **`NL ⊆ CL`**: every nondeterministic logarithmic-space language is decided in deterministic
+catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+[BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
+theorem NL_subset_CL {α : Type} {enc : α ↪ List Bool} : NL enc ⊆ CL enc :=
+  NL_subset_CeqL.trans CeqL_subset_CL
+
+/-- **`coNL ⊆ CL`**: every complementary nondeterministic logarithmic-space language is decided in
+deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+[BuhrmanCleveKouckyLoffSpeelman2014], [AllenderOgihara1996]. -/
+theorem coNL_subset_CL {α : Type} {enc : α ↪ List Bool} : coNL enc ⊆ CL enc :=
+  NL_eq_coNL ▸ NL_subset_CL
 
 end CatalyticStep
 

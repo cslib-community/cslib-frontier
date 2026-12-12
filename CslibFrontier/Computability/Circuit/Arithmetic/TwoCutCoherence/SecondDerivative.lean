@@ -39,7 +39,7 @@ original to this formalization for homogeneous quintics over characteristic-zero
   `Cslib.Circuits.Arithmetic.dirDerivSq`: first- and second-order
   constant-coefficient directional derivatives.
 * `Cslib.Circuits.Arithmetic.secondDerivSliceMax`: maximal second-derivative
-  slice rank `Δ_2(f) = sup_u C_1(∂_u^2 f)` for quintic forms.
+  slice rank `Δ_2(f) = sup_u C_1(∂_u^2 f)` in `ℕ∞` for quintic forms.
 * `Cslib.Circuits.Arithmetic.quadEvalDual`: point-evaluation dual functional on
   a subspace of homogeneous quadrics.
 
@@ -170,31 +170,20 @@ theorem dirDerivSq_quadratic_eq_two_mul_eval {Q : MvPolynomial σ F}
     mul_zero, add_zero, zero_add, eval_C, eval_X, map_ofNat]
   ring
 
-/-- The maximal second-derivative slice rank `Δ_2(f) = sup_{u : σ → F} C_1(∂_u^2 f)` for a quintic
-form `f`. -/
-def secondDerivSliceMax (f : MvPolynomial σ F) : ℕ :=
-  sSup (Set.range fun u : σ → F ↦ oneCutComplexity 1 3 (dirDerivSq u f))
+/-- The maximal second-derivative slice rank `Δ_2(f) = sup_{u : σ → F} C_1(∂_u^2 f)` in `ℕ∞` for
+a quintic form `f`. -/
+def secondDerivSliceMax (f : MvPolynomial σ F) : ℕ∞ :=
+  ⨆ u : σ → F, oneCutComplexity 1 3 (dirDerivSq u f)
 
-/-- For every direction `u`, `C_1(∂_u^2 f) ≤ Δ_2(f)` when `σ` is finite. -/
-theorem oneCutComplexity_dirDerivSq_le_secondDerivSliceMax [Finite σ] {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous 5) (u : σ → F) :
-    oneCutComplexity 1 3 (dirDerivSq u f) ≤ secondDerivSliceMax f := by
-  have := Fintype.ofFinite σ
-  refine le_csSup ⟨Fintype.card σ, ?_⟩ ⟨u, rfl⟩
-  rintro _ ⟨v, rfl⟩
-  exact oneCutComplexity_one_le_card (isHomogeneous_dirDerivSq hf v) (by omega)
+/-- For every direction `u`, `C_1(∂_u^2 f) ≤ Δ_2(f)`. -/
+theorem oneCutComplexity_dirDerivSq_le_secondDerivSliceMax (f : MvPolynomial σ F) (u : σ → F) :
+    oneCutComplexity 1 3 (dirDerivSq u f) ≤ secondDerivSliceMax f :=
+  le_iSup (fun u ↦ oneCutComplexity 1 3 (dirDerivSq u f)) u
 
 /-- `Δ_2(f) ≤ B` iff `C_1(∂_u^2 f) ≤ B` for every direction `u`. -/
-theorem secondDerivSliceMax_le_iff [Finite σ] {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous 5) {B : ℕ} :
-    secondDerivSliceMax f ≤ B ↔ ∀ u : σ → F, oneCutComplexity 1 3 (dirDerivSq u f) ≤ B := by
-  constructor
-  · intro h u
-    exact (oneCutComplexity_dirDerivSq_le_secondDerivSliceMax hf u).trans h
-  · intro h
-    refine csSup_le (Set.range_nonempty _) ?_
-    rintro _ ⟨u, rfl⟩
-    exact h u
+theorem secondDerivSliceMax_le_iff {f : MvPolynomial σ F} {B : ℕ∞} :
+    secondDerivSliceMax f ≤ B ↔ ∀ u : σ → F, oneCutComplexity 1 3 (dirDerivSq u f) ≤ B :=
+  iSup_le_iff
 
 end DerivBasics
 
@@ -237,15 +226,15 @@ theorem three_group_leibniz_identity {σ F : Type*} [CommSemiring F] {r : ℕ}
 `C_1(∂_u^2 H) ≤ 3 r` for every direction `u`. -/
 theorem oneCutComplexity_dirDerivSq_le_three_mul {σ F : Type*} [CommSemiring F]
     {H : MvPolynomial σ F} {r : ℕ} (u : σ → F) (hH : HasTwoCutWidth 1 3 5 H r) :
-    oneCutComplexity 1 3 (dirDerivSq u H) ≤ 3 * r := by
+    oneCutComplexity 1 3 (dirDerivSq u H) ≤ 3 * (r : ℕ∞) := by
   rw [hasTwoCutWidth_iff] at hH
-  rcases hH with ⟨p, m, q, hp, hm, hq, rfl⟩
+  rcases hH with ⟨_, _, p, m, q, hp, hm, hq, rfl⟩
   rw [three_group_leibniz_identity u p m q hp]
   have h1 : HasOneCutWidth 1 3
       (∑ j, (∑ i, (2 * dirDeriv u (p i) * dirDeriv u (m i j) + p i * dirDerivSq u (m i j))) *
         q j) r := by
     rw [hasOneCutWidth_iff]
-    refine ⟨fun j ↦ ∑ i, (2 * dirDeriv u (p i) * dirDeriv u (m i j) +
+    refine ⟨by omega, fun j ↦ ∑ i, (2 * dirDeriv u (p i) * dirDeriv u (m i j) +
         p i * dirDerivSq u (m i j)), q, ?_, hq, rfl⟩
     intro j
     refine IsHomogeneous.sum _ _ 1 fun i _ ↦ ?_
@@ -260,7 +249,7 @@ theorem oneCutComplexity_dirDerivSq_le_three_mul {σ F : Type*} [CommSemiring F]
       (∑ j, (∑ i, (2 * dirDeriv u (p i) * m i j + 2 * p i * dirDeriv u (m i j))) *
         dirDeriv u (q j)) r := by
     rw [hasOneCutWidth_iff]
-    refine ⟨fun j ↦ dirDeriv u (q j),
+    refine ⟨by omega, fun j ↦ dirDeriv u (q j),
       fun j ↦ ∑ i, (2 * dirDeriv u (p i) * m i j + 2 * p i * dirDeriv u (m i j)),
       fun j ↦ isHomogeneous_dirDeriv (hq j) u, ?_,
       Finset.sum_congr rfl fun j _ ↦ mul_comm _ _⟩
@@ -273,21 +262,27 @@ theorem oneCutComplexity_dirDerivSq_le_three_mul {σ F : Type*} [CommSemiring F]
     exact ht1.add ht2
   have h3 : HasOneCutWidth 1 3 (∑ i, p i * (∑ j, m i j * dirDerivSq u (q j))) r := by
     rw [hasOneCutWidth_iff]
-    refine ⟨p, fun i ↦ ∑ j, m i j * dirDerivSq u (q j), hp, ?_, rfl⟩
+    refine ⟨by omega, p, fun i ↦ ∑ j, m i j * dirDerivSq u (q j), hp, ?_, rfl⟩
     intro i
     refine IsHomogeneous.sum _ _ 2 fun j _ ↦ ?_
     simpa using (hm i j).mul (isHomogeneous_dirDerivSq (hq j) u)
   have htot := oneCutComplexity_le ((h1.add h2).add h3)
-  omega
+  refine htot.trans_eq ?_
+  have hmul : r + r + r = 3 * r := by omega
+  rw [hmul, Nat.cast_mul, Nat.cast_ofNat]
 
-/-- Lower bound `Δ_2(f) ≤ 3 C_{1,3}(f)` for every quintic form `f` over a finite variable set. -/
-theorem secondDerivSliceMax_le_three_mul_twoCutComplexity {σ F : Type*} [Finite σ] [CommSemiring F]
-    {f : MvPolynomial σ F} (hf : f.IsHomogeneous 5) :
+/-- Lower bound `Δ_2(f) ≤ 3 C_{1,3}(f)` in `ℕ∞` (when `f` is not homogeneous of degree `5`,
+the right-hand side is `⊤`). -/
+theorem secondDerivSliceMax_le_three_mul_twoCutComplexity {σ F : Type*} [CommSemiring F]
+    (f : MvPolynomial σ F) :
     secondDerivSliceMax f ≤ 3 * twoCutComplexity 1 3 5 f := by
-  rw [secondDerivSliceMax_le_iff hf]
-  intro u
-  exact oneCutComplexity_dirDerivSq_le_three_mul u
-    (hasTwoCutWidth_twoCutComplexity hf (by omega) (by omega))
+  cases h : twoCutComplexity 1 3 5 f with
+  | top =>
+    simp
+  | coe r =>
+    rw [secondDerivSliceMax_le_iff]
+    intro u
+    exact oneCutComplexity_dirDerivSq_le_three_mul u (twoCutComplexity_le_iff.mp h.le)
 
 /-- Point evaluation functional `e_u : W →ₗ[F] F`, `e_u(Q) = Q(u)`, on a subspace `W ≤ R_2` of
 homogeneous quadrics. -/
@@ -316,75 +311,86 @@ theorem span_quadEvalDual_eq_top {σ F : Type*} [Field F] [Infinite F]
   exact hQ (Subtype.ext (Subtype.ext (MvPolynomial.funext fun u ↦ by simpa using h _ ⟨u, rfl⟩)))
 
 /-- Second-derivative completeness upper bound for quintic forms over a characteristic-zero field:
-`C_{1,3}(f) ≤ C_3(f) Δ_2(f) + 2 C_3(f)^2`. -/
-theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Finite σ] [Field F] [CharZero F]
-    {f : MvPolynomial σ F} (hf : f.IsHomogeneous 5) :
+`C_{1,3}(f) ≤ C_3(f) Δ_2(f) + 2 C_3(f)^2` in `ℕ∞` (when `f` is not homogeneous of degree `5`,
+both sides are `⊤`). -/
+theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Field F] [CharZero F]
+    (f : MvPolynomial σ F) :
     twoCutComplexity 1 3 5 f ≤
       oneCutComplexity 3 5 f * secondDerivSliceMax f + 2 * (oneCutComplexity 3 5 f) ^ 2 := by
   classical
-  have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F 2)
-  set t := oneCutComplexity 3 5 f
-  have hw2 : HasOneCutWidth 2 5 f t := by
-    rw [← show oneCutComplexity 2 5 f = t from oneCutComplexity_symm (by omega)]
-    exact hasOneCutWidth_oneCutComplexity hf (by omega)
-  obtain ⟨W, hWdim, hfW⟩ := hasOneCutWidth_iff_exists_subspace.mp hw2
-  have := Module.Finite.of_injective W.subtype Subtype.val_injective
-  have := Module.Free.of_basis (Module.Basis.ofVectorSpace F W)
-  set s := Module.finrank F W
-  -- Points `u j` whose (doubled) evaluations form a basis of `W^*`, and the dual basis `bQ` of `W`,
-  -- so that `∂_{u j}^2 (bQ i) = δ_{ij}`.
-  obtain ⟨κ, u, -, hspan, hli⟩ := exists_linearIndependent' F (quadEvalDual W)
-  let b₀ : Module.Basis κ F (Module.Dual F W) :=
-    .mk hli (hspan.trans (span_quadEvalDual_eq_top W)).ge
-  have : Fintype κ := @Fintype.ofFinite _ (Module.Finite.finite_basis b₀)
-  have hcard : Fintype.card κ = s := by
-    rw [← Module.finrank_eq_card_basis b₀,
-      (Module.Free.chooseBasis F W).toDualEquiv.symm.finrank_eq]
-  let bDual := b₀.unitsSMul fun _ ↦ Units.mk0 (2 : F) two_ne_zero
-  let bQ : Module.Basis κ F W := bDual.dualBasis.map (Module.evalEquiv F W).symm
-  have hbQ_orth : ∀ i j, dirDerivSq (u j) (bQ i).val.val = if i = j then 1 else 0 := by
-    intro i j
-    have hev : bDual j (bQ i) = if j = i then 1 else 0 := by
-      simp [bQ, Finsupp.single_apply]
-    simp only [bDual, b₀, Module.Basis.unitsSMul_apply, Module.Basis.mk_apply, Units.smul_mk0,
-      LinearMap.smul_apply, Function.comp_apply, quadEvalDual_apply, smul_eq_mul] at hev
-    simp [dirDerivSq_quadratic_eq_two_mul_eval (bQ i).val.property, hev, apply_ite C, eq_comm]
-  obtain ⟨G, hG, hfeq⟩ := exists_sum_basis_mul_of_mem_oneCutEndpointSpan bQ hfW
-  -- Isolation: `∂_{u j}^2 f = G j + (error of one-cut width `2 s`)`.
-  have hG_bound : ∀ j, oneCutComplexity 1 3 (G j) ≤ secondDerivSliceMax f + 2 * s := by
-    intro j
-    have hisol : G j = dirDerivSq (u j) f - ∑ i, (2 * dirDeriv (u j) (bQ i).val.val *
-        dirDeriv (u j) (G i) + dirDerivSq (u j) (G i) * (bQ i).val.val) := by
-      rw [eq_sub_iff_add_eq, hfeq, dirDerivSq_sum]
-      simp only [dirDerivSq_mul, hbQ_orth, ite_mul, one_mul, zero_mul, Finset.sum_add_distrib,
-        Finset.sum_ite_eq', Finset.mem_univ, ite_true, mul_comm ((bQ _).val.val) (dirDerivSq _ _)]
-      ring_nf
-    have herr : HasOneCutWidth 1 3 (∑ i, (2 * dirDeriv (u j) (bQ i).val.val *
-        dirDeriv (u j) (G i) + dirDerivSq (u j) (G i) * (bQ i).val.val)) (∑ _i : κ, (1 + 1)) :=
-      HasOneCutWidth.sum _ fun i _ ↦
-        (hasOneCutWidth_mul (isHomogeneous_two_mul
-            (isHomogeneous_dirDeriv (bQ i).val.property (u j)))
-          (isHomogeneous_dirDeriv (hG i) (u j))).add
-        (hasOneCutWidth_mul (isHomogeneous_dirDerivSq (hG i) (u j)) (bQ i).val.property)
-    have hw_main : HasOneCutWidth 1 3 (dirDerivSq (u j) f) (secondDerivSliceMax f) :=
-      (hasOneCutWidth_oneCutComplexity (isHomogeneous_dirDerivSq hf (u j)) (by omega)).mono
-        (oneCutComplexity_dirDerivSq_le_secondDerivSliceMax hf (u j))
-    have htot := oneCutComplexity_le (hw_main.sub herr)
-    rw [← hisol] at htot
-    simp only [Finset.sum_const, Finset.card_univ, hcard, smul_eq_mul] at htot
-    omega
-  -- Flatten `f = ∑ j, G j * bQ j` with `G j = ∑ ℓ * A` into a three-factor decomposition.
-  have hf_sum : f = ∑ j, G j * (bQ j).val.val := by
-    rw [hfeq]; exact Finset.sum_congr rfl fun _ _ ↦ mul_comm _ _
-  calc twoCutComplexity 1 3 5 f ≤ ∑ j, oneCutComplexity 1 3 (G j) := by
-        rw [hf_sum]
-        exact twoCutComplexity_le (HasThreeFactorWidth.sum_mul (l := 3) (d := 5)
-          (fun j ↦ hasOneCutWidth_oneCutComplexity (hG j) (by omega))
-          fun j ↦ (bQ j).val.property).hasTwoCutWidth
-    _ ≤ ∑ _j : κ, (secondDerivSliceMax f + 2 * s) := Finset.sum_le_sum fun j _ ↦ hG_bound j
-    _ = s * (secondDerivSliceMax f + 2 * s) := by simp [hcard]
-    _ ≤ t * (secondDerivSliceMax f + 2 * t) := by gcongr
-    _ = t * secondDerivSliceMax f + 2 * t ^ 2 := by ring
+  cases ht : oneCutComplexity 3 5 f with
+  | top =>
+    simp [sq]
+  | coe t =>
+    have hw2 : HasOneCutWidth 2 5 f t :=
+      oneCutComplexity_le_iff.mp ((oneCutComplexity_symm (by omega : 2 ≤ 5)).trans ht).le
+    obtain ⟨W, hWfin, hWdim, hfW⟩ := hw2.exists_subspace
+    have : Module.Free F W := Module.Free.of_basis (Module.Basis.ofVectorSpace F W)
+    set s := Module.finrank F W
+    have hΔ_ne_top : secondDerivSliceMax f ≠ ⊤ :=
+      ne_top_of_le_ne_top
+        (WithTop.mul_ne_top (ENat.natCast_ne_top 3)
+          (twoCutComplexity_ne_top_iff.mpr ⟨by omega, by omega, hw2.isHomogeneous⟩))
+        (secondDerivSliceMax_le_three_mul_twoCutComplexity f)
+    obtain ⟨Δ, hΔ⟩ := ENat.ne_top_iff_exists.mp hΔ_ne_top
+    -- Points `u j` whose (doubled) evaluations form a basis of `W^*`, and the dual basis `bQ`
+    -- of `W`, so that `∂_{u j}^2 (bQ i) = δ_{ij}`.
+    obtain ⟨κ, u, -, hspan, hli⟩ := exists_linearIndependent' F (quadEvalDual W)
+    let b₀ : Module.Basis κ F (Module.Dual F W) :=
+      .mk hli (hspan.trans (span_quadEvalDual_eq_top W)).ge
+    have : Fintype κ := @Fintype.ofFinite _ (Module.Finite.finite_basis b₀)
+    have hcard : Fintype.card κ = s := by
+      rw [← Module.finrank_eq_card_basis b₀,
+        (Module.Free.chooseBasis F W).toDualEquiv.symm.finrank_eq]
+    let bDual := b₀.unitsSMul fun _ ↦ Units.mk0 (2 : F) two_ne_zero
+    let bQ : Module.Basis κ F W := bDual.dualBasis.map (Module.evalEquiv F W).symm
+    have hbQ_orth : ∀ i j, dirDerivSq (u j) (bQ i).val.val = if i = j then 1 else 0 := by
+      intro i j
+      have hev : bDual j (bQ i) = if j = i then 1 else 0 := by
+        simp [bQ, Finsupp.single_apply]
+      simp only [bDual, b₀, Module.Basis.unitsSMul_apply, Module.Basis.mk_apply, Units.smul_mk0,
+        LinearMap.smul_apply, Function.comp_apply, quadEvalDual_apply, smul_eq_mul] at hev
+      simp [dirDerivSq_quadratic_eq_two_mul_eval (bQ i).val.property, hev, apply_ite C, eq_comm]
+    obtain ⟨G, hG, hfeq⟩ := exists_sum_basis_mul_of_mem_oneCutEndpointSpan bQ hfW
+    -- Isolation: `∂_{u j}^2 f = G j + (error of one-cut width `2 s`)`.
+    have hG_width : ∀ j, HasOneCutWidth 1 3 (G j) (Δ + 2 * s) := by
+      intro j
+      have hisol : G j = dirDerivSq (u j) f - ∑ i, (2 * dirDeriv (u j) (bQ i).val.val *
+          dirDeriv (u j) (G i) + dirDerivSq (u j) (G i) * (bQ i).val.val) := by
+        rw [eq_sub_iff_add_eq, hfeq, dirDerivSq_sum]
+        simp only [dirDerivSq_mul, hbQ_orth, ite_mul, one_mul, zero_mul, Finset.sum_add_distrib,
+          Finset.sum_ite_eq', Finset.mem_univ, ite_true, mul_comm ((bQ _).val.val) (dirDerivSq _ _)]
+        ring_nf
+      have herr : HasOneCutWidth 1 3 (∑ i, (2 * dirDeriv (u j) (bQ i).val.val *
+          dirDeriv (u j) (G i) + dirDerivSq (u j) (G i) * (bQ i).val.val)) (∑ _i : κ, (1 + 1)) :=
+        HasOneCutWidth.sum _ (by omega) fun i _ ↦
+          (hasOneCutWidth_mul (by omega) (isHomogeneous_two_mul
+              (isHomogeneous_dirDeriv (bQ i).val.property (u j)))
+            (isHomogeneous_dirDeriv (hG i) (u j))).add
+          (hasOneCutWidth_mul (by omega) (isHomogeneous_dirDerivSq (hG i) (u j))
+            (bQ i).val.property)
+      have hw_main : HasOneCutWidth 1 3 (dirDerivSq (u j) f) Δ :=
+        oneCutComplexity_le_iff.mp <|
+          (oneCutComplexity_dirDerivSq_le_secondDerivSliceMax f (u j)).trans_eq hΔ.symm
+      have htot := hw_main.sub herr
+      rw [← hisol] at htot
+      simp only [Finset.sum_const, Finset.card_univ, hcard, smul_eq_mul] at htot
+      have hmul : Δ + s * (1 + 1) = Δ + 2 * s := by omega
+      rwa [hmul] at htot
+    -- Flatten `f = ∑ j, G j * bQ j` with `G j = ∑ ℓ * A` into a three-factor decomposition.
+    have hf_sum : f = ∑ j, G j * (bQ j).val.val :=
+      hfeq.trans (Finset.sum_congr rfl fun _ _ ↦ mul_comm _ _)
+    calc twoCutComplexity 1 3 5 f
+        ≤ ((∑ _j : κ, (Δ + 2 * s) : ℕ) : ℕ∞) :=
+          hf_sum ▸ twoCutComplexity_le
+            (HasThreeFactorWidth.sum_mul (l := 3) (d := 5) (by omega) (by omega) hG_width
+              fun j ↦ (bQ j).val.property).hasTwoCutWidth
+      _ = ((s * (Δ + 2 * s) : ℕ) : ℕ∞) := by simp [hcard]
+      _ ≤ ((t * (Δ + 2 * t) : ℕ) : ℕ∞) := by exact_mod_cast Nat.mul_le_mul hWdim (by omega)
+      _ = (t : ℕ∞) * secondDerivSliceMax f + 2 * (t : ℕ∞) ^ 2 := by
+          rw [← hΔ]
+          push_cast
+          ring
 
 end SecondDerivativeTheory
 

@@ -72,15 +72,11 @@ private theorem treeStepCode_polyTime {α : Type} {enc : α ↪ List Bool}
     (hw : ComputableInPolyTime w enc encUnary)
     (hc : ComputableInPolyTime c enc encCode) :
     ComputableInPolyTime (fun a => treeStepCode (p a) (w a) (c a)) enc encCode := by
-  have hn : ComputableInPolyTime (fun a => p a + p a) enc encNat := by polytime
-  have hl : ComputableInPolyTime (fun a => ([], List.range (p a))) enc encCode := by
-    simpa only [Function.comp_def, List.map_id'] using (const (encOut := encList encGate) []).prod
-      (mapWithInput (f := fun _ i => i) (encB := encNat) (range.comp hp) (by polytime))
-  exact computableInPolyTime_compCode hn (computableInPolyTime_carryLookahead.comp hw)
-    (computableInPolyTime_appendCode hn
-      (computableInPolyTime_appendCode hn
-        (computableInPolyTime_compCode hn hc hl)
-        (computableInPolyTime_compCode hn hc (by polytime))) (by polytime))
+  have _ := computableInPolyTime_carryLookahead
+  have _ : ComputableInPolyTime (fun a => List.range (p a)) enc (encList encNat) := by
+    simpa only [Function.comp_def, List.map_id'] using
+      mapWithInput (f := fun _ i => i) (encB := encNat) (range.comp hp) (by polytime)
+  polytime [treeStepCode]
 
 /-- Generate the power-of-two tree selected by an arbitrary unary input count. -/
 theorem computableInPolyTime_tree :

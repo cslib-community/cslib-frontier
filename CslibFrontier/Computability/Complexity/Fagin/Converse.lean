@@ -117,14 +117,14 @@ theorem realize_npPowerSentence {a : EncodedStructure} (ha : v.WellFormed a) {B 
   · let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
     obtain ⟨hlay, htab⟩ := (ESO.Sentence.realize_inf (M := Fin B)).1 h
     obtain ⟨huLen, huBit⟩ := (v.realize_layoutESOSentence ha (by omega) I_in).1 hlay
-    exact (v.realize_tableauESOSentence tm a B I_in hB huLen huBit).1 htab
+    exact (v.realize_tableauESOSentence tm a B I_in huLen huBit).1 htab
   · let I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B) := fun b =>
       if b then {x | (x 0 : ℕ) = (delimit (encStructure a)).length}
       else {x | (delimit (encStructure a))[(x 0 : ℕ)]? = some true}
     let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
     exact ⟨I_in, (ESO.Sentence.realize_inf (M := Fin B)).2
       ⟨(v.realize_layoutESOSentence ha (by omega) I_in).2 ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩,
-        (v.realize_tableauESOSentence tm a B I_in hB (fun _ => Iff.rfl)
+        (v.realize_tableauESOSentence tm a B I_in (fun _ => Iff.rfl)
           (fun _ _ => Iff.rfl)).2 hsat⟩⟩
 
 /-- An NP language of encoded structures has a single ESO definition on canonical power
@@ -135,7 +135,7 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
       ∃ Ψ : ESO.Sentence v.powerLanguage, ∀ a : EncodedStructure,
         v.WellFormed a → 2 ≤ a.1 →
         (a ∈ K ↔ letI := v.powerStructure a (a.1 ^ k); Ψ.Realize (Fin (a.1 ^ k))) := by
-  rcases hNP with ⟨p, V, hVpoly, hV⟩
+  rcases mem_NP.1 hNP with ⟨p, V, hVpoly, hV⟩
   obtain ⟨t₀, _, ht₀, -, m, State, hfin, tm, htm⟩ :=
     computableInPolyTime_strictVerifier encStructure p hVpoly
   let _ := Fintype.ofFinite State
@@ -145,7 +145,7 @@ theorem exists_powerSentence_of_mem_NP {K : Set EncodedStructure} (hNP : K ∈ N
   refine ⟨k, hk, har, v.npPowerSentence tm, fun a ha h2 => ?_⟩
   have hB := hpow a ha h2
   rw [v.realize_npPowerSentence tm ha (by enc_len at hB ⊢),
-    hV.exists_strictVerifier_eq_true_iff]
+    exists_strictVerifier_eq_true_iff hV]
   refine ⟨fun ⟨w, hw⟩ => ?_, fun ⟨L, _, hsat⟩ => ?_⟩
   · obtain ⟨hhalt, hout⟩ := (htm (a, w)).runFrom_of_le
       (show t₀ _ ≤ a.1 ^ k - 1 by enc_len [length_eq_of_strictVerifier_eq_true hw] at hB ⊢)

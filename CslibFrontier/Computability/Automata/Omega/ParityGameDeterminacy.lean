@@ -18,6 +18,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -2329,16 +2330,8 @@ theorem witness_certificate_dichotomy {V : Type*} [Fintype V] [DecidableEq V]
   have hcard_eq : Fintype.card (SmallMeasure V h) =
       ((Fintype.card V + 1) ^ h + 1) ^ Fintype.card V := by
     simp only [SmallMeasure, Fintype.card_fun, Fintype.card_option, Fintype.card_fin]
-  rw [hcard_eq, Nat.mul_comm (Fintype.card V), pow_mul]
-  refine Nat.pow_le_pow_left ?_ (Fintype.card V)
-  have hbase : Fintype.card V + 1 ≤ 2 ^ Nat.clog 2 (Fintype.card V + 1) :=
-    Nat.le_pow_clog (by decide) _
-  have hpow : (Fintype.card V + 1) ^ h ≤ 2 ^ (h * Nat.clog 2 (Fintype.card V + 1)) := by
-    rw [Nat.mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left hbase h
-  have h1 : 1 ≤ (Fintype.card V + 1) ^ h := Nat.one_le_pow h _ (Nat.succ_pos _)
-  rw [Nat.pow_succ]
-  omega
+  rw [hcard_eq]
+  nat_log
 
 end ParityGame
 

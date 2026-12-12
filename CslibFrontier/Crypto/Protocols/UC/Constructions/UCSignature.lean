@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
@@ -336,17 +337,12 @@ private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : B
   have step : ∀ q ω, (realStep S pk sk q ω).map (fun (a, ω') => (a, ((pk, sk), ω'.reg))) =
       Machine.closeEval (((sigResource S κ).handle q).run ((pk, sk), ω.reg)) := fun q ω => by
     rcases q with _ | _ | msg | ⟨pk', msg, sig⟩
-    · simp only [realStep, sigJoint, ProbComp.eval_pure, PMF.pure_map]
-      rfl
-    · simp only [realStep, sigJoint, ProbComp.eval_pure, PMF.pure_map]
-      rfl
+    · uc_norm [realStep, sigJoint]
+    · uc_norm [realStep, sigJoint]
     · rcases hreg : ω.reg with _ | _ <;>
-        simp only [realStep, sigJoint, sigResource, hreg, StateT.run, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, Machine.closeEval_bind,
-          Machine.closeEval_sample, Machine.closeEval_pure, PMF.bind_const, ↓reduceIte,
+        uc_norm [realStep, sigJoint, sigResource, hreg, StateT.run, PMF.bind_const, ↓reduceIte,
           Bool.false_eq_true]
-    · simp only [realStep, sigJoint, ProbComp.eval_pure, PMF.pure_map]
-      rfl
+    · uc_norm [realStep, sigJoint]
   exact (ProbOracleComp.runWith_map_fst_of_represent _ _
     (fun ω : Joint => ((pk, sk), ω.reg)) step P (jointInit c)).symm
 
@@ -362,15 +358,9 @@ private theorem stateT_map_apply {σ α β : Type} {m : Type → Type} [Monad m]
 /-- Unfold one activation of the machines compared in `eval_exec_fsig_sigSim`. -/
 local macro "sig_step" : tactic => `(tactic|
   simp only [Machine.comp, routeCorrupt, corruptRouter, routeNet, liftAdversary, liftNet,
-    Machine.liftRight,
-    execMachine, HybridFunctionality.toMachine, IdealFunctionality.toProtocol, sigHybrid, sigSim,
-    sigLedger, fsig, StateT.run, StateT.lift, stateT_pure_apply, stateT_map_apply,
-    Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, Machine.runFrom_sample,
-    Machine.runFrom_map, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-    Machine.liftRightProgram_pure, Machine.liftRightProgram_sample, Machine.closeProgram_bind,
-    Machine.closeProgram_pure, Machine.closeProgram_sample, Machine.closeProgram_map,
-    ProbOracleComp.sample_pure, map_pure, map_bind, pure_bind, bind_assoc, pmf_norm,
-    sigJoint, fsigOnBackdoor, fsigOnInput,
+    Machine.liftRight, execMachine, HybridFunctionality.toMachine, IdealFunctionality.toProtocol,
+    sigHybrid, sigSim, sigLedger, fsig, StateT.run, StateT.lift, stateT_pure_apply,
+    stateT_map_apply, uc_norm, pmf_norm, sigJoint, fsigOnBackdoor, fsigOnInput,
     SigState.acceptsKey, SigState.acceptsSig, Bool.false_eq_true, Bool.true_and, Bool.false_and,
     ↓reduceIte, *])
 

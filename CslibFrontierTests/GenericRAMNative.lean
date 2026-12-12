@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.GenericRAM.Native.Nat
-public import CslibFrontier.Computability.WordRAM.Native
+import CslibFrontier.Computability.GenericRAM.Native.Nat
+import CslibFrontier.Computability.WordRAM.Native
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.VecNotation
 
@@ -19,7 +19,7 @@ Complete bundle nonvacuity, native computability without efficiency assumptions,
 composition and automation, and distinct fault paths in checked scalar/instruction semantics.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GenericRAMNative
 
@@ -218,17 +218,35 @@ example :
     exactWord.checkedOp (.bin .mod) (2, ![3, 2]) = some 1 := by
   decide
 
--- Complete native primitive bundles for standard, additive, arithmetic, and exact bases.
-example :
-    Cslib.WordRAM.checkedAddCertificate.IsPolynomial ∧
-    Cslib.WordRAM.Basis.standard.nativePrimitives.IsPolynomial ∧
-    Cslib.WordRAM.Basis.additive.nativePrimitives.IsPolynomial ∧
-    Cslib.WordRAM.Basis.arithmetic.nativePrimitives.IsPolynomial ∧
-    Cslib.WordRAM.Basis.exact.nativePrimitives.IsPolynomial :=
-  ⟨NativeCertificate.ofPolyTime_isPolynomial Cslib.WordRAM.checkedAdd_polyTime,
-   Cslib.WordRAM.Basis.standard.nativePrimitives_isPolynomial,
-   Cslib.WordRAM.Basis.additive.nativePrimitives_isPolynomial,
-   Cslib.WordRAM.Basis.arithmetic.nativePrimitives_isPolynomial,
-   Cslib.WordRAM.Basis.exact.nativePrimitives_isPolynomial⟩
+/-! ### Direct binary arithmetic certificates and proof-irrelevance -/
+
+example (c : ℕ) : ComputableInPolyTime (model.checkedConstant c)
+    encNat (encSilentOption encNat) := by
+  change ComputableInPolyTime
+    (fun k => if decide (c < k) then some c else none) _ _
+  simpa only [decide_eq_true_eq, Function.comp_def] using
+    (binary_lt.comp ((const c).prod (of_eq (encIn := encNat) fun _ => rfl))).ite_decide
+      (const (some c)) (const none)
+
+example (op : model.operations.Op) : ComputableInPolyTime (model.checkedOp op)
+    (encProd encNat (encPi encNat)) (encSilentOption encNat) := by
+  have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encNat (encPi encNat))
+  have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encNat (encPi encNat))
+  have hadd := binary_add.comp (hx.prod hy)
+  change ComputableInPolyTime
+    (fun p : ℕ × (Fin 2 → ℕ) => if decide (p.2 0 + p.2 1 < p.1)
+      then some (p.2 0 + p.2 1) else none)
+    (encProd encNat (encPi encNat (Index := Fin 2))) (encSilentOption encNat)
+  simp only [decide_eq_true_eq]
+  exact (binary_lt.comp (hadd.prod (fst encNat (encPi encNat)))).ite_decide
+    ((optionSome encNat).comp hadd) (const none)
+
+example {α β : Type} {f : α → β} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
+    (h₁ h₂ : ComputableInPolyTime f ei eo) :
+    model.checkedConstant 0 0 = none ∧
+    model.checkedConstant 0 1 = some 0 ∧
+    Cslib.GenericRAM.NativeCertificate.ofPolyTime h₁ =
+      Cslib.GenericRAM.NativeCertificate.ofPolyTime h₂ :=
+  ⟨rfl, rfl, rfl⟩
 
 end CslibFrontierTests.GenericRAMNative

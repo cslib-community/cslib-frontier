@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
+import CslibFrontier.Languages.Probabilistic.Simulation.Log
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
@@ -58,22 +59,6 @@ variable {PK SK M R CT K : Type}
 
 namespace Scheme
 
-/-! ### Generic helpers -/
-
-/-- Recording a state that the replies never read does not change the result. -/
-private theorem map_fst_run_interpret_log {ι σ α : Type} {spec : ι → Type}
-    (h : (q : ι) → PMF (spec q)) (upd : ι → σ → σ) (prog : OracleComp spec α) (st : σ) :
-    ((OracleComp.interpret (m := StateT σ PMF) (fun q st => (h q).map (·, upd q st))
-      prog).run st).map Prod.fst = OracleComp.interpret h prog := by
-  rw [← OracleComp.runWith_eq_run_interpret, ← OracleComp.evalWith_eq_interpret]
-  induction prog using OracleComp.induction generalizing st with
-  | pure a => simp
-  | query_bind q cont ih =>
-    rw [OracleComp.runWith_freeMBind, OracleComp.runWith_query]
-    simp only [OracleComp.evalWith_freeMBind, OracleComp.evalWith_query, PMF.map_bind,
-      PMF.bind_map, Function.comp_def]
-    exact congrArg _ (funext fun a => ih a _)
-
 /-! ### Splitting the key-derivation table at the seed -/
 
 /-- Use the independent table on eligible entries of the seed row. -/
@@ -86,34 +71,11 @@ private theorem pi_eq_bind_map_fbTable [DecidableEq M] [Fintype M] [Fintype CT] 
     (κ : PMF K) (eligible : CT → Bool) (s : M) :
     pi (fun _ : Bool × M × CT => κ) =
       (pi fun _ : Bool × M × CT => κ).bind fun H =>
-        (pi fun _ : CT => κ).map (fbTable eligible s H) := by
-  classical
-  let bad : Bool × M × CT → Prop := fun x => x.1 = false ∧ x.2.1 = s ∧ eligible x.2.2
-  have hfac : (fun _ : Bool × M × CT => κ) = fun x =>
-      (κ.bind fun a => κ.map (a, ·)).map (fun ab => if bad x then ab.2 else ab.1) := by
-    funext x
-    split_ifs <;> pmf_swap
-  have hpair := pi_bind_pair (fun _ : Bool × M × CT => κ) (fun _ _ => κ)
-  have hinj : Function.Injective fun c : CT => ((false, s, c) : Bool × M × CT) :=
-    fun c c' h => by simpa using h
-  have hrow := pi_map_comp_injective (fun _ : Bool × M × CT => κ) hinj
-  conv_lhs => rw [hfac, pi_map]
-  calc (pi fun _ : Bool × M × CT => κ.bind fun a => κ.map (a, ·)).map
-        (fun o x => if bad x then (o x).2 else (o x).1)
-      = ((pi fun _ : Bool × M × CT => κ.bind fun a => κ.map (a, ·)).map
-          (fun o => (fun x => (o x).1, fun x => (o x).2))).map
-          (fun HH x => if bad x then HH.2 x else HH.1 x) := by
-        rw [PMF.map_comp]; rfl
-    _ = _ := by
-        rw [hpair, PMF.map_bind]
-        congr 1 with H : 1
-        rw [PMF.map_comp, ← hrow, PMF.map_comp]
-        congr 1 with H₂ : 1
-        funext ⟨t, m, c⟩
-        by_cases hx : t = false ∧ m = s ∧ eligible c
-        · obtain ⟨rfl, rfl, hc⟩ := hx
-          simp only [bad, fbTable, hc, and_self, ↓reduceIte, Function.comp_apply]
-        · simp only [bad, fbTable, hx, ↓reduceIte, Function.comp_apply]
+        (pi fun _ : CT => κ).map (fbTable eligible s H) :=
+  pi_eq_bind_map_resample_injOn κ
+    (fun x : Bool × M × CT => x.1 = false ∧ x.2.1 = s ∧ eligible x.2.2)
+    (fun x : Bool × M × CT => x.2.2) fun ⟨_, _, _⟩ h₁ ⟨_, _, _⟩ h₂ hc => by
+      simp_all
 
 /-! ### The two oracles agree until the seed is queried -/
 
@@ -220,7 +182,8 @@ private theorem closeTo_runReal_runFb (S : Scheme PK SK M R CT K)
   set prog := A ⟨pk, c, if b then kRand else H (false, m, c)⟩
   have h := identicalUntilBad_log S G H Hfb pk sk s c
   have hclose := (h.closeTo_run prog []).map Prod.fst
-  rw [map_fst_run_interpret_log, map_fst_run_interpret_log, h.bad_eq] at hclose
+  rw [OracleComp.map_fst_run_interpret_log, OracleComp.map_fst_run_interpret_log,
+    h.bad_eq] at hclose
   exact hclose.mono (le_of_eq (by rw [hitSeed, map_decide_apply_true]; rfl))
 
 /-! ### Averaging over the randomness -/

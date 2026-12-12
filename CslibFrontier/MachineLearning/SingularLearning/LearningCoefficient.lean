@@ -13,6 +13,7 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.Order.LiminfLimsup
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 public import Mathlib.Topology.Semicontinuity.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 
@@ -189,10 +190,7 @@ theorem volumeExponent_le_of_subset {K K' : E → ℝ} {w w' : E} {r r' C : ℝ}
   have h0' : (0 : ℝ) < ε := h0
   refine (sublevelVolume_mono_of_subset hsub).trans (hvol.le.trans
     (ENNReal.ofReal_le_ofReal ?_))
-  calc (C * ε) ^ a = C ^ a * ε ^ (a - b) * ε ^ b := by
-        rw [Real.mul_rpow hC.le h0'.le, mul_assoc, ← Real.rpow_add h0', sub_add_cancel]
-    _ ≤ 1 * ε ^ b := by gcongr
-    _ = ε ^ b := one_mul _
+  real_log [hp]
 
 /-- The exponent of a ball is at most that of any ball it contains. -/
 theorem volumeExponent_le_of_ball_subset (K : E → ℝ) {w w' : E} {r r' : ℝ}

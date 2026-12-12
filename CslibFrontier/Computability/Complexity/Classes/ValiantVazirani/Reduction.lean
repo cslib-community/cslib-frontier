@@ -639,7 +639,7 @@ theorem two_pow_le_two_mul_card_exists_row {M W : ℕ} (hM : 0 < M) (good : List
     field_simp
     norm_num
   have h := Fintype.half_le_dens_filter_exists_apply_mem (ι := Fin (11 * M)) (s := s) (𝕜 := ℚ)
-    (by positivity) hq h11
+    hq h11
   have hcard : (Finset.univ.filter fun r : Fin (11 * M * W) → Bool =>
       ∃ b ∈ BitString.listRows (11 * M) W (List.ofFn r), good b).card =
       (Finset.univ.filter fun ω : Fin (11 * M) → BitString W => ∃ j, ω j ∈ s).card :=

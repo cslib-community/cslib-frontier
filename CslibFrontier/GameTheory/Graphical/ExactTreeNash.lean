@@ -70,13 +70,19 @@ is proved equal to a finite union of nonempty axis-aligned closed rectangles
 * `Cslib.GameTheory.GraphicalGame.mem_exactTreeNashTable_iff_treePassTable`,
   `Cslib.GameTheory.GraphicalGame.mem_exactTreeNashRootTable_iff_rootPassTable`: the finite
   rectangular tables exactly coincide with the continuous `TreeNash` tables of [Kearns2007], §7.3.
+* `Cslib.GameTheory.GraphicalGame.mem_exactTreeNashTable_iff_exists_subtreeEquilibrium`,
+  `Cslib.GameTheory.GraphicalGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash`,
+  `Cslib.GameTheory.GraphicalGame.mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash`:
+  exact equilibrium characterizations of the finite rectangular tables (root interval union equals
+  all root Nash equilibrium probabilities, downstream rectangular union equals all upstream
+  subtree-equilibrium edge pairs, and bidirectional edge-table membership equals extension to a
+  global mixed Nash equilibrium; steps underlying [Kearns2007], Theorem 7.6, p. 168).
 * `Cslib.GameTheory.GraphicalGame.exactTreeNashTable_length_le`,
   `Cslib.GameTheory.GraphicalGame.exactTreeNashRootTable_length_le`: exponential upper bound
   `≤ 8 ^ Fintype.card ι` on the number of rectangles in every table.
-* `Cslib.GameTheory.GraphicalGame.exactTreeNash_isMixedNash`,
-  `Cslib.GameTheory.GraphicalGame.isMixedNash_iff_exactTreeNash`: exact Nash soundness and
-  representation of all mixed Nash equilibria via table membership and local best responses
-  (steps underlying [Kearns2007], Theorem 7.6, p. 168).
+* `Cslib.GameTheory.GraphicalGame.exactTreeNash_isMixedNash`: exact Nash soundness of the
+  noncomputable equilibrium selection `exactTreeNash` (step underlying [Kearns2007], Theorem 7.6,
+  p. 168).
 * `Cslib.GameTheory.GraphicalGame.exactTreeNash_rational`: every binary tree graphical game with
   rational payoffs has rational coordinates in the equilibrium selected by `exactTreeNash`.
 
@@ -1019,6 +1025,53 @@ theorem mem_exactTreeNashTable_iff_treePassTable (M : GraphicalGame ι (fun _ =>
           hu_eq ▸ hbr⟩
       exact ⟨R, ⟨τ, hτ, hR⟩, hRmem⟩
 
+/-- Step underlying [Kearns2007], §7.3.2 and Theorem 7.6 (p. 168) (noncomputable table semantics,
+not the executable theorem; #7789): for `v ≠ r`, a pair `(w, pv)` belongs to the finite
+rectangular union `exactTreeNashTable M hT r v` if and only if `w ∈ [0, 1]` and
+`(boolMixed w, boolMixed pv)` extends to an exact equilibrium on the upstream subtree
+`hT.treeSide v (hT.parent r v)`. -/
+theorem mem_exactTreeNashTable_iff_exists_subtreeEquilibrium (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) (r : ι) {v : ι} (hv : v ≠ r) (w pv : ℝ) :
+    (∃ R ∈ exactTreeNashTable M hT r v, R.mem w pv) ↔
+      (0 ≤ w ∧ w ≤ 1) ∧
+        ∃ q : ι → Bool → ℝ,
+          q (hT.parent r v) = boolMixed w ∧
+          q v = boolMixed pv ∧
+          ∀ z ∈ hT.treeSide v (hT.parent r v), M.IsBestResponse z (q z) (fun j => q j.val) := by
+  rw [mem_exactTreeNashTable_iff_treePassTable M hT r hv,
+    treePassTable_iff_exists_subtreeEquilibrium hv]
+  simp only [Set.mem_ofPred_eq, isMixedStrategy_boolMixed_iff]
+  refine and_congr_right fun _ => exists_congr fun q =>
+    and_congr_right fun _ => and_congr_right fun _ => ?_
+  exact ⟨fun ⟨_, hbr⟩ => hbr, fun hbr => ⟨fun z hz => (hbr z hz).1, hbr⟩⟩
+
+/-- Step underlying [Kearns2007], §7.3.2 and Theorem 7.6 (p. 168) (noncomputable table semantics,
+not the executable theorem; #7789): on any edge `hadj : M.graph.Adj v w` of the tree, `(pw, pv)`
+belongs to `exactTreeNashTable M hT w v` and `(pv, pw)` belongs to `exactTreeNashTable M hT v w`
+if and only if `(boolMixed pw, boolMixed pv)` extends to a global mixed Nash equilibrium of
+`M.toCostGame`. -/
+theorem mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) {v w : ι} (hadj : M.graph.Adj v w) (pw pv : ℝ) :
+    (∃ R₁ ∈ exactTreeNashTable M hT w v, R₁.mem pw pv) ∧
+      (∃ R₂ ∈ exactTreeNashTable M hT v w, R₂.mem pv pw) ↔
+      ∃ p : ι → Bool → ℝ, M.toCostGame.IsMixedNash p ∧
+        p w = boolMixed pw ∧ p v = boolMixed pv := by
+  rw [mem_exactTreeNashTable_iff_exists_subtreeEquilibrium M hT w hadj.ne,
+    mem_exactTreeNashTable_iff_exists_subtreeEquilibrium M hT v hadj.ne',
+    hT.parent_eq_of_adj hadj, hT.parent_eq_of_adj hadj.symm]
+  constructor
+  · rintro ⟨⟨_, qv, hqv_w, hqv_v, hqv_br⟩, ⟨_, qw, hqw_v, hqw_w, hqw_br⟩⟩
+    obtain ⟨p, hpw, hpv, _, hp_approx⟩ :=
+      exists_isApproxNash_of_subtreeEquilibria (allowed := fun _ => Set.univ) hadj
+        hqv_w hqv_v (fun _ _ => Set.mem_univ _) hqv_br
+        hqw_v hqw_w (fun _ _ => Set.mem_univ _) hqw_br
+    exact ⟨p, M.isApproxNash_zero_iff.mp hp_approx, hpw, hpv⟩
+  · rintro ⟨p, hp, hpw, hpv⟩
+    have hloc := M.isMixedNash_toCostGame_iff_local.mp hp
+    have hpw01 : 0 ≤ pw ∧ pw ≤ 1 := isMixedStrategy_boolMixed_iff.mp (hpw ▸ hp.1 w)
+    have hpv01 : 0 ≤ pv ∧ pv ≤ 1 := isMixedStrategy_boolMixed_iff.mp (hpv ▸ hp.1 v)
+    exact ⟨⟨hpw01, p, hpw, hpv, fun z _ => hloc z⟩, ⟨hpv01, p, hpv, hpw, fun z _ => hloc z⟩⟩
+
 /-- Number of vertices in the upstream subtree `UP_G(v) = hT.treeSide v (hT.parent r v)` for
 `v ≠ r`. -/
 @[expose] noncomputable def subtreeCard {G : SimpleGraph ι} (hT : G.IsTree) (r v : ι) : ℕ :=
@@ -1276,6 +1329,21 @@ theorem mem_exactTreeNashRootTable_iff_rootPassTable (M : GraphicalGame ι (fun 
         hu_eq ▸ hbr⟩
     exact ⟨I, ⟨τ, hτ, hI⟩, hIpr⟩
 
+/-- Step underlying [Kearns2007], §7.3.2 and Theorem 7.6 (p. 168) (noncomputable table semantics,
+not the executable theorem; #7789): `pr` belongs to the finite interval union
+`exactTreeNashRootTable M hT r` if and only if `boolMixed pr` extends to a global mixed Nash
+equilibrium of `M.toCostGame`. -/
+theorem mem_exactTreeNashRootTable_iff_exists_isMixedNash (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) (r : ι) (pr : ℝ) :
+    (∃ I ∈ exactTreeNashRootTable M hT r, I.mem pr) ↔
+      ∃ p : ι → Bool → ℝ, M.toCostGame.IsMixedNash p ∧ p r = boolMixed pr := by
+  rw [mem_exactTreeNashRootTable_iff_rootPassTable, rootPassTable_iff_exists_isApproxNash]
+  constructor
+  · rintro ⟨p, hpr, _, hp_approx⟩
+    exact ⟨p, M.isApproxNash_zero_iff.mp hp_approx, hpr⟩
+  · rintro ⟨p, hp, hpr⟩
+    exact ⟨p, hpr, hp.1, M.isApproxNash_zero_iff.mpr hp⟩
+
 /-- Exponential upper bound on the number of closed intervals in `exactTreeNashRootTable`:
 at most `3 * 8 ^ (Fintype.card ι - 1) ≤ 8 ^ Fintype.card ι`. -/
 theorem exactTreeNashRootTable_length_le (M : GraphicalGame ι (fun _ => Bool))
@@ -1324,11 +1392,8 @@ theorem exactTreeNashRootTable_ne_nil (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) :
     exactTreeNashRootTable M hT r ≠ [] := by
   obtain ⟨p, hp⟩ := M.toCostGame.exists_isMixedNash
-  have hroot : M.rootPassTable hT r (fun _ => {x | IsMixedStrategy x}) 0 (p r) :=
-    rootPassTable_iff_exists_isApproxNash.mpr
-      ⟨p, rfl, hp.1, M.isApproxNash_zero_iff.mpr hp⟩
-  rw [eq_boolMixed_of_isMixedStrategy (hp.1 r)] at hroot
-  obtain ⟨I, hI, _⟩ := (mem_exactTreeNashRootTable_iff_rootPassTable M hT r (p r false)).mpr hroot
+  obtain ⟨I, hI, _⟩ := (mem_exactTreeNashRootTable_iff_exists_isMixedNash M hT r (p r false)).mpr
+    ⟨p, hp, eq_boolMixed_of_isMixedStrategy (hp.1 r)⟩
   exact List.ne_nil_of_mem hI
 
 /-! ### Constructive upstream witness extraction and rationality -/
@@ -1621,36 +1686,6 @@ theorem exactTreeNash_isMixedNash (M : GraphicalGame ι (fun _ => Bool))
         rw [hnbr, exactTreeNash, exactTreeNashProb, hnode]
         exact exactChildChoice_spec M hT r hir hpar
   exact M.isMixedNash_toCostGame_iff_local.mpr fun i => (hinv i).2
-
-/-- Representation step underlying [Kearns2007], Theorem 7.6 (p. 168). A profile `p` is a mixed
-Nash equilibrium of `M.toCostGame` if and only if it consists of valid mixed strategies,
-`p r false` lies in `exactTreeNashRootTable`, the pair of probabilities assigned to `false` on
-each edge `(hT.parent r v, v)` lies in `exactTreeNashTable`, and every vertex plays a local best
-response to its neighbors. -/
-theorem isMixedNash_iff_exactTreeNash (M : GraphicalGame ι (fun _ => Bool))
-    (hT : M.graph.IsTree) (r : ι) (p : ι → Bool → ℝ) :
-    M.toCostGame.IsMixedNash p ↔
-      (∀ i, IsMixedStrategy (p i)) ∧
-        (∃ I ∈ exactTreeNashRootTable M hT r, I.mem (p r false)) ∧
-        (∀ v, v ≠ r →
-          ∃ R ∈ exactTreeNashTable M hT r v, R.mem (p (hT.parent r v) false) (p v false)) ∧
-        (∀ i, M.IsBestResponse i (p i) (fun j => p j.val)) := by
-  constructor
-  · intro hp
-    have hloc := M.isMixedNash_toCostGame_iff_local.mp hp
-    have hout : IsTreePassOutput M hT r (fun _ => {x | IsMixedStrategy x}) 0 p :=
-      isTreePassOutput_iff_isApproxNash.mpr ⟨hp.1, M.isApproxNash_zero_iff.mpr hp⟩
-    refine ⟨hp.1, ?_, ?_, hloc⟩
-    · rw [mem_exactTreeNashRootTable_iff_rootPassTable, ← eq_boolMixed_of_isMixedStrategy (hp.1 r)]
-      exact ⟨fun c => p c.val, hout.1⟩
-    · intro v hv
-      rw [mem_exactTreeNashTable_iff_treePassTable M hT r hv,
-        ← eq_boolMixed_of_isMixedStrategy (hp.1 (hT.parent r v)),
-        ← eq_boolMixed_of_isMixedStrategy (hp.1 v),
-        treePassTable_iff_exists_witness hv]
-      exact ⟨fun c => p c.val, hout.2 v hv⟩
-  · rintro ⟨_, _, _, hloc⟩
-    exact M.isMixedNash_toCostGame_iff_local.mpr hloc
 
 /-! ### Exact rationality over rational payoff matrices -/
 

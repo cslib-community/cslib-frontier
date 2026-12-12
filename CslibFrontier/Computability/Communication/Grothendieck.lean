@@ -502,38 +502,44 @@ theorem HasFactorNorm.hadamard {X Y : Type*} {B₁ B₂ : ℝ} {F₁ F₂ : Matr
 
 /-! ### Section 2: `gamma2Norm` and `marginComplexity` -/
 
-/-- The `γ₂` factorization norm of a real matrix `F`: infimum of all valid `HasFactorNorm`
-bounds `B`. -/
-@[expose] noncomputable def gamma2Norm {X Y : Type*} (F : Matrix X Y ℝ) : ℝ :=
+/-- The `γ₂` factorization norm of a finite real matrix `F`: infimum of all valid `HasFactorNorm`
+bounds `B`. Finiteness of `X` and `Y` ensures that the feasible set is always nonempty
+(`exists_hasFactorNorm`), avoiding Lean's `Real.sInf ∅ = 0` junk value on infinite matrices. -/
+-- Finiteness restricts the public domain; `sInf` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def gamma2Norm {X Y : Type*} [Finite X] [Finite Y] (F : Matrix X Y ℝ) : ℝ :=
   sInf {B : ℝ | HasFactorNorm B F}
 
-theorem gamma2Norm_nonneg {X Y : Type*} (F : Matrix X Y ℝ) : 0 ≤ gamma2Norm F :=
+theorem gamma2Norm_nonneg {X Y : Type*} [Finite X] [Finite Y] (F : Matrix X Y ℝ) :
+    0 ≤ gamma2Norm F :=
   Real.sInf_nonneg fun _ h => h.nonneg
 
-theorem gamma2Norm_le {X Y : Type*} {B : ℝ} {F : Matrix X Y ℝ}
+theorem gamma2Norm_le {X Y : Type*} [Finite X] [Finite Y] {B : ℝ} {F : Matrix X Y ℝ}
     (h : HasFactorNorm B F) : gamma2Norm F ≤ B :=
   csInf_le ⟨0, fun _ h' => h'.nonneg⟩ h
 
-theorem le_gamma2Norm {X Y : Type*} {C : ℝ} {F : Matrix X Y ℝ}
-    (hne : ∃ B : ℝ, HasFactorNorm B F) (hC : ∀ B : ℝ, HasFactorNorm B F → C ≤ B) :
+theorem le_gamma2Norm {X Y : Type*} [Finite X] [Finite Y] {C : ℝ} {F : Matrix X Y ℝ}
+    (hC : ∀ B : ℝ, HasFactorNorm B F → C ≤ B) :
     C ≤ gamma2Norm F :=
-  le_csInf hne hC
+  le_csInf (exists_hasFactorNorm F) hC
 
-theorem gamma2Norm_zero {X Y : Type*} : gamma2Norm (0 : Matrix X Y ℝ) = 0 :=
+theorem gamma2Norm_zero {X Y : Type*} [Finite X] [Finite Y] :
+    gamma2Norm (0 : Matrix X Y ℝ) = 0 :=
   le_antisymm (gamma2Norm_le HasFactorNorm.zero) (gamma2Norm_nonneg _)
 
-theorem abs_apply_le_gamma2Norm {X Y : Type*} {F : Matrix X Y ℝ}
-    (hne : ∃ B : ℝ, HasFactorNorm B F) (x : X) (y : Y) : |F x y| ≤ gamma2Norm F :=
-  le_gamma2Norm hne fun _ h => h.abs_apply_le x y
+theorem abs_apply_le_gamma2Norm {X Y : Type*} [Finite X] [Finite Y] {F : Matrix X Y ℝ}
+    (x : X) (y : Y) : |F x y| ≤ gamma2Norm F :=
+  le_gamma2Norm fun _ h => h.abs_apply_le x y
 
-theorem gamma2Norm_neg {X Y : Type*} (F : Matrix X Y ℝ) : gamma2Norm (-F) = gamma2Norm F := by
+theorem gamma2Norm_neg {X Y : Type*} [Finite X] [Finite Y] (F : Matrix X Y ℝ) :
+    gamma2Norm (-F) = gamma2Norm F := by
   have hset : {B : ℝ | HasFactorNorm B (-F)} = {B : ℝ | HasFactorNorm B F} := by
     ext B
     simp only [Set.mem_ofPred_eq]
     exact ⟨fun h => by simpa only [neg_neg] using h.neg, HasFactorNorm.neg⟩
   simp only [gamma2Norm, hset]
 
-theorem gamma2Norm_transpose {X Y : Type*} (F : Matrix X Y ℝ) :
+theorem gamma2Norm_transpose {X Y : Type*} [Finite X] [Finite Y] (F : Matrix X Y ℝ) :
     gamma2Norm Fᵀ = gamma2Norm F := by
   have hset : {B : ℝ | HasFactorNorm B Fᵀ} = {B : ℝ | HasFactorNorm B F} := by
     ext B
@@ -542,7 +548,7 @@ theorem gamma2Norm_transpose {X Y : Type*} (F : Matrix X Y ℝ) :
       HasFactorNorm.transpose⟩
   simp only [gamma2Norm, hset]
 
-theorem gamma2Norm_smul {X Y : Type*} (c : ℝ) (F : Matrix X Y ℝ) :
+theorem gamma2Norm_smul {X Y : Type*} [Finite X] [Finite Y] (c : ℝ) (F : Matrix X Y ℝ) :
     gamma2Norm (c • F) = |c| * gamma2Norm F := by
   by_cases hc : c = 0
   · subst hc
@@ -563,12 +569,11 @@ theorem gamma2Norm_smul {X Y : Type*} (c : ℝ) (F : Matrix X Y ℝ) :
     rw [gamma2Norm, hset, Real.sInf_smul_of_nonneg (abs_nonneg c) {B : ℝ | HasFactorNorm B F}]
     rfl
 
-theorem gamma2Norm_add_le {X Y : Type*} {F₁ F₂ : Matrix X Y ℝ}
-    (h₁ : ∃ B : ℝ, HasFactorNorm B F₁) (h₂ : ∃ B : ℝ, HasFactorNorm B F₂) :
+theorem gamma2Norm_add_le {X Y : Type*} [Finite X] [Finite Y] {F₁ F₂ : Matrix X Y ℝ} :
     gamma2Norm (F₁ + F₂) ≤ gamma2Norm F₁ + gamma2Norm F₂ := by
   refine le_of_forall_pos_le_add fun ε hε => ?_
-  have hne1 : ({B : ℝ | HasFactorNorm B F₁}).Nonempty := h₁
-  have hne2 : ({B : ℝ | HasFactorNorm B F₂}).Nonempty := h₂
+  have hne1 : ({B : ℝ | HasFactorNorm B F₁}).Nonempty := exists_hasFactorNorm F₁
+  have hne2 : ({B : ℝ | HasFactorNorm B F₂}).Nonempty := exists_hasFactorNorm F₂
   rcases exists_lt_of_csInf_lt hne1 (by linarith : gamma2Norm F₁ < gamma2Norm F₁ + ε / 2) with
     ⟨B₁, hB₁, hB₁_lt⟩
   rcases exists_lt_of_csInf_lt hne2 (by linarith : gamma2Norm F₂ < gamma2Norm F₂ + ε / 2) with
@@ -577,13 +582,12 @@ theorem gamma2Norm_add_le {X Y : Type*} {F₁ F₂ : Matrix X Y ℝ}
       ≤ B₁ + B₂ := gamma2Norm_le (hB₁.add hB₂)
     _ ≤ gamma2Norm F₁ + gamma2Norm F₂ + ε := by linarith
 
-theorem gamma2Norm_submatrix_le {X Y X' Y' : Type*} {F : Matrix X Y ℝ}
-    (hne : ∃ B : ℝ, HasFactorNorm B F) (g : X' → X) (k : Y' → Y) :
+theorem gamma2Norm_submatrix_le {X Y X' Y' : Type*} [Finite X] [Finite Y] [Finite X'] [Finite Y']
+    {F : Matrix X Y ℝ} (g : X' → X) (k : Y' → Y) :
     gamma2Norm (F.submatrix g k) ≤ gamma2Norm F :=
-  le_gamma2Norm hne fun _ h => gamma2Norm_le (h.submatrix g k)
+  le_gamma2Norm fun _ h => gamma2Norm_le (h.submatrix g k)
 
-theorem gamma2Norm_hadamard_le {X Y : Type*} {F₁ F₂ : Matrix X Y ℝ}
-    (h₁ : ∃ B : ℝ, HasFactorNorm B F₁) (h₂ : ∃ B : ℝ, HasFactorNorm B F₂) :
+theorem gamma2Norm_hadamard_le {X Y : Type*} [Finite X] [Finite Y] {F₁ F₂ : Matrix X Y ℝ} :
     gamma2Norm (Matrix.of fun x y => F₁ x y * F₂ x y) ≤ gamma2Norm F₁ * gamma2Norm F₂ := by
   refine le_of_forall_pos_le_add fun ε hε => ?_
   set M := gamma2Norm F₁ + gamma2Norm F₂ + 1
@@ -592,8 +596,8 @@ theorem gamma2Norm_hadamard_le {X Y : Type*} {F₁ F₂ : Matrix X Y ℝ}
   have hδ_pos : 0 < δ := lt_min zero_lt_one (div_pos hε hM_pos)
   have hδ_le1 : δ ≤ 1 := min_le_left _ _
   have hδM : δ * M ≤ ε := (le_div_iff₀ hM_pos).mp (min_le_right _ _)
-  have hne1 : ({B : ℝ | HasFactorNorm B F₁}).Nonempty := h₁
-  have hne2 : ({B : ℝ | HasFactorNorm B F₂}).Nonempty := h₂
+  have hne1 : ({B : ℝ | HasFactorNorm B F₁}).Nonempty := exists_hasFactorNorm F₁
+  have hne2 : ({B : ℝ | HasFactorNorm B F₂}).Nonempty := exists_hasFactorNorm F₂
   rcases exists_lt_of_csInf_lt hne1 (by linarith : gamma2Norm F₁ < gamma2Norm F₁ + δ) with
     ⟨B₁, hB₁, hB₁_lt⟩
   rcases exists_lt_of_csInf_lt hne2 (by linarith : gamma2Norm F₂ < gamma2Norm F₂ + δ) with
@@ -607,8 +611,8 @@ theorem gamma2Norm_hadamard_le {X Y : Type*} {F₁ F₂ : Matrix X Y ℝ}
     _ ≤ gamma2Norm F₁ * gamma2Norm F₂ + δ * M := by nlinarith
     _ ≤ gamma2Norm F₁ * gamma2Norm F₂ + ε := by linarith
 
-theorem gamma2Norm_finset_sum_le {X Y ι : Type*} (s : Finset ι) (F : ι → Matrix X Y ℝ)
-    (h : ∀ i ∈ s, ∃ B : ℝ, HasFactorNorm B (F i)) :
+theorem gamma2Norm_finset_sum_le {X Y ι : Type*} [Finite X] [Finite Y]
+    (s : Finset ι) (F : ι → Matrix X Y ℝ) :
     gamma2Norm (∑ i ∈ s, F i) ≤ ∑ i ∈ s, gamma2Norm (F i) := by
   classical
   induction s using Finset.induction with
@@ -616,29 +620,25 @@ theorem gamma2Norm_finset_sum_le {X Y ι : Type*} (s : Finset ι) (F : ι → Ma
     simp only [Finset.sum_empty, gamma2Norm_zero, le_rfl]
   | @insert a s ha ih =>
     rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    have hsum_ex : ∃ B : ℝ, HasFactorNorm B (∑ i ∈ s, F i) := by
-      have hchoose : ∀ i ∈ s, ∃ B : ℝ, HasFactorNorm B (F i) :=
-        fun i hi => h i (Finset.mem_insert_of_mem hi)
-      choose B hB using hchoose
-      exact ⟨∑ i ∈ s.attach, B i.val i.property, by
-        rw [← Finset.sum_attach s F]
-        exact HasFactorNorm.finset_sum s.attach (fun i => B i.val i.property) (fun i => F i.val)
-          fun i _ => hB i.val i.property⟩
-    exact (gamma2Norm_add_le (h a (Finset.mem_insert_self a s)) hsum_ex).trans
-      (add_le_add le_rfl (ih fun i hi => h i (Finset.mem_insert_of_mem hi)))
+    exact gamma2Norm_add_le.trans (add_le_add le_rfl ih)
 
-/-- The margin complexity `mc(f)` of a two-party Boolean function `f : X → Y → Bool`:
+/-- The margin complexity `mc(f)` of a finite two-party Boolean function `f : X → Y → Bool`:
 infimum of factorization bounds `B` over all matrices `F` achieving unit margin
-`1 ≤ F x y * signMatrix ℝ f x y` on every input `(x, y)`. -/
-@[expose] noncomputable def marginComplexity {X Y : Type*} (f : X → Y → Bool) : ℝ :=
+`1 ≤ F x y * signMatrix ℝ f x y` on every input `(x, y)`. Finiteness of `X` and `Y` ensures that
+the feasible set is always nonempty (`exists_unitMargin`), avoiding Lean's `Real.sInf ∅ = 0` junk
+value on infinite domains. -/
+-- Finiteness restricts the public domain; `sInf` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def marginComplexity {X Y : Type*} [Finite X] [Finite Y] (f : X → Y → Bool) : ℝ :=
   sInf {B : ℝ | ∃ F : Matrix X Y ℝ,
     HasFactorNorm B F ∧ ∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y}
 
-theorem marginComplexity_nonneg {X Y : Type*} (f : X → Y → Bool) :
+theorem marginComplexity_nonneg {X Y : Type*} [Finite X] [Finite Y] (f : X → Y → Bool) :
     0 ≤ marginComplexity f :=
   Real.sInf_nonneg fun _ ⟨_, h, _⟩ => h.nonneg
 
-theorem marginComplexity_le {X Y : Type*} {B : ℝ} {F : Matrix X Y ℝ} {f : X → Y → Bool}
+theorem marginComplexity_le {X Y : Type*} [Finite X] [Finite Y]
+    {B : ℝ} {F : Matrix X Y ℝ} {f : X → Y → Bool}
     (hF : HasFactorNorm B F)
     (hmargin : ∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y) :
     marginComplexity f ≤ B :=
@@ -646,8 +646,8 @@ theorem marginComplexity_le {X Y : Type*} {B : ℝ} {F : Matrix X Y ℝ} {f : X 
 
 /-- Division-free margin bound: `α * marginComplexity f ≤ B` whenever `HasFactorNorm B F` and
 `F` achieves margin `α` on `f` (valid uniformly for all `α : ℝ`). -/
-theorem mul_marginComplexity_le_of_margin {X Y : Type*} {B α : ℝ} {F : Matrix X Y ℝ}
-    {f : X → Y → Bool} (hF : HasFactorNorm B F)
+theorem mul_marginComplexity_le_of_margin {X Y : Type*} [Finite X] [Finite Y]
+    {B α : ℝ} {F : Matrix X Y ℝ} {f : X → Y → Bool} (hF : HasFactorNorm B F)
     (hmargin : ∀ (x : X) (y : Y), α ≤ F x y * signMatrix ℝ f x y) :
     α * marginComplexity f ≤ B := by
   by_cases hα : 0 < α
@@ -662,17 +662,16 @@ theorem mul_marginComplexity_le_of_margin {X Y : Type*} {B α : ℝ} {F : Matrix
   · exact (mul_nonpos_of_nonpos_of_nonneg (not_lt.mp hα) (marginComplexity_nonneg f)).trans
       hF.nonneg
 
-theorem marginComplexity_le_gamma2Norm {X Y : Type*}
+theorem marginComplexity_le_gamma2Norm {X Y : Type*} [Finite X] [Finite Y]
     {f : X → Y → Bool} {F : Matrix X Y ℝ}
-    (hne : ∃ B : ℝ, HasFactorNorm B F)
     (hmargin : ∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y) :
     marginComplexity f ≤ gamma2Norm F :=
-  le_gamma2Norm hne fun _ hB => marginComplexity_le hB hmargin
+  le_gamma2Norm fun _ hB => marginComplexity_le hB hmargin
 
-theorem marginComplexity_le_gamma2Norm_signMatrix {X Y : Type*} {f : X → Y → Bool}
-    (hne : ∃ B : ℝ, HasFactorNorm B (signMatrix ℝ f)) :
+theorem marginComplexity_le_gamma2Norm_signMatrix {X Y : Type*} [Finite X] [Finite Y]
+    {f : X → Y → Bool} :
     marginComplexity f ≤ gamma2Norm (signMatrix ℝ f) :=
-  marginComplexity_le_gamma2Norm hne fun x y => by
+  marginComplexity_le_gamma2Norm fun x y => by
     rw [signMatrix_apply]
     cases f x y <;> norm_num
 
@@ -700,25 +699,22 @@ theorem marginComplexity_eq_sInf_gamma2Norm {X Y : Type*} [Finite X] [Finite Y]
   apply le_antisymm
   · refine le_csInf hne₂ fun B ⟨F, hF, hm⟩ => ?_
     rw [hF]
-    exact marginComplexity_le_gamma2Norm (exists_hasFactorNorm F) hm
+    exact marginComplexity_le_gamma2Norm hm
   · rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
     refine le_csInf ⟨B₀, F₀, hF₀, hm₀⟩ fun B ⟨F, hF, hm⟩ => ?_
     exact (csInf_le hbdd₂ ⟨F, rfl, hm⟩).trans (gamma2Norm_le hF)
 
-theorem le_marginComplexity {X Y : Type*} {C : ℝ} {f : X → Y → Bool}
-    (hne : ∃ (B : ℝ) (F : Matrix X Y ℝ),
-      HasFactorNorm B F ∧ ∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y)
+theorem le_marginComplexity {X Y : Type*} [Finite X] [Finite Y] {C : ℝ} {f : X → Y → Bool}
     (hC : ∀ (B : ℝ) (F : Matrix X Y ℝ), HasFactorNorm B F →
       (∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y) → C ≤ B) :
     C ≤ marginComplexity f := by
-  rcases hne with ⟨B₀, F₀, hF₀, hm₀⟩
+  rcases exists_unitMargin f with ⟨B₀, F₀, hF₀, hm₀⟩
   exact le_csInf ⟨B₀, F₀, hF₀, hm₀⟩ fun B ⟨F, hF, hm⟩ => hC B F hF hm
 
-theorem one_le_marginComplexity {X Y : Type*} [Nonempty X] [Nonempty Y] {f : X → Y → Bool}
-    (hne : ∃ (B : ℝ) (F : Matrix X Y ℝ),
-      HasFactorNorm B F ∧ ∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y) :
+theorem one_le_marginComplexity {X Y : Type*} [Finite X] [Finite Y] [Nonempty X] [Nonempty Y]
+    {f : X → Y → Bool} :
     1 ≤ marginComplexity f := by
-  refine le_marginComplexity hne fun B F hF hm => ?_
+  refine le_marginComplexity fun B F hF hm => ?_
   rcases ‹Nonempty X› with ⟨x⟩
   rcases ‹Nonempty Y› with ⟨y⟩
   have hs : |signMatrix ℝ f x y| = 1 := by
@@ -731,7 +727,7 @@ theorem one_le_marginComplexity {X Y : Type*} [Nonempty X] [Nonempty Y] {f : X �
       _ = |F x y| := by rw [hs, mul_one]
   exact (hm x y).trans (hle.trans (hF.abs_apply_le x y))
 
-theorem marginComplexity_swap {X Y : Type*} (f : X → Y → Bool) :
+theorem marginComplexity_swap {X Y : Type*} [Finite X] [Finite Y] (f : X → Y → Bool) :
     marginComplexity (fun y x => f x y) = marginComplexity f := by
   have hset :
       {B : ℝ | ∃ F : Matrix Y X ℝ,
@@ -750,7 +746,7 @@ theorem marginComplexity_swap {X Y : Type*} (f : X → Y → Bool) :
         simpa only [signMatrix_apply] using hm x y⟩
   simp only [marginComplexity, hset]
 
-theorem marginComplexity_not {X Y : Type*} (f : X → Y → Bool) :
+theorem marginComplexity_not {X Y : Type*} [Finite X] [Finite Y] (f : X → Y → Bool) :
     marginComplexity (fun x y => !(f x y)) = marginComplexity f := by
   have hsign : ∀ (x : X) (y : Y),
       signMatrix ℝ (fun x y => !(f x y)) x y = -signMatrix ℝ f x y := fun x y => by
@@ -775,12 +771,10 @@ theorem marginComplexity_not {X Y : Type*} (f : X → Y → Bool) :
       exact hm x y
   simp only [marginComplexity, hset]
 
-theorem marginComplexity_comp_le {X Y X' Y' : Type*} {f : X → Y → Bool}
-    (hne : ∃ (B : ℝ) (F : Matrix X Y ℝ),
-      HasFactorNorm B F ∧ ∀ (x : X) (y : Y), 1 ≤ F x y * signMatrix ℝ f x y)
-    (g : X' → X) (k : Y' → Y) :
+theorem marginComplexity_comp_le {X Y X' Y' : Type*} [Finite X] [Finite Y] [Finite X'] [Finite Y']
+    {f : X → Y → Bool} (g : X' → X) (k : Y' → Y) :
     marginComplexity (fun x y => f (g x) (k y)) ≤ marginComplexity f :=
-  le_marginComplexity hne fun _ _ hF hm =>
+  le_marginComplexity fun _ _ hF hm =>
     marginComplexity_le (hF.submatrix g k) fun x y => by
       simpa only [Matrix.submatrix_apply, signMatrix_apply] using hm (g x) (k y)
 
@@ -928,7 +922,8 @@ theorem Protocol.hasFactorNorm_sqrt_two_pow_depth {X Y : Type*} (p : Protocol X 
 
 /-- Every deterministic Boolean protocol `p` satisfies
 `γ₂(signMatrix ℝ p.run) ≤ √(p.leafCount)`. -/
-theorem Protocol.gamma2Norm_signMatrix_le_sqrt_leafCount {X Y : Type*} (p : Protocol X Y Bool) :
+theorem Protocol.gamma2Norm_signMatrix_le_sqrt_leafCount {X Y : Type*} [Finite X] [Finite Y]
+    (p : Protocol X Y Bool) :
     gamma2Norm (signMatrix ℝ p.run) ≤ Real.sqrt (p.leafCount : ℝ) :=
   gamma2Norm_le (Protocol.hasFactorNorm_sqrt_leafCount p)
 
@@ -1413,7 +1408,7 @@ private theorem sqrt_card_le_marginComplexity_mul_of_bilinear
   · have hlam_pos : 0 < lam := lt_of_le_of_ne hlam (Ne.symm hlam0)
     have hdiv :
         Real.sqrt ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) / lam ≤ marginComplexity f :=
-      le_marginComplexity (exists_unitMargin f) fun _ _ hF hm =>
+      le_marginComplexity fun _ _ hF hm =>
         (div_le_iff₀ hlam_pos).mpr (by simpa only [one_mul] using
           hF.mul_sqrt_card_le_of_bilinear hlam hspec hm)
     exact (div_le_iff₀ hlam_pos).mp hdiv
@@ -1545,7 +1540,7 @@ theorem mul_sqrt_card_le_gamma2Norm_of_isHadamard {X : Type*} [Fintype X] [Decid
 theorem sqrt_card_le_marginComplexity_of_isHadamard {X : Type*} [Fintype X] [DecidableEq X]
     {f : X → X → Bool} (hH : (signMatrix ℝ f).IsHadamard) :
     Real.sqrt (Fintype.card X : ℝ) ≤ marginComplexity f := by
-  refine le_marginComplexity (exists_unitMargin f) fun _ _ hF hm => ?_
+  refine le_marginComplexity fun _ _ hF hm => ?_
   simpa only [one_mul] using hF.mul_sqrt_card_le_of_isHadamard hH hm
 
 /-- One-sided factorization-norm lower bound for canonical mod-2 inner product `IP_n`
@@ -1653,7 +1648,7 @@ theorem sqrt_two_pow_cutRank_le_marginComplexity_quadForm {ι : Type*} [Fintype 
       marginComplexity (fun (a : ↥X → Bool) (b : ↥Xᶜ → Bool) =>
         BitString.quadForm Q
           ((Equiv.piEquivPiSubtypeProd (fun x => x ∈ X) fun _ => Bool).symm (a, b))) := by
-  refine le_marginComplexity (exists_unitMargin _) fun _ _ hF hm => ?_
+  refine le_marginComplexity fun _ _ hF hm => ?_
   simpa only [one_mul] using hF.mul_sqrt_two_pow_cutRank_le_of_quadForm Q X hm
 
 open scoped Classical in

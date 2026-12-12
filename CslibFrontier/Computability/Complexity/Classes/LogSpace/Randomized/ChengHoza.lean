@@ -31,6 +31,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Dist
 import Mathlib.Tactic.FieldSimp
@@ -236,28 +237,12 @@ private theorem nat_log2_mono {a b : ℕ} (h : a ≤ b) : Nat.log2 a ≤ Nat.log
 
 private theorem nat_log2_poly_le (C E n : ℕ) :
     Nat.log2 (C * (n + 2) ^ E + C) ≤ (Nat.size C + 2 * E + 2) * (Nat.log2 n + 1) := by
-  have hn : n + 2 ≤ 2 ^ (2 * (Nat.log2 n + 1)) := by
-    have h1 : n + 1 ≤ 2 ^ (Nat.log2 n + 1) := by
-      have := Nat.lt_log2_self (n := n)
-      omega
-    have h2 : 2 ≤ 2 ^ (Nat.log2 n + 1) := by
-      rw [pow_succ']
-      have : 1 ≤ 2 ^ Nat.log2 n := Nat.one_le_two_pow
-      omega
-    rw [Nat.two_mul, pow_add]
-    nlinarith
+  rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
   have hC : C ≤ 2 ^ Nat.size C := (Nat.lt_size_self C).le
-  have hpow : (n + 2) ^ E ≤ 2 ^ (2 * E * (Nat.log2 n + 1)) := by
-    calc (n + 2) ^ E ≤ (2 ^ (2 * (Nat.log2 n + 1))) ^ E := Nat.pow_le_pow_left hn E
-      _ = 2 ^ (2 * E * (Nat.log2 n + 1)) := by rw [← pow_mul]; congr 1; ring
-  have hbound : C * (n + 2) ^ E + C ≤ 2 ^ ((Nat.size C + 2 * E + 2) * (Nat.log2 n + 1)) := by
-    have h1 : C * (n + 2) ^ E + C ≤ 2 * (2 ^ Nat.size C * 2 ^ (2 * E * (Nat.log2 n + 1))) := by
-      have hge1 : 1 ≤ 2 ^ (2 * E * (Nat.log2 n + 1)) := Nat.one_le_two_pow
-      nlinarith [Nat.mul_le_mul hC hpow]
-    refine h1.trans ?_
-    rw [← pow_add, ← pow_succ']
-    exact Nat.pow_le_pow_right two_pos (by nlinarith)
-  exact nat_log2_le_of_le_two_pow hbound
+  have hn : n + 2 ≤ 2 ^ (2 * (Nat.log 2 n + 1)) := by nat_log
+  have : Nat.size C + 2 * (Nat.log 2 n + 1) * E + 1 ≤
+      (Nat.size C + 2 * E + 2) * (Nat.log 2 n + 1) := by nlinarith
+  nat_log
 
 private theorem polyClock_le_mul_pow (d n : ℕ) :
     polyClock d n ≤ 2 ^ (d + 1) * (n + 2) ^ d := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
@@ -19,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -149,7 +151,7 @@ noncomputable def wordScheme (S : SignatureScheme) (H : KeyedHashFamily) :
 `H.keyLen n`-bit hash key `k`, querying the external `S`-signing oracle on
 `otsMsg H n k (H.eval n k msg)` (truncated to `sigBound n`), and returning `(k, ots)`. -/
 noncomputable def manyTimeHandler (H : KeyedHashFamily) (sigBound : ℕ → ℕ) (n : ℕ)
-    (request : Unit × List Bool) (_ : Unit) : WordOracleComp Unit (List Bool × Unit) := do
+    (request : Unit × List Bool) (_ : Unit) : FunctionOracleComp Unit (List Bool × Unit) := do
   let k ← ProbOracleComp.sample (BitString.sampleList (H.keyLen n))
   let ots ← List.take (sigBound n) <$>
     ProbOracleComp.query ((), otsMsg H n k (H.eval n k request.2))
@@ -242,8 +244,8 @@ structure TraceStep where
   deriving DecidableEq, Repr, Inhabited
 
 /-- Standard encoding of a `TraceStep`. -/
-enc_structure encTraceStep : TraceStep where
-  coin : encBool, hashKey : encBits, ots : encBits
+dec_structure encTraceStep traceStepDecoder : TraceStep where
+  coin : Decoder.bool, hashKey : Decoder.bits, ots : Decoder.bits
 
 attribute [fun_prop] encTraceStep_coin_polyTime encTraceStep_hashKey_polyTime
   encTraceStep_ots_polyTime encTraceStep_mk_polyTime
@@ -252,15 +254,6 @@ attribute [fun_prop] encTraceStep_coin_polyTime encTraceStep_hashKey_polyTime
 @[expose]
 def msgSigDecoder : Decoder (encProd encBits encBits) :=
   sigDecoder
-
-/-- Total decoder for `TraceStep`. -/
-@[expose]
-def traceStepDecoder : Decoder encTraceStep :=
-  (Decoder.bool.pair (Decoder.bits.pair Decoder.bits)).map
-    (fun (coin, hashKey, ots) => ⟨coin, hashKey, ots⟩)
-    (fun s => (s.coin, s.hashKey, s.ots))
-    (fun _ => rfl)
-    (fun _ => rfl)
 
 /-- Deterministically advance `cfg` by one `TraceStep`, truncating any query reply
 `encProd encBits encBits (step.hashKey, step.ots)` to `limit` bits. -/
@@ -342,11 +335,7 @@ private theorem computableInPolyTime_replayCfg_raw {k : ℕ} {Control : Type} [F
         | query ch next => cases ch; exact hinv.receive () next _ (List.length_take_le _ _))
     (size := fun p : ℕ × List Bool × List TraceStep =>
       cCfg * (p.2.1.length + (encList encTraceStep p.2.2).length + p.1 + 1))
-    (PolyBounded.of_forall_le (cCfg + 1) 1 fun ⟨lim, w, trace⟩ => by
-      dsimp only
-      rw [length_encProd, length_encProd]
-      simp only [encUnary_apply, List.length_replicate, encBits_apply, pow_one]
-      exact (Nat.mul_le_mul_right _ (Nat.le_succ _)).trans (Nat.mul_le_mul_left _ (by omega)))
+    (by growth_poly)
     (fun ⟨lim, w, trace⟩ consumed cfg hpre hinv => by
       have hlenPre := hpre.length_le.trans (length_le_length_encList encTraceStep trace)
       exact (hcCfg w.length consumed.length lim cfg hinv).trans
@@ -470,13 +459,10 @@ private theorem isPPTOn_iterate_sampleStep {k : ℕ} {Control α : Type} [Finite
   obtain ⟨csg, dsg, hsgLen⟩ := S.sign_ppt.length_le
   let sigGrowth (a : α) : ℕ := csg * (2 * (otsk a).length + otsParam H (n a) + 2) ^ dsg
   let growth (a : α) : ℕ := 4 * H.keyLen (n a) + 2 * sigGrowth a + 10
-  have hpolySig : PolyBounded (fun a => (input a).length) sigGrowth :=
-    (PolyBounded.const csg).mul
-      (((((PolyBounded.const 2).mul hotsk.polyBounded_length).add
-        ((computableInPolyTime_otsParam H).comp hn).polyBounded).add (.const 2)).pow dsg)
+  have _ := (computableInPolyTime_otsParam H).comp hn
+  have _ := H.keyLen_polyTime.comp hn
   refine IsPPTOn.iterateWith_of_bounded_growth hcount hinit hstep (growth := growth)
-    ((((PolyBounded.const 4).mul (H.keyLen_polyTime.comp hn).polyBounded).add
-      ((PolyBounded.const 2).mul hpolySig)).add (.const 10)) ?_
+    (by growth_poly [growth, sigGrowth]) ?_
   intro a tr next hnext
   supp_cases hnext [sampleStep, BitString.eval_sampleList] with ⟨b, k, hk, hrest⟩
   have hkLen : k.length = H.keyLen (n a) := BitString.length_of_mem_support_uniformList hk
@@ -519,28 +505,13 @@ structure TcrSavedState where
   deriving DecidableEq, Repr, Inhabited
 
 /-- Standard encoding of `TcrSavedState`. -/
-enc_structure encTcrSavedState : TcrSavedState where
-  active : encBool,
-  keys : (encProd encBits encBits),
-  coinAtSlot : encBool,
-  remSteps : encUnary,
-  preTrace : (encList encTraceStep)
+dec_structure encTcrSavedState tcrStateDecoder : TcrSavedState where
+  active : Decoder.bool, keys : (Decoder.pair Decoder.bits Decoder.bits),
+  coinAtSlot : Decoder.bool, remSteps : Decoder.unary, preTrace : (Decoder.list traceStepDecoder)
 
 attribute [fun_prop] encTcrSavedState_active_polyTime encTcrSavedState_keys_polyTime
   encTcrSavedState_coinAtSlot_polyTime encTcrSavedState_remSteps_polyTime
   encTcrSavedState_preTrace_polyTime encTcrSavedState_mk_polyTime
-
-/-- Total decoder for `TcrSavedState`. -/
-@[expose]
-def tcrStateDecoder : Decoder encTcrSavedState :=
-  (Decoder.bool.pair
-    ((Decoder.bits.pair Decoder.bits).pair
-      (Decoder.bool.pair (Decoder.unary.pair (Decoder.list traceStepDecoder))))).map
-    (fun (active, keys, coinAtSlot, remSteps, preTrace) =>
-      ⟨active, keys, coinAtSlot, remSteps, preTrace⟩)
-    (fun s => (s.active, s.keys, s.coinAtSlot, s.remSteps, s.preTrace))
-    (fun _ => rfl)
-    (fun _ => rfl)
 
 /-- Many-query two-stage target-collision adversary against `H` ([BonehShoup2023], proof of
 Theorem 13.2, p. 534): `choose n` samples `keys ← S.keyGen (otsParam H n)` and a uniform dyadic

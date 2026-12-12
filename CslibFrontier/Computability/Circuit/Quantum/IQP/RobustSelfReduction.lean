@@ -18,6 +18,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
@@ -880,21 +881,11 @@ theorem anticoncentration_additive_to_mult_approx {Ω : Type*} [Fintype Ω]
     let A : Finset Ω := {ω | α * scale ≤ p ω}
     let B : Finset Ω := {ω | μ * α * scale ≤ |q ω - p ω|}
     let G : Finset Ω := {ω | |q ω - p ω| < μ * p ω}
-    have hsub : A ⊆ G ∪ B := by
-      intro ω hω
-      simp only [A, mem_filter, mem_univ, true_and] at hω
-      by_cases hB : μ * α * scale ≤ |q ω - p ω|
-      · exact Finset.mem_union_right G (by simp only [B, mem_filter, mem_univ, true_and]; exact hB)
-      · push Not at hB
-        refine Finset.mem_union_left B ?_
-        simp only [G, mem_filter, mem_univ, true_and]
-        have hmul : μ * α * scale ≤ μ * p ω := by
-          rw [mul_assoc]
-          exact mul_le_mul_of_nonneg_left hω hμ.le
-        exact lt_of_lt_of_le hB hmul
     have hdens_union : (Finset.dens A : ℝ) ≤ (Finset.dens G : ℝ) + (Finset.dens B : ℝ) := by
-      have hcard : A.card ≤ G.card + B.card :=
-        (Finset.card_le_card hsub).trans (Finset.card_union_le G B)
+      have hcard : A.card ≤ G.card + B.card := Finset.card_filter_le_add Finset.univ fun ω _ hω =>
+        (lt_or_ge |q ω - p ω| (μ * α * scale)).imp
+          (fun hB => lt_of_lt_of_le hB (mul_assoc μ α scale ▸ mul_le_mul_of_nonneg_left hω hμ.le))
+          id
       have hΩ : (0 : ℝ) < Fintype.card Ω := Nat.cast_pos.2 Fintype.card_pos
       rw [Finset.nnratCast_dens, Finset.nnratCast_dens, Finset.nnratCast_dens, ← add_div]
       exact div_le_div_of_nonneg_right (by exact_mod_cast hcard) hΩ.le

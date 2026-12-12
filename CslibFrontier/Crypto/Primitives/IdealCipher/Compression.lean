@@ -28,10 +28,10 @@ import Mathlib.Tactic.Ring
 
 We define the collision-resistance game (`collisionGame`) for a compression function built from an
 ideal block cipher over `Key` and `Block`, played by a `CollisionFinder`, record the inverse-query
-break of `cipherOutput` ([KatzLindell2020], Exercise 7.23(a)), and prove the Ideal-Cipher
-collision-resistance upper bound for the Davies–Meyer construction `daviesMeyer`
-([KatzLindell2020], Section 7.3.1, Figure 7.11, Theorem 7.5). The bound proved is that of
-[BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302.
+break of `cipherOutput` ([KatzLindell2020], Exercise 7.23(a), locator not verified), and prove the
+Ideal-Cipher collision-resistance upper bound for the Davies–Meyer construction `daviesMeyer`
+([KatzLindell2020], Section 7.3.1, Figure 7.11, Theorem 7.5, locator not verified). The bound
+proved is that of [BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302.
 
 Specifically, for every randomized adaptive finder `A` (`CollisionFinder`, a `ProbOracleComp` with
 private coins) making at most `Q` forward and inverse ideal-cipher queries (`A.IsQueryBounded Q`),
@@ -66,13 +66,13 @@ any finite additive group of blocks in place of `{0, 1}ⁿ` under XOR.
   ideal cipher and the forgetful sampler on `daviesMeyerCollisionProgram`.
 * `Cslib.IdealCipher.daviesMeyer_collisionGame_le`,
   `Cslib.IdealCipher.daviesMeyer_collisionGame_mul_le`: Davies–Meyer collision-resistance upper
-  bounds in the Ideal Cipher Model ([KatzLindell2020], Theorem 7.5), with the bound of
-  [BonehShoup2023], Theorem 8.4.
+  bounds in the Ideal Cipher Model ([KatzLindell2020], Theorem 7.5, locator not verified), with the
+  bound of [BonehShoup2023], Theorem 8.4.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Section 7.3.1,
-  Figure 7.11, Theorem 7.5, Exercises 7.23 and 7.24.
+  Figure 7.11, Theorem 7.5, Exercises 7.23 and 7.24 (locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 8.5.2 (p. 300) and Section 8.5.3, Theorem 8.4 (p. 302).
 -/
@@ -151,8 +151,8 @@ def cipherOutputAdversary (k1 k2 : Key) (y : Block) :
   return ((k1, x1), (k2, x2))
 
 omit [Nonempty Block] in
-/-- **Exercise 7.23(a)** ([KatzLindell2020], Section 7.3.1): `cipherOutputAdversary` finds a
-collision for `cipherOutput` with probability `1`. -/
+/-- **Exercise 7.23(a)** ([KatzLindell2020], Section 7.3.1, locator not verified):
+`cipherOutputAdversary` finds a collision for `cipherOutput` with probability `1`. -/
 theorem cipherOutputAdversary_wins {k1 k2 : Key} (hk : k1 ≠ k2) (y : Block) :
     collisionGame (cipherOutput (B := Block)) (cipherOutputAdversary k1 k2 y) = PMF.pure true := by
   unfold collisionGame cipherOutputAdversary
@@ -406,31 +406,6 @@ private theorem toOuterMeasure_bad_forgetfulAnswer_step {Key Block : Type}
       rw [Cslib.RandomPermutation.forgetfulAnswer_inverse_of_none hlook, PMF.map_comp]
       exact hle_sum (fun x => y + x) (fun x => (x, y)) (add_right_injective y) (fun _ => rfl)
 
-private theorem forgetfulAnswer_size_grow {Key Block : Type}
-    [DecidableEq Key] [Fintype Key] [DecidableEq Block] [Fintype Block] [Nonempty Block]
-    (q : Query Key Block) (st : Key → Cslib.RandomPermutation.Cache Block)
-    (x : Block × (Key → Cslib.RandomPermutation.Cache Block))
-    (hmem : x ∈ (forgetfulAnswer q st).support) :
-    ∑ k : Key, (x.2 k).length ≤ (∑ k : Key, (st k).length) + 1 := by
-  rcases x with ⟨a, st'⟩
-  supp_cases hmem [forgetfulAnswer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
-  have hc_len : c.length ≤ (st q.1).length + 1 := by
-    rcases Cslib.RandomPermutation.mem_support_forgetfulAnswer hbc with ⟨-, hc⟩ | ⟨-, hc⟩ <;>
-      dsimp only at hc <;> simp [hc]
-  have hsum1 : ∑ k : Key, (Function.update st q.1 c k).length =
-      c.length + ∑ k ∈ Finset.univ.erase q.1, (st k).length := by
-    rw [← Finset.add_sum_erase Finset.univ
-      (fun k => (Function.update st q.1 c k).length) (Finset.mem_univ q.1)]
-    simp only [Function.update_self]
-    congr 1
-    refine Finset.sum_congr rfl fun k hk => ?_
-    simp [Function.update_of_ne (Finset.mem_erase.mp hk).1]
-  have hsum2 : ∑ k : Key, (st k).length =
-      (st q.1).length + ∑ k ∈ Finset.univ.erase q.1, (st k).length :=
-    (Finset.add_sum_erase Finset.univ (fun k => (st k).length) (Finset.mem_univ q.1)).symm
-  dsimp only
-  omega
-
 private theorem forgetful_daviesMeyer_collision_le {Key Block : Type}
     [DecidableEq Key] [Finite Key] [DecidableEq Block] [Fintype Block] [Nonempty Block]
     [AddGroup Block] {A : OracleComp (Spec Key Block) ((Key × Block) × (Key × Block))} {Q : ℕ}
@@ -446,7 +421,7 @@ private theorem forgetful_daviesMeyer_collision_le {Key Block : Type}
     (fun st : Key → Cslib.RandomPermutation.Cache Block => ∑ k : Key, (st k).length)
     (Fintype.card Block : ℝ≥0∞)⁻¹
     (fun q st hst => toOuterMeasure_bad_forgetfulAnswer_step q st hst)
-    (fun q st _ x hmem _ => forgetfulAnswer_size_grow q st x hmem)
+    (fun q st _ x hmem _ => sum_length_le_of_mem_support_forgetfulAnswer q st x hmem)
     hQ_prog not_hasDMCollision_nil
   have h_len0 : ∑ _k : Key, ([] : Cslib.RandomPermutation.Cache Block).length = 0 := by simp
   rw [h_len0, mul_zero, zero_add] at hbad
@@ -467,9 +442,9 @@ variable {Key Block : Type} [DecidableEq Key] [Fintype Key] [DecidableEq Block]
   [Fintype Block] [Nonempty Block]
 
 /-- **Davies–Meyer Ideal-Cipher Collision Resistance** ([KatzLindell2020], Section 7.3.1,
-Theorem 7.5): every randomized adaptive collision finder `A` (`CollisionFinder`, with private
-coins) making at most `Q` forward and inverse ideal-cipher queries on every path
-(`A.IsQueryBounded Q`) finds a collision in `daviesMeyer` with probability at most
+Theorem 7.5, locator not verified): every randomized adaptive collision finder `A`
+(`CollisionFinder`, with private coins) making at most `Q` forward and inverse ideal-cipher queries
+on every path (`A.IsQueryBounded Q`) finds a collision in `daviesMeyer` with probability at most
 `2 * ((Q + 2).choose 2) * (Fintype.card Block)⁻¹`. This is the bound `(q + 1)(q + 2)/|X|` of
 [BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302, with `q = Q`, written as
 `2 · C(Q + 2, 2)/|X|`; `daviesMeyer_collisionGame_mul_le` writes it as a product.
@@ -497,9 +472,9 @@ theorem daviesMeyer_collisionGame_le [AddGroup Block]
   exact (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hω).trans hle
 
 /-- Equivalent product form `((Q + 2) * (Q + 1) : ℝ) * (Fintype.card Block)⁻¹` of
-`daviesMeyer_collisionGame_le` ([KatzLindell2020], Theorem 7.5), for randomized adaptive finders
-making at most `Q` queries. It is the bound `(q + 1)(q + 2)/|X|` of [BonehShoup2023],
-Section 8.5.3, Theorem 8.4, p. 302, with `q = Q`. -/
+`daviesMeyer_collisionGame_le` ([KatzLindell2020], Theorem 7.5, locator not verified), for
+randomized adaptive finders making at most `Q` queries. It is the bound `(q + 1)(q + 2)/|X|` of
+[BonehShoup2023], Section 8.5.3, Theorem 8.4, p. 302, with `q = Q`. -/
 theorem daviesMeyer_collisionGame_mul_le [AddGroup Block]
     {A : CollisionFinder Key Block} {Q : ℕ} (hQ : A.IsQueryBounded Q) :
     Pr[collisionGame (daviesMeyer (K := Key) (B := Block)) A] ≤

@@ -12,7 +12,6 @@ public import Cslib.Computability.Machines.Turing.SingleTape.Deterministic
 public import CslibFrontier.Foundations.Data.BiTape
 public import Mathlib.Computability.TuringMachine.PostTuringMachine
 import CslibFrontier.Foundations.Computability.StateTransition
-import CslibFrontier.Foundations.Computability.StateTransition.Steps
 
 /-!
 # Equivalence between `SingleTapeTM` and Mathlib's `TM0` and `TM1`

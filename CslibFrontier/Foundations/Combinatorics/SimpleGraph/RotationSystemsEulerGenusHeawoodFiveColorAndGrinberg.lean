@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Lemma
@@ -148,82 +149,68 @@ private lemma perm_iterate_sub_eq_self {α : Type u} (σ : Equiv.Perm α) {x : �
   rw [← Function.iterate_add_apply, Nat.add_sub_of_le hab]
   exact heq.symm
 
+private lemma mem_permOrbitFinset_iff_sameCycle {α : Type u} [Fintype α] [DecidableEq α]
+    (σ : Equiv.Perm α) (x y : α) :
+    y ∈ permOrbitFinset σ x ↔ σ.SameCycle x y := by
+  rw [Equiv.Perm.sameCycle_iff_bounded]
+  simp only [permOrbitFinset, Finset.mem_image, Finset.mem_univ, true_and]
+  exact ⟨fun ⟨k, hk⟩ => ⟨k.val, k.isLt, hk⟩, fun ⟨k, hk, h⟩ => ⟨⟨k, hk⟩, h⟩⟩
+
 private lemma mem_permOrbitFinset_iff {α : Type u} [Fintype α] [DecidableEq α]
     (σ : Equiv.Perm α) (x y : α) :
     y ∈ permOrbitFinset σ x ↔ ∃ k : ℕ, σ^[k] x = y := by
-  constructor
-  · intro h
-    rcases Finset.mem_image.mp h with ⟨k, -, hk⟩
-    exact ⟨k.val, hk⟩
-  · intro hex
-    let m := Nat.find hex
-    have hm : σ^[m] x = y := Nat.find_spec hex
-    have hm_lt : m < Fintype.card α := by
-      by_contra hge
-      have hcard : Fintype.card α < Fintype.card (Fin (Fintype.card α + 1)) := by
-        rw [Fintype.card_fin]; exact Nat.lt_succ_self _
-      obtain ⟨i, j, hij, hfeq⟩ :=
-        Fintype.exists_ne_map_eq_of_card_lt (fun k : Fin (Fintype.card α + 1) => σ^[k.val] x) hcard
-      have hne : i.val ≠ j.val := fun h => hij (Fin.ext h)
-      have hstep : ∃ d : ℕ, 0 < d ∧ d ≤ Fintype.card α ∧ σ^[d] x = x := by
-        rcases Nat.lt_or_gt_of_ne hne with h | h
-        · exact ⟨j.val - i.val, by omega, by omega,
-            perm_iterate_sub_eq_self σ (by omega) hfeq⟩
-        · exact ⟨i.val - j.val, by omega, by omega,
-            perm_iterate_sub_eq_self σ (by omega) hfeq.symm⟩
-      obtain ⟨d, hd_pos, hd_le, hxd⟩ := hstep
-      have hlt_m : m - d < m := by omega
-      have hmd : σ^[m - d] x = y := by
-        calc σ^[m - d] x = σ^[m - d] (σ^[d] x) := by rw [hxd]
-          _ = σ^[m - d + d] x := (Function.iterate_add_apply σ (m - d) d x).symm
-          _ = σ^[m] x := by rw [Nat.sub_add_cancel (by omega)]
-          _ = y := hm
-      exact Nat.find_min hex hlt_m hmd
-    exact Finset.mem_image.mpr ⟨⟨m, hm_lt⟩, Finset.mem_univ _, hm⟩
+  rw [mem_permOrbitFinset_iff_sameCycle]
+  refine ⟨fun h => ?_, fun ⟨k, hk⟩ => ⟨k, by rwa [zpow_natCast, ← Equiv.Perm.iterate_eq_pow]⟩⟩
+  obtain ⟨k, hk⟩ := h.exists_nat_pow_eq
+  exact ⟨k, by rwa [Equiv.Perm.iterate_eq_pow]⟩
 
 private lemma mem_permOrbitFinset_self {α : Type u} [Fintype α] [DecidableEq α]
     (σ : Equiv.Perm α) (x : α) : x ∈ permOrbitFinset σ x :=
-  (mem_permOrbitFinset_iff σ x x).mpr ⟨0, rfl⟩
+  (mem_permOrbitFinset_iff_sameCycle σ x x).mpr .rfl
 
 private lemma permOrbitFinset_symm {α : Type u} [Fintype α] [DecidableEq α]
     {σ : Equiv.Perm α} {x y : α} (h : y ∈ permOrbitFinset σ x) :
-    x ∈ permOrbitFinset σ y := by
-  obtain ⟨k, hk⟩ := (mem_permOrbitFinset_iff σ x y).mp h
-  obtain ⟨p, hp_pos, hxp⟩ := σ.injective.mem_periodicPts x
-  change σ^[p] x = x at hxp
-  have hmul : σ^[p * (k + 1)] x = x := by
-    rw [Function.iterate_mul]
-    have hfix : ∀ n : ℕ, (σ^[p])^[n] x = x := by
-      intro n; induction n with
-      | zero => rfl
-      | succ n ih => rw [Function.iterate_succ_apply', ih, hxp]
-    exact hfix (k + 1)
-  have hle : k ≤ p * (k + 1) := by nlinarith
-  refine (mem_permOrbitFinset_iff σ y x).mpr ⟨p * (k + 1) - k, ?_⟩
-  rw [← hk, ← Function.iterate_add_apply, Nat.sub_add_cancel hle, hmul]
+    x ∈ permOrbitFinset σ y :=
+  (mem_permOrbitFinset_iff_sameCycle σ y x).mpr
+    ((mem_permOrbitFinset_iff_sameCycle σ x y).mp h).symm
 
 private lemma permOrbitFinset_trans {α : Type u} [Fintype α] [DecidableEq α]
     {σ : Equiv.Perm α} {x y z : α}
     (hxy : y ∈ permOrbitFinset σ x) (hyz : z ∈ permOrbitFinset σ y) :
-    z ∈ permOrbitFinset σ x := by
-  obtain ⟨k₁, hk₁⟩ := (mem_permOrbitFinset_iff σ x y).mp hxy
-  obtain ⟨k₂, hk₂⟩ := (mem_permOrbitFinset_iff σ y z).mp hyz
-  exact (mem_permOrbitFinset_iff σ x z).mpr
-    ⟨k₂ + k₁, by rw [Function.iterate_add_apply, hk₁, hk₂]⟩
+    z ∈ permOrbitFinset σ x :=
+  (mem_permOrbitFinset_iff_sameCycle σ x z).mpr
+    (((mem_permOrbitFinset_iff_sameCycle σ x y).mp hxy).trans
+      ((mem_permOrbitFinset_iff_sameCycle σ y z).mp hyz))
+
+private lemma permOrbitFinset_eq_iff {α : Type u} [Fintype α] [DecidableEq α]
+    (σ : Equiv.Perm α) (x y : α) :
+    permOrbitFinset σ x = permOrbitFinset σ y ↔ σ.SameCycle x y := by
+  refine ⟨fun h => (mem_permOrbitFinset_iff_sameCycle σ x y).mp
+    (h ▸ mem_permOrbitFinset_self σ y), fun h => ?_⟩
+  ext z
+  simp only [mem_permOrbitFinset_iff_sameCycle]
+  exact ⟨h.symm.trans, h.trans⟩
 
 private lemma permOrbitFinset_eq_of_mem {α : Type u} [Fintype α] [DecidableEq α]
     {σ : Equiv.Perm α} {x y : α} (h : y ∈ permOrbitFinset σ x) :
-    permOrbitFinset σ y = permOrbitFinset σ x := by
-  ext z
-  exact ⟨fun hz => permOrbitFinset_trans h hz,
-    fun hz => permOrbitFinset_trans (permOrbitFinset_symm h) hz⟩
+    permOrbitFinset σ y = permOrbitFinset σ x :=
+  ((permOrbitFinset_eq_iff σ x y).mpr ((mem_permOrbitFinset_iff_sameCycle σ x y).mp h)).symm
 
-private lemma permOrbitFinset_disjoint_of_notMem {α : Type u} [Fintype α] [DecidableEq α]
-    {σ : Equiv.Perm α} {x y : α} (h : y ∉ permOrbitFinset σ x) :
-    Disjoint (permOrbitFinset σ x) (permOrbitFinset σ y) := by
-  rw [Finset.disjoint_left]
-  intro z hzx hzy
-  exact h (permOrbitFinset_trans hzx (permOrbitFinset_symm hzy))
+private lemma permOrbitCount_eq_card_quotient {α : Type u} [Fintype α] [DecidableEq α]
+    (σ : Equiv.Perm α) :
+    permOrbitCount σ = Nat.card (Quotient (Equiv.Perm.SameCycle.setoid σ)) := by
+  let S := (Finset.univ : Finset α).image (permOrbitFinset σ)
+  let f : Quotient (Equiv.Perm.SameCycle.setoid σ) → S :=
+    Quotient.lift (fun x => ⟨permOrbitFinset σ x, Finset.mem_image_of_mem _ (Finset.mem_univ x)⟩)
+      (fun x y h => Subtype.ext ((permOrbitFinset_eq_iff σ x y).mpr h))
+  have hf : Function.Bijective f :=
+    ⟨Quotient.ind₂ fun x y h =>
+       Quotient.sound ((permOrbitFinset_eq_iff σ x y).mp (congrArg Subtype.val h)),
+     fun ⟨O, hO⟩ => by
+       rcases Finset.mem_image.mp hO with ⟨x, -, rfl⟩
+       exact ⟨Quotient.mk _ x, rfl⟩⟩
+  rw [Nat.card_congr (Equiv.ofBijective f hf), Nat.card_eq_fintype_card, Fintype.card_coe]
+  rfl
 
 private lemma sum_card_permOrbitFinset_eq_card {α : Type u} [Fintype α] [DecidableEq α]
     (σ : Equiv.Perm α) :
@@ -234,11 +221,11 @@ private lemma sum_card_permOrbitFinset_eq_card {α : Type u} [Fintype α] [Decid
     intro O₁ hO₁ O₂ hO₂ hne
     rcases Finset.mem_image.mp hO₁ with ⟨x₁, -, rfl⟩
     rcases Finset.mem_image.mp hO₂ with ⟨x₂, -, rfl⟩
-    refine permOrbitFinset_disjoint_of_notMem fun hmem => hne ?_
-    exact (permOrbitFinset_eq_of_mem hmem).symm
-  have hsum_id : (∑ O ∈ (Finset.univ : Finset α).image (permOrbitFinset σ), O.card) =
-      ∑ O ∈ (Finset.univ : Finset α).image (permOrbitFinset σ), (id O).card := rfl
-  rw [hsum_id, ← Finset.card_biUnion hdisj]
+    exact Finset.disjoint_left.mpr fun z hz₁ hz₂ =>
+      hne ((permOrbitFinset_eq_of_mem hz₁).symm.trans (permOrbitFinset_eq_of_mem hz₂))
+  rw [show (∑ O ∈ (Finset.univ : Finset α).image (permOrbitFinset σ), O.card) =
+      ∑ O ∈ (Finset.univ : Finset α).image (permOrbitFinset σ), (id O).card from rfl,
+    ← Finset.card_biUnion hdisj]
   have hunion :
       ((Finset.univ : Finset α).image (permOrbitFinset σ)).biUnion id = Finset.univ := by
     ext x
@@ -246,138 +233,54 @@ private lemma sum_card_permOrbitFinset_eq_card {α : Type u} [Fintype α] [Decid
     exact ⟨permOrbitFinset σ x, ⟨x, rfl⟩, mem_permOrbitFinset_self σ x⟩
   rw [hunion, Finset.card_univ]
 
-private lemma permOrbitFinset_map_of_comm {α β : Type u} [Fintype α] [DecidableEq α]
-    [Fintype β] [DecidableEq β] (σ : Equiv.Perm α) (τ : Equiv.Perm β) (f : α → β)
-    (hcomm : ∀ a, τ (f a) = f (σ a)) (a : α) :
-    permOrbitFinset τ (f a) = (permOrbitFinset σ a).image f := by
-  have hiter : ∀ k : ℕ, τ^[k] (f a) = f (σ^[k] a) := by
-    intro k; induction k with
-    | zero => rfl
-    | succ k ih => rw [Function.iterate_succ_apply', ih, hcomm, Function.iterate_succ_apply']
-  ext y
-  rw [mem_permOrbitFinset_iff, Finset.mem_image]
-  constructor
-  · rintro ⟨k, hk⟩
-    rw [hiter] at hk
-    exact ⟨σ^[k] a, (mem_permOrbitFinset_iff σ a _).mpr ⟨k, rfl⟩, hk⟩
-  · rintro ⟨a', ha', rfl⟩
-    obtain ⟨k, rfl⟩ := (mem_permOrbitFinset_iff σ a a').mp ha'
-    exact ⟨k, hiter k⟩
-
 private lemma permOrbitFinset_permCongr {α β : Type u} [Fintype α] [DecidableEq α]
     [Fintype β] [DecidableEq β] (e : α ≃ β) (σ : Equiv.Perm α) (x : α) :
-    permOrbitFinset (e.permCongr σ) (e x) = (permOrbitFinset σ x).image e :=
-  permOrbitFinset_map_of_comm σ (e.permCongr σ) e
-    (fun a => by simp [Equiv.permCongr_apply]) x
+    permOrbitFinset (e.permCongr σ) (e x) = (permOrbitFinset σ x).image e := by
+  ext y
+  obtain ⟨a, rfl⟩ := e.surjective y
+  rw [mem_permOrbitFinset_iff_sameCycle, e.injective.mem_finset_image,
+    mem_permOrbitFinset_iff_sameCycle]
+  exact Equiv.Perm.sameCycle_equiv_iff e σ (e.permCongr σ)
+    (fun z => by simp only [Equiv.permCongr_apply, Equiv.symm_apply_apply]) x a
 
 private lemma permOrbitCount_permCongr {α β : Type u} [Fintype α] [DecidableEq α]
     [Fintype β] [DecidableEq β] (e : α ≃ β) (σ : Equiv.Perm α) :
     permOrbitCount (e.permCongr σ) = permOrbitCount σ := by
-  unfold permOrbitCount
-  have himg : (Finset.univ : Finset β).image (permOrbitFinset (e.permCongr σ)) =
-      ((Finset.univ : Finset α).image (permOrbitFinset σ)).image (Finset.image e) := by
-    ext O
-    simp only [Finset.mem_image, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨y, rfl⟩
-      refine ⟨permOrbitFinset σ (e.symm y), ⟨e.symm y, rfl⟩, ?_⟩
-      rw [← permOrbitFinset_permCongr e σ (e.symm y), e.apply_symm_apply]
-    · rintro ⟨O₀, ⟨x, rfl⟩, rfl⟩
-      exact ⟨e x, permOrbitFinset_permCongr e σ x⟩
-  rw [himg, Finset.card_image_of_injective _ (Finset.image_injective e.injective)]
+  simp only [permOrbitCount_eq_card_quotient]
+  exact Equiv.Perm.CycleSurgery.card_orbits_permCongr e σ
 
 private lemma permOrbitFinset_mul_swap_eq_union {α : Type u} [Fintype α] [DecidableEq α]
     (τ : Equiv.Perm α) {a b : α} (hnot : b ∉ permOrbitFinset τ a) :
     permOrbitFinset (τ * Equiv.swap a b) a = permOrbitFinset τ a ∪ permOrbitFinset τ b := by
   let τ' := τ * Equiv.swap a b
-  have hab : a ≠ b := fun h => hnot (h ▸ mem_permOrbitFinset_self τ a)
-  have hnot_rev : a ∉ permOrbitFinset τ b := fun h => hnot (permOrbitFinset_symm h)
-  have hclosed : ∀ x ∈ permOrbitFinset τ a ∪ permOrbitFinset τ b,
-      τ' x ∈ permOrbitFinset τ a ∪ permOrbitFinset τ b := by
-    intro x hx
-    by_cases hxa : x = a
-    · subst hxa
-      have h1 : τ' x = τ b := by simp [τ']
-      rw [h1]
-      exact Finset.mem_union_right _ ((mem_permOrbitFinset_iff τ b (τ b)).mpr ⟨1, rfl⟩)
-    · by_cases hxb : x = b
-      · subst hxb
-        have h1 : τ' x = τ a := by simp [τ']
-        rw [h1]
-        exact Finset.mem_union_left _ ((mem_permOrbitFinset_iff τ a (τ a)).mpr ⟨1, rfl⟩)
-      · have h1 : τ' x = τ x := by simp [τ', Equiv.swap_apply_of_ne_of_ne hxa hxb]
-        rw [h1]
-        rcases Finset.mem_union.mp hx with hxa' | hxb'
-        · exact Finset.mem_union_left _
-            (permOrbitFinset_trans hxa' ((mem_permOrbitFinset_iff τ x (τ x)).mpr ⟨1, rfl⟩))
-        · exact Finset.mem_union_right _
-            (permOrbitFinset_trans hxb' ((mem_permOrbitFinset_iff τ x (τ x)).mpr ⟨1, rfl⟩))
-  have hsub_side : ∀ {u v : α}, v ∉ permOrbitFinset τ u →
-      permOrbitFinset τ v ⊆ permOrbitFinset (τ * Equiv.swap u v) u := by
-    intro u v hvu
-    let ψ := τ * Equiv.swap u v
-    have huv : u ≠ v := fun h => hvu (h ▸ mem_permOrbitFinset_self τ u)
-    have hvu' : u ∉ permOrbitFinset τ v := fun h => hvu (permOrbitFinset_symm h)
-    have hex_p : ∃ p : ℕ, 0 < p ∧ τ^[p] v = v := τ.injective.mem_periodicPts v
-    let p := Nat.find hex_p
-    have hp_spec : 0 < p ∧ τ^[p] v = v := Nat.find_spec hex_p
-    have hiter : ∀ j : ℕ, 1 ≤ j → j ≤ p → ψ^[j] u = τ^[j] v := by
-      intro j hj1 hjp
-      induction j with
-      | zero => omega
-      | succ k ih =>
-        rcases Nat.eq_zero_or_pos k with rfl | hk_pos
-        · simp [ψ]
-        · have hk_eq := ih hk_pos (by omega)
-          have hne_u : τ^[k] v ≠ u := fun heq =>
-            hvu' ((mem_permOrbitFinset_iff τ v u).mpr ⟨k, heq⟩)
-          have hne_v : τ^[k] v ≠ v := fun heq =>
-            Nat.find_min hex_p (by omega : k < p) ⟨hk_pos, heq⟩
-          rw [Function.iterate_succ_apply', hk_eq, Function.iterate_succ_apply']
-          simp [ψ, Equiv.swap_apply_of_ne_of_ne hne_u hne_v]
-    intro z hz
-    obtain ⟨k, rfl⟩ := (mem_permOrbitFinset_iff τ v z).mp hz
-    have hmod_eq : ∀ n : ℕ, τ^[n] v = τ^[n % p] v := by
-      intro n
-      have hdiv := (Nat.div_add_mod n p).symm
-      have hfix : ∀ q : ℕ, τ^[p * q] v = v := by
-        intro q; induction q with
-        | zero => rfl
-        | succ q ihq =>
-          rw [Nat.mul_succ, add_comm, Function.iterate_add_apply, ihq, hp_spec.right]
-      calc τ^[n] v = τ^[n % p + p * (n / p)] v := by rw [add_comm, ← hdiv]
-        _ = τ^[n % p] (τ^[p * (n / p)] v) := Function.iterate_add_apply τ (n % p) (p * (n / p)) v
-        _ = τ^[n % p] v := by rw [hfix]
-    rw [hmod_eq k]
-    by_cases hr0 : k % p = 0
-    · rw [hr0, Function.iterate_zero_apply]
-      exact (mem_permOrbitFinset_iff ψ u v).mpr
-        ⟨p, (hiter p hp_spec.left le_rfl).trans hp_spec.right⟩
-    · have hpos : 1 ≤ k % p := by omega
-      have hlt : k % p < p := Nat.mod_lt k hp_spec.left
-      exact (mem_permOrbitFinset_iff ψ u _).mpr ⟨k % p, hiter (k % p) hpos (le_of_lt hlt)⟩
-  apply Finset.Subset.antisymm
-  · intro z hz
-    obtain ⟨k, rfl⟩ := (mem_permOrbitFinset_iff τ' a z).mp hz
-    clear hz
-    induction k with
-    | zero => exact Finset.mem_union_left _ (mem_permOrbitFinset_self τ a)
-    | succ k ih => rw [Function.iterate_succ_apply']; exact hclosed _ ih
-  · intro z hz
-    rcases Finset.mem_union.mp hz with hza | hzb
-    · have hb_in : b ∈ permOrbitFinset τ' a := hsub_side hnot (mem_permOrbitFinset_self τ b)
-      rw [← permOrbitFinset_eq_of_mem hb_in]
-      have hsw : τ * Equiv.swap b a = τ' := by simp [τ', Equiv.swap_comm]
-      rw [← hsw]
-      exact hsub_side hnot_rev hza
-    · exact hsub_side hnot hzb
+  have hns : ¬ τ.SameCycle a b := mt (mem_permOrbitFinset_iff_sameCycle τ a b).mpr hnot
+  have hab : a ≠ b := fun h => hns (h ▸ .rfl)
+  have hmul : τ' * Equiv.swap a b = τ := by simp [τ']
+  have hsame : τ'.SameCycle a b := by
+    by_contra hns'
+    have h1 : Nat.card (Quotient (Equiv.Perm.SameCycle.setoid τ')) + 1 =
+        Nat.card (Quotient (Equiv.Perm.SameCycle.setoid τ)) :=
+      (Equiv.Perm.CycleSurgery.card_orbits_mul_swap τ a b hab).2 hns
+    have h2 := (Equiv.Perm.CycleSurgery.card_orbits_mul_swap τ' a b hab).2 hns'
+    rw [hmul] at h2
+    omega
+  have hsep := Equiv.Perm.CycleSurgery.sameCycle_mul_swap_iff_of_separating hsame
+    (τ.SameCycle a) .rfl hns (hmul ▸ fun _ => Equiv.Perm.sameCycle_apply_right)
+  simp only [hmul] at hsep
+  ext y
+  simp only [Finset.mem_union, mem_permOrbitFinset_iff_sameCycle]
+  refine ⟨fun h => ?_, fun h => h.elim (fun ha => ((hsep a y).mp ha).1)
+    (fun hb => hsame.trans ((hsep b y).mp hb).1)⟩
+  by_cases ha : τ.SameCycle a y
+  · exact Or.inl ha
+  · exact Or.inr ((hsep b y).mpr ⟨hsame.symm.trans h, iff_of_false hns ha⟩)
 
 private lemma permOrbitFinset_mul_swap_of_notMem_both {α : Type u} [Fintype α] [DecidableEq α]
     (τ : Equiv.Perm α) {a b z : α}
     (ha : z ∉ permOrbitFinset τ a) (hb : z ∉ permOrbitFinset τ b) :
     permOrbitFinset (τ * Equiv.swap a b) z = permOrbitFinset τ z := by
-  have hiter : ∀ k : ℕ, (τ * Equiv.swap a b)^[k] z = τ^[k] z := by
-    intro k; induction k with
+  have hiter : ∀ k : ℕ, (τ * Equiv.swap a b)^[k] z = τ^[k] z := fun k => by
+    induction k with
     | zero => rfl
     | succ k ih =>
       rw [Function.iterate_succ_apply', ih, Function.iterate_succ_apply']
@@ -388,125 +291,6 @@ private lemma permOrbitFinset_mul_swap_of_notMem_both {α : Type u} [Fintype α]
       simp [Equiv.swap_apply_of_ne_of_ne hna hnb]
   ext w
   simp only [mem_permOrbitFinset_iff, hiter]
-
-private lemma permOrbitCount_mul_swap_of_notMem {α : Type u} [Fintype α] [DecidableEq α]
-    (τ : Equiv.Perm α) {a b : α} (hnot : b ∉ permOrbitFinset τ a) :
-    permOrbitCount (τ * Equiv.swap a b) + 1 = permOrbitCount τ := by
-  let τ' := τ * Equiv.swap a b
-  let S := (Finset.univ : Finset α).image (permOrbitFinset τ)
-  let S' := (Finset.univ : Finset α).image (permOrbitFinset τ')
-  let Oa := permOrbitFinset τ a
-  let Ob := permOrbitFinset τ b
-  have hOa_mem : Oa ∈ S := Finset.mem_image.mpr ⟨a, Finset.mem_univ _, rfl⟩
-  have hOb_mem : Ob ∈ S := Finset.mem_image.mpr ⟨b, Finset.mem_univ _, rfl⟩
-  have hOa_ne_Ob : Oa ≠ Ob := fun h => by
-    have hb_in : b ∈ Oa := h ▸ mem_permOrbitFinset_self τ b
-    exact hnot hb_in
-  have hOb_mem_erase : Ob ∈ S.erase Oa := Finset.mem_erase.mpr ⟨hOa_ne_Ob.symm, hOb_mem⟩
-  have hmerge : permOrbitFinset τ' a = Oa ∪ Ob := permOrbitFinset_mul_swap_eq_union τ hnot
-  have hnot_mem_rest : Oa ∪ Ob ∉ (S.erase Oa).erase Ob := by
-    intro hmem
-    have h1 := Finset.mem_erase.mp hmem
-    have h2 := Finset.mem_erase.mp h1.right
-    rcases Finset.mem_image.mp h2.right with ⟨z, -, hz⟩
-    have ha_in : a ∈ permOrbitFinset τ z :=
-      hz.symm ▸ Finset.mem_union_left _ (mem_permOrbitFinset_self τ a)
-    exact h2.left (hz.symm ▸ (permOrbitFinset_eq_of_mem ha_in).symm)
-  have hS'_eq : S' = insert (Oa ∪ Ob) ((S.erase Oa).erase Ob) := by
-    ext O
-    simp only [S', Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_insert,
-      Finset.mem_erase, S]
-    constructor
-    · rintro ⟨z, rfl⟩
-      by_cases hza : z ∈ Oa
-      · left
-        have hz' : z ∈ permOrbitFinset τ' a := hmerge ▸ Finset.mem_union_left _ hza
-        rw [permOrbitFinset_eq_of_mem hz', hmerge]
-      · by_cases hzb : z ∈ Ob
-        · left
-          have hz' : z ∈ permOrbitFinset τ' a := hmerge ▸ Finset.mem_union_right _ hzb
-          rw [permOrbitFinset_eq_of_mem hz', hmerge]
-        · right
-          rw [permOrbitFinset_mul_swap_of_notMem_both τ hza hzb]
-          refine ⟨fun heq => hzb (heq ▸ mem_permOrbitFinset_self τ z),
-            fun heq => hza (heq ▸ mem_permOrbitFinset_self τ z), z, rfl⟩
-    · rintro (rfl | ⟨hne_b, hne_a, z, rfl⟩)
-      · exact ⟨a, hmerge⟩
-      · have hza : z ∉ Oa := fun h => hne_a (permOrbitFinset_eq_of_mem h)
-        have hzb : z ∉ Ob := fun h => hne_b (permOrbitFinset_eq_of_mem h)
-        exact ⟨z, permOrbitFinset_mul_swap_of_notMem_both τ hza hzb⟩
-  change S'.card + 1 = S.card
-  rw [hS'_eq, Finset.card_insert_of_notMem hnot_mem_rest,
-    Finset.card_erase_of_mem hOb_mem_erase, Finset.card_erase_of_mem hOa_mem]
-  have hge2 : 2 ≤ S.card := by
-    have hsub : ({Oa, Ob} : Finset (Finset α)) ⊆ S := by
-      intro x hx
-      rcases Finset.mem_insert.mp hx with rfl | hx
-      · exact hOa_mem
-      · rw [Finset.mem_singleton.mp hx]; exact hOb_mem
-    have hcard2 : ({Oa, Ob} : Finset (Finset α)).card = 2 :=
-      Finset.card_pair hOa_ne_Ob
-    exact hcard2 ▸ Finset.card_le_card hsub
-  omega
-
-private lemma permOrbitCount_mul_swap_of_mem {α : Type u} [Fintype α] [DecidableEq α]
-    (τ : Equiv.Perm α) {a b : α} (hab : a ≠ b) (hmem : b ∈ permOrbitFinset τ a) :
-    permOrbitCount (τ * Equiv.swap a b) = permOrbitCount τ + 1 := by
-  let τ' := τ * Equiv.swap a b
-  have hex_k : ∃ k : ℕ, 0 < k ∧ τ^[k] a = b := by
-    obtain ⟨k, hk⟩ := (mem_permOrbitFinset_iff τ a b).mp hmem
-    rcases Nat.eq_zero_or_pos k with rfl | hk_pos
-    · exact absurd hk hab
-    · exact ⟨k, hk_pos, hk⟩
-  let k₁ := Nat.find hex_k
-  have hk₁ : 0 < k₁ ∧ τ^[k₁] a = b := Nat.find_spec hex_k
-  have hne_a : ∀ j : ℕ, 1 ≤ j → j < k₁ → τ^[j] a ≠ a := by
-    intro j hj1 hjk heq
-    have hlt : k₁ - j < k₁ := by omega
-    have hstep : τ^[k₁ - j] a = b := by
-      calc τ^[k₁ - j] a = τ^[k₁ - j] (τ^[j] a) := by rw [heq]
-        _ = τ^[k₁ - j + j] a := (Function.iterate_add_apply τ (k₁ - j) j a).symm
-        _ = τ^[k₁] a := by rw [Nat.sub_add_cancel (le_of_lt hjk)]
-        _ = b := hk₁.right
-    exact Nat.find_min hex_k hlt ⟨by omega, hstep⟩
-  have hiter : ∀ j : ℕ, 1 ≤ j → j ≤ k₁ → τ'^[j] b = τ^[j] a := by
-    intro j hj1 hjk
-    induction j with
-    | zero => omega
-    | succ m ih =>
-      rcases Nat.eq_zero_or_pos m with rfl | hm_pos
-      · simp [τ']
-      · have hm_eq := ih hm_pos (by omega)
-        have hma : τ^[m] a ≠ a := hne_a m hm_pos (by omega)
-        have hmb : τ^[m] a ≠ b := fun heq => Nat.find_min hex_k (by omega) ⟨hm_pos, heq⟩
-        rw [Function.iterate_succ_apply', hm_eq, Function.iterate_succ_apply']
-        simp [τ', Equiv.swap_apply_of_ne_of_ne hma hmb]
-  have hper : τ'^[k₁] b = b := (hiter k₁ hk₁.left le_rfl).trans hk₁.right
-  have ha_not : a ∉ permOrbitFinset τ' b := by
-    intro h
-    obtain ⟨m, hm⟩ := (mem_permOrbitFinset_iff τ' b a).mp h
-    have hmod : τ'^[m] b = τ'^[m % k₁] b := by
-      have hdiv := (Nat.div_add_mod m k₁).symm
-      conv_lhs => rw [hdiv, add_comm, Function.iterate_add_apply]
-      have hfix : ∀ q : ℕ, τ'^[k₁ * q] b = b := by
-        intro q; induction q with
-        | zero => rfl
-        | succ q ihq =>
-          rw [Nat.mul_succ, add_comm, Function.iterate_add_apply, ihq, hper]
-      rw [hfix]
-    rw [hmod] at hm
-    by_cases hr0 : m % k₁ = 0
-    · rw [hr0, Function.iterate_zero_apply] at hm
-      exact hab hm.symm
-    · have hr1 : 1 ≤ m % k₁ := by omega
-      have hrlt : m % k₁ < k₁ := Nat.mod_lt m hk₁.left
-      rw [hiter (m % k₁) hr1 (le_of_lt hrlt)] at hm
-      exact hne_a (m % k₁) hr1 hrlt hm
-  have hback := permOrbitCount_mul_swap_of_notMem τ' (a := b) (b := a) ha_not
-  have hprod : τ' * Equiv.swap b a = τ := by
-    ext x; simp [τ', Equiv.swap_comm]
-  rw [hprod] at hback
-  exact hback.symm
 
 /-- Splicing a single element `x` out of a permutation `ψ`: fixes `x`, maps `ψ⁻¹ x ↦ ψ x`, and
 leaves all other values unchanged. -/
@@ -520,8 +304,7 @@ private lemma splicePerm_self {α : Type u} [DecidableEq α] (ψ : Equiv.Perm α
 private lemma splicePerm_ne_self {α : Type u} [DecidableEq α] (ψ : Equiv.Perm α) {x y : α}
     (hy : y ≠ x) : splicePerm ψ x y ≠ x := by
   intro h
-  have h1 := (splicePerm ψ x).injective (h.trans (splicePerm_self ψ x).symm)
-  exact hy h1
+  exact hy ((splicePerm ψ x).injective (h.trans (splicePerm_self ψ x).symm))
 
 private lemma splicePerm_apply_of_ne {α : Type u} [DecidableEq α] (ψ : Equiv.Perm α) {x y : α}
     (hy : y ≠ x) : splicePerm ψ x y = if ψ y = x then ψ x else ψ y := by
@@ -547,143 +330,62 @@ private def spliceTwoRestrict {α : Type u} [DecidableEq α] (ψ : Equiv.Perm α
     Equiv.Perm {w : {z : α // z ≠ a} // w ≠ ⟨b, hab.symm⟩} :=
   spliceRestrict (spliceRestrict ψ a) ⟨b, hab.symm⟩
 
+private lemma spliceRestrict_eq_removeNone {α : Type u} [DecidableEq α]
+    (ψ : Equiv.Perm α) (x : α) :
+    spliceRestrict ψ x =
+      Equiv.removeNone ((Equiv.optionSubtypeNe x).symm.permCongr ψ) := by
+  let e := Equiv.optionSubtypeNe x
+  apply Equiv.optionCongr_injective
+  rw [map_equiv_removeNone]
+  have hswap : Equiv.swap none (e.symm (ψ x)) = e.symm.permCongr (Equiv.swap x (ψ x)) := by
+    rw [Equiv.permCongr_def, Equiv.symm_trans_swap_trans]
+    simp [e]
+  have hconj : e.symm.permCongr (splicePerm ψ x) =
+      Equiv.swap none ((e.symm.permCongr ψ) none) * e.symm.permCongr ψ := by
+    rw [splicePerm, Equiv.permCongr_mul, ← hswap]
+    simp [e, Equiv.permCongr_apply]
+  rw [← hconj]
+  refine Equiv.ext fun z => ?_
+  rcases z with _ | y
+  · apply e.injective
+    rw [Equiv.permCongr_apply, Equiv.symm_symm, Equiv.apply_symm_apply]
+    simp [e, splicePerm_self]
+  · apply e.injective
+    rw [Equiv.permCongr_apply, Equiv.symm_symm, Equiv.apply_symm_apply]
+    rfl
+
 private lemma permOrbitFinset_spliceRestrict {α : Type u} [Fintype α] [DecidableEq α]
     (ψ : Equiv.Perm α) (x : α) (z : {y : α // y ≠ x}) :
     (permOrbitFinset (spliceRestrict ψ x) z).image Subtype.val =
       (permOrbitFinset ψ z.val).erase x := by
-  have hval : ∀ k : ℕ, ((spliceRestrict ψ x)^[k] z).val = (splicePerm ψ x)^[k] z.val := by
-    intro k; induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ← ih]; rfl
+  rw [spliceRestrict_eq_removeNone]
+  let e := Equiv.optionSubtypeNe x
+  have hconj : ∀ a b : {y : α // y ≠ x},
+      (e.symm.permCongr ψ).SameCycle (some a) (some b) ↔ ψ.SameCycle a.val b.val := fun a b =>
+    (Equiv.Perm.sameCycle_equiv_iff e (e.symm.permCongr ψ) ψ
+      (fun t => by simp only [Equiv.permCongr_apply, Equiv.apply_symm_apply,
+        Equiv.symm_symm]) (some a) (some b)).symm
   ext w
-  rw [Finset.mem_image, Finset.mem_erase]
-  constructor
+  simp only [Finset.mem_image, Finset.mem_erase, mem_permOrbitFinset_iff_sameCycle]
+  refine ⟨?_, ?_⟩
   · rintro ⟨u, hu, rfl⟩
-    refine ⟨u.property, ?_⟩
-    obtain ⟨k, hk⟩ := (mem_permOrbitFinset_iff (spliceRestrict ψ x) z u).mp hu
-    have hk' : (splicePerm ψ x)^[k] z.val = u.val := by
-      rw [← hval k, hk]
-    rw [← hk']
-    clear hk hk' hu u
-    induction k with
-    | zero => exact mem_permOrbitFinset_self ψ z.val
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      have hne : (splicePerm ψ x)^[k] z.val ≠ x := by
-        rw [← hval k]; exact ((spliceRestrict ψ x)^[k] z).property
-      rw [splicePerm_apply_of_ne ψ hne]
-      split_ifs with hhit
-      · exact permOrbitFinset_trans ih
-          (permOrbitFinset_trans ((mem_permOrbitFinset_iff ψ _ x).mpr ⟨1, hhit⟩)
-            ((mem_permOrbitFinset_iff ψ x (ψ x)).mpr ⟨1, rfl⟩))
-      · exact permOrbitFinset_trans ih ((mem_permOrbitFinset_iff ψ _ _).mpr ⟨1, rfl⟩)
+    exact ⟨u.property, (hconj z u).mp ((Equiv.Perm.CycleSurgery.sameCycle_removeNone _ z u).mp hu)⟩
   · rintro ⟨hwx, hmem⟩
-    refine ⟨⟨w, hwx⟩, ?_, rfl⟩
-    obtain ⟨k, hk⟩ := (mem_permOrbitFinset_iff ψ z.val w).mp hmem
-    suffices h : ∀ n : ℕ, ∀ y : {y : α // y ≠ x}, ψ^[n] y.val ≠ x →
-        ∃ m : ℕ, (splicePerm ψ x)^[m] y.val = ψ^[n] y.val by
-      obtain ⟨m, hm⟩ := h k z (hk.symm ▸ hwx)
-      refine (mem_permOrbitFinset_iff (spliceRestrict ψ x) z ⟨w, hwx⟩).mpr ⟨m, ?_⟩
-      exact Subtype.ext ((hval m).trans (hm.trans hk))
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro y hne
-      rcases Nat.eq_zero_or_pos n with rfl | hn_pos
-      · exact ⟨0, rfl⟩
-      · by_cases hy1 : ψ y.val = x
-        · have hn2 : 2 ≤ n := by
-            by_contra hlt
-            have hn1 : n = 1 := by omega
-            subst hn1; exact hne hy1
-          have hψx_ne : ψ x ≠ x := fun h => y.property (ψ.injective (hy1.trans h.symm))
-          have hstep : ψ^[n - 2] (ψ x) = ψ^[n] y.val := by
-            have h1 : ψ^[n - 2] (ψ (ψ y.val)) = ψ^[n] y.val := by
-              rw [← Function.iterate_succ_apply, ← Function.iterate_succ_apply]
-              congr 1; omega
-            rwa [hy1] at h1
-          obtain ⟨m, hm⟩ := ih (n - 2) (by omega) ⟨ψ x, hψx_ne⟩ (hstep.symm ▸ hne)
-          refine ⟨m + 1, ?_⟩
-          rw [Function.iterate_succ_apply, splicePerm_apply_of_ne ψ y.property, ite_eq_left hy1,
-            hm, hstep]
-        · have hstep : ψ^[n - 1] (ψ y.val) = ψ^[n] y.val := by
-            rw [← Function.iterate_succ_apply]; congr 1; omega
-          obtain ⟨m, hm⟩ := ih (n - 1) (by omega) ⟨ψ y.val, hy1⟩ (hstep.symm ▸ hne)
-          refine ⟨m + 1, ?_⟩
-          rw [Function.iterate_succ_apply, splicePerm_apply_of_ne ψ y.property, ite_eq_right hy1,
-            hm, hstep]
+    exact ⟨⟨w, hwx⟩, (Equiv.Perm.CycleSurgery.sameCycle_removeNone _ z ⟨w, hwx⟩).mpr
+      ((hconj z ⟨w, hwx⟩).mpr hmem), rfl⟩
 
 private lemma permOrbitCount_spliceRestrict {α : Type u} [Fintype α] [DecidableEq α]
     (ψ : Equiv.Perm α) (x : α) :
     permOrbitCount (spliceRestrict ψ x) + (if ψ x = x then 1 else 0) = permOrbitCount ψ := by
-  let S := (Finset.univ : Finset α).image (permOrbitFinset ψ)
-  let S' := (Finset.univ : Finset {y : α // y ≠ x}).image (permOrbitFinset (spliceRestrict ψ x))
-  let T := S'.image (Finset.image Subtype.val)
-  have hT_card : T.card = S'.card :=
-    Finset.card_image_of_injective S' (Finset.image_injective Subtype.val_injective)
-  change S'.card + (if ψ x = x then 1 else 0) = S.card
-  rw [← hT_card]
-  by_cases hfix : ψ x = x
-  · rw [ite_eq_left hfix]
-    have hOx : permOrbitFinset ψ x = {x} := by
-      ext z
-      rw [mem_permOrbitFinset_iff, Finset.mem_singleton]
-      have hfixk : ∀ k : ℕ, ψ^[k] x = x := by
-        intro k; induction k with
-        | zero => rfl
-        | succ k ih => rw [Function.iterate_succ_apply', ih, hfix]
-      simp [hfixk, eq_comm]
-    have hT_eq : T = S.erase {x} := by
-      ext O
-      simp only [T, S', S, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase]
-      constructor
-      · rintro ⟨O', ⟨z, rfl⟩, rfl⟩
-        rw [permOrbitFinset_spliceRestrict]
-        have hx_not : x ∉ permOrbitFinset ψ z.val := fun h => by
-          have hz_in : z.val ∈ permOrbitFinset ψ x := permOrbitFinset_symm h
-          rw [hOx, Finset.mem_singleton] at hz_in
-          exact z.property hz_in
-        rw [Finset.erase_eq_of_notMem hx_not]
-        exact ⟨fun heq => hx_not (heq ▸ Finset.mem_singleton_self x), z.val, rfl⟩
-      · rintro ⟨hne, z, rfl⟩
-        have hzx : z ≠ x := fun h => hne (h ▸ hOx)
-        have hx_not : x ∉ permOrbitFinset ψ z := fun h =>
-          hzx (Finset.mem_singleton.mp (hOx ▸ permOrbitFinset_symm h))
-        refine ⟨permOrbitFinset (spliceRestrict ψ x) ⟨z, hzx⟩, ⟨⟨z, hzx⟩, rfl⟩, ?_⟩
-        rw [permOrbitFinset_spliceRestrict, Finset.erase_eq_of_notMem hx_not]
-    have hmem : ({x} : Finset α) ∈ S := Finset.mem_image.mpr ⟨x, Finset.mem_univ _, hOx⟩
-    rw [hT_eq, Finset.card_erase_add_one hmem]
-  · rw [ite_eq_right hfix, add_zero]
-    have hT_eq : T = S.image (fun O => O.erase x) := by
-      ext O
-      simp only [T, S', S, Finset.mem_image, Finset.mem_univ, true_and]
-      constructor
-      · rintro ⟨O', ⟨z, rfl⟩, rfl⟩
-        exact ⟨permOrbitFinset ψ z.val, ⟨z.val, rfl⟩, (permOrbitFinset_spliceRestrict ψ x z).symm⟩
-      · rintro ⟨O₀, ⟨z, rfl⟩, rfl⟩
-        by_cases hzx : z = x
-        · subst hzx
-          have hmem_ψx : ψ z ∈ permOrbitFinset ψ z :=
-            (mem_permOrbitFinset_iff ψ z (ψ z)).mpr ⟨1, rfl⟩
-          refine ⟨permOrbitFinset (spliceRestrict ψ z) ⟨ψ z, hfix⟩, ⟨⟨ψ z, hfix⟩, rfl⟩, ?_⟩
-          rw [permOrbitFinset_spliceRestrict, permOrbitFinset_eq_of_mem hmem_ψx]
-        · refine ⟨permOrbitFinset (spliceRestrict ψ x) ⟨z, hzx⟩, ⟨⟨z, hzx⟩, rfl⟩, ?_⟩
-          exact permOrbitFinset_spliceRestrict ψ x ⟨z, hzx⟩
-    rw [hT_eq]
-    refine Finset.card_image_of_injOn fun O₁ hO₁ O₂ hO₂ heq => ?_
-    rcases Finset.mem_image.mp hO₁ with ⟨z₁, -, rfl⟩
-    rcases Finset.mem_image.mp hO₂ with ⟨z₂, -, rfl⟩
-    have hne_empty : ((permOrbitFinset ψ z₁).erase x).Nonempty := by
-      by_cases hz₁ : z₁ = x
-      · subst hz₁
-        exact ⟨ψ z₁, Finset.mem_erase.mpr
-          ⟨hfix, (mem_permOrbitFinset_iff ψ z₁ (ψ z₁)).mpr ⟨1, rfl⟩⟩⟩
-      · exact ⟨z₁, Finset.mem_erase.mpr ⟨hz₁, mem_permOrbitFinset_self ψ z₁⟩⟩
-    obtain ⟨w, hw⟩ := hne_empty
-    have hw1 : w ∈ permOrbitFinset ψ z₁ := (Finset.mem_erase.mp hw).right
-    have hw2 : w ∈ permOrbitFinset ψ z₂ := (Finset.mem_erase.mp (heq ▸ hw)).right
-    exact (permOrbitFinset_eq_of_mem hw1).symm.trans (permOrbitFinset_eq_of_mem hw2)
+  rw [spliceRestrict_eq_removeNone]
+  simp only [permOrbitCount_eq_card_quotient]
+  let e := Equiv.optionSubtypeNe x
+  have hfix : (e.symm.permCongr ψ) none = none ↔ ψ x = x := by
+    change e.symm (ψ (e none)) = none ↔ ψ x = x
+    rw [e.symm_apply_eq]
+    simp [e]
+  rw [← Equiv.Perm.CycleSurgery.card_orbits_permCongr e.symm ψ,
+    Equiv.Perm.CycleSurgery.card_orbits_removeNone_add, if_congr hfix rfl rfl]
 
 end PermOrbits
 
@@ -1179,16 +881,18 @@ private lemma faceCount_deleteEdgeRot_cases {V : Type u} [Fintype V] [DecidableE
     unfold faceCount
     rw [hcnt_eq, hiso]
     omega
-  constructor
-  · intro hnot
-    have hsw : permOrbitCount φmid + 1 = permOrbitCount (faceNext R) :=
-      permOrbitCount_mul_swap_of_notMem (faceNext R) hnot
+  have hsw := Equiv.Perm.CycleSurgery.card_orbits_mul_swap (faceNext R) duv dvu hne_d
+  simp only [← permOrbitCount_eq_card_quotient, ← mem_permOrbitFinset_iff_sameCycle] at hsw
+  change (dvu ∈ permOrbitFinset (faceNext R) duv →
+      permOrbitCount φmid = permOrbitCount (faceNext R) + 1) ∧
+    (dvu ∉ permOrbitFinset (faceNext R) duv →
+      permOrbitCount φmid + 1 = permOrbitCount (faceNext R)) at hsw
+  refine ⟨fun hnot => ?_, fun hmem => ?_⟩
+  · have := hsw.2 hnot
     rw [hbridge]
     unfold faceCount
     omega
-  · intro hmem
-    have hsw : permOrbitCount φmid = permOrbitCount (faceNext R) + 1 :=
-      permOrbitCount_mul_swap_of_mem (faceNext R) hne_d hmem
+  · have := hsw.1 hmem
     rw [hbridge]
     unfold faceCount
     omega
@@ -1536,42 +1240,8 @@ genus `0`. -/
 private lemma permOrbitCount_sumCongr {α β : Type u} [Fintype α] [DecidableEq α]
     [Fintype β] [DecidableEq β] (σ : Equiv.Perm α) (τ : Equiv.Perm β) :
     permOrbitCount (Equiv.Perm.sumCongr σ τ) = permOrbitCount σ + permOrbitCount τ := by
-  have hinl : ∀ a : α, permOrbitFinset (Equiv.Perm.sumCongr σ τ) (Sum.inl a) =
-      (permOrbitFinset σ a).image Sum.inl :=
-    permOrbitFinset_map_of_comm σ (Equiv.Perm.sumCongr σ τ) Sum.inl (fun _ => rfl)
-  have hinr : ∀ b : β, permOrbitFinset (Equiv.Perm.sumCongr σ τ) (Sum.inr b) =
-      (permOrbitFinset τ b).image Sum.inr :=
-    permOrbitFinset_map_of_comm τ (Equiv.Perm.sumCongr σ τ) Sum.inr (fun _ => rfl)
-  unfold permOrbitCount
-  let L := ((Finset.univ : Finset α).image (permOrbitFinset σ)).image
-    (Finset.image (Sum.inl (β := β)))
-  let R := ((Finset.univ : Finset β).image (permOrbitFinset τ)).image
-    (Finset.image (Sum.inr (α := α)))
-  have hunion : (Finset.univ : Finset (α ⊕ β)).image (permOrbitFinset (Equiv.Perm.sumCongr σ τ)) =
-      L ∪ R := by
-    ext O
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_union, L, R]
-    constructor
-    · rintro ⟨x, rfl⟩
-      rcases x with a | b
-      · left; exact ⟨permOrbitFinset σ a, ⟨a, rfl⟩, (hinl a).symm⟩
-      · right; exact ⟨permOrbitFinset τ b, ⟨b, rfl⟩, (hinr b).symm⟩
-    · rintro (⟨O₀, ⟨a, rfl⟩, rfl⟩ | ⟨O₀, ⟨b, rfl⟩, rfl⟩)
-      · exact ⟨Sum.inl a, hinl a⟩
-      · exact ⟨Sum.inr b, hinr b⟩
-  have hdisj : Disjoint L R := by
-    rw [Finset.disjoint_left]
-    intro O hOL hOR
-    rcases Finset.mem_image.mp hOL with ⟨Oa, hOa, rfl⟩
-    rcases Finset.mem_image.mp hOa with ⟨a, -, rfl⟩
-    rcases Finset.mem_image.mp hOR with ⟨Ob, hOb, heq⟩
-    have hm : Sum.inl a ∈ Ob.image Sum.inr :=
-      heq ▸ Finset.mem_image_of_mem Sum.inl (mem_permOrbitFinset_self σ a)
-    rcases Finset.mem_image.mp hm with ⟨b, -, hcontra⟩
-    exact Sum.inr_ne_inl hcontra
-  rw [hunion, Finset.card_union_of_disjoint hdisj,
-    Finset.card_image_of_injective _ (Finset.image_injective Sum.inl_injective),
-    Finset.card_image_of_injective _ (Finset.image_injective Sum.inr_injective)]
+  simp only [permOrbitCount_eq_card_quotient]
+  rw [Nat.card_congr (Equiv.Perm.sumOrbitEquiv σ τ), Nat.card_sum]
 
 /-- Restriction of a rotation system `R` to an edge-closed subset `S : Finset V`. -/
 private def restrictClosedRot {V : Type u} [Fintype V] [DecidableEq V]

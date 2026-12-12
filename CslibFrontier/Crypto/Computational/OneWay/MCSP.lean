@@ -17,12 +17,12 @@ import CslibFrontier.Crypto.Computational.OneWayToPRF
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -237,7 +237,7 @@ theorem computableInPolyTime_tableQueries (d : ℕ) :
   dsimp only [tableArity]
   have hn : n ≤ (encProd encUnary encBits (n, aux)).length := by enc_len
   set L := (encProd encUnary encBits (n, aux)).length
-  have hpow : 2 ^ Nat.clog 2 n ≤ 2 * (L + 1) := (Nat.two_pow_clog_two_le n).trans (by omega)
+  have hpow : 2 ^ Nat.clog 2 n ≤ 2 * (L + 1) := by nat_log
   have hclog : Nat.clog 2 n ≤ 2 * (L + 1) := Nat.lt_two_pow_self.le.trans hpow
   exact Nat.mul_le_mul ((pow_mul' 2 d _).trans_le (Nat.pow_le_pow_left hpow d)) (by nlinarith)
 
@@ -298,7 +298,7 @@ theorem eventually_tableArity (c : ℕ) :
     Filter.eventually_ge_atTop (10 * (c + 2) * (c * 5 ^ c + 2) + 1)] with n h16 hlin hK
   set t := Nat.clog 2 n
   have hn2 : n ≤ 2 ^ t := Nat.le_pow_clog one_lt_two n
-  have h2n : 2 ^ t ≤ 2 * n := Nat.pow_clog_le_mul one_lt_two (by omega)
+  have h2n : 2 ^ t ≤ 2 * n := by nat_log
   have ht : t ≤ 2 * n := Nat.lt_two_pow_self.le.trans h2n
   refine ⟨by omega, ?_, ?_, ?_⟩ <;> rw [tableArity]
   · nlinarith
@@ -364,10 +364,7 @@ theorem not_pseudorandomFunction_of_MCSP_mem_BPP (h : MCSP ∈ BPP MCSP.encInsta
         1 / 12 := by
       refine (toReal_map_restrictTable_mem_le hn hmn hm16).trans ?_
       have hN : 16 ≤ 2 ^ m := hm16.trans Nat.lt_two_pow_self.le
-      have hnat : 12 * 2 ^ (2 ^ m / 4) ≤ 2 ^ 2 ^ m :=
-        calc 12 * 2 ^ (2 ^ m / 4) ≤ 2 ^ 4 * 2 ^ (2 ^ m / 4) := by gcongr; norm_num
-          _ = 2 ^ (4 + 2 ^ m / 4) := by rw [pow_add]
-          _ ≤ 2 ^ 2 ^ m := Nat.pow_le_pow_right two_pos (by omega)
+      have hnat : 12 * 2 ^ (2 ^ m / 4) ≤ 2 ^ 2 ^ m := by nat_log
       rw [div_le_div_iff₀ (by positivity) (by norm_num)]
       norm_cast; omega
     calc 𝔼 table, (ProbComp.eval (mcspRun p V ⟨m,

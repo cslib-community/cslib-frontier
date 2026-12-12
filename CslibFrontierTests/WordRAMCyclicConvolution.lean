@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Flat
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Exec
 
 /-!
 # Complete native cyclic coefficient kernel examples

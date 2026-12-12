@@ -25,6 +25,7 @@ that receive `v` in binary cap it this way to bound it by the list.
 ## Main results
 
 * `List.getD_mem`: `l.getD i d ∈ l` for `i < l.length`.
+* `List.getD_congr_default`: `l.getD i d₁ = l.getD i d₂` for `i < l.length`.
 * `List.getD_map_of_lt`: `(l.map f).getD i d₁ = f (l.getD i d₀)` for `i < l.length`.
 * `List.getD_min_length_succ_sub_one`: capping the index at one past the end changes no lookup.
 * `List.getD_append_replicate`: padding with copies of the default changes no lookup.
@@ -41,6 +42,11 @@ theorem getD_mem {α : Type*} (d : α) {l : List α} {i : ℕ} (hi : i < l.lengt
     l.getD i d ∈ l := by
   rw [getD_eq_getElem _ _ hi]
   exact getElem_mem hi
+
+/-- An in-range defaulted lookup is independent of the default value. -/
+theorem getD_congr_default {α : Type*} {l : List α} {i : ℕ} (hi : i < l.length) (d₁ d₂ : α) :
+    l.getD i d₁ = l.getD i d₂ := by
+  rw [getD_eq_getElem _ _ hi, getD_eq_getElem _ _ hi]
 
 /-- An in-range defaulted lookup on `l.map f` applies `f` to `l.getD i d₀`, whatever the
 defaults. -/

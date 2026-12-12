@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
@@ -18,13 +19,7 @@ register_result "tc0-frege-pigeonhole-separation" where
     stretched-exponential separation from AC⁰-Frege"
   topic := "proof complexity"
   original := true
-  sources := [
-    { paper := BonetPitassiRaz2000,
-      theorem := "Section 2, Definitions 2.1–2.2 and proof of Claim 7.41 (final paragraph; \
-        background inspiration for TC⁰-Frege calculus and PHP upper bound)",
-      locator := "SIAM J. Comput. 29(6), author copy siam3.pdf (SHA-256 5a8a5c3f), \
-        §2 pp. 1944–1945, proof of Claim 7.41 (final paragraph) p. 1964" }
-  ]
+  sources := []
   theorems := [
     Cslib.Logic.PL.TC0Frege.pigeonhole_refutableInDepthAndSize,
     Cslib.Logic.PL.TC0Frege.stretchedExponential_separation_from_DMFrege,
@@ -35,7 +30,16 @@ register_result "tc0-frege-pigeonhole-separation" where
     Cslib.Logic.PL.PHP.DMFrege.IsProof.toTC0Frege,
     Cslib.Logic.PL.CNF.exists_tc0frege_refutation_iff_not_satisfiable
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against background inspiration BonetPitassiRaz2000 author copy siam3.pdf \
+    (https://www.cs.upc.edu/~bonet/revistas/siam3.pdf, SHA-256 5a8a5c3f: §2 Defs. 2.1–2.2 \
+    printed pp. 1944–1945 / PDF pp. 6–7, proof of Claim 7.41 final paragraph printed p. 1964 \
+    / PDF p. 26). Opened TCFormula, TC0Frege.IsRule, rules_sound, proofSize, \
+    RefutableInDepthAndSize, phpSizeBound, and all primary + corollary theorems; confirmed \
+    original := true attribution (sources := [] since BonetPitassiRaz2000 is background \
+    inspiration rather than a formalized endpoint) and exact PHP^{n+1}_n clause match across \
+    both sides of the separation."
   scope := "Library-original formalization for the stated one-sided Tait-style bounded-depth \
     threshold Frege calculus (TCFormula / TC0Frege, defined directly via LineProof) with ordered \
     input lists, pushed-down negation, and six one-sided recursive threshold axiom schemata, where \

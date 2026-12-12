@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -828,16 +828,12 @@ theorem securityAdvantage_decodeThenExtract_id_eq
         Probability.PMF.bind_apply_of_forall _ fun _ =>
           Probability.PMF.bind_apply_of_forall _ fun _ => ?_
     rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply]
-  have hr : Game.succProbability ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).realGame
-      W keyLeakageDistinguisher) = 1 := by
-    simp [Game.succProbability, hreal]
-  have hi : Game.succProbability ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).idealGame
-      W keyLeakageDistinguisher) = (Fintype.card Key : ℝ≥0)⁻¹ := by
-    simp [Game.succProbability, hideal, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-  have hle : (Fintype.card Key : ℝ≥0)⁻¹ ≤ 1 := hi ▸ Game.succProbability_le_one _
-  rw [FuzzyExtractor.securityAdvantage, Game.advantage_eq_tsub_of_le (by rwa [hr, hi]),
-    hr, hi, NNReal.coe_sub hle]
-  simp [one_div]
+  rw [FuzzyExtractor.securityAdvantage,
+    Game.succProbability_eq_one_iff.mp
+      (Game.succProbability_eq_iff_apply_true_eq.mpr (hreal.trans ENNReal.coe_one.symm)),
+    Game.advantage_pure_true_left, Game.failProbability_eq,
+    NNReal.coe_sub (Game.succProbability_le_one _), Game.coe_succProbability, hideal]
+  simp [ENNReal.toReal_inv, one_div]
 
 /-- If `ext _ s := s` exposes the key in the public seed of `decodeThenExtract`, then no
 concrete resource predicate admitting `keyLeakageDistinguisher` can certify
@@ -888,19 +884,10 @@ theorem succProbability_reproduceFailureGame_lwe_noneDecoder
     (Game.succProbability
         (reproduceFailureGame (lweFuzzyExtractor m k l q fun _ _ => pure none) w w') : ℝ) =
       1 - 1 / (q : ℝ) ^ k := by
-  have hsum : (Game.succProbability
-      ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w') : ℝ) +
-      (Game.failProbability
-        ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w') : ℝ) = 1 := by
-    exact_mod_cast Game.succProbability_add_failProbability
-      ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w')
-  have hsucc : (Game.succProbability
-      ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w') : ℝ) =
-      1 / (q : ℝ) ^ k := by
-    rw [Game.coe_succProbability, reproduceGame_lwe_noneDecoder_apply_true]
-    simp [ENNReal.toReal_inv]
-  rw [succProbability_reproduceFailureGame]
-  linarith
+  rw [succProbability_reproduceFailureGame, Game.failProbability_eq,
+    NNReal.coe_sub (Game.succProbability_le_one _), Game.coe_succProbability,
+    reproduceGame_lwe_noneDecoder_apply_true]
+  simp [ENNReal.toReal_inv]
 
 /-- No concrete `Game.SuccWithin` bound strictly below `1 - 1 / (q κ) ^ k κ` can hold for
 `lweFuzzyExtractor` with the failing decoder `fun _ _ => pure none` whenever the resource

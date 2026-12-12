@@ -23,7 +23,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -100,6 +102,99 @@ theorem list_range_filter_unique {N k : ℕ} (hk : k < N) (p : ℕ → Bool)
       · simp [hf j (List.mem_range.mp hj) hjk, hjk]
   rw [hcongr, List.filter_beq, List.count_range, ite_eq_left hk]
   rfl
+
+/-- Truncate a `List.range M` `flatMap` to `N ≤ M` when every tail block `i ∈ [N, M)` is empty. -/
+theorem flatMap_range_drop_tail {α : Type*} {N M : ℕ} (hNM : N ≤ M) (f : ℕ → List α)
+    (htail : ∀ i, N ≤ i → i < M → f i = []) :
+    (List.range M).flatMap f = (List.range N).flatMap f := by
+  conv_lhs => rw [show M = N + (M - N) by omega, List.range_add, List.flatMap_append]
+  have hnil : ((List.range (M - N)).map (N + ·)).flatMap f = [] := by
+    rw [List.flatMap_eq_nil_iff]
+    intro i hi
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hi
+    exact htail (N + d) (Nat.le_add_right _ _) (by have := List.mem_range.mp hd; omega)
+  rw [hnil, List.append_nil]
+
+/-- If `L.map key` is a permutation of `List.range M`, filtering `L` by `key x == k` for `k < M`
+returns a singleton `[a]` with `a ∈ L` and `key a = k`. -/
+theorem perm_filter_eq_singleton {α : Type*} {L : List α} {key : α → ℕ} {M : ℕ}
+    (hperm : (L.map key).Perm (List.range M)) {k : ℕ} (hk : k < M) :
+    ∃ a ∈ L, L.filter (fun x => key x == k) = [a] ∧ key a = k := by
+  have hlen : (L.filter (fun x => key x == k)).length = 1 := by
+    have hmap : (L.filter (fun x => key x == k)).map key = (L.map key).filter (· == k) := by
+      rw [List.filter_map]; rfl
+    rw [← List.length_map (f := key), hmap, (hperm.filter (· == k)).length_eq,
+      list_range_filter_unique hk (· == k) (by simp) (fun j _ hj => by simp [hj])]
+    rfl
+  rcases hfilt : L.filter (fun x => key x == k) with _ | ⟨a, _ | ⟨b, t⟩⟩
+  · simp [hfilt] at hlen
+  · have hmem := List.mem_filter.mp (hfilt ▸ List.mem_singleton_self a)
+    exact ⟨a, hmem.1, rfl, by simpa only [beq_iff_eq] using hmem.2⟩
+  · simp [hfilt] at hlen
+
+/-- Elements of `(List.range R).flatMap f` are sorted non-decreasingly by `key` when every block
+`f v` consists solely of elements with `key = v`. -/
+theorem flatMap_range_key_mono {α : Type*} (R : ℕ) (f : ℕ → List α) (key : α → ℕ)
+    (hf : ∀ v < R, ∀ a ∈ f v, key a = v) :
+    ∀ {i j : ℕ} (hij : i ≤ j) (hj : j < ((List.range R).flatMap f).length),
+      key (((List.range R).flatMap f)[i]'(lt_of_le_of_lt hij hj)) ≤
+        key (((List.range R).flatMap f)[j]'hj) := by
+  induction R with
+  | zero => intro _ _ _ hj; simp at hj
+  | succ R ih =>
+    intro i j hij hj
+    set L₁ := (List.range R).flatMap f
+    have hsplit : (List.range (R + 1)).flatMap f = L₁ ++ f R := by
+      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
+    have hj' : j < (L₁ ++ f R).length := hsplit ▸ hj
+    rw [List.getElem_of_eq hsplit (lt_of_le_of_lt hij hj), List.getElem_of_eq hsplit hj]
+    by_cases hjL : j < L₁.length
+    · rw [List.getElem_append_left (lt_of_le_of_lt hij hjL), List.getElem_append_left hjL]
+      exact ih (fun v hv => hf v (Nat.lt_succ_of_lt hv)) hij hjL
+    · rw [List.getElem_append_right (Nat.le_of_not_lt hjL)]
+      have hkj : key ((f R)[j - L₁.length]'(by rw [List.length_append] at hj'; omega)) = R :=
+        hf R (Nat.lt_succ_self R) _ (List.getElem_mem _)
+      rw [hkj]
+      by_cases hiL : i < L₁.length
+      · rw [List.getElem_append_left hiL]
+        obtain ⟨v, hv, ha⟩ := List.mem_flatMap.mp (List.getElem_mem hiL)
+        have hv' := List.mem_range.mp hv
+        rw [hf v (Nat.lt_succ_of_lt hv') _ ha]
+        exact hv'.le
+      · rw [List.getElem_append_right (Nat.le_of_not_lt hiL)]
+        exact (hf R (Nat.lt_succ_self R) _ (List.getElem_mem _)).le
+
+/-- Mapping a pair-indexed function `f (idx / B) (idx % B)` over `List.range (A * B)` equals a
+nested `flatMap`/`map` over `List.range A` and `List.range B`. -/
+theorem map_range_mul_eq_flatMap {α : Type*} (A B : ℕ) (f : ℕ → ℕ → α) :
+    (List.range (A * B)).map (fun idx => f (idx / B) (idx % B)) =
+      (List.range A).flatMap fun i => (List.range B).map (f i) := by
+  rw [← List.flatMap_range_mul, List.map_flatMap]
+  refine List.flatMap_congr fun i _ => ?_
+  rw [List.map_map]
+  refine List.map_congr_left fun j hj => ?_
+  have hj' := List.mem_range.mp hj
+  simp only [Function.comp_apply, Nat.mul_add_div_of_lt i hj', Nat.mul_add_mod_self_right,
+    Nat.mod_eq_of_lt hj']
+
+/-- Filtering `(List.range N).flatMap f` by `p` collapses to `(f k).filter p` (or `[]` if `N ≤ k`)
+when every other block `i ≠ k` has no `p`-matching elements. -/
+theorem filter_flatMap_range_eq {α : Type*} (N : ℕ) (f : ℕ → List α) (p : α → Bool)
+    (k : ℕ) (hother : ∀ i < N, i ≠ k → (f i).filter p = []) :
+    ((List.range N).flatMap f).filter p = if k < N then (f k).filter p else [] := by
+  induction N with
+  | zero => simp
+  | succ N ih =>
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.filter_append,
+      ih fun i hi => hother i (Nat.lt_succ_of_lt hi)]
+    by_cases hk : k < N
+    · simp only [hk, Nat.lt_succ_of_lt hk, ↓reduceIte, hother N (Nat.lt_succ_self N) (by omega),
+        List.append_nil]
+    · by_cases heq : k = N
+      · subst heq
+        simp only [lt_irrefl, ↓reduceIte, Nat.lt_succ_self, List.nil_append]
+      · simp only [hk, show ¬ k < N + 1 by omega, ↓reduceIte,
+          hother N (Nat.lt_succ_self N) (by omega), List.nil_append]
 
 /-- Every Boolean encoding has length at most `2`. -/
 theorem encBool_length_le_two (b : Bool) : (encBool b).length ≤ 2 := by
@@ -446,6 +541,29 @@ theorem radixSortLSB_reassemble_zipIdx {α β : Type*}
   rw [hhead]
   exact List.ext_getElem (by simp) fun j _ _ => by simp
 
+/-- Grouping `radixSortLSB (b₁ + b₂) L` by the upper `b₂`-bit group index `< N ≤ 2 ^ b₂` and inner
+`b₁`-bit value. -/
+theorem radixSortLSB_range_split {α : Type*} (b₁ b₂ N : ℕ) (hN : N ≤ 2 ^ b₂)
+    (L : List (List Bool × α)) (hhi : ∀ p ∈ L, evalBits (b₁ + b₂) p.1 / 2 ^ b₁ < N) :
+    radixSortLSB (b₁ + b₂) L =
+      (List.range N).flatMap fun g =>
+        (List.range (2 ^ b₁)).flatMap fun v =>
+          L.filter fun p => evalBits (b₁ + b₂) p.1 == g * 2 ^ b₁ + v := by
+  rw [radixSortLSB_eq, pow_add, Nat.mul_comm (2 ^ b₁), ← List.flatMap_range_mul,
+    List.flatMap_assoc]
+  simp_rw [List.flatMap_map]
+  refine flatMap_range_drop_tail hN _ fun g hg _ => ?_
+  rw [List.flatMap_eq_nil_iff]
+  intro v hv
+  have hv' := List.mem_range.mp hv
+  rw [List.filter_eq_nil_iff]
+  intro p hp
+  simp only [beq_iff_eq]
+  intro heq
+  have hdiv := hhi p hp
+  rw [heq, Nat.mul_add_div_of_lt g hv'] at hdiv
+  omega
+
 /-! ### 3. Mask enumeration (`allMasks` via `Cslib.BitString.lowBits`) -/
 
 /-- One doubling step of mask enumeration: append `false` to every prefix, then `true`. -/
@@ -545,6 +663,43 @@ theorem countEmitted_flatMap_eq (buckets : List (List (List Bool × Bool)))
     change l₀.length = ((l₀ ++ [(m, true)]).filter (fun p => !p.2)).length
     rw [hf]
 
+/-- Counting tagged `false` hits into a length-`2 ^ b` histogram via `radixSortLSB` with one `true`
+sentinel per `b`-bit mask. -/
+theorem countEmitted_radixSortLSB_hits (b : ℕ) (hits : List (List Bool × Bool))
+    (hfalse : ∀ q ∈ hits, q.2 = false) :
+    countEmitted 0 (radixSortLSB b (hits ++ (allMasks b).map (·, true))) =
+      (List.range (2 ^ b)).map fun k => (hits.filter fun q => evalBits b q.1 == k).length := by
+  rw [radixSortLSB_eq]
+  have hfm : (List.range (2 ^ b)).flatMap
+      (fun k => (hits ++ (allMasks b).map (·, true)).filter fun q => evalBits b q.1 == k) =
+      ((List.range (2 ^ b)).map fun k =>
+        (hits ++ (allMasks b).map (·, true)).filter fun q => evalBits b q.1 == k).flatMap id := by
+    rw [List.flatMap_map]; rfl
+  have hsent (k : ℕ) (hk : k < 2 ^ b) :
+      ((allMasks b).map (·, true)).filter (fun q => evalBits b q.1 == k) =
+        [(lowBits b k, true)] := by
+    rw [allMasks_eq, List.map_map, List.filter_map]
+    have hfilt : (List.range (2 ^ b)).filter (fun i => evalBits b (lowBits b i) == k) = [k] :=
+      list_range_filter_unique hk _
+        (by rw [evalBits_lowBits b k hk]; simp)
+        (fun i hi hne => by rw [evalBits_lowBits b i hi]; simp [hne])
+    simp only [Function.comp_def, hfilt, List.map_cons, List.map_nil]
+  rw [hfm, countEmitted_flatMap_eq]
+  · rw [List.map_map]
+    refine List.map_congr_left fun k hk => ?_
+    have hk' := List.mem_range.mp hk
+    simp only [Function.comp_apply, List.filter_append, hsent k hk', List.filter_cons,
+      Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil,
+      List.filter_filter]
+    congr 1
+    exact List.filter_congr fun q hq => by rw [hfalse q hq]; rfl
+  · intro l hl
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hl
+    have hk' := List.mem_range.mp hk
+    refine ⟨hits.filter (fun q => evalBits b q.1 == k), lowBits b k, fun q hq => ?_, ?_⟩
+    · exact hfalse q (List.mem_filter.mp hq).1
+    · rw [List.filter_append, hsent k hk']
+
 /-- `countEmitted` as a `streamEmit` pass. -/
 theorem countEmitted_streamEmit (c : ℕ) (L : List (List Bool × Bool)) :
     encList encNat (countEmitted c L) =
@@ -573,6 +728,24 @@ theorem streamState_count_le (c : ℕ) (L : List (List Bool × Bool)) (j : ℕ) 
       · simp only [Bool.false_eq_true, ↓reduceIte]; have := ih (s + 1); omega
       · simp only [↓reduceIte]; have := ih 0; omega
   exact (htake (L.take j) c).trans (by rw [List.length_take]; omega)
+
+/-- Output length and entry upper bounds for `countEmitted c L`. -/
+theorem countEmitted_bounds (c : ℕ) (L : List (List Bool × Bool)) :
+    (countEmitted c L).length ≤ L.length ∧ ∀ v ∈ countEmitted c L, v ≤ c + L.length := by
+  induction L generalizing c with
+  | nil => simp [countEmitted]
+  | cons p t ih =>
+    rcases p with ⟨bs, b⟩
+    cases b
+    · obtain ⟨h1, h2⟩ := ih (c + 1)
+      simp only [countEmitted, Bool.false_eq_true, ↓reduceIte, List.length_cons]
+      exact ⟨by omega, fun v hv => (h2 v hv).trans (by omega)⟩
+    · obtain ⟨h1, h2⟩ := ih 0
+      simp only [countEmitted, ↓reduceIte, List.length_cons]
+      refine ⟨by omega, fun v hv => ?_⟩
+      rcases List.mem_cons.mp hv with rfl | ht
+      · omega
+      · exact (h2 v ht).trans (by omega)
 
 /-- Odd-indexed entries `[L[1], L[3], …]` of a list of naturals. -/
 @[expose] def odds : List ℕ → List ℕ
@@ -1099,13 +1272,25 @@ private theorem BigOLe.le_linearPolyBox_base {ι : Type*} {f E N W : ι → ℕ}
     f ≼ fun q => linearPolyBox (E q) (N q) (W q) d :=
   BigOLe.of_le fun q => (hf q).trans (Nat.le_add_right _ _)
 
+/-- A uniform linear bound on list entries yields `listMax f (L q) ≼ W`. -/
+theorem BigOLe.listMax_of_mem_le {ι α : Type*} {L : ι → List α} {f : α → ℕ}
+    {W : ι → ℕ} {c : ℕ} (hmem : ∀ q, ∀ a ∈ L q, f a ≤ c * (W q + 1)) :
+    (fun q => listMax f (L q)) ≼ W :=
+  ⟨c, fun q => listMax_le (hmem q)⟩
+
+/-- Left-folding `max` with initial value `m` over `l` equals `max m (listMax f l)`. -/
+theorem foldl_max_eq_listMax {α : Type*} (l : List α) (f : α → ℕ) (m : ℕ) :
+    l.foldl (fun acc a => max acc (f a)) m = max m (listMax f l) := by
+  induction l generalizing m with
+  | nil => simp [listMax]
+  | cons a rest ih =>
+    simp only [List.foldl_cons, ih, listMax]
+    exact Nat.max_assoc m (f a) (listMax f rest)
+
 private theorem BigOLe.listMax_succ_of_mem_le {ι α : Type*} {L : ι → List α} {f : α → ℕ}
     {W : ι → ℕ} {c : ℕ} (hmem : ∀ q, ∀ a ∈ L q, f a ≤ c * (W q + 1)) :
     (fun q => listMax f (L q) + 1) ≼ W :=
-  ⟨c + 1, fun q => by
-    have := listMax_le (hmem q)
-    have := Nat.succ_pos (W q)
-    nlinarith⟩
+  (BigOLe.listMax_of_mem_le hmem).add (BigOLe.const 1 W)
 
 private theorem encList_length_le_mul_succ {β : Type} (enc : β ↪ List Bool) {L : List β}
     {len m c B : ℕ} (hlen : L.length ≤ len) (hmem : ∀ r ∈ L, (enc r).length ≤ m)

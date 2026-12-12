@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -88,7 +87,8 @@ canonical encoding of a pair, its message has `M.msgLen n` bits, and its tag ver
 /-- The encryption handler of `mteCIToPrfDistinguisher`: tag with `km`, draw the IV `r`, ask the
 PRF oracle for the pad, and log the ciphertext. -/
 private noncomputable def mteCIToPrfHandler (M : MACScheme) (n m : ℕ) (km : List Bool)
-    (request : Unit × List Bool) : StateT (List (List Bool)) (WordOracleComp Unit) (List Bool) :=
+    (request : Unit × List Bool) : StateT (List (List Bool)) (FunctionOracleComp Unit)
+    (List Bool) :=
   fun log =>
     if request.2.length == n then do
       let tag ← ProbOracleComp.sample (M.sign km request.2)
@@ -249,7 +249,7 @@ probability that a final check accepts by at most `Q.choose 2 / 2 ^ m`: an insta
 `RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`, with the
 one-oracle program moved to that theorem's two channels by a query on the programming channel. -/
 private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List Bool)
-    {program : WordOracleComp Unit (List Bool)} {Q : ℕ} (hq : program.IsQueryBounded Q)
+    {program : FunctionOracleComp Unit (List Bool)} {Q : ℕ} (hq : program.IsQueryBounded Q)
     (next : List Bool × MteState → PMF Bool) :
     ((ProbOracleComp.runWith (mteFaithfulOracle M n m km) program {}).bind next) true ≤
       ((ProbOracleComp.runWith (mteForgetfulOracle M n m km) program {}).bind next)
@@ -472,18 +472,6 @@ theorem eval_ciGame_macThenEncrypt_prfCipher_le_freshPads
 
 /-! ## Efficiency of `B_prf` -/
 
-private theorem isOraclePPTOn_mteCIToPrfHandler (M : MACScheme) (ptLen : ℕ → ℕ)
-    (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
-    IsOraclePPTOn
-      (encProd (encProd (encProd encUnary encBits) encBits)
-        (encProd (encProd (encFinEnum Unit) encBits) (encList encBits)))
-      (encProd encBits (encList encBits))
-      (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × List (List Bool)) =>
-        mteCIToPrfHandler M (GeneratorReindex.parameter ptLen p.1.1.1) p.1.1.1 p.1.2 p.2.1
-          p.2.2) := by
-  have hparam := GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  ppt [mteCIToPrfHandler]
-
 /-- An efficiency certificate for the reduction of step (9.13) of the proof of [BonehShoup2023],
 Theorem 9.3 (one PRF block, messages of exactly `n` bits; #640), not a security statement:
 `mteCIToPrfDistinguisher` is `IsOraclePPT` when the ciphertext-integrity adversary is. -/
@@ -502,11 +490,12 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
           (adversary (GeneratorReindex.parameter ptLen p.1.1) [])).run []) := by
     apply hadversary.run_interpret_preprocess_open
       (input := encProd (encProd encUnary encBits) encBits)
+      (operationEncoding := encFinEnum Unit)
       (handler := fun p => mteCIToPrfHandler M (GeneratorReindex.parameter ptLen p.1.1) p.1.1 p.2)
       (prepare := fun p => (GeneratorReindex.parameter ptLen p.1.1, []))
-      (initial := fun _ => []) (resources := fun p _ => 4 * p.1.1 + 2) (by fun_prop)
-      (isOraclePPTOn_mteCIToPrfHandler M ptLen hptLenPoly) (.const [])
-      (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+      (initial := fun _ => []) (resources := fun p _ => 4 * p.1.1 + 2) (by realize_ppt)
+      (by realize_ppt [mteCIToPrfHandler]) (.const [])
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro p request log _ result hresult
     supp_cases hresult [mteCIToPrfHandler] with
       ⟨_, _, _, r, hr, _, ⟨rawPad, _, rfl⟩, rfl⟩ | ⟨_, rfl⟩

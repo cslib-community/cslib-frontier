@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.PushRelabel
 import CslibFrontier.Foundations.Data.Finset.Update
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
@@ -135,11 +135,8 @@ theorem nodup_exactAdj {n : ℕ} (N : Network (Fin n)) (u : Fin n) : (exactAdj N
 theorem adjSteps_exactAdj_eq {n : ℕ} (N : Network (Fin n)) :
     adjSteps (exactAdj N) = N.symArcs.card := by
   have hsub (u : Fin n) :
-      (exactAdj N u).length = (Finset.univ.filter fun v => (u, v) ∈ N.symArcs).card := by
-    rw [← List.toFinset_card_of_nodup (nodup_exactAdj N u)]
-    congr 1
-    ext v
-    simp [exactAdj, Network.symArcs]
+      (exactAdj N u).length = (Finset.univ.filter fun v => (u, v) ∈ N.symArcs).card :=
+    (nodup_exactAdj N u).length_eq_card_of_mem_iff fun v => by simp [exactAdj, Network.symArcs]
   simp only [adjSteps, hsub]
   have hpart :
       N.symArcs = Finset.univ.biUnion fun u : Fin n =>
@@ -977,10 +974,8 @@ private theorem list_nodup_length_eq_card_sub_two {ls : List V} (hnodup : ls.Nod
     (hmem : ∀ v, v ∈ ls ↔ v ≠ N.s ∧ v ≠ N.t) (hst : N.s ≠ N.t) :
     ls.length = Fintype.card V - 2 := by
   classical
-  have hfs : ls.toFinset = (Finset.univ.erase N.s).erase N.t := by
-    ext v
-    simp [hmem v, and_comm]
-  rw [← List.toFinset_card_of_nodup hnodup, hfs,
+  rw [hnodup.length_eq_card_of_mem_iff (s := (Finset.univ.erase N.s).erase N.t)
+      fun v => by simp [hmem v, and_comm],
     Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hst.symm, Finset.mem_univ _⟩),
     Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
   omega

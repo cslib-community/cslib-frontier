@@ -7,15 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings match the former
--- nested-pair tuple encodings bit-for-bit.
+-- Narrow `import all` solely to verify the `encProd` layouts of the private `enc_structure`
+-- encodings in `Complexity.Classes.RecursivelyPresentable.Classes`.
 import all CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Classes
 
 /-!
-# Encoding-preservation tests for `Complexity.Classes.RecursivelyPresentable.Classes`
+# Encoding layout tests for `Complexity.Classes.RecursivelyPresentable.Classes`
 
-Checked equalities confirming that all seven private `enc_structure` encodings produce the exact
-same bitstrings as the former nested-pair tuple encodings.
+Checked equalities confirming the `encProd` layouts of all five private `enc_structure` encodings
+in `CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Classes`.
 -/
 
 open Cslib.Complexity.RecursivelyPresentablePH Turing.MultiTapeTM
@@ -24,32 +24,24 @@ example (pol : Bool) (bits : List Bool) :
     encBlockState ⟨pol, bits⟩ = encProd encBool encBits (pol, bits) :=
   rfl
 
-example (hasFirst firstBit : Bool) :
-    encPairFlag ⟨hasFirst, firstBit⟩ = encProd encBool encBool (hasFirst, firstBit) :=
-  rfl
-
 example (hasFirst firstBit : Bool) (out : List Bool) :
-    encPairAcc ⟨⟨hasFirst, firstBit⟩, out⟩ =
-      encProd (encProd encBool encBool) encBits ((hasFirst, firstBit), out) :=
-  rfl
-
-example (level code : ℕ) :
-    encPhTag ⟨level, code⟩ = encProd encUnary encUnary (level, code) :=
+    encPairAcc ⟨hasFirst, firstBit, out⟩ =
+      encProd encBool (encProd encBool encBits) (hasFirst, firstBit, out) :=
   rfl
 
 example (level code : ℕ) (word : List Bool) :
-    encPhQuery ⟨⟨level, code⟩, word⟩ =
-      encProd (encProd encUnary encUnary) encBits ((level, code), word) :=
+    encPhQuery ⟨level, code, word⟩ =
+      encProd encUnary (encProd encUnary encBits) (level, code, word) :=
   rfl
 
 example (level code : ℕ) (word : List Bool) (clock : ℕ) :
-    encPhClocked ⟨⟨⟨level, code⟩, word⟩, clock⟩ =
-      encProd (encProd (encProd encUnary encUnary) encBits) encUnary
-        (((level, code), word), clock) :=
+    encPhClocked ⟨level, code, word, clock⟩ =
+      encProd encUnary (encProd encUnary (encProd encBits encUnary))
+        (level, code, word, clock) :=
   rfl
 
 example (level code : ℕ) (word : List Bool) (clock cap : ℕ) :
-    encCapInput ⟨⟨⟨⟨level, code⟩, word⟩, clock⟩, cap⟩ =
-      encProd (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encUnary
-        ((((level, code), word), clock), cap) :=
+    encCapInput ⟨level, code, word, clock, cap⟩ =
+      encProd encUnary (encProd encUnary (encProd encBits (encProd encUnary encUnary)))
+        (level, code, word, clock, cap) :=
   rfl

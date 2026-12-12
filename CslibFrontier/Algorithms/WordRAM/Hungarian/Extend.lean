@@ -119,7 +119,6 @@ theorem exec_extendCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ} {r j₁ 
           (hSM.toOuterMem.hgRed_nat_eq hC (m := y.mem)
             (fun a _ ha => (hlo a (by omega)).trans (hout₀ a (by omega)))
             i₀ ⟨y.regs idx, hlt⟩ (hCW i₀ _) (hSI.y_bounds i₀) (hSI.z_bounds _) (hSI.feas i₀ _))))
-  refine WP.exists_execWithin ?_
   wram_exec * [extendCode]
   unfold relaxBestRowCode relaxMinvCode
   wram_call (exec_prefixWriteLoop (T := 23) (d := bC + n * n + 6 * n)
@@ -138,7 +137,6 @@ theorem exec_extendCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ} {r j₁ 
         hrelax_ctx y hlt
           (fun a ha => (hf a (by omega)).trans (hf₁ a (by omega)))
           ((hf _ (by omega)).trans (hf₁ _ (by omega)))
-      refine WP.exists_execWithin ?_
       wram_exec * [relaxMinvBody, hred, hle_sub] <;>
         refine ⟨?_, fun i hi => by wram_simp [hr i hi], by wram_simp⟩
       all_goals wram_simp [hgExtend, hgRelax_minv, j]
@@ -152,7 +150,6 @@ theorem exec_extendCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ} {r j₁ 
     obtain ⟨hu_j, hm_j, hmul, hle_sub, hsum, hred⟩ :=
       hrelax_ctx y hlt (fun a ha => hf a (by omega)) (hf _ (by omega))
     dsimp only at hle_sub hsum hred
-    refine WP.exists_execWithin ?_
     wram_exec * [relaxBestRowBody, hred, hle_sub] <;>
       refine ⟨?_, fun i hi => by wram_simp [hr i hi], by wram_simp⟩
     all_goals wram_simp [bestRow', used', j]

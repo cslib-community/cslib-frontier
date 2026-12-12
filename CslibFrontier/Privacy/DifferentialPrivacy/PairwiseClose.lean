@@ -37,9 +37,12 @@ candidates (`MeasureTheory.sum_measure_le_mul_measure_of_card_le`).
 
 Such a bound scales with the largest prior weight `m`. Mutual information also bounds guessing,
 but leakage that reveals the whole secret with small probability has small mutual information and
-still defeats any bound proportional to `m`; pairwise closeness rules this out. Whether a concrete
-leakage model is pairwise close depends on its own hypotheses: for Gaussian trace noise these are
-stated in the next layer.
+still defeats any bound proportional to `m`. Pairwise closeness does not rule such leakage out; the
+theorem charges it to the additive term `δ`. For example, a mechanism that reveals the secret with
+probability `δ` and otherwise emits a common symbol is `(0, δ)`-pairwise close, and against a
+uniform prior on `n` secrets one guess then succeeds with probability `δ + (1 - δ) / n`, within the
+bound `1 / n + δ`. Whether a concrete leakage model is pairwise close depends on its own
+hypotheses: for Gaussian trace noise these are stated in the next layer.
 
 ## Main definitions
 
@@ -118,7 +121,7 @@ theorem sum_mul_measure_mem_le [Fintype S] [∀ s, IsProbabilityMeasure (P s)]
         classical
         gcongr
         simpa using sum_measure_le_mul_measure_of_card_le (P s₀) (fun s _ => hg s)
-          MeasurableSet.univ (fun _ _ => Set.subset_univ _) (q := q) fun o _ => by simpa using hq o
+          (fun _ _ => Set.subset_univ _) (q := q) fun o _ => by simpa using hq o
     _ = m * q * c + δ := by rw [mul_right_comm]
 
 /-- **Guessing a uniform secret after pairwise-close leakage.** If the laws of the observation are

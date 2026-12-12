@@ -814,6 +814,20 @@ theorem advantage_textbookWordGame_le_qr (maxLen : ℕ → ℕ) {gen : ℕ → P
   game_trans [ideal false, ideal true] using
     [hhop false, advantage_idealPublicKeyWordGame_le_qr maxLen hsize adversary, hhop true]
 
+/-- Length-bounded bitwise `Encryption.INDCPAOn` for `(textbookKeyGen gen, encryptWord)` for any
+unary polynomial-time length cap `maxLen`, from `QuadraticResiduosityHard` with no Blum restriction
+or prime-size upper bound. -/
+theorem indcpaOn_validBoundedWords_textbookGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n))
+    {maxLen : ℕ → ℕ} (hmax : ComputableInPolyTime maxLen encUnary encUnary) :
+    Encryption.INDCPAOn (Encryption.validBoundedWords maxLen) encBits
+      (textbookKeyGen gen) encryptWord := by
+  intro adversary hadversary
+  have hD := hQR (qrWordDistinguisher maxLen adversary)
+    (isPPTOn_qrWordDistinguisher hmax hadversary)
+  negligible using fun n => advantage_textbookWordGame_le_qr maxLen (hsize n) adversary
+
 /-- Multi-bit IND-CPA step toward #5293 for textbook bitwise Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encryptWord`) from `QuadraticResiduosityHard` alone, parameterized by a
 modulus generator `gen : ℕ → ProbComp ModulusDesc` (native modulus generation tracked in #5293 §3;
@@ -832,14 +846,11 @@ theorem wordINDCPA_textbookGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     Encryption.WordINDCPA (textbookKeyGen gen) encryptWord := by
   have hpkBound : PolynomiallyBounded (fun n => 6 * sizeBound n + 1) := by fun_prop
-  refine Encryption.wordINDCPA_of_indcpaOn_validBoundedWords hpkBound
+  exact Encryption.wordINDCPA_of_indcpaOn_validBoundedWords hpkBound
     (fun n keys hkeys => by
       obtain ⟨d, hd, z_p, z_q, rfl⟩ := exists_of_mem_support_textbookKeyGen hkeys
       exact length_textbookPublicKey_le d.prime_p.pos d.prime_q.pos
         (hupper n d hd).1 (hupper n d hd).2 z_p z_q)
-    fun maxLen hmax adversary hadversary => ?_
-  have hD := hQR (qrWordDistinguisher maxLen adversary)
-    (isPPTOn_qrWordDistinguisher hmax hadversary)
-  negligible using fun n => advantage_textbookWordGame_le_qr maxLen (hsize n) adversary
+    fun _ hmax => indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR hmax
 
 end Cslib.Crypto.GoldwasserMicali

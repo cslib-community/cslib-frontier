@@ -39,6 +39,7 @@ This module supplies evaluation and that representative search, not the full cou
 
 ## Main results
 
+* `Cslib.LinearAlgebra.BooleanMeasurements.natAbs_evalBoolRow_le_sum`: `ℓ₁` bound on row evaluation.
 * `Cslib.LinearAlgebra.BooleanMeasurements.evalBoolMatrix_getD_eq_sum`: finite-matrix semantics.
 * `Cslib.LinearAlgebra.BooleanMeasurements.evalBoolRow_polyTime`,
   `Cslib.LinearAlgebra.BooleanMeasurements.evalBoolMatrix_polyTime`: native evaluation costs.
@@ -80,6 +81,14 @@ theorem evalBoolRow_eq_sum (row : List ℤ) (y : List Bool) :
   apply Finset.sum_congr rfl
   intro j _
   cases y.getD j false <;> simp [BitString.bitVal]
+
+/-- The absolute value of `evalBoolRow row bs` is bounded by the `ℓ₁` norm of `row`. -/
+theorem natAbs_evalBoolRow_le_sum (row : List ℤ) (bs : List Bool) :
+    (evalBoolRow row bs).natAbs ≤ (row.map Int.natAbs).sum := by
+  rw [evalBoolRow, List.sum_map_range, ← Fin.sum_univ_fun_getElem (f := Int.natAbs)]
+  refine (Int.natAbs_sum_le _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+  rw [List.getD_eq_getElem row 0 j.isLt]
+  split_ifs <;> simp
 
 /-- Evaluation preserves the number of rows, also for malformed/ragged tables. -/
 @[simp] theorem length_evalBoolMatrix (M : List (List ℤ)) (y : List Bool) :

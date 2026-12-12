@@ -249,6 +249,23 @@ theorem answer_inSpace {τ : Type} (encT : τ ↪ List Bool) :
       (fun q => (encMachineState τ encT q).length) := by
   space [answer, result]
 
+/-- Private step-base record `(param, controller, readChoice)` passed alongside the optional
+active callee inside `machine_next_withParameter_inSpace`. -/
+private structure StepBase (κ : Type) where
+  /-- Extra immutable callback parameter (`encK`). -/
+  param : κ
+  /-- Suspended outer round controller state (`encState`). -/
+  controller : State
+  /-- Input bit read and nondeterministic branch choice (`encReadChoice`). -/
+  readChoice : Option Bool × Bool
+
+/-- Purely private flat right-nested encoding of `StepBase κ`: framed `encK` `param`, framed
+`encState` `controller`, then `encReadChoice` `readChoice`. -/
+private enc_structure encStepBase (κ : Type) (encK : κ ↪ List Bool) : StepBase κ where
+  param : encK,
+  controller : encState,
+  readChoice : encReadChoice
+
 /-- Step the scalar round with an extra immutable parameter for callback entry. -/
 theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bool)
     (encT : τ ↪ List Bool)
@@ -264,35 +281,38 @@ theorem machine_next_withParameter_inSpace {κ τ : Type} (encK : κ ↪ List Bo
     ComputableInSpace (fun ((k, q), read, choice) => (machine ctx N (start k) finish).next
       (q, read, choice)) encStep (encMachineState τ encT) (fun p => (encStep p).length) := by
   intro encStep
-  let encBase := encProd (encProd encK encState) encReadChoice
+  let encBase := encStepBase κ encK
   refine of_enc_eq (encB := encMachineState τ encT) (budget_comp_linear
     (encB := encProd encBase (encSilentOption encT))
     (f := fun p : (κ × MachineState τ) × Option Bool × Bool =>
-      (((p.1.1, p.1.2.controller), p.2), p.1.2.callee))
+      (⟨p.1.1, p.1.2.controller, p.2⟩, p.1.2.callee))
     (optionElimSnd
-      (f := fun p : (κ × State) × Option Bool × Bool =>
-        if p.2.2 then MachineState.mk (advance p.1.2 none) none
-        else MachineState.mk p.1.2 (some (start p.1.1 p.1.2.context (request p.1.2))))
-      (g := fun p : ((κ × State) × Option Bool × Bool) × τ =>
+      (f := fun b : StepBase κ =>
+        if b.readChoice.2 then MachineState.mk (advance b.controller none) none
+        else MachineState.mk b.controller (some (start b.param b.controller.context
+          (request b.controller))))
+      (g := fun p : StepBase κ × τ =>
         if N.halted p.2 then
-          if p.1.2.2 then MachineState.mk (advance p.1.1.2 none) none
-          else MachineState.mk (advance p.1.1.2 (finish p.2)) none
-        else MachineState.mk p.1.1.2 (some (N.next (p.2, p.1.2))))
+          if p.1.readChoice.2 then MachineState.mk (advance p.1.controller none) none
+          else MachineState.mk (advance p.1.controller (finish p.2)) none
+        else MachineState.mk p.1.controller (some (N.next (p.2, p.1.readChoice))))
       ?_ ?_) (by space)) ?_
   · have : ComputableInSpace
-        (fun p : (κ × State) × Option Bool × Bool => start p.1.1 p.1.2.context (request p.1.2))
-        encBase encT (fun p => (encBase p).length) :=
-      (budget_comp_linear hs (fst (encProd encK encState) encReadChoice)).of_enc_eq fun _ => rfl
+        (fun b : StepBase κ => start b.param b.controller.context (request b.controller))
+        encBase encT (fun b => (encBase b).length) :=
+      (budget_comp_linear hs (by space : ComputableInSpace
+        (fun b : StepBase κ => (b.param, b.controller))
+        encBase (encProd encK encState) fun b => (encBase b).length)).of_enc_eq fun _ => rfl
     have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : (κ × State) × Option Bool × Bool => (p.1.2, (none : Option Bool)))
-      encBase (encProd encState (encSilentOption encBool)) fun p => (encBase p).length)
+      (fun b : StepBase κ => (b.controller, (none : Option Bool)))
+      encBase (encProd encState (encSilentOption encBool)) fun b => (encBase b).length)
     space
   · have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : ((κ × State) × Option Bool × Bool) × τ => (p.1.1.2, (none : Option Bool)))
+      (fun p : StepBase κ × τ => (p.1.controller, (none : Option Bool)))
       (encProd encBase encT) (encProd encState (encSilentOption encBool))
       fun p => (encProd encBase encT p).length)
     have := budget_comp_linear advance_inSpace (by space : ComputableInSpace
-      (fun p : ((κ × State) × Option Bool × Bool) × τ => (p.1.1.2, finish p.2))
+      (fun p : StepBase κ × τ => (p.1.controller, finish p.2))
       (encProd encBase encT) (encProd encState (encSilentOption encBool))
       fun p => (encProd encBase encT p).length)
     space
@@ -523,8 +543,7 @@ private theorem readRequest_length_lt {τ : Type} (N : NondeterministicQueryMach
 private theorem successful_request_iff {τ : Type} (ctx : Context)
     (N : NondeterministicQueryMachine τ) (start : Context → Request → τ) (finish : τ → Option Bool)
     (input : List Bool) (q : State) (bits : List Bool) (final : MachineState τ)
-    (hlive : halted q = false) (hh : halted final.controller = true)
-    (ha : (answer final).isSome = true) :
+    (hlive : halted q = false) (ha : (answer final).isSome = true) :
     let M := machine ctx N start finish
     M.FirstHalting input bits ⟨q, none⟩ ∧ M.replay input bits ⟨q, none⟩ = final ↔
       ∃ hit rest, (readRequest N start finish input q.context (request q)).run bits =
@@ -549,7 +568,7 @@ private theorem successful_request_iff {τ : Type} (ctx : Context)
         simp [M, machine, NondeterministicQueryMachine.step, hlive]
       rw [hstep]
       refine M.successful_call_iff N input (fun s => ⟨q, some s⟩) finish
-        (fun hit => ⟨advance q (some hit), none⟩) reject final hreject hne hh
+        (fun hit => ⟨advance q (some hit), none⟩) reject final hreject hne
         (fun _ => hlive) (step_active ctx N start finish input q hlive) (fun s bit hs => ?_) _ _
       cases bit <;> cases he : finish s <;>
         simp [M, machine, NondeterministicQueryMachine.step, hlive, hs, he, reject]
@@ -707,7 +726,7 @@ private theorem firstHalting_iff_remaining {τ : Type} (ctx : Context)
       · rintro ⟨hf, ha⟩
         obtain ⟨hit, rest, hr, hf', hfinal⟩ :=
           (successful_request_iff ctx N start finish input q bits (M.replay input bits ⟨q, none⟩)
-            hlive hf.1 (by simp [ha])).mp ⟨hf, rfl⟩
+            hlive (by simp [ha])).mp ⟨hf, rfl⟩
         have hr' : (read (request q)).run bits = some (hit, rest) := by simpa [read, hc] using hr
         rw [hr']
         exact (hnext hit rest hr').mp ⟨hf', hfinal ▸ ha⟩
@@ -715,7 +734,8 @@ private theorem firstHalting_iff_remaining {τ : Type} (ctx : Context)
         obtain ⟨⟨hit, rest⟩, hr, hrest⟩ := Option.bind_eq_some_iff.mp h
         obtain ⟨hf, ha⟩ := (hnext hit rest hr).mpr hrest
         obtain ⟨hf', hfinal⟩ :=
-          (successful_request_iff ctx N start finish input q bits _ hlive hf.1
+          (successful_request_iff ctx N start finish input q bits
+            (M.replay input rest ⟨advance q (some hit), none⟩) hlive
             (by simp [ha])).mpr ⟨hit, rest, by simpa [read, hc] using hr, hf, rfl⟩
         exact ⟨hf', hfinal.symm ▸ ha⟩
     | true =>
@@ -929,9 +949,9 @@ theorem subsingleton_successful_firstHalting {τ : Type} (ctx : Context)
         ((M.firstHalting_iff_nil_of_halted input _ ⟨q, none⟩ hh).mp hrf).symm
     | false =>
       obtain ⟨hit, suffix, hlread, hlf', hlend⟩ :=
-        (successful_request_iff ctx N start finish input q left _ hh hlf.1 hla).mp ⟨hlf, rfl⟩
+        (successful_request_iff ctx N start finish input q left _ hh hla).mp ⟨hlf, rfl⟩
       obtain ⟨hit', suffix', hrread, hrf', hrend⟩ :=
-        (successful_request_iff ctx N start finish input q right _ hh hrf.1 hra).mp ⟨hrf, rfl⟩
+        (successful_request_iff ctx N start finish input q right _ hh hra).mp ⟨hrf, rfl⟩
       have hv := hctx ▸ request_inRange hh hp
       obtain ⟨l, hlentry, hlreply⟩ := readRequest_of_success N start finish input _ _ _ _ _ hlread
       obtain ⟨r, hrentry, hrreply⟩ := readRequest_of_success N start finish input _ _ _ _ _ hrread
@@ -1082,8 +1102,8 @@ theorem exists_successful_firstHalting {τ : Type} (ctx : Context)
           (callBits ++ false :: rest) = some (hit, rest)
         exact hctx ▸ (N.readReply_iff finish input _ _ _ _).mpr ⟨callBits, rfl, hfirst, hreply⟩
       obtain ⟨hfull, hfinal⟩ :=
-        (successful_request_iff ctx N start finish input q bits _ hlive hrest.1
-          (by simp [hanswer])).mpr ⟨hit, rest, hread, hrest, rfl⟩
+        (successful_request_iff ctx N start finish input q bits (M.replay input rest ⟨next, none⟩)
+          hlive (by simp [hanswer])).mpr ⟨hit, rest, hread, hrest, rfl⟩
       exact ⟨bits, update, hfull, hfinal.symm ▸ hanswer⟩
 
 /-- A common clock for the round, charging the maximum number of requests and their routing. -/

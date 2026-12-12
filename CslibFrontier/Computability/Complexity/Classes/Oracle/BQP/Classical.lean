@@ -75,31 +75,10 @@ private theorem computableInPolyTime_bppStepFn {k m : ℕ}
     (hT : ComputableInPolyTime T encUnary encUnary) :
     ComputableInPolyTime (bppStepFn machine R T)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
-  let encIn := encProd (encProd encUnary encUnary) encBits
-  have hℓ : ComputableInPolyTime (fun u : (ℕ × ℕ) × List Bool => u.1.1) encIn encUnary := by
-    polytime
-  have hs : ComputableInPolyTime (fun u : (ℕ × ℕ) × List Bool => u.1.2) encIn encUnary := by
-    polytime
-  have hxP : ComputableInPolyTime (fun u : (ℕ × ℕ) × List Bool => u.2.take u.1.1) encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (by polytime) hℓ
-  have hd1 : ComputableInPolyTime (fun u : (ℕ × ℕ) × List Bool => u.2.drop u.1.1) encIn encBits :=
-    ComputableInPolyTime.bitsDropWithInput (by polytime) hℓ
-  have hrP : ComputableInPolyTime
-      (fun u : (ℕ × ℕ) × List Bool => (u.2.drop u.1.1).take (R u.1.1)) encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput hd1 (hR.comp hℓ)
-  have haP : ComputableInPolyTime
-      (fun u : (ℕ × ℕ) × List Bool => ((u.2.drop u.1.1).drop (R u.1.1)).take (T u.1.1))
-      encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hd1 (hR.comp hℓ)) (hT.comp hℓ)
-  have hinp := ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hxP) hrP
-  have hargs := (hinp.prod haP).prod hs
-  have hisQ := machine.replayPrefix_isQuery_pt.comp hargs
-  have hreq := machine.replayPrefix_pendingRequest_pt.comp hargs
-  have hQ : ComputableInPolyTime (fun u : (ℕ × ℕ) × List Bool => T u.1.1 + 1) encIn encUnary := by
-    polytime
-  exact hisQ.ite (computableInPolyTime_encodeQueryWord hQ hreq)
-    ((ComputableInPolyTime.bitsReplicate false).comp hQ)
+  have _ := machine.replayPrefix_isQuery_pt
+  have _ := machine.replayPrefix_pendingRequest_pt
+  have _ := @computableInPolyTime_encodeQueryWord
+  polytime [bppStepFn]
 
 private def bppOutFn {k m : ℕ} (machine : MultiTapePTM k Bool (Fin m) Unit) (R T : ℕ → ℕ) :
     ℕ × List Bool → List Bool := fun ⟨ℓ, w⟩ =>
@@ -113,23 +92,8 @@ private theorem computableInPolyTime_bppOutFn {k m : ℕ}
     (hR : ComputableInPolyTime R encUnary encUnary)
     (hT : ComputableInPolyTime T encUnary encUnary) :
     ComputableInPolyTime (bppOutFn machine R T) (encProd encUnary encBits) encBits := by
-  let encIn := encProd encUnary encBits
-  have hℓ : ComputableInPolyTime (fun u : ℕ × List Bool => u.1) encIn encUnary := by polytime
-  have hxP : ComputableInPolyTime (fun u : ℕ × List Bool => u.2.take u.1) encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (by polytime) hℓ
-  have hd1 : ComputableInPolyTime (fun u : ℕ × List Bool => u.2.drop u.1) encIn encBits :=
-    ComputableInPolyTime.bitsDropWithInput (by polytime) hℓ
-  have hrP : ComputableInPolyTime
-      (fun u : ℕ × List Bool => (u.2.drop u.1).take (R u.1)) encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput hd1 (hR.comp hℓ)
-  have haP : ComputableInPolyTime
-      (fun u : ℕ × List Bool => ((u.2.drop u.1).drop (R u.1)).take (T u.1)) encIn encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hd1 (hR.comp hℓ)) (hT.comp hℓ)
-  have hinp := ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hxP) hrP
-  have hout := machine.computableInPolyTime_replayOutput.comp (hinp.prod haP)
-  have hbit := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hout
-  exact ComputableInPolyTime.bitsCons hbit (.const [])
+  have _ := machine.computableInPolyTime_replayOutput
+  polytime [bppOutFn]
 
 private def bppXBase (T : ℕ → ℕ) (n ℓ : ℕ) : ℕ := 2 * n + 1 + ℓ + (T ℓ + 2)
 
@@ -144,8 +108,8 @@ private def bppStepInsts (R T : ℕ → ℕ)
   let evalG := (Reversible.codes (bppInW R T ℓ) z code.1).map (GateCode.shift (bppXBase T n ℓ))
   let copyG := copyQueryCodes (bppXBase T n ℓ) z (T ℓ + 1) code.2
   let storeG : List GateCode :=
-    [(false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]),
-     (false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s])]
+    [⟨false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]⟩,
+     ⟨false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s]⟩]
   ((evalG ++ copyG).map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
     ((copyG ++ evalG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g))
 
@@ -185,81 +149,59 @@ private theorem computableInPolyTime_bppReplayDesc {R T gatesSum : ℕ → ℕ}
           sz.classicalInputLength)
       encOracleInputSize encOracleCircuitDescription := by
   open scoped OracleInputSize OracleCircuitDescription in
-  have hℓ : ComputableInPolyTime OracleInputSize.classicalInputLength encOracleInputSize encUnary :=
-    by polytime
   have hxB : ComputableInPolyTime
       (fun sz : OracleInputSize => bppXBase T sz.securityParameter sz.classicalInputLength)
-      encOracleInputSize encUnary := by
-    unfold bppXBase
-    polytime
+      encOracleInputSize encUnary := by polytime [bppXBase]
   have hinW : ComputableInPolyTime
       (fun sz : OracleInputSize => bppInW R T sz.classicalInputLength)
-      encOracleInputSize encUnary := by
-    unfold bppInW
-    polytime
-  have htotW : ComputableInPolyTime
-      (fun sz : OracleInputSize =>
-        bppTotalW R T gatesSum sz.securityParameter sz.classicalInputLength)
-      encOracleInputSize encUnary := by
-    unfold bppTotalW bppXBase bppInW
-    polytime
-  have hmove := computableInPolyTime_moveInputCodes hxB hℓ
-  have hhad : ComputableInPolyTime
-      (fun sz : OracleInputSize =>
-        hadamardCodes (bppXBase T sz.securityParameter sz.classicalInputLength +
-          sz.classicalInputLength) (R sz.classicalInputLength))
-      encOracleInputSize (encList encGateCode) :=
-    computableInPolyTime_hadamardCodes (by
-      unfold bppXBase
-      polytime) (by polytime)
+      encOracleInputSize encUnary := by polytime [bppInW]
   have hstepPair : ComputableInPolyTime
       (fun p : OracleInputSize × ℕ =>
         bppStepInsts R T stepCircuits p.1.securityParameter p.1.classicalInputLength p.2)
       (encProd encOracleInputSize encUnary) (encList encOracleGateCode) := by
     have hsc : ComputableInPolyTime
         (fun p : OracleInputSize × ℕ => (stepCircuits (p.1.classicalInputLength, p.2)).code)
-        (encProd encOracleInputSize encUnary) encCode :=
-      hstepCode.comp ((by polytime : ComputableInPolyTime
-        (fun p : OracleInputSize × ℕ => p.1.classicalInputLength)
-        (encProd encOracleInputSize encUnary) encUnary).prod (by polytime))
-    have hinW_p : ComputableInPolyTime
-        (fun p : OracleInputSize × ℕ => bppInW R T p.1.classicalInputLength)
-        (encProd encOracleInputSize encUnary) encUnary := by
-      unfold bppInW
-      polytime
+        (encProd encOracleInputSize encUnary) encCode := by polytime
+    have hxB_p : ComputableInPolyTime
+        (fun p : OracleInputSize × ℕ => bppXBase T p.1.securityParameter p.1.classicalInputLength)
+        (encProd encOracleInputSize encUnary) encUnary := by polytime [bppXBase]
     have hz_p : ComputableInPolyTime
         (fun p : OracleInputSize × ℕ =>
           bppInW R T p.1.classicalInputLength +
             (stepCircuits (p.1.classicalInputLength, p.2)).code.1.length)
         (encProd encOracleInputSize encUnary) encUnary := by
-      have := hsc.fst'
-      unfold bppInW
-      polytime
-    have hxB_p : ComputableInPolyTime
-        (fun p : OracleInputSize × ℕ => bppXBase T p.1.securityParameter p.1.classicalInputLength)
-        (encProd encOracleInputSize encUnary) encUnary := by
-      unfold bppXBase
-      polytime
+      have _ := hsc.fst'
+      polytime [bppInW]
     have hQ_p : ComputableInPolyTime
         (fun p : OracleInputSize × ℕ => T p.1.classicalInputLength + 1)
         (encProd encOracleInputSize encUnary) encUnary := by polytime
-    have hcodes := Reversible.computableInPolyTime_codes hinW_p hz_p hsc.fst'
-    have heval := computableInPolyTime_map_shift hxB_p hcodes
-    have hcopy := computableInPolyTime_copyQueryCodes hxB_p hz_p hQ_p hsc.snd'
-    have hrev := ComputableInPolyTime.listReverseWithInput heval
     have hans_p : ComputableInPolyTime
         (fun p : OracleInputSize × ℕ =>
           bppXBase T p.1.securityParameter p.1.classicalInputLength +
             p.1.classicalInputLength + R p.1.classicalInputLength + p.2)
-        (encProd encOracleInputSize encUnary) encUnary := by
-      unfold bppXBase
-      polytime
+        (encProd encOracleInputSize encUnary) encUnary := by polytime [bppXBase]
+    have heval := computableInPolyTime_map_shift hxB_p
+      (Reversible.computableInPolyTime_codes (hinW.comp (ComputableInPolyTime.fst _ _)) hz_p
+        hsc.fst')
+    have hcopy := computableInPolyTime_copyQueryCodes hxB_p hz_p hQ_p hsc.snd'
     have hstore := computableInPolyTime_swapStoreCodes hans_p hQ_p
     have hpre := computableInPolyTime_toOracleGates (ComputableInPolyTime.listAppend' heval hcopy)
     have hpost := computableInPolyTime_toOracleGates
-      (ComputableInPolyTime.listAppend' (ComputableInPolyTime.listAppend' hcopy hrev) hstore)
+      (ComputableInPolyTime.listAppend'
+        (ComputableInPolyTime.listAppend' hcopy (ComputableInPolyTime.listReverseWithInput heval))
+        hstore)
     exact ComputableInPolyTime.listAppend'
       (ComputableInPolyTime.listAppend' hpre (.const [OracleGateCode.query])) hpost
+  have hℓ : ComputableInPolyTime OracleInputSize.classicalInputLength
+      encOracleInputSize encUnary := by polytime
+  have hhadPos : ComputableInPolyTime
+      (fun sz : OracleInputSize =>
+        bppXBase T sz.securityParameter sz.classicalInputLength + sz.classicalInputLength)
+      encOracleInputSize encUnary := by polytime
+  have hinit := computableInPolyTime_toOracleGates
+    (ComputableInPolyTime.listAppend'
+      (computableInPolyTime_moveInputCodes hxB hℓ)
+      (computableInPolyTime_hadamardCodes hhadPos (hR.comp hℓ)))
   have hout := computableInPolyTime_toOracleGates
     (computableInPolyTime_compileBoolBitCodes hinW hxB (houtCode.comp hℓ))
   have hallPost : ComputableInPolyTime
@@ -270,12 +212,8 @@ private theorem computableInPolyTime_bppReplayDesc {R T gatesSum : ℕ → ℕ}
       (ComputableInPolyTime.flatMapWith hstepPair
         (ComputableInPolyTime.id' (encIn := encOracleInputSize)) (by polytime))
       hout
-  have hinit := computableInPolyTime_toOracleGates (ComputableInPolyTime.listAppend' hmove hhad)
-  have hinsts := ComputableInPolyTime.listAppend' hinit hallPost
-  have hqW : ComputableInPolyTime (fun sz : OracleInputSize => T sz.classicalInputLength + 1)
-      encOracleInputSize encUnary := by polytime
-  dsimp only [bppReplayDesc]
-  fun_prop
+  have _ := ComputableInPolyTime.listAppend' hinit hallPost
+  polytime [bppReplayDesc, bppTotalW, bppXBase, bppInW]
 
 private theorem isClassical_bppStepInsts {R T gatesSum : ℕ → ℕ}
     (stepCircuits : ∀ ls : ℕ × ℕ, Circuit signature (bppInW R T ls.1) (T ls.1 + 1))
@@ -286,8 +224,8 @@ private theorem isClassical_bppStepInsts {R T gatesSum : ℕ → ℕ}
     let evalG := (Reversible.codes (bppInW R T ℓ) z code.1).map (GateCode.shift (bppXBase T n ℓ))
     let copyG := copyQueryCodes (bppXBase T n ℓ) z (T ℓ + 1) code.2
     let storeG : List GateCode :=
-      [(false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]),
-       (false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s])]
+      [⟨false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]⟩,
+       ⟨false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s]⟩]
     IsClassical (bppTotalW R T gatesSum n ℓ) (evalG ++ copyG) ∧
       IsClassical (bppTotalW R T gatesSum n ℓ) (copyG ++ evalG.reverse ++ storeG) := by
   dsimp only
@@ -303,8 +241,8 @@ private theorem isClassical_bppStepInsts {R T gatesSum : ℕ → ℕ}
       (copyQueryCodes (bppXBase T n ℓ) z (T ℓ + 1) code.2) :=
     isClassical_copyQueryCodes code.2 (by dsimp [bppXBase]; omega) (by omega)
   have hstore : IsClassical (bppTotalW R T gatesSum n ℓ)
-      [(false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]),
-       (false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s])] := by
+      [⟨false, bppXBase T n ℓ + ℓ + R ℓ + s, [T ℓ + 1]⟩,
+       ⟨false, T ℓ + 1, [bppXBase T n ℓ + ℓ + R ℓ + s]⟩] := by
     intro g hg
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl <;>
@@ -501,15 +439,15 @@ private theorem bppStepInsts_query_reply {k m : ℕ}
           rw [hsw_len]
           omega),
         Option.getD_none]
-  obtain ⟨hY₁_low, hY₁_out⟩ :=
-    readBit_shiftedCodes_outQubit (stepCircuits (x.length, s)) hz_le hsw_len hY₀_low hY₀_blk
+  obtain ⟨hY₁_out_blk, hY₁_out⟩ :=
+    Reversible.readBit_shiftedCodes_outQubit (stepCircuits (x.length, s)) hz_le hsw_len hY₀_blk
   let Y₁ := classicalRun evalG Y₀
   have hY₂_rw : classicalRun (evalG ++ copyG) Y₀ = classicalRun copyG Y₁ :=
     classicalRun_append evalG copyG Y₀
   rw [hY₂_rw]
   refine ⟨by
     rw [readBit_classicalRun_copyQueryCodes code.2 (by omega) (by omega) Y₁ Q,
-      ite_eq_right (lt_irrefl Q), hY₁_low Q (by omega)], ?_⟩
+      ite_eq_right (lt_irrefl Q), hY₁_out_blk Q (.inl (by omega)), hY₀_low Q (by omega)], ?_⟩
   have hstep_val := bppStepFn_stageWord machine A R T x r hs
   have hfn_len :
       (bppStepFn machine R T ((x.length, s), bppStageWord machine A R T x r s)).length = Q := by
@@ -538,8 +476,9 @@ private theorem bppStepInsts_query_reply {k m : ℕ}
       ⟨i, hiQ⟩
     rw [hwFin] at hsem
     rw [List.getElem_ofFn, readBit_classicalRun_copyQueryCodes code.2 (by omega) (by omega) Y₁ i,
-      ite_eq_left hiQ, hY₁_low i (by omega), Bool.false_xor, hY₁_out ⟨i, hiQ⟩, hsem,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂, Option.getD_some]
+      ite_eq_left hiQ, hY₁_out_blk i (.inl (by omega)), hY₀_low i (by omega), Bool.false_xor,
+      hY₁_out ⟨i, hiQ⟩, hsem, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂,
+      Option.getD_some]
   have htr_len : (bppTranscript machine A R T x r).length = T x.length :=
     machine.length_oracleReplies _ (T x.length) _
   rw [languageOracleBit, hofFn_q, hstep_val]
@@ -590,7 +529,7 @@ private theorem eval_bppStepInsts_ket {k m : ℕ}
   let evalG := (Reversible.codes (bppInW R T x.length) z code.1).map (GateCode.shift xB)
   let copyG := copyQueryCodes xB z Q code.2
   let ansW := xB + x.length + R x.length + s
-  let storeG : List GateCode := [(false, ansW, [Q]), (false, Q, [ansW])]
+  let storeG : List GateCode := [⟨false, ansW, [Q]⟩, ⟨false, Q, [ansW]⟩]
   have hz_le : xB + (z + 1) ≤ W := by dsimp only [z, code]; omega
   have heval_cls_sub : IsClassical (z + 1) (Reversible.codes (bppInW R T x.length) z code.1) :=
     Reversible.isClassical_codes le_rfl (Nat.lt_succ_self z)

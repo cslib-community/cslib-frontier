@@ -15,9 +15,8 @@ import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.MapMeasure
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
 
 /-! # The ε-net theorem on countable domains
@@ -206,24 +205,13 @@ theorem le_of_vcSampleSize_le {d m : ℕ} {ε δ N : ℝ} (hε : 0 < ε) (hε1 :
   have hdlog : 0 ≤ (d : ℝ) * Real.log (48 / ε) :=
     mul_nonneg (Nat.cast_nonneg d) (Real.log_nonneg (by rw [le_div_iff₀ hε]; linarith))
   have h8 : 8 ≤ ε * m := by linarith
-  refine ⟨h8, ?_⟩
+  refine ⟨h8, (mul_le_mul_of_nonneg_left hN (by norm_num)).trans ?_⟩
   have hexp : ((m + m : ℕ) : ℝ) / (48 / ε) = ε * m / 24 := by push_cast; field_simp; ring
-  have hlog2 : ε * m / 3 ≤ ε * m / 2 * Real.log 2 := by nlinarith [Real.log_two_gt_d9]
+  have hceil : ε * m / 2 ≤ (⌈ε * m / 2⌉₊ : ℝ) := Nat.le_ceil _
+  have hlog2 := Real.log_two_gt_d9
   have h4 : (4 : ℝ) = 2 ^ 2 := by norm_num
-  rw [Real.log_div (by norm_num) hδ.ne', h4, Real.log_pow] at hm
-  calc 2 * N
-      ≤ 2 * (Real.exp (((m + m : ℕ) : ℝ) / (48 / ε)) * (48 / ε) ^ d) := by gcongr
-    _ ≤ δ * (2 : ℝ) ^ (ε * m / 2) := by
-        rw [hexp, ← Real.log_le_log_iff (by positivity) (by positivity),
-          Real.log_mul two_ne_zero (by positivity),
-          Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow,
-          Real.log_mul hδ.ne' (by positivity), Real.log_rpow two_pos]
-        cast_linarith [Real.log_two_gt_d9]
-    _ ≤ δ * 2 ^ ⌈ε * m / 2⌉₊ := by
-        gcongr
-        calc (2 : ℝ) ^ (ε * m / 2) ≤ (2 : ℝ) ^ (⌈ε * m / 2⌉₊ : ℝ) :=
-              Real.rpow_le_rpow_of_exponent_le (by norm_num) (Nat.le_ceil _)
-          _ = 2 ^ ⌈ε * m / 2⌉₊ := Real.rpow_natCast _ _
+  rw [hexp]
+  real_log [hm, h4]
 
 /-- The explicit sample size makes `2 Π_G(2m) ≤ δ 2 ^ ⌈εm/2⌉` (and `8 ≤ εm`) whenever every
 finite set shattered by `G` has at most `d` points. The proof applies Sauer's lemma in the form
@@ -301,12 +289,8 @@ private theorem measure_pi_card_lt_le_half (μ : Measure Z) [IsProbabilityMeasur
     simp only [Set.mem_ofPred_eq, score, ← Finset.sum_boole] at hb ⊢
     linarith
   have hexp : Real.exp (-((1 / 2) ^ 2 * (ε * m) / 2)) < 1 / 2 := by
-    calc Real.exp (-((1 / 2) ^ 2 * (ε * m) / 2)) ≤ Real.exp (-1) :=
-          Real.exp_le_exp.2 (by nlinarith)
-      _ < 1 / 2 := by
-          rw [Real.exp_neg, inv_lt_comm₀ (Real.exp_pos 1) (by norm_num)]
-          norm_num
-          linarith [Real.exp_one_gt_d9]
+    have h2 : (2 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
+    real_log [h2]
   refine (measure_mono (μ := (Cslib.Probability.PMF.pi fun _ : Fin m => q).toOuterMeasure)
     hsub).trans ?_
   ennreal_to_real

@@ -892,17 +892,6 @@ theorem runInc_gateExtension_eq {K H_alph : Type*} [Field K] [Fintype H_alph] [D
       ⟨Function.update S t₀ (S t₀ + c₀ • fun i => emb (encode T.eval i)), [], true⟩ := by
   rw [runInc_root_eq, incProc_gateExtension_eq hm z hz0 hz1 emb encode decode hdecode hD]
 
-private theorem length_lt_of_nodeAt_gate {d b H : ℕ} (T : Ary.Tree d b H)
-    {P : List (Fin d)} {f : Ary.Gate d b} (hf : T.nodeAt P = .gate f) : P.length < H := by
-  induction T generalizing P with
-  | leaf _ => cases P <;> simp only [Ary.Tree.nodeAt, reduceCtorEq] at hf
-  | node _ ch ih =>
-    cases P with
-    | nil => exact Nat.succ_pos _
-    | cons j P' =>
-      simp only [Ary.Tree.nodeAt_node_cons, List.length_cons] at hf ⊢
-      exact Nat.succ_lt_succ (ih j hf)
-
 /-- One step of `incStep` preserves the stack-depth bound `q.stack.length ≤ H`. -/
 theorem stack_length_incStep_le {K : Type*} [Field K] {d b r m H : ℕ}
     (hd : 0 < d) (hm : 0 < m) (z : Fin m ↪ K)
@@ -917,7 +906,7 @@ theorem stack_length_incStep_le {K : Type*} [Field K] {d b r m H : ℕ}
     | leaf _ => simp only [incStep, Bool.false_eq_true, ↓reduceIte, hread]; exact hq
     | none => simp only [incStep, Bool.false_eq_true, ↓reduceIte, hread]; exact hq
     | gate f =>
-      have hlt : st.length < H := length_minPath st ▸ length_lt_of_nodeAt_gate T hread
+      have hlt : st.length < H := length_minPath st ▸ T.length_lt_of_nodeAt_gate hread
       simp only [incStep, Bool.false_eq_true, ↓reduceIte, hread, beginIncRound, List.length_cons]
       omega
   · cases st with
@@ -1152,36 +1141,11 @@ theorem cleanIncSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
     let k := Nat.clog 2 (m + 1)
     0 < k ∧ d * r * (s - 1) < m ∧ m ≤ 2 ^ k - 1 ∧
       cleanIncSpaceBound d m k H < (d + 1) * r * k := by
-  dsimp only
-  set m := d * r * (s - 1) + 1
-  set k := Nat.clog 2 (m + 1)
   have hdr_mul : (d + 1) * r ≤ 2 * (d * r) := by nlinarith
-  have hdr : 2 ≤ d * r := by omega
-  have hds : d * r ≤ d * r * (s - 1) := by
-    simpa only [mul_one] using Nat.mul_le_mul_left (d * r) (by omega : 1 ≤ s - 1)
-  have hm_ge : 3 ≤ m := by omega
-  obtain ⟨hk_pos, hm_pow, _⟩ := clog_unit_nodes_bounds (m := m) (by omega)
-  change 0 < k at hk_pos
-  change m ≤ 2 ^ k - 1 at hm_pow
-  have hk2 : 2 ≤ k := by
-    by_contra hlt
-    have hpow : 2 ^ k ≤ 2 ^ 1 := Nat.pow_le_pow_right (by decide) (by omega)
-    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
-    omega
-  have hmsize : m.size ≤ k := Nat.size_le.mpr (by
-    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
-    omega)
-  refine ⟨hk_pos, by omega, hm_pow, ?_⟩
-  unfold cleanIncSpaceBound minFrameBits
-  have hm_term : 8 * H * m.size ≤ 8 * H * k := Nat.mul_le_mul_left (8 * H) hmsize
-  set Δ := H * (2 * d.size + 3) + 3
-  have hΔ_mul : 2 * Δ ≤ Δ * k := by
-    calc 2 * Δ = Δ * 2 := Nat.mul_comm 2 Δ
-      _ ≤ Δ * k := Nat.mul_le_mul_left Δ hk2
-  have hbank : (8 * H + 1 + Δ) * k ≤ (d + 1) * r * k :=
-    Nat.mul_le_mul_right k (by dsimp only [Δ]; linarith)
-  dsimp only [Δ] at hΔ_mul hbank
-  nlinarith
+  exact cleanSpaceBound_lt_catalyticBankBits H 2 (H * (2 * d.size + 3) + 3)
+    (bound := fun m k => cleanIncSpaceBound d m k H) hs
+    (by change 2 ≤ d * r + 1; omega) (by linarith) fun m k => by
+      unfold cleanIncSpaceBound minFrameBits; nlinarith
 
 end CleanEncoding
 

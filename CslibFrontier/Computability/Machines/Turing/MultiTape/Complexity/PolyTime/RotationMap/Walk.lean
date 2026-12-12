@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 public import CslibFrontier.Foundations.Combinatorics.Expander.KilledWalk
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Walk programs and certificates for fixed-length graph walks
@@ -142,6 +142,7 @@ private theorem polytime_finSnoc (T : ℕ) :
       simpa only [Fin.snoc_castSucc, Function.comp_def] using
         (pi_apply label j).comp (fst (encPi label) label)
 
+@[local fun_prop]
 private theorem polytime_finTake {T n : ℕ} (hn : n ≤ T) :
     ComputableInPolyTime (Fin.take n hn (α := fun _ => D)) (encPi label) (encPi label) :=
   pi fun i => pi_apply label (i.castLE hn)
@@ -171,13 +172,9 @@ theorem rotationMap_walkAtWithInput (T m : ℕ) :
     ComputableInPolyTime
       (fun p : P × (V × (Fin T → D)) => RotationMap.walkAtWithInput rotate p m)
       (encProd input (encProd vertex (encPi label))) vertex := by
-  rw [show (fun p : P × (V × (Fin T → D)) => RotationMap.walkAtWithInput rotate p m) =
-      fun p => (RotationMap.powRotWithInput rotate (min m T)
-        (p.1, p.2.1, Fin.take (min m T) (Nat.min_le_right m T) p.2.2)).1 from
-    funext fun ⟨_, _, _⟩ => rfl]
-  exact ((rotationMap_powRotWithInput hrotate (min m T)).comp
-    ((fst _ _).prod (((snd _ _).fst').prod
-      ((polytime_finTake (Nat.min_le_right m T)).comp ((snd _ _).snd'))))).fst'
+  have _ := rotationMap_powRotWithInput hrotate (min m T)
+  have _ := polytime_finTake (label := label) (Nat.min_le_right m T)
+  polytime [RotationMap.walkAtWithInput]
 
 include hrotate in
 /-- A killed power branches on the fixed finite signal sequence, computes the actual stopped
@@ -193,15 +190,14 @@ theorem rotationMap_killedPowRotWithInput (T q : ℕ) [NeZero q] (signal : Fin q
         RotationMap.killedPowRotWithInput rotate T q (p.1, p.2.1, p.2.2.1, c))
       (encProd input (encProd vertex (encProd (encPi label) (encPi signal))))
       (encProd vertex (encProd (encPi label) (encPi signal))) := by
+    have _ := rotationMap_powRotWithInput hrotate (killTime c)
+    have _ := polytime_finTake (label := label) (killTime_le c)
     have hwalk : ComputableInPolyTime
         (fun p : P × (V × ((Fin T → D) × (Fin T → Fin q))) =>
           RotationMap.powRotWithInput rotate (killTime c)
             (p.1, p.2.1, Fin.take _ (killTime_le c) p.2.2.1))
         (encProd input (encProd vertex (encProd (encPi label) (encPi signal))))
-        (encProd vertex (encPi label)) :=
-      (rotationMap_powRotWithInput hrotate (killTime c)).comp
-        ((fst _ _).prod (((snd _ _).fst').prod
-          ((polytime_finTake (killTime_le c)).comp ((snd _ _).snd'.fst'))))
+        (encProd vertex (encPi label)) := by polytime
     dsimp only [RotationMap.killedPowRotWithInput]
     refine hwalk.fst'.prod (prod (pi fun i => ?_) (const c))
     by_cases hi : i.val < killTime c

@@ -120,7 +120,7 @@ private def repeated : CSP Table ℕ :=
 example : ((descend
     ⟨repeated, [false, false, false, false, false, false, false, true]⟩).map fun (frame, _) =>
       decide (((frame.cycle.steps.map fun step =>
-        (EdgeAugmenting.recordAt repeated step.1).1).count 0) ≥ 2)) = some true := by
+        (EdgeAugmenting.recordAt repeated step.1).constraint).count 0) ≥ 2)) = some true := by
   decide +kernel
 
 -- The real cycle touches original constraint zero at two distinct copied times.
@@ -141,7 +141,7 @@ example {F : CSP Table ℕ} (o : Occurrence F) :
 example {F : CSP Table ℕ} (w : Walk F) :
     EdgeAugmenting.finish ⟨F, [], [], 0⟩ (EdgeAugmenting.code w) = w.finish :=
   EdgeAugmenting.finish_eq (⟨F, [], [], 0⟩ : EdgeAugmenting.Input) w
-example : EdgeAugmenting.recordAt [] (2 ^ 250) = (0, 0, 0) := by decide +kernel
+example : EdgeAugmenting.recordAt [] (2 ^ 250) = ⟨0, 0, 0⟩ := by decide +kernel
 example : EdgeAugmenting.finish ⟨[], [], [], 0⟩ ⟨123, []⟩ = 123 := by decide
 
 example : Program.safeImprove ⟨multiple, [false]⟩ = none := by decide

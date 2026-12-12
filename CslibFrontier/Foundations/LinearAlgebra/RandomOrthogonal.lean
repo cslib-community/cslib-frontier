@@ -12,6 +12,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
@@ -21,8 +22,6 @@ import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Random vectors orthogonal to a fixed string determine it
@@ -75,9 +74,8 @@ private theorem prod_one_sub_inv_two_pow_ge (m : ℕ) (hm : 1 ≤ m) :
       rw [sub_nonneg, div_le_one (by positivity)]
       exact one_le_pow₀ (by norm_num)
     have hy : (1 : ℝ) / 2 ^ (m + 1) ≤ 1 / 4 := by
-      rw [div_le_div_iff₀ (by positivity) (by norm_num), one_mul, one_mul]
-      calc (4 : ℝ) = 2 ^ 2 := by norm_num
-        _ ≤ 2 ^ (m + 1) := pow_le_pow_right₀ (by norm_num) (by omega)
+      have : (1 : ℝ) ≤ m := by exact_mod_cast hm
+      real_log
     calc 1 / 4 + 1 / (2 : ℝ) ^ (m + 1 + 1)
         ≤ (1 / 4 + 1 / 2 ^ (m + 1)) * (1 - 1 / 2 ^ (m + 1)) := by
           have h2 : (1 : ℝ) / 2 ^ (m + 1 + 1) = 1 / 2 ^ (m + 1) / 2 := by

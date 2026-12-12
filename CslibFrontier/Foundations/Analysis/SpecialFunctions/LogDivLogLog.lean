@@ -24,7 +24,7 @@ Elementary estimates used when inverting factorial growth `2 ^ k * k!` into `Ω(
 lower bounds (such as Czumaj–Vöcking related-machine and balls-into-bins price-of-anarchy bounds):
 
 * `Nat.four_pow_le_two_mul_two_pow_mul_factorial`: `4 ^ k ≤ 2 * (2 ^ k * k!)` for `k ≥ 1`.
-* `Real.one_lt_log_of_three_le`: `1 < log x` for `x ≥ 3`.
+* `Cslib.ForMathlib.Real.one_lt_log_of_three_le`: `1 < log x` for `x ≥ 3`.
 * `Real.add_mul_log_two_le`: `(x + d) * log 2 ≤ (1 + d / 2) * x * log x` for `x ≥ 2`, `d ≥ 0`.
 * `Real.add_one_mul_log_add_one_le`: `(x + 1) * log (x + 1) ≤ 3 * x * log x` for `x ≥ 2`.
 * `Real.inv_mul_log_div_log_log_le`: if `2 ≤ x`, `0 < c`, `exp x < y`, and
@@ -50,12 +50,18 @@ theorem four_pow_le_two_mul_two_pow_mul_factorial {k : ℕ} (hk : 1 ≤ k) :
 
 end Nat
 
-namespace Real
+open Real
+
+namespace Cslib.ForMathlib.Real
 
 /-- `1 < log x` for `x ≥ 3`, since `exp 1 < 3`. -/
 theorem one_lt_log_of_three_le {x : ℝ} (hx : 3 ≤ x) : 1 < log x := by
   rw [← log_exp 1]
   exact log_lt_log (exp_pos 1) ((exp_one_lt_d9.trans (by norm_num)).trans_le hx)
+
+end Cslib.ForMathlib.Real
+
+namespace Real
 
 /-- `(x + d) * log 2 ≤ (1 + d / 2) * x * log x` for `x ≥ 2` and `d ≥ 0`, since `log 2 ≤ log x` and
 `x + d ≤ (1 + d / 2) * x`. -/

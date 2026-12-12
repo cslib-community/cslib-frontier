@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
@@ -191,9 +192,7 @@ def spaceFactor (c_exp : ℕ) : ℕ :=
 
 theorem seven_le_bucketBits (n_max : ℕ) : 7 ≤ bucketBits n_max := by
   dsimp only [bucketBits]
-  calc
-    7 = Nat.clog 2 (2 ^ 7) := (Nat.clog_pow 2 7 (by decide)).symm
-    _ ≤ Nat.clog 2 (32 * max n_max 4) := Nat.clog_mono_right 2 (by omega)
+  nat_log
 
 theorem two_le_bucketBits (n_max : ℕ) : 2 ≤ bucketBits n_max :=
   le_trans (by decide : 2 ≤ 7) (seven_le_bucketBits n_max)
@@ -225,13 +224,10 @@ instance instNonemptyFinNumBuckets (n_max : ℕ) : Nonempty (Fin (numBuckets n_m
 
 theorem numBuckets_le_mul_add_one (n_max : ℕ) :
     numBuckets n_max ≤ 256 * (n_max + 1) := by
-  have hclog := Nat.clog_le_of_le_pow
-    (le_of_lt (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (32 * max n_max 4)))
   have hlog := Nat.pow_log_le_self 2 (show 32 * max n_max 4 ≠ 0 by omega)
   have hpow : numBuckets n_max ≤ 2 * 2 ^ Nat.log 2 (32 * max n_max 4) := by
-    calc numBuckets n_max ≤ 2 ^ (Nat.log 2 (32 * max n_max 4) + 1) :=
-          Nat.pow_le_pow_right (by decide) hclog
-      _ = 2 * 2 ^ Nat.log 2 (32 * max n_max 4) := by ring
+    dsimp only [numBuckets, bucketBits]
+    nat_log
   omega
 
 /-- **All-`n_max` linear space bound (`O_{c_exp}(n_max + 1)`)**:

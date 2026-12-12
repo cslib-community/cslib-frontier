@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -370,11 +371,10 @@ private theorem card_filter_gate_lt_succ (k : ℕ) :
 theorem isQueryBounded_gateStep (X : Fin n → K × Bool) (k : ℕ) (ct : Slot C → K × Bool) :
     (gateStep C H tw x X k ct).IsQueryBounded
       (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).card := by
-  refine ((ProbOracleComp.isQueryBounded_tabulate (R := K × Bool)
-    (slotQuery C tw x (evalLabels C H tw ct X))
-    (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).toList).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono ?_
-  simp [Finset.length_toList]
+  simpa only [gateStep, Finset.length_toList] using
+    (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool)
+      (slotQuery C tw x (evalLabels C H tw ct X))
+      (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).toList).bind_pure
 
 /-- Building the table up to gate `k` makes at most one query per slot below `k`. -/
 theorem isQueryBounded_tableRun (X : Fin n → K × Bool) (k : ℕ) :
@@ -393,13 +393,12 @@ private theorem isCostBounded_gateStep_tweak [DecidableEq T] (htw : Function.Inj
       (gateStep C H tw x X k ct)
       (if ∃ s : Slot C, (s.gate : ℕ) = k ∧ tw s = t then 1 else 0) := by
   classical
-  refine ((ProbOracleComp.isCostBounded_tabulate_eq (R := K × Bool) CCR.Query.tweak
+  refine (ProbOracleComp.isCostBounded_tabulate_eq (R := K × Bool) CCR.Query.tweak
     (slotQuery C tw x (evalLabels C H tw ct X))
     (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).nodup_toList
-    (by simpa [Function.comp_def, slotQuery_tweak] using htw) t).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono ?_
+    (by simpa [Function.comp_def, slotQuery_tweak] using htw) t).bind_pure.mono ?_
   simp only [Finset.mem_toList, Finset.mem_filter, Finset.mem_univ, true_and, slotQuery_tweak,
-    Nat.add_zero, le_refl]
+    le_refl]
 
 private theorem isCostBounded_tableRun_tweak [DecidableEq T] (htw : Function.Injective tw)
     (X : Fin n → K × Bool) (k : ℕ) (t : T) :
@@ -471,9 +470,9 @@ theorem isQueryBounded_reduction (D : View C K → ProbComp Bool) :
   have hcard : (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) < C.size).card =
       Fintype.card (Slot C) := by
     rw [Finset.filter_true_of_mem fun s _ => s.gate.isLt, Finset.card_univ]
-  simpa only [reduction, hcard, Nat.zero_add, Nat.add_zero] using
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform (Fin n → K × Bool))).bind fun X =>
-      (isQueryBounded_tableRun C H tw x X C.size).bind fun ct =>
+  simpa only [reduction, hcard] using
+    ProbOracleComp.isCostBounded_sample_bind fun X =>
+      (isQueryBounded_tableRun C H tw x X C.size).bind_zero_right fun ct =>
         ProbOracleComp.IsQueryBounded.sample
           (D (simulateWith C H tw (C.eval interpretation x) X ct))
 
@@ -484,12 +483,10 @@ theorem isTweakUnique_reduction [DecidableEq T] (htw : Function.Injective tw)
     CCR.IsTweakUnique (reduction C H tw x D) := by
   classical
   intro t
-  refine ((ProbOracleComp.isCostBounded_sample _
-    (ProbComp.uniform (Fin n → K × Bool))).bind fun X =>
-    (isCostBounded_tableRun_tweak C H tw x htw X C.size t).bind fun ct =>
-    ProbOracleComp.isCostBounded_sample _
-      (D (simulateWith C H tw (C.eval interpretation x) X ct))).mono ?_
-  split_ifs <;> omega
+  exact ProbOracleComp.isCostBounded_sample_bind fun X =>
+    ((isCostBounded_tableRun_tweak C H tw x htw X C.size t).bind_zero_right fun ct =>
+      ProbOracleComp.isCostBounded_sample _
+        (D (simulateWith C H tw (C.eval interpretation x) X ct))).mono (by split_ifs <;> omega)
 
 theorem eval_run_reduction (D : View C K → ProbComp Bool)
     (f : CCR.Query (K × Bool) T → K × Bool) :

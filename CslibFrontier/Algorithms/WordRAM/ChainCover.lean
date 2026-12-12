@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.ChainCover
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Tactic.Linarith
 
 /-!
 # Dilworth minimum chain cover and maximum antichain on the word RAM
@@ -133,12 +133,7 @@ theorem antichainList_ofEnum {α : Type*} {n : ℕ} [LT α] [DecidableLT α] (e 
 theorem length_antichainList_ofEnum {α : Type*} {n : ℕ} [LT α] [DecidableLT α] (e : Fin n ≃ α) :
     (ofEnum e).antichainList.length = (minChainCover e).antichain.card := by
   rw [antichainList_ofEnum, List.length_map]
-  have hnd : ((List.finRange n).filter fun i => decide (i ∈ (minChainCover e).antichain)).Nodup :=
-    (List.nodup_finRange n).filter _
-  rw [← List.toFinset_card_of_nodup hnd]
-  congr 1
-  ext i
-  simp
+  exact ((List.nodup_finRange n).filter _).length_eq_card_of_mem_iff fun i => by simp
 
 theorem encode_length (inst : PosetInstance) :
     inst.encode.length = 1 + inst.n * inst.n := by

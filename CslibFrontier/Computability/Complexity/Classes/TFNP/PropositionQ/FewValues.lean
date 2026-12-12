@@ -209,10 +209,11 @@ private theorem mem_NPMVWithOracle_below {R : List Bool → List Bool → Prop}
       c x < padWord (p.eval x.length) z ∧
         padWord (p.eval x.length) y < padWord (p.eval x.length) z)) ∈
       NPMVWithOracle A encBits := by
-  obtain ⟨T, ⟨⟨q, hq⟩, VT, hVT, hTV⟩, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hRM
+  obtain ⟨T, hT, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hRM
+  obtain ⟨⟨q, hq⟩, VT, hVT, hTV⟩ := mem_FNPWithOracle.1 hT
   let m : List Bool → ℕ := fun x => p.eval x.length
   have h3q (n : ℕ) : (3 * q + 1).eval n = 3 * q.eval n + 1 := by simp
-  refine ⟨⟨p, fun x y h => hp x y h.1⟩, ?_⟩
+  refine mem_NPMVWithOracle.2 ⟨⟨p, fun x y h => hp x y h.1⟩, ?_⟩
   let G : List Bool × List Bool → List Bool → Prop := fun xy cert =>
     cert.length ≤ (3 * q + 1).eval xy.1.length ∧ T xy.1 (undelimit cert) ∧
       undelimit (undelimit cert) = xy.2 ∧ (padWord (m xy.1) xy.2 = c xy.1 ∨
@@ -228,7 +229,7 @@ private theorem mem_NPMVWithOracle_below {R : List Bool → List Bool → Prop}
           !decide (padWord (m inp.word) (undelimit (dropDelimited inp.cert)) ≤
             padWord (m inp.word) inp.value))
   have hG : G ∈ FNPWithOracle A (encProd encBits encBits) := by
-    refine ⟨⟨3 * q + 1, fun xy cert h => h.1.trans (Polynomial.eval_mono _ ?_)⟩,
+    refine mem_FNPWithOracle.2 ⟨⟨3 * q + 1, fun xy cert h => h.1.trans (Polynomial.eval_mono _ ?_)⟩,
       fun ((x, y), cert) =>
         checkBelow ⟨x, y, cert⟩ (VT (x, undelimit cert)) (VT (x, dropDelimited cert)) (c x),
       ?_, fun xy cert => ?_⟩
@@ -249,7 +250,7 @@ private theorem mem_NPMVWithOracle_below {R : List Bool → List Bool → Prop}
         Bool.not_eq_true', decide_eq_false_iff_not, not_le, and_assoc]
   convert searchDomain_mem_NPWithOracle hG using 1
   ext ⟨x, y⟩
-  simp only [mem_searchDomain, Set.mem_ofPred_eq, G]
+  simp only [mem_searchDomain, mem_searchGraph, G]
   symm
   constructor
   · rintro ⟨cert, -, h1, rfl, h2 | ⟨h2, h3, h4⟩⟩
@@ -277,7 +278,7 @@ private theorem PropositionQ'.exists_refinement_succ (hQ : PropositionQ' A) {k :
     ∃ R' ∈ NPkVWithOracle A encBits (k + 1), IsTotalSearch R' ∧ ∀ x w, R' x w → R x w := by
   classical
   obtain ⟨hRM, hfin⟩ := hR
-  obtain ⟨p, hp⟩ := hRM.1
+  obtain ⟨p, hp⟩ := (mem_NPMVWithOracle.1 hRM).1
   obtain ⟨c, hc, hcbound⟩ := hQ.exists_between hRM hp htot
   -- Keep `c x` and every value below some value above `c x`.
   refine ⟨_, ⟨mem_NPMVWithOracle_below hRM hp hc, fun x => ?_⟩, fun x => ?_, fun x y h => h.1⟩

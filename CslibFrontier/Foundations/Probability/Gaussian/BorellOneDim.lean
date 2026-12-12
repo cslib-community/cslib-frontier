@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.NoiseSemigroup
 import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.Deriv.Prod
@@ -395,9 +396,7 @@ private theorem exists_abs_eval_mul_exp_le (p : Polynomial ℝ) :
       have := Real.pow_div_factorial_le_exp |v| (abs_nonneg v) n
       rwa [div_le_iff₀ (by positivity), mul_comm] at this
     have h2 : rexp |v| * rexp (-v ^ 2 / 4) ≤ rexp 1 := by
-      rw [← Real.exp_add]
-      refine Real.exp_le_exp.2 ?_
-      nlinarith [sq_nonneg (|v| - 2), sq_abs v]
+      real_log [sq_nonneg (|v| - 2), sq_abs v]
     rw [Polynomial.eval_monomial, abs_mul, abs_pow, mul_assoc]
     refine mul_le_mul_of_nonneg_left ?_ (abs_nonneg a)
     calc |v| ^ n * rexp (-v ^ 2 / 4) ≤ n.factorial * rexp |v| * rexp (-v ^ 2 / 4) :=
@@ -417,15 +416,11 @@ private theorem exists_abs_mul_gaussianPDFReal_mul_eval_le {F : ℝ → ℝ} {M 
   refine ⟨M * ((√(2 * π))⁻¹ * (C * rexp (1 / 4))), fun u₀ u w hu => ?_⟩
   have hφ : φ (w - u) =
       (√(2 * π))⁻¹ * (rexp (-(w - u) ^ 2 / 4) * rexp (-(w - u) ^ 2 / 4)) := by
-    rw [← Real.exp_add]
     simp only [gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero]
-    congr 2
-    ring
+    real_log
   have hexp : rexp (-(w - u) ^ 2 / 4) ≤ rexp (1 / 4) * rexp (-(1 / 8) * (w - u₀) ^ 2) := by
-    rw [← Real.exp_add]
-    refine Real.exp_le_exp.2 ?_
     have h1 := abs_lt.1 hu
-    nlinarith [sq_nonneg (w - u₀ - 2 * (u - u₀)),
+    real_log [sq_nonneg (w - u₀ - 2 * (u - u₀)),
       mul_pos (by linarith [h1.2] : 0 < 1 - (u - u₀)) (by linarith [h1.1] : 0 < 1 + (u - u₀))]
   have h3 : |q.eval (w - u)| * rexp (-(w - u) ^ 2 / 4) * rexp (-(w - u) ^ 2 / 4) ≤
       C * (rexp (1 / 4) * rexp (-(1 / 8) * (w - u₀) ^ 2)) :=

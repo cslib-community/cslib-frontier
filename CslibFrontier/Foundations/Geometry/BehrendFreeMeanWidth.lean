@@ -742,59 +742,47 @@ private theorem oddHarmonicWeight_nonneg {ε : ℝ} (hε : ε ∈ Set.Icc (-1 : 
   rcases hε with ⟨h1, h2⟩
   nlinarith [Real.neg_one_le_cos (3 * θ), Real.cos_le_one (3 * θ)]
 
+private theorem integral_cos_nat_mul {n : ℕ} (hn : n ≠ 0) :
+    ∫ θ in (0 : ℝ)..(2 * Real.pi), Real.cos ((n : ℝ) * θ) = 0 := by
+  rw [intervalIntegral.integral_comp_mul_left (f := Real.cos) (Nat.cast_ne_zero.mpr hn),
+    integral_cos, mul_zero, Real.sin_zero, sub_zero,
+    show (n : ℝ) * (2 * Real.pi) = 0 + n * (2 * Real.pi) by ring,
+    Real.sin_add_nat_mul_two_pi, Real.sin_zero, smul_zero]
+
+private theorem integral_sin_nat_mul {n : ℕ} (hn : n ≠ 0) :
+    ∫ θ in (0 : ℝ)..(2 * Real.pi), Real.sin ((n : ℝ) * θ) = 0 := by
+  rw [intervalIntegral.integral_comp_mul_left (f := Real.sin) (Nat.cast_ne_zero.mpr hn),
+    integral_sin, mul_zero, Real.cos_zero,
+    Real.cos_nat_mul_two_pi, sub_self, smul_zero]
+
+private theorem integral_trig_lincomb_zero {f g h : ℝ → ℝ} (c : ℝ)
+    (hg : Continuous g) (hh : Continuous h) (heq : ∀ θ, f θ = (g θ + c * h θ) / 2)
+    (hIg : ∫ θ in (0 : ℝ)..(2 * Real.pi), g θ = 0)
+    (hIh : ∫ θ in (0 : ℝ)..(2 * Real.pi), h θ = 0) :
+    ∫ θ in (0 : ℝ)..(2 * Real.pi), f θ = 0 := by
+  rw [show f = fun θ => (g θ + c * h θ) / 2 from funext heq, intervalIntegral.integral_div,
+    intervalIntegral.integral_add (hg.intervalIntegrable _ _)
+      ((hh.const_mul c).intervalIntegrable _ _),
+    intervalIntegral.integral_const_mul, hIg, hIh]
+  ring
+
 private theorem integral_cos_three_mul_cos :
-    ∫ θ in (0 : ℝ)..(2 * Real.pi), Real.cos (3 * θ) * Real.cos θ = 0 := by
-  let F : ℝ → ℝ := fun θ => (1 / 8 : ℝ) * Real.sin (4 * θ) + (1 / 4 : ℝ) * Real.sin (2 * θ)
-  have hderiv : ∀ θ ∈ Set.uIcc (0 : ℝ) (2 * Real.pi),
-      HasDerivAt F (Real.cos (3 * θ) * Real.cos θ) θ := by
-    intro θ _
-    have h1 : HasDerivAt (fun t : ℝ => (4 : ℝ) * t) 4 θ := by
-      simpa using (hasDerivAt_id θ).const_mul 4
-    have h2 : HasDerivAt (fun t : ℝ => (2 : ℝ) * t) 2 θ := by
-      simpa using (hasDerivAt_id θ).const_mul 2
-    have hd := ((Real.hasDerivAt_sin (4 * θ)).comp θ h1).const_mul (1 / 8 : ℝ) |>.add
-      (((Real.hasDerivAt_sin (2 * θ)).comp θ h2).const_mul (1 / 4 : ℝ))
-    refine hd.congr_deriv ?_
-    have hc4 : Real.cos (4 * θ) = Real.cos (3 * θ + θ) := by ring_nf
-    have hc2 : Real.cos (2 * θ) = Real.cos (3 * θ - θ) := by ring_nf
-    rw [hc4, hc2, Real.cos_add, Real.cos_sub]
-    ring
-  have hint : IntervalIntegrable (fun x => Real.cos (3 * x) * Real.cos x) volume 0
-      (2 * Real.pi) :=
-    (by fun_prop : Continuous fun x => Real.cos (3 * x) * Real.cos x).intervalIntegrable _ _
-  rw [integral_eq_sub_of_hasDerivAt hderiv hint]
-  have hs4 : Real.sin (4 * (2 * Real.pi)) = 0 := by
-    simpa using Real.sin_add_nat_mul_two_pi 0 4
-  have hs2 : Real.sin (2 * (2 * Real.pi)) = 0 := by
-    simpa using Real.sin_add_nat_mul_two_pi 0 2
-  simp [F, hs4, hs2]
+    ∫ θ in (0 : ℝ)..(2 * Real.pi), Real.cos (3 * θ) * Real.cos θ = 0 :=
+  integral_trig_lincomb_zero (g := fun θ => Real.cos ((4 : ℕ) * θ))
+    (h := fun θ => Real.cos ((2 : ℕ) * θ)) 1 (by fun_prop) (by fun_prop) (fun θ => by
+      rw [Nat.cast_ofNat, Nat.cast_ofNat, show (4 : ℝ) * θ = 3 * θ + θ by ring,
+        show (2 : ℝ) * θ = 3 * θ - θ by ring, Real.cos_add, Real.cos_sub]
+      ring)
+    (integral_cos_nat_mul (by decide)) (integral_cos_nat_mul (by decide))
 
 private theorem integral_cos_three_mul_sin :
-    ∫ θ in (0 : ℝ)..(2 * Real.pi), Real.cos (3 * θ) * Real.sin θ = 0 := by
-  let F : ℝ → ℝ := fun θ => -(1 / 8 : ℝ) * Real.cos (4 * θ) + (1 / 4 : ℝ) * Real.cos (2 * θ)
-  have hderiv : ∀ θ ∈ Set.uIcc (0 : ℝ) (2 * Real.pi),
-      HasDerivAt F (Real.cos (3 * θ) * Real.sin θ) θ := by
-    intro θ _
-    have h1 : HasDerivAt (fun t : ℝ => (4 : ℝ) * t) 4 θ := by
-      simpa using (hasDerivAt_id θ).const_mul 4
-    have h2 : HasDerivAt (fun t : ℝ => (2 : ℝ) * t) 2 θ := by
-      simpa using (hasDerivAt_id θ).const_mul 2
-    have hd := ((Real.hasDerivAt_cos (4 * θ)).comp θ h1).const_mul (-(1 / 8 : ℝ)) |>.add
-      (((Real.hasDerivAt_cos (2 * θ)).comp θ h2).const_mul (1 / 4 : ℝ))
-    refine hd.congr_deriv ?_
-    have hs4 : Real.sin (4 * θ) = Real.sin (3 * θ + θ) := by ring_nf
-    have hs2 : Real.sin (2 * θ) = Real.sin (3 * θ - θ) := by ring_nf
-    rw [hs4, hs2, Real.sin_add, Real.sin_sub]
-    ring
-  have hint : IntervalIntegrable (fun x => Real.cos (3 * x) * Real.sin x) volume 0
-      (2 * Real.pi) :=
-    (by fun_prop : Continuous fun x => Real.cos (3 * x) * Real.sin x).intervalIntegrable _ _
-  rw [integral_eq_sub_of_hasDerivAt hderiv hint]
-  have hc4 : Real.cos (4 * (2 * Real.pi)) = 1 := by
-    simpa [mul_assoc] using Real.cos_nat_mul_two_pi 4
-  have hc2 : Real.cos (2 * (2 * Real.pi)) = 1 := by
-    simpa [mul_assoc] using Real.cos_nat_mul_two_pi 2
-  simp [F, hc4, hc2]
+    ∫ θ in (0 : ℝ)..(2 * Real.pi), Real.cos (3 * θ) * Real.sin θ = 0 :=
+  integral_trig_lincomb_zero (g := fun θ => Real.sin ((4 : ℕ) * θ))
+    (h := fun θ => Real.sin ((2 : ℕ) * θ)) (-1) (by fun_prop) (by fun_prop) (fun θ => by
+      rw [Nat.cast_ofNat, Nat.cast_ofNat, show (4 : ℝ) * θ = 3 * θ + θ by ring,
+        show (2 : ℝ) * θ = 3 * θ - θ by ring, Real.sin_add, Real.sin_sub]
+      ring)
+    (integral_sin_nat_mul (by decide)) (integral_sin_nat_mul (by decide))
 
 private theorem integral_weight_mul_inner (ε : ℝ) (v : EuclideanSpace ℝ (Fin 2)) :
     ∫ θ in (0 : ℝ)..(2 * Real.pi),

@@ -363,7 +363,9 @@ theorem exists_verifier_eq_true_iff (a : EncodedStructure) :
 class defined by the sentence. -/
 theorem isVerifier {K : Set (Bundled.{0} L.Structure)}
     (hK : ∀ (M : Bundled.{0} L.Structure) [Finite M], M ∈ K ↔ Φ.Realize M) :
-    IsVerifier encStructure ℓ.polynomial (ℓ.verifier v) (v.queryLanguage K) := by
+    ∀ a, a ∈ v.queryLanguage K ↔
+      ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ (ℓ.verifier v)
+      (a, w) = true := by
   intro a
   have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
   rw [exists_verifier_eq_true_iff, Vocabulary.mem_queryLanguage, hK (v.decoded a)]
@@ -452,7 +454,7 @@ the finite structures satisfying `Φ`, with respect to the encoding of structure
 vocabulary. -/
 theorem queryLanguage_mem_NP : v.queryLanguage {M | Φ.Realize M} ∈ NP encStructure :=
   let ℓ := Layout.ofFinite Φ
-  ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier,
+  mem_NP.2 ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier,
     ℓ.isVerifier fun _ _ => Iff.rfl⟩
 
 end Sentence
@@ -466,6 +468,6 @@ theorem Definable.queryLanguage_mem_NP {L : Language.{u, v}} [L.IsRelational] (v
     v.queryLanguage K ∈ NP encStructure :=
   let ⟨Φ, hΦ⟩ := hK
   let ℓ := Sentence.Layout.ofFinite Φ
-  ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier, ℓ.isVerifier hΦ⟩
+  mem_NP.2 ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier, ℓ.isVerifier hΦ⟩
 
 end Cslib.Logic.ESO

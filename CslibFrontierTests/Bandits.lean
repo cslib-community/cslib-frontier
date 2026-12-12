@@ -4,14 +4,33 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.MachineLearning.Boosting.Margin
+import CslibFrontier.MachineLearning.OnlineLearning.Bandit
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.UCB1
+import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
+import CslibFrontier.MachineLearning.OnlineLearning.Calibration
+import CslibFrontier.MachineLearning.OnlineLearning.FPL
+import CslibFrontier.MachineLearning.Rademacher.Linear
+import Mathlib.Data.Fin.VecNotation
 import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
-/-! Checks for multi-armed bandits (`Bandits/{Basic,EXP3,UCB1}`): non-vacuous `K = 2` (`Bool`)
-oblivious and stochastic bandit instances, single-arm partial-information weight updates,
-importance-weighted unbiasedness on unequal probabilities, `UCB1` initialization and deterministic
-tie-breaking boundary witnesses, and concrete small-horizon regret bounds for `EXP3` and `UCB1`. -/
+/-!
+# Online learning, multi-armed bandits, Blackwell calibration, and boosting margin tests
+
+Consolidated non-vacuity and positive/negative boundary tests for oblivious/stochastic bandits,
+FPL, Blackwell approachability/calibration, and boosting margins.
+-/
+
+set_option linter.privateModule false
+namespace CslibFrontierTests.Merged.Bandits
 
 namespace CslibFrontierTests.Bandits
 
@@ -102,7 +121,7 @@ example :
 noncomputable def bernoulliHalfLaw : Measure ℝ :=
   (1 / 2 : ℝ≥0∞) • Measure.dirac (0 : ℝ) + (1 / 2 : ℝ≥0∞) • Measure.dirac (1 : ℝ)
 
-instance : IsProbabilityMeasure bernoulliHalfLaw where
+local instance : IsProbabilityMeasure bernoulliHalfLaw where
   measure_univ := by
     simp only [bernoulliHalfLaw, one_div, FunLike.coe_add, smul_apply, Pi.add_apply,
       measure_univ, smul_eq_mul, mul_one]
@@ -300,3 +319,726 @@ example : twoArmStochastic.stochasticRegret ucb1Policy 0 = 0 := by
   simp [StochasticBandit.expectedPulls_def]
 
 end CslibFrontierTests.Bandits
+
+end CslibFrontierTests.Merged.Bandits
+
+namespace CslibFrontierTests.Merged.BanditFPL
+
+namespace CslibFrontierTests.BanditFPL
+
+open Finset Real
+open Cslib.MachineLearning.OnlineLearning.Experts
+open Cslib.MachineLearning.OnlineLearning.FPL
+open scoped BigOperators
+
+/-! ### Shared test loss sequences -/
+
+/-- Alternating two-expert binary losses `(1, 0), (0, 1), (1, 0), (0, 1), …`. -/
+private def altLoss (t : ℕ) (i : Fin 2) : ℝ :=
+  if t % 2 = 0 then (if i = 0 then 1 else 0) else (if i = 1 then 1 else 0)
+
+private lemma altLoss_mem_Icc (t : ℕ) (i : Fin 2) : altLoss t i ∈ Set.Icc (0 : ℝ) 1 := by
+  unfold altLoss
+  split_ifs <;> norm_num
+
+private lemma isOnlineAlgorithm_pw_half {ι : Type*} [Fintype ι] [Nonempty ι] :
+    IsOnlineAlgorithm (prob (mwFactor (1 / 2)) : (ℕ → ι → ℝ) → ℕ → ι → ℝ) :=
+  isOnlineAlgorithm_prob fun x hx => by
+    rw [mwFactor_apply]
+    linarith [hx.2]
+
+/-! ### Partial-information (bandit) block-exploration reduction (`Bandit.lean`) -/
+
+/-- Canonical injection `0 ↦ 0, 1 ↦ 1` of `Fin 2` into `Fin 3`. -/
+private def emb23 : Fin 2 ↪ Fin 3 := Fin.castLEEmb (by decide)
+
+/-- Uniform injection schedule for `Fin 2` inside blocks of length `m = 3`. -/
+private noncomputable def sched23 : ExplorationSchedule (Fin 2) 3 (Fin 2 ↪ Fin 3) :=
+  uniformInjExplorationSchedule (by omega : 0 < 3) (by decide : Fintype.card (Fin 2) ≤ 3)
+
+/-- Concrete block average over `m = 3`: block `0` of `altLoss` has `(1, 0), (0, 1), (1, 0)`,
+giving `(2 / 3, 1 / 3)`. -/
+example : blockAvgLoss 3 altLoss 0 0 = 2 / 3 ∧ blockAvgLoss 3 altLoss 0 1 = 1 / 3 := by
+  simp only [blockAvgLoss_apply, Fin.sum_univ_three]
+  norm_num [altLoss]
+
+/-- Under `ω = ![emb23, emb23]`, in block `0` round `0` explores arm `0`, round `1` explores arm
+`1`, and round `2` (`r = 2`) exploits with `H`. -/
+example (H : (ℕ → Fin 2 → ℝ) → ℕ → Fin 2 → ℝ) :
+    let ω : Fin 2 → (Fin 2 ↪ Fin 3) := ![emb23, emb23]
+    mabPlay (by omega : 0 < 3) sched23 H ω altLoss 0 0 = 1 ∧
+      mabPlay (by omega : 0 < 3) sched23 H ω altLoss 1 1 = 1 ∧
+      mabPlay (by omega : 0 < 3) sched23 H ω altLoss 2 0 =
+        H (exploredLoss sched23 ω altLoss) 0 0 := by
+  intro ω
+  refine ⟨?_, ?_, ?_⟩
+  · have h := mabPlay_apply_explore (by omega : 0 < 3) sched23 H ω altLoss 0 0 0
+    have h0 : (sched23.time (ω 0) 0).val = 0 := by
+      simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+      decide
+    simpa only [Fin.val_zero, zero_mul, zero_add, h0, ↓reduceIte] using h
+  · have h := mabPlay_apply_explore (by omega : 0 < 3) sched23 H ω altLoss 0 1 1
+    have h1 : (sched23.time (ω 0) 1).val = 1 := by
+      simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+      decide
+    simpa only [Fin.val_zero, zero_mul, zero_add, h1, ↓reduceIte] using h
+  · have h := mabPlay_apply_exploit (by omega : 0 < 3) sched23 H ω altLoss 0
+      (r := (2 : Fin 3)) (fun i => by
+        simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+        fin_cases i <;> decide) 0
+    simpa only [Fin.val_zero, Fin.val_two, zero_mul, zero_add] using h
+
+/-- **Bandit-feedback invariance (`mabPlay_bandit_congr`)**: under `ω = ![emb23, emb23]`, in block
+`0` only `(t = 0, i = 0)` and `(t = 1, i = 1)` are observed. Replacing every other entry of
+`altLoss` (the unplayed arms `(0, 1)` and `(1, 0)`, both arms at exploitation round `2`, and all
+rounds `t ≥ 3`) with `42` leaves `mabPlay` at round `5` (`τ = 1, r = 2`) completely unchanged. -/
+example :
+    let ω : Fin 2 → (Fin 2 ↪ Fin 3) := ![emb23, emb23]
+    let ℓ_unobs : ℕ → Fin 2 → ℝ := fun t i =>
+      if (t = 0 ∧ i = 0) ∨ (t = 1 ∧ i = 1) then altLoss t i else 42
+    mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω altLoss 5 =
+      mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω ℓ_unobs 5 := by
+  intro ω ℓ_unobs
+  refine mabPlay_bandit_congr (by omega : 0 < 3) sched23 isOnlineAlgorithm_pw_half ω
+    (fun σ _ i => altLoss_mem_Icc _ i) fun σ hσ i => ?_
+  fin_cases σ
+  · fin_cases i
+    · have h0 : (sched23.time (ω 0) 0).val = 0 := by
+        simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+        decide
+      change altLoss (0 * 3 + (sched23.time (ω 0) 0).val) 0 =
+        ℓ_unobs (0 * 3 + (sched23.time (ω 0) 0).val) 0
+      rw [h0]
+      rfl
+    · have h1 : (sched23.time (ω 0) 1).val = 1 := by
+        simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+        decide
+      change altLoss (0 * 3 + (sched23.time (ω 0) 1).val) 1 =
+        ℓ_unobs (0 * 3 + (sched23.time (ω 0) 1).val) 1
+      rw [h1]
+      rfl
+  · change 1 < 5 / 3 at hσ
+    omega
+
+/-- **Observed-arm sensitivity witness**: flipping *only* the observed arm's loss at `(0, 0)`
+from `altLoss 0 0 = 1` to `0` changes `mabPlay` in block `1` (round `5`) from `(1 / 2, 1 / 2)` to
+`(2 / 3, 1 / 3)`, proving `mabPlay_bandit_congr`'s hypothesis cannot omit observed exploration
+entries. -/
+example :
+    let ω : Fin 2 → (Fin 2 ↪ Fin 3) := ![emb23, emb23]
+    let ℓ_obsFlip : ℕ → Fin 2 → ℝ := fun t i =>
+      if t = 0 ∧ i = 0 then 0 else altLoss t i
+    mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω altLoss 5 0 = 1 / 2 ∧
+      mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω ℓ_obsFlip 5 0 = 2 / 3 ∧
+      mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω altLoss 5 ≠
+        mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω ℓ_obsFlip 5 := by
+  intro ω ℓ_obsFlip
+  have hnoexp : ∀ i : Fin 2, sched23.time (ω 1) i ≠ (2 : Fin 3) := fun i => by
+    simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+    fin_cases i <;> decide
+  have hexpl_alt : mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω altLoss 5 0 =
+      prob (mwFactor (1 / 2)) (exploredLoss sched23 ω altLoss) 1 0 := by
+    simpa only [Fin.isValue, Fin.val_one, Fin.val_two, one_mul, Nat.reduceAdd] using
+      mabPlay_apply_exploit (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω altLoss 1
+        hnoexp 0
+  have hexpl_flip : mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω ℓ_obsFlip 5 0 =
+      prob (mwFactor (1 / 2)) (exploredLoss sched23 ω ℓ_obsFlip) 1 0 := by
+    simpa only [Fin.isValue, Fin.val_one, Fin.val_two, one_mul, Nat.reduceAdd] using
+      mabPlay_apply_exploit (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω ℓ_obsFlip 1
+        hnoexp 0
+  have ht0 : (sched23.time (ω ⟨0, by omega⟩) 0).val = 0 := by
+    simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+    decide
+  have ht1 : (sched23.time (ω ⟨0, by omega⟩) 1).val = 1 := by
+    simp only [sched23, uniformInjExplorationSchedule_time, emb23, ω]
+    decide
+  have hc_alt0 : exploredLoss sched23 ω altLoss 0 0 = 1 := by
+    rw [exploredLoss_of_lt sched23 ω altLoss (by omega : 0 < 2) 0, zero_mul, zero_add, ht0]
+    norm_num [altLoss]
+  have hc_alt1 : exploredLoss sched23 ω altLoss 0 1 = 1 := by
+    rw [exploredLoss_of_lt sched23 ω altLoss (by omega : 0 < 2) 1, zero_mul, zero_add, ht1]
+    norm_num [altLoss]
+  have hc_flip0 : exploredLoss sched23 ω ℓ_obsFlip 0 0 = 0 := by
+    rw [exploredLoss_of_lt sched23 ω ℓ_obsFlip (by omega : 0 < 2) 0, zero_mul, zero_add, ht0]
+    simp only [ℓ_obsFlip, and_self, ↓reduceIte]
+  have hc_flip1 : exploredLoss sched23 ω ℓ_obsFlip 0 1 = 1 := by
+    rw [exploredLoss_of_lt sched23 ω ℓ_obsFlip (by omega : 0 < 2) 1, zero_mul, zero_add, ht1]
+    norm_num [ℓ_obsFlip, altLoss]
+  have hval_alt : mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω altLoss 5 0 =
+      1 / 2 := by
+    rw [hexpl_alt, prob, potential, Fin.sum_univ_two, weight_succ, weight_succ, weight_zero,
+      weight_zero, hc_alt0, hc_alt1]
+    norm_num [mwFactor_apply]
+  have hval_flip : mabPlay (by omega : 0 < 3) sched23 (prob (mwFactor (1 / 2))) ω ℓ_obsFlip 5 0 =
+      2 / 3 := by
+    rw [hexpl_flip, prob, potential, Fin.sum_univ_two, weight_succ, weight_succ, weight_zero,
+      weight_zero, hc_flip0, hc_flip1]
+    norm_num [mwFactor_apply]
+  refine ⟨hval_alt, hval_flip, fun heq => ?_⟩
+  have hcongr := congrFun heq 0
+  rw [hval_alt, hval_flip] at hcongr
+  norm_num at hcongr
+
+/-- Generic block reduction `mabPlay_expected_loss_le` on a non-divisible horizon
+`T = 7 = 2 * 3 + 1` with capped Polynomial Weights (`mw_regret_le_sqrt_of_mem_Icc`). -/
+example :
+    have : Nonempty (Fin 2 ↪ Fin 3) := ⟨emb23⟩
+    (𝔼 ω : Fin 2 → (Fin 2 ↪ Fin 3),
+        ∑ t ∈ range 7, ∑ j,
+          mabPlay (by omega : 0 < 3) sched23
+            (prob (mwFactor (min √(log (Fintype.card (Fin 2)) / (2 : ℕ)) (1 / 2))))
+            ω altLoss t j * altLoss t j) ≤
+      minCumLoss altLoss 7 + 2 * 2 + 1 + 3 * (2 * √(2 * log 2)) := by
+  have : Nonempty (Fin 2 ↪ Fin 3) := ⟨emb23⟩
+  have halg : IsOnlineAlgorithm
+      (prob (mwFactor (min √(log (Fintype.card (Fin 2)) / (2 : ℕ)) (1 / 2))) :
+        (ℕ → Fin 2 → ℝ) → ℕ → Fin 2 → ℝ) :=
+    isOnlineAlgorithm_prob fun x hx => by
+      rw [mwFactor_apply]
+      have hnn : 0 ≤ min √(log (Fintype.card (Fin 2)) / (2 : ℕ)) (1 / 2) :=
+        le_min (sqrt_nonneg _) (by norm_num)
+      have hle : min √(log (Fintype.card (Fin 2)) / (2 : ℕ)) (1 / 2) ≤ 1 / 2 := min_le_right _ _
+      nlinarith [hx.2]
+  have h := mabPlay_expected_loss_le (ι := Fin 2) (m := 3) (K := 2) (T := 7)
+    (by omega) (by omega) sched23 halg (ℓ := altLoss) (fun t _ i => altLoss_mem_Icc t i)
+    (R := 2 * √((2 : ℕ) * log (Fintype.card (Fin 2))))
+    (fun c hc k => mw_regret_le_sqrt_of_mem_Icc hc k)
+  simpa only [Fintype.card_fin, Nat.cast_ofNat, Nat.reduceMul, Nat.reduceSub, Nat.cast_one] using h
+
+/-- Concrete Theorem 4.17 (`mabMW_expected_loss_le`) on `Fin 2` at `T = 16`: since
+`16^{2/3} * 2^{1/3} = (16^2 * 2)^{1/3} = 8`, expected regret is at most `56 * log 2`. -/
+example :
+    let N := Fintype.card (Fin 2)
+    let K := mabBlockCount N 16
+    let m := mabBlockLen N 16
+    let sched := uniformInjExplorationSchedule (ι := Fin 2)
+      (mabBlockLen_pos Fintype.card_pos (by decide : N ≤ 16))
+      (le_mabBlockLen Fintype.card_pos (by decide : N ≤ 16))
+    let H := prob (mwFactor (min √(log N / K) (1 / 2)))
+    (𝔼 ω : Fin K → (Fin 2 ↪ Fin m),
+        ∑ t ∈ range 16, ∑ j, mabPlay (mabBlockLen_pos Fintype.card_pos (by decide : N ≤ 16))
+          sched H ω altLoss t j * altLoss t j) ≤
+      minCumLoss altLoss 16 + 56 * log 2 := by
+  have h := mabMW_expected_loss_le (ι := Fin 2) (T := 16) (by decide)
+    (ℓ := altLoss) (fun t _ i => altLoss_mem_Icc t i)
+  have hpow16 : (16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3) = 8 := by
+    have h16 : (16 : ℝ) = 2 ^ (4 : ℝ) := by norm_num
+    rw [h16, ← rpow_mul (by norm_num), ← rpow_add (by norm_num)]
+    norm_num
+  dsimp only at h ⊢
+  refine h.trans_eq ?_
+  simp only [Fintype.card_fin, Nat.cast_ofNat]
+  calc minCumLoss altLoss 16 +
+        7 * (16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3) * log 2
+      = minCumLoss altLoss 16 +
+          7 * ((16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3)) * log 2 := by ring
+    _ = minCumLoss altLoss 16 + 56 * log 2 := by rw [hpow16]; ring
+
+/-- Single-arm degenerate boundary `N = 1` (`Unit`, `T = 5`) for `mabMW_expected_loss_le`: since
+`log 1 = 0`, Theorem 4.17 gives exact zero regret `𝔼[L_MAB^5] ≤ minCumLoss ℓ 5`. -/
+example (ℓ : ℕ → Unit → ℝ) (hℓ : ∀ t < 5, ∀ i, ℓ t i ∈ Set.Icc (0 : ℝ) 1) :
+    let N := Fintype.card Unit
+    let K := mabBlockCount N 5
+    let m := mabBlockLen N 5
+    let sched := uniformInjExplorationSchedule (ι := Unit)
+      (mabBlockLen_pos Fintype.card_pos (by decide : N ≤ 5))
+      (le_mabBlockLen Fintype.card_pos (by decide : N ≤ 5))
+    let H := prob (mwFactor (min √(log N / K) (1 / 2)))
+    (𝔼 ω : Fin K → (Unit ↪ Fin m),
+        ∑ t ∈ range 5, ∑ j, mabPlay (mabBlockLen_pos Fintype.card_pos (by decide : N ≤ 5))
+          sched H ω ℓ t j * ℓ t j) ≤
+      minCumLoss ℓ 5 := by
+  have h := mabMW_expected_loss_le (ι := Unit) (T := 5) (by decide) hℓ
+  simpa only [Fintype.card_unit, Nat.cast_one, log_one, mul_zero, add_zero] using h
+
+/-! ### Follow the Perturbed Leader (`FPL.lean`) -/
+
+/-- Lexicographic tie-breaking and strict preference of `fplLeader`, plus positive scale invariance
+(`fplLeader_smul_pos`). -/
+example :
+    fplLeader (fun a : Fin 2 => Pi.single a (1 : ℝ)) ![3, 3] = 0 ∧
+      fplLeader (fun a : Fin 2 => Pi.single a (1 : ℝ)) ![4, 3] = 1 ∧
+      fplLeader (fun a : Fin 2 => Pi.single a (1 : ℝ)) ((5 : ℝ) • ![4, 3]) = 1 := by
+  have htie : fplLeader (fun a : Fin 2 => Pi.single a (1 : ℝ)) ![3, 3] = 0 := by
+    rw [fplLeader_eq_iff]
+    refine ⟨fun b => ?_, fun b hb => absurd hb (Fin.not_lt_zero b)⟩
+    fin_cases b <;> norm_num [single_dotProduct]
+  have hstrict : fplLeader (fun a : Fin 2 => Pi.single a (1 : ℝ)) ![4, 3] = 1 := by
+    rw [fplLeader_eq_iff]
+    refine ⟨fun b => ?_, fun b hb => ?_⟩
+    · fin_cases b <;> norm_num [single_dotProduct]
+    · fin_cases b
+      · norm_num [single_dotProduct]
+      · exact absurd hb (lt_irrefl _)
+  exact ⟨htie, hstrict, (fplLeader_smul_pos _ (by norm_num : (0 : ℝ) < 5) _).trans hstrict⟩
+
+/-- Combinatorial online linear optimization example: choosing a 2-element subset `Fin 3 \ {a}`
+(`twoEdgeVec a i = if i = a then 0 else 1`) against `[0, 1]^3` edge costs over `T = 6` rounds
+(`D = 1`, `R = 1`, `A = 3`, so `2 * √(1 * 1 * 3 * 6) = 2 * √18`). -/
+private def twoEdgeVec (a i : Fin 3) : ℝ :=
+  if i = a then 0 else 1
+
+example (ℓ : ℕ → Fin 3 → ℝ) (hℓ : ∀ t < 6, ∀ i, ℓ t i ∈ Set.Icc (0 : ℝ) 1) (a_star : Fin 3) :
+    let ε := √((1 : ℝ) / (1 * 3 * (6 : ℕ)))
+    ∑ t ∈ range 6, ∑ a : Fin 3, fplProb twoEdgeVec ε ℓ t a * (twoEdgeVec a ⬝ᵥ ℓ t) ≤
+      ∑ t ∈ range 6, (twoEdgeVec a_star ⬝ᵥ ℓ t) + 2 * √(18 : ℝ) := by
+  have hdot : ∀ (c : Fin 3 → ℝ) (a : Fin 3), twoEdgeVec a ⬝ᵥ c = (∑ i, c i) - c a := fun c a => by
+    have h1 : ∑ i : Fin 3, c i = c a + twoEdgeVec a ⬝ᵥ c := by
+      have ha : c a = ∑ i : Fin 3, if i = a then c i else 0 := by
+        simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+      rw [ha, dotProduct, ← sum_add_distrib]
+      exact sum_congr rfl fun i _ => by unfold twoEdgeVec; split_ifs <;> ring
+    linarith
+  have hspan_box : ∀ {u : Fin 3 → ℝ}, (∀ i, u i ∈ Set.Icc (0 : ℝ) 1) →
+      ∀ a b : Fin 3, twoEdgeVec a ⬝ᵥ u - twoEdgeVec b ⬝ᵥ u ≤ 1 := by
+    intro u hu a b
+    rw [hdot u a, hdot u b]
+    linarith [(hu a).1, (hu b).2]
+  have h := fpl_regret_le_sqrt twoEdgeVec (D := 1) (R := 1) (A := 3)
+    zero_lt_one zero_lt_one (by norm_num) (ℓ := ℓ) (T := 6) (by omega)
+    (fun a b u hu => hspan_box (fun i => ⟨hu.1 i, hu.2 i⟩) a b)
+    (fun t ht a b => hspan_box (hℓ t ht) a b)
+    (fun t ht => by
+      calc ∑ i : Fin 3, |ℓ t i| ≤ ∑ _i : Fin 3, (1 : ℝ) := sum_le_sum fun i _ => by
+            rw [abs_of_nonneg (hℓ t ht i).1]; exact (hℓ t ht i).2
+        _ = 3 := by norm_num)
+    a_star
+  simpa only [Nat.cast_ofNat, show (1 : ℝ) * (1 * 3 * 6) = 18 by norm_num] using h
+
+/-- Tuned FPL experts regret `fpl_experts_regret_le_sqrt` on `Fin 2`, `T = 8`: at most `8`. -/
+example : ∑ t ∈ range 8, ∑ a : Fin 2,
+      fplExpertsProb √(1 / (2 * 8)) altLoss t a * altLoss t a ≤
+    ∑ t ∈ range 8, altLoss t 0 + 8 := by
+  have h := fpl_experts_regret_le_sqrt (ι := Fin 2) (ℓ := altLoss) (T := 8) (by omega)
+    (fun t _ i => altLoss_mem_Icc t i) 0
+  have hsqrt : (2 : ℝ) * √(2 * 8) = 8 := by
+    rw [show (2 : ℝ) * 8 = 4 ^ 2 by norm_num, sqrt_sq (by norm_num)]
+    norm_num
+  simpa only [Fintype.card_fin, Nat.cast_ofNat, hsqrt] using h
+
+/-- Causality of `fplExpertsProb` (`isOnlineAlgorithm_fplExpertsProb`): future loss modifications
+leave round-`t` distributions invariant (`fplProb_congr` via `fplExpertsProb_def`), and
+`fplExpertsProb` satisfies Theorem 4.1's dynamic-regret lower bound (`exists_dynamic_regret_ge`). -/
+example :
+    (fplExpertsProb (ι := Fin 2) 1 altLoss 3 =
+      fplExpertsProb (ι := Fin 2) 1 (fun s i => if s < 3 then altLoss s i else 99) 3) ∧
+    ∃ (ℓ : ℕ → Fin 3 → ℝ) (g : ℕ → Fin 3),
+      (∀ t < 6, ∀ i, ℓ t i = 0 ∨ ℓ t i = 1) ∧
+      (∑ t ∈ range 6, ℓ t (g t) = 0) ∧
+      (4 : ℝ) ≤ ∑ t ∈ range 6, ∑ i, fplExpertsProb 1 ℓ t i * ℓ t i := by
+  refine ⟨?_, ?_⟩
+  · rw [fplExpertsProb_def, fplExpertsProb_def]
+    exact fplProb_congr _ 1 fun s hs => by
+      funext i
+      simp only [hs, ↓reduceIte]
+  · obtain ⟨ℓ, g, h01, hg, hlb⟩ :=
+      exists_dynamic_regret_ge (ι := Fin 3) (isOnlineAlgorithm_fplExpertsProb 1) 6
+    refine ⟨ℓ, g, h01, hg, ?_⟩
+    simp only [Fintype.card_fin, Nat.cast_ofNat] at hlb
+    linarith
+
+end CslibFrontierTests.BanditFPL
+
+end CslibFrontierTests.Merged.BanditFPL
+
+namespace CslibFrontierTests.Merged.BlackwellCalibration
+
+/-!
+# Checked tests for Blackwell approachability and calibrated forecasting
+
+Ordinary-import client checks (no private imports) exercising both modules with non-vacuous positive
+witnesses and negative / non-approachability counterexamples:
+
+1. **Blackwell approachability (`Blackwell`)**:
+   * A concrete 2×2 matching-pennies scalar/vector payoff game targeting `{0}` that *satisfies*
+     `SatisfiesResponseCondition` (hence `SatisfiesHalfspaceCondition` and an explicit `O(1 / √T)`
+     adaptive randomized strategy via `exists_approachStrategy_of_response`).
+   * A concrete 2×2 shifted game whose payoffs are always `≥ 1` along column `true`, so it *fails*
+     `SatisfiesResponseCondition` and triggers the converse `exists_nonapproachable_dist_ge`
+     (separating every sequence of strategies away from `Set.Iic 0` uniformly across `T ≥ 1`).
+2. **Calibrated forecasting (`Calibration`)**:
+   * Deterministic impossibility instances (`const 0` fails calibration with `detCalError ≥ 1 / 2`).
+   * Explicit 3-point grid `K = 2` (`{0, 1 / 2, 1}`) checking `calPayoff_response` and concrete
+     2-point `fosterVohraDist` support/weights when `w = (1, -1, -2)` (splits `(1/2, 1/2, 0)` on
+     `{0, 1/2}`).
+   * Finite-sample expectation & Markov probability bounds (`fosterVohra_expected_calError_le`,
+     `fosterVohra_prob_calError_ge_le`) and `(ε, δ)` calibration witness at `ε = 1 / 4`,
+     `δ = 1 / 10`.
+-/
+
+namespace CslibFrontierTests.BlackwellCalibration
+
+open Finset Real Set Cslib Cslib.MachineLearning.OnlineLearning.Blackwell
+open scoped RealInnerProductSpace
+
+/-! ### Blackwell approachability: positive and negative witnesses -/
+
+/-- Matching-pennies payoff `m : Bool → Bool → ℝ` (`+1` on diagonal, `-1` off-diagonal). -/
+private def mpPayoff (i j : Bool) : ℝ := if i = j then 1 else -1
+
+/-- `{0} ⊆ ℝ` satisfies `SatisfiesResponseCondition` for matching pennies (uniform `p = (1/2, 1/2)`
+yields expected payoff `0` against every mixed column strategy `q`). -/
+private theorem mpPayoff_response : SatisfiesResponseCondition mpPayoff ({0} : Set ℝ) := by
+  intro q _ _
+  refine ⟨fun _ => (1 / 2 : ℝ), fun _ => by norm_num, by simp, ?_⟩
+  simp [bilinearPayoff, mpPayoff]
+  ring
+
+example : SatisfiesResponseCondition mpPayoff ({0} : Set ℝ) := mpPayoff_response
+
+/-- Hence matching pennies against `{0}` satisfies `SatisfiesHalfspaceCondition` and yields a
+Blackwell `FeedbackRule` converging at rate `2 / √T` against every adaptive adversary. -/
+example :
+    ∃ rule : FeedbackRule Bool ℝ,
+      ∀ (adv : List Bool → Bool) (T : ℕ), 0 < T →
+        expectHistory (rule.toStrategy mpPayoff adv) T []
+          (fun h => distToSet ({0} : Set ℝ) ((T : ℝ)⁻¹ • sumPayoff mpPayoff adv h)) ≤
+          2 * 1 / Real.sqrt T := by
+  have hcomplete : IsComplete ({0} : Set ℝ) := isClosed_singleton.isComplete
+  have hcvx : Convex ℝ ({0} : Set ℝ) := convex_singleton 0
+  have hR : ∀ i j : Bool, ‖mpPayoff i j - 0‖ ≤ 1 := fun i j => by
+    cases i <;> cases j <;> norm_num [mpPayoff]
+  obtain ⟨rule, _, hbd⟩ := exists_approachStrategy_of_response hcomplete hcvx
+    (Set.mem_singleton 0) mpPayoff zero_le_one hR mpPayoff_response
+  exact ⟨rule, fun adv T hT => (hbd adv T hT).2.1⟩
+
+/-- Negative witness: a payoff matrix with column `true` strictly positive (`≥ 1`) cannot
+approach `Set.Iic 0` (`(-∞, 0]`). -/
+private def unapproachablePayoff (i j : Bool) : ℝ := if j then 1 else if i then 0 else -1
+
+private theorem unapproachablePayoff_not_response :
+    ¬ SatisfiesResponseCondition unapproachablePayoff (Set.Iic (0 : ℝ)) := by
+  intro hresp
+  obtain ⟨p, _, hp1, hmem⟩ := hresp (fun j => if j then 1 else 0)
+    (fun j => by cases j <;> norm_num) (by simp)
+  have hval : bilinearPayoff unapproachablePayoff p (fun j => if j then 1 else 0) = 1 := by
+    simp only [bilinearPayoff, Fintype.sum_bool, ↓reduceIte, mul_one, unapproachablePayoff,
+      smul_eq_mul]
+    simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, zero_mul, add_zero]
+    simpa [Fintype.sum_bool] using hp1
+  rw [hval] at hmem
+  exact absurd hmem (by norm_num)
+
+example : ¬ SatisfiesResponseCondition unapproachablePayoff (Set.Iic (0 : ℝ)) :=
+  unapproachablePayoff_not_response
+
+/-- Applying the necessity converse (`exists_nonapproachable_dist_ge`) to the game above gives a
+stationary adversary `q` and positive gap `δ > 0` holding uniformly for all horizons `T ≥ 1`. -/
+example :
+    ∃ (q : Bool → ℝ) (δ : ℝ),
+      (∀ j, 0 ≤ q j) ∧ ∑ j, q j = 1 ∧ 0 < δ ∧
+      ∀ (T : ℕ), 0 < T →
+        ∀ (p : ℕ → Bool → ℝ), (∀ t < T, (∀ i, 0 ≤ p t i) ∧ ∑ i, p t i = 1) →
+          δ ≤ distToSet (Set.Iic (0 : ℝ))
+            (vecAvg (fun t => bilinearPayoff unapproachablePayoff (p t) q) T) :=
+  exists_nonapproachable_dist_ge ⟨0, le_rfl⟩ isClosed_Iic.isComplete (convex_Iic 0)
+    unapproachablePayoff_not_response
+
+/-! ### Calibrated forecasting (`Calibration`) -/
+
+/-- Negative witness: constant deterministic forecaster `0` suffers calibration error `≥ 1 / 2`. -/
+example {T : ℕ} (hT : 0 < T) :
+    (1 / 2 : ℝ) ≤ detCalError (fun _ => 0) (fun _ => true) T := by
+  have h := deterministic_calError_ge_half (fun _ => (0 : ℝ)) hT
+  simpa [show (0 : ℝ) < 1 / 2 by norm_num] using h
+
+/-- Grid `K = 2` (`{0, 1 / 2, 1}`) satisfies Blackwell's response condition for
+`l1Ball 3 (1 / 4)`. -/
+example : SatisfiesResponseCondition (calPayoff 2) (l1Ball 3 (1 / (2 * (2 : ℝ)))) :=
+  calPayoff_response (by decide)
+
+/-- Non-vacuous check of `fosterVohraDist` at `K = 2`, dual vector `w = (1, -1, -2)`:
+weights sum to `1` and are nonnegative. -/
+example :
+    let w : EuclideanSpace ℝ (Fin 3) := WithLp.toLp 2 ![1, -1, -2]
+    ∑ k : Fin 3, fosterVohraDist 2 w k = 1 ∧
+      ∀ k : Fin 3, 0 ≤ fosterVohraDist 2 w k :=
+  ⟨sum_fosterVohraDist 2 _, fosterVohraDist_nonneg 2 _⟩
+
+/-- Concrete expected calibration error on grid `K = 2` after `T = 100` rounds against any adaptive
+adversary: `𝔼[calError] ≤ 1 / 4 + 2 * √(3 / 100)`. -/
+example (adv : List (Fin 3) → Bool) :
+    expectHistory ((fosterVohraRule 2).toStrategy (calPayoff 2) adv) 100 []
+        (empiricalCalError 2 adv) ≤
+      1 / (2 * (2 : ℝ)) + 2 * Real.sqrt (3 / 100) := by
+  have h := fosterVohra_expected_calError_le (K := 2) (by decide) adv (T := 100) (by decide)
+  simpa using h
+
+/-- Concrete `(ε, δ)`-calibration check at `ε = 1 / 4`, `δ = 1 / 10`. -/
+example :
+    ∃ (K T₀ : ℕ), 0 < K ∧ 0 < T₀ ∧
+      ∀ (T : ℕ), T₀ ≤ T → ∀ (adv : List (Fin (K + 1)) → Bool),
+        expectHistory ((fosterVohraRule K).toStrategy (calPayoff K) adv) T []
+            (empiricalCalError K adv) ≤ 1 / 4 ∧
+        expectHistory ((fosterVohraRule K).toStrategy (calPayoff K) adv) T []
+            (fun h => if (1 / 4 : ℝ) ≤ empiricalCalError K adv h then (1 : ℝ) else 0) ≤ 1 / 10 :=
+  exists_calibrated_forecaster (by norm_num) (by norm_num)
+
+end CslibFrontierTests.BlackwellCalibration
+
+end CslibFrontierTests.Merged.BlackwellCalibration
+
+namespace CslibFrontierTests.Merged.BoostingMargin
+
+namespace CslibFrontierTests.BoostingMargin
+
+open Finset Real
+open Cslib.BitString Cslib.MachineLearning Cslib.MachineLearning.Boosting
+open Cslib.MachineLearning.PACLearning
+
+/-- The three-point labeled sample `0 ↦ true, 1 ↦ false, 2 ↦ true` on `Fin 3`. -/
+def sample : Fin 3 → Fin 3 × Bool := ![(0, true), (1, false), (2, true)]
+
+/-- The constant stump `true`, which errs only on point `1`. -/
+def constTrue : Fin 3 → Bool := fun _ => true
+
+/-- The stump `x < 1`, which errs only on point `2`. -/
+def below1 : Fin 3 → Bool := fun x => decide (x.val < 1)
+
+/-- The stump `1 < x`, which errs only on point `0`. -/
+def above1 : Fin 3 → Bool := fun x => decide (1 < x.val)
+
+/-- The base concept class consisting of the three decision stumps. -/
+def stumps : ConceptClass (Fin 3) Bool := {constTrue, below1, above1}
+
+/-- The weighted errors of the three stumps on `sample`. -/
+theorem weightedError_constTrue (D : Fin 3 → ℝ) : weightedError sample D constTrue = D 1 := by
+  rw [weightedError, sum_filter, Fin.sum_univ_three]
+  simp [sample, constTrue]
+
+theorem weightedError_below1 (D : Fin 3 → ℝ) : weightedError sample D below1 = D 2 := by
+  rw [weightedError, sum_filter, Fin.sum_univ_three]
+  simp [sample, below1]
+
+theorem weightedError_above1 (D : Fin 3 → ℝ) : weightedError sample D above1 = D 0 := by
+  rw [weightedError, sum_filter, Fin.sum_univ_three]
+  simp [sample, above1]
+
+/-- None of the three stumps is consistent with the sample. -/
+theorem no_stump_consistent :
+    constTrue (sample 1).1 ≠ (sample 1).2 ∧
+    below1 (sample 2).1 ≠ (sample 2).2 ∧
+    above1 (sample 0).1 ≠ (sample 0).2 := by
+  decide
+
+/-- Weak learner returning a stump erring only on the point of least weight. -/
+noncomputable def stumpLearner (D : Fin 3 → ℝ) : Fin 3 → Bool :=
+  if D 1 ≤ D 0 ∧ D 1 ≤ D 2 then constTrue else if D 2 ≤ D 0 then below1 else above1
+
+/-- Every hypothesis returned by `stumpLearner` belongs to `stumps`. -/
+theorem stumpLearner_mem (D : Fin 3 → ℝ) : stumpLearner D ∈ stumps := by
+  unfold stumpLearner stumps
+  split_ifs <;> simp
+
+/-- `stumpLearner` is a weak learner with edge `1 / 6`. -/
+theorem isWeakLearner_stumpLearner : IsWeakLearner sample stumpLearner (1 / 6) := by
+  intro D _ hD
+  rw [Fin.sum_univ_three] at hD
+  unfold stumpLearner
+  split_ifs with h1 h2
+  · rw [weightedError_constTrue]; linarith [h1.1, h1.2]
+  · rw [weightedError_below1]
+    have h2' : D 2 ≤ D 1 := by
+      by_contra h
+      push Not at h
+      exact h1 ⟨by linarith, by linarith⟩
+    linarith
+  · rw [weightedError_above1]
+    have h0' : D 0 ≤ D 1 := by
+      by_contra h
+      push Not at h
+      exact h1 ⟨by linarith, by linarith⟩
+    linarith
+
+/-- Because `stumps` has cardinality `3 < 2 ^ 2`, every set it shatters has size at most `1`. -/
+theorem stumps_shattered_card_le_one :
+    ∀ W : Finset (Fin 3), SetShatters stumps ↑W → W.card ≤ 1 := by
+  classical
+  intro W hW
+  by_contra hgt
+  have h2 : 2 ≤ W.card := by omega
+  let S : Finset (Fin 3 → Bool) := {constTrue, below1, above1}
+  have hcard : S.card ≤ 3 :=
+    card_insert_le _ _ |>.trans (Nat.succ_le_succ (card_insert_le _ _ |>.trans (by simp)))
+  let restrict : (Fin 3 → Bool) → Finset (Fin 3) := fun c => W.filter fun x => c x = true
+  have hpow : W.powerset ⊆ S.image restrict := by
+    intro T hT
+    have hTW : (T : Set (Fin 3)) ⊆ (W : Set (Fin 3)) := Finset.mem_powerset.mp hT
+    obtain ⟨c, hc, hce⟩ := hW ↑T hTW
+    refine mem_image.mpr ⟨c, ?_, ?_⟩
+    · simp only [stumps, Set.mem_insert_iff, Set.mem_singleton_iff] at hc
+      simpa [S] using hc
+    · ext x
+      simp only [restrict, mem_filter]
+      have hx := Set.ext_iff.mp hce x
+      simpa [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, and_comm] using hx
+  have hle : 2 ^ W.card ≤ S.card := by
+    calc 2 ^ W.card = W.powerset.card := (card_powerset W).symm
+      _ ≤ (S.image restrict).card := card_le_card hpow
+      _ ≤ S.card := card_image_le
+  have h4 : 4 ≤ 2 ^ W.card := by
+    calc 4 = 2 ^ 2 := by norm_num
+      _ ≤ 2 ^ W.card := Nat.pow_le_pow_right (by norm_num) h2
+  omega
+
+/-- A genuine midpoint convex combination of `constTrue` and `below1` lies in
+`convexHull ℝ (signClass stumps)` yet is strictly outside `signClass stumps` (it takes value `0`
+at `2`, while every function in `signClass stumps` is `±1`-valued). -/
+noncomputable def midpointScore : Fin 3 → ℝ :=
+  (1 / 2 : ℝ) • (fun x => signVal (constTrue x)) +
+    (1 / 2 : ℝ) • (fun x => signVal (below1 x))
+
+theorem midpointScore_mem_convexHull : midpointScore ∈ convexHull ℝ (signClass stumps) := by
+  refine (convex_convexHull ℝ (signClass stumps))
+    (subset_convexHull ℝ _ (mem_signClass.2 ⟨constTrue, by simp [stumps], rfl⟩))
+    (subset_convexHull ℝ _ (mem_signClass.2 ⟨below1, by simp [stumps], rfl⟩))
+    (by norm_num) (by norm_num) (by norm_num)
+
+theorem midpointScore_not_mem_signClass : midpointScore ∉ signClass stumps := by
+  intro h
+  obtain ⟨c, -, hc⟩ := mem_signClass.1 h
+  have h2 := congrFun hc 2
+  have hm : midpointScore 2 = 0 := by
+    simp [midpointScore, constTrue, below1, signVal]
+  rw [hm] at h2
+  have habs := abs_signVal (c 2)
+  rw [h2, abs_zero] at habs
+  norm_num at habs
+
+theorem midpointScore_bounded (x : Fin 3) : |midpointScore x| ≤ 1 :=
+  abs_le_of_mem_convexHull (fun _ hf => abs_le_one_of_mem_signClass hf)
+    midpointScore_mem_convexHull x
+
+/-- Empirical Rademacher complexity is invariant under taking `convexHull ℝ (signClass stumps)`. -/
+theorem empirical_rademacher_convexHull_stumps :
+    empiricalRademacherComplexity (convexHull ℝ (signClass stumps)) (fun i => (sample i).1) =
+      empiricalRademacherComplexity (signClass stumps) (fun i => (sample i).1) :=
+  empiricalRademacherComplexity_convexHull (fun _ hf => abs_le_one_of_mem_signClass hf) _
+
+/-- Empty-class boundary check for `empiricalRademacherComplexity_convexHull`. -/
+theorem empirical_rademacher_convexHull_empty :
+    empiricalRademacherComplexity (convexHull ℝ (∅ : Set (Fin 3 → ℝ))) (fun i => (sample i).1) =
+      0 := by
+  rw [empiricalRademacherComplexity_convexHull (B := 0) (fun _ h => absurd h (Set.notMem_empty _)),
+    empiricalRademacherComplexity_empty]
+
+/-- Strict monotonicity check for `marginLoss` in `ρ` at `u = 1/4`. -/
+theorem marginLoss_strict_step : marginLoss (1 / 2) (1 / 4) < marginLoss 1 (1 / 4) := by
+  rw [marginLoss_of_mem_Icc (by norm_num) ⟨by norm_num, by norm_num⟩,
+    marginLoss_of_mem_Icc one_pos ⟨by norm_num, by norm_num⟩]
+  norm_num
+
+/-- `normalizedScore` belongs to `convexHull ℝ (signClass stumps)` for every `T > 0`. -/
+theorem stump_normalizedScore_mem_convexHull {T : ℕ} (hT : 0 < T) :
+    normalizedScore sample stumpLearner T ∈ convexHull ℝ (signClass stumps) :=
+  normalizedScore_mem_convexHull hT
+    (fun t _ => by rw [rounds_hyp]; exact stumpLearner_mem _)
+    (fun t _ => by
+      have h := isWeakLearner_stumpLearner.rounds_error_le t
+      linarith)
+
+/-- Non-vacuous check of `marginFactor_lt_one` at `γ = 1/6, ρ = 1/6`. -/
+theorem stump_marginFactor_lt_one :
+    (1 - 2 * (1 / 6 : ℝ)) ^ (1 - (1 / 6 : ℝ)) *
+      (1 + 2 * (1 / 6 : ℝ)) ^ (1 + (1 / 6 : ℝ)) < 1 :=
+  marginFactor_lt_one (by norm_num) (by norm_num) (by norm_num) (le_refl _)
+
+/-- Elementary check `exp (-(5 / 4)) < 1 / 3` via the degree-2 Taylor lower bound for `exp`. -/
+private theorem exp_neg_five_fourths_lt_one_third : exp (-(5 / 4 : ℝ)) < 1 / 3 := by
+  have hsum := Real.sum_le_exp_of_nonneg (show (0 : ℝ) ≤ 5 / 4 by norm_num) 3
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial_zero, Nat.factorial_one,
+    Nat.factorial_two, pow_zero, pow_one, Nat.cast_one, Nat.cast_ofNat, zero_add] at hsum
+  have hgt : (3 : ℝ) < exp (5 / 4) := by norm_num at hsum; linarith
+  rw [exp_neg, one_div]
+  exact inv_lt_inv₀ (exp_pos _) (by norm_num) |>.mpr hgt
+
+/-- After `45` rounds of AdaBoost on `sample` with `stumpLearner` (edge `1 / 6`), **every**
+training point achieves signed margin strictly greater than `1 / 12` (stronger than zero training
+error). -/
+theorem stump_all_margins_gt_one_twelfth (i : Fin 3) :
+    (1 / 12 : ℝ) < signVal (sample i).2 * normalizedScore sample stumpLearner 45 (sample i).1 := by
+  have hbound := marginCount_normalizedScore_le_exp sample stumpLearner (T := 45)
+    (by norm_num) (γ := 1 / 6) (ρ := 1 / 12) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) fun t _ => isWeakLearner_stumpLearner.rounds_error_le t
+  have hexp : exp (-(2 * (1 / 6 : ℝ) * (1 / 6 - 1 / 12) * (45 : ℕ))) = exp (-(5 / 4 : ℝ)) := by
+    push_cast
+    congr 1
+    norm_num
+  rw [hexp] at hbound
+  have hlt : ((univ.filter fun j : Fin 3 =>
+      signVal (sample j).2 * normalizedScore sample stumpLearner 45 (sample j).1 ≤
+        (1 / 12 : ℝ)).card : ℝ) / 3 < 1 / 3 :=
+    hbound.trans_lt exp_neg_five_fourths_lt_one_third
+  have hcard : (univ.filter fun j : Fin 3 =>
+      signVal (sample j).2 * normalizedScore sample stumpLearner 45 (sample j).1 ≤
+        (1 / 12 : ℝ)).card = 0 := by
+    have hlt' : ((univ.filter fun j : Fin 3 =>
+        signVal (sample j).2 * normalizedScore sample stumpLearner 45 (sample j).1 ≤
+          (1 / 12 : ℝ)).card : ℝ) < 1 := by linarith
+    exact Nat.lt_one_iff.mp (by exact_mod_cast hlt')
+  rw [card_eq_zero, filter_eq_empty_iff] at hcard
+  exact lt_of_not_ge (hcard (mem_univ i))
+
+/-- Instantiation of `adaBoost_uniform_margin_bound_vc` on `Fin 3` (`d = 1`, `m = 3`). -/
+theorem stumps_adaBoost_uniform_bound (D : PMF (Fin 3 × Bool)) :
+    ((Cslib.Probability.PMF.pi fun _ : Fin 3 => D).toOuterMeasure
+      {S | ∃ (A : (Fin 3 → ℝ) → Fin 3 → Bool) (T : ℕ), 0 < T ∧
+        (∀ t < T, (rounds S A t).hyp ∈ stumps) ∧
+        (∀ t < T, (rounds S A t).error S < 1 / 2) ∧
+        ∃ ρ ∈ Set.Ioc (0 : ℝ) 1,
+          empiricalMarginLoss ρ (normalizedScore S A T) S +
+            4 / ρ * √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (3 : ℕ) / (1 : ℕ))) / (3 : ℕ)) +
+            √(Real.log (Real.logb 2 (2 / ρ)) / (3 : ℕ)) +
+            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (3 : ℕ))) <
+          (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ (1 / 10 : ℝ) :=
+  adaBoost_uniform_margin_bound_vc D (m := 3) (d := 1) (by norm_num)
+    stumps_shattered_card_le_one (by norm_num) (by norm_num)
+
+/-- Instantiation of the end-to-end `adaBoost_generalization_bound_of_edge` on `stumps`. -/
+theorem stumps_adaBoost_edge_bound (D : PMF (Fin 3 × Bool)) :
+    ((Cslib.Probability.PMF.pi fun _ : Fin 3 => D).toOuterMeasure
+      {S | ∃ (A : (Fin 3 → ℝ) → Fin 3 → Bool) (T : ℕ) (γ ρ : ℝ),
+        0 < T ∧ 0 < γ ∧ γ < 1 / 2 ∧ 0 < ρ ∧ ρ ≤ γ ∧
+        (∀ t < T, (rounds S A t).hyp ∈ stumps) ∧
+        (∀ t < T, (rounds S A t).error S ≤ 1 / 2 - γ) ∧
+          exp (-(2 * γ * (γ - ρ) * T)) +
+            4 / ρ * √(2 * ((1 : ℕ) * Real.log (Real.exp 1 * (3 : ℕ) / (1 : ℕ))) / (3 : ℕ)) +
+            √(Real.log (Real.logb 2 (2 / ρ)) / (3 : ℕ)) +
+            √(Real.log (2 / (1 / 10 : ℝ)) / (2 * (3 : ℕ))) <
+          (D.toOuterMeasure {p | adaBoost S A T p.1 ≠ p.2}).toReal}).toReal ≤ (1 / 10 : ℝ) :=
+  adaBoost_generalization_bound_of_edge D (m := 3) (d := 1) (by norm_num)
+    stumps_shattered_card_le_one (by norm_num) (by norm_num)
+
+/-- Early-stopping boundary check: against a consistent weak learner (`ε₀ = 0`), `normalizedScore`
+stops at round `0` and attains signed margin `+1` on every sample point. -/
+theorem consistent_learner_margin_eq_one (i : Fin 3) :
+    signVal (sample i).2 *
+      normalizedScore sample (fun _ x => decide (x ≠ 1)) 5 (sample i).1 = 1 := by
+  have hzero : (rounds sample (fun _ x => decide (x ≠ 1)) 0).error sample = 0 := by
+    have hcons : ∀ j : Fin 3, decide ((sample j).1 ≠ 1) = (sample j).2 := by decide
+    rw [Round.error_def, rounds_hyp, weightedError]
+    refine Finset.sum_eq_zero fun j hj => ?_
+    exact absurd (hcons j) (Finset.mem_filter.mp hj).2
+  have hex : ∃ t < 5, (rounds sample (fun _ x => decide (x ≠ 1)) t).error sample = 0 :=
+    ⟨0, by norm_num, hzero⟩
+  rw [normalizedScore_of_exists_error_zero sample _ hex]
+  dsimp only
+  have heq := hyp_eq_of_error_eq_zero sample (fun _ x => decide (x ≠ 1)) (Nat.find_spec hex).2 i
+  rw [heq, signVal_mul_self]
+
+/-- Interoperability client: uniform-in-`ρ` margin bound for `ℓ₂`-bounded `linearPredictors`. -/
+theorem linear_uniform_margin_client (D : PMF (Fin 3 × Bool))
+    (φ : Fin 3 → EuclideanSpace ℝ (Fin 2)) (R : ℝ) (hφ : ∀ x, ‖φ x‖ ≤ R) :
+    ((Cslib.Probability.PMF.pi fun _ : Fin 4 => D).toOuterMeasure
+      {S | ∃ h ∈ linearPredictors φ 1, ∃ ρ ∈ Set.Ioc (0 : ℝ) 1,
+        empiricalMarginLoss ρ h S +
+          4 / ρ * rademacherComplexity (D.map Prod.fst) (linearPredictors φ 1) 4 +
+          √(Real.log (Real.logb 2 (2 * 1 / ρ)) / 4) +
+          √(Real.log (2 / (1 / 10 : ℝ)) / (2 * 4)) <
+        (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}).toReal ≤ (1 / 10 : ℝ) :=
+  uniform_rademacherComplexity_margin_bound D (m := 4) (by norm_num)
+    (fun _ hh z => abs_le_of_mem_linearPredictors hφ hh z) zero_lt_one (by norm_num)
+
+end CslibFrontierTests.BoostingMargin
+
+end CslibFrontierTests.Merged.BoostingMargin

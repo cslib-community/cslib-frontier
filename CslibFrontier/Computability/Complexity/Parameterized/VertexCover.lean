@@ -11,13 +11,11 @@ public import CslibFrontier.Computability.Complexity.Parameterized.Kernelization
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Fixed-parameter tractability of vertex cover
@@ -180,12 +178,8 @@ private theorem exists_isCover_foldBranch {G : Graph} {S : Finset ℕ}
   obtain ⟨bs, hbs, hsub, hnodup, hcov | hlen⟩ := exists_foldBranch_subset G hS m
   · exact ⟨bs, hbs, hcov⟩
   · refine ⟨bs, hbs, isCover_eq_true_iff.mpr fun u hu v hv hadj => ?_⟩
-    have hsub' : (foldBranch G bs).toFinset ⊆ S :=
-      fun w hw => hsub w (List.mem_toFinset.mp hw)
-    have heq : (foldBranch G bs).toFinset = S :=
-      Finset.eq_of_subset_of_card_le hsub'
-        (by simpa [List.toFinset_card_of_nodup hnodup, hlen] using hm)
-    simpa only [← heq, List.mem_toFinset] using hS u hu v hv hadj
+    have hmem := fun {x} => hnodup.mem_of_subset_of_card_le_length hsub (hlen ▸ hm) (x := x)
+    exact (hS u hu v hv hadj).imp hmem hmem
 
 /-- **Completeness of the bounded search tree.** A graph `G` has a vertex cover of at most `m`
 declared vertices if and only if some `i < 2 ^ m` leads to a cover along the path of length `m`

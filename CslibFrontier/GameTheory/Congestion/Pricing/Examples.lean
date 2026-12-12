@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
@@ -681,13 +682,7 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
     have hy : 0 < yTest := Real.exp_pos _
     have hlog : 8 * A < Real.log (1 + yTest) := by
       simpa only [yTest, Real.log_exp] using Real.log_lt_log hy (lt_one_add yTest)
-    have hcost : δ * yTest * yTest ≤ 1 := by
-      calc
-        δ * yTest * yTest ≤ Real.exp (-16 * A) * yTest * yTest := by gcongr
-        _ = 1 := by
-          simp only [yTest, ← Real.exp_add]
-          ring_nf
-          exact Real.exp_zero
+    have hcost : δ * yTest * yTest ≤ 1 := by real_log [hδ_exp, yTest]
     apply lt_of_lt_of_le ?_ (hyS_opt.2 (fun _ => yTest) fun _ => hy.le)
     simp only [elasticSocialSurplus, Fin.sum_univ_one, nonConcaveDerivUtility]
     have hinv := inv_lt_one_of_one_lt₀ (lt_add_of_pos_right 1 hy)

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
@@ -22,9 +21,6 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -474,7 +470,12 @@ private theorem lightPool_card_ge_half {n T d : ℕ} (var : Fin T → Fin n) (D 
     simp only [L, H, mem_union, mem_filter]
     tauto
   change D.card ≤ 2 * L.card
-  nlinarith
+  have h2H : 2 * H.card ≤ D.card := by
+    have hmul : (d + 1) * (2 * H.card) ≤ (d + 1) * D.card := by
+      rw [Nat.mul_left_comm]
+      exact (Nat.mul_le_mul_left 2 hH_sum).trans hT
+    exact Nat.le_of_mul_le_mul_left hmul (Nat.succ_pos d)
+  omega
 
 /-- Strict monotonicity of the `L`-step prefix count across any `L`-step `a < b`. -/
 private theorem prefCount_lt_of_lt {n T : ℕ} (var : Fin T → Fin n) (L : Finset (Fin n))
@@ -600,9 +601,10 @@ private theorem exists_epoch_cuts_of_lightPool {n T d : ℕ} (hd : 1 ≤ d)
       have hdiv : 2 * d * B + L.card % (2 * d) = L.card := Nat.div_add_mod L.card (2 * d)
       have hmod := Nat.mod_lt L.card (by omega : 0 < 2 * d)
       have h2dB : 2 * d ≤ 2 * d * B := Nat.le_mul_of_pos_right _ hB_pos
-      linarith
+      have h4 : 4 * d * B = 2 * d * B + 2 * d * B := by ring
+      omega
     have hdiv_le : (d * L.card) / B ≤ 4 * d ^ 2 :=
-      (Nat.div_le_iff_le_mul_add_pred hB_pos).mpr (by nlinarith)
+      Nat.div_le_of_le_mul ((Nat.mul_le_mul_left d h4dB).trans_eq (by ring))
     omega
   let cutSet (e : Fin (q + 1)) : Finset ℕ :=
     (Finset.range (T + 1)).filter fun t => e.val * B ≤ prefCount t
@@ -662,9 +664,9 @@ private theorem exists_epoch_cuts_of_lightPool {n T d : ℕ} (hd : 1 ≤ d)
     · exact hltp
     · have h1 : prefCount t.val < prefCount T := prefCount_lt_of_lt var L t.isLt htL
       have h2 : d * L.card < q * B := by
-        have := Nat.lt_div_mul_add (a := d * L.card) hB_pos
         dsimp only [q]
-        nlinarith
+        rw [Nat.add_mul, Nat.one_mul]
+        exact Nat.lt_div_mul_add hB_pos
       have h3 : (e.val + 1) * B = q * B := by
         simpa only [Fin.val_succ] using congrArg (· * B) hq1
       omega
@@ -749,18 +751,18 @@ theorem exists_epochs_and_blocks_of_schedule {n T d : ℕ} (hd : 1 ≤ d)
       _ ≤ cap := Nat.div_le_div_right (Nat.add_le_add_right hsum_wEpoch _)
   set m₀ : ℕ := D.card / (4 * d * (d + 1))
   have h2dm : 2 * d * (d + 1) * m₀ ≤ L.card := by
-    have h1 : 4 * d * (d + 1) * m₀ ≤ D.card := Nat.mul_div_le D.card (4 * d * (d + 1))
-    nlinarith
-  have hq_tot : (d + 1) * m₀ ≤ L.card := by
-    have h1 : (d + 1) * m₀ ≤ 2 * d * ((d + 1) * m₀) := Nat.le_mul_of_pos_left _ (by omega)
-    nlinarith
+    have h1 : 2 * (2 * d * (d + 1) * m₀) ≤ D.card := by
+      simpa only [← Nat.mul_assoc] using Nat.mul_div_le D.card (4 * d * (d + 1))
+    omega
+  have hq_tot : (d + 1) * m₀ ≤ L.card :=
+    (Nat.le_mul_of_pos_left _ (by omega : 0 < 2 * d)).trans
+      (by simpa only [Nat.mul_assoc] using h2dm)
   have hq_cap : cap + d * m₀ ≤ L.card := by
     have h2dB : 2 * (d * B) ≤ L.card := by
-      have hdiv : 2 * d * B ≤ L.card := Nat.mul_div_le L.card (2 * d)
-      nlinarith
+      simpa only [Nat.mul_assoc] using Nat.mul_div_le L.card (2 * d)
     have hmul : (d * L.card + d * B) + (d * m₀) * (d + 1) ≤ (d + 1) * L.card := by
-      have : 2 * ((d * L.card + d * B) + (d * m₀) * (d + 1)) ≤ 2 * ((d + 1) * L.card) := by
-        nlinarith
+      have h3 : 2 * ((d * m₀) * (d + 1)) = 2 * d * (d + 1) * m₀ := by ring
+      have h4 : 2 * ((d + 1) * L.card) = 2 * (d * L.card) + 2 * L.card := by ring
       omega
     calc cap + d * m₀ = ((d * L.card + d * B) + (d * m₀) * (d + 1)) / (d + 1) :=
           (Nat.add_mul_div_right _ _ (Nat.succ_pos d)).symm
@@ -1074,7 +1076,7 @@ private theorem two_pow_labeledGIPBitWidth_le (n : ℕ) :
   unfold labeledGIPBitWidth
   by_cases h0 : n / 2 = 0
   · rw [h0]
-    norm_num
+    simp [Nat.clog_one_right]
   · have hgt1 : 1 < n / 2 + 1 := by omega
     have hpos : 0 < Nat.clog 2 (n / 2 + 1) := Nat.clog_pos one_lt_two hgt1
     have hpred : 2 ^ (Nat.clog 2 (n / 2 + 1) - 1) < n / 2 + 1 :=
@@ -1200,63 +1202,56 @@ private theorem labeledGIPSlice_ofList_eq (w : List Bool) :
 decidable in deterministic polynomial time. -/
 theorem labeledGIPLang_mem_P : (labeledGIPLang : Set (List Bool)) ∈ Complexity.P encBits := by
   refine Complexity.ofSlices_mem_P ?_
-  have heq : (fun w : List Bool => labeledGIPSlice w.length (BitString.ofList w.length w)) =
-      fun w : List Bool =>
-        let half := w.length / 2
-        let bw := labeledGIPBitWidth w.length
-        let k := labeledGIPReadSlot w half
-        let m := labeledGIPReadSlot w (half + bw)
-        if decide (1 ≤ half) && decide (1 ≤ k) &&
-            decide (half + 2 * bw + k * m * bw ≤ w.length) then
-          ((List.range m).map fun r =>
-            (List.range k).all fun j =>
-              w.getD (labeledGIPReadSlot w (half + 2 * bw + (j * m + r) * bw) % half) false).foldl
-                bne false
-        else false :=
-    funext labeledGIPSlice_ofList_eq
-  rw [heq]
+  simp_rw [labeledGIPSlice_ofList_eq]
   have hbw : ComputableInPolyTime (fun w : List Bool => labeledGIPBitWidth w.length)
       encBits encUnary := by
     have _ : ComputableInPolyTime (fun w : List Bool => Nat.clog 2 (w.length / 2 + 1))
         encBits encUnary := ComputableInPolyTime.binary_clog_two.comp (by polytime)
     polytime [labeledGIPBitWidth]
+  have hhalf : ComputableInPolyTime (fun w : List Bool => w.length / 2) encBits encUnary := by
+    polytime
   have hreadSlot : ComputableInPolyTime (fun p : List Bool × ℕ => labeledGIPReadSlot p.1 p.2)
       (encProd encBits encUnary) encUnary :=
     ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime)
       (ComputableInPolyTime.bitsReverse.comp <|
         ComputableInPolyTime.bitsTakeWithInput
-          (ComputableInPolyTime.bitsDropWithInput (by polytime) (by polytime)) (by polytime))
+          (ComputableInPolyTime.bitsDropWithInput (.fst' .id') (.snd' .id'))
+          (hbw.comp (.fst' .id')))
   have hk : ComputableInPolyTime (fun w : List Bool => labeledGIPReadSlot w (w.length / 2))
-      encBits encUnary := hreadSlot.comp (ComputableInPolyTime.id'.prod (by polytime))
+      encBits encUnary := hreadSlot.comp (ComputableInPolyTime.id'.prod hhalf)
   have hm : ComputableInPolyTime
       (fun w : List Bool => labeledGIPReadSlot w (w.length / 2 + labeledGIPBitWidth w.length))
       encBits encUnary := hreadSlot.comp (ComputableInPolyTime.id'.prod (by polytime))
   have hw : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.1.1)
-      (encProd (encProd encBits encUnary) encUnary) encBits := by polytime
-  have hstart : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      q.1.1.length / 2 + 2 * labeledGIPBitWidth q.1.1.length +
-        (q.2 * labeledGIPReadSlot q.1.1 (q.1.1.length / 2 + labeledGIPBitWidth q.1.1.length) +
-          q.1.2) * labeledGIPBitWidth q.1.1.length)
+      (encProd (encProd encBits encUnary) encUnary) encBits := .fst' (.fst' .id')
+  let slotOff (w : List Bool) (r j : ℕ) : ℕ :=
+    w.length / 2 + 2 * labeledGIPBitWidth w.length +
+      (j * labeledGIPReadSlot w (w.length / 2 + labeledGIPBitWidth w.length) + r) *
+        labeledGIPBitWidth w.length
+  have hstart : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => slotOff q.1.1 q.1.2 q.2)
       (encProd (encProd encBits encUnary) encUnary) encUnary := by
     have _ := hbw.comp hw
     have _ := hm.comp hw
-    polytime
-  have hget : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      q.1.1.getD (labeledGIPReadSlot q.1.1 (q.1.1.length / 2 + 2 * labeledGIPBitWidth q.1.1.length +
-        (q.2 * labeledGIPReadSlot q.1.1 (q.1.1.length / 2 + labeledGIPBitWidth q.1.1.length) +
-          q.1.2) * labeledGIPBitWidth q.1.1.length) % (q.1.1.length / 2)) false)
+    have _ := hhalf.comp hw
+    polytime [slotOff]
+  have hget : ComputableInPolyTime
+      (fun q : (List Bool × ℕ) × ℕ =>
+        q.1.1.getD (labeledGIPReadSlot q.1.1 (slotOff q.1.1 q.1.2 q.2) % (q.1.1.length / 2)) false)
       (encProd (encProd encBits encUnary) encUnary) encBool :=
     ComputableInPolyTime.bitsGetDWithInput hw
-      (ComputableInPolyTime.unary_mod' (hreadSlot.comp (hw.prod hstart)) (by polytime))
+      (ComputableInPolyTime.unary_mod' (hreadSlot.comp (hw.prod hstart)) (hhalf.comp hw))
       false
-  have _ : ComputableInPolyTime (fun p : List Bool × ℕ =>
-      (List.range (labeledGIPReadSlot p.1 (p.1.length / 2))).all fun j =>
-        p.1.getD (labeledGIPReadSlot p.1 (p.1.length / 2 + 2 * labeledGIPBitWidth p.1.length +
-          (j * labeledGIPReadSlot p.1 (p.1.length / 2 + labeledGIPBitWidth p.1.length) + p.2) *
-            labeledGIPBitWidth p.1.length) % (p.1.length / 2)) false)
+  let rowBit (w : List Bool) (r : ℕ) : Bool :=
+    (List.range (labeledGIPReadSlot w (w.length / 2))).all fun j =>
+      w.getD (labeledGIPReadSlot w (slotOff w r j) % (w.length / 2)) false
+  have hall : ComputableInPolyTime (fun p : List Bool × ℕ => rowBit p.1 p.2)
       (encProd encBits encUnary) encBool :=
-    ComputableInPolyTime.allWithInput (by polytime) hget
-  polytime
+    ComputableInPolyTime.allWithInput (ComputableInPolyTime.range.comp (hk.comp (.fst' .id'))) hget
+  have hbody := ComputableInPolyTime.bitsFoldlWithInput bne
+    (ComputableInPolyTime.mapToBitsWithInput (f := rowBit)
+      (ComputableInPolyTime.range.comp hm) hall)
+    (.const false)
+  exact ComputableInPolyTime.ite (by polytime) hbody (.const false)
 
 /-- Reading a `bw`-bit unsigned slot from a background string `z` whose bits above `half` encode
 `fieldVal : ℕ → ℕ` recovers `fieldVal slot` regardless of the embedded party inputs inside
@@ -1276,11 +1271,15 @@ private theorem bpReadBitsNat_embedPartyBlocks_slot {k n m : ℕ}
   intro half bw z
   have hslot' : half + (slot + 1) * bw ≤ n := hslot
   have hbw_pos : 0 < bw := Nat.succ_pos _
+  have hlt (i : Fin bw) : half + slot * bw + i.val < n := by
+    rw [Nat.add_mul, Nat.one_mul] at hslot'
+    have := i.isLt
+    omega
   have hbit (i : Fin bw) :
-      embedPartyBlocks X β z y ⟨half + slot * bw + i.val, by nlinarith [i.isLt, hslot']⟩ =
+      embedPartyBlocks X β z y ⟨half + slot * bw + i.val, hlt i⟩ =
         (fieldVal slot).testBit i.val := by
     have hnot : ∀ j : Fin k,
-        (⟨half + slot * bw + i.val, by nlinarith [i.isLt, hslot']⟩ : Fin n) ∉ X j :=
+        (⟨half + slot * bw + i.val, hlt i⟩ : Fin n) ∉ X j :=
       fun j hmem => by
         have := hX_half j _ hmem
         dsimp at this
@@ -1298,8 +1297,7 @@ private theorem bpReadBitsNat_embedPartyBlocks_slot {k n m : ℕ}
     rw [BitString.val_equivFin_eq_sum]
     simp only [bpReadBitsNat, BitString.equivFin_symm_apply]
     refine sum_congr rfl fun i _ => ?_
-    have hlt : half + slot * bw + i.val < n := by nlinarith [i.isLt, hslot']
-    simp only [hlt, dite_true, hbit i]
+    simp only [hlt i, dite_true, hbit i]
   rw [hsum, Equiv.apply_symm_apply]
 
 /-- Given `k ≥ 1` pairwise disjoint blocks `X : Fin k → Finset (Fin n)` inside `{0, …, n / 2 - 1}`
@@ -1372,9 +1370,9 @@ theorem exists_bg_labeledGIPSlice_eq_gip {k n m : ℕ} (hk : 1 ≤ k)
     congr 1
     funext j r
     set slot := 2 + (j.val * m + r.val)
-    have hjm_lt : j.val * m + r.val < k * m := by
-      have : j.val + 1 ≤ k := j.isLt
-      nlinarith [r.isLt]
+    have hjm_lt : j.val * m + r.val < k * m :=
+      (Nat.add_lt_add_left r.isLt _).trans_le
+        ((Nat.succ_mul j.val m).symm.le.trans (Nat.mul_le_mul_right m j.isLt))
     have hslot_val : fieldVal slot = (β j r).val.val := by
       have hsub : slot - 2 = j.val * m + r.val := by omega
       have hdiv : (slot - 2) / m = j.val := by
@@ -1445,8 +1443,10 @@ private theorem exists_bns_schedule_gip_embedding {n T : ℕ} (var : Fin T → F
   have hT_le : 2 * T ≤ (d + 1) * D.card := by
     rw [hD_card]
     have hdiv : 2 * T / (n / 2) ≤ d := le_max_right 1 _
+    have hmul := Nat.mul_le_mul_right (n / 2) hdiv
     have hlt := Nat.lt_div_mul_add (a := 2 * T) h1half
-    nlinarith
+    rw [Nat.add_mul, Nat.one_mul]
+    omega
   obtain ⟨q, cut, owner, X, hq_le, hcut0, hcut_last, hcut_mono, hdisj, hX, havoid⟩ :=
     exists_epochs_and_blocks_of_schedule hd var D hT_le (hD_card.symm ▸ hD)
   have hm_le_X (j : Fin (d + 1)) : m ≤ (X j).card := by
@@ -1552,7 +1552,7 @@ theorem bns_randomizedObliviousBP_timeSpace_tradeoff {n W T : ℕ} (hW : 1 ≤ W
       rw [this, Nat.zero_div]
       exact Nat.min_eq_right (Nat.zero_le _)
     rw [hm0, mul_zero]
-    positivity
+    exact Nat.mul_pos (pow_pos (by decide) _) (Nat.succ_pos _)
 
 end Cslib.BranchingPrograms
 

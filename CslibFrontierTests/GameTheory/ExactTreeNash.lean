@@ -21,14 +21,25 @@ Ordinary `module` client of `CslibFrontier.GameTheory.Graphical.ExactTreeNash` e
 1. **Asymmetric 2-player matching pennies on `K₂`**: unique strictly mixed Nash equilibrium
    `(p₀ = 1 / 3, p₁ = 2 / 3)` (no pure Nash equilibria). Verifies `exactTreeNash_isMixedNash`,
    `exactTreeNash_rational`, `exactTreeNashTable_length_le`, `exactTreeNashRootTable_length_le`,
-   membership of `1 / 3` in `exactTreeNashRootTable`, and non-membership of `0` and `1`
-   (ruling out trivial full-interval tables).
+   membership of `1 / 3` and non-membership of the in-range non-equilibrium probabilities `0`, `1`,
+   and `1 / 2` in `exactTreeNashRootTable` via `mem_exactTreeNashRootTable_iff_exists_isMixedNash`,
+   and directional vs. bidirectional edge exactness via
+   `mem_exactTreeNashTable_iff_exists_subtreeEquilibrium` and
+   `mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash` (showing `(1 / 3, 2 / 3)` belongs to
+   both directed tables, `(0, 1)` belongs to `exactTreeNashTable tree2_isTree 0 1` while `(1, 0)`
+   does not belong to the reverse table `exactTreeNashTable tree2_isTree 1 0`, and `(0, 0)` does
+   not belong to `exactTreeNashTable tree2_isTree 0 1`).
 2. **3-vertex star `K₁,₂` (`1 — 0 — 2`, root `0` with 2 upstream leaves)**: exercises the `k = 2`
    multiaffine hypercube box (`4` corners) and `ExactTreeNash` with rational payoff matrix.
 3. **3-vertex path coordination game (`0 — 1 — 2`) with multiple Nash equilibria**: verifies via
-   `isMixedNash_iff_exactTreeNash` that all-`false`, all-`true`, and the symmetric interior mixed
-   equilibrium `(1 / 2, 1 / 2, 1 / 2)` are simultaneously represented by `exactTreeNashRootTable`
-   and `exactTreeNashTable`.
+   `mem_exactTreeNashRootTable_iff_exists_isMixedNash` and
+   `mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash` that the root coordinates `0`,
+   `1 / 2`, and `1` of the all-`true`, symmetric interior, and all-`false` equilibria lie in
+   `exactTreeNashRootTable` and `(1 / 2, 1 / 2)` lies in `exactTreeNashTable`, and exhibits the
+   concrete non-equilibrium profile `(1, 1 / 2, 1)` whose root coordinate lies in
+   `exactTreeNashRootTable` and every edge lies in `exactTreeNashTable` yet fails `IsMixedNash`
+   at player `1` (showing that per-edge table membership alone is strictly weaker than global
+   equilibrium).
 -/
 
 @[expose] public section
@@ -166,32 +177,80 @@ theorem asymMPGame_exactTreeNash_coords :
   asymMPGame_unique_eq asymMPGame_exactTreeNash_isMixedNash
 
 theorem asymMPGame_rootTable_mem_one_third :
-    ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem (1 / 3) := by
-  have h := (asymMPGame.isMixedNash_iff_exactTreeNash tree2_isTree 0 _).mp
-    asymMPGame_exactTreeNash_isMixedNash
-  simpa [asymMPGame_exactTreeNash_coords.1] using h.2.1
+    ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem (1 / 3) :=
+  (asymMPGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash tree2_isTree 0 (1 / 3)).mpr
+    ⟨asymMPGame.exactTreeNash tree2_isTree 0, asymMPGame_exactTreeNash_isMixedNash,
+      asymMPGame_exactTreeNash_coords.1⟩
+
+private theorem asymMPGame_rootTable_not_mem_of_ne {p : ℝ} (hp : p ≠ 1 / 3) :
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem p := by
+  intro h
+  obtain ⟨q, hq_nash, hq0⟩ :=
+    (asymMPGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash tree2_isTree 0 p).mp h
+  have hval := congrFun (hq0.symm.trans (asymMPGame_unique_eq hq_nash).1) false
+  exact hp (by simpa [boolMixed] using hval)
 
 theorem asymMPGame_rootTable_not_mem_zero :
-    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 0 := by
-  intro h
-  have hroot := (asymMPGame.mem_exactTreeNashRootTable_iff_rootPassTable tree2_isTree 0 0).mp h
-  obtain ⟨q, hq0, _, hq_approx⟩ := rootPassTable_iff_exists_isApproxNash.mp hroot
-  have hq_nash : asymMPGame.toCostGame.IsMixedNash q :=
-    asymMPGame.isApproxNash_zero_iff.mp hq_approx
-  have h13 := (asymMPGame_unique_eq hq_nash).1
-  have hval := congrFun (hq0.symm.trans h13) false
-  norm_num at hval
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 0 :=
+  asymMPGame_rootTable_not_mem_of_ne (by norm_num)
 
 theorem asymMPGame_rootTable_not_mem_one :
-    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 1 := by
-  intro h
-  have hroot := (asymMPGame.mem_exactTreeNashRootTable_iff_rootPassTable tree2_isTree 0 1).mp h
-  obtain ⟨q, hq0, _, hq_approx⟩ := rootPassTable_iff_exists_isApproxNash.mp hroot
-  have hq_nash : asymMPGame.toCostGame.IsMixedNash q :=
-    asymMPGame.isApproxNash_zero_iff.mp hq_approx
-  have h13 := (asymMPGame_unique_eq hq_nash).1
-  have hval := congrFun (hq0.symm.trans h13) false
-  norm_num at hval
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 1 :=
+  asymMPGame_rootTable_not_mem_of_ne (by norm_num)
+
+theorem asymMPGame_rootTable_not_mem_half :
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem (1 / 2) :=
+  asymMPGame_rootTable_not_mem_of_ne (by norm_num)
+
+/-- On `asymMPGame`: `(1 / 3, 2 / 3)` belongs to both directed rectangular tables, `(0, 1)` belongs
+to `exactTreeNashTable tree2_isTree 0 1` (subtree best response for player `1`) while `(1, 0)` does
+not belong to the reverse table `exactTreeNashTable tree2_isTree 1 0`, and `(0, 0)` does not belong
+to `exactTreeNashTable tree2_isTree 0 1`. -/
+theorem asymMPGame_edgeTable_witnesses :
+    ((∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem (1 / 3) (2 / 3)) ∧
+      (∃ R₂ ∈ asymMPGame.exactTreeNashTable tree2_isTree 1 0, R₂.mem (2 / 3) (1 / 3))) ∧
+    (∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem 0 1) ∧
+    (¬ ∃ R₂ ∈ asymMPGame.exactTreeNashTable tree2_isTree 1 0, R₂.mem 1 0) ∧
+    (¬ ∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem 0 0) := by
+  have hbidir :
+      (∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem (1 / 3) (2 / 3)) ∧
+        (∃ R₂ ∈ asymMPGame.exactTreeNashTable tree2_isTree 1 0, R₂.mem (2 / 3) (1 / 3)) :=
+    (asymMPGame.mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash tree2_isTree
+      tree2_adj_10 (1 / 3) (2 / 3)).mpr
+      ⟨asymMPGame.exactTreeNash tree2_isTree 0, asymMPGame_exactTreeNash_isMixedNash,
+        asymMPGame_exactTreeNash_coords.1, asymMPGame_exactTreeNash_coords.2⟩
+  have hpar01 : tree2_isTree.parent 0 1 = 0 := tree2_isTree.parent_eq_of_adj tree2_adj_10
+  have h01 : ∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem 0 1 := by
+    rw [asymMPGame.mem_exactTreeNashTable_iff_exists_subtreeEquilibrium tree2_isTree 0 (by decide)]
+    let q : Fin 2 → Bool → ℝ := fun i => match i with | 0 => boolMixed 0 | 1 => boolMixed 1
+    refine ⟨⟨le_rfl, zero_le_one⟩, q, by simp [q, hpar01], rfl, fun z hz => ?_⟩
+    rw [hpar01] at hz
+    have hz1 : z = 1 := by
+      match z with
+      | 0 => exact absurd hz (tree2_isTree.not_mem_treeSide_other tree2_adj_10)
+      | 1 => rfl
+    subst hz1
+    refine ⟨isMixedStrategy_boolMixed_iff.mpr ⟨zero_le_one, le_rfl⟩, fun a => ?_⟩
+    simp only [add_zero, Fintype.sum_bool, asymMP_dev1 q, q, boolMixed_false, boolMixed_true]
+    cases a <;> norm_num
+  have hnot10 : ¬ ∃ R₂ ∈ asymMPGame.exactTreeNashTable tree2_isTree 1 0, R₂.mem 1 0 := by
+    intro h10
+    obtain ⟨q, hq_nash, hq0, _⟩ :=
+      (asymMPGame.mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash tree2_isTree
+        tree2_adj_10 0 1).mp ⟨h01, h10⟩
+    have hval := congrFun (hq0.symm.trans (asymMPGame_unique_eq hq_nash).1) false
+    norm_num at hval
+  have hnot00 : ¬ ∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem 0 0 := by
+    intro h00
+    obtain ⟨_, q, hq0, hq1, hq_br⟩ :=
+      (asymMPGame.mem_exactTreeNashTable_iff_exists_subtreeEquilibrium tree2_isTree 0
+        (by decide) 0 0).mp h00
+    rw [hpar01] at hq0 hq_br
+    have h1 := (hq_br 1 (tree2_isTree.self_mem_treeSide_of_adj tree2_adj_10)).2 false
+    rw [Fintype.sum_bool, asymMP_dev1 q false, asymMP_dev1 q true, hq0, hq1] at h1
+    simp only [add_zero, boolMixed_false, boolMixed_true, Bool.false_eq_true, ↓reduceIte] at h1
+    norm_num at h1
+  exact ⟨hbidir, h01, hnot10, hnot00⟩
 
 theorem asymMPGame_table_bounds :
     (asymMPGame.exactTreeNashTable tree2_isTree 0 1).length ≤ 8 ^ 2 ∧
@@ -320,12 +379,12 @@ abbrev path3CoordGame : GraphicalGame (Fin 3) (fun _ => Bool) where
       (if u ⟨1, Or.inl rfl⟩ == u ⟨2, Or.inr path3_adj_12⟩ then 1 else 0)
     | 2 => if u ⟨2, Or.inl rfl⟩ == u ⟨1, Or.inr path3_adj_21⟩ then 1 else 0
 
-private theorem path3CoordGame_dev (c : ℝ) (i : Fin 3) (a : Bool) :
-    path3CoordGame.localDeviationPayoff i a (fun _ => boolMixed c) =
+private theorem path3CoordGame_dev (p : Fin 3 → ℝ) (i : Fin 3) (a : Bool) :
+    path3CoordGame.localDeviationPayoff i a (fun j => boolMixed (p j.val)) =
       match i with
-      | 0 => if a then 1 - c else c
-      | 1 => 2 * (if a then 1 - c else c)
-      | 2 => if a then 1 - c else c := by
+      | 0 => if a then 1 - p 1 else p 1
+      | 1 => if a then (1 - p 0) + (1 - p 2) else p 0 + p 2
+      | 2 => if a then 1 - p 1 else p 1 := by
   rw [localDeviationPayoff_def]
   match i with
   | 0 =>
@@ -346,9 +405,9 @@ private theorem path3CoordGame_dev (c : ℝ) (i : Fin 3) (a : Bool) :
       | 1 => simp
       | 2 => exact absurd hj path3_not_adj_02
     have hsum := Fintype.sum_equiv e
-      (fun u => (∏ j : path3CoordGame.graph.neighborSet 0, boolMixed c (u j)) *
+      (fun u => (∏ j : path3CoordGame.graph.neighborSet 0, boolMixed (p j.val) (u j)) *
         path3CoordGame.localNeighborPayoff 0 a u)
-      (fun b => boolMixed c b * (if a == b then 1 else 0))
+      (fun b => boolMixed (p 1) b * (if a == b then 1 else 0))
       fun u => by
         rw [huniv, Finset.prod_singleton, localNeighborPayoff_def]
         dsimp only [e, path3CoordGame]
@@ -358,7 +417,7 @@ private theorem path3CoordGame_dev (c : ℝ) (i : Fin 3) (a : Bool) :
   | 1 =>
     let e : (path3CoordGame.graph.neighborSet 1 → Bool) ≃ Bool × Bool :=
       { toFun := fun u => (u ⟨0, path3_adj_10⟩, u ⟨2, path3_adj_12⟩)
-        invFun := fun p j => if j.val = 0 then p.1 else p.2
+        invFun := fun q j => if j.val = 0 then q.1 else q.2
         left_inv := fun u => funext fun ⟨j, hj⟩ => by
           match j with
           | 0 => rfl
@@ -373,10 +432,10 @@ private theorem path3CoordGame_dev (c : ℝ) (i : Fin 3) (a : Bool) :
       | 1 => exact absurd hj path3Graph.irrefl
       | 2 => simp
     have hsum := Fintype.sum_equiv e
-      (fun u => (∏ j : path3CoordGame.graph.neighborSet 1, boolMixed c (u j)) *
+      (fun u => (∏ j : path3CoordGame.graph.neighborSet 1, boolMixed (p j.val) (u j)) *
         path3CoordGame.localNeighborPayoff 1 a u)
-      (fun p => (boolMixed c p.1 * boolMixed c p.2) *
-        ((if a == p.1 then 1 else 0) + (if a == p.2 then 1 else 0)))
+      (fun q => (boolMixed (p 0) q.1 * boolMixed (p 2) q.2) *
+        ((if a == q.1 then 1 else 0) + (if a == q.2 then 1 else 0)))
       fun u => by
         rw [huniv, Finset.prod_pair (by decide), localNeighborPayoff_def]
         dsimp only [e, path3CoordGame]
@@ -403,9 +462,9 @@ private theorem path3CoordGame_dev (c : ℝ) (i : Fin 3) (a : Bool) :
       | 1 => simp
       | 2 => exact absurd hj path3Graph.irrefl
     have hsum := Fintype.sum_equiv e
-      (fun u => (∏ j : path3CoordGame.graph.neighborSet 2, boolMixed c (u j)) *
+      (fun u => (∏ j : path3CoordGame.graph.neighborSet 2, boolMixed (p j.val) (u j)) *
         path3CoordGame.localNeighborPayoff 2 a u)
-      (fun b => boolMixed c b * (if a == b then 1 else 0))
+      (fun b => boolMixed (p 1) b * (if a == b then 1 else 0))
       fun u => by
         rw [huniv, Finset.prod_singleton, localNeighborPayoff_def]
         dsimp only [e, path3CoordGame]
@@ -419,11 +478,30 @@ private theorem path3CoordGame_const_isMixedNash (c : ℝ) (hc0 : 0 ≤ c) (hc1 
   rw [path3CoordGame.isMixedNash_toCostGame_iff_local]
   intro i
   refine ⟨isMixedStrategy_boolMixed_iff.mpr ⟨hc0, hc1⟩, fun a => ?_⟩
-  simp only [add_zero, Fintype.sum_bool, path3CoordGame_dev, boolMixed_true, boolMixed_false]
+  simp only [add_zero, Fintype.sum_bool, path3CoordGame_dev (fun _ => c),
+    boolMixed_true, boolMixed_false]
   match i with
   | 0 => cases a <;> rcases hcase with rfl | rfl | rfl <;> norm_num
   | 1 => cases a <;> rcases hcase with rfl | rfl | rfl <;> norm_num
   | 2 => cases a <;> rcases hcase with rfl | rfl | rfl <;> norm_num
+
+private theorem path3CoordGame_asym_isMixedNash (c : ℝ) (hc0 : 0 ≤ c) (hc1 : c ≤ 1) :
+    path3CoordGame.toCostGame.IsMixedNash
+      (fun i => boolMixed (match i with | 0 => c | 1 => 1 / 2 | 2 => 1 - c)) := by
+  rw [path3CoordGame.isMixedNash_toCostGame_iff_local]
+  intro i
+  refine ⟨isMixedStrategy_boolMixed_iff.mpr ?_, fun a => ?_⟩
+  · match i with
+    | 0 => exact ⟨hc0, hc1⟩
+    | 1 => norm_num
+    | 2 => constructor <;> linarith
+  · simp only [add_zero, Fintype.sum_bool,
+      path3CoordGame_dev (fun i => match i with | 0 => c | 1 => 1 / 2 | 2 => 1 - c),
+      boolMixed_true, boolMixed_false]
+    match i with
+    | 0 => cases a <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> linarith
+    | 1 => cases a <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> linarith
+    | 2 => cases a <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> linarith
 
 /-- All three coordination equilibria (`0`, `1 / 2`, `1`) are represented in
 `exactTreeNashRootTable` and `exactTreeNashTable`. -/
@@ -432,13 +510,70 @@ theorem path3CoordGame_all_three_represented :
     (∃ I ∈ path3CoordGame.exactTreeNashRootTable path3_isTree 0, I.mem (1 / 2)) ∧
     (∃ I ∈ path3CoordGame.exactTreeNashRootTable path3_isTree 0, I.mem 1) ∧
     (∃ R ∈ path3CoordGame.exactTreeNashTable path3_isTree 0 1, R.mem (1 / 2) (1 / 2)) := by
-  have h0 := (path3CoordGame.isMixedNash_iff_exactTreeNash path3_isTree 0 _).mp
-    (path3CoordGame_const_isMixedNash 0 le_rfl zero_le_one (Or.inl rfl))
-  have hhalf := (path3CoordGame.isMixedNash_iff_exactTreeNash path3_isTree 0 _).mp
-    (path3CoordGame_const_isMixedNash (1 / 2) (by norm_num) (by norm_num) (Or.inr (Or.inr rfl)))
-  have h1 := (path3CoordGame.isMixedNash_iff_exactTreeNash path3_isTree 0 _).mp
-    (path3CoordGame_const_isMixedNash 1 zero_le_one le_rfl (Or.inr (Or.inl rfl)))
-  refine ⟨by simpa using h0.2.1, by simpa using hhalf.2.1, by simpa using h1.2.1, ?_⟩
-  simpa [path3Parent] using hhalf.2.2.1 1 (by decide)
+  have h0 := (path3CoordGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash path3_isTree 0 0).mpr
+    ⟨_, path3CoordGame_const_isMixedNash 0 le_rfl zero_le_one (Or.inl rfl), rfl⟩
+  have hhalf := (path3CoordGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash path3_isTree 0
+    (1 / 2)).mpr
+    ⟨_, path3CoordGame_const_isMixedNash (1 / 2) (by norm_num) (by norm_num) (Or.inr (Or.inr rfl)),
+      rfl⟩
+  have h1 := (path3CoordGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash path3_isTree 0 1).mpr
+    ⟨_, path3CoordGame_const_isMixedNash 1 zero_le_one le_rfl (Or.inr (Or.inl rfl)), rfl⟩
+  have hedge :=
+    ((path3CoordGame.mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash path3_isTree
+      path3_adj_10 (1 / 2) (1 / 2)).mpr
+      ⟨_, path3CoordGame_const_isMixedNash (1 / 2) (by norm_num) (by norm_num)
+        (Or.inr (Or.inr rfl)), rfl, rfl⟩).1
+  exact ⟨h0, hhalf, h1, hedge⟩
+
+/-- Concrete boundary witness showing that per-edge membership in `exactTreeNashRootTable` and
+`exactTreeNashTable` alone does *not* imply `IsMixedNash`: on `path3CoordGame`, the profile
+`(1, 1 / 2, 1)` satisfies root-table membership (`1` via `(1, 1, 1)`), edge `0 — 1` table
+membership (`(1, 1 / 2)` via `(1, 1 / 2, 0)`), and edge `1 — 2` table membership (`(1 / 2, 1)` via
+`(0, 1 / 2, 1)`), yet player `1` strictly prefers `false` (`2`) over `true` (`0`) and therefore
+`p` is not a mixed Nash equilibrium. -/
+theorem path3CoordGame_tables_mem_not_isMixedNash :
+    let p : Fin 3 → Bool → ℝ := fun i =>
+      boolMixed (match i with | 0 => 1 | 1 => 1 / 2 | 2 => 1)
+    (∀ i, IsMixedStrategy (p i)) ∧
+    (∃ I ∈ path3CoordGame.exactTreeNashRootTable path3_isTree 0, I.mem (p 0 false)) ∧
+    (∀ v, v ≠ 0 →
+      ∃ R ∈ path3CoordGame.exactTreeNashTable path3_isTree 0 v,
+        R.mem (p (path3_isTree.parent 0 v) false) (p v false)) ∧
+    ¬ path3CoordGame.toCostGame.IsMixedNash p := by
+  intro p
+  have hpar01 : path3_isTree.parent 0 1 = 0 := path3_isTree.parent_eq_of_adj path3_adj_10
+  have hpar02 : path3_isTree.parent 0 2 = 1 := by
+    rcases (path3_isTree.adj_iff_parent 0).mp path3_adj_21 with ⟨_, h21⟩ | ⟨_, h12⟩
+    · exact h21
+    · exact absurd (hpar01.symm.trans h12) (by decide)
+  refine ⟨fun i => ?_, ?_, fun v hv => ?_, ?_⟩
+  · match i with
+    | 0 => exact isMixedStrategy_boolMixed_iff.mpr (by norm_num)
+    | 1 => exact isMixedStrategy_boolMixed_iff.mpr (by norm_num)
+    | 2 => exact isMixedStrategy_boolMixed_iff.mpr (by norm_num)
+  · exact (path3CoordGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash path3_isTree 0 1).mpr
+      ⟨_, path3CoordGame_const_isMixedNash 1 zero_le_one le_rfl (Or.inr (Or.inl rfl)), rfl⟩
+  · match v with
+    | 0 => exact absurd rfl hv
+    | 1 =>
+      rw [hpar01]
+      exact (path3CoordGame.mem_exactTreeNashTable_iff_exists_subtreeEquilibrium path3_isTree 0
+        hv 1 (1 / 2)).mpr
+        ⟨⟨zero_le_one, le_rfl⟩, _, by simp [hpar01], rfl, fun z _ =>
+          path3CoordGame.isMixedNash_toCostGame_iff_local.mp
+            (path3CoordGame_asym_isMixedNash 1 zero_le_one le_rfl) z⟩
+    | 2 =>
+      rw [hpar02]
+      exact (path3CoordGame.mem_exactTreeNashTable_iff_exists_subtreeEquilibrium path3_isTree 0
+        hv (1 / 2) 1).mpr
+        ⟨⟨by norm_num, by norm_num⟩, _, by simp [hpar02], by norm_num, fun z _ =>
+          path3CoordGame.isMixedNash_toCostGame_iff_local.mp
+            (path3CoordGame_asym_isMixedNash 0 le_rfl zero_le_one) z⟩
+  · intro hp
+    have hbr1 := (path3CoordGame.isMixedNash_toCostGame_iff_local.mp hp 1).2 false
+    simp only [p, add_zero, Fintype.sum_bool,
+      path3CoordGame_dev (fun i : Fin 3 => match i with | 0 => 1 | 1 => 1 / 2 | 2 => 1),
+      boolMixed_true, boolMixed_false] at hbr1
+    norm_num at hbr1
 
 end CslibFrontierTests.GameTheory.ExactTreeNash

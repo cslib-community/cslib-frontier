@@ -93,7 +93,6 @@ theorem exec_setupCode {w : ℕ} (inst : Instance) (hw : Fits w inst.wordBound) 
       BaseRegs inst.n (2 + inst.n * inst.n) 0 y₁ ∧
       y₁.mem = (Data.init inst.encode : Data 28).mem := by
   have hfit_lay := wordBound_fits_layout inst hw
-  refine WP.exists_execWithin ?_
   wram_exec * [setupCode, inst.init_mem_n]
   refine ⟨?_, rfl⟩
   constructor <;> first | (wram_simp; done) | (wram_simp; omega)
@@ -115,13 +114,9 @@ theorem exec_scanMaxCode {w : ℕ} (inst : Instance) (hw : Fits w inst.wordBound
     y.mem = x₀.mem ∧ y.regs rM ≤ inst.maxMag ∧
       (∀ q : ℕ, (hq : q < k) → (hq' : q < n * n) →
         (inst.cost (finProdFinEquiv.symm ⟨q, hq'⟩)).natAbs ≤ y.regs rM)
-  refine WP.exists_execWithin ?_
   wram_exec * [scanMaxCode]
-  refine WP.loop_count (N := n * n) (T := 7) PM (by decide) (by wram_simp [hb₁.hrnn]; rfl)
-    (by wram_simp [Nat.zero_le])
-    ⟨hmem₁, by wram_simp [Nat.zero_le], fun _ hq _ => by wram_simp at hq⟩ ?_ ?_
+  wram_loop_count PM limit (n * n) cost 7 [hb₁.hrnn, Nat.zero_le]
   · intro k hk v m hidx ⟨hmem, hM_le, hM_ge⟩
-    wram_simp [PM, Data.havoc_mem] at hidx hmem hM_le hM_ge
     let p := finProdFinEquiv.symm ⟨k, hk⟩
     have hp_mul : p.1.val * n + p.2.val = k :=
       (Cslib.Matrix.pairIndex_eq_val_finProdFinEquiv p).trans
@@ -138,7 +133,6 @@ theorem exec_scanMaxCode {w : ℕ} (inst : Instance) (hw : Fits w inst.wordBound
       · first | exact le_rfl | exact le_of_not_gt ‹_›
       · first | exact (hM_ge q (by omega) hq').trans (le_of_lt ‹_›) | exact hM_ge q (by omega) hq'
   · intro v m _ ⟨hmem, hM_le, hM_ge⟩
-    wram_simp [PM, Data.havoc_mem] at hmem hM_le hM_ge ⊢
     have hregs : ∀ i : Fin 28, i.val < 16 → i ≠ rM →
         (((y₁.set rM 0).set idx 0).havoc scanMaxBody v m).regs i = y₁.regs i :=
       fun i hi hne => by rw [Data.havoc_regs_of_preserves (hpres i hi hne)]; wram_simp [hne]
@@ -217,13 +211,11 @@ theorem exec_sumCostCode {w M : ℕ} (inst : Instance) (hw : Fits w inst.wordBou
     y.mem = y₄.mem ∧
       y.regs acc = (((List.finRange n).take k).map fun u => C (u, inst.assignedCol u)).sum ∧
       y.regs acc ≤ k * (2 * M)
-  refine WP.exists_execWithin ?_
   unfold sumCostCode
   wram_exec *
-  refine WP.loop_count (N := n) (T := 8) PS (by decide) (by wram_simp [hb₄.hrn]; rfl)
-    (by wram_simp [Nat.zero_le]) ⟨rfl, by wram_simp; rfl, by wram_simp [Nat.zero_le]⟩ ?_ ?_
+  wram_loop_count PS limit n cost 8
+    [hb₄.hrn, Nat.zero_le, List.take_zero, List.map_nil, List.sum_nil]
   · intro k hk v m hidx ⟨hmem, hacc_eq, hacc_le⟩
-    wram_simp [PS, Data.havoc_mem] at hidx hmem hacc_eq hacc_le
     let u : Fin n := ⟨k, hk⟩
     let v' := inst.assignedCol u
     have hrm_u : y₄.mem (2 + inst.n * inst.n + inst.n * inst.n + 7 * inst.n + 1 + k) = v'.val :=
@@ -240,7 +232,6 @@ theorem exec_sumCostCode {w M : ℕ} (inst : Instance) (hw : Fits w inst.wordBou
     rw [List.take_succ_finRange hk, List.map_append, List.sum_append, List.map_singleton,
       List.sum_singleton, ← hacc_eq]
   · intro v m _ ⟨hmem, hacc₅, hacc₅_le⟩
-    wram_simp [PS, Data.havoc_mem] at hmem hacc₅ hacc₅_le
     have hregs : ∀ i : Fin 28, i.val < 21 →
         (((y₄.set acc 0).set idx 0).havoc sumCostBody v m).regs i = y₄.regs i :=
       fun i hi => by rw [Data.havoc_regs_of_preserves (hpres i hi)]; wram_simp

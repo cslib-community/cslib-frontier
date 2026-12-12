@@ -7,48 +7,73 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Pseudoentropy.ExtractionSchedule
-public import CslibFrontier.Probability.UniformNat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Crypto.Computational.GeneratorPadding
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource
+public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import Mathlib.Algebra.Order.Floor.Ring
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Foundations.Data.Nat.Div
+import Mathlib.Algebra.Order.Floor.Ring
 
 /-!
-# An expanding grid of entropy guesses
+# Entropy grid, expanding candidates, and common-seed-length padding
 
-A dyadic grid guesses the observation entropy and the conditional label entropy. Every guess
-assigns enough total digest bits to expand, including incorrect guesses. Rounding the true
-entropies down gives a candidate satisfying all three extraction budgets whenever the prediction
-gap covers four grid steps. The entropy-dependent choice appears only in the existence proof.
-
-The grid and its output lengths use ordinary unary arithmetic. Their polynomial-time
-certificates apply to arbitrary captured inputs, so later reductions can enumerate the family.
+A dyadic grid guesses the observation entropy and the conditional label entropy so that every
+entry assigns enough total digest bits to expand, and rounding the true entropies down yields a
+valid entry whenever the prediction gap covers four grid steps. Each grid entry defines a
+deterministic polynomial-time expander (`generate`), and padding normalizes all entries to a
+common seed length with one-bit stretch (`paddedGenerate`) while preserving the secure choice
+against tests that read the advice and the index.
 
 ## Main definitions
 
-* `size`, `observationBits`, `labelBits`, `remainingBits`: the executable grid and digest lengths.
-* `Valid`: the entropy budgets required of a successful candidate.
+* `Cslib.Crypto.Pseudoentropy.EntropyGrid.size`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.observationBits`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.labelBits`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.remainingBits`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.Valid`: executable grid, digest lengths, and budgets.
+* `Cslib.Crypto.Pseudoentropy.EntropyGrid.seedLength`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.outputLength`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.generate`: lengths and evaluation of one entropy guess.
+* `Cslib.Crypto.Pseudoentropy.EntropyGrid.PaddingBounds`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.paddedGenerate`: common-seed-length padding contract and
+  padded candidate generator.
 
 ## Main results
 
-* `expands`: every candidate expands, including inaccurate guesses.
-* `exists_valid`: a sufficiently large prediction gap guarantees a valid grid entry.
-* `isPolyTime_scale`, `isPolyTime_observationBits`, `isPolyTime_labelBits`,
-  `isPolyTime_remainingBits`, `isPolyTime_numerator`: grid parameters and digest lengths are
-  computable in polynomial time.
+* `Cslib.Crypto.Pseudoentropy.EntropyGrid.expands`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.exists_valid`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_scale`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_observationBits`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_labelBits`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_remainingBits`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_numerator`: grid expansion, existence of a
+  valid guess, and polynomial-time length certificates.
+* `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_outputLength`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_generate`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_generate_of_realization`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.seedLength_lt_outputLength`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.length_generate`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.exists_valid_choice_withAdvice`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.exists_secure_choice_withAdvice`: raw candidate
+  efficiency, expansion, and secure-choice existence.
+* `Cslib.Crypto.Pseudoentropy.EntropyGrid.exists_common_seedLength`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.isPolyTime_paddedGenerate`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.length_paddedGenerate`,
+  `Cslib.Crypto.Pseudoentropy.EntropyGrid.exists_secure_padded_choice_withAdvice`: common seed
+  length padding and security preservation.
 
 ## References
 
 * Thomas Holenstein, *Pseudorandom Generators from One-Way Functions: A Simple Construction for
-  Any Hardness*, TCC 2006, Section 5, final proof of Theorem 1.
-  [Holenstein2006].
-  The constants below accommodate our repetition schedule and binary-matrix extractors.
+  Any Hardness*, TCC 2006, Section 5, final proof of Theorem 1. [Holenstein2006].
+  The constants accommodate our repetition schedule and binary-matrix extractors.
 
-Adapted from the cslib `crypto` branch at
-`5ff69ca93402e7c947208dc56396d6d86203ccd8`, using typed polynomial-time certificates.
+Adapted from the cslib `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using typed
+polynomial-time certificates.
 -/
 
 @[expose] public section
@@ -265,3 +290,298 @@ theorem exists_valid (n sourceBits bound : ℕ) {observationEntropy labelEntropy
       using rounded_budget (scale n sourceBits bound) _ hremaining
 
 end Cslib.Crypto.Pseudoentropy.EntropyGrid
+
+end
+
+@[expose] public section
+
+namespace Cslib.Crypto.Pseudoentropy.EntropyGrid
+
+open Probability BitString Turing.MultiTapeTM Filter PMF
+
+/-- The exact seed length of a candidate, including all three public matrix keys. -/
+def seedLength (n sourceBits observationBound densityBound index : ℕ) : ℕ :=
+  ThreeSource.seedLength (ExtractionSchedule.count n sourceBits (dyadicSize densityBound - 1))
+    sourceBits observationBound (observationBits n sourceBits densityBound index)
+    (labelBits n sourceBits densityBound index) (remainingBits n sourceBits densityBound index)
+
+/-- The candidate's output keeps every matrix key and the three digests. -/
+def outputLength (n sourceBits observationBound densityBound index : ℕ) : ℕ :=
+  ThreeSource.outputLength (ExtractionSchedule.count n sourceBits (dyadicSize densityBound - 1))
+    sourceBits observationBound (observationBits n sourceBits densityBound index)
+    (labelBits n sourceBits densityBound index) (remainingBits n sourceBits densityBound index)
+
+/-- A candidate is the deterministic three-source extractor at one entropy guess. -/
+def generate (n sourceBits observationBound densityBound index : ℕ)
+    (evaluate : List Bool → List Bool × Bool) (seed : List Bool) : List Bool :=
+  ThreeSource.generate (ExtractionSchedule.count n sourceBits (dyadicSize densityBound - 1))
+    sourceBits observationBound (observationBits n sourceBits densityBound index)
+    (labelBits n sourceBits densityBound index) (remainingBits n sourceBits densityBound index)
+    evaluate seed
+
+section Lengths
+
+variable {α : Type} {input : α ↪ List Bool}
+  {n sourceBits observationBound densityBound index : α → ℕ}
+  {evaluate : α → List Bool → List Bool × Bool} {seed : α → List Bool}
+  (hn : ComputableInPolyTime n input encUnary)
+  (hsource : ComputableInPolyTime sourceBits input encUnary)
+  (hobservation : ComputableInPolyTime observationBound input encUnary)
+  (hdensity : ComputableInPolyTime densityBound input encUnary)
+  (hindex : ComputableInPolyTime index input encUnary)
+
+private abbrev isPolyTime_count :=
+  ExtractionSchedule.isPolyTime_count hn hsource
+    ((ComputableInPolyTime.unary_dyadicSize.comp hdensity).unary_sub' (.const 1))
+
+include hn hsource hobservation hdensity hindex
+
+/-- The exact input size is uniformly available in unary. -/
+theorem isPolyTime_seedLength : ComputableInPolyTime
+    (fun a => seedLength (n a) (sourceBits a) (observationBound a) (densityBound a) (index a))
+    input encUnary :=
+  ThreeSource.isPolyTime_seedLength (isPolyTime_count hn hsource hdensity) hsource hobservation
+    (isPolyTime_observationBits hn hsource hdensity hindex)
+    (isPolyTime_labelBits hn hsource hdensity hindex)
+    (isPolyTime_remainingBits hn hsource hdensity hindex)
+
+/-- The exact output size is uniformly available in unary. -/
+theorem isPolyTime_outputLength : ComputableInPolyTime
+    (fun a => outputLength (n a) (sourceBits a) (observationBound a) (densityBound a) (index a))
+    input encUnary :=
+  ThreeSource.isPolyTime_outputLength (isPolyTime_count hn hsource hdensity) hsource hobservation
+    (isPolyTime_observationBits hn hsource hdensity hindex)
+    (isPolyTime_labelBits hn hsource hdensity hindex)
+    (isPolyTime_remainingBits hn hsource hdensity hindex)
+
+/-- Candidate evaluation is uniformly polynomial time, with an ordinary captured callback. -/
+theorem isPolyTime_generate
+    (hevaluate : ComputableInPolyTime (fun a => evaluate a.1 a.2)
+      (encProd input encBits) (encProd encBits encBool))
+    (hseed : ComputableInPolyTime seed input encBits) :
+    ComputableInPolyTime (fun a => generate (n a) (sourceBits a) (observationBound a)
+      (densityBound a) (index a) (evaluate a) (seed a)) input encBits :=
+  ThreeSource.isPolyTime_generate (isPolyTime_count hn hsource hdensity) hsource hobservation
+    (isPolyTime_observationBits hn hsource hdensity hindex)
+    (isPolyTime_labelBits hn hsource hdensity hindex)
+    (isPolyTime_remainingBits hn hsource hdensity hindex) hevaluate hseed
+
+end Lengths
+
+attribute [program_certificate] isPolyTime_seedLength isPolyTime_outputLength isPolyTime_generate
+
+/-- A saved sampler gives one efficient evaluator for the entire indexed family. -/
+theorem isPolyTime_generate_of_realization {pair : SamplablePair} (saved : pair.SeedRealization)
+    {observationBound densityBound : ℕ → ℕ}
+    (hobservation : ComputableInPolyTime observationBound encUnary encUnary)
+    (hdensity : ComputableInPolyTime densityBound encUnary encUnary) :
+    ComputableInPolyTime (fun input => generate input.1.1 (saved.length input.1.1)
+      (observationBound input.1.1) (densityBound input.1.1) input.1.2
+      (saved.evaluate input.1.1) input.2)
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
+  realize_ppt
+
+/-- The advertised lengths give strict expansion for every entry, even an inaccurate guess. -/
+theorem seedLength_lt_outputLength (n sourceBits observationBound densityBound index : ℕ) :
+    seedLength n sourceBits observationBound densityBound index <
+      outputLength n sourceBits observationBound densityBound index :=
+  (ThreeSource.seedLength_lt_outputLength_iff ..).mpr (expands n sourceBits densityBound index)
+
+/-- Every correctly sized input has exactly the advertised output length. -/
+theorem length_generate {pair : SamplablePair} (saved : pair.SeedRealization)
+    (n observationBound densityBound index : ℕ)
+    (hbound : ∀ observation ∈ ((pair.joint n).map Prod.fst).support,
+      (pair.encode n observation).length ≤ observationBound)
+    {seed : List Bool}
+    (hseed : seed.length = seedLength n (saved.length n) observationBound densityBound index) :
+    (generate n (saved.length n) observationBound densityBound index
+      (saved.evaluate n) seed).length =
+        outputLength n (saved.length n) observationBound densityBound index :=
+  ThreeSource.length_generate _ _ _ _ _ _ _
+    (fun _ h => saved.observation_length_le n observationBound hbound h) hseed
+
+/-- Every sufficiently fine grid contains a valid entry relative to fixed advice, with no entropy
+estimation required. -/
+theorem exists_valid_choice_withAdvice {pair : SamplablePair} {gap : ℕ → ℝ}
+    {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
+    (saved : pair.SeedRealization) {densityBound : ℕ → ℕ}
+    (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
+    ∃ choose : ℕ → ℕ, ∀ᶠ n in atTop,
+      Valid n (saved.length n) (densityBound n) (choose n)
+        (entropy ((pair.joint n).map Prod.fst)) (conditionalEntropy (pair.joint n)) (gap n) := by
+  classical
+  have hexists : ∀ᶠ n in atTop, ∃ index,
+      Valid n (saved.length n) (densityBound n) index
+        (entropy ((pair.joint n).map Prod.fst)) (conditionalEntropy (pair.joint n)) (gap n) := by
+    filter_upwards [hgap, hpair.eventually_entropy_add_gap_le_one] with n hgap hone
+    apply exists_valid n (saved.length n) (densityBound n)
+      (entropy_nonneg _) (conditionalEntropy_nonneg _) _ hgap hone
+    linarith [saved.entropy_chain_rule n, conditionalEntropy_nonneg (saved.jointWithSeed n)]
+  exact ⟨fun n => Classical.epsilon _, hexists.mono (fun _ h => Classical.epsilon_spec h)⟩
+
+/-- A single varying candidate is secure relative to fixed advice: its output is indistinguishable
+from uniform for tests that read both the advice and the candidate index. The choice is made
+before the test is quantified and is used only in the proof, never by `generate`. -/
+theorem exists_secure_choice_withAdvice {pair : SamplablePair} {gap : ℕ → ℝ}
+    {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
+    (saved : pair.SeedRealization)
+    {observationBound densityBound : ℕ → ℕ}
+    (hobservation : ComputableInPolyTime observationBound encUnary encUnary)
+    (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
+    (hfits : ∀ n observation, observation ∈ ((pair.joint n).map Prod.fst).support →
+      (pair.encode n observation).length ≤ observationBound n)
+    (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
+    ∃ choose : ℕ → ℕ,
+      (∀ᶠ n in atTop, choose n < size (saved.length n) (densityBound n)) ∧
+      IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n))
+        (fun n => (uniformList (seedLength n (saved.length n) (observationBound n)
+          (densityBound n) (choose n))).map (generate n (saved.length n) (observationBound n)
+            (densityBound n) (choose n) (saved.evaluate n)))
+        (fun n => uniformList (outputLength n (saved.length n) (observationBound n)
+          (densityBound n) (choose n))) := by
+  obtain ⟨choose, hvalid⟩ := exists_valid_choice_withAdvice hpair saved hgap
+  refine ⟨choose, hvalid.mono (fun _ h => h.index_lt), ?_⟩
+  apply IndistinguishableWithAdvice.of_negligible_encoded
+  intro test htest
+  have h := hpair.extract_indexed_three saved choose
+    (inverseSlack := fun n => dyadicSize (densityBound n) - 1)
+    (observationBits := fun n i => observationBits n (saved.length n) (densityBound n) i)
+    (labelBits := fun n i => labelBits n (saved.length n) (densityBound n) i)
+    (remainingBits := fun n i => remainingBits n (saved.length n) (densityBound n) i)
+    (numerator := fun n i => numerator (densityBound n) i)
+    ⟨by realize_ppt, hobservation, by realize_ppt, by realize_ppt, by realize_ppt, by realize_ppt,
+      by realize_ppt, hdensity⟩
+    hfits (hvalid.mono (fun _ h => h.index_lt))
+    (hvalid.mono (fun n h => ⟨numerator_pos _ _, h.numerator_le, h.density_le⟩))
+    (hvalid.mono (fun _ h => by
+      simpa only [scale, Nat.cast_mul, Nat.cast_ofNat] using h.observation_budget))
+    (Eventually.of_forall (fun n => by
+      simpa only [scale, Nat.cast_mul, Nat.cast_ofNat] using (label_budget ..).le))
+    (hvalid.mono (fun _ h => by
+      simpa only [scale, Nat.cast_mul, Nat.cast_ofNat] using h.remaining_budget))
+    (fun a i word => test ((a.1, (a.2, i)), word))
+    (htest.preprocess (prepare := fun input : ((ℕ × List Bool) × ℕ) × List Bool =>
+      ((input.1.1.1, (input.1.1.2, input.1.2)), input.2)) (by fun_prop))
+  unfold seedLength outputLength generate
+  simp_rw [ThreeSource.eval_generate_of_realization saved _ _ _ _ _ _ (hfits _)]
+  simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind,
+    BitString.eval_sampleList] using h
+
+/-- A linear grid precision suffices for the gap already obtained from a general one-way
+function. This is a numerical consequence of rounding the denominator up to a power of two. -/
+theorem four_steps_le_owf_gap (n : ℕ) :
+    4 / (dyadicSize (16 * (n + 7)) : ℝ) ≤ 1 / (2 * ((n : ℝ) + 7)) := by
+  exact (div_le_div_iff₀ (Nat.cast_pos.mpr (dyadicSize_pos _)) (by positivity)).mpr
+    (by cast_linarith [lt_dyadicSize (16 * (n + 7))])
+
+end Cslib.Crypto.Pseudoentropy.EntropyGrid
+
+end
+
+@[expose] public section
+
+namespace Cslib.Crypto.Pseudoentropy.EntropyGrid
+
+open Probability BitString Turing.MultiTapeTM Filter
+
+attribute [local fun_prop] isPolyTime_seedLength GeneratorPadding.isPolyTime_generate
+
+/-- The entire grid fits one efficient increasing seed-length schedule. -/
+theorem exists_common_seedLength {sourceBits observationBound densityBound : ℕ → ℕ}
+    (hsource : ComputableInPolyTime sourceBits encUnary encUnary)
+    (hobservation : ComputableInPolyTime observationBound encUnary encUnary)
+    (hdensity : ComputableInPolyTime densityBound encUnary encUnary) :
+    ∃ common : ℕ → ℕ, ComputableInPolyTime common encUnary encUnary ∧
+      StrictMono common ∧ (∀ n, n + 1 ≤ common n) ∧
+      ∀ n index, index < size (sourceBits n) (densityBound n) →
+        seedLength n (sourceBits n) (observationBound n) (densityBound n) index ≤ common n := by
+  obtain ⟨c, d, hbound⟩ := (by realize_ppt : ComputableInPolyTime
+    (fun p : ℕ × ℕ => seedLength p.1 (sourceBits p.1) (observationBound p.1) (densityBound p.1) p.2)
+    (encProd encUnary encUnary) encUnary).indexed_polynomial_bound
+    (f := fun n index => seedLength n (sourceBits n) (observationBound n) (densityBound n) index)
+    (isPolyTime_size hsource hdensity).polynomiallyBounded
+  refine ⟨fun n => n + 1 + c * (n + 1) ^ d, by realize_ppt,
+    fun n m hnm => ?_, fun _ => by lia,
+    fun n index hindex => (hbound n index hindex).trans (by lia)⟩
+  have := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by lia : n + 1 ≤ m + 1) d)
+  lia
+
+/-- Efficient observation, entropy-resolution and common seed-length bounds for padding the
+entropy grid. The observation bound applies only on support; the seed bound covers every grid
+entry. Security assumptions and the entropy gap remain separate. -/
+structure PaddingBounds {pair : SamplablePair} (saved : pair.SeedRealization)
+    (observationBound densityBound common : ℕ → ℕ) : Prop where
+  observation_isPolyTime : ComputableInPolyTime observationBound encUnary encUnary
+  density_isPolyTime : ComputableInPolyTime densityBound encUnary encUnary
+  common_isPolyTime : ComputableInPolyTime common encUnary encUnary
+  observation_fits : ∀ n observation, observation ∈ ((pair.joint n).map Prod.fst).support →
+    (pair.encode n observation).length ≤ observationBound n
+  seed_fits : ∀ n index, index < size (saved.length n) (densityBound n) →
+    seedLength n (saved.length n) (observationBound n) (densityBound n) index ≤ common n
+
+/-- Normalize every grid entry to a chosen common seed length and one bit of stretch. -/
+def paddedGenerate (n sourceBits observationBound densityBound commonBits index : ℕ)
+    (evaluate : List Bool → List Bool × Bool) (seed : List Bool) : List Bool :=
+  GeneratorPadding.generate (seedLength n sourceBits observationBound densityBound index) commonBits
+    (generate n sourceBits observationBound densityBound index evaluate) seed
+
+/-- The padded family uses the same saved sampler and ordinary word operations. -/
+theorem isPolyTime_paddedGenerate {pair : SamplablePair} (saved : pair.SeedRealization)
+    {observationBound densityBound common : ℕ → ℕ}
+    (hobservation : ComputableInPolyTime observationBound encUnary encUnary)
+    (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
+    (hcommon : ComputableInPolyTime common encUnary encUnary) :
+    ComputableInPolyTime (fun input => paddedGenerate input.1.1 (saved.length input.1.1)
+      (observationBound input.1.1) (densityBound input.1.1) (common input.1.1) input.1.2
+      (saved.evaluate input.1.1) input.2)
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
+  have _ := isPolyTime_generate_of_realization saved hobservation hdensity
+  realize_ppt [paddedGenerate]
+
+/-- Correctly sized common inputs give exactly one bit of stretch. -/
+theorem length_paddedGenerate {pair : SamplablePair} (saved : pair.SeedRealization)
+    (n observationBound densityBound commonBits index : ℕ)
+    (hfits : ∀ observation ∈ ((pair.joint n).map Prod.fst).support,
+      (pair.encode n observation).length ≤ observationBound)
+    (hcommon : seedLength n (saved.length n) observationBound densityBound index ≤ commonBits)
+    {seed : List Bool} (hseed : seed.length = commonBits) :
+    (paddedGenerate n (saved.length n) observationBound densityBound commonBits index
+      (saved.evaluate n) seed).length = commonBits + 1 := by
+  refine GeneratorPadding.length_generate hcommon (fun seed hseed => ?_) hseed
+  rw [length_generate saved n _ _ _ hfits hseed]
+  exact seedLength_lt_outputLength ..
+
+/-- Padding preserves one secure choice relative to fixed advice: the padded candidate is
+indistinguishable from uniform for tests that read both the advice and the candidate index. -/
+theorem exists_secure_padded_choice_withAdvice {pair : SamplablePair} {gap : ℕ → ℝ}
+    {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
+    (saved : pair.SeedRealization)
+    {observationBound densityBound common : ℕ → ℕ}
+    (bounds : PaddingBounds saved observationBound densityBound common)
+    (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
+    ∃ choose : ℕ → ℕ,
+      (∀ᶠ n in atTop, choose n < size (saved.length n) (densityBound n)) ∧
+      IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n))
+        (fun n => (uniformList (common n)).map (paddedGenerate n (saved.length n)
+          (observationBound n) (densityBound n) (common n) (choose n) (saved.evaluate n)))
+        (fun n => uniformList (common n + 1)) := by
+  obtain ⟨hobservation, hdensity, hcommon, hfits, hbound⟩ := bounds
+  obtain ⟨choose, hchoose, hsecure⟩ :=
+    exists_secure_choice_withAdvice hpair saved hobservation hdensity hfits hgap
+  refine ⟨choose, hchoose, IndistinguishableWithAdvice.of_negligible_encoded fun test htest => ?_⟩
+  refine (hsecure.negligible_encoded
+    (test := fun input => GeneratorPadding.test
+      (seedLength input.1.1 (saved.length input.1.1) (observationBound input.1.1)
+        (densityBound input.1.1) input.1.2.2)
+      (common input.1.1) (fun word => test (input.1, word)) input.2)
+    (GeneratorPadding.isPPTOn_test
+      (by realize_ppt) (by realize_ppt) (htest.preprocess (by realize_ppt))
+      (by realize_ppt))).congr' (hchoose.mono fun n hn => ?_)
+  simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+  exact (GeneratorPadding.advantage_eq _ _ (hbound n (choose n) hn)
+    (seedLength_lt_outputLength n (saved.length n) (observationBound n) (densityBound n)
+      (choose n))).symm
+
+end Cslib.Crypto.Pseudoentropy.EntropyGrid
+
+end
