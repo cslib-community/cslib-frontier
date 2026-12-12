@@ -49,8 +49,9 @@ endpoints and digits computes the retention bits and the final row-output digits
   within `1 / 8` of the start estimate.
 * `PairedTimeLayerFamily.recursiveMotion_left_eq_cappedPositionRead`: at correction rows, the
   machine's recursive motion returns the positions of the reads.
-* `encodedKeep_ofTask`: the retention bits of the reads at a row depend only on its task, budget
-  and environment.
+* `PairedTimeLayerFamily.recursiveMotion_left_eq_cappedPositionRead_of_exposureReplies`: the
+  same, with the motion's exposure test computed as the machine does, from row replies that agree
+  with the reads' row-output operands.
 * `PairedTimeLayerFamily.clampedRows_values_ideal`: the machine's retention bits, clamped reads
   and final row-output digits are those of the reads, given its lower-budget visits and digits.
 -/
@@ -139,28 +140,6 @@ theorem exists_valid : ∃ q : ReaderParams, q.Valid := by
     linarith
 
 end ReaderParams
-
-/-- The retention bits `encodedKeep` at a row of a task `τ` are those of the candidate row
-`encodedCandidateRow` of `τ` at the row's budget. They do not depend on the row's group or
-ordinal, nor on the modulus and roof of the context. -/
-theorem encodedKeep_ofTask {α : Type} {enc : α ↪ List Bool}
-    (F : Cslib.Complexity.PairedTimeLayerFamily enc)
-    (a : α) (N P : ℕ) [Fact P.Prime] (p : EstimatorParams) (read : DescriptorRead concreteParams.m)
-    (ζBits ηBits c margin modulus roof : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3)
-    (query : KeptVisitInput) (x : ZMod P) :
-    encodedKeep F a N P p read ζBits ηBits c margin
-        ⟨modulus, roof, some ⟨.ofTask τ, ofEnv σ, query⟩⟩ x.val =
-      (ClampedRowDigits.candidateRow
-        (encodedCandidateRow F a N p τ query.budget σ x read.position fun _ _ => false)
-        concreteParams.K (c + 4 + margin) ηBits query.budget
-        (read.incrementDigits F a p τ N query.budget ζBits c margin σ x)).keep := by
-  have valid : (RowTaskData.ofTask τ).frame.source ≠ (RowTaskData.ofTask τ).frame.terminal ∧
-      (RowTaskData.ofTask τ).frame.a ≤ (RowTaskData.ofTask τ).frame.t :=
-    ⟨τ.frame.ne, τ.frame.usage_le⟩
-  unfold encodedKeep
-  dsimp only
-  rw [dite_eq_left_of_eq_true (eq_true valid)]
-  simp only [RowTaskData.toTask_ofTask, toEnv_ofEnv, ZMod.natCast_zmod_val]
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal
 
@@ -415,6 +394,97 @@ theorem recursiveMotion_left_eq_cappedPositionRead (hq : q.Valid) (hs : s.Valid 
   · intro τ σ M _ port x k hk hd
     rw [hpos]
     exact hexposed τ σ M port x k hk hd
+
+open Classical SourceTour in
+/-- The exposure test reads its row data only through the first signals of the listed ordinals
+below the capacity and through the padded rank, each to the prefix precision. Row data with the
+same such digits give the same test. -/
+private theorem retainedExposure_congr {ι ι' : Type} {K : ℕ} (m walk capacity N : ℕ)
+    (q : KeptVisitInput) (k : Node K) (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
+    (keep : ℕ → ℕ → Bool) {x : RetentionInputDigits ι} {x' : RetentionInputDigits ι'}
+    {pos : ℕ → Option ι} {pos' : ℕ → Option ι'}
+    (hfirst : ∀ i < compatibleCapacity capacity 1 0, ∀ j ≤ precision,
+      x.firstRankOperand pos i j = x'.firstRankOperand pos' i j)
+    (hrank : ∀ j ≤ precision,
+      x.finalRankDigits pos capacity (compatibleCapacity capacity 1 0) j =
+        x'.finalRankDigits pos' capacity (compatibleCapacity capacity 1 0) j) :
+    retainedExposure m walk capacity N q k c θ b precision keep x pos =
+      retainedExposure m walk capacity N q k c θ b precision keep x' pos' := by
+  have prefix_congr (f g : ℕ → Dig) (h : ∀ j ≤ precision, f j = g j) :
+      streamPrefix (fun j => (f j).val) precision =
+        streamPrefix (fun j => (g j).val) precision :=
+    Finset.sum_congr rfl fun j hj => by
+      dsimp only
+      rw [h j (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))]
+  unfold retainedExposure
+  dsimp only
+  rw [prefix_congr _ _ hrank]
+  cases retainedOrdinal m walk capacity N q k keep with
+  | none => simp only [Option.getD_none, lt_self_iff_false, ite_false, Option.any_none]
+  | some i =>
+    simp only [Option.getD_some]
+    split_ifs with hi
+    · simp only [Option.any_some, prefix_congr _ _ (hfirst i hi)]
+    · rfl
+
+open Classical SourceTour SourceTour.GuardedMotion.Stack.ActiveTrail in
+/-- **The machine's exposure test discharges the exposure premise of the recursive motion.**
+This is `recursiveMotion_left_eq_cappedPositionRead` with its premise on the exposure test
+replaced by the form in which the machine computes it. At the outer source of a correction row
+the machine's exposure checker `routedRetainedExposureProc` (run by `outerExposureProc`) returns
+`SourceTour.retainedExposure` on the retention bits and the row data `xs`, `ps` that its row
+evaluator's replies reflect (`routedRetainedExposureProc_runsTo`), and the scored terminal stack
+runs the motion's guard for an `exposed` equal to this value (`scoredTerminal_exposure_calls`).
+With the retention bits `encodedKeep`, the test is the one on the reads' streams `encodedStreams`
+and positions `encodedPos` as soon as the row data agree with these where the test reads them:
+the first signals of the listed ordinals below the capacity, and the padded rank, to the prefix
+precision.
+
+These replies are the row-output operands `rowOutputOperand … .first` and `… .rank`, which
+`clampedRows_values_ideal` shows the row machine returns in the final group of the row (with
+precision `q.precision`). What this does not show is the wiring of the machine's ordinal stack:
+that its group replies use the retention bits `encodedKeep` and that its row replies are those of
+that row machine. -/
+theorem recursiveMotion_left_eq_cappedPositionRead_of_exposureReplies (hq : q.Valid)
+    (hs : s.Valid concreteParams) (a : α) (depth : ℕ) (hN : 0 < q.N)
+    (hdepth : 20 + 8 * concreteParams.k ≤ depth)
+    (exposed : Context concreteParams.m → ℕ × Node q.K → Bool) :
+    let P := F.modulus s a
+    let p := s.toParams (F.logSize a)
+    let read := F.idealReads q s a
+    let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
+    let resolve := keptSelect p.walk concreteParams.K q.N keep
+    let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
+      (scopedKeptOrdinal p.walk concreteParams.K q.N keep) (exposed root)
+    let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
+      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
+        Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
+    let cap := compatibleCapacity concreteParams.K 1 0
+    let streams τ M σ x := encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin τ M σ x
+    let pos τ M σ x := encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ x
+    (∀ τ σ M (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
+      τ.kind.depth concreteParams.k ≤ depth →
+      ∃ (ι : Type) (xs : RetentionInputDigits ι) (ps : ℕ → Option ι),
+        exposed (root τ M σ port) (x.val, k) = retainedExposure concreteParams.m p.walk
+          concreteParams.K q.N (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query k .correction
+          concreteParams.θ (q.c + 4 + q.margin) q.precision (keep (root τ M σ 0) x.val) xs ps ∧
+        (∀ i < cap, ∀ j ≤ q.precision, xs.firstRankOperand ps i j =
+          (streams τ M σ x).rowOutputOperand (pos τ M σ x) concreteParams.K cap
+            (pos τ M σ x i) .first j) ∧
+        ∀ j ≤ q.precision, xs.finalRankDigits ps concreteParams.K cap j =
+          (streams τ M σ x).rowOutputOperand (pos τ M σ x) concreteParams.K cap none .rank j) →
+    ∀ (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : Fin q.N)
+      (x : ZMod P), τ.kind.isCorrection = true → τ.kind.depth concreteParams.k ≤ depth →
+      (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
+        cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
+          ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
+  intro P p read keep resolve accept motion root cap streams pos hreplies
+  refine recursiveMotion_left_eq_cappedPositionRead hq hs a depth hN hdepth exposed ?_
+  intro τ σ M port x k hk hd
+  obtain ⟨ι, xs, ps, hexposed, hfirst, hrank⟩ := hreplies τ σ M port x k hk hd
+  rw [hexposed]
+  exact retainedExposure_congr _ _ _ _ _ _ _ _ _ _ _ hfirst hrank
 
 open ContributionStack Turing.MultiTapeTM Cslib.Catalytic in
 /-- **The machine's clamped rows are those of the reads.** For valid constants, a row machine

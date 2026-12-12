@@ -42,6 +42,8 @@ the earlier reads. They agree with the port-system versions when those reads agr
   streams are normalised.
 * `digitStreamInputs_approx`: the prefixes read by the exposure test approximate the first
   signal and the padded rank of the clamped row.
+* `encodedKeep_ofTask`: the retention bits computed from the reads at a row depend only on its
+  task, budget and environment.
 * `digitStreamKeep_eq_encodedKeep`, `digitStreamInputs_eq_encodedStreams`,
   `descriptorCandidateRow_pos_eq_encoded`: with agreeing position reads, the port-system
   retention bits, streams and candidate positions are those computed from the reads.
@@ -288,6 +290,27 @@ stored frame keeps nothing. -/
         concreteParams.K (c + 4 + margin) ηBits M
         (read.incrementDigits F a p τ N M ζBits c margin σ x)).keep
     else fun _ _ => false
+
+/-- The retention bits `encodedKeep` at a row of a task `τ` are those of the candidate row
+`encodedCandidateRow` of `τ` at the row's budget. They do not depend on the row's group or
+ordinal, nor on the modulus and roof of the context. -/
+theorem encodedKeep_ofTask (F : PairedTimeLayerFamily enc) (a : α) (N P : ℕ) [Fact P.Prime]
+    (p : EstimatorParams) (read : DescriptorRead concreteParams.m)
+    (ζBits ηBits c margin modulus roof : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3)
+    (query : KeptVisitInput) (x : ZMod P) :
+    encodedKeep F a N P p read ζBits ηBits c margin
+        ⟨modulus, roof, some ⟨.ofTask τ, ofEnv σ, query⟩⟩ x.val =
+      (ClampedRowDigits.candidateRow
+        (encodedCandidateRow F a N p τ query.budget σ x read.position fun _ _ => false)
+        concreteParams.K (c + 4 + margin) ηBits query.budget
+        (read.incrementDigits F a p τ N query.budget ζBits c margin σ x)).keep := by
+  have valid : (RowTaskData.ofTask τ).frame.source ≠ (RowTaskData.ofTask τ).frame.terminal ∧
+      (RowTaskData.ofTask τ).frame.a ≤ (RowTaskData.ofTask τ).frame.t :=
+    ⟨τ.frame.ne, τ.frame.usage_le⟩
+  unfold encodedKeep
+  dsimp only
+  rw [dite_eq_left_of_eq_true (eq_true valid)]
+  simp only [RowTaskData.toTask_ofTask, toEnv_ofEnv, ZMod.natCast_zmod_val]
 
 /-- The input streams of a row's final clamped state generated from the reads alone:
 `digitStreamInputs` with the candidates of `encodedCandidateRow`. -/
