@@ -22,7 +22,6 @@ public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -511,31 +510,18 @@ private theorem sum_perm_fin2 {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin
       (by rw [Finset.card_pair hne, Fintype.card_perm, Fintype.card_fin]; rfl)
   rw [← huniv, Finset.sum_pair hne]
 
-private def perm3_01 : Equiv.Perm (Fin 3) := Equiv.swap 0 1
-private def perm3_02 : Equiv.Perm (Fin 3) := Equiv.swap 0 2
-private def perm3_12 : Equiv.Perm (Fin 3) := Equiv.swap 1 2
-private def perm3_012 : Equiv.Perm (Fin 3) := Equiv.swap 0 1 * Equiv.swap 1 2
-private def perm3_021 : Equiv.Perm (Fin 3) := Equiv.swap 0 2 * Equiv.swap 1 2
-
 /-- Explicit enumeration of the six permutations in `Equiv.Perm (Fin 3)`. -/
-private theorem sum_perm_fin3 {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin 3) → M) :
+theorem sum_perm_fin3 {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin 3) → M) :
     ∑ π : Equiv.Perm (Fin 3), f π =
-      f 1 + f perm3_01 + f perm3_02 + f perm3_12 + f perm3_012 + f perm3_021 := by
-  have h1 : (1 : Equiv.Perm (Fin 3)) ∉
-      ({perm3_01, perm3_02, perm3_12, perm3_012, perm3_021} : Finset _) := by decide
-  have h2 : perm3_01 ∉ ({perm3_02, perm3_12, perm3_012, perm3_021} : Finset _) := by decide
-  have h3 : perm3_02 ∉ ({perm3_12, perm3_012, perm3_021} : Finset _) := by decide
-  have h4 : perm3_12 ∉ ({perm3_012, perm3_021} : Finset _) := by decide
-  have h5 : perm3_012 ≠ perm3_021 := by decide
-  have huniv : ({1, perm3_01, perm3_02, perm3_12, perm3_012, perm3_021} :
-      Finset (Equiv.Perm (Fin 3))) = Finset.univ :=
-    Finset.eq_univ_of_card _ (by
-      simp only [Finset.card_insert_of_notMem h1, Finset.card_insert_of_notMem h2,
-        Finset.card_insert_of_notMem h3, Finset.card_insert_of_notMem h4, Finset.card_pair h5,
-        Fintype.card_perm, Fintype.card_fin]
-      rfl)
-  rw [← huniv, Finset.sum_insert h1, Finset.sum_insert h2, Finset.sum_insert h3,
-    Finset.sum_insert h4, Finset.sum_pair h5]
+      f 1 + f (Equiv.swap 0 1) + f (Equiv.swap 0 2) + f (Equiv.swap 1 2) +
+        f (Equiv.swap 0 1 * Equiv.swap 1 2) + f (Equiv.swap 0 2 * Equiv.swap 1 2) := by
+  let l : List (Equiv.Perm (Fin 3)) :=
+    [1, Equiv.swap 0 1, Equiv.swap 0 2, Equiv.swap 1 2,
+      Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2]
+  have huniv : (Finset.univ : Finset (Equiv.Perm (Fin 3))) = l.toFinset := by decide
+  have hnd : l.Nodup := by decide
+  rw [huniv, List.sum_toFinset f hnd]
+  simp only [l, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
   abel
 
 private noncomputable def depolShadowChannel {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -676,8 +662,8 @@ theorem secondMoment (D : Projective3Design ι α) :
       simp_rw [Matrix.sum_apply]
       simp only [sum_perm_fin3, sum_perm_fin2, permOperator_apply, Fin.forall_fin_succ,
         Fin.succ_zero_eq_one, Fin.succ_one_eq_two, IsEmpty.forall_iff, and_true,
-        Equiv.Perm.coe_one, id_eq, perm3_01, perm3_02, perm3_12, perm3_012, perm3_021,
-        Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.swap_apply_right,
+        Equiv.Perm.coe_one, id_eq, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
+        Equiv.swap_apply_right,
         Equiv.swap_apply_of_ne_of_ne (by decide : (0 : Fin 3) ≠ 1) (by decide : (0 : Fin 3) ≠ 2),
         Equiv.swap_apply_of_ne_of_ne (by decide : (1 : Fin 3) ≠ 0) (by decide : (1 : Fin 3) ≠ 2),
         Equiv.swap_apply_of_ne_of_ne (by decide : (2 : Fin 3) ≠ 0) (by decide : (2 : Fin 3) ≠ 1),
@@ -991,8 +977,8 @@ private theorem sum_permOperator_contract_three (A B C : Matrix ι ι ℂ) :
       Finset.sum_congr rfl fun _ _ => by ring
   simp_rw [hperm_eval]
   rw [sum_perm_fin3]
-  simp only [Equiv.Perm.coe_one, id_eq, perm3_01, perm3_02, perm3_12, perm3_012, perm3_021,
-    Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.swap_apply_right,
+  simp only [Equiv.Perm.coe_one, id_eq, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
+    Equiv.swap_apply_right,
     Equiv.swap_apply_of_ne_of_ne (by decide : (0 : Fin 3) ≠ 1) (by decide : (0 : Fin 3) ≠ 2),
     Equiv.swap_apply_of_ne_of_ne (by decide : (1 : Fin 3) ≠ 0) (by decide : (1 : Fin 3) ≠ 2),
     Equiv.swap_apply_of_ne_of_ne (by decide : (2 : Fin 3) ≠ 0) (by decide : (2 : Fin 3) ≠ 1),
@@ -1372,8 +1358,7 @@ private theorem pauliSixState_thirdMoment :
     rw [Matrix.smul_apply, Matrix.sum_apply, sum_perm_fin3]
     simp only [smul_eq_mul, permOperator_apply, Fin.forall_fin_succ, Fin.succ_zero_eq_one,
       Fin.succ_one_eq_two, IsEmpty.forall_iff, and_true, Equiv.Perm.coe_one, id_eq,
-      perm3_01, perm3_02, perm3_12, perm3_012, perm3_021, Equiv.Perm.mul_apply,
-      Equiv.swap_apply_left, Equiv.swap_apply_right,
+      Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.swap_apply_right,
       Equiv.swap_apply_of_ne_of_ne (by decide : (0 : Fin 3) ≠ 1) (by decide : (0 : Fin 3) ≠ 2),
       Equiv.swap_apply_of_ne_of_ne (by decide : (1 : Fin 3) ≠ 0) (by decide : (1 : Fin 3) ≠ 2),
       Equiv.swap_apply_of_ne_of_ne (by decide : (2 : Fin 3) ≠ 0) (by decide : (2 : Fin 3) ≠ 1)]

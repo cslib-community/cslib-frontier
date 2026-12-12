@@ -39,7 +39,7 @@ namespace Cslib.Algorithms.WordRAM.TrimmedYates
 open Cslib.WordRAM
 
 /-- Allocate a fresh 2-word zeroed trie root at `Reg.free`. -/
-def trieInit : Code .standard numRegs := ram[
+@[expose] def trieInit : Code .standard numRegs := ram[
   rTrieRoot ← Reg.free;
   *Reg.free ← rZero;
   Reg.free ← Reg.free + rOne;
@@ -88,7 +88,7 @@ private theorem trieRep_succ_iff {mem : ℕ → ℕ} {k node bit : ℕ} {S : Set
       rcases Nat.mod_two_eq_zero_or_one m with h | h <;> simp [h, hfn m]
 
 /-- One bit-step of `trieGet`. -/
-private def trieGetStep : Code .standard numRegs := ram[
+@[expose] def trieGetStep : Code .standard numRegs := ram[
   if rTrieCur = rZero then [
     rTrieBit ← rTrieBit + rOne
   ] else [
@@ -100,7 +100,7 @@ private def trieGetStep : Code .standard numRegs := ram[
   ] ]
 
 /-- Lookup `rTrieKey` in depth-`Reg.dim` trie `rTrieRoot`, placing result in `rTrieVal`. -/
-def trieGet : Code .standard numRegs :=
+@[expose] def trieGet : Code .standard numRegs :=
   .seq (ram[ rTrieCur ← rTrieRoot; rTrieRem ← rTrieKey; rTrieBit ← #0 ])
     (.seq (.loop (.lt rTrieBit Reg.dim) trieGetStep)
       (ram[ if rTrieCur = rZero then [ rTrieVal ← #0 ] else [ rTrieVal ← *rTrieCur ] ]))
@@ -151,7 +151,7 @@ theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data num
       exact fun hf => ⟨by wram_simp [hval_end, hmem_eq, hum], by wram_simp [hum], hf⟩
 
 /-- One bit-step of `trieSet`, allocating a 2-word zeroed child at `Reg.free` if absent. -/
-private def trieSetStep : Code .standard numRegs := ram[
+@[expose] def trieSetStep : Code .standard numRegs := ram[
   rTrieTmp ← rTrieRem &&& rOne;
   rTrieRem ← rTrieRem >>> rOne;
   rTrieTmp ← rTrieCur + rTrieTmp;
@@ -169,7 +169,7 @@ private def trieSetStep : Code .standard numRegs := ram[
   rTrieBit ← rTrieBit + rOne ]
 
 /-- Set `rTrieKey` to `rTrieVal` in depth-`Reg.dim` trie `rTrieRoot` (`0 < rTrieRoot`). -/
-def trieSet : Code .standard numRegs :=
+@[expose] def trieSet : Code .standard numRegs :=
   .seq (ram[ rTrieCur ← rTrieRoot; rTrieRem ← rTrieKey; rTrieBit ← #0 ])
     (.seq (.loop (.lt rTrieBit Reg.dim) trieSetStep)
       (ram[ *rTrieCur ← rTrieVal ]))
@@ -190,7 +190,7 @@ private theorem exec_trieSetLoop :
       s.regs rZero = 0 → s.regs rOne = 1 → s.regs Reg.dim = d →
       s.regs rTrieBit = b → s.regs rTrieCur = cur → s.regs rTrieRem = rem →
       s.regs rTrieVal = val → s.regs Reg.free = free →
-      1 ≤ lo → lo ≤ free → 0 < cur → S ⊆ Set.Ico lo free →
+      lo ≤ free → 0 < cur → S ⊆ Set.Ico lo free →
       TrieRep s.mem k cur S fn →
       Fits w (free + 2 * k) → Fits w d → Fits w rem →
       WP w (.loop (.lt rTrieBit Reg.dim) trieSetStep) s fun z t₁ =>
@@ -205,7 +205,7 @@ private theorem exec_trieSetLoop :
   induction k with
   | zero =>
     intro w lo d b cur rem val free S fn s hk hle hz ho hd hb hcur hrem hval hfree
-      hlo hfree_lo hcur_pos hS hrep hfit_free hfit_d hfit_rem
+      hfree_lo hcur_pos hS hrep hfit_free hfit_d hfit_rem
     obtain rfl : b = d := by omega
     dsimp only [TrieRep] at hrep
     rcases hrep with ⟨hc0, _⟩ | ⟨_, rfl, _⟩
@@ -221,7 +221,7 @@ private theorem exec_trieSetLoop :
     wram_simp [hne]
   | succ k ih =>
     intro w lo d b cur rem val free S fn s hk hle hz ho hd hb hcur hrem hval hfree
-      hlo hfree_lo hcur_pos hS hrep hfit_free hfit_d hfit_rem
+      hfree_lo hcur_pos hS hrep hfit_free hfit_d hfit_rem
     obtain ⟨Sc, So, fnc, fno, hdisj, hdisj', rfl, htc, hto, hfn⟩ :=
       (trieRep_succ_iff hcur_pos (Nat.mod_lt rem two_pos)).1 hrep
     -- The node's cells `N = {cur, cur + 1}`, holding the child slot `cur + rem % 2` and the other
@@ -324,15 +324,27 @@ theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ �
     (hz : x.regs rZero = 0) (ho : x.regs rOne = 1) (hd : x.regs Reg.dim = d)
     (hr : x.regs rTrieRoot = root) (hk : x.regs rTrieKey = key)
     (hv : x.regs rTrieVal = val) (hfree : x.regs Reg.free = free)
-    (hlo : 1 ≤ lo) (hfree_lo : lo ≤ free) (hroot : 0 < root) (hS : S ⊆ Set.Ico lo free)
+    (hroot : 0 < root) (hS : S ⊆ Set.Ico lo free)
     (hrep : TrieRep x.mem d root S fn) (hkey_lt : key < 2 ^ d)
-    (hfit_free : Fits w (free + 2 * d)) (hfit_d : Fits w d) (hfit_key : Fits w key) :
+    (hfit_free : Fits w (free + 2 * d)) (hfit_key : Fits w key) :
     ∃ y S' free', ExecWithin w trieSet x y (14 * d + 6) ∧
       y.regs Reg.free = free' ∧ free ≤ free' ∧ free' ≤ free + 2 * d ∧
       S' ⊆ Set.Ico lo free' ∧
       (∀ a, a < lo ∨ free' ≤ a → y.mem a = x.mem a) ∧
       TrieRep y.mem d root S' (fun m => if m % 2 ^ d = key then val else fn m) ∧
       ∀ i : Fin numRegs, i ≠ Reg.free ∧ (i.val < 19 ∨ 23 ≤ i.val) → y.regs i = x.regs i := by
+  have hfit_d : Fits w d := hfit_free.of_le (by omega)
+  have hroot_mem : root ∈ S := by
+    cases d with
+    | zero =>
+      rcases hrep with ⟨hc0, _⟩ | ⟨_, rfl, _⟩
+      · omega
+      · simp
+    | succ k =>
+      obtain ⟨Sc, So, _, _, _, _, rfl, _, _, _⟩ :=
+        (trieRep_succ_iff hroot (Nat.mod_lt 0 two_pos)).1 hrep
+      simp
+  have hfree_lo : lo ≤ free := (hS hroot_mem).1.trans (hS hroot_mem).2.le
   let x₀ := ((x.set rTrieCur root).set rTrieRem key).set rTrieBit 0
   have hinit : ExecWithin (B := .standard) w
       (ram[ rTrieCur ← rTrieRoot; rTrieRem ← rTrieKey; rTrieBit ← #0 ]) x x₀ 3 := by
@@ -343,7 +355,7 @@ theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ �
       (by simp [x₀, hz]) (by simp [x₀, ho]) (by simp [x₀, hd])
       (by simp [x₀]) (by simp [x₀]) (by simp [x₀])
       (by simpa [x₀] using hv) (by simpa [x₀] using hfree)
-      hlo hfree_lo hroot hS (by simpa [x₀] using hrep) hfit_free hfit_d hfit_key
+      hfree_lo hroot hS (by simpa [x₀] using hrep) hfit_free hfit_d hfit_key
   have htot : ExecWithin w trieSet x y (14 * d + 6) :=
     (hinit.seq (hloop.seq hstore)).mono (by omega)
   refine ⟨y, S', free', htot, hyfree, hle1, hle2,

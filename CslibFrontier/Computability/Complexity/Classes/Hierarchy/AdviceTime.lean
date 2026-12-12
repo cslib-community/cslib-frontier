@@ -24,6 +24,7 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
@@ -2149,19 +2150,6 @@ private theorem computableInDegree_notEmpty :
       rw [encBits_apply, show notEmptyT.q₀ = false from rfl, Transducer.run_cons]
       simp [notEmptyT, htrue]
 
-private theorem computableInDegree_replicateFalse :
-    ComputableInDegree (fun m : ℕ => List.replicate m false) encUnary encBits 1 1 := by
-  let repFalseT : Transducer Bool Unit :=
-    { q₀ := (), step := fun _ _ => ((), [false]), final := fun _ => [],
-      length_step_le := fun _ _ => by simp, length_final_le := fun _ => by simp }
-  exact ComputableInDegree.of_transducer repFalseT fun m => by
-    simp only [encUnary_apply, encBits_apply]
-    induction m with
-    | zero => rfl
-    | succ m ih =>
-      rw [List.replicate_succ, List.replicate_succ, Transducer.run_cons]
-      simpa [repFalseT] using ih
-
 private theorem computableInO_dyadicBlockExp {Dlog eDlog : ℕ}
     (hlog_deg : ComputableInDegree (Nat.log 2) encUnary encUnary Dlog eDlog)
     {α β : ℕ → ℕ}
@@ -2389,7 +2377,7 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
           8 * 3 ^ Da + 8 * x.length + 8 * (u * 2 ^ (a + b) * u ^ (Da + Dlog + 1)) + 8 := by ring
       omega
   have h1 := encRoundState_mk_inO ((hg.prod hpos).prod (hra.prod hJ.computableInO))
-    (computableInDegree_replicateFalse.inO_one.comp_linear hr) hallBits
+    ((ComputableInDegree.bitsReplicate false).inO_one.comp_linear hr) hallBits
     (ComputableInO.const (encMid := encBool) false)
   refine (h1.of_enc_eq (g := diagInitState J α β) fun _ => rfl).mono 16 (fun x => ?_) fun x => ?_
   all_goals

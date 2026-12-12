@@ -571,6 +571,35 @@ theorem test_native_leafSlot_single_and_double_word_boundaries :
     exact ⟨rR, T₁, T₂, fR, srcR, resR, cR, x₁, y₁, x₂, y₂, hnw, hsrc₁, hms₁, hex₁, hst₁,
       hr10, hr11, hne₁ (by decide), hsrc₂, hms₂, hex₂, hst₂, hr20, hr21, hne₂ (by decide)⟩
 
+/-- General `PackLeafSpilloverPre`/`UnpackLeafSpilloverPre` `clientResult` equations (for an
+arbitrary `sp.memBits` independent of `Spillover.memBits`), exposed `readLeafSlotGenProg`/
+`writeLeafSlotGenProg`, and exact `memoryCost` formulas across all three width regimes. -/
+private theorem test_general_pre_clientResult_and_slot_memoryCost :
+    let sp : LeafSpillParams := ⟨11, 17, barrettMuLo 11 17, barrettMuHi 11 17, 10⟩
+    let s₀ : Memory.State := ⟨fun _ => 0, 0⟩
+    (Memory.spec 11).clientResult s₀ (packLeafSpilloverGenProg (sp, (200, 9))) = ⟨3, 337, 0⟩ ∧
+    (Memory.spec 11).clientResult s₀ (unpackLeafSpilloverGenProg (sp, ⟨3, 337, 0⟩)) = (200, 9) ∧
+    (memoryCost (readLeafSlotGenProg ⟨1, 0, 0, 16⟩) s₀ = 0 ∧
+      memoryCost (readLeafSlotGenProg ⟨1, 0, 10, 16⟩) s₀ = 2 ∧
+      memoryCost (readLeafSlotGenProg ⟨1, 0, 20, 16⟩) s₀ = 4) ∧
+    (memoryCost (writeLeafSlotGenProg (⟨1, 0, 0, 16⟩, (0, 0))) s₀ = 0 ∧
+      memoryCost (writeLeafSlotGenProg (⟨1, 0, 10, 16⟩, (1, 0))) s₀ = 4 ∧
+      memoryCost (writeLeafSlotGenProg (⟨1, 0, 20, 16⟩, (1, 2))) s₀ = 8) ∧
+    readLeafSlotGenProg ⟨1, 0, 0, 16⟩ = pure (0, 0) ∧
+    writeLeafSlotGenProg (⟨1, 0, 0, 16⟩, (0, 0)) = pure () := by
+  intro sp s₀
+  have hpreP : PackLeafSpilloverPre 11 (sp, (200, 9)) s₀ := ⟨rfl, by decide, by decide, by decide⟩
+  have hpreU : UnpackLeafSpilloverPre 11 (sp, ⟨3, 337, 0⟩) s₀ :=
+    ⟨rfl, by decide, rfl, rfl, by decide, by decide, by decide, by decide⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [sp] using
+      clientResult_packLeafSpilloverGenProg hpreP (by decide) (by decide) (by decide)
+  · simpa [sp] using clientResult_unpackLeafSpilloverGenProg hpreU (by decide)
+  · simp only [memoryCost_readLeafSlotGenProg]; decide
+  · simp only [memoryCost_writeLeafSlotGenProg]; decide
+  · unfold readLeafSlotGenProg; rfl
+  · unfold writeLeafSlotGenProg; rfl
+
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantLeafSpillover
 
 end

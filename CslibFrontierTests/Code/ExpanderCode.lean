@@ -133,4 +133,42 @@ example : hammingDist ![false, true, true, false, true, false, true] c₁ = 2 �
     hammingDist ![false, true, true, false, true, false, true] c₂ = 2 := by
   decide
 
+/-! ### Fixed-mask faulty flip decoding -/
+
+/-- Under a 2-check fault mask on lines `0` and `1` (which meet at point `1`), `c₁` flips point `1`
+and stops at distance `1`: a concrete non-zero-mask, non-zero-residual instance of
+`faultyFlip_bounds`. -/
+example :
+    let z₂ : Fin 7 → Bool := ![true, true, false, false, false, false, false]
+    let y := flipOn {1} c₁
+    Relation.RelatesInSteps (FaultyFlipStep fano z₂) c₁ y 1 ∧
+      (∀ u, ¬ FaultyFlipStep fano z₂ y u) ∧
+      hammingDist y c₁ = 1 ∧
+      (4 * (5 / 2 : ℝ) - 3 * 3) * hammingDist y c₁ ≤ 2 * hammingNorm z₂ := by
+  intro z₂ y
+  have hstep : FaultyFlipStep fano z₂ c₁ y := ⟨1, by decide, rfl⟩
+  have hrun : Relation.RelatesInSteps (FaultyFlipStep fano z₂) c₁ y 1 := .single hstep
+  have hstuck : ∀ u, ¬ FaultyFlipStep fano z₂ y u := by
+    rintro u ⟨i, hi, -⟩
+    revert i hi
+    decide
+  have hbounds := faultyFlip_bounds fano_isLeftBounded fano_isVertexExpander c₁_mem
+    (by decide : hammingDist c₁ c₁ ≤ 2)
+    (by
+      rw [show hammingDist (syndrome fano c₁) z₂ = 2 by decide,
+        show hammingNorm z₂ = 2 by decide, show hammingDist c₁ c₁ = 0 by decide]
+      norm_num)
+    hrun
+  exact ⟨hrun, hstuck, by decide, hbounds.2.2 hstuck⟩
+
+/-- Sharpness of the budget `< (2 α - c + 1) k` in `faultyFlip_bounds`: at equality
+`d(syndrome y₁, z₁) + |z₁| + d(y₁, c₁) = 4 + 1 + 1 = 6 = (2 α - c + 1) k`, a single faulty flip
+from `y₁` reaches distance `2 = k`. -/
+example :
+    let z₁ : Fin 7 → Bool := ![false, false, false, false, false, true, false]
+    hammingDist (syndrome fano y₁) z₁ + hammingNorm z₁ + hammingDist y₁ c₁ = 6 ∧
+      FaultyFlipStep fano z₁ y₁ (flipOn {1} y₁) ∧
+      hammingDist (flipOn {1} y₁) c₁ = 2 := by
+  refine ⟨by decide, ⟨1, by decide, rfl⟩, by decide⟩
+
 end CslibFrontierTests.ExpanderCode
