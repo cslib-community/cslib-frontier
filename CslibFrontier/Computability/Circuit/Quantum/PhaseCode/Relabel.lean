@@ -40,8 +40,8 @@ variable {m N : ℕ}
 namespace PhaseGateCode
 
 /-- Relabel every target and control wire of a phase gate code by the total map `ρ`. -/
-@[expose] def relabel (ρ : ℕ → ℕ) : PhaseGateCode → PhaseGateCode
-  | (phase, kind, target, controls) => (phase, kind, ρ target, controls.map ρ)
+@[expose] def relabel (ρ : ℕ → ℕ) (c : PhaseGateCode) : PhaseGateCode :=
+  ⟨c.isPhase, c.gate.relabel ρ⟩
 
 /-- Decoding a well-formed relabelled phase gate code maps the original placed gate along the
 embedding with which the total relabelling agrees on the source register. -/
@@ -55,24 +55,24 @@ theorem toPlacedGate?_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
       A' = A.trans e :=
     Function.Embedding.ext fun i => Fin.ext ((hA i).trans (hρ (A i)))
   match c, hc with
-  | (false, _, _, _), hc => exact GateCode.toPlacedGate?_relabel e ρ hρ hc
-  | (true, inv, t, []), hc =>
+  | ⟨false, _⟩, hc => exact GateCode.toPlacedGate?_relabel e ρ hρ hc
+  | ⟨true, ⟨inv, t, []⟩⟩, hc =>
     have ht : t < m := hc.2.2 t (List.mem_cons_self ..)
-    simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,
-      Option.some.injEq, PlacedGate.mapWires_ctrlPhase]
+    simp only [relabel, GateCode.relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil,
+      Option.map_some, Option.some.injEq, PlacedGate.mapWires_ctrlPhase]
     exact congrArg (PlacedGate.ctrlPhase inv) (hemb _ _ fun i => by fin_cases i; rfl)
-  | (true, inv, t, [c]), hc =>
+  | ⟨true, ⟨inv, t, [c]⟩⟩, hc =>
     obtain ⟨-, hnd, hw⟩ := hc
     have ht : t < m := hw t (by simp)
     have hcontrol : c < m := hw c (by simp)
     have hct : c ≠ t := by simp at hnd; omega
-    simp only [relabel, toPlacedGate?, List.map_cons, List.map_nil,
+    simp only [relabel, GateCode.relabel, toPlacedGate?, List.map_cons, List.map_nil,
       dite_eq_left (show c < m ∧ t < m ∧ c ≠ t from ⟨hcontrol, ht, hct⟩),
       dite_eq_left (show ρ c < N ∧ ρ t < N ∧ ρ c ≠ ρ t from
         ⟨hlt hcontrol, hlt ht, hinj hcontrol ht hct⟩), Option.map_some, Option.some.injEq,
       PlacedGate.mapWires_ctrlPhase]
     exact congrArg (PlacedGate.ctrlPhase inv) (hemb _ _ fun i => by fin_cases i <;> rfl)
-  | (true, _, _, _ :: _ :: _), hc => exact absurd hc.1 (by simp)
+  | ⟨true, ⟨_, _, _ :: _ :: _⟩⟩, hc => exact absurd hc.1 (by simp)
 
 end PhaseGateCode
 

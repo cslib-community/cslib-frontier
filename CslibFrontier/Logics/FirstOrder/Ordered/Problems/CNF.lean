@@ -582,14 +582,9 @@ theorem mem_ThreeSAT_satToThreeSATInterpretation
     {hI : satToThreeSATInterpretation.toDomainInterpretation.Admissible}
     (M : Structure FO.cnf) :
     satToThreeSATInterpretation.toDomainInterpretation.map hI M ∈ ThreeSAT ↔ M ∈ SAT := by
-  have hiso := satToThreeSATInterpretation.mem_of_isoClosed FO.cnf.isoClosed_ThreeSAT
-    (by decide) (hI := hI) M
-  change satToThreeSATInterpretation.toDomainInterpretation.map hI M ∈
-    {N : Structure FO.cnf | Bundled.of (c := FO.cnf.Structure) N ∈ FO.cnf.ThreeSAT} ↔ _
-  rw [← hiso, mem_SAT]
+  rw [satToThreeSATInterpretation.mem_query_iff_tupleStructure FO.cnf.isoClosed_ThreeSAT
+    (fun _ => Iff.rfl) (by decide) M, mem_SAT]
   let _ := satToThreeSATInterpretation.tupleStructure M
-  change (FO.cnf.IsThreeCNF (Fin (3 + 2) → Fin M.size) ∧
-    FO.cnf.Satisfiable (Fin (3 + 2) → Fin M.size)) ↔ FO.cnf.Satisfiable M
   exact ⟨fun ⟨_, h⟩ => satisfiable_of_satisfiable_satToThreeSAT M h,
     fun h => ⟨isThreeCNF_tupleStructure M, satisfiable_satToThreeSAT_of_satisfiable M h⟩⟩
 

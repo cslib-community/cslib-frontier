@@ -1459,6 +1459,84 @@ class AncestorHandoffTests(unittest.TestCase):
         return {**self.env, "GITHUB_EVENT_NAME": "pull_request", "GITHUB_BASE_REF": "main",
                 "GITHUB_REF": "refs/pull/1/merge"}
 
+    def test_cold_pr_publication_rechecks_main_and_imports_only_verified_archives(self):
+        env = dict(self.pr_merge(), RUNNER_ENVIRONMENT="github-hosted",
+                   GITHUB_ENV=str(self.base / "env"), GH_TOKEN="read-only")
+        sha = self.chain[2]  # A previous push, not the current base or the feature branch.
+        name = f"lake-publication-{sha}-1"
+        self.api.add(sha, 301, name, event="push", head_branch="main")
+        side = self.git("rev-parse", "HEAD^2")
+        run = self.api.runs[sha][0]
+
+        def api(url, **kwargs):
+            if "status=success" in url:
+                return {"workflow_runs": [{"head_sha": side}, run]}
+            return self.api(url, **kwargs)
+
+        def download(repo, number, artifact, directory, timeout):
+            self.assertEqual((repo, number, artifact), (REPOSITORY, 301, name))
+            mapping = f"r0/cslib-community/complexitylib/tc/lean-toolchain/{sha}.jsonl"
+            archive = "a0/cslib-community/complexitylib/0000000000000002.art"
+            for path, body in [(mapping, '"2026-03-17"\n["0000000000000001","0000000000000002.ltar"]\n'),
+                               (archive, "module")]:
+                (directory / path).parent.mkdir(parents=True)
+                (directory / path).write_text(body)
+            (directory / "publication.json").write_text(json.dumps({
+                "version": 1, "revision": sha, "toolchain": "lean-toolchain",
+                "files": {p: handoff.digest(directory / p) for p in (mapping, archive)}}))
+            return directory / archive
+
+        def recover(fetch=download):
+            handoff.restore_publication(self.root, env, api=api, downloader=fetch)
+
+        for key, value in (("RUNNER_ENVIRONMENT", "self-hosted"), ("CACHE_RECOVERY_GENERATION", "1"),
+                           ("DISABLE_PR_BUILD_HANDOFF", "1"), ("DISABLE_CACHE_RESTORE", "1")):
+            with patch.dict(env, {key: value}), self.assertRaises(handoff.Rejected):
+                recover(self.fail)
+        for key, value in (("event", "pull_request"), ("head_branch", "side"),
+                           ("conclusion", "failure"), ("head_repository", {"id": 1})):
+            with patch.dict(run, {key: value}), self.assertRaises(handoff.Rejected):
+                recover(self.fail)
+
+        def rerun(*args, **kwargs):
+            download(*args, **kwargs)
+            run["run_attempt"] += 1
+
+        def replaced(*args, **kwargs):
+            download(*args, **kwargs)
+            self.api.artifacts[301]["id"] += 1
+
+        def corrupt(*args, **kwargs):
+            download(*args, **kwargs).write_bytes(b"wrong")
+
+        with patch.dict(self.api.artifacts[301]), self.assertRaises(handoff.Rejected):
+            recover(replaced)
+
+        with patch.dict(run), self.assertRaises(handoff.Rejected):
+            recover(rerun)
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            recover(corrupt)
+        with patch.object(handoff, "bounded_run") as lake:
+            lake.return_value.returncode = 124
+            with self.assertRaises(handoff.Rejected):
+                recover()
+            self.assertFalse(Path(env["GITHUB_ENV"]).exists())
+            self.assertFalse(Path(lake.call_args.kwargs["env"]["LAKE_CACHE_DIR"]).exists())
+
+        def unstage(args, **kwargs):
+            self.assertEqual(args[:3], ["lake", "cache", "unstage"])
+            self.assertNotIn("GH_TOKEN", kwargs["env"])
+            self.assertEqual((Path(args[3]) / "0000000000000002.ltar").read_text(), "module")
+            self.assertTrue((Path(args[3]) / "outputs.jsonl").is_file())
+            return subprocess.CompletedProcess(args, 0)
+
+        with patch.object(handoff, "bounded_run", side_effect=unstage) as lake:
+            recover()
+            cache = lake.call_args.kwargs["env"]["LAKE_CACHE_DIR"]
+            self.assertEqual(Path(env["GITHUB_ENV"]).read_text(), f"LAKE_CACHE_DIR={cache}\n")
+        (self.build / "lib/lean/CslibFrontier").mkdir()
+        recover(self.fail)
+
     def test_pr_restores_only_the_checked_out_main_parent_even_in_a_depth_one_checkout(self):
         env = self.pr_merge()
         self.shallow_consumer()
