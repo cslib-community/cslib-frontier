@@ -519,17 +519,6 @@ renumbered free questions. -/
     (Info × Answer) × (Fin m → Option X) :=
   questionTranscriptProjection C Prod.fst e z
 
-omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] [Fintype ι] [DecidableEq ι]
-  [Fintype κ] [DecidableEq κ] in
-private theorem conditionalSnd_prodCongr_left {D E F : Type*} (P : PMF (D × F))
-    (f : D ≃ E) {d : D} (hd : d ∈ (P.map Prod.fst).support) :
-    conditionalSnd (P.map (f.prodCongr (Equiv.refl F))) (f d) = conditionalSnd P d := by
-  symm
-  apply conditionalSnd_eq_of_scaled_slices _ _ _ _ 1 1 hd one_ne_zero ENNReal.one_ne_top
-  intro x
-  rw [map_equiv_apply]
-  simp
-
 private def swapLabel :
     (Info × Answer) ≃ (SwappedInfo × ((C → B) × (C → A))) :=
   (swapInfo C).prodCongr (Equiv.prodComm _ _)
@@ -637,7 +626,8 @@ theorem exists_bob_anchored_coordinateInformation_le_after_wins
       rw [hmarg, map_equiv_apply, Equiv.symm_apply_apply]
     rw [hmass']
     by_cases ht : t ∈ (P.map Prod.fst).support
-    · have hc := conditionalSnd_prodCongr_left P f ht
+    · have hc := conditionalSnd_map_prodCongr P f (Equiv.refl _) t
+      simp only [Equiv.coe_refl, PMF.map_id] at hc
       rw [← hPs] at hc
       rw [hc]
       rfl
@@ -685,7 +675,8 @@ private theorem aliceTranscriptProjection_swap_transport
   have hts : (swapInfo C t, b, a) ∈ (Ps.map Prod.fst).support := by
     rw [hmarg, PMF.mem_support_map_iff]
     exact ⟨(t, a, b), ht, rfl⟩
-  have hcond := conditionalSnd_prodCongr_left P labelSwap ht
+  have hcond := conditionalSnd_map_prodCongr P labelSwap (Equiv.refl _) (t, a, b)
+  simp only [Equiv.coe_refl, PMF.map_id] at hcond
   rw [← hPs] at hcond
   refine ⟨hss, hts, hcond, fun x hx => ?_⟩
   have hx' : ((t, a, b), x) ∈ P.support := by
