@@ -144,12 +144,14 @@ private theorem forget (x : X k) (a b : L k) :
 private def weight (y : X k) : ℕ :=
   ∑ a : L k, ∑ b : L k, if step k (step k (fun _ => 0) a) b = y then 1 else 0
 
+private theorem incoming_step_eq (m : X k → ℕ) (y : X k) :
+    incoming (step k) m y = ∑ x, m x * ∑ a, if step k x a = y then 1 else 0 := by
+  simpa only [mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ↓reduceIte] using
+    flow k m (fun z => if z = y then 1 else 0)
+
 private theorem mix (m : X k → ℕ) (y : X k) :
     incoming (step k) (incoming (step k) m) y = (∑ x, m x) * weight k y := by
-  have h := flow k (incoming (step k) m) (fun z => if z = y then 1 else 0)
-  rw [flow k m] at h
-  simp only [mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ↓reduceIte] at h
-  rw [h, sum_mul]
+  rw [incoming_step_eq, flow, sum_mul]
   exact sum_congr rfl fun x _ => by simp only [forget k x, weight]
 
 private theorem initial : total k 0 = 1 := by simp [total, mass, copies]
@@ -210,15 +212,6 @@ private theorem space_eq (t : ℕ) : space k t = total k t := by
   · exact Finset.sup_le fun i hi => total_mono k (Nat.le_of_lt_succ (mem_range.mp hi))
   · exact Finset.le_sup_of_le (mem_range.mpr (Nat.lt_succ_self t)) le_rfl
 
-private theorem incoming_bound {m n : X k → ℕ} {c : ℕ} (h : ∀ y, m y ≤ c * n y) (y : X k) :
-    incoming (step k) m y ≤ c * incoming (step k) n y := by
-  unfold incoming
-  rw [apply_sup_eq_sup_comp_of_linearOrder (fun r => c * r)
-    (fun _ _ hle => Nat.mul_le_mul_left c hle) (mul_zero c)]
-  refine sup_mono_fun fun a _ => ?_
-  simp only [Function.comp_apply, mul_sum]
-  exact sum_le_sum fun x _ => by split <;> simp [h]
-
 private theorem mass_le (t : ℕ) (y : X k) : mass k t y ≤ weight k y := by
   induction t generalizing y with
   | zero =>
@@ -227,9 +220,9 @@ private theorem mass_le (t : ℕ) (y : X k) : mass k t y ≤ weight k y := by
     · exact weight_pos k y
     · exact Nat.zero_le _
   | succ t ih =>
-    rw [next, ceilDiv_le_iff_le_mul (Nat.two_pow_pos k), ← stationary]
-    simpa only [one_mul] using incoming_bound k (c := 1) (m := mass k t) (n := weight k)
-      (fun x => by rw [one_mul]; exact ih x) y
+    rw [next, ceilDiv_le_iff_le_mul (Nat.two_pow_pos k), ← stationary,
+      incoming_step_eq, incoming_step_eq]
+    exact sum_le_sum fun x _ => Nat.mul_le_mul_right _ (ih x)
 
 private theorem total_le (t : ℕ) : total k t ≤ 4 ^ k := by
   exact (sum_le_sum fun y _ => mass_le k t y).trans_eq (weight_sum k)
@@ -246,12 +239,16 @@ private theorem gain_le (t : ℕ) : total k (t + 1) ≤ total k t + 3 ^ k := by
 
 private theorem mix_le (t : ℕ) (y : X k) :
     total k t * weight k y ≤ 4 ^ k * mass k (t + 2) y := by
-  have h := incoming_bound k (scaled k t) y
-  rw [mix] at h
-  refine h.trans ?_
-  have h' := Nat.mul_le_mul_left (2 ^ k) (scaled k (t + 1) y)
-  rw [← mul_assoc, ← mul_pow] at h'
-  exact h'
+  calc
+    total k t * weight k y = incoming (step k) (incoming (step k) (mass k t)) y :=
+      (mix k _ y).symm
+    _ ≤ 2 ^ k * incoming (step k) (mass k (t + 1)) y := by
+      rw [incoming_step_eq, incoming_step_eq, mul_sum]
+      exact sum_le_sum fun x _ => by
+        rw [← mul_assoc]
+        exact Nat.mul_le_mul_right _ (scaled k t x)
+    _ ≤ 2 ^ k * (2 ^ k * mass k (t + 2) y) := Nat.mul_le_mul_left _ (scaled k (t + 1) y)
+    _ = 4 ^ k * mass k (t + 2) y := by rw [← mul_assoc, ← mul_pow]; rfl
 
 private theorem strict (t : ℕ) (ht : total k t < 4 ^ k) : total k t < total k (t + 2) := by
   have h : (∑ y, total k t * weight k y) < ∑ y, 4 ^ k * mass k (t + 2) y := by
@@ -267,8 +264,10 @@ private theorem strict (t : ℕ) (ht : total k t < 4 ^ k) : total k t < total k 
   rw [← mul_sum, ← mul_sum, weight_sum, mul_comm (total k t)] at h
   exact Nat.lt_of_mul_lt_mul_left h
 
-/-- The last layer is a peak. From step two all `3^k` logical tuples occur. The two
-upper bounds count two-letter histories and accumulated rounding losses respectively. -/
+/-- Lower and upper bounds on the peak width `space k t`: from step two onward it is
+at least `3 ^ k` (one physical state per logical tuple), and for all `t` it is bounded
+above by `4 ^ k` (the two-letter histories) and `1 + t * 3 ^ k` (accumulated rounding
+losses). -/
 theorem space_bounds (t : ℕ) :
     (2 ≤ t → 3 ^ k ≤ space k t) ∧ space k t ≤ 4 ^ k ∧ space k t ≤ 1 + t * 3 ^ k := by
   rw [space_eq]
@@ -486,13 +485,13 @@ private theorem ratio_mono {i j a b : ℕ} (h : i ≤ j) (hj : a * 4 ^ j ≤ b *
     (Nat.pow_pos (by decide))
 
 private theorem window (K b : ℕ) :
-    (2 ^ b * (40 * K + 2)) * 3 ^ (3 * (K.log2 + 7 + b)) <
+    (2 ^ b * (40 * K + 55)) * 3 ^ (3 * (K.log2 + 7 + b)) <
       4 ^ (3 * (K.log2 + 7 + b)) := by
-  have gap : 40 * K + 2 < 2 ^ (K.log2 + 7) := by
+  have gap : 40 * K + 55 < 2 ^ (K.log2 + 7) := by
     have h := Nat.lt_log2_self (n := K)
     rw [show K.log2 + 7 = K.log2 + 1 + 6 by omega, pow_add _ _ 6]
     omega
-  have gap' : 2 ^ b * (40 * K + 2) < 2 ^ (K.log2 + 7 + b) := by
+  have gap' : 2 ^ b * (40 * K + 55) < 2 ^ (K.log2 + 7 + b) := by
     rw [pow_add, mul_comm _ (2 ^ b)]
     exact Nat.mul_lt_mul_of_pos_left gap (Nat.two_pow_pos _)
   refine (Nat.mul_lt_mul_of_pos_right gap' (Nat.pow_pos (by decide))).trans_le ?_
@@ -500,25 +499,27 @@ private theorem window (K b : ℕ) :
   exact Nat.pow_le_pow_left (by decide) _
 
 /-- A single time-independent three-state machine defeats every fixed cutoff for
-detecting a peak saving. At the same horizon every batch of size at most `K`
-costs the full product width. Beyond a logarithmic window, every three additional
-streams increase the guaranteed saving by one bit. -/
-theorem delayed_savings (K : ℕ) (hK : 0 < K) :
+detecting a peak saving. At the same horizon a single stream needs `4` states and
+every batch of size at most `K` costs the full product width `4 ^ k`. Beyond a
+logarithmic window, every three additional streams increase the guaranteed saving
+by one bit. -/
+theorem delayed_savings (K : ℕ) :
     ∃ t, space 1 t = 4 ∧ (∀ k ≤ K, space k t = 4 ^ k) ∧
       ∀ b : ℕ, ∀ k ≥ K + 3 * (K.log2 + 7 + b), 2 ^ b * space k t < 4 ^ k := by
-  let t := 40 * K * 4 ^ K / 3 ^ K + 1
+  let t := 40 * K * 4 ^ K / 3 ^ K + 54
   have full (i : ℕ) (hi : i ≤ K) : space i t = 4 ^ i := by
     apply space_eq_four_pow
     have h : 40 * K * 4 ^ K < t * 3 ^ K :=
-      (Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide))).mp (Nat.lt_succ_self _)
+      (Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide))).mp (by omega)
     exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 40 hi)).trans (ratio_mono hi h.le)
-  refine ⟨t, by simpa using full 1 hK, full, ?_⟩
-  have upper : (t + 1) * 3 ^ K ≤ (40 * K + 2) * 4 ^ K := by
+  have one : space 1 t = 4 :=
+    space_eq_four_pow 1 (Nat.le_trans (by decide) (Nat.mul_le_mul_right 3 (Nat.le_add_left 54 _)))
+  refine ⟨t, one, full, ?_⟩
+  have upper : (t + 1) * 3 ^ K ≤ (40 * K + 55) * 4 ^ K := by
     dsimp only [t]
-    rw [Nat.succ_mul, Nat.succ_mul, add_mul]
-    have h := Nat.div_mul_le_self (40 * K * 4 ^ K) (3 ^ K)
-    have p := Nat.pow_le_pow_left (show 3 ≤ 4 by decide) K
-    omega
+    rw [Nat.add_assoc, add_mul, add_mul (40 * K)]
+    exact Nat.add_le_add (Nat.div_mul_le_self _ _)
+      (Nat.mul_le_mul_left 55 (Nat.pow_le_pow_left (by decide) K))
   intro b
   let r := 3 * (K.log2 + 7 + b)
   have cross : 2 ^ b * (t + 1) * 3 ^ (K + r) < 4 ^ (K + r) := by
