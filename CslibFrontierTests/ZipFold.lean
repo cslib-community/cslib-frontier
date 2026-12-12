@@ -49,13 +49,13 @@ example : ComputableInO
     (fun q => (q.2.1.length + 1) *
       ((encProd encBool (encProd (encList encBool) (encList encBool)) q).length + 1))
     fun q => (encProd encBool (encProd (encList encBool) (encList encBool)) q).length := by
-  refine ComputableInO.zipFold ?_ 1 fun q i => ?_
+  refine ComputableInO.zipFold ?_ 1 fun p l r i => ?_
   · exact ((ComputableInDegree.optionSome (enc₁ := encBool)
       (enc := encSilentOption encBool)).inO_one.comp_linear
         (ComputableInO.snd encBool (encProd encBool (encSilentOption encBool))).fst').mono 8
       (fun q => by simp only [length_encProd]; omega) fun q => by
         simp only [length_encProd]; omega
-  · have := length_encList_take_le encBool q.2.1 i
+  · have := length_encList_take_le encBool l i
     rw [zipFold_keep]
     simp only [length_encProd]
     omega

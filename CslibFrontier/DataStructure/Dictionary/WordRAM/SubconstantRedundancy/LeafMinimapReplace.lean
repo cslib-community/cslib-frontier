@@ -702,7 +702,7 @@ structure RelocValid (w totalBits numOps : ℕ) (a : RelocArgs) (s₀ : Memory.S
 
 /-- Single relocation micro-instruction step executing `op ∈ {0, 1, 2}` from `relocTab` using
 two registers `(regLo, regHi)` and zero scratch memory. -/
-def minimapRelocStepProg : RelocArgs × RelocState → Memory.Prog RelocState
+@[expose] def minimapRelocStepProg : RelocArgs × RelocState → Memory.Prog RelocState
   | (a, st) => do
     let entryBits ← pure (2 + 2 * a.slotBits)
     let relocBit ← pure (a.relocOff + (a.row * (2 * a.nLeaf) + st.idx) * entryBits)
@@ -762,7 +762,7 @@ private theorem reloc_disj_slots {a : RelocArgs} {idx : ℕ} (hidx : idx < 2 * a
   · left
     omega
 
-private theorem realizes_minimapRelocStep :
+theorem realizes_minimapRelocStep :
     Realizes .exact minimapRelocStepProg WordEncoding.encode WordEncoding.encode
       MinimapRelocStepPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_readLeafSlotGen, realizes_writeLeafSlotGen]
@@ -854,7 +854,7 @@ private theorem relocSlot_write_update {base slotsBitOff mSp w n' dst mLo mHi : 
     dsimp only [mem', readLeafSlotVal]
     rw [readLeafSlot_writeLeafSlot_of_disjoint hw hdisj]
 
-private theorem minimapRelocStep_framedTriple {w totalBits numOps : ℕ} {a : RelocArgs}
+theorem minimapRelocStep_framedTriple {w totalBits numOps : ℕ} {a : RelocArgs}
     {st : RelocState} {s₀ t : Memory.State} (hr : RelocValid w totalBits numOps a s₀)
     (hidx_num : st.idx < numOps) (hfr_t : t.frontier = s₀.frontier) (hwf_t : Memory.WellFormed w t)
     (hlo_lt : st.regLo < 2 ^ min a.memBits w) (hhi_lt : st.regHi < 2 ^ (a.memBits - w))
@@ -1910,7 +1910,7 @@ private theorem minimapReplace_leafRep
   have hce : cand = targetEnc := Minimap.eq_of_query_eq_fixed scheme hwf_cand hwf_target hq_eq
   refine ⟨hwf_target, ?_, fun b => by rw [← hce, hc.env_w]⟩
   rw [← hce, hcand_hdr, hc.env_w]
-  exact readBitsAt_writeBitsAt_self _ _ _ _ _ (hc.tables_rep.header_add_mul_lt_pow
+  exact readBitsAt_writeBitsAt_self _ _ _ _ _ (header_add_mul_lt_pow hc.tables_rep.hdrUniv_le_pow
     (hsp'_sv'.symm ▸ (finFunctionFinEquiv sv').isLt)
     (Cslib.BitString.subsetEquiv _ _ ⟨repS' enc xOld xNew, repS'_card hxOld hxNew⟩).isLt)
 
@@ -2072,8 +2072,8 @@ private theorem replaceAux_of_valid (hc : LeafCtxValid w totalBits Q V ctx.leaf 
     stride_omega
 
 /-- `Memory.FramedTriple` specification for `minimapReplaceGenProg` on an active key `xOld`, proving
-cost `≤ 112 * rounds + 204`, bitstream-confined frame, exact `Minimap.replace` refinement, and
-disjoint-bit preservation. -/
+cost `≤ 112 * rounds + 204`, bitstream-confined frame, `Memory.WellFormed` preservation, exact
+`Minimap.replace` refinement, and disjoint-bit preservation. -/
 theorem minimapReplace_framedTriple (hc : LeafCtxValid w totalBits Q V ctx.leaf scheme enc s)
     (htr_rep : MinimapTransRep ctx.leaf.env ctx.layout scheme s.mem)
     (htab_end : mmTablesEndOff ctx.leaf.env ctx.layout ≤ totalBits)
@@ -2091,7 +2091,7 @@ theorem minimapReplace_framedTriple (hc : LeafCtxValid w totalBits Q V ctx.leaf 
       (112 * DynamicMatching.rounds scheme (Minimap.activeSet enc) + 204)
       (Set.Ico ctx.leaf.env.streamBase (ctx.leaf.env.streamBase + packedWords totalBits 1 w))
       fun _ t =>
-        t.frontier = s.frontier ∧
+        t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
         LeafMinimapRep ctx.leaf.env ctx.leaf.spill.memBits (Q * V) scheme ctx.leaf.loc
           (Minimap.replace scheme enc xOld xNew (q.val * V + v.val)
             (Nat.mul_comm q.val V ▸ Nat.mul_add_lt_mul_of_lt_of_lt q.isLt v.isLt) hxOld hxNew)
@@ -2147,13 +2147,18 @@ theorem minimapReplace_framedTriple (hc : LeafCtxValid w totalBits Q V ctx.leaf 
     hc.env_w hc.memBits_lt.le (hc.slot_bd bNew) hwf₄ (hfr₄.symm ▸ hc.frontier_le)).call (c₂ := 4)
     subset_rfl fun _ t₅ ht₅ _ => ?_
   subst ht₅
+  let hwf₅ : Memory.WellFormed w
+      ⟨writeLeafSlot ctx.leaf.env.streamBase (ctx.leaf.loc.slotsBitOff + bNew.val *
+        ctx.leaf.spill.memBits) ctx.leaf.spill.memBits w t₄.mem sw.mLo sw.mHi, t₄.frontier⟩ :=
+    ⟨hwf₄.frontier_fits, writeLeafSlot_lt_two_pow hc.memBits_lt.le hwf₄.mem_fits⟩
   refine (writeBitsAtGenProg_framedTriple (w := w) (totalBits := totalBits)
     (a := ⟨ctx.leaf.env.streamBase, ctx.leaf.loc.hdrBitOff, ctx.leaf.env.hdrBits, ctx.leaf.env.w⟩)
     (s := ⟨writeLeafSlot ctx.leaf.env.streamBase (ctx.leaf.loc.slotsBitOff + bNew.val *
       ctx.leaf.spill.memBits) ctx.leaf.spill.memBits w t₄.mem sw.mLo sw.mHi, t₄.frontier⟩)
     hc.env_w (hc.env_w ▸ hc.tables_rep.hdrBits_le_w) hhdr_lt
-    ⟨hwf₄.frontier_fits, writeLeafSlot_lt_two_pow hc.memBits_lt.le hwf₄.mem_fits⟩
+    hwf₅
     (hfr₄.symm ▸ hc.frontier_le)).mono le_rfl fun _ t₆ ht₆ => ht₆ ▸ ⟨hfr₄,
+      Memory.WellFormed.writeBitsAt hwf₅ (hc.env_w ▸ hc.tables_rep.hdrBits_le_w) _,
       minimapReplace_leafRep hc hdisj_hdr hxOld hxNew hv hsp_eq hm_eq hmlo hmhi (fun a ha_er =>
         (hsl₄ _ (DynamicMatching.matching scheme _ _ _).isLt).trans
           ((haux.rel_eq _ a ha_er).trans (hc.env_w ▸ hc.leaf_rep.slots_eq _))),
@@ -2263,7 +2268,7 @@ private theorem replace_sub_pres {w totalBits Q V : ℕ} {ctx : MinimapReplaceCt
       hc.tables_rep.spillRadix_eq.symm ▸ (repSpillIdx enc).isLt,
       fun r hr => hc.tables_rep.spillRadix_eq.symm ▸ haux.powK r hr,
       hc.tables_bd, hfit_tb, hc.frontier_le⟩,
-    (hc.tables_rep.header_add_mul_lt_pow hsp_lt
+    (header_add_mul_lt_pow hc.tables_rep.hdrUniv_le_pow hsp_lt
       (Cslib.BitString.subsetEquiv _ _ ⟨repS' enc xOld xNew, repS'_card hxOld hxNew⟩).isLt).trans_le
       (Nat.pow_le_pow_right two_pos hhdr_w),
     iterationSafe_minimapRelocLoop haux.reloc_valid hfit_tb,

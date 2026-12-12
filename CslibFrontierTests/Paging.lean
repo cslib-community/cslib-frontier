@@ -8,13 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.DataStructure.Paging.FIFO
-import CslibFrontier.DataStructure.Paging.LRU
 import CslibFrontier.DataStructure.Paging.LowerBound
 import CslibFrontier.DataStructure.Paging.RandomizedLowerBound
 import CslibFrontier.Init
-import CslibFrontier.Probability.PMF
-import Mathlib.Algebra.Field.Rat
-import Mathlib.Data.List.FinRange
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -166,7 +162,7 @@ private noncomputable def lruFifoMixture : RandStrategy (problem (Fin 4) 3) :=
 
 example {b : ℝ≥0∞} (hb : b ≠ ⊤) :
     ¬ lruFifoMixture.IsCompetitiveFrom ∅ (9 / 5) b := by
-  refine fin_not_isCompetitiveFrom_empty_rand_of_lt (k := 3) (n := 4) (by omega) (by omega)
+  refine fin_not_isCompetitiveFrom_empty_rand_of_lt (k := 3) (n := 4) (by omega)
     lruFifoMixture ?_ hb
   have hH3 : (harmonic 3 : ℝ) = 11 / 6 := by
     simp only [harmonic_succ, harmonic_zero]; norm_num
@@ -174,5 +170,38 @@ example {b : ℝ≥0∞} (hb : b ≠ ⊤) :
     rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat]
   rw [hH3, h95]
   exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
+
+-- Generalized hypotheses: `S.card > k + 1`, `s₀ ⊄ S`, `M ⊄ S`, omitted `0 < k`, `k = 0`, and
+-- omitted `ValidCache` on `[]`.
+example (B : BehavioralStrategy (problem (Fin 4) 1)) {b : ℝ≥0∞} (hb : b ≠ ⊤) :
+    ¬ B.IsCompetitive 0 b ∧
+      (∃ reqs offStates,
+        (problem (Fin 4) 1).ValidSchedule ({0} : Finset (Fin 4)) reqs offStates ∧
+        (problem (Fin 4) 1).scheduleCost ({0} : Finset (Fin 4)) reqs offStates = 1 ∧
+        ENNReal.ofReal (harmonic 1) ≤ B.expectedCost ({0} : Finset (Fin 4)) reqs) ∧
+      (∃ mid : List (Fin 4), ∃ j ∈ ({0, 1} : Finset (Fin 4)) \ ({2} : Finset (Fin 4)),
+        (∀ x ∈ mid, x ∈ ({2} : Finset (Fin 4))) ∧
+        (((({0, 1} : Finset (Fin 4)) \ ({2} : Finset (Fin 4))).card : ℝ)⁻¹ ≤
+          (B.expectedCost ∅ ([] ++ (mid ++ [j]))).toReal - (B.expectedCost ∅ []).toReal)) ∧
+      cleanCount 0 (initTracker ({0} : Finset (Fin 4))) [] ≤
+        (problem (Fin 4) 0).scheduleCost {0} [] [] ∧
+      (markingStrategy 1 (by omega)).expectedCost ({0, 1} : Finset (Fin 4)) [] ≤
+        ENNReal.ofReal (harmonic 1) * (problem (Fin 4) 1).scheduleCost {0, 1} [] [] := by
+  have hS : 1 + 1 ≤ ({1, 2, 3} : Finset (Fin 4)).card := by decide
+  have h0lt : (0 : ℝ≥0∞) < ENNReal.ofReal (harmonic 1) := by
+    simp only [harmonic_succ, harmonic_zero, zero_add, Nat.cast_one, inv_one, Rat.cast_one,
+      ENNReal.ofReal_one, zero_lt_one]
+  refine ⟨not_isCompetitive_behavioral_of_lt B hS h0lt hb, ?_, ?_, ?_, ?_⟩
+  · simpa only [Nat.cast_one, one_mul] using
+      exists_witness_behavioral_of_card_eq (by omega) B (s₀ := {0}) (S := {1, 2, 3})
+        (by decide) hS 1
+  · exact exists_subphase
+      (obliviousPagingCost_behavioral B (validCache_empty 1) (S := {0, 1}) (by decide))
+      (M := {2}) (by decide) []
+  · exact cleanCount_le_scheduleCost_of_subset (U := ({0} : Finset (Fin 4))) (by decide)
+      (Finset.Subset.refl _) (reqs := []) (fun _ h => nomatch h) (offStates := []) trivial
+  · exact markingStrategy_expectedCost_le_of_subset (by omega) (U := ({0, 1} : Finset (Fin 4)))
+      (by decide) (Finset.Subset.refl _) (reqs := []) (fun _ h => nomatch h)
+      (offStates := []) trivial
 
 end CslibFrontierTests.Paging
