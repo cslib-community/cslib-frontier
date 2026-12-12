@@ -25,13 +25,6 @@ interface `Cslib.Complexity.ProofSystem.IsOptimal` ([KrajicekPudlak1989]; [Kraji
   `EF.proofSystem` is optimal.
 * `Cslib.Complexity.ProofSystem.ef_superpolynomialLowerBound_of_not_exists_isOptimal`:
   non-existence of an optimal proof system for `UNSAT` implies superpolynomial `EF` lower bounds.
-* `Cslib.Complexity.ProofSystem.frege_superpolynomialSymbolLowerBound_of_not_exists_isOptimal`:
-  non-existence of an optimal proof system for `UNSAT` implies superpolynomial Frege symbol-size
-  lower bounds.
-* `Cslib.Complexity.ProofSystem.exists_proofSystem_not_hasPolyReflection_of_not_exists_isOptimal`:
-  non-existence of an optimal proof system for `UNSAT` implies the existence of a Cook–Reckhow
-  proof system whose reflection principle requires superpolynomial `EF` proofs with respect to
-  every polynomial-size sound and complete verifier circuit family `V : EF.VerifierCircuitFamily P`.
 
 ## References
 
@@ -68,24 +61,5 @@ theorem ef_superpolynomialLowerBound_of_not_exists_isOptimal
     (h : ¬∃ P : ProofSystem encCNF UNSAT, P.IsOptimal) :
     EF.SuperpolynomialLowerBound :=
   fun hEF => h ⟨EF.proofSystem, (EF.proofSystem_polynomiallyBounded_iff.2 hEF).isOptimal⟩
-
-/-- **No optimal proof system for `UNSAT` implies superpolynomial Frege symbol-size lower
-bounds.** -/
-theorem frege_superpolynomialSymbolLowerBound_of_not_exists_isOptimal
-    (h : ¬∃ P : ProofSystem encCNF UNSAT, P.IsOptimal) :
-    Frege.SuperpolynomialSymbolLowerBound :=
-  (ef_superpolynomialLowerBound_of_not_exists_isOptimal h).frege
-
-/-- **Contrapositive barrier**: if no optimal Cook–Reckhow proof system for `UNSAT` exists
-([KrajicekPudlak1989]), then there exists a Cook–Reckhow proof system
-`P : ProofSystem encCNF UNSAT` whose reflection principle requires superpolynomial `EF` proofs
-with respect to every polynomial-size sound and complete verifier circuit family
-`V : EF.VerifierCircuitFamily P`. -/
-theorem exists_proofSystem_not_hasPolyReflection_of_not_exists_isOptimal
-    (hNoOpt : ¬∃ P : ProofSystem encCNF UNSAT, P.IsOptimal) :
-    ∃ P : ProofSystem encCNF UNSAT, ∀ V : EF.VerifierCircuitFamily P, ¬ EF.HasPolyReflection V := by
-  by_contra h
-  push Not at h
-  exact hNoOpt ⟨EF.proofSystem, EF.proofSystem_isOptimal_of_forall_hasPolyReflection h⟩
 
 end Cslib.Complexity.ProofSystem

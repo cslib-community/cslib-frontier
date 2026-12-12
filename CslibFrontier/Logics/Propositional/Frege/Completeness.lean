@@ -156,18 +156,23 @@ theorem subst_or {α : Type*} (σ : α → Formula V) (A B : Formula α) :
 theorem subst_imp {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     (Proposition.imp A B).subst σ = .imp (A.subst σ) (B.subst σ) := rfl
 
-/-- Symbol size of a substituted formula: if every substituted atom has size at most `M`, then
-`(φ.subst f).size ≤ φ.size * (M + 1)`. -/
-theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
-    (hf : ∀ a, (f a).size ≤ M) (φ : Formula α) :
-    (φ.subst f).size ≤ φ.size * (M + 1) := by
+/-- Symbol size of a substituted formula: if every atom occurring in `φ` is substituted by a
+formula of size at most `M`, then `(φ.subst f).size ≤ φ.size * max 1 M`. -/
+theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ} {φ : Formula α}
+    (hf : ∀ a ∈ φ.atoms, (f a).size ≤ M) :
+    (φ.subst f).size ≤ φ.size * max 1 M := by
   induction φ with
   | atom a =>
-    have := hf a
+    have := hf a (by simp [Proposition.atoms])
     simp only [Proposition.subst, Proposition.size, one_mul]
     omega
-  | falsum => simp [Proposition.subst, Proposition.size]
+  | falsum =>
+    simp only [Proposition.subst, Proposition.size, one_mul]
+    omega
   | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    have hA := ihA fun a ha => hf a (List.mem_append_left _ ha)
+    have hB := ihB fun a ha => hf a (List.mem_append_right _ ha)
+    have h1 : 1 ≤ max 1 M := le_max_left 1 M
     simp only [subst_and, subst_or, subst_imp, Proposition.size, Nat.add_mul, one_mul]
     omega
 
@@ -336,26 +341,6 @@ theorem eval_subst_bool {α : Type*} (σ : α → Formula V) (τ : V → Bool) (
     simp only [subst_and, subst_or, subst_imp, Proposition.eval_and_bool,
       Proposition.eval_or_bool, Proposition.eval_imp_bool, ihA, ihB]
 
-/-- Substituting formulas of symbol size at most `M` on the atoms occurring in `φ` multiplies
-`φ.size` by at most `max 1 M`. -/
-theorem size_subst_le_mul_max {α : Type*} {σ : α → Formula V} {M : ℕ} {φ : Formula α}
-    (hM : ∀ a ∈ φ.atoms, (σ a).size ≤ M) :
-    (φ.subst σ).size ≤ φ.size * max 1 M := by
-  induction φ with
-  | atom a =>
-    have := hM a (by simp [Proposition.atoms])
-    simp only [Proposition.subst, Proposition.size, one_mul]
-    omega
-  | falsum =>
-    simp only [Proposition.subst, Proposition.size, one_mul]
-    omega
-  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    have hA := ihA fun a ha => hM a (List.mem_append_left _ ha)
-    have hB := ihB fun a ha => hM a (List.mem_append_right _ ha)
-    have h1 : 1 ≤ max 1 M := le_max_left 1 M
-    simp only [subst_and, subst_or, subst_imp, Proposition.size, Nat.add_mul, one_mul]
-    omega
-
 /-- Substituting formulas of symbol size at most `M` multiplies `proofSize L` by at most
 `max 1 M`. -/
 theorem proofSize_map_subst_le {α : Type*} {σ : α → Formula V} {M : ℕ} {L : List (Formula α)}
@@ -364,7 +349,7 @@ theorem proofSize_map_subst_le {α : Type*} {σ : α → Formula V} {M : ℕ} {L
   induction L with
   | nil => simp
   | cons φ L ih =>
-    have hφ := size_subst_le_mul_max (hM φ List.mem_cons_self)
+    have hφ := size_subst_le (hM φ List.mem_cons_self)
     have hL := ih fun ψ hψ => hM ψ (List.mem_cons_of_mem _ hψ)
     simp only [List.map_cons, proofSize_cons, Nat.add_mul]
     omega
@@ -1052,6 +1037,30 @@ theorem DerivesIn.dMp {Γ : List (Formula V)} {φ ψ : Formula V} {s₁ s₂ : �
   simp only [proofSize_cons, proofSize_append]
   omega
 
+/-- Apply modus ponens twice to a curried implication `φ → ψ → χ`. -/
+theorem DerivesIn.dMp2 {Γ : List (Formula V)} {φ ψ χ : Formula V} {s₁ s₂ s₃ : ℕ}
+    (h₁ : DerivesIn Γ (imp φ (imp ψ χ)) s₁) (h₂ : DerivesIn Γ φ s₂) (h₃ : DerivesIn Γ ψ s₃) :
+    DerivesIn Γ χ (ψ.size + 2 * χ.size + 1 + s₁ + s₂ + s₃) :=
+  ((h₁.dMp h₂).dMp h₃).mono (by simp only [Proposition.size]; omega)
+
+/-- Hypothetical syllogism in `DerivesIn`: chain proofs of `A → B` and `B → C` into a proof of
+`A → C` via `K` and `S` with explicit linear symbol-size overhead. -/
+theorem DerivesIn.trans {Γ : List (Formula V)} {A B C : Formula V} {s₁ s₂ : ℕ}
+    (h₁ : DerivesIn Γ (imp A B) s₁) (h₂ : DerivesIn Γ (imp B C) s₂) :
+    DerivesIn Γ (imp A C) (s₁ + s₂ + 8 * A.size + 6 * B.size + 7 * C.size + 16) :=
+  (((DerivesIn.dAx (.s A B C)).dMp ((DerivesIn.dAx (.k (imp B C) A)).dMp h₂)).dMp h₁).mono
+    (by simp only [Proposition.size]; omega)
+
+/-- **Closed atom-free evaluation in `Frege`**: every atom-free formula `φ` (`φ.atoms = []`) has
+a `Frege` proof of `Formula.signed (φ.eval (fun _ => false)) φ` of total symbol size at most
+`202 * φ.size * (80 * φ.size + 200)`, proved via `kalmar_eval`. -/
+theorem DerivesIn.eval_closed {Γ : List (Formula V)} {φ : Formula V} (hφ : φ.atoms = []) :
+    DerivesIn Γ (Formula.signed (φ.eval (fun _ => false)) φ)
+      (202 * φ.size * (80 * φ.size + 200)) := by
+  simpa only [subst_var] using
+    ((kalmar_eval ([] : List V) var (fun _ => false) φ (by simp [hφ])).mono_hyp
+      (List.nil_subset Γ)).derivesIn
+
 theorem GrowsSize.refl {Γ L : List (Formula V)} (hL : IsProof Γ L) : GrowsSize Γ L L 0 :=
   ⟨[], rfl, hL, le_rfl⟩
 
@@ -1122,7 +1131,8 @@ theorem derivesIn_tautSubst {Γ : List (Formula V)} {k : ℕ} (ψ : Formula (Fin
     refine (proofSize_le_mul (w := M) fun φ hφ => ?_).trans (by simp)
     obtain ⟨i, -, rfl⟩ := List.mem_map.1 hφ
     exact hA i
-  have hsub : (Proposition.subst A ψ).size ≤ ψ.size * (M + 1) := size_subst_le hA ψ
+  have hsub : (Proposition.subst A ψ).size ≤ ψ.size * (M + 1) :=
+    (size_subst_le fun a _ => hA a).trans (Nat.mul_le_mul_left _ (by omega))
   have h1 : proofSize ((List.finRange k).map A) + 3 * k + (Proposition.subst A ψ).size ≤
       (3 * k + ψ.size) * (M + 1) := by
     have hk : k * M ≤ 3 * k * M := Nat.mul_le_mul_right M (by omega)
@@ -1182,8 +1192,7 @@ theorem GrowsSize.addTaut {Γ L : List (Formula V)} (hL : IsProof Γ L)
       have hsz_head : (imps (ps.map (Proposition.subst A)) (Proposition.subst A concl)).size ≤
           (imps prems concl).size * (M + 1) := by
         rw [← hsubst_imps]
-        exact (size_subst_le hA (imps ps concl)).trans
-          (Nat.mul_le_mul_right _ hsz_tail)
+        exact (size_subst_le fun a _ => hA a).trans (Nat.mul_le_mul hsz_tail (by omega))
       refine ⟨L₂, (gstep.trans g₂).mono ?_, h₂⟩
       rw [List.length_cons, Nat.mul_add (imps prems concl).size, mul_one, Nat.add_mul, Nat.add_comm]
       exact Nat.add_le_add_left hsz_head _

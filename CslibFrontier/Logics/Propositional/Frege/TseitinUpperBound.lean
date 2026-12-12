@@ -130,7 +130,7 @@ theorem tpl_valid {V : Type*} {Γ : List (Formula V)}
     change A.size + (B.size + (D.size + (F.size + 0))) ≤ 4 * M
     omega
   have hts : (T.subst ![A, B, D, F]).size ≤ 210 * (M + 1) :=
-    (size_subst_le hf T).trans (Nat.mul_le_mul_right (M + 1) hsz)
+    (size_subst_le fun a _ => hf a).trans (Nat.mul_le_mul hsz (by omega))
   have hlen : atoms.length = 4 := rfl
   have h := derivableInSizeAndWidth_of_valid (Γ := Γ) atoms (by decide) ![A, B, D, F] T
     (fun a _ => by fin_cases a <;> decide) hvalid

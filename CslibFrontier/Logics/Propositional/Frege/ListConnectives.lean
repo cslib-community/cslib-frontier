@@ -12,16 +12,14 @@ public import CslibFrontier.Logics.Propositional.Frege.Completeness
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Right-associated list connectives and sized `Frege` combinators
 
 Provides shared right-associated `andList` (`[] ↦ ⊤`) and `orList` (`[] ↦ ⊥`) connectives on
 `Cslib.Logic.PL.Frege.Formula V`, their evaluation, atom-occurrence, substitution, and sharp
-symbol-size lemmas, and sized Hilbert-Frege derivation combinators (schema instantiation, modus
-ponens chaining, closed atom-free evaluation, `andList` introduction, `orList` injection /
-`andList` elimination, and negated-disjunction projection).
+symbol-size lemmas, and `Frege.DerivesIn` combinators for `andList` introduction, `orList`
+injection / `andList` elimination, and negated-disjunction projection.
 
 ## Main definitions
 
@@ -40,10 +38,9 @@ ponens chaining, closed atom-free evaluation, `andList` introduction, `orList` i
   `Cslib.Logic.PL.Frege.size_le_andList`, `Cslib.Logic.PL.Frege.size_le_orList`,
   `Cslib.Logic.PL.Frege.size_andList_le`, `Cslib.Logic.PL.Frege.size_orList_le`: exact formula
   sizes and lower/upper bounds.
-* `Cslib.Logic.PL.Frege.schema_proofSize_le`, `Cslib.Logic.PL.Frege.exists_proof_eval_closed`,
-  `Cslib.Logic.PL.Frege.exists_proof_andList_of_forall`,
-  `Cslib.Logic.PL.Frege.exists_proof_listConnective_mem`,
-  `Cslib.Logic.PL.Frege.exists_proof_not_orList_imp_not_mem`: sized `Frege` derivation combinators.
+* `Cslib.Logic.PL.Frege.derivesIn_andList_of_forall`,
+  `Cslib.Logic.PL.Frege.derivesIn_listConnective_mem`,
+  `Cslib.Logic.PL.Frege.derivesIn_not_orList_imp_not_mem`: `DerivesIn` list-connective combinators.
 -/
 
 public section
@@ -164,228 +161,102 @@ theorem size_andList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
   rw [Nat.mul_add, mul_one]
   omega
 
-/-! ### Sized `Frege` schema and list-connective derivation combinators -/
+/-! ### `DerivesIn` list-connective combinators -/
 
-/-- Any truth-table tautology `T : Formula (Fin k)` yields a constant `C` such that every
-substitution instance `T.subst f` (with `(f i).size ≤ M`) has a `Frege` proof of symbol size at
-most `C * max 1 M`. -/
-theorem schema_proofSize_le {k : ℕ} (T : Formula (Fin k))
-    (hT : ∀ σ : Fin k → Bool, T.eval σ = true) :
-    ∃ C : ℕ, ∀ {V : Type*} (Γ : List (Formula V)) (f : Fin k → Formula V) (M : ℕ),
-      (∀ i, (f i).size ≤ M) →
-      ∃ L, IsProof Γ L ∧ T.subst f ∈ L ∧ proofSize L ≤ C * max 1 M := by
-  obtain ⟨L₀, hL₀, hmem₀⟩ := exists_isProof_iff_forall_eval (Γ := []).2 (fun σ _ => hT σ)
-  exact ⟨proofSize L₀, fun Γ f M hM =>
-    ⟨L₀.map (Proposition.subst f), (hL₀.subst f).mono (List.nil_subset Γ),
-      List.mem_map_of_mem hmem₀, proofSize_map_subst_le (fun _ _ a _ => hM a)⟩⟩
-
-/-- Combine `Frege` proofs of `A` and `A → B` into a proof of `B` with explicit symbol-size bound.
--/
-theorem mp_proofSize_le {V : Type*} {Γ L₁ L₂ : List (Formula V)} {A B : Formula V}
-    (hL₁ : IsProof Γ L₁) (hm₁ : A ∈ L₁)
-    (hL₂ : IsProof Γ L₂) (hm₂ : imp A B ∈ L₂) :
-    ∃ L, IsProof Γ L ∧ B ∈ L ∧ proofSize L ≤ proofSize L₁ + proofSize L₂ + B.size :=
-  ⟨_, (hL₁.append hL₂).mp (List.mem_append_right _ hm₁) (List.mem_append_left _ hm₂),
-    List.mem_cons_self, by simp only [proofSize_cons, proofSize_append]; omega⟩
-
-/-- Combine `Frege` proofs of `A`, `B`, and `A → B → C` into a proof of `C` with explicit
-symbol-size bound. -/
-theorem mp2_proofSize_le {V : Type*} {Γ L₁ L₂ L₃ : List (Formula V)} {A B C : Formula V}
-    (hL₁ : IsProof Γ L₁) (hm₁ : A ∈ L₁)
-    (hL₂ : IsProof Γ L₂) (hm₂ : B ∈ L₂)
-    (hL₃ : IsProof Γ L₃) (hm₃ : imp A (imp B C) ∈ L₃) :
-    ∃ L, IsProof Γ L ∧ C ∈ L ∧
-      proofSize L ≤ proofSize L₁ + proofSize L₂ + proofSize L₃ + B.size + 2 * C.size + 1 := by
-  obtain ⟨P₁, hP₁, hmP₁, hsz₁⟩ := mp_proofSize_le hL₁ hm₁ hL₃ hm₃
-  obtain ⟨P₂, hP₂, hmP₂, hsz₂⟩ := mp_proofSize_le hL₂ hm₂ hP₁ hmP₁
-  exact ⟨P₂, hP₂, hmP₂, by simp only [Proposition.size] at hsz₁; omega⟩
-
-/-- Shared implication-transitivity schema in `Frege`: `(A → B) → (B → C) → (A → C)` in
-`O(M + 1)` symbols. -/
-theorem exists_proof_imp_trans :
-    ∃ C : ℕ, ∀ {V : Type*} (Γ : List (Formula V)) (A B C_f : Formula V) (M : ℕ),
-      A.size ≤ M → B.size ≤ M → C_f.size ≤ M →
-      ∃ L, IsProof Γ L ∧ imp (imp A B) (imp (imp B C_f) (imp A C_f)) ∈ L ∧
-        proofSize L ≤ C * max 1 M := by
-  obtain ⟨C, hC⟩ := schema_proofSize_le (k := 3)
-    (imp (imp (var 0) (var 1)) (imp (imp (var 1) (var 2)) (imp (var 0) (var 2))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
-  exact ⟨C, fun Γ A B C_f M hA hB hCf =>
-    hC Γ ![A, B, C_f] M fun i => by fin_cases i <;> assumption⟩
-
-/-- Chain `Frege` proofs of `X → Y` and `Y → Z` into a proof of `X → Z` in
-`proofSize L₁ + proofSize L₂ + C * (M + 1)` symbols. -/
-theorem exists_proof_imp_chain :
-    ∃ C : ℕ, ∀ {V : Type*} {Γ L₁ L₂ : List (Formula V)} {X Y Z : Formula V} {M : ℕ},
-      X.size ≤ M → Y.size ≤ M → Z.size ≤ M →
-      IsProof Γ L₁ → imp X Y ∈ L₁ → IsProof Γ L₂ → imp Y Z ∈ L₂ →
-      ∃ L, IsProof Γ L ∧ imp X Z ∈ L ∧
-        proofSize L ≤ proofSize L₁ + proofSize L₂ + C * (M + 1) := by
-  obtain ⟨Ctr, hCtr⟩ := exists_proof_imp_trans
-  refine ⟨Ctr + 10, fun {V} {Γ L₁ L₂ X Y Z M} hX hY hZ hL₁ hm₁ hL₂ hm₂ => ?_⟩
-  obtain ⟨L₃, hL₃, hm₃, hsz₃⟩ := hCtr Γ X Y Z M hX hY hZ
-  obtain ⟨L, hL, hm, hsz⟩ := mp2_proofSize_le hL₁ hm₁ hL₂ hm₂ hL₃ hm₃
-  have hL3' : proofSize L₃ ≤ Ctr * (M + 1) := hsz₃.trans (Nat.mul_le_mul_left _ (by omega))
-  simp only [Proposition.size] at hsz
-  have hring : Ctr * (M + 1) + 10 * (M + 1) = (Ctr + 10) * (M + 1) := by ring
-  exact ⟨L, hL, hm, by omega⟩
-
-/-- A closed `Frege` proof of `⊤` (`⊥ → ⊥`) in at most `45` symbols. -/
-theorem exists_proof_top {V : Type*} (Γ : List (Formula V)) :
-    ∃ L, IsProof Γ L ∧ (⊤ : Formula V) ∈ L ∧ proofSize L ≤ 45 := by
-  have hK : IsAxiom (imp (⊥ : Formula V) (imp ⊥ ⊥)) := .k ⊥ ⊥
-  have hK2 : IsAxiom (imp (⊥ : Formula V) (imp (imp ⊥ ⊥) ⊥)) := .k ⊥ (imp ⊥ ⊥)
-  have hS : IsAxiom (imp (imp (⊥ : Formula V) (imp (imp ⊥ ⊥) ⊥))
-      (imp (imp ⊥ (imp ⊥ ⊥)) (imp ⊥ ⊥))) := .s ⊥ (imp ⊥ ⊥) ⊥
-  let L₁ : List (Formula V) := [imp (imp ⊥ (imp ⊥ ⊥)) (imp ⊥ ⊥),
-    imp (⊥ : Formula V) (imp (imp ⊥ ⊥) ⊥),
-    imp (imp (⊥ : Formula V) (imp (imp ⊥ ⊥) ⊥)) (imp (imp ⊥ (imp ⊥ ⊥)) (imp ⊥ ⊥))]
-  have hL₁ : IsProof Γ L₁ :=
-    ((IsProof.nil.ax hS).ax hK2).mp List.mem_cons_self
-      (List.mem_cons_of_mem _ List.mem_cons_self)
-  let L₂ : List (Formula V) := imp ⊥ ⊥ :: imp ⊥ (imp ⊥ ⊥) :: L₁
-  have hL₂ : IsProof Γ L₂ :=
-    (hL₁.ax hK).mp List.mem_cons_self (List.mem_cons_of_mem _ List.mem_cons_self)
-  refine ⟨L₂, hL₂, List.mem_cons_self, ?_⟩
-  simp [L₂, L₁, proofSize, Bot.bot, Proposition.size]
-
-/-- **Closed atom-free evaluation in `Frege`**: every atom-free formula `φ` (`φ.atoms = []`)
-has a `Frege` proof of `φ` (when `φ` evaluates to `true`) or `¬φ` (when `φ` evaluates to `false`)
-of symbol size `O((φ.size + 1) ^ 2)`, proved via `Frege.kalmar_eval`. -/
-theorem exists_proof_eval_closed :
-    ∃ C : ℕ, ∀ {V : Type*} (Γ : List (Formula V)) (φ : Formula V), φ.atoms = [] →
-      ∃ L, IsProof Γ L ∧
-        (if φ.eval (fun _ => false) then φ else Proposition.neg φ) ∈ L ∧
-        proofSize L ≤ C * (φ.size + 1) ^ 2 := by
-  refine ⟨40400, fun {V} Γ φ hφ => ?_⟩
-  have hk := (kalmar_eval ([] : List V) var (fun _ => false) φ (by simp [hφ])).mono_hyp
-    (List.nil_subset Γ)
-  rw [subst_var] at hk
-  obtain ⟨L, hL, hm, -, hsz⟩ := hk.exists_proofSize_le
-  exact ⟨L, hL, hm, hsz.trans (by nlinarith)⟩
-
-/-- Given `Frege` proofs of every `φ ∈ fs`, build a `Frege` proof of `andList fs` by folding
-`Frege.IsAxiom.andIntro` with symbol-size overhead `O(|fs| · (proofSize fs + |fs| + 3))`. -/
-theorem exists_proof_andList_of_forall {V : Type*} {Γ : List (Formula V)}
-    (fs : List (Formula V)) (M : ℕ)
-    (hfs : ∀ φ ∈ fs, ∃ L, IsProof Γ L ∧ φ ∈ L ∧ proofSize L ≤ M) :
-    ∃ L, IsProof Γ L ∧ andList fs ∈ L ∧
-      proofSize L ≤ fs.length * (M + 10 * (proofSize fs + fs.length + 3)) + 45 := by
+/-- Given `Frege` proofs of every `φ ∈ fs` of symbol size at most `M`, derive `andList fs` by
+folding `Frege.IsAxiom.andIntro` in at most
+`fs.length * (M + 10 * (proofSize fs + fs.length + 3)) + 85` symbols. -/
+theorem derivesIn_andList_of_forall {V : Type*} {Γ : List (Formula V)}
+    (fs : List (Formula V)) (M : ℕ) (hfs : ∀ φ ∈ fs, DerivesIn Γ φ M) :
+    DerivesIn Γ (andList fs) (fs.length * (M + 10 * (proofSize fs + fs.length + 3)) + 85) := by
   induction fs with
   | nil =>
-    obtain ⟨L, hL, htop, hsz⟩ := exists_proof_top Γ
-    exact ⟨L, hL, htop, by simpa using hsz⟩
+    exact (DerivableInSizeAndWidth.id (⊥ : Formula V)).derivesIn.mono
+      (by simp [Proposition.size])
   | cons φ fs ih =>
-    obtain ⟨L₁, hL₁, hφ, hsz₁⟩ := hfs φ List.mem_cons_self
-    obtain ⟨L₂, hL₂, htl, hsz₂⟩ := ih fun ψ hψ => hfs ψ (List.mem_cons_of_mem _ hψ)
-    obtain ⟨L, hL, hm, hsz⟩ := mp2_proofSize_le hL₁ hφ hL₂ htl
-      (IsProof.nil.ax (IsAxiom.andIntro φ (andList fs))) List.mem_cons_self
-    refine ⟨L, hL, hm, ?_⟩
+    have h := (DerivesIn.dAx (Γ := Γ) (.andIntro φ (andList fs))).dMp2
+      (hfs φ List.mem_cons_self) (ih fun ψ hψ => hfs ψ (List.mem_cons_of_mem _ hψ))
+    refine h.mono ?_
     have hsz_tl := size_andList fs
     have hmono : fs.length * (M + 10 * (proofSize fs + fs.length + 3)) ≤
         fs.length * (M + 10 * (proofSize (φ :: fs) + (φ :: fs).length + 3)) :=
       Nat.mul_le_mul_left _ (by simp only [proofSize_cons, List.length_cons]; omega)
-    simp only [proofSize_cons, proofSize_nil, Proposition.size, List.length_cons,
-      Nat.add_mul, one_mul] at hsz hmono ⊢
+    simp only [Proposition.size, proofSize_cons, List.length_cons, Nat.add_mul, one_mul]
+      at hmono ⊢
     omega
 
 /-- Polarity-generic list-connective projection/injection in `Frege`: derives `andList xs → a`
-(`isOr = false`) or `a → orList xs` (`isOr = true`) for any `a ∈ xs` in
-`O(|xs| · (fold xs).size)` symbols. -/
-theorem exists_proof_listConnective_mem (isOr : Bool) :
-    ∃ C : ℕ, ∀ {V : Type*} (Γ xs : List (Formula V)) {a : Formula V}, a ∈ xs →
-      let fold : List (Formula V) → Formula V := match isOr with | true => orList | false => andList
-      let goal : Formula V := match isOr with | true => imp a (fold xs) | false => imp (fold xs) a
-      ∃ L, IsProof Γ L ∧ goal ∈ L ∧
-        proofSize L ≤ C * (xs.length + 1) * ((fold xs).size + 1) := by
-  obtain ⟨Cch, hCch⟩ := exists_proof_imp_chain
-  refine ⟨Cch + 10, fun {V} Γ xs => ?_⟩
+(`isOr = false`) or `a → orList xs` (`isOr = true`) for any `a ∈ xs` in at most
+`25 * (xs.length + 1) * ((fold xs).size + 1)` symbols. -/
+theorem derivesIn_listConnective_mem (isOr : Bool) {V : Type*} (Γ xs : List (Formula V))
+    {a : Formula V} (ha : a ∈ xs) :
+    let fold : List (Formula V) → Formula V := match isOr with | true => orList | false => andList
+    let goal : Formula V := match isOr with | true => imp a (fold xs) | false => imp (fold xs) a
+    DerivesIn Γ goal (25 * (xs.length + 1) * ((fold xs).size + 1)) := by
   induction xs with
-  | nil => intro _ ha; cases ha
+  | nil => cases ha
   | cons φ xs ih =>
-    intro a ha
     rcases List.mem_cons.1 ha with rfl | ha'
     · cases isOr
       all_goals
         first
-          | refine ⟨[_], IsProof.nil.ax (IsAxiom.andElimL a (andList xs)), List.mem_cons_self, ?_⟩
-          | refine ⟨[_], IsProof.nil.ax (IsAxiom.orIntroL a (orList xs)), List.mem_cons_self, ?_⟩
+          | refine (DerivesIn.dAx (.andElimL a (andList xs))).mono ?_
+          | refine (DerivesIn.dAx (.orIntroL a (orList xs))).mono ?_
         dsimp only [andList, orList]
-        simp only [proofSize_cons, proofSize_nil, List.length_cons, Proposition.size]
-        refine le_trans ?_
-          (Nat.mul_le_mul_right _ (by nlinarith : 2 ≤ (Cch + 10) * (xs.length + 1 + 1)))
-        omega
-    · obtain ⟨L₂, hL₂, hm₂, hsz₂⟩ := ih ha'
-      have hclose {A B : Formula V} {L : List (Formula V)} (hBA : B.size ≤ A.size)
-          (hszL : proofSize L ≤ proofSize L₂ + (A.size + B.size + 1) + Cch * (A.size + 1))
-          (hsz₂' : proofSize L₂ ≤ (Cch + 10) * (xs.length + 1) * (B.size + 1)) :
-          proofSize L ≤ (Cch + 10) * (xs.length + 1 + 1) * (A.size + 1) := by
-        have hL2' := hsz₂'.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right hBA 1))
-        have hadd : (Cch + 10) * (xs.length + 1 + 1) * (A.size + 1) =
-            (Cch + 10) * (xs.length + 1) * (A.size + 1) +
-              Cch * (A.size + 1) + 10 * (A.size + 1) := by ring
-        omega
+        simp only [List.length_cons, Proposition.size]
+        nlinarith
+    · have hstep {A B : Formula V} {s : ℕ} (hBA : B.size ≤ A.size)
+          (hs : s ≤ 25 * (xs.length + 1) * (B.size + 1) + 23 * A.size + 17) :
+          s ≤ 25 * (xs.length + 1 + 1) * (A.size + 1) := by
+        have h1 := Nat.mul_le_mul_left (25 * (xs.length + 1)) (Nat.add_le_add_right hBA 1)
+        nlinarith
       cases isOr
-      · dsimp only at hm₂ hsz₂ ⊢
-        have hsz_tl : (andList xs).size ≤ (andList (φ :: xs)).size := by
+      · dsimp only at ih ⊢
+        have htl : (andList xs).size ≤ (andList (φ :: xs)).size := by
           simp only [andList, Proposition.size]; omega
-        obtain ⟨L, hL, hm, hsz⟩ := hCch le_rfl hsz_tl ((size_le_andList ha').trans hsz_tl)
-          (IsProof.nil.ax (IsAxiom.andElimR φ (andList xs))) List.mem_cons_self hL₂ hm₂
-        simp only [proofSize_cons, proofSize_nil, Proposition.size] at hsz
-        exact ⟨L, hL, hm, hclose hsz_tl
-          (by have : (andList (φ :: xs)).size = φ.size + (andList xs).size + 1 := rfl; omega) hsz₂⟩
-      · dsimp only at hm₂ hsz₂ ⊢
-        have hsz_tl : (orList xs).size ≤ (orList (φ :: xs)).size := by
+        exact ((DerivesIn.dAx (.andElimR φ (andList xs))).trans (ih ha')).mono
+          (hstep htl (by
+            have : (andList (φ :: xs)).size = φ.size + (andList xs).size + 1 := rfl
+            have := size_le_andList ha'
+            simp only [Proposition.size]; omega))
+      · dsimp only at ih ⊢
+        have htl : (orList xs).size ≤ (orList (φ :: xs)).size := by
           simp only [orList, Proposition.size]; omega
-        obtain ⟨L, hL, hm, hsz⟩ := hCch ((size_le_orList ha').trans hsz_tl) hsz_tl le_rfl
-          hL₂ hm₂ (IsProof.nil.ax (IsAxiom.orIntroR φ (orList xs))) List.mem_cons_self
-        simp only [proofSize_cons, proofSize_nil, Proposition.size] at hsz
-        exact ⟨L, hL, hm, hclose hsz_tl
-          (by have : (orList (φ :: xs)).size = φ.size + (orList xs).size + 1 := rfl; omega) hsz₂⟩
+        exact ((ih ha').trans (DerivesIn.dAx (.orIntroR φ (orList xs)))).mono
+          (hstep htl (by
+            have : (orList (φ :: xs)).size = φ.size + (orList xs).size + 1 := rfl
+            have := size_le_orList ha'
+            simp only [Proposition.size]; omega))
 
-/-- From `¬(orList fs)`, derive `¬a` for any `a ∈ fs` in `O(|fs| · (orList fs).size)` `Frege`
-symbols, via `exists_proof_listConnective_mem true` and contraposition. -/
-theorem exists_proof_not_orList_imp_not_mem :
-    ∃ C : ℕ, ∀ {V : Type*} (Γ fs : List (Formula V)) {a : Formula V}, a ∈ fs →
-      ∃ L, IsProof Γ L ∧
-        imp (Proposition.neg (orList fs)) (Proposition.neg a) ∈ L ∧
-        proofSize L ≤ C * (fs.length + 1) * ((orList fs).size + 1) := by
-  obtain ⟨Cor, hCor⟩ := exists_proof_listConnective_mem true
-  obtain ⟨Ccp, hCcp⟩ := schema_proofSize_le (k := 2)
-    (imp (imp (var 0) (var 1)) (imp (Proposition.neg (var 1)) (Proposition.neg (var 0))))
-    (fun σ => by
-      simp only [Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_atom_bool,
-        Proposition.eval_bot_bool]
-      cases σ 0 <;> cases σ 1 <;> rfl)
-  refine ⟨Cor + Ccp + 10, fun {V} Γ fs a ha => ?_⟩
-  obtain ⟨L₁, hL₁, hm₁, hsz₁⟩ := hCor Γ fs ha
-  dsimp only at hm₁ hsz₁
-  obtain ⟨L₂, hL₂, hm₂, hsz₂⟩ := hCcp Γ ![a, orList fs] (orList fs).size fun i => by
-    fin_cases i
-    · exact size_le_orList ha
-    · exact le_rfl
-  have hm₂' : imp (imp a (orList fs)) (imp (Proposition.neg (orList fs)) (Proposition.neg a)) ∈
-      L₂ := hm₂
-  obtain ⟨L, hL, hm, hsz⟩ := mp_proofSize_le hL₁ hm₁ hL₂ hm₂'
-  have h2 : proofSize L₂ ≤ Ccp * (fs.length + 1) * ((orList fs).size + 1) := by
-    have ha2 : Ccp * max 1 (orList fs).size ≤ Ccp * ((orList fs).size + 1) :=
-      Nat.mul_le_mul_left _ (by omega)
-    have ha3 : Ccp * ((orList fs).size + 1) ≤ Ccp * (fs.length + 1) * ((orList fs).size + 1) :=
-      Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-    exact hsz₂.trans (ha2.trans ha3)
-  have h3 : (imp (Proposition.neg (orList fs)) (Proposition.neg a)).size ≤
-      10 * (fs.length + 1) * ((orList fs).size + 1) := by
-    have ha_sz := size_le_orList ha
-    have h4 : (imp (Proposition.neg (orList fs)) (Proposition.neg a)).size ≤
-        10 * ((orList fs).size + 1) := by
-      simp only [Proposition.size]; omega
-    exact h4.trans (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
-  have hring : (Cor + Ccp + 10) * (fs.length + 1) * ((orList fs).size + 1) =
-      Cor * (fs.length + 1) * ((orList fs).size + 1) +
-        Ccp * (fs.length + 1) * ((orList fs).size + 1) +
-        10 * (fs.length + 1) * ((orList fs).size + 1) := by ring
-  exact ⟨L, hL, hm, by omega⟩
+/-- From `¬(orList fs)`, derive `¬a` for any `a ∈ fs` in
+`(tautBound 2 11 + 30) * (fs.length + 1) * ((orList fs).size + 1)` `Frege` symbols, via
+`derivesIn_listConnective_mem true` and `derivesIn_tautSubst`. -/
+theorem derivesIn_not_orList_imp_not_mem {V : Type*} (Γ fs : List (Formula V))
+    {a : Formula V} (ha : a ∈ fs) :
+    DerivesIn Γ (imp (Proposition.neg (orList fs)) (Proposition.neg a))
+      ((tautBound 2 11 + 30) * (fs.length + 1) * ((orList fs).size + 1)) := by
+  have h₁ : DerivesIn Γ (imp a (orList fs)) (25 * (fs.length + 1) * ((orList fs).size + 1)) :=
+    derivesIn_listConnective_mem true Γ fs ha
+  have hcp : DerivesIn Γ (imp (imp a (orList fs))
+      (imp (Proposition.neg (orList fs)) (Proposition.neg a)))
+      (tautBound 2 11 * ((orList fs).size + 1)) :=
+    derivesIn_tautSubst (Γ := Γ)
+      (imp (imp (var 0) (var 1)) (imp (Proposition.neg (var 1)) (Proposition.neg (var 0))))
+      (allBool_eq_true_iff.1 (by decide)) ![a, orList fs] (M := (orList fs).size)
+      (fun i => by
+        fin_cases i
+        · exact size_le_orList ha
+        · exact le_rfl)
+  refine (hcp.dMp h₁).mono ?_
+  have ha_sz := size_le_orList ha
+  have h1 : tautBound 2 11 * ((orList fs).size + 1) ≤
+      tautBound 2 11 * (fs.length + 1) * ((orList fs).size + 1) :=
+    Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  have h2 : (imp (Proposition.neg (orList fs)) (Proposition.neg a)).size ≤
+      5 * ((orList fs).size + 1) := by
+    simp only [Proposition.size]; omega
+  have h3 : 5 * ((orList fs).size + 1) ≤ 5 * (fs.length + 1) * ((orList fs).size + 1) :=
+    Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  nlinarith
 
 end Cslib.Logic.PL.Frege
