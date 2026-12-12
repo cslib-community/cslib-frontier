@@ -4245,6 +4245,7 @@ public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedD
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CoefficientCount
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Reduction
 public import CslibFrontier.Computability.Languages.ChomskyNormalForm
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliNonuniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.MembershipTally.Runtime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Size
@@ -7893,6 +7894,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Ts
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
 public import CslibFrontier.Computability.WordRAM.Invariance
 public import CslibFrontier.Probability.KLocality.Exposure
+public import CslibFrontier.Crypto.Computational.GoldwasserMicali.Nonuniform
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
@@ -15547,6 +15549,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Image
 public import CslibFrontier.Computability.Complexity.Problems.HornSAT
 public import CslibFrontier.Computability.Complexity.Fagin.Verifier
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node
+public import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Nonuniform
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.RuleSoundness
 public import CslibFrontier.Crypto.Computational.SIS.BlockEmbed
 public import CslibFrontier.Computability.BranchingProgram.Basic
