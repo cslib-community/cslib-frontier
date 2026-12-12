@@ -329,12 +329,12 @@ def appendNot (F : UniformOracleCircuitFamily) : UniformOracleCircuitFamily wher
       responseWidth := (F.description n ℓ).responseWidth
       quantumInputWidth := (F.description n ℓ).quantumInputWidth
       outputWidth := (F.description n ℓ).outputWidth
-      instructions := (F.description n ℓ).instructions ++ [.gate (false, (false, 0, []))] }
+      instructions := (F.description n ℓ).instructions ++ [.gate ⟨false, ⟨false, 0, []⟩⟩] }
   computableInPolyTime_description := by
     open scoped OracleInputSize OracleCircuitDescription in
     have hd := F.computableInPolyTime_description
     have hnot : ComputableInPolyTime
-        (fun _ : OracleInputSize => [OracleGateCode.gate (false, (false, 0, []))])
+        (fun _ : OracleInputSize => [OracleGateCode.gate ⟨false, ⟨false, 0, []⟩⟩])
         encOracleInputSize (encList encOracleGateCode) :=
       .const _
     fun_prop
@@ -356,13 +356,13 @@ private theorem description_appendNot (F : UniformOracleCircuitFamily) (n ℓ : 
         responseWidth := (F.description n ℓ).responseWidth
         quantumInputWidth := (F.description n ℓ).quantumInputWidth
         outputWidth := (F.description n ℓ).outputWidth
-        instructions := (F.description n ℓ).instructions ++ [.gate (false, (false, 0, []))] } :=
+        instructions := (F.description n ℓ).instructions ++ [.gate ⟨false, ⟨false, 0, []⟩⟩] } :=
   rfl
 
 private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ : ‖ψ‖ = 1) :
-    measureProb ((Circuit.ofCodes m [(false, 0, [])]).eval ψ) (accepting m) =
+    measureProb ((Circuit.ofCodes m [⟨false, 0, []⟩]).eval ψ) (accepting m) =
       1 - measureProb ψ (accepting m) := by
-  have hnot : IsClassical m [(false, 0, [])] := by
+  have hnot : IsClassical m [⟨false, 0, []⟩] := by
     intro g hg
     rw [List.mem_singleton.mp hg]
     exact ⟨rfl, by simp [GateCode.WellFormed, hm]⟩
@@ -374,7 +374,7 @@ private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ
   ext y
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_compl,
     mem_accepting hm, classicalRun_cons, classicalRun_nil]
-  rw [← readBit_fin (classicalStep (false, 0, []) y) ⟨0, hm⟩, readBit_classicalStep]
+  rw [← readBit_fin (classicalStep ⟨false, 0, []⟩ y) ⟨0, hm⟩, readBit_classicalStep]
   simp [hm, readBit_of_lt]
 
 /-- **A final `NOT` gate on qubit `0` complements the acceptance probability.** -/
@@ -384,9 +384,9 @@ private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ
   have hto : OracleCircuit.toCircuit (F.description 0 x.length).width
       (languageOracleTable A (F.description 0 x.length).queryWidth
         (F.description 0 x.length).responseWidth)
-      [.gate (false, (false, 0, []))] =
-      Circuit.ofCodes (F.description 0 x.length).width [(false, 0, [])] :=
-    OracleCircuit.toCircuit_map_gateCode _ [(false, 0, [])]
+      [.gate ⟨false, ⟨false, 0, []⟩⟩] =
+      Circuit.ofCodes (F.description 0 x.length).width [⟨false, 0, []⟩] :=
+    OracleCircuit.toCircuit_map_gateCode _ [⟨false, 0, []⟩]
   rw [languageAcceptProb, languageAcceptProb, F.appendNot.languageRun_eq, F.languageRun_eq,
     description_appendNot, OracleCircuit.toCircuit_append, Circuit.eval_append, hto,
     ← F.languageRun_eq,
@@ -402,7 +402,7 @@ private theorem ofBQP_computableInPolyTime_description (F : UniformCircuitFamily
            outputWidth := 1
            instructions :=
              ((F.gates s.classicalInputLength).map (GateCode.shift (2 * s.securityParameter + 1)) ++
-               GateCode.swapCodes (2 * s.securityParameter + 1)).map fun g => .gate (false, g) } :
+               GateCode.swapCodes (2 * s.securityParameter + 1)).map fun g => .gate ⟨false, g⟩ } :
           OracleCircuitDescription))
       encOracleInputSize encOracleCircuitDescription := by
   open scoped OracleInputSize OracleCircuitDescription in
@@ -412,18 +412,12 @@ private theorem ofBQP_computableInPolyTime_description (F : UniformCircuitFamily
       (fun s : OracleInputSize =>
         (F.gates s.classicalInputLength).map (GateCode.shift (2 * s.securityParameter + 1)))
       encOracleInputSize (encList encGateCode) := by
-    have hshiftDef (o : ℕ) :
-        GateCode.shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
-    simp only [hshiftDef]
+    unfold GateCode.shift GateCode.relabel
     fun_prop
   have hswap : ComputableInPolyTime
       (fun s : OracleInputSize => GateCode.swapCodes (2 * s.securityParameter + 1))
       encOracleInputSize (encList encGateCode) := by
     unfold GateCode.swapCodes GateCode.swapWireCodes
-    fun_prop
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode
     fun_prop
   fun_prop
 
@@ -435,7 +429,7 @@ private theorem ofBQP_wellFormed (F : UniformCircuitFamily) (n ℓ : ℕ) :
        outputWidth := 1
        instructions :=
          ((F.gates ℓ).map (GateCode.shift (2 * n + 1)) ++
-           GateCode.swapCodes (2 * n + 1)).map fun g => .gate (false, g) } :
+           GateCode.swapCodes (2 * n + 1)).map fun g => .gate ⟨false, g⟩ } :
       OracleCircuitDescription).WellFormed ⟨n, ℓ⟩ := by
   have hle := F.le_width ℓ
   have hpos := F.width_pos ℓ
@@ -459,7 +453,7 @@ into qubit `0`. -/
       outputWidth := 1
       instructions :=
         ((F.gates ℓ).map (GateCode.shift (2 * n + 1)) ++
-          GateCode.swapCodes (2 * n + 1)).map fun g => .gate (false, g) }
+          GateCode.swapCodes (2 * n + 1)).map fun g => .gate ⟨false, g⟩ }
   computableInPolyTime_description := by exact ofBQP_computableInPolyTime_description F
   wellFormed n ℓ := by exact ofBQP_wellFormed F n ℓ
 
@@ -472,7 +466,7 @@ into qubit `0`. -/
   change measureProb
     ((OracleCircuit.toCircuit (1 + w) (languageOracleTable A 0 0)
         (((F.gates x.length).map (GateCode.shift 1) ++ GateCode.swapCodes 1).map
-          fun g => .gate (false, g))).eval
+          fun g => .gate ⟨false, g⟩)).eval
       (ket (inputState (1 + w) (false :: x))))
     (accepting (1 + w)) = F.acceptProb x
   rw [OracleCircuit.toCircuit_map_gateCode]
@@ -516,7 +510,7 @@ private theorem readBit_classicalRun_swapWireCodes_right {left right width : ℕ
     (hleft : left < width) (hright : right < width) (x : Fin width → Bool) :
     readBit (classicalRun (swapWireCodes left right) x) right = readBit x left := by
   simp only [swapWireCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-    GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil, Bool.and_true,
+    List.all_cons, List.all_nil, Bool.and_true,
     hleft, hright, hne.symm, and_true, decide_true, decide_false, Bool.true_and,
     Bool.false_and, Bool.xor_false]
   cases readBit x left <;> cases readBit x right <;> rfl
@@ -626,7 +620,7 @@ private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTi
 private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTime_gates
     (F : UniformOracleCircuitFamily) :
     ComputableInPolyTime
-      (fun ℓ : ℕ => (shiftInputRightCodes ℓ).map (false, ·) ++
+      (fun ℓ : ℕ => (shiftInputRightCodes ℓ).map (⟨false, ·⟩) ++
         dropOracleQueries (F.description 0 ℓ).instructions)
       encUnary (encList encPhaseGateCode) := by
   open scoped OracleInputSize OracleCircuitDescription in
@@ -634,8 +628,6 @@ private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTi
       encUnary encOracleCircuitDescription :=
     F.computableInPolyTime_description.comp (g := fun ℓ => OracleInputSize.mk 0 ℓ) (by polytime)
   have _ := computableInPolyTime_shiftInputRightCodes
-  have _ : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by polytime [encPhaseGateCode]
   have hopt : ComputableInPolyTime
       (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
       encOracleGateCode (encOption encPhaseGateCode) :=
@@ -658,7 +650,7 @@ private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_le_width
 
 private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_wellFormed
     (F : UniformOracleCircuitFamily) (ℓ : ℕ) (c : PhaseGateCode)
-    (hc : c ∈ (shiftInputRightCodes ℓ).map (false, ·) ++
+    (hc : c ∈ (shiftInputRightCodes ℓ).map (⟨false, ·⟩) ++
       dropOracleQueries (F.description 0 ℓ).instructions) :
     PhaseGateCode.WellFormed (F.description 0 ℓ).width c := by
   rcases List.mem_append.mp hc with hc | hc
@@ -681,7 +673,7 @@ private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_wellFormed
 private def UniformOracleCircuitFamily.toPhaseFamilyEmpty
     (F : UniformOracleCircuitFamily) : UniformPhaseCircuitFamily where
   width ℓ := (F.description 0 ℓ).width
-  gates ℓ := (shiftInputRightCodes ℓ).map (false, ·) ++
+  gates ℓ := (shiftInputRightCodes ℓ).map (⟨false, ·⟩) ++
     dropOracleQueries (F.description 0 ℓ).instructions
   computableInPolyTime_width := F.toPhaseFamilyEmpty_computableInPolyTime_width
   computableInPolyTime_gates := F.toPhaseFamilyEmpty_computableInPolyTime_gates
@@ -697,19 +689,15 @@ private theorem UniformOracleCircuitFamily.acceptProb_realify_toPhaseFamilyEmpty
     have h := (F.wellFormed 0 x.length).input_le
     change 2 * 0 + 1 + x.length + D.quantumInputWidth ≤ D.width at h
     omega
+  have hwidth : F.toPhaseFamilyEmpty.width x.length = D.width := rfl
+  have hgates : F.toPhaseFamilyEmpty.gates x.length =
+      (shiftInputRightCodes x.length).map (fun g => ⟨false, g⟩) ++
+        dropOracleQueries D.instructions := rfl
   rw [UniformCircuitFamily.acceptProb, UniformPhaseCircuitFamily.realify,
-    Quantum.acceptProb_eq_onesProb, Quantum.onesProb,
-    inputState_succ (F.toPhaseFamilyEmpty.le_width x.length),
-    (PhaseGateCode.realSimulates_toRealCodes
-      (F.toPhaseFamilyEmpty.wellFormed x.length)).run_snoc_false,
-    onesAt_succ (by simpa using F.toPhaseFamilyEmpty.width_pos x.length),
-    measureProb_realEncode, Circuit.run, ← accepting]
-  change measureProb
-    (Circuit.eval
-      (Circuit.ofPhaseCodes D.width
-        ((shiftInputRightCodes x.length).map (false, ·) ++ dropOracleQueries D.instructions))
-      (ket (inputState D.width x)))
-    (accepting D.width) = _
+    PhaseGateCode.acceptProb_toRealCodes (F.toPhaseFamilyEmpty.wellFormed x.length)
+      (F.toPhaseFamilyEmpty.width_pos x.length) (F.toPhaseFamilyEmpty.le_width x.length),
+    PhaseGateCode.acceptProb_eq_onesProb, PhaseGateCode.onesProb_eq, Circuit.run, ← accepting,
+    hwidth, hgates]
   rw [Circuit.ofPhaseCodes, List.filterMap_append, ← Circuit.ofPhaseCodes, ← Circuit.ofPhaseCodes,
     Circuit.ofPhaseCodes_map, Circuit.eval_append,
     Circuit.eval_ofCodes_ket (isClassical_shiftInputRightCodes hle),

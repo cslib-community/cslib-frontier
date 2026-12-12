@@ -12,19 +12,8 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
-import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.List.Sort
-import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -55,7 +44,8 @@ and vanishing multiplicities (`mvHasseDeriv`, `VanishesToOrder`):
    multiplicity hyperplane-cover bounds (handling trivial `0 = 0` hyperplanes cleanly).
    `bruen_punctured_hyperplane_cover` proves the `(n + t - 1) * (q - 1) ≤ m` punctured-origin
    affine hyperplane `t`-cover bound and `exists_tight_punctured_hyperplane_cover_one_and_two`
-   certifies tightness at `t = 1, 2` with distinct affine hyperplanes (as point sets). By affine
+   certifies tightness at `t = 1, 2` for `1 ≤ n` with genuine affine hyperplanes (distinct as
+   point sets for `2 ≤ n` at `t = 2`). By affine
    translation and duality, `bruen_brouwerSchrijver_blocking_set` proves the Brouwer–Schrijver
    (1978) / Bruen (1992) point-set `t`-fold `AG(n, q)` blocking-set bound
    `(n + t - 1) * (q - 1) + 1 ≤ #B`, and `exists_tight_brouwerSchrijver_blocking_set` exhibits
@@ -779,7 +769,7 @@ private theorem totalDegree_specializeLast_le {m : ℕ} {R : Type*} [CommSemirin
     refine Fin.lastCases ?_ (fun j => ?_) i
     · simp
     · simpa only [Fin.lastCases_castSucc] using MvPolynomial.totalDegree_X_le (R := R) j
-  exact MvPolynomial.totalDegree_aeval_le hle P
+  exact Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hle P
 
 private theorem mvHasseDeriv_sum {ι σ R : Type*} [CommSemiring R] (α : σ →₀ ℕ)
     (s : Finset ι) (f : ι → MvPolynomial σ R) :
@@ -2411,18 +2401,21 @@ theorem bruen_punctured_hyperplane_cover {F : Type*} [Field F] [Fintype F] [Deci
     omega
   omega
 
-/-- Exact tightness of the punctured-origin hyperplane `t`-cover bound at `t = 1` and `t = 2`,
-with pairwise distinct affine hyperplanes as subsets of `F^n` (for `2 ≤ n` at `t = 2`). -/
+/-- Exact tightness of the punctured-origin hyperplane `t`-cover bound at `t = 1` and `t = 2`
+for `1 ≤ n`, with genuine affine hyperplanes (`coeff j ≠ 0`) that are pairwise distinct as subsets
+of `F^n` (for `2 ≤ n` at `t = 2`). -/
 theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F] [Fintype F]
-    [DecidableEq F] {n : ℕ} :
+    [DecidableEq F] {n : ℕ} (hn : 1 ≤ n) :
     (∃ (coeff : Fin (n * (Fintype.card F - 1)) → Fin n → F)
        (rhs : Fin (n * (Fintype.card F - 1)) → F),
       Function.Injective (fun j => {x : Fin n → F | (∑ i, coeff j i * x i) = rhs j}) ∧
+      (∀ j, coeff j ≠ 0) ∧
       (∀ j, rhs j ≠ 0) ∧
       ∀ x : Fin n → F, x ≠ 0 → 1 ≤ (univ.filter fun j => (∑ i, coeff j i * x i) = rhs j).card) ∧
     (∃ (coeff : Fin ((n + 1) * (Fintype.card F - 1)) → Fin n → F)
        (rhs : Fin ((n + 1) * (Fintype.card F - 1)) → F),
       (2 ≤ n → Function.Injective (fun j => {x : Fin n → F | (∑ i, coeff j i * x i) = rhs j})) ∧
+      (∀ j, coeff j ≠ 0) ∧
       (∀ j, rhs j ≠ 0) ∧
       ∀ x : Fin n → F, x ≠ 0 → 2 ≤ (univ.filter fun j => (∑ i, coeff j i * x i) = rhs j).card) := by
   let nz : Finset F := Finset.univ.erase 0
@@ -2451,12 +2444,14 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
     subst hi
     rw [Pi.single_eq_same] at h1
     exact ⟨rfl, h1⟩
+  have hsingle_ne : ∀ i : Fin n, (Pi.single i (1 : F) : Fin n → F) ≠ 0 := fun i h =>
+    (one_ne_zero : (1 : F) ≠ 0) (by simpa using congrFun h i)
   refine ⟨?_, ?_⟩
   · let e₁ : Fin n × Fin (Fintype.card F - 1) ≃ Fin (n * (Fintype.card F - 1)) := finProdFinEquiv
     let coeff₁ : Fin (n * (Fintype.card F - 1)) → Fin n → F :=
       fun j => Pi.single (e₁.symm j).fst (1 : F)
     let rhs₁ : Fin (n * (Fintype.card F - 1)) → F := fun j => (eNZ (e₁.symm j).snd).val
-    refine ⟨coeff₁, rhs₁, ?_, fun j => heNZ_ne _, ?_⟩
+    refine ⟨coeff₁, rhs₁, ?_, fun j => hsingle_ne _, fun j => heNZ_ne _, ?_⟩
     · intro j₁ j₂ hset
       have hset' : {x : Fin n → F | x (e₁.symm j₁).fst = rhs₁ j₁} =
           {x : Fin n → F | x (e₁.symm j₂).fst = rhs₁ j₂} := by
@@ -2478,7 +2473,7 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
     let coeff₂ : Fin ((n + 1) * (Fintype.card F - 1)) → Fin n → F := fun j =>
       Fin.lastCases (fun _ => (1 : F)) (fun i => Pi.single i (1 : F)) (e₂.symm j).fst
     let rhs₂ : Fin ((n + 1) * (Fintype.card F - 1)) → F := fun j => (eNZ (e₂.symm j).snd).val
-    refine ⟨coeff₂, rhs₂, ?_, fun j => heNZ_ne _, ?_⟩
+    refine ⟨coeff₂, rhs₂, ?_, ?_, fun j => heNZ_ne _, ?_⟩
     · intro hn2 j₁ j₂ hset
       have hsum_single : ∀ (i : Fin n) (c : F),
           ∑ k : Fin n, (Pi.single i c : Fin n → F) k = c := fun i c => by
@@ -2552,6 +2547,13 @@ theorem exists_tight_punctured_hyperplane_cover_one_and_two (F : Type*) [Field F
             exact ⟨congrArg Fin.castSucc hi, hr⟩
       have hsnd : (e₂.symm j₁).snd = (e₂.symm j₂).snd := eNZ.injective (Subtype.ext hpair.right)
       exact e₂.symm.injective (Prod.ext hpair.left hsnd)
+    · intro j
+      dsimp only [coeff₂]
+      refine Fin.lastCases ?_ (fun i => ?_) (e₂.symm j).fst
+      · intro h
+        exact (one_ne_zero : (1 : F) ≠ 0) (by simpa [Fin.lastCases_last] using congrFun h ⟨0, hn⟩)
+      · rw [Fin.lastCases_castSucc]
+        exact hsingle_ne i
     · intro x hx
       obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hx
       let mkIdx : ∀ (i : Fin n), x i ≠ 0 → Fin ((n + 1) * (Fintype.card F - 1)) := fun i hi =>

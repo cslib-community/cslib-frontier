@@ -286,7 +286,7 @@ theorem btreeUpdateGenProg_spec {c U V w n_max base sIdx insCount q newVal : ℕ
     simpa only [r, whpBTreeSliceRef, wp_large_wVal hth] using hval
   obtain ⟨hfr, hmc, _, hrep', hnef, hout⟩ :=
     btreeUpdateLayoutProg_spec hr_val hr_rep hr_sl hq' hv' (s := s)
-  have hhef := whp_nodeOut_hdrFrame henv hsIdx hout
+  have hhef := whp_nodeOut_hdrFrame (tR := true) henv.2.1 hth hout
   unfold btreeUpdateGenProg
   dsimp only
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind]

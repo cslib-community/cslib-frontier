@@ -311,6 +311,21 @@ theorem witness_blockSwitching :
   exact (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
     ⟨ω₀, hnot, Cslib.Probability.PMF.mem_support_uniformOfFintype ω₀⟩
 
+/-- At the first positive size the finite bundle includes level zero and a `Res(1)`
+refutation witness, without assuming a `Res(0)` refutation exists. -/
+example : ¬ (ResKHierarchy.resKHierarchyCNF 0 1).Satisfiable ∧
+    ResK.RefutableInSize 1 (ResKHierarchy.resKHierarchyCNF 0 1)
+      (ResKHierarchy.resKUpperConst 0 * 1 ^ 3) := by
+  obtain ⟨hunsat, _, hupper, _⟩ :=
+    ResKHierarchy.resK_strict_hierarchy_exponential (k := 0) (n := 1) le_rfl
+  exact ⟨hunsat, hupper⟩
+
+/-- The canonical-resolution bound applies just below the old `n ≥ 8` cutoff. -/
+example {s : ℕ} (h : (ResKHierarchy.resKHierarchyCNF 1 7).RefutableInSize s) :
+    1 ≤ 3 * s := by
+  simpa using
+    (ResKHierarchy.resolution_vs_res2_exponential_separation (n := 7) (by decide)).2.2.2 s h
+
 /-- Concrete non-vacuous instantiation of the `Res(1)` vs `Res(2)` separation at `n = 650`
 (yielding `8 ≤ 3 * s`, hence `s ≥ 3`) and the superpolynomial separation at `k = 2, d = 3`. -/
 theorem witness_resK_hierarchy :
@@ -399,12 +414,21 @@ theorem witness_wclause_damage :
         ((1 : ℕ) : ℝ) * (2 : ℝ) ^ 2 / (8 : ℝ) ^ 1 :=
   ⟨by decide, SBI.restrictProb_clause_damaged_le (M := 8) (q := 1) (by omega) _⟩
 
-/-- Concrete instantiation of `exists_unsat_expanding_wcnf` at `w = 8, n = 8`. -/
+/-- Concrete non-vacuous instantiation of `exists_unsat_expanding_wcnf` at `w = 8` and
+`n = 2 * SBI.expandDenom 8` (`n / SBI.expandDenom 8 = 2`), retaining both unsatisfiability and
+the variable-expansion lower bound. -/
 theorem witness_exists_unsat_expanding_wcnf :
-    ∃ Φ : Fin (2 ^ 8 * 8) → SBI.WClause 8 8, ¬ (SBI.toCNF Φ).Satisfiable := by
-  obtain ⟨Φ, hunsat, -⟩ := SBI.exists_unsat_expanding_wcnf (n := 8) (w := 8)
-    (by omega) (le_refl 8)
-  exact ⟨Φ, hunsat⟩
+    ∃ Φ : Fin (2 ^ 8 * (2 * SBI.expandDenom 8)) → SBI.WClause (2 * SBI.expandDenom 8) 8,
+      ¬ (SBI.toCNF Φ).Satisfiable ∧
+      ∀ I : Finset (Fin (2 ^ 8 * (2 * SBI.expandDenom 8))), 1 ≤ I.card → I.card ≤ 2 →
+        13 * I.card < 2 * (I.biUnion fun i => CNF.clauseVars (Φ i).toClause).card := by
+  have hden : 8 ≤ SBI.expandDenom 8 := by
+    unfold SBI.expandDenom
+    exact Nat.le_mul_of_pos_right 8 (Nat.pow_pos (by decide))
+  obtain ⟨Φ, hunsat, hexp⟩ := SBI.exists_unsat_expanding_wcnf
+    (n := 2 * SBI.expandDenom 8) (w := 8) (by omega) (by omega)
+  exact ⟨Φ, hunsat, fun I hI1 hI2 =>
+    hexp I hI1 (hI2.trans_eq (Nat.mul_div_left 2 (by omega)).symm)⟩
 
 /-- Concrete instantiation of the exponential and superpolynomial general `Res(k)` lower bounds. -/
 theorem witness_resK_lower_bounds :
@@ -469,17 +493,25 @@ theorem witness_resXor_grid3Tseitin_zero :
     ResLin.ResXorRefutableInBitSize (Tseitin.grid3TseitinCNF 0) 2006 := by
   simpa using ResLin.refutableInBitSize_resXor_grid3Tseitin 0
 
-/-- Concrete `BVP_0(4)` Part–Tzameret bit-size lower bound (`8 ≤ 24 * (proofBitSize ls) ^ 2`),
-paired with the `84`-bit Cutting Planes refutation of `bvpIneqs 2` and `ratBitLen 0 = 2`. -/
+/-- Concrete `BVP_0(42)` library-original binary-coefficient bit-size lower bound
+(`2 ^ 41 ≤ 24 * (proofBitSize ls) ^ 2`, forcing `302698 ≤ proofBitSize ls`, strictly above both
+the input bit-size and the `240284`-bit Cutting Planes refutation of `bvpIneqs 42` from
+`refutableInBitSize_bvp`; does not formalize [PartTzameret2020] Theorem 21's clause-count bound),
+paired with `ratBitLen 0 = 2`. -/
 theorem witness_bvp_bounds :
     ResLin.ratBitLen (0 : ℚ) = 2 ∧
-      CuttingPlanes.RefutableInBitSize (ResLin.bvpIneqs 2) 84 ∧
-      ∀ ls : List (ResLin.LinClause (Fin 4) ℚ),
-        ResLin.IsProof (ResLin.bvpClauses 4) ls → (∅ : ResLin.LinClause (Fin 4) ℚ) ∈ ls →
-        8 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 := by
-  refine ⟨by simp [ResLin.ratBitLen], by simpa using ResLin.refutableInBitSize_bvp 2,
+      CuttingPlanes.RefutableInBitSize (ResLin.bvpIneqs 42) 240284 ∧
+      ∀ ls : List (ResLin.LinClause (Fin 42) ℚ),
+        ResLin.IsProof (ResLin.bvpClauses 42) ls → (∅ : ResLin.LinClause (Fin 42) ℚ) ∈ ls →
+        2 ^ 41 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 ∧ 302698 ≤ ResLin.proofBitSize ls := by
+  refine ⟨by simp [ResLin.ratBitLen], by simpa using ResLin.refutableInBitSize_bvp 42,
     fun ls hls hbot => ?_⟩
-  simpa using ResLin.two_pow_le_bitSize_sq_bvp (n := 4) (by decide) hls hbot
+  have hlb : 2 ^ 41 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 := by
+    simpa using ResLin.two_pow_le_bitSize_sq_bvp (n := 42) (by decide) hls hbot
+  refine ⟨hlb, ?_⟩
+  by_contra hlt
+  have hle : ResLin.proofBitSize ls ≤ 302697 := by omega
+  nlinarith
 
 end CslibFrontierTests.Logics.Propositional.Resolution.ResLin
 end
@@ -644,7 +676,27 @@ theorem test_toyPCNF_qRes_refutation :
   have h5 : toyPCNF.IsProof false [[], [(0, false)], [(0, true)], c₂, c₁] :=
     h4.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
       (Or.inl (by decide)) (by decide) (by decide) (by decide)
-  exact ⟨_, h5, List.mem_cons_self, h5.soundness toyPCNF_wellFormed List.mem_cons_self⟩
+  exact ⟨_, h5, List.mem_cons_self, h5.soundness toyPCNF_wellFormed.1 List.mem_cons_self⟩
+
+/-- Open-`PCNF` boundary witness: variable `1` is free (`¬ Φ.WellFormed`), yet `Φ.prefVars.Nodup`
+suffices for `PCNF.IsProof.soundness` and `PCNF.IsProof.exists_winningStrategy`. -/
+example :
+    let Φ : PCNF ℕ := ⟨[(true, [0])], [[(0, true)], [(0, false)], [(1, false)]]⟩
+    let ls : List (Clause ℕ) := [[], [(0, false)], [(0, true)]]
+    ¬ Φ.WellFormed ∧ Φ.prefVars.Nodup ∧ Φ.IsProof false ls ∧ [] ∈ ls ∧
+      Φ.toQBF.eval (fun _ => false) = false := by
+  intro Φ ls
+  have h1 : Φ.IsProof false [[(0, true)]] :=
+    PCNF.IsProof.nil.axiom_ (by simp [Φ]) (by decide)
+  have h2 : Φ.IsProof false [[(0, false)], [(0, true)]] :=
+    h1.axiom_ (by simp [Φ]) (by decide)
+  have h3 : Φ.IsProof false ls :=
+    h2.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      (Or.inl (by decide)) (by decide) (by decide) (by decide)
+  have hnotwf : ¬ Φ.WellFormed := fun h => by
+    have hm := h.2 1 (by dsimp [Φ]; decide)
+    simp [Φ, PCNF.prefVars, PCNF.prefVarsList] at hm
+  exact ⟨hnotwf, by decide, h3, List.mem_cons_self, h3.soundness (by decide) List.mem_cons_self⟩
 
 /-- Concrete `KBKF_8` strict separation: `QU-Res` refutes `KBKF_8` in `≤ 104` lines while every
 `Q-Res` refutation needs `> 104` (at least `128`) lines. -/

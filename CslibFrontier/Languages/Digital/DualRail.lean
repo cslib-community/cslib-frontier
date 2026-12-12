@@ -64,7 +64,8 @@ it, about settled values: the model samples each wire twice per cycle, once sett
 precharge phase and once settled after the evaluation phase, and counts the wires that differ
 between the two samples. It has no arrival times and so no intermediate transitions; that no
 wire switches more than once within a phase, the source's statement about time (with its remark
-that input arrival times cause no glitches), is not proved here and remains a separate goal.
+that input arrival times cause no glitches), is not proved here and remains a separate
+goal (#14707).
 
 ## Main definitions
 

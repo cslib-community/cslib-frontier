@@ -139,8 +139,8 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
           hu₃_regs⟩ :=
         exec_trieSet (lo := free) (free := curFree) ((u₁.set rTrieRoot free).set rTrieKey
           (setMask dom[p])) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-          (by regs_frame) (by regs_frame) (by regs_frame) hfree_pos (by omega) (by omega) hS_sub
-          (by simpa only [Data.set_mem, hu₁_mem] using hsrep) (setMask_lt _) hcf_fit hfit_d
+          (by regs_frame) (by regs_frame) (by regs_frame) (by omega) hS_sub
+          (by simpa only [Data.set_mem, hu₁_mem] using hsrep) (setMask_lt _) hcf_fit
           (by fits [setMask_lt dom[p]])
       wram_call he_set
       wram_exec *
@@ -239,8 +239,8 @@ theorem exec_tabulateMul {w d domPtr free rootF rootG B : ℕ}
         ⟨hu, hval, hmem, fun i hi => hu.regs_eq (mulCellBody_preserves i hi)⟩
     have hXp : dom[p] ∈ dom := List.getElem_mem hp
     have hmlt := setMask_lt dom[p]
-    have htF := htrieF.congr_below hsmem
-    have htG := htrieG.congr_below hsmem
+    have htF := htrieF.congr_below fun _ _ => hsmem _
+    have htG := htrieG.congr_below fun _ _ => hsmem _
     wram_exec * [mulCellBody]
     wram_call (exec_trieGet (bound := free) (fn := fnF)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
     rw [(hvalF _ hXp).1] at hu₁_val

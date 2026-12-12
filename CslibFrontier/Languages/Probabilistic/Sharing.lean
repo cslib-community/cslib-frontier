@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Probability.Uniform
+import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -46,6 +48,7 @@ This file defines generic additive secret sharing over any finite commutative gr
 - `Cslib.ProbComp.completeShares_initOfShares`
 - `Cslib.ProbComp.completeShares_add`
 - `Cslib.ProbComp.sum_sampleAdditiveShares`
+- `Cslib.ProbComp.isCostBounded_sampleAdditiveShares_iff`
 - `Cslib.ProbComp.mem_support_sampleAdditiveShares_iff`
 - `Cslib.ProbComp.eq_eval_sampleAdditiveShares_of_sum_of_map_init`
 - `Cslib.ProbComp.uniformOfFintype_map_restrict_completeShares`
@@ -178,6 +181,15 @@ theorem uniformOfFintype_map_restrict_completeShares {m : ℕ} [NeZero m]
 noncomputable def sampleAdditiveShares (m : ℕ)
     {G : Type} [AddCommGroup G] [Fintype G] (target : G) : ProbComp (Fin m → G) :=
   completeShares m target <$> ProbComp.uniform (Fin (m - 1) → G)
+
+/-- Generalized cost budget for `sampleAdditiveShares m target`: drawing `m - 1` group elements
+costs `cost (Fintype.card G ^ (m - 1) - 1)`. -/
+theorem isCostBounded_sampleAdditiveShares_iff (cost : ℕ → ℕ) (m : ℕ)
+    {G : Type} [AddCommGroup G] [Fintype G] (target : G) (n : ℕ) :
+    OracleComp.IsCostBounded cost (sampleAdditiveShares m target) n ↔
+      cost (Fintype.card G ^ (m - 1) - 1) ≤ n := by
+  rw [sampleAdditiveShares, OracleComp.isCostBounded_map_iff, isCostBounded_uniform_iff]
+  simp only [Fintype.card_fun, Fintype.card_fin]
 
 theorem sum_sampleAdditiveShares {m : ℕ} [NeZero m]
     {G : Type} [AddCommGroup G] [Fintype G] (target : G)

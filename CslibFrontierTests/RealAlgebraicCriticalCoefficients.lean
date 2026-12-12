@@ -650,7 +650,8 @@ example :
     let p : Polynomial ℝ := Polynomial.X ^ 2 - 1
     let S : Finset ℝ := {-1, 1}
     (∃ L : List (Fin 2 × SignType), L.length ≤ 1 ∧
-      ∃ x ∈ S, ∀ y ∈ S, (∀ c ∈ L, p.derivativeSign y (c.1.val + 1) = c.2) ↔ y = x) ∧
+      ∃ x ∈ S, ∀ y ∈ S,
+        (∀ c ∈ L, Cslib.ForMathlib.Polynomial.derivativeSign p y (c.1.val + 1) = c.2) ↔ y = x) ∧
     ∃ m t : ℕ, m.Prime ∧ 2 < m ∧ m ≤ 20 ∧ t < m ∧
       p.derivativeFingerprint 2 m t (-1) ≠ p.derivativeFingerprint 2 m t 1 := by
   intro p S

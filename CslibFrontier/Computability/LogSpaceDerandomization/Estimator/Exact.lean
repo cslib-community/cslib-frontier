@@ -7,9 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Extend
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Extend
 import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
 
 /-!

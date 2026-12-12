@@ -11,10 +11,13 @@ import CslibFrontier.Crypto.Computational.BBGHIBE.Concrete
 import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 import CslibFrontier.Crypto.Computational.Pairing.BDN
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Forking
+import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
 import CslibFrontier.Crypto.Computational.Pairing.BGLS
 import CslibFrontier.Crypto.Computational.Pairing.BGLS.Distinct
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontierTests.Crypto.Pairing
 import Mathlib.Tactic.NormNum.Prime
@@ -545,6 +548,96 @@ example :
     fun _ _ => congrArg (@decide _) (Subsingleton.elim _ _)
   exact ⟨winKoskForger_callBounded, winKoskForger_callBounded.koskToBls, h1, hsingle,
     by simpa only [hdec, NNReal.coe_one] using hcdh⟩
+
+/-- Word-level `koskWordVerify` boundary witnesses on `primeDecodablePairing` at `d7`:
+1. Accepts an honest 2-signer unweighted multi-signature (`mult = 2`, `coSignerSks = [4]`).
+2. Rejects zero challenge-key multiplicity modulo `7` (`mult = 7`).
+3. Rejects a non-canonical signature word `(7 : ℕ).bits` (`isElem₀ = false`).
+4. Rejects a wrong signature word (`encode 0` on `pk = 3`, `h = 5`). -/
+example :
+    let pk := primeDecodablePairing.G₁.encode d7
+      ((3 : ZMod 7) • primeDecodablePairing.G₁.generator d7)
+    let hWord := primeDecodablePairing.G₀.encode d7 (5 : ZMod 7)
+    let σGood := primeDecodablePairing.G₀.encode d7 (((2 : ZMod 7) * 3 + 4) • (5 : ZMod 7))
+    koskWordVerify primeDecodablePairing d7 pk hWord ⟨2, [4], [false], σGood⟩ = true ∧
+      koskWordVerify primeDecodablePairing d7 pk hWord
+        ⟨7, [4], [false], primeDecodablePairing.G₀.encode d7 ((4 : ZMod 7) • (5 : ZMod 7))⟩ =
+        false ∧
+      koskWordVerify primeDecodablePairing d7 pk hWord ⟨2, [4], [false], (7 : ℕ).bits⟩ = false ∧
+      koskWordVerify primeDecodablePairing d7 pk hWord
+        ⟨2, [4], [false], primeDecodablePairing.G₀.encode d7 (0 : ZMod 7)⟩ = false := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa using koskWordVerify_honest primeDecodablePairing d7 (3 : ZMod 7) 2 [4] [false]
+      (5 : ZMod 7) (by decide)
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    obtain ⟨_, _, hm, _⟩ := (koskWordVerify_eq_true_iff primeDecodablePairing d7 _ _ _).mp h
+    exact hm (by decide)
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    obtain ⟨σ, hdec, _, _⟩ := (koskWordVerify_eq_true_iff primeDecodablePairing d7 _ _ _).mp h
+    change primeDecode d7 (7 : ℕ).bits = some σ at hdec
+    have hnone : primeDecode d7 (7 : ℕ).bits = none := by decide
+    rw [hnone] at hdec
+    cases hdec
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    obtain ⟨σ, hdec, _, hver⟩ := (koskWordVerify_eq_true_iff primeDecodablePairing d7 _ _ _).mp h
+    rw [primeDecodablePairing.decode₀_encode, Option.some.injEq] at hdec
+    subst hdec
+    have hfalse : (0 : ZMod 7) = 5 * (3 + (3 + 4)) := by
+      simpa [multiVerify, keyAgg, koskKeys, primeDecodablePairing,
+        DecodablePairingGroupFamily.ofDecodable, primeDecodableFields, primeFields,
+        PrimeOrderGroupFamily.self, d7] using hver
+    exact (by decide : (0 : ZMod 7) ≠ 5 * (3 + (3 + 4))) hfalse
+
+private def zeroKoskWordForger (P : PairingGroupFamily) : KoskWordForger P :=
+  fun _ d _ => pure ⟨1, [], [], P.G₀.encode d 0⟩
+
+private theorem zeroKoskWordForger_isOraclePPT (P : PairingGroupFamily) :
+    (zeroKoskWordForger P).IsOraclePPT := by
+  realize_ppt [KoskWordForger.IsOraclePPT, zeroKoskWordForger]
+
+/-- Nonvacuity of `KoskWordUnforgeable`: fails on `primeDecodablePairing` at constant `d7`,
+because `zeroKoskWordForger` wins whenever `H₀([]) = 0` (probability at least `1 / 7`). -/
+example : ¬ KoskWordUnforgeable primeDecodablePairing (fun _ => d7) := by
+  intro hunf
+  have hneg := hunf (zeroKoskWordForger primeDecodablePairing.toPairingGroupFamily)
+    (zeroKoskWordForger_isOraclePPT primeDecodablePairing.toPairingGroupFamily)
+  have hlb : ∀ n : ℕ, (7 : NNReal)⁻¹ ≤
+      Game.succProbability (koskWordGame primeDecodablePairing (fun _ => d7)
+        (zeroKoskWordForger primeDecodablePairing.toPairingGroupFamily) n) := fun n => by
+    have hge : (((7 : NNReal)⁻¹ : NNReal) : ENNReal) ≤
+        koskWordGame primeDecodablePairing (fun _ => d7)
+          (zeroKoskWordForger primeDecodablePairing.toPairingGroupFamily) n true := by
+      simp only [koskWordGame, zeroKoskWordForger, ProbOracleComp.runWith_pure,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
+      rw [PMF.bind_apply]
+      let keyLaw := ProbComp.eval (primeDecodablePairing.G₁.toFamily.schnorrSigKeyGen n d7)
+      calc (((7 : NNReal)⁻¹ : NNReal) : ENNReal)
+          = ∑' keys, keyLaw keys * (((7 : NNReal)⁻¹ : NNReal) : ENNReal) := by
+            rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        _ ≤ _ := tsum_le_tsum fun keys => by
+            by_cases hk : keyLaw keys = 0
+            · simp [hk]
+            · refine mul_le_mul_of_nonneg_left ?_ zero_le
+              have hkeys : keys ∈ keyLaw.support := (PMF.mem_support_iff _ _).mpr hk
+              supp_cases hkeys [keyLaw, PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with
+                ⟨α, -, rfl⟩
+              have h0 : koskWordVerify primeDecodablePairing d7
+                  (primeDecodablePairing.G₁.encode d7
+                    (α • primeDecodablePairing.G₁.generator d7))
+                  (primeDecodablePairing.G₀.encode d7 (0 : ZMod 7))
+                  ⟨1, [], [], primeDecodablePairing.G₀.encode d7 (0 : ZMod 7)⟩ = true := by
+                simpa using koskWordVerify_honest primeDecodablePairing d7 α 1 [] [] (0 : ZMod 7)
+                  (by decide)
+              simp only [List.contains_nil, Bool.not_false, Bool.and_true, oracle, Cslib.memoize,
+                List.lookup_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
+                PMF.pure_bind, PMF.bind_apply]
+              refine le_trans ?_ (le_tsum _ (0 : ZMod 7))
+              simp only [h0, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply, PMF.pure_apply,
+                ZMod.card, d7, ENNReal.coe_inv (by norm_num : (7 : NNReal) ≠ 0),
+                ENNReal.coe_ofNat, Nat.cast_ofNat, le_rfl]
+    rw [Game.succProbability]
+    exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+  exact not_negligible_of_eventually_ge (by norm_num) (Filter.Eventually.of_forall hlb) hneg
 
 end CslibFrontierTests.Crypto.BDNMultiSig
 

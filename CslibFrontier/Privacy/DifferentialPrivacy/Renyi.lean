@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
-public import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
+public import CslibFrontier.Probability.Renyi
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
 
 /-!
 # Rényi differential privacy
@@ -166,8 +168,7 @@ theorem adaptiveComposition {M : List R → D → PMF R} {ε : ℕ → ℝ}
       (fun x _ => length_of_mem_support_adaptiveComposition M k x)
       (fun history hl => hl ▸ h history (hl.symm ▸ k.lt_succ_self))).map
       (fun p => p.2 :: p.1) using 2 with x
-    simp [Privacy.adaptiveComposition_succ, monad_bind_eq_bind, monad_pure_eq_pure,
-      PMF.map_bind, PMF.pure_map]
+    exact Privacy.adaptiveComposition_succ_eq_map M k x
 
 /-- Products of local randomizers under `HammingAdjacent`: if `1 < α`, `0 ≤ ε`, and each coordinate
 randomizer `M i` is `(α, ε)`-RDP against arbitrary changes of its own input, their independent
@@ -187,7 +188,7 @@ theorem pi {ι X Y : Type*} [Fintype ι] [Finite Y] {M : ι → X → PMF Y} {α
     funext j
     rcases eq_or_ne j i with rfl | hji
     · simp
-    · rw [Function.update_of_ne hji, Classical.not_not.mp fun hne => hji (hxy hne hi)]
+    · rw [Function.update_of_ne hji, hxy.eq_of_ne hi hji]
   have hR := Probability.PMF.pi_bind_update (Function.update (fun j => M j (x j)) i (M i (y i))) i
   simp only [Function.update_self, Function.update_idem] at hR
   dsimp only
@@ -211,7 +212,7 @@ theorem DifferentiallyPrivate.renyiDifferentiallyPrivate_tanh
     RenyiDifferentiallyPrivate Adj M α (ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2) := by
   have ht : 0 < α - 1 := sub_pos.mpr hα
   have hε_rhs : 0 ≤ ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2 :=
-    add_nonneg (mul_nonneg hε (Real.tanh_nonneg_iff.mpr (by linarith))) (by positivity)
+    add_nonneg (mul_nonneg hε (ForMathlib.Real.tanh_nonneg_iff.mpr (by linarith))) (by positivity)
   exact ⟨hα, hε_rhs, fun _ _ hxy => renyiDiv_le_of_le_mul hε hα
     (DifferentiallyPrivate.iff_apply_le.mp h hxy)
     (DifferentiallyPrivate.iff_apply_le.mp h (hAdj hxy))⟩
@@ -225,7 +226,7 @@ theorem DifferentiallyPrivate.renyiDifferentiallyPrivate_of_pure
     (h : DifferentiallyPrivate Adj M ε 0) :
     RenyiDifferentiallyPrivate Adj M α (α * ε ^ 2 / 2) := by
   refine (h.renyiDifferentiallyPrivate_tanh hAdj hε hα).mono ?_
-  have := mul_le_mul_of_nonneg_left (Real.tanh_le_self (by linarith : 0 ≤ ε / 2)) hε
+  have := mul_le_mul_of_nonneg_left (ForMathlib.Real.tanh_le_self (by linarith : 0 ≤ ε / 2)) hε
   linarith
 
 end FromPureDP

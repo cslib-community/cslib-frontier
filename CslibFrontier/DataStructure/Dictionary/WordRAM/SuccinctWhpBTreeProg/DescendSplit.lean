@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.SplitOps
@@ -719,11 +718,7 @@ private theorem descendSplitStep_full_validHistory {r : BTreeSliceRef} {B : BTre
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
     (hrep : r.MemRep B.nSlice sl s.mem)
     (hcur_lt : cur < sl.alloc) (hchild_lt : childIdx < sl.alloc)
-    (halloc1 : sl.alloc + 1 ≤ B.nSlice) (hc0 : c0 < 2 * r.tMin - 1) (hrk_le : rk ≤ c0)
-    (hkw_cur : (sl.nodes cur).keysWord < 2 ^ (c0 * (r.fpBits + 2)))
-    (hvw_cur : (sl.nodes cur).valsWord < 2 ^ ((c0 + 1) * r.wValLane))
-    (hk_c : (sl.nodes childIdx).keysWord < 2 ^ r.wKeys)
-    (hv_c : (sl.nodes childIdx).valsWord < 2 ^ r.wVals)
+    (halloc1 : sl.alloc + 1 ≤ B.nSlice)
     (hmod0 : (sl.nodes cur).metaWord % 2 ≠ 1) (hcnt : (sl.nodes cur).metaWord / 2 = c0)
     (hrk : swarRank r.fpBits (2 * r.tMin) c0 q (sl.nodes cur).keysWord = rk)
     (hval : laneGet r.wValLane (sl.nodes cur).valsWord rk = childIdx)
@@ -731,11 +726,7 @@ private theorem descendSplitStep_full_validHistory {r : BTreeSliceRef} {B : BTre
     let prog := descendSplitStepLayoutProg ((r, q), (sl.alloc, cur))
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨hlM, hlK, hlV, hsep_lt, hrM, hrK, hrV⟩ := splitFullNode_bits_lt_gen hv hk_c hv_c
   set sp := splitFullNode r.fpBits r.wValLane r.tMin (sl.nodes childIdx)
-  obtain ⟨hmP, hkP, hvP⟩ := descendSplitStep_full_parent_lt (alloc := sl.alloc) hv hc0 hrk_le
-    (by omega) hsep_lt hkw_cur hvw_cur
-  rw [mkNodeMeta, ite_eq_right Bool.false_ne_true, Nat.zero_add] at hmP
   have ftN := framedTriple_readBTreeNodeLayout hv hfr hcur_lt hrep
   obtain ⟨hvhN, _, _, hresN, hcsN⟩ := framedTriple_iff_realization.mp ftN
   have ftC := framedTriple_readBTreeNodeLayout hv hfr hchild_lt hrep
@@ -745,8 +736,7 @@ private theorem descendSplitStep_full_validHistory {r : BTreeSliceRef} {B : BTre
     (nd1 := sp.left) (nd2 := sp.right)
     (nd3 := ⟨2 * (c0 + 1), wordInsertAt (r.fpBits + 2) rk sp.sep (sl.nodes cur).keysWord,
       wordInsertAt r.wValLane (rk + 1) sl.alloc (sl.nodes cur).valsWord⟩)
-    halloc1 (hchild_lt.trans (Nat.lt_succ_self _)) (Nat.lt_succ_self _)
-    (hcur_lt.trans (Nat.lt_succ_self _)) hlM hlK hlV hrM hrK hrV hmP hkP hvP
+    (by omega) (by omega) (by omega)
   unfold descendSplitStepLayoutProg
   dsimp only
   simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure, splitFullChildLayoutOpProg_eq,
@@ -812,8 +802,7 @@ private theorem descendSplitStep_framedTriple {isRoot : Bool}
     set childIdx := (cs r_fin).rootIdx
     by_cases hfull_c : metaCount (sl.nodes childIdx).metaWord = 2 * r.tMin - 1
     · obtain ⟨hvh, hwf'⟩ := descendSplitStep_full_validHistory (q := q) sl hv hwf hfr hrep
-        hcur_lt hchild_lt halloc1 hc0_lt hr_le hkw_cur hvw_cur hk_c' hv_c' hmod0 hcnt_div rfl
-        hval_r hfull_c
+        hcur_lt hchild_lt halloc1 hmod0 hcnt_div rfl hval_r hfull_c
       obtain ⟨_, hres, hmc, hrw, hrep4, _, _, _⟩ := descendSplitStep_full_spec hv hrep hcur_lt
         hchild_lt halloc1 hc0_lt hr_le hkw_cur hvw_cur hk_c' hv_c' hmod0 hcnt_div rfl hval_r
         hfull_c (s := s)

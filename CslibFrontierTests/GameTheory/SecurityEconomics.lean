@@ -195,42 +195,65 @@ theorem wrongAgentSpec_checked :
 /-! ### 3. Weakest-link continuum, negligence rule, `Fin 1` boundary, and best-shot slacker -/
 
 /-- Two-agent weakest-link instance (`val = ![4, 32]`, `unitCost = ![1, 3]`) witnessing Varian's
-Fact 9 negligence rule at due-care standard `zOpt = 2`. -/
+Fact 2 equilibrium continuum `[0, 1]` and Fact 9 negligence rule at due-care standard `zOpt = 2`. -/
 noncomputable def negligenceSpec : SystemReliabilitySpec (Fin 2) where
   val := ![4, 32]
   unitCost := ![1, 3]
   prob := reliabilityCurve
 
 theorem negligenceSpec_checked :
+    (∀ x, negligenceSpec.weakestLinkGame.IsPureNash x ↔ ∃ c ≤ (1 : ℝ≥0), x = fun _ => c) ∧
     ¬ negligenceSpec.weakestLinkGame.IsPureNash (fun _ => 2) ∧
     (negligenceSpec.weakestLinkNegligenceGame 2).IsPureNash (fun _ => 2) ∧
     ∀ x, negligenceSpec.weakestLinkGame.socialCost (fun _ => 2) ≤
       negligenceSpec.weakestLinkGame.socialCost x := by
+  have hVal : ∀ i, 0 < negligenceSpec.val i := fun i => by
+    fin_cases i <;> norm_num [negligenceSpec]
+  have hCostPos : ∀ i, 0 < negligenceSpec.unitCost i := fun i => by
+    fin_cases i <;> norm_num [negligenceSpec]
+  have hCost : ∀ i, 0 ≤ negligenceSpec.unitCost i := fun i => (hCostPos i).le
+  have hsqrt_ge : (2 : ℝ) ≤ Real.sqrt (32 / 3) := by
+    rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
+    exact Real.sqrt_le_sqrt (by norm_num)
+  let x1 : ℝ≥0 := ⟨Real.sqrt (32 / 3) - 1, by linarith⟩
+  let xBar : Fin 2 → ℝ≥0 := ![1, x1]
+  have hOpt : ∀ i : Fin 2, IsStandaloneOpt negligenceSpec.prob (negligenceSpec.val i)
+      (negligenceSpec.unitCost i) (xBar i) := by
+    intro i
+    refine isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_reliabilityCurve ht)
+      antitoneOn_reliabilityDeriv (hVal i).le (Or.inr ?_)
+    fin_cases i
+    · norm_num [negligenceSpec, xBar, reliabilityDeriv]
+    · have hsq : ((x1 : ℝ) + 1) ^ 2 = 32 / 3 := by
+        have hadd : (x1 : ℝ) + 1 = Real.sqrt (32 / 3) := sub_add_cancel (Real.sqrt (32 / 3)) 1
+        rw [hadd, Real.sq_sqrt (by norm_num)]
+      simp only [Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero, negligenceSpec, xBar,
+        reliabilityDeriv, hsq]
+      norm_num
+  have hInf : univ.inf' univ_nonempty xBar = 1 := by
+    refine le_antisymm (inf'_le xBar (mem_univ 0)) (le_inf' univ_nonempty _ fun i _ => ?_)
+    fin_cases i
+    · exact le_rfl
+    · exact NNReal.coe_le_coe.mp (show (1 : ℝ) ≤ Real.sqrt (32 / 3) - 1 by linarith)
+  have hCont : ∀ x, negligenceSpec.weakestLinkGame.IsPureNash x ↔
+      ∃ c ≤ (1 : ℝ≥0), x = fun _ => c := fun x => by
+    simpa only [hInf] using negligenceSpec.isPureNash_weakestLinkGame_iff
+      strictConcaveOn_reliabilityCurve hVal hCostPos hOpt x
   have hSoc : IsStandaloneOpt negligenceSpec.prob (∑ i, negligenceSpec.val i)
       (∑ i, negligenceSpec.unitCost i) 2 := by
     refine isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_reliabilityCurve ht)
       antitoneOn_reliabilityDeriv ?_ (Or.inr ?_)
     · norm_num [Fin.sum_univ_two, negligenceSpec]
     · norm_num [Fin.sum_univ_two, negligenceSpec, reliabilityDeriv]
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨hCont, ?_, ?_, ?_⟩
   · intro hN
-    have hdev := hN 0 1
-    have hw1 : weakestLink (fun _ : Fin 2 => (2 : ℝ≥0)) = 2 := by
-      simp only [weakestLink, inf'_const]
-    have hw2 : weakestLink (update (fun _ : Fin 2 => (2 : ℝ≥0)) 0 1) = 1 := by
-      refine le_antisymm ?_ (le_inf' univ_nonempty _ fun k _ => ?_)
-      · simpa only [weakestLink, update_self] using
-          inf'_le (update (fun _ : Fin 2 => (2 : ℝ≥0)) 0 1) (mem_univ 0)
-      · fin_cases k <;> norm_num [update]
-    dsimp only [SystemReliabilitySpec.weakestLinkGame, SystemReliabilitySpec.toCostGame] at hdev
-    rw [hw1, hw2, update_self] at hdev
-    norm_num [negligenceSpec, reliabilityCurve] at hdev
+    obtain ⟨c, hc, hEq⟩ := (hCont _).mp hN
+    have h2 : (2 : ℝ≥0) = c := congrFun hEq 0
+    rw [← h2] at hc
+    norm_num at hc
   · exact negligenceSpec.isPureNash_weakestLinkNegligenceGame_const
-      (fun i => by fin_cases i <;> norm_num [negligenceSpec])
-      (fun i => by fin_cases i <;> norm_num [negligenceSpec])
-      (reliabilityCurve_le_one 2) hSoc
-  · exact negligenceSpec.socialCost_weakestLinkGame_const_le
-      (fun i => by fin_cases i <;> norm_num [negligenceSpec]) hSoc
+      (fun i => (hVal i).le) hCost (reliabilityCurve_le_one 2) hSoc
+  · exact negligenceSpec.socialCost_weakestLinkGame_const_le hCost hSoc
 
 /-- **Model-boundary witness (`|ι| = 1`)**: when `ι = Fin 1`, `fun _ => 0` is **not** a pure Nash
 equilibrium of `weakestLinkGame`, confirming that `[Nontrivial ι]` in
@@ -656,36 +679,101 @@ theorem hkThm3Counterexample4_checked :
   exact ⟨hTips1, hNotTips0⟩
 
 /-- **Positive check of `isCriticalCoalition_of_higher_contagion`**: when normalized reluctance is
-aligned (`investCost = ![95, 89, 59]`, `qExt = ![4/10, 3/10, 1/10]`), `IsCriticalCoalition {1}`
-transfers to top-externality `{0}`. -/
+aligned (`investCost = ![89, 88, 59]`, `qExt = ![4/10, 3/10, 1/10]`), `{1}` is a 1-step critical
+coalition (`90 ≥ 89` and `60 ≥ 59` both tip) and `isCriticalCoalition_of_higher_contagion`
+transfers criticality to top-externality `{0}`. -/
 theorem hkThm3Aligned_positive_checked :
     let G : InterdependentSecuritySpec (Fin 3) := {
       directProb := fun _ => 1
       loss := fun _ => 100
-      investCost := ![95, 89, 59]
+      investCost := ![89, 88, 59]
       contagion := fun j _ => (![(4 / 10 : ℝ), 3 / 10, 1 / 10] j)
     }
-    G.IsCriticalCoalition {1} → G.IsCriticalCoalition {0} := by
-  intro G hCrit1
-  refine G.isCriticalCoalition_of_higher_contagion
-    (qExt := ![(4 / 10 : ℝ), 3 / 10, 1 / 10])
-    (fun _ => zero_lt_one) (fun _ => by norm_num) (fun _ _ _ => rfl)
-    (fun j => by fin_cases j <;> norm_num) (by decide)
-    (fun j hj k hk => ?_) (fun j hj k hk => ?_) hCrit1
-  · have hj0 : j = 0 := by
-      have : j ∈ ({0} : Finset (Fin 3)) := (mem_sdiff.mp hj).1
-      exact mem_singleton.mp this
-    have hk1 : k = 1 := by
-      have : k ∈ ({1} : Finset (Fin 3)) := (mem_sdiff.mp hk).1
-      exact mem_singleton.mp this
-    subst hj0; subst hk1; norm_num
-  · have hj0 : j = 0 := by
-      have : j ∈ ({0} : Finset (Fin 3)) := (mem_sdiff.mp hj).1
-      exact mem_singleton.mp this
-    have hk1 : k = 1 := by
-      have : k ∈ ({1} : Finset (Fin 3)) := (mem_sdiff.mp hk).1
-      exact mem_singleton.mp this
-    subst hj0; subst hk1; norm_num [G]
+    G.IsCriticalCoalition {1} ∧ G.IsCriticalCoalition {0} := by
+  intro G
+  have hCrit1 : G.IsCriticalCoalition {1} := by
+    intro j hj
+    fin_cases j <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] at hj ⊢
+    · have hs : (univ.erase (0 : Fin 3)).filter
+          (fun u => !decide (u ∈ ({1} : Finset (Fin 3)))) = {2} := by decide
+      rw [InterdependentSecuritySpec.criticalCost, InterdependentSecuritySpec.noContagionProb, hs,
+        prod_singleton]
+      norm_num [G]
+    · exact False.elim (hj (mem_singleton_self 1))
+    · have hs : (univ.erase (2 : Fin 3)).filter
+          (fun u => !decide (u ∈ ({1} : Finset (Fin 3)))) = {0} := by decide
+      rw [InterdependentSecuritySpec.criticalCost, InterdependentSecuritySpec.noContagionProb, hs,
+        prod_singleton]
+      norm_num [G]
+  have hPair : ∀ j ∈ ({0} : Finset (Fin 3)) \ {1}, ∀ k ∈ ({1} : Finset (Fin 3)) \ {0},
+      j = 0 ∧ k = 1 := fun j hj k hk =>
+    ⟨mem_singleton.mp (mem_sdiff.mp hj).1, mem_singleton.mp (mem_sdiff.mp hk).1⟩
+  have hCrit0 : G.IsCriticalCoalition {0} :=
+    G.isCriticalCoalition_of_higher_contagion
+      (qExt := ![(4 / 10 : ℝ), 3 / 10, 1 / 10])
+      (fun _ => zero_lt_one) (fun _ => by norm_num) (fun _ _ _ => rfl)
+      (fun j => by fin_cases j <;> norm_num) (by decide)
+      (fun j hj k hk => by
+        obtain ⟨rfl, rfl⟩ := hPair j hj k hk
+        norm_num)
+      (fun j hj k hk => by
+        obtain ⟨rfl, rfl⟩ := hPair j hj k hk
+        norm_num [G]) hCrit1
+  exact ⟨hCrit1, hCrit0⟩
+
+/-- Tie-breaking boundary witness (`Fin 1` with `directProb = loss = investCost = 1` and
+`contagion = 0`): both `fun _ => false` and `fun _ => true` are pure Nash equilibria, yet
+`bestResponse` maps `fun _ => false` to `fun _ => true`, so iterating `bestResponse` from `⊥` does
+not return the least pure Nash equilibrium. Also verifies external `module` access to exposed
+`contagionProb`, `contagionProb_nonneg`, `toCostGame.cost`, and `bestResponse`. -/
+example :
+    (let G : InterdependentSecuritySpec (Fin 1) :=
+      { directProb := fun _ => 1
+        loss := fun _ => 1
+        investCost := fun _ => 1
+        contagion := fun _ _ => 0 }
+    G.toCostGame.IsPureNash (fun _ => false) ∧
+      G.toCostGame.IsPureNash (fun _ => true) ∧
+      G.bestResponse (fun _ => false) = (fun _ => true) ∧
+      G.bestResponse^[Fintype.card (Fin 1)] (fun _ => false) = (fun _ => true)) ∧
+    (let G2 : InterdependentSecuritySpec (Fin 2) :=
+      { directProb := ![0, 1 / 2]
+        loss := ![4, 4]
+        investCost := ![1, 1]
+        contagion := fun _ _ => 1 / 2 }
+    G2.contagionProb 0 (fun _ => false) = 1 / 2 ∧
+      0 ≤ G2.contagionProb 0 (fun _ => false) ∧
+      G2.toCostGame.cost 0 (fun _ => false) = 2 ∧
+      G2.bestResponse (fun _ => false) 0 = false) := by
+  refine ⟨?_, ?_⟩
+  · intro G
+    have hfalse : G.toCostGame.IsPureNash (fun _ => false) := by
+      rw [G.isPureNash_allFalse_iff]
+      intro i
+      simp [G, InterdependentSecuritySpec.criticalCost, InterdependentSecuritySpec.noContagionProb]
+    have htrue : G.toCostGame.IsPureNash (fun _ => true) := by
+      rw [G.isPureNash_allTrue_iff]
+      intro i
+      norm_num [G]
+    have hbr : G.bestResponse (fun _ => false) = (fun _ => true) := by
+      ext i
+      simp [G, InterdependentSecuritySpec.bestResponse, InterdependentSecuritySpec.criticalCost,
+        InterdependentSecuritySpec.noContagionProb]
+    refine ⟨hfalse, htrue, hbr, ?_⟩
+    simpa [Fintype.card_fin] using hbr
+  · intro G2
+    have hcont : G2.contagionProb 0 (fun _ => false) = 1 / 2 := by
+      simp [G2, InterdependentSecuritySpec.contagionProb,
+        InterdependentSecuritySpec.noContagionProb]
+    have hnn : 0 ≤ G2.contagionProb 0 (fun _ => false) :=
+      G2.contagionProb_nonneg (fun _ _ => by norm_num [G2]) (fun _ _ => by norm_num [G2]) _ _
+    have hcost : G2.toCostGame.cost 0 (fun _ => false) = 2 := by
+      simp [G2, InterdependentSecuritySpec.toCostGame, InterdependentSecuritySpec.contagionProb,
+        InterdependentSecuritySpec.noContagionProb]
+      norm_num
+    have hbr0 : G2.bestResponse (fun _ => false) 0 = false := by
+      simp [G2, InterdependentSecuritySpec.bestResponse, InterdependentSecuritySpec.criticalCost]
+    exact ⟨hcont, hnn, hcost, hbr0⟩
 
 end CslibFrontierTests.GameTheory.SecurityEconomics
 

@@ -19,7 +19,6 @@ import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.LinearCombination
 
@@ -58,7 +57,7 @@ model boundaries:
   requires no denominator guard.
 * `plonkPIOP_sound_le` quantifies over fixed degree-`≤ n - 1` witness polynomials `(a, b, c)` and
   adaptive round strategies `Z_strat β γ` and `t_strat β γ α` under uniform challenges
-  `PlonkChallenges F` (`β, γ, α, ζ`).
+  `GrandProdChallenges F` (`β, γ, α, ζ`).
 * Polynomial commitment compilation (see `CslibFrontier.Crypto.Protocols.Plonk.KZG`), Fiat–Shamir
   compilation, zero-knowledge blinding, and public-input separation are out of scope for this
   module.
@@ -69,8 +68,6 @@ model boundaries:
   `Cslib.Crypto.Protocols.Plonk.wireVal`, `Cslib.Crypto.Protocols.Plonk.PlonkGateSat`,
   `Cslib.Crypto.Protocols.Plonk.PlonkCopySat`, `Cslib.Crypto.Protocols.Plonk.PlonkSat`:
   3-wire PLONK circuit arithmetization and satisfiability predicates.
-* `Cslib.Crypto.Protocols.Plonk.PlonkChallenges`: structured verifier challenge tuple `(β, γ, α, ζ)`
-  with `Fintype` and `Nonempty` instances.
 * `Cslib.Crypto.Protocols.Plonk.lagrangeZero`, `Cslib.Crypto.Protocols.Plonk.tag`: first-node
   Lagrange basis polynomial `L₀` and coset wire tags.
 * `Cslib.Crypto.Protocols.Plonk.permPolyL`, `Cslib.Crypto.Protocols.Plonk.permPolyR`,
@@ -184,35 +181,6 @@ instance {F : Type*} [DecidableEq F] {n : ℕ}
 instance {F : Type*} [CommRing F] [DecidableEq F] {n : ℕ}
     (C : PlonkCircuit F n) (w : PlonkWitness F n) : Decidable (PlonkSat C w) :=
   inferInstanceAs (Decidable (PlonkGateSat C w ∧ PlonkCopySat C w))
-
-/-- Verifier challenge tuple `(β, γ, α, ζ)` for the PLONK univariate PIOP. -/
-structure PlonkChallenges (F : Type*) where
-  /-- Permutation tag challenge `β`. -/
-  β : F
-  /-- Permutation shift challenge `γ`. -/
-  γ : F
-  /-- Constraint-aggregation challenge `α`. -/
-  α : F
-  /-- Evaluation point challenge `ζ`. -/
-  ζ : F
-
-private def PlonkChallenges.equivProd (F : Type*) : PlonkChallenges F ≃ (F × F) × (F × F) where
-  toFun ch := ((ch.β, ch.γ), (ch.α, ch.ζ))
-  invFun
-    | ((β, γ), (α, ζ)) => ⟨β, γ, α, ζ⟩
-  left_inv := fun ⟨_, _, _, _⟩ => rfl
-  right_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
-
-instance {F : Type*} [Nonempty F] : Nonempty (PlonkChallenges F) :=
-  ⟨⟨Classical.arbitrary F, Classical.arbitrary F, Classical.arbitrary F, Classical.arbitrary F⟩⟩
-
-instance {F : Type*} [Fintype F] : Fintype (PlonkChallenges F) :=
-  Fintype.ofEquiv ((F × F) × (F × F))
-    { toFun
-        | ((β, γ), (α, ζ)) => ⟨β, γ, α, ζ⟩
-      invFun ch := ((ch.β, ch.γ), (ch.α, ch.ζ))
-      left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
-      right_inv := fun ⟨_, _, _, _⟩ => rfl }
 
 end Arithmetization
 
@@ -675,13 +643,13 @@ theorem plonkPIOP_complete {F : Type*} [Field F] {n : ℕ} [NeZero n]
 `plonkAggPoly.eval ζ = t.eval ζ * (ζ ^ n - 1)`. -/
 noncomputable def plonkPIOPVerify {F : Type*} [Field F] [DecidableEq F] {n : ℕ} [NeZero n]
     (C : PlonkCircuit F n) (k : Fin 3 → F) (ω : F)
-    (a b c Z t : F[X]) (ch : PlonkChallenges F) : Bool :=
+    (a b c Z t : F[X]) (ch : GrandProdChallenges F) : Bool :=
   decide ((plonkAggPoly C k ω a b c Z ch.β ch.γ ch.α).eval ch.ζ =
     t.eval ch.ζ * (ch.ζ ^ n - 1))
 
 theorem plonkPIOPVerify_eq_true_iff {F : Type*} [Field F] [DecidableEq F] {n : ℕ} [NeZero n]
     (C : PlonkCircuit F n) (k : Fin 3 → F) (ω : F)
-    (a b c Z t : F[X]) (ch : PlonkChallenges F) :
+    (a b c Z t : F[X]) (ch : GrandProdChallenges F) :
     plonkPIOPVerify C k ω a b c Z t ch = true ↔
       (plonkAggPoly C k ω a b c Z ch.β ch.γ ch.α).eval ch.ζ =
         t.eval ch.ζ * (ch.ζ ^ n - 1) := by
@@ -774,7 +742,7 @@ theorem toOuterMeasure_plonkQuot_eval_eq_le {F : Type*} [Field F] [Fintype F] [D
 /-- **PLONK Univariate PIOP Soundness**: for any fixed witness polynomials `a, b, c` of degree
 `≤ n - 1` whose evaluations on `H` fail `PlonkSat C w`, and any adaptive prover strategies
 `Z_strat β γ` (`natDegree ≤ n - 1`) and `t_strat β γ α` (`natDegree ≤ 3 * n`), `plonkPIOPVerify`
-accepts over uniform `ch : PlonkChallenges F` with probability at most `(7 * n + 2) / |F|`. -/
+accepts over uniform `ch : GrandProdChallenges F` with probability at most `(7 * n + 2) / |F|`. -/
 theorem plonkPIOP_sound_le {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n : ℕ} [NeZero n]
     (C : PlonkCircuit F n) (k : Fin 3 → F) {ω : F} (hω : IsPrimitiveRoot ω n)
     (hinj : Function.Injective (tag (n := n) k ω)) (a b c : F[X])
@@ -784,8 +752,8 @@ theorem plonkPIOP_sound_le {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n 
     (hunsat : ¬ PlonkSat C
       ⟨fun i => a.eval (subgroupNodes n ω i), fun i => b.eval (subgroupNodes n ω i),
         fun i => c.eval (subgroupNodes n ω i)⟩) :
-    (PMF.uniformOfFintype (PlonkChallenges F)).toOuterMeasure
-        {ch : PlonkChallenges F |
+    (PMF.uniformOfFintype (GrandProdChallenges F)).toOuterMeasure
+        {ch : GrandProdChallenges F |
           plonkPIOPVerify C k ω a b c (Z_strat ch.β ch.γ) (t_strat ch.β ch.γ ch.α) ch = true} ≤
       ((7 * n + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
   let w : PlonkWitness F n :=
@@ -806,7 +774,7 @@ theorem plonkPIOP_sound_le {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n 
     · exact (MeasureTheory.measure_mono
         (show {bg : F × F | BadBG bg} ⊆ _ from fun _ h => h.2)).trans
         (toOuterMeasure_permPoly_collision_le C k ω hinj w hcopy)
-  refine (PMF.toOuterMeasure_uniformOfFintype_cond_le (PlonkChallenges.equivProd F)
+  refine (PMF.toOuterMeasure_uniformOfFintype_cond_le (GrandProdChallenges.equivProd F)
     (fun bg => ¬ BadBG bg) _ (p_top := ((3 * n : ℕ) : ℝ≥0∞) / Fintype.card F)
     (p_bot := ((4 * n + 2 : ℕ) : ℝ≥0∞) / Fintype.card F)
     (by simpa only [not_not] using hBadBG) ?_).trans ?_

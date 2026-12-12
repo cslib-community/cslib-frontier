@@ -337,7 +337,7 @@ theorem btreeDeleteGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
   obtain ⟨hr_val, hr_rep, hr_sl, hq', hend⟩ := whpBTreeSlice_gen_setup henv hsIdx hins hv hrep hq
   obtain ⟨hfr, hmc, _, hrep', hnef, hout⟩ :=
     btreeDeleteLayoutProg_spec hr_val hr_rep hr_sl hq' (s := s)
-  have hhef := whp_nodeOut_hdrFrame henv hsIdx hout
+  have hhef := whp_nodeOut_hdrFrame (tR := true) henv.2.1 hth hout
   unfold btreeDeleteGenProg
   dsimp only
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind]

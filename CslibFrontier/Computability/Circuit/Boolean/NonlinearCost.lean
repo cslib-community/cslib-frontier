@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.SpectralNorm
 
 /-!
@@ -47,16 +48,6 @@ universe u
 namespace Boolean
 
 variable {σ : Signature.{u}}
-
-/-- Charge one for a nonaffine Boolean operation, and zero for an affine operation.
-For fan-in at most two this is the number of AND-type gates, with XOR and negation free. -/
-@[expose] def nonlinearCost (I : Interpretation σ Bool) (op : σ.Op) : ℕ :=
-  if IsAffine (I op) then 0 else 1
-
-/-- Exactly the affine operations have zero nonlinear cost. -/
-@[simp] theorem nonlinearCost_eq_zero_iff (I : Interpretation σ Bool) (op : σ.Op) :
-    nonlinearCost I op = 0 ↔ IsAffine (I op) := by
-  simp [nonlinearCost]
 
 /-- The Fourier norm of a gate with fan-in at most two is bounded by its nonlinear cost. -/
 theorem sum_abs_fourierCoeff_le_two_pow_nonlinearCost (I : Interpretation σ Bool)
