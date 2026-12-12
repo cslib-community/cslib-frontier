@@ -4687,6 +4687,7 @@ public import CslibFrontier.Computability.Machines.Turing.TM2.Degree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.ActStep
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
+public import CslibFrontier.Computability.Languages.Picture.Closure
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.ClosureKernel
 public import CslibFrontier.Computability.Complexity.CookLevin.Correctness
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Allocation
@@ -8937,6 +8938,7 @@ public import CslibFrontier.Computability.BranchingProgram.Segments
 public import CslibFrontier.Computability.QueryComplexity.FractionalBlockSensitivity
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.TreiberStack.Basic
 public import CslibFrontier.Foundations.Quantum.Algebra.Involution
+public import CslibFrontier.Computability.Languages.Picture.WangSystem
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Crossover
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabelsCorrect
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.Sp4ZMod2
@@ -10549,6 +10551,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Hardness
+public import CslibFrontier.Computability.Languages.Picture.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierTotal
 public import CslibFrontier.Probability.KWiseIndependent.SecondMoment
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Units
