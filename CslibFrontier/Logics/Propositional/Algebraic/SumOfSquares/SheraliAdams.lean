@@ -445,7 +445,8 @@ structure LocalDistribution [DecidableEq σ] (I : Set (MvPolynomial σ R)) (d : 
 namespace LocalDistribution
 
 /-- The multilinear moment of `juntaPoly pos neg` under a locally consistent `0/1` distribution `μ`
-equals `μ.prob (pos ∪ neg)` on the indicator assignment of `pos` whenever `#pos + #neg ≤ d`. -/
+equals `μ.prob (pos ∪ neg)` on the indicator assignment of `pos` whenever `pos` and `neg` are
+disjoint and `#pos + #neg ≤ d`. -/
 theorem multilinearMomentMap_juntaPoly [DecidableEq σ] {I : Set (MvPolynomial σ R)} {d : ℕ}
     (μ : LocalDistribution (σ := σ) (R := R) I d)
     {pos neg : Finset σ} (hdisj : Disjoint pos neg) (hcard : #pos + #neg ≤ d) :
@@ -456,123 +457,64 @@ theorem multilinearMomentMap_juntaPoly [DecidableEq σ] {I : Set (MvPolynomial �
       (juntaPoly pos neg) =
       μ.prob (pos ∪ neg) ((card_union_le pos neg).trans hcard)
         (fun u => decide (u.val ∈ pos)) := by
-  have hprod_X (S : Finset σ) :
-      (∏ v ∈ S, (X v : MvPolynomial σ R)) = monomial (∑ v ∈ S, Finsupp.single v 1) 1 := by
-    induction S using Finset.induction_on with
-    | empty => simp [monomial_zero']
-    | @insert v S hv ih =>
-      rw [prod_insert hv, sum_insert hv, ih, X, monomial_mul_monomial, one_mul]
-  have hsupp_X (S : Finset σ) : (∑ v ∈ S, Finsupp.single v 1).support = S := by
-    induction S using Finset.induction_on with
-    | empty => simp
-    | @insert v S hv ih =>
-      rw [sum_insert hv]
-      have hs1 : (Finsupp.single v 1).support = {v} := by simp
-      have hdisj_s : Disjoint (Finsupp.single v 1).support
-          (∑ u ∈ S, Finsupp.single u 1).support := by
-        rw [hs1, ih]
-        exact disjoint_singleton_left.2 hv
-      rw [Finsupp.support_add_eq hdisj_s, hs1, ih, singleton_union]
   induction neg using Finset.induction_on generalizing pos with
   | empty =>
-    rw [juntaPoly_def, prod_empty, mul_one, hprod_X,
-      PseudoExpectation.multilinearMomentMap_monomial, hsupp_X, one_mul]
+    have hprod : (∏ v ∈ pos, (X v : MvPolynomial σ R)) =
+        monomial (Finsupp.indicator pos fun _ _ => (1 : ℕ)) 1 := by
+      simpa using MvPolynomial.prod_X_pow (R := R) (fun _ : σ => 1) pos
+    have hsupp : (Finsupp.indicator pos fun _ _ => (1 : ℕ)).support = pos :=
+      Finset.ext fun _ => by simp [Finsupp.indicator_apply]
     have hpos : #pos ≤ d := by simpa using hcard
-    simp only [hpos, ↓reduceDIte]
-    have hfilt : (Finset.univ.filter fun y : ↥pos → Bool => ∀ s : ↥pos, y s = true) =
-        {fun _ => true} := by
-      ext y
-      simp only [mem_filter, mem_univ, true_and, mem_singleton, funext_iff]
-    rw [hfilt, sum_singleton]
+    rw [juntaPoly_def, prod_empty, mul_one, hprod, PseudoExpectation.multilinearMomentMap_monomial,
+      hsupp, one_mul, dite_eq_left hpos,
+      show (Finset.univ.filter fun y : ↥pos → Bool => ∀ s : ↥pos, y s = true) =
+        {fun _ => true} from Finset.ext fun _ => by simp [funext_iff], sum_singleton]
     have hcast : ∀ U (hU : #U ≤ d), U = pos →
-        μ.prob pos hpos (fun _ => true) = μ.prob U hU (fun u => decide (u.val ∈ pos)) := by
-      rintro U hU rfl
-      congr 1
-      ext u
-      simp [u.property]
+        μ.prob pos hpos (fun _ => true) = μ.prob U hU (fun u => decide (u.val ∈ pos)) :=
+      fun | _, hU, rfl => congrArg (μ.prob _ hU) (funext fun u => by simp [u.property])
     exact hcast (pos ∪ ∅) ((card_union_le pos ∅).trans hcard) (union_empty pos)
   | @insert w neg hw ih =>
     have hw_pos : w ∉ pos := Finset.disjoint_right.1 hdisj (mem_insert_self w neg)
     have hdisj' : Disjoint pos neg := Finset.disjoint_of_subset_right (subset_insert w neg) hdisj
     have hdisj_w : Disjoint (insert w pos) neg := Finset.disjoint_insert_left.2 ⟨hw, hdisj'⟩
-    have hcard_neg : #pos + #neg ≤ d := by
-      rw [card_insert_of_notMem hw] at hcard
-      omega
-    have hcard_w : #(insert w pos) + #neg ≤ d := by
-      rw [card_insert_of_notMem hw_pos]
-      rw [card_insert_of_notMem hw] at hcard
-      omega
+    rw [card_insert_of_notMem hw] at hcard
+    have hcard_w : #(insert w pos) + #neg ≤ d := by linarith [card_insert_of_notMem hw_pos]
     have hpoly : juntaPoly (R := R) pos (insert w neg) =
         juntaPoly pos neg - juntaPoly (insert w pos) neg := by
       simp only [juntaPoly_def, prod_insert hw, prod_insert hw_pos]
       ring
-    rw [hpoly, map_sub, ih hdisj' hcard_neg, ih hdisj_w hcard_w]
+    rw [hpoly, map_sub, ih hdisj' (by omega), ih hdisj_w hcard_w]
     let U := pos ∪ neg
     let V := pos ∪ insert w neg
-    have hU : #U ≤ d := (card_union_le pos neg).trans hcard_neg
-    have hV : #V ≤ d := (card_union_le pos (insert w neg)).trans hcard
-    have hUV : U ⊆ V := Finset.union_subset_union_right (subset_insert w neg)
-    have hwV : w ∈ V := mem_union_right pos (mem_insert_self w neg)
-    have hW_eq : insert w pos ∪ neg = V := by
-      ext x
-      simp [V, insert_union, union_insert]
-    have hcastW : ∀ W (hW : #W ≤ d), W = V →
-        μ.prob W hW (fun u => decide (u.val ∈ insert w pos)) =
-          μ.prob V hV (fun u => decide (u.val ∈ insert w pos)) := by
-      rintro W hW rfl
-      rfl
-    rw [hcastW (insert w pos ∪ neg) ((card_union_le (insert w pos) neg).trans hcard_w) hW_eq]
     let yT : ↥V → Bool := fun u => decide (u.val ∈ insert w pos)
     let yF : ↥V → Bool := fun u => decide (u.val ∈ pos)
+    have hU : #U ≤ d := (card_union_le pos neg).trans (by omega)
+    have hV : #V ≤ d := (card_union_le pos (insert w neg)).trans (by omega)
+    have hUV : U ⊆ V := Finset.union_subset_union_right (subset_insert w neg)
+    have hwV : w ∈ V := mem_union_right pos (mem_insert_self w neg)
+    have hcastW : ∀ W (hW : #W ≤ d), W = V →
+        μ.prob W hW (fun u => decide (u.val ∈ insert w pos)) = μ.prob V hV yT :=
+      fun | _, _, rfl => rfl
+    rw [hcastW _ ((card_union_le _ _).trans hcard_w) (by simp [V, insert_union, union_insert])]
     have hcons := μ.consistent hU hV hUV (fun u => decide (u.val ∈ pos))
-    have hw_not_U : w ∉ U := by simp [U, hw_pos, hw]
     have hfilt : (Finset.univ.filter fun y : ↥V → Bool =>
           ∀ u : ↥U, y ⟨u.val, hUV u.property⟩ = decide (u.val ∈ pos)) = {yT, yF} := by
       ext y
       simp only [mem_filter, mem_univ, true_and, mem_insert, mem_singleton]
-      constructor
-      · intro hy
-        by_cases hyw : y ⟨w, hwV⟩ = true
-        · left
-          ext v
-          by_cases hv : v.val = w
-          · have hvw : v = ⟨w, hwV⟩ := Subtype.ext hv
-            rw [hvw, hyw]
-            simp [yT]
-          · have hvU : v.val ∈ U := by
-              have hmem := v.property
-              simp only [V, mem_union, mem_insert] at hmem
-              rcases hmem with hmem | hmem | hmem
-              · exact mem_union_left neg hmem
-              · exact absurd hmem hv
-              · exact mem_union_right pos hmem
-            have hy_eq := hy ⟨v.val, hvU⟩
-            simpa [yT, hv] using hy_eq
-        · right
-          have hywf : y ⟨w, hwV⟩ = false := Bool.eq_false_iff.2 hyw
-          ext v
-          by_cases hv : v.val = w
-          · have hvw : v = ⟨w, hwV⟩ := Subtype.ext hv
-            rw [hvw, hywf]
-            simp [yF, hw_pos]
-          · have hvU : v.val ∈ U := by
-              have hmem := v.property
-              simp only [V, mem_union, mem_insert] at hmem
-              rcases hmem with hmem | hmem | hmem
-              · exact mem_union_left neg hmem
-              · exact absurd hmem hv
-              · exact mem_union_right pos hmem
-            exact hy ⟨v.val, hvU⟩
-      · rintro (rfl | rfl) u
-        · have hu_ne : u.val ≠ w := fun h => hw_not_U (h ▸ u.property)
-          simp [yT, hu_ne]
+      refine ⟨fun hy => ?_, ?_⟩
+      · have hy_eq : y = fun u : ↥V => if u.val = w then y ⟨w, hwV⟩ else decide (u.val ∈ pos) :=
+          funext fun ⟨v, hv⟩ => dite (v = w)
+            (fun h => (congrArg y (Subtype.ext h)).trans (ite_eq_left h).symm)
+            (fun h => (hy ⟨v, by simpa [V, U, h] using hv⟩).trans (ite_eq_right h).symm)
+        rcases Bool.dichotomy (y ⟨w, hwV⟩) with hyw | hyw
+        · exact Or.inr (hy_eq.trans (funext fun ⟨v, _⟩ => by
+            simpa [yF, hyw] using fun h (hvw : v = w) => hw_pos (hvw ▸ h)))
+        · exact Or.inl (hy_eq.trans (funext fun ⟨v, _⟩ => by simp [yT, hyw]))
+      · rintro (rfl | rfl) ⟨v, hv⟩
+        · simp [yT, show v ≠ w from fun h => absurd (h ▸ hv) (by simp [U, hw_pos, hw])]
         · rfl
-    have hne : yT ≠ yF := fun h => by
-      have hw_eq := congrFun h ⟨w, hwV⟩
-      simp [yT, yF, hw_pos] at hw_eq
-    rw [hfilt, sum_pair hne] at hcons
-    change μ.prob U hU (fun u => decide (u.val ∈ pos)) - μ.prob V hV yT = μ.prob V hV yF
-    rw [← hcons, add_sub_cancel_left]
+    rw [hfilt, sum_pair (fun h => by simpa [yT, yF, hw_pos] using congrFun h ⟨w, hwV⟩)] at hcons
+    exact (eq_sub_of_add_eq' hcons).symm
 
 /-- Every locally consistent `0/1` probability distribution induces a Sherali–Adams
 `PseudoExpectation` of degree `d`. -/
