@@ -88,8 +88,9 @@ private theorem det_init_exec (φ : exactAdditive.Simulates B)
       (∀ addr < base, y'.mem addr = x₀.mem addr) := by
   have hzero : ∀ a, base ≤ a → x₀.mem a = 0 := fun a ha => hx₀.zero_above (hfr₀ ▸ ha)
   obtain ⟨y, hy_exec, hy_rep, hy_pot, hy_caller⟩ :=
-    hinit_above (initVirtRData_bounded P (fun j => hpar j ▸ hx₀.regs_fits _) hx₀.mem_fits
-      (hfr₀ ▸ hx₀.frontier_fits) hzero) rfl (initVirtRData_params P base params x₀.mem) (by fits)
+    hinit_above (initVirtRData_bounded P (fun j => hpar j ▸ hx₀.regs_fits _)
+      (fun a _ => hx₀.mem_fits a) (hfr₀ ▸ hx₀.frontier_fits) hzero) rfl
+      (initVirtRData_params P base params x₀.mem) (by fits)
   obtain ⟨hex, hylo, hyhi⟩ := reduceResizableSubroutineCode_initCode_demonic φ hArity inRegs outRegs
     hfr₀ hzero hpar hfit hy_exec
   refine ⟨liftInitRData base x₀.regs y, hex,
@@ -208,8 +209,8 @@ shifting `spaceBound` and `peakSpaceBound` by `+ (r_ds + 1)`. -/
   rep_supported {s z z'} hreg hfr hmem hb' := fun ⟨hres, hrep⟩ => by
     have hlo := (C.frontier_le hrep).1
     have hge := hres.base_add_slots_le hlo
-    refine ⟨hres.of_agree (by omega) (hreg resBase (by simp [reduceResizableSubroutineCode_input]))
-        hfr hmem hb',
+    refine ⟨hres.of_agree (hreg resBase (by simp [reduceResizableSubroutineCode_input]))
+        hfr (hmem base le_rfl) hb',
       C.rep_supported (fun i _ => decodeRPhys_regs_eq hge hmem i)
         (congrArg (· - (r_ds + 1)) hfr) (fun _ ha1 ha2 => decodeRPhys_mem_eq hmem ha1 ha2)
         (decodeRPhys_bounded hb' (by simpa only [decodeRPhys, hfr] using hlo)) hrep⟩
@@ -287,7 +288,7 @@ private theorem rand_init_exec (φ : exactAdditive.Simulates B)
         (∀ addr < base, p.2.mem addr = x₀.mem addr) := by
   have hzero : ∀ a, base ≤ a → x₀.mem a = 0 := fun a ha => hx₀.zero_above (hfr₀ ▸ ha)
   obtain ⟨ν₀, hnu_ex, hseed, hsupp⟩ := hinit_above
-    (initVirtRData_bounded P (fun j => hpar j ▸ hx₀.regs_fits _) hx₀.mem_fits
+    (initVirtRData_bounded P (fun j => hpar j ▸ hx₀.regs_fits _) (fun a _ => hx₀.mem_fits a)
       (hfr₀ ▸ hx₀.frontier_fits) hzero) rfl (initVirtRData_params P base params x₀.mem) (by fits)
   obtain ⟨hex, hfr_supp⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
     hfr₀ hzero hpar hfit hnu_ex
@@ -528,8 +529,8 @@ preserving `Seed`, `seedLaw`, `seedSlack`, and `singleState` verbatim and shifti
   rep_supported {θ s z z'} hreg hfr hmem hb' := fun ⟨hres, hrep⟩ => by
     have hlo := (C.frontier_le hrep).1
     have hge := hres.base_add_slots_le hlo
-    refine ⟨hres.of_agree (by omega) (hreg resBase (by simp [reduceResizableSubroutineCode_input]))
-        hfr hmem hb',
+    refine ⟨hres.of_agree (hreg resBase (by simp [reduceResizableSubroutineCode_input]))
+        hfr (hmem base le_rfl) hb',
       C.rep_supported (x := decodeRPhys base r_ds z) (x' := decodeRPhys base r_ds z')
         (fun i _ => decodeRPhys_regs_eq hge hmem i) (congrArg (· - (r_ds + 1)) hfr)
         (fun _ ha1 ha2 => decodeRPhys_mem_eq hmem ha1 ha2)

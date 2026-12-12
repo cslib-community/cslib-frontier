@@ -47,8 +47,8 @@ constructors/invariants (no `RCode` compilation or execution proofs). Virtual re
 `mem[base] = 0`, caller memory `[0, base)` is untouched, and active suffix words `a ≥ base` and
 `frontier` are shifted up by `r_ds + 1`. Modeling `ResRep` as a `Prop`-valued structure gives
 named projections (`bounded`, `base_eq`, `door_eq`, `frontier_ge`), while `decodeRPhys_bounded`,
-`decodeRPhys_regs_eq`, `decodeRPhys_mem_eq`, and `ResRep.of_agree` support invariant preservation
-across the deterministic and randomized state-transition reductions.
+`decodeRPhys_regs_eq`, `decodeRPhys_mem_eq`, `ResRep.of_agree`, and `ResRep.prepare` support
+invariant preservation across the deterministic, randomized, and oblivious-sequence reductions.
 -/
 
 public section
@@ -217,13 +217,25 @@ theorem frontier_le {bound : ℕ} (hr : ResRep base r_ds pBase w z)
   exact ⟨by omega, by omega, hr.base_eq⟩
 
 /-- `ResRep` is preserved across any bounded state `z'` agreeing with `z` on `pBase`, `frontier`,
-and live memory `[base, z.frontier)`. -/
+and (whenever `base < z.frontier`) the doorstep cell `mem[base]`. -/
 theorem of_agree (hr : ResRep base r_ds pBase w z)
-    (hlt : base < z.frontier)
     (hreg : z'.regs pBase = z.regs pBase) (hfr : z'.frontier = z.frontier)
-    (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a) (hb' : z'.Bounded w) :
+    (hdoor : base < z.frontier → z'.mem base = z.mem base) (hb' : z'.Bounded w) :
     ResRep base r_ds pBase w z' :=
-  ⟨hb', hreg.trans hr.base_eq, (hmem base le_rfl hlt).trans hr.door_eq, hfr ▸ hr.frontier_ge⟩
+  ⟨hb', hreg.trans hr.base_eq,
+    if hlt : base < z.frontier then (hdoor hlt).trans hr.door_eq
+    else hb'.zero_above (by omega),
+    hfr ▸ hr.frontier_ge⟩
+
+/-- Preparing operation inputs on any `SubroutineCode` for which `pBase` is persistent
+(`P.input pBase = false`) preserves `ResRep`. -/
+theorem prepare {B : Basis} {k_init : ℕ} {Op : Type v}
+    (hr : ResRep base r_ds pBase w z) (P : SubroutineCode B r_phys k_init)
+    (hp : P.input pBase = false) (encode : Op → Fin r_phys → ℕ) (o : Op)
+    (hfits : ∀ i, P.input i = true → Fits w (encode o i)) :
+    ResRep base r_ds pBase w (P.prepare encode o z) :=
+  ⟨P.prepare_bounded hr.bounded hfits,
+    (P.prepare_regs_of_not_input hp o z).trans hr.base_eq, hr.door_eq, hr.frontier_ge⟩
 
 end
 
@@ -242,27 +254,23 @@ is `base`. -/
   mem := mem
   frontier := base
 
-/-- Finding `P.initParams j` in `List.finRange k_init` uniquely returns `some j`. -/
-theorem find?_initParams {B : Basis} {r_ds k_init : ℕ}
-    (P : SubroutineCode B r_ds k_init) (j : Fin k_init) :
-    (List.finRange k_init).find? (fun i => decide (P.initParams i = P.initParams j)) = some j :=
-  List.find?_eq_some_of_nodup_map ((List.nodup_finRange k_init).map P.initParams.injective)
-    (List.mem_finRange j)
-
 /-- `initVirtRData` places each initialization parameter `params j` in `P.initParams j`. -/
 theorem initVirtRData_params {B : Basis} {r_ds k_init : ℕ}
     (P : SubroutineCode B r_ds k_init) (base : ℕ) (params : Fin k_init → ℕ) (mem : ℕ → ℕ)
     (j : Fin k_init) : (initVirtRData P base params mem).regs (P.initParams j) = params j := by
-  simp only [initVirtRData, find?_initParams]
+  simp only [initVirtRData,
+    List.find?_eq_some_of_nodup_map ((List.nodup_finRange k_init).map P.initParams.injective)
+      (List.mem_finRange j)]
 
 /-- `initVirtRData` is `w`-bounded whenever every parameter fits in `w` bits, `base` fits in `w`
-bits, and `mem` fits in `w` bits and vanishes from `base` upward. -/
+bits, and `mem` fits in `w` bits below `base` and vanishes from `base` upward. -/
 theorem initVirtRData_bounded {B : Basis} {r_ds k_init w base : ℕ}
     (P : SubroutineCode B r_ds k_init) {params : Fin k_init → ℕ} {mem : ℕ → ℕ}
-    (hpar : ∀ j, Fits w (params j)) (hmem : ∀ a, Fits w (mem a)) (hfb : Fits w base)
+    (hpar : ∀ j, Fits w (params j)) (hmem : ∀ a < base, Fits w (mem a)) (hfb : Fits w base)
     (hzero : ∀ a, base ≤ a → mem a = 0) :
     (initVirtRData P base params mem).Bounded w := by
-  refine ⟨⟨fun v => ?_, hmem⟩, hfb, hzero⟩
+  refine ⟨⟨fun v => ?_, fun a => if hlt : a < base then hmem a hlt else
+    ((hzero a (by omega)).symm ▸ fits_zero w : Fits w (mem a))⟩, hfb, hzero⟩
   dsimp only [initVirtRData, RData.toData_regs]
   cases (List.finRange k_init).find? (fun j => decide (P.initParams j = v)) with
   | none => exact fits_zero w
@@ -373,12 +381,8 @@ theorem entryVirtRData_mem_lt {r_ds r_phys : ℕ} (base : ℕ)
 theorem entryVirtRData_bounded {r_ds r_phys w : ℕ} (base : ℕ)
     (inPairs : List (Fin r_phys × Fin r_ds)) {z : RData r_phys}
     (hz : ∀ q, Fits w (z.regs q)) (hx : (decodeRPhys base r_ds z).Bounded w) :
-    (entryVirtRData base inPairs z).Bounded w := by
-  refine ⟨⟨fun i => ?_, fun a => hx.mem_fits a⟩, hx.frontier_fits, fun a ha => hx.zero_above ha⟩
-  dsimp only [entryVirtRData, updateVirtRegs, RData.toData_regs]
-  cases inPairs.find? (fun p => decide (p.2 = i)) with
-  | none => exact hx.regs_fits i
-  | some p => exact hz p.1
+    (entryVirtRData base inPairs z).Bounded w :=
+  ⟨updateVirtRegs_bounded inPairs hz hx.1, hx.frontier_fits, fun _ ha => hx.zero_above ha⟩
 
 /-! ## Indexing lemmas for `resIndexedIn` and `resIndexedOut` -/
 

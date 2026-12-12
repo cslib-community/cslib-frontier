@@ -221,7 +221,9 @@ private theorem lift_rexecSteps {Latent : Type z} (φ : exactAdditive.Simulates 
         hstep (decSeq t') (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t', ht', rfl⟩)
       have harg_fits (i : Fin rp) (_ : P'.input i = true) :=
         encodePhys_fit hfit_enc (resIndexedIn_only P inRegs hin_only) i
-      have hprep_rep := hr1.prepare φ P inRegs outRegs (encodePhys ip encode) o harg_fits
+      have hprep_rep := hr1.prepare P'
+        (reduceResizableSubroutineCode_baseReg φ P inRegs outRegs ▸ P'.input_baseReg_false)
+        (encodePhys ip encode) o harg_fits
       rw [← entryVirtRData_prepare φ P inRegs outRegs hin_cov hin_only encode base o t'.data] at hex
       obtain ⟨hw, hfr_supp⟩ := reduceResizableSubroutineCode_code_dist φ hArity inRegs outRegs
         hprep_rep.base_eq hge hfit' (fun _ h₁ _ h₂ heq =>
@@ -283,7 +285,7 @@ private theorem obliv_init_exec (φ : exactAdditive.Simulates B)
       ∀ t' ∈ ν₀'.support, ∀ addr < base, t'.data.mem addr = x₀.mem addr := by
   have hzero : ∀ a, base ≤ a → x₀.mem a = 0 := fun a ha => hx₀.zero_above (hfr₀ ▸ ha)
   obtain ⟨ν₀, hnu_ex, hinv, hcal⟩ := hinit_above
-    (initVirtRData_bounded P (fun j => hpar j ▸ hx₀.regs_fits _) hx₀.mem_fits
+    (initVirtRData_bounded P (fun j => hpar j ▸ hx₀.regs_fits _) (fun a _ => hx₀.mem_fits a)
       (hfr₀ ▸ hx₀.frontier_fits) hzero) rfl (initVirtRData_params P base params x₀.mem) (by fits)
   obtain ⟨hex, hfr_supp⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
     hfr₀ hzero hpar hfit hnu_ex

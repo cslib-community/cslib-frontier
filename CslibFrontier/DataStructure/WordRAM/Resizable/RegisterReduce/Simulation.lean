@@ -184,21 +184,6 @@ theorem reduceResizableSubroutineCode_not_readsWidth (φ : exactAdditive.Simulat
       exact compileRCode_not_readsWidth φ 1 (r_ds + 1) (fun hr => h (Or.inr hr)) h2
     · exact hup _ h3
 
-/-- Preparing operation inputs on `reduceResizableSubroutineCode` preserves `ResRep`. -/
-theorem ResRep.prepare {w base : ℕ} {Op : Type v}
-    (φ : exactAdditive.Simulates B) (P : SubroutineCode B r_ds k_init)
-    (inRegs outRegs : List (Fin r_ds))
-    (encode : Op → Fin (resPhysRegs k_init inRegs.length outRegs.length) → ℕ) (o : Op)
-    {z : RData (resPhysRegs k_init inRegs.length outRegs.length)}
-    (hr : ResRep base r_ds resBase w z)
-    (hfits : ∀ i, (reduceResizableSubroutineCode φ P inRegs outRegs).input i = true →
-      Fits w (encode o i)) :
-    ResRep base r_ds resBase w
-      ((reduceResizableSubroutineCode φ P inRegs outRegs).prepare encode o z) := by
-  let P' := reduceResizableSubroutineCode φ P inRegs outRegs
-  refine ⟨P'.prepare_bounded hr.bounded hfits, ?_, hr.door_eq, hr.frontier_ge⟩
-  exact (P'.prepare_regs_baseReg encode o z).trans hr.base_eq
-
 private def resInReg {k_out : ℕ} {inRegs : List (Fin r_ds)} (i : Fin inRegs.length) :
     Fin (resPhysRegs k_init inRegs.length k_out) :=
   ⟨i.val, by
@@ -412,7 +397,7 @@ private theorem initPrologue_exec {B : Basis} {r_ds k_init k_in k_out w L_peak b
       decodePhys_embMem base 0 (clearCoreRegs p0 p1 x₄.regs) _
     rw [hdec5]
     ext v
-    · simp only [updateVirtRegs, initVirtRData, RData.toData]
+    · simp only [updateVirtRegs, RData.toData_regs]
       by_cases hex : ∃ j : Fin k_init, P.initParams j = v
       · obtain ⟨j, rfl⟩ := hex
         have hnone : zp.find? (fun p => decide (p.2 = P.initParams j)) = none :=
@@ -421,14 +406,14 @@ private theorem initPrologue_exec {B : Basis} {r_ds k_init k_in k_out w L_peak b
             exact of_decide_eq_true (List.mem_filter.mp hu).2 j (of_decide_eq_true h).symm
         have hfind2 := List.find?_eq_some_of_nodup_map hip_nd
           (x := (resInitParam j, P.initParams j)) (List.mem_map.mpr ⟨j, List.mem_finRange j, rfl⟩)
-        rw [hnone, find?_initParams, hfind2]
+        rw [hnone, initVirtRData_params, hfind2]
         simp [hr4_eq, pb, resInitParam_ne_resBase, hpar]
       · have hfind := List.find?_eq_some_of_nodup_map hzp_nd (List.mem_map.mpr ⟨v,
           List.mem_filter.mpr ⟨List.mem_finRange v, decide_eq_true fun j h => hex ⟨j, h⟩⟩, rfl⟩)
         have hnone : (List.finRange k_init).find? (fun i => decide (P.initParams i = v)) = none :=
           List.find?_eq_none.mpr fun j _ h => hex ⟨j, of_decide_eq_true h⟩
-        rw [hfind, hnone]
-        simp [x₅, clearCoreRegs, p1]
+        rw [hfind]
+        simp [initVirtRData, hnone, x₅, clearCoreRegs, p1]
     · simp only [updateVirtRegs, decodePhys, RData.toData_mem, x₄, RData.set_mem, initVirtRData]
       by_cases hlt : v < base
       · rw [shiftAddr_lt hlt, hm₃_lt v (by omega)]
