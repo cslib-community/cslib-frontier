@@ -690,81 +690,6 @@ theorem generalLanguageFamily_subset_finite {T_F T : Type*}
   rintro L ⟨G, ⟨μ⟩, rfl⟩
   exact (Language.subst_finite (fun a => (μ.termSub a).finite_toSet) hF).subset μ.language_le_subst
 
-private theorem derives_of_closed_subrules {T : Type*} {N : Type} {init : N}
-    {R₁ R₂ : Finset (ContextFreeRule T N)} (hsub : R₁ ⊆ R₂) (P : N → Prop)
-    (hclosed : ∀ r ∈ R₂, P r.input → r ∈ R₁ ∧ ∀ B, Symbol.nonterminal B ∈ r.output → P B)
-    {u v : List (Symbol T N)} (hu : ∀ B, Symbol.nonterminal B ∈ u → P B) :
-    (⟨N, init, R₂⟩ : ContextFreeGrammar T).Derives u v ↔
-      (⟨N, init, R₁⟩ : ContextFreeGrammar T).Derives u v := by
-  constructor
-  · intro hder
-    have hboth : (⟨N, init, R₁⟩ : ContextFreeGrammar T).Derives u v ∧
-        (∀ B, Symbol.nonterminal B ∈ v → P B) := by
-      induction hder with
-      | refl => exact ⟨.refl _, hu⟩
-      | tail _ hstep ih =>
-        obtain ⟨hd, hP⟩ := ih
-        obtain ⟨r, hr, hrw⟩ := hstep
-        obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-        have hPin : P r.input := hP r.input (by rw [hpq]; simp)
-        obtain ⟨hr₁, hPout⟩ := hclosed r hr hPin
-        refine ⟨hd.trans_produces ⟨r, hr₁, hrw⟩, fun B hB => ?_⟩
-        simp only [List.mem_append] at hB
-        rcases hB with (hBp | hBr) | hBq
-        · exact hP B (by rw [hpq]; simp [hBp])
-        · exact hPout B hBr
-        · exact hP B (by rw [hpq]; simp [hBq])
-    exact hboth.1
-  · intro hder
-    induction hder with
-    | refl => exact .refl _
-    | tail _ hstep ih =>
-      obtain ⟨r, hr, hrw⟩ := hstep
-      exact ih.trans_produces ⟨r, hsub hr, hrw⟩
-
-private theorem derives_terminal_of_embed {T : Type*} {G₁ G₂ : ContextFreeGrammar T}
-    (h : G₁.NT → G₂.NT) (hh : Function.Injective h)
-    (hsub : ∀ r ∈ G₁.rules, r.map id h ∈ G₂.rules)
-    (hclosed : ∀ r' ∈ G₂.rules, r'.input ∈ Set.range h → ∃ r ∈ G₁.rules, r.map id h = r')
-    {u : List (Symbol T G₁.NT)} {w : List T} :
-    G₂.Derives (u.map (Symbol.map id h)) (w.map .terminal) ↔
-      G₁.Derives u (w.map .terminal) := by
-  classical
-  let G_im : ContextFreeGrammar T := ⟨G₂.NT, G₂.initial, G₁.rules.image (ContextFreeRule.map id h)⟩
-  have hsub' : G_im.rules ⊆ G₂.rules := fun _ hr' => by
-    obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hr'
-    exact hsub r hr
-  have hcl' : ∀ r' ∈ G₂.rules, r'.input ∈ Set.range h →
-      r' ∈ G_im.rules ∧ ∀ B, Symbol.nonterminal B ∈ r'.output → B ∈ Set.range h := by
-    intro r' hr' hin
-    obtain ⟨r, hr, rfl⟩ := hclosed r' hr' hin
-    refine ⟨Finset.mem_image_of_mem _ hr, fun B hB => ?_⟩
-    obtain ⟨s, -, hs⟩ := List.mem_map.mp hB
-    cases s with
-    | terminal _ => cases hs
-    | nonterminal A => exact ⟨A, Symbol.nonterminal.inj hs⟩
-  have hu : ∀ B, Symbol.nonterminal B ∈ u.map (Symbol.map id h) → B ∈ Set.range h := by
-    intro B hB
-    obtain ⟨s, -, hs⟩ := List.mem_map.mp hB
-    cases s with
-    | terminal _ => cases hs
-    | nonterminal A => exact ⟨A, Symbol.nonterminal.inj hs⟩
-  rw [derives_of_closed_subrules hsub' (· ∈ Set.range h) hcl' hu,
-    ContextFreeGrammar.derives_map_iff (g₁ := G₁) (g₂ := G_im) hh (fun _ => Finset.mem_image)]
-  constructor
-  · rintro ⟨v, hv, hder⟩
-    have hinj : Function.Injective (Symbol.map (T₁ := T) id h) := by
-      intro s₁ s₂ hs
-      cases s₁ <;> cases s₂ <;>
-        simp only [Symbol.map, reduceCtorEq, Symbol.terminal.injEq, Symbol.nonterminal.injEq] at hs
-      · exact congrArg Symbol.terminal hs
-      · exact congrArg Symbol.nonterminal (hh hs)
-    have hv_eq : v = w.map .terminal :=
-      List.map_injective_iff.mpr hinj (hv.symm.trans (by simp [Symbol.map]))
-    exact hv_eq ▸ hder
-  · intro hder
-    exact ⟨w.map .terminal, by simp [Symbol.map], hder⟩
-
 private theorem derives_terminal_of_embed_sum {T : Type*} {G₁ G₂ : ContextFreeGrammar T}
     {R : Finset (ContextFreeRule T (G₁.NT ⊕ G₂.NT))} {init : G₁.NT ⊕ G₂.NT}
     (hR : ∀ r', r' ∈ R ↔
@@ -775,12 +700,14 @@ private theorem derives_terminal_of_embed_sum {T : Type*} {G₁ G₂ : ContextFr
     (∀ (u : List (Symbol T G₂.NT)) (w : List T),
         (⟨G₁.NT ⊕ G₂.NT, init, R⟩ : ContextFreeGrammar T).Derives
           (u.map (Symbol.map id Sum.inr)) (w.map .terminal) ↔ G₂.Derives u (w.map .terminal)) := by
-  refine ⟨fun u w => derives_terminal_of_embed (G₁ := G₁) (G₂ := ⟨_, init, R⟩)
-      Sum.inl Sum.inl_injective (fun r hr => (hR _).mpr (Or.inl ⟨r, hr, rfl⟩))
-      (fun r' hr' ⟨_, hx⟩ => ((hR r').mp hr').resolve_right fun ⟨_, _, heq⟩ => by cases heq ▸ hx),
-    fun u w => derives_terminal_of_embed (G₁ := G₂) (G₂ := ⟨_, init, R⟩)
-      Sum.inr Sum.inr_injective (fun r hr => (hR _).mpr (Or.inr ⟨r, hr, rfl⟩))
-      (fun r' hr' ⟨_, hx⟩ => ((hR r').mp hr').resolve_left fun ⟨_, _, heq⟩ => by cases heq ▸ hx)⟩
+  refine ⟨fun u w => ContextFreeGrammar.derives_map_terminal_iff_of_closed
+      (g₁ := G₁) (g₂ := ⟨_, init, R⟩) (h := Sum.inl) Sum.inl_injective
+      (fun r hr => (hR _).mpr (Or.inl ⟨r, hr, rfl⟩))
+      (fun r' hr' _ hx => ((hR r').mp hr').resolve_right fun ⟨_, _, heq⟩ => by cases heq ▸ hx),
+    fun u w => ContextFreeGrammar.derives_map_terminal_iff_of_closed
+      (g₁ := G₂) (g₂ := ⟨_, init, R⟩) (h := Sum.inr) Sum.inr_injective
+      (fun r hr => (hR _).mpr (Or.inr ⟨r, hr, rfl⟩))
+      (fun r' hr' _ hx => ((hR r').mp hr').resolve_left fun ⟨_, _, heq⟩ => by cases heq ▸ hx)⟩
 
 private theorem generalOutputMatch_map_nt {T_F T N_F N₁ N₂ : Type*}
     {nt₁ : N_F → Finset N₁} {term₁ : T_F → Finset (List T)}
@@ -941,9 +868,10 @@ private theorem mem_generalLanguageFamily_of_realizes {T_F T : Type*}
   have hder {u : List (Symbol T G.NT)} {w : List T} :
       G'.Derives (u.map (Symbol.map id some)) (w.map .terminal) ↔
       G.Derives u (w.map .terminal) :=
-    derives_terminal_of_embed (G₁ := G) (G₂ := G') some (Option.some_injective _)
+    ContextFreeGrammar.derives_map_terminal_iff_of_closed (g₁ := G) (g₂ := G') (h := some)
+      (Option.some_injective _)
       (fun r hrG => Finset.mem_union_right _ (Finset.mem_image_of_mem _ hrG))
-      (fun r' hr' ⟨_, hx⟩ => by
+      (fun r' hr' _ hx => by
         rcases Finset.mem_union.mp hr' with hrt | hsub
         · obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hrt
           cases hx

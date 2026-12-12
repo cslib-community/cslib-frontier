@@ -447,67 +447,6 @@ open scoped Computability
 
 variable {T T' : Type*}
 
-private theorem derives_mapNT_of_sub {g₁ g₂ : ContextFreeGrammar T} {f : g₁.NT → g₂.NT}
-    (hsub : ∀ r ∈ g₁.rules, r.map id f ∈ g₂.rules)
-    {u v : List (Symbol T g₁.NT)} (h : g₁.Derives u v) :
-    g₂.Derives (u.map (Symbol.map id f)) (v.map (Symbol.map id f)) :=
-  Relation.ReflTransGen.lift (List.map (Symbol.map id f)) (fun _ _ ⟨r, hr, hrw⟩ => by
-    obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
-    exact ⟨r.map id f, hsub r hr, by
-      simpa [ContextFreeRule.map, Symbol.map, List.map_append] using
-        ContextFreeRule.rewrites_of_exists_parts (r.map id f)
-          (p.map (Symbol.map id f)) (q.map (Symbol.map id f))⟩) _ _ h
-
-private theorem derives_of_mapNT_closed {g₁ g₂ : ContextFreeGrammar T} {f : g₁.NT → g₂.NT}
-    (hf : Function.Injective f)
-    (hclosed : ∀ r ∈ g₂.rules, ∀ A : g₁.NT, r.input = f A →
-      ∃ r₁ ∈ g₁.rules, r₁.map id f = r)
-    {u : List (Symbol T g₁.NT)} {v : List (Symbol T g₂.NT)}
-    (h : g₂.Derives (u.map (Symbol.map id f)) v) :
-    ∃ v₁, v = v₁.map (Symbol.map id f) ∧ g₁.Derives u v₁ := by
-  induction h with
-  | refl => exact ⟨u, rfl, .refl _⟩
-  | tail _ hstep ih =>
-    obtain ⟨v₁, rfl, hv₁⟩ := ih
-    obtain ⟨r, hr, hrw⟩ := hstep
-    obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-    obtain ⟨p₁, rest, rfl, hp₁, hrest⟩ :=
-      List.map_eq_append_iff.mp (by simpa [List.append_assoc] using hpq)
-    obtain ⟨s, q₁, rfl, hs, hq₁⟩ := List.map_eq_cons_iff.mp hrest
-    cases s with
-    | terminal a => simp [Symbol.map] at hs
-    | nonterminal A =>
-      have hinp : r.input = f A := (Symbol.nonterminal.inj hs).symm
-      obtain ⟨r₁, hr₁, rfl⟩ := hclosed r hr A hinp
-      have hA : r₁.input = A := hf hinp
-      refine ⟨p₁ ++ r₁.output ++ q₁, by simp [ContextFreeRule.map, hp₁, hq₁],
-        hv₁.trans_produces ⟨r₁, hr₁, ?_⟩⟩
-      simpa [hA, List.append_assoc] using ContextFreeRule.rewrites_of_exists_parts r₁ p₁ q₁
-
-private theorem derives_mapNT_terminal_iff {g₁ g₂ : ContextFreeGrammar T} {f : g₁.NT → g₂.NT}
-    (hf : Function.Injective f)
-    (hsub : ∀ r ∈ g₁.rules, r.map id f ∈ g₂.rules)
-    (hclosed : ∀ r ∈ g₂.rules, ∀ A : g₁.NT, r.input = f A →
-      ∃ r₁ ∈ g₁.rules, r₁.map id f = r)
-    (A : g₁.NT) (w : List T) :
-    g₂.Derives [.nonterminal (f A)] (w.map .terminal) ↔
-      g₁.Derives [.nonterminal A] (w.map .terminal) := by
-  have hterm : (w.map (Symbol.terminal (N := g₁.NT))).map (Symbol.map id f) = w.map .terminal := by
-    simp [Symbol.map, Function.comp_def]
-  constructor
-  · intro hder
-    obtain ⟨v₁, hv₁, hder₁⟩ :=
-      derives_of_mapNT_closed hf hclosed (u := [.nonterminal A]) hder
-    have hsym : Function.Injective (Symbol.map (T₁ := T) id f) := by
-      rintro (a | B) (b | C) h <;>
-        simp only [Symbol.map, reduceCtorEq, Symbol.terminal.injEq, Symbol.nonterminal.injEq] at h
-      · exact congrArg Symbol.terminal h
-      · exact congrArg Symbol.nonterminal (hf h)
-    have hw : v₁ = w.map .terminal := List.map_injective_iff.mpr hsym (hv₁.symm.trans hterm.symm)
-    exact hw ▸ hder₁
-  · intro hder
-    simpa [hterm, Symbol.map] using derives_mapNT_of_sub hsub hder
-
 open Classical in
 private noncomputable abbrev combineCFG (g₁ g₂ : ContextFreeGrammar T)
     (initRules : Finset (ContextFreeRule T (Option (g₁.NT ⊕ g₂.NT)))) :
@@ -532,9 +471,11 @@ private theorem combineCFG_derives_left {g₁ g₂ : ContextFreeGrammar T}
     (hinit : ∀ r ∈ initRules, r.input = none) (w : List T) :
     (combineCFG g₁ g₂ initRules).Derives [.nonterminal (some (.inl g₁.initial))]
         (w.map .terminal) ↔ w ∈ g₁.language := by
-  refine derives_mapNT_terminal_iff (g₁ := g₁) (g₂ := combineCFG g₁ g₂ initRules)
-    (f := fun a => some (.inl a)) (fun _ _ h => Sum.inl.inj (Option.some.inj h))
-    (fun r hr => mem_combineCFG_rules.mpr (Or.inr (Or.inl ⟨r, hr, rfl⟩))) ?_ g₁.initial w
+  refine ContextFreeGrammar.derives_map_terminal_iff_of_closed
+    (g₁ := g₁) (g₂ := combineCFG g₁ g₂ initRules) (h := fun a => some (.inl a))
+    (u := [.nonterminal g₁.initial])
+    (fun _ _ h => Sum.inl.inj (Option.some.inj h))
+    (fun r hr => mem_combineCFG_rules.mpr (Or.inr (Or.inl ⟨r, hr, rfl⟩))) ?_
   intro r hr A hA
   rcases mem_combineCFG_rules.mp hr with hr | ⟨r₁, hr₁, rfl⟩ | ⟨r₂, _, rfl⟩
   · exact absurd (hinit r hr ▸ hA) (by simp)
@@ -546,9 +487,11 @@ private theorem combineCFG_derives_right {g₁ g₂ : ContextFreeGrammar T}
     (hinit : ∀ r ∈ initRules, r.input = none) (w : List T) :
     (combineCFG g₁ g₂ initRules).Derives [.nonterminal (some (.inr g₂.initial))]
         (w.map .terminal) ↔ w ∈ g₂.language := by
-  refine derives_mapNT_terminal_iff (g₁ := g₂) (g₂ := combineCFG g₁ g₂ initRules)
-    (f := fun b => some (.inr b)) (fun _ _ h => Sum.inr.inj (Option.some.inj h))
-    (fun r hr => mem_combineCFG_rules.mpr (Or.inr (Or.inr ⟨r, hr, rfl⟩))) ?_ g₂.initial w
+  refine ContextFreeGrammar.derives_map_terminal_iff_of_closed
+    (g₁ := g₂) (g₂ := combineCFG g₁ g₂ initRules) (h := fun b => some (.inr b))
+    (u := [.nonterminal g₂.initial])
+    (fun _ _ h => Sum.inr.inj (Option.some.inj h))
+    (fun r hr => mem_combineCFG_rules.mpr (Or.inr (Or.inr ⟨r, hr, rfl⟩))) ?_
   intro r hr B hB
   rcases mem_combineCFG_rules.mp hr with hr | ⟨r₁, _, rfl⟩ | ⟨r₂, hr₂, rfl⟩
   · exact absurd (hinit r hr ▸ hB) (by simp)
@@ -645,9 +588,10 @@ theorem IsContextFree.kstar {L : Language T} (h : L.IsContextFree) : L∗.IsCont
   have hcomp (w : List T) :
       (starCFG g₀).Derives [.nonterminal (some g₀.initial)] (w.map .terminal) ↔
         w ∈ g₀.language := by
-    refine derives_mapNT_terminal_iff (g₁ := g₀) (g₂ := starCFG g₀) (f := some)
+    refine ContextFreeGrammar.derives_map_terminal_iff_of_closed
+      (g₁ := g₀) (g₂ := starCFG g₀) (h := some) (u := [.nonterminal g₀.initial])
       (fun _ _ => Option.some.inj)
-      (fun r hr => mem_starCFG_rules.mpr (Or.inr (Or.inr ⟨r, hr, rfl⟩))) ?_ g₀.initial w
+      (fun r hr => mem_starCFG_rules.mpr (Or.inr (Or.inr ⟨r, hr, rfl⟩))) ?_
     intro r hr A hA
     rcases mem_starCFG_rules.mp hr with rfl | rfl | ⟨r₀, hr₀, rfl⟩
     · cases hA

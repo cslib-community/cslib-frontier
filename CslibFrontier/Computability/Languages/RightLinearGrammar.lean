@@ -386,51 +386,20 @@ theorem not_isContextFree_top [Infinite T] : ¬ (⊤ : Language T).IsContextFree
   obtain ⟨c, hc⟩ := Infinite.exists_notMem_finset S
   exact hc (hS [c] (hg.symm ▸ trivial) c List.mem_cons_self)
 
-private def anbnCFG : ContextFreeGrammar Bool :=
+private abbrev anbnCFG : ContextFreeGrammar Bool :=
   ⟨Unit, (), {⟨(), []⟩, ⟨(), [.terminal false, .nonterminal (), .terminal true]⟩}⟩
 
 private theorem mem_anbnCFG_rules {r : ContextFreeRule Bool Unit} :
     r ∈ anbnCFG.rules ↔
       r = ⟨(), []⟩ ∨ r = ⟨(), [.terminal false, .nonterminal (), .terminal true]⟩ := by
-  change r ∈ ({⟨(), []⟩, ⟨(), [.terminal false, .nonterminal (), .terminal true]⟩} : Finset _) ↔ _
-  simp only [Finset.mem_insert, Finset.mem_singleton]
+  simp only [anbnCFG, Finset.mem_insert, Finset.mem_singleton]
 
-private theorem mem_anbnCFG_language_iff (w : List Bool) :
-    w ∈ anbnCFG.language ↔ ∃ n : ℕ, w = List.replicate n false ++ List.replicate n true := by
-  constructor
-  · intro hw
-    rw [ContextFreeGrammar.mem_language_iff] at hw
-    induction hlen : w.length using Nat.strong_induction_on generalizing w with
-    | _ m ih =>
-      rw [ContextFreeGrammar.derives_nonterminal_iff] at hw
-      rcases hw with h | ⟨r, hr, -, hder⟩
-      · cases w <;> simp at h
-      rcases mem_anbnCFG_rules.mp hr with rfl | rfl
-      · have hnil := ContextFreeGrammar.derives_map_terminal_iff (w := []).mp hder
-        exact ⟨0, List.map_eq_nil_iff.mp hnil⟩
-      · obtain ⟨x, yz, hx, hyz, h1⟩ :=
-          (show anbnCFG.Derives ([.terminal false] ++ ([.nonterminal ()] ++ [.terminal true]))
-            (w.map .terminal) from hder).append_split
-        obtain ⟨y, z, hy, hz, rfl⟩ := hyz.append_split
-        have hx' := ContextFreeGrammar.derives_map_terminal_iff (w := [false]).mp hx
-        have hz' := ContextFreeGrammar.derives_map_terminal_iff (w := [true]).mp hz
-        rw [hx', hz'] at h1
-        obtain ⟨u, rfl, h2⟩ : ∃ u, y = u.map .terminal ∧ w = false :: (u ++ [true]) := by
-          obtain ⟨w₁, w₂, rfl, h1a, h1b⟩ := List.map_eq_append_iff.mp h1
-          obtain ⟨w₂a, w₂b, rfl, h2a, h2b⟩ := List.map_eq_append_iff.mp h1b
-          have hw₁ : w₁ = [false] :=
-            List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) h1a
-          have hw₂b : w₂b = [true] :=
-            List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) h2b
-          exact ⟨w₂a, h2a.symm, by simp [hw₁, hw₂b]⟩
-        subst h2
-        obtain ⟨n, rfl⟩ := ih u.length (by rw [← hlen]; simp) u hy rfl
-        exact ⟨n + 1, by
-          rw [List.replicate_succ (a := false), List.replicate_succ' (a := true),
-            List.cons_append, List.append_assoc]⟩
-  · rintro ⟨n, rfl⟩
+/-- **Strict inclusion `Type 3 ⊂ Type 2`** [MateescuSalomaa1997Intro, §3.1]:
+`{false^n true^n | n : ℕ}` is context-free and not regular. -/
+theorem exists_isContextFree_not_isRegular :
+    ∃ L : Language Bool, L.IsContextFree ∧ ¬ L.IsRegular := by
+  have hmem (n : ℕ) : List.replicate n false ++ List.replicate n true ∈ anbnCFG.language := by
     rw [ContextFreeGrammar.mem_language_iff]
-    change anbnCFG.Derives [.nonterminal ()] _
     induction n with
     | zero =>
       exact ContextFreeGrammar.Produces.single
@@ -443,23 +412,30 @@ private theorem mem_anbnCFG_language_iff (w : List Bool) :
           (ContextFreeGrammar.produces_nonterminal_iff.mpr
             ⟨⟨(), [.terminal false, .nonterminal (), .terminal true]⟩,
               mem_anbnCFG_rules.mpr (Or.inr rfl), rfl, rfl⟩)
-      have hmid := (ih.append_right [.terminal true]).append_left [.terminal false]
       rw [List.replicate_succ (a := false), List.replicate_succ' (a := true)]
       simpa only [List.append_assoc, List.map_append, List.map_cons, List.map_nil,
-        List.cons_append, List.nil_append] using hstep.trans hmid
-
-/-- **Strict inclusion `Type 3 ⊂ Type 2`** [MateescuSalomaa1997Intro, §3.1]:
-`{false^n true^n | n : ℕ}` is context-free and not regular. -/
-theorem exists_isContextFree_not_isRegular :
-    ∃ L : Language Bool, L.IsContextFree ∧ ¬ L.IsRegular := by
+        List.cons_append, List.nil_append] using
+        hstep.trans ((ih.append_right [.terminal true]).append_left [.terminal false])
+  let isF : Symbol Bool Unit → Bool | .terminal false => true | _ => false
+  let isT : Symbol Bool Unit → Bool | .terminal true => true | _ => false
+  have hinv : ∀ {u v : List (Symbol Bool Unit)}, anbnCFG.Derives u v →
+      u.countP isF = u.countP isT → v.countP isF = v.countP isT := by
+    intro u v hder hu
+    induction hder with
+    | refl => exact hu
+    | tail _ hstep ih =>
+      obtain ⟨r, hr, hrw⟩ := hstep
+      obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
+      rw [hpq] at ih
+      rcases mem_anbnCFG_rules.mp hr with rfl | rfl <;>
+        simp only [List.countP_append, List.countP_cons, List.countP_nil, isF, isT] at ih ⊢ <;>
+        omega
   refine ⟨anbnCFG.language, ⟨anbnCFG, rfl⟩,
     IsRegular.not_of_distinguishing (fun n : ℕ => List.replicate n false)
-      (fun n => List.replicate n true) (fun k => (mem_anbnCFG_language_iff _).mpr ⟨k, rfl⟩)
-      fun k j hkj hmem => ?_⟩
-  obtain ⟨m, hm⟩ := (mem_anbnCFG_language_iff _).mp hmem
-  have hf := congrArg (List.count false) hm
-  have ht := congrArg (List.count true) hm
-  simp [List.count_append, List.count_replicate] at hf ht
+      (fun n => List.replicate n true) hmem fun k j hkj hkj_mem => ?_⟩
+  have hcnt := hinv hkj_mem rfl
+  simp only [List.map_append, List.countP_append, List.map_replicate, List.countP_replicate,
+    isF, isT, ↓reduceIte, Bool.false_eq_true] at hcnt
   omega
 
 /-! ### Checked boundary examples -/
