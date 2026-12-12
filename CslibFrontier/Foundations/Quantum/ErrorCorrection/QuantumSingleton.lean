@@ -319,21 +319,6 @@ theorem exists_erasure_recovery_of_hasDistance {d : ℕ} {P : QuditOp n q}
       rwa [Finset.union_self]
   exact (knillLaflamme_iff_exists_recovery hP hCPTP).mp hKL
 
-/-- Canonical splitting of `n`-qudit computational basis configurations along a subset `S ⊆ Fin n`
-and its complement `Sᶜ`. -/
-@[expose] def configSplitEquiv (S : Finset (Fin n)) :
-    QuditConfig n q ≃ (S → Fin q) × ((Sᶜ : Finset (Fin n)) → Fin q) where
-  toFun x := (fun i => x i.val, fun i => x i.val)
-  invFun p i := if h : i ∈ S then p.fst ⟨i, h⟩ else p.snd ⟨i, Finset.mem_compl.mpr h⟩
-  left_inv x := by
-    funext i
-    by_cases h : i ∈ S <;> simp [h]
-  right_inv p := by
-    ext i
-    · simp [i.property]
-    · have hi : i.val ∉ S := Finset.mem_compl.mp i.property
-      simp [hi]
-
 /-- The maximally entangled reference-code state
 `|Φ⟩ = K^{-1/2} ∑_{r : Fin K} |r⟩ ⊗ |v_r⟩` on `Fin K × QuditConfig n q`. -/
 @[expose] noncomputable def refCodeState {K : ℕ}

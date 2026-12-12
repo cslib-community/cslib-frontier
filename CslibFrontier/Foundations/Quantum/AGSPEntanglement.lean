@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Quantum.Bipartite
 public import CslibFrontier.Foundations.Quantum.DetectabilityLemma
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
-public import Mathlib.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.Tuple.Sort
 
 /-!
@@ -48,15 +50,15 @@ powers of the sharp detectability operator `DL(H)^ℓ` from `DetectabilityLemma`
    and the exponential Schmidt-tail decay step used inside the Appendix proof of Lemma III.3
    (`schmidtTail Ω (D^r) ≤ (D / (1 - D Δ²)) Δ^{2r}` and `schmidtTail Ω (D^{r+1}) ≤ Δ^{2r}` when
    `D Δ² ≤ 1 / 2`).
-4. **Detectability-power AGSP instantiation** (`bipartitionEquiv`, `reindexState`, `reindexOp`,
-   `hasOpSchmidtRankLe_reindexOp_liftOp`, `detectability_power_is_agsp_of_width`,
-   `detectability_power_is_agsp`):
+4. **Detectability-power AGSP instantiation** (`reindexOp`, `hasOpSchmidtRankLe_reindexOp_liftOp`,
+   `detectability_power_is_agsp_of_width`, `detectability_power_is_agsp`):
    for any frustration-free layered local projector Hamiltonian on `n` qudits of dimension `q`
    with unique unit ground state `Ω`, spectral gap `γ ≥ 0`, and conflict degree `≤ d` (`0 < d`),
-   proves that across any bipartition `A ⊆ Fin n` with boundary width `w` (in particular, `b`
-   crossing terms of crossing width `≤ 1`), `DL(H)^ℓ` is an AGSP with Schmidt-rank factor
-   `q^{2 w ℓ}` (resp. `q^{2 b ℓ}`) and shrinking factor `(γ / d² + 1)^{-ℓ / 2}` (combining
-   [AnshuAradVidick2016] Lemma 2 with [AradLandauVazirani2012] Fact II.1 and §III).
+   proves that across any bipartition `A ⊆ Fin n` (reindexed via `configSplitEquiv A` and
+   `reindexVec`) with boundary width `w` (in particular, `b` crossing terms of crossing width
+   `≤ 1`), `DL(H)^ℓ` is an AGSP with Schmidt-rank factor `q^{2 w ℓ}` (resp. `q^{2 b ℓ}`) and
+   shrinking factor `(γ / d² + 1)^{-ℓ / 2}` (combining [AnshuAradVidick2016] Lemma 2 with
+   [AradLandauVazirani2012] Fact II.1 and §III).
 
 ## Main definitions
 
@@ -67,8 +69,8 @@ powers of the sharp detectability operator `DL(H)^ℓ` from `DetectabilityLemma`
   sorted squared Schmidt coefficients, leading coefficient, and tail weight from `Tr_B |Ω⟩⟨Ω|`.
 * `Cslib.Quantum.IsAGSP`: `(D, Δ)`-AGSP structure matching [AradLandauVazirani2012]
   Definition III.1 (with unsquared shrinking factor `Δ`).
-* `Cslib.Quantum.bipartitionEquiv`, `Cslib.Quantum.reindexState`, `Cslib.Quantum.reindexOp`:
-  reindexing `n`-qudit states and operators across a bipartition `A ⊔ Aᶜ`.
+* `Cslib.Quantum.reindexOp`:
+  reindexing `n`-qudit operators across a bipartition `A ⊔ Aᶜ` via `configSplitEquiv`.
 
 ## Main results
 
@@ -107,70 +109,6 @@ namespace Cslib.Quantum
 
 open Matrix Finset Cslib.Quantum.ErrorCorrection
 open scoped InnerProductSpace Kronecker ComplexOrder
-
-/-! ### Elementary `Matrix.toEuclideanCLM` helpers -/
-
-section MatrixCLMHelpers
-
-variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-private theorem toEuclideanCLM_apply_ofLp (M : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι) (i : ι) :
-    (Matrix.toEuclideanCLM (𝕜 := ℂ) M ψ).ofLp i = (M *ᵥ ψ.ofLp) i := rfl
-
-private theorem toEuclideanCLM_one_apply (ψ : EuclideanSpace ℂ ι) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) (1 : Matrix ι ι ℂ) ψ = ψ := by
-  ext i
-  rw [toEuclideanCLM_apply_ofLp, Matrix.one_mulVec]
-
-private theorem toEuclideanCLM_mul_apply (M N : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) (M * N) ψ =
-      Matrix.toEuclideanCLM (𝕜 := ℂ) M (Matrix.toEuclideanCLM (𝕜 := ℂ) N ψ) := by
-  ext i
-  rw [toEuclideanCLM_apply_ofLp, toEuclideanCLM_apply_ofLp, ← Matrix.mulVec_mulVec]
-  rfl
-
-private theorem toEuclideanCLM_mul (M N : Matrix ι ι ℂ) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) (M * N) =
-      Matrix.toEuclideanCLM (𝕜 := ℂ) M * Matrix.toEuclideanCLM (𝕜 := ℂ) N := by
-  ext ψ i
-  exact congrArg (fun x : EuclideanSpace ℂ ι => x.ofLp i) (toEuclideanCLM_mul_apply M N ψ)
-
-private theorem toEuclideanCLM_one :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) (1 : Matrix ι ι ℂ) = 1 := by
-  ext ψ i
-  exact congrArg (fun x : EuclideanSpace ℂ ι => x.ofLp i) (toEuclideanCLM_one_apply ψ)
-
-private theorem toEuclideanCLM_sub (M N : Matrix ι ι ℂ) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) (M - N) =
-      Matrix.toEuclideanCLM (𝕜 := ℂ) M - Matrix.toEuclideanCLM (𝕜 := ℂ) N :=
-  map_sub (Matrix.toEuclideanCLM (𝕜 := ℂ)) M N
-
-private theorem inner_toEuclideanCLM_conjTranspose (M : Matrix ι ι ℂ)
-    (ψ φ : EuclideanSpace ℂ ι) :
-    ⟪Matrix.toEuclideanCLM (𝕜 := ℂ) Mᴴ ψ, φ⟫_ℂ =
-      ⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) M φ⟫_ℂ := by
-  rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct]
-  simp only [dotProduct, Pi.star_apply, toEuclideanCLM_apply_ofLp, mulVec, star_sum, star_mul',
-    conjTranspose_apply, star_star, Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  ring
-
-private theorem adjoint_toEuclideanCLM (M : Matrix ι ι ℂ) :
-    ContinuousLinearMap.adjoint (Matrix.toEuclideanCLM (𝕜 := ℂ) M) =
-      Matrix.toEuclideanCLM (𝕜 := ℂ) Mᴴ := by
-  apply ContinuousLinearMap.ext
-  intro ψ
-  apply ext_inner_right ℂ
-  intro φ
-  rw [ContinuousLinearMap.adjoint_inner_left, inner_toEuclideanCLM_conjTranspose]
-
-private theorem isSelfAdjoint_toEuclideanCLM_of_isHermitian {M : Matrix ι ι ℂ}
-    (hM : M.IsHermitian) : IsSelfAdjoint (Matrix.toEuclideanCLM (𝕜 := ℂ) M) := by
-  change ContinuousLinearMap.adjoint (Matrix.toEuclideanCLM (𝕜 := ℂ) M) = _
-  rw [adjoint_toEuclideanCLM, hM.eq]
-
-end MatrixCLMHelpers
 
 /-! ### Algebraic state and operator Schmidt rank -/
 
@@ -218,67 +156,6 @@ coefficient matrix `Cslib.Quantum.coefficients ψ`. -/
 noncomputable def schmidtRank [Fintype β] (ψ : EuclideanSpace ℂ (α × β)) : ℕ :=
   Module.finrank ℂ (LinearMap.range (coefficients ψ).mulVecLin)
 
-private theorem col_mem_range_coefficients [Fintype β] (ψ : EuclideanSpace ℂ (α × β)) (j : β) :
-    (fun i => ψ.ofLp (i, j)) ∈ LinearMap.range (coefficients ψ).mulVecLin := by
-  classical
-  refine ⟨fun j' => if j' = j then (1 : ℂ) else 0, ?_⟩
-  ext i
-  simp only [Matrix.mulVecLin_apply, mulVec, dotProduct, coefficients, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-
-/-- `HasSchmidtRankLe ψ r` is equivalent to `schmidtRank ψ ≤ r`. -/
-theorem hasSchmidtRankLe_iff_schmidtRank_le [Fintype β]
-    (ψ : EuclideanSpace ℂ (α × β)) (r : ℕ) :
-    HasSchmidtRankLe ψ r ↔ schmidtRank ψ ≤ r := by
-  classical
-  unfold schmidtRank
-  constructor
-  · rintro ⟨u, v, huv⟩
-    let S : Submodule ℂ (α → ℂ) := Submodule.span ℂ (Set.range fun m : Fin r => (u m).ofLp)
-    have hle : LinearMap.range (coefficients ψ).mulVecLin ≤ S := by
-      rintro y ⟨w, rfl⟩
-      have hy : (coefficients ψ).mulVecLin w =
-          ∑ m : Fin r, (∑ j : β, (v m).ofLp j * w j) • (u m).ofLp := by
-        ext i
-        simp only [Matrix.mulVecLin_apply, mulVec, dotProduct, coefficients, huv, Finset.sum_apply,
-          Pi.smul_apply, smul_eq_mul, Finset.sum_mul]
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-      rw [hy]
-      exact Submodule.sum_mem S fun m _ =>
-        Submodule.smul_mem S _ (Submodule.subset_span ⟨m, rfl⟩)
-    have : Module.Finite ℂ S := Module.Finite.span_of_finite ℂ (Set.finite_range _)
-    calc Module.finrank ℂ (LinearMap.range (coefficients ψ).mulVecLin)
-        ≤ Module.finrank ℂ S := Submodule.finrank_mono hle
-      _ ≤ (Set.range (fun m : Fin r => (u m).ofLp)).toFinset.card := finrank_span_le_card _
-      _ ≤ Fintype.card (Fin r) := by
-          rw [Set.toFinset_range]
-          exact Finset.card_image_le.trans (by rw [Finset.card_univ])
-      _ = r := Fintype.card_fin r
-  · intro hr
-    set k := Module.finrank ℂ (LinearMap.range (coefficients ψ).mulVecLin)
-    let b : Module.Basis (Fin k) ℂ (LinearMap.range (coefficients ψ).mulVecLin) :=
-      Module.finBasisOfFinrankEq ℂ _ rfl
-    let col : β → LinearMap.range (coefficients ψ).mulVecLin :=
-      fun j => ⟨fun i => ψ.ofLp (i, j), col_mem_range_coefficients ψ j⟩
-    let u : Fin r → EuclideanSpace ℂ α := fun m =>
-      if hm : m.val < k then WithLp.toLp 2 (b ⟨m.val, hm⟩).val else 0
-    let v : Fin r → EuclideanSpace ℂ β := fun m =>
-      if hm : m.val < k then WithLp.toLp 2 (fun j => b.repr (col j) ⟨m.val, hm⟩) else 0
-    refine ⟨u, v, fun i j => ?_⟩
-    have hval := congrFun (congrArg Subtype.val (b.sum_repr (col j))) i
-    simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower, Finset.sum_apply, Pi.smul_apply,
-      smul_eq_mul] at hval
-    change _ = ψ.ofLp (i, j) at hval
-    rw [← hval]
-    have hterm : ∀ m : Fin r, (u m).ofLp i * (v m).ofLp j =
-        if hm : m.val < k then (b.repr (col j) ⟨m.val, hm⟩) * (b ⟨m.val, hm⟩).val i else 0 :=
-      fun m => by
-        by_cases hm : m.val < k <;>
-          simp only [u, v, hm, ↓reduceDIte, PiLp.zero_apply, zero_mul, mul_comm]
-    simp_rw [hterm]
-    exact (sum_fin_dite_lt hr (fun t : Fin k => b.repr (col j) t * (b t).val i)).symm
-
 theorem HasSchmidtRankLe.mono {ψ : EuclideanSpace ℂ (α × β)}
     {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) (hψ : HasSchmidtRankLe ψ r₁) : HasSchmidtRankLe ψ r₂ := by
   obtain ⟨u, v, huv⟩ := hψ
@@ -293,6 +170,25 @@ theorem HasSchmidtRankLe.mono {ψ : EuclideanSpace ℂ (α × β)}
     by_cases hm : m.val < r₁ <;> simp only [hm, ↓reduceDIte, PiLp.zero_apply, zero_mul]
   simp_rw [hterm]
   exact (sum_fin_dite_lt h (fun t : Fin r₁ => (u t).ofLp i * (v t).ofLp j)).symm
+
+/-- `HasSchmidtRankLe ψ r` is equivalent to `schmidtRank ψ ≤ r`. -/
+theorem hasSchmidtRankLe_iff_schmidtRank_le [Fintype β]
+    (ψ : EuclideanSpace ℂ (α × β)) (r : ℕ) :
+    HasSchmidtRankLe ψ r ↔ schmidtRank ψ ≤ r := by
+  rw [schmidtRank, Matrix.finrank_range_mulVecLin]
+  constructor
+  · rintro ⟨u, v, huv⟩
+    let U : Matrix α (Fin r) ℂ := fun i m => (u m).ofLp i
+    let V : Matrix (Fin r) β ℂ := fun m j => (v m).ofLp j
+    have hUV : coefficients ψ = U * V := Matrix.ext fun i j => huv i j
+    rw [hUV]
+    exact (Matrix.rank_mul_le_left U V).trans
+      ((Matrix.rank_le_card_width U).trans_eq (Fintype.card_fin r))
+  · intro hr
+    obtain ⟨C, D, hCD⟩ := (coefficients ψ).exists_eq_mul_rank
+    exact HasSchmidtRankLe.mono hr
+      ⟨fun m => WithLp.toLp 2 (fun i => C i m), fun m => WithLp.toLp 2 (fun j => D m j),
+        fun i j => congrFun (congrFun hCD i) j⟩
 
 theorem hasSchmidtRankLe_zero (r : ℕ) : HasSchmidtRankLe (0 : EuclideanSpace ℂ (α × β)) r :=
   ⟨fun _ => 0, fun _ => 0, fun _ _ => by
@@ -411,41 +307,19 @@ theorem hasSchmidtRankLe_toEuclideanCLM_mul [Fintype α] [Fintype β] [Decidable
     HasSchmidtRankLe (Matrix.toEuclideanCLM (𝕜 := ℂ) K ψ) (D * r) := by
   obtain ⟨A, B, rfl⟩ := hK
   obtain ⟨u, v, huv⟩ := hψ
+  have hψ_eq : ψ.ofLp = ∑ k : Fin r, (prodState (u k) (v k)).ofLp := by
+    ext ⟨i, j⟩
+    simpa only [Finset.sum_apply, prodState_apply] using huv i j
   let e := finProdFinEquiv (m := D) (n := r)
   refine ⟨fun t => WithLp.toLp 2 (A (e.symm t).fst *ᵥ (u (e.symm t).snd).ofLp),
     fun t => WithLp.toLp 2 (B (e.symm t).fst *ᵥ (v (e.symm t).snd).ofLp), fun i j => ?_⟩
-  rw [toEuclideanCLM_apply_ofLp, ← Equiv.sum_comp e, Fintype.sum_prod_type]
-  simp only [mulVec, dotProduct, Matrix.sum_apply, kroneckerMap_apply, Fintype.sum_prod_type,
-    Equiv.symm_apply_apply]
-  have hlhs : ∑ x : α, ∑ y : β, (∑ m : Fin D, A m i x * B m j y) * ψ.ofLp (x, y) =
-      ∑ m : Fin D, ∑ x : α, ∑ y : β, (A m i x * B m j y) * ψ.ofLp (x, y) := by
-    simp_rw [Finset.sum_mul]
-    calc ∑ x : α, ∑ y : β, ∑ m : Fin D, A m i x * B m j y * ψ.ofLp (x, y)
-        = ∑ x : α, ∑ m : Fin D, ∑ y : β, A m i x * B m j y * ψ.ofLp (x, y) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ m : Fin D, ∑ x : α, ∑ y : β, A m i x * B m j y * ψ.ofLp (x, y) := Finset.sum_comm
-  rw [hlhs]
+  rw [congrFun (Matrix.ofLp_toEuclideanCLM _ ψ) (i, j), hψ_eq, Matrix.sum_mulVec,
+    Finset.sum_apply, ← Equiv.sum_comp e, Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun m _ => ?_
-  calc ∑ i' : α, ∑ j' : β, (A m i i' * B m j j') * ψ.ofLp (i', j')
-      = ∑ i' : α, ∑ j' : β, ∑ k : Fin r,
-          (A m i i' * (u k).ofLp i') * (B m j j' * (v k).ofLp j') := by
-        refine Finset.sum_congr rfl fun i' _ => Finset.sum_congr rfl fun j' _ => ?_
-        rw [huv i' j', Finset.mul_sum]
-        refine Finset.sum_congr rfl fun k _ => by ring
-    _ = ∑ k : Fin r, ∑ i' : α, ∑ j' : β,
-          (A m i i' * (u k).ofLp i') * (B m j j' * (v k).ofLp j') := by
-        calc ∑ i' : α, ∑ j' : β, ∑ k : Fin r,
-                (A m i i' * (u k).ofLp i') * (B m j j' * (v k).ofLp j')
-            = ∑ i' : α, ∑ k : Fin r, ∑ j' : β,
-                (A m i i' * (u k).ofLp i') * (B m j j' * (v k).ofLp j') :=
-              Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-          _ = ∑ k : Fin r, ∑ i' : α, ∑ j' : β,
-                (A m i i' * (u k).ofLp i') * (B m j j' * (v k).ofLp j') := Finset.sum_comm
-    _ = ∑ k : Fin r, (∑ i' : α, A m i i' * (u k).ofLp i') *
-          (∑ j' : β, B m j j' * (v k).ofLp j') := by
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun i' _ => (Finset.mul_sum _ _ _).symm
+  rw [Matrix.mulVec_sum, Finset.sum_apply]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simpa only [Equiv.symm_apply_apply] using
+    congrFun (kronecker_mulVec_prodState (A m) (B m) (u k) (v k)) (i, j)
 
 end AlgebraicSchmidtRank
 
@@ -594,13 +468,8 @@ private theorem inner_schmidtRightRaw (Ω : EuclideanSpace ℂ (α × β))
   have h1 : ⟪schmidtRightRaw Ω k₁, schmidtRightRaw Ω k₂⟫_ℂ =
       ∑ i₂ : α, star ((schmidtLeftVec Ω k₂).ofLp i₂) *
         (reducedLeft Ω *ᵥ (schmidtLeftVec Ω k₁).ofLp) i₂ := by
-    simp only [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, schmidtRightRaw, Pi.star_apply,
-      star_sum, star_mul', star_star, mulVec, reducedLeft, partialTraceRight_apply, pureState_apply,
-      Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun _ _ => ?_
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, schmidtRightRaw, Pi.star_apply,
+      star_sum, star_mul', star_star, mulVec, reducedLeft, partialTraceRight_apply, pureState_apply]
   rw [h1, reducedLeft_mulVec_schmidtLeftVec]
   have h2 : ∑ i₂ : α, star ((schmidtLeftVec Ω k₂).ofLp i₂) *
       ((schmidtSqCoeffs Ω k₁ : ℂ) • (schmidtLeftVec Ω k₁).ofLp) i₂ =
@@ -614,11 +483,6 @@ private theorem inner_schmidtRightRaw (Ω : EuclideanSpace ℂ (α × β))
   · subst h; simp only [ite_true, mul_one]
   · simp only [h, Ne.symm h, ite_false, mul_zero]
 
-private theorem ofLp_sum_euc {γ ι : Type*} (s : Finset γ) (f : γ → EuclideanSpace ℂ ι) (i : ι) :
-    (∑ k ∈ s, f k).ofLp i = ∑ k ∈ s, (f k).ofLp i := by
-  have h := map_sum (EuclideanSpace.proj (𝕜 := ℂ) i) f s
-  exact h
-
 private theorem state_eq_schmidt_sum (Ω : EuclideanSpace ℂ (α × β)) (i : α) (j : β) :
     Ω.ofLp (i, j) =
       ∑ k : Fin (Fintype.card α), (schmidtLeftVec Ω k).ofLp i * (schmidtRightRaw Ω k).ofLp j := by
@@ -626,7 +490,7 @@ private theorem state_eq_schmidt_sum (Ω : EuclideanSpace ℂ (α × β)) (i : �
   let B := schmidtLeftVec_orthonormalBasis Ω
   have hsum := B.sum_repr' col
   have hi := congrArg (fun x : EuclideanSpace ℂ α => x.ofLp i) hsum
-  rw [ofLp_sum_euc] at hi
+  rw [WithLp.ofLp_sum, Finset.sum_apply] at hi
   change ∑ k : Fin (Fintype.card α), (⟪B k, col⟫_ℂ • B k).ofLp i = Ω.ofLp (i, j) at hi
   rw [← hi]
   refine Finset.sum_congr rfl fun k _ => ?_
@@ -667,18 +531,6 @@ private theorem hasSchmidtRankLe_truncState (Ω : EuclideanSpace ℂ (α × β))
   exact (sum_fin_dite_lt_eq_filter (fun m hm =>
     (schmidtLeftVec Ω ⟨m, hm⟩).ofLp i * (schmidtRightRaw Ω ⟨m, hm⟩).ofLp j)).symm
 
-private noncomputable def tensorVec {α β : Type*} (u : EuclideanSpace ℂ α)
-    (v : EuclideanSpace ℂ β) : EuclideanSpace ℂ (α × β) :=
-  WithLp.toLp 2 fun p => u.ofLp p.fst * v.ofLp p.snd
-
-private theorem inner_tensorVec {α β : Type*} [Fintype α] [Fintype β]
-    (u₁ u₂ : EuclideanSpace ℂ α) (v₁ v₂ : EuclideanSpace ℂ β) :
-    ⟪tensorVec u₁ v₁, tensorVec u₂ v₂⟫_ℂ = ⟪u₁, u₂⟫_ℂ * ⟪v₁, v₂⟫_ℂ := by
-  simp only [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, tensorVec, Pi.star_apply,
-    Fintype.sum_prod_type, star_mul', Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-
 private theorem inner_trunc_sum_aux (Ω : EuclideanSpace ℂ (α × β))
     (S₁ S₂ : Finset (Fin (Fintype.card α))) :
     ⟪WithLp.toLp 2 (fun p : α × β =>
@@ -689,21 +541,20 @@ private theorem inner_trunc_sum_aux (Ω : EuclideanSpace ℂ (α × β))
   have heq (S : Finset (Fin (Fintype.card α))) :
       WithLp.toLp 2 (fun p : α × β =>
         ∑ k ∈ S, (schmidtLeftVec Ω k).ofLp p.fst * (schmidtRightRaw Ω k).ofLp p.snd) =
-      ∑ k ∈ S, tensorVec (schmidtLeftVec Ω k) (schmidtRightRaw Ω k) := by
+      ∑ k ∈ S, prodState (schmidtLeftVec Ω k) (schmidtRightRaw Ω k) := by
     ext p
-    rw [ofLp_sum_euc]
-    rfl
+    simp only [WithLp.ofLp_sum, Finset.sum_apply, prodState_apply]
   rw [heq S₁, heq S₂, sum_inner]
   have hterm : ∀ k₁ ∈ S₁,
-      ⟪tensorVec (schmidtLeftVec Ω k₁) (schmidtRightRaw Ω k₁),
-        ∑ k₂ ∈ S₂, tensorVec (schmidtLeftVec Ω k₂) (schmidtRightRaw Ω k₂)⟫_ℂ =
+      ⟪prodState (schmidtLeftVec Ω k₁) (schmidtRightRaw Ω k₁),
+        ∑ k₂ ∈ S₂, prodState (schmidtLeftVec Ω k₂) (schmidtRightRaw Ω k₂)⟫_ℂ =
       if k₁ ∈ S₂ then (schmidtSqCoeffs Ω k₁ : ℂ) else 0 := fun k₁ _ => by
     rw [inner_sum]
     have hinner : ∀ k₂ : Fin (Fintype.card α),
-        ⟪tensorVec (schmidtLeftVec Ω k₁) (schmidtRightRaw Ω k₁),
-          tensorVec (schmidtLeftVec Ω k₂) (schmidtRightRaw Ω k₂)⟫_ℂ =
+        ⟪prodState (schmidtLeftVec Ω k₁) (schmidtRightRaw Ω k₁),
+          prodState (schmidtLeftVec Ω k₂) (schmidtRightRaw Ω k₂)⟫_ℂ =
         if k₁ = k₂ then (schmidtSqCoeffs Ω k₁ : ℂ) else 0 := fun k₂ => by
-      rw [inner_tensorVec, (orthonormal_iff_ite.mp (schmidtLeftVec_orthonormal Ω)),
+      rw [inner_prodState, (orthonormal_iff_ite.mp (schmidtLeftVec_orthonormal Ω)),
         inner_schmidtRightRaw]
       split_ifs <;> simp only [one_mul, zero_mul]
     simp_rw [hinner, Finset.sum_ite_eq]
@@ -742,25 +593,6 @@ private theorem inner_truncState (Ω : EuclideanSpace ℂ (α × β)) (R : ℕ) 
     linarith [sum_lt_add_schmidtTail Ω R]
   rw [← hsum, Complex.ofReal_sum]
 
-/-- Existence of an optimal rank-`R` unit state achieving overlap squared `1 - schmidtTail Ω R`. -/
-theorem exists_rank_le_state_overlap_eq_one_sub_tail {Ω : EuclideanSpace ℂ (α × β)}
-    (hΩ : ‖Ω‖ = 1) {R : ℕ} (htail : schmidtTail Ω R < 1) :
-    ∃ φ : EuclideanSpace ℂ (α × β),
-      ‖φ‖ = 1 ∧ HasSchmidtRankLe φ R ∧ ‖⟪Ω, φ⟫_ℂ‖ ^ 2 = 1 - schmidtTail Ω R := by
-  have hpos : 0 < 1 - schmidtTail Ω R := by linarith
-  have hnorm_sq : ‖truncState Ω R‖ ^ 2 = 1 - schmidtTail Ω R := by
-    rw [norm_sq_truncState, hΩ, one_pow]
-  have hnorm_pos : 0 < ‖truncState Ω R‖ := by
-    nlinarith [norm_nonneg (truncState Ω R)]
-  let φ : EuclideanSpace ℂ (α × β) := ((‖truncState Ω R‖⁻¹ : ℝ) : ℂ) • truncState Ω R
-  refine ⟨φ, ?_, hasSchmidtRankLe_smul (hasSchmidtRankLe_truncState Ω R) _, ?_⟩
-  · simp only [φ, norm_smul, Complex.norm_real, Real.norm_eq_abs,
-      abs_of_pos (inv_pos.mpr hnorm_pos), inv_mul_cancel₀ hnorm_pos.ne']
-  · simp only [φ, inner_smul_right, inner_truncState, hΩ, one_pow, norm_mul, Complex.norm_real,
-      Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hnorm_pos), abs_of_pos hpos, mul_pow, inv_pow,
-      hnorm_sq]
-    field_simp [hpos.ne']
-
 private theorem topSchmidtSq_pos_of_norm_eq_one {Ω : EuclideanSpace ℂ (α × β)} (hΩ : ‖Ω‖ = 1) :
     0 < Fintype.card α ∧ 0 < topSchmidtSq Ω := by
   have hα : 0 < Fintype.card α := by
@@ -782,12 +614,40 @@ private theorem topSchmidtSq_pos_of_norm_eq_one {Ω : EuclideanSpace ℂ (α × 
   have hcard_pos : (0 : ℝ) < (Fintype.card α : ℝ) := Nat.cast_pos.mpr hα
   exact ⟨hα, by nlinarith⟩
 
+/-- Existence of an optimal rank-`R` unit state achieving overlap squared `1 - schmidtTail Ω R`. -/
+theorem exists_rank_le_state_overlap_eq_one_sub_tail {Ω : EuclideanSpace ℂ (α × β)}
+    (hΩ : ‖Ω‖ = 1) {R : ℕ} (hR : 0 < R) :
+    ∃ φ : EuclideanSpace ℂ (α × β),
+      ‖φ‖ = 1 ∧ HasSchmidtRankLe φ R ∧ ‖⟪Ω, φ⟫_ℂ‖ ^ 2 = 1 - schmidtTail Ω R := by
+  obtain ⟨hα, htop_pos⟩ := topSchmidtSq_pos_of_norm_eq_one hΩ
+  have hpos : 0 < 1 - schmidtTail Ω R := by
+    have hmem : (⟨0, hα⟩ : Fin (Fintype.card α)) ∈
+        Finset.univ.filter (fun k : Fin (Fintype.card α) => k.val < R) := by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hR]
+    have hle := Finset.single_le_sum (fun k _ => schmidtSqCoeffs_nonneg Ω k) hmem
+    have hsum := sum_lt_add_schmidtTail Ω R
+    rw [hΩ, one_pow] at hsum
+    simp only [topSchmidtSq, hα, ↓reduceDIte] at htop_pos
+    linarith
+  have hnorm_sq : ‖truncState Ω R‖ ^ 2 = 1 - schmidtTail Ω R := by
+    rw [norm_sq_truncState, hΩ, one_pow]
+  have hnorm_pos : 0 < ‖truncState Ω R‖ := by
+    nlinarith [norm_nonneg (truncState Ω R)]
+  let φ : EuclideanSpace ℂ (α × β) := ((‖truncState Ω R‖⁻¹ : ℝ) : ℂ) • truncState Ω R
+  refine ⟨φ, ?_, hasSchmidtRankLe_smul (hasSchmidtRankLe_truncState Ω R) _, ?_⟩
+  · simp only [φ, norm_smul, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_pos (inv_pos.mpr hnorm_pos), inv_mul_cancel₀ hnorm_pos.ne']
+  · simp only [φ, inner_smul_right, inner_truncState, hΩ, one_pow, norm_mul, Complex.norm_real,
+      Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hnorm_pos), abs_of_pos hpos, mul_pow, inv_pow,
+      hnorm_sq]
+    field_simp [hpos.ne']
+
 /-- Existence of a unit product state achieving overlap squared `topSchmidtSq Ω` when `‖Ω‖ = 1`. -/
 theorem exists_product_state_overlap_eq_top_schmidt {Ω : EuclideanSpace ℂ (α × β)}
     (hΩ : ‖Ω‖ = 1) :
     ∃ φ : EuclideanSpace ℂ (α × β),
       ‖φ‖ = 1 ∧ HasSchmidtRankLe φ 1 ∧ ‖⟪Ω, φ⟫_ℂ‖ ^ 2 = topSchmidtSq Ω := by
-  obtain ⟨hα, htop_pos⟩ := topSchmidtSq_pos_of_norm_eq_one hΩ
+  obtain ⟨hα, _⟩ := topSchmidtSq_pos_of_norm_eq_one hΩ
   have hsum_top : (∑ k ∈ Finset.univ.filter (fun k : Fin (Fintype.card α) => k.val < 1),
       schmidtSqCoeffs Ω k) = topSchmidtSq Ω := by
     have hfilt : Finset.univ.filter (fun k : Fin (Fintype.card α) => k.val < 1) =
@@ -797,15 +657,11 @@ theorem exists_product_state_overlap_eq_top_schmidt {Ω : EuclideanSpace ℂ (α
         Nat.lt_one_iff, Fin.ext_iff]
     rw [hfilt, Finset.sum_singleton]
     simp only [topSchmidtSq, hα, ↓reduceDIte]
-  have htail : schmidtTail Ω 1 = 1 - topSchmidtSq Ω := by
-    have h := sum_lt_add_schmidtTail Ω 1
-    rw [hΩ, one_pow, hsum_top] at h
-    linarith
-  have htail_lt : schmidtTail Ω 1 < 1 := by linarith
-  obtain ⟨φ, hφ1, hφr, hφov⟩ := exists_rank_le_state_overlap_eq_one_sub_tail hΩ htail_lt
+  obtain ⟨φ, hφ1, hφr, hφov⟩ := exists_rank_le_state_overlap_eq_one_sub_tail hΩ Nat.zero_lt_one
   refine ⟨φ, hφ1, hφr, ?_⟩
-  rw [hφov, htail]
-  ring
+  have h := sum_lt_add_schmidtTail Ω 1
+  rw [hΩ, one_pow, hsum_top] at h
+  linarith
 
 /-- Quadratic form identity evaluating `∑_j |⟨u, Ω_j⟩|² = ⟨u, ρ_A u⟩ = ∑_k λ_k |⟨u, u_k⟩|²`
 in the orthonormal eigenbasis `schmidtLeftVec Ω` of `reducedLeft Ω`. -/
@@ -819,13 +675,9 @@ private theorem sum_norm_sq_inner_col_eq (Ω : EuclideanSpace ℂ (α × β))
       ((∑ j : β, ‖⟪u, WithLp.toLp 2 (fun i => Ω.ofLp (i, j))⟫_ℂ‖ ^ 2 : ℝ) : ℂ) =
         ⟪u, Matrix.toEuclideanCLM (𝕜 := ℂ) (reducedLeft Ω) u⟫_ℂ := by
     push_cast
-    simp only [hnormC, EuclideanSpace.inner_eq_star_dotProduct, toEuclideanCLM_apply_ofLp,
+    sum_ring [hnormC, EuclideanSpace.inner_eq_star_dotProduct, Matrix.ofLp_toEuclideanCLM,
       mulVec, dotProduct, reducedLeft, partialTraceRight_apply, pureState_apply, Pi.star_apply,
-      star_sum, star_mul', star_star, Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun _ _ => ?_
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+      star_sum, star_mul', star_star]
   have hspec :
       ⟪u, Matrix.toEuclideanCLM (𝕜 := ℂ) (reducedLeft Ω) u⟫_ℂ =
         ((∑ k : Fin (Fintype.card α),
@@ -838,8 +690,8 @@ private theorem sum_norm_sq_inner_col_eq (Ω : EuclideanSpace ℂ (α × β))
       refine Finset.sum_congr rfl fun k _ => ?_
       have heig : Matrix.toEuclideanCLM (𝕜 := ℂ) (reducedLeft Ω) (B k) =
           (schmidtSqCoeffs Ω k : ℂ) • B k := by
-        ext i
-        rw [← schmidtLeftVec_eq_basis Ω k, toEuclideanCLM_apply_ofLp,
+        apply WithLp.ofLp_injective 2
+        rw [Matrix.ofLp_toEuclideanCLM, ← schmidtLeftVec_eq_basis Ω k,
           reducedLeft_mulVec_schmidtLeftVec Ω k]
         rfl
       rw [map_smul, heig, smul_smul]
@@ -881,7 +733,8 @@ private theorem exists_weights_norm_inner_sq_le (Ω : EuclideanSpace ℂ (α × 
     rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Fintype.sum_prod_type, Finset.sum_comm]
     refine Finset.sum_congr rfl fun j _ => ?_
     have hP_col : P (ψcol j) = ψcol j :=
-      W.starProjection_eq_self_iff.mpr ⟨_, col_mem_range_coefficients ψ j, rfl⟩
+      W.starProjection_eq_self_iff.mpr
+        ⟨_, (Matrix.range_mulVecLin (coefficients ψ)).symm ▸ Submodule.subset_span ⟨j, rfl⟩, rfl⟩
     change ⟪Ωcol j, ψcol j⟫_ℂ = _
     conv_lhs => rw [← hP_col]
     exact (W.inner_starProjection_left_eq_right (Ωcol j) (ψcol j)).symm
@@ -1032,10 +885,12 @@ theorem pow {K : Matrix (α × β) (α × β) ℂ} {Ω : EuclideanSpace ℂ (α 
   have horth : ∀ k : ℕ, ∀ φ : EuclideanSpace ℂ (α × β), ⟪Ω, φ⟫_ℂ = 0 →
       ⟪Ω, Matrix.toEuclideanCLM (𝕜 := ℂ) (K ^ k) φ⟫_ℂ = 0 := fun k => by
     induction k with
-    | zero => intro φ hφ; rwa [pow_zero, toEuclideanCLM_one_apply]
+    | zero =>
+      intro φ hφ
+      rwa [pow_zero, map_one, one_apply_eq_self]
     | succ k ih =>
       intro φ hφ
-      rw [pow_succ', toEuclideanCLM_mul_apply]
+      rw [pow_succ', map_mul, mul_apply_eq_comp]
       exact h.maps_orth _ (ih φ hφ)
   refine
     { unit_gs := h.unit_gs
@@ -1045,20 +900,24 @@ theorem pow {K : Matrix (α × β) (α × β) ℂ} {Ω : EuclideanSpace ℂ (α 
       shrinking := ?_
       entangling := ?_ }
   · induction r with
-    | zero => rw [pow_zero, toEuclideanCLM_one_apply]
-    | succ r ih => rw [pow_succ', toEuclideanCLM_mul_apply, ih, h.fixed_gs]
+    | zero => rw [pow_zero, map_one, one_apply_eq_self]
+    | succ r ih => rw [pow_succ', map_mul, mul_apply_eq_comp, ih, h.fixed_gs]
   · induction r with
-    | zero => intro φ _; rw [pow_zero, pow_zero, toEuclideanCLM_one_apply, one_mul]
+    | zero =>
+      intro φ _
+      rw [pow_zero, pow_zero, map_one, one_apply_eq_self, one_mul]
     | succ r ih =>
       intro φ hφ
-      rw [pow_succ', toEuclideanCLM_mul_apply, pow_succ', mul_assoc]
+      rw [pow_succ', map_mul, mul_apply_eq_comp, pow_succ', mul_assoc]
       exact (h.shrinking _ (horth r φ hφ)).trans
         (mul_le_mul_of_nonneg_left (ih φ hφ) h.nonneg_delta)
   · induction r with
-    | zero => intro φ m hφ; simpa only [pow_zero, toEuclideanCLM_one_apply, one_mul] using hφ
+    | zero =>
+      intro φ m hφ
+      simpa only [pow_zero, map_one, one_apply_eq_self, one_mul] using hφ
     | succ r ih =>
       intro φ m hφ
-      rw [pow_succ', toEuclideanCLM_mul_apply, pow_succ', mul_assoc]
+      rw [pow_succ', map_mul, mul_apply_eq_comp, pow_succ', mul_assoc]
       exact h.entangling _ _ (ih φ m hφ)
 
 end IsAGSP
@@ -1087,26 +946,10 @@ private theorem agsp_apply_decomp {K : Matrix (α × β) (α × β) ℂ} {Ω : E
   have hKperp_orth : ⟪Ω, Matrix.toEuclideanCLM (𝕜 := ℂ) K φ_perp⟫_ℂ = 0 :=
     h.maps_orth _ hperp_orth
   have hpyth_vec : ∀ u : EuclideanSpace ℂ (α × β), ⟪Ω, u⟫_ℂ = 0 →
-      ‖a • Ω + u‖ ^ 2 = ‖a‖ ^ 2 + ‖u‖ ^ 2 := by
-    intro u hu
-    have hre : (⟪a • Ω + u, a • Ω + u⟫_ℂ).re = ‖a • Ω + u‖ ^ 2 := by
-      rw [inner_self_eq_norm_sq_to_K]
-      change ((‖a • Ω + u‖ : ℂ) ^ 2).re = ‖a • Ω + u‖ ^ 2
-      rw [← Complex.ofReal_pow, Complex.ofReal_re]
-    have h1 := congrArg Complex.re (inner_add_add_self (𝕜 := ℂ) (a • Ω) u)
-    rw [hre, Complex.add_re, Complex.add_re, Complex.add_re] at h1
-    have ha_norm : (⟪a • Ω, a • Ω⟫_ℂ).re = ‖a‖ ^ 2 := by
-      rw [inner_self_eq_norm_sq_to_K, norm_smul, h.unit_gs, mul_one]
-      change ((‖a‖ : ℂ) ^ 2).re = ‖a‖ ^ 2
-      rw [← Complex.ofReal_pow, Complex.ofReal_re]
-    have hu_norm : (⟪u, u⟫_ℂ).re = ‖u‖ ^ 2 := by
-      rw [inner_self_eq_norm_sq_to_K]
-      change ((‖u‖ : ℂ) ^ 2).re = ‖u‖ ^ 2
-      rw [← Complex.ofReal_pow, Complex.ofReal_re]
-    have hc1 : ⟪a • Ω, u⟫_ℂ = 0 := by rw [inner_smul_left, hu, mul_zero]
-    have hc2 : ⟪u, a • Ω⟫_ℂ = 0 := by rw [← inner_conj_symm, hc1, map_zero]
-    rw [ha_norm, hu_norm, hc1, hc2, Complex.zero_re] at h1
-    linarith
+      ‖a • Ω + u‖ ^ 2 = ‖a‖ ^ 2 + ‖u‖ ^ 2 := fun u hu => by
+    have h0 := norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero (𝕜 := ℂ) (a • Ω) u
+      (by rw [inner_smul_left, hu, mul_zero])
+    simpa only [sq, norm_smul, h.unit_gs, mul_one] using h0
   have hperp_sq : ‖φ_perp‖ ^ 2 = 1 - ‖a‖ ^ 2 := by
     have h := hpyth_vec φ_perp hperp_orth
     rw [← hφ_split, hφ, one_pow] at h
@@ -1171,6 +1014,11 @@ private theorem agsp_product_bootstrap {K : Matrix (α × β) (α × β) ℂ}
   have hD0 : (0 : ℝ) ≤ (D : ℝ) := Nat.cast_nonneg D
   nlinarith
 
+private theorem agsp_pos_rank {K : Matrix (α × β) (α × β) ℂ} {Ω : EuclideanSpace ℂ (α × β)}
+    {D : ℕ} {Δ : ℝ} (h : IsAGSP K Ω D Δ) : 0 < D := by
+  obtain ⟨_, _, _, hboot, _⟩ := agsp_product_bootstrap h
+  exact Nat.pos_of_ne_zero fun h0 => by subst h0; norm_num at hboot
+
 /-- **Sharper ALV12 Lemma III.2 Bootstrap** ([AradLandauVazirani2012], arXiv:1111.2970v2, §III,
 Lemma III.2, p. 6): for any `(D, Δ)`-AGSP (`1 ≤ D` follows automatically from `IsAGSP`), the
 leading squared Schmidt coefficient of `Ω` obeys `1 / D - Δ² ≤ λ₀` (in particular, `1 / (2 D) ≤
@@ -1179,8 +1027,7 @@ theorem agsp_top_schmidt_ge {K : Matrix (α × β) (α × β) ℂ} {Ω : Euclide
     {D : ℕ} {Δ : ℝ} (h : IsAGSP K Ω D Δ) :
     1 / (D : ℝ) - Δ ^ 2 ≤ topSchmidtSq Ω := by
   obtain ⟨_, _, _, hboot, _⟩ := agsp_product_bootstrap h
-  have hD : 1 ≤ D := Nat.one_le_iff_ne_zero.mpr fun h0 => by subst h0; norm_num at hboot
-  have hDpos : (0 : ℝ) < (D : ℝ) := Nat.cast_pos.mpr (Nat.lt_of_lt_of_le Nat.zero_lt_one hD)
+  have hDpos : (0 : ℝ) < (D : ℝ) := Nat.cast_pos.mpr (agsp_pos_rank h)
   have hdiv : 1 / (D : ℝ) ≤ topSchmidtSq Ω + Δ ^ 2 := by
     rw [div_le_iff₀ hDpos]
     linarith
@@ -1197,9 +1044,7 @@ theorem agsp_exists_product_state_overlap_ge {K : Matrix (α × β) (α × β) �
     ∃ φ : EuclideanSpace ℂ (α × β),
       ‖φ‖ = 1 ∧ HasSchmidtRankLe φ 1 ∧ 1 / Real.sqrt (2 * (D : ℝ)) ≤ ‖⟪Ω, φ⟫_ℂ‖ := by
   obtain ⟨φ, hφ1, hφr, hφov⟩ := exists_product_state_overlap_eq_top_schmidt h.unit_gs
-  obtain ⟨_, _, _, hboot, _⟩ := agsp_product_bootstrap h
-  have hD : 1 ≤ D := Nat.one_le_iff_ne_zero.mpr fun h0 => by subst h0; norm_num at hboot
-  have hDpos : (0 : ℝ) < (D : ℝ) := Nat.cast_pos.mpr (Nat.lt_of_lt_of_le Nat.zero_lt_one hD)
+  have hDpos : (0 : ℝ) < (D : ℝ) := Nat.cast_pos.mpr (agsp_pos_rank h)
   have hge := agsp_top_schmidt_ge h
   have hΔ2 : Δ ^ 2 ≤ 1 / (2 * (D : ℝ)) := by
     rw [le_div_iff₀ (by positivity)]
@@ -1241,7 +1086,7 @@ private theorem agsp_schmidtTail_pow_succ_step {K : Matrix (α × β) (α × β)
       (Δ ^ (2 * s) * schmidtTail Ω D) / (1 - (D : ℝ) * Δ ^ 2) := by
   have htail_D := agsp_schmidtTail_le h
   obtain ⟨ψ₀, hψ₀1, hψ₀r, hψ₀ov⟩ :=
-    exists_rank_le_state_overlap_eq_one_sub_tail h.unit_gs (lt_of_le_of_lt htail_D hsmall)
+    exists_rank_le_state_overlap_eq_one_sub_tail h.unit_gs (agsp_pos_rank h)
   have hKs := h.pow s
   obtain ⟨hKs_in, hKs_sq, hKs_perp⟩ := agsp_apply_decomp hKs hψ₀1
   have hdenom_pos : 0 < 1 - (D : ℝ) * Δ ^ 2 := by linarith
@@ -1303,9 +1148,7 @@ theorem agsp_schmidtTail_pow_le {K : Matrix (α × β) (α × β) ℂ}
   have hdenom_pos : 0 < 1 - (D : ℝ) * Δ ^ 2 := by linarith
   cases r with
   | zero =>
-    obtain ⟨_, _, _, hboot, _⟩ := agsp_product_bootstrap h
-    have hD1 : (1 : ℝ) ≤ (D : ℝ) := by
-      exact_mod_cast (Nat.one_le_iff_ne_zero.mpr fun h0 => by subst h0; norm_num at hboot)
+    have hD1 : (1 : ℝ) ≤ (D : ℝ) := by exact_mod_cast agsp_pos_rank h
     have htail1 : schmidtTail Ω 1 ≤ 1 := by
       have hsum := sum_lt_add_schmidtTail Ω 1
       rw [h.unit_gs, one_pow] at hsum
@@ -1360,104 +1203,32 @@ section DetectabilityAGSP
 
 variable {n q : ℕ}
 
-/-- Canonical bipartition equivalence splitting `n` qudits into `A` and `Finset.univ \ A`. -/
-@[expose] def bipartitionEquiv (A : Finset (Fin n)) :
-    QuditConfig n q ≃ (A → Fin q) × ((Finset.univ \ A : Finset (Fin n)) → Fin q) where
-  toFun x := (fun a => x a.val, fun b => x b.val)
-  invFun p i :=
-    if h : i ∈ A then p.fst ⟨i, h⟩
-    else p.snd ⟨i, Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, h⟩⟩
-  left_inv x := by
-    funext i
-    by_cases h : i ∈ A <;> simp only [h, ↓reduceDIte]
-  right_inv p := by
-    rcases p with ⟨pA, pB⟩
-    ext a
-    · simp only [a.property, ↓reduceDIte, Subtype.coe_eta]
-    · have ha : a.val ∉ A := (Finset.mem_sdiff.mp a.property).2
-      simp only [ha, ↓reduceDIte, Subtype.coe_eta]
-
-/-- Reindex an `n`-qudit pure state across the bipartition `A ⊔ (univ \ A)`. -/
-@[expose] noncomputable def reindexState (A : Finset (Fin n))
-    (ψ : EuclideanSpace ℂ (QuditConfig n q)) :
-    EuclideanSpace ℂ ((A → Fin q) × ((Finset.univ \ A : Finset (Fin n)) → Fin q)) :=
-  WithLp.toLp 2 (fun p => ψ.ofLp ((bipartitionEquiv A).symm p))
-
-/-- Reindex an `n`-qudit operator across the bipartition `A ⊔ (univ \ A)`. -/
+/-- Reindex an `n`-qudit operator across the bipartition `A ⊔ Aᶜ` via `configSplitEquiv`. -/
 @[expose] def reindexOp (A : Finset (Fin n)) (M : QuditOp n q) :
-    Matrix ((A → Fin q) × ((Finset.univ \ A : Finset (Fin n)) → Fin q))
-           ((A → Fin q) × ((Finset.univ \ A : Finset (Fin n)) → Fin q)) ℂ :=
-  Matrix.reindex (bipartitionEquiv A) (bipartitionEquiv A) M
+    Matrix ((A → Fin q) × ((Aᶜ : Finset (Fin n)) → Fin q))
+           ((A → Fin q) × ((Aᶜ : Finset (Fin n)) → Fin q)) ℂ :=
+  Matrix.reindex (configSplitEquiv A) (configSplitEquiv A) M
 
-private theorem norm_reindexState (A : Finset (Fin n))
-    (ψ : EuclideanSpace ℂ (QuditConfig n q)) :
-    ‖reindexState A ψ‖ = ‖ψ‖ := by
-  have hsq : ‖reindexState A ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    exact Equiv.sum_comp (bipartitionEquiv A).symm (fun x => ‖ψ.ofLp x‖ ^ 2)
-  nlinarith [norm_nonneg (reindexState A ψ), norm_nonneg ψ]
-
-private theorem inner_reindexState (A : Finset (Fin n))
-    (ψ φ : EuclideanSpace ℂ (QuditConfig n q)) :
-    ⟪reindexState A ψ, reindexState A φ⟫_ℂ = ⟪ψ, φ⟫_ℂ := by
-  rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
-    dotProduct, dotProduct]
-  exact Equiv.sum_comp (bipartitionEquiv A).symm (fun x => φ.ofLp x * star (ψ.ofLp x))
-
-private theorem reindexOp_apply (A : Finset (Fin n)) (M : QuditOp n q)
-    (p₁ p₂ : (A → Fin q) × ((Finset.univ \ A : Finset (Fin n)) → Fin q)) :
-    reindexOp A M p₁ p₂ =
-      M ((bipartitionEquiv A).symm p₁) ((bipartitionEquiv A).symm p₂) := rfl
-
-private theorem reindexOp_mul (A : Finset (Fin n)) (M N : QuditOp n q) :
-    reindexOp A (M * N) = reindexOp A M * reindexOp A N := by
-  ext p₁ p₂
-  simp only [reindexOp_apply, Matrix.mul_apply]
-  exact (Equiv.sum_comp (bipartitionEquiv A).symm
-    (fun z => M ((bipartitionEquiv A).symm p₁) z * N z ((bipartitionEquiv A).symm p₂))).symm
-
-private theorem reindexOp_one (A : Finset (Fin n)) :
-    reindexOp A (1 : QuditOp n q) = 1 := by
-  ext p₁ p₂
-  simp only [reindexOp_apply, Matrix.one_apply, Equiv.apply_eq_iff_eq]
-
-private theorem toEuclideanCLM_reindexOp (A : Finset (Fin n)) (M : QuditOp n q)
-    (ψ : EuclideanSpace ℂ (QuditConfig n q)) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) (reindexOp A M) (reindexState A ψ) =
-      reindexState A (Matrix.toEuclideanCLM (𝕜 := ℂ) M ψ) := by
-  ext p
-  simp only [toEuclideanCLM_apply_ofLp, reindexState, reindexOp_apply, mulVec, dotProduct]
-  exact Equiv.sum_comp (bipartitionEquiv A).symm
-    (fun z => M ((bipartitionEquiv A).symm p) z * ψ.ofLp z)
-
-private theorem reindexState_surjective (A : Finset (Fin n)) :
-    Function.Surjective (reindexState (q := q) A) := by
-  intro φ
-  refine ⟨WithLp.toLp 2 (fun x => φ.ofLp (bipartitionEquiv A x)), ?_⟩
-  ext p
-  simp only [reindexState, Equiv.apply_symm_apply]
-
-private theorem bipartition_outside_iff (A S : Finset (Fin n))
-    (xA yA : A → Fin q) (xB yB : (Finset.univ \ A : Finset (Fin n)) → Fin q) :
+private theorem configSplitEquiv_outside_iff (A S : Finset (Fin n))
+    (xA yA : A → Fin q) (xB yB : (Aᶜ : Finset (Fin n)) → Fin q) :
     (∀ i : Fin n, i ∉ S →
-      (bipartitionEquiv A).symm (xA, xB) i = (bipartitionEquiv A).symm (yA, yB) i) ↔
+      (configSplitEquiv A).symm (xA, xB) i = (configSplitEquiv A).symm (yA, yB) i) ↔
     (∀ a : A, a.val ∉ S → xA a = yA a) ∧
-    (∀ b : (Finset.univ \ A : Finset (Fin n)), b.val ∉ S → xB b = yB b) := by
+    (∀ b : (Aᶜ : Finset (Fin n)), b.val ∉ S → xB b = yB b) := by
   constructor
   · intro h
     refine ⟨fun a ha => ?_, fun b hb => ?_⟩
     · have := h a.val ha
-      simpa only [bipartitionEquiv, Equiv.coe_fn_symm_mk, a.property, ↓reduceDIte] using this
-    · have hnotA : b.val ∉ A := (Finset.mem_sdiff.mp b.property).2
+      simpa only [configSplitEquiv, Equiv.coe_fn_symm_mk, a.property, ↓reduceDIte] using this
+    · have hnotA : b.val ∉ A := Finset.mem_compl.mp b.property
       have := h b.val hb
-      simpa only [bipartitionEquiv, Equiv.coe_fn_symm_mk, hnotA, ↓reduceDIte] using this
+      simpa only [configSplitEquiv, Equiv.coe_fn_symm_mk, hnotA, ↓reduceDIte] using this
   · rintro ⟨hA, hB⟩ i hi
     by_cases hiA : i ∈ A
-    · simpa only [bipartitionEquiv, Equiv.coe_fn_symm_mk, hiA, ↓reduceDIte] using
+    · simpa only [configSplitEquiv, Equiv.coe_fn_symm_mk, hiA, ↓reduceDIte] using
         hA ⟨i, hiA⟩ hi
-    · have hiB : i ∈ (Finset.univ \ A : Finset (Fin n)) :=
-        Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiA⟩
-      simpa only [bipartitionEquiv, Equiv.coe_fn_symm_mk, hiA, ↓reduceDIte] using
+    · have hiB : i ∈ (Aᶜ : Finset (Fin n)) := Finset.mem_compl.mpr hiA
+      simpa only [configSplitEquiv, Equiv.coe_fn_symm_mk, hiA, ↓reduceDIte] using
         hB ⟨i, hiB⟩ hi
 
 /-- Helper: decomposing `reindexOp A (liftOp S M)` along the `A`-side intersection `S ∩ A` yields
@@ -1466,7 +1237,7 @@ private theorem hasOpSchmidtRankLe_reindexOp_liftOp_left (A S : Finset (Fin n))
     (M : Matrix (S → Fin q) (S → Fin q) ℂ) :
     HasOpSchmidtRankLe (reindexOp A (liftOp S M)) (q ^ (2 * (S ∩ A).card)) := by
   let SA : Finset (Fin n) := S ∩ A
-  let Bset : Finset (Fin n) := Finset.univ \ A
+  let Bset : Finset (Fin n) := Aᶜ
   let toA : SA → A := fun i => ⟨i.val, (Finset.mem_inter.mp i.property).2⟩
   let e : (SA → Fin q) × (SA → Fin q) ≃ Fin (q ^ (2 * SA.card)) :=
     (Fintype.equivFin _).trans (finCongr (by
@@ -1474,7 +1245,7 @@ private theorem hasOpSchmidtRankLe_reindexOp_liftOp_left (A S : Finset (Fin n))
         ← pow_add, two_mul]))
   let glue : (SA → Fin q) → (Bset → Fin q) → (S → Fin q) := fun u xB i =>
     if h : i.val ∈ A then u ⟨i.val, Finset.mem_inter.mpr ⟨i.property, h⟩⟩
-    else xB ⟨i.val, Finset.mem_sdiff.mpr ⟨Finset.mem_univ i.val, h⟩⟩
+    else xB ⟨i.val, Finset.mem_compl.mpr h⟩
   let opA : Fin (q ^ (2 * SA.card)) → Matrix (A → Fin q) (A → Fin q) ℂ := fun m xA yA =>
     if (∀ i : SA, xA (toA i) = (e.symm m).fst i ∧ yA (toA i) = (e.symm m).snd i) ∧
         (∀ a : A, a.val ∉ S → xA a = yA a)
@@ -1488,16 +1259,17 @@ private theorem hasOpSchmidtRankLe_reindexOp_liftOp_left (A S : Finset (Fin n))
   let p₀ : (SA → Fin q) × (SA → Fin q) := (fun i => xA (toA i), fun i => yA (toA i))
   rw [Finset.sum_eq_single p₀]
   · change reindexOp A (liftOp S M) (xA, xB) (yA, yB) = opA (e p₀) xA yA * opB (e p₀) xB yB
-    simp only [opA, opB, Equiv.symm_apply_apply, reindexOp_apply, liftOp_apply]
+    simp only [opA, opB, Equiv.symm_apply_apply, reindexOp, Matrix.reindex_apply,
+      Matrix.submatrix_apply, liftOp_apply]
     have hglue : ∀ (uA : A → Fin q) (uB : Bset → Fin q),
-        (fun i : S => (bipartitionEquiv A).symm (uA, uB) i.val) =
+        (fun i : S => (configSplitEquiv A).symm (uA, uB) i.val) =
           glue (fun i => uA (toA i)) uB := fun uA uB => funext fun i => by
       by_cases hiA : i.val ∈ A <;>
-        simp only [bipartitionEquiv, Equiv.coe_fn_symm_mk, glue, toA, hiA, ↓reduceDIte]
+        simp only [configSplitEquiv, Equiv.coe_fn_symm_mk, glue, toA, hiA, ↓reduceDIte]
     have hmatch : ∀ i : SA, xA (toA i) = p₀.fst i ∧ yA (toA i) = p₀.snd i := fun _ => ⟨rfl, rfl⟩
-    simp only [bipartition_outside_iff, hglue xA xB, hglue yA yB, Bset]
+    simp only [configSplitEquiv_outside_iff, hglue xA xB, hglue yA yB, Bset]
     by_cases hA : ∀ a : A, a.val ∉ S → xA a = yA a <;>
-      by_cases hB : ∀ b : (Finset.univ \ A : Finset (Fin n)), b.val ∉ S → xB b = yB b
+      by_cases hB : ∀ b : (Aᶜ : Finset (Fin n)), b.val ∉ S → xB b = yB b
     · simp only [eq_true hA, eq_true hB, eq_true hmatch, and_self, ↓reduceIte, one_mul]; rfl
     · simp only [eq_true hA, eq_false hB, eq_true hmatch, and_false, ↓reduceIte, mul_zero]
     · simp only [eq_false hA, eq_true hB, eq_true hmatch, false_and, and_false, ↓reduceIte,
@@ -1511,19 +1283,18 @@ private theorem hasOpSchmidtRankLe_reindexOp_liftOp_left (A S : Finset (Fin n))
   · intro h; exact absurd (Finset.mem_univ p₀) h
 
 /-- Helper: decomposing `reindexOp A (liftOp S M)` along the `B`-side intersection `S \ A`
-follows from `hasOpSchmidtRankLe_reindexOp_liftOp_left` on `univ \ A` by swapping bipartition
+follows from `hasOpSchmidtRankLe_reindexOp_liftOp_left` on `Aᶜ` by swapping bipartition
 factors. -/
 private theorem hasOpSchmidtRankLe_reindexOp_liftOp_right (A S : Finset (Fin n))
     (M : Matrix (S → Fin q) (S → Fin q) ℂ) :
     HasOpSchmidtRankLe (reindexOp A (liftOp S M)) (q ^ (2 * (S \ A).card)) := by
-  let B : Finset (Fin n) := Finset.univ \ A
+  let B : Finset (Fin n) := Aᶜ
   have hSB : S ∩ B = S \ A := by
     ext i
-    simp only [B, Finset.mem_inter, Finset.mem_sdiff, Finset.mem_univ, true_and]
-  let eA : ((Finset.univ \ B : Finset (Fin n)) → Fin q) ≃ (A → Fin q) :=
+    simp only [B, Finset.mem_inter, Finset.mem_compl, Finset.mem_sdiff]
+  let eA : ((Bᶜ : Finset (Fin n)) → Fin q) ≃ (A → Fin q) :=
     Equiv.arrowCongr
-      (Equiv.subtypeEquivRight fun i => by
-        simp only [B, Finset.mem_sdiff, Finset.mem_univ, true_and, not_not])
+      (Equiv.subtypeEquivRight fun i => by simp only [B, Finset.mem_compl, not_not])
       (Equiv.refl _)
   have hswap :=
     hasOpSchmidtRankLe_reindex_prod eA (Equiv.refl _)
@@ -1536,25 +1307,24 @@ private theorem hasOpSchmidtRankLe_reindexOp_liftOp_right (A S : Finset (Fin n))
     ext ⟨xA, xB⟩ ⟨yA, yB⟩
     simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Equiv.prodCongr_symm,
       Equiv.prodCongr_apply, Equiv.refl_symm, Equiv.refl_apply, Prod.map_apply,
-      Equiv.prodComm_symm, Equiv.prodComm_apply, Prod.swap_prod_mk, reindexOp_apply]
+      Equiv.prodComm_symm, Equiv.prodComm_apply, Prod.swap_prod_mk, reindexOp]
     have hcfg : ∀ (uA : A → Fin q) (uB : B → Fin q),
-        (bipartitionEquiv B).symm (uB, eA.symm uA) = (bipartitionEquiv A).symm (uA, uB) := by
+        (configSplitEquiv B).symm (uB, eA.symm uA) = (configSplitEquiv A).symm (uA, uB) := by
       intro uA uB
       funext i
       by_cases hiA : i ∈ A
-      · have hiB : i ∉ B := by
-          simp only [B, Finset.mem_sdiff, Finset.mem_univ, hiA, not_true_eq_false, and_false,
-            not_false_eq_true]
-        simp only [bipartitionEquiv, Equiv.coe_fn_symm_mk, hiB, hiA, ↓reduceDIte]
+      · have hiB : i ∉ B := by simp only [B, Finset.mem_compl, hiA, not_true_eq_false,
+          not_false_eq_true]
+        simp only [configSplitEquiv, Equiv.coe_fn_symm_mk, hiB, hiA, ↓reduceDIte]
         rfl
-      · have hiB : i ∈ B := Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiA⟩
-        simp only [bipartitionEquiv, Equiv.coe_fn_symm_mk, hiB, hiA, ↓reduceDIte]
+      · have hiB : i ∈ B := Finset.mem_compl.mpr hiA
+        simp only [configSplitEquiv, Equiv.coe_fn_symm_mk, hiB, hiA, ↓reduceDIte]
     rw [hcfg xA xB, hcfg yA yB]
   rwa [heq] at hswap
 
 /-- Operator Schmidt rank bound for any locally supported `n`-qudit operator across a cut `A`:
 `HasOpSchmidtRankLe (reindexOp A (liftOp S M)) (q ^ (2 * min (S ∩ A).card (S \ A).card))`.
-In particular, terms contained in `A` or `univ \ A` have operator Schmidt rank `1`, and 2-local
+In particular, terms contained in `A` or `Aᶜ` have operator Schmidt rank `1`, and 2-local
 crossing terms have operator Schmidt rank at most `q²`. -/
 theorem hasOpSchmidtRankLe_reindexOp_liftOp (A S : Finset (Fin n))
     (M : Matrix (S → Fin q) (S → Fin q) ℂ) :
@@ -1592,13 +1362,16 @@ noncomputable def localLayeredHamiltonian {m g : ℕ} (S : Fin m → Finset (Fin
     LayeredProjectorHamiltonian (EuclideanSpace ℂ (QuditConfig n q)) m g where
   Q := fun i => Matrix.toEuclideanCLM (𝕜 := ℂ) (liftOp (S i) (Q_loc i))
   isIdemp := fun i => by
-    rw [← toEuclideanCLM_mul, liftOp_mul, (hproj i).idempotent]
-  isSelfAdjoint := fun i =>
-    isSelfAdjoint_toEuclideanCLM_of_isHermitian (by
-      rw [Matrix.IsHermitian, liftOp_conjTranspose, (hproj i).isHermitian.eq])
+    rw [← map_mul, liftOp_mul, (hproj i).idempotent]
+  isSelfAdjoint := fun i => by
+    change star (Matrix.toEuclideanCLM (𝕜 := ℂ) (liftOp (S i) (Q_loc i))) = _
+    rw [← map_star]
+    exact congrArg (Matrix.toEuclideanCLM (𝕜 := ℂ))
+      ((liftOp_conjTranspose (S i) (Q_loc i)).trans
+        (congrArg (liftOp (S i)) (hproj i).isHermitian.eq))
   layer := layer
   comm_same_layer := fun i j hij => by
-    rw [← toEuclideanCLM_mul, ← toEuclideanCLM_mul, hcomm i j hij]
+    rw [← map_mul, ← map_mul, hcomm i j hij]
 
 @[simp] theorem localLayeredHamiltonian_Q {m g : ℕ} (S : Fin m → Finset (Fin n))
     (Q_loc : ∀ i : Fin m, Matrix (S i → Fin q) (S i → Fin q) ℂ)
@@ -1623,15 +1396,6 @@ noncomputable def localLayeredHamiltonian {m g : ℕ} (S : Fin m → Finset (Fin
     (localLayeredHamiltonian S Q_loc hproj layer hcomm).layer i = layer i := by
   rfl
 
-private theorem toEuclideanCLM_listProd {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (L : List (Matrix ι ι ℂ)) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) L.prod =
-      (L.map (Matrix.toEuclideanCLM (𝕜 := ℂ))).prod := by
-  induction L with
-  | nil => simp only [List.prod_nil, List.map_nil, toEuclideanCLM_one]
-  | cons M ms ih =>
-    rw [List.prod_cons, List.map_cons, List.prod_cons, toEuclideanCLM_mul, ih]
-
 /-- The Euclidean continuous linear map induced by `localDLMatrix` equals the abstract
 detectability operator `dlOp` of `localLayeredHamiltonian`. -/
 theorem toEuclideanCLM_localDLMatrix {m g : ℕ} (S : Fin m → Finset (Fin n))
@@ -1647,12 +1411,11 @@ theorem toEuclideanCLM_localDLMatrix {m g : ℕ} (S : Fin m → Finset (Fin n))
   have hlayer : ∀ r : Fin g,
       Matrix.toEuclideanCLM (𝕜 := ℂ) (localLayerMatrix S Q_loc layer r) = L.layerProj r := by
     intro r
-    rw [localLayerMatrix, toEuclideanCLM_listProd, List.map_map, L.layerProj_eq_prod]
+    rw [localLayerMatrix, map_list_prod, List.map_map, L.layerProj_eq_prod]
     congr 1
     refine List.map_congr_left fun i _ => ?_
-    simp only [Function.comp_apply, toEuclideanCLM_sub, toEuclideanCLM_one, L,
-      localLayeredHamiltonian]
-  rw [localDLMatrix, toEuclideanCLM_listProd, List.map_map, L.dlOp_eq_prod]
+    simp only [Function.comp_apply, map_sub, map_one, L, localLayeredHamiltonian]
+  rw [localDLMatrix, map_list_prod, List.map_map, L.dlOp_eq_prod]
   congr 1
   exact List.map_congr_left fun r _ => hlayer r
 
@@ -1662,11 +1425,14 @@ private theorem hasOpSchmidtRankLe_reindexOp_listProd {ι : Type*} (A : Finset (
     HasOpSchmidtRankLe (reindexOp A (xs.map f).prod) (q ^ (2 * (xs.map w).sum)) := by
   induction xs with
   | nil =>
-    simp only [List.map_nil, List.prod_nil, reindexOp_one, List.sum_nil, mul_zero, pow_zero]
+    simp only [List.map_nil, List.prod_nil, reindexOp, Matrix.reindex_apply,
+      Matrix.submatrix_one_equiv, List.sum_nil, mul_zero, pow_zero]
     exact hasOpSchmidtRankLe_one
   | cons x xs ih =>
-    rw [List.map_cons, List.prod_cons, reindexOp_mul, List.map_cons, List.sum_cons,
-      Nat.mul_add, pow_add]
+    rw [List.map_cons, List.prod_cons, reindexOp, Matrix.reindex_apply,
+      ← Matrix.submatrix_mul_equiv (f x) (xs.map f).prod
+        (configSplitEquiv A).symm (configSplitEquiv A).symm (configSplitEquiv A).symm,
+      List.map_cons, List.sum_cons, Nat.mul_add, pow_add]
     exact hasOpSchmidtRankLe_mul (hf x) ih
 
 private theorem hasOpSchmidtRankLe_reindexOp_localDLMatrix {m g : ℕ}
@@ -1716,7 +1482,7 @@ for a frustration-free layered local projector Hamiltonian on `n` qudits of dime
 unique unit ground state `Ω`, spectral gap `γ ≥ 0`, and conflict degree `≤ d` (`0 < d`),
 across any bipartition `A ⊆ Fin n` of boundary width
 `w = ∑ i, min (S i ∩ A).card (S i \ A).card`, the `ℓ`-th power of `DL(H)` is a
-`(q ^ (2 * w * ℓ), (1 / √(γ / d² + 1)) ^ ℓ)`-AGSP for `reindexState A Ω`. -/
+`(q ^ (2 * w * ℓ), (1 / √(γ / d² + 1)) ^ ℓ)`-AGSP for `reindexVec (configSplitEquiv A) Ω`. -/
 theorem detectability_power_is_agsp_of_width {m g : ℕ}
     (S : Fin m → Finset (Fin n))
     (Q_loc : ∀ i : Fin m, Matrix (S i → Fin q) (S i → Fin q) ℂ)
@@ -1737,42 +1503,52 @@ theorem detectability_power_is_agsp_of_width {m g : ℕ}
     (A : Finset (Fin n)) (ℓ : ℕ) :
     IsAGSP
       (reindexOp A (localDLMatrix S Q_loc layer) ^ ℓ)
-      (reindexState A Ω)
+      (reindexVec (configSplitEquiv A) Ω)
       (q ^ (2 * (∑ i : Fin m, min (S i ∩ A).card (S i \ A).card) * ℓ))
       ((1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) ^ ℓ) := by
   let L := localLayeredHamiltonian S Q_loc hproj layer hcomm
   let DL := localDLMatrix S Q_loc layer
+  let U := reindexVec (configSplitEquiv (q := q) A)
   have hDL_eq : Matrix.toEuclideanCLM (𝕜 := ℂ) DL = L.dlOp :=
     toEuclideanCLM_localDLMatrix S Q_loc hproj layer hcomm
+  have hreindex : ∀ ψ : EuclideanSpace ℂ (QuditConfig n q),
+      Matrix.toEuclideanCLM (𝕜 := ℂ) (reindexOp A DL) (U ψ) =
+        U (Matrix.toEuclideanCLM (𝕜 := ℂ) DL ψ) := fun ψ => by
+    ext p
+    rw [congrFun (Matrix.ofLp_toEuclideanCLM _ _) p, reindexVec_apply,
+      congrFun (Matrix.ofLp_toEuclideanCLM _ _) _]
+    simpa only [U, reindexOp, Matrix.reindex_apply, Function.comp_def, reindexVec_apply,
+      Equiv.symm_symm, Equiv.symm_apply_apply] using
+      congrFun (Matrix.submatrix_mulVec_equiv DL (U ψ).ofLp
+        (configSplitEquiv A).symm (configSplitEquiv A).symm) p
   have hΩ_gs : Ω ∈ L.groundSubspace := by
     rw [hgs]
     exact Submodule.subset_span (Set.mem_singleton Ω)
-  have h1 : IsAGSP (reindexOp A DL) (reindexState A Ω)
+  have h1 : IsAGSP (reindexOp A DL) (U Ω)
       (q ^ (2 * ∑ i : Fin m, min (S i ∩ A).card (S i \ A).card))
       (1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) := by
     refine
-      { unit_gs := by rw [norm_reindexState, hΩ]
+      { unit_gs := by rw [U.norm_map, hΩ]
         nonneg_delta := by positivity
         fixed_gs := by
-          rw [toEuclideanCLM_reindexOp, hDL_eq, L.dlOp_eq_self_of_mem_groundSubspace hΩ_gs]
+          rw [hreindex, hDL_eq, L.dlOp_eq_self_of_mem_groundSubspace hΩ_gs]
         maps_orth := fun φ hφ => ?_
         shrinking := fun φ hφ => ?_
         entangling := fun _ _ hφ =>
           hasSchmidtRankLe_toEuclideanCLM_mul
             (hasOpSchmidtRankLe_reindexOp_localDLMatrix A S Q_loc layer) hφ }
-    · obtain ⟨φ₀, rfl⟩ := reindexState_surjective A φ
-      rw [inner_reindexState] at hφ
-      rw [toEuclideanCLM_reindexOp, inner_reindexState, hDL_eq,
-        ← ContinuousLinearMap.adjoint_inner_left,
+    · obtain ⟨φ₀, rfl⟩ := U.surjective φ
+      rw [U.inner_map_map] at hφ
+      rw [hreindex, U.inner_map_map, hDL_eq, ← ContinuousLinearMap.adjoint_inner_left,
         L.adjoint_dlOp_eq_self_of_mem_groundSubspace hΩ_gs, hφ]
-    · obtain ⟨φ₀, rfl⟩ := reindexState_surjective A φ
-      rw [inner_reindexState] at hφ
+    · obtain ⟨φ₀, rfl⟩ := U.surjective φ
+      rw [U.inner_map_map] at hφ
       have hφ₀_orth : φ₀ ∈ L.groundSubspaceᗮ := by
         rw [hgs, Submodule.mem_orthogonal]
         intro u hu
         obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hu
         rw [inner_smul_left, hφ, mul_zero]
-      rw [toEuclideanCLM_reindexOp, norm_reindexState, norm_reindexState, hDL_eq]
+      rw [hreindex, U.norm_map, U.norm_map, hDL_eq]
       exact L.norm_dlOp_le_of_gap hd_pos hd hγ hgap hφ₀_orth
   have hpow := h1.pow ℓ
   rwa [← pow_mul] at hpow
@@ -1783,7 +1559,8 @@ arXiv:1111.2970v2, §II.B Fact II.1 p. 4 and §III p. 6):
 under the same hypotheses (with `0 < q`), if at most `b` terms cross the bipartition `A`
 (having both `S i ∩ A` and `S i \ A` nonempty) and every crossing term has crossing width
 `min (S i ∩ A).card (S i \ A).card ≤ 1` (in particular, all 2-local terms `(S i).card ≤ 2`),
-then `DL(H)^ℓ` is a `(q ^ (2 * b * ℓ), (1 / √(γ / d² + 1)) ^ ℓ)`-AGSP for `reindexState A Ω`. -/
+then `DL(H)^ℓ` is a `(q ^ (2 * b * ℓ), (1 / √(γ / d² + 1)) ^ ℓ)`-AGSP for
+`reindexVec (configSplitEquiv A) Ω`. -/
 theorem detectability_power_is_agsp {m g : ℕ} (hq : 0 < q)
     (S : Fin m → Finset (Fin n))
     (Q_loc : ∀ i : Fin m, Matrix (S i → Fin q) (S i → Fin q) ℂ)
@@ -1808,7 +1585,7 @@ theorem detectability_power_is_agsp {m g : ℕ} (hq : 0 < q)
     (ℓ : ℕ) :
     IsAGSP
       (reindexOp A (localDLMatrix S Q_loc layer) ^ ℓ)
-      (reindexState A Ω)
+      (reindexVec (configSplitEquiv A) Ω)
       (q ^ (2 * b * ℓ))
       ((1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) ^ ℓ) := by
   have hbase := detectability_power_is_agsp_of_width S Q_loc hproj layer hcomm hd_pos hd hΩ hgs
