@@ -6325,18 +6325,20 @@ register_result "beaver-multiplication-gate-honest-but-curious" where
   ]
   theorems := [
     Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol,
-    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul
+    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivate_beaverMul
   ]
-  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m ≥ 1 of parties \
-    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, and for \
-    m = 0 there is no proper coalition. The dealer functionality beaverTripleFunctionality \
+  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m of parties \
+    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, while \
+    privacy holds for every m ≥ 0 and every static coalition I (including I = Finset.univ, since \
+    sharedMulFunctionality is a share-to-share functionality whose corrupted inputs already \
+    include every share of I). The dealer functionality beaverTripleFunctionality \
     gives party i the triple share (a_i, b_i, c_i), where a and b are uniform share vectors and \
     c is a uniform additive sharing of (Σa)(Σb); for m = 2 this is the book's Beaver triple \
     sharing (p. 1007). beaverMulProtocol is Figure 23.3 for m parties: each party broadcasts \
     (x_i − a_i, y_i − b_i), all parties sum the openings to (u, v), and party i outputs \
     [i = 0]·uv + u·b_i + v·a_i + c_i. sum_output_beaverMulProtocol: on every execution the \
-    output shares sum to (Σx)(Σy). perfectSemiHonestPrivateProper_beaverMul: for every proper \
-    static coalition I (any set of parties other than all of them) and all inputs, the joint \
+    output shares sum to (Σx)(Σy). perfectSemiHonestPrivate_beaverMul: for every static \
+    coalition I and all inputs, the joint \
     law of I's views and all parties' outputs equals the law obtained by drawing the outputs \
     from the ideal functionality sharedMulFunctionality (a fresh uniform additive sharing of \
     (Σx)(Σy)) and the views from the explicit simulator beaverMulSim, given I's inputs and \
