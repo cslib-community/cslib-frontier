@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
+import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
@@ -35,6 +36,8 @@ an empty input.
 * `Cslib.Circuits.Boolean.size_populationCountCircuit_le`: a linear gate bound.
 * `Cslib.Circuits.Boolean.eval_linearThresholdCircuit`: exact threshold semantics.
 * `Cslib.Circuits.Boolean.size_linearThresholdCircuit_le`: a linear gate bound.
+* `Cslib.Circuits.Boolean.complexity_threshold_pi_le_min_of_le`: threshold composition bound taking
+  the minimum of the quadratic dynamic program and the linear population-count comparator.
 
 ## References
 
@@ -179,5 +182,20 @@ theorem size_linearThresholdCircuit_le (n q : ℕ) :
     (linearThresholdCircuit n q).size ≤ 476 * (n + 1) := by
   have : Nat.clog 2 (n + 1) ≤ n + 1 := Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
   circuit_bound [linearThresholdCircuit, size_leCircuit, size_wordConstCircuit]
+
+/-- A threshold of `m` functions with circuits of at most `s` gates has complexity at most
+`m * s + min (2 + m * (2 * (m + 2))) (476 * (m + 1))`, taking the cheaper of the quadratic dynamic
+program (`2 + m * (2 * (m + 2)) = 2 * (m + 1) ^ 2`) and `linearThresholdCircuit`.
+The linear bound is strictly smaller for `m ≥ 238`, and both circuits handle impossible cutoffs. -/
+theorem complexity_threshold_pi_le_min_of_le {n m j s : ℕ} (f : Fin m → BooleanFunction n)
+    (hf : ∀ i, complexity interpretation (single (f i)) ≤ s) :
+    complexity interpretation (single fun x => threshold m j fun i => f i x) ≤
+      m * s + min (2 + m * (2 * (m + 2))) (476 * (m + 1)) := by
+  refine (complexity_comp_le (fun x i => f i x) (single (threshold m j))).trans
+    (add_le_add ((complexity_pi_le f).trans ?_)
+      (le_min (complexity_threshold_le m j)
+        ((complexity_le_of_computes (linearThresholdCircuit m j)
+          (eval_linearThresholdCircuit m j)).trans (size_linearThresholdCircuit_le m j))))
+  simpa using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hf i
 
 end Cslib.Circuits.Boolean

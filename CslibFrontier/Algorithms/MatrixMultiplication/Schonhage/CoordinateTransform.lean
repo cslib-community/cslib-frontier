@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
@@ -26,11 +27,16 @@ all input entries for every final leaf.
 
 * `CoordinateTransform.weight`: product of coefficients along the transformed prefix.
 * `CoordinateTransform.value`: prefix expansion at a mixed-radix array position.
+* `CoordinateTransform.lsbStage`, `CoordinateTransform.lsbStages`: least-significant-first
+  multi-stage Kronecker butterfly for arbitrary radices `inR → outR`.
 
 ## Main results
 
 * `CoordinateTransform.value_step`: the seven-to-ten shared coordinate update.
 * `CoordinateTransform.stageSize_le`: every stage has at most `10^L` entries.
+* `CoordinateTransform.lsbStages_spec`, `CoordinateTransform.lsbStages_full`,
+  `CoordinateTransform.lsbStages_eq_value`, `CoordinateTransform.lsbStages_natAbs_le`: exact
+  Kronecker-product invariant, agreement with `value` at full depth, and `ℓ₁`-norm growth bound.
 
 ## References
 
@@ -170,5 +176,153 @@ theorem total_stageSize_le (L : ℕ) :
     _ ≤ ∑ _j ∈ range L, 10 ^ L := sum_le_sum fun j hj => by
       simpa only [Nat.add_sub_of_le (mem_range.mp hj)] using stageSize_le (j + 1) (L - (j + 1))
     _ = _ := by simp
+
+/-! ### Least-significant-first multi-stage Kronecker butterfly -/
+
+/-- One least-significant-first Kronecker butterfly stage mapping radix `inR` to `outR` at digit
+position `t` (stride `outR ^ t`). -/
+def lsbStage (inR outR : ℕ) (c : ℕ → ℕ → ℤ) (t : ℕ) (a : ℕ → ℤ) (idx : ℕ) : ℤ :=
+  let stride := outR ^ t
+  let lo := idx % stride
+  let q := idx / stride
+  ∑ d ∈ range inR, c (q % outR) d * a ((q / outR * inR + d) * stride + lo)
+
+/-- Iterating `t` least-significant-first Kronecker stages `0, 1, …, t - 1`. -/
+def lsbStages (inR outR : ℕ) (c : ℕ → ℕ → ℤ) : ℕ → (ℕ → ℤ) → ℕ → ℤ
+  | 0, a => a
+  | t + 1, a => lsbStage inR outR c t (lsbStages inR outR c t a)
+
+/-- Explicit evaluation of `lsbStage` at a decomposed index `(hi * outR + d) * outR ^ t + lo`. -/
+theorem lsbStage_at_triple {inR outR : ℕ} (c : ℕ → ℕ → ℤ) (a : ℕ → ℤ) (t hi d lo : ℕ)
+    (hd : d < outR) (hlo : lo < outR ^ t) :
+    lsbStage inR outR c t a ((hi * outR + d) * outR ^ t + lo) =
+      ∑ s ∈ range inR, c d s * a ((hi * inR + s) * outR ^ t + lo) := by
+  have hmod_s : ((hi * outR + d) * outR ^ t + lo) % outR ^ t = lo := by
+    rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlo]
+  have hdiv_s : ((hi * outR + d) * outR ^ t + lo) / outR ^ t = hi * outR + d :=
+    Nat.mul_add_div_of_lt _ hlo
+  have hmod_o : (hi * outR + d) % outR = d := by
+    rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hd]
+  have hdiv_o : (hi * outR + d) / outR = hi := Nat.mul_add_div_of_lt _ hd
+  simp only [lsbStage, hmod_s, hdiv_s, hmod_o, hdiv_o]
+
+private theorem digit_add_mul_pow_right {b t r : ℕ} (hb : 0 < b) (hr : r < t) (d u : ℕ) :
+    (d * b ^ t + u) / b ^ r % b = u / b ^ r % b := by
+  have hsplit : d * b ^ t + u = u + (d * b ^ (t - r - 1) * b) * b ^ r := by
+    have : b ^ t = b ^ (t - r - 1) * b * b ^ r := by
+      rw [← pow_succ, ← pow_add, show t - r - 1 + 1 + r = t by omega]
+    rw [this]
+    ring
+  rw [hsplit, Nat.add_mul_div_right _ _ (Nat.pow_pos hb), Nat.add_mul_mod_self_right]
+
+/-- Exact Kronecker-product invariant after `t` least-significant-first stages. -/
+theorem lsbStages_spec (inR outR : ℕ)
+    (c : ℕ → ℕ → ℤ) (t : ℕ) (a : ℕ → ℤ) (hi lo : ℕ) (hlo : lo < outR ^ t) :
+    lsbStages inR outR c t a (hi * outR ^ t + lo) =
+      ∑ u ∈ range (inR ^ t),
+        (∏ r : Fin t, c (lo / outR ^ r.val % outR) (u / inR ^ r.val % inR)) *
+          a (hi * inR ^ t + u) := by
+  induction t generalizing hi lo with
+  | zero =>
+    have hlo0 : lo = 0 := by simpa using hlo
+    subst hlo0
+    simp [lsbStages]
+  | succ t ih =>
+    have hout : 0 < outR := Nat.pos_of_ne_zero fun h => by simp [h] at hlo
+    set d' := lo / outR ^ t
+    set lo0 := lo % outR ^ t
+    have hd'_lt : d' < outR := by
+      rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos hout), ← pow_succ']
+      exact hlo
+    have hlo0_lt : lo0 < outR ^ t := Nat.mod_lt _ (Nat.pow_pos hout)
+    have hlo_eq : d' * outR ^ t + lo0 = lo := by
+      simpa only [Nat.mul_comm] using Nat.div_add_mod lo (outR ^ t)
+    have hdecomp : hi * outR ^ (t + 1) + lo = (hi * outR + d') * outR ^ t + lo0 := by
+      rw [← hlo_eq, pow_succ]
+      ring
+    rw [lsbStages, hdecomp, lsbStage_at_triple c _ t hi d' lo0 hd'_lt hlo0_lt]
+    rw [pow_succ', sum_blocks]
+    refine sum_congr rfl fun d hd => ?_
+    have hd_lt : d < inR := mem_range.mp hd
+    have hin : 0 < inR := Nat.lt_of_le_of_lt (Nat.zero_le d) hd_lt
+    rw [ih (hi * inR + d) lo0 hlo0_lt, mul_sum]
+    refine sum_congr rfl fun u hu => ?_
+    have hu_lt : u < inR ^ t := mem_range.mp hu
+    have haddr : (hi * inR + d) * inR ^ t + u = hi * (inR * inR ^ t) + (d * inR ^ t + u) := by
+      ring
+    rw [haddr, ← mul_assoc, Fin.prod_univ_castSucc, mul_comm (c d' d)]
+    congr 1
+    refine congrArg₂ (· * ·) (prod_congr rfl fun r _ => ?_) ?_
+    · simp only [Fin.val_castSucc, ← hlo_eq, digit_add_mul_pow_right hout r.isLt,
+        digit_add_mul_pow_right hin r.isLt]
+    · simp only [Fin.val_last, Nat.mul_add_div_of_lt _ hu_lt, Nat.mod_eq_of_lt hd_lt,
+        show lo / outR ^ t % outR = d' from Nat.mod_eq_of_lt hd'_lt]
+
+/-- Full-depth (`t = L`) evaluation of `lsbStages`. -/
+theorem lsbStages_full (inR outR : ℕ)
+    (c : ℕ → ℕ → ℤ) (L : ℕ) (a : ℕ → ℤ) (idx : ℕ) (hidx : idx < outR ^ L) :
+    lsbStages inR outR c L a idx =
+      ∑ u ∈ range (inR ^ L),
+        (∏ r : Fin L, c (idx / outR ^ r.val % outR) (u / inR ^ r.val % inR)) * a u := by
+  simpa only [Nat.zero_mul, Nat.zero_add] using lsbStages_spec inR outR c L a 0 idx hidx
+
+private theorem weight_eq_prod (c : ℕ → ℕ → ℤ) (j p v : ℕ) :
+    weight c j p v = ∏ r : Fin j, c (p / 10 ^ r.val % 10) (v / 7 ^ r.val % 7) := by
+  induction j generalizing p v with
+  | zero => simp [weight]
+  | succ j ih =>
+    rw [weight, ih, Fin.prod_univ_succ, mul_comm]
+    congr 1
+    · simp
+    · refine prod_congr rfl fun r _ => ?_
+      simp only [Fin.val_succ, pow_succ', ← Nat.div_div_eq_div_mul]
+
+/-- At full depth `L`, the least-significant-first butterfly `lsbStages 7 10` agrees with the
+most-significant-first `CoordinateTransform.value`. -/
+theorem lsbStages_eq_value (c : ℕ → ℕ → ℤ) (L : ℕ) (a : ℕ → ℤ) (idx : ℕ)
+    (hidx : idx < 10 ^ L) :
+    lsbStages 7 10 c L a idx = value c L 0 a idx 0 := by
+  rw [lsbStages_full 7 10 c L a idx hidx, value]
+  refine sum_congr rfl fun u _ => ?_
+  simp only [pow_zero, mul_one, add_zero, weight_eq_prod]
+
+/-- Row-`ℓ₁` magnitude growth bound across `t` stages of `lsbStages`. -/
+theorem lsbStages_natAbs_le (inR outR : ℕ) (c : ℕ → ℕ → ℤ) (R1 : ℕ)
+    (hR1 : ∀ d' < outR, ∑ d ∈ range inR, (c d' d).natAbs ≤ R1)
+    (L t : ℕ) (a : ℕ → ℤ) (B : ℕ) (ha : ∀ i < inR ^ L, (a i).natAbs ≤ B)
+    (ht : t ≤ L) (idx : ℕ) (hidx : idx < inR ^ (L - t) * outR ^ t) :
+    (lsbStages inR outR c t a idx).natAbs ≤ R1 ^ t * B := by
+  induction t generalizing idx with
+  | zero =>
+    simp only [Nat.sub_zero, pow_zero, mul_one] at hidx
+    simpa only [lsbStages, pow_zero, one_mul] using ha idx hidx
+  | succ t ih =>
+    have hout : 0 < outR := Nat.pos_of_ne_zero fun h => by simp [h] at hidx
+    rw [lsbStages, lsbStage]
+    have hpow : 0 < outR ^ t := Nat.pow_pos hout
+    have hq : idx / outR ^ t < inR ^ (L - (t + 1)) * outR := by
+      rw [Nat.div_lt_iff_lt_mul hpow]
+      simpa only [pow_succ', Nat.mul_assoc] using hidx
+    have hhi : idx / outR ^ t / outR < inR ^ (L - (t + 1)) :=
+      (Nat.div_lt_iff_lt_mul hout).mpr hq
+    have hsum :
+        (∑ d ∈ range inR, c (idx / outR ^ t % outR) d *
+            lsbStages inR outR c t a
+              ((idx / outR ^ t / outR * inR + d) * outR ^ t + idx % outR ^ t)).natAbs ≤
+          ∑ d ∈ range inR, (c (idx / outR ^ t % outR) d).natAbs * (R1 ^ t * B) := by
+      refine (Int.natAbs_sum_le _ _).trans (sum_le_sum fun d hd => ?_)
+      rw [Int.natAbs_mul]
+      refine Nat.mul_le_mul_left _ (ih (by omega) _ ?_)
+      have hhi_in : idx / outR ^ t / outR * inR + d < inR ^ (L - t) := by
+        rw [show L - t = L - (t + 1) + 1 by omega, pow_succ]
+        have := Nat.mul_le_mul_right inR hhi
+        have := mem_range.mp hd
+        nlinarith
+      have hlo : idx % outR ^ t < outR ^ t := Nat.mod_lt _ hpow
+      have := Nat.mul_le_mul_right (outR ^ t) hhi_in
+      nlinarith
+    refine hsum.trans ?_
+    rw [← sum_mul, pow_succ, Nat.mul_comm (R1 ^ t) R1, Nat.mul_assoc]
+    exact Nat.mul_le_mul_right _ (hR1 _ (Nat.mod_lt _ hout))
 
 end Cslib.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform

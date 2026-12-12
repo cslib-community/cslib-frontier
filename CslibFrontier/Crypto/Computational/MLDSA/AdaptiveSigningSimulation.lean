@@ -167,7 +167,7 @@ private theorem mixed_read_window (C : QuantumSigningForger) (s : Level) (H : Xo
   simp only [← len]
   apply prefixRun_mix
   · intros; rfl
-  · exact C.all_reads_sign s H keys sk A key mat next D
+  · exact fun q k d l => C.all_reads_sign s H keys sk A key mat next D q k d l rest
 
 private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (sk : PrivateKey s)
@@ -180,7 +180,7 @@ private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : X
       814 * (4 * qH * √δ + (n + 2) * δ) := by
   intro next δ
   let G := H.withDigestRegister s D
-  refine C.cut_bind_gap s G keys i t _ _ (by positivity) fun x dev l rows possible => ?_
+  refine C.cut_bind_gap s G keys i t _ _ fun x dev l rows possible => ?_
   cases x with
   | finished f =>
     simp only [resumeRetries, resumeProgram, next, simulatedAfter, sub_self, abs_zero]; positivity

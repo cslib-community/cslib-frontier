@@ -19,7 +19,7 @@ Executable exclusive-or folding agrees with addition in the Boolean ring and wit
 finite-tuple `Cslib.parityOn`. The empty word has parity zero. These bridges let list-based
 programs reuse the finite-coordinate parity API without changing the mathematical relation.
 `foldl_xor_sort_eq_sum` does the same for an exclusive-or fold over the sorted elements of a
-finite set of names.
+finite set of names, and `foldl_xor_range` does the same over `List.range n`.
 -/
 
 public section
@@ -55,5 +55,15 @@ theorem foldl_xor_sort_eq_sum (g : ℕ → Bool) (T : Finset ℕ) :
   change (T.sort (· ≤ ·)).foldl (fun acc y => acc + g y) 0 = ∑ y ∈ T, g y
   rw [← List.foldl_map, ← List.sum_eq_foldl, ← List.sum_toFinset _ (Finset.sort_nodup _ _),
     Finset.sort_toFinset]
+
+/-- `xor`-folding `g` over `0, …, n - 1` from `b` is `b` plus the sum of `g`. -/
+theorem foldl_xor_range (g : ℕ → Bool) (b : Bool) (n : ℕ) :
+    (List.range n).foldl (fun acc i => acc ^^ g i) b = b + ∑ i : Fin n, g i := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [List.range_succ, List.foldl_append, ih, Fin.sum_univ_castSucc, List.foldl_cons,
+      List.foldl_nil, ← Bool.add_eq_xor, add_assoc]
+    rfl
 
 end Cslib.BitString

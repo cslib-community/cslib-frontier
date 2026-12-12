@@ -9,13 +9,11 @@ module
 
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import CslibFrontier.Crypto.Protocols.PIR.Collusion
-public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.NatDegree
 
 /-!
@@ -50,7 +48,7 @@ sharing ([Shamir][Shamir1979]; `Cslib.Crypto.Protocols.SecretSharing.Shamir`):
   `Scheme.rows (Fin ℓ)`, balanced `|S|`-server PIR communicating at most
   `|S| * ((d + 1) * ℓ * ⌈log₂ |F|⌉)` bits for `n ≤ ℓ ^ (d + 1)` when `d * t < |S|`
   (`hasTPrivateScheme_rows_of_le_pow`, instantiated over `ZMod p` for primes `p > k` via
-  `zmodShamirParams` in `hasTPrivateScheme_prime_of_le_pow` and
+  `Shamir.zmodShamirParams` in `hasTPrivateScheme_prime_of_le_pow` and
   `hasTPrivateScheme_prime_rows_of_le_pow`).
 * **Sharpness of the collusion threshold (`not_isTPrivate_succ_shamir`,
   `not_isTPrivate_succ_shamirCube`).** Any `t + 1` colluding servers are authorized in Shamir
@@ -76,8 +74,6 @@ sharing ([Shamir][Shamir1979]; `Cslib.Crypto.Protocols.SecretSharing.Shamir`):
 
 * `Cslib.Crypto.Protocols.PIR.shamir`: linear Shamir `t`-private PIR over a finite field `F`.
 * `Cslib.Crypto.Protocols.PIR.shamirCube`: degree-`d` polynomial `t`-private PIR on `D → ι`.
-* `Cslib.Crypto.Protocols.PIR.zmodShamirParams`: canonical `Shamir.Params (ZMod p) (Fin k)` for
-  `t < k < p` with `p` prime.
 
 ## Main results
 
@@ -433,39 +429,14 @@ theorem hasTPrivateScheme_rows_of_le_pow (params : Shamir.Params F S) {n d ℓ :
 
 end ShamirBounds
 
-/-- Canonical Shamir parameters for `k` servers over `ZMod p` using evaluation points `1, …, k`
-when `t < k < p` for a prime `p`. -/
-def zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
-    Shamir.Params (ZMod p) (Fin k) where
-  threshold := t
-  threshold_lt_card := by simpa using htk
-  point s := ((s.val + 1 : ℕ) : ZMod p)
-  point_injective := by
-    intro s₁ s₂ h
-    have hv := congrArg ZMod.val h
-    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
-    exact Fin.ext (by omega)
-  point_nonzero s := by
-    intro h
-    have hv := congrArg ZMod.val h
-    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_zero] at hv
-    omega
-
-@[simp] theorem threshold_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
-    (zmodShamirParams htk hkp).threshold = t := by
-  rw [zmodShamirParams]
-
-@[simp] theorem point_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p)
-    (s : Fin k) : (zmodShamirParams htk hkp).point s = ((s.val + 1 : ℕ) : ZMod p) := by
-  rw [zmodShamirParams]
-
 /-- Concrete prime-field `t`-private `k`-server polynomial PIR for `d * t < k < p` and
 `n ≤ ℓ ^ d`. -/
 theorem hasTPrivateScheme_prime_of_le_pow {n d ℓ t k p : ℕ} [Fact p.Prime]
     (hdeg : d * t < k) (hd : 0 < d) (hkp : k < p) (hn : n ≤ ℓ ^ d) :
     HasTPrivateScheme (Fin n) t k (k * ((d * ℓ + 1) * Nat.clog 2 p)) := by
   simpa [ZMod.card] using hasTPrivateScheme_of_le_pow
-    (zmodShamirParams ((Nat.le_mul_of_pos_left t hd).trans_lt hdeg) hkp) (by simpa using hdeg) hn
+    (Shamir.zmodShamirParams ((Nat.le_mul_of_pos_left t hd).trans_lt hdeg) hkp)
+    (by simpa using hdeg) hn
 
 /-- Concrete prime-field `rows`-balanced `t`-private `k`-server polynomial PIR for `d * t < k < p`
 and `n ≤ ℓ ^ (d + 1)` (weaker finite-field communication variant of
@@ -475,6 +446,6 @@ theorem hasTPrivateScheme_prime_rows_of_le_pow {n d ℓ t k p : ℕ} [Fact p.Pri
     (htk : t < k) (hdeg : d * t < k) (hkp : k < p) (hn : n ≤ ℓ ^ (d + 1)) :
     HasTPrivateScheme (Fin n) t k (k * ((d + 1) * ℓ * Nat.clog 2 p)) := by
   simpa [ZMod.card] using
-    hasTPrivateScheme_rows_of_le_pow (zmodShamirParams htk hkp) (by simpa using hdeg) hn
+    hasTPrivateScheme_rows_of_le_pow (Shamir.zmodShamirParams htk hkp) (by simpa using hdeg) hn
 
 end Cslib.Crypto.Protocols.PIR

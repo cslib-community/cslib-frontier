@@ -311,6 +311,21 @@ theorem witness_blockSwitching :
   exact (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
     ⟨ω₀, hnot, Cslib.Probability.PMF.mem_support_uniformOfFintype ω₀⟩
 
+/-- At the first positive size the finite bundle includes level zero and a `Res(1)`
+refutation witness, without assuming a `Res(0)` refutation exists. -/
+example : ¬ (ResKHierarchy.resKHierarchyCNF 0 1).Satisfiable ∧
+    ResK.RefutableInSize 1 (ResKHierarchy.resKHierarchyCNF 0 1)
+      (ResKHierarchy.resKUpperConst 0 * 1 ^ 3) := by
+  obtain ⟨hunsat, _, hupper, _⟩ :=
+    ResKHierarchy.resK_strict_hierarchy_exponential (k := 0) (n := 1) le_rfl
+  exact ⟨hunsat, hupper⟩
+
+/-- The canonical-resolution bound applies just below the old `n ≥ 8` cutoff. -/
+example {s : ℕ} (h : (ResKHierarchy.resKHierarchyCNF 1 7).RefutableInSize s) :
+    1 ≤ 3 * s := by
+  simpa using
+    (ResKHierarchy.resolution_vs_res2_exponential_separation (n := 7) (by decide)).2.2.2 s h
+
 /-- Concrete non-vacuous instantiation of the `Res(1)` vs `Res(2)` separation at `n = 650`
 (yielding `8 ≤ 3 * s`, hence `s ≥ 3`) and the superpolynomial separation at `k = 2, d = 3`. -/
 theorem witness_resK_hierarchy :
@@ -644,7 +659,27 @@ theorem test_toyPCNF_qRes_refutation :
   have h5 : toyPCNF.IsProof false [[], [(0, false)], [(0, true)], c₂, c₁] :=
     h4.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
       (Or.inl (by decide)) (by decide) (by decide) (by decide)
-  exact ⟨_, h5, List.mem_cons_self, h5.soundness toyPCNF_wellFormed List.mem_cons_self⟩
+  exact ⟨_, h5, List.mem_cons_self, h5.soundness toyPCNF_wellFormed.1 List.mem_cons_self⟩
+
+/-- Open-`PCNF` boundary witness: variable `1` is free (`¬ Φ.WellFormed`), yet `Φ.prefVars.Nodup`
+suffices for `PCNF.IsProof.soundness` and `PCNF.IsProof.exists_winningStrategy`. -/
+example :
+    let Φ : PCNF ℕ := ⟨[(true, [0])], [[(0, true)], [(0, false)], [(1, false)]]⟩
+    let ls : List (Clause ℕ) := [[], [(0, false)], [(0, true)]]
+    ¬ Φ.WellFormed ∧ Φ.prefVars.Nodup ∧ Φ.IsProof false ls ∧ [] ∈ ls ∧
+      Φ.toQBF.eval (fun _ => false) = false := by
+  intro Φ ls
+  have h1 : Φ.IsProof false [[(0, true)]] :=
+    PCNF.IsProof.nil.axiom_ (by simp [Φ]) (by decide)
+  have h2 : Φ.IsProof false [[(0, false)], [(0, true)]] :=
+    h1.axiom_ (by simp [Φ]) (by decide)
+  have h3 : Φ.IsProof false ls :=
+    h2.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      (Or.inl (by decide)) (by decide) (by decide) (by decide)
+  have hnotwf : ¬ Φ.WellFormed := fun h => by
+    have hm := h.2 1 (by dsimp [Φ]; decide)
+    simp [Φ, PCNF.prefVars, PCNF.prefVarsList] at hm
+  exact ⟨hnotwf, by decide, h3, List.mem_cons_self, h3.soundness (by decide) List.mem_cons_self⟩
 
 /-- Concrete `KBKF_8` strict separation: `QU-Res` refutes `KBKF_8` in `≤ 104` lines while every
 `Q-Res` refutation needs `> 104` (at least `128`) lines. -/

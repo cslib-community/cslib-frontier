@@ -12,7 +12,6 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.Data.Finsupp.Multiset
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Polynomial.Degree.Support
 
 /-!
 # Total-degree bounds without nontriviality assumptions, and the degree vector
@@ -29,7 +28,9 @@ specialization without importing an application of the degree calculus.
 
 The **degree vector** `degreeVec F : σ →₀ ℕ` collects the degrees `degreeOf i F` of `F` in each
 variable (`degreeVec_apply`). Every monomial of `F` lies below it (`le_degreeVec`), so the
-monomials of `F` lie in the degree box `Iic (degreeVec F)`.
+monomials of `F` lie in the degree box `Iic (degreeVec F)`. Individual-degree substitution bounds
+(`degreeOf_toMvPolynomial_le`, `degreeOf_polynomial_aeval_le`, `degreeOf_aeval_le_of_support`)
+control `degreeOf` through univariate embedding and multivariate `aeval`.
 -/
 
 public section
@@ -55,6 +56,36 @@ theorem degreeOf_toMvPolynomial_le {σ R : Type*} [DecidableEq σ] [CommSemiring
   split_ifs
   · simpa using Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
   · simp
+
+/-- Evaluating a univariate polynomial `q` at a multivariate polynomial `v` has degree in `w` at
+most `q.natDegree * v.degreeOf w`. -/
+theorem degreeOf_polynomial_aeval_le {τ R : Type*} [CommSemiring R]
+    (q : Polynomial R) (v : MvPolynomial τ R) (w : τ) :
+    (Polynomial.aeval v q).degreeOf w ≤ q.natDegree * v.degreeOf w := by
+  classical
+  conv_lhs => rw [q.as_sum_range_C_mul_X_pow]
+  rw [map_sum]
+  refine (degreeOf_sum_le w _ _).trans (Finset.sup_le fun k hk => ?_)
+  rw [map_mul, map_pow, Polynomial.aeval_C, Polynomial.aeval_X]
+  refine (degreeOf_C_mul_le _ w _).trans ((degreeOf_pow_le w _ k).trans ?_)
+  exact Nat.mul_le_mul_right _ (Nat.lt_succ_iff.1 (Finset.mem_range.1 hk))
+
+/-- Substituting `f : σ → MvPolynomial τ R` into `P : MvPolynomial σ R` has degree in `w` at most
+`d` whenever every monomial `s ∈ P.support` satisfies
+`s.sum (fun i e => e * (f i).degreeOf w) ≤ d`. -/
+theorem degreeOf_aeval_le_of_support {σ τ R : Type*} [CommSemiring R]
+    {P : MvPolynomial σ R} {f : σ → MvPolynomial τ R} {w : τ} {d : ℕ}
+    (hbound : ∀ s ∈ P.support, s.sum (fun i e => e * (f i).degreeOf w) ≤ d) :
+    (aeval f P).degreeOf w ≤ d := by
+  classical
+  conv_lhs => rw [P.as_sum]
+  rw [map_sum]
+  refine (degreeOf_sum_le w _ _).trans (Finset.sup_le fun s hs => ?_)
+  rw [aeval_monomial, algebraMap_eq]
+  refine (degreeOf_C_mul_le _ w _).trans ?_
+  rw [Finsupp.prod]
+  refine (degreeOf_prod_le w _ _).trans ?_
+  exact (Finset.sum_le_sum fun i _ => degreeOf_pow_le w (f i) (s i)).trans (hbound s hs)
 
 /-- Every formal variable `X i` has total degree at most `1`, without requiring `Nontrivial R`. -/
 theorem totalDegree_X_le {ι R : Type*} [CommSemiring R] (i : ι) :

@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.SharedRecursion
 import CslibFrontier.Tactic.Space
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 
 /-!
 # Nested excursion procedures in the space of one constant frame per level
@@ -48,7 +48,7 @@ cursor and memory, once, and a constant number of bits per level. It is an insta
   The program format and the certificate here are original to cslib-frontier.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Catalytic.ExcursionRecursion
 
@@ -98,7 +98,7 @@ private abbrev Frame (L : Type) (m : ℕ) : Type := Option (Fin (m + 1) × L)
 variable (R : Program α κ χ L β m) (v₀ : β)
 
 /-- The visit at a phase, as a function of stored values and the input. -/
-def Program.step : ((Fin (m + 1) × β) × χ × L) × α → χ × L
+@[expose] def Program.step : ((Fin (m + 1) × β) × χ × L) × α → χ × L
   | (((p, v), s), a) => (R.proc a).step p v s
 
 /-- The node to which a resumed phase belongs. -/

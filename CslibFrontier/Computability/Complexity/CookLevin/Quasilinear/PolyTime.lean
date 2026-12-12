@@ -13,9 +13,9 @@ public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -101,17 +101,11 @@ private theorem poly_schedule : ComputableInPolyTime schedule encUnary
     polytime
   simpa only [← schedule_eq] using h
 
-/-- A bit of a binary number at a binary position is polynomial-time. -/
-private theorem poly_testBit {t b : γ → ℕ}
-    (ht : ComputableInPolyTime t encIn encNat) (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun a => (t a).testBit (b a)) encIn encBool :=
-  bne (binary_and' (const 1) (binary_shiftRight' ht hb)) (const 0)
-
 /-- A bit of a binary number at a binary position, as a decision. -/
 private theorem poly_testBit_decide {t b : γ → ℕ}
     (ht : ComputableInPolyTime t encIn encNat) (hb : ComputableInPolyTime b encIn encNat) :
     ComputableInPolyTime (fun a => decide ((t a).testBit (b a) = true)) encIn encBool := by
-  simpa only [Bool.decide_eq_true] using poly_testBit ht hb
+  simpa only [Bool.decide_eq_true] using binary_testBit_binary ht hb
 
 /-- A bit of a word at a binary position, with a default, is polynomial-time. -/
 private theorem poly_getD_bits {d : Bool} {l : γ → List Bool}
@@ -120,8 +114,8 @@ private theorem poly_getD_bits {d : Bool} {l : γ → List Bool}
     ComputableInPolyTime (fun a => (l a).getD (n a) d) encIn encBool :=
   listGetD_binary (encA := encBool) (encL := encList encBool) d hl hn
 
-attribute [local fun_prop] u2b poly_schedule poly_testBit poly_testBit_decide poly_getD_bits
-  binary_mod' cons' listAppend'
+attribute [local fun_prop] u2b poly_schedule binary_testBit_binary poly_testBit_decide
+  poly_getD_bits binary_mod' cons' listAppend'
 
 private theorem poly_τ : ComputableInPolyTime Layout.τ encLayout encUnary := by
   unfold Layout.τ; fun_prop

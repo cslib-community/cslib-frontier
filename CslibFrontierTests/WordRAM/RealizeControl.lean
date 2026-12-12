@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic -- shake: keep
 import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
 import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster
 import CslibFrontier.DataStructure.PriorityQueue.Spec
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Realize
 
 set_option linter.hashCommand false
@@ -364,60 +365,44 @@ example : (Memory.spec 2).clientResult (Memory.State.init [])
     (scanStepQueryProg ⟨⟨default, 0, 0, 0, 0, 3⟩, ⟨0, 0, 0, 0, 0, 0, 0⟩, 3, 0⟩) = 1 := by
   decide
 
-/-- The migrated query really executes at width two with an encoded cutoff of three. The
-comparison's former successor premise would fail here; arguments are already installed. -/
-theorem maximum_cutoff_executes : ∃ r C, ∃ code : Code .exact r,
-    ∃ result cutoff : Fin r, ∃ x y : Data r,
-      ¬code.ReadsWidth ∧ x.Bounded 2 ∧ x.regs cutoff = 3 ∧
-      ExecWithin 2 code x y C ∧ y.regs result = 1 ∧ y.mem = x.mem := by
-  obtain ⟨n, C, emit, he⟩ := realizes_scanStepQuery
-  let r := 30 + (1 + n + 1)
-  let frontier : Fin r := ⟨0, by omega⟩
-  let src : Fin 29 → Fin r := fun i => ⟨1 + i.val, by have := i.isLt; omega⟩
-  let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨30 + i.val, by have := i.isLt; omega⟩
-  have hi : Function.Injective tmp := by
-    intro i j h
-    apply Fin.ext
-    have := congrArg Fin.val h
-    dsimp only [tmp] at this
-    omega
-  have hd (i : Fin 29) (j : Fin (1 + n + 1)) : src i ≠ tmp j := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [src, tmp] at this
-    have := i.isLt
-    omega
-  have hf (j : Fin (1 + n + 1)) : tmp j ≠ frontier := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [tmp, frontier] at this
-    omega
-  have hs (i : Fin 29) : src i ≠ frontier := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [src, frontier] at this
-    omega
+/-- The selected realization of `realizes_scanStepQuery` executes at width `2` with encoded
+cutoff `3` (where `¬Fits 2 (3 + 1)` would fail the former successor premise), producing `1` from
+initial `result = 0` while preserving memory. -/
+theorem maximum_cutoff_executes :
+    let n := realizes_scanStepQuery.scratchSize
+    let r := 30 + (1 + n + 1)
+    let frontier : Fin r := ⟨0, by omega⟩
+    let src : Fin 29 → Fin r := fun i => ⟨1 + i.val, by omega⟩
+    let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨30 + i.val, by omega⟩
+    let code := realizes_scanStepQuery.code frontier src tmp
+    let C := realizes_scanStepQuery.factor
+    let result := tmp 0
+    let cutoff := src 19
+    let x : Data r := ⟨fun i => if i.val = 20 ∨ i.val = 28 then 3 else 0, fun _ => 0⟩
+    ¬code.ReadsWidth ∧ x.Bounded 2 ∧ x.regs cutoff = 3 ∧ x.regs result = 0 ∧ ¬Fits 2 (3 + 1) ∧
+      ∃ y, ExecWithin 2 code x y C ∧ y.regs result = 1 ∧ y.mem = x.mem := by
+  intro n r frontier src tmp code C result cutoff x
   -- `runs = 3` (word 27) is compared with `occA1 = 3` (word 19).
   let d : ScanStepCtx := ⟨⟨default, 0, 0, 0, 0, 3⟩, ⟨0, 0, 0, 0, 0, 0, 0⟩, 3, 0⟩
-  let x : Data r := ⟨fun i => if i.val = 20 ∨ i.val = 28 then 3 else 0, fun _ => 0⟩
   have hx : x.Bounded 2 := by
     constructor
     · intro i
       change Fits 2 (if i.val = 20 ∨ i.val = 28 then 3 else 0)
       split_ifs <;> decide
-    · intro a
+    · intro _
       exact fits_zero 2
   have hin : x.regs ∘ src = WordEncoding.encode d := by
     funext i
     fin_cases i <;> rfl
-  obtain ⟨hnw, hrun⟩ := he frontier src tmp hi hd hf hs
-  obtain ⟨y, hy, hm, ho, _⟩ := hrun 2 d x hx hin (by change 1 < 2 ^ 2; decide)
+  obtain ⟨hnw, hrun⟩ := realizes_scanStepQuery.code_spec frontier src tmp
+    (by fin_index [tmp]) (by fin_index [src, tmp])
+    (by fin_index [tmp, frontier]) (by fin_index [src, frontier])
+  obtain ⟨y, hy, hm, ho, _⟩ := hrun 2 d x hx hin (by decide)
     (validHistory_scanStepQuery 2 _ d)
   have hout := ho 0
-  change y.regs (tmp 0) = 1 at hout
-  refine ⟨r, C, emit frontier src tmp, tmp 0, src 19, x, y, hnw, hx, rfl, ?_, hout, ?_⟩
-  · simpa only [memoryCost_scanStepQuery, Nat.zero_add, Nat.add_zero, Nat.mul_one] using hy
-  · exact congrArg Memory.State.mem hm
+  change y.regs result = 1 at hout
+  refine ⟨hnw, hx, rfl, rfl, by decide, y, ?_, hout, congrArg Memory.State.mem hm⟩
+  simpa only [memoryCost_scanStepQuery, Nat.zero_add, Nat.add_zero, Nat.mul_one] using hy
 
 -- These are runtime host predicates, rather than one supported comparison between words.
 example (P : ℕ → Prop) [DecidablePred P] : True := by
@@ -484,67 +469,56 @@ theorem captured_call (m : ℕ × ℕ → Memory.Prog ℕ)
   realize
   exact h
 
-/-- The same emitted body handles distinct captured addresses and zero/two iterations.
-Both executions retain every initial memory cell; the query count remains charged. -/
-theorem same_body_distinct_environments : ∃ r C, ∃ code : Code .exact r,
-    ∃ result : Fin r, ∃ x₀ y₀ x₁ y₁ : Data r,
-      ¬code.ReadsWidth ∧ x₀.Bounded 3 ∧ x₁.Bounded 3 ∧
-      ExecWithin 3 code x₀ y₀ C ∧ y₀.regs result = 5 ∧ y₀.mem = x₀.mem ∧
-      ExecWithin 3 code x₁ y₁ (3 * C) ∧ y₁.regs result = 7 ∧ y₁.mem = x₁.mem := by
-  obtain ⟨n, C, emit, he⟩ := captured_read
-  let r := 4 + (1 + n + 1)
-  let frontier : Fin r := ⟨0, by omega⟩
-  let src : Fin 3 → Fin r := fun i => ⟨1 + i.val, by omega⟩
-  let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨4 + i.val, by omega⟩
-  let result := tmp 0
-  have hi : Function.Injective tmp := by
-    intro i j h
-    apply Fin.ext
-    have := congrArg Fin.val h
-    dsimp only [tmp] at this
-    omega
-  have hd (i : Fin 3) (j : Fin (1 + n + 1)) : src i ≠ tmp j := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [src, tmp] at this
-    have := i.isLt
-    omega
-  have hf (j : Fin (1 + n + 1)) : tmp j ≠ frontier := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [tmp, frontier] at this
-    omega
-  have hs (i : Fin 3) : src i ≠ frontier := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [src, frontier] at this
-    omega
+/-- The selected realization `captured_read.code` executes across distinct captured addresses
+(`1` vs `2` on non-constant memory) and `0` vs `2` loop iterations (`memoryCost` `0` and `2`, step
+budgets `C` and `3 * C`), returning `5` and `7` from initial `result = 0` while preserving memory.
+-/
+theorem same_body_distinct_environments :
+    let n := captured_read.scratchSize
+    let r := 4 + (1 + n + 1)
+    let frontier : Fin r := ⟨0, by omega⟩
+    let src : Fin 3 → Fin r := fun i => ⟨1 + i.val, by omega⟩
+    let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨4 + i.val, by omega⟩
+    let code := captured_read.code frontier src tmp
+    let C := captured_read.factor
+    let result := tmp 0
+    let mem : ℕ → ℕ := fun a => if a = 2 then 7 else 3
+    let x₀ : Data r := ⟨fun i => if i.val = 0 then 3 else
+      if i.val = 1 then 1 else if i.val = 3 then 5 else 0, mem⟩
+    let x₁ : Data r := ⟨fun i => if i.val = 0 then 3 else
+      if i.val = 1 ∨ i.val = 2 then 2 else 0, mem⟩
+    ¬code.ReadsWidth ∧ x₀.Bounded 3 ∧ x₁.Bounded 3 ∧
+      x₀.regs result = 0 ∧ x₁.regs result = 0 ∧
+      memoryCost (iterate (fun _ : Unit × ℕ => Memory.read 1) () 0 5)
+        (memoryState frontier x₀) = 0 ∧
+      memoryCost (iterate (fun _ : Unit × ℕ => Memory.read 2) () 2 0)
+        (memoryState frontier x₁) = 2 ∧
+      (∃ y₀, ExecWithin 3 code x₀ y₀ C ∧ y₀.regs result = 5 ∧ y₀.mem = x₀.mem) ∧
+      (∃ y₁, ExecWithin 3 code x₁ y₁ (3 * C) ∧ y₁.regs result = 7 ∧ y₁.mem = x₁.mem) := by
+  intro n r frontier src tmp code C result mem x₀ x₁
   let d₀ : Fin 3 → ℕ := ![1, 0, 5]
   let d₁ : Fin 3 → ℕ := ![2, 2, 0]
-  let x₀ : Data r := ⟨fun i => if i.val = 0 then 3 else
-    if i.val = 1 then 1 else if i.val = 3 then 5 else 0, fun _ => 7⟩
-  let x₁ : Data r := ⟨fun i => if i.val = 0 then 3 else
-    if i.val = 1 ∨ i.val = 2 then 2 else 0, fun _ => 7⟩
+  have hmem : ∀ a, Fits 3 (mem a) := fun a => by
+    change Fits 3 (if a = 2 then 7 else 3)
+    split_ifs <;> decide
   have hx₀ : x₀.Bounded 3 := by
-    constructor
-    · intro i
-      change Fits 3 (if i.val = 0 then 3 else
-        if i.val = 1 then 1 else if i.val = 3 then 5 else 0)
-      split_ifs <;> decide
-    · intro a
-      change Fits 3 7
-      decide
+    refine ⟨fun i => ?_, hmem⟩
+    change Fits 3 (if i.val = 0 then 3 else
+      if i.val = 1 then 1 else if i.val = 3 then 5 else 0)
+    split_ifs <;> decide
   have hx₁ : x₁.Bounded 3 := by
-    constructor
-    · intro i
-      change Fits 3 (if i.val = 0 then 3 else if i.val = 1 ∨ i.val = 2 then 2 else 0)
-      split_ifs <;> decide
-    · intro a
-      change Fits 3 7
-      decide
-  have hin₀ : x₀.regs ∘ src = d₀ := by funext i; fin_cases i <;> rfl
-  have hin₁ : x₁.regs ∘ src = d₁ := by funext i; fin_cases i <;> rfl
-  obtain ⟨hnw, hrun⟩ := he frontier src tmp hi hd hf hs
+    refine ⟨fun i => ?_, hmem⟩
+    change Fits 3 (if i.val = 0 then 3 else if i.val = 1 ∨ i.val = 2 then 2 else 0)
+    split_ifs <;> decide
+  have hin₀ : x₀.regs ∘ src = d₀ := by
+    funext i
+    fin_cases i <;> rfl
+  have hin₁ : x₁.regs ∘ src = d₁ := by
+    funext i
+    fin_cases i <;> rfl
+  obtain ⟨hnw, hrun⟩ := captured_read.code_spec frontier src tmp
+    (by fin_index [tmp]) (by fin_index [src, tmp])
+    (by fin_index [tmp, frontier]) (by fin_index [src, frontier])
   obtain ⟨y₀, hy₀, hm₀, ho₀, _⟩ := hrun 3 d₀ x₀ hx₀ hin₀ trivial (by trivial)
   obtain ⟨y₁, hy₁, hm₁, ho₁, _⟩ := hrun 3 d₁ x₁ hx₁ hin₁ trivial (by
     change 2 < 3 ∧ 2 < 3 ∧ True
@@ -553,14 +527,12 @@ theorem same_body_distinct_environments : ∃ r C, ∃ code : Code .exact r,
       (d₀ 2)) (memoryState frontier x₀) = 0 := rfl
   have hc₁ : memoryCost (iterate (fun _ : Unit × ℕ => Memory.read (d₁ 0)) () (d₁ 1)
       (d₁ 2)) (memoryState frontier x₁) = 2 := rfl
-  have hy₀' : ExecWithin 3 (emit frontier src tmp) x₀ y₀ C := by
-    simpa only [hc₀, Nat.zero_add, Nat.add_zero, Nat.mul_one]
-      using hy₀
-  have hy₁' : ExecWithin 3 (emit frontier src tmp) x₁ y₁ (3 * C) := by
-    simpa only [hc₁, Nat.add_zero, Nat.reduceAdd, Nat.mul_comm]
-      using hy₁
-  exact ⟨r, C, emit frontier src tmp, result, x₀, y₀, x₁, y₁, hnw, hx₀, hx₁, hy₀',
-    ho₀ 0, congrArg Memory.State.mem hm₀, hy₁', ho₁ 0, congrArg Memory.State.mem hm₁⟩
+  have hy₀' : ExecWithin 3 code x₀ y₀ C := by
+    simpa only [hc₀, Nat.zero_add, Nat.add_zero, Nat.mul_one] using hy₀
+  have hy₁' : ExecWithin 3 code x₁ y₁ (3 * C) := by
+    simpa only [hc₁, Nat.add_zero, Nat.reduceAdd, Nat.mul_comm] using hy₁
+  exact ⟨hnw, hx₀, hx₁, rfl, rfl, hc₀, hc₁, ⟨y₀, hy₀', ho₀ 0, congrArg Memory.State.mem hm₀⟩,
+    ⟨y₁, hy₁', ho₁ 0, congrArg Memory.State.mem hm₁⟩⟩
 
 end Cslib.WordRAM.Realization.Tests.IterateCapture
 
@@ -735,62 +707,46 @@ example : Fits 0 0 ∧ ¬Fits 0 (0 + 1) ∧
   change ¬(0 + 1 ≤ 0)
   decide
 
-/-- At a maximal threshold the actual native code exits with no overflow and no memory query,
-even though the successor mentioned by the source does not fit the word width. -/
-theorem maximal_threshold_executes : ∃ r C, ∃ code : Code .exact r,
-    ∃ result threshold : Fin r, ∃ x y : Data r,
-      ¬code.ReadsWidth ∧ x.Bounded 2 ∧ x.regs threshold = 3 ∧ ¬Fits 2 (3 + 1) ∧
-      ExecWithin 2 code x y C ∧ y.regs result = 3 ∧ y.mem = x.mem := by
-  obtain ⟨n, C, emit, he⟩ := successor_countdown_realizes
-  let r := 3 + (1 + n + 1)
-  let frontier : Fin r := ⟨0, by omega⟩
-  let src : Fin 2 → Fin r := fun i => ⟨1 + i.val, by have := i.isLt; omega⟩
-  let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨3 + i.val, by have := i.isLt; omega⟩
-  have hi : Function.Injective tmp := by
-    intro i j h
-    apply Fin.ext
-    have := congrArg Fin.val h
-    dsimp only [tmp] at this
-    omega
-  have hd (i : Fin 2) (j : Fin (1 + n + 1)) : src i ≠ tmp j := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [src, tmp] at this
-    have := i.isLt
-    omega
-  have hf (j : Fin (1 + n + 1)) : tmp j ≠ frontier := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [tmp, frontier] at this
-    omega
-  have hs (i : Fin 2) : src i ≠ frontier := by
-    intro h
-    have := congrArg Fin.val h
-    dsimp only [src, frontier] at this
-    omega
-  let x : Data r := ⟨fun i => if i.val = 1 ∨ i.val = 2 then 3 else 0, fun _ => 0⟩
+/-- At maximal width-`2` threshold `3`, where `¬Fits 2 (3 + 1)`, the selected realization of
+`successor_countdown_realizes` exits within `C` steps returning `3` from initial `result = 0`,
+preserving memory without requiring the source successor to fit. -/
+theorem maximal_threshold_executes :
+    let n := successor_countdown_realizes.scratchSize
+    let r := 3 + (1 + n + 1)
+    let frontier : Fin r := ⟨0, by omega⟩
+    let src : Fin 2 → Fin r := fun i => ⟨1 + i.val, by omega⟩
+    let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨3 + i.val, by omega⟩
+    let code := successor_countdown_realizes.code frontier src tmp
+    let C := successor_countdown_realizes.factor
+    let result := tmp 0
+    let threshold := src 0
+    let x : Data r := ⟨fun i => if i.val = 1 ∨ i.val = 2 then 3 else 0, fun _ => 0⟩
+    ¬code.ReadsWidth ∧ x.Bounded 2 ∧ x.regs threshold = 3 ∧ x.regs result = 0 ∧
+      ¬Fits 2 (3 + 1) ∧
+      ∃ y, ExecWithin 2 code x y C ∧ y.regs result = 3 ∧ y.mem = x.mem := by
+  intro n r frontier src tmp code C result threshold x
   have hx : x.Bounded 2 := by
     constructor
     · intro i
       change Fits 2 (if i.val = 1 ∨ i.val = 2 then 3 else 0)
       split_ifs <;> decide
-    · intro a
+    · intro _
       exact fits_zero 2
   have hin : x.regs ∘ src = WordEncoding.encode (3, 3) := by
     funext i
     fin_cases i <;> rfl
   have hp : successorCountdown (3, 3) = pure 3 := by
     simp [successorCountdown, boundedWhile]
-  obtain ⟨hnw, hrun⟩ := he frontier src tmp hi hd hf hs
+  obtain ⟨hnw, hrun⟩ := successor_countdown_realizes.code_spec frontier src tmp
+    (by fin_index [tmp]) (by fin_index [src, tmp])
+    (by fin_index [tmp, frontier]) (by fin_index [src, frontier])
   obtain ⟨y, hy, hm, ho, _⟩ := hrun 2 (3, 3) x hx hin trivial (by
     rw [hp, StateTransitionSpec.clientHistory_pure]
     trivial)
   have hout := ho 0
-  change y.regs (tmp 0) = 3 at hout
-  refine ⟨r, C, emit frontier src tmp, tmp 0, src 0, x, y,
-    hnw, hx, rfl, by decide, ?_, hout, ?_⟩
-  · simpa only [hp, memoryCost_pure, Nat.zero_add, Nat.add_zero, Nat.mul_one] using hy
-  · exact congrArg Memory.State.mem hm
+  change y.regs result = 3 at hout
+  refine ⟨hnw, hx, rfl, rfl, by decide, y, ?_, hout, congrArg Memory.State.mem hm⟩
+  simpa only [hp, memoryCost_pure, Nat.zero_add, Nat.add_zero, Nat.mul_one] using hy
 
 -- A computed state expression is still rejected during guard parsing, before domain synthesis.
 /--

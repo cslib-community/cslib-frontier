@@ -7,6 +7,7 @@ Authors: Mayank Rathee
 module
 
 public import CslibFrontier.Crypto.Protocols.PIR.SelectiveFailure
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.Crypto.Protocols.SelectiveFailure
 
 /-!
@@ -148,17 +149,17 @@ local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-- `2`-private `3`-server Shamir parameters over `ZMod 5`. -/
 def params2_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
+  SecretSharing.Shamir.zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
 
 /-- `1`-private `3`-server Shamir parameters over `ZMod 5`. -/
 def params1_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+  SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
 
 private theorem threshold_params2_3 : params2_3.threshold = 2 :=
-  threshold_zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
+  SecretSharing.Shamir.threshold_zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
 
 private theorem threshold_params1_3 : params1_3.threshold = 1 :=
-  threshold_zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+  SecretSharing.Shamir.threshold_zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
 
 /-- Separation between passive `t`-privacy and active selective-failure security:
 `shamir (Fin 4) params2_3` is `2`-private against passive coalitions of size `2`, yet is NOT

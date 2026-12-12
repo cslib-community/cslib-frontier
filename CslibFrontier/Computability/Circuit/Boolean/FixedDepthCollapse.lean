@@ -42,8 +42,8 @@ This module formalizes fixed-depth circuit-class collapses from `CircuitEval` me
 consequences for `P`, `PSPACE`, and `NEXP` [Williams2014], [BeigelTarui1994], [Vollmer1999],
 [ImpagliazzoKabanetsWigderson2002]:
 
-1. **Fixed-depth constant-depth classes (`ConstDepthAt`, `ConstDepthWiresAt`, `TC0Depth`,
-   `TC0WiresDepth`, `AC0ModDepth`):**
+1. **Fixed-depth constant-depth classes (`ConstDepthAt` from `ConstDepth`, `ConstDepthWiresAt`,
+   `TC0Depth`, `TC0WiresDepth`, `AC0ModDepth`):**
    `ConstDepthAt I d` (resp. `ConstDepthWiresAt I d`) is the class of Boolean languages decided at
    every input length by circuits over `I` of depth at most `d` and polynomially bounded gate count
    (resp. gate and wire counts). Taking the union over `d : ℕ` recovers `ConstDepth I` and
@@ -80,8 +80,7 @@ consequences for `P`, `PSPACE`, and `NEXP` [Williams2014], [BeigelTarui1994], [V
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.ConstDepthAt`, `Cslib.Circuits.Boolean.ConstDepthWiresAt`:
-  fixed-depth polynomial-gate and polynomial-wire circuit classes.
+* `Cslib.Circuits.Boolean.ConstDepthWiresAt`: fixed-depth polynomial-wire circuit classes.
 * `Cslib.Circuits.Boolean.TC0Depth`, `Cslib.Circuits.Boolean.TC0WiresDepth`,
   `Cslib.Circuits.Boolean.AC0ModDepth`: fixed-depth `TC⁰`, wire-bounded `TC⁰`, and `AC⁰[m]`.
 
@@ -121,13 +120,6 @@ open Turing.MultiTapeTM Cslib.Complexity
 /-! ### 1. Fixed-Depth Constant-Depth Circuit Classes -/
 
 /-- Languages decided at every input length by circuits over `I` of depth at most `d` and
-polynomially bounded gate count. -/
-@[expose] def ConstDepthAt {σ : Signature} (I : Interpretation σ Bool) (d : ℕ) :
-    Set (Language Bool) :=
-  {L | ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ n,
-    ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧ C.depth ≤ d ∧ C.size ≤ s n}
-
-/-- Languages decided at every input length by circuits over `I` of depth at most `d` and
 polynomially bounded gate and incoming-wire counts. -/
 @[expose] def ConstDepthWiresAt {σ : Signature} (I : Interpretation σ Bool) (d : ℕ) :
     Set (Language Bool) :=
@@ -147,12 +139,6 @@ polynomially bounded gate and incoming-wire counts. -/
 /-- **`AC⁰[m]` at fixed depth `d`**: polynomial-size `MOD_m` circuits of depth at most `d`. -/
 @[expose] def AC0ModDepth (m d : ℕ) : Set (Language Bool) :=
   ConstDepthAt (Unbounded.extInterpretation (modGate m)) d
-
-/-- `⋃ d, ConstDepthAt I d = ConstDepth I`. -/
-theorem iUnion_constDepthAt {σ : Signature} (I : Interpretation σ Bool) :
-    (⋃ d, ConstDepthAt I d) = ConstDepth I := by
-  ext L
-  simp only [Set.mem_iUnion, ConstDepthAt, ConstDepth.mem_iff, Set.mem_ofPred_eq]
 
 /-- `⋃ d, ConstDepthWiresAt I d = ConstDepthWires I`. -/
 theorem iUnion_constDepthWiresAt {σ : Signature} (I : Interpretation σ Bool) :

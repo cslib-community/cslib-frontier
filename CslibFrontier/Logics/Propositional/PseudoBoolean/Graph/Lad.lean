@@ -62,7 +62,7 @@ is exposed so clients can evaluate it in the kernel with an ordinary import.
   the edges listed.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB.Graph
 
@@ -76,13 +76,13 @@ structure LADGraph where
   n : ℕ
   /-- The neighbour lists. -/
   nbrs : List (List (Fin n))
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 namespace LADGraph
 
 /-- **The simple graph of a LAD graph**: `u` and `v` are adjacent when `u ≠ v` and `v` is listed
 for `u` or `u` for `v`. -/
-def graph (g : LADGraph) : SimpleGraph (Fin g.n) :=
+@[expose] def graph (g : LADGraph) : SimpleGraph (Fin g.n) :=
   SimpleGraph.fromRel fun u v => v ∈ g.nbrs.getD u.val []
 
 instance (g : LADGraph) : DecidableRel g.graph.Adj :=
@@ -97,7 +97,7 @@ end LADGraph
 /-- **Reading a LAD graph**: the number of vertices `n` alone on the first line, then the vertex
 lines `d v₁ … v_d` of the vertices `0, 1, …`, at most `n` of them, with every `vᵢ < n`. Fails on a
 malformed or empty line, on a loop and on neighbour lists that are not symmetric. -/
-def parseLAD (s : String) : Option LADGraph :=
+@[expose] def parseLAD (s : String) : Option LADGraph :=
   let vertex? (n : ℕ) (w : List Char) : Option (Fin n) :=
     (Nat.ofDecimal? w).bind fun v => if h : v < n then some ⟨v, h⟩ else none
   let vertexLine? (n : ℕ) : List (List Char) → Option (List (Fin n))

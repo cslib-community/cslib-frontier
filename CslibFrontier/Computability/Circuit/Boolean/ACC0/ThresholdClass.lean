@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Language
+public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
@@ -24,22 +25,25 @@ import Mathlib.Tactic.NormNum
 /-!
 # The complexity class `ACC⁰ ∘ THR`: inclusions, small-weight normal form, and polynomial padding
 
-This module defines the nonuniform circuit classes `AC0ModThr m` and `ACC0Thr`
-([Williams2014Thr]; cf. [MurrayWilliams2018], Theorem 1.3) directly on the canonical
-`RealAccThrCircuit` and `AccThrCircuit` representations from
+This module defines the nonuniform circuit classes `AC0ModThr m`, `ACC0Thr`, `QuasiAC0ModThr m`,
+and `QuasiACC0Thr` ([Williams2014Thr], Theorem 1.3; cf. [MurrayWilliams2018], Theorem 1.3) directly
+on the canonical `RealAccThrCircuit` and `AccThrCircuit` representations from
 `CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold`:
 
 1. **Literal substitution (`RealLTF.substitute`, `RealAccThrCircuit.substitute`):** pulling back
    a real-weight linear threshold gate along `ρ : Fin M → Fin n ⊕ Bool` collects weights per live
    variable and shifts the threshold by active `true`-constant weights, preserving `bottomCount`,
    `size`, and `topDepth` with zero overhead.
-2. **Complexity classes, normal form, inclusions, and witness (`AC0ModThr`, `ACC0Thr`):**
-   `AC0ModThr m` consists of languages decided by polynomial-size, constant-top-depth
-   `RealAccThrCircuit`s under `MOD_m`, and `ACC0Thr = ⋃ m ≥ 2, AC0ModThr m`. Using
-   `RealAccThrCircuit.exists_intLTF_equiv` and `RealAccThrCircuit.exists_deMorgan_simulation`, we
-   prove exact equivalence with `(n + 1)!`-bounded integer-weight `AccThrCircuit`s
-   (`mem_AC0ModThr_iff_exists_accThr`), `AC0Mod m ⊆ AC0ModThr m`, `ACC0 ⊆ ACC0Thr`,
-   `ACC0Thr ⊆ PPoly`, and the concrete non-vacuity witness `majority_mem_ACC0Thr`.
+2. **Complexity classes, normal form, inclusions, and witnesses (`AC0ModThr`, `ACC0Thr`,
+   `QuasiAC0ModThr`, `QuasiACC0Thr`):** `AC0ModThr m` (resp. `QuasiAC0ModThr m`) consists of
+   languages decided by polynomial-size (resp. quasipolynomial-size), constant-top-depth
+   `RealAccThrCircuit`s under `MOD_m`, and `ACC0Thr = ⋃ m ≥ 2, AC0ModThr m` (resp.
+   `QuasiACC0Thr = ⋃ m ≥ 2, QuasiAC0ModThr m`). Using `RealAccThrCircuit.exists_intLTF_equiv` and
+   `RealAccThrCircuit.exists_deMorgan_simulation`, we prove exact equivalence with
+   `(n + 1)!`-bounded integer-weight `AccThrCircuit`s (`mem_AC0ModThr_iff_exists_accThr`),
+   `AC0Mod m ⊆ AC0ModThr m`, `ACC0 ⊆ ACC0Thr`, `AC0ModThr m ⊆ QuasiAC0ModThr m`,
+   `ACC0Thr ⊆ QuasiACC0Thr`, `ACC0Thr ⊆ PPoly`, and concrete non-vacuity witnesses for `ACC0Thr`
+   (`majority_mem_ACC0Thr`) and `QuasiACC0Thr`.
 3. **Unpadding and polynomial padding transfer:** closure of `AC0ModThr m` under polynomial-length
    literal substitutions (`mem_AC0ModThr_of_substitute`) yields unpadding closure of `ACC0Thr`
    (`mem_ACC0Thr_of_polynomialPadded_mem`) and, together with
@@ -49,18 +53,24 @@ This module defines the nonuniform circuit classes `AC0ModThr m` and `ACC0Thr`
 
 ## Scope note
 
-This module proves the circuit-class definitions, normal form, inclusions, non-vacuity witness,
-and polynomial padding transfer unconditionally. The deterministic `ACC⁰ ∘ THR` satisfiability
-algorithm and the unconditional lower bounds `NEXP ⊄ ACC⁰ ∘ THR` ([Williams2014Thr], Theorem 1.3)
-and `NQuasiP ⊄ ACC⁰ ∘ THR` ([MurrayWilliams2018], Theorem 1.3) remain open under #13025 and #889.
+This module proves the circuit-class definitions, normal form, inclusions, non-vacuity witnesses,
+and polynomial padding transfer unconditionally. The faster-than-brute-force `ACC⁰[m] ∘ THR`
+satisfiability algorithm (`exists_accThrSAT_decider`) is proved in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT`, and the unconditional lower
+bounds `NQuasiP ⊄ quasiPoly(ACC⁰ ∘ THR)` and `NQuasiP ⊄ ACC⁰ ∘ THR` ([MurrayWilliams2018],
+Theorem 1.3; `not_forall_NQuasiP_quasiPoly_ACC0Thr`, `not_forall_NQuasiP_mem_ACC0Thr`) are proved
+in `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr`. The
+`NEXP ⊄ QuasiACC⁰ ∘ THR` separation ([Williams2014Thr], Theorem 1.3) is not stated separately in
+this module.
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.RealLTF.substitute`,
   `Cslib.Circuits.Boolean.RealAccThrCircuit.substitute`: pullback along a literal substitution
   with zero extra gates and zero extra top depth.
-* `Cslib.Circuits.Boolean.AC0ModThr`, `Cslib.Circuits.Boolean.ACC0Thr`: nonuniform `AC⁰[m] ∘ THR`
-  and `ACC⁰ ∘ THR`.
+* `Cslib.Circuits.Boolean.AC0ModThr`, `Cslib.Circuits.Boolean.ACC0Thr`,
+  `Cslib.Circuits.Boolean.QuasiAC0ModThr`, `Cslib.Circuits.Boolean.QuasiACC0Thr`: polynomial-size
+  and quasipolynomial-size nonuniform `AC⁰[m] ∘ THR` and `ACC⁰ ∘ THR`.
 
 ## Main results
 
@@ -69,6 +79,8 @@ and `NQuasiP ⊄ ACC⁰ ∘ THR` ([MurrayWilliams2018], Theorem 1.3) remain open
 * `Cslib.Circuits.Boolean.mem_AC0ModThr_iff_exists_accThr`: small-weight integer normal form.
 * `Cslib.Circuits.Boolean.AC0Mod_subset_AC0ModThr`,
   `Cslib.Circuits.Boolean.ACC0_subset_ACC0Thr`,
+  `Cslib.Circuits.Boolean.AC0ModThr_subset_QuasiAC0ModThr`,
+  `Cslib.Circuits.Boolean.ACC0Thr_subset_QuasiACC0Thr`,
   `Cslib.Circuits.Boolean.ACC0Thr_subset_PPoly`,
   `Cslib.Circuits.Boolean.majority_mem_ACC0Thr`: inclusions and non-vacuity witness.
 * `Cslib.Circuits.Boolean.mem_AC0ModThr_of_substitute`,
@@ -183,17 +195,44 @@ theorem mem_ACC0Thr_iff {L : Language Bool} :
     L ∈ ACC0Thr ↔ ∃ m ≥ 2, L ∈ AC0ModThr m := by
   simp only [ACC0Thr, Set.mem_iUnion, exists_prop]
 
+/-- **Quasipolynomial-size nonuniform `AC⁰[m] ∘ THR`** ([Williams2014Thr], Theorem 1.3;
+[MurrayWilliams2018], Theorem 1.3): languages decided at every input length `n` by a
+quasipolynomial-size, constant-top-depth `RealAccThrCircuit` under `MOD_m`. -/
+@[expose] def QuasiAC0ModThr (m : ℕ) : Set (Language Bool) :=
+  {L | ∃ (d : ℕ) (s : ℕ → ℕ), QuasipolynomiallyBounded s ∧ ∀ n,
+    ∃ C : RealAccThrCircuit n 1,
+      (∀ x : BitString n, C.eval m x 0 = L.slice n x) ∧ C.topDepth ≤ d ∧ C.size ≤ s n}
+
+/-- **Quasipolynomial-size nonuniform `ACC⁰ ∘ THR`** ([Williams2014Thr], Theorem 1.3):
+`⋃ m ≥ 2, QuasiAC0ModThr m`. -/
+@[expose] def QuasiACC0Thr : Set (Language Bool) :=
+  ⋃ m ≥ 2, QuasiAC0ModThr m
+
+/-- Membership characterization of `QuasiACC0Thr`. -/
+theorem mem_QuasiACC0Thr_iff {L : Language Bool} :
+    L ∈ QuasiACC0Thr ↔ ∃ m ≥ 2, L ∈ QuasiAC0ModThr m := by
+  simp only [QuasiACC0Thr, Set.mem_iUnion, exists_prop]
+
+/-- **`AC⁰[m] ∘ THR ⊆ QuasiAC⁰[m] ∘ THR`**: every polynomial-size `AC⁰[m] ∘ THR` language has
+quasipolynomial-size `AC⁰[m] ∘ THR` circuits of the same top depth. -/
+theorem AC0ModThr_subset_QuasiAC0ModThr (m : ℕ) : AC0ModThr m ⊆ QuasiAC0ModThr m :=
+  fun _ ⟨d, s, hs, hC⟩ => ⟨d, s, .of_polynomiallyBounded hs, hC⟩
+
+/-- **`ACC⁰ ∘ THR ⊆ QuasiACC⁰ ∘ THR`**. -/
+theorem ACC0Thr_subset_QuasiACC0Thr : ACC0Thr ⊆ QuasiACC0Thr := fun _ hL =>
+  let ⟨m, hm, hLm⟩ := mem_ACC0Thr_iff.1 hL
+  mem_QuasiACC0Thr_iff.2 ⟨m, hm, AC0ModThr_subset_QuasiAC0ModThr m hLm⟩
+
 /-- **Small-weight integer normal form for `AC⁰[m] ∘ THR`**: unrestricted real weights at the bottom
 layer are equivalent to integer-weight `AccThrCircuit`s whose weights and thresholds are bounded
-in absolute value by `(n + 1)!` (`SmallWeights.weightBound n`), via
-`RealAccThrCircuit.exists_intLTF_equiv`. -/
+in absolute value by `(n + 1)!`, via `RealAccThrCircuit.exists_intLTF_equiv`. -/
 theorem mem_AC0ModThr_iff_exists_accThr {m : ℕ} {L : Language Bool} :
     L ∈ AC0ModThr m ↔ ∃ (d : ℕ) (s : ℕ → ℕ), PolynomiallyBounded s ∧ ∀ n,
       ∃ C : AccThrCircuit n 1,
         (∀ x : BitString n, C.eval m x 0 = L.slice n x) ∧
         C.topDepth ≤ d ∧ C.size ≤ s n ∧
-        (∀ j i, |(C.bottom j).weights i| ≤ SmallWeights.weightBound n) ∧
-        (∀ j, |(C.bottom j).threshold| ≤ SmallWeights.weightBound n) := by
+        (∀ j i, |(C.bottom j).weights i| ≤ (n + 1).factorial) ∧
+        (∀ j, |(C.bottom j).threshold| ≤ (n + 1).factorial) := by
   refine exists_congr fun d => exists_congr fun s => and_congr_right fun _ =>
     forall_congr' fun n => ⟨?_, ?_⟩
   · rintro ⟨C, hCe, hCd, hCs⟩
@@ -296,6 +335,10 @@ theorem majority_mem_ACC0Thr : Language.ofSlices majority ∈ ACC0Thr := by
     cases x i <;> simp
   rw [hsum, Nat.cast_le]
 
+/-- Non-vacuity witness for `QuasiACC0Thr` via `ACC0Thr_subset_QuasiACC0Thr`. -/
+private example : Language.ofSlices majority ∈ QuasiACC0Thr :=
+  ACC0Thr_subset_QuasiACC0Thr majority_mem_ACC0Thr
+
 /-! ### 3. Closure under substitutions, unpadding, and root-exponential padding transfer -/
 
 /-- **`AC⁰[m] ∘ THR` is closed under polynomial-length literal substitutions**, preserving top
@@ -318,15 +361,10 @@ theorem mem_ACC0Thr_of_polynomialPadded_mem {A : Language Bool} {k : ℕ}
   obtain ⟨m, hm, hM⟩ := mem_ACC0Thr_iff.1 h
   refine mem_ACC0Thr_iff.2 ⟨m, hm, mem_AC0ModThr_of_substitute
     (M := fun n => 2 * n + 1 + (n + 1) ^ k) (by fun_prop)
-    (fun n j => (frameWiring n ((n + 1) ^ k) j).elim (appendInputs fun _ => true) .inr)
-    (fun n x => ?_) hM⟩
+    (fun n => paddingSubstitution n ((n + 1) ^ k)) (fun n x => ?_) hM⟩
   rw [Bool.eq_iff_iff]
   refine Language.slice_eq_true_iff.trans (Iff.trans ?_ Language.slice_eq_true_iff.symm)
-  have hof : List.ofFn (substitute
-      (fun j => (frameWiring n ((n + 1) ^ k) j).elim (appendInputs fun _ => true) .inr) x) =
-      delimit (List.ofFn x) ++ List.replicate ((n + 1) ^ k) true := by
-    rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
-  rw [hof]
+  rw [ofFn_substitute_paddingSubstitution]
   exact (delimit_append_replicate_mem_polynomialPadded_iff (by simp)).symm
 
 /-- **Unconditional root-exponential polynomial padding transfer for `ACC⁰ ∘ THR`**
