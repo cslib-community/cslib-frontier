@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Computability.WordRAM.Multiword.Bitwise
-public import CslibFrontier.Computability.WordRAM.Multiword.Transfer
+import CslibFrontier.Computability.WordRAM.Multiword.Mul
+import CslibFrontier.Computability.WordRAM.Multiword.Transfer
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Checked operations on multiword register banks
@@ -22,11 +22,10 @@ standard instruction per digit. Scalar arithmetic is provided separately in `Ban
 
 ## Main definitions
 
-* `Bank.constantDigits`, `Bank.constant`: canonical eighteen-digit decomposition and installation
-  of a width-dependent constant.
+* `Bank.constant`: installation of a width-dependent constant as eighteen half-word digits.
 * `Bank.boolean`: limbwise Boolean operations.
-* `Bank.inputReg`, `Bank.allRegs`, `Bank.clear`, `Bank.input`: the physical input register, the
-  list of all bank digit registers, bank initialization, and input loading.
+* `Bank.inputReg`, `Bank.clear`, `Bank.input`: the physical input register, bank initialization,
+  and input loading.
 
 ## Main results
 
@@ -37,7 +36,7 @@ standard instruction per digit. Scalar arithmetic is provided separately in `Ban
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Bank
 
@@ -48,7 +47,7 @@ variable {n : ℕ}
 
 /-- Canonical fixed-length digits; no computation depending on the run-time input is
 performed by the constant installer. -/
-def constantDigits (w z : ℕ) : List ℕ :=
+private def constantDigits (w z : ℕ) : List ℕ :=
   List.ofFn fun i : Fin 18 => z / radix w ^ i.val % radix w
 
 private theorem constantDigits_bounded {w : ℕ} (hw : 2 ≤ w) (z : ℕ) :
@@ -120,7 +119,7 @@ theorem exec_boolean {w : ℕ} (hw : 2 ≤ w) {f : BinOp} (hf : Bitwise.Supporte
 abbrev inputReg : Fin (capacity n + 4) := ⟨4, by dsimp [capacity]; omega⟩
 
 /-- All bank digits, excluding the forty-four physical workspace registers. -/
-def allRegs (n : ℕ) : List (Fin (capacity n + 4)) :=
+private def allRegs (n : ℕ) : List (Fin (capacity n + 4)) :=
   registers 40 (18 * n) (by dsimp [capacity]; omega)
 
 private theorem mem_allRegs (j : Fin n) {i : Fin (capacity n + 4)} (hi : i ∈ regs j) :
@@ -179,22 +178,27 @@ theorem exec_input {w z : ℕ} (hw : 2 ≤ w) (hz : Fits w z) (d : Fin n) :
       y.mem = (Data.init [z] : Data (capacity n + 4)).mem ∧ y.regs inputReg = z := by
   have hmem1 : (Data.init [z] : Data (capacity n + 4)).mem 1 = z := rfl
   have hnot : inputReg (n := n) ∉ regs d := fun hi => by
-    have hh := mem_regs hi; dsimp only [inputReg] at hh; omega
+    have hh := mem_regs hi
+    dsimp only [inputReg] at hh
+    omega
   refine WP.Exact.exists_exec ?_
   wram_exec [input, fits_one (by omega : w ≠ 0), hmem1]
   refine WP.Exact.name fun u hux => ?_
   have hzero (i : Fin (capacity n + 4)) (hi : 44 ≤ i.val) : u.regs i = 0 := by
     have : i ≠ inputReg := by fin_index
-    rw [hux]; wram_simp [Data.init_regs]
+    rw [hux]
+    wram_simp [Data.init_regs]
   have hu : Encodes w u (fun _ => 0) := fun j =>
     ⟨fun i hi => hzero i (by have := mem_regs hi; omega) ▸ Nat.zero_lt_of_lt (one_lt_radix hw),
       value_eq_zero_of_forall fun i hi => hzero i (by have := mem_regs hi; omega)⟩
-  have huz : u.regs inputReg = z := by rw [hux]; wram_simp
+  have huz : u.regs inputReg = z := by
+    rw [hux]
+    wram_simp
   obtain ⟨y, he, hyb, hyv, hyf, hyp⟩ := Transfer.exec_split_eighteen hw inputReg (regs d)
     (length_regs d) (by dsimp [IsDigit, inputReg]; omega) (digit_regs d) (nodup_regs d) u
     (huz ▸ hz)
-  exact WP.Exact.of_exec he ⟨rfl, encodes_update hu d z hyb (hyv.trans huz) fun i _ hid =>
-    hyp i (by wram_omega) hid, by rw [hyf.1, hux]; rfl,
+  exact WP.Exact.of_exec he ⟨rfl, encodes_update hu d z hyb (hyv.trans huz) fun i hi hid =>
+    hyp i (by dsimp [IsDigit]; omega) hid, by rw [hyf.1, hux]; rfl,
     (hyp inputReg (by dsimp [IsDigit, inputReg]; omega) hnot).trans huz⟩
 
 end Cslib.WordRAM.Multiword.Bank

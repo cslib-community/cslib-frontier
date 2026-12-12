@@ -47,8 +47,8 @@ enc_structure encArgs : Args where
 /-- The semantic outcome of a decoded root: only halted views return a decision. -/
 @[expose] def decision : Option (View k Q b) → Option Bool
   | none => none
-  | some ((control, _, track), _) =>
-    if control.isNone then some (decide (track = OutputSummary.accept)) else none
+  | some v =>
+    if v.1.state.isNone then some (decide (v.1.track = OutputSummary.accept)) else none
 
 /-- Classify the stored root using its control header and two output-summary bits only. -/
 @[expose] def classify (k : ℕ) (e : Q ≃ Fin s) (a : Args) : Option Bool :=

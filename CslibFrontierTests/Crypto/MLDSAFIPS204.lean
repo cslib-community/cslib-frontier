@@ -171,6 +171,22 @@ private def matrixAddressChecks : Bool := Id.run do
 
 #guard matrixAddressChecks
 
+-- External-module transparency witnesses for exposed `matrixCellAt` and `programMatrixPrefixes`:
+-- `matrixCellAt` computes on concrete inputs and `programMatrixPrefixes` unfolds entrywise to
+-- `exchangeRejNTT 894` (preserving unconsumed trailing bytes past the 256th accepted sample).
+example (s : Level) (t : MatrixPrefixes s) (A : PublicMatrix s)
+    (i : Fin s.params.k) (j : Fin s.params.ℓ) :
+    programMatrixPrefixes s t A i j =
+        (exchangeRejNTT 894 (t i j, fromNTTEquiv.symm (A i j))).1 ∧
+      matrixCellAt .mlDSA44 [] [] = none ∧
+      matrixCellAt .mlDSA44 [11]
+        (matrixAddress (s := .mlDSA44) [11] (⟨0, by decide⟩, ⟨0, by decide⟩)) =
+        some (⟨0, by decide⟩, ⟨0, by decide⟩) :=
+  ⟨rfl, by decide, by decide⟩
+
+#guard programMatrixPrefixes .mlDSA44 (fun _ _ => matrixStream 894) (fun _ _ _ => 66051)
+    ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨771, by decide⟩ == 99
+
 -- A single marked SHAKE256 address checks the little-endian nonce encoding `[1, 0]` in
 -- both Algorithm 33 (`expandS`) and Algorithm 34 (`expandMask`).
 private def markedNonce : Xofs :=
