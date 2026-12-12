@@ -16,7 +16,7 @@ import CslibFrontier.Probability.PMF.UniformSubset
 /-!
 # Uniform Rejection-Sampling Loop Exit Law
 
-This module proves `Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset`: when a loop over an
+This module proves `Cslib.Probability.PMF.loopExit_map_eq_uniformOfFinset`: when a loop over an
 arbitrary state type `β` with guard `cond : β → Prop` repeatedly resamples a projection `f : β → α`
 uniformly over a finite type `α` and exits iff `f y ∈ E` for a nonempty target subset
 `E : Finset α`, the exit state distribution `Cslib.Probability.PMF.loopExit cond μ_body x` mapped
@@ -24,16 +24,14 @@ under `f` is the exact conditional uniform distribution `PMF.uniformOfFinset E`.
 
 ## Main results
 
-* `Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset`: exact conditional-uniform exit law
+* `Cslib.Probability.PMF.loopExit_map_eq_uniformOfFinset`: exact conditional-uniform exit law
   under `f` for a uniform rejection-sampling loop.
 -/
 
 public section
 
-namespace Cslib.WordRAM.Randomized
+namespace Cslib.Probability.PMF
 
-open Cslib.Probability
-open Cslib.Probability.PMF
 open scoped ENNReal
 
 private noncomputable def exitMass {β α : Type*} [DecidableEq α]
@@ -192,4 +190,4 @@ theorem loopExit_map_eq_uniformOfFinset {β α : Type*} [Fintype α]
     split_ifs
     exacts [loopIter_indicator_mono cond μ_body x y hK, le_rfl]
 
-end Cslib.WordRAM.Randomized
+end Cslib.Probability.PMF
