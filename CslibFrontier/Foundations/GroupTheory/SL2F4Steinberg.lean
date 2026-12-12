@@ -13,6 +13,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.Trace
+import CslibFrontier.Foundations.RepresentationTheory.SL2CentralInvolution
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Matrix.Basis
@@ -572,40 +573,14 @@ theorem trace_steinbergRepF2_sigmaSL2 : (steinbergRepF2 sigmaSL2).val.trace = 1 
 private theorem eq_one_or_neg_one_of_det_one_mul_self {K : Type*} [Field K] [NeZero (2 : K)]
     {M : Matrix (Fin 2) (Fin 2) K} (hdet : M.det = 1) (hsq : M * M = 1) :
     M = 1 ∨ M = -1 := by
-  have hd : M 0 0 * M 1 1 - M 0 1 * M 1 0 = 1 := by simpa only [Matrix.det_fin_two] using hdet
-  have h00 : M 0 0 * M 0 0 + M 0 1 * M 1 0 = 1 := by
-    have := congrFun (congrFun hsq 0) 0
-    simpa only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply_eq] using this
-  have hoff : ∀ i j : Fin 2, i ≠ j → M i j * (M 0 0 + M 1 1) = 0 := fun i j hij => by
-    have hsqij := congrFun (congrFun hsq i) j
-    simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply_ne hij] at hsqij
-    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | (
-      dsimp only [Fin.zero_eta, Fin.mk_one] at hsqij ⊢
-      calc M _ _ * (M 0 0 + M 1 1) = _ := by ring
-        _ = 0 := hsqij)
-  have htr_ne : M 0 0 + M 1 1 ≠ 0 := by
-    intro htr
-    have h2 : (2 : K) = 0 := by
-      calc (2 : K) = (M 0 0 * M 0 0 + M 0 1 * M 1 0) + (M 0 0 * M 1 1 - M 0 1 * M 1 0) := by
-              rw [h00, hd]; ring
-        _ = M 0 0 * (M 0 0 + M 1 1) := by ring
-        _ = 0 := by rw [htr, mul_zero]
-    exact NeZero.ne (2 : K) h2
-  have hb : M 0 1 = 0 := (mul_eq_zero.mp (hoff 0 1 (by decide))).resolve_right htr_ne
-  have hc : M 1 0 = 0 := (mul_eq_zero.mp (hoff 1 0 (by decide))).resolve_right htr_ne
-  have ha_sq : (M 0 0 - 1) * (M 0 0 + 1) = 0 := by
-    calc (M 0 0 - 1) * (M 0 0 + 1) = M 0 0 * M 0 0 - 1 := by ring
-      _ = 0 := by rw [hb, zero_mul, add_zero] at h00; rw [h00, sub_self]
-  rcases mul_eq_zero.mp ha_sq with ha1 | ham1
-  · have ha : M 0 0 = 1 := sub_eq_zero.mp ha1
-    have hdd : M 1 1 = 1 := by
-      rw [ha, one_mul, hb, zero_mul, sub_zero] at hd; exact hd
-    exact Or.inl (Matrix.ext fun i j => by fin_cases i <;> fin_cases j <;> simp [ha, hb, hc, hdd])
-  · have ha : M 0 0 = -1 := eq_neg_of_add_eq_zero_left ham1
-    have hdd : M 1 1 = -1 := by
-      rw [ha, neg_one_mul, hb, zero_mul, sub_zero] at hd
-      exact neg_eq_iff_eq_neg.mp hd
-    exact Or.inr (Matrix.ext fun i j => by fin_cases i <;> fin_cases j <;> simp [ha, hb, hc, hdd])
+  let g : Matrix.SpecialLinearGroup (Fin 2) K := ⟨M, hdet⟩
+  have hg : g ^ 2 = 1 := Subtype.ext (by
+    rw [sq, Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_one]
+    exact hsq)
+  rcases (Cslib.RepresentationTheory.SL2CentralInvolution.eq_one_or_neg_one_of_sq_eq_one
+      (NeZero.ne (2 : K)) g).mp hg with h1 | hm1
+  · exact Or.inl (congrArg Subtype.val h1)
+  · exact Or.inr (congrArg Subtype.val hm1)
 
 /-- **Sharp minimum faithful dimension lower bound over fields of characteristic `≠ 2`:**
 for any field `K` with `2 ≠ 0` (including `ℝ`, `ℚ`, `ℂ`, and odd prime fields `𝔽_p`) and any

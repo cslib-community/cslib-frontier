@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Probability.Gaussian.Borell
+import CslibFrontier.Foundations.Probability.Gaussian.ConvexCap
 import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Standard
@@ -162,5 +163,50 @@ example (s : ℝ) (hs : 0 < s) :
       (fun _ ↦ 0) := funext fun _ ↦ Subsingleton.elim _ _
   rw [h]
   simp
+
+/-- Nonpositive `κ` and sub-unit `‖x‖ ≤ 1` boundary for `measureReal_pi_prod_convex_zero_le`. -/
+example :
+    ((Measure.pi fun _ : Fin 1 => gaussianReal 0 1).prod
+        (Measure.pi fun _ : Fin 1 => gaussianReal 0 1)).real
+      {p : (Fin 1 → ℝ) × (Fin 1 → ℝ) | ∃ w₀ w₁ w₂ : ℝ, 0 ≤ w₀ ∧ 0 ≤ w₁ ∧ 0 ≤ w₂ ∧
+        w₀ + w₁ + w₂ = 1 ∧
+        w₀ * ⟪(0 : EuclideanSpace ℝ (Fin 1)), WithLp.toLp 2 p.1⟫ +
+          w₁ * ⟪(0 : EuclideanSpace ℝ (Fin 1)), WithLp.toLp 2 p.1⟫ +
+          w₂ * ⟪(0 : EuclideanSpace ℝ (Fin 1)), WithLp.toLp 2 p.1⟫ = 0 ∧
+        w₀ * ⟪(0 : EuclideanSpace ℝ (Fin 1)), WithLp.toLp 2 p.2⟫ +
+          w₁ * ⟪(0 : EuclideanSpace ℝ (Fin 1)), WithLp.toLp 2 p.2⟫ +
+          w₂ * ⟪(0 : EuclideanSpace ℝ (Fin 1)), WithLp.toLp 2 p.2⟫ = 0} ≤ 1 - (-(1 / 2)) := by
+  let x : EuclideanSpace ℝ (Fin 1) := WithLp.toLp 2 (fun _ => (1 / 2 : ℝ))
+  have hx : ‖x‖ ≤ 1 := by
+    rw [EuclideanSpace.norm_eq]
+    norm_num [x]
+    rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+    norm_num
+  exact measureReal_pi_prod_convex_zero_le hx (x := x) (y₀ := 0) (y₁ := 0) (y₂ := 0)
+    (κ := -(1 / 2)) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
+
+/-- Positive-`κ` and sub-unit `‖x‖ < 1` boundary for `measureReal_stdGaussian_prod_convex_zero_le`,
+exercising internal Cauchy–Schwarz `κ ≤ 1` derivation. -/
+example :
+    let e₀ : EuclideanSpace ℝ (Fin 1) := WithLp.toLp 2 (fun _ => (1 : ℝ))
+    ((stdGaussian (EuclideanSpace ℝ (Fin 1))).prod
+        (stdGaussian (EuclideanSpace ℝ (Fin 1)))).real
+      {p : EuclideanSpace ℝ (Fin 1) × EuclideanSpace ℝ (Fin 1) |
+        ∃ w₀ w₁ w₂ : ℝ, 0 ≤ w₀ ∧ 0 ≤ w₁ ∧ 0 ≤ w₂ ∧ w₀ + w₁ + w₂ = 1 ∧
+          w₀ * ⟪e₀, p.1⟫ + w₁ * ⟪e₀, p.1⟫ + w₂ * ⟪e₀, p.1⟫ = 0 ∧
+          w₀ * ⟪e₀, p.2⟫ + w₁ * ⟪e₀, p.2⟫ + w₂ * ⟪e₀, p.2⟫ = 0} ≤ 1 - (1 / 2 : ℝ) := by
+  intro e₀
+  let x : EuclideanSpace ℝ (Fin 1) := (1 / 2 : ℝ) • e₀
+  have he₀ : ‖e₀‖ = 1 := by
+    rw [EuclideanSpace.norm_eq]
+    norm_num [e₀]
+  have hx : ‖x‖ ≤ 1 := by
+    rw [norm_smul, Real.norm_of_nonneg (by positivity), he₀]
+    norm_num
+  have hinner : (1 / 2 : ℝ) ≤ ⟪e₀, x⟫ := by
+    rw [real_inner_smul_right, real_inner_self_eq_norm_sq, he₀]
+    norm_num
+  exact measureReal_stdGaussian_prod_convex_zero_le hx hinner hinner hinner he₀.le he₀.le he₀.le
 
 end CslibFrontierTests.GaussianBorell

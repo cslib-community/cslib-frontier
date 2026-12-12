@@ -7,13 +7,14 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -31,8 +32,8 @@ in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
   products and synthetic division by `X + m`.
 * `Cslib.Crypto.BonehBoyenSig.QSDHInput`, `encQSDHInput`, `QSDHAdversary`: word-level `q`-SDH
   instance bundle and strict-PPT adversary interface.
-* `Cslib.Crypto.BonehBoyenSig.qsdhGame`, `QSDHHard`: the `q`-SDH experiment and asymptotic
-  hardness predicate.
+* `Cslib.Crypto.BonehBoyenSig.qsdhGame`, `QSDHHard`, `qsdhGuessGen`: the `q`-SDH experiment,
+  asymptotic hardness predicate, and trivial `0`-SDH generator-guessing adversary.
 
 ## Main results
 
@@ -42,6 +43,9 @@ in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
 * `Cslib.Crypto.BonehBoyenSig.computableInPolyTime_polyProd`,
   `Cslib.Crypto.BonehBoyenSig.computableInPolyTime_polyDivLinear`: uniform plain polynomial-time
   certificates.
+* `Cslib.Crypto.BonehBoyenSig.isPPT_qsdhGuessGen`,
+  `Cslib.Crypto.BonehBoyenSig.qsdhGame_qsdhGuessGen_apply_true`: uniform strict-PPT certificate
+  and exact `E_{d ← setup n}[1 / order d]` winning probability of `qsdhGuessGen`.
 -/
 
 public section
@@ -49,23 +53,23 @@ public section
 namespace Cslib.Crypto.BonehBoyenSig
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Polynomial products and synthetic division modulo `q` -/
 
 /-- Build the little-endian coefficients of `β * ∏ m ∈ msgs, (X + m)` modulo `q`, returning `[]`
 when `q = 0`. -/
-def polyProd (q β : ℕ) (msgs : List ℕ) : List ℕ :=
+@[expose] def polyProd (q β : ℕ) (msgs : List ℕ) : List ℕ :=
   msgs.foldl (fun acc m => PrimeOrderGroupFamily.polyMulLinear q m acc)
     (if q = 0 then [] else [β % q])
 
 /-- Single synthetic-division step dividing by `(X + m) mod q` from highest degree down. -/
-private def polyDivLinearStep (qm : ℕ × ℕ) (st : List ℕ × ℕ) (c : ℕ) : List ℕ × ℕ :=
+@[expose] def polyDivLinearStep (qm : ℕ × ℕ) (st : List ℕ × ℕ) (c : ℕ) : List ℕ × ℕ :=
   if qm.1 = 0 then ([], 0)
   else (st.2 :: st.1, (c % qm.1 + (qm.1 - (qm.2 * st.2) % qm.1)) % qm.1)
 
 /-- Divide `cs` by `(X + m)` modulo `q`, returning `(quotient, remainder)`. -/
-def polyDivLinear (q m : ℕ) (cs : List ℕ) : List ℕ × ℕ :=
+@[expose] def polyDivLinear (q m : ℕ) (cs : List ℕ) : List ℕ × ℕ :=
   cs.reverse.foldl (polyDivLinearStep (q, m)) ([], 0)
 
 /-! ### Algebraic invariants and bounds -/
@@ -89,6 +93,28 @@ theorem polyProd_length_le (q β : ℕ) (msgs : List ℕ) :
     (if q = 0 then [] else [β % q])
   refine h.trans ?_
   split_ifs <;> simp [Nat.add_comm]
+
+private theorem mem_foldl_polyMulLinear_lt {q : ℕ} :
+    ∀ (msgs init : List ℕ), (∀ x ∈ init, x < q) →
+      ∀ a ∈ msgs.foldl (fun acc m => PrimeOrderGroupFamily.polyMulLinear q m acc) init, a < q
+  | [], _, hinit, _, ha => hinit _ ha
+  | m :: msgs, init, _, a, ha =>
+    mem_foldl_polyMulLinear_lt msgs (PrimeOrderGroupFamily.polyMulLinear q m init)
+      (fun _ hx => PrimeOrderGroupFamily.mem_polyMulLinear_lt hx) a ha
+
+/-- Every coefficient emitted by `polyProd q β msgs` is strictly less than `q`. -/
+theorem mem_polyProd_lt {q β : ℕ} {msgs : List ℕ} {a : ℕ} (ha : a ∈ polyProd q β msgs) :
+    a < q := by
+  refine mem_foldl_polyMulLinear_lt msgs _ ?_ a ha
+  split_ifs with hq
+  · simp
+  · intro x hx
+    simp only [List.mem_singleton] at hx
+    exact hx ▸ Nat.mod_lt β (Nat.pos_of_ne_zero hq)
+
+/-- At modulus `q = 0`, `polyProd` returns the empty coefficient list. -/
+@[simp] theorem polyProd_zero (β : ℕ) (msgs : List ℕ) : polyProd 0 β msgs = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun _ ha => Nat.not_lt_zero _ (mem_polyProd_lt ha)
 
 private theorem polyDivLinear_foldl_inv {q m : ℕ} (hq : 0 < q) (pre : List ℕ) :
     ∀ acc0 r0, (∀ x ∈ acc0, x < q) → r0 < q →
@@ -165,6 +191,25 @@ theorem evalCoeffList_polyDivLinear {q m : ℕ} (hq : 0 < q) (cs : List ℕ) (x 
   rw [polyDivLinear_foldl_eval hq x cs.reverse [] 0]
   simp [hornerZMod_reverse]
 
+/-- At modulus `q = 0`, `polyDivLinear` returns `([], 0)`. -/
+@[simp] theorem polyDivLinear_zero (m : ℕ) (cs : List ℕ) :
+    polyDivLinear 0 m cs = ([], 0) := by
+  unfold polyDivLinear
+  have h : ∀ xs : List ℕ, xs.foldl (polyDivLinearStep (0, m)) ([], 0) = ([], 0) := by
+    intro xs
+    induction xs with
+    | nil => rfl
+    | cons c xs ih => simpa [polyDivLinearStep] using ih
+  exact h cs.reverse
+
+/-- Every quotient coefficient emitted by `polyDivLinear q m cs` is strictly less than `q`. -/
+theorem mem_polyDivLinear_quot_lt {q m : ℕ} {cs : List ℕ} {a : ℕ}
+    (ha : a ∈ (polyDivLinear q m cs).1) : a < q := by
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · simp at ha
+  · exact (polyDivLinear_foldl_inv (m := m) hq cs.reverse [] 0
+      (fun _ hx => by simp at hx) hq).1 a ha
+
 /-- Remainder of `polyDivLinear q m cs` is strictly below `q`. -/
 theorem polyDivLinear_rem_lt {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
     (polyDivLinear q m cs).2 < q :=
@@ -174,16 +219,7 @@ theorem polyDivLinear_rem_lt {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
 theorem polyDivLinear_quot_length_le {q m : ℕ} (cs : List ℕ) :
     (polyDivLinear q m cs).1.length ≤ cs.length := by
   rcases Nat.eq_zero_or_pos q with rfl | hq
-  · unfold polyDivLinear
-    have hstep : ∀ (xs : List ℕ) (st : List ℕ × ℕ),
-        (xs.foldl (polyDivLinearStep (0, m)) st).1.length ≤ st.1.length := by
-      intro xs
-      induction xs with
-      | nil => intro st; exact le_rfl
-      | cons x xs ih =>
-        intro st
-        exact (ih ([], 0)).trans (Nat.zero_le _)
-    exact Nat.le_trans (hstep cs.reverse ([], 0)) (Nat.zero_le _)
+  · simp
   · unfold polyDivLinear
     have hi := (polyDivLinear_foldl_inv (m := m) hq cs.reverse [] 0
       (fun _ hx => by simp at hx) hq).2.2
@@ -377,5 +413,47 @@ in tests). -/
     ∀ adversary : QSDHAdversary P,
       adversary.IsPPT →
       Negligible fun n => Game.succProbability (qsdhGame P deg setup adversary n)
+
+/-- Trivial uniform strict-PPT `q`-SDH adversary guessing `(0, g₀)`, which wins `qsdhGame` iff
+the secret exponent satisfies `x = 1`, i.e., with probability `E_{d ← setup n}[1 / order d]`. -/
+@[expose] def qsdhGuessGen (P : PairingGroupFamily) : QSDHAdversary P :=
+  fun _ inp => pure (0, P.G₀.encode inp.desc (P.G₀.generator inp.desc))
+
+/-- `qsdhGuessGen` is uniformly strict PPT. -/
+theorem isPPT_qsdhGuessGen (P : PairingGroupFamily) : (qsdhGuessGen P).IsPPT := by
+  rw [QSDHAdversary.IsPPT]
+  realize_ppt [qsdhGuessGen]
+
+/-- Exact winning probability mass of `qsdhGuessGen` in `qsdhGame`: for every degree schedule
+`deg`, setup law `setup`, and security parameter `n`, `qsdhGuessGen` wins with probability
+`∑' d, setup n d * (P.G₀.order d)⁻¹`. -/
+theorem qsdhGame_qsdhGuessGen_apply_true (P : PairingGroupFamily) (deg : ℕ → ℕ)
+    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
+    qsdhGame P deg setup (qsdhGuessGen P) n true =
+      ∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹) := by
+  simp only [qsdhGame, qsdhGuessGen, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    ProbComp.eval_pure, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  refine tsum_congr fun d => congrArg (setup n d * ·) ?_
+  have heq : ∀ x : ZMod (P.G₀.order d),
+      (x + ((0 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 ∧
+        P.G₀.encode d (P.G₀.generator d) =
+          P.G₀.encode d ((x + ((0 : ℕ) : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d)) ↔
+      x = 1 := by
+    intro x
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    constructor
+    · rintro ⟨hx0, henc⟩
+      have h1 : (1 : ZMod (P.G₀.order d)) • P.G₀.generator d =
+          (x + 0)⁻¹ • P.G₀.generator d := by
+        simpa only [one_smul, Nat.cast_zero] using P.G₀.encode_injective d henc
+      have hsc := P.G₀.smul_generator_injective d h1
+      have hx0' : x ≠ 0 := by simpa only [Nat.cast_zero, add_zero] using hx0
+      simpa only [one_mul, add_zero, inv_mul_cancel₀ hx0'] using congrArg (· * x) hsc
+    · rintro rfl
+      rw [Nat.cast_zero, add_zero, inv_one, one_smul]
+      exact ⟨one_ne_zero, rfl⟩
+  simp only [heq]
+  rw [Cslib.Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
 
 end Cslib.Crypto.BonehBoyenSig

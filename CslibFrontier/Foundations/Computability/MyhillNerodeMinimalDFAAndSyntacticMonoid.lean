@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.MyhillNerode
 public import Mathlib.Data.Finset.Prod
 
+import CslibFrontier.Foundations.Order.FiniteFixedPoint
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Order.Iterate
 
 /-!
 # Computable Moore–Myhill–Nerode Minimal DFAs and Syntactic Monoids
@@ -64,9 +66,9 @@ syntactic transformation monoids.
 
 * `DFA.Iso.map_evalFrom`, `DFA.Iso.accepts_eq`: evaluation intertwining and language preservation
   for DFA isomorphisms.
-* `DFA.finsetClosure_eq_iterate`, `DFA.mem_reachFinset_iff`, `DFA.mem_distFinset_iff`,
-  `DFA.mem_nerodeClass_iff`: correctness of the early-terminating fixed-point closures and Moore's
-  `< |Q|`-round partition-refinement distinguishability table.
+* `DFA.finsetClosure_eq_iterate`, `DFA.mem_finsetClosure_step_iff`, `DFA.mem_reachFinset_iff`,
+  `DFA.mem_distFinset_iff`, `DFA.mem_nerodeClass_iff`: correctness of the early-terminating
+  fixed-point closures and Moore's `< |Q|`-round partition-refinement distinguishability table.
 * `DFA.accepts_minimize`, `DFA.isReachable_minimize`, `DFA.isReduced_minimize`,
   `DFA.one_le_card_minState`, `DFA.card_minState_le`: language preservation, reachability,
   reducedness, and state-count bounds for `D.minimize` ([Hopcroft2006, Section 4.4]).
@@ -216,40 +218,52 @@ theorem finsetClosure_eq_iterate {β : Type v} [DecidableEq β]
     · exact (Function.iterate_fixed hfix (n + 1)).symm
     · rw [ih (f S), ← Function.iterate_succ_apply]
 
-private theorem iterate_fixed_of_card_le {β : Type v}
-    (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S)
-    (S₀ : Finset β) (n : ℕ) (hbound : ∀ k, (f^[k] S₀).card ≤ n) :
-    f (f^[n] S₀) = f^[n] S₀ := by
-  by_contra hne
-  have hstep : ∀ k ≤ n, f (f^[k] S₀) ≠ f^[k] S₀ := by
-    intro k hk hfix
-    have h1 : f^[n] S₀ = f^[k] S₀ := by
-      have hsub : n = (n - k) + k := by omega
-      rw [hsub, Function.iterate_add_apply, Function.iterate_fixed hfix]
-    exact hne (by rw [h1, hfix])
-  have hgrow : ∀ k ≤ n + 1, k ≤ (f^[k] S₀).card := by
-    intro k hk
+/-- An element lies in the step-expansion `finsetClosure` from `{x₀}` with cardinality bound `n`
+iff it is reached from `x₀` by folding `step` along some finite word `w : List α`. -/
+theorem mem_finsetClosure_step_iff {α : Type u} {β : Type v}
+    [Fintype α] [DecidableEq β] (step : β → α → β) (x₀ : β) (n : ℕ)
+    (hcard : ∀ S : Finset β, (∀ y ∈ S, ∃ w : List α, w.foldl step x₀ = y) → S.card ≤ n)
+    (y : β) :
+    y ∈ finsetClosure (fun S => S ∪ S.biUnion (fun x => Finset.univ.image (step x))) n {x₀} ↔
+      ∃ w : List α, w.foldl step x₀ = y := by
+  let stepFn : Finset β → Finset β :=
+    fun S => S ∪ S.biUnion (fun x => Finset.univ.image (step x))
+  have hExt : ∀ S, S ⊆ stepFn S := fun _ => Finset.subset_union_left
+  have hEq : finsetClosure stepFn n {x₀} = stepFn^[n] {x₀} :=
+    finsetClosure_eq_iterate stepFn n {x₀}
+  have hSound : ∀ k z, z ∈ stepFn^[k] {x₀} → ∃ w : List α, w.foldl step x₀ = z := by
+    intro k
     induction k with
-    | zero => exact Nat.zero_le _
+    | zero =>
+      intro z hz
+      simp only [Function.iterate_zero_apply, Finset.mem_singleton] at hz
+      exact ⟨[], hz.symm⟩
     | succ k ih =>
-      have hlt : (f^[k] S₀).card < (f^[k + 1] S₀).card := by
-        rw [Function.iterate_succ_apply']
-        exact Finset.card_lt_card
-          (Finset.ssubset_iff_subset_ne.mpr ⟨hf _, (hstep k (by omega)).symm⟩)
-      have hih := ih (by omega)
-      omega
-  have h1 := hgrow (n + 1) (le_refl _)
-  have h2 := hbound (n + 1)
-  omega
-
-private theorem subset_iterate_of_extensive {β : Type v}
-    (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S) (n : ℕ) (S : Finset β) :
-    S ⊆ f^[n] S := by
-  induction n with
-  | zero => exact Finset.Subset.rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply']
-    exact ih.trans (hf _)
+      intro z hz
+      rw [Function.iterate_succ_apply'] at hz
+      simp only [stepFn, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
+        true_and] at hz
+      rcases hz with hz | ⟨x, hx, a, rfl⟩
+      · exact ih z hz
+      · obtain ⟨w, rfl⟩ := ih x hx
+        exact ⟨w ++ [a], by rw [List.foldl_append, List.foldl_cons, List.foldl_nil]⟩
+  constructor
+  · intro hy
+    rw [hEq] at hy
+    exact hSound n y hy
+  · rintro ⟨w, rfl⟩
+    have hFix : stepFn (finsetClosure stepFn n {x₀}) = finsetClosure stepFn n {x₀} := by
+      rw [hEq]
+      exact Finset.iterate_fixed_of_card_le hExt (hcard _ (hSound _))
+    induction w using List.reverseRecOn with
+    | nil =>
+      rw [List.foldl_nil, hEq]
+      exact Function.id_le_iterate_of_id_le hExt n {x₀} (Finset.mem_singleton_self x₀)
+    | append_singleton u a ih =>
+      rw [List.foldl_append, List.foldl_cons, List.foldl_nil, ← hFix]
+      simp only [stepFn, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
+        true_and]
+      exact Or.inr ⟨u.foldl step x₀, ih, a, rfl⟩
 
 /-- Computable finite set of states reachable from `D.start`, computed by early-terminating
 fixed-point closure. -/
@@ -262,47 +276,9 @@ fixed-point closure. -/
 /-- A state lies in `D.reachFinset` iff it is reachable from `D.start` by some finite word. -/
 theorem mem_reachFinset_iff {α : Type u} {Q : Type v}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q) (q : Q) :
-    q ∈ D.reachFinset ↔ ∃ w : List α, D.eval w = q := by
-  let stepFn : Finset Q → Finset Q :=
-    fun S => S ∪ S.biUnion (fun p => Finset.univ.image (D.step p))
-  have hExt : ∀ S, S ⊆ stepFn S := fun _ => Finset.subset_union_left
-  have hEq : D.reachFinset = stepFn^[Fintype.card Q] {D.start} :=
-    finsetClosure_eq_iterate stepFn (Fintype.card Q) {D.start}
-  constructor
-  · intro hq
-    rw [hEq] at hq
-    have hSound : ∀ k p, p ∈ stepFn^[k] {D.start} → ∃ w : List α, D.eval w = p := by
-      intro k
-      induction k with
-      | zero =>
-        intro p hp
-        simp only [Function.iterate_zero_apply, Finset.mem_singleton] at hp
-        exact ⟨[], hp.symm⟩
-      | succ k ih =>
-        intro p hp
-        rw [Function.iterate_succ_apply'] at hp
-        simp only [stepFn, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
-          true_and] at hp
-        rcases hp with hp | ⟨r, hr, a, rfl⟩
-        · exact ih p hp
-        · obtain ⟨w, rfl⟩ := ih r hr
-          exact ⟨w ++ [a], eval_append_singleton D w a⟩
-    exact hSound (Fintype.card Q) q hq
-  · rintro ⟨w, rfl⟩
-    have hFix : stepFn D.reachFinset = D.reachFinset := by
-      rw [hEq]
-      exact iterate_fixed_of_card_le stepFn hExt {D.start} (Fintype.card Q)
-        (fun k => Finset.card_le_univ _)
-    induction w using List.reverseRecOn with
-    | nil =>
-      rw [eval_nil, hEq]
-      exact subset_iterate_of_extensive stepFn hExt (Fintype.card Q) {D.start}
-        (Finset.mem_singleton_self D.start)
-    | append_singleton u a ih =>
-      rw [eval_append_singleton, ← hFix]
-      simp only [stepFn, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
-        true_and]
-      exact Or.inr ⟨D.eval u, ih, a, rfl⟩
+    q ∈ D.reachFinset ↔ ∃ w : List α, D.eval w = q :=
+  mem_finsetClosure_step_iff D.step D.start (Fintype.card Q)
+    (fun S _ => Finset.card_le_univ S) q
 
 /-- Computable tabulated Moore distinguishability relation on `Q × Q`: pairs of states separated by
 some suffix word, computed by early-terminating fixed-point partition refinement
@@ -786,51 +762,19 @@ input word `w`. -/
 theorem mem_transFinset_iff {α : Type u} {Q : Type v}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q) (f : Q → Q) :
     f ∈ D.transFinset ↔ ∃ w : List α, (fun q => D.evalFrom q w) = f := by
-  let stepFn : Finset (Q → Q) → Finset (Q → Q) :=
-    fun S => S ∪ S.biUnion (fun g => Finset.univ.image (fun a q => D.step (g q) a))
-  have hExt : ∀ S, S ⊆ stepFn S := fun _ => Finset.subset_union_left
-  have hEq : D.transFinset = stepFn^[Fintype.card Q ^ Fintype.card Q] {id} :=
-    finsetClosure_eq_iterate stepFn (Fintype.card Q ^ Fintype.card Q) {id}
-  constructor
-  · intro hf
-    rw [hEq] at hf
-    have hSound : ∀ k g, g ∈ stepFn^[k] {id} → ∃ w : List α, (fun q => D.evalFrom q w) = g := by
-      intro k
-      induction k with
-      | zero =>
-        intro g hg
-        simp only [Function.iterate_zero_apply, Finset.mem_singleton] at hg
-        exact ⟨[], hg.symm⟩
-      | succ k ih =>
-        intro g hg
-        rw [Function.iterate_succ_apply'] at hg
-        simp only [stepFn, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
-          true_and] at hg
-        rcases hg with hg | ⟨h, hh, a, rfl⟩
-        · exact ih g hg
-        · obtain ⟨w, rfl⟩ := ih h hh
-          refine ⟨w ++ [a], ?_⟩
-          funext q
-          exact evalFrom_append_singleton D q w a
-    exact hSound (Fintype.card Q ^ Fintype.card Q) f hf
-  · rintro ⟨w, rfl⟩
-    have hFix : stepFn D.transFinset = D.transFinset := by
-      rw [hEq]
-      exact iterate_fixed_of_card_le stepFn hExt {id} (Fintype.card Q ^ Fintype.card Q)
-        (fun k => (Finset.card_le_univ _).trans_eq Fintype.card_fun)
+  have hfold : ∀ w : List α,
+      w.foldl (fun (g : Q → Q) (a : α) (q : Q) => D.step (g q) a) id =
+        fun q => D.evalFrom q w := by
+    intro w
     induction w using List.reverseRecOn with
-    | nil =>
-      rw [hEq]
-      exact subset_iterate_of_extensive stepFn hExt (Fintype.card Q ^ Fintype.card Q) {id}
-        (Finset.mem_singleton_self id)
+    | nil => rfl
     | append_singleton u a ih =>
-      have hFun : (fun q => D.evalFrom q (u ++ [a])) = fun q => D.step (D.evalFrom q u) a := by
-        funext q
-        exact evalFrom_append_singleton D q u a
-      rw [hFun, ← hFix]
-      simp only [stepFn, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
-        true_and]
-      exact Or.inr ⟨fun q => D.evalFrom q u, ih, a, rfl⟩
+      funext q
+      rw [List.foldl_append, List.foldl_cons, List.foldl_nil, ih, evalFrom_append_singleton]
+  simpa only [transFinset, hfold] using
+    mem_finsetClosure_step_iff (fun (g : Q → Q) (a : α) (q : Q) => D.step (g q) a) id
+      (Fintype.card Q ^ Fintype.card Q)
+      (fun S _ => (Finset.card_le_univ S).trans_eq Fintype.card_fun) f
 
 /-- Computable right-action transition monoid of a finite DFA `D`: state maps
 `q ↦ D.evalFrom q w` composed in word order ([Holcombe1982, Section 5.3]). -/
