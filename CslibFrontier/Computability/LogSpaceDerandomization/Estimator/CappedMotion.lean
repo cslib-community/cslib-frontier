@@ -56,18 +56,6 @@ public section
 
 namespace Matrix.HierarchyParams.H4RankEnvironment
 
-/-- The correction kinds `pilotCorr` and `corr`, whose tasks have narrow multipliers. They are
-the kinds of the left factors of products. -/
-@[expose] def RowKind.isCorrection {S : Type} : RowKind S → Bool
-  | .pilotCorr _ | .corr _ => true
-  | _ => false
-
-/-- The left factor of a product has a correction kind. -/
-theorem RowKind.isCorrection_of_leftFactor {S : Type} {T : ℕ} {kind κ : RowKind S}
-    (h : kind.leftFactor T = some κ) : κ.isCorrection = true := by
-  rcases kind with _ | j | (_ | i) | (_ | i) | (_ | i) <;>
-    simp only [RowKind.leftFactor, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> rfl
-
 /-- A lookup agrees with the port system at the canonical calls of correction tasks within a
 kind-depth bound, at every budget below `M`. A terminal contour moves along a row port only at
 such calls, the left factors of products. -/

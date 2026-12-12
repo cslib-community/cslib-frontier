@@ -24,15 +24,19 @@ since every exposed port has auxiliary score one.
 
 ## Main definitions
 
+* `RowKind.isCorrection`: the correction kinds, those of the narrow rows.
 * `PortSystem.Exposed`: the source and correction test of a port, on finite approximations.
 * `PortSystem.inCount`: the number of exposed ports reaching a target.
 * `PortSystem.capPos`: the exposed ports into columns with at most `K` exposed ports.
+* `PortSystem.capAt`: a port system with the correction rows of one budget capped.
 
 ## Main results
 
 * `PortSystem.inCount_eq_card`: each source has at most one port reaching a target.
 * `PortSystem.rowEst_eq_zero_of_capPos_eq_none`: a dropped port of a narrow row is zero.
+* `PortSystem.exists_capPos_eq_some`: a nonzero entry of a narrow row keeps its port.
 * `PortSystem.sparse_row_capPos`: a narrow row is the sum of its capped ports.
+* `PortSystem.coversRowsAt_capAt`: capping the correction rows preserves coverage.
 -/
 
 public section
@@ -41,8 +45,27 @@ namespace Matrix.HierarchyParams.H4RankEnvironment
 
 open Finset Cslib Cslib.RowCompression
 
+/-- The correction kinds `pilotCorr` and `corr`, whose tasks have narrow multipliers. They are
+the kinds of the left factors of products. -/
+@[expose] def RowKind.isCorrection {S : Type} : RowKind S → Bool
+  | .pilotCorr _ | .corr _ => true
+  | _ => false
+
+/-- The left factor of a product has a correction kind. -/
+theorem RowKind.isCorrection_of_leftFactor {S : Type} {T : ℕ} {kind κ : RowKind S}
+    (h : kind.leftFactor T = some κ) : κ.isCorrection = true := by
+  rcases kind with _ | j | (_ | i) | (_ | i) | (_ | i) <;>
+    simp only [RowKind.leftFactor, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> rfl
+
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ} [Fact P.Prime]
   {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {N : ℕ}
+
+omit [Fact P.Prime] in
+/-- The tasks with detectors are those of correction kind. -/
+theorem RowTask.detectors_isSome (τ : RowTask P HP) :
+    τ.detectors.isSome = τ.kind.isCorrection := by
+  unfold RowTask.detectors
+  cases τ.kind <;> rfl
 
 namespace PortSystem
 
@@ -145,6 +168,34 @@ theorem rowEst_eq_zero_of_capPos_eq_none (p : EstimatorParams) (b : ℕ)
     · exact rowEst_zero_off_source hζ τ σ x y hx
 
 open Classical in
+/-- **A nonzero entry of a narrow row keeps its port** in the capped view, under the hypotheses
+of `rowEst_eq_zero_of_capPos_eq_none` and if the port system covers the row's budget. -/
+theorem exists_capPos_eq_some (p : EstimatorParams) {e₀ : ZMod P → ℝ}
+    {Q : PortSystem B (estimates p B e₀) N} (b : ℕ) (hτ : τ.detectors.isSome = true)
+    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (estimates p B e₀ m).Shaped)
+    (htable : ∀ x y, taskTable p B (estimates p B e₀) m τ (taskFn p τ) σ x y =
+      taskClamped p B (estimates p B e₀) m b τ (taskFn p τ) σ x y)
+    (he : ∀ x, τ.frame.X (copyBase P HP) σ x → ∀ y,
+      |(taskClampedState p B (estimates p B e₀) m b τ σ x).row y 0 - entry x y| ≤
+        HP.θ / 10000)
+    (hr : ∀ x, τ.frame.X (copyBase P HP) σ x →
+      |firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K
+          (taskClampedState p B (estimates p B e₀) m b τ σ x).defaultValue
+          (taskClampedState p B (estimates p B e₀) m b τ σ x).row - rank x| ≤ HP.θ / 10000)
+    {K : ℕ} (hK : colCap HP ≤ K + 1) (hcover : Q.CoversRowsAt m) {x y : ZMod P}
+    (hy : (estimates p B e₀ m).row τ σ x y ≠ 0) :
+    ∃ q, Q.capPos τ m σ entry rank K x q = some y := by
+  obtain ⟨q, hq⟩ := hcover τ σ x y hy
+  refine ⟨q, ?_⟩
+  cases hcap : Q.capPos τ m σ entry rank K x q with
+  | none =>
+    rw [estimates_row_eq] at hy
+    exact absurd (rowEst_eq_zero_of_capPos_eq_none p b hτ hb hζ hζ1 hE htable he hr hK hq hcap)
+      hy
+  | some y' => rw [← Option.some.inj ((capPos_eq_some_iff.mp hcap).1.symm.trans hq)]
+
+open Classical in
 /-- **A narrow row of the estimates is the sum of its capped ports**, under the hypotheses of
 `rowEst_eq_zero_of_capPos_eq_none` and if the port system covers the row's budget. -/
 theorem sparse_row_capPos (p : EstimatorParams) {e₀ : ZMod P → ℝ}
@@ -178,12 +229,56 @@ theorem sparse_row_capPos (p : EstimatorParams) {e₀ : ZMod P → ℝ}
       | none => rfl
       | some y => exact (hzero hpos hcap).symm
   rw [← hval]
-  refine SparseSum.of_ports (fun q q' y h h' => capPos_inj h h') fun y hy => ?_
-  obtain ⟨q, hq⟩ := hcover τ σ x y hy
-  refine ⟨q, ?_⟩
-  cases hcap : Q.capPos τ m σ entry rank K x q with
-  | none => exact absurd (hzero hq hcap) hy
-  | some y' => rw [← Option.some.inj ((capPos_eq_some_iff.mp hcap).1.symm.trans hq)]
+  exact SparseSum.of_ports (fun q q' y h h' => capPos_inj h h')
+    fun y hy => exists_capPos_eq_some p b hτ hb hζ hζ1 hE htable he hr hK hcover hy
+
+open Classical in
+/-- The port system `Q` with the rows of correction kind at budget `M` replaced by their capped
+ports, with column cap `K` and the approximations `entry τ σ` and `rank τ σ` of each row. -/
+@[expose] noncomputable def capAt (Q : PortSystem B E N) (M K : ℕ)
+    (entry : RowTask P HP → Environment P 3 → ZMod P → ZMod P → ℝ)
+    (rank : RowTask P HP → Environment P 3 → ZMod P → ℝ) : PortSystem B E N :=
+  { Q with
+    pos := fun τ m σ =>
+      if m = M ∧ τ.kind.isCorrection = true then Q.capPos τ M σ (entry τ σ) (rank τ σ) K
+      else Q.pos τ m σ
+    pos_inj := by
+      intro τ m σ x q q' y h h'
+      split_ifs at h h' with hc
+      · exact capPos_inj h h'
+      · exact Q.pos_inj τ m σ x q q' y h h' }
+
+open Classical in
+/-- **Capping the correction rows of a budget preserves coverage**, under the hypotheses of
+`rowEst_eq_zero_of_capPos_eq_none` at every correction row of that budget. -/
+theorem coversRowsAt_capAt (p : EstimatorParams) {e₀ : ZMod P → ℝ}
+    {Q : PortSystem B (estimates p B e₀) N} {M K : ℕ}
+    {entry : RowTask P HP → Environment P 3 → ZMod P → ZMod P → ℝ}
+    {rank : RowTask P HP → Environment P 3 → ZMod P → ℝ} (b : ℕ)
+    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (estimates p B e₀ m).Shaped)
+    (htable : ∀ τ σ, τ.kind.isCorrection = true → ∀ x y,
+      taskTable p B (estimates p B e₀) M τ (taskFn p τ) σ x y =
+        taskClamped p B (estimates p B e₀) M b τ (taskFn p τ) σ x y)
+    (he : ∀ τ σ, τ.kind.isCorrection = true → ∀ x, τ.frame.X (copyBase P HP) σ x → ∀ y,
+      |(taskClampedState p B (estimates p B e₀) M b τ σ x).row y 0 - entry τ σ x y| ≤
+        HP.θ / 10000)
+    (hr : ∀ τ σ, τ.kind.isCorrection = true → ∀ x, τ.frame.X (copyBase P HP) σ x →
+      |firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K
+          (taskClampedState p B (estimates p B e₀) M b τ σ x).defaultValue
+          (taskClampedState p B (estimates p B e₀) M b τ σ x).row - rank τ σ x| ≤
+        HP.θ / 10000)
+    (hK : colCap HP ≤ K + 1) {m : ℕ} (hcover : Q.CoversRowsAt m) :
+    (Q.capAt M K entry rank).CoversRowsAt m := by
+  intro τ σ x y hy
+  by_cases hc : m = M ∧ τ.kind.isCorrection = true
+  · obtain ⟨rfl, hc⟩ := hc
+    have hτ : τ.detectors.isSome = true := (RowTask.detectors_isSome τ).trans hc
+    obtain ⟨q, hq⟩ := exists_capPos_eq_some p b hτ hb hζ hζ1 hE (htable τ σ hc) (he τ σ hc)
+      (hr τ σ hc) hK hcover hy
+    exact ⟨q, by simp only [capAt, hc, and_self, ↓reduceIte, hq]⟩
+  · obtain ⟨q, hq⟩ := hcover τ σ x y hy
+    exact ⟨q, by simp only [capAt, hc, ↓reduceIte, hq]⟩
 
 end PortSystem
 
