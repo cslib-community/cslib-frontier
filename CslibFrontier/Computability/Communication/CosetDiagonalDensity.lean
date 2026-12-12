@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Communication.KRWUniversal
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.BigOperators
@@ -65,11 +64,10 @@ has probability at most `2 ^ (-(n - 1))`, the transcript Shannon entropy is at l
 * `Cslib.Communication.diagLeafDist_le_inv_two_pow_of_eq`,
   `Cslib.Communication.diagLeafDist_le_inv_two_pow_sub_one`: uniform diagonal leaf probability
   bounds (`≤ 2 ^ (-n)` when `a i = b i`, and `≤ 2 ^ (-(n - 1))` for all leaves).
+* `Cslib.Communication.entropy_diagLeafDist_bind_of_sensitivity`: original mixture entropy bound
+  `n - log₂(1 + q)` when each outer coordinate differs with probability at most `q`.
 * `Cslib.Communication.sub_one_le_entropy_diagLeafDist`: uniform diagonal transcript Shannon
-  entropy is at least `n - 1`.
-* `Cslib.Communication.entropy_diagLeafDist_bind_of_sensitivity` and
-  `Cslib.Communication.entropy_diagLeafDist_bind_of_disjoint` (original extensions) give
-  `n - log₂(1 + q)` bits when each coordinate differs with probability at most `q`.
+  entropy is at least `n - 1` (the single-pair `q = 1` specialization).
 * `Cslib.Communication.two_pow_sub_one_le_leafCount_of_kwUniversalCompose`,
   `Cslib.Communication.sub_one_le_depth_of_kwUniversalCompose`: unconditional leaf-count
   (`2 ^ (n - 1) ≤ p.leafCount`) and depth (`n - 1 ≤ p.depth`) lower bounds.
@@ -318,37 +316,20 @@ theorem diagLeafDist_le_inv_two_pow_sub_one {f : BooleanFunction m}
     _ = ((2 : ℝ) ^ (n - 1))⁻¹ * (2 * (2 : ℝ) ^ (n * (m - 1)) * (2 : ℝ) ^ (n - 1)) := by
         field_simp
 
-/-- **Uniform diagonal Shannon entropy lower bound:** for every `(a, b) ∈ f⁻¹(true) × f⁻¹(false)`
-and every deterministic protocol `p` solving `KWUniversalCompose f n`, the Shannon entropy of
-the leaf reached on uniform diagonal inputs `((a, Z), (b, Z))` is at least `n - 1`. -/
-theorem sub_one_le_entropy_diagLeafDist {f : BooleanFunction m}
-    {p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
-      (Fin m × Fin n)}
-    (hp : p.Solves (KWUniversalCompose f n) {u | f u.1 = true} {v | f v.1 = false})
-    {a b : BitString m} (ha : f a = true) (hb : f b = false) :
-    ((n - 1 : ℕ) : ℝ) ≤ entropy (diagLeafDist p a b) := by
-  rw [entropy_eq_sum_surprisal]
-  refine Probability.PMF.le_sum_toReal_mul_of_support (diagLeafDist p a b) fun ℓ hℓ => ?_
-  have hpos : 0 < (diagLeafDist p a b ℓ).toReal :=
-    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hℓ) (PMF.apply_ne_top _ _)
-  have hle := diagLeafDist_le_inv_two_pow_sub_one hp ha hb ℓ
-  have hlog : Real.logb 2 (diagLeafDist p a b ℓ).toReal ≤
-      Real.logb 2 ((2 : ℝ) ^ (n - 1))⁻¹ :=
-    Real.logb_le_logb_of_le (by norm_num) hpos hle
-  rw [Real.logb_inv, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at hlog
-  rw [surprisal]
-  linarith
-
-/-- Original mixture bound. A leaf pays the weaker factor of two only for those outer pairs
-differing on its output coordinate. Both conditional estimates use crossed inputs inside a
-coset. No correctness assumption is imposed on the diagonal. -/
+/-- **Mixture diagonal Shannon entropy lower bound (original):** given a finite distribution `μ`
+over outer pairs `(a k, b k)` supported on `f⁻¹(true) × f⁻¹(false)` whose coordinate-flip
+probability is at most `q` at every outer coordinate `i : Fin m`, the marginal diagonal leaf
+distribution `μ.bind (fun k => diagLeafDist p (a k) (b k))` has Shannon entropy at least
+`n - log₂(1 + q)`. Each leaf pays the factor-of-two penalty (`2 ^ (-(n - 1))` vs `2 ^ (-n)`) only
+on outer pairs differing at its output coordinate; no correctness assumption is imposed on diagonal
+inputs. -/
 theorem entropy_diagLeafDist_bind_of_sensitivity {K : Type*} [Fintype K]
     {f : BooleanFunction m}
     {p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
       (Fin m × Fin n)}
     (hp : p.Solves (KWUniversalCompose f n) {u | f u.1 = true} {v | f v.1 = false})
-    (μ : PMF K) {a b : K → BitString m} (ha : ∀ k, f (a k) = true)
-    (hb : ∀ k, f (b k) = false) {q : ℝ}
+    (μ : PMF K) {a b : K → BitString m}
+    (ha : ∀ k ∈ μ.support, f (a k) = true) (hb : ∀ k ∈ μ.support, f (b k) = false) {q : ℝ}
     (hq : ∀ i, (∑ k, if a k i = b k i then 0 else (μ k).toReal) ≤ q) :
     (n : ℝ) - Real.logb 2 (1 + q) ≤
       entropy (μ.bind fun k => diagLeafDist p (a k) (b k)) := by
@@ -356,30 +337,30 @@ theorem entropy_diagLeafDist_bind_of_sensitivity {K : Type*} [Fintype K]
   rw [entropy_eq_sum_surprisal]
   refine Probability.PMF.le_sum_toReal_mul_of_support (μ.bind ν) fun ℓ hℓ => ?_
   let i := (p.leafOutput ℓ).1
-  have hn : 1 ≤ n := by
-    have := (p.leafOutput ℓ).2.isLt
-    omega
-  have hq0 : 0 ≤ q := le_trans (Finset.sum_nonneg fun _ _ => by
-    split
-    · exact le_rfl
-    · exact ENNReal.toReal_nonneg) (hq i)
+  have hn : 1 ≤ n := Fin.pos (p.leafOutput ℓ).2
+  have hq0 : 0 ≤ q := (Finset.sum_nonneg fun _ _ => by split_ifs <;> positivity).trans (hq i)
+  have hpow : ((2 : ℝ) ^ (n - 1))⁻¹ = 2 * ((2 : ℝ) ^ n)⁻¹ := by
+    have h2 : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - 1) * 2 := by
+      rw [← pow_succ, Nat.sub_add_cancel hn]
+    rw [h2]
+    field_simp
   have hmass : (μ.bind ν ℓ).toReal ≤ (1 + q) * ((2 : ℝ) ^ n)⁻¹ := by
     rw [Probability.PMF.bind_apply_toReal]
     calc
       _ ≤ ∑ k, ((μ k).toReal + if a k i = b k i then 0 else (μ k).toReal) *
           ((2 : ℝ) ^ n)⁻¹ := by
         refine Finset.sum_le_sum fun k _ => ?_
-        by_cases he : a k i = b k i
-        · rw [if_pos he, add_zero]
-          exact mul_le_mul_of_nonneg_left
-            (diagLeafDist_le_inv_two_pow_of_eq hp (ha k) (hb k) ℓ he) ENNReal.toReal_nonneg
-        · rw [if_neg he, ← mul_two, mul_assoc]
-          refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          refine (diagLeafDist_le_inv_two_pow_sub_one hp (ha k) (hb k) ℓ).trans_eq ?_
-          have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - 1) * 2 := by
-            rw [← pow_succ, Nat.sub_add_cancel hn]
-          rw [hpow]
-          field_simp
+        by_cases hk : k ∈ μ.support
+        · by_cases he : a k i = b k i
+          · rw [ite_eq_left he, add_zero]
+            exact mul_le_mul_of_nonneg_left
+              (diagLeafDist_le_inv_two_pow_of_eq hp (ha k hk) (hb k hk) ℓ he) ENNReal.toReal_nonneg
+          · rw [ite_eq_right he, ← mul_two, mul_assoc]
+            exact mul_le_mul_of_nonneg_left
+              ((diagLeafDist_le_inv_two_pow_sub_one hp (ha k hk) (hb k hk) ℓ).trans_eq hpow)
+              ENNReal.toReal_nonneg
+        · simp only [(μ.apply_eq_zero_iff k).mpr hk, ENNReal.toReal_zero, zero_mul, ite_self,
+            add_zero, le_rfl]
       _ ≤ _ := by
         rw [← Finset.sum_mul, Finset.sum_add_distrib, Probability.PMF.sum_toReal]
         exact mul_le_mul_of_nonneg_right (add_le_add le_rfl (hq i)) (by positivity)
@@ -392,32 +373,82 @@ theorem entropy_diagLeafDist_bind_of_sensitivity {K : Type*} [Fintype K]
   rw [surprisal]
   linarith
 
-/-- For disjoint sensitive blocks and outer point masses at most `q`, the gain over `n - 1`
-is at least `1 - log₂(1 + q)`. For instance, a uniform draw from `d` disjoint blocks gives
-`q = 1/d`. The conclusion concerns marginal entropy, without revealing the outer draw. -/
-theorem entropy_diagLeafDist_bind_of_disjoint {K : Type*} [Fintype K]
-    {f : BooleanFunction m}
+/-- **Uniform diagonal Shannon entropy lower bound:** for every `(a, b) ∈ f⁻¹(true) × f⁻¹(false)`
+and every deterministic protocol `p` solving `KWUniversalCompose f n`, the Shannon entropy of
+the leaf reached on uniform diagonal inputs `((a, Z), (b, Z))` is at least `n - 1`. -/
+theorem sub_one_le_entropy_diagLeafDist {f : BooleanFunction m}
     {p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
       (Fin m × Fin n)}
     (hp : p.Solves (KWUniversalCompose f n) {u | f u.1 = true} {v | f v.1 = false})
-    (μ : PMF K) {a b : K → BitString m} (ha : ∀ k, f (a k) = true)
-    (hb : ∀ k, f (b k) = false) {q : ℝ} (hq : ∀ k, (μ k).toReal ≤ q)
-    (hdisj : ∀ i j k, a j i ≠ b j i → a k i ≠ b k i → j = k) :
-    (n : ℝ) - Real.logb 2 (1 + q) ≤
-      entropy (μ.bind fun k => diagLeafDist p (a k) (b k)) := by
-  refine entropy_diagLeafDist_bind_of_sensitivity hp μ ha hb fun i => ?_
-  by_cases h : ∃ k, a k i ≠ b k i
-  · obtain ⟨k, hk⟩ := h
-    rw [Finset.sum_eq_single k]
-    · rw [if_neg hk]
-      exact hq k
-    · intro j _ hj
-      exact if_pos (by_contra fun hne => hj (hdisj i j k hne hk))
-    · exact fun hnot => (hnot (Finset.mem_univ _)).elim
-  · push Not at h
-    obtain ⟨k, _⟩ := μ.support_nonempty
-    simpa only [h, ↓reduceIte, Finset.sum_const_zero] using
-      (ENNReal.toReal_nonneg.trans (hq k))
+    {a b : BitString m} (ha : f a = true) (hb : f b = false) :
+    ((n - 1 : ℕ) : ℝ) ≤ entropy (diagLeafDist p a b) := by
+  have hn : 1 ≤ n := Fin.pos (p.leafOutput ⟨0, p.leafCount_pos⟩).2
+  have h := entropy_diagLeafDist_bind_of_sensitivity hp (PMF.pure ()) (a := fun _ => a)
+    (b := fun _ => b) (fun _ _ => ha) (fun _ _ => hb) (q := 1) fun i => by
+      simp only [Fintype.sum_unique, PMF.pure_apply_self, ENNReal.toReal_one]
+      split_ifs <;> norm_num
+  rw [PMF.pure_bind, show (1 + 1 : ℝ) = 2 by norm_num,
+    Real.logb_self_eq_one (by norm_num)] at h
+  simpa only [Nat.cast_sub hn, Nat.cast_one] using h
+
+/-- Non-vacuity and strict-gain witness: on `OR₂` (`m = 2`, `n = 2`) with a uniform mixture over
+two disjoint sensitive pairs (`q = 1 / 2`), an explicit protocol solves `KWUniversalCompose f 2`
+and `entropy_diagLeafDist_bind_of_sensitivity` gives `2 - log₂(3/2) > 1`, strictly improving the
+single-pair bound `n - 1 = 1`. -/
+private example :
+    ∃ (f : BooleanFunction 2)
+      (p : Protocol (BitString 2 × (Fin 2 → BitString 2)) (BitString 2 × (Fin 2 → BitString 2))
+        (Fin 2 × Fin 2))
+      (a b : Fin 2 → BitString 2),
+      p.Solves (KWUniversalCompose f 2) {u | f u.1 = true} {v | f v.1 = false} ∧
+      ((2 - 1 : ℕ) : ℝ) < (2 : ℝ) - Real.logb 2 (1 + (1 / 2 : ℝ)) ∧
+      (2 : ℝ) - Real.logb 2 (1 + (1 / 2 : ℝ)) ≤
+        entropy ((PMF.uniformOfFintype (Fin 2)).bind fun k => diagLeafDist p (a k) (b k)) := by
+  let f : BooleanFunction 2 := fun x => x 0 || x 1
+  let blockProto : Fin 2 →
+      Protocol (BitString 2 × (Fin 2 → BitString 2)) (BitString 2 × (Fin 2 → BitString 2))
+        (Fin 2 × Fin 2) := fun i =>
+    .alice (fun u => u.2 i 0)
+      (.bob (fun v => v.2 i 0) (.output (i, 1)) (.output (i, 0)))
+      (.bob (fun v => v.2 i 0) (.output (i, 0)) (.output (i, 1)))
+  let p : Protocol (BitString 2 × (Fin 2 → BitString 2)) (BitString 2 × (Fin 2 → BitString 2))
+      (Fin 2 × Fin 2) :=
+    .alice (fun u => u.1 0) (blockProto 1) (blockProto 0)
+  have hblock : ∀ (i : Fin 2) (u v : BitString 2 × (Fin 2 → BitString 2)), u.2 i ≠ v.2 i →
+      DiffersAt (u.2 ((blockProto i).run u v).1) (v.2 ((blockProto i).run u v).1)
+        ((blockProto i).run u v).2 := by
+    intro i u v hne
+    simp only [blockProto, Protocol.run]
+    cases h0 : u.2 i 0 <;> cases h1 : v.2 i 0 <;>
+      simp only [Bool.cond_false, Bool.cond_true, differsAt_iff]
+    · exact fun heq => hne (funext fun j => by fin_cases j <;> simp [h0, h1, heq])
+    · simp [h0, h1]
+    · simp [h0, h1]
+    · exact fun heq => hne (funext fun j => by fin_cases j <;> simp [h0, h1, heq])
+  have hp : p.Solves (KWUniversalCompose f 2) {u | f u.1 = true} {v | f v.1 = false} := by
+    intro u _ v _
+    rw [kwUniversalCompose_iff]
+    rintro ⟨hu', hv', hcons⟩
+    simp only [f, Bool.or_eq_false_iff] at hv'
+    cases hu0 : u.1 0 with
+    | true =>
+      simpa only [p, Protocol.run, hu0, Bool.cond_true] using
+        hblock 0 u v (hcons 0 (by rw [hu0, hv'.1]; decide))
+    | false =>
+      simp only [f, hu0, Bool.false_or] at hu'
+      simpa only [p, Protocol.run, hu0, Bool.cond_false] using
+        hblock 1 u v (hcons 1 (by rw [hu', hv'.2]; decide))
+  let a : Fin 2 → BitString 2 := fun k i => decide (i = k)
+  let b : Fin 2 → BitString 2 := fun _ _ => false
+  refine ⟨f, p, a, b, hp, ?_, ?_⟩
+  · have hlt : Real.logb 2 (1 + (1 / 2 : ℝ)) < 1 := by
+      rw [Real.logb_lt_iff_lt_rpow (by norm_num : (1 : ℝ) < 2) (by norm_num)]
+      norm_num
+    norm_num
+    linarith
+  · refine entropy_diagLeafDist_bind_of_sensitivity hp (PMF.uniformOfFintype (Fin 2))
+      (fun k _ => by fin_cases k <;> decide) (fun _ _ => rfl) fun i => ?_
+    fin_cases i <;> simp [a, b, PMF.uniformOfFintype_apply]
 
 /-- **Leaf-count lower bound:** every deterministic protocol solving `KWUniversalCompose f n` for
 a non-constant outer function `f` has at least `2 ^ (n - 1)` leaves. -/
