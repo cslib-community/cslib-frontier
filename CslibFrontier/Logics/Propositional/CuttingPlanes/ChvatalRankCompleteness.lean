@@ -269,7 +269,7 @@ private theorem inCGRound_one_forbidIneq_univ {V : Type*} [Fintype V] {Γ : Set 
   have hJM : J.lhs a = (M : ℤ) * ((forbidIneq univ a).bound - 1) := by
     rw [Ineq.lhs_of_coeff_eq_smul a hcoeff, forbidIneq_lhs_self]
   have hdiv : J.div M = forbidIneq univ a :=
-    Ineq.div_eq_of hMpos hcoeff (by linarith) (by linarith)
+    Ineq.div_eq_of hcoeff (by linarith) (by linarith)
   have hdvd : ∀ v : V, (M : ℤ) ∣ J.coeff v := fun v => by
     rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
     exact dvd_mul_right _ _
@@ -311,7 +311,7 @@ private theorem inCGRound_forbidIneq_of_insert {V : Type*} [DecidableEq V] {Γ :
   have hdiv : (forbidIneq (insert u S) (Function.update a u false) +
       forbidIneq (insert u S) (Function.update a u true)).div 2 = forbidIneq S a := by
     rw [hsum]
-    refine Ineq.div_eq_of two_pos hcoeff ?_ ?_
+    refine Ineq.div_eq_of hcoeff ?_ ?_
     · simp; omega
     · simp
   exact hdiv ▸ (h0.add h1).div 2 two_pos hdvd
@@ -610,7 +610,7 @@ private theorem inCGRound_subCliqueIneq {n : ℕ} :
       have hchoose_le : c ≤ m.choose k := by nlinarith
       have hchoose_lt : m.choose k < 2 * c := by nlinarith
       have hdiv : (∑ T ∈ P, subCliqueIneq T).div c = subCliqueIneq S := by
-        refine Ineq.div_eq_of hcpos hcoeff ?_ ?_
+        refine Ineq.div_eq_of hcoeff ?_ ?_
         · rw [hbound]
           change (c : ℤ) * (-1 - 1) < -(m.choose k : ℤ)
           omega
@@ -945,7 +945,7 @@ private theorem sum_degIneq_coeff (k : ℕ) :
 
 private theorem sum_degIneq_div_two (k : ℕ) :
     (∑ u : Fin (2 * k + 1), degIneq u).div 2 = blossomIneq k := by
-  refine Ineq.div_eq_of two_pos (sum_degIneq_coeff k) ?_ ?_
+  refine Ineq.div_eq_of (sum_degIneq_coeff k) ?_ ?_
   · simp [degIneq, blossomIneq]; omega
   · simp [degIneq, blossomIneq]
 
@@ -1031,7 +1031,7 @@ private theorem derivableInSize_subCliqueIneq {n : ℕ} {P : Finset (Fin n)} (hP
     have hdiv_eq : (#P • subCliqueIneq P +
         ∑ i ∈ P, (Ineq.contra + (Ineq.leOne i + Ineq.leOne a)) + Ineq.leOne a).div (#P + 1) =
         subCliqueIneq (cons a P ha) := by
-      refine Ineq.div_eq_of (Nat.succ_pos _) hcoeff ?_ ?_
+      refine Ineq.div_eq_of hcoeff ?_ ?_
       · rw [hbound]
         change ((#P + 1 : ℕ) : ℤ) * (-1 - 1) < -(2 * (#P : ℤ) + 1)
         push_cast

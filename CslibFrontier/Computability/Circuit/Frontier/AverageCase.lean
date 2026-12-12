@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Average-case frontier lower bounds
@@ -172,6 +171,29 @@ theorem correlation_mul_card_slice {α κ : Type*} [Finite ι] [Finite U] [Nonem
     exact (ite_eq_right h).symm
 
 end Correlation
+
+/-- Express `agreement` of two Boolean functions as the fraction of inputs on which they agree. -/
+theorem agreement_eq_card_div {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (f g : (ι → Bool) → Bool) :
+    agreement {x | f x = true} {x | g x = true} =
+      (#{x : ι → Bool | g x = f x} : ℝ) / (2 : ℝ) ^ Fintype.card ι := by
+  unfold agreement
+  have hset : {x : ι → Bool | x ∈ {x | f x = true} ↔ x ∈ {x | g x = true}} =
+      {x : ι → Bool | g x = f x} := by
+    ext x
+    simp only [mem_ofPred_eq]
+    cases f x <;> cases g x <;> simp
+  rw [hset, ncard_eq_toFinset_card', Set.toFinset_ofPred, Nat.card_eq_fintype_card,
+    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- Negating the right Boolean function complements its `agreement` with `f`. -/
+theorem agreement_not_right {ι : Type*} [Finite ι] (f g : (ι → Bool) → Bool) :
+    agreement {x | f x = true} {x | (!g x) = true} =
+      1 - agreement {x | f x = true} {x | g x = true} := by
+  have hcompl : {x : ι → Bool | (!g x) = true} = {x : ι → Bool | g x = true}ᶜ := by
+    ext x; simp
+  rw [hcompl]
+  linarith [agreement_add_agreement_compl {x | f x = true} {x | g x = true}]
 
 /-- **Agreement from bias.** If `S` has bias at most `β` on `T` and on its complement, up to the
 residuals `R₁` and `R₂`, then membership in `S` and in `T` agree on at most a
@@ -408,7 +430,8 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
   obtain ⟨η, hη, H⟩ := eventually_add_lt_of_le hA (by positivity : 0 ≤ κ) hε
   obtain ⟨C, hC⟩ := hlayout η hη
   have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
-    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogb.const_mul_left 2)).eventually_le_mul
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogb.const_mul_left 2))
       (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [H C e he, hbias, hsmall] with n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨c', heval, hfan_c', hmult, hsize_c'⟩ := c.exists_eval_eq_multiarySize_size_le I

@@ -452,30 +452,6 @@ private theorem unusedDomain_rep (x : ι → ZMod q) (tab : Tab ι q) :
     true_and, RandomPermutation.lookup_eq_none_iff, rep, List.mem_map, forall_exists_index,
     and_imp, forall_apply_eq_imp_iff₂, not_exists, not_and]
 
-private theorem answer_forward_of_some {c : RandomPermutation.Cache (ZMod q)} {y z : ZMod q}
-    (h : c.lookup y = some z) :
-    RandomPermutation.answer (.forward y) c = PMF.pure (z, c) := by
-  simp only [RandomPermutation.answer, h]
-
-private theorem answer_forward_of_none {c : RandomPermutation.Cache (ZMod q)} {y : ZMod q}
-    (h : c.lookup y = none) :
-    RandomPermutation.answer (.forward y) c =
-      (draw (RandomPermutation.unusedRange c)).map fun z => (z, (y, z) :: c) := by
-  simp only [RandomPermutation.answer, h, draw]
-  split_ifs <;> rfl
-
-private theorem answer_inverse_of_some {c : RandomPermutation.Cache (ZMod q)} {y z : ZMod q}
-    (h : RandomPermutation.invLookup c z = some y) :
-    RandomPermutation.answer (.inverse z) c = PMF.pure (y, c) := by
-  simp only [RandomPermutation.answer, h]
-
-private theorem answer_inverse_of_none {c : RandomPermutation.Cache (ZMod q)} {z : ZMod q}
-    (h : RandomPermutation.invLookup c z = none) :
-    RandomPermutation.answer (.inverse z) c =
-      (draw (RandomPermutation.unusedDomain c)).map fun y => (y, (y, z) :: c) := by
-  simp only [RandomPermutation.answer, h, draw]
-  split_ifs <;> rfl
-
 /-! #### The two handlers -/
 
 /-- One step of the symbolic handler, with its flag. A known key or label gets its entry. A new
@@ -536,10 +512,12 @@ private theorem realStep_fwd_map {x : ι → ZMod q} {tab : Tab ι q}
       RandomPermutation.answer (.forward (ev x K)) (rep x tab) := by
   rcases h₁ : tab.lookup K with _ | ℓ
   · rcases h₂ : (rep x tab).lookup (ev x K) with _ | ℓ
-    · simp only [realStep, h₁, h₂, PMF.map_comp, answer_forward_of_none h₂, unusedRange_rep]
+    · simp only [realStep, h₁, h₂, PMF.map_comp, RandomPermutation.answer_forward_of_none h₂,
+        unusedRange_rep]
       rfl
-    · simp only [realStep, h₁, h₂, PMF.pure_map, answer_forward_of_some h₂]
-  · simp only [realStep, h₁, PMF.pure_map, answer_forward_of_some (lookup_rep_of_lookup hval h₁)]
+    · simp only [realStep, h₁, h₂, PMF.pure_map, RandomPermutation.answer_forward_of_some h₂]
+  · simp only [realStep, h₁, PMF.pure_map,
+      RandomPermutation.answer_forward_of_some (lookup_rep_of_lookup hval h₁)]
 
 omit [DecidableEq ι] in
 /-- An inverse step of the real handler, read at `x`, is an inverse query to the lazy
@@ -554,7 +532,7 @@ private theorem realStep_inv_map {x : ι → ZMod q} {tab : Tab ι q} (hcon : Co
       simpa using length_lt_of_notMem hcon.2 (keyOf_eq_none_iff.mp h)
     have hc := freshConsts_nonempty hlen
     have hv := freshValues_nonempty x hlen
-    rw [answer_inverse_of_none hinv, unusedDomain_rep, draw_of_nonempty hv,
+    rw [RandomPermutation.answer_inverse_of_none hinv, unusedDomain_rep, dite_eq_left hv,
       ← PMF.unifOn_rehash_eq (freshValues_subset_freshConsts x tab) hc hv, PMF.map_bind]
     simp only [realStep, h, draw_of_nonempty hc, PMF.map_bind]
     refine PMF.bind_congr_on_support _ _ _ fun b hb => ?_
@@ -569,7 +547,7 @@ private theorem realStep_inv_map {x : ι → ZMod q} {tab : Tab ι q} (hcon : Co
       simp [rep_cons, ev_zero_left]
   · have hinv : RandomPermutation.invLookup (rep x tab) ℓ = some (ev x K) := by
       rw [invLookup_rep, h]; rfl
-    simp only [realStep, h, PMF.pure_map, answer_inverse_of_some hinv]
+    simp only [realStep, h, PMF.pure_map, RandomPermutation.answer_inverse_of_some hinv]
 
 omit [DecidableEq ι] in
 /-- The real handler keeps tables consistent. -/

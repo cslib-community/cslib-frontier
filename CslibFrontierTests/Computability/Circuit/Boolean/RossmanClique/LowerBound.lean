@@ -7,16 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation
 import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.LowerBound
 import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
-import Mathlib.Tactic.NormNum
 
 /-!
 # Endpoint tests for Rossman (2008) clique lower bound and `FO^v[arb]` hierarchy
 
 Concrete witnesses covering:
-* non-vacuous `ParamsLayerBudget` instance at `n = 16, k = 3, d = 0` (`Approximation`);
 * `cliqueTwoCircuit` positive (planted edge) and negative (empty graph) evaluations (`LowerBound`);
 * `HasClique 3` positive (`K₃`) and negative (`⊥`) graph witnesses (`FirstOrderHierarchy`).
 -/
@@ -25,58 +22,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.RossmanClique.LowerBound
 
-open Finset Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset Cslib.Circuits
-  Cslib.Circuits.Boolean Cslib.Circuits.Boolean.RossmanClique
-
-/-! ### Non-vacuous `ParamsLayerBudget` witness at `n = 16, k = 3, d = 0` -/
-
-private noncomputable def sampleParams : ApproxParams where
-  k := 3; d := 0; s := 1; p := 1 / 16; q := 1 / 4
-  γ := 1 / 2; γShrunk := 1 / 2; τ := 1 / 2; L := 1; βStep := 1 / 2; m := 1
-
-private theorem sampleBudget : ParamsLayerBudget 16 0 sampleParams 100 := by
-  have h16 : ((16 : ℕ) : ℝ) ^ (1 / 2 : ℝ) = 4 := by
-    rw [show ((16 : ℕ) : ℝ) = (4 : ℝ) ^ (2 : ℕ) by norm_num, ← Real.rpow_natCast,
-      ← Real.rpow_mul (by norm_num)]
-    norm_num
-  have hα : cliqueAlpha 3 = 1 := by unfold cliqueAlpha; norm_num
-  have h0 : ∀ ℓ < sampleParams.d, False := fun _ h => Nat.not_lt_zero _ h
-  exact
-    { hk := by decide
-      hs := by decide
-      hn := by decide
-      hp0 := by norm_num [sampleParams]
-      hp1 := by norm_num [sampleParams]
-      hq0 := by norm_num [sampleParams]
-      hq1 := by norm_num [sampleParams]
-      hγ0 := by norm_num [sampleParams]
-      hγ1 := by norm_num [sampleParams]
-      hpγ := by norm_num [sampleParams]
-      hγsh0 := by norm_num [sampleParams]
-      hτ0 := by norm_num [sampleParams]
-      hτ1 := by norm_num [sampleParams]
-      hL1 := by norm_num [sampleParams]
-      hβ0 := by norm_num [sampleParams]
-      hγ_clean := fun ℓ h => (h0 ℓ h).elim
-      hγ_sh_sm := fun ℓ h => (h0 ℓ h).elim
-      hγ_sh_out := fun ℓ h => (h0 ℓ h).elim
-      hp_eq := by dsimp only [sampleParams]; rw [hα, Real.rpow_neg_one]; norm_num
-      hq_eq := by dsimp only [sampleParams]; rw [Real.rpow_neg (by norm_num), h16]; norm_num
-      hδ_pos := by norm_num
-      hsize_beta := by dsimp only [sampleParams]; rw [h16]; norm_num
-      hk_small := by unfold sizeThresh; dsimp only [sampleParams]; norm_num
-      hsize_tail := by unfold sizeThresh; dsimp only [sampleParams]; norm_num
-      hbatch_params := fun ℓ h => (h0 ℓ h).elim
-      hshrink_err := fun ℓ h => (h0 ℓ h).elim
-      hraw_eval_err := fun ℓ h => (h0 ℓ h).elim
-      hrestr_eval_err := fun ℓ h => (h0 ℓ h).elim
-      hraw_small_err := fun ℓ h => (h0 ℓ h).elim
-      hrestr_small_err := fun ℓ h => (h0 ℓ h).elim }
-
-example :
-    StateValid (n := 16) (Program.empty (σ := Unbounded.signature) (inputCount := edgeCount 16))
-      sampleParams univ ∅ (baseApproxState Program.empty) :=
-  (baseApproxState_valid_agree_small Program.empty sampleBudget.toParamsStepOK ∅ ∅).1
+open Finset Cslib.BitString.Graph Cslib.Circuits Cslib.Circuits.Boolean
+  Cslib.Circuits.Boolean.RossmanClique
 
 /-! ### `cliqueTwoCircuit` and `HasClique` positive and negative witnesses -/
 

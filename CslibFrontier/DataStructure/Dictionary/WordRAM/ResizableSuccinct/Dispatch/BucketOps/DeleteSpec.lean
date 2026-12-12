@@ -83,7 +83,8 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
         FixedCoupled metaBase itemBase U V w N s_fix' s') ∧
       memoryCost prog_prep s + memoryCost prog_fin s_mid + 98 * slotPotential N gm' ≤
         98 * slotPotential N gm₀ + 354 +
-          12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+          12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+            (Dictionary.dom s_abs) u := by
   intro q h_q d_prep prog_prep
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   set b := feistelBucket (bucketBits N) (hValOfSeed U N θ) u.val
@@ -120,7 +121,8 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
   have hgm_eq : compGmAt metaBase U w N s.mem =
       gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem := hcpl.gm_eq
   have hprep_comp_cost : memoryCost prog_prep s ≤
-      42 + 12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+      42 + 12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+        (Dictionary.dom s_abs) u := by
     have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
     rw [hgm_eq, hbf] at hcost_dp
     dsimp only [prog_prep, d_prep, b, q, m, probeExcess] at hcost_dp hlen_pr hovf_pr ⊢
@@ -130,10 +132,8 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
       (u.isLt.trans henv.lt_pow_U) (hValOfSeed_lt U N θ q_last)).2.1
   obtain ⟨found', j_del', phys_del', q_last', hprep_eq_fix, _, _, _, hbr⟩ :=
     deletePrepProg_bucket_spec hb_inv hg_env hb_lt (q_target := q) (m := m) rfl hm_lt
-  have heq_prep : (((found', j_del'), phys_del'), q_last') =
-      (((found, j_del), phys_del), q_last) :=
+  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ :=
     hprep_eq_fix.symm.trans (hfix_prep_eq.symm.trans hres_fix_prep)
-  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := heq_prep
   have hbm_eq := bucketMapOfState_feistelBucket henv.le_U (hValOfSeed U N θ) s_abs u
   let gm_mid := compGmAt metaBase U w N s_mid.mem
   obtain ⟨hfound_iff, hfound_slot⟩ : (found = 1 ↔ (s_abs u).isSome) ∧
