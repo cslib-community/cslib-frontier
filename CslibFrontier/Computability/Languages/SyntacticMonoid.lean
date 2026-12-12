@@ -23,8 +23,9 @@ complementing the nonempty-word `A+` ordered syntactic semigroup API in
 
 1. **Monoid division** (`Cslib.MonoidDivides`): `N` divides `M` when `N` is a homomorphic image of
    a submonoid of `M`. Division is a quasi-order closed under products and preserves finiteness; on
-   finite monoids mutual division is equivalent to isomorphism
-   (`Cslib.MonoidDivides.nonempty_mulEquiv_of_antisymm`, [Pin1997, Section 2.3]).
+   finite monoids mutual division implies isomorphism
+   (`Cslib.MonoidDivides.nonempty_mulEquiv_of_antisymm`, with the converse
+   `Cslib.MonoidDivides.of_mulEquiv`, [Pin1997, Section 2.3]).
 2. **Right quotients and alphabet morphisms**: `Language.rightQuotient` pairs with Mathlib's
    `Language.leftQuotient` ([Pin1997, Section 2.6]), and `Language.Hom.equivFreeMonoidHom`
    identifies CSLib's `Language.Hom α β` with `FreeMonoid α →* FreeMonoid β`.
@@ -129,7 +130,7 @@ theorem MonoidDivides.trans (h₁ : MonoidDivides P N) (h₂ : MonoidDivides N M
           rw [hmul]
           exact T.mul_mem hxT hyT⟩ }
   let ψ : U →* T :=
-    { toFun := fun u => ⟨π ⟨u.val, u.property.choose⟩, u.property.choose_spec⟩
+    { toFun := fun u => ⟨π ⟨u.val, u.property.1⟩, u.property.2⟩
       map_one' := Subtype.ext (map_one π)
       map_mul' := fun x y => Subtype.ext (map_mul π ⟨x.val, _⟩ ⟨y.val, _⟩) }
   refine ⟨U, ρ.comp ψ, hρ.comp fun t => ?_⟩
@@ -174,8 +175,8 @@ theorem MonoidDivides.pi {ι : Type*} {N M : ι → Type*} [∀ i, Monoid (N i)]
   choose g hg using fun i => hπ i (f i)
   exact ⟨⟨fun i => (g i).val, fun i _ => (g i).property⟩, funext hg⟩
 
-/-- Two finite monoids divide each other if and only if they are isomorphic
-([Pin1997, Section 2.3]). -/
+/-- Antisymmetry of division on finite monoids: if two finite monoids divide each other, then they
+are isomorphic ([Pin1997, Section 2.3]; the converse is `MonoidDivides.of_mulEquiv`). -/
 theorem MonoidDivides.nonempty_mulEquiv_of_antisymm [Finite M] [Finite N]
     (h₁ : MonoidDivides N M) (h₂ : MonoidDivides M N) : Nonempty (N ≃* M) := by
   classical
@@ -516,7 +517,7 @@ theorem recognizedBy_iff_syntacticMonoid_divides (M : Type*) [Monoid M] (L : Lan
   · exact fun hDiv => (recognizedBy_syntacticMonoid L).of_divides hDiv
 
 /-- A language is regular if and only if it is recognized by a finite monoid
-([Pin1997, Proposition 3.7]). -/
+([Pin1997, Propositions 3.7 and 3.12, pp. 11 and 14]). -/
 theorem isRegular_iff_exists_finite_recognizedBy (L : Language α) :
     L.IsRegular ↔ ∃ (M : Type) (_ : Monoid M) (_ : Finite M), RecognizedBy M L := by
   rw [IsRegular.iff_finite_monoid]
@@ -577,18 +578,18 @@ namespace DFA
 
 open FreeMonoid
 
-private def wordToTransHom {α Q : Type} [Fintype α] [Fintype Q] [DecidableEq Q]
+private def wordToTransHom {α : Type} {Q : Type*} [Fintype α] [Fintype Q] [DecidableEq Q]
     (D : DFA α Q) : FreeMonoid α →* D.TransMonoid where
   toFun w := D.wordToTrans w.toList
   map_one' := D.wordToTrans_nil
   map_mul' x y := D.wordToTrans_append x.toList y.toList
 
-private theorem wordToTransHom_surjective {α Q : Type} [Fintype α] [Fintype Q] [DecidableEq Q]
-    (D : DFA α Q) : Function.Surjective (wordToTransHom D) := fun f =>
+private theorem wordToTransHom_surjective {α : Type} {Q : Type*} [Fintype α] [Fintype Q]
+    [DecidableEq Q] (D : DFA α Q) : Function.Surjective (wordToTransHom D) := fun f =>
   let ⟨w, hw⟩ := D.wordToTrans_surjective f
   ⟨ofList w, hw⟩
 
-private theorem ker_wordToTransHom {α Q : Type} [Fintype α] [Fintype Q] [DecidableEq Q]
+private theorem ker_wordToTransHom {α : Type} {Q : Type*} [Fintype α] [Fintype Q] [DecidableEq Q]
     (D : DFA α Q) (hReach : D.IsReachable) (hRed : D.IsReduced) :
     Con.ker (wordToTransHom D) = D.accepts.MyhillCongruence.toCon := by
   ext x y
@@ -597,7 +598,7 @@ private theorem ker_wordToTransHom {α Q : Type} [Fintype α] [Fintype Q] [Decid
 /-- The transition monoid of a finite reachable reduced DFA `D` is canonically isomorphic to
 CSLib's syntactic monoid of `D.accepts`, intertwining `D.wordToTrans` with
 `D.accepts.homSyntacticMonoid ∘ ofList` ([Pin1997, Section 3.4]). -/
-noncomputable def transMonoidEquivSyntacticMonoid {α Q : Type}
+noncomputable def transMonoidEquivSyntacticMonoid {α : Type} {Q : Type*}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
     (hReach : D.IsReachable) (hRed : D.IsReduced) :
     D.TransMonoid ≃* D.accepts.SyntacticMonoid :=
@@ -606,7 +607,7 @@ noncomputable def transMonoidEquivSyntacticMonoid {α Q : Type}
 
 /-- The canonical isomorphism `D.transMonoidEquivSyntacticMonoid` intertwines word evaluation
 with the syntactic homomorphism. -/
-theorem transMonoidEquivSyntacticMonoid_wordToTrans {α Q : Type}
+theorem transMonoidEquivSyntacticMonoid_wordToTrans {α : Type} {Q : Type*}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
     (hReach : D.IsReachable) (hRed : D.IsReduced) (w : List α) :
     D.transMonoidEquivSyntacticMonoid hReach hRed (D.wordToTrans w) =
@@ -621,7 +622,7 @@ theorem transMonoidEquivSyntacticMonoid_wordToTrans {α Q : Type}
   rfl
 
 /-- Inverse evaluation of `D.transMonoidEquivSyntacticMonoid` on syntactic classes. -/
-theorem transMonoidEquivSyntacticMonoid_symm_homSyntacticMonoid {α Q : Type}
+theorem transMonoidEquivSyntacticMonoid_symm_homSyntacticMonoid {α : Type} {Q : Type*}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
     (hReach : D.IsReachable) (hRed : D.IsReduced) (w : List α) :
     (D.transMonoidEquivSyntacticMonoid hReach hRed).symm
