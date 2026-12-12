@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
-public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
+public import Mathlib.Combinatorics.SimpleGraph.Basic
 
 /-!
 # Crossing coordinates of a subcube partition
@@ -45,21 +45,5 @@ open Classical in
 @[expose] noncomputable def patterns (P : Finset (PartialAssignment ι)) (U : Set ι) :
     Finset (PartialAssignment U) :=
   P.image fun ρ => fun i : U => ρ i
-
-/-- A component is counted if it is a singleton or if all rows touching it agree
-on the retained coordinates outside it. -/
-@[expose] def endComponents (P : Finset (PartialAssignment ι)) (U : Set ι) :
-    Set ((crossingGraph P).induce U).ConnectedComponent :=
-  {c | c.supp.ncard = 1 ∨
-    ∀ ρ ∈ P, ∀ σ ∈ P, (∃ i ∈ c.supp, ρ i.val ≠ none) →
-      (∃ j ∈ c.supp, σ j.val ≠ none) → ∀ x : U, x ∉ c.supp → ρ x.val = σ x.val}
-
-/-- The retained coordinates split into closed sets of at most three coordinates.
-For a triple, all rows fixing any of its coordinates agree outside it on `U`. -/
-@[expose] def HasSearchBlocks (P : Finset (PartialAssignment ι)) (U : Finset ι) : Prop :=
-  ∀ i ∈ U, ∃ T : Finset ι, T ⊆ U ∧ i ∈ T ∧ T.card ≤ 3 ∧
-    (∀ j ∈ T, ∀ k ∈ U, (crossingGraph P).Adj j k → k ∈ T) ∧
-    (T.card = 3 → ∀ ρ ∈ P, ∀ σ ∈ P, (∃ u ∈ T, ρ u ≠ none) →
-      (∃ v ∈ T, σ v ≠ none) → ∀ x ∈ U, x ∉ T → ρ x = σ x)
 
 end Cslib.BitString.SubcubePartition

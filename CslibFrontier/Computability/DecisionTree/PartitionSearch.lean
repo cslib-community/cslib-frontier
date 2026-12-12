@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.DecisionTree.SubcubeSearch
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.VariableBound
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 import CslibFrontier.Computability.DecisionTree.ThreeBits
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.VariableBound
 
 /-!
 # Searching a partition near the variable bound

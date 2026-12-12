@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
-public import Mathlib.Data.Set.Card
-import CslibFrontier.Foundations.Data.BitString.SubcubePartition.EndComponent
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.EndComponent
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatchingDeletion
 import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.Set.Finite.Lemmas
 import Mathlib.SetTheory.Cardinal.NatCard
@@ -39,14 +39,6 @@ namespace Cslib.BitString.SubcubePartition
 open Finset
 
 variable {ι : Type*} {P : Finset (PartialAssignment ι)} {U : Set ι}
-
-/-- Restricting to the full vertex set leaves the number of isolated vertices unchanged. -/
-public theorem ncard_isolated_univ (G : SimpleGraph ι) :
-    {i | (G.induce Set.univ).IsIsolated i}.ncard = {i | G.IsIsolated i}.ncard := by
-  apply Set.ncard_congr (fun i _ => i.val)
-  · exact fun i hi j => hi ⟨j, trivial⟩
-  · exact fun _ _ _ _ h => Subtype.ext h
-  · exact fun i hi => ⟨⟨i, trivial⟩, fun j => hi j, rfl⟩
 
 private theorem side_strict (h : Nonsingular P) (i : ι) (b : Bool) :
     side P i b ⊂ columnSupport P i := by
@@ -122,7 +114,7 @@ private theorem selects_unique (h : Nonsingular P) (hE : endComponents P U ⊆ E
   | inl C =>
     have allowed {k : U} (hk : ((crossingGraph P).induce U).IsIsolated k) :
         ((crossingGraph P).induce U).connectedComponentMk k ∈ E :=
-      hE (.inl (Set.ncard_eq_one.mpr ⟨_, isolated_supp_eq hk⟩))
+      hE (.inl (Set.ncard_eq_one.mpr ⟨_, SimpleGraph.isolated_supp_eq hk⟩))
     obtain ⟨i, hic, hi, hmax⟩ := hs
     obtain ⟨j, hjc, hj, hmax'⟩ := ht
     have hji := SimpleGraph.ConnectedComponent.exact (hjc.trans hic.symm)
@@ -231,7 +223,7 @@ private theorem exists_largest_isolate [Finite ι] (h : Nonsingular P)
       Nat.card (↥(Set.univ : Set G.ConnectedComponent) ⊕ ↥(P \ P)) := by
     dsimp only [G, U]
     rw [card_region, Nat.card_sum, Nat.card_univ, Nat.card_eq_finsetCard, Finset.sdiff_self,
-      card_empty, ncard_isolated_univ,
+      card_empty, SimpleGraph.ncard_isolated_univ,
       Nat.card_congr (SimpleGraph.induceUnivIso _).connectedComponentEquiv, heq, Nat.add_zero]
   have hA : A.Nonempty := ⟨⟨u, Set.mem_univ _⟩, fun j => hu j⟩
   obtain ⟨i, hi, hmax⟩ := A.exists_max_image (fun i => (columnSupport P i).card) A.toFinite hA
@@ -241,7 +233,7 @@ private theorem exists_largest_isolate [Finite ι] (h : Nonsingular P)
   rw [hs] at hchosen
   obtain ⟨j, hji, hsub, hlarge⟩ := hchosen
   have hj : j ∈ (G.connectedComponentMk i).supp := hji
-  rw [isolated_supp_eq hi, Set.mem_singleton_iff] at hj
+  rw [SimpleGraph.isolated_supp_eq hi, Set.mem_singleton_iff] at hj
   subst j
   rcases s with _ | ⟨k, b⟩
   · exact ⟨i, fun j => hi ⟨j, Set.mem_univ _⟩,

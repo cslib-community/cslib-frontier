@@ -49,7 +49,8 @@ open Finset
 variable {ι : Type*} {P : Finset (PartialAssignment ι)} {S : Finset ι}
 
 /-- Cells that can still occur when the answer to the query at `i` is `b`. -/
-@[expose] def queryBranch (P : Finset (PartialAssignment ι)) (i : ι) (b : Bool) :=
+@[expose] def queryBranch (P : Finset (PartialAssignment ι)) (i : ι) (b : Bool) :
+    Finset (PartialAssignment ι) :=
   P.filter fun ρ => ρ i ≠ some (!b)
 
 /-- Exactly the cells leaving the queried coordinate free occur on both branches. -/

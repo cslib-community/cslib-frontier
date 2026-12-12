@@ -222,7 +222,7 @@ private theorem soundGame_gqOneResponseProver (y t : G) (n : ℕ) :
   rw [soundGame, World.plain_eval_execute, hsamplers]
   simp only [runStrategy, gqOneResponseProver, plainLaw_bind, plainLaw_sample, plainLaw_pure,
     PMF.pure_bind, ProbComp.eval_uniform, PMF.bind_bind, PMF.map, Function.comp_def,
-    Execution.output, toInteractiveVerifier_outputOn, guillouQuisquater, commitOfTranscript,
+    toInteractiveVerifier_outputOn, guillouQuisquater, commitOfTranscript,
     challengeOfTranscript, responseOfTranscript, one_pow, decide_eq_true_eq]
   congr 1
   funext c

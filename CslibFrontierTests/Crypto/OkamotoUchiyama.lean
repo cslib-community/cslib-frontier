@@ -25,10 +25,13 @@ Executable and negative boundary witnesses for `Cslib.Crypto.OkamotoUchiyama`:
 2. **Negative boundary witnesses:**
    - Message wraparound at `m = p` (`dec 3 5 2 (enc ... 3 1) = 0` and
      `dec 5 7 2 (enc ... 5 2) = 0`).
-   - Bad generator `g = 8` in `ZMod 45` (`8 ^ 2 ≡ 1 (mod 9)` so `L(8 ^ 2) = 0`): `¬ ValidKey 3 5 8`
-     and decryption collapses plaintext `1` to `0`.
-   - Divisible generator `g = 3` in `ZMod 45`: `¬ ValidKey 3 5 3` and decryption collapses `1` to
-     `0`.
+   - Bad generator `g = 8` in `ZMod 45` (`8 ^ 2 ≡ 1 (mod 9)`): `¬ ValidKey 3 5 8`,
+     `reducePSq 3 5 ... ^ 2` collides between plaintexts `1` and `0` (`L(8 ^ 2) = 0`), and total
+     `dec` evaluates to `0` via `inv_zero` (`0 * 0⁻¹ = 0`).
+   - Divisible generator `g = 3` in `ZMod 45` (`3 ^ 2 ≡ 0 (mod 9)`): `¬ ValidKey 3 5 3`,
+     `reducePSq 3 5 3 ^ 2` exits the `1 mod 3` domain (collapsing `(p - 1)`-th powers for `m = 1`
+     and `m = 2`), and total `dec` evaluates to `0` via `Nat` truncation `0 - 1 = 0` and
+     `inv_zero` (`0 * 0⁻¹ = 0`).
 3. **Idealized subgroup rerandomization invariance and support decryption:**
    - Explicit `Subgroup.zpowers` rerandomization invariance, unit-order divisibility, and
      support-decryption correctness on `(3, 5, 2)`.
@@ -75,15 +78,24 @@ theorem n175_correct_homomorphic_and_cca_exec :
   decide +kernel
 
 /-- Negative boundary witnesses: (1) plaintexts `m = p` wrap around to `0` modulo `p`; (2) a bad
-generator `g = 8` modulo `45` satisfies `8 ^ 2 ≡ 1 (mod 9)`, violating `ValidKey` and collapsing
-`m = 1` to `0`; (3) `g = 3` (divisible by `p = 3`) also violates `ValidKey` and fails decryption. -/
+generator `g = 8` modulo `45` satisfies `8 ^ 2 ≡ 1 (mod 9)`, violating `ValidKey`, collapsing
+`reducePSq 3 5 (enc ...) ^ 2` between plaintexts `1` and `0` (`L(8 ^ 2) = 0`), and evaluating total
+`dec` to `0` via `inv_zero` (`0 * 0⁻¹ = 0`); (3) `g = 3` (divisible by `p = 3`) violates
+`ValidKey`, exits the `1 mod 3` subgroup domain modulo `9` (collapsing `(p - 1)`-th powers for
+`m = 1` and `m = 2`), and evaluates total `dec` to `0` via `0 - 1 = 0` and `inv_zero`. -/
 theorem negative_boundary_witnesses :
     dec 3 5 2 (enc 3 5 2 (publicH 3 5 2) 3 1) = 0 ∧
     dec 5 7 2 (enc 5 7 2 (publicH 5 7 2) 5 2) = 0 ∧
     ¬ ValidKey 3 5 8 ∧
     Paillier.logOneAdd 3 (reducePSq 3 5 8 ^ 2) = 0 ∧
+    reducePSq 3 5 (enc 3 5 8 (publicH 3 5 8) 1 0) ^ 2 =
+      reducePSq 3 5 (enc 3 5 8 (publicH 3 5 8) 0 0) ^ 2 ∧
     dec 3 5 8 (enc 3 5 8 (publicH 3 5 8) 1 0) = 0 ∧
     ¬ ValidKey 3 5 3 ∧
+    (reducePSq 3 5 3 ^ 2).val % 3 ≠ 1 ∧
+    reducePSq 3 5 (enc 3 5 3 (publicH 3 5 3) 1 0) ^ 2 =
+      reducePSq 3 5 (enc 3 5 3 (publicH 3 5 3) 2 0) ^ 2 ∧
+    Paillier.logOneAdd 3 (reducePSq 3 5 3 ^ 2) = 0 ∧
     dec 3 5 3 (enc 3 5 3 (publicH 3 5 3) 1 0) = 0 := by
   decide +kernel
 

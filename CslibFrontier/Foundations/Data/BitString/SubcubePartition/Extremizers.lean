@@ -29,7 +29,7 @@ ends at the five-cell partition on three coordinates.
 
 ## Main results
 
-* `isSelectorTree_iff` characterizes these trees as the nonsingular partitions with
+* `isSelectorTree_iff`: characterizes these trees as the nonsingular partitions with
   `5 * n + 5 = 4 * m` for `n` coordinates and `m` cells.
 -/
 
@@ -125,7 +125,6 @@ private theorem tree_of_equality (n : ℕ) :
     by_cases h3 : n = 3
     · obtain ⟨x, e, he⟩ := hp.eq_seedThree hs (hn.trans h3) (by omega)
       exact .leaf x e he
-    have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
     obtain ⟨i, hroot, hside⟩ := hp.selector_of_equality hs (by omega) (by omega)
     have assign (j : {j // j ≠ i}) := hside j j.property
     choose b hb using assign

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.DecisionTree.SubcubeSearch
-import Mathlib.Data.Fin.VecNotation
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 
 /-!
 # Searching subcube partitions on at most three bits

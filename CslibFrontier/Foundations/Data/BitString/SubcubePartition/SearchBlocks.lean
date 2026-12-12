@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.EndComponent
-import Mathlib.Data.Finset.Max
 
 /-!
 # Splitting a family of cells on a face of the cube
@@ -18,6 +17,11 @@ Given a face, keep the cells meeting the face and the coordinates still free on 
 face. If the free coordinates are contained in a set with search blocks, then either
 some free coordinate is fixed by all surviving cells or at most three free coordinates
 still suffice to distinguish them. Coverage is unnecessary for this dichotomy.
+
+## Main definitions
+
+* `HasSearchBlocks` splits retained coordinates into closed blocks of size at most three.
+* `SeparatesOn` requires every pair of distinct rows to conflict on `W`.
 
 ## Main results
 
@@ -30,6 +34,14 @@ namespace Cslib.BitString.SubcubePartition
 open Finset
 
 variable {ι : Type*} {P Q : Finset (PartialAssignment ι)} {U W : Finset ι}
+
+/-- The retained coordinates split into closed sets of at most three coordinates.
+For a triple, all rows fixing any of its coordinates agree outside it on `U`. -/
+@[expose] public def HasSearchBlocks (P : Finset (PartialAssignment ι)) (U : Finset ι) : Prop :=
+  ∀ i ∈ U, ∃ T : Finset ι, T ⊆ U ∧ i ∈ T ∧ T.card ≤ 3 ∧
+    (∀ j ∈ T, ∀ k ∈ U, (crossingGraph P).Adj j k → k ∈ T) ∧
+    (T.card = 3 → ∀ ρ ∈ P, ∀ σ ∈ P, (∃ u ∈ T, ρ u ≠ none) →
+      (∃ v ∈ T, σ v ≠ none) → ∀ x ∈ U, x ∉ T → ρ x = σ x)
 
 /-- Any two different rows conflict on a coordinate in `W`. -/
 @[expose] public def SeparatesOn (Q : Finset (PartialAssignment ι)) (W : Finset ι) : Prop :=

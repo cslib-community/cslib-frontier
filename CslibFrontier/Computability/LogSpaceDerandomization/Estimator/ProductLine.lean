@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Payment
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Payment
 import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

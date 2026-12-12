@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.BinaryRuns
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
+public import CslibFrontier.Foundations.Data.Nat.BinaryRuns
 public import Mathlib.Algebra.Order.Field.Rat
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
+import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -41,8 +42,8 @@ the growth of the normalization leaves very few small values to examine.
   bound signed weight and the number of runs in the binary model count.
 * `one_le_normalizedCount` bounds positive normalized counts from below.
 * `normalizedCount_lt` classifies positive normalized counts below `9/4`.
-* `normalizedCount_ne_13_div_8` and `normalizedCount_ne_51_div_16` exclude two
-  values relevant to the number of singleton cells.
+* `normalizedCount_ne_51_div_16` excludes a value above `9/4` relevant to the
+  number of singleton cells.
 -/
 
 public section
@@ -477,14 +478,6 @@ theorem normalizedCount_lt (h : (models P).Nonempty) (h' : normalizedCount P < 9
   · exact h₁
   · exact (h'.not_ge h₂).elim
 
-/-- A gap between the normalized counts of single clauses of widths two and three. -/
-theorem normalizedCount_ne_13_div_8 (P : Finset (PartialAssignment ι)) :
-    normalizedCount P ≠ 13 / 8 := by
-  rcases spectrum P with h | h | ⟨h, -⟩
-  · linarith
-  · rcases h.bounds with h | h | ⟨h, -⟩ <;> linarith
-  · linarith
-
 /-- The normalized count of a family of forbidden subcubes cannot equal `51/16`. -/
 theorem normalizedCount_ne_51_div_16 (P : Finset (PartialAssignment ι)) :
     normalizedCount P ≠ 51 / 16 := by
@@ -496,13 +489,13 @@ theorem normalizedCount_ne_51_div_16 (P : Finset (PartialAssignment ι)) :
 -- Inclusion-exclusion by peeling off one cell. Within that cell we have the same
 -- problem with one fewer forbidden pattern and a smaller ambient cube.
 private theorem signedWeight_slice_le (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) :
-    signedWeight (slice d P).card ≤ 2 ^ P.card := by
+    Nat.signedWeight (slice d P).card ≤ 2 ^ P.card := by
   induction P using Finset.induction_on generalizing d with
   | empty =>
     rw [slice_empty, cell, card_filter_agrees, card_empty, pow_zero]
-    exact signedWeight_pow_le _
+    exact Nat.signedWeight_pow_le _
   | @insert c P hc ih =>
-    have hinner : signedWeight ((slice d P).filter c.Agrees).card ≤ 2 ^ P.card := by
+    have hinner : Nat.signedWeight ((slice d P).filter c.Agrees).card ≤ 2 ^ P.card := by
       have he : (slice d P).filter c.Agrees =
           ((cell d).filter c.Agrees) ∩ models P := by
         ext
@@ -518,16 +511,16 @@ private theorem signedWeight_slice_le (d : PartialAssignment ι) (P : Finset (Pa
       have he := card_filter_add_card_filter_not (s := slice d P) c.Agrees
       omega
     rw [hsub, card_insert_of_notMem hc, pow_succ, mul_two]
-    exact (signedWeight_sub_le ..).trans (Nat.add_le_add (ih d) hinner)
+    exact (Nat.signedWeight_sub_le ..).trans (Nat.add_le_add (ih d) hinner)
 
 /-- The minimum number of signed powers of two needed to represent the model
 count is at most the square of its normalized count. -/
 theorem signedWeight_le_normalizedCount_sq (P : Finset (PartialAssignment ι)) :
-    (signedWeight (models P).card : ℚ) ≤ normalizedCount P ^ 2 := by
-  refine model_induction (M := fun m r => (signedWeight m : ℚ) ≤ r ^ 2) (by simp) ?_ ?_ P
+    (Nat.signedWeight (models P).card : ℚ) ≤ normalizedCount P ^ 2 := by
+  refine model_induction (M := fun m r => (Nat.signedWeight m : ℚ) ≤ r ^ 2) (by simp) ?_ ?_ P
   · intro m n r s hr hs hm hn
-    have h : (signedWeight (m + n) : ℚ) ≤ signedWeight m + (signedWeight n : ℚ) := by
-      exact_mod_cast signedWeight_add_le m n
+    have h : (Nat.signedWeight (m + n) : ℚ) ≤ Nat.signedWeight m + (Nat.signedWeight n : ℚ) := by
+      exact_mod_cast Nat.signedWeight_add_le m n
     linarith [mul_nonneg hr hs]
   · intro d Q hd hne
     calc
@@ -539,8 +532,8 @@ theorem signedWeight_le_normalizedCount_sq (P : Finset (PartialAssignment ι)) :
 /-- The number of runs of ones in the binary model count is bounded by the
 square of the normalized count, even for overlapping forbidden cells. -/
 theorem binaryRuns_le_normalizedCount_sq (P : Finset (PartialAssignment ι)) :
-    (binaryRuns (models P).card : ℚ) ≤ normalizedCount P ^ 2 :=
-  (Nat.cast_le.mpr (binaryRuns_le_signedWeight _)).trans
+    (Nat.binaryRuns (models P).card : ℚ) ≤ normalizedCount P ^ 2 :=
+  (Nat.cast_le.mpr (Nat.binaryRuns_le_signedWeight _)).trans
     (signedWeight_le_normalizedCount_sq P)
 
 end Cslib.BitString.SubcubePartition

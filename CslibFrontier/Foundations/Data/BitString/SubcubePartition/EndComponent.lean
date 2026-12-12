@@ -8,6 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatchingDeletion
 
 /-!
 # End components of the crossing graph
@@ -19,6 +22,7 @@ smaller union of supports.
 
 ## Main definitions
 
+* `endComponents` selects singleton components and components whose touching rows agree outside.
 * `columnSupport` consists of the rows fixing a coordinate.
 * `side` selects the rows fixing a coordinate to a given bit.
 
@@ -36,12 +40,22 @@ open Finset
 
 variable {ι : Type*} {P : Finset (PartialAssignment ι)} {U : Set ι}
 
+/-- A component is counted if it is a singleton or if all rows touching it agree
+on the retained coordinates outside it. -/
+@[expose] public def endComponents (P : Finset (PartialAssignment ι)) (U : Set ι) :
+    Set ((crossingGraph P).induce U).ConnectedComponent :=
+  {c | c.supp.ncard = 1 ∨
+    ∀ ρ ∈ P, ∀ σ ∈ P, (∃ i ∈ c.supp, ρ i.val ≠ none) →
+      (∃ j ∈ c.supp, σ j.val ≠ none) → ∀ x : U, x ∉ c.supp → ρ x.val = σ x.val}
+
 /-- The rows of the family fixing coordinate `i`. -/
-@[expose] public def columnSupport (P : Finset (PartialAssignment ι)) (i : ι) :=
+@[expose] public def columnSupport (P : Finset (PartialAssignment ι)) (i : ι) :
+    Finset (PartialAssignment ι) :=
   P.filter fun ρ => ρ i ≠ none
 
 /-- The rows of the family fixing coordinate `i` to `b`. -/
-@[expose] public def side (P : Finset (PartialAssignment ι)) (i : ι) (b : Bool) :=
+@[expose] public def side (P : Finset (PartialAssignment ι)) (i : ι) (b : Bool) :
+    Finset (PartialAssignment ι) :=
   P.filter fun ρ => ρ i = some b
 
 /-- Each side belongs to the support of its column. -/
@@ -101,15 +115,6 @@ public theorem columnSupport_subset_side_of_reachable {i j : U} {x : ι} {b : Bo
     exact (constant_on_side hxl hl _ (hk (mem_filter.mpr ⟨hσ, hσk⟩))
       _ (hk (mem_filter.mpr ⟨hρ, hρk⟩))).trans ha
 
-/-- The component of an isolated vertex consists just of that vertex. -/
-public theorem isolated_supp_eq {G : SimpleGraph ι} {i : ι} (hi : G.IsIsolated i) :
-    (G.connectedComponentMk i).supp = {i} := by
-  refine Set.eq_singleton_iff_unique_mem.mpr ⟨rfl, ?_⟩
-  intro j hj
-  by_contra hne
-  obtain ⟨k, hk⟩ := (SimpleGraph.ConnectedComponent.exact hj).nonempty_neighborSet_right hne
-  exact hi k hk
-
 open Classical in
 private noncomputable def componentRows (c : ((crossingGraph P).induce U).ConnectedComponent) :=
   P.filter fun ρ => ∃ i ∈ c.supp, ρ i.val ≠ none
@@ -146,7 +151,7 @@ private theorem not_subset_side_of_mem {i : U} (hi : i ∈ c.supp) (hc : c.supp.
     exact h ⟨b, fun ρ hρ hρj =>
       (mem_filter.mp (componentRows_subset_iff.mp hs j hj ρ hρ hρj)).2⟩
   apply hc
-  rw [← (c.mem_supp_iff i).mp hi, isolated_supp_eq hiso, Set.ncard_singleton]
+  rw [← (c.mem_supp_iff i).mp hi, SimpleGraph.isolated_supp_eq hiso, Set.ncard_singleton]
 
 /-- A set of rows that contains all the column supports of some connected component
 also contains all the column supports of an end component. -/

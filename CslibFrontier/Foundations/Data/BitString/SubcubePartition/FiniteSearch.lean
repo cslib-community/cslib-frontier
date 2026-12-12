@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 public import Mathlib.Data.Finset.Sigma
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Sharpness
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -25,7 +24,7 @@ In dimension `n`, a family of `n + k` cells can be listed as a ternary matrix wi
 
 * `Cslib.BitString.SubcubePartition.card_degreeCandidates_le` bounds the whole search
   space, including the families that fail the partition or nonsingularity checks.
-* `Cslib.BitString.SubcubePartition.encard_nonsingular_le` bounds the number of
+* `Cslib.BitString.SubcubePartition.encard_nonsingular_le`: bounds the number of
   nonsingular partitions of deficiency `k`, with coordinates named by `Fin n`.
 -/
 
