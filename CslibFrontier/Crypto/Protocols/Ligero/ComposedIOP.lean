@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Sumcheck
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.Protocol
 public import CslibFrontier.Crypto.Protocols.Ligero.IOP
+import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Probability.PMF.UniformBound
 
 /-!
@@ -26,36 +27,31 @@ commit-first Ligero witness tableau with a `μ`-round Sumcheck reduction:
 * **Round `μ + 2`**: Prover sends `(pLdt, pDot, pQuad)` and verifier samples `t` shared extension
   column queries strictly inside `Fin n ↪ Fin (2 ^ d)` (rejecting Merkle padding leaves).
 
-Also constructs concrete bit-list symbol codecs (`fintypeEncSym` / `fintypeDecSym`) with proved
-`LeftInverse` and exact bit length, proves blinded completeness over arbitrary valid masks (and
-`IOPCompleteness` with `zeroBlinding`), and discharges `bcsVerifyROM` Merkle query cost directly to
-`q_V = (μ + 1 + t) * (d + 1)`.
+Proves blinded completeness over arbitrary valid masks (and `IOPCompleteness` with `zeroBlinding`),
+Merkle padding-leaf rejection, and discharges `bcsVerifyROM` Merkle query cost directly to
+`q_V = (μ + 1 + t) * (L_path + 1)`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Ligero.polyOfCoeffs`, `coeffsOfPoly`: finite `Fin (dSc + 1) → F`
   representation of degree-`≤ dSc` univariate Sumcheck round polynomials.
-* `Cslib.Crypto.Protocols.Ligero.fintypeEncSym`, `fintypeDecSym`: concrete bit-list encoding and
-  decoding for any finite symbol alphabet.
 * `Cslib.Crypto.Protocols.Ligero.ComposedStmt`, `composedRel`: composed Sumcheck + full Ligero
   statement and challenge-independent witness satisfaction relation.
 * `Cslib.Crypto.Protocols.Ligero.ComposedOracleSym`, `ComposedChal`: finite oracle alphabet and
   challenge space (`Fintype`, `DecidableEq`, `Nonempty`).
 * `Cslib.Crypto.Protocols.Ligero.composedSumcheckLigeroIOP`, `composedIopExtract`: composed
   `(μ + 3)`-round `PublicCoinIOP` and straight-line Round-0 extractor.
-* `Cslib.Crypto.Protocols.Ligero.scTraceFold`, `scStepsOfTail`: deterministic Sumcheck trace
+* `Cslib.Crypto.Protocols.Ligero.scTraceFold`, `scPolyOfSym`: deterministic Sumcheck trace
   folding helpers shared with round-by-round soundness.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.Ligero.natDegree_polyOfCoeffs_le`, `polyOfCoeffs_coeffsOfPoly`:
   degree preservation and round-trip for finite polynomial coefficients.
-* `Cslib.Crypto.Protocols.Ligero.length_fintypeEncSym`, `fintypeDecSym_leftInverse`: exact
-  encoded bit length and `LeftInverse` for `fintypeEncSym`.
 * `Cslib.Crypto.Protocols.Ligero.composedSumcheckLigeroIOP_queries_no_padding`: Merkle padding-leaf
   rejection for all Round-0 queries.
 * `Cslib.Crypto.Protocols.Ligero.composedSumcheckLigeroIOP_verify_cost`: concrete verifier Merkle
-  query bound `q_V = (μ + 1 + t) * (d + 1)` for proofs with `op.path.length ≤ d`.
+  query bound `q_V = (μ + 1 + t) * (L_path + 1)` for proofs with `op.path.length ≤ L_path`.
 * `Cslib.Crypto.Protocols.Ligero.composedSumcheckLigeroIOP_complete_of_masks`,
   `composedSumcheckLigeroIOP_complete`: perfect blinded completeness and `IOPCompleteness`.
 
@@ -79,138 +75,35 @@ namespace Cslib.Crypto.Protocols.Ligero
 open Finset Cslib.Code Cslib.Crypto.Protocols.BCS Cslib.Probability.PMF
 open scoped ENNReal
 
-/-! ### 1. Finite Coefficient Representation & Concrete Bit-List Codec -/
+/-! ### 1. Finite Coefficient Representation -/
 
-section CodecAndPoly
+section PolyCoeffs
 
 /-- Evaluate a coefficient vector `g : Fin (dSc + 1) → F` as a univariate polynomial of
 `natDegree ≤ dSc`. -/
-@[expose] noncomputable def polyOfCoeffs {F : Type} [Field F] {dSc : ℕ}
+@[expose] noncomputable def polyOfCoeffs {F : Type} [Semiring F] {dSc : ℕ}
     (g : Fin (dSc + 1) → F) : Polynomial F :=
   ∑ j : Fin (dSc + 1), Polynomial.C (g j) * Polynomial.X ^ j.val
 
 /-- Extract the coefficient vector `Fin (dSc + 1) → F` of a polynomial `p`. -/
-@[expose] noncomputable def coeffsOfPoly {F : Type} [Field F] (dSc : ℕ)
+@[expose] noncomputable def coeffsOfPoly {F : Type} [Semiring F] (dSc : ℕ)
     (p : Polynomial F) : Fin (dSc + 1) → F :=
   fun j => p.coeff j.val
 
 /-- `polyOfCoeffs g` always has `natDegree ≤ dSc`. -/
-theorem natDegree_polyOfCoeffs_le {F : Type} [Field F] {dSc : ℕ} (g : Fin (dSc + 1) → F) :
-    (polyOfCoeffs g).natDegree ≤ dSc := by
-  dsimp only [polyOfCoeffs]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
-  have h1 : (Polynomial.C (g j) * Polynomial.X ^ j.val).natDegree ≤
-      (Polynomial.C (g j)).natDegree + (Polynomial.X ^ j.val : Polynomial F).natDegree :=
-    Polynomial.natDegree_mul_le
-  have h2 : (Polynomial.C (g j)).natDegree = 0 := Polynomial.natDegree_C (g j)
-  have h3 : (Polynomial.X ^ j.val : Polynomial F).natDegree ≤ j.val :=
-    Polynomial.natDegree_X_pow_le j.val
-  omega
+theorem natDegree_polyOfCoeffs_le {F : Type} [Semiring F] {dSc : ℕ} (g : Fin (dSc + 1) → F) :
+    (polyOfCoeffs g).natDegree ≤ dSc :=
+  Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ =>
+    (Polynomial.natDegree_C_mul_X_pow_le (g j) j.val).trans (Nat.lt_succ_iff.mp j.isLt)
 
 /-- Round-trip: `polyOfCoeffs (coeffsOfPoly dSc p) = p` whenever `p.natDegree ≤ dSc`. -/
-theorem polyOfCoeffs_coeffsOfPoly {F : Type} [Field F] {dSc : ℕ} {p : Polynomial F}
+theorem polyOfCoeffs_coeffsOfPoly {F : Type} [Semiring F] {dSc : ℕ} {p : Polynomial F}
     (hp : p.natDegree ≤ dSc) : polyOfCoeffs (coeffsOfPoly dSc p) = p := by
-  ext k
   dsimp only [polyOfCoeffs, coeffsOfPoly]
-  have hsum : (∑ j : Fin (dSc + 1), Polynomial.C (p.coeff j.val) * Polynomial.X ^ j.val).coeff k =
-      ∑ j : Fin (dSc + 1), (Polynomial.C (p.coeff j.val) * Polynomial.X ^ j.val).coeff k := by
-    simpa only [Polynomial.lcoeff_apply] using
-      map_sum (Polynomial.lcoeff F k)
-        (fun j : Fin (dSc + 1) => Polynomial.C (p.coeff j.val) * Polynomial.X ^ j.val) Finset.univ
-  rw [hsum]
-  by_cases hk : k < dSc + 1
-  · rw [Finset.sum_eq_single ⟨k, hk⟩]
-    · rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_self, mul_one]
-    · intro j _ hjk
-      have hne : k ≠ j.val := fun h => hjk (Fin.ext h.symm)
-      rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-      simp only [hne, ↓reduceIte, mul_zero]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · have hzero : p.coeff k = 0 := Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
-    rw [hzero]
-    refine Finset.sum_eq_zero fun j _ => ?_
-    have hne : k ≠ j.val := by omega
-    rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-    simp only [hne, ↓reduceIte, mul_zero]
+  rw [Fin.sum_univ_eq_sum_range (fun j => Polynomial.C (p.coeff j) * Polynomial.X ^ j)]
+  exact (Polynomial.as_sum_range_C_mul_X_pow' p (Nat.lt_succ_of_le hp)).symm
 
-private def encodeNatBits : ℕ → ℕ → List Bool
-  | 0, _ => []
-  | w + 1, n => (n % 2 == 1) :: encodeNatBits w (n / 2)
-
-private def decodeNatBits : List Bool → ℕ
-  | [] => 0
-  | b :: bs => (if b then 1 else 0) + 2 * decodeNatBits bs
-
-private theorem length_encodeNatBits : ∀ (w n : ℕ), (encodeNatBits w n).length = w
-  | 0, _ => rfl
-  | w + 1, n => by simp only [encodeNatBits, List.length_cons, length_encodeNatBits w (n / 2)]
-
-private theorem decodeNatBits_encodeNatBits : ∀ (w n : ℕ), n < 2 ^ w →
-    decodeNatBits (encodeNatBits w n) = n
-  | 0, n, hn => by
-    simp only [pow_zero] at hn
-    dsimp only [encodeNatBits, decodeNatBits]
-    omega
-  | w + 1, n, hn => by
-    have hlt : n / 2 < 2 ^ w := by
-      have hpow : 2 ^ (w + 1) = 2 * 2 ^ w := by rw [pow_succ, Nat.mul_comm]
-      omega
-    have ih := decodeNatBits_encodeNatBits w (n / 2) hlt
-    dsimp only [encodeNatBits, decodeNatBits]
-    rw [ih]
-    by_cases hmod : n % 2 = 1
-    · simp only [hmod, beq_self_eq_true, ↓reduceIte]
-      omega
-    · have h0 : n % 2 = 0 := by omega
-      simp only [h0, show (0 == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
-      omega
-
-/-- Concrete bit-list encoder for any `Fintype` symbol alphabet `Sym`. -/
-noncomputable def fintypeEncSym {Sym : Type} [Fintype Sym] (s : Sym) : List Bool :=
-  encodeNatBits (Fintype.card Sym) (Fintype.equivFin Sym s).val
-
-/-- Concrete bit-list decoder for any `Fintype` symbol alphabet `Sym`. -/
-noncomputable def fintypeDecSym {Sym : Type} [Fintype Sym]
-    (defaultSym : Sym) (bs : List Bool) : Sym :=
-  let n := decodeNatBits bs
-  if h : n < Fintype.card Sym then (Fintype.equivFin Sym).symm ⟨n, h⟩ else defaultSym
-
-/-- Exact bit length of `fintypeEncSym s`: always `Fintype.card Sym`. -/
-theorem length_fintypeEncSym {Sym : Type} [Fintype Sym] (s : Sym) :
-    (fintypeEncSym s).length = Fintype.card Sym :=
-  length_encodeNatBits _ _
-
-/-- Concrete `LeftInverse` proof for `fintypeEncSym` / `fintypeDecSym`. -/
-theorem fintypeDecSym_leftInverse {Sym : Type} [Fintype Sym] (defaultSym : Sym) :
-    Function.LeftInverse (fintypeDecSym defaultSym) (fintypeEncSym (Sym := Sym)) := by
-  intro s
-  dsimp only [fintypeDecSym, fintypeEncSym]
-  have hlt_pow : (Fintype.equivFin Sym s).val < 2 ^ Fintype.card Sym :=
-    lt_trans (Fintype.equivFin Sym s).isLt Nat.lt_two_pow_self
-  rw [decodeNatBits_encodeNatBits (Fintype.card Sym) (Fintype.equivFin Sym s).val hlt_pow,
-    dite_eq_left_of_eq_true (eq_true (Fintype.equivFin Sym s).isLt)]
-  exact (Fintype.equivFin Sym).symm_apply_apply s
-
-/-- `Fintype` instance for `LigeroColSym`. -/
-instance instFintypeLigeroColSym {F : Type} [Fintype F] {m rRep : ℕ} :
-    Fintype (LigeroColSym F m rRep) :=
-  Fintype.ofEquiv (((Fin rRep → F) × (Fin rRep → F)) × ((Fin rRep → F) × (Fin m → F)))
-    { toFun := fun | ((a, b), (c, d)) => ⟨a, b, c, d⟩
-      invFun := fun s => ((s.uLdt, s.uDot), (s.uQuad, s.uWit))
-      left_inv := fun | ((_, _), (_, _)) => rfl
-      right_inv := fun _ => rfl }
-
-/-- `Fintype` instance for `LigeroRespSym`. -/
-instance instFintypeLigeroRespSym {F : Type} [Fintype F] {n rRep : ℕ} :
-    Fintype (LigeroRespSym F n rRep) :=
-  Fintype.ofEquiv (((Fin rRep → Fin n → F) × (Fin rRep → Fin n → F)) × (Fin rRep → Fin n → F))
-    { toFun := fun | ((a, b), c) => ⟨a, b, c⟩
-      invFun := fun s => ((s.pLdt, s.pDot), s.pQuad)
-      left_inv := fun | ((_, _), _) => rfl
-      right_inv := fun _ => rfl }
-
-end CodecAndPoly
+end PolyCoeffs
 
 /-! ### 2. Composed `(μ + 3)`-Round Sumcheck + Full Ligero IOP -/
 
@@ -301,19 +194,14 @@ structure ComposedChal (F : Type) (m nLin nQuad n rRep t : ℕ) where
   colQuery : Fin t → Fin n
   deriving DecidableEq
 
-/-- Bijection `ComposedChal ≃ F × ((Fin rRep → LigeroRepChal) × (Fin t → Fin n))`. -/
-@[expose] def composedChalEquivSc (F : Type) (m nLin nQuad n rRep t : ℕ) :
-    ComposedChal F m nLin nQuad n rRep t ≃
-      F × ((Fin rRep → LigeroRepChal F m nLin nQuad) × (Fin t → Fin n)) where
-  toFun c := (c.scChal, (c.ligRep, c.colQuery))
-  invFun | (a, (b, q)) => ⟨a, b, q⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
 /-- `Fintype` instance for `ComposedChal`. -/
 instance instFintypeComposedChal {F : Type} [Fintype F] {m nLin nQuad n rRep t : ℕ} :
     Fintype (ComposedChal F m nLin nQuad n rRep t) :=
-  Fintype.ofEquiv _ (composedChalEquivSc F m nLin nQuad n rRep t).symm
+  Fintype.ofEquiv (F × ((Fin rRep → LigeroRepChal F m nLin nQuad) × (Fin t → Fin n)))
+    { toFun := fun | (a, (b, q)) => ⟨a, b, q⟩
+      invFun := fun c => (c.scChal, (c.ligRep, c.colQuery))
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- `Nonempty` instance for `ComposedChal`. -/
 instance instNonemptyComposedChal {F : Type} [Nonempty F] {m nLin nQuad n rRep t : ℕ}
@@ -325,7 +213,13 @@ theorem toOuterMeasure_composedChal_sc {F : Type} [Fintype F] [Nonempty F]
     {m nLin nQuad n rRep t : ℕ} [NeZero n] (S : Set F) :
     (uniformOfFintype (ComposedChal F m nLin nQuad n rRep t)).toOuterMeasure {c | c.scChal ∈ S} =
       (uniformOfFintype F).toOuterMeasure S :=
-  toOuterMeasure_uniformOfFintype_fst (composedChalEquivSc F m nLin nQuad n rRep t) (· ∈ S)
+  let e : ComposedChal F m nLin nQuad n rRep t ≃
+      F × ((Fin rRep → LigeroRepChal F m nLin nQuad) × (Fin t → Fin n)) :=
+    { toFun := fun c => (c.scChal, (c.ligRep, c.colQuery))
+      invFun := fun | (a, (b, q)) => ⟨a, b, q⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  toOuterMeasure_uniformOfFintype_fst e (· ∈ S)
 
 /-- Marginal probability on `c.ligRep` under uniform `ComposedChal`. -/
 theorem toOuterMeasure_composedChal_rep {F : Type} [Fintype F] [Nonempty F]
@@ -355,7 +249,7 @@ theorem toOuterMeasure_composedChal_col {F : Type} [Fintype F] [Nonempty F]
 
 /-- Project a composed Round-0 oracle table to a `LigeroOracleSym` table for reuse of
 `ligeroExtractFromTable`, `ligeroRepBadSet`, and `passingColsOfResp`. -/
-@[expose] def projLigeroTable {F : Type} [Field F] {dSc m n rRep d : ℕ}
+@[expose] def projLigeroTable {F : Type} [Zero F] {dSc m n rRep d : ℕ}
     (π₀ : OracleTable d (ComposedOracleSym F dSc m n rRep)) :
     OracleTable d (LigeroOracleSym F m n rRep) :=
   fun idx =>
@@ -374,7 +268,7 @@ in the UDR without rewinding. -/
   ligeroExtractFromTable α k hnd e (projLigeroTable (oracles ⟨0, by omega⟩))
 
 /-- Fold Sumcheck round polynomials and challenges to obtain `(allChecksOk, currentClaim)`. -/
-@[expose] noncomputable def scTraceFold {F : Type} [Field F] [DecidableEq F] {dSc : ℕ}
+@[expose] noncomputable def scTraceFold {F : Type} [Semiring F] [DecidableEq F] {dSc : ℕ}
     (curClaim : F) : List (Option (Fin (dSc + 1) → F) × F) → Bool × F
   | [] => (true, curClaim)
   | (none, _) :: _ => (false, 0)
@@ -383,7 +277,7 @@ in the UDR without rewinding. -/
       if p.eval 0 + p.eval 1 = curClaim then scTraceFold (p.eval ρ) rest else (false, 0)
 
 /-- Appending one Sumcheck round `(g?, ρ)` to `scTraceFold`. -/
-theorem scTraceFold_append {F : Type} [Field F] [DecidableEq F] {dSc : ℕ} :
+theorem scTraceFold_append {F : Type} [Semiring F] [DecidableEq F] {dSc : ℕ} :
     ∀ (steps : List (Option (Fin (dSc + 1) → F) × F)) (init : F)
       (step : Option (Fin (dSc + 1) → F) × F),
       scTraceFold init (steps ++ [step]) =
@@ -404,46 +298,6 @@ theorem scTraceFold_append {F : Type} [Field F] [DecidableEq F] {dSc : ℕ} :
       · simp only [h, ↓reduceIte]
         exact scTraceFold_append rest _ step
       · simp only [h, ↓reduceIte]
-
-/-- Extract the optional Sumcheck polynomial at leaf `0` of an oracle table. -/
-@[expose] def scPolyOfTable {F : Type} {dSc m n rRep d : ℕ}
-    (π : OracleTable d (ComposedOracleSym F dSc m n rRep)) : Option (Fin (dSc + 1) → F) :=
-  match π ⟨0, Nat.two_pow_pos d⟩ with
-  | .scPolySym g => some g
-  | _ => none
-
-/-- Convert a list of Sumcheck challenges `List F` into a vector `Fin l.length → F`. -/
-@[expose] def chalVecOfList {F : Type} (l : List F) : Fin l.length → F :=
-  fun i => l[i.val]
-
-/-- Appending a single element to `chalVecOfList` matches `Fin.snoc`. -/
-theorem chalVecOfList_append_singleton {F : Type} (l : List F) (z : F)
-    (i : Fin (l ++ [z]).length) :
-    chalVecOfList (l ++ [z]) i =
-      Fin.snoc (α := fun _ => F) (chalVecOfList l) z ⟨i.val, by
-        simpa only [List.length_append, List.length_singleton] using i.isLt⟩ := by
-  dsimp only [chalVecOfList]
-  by_cases hi : i.val < l.length
-  · rw [List.getElem_append_left hi]
-    have hcast : (⟨i.val, by simpa only [List.length_append, List.length_singleton] using i.isLt⟩ :
-        Fin (l.length + 1)) = Fin.castSucc ⟨i.val, hi⟩ := Fin.ext rfl
-    rw [hcast, Fin.snoc_castSucc]
-    rfl
-  · have heq : i.val = l.length := by
-      have hlt := i.isLt
-      simp only [List.length_append, List.length_singleton] at hlt
-      omega
-    have hlast : (⟨i.val, by simpa only [List.length_append, List.length_singleton] using i.isLt⟩ :
-        Fin (l.length + 1)) = Fin.last l.length := Fin.ext heq
-    rw [hlast, Fin.snoc_last, List.getElem_append_right (by omega)]
-    simp only [heq, Nat.sub_self, List.getElem_singleton]
-
-/-- Extract the Sumcheck `(g?, ρ)` steps from the tail of a prefix after Round `0`. -/
-@[expose] def scStepsOfTail {F : Type} {dSc m nLin nQuad n rRep t d : ℕ}
-    (tail : List (OracleTable d (ComposedOracleSym F dSc m n rRep) ×
-      ComposedChal F m nLin nQuad n rRep t)) :
-    List (Option (Fin (dSc + 1) → F) × F) :=
-  tail.map fun p => (scPolyOfTable p.1, p.2.scChal)
 
 /-- Extract the optional Sumcheck polynomial from a single composed oracle symbol. -/
 @[expose] def scPolyOfSym {F : Type} {dSc m n rRep : ℕ} :
@@ -548,19 +402,19 @@ theorem composedSumcheckLigeroIOP_queries_length {F : Type} [Field F] [Decidable
   simp only [composedSumcheckLigeroIOP, List.length_append, List.length_ofFn, List.length_singleton]
 
 /-- **Concrete verifier Merkle query bound**: for any BCS proof whose openings have
-authentication path length `≤ d`, `bcsVerifyROM` makes at most `(μ + 1 + t) * (d + 1)` Merkle hash
-queries (discharging the verifier cost hypothesis directly without assumptions). -/
+authentication path length `≤ L_path`, `bcsVerifyROM` makes at most `(μ + 1 + t) * (L_path + 1)`
+Merkle hash queries (discharging the verifier cost hypothesis directly without assumptions). -/
 theorem composedSumcheckLigeroIOP_verify_cost {F : Type} [Field F] [DecidableEq F]
-    {μ dSc m nLin nQuad w n k d rRep t : ℕ} (α : Fin n → F) (hnd : n ≤ 2 ^ d)
+    {μ dSc m nLin nQuad w n k d rRep t L_path : ℕ} (α : Fin n → F) (hnd : n ≤ 2 ^ d)
     (masks : LigeroBlinding F n rRep)
     (encSym : ComposedOracleSym F dSc m n rRep → List Bool)
     (x : ComposedStmt F μ dSc m nLin nQuad w n k α)
     (prf : BCSProof (μ + 3) (ComposedOracleSym F dSc m n rRep))
-    (hops : ∀ op ∈ prf.openings, op.path.length ≤ d) :
+    (hops : ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     Cslib.OracleComp.IsCostBounded bcsMTCost
       (bcsVerifyROM (composedSumcheckLigeroIOP (μ := μ) (dSc := dSc) (m := m) (nLin := nLin)
         (nQuad := nQuad) (w := w) (k := k) (rRep := rRep) (t := t) α hnd masks) encSym x prf)
-      ((μ + 1 + t) * (d + 1)) :=
+      ((μ + 1 + t) * (L_path + 1)) :=
   isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ encSym x prf
     (fun chals => le_of_eq (composedSumcheckLigeroIOP_queries_length α hnd masks x chals))
     hops
@@ -679,13 +533,80 @@ theorem composedSumcheckLigeroIOP_complete {F : Type} [Field F] [DecidableEq F]
     composedSumcheckLigeroIOP_complete_of_masks α hnd (zeroBlinding F n rRep) x V hV
       (fun _ => validLigeroMasks_zero _) chals
 
--- Non-vacuity checks exercising bit-list codec round-trip, length, and coefficient round-trip.
-private example :
-    decodeNatBits (encodeNatBits 4 11) = 11 ∧
-    Function.LeftInverse (fintypeDecSym false) (fintypeEncSym (Sym := Bool)) ∧
-    (fintypeEncSym true).length = 2 :=
-  ⟨decodeNatBits_encodeNatBits 4 11 (by decide), fintypeDecSym_leftInverse false,
-    by rw [length_fintypeEncSym, Fintype.card_bool]⟩
+-- Checked non-vacuity witness (`μ = 1`, `dSc = 1`, `m = 1`, `n = 2`, `k = 1`, `d = 1`) over any
+-- field `F`: constructs a concrete `ComposedStmt`, shows `composedRel` admits a valid witness `V`
+-- and rejects an invalid witness `V'`, verifies honest blinded `composedSumcheckLigeroIOP`
+-- acceptance for a nonzero mask, and checks exact Round-0 `composedIopExtract` recovery.
+private example {F : Type} [Field F] [DecidableEq F]
+    (chals : Fin 4 → ComposedChal F 1 1 0 2 1 2) :
+    let α : Fin 2 → F := ![0, 1]
+    let hconst (a : F) : (fun _ : Fin 2 => a) ∈ reedSolomon α 1 :=
+      mem_reedSolomon.mpr ⟨Polynomial.C a, lt_of_le_of_lt Polynomial.degree_C_le (by decide),
+        funext fun _ => Polynomial.eval_C⟩
+    let derived (ρ : Fin 1 → F) (claim : F) : LigeroFullStmt F 1 1 0 1 2 1 α :=
+      { A := fun _ _ _ => ρ 0, hA := fun _ _ => hconst (ρ 0), b := fun _ => claim,
+        xRow := Fin.elim0, yRow := Fin.elim0, zRow := Fin.elim0,
+        slotEval := fun _ => LinearMap.proj (0 : Fin 2) }
+    let x : ComposedStmt F 1 1 1 1 0 1 2 1 α :=
+      { scPoly := fun V => MvPolynomial.C (V 0 0) * MvPolynomial.X (0 : Fin 1)
+        hScDeg := fun V _ j => by
+          fin_cases j
+          exact (MvPolynomial.degreeOf_mul_le 0 _ _).trans <| by
+            rw [MvPolynomial.degreeOf_C, MvPolynomial.degreeOf_X]; simp
+        claimedSum := 1
+        baseRel := fun _ => True
+        derivedLigero := derived
+        hBind := fun V ρ claim hRel => ⟨trivial, by
+          have hc := hRel.2.1 0
+          simp only [derived, LigeroFullStmt.verTarget, Finset.univ_unique, Fin.default_eq_zero,
+            Finset.sum_singleton, LinearMap.proj_apply] at hc
+          simpa only [map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, mul_comm] using hc⟩
+        hComplete := fun V hVrs _ _ ρ => ⟨hVrs, fun c => by
+          fin_cases c
+          simp only [derived, LigeroFullStmt.verTarget, Finset.univ_unique, Fin.default_eq_zero,
+            Finset.sum_singleton, LinearMap.proj_apply, map_mul,
+            MvPolynomial.eval_C, MvPolynomial.eval_X, mul_comm],
+          fun q => Fin.elim0 q⟩ }
+    let V : Fin 1 → Fin 2 → F := fun _ _ => 1
+    let V' : Fin 1 → Fin 2 → F := fun _ _ => 0
+    let masks : LigeroBlinding F 2 1 :=
+      { uLdt := fun _ _ => 1, uDot := fun _ _ => 0, uQuad := fun _ _ => 0 }
+    let hnd : 2 ≤ 2 ^ 1 := by decide
+    let iop := composedSumcheckLigeroIOP (μ := 1) (dSc := 1) (m := 1) (nLin := 1) (nQuad := 0)
+      (w := 1) (k := 1) (rRep := 1) (t := 2) α hnd masks
+    masks.uLdt 0 0 ≠ (zeroBlinding F 2 1).uLdt 0 0 ∧
+      composedRel x V ∧ ¬ composedRel x V' ∧
+      iopVerify iop x chals (iopProverOracles iop x V chals) = true ∧
+      composedIopExtract hnd 0 x (iopProverOracles iop x V chals) = V := by
+  intro α hconst derived x V V' masks hnd iop
+  have hα : Function.Injective α := fun i j hij => by
+    fin_cases i <;> fin_cases j
+    · rfl
+    · exact absurd hij zero_ne_one
+    · exact absurd hij.symm zero_ne_one
+    · rfl
+  have hpsum (a : F) :
+      Cslib.Interactive.Sumcheck.partialSum
+        (MvPolynomial.C a * MvPolynomial.X (0 : Fin 1)) Fin.elim0 = a := by
+    unfold Cslib.Interactive.Sumcheck.partialSum Cslib.Interactive.Sumcheck.point
+    rw [Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _
+      (fun b : Bool => a * if b then 1 else 0) fun f => by
+        simp only [Equiv.funUnique_apply, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X,
+          Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero]; rfl,
+      Fintype.sum_bool]
+    simp only [↓reduceIte, mul_one, Bool.false_eq_true, mul_zero, add_zero]
+  have hV : composedRel x V := ⟨fun _ => hconst 1, hpsum 1, trivial⟩
+  have hV' : ¬ composedRel x V' := fun h => zero_ne_one ((hpsum 0).symm.trans h.2.1)
+  have hmasks :
+      ∀ ρ, ValidLigeroMasks (x.derivedLigero ρ (MvPolynomial.eval ρ (x.scPoly V))) masks :=
+    fun _ => ⟨fun _ => hconst 1, fun _ => ⟨Submodule.zero_mem _, map_zero _⟩,
+      fun _ => ⟨Submodule.zero_mem _, fun _ => map_zero _⟩⟩
+  refine ⟨one_ne_zero, hV, hV',
+    composedSumcheckLigeroIOP_complete_of_masks α hnd masks x V hV hmasks chals, ?_⟩
+  refine ligeroExtractFromTable_eq_of_agreement hα (by decide : 2 * 0 + 1 ≤ 2) hnd _
+    (D' := Finset.univ) (by decide) (fun _ => hconst 1) fun i _ j => ?_
+  simp only [witOfTable, colOfTable, projLigeroTable, iopProverOracles, iop,
+    composedSumcheckLigeroIOP, ↓reduceDIte, i.isLt]
 
 end ComposedDef
 
