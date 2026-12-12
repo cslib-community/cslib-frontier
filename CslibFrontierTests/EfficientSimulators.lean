@@ -239,7 +239,7 @@ open CslibFrontierTests.InteractiveKnowledgeSound
 /-- The honest transcript of sending the witness is the witness. -/
 theorem sendWitness_transcript {X W : Type} (rel : X → W → Prop) [∀ x w, Decidable (rel x w)]
     (x : X) (w : W) :
-    (World.plain.eval ((sendWitness rel).run x w)).map Prod.fst = PMF.pure (w, ()) := by
+    (World.plain.eval ((sendWitness rel).run x w)).map Execution.transcript = PMF.pure (w, ()) := by
   rw [Reduction.run, World.plain_eval_execute, PMF.map_comp]
   simp only [sendWitness, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind, PMF.pure_map]
   rfl
