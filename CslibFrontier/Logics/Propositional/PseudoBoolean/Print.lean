@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.Dimacs
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Rename
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+import CslibFrontier.Foundations.Data.List.FoldMax
 
 /-! # Printing OPB instances, with round-trip theorems
 
@@ -1083,7 +1084,8 @@ instance (N : Names) (I : Instance) : Decidable (N.Covers I) :=
 theorem stdNames_covers (I : Instance) : (stdNames I).Covers I :=
   have hlt : ∀ v ∈ I.varList, v < (stdNames I).next := fun _ hv => by
     simp only [Names.next, stdNames, List.length_nil, Nat.add_zero, opbVars]
-    exact lt_foldr_max_succ hv
+    rw [← List.foldr_map]
+    exact (List.foldr_map_max_le_iff (· + 1)).1 le_rfl _ hv
   ⟨⟨List.nodup_nil, fun _ h => by simp [stdNames] at h, fun _ h => by simp [stdNames] at h⟩,
     hlt, fun v hv => Names.isOPBName_name (fun _ h => by simp [stdNames] at h) (hlt v hv)⟩
 

@@ -11,9 +11,6 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Syntax
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Auto
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Pol
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.State
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Trim
 
 /-!

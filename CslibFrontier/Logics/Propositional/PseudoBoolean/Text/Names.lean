@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.ToDigits
 public import CslibFrontier.Logics.Propositional.CNF
+import CslibFrontier.Foundations.Data.List.FoldMax
 
 /-!
 # Lexing and variable names for the VeriPB text front end
@@ -341,6 +342,11 @@ instance (N : Names) : Decidable N.WF :=
 `M` have the same names in `N`. -/
 def Names.Extends (N M : Names) : Prop := N.base = M.base ∧ M.others <+: N.others
 
+/-- Characterizing equivalence for `Names.Extends`. -/
+theorem Names.extends_iff {N M : Names} :
+    N.Extends M ↔ N.base = M.base ∧ M.others <+: N.others :=
+  Iff.rfl
+
 /-- A literal token `x` or `~x`. -/
 @[expose] def Names.lit? (N : Names) (t : String) : Option (Literal ℕ) :=
   match dropChar? '~' t with
@@ -385,17 +391,6 @@ on. A name `$a` of an auxiliary variable is not one of them. -/
     ts
 
 /-! #### Well-formed names -/
-
-/-- Every element of a list is strictly below `foldr (fun v m => max (v + 1) m) 0`. -/
-theorem lt_foldr_max_succ {l : List ℕ} {v : ℕ} (hv : v ∈ l) :
-    v < l.foldr (fun u m => max (u + 1) m) 0 := by
-  induction l with
-  | nil => cases hv
-  | cons u l ih =>
-    simp only [List.foldr_cons]
-    rcases List.mem_cons.1 hv with rfl | hv
-    · exact Nat.lt_of_succ_le (Nat.le_max_left _ _)
-    · exact (ih hv).trans_le (Nat.le_max_right _ _)
 
 theorem dropChar?_ofList (c d : Char) (ds : List Char) :
     dropChar? c (String.ofList (d :: ds)) = if d == c then some (String.ofList ds) else none := by
@@ -655,7 +650,10 @@ theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
   have hb : (opbNames s).base = b := rfl
   cases hv : stdVar? (bareName t) with
   | some v =>
-    have hlt : v < b := lt_foldr_max_succ (List.mem_filterMap.2 ⟨_, hmem, hv⟩)
+    have hlt : v < b := by
+      dsimp only [b]
+      rw [← List.foldr_map]
+      exact (List.foldr_map_max_le_iff (· + 1)).1 le_rfl _ (List.mem_filterMap.2 ⟨_, hmem, hv⟩)
     exact ⟨v, by simp [Names.var?, hv, hb, hlt], fun _ h => Option.some.inj h⟩
   | none =>
     have hin : bareName t ∈ (opbNames s).others := by

@@ -200,6 +200,11 @@ theorem wBase_le_M : I.wBase ≤ I.M := by
 def rowPart (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) : ℕ :=
   ((List.range (I.len i)).map fun k => bit (σ (I.var i k)) pol (a i k)).sum
 
+theorem rowPart_def (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) :
+    I.rowPart σ a pol i =
+      ((List.range (I.len i)).map fun k => bit (σ (I.var i k)) pol (a i k)).sum := by
+  rfl
+
 /-- The total over the positions of item `i`. -/
 def rowTot (a : ℕ → ℕ → ℕ) (i : ℕ) : ℕ := ((List.range (I.len i)).map (a i)).sum
 
@@ -437,8 +442,17 @@ def Run (e : ProofLog) (db : List (ℕ × PBConstr)) : Prop :=
   RunBase I.formula none (State.init I.formula none (some I.pres)) I.M e db ∧
     Sub (initDb I.formula) db
 
+theorem run_iff {e : ProofLog} {db : List (ℕ × PBConstr)} :
+    I.Run e db ↔
+      RunBase I.formula none (State.init I.formula none (some I.pres)) I.M e db ∧
+        Sub (initDb I.formula) db :=
+  Iff.rfl
+
 theorem Run.base {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) :
     RunBase I.formula none (State.init I.formula none (some I.pres)) I.M e db := h.1
+
+theorem Run.sub {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) :
+    Sub (initDb I.formula) db := h.2
 
 /-- **A `pol` step runs.** -/
 theorem Run.pol {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {ops : List PolOp}

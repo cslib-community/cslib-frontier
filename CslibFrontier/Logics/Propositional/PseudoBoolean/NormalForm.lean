@@ -65,7 +65,7 @@ does: to the entry of `v` if there is one, and as a new last entry otherwise. -/
 
 /-- Add the term `t` to a linear form under construction, as `Cslib.Logic.PL.PBConstr.insertCoeff`
 does: to the entry of its variable if there is one, and as a new last entry otherwise. -/
-def linStep (t : ℕ × Literal ℕ) (acc : LinAcc) : LinAcc :=
+@[expose, inline] def linStep (t : ℕ × Literal ℕ) (acc : LinAcc) : LinAcc :=
   acc.insert (termVar t) (termCoeff t)
 
 private theorem insertCoeff_of_findIdx?_eq_some {v : ℕ} {a : ℤ} :
@@ -104,6 +104,11 @@ private theorem findIdx?_modify {α : Type} {p : α → Bool} {f : α → α} (h
 def LinAcc.Rep (acc : LinAcc) (L : List (ℕ × ℤ)) : Prop :=
   acc.entries.toList = L ∧ ∀ v, acc.pos[v]? = L.findIdx? (·.1 == v)
 
+/-- Characterizing equivalence for `LinAcc.Rep`. -/
+theorem LinAcc.rep_iff {acc : LinAcc} {L : List (ℕ × ℤ)} :
+    acc.Rep L ↔ acc.entries.toList = L ∧ ∀ v, acc.pos[v]? = L.findIdx? (·.1 == v) :=
+  Iff.rfl
+
 /-- The empty accumulator represents the empty linear form. -/
 theorem LinAcc.Rep.empty : (⟨(∅ : Std.HashMap ℕ ℕ), #[]⟩ : LinAcc).Rep [] :=
   ⟨rfl, fun _ => by simp⟩
@@ -116,6 +121,10 @@ theorem LinAcc.Rep.emptyWithCapacity (n : ℕ) :
 /-- A represented accumulator's entries match its linear form. -/
 theorem LinAcc.Rep.entries_toList {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L) :
     acc.entries.toList = L := h.1
+
+/-- A represented accumulator's position map matches `List.findIdx?`. -/
+theorem LinAcc.Rep.pos_eq {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L) (v : ℕ) :
+    acc.pos[v]? = L.findIdx? (·.1 == v) := h.2 v
 
 /-- Updating a represented linear-form accumulator by `(v, a)` matches `insertCoeff`. -/
 theorem LinAcc.Rep.insert {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L)

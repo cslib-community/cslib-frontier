@@ -280,6 +280,13 @@ theorem wsum_append {os : Array ℕ} {A : List ℕ} {B : List (ℕ × ℕ)}
 def seg (L : Array ℕ) (p k : ℕ) : List ℕ :=
   (List.range k).map fun t => L[p + t]!
 
+theorem seg_def (L : Array ℕ) (p k : ℕ) :
+    seg L p k = (List.range k).map fun t => L[p + t]! := by
+  rfl
+
+theorem seg_zero (L : Array ℕ) (p : ℕ) : seg L p 0 = [] := by
+  rfl
+
 theorem seg_succ (L : Array ℕ) (p k : ℕ) :
     seg L p (k + 1) = seg L p k ++ [L[p + k]!] := by
   simp [seg, List.range_succ]
@@ -997,7 +1004,7 @@ private theorem perm_swap_map (g : ℕ → ℕ) {n x y : ℕ} (hx : x < n) (hy :
   have := hτ.map g
   simpa [List.map_map, Function.comp_def] using this
 
-theorem get_swap (lits : Array ℕ) {x y : ℕ} (hx : x < lits.size) (hy : y < lits.size)
+private theorem get_swap (lits : Array ℕ) {x y : ℕ} (hx : x < lits.size) (hy : y < lits.size)
     (q : ℕ) : (lits.swapIfInBounds x y)[q]! =
       if q = x then lits[y]! else if q = y then lits[x]! else lits[q]! := by
   simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, getElem?_swapIfInBounds, hx, hy,

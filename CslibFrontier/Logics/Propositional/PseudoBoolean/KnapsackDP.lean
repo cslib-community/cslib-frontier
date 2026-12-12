@@ -455,6 +455,12 @@ def Run (X : Ctx) (e : ProofLog) (db : List (ℕ × PBConstr)) : Prop :=
   RunBase X.F X.obj X.s₀ I.n e db ∧
     lookup db 1 = some I.capC.normalize ∧ lookup db 2 = some X.c₂.normalize
 
+theorem run_iff {X : Ctx} {e : ProofLog} {db : List (ℕ × PBConstr)} :
+    I.Run X e db ↔
+      RunBase X.F X.obj X.s₀ I.n e db ∧
+        lookup db 1 = some I.capC.normalize ∧ lookup db 2 = some X.c₂.normalize :=
+  Iff.rfl
+
 theorem Run.base {X : Ctx} {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run X e db) :
     RunBase X.F X.obj X.s₀ I.n e db := h.1
 

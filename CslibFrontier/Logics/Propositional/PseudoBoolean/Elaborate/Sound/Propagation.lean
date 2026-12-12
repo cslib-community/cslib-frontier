@@ -338,18 +338,17 @@ private theorem first_swap {lits : Array ℕ} {p f : ℕ} (hp : p + 1 < lits.siz
     (∀ ℓ : ℕ, [lits1[p]!, lits1[p + 1]!].count ℓ = [lits[p]!, lits[p + 1]!].count ℓ) ∧
     lits1.size = lits.size ∧ (lits1 = lits ∨ lits1 = lits.swapIfInBounds p (p + 1)) := by
   intro lits1
-  have g := get_swap lits (x := p) (y := p + 1) (by omega) hp
   by_cases h : lits[p]! = f
   · have e : lits1 = lits.swapIfInBounds p (p + 1) := by simp [lits1, h]
-    refine ⟨?_, ?_, by
-      rw [e]
-      simp, Or.inr e⟩
-    · rw [e, g (p + 1)]
-      simp [h]
-    · intro ℓ
-      rw [e, g p, g (p + 1)]
-      simp only [↓reduceIte, show p + 1 ≠ p by omega]
-      exact (List.Perm.swap lits[p]! lits[p + 1]! []).count_eq ℓ
+    have gp : (lits.swapIfInBounds p (p + 1))[p]! = lits[p + 1]! := by
+      rw [getElem!_pos _ _ (by grind), Array.getElem_swapIfInBounds]
+      simp [hp, getElem!_pos]
+    have gp1 : (lits.swapIfInBounds p (p + 1))[p + 1]! = lits[p]! := by
+      rw [getElem!_pos _ _ (by grind), Array.getElem_swapIfInBounds]
+      simp [show p < lits.size by omega, getElem!_pos]
+    refine ⟨by rw [e, gp1, h], fun ℓ => ?_, by simp [e], Or.inr e⟩
+    rw [e, gp, gp1]
+    exact (List.Perm.swap lits[p]! lits[p + 1]! []).count_eq ℓ
   · have e : lits1 = lits := by simp [lits1, h]
     rw [e]
     exact ⟨(hf.resolve_left (Ne.symm h)).symm, fun _ => rfl, rfl, Or.inl rfl⟩
@@ -563,12 +562,15 @@ private theorem WatchState.move_watch {s : EState} {G : ℕ → Option PBConstr}
   have hfin0 := range_end h.layout _ c0 rfl hc01 hc0lt
   have hp2 := swap_live h st1.lits_size st1.rep hG0 hc0cl
     (x := s.cons[c0]!.start + 1) (y := k) (by omega) (by omega) (by omega) (by omega)
-  have hg := get_swap lits1 (x := s.cons[c0]!.start + 1) (y := k)
-    (by grind [st1.lits_size]) (by grind [st1.lits_size])
+  have hlsz := st1.lits_size
   have hg0 : (lits1.swapIfInBounds (s.cons[c0]!.start + 1) k)[s.cons[c0]!.start]! =
-      lits1[s.cons[c0]!.start]! := by grind
+      lits1[s.cons[c0]!.start]! := by
+    rw [getElem!_pos _ _ (by grind), Array.getElem_swapIfInBounds, getElem!_pos lits1 _ (by omega)]
+    simp [show s.cons[c0]!.start ≠ k by omega]
   have hg1 : (lits1.swapIfInBounds (s.cons[c0]!.start + 1) k)[s.cons[c0]!.start + 1]! =
-      lits1[k]! := by grind
+      lits1[k]! := by
+    rw [getElem!_pos _ _ (by grind), Array.getElem_swapIfInBounds, getElem!_pos lits1 _ (by omega)]
+    simp [show k < lits1.size by omega]
   have hgf : lits1[k]! ≠ f := fun h' => hk3 (h' ▸ st1.val_f)
   refine
     { st1 with
@@ -585,24 +587,23 @@ private theorem WatchState.move_watch {s : EState} {G : ℕ → Option PBConstr}
       watches_size := by simp [st1.watches_size]
       watch_count := fun c pc hc hcl ℓ => ?_ }
   have h0 := st1.watch_count c pc hc hcl ℓ
-  have hcm : ∀ g : ℕ, (watches.modify g (·.push c0))[ℓ]!.count c =
-      watches[ℓ]!.count c + (if ℓ = g ∧ g < watches.size ∧ c0 = c then 1 else 0) := fun g => by
-    simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
-    rcases eq_or_ne g ℓ with rfl | h1
-    · rcases lt_or_ge g watches.size with h2 | h2 <;> simp [h2, Array.count_push]
-    · simp [h1, Ne.symm h1]
-  rw [hcm]
-  rw [hP0] at h0
+  rw [show (watches.modify lits1[k]! (·.push c0))[ℓ]!.count c =
+      watches[ℓ]!.count c + (if ℓ = lits1[k]! ∧ lits1[k]! < watches.size ∧ c0 = c then 1 else 0)
+    from by
+      generalize lits1[k]! = g
+      simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
+      rcases eq_or_ne g ℓ with rfl | h1
+      · rcases lt_or_ge g watches.size with h2 | h2 <;> simp [h2, Array.count_push]
+      · simp [h1, Ne.symm h1]]
   by_cases hcc : c = c0
   · subst hcc
     rw [hg0, hg1]
-    rw [hl1f] at h0
-    simp only [List.count_cons, List.count_nil, beq_iff_eq] at h0 ⊢
+    simp only [hP0, hl1f, List.count_cons, List.count_nil, beq_iff_eq] at h0 ⊢
     grind
   · obtain ⟨ew0, ew1⟩ := hp2.watches_other c pc hc hcl hcc
     rw [ew0, ew1]
     by_cases hℓ : ℓ = f <;>
-      simp only [hℓ, ↓reduceIte, List.count_cons, beq_iff_eq, Ne.symm hcc,
+      simp only [hP0, hℓ, ↓reduceIte, List.count_cons, beq_iff_eq, Ne.symm hcc,
         and_false, Nat.add_zero] at h0 ⊢ <;> exact h0
 
 /-- When no replacement literal exists from `start + 2` onward, only slot `start` can be
@@ -677,8 +678,8 @@ private theorem watchLoop_inv {s : EState} {G : ℕ → Option PBConstr} (h : In
           have hlsz := st1.lits_size
           have hg1 : (lits1.swapIfInBounds (s.cons[c0]!.start + 1) k)[s.cons[c0]!.start + 1]! =
               lits1[k]! := by
-            rw [get_swap lits1 (by omega) (by omega)]
-            simp
+            rw [getElem!_pos _ _ (by grind), Array.getElem_swapIfInBounds]
+            simp [show k < lits1.size by omega, getElem!_pos]
           rw [hg1]
           exact watchLoop_inv h hf n ws (i + 1) j _ _ a (by omega)
             (st1.move_watch h hi' hP0 hG0 hc0cl hl1f hk1 hke (hk3 hke))

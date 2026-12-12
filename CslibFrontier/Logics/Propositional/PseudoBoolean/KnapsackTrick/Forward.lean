@@ -580,11 +580,6 @@ private theorem rup_alo {i : ℕ} (hi : i < I.n) {db : List (ℕ × PBConstr)} {
 abbrev LayOk (i : ℕ) (db : List (ℕ × PBConstr)) (V : ℕ) (r : Layer) : Prop :=
   DPLayOk Layer.i Layer.nodes Layer.alo Node.st I.lay I.NodeOk I.aloClause i db V r
 
-theorem LayOk.mono {i : ℕ} {db db' : List (ℕ × PBConstr)} {V V' : ℕ}
-    {r : Layer} (h : I.LayOk i db V r) (hs : Sub db db') (hV : V ≤ V') :
-    I.LayOk i db' V' r :=
-  DPLayOk.mono (fun hs hV hu => hu.mono I hs hV) h hs hV
-
 /-- **The layers before layer `j`**, latest first, the nodes of layer `j` being `L'`: each with
 its facts and its transitions into the layer after it. -/
 abbrev Chain (db : List (ℕ × PBConstr)) (V : ℕ) : ℕ → List Node → List Layer → Prop :=

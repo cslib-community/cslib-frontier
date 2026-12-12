@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
-import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Invariant
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Propagation
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.AddCons
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Backtrack

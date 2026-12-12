@@ -131,6 +131,13 @@ falsifies the soft clause at index `i`. -/
 def extend (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) : Bool :=
   if v < φ.relaxBase then σ v else !((φ.soft[v - φ.relaxBase]?).all fun cw => cw.1.eval σ)
 
+/-- Defining equation for `MaxSAT.extend`. -/
+theorem extend_def (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) :
+    φ.extend σ v =
+      if v < φ.relaxBase then σ v
+      else !((φ.soft[v - φ.relaxBase]?).all fun cw => cw.1.eval σ) := by
+  rfl
+
 /-! ### Basic facts -/
 
 theorem unitLit?_eq_some {c : Clause ℕ} {l : Literal ℕ} : unitLit? c = some l ↔ c = [l] := by
@@ -153,11 +160,13 @@ private theorem lt_relaxBase_soft {cw : Clause ℕ × ℕ} (hcw : cw ∈ φ.soft
     (hl : l ∈ cw.1) : l.1 < φ.relaxBase :=
   lt_relaxBase (List.mem_append_right _ (List.mem_map_of_mem hcw)) hl
 
-private theorem eval_extend_clause {σ : ℕ → Bool} {c : Clause ℕ}
+/-- Extending `σ` preserves the evaluation of clauses whose variables lie below `relaxBase`. -/
+theorem eval_extend_clause {σ : ℕ → Bool} {c : Clause ℕ}
     (hc : ∀ l ∈ c, l.1 < φ.relaxBase) : c.eval (φ.extend σ) = c.eval σ :=
   Clause.eval_congr fun l hl => by simp [extend, hc l hl]
 
-private theorem extend_relax {σ : ℕ → Bool} {i : ℕ} {cw : Clause ℕ × ℕ}
+/-- On the relaxation variable `relaxBase + i` of soft clause `i`, `extend` negates its value. -/
+theorem extend_relax {σ : ℕ → Bool} {i : ℕ} {cw : Clause ℕ × ℕ}
     (h : φ.soft[i]? = some cw) : φ.extend σ (φ.relaxBase + i) = !(cw.1.eval σ) := by
   simp [extend, h]
 

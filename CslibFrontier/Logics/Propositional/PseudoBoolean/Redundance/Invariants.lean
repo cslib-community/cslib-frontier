@@ -940,7 +940,7 @@ theorem stepTop_frame {F : List PBConstr} {obj : Option Objective} {s s' : State
 
 /-- **The count of a step**: `2 ^ k` for a `solx` with `k` distinct shrunk variables (so `1`
 without shrunk variables), and `0` for every other step. -/
-def TopStep.count : TopStep → ℕ
+@[expose] def TopStep.count : TopStep → ℕ
   | .solx _ S => 2 ^ S.dedup.length
   | _ => 0
 

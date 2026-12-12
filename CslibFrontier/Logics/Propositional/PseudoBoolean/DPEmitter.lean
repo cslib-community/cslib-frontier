@@ -347,6 +347,11 @@ theorem final_dim {a : ℕ → ℕ} {pol : Bool} {m d z : ℕ} (hz : m ≤ z) {G
 def Sub (db db' : List (ℕ × PBConstr)) : Prop :=
   ∀ k c, lookup db k = some c → lookup db' k = some c
 
+/-- Characterizing equivalence for database extension `Sub`. -/
+theorem sub_iff {db db' : List (ℕ × PBConstr)} :
+    Sub db db' ↔ ∀ k c, lookup db k = some c → lookup db' k = some c :=
+  Iff.rfl
+
 theorem Sub.apply {db db' : List (ℕ × PBConstr)} (h : Sub db db') {k : ℕ} {c : PBConstr}
     (hk : lookup db k = some c) : lookup db' k = some c := h k c hk
 
@@ -909,6 +914,35 @@ theorem DPChain.nil {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
     {aloClause : List Node → PBConstr} {db : List (ℕ × PBConstr)} {V j : ℕ} {L' : List Node} :
     DPChain layerIdx layerNodes layerOuts layerAlo nodeSt outU layFn NodeOk OutOk aloClause
       db V j L' [] := by trivial
+
+/-- Characterizing equivalence for an empty `DPChain`. -/
+theorem DPChain.nil_iff {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
+    {layerNodes : Layer → List Node} {layerOuts : Layer → List Out} {layerAlo : Layer → ℕ}
+    {nodeSt : Node → St} {outU : Out → Node} {layFn : ℕ → List St}
+    {NodeOk : ℕ → List (ℕ × PBConstr) → ℕ → Node → Prop}
+    {OutOk : ℕ → List (ℕ × PBConstr) → ℕ → List Node → Out → Prop}
+    {aloClause : List Node → PBConstr} {db : List (ℕ × PBConstr)} {V j : ℕ} {L' : List Node} :
+    DPChain layerIdx layerNodes layerOuts layerAlo nodeSt outU layFn NodeOk OutOk aloClause
+      db V j L' [] ↔ True :=
+  Iff.rfl
+
+/-- Characterizing equivalence for a non-empty `DPChain`. -/
+theorem DPChain.cons_iff {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
+    {layerNodes : Layer → List Node} {layerOuts : Layer → List Out} {layerAlo : Layer → ℕ}
+    {nodeSt : Node → St} {outU : Out → Node} {layFn : ℕ → List St}
+    {NodeOk : ℕ → List (ℕ × PBConstr) → ℕ → Node → Prop}
+    {OutOk : ℕ → List (ℕ × PBConstr) → ℕ → List Node → Out → Prop}
+    {aloClause : List Node → PBConstr} {db : List (ℕ × PBConstr)} {V j : ℕ} {L' : List Node}
+    {r : Layer} {rs : List Layer} :
+    DPChain layerIdx layerNodes layerOuts layerAlo nodeSt outU layFn NodeOk OutOk aloClause
+      db V j L' (r :: rs) ↔
+      layerIdx r + 1 = j ∧
+        DPLayOk layerIdx layerNodes layerAlo nodeSt layFn NodeOk aloClause (layerIdx r) db V r ∧
+        (layerOuts r).map outU = layerNodes r ∧
+        (∀ o ∈ layerOuts r, OutOk (layerIdx r) db V L' o) ∧
+        DPChain layerIdx layerNodes layerOuts layerAlo nodeSt outU layFn NodeOk OutOk aloClause
+          db V (layerIdx r) (layerNodes r) rs :=
+  Iff.rfl
 
 theorem DPChain.mono {Layer Node Out : Type*} {layerIdx : Layer → ℕ}
     {layerNodes : Layer → List Node} {layerOuts : Layer → List Out} {layerAlo : Layer → ℕ}

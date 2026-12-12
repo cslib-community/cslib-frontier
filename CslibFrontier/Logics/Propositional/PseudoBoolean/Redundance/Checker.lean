@@ -28,7 +28,7 @@ and the checker (`checkRed`), together with its unfolding equations.
 ## Main results
 
 * `Cslib.Logic.PL.VeriPB.runTop_nil`, `Cslib.Logic.PL.VeriPB.runTop_cons`,
-  `Cslib.Logic.PL.VeriPB.runTop_append`, and `stepTop_*` / `checkConclusion_*` equations.
+  `Cslib.Logic.PL.VeriPB.runTop_append`, and `stepTop_*` equations.
 -/
 
 public section

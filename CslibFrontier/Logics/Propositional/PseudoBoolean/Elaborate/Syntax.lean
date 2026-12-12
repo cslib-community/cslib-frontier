@@ -7,10 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
-public import Std.Data.HashMap
-import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 
 /-!
 # The augmented VeriPB proof format: syntax and parser

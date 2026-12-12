@@ -738,7 +738,12 @@ private theorem cfInv_step {V : ByteArray} {L0 : Array ℕ} {p k : ℕ} {st : Ar
   · rw [ite_eq_left hc]
     simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hc
     obtain ⟨hj, hnk⟩ := hc
-    have hget := get_swap L (x := p + j) (y := p + k) (by omega) (by omega)
+    have hget : ∀ q, (L.swapIfInBounds (p + j) (p + k))[q]! =
+        if q = p + j then L[p + k]! else if q = p + k then L[p + j]! else L[q]! := fun q => by
+      simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.swapIfInBounds_def,
+        show p + j < L.size by omega, show p + k < L.size by omega, dite_true, Array.getElem?_swap,
+        Array.getElem?_eq_getElem]
+      grind
     let σ : ℕ → ℕ := fun t => if t = j then k else if t = k then j else t
     have hσ : ∀ t, (L.swapIfInBounds (p + j) (p + k))[p + t]! = L[p + σ t]! := fun t => by
       rw [hget]
