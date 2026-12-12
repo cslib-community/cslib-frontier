@@ -25,7 +25,7 @@ A *linear* OKVS decodes by the dot product `decode P k = row k ⬝ᵥ P` against
 `row k : Fin m → R`; encoding solves the linear system `M *ᵥ P = v` for the row matrix
 `M = (row (keys i))ᵢ`. The rate of the OKVS is `n / m`.
 
-This module formalizes four layers of linear OKVS:
+This module formalizes five layers of linear OKVS:
 
 1. **Affine-fiber encoder.** Given any right inverse `Rinv` of `M` (`M * Rinv = 1`, which exists
    if and only if `M.mulVec` is surjective by `Matrix.mulVec_surjective_iff_exists_right_inverse`),
@@ -463,10 +463,7 @@ private theorem exists_ker_dotProduct_one {M : Matrix (Fin n) (Fin m) F} {r : Fi
     inferInstance
   let z : Fin m → F := fun j => (f r)⁻¹ * f (Pi.single j 1)
   have hdot : ∀ u : Fin m → F, u ⬝ᵥ z = (f r)⁻¹ * f u := fun u => by
-    have hu : u = ∑ j, u j • Pi.single (M := fun _ => F) j (1 : F) := by
-      ext k
-      simp [Finset.sum_apply, Pi.single_apply]
-    conv_rhs => rw [hu, map_sum, Finset.mul_sum]
+    conv_rhs => rw [pi_eq_sum_univ' u, map_sum, Finset.mul_sum]
     simp only [dotProduct, z, map_smul, smul_eq_mul]
     exact Finset.sum_congr rfl fun j _ => by ring
   refine ⟨z, funext fun i => ?_, by rw [hdot r, inv_mul_cancel₀ hfr]⟩
@@ -492,9 +489,9 @@ end LinearOKVS
 
 variable [Fintype F]
 
-/-- **Uniform decoding outside the span.** If `RowOutsideSpan O keys x`, then for every right
-inverse `R` and every value vector `v`, decoding `P ← encodeDist (O.rowMatrix keys) R v` at `x` is
-uniform on `F`. -/
+/-- **Uniform decoding outside the span.** If `RowOutsideSpan O keys x`, then for every
+reconstruction matrix `R` and every value vector `v`, decoding
+`P ← encodeDist (O.rowMatrix keys) R v` at `x` is uniform on `F`. -/
 theorem encodeDist_decode_eq_uniform (O : LinearOKVS K F m) (keys : Fin n → K)
     (R : Matrix (Fin m) (Fin n) F) (v : Fin n → F) {x : K} (hx : O.RowOutsideSpan keys x) :
     (encodeDist (O.rowMatrix keys) R v).map (fun P => O.decode P x) = PMF.uniformOfFintype F := by
