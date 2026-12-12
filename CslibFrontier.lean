@@ -1891,6 +1891,7 @@ public import CslibFrontier.Foundations.Control.Except
 public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Computability.Catalytic.AbelianShiftSocleCrux
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Guarded
+public import CslibFrontier.Crypto.Protocols.FAEST.BavcVoleSecurity
 public import CslibFrontier.DataStructure.KServer.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Header
@@ -2544,6 +2545,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Star
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Binary
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Decision
+public import CslibFrontier.Crypto.Protocols.FAEST.BavcVole
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Program
 public import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
