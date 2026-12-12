@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Formula.NodeCount
+public import CslibFrontier.Computability.Circuit.MapOp
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
 /-!
@@ -74,6 +75,8 @@ The encoding of the source's model, with edge constants on the sum gates and siz
   root-to-leaf path.
 * `Cslib.Circuits.Arithmetic.SPFormula.polynomial`: the polynomial computed formally.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSetMultilinear`: syntactically set-multilinear formulas.
+* `Cslib.Circuits.Arithmetic.sigmaPiMapOp`, `Cslib.Circuits.Arithmetic.sigmaPiMapHomomorphism`,
+  `Cslib.Circuits.Arithmetic.SPFormula.mapScalars`: signature and formula scalar-ring change.
 
 ## Main results
 
@@ -88,6 +91,8 @@ The encoding of the source's model, with edge constants on the sum gates and siz
   the set-multilinearity predicate.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSetMultilinear.isHomogeneous` (original): a
   set-multilinear formula on `S` computes a homogeneous polynomial of degree `#S`.
+* `Cslib.Circuits.Arithmetic.SPFormula.polynomial_mapScalars` and its `nodeCount`, `productDepth`,
+  and `depth` preservation lemmas.
 
 ## References
 
@@ -374,6 +379,74 @@ theorem IsSetMultilinear.isHomogeneous [CommSemiring K] {F : SPFormula K n}
   | mul F T hT _ ih =>
     rw [polynomial_mul, Finset.card_biUnion (hT.set_pairwise _)]
     exact IsHomogeneous.prod _ _ _ fun j _ => ih j
+
+end SPFormula
+
+/-! ### Scalar-ring change for `sigmaPiSignature` and `SPFormula` -/
+
+/-- Signature homomorphism mapping the scalar constants of `sigmaPiSignature K` along `f`. -/
+def sigmaPiMapOp {K L : Type*} (f : K → L) :
+    (sigmaPiSignature K).Hom (sigmaPiSignature L) where
+  toFun
+    | .add m c => .add m (f ∘ c)
+    | .mul m => .mul m
+    | .const a => .const (f a)
+  arity_eq op := by cases op <;> rfl
+
+/-- `sigmaPiMapOp f` preserves the `sigmaPiInterpretationWith` interpretation along any scalar map
+`f : K → L` and constant interpretation `constant : L → R`. -/
+theorem sigmaPiMapOp_preserves {K L R : Type*} [CommSemiring R]
+    (f : K → L) (constant : L → R) :
+    (sigmaPiMapOp f).Preserves
+      (sigmaPiInterpretationWith K (constant ∘ f))
+      (sigmaPiInterpretationWith L constant) :=
+  ⟨fun op _ => by cases op <;> rfl⟩
+
+/-- `MvPolynomial.map φ` is an interpretation homomorphism for `sigmaPiInterpretationWith`. -/
+noncomputable def sigmaPiMapHomomorphism {K L : Type*} [CommSemiring K] [CommSemiring L] {n : ℕ}
+    (φ : K →+* L) :
+    Homomorphism
+      (sigmaPiInterpretationWith K (MvPolynomial.C : K → MvPolynomial (Fin n) K))
+      (sigmaPiInterpretationWith K (MvPolynomial.C ∘ φ : K → MvPolynomial (Fin n) L)) :=
+  ⟨MvPolynomial.map φ, fun op _ => by
+    cases op <;> simp [sigmaPiInterpretationWith, map_sum, map_mul, map_prod]⟩
+
+namespace SPFormula
+
+/-- Map the scalar constants of an `SPFormula` along `f : K → L`. -/
+def mapScalars {K L : Type*} {n : ℕ} (F : SPFormula K n) (f : K → L) : SPFormula L n :=
+  F.mapOp (sigmaPiMapOp f)
+
+/-- Mapping scalars along a ring homomorphism `φ : K →+* L` applies `MvPolynomial.map φ` to the
+computed polynomial. -/
+@[simp] theorem polynomial_mapScalars {K L : Type*} [CommSemiring K] [CommSemiring L] {n : ℕ}
+    (φ : K →+* L) (F : SPFormula K n) :
+    (F.mapScalars φ).polynomial = MvPolynomial.map φ F.polynomial := by
+  have := sigmaPiMapOp_preserves (φ : K → L) (MvPolynomial.C : L → MvPolynomial (Fin n) L)
+  rw [mapScalars, polynomial,
+    Formula.eval_mapOp (I := sigmaPiInterpretationWith K (MvPolynomial.C ∘ φ)), polynomial]
+  exact ((F.map_eval (sigmaPiMapHomomorphism φ) X).trans
+    (congrArg (F.eval _) (funext fun i => map_X φ i))).symm
+
+/-- Scalar mapping preserves `nodeCount`. -/
+@[simp] theorem nodeCount_mapScalars {K L : Type*} {n : ℕ} (f : K → L) (F : SPFormula K n) :
+    (F.mapScalars f).nodeCount = F.nodeCount := by
+  simp [mapScalars, Formula.nodeCount]
+
+/-- Scalar mapping preserves `productDepth`. -/
+@[simp] theorem productDepth_mapScalars {K L : Type*} {n : ℕ} (f : K → L) (F : SPFormula K n) :
+    (F.mapScalars f).productDepth = F.productDepth := by
+  unfold mapScalars productDepth
+  rw [Formula.depthWith_mapOp]
+  congr 1
+  ext op
+  cases op <;> rfl
+
+/-- Scalar mapping preserves `depth`. -/
+@[simp] theorem depth_mapScalars {K L : Type*} {n : ℕ} (f : K → L) (F : SPFormula K n) :
+    (F.mapScalars f).depth = F.depth := by
+  rw [← Formula.depthWith_one, mapScalars, Formula.depthWith_mapOp]
+  exact Formula.depthWith_one F
 
 end SPFormula
 
