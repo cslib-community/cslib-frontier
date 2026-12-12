@@ -393,9 +393,8 @@ theorem card_le_of_local_cover [Fintype W] [Nonempty L] [Nonempty D.X]
     (hc : ∀ i j, edge G D i j ↔ ∃ w, w ∈ U i ∧ w ∈ V j) :
     Fintype.card L * Fintype.card D.S ≤ Fintype.card W ∧ ∃ i, (U i).card = n + 1 := by
   have h := word_witness G D U V hu hv hc
-  obtain ⟨i₀⟩ := ‹Nonempty L›
   obtain ⟨x₀⟩ := ‹Nonempty D.X›
-  refine ⟨?_, _, (h i₀).1 x₀⟩
+  refine ⟨?_, _, (h (Classical.arbitrary L)).1 x₀⟩
   choose f hf using fun i => (h i).2
   rw [← Fintype.card_prod]
   refine Fintype.card_le_of_injective (fun p : L × D.S => f p.1 p.2) ?_
@@ -412,7 +411,6 @@ theorem card_le_of_local_cover [Fintype W] [Nonempty L] [Nonempty D.X]
       exact ⟨y, hy⟩
     exact Prod.ext (by simpa [edge] using cross x x hx hx) rfl
   · obtain ⟨x, y, hx, hy, hn⟩ := D.missing s t hst
-    have he := cross x y hx hy
-    simp [edge, hx, hy, hst, hn] at he
+    exact absurd (cross x y hx hy) (by simp [edge, hx, hy, hst, hn])
 
 end Cslib.Communication.Nondeterministic.LocalCover
