@@ -31,6 +31,8 @@ public section
 
 namespace Polynomial
 
+open Cslib.ForMathlib.Polynomial (derivativeSign)
+
 /-- The qualifying polynomial and its positive target occupy slot zero. The next `N`
 slots contain derivatives of `p` and their targets from `L`. Missing slots test zero. -/
 @[expose] noncomputable def sparseRootLabelTests {D : ℕ} (p q : Polynomial ℤ)
@@ -77,7 +79,7 @@ private theorem sparseRootLabelTests_match_iff {D N : ℕ} (p q : Polynomial ℤ
       SignType.sign ((sparseRootLabelTests p q N L i).1.eval₂ (Int.castRingHom ℝ) x) =
         (sparseRootLabelTests p q N L i).2) ↔
       0 < q.eval₂ (Int.castRingHom ℝ) x ∧
-        ∀ c ∈ L, (p.map (Int.castRingHom ℝ)).derivativeSign x (c.1.val + 1) = c.2 := by
+        ∀ c ∈ L, derivativeSign (p.map (Int.castRingHom ℝ)) x (c.1.val + 1) = c.2 := by
   rw [Fin.forall_fin_succ]
   simp only [sparseRootLabelTests, Fin.cases_zero, Fin.cases_succ, sign_eq_one_iff]
   apply and_congr_right
@@ -105,7 +107,7 @@ theorem eval₂_sparseIntegerRootLabel_margin {D N b : ℕ} {p q : Polynomial �
     let y := (sparseIntegerRootLabel p q N b L).eval₂ (Int.castRingHom ℝ) x
     ((1 : ℝ) / 2 ≤ y ∨ y ≤ -(1 : ℝ) / 2) ∧
       (0 < y ↔ 0 < q.eval₂ (Int.castRingHom ℝ) x ∧
-        ∀ c ∈ L, (p.map (Int.castRingHom ℝ)).derivativeSign x (c.1.val + 1) = c.2) := by
+        ∀ c ∈ L, derivativeSign (p.map (Int.castRingHom ℝ)) x (c.1.val + 1) = c.2) := by
   have h := eval₂_signLabelPolynomial_margin (derivativeRootLabelPrecision D b)
     (fun i => (sparseRootLabelTests p q N L i).1) (fun i => (sparseRootLabelTests p q N L i).2)
     x fun i =>

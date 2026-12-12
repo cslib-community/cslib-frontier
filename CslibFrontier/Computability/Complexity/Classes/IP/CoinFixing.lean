@@ -176,7 +176,7 @@ theorem run_interpret_runOracle_eq_coins (t : ℕ) (x : List Bool) (s : S) :
 /-- **Acceptance averages over the coins.** If the verifier `V` is realized by the run of `M` under
 the clock `t`, then its acceptance probability against `P` averages the acceptance probabilities of
 the programs of fixed coins. -/
-theorem acceptProb_eq_sum {V : WordOracleComp Operation Bool} {t : ℕ} {x : List Bool}
+theorem acceptProb_eq_sum {V : FunctionOracleComp Operation Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Operation × List Bool → StateT S PMF (List Bool)) s,
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)

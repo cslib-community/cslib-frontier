@@ -34,6 +34,8 @@ instances:
    `AccessScheme`s (`AccessScheme.csirmaz_exists_large_share`).
 3. Csirmaz's universal Shannon ceiling (`csirmaz_shannon_upper_bound`) instantiated on the
    nontrivial 3-party additive access structure `additiveAccessStructure 2`.
+4. Sub-alphabet `AccessScheme` boundary witness (`ZMod 4` shares for `ZMod 5` secrets forcing
+   `sources = ∅` for every scheme with relevant party `2` via `card_le_share_of_essential_party`).
 -/
 namespace CslibFrontierTests.Crypto.SecretSharingInformationBounds
 
@@ -124,6 +126,47 @@ example :
     rw [additiveAccessStructure_authorized_iff]
     decide
   simpa using csirmaz_shannon_upper_bound (by decide : 0 < 3) hnt
+
+/-- Explicit sub-alphabet `AccessScheme` (`Secret = ZMod 5`, `Share = ZMod 4`) realizing
+`additiveAccessStructure 2` by encoding `s.val` into `(s.val / 2, s.val % 2)`, forcing
+`sources = ∅` vacuously. -/
+private def subAlphabetAdditiveScheme : AccessScheme (ZMod 5) Unit (Fin 3) (fun _ => ZMod 4) where
+  access := additiveAccessStructure 2
+  sources := ∅
+  share _ s j :=
+    if j = 0 then ((s.val / 2 : ℕ) : ZMod 4)
+    else if j = 1 then ((s.val % 2 : ℕ) : ZMod 4)
+    else 0
+  reconstruct s v :=
+    if h : (0 : Fin 3) ∈ s ∧ (1 : Fin 3) ∈ s then
+      ((2 * (v ⟨0, h.1⟩).val + (v ⟨1, h.2⟩).val : ℕ) : ZMod 5)
+    else 0
+  correct _ secret s hs := by
+    rw [additiveAccessStructure_authorized_iff] at hs
+    subst hs
+    simp only [Finset.mem_univ, and_self, ↓reduceDIte]
+    fin_cases secret <;> rfl
+  view_indist _ hP := absurd hP (Set.notMem_empty _)
+
+/-- `subAlphabetAdditiveScheme` exhibits a sub-alphabet scheme over `(ZMod 5, ZMod 4)` with
+relevant party `2`, while `card_le_share_of_essential_party` forces `sources = ∅` for any such
+scheme. -/
+example :
+    subAlphabetAdditiveScheme.access.IsRelevant 2 ∧
+    (∀ scheme : AccessScheme (ZMod 5) Unit (Fin 3) (fun _ => ZMod 4),
+      scheme.access.IsRelevant 2 → scheme.sources = ∅) := by
+  refine ⟨⟨{0, 1}, ?_, ?_⟩, fun scheme hrel => ?_⟩
+  · rw [show subAlphabetAdditiveScheme.access = additiveAccessStructure 2 from rfl,
+      additiveAccessStructure_authorized_iff]
+    decide
+  · rw [show subAlphabetAdditiveScheme.access = additiveAccessStructure 2 from rfl,
+      additiveAccessStructure_authorized_iff]
+    decide
+  · by_contra hne
+    obtain ⟨P, hP⟩ := Set.ne_empty_iff_nonempty.mp hne
+    have hcard := scheme.card_le_share_of_essential_party hP hrel
+    simp only [ZMod.card] at hcard
+    omega
 
 end CslibFrontierTests.Crypto.SecretSharingInformationBounds
 

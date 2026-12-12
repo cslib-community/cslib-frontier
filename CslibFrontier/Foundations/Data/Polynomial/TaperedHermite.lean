@@ -223,6 +223,8 @@ end gridFlip
 
 section Dyadic
 
+open Cslib.ForMathlib.Polynomial (hermiteBasis)
+
 variable {a : ℕ} {t q : ℤ}
 
 /-- On the dyadic grid, the reflection of `q ≠ t` has the valuation of `t - q`. -/

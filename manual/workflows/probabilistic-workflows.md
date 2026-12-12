@@ -352,7 +352,7 @@ Combine `ProbOracleComp.simulate` with three companion modules:
   [Oracle/Codec.lean](../../CslibFrontier/Languages/Probabilistic/Oracle/Codec.lean)
   (`OracleCodec.bitString`, `.comap`, `.withOp`). `c.adapt P` answers malformed requests with `[]`
   without querying, and `OracleCodec.run_adapt` / `runWith_adapt` equate the typed run to `P`
-  running against `c.wordOracle O` while preserving query budgets (`isQueryBounded_adapt`;
+  running against `c.functionOracle O` while preserving query budgets (`isQueryBounded_adapt`;
   [OracleCodec.lean](../../CslibFrontierTests/OracleCodec.lean)).
 
 ## Pass a query adapter through an eager/lazy game hop
@@ -436,7 +436,7 @@ and [Crypto/Game/UntilBad.lean](../../CslibFrontier/Crypto/Game/UntilBad.lean)
 
 ## Certify an adaptive oracle client
 
-Strict polynomial-time oracle algorithms are written in `WordOracleComp Operation α` (finite
+Strict polynomial-time oracle algorithms are written in `FunctionOracleComp Operation α` (finite
 operation tags with `List Bool` requests and replies) and certified with
 `IsOraclePPTOn encIn encOut prog` (or parameterized `IsOraclePPT`) from
 [Oracle/Composition.lean](../../CslibFrontier/Computability/Probabilistic/Oracle/Composition.lean).
@@ -454,7 +454,7 @@ which imports `CslibFrontier.Computability.Probabilistic.Oracle.Composition` and
 
 <!-- excerpt: oracle-adaptive-prefix -->
 ```lean
-private noncomputable def adaptive (word : List Bool) : WordOracleComp Bool (List Bool) := do
+private noncomputable def adaptive (word : List Bool) : FunctionOracleComp Bool (List Bool) := do
   let first ← List.take 1 <$> ProbOracleComp.query (false, word)
   if first = [true] then List.take word.length <$> ProbOracleComp.query (true, first)
   else pure []

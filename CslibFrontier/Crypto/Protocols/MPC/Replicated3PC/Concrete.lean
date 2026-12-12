@@ -109,7 +109,7 @@ theorem rss3Mul_indistinguishableWithin {Resource : Type*} {R : ℕ → Type}
   rw [ProbComp.eval_bind, perfectSemiHonestPrivateWithSetup_rss3Mul (R κ) I (x κ) (y κ)]
   exact (Game.advantage_self _).le
 
-/-! ### `t = 1` sharpness (`2`-of-`3` coalition) and zero-mask `rss3NoMaskSetup` leakage -/
+/-! ### `t = 1` sharpness (`2`-of-`3` coalition) -/
 
 /-- Explicit distinguisher for two parties `i ≠ j` testing whether `reconstructTwo i j` on their
 held share pairs `(partyHold x i, partyHold x j)` equals `target`. -/

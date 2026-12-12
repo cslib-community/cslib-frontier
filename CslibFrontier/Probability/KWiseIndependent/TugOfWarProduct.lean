@@ -107,7 +107,7 @@ theorem expect_sq_sum_mul_sign_mul_sum_mul_sign_sub (hh : IsKWiseIndependentHash
   simp only [hW]
   rw [hh.expect_sq_sum_offDiag_mul_sign_mul_sign hε hε₀ S f g, sum_add_distrib]
   have h1 := sum_mul_sum_eq_sum_mul_add_sum_offDiag S (fun x => f x ^ 2) fun x => g x ^ 2
-  have h2 := sq_sum_eq_sum_sq_add_sum_offDiag S fun x => f x * g x
+  have h2 := Cslib.ForMathlib.Finset.sq_sum_eq_sum_sq_add_sum_offDiag S fun x => f x * g x
   simp only [mul_pow] at h2
   linear_combination -h1 - h2
 
