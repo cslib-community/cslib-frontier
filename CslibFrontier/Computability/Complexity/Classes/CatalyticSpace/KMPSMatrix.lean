@@ -266,7 +266,7 @@ theorem SameOutsideRegionC.trans {extraBase cNeed cTot : ℕ} {c₁ c₂ c₃ : 
 
 theorem SameOutsideRegionC.catSlice_eq {extraBase cNeed cTot off c : ℕ}
     {cat₁ cat₂ : List Bool} (h : SameOutsideRegionC extraBase cNeed cTot cat₁ cat₂)
-    (hoff : off + c ≤ extraBase) (hex : extraBase ≤ cTot) :
+    (hoff : off + c ≤ extraBase) (hbound : off + c ≤ cTot) :
     catSlice cat₁ off c = catSlice cat₂ off c := by
   funext i
   exact h (off + i.val) (by omega) (Or.inl (by omega))
@@ -867,7 +867,7 @@ private theorem reaches_matAdd_row {k : ℕ} {State : Type} [Fintype State]
         head := { st27.head with mode := 28, inPos := in1, catPos := tc1, tgtCat := tc1 },
         query := { q1 with val := 0 }, pow := { st.pow with v := st.pow.v + 1 }, rip := rp1 }
     have hslice1 : catSlice cat1 st.comp.actOff p.c = σ :=
-      hout1.catSlice_eq hoff (hex_le.trans hcTot)
+      hout1.catSlice_eq hoff (hoff.trans (hex_le.trans hcTot))
     obtain ⟨cat', inP', catP', q', tr', rp', hin', hlen', hcatP', hout2, hmat2, hreach_rest, hB3⟩ :=
       ih st28_next cat1 hlen1 hp rfl hdst hu (by dsimp only [st28_next]; omega) hoff
         (by dsimp only [st28_next, st27, st18]; rw [hslice1]; exact hsmall) hB2
@@ -972,7 +972,7 @@ private theorem reaches_matAdd_rows {k : ℕ} {State : Type} [Fintype State]
           mode := 28, inPos := in1, tgtIn := in1, catPos := cat1Pos, tgtCat := cat1Pos },
         tour := tr1, query := q1, pow := { st.pow with u := st.pow.u + 1, v := 0 }, rip := rp1 }
     have hslice1 : catSlice cat1 st.comp.actOff p.c = σ :=
-      hout1.catSlice_eq hoff (hex_le.trans hcTot)
+      hout1.catSlice_eq hoff (hoff.trans (hex_le.trans hcTot))
     obtain ⟨cat', inP', catP', q', tr', rp', hin', hlen', hcatP', hout2, hmat2, hreach2, hB2⟩ :=
       ih stNext cat1 hlen1 hp rfl hdst (by dsimp only [stNext]; omega) rfl hoff
         (by dsimp only [stNext]; rw [hslice1]; exact hsmall) hB1 hin1 hin1 hcat1 hcat1
@@ -2420,7 +2420,7 @@ private theorem reaches_matPowIter {k : ℕ} {State : Type} [Fintype State]
             mode := 32, inPos := in1, tgtIn := in1, catPos := cat1Pos, tgtCat := cat1Pos },
           tour := tr1, query := q1, pow := pw1, rip := rp1 }
       have hslice1 : catSlice cat1 st.comp.actOff p.c = σ :=
-        hout1.catSlice_eq hoff (hex_le.trans hcTot)
+        hout1.catSlice_eq hoff (hoff.trans (hex_le.trans hcTot))
       have hlen1_le : (matPowIterStep A p.dPow (f :: rest, S)).1.length ≤ p.dPow + 1 :=
         matPowIterStep_stack_le A p.dPow 1 (f :: rest) hlen0 S
       obtain ⟨cat', inP', catP', q', tr', pw', rp', hin', hlen', hcatP', hout2, hmat2,

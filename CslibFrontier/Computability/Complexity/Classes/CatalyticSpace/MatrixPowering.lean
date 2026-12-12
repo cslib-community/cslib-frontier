@@ -92,20 +92,25 @@ theorem natMatrix_pow_le {n c : ℕ} (A : Matrix (Fin n) (Fin n) ℕ)
           ring
 
 /-- Power-of-two upper bound for powers of a `{0, 1, 2}`-valued `n × n` nonnegative integer matrix:
-whenever `1 ≤ L` and `L * (Nat.clog 2 n + 1) < bitW`, every entry of `A ^ L` is `< 2 ^ bitW`. -/
+whenever `L * (Nat.clog 2 n + 1) < bitW`, every entry of `A ^ L` is `< 2 ^ bitW`. -/
 theorem natMatrix_pow_lt_two_pow {n L bitW : ℕ} (A : Matrix (Fin n) (Fin n) ℕ)
-    (hA : ∀ u v, A u v ≤ 2) (hL : 1 ≤ L) (hW : L * (Nat.clog 2 n + 1) < bitW)
+    (hA : ∀ u v, A u v ≤ 2) (hW : L * (Nat.clog 2 n + 1) < bitW)
     (u v : Fin n) : (A ^ L) u v < 2 ^ bitW := by
-  have hnle : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
-  calc (A ^ L) u v
-      ≤ 2 ^ L * n ^ (L - 1) := natMatrix_pow_le A hA L hL u v
-    _ ≤ 2 ^ L * n ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Fin.pos u) (by omega))
-    _ ≤ 2 ^ L * (2 ^ Nat.clog 2 n) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hnle L)
-    _ = 2 ^ (L * (Nat.clog 2 n + 1)) := by
-        rw [← pow_mul, ← pow_add]
-        congr 1
-        ring
-    _ < 2 ^ bitW := Nat.pow_lt_pow_right (by decide) hW
+  rcases Nat.eq_zero_or_pos L with rfl | hL
+  · rw [pow_zero]
+    have h1 : (1 : Matrix (Fin n) (Fin n) ℕ) u v ≤ 2 ^ 0 := by
+      by_cases h : u = v <;> simp [Matrix.one_apply, h]
+    exact lt_of_le_of_lt h1 (Nat.pow_lt_pow_right (by decide) (by simpa using hW))
+  · have hnle : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
+    calc (A ^ L) u v
+        ≤ 2 ^ L * n ^ (L - 1) := natMatrix_pow_le A hA L hL u v
+      _ ≤ 2 ^ L * n ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Fin.pos u) (by omega))
+      _ ≤ 2 ^ L * (2 ^ Nat.clog 2 n) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hnle L)
+      _ = 2 ^ (L * (Nat.clog 2 n + 1)) := by
+          rw [← pow_mul, ← pow_add]
+          congr 1
+          ring
+      _ < 2 ^ bitW := Nat.pow_lt_pow_right (by decide) hW
 
 /-- Block-augmented `(K + 1) × (K + 1)` matrix powering: when the bottom row `Fin.last K` of `A`
 is identically zero, for every `L ≥ 1`, `A ^ L` has top-left block `C ^ L`, last column
@@ -249,7 +254,6 @@ private theorem toMatrix_pow_lt_two_pow_bitWidth (u v : Fin I.n) :
     (I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)) u v < 2 ^ I.bitWidth :=
   natMatrix_pow_lt_two_pow (I.toMatrix ℕ)
     (fun a b => Nat.le_of_lt_succ (I.entry a b).isLt)
-    (Nat.one_le_pow _ _ (by decide))
     (by dsimp only [bitWidth]; omega) u v
 
 private theorem zmod_toMatrix_pow_val (u v : Fin I.n) :

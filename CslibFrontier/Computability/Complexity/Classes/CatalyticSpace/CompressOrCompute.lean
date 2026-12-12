@@ -764,7 +764,7 @@ private theorem reaches_solveStreamStep_bwd {k : ℕ} {State : Type} [Fintype St
       (by omega)).with_pow ((by decide : 1 ≤ 64).trans h64) ((by decide : 1 ≤ 64).trans h64)
       hp3 hp4 hp5 hp6 hp7 hp8 hp9 hp10
   have hslice1 : catSlice cat1 st37.comp.actOff p.c = catSlice cat st37.comp.actOff p.c :=
-    hout1.catSlice_eq hoff (hex_le.trans hcTot)
+    hout1.catSlice_eq hoff (hoff.trans (hex_le.trans hcTot))
   obtain ⟨cat2, in2, cat2Pos, q2, tr2, pw2, rp2, hin2, hlen2, hcat2, hout2, hmat2,
     hreachM, hB2⟩ :=
     reaches_matPowPass M eS dM pM hcTot st32m cat1 hlen1 hp rfl rfl rfl hoff

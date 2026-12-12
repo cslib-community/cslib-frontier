@@ -418,13 +418,7 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
   have hcat_unflip : (if fl then flipBitList cat1 cell else cat1) = cat := by
     cases hfl : fl
     · simp [cat1, hfl]
-    · have hon := hfl_on hfl
-      have hcell_lt : cell < cat.length := by
-        rw [hcell_eq]
-        simp only [hon, ↓reduceIte]
-        simp only [decide_eq_true_eq] at hon
-        omega
-      simpa only [cat1, hfl, ↓reduceIte] using flipBitList_flipBitList hcell_lt
+    · simpa only [cat1, hfl, ↓reduceIte] using flipBitList_flipBitList cat cell
   let stOut := queryCoinNextState st24b st.query.coin st.query.savedNode st.query.savedSteps
   have hr23_24 : KMPSReaches M eS dM pM w B cTot (kmpsCfg w st23 hin3 cat1)
       (kmpsCfg w stOut ((queryCoinNextState_inPos st24b _ _ _).symm ▸ hin3) cat) := by

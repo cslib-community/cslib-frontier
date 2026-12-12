@@ -1622,7 +1622,6 @@ theorem zmod_ptmTreeMatrix_pow_val {k : ℕ} {State : Type} [Fintype State]
       (ptmTreeMatrix M eS w s c τ K) L).symm
   have hlt : ((ptmTreeMatrix M eS w s c τ K) ^ L) u v < 2 ^ m :=
     natMatrix_pow_lt_two_pow _ (ptmTreeMatrix_le_two M eS w s c τ K)
-      (Nat.one_le_pow _ _ (by decide))
       (Nat.lt_of_le_of_lt (Nat.le_add_right _ L) (Nat.lt_add_of_pos_right (by decide))) u v
   rw [hmap, Matrix.map_apply]
   change (((ptmTreeMatrix M eS w s c τ K ^ L) u v : ℕ) : ZMod (2 ^ m)).val = _

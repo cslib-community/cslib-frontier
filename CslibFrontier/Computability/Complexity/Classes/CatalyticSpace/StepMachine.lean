@@ -1979,16 +1979,19 @@ theorem list_eq_of_length_and_getD {α : Type*} (d : α) {l₁ l₂ : List α}
   have h := hget i hi₁
   simpa [List.getD_eq_getElem?_getD, hi₁, hi₂] using h
 
-/-- Flipping the same in-range index twice restores the catalytic tape list. -/
-theorem flipBitList_flipBitList {cat : List Bool} {idx : ℕ} (hidx : idx < cat.length) :
+/-- Flipping the same index twice restores the catalytic tape list. -/
+theorem flipBitList_flipBitList (cat : List Bool) (idx : ℕ) :
     flipBitList (flipBitList cat idx) idx = cat := by
-  refine list_eq_of_length_and_getD false (by simp) fun j _ => ?_
-  rw [getD_flipBitList (by simpa using hidx)]
-  by_cases h : j = idx
-  · subst h
-    rw [ite_eq_left rfl, getD_flipBitList hidx, ite_eq_left rfl]
-    simp
-  · rw [ite_eq_right h, getD_flipBitList hidx, ite_eq_right h]
+  by_cases hidx : idx < cat.length
+  · refine list_eq_of_length_and_getD false (by simp) fun j _ => ?_
+    rw [getD_flipBitList (by simpa using hidx)]
+    by_cases h : j = idx
+    · subst h
+      rw [ite_eq_left rfl, getD_flipBitList hidx, ite_eq_left rfl]
+      simp
+    · rw [ite_eq_right h, getD_flipBitList hidx, ite_eq_right h]
+  · have hge : cat.length ≤ idx := Nat.le_of_not_lt hidx
+    simp [flipBitList, List.getElem?_eq_none hge]
 
 /-- One high-level step of `P` on read-only input word `w`. -/
 @[expose] def CatalyticCounterProgram.exec (P : CatalyticCounterProgram) (w : List Bool)
