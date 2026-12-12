@@ -252,7 +252,7 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Word-level `BBS` key generation for group schedule `d`: samples nonzero `a ← F.sampleNonzeroExp`
 and returns `(encProd F.encDesc encBits (d n, encode (a • g)), encNat a)`. -/
-noncomputable def bbsKeyGen (d : ℕ → F.Desc) (n : ℕ) :
+@[expose] noncomputable def bbsKeyGen (d : ℕ → F.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let a ← F.sampleNonzeroExp n (d n)
   let pk := encProd F.encDesc encBits
@@ -266,7 +266,7 @@ noncomputable def bbsKeyGen (d : ℕ → F.Desc) (n : ℕ) :
 
 /-- Word-level `BBS` encryption of an encoded group element `m` under `pk`: samples randomness
 `r ← sampleExp` and outputs `encProd encBits encBits (r • pkElem, m + r • g)`. -/
-noncomputable def bbsEncryptEncoded (d : ℕ → F.Desc) (n : ℕ) (pk m : List Bool) :
+@[expose] noncomputable def bbsEncryptEncoded (d : ℕ → F.Desc) (n : ℕ) (pk m : List Bool) :
     ProbComp (List Bool) := do
   let r ← F.sampleExp n (d n)
   let u := dropDelimited pk
@@ -312,7 +312,7 @@ abbrev bbsWordDecrypt (d : ℕ → F.Desc) (n : ℕ) : List Bool → List Bool �
 `(pkA, skA)` and `(pkB, skB)` together with `rkAB = bbsReKeyGen skA skB`, publishing framed
 `encPreTriple (pkA, pkB, rkAB)` (with `undelimit pkBundle = pkA`) and keeping `(skA, skB)` secret.
 -/
-noncomputable def bbsPreKeyGen (d : ℕ → F.Desc) (n : ℕ) :
+@[expose] noncomputable def bbsPreKeyGen (d : ℕ → F.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keysA ← bbsKeyGen F d n
   let keysB ← bbsKeyGen F d n
@@ -645,16 +645,13 @@ keys `(skA, skB)` rather than non-interactive `a⁻¹ • pkB` delegation from `
   let k := BinaryGcd.modInv (ofBits skA) (P.G₀.order (d n)) * ofBits skB % P.G₀.order (d n)
   P.G₀.smul (d n, k, P.G₀.encode (d n) (P.G₀.generator (d n)))
 
-/-- Derived target-group public key `e(pk, g₀)` for level-1 `AFGH` encryption. -/
-private def afghTargetPk (d : ℕ → P.G₀.Desc) (n : ℕ) (pk : List Bool) : List Bool :=
-  P.pairEncoded (d n, dropDelimited pk, P.G₀.encode (d n) (P.G₀.generator (d n)))
-
 /-- Word-level `AFGH` level-1 encryption of an encoded target-group element `m` under `pk`: `BBS`
 encryption in `P.GT` under the derived target-group public key `e(pk, g₀)`. -/
-noncomputable def afghEncrypt₁Encoded (d : ℕ → P.G₀.Desc) (n : ℕ)
+@[expose] noncomputable def afghEncrypt₁Encoded (d : ℕ → P.G₀.Desc) (n : ℕ)
     (pk m : List Bool) : ProbComp (List Bool) :=
   BBS.bbsEncryptEncoded P.GT.toFamily d n
-    (encProd P.G₀.encDesc encBits (d n, afghTargetPk P d n pk)) m
+    (encProd P.G₀.encDesc encBits
+      (d n, P.pairEncoded (d n, dropDelimited pk, P.G₀.encode (d n) (P.G₀.generator (d n))))) m
 
 /-- Word-level `AFGH` level-1 decryption under `sk`: `BBS` decryption in `P.GT`. -/
 abbrev afghDecrypt₁Encoded (d : ℕ → P.G₀.Desc) (n : ℕ) (sk ct : List Bool) :
@@ -663,7 +660,7 @@ abbrev afghDecrypt₁Encoded (d : ℕ → P.G₀.Desc) (n : ℕ) (sk ct : List B
 
 /-- Word-level `AFGH` level-2 encryption of an encoded target-group element `m` under `pk`:
 samples `r ← sampleExp` and outputs `(r • pkElem, m + r • gT)`. -/
-noncomputable def afghEncrypt₂Encoded (d : ℕ → P.G₀.Desc) (n : ℕ)
+@[expose] noncomputable def afghEncrypt₂Encoded (d : ℕ → P.G₀.Desc) (n : ℕ)
     (pk m : List Bool) : ProbComp (List Bool) := do
   let r ← P.G₀.sampleExp n (d n)
   let c₁ := P.G₀.smul (d n, r, dropDelimited pk)
@@ -736,7 +733,7 @@ abbrev afghWordDecrypt₂ (d : ℕ → P.G₀.Desc) (n : ℕ) :
 and one fixed corrupted delegator `keysC`, publishing framed
 `encPreQuad (pkB, skC, pkC, rk_{C → B})` (with `undelimit pkBundle = pkB`) and keeping `skB`
 secret. -/
-noncomputable def afghLevel1PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
+@[expose] noncomputable def afghLevel1PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keysB ← afghKeyGen P d n
   let keysC ← afghKeyGen P d n
@@ -756,7 +753,7 @@ noncomputable def afghLevel1PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
 /-- Fixed two-party level-2 published-re-key bundle generator: samples delegator `keysA` and honest
 delegatee `keysB`, publishing framed `encPreTriple (pkA, pkB, rk_{A → B})` (with
 `undelimit pkBundle = pkA`) and keeping `(skA, skB)` secret. -/
-noncomputable def afghLevel2PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
+@[expose] noncomputable def afghLevel2PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keysA ← afghKeyGen P d n
   let keysB ← afghKeyGen P d n
@@ -790,7 +787,7 @@ theorem isPPTOn_afghEncrypt₁Encoded {d : ℕ → P.G₀.Desc}
       (fun x : ℕ × List Bool × List Bool => afghEncrypt₁Encoded P d x.1 x.2.1 x.2.2) := by
   have hbbs := BBS.isPPTOn_bbsEncryptEncoded (F := P.GT.toFamily) hd
   dsimp only [encKeyedInput] at hbbs ⊢
-  realize_ppt [afghEncrypt₁Encoded, afghTargetPk]
+  realize_ppt [afghEncrypt₁Encoded]
 
 /-- `afghEncrypt₂Encoded` is uniformly strict PPT whenever `d` is. -/
 theorem isPPTOn_afghEncrypt₂Encoded {d : ℕ → P.G₀.Desc}
@@ -916,10 +913,10 @@ theorem isPPTOn_afghLevel2PreEncryptBit {d : ℕ → P.G₀.Desc}
 
 private theorem afghTargetPk_spec (hsym : P.G₁ = P.G₀.self) (d : P.G₀.Desc)
     (α : ZMod (P.G₀.order d)) :
-    afghTargetPk P (fun _ => d) 0 (encProd P.G₀.encDesc encBits
-        (d, P.G₀.encode d (α • P.G₀.generator d))) =
+    P.pairEncoded (d, dropDelimited (encProd P.G₀.encDesc encBits
+        (d, P.G₀.encode d (α • P.G₀.generator d))), P.G₀.encode d (P.G₀.generator d)) =
       P.GT.encode d (α • P.GT.generator d) := by
-  simpa only [afghTargetPk, dropDelimited_encProd_encBits, one_smul, mul_one] using
+  simpa only [dropDelimited_encProd_encBits, one_smul, mul_one] using
     P.pairEncoded_smul_smul_self hsym d α 1
 
 private theorem afghReKeyGen_eq_encode (d : ℕ → P.G₀.Desc) (n : ℕ) {a b : ℕ}
@@ -951,13 +948,8 @@ private theorem mem_support_afghEncrypt₁Encoded_iff (hsym : P.G₁ = P.G₀.se
             (BBS.enc (P.GT.generator (d n))
               ((a : ZMod (P.G₀.order (d n))) • P.GT.generator (d n)) m
               (r : ZMod (P.G₀.order (d n)))).2) := by
-  have htpk :
-      afghTargetPk P d n (encProd P.G₀.encDesc encBits
-          (d n, P.G₀.encode (d n) ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)))) =
-        P.GT.encode (d n) ((a : ZMod (P.G₀.order (d n))) • P.GT.generator (d n)) :=
-    afghTargetPk_spec hsym (d n) (a : ZMod (P.G₀.order (d n)))
-  simpa only [afghEncrypt₁Encoded, htpk, PrimeOrderGroupFamily.sampleExp,
-    PrimeOrderGroupFamily.Companion.toFamily] using
+  simpa only [afghEncrypt₁Encoded, afghTargetPk_spec hsym (d n) (a : ZMod (P.G₀.order (d n))),
+    PrimeOrderGroupFamily.sampleExp, PrimeOrderGroupFamily.Companion.toFamily] using
     BBS.mem_support_bbsEncryptEncoded_iff (F := P.GT.toFamily) d n a m ct
 
 /-- **Word-level `AFGH` level-1 decryption correctness** for symmetric pairing `P`. -/
@@ -1000,13 +992,8 @@ theorem eval_afghEncrypt₁Encoded (hsym : P.G₁ = P.G₀.self) (d : ℕ → P.
           (P.GT.encode (d n) ((α * (r : ZMod (P.G₀.order (d n)))) • P.GT.generator (d n)),
             P.GT.toFamily.add (d n, m,
               P.GT.encode (d n) ((r : ZMod (P.G₀.order (d n))) • P.GT.generator (d n))))) := by
-  have htpk :
-      afghTargetPk P d n (encProd P.G₀.encDesc encBits
-          (d n, P.G₀.encode (d n) (α • P.G₀.generator (d n)))) =
-        P.GT.encode (d n) (α • P.GT.generator (d n)) :=
-    afghTargetPk_spec hsym (d n) α
-  simpa only [afghEncrypt₁Encoded, htpk, PrimeOrderGroupFamily.sampleExp,
-    PrimeOrderGroupFamily.Companion.toFamily] using
+  simpa only [afghEncrypt₁Encoded, afghTargetPk_spec hsym (d n) α,
+    PrimeOrderGroupFamily.sampleExp, PrimeOrderGroupFamily.Companion.toFamily] using
     BBS.eval_bbsEncryptEncoded (F := P.GT.toFamily) d n α m
 
 /-- Output distribution of `afghEncrypt₂Encoded` on public key `(d n, P.G₀.encode (d n) u)`. -/
