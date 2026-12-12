@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.LinearAlgebra.Matrix.Adjugate
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Linarith
