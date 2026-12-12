@@ -454,27 +454,25 @@ private theorem unusedDomain_rep (x : ι → ZMod q) (tab : Tab ι q) :
 
 private theorem answer_forward_of_some {c : RandomPermutation.Cache (ZMod q)} {y z : ZMod q}
     (h : c.lookup y = some z) :
-    RandomPermutation.answer (.forward y) c = PMF.pure (z, c) := by
-  simp only [RandomPermutation.answer, h]
+    RandomPermutation.answer (.forward y) c = PMF.pure (z, c) :=
+  RandomPermutation.answer_forward_of_some h
 
 private theorem answer_forward_of_none {c : RandomPermutation.Cache (ZMod q)} {y : ZMod q}
     (h : c.lookup y = none) :
     RandomPermutation.answer (.forward y) c =
-      (draw (RandomPermutation.unusedRange c)).map fun z => (z, (y, z) :: c) := by
-  simp only [RandomPermutation.answer, h, draw]
-  split_ifs <;> rfl
+      (draw (RandomPermutation.unusedRange c)).map fun z => (z, (y, z) :: c) :=
+  RandomPermutation.answer_forward_of_none h
 
 private theorem answer_inverse_of_some {c : RandomPermutation.Cache (ZMod q)} {y z : ZMod q}
     (h : RandomPermutation.invLookup c z = some y) :
-    RandomPermutation.answer (.inverse z) c = PMF.pure (y, c) := by
-  simp only [RandomPermutation.answer, h]
+    RandomPermutation.answer (.inverse z) c = PMF.pure (y, c) :=
+  RandomPermutation.answer_inverse_of_some h
 
 private theorem answer_inverse_of_none {c : RandomPermutation.Cache (ZMod q)} {z : ZMod q}
     (h : RandomPermutation.invLookup c z = none) :
     RandomPermutation.answer (.inverse z) c =
-      (draw (RandomPermutation.unusedDomain c)).map fun y => (y, (y, z) :: c) := by
-  simp only [RandomPermutation.answer, h, draw]
-  split_ifs <;> rfl
+      (draw (RandomPermutation.unusedDomain c)).map fun y => (y, (y, z) :: c) :=
+  RandomPermutation.answer_inverse_of_none h
 
 /-! #### The two handlers -/
 
