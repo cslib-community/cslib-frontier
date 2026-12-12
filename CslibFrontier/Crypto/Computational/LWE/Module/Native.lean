@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native decoding of Module-LWE sample words
@@ -63,7 +64,7 @@ def chunkResidues (k n : ℕ) (flat : List ℕ) : List (List ℕ) :=
 
 /-- The decoder of sample words `encodeSample (A, b)`: the expanded rows of `A` and the flattened
 residues of `b`. -/
-def sampleDecoder : Decoder (encPair encBits (encList encNat)) :=
+def sampleDecoder : Decoder (encProd encBits (encList encNat)) :=
   Decoder.pair Decoder.bits (Decoder.list Decoder.nat)
 
 /-- Reading the entries of the expanded rows of an encoded module matrix gives the residue lists of
@@ -119,24 +120,7 @@ theorem entryResidues {d k n : α → ℕ} {rows : α → List (List ℕ)}
     (hrows : ComputableInPolyTime rows input Cslib.Crypto.encPolyVecResidues) :
     ComputableInPolyTime (fun x => Cslib.Crypto.ModuleLWE.entryResidues (d x) (k x) (n x) (rows x))
       input (encList Cslib.Crypto.encPolyVecResidues) := by
-  unfold Cslib.Crypto.ModuleLWE.entryResidues
-  let I := encPair (encPair input encUnary) encUnary
-  have hn' : ComputableInPolyTime (fun p : ((α × ℕ) × ℕ) × ℕ => n p.1.1.1)
-      (encPair I encUnary) encUnary := hn.comp (by fun_prop)
-  have hcoeff : ComputableInPolyTime (fun p : ((α × ℕ) × ℕ) × ℕ =>
-      ((rows p.1.1.1).getD (p.2 + n p.1.1.1 * p.1.1.2) []).getD (n p.1.1.1 * p.1.2) 0)
-      (encPair I encUnary) encNat :=
-    listGetDWithInput (listGetDWithInput (hrows.comp (by fun_prop))
-      (unary_add' (by fun_prop) (unary_mul' hn' (by fun_prop))) [])
-      (unary_mul' hn' (by fun_prop)) 0
-  have hpoly : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => (List.range (n p.1.1)).map fun t =>
-      ((rows p.1.1).getD (t + n p.1.1 * p.1.2) []).getD (n p.1.1 * p.2) 0) I (encList encNat) :=
-    mapWithInput (range.comp (hn.comp (by fun_prop))) hcoeff
-  have hrow : ComputableInPolyTime (fun p : α × ℕ => (List.range (k p.1)).map fun j =>
-      (List.range (n p.1)).map fun t => ((rows p.1).getD (t + n p.1 * p.2) []).getD (n p.1 * j) 0)
-      (encPair input encUnary) Cslib.Crypto.encPolyVecResidues :=
-    mapWithInput (range.comp (hk.comp (by fun_prop))) hpoly
-  exact mapWithInput (range.comp hd) hrow
+  realize_ppt [Cslib.Crypto.ModuleLWE.entryResidues]
 
 /-- Chunking a flattened residue list, with computed unary dimensions. -/
 @[fun_prop]
@@ -145,15 +129,6 @@ theorem chunkResidues {k n : α → ℕ} {flat : α → List ℕ}
     (hflat : ComputableInPolyTime flat input (encList encNat)) :
     ComputableInPolyTime (fun x => Cslib.Crypto.ModuleLWE.chunkResidues (k x) (n x) (flat x))
       input Cslib.Crypto.encPolyVecResidues := by
-  unfold Cslib.Crypto.ModuleLWE.chunkResidues
-  have hcoeff : ComputableInPolyTime
-      (fun p : (α × ℕ) × ℕ => (flat p.1.1).getD (p.2 + n p.1.1 * p.1.2) 0)
-      (encPair (encPair input encUnary) encUnary) encNat :=
-    listGetDWithInput (hflat.comp (by fun_prop))
-      (unary_add' (by fun_prop) (unary_mul' (hn.comp (by fun_prop)) (by fun_prop))) 0
-  have hpoly : ComputableInPolyTime (fun p : α × ℕ => (List.range (n p.1)).map fun t =>
-      (flat p.1).getD (t + n p.1 * p.2) 0) (encPair input encUnary) (encList encNat) :=
-    mapWithInput (range.comp (hn.comp (by fun_prop))) hcoeff
-  exact mapWithInput (range.comp hk) hpoly
+  realize_ppt [Cslib.Crypto.ModuleLWE.chunkResidues]
 
 end Turing.MultiTapeTM.ComputableInPolyTime

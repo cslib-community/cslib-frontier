@@ -18,7 +18,7 @@ open Cslib Cslib.Probability Turing Turing.MultiTapeTM
 
 /-- Ask for the empty word, then for the first reply's prefix, then for the empty word again,
 keeping input-length prefixes of the replies. The third request repeats the first one. -/
-private noncomputable def client (n : ℕ) : WordOracleComp Unit (List Bool) := do
+private noncomputable def client (n : ℕ) : FunctionOracleComp Unit (List Bool) := do
   let first ← List.take n <$> ProbOracleComp.query ((), [])
   let second ← List.take n <$> ProbOracleComp.query ((), first)
   let third ← List.take n <$> ProbOracleComp.query ((), [])
@@ -32,7 +32,7 @@ private theorem client_isOraclePPTOn : IsOraclePPTOn encUnary encBits client := 
 input-length prefix of the reply. -/
 private noncomputable def cached (n : ℕ) (request : Unit × List Bool)
     (cache : List (List Bool × List Bool)) :
-    WordOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
   memoize (fun key => List.take n <$> ProbOracleComp.query ((), key)) request.2 cache
 
 private theorem run_cached (n : ℕ) (request : Unit × List Bool)
@@ -43,16 +43,16 @@ private theorem run_cached (n : ℕ) (request : Unit × List Bool)
 
 -- The cache is certified from the memoization contract and the bounded-prefix query.
 private theorem cached_isOraclePPTOn : IsOraclePPTOn
-    (encPair encUnary
-      (encPair (encPair (encFinEnum Unit) encBits) (encList (encPair encBits encBits))))
-    (encPair encBits (encList (encPair encBits encBits)))
+    (encProd encUnary
+      (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encBits encBits))))
+    (encProd encBits (encList (encProd encBits encBits)))
     (fun pair => cached pair.1 pair.2.1 pair.2.2) := by
   unfold cached
   fun_prop
 
 /-- The client run against the cache, which forwards its misses to the external oracle. -/
 private noncomputable def twoLevel (n : ℕ) :
-    WordOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
+    FunctionOracleComp Unit (List Bool × List (List Bool × List Bool)) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
       (cached n)) (client n)).run []
@@ -60,7 +60,7 @@ private noncomputable def twoLevel (n : ℕ) :
 -- The two-level client is strict oracle PPT, returning its result and the final cache. The local
 -- cache invariant and the one-entry growth bound hide the interpreter's storage arithmetic.
 private theorem twoLevel_isOraclePPTOn :
-    IsOraclePPTOn encUnary (encPair encBits (encList (encPair encBits encBits))) twoLevel := by
+    IsOraclePPTOn encUnary (encProd encBits (encList (encProd encBits encBits))) twoLevel := by
   unfold twoLevel
   apply client_isOraclePPTOn.run_interpret_preprocess_open
     (resources := fun n request => 4 * request.length + 2 * n + 3)
@@ -103,12 +103,12 @@ private theorem not_two_pow_le (c d : ℕ) : ∃ n, c * (n + 1) ^ d < 2 ^ n :=
     (Cslib.PolynomiallyBounded.of_forall_le c d fun _ => le_rfl)).exists
 
 /-- Request the empty word once and keep at most one reply bit. -/
-private noncomputable def requestHead (_ : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def requestHead (_ : ℕ) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), [])
 
 /-- A handler that copies the complete external reply into its own state for free. -/
 private noncomputable def copyReply (_ : ℕ) (request : Unit × List Bool) (_ : List Bool) :
-    WordOracleComp Unit (List Bool × List Bool) :=
+    FunctionOracleComp Unit (List Bool × List Bool) :=
   (fun reply => ([], reply)) <$> ProbOracleComp.query ((), request.2)
 
 private theorem run_copyReply (n : ℕ) (request : Unit × List Bool) (state : List Bool) :
@@ -118,7 +118,7 @@ private theorem run_copyReply (n : ℕ) (request : Unit × List Bool) (state : L
 
 -- Copying an unbounded external reply into the handler's state is not strict oracle PPT, even
 -- though the client keeps one bit; such a handler has no strict oracle PPT certificate.
-example : ¬ IsOraclePPTOn encUnary (encPair encBits encBits) (fun n =>
+example : ¬ IsOraclePPTOn encUnary (encProd encBits encBits) (fun n =>
     (OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
         (copyReply n)) (requestHead n)).run []) := by
@@ -129,13 +129,13 @@ example : ¬ IsOraclePPTOn encUnary (encPair encBits encBits) (fun n =>
     simp only [requestHead, OracleComp.interpret_map, ProbOracleComp.interpret_query,
       StateT.run_map, run_copyReply]
     simp)
-  simp only [length_encPair, encBits_apply, encUnary_apply, List.length_replicate, reply,
+  simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, reply,
     List.length_nil] at hlength
   lia
 
 /-- A handler that doubles its state on every call. Each call is efficient. -/
 private noncomputable def double (_ : ℕ) (_ : Unit × List Bool) (state : List Bool) :
-    WordOracleComp Unit (List Bool × List Bool) :=
+    FunctionOracleComp Unit (List Bool × List Bool) :=
   pure ([], state ++ state)
 
 private theorem run_double (n : ℕ) (request : Unit × List Bool) (state : List Bool) :
@@ -143,13 +143,13 @@ private theorem run_double (n : ℕ) (request : Unit × List Bool) (state : List
 
 -- Each doubling call is strict oracle PPT in its caller, request and state.
 example : IsOraclePPTOn
-    (encPair encUnary (encPair (encPair (encFinEnum Unit) encBits) encBits))
-    (encPair encBits encBits) (fun pair => double pair.1 pair.2.1 pair.2.2) := by
+    (encProd encUnary (encProd (encProd (encFinEnum Unit) encBits) encBits))
+    (encProd encBits encBits) (fun pair => double pair.1 pair.2.1 pair.2.2) := by
   unfold double
   fun_prop
 
 /-- Repeat `requestHead` once per input unit. -/
-private noncomputable def repeatHead (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def repeatHead (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   OracleComp.iterate n (fun _ => List.take 1 <$> ProbOracleComp.query ((), [])) []
 
 -- The repeated client is strict oracle PPT.
@@ -163,7 +163,7 @@ example : IsOraclePPTOn encUnary encBits repeatHead := by
 
 -- Substituting the doubling handler into the repeated client is not strict oracle PPT: no
 -- additive allowance bounds its state growth.
-example : ¬ IsOraclePPTOn encUnary (encPair encBits encBits) (fun n =>
+example : ¬ IsOraclePPTOn encUnary (encProd encBits encBits) (fun n =>
     (OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
         (double n)) (repeatHead n)).run [true]) := by
@@ -186,7 +186,7 @@ example : ¬ IsOraclePPTOn encUnary (encPair encBits encBits) (fun n =>
     (if n = 0 then [] else [], List.replicate (2 ^ n) true) (by
       rw [repeatHead, hiterate]
       simp)
-  simp only [length_encPair, encBits_apply, encUnary_apply, List.length_replicate] at hlength
+  simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate] at hlength
   lia
 
 end CslibFrontierTests.OracleSubstitution

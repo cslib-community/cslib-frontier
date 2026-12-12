@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Compression
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # From cubic graphs to subcubic multigraphs
@@ -99,8 +99,12 @@ theorem Saturated.injective_ends_quotient [Finite E] (hc : c.Saturated) :
   have hmem (f : c.external) (hf : c.quotient.ends f = c.quotient.ends e) :
       f.val ∈ G.edgeCut {v | v ∈ (c.blockOf (G.src e.val)).val} ∩
         G.edgeCut {v | v ∈ (c.blockOf (G.tgt e.val)).val} := by
-    simp only [ends, quotient_src, quotient_tgt, Sym2.eq_iff] at hf
-    simp only [mem_inter_iff, mem_edgeCut_block]
+    change f.val ∈ G.edgeCut {v | v ∈ (c.quotient.src e).val} ∩
+      G.edgeCut {v | v ∈ (c.quotient.tgt e).val}
+    rw [c.edgeCut_block, c.edgeCut_block, ← Set.image_inter Subtype.val_injective]
+    refine ⟨f, ?_, rfl⟩
+    simp only [ends, Sym2.eq_iff] at hf
+    simp only [mem_inter_iff, mem_incidenceSet]
     grind
   exact Subtype.ext ((ncard_le_one (toFinite _)).mp (hc.ncard_edgeCut_inter_le_one hne) _
     (hmem e rfl) _ (hmem e' h.symm))
@@ -137,8 +141,6 @@ theorem LayoutBound.of_cubic {c : ℝ} (hc : 0 ≤ c) (h : CubicLayoutBound c) :
   obtain ⟨σ, hσ⟩ := hN₀ Q.blocks Q.external Q.quotient Q.quotient_loopless
     hQ.injective_ends_quotient (hQ.ncard_incidenceSet_quotient hG two) big
   refine ⟨σ, hσ.trans ?_⟩
-  have : (Nat.card Q.blocks : ℝ) ≤ 2 * G.cycleRank := by
-    exact_mod_cast hQ.card_blocks_le hG two
-  nlinarith [mul_le_mul_of_nonneg_left this (by positivity : (0 : ℝ) ≤ c + η / 2)]
+  cast_nlinarith [hQ.card_blocks_le hG two, (by positivity : (0 : ℝ) ≤ c + η / 2)]
 
 end Cslib.Circuits.Frontier

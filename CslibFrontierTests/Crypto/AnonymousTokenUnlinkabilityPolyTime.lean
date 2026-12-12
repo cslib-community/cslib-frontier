@@ -140,31 +140,31 @@ example (v : WordContChal) :
 -- including unary-encoded round counters `v.i` and `v.j`.
 example (v : WordContIssue0) :
     encWordSimContinuation (.issue0 v) =
-      false :: encPair encBool (encPair encBits (encPair encBits (encPair encNat (encPair encNat
-        (encPair encBits encBits))))) (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0) :=
+      false :: encProd encBool (encProd encBits (encProd encBits (encProd encNat (encProd encNat
+        (encProd encBits encBits))))) (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0) :=
   rfl
 
 example (v : WordContIssue1) :
     encWordSimContinuation (.issue1 v) =
-      true :: false :: encPair encBool (encPair encBits (encPair encBits (encPair encNat
-        (encPair encNat (encPair encBits (encPair encBits (encPair encBits
-          (encPair encBits encBits))))))))
+      true :: false :: encProd encBool (encProd encBits (encProd encBits (encProd encNat
+        (encProd encNat (encProd encBits (encProd encBits (encProd encBits
+          (encProd encBits encBits))))))))
         (v.b, v.pk, v.ctx, v.t0, v.t1, v.st, v.nf0, v.c0, v.pi0, v.nf1) :=
   rfl
 
 example (v : WordContPre) :
     encWordSimContinuation (.pre v) =
-      true :: true :: false :: encPair encBool (encPair encBits (encPair encBits
-        (encPair encSimNote (encPair encSimNote (encPair encBool (encPair encNat (encPair encBits
-          (encPair encBits (encPair encNat encUnary)))))))))
+      true :: true :: false :: encProd encBool (encProd encBits (encProd encBits
+        (encProd encSimNote (encProd encSimNote (encProd encBool (encProd encNat (encProd encBits
+          (encProd encBits (encProd encNat encUnary)))))))))
         (v.b, v.pk, v.ctx, v.note0, v.note1, v.cClient, v.d, v.st, v.nfPrime, v.tPrime, v.i) :=
   rfl
 
 example (v : WordContChal) :
     encWordSimContinuation (.chal v) =
-      true :: true :: true :: false :: encPair encBits (encPair encBits (encPair encSimNote
-        (encPair encNat (encPair encNat (encPair encBits (encPair encNat (encPair encBits
-          (encPair encNat encUnary))))))))
+      true :: true :: true :: false :: encProd encBits (encProd encBits (encProd encSimNote
+        (encProd encNat (encProd encNat (encProd encBits (encProd encNat (encProd encBits
+          (encProd encNat encUnary))))))))
         (v.pk, v.ctx, v.noteAct, v.balOther, v.refOther, v.st, v.d, v.nfPrime, v.tPrime, v.j) :=
   rfl
 
@@ -250,7 +250,7 @@ private def constTag (_ : ℕ) (_ : List Bool) (_ : ℕ) : List Bool := []
 
 private theorem computableInPolyTime_constTag :
     ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => constTag p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encNat)) encBits := by
+      (encProd encUnary (encProd encBits encNat)) encBits := by
   unfold constTag
   polytime
 
@@ -301,10 +301,10 @@ private theorem wordMultiProofZK_trivialProverSys
     WordMultiProofZK Com tag S bound trivialProverSys := by
   intro D _
   have hOra (n : ℕ) (ck : List Bool) :
-      proofWordOracle Com tag S bound trivialProverSys true n ck =
-        proofWordOracle Com tag S bound trivialProverSys false n ck := by
+      proofFunctionOracle Com tag S bound trivialProverSys true n ck =
+        proofFunctionOracle Com tag S bound trivialProverSys false n ck := by
     funext req
-    simp [proofWordOracle, trivialProverSys, WordProverSystem.prover]
+    simp [proofFunctionOracle, trivialProverSys, WordProverSystem.prover]
   have hEq (n : ℕ) :
       multiProofZKWordGame Com tag S bound trivialProverSys D true n =
         multiProofZKWordGame Com tag S bound trivialProverSys D false n := by
@@ -374,16 +374,16 @@ private def leakReq : List Bool :=
   encProofQuery ⟨leakStmt, leakWit⟩
 
 private def leakTakeLen : ℕ :=
-  max (encOption encBits (some [])).length
-    (encOption encBits (some (true :: encProofWitness leakWit))).length
+  max (encSilentOption encBits (some [])).length
+    (encSilentOption encBits (some (true :: encProofWitness leakWit))).length
 
-private def leakWitnessDist : ℕ → List Bool → WordOracleComp Unit Bool := fun _ _ => do
+private def leakWitnessDist : ℕ → List Bool → FunctionOracleComp Unit Bool := fun _ _ => do
   let resp ← List.take leakTakeLen <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), leakReq)
   return decide (resp = [true])
 
 private theorem isOraclePPT_leakWitnessDist : IsOraclePPT encBool leakWitnessDist := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take leakTakeLen <$>
           ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), leakReq)) :=
@@ -412,14 +412,14 @@ private theorem not_wordMultiProofZK_leakWitness :
           true :: true :: (encSum encIssueWit encSpendWit)
             (proofWitnessEquivSum (ProofWitness.issue ⟨[], []⟩)) := by
       refine List.take_of_length_le ?_
-      simp [leakTakeLen, encOption, encBits, encProofWitness, leakWit]
+      simp [leakTakeLen, encSilentOption, encBits, encProofWitness, leakWit]
     have hmid :
         multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys
             leakWitnessDist true n =
           PMF.pure (decide (List.take leakTakeLen (true :: true ::
             (encSum encIssueWit encSpendWit)
               (proofWitnessEquivSum (ProofWitness.issue ⟨[], []⟩))) = [true])) := by
-      simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofWordOracle,
+      simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofFunctionOracle,
         hdec, validStatement, leakStmt, leakWit, constBound,
         WordOpeningCommitment.openingCommitment, WordProverSystem.prover]
     rw [hmid, htake]
@@ -427,10 +427,10 @@ private theorem not_wordMultiProofZK_leakWitness :
   have hsim (n : ℕ) :
       multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys
           leakWitnessDist false n = PMF.pure true := by
-    simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofWordOracle,
+    simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofFunctionOracle,
       hdec, validStatement, leakStmt, leakWit, constBound,
       WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
-      leakTakeLen, encOption, encBits]
+      leakTakeLen, encSilentOption, encBits]
   have hadv (n : ℕ) :
       Game.advantage
           (multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys

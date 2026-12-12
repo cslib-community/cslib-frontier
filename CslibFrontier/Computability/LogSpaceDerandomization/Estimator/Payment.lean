@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineError
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -21,10 +22,11 @@ of smaller rank, read at a smaller budget, pays for the change of the scale and 
 ## Main definitions
 
 * `allowance`: the allowed error of a task, up to a constant.
+* `payUnit`: the unit for paying errors of smaller-rank tasks.
 
 ## Main results
 
-* `pays_allowance`: the payment by a child.
+* `pays_allowance`, `pays_child`: the payment by a child.
 * `one_le_allowance`: a task whose precision is not positive may have any bounded error.
 
 ## References
@@ -47,6 +49,28 @@ open Cslib.LogSpaceEstimation
 theorem allowance_pos (A M r a u : ℕ) : 0 < allowance A M r a u := by
   unfold allowance; positivity
 
+/-- The unit for paying the errors of smaller-rank tasks. -/
+@[expose] noncomputable def payUnit (A : ℕ) (Cb : ℝ) (M r a u : ℕ) : ℝ :=
+  Cb * (((2 : ℝ) ^ A)⁻¹ * allowance A M r a u)
+
+theorem payUnit_nonneg {A M r a u : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb) :
+    0 ≤ payUnit A Cb M r a u := by
+  have := allowance_pos A M r a u
+  unfold payUnit
+  positivity
+
+/-- A multiple of the payment unit is covered by the task's scaled allowance. -/
+theorem mul_payUnit_le {A M r a u : ℕ} {Cb c : ℝ} (hCb : 0 ≤ Cb) (hc : c ≤ (2 : ℝ) ^ A) :
+    c * payUnit A Cb M r a u ≤ Cb * allowance A M r a u := by
+  have hal := allowance_pos A M r a u
+  calc c * payUnit A Cb M r a u = (c * ((2 : ℝ) ^ A)⁻¹) * (Cb * allowance A M r a u) := by
+        unfold payUnit
+        ring
+    _ ≤ 1 * (Cb * allowance A M r a u) := by
+        rw [← div_eq_mul_inv]
+        exact mul_le_mul_of_nonneg_right (div_le_one_of_le₀ hc (by positivity)) (by positivity)
+    _ = _ := one_mul _
+
 private theorem precision_rate (A M r a u : ℕ) :
     precision 16 A M r (rate a) (rate u) = M / 16 - 2 * a - 2 * u - A * r := by
   rw [precision, logb_rate, logb_rate]
@@ -68,17 +92,13 @@ instance (A M r a u : ℕ) : Decidable (Open A M r a u) :=
 theorem one_le_allowance {A M r a u : ℕ} (h : ¬Open A M r a u) : 1 ≤ allowance A M r a u := by
   rw [allowance_eq]
   refine Real.one_le_rpow (by norm_num) ?_
-  have h' : (M : ℝ) ≤ 16 * (2 * a + 2 * u + A * r) := by
-    exact_mod_cast not_lt.1 h
-  linarith
+  cast_linarith [not_lt.1 h]
 
-/-- The cost of a smaller source exponent, in norms. -/
-theorem rate_div_rpow (u u' : ℕ) : (rate u' / rate u) ^ (4⁻¹ : ℝ) = (2 : ℝ) ^ ((u : ℝ) - u') := by
-  rw [rate_div_eq, ← Real.rpow_mul (by norm_num)]
-  congr 1
+/-- The cost of a smaller source exponent, as the fourth power of its cost in norms. -/
+theorem rate_div_eq_pow (u u' : ℕ) : rate u' / rate u = ((2 : ℝ) ^ ((u : ℝ) - u')) ^ 4 := by
+  rw [rate_div_eq]
   simp only [lineOffset]
-  push_cast
-  ring
+  real_log
 
 /-- **The payment by a child.** The child has a smaller rank, a source that is not narrower and a
 terminal that is narrower than the scale by at most `pad`. Its error includes the cost of the change
@@ -99,43 +119,42 @@ theorem pays_allowance {A M r r' a a' k u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu 
   rw [hoff, scaleMargin_four, logb_rate] at h
   have hcost : (2 : ℝ) ^ (Real.logb 2 (rate u' / rate u) / 4) = (2 : ℝ) ^ ((u : ℝ) - u') := by
     rw [Real.logb_div (rate_pos _).ne' hu0.ne', logb_rate, logb_rate]
-    congr 1
-    ring
-  have h4 : (4 : ℝ) ^ pad = (2 : ℝ) ^ (-(-(4 * (pad : ℝ))) / 2) := by
-    rw [show -(-(4 * (pad : ℝ))) / 2 = 2 * (pad : ℝ) by ring, Real.rpow_mul (by norm_num),
-      Real.rpow_natCast]
-    norm_num
-  have hAinv : ((2 : ℝ) ^ A)⁻¹ = (2 : ℝ) ^ (-(A : ℝ)) := by
-    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast]
+    real_log
   rw [hcost] at h
   dsimp only
-  rw [← mul_assoc, allowance, allowance, h4, hAinv]
-  refine h.trans_eq ?_
-  simp only [← Real.rpow_add two_pos]
-  congr 1
-  ring
+  rw [← mul_assoc, allowance, allowance]
+  exact h.trans_eq (by real_log)
+
+/-- The scaled payment by a child. -/
+theorem pays_child {A M r r' a a' k u u' pad : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb)
+    (hr : r' + 1 ≤ r) (hu : u' ≤ u) (ha : a' ≤ k + pad) :
+    Pays M (lineOffset a k) (4 ^ pad * payUnit A Cb M r a u) fun m =>
+      (2 : ℝ) ^ ((u : ℝ) - u') * (Cb * allowance A m r' a' u') := by
+  have h := (pays_allowance (A := A) (M := M) (a := a) hr hu ha).mul hCb
+  intro m hm
+  have h' := h m hm
+  dsimp only at h' ⊢
+  calc _ = binNormCost 4 ((lineOffset a k : ℤ) : ℝ) *
+        (Cb * ((2 : ℝ) ^ ((u : ℝ) - u') * allowance A m r' a' u')) := by ring
+    _ ≤ _ := h'
+    _ = _ := by unfold payUnit; ring
+
+/-- The scaled payment by a child of the same or a coarser scale, at zero offset. -/
+theorem pays_child_zero {A M r r' a a' u u' : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb)
+    (hr : r' + 1 ≤ r) (hu : u' ≤ u) (ha : a' ≤ a) :
+    Pays M 0 (payUnit A Cb M r a u) fun m =>
+      (2 : ℝ) ^ ((u : ℝ) - u') * (Cb * allowance A m r' a' u') := by
+  simpa only [lineOffset, sub_self, mul_zero, pow_zero, one_mul] using
+    pays_child (A := A) (M := M) (a := a) (k := a) (pad := 0) hCb hr hu
+      (ha.trans (Nat.le_add_right a 0))
 
 /-- The allowance of a child of the same scale, for an error that is not scheduled. -/
 theorem allowance_le {A M r r' a a' u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu : u' ≤ u)
     (ha : a' ≤ a + pad) (m : ℕ) (hm : M ≤ m + 16) : (2 : ℝ) ^ ((u : ℝ) - u') *
       allowance A m r' a' u' ≤ 2 * (4 ^ pad * (2 ^ A)⁻¹ * allowance A M r a u) := by
-  have hu' : (u' : ℝ) ≤ u := by exact_mod_cast hu
-  have ha' : (a' : ℝ) ≤ a + pad := by exact_mod_cast ha
-  have hr' : (r' : ℝ) + 1 ≤ r := by exact_mod_cast hr
-  have hm' : (M : ℝ) ≤ m + 16 := by exact_mod_cast hm
-  have hA : (0 : ℝ) ≤ A := Nat.cast_nonneg A
-  have hrA : (A : ℝ) * r' + A ≤ A * r := by nlinarith
-  have h4 : (4 : ℝ) ^ pad = (2 : ℝ) ^ (2 * (pad : ℝ)) := by
-    rw [Real.rpow_mul (by norm_num), Real.rpow_natCast]
-    norm_num
-  have hAinv : ((2 : ℝ) ^ A)⁻¹ = (2 : ℝ) ^ (-(A : ℝ)) := by
-    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast]
-  rw [allowance_eq, allowance_eq, h4, hAinv, ← Real.rpow_add (by norm_num),
-    ← Real.rpow_add (by norm_num), ← Real.rpow_add (by norm_num)]
-  have h2 (x : ℝ) : 2 * (2 : ℝ) ^ x = (2 : ℝ) ^ (1 + x) := by
-    rw [Real.rpow_add (by norm_num), Real.rpow_one]
-  rw [h2]
-  refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-  linarith
+  have hcast : ((r' : ℝ) + 1 ≤ r) ∧ ((u' : ℝ) ≤ u) ∧ ((a' : ℝ) ≤ a + pad) ∧ ((M : ℝ) ≤ m + 16) :=
+    ⟨by exact_mod_cast hr, by exact_mod_cast hu, by exact_mod_cast ha, by exact_mod_cast hm⟩
+  rw [allowance_eq, allowance_eq]
+  real_log
 
 end Matrix.HierarchyParams.H4RankEnvironment

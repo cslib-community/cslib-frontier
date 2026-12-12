@@ -16,16 +16,12 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Order.Defs.LinearOrder
 
+import CslibFrontier.Foundations.LinearAlgebra.FinSpan
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.ExteriorAlgebra.OfAlternating
 import Mathlib.LinearAlgebra.ExteriorPower.Basis
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -125,9 +121,8 @@ private theorem sum_inv_choose_le_one_aux {ι α K : Type*}
     have hU_pos : 0 < #U := (hA_pos i₀ hi₀).trans (Finset.card_le_card (hU i₀ hi₀).1)
     have hU_step (x) (hx : x ∈ U) : ∑ i ∈ s with x ∉ B i,
         ((#((A i).erase x) + #(B i)).choose #((A i).erase x) : K)⁻¹ ≤ 1 := by
-      refine sum_inv_choose_le_one_aux n (U := U.erase x)
-        (by have := Finset.card_erase_lt_of_mem hx; omega) (fun i hi => ?_) (fun i hi => ?_)
-        (fun i hi j hj hij => ?_)
+      refine sum_inv_choose_le_one_aux n (U := U.erase x) (by finset_card) (fun i hi => ?_)
+        (fun i hi => ?_) (fun i hi j hj hij => ?_)
       · rw [Finset.mem_filter] at hi
         exact ⟨Finset.erase_subset_erase x (hU i hi.1).1,
           Finset.subset_erase.mpr ⟨(hU i hi.1).2, hi.2⟩⟩
@@ -162,9 +157,7 @@ private theorem sum_inv_choose_le_one_aux {ι α K : Type*}
             (by rw [Finset.erase_eq_of_notMem (Finset.mem_sdiff.mp hxUA).2])
       rw [← Finset.sum_sdiff hAU, ← Finset.sum_sdiff hBA, hs3,
         Finset.sum_eq_zero fun _ hx => ite_eq_right (not_not.mpr hx), hs1, add_zero, add_comm]
-      exact inv_choose_add_step (hA_pos i hi)
-        (Finset.card_union_of_disjoint (hdiag i hi) ▸
-          Finset.card_le_card (Finset.union_subset hAU hBU))
+      exact inv_choose_add_step (hA_pos i hi) (by finset_card [hdiag i hi])
     have hsum : ∑ x ∈ U, ∑ i ∈ s with x ∉ B i,
         ((#((A i).erase x) + #(B i)).choose #((A i).erase x) : K)⁻¹ ≤ (#U : K) :=
       calc
@@ -357,21 +350,8 @@ theorem Fintype.card_le_choose_of_lt_not_disjoint {ι α : Type*}
     exact ⟨Fin.castAdd s p, Fin.natAdd r q,
       by simp only [Function.comp_apply, Fin.append_left, Fin.append_right, enumA, enumB, hp, hq],
       fun h => by rw [Fin.ext_iff, Fin.val_castAdd, Fin.val_natAdd] at h; omega⟩
-  have hlin : LinearIndependent ℚ b := Fintype.linearIndependent_iff.mpr fun c hc i => by
-    by_contra hci
-    let S : Finset ι := Finset.univ.filter fun j => c j ≠ 0
-    have hS_ne : S.Nonempty := ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hci⟩⟩
-    let i₀ : ι := S.min' hS_ne
-    have hzero : ∑ j : ι, c j * Φ i₀ (b j) = 0 := by
-      simpa [map_sum, smul_eq_mul] using congrArg (Φ i₀) hc
-    rw [Finset.sum_eq_single i₀ (fun j _ hj => ?_) (fun h => absurd (Finset.mem_univ _) h)] at hzero
-    · exact (mul_eq_zero.mp hzero).elim
-        (Finset.mem_filter.mp (Finset.min'_mem S hS_ne)).2 (hΦ_diag i₀)
-    · rcases lt_trichotomy j i₀ with hlt | rfl | hgt
-      · exact mul_eq_zero_of_left (by_contra fun hcj => not_lt_of_ge
-          (Finset.min'_le S j (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hcj⟩)) hlt) _
-      · exact absurd rfl hj
-      · exact mul_eq_zero_of_right _ (hΦ_upper hgt)
+  have hlin : LinearIndependent ℚ b :=
+    Cslib.LinearAlgebra.linearIndependent_of_upperTriangular b Φ hΦ_diag (fun _ _ => hΦ_upper)
   calc
     Fintype.card ι
       ≤ Module.finrank ℚ (⋀[ℚ]^s M) := hlin.fintype_card_le_finrank

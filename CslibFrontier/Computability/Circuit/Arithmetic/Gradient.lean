@@ -102,32 +102,37 @@ namespace ReverseMode
 
 /-- The state of the backward pass: a program extending the forward program, the copy of each
 forward wire, the adjoint accumulator of each forward wire and the kept output wires. -/
-private structure State (C : Type u) (n g m : ℕ) where
+structure State (C : Type u) (n g m : ℕ) where
+  /-- Number of gates emitted so far in the extended program. -/
   {size : ℕ}
+  /-- The extended arithmetic program built so far. -/
   program : Program (arithSignature C) n size
+  /-- Copy of each forward wire in `program`. -/
   value : Wire n g → Wire n size
+  /-- Adjoint accumulator wire of each forward wire in `program`. -/
   adjoint : Wire n g → Wire n size
+  /-- Kept original output wires in `program`. -/
   kept : Fin m → Wire n size
 
 variable {g m : ℕ}
 
 /-- Emit one gate. -/
-@[reducible] private def State.push (s : State C n g m) (op : ArithOp C)
+@[expose, reducible] def State.push (s : State C n g m) (op : ArithOp C)
     (args : Fin op.arity → Wire n s.size) : State C n g m :=
   ⟨s.program.gate ⟨op, args⟩, Wire.castSucc ∘ s.value, Wire.castSucc ∘ s.adjoint,
     Wire.castSucc ∘ s.kept⟩
 
 /-- The new wire emitted by `push`. -/
-private abbrev State.last (s : State C n g m) : Wire n (s.size + 1) := .gate (Fin.last s.size)
+abbrev State.last (s : State C n g m) : Wire n (s.size + 1) := .gate (Fin.last s.size)
 
 /-- Add `t` into the adjoint of `w`. -/
-@[reducible] private def State.accumulate (s : State C n g m) (w : Wire n g)
+@[expose, reducible] def State.accumulate (s : State C n g m) (w : Wire n g)
     (t : Wire n s.size) : State C n g m :=
   ⟨s.program.gate ⟨.add, ![s.adjoint w, t]⟩, Wire.castSucc ∘ s.value,
     Function.update (Wire.castSucc ∘ s.adjoint) w s.last, Wire.castSucc ∘ s.kept⟩
 
 /-- Forget the last forward wire. -/
-@[reducible] private def State.restrict (s : State C n (g + 1) m) : State C n g m :=
+@[expose, reducible] def State.restrict (s : State C n (g + 1) m) : State C n g m :=
   ⟨s.program, s.value ∘ Wire.castSucc, s.adjoint ∘ Wire.castSucc, s.kept⟩
 
 /-- Process the last forward gate, with operation `op` reading `wires`. -/
@@ -153,7 +158,7 @@ private def backward : {g : ℕ} → Program (arithSignature C) n g → State C 
 
 /-- The state before the backward pass: the forward circuit followed by the constant gates
 `seed` and `zero`; the adjoint of output `j` is `seed` and every other adjoint is `zero`. -/
-private def init {m : ℕ} (c : Circuit (arithSignature C) n m) (j : Fin m) (seed zero : C) :
+@[expose] def init {m : ℕ} (c : Circuit (arithSignature C) n m) (j : Fin m) (seed zero : C) :
     State C n c.size m :=
   let p₁ := c.program.gate ⟨.const seed, Fin.elim0⟩
   let p₂ := p₁.gate ⟨.const zero, Fin.elim0⟩
@@ -186,45 +191,51 @@ variable {R : Type*} [CommSemiring R] (constant : C → R) (x : Fin n → R)
 local notation "I" => arithInterpretationWith C constant
 
 /-- The state computes the forward values `v` and the kept values `out`. -/
-private def State.Represents (s : State C n g m) (v : Wire n g → R) (out : Fin m → R) : Prop :=
+@[expose] def State.Represents (s : State C n g m) (v : Wire n g → R) (out : Fin m → R) : Prop :=
   s.program.trace I x ∘ s.value = v ∧ s.program.trace I x ∘ s.kept = out
 
 /-- The adjoint-weighted sum of the derivatives of the forward values. -/
-private def State.adjointSum (s : State C n g m) (v : Wire n g → R) : M :=
+@[expose] def State.adjointSum (s : State C n g m) (v : Wire n g → R) : M :=
   ∑ w, s.program.trace I x (s.adjoint w) • D (v w)
 
 variable {constant x D}
 
-private theorem State.trace_push_castSucc (s : State C n g m) (op : ArithOp C)
+/-- Pushing a gate preserves the trace values of existing wires. -/
+theorem State.trace_push_castSucc (s : State C n g m) (op : ArithOp C)
     (args : Fin op.arity → Wire n s.size) (w : Wire n s.size) :
     (s.push op args).program.trace I x w.castSucc = s.program.trace I x w :=
   Program.trace_gate_castSucc _ _ _ _ _
 
-private theorem State.represents_push {s : State C n g m} {v : Wire n g → R}
+/-- Pushing a gate preserves `State.Represents`. -/
+theorem State.represents_push {s : State C n g m} {v : Wire n g → R}
     {out : Fin m → R} (h : s.Represents constant x v out) (op : ArithOp C)
     (args : Fin op.arity → Wire n s.size) :
     (s.push op args).Represents constant x v out := by
   exact ⟨funext fun w => (s.trace_push_castSucc op args _).trans (congrFun h.1 w),
     funext fun k => (s.trace_push_castSucc op args _).trans (congrFun h.2 k)⟩
 
-private theorem State.adjointSum_push (s : State C n g m) (op : ArithOp C)
+/-- Pushing a gate preserves `State.adjointSum`. -/
+theorem State.adjointSum_push (s : State C n g m) (op : ArithOp C)
     (args : Fin op.arity → Wire n s.size) (v : Wire n g → R) :
     (s.push op args).adjointSum constant x D v = s.adjointSum constant x D v :=
   Finset.sum_congr rfl fun w _ =>
     congrArg (· • D (v w)) (s.trace_push_castSucc op args (s.adjoint w))
 
-private theorem State.trace_accumulate_castSucc (s : State C n g m) (w : Wire n g)
+/-- Accumulating into an adjoint preserves the trace values of existing wires. -/
+theorem State.trace_accumulate_castSucc (s : State C n g m) (w : Wire n g)
     (t : Wire n s.size) (u : Wire n s.size) :
     (s.accumulate w t).program.trace I x u.castSucc = s.program.trace I x u :=
   Program.trace_gate_castSucc _ _ _ _ _
 
-private theorem State.represents_accumulate {s : State C n g m} {v : Wire n g → R}
+/-- Accumulating into an adjoint preserves `State.Represents`. -/
+theorem State.represents_accumulate {s : State C n g m} {v : Wire n g → R}
     {out : Fin m → R} (h : s.Represents constant x v out) (w : Wire n g) (t : Wire n s.size) :
     (s.accumulate w t).Represents constant x v out := by
   exact ⟨funext fun u => (s.trace_accumulate_castSucc w t _).trans (congrFun h.1 u),
     funext fun k => (s.trace_accumulate_castSucc w t _).trans (congrFun h.2 k)⟩
 
-private theorem State.trace_adjoint_accumulate (s : State C n g m) (w : Wire n g)
+/-- Trace of each adjoint wire after `State.accumulate`. -/
+theorem State.trace_adjoint_accumulate (s : State C n g m) (w : Wire n g)
     (t : Wire n s.size) (u : Wire n g) :
     (s.accumulate w t).program.trace I x ((s.accumulate w t).adjoint u) =
       s.program.trace I x (s.adjoint u) + if u = w then s.program.trace I x t else 0 := by
@@ -233,7 +244,8 @@ private theorem State.trace_adjoint_accumulate (s : State C n g m) (w : Wire n g
     exact Program.trace_gate_last _ _ _ _
   · simp [State.accumulate, hu]
 
-private theorem State.adjointSum_accumulate (s : State C n g m) (w : Wire n g)
+/-- Accumulating `t` into the adjoint of `w` adds `trace t • D (v w)` to `State.adjointSum`. -/
+theorem State.adjointSum_accumulate (s : State C n g m) (w : Wire n g)
     (t : Wire n s.size) (v : Wire n g → R) :
     (s.accumulate w t).adjointSum constant x D v =
       s.adjointSum constant x D v + s.program.trace I x t • D (v w) := by
@@ -245,18 +257,21 @@ private theorem State.adjointSum_accumulate (s : State C n g m) (w : Wire n g)
   rw [State.adjointSum, State.adjointSum, Finset.sum_congr rfl fun u _ => h u,
     Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ w, ite_eq_left (Finset.mem_univ w)]
 
-private theorem sum_wire_zero {N : Type*} [AddCommMonoid N] (f : Wire n 0 → N) :
+/-- A sum over wires of a zero-gate program is a sum over its inputs. -/
+theorem sum_wire_zero {N : Type*} [AddCommMonoid N] (f : Wire n 0 → N) :
     ∑ w, f w = ∑ i, f (.input i) := by
   rw [← (Wire.equiv n 0).symm.sum_comp, Fintype.sum_sum_type, Fin.sum_univ_zero, add_zero]
   rfl
 
-private theorem State.adjointSum_restrict (s : State C n (g + 1) m) (v : Wire n (g + 1) → R) :
+/-- Splitting `State.adjointSum` into the restricted wires and the last forward gate. -/
+theorem State.adjointSum_restrict (s : State C n (g + 1) m) (v : Wire n (g + 1) → R) :
     s.adjointSum constant x D v =
       s.restrict.adjointSum constant x D (v ∘ Wire.castSucc) +
         s.program.trace I x (s.adjoint (.gate (Fin.last g))) • D (v (.gate (Fin.last g))) :=
   Wire.sum_succ _
 
-private theorem State.represents_restrict {s : State C n (g + 1) m} {v : Wire n (g + 1) → R}
+/-- Restricting a state preserves `State.Represents`. -/
+theorem State.represents_restrict {s : State C n (g + 1) m} {v : Wire n (g + 1) → R}
     {out : Fin m → R} (h : s.Represents constant x v out) :
     s.restrict.Represents constant x (v ∘ Wire.castSucc) out :=
   ⟨by rw [← h.1]; rfl, h.2⟩
@@ -323,13 +338,15 @@ private theorem backward_adjointSum (hadd : ∀ a b, D (a + b) = D a + D b)
       ((Program.trace_gate_last p line I x).trans (congrArg (I line.op)
         (funext fun _ => (Program.trace_gate_castSucc p line I x _).symm))), hv]
 
-private theorem init_represents (c : Circuit (arithSignature C) n m) (j : Fin m)
+/-- The initial reverse-mode state represents the forward trace and outputs of `c`. -/
+theorem init_represents (c : Circuit (arithSignature C) n m) (j : Fin m)
     (seed zero : C) :
     (init c j seed zero).Represents constant x (c.program.trace I x) (c.eval I x) := by
   refine ⟨?_, ?_⟩ <;> funext w <;>
     exact (Program.trace_gate_castSucc _ _ _ _ _).trans (Program.trace_gate_castSucc _ _ _ _ _)
 
-private theorem init_adjointSum (c : Circuit (arithSignature C) n m) (j : Fin m)
+/-- The initial adjoint sum equals `constant seed • D (c.eval I x j)`. -/
+theorem init_adjointSum (c : Circuit (arithSignature C) n m) (j : Fin m)
     (seed zero : C) (hzero : constant zero = 0) :
     (init c j seed zero).adjointSum constant x D (c.program.trace I x) =
       constant seed • D (c.eval I x j) := by

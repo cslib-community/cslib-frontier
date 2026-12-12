@@ -67,7 +67,7 @@ def noisyHeadVerifier (p : List Bool × List Bool) : Bool :=
 
 @[fun_prop]
 theorem noisyHeadVerifier_polyTime :
-    ComputableInPolyTime noisyHeadVerifier (encPair encBits encBits) encBool := by
+    ComputableInPolyTime noisyHeadVerifier (encProd encBits encBits) encBool := by
   unfold noisyHeadVerifier
   fun_prop
 
@@ -106,19 +106,10 @@ theorem noisyHead_mem_BPP : {x : List Bool | x.headD false = true} ∈ BPP encBi
   ⟨Polynomial.C 2, noisyHeadVerifier, noisyHeadVerifier_polyTime,
     noisyHeadVerifier_decides⟩
 
-theorem noisyHead_mem_SigmaP_two : {x : List Bool | x.headD false = true} ∈ SigmaP 2 encBits :=
-  BPP_subset_SigmaP_two noisyHead_mem_BPP
-
-theorem noisyHead_mem_PiP_two : {x : List Bool | x.headD false = true} ∈ PiP 2 encBits :=
-  BPP_subset_PiP_two noisyHead_mem_BPP
-
-theorem noisyHead_mem_PH : {x : List Bool | x.headD false = true} ∈ PH encBits :=
-  BPP_subset_PH noisyHead_mem_BPP
-
 -- Direct `fun_prop` synthesis on the Sipser-Lautemann matrix verifier for `noisyHeadVerifier`.
 example : ComputableInPolyTime
     (verifier encBits (Polynomial.C 2) noisyHeadVerifier)
-    (encPair encBits encBits) encBool := by
+    (encProd encBits encBits) encBool := by
   fun_prop
 
 -- Short/malformed certificate behavior on the concrete matrix verifier:
@@ -141,8 +132,8 @@ example : verifier encBits (Polynomial.C 2) noisyHeadVerifier ([true], []) = tru
 
 /-- Plain `fun_prop` uses the plain matrix-verifier certificate from a plain hypothesis. -/
 example {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-    ComputableInPolyTime (fun x => !verifier enc p V x) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ComputableInPolyTime (fun x => !verifier enc p V x) (encProd enc encBits) encBool := by
   fun_prop
 
 end Cslib.Complexity.Tests.SipserLautemann

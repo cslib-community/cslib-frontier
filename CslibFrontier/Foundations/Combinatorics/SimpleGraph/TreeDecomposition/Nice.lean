@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 public import Mathlib.Data.Finset.Sort
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.MinMax
 
 /-!
@@ -28,7 +29,7 @@ decomposition whose root and leaves have empty bags and whose every internal nod
   `Disjoint (left.subtreeVerts \ left.bag) right.subtreeVerts`.
 
 We model the syntax algebraically as `SimpleGraph.NiceTree V`, define its validity
-(`NiceTree.LocalValid`, `NiceTree.CoversFinset`) and conversion to
+(`NiceTree.LocalValid`, `NiceTree.CoversFinset`, `NiceTree.EdgesCovered`) and conversion to
 `SimpleGraph.RootedTreeDecomposition` (`NiceTree.toRootedTreeDecomposition`), and prove that every
 finite clique lies in some bag (`NiceTree.exists_coversFinset_of_isClique`). Conversely,
 `RootedTreeDecomposition.prune` contracts redundant subset bags so that a finite vertex type
@@ -246,6 +247,43 @@ private theorem pair_subset_of_mem {S : Finset V} {x y : V} (hx : x ∈ S) (hy :
     {x, y} ⊆ S :=
   Finset.insert_subset hx (Finset.singleton_subset_iff.2 hy)
 
+/-- A set containing the introduced vertex `v` that is covered by `introduce v child` lies in the
+top bag, since `v` does not occur below it. -/
+theorem CoversFinset.subset_bag_of_introduce {v : V} {child : NiceTree V} {K : Finset V}
+    (hv : v ∉ child.subtreeVerts) (hvK : v ∈ K) (h : (introduce v child).CoversFinset K) :
+    K ⊆ insert v child.bag :=
+  h.resolve_right fun hc => hv (coversFinset_subset_subtreeVerts hc hvK)
+
+/-- Every edge of `G` with both endpoints in `T.subtreeVerts` lies in some bag of `T`. -/
+@[expose] def EdgesCovered (G : SimpleGraph V) (T : NiceTree V) : Prop :=
+  ∀ ⦃u v : V⦄, G.Adj u v → u ∈ T.subtreeVerts → v ∈ T.subtreeVerts → T.CoversFinset {u, v}
+
+/-- Edge coverage passes from an introduce node to its child. -/
+theorem EdgesCovered.of_introduce {v : V} {child : NiceTree V} (hv : v ∉ child.subtreeVerts)
+    (h : (introduce v child).EdgesCovered G) : child.EdgesCovered G := fun _ _ hxy hx hy =>
+  (h hxy (Finset.mem_insert_of_mem hx) (Finset.mem_insert_of_mem hy)).elim
+    (fun hp => coversFinset_of_subset_bag fun _ hz => (Finset.mem_insert.1 (hp hz)).resolve_left
+      fun hzv => hv (hzv ▸ pair_subset_of_mem hx hy hz)) id
+
+/-- Edge coverage passes from a forget node to its child. -/
+theorem EdgesCovered.of_forget {v : V} {child : NiceTree V}
+    (h : (forget v child).EdgesCovered G) : child.EdgesCovered G := fun _ _ hxy hx hy =>
+  (h hxy hx hy).elim (fun hp => coversFinset_of_subset_bag (hp.trans (Finset.erase_subset v _))) id
+
+/-- Edge coverage passes from a valid join node to its left child. -/
+theorem EdgesCovered.of_join_left {left right : NiceTree V}
+    (hdisj : Disjoint (left.subtreeVerts \ left.bag) right.subtreeVerts)
+    (h : (join left right).EdgesCovered G) : left.EdgesCovered G := fun _ _ hxy hx hy =>
+  coversFinset_of_join_branch hdisj (pair_subset_of_mem hx hy)
+    (h hxy (Finset.mem_union_left _ hx) (Finset.mem_union_left _ hy))
+
+/-- Edge coverage passes from a valid join node to its right child. -/
+theorem EdgesCovered.of_join_right {left right : NiceTree V} (hbag : left.bag = right.bag)
+    (hdisj : Disjoint (left.subtreeVerts \ left.bag) right.subtreeVerts)
+    (h : (join left right).EdgesCovered G) : right.EdgesCovered G := fun _ _ hxy hx hy =>
+  coversFinset_of_join_branch (disjoint_join_right hbag hdisj) (pair_subset_of_mem hx hy)
+    ((h hxy (Finset.mem_union_right _ hx) (Finset.mem_union_right _ hy)).imp (hbag ▸ ·) Or.symm)
+
 /-- Every finite clique contained in `T.subtreeVerts` lies in some bag of `T` whenever every
 edge of `G` inside `T.subtreeVerts` is covered. -/
 theorem exists_coversFinset_of_isClique {T : NiceTree V} (hvalid : T.LocalValid)
@@ -261,29 +299,17 @@ theorem exists_coversFinset_of_isClique {T : NiceTree V} (hvalid : T.LocalValid)
     obtain ⟨hv_sub, hc⟩ := hvalid
     by_cases hvK : v ∈ K
     · refine Or.inl fun w hw => if hwv : w = v then hwv ▸ Finset.mem_insert_self _ _ else ?_
-      rcases hedge (hK hvK hw (Ne.symm hwv)) (Finset.mem_insert_self _ _) (hsub hw) with hp | hcov
-      · exact hp (by simp)
-      · exact absurd (coversFinset_subset_subtreeVerts hcov (by simp)) hv_sub
-    · refine Or.inr (ih hc (fun x y hxy hx hy =>
-        (hedge hxy (Finset.mem_insert_of_mem hx) (Finset.mem_insert_of_mem hy)).elim
-          (fun hp => coversFinset_of_subset_bag fun z hz =>
-            (Finset.mem_insert.1 (hp hz)).resolve_left fun hzv =>
-              hv_sub (hzv ▸ pair_subset_of_mem hx hy hz)) id) fun w hw =>
+      exact CoversFinset.subset_bag_of_introduce hv_sub (by simp)
+        (hedge (hK hvK hw (Ne.symm hwv)) (Finset.mem_insert_self _ _) (hsub hw)) (by simp)
+    · exact Or.inr (ih hc (EdgesCovered.of_introduce hv_sub hedge) fun w hw =>
         (Finset.mem_insert.1 (hsub hw)).resolve_left fun h => hvK (h ▸ hw))
-  | forget v child ih =>
-    exact Or.inr (ih hvalid.2 (fun x y hxy hx hy => (hedge hxy hx hy).elim
-      (fun hp => coversFinset_of_subset_bag (hp.trans (Finset.erase_subset v _))) id) hsub)
+  | forget v child ih => exact Or.inr (ih hvalid.2 (EdgesCovered.of_forget hedge) hsub)
   | join left right ihL ihR =>
     obtain ⟨hbag, hdisj, hcL, hcR⟩ := hvalid
     by_cases hL : K ⊆ left.subtreeVerts
-    · exact Or.inr (Or.inl (ihL hcL (fun x y hxy hx hy => coversFinset_of_join_branch hdisj
-        (pair_subset_of_mem hx hy)
-        (hedge hxy (Finset.mem_union_left _ hx) (Finset.mem_union_left _ hy))) hL))
+    · exact Or.inr (Or.inl (ihL hcL (EdgesCovered.of_join_left hdisj hedge) hL))
     · by_cases hR : K ⊆ right.subtreeVerts
-      · exact Or.inr (Or.inr (ihR hcR (fun x y hxy hx hy => coversFinset_of_join_branch
-          (disjoint_join_right hbag hdisj) (pair_subset_of_mem hx hy)
-          ((hedge hxy (Finset.mem_union_right _ hx) (Finset.mem_union_right _ hy)).imp
-            (hbag ▸ ·) Or.symm)) hR))
+      · exact Or.inr (Or.inr (ihR hcR (EdgesCovered.of_join_right hbag hdisj hedge) hR))
       · obtain ⟨u, huK, huL⟩ := Finset.not_subset.1 hL
         obtain ⟨w, hwK, hwR⟩ := Finset.not_subset.1 hR
         have hwL := (Finset.mem_union.1 (hsub hwK)).resolve_right hwR
@@ -1490,12 +1516,9 @@ private theorem size_toNiceSubtreeCore_le (toList : Finset V → List V) (hs : L
         (br c).size + 1 ≤ (3 * R.width + 5) * subtreeNodes R c := by
       have _hlt := desc_measure_lt hc
       have ih := size_toNiceSubtreeCore_le toList hs R c
-      have h1 := (length_le_card_of_listSpec hs (R.bag i \ R.bag c)).trans
-        ((Finset.card_le_card Finset.sdiff_subset).trans (R.card_bag_le i))
-      have h2 := (length_le_card_of_listSpec hs (R.bag c \ R.bag i)).trans
-        ((Finset.card_le_card Finset.sdiff_subset).trans (R.card_bag_le c))
       simp only [br, niceStep, size_introduceChain, size_forgetChain]
-      omega
+      finset_card [length_le_card_of_listSpec hs (R.bag i \ R.bag c),
+        length_le_card_of_listSpec hs (R.bag c \ R.bag i), R.card_bag_le i, R.card_bag_le c]
     have hsum_sort : ((c₀ :: cs).map fun c => (br c).size).sum =
         ∑ c ∈ R.children i, (br c).size := by
       rw [← hcs, ← Multiset.sum_coe, ← Multiset.map_coe, Finset.sort_eq]; rfl

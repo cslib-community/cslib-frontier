@@ -28,11 +28,11 @@ besides those of its formula of level `0`; it is computed in polynomial time in
 
 Its formula of level `0` must express one step or none between the words held by two blocks. The
 step test of codes is polynomial-time (`Cslib.Complexity.TQBF.computableInPolyTime_edgeTest`),
-so some tidy machine computes, on `encPair enc encBits (a, x ++ y)`, the Boolean
+so some tidy machine computes, on `encProd enc encBits (a, x ++ y)`, the Boolean
 `Cslib.Reachability.reach e w 0 x y` for the edge test `e` of the codes, within a polynomial time
 bound `T`. Its Cook–Levin tableau (`Cslib.Complexity.CookLevin.tableau`) on the inputs
-`frame (enc a) ++ z` with `|z| = 2 * w`, unrolled for `T` steps, has a satisfying assignment with
-certificate bits `z` exactly when the machine accepts `frame (enc a) ++ z`
+`delimit (enc a) ++ z` with `|z| = 2 * w`, unrolled for `T` steps, has a satisfying assignment with
+certificate bits `z` exactly when the machine accepts `delimit (enc a) ++ z`
 (`Cslib.Complexity.CookLevin.exists_eval_tableau_iff`). The formula of level `0`
 (`Cslib.Complexity.TQBF.baseFormula`) numbers the variables of the tableau by odd numbers, links
 its certificate variables to the source and target blocks of level `0`, and quantifies all of them
@@ -275,7 +275,7 @@ noncomputable def edgeTest (p : α × List Bool) : Bool :=
   reach ntm.codeEdge (ntm.viewCodeWidth c d (enc p.1)) 0
     (p.2.take (ntm.viewCodeWidth c d (enc p.1))) (p.2.drop (ntm.viewCodeWidth c d (enc p.1)))
 
-/-- The time allowed to a machine computing the test on `encPair enc encBits (a, z)` with
+/-- The time allowed to a machine computing the test on `encProd enc encBits (a, z)` with
 `|z| = 2 * ntm.viewCodeWidth c d (enc a)`, for the time bound `cV * (n + 1) ^ dV`. -/
 noncomputable def edgeTime (cV dV : ℕ) (a : α) : ℕ :=
   cV * (2 * (enc a).length + 2 * ntm.viewCodeWidth c d (enc a) + 2) ^ dV
@@ -286,7 +286,7 @@ machine `tmV` computing the test of one step or none as its formula of level `0`
 noncomputable def reduce {kV : ℕ} {StateV : Type} [Fintype StateV] [DecidableEq StateV]
     (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) (a : α) : QBF ℕ :=
   savitchFormula (ntm.viewCodeWidth c d (enc a)) (ntm.viewCodeWidth c d (enc a))
-    (baseFormula (CookLevin.tableau tmV (frame (enc a)) (2 * ntm.viewCodeWidth c d (enc a))
+    (baseFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * ntm.viewCodeWidth c d (enc a))
       (edgeTime enc ntm c d cV dV a)) (ntm.viewCodeWidth c d (enc a)))
     (MultiTapeNTM.viewCode (ntm.codeWidth c d (enc a)) (ntm.initView (enc a)))
     (MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc a)))
@@ -299,25 +299,25 @@ variable {enc ntm c d}
 exactly when `ntm` accepts `enc a`. -/
 theorem reduce_mem_TQBF_iff {kV : ℕ} {StateV : Type} [Fintype StateV] [DecidableEq StateV]
     {tmV : MultiTapeTM kV Bool StateV} {cV dV : ℕ} {sV : α × List Bool → ℕ}
-    (htm : tmV.ComputesFunTidilyInTimeAndSpace (encPair enc encBits) encBool (edgeTest enc ntm c d)
-      (fun x => cV * ((encPair enc encBits x).length + 1) ^ dV) sV)
+    (htm : tmV.ComputesFunTidilyInTimeAndSpace (encProd enc encBits) encBool (edgeTest enc ntm c d)
+      (fun x => cV * ((encProd enc encBits x).length + 1) ^ dV) sV)
     {a : α} {s : ℕ} (hs : ntm.RunsInSpace (enc a) s) (hsc : s ≤ c * ((enc a).length + 1) ^ d) :
     reduce enc ntm c d tmV cV dV a ∈ TQBF ↔ ntm.Accepts (enc a) := by
   set W := ntm.codeWidth c d (enc a)
   set w := ntm.viewCodeWidth c d (enc a) with hw_def
   -- the formula of level `0` is the test of one step or none
-  have hbase (σ : ℕ → Bool) : (baseFormula (CookLevin.tableau tmV (frame (enc a)) (2 * w)
+  have hbase (σ : ℕ → Bool) : (baseFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * w)
       (edgeTime enc ntm c d cV dV a)) w).eval σ =
         reach ntm.codeEdge w 0 (block σ w 0 0) (block σ w 1 0) := by
     set z := block σ w 0 0 ++ block σ w 1 0
     have hz : z.length = 2 * w := by simp only [z, List.length_append, length_block]; omega
     have hrun := (htm (a, z)).runFrom_initCfg
-    have hlen : (encPair enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
-      rw [length_encPair, encBits_apply, hz]
+    have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
+      rw [length_encProd, encBits_apply, hz]
       dsimp only
       omega
     dsimp only at hrun
-    rw [hlen, encPair_apply, encBits_apply] at hrun
+    rw [hlen, encProd_apply, encBits_apply] at hrun
     rw [Bool.eq_iff_iff, eval_baseFormula, ← hz, CookLevin.exists_eval_tableau_iff,
       show edgeTime enc ntm c d cV dV a = cV * (2 * (enc a).length + 2 * w + 1 + 1) ^ dV by
         rw [edgeTime, ← hw_def]]

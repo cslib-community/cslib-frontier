@@ -39,7 +39,7 @@ open Turing.MultiTapeTM
 /-- Adding two binary-coordinate points is native polynomial-time. -/
 theorem computableInPolyTime_pointAdd :
     ComputableInPolyTime (fun p : Point × Point => p.1 + p.2)
-      (encPair encPoint encPoint) encPoint := by
+      (encProd encPoint encPoint) encPoint := by
   change ComputableInPolyTime (fun p : Point × Point =>
     (p.1.1 + p.2.1, p.1.2 + p.2.2)) _ _
   unfold encPoint
@@ -48,14 +48,14 @@ theorem computableInPolyTime_pointAdd :
 /-- The unit direction from one binary-coordinate point to another is native polynomial-time. -/
 theorem computableInPolyTime_direction :
     ComputableInPolyTime (fun p : Point × Point => direction p.1 p.2)
-      (encPair encPoint encPoint) encPoint := by
+      (encProd encPoint encPoint) encPoint := by
   unfold direction encPoint
   fun_prop
 
 /-- Translating a route by a point is native polynomial-time. -/
 theorem computableInPolyTime_translate :
     ComputableInPolyTime (fun p : Point × Route => translate p.1 p.2)
-      (encPair encPoint encRoute) encRoute := by
+      (encProd encPoint encRoute) encRoute := by
   change ComputableInPolyTime (fun p : Point × Route =>
     p.2.map fun q => (q.1 + p.1.1, q.2 + p.1.2)) _ _
   unfold encPoint encRoute

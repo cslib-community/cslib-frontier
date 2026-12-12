@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Vincent Liew, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Samuel Schlesinger
 -/
 
 module
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -32,6 +33,8 @@ exterior recovery formula [OpenAI2026HamiltonianPermanent, §10] over thresholds
 
 ## Main results
 
+* `MonotoneOn.intervalIntegral_bounds`, `AntitoneOn.intervalIntegral_bounds`: two-sided endpoint
+  rectangle bounds for interval integrals of monotone and antitone functions.
 * `MeasureTheory.integral_max_sub_zero_le`: `E (Z - v)₊ ≤ E Z² / (4 v)` for `v > 0`.
 * `AntitoneOn.intervalIntegral_zero_two_mul_le`: dyadic tests bound the integral over `[0, 2M]`.
 * `Fintype.expect_intervalIntegral_zero_two_mul_le`: the same for an average of antitone losses.
@@ -73,6 +76,33 @@ theorem integral_max_sub_zero_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure
 
 end MeasureTheory
 
+section MonotoneBounds
+
+open intervalIntegral
+
+/-- For `f` monotone on `[a, b]` with `a ≤ b`,
+`(b - a) * f a ≤ ∫ t in a..b, f t ≤ (b - a) * f b`. -/
+theorem MonotoneOn.intervalIntegral_bounds {f : ℝ → ℝ} {a b : ℝ} (hf : MonotoneOn f (Set.Icc a b))
+    (hab : a ≤ b) :
+    (b - a) * f a ≤ ∫ t in a..b, f t ∧ ∫ t in a..b, f t ≤ (b - a) * f b := by
+  have hint : IntervalIntegrable f volume a b := (Set.uIcc_of_le hab ▸ hf).intervalIntegrable
+  refine ⟨?_, ?_⟩
+  · simpa only [intervalIntegral.integral_const, smul_eq_mul] using
+      integral_mono_on hab intervalIntegrable_const hint fun _ ht => hf ⟨le_rfl, hab⟩ ht ht.1
+  · simpa only [intervalIntegral.integral_const, smul_eq_mul] using
+      integral_mono_on hab hint intervalIntegrable_const fun _ ht => hf ht ⟨hab, le_rfl⟩ ht.2
+
+/-- For `f` antitone on `[a, b]` with `a ≤ b`,
+`(b - a) * f b ≤ ∫ t in a..b, f t ≤ (b - a) * f a`. -/
+theorem AntitoneOn.intervalIntegral_bounds {f : ℝ → ℝ} {a b : ℝ} (hf : AntitoneOn f (Set.Icc a b))
+    (hab : a ≤ b) :
+    (b - a) * f b ≤ ∫ t in a..b, f t ∧ ∫ t in a..b, f t ≤ (b - a) * f a := by
+  have ⟨h1, h2⟩ := hf.neg.intervalIntegral_bounds hab
+  simp only [intervalIntegral.integral_neg, mul_neg, neg_le_neg_iff] at h1 h2
+  exact ⟨h2, h1⟩
+
+end MonotoneBounds
+
 namespace AntitoneOn
 
 variable {K : ℝ → ℝ}
@@ -84,16 +114,6 @@ private theorem icc_of_ici (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x
 private theorem intervalIntegrable_of_ici (hK : AntitoneOn K (Ici 0)) {x y : ℝ} (hx : 0 ≤ x)
     (hxy : x ≤ y) : IntervalIntegrable K volume x y :=
   AntitoneOn.intervalIntegrable (by rw [uIcc_of_le hxy]; exact icc_of_ici hK hx)
-
-/-- An antitone function on `[a, b]` integrates to at most `(b - a) K a`. -/
-private theorem intervalIntegral_le_mul {a b : ℝ} (hab : a ≤ b) (hK : AntitoneOn K (Icc a b)) :
-    ∫ t in a..b, K t ≤ (b - a) * K a := by
-  have hint : IntervalIntegrable K volume a b :=
-    AntitoneOn.intervalIntegrable (by rwa [uIcc_of_le hab])
-  calc ∫ t in a..b, K t ≤ ∫ _ in a..b, K a :=
-        intervalIntegral.integral_mono_on hab hint intervalIntegrable_const
-          fun t ht => hK ⟨le_rfl, hab⟩ ht ht.1
-    _ = (b - a) * K a := by rw [intervalIntegral.integral_const, smul_eq_mul]
 
 /-- The dyadic intervals between `M / 2^(n+1)` and `M / 2` cost `b M` each, plus `a M / 2^(j+1)`
 for the interval starting at `M / 2^(j+1)`. -/
@@ -110,7 +130,7 @@ private theorem intervalIntegral_dyadic_le {M a b : ℝ} (hM : 0 ≤ M) (hK : An
     rw [← intervalIntegral.integral_add_adjacent_intervals
       (intervalIntegrable_of_ici hK (by positivity) h1)
       (intervalIntegrable_of_ici hK (by positivity) h2)]
-    have hfirst := intervalIntegral_le_mul h1 (icc_of_ici hK (by positivity))
+    have hfirst := ((icc_of_ici hK (by positivity)).intervalIntegral_bounds h1).2
     have ht := mul_le_mul_of_nonneg_left (htest (n + 1 + 1) (by omega) le_rfl)
       (by positivity : 0 ≤ M / 2 ^ (n + 1 + 1))
     have hrest := ih fun j hj hjn => htest j hj (by omega)
@@ -138,17 +158,16 @@ theorem intervalIntegral_zero_two_mul_le {M a b c : ℝ} {J : ℕ} (hM : 0 ≤ M
       (intervalIntegrable_of_ici hK h1 (h2.trans h3)),
     ← intervalIntegral.integral_add_adjacent_intervals (intervalIntegrable_of_ici hK h1 h2)
       (intervalIntegrable_of_ici hK (by positivity) h3)]
-  have hA := intervalIntegral_le_mul h1 (icc_of_ici hK le_rfl)
+  have hA := ((icc_of_ici hK le_rfl).intervalIntegral_bounds h1).2
   have hA' := mul_le_mul_of_nonneg_left h0 (by positivity : 0 ≤ M / 2 ^ (n + 1) - 0)
   have hB := intervalIntegral_dyadic_le hM hK n fun j hj hjn => htest j (by omega) hjn
-  have hC := intervalIntegral_le_mul h3 (icc_of_ici hK (by positivity))
+  have hC := ((icc_of_ici hK (by positivity)).intervalIntegral_bounds h3).2
   have hC' := mul_le_mul_of_nonneg_left (by simpa using htest 1 le_rfl (by omega))
     (by linarith : 0 ≤ 2 * M - M / 2)
   have hcM : (M / 2 ^ (n + 1) - 0) * (c * 2 ^ (n + 1)) = c * M := by
     rw [sub_zero]; field_simp
   have haM : 0 ≤ a * M * (1 / 2 ^ (n + 1)) := by positivity
-  push_cast
-  nlinarith
+  cast_nlinarith
 
 end AntitoneOn
 

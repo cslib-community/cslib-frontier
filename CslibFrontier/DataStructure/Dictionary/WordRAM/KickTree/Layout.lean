@@ -89,8 +89,10 @@ Farach-Colton, J. Kuszmaul, W. Kuszmaul, and Liu ([BenderFarachColtonKuszmaulKus
 
 * `totalSpace_eq`, `quot_end_le_totalSpace`, `val_end_le_totalSpace`, `occ_end_le_totalSpace`,
   `elev_end_le_totalSpace`, `meta_end_le_totalSpace`: block footprint decompositions and bounds.
-* `totalSpace_le_kickTreeWords`: `totalSpace p` is bounded by
-  `kickTreeWords (p.cMeta + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax`.
+* `totalSpace_le_kickTreeWords_of_quotBits_le`, `totalSpace_le_kickTreeWords`: `totalSpace p` is
+  bounded by `kickTreeWords (p.cMeta + extra + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax` given
+  per-slot quotient slack `extra` (specializing at `extra = 0` when `p.quotiented`).
+* `metaBits_le_of_lt_pow`: `metaBits p ≤ p.w` whenever `0 < p.w` and `p.nMax < 2 ^ p.w`.
 * `kickTreeWords_le_succinctWords`: specialization at `k = 1` (`1`-kick tree, `iterLog 2`) connects
   to `Dynamic.succinctWords`.
 * `quotAt_lt`, `valAt_lt`, `occAt_lt`, `elevAt_lt`, `metaAt_lt`: bit-width bounds on extracted
@@ -253,6 +255,17 @@ theorem meta_end_le_totalSpace (p : KickTreeParams) :
     offMeta p + metaWords p ≤ totalSpace p := by
   rw [totalSpace_eq]; wram_omega
 
+/-- When `0 < p.w` and `p.nMax < 2 ^ p.w`, the metadata bit width `metaBits p` fits in `p.w`. -/
+theorem metaBits_le_of_lt_pow {p : KickTreeParams} (hw : 0 < p.w) (hn : p.nMax < 2 ^ p.w) :
+    metaBits p ≤ p.w := by
+  unfold metaBits
+  refine max_le ?_ hw
+  rw [Nat.iterLog_succ_apply]
+  refine (Nat.iterLog_le_self p.k (Nat.log 2 p.nMax)).trans ?_
+  rcases Nat.eq_zero_or_pos p.nMax with h0 | hpos
+  · simp [h0]
+  · exact (Nat.log_lt_of_lt_pow hpos.ne' hn).le
+
 /-- Succinct word-space bound for the 0-indexed `k`-kick tree dynamic dictionary:
 `⌈(OPT(U, V, n_max) + C * n_max * max (Nat.iterLog (k + 1) n_max) 1) / w⌉ + C₀`. -/
 @[expose] def kickTreeWords (C C₀ U V w k n_max : ℕ) : ℕ :=
@@ -266,40 +279,52 @@ theorem kickTreeWords_le_succinctWords (C C₀ U V w n_max : ℕ) :
   gcongr
   exact Nat.max_iterLog_two_eq n_max ▸ Nat.iterLog_two_max_four_le_clog n_max
 
-/-- Master deterministic word-space bound: `totalSpace p` is bounded by
-`kickTreeWords (p.cMeta + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax` when quotiented. -/
-theorem totalSpace_le_kickTreeWords (p : KickTreeParams) (hq : p.quotiented) :
+/-- Master deterministic word-space bound parameterized by per-slot quotient slack `extra`:
+whenever `p.nMax * quotBits p ≤ p.nMax * fullQuotBits p.U p.nMax + extra * p.nMax`,
+`totalSpace p ≤ kickTreeWords (p.cMeta + extra + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax`. -/
+theorem totalSpace_le_kickTreeWords_of_quotBits_le (p : KickTreeParams) (extra : ℕ)
+    (hq : p.nMax * quotBits p ≤ p.nMax * fullQuotBits p.U p.nMax + extra * p.nMax) :
     totalSpace p ≤
-      kickTreeWords (p.cMeta + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax := by
-  have hq_eq : quotBits p = fullQuotBits p.U p.nMax := ite_eq_left hq
+      kickTreeWords (p.cMeta + extra + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax := by
   rw [totalSpace_eq]
-  unfold quotWords; rw [hq_eq]
-  have h12 := packedWords_add_le p.nMax (fullQuotBits p.U p.nMax) p.nMax (valBits p.V) p.w
+  unfold quotWords
+  have h12 := packedWords_add_le p.nMax (quotBits p) p.nMax (valBits p.V) p.w
   have h123 := div_add_packedWords_le
-    (p.nMax * fullQuotBits p.U p.nMax + p.nMax * valBits p.V) 5
+    (p.nMax * quotBits p + p.nMax * valBits p.V) 5
     (occLen p) 1 p.w
   have h1234 := div_add_packedWords_le
-    (p.nMax * fullQuotBits p.U p.nMax + p.nMax * valBits p.V + occLen p * 1) 8
+    (p.nMax * quotBits p + p.nMax * valBits p.V + occLen p * 1) 8
     p.nMax 1 p.w
   have h12345 := div_add_packedWords_le
-    (p.nMax * fullQuotBits p.U p.nMax + p.nMax * valBits p.V + occLen p * 1 + p.nMax * 1) 11
+    (p.nMax * quotBits p + p.nMax * valBits p.V + occLen p * 1 + p.nMax * 1) 11
     (metaLen p) (metaBits p) p.w
   set M := metaBits p
   have hM : 1 ≤ M := le_max_right _ _
   have hterm1 : p.nMax * fullQuotBits p.U p.nMax + p.nMax * valBits p.V ≤
       Dynamic.optBits p.U p.V p.nMax + 2 * p.nMax :=
     Nat.mul_add p.nMax _ _ ▸ mul_fullQuotBits_add_valBits_le_optBits p.U p.V p.nMax
-  have h7M : 7 * p.nMax ≤ 7 * p.nMax * M := Nat.le_mul_of_pos_right _ hM
-  have hnum_le : p.nMax * fullQuotBits p.U p.nMax + p.nMax * valBits p.V +
+  have hextraM : (extra + 7) * p.nMax ≤ (extra + 7) * p.nMax * M := Nat.le_mul_of_pos_right _ hM
+  have hnum_le : p.nMax * quotBits p + p.nMax * valBits p.V +
       occLen p * 1 + p.nMax * 1 + metaLen p * M ≤
-      Dynamic.optBits p.U p.V p.nMax + (p.cMeta + 7) * p.nMax * M := by
-    unfold occLen metaLen; linarith [hterm1, h7M]
-  have hdiv : (p.nMax * fullQuotBits p.U p.nMax + p.nMax * valBits p.V +
+      Dynamic.optBits p.U p.V p.nMax + (p.cMeta + extra + 7) * p.nMax * M := by
+    unfold occLen metaLen
+    linarith [hq, hterm1, hextraM]
+  have hdiv : (p.nMax * quotBits p + p.nMax * valBits p.V +
       occLen p * 1 + p.nMax * 1 + metaLen p * M + p.w - 1) / p.w ≤
-      (Dynamic.optBits p.U p.V p.nMax + (p.cMeta + 7) * p.nMax * M + p.w - 1) / p.w := by gcongr
+      (Dynamic.optBits p.U p.V p.nMax + (p.cMeta + extra + 7) * p.nMax * M + p.w - 1) / p.w := by
+    gcongr
   unfold kickTreeWords valWords occWords elevWords metaWords
   dsimp only [M, metaBits] at *
   omega
+
+/-- Master deterministic word-space bound: `totalSpace p` is bounded by
+`kickTreeWords (p.cMeta + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax` when quotiented. -/
+theorem totalSpace_le_kickTreeWords (p : KickTreeParams) (hq : p.quotiented) :
+    totalSpace p ≤
+      kickTreeWords (p.cMeta + 7) (p.hSpace + 14) p.U p.V p.w p.k p.nMax := by
+  have hq_eq : quotBits p = fullQuotBits p.U p.nMax := ite_eq_left hq
+  simpa [Nat.add_zero] using
+    totalSpace_le_kickTreeWords_of_quotBits_le p 0 (by rw [hq_eq, Nat.zero_mul, Nat.add_zero])
 
 /-! ### 3. Pure extraction and update functions -/
 

@@ -8,13 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.POVM
-import CslibFrontier.Foundations.Quantum.Algebra.Measurement
+public import CslibFrontier.Foundations.Quantum.POVM.Density
+import CslibFrontier.Foundations.Quantum.Algebra.CStar
 
 /-!
 # Post-processing POVM outcomes
 
 A deterministic function on the outcomes combines the effects in each fibre. This pushes
 the distribution forward and commutes with forming a pair of local measurements.
+
+## Main results
+
+* `Cslib.Quantum.POVM.map_effect`, `Cslib.Quantum.POVM.measure_map`: effect and vector-state
+  pushforward formulas.
+* `Cslib.Quantum.POVM.kronecker_map`: post-processing commutes with Kronecker products.
+* `Cslib.Quantum.POVM.isProjective_basis`, `Cslib.Quantum.POVM.isProjective_map`:
+  computational-basis projectivity and preservation under outcome post-processing.
+* `Cslib.Quantum.POVM.densityProb_map`, `Cslib.Quantum.POVM.densityProb_basis_map`: Born
+  probabilities of post-processed POVMs and basis measurements on density matrices.
 -/
 
 public section
@@ -51,5 +62,31 @@ theorem kronecker_map [DecidableEq C] [DecidableEq D] (M : POVM A ι) (N : POVM 
   simp only [sum_filter, Finset.sum_mul_sum, Fintype.sum_prod_type]
   refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
   by_cases ha : f a = c <;> by_cases hb : g b = d <;> simp [ha, hb]
+
+/-- The computational-basis POVM is projective. -/
+theorem isProjective_basis : (basis : POVM ι ι).toMeasurement.IsProjective := fun i => by
+  simp [toMeasurement_effect]
+
+section
+open scoped Matrix.Norms.L2Operator
+
+/-- Post-processing preserves projectivity of a POVM. -/
+theorem isProjective_map [DecidableEq B] (M : POVM A ι) (hM : M.toMeasurement.IsProjective)
+    (f : A → B) : (M.map f).toMeasurement.IsProjective := fun b => by
+  simpa only [toMeasurement_effect, map, Measurement.toPOVM_effect] using
+    Measurement.IsProjective.map (A := Matrix ι ι ℂ) hM f b
+
+end
+
+/-- Density-matrix outcome probabilities push forward along outcome post-processing. -/
+theorem densityProb_map [DecidableEq B] (M : POVM A ι) (f : A → B) (ρ : Matrix ι ι ℂ) (b : B) :
+    (M.map f).densityProb ρ b = ∑ a with f a = b, M.densityProb ρ a := by
+  simp only [densityProb, map_effect, Matrix.sum_mul, Matrix.trace_sum, Complex.re_sum]
+
+/-- Measuring a density matrix in the computational basis and post-processing outcomes by `f`
+sums the diagonal entries in the fibre of `b`. -/
+theorem densityProb_basis_map [DecidableEq B] (f : ι → B) (ρ : Matrix ι ι ℂ) (b : B) :
+    (basis.map f).densityProb ρ b = ∑ z with f z = b, (ρ z z).re := by
+  simp only [densityProb_map, densityProb_basis]
 
 end Cslib.Quantum.POVM

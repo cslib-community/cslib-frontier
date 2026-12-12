@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Wo
 # Linear word operations for encodings
 
 This entry point re-exports the word operations and their existing plain degree-one certificates.
-`ComputableInDegree.of_frame`, `.of_undelimit` and `.of_dropDelimited` preserve the framed encoding,
-including empty words and incomplete frames. The marker, head, tail and emptiness rules use the
-same finite-state transducers. All retain linear time and workspace; their output bound is
+`ComputableInDegree.of_delimit`, `.of_undelimit` and `.of_dropDelimited` preserve the framed
+encoding, including empty words and incomplete frames. The marker, head, tail and emptiness rules
+use the same finite-state transducers. All retain linear time and workspace; their output bound is
 independent of workspace.
 -/

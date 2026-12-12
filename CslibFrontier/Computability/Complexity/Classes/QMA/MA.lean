@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.HadamardLayer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # `MA ⊆ QMA` and `BPP ⊆ BQP`
@@ -86,7 +87,7 @@ namespace UniformVerifierFamily
 open NPVerifier MAVerifier
 
 /-- **The quantum verifier of a Merlin–Arthur verifier**: for a uniform family `F` of circuits on
-the words `frame x ++ y ++ r`, the verifier reads Merlin's proof as a witness of `q(|x|)` qubits,
+the words `delimit x ++ y ++ r`, the verifier reads Merlin's proof as a witness of `q(|x|)` qubits,
 prepares Arthur's `p(|x|)` coins in uniform superposition with Hadamard gates, and runs the verifier
 of the NP relation of `F` on proofs of length `q + p`. -/
 noncomputable def ofMA (F : UniformCircuitFamily) (q p : Polynomial ℕ) : UniformVerifierFamily where
@@ -124,13 +125,13 @@ noncomputable def ofMA (F : UniformCircuitFamily) (q p : Polynomial ℕ) : Unifo
     omega
 
 /-- **The acceptance probability of the Merlin–Arthur verifier.** When `F` decides `f` exactly on
-the words `frame x ++ w`, the verifier accepts the witness state `ψ = ∑_y ψ_y |y⟩` with probability
-`∑_y |ψ_y|² · #{r | f (y ++ r)} / 2^{p(|x|)}`: the coins are uniform and independent of the proof,
-and different basis proofs do not interfere. -/
+the words `delimit x ++ w`, the verifier accepts the witness state `ψ = ∑_y ψ_y |y⟩` with
+probability `∑_y |ψ_y|² · #{r | f (y ++ r)} / 2^{p(|x|)}`: the coins are uniform and independent of
+the proof, and different basis proofs do not interfere. -/
 theorem acceptProb_ofMA (F : UniformCircuitFamily) (q p : Polynomial ℕ) (x : List Bool)
     (f : List Bool → Bool)
     (hF : ∀ w : List Bool, w.length = (q + p).eval x.length →
-      F.acceptProb (frame x ++ w) = if f w then 1 else 0)
+      F.acceptProb (delimit x ++ w) = if f w then 1 else 0)
     (ψ : Qubits (q.eval x.length)) :
     (ofMA F q p).acceptProb x ψ = ∑ y, ‖ψ.ofLp y‖ ^ 2 *
       ((univ.filter fun r : Fin (p.eval x.length) → Bool => f (List.ofFn y ++ List.ofFn r)).card /
@@ -184,15 +185,13 @@ theorem acceptProb_ofMA (F : UniformCircuitFamily) (q p : Polynomial ℕ) (x : L
     (fun yr h => by rw [hyr, ite_eq_left_iff.mpr fun h' => absurd h h'])
     (fun yr h => by rw [hyr, ite_eq_right_iff.mpr fun h' => absurd h' h])).trans ?_
   rw [sum_filter, Fintype.sum_prod_type]
-  refine sum_congr rfl fun y _ => ?_
-  simp only [norm_mul, mul_pow, hs, ← sum_filter, sum_const, nsmul_eq_mul]
-  ring
+  sum_ring [norm_mul, mul_pow, hs, ← sum_filter]
 
 /-- **A basis proof** `y` is accepted with probability `#{r | f (y ++ r)} / 2^{p(|x|)}`. -/
 theorem acceptProb_ofMA_ket (F : UniformCircuitFamily) (q p : Polynomial ℕ) (x : List Bool)
     (f : List Bool → Bool)
     (hF : ∀ w : List Bool, w.length = (q + p).eval x.length →
-      F.acceptProb (frame x ++ w) = if f w then 1 else 0)
+      F.acceptProb (delimit x ++ w) = if f w then 1 else 0)
     (y : Fin (q.eval x.length) → Bool) :
     (ofMA F q p).acceptProb x (ket y) =
       (univ.filter fun r : Fin (p.eval x.length) → Bool => f (List.ofFn y ++ List.ofFn r)).card /
@@ -202,12 +201,12 @@ theorem acceptProb_ofMA_ket (F : UniformCircuitFamily) (q p : Polynomial ℕ) (x
   simp
 
 /-- **Acceptance with no Merlin proof.** When `F` decides `f` exactly on the words
-`frame x ++ r`, the zero-witness Merlin--Arthur circuit accepts with probability
+`delimit x ++ r`, the zero-witness Merlin--Arthur circuit accepts with probability
 `#{r | f r} / 2^{p(|x|)}`. -/
 theorem acceptProb_ofMA_zeroWitness (F : UniformCircuitFamily) (p : Polynomial ℕ)
     (x : List Bool) (f : List Bool → Bool)
     (hF : ∀ r : List Bool, r.length = p.eval x.length →
-      F.acceptProb (frame x ++ r) = if f r then 1 else 0) :
+      F.acceptProb (delimit x ++ r) = if f r then 1 else 0) :
     (ofMA F 0 p).toUniformCircuitFamily.acceptProb x =
       (univ.filter fun r : Fin (p.eval x.length) → Bool => f (List.ofFn r)).card /
         2 ^ p.eval x.length := by
@@ -223,7 +222,7 @@ at most `t`, then so is every unit witness state. -/
 theorem acceptProb_ofMA_le (F : UniformCircuitFamily) (q p : Polynomial ℕ) (x : List Bool)
     (f : List Bool → Bool)
     (hF : ∀ w : List Bool, w.length = (q + p).eval x.length →
-      F.acceptProb (frame x ++ w) = if f w then 1 else 0) {t : ℝ}
+      F.acceptProb (delimit x ++ w) = if f w then 1 else 0) {t : ℝ}
     (ht : ∀ y : Fin (q.eval x.length) → Bool,
       ((univ.filter fun r : Fin (p.eval x.length) → Bool => f (List.ofFn y ++ List.ofFn r)).card /
         2 ^ p.eval x.length : ℝ) ≤ t)

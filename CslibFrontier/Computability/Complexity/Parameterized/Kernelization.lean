@@ -207,7 +207,7 @@ theorem hasKernel_of_mem_FPT [Nonempty α] (hA : A ∈ FPT enc κ) : HasKernel e
     dsimp only [N]
     fun_prop
   have hin : ComputableInPolyTime (fun a => (desc eS eBit tm, (enc a).map eBit, N a)) enc
-      (encPair eDesc (encPair (encList encUnary) encUnary)) :=
+      (encProd eDesc (encProd (encList encUnary) encUnary)) :=
     (ComputableInPolyTime.const _).prod
       ((Universal.computableInPolyTime_map_eBit.comp
         (ComputableInPolyTime.of_eq (f := enc) (encIn := enc) (encOut := encBits)

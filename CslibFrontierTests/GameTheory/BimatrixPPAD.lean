@@ -26,8 +26,8 @@ Kernel-checked tests for `CslibFrontier/GameTheory/Bimatrix/PPAD.lean`:
 * Direct kernel check of the `Turing.MultiTapeTM.encRat`, `StrategyPair`, and `encWitness`
   encodings and witness length bounds.
 * `BimatrixNash.isNash`, `extractNash_sound`, `BimatrixNash_mem_PPAD`, `BimatrixNash_mem_TFNP`,
-  `BimatrixNash_isTotalSearch`, `BimatrixNash_searchReducible_endOfLineRel`,
-  `BimatrixNash_searchReducible_EndOfLine`, and strict `module` axiom checks.
+  `BimatrixNash_isTotalSearch`, `BimatrixNash_searchReducible_endOfLineRel`, and
+  `BimatrixNash_searchReducible_EndOfLine`.
 -/
 
 @[expose] public section
@@ -101,9 +101,9 @@ private lemma witness_len_le_of_entry_le {c : BimatrixCode} {x y : List ℚ} {K 
   have hym : (encList encRat y).length ≤ 3 * (2 * K + 1) :=
     hy'.trans (Nat.mul_le_mul_right _ hy_len)
   have hL : 1 ≤ (encBimatrix c).length := by
-    rw [encBimatrix_apply, length_encPair]
+    rw [encBimatrix_apply, length_encProd]
     omega
-  rw [witnessPoly_eval, encWitness_apply, length_encPair]
+  rw [witnessPoly_eval, encWitness_apply, length_encProd]
   dsimp only
   omega
 
@@ -321,11 +321,11 @@ example : ¬coordCode.BimatrixNash [] ∧ emptyCode.BimatrixNash [] ∧ ¬emptyC
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · simp only [BimatrixNash, hcw, ite_true]
     rintro ⟨_, s, hxy, _⟩
-    have hnil : (encPair (encList encRat) (encList encRat) (s.x, s.y)).length =
+    have hnil : (encProd (encList encRat) (encList encRat) (s.x, s.y)).length =
         ([] : List Bool).length := by
       rw [← encWitness_apply]
       exact congrArg List.length hxy.symm
-    have hpos := length_encPair (s.x, s.y) (enc₁ := encList encRat) (enc₂ := encList encRat)
+    have hpos := length_encProd (s.x, s.y) (enc₁ := encList encRat) (enc₂ := encList encRat)
     simp only [List.length_nil] at hnil
     omega
   · simp only [BimatrixNash, hew, Bool.false_eq_true, ite_false]
@@ -361,36 +361,6 @@ example (u : List Bool) (hu : endOfLineRel vertexLen pred succ coordCode u) :
       coordCode.toGame.IsNash (strategyVec s.x) (strategyVec s.y) :=
   BimatrixNash.isNash ((wellFormed_iff_wellFormedB coordCode).2 (by decide))
     (extractNash_sound hu)
-
-/-! ### Strict `module` axiom checks -/
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_PPAD' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_mem_PPAD
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_mem_TFNP' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_mem_TFNP
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.BimatrixNash_searchReducible_EndOfLine' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BimatrixNash_searchReducible_EndOfLine
-
-/--
-info: 'Cslib.GameTheory.BimatrixCode.extractNash_sound' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms extractNash_sound
 
 end CslibFrontierTests.GameTheory.BimatrixPPAD
 

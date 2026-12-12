@@ -65,7 +65,7 @@ theorem test_single_query :
   mem_NP_inter_coNP_of_total_search_decides echoTotalRel_mem_TFNP
     ComputableInPolyTime.id'
     (by fun_prop : ComputableInPolyTime (fun p : Bool × List Bool => p.2.headD false)
-      (encPair encBool encBits) encBool)
+      (encProd encBool encBits) encBool)
     (fun a w hw => by
       have hw' : w = [a] := hw
       subst hw'
@@ -75,7 +75,7 @@ theorem test_forall_rel : ({true} : Set Bool) ∈ coNP encBool :=
   mem_coNP_of_forall_rel_iff echoTotalRel_mem_TFNP.1
     ComputableInPolyTime.id'
     (by fun_prop : ComputableInPolyTime (fun p : Bool × List Bool => p.2.headD false)
-      (encPair encBool encBits) encBool)
+      (encProd encBool encBits) encBool)
     (fun a => by
       constructor
       · intro ha w hw

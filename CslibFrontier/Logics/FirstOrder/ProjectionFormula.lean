@@ -297,9 +297,11 @@ of an arbitrary ordinary formula does not ensure it is a projection: it can mix 
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem IsQF.toFormula {p : ProjectionFormula N L α} (h : p.IsQF) : p.toFormula.IsQF := by
   induction p with
-  | leaf l => exact l.isQF_toFormula.onBoundedFormula _
+  | leaf l =>
+    exact ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.onBoundedFormula l.isQF_toFormula _
   | branch guard yes no ihy ihn =>
-    have hg := h.1.onBoundedFormula (LHom.sumInl (L' := L))
+    have hg := ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.onBoundedFormula h.1
+      (LHom.sumInl (L' := L))
     exact (hg.inf (ihy h.2.1)).sup (hg.not.inf (ihn h.2.2))
 
 /-- Negating a quantifier-free projection formula preserves quantifier-freeness. -/
@@ -316,6 +318,12 @@ theorem IsQF.relabel {p : ProjectionFormula N L α} (h : p.IsQF) (f : α → β)
   induction p with
   | leaf => trivial
   | branch _ _ _ ihy ihn => exact ⟨h.1.relabel _, ihy h.2.1, ihn h.2.2⟩
+
+/-- A conditional between quantifier-free projection formulas is quantifier-free. -/
+@[aesop safe apply (rule_sets := [FirstOrder])]
+theorem IsQF.ite {P : Prop} [Decidable P] {p q : ProjectionFormula N L α}
+    (hp : p.IsQF) (hq : q.IsQF) : (if P then p else q).IsQF := by
+  split_ifs <;> assumption
 
 /-- Substituting quantifier-free guards and quantifier-free projections into a quantifier-free
 projection formula preserves quantifier-freeness. -/

@@ -29,7 +29,11 @@ and exact quotient identities for division by `m` with remainder strictly below 
 * `Nat.mul_add_div_of_lt`, `Nat.add_mul_div_of_lt`: dividing `k * m + i` or `i + k * m` by `m`
   when `i < m` yields `k`.
 * `Nat.mul_add_div_fin`: the same for `i : Fin m`.
+* `Nat.add_sub_one_div_eq_ite`, `Nat.add_sub_one_div_le`: the ceiling `(a + b - 1) / b` is
+  `a / b`, plus one when `b` does not divide `a`, and is at most `a`.
 * `Nat.eq_of_add_mul_eq`: `a + b * W = a' + b' * W` with `a, a' < W` forces `a = a'` and `b = b'`.
+* `Nat.mul_add_inj_right`: `a₁ * B + b₁ = a₂ * B + b₂` with `b₁, b₂ < B` forces `a₁ = a₂` and
+  `b₁ = b₂`.
 * `Nat.add_sub_mod_mod_eq_ite`: difference of remainders modulo `d`, in the form
   `(a + d - b % d) % d`.
 * `Nat.add_sub_mod_mod_eq_of_modEq`: a modular difference is determined by its congruence.
@@ -81,6 +85,23 @@ theorem mul_add_div_of_lt (k : ℕ) {i m : ℕ} (hi : i < m) : (k * m + i) / m =
 theorem add_mul_div_of_lt (k : ℕ) {i m : ℕ} (hi : i < m) : (i + k * m) / m = k := by
   rw [Nat.add_mul_div_right _ _ (Nat.zero_lt_of_lt hi), Nat.div_eq_of_lt hi, Nat.zero_add]
 
+/-- Rounding `a / b` up adds one exactly when `b` does not divide `a`. -/
+theorem add_sub_one_div_eq_ite {a b : ℕ} (hb : 0 < b) :
+    (a + b - 1) / b = a / b + if 0 < a % b then 1 else 0 := by
+  have hd := Nat.div_add_mod a b
+  have hm := Nat.mod_lt a hb
+  have e : a + b - 1 = (a % b + b - 1) + b * (a / b) := by omega
+  rw [e, Nat.add_mul_div_left _ _ hb]
+  by_cases h : 0 < a % b
+  · have h1 : (a % b + b - 1) / b = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
+    simp only [h1, h, ↓reduceIte]; omega
+  · have h0 : (a % b + b - 1) / b = 0 := Nat.div_eq_of_lt (by omega)
+    simp only [h0, h, ↓reduceIte]; omega
+
+/-- Rounding `a / b` up via `(a + b - 1) / b` is at most `a` for `0 < b`. -/
+theorem add_sub_one_div_le (a : ℕ) {b : ℕ} (hb : 0 < b) : (a + b - 1) / b ≤ a :=
+  (Nat.div_le_iff_le_mul_add_pred hb).mpr (by have := Nat.le_mul_of_pos_left a hb; omega)
+
 /-- Division with remainder by `W` is unique: `a + b * W = a' + b' * W` with `a, a' < W` forces
 `a = a'` and `b = b'`. -/
 theorem eq_of_add_mul_eq {W a a' b b' : ℕ} (ha : a < W) (ha' : a' < W)
@@ -89,6 +110,12 @@ theorem eq_of_add_mul_eq {W a a' b b' : ℕ} (ha : a < W) (ha' : a' < W)
   have e := (Nat.div_mod_unique (a := a + b * W) hW).2 ⟨by rw [Nat.mul_comm], ha⟩
   have e' := (Nat.div_mod_unique (a := a + b * W) hW).2 ⟨by rw [h, Nat.mul_comm], ha'⟩
   exact ⟨e.2.symm.trans e'.2, e.1.symm.trans e'.1⟩
+
+/-- Injectivity of row-major index encoding `a * B + b` for `b < B`. -/
+theorem mul_add_inj_right {B a₁ b₁ a₂ b₂ : ℕ} (hb₁ : b₁ < B) (hb₂ : b₂ < B)
+    (heq : a₁ * B + b₁ = a₂ * B + b₂) : a₁ = a₂ ∧ b₁ = b₂ :=
+  let h := eq_of_add_mul_eq hb₁ hb₂ (by simpa only [Nat.add_comm] using heq)
+  ⟨h.2, h.1⟩
 
 /-- Dividing `k * m + i` by `m` for `i : Fin m` yields `k`. -/
 theorem mul_add_div_fin (k : ℕ) {m : ℕ} (i : Fin m) : (k * m + i) / m = k :=

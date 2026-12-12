@@ -7,24 +7,14 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-public import CslibFrontier.Foundations.Data.Nat.Bits
-public import CslibFrontier.Foundations.Data.Nat.BinarySize
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
-import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
-import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -115,8 +105,8 @@ private lemma bitwise_eq (op : Bool → Bool → Bool) (h0 : op false false = fa
   rw [hmap, Nat.foldr_bit_testBit]
   rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
   refine Nat.size_le.2 (Nat.bitwise_lt_two_pow ?_ ?_)
-  · exact (Nat.lt_size_self p.1).trans_le (Nat.pow_le_pow_right (by lia) (by lia))
-  · exact (Nat.lt_size_self p.2).trans_le (Nat.pow_le_pow_right (by lia) (by lia))
+  · exact (Nat.lt_size_self p.1).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_right _ _))
+  · exact (Nat.lt_size_self p.2).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _))
 
 end Turing.MultiTapeTM.BinarySub
 
@@ -129,7 +119,7 @@ theorem natBits : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ =>
 /-- Multiplication of binary naturals. -/
 @[fun_prop]
 theorem binary_mul : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
-    (encPair encNat encNat) encNat :=
+    (encProd encNat encNat) encNat :=
   (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
     (ComputableInPolyTime.snd encNat encNat))
 
@@ -148,7 +138,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 /-- The sum of a list of binary naturals, by a left fold of binary additions. -/
 @[fun_prop]
 theorem binary_sum : ComputableInPolyTime List.sum (encList encNat) encNat := by
-  have hq := fst (encPair (encList encNat) encNat) encNat
+  have hq := fst (encProd (encList encNat) encNat) encNat
   have h := foldlWith_of_bounded_growth (encA := encNat) (encL := encList encNat)
     (encB := encNat) (par := fun l : List ℕ => l) (list := fun l => l)
     (step := fun _ s a => s + a) id' id' (const 0) (binary_add.comp (hq.snd'.prod (snd _ _)))
@@ -157,7 +147,7 @@ theorem binary_sum : ComputableInPolyTime List.sum (encList encNat) encNat := by
       have := length_le_encList_of_mem encNat ha
       simp only [encNat_apply, Nat.size_eq_bits_len] at this ⊢
       have := Nat.size_add_le s a
-      lia)
+      omega)
   simpa only [← List.sum_eq_foldl_nat] using h
 
 end Turing.MultiTapeTM.ComputableInPolyTime
@@ -173,7 +163,7 @@ theorem binary_two_pow : ComputableInPolyTime (fun k : ℕ => 2 ^ k) encUnary en
     | succ k ih =>
       rw [List.replicate_succ', List.foldl_append, ih, List.foldl_cons, List.foldl_nil,
         Nat.pow_succ]
-      lia
+      omega
   have hq := fst encNat encBool
   have h := foldl_of_bounded_growth (encA := encBool) (encL := encBits) (encB := encNat)
     (list := fun k => List.replicate k true) (step := fun n _ => n + n)
@@ -184,7 +174,7 @@ theorem binary_two_pow : ComputableInPolyTime (fun k : ℕ => 2 ^ k) encUnary en
       refine Nat.size_le.2 ?_
       have := Nat.lt_size_self n
       rw [Nat.pow_succ]
-      lia)
+      omega)
   simpa only [hfold] using h
 
 /-- Testing a binary number for positivity is polynomial-time. -/
@@ -223,19 +213,24 @@ theorem binary_sub' {α : Type} {input : α ↪ List Bool} {left right : α → 
 @[program_certificate]
 theorem binary_bitwise (op : Bool → Bool → Bool) (h0 : op false false = false) :
     ComputableInPolyTime (fun p : ℕ × ℕ => Nat.bitwise op p.1 p.2)
-      (encPair encNat encNat) encNat := by
-  have hpairs : ComputableInPolyTime BinarySub.digitPairs (encPair encNat encNat)
-      (encList (encPair encBool encBool)) := by
-    unfold BinarySub.digitPairs
-    fun_prop
+      (encProd encNat encNat) encNat := by
+  have h1 := natBits.comp (fst encNat encNat)
+  have h2 := natBits.comp (snd encNat encNat)
+  have hrange := range.comp (unary_add.comp ((length_bits.comp h1).prod (length_bits.comp h2)))
+  have hp := fst (encProd encNat encNat) encUnary
+  have hi := snd (encProd encNat encNat) encUnary
+  have hpairs : ComputableInPolyTime BinarySub.digitPairs (encProd encNat encNat)
+      (encList (encProd encBool encBool)) :=
+    mapWithInput hrange
+      ((bitsGetDWithInput (h1.comp hp) hi false).prod (bitsGetDWithInput (h2.comp hp) hi false))
   have hop : ComputableInPolyTime (fun d : Bool × Bool => op d.1 d.2)
-      (encPair encBool encBool) encBool := of_finite _
+      (encProd encBool encBool) encBool := of_finite _
   have hstep : ComputableInPolyTime
       (fun p : List Bool × (Bool × Bool) => p.1 ++ [op p.2.1 p.2.2])
-      (encPair encBits (encPair encBool encBool)) encBits :=
+      (encProd encBits (encProd encBool encBool)) encBits :=
     bitsAppend (fst _ _) (bitsCons (hop.comp (snd _ _)) (const []))
-  have hfold := foldl_of_bounded_growth (encA := encPair encBool encBool)
-    (encL := encList (encPair encBool encBool)) (encB := encBits)
+  have hfold := foldl_of_bounded_growth (encA := encProd encBool encBool)
+    (encL := encList (encProd encBool encBool)) (encB := encBits)
     (step := fun acc d => acc ++ [op d.1 d.2])
     (init := fun _ => []) hpairs (const []) hstep (growth := 1) (fun _ _ => by simp)
   convert bitsToNat.comp hfold using 1
@@ -245,12 +240,19 @@ theorem binary_bitwise (op : Bool → Bool → Bool) (h0 : op false false = fals
 /-- The smaller of a unary natural and a binary natural, returned in unary by saturating binary
 decoding. -/
 theorem binary_min_unary : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
-    (encPair encUnary encNat) encUnary := by
+    (encProd encUnary encNat) encUnary := by
+  have hq := fst (encProd encUnary encUnary) encBool
+  have hstep : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × Bool => min q.1.1 (2 * q.1.2 + q.2.toNat))
+      (encProd (encProd encUnary encUnary) encBool) encUnary :=
+    unary_min.comp (hq.fst'.prod
+      (unary_add.comp ((unary_mul.comp ((const 2).prod hq.snd')).prod
+        (bool_toUnary.comp (snd _ _)))))
   have h := foldlWith (encA := encBool) (encL := encBits) (encP := encUnary)
     (par := Prod.fst) (list := fun p : ℕ × ℕ => p.2.bits.reverse)
     (step := fun cap value bit => min cap (2 * value + bit.toNat))
     (fst encUnary encNat) (bitsReverse.comp (natBits.comp (snd encUnary encNat)))
-    (const 0) (by fun_prop) (B := Prod.fst)
+    (const 0) hstep (B := Prod.fst)
     (by simpa only [encUnary_apply, List.length_replicate] using
       (fst encUnary encNat).polyBounded_length)
     (fun p i _ => by
@@ -272,10 +274,10 @@ theorem binary_min_unary' {α : Type} {input : α ↪ List Bool} {left right : �
 /-- Right shift of binary naturals, by dropping at most the dividend's bit length of low-order
 digits. -/
 theorem binary_shiftRight : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 >>> p.2)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   have hbits := natBits.comp (fst encNat encNat)
   have hlen : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.bits.length)
-      (encPair encNat encNat) encUnary := (length encBool).comp hbits
+      (encProd encNat encNat) encUnary := (length encBool).comp hbits
   have hdrop := bitsDropWithInput hbits (binary_min_unary' hlen (snd encNat encNat))
   refine hdrop.of_enc_eq fun p => ?_
   change (p.1 >>> p.2).bits = p.1.bits.drop (min p.1.bits.length p.2)
@@ -289,7 +291,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 /-- Bitwise AND of binary naturals. -/
 @[fun_prop, program_certificate]
 theorem binary_and : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2)
-    (encPair encNat encNat) encNat :=
+    (encProd encNat encNat) encNat :=
   (ComputableInPolyTime.binary_bitwise and rfl).of_enc_eq fun p =>
     congrArg encNat <| Nat.eq_of_testBit_eq fun i => by
       rw [Nat.testBit_bitwise rfl, Nat.testBit_and]
@@ -298,7 +300,7 @@ theorem binary_and : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2)
 `Turing.MultiTapeTM.computableInTimeAndSpace_natOr`. -/
 @[fun_prop, program_certificate]
 theorem binary_or : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ||| p.2)
-    (encPair encNat encNat) encNat :=
+    (encProd encNat encNat) encNat :=
   (ComputableInO.of_linear ComputableInDegree.natOr).computableInPolyTime
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
@@ -306,7 +308,7 @@ theorem binary_or : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ||| p.2)
 /-- Bitwise XOR of binary naturals. -/
 @[fun_prop, program_certificate]
 theorem binary_xor : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^^^ p.2)
-    (encPair encNat encNat) encNat :=
+    (encProd encNat encNat) encNat :=
   (ComputableInPolyTime.binary_bitwise xor rfl).of_enc_eq fun p =>
     congrArg encNat <| Nat.eq_of_testBit_eq fun i => by
       rw [Nat.testBit_bitwise rfl, Nat.testBit_xor]

@@ -53,7 +53,7 @@ def signOf (q : Bool × Bool) : SignType := if q.1 then 0 else if q.2 then 1 els
 def signDecoder : Decoder encSign where
   decode w := signOf (w.isEmpty, w.headD false)
   decode_enc m := by cases m <;> rfl
-  computable := ⟨_, _, (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  computable := ⟨_, _, (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encSign) signOf).comp
       (Internal.DecoderWords.empty_degree.prod Internal.DecoderWords.bool_degree)⟩
 
@@ -72,6 +72,14 @@ def tapeDecoder : Decoder eTape :=
   (Decoder.pair intUnaryDecoder (.pair (.list symDecoder) (.list symDecoder))).map
     (fun (head, left, right) => ⟨head, left, right⟩)
     (fun t => (t.head, t.left, t.right)) (fun _ => rfl) fun _ => rfl
+
+/-- Simulated machine configurations, from their control state, input head position, and work
+tapes. -/
+def cfgDecoder : Decoder eCfg :=
+  (Decoder.pair symDecoder (.pair .nat (.list tapeDecoder))).map
+    (fun (state, inputPos, workTapes) => ⟨state, inputPos, workTapes⟩)
+    (fun c => (c.state, c.inputPos, c.workTapes))
+    (fun _ => rfl) fun _ => rfl
 
 /-- Keys of transitions, from their fields. -/
 def keyDecoder : Decoder eKey :=
@@ -106,7 +114,7 @@ theorem decodeDesc_eDesc (d : Desc) : decodeDesc (eDesc d) = d :=
 /-- **Padded descriptions.** A description framed at the start of a word is decoded from the
 framed word, whatever follows it. -/
 theorem decodeDesc_undelimit_delimit_append (d : Desc) (pad : List Bool) :
-    decodeDesc (undelimit (frame (eDesc d) ++ pad)) = d := by
+    decodeDesc (undelimit (delimit (eDesc d) ++ pad)) = d := by
   rw [undelimit_delimit_append, decodeDesc_eDesc]
 
 /-- **Decoding is efficient.** It is computable, and the decoded descriptions have

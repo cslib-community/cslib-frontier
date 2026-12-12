@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
+public import CslibFrontier.Foundations.Data.BitString.List.Dot
+public import Mathlib.RingTheory.Trace.Defs
 public import Mathlib.LinearAlgebra.Basis.Defs
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
 /-!
@@ -23,14 +26,18 @@ These operations are shared by affine dispersers, hardness encodings and small-b
 
 ## Main definitions
 
+* `Cslib.BinaryField.basisEquivBits`, the additive equivalence with binary basis coordinates.
+* `Cslib.BinaryField.fieldBits`: fixed-width words of basis coordinates.
 * `Cslib.BinaryField.ofBits`, `Cslib.BinaryField.fieldOfBits`: elements with given coordinates.
 * `Cslib.BinaryField.IsMulTable`: the specification of a multiplication table.
 * `Cslib.BinaryField.fieldMul`: multiplication using that table.
+* `Cslib.BinaryField.traceVector`: basis trace bits from a multiplication table.
 
 ## Main results
 
 * `Cslib.BinaryField.fieldOfBits_fieldMul`: correctness of multiplication.
 * `Cslib.BinaryField.fieldOfBits_foldl_fieldMul`: products computed by a fold.
+* `Cslib.BinaryField.listDot_traceVector`: the field trace from the multiplication table.
 -/
 
 @[expose] public section
@@ -39,27 +46,77 @@ namespace Cslib.BinaryField
 
 open Module Cslib.BitString
 
-variable {F : Type*} [Field F] [Algebra (ZMod 2) F] {ι : Type*} [Fintype ι] {n : ℕ}
+section Coordinates
 
-/-- The element of `F` whose coordinates in the basis `b` are the bits `v j`. -/
-noncomputable def ofBits (b : Basis ι (ZMod 2) F) (v : ι → Bool) : F :=
+variable {M : Type*} [AddCommMonoid M] [Module (ZMod 2) M]
+  {ι : Type*} [Fintype ι] {n : ℕ}
+
+/-- The additive equivalence from a binary module to its coordinates in a finite basis. -/
+noncomputable def basisEquivBits (b : Basis ι (ZMod 2) M) : M ≃+ (ι → Bool) :=
+  b.equivFun.toAddEquiv.trans (AddEquiv.piCongrRight fun _ => bitEquiv.toAddEquiv)
+
+/-- Encode an element as its `n` coordinate bits in basis order. -/
+noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) M) : M ↪ List Bool :=
+  (basisEquivBits B).toEquiv.toEmbedding.trans ⟨List.ofFn, List.ofFn_injective⟩
+
+/-- The coordinate word has exactly the basis width. -/
+theorem length_fieldBits (B : Basis (Fin n) (ZMod 2) M) (x : M) :
+    (fieldBits B x).length = n := List.length_ofFn
+
+/-- The element of a binary module whose coordinates in `b` are the bits `v j`. -/
+noncomputable def ofBits (b : Basis ι (ZMod 2) M) (v : ι → Bool) : M :=
   ∑ j, bitEquiv.symm (v j) • b j
 
-/-- The field element whose coordinates in the basis `B` are the first `n` bits of `a`; missing
+/-- The inverse of the basis encoding combines the vectors selected by the bits. -/
+theorem basisEquivBits_symm_apply (b : Basis ι (ZMod 2) M) (v : ι → Bool) :
+    (basisEquivBits b).symm v = ofBits b v := by
+  simp [basisEquivBits, ofBits, Basis.equivFun_symm_apply]
+
+/-- The element whose coordinates in the basis `B` are the first `n` bits of `a`; missing
 bits are zero. -/
-noncomputable def fieldOfBits (B : Basis (Fin n) (ZMod 2) F) (a : List Bool) : F :=
+noncomputable def fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) : M :=
   ofBits B fun u => a.getD u false
 
-theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) F) (a : List Bool) (u : Fin n) :
+/-- The decoder uses only the prefix of the basis width. -/
+theorem fieldOfBits_take (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) :
+    fieldOfBits B (a.take n) = fieldOfBits B a :=
+  congrArg (ofBits B) (BitString.ofList_take n a)
+
+/-- Decoding a full list of coordinates gives the inverse basis encoding. -/
+theorem fieldOfBits_ofFn_eq_basisEquivBits_symm (B : Basis (Fin n) (ZMod 2) M)
+    (v : Fin n → Bool) : fieldOfBits B (List.ofFn v) = (basisEquivBits B).symm v := by
+  rw [fieldOfBits, basisEquivBits_symm_apply]
+  exact congrArg (ofBits B) (funext fun i => List.getD_ofFn v i false)
+
+/-- Decoding the fixed-width coordinate word recovers the original element. -/
+theorem fieldOfBits_fieldBits (B : Basis (Fin n) (ZMod 2) M) (x : M) :
+    fieldOfBits B (fieldBits B x) = x :=
+  (fieldOfBits_ofFn_eq_basisEquivBits_symm B _).trans ((basisEquivBits B).symm_apply_apply x)
+
+theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) (u : Fin n) :
     B.repr (fieldOfBits B a) u = bitEquiv.symm (a.getD u false) := by
   rw [fieldOfBits, ofBits, Basis.repr_sum_self]
 
 @[simp]
-theorem fieldOfBits_nil (B : Basis (Fin n) (ZMod 2) F) : fieldOfBits B [] = 0 := by
+theorem fieldOfBits_nil (B : Basis (Fin n) (ZMod 2) M) : fieldOfBits B [] = 0 := by
   simp [fieldOfBits, ofBits]
 
+/-- Two words of the basis width are equal exactly when they decode to the same element. -/
+theorem fieldOfBits_eq_iff_of_length (B : Basis (Fin n) (ZMod 2) M)
+    {a b : List Bool} (ha : a.length = n) (hb : b.length = n) :
+    fieldOfBits B a = fieldOfBits B b ↔ a = b := by
+  rw [← BitString.ofFn_ofList ha, ← BitString.ofFn_ofList hb,
+    fieldOfBits_ofFn_eq_basisEquivBits_symm, fieldOfBits_ofFn_eq_basisEquivBits_symm,
+    (basisEquivBits B).symm.injective.eq_iff, List.ofFn_injective.eq_iff]
+
+/-- Re-encoding a decoded word of the basis width recovers the original word. -/
+theorem fieldBits_fieldOfBits_of_length (B : Basis (Fin n) (ZMod 2) M)
+    {word : List Bool} (h : word.length = n) :
+    fieldBits B (fieldOfBits B word) = word :=
+  (fieldOfBits_eq_iff_of_length B (length_fieldBits B _) h).mp (fieldOfBits_fieldBits B _)
+
 /-- The coordinates of a sum: `listXor` adds coordinate words. -/
-theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) F) (words : List (List Bool)) :
+theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) M) (words : List (List Bool)) :
     fieldOfBits B (listXor n words) = (words.map (fieldOfBits B)).sum := by
   have hget (u : Fin n) : (listXor n words).getD u false =
       (words.map fun w => w.getD u false).foldl xor false := by
@@ -73,6 +130,26 @@ theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) F) (words : List (List B
     simp only [List.map_cons, List.sum_cons, add_smul, Finset.sum_add_distrib, ← ih,
       Function.comp_apply]
     rfl
+
+/-- XORing the ambient coordinate words selected by a basis mask encodes the corresponding
+element of the submodule. -/
+theorem listXorSelected_basisEquivBits {k : ℕ} (B : Basis (Fin n) (ZMod 2) M)
+    {S : Submodule (ZMod 2) M} (b : Basis (Fin k) (ZMod 2) S) (mask : BitString k) :
+    listXorSelected n (List.ofFn mask)
+        (List.ofFn fun i => List.ofFn (basisEquivBits B (b i).val)) =
+      List.ofFn (basisEquivBits B ((basisEquivBits b).symm mask).val) := by
+  rw [listXorSelected_eq_ofFn_sum, basisEquivBits_symm_apply, ofBits]
+  congr 1
+  change (∑ i, if mask i then basisEquivBits B (b i).val else 0) =
+    basisEquivBits B (S.subtype (∑ i, bitEquiv.symm (mask i) • b i))
+  rw [map_sum, map_sum]
+  apply Finset.sum_congr rfl
+  intro i _
+  cases mask i <;> simp [bitEquiv_symm_false, bitEquiv_symm_true]
+
+end Coordinates
+
+variable {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
 
 /-- The coordinates of the product `B u * B w` in the multiplication table `tab`. -/
 def tableEntry (tab : List (List (List Bool))) (u w : ℕ) : List Bool :=
@@ -128,5 +205,31 @@ theorem fieldOfBits_foldl_fieldMul {B : Basis (Fin n) (ZMod 2) F}
     fieldOfBits B (l.foldl (fun acc x => fieldMul tab acc (f x)) init) =
       fieldOfBits B init * (l.map fun x => fieldOfBits B (f x)).prod := by
   simpa using fieldOfBits_foldl_ite htab (fun _ : X => False) f l init
+
+/-- The traces of the basis elements, as bits: the trace of `B u` is the sum over `v` of the
+coordinate `v` of `B u * B v`. -/
+def traceVector (tab : List (List (List Bool))) : List Bool :=
+  (List.range tab.length).map fun u =>
+    ((List.range tab.length).map fun v => (tableEntry tab u v).getD v false).foldl xor false
+
+/-- **The trace as a bit**: with a multiplication table of the basis `B`,
+`listDot (traceVector tab) a` is the trace over `ZMod 2` of the element with coordinates `a`. -/
+theorem listDot_traceVector {B : Basis (Fin n) (ZMod 2) F} {tab : List (List (List Bool))}
+    (htab : IsMulTable B tab) (a : List Bool) :
+    listDot (traceVector tab) a = bitEquiv (Algebra.trace (ZMod 2) F (fieldOfBits B a)) := by
+  have hτ (u : Fin n) : bitEquiv.symm ((traceVector tab).getD u false) =
+      Algebra.trace (ZMod 2) F (B u) := by
+    rw [Algebra.trace_eq_matrix_trace B, Matrix.trace,
+      List.getD_eq_getElem _ _ (by simp [traceVector, htab.1])]
+    simp only [Matrix.diag_apply, Algebra.leftMulMatrix_eq_repr_mul,
+      traceVector, List.getElem_map, List.getElem_range, htab.1,
+      bitEquiv_symm_foldl_xor, List.map_map, Function.comp_def, List.sum_map_range]
+    refine Finset.sum_congr rfl fun v _ => ?_
+    rw [htab.2 u v, repr_fieldOfBits]
+  have hlen : (traceVector tab).length = n := by simp [traceVector, htab.1]
+  apply bitEquiv.symm.injective
+  rw [RingEquiv.symm_apply_apply, listDot_eq_sum_getD, hlen, map_sum, fieldOfBits, ofBits, map_sum]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [map_mul, map_smul, smul_eq_mul, ← hτ u, mul_comm]
 
 end Cslib.BinaryField

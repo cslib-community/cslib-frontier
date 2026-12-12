@@ -26,6 +26,7 @@ of them).
 
 * `Cslib.TreeEval.Reader.CtlTuple`, `Cslib.TreeEval.Reader.encCtlTuple`: unpacked control states
   and their encoding.
+* `Cslib.TreeEval.Reader.encRegs`: encoding of the three registers.
 * `Cslib.TreeEval.Reader.Tuple`, `Cslib.TreeEval.Reader.State.toTuple`: unpacked machine states.
 * `Cslib.TreeEval.Reader.encTuple`, `Cslib.TreeEval.Reader.encState`: encodings of unpacked and
   machine states.
@@ -48,7 +49,7 @@ def Frame.equiv : Frame ≃ ℕ × Fin 4 × Bool × Fin 3 where
 
 /-- The encoding of frames. -/
 def encFrame : Frame ↪ List Bool :=
-  encOfEquiv Frame.equiv (encPair encNat (encFinEnum (Fin 4 × Bool × Fin 3)))
+  encOfEquiv Frame.equiv (encProd encNat (encFinEnum (Fin 4 × Bool × Fin 3)))
 
 /-- A mode as an option. -/
 def Mode.equiv : Mode ≃ Option (Bool × Fin 3) where
@@ -107,9 +108,11 @@ enc_structure encCtlTuple : CtlTuple where
 def encCtl : Ctl ↪ List Bool :=
   ⟨fun c => encCtlTuple c.toTuple, encCtlTuple.injective.comp Ctl.toTuple_injective⟩
 
-/-- The encoding of registers. -/
-abbrev encRegs : Regs ↪ List Bool :=
-  encPair (encList encNat) (encPair (encList encNat) (encList encNat))
+/-- The encoding of registers as `(r0, r1, r2)`, framing `r0` and `r1`. -/
+enc_structure encRegs : Regs where
+  r0 : (encList encNat),
+  r1 : (encList encNat),
+  r2 : (encList encNat)
 
 /-- Flat record representation of a `State`, with `ctl` unpacked as a `CtlTuple`. -/
 @[ext]
@@ -152,8 +155,8 @@ def Tuple.equiv : Tuple ≃ ((ℕ × ℕ × ℕ) × Regs) × (List Frame × Mode
 /-- The grouped product encoding underlying `encTuple`:
 `(((ell, height, p), regs), (stack, mode), ctl)` with each pair's first component framed. -/
 abbrev encTupleFields : (((ℕ × ℕ × ℕ) × Regs) × (List Frame × Mode) × CtlTuple) ↪ List Bool :=
-  encPair (encPair (encPair encNat (encPair encNat encNat)) encRegs)
-    (encPair (encPair (encList encFrame) encMode) encCtlTuple)
+  encProd (encProd (encProd encNat (encProd encNat encNat)) encRegs)
+    (encProd (encProd (encList encFrame) encMode) encCtlTuple)
 
 /-- The encoding of unpacked states, preserving the grouped product layout `encTupleFields`. -/
 def encTuple : Tuple ↪ List Bool :=

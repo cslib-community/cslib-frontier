@@ -99,7 +99,7 @@ section CFC
 
 variable [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜]
   [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜] [IsOrderedAddMonoid 𝒜]
+  [IsOrderedAddMonoid 𝒜]
 
 theorem restrictStrategy_answers (x : F)
     (S : CommutingStrategy (Question F (m + 1)) (Question F (m + 1))

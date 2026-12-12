@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DistributionalCost
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
 import Mathlib.Data.Fintype.Perm
 
@@ -171,22 +172,18 @@ theorem algorithm_computes : algorithm.Computes 0 (majority 3) :=
   RandomizedDecisionTree.computes_uniformMixture fun π x => queryOrder_eval π x
 
 /-- Uniform on the six hard inputs, with no mass on 000 or 111. -/
-noncomputable def hardDistribution : StdSimplex ℝ (Fin 3 → Bool) where
-  weights := Finsupp.equivFunOnFinite.symm fun x => if x ∈ hardInputs then 1 / 6 else 0
-  nonneg := by
-    intro x
-    change 0 ≤ (if x ∈ hardInputs then (1 / 6 : ℝ) else 0)
-    split_ifs <;> norm_num
-  total := by
-    rw [Finsupp.sum_fintype _ _ fun _ => rfl]
-    change (∑ x : (Fin 3 → Bool), if x ∈ hardInputs then (1 / 6 : ℝ) else 0) = 1
-    simp [hardInputs_card]
+noncomputable def hardDistribution : StdSimplex ℝ (Fin 3 → Bool) :=
+  .subBarycenter hardInputs (Finset.card_pos.mp (by rw [hardInputs_card]; decide))
+
+private theorem hardDistribution_apply (x : Fin 3 → Bool) :
+    hardDistribution.weights x = if x ∈ hardInputs then 1 / 6 else 0 := by
+  simp [hardDistribution, StdSimplex.subBarycenter_weights_apply, hardInputs_card]
 
 /-- The hard law excludes the two constant inputs and assigns mass `1 / 6` to every other word. -/
 theorem weights_hardDistribution (x : Fin 3 → Bool) :
     hardDistribution.weights x =
       if x = (fun _ => false) ∨ x = (fun _ => true) then 0 else 1 / 6 := by
-  change (if x ∈ hardInputs then (1 / 6 : ℝ) else 0) = _
+  rw [hardDistribution_apply]
   by_cases h : x = (fun _ => false) ∨ x = (fun _ => true)
   · rcases h with rfl | rfl <;> simp [hardInputs]
   · simp [hardInputs, (not_or.mp h).1, (not_or.mp h).2]
@@ -194,7 +191,7 @@ theorem weights_hardDistribution (x : Fin 3 → Bool) :
 private theorem hardDistribution_cost (t : DecisionTree (Fin 3) Bool) :
     t.distributionalCost hardDistribution = (∑ x ∈ hardInputs, (t.cost x : ℝ)) / 6 := by
   rw [DecisionTree.distributionalCost_eq_sum, Finsupp.sum_fintype _ _ fun _ => zero_mul _]
-  change (∑ x : Fin 3 → Bool, (if x ∈ hardInputs then (1 / 6 : ℝ) else 0) * t.cost x) = _
+  simp only [hardDistribution_apply]
   simp [ite_mul, div_eq_inv_mul, Finset.mul_sum]
 
 theorem hardDistribution_lower (t : DecisionTree (Fin 3) Bool)

@@ -85,14 +85,14 @@ The same syntax read with `TC.interpretation` is ordinary transitive closure. -/
 @[expose] def interpretation {M : Type z} : Interpretation TC.shape M :=
   fun _ bodies args =>
     Relation.ReflTransGen
-      (deterministicReduct fun xs ys => bodies (0 : Fin 1) RelEnv.empty (TC.pair xs ys))
+      (deterministicReduct fun xs ys => bodies (0 : Fin 1) ScopedEnv.empty (TC.pair xs ys))
       (TC.left args) (TC.right args)
 
 /-- On bodies with at most one successor per source, deterministic closure is closure. -/
 theorem interpretation_iff_of_rightUnique {M : Type z} {k : ℕ}
     (bodies : (i : Fin (TC.shape k).slots) → BodyValue ((TC.shape k).binder i) M)
     (h : Relator.RightUnique fun xs ys : Fin k → M =>
-      bodies (0 : Fin 1) RelEnv.empty (TC.pair xs ys))
+      bodies (0 : Fin 1) ScopedEnv.empty (TC.pair xs ys))
     (args : Fin (TC.shape k).arity → M) :
     interpretation k bodies args ↔ TC.interpretation k bodies args := by
   simp only [interpretation, TC.interpretation, deterministicReduct_eq_self h]

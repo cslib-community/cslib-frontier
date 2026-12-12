@@ -73,6 +73,16 @@ theorem faceNext_insertEdge {G : Graph} (r : RotationSystem G) (h k : Dart G) :
     cornerDartEquiv_reversal, insertAfter_twice, Equiv.Perm.CycleSurgery.splice, optionFaceNext]
   simp only [mul_inv_rev, swap_inv, mul_assoc]
 
+/-- Old face successors away from the two insertion corners are preserved. -/
+theorem faceNext_insertEdge_old {G : Graph} (r : RotationSystem G) (h k d : Dart G)
+    (hh : r.faceNext d ≠ h) (hk : r.faceNext d ≠ k) :
+    (r.insertEdge h k).faceNext (oldCornerDart h k d) = oldCornerDart h k (r.faceNext d) := by
+  apply (cornerDartEquiv h k).injective
+  have he := congrArg (fun f => f (some (some d))) (r.faceNext_insertEdge h k)
+  rw [permCongr_apply, ← oldCornerDart] at he
+  rw [he]
+  simp [Equiv.Perm.CycleSurgery.splice, Equiv.swap_apply_def, oldCornerDart, hh, hk, Ne.symm]
+
 /-- Inserting an edge at cofacial existing dart corners adds exactly one face, including
 when the selected corners are identical. -/
 theorem card_faces_insertEdge_cofacial {G : Graph} (r : RotationSystem G) (h k : Dart G)

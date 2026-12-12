@@ -11,12 +11,12 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.AdviceE
 public import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
 public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
 public import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `PSPACE ⊆ MA` if `PSPACE ⊆ P/poly`
@@ -44,6 +44,8 @@ accepted with the same probability (`Cslib.Complexity.Interaction.acceptProb_ofH
   a history-dependent prover depends only on its replies to the histories that can occur.
 * `Cslib.Complexity.EasyWitness.PSPACE_subset_MA_of_PSPACE_subset_PPoly`: if `PSPACE ⊆ P/poly`,
   then `PSPACE ⊆ MA`.
+* `Cslib.Complexity.EasyWitness.PSPACE_eq_MA_of_PSPACE_subset_PPoly`: if `PSPACE ⊆ P/poly`,
+  then `PSPACE enc = MA enc` for every instance encoding `enc`.
 
 ## References
 
@@ -105,7 +107,7 @@ with replies of at most `ρ` bits, agree on every history with fewer than `t` en
 at most `t` bits and replies of at most `ρ` bits, then `V` is accepted with the same probability
 against both. -/
 theorem acceptProb_ofHistoryFun_congr (M : _root_.Turing.MultiTapePTM k Bool Control Unit)
-    {V : WordOracleComp Unit Bool} {t : ℕ} {x : List Bool}
+    {V : FunctionOracleComp Unit Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V) s =
       ProbOracleComp.runWith oracle (M.runOracle t x) s)
@@ -138,14 +140,12 @@ private theorem length_encReplyInput_le {t ρ : ℕ} (a : List Bool) (h : Histor
     (encReplyInput encBits (a, (h, q))).length ≤
       2 * a.length + 1 + (2 * (t * (2 * (2 * t + 1 + ρ) + 1)) + 1 + t) := by
   have h1 : (encHistory h).length ≤ h.length * (2 * (2 * t + 1 + ρ) + 1) :=
-    length_encList_le (encPair encBits encBits) h (b := 2 * t + 1 + ρ) fun e he => by
-      simp only [length_encPair, encBits_apply]
+    length_encList_le (encProd encBits encBits) h (b := 2 * t + 1 + ρ) fun e he => by
       have := hent e he
-      lia
+      enc_len
   have h2 : h.length * (2 * (2 * t + 1 + ρ) + 1) ≤ t * (2 * (2 * t + 1 + ρ) + 1) :=
     Nat.mul_le_mul_right _ hh
-  simp only [encReplyInput, length_encPair, encBits_apply]
-  lia
+  enc_len [encReplyInput, encHistory] at h1 ⊢
 
 /-- **`PSPACE ⊆ MA` if `PSPACE ⊆ P/poly`** [ImpagliazzoKabanetsWigderson2002]. Every problem in
 `PSPACE` has an interactive proof (`PSPACE ⊆ IP`) whose best reply is computable in polynomial
@@ -190,38 +190,24 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
   have hG'eval (w : List Bool) (h : History) (q : List Bool) : G' (w, (h, q)) =
       (G (dropDelimited w, encReplyInput encBits (undelimit w, (h, q)))).take
         (c * ((undelimit w).length + 1) ^ d) := by rw [hG'def]
-  have hG' : ComputableInPolyTime G' (encPair encBits (encPair encHistory encBits)) encBits := by
-    have hu : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => undelimit z.1)
-        (encPair encBits (encPair encHistory encBits)) encBits :=
-      ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst _ _)
-    have hd : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => dropDelimited z.1)
-        (encPair encBits (encPair encHistory encBits)) encBits :=
-      ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst _ _)
-    have hr : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => z.2)
-        (encPair encBits (encPair encHistory encBits)) (encPair encHistory encBits) :=
-      ComputableInPolyTime.snd _ _
-    have henc : ComputableInPolyTime
+  have hG' : ComputableInPolyTime G' (encProd encBits (encProd encHistory encBits)) encBits := by
+    have _ : ComputableInPolyTime
         (fun z : List Bool × (History × List Bool) =>
           encReplyInput encBits (undelimit z.1, z.2))
-        (encPair encBits (encPair encHistory encBits)) encBits :=
+        (encProd encBits (encProd encHistory encBits)) encBits :=
       (ComputableInPolyTime.of_eq (f := encReplyInput encBits) (encOut := encBits)
-        fun _ => rfl).comp (hu.prod hr)
-    have hcount : ComputableInPolyTime
-        (fun z : List Bool × (History × List Bool) => c * ((undelimit z.1).length + 1) ^ d)
-        (encPair encBits (encPair encHistory encBits)) encUnary :=
-      ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-        (ComputableInPolyTime.length_bits_comp hu)).of_enc_eq fun z => by simp
+        fun _ => rfl).comp (by polytime)
     rw [hG'def]
-    exact ComputableInPolyTime.bitsTakeWithInput (hG.comp (hd.prod henc)) hcount
+    polytime
   refine mem_MA_of_adviceProver hppt (fun a ha P => hproof.sound a ha P) hG' ℓ ρ fun a ha => ?_
   -- the advice of a member
   obtain ⟨w₀, hw₀, hw₀G⟩ := hℓ₀ (Np.eval (encBits a).length)
-  have hw : ∀ h q, G' (frame a ++ w₀, (h, q)) =
+  have hw : ∀ h q, G' (delimit a ++ w₀, (h, q)) =
       (G (w₀, encReplyInput encBits (a, (h, q)))).take (c * ((encBits a).length + 1) ^ d) := by
     intro h q
     rw [hG'eval, undelimit_delimit_append, dropDelimited_delimit_append]
     rfl
-  have hρw (h : History) (q : List Bool) : (G' (frame a ++ w₀, (h, q))).length ≤
+  have hρw (h : History) (q : List Bool) : (G' (delimit a ++ w₀, (h, q))).length ≤
       c * ((encBits a).length + 1) ^ d := by
     rw [hw]
     exact List.length_take_le _ _
@@ -230,19 +216,32 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
       (∀ e ∈ h, e.1.length ≤ c₁ * ((encBits a).length + 1) ^ d₁ ∧
         e.2.length ≤ c * ((encBits a).length + 1) ^ d) →
       m.length ≤ c₁ * ((encBits a).length + 1) ^ d₁ →
-      G' (frame a ++ w₀, (h, m)) = bestR (a, (h, m)) := by
+      G' (delimit a ++ w₀, (h, m)) = bestR (a, (h, m)) := by
     intro h m hlen hent hm
     have hN := length_encReplyInput_le a h m hlen.le hent hm
     have hG0 := hw₀G (encReplyInput encBits (a, (h, m))) (hN.trans (le_of_eq (hNp _).symm))
     rw [hw, hG0, Dec.decode_enc]
     exact List.take_of_length_le (hbestlen (a, (h, m)))
-  refine ⟨frame a ++ w₀, ?_, fun h q => (hρw h q).trans_eq (hρ _).symm, ?_⟩
+  refine ⟨delimit a ++ w₀, ?_, fun h q => (hρw h q).trans_eq (hρ _).symm, ?_⟩
   · rw [hℓ]
-    simp only [List.length_append, length_frame, encBits_apply] at hw₀ ⊢
-    lia
+    enc_len at hw₀ ⊢
   · rw [acceptProb_ofHistoryFun_congr M (fun S oracle s => hreal a S oracle s)
-      (c * ((encBits a).length + 1) ^ d) (fun h q => G' (frame a ++ w₀, (h, q)))
+      (c * ((encBits a).length + 1) ^ d) (fun h q => G' (delimit a ++ w₀, (h, q)))
       (fun h q => bestR (a, (h, q))) (fun h q => hρw h q) hgg]
     exact hbestacc a ha
+
+/-- **`PSPACE = MA` for every instance encoding if `PSPACE ⊆ P/poly`**
+[ImpagliazzoKabanetsWigderson2002], [BabaiFortnowNisanWigderson1993]: lifts
+`PSPACE_subset_MA_of_PSPACE_subset_PPoly` along `image_TQBF_pspaceHard`, with the reverse
+inclusion `MA ⊆ Σ₂ᵖ ⊆ PSPACE`. -/
+theorem PSPACE_eq_MA_of_PSPACE_subset_PPoly
+    (hS : ∀ L : Language Bool, (L : Set (List Bool)) ∈ PSPACE encBits →
+      L ∈ Cslib.Circuits.Boolean.PPoly)
+    {α : Type} (enc : α ↪ List Bool) : PSPACE enc = MA enc := by
+  have hTQBF : encQBF '' TQBF ∈ MA encBits :=
+    PSPACE_subset_MA_of_PSPACE_subset_PPoly hS image_TQBF_mem_PSPACE
+  exact Set.Subset.antisymm
+    (fun _ hA => (image_TQBF_pspaceHard enc _ hA).mem_MA hTQBF)
+    (MA_subset_SigmaP_two.trans (SigmaP_subset_PSPACE 2))
 
 end Cslib.Complexity.EasyWitness

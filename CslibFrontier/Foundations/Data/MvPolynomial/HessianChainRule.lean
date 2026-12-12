@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Monad
 import Mathlib.Data.Finsupp.Weight
 
@@ -18,7 +19,8 @@ import Mathlib.Data.Finsupp.Weight
 # The chain rule for formal Hessians
 
 Substituting polynomials `L k` for the variables of `p` transforms partial derivatives by the
-chain rule `∂ᵢ (p ∘ L) = ∑ₖ (∂ₖ p ∘ L) · ∂ᵢ Lₖ` (`MvPolynomial.pderiv_aeval`). At a point `x`, the
+chain rule `∂ᵢ (p ∘ L) = ∑ₖ (∂ₖ p ∘ L) · ∂ᵢ Lₖ` (`Cslib.ForMathlib.MvPolynomial.pderiv_aeval`).
+At a point `x`, the
 Hessian of `p ∘ L` is `Jᵀ · Hess p (L x) · J` plus the Hessians of the `L k` weighted by the
 gradient of `p`, where `J` is the Jacobian of `L` at `x`. An affine substitution (each `L k` of
 total degree at most one) has vanishing Hessians, so it can only lower the rank of the Hessian. No
@@ -62,11 +64,8 @@ theorem hessian_aeval [Fintype τ] (x : σ → R) (L : τ → MvPolynomial σ R)
   ext i j
   simp only [hessian, gradient, Matrix.add_apply, Matrix.mul_apply, Matrix.transpose_apply,
     Matrix.of_apply, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
-  simp only [pderiv_aeval, pderiv_mul, map_add, map_mul, map_sum, eval_aeval,
-    Finset.sum_add_distrib, Finset.sum_mul]
-  refine congrArg₂ (· + ·)
-    (Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_) rfl
-  ring
+  sum_ring [Cslib.ForMathlib.MvPolynomial.pderiv_aeval, pderiv_mul, map_add, map_mul, map_sum,
+    eval_aeval]
 
 /-- A polynomial of total degree at most one has zero Hessian at every point. -/
 theorem hessian_eq_zero_of_totalDegree_le_one (x : σ → R) {p : MvPolynomial σ R}

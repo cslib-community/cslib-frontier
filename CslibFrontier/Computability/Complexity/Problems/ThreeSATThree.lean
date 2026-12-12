@@ -82,7 +82,7 @@ theorem numberCopy_injective : Function.Injective numberCopy :=
 /-- Numbering copies is polynomial-time without expanding the original binary label. -/
 @[fun_prop]
 theorem computableInPolyTime_numberCopy :
-    ComputableInPolyTime numberCopy (encPair encNat (encPair encUnary encUnary)) encNat := by
+    ComputableInPolyTime numberCopy (encProd encNat (encProd encUnary encUnary)) encNat := by
   unfold numberCopy copyCodec
   fun_prop
 
@@ -92,7 +92,8 @@ def verifier (x : CNF ℕ × List Bool) : Bool :=
     (x.1.vars.all fun v => decide (x.1.vars.count v ≤ 3)) && SAT.verifier x
 
 /-- The occurrence restriction is a polynomial-time guard on the usual SAT verifier. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier ThreeSATThree := by
+theorem isVerifier : ∀ a, a ∈ ThreeSATThree ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
   have he : ThreeSATThree = {φ | ((φ.all fun c => decide (c.length ≤ 3)) &&
       (φ.vars.all fun v => decide (φ.vars.count v ≤ 3))) = true ∧ φ ∈ SAT} := by
     ext φ
@@ -104,17 +105,17 @@ theorem isVerifier : IsVerifier encCNF Polynomial.X verifier ThreeSATThree := by
     · exact ho v hv
     · simp [List.count_eq_zero.2 hv]
   rw [he]
-  exact SAT.isVerifier.guard
+  exact mem_iff_exists_certificate_guard _ SAT.isVerifier
 
 /-- The width/occurrence tests and SAT evaluation run in native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   fun_prop [verifier]
 
 /-- 3SAT-3 belongs to NP under the ordinary binary CNF encoding. -/
 theorem mem_NP : ThreeSATThree ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end ThreeSATThree
 

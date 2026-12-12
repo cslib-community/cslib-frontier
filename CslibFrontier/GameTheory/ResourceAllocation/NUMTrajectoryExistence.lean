@@ -10,7 +10,9 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
+import Mathlib.Analysis.Convex.Deriv
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.MeasureTheory.Function.AbsolutelyContinuous
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
@@ -802,12 +804,9 @@ private theorem sum_linear_eq {L S : Type*} [Fintype L] (ctx : CompactSelEuler L
         ctx.hn n * (ctx.g (ctx.seq n k) l - (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq n k)) l)) =
       ctx.hn n * ((∑ k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.g (ctx.seq n k) l) -
         ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) * (ctx.c₀ l + ctx.svc (ctx.fAvg t δ n) l)) := by
-  have hsum_c : ∑ _k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.c₀ l =
-      ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) * ctx.c₀ l := by
-    rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
-  rw [← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_add_distrib, hsum_c,
-    ctx.sum_svc_fAvg_eq hlt l]
-  ring
+  rw [mul_add ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ), ← ctx.sum_svc_fAvg_eq hlt l,
+    ← Nat.card_Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ← nsmul_eq_mul, ← Finset.sum_const]
+  sum_ring
 
 private theorem bilinear_maxWeight_approx {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
     {t δ : ℝ} (ht : 0 < t) (hδ : 0 < δ) {N₀ : ℕ} (hN₀ : ∀ n ≥ N₀, ctx.hn n < δ / 3)
@@ -1417,8 +1416,8 @@ theorem clampedMyopicRate_spec {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
     x ∈ Icc (0 : ℝ) X ∧
     derivWithin u (Ici 0) x = max (derivWithin u (Ici 0) X) (min q (derivWithin u (Ici 0) 0)) := by
   classical
-  have hcont : ContinuousOn (derivWithin u (Ici 0)) (Icc 0 X) := fun z hz =>
-    (continuousWithinAt_derivWithin_of_admissible hu hz.1).mono fun w hw => hw.1
+  have hcont : ContinuousOn (derivWithin u (Ici 0)) (Icc 0 X) :=
+    hu.continuousOn_derivWithin.mono Icc_subset_Ici_self
   have hanti : AntitoneOn (derivWithin u (Ici 0)) (Ici 0) := hu.derivWithin_antitoneOn
   have hle_end : derivWithin u (Ici 0) X ≤ derivWithin u (Ici 0) 0 := hanti le_rfl hX hX
   dsimp only [clampedMyopicRate]
@@ -1441,7 +1440,7 @@ theorem clampedMyopicRate_spec {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
 theorem continuous_clampedMyopicRate {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
     (hstrict : StrictConcaveOn ℝ (Ici 0) u) {X : ℝ} (hX : 0 ≤ X) :
     Continuous (clampedMyopicRate u X) := by
-  have hanti := strictAntiOn_derivWithin_of_strictConcaveOn hstrict hu.differentiableOn
+  have hanti := hstrict.strictAntiOn_derivWithin hu.differentiableOn
   rw [Metric.continuous_iff]
   intro q ε hε
   obtain ⟨η, hη_pos, hmod⟩ := uniform_modulus_of_strictAntiOn hanti hX hε
@@ -1521,7 +1520,7 @@ theorem myopic_rate_eq_of_routePrice_eq {u : ℝ → ℝ}
     (hle₁ : derivWithin u (Ici 0) x₁ ≤ q) (heq₁ : 0 < x₁ → derivWithin u (Ici 0) x₁ = q)
     (hle₂ : derivWithin u (Ici 0) x₂ ≤ q) (heq₂ : 0 < x₂ → derivWithin u (Ici 0) x₂ = q) :
     x₁ = x₂ := by
-  have hanti := strictAntiOn_derivWithin_of_strictConcaveOn hstrict hu.differentiableOn
+  have hanti := hstrict.strictAntiOn_derivWithin hu.differentiableOn
   by_contra hne
   rcases lt_or_gt_of_ne hne with hlt | hgt
   · linarith [hanti hx₁ hx₂ hlt, hle₁, heq₂ (lt_of_le_of_lt hx₁ hlt)]

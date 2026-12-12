@@ -16,6 +16,7 @@ import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
 
 /-!
@@ -163,7 +164,7 @@ private theorem uniformList_inputLength (n : ℕ) :
       BitString.uniformOfFintype_map_flatten_take (fun _ : Fin (samples n) => n) fun _ => le_rfl
   rw [inputLength, add_assoc, BitString.uniformList_add (keyBits n),
     BitString.uniformList_add (samples n * n), ← hpoints]
-  simp only [BitString.uniformList, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [BitString.uniformList, pmf_norm]
 
 /-- The learner obtained from an inverter `A` for the labelling map, as an output law: run `A` on
 the encoded sample and read a key from the first `keyBits n` bits of its answer. This is the
@@ -197,16 +198,14 @@ theorem learningExperiment_inconsistent_le (A : Inverter) (n : ℕ) :
           fun c => (K, x, c)
   have hleft : learningExperiment keyBits samples F A n = Q.map fun (K, x, c) =>
       (K, examples (family keyBits F n K) x, BitString.ofList (keyBits n) c) := by
-    simp only [Q, learningExperiment, labelInversion, inverterLearner, uniformExamples,
-      PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    simp only [Q, learningExperiment, labelInversion, inverterLearner, uniformExamples, pmf_norm]
   have hright : ProbComp.eval (OneWayReindex.familyInversionGame (inputLength keyBits samples)
       (labelMap keyBits samples F) A n) =
       Q.map fun (K, x, c) =>
         labelMap keyBits samples F n (c.take (inputLength keyBits samples n)) ==
           encodeSample (examples (family keyBits F n K) x) := by
-    simp only [OneWayReindex.familyInversionGame, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, uniformList_inputLength, PMF.bind_bind, PMF.bind_map,
-      Function.comp_def, labelMap_append, Q, PMF.map_bind, PMF.map_comp, PMF.bind_const]
+    simp only [OneWayReindex.familyInversionGame, BitString.eval_sampleList,
+      uniformList_inputLength, labelMap_append, Q, pmf_norm, PMF.bind_const]
     rfl
   rw [hleft, hright, PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_apply_singleton,
     PMF.toOuterMeasure_map_apply]
@@ -234,18 +233,18 @@ length and the sample count are. -/
 theorem computableInPolyTime_labelMap
     (hkeyBits : ComputableInPolyTime keyBits encUnary encUnary)
     (hsamples : ComputableInPolyTime samples encUnary encUnary)
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encPair encUnary encBits)
+    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encProd encUnary encBits)
       encBool) :
     ComputableInPolyTime (fun p : ℕ × List Bool => labelMap keyBits samples F p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   have hrows : ComputableInPolyTime
       (fun p : ℕ × List Bool => BitString.listRows (samples p.1) p.1 (p.2.drop (keyBits p.1)))
-      (encPair encUnary encBits) (encList encBits) := by
+      (encProd encUnary encBits) (encList encBits) := by
     fun_prop
   have hword : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool =>
         (p.1.1, BitString.listRow (keyBits p.1.1) 0 p.1.2 ++ p.2))
-      (encPair (encPair encUnary encBits) encBits) (encPair encUnary encBits) := by
+      (encProd (encProd encUnary encBits) encBits) (encProd encUnary encBits) := by
     fun_prop
   exact hrows.bitsFlatten.bitsAppend (.mapToBitsWithInput hrows (hF.comp hword))
 
@@ -270,7 +269,7 @@ theorem exists_isPPT_inverter_frequently_learningExperiment_le_of_not_exists_wea
     (hOWF : ¬ ∃ f, WeakOneWay f)
     (hkeyBits : ComputableInPolyTime keyBits encUnary encUnary)
     (hsamples : ComputableInPolyTime samples encUnary encUnary)
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encPair encUnary encBits)
+    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2) (encProd encUnary encBits)
       encBool)
     {q : Polynomial ℕ} (hq : ∀ n, 0 < q.eval n) :
     ∃ A : Inverter, IsPPT encBits A ∧ ∃ᶠ n in atTop, ∀ ε : ℝ, 0 ≤ ε →

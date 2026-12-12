@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
@@ -61,7 +62,7 @@ structure ExactLengthVerifier where
   /-- The witness length is computable in polynomial time, in binary. -/
   witnessLen_polyTime : ComputableInPolyTime witnessLen encBits encNat
   /-- The verifier is computable within time `time` and space `space`. -/
-  verify_computableInO : ComputableInO verify (encPair encBits encBits) encBool time space
+  verify_computableInO : ComputableInO verify (encProd encBits encBits) encBool time space
 
 namespace ExactLengthVerifier
 

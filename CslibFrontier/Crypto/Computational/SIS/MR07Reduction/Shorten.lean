@@ -22,20 +22,16 @@ public import CslibFrontier.Foundations.Data.Matrix.RowTable
 
 import Mathlib.Data.List.GetD
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Int.Table
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Basis Shortening Helpers for the Micciancio–Regev Reduction
@@ -67,33 +63,11 @@ open scoped BigOperators _root_.Matrix RealInnerProductSpace
 
 attribute [local irreducible] encRat encIntBin encNat encUnary IntTable.enc RatTable.enc
 
-private theorem cpt_comp2 {α β₁ β₂ γ : Type}
-    {eA : α ↪ List Bool} {e₁ : β₁ ↪ List Bool} {e₂ : β₂ ↪ List Bool} {eC : γ ↪ List Bool}
-    {h : β₁ → β₂ → γ} {f : α → β₁} {g : α → β₂}
-    (hh : ComputableInPolyTime (fun p : β₁ × β₂ => h p.fst p.snd) (encPair e₁ e₂) eC)
-    (hf : ComputableInPolyTime f eA e₁) (hg : ComputableInPolyTime g eA e₂) :
-    ComputableInPolyTime (fun a => h (f a) (g a)) eA eC :=
-  hh.comp (hf.prod hg)
-
-private theorem cpt_comp3 {α β₁ β₂ β₃ γ : Type}
-    {eA : α ↪ List Bool} {e₁ : β₁ ↪ List Bool} {e₂ : β₂ ↪ List Bool}
-    {e₃ : β₃ ↪ List Bool} {eC : γ ↪ List Bool}
-    {h : β₁ → β₂ → β₃ → γ} {f₁ : α → β₁} {f₂ : α → β₂} {f₃ : α → β₃}
-    (hh : ComputableInPolyTime (fun p : (β₁ × β₂) × β₃ => h p.fst.fst p.fst.snd p.snd)
-      (encPair (encPair e₁ e₂) e₃) eC)
-    (hf₁ : ComputableInPolyTime f₁ eA e₁) (hf₂ : ComputableInPolyTime f₂ eA e₂)
-    (hf₃ : ComputableInPolyTime f₃ eA e₃) :
-    ComputableInPolyTime (fun a => h (f₁ a) (f₂ a) (f₃ a)) eA eC :=
-  hh.comp ((hf₁.prod hf₂).prod hf₃)
-
 private theorem foldl_max_le_nat (l : List ℕ) (f : ℕ → ℕ) (a B : ℕ) (ha : a ≤ B)
     (hf : ∀ x ∈ l, f x ≤ B) :
-    l.foldl (fun acc j => max acc (f j)) a ≤ B := by
-  induction l generalizing a with
-  | nil => exact ha
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    exact ih _ (max_le ha (hf x List.mem_cons_self)) fun y hy => hf y (List.mem_cons_of_mem x hy)
+    l.foldl (fun acc j => max acc (f j)) a ≤ B :=
+  List.foldlRecOn (motive := fun acc => acc ≤ B) l (fun acc j => max acc (f j)) ha
+    fun _ hacc x hx => max_le hacc (hf x hx)
 
 /-! ### 1. Row-major `IntTable` column helpers and `RowTable.ofMatrix` bridge -/
 
@@ -154,7 +128,9 @@ theorem intTableColSqNorm_le_max (T : IntTable) {j : ℕ} (hj : j < T.numCols) :
         intTableColSqNorm T x ≤ l.foldl (fun acc k => max acc (intTableColSqNorm T k)) a := by
     intro l
     induction l with
-    | nil => intro a; simp
+    | nil =>
+      intro a
+      simp
     | cons y ys ih =>
       intro a
       simp only [List.foldl_cons]
@@ -175,65 +151,38 @@ theorem intTableMaxColSqNorm_le (T : IntTable) {B : ℕ}
 /-- For any nonempty-column table `T`, `intTableMaxSqNormIdx T < T.numCols`. -/
 theorem intTableMaxSqNormIdx_lt (T : IntTable) (hpos : 0 < T.numCols) :
     intTableMaxSqNormIdx T < T.numCols := by
-  have hfold : ∀ (l : List ℕ) (a : ℕ), a < T.numCols → (∀ x ∈ l, x < T.numCols) →
-      l.foldl
-        (fun best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best) a <
-        T.numCols := by
-    intro l
-    induction l with
-    | nil => intro a ha _; exact ha
-    | cons x xs ih =>
-      intro a ha hall
-      simp only [List.foldl_cons]
-      refine ih _ ?_ fun y hy => hall y (List.mem_cons_of_mem x hy)
-      split_ifs
-      · exact hall x List.mem_cons_self
-      · exact ha
-  exact hfold (List.range T.numCols) 0 hpos fun x hx => List.mem_range.mp hx
+  refine List.foldlRecOn (motive := fun best => best < T.numCols) _ _ hpos
+    fun best hbest j hj => ?_
+  split_ifs
+  · exact List.mem_range.mp hj
+  · exact hbest
 
 @[local fun_prop]
 private theorem computableInPolyTime_intTableEntry :
     ComputableInPolyTime (fun p : (IntTable × ℕ) × ℕ => p.1.1.entry p.1.2 p.2)
-      (encPair (encPair IntTable.enc encUnary) encUnary) encIntBin := by
+      (encProd (encProd IntTable.enc encUnary) encUnary) encIntBin := by
   change ComputableInPolyTime (fun p : (IntTable × ℕ) × ℕ => Cslib.rowEntry p.1.1.rows p.1.2 p.2)
-    (encPair (encPair IntTable.enc encUnary) encUnary) encIntBin
+    (encProd (encProd IntTable.enc encUnary) encUnary) encIntBin
   exact computableInPolyTime_rowEntry (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- Polynomial-time certificate for extracting column `j` of a row-major `IntTable`. -/
 private theorem computableInPolyTime_intTableCol :
     ComputableInPolyTime (fun p : IntTable × ℕ => intTableCol p.fst p.snd)
-      (encPair IntTable.enc encUnary) (encList encIntBin) := by
-  unfold intTableCol
-  have hrange : ComputableInPolyTime (fun p : IntTable × ℕ => List.range p.fst.numRows)
-      (encPair IntTable.enc encUnary) (encList encUnary) := by fun_prop
-  have hbody : ComputableInPolyTime (fun q : (IntTable × ℕ) × ℕ => q.fst.fst.entry q.snd q.fst.snd)
-      (encPair (encPair IntTable.enc encUnary) encUnary) encIntBin :=
-    computableInPolyTime_intTableEntry.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun q : (IntTable × ℕ) × ℕ => ((q.fst.fst, q.snd), q.fst.snd))
-        (encPair (encPair IntTable.enc encUnary) encUnary)
-        (encPair (encPair IntTable.enc encUnary) encUnary))
-  exact ComputableInPolyTime.mapWithInput hrange hbody
+      (encProd IntTable.enc encUnary) (encList encIntBin) := by
+  realize_ppt [intTableCol]
 
 /-- Polynomial-time certificate for `intTableColSqNorm`. -/
+@[local fun_prop]
 theorem computableInPolyTime_intTableColSqNorm :
     ComputableInPolyTime (fun p : IntTable × ℕ => intTableColSqNorm p.1 p.2)
-      (encPair IntTable.enc encUnary) encNat := by
-  unfold intTableColSqNorm
-  have hnr : ComputableInPolyTime (fun p : IntTable × ℕ => p.1.numRows)
-      (encPair IntTable.enc encUnary) encUnary := by fun_prop
-  have hdot : ComputableInPolyTime
-      (fun p : IntTable × ℕ =>
-        ListMatrix.dotProduct p.1.numRows (intTableCol p.1 p.2) (intTableCol p.1 p.2))
-      (encPair IntTable.enc encUnary) encIntBin :=
-    listDotProduct.comp
-      (hnr.prod (computableInPolyTime_intTableCol.prod computableInPolyTime_intTableCol))
-  exact intBin_natAbs.comp hdot
+      (encProd IntTable.enc encUnary) encNat := by
+  have _ := computableInPolyTime_intTableCol
+  realize_ppt [intTableColSqNorm]
 
 private theorem length_intTableEnc_eq (T : IntTable) :
     (IntTable.enc T).length =
       2 * T.numRows + 1 + (2 * T.numCols + 1 + (encList (encList encIntBin) T.rows).length) := by
-  rw [IntTable.enc_apply, length_encPair, length_encPair, encUnary_apply, List.length_replicate,
+  rw [IntTable.enc_apply, length_encProd, length_encProd, encUnary_apply, List.length_replicate,
     encUnary_apply, List.length_replicate]
 
 private theorem natAbs_entry_lt_two_pow_enc (T : IntTable) (i j : ℕ) :
@@ -258,8 +207,10 @@ private theorem natAbs_entry_lt_two_pow_enc (T : IntTable) (i j : ℕ) :
       rw [length_encIntBin] at hlen_z
       have hsize : T.rows[i][j].natAbs.size ≤ L := by omega
       exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hsize)
-    · rw [List.getD_eq_default _ _ (by omega)]; simp
-  · rw [List.getD_eq_default T.rows [] (by omega), List.getD_nil]; simp
+    · rw [List.getD_eq_default _ _ (by omega)]
+      simp
+  · rw [List.getD_eq_default T.rows [] (by omega), List.getD_nil]
+    simp
 
 private theorem intTableColSqNorm_le_numRows_mul_two_pow (T : IntTable) (j : ℕ) :
     intTableColSqNorm T j ≤ T.numRows * 2 ^ (2 * (IntTable.enc T).length) := by
@@ -285,13 +236,15 @@ private theorem intTableColSqNorm_lt_two_pow (T : IntTable) (j : ℕ) :
   have hmul : T.numRows * 2 ^ (2 * L) < 2 ^ (L + 1) * 2 ^ (2 * L) :=
     Nat.mul_lt_mul_of_pos_right hnr_lt (Nat.two_pow_pos _)
   have hpow : 2 ^ (L + 1) * 2 ^ (2 * L) = 2 ^ (3 * L + 1) := by
-    rw [← pow_add]; congr 1; omega
+    rw [← pow_add]
+    congr 1
+    omega
   exact h1.trans_lt (hpow ▸ hmul)
 
 private theorem computableInPolyTime_intTableColsFoldl {β : Type} {encB : β ↪ List Bool}
     (init : β) (step : IntTable → β → ℕ → β) (B : IntTable → ℕ)
     (hstep : ComputableInPolyTime (fun q : (IntTable × β) × ℕ => step q.1.1 q.1.2 q.2)
-      (encPair (encPair IntTable.enc encB) encUnary) encB)
+      (encProd (encProd IntTable.enc encB) encUnary) encB)
     (hB : PolyBounded (fun T : IntTable => (IntTable.enc T).length) B)
     (hbound : ∀ T i, i ≤ (List.range T.numCols).length →
       (encB (((List.range T.numCols).take i).foldl (step T) init)).length ≤ B T) :
@@ -302,78 +255,53 @@ private theorem computableInPolyTime_intTableColsFoldl {β : Type} {encB : β �
     (init := fun _ => init) (step := step) (by fun_prop) (by fun_prop) (.const init)
     hstep hB hbound
 
-private theorem computableInPolyTime_intTableStepColSqNorm {β : Type} (encB : β ↪ List Bool) :
-    ComputableInPolyTime (fun q : (IntTable × β) × ℕ => intTableColSqNorm q.1.1 q.2)
-      (encPair (encPair IntTable.enc encB) encUnary) encNat :=
-  computableInPolyTime_intTableColSqNorm.comp
-    (((fst IntTable.enc encB).comp (fst _ _)).prod (snd _ _))
-
 /-- Polynomial-time certificate for `intTableMaxColSqNorm`. -/
 theorem computableInPolyTime_intTableMaxColSqNorm :
     ComputableInPolyTime intTableMaxColSqNorm IntTable.enc encNat := by
   have hstep : ComputableInPolyTime
       (fun q : (IntTable × ℕ) × ℕ => max q.1.2 (intTableColSqNorm q.1.1 q.2))
-      (encPair (encPair IntTable.enc encNat) encUnary) encNat := by
-    have hacc : ComputableInPolyTime (fun q : (IntTable × ℕ) × ℕ => q.1.2)
-        (encPair (encPair IntTable.enc encNat) encUnary) encNat := by fun_prop
-    have hcol := computableInPolyTime_intTableStepColSqNorm encNat
-    exact ((binary_lt' hacc hcol).ite_decide hcol hacc).of_enc_eq fun q => congrArg encNat (by
-      by_cases h : q.fst.snd < intTableColSqNorm q.fst.fst q.snd
-      · simp [h, max_eq_right h.le]
-      · simp [h, max_eq_left (Nat.le_of_not_lt h)])
+      (encProd (encProd IntTable.enc encNat) encUnary) encNat := by
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun q : (IntTable × ℕ) × ℕ =>
+        if q.1.2 < intTableColSqNorm q.1.1 q.2 then intTableColSqNorm q.1.1 q.2 else q.1.2)
+      (encProd (encProd IntTable.enc encNat) encUnary) encNat).of_enc_eq fun q =>
+      congrArg encNat ?_
+    by_cases h : q.1.2 < intTableColSqNorm q.1.1 q.2
+    · simp [h, max_eq_right h.le]
+    · simp [h, max_eq_left (Nat.le_of_not_lt h)]
   refine computableInPolyTime_intTableColsFoldl (encB := encNat) 0
     (fun T acc j => max acc (intTableColSqNorm T j))
     (fun T => 3 * (IntTable.enc T).length + 1) hstep
     (PolyBounded.of_forall_le 3 1 fun T => by simp) fun T i _ => ?_
-  have hlt_fold : ∀ (l : List ℕ) (a : ℕ), a < 2 ^ (3 * (IntTable.enc T).length + 1) →
-      l.foldl (fun acc j => max acc (intTableColSqNorm T j)) a <
-        2 ^ (3 * (IntTable.enc T).length + 1) := by
-    intro l
-    induction l with
-    | nil => intro a ha; exact ha
-    | cons x xs ih =>
-      intro a ha
-      simp only [List.foldl_cons]
-      exact ih _ (max_lt ha (intTableColSqNorm_lt_two_pow T x))
-  exact length_encNat_le_of_lt_two_pow
-    (hlt_fold ((List.range T.numCols).take i) 0 (Nat.pow_pos (by decide : 0 < 2)))
+  refine length_encNat_le_of_lt_two_pow <|
+    List.foldlRecOn (motive := fun acc => acc < 2 ^ (3 * (IntTable.enc T).length + 1)) _ _
+      (Nat.pow_pos (by decide : 0 < 2)) fun _ hacc x _ =>
+      max_lt hacc (intTableColSqNorm_lt_two_pow T x)
 
 /-- Polynomial-time certificate for `intTableMaxSqNormIdx`. -/
+@[local fun_prop]
 theorem computableInPolyTime_intTableMaxSqNormIdx :
     ComputableInPolyTime intTableMaxSqNormIdx IntTable.enc encUnary := by
   have hstep : ComputableInPolyTime
       (fun q : (IntTable × ℕ) × ℕ =>
         if intTableColSqNorm q.1.1 q.1.2 < intTableColSqNorm q.1.1 q.2 then q.2 else q.1.2)
-      (encPair (encPair IntTable.enc encUnary) encUnary) encUnary := by
-    have hbest : ComputableInPolyTime (fun q : (IntTable × ℕ) × ℕ => intTableColSqNorm q.1.1 q.1.2)
-        (encPair (encPair IntTable.enc encUnary) encUnary) encNat :=
-      computableInPolyTime_intTableColSqNorm.comp (fst _ _)
-    have hj := computableInPolyTime_intTableStepColSqNorm encUnary
-    exact (binary_lt' hbest hj).ite_decide (snd _ _) ((snd IntTable.enc encUnary).comp (fst _ _))
+      (encProd (encProd IntTable.enc encUnary) encUnary) encUnary := by
+    realize_ppt
   refine computableInPolyTime_intTableColsFoldl (encB := encUnary) 0
     (fun T best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best)
     (fun T => (IntTable.enc T).length) hstep
     (PolyBounded.of_forall_le 1 1 fun T => by simp) fun T i _ => ?_
-  have hle_fold : ∀ (l : List ℕ) (a : ℕ), a ≤ T.numCols → (∀ x ∈ l, x ≤ T.numCols) →
-      l.foldl
-        (fun best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best)
-        a ≤ T.numCols := by
-    intro l
-    induction l with
-    | nil => intro a ha _; exact ha
-    | cons x xs ih =>
-      intro a ha hall
-      simp only [List.foldl_cons]
-      refine ih _ ?_ fun y hy => hall y (List.mem_cons_of_mem x hy)
-      split_ifs
-      · exact hall x List.mem_cons_self
-      · exact ha
   have hres_le : ((List.range T.numCols).take i).foldl
       (fun best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best) 0 ≤
-      T.numCols :=
-    hle_fold _ 0 (Nat.zero_le _) fun x hx => (List.mem_range.mp (List.mem_of_mem_take hx)).le
+      T.numCols := by
+    refine List.foldlRecOn (motive := fun best => best ≤ T.numCols) _ _
+      (Nat.zero_le _) fun _ hbest x hx => ?_
+    split_ifs
+    · exact (List.mem_range.mp (List.mem_of_mem_take hx)).le
+    · exact hbest
   have hnc_le : T.numCols ≤ (IntTable.enc T).length := by
-    have hL := length_intTableEnc_eq T; omega
+    have hL := length_intTableEnc_eq T
+    omega
   simpa [encUnary_apply] using hres_le.trans hnc_le
 
 /-- Exact cast equality between `intTableColSqNorm T j` and `MR07Shorten.sqNormRat`. -/
@@ -412,7 +340,9 @@ theorem intTableMaxSqNormIdx_eq_maxSqNormIndex {m : ℕ} (T : IntTable)
         init).val := by
     intro l
     induction l with
-    | nil => intro init; rfl
+    | nil =>
+      intro init
+      rfl
     | cons j rest ih =>
       intro init
       simp only [List.map_cons, List.foldl_cons]
@@ -439,43 +369,18 @@ theorem intTableMaxSqNormIdx_eq_maxSqNormIndex {m : ℕ} (T : IntTable)
 /-- Direct `ComputableInPolyTime` certificate for `MR07Shorten.ratOrthoScale`. -/
 private theorem computableInPolyTime_ratOrthoScale :
     ComputableInPolyTime (fun p : ℚ × ℚ => MR07Shorten.ratOrthoScale p.fst p.snd)
-      (encPair encRat encRat) encRat := by
-  unfold MR07Shorten.ratOrthoScale
-  have hq : ComputableInPolyTime (fun p : ℚ × ℚ => p.fst / p.snd) (encPair encRat encRat) encRat :=
-    rat_div' (fst encRat encRat) (snd encRat encRat)
-  have hp : ComputableInPolyTime (fun p : ℚ × ℚ => (p.fst / p.snd).num.toNat)
-      (encPair encRat encRat) encNat := by
-    have hnum : ComputableInPolyTime (fun p : ℚ × ℚ => (p.fst / p.snd).num)
-        (encPair encRat encRat) encIntBin := rat_num.comp hq
-    have hneg : ComputableInPolyTime (fun p : ℚ × ℚ => decide ((p.fst / p.snd).num < 0))
-        (encPair encRat encRat) encBool := intBin_isNeg.comp hnum
-    have habs : ComputableInPolyTime (fun p : ℚ × ℚ => (p.fst / p.snd).num.natAbs)
-        (encPair encRat encRat) encNat := intBin_natAbs.comp hnum
-    exact (hneg.ite_decide (.const 0) habs).of_enc_eq fun p => congrArg encNat (by
-      by_cases h : (p.fst / p.snd).num < 0
-      · simp [h, Int.toNat_of_nonpos h.le]
-      · simp only [h, ↓reduceIte]
-        have hnn : 0 ≤ (p.fst / p.snd).num := Int.not_lt.mp h
-        omega)
-  have hd : ComputableInPolyTime (fun p : ℚ × ℚ => (p.fst / p.snd).den)
-      (encPair encRat encRat) encNat := rat_den.comp hq
-  have hnum_nat : ComputableInPolyTime
-      (fun p : ℚ × ℚ => Nat.sqrt (64 * (p.fst / p.snd).num.toNat * (p.fst / p.snd).den) + 1)
-      (encPair encRat encRat) encNat := by
-    have hprod : ComputableInPolyTime
-        (fun p : ℚ × ℚ => 64 * (p.fst / p.snd).num.toNat * (p.fst / p.snd).den)
-        (encPair encRat encRat) encNat :=
-      binary_mul' (binary_mul' (.const 64) hp) hd
-    exact binary_add' (binary_sqrt' hprod) (.const 1)
-  have hnum_q : ComputableInPolyTime
-      (fun p : ℚ × ℚ =>
-        ((Nat.sqrt (64 * (p.fst / p.snd).num.toNat * (p.fst / p.snd).den) + 1 : ℕ) : ℚ))
-      (encPair encRat encRat) encRat :=
-    (rat_intCast.comp (intBin_natCast.comp hnum_nat)).of_enc_eq fun _ => by simp
-  have hden_q : ComputableInPolyTime (fun p : ℚ × ℚ => 16 * ((p.fst / p.snd).den : ℚ))
-      (encPair encRat encRat) encRat :=
-    rat_mul' (.const 16) ((rat_intCast.comp (intBin_natCast.comp hd)).of_enc_eq fun _ => by simp)
-  exact rat_div' hnum_q hden_q
+      (encProd encRat encRat) encRat := by
+  have _ : ComputableInPolyTime (fun z : ℤ => z.toNat) encIntBin encNat :=
+    (by realize_ppt : ComputableInPolyTime
+      (fun z : ℤ => if z < 0 then 0 else z.natAbs) encIntBin encNat).of_enc_eq fun z =>
+      congrArg encNat (by
+        by_cases h : z < 0
+        · simp [h, Int.toNat_of_nonpos h.le]
+        · simp only [h, ↓reduceIte]
+          omega)
+  have _ : ComputableInPolyTime (fun n : ℕ => (n : ℚ)) encNat encRat :=
+    (rat_intCast.comp intBin_natCast).of_enc_eq fun _ => by simp
+  realize_ppt [MR07Shorten.ratOrthoScale]
 
 /-- Denominator-clearing exact rational squared norm of `v : List ℚ` (first `n` coordinates),
 reusing `BareissElimination.{rowDenomProd, clearRow}` and a single integer dot product. -/
@@ -501,33 +406,25 @@ private theorem sqNormRatList_eq_sqNormRat (n : ℕ) (v : List ℚ) :
     have hcast : ((v[k.val].num * Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) = (D : ℚ) * v[k.val] :=
       cast_clearRow_mem (List.getElem_mem hk)
     rw [show (v[k.val].num : ℚ) * ((Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) =
-        ((v[k.val].num * Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) by push_cast; rfl, hcast]
+        ((v[k.val].num * Int.ofNat (D / v[k.val].den) : ℤ) : ℚ) by
+      push_cast
+      rfl, hcast]
     change ((D : ℚ) * v[k.val] * ((D : ℚ) * v[k.val])) / ((D : ℚ) * (D : ℚ)) = v[k.val] ^ 2
     field_simp [hDQ]
-  · have hlen : (v.map fun q => q.num * Int.ofNat (D / q.den)).length ≤ k.val := by simp; omega
+  · have hlen : (v.map fun q => q.num * Int.ofNat (D / q.den)).length ≤ k.val := by
+      simp only [List.length_map]
+      omega
     rw [List.getD_eq_default _ _ hlen, List.getD_eq_default _ _ (by omega)]
     simp
 
 /-- Polynomial-time certificate for `sqNormRatList`. -/
 private theorem computableInPolyTime_sqNormRatList :
     ComputableInPolyTime (fun p : ℕ × List ℚ => sqNormRatList p.fst p.snd)
-      (encPair encUnary (encList encRat)) encRat := by
-  unfold sqNormRatList
-  have hD : ComputableInPolyTime (fun p : ℕ × List ℚ => rowDenomProd p.snd)
-      (encPair encUnary (encList encRat)) encNat :=
-    rowDenomProd_computableInPolyTime.comp (snd encUnary (encList encRat))
-  have hvNum : ComputableInPolyTime (fun p : ℕ × List ℚ => clearRow p.snd)
-      (encPair encUnary (encList encRat)) (encList encIntBin) :=
-    clearRow_computableInPolyTime.comp (snd encUnary (encList encRat))
-  have hdot : ComputableInPolyTime
-      (fun p : ℕ × List ℚ => ListMatrix.dotProduct p.fst (clearRow p.snd) (clearRow p.snd))
-      (encPair encUnary (encList encRat)) encIntBin :=
-    listDotProduct.comp ((fst encUnary (encList encRat)).prod (hvNum.prod hvNum))
-  have hden2 : ComputableInPolyTime
-      (fun p : ℕ × List ℚ => ((rowDenomProd p.snd * rowDenomProd p.snd : ℕ) : ℤ))
-      (encPair encUnary (encList encRat)) encIntBin :=
-    intBin_natCast.comp (binary_mul' hD hD)
-  exact rat_divInt' hdot hden2
+      (encProd encUnary (encList encRat)) encRat := by
+  have _ := rowDenomProd_computableInPolyTime
+  have _ := clearRow_computableInPolyTime
+  have _ := intBin_natCast
+  realize_ppt [sqNormRatList]
 
 /-- Build the `(T.numCols - 1) × T.numRows` `RatTable` whose rows are the columns `j ≠ iStar`
 of row-major `IntTable` `T` (matching `MR07Shorten.omitRowTable`). -/
@@ -540,46 +437,9 @@ private def omitColAsRatRows (T : IntTable) (iStar : ℕ) : RatTable :=
 
 private theorem computableInPolyTime_omitColAsRatRows :
     ComputableInPolyTime (fun p : IntTable × ℕ => omitColAsRatRows p.1 p.2)
-      (encPair IntTable.enc encUnary) RatTable.enc := by
-  unfold omitColAsRatRows
-  have hm : ComputableInPolyTime (fun p : IntTable × ℕ => p.1.numCols - 1)
-      (encPair IntTable.enc encUnary) encUnary := by fun_prop
-  have hnr : ComputableInPolyTime (fun p : IntTable × ℕ => p.1.numRows)
-      (encPair IntTable.enc encUnary) encUnary := by fun_prop
-  have hrows : ComputableInPolyTime
-      (fun p : IntTable × ℕ =>
-        (List.range (p.1.numCols - 1)).map fun a =>
-          let j := if a < p.2 then a else a + 1
-          (List.range p.1.numRows).map fun k => (p.1.entry k j : ℚ))
-      (encPair IntTable.enc encUnary) (encList (encList encRat)) := by
-    have houter : ComputableInPolyTime
-        (fun p : IntTable × ℕ => List.range (p.1.numCols - 1))
-        (encPair IntTable.enc encUnary) (encList encUnary) := by fun_prop
-    have hrow : ComputableInPolyTime
-        (fun q : (IntTable × ℕ) × ℕ =>
-          let j := if q.2 < q.1.2 then q.2 else q.2 + 1
-          (List.range q.1.1.numRows).map fun k => (q.1.1.entry k j : ℚ))
-        (encPair (encPair IntTable.enc encUnary) encUnary) (encList encRat) := by
-      have hinner : ComputableInPolyTime
-          (fun q : (IntTable × ℕ) × ℕ => List.range q.1.1.numRows)
-          (encPair (encPair IntTable.enc encUnary) encUnary) (encList encUnary) := by fun_prop
-      have hentry : ComputableInPolyTime
-          (fun r : ((IntTable × ℕ) × ℕ) × ℕ =>
-            let j := if r.1.2 < r.1.1.2 then r.1.2 else r.1.2 + 1
-            (r.1.1.1.entry r.2 j : ℚ))
-          (encPair (encPair (encPair IntTable.enc encUnary) encUnary) encUnary) encRat := by
-        let encR := encPair (encPair (encPair IntTable.enc encUnary) encUnary) encUnary
-        have hj : ComputableInPolyTime
-            (fun r : ((IntTable × ℕ) × ℕ) × ℕ => if r.1.2 < r.1.1.2 then r.1.2 else r.1.2 + 1)
-            encR encUnary := by fun_prop
-        have hT : ComputableInPolyTime (fun r : ((IntTable × ℕ) × ℕ) × ℕ => r.1.1.1)
-            encR IntTable.enc := by fun_prop
-        have hk : ComputableInPolyTime (fun r : ((IntTable × ℕ) × ℕ) × ℕ => r.2)
-            encR encUnary := by fun_prop
-        exact rat_intCast.comp (computableInPolyTime_intTableEntry.comp ((hT.prod hk).prod hj))
-      exact ComputableInPolyTime.mapWithInput hinner hentry
-    exact ComputableInPolyTime.mapWithInput houter hrow
-  exact RatTable.enc_mk_polyTime hm hnr hrows
+      (encProd IntTable.enc encUnary) RatTable.enc := by
+  have _ := rat_intCast
+  realize_ppt [omitColAsRatRows]
 
 private theorem omitColAsRatRows_eq_omitRowTable {m : ℕ} (T : IntTable)
     (hr : T.numRows = m + 1) (hc : T.numCols = m + 1) (iStar : Fin (m + 1)) :
@@ -588,7 +448,8 @@ private theorem omitColAsRatRows_eq_omitRowTable {m : ℕ} (T : IntTable)
   cases T with
   | mk numRows numCols rows =>
     dsimp only at hr hc
-    subst hr; subst hc
+    subst hr
+    subst hc
     dsimp only [omitColAsRatRows, MR07Shorten.omitRowTable]
     have hm : m + 1 - 1 = m := by omega
     rw [hm]
@@ -607,7 +468,9 @@ private theorem omitColAsRatRows_eq_omitRowTable {m : ℕ} (T : IntTable)
           · rw [ite_eq_left hlt,
               Fin.succAbove_of_castSucc_lt _ _ (by simpa [Fin.lt_def] using hlt)]
             rfl
-          · rw [ite_eq_right hlt, Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def]; omega)]
+          · rw [ite_eq_right hlt,
+              Fin.succAbove_of_le_castSucc iStar ⟨a, by simpa using ha2⟩
+                (Fin.le_def.mpr (Nat.le_of_not_lt hlt))]
             rfl
         exact congrArg (fun j => ((RowTable.mk (m + 1) (m + 1) rows).entry k j : ℚ)) hsucc.symm
 
@@ -616,35 +479,17 @@ private def scaleRatList (ρ : ℚ) (v : List ℚ) (n : ℕ) : List ℚ :=
 
 private theorem computableInPolyTime_scaleRatList :
     ComputableInPolyTime (fun p : (ℚ × List ℚ) × ℕ => scaleRatList p.1.1 p.1.2 p.2)
-      (encPair (encPair encRat (encList encRat)) encUnary) (encList encRat) := by
-  unfold scaleRatList
-  let encP := encPair (encPair encRat (encList encRat)) encUnary
-  have hrange : ComputableInPolyTime (fun p : (ℚ × List ℚ) × ℕ => List.range p.2)
-      encP (encList encUnary) := by fun_prop
-  have hbody : ComputableInPolyTime
-      (fun q : ((ℚ × List ℚ) × ℕ) × ℕ => q.1.1.1 * q.1.1.2.getD q.2 0)
-      (encPair encP encUnary) encRat :=
-    rat_mul'
-      ((fst encRat (encList encRat)).comp
-        ((fst (encPair encRat (encList encRat)) encUnary).comp (fst encP encUnary)))
-      ((ComputableInPolyTime.listGetD (encA := encRat) 0).comp
-        (((snd encRat (encList encRat)).comp
-          ((fst (encPair encRat (encList encRat)) encUnary).comp (fst encP encUnary))).prod
-          (snd encP encUnary)))
-  exact ComputableInPolyTime.mapWithInput hrange hbody
+      (encProd (encProd encRat (encList encRat)) encUnary) (encList encRat) := by
+  realize_ppt [scaleRatList]
 
 private def ratOrthoKernelVec (T : IntTable) : List ℚ :=
   (ratKernelBasis (omitColAsRatRows T (intTableMaxSqNormIdx T))).headD []
 
 private theorem computableInPolyTime_ratOrthoKernelVec :
     ComputableInPolyTime ratOrthoKernelVec IntTable.enc (encList encRat) := by
-  have hiStar : ComputableInPolyTime intTableMaxSqNormIdx IntTable.enc encUnary :=
-    computableInPolyTime_intTableMaxSqNormIdx
-  have hM : ComputableInPolyTime (fun T => omitColAsRatRows T (intTableMaxSqNormIdx T))
-      IntTable.enc RatTable.enc :=
-    computableInPolyTime_omitColAsRatRows.comp (id'.prod hiStar)
-  exact (ComputableInPolyTime.headD (encA := encList encRat) []).comp
-    (ratKernelBasis_computableInPolyTime.comp hM)
+  have _ := computableInPolyTime_omitColAsRatRows
+  have _ := ratKernelBasis_computableInPolyTime
+  realize_ppt [ratOrthoKernelVec]
 
 /-- Executable strict-PPT rational orthogonal target `t : List ℚ` for row-major `IntTable` `T`,
 matching `MR07Shorten.ratOrthoTarget` entry-by-entry. -/
@@ -659,26 +504,13 @@ def ratOrthoTargetIntTable (T : IntTable) : List ℚ :=
 /-- Polynomial-time certificate for `ratOrthoTargetIntTable`. -/
 theorem computableInPolyTime_ratOrthoTargetIntTable :
     ComputableInPolyTime ratOrthoTargetIntTable IntTable.enc (encList encRat) := by
-  have hiStar : ComputableInPolyTime intTableMaxSqNormIdx IntTable.enc encUnary :=
-    computableInPolyTime_intTableMaxSqNormIdx
-  have hvList : ComputableInPolyTime ratOrthoKernelVec IntTable.enc (encList encRat) :=
-    computableInPolyTime_ratOrthoKernelVec
-  have hsqS : ComputableInPolyTime (fun T => (intTableColSqNorm T (intTableMaxSqNormIdx T) : ℚ))
-      IntTable.enc encRat :=
-    (rat_intCast.comp (intBin_natCast.comp
-      (computableInPolyTime_intTableColSqNorm.comp (id'.prod hiStar)))).of_enc_eq fun _ => by simp
-  have hnr : ComputableInPolyTime RowTable.numRows IntTable.enc encUnary := by fun_prop
-  have hsqV : ComputableInPolyTime
-      (fun T => sqNormRatList T.numRows (ratOrthoKernelVec T))
-      IntTable.enc encRat :=
-    cpt_comp2 computableInPolyTime_sqNormRatList hnr hvList
-  have hρ : ComputableInPolyTime
-      (fun T => MR07Shorten.ratOrthoScale
-        (intTableColSqNorm T (intTableMaxSqNormIdx T) : ℚ)
-        (sqNormRatList T.numRows (ratOrthoKernelVec T)))
-      IntTable.enc encRat :=
-    cpt_comp2 computableInPolyTime_ratOrthoScale hsqS hsqV
-  exact cpt_comp3 computableInPolyTime_scaleRatList hρ hvList hnr
+  have _ := computableInPolyTime_ratOrthoKernelVec
+  have _ := computableInPolyTime_sqNormRatList
+  have _ := computableInPolyTime_ratOrthoScale
+  have _ := computableInPolyTime_scaleRatList
+  have _ : ComputableInPolyTime (fun n : ℕ => (n : ℚ)) encNat encRat :=
+    (rat_intCast.comp intBin_natCast).of_enc_eq fun _ => by simp
+  realize_ppt [ratOrthoTargetIntTable]
 
 /-- Entry-by-entry equality between `ratOrthoTargetIntTable T` and `MR07Shorten.ratOrthoTarget`. -/
 private theorem ratOrthoTargetIntTable_getD_eq {m : ℕ} (T : IntTable)
@@ -689,7 +521,8 @@ private theorem ratOrthoTargetIntTable_getD_eq {m : ℕ} (T : IntTable)
   cases T with
   | mk nr nc rows =>
     dsimp only at hr hc
-    subst hr; subst hc
+    subst hr
+    subst hc
     let T' : IntTable := ⟨m + 1, m + 1, rows⟩
     let S : Fin (m + 1) → Fin (m + 1) → ℚ := fun j i => (T'.entry i.val j.val : ℚ)
     have hiStar : intTableMaxSqNormIdx T' = (MR07Shorten.maxSqNormIndex S).val :=
@@ -726,14 +559,16 @@ theorem ratOrthoTargetIntTable_spec {m : ℕ} (T : IntTable)
   let TMat : Matrix (Fin (m + 1)) (Fin (m + 1)) ℤ := Matrix.of fun i j => T.entry i.val j.val
   let S : Fin (m + 1) → Fin (m + 1) → ℚ := fun j i => (T.entry i.val j.val : ℚ)
   have hcol_eq : (fun j => MR07Shorten.toEuclidean (S j)) = intCol TMat := by
-    funext j; ext i
+    funext j
+    ext i
     simp [MR07Shorten.toEuclidean, intCol, TMat, S]
   have hcol_pt : ∀ j, MR07Shorten.toEuclidean (S j) = intCol TMat j :=
     fun j => congrFun hcol_eq j
   have ht_eq :
       MR07Shorten.toEuclidean (fun k : Fin (m + 1) => (ratOrthoTargetIntTable T).getD k.val 0) =
       MR07Shorten.toEuclidean (MR07Shorten.ratOrthoTarget S) := by
-    congr 1; funext k
+    congr 1
+    funext k
     exact ratOrthoTargetIntTable_getD_eq T hr hc k
   have hspec := MR07Shorten.ratOrthoTarget_spec S (hcol_eq.symm ▸ hli)
   have hmax := MR07Shorten.norm_maxSqNormIndex_eq_pi_norm S
@@ -790,147 +625,20 @@ def guardedUpdateIntTable (n : ℕ) (T : IntTable) (iStar : ℕ) (u : List ℤ) 
 
 private theorem computableInPolyTime_replaceColIntTable :
     ComputableInPolyTime (fun p : (IntTable × ℕ) × List ℤ => replaceColIntTable p.1.1 p.1.2 p.2)
-      (encPair (encPair IntTable.enc encUnary) (encList encIntBin)) IntTable.enc := by
+      (encProd (encProd IntTable.enc encUnary) (encList encIntBin)) IntTable.enc := by
   unfold replaceColIntTable
-  let encP := encPair (encPair IntTable.enc encUnary) (encList encIntBin)
-  have hnr : ComputableInPolyTime (fun p : (IntTable × ℕ) × List ℤ => p.1.1.numRows)
-      encP encUnary := by fun_prop
-  have hnc : ComputableInPolyTime (fun p : (IntTable × ℕ) × List ℤ => p.1.1.numCols)
-      encP encUnary := by fun_prop
-  have hrows : ComputableInPolyTime
-      (fun p : (IntTable × ℕ) × List ℤ =>
-        tabulateTable p.1.1.numRows p.1.1.numCols fun i j =>
-          if j = p.1.2 then p.2.getD i 0 else p.1.1.entry i j)
-      encP encIntTable := by
-    let encR := encPair (encPair encP encUnary) encUnary
-    have hg : ComputableInPolyTime
-        (fun r : (((IntTable × ℕ) × List ℤ) × ℕ) × ℕ =>
-          if r.2 = r.1.1.1.2 then r.1.1.2.getD r.1.2 0 else r.1.1.1.1.entry r.1.2 r.2)
-        encR encIntBin := by
-      have heq : ComputableInPolyTime
-          (fun r : (((IntTable × ℕ) × List ℤ) × ℕ) × ℕ => decide (r.2 = r.1.1.1.2))
-          encR encBool := by fun_prop
-      have hu : ComputableInPolyTime
-          (fun r : (((IntTable × ℕ) × List ℤ) × ℕ) × ℕ => r.1.1.2.getD r.1.2 0) encR encIntBin :=
-        (ComputableInPolyTime.listGetD (encA := encIntBin) 0).comp
-          (by fun_prop : ComputableInPolyTime
-            (fun r : (((IntTable × ℕ) × List ℤ) × ℕ) × ℕ => (r.1.1.2, r.1.2))
-            encR (encPair (encList encIntBin) encUnary))
-      have hent : ComputableInPolyTime
-          (fun r : (((IntTable × ℕ) × List ℤ) × ℕ) × ℕ => r.1.1.1.1.entry r.1.2 r.2)
-          encR encIntBin :=
-        computableInPolyTime_intTableEntry.comp
-          (by fun_prop : ComputableInPolyTime
-            (fun r : (((IntTable × ℕ) × List ℤ) × ℕ) × ℕ => ((r.1.1.1.1, r.1.2), r.2))
-            encR (encPair (encPair IntTable.enc encUnary) encUnary))
-      exact heq.ite_decide hu hent
-    exact computableInPolyTime_tabulateTable hnr hnc hg
-  exact IntTable.enc_mk_polyTime hnr hnc hrows
-
-private theorem computableInPolyTime_intTableIsSquareWF :
-    ComputableInPolyTime (fun p : ℕ × IntTable => intTableIsSquareWF p.1 p.2)
-      (encPair encUnary IntTable.enc) encBool := by
-  unfold intTableIsSquareWF
-  let encP := encPair encUnary IntTable.enc
-  have hall : ComputableInPolyTime
-      (fun p : ℕ × IntTable => p.2.rows.all fun row => decide (row.length = p.1))
-      encP encBool := by
-    have hrows : ComputableInPolyTime (fun p : ℕ × IntTable => p.2.rows)
-        encP (encList (encList encIntBin)) := by fun_prop
-    have hlen_row : ComputableInPolyTime
-        (fun q : (ℕ × IntTable) × List ℤ => decide (q.2.length = q.1.1))
-        (encPair encP (encList encIntBin)) encBool := by fun_prop
-    have hmap : ComputableInPolyTime
-        (fun p : ℕ × IntTable => p.2.rows.map fun row => decide (row.length = p.1))
-        encP (encList encBool) :=
-      ComputableInPolyTime.mapWithInput hrows hlen_row
-    have hfold : ComputableInPolyTime (fun l : List Bool => l.foldl (· && ·) true)
-        (encList encBool) encBool := by
-      refine ComputableInPolyTime.foldl' (encA := encBool) (encB := encBool)
-        (encL := encList encBool) (list := id) (init := fun _ => true) (step := fun a b => a && b)
-        (by fun_prop) (.const true) (by fun_prop)
-        (B := fun _ => 1) (PolyBounded.of_forall_le 1 0 fun _ => by simp)
-        fun _ _ _ => by simp [encBool_apply]
-    exact (hfold.comp hmap).of_enc_eq fun p => congrArg encBool (by
-      have hall_fold : ∀ (l : List (List ℤ)) (b : Bool),
-          (l.map fun row => decide (row.length = p.fst)).foldl (· && ·) b =
-            (b && l.all fun row => decide (row.length = p.fst)) := by
-        intro l
-        induction l with
-        | nil => intro b; simp
-        | cons r rs ih =>
-          intro b
-          simp only [List.map_cons, List.foldl_cons, List.all_cons, ih, Bool.and_assoc]
-      simpa using (hall_fold p.snd.rows true).symm)
-  have h1 : ComputableInPolyTime (fun p : ℕ × IntTable => decide (p.2.numRows = p.1))
-      encP encBool := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : ℕ × IntTable => decide (p.2.numCols = p.1))
-      encP encBool := by fun_prop
-  have h3 : ComputableInPolyTime (fun p : ℕ × IntTable => decide (p.2.rows.length = p.1))
-      encP encBool := by fun_prop
-  exact bool_and.comp ((bool_and.comp ((bool_and.comp (h1.prod h2)).prod h3)).prod hall)
+  exact IntTable.enc_mk_polyTime (by realize_ppt) (by realize_ppt)
+    (computableInPolyTime_tabulateTable (by realize_ppt) (by realize_ppt) (by realize_ppt))
 
 /-- Unconditional polynomial-time certificate for `guardedUpdateIntTable`. -/
 theorem computableInPolyTime_guardedUpdateIntTable :
     ComputableInPolyTime
       (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => guardedUpdateIntTable p.1.1 p.1.2 p.2.1 p.2.2)
-      (encPair (encPair encUnary IntTable.enc) (encPair encUnary (encList encIntBin)))
+      (encProd (encProd encUnary IntTable.enc) (encProd encUnary (encList encIntBin)))
       IntTable.enc := by
-  unfold guardedUpdateIntTable
-  let encIn := encPair (encPair encUnary IntTable.enc) (encPair encUnary (encList encIntBin))
-  have hwf : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => intTableIsSquareWF p.1.1 p.1.2) encIn encBool :=
-    computableInPolyTime_intTableIsSquareWF.comp (fst _ _)
-  have hi_lt : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => decide (p.2.1 < p.1.1)) encIn encBool := by fun_prop
-  have hu_len : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => decide (p.2.2.length = p.1.1))
-      encIn encBool := by fun_prop
-  have houter_cond : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) =>
-        intTableIsSquareWF p.1.1 p.1.2 && decide (p.2.1 < p.1.1) && decide (p.2.2.length = p.1.1))
-      encIn encBool :=
-    bool_and.comp ((bool_and.comp (hwf.prod hi_lt)).prod hu_len)
-  have hcand : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => replaceColIntTable p.1.2 p.2.1 p.2.2)
-      encIn IntTable.enc :=
-    computableInPolyTime_replaceColIntTable.comp
-      ((((snd encUnary IntTable.enc).comp (fst _ _)).prod ((fst encUnary _).comp (snd _ _))).prod
-        ((snd encUnary _).comp (snd _ _)))
-  have hvec : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => vecSqNormNat p.1.1 p.2.2) encIn encNat := by
-    unfold vecSqNormNat
-    have hn : ComputableInPolyTime (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => p.1.1)
-        encIn encUnary := by fun_prop
-    have hu : ComputableInPolyTime (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => p.2.2)
-        encIn (encList encIntBin) := by fun_prop
-    exact intBin_natAbs.comp (listDotProduct.comp (hn.prod (hu.prod hu)))
-  have hcol : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => intTableColSqNorm p.1.2 p.2.1) encIn encNat :=
-    computableInPolyTime_intTableColSqNorm.comp
-      (((snd encUnary IntTable.enc).comp (fst _ _)).prod ((fst encUnary _).comp (snd _ _)))
-  have hlt : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) =>
-        decide (vecSqNormNat p.1.1 p.2.2 < intTableColSqNorm p.1.2 p.2.1))
-      encIn encBool := binary_lt' hvec hcol
-  have hcand_rows : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => (replaceColIntTable p.1.2 p.2.1 p.2.2).rows)
-      encIn encIntTable :=
-    (by fun_prop : ComputableInPolyTime RowTable.rows IntTable.enc encIntTable).comp hcand
-  have hdet0 : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) =>
-        !decide (Cslib.Circuits.Rational.detRows (replaceColIntTable p.1.2 p.2.1 p.2.2).rows = 0))
-      encIn encBool :=
-    bool_not.comp (intBin_isZero.comp (Cslib.Circuits.Rational.detRows_polytime.comp hcand_rows))
-  have hinner_cond : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) =>
-        decide (vecSqNormNat p.1.1 p.2.2 < intTableColSqNorm p.1.2 p.2.1) &&
-          !decide (Cslib.Circuits.Rational.detRows
-            (replaceColIntTable p.1.2 p.2.1 p.2.2).rows = 0))
-      encIn encBool := bool_and.comp (hlt.prod hdet0)
-  have hT : ComputableInPolyTime (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => p.1.2)
-      encIn IntTable.enc := by fun_prop
-  exact houter_cond.ite (hinner_cond.ite hcand hT) hT
+  have _ := computableInPolyTime_replaceColIntTable
+  have _ := Cslib.Circuits.Rational.detRows_polytime
+  realize_ppt [guardedUpdateIntTable, intTableIsSquareWF, vecSqNormNat]
 
 private theorem replaceColIntTable_entry {T : IntTable} {iStar i j : ℕ} {u : List ℤ}
     (hi : i < T.numRows) (hj : j < T.numCols) :
@@ -1029,26 +737,33 @@ theorem linearIndependent_intCol_iff_det_ne_zero {n : ℕ} (M : Matrix (Fin n) (
       (∑ j : Fin n, c j • intCol M j = 0) ↔ MR *ᵥ c = 0 := by
     intro c
     constructor
-    · intro h; ext i; rw [← hcoord_sum c i, h]; rfl
-    · intro h; ext i
+    · intro h
+      ext i
+      rw [← hcoord_sum c i, h]
+      rfl
+    · intro h
+      ext i
       change (∑ j : Fin n, c j • intCol M j).ofLp i = 0
-      rw [hcoord_sum c i, h]; rfl
+      rw [hcoord_sum c i, h]
+      rfl
   rw [Fintype.linearIndependent_iff]
   constructor
   · intro hli hdet0
-    have hR0 : MR.det = 0 := by rw [hdetR, hdet0, Int.cast_zero]
+    have hR0 : MR.det = 0 := by
+      rw [hdetR, hdet0, Int.cast_zero]
     obtain ⟨c, hc_ne, hmul⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hR0
     exact hc_ne (funext (hli c ((hsum_eq c).mpr hmul)))
   · intro hdet c hc
     have hmul : MR *ᵥ c = 0 := (hsum_eq c).mp hc
-    have hunit : IsUnit MR.det :=
-      isUnit_iff_ne_zero.mpr (by rw [hdetR]; exact Int.cast_ne_zero.mpr hdet)
+    have hunit : IsUnit MR.det := isUnit_iff_ne_zero.mpr <| by
+      rw [hdetR]
+      exact Int.cast_ne_zero.mpr hdet
     have hc0 : c = 0 := by
       calc c = (1 : Matrix (Fin n) (Fin n) ℝ) *ᵥ c := (Matrix.one_mulVec c).symm
         _ = (MR⁻¹ * MR) *ᵥ c := by rw [Matrix.nonsing_inv_mul MR hunit]
         _ = MR⁻¹ *ᵥ (MR *ᵥ c) := (Matrix.mulVec_mulVec _ _ _).symm
         _ = 0 := by rw [hmul, Matrix.mulVec_zero]
-    intro j; exact congrFun hc0 j
+    exact fun j => congrFun hc0 j
 
 private theorem vecSqNormNat_cast_eq_norm_sq (n : ℕ) (u : List ℤ) :
     ((vecSqNormNat n u : ℕ) : ℝ) =
@@ -1087,22 +802,26 @@ theorem guardedUpdateIntTable_eq_shortenGuardedStep {n : ℕ}
   let uE : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 fun i => (u.getD i.val 0 : ℝ)
   let iCast : Fin (Module.finrank ℤ (intLattice B)) := Fin.cast (finrank_intLattice hB).symm iStar
   have hcand_col : intCol candMat = Function.update (intCol TMat) iStar uE := by
-    funext j; ext i
+    funext j
+    ext i
     have hi : i.val < T.numRows := hr.symm ▸ i.isLt
     have hj : j.val < T.numCols := hc.symm ▸ j.isLt
     have hent : candMat i j = if j = iStar then u.getD i.val 0 else TMat i j := by
       have h1 := replaceColIntTable_entry (T := T) (iStar := iStar.val) (u := u) hi hj
       simpa [candMat, TMat, cand, Fin.ext_iff] using h1
     by_cases hji : j = iStar
-    · subst hji; simp [intCol, uE, hent]
+    · subst hji
+      simp [intCol, uE, hent]
     · simp [intCol, hent, hji]
   have hcand_cast : intColCast B candMat hB = Function.update (intColCast B TMat hB) iCast uE := by
     funext k
     simp only [intColCast, Function.comp_apply, hcand_col]
     by_cases hk : k = iCast
-    · subst hk; simp [iCast]
-    · have hk' : Fin.cast (finrank_intLattice hB) k ≠ iStar := fun h =>
-        hk (by ext; simpa [iCast, Fin.ext_iff] using h)
+    · subst hk
+      simp [iCast]
+    · have hk' : Fin.cast (finrank_intLattice hB) k ≠ iStar := fun h => hk <| by
+        ext
+        simpa [iCast, Fin.ext_iff] using h
       simp [Function.update_of_ne hk, Function.update_of_ne hk']
   have hdet_eq : Cslib.Circuits.Rational.detRows cand.rows = candMat.det :=
     Cslib.Circuits.Rational.detRows_eq_det_of_rowEntry candMat
@@ -1128,26 +847,21 @@ theorem guardedUpdateIntTable_eq_shortenGuardedStep {n : ℕ}
   dsimp only [guardedUpdateIntTable, MR07Shorten.shortenGuardedStep]
   rw [houter]
   simp only [↓reduceIte]
+  have hcond_iff :
+      (decide (vecSqNormNat n u < intTableColSqNorm T iStar.val) &&
+        !decide (Cslib.Circuits.Rational.detRows cand.rows = 0)) = true ↔
+      uE ∈ intLattice B ∧ ‖uE‖ < ‖intColCast B TMat hB iCast‖ ∧
+        LinearIndependent ℝ (Function.update (intColCast B TMat hB) iCast uE) := by
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
+    exact ⟨fun h => ⟨hu_mem, hnorm_iff.mp h.1, hli_iff.mpr h.2⟩,
+      fun ⟨_, h1, h2⟩ => ⟨hnorm_iff.mpr h1, hli_iff.mp h2⟩⟩
+  dsimp only [TMat, uE, iCast] at hcond_iff
   by_cases hcond : (decide (vecSqNormNat n u < intTableColSqNorm T iStar.val) &&
       !decide (Cslib.Circuits.Rational.detRows cand.rows = 0)) = true
-  · have hcond' : uE ∈ intLattice B ∧ ‖uE‖ < ‖intColCast B TMat hB iCast‖ ∧
-        LinearIndependent ℝ (Function.update (intColCast B TMat hB) iCast uE) := by
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
-        decide_eq_false_iff_not] at hcond
-      exact ⟨hu_mem, hnorm_iff.mp hcond.1, hli_iff.mpr hcond.2⟩
-    dsimp only [TMat, uE, iCast] at hcond'
-    simp only [cand, hcond, ↓reduceIte]
-    rw [ite_eq_left hcond']
+  · simp only [cand, hcond, ↓reduceIte, ite_eq_left (hcond_iff.mp hcond)]
     exact hcand_cast
-  · have hcond' : ¬ (uE ∈ intLattice B ∧ ‖uE‖ < ‖intColCast B TMat hB iCast‖ ∧
-        LinearIndependent ℝ (Function.update (intColCast B TMat hB) iCast uE)) := by
-      rintro ⟨_, hlt, hli⟩
-      apply hcond
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
-      exact ⟨hnorm_iff.mpr hlt, hli_iff.mp hli⟩
-    dsimp only [TMat, uE, iCast] at hcond'
-    simp only [cand, hcond, Bool.false_eq_true, ↓reduceIte]
-    rw [ite_eq_right hcond']
+  · simp only [cand, hcond, Bool.false_eq_true, ↓reduceIte,
+      ite_eq_right (fun h => hcond (hcond_iff.mpr h))]
 
 /-! ### 4. Cubic `IntTable.enc` encoding-length bound for `IsPPTOn.iterateWith_spec` -/
 
@@ -1162,10 +876,7 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
   set L := (IntTable.enc B₀).length
   have hBenc : L =
       2 * n + 1 + (2 * n + 1 + (encList (encList encIntBin) B₀.rows).length) := by
-    dsimp only [L]
-    rw [IntTable.enc_apply, length_encPair, length_encPair, encUnary_apply, List.length_replicate,
-      encUnary_apply, List.length_replicate]
-    dsimp only; rw [hBr, hBc]
+    simpa only [L, hBr, hBc] using length_intTableEnc_eq B₀
   have hn_le : n ≤ L := by omega
   have hmaxB : intTableMaxColSqNorm B₀ ≤ n * 2 ^ (2 * L) :=
     intTableMaxColSqNorm_le B₀ fun j _ =>
@@ -1174,8 +885,8 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
     intro row hrow x hx
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hrow
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-    have hi' : i < T.numRows := by rw [← hTwf.1]; exact hi
-    have hj' : j < T.numCols := by rw [← hTwf.2 _ hrow]; exact hj
+    have hi' : i < T.numRows := hTwf.1.symm ▸ hi
+    have hj' : j < T.numCols := (hTwf.2 _ hrow).symm ▸ hj
     have heq : T.entry i j = (T.rows[i])[j] := by
       unfold RowTable.entry
       rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
@@ -1185,37 +896,31 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
     have hsq_bound : ((T.rows[i])[j]).natAbs ^ 2 < 2 ^ (4 * L) := by
       have h1 : ((T.rows[i])[j]).natAbs ^ 2 ≤ n * 2 ^ (2 * L) :=
         hsq_le.trans ((hnorm j (hTc ▸ hj')).trans hmaxB)
-      have hn_lt : n < 2 ^ L := lt_of_le_of_lt hn_le Nat.lt_two_pow_self
       have h2 : n * 2 ^ (2 * L) < 2 ^ L * 2 ^ (2 * L) :=
-        Nat.mul_lt_mul_of_pos_right hn_lt (Nat.two_pow_pos _)
+        Nat.mul_lt_mul_of_pos_right (lt_of_le_of_lt hn_le Nat.lt_two_pow_self) (Nat.two_pow_pos _)
       have h3 : 2 ^ L * 2 ^ (2 * L) ≤ 2 ^ (4 * L) := by
         rw [← pow_add]
         exact Nat.pow_le_pow_right (by decide) (by omega)
       exact lt_of_le_of_lt h1 (lt_of_lt_of_le h2 h3)
-    have habs_lt : ((T.rows[i])[j]).natAbs < 2 ^ (2 * L) := by
-      by_contra hge
-      push Not at hge
-      have hsq : (2 ^ (2 * L)) ^ 2 ≤ ((T.rows[i])[j]).natAbs ^ 2 := Nat.pow_le_pow_left hge 2
-      have hpow : (2 ^ (2 * L)) ^ 2 = 2 ^ (4 * L) := by rw [← pow_mul]; congr 1; omega
-      omega
+    have habs_lt : ((T.rows[i])[j]).natAbs < 2 ^ (2 * L) :=
+      (Nat.pow_lt_pow_iff_left (by decide : 2 ≠ 0)).mp <| by
+        simpa only [← pow_mul, mul_comm (2 * L) 2, show 2 * (2 * L) = 4 * L by omega] using
+          hsq_bound
     rw [length_encIntBin]
     have hsize : ((T.rows[i])[j]).natAbs.size ≤ 2 * L := Nat.size_le.mpr habs_lt
     omega
   have hrow_enc : ∀ row ∈ T.rows, (encList encIntBin row).length ≤ n * (4 * L + 5) := by
     intro row hrow
-    have hlen_row : row.length = n := (hTwf.2 row hrow).trans hTc
     have h := length_encList_le encIntBin row (b := 2 * L + 2) (hentry_enc row hrow)
-    rw [hlen_row] at h
-    exact h.trans (by ring_nf; exact le_rfl)
+    rw [(hTwf.2 row hrow).trans hTc] at h
+    exact h.trans_eq (by ring)
   have hrows_T : (encList (encList encIntBin) T.rows).length ≤ n * (2 * (n * (4 * L + 5)) + 1) := by
     have h := length_encList_le (encList encIntBin) T.rows (b := n * (4 * L + 5)) hrow_enc
     rw [hTwf.1, hTr] at h
     exact h
   have hTenc : (IntTable.enc T).length =
       2 * n + 1 + (2 * n + 1 + (encList (encList encIntBin) T.rows).length) := by
-    rw [IntTable.enc_apply, length_encPair, length_encPair, encUnary_apply, List.length_replicate,
-      encUnary_apply, List.length_replicate]
-    dsimp only; rw [hTr, hTc]
+    simpa only [hTr, hTc] using length_intTableEnc_eq T
   have hcubic : n * (2 * (n * (4 * L + 5)) + 1) ≤ L * (2 * (L * (4 * L + 5)) + 1) :=
     Nat.mul_le_mul hn_le
       (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ hn_le)) 1)
@@ -1228,18 +933,8 @@ theorem length_intTableEnc_le_of_colSqNorm_le {n : ℕ} {B₀ T : IntTable}
 (via `ComputableInPolyTime.binary_log_two`). -/
 theorem computableInPolyTime_shortenRoundBound :
     ComputableInPolyTime (fun p : ℕ × ℕ => MR07Shorten.shortenRoundBound p.fst p.snd)
-      (encPair encUnary encNat) encUnary := by
-  unfold MR07Shorten.shortenRoundBound
-  have hlog : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.log 2 p.snd)
-      (encPair encUnary encNat) encUnary :=
-    ComputableInPolyTime.binary_log_two.comp (snd encUnary encNat)
-  have h1 : ComputableInPolyTime (fun p : ℕ × ℕ => 2 * p.fst)
-      (encPair encUnary encNat) encUnary := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.log 2 p.snd + 1)
-      (encPair encUnary encNat) encUnary :=
-    unary_add.comp
-      (hlog.prod (ComputableInPolyTime.const (encIn := encPair encUnary encNat)
-        (encOut := encUnary) 1))
-  exact unary_mul.comp (h1.prod h2)
+      (encProd encUnary encNat) encUnary := by
+  have _ := ComputableInPolyTime.binary_log_two
+  realize_ppt [MR07Shorten.shortenRoundBound]
 
 end Cslib.Crypto.SIS.MR07

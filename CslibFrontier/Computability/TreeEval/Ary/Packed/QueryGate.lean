@@ -30,47 +30,49 @@ namespace Cslib.TreeEval.Ary.Packed.QueryGate
 
 open Turing Cslib.BitString
 
-/-- Supplier context, modulus, alphabet size, coordinate count, point and assignment limit:
-`(context, (modulus, alphabet, coords), point, limit)`. -/
-abbrev Params (γ : Type) := γ × (ℕ × ℕ × ℕ) × List ℕ × ℕ
+/-- Prime-field modulus, alphabet cardinality, and coordinate count of an interpolation grid. -/
+@[ext]
+structure GridParams where
+  /-- Field modulus `p`. -/
+  modulus : ℕ
+  /-- Alphabet size `s`. -/
+  alphabet : ℕ
+  /-- Coordinate count `n`. -/
+  coords : ℕ
 
-/-- The field modulus `p` of `Params`. -/
-abbrev Params.modulus {γ : Type} (p : Params γ) : ℕ := p.2.1.1
+/-- Supplier context, grid dimensions, interpolation point, and assignment loop limit. -/
+@[ext]
+structure Params (γ : Type) where
+  /-- Supplier context carried across table calls. -/
+  context : γ
+  /-- Field modulus, alphabet size, and coordinate count. -/
+  grid : GridParams
+  /-- Interpolation point coordinates. -/
+  point : List ℕ
+  /-- Assignment loop limit. -/
+  limit : ℕ
 
-/-- The alphabet size `s` of `Params`. -/
-abbrev Params.alphabet {γ : Type} (p : Params γ) : ℕ := p.2.1.2.1
-
-/-- The coordinate count `n` of `Params`. -/
-abbrev Params.coords {γ : Type} (p : Params γ) : ℕ := p.2.1.2.2
-
-/-- The interpolation point of `Params`. -/
-abbrev Params.point {γ : Type} (p : Params γ) : List ℕ := p.2.2.1
-
-/-- The assignment loop limit of `Params`. -/
-abbrev Params.limit {γ : Type} (p : Params γ) : ℕ := p.2.2.2
-
-/-- Parameters, the current assignment index and the sum accumulator:
-`(params, counter, acc)`. -/
-abbrev State (γ : Type) := Params γ × ℕ × ℕ
-
-/-- The fixed interpolation parameters of a caller state. -/
-abbrev State.params {γ : Type} (st : State γ) : Params γ := st.1
-
-/-- The current assignment index of a caller state. -/
-abbrev State.counter {γ : Type} (st : State γ) : ℕ := st.2.1
-
-/-- The running modular sum accumulator of a caller state. -/
-abbrev State.acc {γ : Type} (st : State γ) : ℕ := st.2.2
+/-- Caller state of the interpolation loop: fixed parameters, current assignment index, and
+running modular sum accumulator. -/
+@[ext]
+structure State (γ : Type) where
+  /-- Fixed interpolation parameters. -/
+  params : Params γ
+  /-- Current assignment index. -/
+  counter : ℕ
+  /-- Running modular sum accumulator. -/
+  acc : ℕ
 
 variable {γ τ : Type}
 
 /-- The fixed parameters with fresh assignment and sum counters. -/
-def initial (q : Params γ) : State γ := (q, 0, 0)
+def initial (q : Params γ) : State γ := ⟨q, 0, 0⟩
 
 /-- One local sum update after the table subroutine returns. -/
 def resume (answer : τ → ℕ) (q : State γ) (t : τ) : State γ :=
-  (q.params, gridSumStep q.params.modulus q.params.alphabet q.params.coords
-    (fun _ => answer t) q.params.point q.2)
+  let next := gridSumStep q.params.grid.modulus q.params.grid.alphabet q.params.grid.coords
+    (fun _ => answer t) q.params.point (q.counter, q.acc)
+  ⟨q.params, next.1, next.2⟩
 
 /-- Request one entry whenever the assignment index is below the explicit loop limit. -/
 def request (start : State γ → τ) (q : State γ) : Option τ :=
@@ -92,7 +94,8 @@ def machine (q : Params γ) (N : QueryMachine τ) (start : State γ → τ)
 
 /-- Pure assignment-loop states, used only to state the simulation invariant. -/
 def sumState (q : Params γ) (table : ℕ → ℕ) (j : ℕ) : State γ :=
-  (q, (gridSumStep q.modulus q.alphabet q.coords table q.point)^[j] (0, 0))
+  let st := (gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords table q.point)^[j] (0, 0)
+  ⟨q, st.1, st.2⟩
 
 @[simp] theorem sumState_zero (q : Params γ) (table : ℕ → ℕ) :
     sumState q table 0 = initial q := rfl
@@ -108,7 +111,7 @@ theorem sumState_counter (q : Params γ) (table : ℕ → ℕ) (j : ℕ) :
 
 /-- Every caller-prefix accumulator is reduced; no earlier table values are retained. -/
 theorem sumState_acc_lt (q : Params γ) (table : ℕ → ℕ) (j : ℕ)
-    (hp : 0 < q.modulus) : (sumState q table j).acc < q.modulus := by
+    (hp : 0 < q.grid.modulus) : (sumState q table j).acc < q.grid.modulus := by
   cases j with
   | zero => exact hp
   | succ j =>
@@ -121,13 +124,16 @@ theorem resume_sumState (q : Params γ) (table : ℕ → ℕ) (j : ℕ)
     (answer : τ → ℕ) (t : τ) (ht : answer t = table j) :
     resume answer (sumState q table j) t = sumState q table (j + 1) := by
   have hc := sumState_counter q table j
-  have hstep : gridSumStep q.modulus q.alphabet q.coords
-      (fun _ => answer t) q.point (sumState q table j).2 =
-      gridSumStep q.modulus q.alphabet q.coords table q.point
-        (sumState q table j).2 := by
+  have hstep : gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords
+      (fun _ => answer t) q.point ((sumState q table j).counter, (sumState q table j).acc) =
+      gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords table q.point
+        ((sumState q table j).counter, (sumState q table j).acc) := by
     simp only [gridSumStep, hc, ht]
-  change (q, gridSumStep q.modulus q.alphabet q.coords
-    (fun _ => answer t) q.point (sumState q table j).2) = _
+  change State.mk q
+    (gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords
+      (fun _ => answer t) q.point ((sumState q table j).counter, (sumState q table j).acc)).1
+    (gridSumStep q.grid.modulus q.grid.alphabet q.grid.coords
+      (fun _ => answer t) q.point ((sumState q table j).counter, (sumState q table j).acc)).2 = _
   rw [hstep]
   simp only [sumState, Function.iterate_succ_apply']
 
@@ -176,16 +182,16 @@ theorem exists_runFrom_sumState (q : Params γ) (N : QueryMachine τ)
 Its final accumulator, rather than the deliberately empty output stream, is the result. -/
 theorem exists_runFrom_interpolateGrid (q : Params γ) (N : QueryMachine τ)
     (start : State γ → τ) (answer : τ → ℕ) (w : List Bool) (table : ℕ → ℕ)
-    (hlimit : q.limit = q.alphabet ^ q.coords)
+    (hlimit : q.limit = q.grid.alphabet ^ q.grid.coords)
     (hsupplier : ∀ j < q.limit, ∃ T,
       (∀ i < T, N.halted (N.runFrom w (start (sumState q table j)) i) = false) ∧
       N.halted (N.runFrom w (start (sumState q table j)) T) = true ∧
       answer (N.runFrom w (start (sumState q table j)) T) = table j) :
     ∃ T, (machine q N start answer).runFrom w (.inl (initial q)) T =
-      .inl (q, q.limit,
-        interpolateGrid q.modulus q.alphabet q.coords table q.point) := by
+      .inl ⟨q, q.limit,
+        interpolateGrid q.grid.modulus q.grid.alphabet q.grid.coords table q.point⟩ := by
   obtain ⟨T, hT⟩ := exists_runFrom_sumState q N start answer w table hsupplier q.limit le_rfl
-  refine ⟨T, hT.trans (congrArg Sum.inl (Prod.ext rfl (Prod.ext (sumState_counter ..) ?_)))⟩
+  refine ⟨T, hT.trans (congrArg Sum.inl (State.ext rfl (sumState_counter ..) ?_))⟩
   simp only [sumState, interpolateGrid, hlimit]
 
 /-- The one-entry table consumed by the existing counter gate extension. -/
@@ -197,8 +203,10 @@ def gateTable {s b d r : ℕ} (hs : 0 < s)
 
 /-- Parameters for one output coordinate of the existing packed extension. -/
 def gateParams {p s d r : ℕ} (context : γ) (x : Fin d → Fin r → ZMod p) : Params γ :=
-  (context, (p, s, d * r),
-    List.ofFn (fun a : Fin (d * r) => (blocksEquiv.symm x a).val), s ^ (d * r))
+  { context
+    grid := ⟨p, s, d * r⟩
+    point := List.ofFn (fun a : Fin (d * r) => (blocksEquiv.symm x a).val)
+    limit := s ^ (d * r) }
 
 /-- A table supplier with the explicit same-input contract realizes the actual packed gate
 extension used by the iterative evaluator, rather than a separate interpolation specification. -/
@@ -219,7 +227,7 @@ theorem exists_runFrom_counterGateExtension {p s b d r : ℕ} (hs : 0 < s)
           T) = gateTable hs encode decode f i j) :
     ∃ T z, (machine (gateParams (s := s) context x) N start answer).runFrom w
         (.inl (initial (gateParams (s := s) context x))) T =
-        .inl (gateParams (s := s) context x, s ^ (d * r), z) ∧
+        .inl ⟨gateParams (s := s) context x, s ^ (d * r), z⟩ ∧
       (z : ZMod p) = counterGateExtension hs encode decode f x i := by
   obtain ⟨T, hT⟩ := exists_runFrom_interpolateGrid (gateParams (s := s) context x)
     N start answer w (gateTable hs encode decode f i) rfl hsupplier

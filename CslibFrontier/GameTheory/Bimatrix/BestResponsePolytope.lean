@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.GameTheory.Bimatrix.LemkeHowson
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -253,12 +254,10 @@ cone is `{0}`. -/
 theorem eq_zero_of_matP_mulVec_nonpos [Nonempty N] (hB : ∀ i j, 0 < G.B i j) {v : M → ℝ}
     (hv : G.matP *ᵥ v ≤ 0) : v = 0 := by
   have hnn (i : M) : 0 ≤ v i := by simpa [matP_mulVec] using hv (.inl i)
-  obtain ⟨j⟩ := ‹Nonempty N›
-  have hsum : ∑ i, v i * G.B i j = 0 :=
-    le_antisymm (by simpa [vecMul, dotProduct] using hv (.inr j))
-      (sum_nonneg fun i _ => mul_nonneg (hnn i) (hB i j).le)
-  exact funext fun i => (mul_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun i _ =>
-    mul_nonneg (hnn i) (hB i j).le).1 hsum i (mem_univ _))).resolve_right (hB i j).ne'
+  refine Matrix.eq_zero_of_mulVec_nonpos_of_nonneg (M := G.Bᵀ)
+    (fun j i => (hB i j).le) (fun i => ‹Nonempty N›.elim fun j => ⟨j, hB i j⟩) hnn
+    (fun j => ?_)
+  simpa [matP_mulVec, mulVec_transpose] using hv (.inr j)
 
 omit [Fintype M] [DecidableEq M] in
 /-- With positive payoffs to player 1, the best response polytope `Q` is bounded: its recession

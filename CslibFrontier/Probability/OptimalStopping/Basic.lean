@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Optimal stopping: independent observations and stopping rules
@@ -83,10 +84,7 @@ theorem jointLaw_append (laws₁ laws₂ : List (PMF α)) :
   induction laws₁ with
   | nil => simp only [List.nil_append, jointLaw_nil, PMF.pure_bind]; exact (PMF.map_id _).symm
   | cons μ laws ih =>
-    simp only [List.cons_append, jointLaw_cons, ih, PMF.bind_bind, PMF.map_bind, PMF.bind_map]
-    congr 1 with x : 1
-    simp only [Function.comp_def, PMF.map_comp]
-    rfl
+    simp only [List.cons_append, jointLaw_cons, ih, pmf_norm]
 
 /-- An expectation under `jointLaw` conditions on the first observation. -/
 theorem tsum_jointLaw_cons_mul (μ : PMF α) (laws : List (PMF α)) (k : List α → ℝ≥0∞) :

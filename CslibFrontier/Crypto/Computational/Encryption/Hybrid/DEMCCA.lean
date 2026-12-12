@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -72,7 +72,7 @@ noncomputable def hybridDEMGame (E : SymmetricCipher)
   let k ← E.keyGen n
   cca2GameOn (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits
     (fun _ => pure keys)
-    (fun n _ msg => (fun ct => encPair encBits encBits (encapsulated.2, ct)) <$>
+    (fun n _ msg => (fun ct => encProd encBits encBits (encapsulated.2, ct)) <$>
       E.encrypt n k msg)
     (hybridDecrypt ctSpace (fun n sk ct =>
       if ct == encapsulated.2 then some k else decaps n sk ct) E.decrypt)
@@ -86,14 +86,14 @@ noncomputable def hybridDEMHandler (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decBound : ℕ → List Bool → ℕ) (n : ℕ) (sk ctK : List Bool)
-    (request : Unit × List Bool) : WordOracleComp Bool (List Bool) :=
-  if encPair encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
+    (request : Unit × List Bool) : FunctionOracleComp Bool (List Bool) :=
+  if encProd encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
       ctSpace n (undelimit request.2) then
     if undelimit request.2 == ctK then
       List.take (decBound n (dropDelimited request.2)) <$>
         ProbOracleComp.query (true, dropDelimited request.2)
     else
-      pure (encOption encBits (hybridDecrypt ctSpace decaps E.decrypt n sk request.2))
+      pure (encSilentOption encBits (hybridDecrypt ctSpace decaps E.decrypt n sk request.2))
   else pure []
 
 /-- Both CCA phases for fixed original KEM keys and encapsulation. The hidden symmetric key
@@ -103,15 +103,15 @@ noncomputable def hybridDEMContinuation (E : SymmetricCipher)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (ctBound : ℕ → ℕ) (decBound : ℕ → List Bool → ℕ)
     (adversary : WordCCA2Adversary) (n : ℕ) (pk sk ctK : List Bool) :
-    WordOracleComp Bool Bool := do
+    FunctionOracleComp Bool Bool := do
   let handler := hybridDEMHandler E ctSpace decaps decBound n sk ctK
   let choice ← ProbOracleComp.simulate handler (adversary.choose n pk)
   if (ChoiceOut.msg₀ choice).length == n && (ChoiceOut.msg₁ choice).length == n then
     let ct ← List.take (ctBound n) <$> ProbOracleComp.query
-      (false, encPair encBits encBits (ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice))
+      (false, encProd encBits encBits (ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice))
     ProbOracleComp.simulate handler
       (adversary.guess n (ChoiceOut.state choice)
-        (encPair encBits encBits (ctK, ct)))
+        (encProd encBits encBits (ctK, ct)))
   else pure false
 
 /-- Simulate both public-key CCA phases, making exactly one valid symmetric encryption query
@@ -134,25 +134,25 @@ theorem run_hybridDEMHandler_before (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decBound : ℕ → List Bool → ℕ) (n : ℕ) (sk ctK k : List Bool) (bit : Bool)
-    (hbound : ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct)
+    (hbound : ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct)
     (request : Unit × List Bool) :
     (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (E.oneTimeCCAOracle n k bit))
       (hybridDEMHandler E ctSpace decaps decBound n sk ctK request)).run [] =
-      pure (encOption encBits (hybridDecrypt ctSpace
+      pure (encSilentOption encBits (hybridDecrypt ctSpace
         (fun n sk ct => if ct == ctK then some k else decaps n sk ct)
         E.decrypt n sk request.2), []) := by
   simp only [hybridDEMHandler, hybridDecrypt]
   split_ifs with hcanonical hkem
   · simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query]
     change (pure (List.take (decBound n (dropDelimited request.2))
-      (encOption encBits (E.decrypt n k (dropDelimited request.2))), []) :
+      (encSilentOption encBits (E.decrypt n k (dropDelimited request.2))), []) :
         ProbComp (List Bool × List (List Bool))) = _
     rw [List.take_of_length_le (hbound _)]
     rfl
   · simp only [OracleComp.interpret_pure, StateT.run_pure]
-  · simp only [OracleComp.interpret_pure, StateT.run_pure, encOption_none]
+  · simp only [OracleComp.interpret_pure, StateT.run_pure, encSilentOption_none]
 
 /-- After the challenge, symmetric challenge rejection agrees with exact hybrid-word
 rejection. Canonical framing and `ctSpace` membership are checked before reaching the symmetric
@@ -161,28 +161,28 @@ theorem run_hybridDEMHandler_after (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decBound : ℕ → List Bool → ℕ) (n : ℕ) (sk ctK k ctD : List Bool) (bit : Bool)
-    (hbound : ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct)
+    (hbound : ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct)
     (request : Unit × List Bool) :
     (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (E.oneTimeCCAOracle n k bit))
       (hybridDEMHandler E ctSpace decaps decBound n sk ctK request)).run [ctD] =
-      pure (if request.2 == encPair encBits encBits (ctK, ctD) then [] else
-        encOption encBits (hybridDecrypt ctSpace
+      pure (if request.2 == encProd encBits encBits (ctK, ctD) then [] else
+        encSilentOption encBits (hybridDecrypt ctSpace
           (fun n sk ct => if ct == ctK then some k else decaps n sk ct)
           E.decrypt n sk request.2), [ctD]) := by
-  by_cases hc : (encPair encBits encBits (undelimit request.2, dropDelimited request.2) ==
+  by_cases hc : (encProd encBits encBits (undelimit request.2, dropDelimited request.2) ==
       request.2 &&
       ctSpace n (undelimit request.2)) = true
   · have hc' := hc
     simp only [Bool.and_eq_true, beq_iff_eq] at hc'
     obtain ⟨hcPair, hctSpace⟩ := hc'
     by_cases hk : undelimit request.2 = ctK
-    · have heq : request.2 = encPair encBits encBits (ctK, ctD) ↔
+    · have heq : request.2 = encProd encBits encBits (ctK, ctD) ↔
           dropDelimited request.2 = ctD := by
-        rw [← hcPair, (encPair encBits encBits).injective.eq_iff, Prod.mk.injEq, hk]
+        rw [← hcPair, (encProd encBits encBits).injective.eq_iff, Prod.mk.injEq, hk]
         simp
-      have hc' : encPair encBits encBits (ctK, dropDelimited request.2) = request.2 := by
+      have hc' : encProd encBits encBits (ctK, dropDelimited request.2) = request.2 := by
         simpa only [hk] using hcPair
       have hs' : ctSpace n ctK = true := by
         simpa only [hk] using hctSpace
@@ -192,22 +192,22 @@ theorem run_hybridDEMHandler_after (E : SymmetricCipher)
       by_cases hd : dropDelimited request.2 = ctD
       · simp [hd]
       · simp [hd, List.take_of_length_le (hbound _)]
-    · have hne : request.2 ≠ encPair encBits encBits (ctK, ctD) :=
-        fun h => hk ((congrArg undelimit h).trans (undelimit_encPair_encBits _ _ _))
+    · have hne : request.2 ≠ encProd encBits encBits (ctK, ctD) :=
+        fun h => hk ((congrArg undelimit h).trans (undelimit_encProd_encBits _ _ _))
       simp only [hybridDEMHandler, hybridDecrypt, hc, beq_iff_eq, hk, hne, ↓reduceIte,
         OracleComp.interpret_pure, StateT.run_pure]
   · simp only [Bool.not_eq_true] at hc
     simp only [hybridDEMHandler, hybridDecrypt, hc, Bool.false_eq_true, ↓reduceIte,
-      OracleComp.interpret_pure, StateT.run_pure, encOption_none, ite_self]
+      OracleComp.interpret_pure, StateT.run_pure, encSilentOption_none, ite_self]
 
 private theorem eval_run_substituted_phase {α : Type}
     (oracle : Bool × List Bool → StateT (List (List Bool)) ProbComp (List Bool))
-    (handler : Unit × List Bool → WordOracleComp Bool (List Bool))
+    (handler : Unit × List Bool → FunctionOracleComp Bool (List Bool))
     (reply : Unit × List Bool → List Bool) (state : List (List Bool))
     (hstep : ∀ request, (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
       (handler request)).run state = pure (reply request, state))
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
       (ProbOracleComp.simulate handler program)).run state) =
@@ -231,7 +231,7 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
     (adversary : WordCCA2Adversary) (bit : Bool) (n : ℕ) (pk sk ctK k : List Bool)
     (hct : ∀ msg, msg.length = n → ∀ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support,
       ct.length ≤ ctBound n)
-    (hdec : ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
+    (hdec : ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
     ProbComp.eval (do
       let out ← (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -240,7 +240,7 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
       return out.1) =
     ProbComp.eval (cca2GameOn (fun n _ m0 m1 => (m0.length == n) && (m1.length == n))
       encBits (fun _ => pure (pk, sk))
-      (fun n _ msg => (fun ct => encPair encBits encBits (ctK, ct)) <$> E.encrypt n k msg)
+      (fun n _ msg => (fun ct => encProd encBits encBits (ctK, ct)) <$> E.encrypt n k msg)
       (hybridDecrypt ctSpace
         (fun n sk ct => if ct == ctK then some k else decaps n sk ct) E.decrypt)
       adversary bit n) := by
@@ -248,7 +248,7 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
     (fun n sk ct => if ct == ctK then some k else decaps n sk ct) E.decrypt
   have hchoose := eval_run_substituted_phase (E.oneTimeCCAOracle n k bit)
     (hybridDEMHandler E ctSpace decaps decBound n sk ctK)
-    (fun request => encOption encBits (decrypt n sk request.2)) []
+    (fun request => encSilentOption encBits (decrypt n sk request.2)) []
     (run_hybridDEMHandler_before E ctSpace decaps decBound n sk ctK k bit hdec)
     (adversary.choose n pk)
   simp only [pmf_norm, hybridDEMContinuation, cca2GameOn, OracleComp.interpret_bind,
@@ -262,12 +262,12 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
   · simp only [pmf_norm, hvalid, ↓reduceIte, OracleComp.interpret_bind, StateT.run_bind,
       OracleComp.interpret_map, ProbOracleComp.interpret_query, StateT.run_map]
     have henc : (E.oneTimeCCAOracle n k bit
-        (false, encPair encBits encBits
+        (false, encProd encBits encBits
           (ChoiceOut.msg₀ choice.1, ChoiceOut.msg₁ choice.1))).run [] =
         (do let ct ← E.encrypt n k
               (if bit then ChoiceOut.msg₁ choice.1 else ChoiceOut.msg₀ choice.1)
             return (ct, [ct])) := by
-      simp [StateT.run, SymmetricCipher.oneTimeCCAOracle, encPair_apply, encBits_apply,
+      simp [StateT.run, SymmetricCipher.oneTimeCCAOracle, encProd_apply, encBits_apply,
         undelimit_delimit_append, dropDelimited_delimit_append, hvalid]
     rw [henc]
     simp only [pmf_norm]
@@ -279,10 +279,10 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
     rw [List.take_of_length_le (hct _ hlen ct hmem)]
     have hguess := eval_run_substituted_phase (E.oneTimeCCAOracle n k bit)
       (hybridDEMHandler E ctSpace decaps decBound n sk ctK)
-      (fun request => if request.2 == encPair encBits encBits (ctK, ct) then [] else
-        encOption encBits (decrypt n sk request.2)) [ct]
+      (fun request => if request.2 == encProd encBits encBits (ctK, ct) then [] else
+        encSilentOption encBits (decrypt n sk request.2)) [ct]
       (run_hybridDEMHandler_after E ctSpace decaps decBound n sk ctK k ct bit hdec)
-      (adversary.guess n (ChoiceOut.state choice.1) (encPair encBits encBits (ctK, ct)))
+      (adversary.guess n (ChoiceOut.state choice.1) (encProd encBits encBits (ctK, ct)))
     rw [hguess]
     simp only [PMF.bind_map, Function.comp_def]
     congr 5
@@ -305,7 +305,7 @@ theorem eval_hybridDEMGame (E : SymmetricCipher)
     (adversary : WordCCA2Adversary) (bit : Bool) (n : ℕ)
     (hct : E.CiphertextLengthLE n (ctBound n))
     (hdec : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support,
-      ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
+      ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
     ProbComp.eval (hybridDEMGame E ctSpace keyGen encaps decaps adversary bit n) =
       ProbComp.eval (E.ccaOneTimeGame
         (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps decaps ctBound decBound
@@ -326,38 +326,18 @@ theorem eval_hybridDEMGame (E : SymmetricCipher)
     eval_run_hybridDEMContinuation E ctSpace decaps ctBound decBound adversary bit n keys.1 keys.2
       encapsulated.2 k (hct k hk) (hdec k hk)
 
-@[local fun_prop]
-private theorem computableInPolyTime_hybridDecrypt_comp {Msg α : Type}
-    {encMsg : Msg ↪ List Bool} {input : α ↪ List Bool}
-    {ctSpace : ℕ → List Bool → Bool}
-    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
-    {decryptSym : ℕ → List Bool → List Bool → Option Msg}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encBits))
-    (hdecryptSym : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decryptSym p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encMsg))
-    {n : α → ℕ} {sk ct : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hsk : ComputableInPolyTime sk input encBits)
-    (hct : ComputableInPolyTime ct input encBits) :
-    ComputableInPolyTime (fun a => hybridDecrypt ctSpace decaps decryptSym (n a) (sk a) (ct a))
-      input (encOption encMsg) :=
-  (computableInPolyTime_hybridDecrypt hctSpace hdecaps hdecryptSym).comp (hn.prod (hsk.prod hct))
-
 /-- Native bounded-read implementation of the canonical forwarding handler. -/
 @[fun_prop]
 theorem isOraclePPTOn_hybridDEMHandler (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encBits))
+      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits))
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {sk ctK request : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hsk : ComputableInPolyTime sk input encBits)
@@ -365,64 +345,42 @@ theorem isOraclePPTOn_hybridDEMHandler (E : SymmetricCipher)
     (hrequest : ComputableInPolyTime request input encBits) :
     IsOraclePPTOn input encBits (fun a =>
       hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a) ((), request a)) := by
-  have := E.decrypt_polyTime
   ppt [hybridDEMHandler]
 
 @[local fun_prop]
 private theorem isOraclePPTOn_hybridDEMInterpret (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encBits))
+      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits))
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {sk ctK : α → List Bool} {program : α → WordOracleComp Unit β}
+    {n : α → ℕ} {sk ctK : α → List Bool} {program : α → FunctionOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
     (hsk : ComputableInPolyTime sk input encBits)
     (hctK : ComputableInPolyTime ctK input encBits)
     (hprogram : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a)) (program a)) := by
-  have := E.decrypt_polyTime
-  have hhandler : IsOraclePPTOn (encPair input (encPair (encFinEnum Unit) encBits)) encBits
-      (fun p : α × (Unit × List Bool) =>
-        hybridDEMHandler E ctSpace decaps decBound (n p.1) (sk p.1) (ctK p.1) p.2) :=
-    isOraclePPTOn_hybridDEMHandler E hctSpace hdecaps hdecBound
-      (by polytime) (by polytime) (by polytime) (by polytime)
-  let resources := fun (a : α) (ct : List Bool) => decBound (n a) (dropDelimited ct) +
-    (encOption encBits (hybridDecrypt ctSpace decaps E.decrypt (n a) (sk a) ct)).length
-  have hres : ComputableInPolyTime (fun p : α × List Bool => resources p.1 p.2)
-      (encPair input encBits) encUnary := by
-    polytime [resources]
-  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  apply hprogram.interpret_preprocess_open' ComputableInPolyTime.id' hhandler hres
-  intro a request reply hreply
-  unfold hybridDEMHandler at hreply
-  split_ifs at hreply
-  · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    exact (List.length_take_le _ _).trans (Nat.le_add_right _ _)
-  · cases OracleComp.eq_of_mem_supportWith_pure hreply
-    exact Nat.le_add_left _ _
-  · cases OracleComp.eq_of_mem_supportWith_pure hreply
-    exact Nat.zero_le _
+      (hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a)) (program a)) :=
+  hprogram.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) .id' (by ppt)
 
 /-- Native implementation of both phases with a captured KEM environment. External replies
 are read only up to the supplied unary-computable limits. -/
 theorem isOraclePPTOn_hybridDEMContinuation (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encBits))
+      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits))
     {ctBound : ℕ → ℕ} (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {adversary : WordCCA2Adversary} (hA : adversary.IsPPT)
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {pk sk ctK : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
@@ -447,16 +405,16 @@ theorem isOraclePPT_hybridToOneTimeCCAAdversary (E : SymmetricCipher)
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encBits))
+      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits))
     {ctBound : ℕ → ℕ} (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {decBound : ℕ → List Bool → ℕ}
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {adversary : WordCCA2Adversary} (hA : adversary.IsPPT) :
     IsOraclePPT encBool
       (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps decaps ctBound decBound adversary) := by
@@ -471,12 +429,12 @@ theorem isPPTOn_hybridDEMGame (E : SymmetricCipher)
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encBits))
+      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits))
     {adversary : WordCCA2Adversary} (hA : adversary.IsPPT) (bit : Bool) :
     IsPPTOn encUnary encBool (hybridDEMGame E ctSpace keyGen encaps decaps adversary bit) := by
   obtain ⟨ctBound, hctPoly, hct⟩ := E.exists_ciphertext_length_bound_of_length_eq
@@ -497,9 +455,10 @@ side, `ctSpace` represents `C_kem`, and `hybridDEMGame` rejects ciphertexts whos
 fails `ctSpace`. On the DEM side, the source's 1CCA security (Definition 9.6, printed p. 363) rests
 on Attack Game 9.2, whose decryption queries lie in the ciphertext space `C` (printed p. 362);
 here `SymmetricCipher.ctSpace` represents `C`, and `decrypt_eq_none_of_ctSpace_eq_false` forces
-rejection (`[] = encOption encBits none`) on words outside `C`. When `E.ctSpace` is efficiently
-recognizable, an adversary can simulate those rejections itself, so `OneTimeINDCCA` matches the
-source's 1CCA game on `C` (`ctSpace` defaults to `fun _ _ => true` unless specialized). -/
+rejection (`[] = encSilentOption encBits none`) on words outside `C`. When `E.ctSpace` is
+efficiently recognizable, an adversary can simulate those rejections itself, so `OneTimeINDCCA`
+matches the source's 1CCA game on `C` (`ctSpace` defaults to `fun _ _ => true` unless specialized).
+-/
 theorem _root_.Cslib.Crypto.SymmetricCipher.OneTimeINDCCA.indistinguishable_hybridDEMGame
     {E : SymmetricCipher} (hsecure : E.OneTimeINDCCA)
     {ctSpace : ℕ → List Bool → Bool}
@@ -507,12 +466,12 @@ theorem _root_.Cslib.Crypto.SymmetricCipher.OneTimeINDCCA.indistinguishable_hybr
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
     (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encPair encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+      (encProd encUnary encBits) encBool)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
+    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encOption encBits)) :
+      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits)) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (hybridDEMGame E ctSpace keyGen encaps decaps A false n))
       (fun A n => ProbComp.eval (hybridDEMGame E ctSpace keyGen encaps decaps A true n))

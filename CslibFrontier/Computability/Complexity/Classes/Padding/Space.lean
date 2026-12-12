@@ -27,7 +27,7 @@ space `O((n + 1) ^ (b * k))`, then its padded language is in deterministic space
 (`Turing.MultiTapeTM.computableInO_polynomialPaddingGuard`). When the test passes, it writes `y`
 (`Turing.MultiTapeTM.ComputableInO.undelimit`) and decides it within space
 `O((|y| + 1) ^ (b * k)) ≤ O(|x| ^ b)`; otherwise it rejects. The padding map
-`y ↦ frame y ++ 1^((|y| + 1) ^ k)` is computable in polynomial time
+`y ↦ delimit y ++ 1^((|y| + 1) ^ k)` is computable in polynomial time
 (`Cslib.Complexity.polyTimeReducible_polynomialPadded`), so every problem reduces to its padded
 language.
 
@@ -58,13 +58,13 @@ namespace Cslib.Complexity
 open Turing.MultiTapeTM
 
 /-- **Every problem reduces to its padded language**, by the polynomial-time padding map
-`y ↦ frame y ++ 1^((|y| + 1) ^ k)`, for `k ≥ 1`. -/
+`y ↦ delimit y ++ 1^((|y| + 1) ^ k)`, for `k ≥ 1`. -/
 theorem polyTimeReducible_polynomialPadded (A : Set (List Bool)) {k : ℕ} (hk : 1 ≤ k) :
     PolyTimeReducible encBits encBits A (polynomialPadded A k) :=
   ⟨_, (computableInO_polynomialPadding hk).computableInPolyTime
     ⟨fun n => (n + 1) ^ (2 * k), by fun_prop, fun _ => le_rfl⟩
     ⟨fun n => (n + 1) ^ k, by fun_prop, fun _ => le_rfl⟩,
-    fun _ => (frame_append_replicate_mem_polynomialPadded_iff le_rfl).symm⟩
+    fun _ => (delimit_append_replicate_mem_polynomialPadded_iff le_rfl).symm⟩
 
 /-- **Padding into deterministic space.** If `A` is in deterministic space `O((n + 1) ^ (b * k))`,
 with `1 ≤ b`, then its padded language with exponent `k` is in deterministic space

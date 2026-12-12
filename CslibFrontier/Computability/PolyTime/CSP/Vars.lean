@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
@@ -54,7 +56,7 @@ time. -/
 @[fun_prop]
 theorem computableInPolyTime_varCNF (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (CSP.varCNF (Rel := Rel) (V := V))
-      (encCSP encRel encV) (encList (encList (encPair encV encBool))) := by
+      (encCSP encRel encV) (encList (encList (encProd encV encBool))) := by
   unfold CSP.varCNF
   fun_prop
 

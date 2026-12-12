@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Foundations.MeasureTheory.Group.ConvolutionDensity
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 import Mathlib.Probability.Distributions.Gaussian.Real
 
 /-! Singular, continuous and infinite-density clients for convolution with one density. -/

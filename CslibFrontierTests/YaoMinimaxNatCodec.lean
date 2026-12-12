@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Communication.NOF.Randomized
+public import CslibFrontier.Computability.Communication.NOF.Protocol
 import CslibFrontier.Computability.CellProbe.Randomized
 import CslibFrontier.Computability.Complexity.NatCodec
 import CslibFrontier.Computability.Complexity.Problems.DominatingSet
@@ -74,21 +74,21 @@ private theorem depth_pos_of_distributionalError_le
   have hd0 : p.depth = 0 := by
     revert hlt
     cases p.depth <;> simp
-  have hconst : ∃ z₀, ∀ x, p.run x = z₀ := by
-    cases p with
-    | output z₀ => exact ⟨z₀, fun _ => rfl⟩
-    | speak i f p₀ p₁ => simp [NOF.Protocol.depth] at hd0
-  obtain ⟨z₀, hz₀⟩ := hconst
-  have herr : p.distributionalError
-      ((PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b)
-      commonBitRel = 1 / 2 := by
-    rw [NOF.Protocol.distributionalError, Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply,
-      Probability.PMF.toOuterMeasure_apply_toReal]
-    simp only [Fintype.sum_bool, Set.preimage_ofPred_eq, commonBitRel, hz₀, Set.mem_ofPred_eq,
-      PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
-      ENNReal.toReal_ofNat]
-    cases z₀ <;> norm_num
-  linarith
+  cases p with
+  | speak _ _ _ _ => simp at hd0
+  | output z₀ =>
+    have herr :
+        NOF.Protocol.distributionalError (.output z₀ : NOF.Protocol (fun _ : Fin 3 => Bool) Bool)
+          ((PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b)
+          commonBitRel = 1 / 2 := by
+      rw [NOF.Protocol.distributionalError, ViewProtocol.distributionalError_eq,
+        Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply,
+        Probability.PMF.toOuterMeasure_apply_toReal]
+      simp only [Fintype.sum_bool, Set.preimage_ofPred_eq, commonBitRel, ViewProtocol.run_output,
+        Set.mem_ofPred_eq, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+        ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+      cases z₀ <;> norm_num
+    linarith
 
 /-- Hard Yao on the finite 3-player promise set `constPromise`: proving distributional complexity
 `≤ 1` against every promise distribution yields `ecomplexity ≤ 1`, and matching the uniform
@@ -98,13 +98,15 @@ theorem nof_constPromise_yao :
       (⨆ (ν : PMF (Fin 3 → Bool)) (_ : ∀ x ∈ ν.support, x ∈ constPromise),
         NOF.Protocol.distributionalComplexity (1 / 4) commonBitRel ν) = 1 := by
   have hle : NOF.PublicCoin.ecomplexity (1 / 4) commonBitRel constPromise ≤ (1 : ℕ) := by
-    refine NOF.PublicCoin.ecomplexity_le_of_forall_distributionalComplexity_le fun ν hν => ?_
+    refine ViewProtocol.PublicCoin.ecomplexity_le_of_forall_distributionalComplexity_le
+      fun ν hν => ?_
     have herr : announceZero.distributionalError ν commonBitRel ≤ 1 / 4 := by
-      have hpure := NOF.PublicCoin.solves_pure announceZero_solves (by norm_num : (0 : ℝ) ≤ 1 / 4)
+      have hpure :=
+        ViewProtocol.PublicCoin.solves_pure announceZero_solves (by norm_num : (0 : ℝ) ≤ 1 / 4)
       obtain ⟨q, hq, hqerr⟩ := hpure.exists_distributionalError_le ν hν
       obtain rfl := (PMF.mem_support_pure_iff announceZero q).mp hq
       exact hqerr
-    exact (NOF.Protocol.distributionalComplexity_le_depth herr).trans
+    exact (ViewProtocol.distributionalComplexity_le_depth herr).trans
       (by simp [announceZero_depth])
   let ν₀ : PMF (Fin 3 → Bool) := (PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b
   have hν₀ : ∀ x ∈ ν₀.support, x ∈ constPromise := by
@@ -112,25 +114,25 @@ theorem nof_constPromise_yao :
     rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨b, -, rfl⟩
     exact ⟨b, rfl⟩
   have hge : (1 : ℕ∞) ≤ NOF.PublicCoin.ecomplexity (1 / 4) commonBitRel constPromise := by
-    refine le_trans ?_ (NOF.PublicCoin.distributionalComplexity_le_ecomplexity hν₀)
-    exact NOF.Protocol.le_distributionalComplexity_iff.mpr fun _ hp =>
+    refine le_trans ?_ (ViewProtocol.PublicCoin.distributionalComplexity_le_ecomplexity hν₀)
+    exact ViewProtocol.le_distributionalComplexity_iff.mpr fun _ hp =>
       depth_pos_of_distributionalError_le hp
   have heq : NOF.PublicCoin.ecomplexity (1 / 4) commonBitRel constPromise = 1 :=
     le_antisymm hle hge
-  exact ⟨heq, (NOF.PublicCoin.ecomplexity_eq_iSup_distributionalComplexity).symm.trans heq⟩
+  exact ⟨heq, (ViewProtocol.PublicCoin.ecomplexity_eq_iSup_distributionalComplexity).symm.trans heq⟩
 
 -- Concrete NOF majority amplification: 4 (= 2 * 2) independent runs of a 1-bit protocol solving
 -- with error `1 / 3` amplify error down to `(4 * (1 / 3) * (1 - 1 / 3)) ^ 2 = 64 / 81` at depth
 -- at most `4`.
 example (μ : NOF.PublicCoin (fun _ : Fin 3 => Bool) Bool)
     (hμ : μ.Solves (1 / 3) (fun x b => x 0 = b) constPromise) (hd : μ.depth ≤ (1 : ℕ)) :
-    (μ.amplify 2).Solves (64 / 81) (fun x b => x 0 = b) constPromise ∧
+    (μ.amplify 2).Solves NOF.view (64 / 81) (fun x b => x 0 = b) constPromise ∧
       (μ.amplify 2).depth ≤ (4 : ℕ) := by
   have hsol := hμ.amplify (by norm_num : (1 / 3 : ℝ) ≤ 1 / 2) 2
   have hnum : ((4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ 2 : ℝ) = 64 / 81 := by norm_num
   rw [hnum] at hsol
   refine ⟨hsol, ?_⟩
-  exact (NOF.PublicCoin.depth_amplify_le hd 2).trans (by decide)
+  exact (ViewProtocol.PublicCoin.depth_amplify_le hd 2).trans (by decide)
 
 /-! ### Model-generic `RandomizedCost`: `StdSimplex` Yao minimax and coin fixing -/
 
@@ -146,7 +148,6 @@ example :
     toyModel.simplexComplexity (1 / 4) (fun x z => z = x) = 1 ∧
       (⨆ ν : StdSimplex ℝ Bool,
         toyModel.simplexDistributionalComplexity (1 / 4) ν (fun x z => z = x)) = 1 := by
-  have hex : ∃ m : Bool, ∀ x : Bool, toyModel.eval m x = x := ⟨true, fun _ => rfl⟩
   have hub : toyModel.simplexComplexity (1 / 4) (fun x z => z = x) ≤ 1 := by
     refine (toyModel.simplexComplexity_le_maxCost (μ := StdSimplex.single true) fun x => ?_).trans
       (by simp [toyModel])
@@ -154,10 +155,12 @@ example :
     exact NNReal.coe_nonneg _
   let hard : StdSimplex ℝ Bool := StdSimplex.single true
   have hlb : 1 ≤ toyModel.simplexComplexity (1 / 4) (fun x z => z = x) := by
-    refine le_trans ?_ (toyModel.simplexDistributionalComplexity_le_simplexComplexity hard hex)
+    refine le_trans ?_ (toyModel.simplexDistributionalComplexity_le_simplexComplexity hard)
     obtain ⟨m, herr, hm⟩ :=
       toyModel.exists_simplexDistributionalComplexity_eq
-        (R := fun x z => z = x) (ε := 1 / 4) hard hex
+        (R := fun x z => z = x) (ε := 1 / 4) hard
+        (ne_top_of_le_ne_top (ne_top_of_le_ne_top (ENat.natCast_ne_top 1) hub)
+          (toyModel.simplexDistributionalComplexity_le_simplexComplexity hard))
     rw [← hm]
     cases m with
     | true => simp [toyModel]
@@ -168,8 +171,50 @@ example :
       norm_num [NNReal.coe_div] at herr
   have heq : toyModel.simplexComplexity (1 / 4) (fun x z => z = x) = 1 :=
     le_antisymm hub hlb
-  exact ⟨heq, (toyModel.simplexComplexity_eq_iSup_simplexDistributionalComplexity hex).symm.trans
-    heq⟩
+  exact ⟨heq, toyModel.simplexComplexity_eq_iSup_simplexDistributionalComplexity.symm.trans heq⟩
+
+/-- Infeasible model on `Unit → Bool → Bool`: the sole strategy always outputs `false` at cost
+`5`, so no strategy solves `z = x` with error `0`. -/
+private def constFalseModel : RandomizedCost Unit Bool Bool where
+  eval _ _ := false
+  cost _ := 5
+
+-- Infeasible instances evaluate to `⊤` (not `0`) for both `simplexComplexity` and
+-- `simplexDistributionalComplexity`, Yao's minimax equality and hardest-distribution attainment
+-- hold unconditionally at `⊤`, and `exists_simplexDistributionalComplexity_eq` still attains the
+-- finite distributional cost `5` on `StdSimplex.single false` without any global solver.
+example :
+    constFalseModel.simplexComplexity 0 (fun x z => z = x) = ⊤ ∧
+      constFalseModel.simplexDistributionalComplexity 0 (StdSimplex.single true)
+        (fun x z => z = x) = ⊤ ∧
+      (⨆ ν : StdSimplex ℝ Bool,
+        constFalseModel.simplexDistributionalComplexity 0 ν (fun x z => z = x)) = ⊤ ∧
+      (∃ ν : StdSimplex ℝ Bool,
+        constFalseModel.simplexDistributionalComplexity 0 ν (fun x z => z = x) = ⊤) ∧
+      (∃ m : Unit, (StdSimplex.single false : StdSimplex ℝ Bool).errorProb
+          (fun x => constFalseModel.eval m x = x) ≤ (0 : ℝ≥0) ∧
+        (constFalseModel.cost m : ℕ∞) =
+          constFalseModel.simplexDistributionalComplexity 0 (StdSimplex.single false)
+            (fun x z => z = x)) := by
+  have hdist : constFalseModel.simplexDistributionalComplexity 0 (StdSimplex.single true)
+      (fun x z => z = x) = ⊤ := by
+    rw [eq_top_iff, RandomizedCost.simplexDistributionalComplexity, le_iInf_iff]
+    rintro ⟨u, hu⟩
+    rw [StdSimplex.errorProb_single_of_neg (Acc := fun x => constFalseModel.eval u x = x)
+      (by simp [constFalseModel])] at hu
+    norm_num at hu
+  have hcomp : constFalseModel.simplexComplexity 0 (fun x z => z = x) = ⊤ :=
+    top_unique (hdist ▸ constFalseModel.simplexDistributionalComplexity_le_simplexComplexity _)
+  have hfalse_le : constFalseModel.simplexDistributionalComplexity 0 (StdSimplex.single false)
+      (fun x z => z = x) ≤ (5 : ℕ) :=
+    constFalseModel.simplexDistributionalComplexity_le_cost (m := ()) <| by
+      rw [StdSimplex.errorProb_single_of_pos (Acc := fun x => constFalseModel.eval () x = x) rfl]
+      exact le_rfl
+  exact ⟨hcomp, hdist,
+    constFalseModel.simplexComplexity_eq_iSup_simplexDistributionalComplexity.symm.trans hcomp,
+    hcomp ▸ constFalseModel.exists_simplexDistributionalComplexity_eq_simplexComplexity,
+    constFalseModel.exists_simplexDistributionalComplexity_eq (StdSimplex.single false)
+      (ne_top_of_le_ne_top (ENat.natCast_ne_top 5) hfalse_le)⟩
 
 -- Zero-error expected-cost coin fixing extracts a concrete deterministic solver from `μ.support`
 -- meeting the worst-case expected cost bound against any input distribution `ν`.
@@ -266,7 +311,7 @@ example :
     ComputableInPolyTime
       (fun x : ℕ ⊕ (Fin 2 ⊕ (ℕ × ℕ)) =>
         (NatCodec.nat.sum ((NatCodec.nat.pair .nat).finSum 2)) x)
-      (encSum encNat (encSum encFin2 (encPair encUnary encNat))) encNat := by
+      (encSum encNat (encSum encFin2 (encProd encUnary encNat))) encNat := by
   fun_prop
 
 example :

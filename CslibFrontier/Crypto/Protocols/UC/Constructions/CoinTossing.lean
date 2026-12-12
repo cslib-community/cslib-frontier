@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -150,21 +152,24 @@ receipt or opening. Makes at most 2 calls. -/
   compose coinTossHybrid fcom.toProtocol
 
 private theorem qb_p {ι α : Type} {I : ι → Type} {a : α} {n : ℕ} :
-    (pure a : ProbOracleComp I α).IsQueryBounded n := OracleComp.IsCostBounded.pure a n
+    OracleComp.IsQueryBounded (pure a : ProbOracleComp I α) n := OracleComp.IsCostBounded.pure a n
 private theorem qb_add {ι α β : Type} {I : ι → Type} (m n : ℕ) {p : ProbOracleComp I α}
-    {k : α → ProbOracleComp I β} (hp : p.IsQueryBounded m) (hk : ∀ a, (k a).IsQueryBounded n) :
-    (p >>= k).IsQueryBounded (m + n) := hp.bind hk
+    {k : α → ProbOracleComp I β} (hp : OracleComp.IsQueryBounded p m)
+    (hk : ∀ a, OracleComp.IsQueryBounded (k a) n) :
+    OracleComp.IsQueryBounded (p >>= k) (m + n) := hp.bind hk
 private theorem qb_u {ι : Type} {I : ι → Type} :
-    (ProbOracleComp.sample (spec := I) unifBool).IsQueryBounded 1 :=
+    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := I) unifBool) 1 :=
   Machine.isQueryBounded_sample (I := I) unifBool_isQueryBounded
 private theorem qb_q {ι : Type} {I : ι → Type} (q : ι) :
-    (ProbOracleComp.query (spec := I) q).IsQueryBounded 1 := OracleComp.IsCostBounded.query _
+    OracleComp.IsQueryBounded (ProbOracleComp.query (spec := I) q) 1 :=
+  OracleComp.IsCostBounded.query _
 private theorem qb_ite {ι α : Type} {I : ι → Type} {n : ℕ} {c : Prop} [Decidable c]
-    {a b : ProbOracleComp I α} (ha : a.IsQueryBounded n) (hb : b.IsQueryBounded n) :
-    (if c then a else b).IsQueryBounded n := by split_ifs <;> assumption
+    {a b : ProbOracleComp I α} (ha : OracleComp.IsQueryBounded a n)
+    (hb : OracleComp.IsQueryBounded b n) :
+    OracleComp.IsQueryBounded (if c then a else b) n := by split_ifs <;> assumption
 
 private theorem ensureReceiverBit_qb (r : CoinReceiverState) :
-    (ensureReceiverBit r).IsQueryBounded 2 := by
+    OracleComp.IsQueryBounded (ensureReceiverBit r) 2 := by
   dsimp only [ensureReceiverBit]; cases r.sentBit with
   | some _ => exact qb_p
   | none => exact qb_ite qb_p (qb_add 1 1 (qb_q _) fun o =>
@@ -342,13 +347,13 @@ covering all four static corruption sets `C ⊆ Fin 2`. -/
         else do let _ ← queryNet (.inr .deliver1); return (.inr (.inr (.inr none)), s₁)
       | none => pure (.inr (.inr (.inr none)), s) }
 
-private theorem pollFcoin_qb : pollFcoin.IsQueryBounded 1 :=
+private theorem pollFcoin_qb : OracleComp.IsQueryBounded pollFcoin 1 :=
   qb_add 1 0 (qb_q _) fun r => by cases r <;> exact qb_p
 private theorem simFinishOpen_qb (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimState) :
-    (simFinishOpen b ph s).IsQueryBounded 2 :=
+    OracleComp.IsQueryBounded (simFinishOpen b ph s) 2 :=
   qb_add 1 1 (qb_q _) fun _ => qb_add 1 0 pollFcoin_qb fun _ => qb_p
 private theorem simEnsureReceiverBit_qb (C : Finset (Fin 2)) (s : CoinTossSimState) :
-    (simEnsureReceiverBit C s).IsQueryBounded 2 := by
+    OracleComp.IsQueryBounded (simEnsureReceiverBit C s) 2 := by
   dsimp only [simEnsureReceiverBit]; cases s.simBit with
   | some _ => exact qb_p
   | none => exact qb_ite qb_p (match s.fcom with
@@ -434,16 +439,10 @@ private theorem runFcom_pure {α : Type} (C a sf) :
     runFcom (α := α) C (pure a) sf = PMF.pure (a, sf) := rfl
 private theorem runFcom_bind {α β : Type} (C p) (k : α → ProbOracleComp ComSpec β) (sf) :
     runFcom C (p >>= k) sf = (runFcom C p sf).bind fun x => runFcom C (k x.1) x.2 := by
-  unfold runFcom; rw [liftParty, OracleComp.interpret_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind]; rfl
+  uc_norm [runFcom]
 private theorem runFcom_sample {α : Type} (C) (p : ProbComp α) (sf) :
     runFcom C (ProbOracleComp.sample p) sf = p.eval.map (·, sf) := by
-  have hs : liftParty (NetQ := FcomNQ) (NetR := FcomNR)
-      (ProbOracleComp.sample (spec := ComSpec) p) = ProbOracleComp.sample p := by
-    simp only [liftParty, ProbOracleComp.interpret_sample]
-    exact (OracleComp.substitute_eq_interpret _ _).symm
-  unfold runFcom; rw [hs]; erw [Machine.runFrom_sample, Machine.closeEval_map,
-    Machine.closeEval_sample]; rfl
+  uc_norm [runFcom]
 private theorem runFcom_query (C i x sf) : runFcom C (ProbOracleComp.query (i, x)) sf =
     if i ∈ C then PMF.pure (none, sf) else ((fcom.onInput i x).run sf).eval := by
   have hq : liftParty (NetQ := FcomNQ) (NetR := FcomNR)
@@ -461,39 +460,40 @@ theorem runFcoin_pure {α : Type} (C : Finset (Fin 2)) (a : α) (sf : CoinTossSt
 /-- Evaluating a bind under `runFcoin` sequences state transitions across `PMF.bind`. -/
 theorem runFcoin_bind {α β : Type} (C : Finset (Fin 2)) (p : ProbOracleComp FcoinRoutedSpec α)
     (k : α → ProbOracleComp FcoinRoutedSpec β) (sf : CoinTossState) :
-    runFcoin C (p >>= k) sf = (runFcoin C p sf).bind fun x => runFcoin C (k x.1) x.2 := by
-  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind]; rfl
+    runFcoin C (p >>= k) sf = (runFcoin C p sf).bind fun x => runFcoin C (k x.1) x.2 :=
+  Machine.closeEval_runFrom_liftRightProgram_bind _ (corruptRouter C (fcoin.toProtocol 0 C)) p k sf
 
 /-- Evaluating a private random sample under `runFcoin` maps over its `PMF` without changing
 `sf`. -/
 theorem runFcoin_sample {α : Type} (C : Finset (Fin 2)) (p : ProbComp α) (sf : CoinTossState) :
     runFcoin C (ProbOracleComp.sample p) sf = p.eval.map (·, sf) := by
-  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]; rfl
+  uc_norm [runFcoin]
+
+private theorem runFcoin_q (C : Finset (Fin 2)) (q : RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+    (sf : CoinTossState) : runFcoin C (queryNet q) sf = ((fcoin.routedStep C q).run sf).eval := by
+  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
+  exact (congrArg Machine.closeEval (fcoin.routedStep_eq_corruptRouter 0 C q sf)).trans
+    (Machine.closeEval_sample ((fcoin.routedStep C q).run sf))
 
 /-- Evaluating a routed party-input query under `runFcoin` invokes `fcoin.onInput` iff `i ∈ C`. -/
 theorem runFcoin_q_inl (C : Finset (Fin 2)) (i : Fin 2) (x : CoinTossInput) (sf : CoinTossState) :
     runFcoin C (queryNet (.inl (i, x))) sf =
       if i ∈ C then ((fcoin.onInput i x).run sf).eval.map (fun ⟨r, sf'⟩ => (.inl r, sf'))
       else PMF.pure (.inl none, sf) := by
-  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_mem C _ hi]
-    erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl
+  rw [runFcoin_q, IdealFunctionality.routedStep, routeNet_inl]
+  by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+  · erw [StateT.run_map, ProbComp.eval_map]; rfl
+  · rfl
 
 /-- Evaluating a backdoor query under `runFcoin` invokes `fcoin.onBackdoor`. -/
 theorem runFcoin_q_inr (C : Finset (Fin 2)) (bq : CoinTossBackdoor) (sf : CoinTossState) :
     runFcoin C (queryNet (.inr bq)) sf =
       ((fcoin.onBackdoor bq).run sf).eval.map (fun ⟨r, sf'⟩ => (.inr r, sf')) := by
-  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
+  rw [runFcoin_q, IdealFunctionality.routedStep, routeNet_inr]
+  erw [StateT.run_map, ProbComp.eval_map]; rfl
 private theorem runFcoin_poll (C sf) : runFcoin C pollFcoin sf = PMF.pure (some ⟨sf.started0,
     sf.started1, if sf.corrupt0 || sf.deliv0 then sf.coin else none⟩, sf) := by
-  simp only [pollFcoin, runFcoin_bind, runFcoin_q_inr, fcoin, StateT.run, ProbComp.eval_pure,
-    PMF.pure_map, PMF.pure_bind, runFcoin_pure]
+  simp only [pollFcoin, runFcoin_bind, runFcoin_q_inr, fcoin, StateT.run, runFcoin_pure, pmf_norm]
 private theorem realStep_inl (C i x sh sf) : realStep C (.inl (i, x)) (sh, sf) =
     if i ∈ C then PMF.pure (none, sh, sf) else
       (runFcom C (((coinTossHybrid 0 C).handle (.inl (i, x))).run sh) sf).map
@@ -534,37 +534,30 @@ private theorem realStep_sub_p (C i x sh sf) :
   erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_map, StateT.run_lift,
     bind_pure_comp, Functor.map_map, Machine.runFrom_map, Machine.runFrom_query]
   by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_mem C _ hi]
-    erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_map, Machine.closeEval_sample,
-      PMF.map_comp, PMF.map_comp, PMF.map_comp]; rfl
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_notMem C _ hi]
-    erw [StateT.run_pure, Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map,
-      PMF.pure_map, PMF.pure_map]; rfl
+  · erw [corruptRouter_handle_inr_inl_of_mem C _ hi]
+    uc_norm [hi, ↓reduceIte]
+  · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+    uc_norm [hi, ↓reduceIte]
 private theorem realStep_sub_b (C bq sh sf) :
     realStep C (.inr (.inr (.inr (.inr bq)))) (sh, sf) =
       ((fcom.onBackdoor bq).run sf).eval.map fun ⟨r, sf'⟩ => (.inr (.inr (.inr r)), sh, sf') := by
   unfold realStep; rw [corruptRouter_handle_inr_inr]
   erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_map, StateT.run_lift,
     bind_pure_comp, Functor.map_map, Machine.runFrom_map, Machine.runFrom_query,
-    corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map, Machine.closeEval_map,
-    Machine.closeEval_sample, PMF.map_comp, PMF.map_comp, PMF.map_comp]; rfl
+    corruptRouter_handle_inr_inr]
+  uc_norm
 /-- Party-port transition of `coinTossIdealStep`. -/
 theorem coinTossIdealStep_inl (C : Finset (Fin 2)) (i : Fin 2) (x : CoinTossInput)
     (ss : CoinTossSimState) (sf : CoinTossState) :
     coinTossIdealStep C (.inl (i, x)) (ss, sf) =
       if i ∈ C then PMF.pure (none, ss, sf)
-      else ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') := by
-  unfold coinTossIdealStep; by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, execMachine_handle_inl_of_mem _ _ _ _ hi]; rfl
-  · simp only [hi, ↓reduceIte]
-    erw [execMachine_handle_inl_of_notMem fcoin.toProtocol coinTossSim 0 C hi,
-      Machine.closeEval_map, Machine.closeEval_sample]; rfl
+      else ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') :=
+  closeEval_execMachine_ideal_inl fcoin coinTossSim 0 C i x (ss, sf)
 
 private theorem coinTossIdealStep_inr_inl (C i x s) :
     coinTossIdealStep C (.inr (.inl (i, x))) s = PMF.pure (.inl none, s) := by
   rcases s with ⟨_, _⟩; unfold coinTossIdealStep
-  erw [execMachine_handle_inr, Machine.closeEval_map,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+  erw [execMachine_handle_inr]; uc_norm [coinTossSim, StateT.run]
 
 /-- Adversary network-port transition of `coinTossIdealStep`, stepping `coinTossSim`'s handler
 through `runFcoin`. -/
@@ -574,11 +567,6 @@ theorem coinTossIdealStep_inr_inr (C : Finset (Fin 2)) (q : CoinTossFullNetQ)
       (runFcoin C (((coinTossSim 0 C).handle (.inr q)).run ss) sf).map
         fun ⟨⟨r, ss'⟩, sf'⟩ => (r, ss', sf') := Machine.closeEval_map _ _
 
-private theorem eval_run_pure {ιE α : Type} {E : ιE → Type} (M : Machine OracleSpec.empty E)
-    (s₀ : M.State) (hi : M.init.eval = PMF.pure s₀) (prog : ProbOracleComp E α) :
-    (M.run prog).eval = (ProbOracleComp.runWith
-      (fun q st => Machine.closeEval ((M.handle q).run st)) prog s₀).map Prod.fst := by
-  rw [SSP.eval_run_eq_runWith, hi, PMF.pure_bind]
 private theorem fst_eq_sim {Q α S₁ S₂ : Type} {spec : Q → Type}
     {o₁ : (q : Q) → S₁ → PMF (spec q × S₁)} {o₂ : (q : Q) → S₂ → PMF (spec q × S₂)}
     (rel : S₁ → PMF S₂) {s₁ : S₁} {s₂ : S₂} (hi : rel s₁ = PMF.pure s₂)
@@ -821,10 +809,7 @@ private theorem norm_unif {q : CTQuery} {s : StC0I} (f : Bool → CTSpec q × St
         (PMF.pure (mkC0I s)).bind (coinTossIdealStep {0} q) ∧
       d.bind (fun p => (PMF.pure (normC0 (mkC0I p.2))).map (p.1, ·)) =
         (PMF.pure (normC0 (mkC0I s))).bind (stepC0 q) :=
-  ⟨unifBool.eval.map f,
-    by rw [PMF.pure_bind, h, PMF.bind_map]; simp only [Function.comp_def, PMF.pure_map],
-    by rw [hn, PMF.pure_bind, stepC0, h, PMF.bind_map, PMF.map_bind]
-       simp only [Function.comp_def, PMF.pure_map]⟩
+  ⟨unifBool.eval.map f, by uc_norm [h], by uc_norm [hn, stepC0, h]⟩
 
 private theorem step_C0_norm_od (q : CTQuery) (b0 c : Bool) :
     ∃ d : PMF (CTSpec q × StC0I),
@@ -1213,7 +1198,7 @@ theorem eval_exec_fcoin_coinTossSim (C : Finset (Fin 2))
         ({}, { corrupt0 := decide ((0 : Fin 2) ∈ C),
                corrupt1 := decide ((1 : Fin 2) ∈ C) })).map Prod.fst := by
   rw [exec]
-  exact eval_run_pure (execMachine fcoin.toProtocol coinTossSim 0 C)
+  exact SSP.eval_run_eq_runWith_of_pure_init (execMachine fcoin.toProtocol coinTossSim 0 C)
     ({}, { corrupt0 := decide ((0 : Fin 2) ∈ C), corrupt1 := decide ((1 : Fin 2) ∈ C) })
     (by simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
       coinTossSim, fcoin, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -1228,7 +1213,8 @@ theorem eval_exec_coinToss_eq (C : Finset (Fin 2)) (Z : Environment 2 CoinTossIn
       (exec fcoin.toProtocol coinTossSim C Z κ z).eval := by
   rw [eval_exec_fcoin_coinTossSim, exec_dummyAdversary]
   change ((corruptRouter C (coinTossProtocol 0 C)).run (Z κ z)).eval = _
-  rw [eval_run_pure (corruptRouter C (coinTossProtocol 0 C)) ((.idle, {}), .idle)
+  rw [SSP.eval_run_eq_runWith_of_pure_init (corruptRouter C (coinTossProtocol 0 C))
+    ((.idle, {}), .idle)
     (by simp [corruptRouter, coinTossProtocol, compose, Machine.comp, hybridWrap, coinTossHybrid,
       fcom, fcomVal, IdealFunctionality.toProtocol])]
   rcases finset_fin2_cases C with rfl | rfl | rfl | rfl
@@ -1281,8 +1267,8 @@ theorem realizesWithin_compose_coinToss {NQ NR : Type}
     RealizesWithin (compose coinTossHybrid π) fcoin
       ((compSimPoly 4).comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
       (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) 3) κ) :=
-  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss
-    (fun _ _ _ _ _ => le_rfl)).mono (fun _ _ _ => by simp only [add_zero, le_rfl])
+  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss).mono
+    (fun _ _ _ => by simp only [add_zero, le_rfl])
 
 end Cslib.Crypto.Protocols.UC
 end

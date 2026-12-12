@@ -26,9 +26,9 @@ open _root_.Turing.MultiTapeTM
 
 /-! ### `MKtPInstance`, `encMKtP`, `MKtP.boundedSearch`, and `GapMKtP` checks -/
 
--- `encMKtP` preserves the exact encoded words of `encPair encBits encUnary` definitionally.
+-- `encMKtP` preserves the exact encoded words of `encProd encBits encUnary` definitionally.
 example (x : List Bool) (k : ℕ) :
-    encMKtP ⟨x, k⟩ = encPair encBits encUnary (x, k) :=
+    encMKtP ⟨x, k⟩ = encProd encBits encUnary (x, k) :=
   rfl
 
 -- Generated `enc_structure` certificates and `@[fun_prop]` composition for `MKtPInstance` and
@@ -36,7 +36,7 @@ example (x : List Bool) (k : ℕ) :
 example :
     ComputableInPolyTime
       (fun q : MKtPInstance × ℕ => MKtP.boundedSearch ⟨q.1.word, q.1.threshold⟩ q.2)
-      (encPair encMKtP encUnary) encBool := by
+      (encProd encMKtP encUnary) encBool := by
   fun_prop
 
 -- Concrete yes-instances of `MKtP` and `MKtP.boundedSearch` from `levinKt_le_length_add`.

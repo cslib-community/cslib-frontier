@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Base
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.SweepCorrectness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Tactic.Space
 
 /-!
 # Evaluating a Saks–Zhou matrix entry in bounded space
@@ -34,15 +34,15 @@ open Turing.MultiTapeNTM.ConfigurationGraph
 open scoped Turing.MultiTapeTM
 
 private abbrev Input := SaksZhouEntry × List Bool
-private abbrev encInput := encPair encSaksZhouEntry encBits
-private abbrev encConfig := encPair encSweepFrame (encOption encNat)
+private abbrev encInput := encProd encSaksZhouEntry encBits
+private abbrev encConfig := encProd encSweepFrame (encSilentOption encNat)
 
 private def inputBudget (a : Input) :=
   2 * (encSaksZhouEntry a.1).length + Nat.log2 a.2.length + 2
 private def bodyBudget (p : SweepInput Input) := (encConfig p.1).length + inputBudget p.2
 
 private theorem log_input_le (a : Input) : Nat.log2 (encInput a).length ≤ inputBudget a :=
-  log2_length_encPair_le encSaksZhouEntry encBits a
+  log2_length_encProd_le encSaksZhouEntry encBits a
 
 private theorem onContext {γ : Type} {eg : γ ↪ List Bool} {f : Input → γ}
     (h : ComputableInSpace f encInput eg inputBudget) :
@@ -85,7 +85,7 @@ private theorem base_on_frame :
   have h := saksZhouBaseCounts_inSpace_context M c clk
     (encSweepJob_row_budget hj) (encSweepJob_column_budget hj)
   have proj : ComputableInLogSpace (fun p : SweepInput Input => (p.1, p.2.2))
-      (encSweepInput encInput) (encPair encConfig encBits) := by fun_prop
+      (encSweepInput encInput) (encProd encConfig encBits) := by fun_prop
   have h' := h.comp_logSpace_context (S := inputBudget) proj (BigOLe.of_le fun p => by
     change (encConfig p.1).length + Nat.log2 p.2.2.length ≤
       (encConfig p.1).length + inputBudget p.2
@@ -178,7 +178,7 @@ private theorem entryBudget_le {α : Type} (clk : ℕ)
 /-- The native read-only-word evaluator computes the seeded matrix entry using the space of
 the stored entry query and the Saks–Zhou three-halves logarithmic workspace. -/
 theorem saksZhouEntryValue_inSpace :
-    ComputableInSpace (saksZhouEntryValue M c clk) (encPair encSaksZhouEntry encBits) encNat
+    ComputableInSpace (saksZhouEntryValue M c clk) (encProd encSaksZhouEntry encBits) encNat
       (fun p => (encSaksZhouEntry p.1).length + saksZhouSpace p.2.length) := by
   let z (p : Input) := saksZhouSweepSize k State c clk p.2.length
   let root (p : Input) : SweepJob :=
@@ -186,10 +186,9 @@ theorem saksZhouEntryValue_inSpace :
   let A (p : Input) := (encNat (z p).denominator).length
   have sizes := size_on_input (k := k) (State := State) c clk
   have hn := encSaksZhouSweepSize_vertices_budget sizes
-  have hroot : ComputableInSpace root encInput encSweepJob inputBudget :=
-    encSweepJob_mk_budget
-      (budget_natMin (encSaksZhouEntry_row_budget entry_on_input) (budget_natSucc hn))
-      (budget_natMin (encSaksZhouEntry_column_budget entry_on_input) (budget_natSucc hn))
+  have hroot : ComputableInSpace root encInput encSweepJob inputBudget := by
+    have := entry_on_input
+    space [root, z]
   have hi := NestedLoop.encFrame_mk_budget SweepJob SweepState encSweepJob encSweepState
     (encSaksZhouSweepSize_levels_budget sizes) hroot (encSaksZhouSweepSize_rounds_budget sizes)
     (sweepStart_inSpace hn (encSweepJob_row_budget hroot))

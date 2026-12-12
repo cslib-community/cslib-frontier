@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision.FlatQuery
+import CslibFrontier.Tactic.Space
 
 /-!
 # Fixed subdivision endpoints for layered STCON
@@ -79,16 +80,9 @@ theorem subdivisionEndpointIDs_eq {k : ℕ} {State : Type} [Fintype State]
 /-- Preparing both IDs takes native workspace linear in the encoded graph parameters
 and chain bound. -/
 theorem subdivisionEndpointIDs_inSpace :
-    ComputableInSpace subdivisionEndpointIDs (encPair encLayeredParameters encNat)
-      (encPair encNat encNat) (fun p => (encPair encLayeredParameters encNat p).length) := by
-  have hp := fst encLayeredParameters encNat
-  have hb := snd encLayeredParameters encNat
-  have hw := encLayeredParameters_width_budget hp
-  have hl := budget_natPred hw
-  have hs := budget_comp_linear rootID_inSpace
-    (budget_prod (encLayeredParameters_source_budget hp) hb)
-  have ht := budget_comp_linear rootID_inSpace
-    (budget_prod (budget_natAdd hl (budget_natMul hw hl)) hb)
-  exact budget_prod hs ht
+    ComputableInSpace subdivisionEndpointIDs (encProd encLayeredParameters encNat)
+      (encProd encNat encNat) (fun p => (encProd encLayeredParameters encNat p).length) := by
+  have := rootID_inSpace
+  space [subdivisionEndpointIDs]
 
 end Cslib.Complexity.STCON

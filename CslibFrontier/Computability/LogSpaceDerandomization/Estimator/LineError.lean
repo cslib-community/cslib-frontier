@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
+public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
+public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -60,13 +62,9 @@ theorem gridMass_pos (k : ℕ) : 0 < gridMass P k := by
   positivity
 
 theorem rate_div_eq (a k : ℕ) : rate k / rate a = (2 : ℝ) ^ ((lineOffset a k : ℤ) : ℝ) := by
-  have h (k : ℕ) : rate k = (2 : ℝ) ^ (-(4 * (k : ℝ))) := by
-    rw [← logb_rate, Real.rpow_logb (by norm_num) (by norm_num) (rate_pos k)]
-  rw [h, h, ← Real.rpow_sub (by norm_num)]
-  congr 1
-  simp only [lineOffset]
-  push_cast
-  ring
+  have := rate_pos k
+  have := rate_pos a
+  real_log [lineOffset, Real.logb, logb_rate k, logb_rate a]
 
 theorem lineScale_nonneg (a k : ℕ) : 0 ≤ lineScale P a k := by
   have := gridMass_pos (P := P) a
@@ -92,13 +90,11 @@ theorem lineScale_le (H : Horizon P) {a k : ℕ} (ha : a ≤ H.maxExponent) :
   rcases le_total k a with h | h
   · have hd := (gridMass_pos (P := P) a).ne'
     rw [lineScale, max_eq_left h, div_self hd, mul_one, rate_div_eq, max_eq_left (by
-      simp only [lineOffset]; push_cast; have : (k : ℝ) ≤ a := by exact_mod_cast h
-      linarith)]
+      simp only [lineOffset]; cast_linarith)]
     have : (0 : ℝ) < 2 ^ ((lineOffset a k : ℤ) : ℝ) := by positivity
     linarith
   · rw [lineScale, max_eq_right h, max_eq_right (by
-      simp only [lineOffset]; push_cast; have : (a : ℝ) ≤ k := by exact_mod_cast h
-      linarith), Real.rpow_zero, mul_one]
+      simp only [lineOffset]; cast_linarith), Real.rpow_zero, mul_one]
     have h₁ := gridMass_le H ha
     have h₂ := rate_le_gridMass (P := P) k
     have ha0 := rate_pos a
@@ -147,9 +143,7 @@ theorem rowNormPow_line_mean_le (Hz : Horizon P) {s t : Fin J} (hst : s ≠ t) {
   simp_rw [hab (lineScale P a k * conditionalTableMean (retainedMask s Ls D ss)
     (retainedMask t (side P a) D st) H' _ _)]
   rcases le_or_gt k a with h | h
-  · have hoff : (0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by
-      simp only [lineOffset]; push_cast; have : (k : ℝ) ≤ a := by exact_mod_cast h
-      linarith
+  · have hoff : (0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by simp only [lineOffset]; cast_linarith
     rw [ite_eq_left hoff]
     rw [max_eq_left h] at hD0 hH0 hH0' ⊢
     have hscale : lineScale P a k = rate k / rate a := by
@@ -163,9 +157,7 @@ theorem rowNormPow_line_mean_le (Hz : Horizon P) {s t : Fin J} (hst : s ≠ t) {
     push_cast
     norm_num
     positivity
-  · have hoff : ¬(0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by
-      simp only [lineOffset]; push_cast; have : (a : ℝ) < k := by exact_mod_cast h
-      linarith
+  · have hoff : ¬(0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by simp only [lineOffset]; cast_linarith
     rw [ite_eq_right hoff]
     rw [max_eq_right h.le] at hD0 hH0 hH0' ⊢
     let e := (terminalSplit (P := P) t).symm
@@ -335,6 +327,16 @@ theorem Pays.mul {M : ℕ} {h : ℤ} {δ c : ℝ} {E : ℕ → ℝ} (hE : Pays M
   rw [mul_left_comm, mul_assoc]
   exact mul_le_mul_of_nonneg_left (hE m hm) hc
 
+/-- Uniform payments for finitely many errors pay their sum. -/
+theorem Pays.sum {ι : Type*} {M : ℕ} {h : ℤ} {δ : ℝ} {E : ι → ℕ → ℝ} (S : Finset ι)
+    (hE : ∀ i ∈ S, Pays M h δ (E i)) : Pays M h (S.card * δ) fun m => ∑ i ∈ S, E i m := by
+  intro m hm
+  dsimp only
+  rw [mul_sum]
+  calc _ ≤ ∑ _i ∈ S, δ * (2 : ℝ) ^ (((M : ℝ) - m) / 16 - |(h : ℝ)| / 4) :=
+        sum_le_sum fun i hi => hE i hi m hm
+    _ = _ := by rw [sum_const, nsmul_eq_mul, mul_assoc]
+
 /-- The last budget of a line pays the error of its mean. -/
 theorem Pays.mean_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M h δ E) (hδ : 0 ≤ δ) (d : ℕ) :
     binNormCost 4 (h : ℝ) * E (lastBudget M d 2 h) ≤
@@ -345,8 +347,7 @@ theorem Pays.mean_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays
     have h₂ : M ≤ lastBudget M d 2 h + (d + 2 * (1 + h.natAbs)) := by
       simp only [scaleCutoff] at h₁
       omega
-    have h₃ : (M : ℝ) ≤ lastBudget M d 2 h + (d + 2 * (1 + h.natAbs)) := by exact_mod_cast h₂
-    linarith
+    cast_linarith
   have habs : |(h : ℝ)| = h.natAbs := by rw [← Int.cast_abs, Int.abs_eq_natAbs]; rfl
   have hn : (0 : ℝ) ≤ h.natAbs := Nat.cast_nonneg _
   have hexp : ((M : ℝ) - lastBudget M d 2 h) / 16 - |(h : ℝ)| / 4 ≤
@@ -354,20 +355,10 @@ theorem Pays.mean_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays
     rw [habs]
     have : (0 : ℝ) ≤ d := Nat.cast_nonneg _
     linarith
-  calc δ * (2 : ℝ) ^ (((M : ℝ) - lastBudget M d 2 h) / 16 - |(h : ℝ)| / 4)
-      ≤ δ * (2 : ℝ) ^ (1 + (d : ℝ) / 2 + -(h.natAbs : ℝ) / 8) := by
-        refine mul_le_mul_of_nonneg_left
-          (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp) hδ
-    _ = 2 * δ * ((2 : ℝ) ^ ((1 : ℝ) / 2)) ^ d * scaleMajorant h := by
-        rw [Real.rpow_add (by norm_num), Real.rpow_add (by norm_num), Real.rpow_one,
-          scaleMajorant, ← Real.rpow_natCast ((2 : ℝ) ^ ((1 : ℝ) / 2)) d,
-          ← Real.rpow_mul (by norm_num), show (1 : ℝ) / 2 * d = d / 2 by ring]
-        ring
-    _ ≤ _ := by
-        refine mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ (by positivity) ?_ d) (by linarith)) (scaleMajorant_nonneg h)
-        rw [← Real.sqrt_eq_rpow, Real.sqrt_le_left (by norm_num)]
-        norm_num
+  rcases hδ.eq_or_lt with rfl | hδp
+  · simp
+  · real_log [scaleMajorant, hexp, show (2 : ℝ) ≤ (3 / 2) ^ 2 by norm_num,
+      Nat.cast_nonneg (α := ℝ) d]
 
 /-- The differences of a line, at the budgets that its scale admits, grow by at most `2` per unit of
 slack. -/
@@ -410,7 +401,22 @@ theorem Pays.sub_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays 
       _ = _ := by
           rw [Real.rpow_add (by norm_num), Real.rpow_one, Real.rpow_natCast]; ring
   have h₁ := hone m (.inr (by omega)) (by rw [hM]; linarith)
-  have h₂ := hone (m + 1) (.inr hm) (by rw [hM]; push_cast; linarith)
+  have h₂ := hone (m + 1) (.inr hm) (by rw [hM]; cast_linarith)
   linarith
+
+@[simp] theorem binNormCost_zero (s : ℝ) : binNormCost s 0 = 1 := by simp [binNormCost]
+
+@[simp] theorem scaleMajorant_zero : scaleMajorant 0 = 1 := by simp [scaleMajorant]
+
+/-- Zero-offset specialization of `Pays.mean_le`. -/
+theorem Pays.mean_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 δ E) (hδ : 0 ≤ δ) (d : ℕ) :
+    E (lastBudget M d 2 0) ≤ 2 * δ * (3 / 2) ^ d := by
+  simpa using hE.mean_le hδ d
+
+/-- Zero-offset specialization of `Pays.sub_le`. -/
+theorem Pays.sub_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 δ E) (hδ : 0 ≤ δ) {m : ℕ}
+    (hm : m + 1 + scaleCutoff 2 0 ≤ M) :
+    E m + E (m + 1) ≤ 4 * δ * 2 ^ (M - (m + 1)) := by
+  simpa using hE.sub_le hδ hm
 
 end Matrix.HierarchyParams.H4RankEnvironment

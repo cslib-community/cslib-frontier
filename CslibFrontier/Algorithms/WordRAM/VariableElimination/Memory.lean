@@ -11,10 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Monotone Memory Predicates, `memScan`, and `writeDesc`
@@ -53,6 +55,16 @@ theorem preservesBelow_of_modifies {F : ℕ} {s s₁ t : Memory.State}
     (h : Memory.Modifies (Set.Ici F) s₁ t) (h₁ : PreservesBelow F s s₁) : PreservesBelow F s t :=
   ⟨h₁.1, h₁.2.1.trans h.1, fun a ha =>
     (h.2 a (by have := h₁.1; have := h₁.2.1; omega) (by simpa using ha)).trans (h₁.2.2 a ha)⟩
+
+/-- A run that keeps every cell below `F` meets a framed triple that changes only cells at or above
+`F`, so that `FramedTriple.seq` can call a sub-program specified in the realization form. -/
+theorem framedTriple_of_preservesBelow {α : Type} {w c F : ℕ} {s : Memory.State}
+    {p : Memory.Prog α}
+    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
+    (hp : PreservesBelow F s ((Memory.spec 0).clientState s p)) (hc : memoryCost p s ≤ c) :
+    Memory.FramedTriple w s p c (Set.Ici F) fun _ _ => True :=
+  framedTriple_iff_realization.mpr
+    ⟨hv, hc, ⟨hp.2.1, fun a _ ha => hp.2.2 a (by simpa using ha)⟩, trivial⟩
 
 /-! ### Factor descriptors -/
 
@@ -105,18 +117,6 @@ theorem HoldsFactorList.mono_frontier {base : ℕ} {fs : List (FactorTable ℕ �
 
 /-! ### Primitive 1: Linear membership scan (`memScan`) -/
 
-private structure ScanState where
-  cur : ℕ
-  found : ℕ
-
-private def ScanState.equiv : ScanState ≃ ℕ × ℕ where
-  toFun s := (s.cur, s.found)
-  invFun := fun (cur, found) => ⟨cur, found⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance : WordEncoding ScanState := .ofEquiv ScanState.equiv
-
 /-- Arguments `(ptr, len, key)` for `memScan` and `filterNe`. -/
 structure MemScanArgs where
   /-- Field `target` of `MemScanArgs`. -/
@@ -126,104 +126,32 @@ structure MemScanArgs where
   /-- Field `len` of `MemScanArgs`. -/
   len : ℕ
 
-/-- Product equivalence encoding `MemScanArgs` as words. -/
-@[expose] def MemScanArgs.equiv : MemScanArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.target, a.base), a.len)
-  invFun := fun ((target, base), len) => ⟨target, base, len⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `MemScanArgs`. -/
+word_enc_structure encMemScanArgs : MemScanArgs where
+  target : wordWords, base : wordWords, len : wordWords
 
-instance : WordEncoding MemScanArgs := .ofEquiv MemScanArgs.equiv
-
-private def memScanStep (env : ℕ × ScanState) : Memory.Prog ScanState := do
-  let v ← Memory.read env.2.cur
-  pure ⟨env.2.cur + 1, if v = env.1 then 1 else env.2.found⟩
+instance : WordEncoding MemScanArgs := ⟨3, encMemScanArgs⟩
 
 /-- Linear scan returning `1` iff `key` occurs in the slice `[ptr, ptr + len)`. -/
-def memScan (args : MemScanArgs) : Memory.Prog ℕ := do
-  let res ← iterate memScanStep args.target args.len ⟨args.base, 0⟩
-  pure res.found
+def memScan (args : MemScanArgs) : Memory.Prog ℕ :=
+  arrayContainsProg args.target args.base args.len
 
 theorem memScan_state (args : MemScanArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (memScan args) = s := by
-  unfold memScan
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of memScanStep args.target (fun _ _ => rfl) args.len ⟨args.base, 0⟩ s
-
-theorem memScan_cost (args : MemScanArgs) (s : Memory.State) :
-    memoryCost (memScan args) s ≤ args.len := by
-  unfold memScan
-  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  simpa using memoryCost_iterate_le_of memScanStep 1 args.target (fun _ _ => le_rfl)
-    args.len ⟨args.base, 0⟩ s
-
-theorem memScan_valid {w : ℕ} (args : MemScanArgs) {s : Memory.State}
-    (hb : args.base + args.len ≤ s.frontier) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (memScan args)) := by
-  unfold memScan
-  refine validHistory_bind_step ?_ (validHistory_pure w _ _)
-  suffices ∀ len cur, cur + len ≤ s.frontier → ∀ found,
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (iterate memScanStep args.target len ⟨cur, found⟩)) from
-    this args.len args.base hb 0
-  intro len
-  induction len with
-  | zero => intro _ _ _; exact validHistory_pure w s _
-  | succ len ih =>
-    intro cur hcur found
-    change (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s
-        (memScanStep (args.target, ⟨cur, found⟩) >>= iterate memScanStep args.target len))
-    have hlt : cur < s.frontier := by omega
-    refine validHistory_bind_step (validHistory_read_bind hlt (validHistory_pure w s _)) ?_
-    exact ih (cur + 1) (by omega) _
+    (Memory.spec 0).clientState s (memScan args) = s :=
+  arrayContainsProg_state args.target args.base args.len s
 
 theorem memScan_result {args : MemScanArgs} {xs : List ℕ} {s : Memory.State}
     (hxs : Block.HoldsList args.base xs s.mem) (hlen : xs.length = args.len) :
-    (Memory.spec 0).clientResult s (memScan args) = if args.target ∈ xs then 1 else 0 := by
-  unfold memScan
-  rw [StateTransitionSpec.clientResult_bind]
-  suffices ∀ (ys : List ℕ) (cur found : ℕ), Block.HoldsList cur ys s.mem →
-      ((Memory.spec 0).clientResult s
-        (iterate memScanStep args.target ys.length ⟨cur, found⟩)).found =
-      if args.target ∈ ys then 1 else found by
-    rw [← hlen]
-    exact this xs args.base 0 hxs
-  intro ys
-  induction ys with
-  | nil => intro cur found _; rfl
-  | cons u rest ih =>
-    intro cur found hcur
-    obtain ⟨hhead, htail⟩ := Block.holdsList_cons_iff.mp hcur
-    change ((Memory.spec 0).clientResult s
-      (memScanStep (args.target, ⟨cur, found⟩) >>=
-        iterate memScanStep args.target rest.length)).found = _
-    rw [StateTransitionSpec.clientResult_bind]
-    have hstep_st : (Memory.spec 0).clientState s (memScanStep (args.target, ⟨cur, found⟩)) = s :=
-      rfl
-    have hstep_res : (Memory.spec 0).clientResult s (memScanStep (args.target, ⟨cur, found⟩)) =
-        ⟨cur + 1, if u = args.target then 1 else found⟩ := by
-      rw [← hhead]; rfl
-    rw [hstep_st, hstep_res, ih (cur + 1) _ htail]
-    by_cases heq : args.target = u
-    · subst heq; simp
-    · simp [heq, Ne.symm heq]
+    (Memory.spec 0).clientResult s (memScan args) = if args.target ∈ xs then 1 else 0 :=
+  arrayContainsProg_result hxs hlen
 
 theorem memScan_realizes :
     Realizes .exact memScan WordEncoding.encode WordEncoding.encode
       (fun w args _ => Fits w 1 ∧ Fits w (args.base + args.len)) (fun _ _ => 0) := by
   unfold memScan
-  realize
-  refine iterationSafe_of_stepInv _ _ w d
-    (fun j st _ => st.cur + j = d.base + d.len) (fun j st t hinv => ?_)
-    (show (⟨d.base, 0⟩ : ScanState).cur + d.len = d.base + d.len from rfl)
-  dsimp only
-  refine ⟨?_, ?_⟩
-  · split_ifs
-    · exact ⟨h.2.of_le (by omega), h.1⟩
-    · exact h.2.of_le (by omega)
-  · change (st.cur + 1) + j = d.base + d.len
-    omega
+  realize [realizes_arrayContainsProg]
+  · exact h.1
+  · exact h.2
 
 /-- `memScan` reading a list `xs` below the frontier meets a framed triple that modifies nothing
 and fixes its result, `1` exactly when the key occurs in `xs`, and its final state. -/
@@ -232,8 +160,7 @@ theorem memScan_framed {w : ℕ} (args : MemScanArgs) {xs : List ℕ} {s : Memor
     (hb : args.base + args.len ≤ s.frontier) :
     Memory.FramedTriple w s (memScan args) args.len ∅ fun r t =>
       r = (if args.target ∈ xs then 1 else 0) ∧ t = s :=
-  Memory.FramedTriple.of_readOnly (memScan_valid (w := w) args hb) (memScan_state args s)
-    (memScan_result hxs hlen) (memScan_cost args s)
+  arrayContainsProg_holdsList hb hxs hlen
 
 /-! ### Descriptor writer (`writeDesc`), live partitioning (`partitionLive`), and `buildOutScope` -/
 
@@ -313,6 +240,14 @@ theorem holdsFactorList_append {base : ℕ} {fs gs : List (FactorTable ℕ ℕ)}
     rw [ih, heq]
     exact and_assoc.symm
 
+/-- Descriptor `k` of a factor-descriptor list. -/
+theorem HoldsFactorList.getElem {base : ℕ} {fs : List (FactorTable ℕ ℕ)}
+    {s : Memory.State} (h : HoldsFactorList base fs s) {k : ℕ} (hk : k < fs.length) :
+    HoldsFactor (base + 4 * k) fs[k] s := by
+  rw [← List.take_append_drop k fs, holdsFactorList_append, List.drop_eq_getElem_cons hk,
+    List.length_take_of_le hk.le] at h
+  exact h.2.1
+
 theorem allDataBelow_append {F base : ℕ} {fs gs : List (FactorTable ℕ ℕ)}
     {s : Memory.State} :
     AllDataBelow F base (fs ++ gs) s ↔
@@ -338,14 +273,11 @@ structure WriteDescArgs where
   /-- Field `enLen` of `WriteDescArgs`. -/
   enLen : ℕ
 
-/-- Product equivalence encoding `WriteDescArgs` as words. -/
-@[expose] def WriteDescArgs.equiv : WriteDescArgs ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((s.dst, s.scPtr), s.scLen), s.enPtr), s.enLen)
-  invFun := fun ((((dst, scPtr), scLen), enPtr), enLen) => ⟨dst, scPtr, scLen, enPtr, enLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `WriteDescArgs`. -/
+word_enc_structure encWriteDescArgs : WriteDescArgs where
+  dst : wordWords, scPtr : wordWords, scLen : wordWords, enPtr : wordWords, enLen : wordWords
 
-instance : WordEncoding WriteDescArgs := .ofEquiv WriteDescArgs.equiv
+instance : WordEncoding WriteDescArgs := ⟨5, encWriteDescArgs⟩
 
 /-- Write a 4-word factor descriptor `(scPtr, scLen, enPtr, enLen)` at `dst`. -/
 @[expose] def writeDesc (args : WriteDescArgs) : Memory.Prog Unit :=
@@ -374,11 +306,9 @@ theorem writeDesc_frame (args : WriteDescArgs) (t : Memory.State) :
     ∀ a, a < args.dst ∨ args.dst + 4 ≤ a →
       ((Memory.spec 0).clientState t (writeDesc args)).mem a = t.mem a := by
   refine ⟨rfl, fun a ha => ?_⟩
-  change Function.update (Function.update (Function.update (Function.update t.mem
-    args.dst args.scPtr) (args.dst + 1) args.scLen) (args.dst + 2) args.enPtr)
-    (args.dst + 3) args.enLen a = t.mem a
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  unfold writeDesc
+  rw [clientState_bind_write, clientState_bind_write, clientState_bind_write, clientState_write]
+  update_simp
 
 /-- An admissible `writeDesc` meets a framed triple of cost `4` that changes only cells at or
 above any `F ≤ args.dst` and fixes its result and final state. -/
@@ -392,11 +322,14 @@ theorem writeDesc_framed {w : ℕ} (args : WriteDescArgs) {F : ℕ} {s : Memory.
     ha ((writeDesc_frame args s).2 a (Or.inl (by simp at h; omega)))).mono
     (writeDesc_cost args s).le fun _ _ => id
 
+/-- Writing the descriptor of a factor `f` whose scope and entries lie clear of the four
+descriptor cells: the run is admissible, keeps every cell outside those four (in particular every
+cell below any `F ≤ args.dst`), and leaves a descriptor holding `f`. -/
 theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ} {F : ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s)
     (hFdst : F ≤ args.dst) (hdst : args.dst + 4 ≤ s.frontier)
-    (hscF : args.scPtr + f.scope.length ≤ F)
-    (henF : args.enPtr + f.entries.size ≤ F)
+    (hscD : args.scPtr + f.scope.length ≤ args.dst ∨ args.dst + 4 ≤ args.scPtr)
+    (henD : args.enPtr + f.entries.size ≤ args.dst ∨ args.dst + 4 ≤ args.enPtr)
     (hsc_len : args.scLen = f.scope.length) (hen_len : args.enLen = f.entries.size)
     (hsc : HoldsIn args.scPtr f.scope s) (hen : HoldsIn args.enPtr f.entries.toList s) :
     let s' := (Memory.spec 0).clientState s (writeDesc args)
@@ -409,6 +342,9 @@ theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ
       s'.mem args.dst = args.scPtr ∧
       s'.mem (args.dst + 2) = args.enPtr := by
   intro s'
+  have hscB := hsc.1
+  have henB := hen.1
+  rw [Array.length_toList] at henB
   have hv := writeDesc_valid args hdst (hwf.frontier_fits.of_le (by omega))
     (hwf.frontier_fits.of_le (by omega)) (hwf.frontier_fits.of_le (by omega))
     (hwf.frontier_fits.of_le (by omega))
@@ -425,8 +361,8 @@ theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ
   refine ⟨hv, hfr, wellFormed_clientState hwf hv, hpres, hout, ?_, hm0, hm2⟩
   unfold HoldsFactor
   rw [hm0, hm1, hm2, hm3]
-  exact ⟨hfr ▸ hdst, hsc_len, hen_len, hsc.mono hscF hpres,
-    hen.mono (by simpa [Array.length_toList] using henF) hpres⟩
+  exact ⟨hfr ▸ hdst, hsc_len, hen_len, ⟨hfr ▸ hscB, hsc.2.frame fun a _ _ => hout a (by omega)⟩,
+    ⟨hfr ▸ hen.1, hen.2.frame fun a _ ha => hout a (by rw [Array.length_toList] at ha; omega)⟩⟩
 
 theorem writeDesc_realizes :
     Realizes .exact writeDesc WordEncoding.encode WordEncoding.encode

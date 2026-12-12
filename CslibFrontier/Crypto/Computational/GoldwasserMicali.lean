@@ -15,39 +15,19 @@ public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.ZMod.Basic
-import CslibFrontier.Foundations.Data.ZMod.CRTUnits
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import CslibFrontier.Tactic.Negligible
 
@@ -77,7 +57,10 @@ modulus `N = p * q` and public nonresidue `z ∈ QNR_N^{+1}`:
   `QuadraticResiduosityHard` relative to `gen`, Blum moduli and `n`-bit primes. Its reduction
   `blumQRDistinguisher` encrypts `m₀` and multiplies the ciphertext by the challenge when
   `m₀ ≠ m₁`; it is certified strict PPT (`isPPTOn_blumQRDistinguisher`) and loses only a
-  `20 / 2 ^ n` sampling tail (`advantage_blumGame_le_qr`). When the prime bit-lengths are also
+  `20 / 2 ^ n` sampling tail (`advantage_blumGame_le_qr`). Without any prime-size upper bound,
+  `indcpaOn_validBoundedWords_blumGoldwasserMicali` lifts this to length-bounded bitwise
+  `Encryption.INDCPAOn (Encryption.validBoundedWords maxLen)` for any unary polynomial-time cap
+  `maxLen`. When the prime bit-lengths are also
   polynomially bounded in `n` (as for `sizeBound = (· + c)` or any strict-PPT `gen`),
   `wordINDCPA_blumGoldwasserMicali` provides the Blum-modulus multi-bit step toward #5293 (after
   [KatzLindell2020], Section 15.4.4 and Exercise 15.12, locator not verified; not the textbook
@@ -183,7 +166,7 @@ def KeyDesc.toTriple : KeyDesc ↪ (ℕ × ℕ) × ℕ :=
 
 /-- Encoding of `KeyDesc` as the binary triple `((p, q), z)`. -/
 def encKeyDesc : KeyDesc ↪ List Bool :=
-  KeyDesc.toTriple.trans (encPair (encPair encNat encNat) encNat)
+  KeyDesc.toTriple.trans (encProd (encProd encNat encNat) encNat)
 
 /-! ### Arithmetic encryption, Euler-criterion decryption, and homomorphic multiplication -/
 
@@ -300,7 +283,7 @@ and output `pk = ⟨N, z⟩` and `sk = ⟨p, q⟩`. -/
 noncomputable def keyGen (gen : ℕ → ProbComp KeyDesc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let k ← gen n
-  return (encPair encNat encNat (k.modulus, k.z), encPair encNat encNat (k.p, k.q))
+  return (encProd encNat encNat (k.modulus, k.z), encProd encNat encNat (k.p, k.q))
 
 /-- **Goldwasser–Micali 1-bit encryption** ([KatzLindell2020], Construction 15.28) under
 `pk = ⟨N, z⟩`. -/
@@ -319,29 +302,27 @@ def decrypt (sk ct : List Bool) : Bool :=
 def mulCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
   encNat (mulCiphertextsNat (ofBits (undelimit pk)) (ofBits ct₁) (ofBits ct₂))
 
+attribute [local fun_prop] computableInPolyTime_powMod
+  isPPTOn_sampleModNat computableInPolyTime_unitOrOne
+
 /-- `ciphertext` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool}
     {N z : α → ℕ} {m : α → Bool} {r : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (hz : ComputableInPolyTime z input encNat)
     (hm : ComputableInPolyTime m input encBool) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun a => ciphertext (N a) (z a) (m a) (r a)) input encNat := by
-  unfold ciphertext
-  exact .binary_mod' (.binary_mul' (hm.ite hz (.const 1))
-    (computableInPolyTime_powMod hN hr (.const 2))) hN
+  realize_ppt [ciphertext]
 
 /-- `isQuadResidueNat` is computable in polynomial time. -/
 theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
     ComputableInPolyTime (fun a => isQuadResidueNat (p a) (q a) (c a)) input encBool := by
-  unfold isQuadResidueNat
-  exact ComputableInPolyTime.bool_and.comp
-    (((computableInPolyTime_powMod hp hc
-        (.binary_div' (.binary_sub' hp (.const 1)) (.const 2))).beq (.const 1)).prod
-      ((computableInPolyTime_powMod hq hc
-        (.binary_div' (.binary_sub' hq (.const 1)) (.const 2))).beq (.const 1)))
+  realize_ppt [isQuadResidueNat]
 
 /-- `decryptNat` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
@@ -350,91 +331,63 @@ theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool}
 
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary encKeyDesc gen) :
-    IsPPTOn encUnary (encPair encBits encBits) (keyGen gen) := by
-  unfold keyGen
-  have hk := (ComputableInPolyTime.of_eq (f := KeyDesc.toTriple)
-    (encIn := encKeyDesc) (encOut := encPair (encPair encNat encNat) encNat) fun _ => rfl).comp
-    (ComputableInPolyTime.snd encUnary encKeyDesc)
-  have hp := hk.fst'.fst'; have hq := hk.fst'.snd'; have hz := hk.snd'
-  have hN : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.modulus)
-      (encPair encUnary encKeyDesc) encNat := .binary_mul' hp hq
-  exact hgen.bind_with ((hN.prod hz).encoding_comp.prod (hp.prod hq).encoding_comp).isPPTOn
+    IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
+  have hk : ComputableInPolyTime KeyDesc.toTriple encKeyDesc
+      (encProd (encProd encNat encNat) encNat) := .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun k : KeyDesc => k.p) encKeyDesc encNat := hk.fst'.fst'
+  have _ : ComputableInPolyTime (fun k : KeyDesc => k.q) encKeyDesc encNat := hk.fst'.snd'
+  have _ : ComputableInPolyTime (fun k : KeyDesc => k.z) encKeyDesc encNat := hk.snd'
+  realize_ppt [keyGen, KeyDesc.modulus]
 
 /-- `encrypt` is uniformly strict PPT. -/
 @[program_certificate]
 theorem isPPTOn_encrypt :
     IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  unfold encrypt
-  let E := encKeyedInput encBool
-  have hpk := (ComputableInPolyTime.snd encUnary (encPair encBits encBool)).fst'
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool × Bool => ofBits (undelimit x.2.1))
-      E encNat := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hpk)
-  have hz : ComputableInPolyTime (fun x : ℕ × List Bool × Bool => ofBits (dropDelimited x.2.1))
-      E encNat := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp'
-        hpk)
-  have hwidth := (ComputableInPolyTime.fst encUnary (encPair encBits encBool)).unary_add'
-    ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hp1 := ComputableInPolyTime.fst E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext (hN.comp' hp1) (hz.comp' hp1)
-      ((ComputableInPolyTime.snd encUnary (encPair encBits encBool)).snd'.comp' hp1)
-      (computableInPolyTime_unitOrOne (hN.comp' hp1)
-        (ComputableInPolyTime.snd E encNat))).encoding_comp.isPPTOn
+  realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
-      (encPair encBits encBits) encBool := by
-  have hsk := ComputableInPolyTime.fst encBits encBits
-  unfold decrypt
-  exact computableInPolyTime_decryptNat
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.snd encBits encBits))
+      (encProd encBits encBits) encBool := by
+  realize_ppt [decrypt]
 
 /-- `mulCiphertexts` is computable in polynomial time. -/
 theorem computableInPolyTime_mulCiphertexts :
     ComputableInPolyTime (fun ⟨pk, ct₁, ct₂⟩ => mulCiphertexts pk ct₁ ct₂)
-      (encPair encBits (encPair encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encPair encBits (encPair encBits encBits))
-  simpa only [mulCiphertexts, mulCiphertextsNat, encNat_apply, Function.comp_def] using
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.bitsToNat.comp hp.snd'.fst')
-        (ComputableInPolyTime.bitsToNat.comp hp.snd'.snd'))
-      (ComputableInPolyTime.bitsToNat.comp
-        (ComputableInPolyTime.undelimit.comp hp.fst'))).encoding_comp
+      (encProd encBits (encProd encBits encBits)) encBits := by
+  realize_ppt [mulCiphertexts, mulCiphertextsNat]
 
 /-! ### Support-level correctness and XOR homomorphism -/
 
 /-- Decrypting an `encNat`-encoded ciphertext under `sk = ⟨p, q⟩` evaluates `decryptNat p q`. -/
-theorem decrypt_encPair (p q c : ℕ) :
-    decrypt (encPair encNat encNat (p, q)) (encNat c) = decryptNat p q c := by
-  rw [decrypt, undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat,
+theorem decrypt_encProd (p q c : ℕ) :
+    decrypt (encProd encNat encNat (p, q)) (encNat c) = decryptNat p q c := by
+  rw [decrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat,
     ofBits_encNat]
 
 /-- Key pairs in the support of `keyGen gen n` arise from a valid `KeyDesc`. -/
 theorem exists_of_mem_support_keyGen {gen : ℕ → ProbComp KeyDesc} {n : ℕ}
     {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support) :
     ∃ k : KeyDesc,
-      keys = (encPair encNat encNat (k.modulus, k.z), encPair encNat encNat (k.p, k.q)) := by
+      keys = (encProd encNat encNat (k.modulus, k.z), encProd encNat encNat (k.p, k.q)) := by
   supp_cases hkeys [keyGen] with ⟨k, _, rfl⟩; exact ⟨k, rfl⟩
 
 /-- Supported ciphertexts under `pk = ⟨N, z⟩` have the form `encNat (ciphertext N z m r)` with
 `r.Coprime N`. -/
 theorem exists_of_mem_support_encrypt {n N z : ℕ} {pk : List Bool}
-    (hpk : pk = encPair encNat encNat (N, z)) {m : Bool} {ct : List Bool}
+    (hpk : pk = encProd encNat encNat (N, z)) {m : Bool} {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n pk m)).support) :
     ∃ r : ℕ, r.Coprime N ∧ ct = encNat (ciphertext N z m r) := by
   supp_cases hct [encrypt] with ⟨r, _, hct_eq⟩
-  rw [hpk, undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat] at hct_eq
+  rw [hpk, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat] at hct_eq
   exact ⟨unitOrOne N r, coprime_unitOrOne N r, hct_eq⟩
 
 /-- Perfect correctness for the key pair `(⟨N, z⟩, ⟨p, q⟩)` of a valid `KeyDesc`. -/
 theorem KeyDesc.decrypt_encrypt (k : KeyDesc) {n : ℕ} (m : Bool) {ct : List Bool}
-    (hct : ct ∈ (ProbComp.eval (encrypt n (encPair encNat encNat (k.modulus, k.z)) m)).support) :
-    decrypt (encPair encNat encNat (k.p, k.q)) ct = m := by
+    (hct : ct ∈ (ProbComp.eval (encrypt n (encProd encNat encNat (k.modulus, k.z)) m)).support) :
+    decrypt (encProd encNat encNat (k.p, k.q)) ct = m := by
   obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt rfl hct
-  rw [decrypt_encPair]
+  rw [decrypt_encProd]
   exact k.decryptNat_ciphertext hr m
 
 /-- **Perfect correctness of Goldwasser–Micali encryption** ([KatzLindell2020],
@@ -461,8 +414,8 @@ theorem decrypt_mulCiphertexts {gen : ℕ → ProbComp KeyDesc} {n : ℕ} {keys 
   have hr' : ((if b₁ && b₂ then k.z else 1) * r₁ * r₂).Coprime k.modulus :=
     (Nat.Coprime.mul_left (by cases b₁ && b₂; exacts [Nat.coprime_one_left _, k.coprime_z])
       hr₁).mul_left hr₂
-  rw [hpk, hsk, mulCiphertexts, undelimit_encPair, ofBits_encNat, ofBits_encNat, ofBits_encNat,
-    mulCiphertextsNat_ciphertext (NeZero.ne k.modulus), decrypt_encPair]
+  rw [hpk, hsk, mulCiphertexts, undelimit_encProd, ofBits_encNat, ofBits_encNat, ofBits_encNat,
+    mulCiphertextsNat_ciphertext (NeZero.ne k.modulus), decrypt_encProd]
   exact k.decryptNat_ciphertext hr' (b₁ ^^ b₂)
 
 /-! ### Ideal unit-sampling encryption, re-randomization, and distributional XOR homomorphism -/
@@ -498,12 +451,12 @@ private theorem mulCiphertextsNat_unit_val {N : ℕ} (u v : (ZMod N)ˣ) :
 theorem rerandomize_idealEncrypt_eq (N : ℕ) [NeZero N] (z r₀ : (ZMod N)ˣ) (m : Bool) :
     (do
       let ct ← idealEncrypt N z false
-      pure (mulCiphertexts (encPair encNat encNat (N, z.val.val))
+      pure (mulCiphertexts (encProd encNat encNat (N, z.val.val))
         (encNat ((if m then z else 1) * r₀ ^ 2).val.val) ct)) =
       idealEncrypt N z m := by
   conv_rhs => rw [idealEncrypt, ← rerandomize_idealEncryptUnit_eq N z r₀ m]
   simp only [idealEncrypt, idealEncryptUnit, PMF.map, Bool.false_eq_true, ↓reduceIte, one_mul,
-    mulCiphertexts, undelimit_encPair, ofBits_encNat, mulCiphertextsNat_unit_val, pmf_norm]
+    mulCiphertexts, undelimit_encProd, ofBits_encNat, mulCiphertextsNat_unit_val, pmf_norm]
 
 /-- **Distributional XOR homomorphism on `(ZMod N)ˣ`** ([KatzLindell2020], Exercise 15.11). -/
 theorem idealEncryptUnit_mul_eq (N : ℕ) [NeZero N] (z : (ZMod N)ˣ) (b₁ b₂ : Bool) :
@@ -528,10 +481,10 @@ theorem idealEncrypt_mulCiphertexts_eq (N : ℕ) [NeZero N] (z : (ZMod N)ˣ) (b�
     (do
       let ct₁ ← idealEncrypt N z b₁
       let ct₂ ← idealEncrypt N z b₂
-      pure (mulCiphertexts (encPair encNat encNat (N, z.val.val)) ct₁ ct₂)) =
+      pure (mulCiphertexts (encProd encNat encNat (N, z.val.val)) ct₁ ct₂)) =
       idealEncrypt N z (b₁ ^^ b₂) := by
   conv_rhs => rw [idealEncrypt, ← idealEncryptUnit_mul_eq N z b₁ b₂]
-  simp only [idealEncrypt, mulCiphertexts, undelimit_encPair, ofBits_encNat,
+  simp only [idealEncrypt, mulCiphertexts, undelimit_encProd, ofBits_encNat,
     mulCiphertextsNat_unit_val, pmf_norm]
 
 /-- When `IsSquare y`, `idealEncryptUnit N y m` is independent of `m`. -/
@@ -565,13 +518,13 @@ theorem idealEncryptUnit_map_mul (N : ℕ) [NeZero N] (z s : (ZMod N)ˣ) (m b : 
 key is read. -/
 theorem idealEncrypt_map_mulCiphertexts (N : ℕ) [NeZero N] (z s : (ZMod N)ˣ) (m b : Bool)
     (a : ℕ) :
-    (idealEncrypt N z m).map (fun ct => mulCiphertexts (encPair encNat encNat (N, a)) ct
+    (idealEncrypt N z m).map (fun ct => mulCiphertexts (encProd encNat encNat (N, a)) ct
       (encNat ((if b then z else 1) * s ^ 2).val.val)) =
       idealEncrypt N z (m ^^ b) := by
   rw [idealEncrypt, idealEncrypt, ← idealEncryptUnit_map_mul N z s m b, PMF.map_comp,
     PMF.map_comp]
   congr 1; funext u
-  simp only [Function.comp_apply, mulCiphertexts, undelimit_encPair, ofBits_encNat,
+  simp only [Function.comp_apply, mulCiphertexts, undelimit_encProd, ofBits_encNat,
     mulCiphertextsNat_unit_val]
 
 /-! ### Sampling statistical distance between `encrypt` and `idealEncrypt` -/
@@ -596,7 +549,7 @@ theorem advantage_encrypt_idealEncrypt_le (d : ModulusDesc) (n : ℕ)
     (k : List Bool → Game) :
     Game.advantage
       ((ProbComp.eval
-        (encrypt n (encPair encNat encNat (d.p * d.q, y.val.val)) m)).bind k)
+        (encrypt n (encProd encNat encNat (d.p * d.q, y.val.val)) m)).bind k)
       ((idealEncrypt (d.p * d.q) y m).bind k) ≤
       5 / 2 ^ n := by
   have hct (u : (ZMod (d.p * d.q))ˣ) :
@@ -604,7 +557,7 @@ theorem advantage_encrypt_idealEncrypt_le (d : ModulusDesc) (n : ℕ)
         ((if m then y else 1) * u ^ 2).val.val := by
     rw [ciphertext_eq_unit_val (ZMod.val_coe_unit_coprime y) (ZMod.val_coe_unit_coprime u) m,
       ZMod.unitOfCoprime_val, ZMod.unitOfCoprime_val]
-  rw [encrypt, undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat]
+  rw [encrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat]
   simp only [idealEncrypt, idealEncryptUnit, pmf_norm]
   simpa only [hct] using advantage_sampleModNat_unitOrOne_le d n hsize
     fun r => k (encNat (ciphertext (d.p * d.q) y.val.val m r))
@@ -616,39 +569,38 @@ theorem advantage_encrypt_idealEncrypt_le (d : ModulusDesc) (n : ℕ)
 noncomputable def publicKeyLaw (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) := do
   let d ← setup n
   let z ← PMF.uniformOfFintype (positiveNonresidues d.p d.q)
-  pure (encPair encNat encNat (d.p * d.q, z.val.val.val))
+  pure (encProd encNat encNat (d.p * d.q, z.val.val.val))
 
 /-- Lossy quadratic-residue public-key distribution ([KatzLindell2020], proof of Theorem 15.29):
 sample `d ← setup n` and `y` uniformly from `quadResidueSet d.p d.q`. -/
 noncomputable def qrPublicKeyLaw (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) := do
   let d ← setup n
   let y ← PMF.uniformOfFintype (quadResidueSet d.p d.q)
-  pure (encPair encNat encNat (d.p * d.q, y.val.val.val))
+  pure (encProd encNat encNat (d.p * d.q, y.val.val.val))
 
 private theorem distinguishingGame_publicKeyLaw (setup : ℕ → PMF ModulusDesc) (D : Distinguisher)
     (n : ℕ) :
     distinguishingGame (publicKeyLaw setup n) (D n) =
-      qrIdealGame setup (fun n input => D n (encPair encNat encNat input)) n := by
+      qrIdealGame setup (fun n input => D n (encProd encNat encNat input)) n := by
   simp only [distinguishingGame_eq_bind, publicKeyLaw, qrIdealGame, pmf_norm]
 
 private theorem distinguishingGame_qrPublicKeyLaw (setup : ℕ → PMF ModulusDesc)
     (D : Distinguisher) (n : ℕ) :
     distinguishingGame (qrPublicKeyLaw setup n) (D n) =
-      qrRealGame setup (fun n input => D n (encPair encNat encNat input)) n := by
+      qrRealGame setup (fun n input => D n (encProd encNat encNat input)) n := by
   simp only [distinguishingGame_eq_bind, qrPublicKeyLaw, qrRealGame, pmf_norm]
 
 /-- **Single-bit QR reduction distinguisher** ([KatzLindell2020], proof of Theorem 15.29). -/
 noncomputable def qrDistinguisher (adversary : Encryption.Adversary) (n : ℕ)
     (input : ℕ × ℕ) : ProbComp Bool :=
-  Encryption.keyDistinguisher encrypt adversary n (encPair encNat encNat input)
+  Encryption.keyDistinguisher encrypt adversary n (encProd encNat encNat input)
 
 /-- `qrDistinguisher adversary` is uniformly strict PPT whenever `adversary` is. -/
 theorem isPPTOn_qrDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool
-      (fun input => qrDistinguisher adversary input.1 input.2) :=
-  (Encryption.isPPT_keyDistinguisher isPPTOn_encrypt hA).on.preprocess
-    ((ComputableInPolyTime.fst encUnary (encPair encNat encNat)).prod
-      (ComputableInPolyTime.snd encUnary (encPair encNat encNat)).encoding_comp)
+      (fun input => qrDistinguisher adversary input.1 input.2) := by
+  have _ := (Encryption.isPPT_keyDistinguisher isPPTOn_encrypt hA).on
+  realize_ppt [qrDistinguisher]
 
 /-- Under `qrPublicKeyLaw`, the chosen-message advantage is at most `10 / 2 ^ n`. -/
 theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDesc} {n : ℕ}
@@ -662,15 +614,14 @@ theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDe
     let d ← setup n
     let y ← PMF.uniformOfFintype (quadResidueSet d.p d.q)
     let choice ← ProbComp.eval
-      (adversary.choose n (encPair encNat encNat (d.p * d.q, y.val.val.val)))
+      (adversary.choose n (encProd encNat encNat (d.p * d.q, y.val.val.val)))
     let ct ← idealEncrypt (d.p * d.q) y.val
       (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
     ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)
   have hideal_eq : idealGame false = idealGame true := by
-    dsimp only [idealGame]; simp only [PMF.monad_bind_eq_bind]
-    refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun y => ?_))
+    dsimp only [idealGame]
+    peel_binds d y choice
     have hy_sq : IsSquare y.val := (Finset.mem_filter.mp y.property).2
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
     have htrue := idealEncrypt_of_isSquare (d.p * d.q) hy_sq true
     cases ChoiceOut.msg₀ choice <;> cases ChoiceOut.msg₁ choice <;>
       simp only [↓reduceIte, Bool.false_eq_true, htrue]
@@ -679,13 +630,9 @@ theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDe
         (idealGame bit) ≤ 5 / 2 ^ n := by
     simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte, qrPublicKeyLaw,
       idealGame, pmf_norm]
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd =>
-      Game.advantage_bind_le_nnreal _ _ _ fun y =>
-        Game.advantage_bind_le_nnreal _ _ _ fun _ =>
-          advantage_encrypt_idealEncrypt_le d n (hsize d hd) y.val _ _
-  have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
-  rw [hideal_eq, Game.advantage_self, add_zero] at h4
-  exact h4.trans_eq (by ring)
+    peel_binds d y _
+    exact advantage_encrypt_idealEncrypt_le d n (hsize d d_mem) y.val _ _
+  game_trans [idealGame false, idealGame true] using [hhop false, hideal_eq, hhop true]
 
 /-- Ideal-key-law step toward `indcpa_textbookGoldwasserMicali` and #5293 (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified; not the cited result):
@@ -713,12 +660,12 @@ theorem advantage_idealPublicKeyGame_le_qr {setup : ℕ → PMF ModulusDesc} {n 
 represents `-1`, which lies in `QNR_N^{+1}` for every Blum modulus
 (`neg_one_mem_positiveNonresidues`). -/
 def blumPublicKey (N : ℕ) : List Bool :=
-  encPair encNat encNat (N, N - 1)
+  encProd encNat encNat (N, N - 1)
 
 /-- `blumPublicKey N` is `⟨N, z⟩` for the unit `z = -1` modulo `N = p * q`. -/
 theorem blumPublicKey_eq (d : ModulusDesc) :
     blumPublicKey (d.p * d.q) =
-      encPair encNat encNat (d.p * d.q, (-1 : (ZMod (d.p * d.q))ˣ).val.val) := by
+      encProd encNat encNat (d.p * d.q, (-1 : (ZMod (d.p * d.q))ˣ).val.val) := by
   rw [blumPublicKey, d.val_neg_one]
 
 /-- **Blum-modulus Goldwasser–Micali key generation**: draw `d ← gen n` and output
@@ -728,26 +675,23 @@ is computed from `N`, which is valid for Blum moduli (`KeyDesc.ofBlum`). -/
 noncomputable def blumKeyGen (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let d ← gen n
-  return (blumPublicKey (d.p * d.q), encPair encNat encNat (d.p, d.q))
+  return (blumPublicKey (d.p * d.q), encProd encNat encNat (d.p, d.q))
 
 /-- `blumPublicKey` is computable in polynomial time. -/
 theorem computableInPolyTime_blumPublicKey :
     ComputableInPolyTime blumPublicKey encNat encBits := by
-  unfold blumPublicKey; fun_prop
+  realize_ppt [blumPublicKey]
 
 /-- `blumKeyGen gen` is uniformly strict PPT whenever the modulus sampler `gen` is. -/
 theorem isPPTOn_blumKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
-    IsPPTOn encUnary (encPair encBits encBits) (blumKeyGen gen) := by
-  unfold blumKeyGen
-  have hd := (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair)
-    (encIn := encModulusDesc) (encOut := encPair encNat encNat) fun _ => rfl).comp
-    (ComputableInPolyTime.snd encUnary encModulusDesc)
-  have hp := hd.fst'; have hq := hd.snd'
-  have hN : ComputableInPolyTime (fun x : ℕ × ModulusDesc => x.2.p * x.2.q)
-      (encPair encUnary encModulusDesc) encNat := ComputableInPolyTime.binary_mul' hp hq
-  exact hgen.bind_with
-    ((computableInPolyTime_blumPublicKey.comp hN).prod (hp.prod hq).encoding_comp).isPPTOn
+    IsPPTOn encUnary (encProd encBits encBits) (blumKeyGen gen) := by
+  have hd : ComputableInPolyTime ModulusDesc.toPair encModulusDesc (encProd encNat encNat) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
+  have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
+  have _ := computableInPolyTime_blumPublicKey
+  realize_ppt [blumKeyGen]
 
 /-- **Perfect correctness of Blum-modulus Goldwasser–Micali encryption** whenever `gen n` draws
 Blum moduli. -/
@@ -758,7 +702,7 @@ theorem decrypt_encrypt_blumKeyGen {gen : ℕ → ProbComp ModulusDesc} {n : ℕ
     decrypt keys.2 ct = m := by
   supp_cases hkeys [blumKeyGen] with ⟨d, hd, rfl⟩
   let k := KeyDesc.ofBlum d (hblum d hd)
-  have hpk : blumPublicKey (d.p * d.q) = encPair encNat encNat (k.modulus, k.z) := by
+  have hpk : blumPublicKey (d.p * d.q) = encProd encNat encNat (k.modulus, k.z) := by
     rw [blumPublicKey]; rfl
   dsimp only at hct ⊢
   rw [hpk] at hct
@@ -781,56 +725,9 @@ noncomputable def blumQRDistinguisher (adversary : Encryption.Adversary) (n : �
 theorem isPPTOn_blumQRDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool
       (fun input => blumQRDistinguisher adversary input.1 input.2) := by
-  let E := encQRInput
-  let E₁ := encPair E (encChoiceOut encBool)
-  let E₂ := encPair E₁ encBits
-  have hn := ComputableInPolyTime.fst encUnary (encPair encNat encNat)
-  have hsd := ComputableInPolyTime.snd encUnary (encPair encNat encNat)
-  have hpk := computableInPolyTime_blumPublicKey.comp hsd.fst'
-  -- Message selection on `(1ⁿ, blumPublicKey N)`.
-  have hchoose : IsPPTOn E (encChoiceOut encBool)
-      (fun x : ℕ × ℕ × ℕ => adversary.choose x.1 (blumPublicKey x.2.1)) :=
-    hA.choose.on.preprocess (hn.prod hpk)
-  -- Honest encryption of `m₀`.
-  have hx := ComputableInPolyTime.fst E (encChoiceOut encBool)
-  have hc := ComputableInPolyTime.snd E (encChoiceOut encBool)
-  have hencrypt : IsPPTOn E₁ encBits (fun p : (ℕ × ℕ × ℕ) × ChoiceOut Bool =>
-      encrypt p.1.1 (blumPublicKey p.1.2.1) (ChoiceOut.msg₀ p.2)) :=
-    isPPTOn_encrypt.preprocess
-      (prepare := fun p : (ℕ × ℕ × ℕ) × ChoiceOut Bool =>
-        (p.1.1, blumPublicKey p.1.2.1, ChoiceOut.msg₀ p.2))
-      ((hn.comp hx).prod ((hpk.comp hx).prod hc.fst'.fst'))
-  -- Guessing on the multiplied ciphertext.
-  have hp := ComputableInPolyTime.fst E₁ encBits
-  have hw : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-        encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1))
-      E₂ encBits :=
-    (ComputableInPolyTime.ite' (by fun_prop) ((hsd.snd'.comp hx).comp hp) (.const 1)).encoding_comp
-  have hmul : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-        mulCiphertexts (blumPublicKey q.1.1.2.1) q.2
-          (encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1)))
-      E₂ encBits := by
-    simpa only [Function.comp_def] using computableInPolyTime_mulCiphertexts.comp
-      (((hpk.comp hx).comp hp).prod ((ComputableInPolyTime.snd E₁ encBits).prod hw))
-  have hguess : IsPPTOn E₂ encBool (fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-      adversary.guess q.1.1.1 (ChoiceOut.state q.1.2)
-        (mulCiphertexts (blumPublicKey q.1.1.2.1) q.2
-          (encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1)))) :=
-    hA.guess.preprocess
-      (prepare := fun q : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × List Bool =>
-        (q.1.1.1, ChoiceOut.state q.1.2, mulCiphertexts (blumPublicKey q.1.1.2.1) q.2
-          (encNat (if ChoiceOut.msg₀ q.1.2 ^^ ChoiceOut.msg₁ q.1.2 then q.1.1.2.2 else 1))))
-      (((hn.comp hx).comp hp).prod ((hc.comp hp).snd'.prod hmul))
-  have hlast : IsPPTOn E₁ encBool (fun p : (ℕ × ℕ × ℕ) × ChoiceOut Bool => do
-      let ct ← encrypt p.1.1 (blumPublicKey p.1.2.1) (ChoiceOut.msg₀ p.2)
-      adversary.guess p.1.1 (ChoiceOut.state p.2)
-        (mulCiphertexts (blumPublicKey p.1.2.1) ct
-          (encNat (if ChoiceOut.msg₀ p.2 ^^ ChoiceOut.msg₁ p.2 then p.1.2.2 else 1)))) :=
-    hencrypt.bind_with hguess
-  unfold blumQRDistinguisher
-  exact hchoose.bind_with hlast
+  have _ := computableInPolyTime_blumPublicKey
+  have _ := computableInPolyTime_mulCiphertexts
+  realize_ppt [blumQRDistinguisher]
 
 /-- **Quantitative IND-CPA bound for Blum-modulus Goldwasser–Micali.** When `gen n` draws Blum
 moduli with `n`-bit primes, every adversary's IND-CPA advantage against `(blumKeyGen gen, encrypt)`
@@ -859,10 +756,9 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     rw [Encryption.eval_game_eq_publicKeyGame]
     simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte, blumKeyGen, ideal,
       idealBody, pmf_norm]
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd =>
-      Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+    peel_binds d choice
     rw [blumPublicKey_eq d]
-    exact advantage_encrypt_idealEncrypt_le d n (hsize d hd) (-1) _ _
+    exact advantage_encrypt_idealEncrypt_le d n (hsize d d_mem) (-1) _ _
   -- On a challenge `y = (-1) ^ b * s ^ 2`, the reduction is within `5 / 2 ^ n` of `idealBody d b`.
   have hbody (d : ModulusDesc) (hd : d ∈ (ProbComp.eval (gen n)).support) (b : Bool)
       (y s : (ZMod (d.p * d.q))ˣ) (hy : y = (if b then -1 else 1) * s ^ 2) :
@@ -870,7 +766,7 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
         (ProbComp.eval (blumQRDistinguisher adversary n (d.p * d.q, y.val.val)))
         (idealBody d b) ≤ 5 / 2 ^ n := by
     simp only [blumQRDistinguisher, idealBody, ProbComp.eval_bind, PMF.monad_bind_eq_bind]
-    refine Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+    peel_binds choice
     have : Fact (1 < d.p * d.q) := ⟨d.one_lt_mul⟩
     -- The multiplier is `(-1) ^ (b && c) * s' ^ 2`, which adds `b && c` to the plaintext `m₀`.
     have hw : (if ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice then y.val.val else 1) =
@@ -889,33 +785,27 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
   have hreal : Game.advantage
       (qrRealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n)
       (ideal false) ≤ 5 / 2 ^ n := by
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-    simpa only [PMF.bind_const, PMF.monad_bind_eq_bind] using
-      Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (quadResidueSet d.p d.q))
-        (fun y => ProbComp.eval (blumQRDistinguisher adversary n (d.p * d.q, y.val.val.val)))
-        (fun _ => idealBody d false) fun y => by
-          obtain ⟨s, hs⟩ := (Finset.mem_filter.mp y.property).2
-          exact hbody d hd false y.val s
-            (by simp only [hs, Bool.false_eq_true, ↓reduceIte, one_mul, pow_two])
+    dsimp only [qrRealGame, ideal]
+    peel_binds d
+    rw [← PMF.bind_const (PMF.uniformOfFintype (quadResidueSet d.p d.q)) (idealBody d false)]
+    peel_binds y
+    obtain ⟨s, hs⟩ := (Finset.mem_filter.mp y.property).2
+    exact hbody d d_mem false y.val s
+      (by simp only [hs, Bool.false_eq_true, ↓reduceIte, one_mul, pow_two])
   have hideal : Game.advantage
       (qrIdealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n)
       (ideal true) ≤ 5 / 2 ^ n := by
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-    simpa only [PMF.bind_const, PMF.monad_bind_eq_bind] using
-      Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (positiveNonresidues d.p d.q))
-        (fun y => ProbComp.eval (blumQRDistinguisher adversary n (d.p * d.q, y.val.val.val)))
-        (fun _ => idealBody d true) fun y => by
-          -- `QNR_N^{+1}` is the coset of `QR_N` containing `-1`.
-          obtain ⟨s, hs⟩ := isSquare_mul_of_mem_positiveNonresidues d.p d.q d.ne_pq d.two_lt_p
-            d.two_lt_q (neg_one_mem_positiveNonresidues d.p d.q (hblum d hd)) y.property
-          refine hbody d hd true y.val s ?_
-          simp only [↓reduceIte, pow_two]
-          rw [← hs, ← mul_assoc, neg_one_mul, neg_neg, one_mul]
-  exact (Game.advantage_four_hop_le
-    ((Game.advantage_triangle _ (ideal false) _).trans
-      (add_le_add (hgame false) ((Game.advantage_comm _ _).le.trans hreal)))
-    ((Game.advantage_triangle _ (ideal true) _).trans
-      (add_le_add (hgame true) ((Game.advantage_comm _ _).le.trans hideal)))).trans_eq (by ring)
+    dsimp only [qrIdealGame, ideal]
+    peel_binds d
+    rw [← PMF.bind_const (PMF.uniformOfFintype (positiveNonresidues d.p d.q)) (idealBody d true)]
+    peel_binds y
+    -- `QNR_N^{+1}` is the coset of `QR_N` containing `-1`.
+    obtain ⟨s, hs⟩ := isSquare_mul_of_mem_positiveNonresidues d.p d.q d.ne_pq d.two_lt_p
+      d.two_lt_q (neg_one_mem_positiveNonresidues d.p d.q (hblum d d_mem)) y.property
+    refine hbody d d_mem true y.val s ?_
+    simp only [↓reduceIte, pow_two]
+    rw [← hs, ← mul_assoc, neg_one_mul, neg_neg, one_mul]
+  game_trans using [hgame false, hreal, le_rfl, hideal, hgame true]
 
 /-- **IND-CPA security of Blum-modulus Goldwasser–Micali from quadratic residuosity.** Let `gen`
 draw Blum moduli `N = p * q` (`p ≡ q ≡ 3 (mod 4)`) with `n`-bit primes. If quadratic residuosity
@@ -987,7 +877,7 @@ theorem isPPTOn_encryptBits :
 /-- `decryptWord` is computable in polynomial time. -/
 theorem computableInPolyTime_decryptWord :
     ComputableInPolyTime (fun ⟨sk, ct⟩ => decryptWord sk ct)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   Encryption.computableInPolyTime_bitwiseDecrypt computableInPolyTime_decrypt
 
 private theorem decryptBits_encryptBits_of_correct {n : ℕ} {pk sk : List Bool}
@@ -1071,8 +961,24 @@ theorem length_blumPublicKey_le {p q B : ℕ} (hp : p.size ≤ B) (hq : q.size �
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr hmul
   have hsizeSub : (p * q - 1).bits.length ≤ 2 * B :=
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr (lt_of_le_of_lt (Nat.sub_le _ _) hmul)
-  simp only [blumPublicKey, encPair_apply, List.length_append, length_frame, encNat_apply]
+  simp only [blumPublicKey, encProd_apply, List.length_append, length_delimit, encNat_apply]
   omega
+
+/-- Length-bounded bitwise `Encryption.INDCPAOn` for `(blumKeyGen gen, encryptWord)` for any unary
+polynomial-time length cap `maxLen`, from `QuadraticResiduosityHard` on Blum moduli without any
+prime-size upper bound. -/
+theorem indcpaOn_validBoundedWords_blumGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
+    (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n))
+    {maxLen : ℕ → ℕ} (hmax : ComputableInPolyTime maxLen encUnary encUnary) :
+    Encryption.INDCPAOn (Encryption.validBoundedWords maxLen) encBits
+      (blumKeyGen gen) encryptWord :=
+  (indcpa_blumGoldwasserMicali hblum hsize hQR).indcpaOn_bitwiseEncrypt
+    (Encryption.computableInPolyTime_validBoundedWords hmax)
+    isPPTOn_encrypt hmax fun _ _ _ _ _ hv => by
+      simpa only [Encryption.validBoundedWords, Bool.and_eq_true, beq_iff_eq,
+        decide_eq_true_eq] using hv
 
 /-- Blum-modulus multi-bit IND-CPA step toward #5293 (after [KatzLindell2020], Section 15.4.4 and
 Exercise 15.12, locator not verified; not the textbook `QNR_N^{+1}` key-generator endpoint). Let
@@ -1131,7 +1037,7 @@ theorem advantage_encryptBits_idealEncryptBits_le (d : ModulusDesc) (n : ℕ)
     (k : List (List Bool) → Game) :
     Game.advantage
       ((ProbComp.eval (encryptBits n
-        (encPair encNat encNat (d.p * d.q, y.val.val)) bits)).bind k)
+        (encProd encNat encNat (d.p * d.q, y.val.val)) bits)).bind k)
       ((idealEncryptBits (d.p * d.q) y bits).bind k) ≤
       (bits.length : ℝ≥0) * (5 / 2 ^ n) := by
   induction bits generalizing k with
@@ -1140,14 +1046,13 @@ theorem advantage_encryptBits_idealEncryptBits_le (d : ModulusDesc) (n : ℕ)
       PMF.monad_pure_eq_pure, PMF.pure_bind, List.length_nil, Nat.cast_zero, zero_mul,
       Game.advantage_self, le_refl]
   | cons b bs ih =>
-    simp only [encryptBits, idealEncryptBits, List.mapM_cons, pmf_norm]
+    simp only [encryptBits, idealEncryptBits, List.mapM_cons, List.length_cons, Nat.cast_add,
+      Nat.cast_one, pmf_norm]
     let mid : Game := (idealEncrypt (d.p * d.q) y b).bind fun ct =>
-      (ProbComp.eval (encryptBits n (encPair encNat encNat (d.p * d.q, y.val.val)) bs)).bind
+      (ProbComp.eval (encryptBits n (encProd encNat encNat (d.p * d.q, y.val.val)) bs)).bind
         fun cts => k (ct :: cts)
-    refine (Game.advantage_triangle _ mid _).trans
-      ((add_le_add (advantage_encrypt_idealEncrypt_le d n hsize y b _)
-        (Game.advantage_bind_le_nnreal _ _ _ fun ct => ih fun cts => k (ct :: cts))).trans_eq ?_)
-    simp only [List.length_cons, Nat.cast_add, Nat.cast_one]; ring
+    game_trans [mid] using [advantage_encrypt_idealEncrypt_le d n hsize y b _,
+      by peel_binds ct; exact ih fun cts => k (ct :: cts)]
 
 /-- Chosen-message experiment for `encryptWord` under a given public-key `PMF` law and
 `Encryption.validBoundedWords maxLen`. -/
@@ -1160,7 +1065,7 @@ public-key replacement distinguisher for `encryptWord` and `validBoundedWords ma
 noncomputable def qrWordDistinguisher (maxLen : ℕ → ℕ) (adversary : Encryption.WordAdversary)
     (n : ℕ) (input : ℕ × ℕ) : ProbComp Bool :=
   Encryption.keyDistinguisherOn (validBoundedWords maxLen) encryptWord adversary n
-    (encPair encNat encNat input)
+    (encProd encNat encNat input)
 
 /-- `qrWordDistinguisher maxLen adversary` is uniformly strict PPT whenever `maxLen` is unary
 polynomial-time computable and `adversary` is strict PPT. -/
@@ -1168,11 +1073,10 @@ theorem isPPTOn_qrWordDistinguisher {maxLen : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxLen encUnary encUnary)
     {adversary : Encryption.WordAdversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool
-      (fun input => qrWordDistinguisher maxLen adversary input.1 input.2) :=
-  (Encryption.isPPT_keyDistinguisherOn (computableInPolyTime_validBoundedWords hmax)
-    isPPTOn_encryptWord hA).on.preprocess
-    ((ComputableInPolyTime.fst encUnary (encPair encNat encNat)).prod
-      (ComputableInPolyTime.snd encUnary (encPair encNat encNat)).encoding_comp)
+      (fun input => qrWordDistinguisher maxLen adversary input.1 input.2) := by
+  have _ := (Encryption.isPPT_keyDistinguisherOn (computableInPolyTime_validBoundedWords hmax)
+    isPPTOn_encryptWord hA).on
+  realize_ppt [qrWordDistinguisher]
 
 /-- Ideal-key-law step toward `wordINDCPA_textbookGoldwasserMicali` and #5293 (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified; not the cited result):
@@ -1198,7 +1102,7 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
   let idealWordGame (bit : Bool) : Game := do
     let d ← setup n
     let y ← PMF.uniformOfFintype (quadResidueSet d.p d.q)
-    let pk := encPair encNat encNat (d.p * d.q, y.val.val.val)
+    let pk := encProd encNat encNat (d.p * d.q, y.val.val.val)
     let choice ← ProbComp.eval (adversary.choose n pk)
     if validBoundedWords maxLen n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
       let cts ← idealEncryptBits (d.p * d.q) y.val
@@ -1207,10 +1111,9 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
     else
       pure false
   have hideal_eq : idealWordGame false = idealWordGame true := by
-    dsimp only [idealWordGame]; simp only [PMF.monad_bind_eq_bind]
-    refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun y => ?_))
+    dsimp only [idealWordGame]
+    peel_binds d y choice
     have hy_sq : IsSquare y.val := (Finset.mem_filter.mp y.property).2
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
     refine ite_congr rfl (fun hv => ?_) fun _ => rfl
     simp only [validBoundedWords, Bool.and_eq_true, beq_iff_eq] at hv
     simp only [↓reduceIte, Bool.false_eq_true,
@@ -1221,20 +1124,17 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
         (idealWordGame bit) ≤ (maxLen n : ℝ≥0) * (5 / 2 ^ n) := by
     simp only [publicKeyWordGame, Encryption.publicKeyGameOn, qrPublicKeyLaw, idealWordGame,
       encryptWord, pmf_norm]
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd =>
-      Game.advantage_bind_le_nnreal _ _ _ fun y =>
-        Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+    peel_binds d y choice
     split <;> rename_i hv
     · have hle : (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).length ≤
           maxLen n := by
         simp only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hv
         cases bit <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
-      exact (advantage_encryptBits_idealEncryptBits_le d n (hsize d hd) y.val _ _).trans
+      exact (advantage_encryptBits_idealEncryptBits_le d n (hsize d d_mem) y.val _ _).trans
         (by gcongr)
     · simp only [Game.advantage_self, zero_le]
-  have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
-  rw [hideal_eq, Game.advantage_self, add_zero] at h4
-  exact hrep.trans (add_le_add le_rfl (h4.trans_eq (by ring)))
+  refine hrep.trans (add_le_add le_rfl ?_)
+  game_trans [idealWordGame false, idealWordGame true] using [hhop false, hideal_eq, hhop true]
 
 /-! ### Necessity of `J_N(z) = +1`: polynomial-time Jacobi-symbol attack on `jacobiNegSet` -/
 
@@ -1246,20 +1146,15 @@ def jacobiAttackAdversary : Encryption.Adversary where
 
 /-- `jacobiAttackAdversary` is a certified uniform strict-PPT `Encryption.Adversary`. -/
 theorem jacobiAttackAdversary_isPPT : jacobiAttackAdversary.IsPPT where
-  choose := ((ComputableInPolyTime.const (encIn := encPair encUnary encBits) (false, true)).prod
-    (ComputableInPolyTime.undelimit.comp' (ComputableInPolyTime.snd encUnary encBits))).isPPTOn
-  guess := by
-    have hs := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
-    exact ((ComputableInPolyTime.binary_jacobiSym' (ComputableInPolyTime.bitsToNat.comp' hs.snd')
-      (ComputableInPolyTime.bitsToNat.comp' hs.fst')).decide_eq'
-      (ComputableInPolyTime.const (-1 : ℤ))).isPPTOn
+  choose := by realize_ppt [jacobiAttackAdversary]
+  guess := by realize_ppt [jacobiAttackAdversary]
 
 /-- **Necessity of `z ∈ QNR_N^{+1}`** ([KatzLindell2020], Section 15.4.4): if `z ∈ jacobiNegSet p q`
 (`J_N(z) = -1`), `jacobiAttackAdversary` distinguishes `encrypt` of `false` from `true` with exact
 IND-CPA advantage `1` at every `n` without factoring `N`. -/
 theorem advantage_jacobiAttackAdversary_eq_one (d : ModulusDesc)
     (z : (ZMod (d.p * d.q))ˣ) (hz : z ∈ jacobiNegSet d.p d.q) (n : ℕ) :
-    let pk := encPair encNat encNat (d.p * d.q, z.val.val)
+    let pk := encProd encNat encNat (d.p * d.q, z.val.val)
     Game.advantage
       (Encryption.publicKeyGame (PMF.pure pk) encrypt jacobiAttackAdversary false n)
       (Encryption.publicKeyGame (PMF.pure pk) encrypt jacobiAttackAdversary true n) = 1 := by
@@ -1286,7 +1181,7 @@ theorem advantage_jacobiAttackAdversary_eq_one (d : ModulusDesc)
     simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte,
       jacobiAttackAdversary, pk, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.pure_bind,
       ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk, ChoiceOut.state_mk]
-    rw [encrypt, undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat]
+    rw [encrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat]
     simp only [ofBits_encNat, pmf_norm]
     have hstep (r : ℕ) :
         decide (jacobiSym (ciphertext (d.p * d.q) z.val.val

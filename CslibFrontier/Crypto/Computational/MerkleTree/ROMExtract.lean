@@ -11,13 +11,12 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Probability.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -38,7 +37,7 @@ without rewinding.
 
 The tree of `CslibFrontier.Crypto.Computational.MerkleTree` hashes a leaf `x` to `H k x` and pairs
 two
-child nodes `(l, r)` into `encPair encBits encBits (l, r) = frame l ++ r`, which `undelimit` and
+child nodes `(l, r)` into `encProd encBits encBits (l, r) = delimit l ++ r`, which `undelimit` and
 `dropDelimited` invert on every encoded pair:
 
 * `findQueryInTrace tr digest` returns the first query `q` recorded in `tr` with answer `digest`.
@@ -272,7 +271,7 @@ theorem PathQueriedInTrace.of_mem_map_fst {tr : List (List Bool × List Bool)} {
   rwa [hans]
 
 /-- Invert an internal-node digest `digest` in `tr` by finding the first query `q` with answer
-`digest` and splitting `q = encPair encBits encBits (left, right)` into
+`digest` and splitting `q = encProd encBits encBits (left, right)` into
 `(undelimit q, dropDelimited q)`.
 -/
 def findPreimageInTrace (tr : List (List Bool × List Bool)) (digest : List Bool) :
@@ -284,19 +283,19 @@ theorem findPreimageInTrace_nil (digest : List Bool) :
     findPreimageInTrace [] digest = none :=
   rfl
 
-/-- If `findQueryInTrace` recovers `encPair encBits encBits (left, right)`, then
+/-- If `findQueryInTrace` recovers `encProd encBits encBits (left, right)`, then
 `findPreimageInTrace` recovers `(left, right)`. -/
 theorem findPreimageInTrace_eq_some_of_findQueryInTrace {tr : List (List Bool × List Bool)}
     {digest left right : List Bool}
-    (h : findQueryInTrace tr digest = some (encPair encBits encBits (left, right))) :
+    (h : findQueryInTrace tr digest = some (encProd encBits encBits (left, right))) :
     findPreimageInTrace tr digest = some (left, right) := by
   simp [findPreimageInTrace, h]
 
-/-- In a collision-free trace containing `(encPair encBits encBits (left, right), digest)`,
+/-- In a collision-free trace containing `(encProd encBits encBits (left, right), digest)`,
 `findPreimageInTrace tr digest` returns `some (left, right)`. -/
 theorem findPreimageInTrace_eq_some_of_traceCollisionFree {tr : List (List Bool × List Bool)}
     {digest left right : List Bool} (hfree : TraceCollisionFree tr)
-    (hmem : (encPair encBits encBits (left, right), digest) ∈ tr) :
+    (hmem : (encProd encBits encBits (left, right), digest) ∈ tr) :
     findPreimageInTrace tr digest = some (left, right) :=
   findPreimageInTrace_eq_some_of_findQueryInTrace
     (findQueryInTrace_eq_some_of_traceCollisionFree hfree hmem)
@@ -452,9 +451,9 @@ theorem merkleInputs_concat (leaf : List Bool) (i : ℕ) (path : List (List Bool
     (sibling : List Bool) :
     merkleInputs H k leaf i (path ++ [sibling]) =
       (if (i / 2 ^ path.length) % 2 = 0 then
-        encPair encBits encBits (merkleRootOfPath H k leaf i path, sibling)
+        encProd encBits encBits (merkleRootOfPath H k leaf i path, sibling)
       else
-        encPair encBits encBits (sibling, merkleRootOfPath H k leaf i path)) ::
+        encProd encBits encBits (sibling, merkleRootOfPath H k leaf i path)) ::
         merkleInputs H k leaf i path := by
   simp only [merkleInputs, merkleRootOfPath, List.foldl_concat, merkleInputsStep,
     snd_foldl_merkleInputsStep]
@@ -465,9 +464,9 @@ theorem merkleRootOfPath_concat (leaf : List Bool) (i : ℕ) (path : List (List 
     (sibling : List Bool) :
     merkleRootOfPath H k leaf i (path ++ [sibling]) =
       H k (if (i / 2 ^ path.length) % 2 = 0 then
-        encPair encBits encBits (merkleRootOfPath H k leaf i path, sibling)
+        encProd encBits encBits (merkleRootOfPath H k leaf i path, sibling)
       else
-        encPair encBits encBits (sibling, merkleRootOfPath H k leaf i path)) := by
+        encProd encBits encBits (sibling, merkleRootOfPath H k leaf i path)) := by
   rw [merkleRootOfPath, merkleInputs_concat, List.headD_cons]
 
 /-- The leaf itself is always one of the hash inputs in `merkleInputs H k leaf i path`. -/
@@ -503,9 +502,9 @@ theorem extractNodeFromTrace_eq_some_of_findQueryInTrace {tr : List (List Bool �
     rw [List.length_append, List.length_singleton, merkleRootOfPath_concat,
       extractNodeFromTrace_succ]
     set q := if (i / 2 ^ path.length) % 2 = 0 then
-        encPair encBits encBits (merkleRootOfPath H k leaf i path, sibling)
+        encProd encBits encBits (merkleRootOfPath H k leaf i path, sibling)
       else
-        encPair encBits encBits (sibling, merkleRootOfPath H k leaf i path)
+        encProd encBits encBits (sibling, merkleRootOfPath H k leaf i path)
     have hq_find : findQueryInTrace tr (H k q) = some q :=
       hfind q (merkleInputs_concat leaf i path sibling ▸ List.mem_cons_self)
     have hrec := ih fun q' hq' =>
@@ -715,18 +714,6 @@ theorem toOuterMeasure_memoize_not_traceCollisionFree_step (m : ℕ) (q : Query)
       _ = (tr.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by simp
 
 omit [LawfulBEq Query] in
-/-- Each call to `memoize` increases the trace length by at most one. -/
-theorem length_le_of_mem_support_memoize {Value : Type} (distribution : Query → PMF Value)
-    (q : Query) (tr : List (Query × Value)) {x : Value × List (Query × Value)}
-    (hx : x ∈ (memoize distribution q tr).support) :
-    x.2.length ≤ tr.length + 1 := by
-  rcases (RandomOracle.mem_support_memoize_iff distribution q tr x).mp hx with
-    ⟨_, hnext⟩ | ⟨_, _, hnext⟩
-  · rw [hnext]
-    exact Nat.le_succ _
-  · rw [hnext, List.length_cons]
-
-omit [LawfulBEq Query] in
 /-- **Accumulated collision bound for a query-bounded ROM program**: any `OracleComp` program
 making at most `Q` queries to a lazy uniform `m`-bit random oracle starting from the empty trace
 produces a collision in its final trace with probability at most `Q * (Q * (1 / 2 ^ m))`. -/
@@ -749,7 +736,7 @@ theorem toOuterMeasure_run_memoize_not_traceCollisionFree_le (m : ℕ)
       calc (x.2.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m)
           ≤ ((tr.length + 1 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by
             gcongr
-            exact_mod_cast length_le_of_mem_support_memoize _ q tr hx
+            exact_mod_cast RandomOracle.length_le_of_mem_support_memoize _ q tr hx
         _ = (tr.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) + (1 : ℝ≥0∞) / 2 ^ m := by
             rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul])
     hQ hQ (s := []) (not_not.mpr traceCollisionFree_nil)
@@ -771,19 +758,6 @@ theorem traceConsistentWith_lookup_of_nodup {Digest : Type*} (tr : List (Query �
     · have hne : p.1 ≠ q := fun heq => hq_not_mem (List.mem_map.mpr ⟨p, hp, heq⟩)
       simpa [List.lookup_cons, beq_false_of_ne hne] using ih hnodup_rest p hp
 
-private theorem lookup_ne_none_of_mem {Value : Type}
-    {tr : List (Query × Value)} {q : Query} {v : Value} (h : (q, v) ∈ tr) :
-    tr.lookup q ≠ none := by
-  induction tr with
-  | nil => cases h
-  | cons hd tl ih =>
-    rw [List.lookup_cons]
-    cases heq : q == hd.1
-    · rcases List.mem_cons.mp h with rfl | htl
-      · simp at heq
-      · exact ih htl
-    · exact Option.some_ne_none _
-
 /-- A single call to `memoize` records `(q, ans)` in the output trace, preserves existing entries,
 keeps keys `Nodup`, and preserves support membership in `dist`. -/
 theorem mem_support_memoize_nodup {Value : Type}
@@ -795,25 +769,11 @@ theorem mem_support_memoize_nodup {Value : Type}
       (∀ e ∈ tr, e ∈ tr') ∧
       (tr'.map Prod.fst).Nodup ∧
       (∀ e ∈ tr', e.2 ∈ (dist e.1).support) := by
-  rcases (RandomOracle.mem_support_memoize_iff dist q tr (ans, tr')).mp hmem with
-    ⟨hlookup, hnext⟩ | ⟨hlookup, hans, hnext⟩
-  · change tr' = tr at hnext
-    subst hnext
-    obtain ⟨before, after, hlist, _⟩ := List.lookup_eq_some_iff.mp hlookup
-    exact ⟨by simp [hlist], fun _ h => h, hnodup, hsupp⟩
-  · change ans ∈ (dist q).support at hans
-    change tr' = (q, ans) :: tr at hnext
-    subst hnext
-    refine ⟨List.mem_cons_self, fun _ h => List.mem_cons_of_mem _ h, ?_, ?_⟩
-    · rw [List.map_cons, List.nodup_cons]
-      refine ⟨?_, hnodup⟩
-      rintro hq_in
-      obtain ⟨⟨q', v'⟩, hp, rfl⟩ := List.mem_map.mp hq_in
-      exact lookup_ne_none_of_mem hp hlookup
-    · intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact hans
-      · exact hsupp e he
+  obtain ⟨hlk, -, hsub⟩ := RandomOracle.mem_support_memoize_lookup dist q hmem
+  exact ⟨List.mem_of_lookup_eq_some hlk, hsub,
+    RandomOracle.nodup_fst_of_mem_support_memoize dist q hnodup hmem,
+    (RandomOracle.memoize_invariant dist (fun q' v' => v' ∈ (dist q').support) q tr hsupp
+      (fun _ hv => hv) (ans, tr') hmem).2⟩
 
 end ProbabilityBounds
 
@@ -821,7 +781,7 @@ end ProbabilityBounds
 
 /-- The encoding of a Merkle hash query-answer trace `List (List Bool × List Bool)`. -/
 abbrev encMerkleTrace : List (List Bool × List Bool) ↪ List Bool :=
-  encList (encPair encBits encBits)
+  encList (encProd encBits encBits)
 
 section PolyTime
 
@@ -834,16 +794,8 @@ theorem computableInPolyTime_findQueryInTrace
     (htr : ComputableInPolyTime tr encIn encMerkleTrace)
     (hdigest : ComputableInPolyTime digest encIn encBits) :
     ComputableInPolyTime (fun a => findQueryInTrace (tr a) (digest a)) encIn
-      (encOption encBits) := by
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun a (p : List Bool × List Bool) => p.2 == digest a) htr
-    (ComputableInPolyTime.beq
-      ((ComputableInPolyTime.snd encBits encBits).comp
-        (ComputableInPolyTime.snd encIn (encPair encBits encBits)))
-      (hdigest.comp (ComputableInPolyTime.fst encIn (encPair encBits encBits))))
-  exact hfind.optionMapWithInput (f := fun _ p => p.1)
-    ((ComputableInPolyTime.fst encBits encBits).comp
-      (ComputableInPolyTime.snd encIn (encPair encBits encBits)))
+      (encSilentOption encBits) := by
+  realize_ppt [findQueryInTrace]
 
 /-- Inverting an internal-node digest in a Merkle trace takes polynomial time. -/
 @[program_certificate]
@@ -852,11 +804,8 @@ theorem computableInPolyTime_findPreimageInTrace
     (htr : ComputableInPolyTime tr encIn encMerkleTrace)
     (hdigest : ComputableInPolyTime digest encIn encBits) :
     ComputableInPolyTime (fun a => findPreimageInTrace (tr a) (digest a)) encIn
-      (encOption (encPair encBits encBits)) := by
-  have hq := ComputableInPolyTime.snd encIn encBits
-  exact (computableInPolyTime_findQueryInTrace htr hdigest).optionMapWithInput
-    (f := fun _ q => (undelimit q, dropDelimited q))
-    ((ComputableInPolyTime.undelimit.comp hq).prod (ComputableInPolyTime.dropDelimited.comp hq))
+      (encSilentOption (encProd encBits encBits)) := by
+  realize_ppt [findPreimageInTrace]
 
 /-- Walking a fixed number of levels `d` down from `rt` in a Merkle trace takes polynomial time. -/
 @[program_certificate]
@@ -866,29 +815,16 @@ theorem computableInPolyTime_extractNodeFromTrace (d : ℕ)
     (hrt : ComputableInPolyTime rt encIn encBits)
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun a => extractNodeFromTrace (tr a) d (rt a) (i a)) encIn
-      (encOption encBits) := by
+      (encSilentOption encBits) := by
   induction d generalizing γ rt i with
-  | zero =>
-    exact (ComputableInPolyTime.optionSome encBits).comp hrt
+  | zero => realize_ppt [extractNodeFromTrace]
   | succ d ih =>
-    have hpre := computableInPolyTime_findPreimageInTrace htr hrt
-    have hfst := ComputableInPolyTime.fst encIn (encPair encBits encBits)
-    have hsnd := ComputableInPolyTime.snd encIn (encPair encBits encBits)
-    have hleft := (ComputableInPolyTime.fst encBits encBits).comp hsnd
-    have hright := (ComputableInPolyTime.snd encBits encBits).comp hsnd
-    have hbit : ComputableInPolyTime
-        (fun p : γ × (List Bool × List Bool) => decide ((i p.1 / 2 ^ d) % 2 = 0))
-        (encPair encIn (encPair encBits encBits)) encBool := by
-      have hi' := hi.comp hfst
-      polytime
-    have hchild := ComputableInPolyTime.ite hbit hleft hright
-    have hstep := ih (htr.comp hfst) hchild (hi.comp hfst)
-    convert hpre.optionElimWithInput (body := fun a (p : List Bool × List Bool) =>
-      extractNodeFromTrace (tr a) d (if decide ((i a / 2 ^ d) % 2 = 0) then p.1 else p.2) (i a))
-      (ComputableInPolyTime.const none) hstep using 1
-    funext a
-    simp only [extractNodeFromTrace_succ]
-    cases findPreimageInTrace (tr a) (rt a) <;> simp
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun a => (findPreimageInTrace (tr a) (rt a)).elim none fun p =>
+        extractNodeFromTrace (tr a) d (if decide ((i a / 2 ^ d) % 2 = 0) then p.1 else p.2) (i a))
+      encIn (encSilentOption encBits)).of_enc_eq fun a => by
+      simp only [extractNodeFromTrace_succ]
+      cases findPreimageInTrace (tr a) (rt a) <;> simp
 
 /-- Extracting a leaf at a fixed depth `d` from a Merkle trace takes polynomial time. -/
 @[program_certificate]
@@ -898,16 +834,13 @@ theorem computableInPolyTime_extractLeafFromTrace (d : ℕ)
     (hrt : ComputableInPolyTime rt encIn encBits)
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun a => extractLeafFromTrace (tr a) d (rt a) (i a)) encIn
-      (encOption encBits) := by
-  have hnode := computableInPolyTime_extractNodeFromTrace d htr hrt hi
-  have hstep := computableInPolyTime_findQueryInTrace
-    (htr.comp (ComputableInPolyTime.fst encIn encBits))
-    (ComputableInPolyTime.snd encIn encBits)
-  convert hnode.optionElimWithInput (body := fun a leafDigest => findQueryInTrace (tr a) leafDigest)
-    (ComputableInPolyTime.const none) hstep using 1
-  funext a
-  unfold extractLeafFromTrace
-  cases extractNodeFromTrace (tr a) d (rt a) (i a) <;> rfl
+      (encSilentOption encBits) := by
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun a => (extractNodeFromTrace (tr a) d (rt a) (i a)).elim none
+        fun leafDigest => findQueryInTrace (tr a) leafDigest)
+      encIn (encSilentOption encBits)).of_enc_eq fun a => by
+    unfold extractLeafFromTrace
+    cases extractNodeFromTrace (tr a) d (rt a) (i a) <;> rfl
 
 /-- Extracting the full `2 ^ d`-entry leaf table at a fixed depth `d` from a Merkle trace takes
 polynomial time. -/
@@ -919,14 +852,7 @@ theorem computableInPolyTime_extractTableFromTrace (d : ℕ)
     (hdef : ComputableInPolyTime defaultLeaf encIn encBits) :
     ComputableInPolyTime (fun a => extractTableFromTrace (tr a) d (rt a) (defaultLeaf a)) encIn
       (encList encBits) := by
-  have hrange : ComputableInPolyTime (fun _ : γ => List.range (2 ^ d)) encIn
-      (encList encUnary) :=
-    ComputableInPolyTime.range.comp (ComputableInPolyTime.const (2 ^ d))
-  have hfst := ComputableInPolyTime.fst encIn encUnary
-  have hi := ComputableInPolyTime.snd encIn encUnary
-  exact ComputableInPolyTime.mapWithInput hrange
-    ((computableInPolyTime_extractLeafFromTrace d (htr.comp hfst) (hrt.comp hfst)
-      hi).optionGetDWithInput (hdef.comp hfst))
+  realize_ppt [extractTableFromTrace]
 
 /-- Extracting a collision from a Merkle trace when an opening disagrees with trace extraction takes
 polynomial time. -/
@@ -934,7 +860,7 @@ polynomial time. -/
 theorem computableInPolyTime_extractTraceCollision
     {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     {k : γ → List Bool} {tr : γ → List (List Bool × List Bool)} {i : γ → ℕ}
     {leaf : γ → List Bool} {path : γ → List (List Bool)}
@@ -944,53 +870,33 @@ theorem computableInPolyTime_extractTraceCollision
     (hleaf : ComputableInPolyTime leaf encIn encBits)
     (hpath : ComputableInPolyTime path encIn (encList encBits)) :
     ComputableInPolyTime (fun a => extractTraceCollision H (k a) (tr a) (i a) (leaf a) (path a))
-      encIn (encPair encBits encBits) := by
-  have hinputs := computableInPolyTime_merkleInputs hH hlen hk hleaf hi hpath
-  have hfst := ComputableInPolyTime.fst encIn encBits
-  have hq := ComputableInPolyTime.snd encIn encBits
-  have hhash := hH.comp ((hk.comp hfst).prod hq)
-  have hlookup := computableInPolyTime_findQueryInTrace (htr.comp hfst) hhash
-  have htest : ComputableInPolyTime
-      (fun p : γ × List Bool => findQueryInTrace (tr p.1) (H (k p.1) p.2) != some p.2)
-      (encPair encIn encBits) encBool := by
-    convert hlookup.optionElimWithInput (body := fun (p : γ × List Bool) q' => !(q' == p.2))
-      (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.bool_not.comp
-        (ComputableInPolyTime.beq (ComputableInPolyTime.snd (encPair encIn encBits) encBits)
-          (hq.comp (ComputableInPolyTime.fst (encPair encIn encBits) encBits)))) using 1
-    funext p
-    dsimp only [Function.comp_def]
-    cases findQueryInTrace (tr p.1) (H (k p.1) p.2) <;> rfl
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun a q => findQueryInTrace (tr a) (H (k a) q) != some q) hinputs htest
-  have hbody := hq.prod (hlookup.optionGetDWithInput (ComputableInPolyTime.const []))
-  convert hfind.optionElimWithInput
-    (body := fun a q => (q, (findQueryInTrace (tr a) (H (k a) q)).getD []))
-    (ComputableInPolyTime.const ([], [])) hbody using 1
-  funext a
+      encIn (encProd encBits encBits) := by
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun a => ((merkleInputs H (k a) (leaf a) (i a) (path a)).find? fun q =>
+          (findQueryInTrace (tr a) (H (k a) q)).elim true fun q' => !(q' == q)).elim
+        ([], []) fun q => (q, (findQueryInTrace (tr a) (H (k a) q)).getD []))
+      encIn (encProd encBits encBits)).of_enc_eq fun a => ?_
   unfold extractTraceCollision
-  cases (merkleInputs H (k a) (leaf a) (i a) (path a)).find?
-    (fun q => findQueryInTrace (tr a) (H (k a) q) != some q) <;> rfl
+  have hpred : (fun q => findQueryInTrace (tr a) (H (k a) q) != some q) =
+      (fun q => (findQueryInTrace (tr a) (H (k a) q)).elim true fun q' => !(q' == q)) := by
+    funext q
+    cases findQueryInTrace (tr a) (H (k a) q) <;> rfl
+  rw [hpred]
+  cases (merkleInputs H (k a) (leaf a) (i a) (path a)).find? _ <;> rfl
 
 /-- Checking `TraceConsistentWith (H (k a)) (tr a)` takes polynomial time. -/
 @[program_certificate]
 theorem computableInPolyTime_decide_traceConsistentWith
     {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {k : γ → List Bool} {tr : γ → List (List Bool × List Bool)}
     (hk : ComputableInPolyTime k encIn encBits)
     (htr : ComputableInPolyTime tr encIn encMerkleTrace) :
     ComputableInPolyTime (fun a => decide (TraceConsistentWith (H (k a)) (tr a)))
       encIn encBool := by
-  have hfst := ComputableInPolyTime.fst encIn (encPair encBits encBits)
-  have hsnd := ComputableInPolyTime.snd encIn (encPair encBits encBits)
-  have hq := (ComputableInPolyTime.fst encBits encBits).comp hsnd
-  have hans := (ComputableInPolyTime.snd encBits encBits).comp hsnd
-  have hhash := hH.comp ((hk.comp hfst).prod hq)
-  convert ComputableInPolyTime.allWithInput
-    (test := fun a (p : List Bool × List Bool) => H (k a) p.1 == p.2)
-    htr (ComputableInPolyTime.beq hhash hans) using 1
+  convert (by realize_ppt : ComputableInPolyTime
+    (fun a => (tr a).all fun p => H (k a) p.1 == p.2) encIn encBool) using 1
   funext a
   change decide (∀ p ∈ tr a, H (k a) p.1 = p.2) = (tr a).all fun p => H (k a) p.1 == p.2
   rw [Bool.eq_iff_iff, decide_eq_true_eq]
@@ -1001,7 +907,7 @@ theorem computableInPolyTime_decide_traceConsistentWith
 theorem computableInPolyTime_decide_pathQueriedInTrace
     {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length)
     {k : γ → List Bool} {tr : γ → List (List Bool × List Bool)} {i : γ → ℕ}
     {leaf : γ → List Bool} {path : γ → List (List Bool)}
@@ -1013,21 +919,9 @@ theorem computableInPolyTime_decide_pathQueriedInTrace
     ComputableInPolyTime
       (fun a => decide (PathQueriedInTrace H (k a) (tr a) (i a) (leaf a) (path a)))
       encIn encBool := by
-  have hinputs := computableInPolyTime_merkleInputs hH hlen hk hleaf hi hpath
-  have hfst := ComputableInPolyTime.fst encIn encBits
-  have hq := ComputableInPolyTime.snd encIn encBits
-  have hhash := hH.comp ((hk.comp hfst).prod hq)
-  have hpair := hq.prod hhash
-  have houter := ComputableInPolyTime.fst (encPair encIn encBits) (encPair encBits encBits)
-  have hinner := ComputableInPolyTime.snd (encPair encIn encBits) (encPair encBits encBits)
-  have hmem := ComputableInPolyTime.anyWithInput
-    (test := fun (p : γ × List Bool) (entry : List Bool × List Bool) =>
-      entry == (p.2, H (k p.1) p.2))
-    (htr.comp hfst)
-    (ComputableInPolyTime.beq hinner (hpair.comp houter))
-  convert ComputableInPolyTime.allWithInput
-    (test := fun a q => (tr a).any (fun entry => entry == (q, H (k a) q)))
-    hinputs hmem using 1
+  convert (by realize_ppt : ComputableInPolyTime
+    (fun a => (merkleInputs H (k a) (leaf a) (i a) (path a)).all fun q =>
+      (tr a).any fun entry => entry == (q, H (k a) q)) encIn encBool) using 1
   funext a
   change decide (∀ q ∈ merkleInputs H (k a) (leaf a) (i a) (path a), (q, H (k a) q) ∈ tr a) =
     (merkleInputs H (k a) (leaf a) (i a) (path a)).all fun q =>

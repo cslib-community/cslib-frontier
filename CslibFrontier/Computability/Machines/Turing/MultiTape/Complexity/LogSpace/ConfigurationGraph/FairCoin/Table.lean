@@ -120,11 +120,11 @@ variable (machine D w)
 /-- The actual zero-initialized program counts the input length, enumerates every compact pair,
 emits the whole table, and reaches its halt with all final registers within the common bound. -/
 theorem reachesOut_coinTableProgram
-    (hinput : (frame w).length ≤ S)
+    (hinput : (delimit w).length ≤ S)
     (hN : vertexBound (k := k) (radix D w.length) ≤ S) (h2 : 2 ≤ S) :
-    ∃ regs, (coinTableProgram machine D).ReachesOut (frame w)
+    ∃ regs, (coinTableProgram machine D).ReachesOut (delimit w)
       ((coinTableProgram machine D).Active S) (coinTableProgram machine D).init
-      (22, regs) (coinTable machine D w) ∧ ∀ r ∈ regs, r ≤ S := by
+      ⟨22, regs⟩ (coinTable machine D w) ∧ ∀ r ∈ regs, r ≤ S := by
   apply reachesOut_inputCountTableProgram
     (count := fun u v => coinCountWithSymbol machine (radix D w.length) w.length u v
       w[queryIndex (k := k) (radix D w.length) u]?)
@@ -148,6 +148,6 @@ theorem computableInLogSpace_coinTable :
   obtain ⟨regs, hr, hregs⟩ := reachesOut_coinTableProgram machine D w
     ((Nat.le_add_right _ 1).trans (Nat.le_self_pow (Nat.add_one_ne_zero _) _))
     ((Nat.le_add_right _ 1).trans hN) h2
-  exact ⟨(22, regs), _, [], hr, rfl, by simp, hregs⟩
+  exact ⟨⟨22, regs⟩, _, [], hr, rfl, by simp, hregs⟩
 
 end Turing.MultiTapePTM.ConfigurationGraph

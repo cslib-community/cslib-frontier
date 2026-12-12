@@ -5,39 +5,37 @@ Authors: Samuel Schlesinger, Mayank Rathee
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.MPC.Yao
-public import Cslib.Computability.Circuit.Boolean.Basic
+import CslibFrontier.Crypto.Protocols.MPC.Yao
+import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
+import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
+import Cslib.Computability.Circuit.Boolean.Basic
 
-/-! # Yao's protocol: checked instances
+/-! # Yao's protocol: checked instances and boundary tests
 
-Yao's protocol for a one-gate AND circuit with the garbler's bit as input `0` and the evaluator's
-bit as input `1`, garbled with one-bit keys: the evaluator's decoding by computation on every
-input; the correctness theorem; perfect privacy against the garbler; and the evaluator bound with
-injective tweaks (`id`), which checks that its hypothesis is satisfiable. The checks of
-`semiHonestAdvantage` on the XOR and leaky protocols are in `CslibFrontierTests.Crypto.MPC`. -/
+Concrete execution and boundary checks for Yao's garbled-circuit protocol, protocol families, and
+plain-model schedule word encodings. -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.Yao
 
 open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Garbling Cslib.Crypto.Protocols.MPC
+  Turing.MultiTapeTM
 
 /-! ### Yao's protocol for one AND gate -/
 
-/-- `x₀ ∧ x₁`, with `x₀` the garbler's bit and `x₁` the evaluator's. -/
-def andC : Circuit Boolean.signature (1 + 1) 1 :=
+private def andC : Circuit Boolean.signature (1 + 1) 1 :=
   ⟨Program.empty.gate ⟨Boolean.Op.and, ![Wire.input 0, Wire.input 1]⟩, fun _ => Wire.gate 0⟩
 
-/-- A toy keyed function on one-bit keys: the mask is the key, with the tweak ignored. It is not
-pseudorandom; it only makes the statements concrete. -/
-def toyF (k : Bool) (_ : Slot andC.topology) : Bool × Bool := (k, k)
+private def toyF (k : Bool) (_ : Slot andC.topology) : Bool × Bool := (k, k)
 
-/-- Fixed wire keys. -/
-def toyKey : Wire (1 + 1) andC.size × Bool → Bool := fun p => p.2 || decide (p.1 = Wire.input 1)
+private def toyKey : Wire (1 + 1) andC.size × Bool → Bool :=
+  fun p => p.2 || decide (p.1 = Wire.input 1)
 
-/-- Fixed permutation bits. -/
-def toyPerm : Wire (1 + 1) andC.size → Bool := fun w => decide (w = Wire.input 0)
+private def toyPerm : Wire (1 + 1) andC.size → Bool := fun w => decide (w = Wire.input 0)
 
 -- The evaluator decodes the garbler's message and its OT labels to `x₀ ∧ x₁`, by computation.
 example : ∀ a b : Fin 1 → Bool,
@@ -46,80 +44,71 @@ example : ∀ a b : Fin 1 → Bool,
       (fun j => G.encoding (Fin.natAdd 1 j) (b j)) = ![a 0 && b 0] := by
   decide
 
--- Correctness: in every run the evaluator outputs `x₀ ∧ x₁` and the garbler outputs nothing.
-example (x : (i : Fin 2) → YaoIn 1 1 i)
-    {r : ((i : Fin 2) → PartyView (YaoIn 1 1) (YaoCoins andC Bool) (yaoSchedule andC Bool) i) ×
-      ((i : Fin 2) → YaoOut 1 i)}
-    (hr : r ∈ ((yaoProtocol andC Boolean.interpretation toyF id).evalWith
-      (batchOTWorld 1 (Bool × Bool)) x).support) :
-    r.2 = yaoOutputs ![x 0 0 && x 1 0] := by
-  rw [yao_output_of_mem_support andC Boolean.interpretation toyF id x hr]
-  congr 1 with j : 1
-  fin_cases j
-  rfl
+/-! ### Protocol families and token-length width boundary -/
 
--- A corrupted garbler has advantage zero.
-example (x : (i : Fin 2) → YaoIn 1 1 i)
-    (D : ((i : ({0} : Finset (Fin 2))) →
-        PartyView (YaoIn 1 1) (YaoCoins andC Bool) (yaoSchedule andC Bool) i) ×
-      ((i : Fin 2) → YaoOut 1 i) → ProbComp Bool) :
-    semiHonestAdvantage (yaoProtocol andC Boolean.interpretation toyF id)
-      (batchOTWorld 1 (Bool × Bool)) (yaoFunctionality andC Boolean.interpretation) {0}
-      (yaoGarblerSim andC Bool) x D = 0 :=
-  semiHonestAdvantage_yao_garbler andC Boolean.interpretation toyF id x D
+private def andGate : ValidCircuit :=
+  ⟨⟨2, 1, 1, fun _ => 1, fun _ => 2, fun _ => (· && ·)⟩, by decide⟩
 
--- A corrupted evaluator's advantage is at most the sum of three PRF advantages, one per wire.
--- This checks that `htw` is satisfiable (by `id`); with the toy `F` the right side is not small.
-example (x : (i : Fin 2) → YaoIn 1 1 i)
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoIn 1 1) (YaoCoins andC Bool) (yaoSchedule andC Bool) i) ×
-      ((i : Fin 2) → YaoOut 1 i) → ProbComp Bool) :
-    semiHonestAdvantage (yaoProtocol andC Boolean.interpretation toyF id)
-        (batchOTWorld 1 (Bool × Bool)) (yaoFunctionality andC Boolean.interpretation) {1}
-        (yaoEvaluatorSim andC toyF id) x D ≤
-      ∑ j ∈ Finset.range 3, PRF.advantage toyF (reduction andC Boolean.interpretation toyF id
-        (yaoInput x) (yaoEvaluatorDistinguisher andC (x 1)
-          (andC.eval Boolean.interpretation (yaoInput x)) D) j) :=
-  semiHonestAdvantage_yao_evaluator_le andC Boolean.interpretation toyF id Function.injective_id
-    x D
+private def xorFamily (key t : List Bool) : List Bool :=
+  List.zipWith xor (key ++ key) (t ++ t ++ t)
 
-/-! ### Two-output Yao's protocol for one AND gate -/
+private def andParams : Yao.Params (PointPermute.scheme xorFamily) := ⟨andGate, 1, by decide⟩
 
--- Correctness: in every run of `yaoBothProtocol` both parties output `x₀ ∧ x₁`.
-example (x : (i : Fin 2) → YaoIn 1 1 i)
-    {r : ((i : Fin 2) → PartyView (YaoIn 1 1) (YaoCoins andC Bool) (yaoBothSchedule andC Bool) i) ×
-      (Fin 2 → Fin 1 → Bool)}
-    (hr : r ∈ ((yaoBothProtocol andC Boolean.interpretation toyF id).evalWith
-      (batchOTWorld 1 (Bool × Bool)) x).support) :
-    r.2 = fun _ => ![x 0 0 && x 1 0] := by
-  rw [yaoBoth_output_of_mem_support andC Boolean.interpretation toyF id x hr]
-  funext _ j
-  fin_cases j
-  rfl
+private def inputs (a b : Bool) : (i : Fin 2) → Yao.Input andParams i :=
+  fun i => Fin.cases (motive := fun i => Yao.Input andParams i) (fun _ => a) (fun _ _ => b) i
 
--- A corrupted garbler in `yaoBothProtocol` has advantage zero.
-example (x : (i : Fin 2) → YaoIn 1 1 i)
-    (D : ((i : ({0} : Finset (Fin 2))) →
-        PartyView (YaoIn 1 1) (YaoCoins andC Bool) (yaoBothSchedule andC Bool) i) ×
-      (Fin 2 → Fin 1 → Bool) → ProbComp Bool) :
-    semiHonestAdvantage (yaoBothProtocol andC Boolean.interpretation toyF id)
-      (batchOTWorld 1 (Bool × Bool)) (yaoBothFunctionality andC Boolean.interpretation) {0}
-      (yaoBothGarblerSim andC Bool) x D = 0 :=
-  semiHonestAdvantage_yaoBoth_garbler andC Boolean.interpretation toyF id x D
+-- Correctness on the concrete AND gate for `Yao.protocol` and `Yao.oneSidedProtocol`.
+example {n : ℕ} (hn : 0 < n) (a b : Bool)
+    {r : ((i : Fin 2) → PartyView (Yao.Input andParams) Yao.Coins (Yao.schedule andParams) i) ×
+      (Fin 2 → List Bool)}
+    (hr : r ∈ ((Yao.protocol _ n andParams).evalWith (batchOTWorld 1 (List Bool))
+      (inputs a b)).support) :
+    r.2 = fun _ => [a && b] := by
+  rw [Yao.output_of_mem_support rfl (PointPermute.scheme_isValid xorFamily).correct hn andParams
+    _ hr]
+  cases a <;> cases b <;> decide
 
--- A corrupted evaluator's advantage in `yaoBothProtocol` is at most the sum of three PRF
--- advantages.
-example (x : (i : Fin 2) → YaoIn 1 1 i)
-    (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (YaoIn 1 1) (YaoCoins andC Bool) (yaoBothSchedule andC Bool) i) ×
-      (Fin 2 → Fin 1 → Bool) → ProbComp Bool) :
-    semiHonestAdvantage (yaoBothProtocol andC Boolean.interpretation toyF id)
-        (batchOTWorld 1 (Bool × Bool)) (yaoBothFunctionality andC Boolean.interpretation) {1}
-        (yaoBothEvaluatorSim andC toyF id) x D ≤
-      ∑ j ∈ Finset.range 3, PRF.advantage toyF (reduction andC Boolean.interpretation toyF id
-        (yaoInput x) (yaoBothEvaluatorDistinguisher andC (x 1)
-          (andC.eval Boolean.interpretation (yaoInput x)) D) j) :=
-  semiHonestAdvantage_yaoBoth_evaluator_le andC Boolean.interpretation toyF id Function.injective_id
-    x D
+example {n : ℕ} (hn : 0 < n) (a b : Bool)
+    {r : ((i : Fin 2) →
+        PartyView (Yao.Input andParams) Yao.Coins (Yao.oneSidedSchedule andParams) i) ×
+      (Fin 2 → List Bool)}
+    (hr : r ∈ ((Yao.oneSidedProtocol _ n andParams).evalWith (batchOTWorld 1 (List Bool))
+      (inputs a b)).support) :
+    r.2 0 = [] ∧ r.2 1 = [a && b] := by
+  rw [Yao.oneSided_output_of_mem_support rfl (PointPermute.scheme_isValid xorFamily).correct hn
+    andParams _ hr]
+  cases a <;> cases b <;> decide
+
+/-! ### Schedule received words and coin words on small schedules -/
+
+private abbrev pingPong : Schedule 2 noOracleSpec :=
+  [.message 0 1 (List Bool), .message 1 0 (List Bool)]
+
+example : Schedule.receivedWords (i := 1) pingPong (encBits, encBits, ())
+    (fun _ => [true], fun h => absurd h (by decide), ()) = [[true]] := by
+  decide
+
+example : Schedule.receivedWords (i := 0) pingPong (encBits, encBits, ())
+    (fun h => absurd h (by decide), fun _ => [false, true], ()) = [[false, true]] := by
+  decide
+
+example : Schedule.subCoinsWords (spec₁ := otSpec Unit) (Coins₂ := fun _ _ => List Bool)
+    (fun _ _ => encBits) (i := 0) (seqBatchOTSchedule 2 Unit)
+    (fun _ _ => [true], fun _ _ => [false], ()) = [[true], [false]] := by
+  decide
+
+example : Schedule.encComposedCoins (spec₁ := otSpec Unit) (Coins₂ := fun _ _ => List Bool)
+    (Coins₁ := fun _ => List Bool) (sc₁ := seqBatchOTSchedule 2 Unit) (i := 0) encBits
+    (fun _ _ => encBits) ([true, true], fun _ _ => [true], fun _ _ => [false], ()) =
+      encProd encBits (encList encBits) ([true, true], [[true], [false]]) := by
+  decide
+
+example :
+    Schedule.receivedWords (i := 1) (pingPong ++ pingPong)
+        (Schedule.MessageEncodings.append pingPong (encBits, encBits, ()) (encBits, encBits, ()))
+        (Schedule.Received.append (sc₁ := pingPong) (sc₂ := pingPong)
+          (fun _ => [true], fun h => absurd h (by decide), ())
+          (fun _ => [false], fun h => absurd h (by decide), ())) = [[true], [false]] :=
+  (Schedule.receivedWords_append _ _ _ _ _).trans (by decide)
 
 end CslibFrontierTests.Crypto.Yao

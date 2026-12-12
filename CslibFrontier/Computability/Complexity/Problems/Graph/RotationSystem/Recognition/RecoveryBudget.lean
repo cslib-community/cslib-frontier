@@ -197,12 +197,8 @@ theorem twice_recoveryWork_preserves_le (vertices : List ℕ) (original current 
 theorem white_fiber_even {Rel V : Type} [DecidableEq V] {F : Cslib.Logic.PL.CSP Rel V}
     {v d : ℕ} (hv : v < F.numVars) (hd : d ∈ fiber (CSP.incidenceGraph F) v) :
     d ∈ (List.range (CSP.incidenceGraph F).edges.length).map (2 * ·) := by
-  obtain ⟨hwidth, hvertex⟩ := mem_fiber.mp hd
-  let dart := (Dart.indexEquiv (CSP.incidenceGraph F)).symm ⟨d, hwidth⟩
-  have hi : dart.index = d := congrArg Fin.val
-    ((Dart.indexEquiv (CSP.incidenceGraph F)).apply_symm_apply ⟨d, hwidth⟩)
+  obtain ⟨dart, hi, hv'⟩ := exists_dart_of_mem_fiber hd
   obtain ⟨o, ho⟩ := CSP.exists_incidenceDart dart
-  have hv' : dart.vertex = v := (Dart.vertex_index dart).symm.trans (hi ▸ hvertex)
   rw [← ho, CSP.vertex_incidenceDart] at hv'
   cases hs : dart.2 with
   | false =>

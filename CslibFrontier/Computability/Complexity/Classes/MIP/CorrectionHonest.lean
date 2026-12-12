@@ -43,7 +43,7 @@ private theorem lineKey_injective {n p : ℕ} [NeZero p] :
     exact funext fun i => ZMod.val_injective p (congrFun (List.ofFn_injective h) i)
   rintro ⟨x, v⟩ ⟨y, w⟩ h
   simp only [lineKey, correctionKey, List.cons.injEq, true_and] at h
-  obtain ⟨hx, hv⟩ := Prod.mk.inj ((encPair (encList encUnary) (encList encUnary)).injective h)
+  obtain ⟨hx, hv⟩ := Prod.mk.inj ((encProd (encList encUnary) (encList encUnary)).injective h)
   exact Prod.ext (coords hx) (coords hv)
 
 private noncomputable def replyWord {p n : ℕ} [Fact p.Prime] {f : (Fin n → ZMod p) → ZMod p}

@@ -159,7 +159,7 @@ private theorem actual_atom_bound :
     (fun _ x z => by fin_cases x <;> fin_cases z <;> norm_num [Q, left])
     (fun _ z y => by fin_cases z <;> fin_cases y <;> norm_num [k, right])
     (by decide) score_one (gF := 1) le_rfl gate_zero (fun _ _ _ => True.intro)
-    (by decide) (eB := 1) (gB := 1) zero_le_one
+    (by decide) (eB := 1) (gB := 1)
     (fun v hv => max_eq_right (sub_nonpos.mpr hv)) le_rfl gate_zero
   norm_num only [Nat.reduceSub, Nat.reduceMul, pow_succ, pow_zero, one_mul, mul_one,
     one_div_div, div_one, id_eq, Prod.fst, Prod.snd] at h
@@ -216,7 +216,7 @@ private theorem scheduled_mean_bound :
     (fun _ x z => by fin_cases x <;> fin_cases z <;> norm_num [Q, left])
     (fun _ z y => by fin_cases z <;> fin_cases y <;> norm_num [k, right])
     (by decide) score_one (gF := 1) le_rfl gate_zero (fun _ _ _ => True.intro)
-    (by decide) (eB := 1) (gB := 1) zero_le_one
+    (by decide) (eB := 1) (gB := 1)
     (fun v hv => max_eq_right (sub_nonpos.mpr hv)) le_rfl gate_zero
     (A := 1) (a := 1 / 2) (c₁ := 1 / 2) (C := 16) (πf := 1)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)

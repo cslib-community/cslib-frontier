@@ -82,10 +82,6 @@ private abbrev GrowEdge (n : ℕ) :=
 private def active (n : ℕ) (β : Fin (bundle (n + 1)).length ⊕ Fin 1 → Bool) : Bool :=
   decide (∃ i, β (.inl (rest n i)) = true)
 
-/-- Canonical extension: the intermediate wire carries the disjunction of the old inputs. -/
-private def canon (n : ℕ) (β : Fin (bundle (n + 1)).length ⊕ Fin 1 → Bool) : GrowEdge n → Bool :=
-  TreeJunction.put β (active n β)
-
 end Cslib.Complexity.NCL.Gadgets.OrTree
 
 end
@@ -178,18 +174,50 @@ private theorem legal_put_iff (n : ℕ)
   rw [legal_grow_iff]
   simp only [TreeJunction.put, TreeJunction.middle, bottom, active, decide_eq_true_eq]
 
-private theorem legal_canon (n : ℕ)
-    {β : Fin (bundle (n + 1)).length ⊕ Fin 1 → Bool}
-    (hβ : ((node (n + 1)).graph Prim.interp).Legal β) :
-    ((grow n).graph Prim.interp).Legal (canon n β) := by
-  apply (legal_put_iff n β _).2
-  exact ⟨by cases active n β <;> simp, (source_iff n β).1 hβ⟩
-
-private theorem middle_inner (n : ℕ) : ¬(grow n).IsBoundary TreeJunction.middle := by
-  rintro (⟨i, hi⟩ | ⟨i, hi⟩) <;> simp [TreeJunction.middle, grow, bottom] at hi
-
-private theorem junction_bmap (n : ℕ) (x : Fin (bundle (n + 1)).length ⊕ Fin 1) :
-    (grow n).bmap x = TreeJunction.boundary x := by cases x <;> rfl
+/-- Generic open simulation for one binary tree-growth step `((id [B]).tensor D₀).comp (gen bin)`
+whose intermediate wire carries `active β`, built from top-input dependence of `active`, legality
+of the canonical extension `TreeJunction.put β (active β)`, soundness, and positive input
+lifting. -/
+def growOpenSimOf {n : ℕ} {g₀ : Prim (bundle n) [B]} {g₁ : Prim (bundle (n + 1)) [B]}
+    {bin : Prim [B, B] [B]}
+    (active : (Fin (bundle (n + 1)).length ⊕ Fin 1 → Bool) → Bool)
+    (hactive : ∀ {β γ}, (∀ i, β (.inl i) = γ (.inl i)) → active β = active γ)
+    (hcanon : ∀ {β}, ((gen g₁).graph Prim.interp).Legal β →
+      ((((Diagram.id [B]).tensor (gen g₀)).comp (gen bin)).graph Prim.interp).Legal
+        (TreeJunction.put β (active β)))
+    (hsound : ∀ {t},
+      ((((Diagram.id [B]).tensor (gen g₀)).comp (gen bin)).graph Prim.interp).Legal t →
+      ((gen g₁).graph Prim.interp).Legal
+        (t ∘ (((Diagram.id [B]).tensor (gen g₀)).comp (gen bin)).bmap))
+    (hinput : ∀ β (i : Fin (bundle (n + 1)).length), β (.inl i) = false →
+      ((gen g₁).graph Prim.interp).Legal β →
+      ((((Diagram.id [B]).tensor (gen g₀)).comp (gen bin)).graph Prim.interp).Legal
+        (TreeJunction.put (reverse β (.inl i)) (active β))) :
+    OpenSim Prim.interp Prim.interp (gen g₁)
+      (((Diagram.id [B]).tensor (gen g₀)).comp (gen bin)) :=
+  let G := ((Diagram.id [B]).tensor (gen g₀)).comp (gen bin)
+  have hmiddle : ¬G.IsBoundary TreeJunction.middle := by
+    rintro (⟨i, hi⟩ | ⟨i, hi⟩) <;> simp [G, TreeJunction.middle, bottom] at hi
+  have hbmap (x : Fin (bundle (n + 1)).length ⊕ Fin 1) : G.bmap x = TreeJunction.boundary x := by
+    cases x <;> rfl
+  { ι := G.bmap
+    ι_injective := by
+      rintro (i | i) (j | j) h <;>
+        simp only [G, bmap, Sum.elim_inl, Sum.elim_inr, bottom] at h <;> cases h <;> rfl
+    ι_top := fun _ => rfl
+    ι_bottom := fun _ => rfl
+    enc := fun β => TreeJunction.put β (active β)
+    enc_ι := fun β x => by rw [hbmap]; exact TreeJunction.put_boundary β _ x
+    sound := hsound
+    legal_enc := hcanon
+    lift := fun x hs ht => OpenSim.lift_of_false (D := gen g₁) (D' := G)
+      G.bmap (fun β => TreeJunction.put β (active β)) hcanon
+      (TreeJunction.positive_lift (G.graph Prim.interp)
+        (fun y => ¬G.IsBoundary y) hmiddle G.bmap
+        (fun β => ((gen g₁).graph Prim.interp).Legal β) active
+        (fun β c x => by rw [hbmap]; exact TreeJunction.reverse_boundary β c x)
+        (fun _ h => hcanon h) hinput
+        (fun β _ => hactive fun _ => (reverse_of_ne β (by simp)).symm)) x hs ht }
 
 private theorem active_mono (n : ℕ)
     {β γ : Fin (bundle (n + 1)).length ⊕ Fin 1 → Bool}
@@ -199,59 +227,31 @@ private theorem active_mono (n : ℕ)
   obtain ⟨i, hi⟩ := of_decide_eq_true hβ
   exact decide_eq_true ⟨i, Bool.eq_true_of_true_le (hi ▸ h (rest n i))⟩
 
-private theorem active_eq (n : ℕ)
-    {β γ : Fin (bundle (n + 1)).length ⊕ Fin 1 → Bool}
-    (h : ∀ i, β (.inl i) = γ (.inl i)) : active n β = active n γ :=
-  le_antisymm (active_mono n (fun i => (h i).le)) (active_mono n (fun i => (h i).ge))
-
-private theorem positive_input_legal (n : ℕ)
-    (β : Fin (bundle (n + 1)).length ⊕ Fin 1 → Bool)
-    (i : Fin (bundle (n + 1)).length) (hx : β (.inl i) = false)
-    (hβ : ((node (n + 1)).graph Prim.interp).Legal β) :
-    ((grow n).graph Prim.interp).Legal
-      (TreeJunction.put (reverse β (.inl i)) (active n β)) := by
-  have ham := active_mono n (fun k => TreeJunction.le_reverse_of_false β (.inl i) hx (.inl k))
-  refine (legal_put_iff n _ _).mpr ⟨?_, ?_⟩
-  · cases ha : active n β
-    · exact Or.inr rfl
-    · exact Or.inl (Bool.eq_true_of_true_le (ha ▸ ham))
-  · rcases (source_iff n β).mp hβ with h | h | h
-    · exact Or.inl (Bool.eq_true_of_true_le
-        (h ▸ TreeJunction.le_reverse_of_false β (.inl i) hx (.inl (first n))))
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr ((reverse_of_ne β (by simp)).trans h))
-
-private def growOpenSim (n : ℕ) : OpenSim Prim.interp Prim.interp (node (n + 1)) (grow n) where
-  ι := (grow n).bmap
-  ι_injective := by
-    rintro (i | i) (j | j) h <;>
-      simp only [bmap, Sum.elim_inl, Sum.elim_inr, grow, bottom] at h <;> cases h <;> rfl
-  ι_top _ := rfl
-  ι_bottom _ := rfl
-  enc := canon n
-  enc_ι β x := by
-    rw [junction_bmap]
-    exact TreeJunction.put_boundary β _ x
-  sound {t} ht := by
-    apply (source_iff n _).2
-    obtain ⟨hc, hj⟩ := (legal_grow_iff n t).1 ht
-    rcases hj with h | h | h
-    · exact Or.inl h
-    · right; left
-      simp only [active, decide_eq_true_eq]
-      rcases hc with ⟨i, hi⟩ | hc
-      · exact ⟨i, hi⟩
-      · simp only [h, Bool.true_eq_false] at hc
-    · exact Or.inr (Or.inr h)
-  legal_enc hβ := legal_canon n hβ
-  lift x hs ht := OpenSim.lift_of_false (D := node (n + 1)) (D' := grow n)
-    (grow n).bmap (canon n) (fun h => legal_canon n h)
-    (TreeJunction.positive_lift ((grow n).graph Prim.interp)
-      (fun y => ¬(grow n).IsBoundary y) (middle_inner n) (grow n).bmap
-      (fun β => ((node (n + 1)).graph Prim.interp).Legal β) (active n)
-      (fun β c x => by rw [junction_bmap]; exact TreeJunction.reverse_boundary β c x)
-      (fun β h => legal_canon n h) (positive_input_legal n)
-      (fun β j => active_eq n (fun i => (reverse_of_ne β (by simp)).symm))) x hs ht
+private def growOpenSim (n : ℕ) : OpenSim Prim.interp Prim.interp (node (n + 1)) (grow n) :=
+  growOpenSimOf (active n) (fun h => by simp only [active, h])
+    (fun hβ => (legal_put_iff n _ _).mpr ⟨by cases active n _ <;> simp, (source_iff n _).mp hβ⟩)
+    (fun ht => by
+      apply (source_iff n _).mpr
+      obtain ⟨hc, hj⟩ := (legal_grow_iff n _).mp ht
+      rcases hj with h | h | h
+      · exact Or.inl h
+      · right; left
+        simp only [active, decide_eq_true_eq]
+        rcases hc with ⟨i, hi⟩ | hc
+        · exact ⟨i, hi⟩
+        · simp only [h, Bool.true_eq_false] at hc
+      · exact Or.inr (Or.inr h))
+    (fun β i hx hβ => by
+      have ham := active_mono n (fun k => TreeJunction.le_reverse_of_false β (.inl i) hx (.inl k))
+      refine (legal_put_iff n _ _).mpr ⟨?_, ?_⟩
+      · cases ha : active n β
+        · exact Or.inr rfl
+        · exact Or.inl (Bool.eq_true_of_true_le (ha ▸ ham))
+      · rcases (source_iff n β).mp hβ with h | h | h
+        · exact Or.inl (Bool.eq_true_of_true_le
+            (h ▸ TreeJunction.le_reverse_of_false β (.inl i) hx (.inl (first n))))
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr ((reverse_of_ne β (by simp)).trans h)))
 
 private def baseOpenSim : OpenSim Prim.interp Prim.interp (node 0) Gadgets.fixedBlue :=
   (OpenSim.genOfVerts (I := Prim.interp) (I' := Gate.interp)

@@ -75,8 +75,9 @@ private theorem size_arithmeticCode (f : Arithmetic) : (arithmeticCode (r := r) 
 private theorem size_compileOp (o : GenericRAM.Op model r) : (compileOp o).size ≤ 31 := by
   cases o with
   | alu f d args =>
-    simp only [compileOp, operandsCode, Code.size]
-    have := size_arithmeticCode (r := r) f
+    simp only [compileOp, operandsCode, Program.Code.size]
+    have hsize := size_arithmeticCode (r := r) f
+    simp only [Code.size] at hsize
     omega
   | _ => simp [compileOp, addressCode, Code.size]
 

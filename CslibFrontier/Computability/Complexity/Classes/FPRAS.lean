@@ -92,7 +92,7 @@ unary. It is a strict probabilistic polynomial-time program on the encoded tripl
 outputs a pair `(num, den)` in binary, and for `p > 0` its estimate `num / den` is within relative
 error `1 / p` of `f x` with probability at least `1 - (1 / 2) ^ t`. -/
 def IsFPRAS (enc : α ↪ List Bool) (f : α → ℕ) (A : α → ℕ → ℕ → ProbComp (ℕ × ℕ)) : Prop :=
-  IsPPTOn (encPair enc (encPair encUnary encUnary)) (encPair encNat encNat)
+  IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x)) ∧
     ∀ x p t, 0 < p → 1 - (1 / 2 : ℝ) ^ t ≤
       Pr[ProbComp.eval (A x p t), {out | ApproxWithin (f x) p out.1 out.2}]

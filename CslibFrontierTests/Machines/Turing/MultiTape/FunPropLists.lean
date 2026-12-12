@@ -13,7 +13,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 # Assembling programs with `fun_prop`
 
 Programs stated directly, assembled by `fun_prop`, with their bounds checked once. The zero test
-stays linear on a decidable condition, so an `if` on `n = 0` needs no quadratic charge for it.
+stays linear on a decidable condition, so an `if` on `n = 0` with linear branches stays linear in
+both time and space.
 -/
 
 namespace CslibFrontierTests.FunPropLists
@@ -28,17 +29,25 @@ example : ComputableInO (fun l : List ℕ => if l.isEmpty then [] else l.headD 0
   · cases l with
     | nil => simp
     | cons a l =>
-      simp only [encList_cons, List.length_append, length_frame, List.isEmpty_cons, List.headD_cons,
-        List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encPair]
+      simp only [encList_cons, List.length_append, length_delimit, List.isEmpty_cons,
+        List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encProd]
       omega
 
 /-- Connectives and a test against a constant of a finite type, within the bounds of the pair. -/
 example : ComputableInO (fun p : Bool × Bool => !(p.1 && decide (p.2 = true)) || p.2)
-    (encPair encBool encBool) encBool (fun p => (encPair encBool encBool p).length)
-    fun p => (encPair encBool encBool p).length :=
+    (encProd encBool encBool) encBool (fun p => (encProd encBool encBool p).length)
+    fun p => (encProd encBool encBool p).length :=
   .mono (by fun_prop) 8 (fun _ => by omega) fun _ => by omega
 
-/-- `iteDecide` with `natIsZero'`: the test on `n = 0` costs no more than reading `n`. -/
+/-- `iteDecide` with `natIsZero'`: the test on `n = 0` costs no more than reading `n`, so an `if`
+with linear branches stays linear in both time and space. -/
+example : ComputableInO (fun n => if n = 0 then 1 else n) encNat encNat
+    (fun n => (encNat n).length) fun n => (encNat n).length := by
+  refine .mono (by fun_prop) 2 (fun n => ?_) fun n => ?_ <;>
+  · split_ifs <;> omega
+
+/-- With `natPred` in the `else` branch, its registered quadratic time bound dominates while
+charged space stays linear. -/
 example : ComputableInO (fun n => if n = 0 then 1 else n - 1) encNat encNat
     (fun n => ((encNat n).length + 1) ^ 2) fun n => (encNat n).length + 1 := by
   refine .mono (by fun_prop) 8 (fun n => ?_) fun n => ?_ <;>
@@ -46,43 +55,46 @@ example : ComputableInO (fun n => if n = 0 then 1 else n - 1) encNat encNat
 
 /-- `optionIsNone` and `optionGetD` on a computed option. -/
 example : ComputableInO (fun o : Option Bool => o.isNone || o.getD true)
-    (encOption encBool) encBool (fun o => (encOption encBool o).length)
-    fun o => (encOption encBool o).length :=
+    (encSilentOption encBool) encBool (fun o => (encSilentOption encBool o).length)
+    fun o => (encSilentOption encBool o).length :=
   .mono (by fun_prop) 4 (fun _ => by omega) fun _ => by omega
 
 /-- `optionToList'` and `listAppend'` compose without `Inhabited` on the payload type and preserve
 the producer bounds up to a constant factor. -/
 example : ComputableInO (fun p : List Empty × Option Empty => p.1 ++ p.2.toList)
-    (encPair (encList ⟨Empty.elim, fun e => nomatch e⟩)
-      (encOption ⟨Empty.elim, fun e => nomatch e⟩))
+    (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩))
     (encList ⟨Empty.elim, fun e => nomatch e⟩)
-    (fun p => (encPair (encList ⟨Empty.elim, fun e => nomatch e⟩)
-      (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length)
-    fun p => (encPair (encList ⟨Empty.elim, fun e => nomatch e⟩)
-      (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
+    (fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩) p).length)
+    fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
   .mono (by fun_prop) 2 (fun _ => by omega) fun _ => by omega
 
-/-- `frame'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble
+/-- `delimit'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble
 bit-string and unary-length pipelines within linear bounds. -/
 example : ComputableInO
     (fun p : List Bool × List Bool =>
-      (frame (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
-    (encPair encBits encBits) (encPair encBits encUnary)
-    (fun p => (encPair encBits encBits p).length)
-    fun p => (encPair encBits encBits p).length :=
+      (delimit (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
+    (encProd encBits encBits) (encProd encBits encUnary)
+    (fun p => (encProd encBits encBits p).length)
+    fun p => (encProd encBits encBits p).length :=
   .mono (by fun_prop) 3 (fun _ => by omega) fun _ => by omega
 
-/-- Boundary check: `bitsLengthUnary'` produces `encUnary`, not `encNat`, and `bitsAppend'`
-requires `encBits`, not `encNat`. -/
+/-- Boundary check: `bitsLengthUnary'` produces `encUnary`, not `encNat`, both directly and after
+`bitsAppend'`, and `bitsAppend'` produces `encBits`, not `encList encBool`. -/
 example : True := by
   fail_if_success
-    exact (by fun_prop : ComputableInO (fun w : List Bool => w.length)
-      encBits encNat (fun w => w.length) fun w => w.length)
+    have _ : ∃ T S, ComputableInO (fun w : List Bool => w.length) encBits encNat T S :=
+      ⟨_, _, by fun_prop⟩
   fail_if_success
-    exact (by fun_prop : ComputableInO (fun p : List Bool × List Bool => (p.1 ++ p.2).length)
-      (encPair encBits encBits) encNat
-      (fun p => (encPair encBits encBits p).length)
-      fun p => (encPair encBits encBits p).length)
+    have _ : ∃ T S, ComputableInO (fun p : List Bool × List Bool => (p.1 ++ p.2).length)
+        (encProd encBits encBits) encNat T S :=
+      ⟨_, _, by fun_prop⟩
+  fail_if_success
+    have _ : ∃ T S, ComputableInO (fun p : List Bool × List Bool => p.1 ++ p.2)
+        (encProd encBits encBits) (encList encBool) T S :=
+      ⟨_, _, by fun_prop⟩
   trivial
 
 end CslibFrontierTests.FunPropLists

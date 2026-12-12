@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityH
 public import Mathlib.Topology.Order.Real
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The exponents of `k`-SAT
@@ -105,7 +106,8 @@ theorem satExponent_mono : Monotone satExponent := fun _ k' hk =>
 /-- **The exponential time hypothesis in terms of the exponent**: `ETH ↔ 0 < s_3`
 [ImpagliazzoPaturi2001]. -/
 theorem ETH_iff_satExponent_pos : ETH ↔ 0 < satExponent 3 :=
-  (rateExponent_pos_iff (fun _ _ hle h => h.mono hle) (KSAT_decidableInExpTime_one 3)).symm
+  ETH_iff_exists_not_decidableInExpTime.trans
+    (rateExponent_pos_iff (fun _ _ hle h => h.mono hle) (KSAT_decidableInExpTime_one 3)).symm
 
 /-- **The strong exponential time hypothesis in terms of the exponents**: `SETH ↔ s_k → 1`
 [ImpagliazzoPaturi2001]. -/
@@ -147,13 +149,11 @@ theorem DecidableInExpTime.length_of_numVars {k : ℕ} {δ : ℝ} (hδ : 0 ≤ �
   have h₃ : (0 : ℝ) ≤ 2 ^ (k * δ * φ.length) * ((encCNF φ).length + 1) ^ (e + e') := by positivity
   split_ifs with hw
   · simp only [List.all_eq_true, decide_eq_true_eq] at hw
-    have hn : (φ.numVars : ℝ) ≤ k * φ.length := by exact_mod_cast CNF.numVars_le_mul_length hw
     have h₁ := two_rpow_mul_pow_le_two_rpow_mul_pow (L := (encCNF φ).length)
-      (by nlinarith : δ * φ.numVars ≤ k * δ * φ.length) (Nat.le_add_right e e')
-    push_cast
-    linarith
-  · push_cast
-    linarith
+      (by cast_nlinarith [CNF.numVars_le_mul_length hw] : δ * φ.numVars ≤ k * δ * φ.length)
+      (Nat.le_add_right e e')
+    cast_linarith
+  · cast_linarith
 
 /-- **From variables to clauses.** If `k`-SAT is decidable in subexponential time in the number of
 variables, it is decidable in subexponential time in the number of clauses. -/
@@ -167,9 +167,7 @@ theorem DecidableInSubexpTime.length_of_numVars {k : ℕ}
 /-- **The exponential time hypothesis from clauses**: if 3SAT is not decidable in subexponential
 time in the number of clauses, then `ETH`. -/
 theorem ETH_of_not_decidableInSubexpTime_length
-    (h : ¬DecidableInSubexpTime ThreeSAT encCNF List.length) : ETH := by
-  rw [ETH_iff_not_decidableInSubexpTime]
-  rw [← KSAT_three] at h ⊢
-  exact fun h' => h h'.length_of_numVars
+    (h : ¬DecidableInSubexpTime ThreeSAT encCNF List.length) : ETH :=
+  fun hVars => h (DecidableInSubexpTime.length_of_numVars (k := 3) hVars)
 
 end Cslib.Complexity

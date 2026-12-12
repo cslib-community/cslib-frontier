@@ -261,16 +261,20 @@ private theorem listRow_encodeReply {l : List ℕ} (hl : ∀ a ∈ l, a < p) (i 
         List.nil_append, this]
       simp
 
+/-- A list of at most `D + 1` canonical residues fits in the word read by the verifier. -/
+theorem length_encodeReply_le {D : ℕ} {l : List ℕ} (hl : ∀ a ∈ l, a < p)
+    (hlen : l.length ≤ D + 1) : (encodeReply p l).length ≤ replyLimit p D := by
+  rw [encodeReply, replyLimit, List.length_flatMap_of_forall_length_eq fun a ha =>
+    BitString.length_binaryWord (lt_two_pow_width (hl a ha))]
+  exact Nat.mul_le_mul_right _ hlen
+
 /-- **Decoding inverts the honest encoding** of at most `D + 1` residues, padded with zeros. -/
 theorem decodeReply_encodeReply {D : ℕ} {l : List ℕ} (hl : ∀ a ∈ l, a < p)
     (hlen : l.length ≤ D + 1) :
     decodeReply p D ((encodeReply p l).take (replyLimit p D)) =
       (List.range (D + 1)).map fun i => l.getD i 0 := by
-  have hlength : (encodeReply p l).length ≤ replyLimit p D := by
-    rw [encodeReply, replyLimit, List.length_flatMap_of_forall_length_eq fun a ha =>
-      BitString.length_binaryWord (lt_two_pow_width (hl a ha))]
-    exact Nat.mul_le_mul_right _ hlen
-  rw [List.take_of_length_le hlength, decodeReply, BitString.listRows, List.map_map]
+  rw [List.take_of_length_le (length_encodeReply_le hl hlen), decodeReply, BitString.listRows,
+    List.map_map]
   refine List.map_congr_left fun i _ => ?_
   rw [Function.comp_apply, listRow_encodeReply hl]
   split_ifs with hi
@@ -339,7 +343,7 @@ open ComputableInPolyTime
 /-- Points as lists of pairs `(x, v)` of a variable `x` in binary and its value `v` in unary, as
 `lookupPt`, `normPt` and `updatePt` read them: the pairs are framed and concatenated in order,
 each with its variable framed. -/
-abbrev encPt : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encUnary)
+abbrev encPt : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encUnary)
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
@@ -374,7 +378,7 @@ theorem computableInPolyTime_lookupPt {pt : γ → List (ℕ × ℕ)} {w : γ �
     ComputableInPolyTime (fun x => lookupPt (pt x) (w x)) encIn encUnary := by
   unfold lookupPt
   have htest : ComputableInPolyTime (fun q : γ × (ℕ × ℕ) => q.2.1 == w q.1)
-      (encPair encIn (encPair encNat encUnary)) encBool := by fun_prop
+      (encProd encIn (encProd encNat encUnary)) encBool := by fun_prop
   exact optionElimWithInput (findWithInput hpt htest) (const 0) (by fun_prop)
 
 @[fun_prop]

@@ -8,7 +8,9 @@ module
 -- upstream: candidate (Mathlib, a new file `Mathlib/Analysis/ODE/TransferFunction.lean`)
 
 public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
+public import Mathlib.Data.Matrix.Block
 import Mathlib.Analysis.Calculus.FDeriv.Mul
+import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 /-!
 # Transfer functions of LTI systems
@@ -35,6 +37,18 @@ The converse fails: a pole of `(s I - A)⁻¹` can cancel in `C (s I - A)⁻¹ B
 holomorphic on `re s ≥ 0` although `A` has an unstable eigenvalue (a *hidden mode*); the tests check
 such an example. Internal stability is a property of `A`, not of `H`.
 
+## Block lower-triangular state matrices
+
+Interconnections without a loop (a cascade, two systems side by side) have a block lower-triangular
+state matrix `A = [[A₁, 0], [C, A₂]]`. Then `s I - A = [[s I - A₁, 0], [-C, s I - A₂]]`, its
+determinant is
+`det (s I - A₁) det (s I - A₂)` (`Matrix.det_smul_one_sub_map_fromBlocks_zero₁₂`), and off the
+spectra of `A₁` and `A₂` its inverse, the resolvent, is
+`[[(s I - A₁)⁻¹, 0], [(s I - A₂)⁻¹ C (s I - A₁)⁻¹, (s I - A₂)⁻¹]]`
+(`Matrix.inv_smul_one_sub_map_fromBlocks_zero₁₂`). These are shared by the series and parallel
+connections (`CslibFrontier.Foundations.Analysis.ODE.Interconnection`) and the feedback loop
+(`CslibFrontier.Foundations.Analysis.ODE.Feedback`, with `C = 0`).
+
 ## Main definitions
 
 * `LTISystem.transferFunction`: `H s = C (s I - A)⁻¹ B + D` over `ℂ`.
@@ -42,6 +56,8 @@ such an example. Internal stability is a property of `A`, not of `H`.
 ## Main results
 
 * `Matrix.isUnit_smul_one_sub_map_iff`
+* `Matrix.det_smul_one_sub_map_fromBlocks_zero₁₂`, `Matrix.inv_smul_one_sub_map_fromBlocks_zero₁₂`:
+  block lower-triangular state matrices.
 * `LTISystem.differentiableAt_transferFunction`
 * `LTISystem.differentiableOn_transferFunction_of_norm_le`
 * `LTISystem.differentiableOn_transferFunction_of_isExponentiallyStable`
@@ -62,6 +78,47 @@ theorem isUnit_smul_one_sub_map_iff {A : Matrix n n ℝ} {s : ℂ} :
       (A.charpoly.map (algebraMap ℝ ℂ)).eval s ≠ 0 := by
   rw [← charpoly_map, eval_charpoly, isUnit_iff_isUnit_det, isUnit_iff_ne_zero, scalar_apply,
     smul_one_eq_diagonal]
+
+section BlockTriangular
+
+variable {n₁ n₂ : Type*} [DecidableEq n₁] [DecidableEq n₂] (A₁ : Matrix n₁ n₁ ℝ)
+  (C : Matrix n₂ n₁ ℝ) (A₂ : Matrix n₂ n₂ ℝ) (s : ℂ)
+
+/-- `s I - [[A₁, 0], [C, A₂]] = [[s I - A₁, 0], [-C, s I - A₂]]`, with the real matrices read over
+`ℂ`. -/
+private theorem smul_one_sub_map_fromBlocks_zero₁₂ :
+    s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) - (fromBlocks A₁ 0 C A₂).map (algebraMap ℝ ℂ) =
+      fromBlocks (s • 1 - A₁.map (algebraMap ℝ ℂ)) 0 (-C.map (algebraMap ℝ ℂ))
+        (s • 1 - A₂.map (algebraMap ℝ ℂ)) := by
+  rw [fromBlocks_map, ← fromBlocks_one, fromBlocks_smul, sub_eq_add_neg, fromBlocks_neg,
+    fromBlocks_add]
+  simp [sub_eq_add_neg]
+
+variable [Fintype n₁] [Fintype n₂]
+
+/-- **The characteristic polynomial of a block lower-triangular matrix** factors:
+`det (s I - [[A₁, 0], [C, A₂]]) = det (s I - A₁) det (s I - A₂)`. -/
+theorem det_smul_one_sub_map_fromBlocks_zero₁₂ :
+    det (s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) - (fromBlocks A₁ 0 C A₂).map (algebraMap ℝ ℂ)) =
+      det (s • (1 : Matrix n₁ n₁ ℂ) - A₁.map (algebraMap ℝ ℂ)) *
+        det (s • (1 : Matrix n₂ n₂ ℂ) - A₂.map (algebraMap ℝ ℂ)) := by
+  rw [smul_one_sub_map_fromBlocks_zero₁₂, det_fromBlocks_zero₁₂]
+
+/-- **The resolvent of a block lower-triangular matrix.** Off the spectra of `A₁` and `A₂`,
+`(s I - [[A₁, 0], [C, A₂]])⁻¹ = [[R₁, 0], [R₂ C R₁, R₂]]` with `Rᵢ = (s I - Aᵢ)⁻¹`. -/
+theorem inv_smul_one_sub_map_fromBlocks_zero₁₂
+    (h₁ : IsUnit (s • (1 : Matrix n₁ n₁ ℂ) - A₁.map (algebraMap ℝ ℂ)))
+    (h₂ : IsUnit (s • (1 : Matrix n₂ n₂ ℂ) - A₂.map (algebraMap ℝ ℂ))) :
+    (s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) - (fromBlocks A₁ 0 C A₂).map (algebraMap ℝ ℂ))⁻¹ =
+      fromBlocks (s • 1 - A₁.map (algebraMap ℝ ℂ))⁻¹ 0
+        ((s • 1 - A₂.map (algebraMap ℝ ℂ))⁻¹ * C.map (algebraMap ℝ ℂ) *
+          (s • 1 - A₁.map (algebraMap ℝ ℂ))⁻¹)
+        (s • 1 - A₂.map (algebraMap ℝ ℂ))⁻¹ := by
+  rw [smul_one_sub_map_fromBlocks_zero₁₂,
+    inv_fromBlocks_zero₁₂_of_isUnit_iff _ _ _ (iff_of_true h₁ h₂), Matrix.mul_neg,
+    Matrix.neg_mul, neg_neg]
+
+end BlockTriangular
 
 end Matrix
 

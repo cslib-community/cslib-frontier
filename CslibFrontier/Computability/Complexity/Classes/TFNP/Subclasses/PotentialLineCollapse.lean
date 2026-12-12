@@ -470,112 +470,33 @@ attribute [local fun_prop] ComputableInPolyTime.bool_and'
 
 theorem computableInPolyTime_soplPpadSucc
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hP₁ : ComputableInPolyTime P₁ (encPair enc encBits) encBits)
-    (hS₁ : ComputableInPolyTime S₁ (encPair enc encBits) encBits)
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encNat)
+    (hP₁ : ComputableInPolyTime P₁ (encProd enc encBits) encBits)
+    (hS₁ : ComputableInPolyTime S₁ (encProd enc encBits) encBits)
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits) :
-    ComputableInPolyTime (soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂) (encPair enc encBits) encBits := by
-  have ha := fst enc encBits
-  have hw := snd enc encBits
-  have hn := hn₂.comp ha
-  have ht : ComputableInPolyTime (fun p : α × List Bool => p.2.tail)
-      (encPair enc encBits) encBits := by fun_prop
-  have hy := bitsTake.comp (ht.prod hn)
-  have hx := bitsDropWithInput ht hn
-  have hax := ha.prod hx
-  have hay := ha.prod hy
-  have hb : ComputableInPolyTime (fun p : α × List Bool => p.2.headD false)
-      (encPair enc encBits) encBool := headD false |>.comp hw
-  have hzY : ComputableInPolyTime
-      (fun p : α × List Bool => decide (p.2.tail.take (n₂ p.1) = zeroVertex (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hzX : ComputableInPolyTime
-      (fun p : α × List Bool => decide (p.2.tail.drop (n₂ p.1) = zeroVertex (n₁ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hpo : ComputableInPolyTime
-      (fun p : α × List Bool => hasPotentialOut n₁ P₁ S₁ V₁ p.1 (p.2.tail.drop (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hpi : ComputableInPolyTime
-      (fun p : α × List Bool => hasPotentialIn n₁ P₁ S₁ V₁ p.1 (p.2.tail.drop (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hout : ComputableInPolyTime
-      (fun p : α × List Bool => hasOut n₂ P₂ S₂ p.1 (p.2.tail.take (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hin : ComputableInPolyTime
-      (fun p : α × List Bool => hasIn n₂ P₂ S₂ p.1 (p.2.tail.take (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hword := bitsAppend hy hx
-  have htrue := bitsCons (const true) hword
-  have hfalse := bitsCons (const false) hword
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits) :
+    ComputableInPolyTime (soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂) (encProd enc encBits) encBits := by
   unfold soplPpadSucc soplPpadSuccCore
-  exact hb.ite'
-    (hzY.ite' htrue (hpo.ite' (bitsCons (const true) (bitsAppend hy (hS₁.comp hax))) htrue))
-    (hzX.ite'
-      (hout.ite' (bitsCons (const true) (bitsAppend (hS₂.comp hay) hx))
-        ((bool_and' (bool_not.comp hzY) (bool_not.comp hin)).ite' htrue hfalse))
-      (hzY.ite' hfalse
-        (hpi.ite' (bitsCons (const false) (bitsAppend hy (hP₁.comp hax)))
-          (hpo.ite' htrue hfalse))))
+  fun_prop
 
 theorem computableInPolyTime_soplPpadPred
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hP₁ : ComputableInPolyTime P₁ (encPair enc encBits) encBits)
-    (hS₁ : ComputableInPolyTime S₁ (encPair enc encBits) encBits)
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encNat)
+    (hP₁ : ComputableInPolyTime P₁ (encProd enc encBits) encBits)
+    (hS₁ : ComputableInPolyTime S₁ (encProd enc encBits) encBits)
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits) :
-    ComputableInPolyTime (soplPpadPred n₁ P₁ S₁ V₁ n₂ P₂ S₂) (encPair enc encBits) encBits := by
-  have ha := fst enc encBits
-  have hw := snd enc encBits
-  have hn := hn₂.comp ha
-  have ht : ComputableInPolyTime (fun p : α × List Bool => p.2.tail)
-      (encPair enc encBits) encBits := by fun_prop
-  have hy := bitsTake.comp (ht.prod hn)
-  have hx := bitsDropWithInput ht hn
-  have hax := ha.prod hx
-  have hay := ha.prod hy
-  have hb : ComputableInPolyTime (fun p : α × List Bool => p.2.headD false)
-      (encPair enc encBits) encBool := headD false |>.comp hw
-  have hzY : ComputableInPolyTime
-      (fun p : α × List Bool => decide (p.2.tail.take (n₂ p.1) = zeroVertex (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hzX : ComputableInPolyTime
-      (fun p : α × List Bool => decide (p.2.tail.drop (n₂ p.1) = zeroVertex (n₁ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hpo : ComputableInPolyTime
-      (fun p : α × List Bool => hasPotentialOut n₁ P₁ S₁ V₁ p.1 (p.2.tail.drop (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hpi : ComputableInPolyTime
-      (fun p : α × List Bool => hasPotentialIn n₁ P₁ S₁ V₁ p.1 (p.2.tail.drop (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hout : ComputableInPolyTime
-      (fun p : α × List Bool => hasOut n₂ P₂ S₂ p.1 (p.2.tail.take (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hin : ComputableInPolyTime
-      (fun p : α × List Bool => hasIn n₂ P₂ S₂ p.1 (p.2.tail.take (n₂ p.1)))
-      (encPair enc encBits) encBool := by fun_prop
-  have hword := bitsAppend hy hx
-  have htrue := bitsCons (const true) hword
-  have hfalse := bitsCons (const false) hword
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits) :
+    ComputableInPolyTime (soplPpadPred n₁ P₁ S₁ V₁ n₂ P₂ S₂) (encProd enc encBits) encBits := by
   unfold soplPpadPred soplPpadPredCore
-  exact hb.ite'
-    (hzY.ite' htrue
-      (hzX.ite'
-        (hin.ite' (bitsCons (const false) (bitsAppend (hP₂.comp hay) hx))
-          ((bool_not.comp hout).ite' hfalse htrue))
-        (hpi.ite' (bitsCons (const true) (bitsAppend hy (hP₁.comp hax)))
-          (hpo.ite' hfalse htrue))))
-    (hzY.ite' hfalse
-      (hpo.ite' (bitsCons (const false) (bitsAppend hy (hS₁.comp hax))) hfalse))
+  fun_prop
 
 theorem computableInPolyTime_soplPpadPotential
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encNat)
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
     (hB : ComputableInPolyTime B enc encNat) :
-    ComputableInPolyTime (soplPpadPotential V₁ n₂ B) (encPair enc encBits) encNat := by
+    ComputableInPolyTime (soplPpadPotential V₁ n₂ B) (encProd enc encBits) encNat := by
   unfold soplPpadPotential
   fun_prop
 
@@ -593,17 +514,17 @@ polynomial-time end-of-line family is in `EOPL` [Göös et al., Lemma 4][GoosEtA
 of the combined instance applies `g₁` to `x` if `x` is a sink, and `g₂` to `y` otherwise. -/
 theorem mem_EOPL_of_sinkOfPotentialLine_endOfLine (hR : R ∈ FNP enc)
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hP₁ : ComputableInPolyTime P₁ (encPair enc encBits) encBits)
-    (hS₁ : ComputableInPolyTime S₁ (encPair enc encBits) encBits)
-    (hV₁ : ComputableInPolyTime V₁ (encPair enc encBits) encNat)
+    (hP₁ : ComputableInPolyTime P₁ (encProd enc encBits) encBits)
+    (hS₁ : ComputableInPolyTime S₁ (encProd enc encBits) encBits)
+    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encNat)
     (hP₁_len : PreservesWidth n₁ P₁) (hS₁_len : PreservesWidth n₁ S₁)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits)
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits)
     (hP₂_len : PreservesWidth n₂ P₂) (hS₂_len : PreservesWidth n₂ S₂)
     {g₁ g₂ : α × List Bool → List Bool}
-    (hg₁ : ComputableInPolyTime g₁ (encPair enc encBits) encBits)
-    (hg₂ : ComputableInPolyTime g₂ (encPair enc encBits) encBits)
+    (hg₁ : ComputableInPolyTime g₁ (encProd enc encBits) encBits)
+    (hg₂ : ComputableInPolyTime g₂ (encProd enc encBits) encBits)
     (h₁ : ∀ a w, sinkOfPotentialLineRel n₁ P₁ S₁ V₁ a w → R a (g₁ (a, w)))
     (h₂ : ∀ a w, endOfLineRel n₂ P₂ S₂ a w → R a (g₂ (a, w))) :
     R ∈ EOPL enc := by
@@ -617,7 +538,7 @@ theorem mem_EOPL_of_sinkOfPotentialLine_endOfLine (hR : R ∈ FNP enc)
         hasPotentialIn n₁ P₁ S₁ V₁ p.1 (p.2.tail.drop (n₂ p.1)))
   let g (p : α × List Bool) : List Bool :=
     if sinkTest p then g₁ (p.1, p.2.tail.drop (n₂ p.1)) else g₂ (p.1, p.2.tail.take (n₂ p.1))
-  have hg : ComputableInPolyTime g (encPair enc encBits) encBits := by
+  have hg : ComputableInPolyTime g (encProd enc encBits) encBits := by
     simp only [g, sinkTest]
     fun_prop
   have hSucc_len : PreservesWidth (fun a => n₂ a + n₁ a + 1) (soplPpadSucc n₁ P₁ S₁ V₁ n₂ P₂ S₂) :=

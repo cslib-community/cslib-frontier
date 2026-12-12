@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.BoundedHalting
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Compression
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Probability.PMF.Finiteness
 
@@ -30,7 +28,7 @@ distributional reductions (`Cslib.Complexity.DistReduction`).
 Let `(L, D) ∈ DistNP`, with an `NP` verifier `V` for `L` and a cumulative distribution `num / den`
 of `D`. The reduction maps `x` of length `n` to the instance `(c, C(x), 1^{t(x)})`, where
 
-* `C(x) = frame (lenWord n) ++ compress x` (`Cslib.Complexity.BoundedHalting.code`) is the code of
+* `C(x) = delimit (lenWord n) ++ compress x` (`Cslib.Complexity.BoundedHalting.code`) is the code of
   Claim 20 (`Cslib.Complexity.Compression.compress`) prefixed with the length of `x`. The prefix
   makes `C` injective on all words, so a program can recover `x` from `C(x)` without knowing `n`.
 * `c` is the program of a polynomial-time machine for the verifier
@@ -38,7 +36,7 @@ of `D`. The reduction maps `x` of length `n` to the instance `(c, C(x), 1^{t(x)}
   `w` from `v`, checks `z = C(x)` and `|w| = q(|x|)`, and runs `V (x, w)`.
 * `t(x) = N(n) - |header c (C x)|`, where the polynomial `N` makes every instance have length
   exactly `N(n)` and leaves a clock of at least the running time of the machine on
-  `(C(x), frame x ++ w)`.
+  `(C(x), delimit x ++ w)`.
 
 Correctness holds for every `x`. For domination, the reduction is injective and
 `U^BH_{N(n)}(f x) = 2^{-|header c (C x)|}`, and Claim 20 bounds `2^{|C x|} D_n(x) ≤ 2`, so
@@ -73,7 +71,7 @@ variable {num den : List Bool → ℕ}
 
 /-- The code of `x`: its length in binary, framed, followed by the compression of `x`. -/
 def code (num den : List Bool → ℕ) (x : List Bool) : List Bool :=
-  frame (lenWord x.length) ++ Compression.compress num den x
+  delimit (lenWord x.length) ++ Compression.compress num den x
 
 /-- The verifier simulated by the program of the reduction: on `(z, v)`, decode `x` and a
 certificate `w` from `v`, check that `z` is the code of `x` and `w` has the right length, and run
@@ -88,24 +86,21 @@ def codeVerifier (num den : List Bool → ℕ) (q : Polynomial ℕ)
 theorem code_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
     ComputableInPolyTime (code num den) encBits encBits := by
-  have hl := lenWord_polyTime.comp ComputableInPolyTime.length_bits
-  have hc := Compression.compress_polyTime hnum hden
-  unfold code
-  polytime
+  have := lenWord_polyTime
+  have := Compression.compress_polyTime hnum hden
+  polytime [code]
 
 /-- The verifier simulated by the reduction is computable in polynomial time. -/
 theorem codeVerifier_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) (q : Polynomial ℕ)
     {V : List Bool × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair encBits encBits) encBool) :
-    ComputableInPolyTime (codeVerifier num den q V) (encPair encBits encBits) encBool := by
-  have hx := ComputableInPolyTime.undelimit.comp (.snd encBits encBits)
-  have hw := ComputableInPolyTime.dropDelimited.comp (.snd encBits encBits)
+    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
+    ComputableInPolyTime (codeVerifier num den q V) (encProd encBits encBits) encBool := by
+  have := code_polyTime hnum hden
+  unfold codeVerifier
   exact ComputableInPolyTime.bool_and'
-    (.bool_and' (.decide_eq' (.fst encBits encBits) ((code_polyTime hnum hden).comp hx))
-      (.decide_eq' (ComputableInPolyTime.length_bits.comp hw)
-        ((ComputableInPolyTime.unary_eval q).comp (ComputableInPolyTime.length_bits.comp hx))))
-    (hV.comp (hx.prod hw))
+    (.bool_and' (.decide_eq' (encB := encBits) (by polytime) (by polytime))
+      (.decide_eq' (encB := encUnary) (by polytime) (by polytime))) (by polytime)
 
 section Spec
 
@@ -128,7 +123,7 @@ theorem length_header_code_le (c x : List Bool) :
 
 /-- The code is injective. -/
 theorem code_injective {x x' : List Bool} (h : code num den x = code num den x') : x = x' := by
-  obtain ⟨h1, h2⟩ := frame_append_inj h
+  obtain ⟨h1, h2⟩ := delimit_append_inj h
   exact Compression.compress_injective hcdf hden
     (by simpa using congrArg BitString.binaryValue h1) h2
 
@@ -144,18 +139,10 @@ theorem two_pow_length_header_code_mul_le (c x : List Bool) :
   have hA : 2 ^ (2 * c.length + 1 + (2 * (code num den x).length.size + 1) +
       2 * x.length.size + 1) * 2 ≤
       2 ^ (2 * c.length + 4) * (6 * x.length + 5) ^ 2 * (2 * x.length + 1) ^ 2 := by
-    have h1 : 2 ^ (2 * (code num den x).length.size) ≤ (6 * x.length + 5) ^ 2 :=
-      (pow_mul' 2 2 _).trans_le (Nat.pow_le_pow_left ((Nat.two_pow_size_le _).trans (by omega)) 2)
-    have h2 : 2 ^ (2 * x.length.size) ≤ (2 * x.length + 1) ^ 2 :=
-      (pow_mul' 2 2 _).trans_le (Nat.pow_le_pow_left (Nat.two_pow_size_le _) 2)
-    calc 2 ^ (2 * c.length + 1 + (2 * (code num den x).length.size + 1) +
-          2 * x.length.size + 1) * 2 =
-        2 ^ (2 * c.length + 4) * 2 ^ (2 * (code num den x).length.size) *
-          2 ^ (2 * x.length.size) := by
-          rw [← pow_succ, ← pow_add, ← pow_add]
-          congr 1
-          omega
-      _ ≤ _ := Nat.mul_le_mul (Nat.mul_le_mul_left _ h1) h2
+    have : 2 ^ (code num den x).length.size ≤ 6 * x.length + 5 :=
+      (Nat.two_pow_size_le _).trans (by omega)
+    have := Nat.two_pow_size_le x.length
+    nat_log
   have hlen : (header c (code num den x)).length =
       (2 * c.length + 1 + (2 * (code num den x).length.size + 1) + 2 * x.length.size + 1) +
         (Compression.compress num den x).length := by
@@ -190,16 +177,17 @@ private theorem eq_of_runFor_eq {k : ℕ} {State : Type} {tm : Turing.MultiTapeT
 `DistNP` reduces to the distributional bounded halting problem `(BH, U^BH)`. -/
 theorem distHard_problem : DistHard DistNP problem := by
   intro L hL
-  obtain ⟨⟨q, V, hVpoly, hVer⟩, num, den, hnum, hden, hden0, hcdf⟩ := mem_DistNP.mp hL
+  obtain ⟨hNP, num, den, hnum, hden, hden0, hcdf⟩ := mem_DistNP.mp hL
+  obtain ⟨q, V, hVpoly, hVer⟩ := mem_NP.1 hNP
   obtain ⟨T, s, hT, -, k, State, hfin, tm, htm⟩ := codeVerifier_polyTime hnum hden q hVpoly
   obtain ⟨c, hc⟩ : ∃ c : List Bool, ∀ w t,
-      universalTMRunFor (frame c ++ w) t = tm.runFor w t := by
+      universalTMRunFor (delimit c ++ w) t = tm.runFor w t := by
     have := Fintype.ofFinite State
     let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
     exact ⟨Universal.eDesc (Universal.desc eS Universal.eBit tm),
-      universalTMRunFor_frame_eDesc_append eS tm⟩
+      universalTMRunFor_delimit_eDesc_append eS tm⟩
   obtain ⟨cT, dT, hTle⟩ := polynomiallyBounded_iff_le.mp hT
-  -- the clock: enough for the verifier on `(code x, frame x ++ w)`
+  -- the clock: enough for the verifier on `(code x, delimit x ++ w)`
   obtain ⟨R, hR⟩ : ∃ R : Polynomial ℕ, ∀ n, R.eval n =
       cT * (8 * n + 7 + q.eval n) ^ dT + (2 * n + 1 + q.eval n) :=
     ⟨Polynomial.C cT * (Polynomial.C 8 * Polynomial.X + Polynomial.C 7 + q) ^ dT +
@@ -223,11 +211,8 @@ theorem distHard_problem : DistHard DistNP problem := by
   have hfinj : Function.Injective f := fun x x' h =>
     code_injective hcdf hden0 (encode_injective h).2.1
   have hfpoly : ComputableInPolyTime f encBits encBits := by
-    have hcode := code_polyTime hnum hden
-    exact encode_polyTime (.const c) hcode (.unary_sub'
-      ((ComputableInPolyTime.unary_eval N).comp .length_bits)
-      (ComputableInPolyTime.length_bits.comp
-        (header_polyTime.comp ((ComputableInPolyTime.const c).prod hcode))))
+    have := code_polyTime hnum hden
+    exact encode_polyTime (.const c) (by polytime) (by polytime)
   refine ⟨⟨f, fun n => N.eval n, P, hfpoly, fun n x _ => ?_, fun n y => ?_⟩⟩
   · -- correctness
     rw [problem_lang, encode_mem_BH_iff, accepts_iff]
@@ -236,29 +221,29 @@ theorem distHard_problem : DistHard DistNP problem := by
       rw [hN]
       omega
     have hpair (v : List Bool) :
-        frame (code num den x) ++ v = encPair encBits encBits (code num den x, v) := by
-      simp [encPair_apply]
+        delimit (code num den x) ++ v = encProd encBits encBits (code num den x, v) := by
+      simp [encProd_apply]
     constructor
     · intro hx
       obtain ⟨w, hw, hVw⟩ := (hVer x).mp hx
       simp only [encBits_apply] at hw
-      have hlen : (encPair encBits encBits (code num den x, frame x ++ w)).length ≤
+      have hlen : (encProd encBits encBits (code num den x, delimit x ++ w)).length ≤
           8 * x.length + 6 + q.eval x.length := by
         have := length_code_le hcdf hden0 x
         enc_len
-      have hTb : T (encPair encBits encBits (code num den x, frame x ++ w)).length ≤
+      have hTb : T (encProd encBits encBits (code num den x, delimit x ++ w)).length ≤
           R.eval x.length := by
         rw [hR]
         calc T _
-            ≤ cT * ((encPair encBits encBits (code num den x, frame x ++ w)).length + 1) ^ dT :=
+            ≤ cT * ((encProd encBits encBits (code num den x, delimit x ++ w)).length + 1) ^ dT :=
               hTle _
           _ ≤ cT * (8 * x.length + 7 + q.eval x.length) ^ dT :=
             Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
           _ ≤ _ := Nat.le_add_right _ _
       have hwR : 2 * x.length + 1 + q.eval x.length ≤ R.eval x.length :=
         hR x.length ▸ Nat.le_add_left _ _
-      refine ⟨frame x ++ w, by enc_len, ?_⟩
-      · rw [hc, hpair, runFor_eq_of_computesInTimeAndSpace (htm (code num den x, frame x ++ w))
+      refine ⟨delimit x ++ w, by enc_len, ?_⟩
+      · rw [hc, hpair, runFor_eq_of_computesInTimeAndSpace (htm (code num den x, delimit x ++ w))
           (hTb.trans hRle)]
         simp only [codeVerifier, undelimit_delimit_append, dropDelimited_delimit_append, hw, hVw,
           decide_true, Bool.and_self, encBool_apply]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 public import CslibFrontier.Logics.FirstOrder.Encoding
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # A finite model checker for ordered FO(LFP)
@@ -68,7 +69,7 @@ variable {L : Language.{u, v}} [L.IsRelational]
 @[expose] def relBit (v : Vocabulary L) (a : EncodedStructure) {k : ℕ}
     (r : (Ordered.language L).Relations k) (xs : Fin k → ℕ) : Bool :=
   match r with
-  | .inl r => (v.table a ⟨_, r⟩).getD (valuesIndex a.1 xs) false
+  | .inl r => (v.table a ⟨_, r⟩).getD (valuesIndex a.card xs) false
   | .inr .le => decide (xs 0 ≤ xs 1)
   | .inr .bit => (xs 0).testBit (xs 1)
 
@@ -77,11 +78,11 @@ variable {L : Language.{u, v}} [L.IsRelational]
     {k : ℕ} → (Ordered.language L).BoundedFormula α k → (Fin k → ℕ) → Bool
   | _, .falsum, _ => false
   | _, .equal s t, xs =>
-    termValue a.1 (Sum.elim σ xs) s == termValue a.1 (Sum.elim σ xs) t
+    termValue a.card (Sum.elim σ xs) s == termValue a.card (Sum.elim σ xs) t
   | _, .rel r ts, xs =>
-    relBit v a r (fun j => termValue a.1 (Sum.elim σ xs) (ts j))
+    relBit v a r (fun j => termValue a.card (Sum.elim σ xs) (ts j))
   | _, .imp φ ψ, xs => !foEval v a σ φ xs || foEval v a σ ψ xs
-  | _, .all φ, xs => (List.range a.1).all (fun x => foEval v a σ φ (Fin.snoc xs x))
+  | _, .all φ, xs => (List.range a.card).all (fun x => foEval v a σ φ (Fin.snoc xs x))
 
 /-- Tabulate a Boolean predicate over all tuples, with coordinate zero the least significant. -/
 @[expose] def tableOf (n k : ℕ) (f : (Fin k → ℕ) → Bool) : List Bool :=
@@ -93,16 +94,16 @@ variable {L : Language.{u, v}} [L.IsRelational]
   | _, _, .ofFO φ, a, _, σ => foEval v a σ φ Fin.elim0
   | _, _, .rel r ts, a, tables, σ =>
     (tables.getD (relIndex r) []).getD
-      (valuesIndex a.1 (fun j => termValue a.1 σ (ts j))) false
+      (valuesIndex a.card (fun j => termValue a.card σ (ts j))) false
   | _, _, .neg φ, a, tables, σ => !eval v φ a tables σ
   | _, _, .conj φ ψ, a, tables, σ => eval v φ a tables σ && eval v ψ a tables σ
   | _, _, .ex φ, a, tables, σ =>
-    (List.range a.1).any (fun x => eval v φ a tables (Option.elim · x σ))
+    (List.range a.card).any (fun x => eval v φ a tables (Option.elim · x σ))
   | _, _, .op k body ts, a, tables, σ =>
     let step := fun table : List Bool =>
-      tableOf a.1 k (fun xs => eval v (body 0) a (table :: tables) (Sum.elim σ xs))
-    ((step^[a.1 ^ k]) []).getD
-      (valuesIndex a.1 (fun j => termValue a.1 σ (ts j))) false
+      tableOf a.card k (fun xs => eval v (body 0) a (table :: tables) (Sum.elim σ xs))
+    ((step^[a.card ^ k]) []).getD
+      (valuesIndex a.card (fun j => termValue a.card σ (ts j))) false
 
 /-- Read one relation table using the standard tuple numbering. -/
 @[expose] def tableRelation (n k : ℕ) (table : List Bool) : Set (Fin k → Fin n) :=
@@ -111,7 +112,7 @@ variable {L : Language.{u, v}} [L.IsRelational]
 /-- Interpret a stack of relation tables at the arities of a scoped context. -/
 @[expose] def relations (Γ : List ℕ) (n : ℕ) (tables : List (List Bool)) :
     Operator.RelEnv Γ (Fin n) :=
-  fun {k} r => tableRelation n k (tables.getD (relIndex r) [])
+  ⟨fun {k} r => tableRelation n k (tables.getD (relIndex r) [])⟩
 
 /-- An empty table denotes the empty relation, including nullary relations. -/
 @[simp] theorem tableRelation_nil (n k : ℕ) : tableRelation n k [] = ∅ := by
@@ -120,12 +121,13 @@ variable {L : Language.{u, v}} [L.IsRelational]
 
 /-- Extending the table stack agrees with the typed relation binder. -/
 theorem relations_cons (Γ : List ℕ) (n k : ℕ) (table : List Bool) (tables : List (List Bool)) :
-    @relations (k :: Γ) n (table :: tables) =
-      @Operator.RelEnv.cons Γ (Fin n) k (tableRelation n k table) (@relations Γ n tables) := by
-  funext l r
+    relations (k :: Γ) n (table :: tables) =
+      (ScopedEnv.cons (tableRelation n k table) (relations Γ n tables) :
+        Operator.RelEnv (k :: Γ) (Fin n)) := by
+  ext l r
   cases r with
   | here => rfl
-  | there r => simp [relations, relIndex, Operator.RelEnv.cons]
+  | there r => simp [relations, relIndex]
 
 /-- A tabulation always has exactly one bit per tuple, including for arity zero. -/
 @[simp] theorem length_tableOf (n k : ℕ) (f : (Fin k → ℕ) → Bool) :
@@ -141,20 +143,37 @@ theorem getD_tableOf {n k : ℕ} (f : (Fin k → ℕ) → Bool) (xs : Fin k → 
   simpa only [tupleIndex, Equiv.symm_apply_apply] using
     (finFunctionFinEquiv_symm_apply_val (finFunctionFinEquiv xs) j).symm
 
+/-- Tabulating a Boolean predicate that agrees with `R` on every tuple recovers `R`. -/
+theorem tableRelation_tableOf {n k : ℕ} {stepBody : (Fin k → ℕ) → Bool}
+    {R : Set (Fin k → Fin n)}
+    (hstep : ∀ xs : Fin k → Fin n, stepBody (fun j => (xs j : ℕ)) = true ↔ xs ∈ R) :
+    tableRelation n k (tableOf n k stepBody) = R := by
+  ext xs
+  simp only [tableRelation, Set.mem_ofPred_eq, getD_tableOf, hstep]
+
+/-- Iterating a tabulated Boolean step function from `[]` tracks iterating a matching semantic
+step operator from `∅`. -/
+theorem tableRelation_iterate_tableOf {n k : ℕ}
+    {stepBody : List Bool → (Fin k → ℕ) → Bool}
+    {semStep : Set (Fin k → Fin n) → Set (Fin k → Fin n)}
+    (hstep : ∀ table (xs : Fin k → Fin n),
+      stepBody table (fun j => (xs j : ℕ)) = true ↔ xs ∈ semStep (tableRelation n k table)) :
+    ∀ i, tableRelation n k ((fun table => tableOf n k (stepBody table))^[i] []) = semStep^[i] ∅
+  | 0 => tableRelation_nil n k
+  | i + 1 => by
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
+        tableRelation_tableOf (hstep _), tableRelation_iterate_tableOf hstep i]
+
 /-- Natural coordinates give the standard truth-table index. -/
 theorem valuesIndex_val {n k : ℕ} (xs : Fin k → Fin n) :
     valuesIndex n (fun j => (xs j : ℕ)) = tupleIndex xs := by
   induction k with
   | zero => simp [valuesIndex, tupleIndex_apply]
   | succ k ih =>
-    rw [valuesIndex, ih, tupleIndex_apply, tupleIndex_apply, Fin.sum_univ_succ,
-      Fin.val_zero, pow_zero, mul_one, Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Fin.val_succ, pow_succ]
-    ring
+    sum_ring [valuesIndex, ih, tupleIndex_apply, Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ,
+      pow_succ]
 
-private theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
+theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
     Sum.elim (fun x => (σ x : ℕ)) (fun j => (xs j : ℕ)) = fun x => Fin.val (Sum.elim σ xs x) := by
   funext x; cases x <;> rfl
 
@@ -163,20 +182,20 @@ private theorem fin_snoc_val {n k : ℕ} (xs : Fin k → Fin n) (x : Fin n) :
       fun j => Fin.val (Fin.snoc (α := fun _ => Fin n) xs x j) := by
   funext i; exact Fin.lastCases (by simp) (fun j => by simp) i
 
-private theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
+theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
     (Option.elim · (x : ℕ) fun y => (σ y : ℕ)) = fun y => Fin.val (Option.elim y x σ) := by
   funext y; cases y <;> rfl
 
 section Correctness
 
 variable (v : Vocabulary L) {a : EncodedStructure}
-  [L.Structure (Fin a.1)] [Fact (2 ≤ a.1)]
-  (hinput : ∀ {k} (r : L.Relations k) (xs : Fin k → Fin a.1),
+  [L.Structure (Fin a.card)] [Fact (2 ≤ a.card)]
+  (hinput : ∀ {k} (r : L.Relations k) (xs : Fin k → Fin a.card),
     (v.table a ⟨k, r⟩).getD (tupleIndex xs) false = true ↔ Language.Structure.RelMap r xs)
 
 /-- Ordered term evaluation agrees with native Mathlib realization. -/
-private theorem termValue_eq {α : Type w} (σ : α → Fin a.1) (t : (Ordered.language L).Term α) :
-    termValue a.1 (fun x => (σ x : ℕ)) t = Fin.val (t.realize σ) := by
+theorem termValue_eq {α : Type w} (σ : α → Fin a.card) (t : (Ordered.language L).Term α) :
+    termValue a.card (fun x => (σ x : ℕ)) t = Fin.val (t.realize σ) := by
   cases t with
   | var x => rfl
   | func f ts =>
@@ -189,7 +208,7 @@ include hinput
 omit [L.IsRelational] in
 /-- Atoms read exactly the decoded input relations and canonical numeric relations. -/
 private theorem relBit_eq_true_iff {k : ℕ} (r : (Ordered.language L).Relations k)
-    (xs : Fin k → Fin a.1) :
+    (xs : Fin k → Fin a.card) :
     relBit v a r (fun j => (xs j : ℕ)) = true ↔ Language.Structure.RelMap r xs := by
   rcases r with r | (_ | _)
   · rw [relBit, valuesIndex_val]
@@ -198,8 +217,8 @@ private theorem relBit_eq_true_iff {k : ℕ} (r : (Ordered.language L).Relations
   · rfl
 
 /-- The first-order evaluator decides Mathlib's bounded-formula semantics. -/
-private theorem foEval_eq_true_iff {α : Type w} (σ : α → Fin a.1) {k : ℕ}
-    (φ : (Ordered.language L).BoundedFormula α k) (xs : Fin k → Fin a.1) :
+private theorem foEval_eq_true_iff {α : Type w} (σ : α → Fin a.card) {k : ℕ}
+    (φ : (Ordered.language L).BoundedFormula α k) (xs : Fin k → Fin a.card) :
     foEval v a (fun x => (σ x : ℕ)) φ (fun j => (xs j : ℕ)) = true ↔
       φ.Realize σ xs := by
   induction φ with
@@ -221,14 +240,14 @@ private theorem foEval_eq_true_iff {α : Type w} (σ : α → Fin a.1) {k : ℕ}
 formula. Relation variables are interpreted by the supplied truth-table stack. -/
 private theorem eval_correct {Γ : List ℕ} {α : Type w}
     (φ : RawFormula (Ordered.language L) Γ α) (hφ : φ.wellFormed policy = true)
-    (tables : List (List Bool)) (σ : α → Fin a.1) :
+    (tables : List (List Bool)) (σ : α → Fin a.card) :
     eval v φ a tables (fun x => (σ x : ℕ)) = true ↔
-      φ.Realize interpretation (relations Γ a.1 tables) σ := by
+      φ.Realize interpretation (relations Γ a.card tables) σ := by
   induction φ generalizing tables with
   | ofFO φ =>
     simpa only [eval, Operator.Formula.realize_ofFO, FirstOrder.Language.Formula.Realize,
-      Subsingleton.elim (fun j : Fin 0 => (Fin.elim0 j : Fin a.1).val) Fin.elim0,
-      Subsingleton.elim (default : Fin 0 → Fin a.1) Fin.elim0] using
+      Subsingleton.elim (fun j : Fin 0 => (Fin.elim0 j : Fin a.card).val) Fin.elim0,
+      Subsingleton.elim (default : Fin 0 → Fin a.card) Fin.elim0] using
       foEval_eq_true_iff v hinput σ φ Fin.elim0
   | rel r ts =>
     simp only [eval, termValue_eq, valuesIndex_val, Operator.Formula.realize_rel,
@@ -252,47 +271,39 @@ private theorem eval_correct {Γ : List ℕ} {α : Type w}
     rw [hop] at hφ ⊢
     obtain ⟨hbody, hpos⟩ := (wellFormed_lfp (body 0) ts).mp hφ
     let tableStep := fun table : List Bool =>
-      tableOf a.1 k (fun xs => eval v (body 0) a (table :: tables)
+      tableOf a.card k (fun xs => eval v (body 0) a (table :: tables)
         (Sum.elim (fun x => (σ x : ℕ)) xs))
-    have hstep (table : List Bool) :
-        tableRelation a.1 k (tableStep table) =
-          step (body 0) (relations Γ a.1 tables) σ (tableRelation a.1 k table) := by
-      ext xs
-      simp only [tableRelation, Set.mem_ofPred_eq, tableStep, getD_tableOf, sum_elim_val,
-        ih 0 hbody (table :: tables) (Sum.elim σ xs), step]
-      exact iff_of_eq <| congrArg ((body 0).Realize interpretation · _)
-        (relations_cons Γ a.1 k table tables)
-    have hiter (i : ℕ) :
-        tableRelation a.1 k (tableStep^[i] []) =
-          (step (body 0) (relations Γ a.1 tables) σ)^[i] ∅ := by
-      induction i with
-      | zero => exact tableRelation_nil _ _
-      | succ i hi => rw [Function.iterate_succ_apply', hstep, hi,
-          Function.iterate_succ_apply']
+    have hiter := tableRelation_iterate_tableOf
+      (stepBody := fun table xs => eval v (body 0) a (table :: tables)
+        (Sum.elim (fun x => (σ x : ℕ)) xs))
+      (semStep := step (body 0) (relations Γ a.card tables) σ) fun table xs => by
+        simp only [sum_elim_val, ih 0 hbody (table :: tables) (Sum.elim σ xs), step]
+        exact iff_of_eq <| congrArg ((body 0).Realize interpretation · _)
+          (relations_cons Γ a.card k table tables)
     rw [realize_lfp (body 0) hpos]
-    change (tableStep^[a.1 ^ k] []).getD
-      (valuesIndex a.1 (fun j => termValue a.1 (fun x => (σ x : ℕ)) (ts j))) false = true ↔ _
+    change (tableStep^[a.card ^ k] []).getD
+      (valuesIndex a.card (fun j => termValue a.card (fun x => (σ x : ℕ)) (ts j))) false = true ↔ _
     simp only [termValue_eq, valuesIndex_val]
-    change (fun j => (ts j).realize σ) ∈ tableRelation a.1 k (tableStep^[a.1 ^ k] []) ↔ _
-    have hlfp : (step (body 0) (relations Γ a.1 tables) σ)^[a.1 ^ k] ∅ =
-        (stepHom (body 0) hpos (relations Γ a.1 tables) σ).lfp := by
+    change (fun j => (ts j).realize σ) ∈ tableRelation a.card k (tableStep^[a.card ^ k] []) ↔ _
+    have hlfp : (step (body 0) (relations Γ a.card tables) σ)^[a.card ^ k] ∅ =
+        (stepHom (body 0) hpos (relations Γ a.card tables) σ).lfp := by
       simpa only [Fintype.card_fin] using
-        iterate_card_pow_eq_lfp (body 0) hpos (relations Γ a.1 tables) σ
+        iterate_card_pow_eq_lfp (body 0) hpos (relations Γ a.card tables) σ
     rw [hiter, hlfp]
 
 end Correctness
 
 /-- The bounded evaluator decides the standard realization of every checked formula in the
 canonical ordered expansion of a decoded input. -/
-theorem eval_eq_true_iff (v : Vocabulary L) {a : EncodedStructure} (hn : 2 ≤ a.1)
+theorem eval_eq_true_iff (v : Vocabulary L) {a : EncodedStructure} (hn : 2 ≤ a.card)
     {Γ : List ℕ} {α : Type w} (φ : RawFormula (Ordered.language L) Γ α)
-    (hφ : φ.wellFormed policy = true) (tables : List (List Bool)) (σ : α → Fin a.1) :
+    (hφ : φ.wellFormed policy = true) (tables : List (List Bool)) (σ : α → Fin a.card) :
     letI := v.decode a
-    letI : Fact (2 ≤ a.1) := ⟨hn⟩
+    letI : Fact (2 ≤ a.card) := ⟨hn⟩
     eval v φ a tables (fun x => (σ x : ℕ)) = true ↔
-      φ.Realize interpretation (relations Γ a.1 tables) σ := by
+      φ.Realize interpretation (relations Γ a.card tables) σ := by
   let _ := v.decode a
-  let _ : Fact (2 ≤ a.1) := ⟨hn⟩
+  let _ : Fact (2 ≤ a.card) := ⟨hn⟩
   exact eval_correct v (fun _ _ => Iff.rfl) φ hφ tables σ
 
 end Cslib.Logic.FO.LFP.ModelChecker

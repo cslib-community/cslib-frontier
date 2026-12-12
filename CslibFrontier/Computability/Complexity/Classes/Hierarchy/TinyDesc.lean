@@ -37,7 +37,7 @@ once the padding is doubly exponential in the description.
 
 ## Main results
 
-* `Cslib.Complexity.Diagonal.tinyDesc_frame_append`: a description padded to doubly exponential
+* `Cslib.Complexity.Diagonal.tinyDesc_delimit_append`: a description padded to doubly exponential
   length is tiny.
 * `Cslib.Complexity.Diagonal.computableInLogSpace_tinyDesc`,
   `Cslib.Complexity.Diagonal.computableInLogSpace_tinyCut`: tininess is decided, and tiny
@@ -85,8 +85,8 @@ theorem two_pow_length_tinyCut_le (x : List Bool) :
   · simp
 
 /-- **A description padded to doubly exponential length is tiny.** -/
-theorem tinyDesc_frame_append {w pad : List Bool} (h : 2 ^ 2 ^ w.length ≤ pad.length) :
-    tinyDesc (frame w ++ pad) = true := by
+theorem tinyDesc_delimit_append {w pad : List Bool} (h : 2 ^ 2 ^ w.length ≤ pad.length) :
+    tinyDesc (delimit w ++ pad) = true := by
   rw [tinyDesc, undelimit_delimit_append, decide_eq_true_eq]
   exact (Nat.lt_size.mpr (h.trans (by rw [List.length_append]; omega))).le
 

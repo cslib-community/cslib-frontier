@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Fa
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FiberOrder
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # Sector colors after correcting crossing parity
@@ -255,7 +256,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_isVertexConnected
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     {marked : ℕ → Prop} (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 3)
+    (hconn : Cslib.ForMathlib.SimpleGraph.IsVertexConnected G.induced 3)
     (hopposite : ∀ v, Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex) :
     ∃ r' : RotationSystem G, r'.NumericalGenusZero ∧
@@ -308,7 +309,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_isVertexConnected
             parity_zero o q (Ne.symm hqo), Bool.add_eq_xor, Bool.false_xor]
       rw [ho p q, hzero, ← Bool.zero_eq_false, add_zero, decide_eq_true_eq]
     symm
-    apply r.rotate_eq_of_same_incident_intervals r' a
+    apply r.rotate_eq_of_equiv_incident_intervals r' (Equiv.refl _) a (fun _ => Iff.rfl)
     intro b c hab hbc hneab hnebc hneac
     let v : {d : Dart G // d.vertex = a.vertex} := ⟨b, hab.symm⟩
     let w : {d : Dart G // d.vertex = a.vertex} := ⟨c, (hab.trans hbc).symm⟩

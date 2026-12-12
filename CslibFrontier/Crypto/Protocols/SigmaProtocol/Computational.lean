@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.TwoStage
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Languages.Probabilistic.Lift
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.StatisticalDistance.Product
 
@@ -206,7 +206,7 @@ including the saved state. -/
 structure CHVZKAdversary.IsPPT (enc : Encoding I Y T C Z) (encW : ∀ i, X i ↪ List Bool)
     (encσ : σ ↪ List Bool) (A : CHVZKAdversary I X Y T C Z σ) : Prop where
   /-- The choice stage is uniform strict PPT on the security parameter and the index. -/
-  choose : IsPPTOn (encPair encUnary enc.index) (encPair (encPair encBits encBits) encσ)
+  choose : IsPPTOn (encProd encUnary enc.index) (encProd (encProd encBits encBits) encσ)
     fun (⟨n, i⟩ : ℕ × I) =>
       (fun out => ((encW i out.1.1, enc.statement i out.1.2), out.2)) <$> (A n i).choose ()
   /-- The guessing stage is uniform strict PPT on the encoded guessing-stage input. -/

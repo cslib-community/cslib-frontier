@@ -59,8 +59,8 @@ def chaumPedersenVerifyWord
 /-- `chaumPedersenVerifyWord` is computable in polynomial time. -/
 theorem computableInPolyTime_chaumPedersenVerifyWord :
     ComputableInPolyTime F.chaumPedersenVerifyWord
-      (encPair F.chaumPedersenEncoding.index
-        (encPair encBits (encPair encBits (encPair encBits encBits)))) encBool := by
+      (encProd F.chaumPedersenEncoding.index
+        (encProd encBits (encProd encBits (encProd encBits encBits)))) encBool := by
   unfold chaumPedersenVerifyWord
   fun_prop
 
@@ -72,8 +72,8 @@ theorem verifierRealizedBy_chaumPedersenVerifyWord :
   rw [Bool.eq_iff_iff]
   change _ ↔ (F.chaumPedersenFamily (n, d)).Accepts (u, v, w) (t₁, t₂) c z
   rw [chaumPedersenFamily, chaumPedersen_accepts_iff]
-  simp only [chaumPedersenVerifyWord, chaumPedersenEncoding, undelimit_encPair,
-    dropDelimited_encPair,
+  simp only [chaumPedersenVerifyWord, chaumPedersenEncoding, undelimit_encProd,
+    dropDelimited_encProd,
     encodeEmbedding, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
     F.smul_encode, F.add_encode, Bool.and_eq_true, decide_eq_true_eq,
     (F.encode_injective d).eq_iff, ZMod.natCast_zmod_val, Function.Embedding.refl_apply]

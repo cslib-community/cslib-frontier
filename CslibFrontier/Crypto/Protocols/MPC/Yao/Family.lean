@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Yao's protocol over a garbling scheme in the ideal OT hybrid model
@@ -302,9 +302,8 @@ bits; the garbler outputs `[]`, and the evaluator evaluates and decodes. -/
     (.oracle (transferQuery G n c) (.done (oneSidedFinalOutput G c)))
 
 /-- **One-sided Yao's protocol as a protocol family** over the garbling scheme `G`: at parameter
-`n` and public parameters `c`, `Yao.oneSidedProtocol G n c` in the hybrid model of the batched
-oblivious transfer `batchOTSpec c.evaluatorLen (List Bool)`, computing
-`Yao.oneSidedFunctionality G c`. -/
+`n` and public parameters `c`, `Yao.oneSidedProtocol G n c` over the batched oblivious transfer
+specification `batchOTSpec c.evaluatorLen (List Bool)`. -/
 noncomputable abbrev oneSidedFamily : ProtocolFamily 2 where
   Desc := Params G
   spec _ c := batchOTSpec c.evaluatorLen (List Bool)
@@ -313,8 +312,6 @@ noncomputable abbrev oneSidedFamily : ProtocolFamily 2 where
   Coins _ _ := Coins
   Out _ _ _ := List Bool
   protocol n c := oneSidedProtocol G n c
-  world _ c := batchOTWorld c.evaluatorLen (List Bool)
-  functionality _ c := oneSidedFunctionality G c
 
 /-- **Yao's protocol** over the garbling scheme `G` at parameter `n` (Protocol 2 of
 [LindellPinkas2009], §4.2, p. 15, over a projective garbling scheme and one ideal batched
@@ -332,8 +329,8 @@ output it. -/
         (.done (finalOutput G c))))
 
 /-- **Yao's protocol as a protocol family** over the garbling scheme `G`: at parameter `n` and
-public parameters `c`, `Yao.protocol G n c` in the hybrid model of the batched oblivious transfer
-`batchOTSpec c.evaluatorLen (List Bool)`, computing `Yao.functionality G c`. -/
+public parameters `c`, `Yao.protocol G n c` over the batched oblivious transfer specification
+`batchOTSpec c.evaluatorLen (List Bool)`. -/
 noncomputable abbrev family : ProtocolFamily 2 where
   Desc := Params G
   spec _ c := batchOTSpec c.evaluatorLen (List Bool)
@@ -342,8 +339,6 @@ noncomputable abbrev family : ProtocolFamily 2 where
   Coins _ _ := Coins
   Out _ _ _ := List Bool
   protocol n c := protocol G n c
-  world _ c := batchOTWorld c.evaluatorLen (List Bool)
-  functionality _ c := functionality G c
 
 /-! ### Views and runs -/
 
@@ -452,9 +447,9 @@ private theorem eval_pi_sampleCoins (n : ℕ) (c : Params G) :
     ProbComp.eval_pure, h1]
   erw [PMF.pure_bind]
   simp only [PMF.pure_map]
-  rw [← PMF.bind_pure_comp]
-  exact congrArg₂ PMF.bind (BitString.eval_sampleList _)
-    (funext fun _ => congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl))
+  erw [BitString.eval_sampleList]
+  peel_binds _
+  exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
 
 /-- The views and outputs of a run of `oneSidedProtocol`, from the garbler's coins. -/
 private theorem evalWith_oneSidedProtocol (n : ℕ) (c : Params G) (x : (i : Fin 2) → Input c i) :
@@ -462,8 +457,8 @@ private theorem evalWith_oneSidedProtocol (n : ℕ) (c : Params G) (x : (i : Fin
       (BitString.uniformList (G.coins n c.fn)).map fun coins =>
         (fun i => ⟨x i, coinTuple coins i, oneSidedReceived G n c x coins i⟩,
           oneSidedOutputs (runOutput G n c x coins)) := by
-  rw [Protocol.evalWith_eq, eval_pi_sampleCoins, PMF.bind_map, ← PMF.bind_pure_comp]
-  refine congrArg _ (funext fun coins => ?_)
+  rw [Protocol.evalWith_eq, eval_pi_sampleCoins, PMF.bind_map]
+  peel_binds coins
   simp only [Function.comp_apply, evalWith_oneSidedSteps, PMF.pure_map]
   exact congrArg PMF.pure (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl))
 
@@ -474,9 +469,8 @@ private theorem evalWith_protocol (n : ℕ) (c : Params G) (x : (i : Fin 2) → 
         (fun i => ⟨x i, coinTuple coins i, received G n c x coins i⟩,
           fun _ => runOutput G n c x coins) := by
   rw [Protocol.evalWith_eq, show (protocol G n c).sampleCoins =
-    (oneSidedProtocol G n c).sampleCoins from rfl, eval_pi_sampleCoins, PMF.bind_map,
-    ← PMF.bind_pure_comp]
-  refine congrArg _ (funext fun coins => ?_)
+    (oneSidedProtocol G n c).sampleCoins from rfl, eval_pi_sampleCoins, PMF.bind_map]
+  peel_binds coins
   simp only [Function.comp_apply, evalWith_steps, PMF.pure_map]
   exact congrArg PMF.pure (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl))
 
@@ -804,10 +798,10 @@ theorem evaluatorViewWords_injective (c : Params G) :
 /-- The encoding of the public parameters: the function description by `encFn`, framed, then the
 garbler's input length in unary. -/
 @[expose] def encParams (encFn : Fn ↪ List Bool) : Params G ↪ List Bool where
-  toFun c := encPair encFn encUnary (c.fn, c.garblerLen)
+  toFun c := encProd encFn encUnary (c.fn, c.garblerLen)
   inj' := by
     rintro ⟨f, g, _⟩ ⟨f', g', _⟩ h
-    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ((encPair encFn encUnary).injective h)
+    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ((encProd encFn encUnary).injective h)
     rfl
 
 /-- The function description of computed public parameters is computed in polynomial time. -/
@@ -815,7 +809,7 @@ theorem encParams_fn_polyTime {encFn : Fn ↪ List Bool} {γ : Type} {enc : γ �
     {c : γ → Params G} (h : ComputableInPolyTime c enc (encParams encFn)) :
     ComputableInPolyTime (fun a => (c a).fn) enc encFn :=
   (ComputableInPolyTime.fst' (ComputableInPolyTime.of_eq (encIn := encParams encFn)
-    (encOut := encPair encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
+    (encOut := encProd encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
     fun _ => rfl)).comp h
 
 /-- The garbler's input length of computed public parameters is computed in polynomial time. -/
@@ -823,7 +817,7 @@ theorem encParams_garblerLen_polyTime {encFn : Fn ↪ List Bool} {γ : Type} {en
     {c : γ → Params G} (h : ComputableInPolyTime c enc (encParams encFn)) :
     ComputableInPolyTime (fun a => (c a).garblerLen) enc encUnary :=
   (ComputableInPolyTime.snd' (ComputableInPolyTime.of_eq (encIn := encParams encFn)
-    (encOut := encPair encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
+    (encOut := encProd encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
     fun _ => rfl)).comp h
 
 /-- **The number of transfers of computed public parameters is computed in polynomial time**, in
@@ -924,10 +918,9 @@ theorem idealJoint_oneSidedGarblerSim (hproj : G.encode = projectiveEncode) (hco
   rw [realJoint_oneSided_garbler]
   simp only [pmf_norm, idealJoint, oneSidedFunctionality, Functionality.ofDeterministic,
     oneSidedGarblerSim, BitString.eval_sampleList]
-  rw [← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-  simp only [Function.comp_apply,
-    runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
+  peel_binds coins
+  simp only [runOutput_eq hproj hcorrect hn c x
+    (BitString.mem_support_uniformList_iff.mp coins_mem)]
   rfl
 
 /-- **The garbler's simulator is exact** at every parameter `n ≥ 1`, when `G` is correct and its
@@ -939,10 +932,9 @@ theorem idealJoint_garblerSim (hproj : G.encode = projectiveEncode) (hcorrect : 
   rw [realJoint_garbler]
   simp only [pmf_norm, idealJoint, functionality, Functionality.ofDeterministic, garblerSim,
     BitString.eval_sampleList]
-  rw [← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-  simp only [Function.comp_apply,
-    runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
+  peel_binds coins
+  simp only [runOutput_eq hproj hcorrect hn c x
+    (BitString.mem_support_uniformList_iff.mp coins_mem)]
   rfl
 
 /-- Shared PPT witness builder for a simulator family that draws `G.coins x.secParam (fnOf x.desc)`
@@ -950,10 +942,10 @@ fair coins and computes the coalition's view representations in polynomial time.
 private theorem isPPT_sim_of_coins {P : ProtocolFamily 2} {I : Finset (Fin 2)}
     {encFn : Fn ↪ List Bool} (E : P.Encoding) {fnOf : P.Desc → Fn}
     (hfn : ComputableInPolyTime fnOf E.desc encFn)
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     {S : SimulatorFamily P I} {reps : SimInput P I × List Bool → ∀ i : I, E.view.Rep i}
     (hreps : ∀ i : I, ComputableInPolyTime (fun p => reps p i)
-      (encPair (encSimInput E) encBits) (E.view.enc i))
+      (encProd (encSimInput E) encBits) (E.view.enc i))
     (heq : ∀ x : SimInput P I,
       ProbComp.eval ((fun v (i : I) => E.view.rep x.secParam x.desc i (v i)) <$>
           S x.secParam x.desc x.inputs x.outputs) =
@@ -969,7 +961,7 @@ private theorem isPPT_sim_of_coins {P : ProtocolFamily 2} {I : Finset (Fin 2)}
 /-- The simulator family `oneSidedGarblerSim` for a corrupted garbler is PPT for
 `oneSidedEncoding G encFn` when `G` computes its coin count in polynomial time. -/
 theorem isPPT_oneSidedGarblerSim {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary) :
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary) :
     (oneSidedGarblerSim G).IsPPT (oneSidedEncoding G encFn) := by
   let E := oneSidedEncoding G encFn
   have hx₀ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
@@ -991,7 +983,7 @@ theorem isPPT_oneSidedGarblerSim {encFn : Fn ↪ List Bool}
 /-- The simulator family `garblerSim` for a corrupted garbler is PPT for `encoding G encFn` when
 `G` computes its coin count in polynomial time: it draws `G.coins n c.fn` fair coins. -/
 theorem isPPT_garblerSim {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary) :
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary) :
     (garblerSim G).IsPPT (encoding G encFn) := by
   let E := encoding G encFn
   have hx₀ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
@@ -1015,15 +1007,16 @@ theorem isPPT_garblerSim {encFn : Fn ↪ List Bool}
 
 /-- Perfect privacy from parameter `n = 1` on with a PPT simulator family gives
 `ProtocolFamily.SemiHonestSecure`. -/
-private theorem semiHonestSecure_of_pos_perfect {P : ProtocolFamily 2} {setup : ℕ → PMF P.Desc}
+private theorem semiHonestSecure_of_pos_perfect {P : ProtocolFamily 2} {W : WorldFamily P}
+    {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc}
     {I : Finset (Fin 2)} {E : P.Encoding} {S : SimulatorFamily P I} (hS : S.IsPPT E)
     (h : ∀ {n : ℕ}, 0 < n → ∀ d x,
-      ProbComp.eval (idealJoint (P.functionality n d) I (S n d) x) =
-        (P.protocol n d).realJoint (P.world n d) I x) :
-    P.SemiHonestSecure setup I E :=
+      ProbComp.eval (idealJoint (f n d) I (S n d) x) =
+        (P.protocol n d).realJoint (W n d) I x) :
+    P.SemiHonestSecure W f setup I E :=
   ⟨S, hS, fun Z _ => negligible_of_eventually_le negligible_zero <|
     (Filter.eventually_gt_atTop 0).mono fun n hn => by
-      have heq : P.realGame setup I Z n = P.idealGame setup I S Z n := by
+      have heq : P.realGame W setup I Z n = P.idealGame f setup I S Z n := by
         simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, h hn]
       dsimp only
       rw [heq, Game.advantage_self]⟩
@@ -1036,9 +1029,10 @@ oblivious-transfer protocol. For every setup law of the public parameters, when 
 encoding is `projectiveEncode` and its coin count is computed in polynomial time, the PPT simulator
 family `oneSidedGarblerSim` makes the real and ideal games equal at every parameter `n ≥ 1`. -/
 theorem hybridSemiHonestSecure_oneSided_garbler {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
-    (oneSidedFamily G).SemiHonestSecure setup {0} (oneSidedEncoding G encFn) :=
+    (oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => oneSidedFunctionality G c) setup {0} (oneSidedEncoding G encFn) :=
   semiHonestSecure_of_pos_perfect (isPPT_oneSidedGarblerSim hcoins)
     (fun hn c x => idealJoint_oneSidedGarblerSim hproj hcorrect hn c x)
 
@@ -1054,9 +1048,10 @@ the garbler's view of the transfer is empty, so only the correctness step remain
 deviations are those of the module documentation: uniform environments that choose the inputs, a
 setup law, and the garbling scheme as a parameter, correct from `n = 1` on. -/
 theorem hybridSemiHonestSecure_garbler {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
-    (family G).SemiHonestSecure setup {0} (encoding G encFn) :=
+    (family G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => functionality G c) setup {0} (encoding G encFn) :=
   semiHonestSecure_of_pos_perfect (isPPT_garblerSim hcoins)
     (fun hn c x => idealJoint_garblerSim hproj hcorrect hn c x)
 

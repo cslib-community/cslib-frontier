@@ -58,14 +58,14 @@ All certificates are total (at divisor `0`, `a / 0 = 0`, `a.tdiv 0 = 0`, `a % 0 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Int
 
 /-! ### Exact division and power-of-two modular reduction -/
 
 /-- Least nonnegative residue of `x` modulo `2 ^ ℓ`, i.e., `x - 2 ^ ℓ * ⌊x / 2 ^ ℓ⌋`. -/
-def modPowTwo (x : ℤ) (ℓ : ℕ) : ℤ :=
+@[expose] def modPowTwo (x : ℤ) (ℓ : ℕ) : ℤ :=
   x % (2 : ℤ) ^ ℓ
 
 theorem modPowTwo_eq_emod (x : ℤ) (ℓ : ℕ) : x.modPowTwo ℓ = x.emod ((2 : ℤ) ^ ℓ) :=
@@ -234,7 +234,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 @[fun_prop]
 theorem intBin_tdiv :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1.tdiv p.2)
-      (encPair encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin := by
   simp only [Int.tdiv_eq_signMagnitude]
   fun_prop
 
@@ -250,9 +250,9 @@ theorem intBin_tdiv' {α : Type} {input : α ↪ List Bool} {left right : α →
 @[fun_prop]
 theorem intBin_tmod :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1.tmod p.2)
-      (encPair encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin := by
   have : ComputableInPolyTime (fun p : ℤ × ℤ => p.1.natAbs % p.2.natAbs)
-      (encPair encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
+      (encProd encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
   simp only [Int.tmod_eq_signMagnitude]
   fun_prop
 
@@ -268,7 +268,7 @@ theorem intBin_tmod' {α : Type} {input : α ↪ List Bool} {left right : α →
 @[fun_prop]
 theorem intBin_ediv :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1.ediv p.2)
-      (encPair encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin := by
   simp only [Int.ediv_eq_signMagnitude]
   fun_prop
 
@@ -284,7 +284,7 @@ theorem intBin_ediv' {α : Type} {input : α ↪ List Bool} {left right : α →
 @[fun_prop]
 theorem intBin_div :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1 / p.2)
-      (encPair encIntBin encIntBin) encIntBin :=
+      (encProd encIntBin encIntBin) encIntBin :=
   intBin_ediv
 
 /-- Euclidean division (`/`) of computed binary integers. -/
@@ -299,12 +299,12 @@ theorem intBin_div' {α : Type} {input : α ↪ List Bool} {left right : α → 
 @[fun_prop]
 theorem intBin_emod :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1.emod p.2)
-      (encPair encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin := by
   have : ComputableInPolyTime (fun p : ℤ × ℤ => p.1.natAbs % p.2.natAbs)
-      (encPair encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
+      (encProd encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
   have : ComputableInPolyTime
       (fun p : ℤ × ℤ => (p.2.natAbs - p.1.natAbs % p.2.natAbs) % p.2.natAbs)
-      (encPair encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
+      (encProd encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
   simp only [Int.emod_eq_signMagnitude]
   fun_prop
 
@@ -320,7 +320,7 @@ theorem intBin_emod' {α : Type} {input : α ↪ List Bool} {left right : α →
 @[fun_prop]
 theorem intBin_mod :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1 % p.2)
-      (encPair encIntBin encIntBin) encIntBin :=
+      (encProd encIntBin encIntBin) encIntBin :=
   intBin_emod
 
 /-- Euclidean remainder (`%`) of computed binary integers. -/
@@ -336,7 +336,7 @@ theorem intBin_mod' {α : Type} {input : α ↪ List Bool} {left right : α → 
 @[fun_prop]
 theorem intBin_modPowTwo :
     ComputableInPolyTime (fun p : ℤ × ℕ => p.1.modPowTwo p.2)
-      (encPair encIntBin encUnary) encIntBin := by
+      (encProd encIntBin encUnary) encIntBin := by
   unfold Int.modPowTwo
   fun_prop
 

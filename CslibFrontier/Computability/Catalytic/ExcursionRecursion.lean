@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.SharedRecursion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Tactic.Space
 
 /-!
 # Nested excursion procedures in the space of one constant frame per level
@@ -48,7 +48,7 @@ cursor and memory, once, and a constant number of bits per level. It is an insta
   The program format and the certificate here are original to cslib-frontier.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Catalytic.ExcursionRecursion
 
@@ -98,7 +98,7 @@ private abbrev Frame (L : Type) (m : ℕ) : Type := Option (Fin (m + 1) × L)
 variable (R : Program α κ χ L β m) (v₀ : β)
 
 /-- The visit at a phase, as a function of stored values and the input. -/
-def Program.step : ((Fin (m + 1) × β) × χ × L) × α → χ × L
+@[expose] def Program.step : ((Fin (m + 1) × β) × χ × L) × α → χ × L
   | (((p, v), s), a) => (R.proc a).step p v s
 
 /-- The node to which a resumed phase belongs. -/
@@ -132,41 +132,41 @@ variable [Finite L] {encA : α ↪ List Bool} {encK : κ ↪ List Bool} {encC : 
   {encB : β ↪ List Bool} {S : α → ℕ}
 
 /-- The encoding of an endpoint and a cursor: the side bit of the endpoint, then the cursor. The
-input follows in the registers of a move, as `encPair (encEndpoint encK) encA`. -/
-abbrev encEndpoint (encK : κ ↪ List Bool) : Bool × κ ↪ List Bool := encPair encBool encK
+input follows in the registers of a move, as `encProd (encEndpoint encK) encA`. -/
+abbrev encEndpoint (encK : κ ↪ List Bool) : Bool × κ ↪ List Bool := encProd encBool encK
 
 /-- The parts of a program are computable within the space of their registers, plus `S`. The
 registers of a visit are the phase, the visited value, the memory and the local value. -/
 structure Program.InSpace (encA : α ↪ List Bool) (encK : κ ↪ List Bool) (encC : χ ↪ List Bool)
     (encB : β ↪ List Bool) (S : α → ℕ) : Prop where
   /-- The values at the leaves. -/
-  leaf : ComputableInSpace R.leaf (encPair encK encA) (encOption encB)
+  leaf : ComputableInSpace R.leaf (encProd encK encA) (encSilentOption encB)
     fun q => (encK q.1).length + S q.2
   /-- The moves to an endpoint. -/
-  enter : ComputableInSpace R.enter (encPair (encEndpoint encK) encA) encK
+  enter : ComputableInSpace R.enter (encProd (encEndpoint encK) encA) encK
     fun q => (encEndpoint encK q.1).length + S q.2
   /-- The moves back from an endpoint. -/
-  leave : ComputableInSpace R.leave (encPair (encEndpoint encK) encA) encK
+  leave : ComputableInSpace R.leave (encProd (encEndpoint encK) encA) encK
     fun q => (encEndpoint encK q.1).length + S q.2
   /-- The visits. -/
   step : ComputableInSpace R.step
-    (encPair (encPair (encPair (encFinite (Fin (m + 1))) encB) (encPair encC (encFinite L))) encA)
-    (encPair encC (encFinite L)) fun q =>
-      (encPair (encPair (encFinite (Fin (m + 1))) encB) (encPair encC (encFinite L)) q.1).length +
+    (encProd (encProd (encProd (encFinite (Fin (m + 1))) encB) (encProd encC (encFinite L))) encA)
+    (encProd encC (encFinite L)) fun q =>
+      (encProd (encProd (encFinite (Fin (m + 1))) encB) (encProd encC (encFinite L)) q.1).length +
         S q.2
   /-- The values of inner nodes. -/
-  out : ComputableInSpace R.out (encPair (encPair encK (encFinite L)) encA) encB
-    fun q => (encPair encK (encFinite L) q.1).length + S q.2
+  out : ComputableInSpace R.out (encProd (encProd encK (encFinite L)) encA) encB
+    fun q => (encProd encK (encFinite L) q.1).length + S q.2
 
 variable (encK encC encB) in
 /-- A frame in control. -/
 private noncomputable abbrev encControl : (Frame L m × Option β) × κ × χ ↪ List Bool :=
-  encPair (encPair (encFinite (Frame L m)) (encOption encB)) (encPair encK encC)
+  encProd (encProd (encFinite (Frame L m)) (encSilentOption encB)) (encProd encK encC)
 
 private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
-    ComputableInSpace (R.body v₀) (encPair (encControl encK encC encB) encA)
-      (encPair (encSum (encPair (encFinite (Frame L m)) (encFinite (Frame L m))) encB)
-        (encPair encK encC))
+    ComputableInSpace (R.body v₀) (encProd (encControl encK encC encB) encA)
+      (encProd (encSum (encProd (encFinite (Frame L m)) (encFinite (Frame L m))) encB)
+        (encProd encK encC))
       fun x => (encControl (L := L) (m := m) encK encC encB x.1).length + S x.2 +
         Nat.log2 (encA x.2).length := by
   set Bs : ((Frame L m × Option β) × κ × χ) × α → ℕ := fun x =>
@@ -181,45 +181,28 @@ private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
   have ho := hreg.fst'.snd'
   have hk := hreg.snd'.fst'
   have hc := hreg.snd'.snd'
-  have hphase := budget_finite (encC := encFinite (Fin (m + 1)))
-    (fun f : Frame L m => (f.getD (0, R.loc)).1) hf
-  have hloc := budget_finite (encC := encFinite L)
-    (fun f : Frame L m => (f.getD (0, R.loc)).2) hf
-  have hside := budget_finite (encC := encBool)
-    (fun f : Frame L m => R.side (f.getD (0, R.loc)).1) hf
-  have hnext := budget_finite (encC := encBool)
-    (fun f : Frame L m => R.side ((f.getD (0, R.loc)).1 + 1)) hf
-  have hlast := budget_finite (encC := encBool)
+  have hnode : ComputableInSpace R.node _ encK Bs :=
+    (budget_let (budget_prod (budget_finite (encC := encBool)
+      (fun f : Frame L m => R.side (f.getD (0, R.loc)).1) hf) hk) h.leave hctx hS).of_enc_eq
+      fun ⟨⟨⟨_, _⟩, _, _⟩, _⟩ => rfl
+  have hafter : ComputableInSpace (R.after v₀) _ (encProd encC (encFinite L)) Bs :=
+    (budget_let (budget_prod
+      (budget_prod (budget_finite (encC := encFinite (Fin (m + 1)))
+        (fun f : Frame L m => (f.getD (0, R.loc)).1) hf) (budget_optionGetD v₀ ho))
+      (budget_prod hc (budget_finite (encC := encFinite L)
+        (fun f : Frame L m => (f.getD (0, R.loc)).2) hf))) h.step hctx hS).of_enc_eq
+      fun ⟨⟨⟨_, _⟩, _, _⟩, _⟩ => rfl
+  have := budget_finite (encC := encBool)
     (fun f : Frame L m => decide ((f.getD (0, R.loc)).1 = Fin.last m)) hf
-  have hsome := budget_finite (encC := encBool) (fun f : Frame L m => f.isSome) hf
-  have hleaveArg := budget_prod hside hk
-  have hnode := budget_let hleaveArg h.leave hctx hS
-  have hstepArg := budget_prod (budget_prod hphase (budget_optionGetD v₀ ho))
-    (budget_prod hc hloc)
-  have hafter := budget_let hstepArg h.step hctx hS
-  have houtArg := budget_prod hnode hafter.snd'
-  have hout := budget_let houtArg h.out hctx hS
-  have henterArg := budget_prod hnext hnode
-  have henter := budget_let henterArg h.enter hctx hS
-  have hleaf := budget_let hk h.leaf hctx hS
-  have hfirstArg := budget_prod (budget_const (encB := encBool) (R.side 0)) hk
-  have hfirst := budget_let hfirstArg h.enter hctx hS
-  have hsaved := budget_finite (encC := encFinite (Frame L m))
+  have := budget_let (budget_prod hnode hafter.snd') h.out hctx hS
+  have := budget_let (budget_prod (budget_finite (encC := encBool)
+    (fun f : Frame L m => R.side ((f.getD (0, R.loc)).1 + 1)) hf) hnode) h.enter hctx hS
+  have := budget_let hk h.leaf hctx hS
+  have := budget_let (budget_prod (budget_const (encB := encBool) (R.side 0)) hk) h.enter hctx hS
+  have := budget_finite (encC := encFinite (Frame L m))
     (fun q : Frame L m × L => (some ((q.1.getD (0, R.loc)).1 + 1, q.2) : Frame L m))
     (budget_prod hf hafter.snd')
-  have hnone : ComputableInSpace (fun _ => none)
-      (encPair (encControl (L := L) (m := m) encK encC encB) encA) (encFinite (Frame L m)) Bs :=
-    budget_const _
-  exact (budget_ite hsome
-    (budget_ite hlast
-      (budget_prod (budget_sumInr hout) (budget_prod hnode hafter.fst'))
-      (budget_prod (budget_sumInl (budget_prod hsaved hnone)) (budget_prod henter hafter.fst')))
-    (budget_ite (budget_optionIsSome hleaf)
-      (budget_prod (budget_sumInr (budget_optionGetD v₀ hleaf)) (budget_prod hk hc))
-      (budget_prod (budget_sumInl (budget_prod (budget_const (some (0, R.loc))) hnone))
-        (budget_prod hfirst hc)))).of_enc_eq fun x => by
-    simp only [Program.body, decide_eq_true_eq]
-    rfl
+  space [Program.body]
 
 /-! ### The equations of the recursion -/
 
@@ -409,13 +392,13 @@ theorem Program.Computes.inSpace {value : α → κ → β} {height : α → κ 
     have h₁ := length_encFinite_lt f
     have h₂ := hlenK a k hk
     have h₃ := hlenC a cat hcat
-    have h₄ : (encOption encB o).length ≤ G a + 1 := by
+    have h₄ : (encSilentOption encB o).length ≤ G a + 1 := by
       rcases f with _ | ⟨p, l⟩
       · obtain rfl : o = none := hc
         simp
       · obtain rfl : o = some (value a k) := hc.1
         simpa using hlenB a k hk
-    simp only [length_encPair]
+    simp only [length_encProd]
     change (encFinite (Frame L m) f).length < K at h₁
     omega
   have hrec := recWithState (R.val v₀ value) (R.rank height)

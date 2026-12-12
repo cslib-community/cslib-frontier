@@ -157,7 +157,7 @@ private theorem computableInPolyTime_variableWord :
 
 private theorem computableInPolyTime_literalTokens {γ : Type} {input : γ ↪ List Bool}
     {φ : γ → CNF ℕ} {l : γ → Literal ℕ} (hφ : ComputableInPolyTime φ input encCNF)
-    (hl : ComputableInPolyTime l input (encPair encNat encBool)) :
+    (hl : ComputableInPolyTime l input (encProd encNat encBool)) :
     ComputableInPolyTime (fun x => literalTokens ((φ x).vars.idxOf ·) (l x)) input
       (encList encFormulaToken) := by
   have hword : ComputableInPolyTime (fun x => variableWord ((φ x).vars.idxOf (l x).1)) input
@@ -172,7 +172,7 @@ private theorem computableInPolyTime_cnfTokens :
       (encList encFormulaToken) := by
   have hlit : ComputableInPolyTime
       (fun q : (CNF ℕ × Clause ℕ) × Literal ℕ => literalTokens (q.1.1.vars.idxOf ·) q.2)
-      (encPair (encPair encCNF (encList (encPair encNat encBool))) (encPair encNat encBool))
+      (encProd (encProd encCNF (encList (encProd encNat encBool))) (encProd encNat encBool))
       (encList encFormulaToken) :=
     computableInPolyTime_literalTokens (by fun_prop) (by fun_prop)
   unfold cnfTokens clauseTokens
@@ -211,7 +211,7 @@ open Cslib.Logic.RealArithmetic
 as long as the word and an empty universal block. -/
 private theorem polyTimeReducible_ETR_ExistsForallTheory :
     PolyTimeReducible encBits encBits ETR ExistsForallTheory := by
-  refine ⟨fun w => encPair encUnary encBits (w.length, w),
+  refine ⟨fun w => encProd encUnary encBits (w.length, w),
     (ComputableInPolyTime.length_bits.prod .id').of_enc_eq fun _ => rfl, fun w => ?_⟩
   constructor
   · intro hw
@@ -220,7 +220,7 @@ private theorem polyTimeReducible_ETR_ExistsForallTheory :
       (encFormula_ofWord w).trans <| by
         rw [normalizeFormulaWord, ite_eq_left (hp ▸ validFormulaWord_encFormula p)]
     obtain ⟨x, hx⟩ := (mem_ETR_iff_ofWord w).1 hw
-    have hmem : encPair encUnary encBits (w.length, encFormula (w.length + 0) (Formula.ofWord w))
+    have hmem : encProd encUnary encBits (w.length, encFormula (w.length + 0) (Formula.ofWord w))
         ∈ ExistsForallTheory :=
       (encFormula_mem_ExistsForallTheory (r := w.length) (s := 0) _).2 ⟨x, fun y => ?_⟩
     · rwa [hword] at hmem
@@ -228,7 +228,7 @@ private theorem polyTimeReducible_ETR_ExistsForallTheory :
         funext fun i => Fin.addCases_left (n := 0) i]
   · intro hw
     obtain ⟨r, s, p, ⟨x, hx⟩, heq⟩ := Set.mem_iUnion₂.mp hw
-    obtain ⟨-, rfl⟩ := Prod.mk.inj ((encPair encUnary encBits).injective heq)
+    obtain ⟨-, rfl⟩ := Prod.mk.inj ((encProd encUnary encBits).injective heq)
     exact (encFormula_mem_ETR p).2 ⟨_, hx 0⟩
 
 /-- **`∃ℝ ⊆ ∃∀ℝ`**: every problem reducible to ETR reduces to existential–universal real

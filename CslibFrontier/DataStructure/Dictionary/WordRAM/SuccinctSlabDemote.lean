@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -61,11 +62,7 @@ open Finset
 /-- Parameter-free single step `k < slabSize n_max` of slab demotion for
 `x = ((dp, (base, b)), k)`. -/
 @[expose]
-def demoteStepGenProg (x : (DictParams × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ := do
-  let dp := x.1.1
-  let base := x.1.2.1
-  let b := x.1.2.2
-  let k := x.2
+def demoteStepGenProg : (DictParams × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ := fun ((dp, (base, b)), k) => do
   let u := dpSlabSizeSubOne dp - k
   let p_del ← readGMGenProg (dp, (base, 4 + 3 * b + 2))
   let n_slabs ← readGMGenProg (dp, (base, 0))
@@ -137,21 +134,21 @@ def DemoteStepPre (U V w₀ n_max h_space w base b k : ℕ) (s : Memory.State) :
 
 /-- Parameter-free precondition for `demoteStepGenProg`. -/
 @[expose]
-def DemoteStepGenPre (w : ℕ) (x : (DictParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w x.1.1 x.1.2.1 ∧
-  DemoteStepInv (dpU x.1.1) (dpV x.1.1) (dpW x.1.1) (dpNMax x.1.1) (dpHSpace x.1.1)
-    x.1.2.1 x.1.2.2 x.2 s ∧
-  0 < bucketBits (dpNMax x.1.1)
+def DemoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop :=
+  fun ((dp, (base, b)), k) s =>
+  DictEnvGen w dp base ∧
+  DemoteStepPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b k s
 
 @[simp] theorem demoteStepGenPre_mk (U V w₀ n_max h_space w : ℕ) (d1 : ℕ × ℕ) (d2 : ℕ)
     (s : Memory.State) :
     DemoteStepGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      DemoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s := Iff.rfl
+      DemoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Bounds for the reads and writes of `demoteStepProg`, stated on the results of its reads,
 together with the precondition (apart from `DictEnvGen`) of its `appendTailItemProg` call; shared
 by `realizes_demoteStepGen` and `validProg_demoteStep`. -/
-private theorem demoteStep_bounds {U V w₀ n_max h_space base b k : ℕ}
+theorem demoteStep_bounds {U V w₀ n_max h_space base b k : ℕ}
     {s : Memory.State}
     (hw : 0 < w₀)
     (h : DemoteStepInv U V w₀ n_max h_space base b k s ∧ 0 < bucketBits n_max) :
@@ -352,20 +349,20 @@ theorem realizes_demoteStepGen :
     obtain ⟨hk_le, htop_lt, h0_lt, hnslabs, hgdel, hglast, happ, htnew, hgtail, hk1_le⟩ :=
       demoteStep_bounds hw h.2
   )
-  · exact fits_of_le_globalMetaLen h.1 h.2.2 hw hnU hU htop_lt.le
+  · exact fits_of_le_globalMetaLen h.1 h.2.2 htop_lt.le
   · exact h.1
   · exact htop_lt
   · exact h0_lt
   · exact hk_le
-  · exact fits_of_le_max_n_one h.1 hw hnU hU (hgdel.le.trans (le_max_left n_max 1))
+  · exact fits_of_le_max_n_one h.1 (hgdel.le.trans (le_max_left n_max 1))
   · exact hgdel
   · exact hnslabs
-  · exact fits_of_le_max_n_one h.1 hw hnU hU (hglast.le.trans (le_max_left n_max 1))
+  · exact fits_of_le_max_n_one h.1 (hglast.le.trans (le_max_left n_max 1))
   · exact hglast
   · exact ⟨h.1, happ⟩
   · exact htnew
   · exact hgtail
-  · exact fits_of_le_max_n_one h.1 hw hnU hU hk1_le
+  · exact fits_of_le_max_n_one h.1 hk1_le
 
 /-! ## Section 2: `DemoteArrInv`, `DemoteLoopInv`, and `demoteSlabProg` -/
 
@@ -423,28 +420,20 @@ theorem demoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ
     unfold tailCapPerBucket; rw [ite_eq_right hb0, hr_b]; omega
   have ht_cap : gm 1 < maxTailItems n_max := ntails_lt_maxTailItems_of_r_lt hb hr_cap htail
   obtain ⟨hptr_val, _⟩ := gmAppendTail_tail gm hb hr_cap ht_cap
-  have hle_mul : gm (gmSlabTopIdx b) * slabSize n_max ≤ (gm 0 - 1) * slabSize n_max :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hg_del_le_last : g_del ≤ g_last := by dsimp only [g_del, g_last]; omega
+  have hg_del_le_last : g_del ≤ g_last := by dsimp only [g_del, g_last]; stride_omega
   have hg_last_le_tail : g_last ≤ g_tail := by omega
   have harr_del : arr g_del = arr₀ (gm₀ (gmSlabTopIdx b) * slabSize n_max + u_k) := by
     dsimp only [g_del]; rw [htop_b]; exact harr.rem_del u_k hu_k_lt
   have harr_last : arr g_last = arr₀ ((gm₀ 0 - 1) * slabSize n_max + u_k) := by
     dsimp only [g_last]; rw [h0]; exact harr.rem_last u_k hu_k_lt
   have harr_ne (a : ℕ) (h1 : a ≠ g_tail) (h2 : a ≠ g_del) : arr' a = arr a := by
-    dsimp only [arr']; rw [Function.update_of_ne h1, Function.update_of_ne h2]
+    update_simp [arr']
   have haddr_inj {p₁ p₂ u₁ u₂ : ℕ} (hu₁ : u₁ < slabSize n_max) (hu₂ : u₂ < slabSize n_max)
       (heq : p₁ * slabSize n_max + u₁ = p₂ * slabSize n_max + u₂) : p₁ = p₂ ∧ u₁ = u₂ := by
-    refine ⟨?_, ?_⟩
-    · have h1 := congrArg (· / slabSize n_max) heq
-      rwa [Nat.mul_comm p₁, Nat.mul_add_div hK_pos, Nat.div_eq_of_lt hu₁, Nat.add_zero,
-        Nat.mul_comm p₂, Nat.mul_add_div hK_pos, Nat.div_eq_of_lt hu₂, Nat.add_zero] at h1
-    · have h2 := congrArg (· % slabSize n_max) heq
-      rwa [Nat.mul_comm p₁, Nat.mul_add_mod, Nat.mod_eq_of_lt hu₁,
-        Nat.mul_comm p₂, Nat.mul_add_mod, Nat.mod_eq_of_lt hu₂] at h2
+    clear * - hu₁ hu₂ heq
+    stride_omega
   have hlt_last {p u : ℕ} (hp : p < gm 0 - 1) (hu : u < slabSize n_max) :
-      p * slabSize n_max + u < g_last := by
-    have := Nat.mul_le_mul_right (slabSize n_max) hp; rw [Nat.add_one_mul] at this; omega
+      p * slabSize n_max + u < g_last := by stride_omega
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro p hp hp_ne u hu
     have := hlt_last (h0 ▸ hp) hu
@@ -463,15 +452,13 @@ theorem demoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ
     exact harr.rem_last u (by omega)
   · intro hp_lt_last u hu_ge hu_lt
     have := hlt_last (h0 ▸ hp_lt_last) hu_lt
-    dsimp only [arr']
-    rw [Function.update_of_ne (by omega)]
+    update_simp [arr']
     by_cases hueq : u = u_k
     · subst hueq
       rw [show gm₀ (gmSlabTopIdx b) * slabSize n_max + u_k = g_del by
           dsimp only [g_del]; rw [htop_b],
         Function.update_self, harr_last]
-    · rw [Function.update_of_ne (by dsimp only [g_del]; rw [htop_b]; omega)]
-      exact harr.moved_last hp_lt_last u (by omega) hu_lt
+    · update_simp [g_del, htop_b] using harr.moved_last hp_lt_last u (by omega) hu_lt
   · intro r hr
     have hr_cap' : r < tailCapPerBucket n_max := by
       unfold tailCapPerBucket; rw [ite_eq_right hb0]; omega
@@ -592,13 +579,14 @@ theorem demoteLoopInv_step {U V w₀ n_max h_space base b k : ℕ}
 
 /-- Parameter-free `Memory.Prog` loop executing `n` iterations of `demoteStepGenProg` starting
 from index `k`: `d = (((dp, (base, b)), k), n)`. -/
-def demoteLoopGenProg (d : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate demoteStepGenProg d.1.1 d.2 d.1.2
+def demoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
+  iterate demoteStepGenProg ctx m k
 
 /-- `Memory.Prog` loop executing `n` iterations of `demoteStepProg` starting from index `k`:
 `d = (((base, b), k), n)`. -/
-def demoteLoopProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate (demoteStepProg U V w n_max h_space) d.1.1 d.2 d.1.2
+@[expose]
+def demoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
+  fun ((ctx, k), m) => iterate (demoteStepProg U V w n_max h_space) ctx m k
 
 @[simp] theorem iterate_demoteStepGenProg_mk (U V w n_max h_space : ℕ)
     (d : ℕ × ℕ) (m k : ℕ) :
@@ -617,7 +605,7 @@ def demoteLoopProg (U V w n_max h_space : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ
     iterationSafe demoteStepGenProg DemoteStepGenPre w
         (mkDictParams U V w₀ n_max h_space, d) m k s ↔
       iterationSafe (demoteStepProg U V w₀ n_max h_space)
-        (fun w x s => DemoteStepPre U V w₀ n_max h_space w x.1.1 x.1.2 x.2 s)
+        (fun w ((base, b), k) s => DemoteStepPre U V w₀ n_max h_space w base b k s)
         w d m k s :=
   iterationSafe_congr (fun a => demoteStepGenProg_mk U V w₀ n_max h_space d a)
     (fun a t => demoteStepGenPre_mk U V w₀ n_max h_space w d a t) m k s
@@ -633,7 +621,7 @@ theorem iterate_demoteStepProg_spec {U V w₀ n_max h_space base b w : ℕ} {s�
     memoryCost prog s = 48 * n ∧
     (DictEnvGen w (mkDictParams U V w₀ n_max h_space) base →
       iterationSafe (demoteStepProg U V w₀ n_max h_space)
-        (fun w x s => DemoteStepPre U V w₀ n_max h_space w x.1.1 x.1.2 x.2 s)
+        (fun w ((base, b), k) s => DemoteStepPre U V w₀ n_max h_space w base b k s)
         w (base, b) n k s) := by
   induction n generalizing k s with
   | zero =>
@@ -661,8 +649,8 @@ theorem realizes_demoteLoopGen :
     Realizes .exact demoteLoopGenProg
       (WordEncoding.encode (α := ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      (fun w d s =>
-        iterationSafe demoteStepGenProg DemoteStepGenPre w d.1.1 d.2 d.1.2 s)
+      (fun w ((ctx, k), m) s =>
+        iterationSafe demoteStepGenProg DemoteStepGenPre w ctx m k s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := DictParams × (ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ))
@@ -711,14 +699,15 @@ def DemoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : P
 
 /-- Parameter-free precondition for `demoteSlabGenProg`. -/
 @[expose]
-def DemoteSlabGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  DictEnvGen w d.1 d.2.1 ∧
-  DemoteSlabInv (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) d.2.1 d.2.2 s ∧
-  0 < bucketBits (dpNMax d.1)
+def DemoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
+  fun (dp, (base, b)) s =>
+  DictEnvGen w dp base ∧
+  DemoteSlabPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b s
 
 @[simp] theorem demoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     DemoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      DemoteSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      DemoteSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem demoteLoopInv_zero {U V w₀ n_max h_space base b : ℕ} {s₀ : Memory.State}
     (hpre : DemoteSlabInv U V w₀ n_max h_space base b s₀) :
@@ -770,12 +759,9 @@ theorem slotOf_gmPopSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ �
   by_cases hj_slab : j < gmPopSlab n_max gm b (gmQIdx b') * slabSize n_max <;>
     by_cases hj_slab0 : j < gm₀ (gmQIdx b') * slabSize n_max <;>
     simp only [hj_slab, hj_slab0, ↓reduceIte]
-  · have hs_lt : j / slabSize n_max < gmPopSlab n_max gm b (gmQIdx b') :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hs_lt0 : j / slabSize n_max < gm₀ (gmQIdx b') :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hu_lt : slabSize n_max - 1 - j % slabSize n_max < slabSize n_max := by
-      have := Nat.mod_lt j hK_pos; omega
+  · have hs_lt : j / slabSize n_max < gmPopSlab n_max gm b (gmQIdx b') := by stride_omega
+    have hs_lt0 : j / slabSize n_max < gm₀ (gmQIdx b') := by stride_omega
+    have hu_lt : slabSize n_max - 1 - j % slabSize n_max < slabSize n_max := by stride_omega
     have hne_top : ¬(b' = b ∧ j / slabSize n_max = gm₀ (gmQIdx b) - 1) := by
       rintro ⟨rfl, _⟩
       rw [hfq b' hb', ite_eq_left rfl, hq b' hb'] at hs_lt
@@ -795,9 +781,8 @@ theorem slotOf_gmPopSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ �
     · have := hslab₀.ptr_lt b' hb' (j / slabSize n_max) hs_lt0
       exact harr.other_slabs _ (by omega) hp_ne_del _ hu_lt
   · rw [hfq b' hb'] at hj_slab
-    have hle := Nat.mul_le_mul_right (slabSize n_max)
-      (show gm₀ (gmQIdx b') - 1 ≤ gm₀ (gmQIdx b') by omega)
-    split_ifs at hj_slab with hbeq <;> [subst hbeq; skip] <;> rw [hq b' hb'] at hj_slab <;> omega
+    split_ifs at hj_slab with hbeq <;> [subst hbeq; skip] <;>
+      rw [hq b' hb'] at hj_slab <;> stride_omega
   · by_cases hbeq : b' = b
     · subst hbeq
       rw [hfq b' hb', ite_eq_left rfl, hq b' hb'] at hj_slab hj ⊢
@@ -809,11 +794,9 @@ theorem slotOf_gmPopSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ �
       have hd_lt := mul_tailCapPerBucket_add_lt_maxTailItems hb' hr_cap
       rw [hftail _ (by wram_omega) (by wram_omega), harr.demoted_tail r hr_lt, htop_eq0,
         show j / slabSize n_max = gm₀ (gmQIdx b') - 1 by
-          rw [show j = (gm₀ (gmQIdx b') - 1) * slabSize n_max + r by omega, Nat.mul_comm,
-            Nat.mul_add_div hK_pos, Nat.div_eq_of_lt hr_lt, Nat.add_zero],
+          stride_omega [Nat.mul_comm (slabSize n_max) (j / slabSize n_max)],
         show j % slabSize n_max = r by
-          rw [show j = (gm₀ (gmQIdx b') - 1) * slabSize n_max + r by omega, Nat.mul_comm,
-            Nat.mul_add_mod, Nat.mod_eq_of_lt hr_lt]]
+          stride_omega [Nat.mul_comm (slabSize n_max) (j / slabSize n_max)]]
     · exfalso
       rw [hfq b' hb', ite_eq_right hbeq, hq b' hb'] at hj_slab
       exact hj_slab hj_slab0

@@ -62,11 +62,11 @@ example : ComputableInPolyTime (TaggedTable.tag (n := 0)) encPrivateTable encBoo
   exact encPrivateTable_tag_polyTime hid
 
 example (t : TaggedTable n) :
-    encPrivateTable t = encPair encBool (encPi encNat) (t.tag, t.entries) := rfl
+    encPrivateTable t = encProd encBool (encPi encNat) (t.tag, t.entries) := rfl
 
 -- A private logspace field rule reads a field of stored registers beside a second input.
 example : ComputableInLogSpace (fun p : TaggedTable n × List Bool => (p.1.tag, p.2))
-    (encPair encPrivateTable encBits) (encPair encBool encBits) := by
+    (encProd encPrivateTable encBits) (encProd encBool encBits) := by
   fun_prop
 
 end
@@ -77,7 +77,7 @@ private enc_structure encPrivateElement (F : Family) : Element F logspace where
 
 example (F : Family) (x : Element F) :
     encPrivateElement F x =
-      encPair encUnary (encPair F.encDesc encBits) (x.size, x.desc, F.encode x.desc x.elt) :=
+      encProd encUnary (encProd F.encDesc encBits) (x.size, x.desc, F.encode x.desc x.elt) :=
   rfl
 
 -- Rebuilding a record reads each field and builds the dependent word with the private rules.

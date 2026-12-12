@@ -39,7 +39,7 @@ Polynomial-time evaluation of spanning in-arborescence counts for both simple di
   `G.toDigraph` (`Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`).
 * `Cslib.Complexity.Graph.computableInPolyTime_digraphInArborescenceCount`,
   `Cslib.Complexity.Graph.computableInPolyTime_natCard_digraphIsInArborescence`: polynomial-time
-  computability on `encPair encGraph encNat`.
+  computability on `encProd encGraph encNat`.
 * `Cslib.Complexity.Graph.multiLaplacianCount_eq_natCard`: exact multidigraph arborescence count
   formula over any closed duplicate-free vertex list `vs` (`Multidigraph.Arborescence`), shared
   with BEST-theorem Eulerian-circuit counting.
@@ -103,7 +103,8 @@ private lemma any_eq_decide_mem (arcs : List (ℕ × ℕ)) (u v : ℕ) :
 
 open Classical in
 private lemma digraphLaplacianEntry_eq (G : Graph) (u v : {v // v ∈ G.vertices}) :
-    G.digraphLaplacianEntry u.val v.val = ((G.toDigraph.adjMatrix ℤ).laplacian u v) := by
+    G.digraphLaplacianEntry u.val v.val =
+      ((Cslib.ForMathlib.Digraph.adjMatrix ℤ G.toDigraph).laplacian u v) := by
   classical
   rw [Matrix.laplacian_apply]
   by_cases huv : u = v
@@ -119,12 +120,12 @@ private lemma digraphLaplacianEntry_eq (G : Graph) (u v : {v // v ∈ G.vertices
         Subtype.ext_iff, Graph.vertexEquiv_getElem, and_comm]
     simp only [digraphLaplacianEntry, ↓reduceIte, hdiag,
       ← Finset.add_sum_erase _ _ (Finset.mem_univ u), add_sub_cancel_left,
-      Digraph.adjMatrix_apply, Finset.sum_boole, Nat.cast_inj]
+      Cslib.ForMathlib.Digraph.adjMatrix_apply, Finset.sum_boole, Nat.cast_inj]
     congr 1
     ext w
     simp [and_comm]
   · simp only [digraphLaplacianEntry, mt Subtype.ext huv, ↓reduceIte, huv, any_eq_decide_mem,
-      Digraph.adjMatrix_apply, zero_sub, decide_eq_true_eq]
+      Cslib.ForMathlib.Digraph.adjMatrix_apply, zero_sub, decide_eq_true_eq]
     dsimp only [toDigraph]
     by_cases hadj : (u.val, v.val) ∈ G.edges <;> simp [hadj]
 
@@ -140,7 +141,7 @@ theorem digraphInArborescenceCount_eq_natCard (G : Graph) (r : ℕ) :
   dsimp only
   rw [detRows_filter_ne_equiv_eq G.nodup_distinctVertices
       (Equiv.subtypeEquivRight fun _ => Graph.mem_distinctVertices) hr_dist
-      (G.toDigraph.adjMatrix ℤ).laplacian G.digraphLaplacianEntry
+      (Cslib.ForMathlib.Digraph.adjMatrix ℤ G.toDigraph).laplacian G.digraphLaplacianEntry
       fun u v _ _ => G.digraphLaplacianEntry_eq ⟨u.val, Graph.mem_distinctVertices.1 u.property⟩
         ⟨v.val, Graph.mem_distinctVertices.1 v.property⟩,
     Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence]
@@ -276,7 +277,7 @@ private theorem computableInPolyTime_intBin_countP {α γ : Type}
     {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {list : γ → List α} {test : γ → α → Bool}
     (hlist : ComputableInPolyTime list encIn (encList encA))
-    (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2) (encPair encIn encA) encBool) :
+    (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2) (encProd encIn encA) encBool) :
     ComputableInPolyTime (fun x => ((list x).countP (test x) : ℤ)) encIn encIntBin :=
   ComputableInPolyTime.intBin_natCast.comp
     (ComputableInPolyTime.unary_to_binary.comp (.countPWithInput hlist htest))
@@ -284,7 +285,7 @@ private theorem computableInPolyTime_intBin_countP {α γ : Type}
 @[fun_prop]
 theorem computableInPolyTime_digraphLaplacianEntry :
     ComputableInPolyTime (fun p : (Graph × ℕ) × ℕ => p.1.1.digraphLaplacianEntry p.1.2 p.2)
-      (encPair (encPair encGraph encNat) encNat) encIntBin := by
+      (encProd (encProd encGraph encNat) encNat) encIntBin := by
   unfold digraphLaplacianEntry
   fun_prop
 
@@ -292,7 +293,7 @@ theorem computableInPolyTime_digraphLaplacianEntry :
 @[fun_prop]
 theorem computableInPolyTime_digraphInArborescenceCount :
     ComputableInPolyTime (fun p : Graph × ℕ => p.1.digraphInArborescenceCount p.2)
-      (encPair encGraph encNat) encNat := by
+      (encProd encGraph encNat) encNat := by
   dsimp only [digraphInArborescenceCount]
   exact ComputableInPolyTime.ite' (by fun_prop)
     (ComputableInPolyTime.intBin_toNat.comp (computableInPolyTime_detRows_map (by fun_prop)
@@ -301,7 +302,7 @@ theorem computableInPolyTime_digraphInArborescenceCount :
     (ComputableInPolyTime.const 0)
 
 /-- The number of spanning in-arborescences of a simple digraph `G.toDigraph` rooted at `r` is
-computable in polynomial time on `encPair encGraph encNat`. -/
+computable in polynomial time on `encProd encGraph encNat`. -/
 theorem computableInPolyTime_natCard_digraphIsInArborescence :
     ComputableInPolyTime
       (fun p : Graph × ℕ =>
@@ -309,13 +310,13 @@ theorem computableInPolyTime_natCard_digraphIsInArborescence :
           Nat.card {T : Digraph {v // v ∈ p.1.vertices} //
             T ≤ p.1.toDigraph ∧ T.IsInArborescence ⟨p.2, hr⟩}
         else 0)
-      (encPair encGraph encNat) encNat :=
+      (encProd encGraph encNat) encNat :=
   computableInPolyTime_digraphInArborescenceCount.of_enc_eq fun p =>
     congrArg encNat (p.1.digraphInArborescenceCount_eq_natCard p.2).symm
 
 /-- Binary encoding of a list of directed arcs `(ℕ × ℕ)`. -/
 abbrev encArcList : List (ℕ × ℕ) ↪ List Bool :=
-  encList (encPair encNat encNat)
+  encList (encProd encNat encNat)
 
 @[fun_prop]
 theorem computableInPolyTime_validArcs :
@@ -329,7 +330,7 @@ theorem computableInPolyTime_multiLaplacianEntry {γ : Type} {encIn : γ ↪ Lis
     (harcs : ComputableInPolyTime arcs encIn encArcList) :
     ComputableInPolyTime
       (fun p : (γ × ℕ) × ℕ => multiLaplacianEntry (arcs p.1.1) p.1.2 p.2)
-      (encPair (encPair encIn encNat) encNat) encIntBin := by
+      (encProd (encProd encIn encNat) encNat) encIntBin := by
   unfold multiLaplacianEntry
   fun_prop
 
@@ -350,12 +351,12 @@ theorem computableInPolyTime_multiLaplacianCount {γ : Type} {encIn : γ ↪ Lis
 @[fun_prop]
 theorem computableInPolyTime_multiInArborescenceCount :
     ComputableInPolyTime (fun p : Graph × ℕ => p.1.multiInArborescenceCount p.2)
-      (encPair encGraph encNat) encNat := by
+      (encProd encGraph encNat) encNat := by
   unfold multiInArborescenceCount
   fun_prop
 
 /-- The number of spanning in-arborescences of the multidigraph `(G.arcSrc, G.arcTgt)` rooted at
-`r` is computable in polynomial time on `encPair encGraph encNat`. -/
+`r` is computable in polynomial time on `encProd encGraph encNat`. -/
 theorem computableInPolyTime_natCard_multiIsInArborescence :
     ComputableInPolyTime
       (fun p : Graph × ℕ =>
@@ -363,7 +364,7 @@ theorem computableInPolyTime_natCard_multiIsInArborescence :
           Nat.card {f : {v : {v // v ∈ p.1.vertices} // v ≠ ⟨p.2, hr⟩} → Fin p.1.validArcs.length //
             Multidigraph.IsInArborescence p.1.arcSrc p.1.arcTgt ⟨p.2, hr⟩ f}
         else 0)
-      (encPair encGraph encNat) encNat :=
+      (encProd encGraph encNat) encNat :=
   computableInPolyTime_multiInArborescenceCount.of_enc_eq fun p =>
     congrArg encNat (p.1.multiInArborescenceCount_eq_natCard p.2).symm
 

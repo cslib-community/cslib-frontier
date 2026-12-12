@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.MeasureTheory.Measure.Typeclasses.Finite
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Normed.Algebra.Exponential
 import Mathlib.Analysis.SpecialFunctions.Exponential
 import Mathlib.Data.Nat.Choose.Sum
@@ -140,10 +141,7 @@ private theorem bonferroni_pointwise [Fintype ι] (A : ι → Set Ω) (k N : ℕ
       = (t.choose k : ℝ) * (∑ r ∈ Finset.range N, (-1 : ℝ) ^ r * ((t - k).choose r : ℝ)) -
           (if t = k then (1 : ℝ) else 0) := by
           congr 1
-          · rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun r _ => ?_
-            rw [mul_assoc, hmul r]
-            ring
+          · sum_ring [mul_assoc, hmul]
           · simp [Set.indicator_apply, t]
     _ = (t.choose k : ℝ) * if k < t then
           ∑ r ∈ Finset.range N, (-1 : ℝ) ^ r * ((t - k).choose r : ℝ) else 0 := by
@@ -318,8 +316,7 @@ theorem tendsto_measureReal_natCard_eq_poisson_of_factorialMoments
     have hfin := tendsto_finsetSum (Finset.range M) fun r _ =>
       ((hmom (r + k)).const_mul (((r + k).choose k : ℝ))).const_mul ((-1 : ℝ) ^ r)
     convert (hfin.congr fun n => Finset.sum_congr rfl fun r _ => (mul_assoc _ _ _).symm) using 2
-    rw [Finset.sum_mul]
-    exact Finset.sum_congr rfl fun r _ => by rw [hterm r]; ring
+    sum_ring [hterm]
   rw [Metric.tendsto_atTop]
   intro ε hε
   obtain ⟨M₀, hM₀⟩ := Metric.tendsto_atTop.mp hexp (ε / 2) (half_pos hε)

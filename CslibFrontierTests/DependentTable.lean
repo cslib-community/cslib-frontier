@@ -94,7 +94,7 @@ private theorem computableInPolyTime_wordFamily :
 example :
     ComputableInPolyTime
       (fun p : List Bool × Fin 3 => wordFamily p.1 p.2)
-      (encPair encBits (encFinEnum (Fin 3))) encBits :=
+      (encProd encBits (encFinEnum (Fin 3))) encBits :=
   finFn_apply'
     (computableInPolyTime_wordFamily.comp (fst encBits (encFinEnum (Fin 3))))
     (snd encBits (encFinEnum (Fin 3)))

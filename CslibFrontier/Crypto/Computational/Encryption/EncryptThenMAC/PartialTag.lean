@@ -13,8 +13,9 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Partial-Tag Encrypt-then-MAC Counterexample
@@ -81,12 +82,6 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-private theorem length_flipHeadBit {xs : List Bool} (hne : xs ≠ []) :
-    (flipHeadBit xs).length = xs.length := by
-  cases xs with
-  | nil => exact (hne rfl).elim
-  | cons _ _ => rfl
-
 private theorem drop_flipHeadBit {n : ℕ} (hn : 1 ≤ n) (xs : List Bool) (hxs : n ≤ xs.length) :
     (flipHeadBit xs).drop n = xs.drop n := by
   cases xs with
@@ -111,7 +106,7 @@ noncomputable def partialTagMAC (M : MACScheme) (hmsgLen : ∀ n, M.msgLen n = n
   sign_ppt := by
     have hdrop : ComputableInPolyTime
         (fun p : List Bool × List Bool => p.2.drop (p.2.length / 2))
-        (encPair encBits encBits) encBits :=
+        (encProd encBits encBits) encBits :=
       ComputableInPolyTime.bitsDropWithInput (by fun_prop) (by fun_prop)
     exact M.isPPTOn_sign_comp (by fun_prop) hdrop
   verify_polyTime := by
@@ -138,7 +133,7 @@ this scheme is neither proved nor refuted here. -/
 noncomputable def prfCipherPartialTag
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (hmsgLen : ∀ n, M.msgLen n = n) : SymmetricCipher :=
   encryptThenMAC (prfCipher family hpoly hlen) (partialTagMAC M hmsgLen)
@@ -149,21 +144,21 @@ noncomputable def prfCipherPartialTag
 /-- Explicit 1-query ciphertext-integrity adversary against `prfCipherPartialTag`
 ([BonehShoup2023], Section 9.4.1.1, printed pp. 368–369): queries `0^n`, cuts the reply to
 `ctBound n` bits, splits `(cFull, tag)`, and outputs
-`encPair encBits encBits (flipHeadBit cFull, tag)`, flipping the first IV bit while leaving the
+`encProd encBits encBits (flipHeadBit cFull, tag)`, flipping the first IV bit while leaving the
 body and MAC tag unchanged. -/
 @[expose]
 def partialTagCIAdversary (ctBound : ℕ → ℕ) : CIAdversary :=
   SymmetricCipher.maulCIAdversary
-    (fun _ ct => encPair encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct)) false
+    (fun _ ct => encProd encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct)) false
       ctBound
 
 /-- Flipping the first initial-value bit of a framed ciphertext and keeping its tag, on the second
 component, is polynomial-time. -/
 private theorem computableInPolyTime_partialTagMaul :
     ComputableInPolyTime
-      (fun p : ℕ × List Bool => encPair encBits encBits (flipHeadBit (undelimit p.2),
+      (fun p : ℕ × List Bool => encProd encBits encBits (flipHeadBit (undelimit p.2),
         dropDelimited p.2))
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   polytime
 
 /-- `partialTagCIAdversary` is uniformly strict oracle-PPT (`IsOraclePPT`) when `ctBound` is
@@ -175,16 +170,14 @@ theorem isOraclePPT_partialTagCIAdversary {ctBound : ℕ → ℕ}
 
 /-- `partialTagCIAdversary` makes at most `1` encryption query. -/
 theorem isQueryBounded_partialTagCIAdversary (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (partialTagCIAdversary ctBound n aux).IsQueryBounded 1 := by
-  unfold partialTagCIAdversary SymmetricCipher.maulCIAdversary
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false))).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+    (partialTagCIAdversary ctBound n aux).IsQueryBounded 1 :=
+  ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false))).bind_pure
 
 private theorem malleate_prfCipherPartialTag_ciphertext
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (hmsgLen : ∀ n, M.msgLen n = n)
     {n : ℕ} (hn : 1 ≤ n) {k msg ct : List Bool}
@@ -192,16 +185,12 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     (hmsg : msg.length = n)
     (hct : ct ∈ (ProbComp.eval ((prfCipherPartialTag family hpoly hlen M hmsgLen).encrypt n
       k msg)).support) :
-    encPair encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct) ≠ ct ∧
+    encProd encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct) ≠ ct ∧
     ((prfCipherPartialTag family hpoly hlen M hmsgLen).decrypt n k
-      (encPair encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct))).isSome = true := by
-  simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
-  obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-  simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    undelimit_encPair_encBits, dropDelimited_encPair_encBits] at hct
-  obtain ⟨cFull, hcFull, tag, htag, rfl⟩ := hct
+      (encProd encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct))).isSome = true := by
+  supp_cases hk [prfCipherPartialTag, encryptThenMAC, partialTagMAC] with ⟨ke, hke, km, hkm, rfl⟩
+  supp_cases hct [prfCipherPartialTag, encryptThenMAC, partialTagMAC,
+    undelimit_encProd_encBits, dropDelimited_encProd_encBits] with ⟨cFull, hcFull, tag, htag, rfl⟩
   have hcFullLen : cFull.length = 2 * n :=
     prfCipher_ciphertext_length family hpoly hlen n ke hke msg hmsg cFull hcFull
   have hcHalf : cFull.length / 2 = n := by rw [hcFullLen]; omega
@@ -211,14 +200,14 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     omega
   have hver : M.verify km (cFull.drop n) tag = true :=
     M.verify_sign n km hkm (cFull.drop n) hcBodyLen tag htag
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   refine ⟨?_, ?_⟩
   · intro hEq
     have hUndelimit := congrArg undelimit hEq
-    rw [undelimit_encPair_encBits, undelimit_encPair_encBits] at hUndelimit
+    rw [undelimit_encProd_encBits, undelimit_encProd_encBits] at hUndelimit
     exact flipHeadBit_ne_self cFull hUndelimit
   · have hLenFlip : (flipHeadBit cFull).length = 2 * n := by
-      rw [length_flipHeadBit (List.ne_nil_of_length_pos (by omega)), hcFullLen]
+      rw [length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega)), hcFullLen]
     simp [prfCipherPartialTag, encryptThenMAC, partialTagMAC, prfCipher, hLenFlip,
       drop_flipHeadBit hn cFull (by omega), hver]
 
@@ -227,7 +216,7 @@ private theorem malleate_prfCipherPartialTag_ciphertext
 theorem eval_ciOneTimeGame_prfCipherPartialTag_partialTagCIAdversary
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (hmsgLen : ∀ n, M.msgLen n = n)
     (ctBound : ℕ → ℕ) {n : ℕ} (hn : 1 ≤ n)
@@ -244,7 +233,7 @@ on `n`-bit messages. -/
 theorem not_oneTimeCiphertextIntegrity_prfCipherPartialTag
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (hmsgLen : ∀ n, M.msgLen n = n) :
     ¬ (prfCipherPartialTag family hpoly hlen M hmsgLen).OneTimeCiphertextIntegrity :=
@@ -258,7 +247,7 @@ theorem not_oneTimeCiphertextIntegrity_prfCipherPartialTag
 theorem not_ciphertextIntegrity_prfCipherPartialTag
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (hmsgLen : ∀ n, M.msgLen n = n) :
     ¬ (prfCipherPartialTag family hpoly hlen M hmsgLen).CiphertextIntegrity :=
@@ -270,7 +259,7 @@ on `n`-bit messages. -/
 theorem not_authenticatedEncryption_prfCipherPartialTag
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (M : MACScheme) (hmsgLen : ∀ n, M.msgLen n = n) :
     ¬ (prfCipherPartialTag family hpoly hlen M hmsgLen).AuthenticatedEncryption :=

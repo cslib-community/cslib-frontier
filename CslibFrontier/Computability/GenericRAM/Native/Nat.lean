@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.GenericRAM.Native
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A certified RAM of bounded natural numbers
@@ -75,52 +75,40 @@ def encoding : Model.Encoding model := ⟨encNat, encNat, encNat⟩
 /-- A literal is checked at every runtime bound, including zero. -/
 @[program_certificate]
 theorem constant_polyTime (c : ℕ) :
-    ComputableInPolyTime (model.checkedConstant c) encNat (encOption encNat) := by
-  change ComputableInPolyTime
-    (fun k => if decide (c < k) then some c else none) _ _
-  simpa only [decide_eq_true_eq, Function.comp_def] using
-    (binary_lt.comp ((const c).prod (of_eq (encIn := encNat) fun _ => rfl))).ite_decide
-      (const (some c)) (const none)
+    ComputableInPolyTime (model.checkedConstant c) encNat (encSilentOption encNat) := by
+  unfold Model.checkedConstant
+  polytime
 
 /-- Addition checks its result before accepting it. -/
 @[program_certificate]
 theorem operation_polyTime (op : model.operations.Op) :
     ComputableInPolyTime (model.checkedOp op)
-      (encPair encNat (encPi encNat)) (encOption encNat) := by
-  have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encNat (encPi encNat))
-  have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encNat (encPi encNat))
-  have hadd := binary_add.comp (hx.prod hy)
-  change ComputableInPolyTime
-    (fun p : ℕ × (Fin 2 → ℕ) => if decide (p.2 0 + p.2 1 < p.1)
-      then some (p.2 0 + p.2 1) else none)
-    (encPair encNat (encPi encNat (Index := Fin 2))) (encOption encNat)
-  simp only [decide_eq_true_eq]
-  exact (binary_lt.comp (hadd.prod (fst encNat (encPi encNat)))).ite_decide
-      ((optionSome encNat).comp hadd) (const none)
+      (encProd encNat (encPi encNat)) (encSilentOption encNat) := by
+  unfold Model.checkedOp
+  polytime
 
 /-- Tests distinguish a false result from rejection of either invalid operand. -/
 theorem test_polyTime (t : model.tests.Op) :
     ComputableInPolyTime (fun p => model.evalTest p.1 t p.2)
-      (encPair encNat (encPi encNat)) (encOption encBool) := by
+      (encProd encNat (encPi encNat)) (encSilentOption encBool) := by
   fun_prop
 
 /-- Address extraction checks the runtime bound. -/
 theorem address_polyTime :
     ComputableInPolyTime (fun p => model.address p.1 p.2)
-      (encPair encNat encNat) (encOption encNat) :=
-  (binary_lt.comp ((snd encNat encNat).prod (fst encNat encNat))).ite_decide
-    ((optionSome encNat).comp (snd encNat encNat)) (const none)
+      (encProd encNat encNat) (encSilentOption encNat) := by
+  polytime
 
 /-- Existing values are checked independently of newly produced values. -/
 theorem validMove_polyTime :
     ComputableInPolyTime (fun p => model.validMove p.1 p.2)
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
   binary_lt.comp ((snd encNat encNat).prod (fst encNat encNat))
 
 /-- Both current and continuing control labels use this checked predicate. -/
 theorem validPC_polyTime :
     ComputableInPolyTime (fun p => model.validPC p.1 p.2)
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
   binary_lt.comp ((snd encNat encNat).prod (fst encNat encNat))
 
 /-- Complete native scalar evidence; no field assumes a RAM simulator. -/

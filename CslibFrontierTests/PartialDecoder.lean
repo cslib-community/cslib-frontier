@@ -22,10 +22,10 @@ example {α : Type} {enc : α ↪ List Bool} (D : PartialDecoder enc) (word : Li
   (D.decode_eq_some_iff word value).mp h
 
 example {α : Type} {enc : α ↪ List Bool} (D : PartialDecoder enc) :
-    ComputableInPolyTime D.decode encBits (encOption enc) := D.computable
+    ComputableInPolyTime D.decode encBits (encSilentOption enc) := D.computable
 
 example {α : Type} {enc : α ↪ List Bool} (D : PartialDecoder enc) :
-    ComputableInPolyTime D.list.decode encBits (encOption (encList enc)) := D.list.computable
+    ComputableInPolyTime D.list.decode encBits (encSilentOption (encList enc)) := D.list.computable
 
 -- A total Boolean decoder accepts a default on malformed input; the strict codec rejects it.
 example : (PartialDecoder.ofDecoder Decoder.bool).decode [] = none := by decide
@@ -39,7 +39,7 @@ example : (PartialDecoder.ofDecoder Decoder.bool).list.decode
     (PartialDecoder.ofDecoder Decoder.bool).list.decode [true] = none ∧
     (PartialDecoder.ofDecoder Decoder.bool).list.decode [true, true, false, true] = none := by
   simp [PartialDecoder.list, PartialDecoder.checked, frames_of_ne_nil, undelimit, dropDelimited,
-    PartialDecoder.ofDecoder, Decoder.bool, frame]
+    PartialDecoder.ofDecoder, Decoder.bool, delimit]
 
 example : (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bool)
     (PartialDecoder.ofDecoder Decoder.bool)).decode [true, true, false, false] =
@@ -57,7 +57,7 @@ example : (PartialDecoder.sum PartialDecoder.unit (PartialDecoder.ofDecoder Deco
 private def noValues : Empty ↪ List Bool := ⟨Empty.elim, fun value => Empty.elim value⟩
 
 /-- The optional scalar type still admits a total decoder and a native constant machine. -/
-private def optionalNoValues : Decoder (encOption noValues) where
+private def optionalNoValues : Decoder (encSilentOption noValues) where
   decode _ := none
   decode_enc value := by cases value with
     | none => rfl

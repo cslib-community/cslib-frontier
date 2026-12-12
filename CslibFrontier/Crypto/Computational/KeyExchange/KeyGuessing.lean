@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -111,11 +111,11 @@ abbrev KeyGuesser (T : Type) (K : T → Type) : Type :=
   ℕ → (t : T) → ProbComp (K t)
 
 /-- A key-guessing adversary is PPT when one uniform strict PPT machine reads `(1ⁿ, transcript)`
-encoded by `encPair encUnary encT` and writes `encK transcript guess`. -/
+encoded by `encProd encUnary encT` and writes `encK transcript guess`. -/
 @[expose]
 def KeyGuesser.IsPPT (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool)
     (adversary : KeyGuesser T K) : Prop :=
-  IsPPTOn (encPair encUnary encT) encBits fun input =>
+  IsPPTOn (encProd encUnary encT) encBits fun input =>
     encK input.2 <$> adversary input.1 input.2
 
 /-- The key-guessing game ([BonehShoup2023], Section 10.1, Attack Game 10.1, p. 400): run the
@@ -200,28 +200,20 @@ open scoped PrimeOrderGroupFamily in
 /-- `dhToCDHAdversary` preserves polynomial-time efficiency. -/
 theorem isPPT_dhToCDHAdversary {adversary : KeyGuesser F.DHTranscript F.DHKey}
     (hA : adversary.IsPPT F.encDHTranscript F.encDHKey) :
-    (F.dhToCDHAdversary adversary).IsPPT := by
-  have hprep : ComputableInPolyTime
-      (fun x : F.CDHInput =>
-        (x.secParam, (⟨x.groupParameters, x.leftPublic, x.rightPublic⟩ : F.DHTranscript)))
-      F.encCDHInput (encPair encUnary F.encDHTranscript) := by
-    fun_prop
-  refine (IsPPTOn.preprocess hA hprep).congr fun x => ?_
-  simp only [dhToCDHAdversary, ProbComp.eval_map]
-  rfl
+    (F.dhToCDHAdversary adversary).IsPPT :=
+  IsPPTOn.preprocess hA (by realize_ppt : ComputableInPolyTime
+    (fun x : F.CDHInput =>
+      (x.secParam, (⟨x.groupParameters, x.leftPublic, x.rightPublic⟩ : F.DHTranscript)))
+    F.encCDHInput (encProd encUnary F.encDHTranscript))
 
 open scoped PrimeOrderGroupFamily in
 /-- `cdhToDHKeyGuesser` preserves polynomial-time efficiency. -/
 theorem isPPT_cdhToDHKeyGuesser {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
-    (F.cdhToDHKeyGuesser adversary).IsPPT F.encDHTranscript F.encDHKey := by
-  have hprep : ComputableInPolyTime
-      (fun input : ℕ × F.DHTranscript =>
-        (⟨input.1, input.2.groupParameters, input.2.aliceShare, input.2.bobShare⟩ : F.CDHInput))
-      (encPair encUnary F.encDHTranscript) F.encCDHInput := by
-    fun_prop
-  refine (IsPPTOn.preprocess hA hprep).congr fun input => ?_
-  simp only [cdhToDHKeyGuesser, ProbComp.eval_map]
-  rfl
+    (F.cdhToDHKeyGuesser adversary).IsPPT F.encDHTranscript F.encDHKey :=
+  IsPPTOn.preprocess hA (by realize_ppt : ComputableInPolyTime
+    (fun input : ℕ × F.DHTranscript =>
+      (⟨input.1, input.2.groupParameters, input.2.aliceShare, input.2.bobShare⟩ : F.CDHInput))
+    (encProd encUnary F.encDHTranscript) F.encCDHInput)
 
 /-- Ideal-sampling step toward [BonehShoup2023], Section 10.4.2, p. 408, not the cited result:
 `dhKeyExchange setup`, whose parties draw their exponents exactly uniformly on `ZMod q` at the
@@ -265,11 +257,11 @@ theorem dhKeyExchangeProb_anonKESecure_iff_cdh (setup : ℕ → PMF F.Desc) :
     (F.dhKeyExchangeProb setup).AnonKESecure F.encDHTranscript F.encDHKey ↔ F.CDH setup := by
   refine Iff.trans ⟨fun h A hA => ?_, fun h A hA => ?_⟩
     (F.dhKeyExchange_anonKESecure_iff_cdh_ideal setup)
-  · refine negligible_of_le ((h A hA).add (negligible_const_div_two_pow 2)) fun n => ?_
-    exact Game.succProbability_le_add_of_advantage_le
+  · have _ := h A hA
+    negligible using fun n => Game.succProbability_le_add_of_advantage_le
       ((Game.advantage_comm _ _).trans_le (F.advantage_bind_dhKeyExchangeProb_le setup n _))
-  · refine negligible_of_le ((h A hA).add (negligible_const_div_two_pow 2)) fun n => ?_
-    exact Game.succProbability_le_add_of_advantage_le
+  · have _ := h A hA
+    negligible using fun n => Game.succProbability_le_add_of_advantage_le
       (F.advantage_bind_dhKeyExchangeProb_le setup n _)
 
 end PrimeOrderGroupFamily

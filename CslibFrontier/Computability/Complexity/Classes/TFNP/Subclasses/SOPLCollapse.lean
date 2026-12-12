@@ -8,13 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLineCollapse
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -701,30 +696,30 @@ attribute [local fun_prop, local program_certificate] binaryWord_polyTime
 
 theorem computableInPolyTime_plsPpadsSucc
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits) :
-    ComputableInPolyTime (plsPpadsSucc n₁ N₁ C₁ n₂ P₂ S₂) (encPair enc encBits) encBits := by
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits) :
+    ComputableInPolyTime (plsPpadsSucc n₁ N₁ C₁ n₂ P₂ S₂) (encProd enc encBits) encBits := by
   polytime [plsPpadsSucc, plsPpadsSuccCore]
 
 theorem computableInPolyTime_plsPpadsPred
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits) :
-    ComputableInPolyTime (plsPpadsPred n₁ N₁ C₁ n₂ P₂ S₂) (encPair enc encBits) encBits := by
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits) :
+    ComputableInPolyTime (plsPpadsPred n₁ N₁ C₁ n₂ P₂ S₂) (encProd enc encBits) encBits := by
   polytime [plsPpadsPred, plsPpadsPredCore]
 
 theorem computableInPolyTime_plsPpadsPotential
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
     (hB : ComputableInPolyTime B enc encNat) :
-    ComputableInPolyTime (plsPpadsPotential n₁ C₁ n₂ B) (encPair enc encBits) encNat := by
+    ComputableInPolyTime (plsPpadsPotential n₁ C₁ n₂ B) (encProd enc encBits) encNat := by
   fun_prop [plsPpadsPotential]
 
 end Computability
@@ -743,16 +738,16 @@ polynomial-time sink-of-line family lies in `SOPL`
 [Göös et al., Section 4, Lemma 3][GoosEtAl2022]. -/
 theorem mem_SOPL_of_localOpt_sinkOfLine (hR : R ∈ FNP enc)
     (hn₁ : ComputableInPolyTime n₁ enc encUnary)
-    (hN₁ : ComputableInPolyTime N₁ (encPair enc encBits) encBits)
-    (hC₁ : ComputableInPolyTime C₁ (encPair enc encBits) encNat)
+    (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
+    (hC₁ : ComputableInPolyTime C₁ (encProd enc encBits) encNat)
     (hN₁_len : PreservesWidth n₁ N₁)
     (hn₂ : ComputableInPolyTime n₂ enc encUnary)
-    (hP₂ : ComputableInPolyTime P₂ (encPair enc encBits) encBits)
-    (hS₂ : ComputableInPolyTime S₂ (encPair enc encBits) encBits)
+    (hP₂ : ComputableInPolyTime P₂ (encProd enc encBits) encBits)
+    (hS₂ : ComputableInPolyTime S₂ (encProd enc encBits) encBits)
     (hP₂_len : PreservesWidth n₂ P₂) (hS₂_len : PreservesWidth n₂ S₂)
     {g₁ g₂ : α × List Bool → List Bool}
-    (hg₁ : ComputableInPolyTime g₁ (encPair enc encBits) encBits)
-    (hg₂ : ComputableInPolyTime g₂ (encPair enc encBits) encBits)
+    (hg₁ : ComputableInPolyTime g₁ (encProd enc encBits) encBits)
+    (hg₂ : ComputableInPolyTime g₂ (encProd enc encBits) encBits)
     (h₁ : ∀ a w, localOptRel n₁ N₁ C₁ a w → R a (g₁ (a, w)))
     (h₂ : ∀ a w, sinkOfLineRel n₂ P₂ S₂ a w → R a (g₂ (a, w))) :
     R ∈ SOPL enc := by
@@ -762,7 +757,7 @@ theorem mem_SOPL_of_localOpt_sinkOfLine (hR : R ∈ FNP enc)
       g₁ (p.1, p.2.take (n₁ p.1))
     else g₂ (p.1, binaryWord (n₂ p.1)
       (binaryValue ((p.2.drop (n₁ p.1)).take (n₁ p.1 + n₂ p.1))))
-  have hg : ComputableInPolyTime g (encPair enc encBits) encBits := by
+  have hg : ComputableInPolyTime g (encProd enc encBits) encBits := by
     dsimp only [g]; fun_prop
   have hSucc_len : PreservesWidth (plsPpadsWidth n₁ n₂) (plsPpadsSucc n₁ N₁ C₁ n₂ P₂ S₂) :=
     fun a _ hw => length_plsPpadsSucc (hN₁_len a) (hS₂_len a) hw
@@ -787,12 +782,10 @@ theorem mem_SOPL_of_localOpt_sinkOfLine (hR : R ∈ FNP enc)
 theorem PLS_inter_PPADS_subset_SOPL : PLS enc ∩ PPADS enc ⊆ SOPL enc := by
   rintro R ⟨⟨hR, n₁, N₁, C₁, hn₁, hN₁, hC₁, hN₁_len, f₁, g₁, hf₁, hg₁, -, h₁⟩,
     ⟨-, n₂, P₂, S₂, hn₂, hP₂, hS₂, hP₂_len, hS₂_len, f₂, g₂, hf₂, hg₂, -, h₂⟩⟩
-  have hpair₁ := (hf₁.comp (.fst enc encBits)).prod (.snd enc encBits)
-  have hpair₂ := (hf₂.comp (.fst enc encBits)).prod (.snd enc encBits)
   exact mem_SOPL_of_localOpt_sinkOfLine (n₁ := n₁ ∘ f₁) (N₁ := fun p => N₁ (f₁ p.1, p.2))
     (C₁ := fun p => C₁ (f₁ p.1, p.2)) (n₂ := n₂ ∘ f₂) (P₂ := fun p => P₂ (f₂ p.1, p.2))
-    (S₂ := fun p => S₂ (f₂ p.1, p.2)) hR (hn₁.comp hf₁) (hN₁.comp hpair₁) (hC₁.comp hpair₁)
-    (fun a => hN₁_len (f₁ a)) (hn₂.comp hf₂) (hP₂.comp hpair₂) (hS₂.comp hpair₂)
+    (S₂ := fun p => S₂ (f₂ p.1, p.2)) hR (by polytime) (by polytime) (by polytime)
+    (fun a => hN₁_len (f₁ a)) (by polytime) (by polytime) (by polytime)
     (fun a => hP₂_len (f₂ a)) (fun a => hS₂_len (f₂ a)) hg₁ hg₂ h₁ h₂
 
 /-- **`SOPL = PLS ∩ PPADS`** [Göös et al., Theorem 2][GoosEtAl2022]. -/

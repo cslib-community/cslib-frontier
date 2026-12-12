@@ -60,7 +60,7 @@ private def copySpec : CircuitValue.WriterSpec where
   trailer _ := []
   copyBit b := [b]
 
-example (w : List Bool) : copySpec.machine.run (frame w) (copySpec.rounds w.length) =
+example (w : List Bool) : copySpec.machine.run (delimit w) (copySpec.rounds w.length) =
     ⟨(3, w.length, 0), w⟩ := by
   simpa [CircuitValue.WriterSpec.output, copySpec] using copySpec.run_machine w
 

@@ -374,41 +374,41 @@ theorem computableInPolyTime_lits {α : Type} {encIn : α ↪ List Bool} {φ : �
 theorem computableInPolyTime_hasImpEdge {α : Type} {encIn : α ↪ List Bool}
     {φ : α → CNF ℕ} {ℓ ℓ' : α → Literal ℕ}
     (hφ : ComputableInPolyTime φ encIn encCNF)
-    (hℓ : ComputableInPolyTime ℓ encIn (encPair encNat encBool))
-    (hℓ' : ComputableInPolyTime ℓ' encIn (encPair encNat encBool)) :
+    (hℓ : ComputableInPolyTime ℓ encIn (encProd encNat encBool))
+    (hℓ' : ComputableInPolyTime ℓ' encIn (encProd encNat encBool)) :
     ComputableInPolyTime (fun a => hasImpEdge (φ a) (ℓ a) (ℓ' a)) encIn encBool := by
   simp only [hasImpEdge, List.contains_eq_mem]; fun_prop
 
 @[fun_prop]
 theorem computableInPolyTime_stepReach :
     ComputableInPolyTime (fun p : CNF ℕ × Clause ℕ => stepReach p.1 p.2)
-      (encPair encCNF (encClause encNat)) (encClause encNat) := by
+      (encProd encCNF (encClause encNat)) (encClause encNat) := by
   simp only [stepReach, List.contains_eq_mem]; fun_prop
 
 private theorem computableInPolyTime_reachPair :
     ComputableInPolyTime (fun p : CNF ℕ × Literal ℕ => reach p.1 p.2)
-      (encPair encCNF (encPair encNat encBool)) (encClause encNat) :=
+      (encProd encCNF (encProd encNat encBool)) (encClause encNat) :=
   ComputableInPolyTime.iterateWith
-    (.fst encCNF (encPair encNat encBool))
+    (.fst encCNF (encProd encNat encBool))
     (by fun_prop)
     (by fun_prop)
     computableInPolyTime_stepReach
-    (computableInPolyTime_lits (.fst encCNF (encPair encNat encBool))).polyBounded_length
-    (fun p i _ => length_encList_sublist (encPair encNat encBool) (reachFrom_sublist p.1 p.2 i))
+    (computableInPolyTime_lits (.fst encCNF (encProd encNat encBool))).polyBounded_length
+    (fun p i _ => length_encList_sublist (encProd encNat encBool) (reachFrom_sublist p.1 p.2 i))
 
 /-- Computing reachable literals from `ℓ₀` in `φ` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_reach {α : Type} {encIn : α ↪ List Bool}
     {φ : α → CNF ℕ} {ℓ₀ : α → Literal ℕ}
     (hφ : ComputableInPolyTime φ encIn encCNF)
-    (hℓ₀ : ComputableInPolyTime ℓ₀ encIn (encPair encNat encBool)) :
+    (hℓ₀ : ComputableInPolyTime ℓ₀ encIn (encProd encNat encBool)) :
     ComputableInPolyTime (fun a => reach (φ a) (ℓ₀ a)) encIn (encClause encNat) :=
   computableInPolyTime_reachPair.comp (hφ.prod hℓ₀)
 
 @[fun_prop]
 theorem computableInPolyTime_chooseStep :
     ComputableInPolyTime (fun p : (CNF ℕ × Clause ℕ) × ℕ => chooseStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encCNF (encClause encNat)) encNat) (encClause encNat) := by
+      (encProd (encProd encCNF (encClause encNat)) encNat) (encClause encNat) := by
   fun_prop [chooseStep]
 
 /-- Building the consistent implication-closed literal list is polynomial-time. -/
@@ -421,15 +421,15 @@ theorem computableInPolyTime_chosenLiterals :
     (.const [])
     computableInPolyTime_chooseStep
     (computableInPolyTime_lits .id').polyBounded_length
-    (fun φ i _ => length_encList_sublist (encPair encNat encBool)
+    (fun φ i _ => length_encList_sublist (encProd encNat encBool)
       (foldl_chooseStep_sublist φ (φ.vars.take i) [] (List.nil_sublist _)))
 
 /-- Evaluating the satisfying-assignment constructor on `(φ, v)` is native multi-tape
-polynomial-time under `encPair encCNF encNat`. -/
+polynomial-time under `encProd encCNF encNat`. -/
 @[fun_prop]
 theorem computableInPolyTime_assignment :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => assignment p.1 p.2)
-      (encPair encCNF encNat) encBool := by
+      (encProd encCNF encNat) encBool := by
   simp only [assignment, List.contains_eq_mem]; fun_prop
 
 /-- Native multi-tape polynomial-time certificate for the total `TwoSAT` decider. -/

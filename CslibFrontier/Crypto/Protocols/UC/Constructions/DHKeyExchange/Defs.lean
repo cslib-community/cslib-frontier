@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
-public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
 
@@ -43,9 +43,10 @@ source. Key conventions:
 * *Lazy simulator exponent draw.* Because `dhSim F` receives `d` only when querying `fkeGroup`'s
   backdoor, it draws its pair of exponents on its first duplex-channel activation after observing
   `d`, keeping `dhSim F` independent of `gen`.
-* *Scope.* Strict-PPT certificates and `Computational.EmulatesOn` under
-  `F.DDH (fun n => (gen n).eval)` are deferred to a stacked follow-up PR (`feat/uc-dh-ke-ppt`,
-  tracked under #8377 and #5293).
+* *Scope.* Exact corrupted-case simulation (`Corrupted.lean`), the concrete all-honest DDH
+  reduction (`Reduction.lean`), strict-PPT certificates (`Certificates.lean`), and the
+  `Computational.EmulatesOn` realization theorem (`Realize.lean`) are proved in sibling modules
+  under `DHKeyExchange/` (#8377 / #5293).
 
 ## Main definitions
 
@@ -380,7 +381,7 @@ def dhFlushBackdoor (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (d
 replies. -/
 def dhCallBackdoors (F : DecodablePrimeOrderGroupFamily) (qs : List KeBackdoor) :
     ProbOracleComp (netSpec KeGroupNetQ (KeGroupNetR F)) Unit :=
-  qs.foldlM (fun _ q => (fun _ => ()) <$> queryNet (NetR := KeGroupNetR F) (.inr q)) ()
+  queryNetAll (qs.map Sum.inr)
 
 /-- Ideal-world dummy-adversary simulator for `dhReal` against `fkeGroup`: independent of the
 parameter sampler `gen`. It reads the sampled description `d` and request flags from `fkeGroup`'s

@@ -44,8 +44,8 @@ of first-order variables. A body keeps ambient parameters under `Sum.inl` and se
 variables under `Sum.inr`.
 
 {name}`Cslib.Logic.FO.Operator.Formula` uses Mathlib's native first-order terms and formulas for
-its base language. A relation context is a list of arities: `RelVar.here` denotes the nearest
-relation binder, and `RelVar.there` passes an inner binder to reach an outer variable. An
+its base language. A relation context is a list of arities: `ScopedVar.here` denotes the nearest
+relation binder, and `ScopedVar.there` passes an inner binder to reach an outer variable. An
 interpretation supplies the meaning of each operator; binding itself is independent of that meaning.
 
 Reusable formulas can move beneath a new relation binder with
@@ -163,7 +163,7 @@ ordinary predicate using existential quantification, conjunction, and equality:
 example {L : Language} {ι : Type} {M : ι → Type}
     [∀ i, L.Structure (M i)] {α : Type} (a b : α) :
     Operator.Definable (L := L) LFP.policy M
-      (fun _ => LFP.interpretation) (fun _ => Operator.RelEnv.empty)
+      (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
       (fun i v => ∃ x : M i, x = v a ∧ x = v b) := by
   fo_definable
 ```
@@ -188,7 +188,7 @@ example {L : Language} {ι : Type} {M : ι → Type}
     [∀ i, L.Structure (M i)] {α : Type}
     (edge : L.Relations 2) (a b : α) :
     Operator.Definable (L := L) LFP.policy M
-      (fun _ => LFP.interpretation) (fun _ => Operator.RelEnv.empty)
+      (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
       (fun _ v => ![v b] ∈ (exampleReachStep edge (v a)).lfp) := by
   fo_definable
 ```
@@ -202,7 +202,7 @@ example {L : Language} {ι : Type} {M : ι → Type}
     [∀ i, L.Structure (M i)] {α : Type}
     (r : L.Relations 2) (xs ys : Fin 1 → L.Term α) :
     Operator.Definable (L := L) TC.policy M
-      (fun _ => TC.interpretation) (fun _ => Operator.RelEnv.empty)
+      (fun _ => TC.interpretation) (fun _ => ScopedEnv.empty)
       (fun i v => Relation.ReflTransGen
         (fun us vs : Fin 1 → M i => Structure.RelMap r ![us 0, vs 0])
         (fun j => (xs j).realize v) (fun j => (ys j).realize v)) := by

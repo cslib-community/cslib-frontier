@@ -27,9 +27,12 @@ about it. This file proves one recursive equation through the accumulator loop `
   elements.
 * `List.toChunks_of_ne_nil`: for `0 < n`, a non-empty list chunks as its first `n` elements
   followed by the chunks of the rest.
-* `List.length_toChunks`: for `0 < n`, there are `⌈l.length / n⌉` chunks.
+* `List.length_toChunks`, `List.length_toChunks_le`: for `0 < n`, there are `⌈l.length / n⌉`
+  chunks, so at most one per element.
 * `List.length_of_mem_dropLast_toChunks`: for `0 < n`, every chunk except the last has exactly
   `n` elements.
+* `List.drop_toChunks`, `List.getElem_toChunks`: for `0 < n`, dropping `j` chunks drops `j * n`
+  elements, and chunk `j` holds the `n` elements from position `j * n`.
 -/
 
 public section
@@ -118,5 +121,41 @@ theorem length_of_mem_dropLast_toChunks {n : ℕ} (hn : 0 < n) {l c : List α}
         · have : n < l.length := by simpa using hd
           simp; omega
         · exact ih _ (by have := length_pos_iff.2 hl; simp; omega) hc rfl
+
+/-- For `0 < n`, dropping `j` chunks drops `j * n` elements. -/
+theorem drop_toChunks {n : ℕ} (hn : 0 < n) (j : ℕ) (l : List α) :
+    (l.toChunks n).drop j = (l.drop (j * n)).toChunks n := by
+  induction j generalizing l with
+  | zero => simp
+  | succ j ih =>
+    obtain rfl | hl := eq_or_ne l []
+    · simp [toChunks]
+    · rw [toChunks_of_ne_nil hn hl, drop_succ_cons, ih, drop_drop, Nat.succ_mul, Nat.add_comm]
+
+/-- For `0 < n`, there are at most as many chunks as elements. -/
+theorem length_toChunks_le {n : ℕ} (hn : 0 < n) (l : List α) :
+    (l.toChunks n).length ≤ l.length := by
+  rw [length_toChunks hn]
+  generalize l.length = L
+  rcases L with _ | L
+  · rw [Nat.zero_add, Nat.div_eq_of_lt (by omega)]
+  · apply Nat.div_le_of_le_mul
+    have := Nat.le_mul_of_pos_left L hn
+    rw [Nat.mul_succ]
+    omega
+
+/-- For `0 < n`, chunk `j` holds the `n` elements from position `j * n`, or fewer at the end. -/
+theorem getElem_toChunks {n : ℕ} (hn : 0 < n) {l : List α} {j : ℕ}
+    (hj : j < (l.toChunks n).length) : (l.toChunks n)[j] = (l.drop (j * n)).take n := by
+  have hd : l.drop (j * n) ≠ [] := by
+    intro h
+    have := congrArg (·.length) (drop_toChunks hn j l)
+    have hnil : ([] : List α).toChunks n = [] := by simp [toChunks]
+    simp only [h, hnil, length_drop, length_nil] at this
+    omega
+  have := congrArg (·.head?) (drop_toChunks hn j l)
+  simp only [head?_drop, toChunks_of_ne_nil hn hd, head?_cons, getElem?_eq_getElem hj,
+    Option.some.injEq] at this
+  exact this
 
 end List

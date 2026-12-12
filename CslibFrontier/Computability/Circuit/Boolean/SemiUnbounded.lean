@@ -83,6 +83,17 @@ inductive GateKind (G : Type*) where
   | or
   deriving DecidableEq
 
+/-- Map the child gate references of an `AndInputs` along a function. -/
+@[expose] def AndInputs.map {G G' : Type*} (f : G → G') : AndInputs G → AndInputs G'
+  | .unary c => .unary (f c)
+  | .binary l r => .binary (f l) (f r)
+
+/-- Map the child gate references of a `GateKind` along a function. -/
+@[expose] def GateKind.map {G G' : Type*} (f : G → G') : GateKind G → GateKind G'
+  | .leaf b => .leaf b
+  | .and inp => .and (inp.map f)
+  | .or => .or
+
 /-- A layered semi-unbounded Boolean circuit: leaves carry Boolean values, AND gates have fan-in
 one or two, OR gates have unbounded fan-in (as a child relation with no duplicate edges), and
 every child lies strictly one layer below its parent. -/

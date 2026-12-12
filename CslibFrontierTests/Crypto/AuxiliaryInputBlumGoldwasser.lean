@@ -163,7 +163,7 @@ private def idAuxFamily : AuxInputFamily where
 /-- The identity auxiliary-input family fails `IsAIOWF`. -/
 theorem not_isAIOWF_idAuxFamily : ¬ IsAIOWF idAuxFamily := by
   intro hf
-  have hA : IsPPTOn (encPair encBits encBits) encBits
+  have hA : IsPPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool => (pure p.2 : ProbComp (List Bool))) := by ppt
   obtain ⟨z, _, hlt⟩ := hf 0 (fun _ y => pure y) hA 0
   have heval : ProbComp.eval (aiInversionGame idAuxFamily (fun _ y => pure y) z) =
@@ -179,7 +179,7 @@ theorem not_isAIOWF_idAuxFamily : ¬ IsAIOWF idAuxFamily := by
 /-- The identity auxiliary-input family fails `IsDistAIOWF`. -/
 theorem not_isDistAIOWF_idAuxFamily : ¬ IsDistAIOWF idAuxFamily := by
   rintro ⟨c, hc⟩
-  have hA : IsPPTOn (encPair encBits encBits) encBits
+  have hA : IsPPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool => (pure p.2 : ProbComp (List Bool))) := by ppt
   obtain ⟨z, _, hnot⟩ := hc (fun _ y => pure y) hA 0
   apply hnot
@@ -203,7 +203,7 @@ private def zeroStretchAuxFamily : AuxInputFamily where
 /-- Prepending `false` fails `IsAIPRG`. -/
 theorem not_isAIPRG_zeroStretchAuxFamily : ¬ IsAIPRG zeroStretchAuxFamily := by
   intro hG
-  have hD : IsPPTOn (encPair encBits encBits) encBool
+  have hD : IsPPTOn (encProd encBits encBits) encBool
       (fun p : List Bool × List Bool => (pure (p.2.headD false) : ProbComp Bool)) := by ppt
   obtain ⟨z, hNz, hle⟩ := hG.2 1 (fun _ y => pure (y.headD false)) hD 2
   have hreal : ProbComp.eval
@@ -236,7 +236,7 @@ private def zeroAuxPRFFamily : AuxInputPRFFamily where
 
 /-- Oracle distinguisher querying the all-`false` word of length `|z|` and returning the first
 reply bit. -/
-private noncomputable def aiFirstBitQuery (z : List Bool) : WordOracleComp Unit Bool := do
+private noncomputable def aiFirstBitQuery (z : List Bool) : FunctionOracleComp Unit Bool := do
   let reply ← List.take 1 <$> ProbOracleComp.query ((), List.replicate z.length false)
   return reply.headD false
 
@@ -247,7 +247,7 @@ private theorem isOraclePPTOn_aiFirstBitQuery :
   have hlim : ComputableInPolyTime (fun _ : List Bool => (1 : ℕ)) encBits encUnary := by
     fun_prop
   have hout : ComputableInPolyTime (fun p : List Bool × List Bool => p.2.headD false)
-      (encPair encBits encBits) encBool := by polytime
+      (encProd encBits encBits) encBool := by polytime
   unfold aiFirstBitQuery
   exact (IsOraclePPTOn.query_take () hq hlim).bind_with hout.isOraclePPTOn
 
@@ -256,7 +256,7 @@ private theorem eval_oneBitRandomOracle (n : ℕ) :
       let table ← ProbComp.uniform (BitString n → BitString 1)
       (do
         let reply ← List.take 1 <$> ProbOracleComp.query ((), List.replicate n false)
-        return reply.headD false : WordOracleComp Unit Bool).run fun req =>
+        return reply.headD false : FunctionOracleComp Unit Bool).run fun req =>
         pure (randomFunctionOracle n table req.2))) =
       PMF.uniformOfFintype Bool := by
   have hhead (word : BitString 1) :
@@ -347,11 +347,11 @@ private noncomputable def ioFirstBitQuery : OracleDistinguisher := fun n _ => do
 
 private theorem isOraclePPT_ioFirstBitQuery : IsOraclePPT encBool ioFirstBitQuery := by
   have hq : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encPair encUnary encBits) encBits := by polytime
+      (encProd encUnary encBits) encBits := by polytime
   have hlim : ComputableInPolyTime (fun _ : ℕ × List Bool => (1 : ℕ))
-      (encPair encUnary encBits) encUnary := by fun_prop
+      (encProd encUnary encBits) encUnary := by fun_prop
   have hout : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.2.headD false)
-      (encPair (encPair encUnary encBits) encBits) encBool := by polytime
+      (encProd (encProd encUnary encBits) encBits) encBool := by polytime
   unfold ioFirstBitQuery
   exact ((IsOraclePPTOn.query_take () hq hlim).bind_with hout.isOraclePPTOn).isOraclePPT
 

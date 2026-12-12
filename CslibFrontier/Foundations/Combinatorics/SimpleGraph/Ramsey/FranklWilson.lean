@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Foundations.Combinatorics.SetFamily.FranklWilsonInclusion
 import CslibFrontier.Foundations.Combinatorics.SetFamily.RayChaudhuriWilson
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
@@ -28,8 +28,7 @@ as vertices, two of them adjacent when the size of their intersection is not con
 mod `p`. A vertex meets itself in `d` points, so the graph is loopless. With `n = |α|`:
 
 * a clique is a `d`-uniform family whose pairwise intersection sizes avoid `d` mod `p`. For a
-  prime `p` with `d ≡ -1 (mod p)` the allowed residues are the `p - 1` residues other than `-1`,
-  and the modular Frankl–Wilson bound gives at most `C(n, p - 1)` members
+  prime `p` with `p - 1 ≤ d`, the modular Frankl–Wilson bound gives at most `C(n, p - 1)` members
   (`SimpleGraph.cliqueFree_franklWilsonGraph`);
 * an independent set is a `d`-uniform family whose pairwise intersection sizes are congruent to `d`
   mod `p` and less than `d`, so lie among the `⌊d / p⌋` values `m p + (d mod p)`; the
@@ -52,7 +51,7 @@ Polynomial-time names and adjacency are in
 ## Main results
 
 * `SimpleGraph.cliqueFree_franklWilsonGraph`: no clique of size `C(|α|, p - 1) + 1` when `p` is
-  prime and `d ≡ -1 (mod p)`.
+  prime and `p - 1 ≤ d`.
 * `SimpleGraph.indepSetFree_franklWilsonGraph`: no independent set of size
   `C(|α|, ⌊d / p⌋) + 1`.
 * `SimpleGraph.choose_lt_ramseyNumber_franklWilson`:
@@ -87,19 +86,17 @@ theorem franklWilsonGraph_adj {p d : ℕ} {s t : {s : Finset α // #s = d}} :
 
 variable [Fintype α]
 
-/-- For a prime `p` and `d ≡ -1 (mod p)`, the Frankl–Wilson graph has no clique of size
+/-- For a prime `p` and `p - 1 ≤ d`, the Frankl–Wilson graph has no clique of size
 `C(|α|, p - 1) + 1`, by the modular Frankl–Wilson bound. -/
-theorem cliqueFree_franklWilsonGraph {p d : ℕ} [hp : Fact p.Prime] (hd : d % p = p - 1) :
+theorem cliqueFree_franklWilsonGraph {p d : ℕ} [Fact p.Prime] (hd : p - 1 ≤ d) :
     (franklWilsonGraph α p d).CliqueFree ((Fintype.card α).choose (p - 1) + 1) := by
   intro t ht
-  let L : Finset (ZMod p) := univ.erase (d : ZMod p)
-  have hLc : #L = p - 1 := by simp only [L, card_erase_of_mem (mem_univ _), card_univ, ZMod.card]
-  have h := Fintype.card_le_choose_of_card_inter_mem_zmod (ι := t) (fun s => s.val.val) L
+  have h := Fintype.card_le_choose_of_card_inter_ne_zmod (ι := t) (fun s => s.val.val)
     (fun s => s.val.property)
-    (fun i j hij => mem_erase.2 ⟨fun h => ht.isClique i.property j.property
-      (fun h' => hij (Subtype.ext h')) ((ZMod.natCast_eq_natCast_iff' _ _ _).1 h), mem_univ _⟩)
-    (notMem_erase _ _) (by rw [hLc, hd])
-  rw [Fintype.card_coe, ht.card_eq, hLc] at h; omega
+    (fun i j hij h => ht.isClique i.property j.property
+      (mt Subtype.ext hij) ((ZMod.natCast_eq_natCast_iff' _ _ _).1 h)) hd
+  rw [Fintype.card_coe, ht.card_eq] at h
+  omega
 
 /-- For `p > 0`, the Frankl–Wilson graph has no independent set of size `C(|α|, ⌊d / p⌋) + 1`, by
 the Ray-Chaudhuri–Wilson theorem. -/
@@ -146,9 +143,6 @@ private theorem sq_sub_one_eq (p : ℕ) (hp : 0 < p) : p ^ 2 - 1 = (p - 1) + p *
   rw [show (q + 1) ^ 2 = q + (q + 1) * q + 1 by ring]
   omega
 
-private theorem sq_sub_one_mod (p : ℕ) (hp : 0 < p) : (p ^ 2 - 1) % p = p - 1 := by
-  rw [sq_sub_one_eq p hp, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-
 private theorem sq_sub_one_div (p : ℕ) (hp : 0 < p) : (p ^ 2 - 1) / p = p - 1 := by
   rw [sq_sub_one_eq p hp, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt (by omega), Nat.zero_add]
 
@@ -164,7 +158,8 @@ theorem choose_lt_ramseyNumber_franklWilson (p : ℕ) [hp : Fact p.Prime] :
   rw [Fintype.card_finset_len, Fintype.card_fin] at h
   exact h.2 ⟨franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1),
     by simpa [Fintype.card_fin] using
-      cliqueFree_franklWilsonGraph (α := Fin (p ^ 3)) (sq_sub_one_mod p hp0),
+      cliqueFree_franklWilsonGraph (α := Fin (p ^ 3))
+        (Nat.sub_le_sub_right (Nat.le_self_pow two_ne_zero p) 1),
     by
       have hi := indepSetFree_franklWilsonGraph (α := Fin (p ^ 3)) (d := p ^ 2 - 1) hp0
       rwa [Fintype.card_fin, sq_sub_one_div p hp0] at hi⟩

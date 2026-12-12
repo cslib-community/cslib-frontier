@@ -9,18 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 
@@ -174,9 +166,8 @@ theorem computableInPolyTime_validGroupHashInput {blockLen : F.Desc → ℕ}
     ComputableInPolyTime
       (fun p : ℕ × (F.Desc × List Bool) × List Bool =>
         F.validGroupHashInput blockLen p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair (encPair F.encDesc encBits) encBits)) encBool := by
-  unfold validGroupHashInput
-  polytime
+      (encProd encUnary (encProd (encProd F.encDesc encBits) encBits)) encBool := by
+  realize_ppt [validGroupHashInput]
 
 /-- Evaluating `groupHash blockLen` is computable in polynomial time whenever `blockLen` is
 computable in polynomial time in unary. -/
@@ -184,10 +175,9 @@ theorem computableInPolyTime_groupHash {blockLen : F.Desc → ℕ}
     (hblock : ComputableInPolyTime blockLen F.encDesc encUnary) :
     ComputableInPolyTime
       (fun p : (F.Desc × List Bool) × List Bool => F.groupHash blockLen p.1 p.2)
-      (encPair (encPair F.encDesc encBits) encBits) encBits := by
+      (encProd (encProd F.encDesc encBits) encBits) encBits := by
   have _ := F.computableInPolyTime_encodePedersenCommit
-  unfold groupHash
-  polytime
+  realize_ppt [groupHash]
 
 /-- **Collision extraction for `groupHash`** (step 2 of the proof of [KatzLindell2020],
 Theorem 9.79, pp. 358–359): if `2 ^ blockLen d ≤ F.order d`, any valid collision `(x, y)` for
@@ -251,31 +241,29 @@ theorem succProbability_collisionGameFor_groupHash_le_discreteLogGame
         adversary n) ≤
       Game.succProbability
         (F.discreteLogGame setup (F.groupHashToDLAdversary blockLen adversary) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, groupHashSetup,
     discreteLogGame, groupHashToDLAdversary,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support (setup n) true fun d hd =>
-    PMF.bind_apply_mono_on_support _ true fun α _ =>
-      PMF.bind_apply_mono_on_support _ true fun pair _ => ?_
+  refine Game.succProbability_bind_mono_on_support (setup n) fun d hd =>
+    Game.succProbability_bind_mono_on_support _ fun α _ =>
+      Game.succProbability_bind_mono_on_support _ fun pair _ => ?_
   by_cases hcoll : isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
       (F.groupHash blockLen) (F.validGroupHashInput blockLen)
       n (d, F.encode d (α • F.generator d)) pair.1 pair.2 = true
   · simp [hcoll, F.extractNat_eq_of_isCollisionFor_groupHash blockLen n d α (hsize d hd) hcoll]
-  · simp [Bool.eq_false_iff.mpr hcoll]
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hcoll]
 
 /-- `groupHashToDLAdversary` is uniform strict PPT whenever `blockLen` is computable in polynomial
 time in unary and `adversary` is uniform strict PPT. -/
 theorem isPPTOn_groupHashToDLAdversary {blockLen : F.Desc → ℕ}
     (hblock : ComputableInPolyTime blockLen F.encDesc encUnary)
     {adversary : CollisionFinderFor (F.Desc × List Bool)}
-    (hA : IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) (encPair encBits encBits)
+    (hA : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits)
       (fun p => adversary p.1 p.2)) :
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun p => F.groupHashToDLAdversary blockLen adversary p.1 p.2) := by
-  unfold groupHashToDLAdversary
-  exact hA.bind_with (ComputableInPolyTime.isPPTOn (by fun_prop))
+  realize_ppt [groupHashToDLAdversary]
 
 /-- **Collision resistance of the discrete-logarithm hash family under the discrete-logarithm
 assumption** ([KatzLindell2020], Section 9.4.2, Theorem 9.79, pp. 358–359): if
@@ -289,7 +277,7 @@ theorem DiscreteLog.collisionResistantForOn_groupHash {F : PrimeOrderGroupFamily
     {blockLen : F.Desc → ℕ} (hblock : ComputableInPolyTime blockLen F.encDesc encUnary)
     (hsize : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, 2 ^ blockLen d ≤ F.order d) :
     CollisionResistantForOn (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
-      (encPair F.encDesc encBits) (F.groupHashSetup setup) (F.groupHash blockLen)
+      (encProd F.encDesc encBits) (F.groupHashSetup setup) (F.groupHash blockLen)
       (F.validGroupHashInput blockLen) := by
   refine CollisionResistantForOn.of_negligible fun adversary hA => negligible_of_eventually_le
     (hDL _ (F.isPPTOn_groupHashToDLAdversary hblock hA)) ?_

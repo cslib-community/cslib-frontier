@@ -16,18 +16,14 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Algebra.MvPolynomial.Rename
 
@@ -43,7 +39,7 @@ two-prover simulation:
 
 1. **Unconditional `NEXP` to succinct tableau CNF reduction** (`exists_succinctCNF_of_mem_NEXP`):
    every language `A ∈ NEXP enc` reduces to satisfiability of the uniform bit-field tableau CNF
-   `Cslib.Circuits.Boolean.Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)` for a fixed
+   `Cslib.Circuits.Boolean.Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)` for a fixed
    deterministic multi-tape machine `tm` and binary polynomial-time functions `n, T : α → ℕ` whose
    bit widths `colBits (T a)` and `timeBits (T a)` are polynomially bounded in `(enc a).length`.
 2. **Uniform polynomial-time decoder construction** (`computableInPolyTime_decoderCode`,
@@ -54,7 +50,7 @@ two-prover simulation:
    given a De Morgan decoder `c : Circuit signature Q (3 * (L + 1))` and an assignment
    polynomial `A : MvPolynomial (Fin L) F`, the polynomial `tableauConstraintPoly c A r` on
    `Q + c.size` variables checks gate consistency (`gateTracePoly R c`), 3-literal clause
-   violation (`clauseUnsatPoly c A`), and a random multilinear equality weight (`eqCubePoly r`). It
+   violation (`clauseUnsatPoly c A`), and a random multilinear equality weight (`eqPoly r`). It
    has individual degree at most `1 + 3 * c.size + 3 * (L + 1)`, vanishes identically on the cube
    iff `A` induces a satisfying assignment of `SuccinctVerifier.toCNF c` (or `succinctCNF`), and
    on unsatisfiable formulas induces a nonzero multilinear polynomial detected by Schwartz–Zippel
@@ -68,7 +64,7 @@ to the uniformly constructed succinct decoder for every `NEXP` language.
 * `Cslib.Complexity.MIP.opEvalField`, `Cslib.Complexity.MIP.eqBit`: field-valued De Morgan gate
   semantics and multilinear bit-equality indicator.
 * `Cslib.Complexity.MIP.gateTracePoly`, `Cslib.Complexity.MIP.clauseUnsatPoly`,
-  `Cslib.Complexity.MIP.eqCubePoly`, `Cslib.Complexity.MIP.tableauConstraintPoly`: algebraic
+  `Cslib.Complexity.MIP.tableauConstraintPoly`: algebraic
   arithmetization polynomials for a succinct 3CNF decoder.
 * `Cslib.Complexity.MIP.evalGateTraceMod`, `Cslib.Complexity.MIP.evalConstraintMod`: uniform
   natural-number mod-`p` evaluators computable in polynomial time over growing fields `ZMod p`.
@@ -81,6 +77,10 @@ to the uniformly constructed succinct decoder for every `NEXP` language.
   polynomial-time under binary `(n, T)`.
 * `Cslib.Complexity.MIP.exists_succinctDecoder_of_mem_NEXP`: `NEXP` reduction bundled with its
   polynomial-time succinct decoder circuit.
+* `Cslib.Complexity.MIP.eval_toCNF_ofBits_of_eval_succinctCNF`,
+  `Cslib.Complexity.MIP.satisfiable_toCNF_iff_succinctCNF`: the formula of a decoder circuit is
+  satisfied by a satisfying assignment of the succinct tableau formula read on the bits of the
+  labels, and is satisfiable exactly when the succinct formula is.
 * `Cslib.Complexity.MIP.tableauConstraintPoly_degreeOf_le`: individual degree bound.
 * `Cslib.Complexity.MIP.satisfiable_toCNF_iff_forall_eval_base_eq_zero`,
   `Cslib.Complexity.MIP.satisfiable_succinctCNF_iff_forall_eval_base_eq_zero`: exact Boolean
@@ -110,7 +110,7 @@ open scoped BigOperators ENNReal
 /-! ### Reduction from `NEXP` to succinct tableau CNF -/
 
 /-- **Unconditional `NEXP` to succinct tableau CNF reduction**: every `A ∈ NEXP enc` is decided
-by satisfiability of `Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)` for one deterministic
+by satisfiability of `Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)` for one deterministic
 multi-tape machine `tm` and binary polynomial-time bounds `n, T : α → ℕ` whose bit-widths are
 polynomially bounded in `(enc a).length`. This is the tableau step from the proof of
 [Babai, Fortnow and Lund, §4.2, Proposition 4.2][BabaiFortnowLund1991]. -/
@@ -121,8 +121,8 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
       ComputableInPolyTime n enc encNat ∧
       ComputableInPolyTime T enc encNat ∧
       PolyBounded (fun a => (enc a).length) (fun a => colBits (T a) + timeBits (T a)) ∧
-      ∀ a : α, (frame (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
-        (a ∈ A ↔ (Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)).Satisfiable) := by
+      ∀ a : α, (delimit (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
+        (a ∈ A ↔ (Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)).Satisfiable) := by
   obtain ⟨d, c₁, c₂, m, State₀, hfin₀, ntm, hdec⟩ := mem_NEXP_iff.mp hA
   obtain ⟨C, hbigO, -⟩ := MultiTapePTM.computableInO_decide_runClosedCoins (enc := enc)
     ntm.choiceTable
@@ -132,22 +132,13 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
   let M : ℕ := Nat.card (Turing.Action m Bool State₀)
   let n : α → ℕ := fun a => 2 * (enc a).length + 1 + M * (c₁ * 2 ^ (enc a).length ^ d + c₂)
   let T : α → ℕ := fun a => C * (n a + 1) + n a + 1
-  have hn_len (a : α) : (frame (enc a)).length ≤ n a := by
-    simp only [n, length_frame]
-    omega
+  have hn_len (a : α) : (delimit (enc a)).length ≤ n a := by enc_len [n]
   have hn_T (a : α) : n a < 2 * T a := by
     simp only [T]
     omega
-  have hpow2 : ComputableInPolyTime (fun a => 2 ^ (enc a).length ^ d) enc encNat :=
-    binary_two_pow.comp ((unary_pow d).comp (encoding_length enc))
-  have hlen_nat : ComputableInPolyTime (fun a => (enc a).length) enc encNat :=
-    unary_to_binary.comp (encoding_length enc)
-  have hn_pt : ComputableInPolyTime n enc encNat :=
-    binary_add' (binary_add' (binary_mul' (const 2) hlen_nat) (const 1))
-      (binary_mul' (const M) (binary_add' (binary_mul' (const c₁) hpow2) (const c₂)))
-  have hT_pt : ComputableInPolyTime T enc encNat :=
-    binary_add' (binary_add' (binary_mul' (const C) (binary_add' hn_pt (const 1))) hn_pt) (const 1)
-  have h2T_pt : ComputableInPolyTime (fun a => 2 * T a) enc encNat := binary_mul' (const 2) hT_pt
+  have hn_pt : ComputableInPolyTime n enc encNat := by polytime [n]
+  have hT_pt : ComputableInPolyTime T enc encNat := by polytime [T]
+  have h2T_pt : ComputableInPolyTime (fun a => 2 * T a) enc encNat := by polytime
   have hbits_poly : PolyBounded (fun a => (enc a).length)
       (fun a => colBits (T a) + timeBits (T a)) := by
     have h1 := h2T_pt.polyBounded_length
@@ -161,30 +152,27 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
   refine ⟨k, State, hF, hD, tm, n, T, hn_pt, hT_pt, hbits_poly, fun a =>
     ⟨hn_len a, hn_T a, ?_⟩⟩
   rw [@Tableau.satisfiable_succinctCNF_iff k State hF hD tm (n a) (T a) (hn_T a)
-    (frame (enc a)) (hn_len a), hdec.mem_iff_exists_checkChoices le_rfl]
+    (delimit (enc a)) (hn_len a), hdec.mem_iff_exists_checkChoices le_rfl]
   constructor
   · rintro ⟨w, hw, hcheck⟩
     have hw_len : w.length = M * (c₁ * 2 ^ (enc a).length ^ d + c₂) := hw
-    refine ⟨frame (enc a) ++ w, ?_, List.prefix_append _ _, ?_⟩
-    · simp only [n, List.length_append, length_frame, hw_len]
+    refine ⟨delimit (enc a) ++ w, ?_, List.prefix_append _ _, ?_⟩
+    · simp only [n, List.length_append, length_delimit, hw_len]
     · have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-        simp only [T, n, encPair_apply, List.length_append, length_frame, encBits_apply, hw_len]
-        omega)
-      simp only [encPair_apply, encBits_apply] at hrun
+        enc_len [T, n, hw_len])
+      simp only [encProd_apply, encBits_apply] at hrun
       rw [hrun.2,
         show decide (ntm.choiceTable.runClosedCoins w (enc a) = [true]) = true from hcheck]
       rfl
   · rintro ⟨y, hy, ⟨w, hw⟩, hout⟩
     have hw_len : w.length = M * (c₁ * 2 ^ (enc a).length ^ d + c₂) := by
       have hlen := congrArg List.length hw
-      simp only [n, List.length_append, length_frame, hy] at hlen
-      omega
+      enc_len [n, hy] at hlen
     refine ⟨w, hw_len, ?_⟩
     have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-      simp only [T, n, encPair_apply, List.length_append, length_frame, encBits_apply, hw_len]
-      omega)
-    have heq : encPair enc encBits (a, w) = y := by
-      simpa [encPair_apply, encBits_apply] using hw
+      enc_len [T, n, hw_len])
+    have heq : encProd enc encBits (a, w) = y := by
+      simpa [encProd_apply, encBits_apply] using hw
     rw [← heq, hrun.2] at hout
     simp only [encBool, OutView.ofList] at hout
     exact OutView.one.inj hout
@@ -196,59 +184,19 @@ section DecoderPolyTime
 private abbrev DecoderArg : Type := List Bool × ℕ × ℕ
 
 private abbrev encDecoderArg : DecoderArg ↪ List Bool :=
-  encPair encBits (encPair encNat encNat)
+  encProd encBits (encProd encNat encNat)
 
+@[local fun_prop]
 private theorem computableInPolyTime_colBits {α : Type} {enc : α ↪ List Bool}
     {T : α → ℕ} (hT : ComputableInPolyTime T enc encNat) :
     ComputableInPolyTime (fun a => colBits (T a)) enc encUnary :=
   binary_size.comp (binary_mul' (const 2) hT)
 
+@[local fun_prop]
 private theorem computableInPolyTime_timeBits {α : Type} {enc : α ↪ List Bool}
     {T : α → ℕ} (hT : ComputableInPolyTime T enc encNat) :
     ComputableInPolyTime (fun a => timeBits (T a)) enc encUnary :=
   binary_size.comp hT
-
-private theorem computableInPolyTime_argT :
-    ComputableInPolyTime (fun a : DecoderArg => a.2.2) encDecoderArg encNat :=
-  (snd _ _).comp (snd _ _)
-
-private theorem computableInPolyTime_pWidth (s : ℕ) :
-    ComputableInPolyTime (fun a : DecoderArg => s + colBits a.2.2 + timeBits a.2.2)
-      encDecoderArg encUnary :=
-  unary_add' (unary_add' (const s) (computableInPolyTime_colBits computableInPolyTime_argT))
-    (computableInPolyTime_timeBits computableInPolyTime_argT)
-
-private theorem computableInPolyTime_pWidthNat (s : ℕ) :
-    ComputableInPolyTime (fun a : DecoderArg => s + colBits a.2.2 + timeBits a.2.2)
-      encDecoderArg encNat :=
-  unary_to_binary.comp (computableInPolyTime_pWidth s)
-
-private theorem computableInPolyTime_inWidth (s : ℕ) :
-    ComputableInPolyTime (fun a : DecoderArg => 4 + (s + colBits a.2.2 + timeBits a.2.2))
-      encDecoderArg encUnary :=
-  unary_add' (const 4) (computableInPolyTime_pWidth s)
-
-private theorem computableInPolyTime_inWidthNat (s : ℕ) :
-    ComputableInPolyTime (fun a : DecoderArg => 4 + (s + colBits a.2.2 + timeBits a.2.2))
-      encDecoderArg encNat :=
-  unary_to_binary.comp (computableInPolyTime_inWidth s)
-
-private theorem computableInPolyTime_chainBase (s : ℕ) :
-    ComputableInPolyTime
-      (fun a : DecoderArg => Decoder.chainBase (4 + (s + colBits a.2.2 + timeBits a.2.2)))
-      encDecoderArg encNat := by
-  unfold Decoder.chainBase
-  exact binary_add' (binary_mul' (const 2) (computableInPolyTime_inWidthNat s)) (const 2)
-
-private theorem computableInPolyTime_treeBase (s : ℕ) :
-    ComputableInPolyTime
-      (fun a : DecoderArg =>
-        Decoder.treeBase (4 + (s + colBits a.2.2 + timeBits a.2.2))
-          (s + colBits a.2.2 + timeBits a.2.2))
-      encDecoderArg encNat := by
-  unfold Decoder.treeBase
-  exact binary_add' (computableInPolyTime_chainBase s)
-    (binary_mul' (const 14) (computableInPolyTime_pWidthNat s))
 
 private theorem computableInPolyTime_chainFields (s j : ℕ) :
     let fn := fun a : DecoderArg =>
@@ -258,438 +206,144 @@ private theorem computableInPolyTime_chainFields (s j : ℕ) :
     ComputableInPolyTime (fun a => (fn a).init) encDecoderArg encBool ∧
     ComputableInPolyTime (fun a => (fn a).off) encDecoderArg encNat ∧
     ComputableInPolyTime (fun a => (fn a).width) encDecoderArg encNat := by
-  have hx : ComputableInPolyTime (fun a : DecoderArg => a.1) encDecoderArg encBits := fst _ _
-  have hn : ComputableInPolyTime (fun a : DecoderArg => a.2.1) encDecoderArg encNat :=
-    (fst _ _).comp (snd _ _)
-  have hT := computableInPolyTime_argT
-  have hxlen : ComputableInPolyTime (fun a : DecoderArg => a.1.length) encDecoderArg encNat :=
-    unary_to_binary.comp (length_bits_comp hx)
-  have hcbB := unary_to_binary.comp (computableInPolyTime_colBits hT)
-  have htbB := unary_to_binary.comp (computableInPolyTime_timeBits hT)
-  have hP := computableInPolyTime_pWidth s
-  have hPB := computableInPolyTime_pWidthNat s
-  have hoff2 := binary_add' (const (4 + s)) hcbB
-  have hK1 : ComputableInPolyTime
-      (fun a : DecoderArg => 2 ^ (s + colBits a.2.2 + timeBits a.2.2) - 1)
-      encDecoderArg encNat :=
-    (binary_sub' (binary_two_pow.comp hP) (const 1)).of_enc_eq fun _ => rfl
-  have hK5 := binary_add' hn (const 1)
-  have hK6 := binary_mul' (const 2) hT
-  by_cases h0 : j = 0
-  · subst h0
-    simp only [Decoder.chain, ↓reduceIte]
-    exact ⟨const _, const _, const _, const _, hcbB⟩
-  by_cases h1 : j = 1
-  · subst h1; simp only [Decoder.chain, one_ne_zero, ↓reduceIte]
-    exact ⟨hK1, const _, const _, const _, hcbB⟩
-  by_cases h2 : j = 2
-  · subst h2; simp only [Decoder.chain, show (2 : ℕ) ≠ 0 by omega, show (2 : ℕ) ≠ 1 by omega,
-      ↓reduceIte]
-    exact ⟨const _, const _, const _, hoff2, htbB⟩
-  by_cases h3 : j = 3
-  · subst h3; simp only [Decoder.chain, show (3 : ℕ) ≠ 0 by omega, show (3 : ℕ) ≠ 1 by omega,
-      show (3 : ℕ) ≠ 2 by omega, ↓reduceIte]
-    exact ⟨const _, const _, const _, const _, hcbB⟩
-  by_cases h4 : j = 4
-  · subst h4; simp only [Decoder.chain, show (4 : ℕ) ≠ 0 by omega, show (4 : ℕ) ≠ 1 by omega,
-      show (4 : ℕ) ≠ 2 by omega, show (4 : ℕ) ≠ 3 by omega, ↓reduceIte]
-    exact ⟨hn, const _, const _, const _, hcbB⟩
-  by_cases h5 : j = 5
-  · subst h5; simp only [Decoder.chain, show (5 : ℕ) ≠ 0 by omega, show (5 : ℕ) ≠ 1 by omega,
-      show (5 : ℕ) ≠ 2 by omega, show (5 : ℕ) ≠ 3 by omega, show (5 : ℕ) ≠ 4 by omega, ↓reduceIte]
-    exact ⟨hK5, const _, const _, const _, hcbB⟩
-  by_cases h6 : j = 6
-  · subst h6; simp only [Decoder.chain, show (6 : ℕ) ≠ 0 by omega, show (6 : ℕ) ≠ 1 by omega,
-      show (6 : ℕ) ≠ 2 by omega, show (6 : ℕ) ≠ 3 by omega, show (6 : ℕ) ≠ 4 by omega,
-      show (6 : ℕ) ≠ 5 by omega, ↓reduceIte]
-    exact ⟨hK6, const _, const _, const _, hcbB⟩
-  by_cases h7 : j = 7
-  · subst h7; simp only [Decoder.chain, show (7 : ℕ) ≠ 0 by omega, show (7 : ℕ) ≠ 1 by omega,
-      show (7 : ℕ) ≠ 2 by omega, show (7 : ℕ) ≠ 3 by omega, show (7 : ℕ) ≠ 4 by omega,
-      show (7 : ℕ) ≠ 5 by omega, show (7 : ℕ) ≠ 6 by omega, ↓reduceIte]
-    exact ⟨hK6, const _, const _, const _, hcbB⟩
-  by_cases h8 : j = 8
-  · subst h8; simp only [Decoder.chain, show (8 : ℕ) ≠ 0 by omega, show (8 : ℕ) ≠ 1 by omega,
-      show (8 : ℕ) ≠ 2 by omega, show (8 : ℕ) ≠ 3 by omega, show (8 : ℕ) ≠ 4 by omega,
-      show (8 : ℕ) ≠ 5 by omega, show (8 : ℕ) ≠ 6 by omega, show (8 : ℕ) ≠ 7 by omega, ↓reduceIte]
-    exact ⟨hT, const _, const _, const _, hcbB⟩
-  by_cases h9 : j = 9
-  · subst h9; simp only [Decoder.chain, show (9 : ℕ) ≠ 0 by omega, show (9 : ℕ) ≠ 1 by omega,
-      show (9 : ℕ) ≠ 2 by omega, show (9 : ℕ) ≠ 3 by omega, show (9 : ℕ) ≠ 4 by omega,
-      show (9 : ℕ) ≠ 5 by omega, show (9 : ℕ) ≠ 6 by omega, show (9 : ℕ) ≠ 7 by omega,
-      show (9 : ℕ) ≠ 8 by omega, ↓reduceIte]
-    exact ⟨hT, const _, const _, const _, hcbB⟩
-  by_cases h10 : j = 10
-  · subst h10; simp only [Decoder.chain, show (10 : ℕ) ≠ 0 by omega, show (10 : ℕ) ≠ 1 by omega,
-      show (10 : ℕ) ≠ 2 by omega, show (10 : ℕ) ≠ 3 by omega, show (10 : ℕ) ≠ 4 by omega,
-      show (10 : ℕ) ≠ 5 by omega, show (10 : ℕ) ≠ 6 by omega, show (10 : ℕ) ≠ 7 by omega,
-      show (10 : ℕ) ≠ 8 by omega, show (10 : ℕ) ≠ 9 by omega, ↓reduceIte]
-    exact ⟨hT, const _, const _, hoff2, htbB⟩
-  by_cases h11 : j = 11
-  · subst h11; simp only [Decoder.chain, show (11 : ℕ) ≠ 0 by omega, show (11 : ℕ) ≠ 1 by omega,
-      show (11 : ℕ) ≠ 2 by omega, show (11 : ℕ) ≠ 3 by omega, show (11 : ℕ) ≠ 4 by omega,
-      show (11 : ℕ) ≠ 5 by omega, show (11 : ℕ) ≠ 6 by omega, show (11 : ℕ) ≠ 7 by omega,
-      show (11 : ℕ) ≠ 8 by omega, show (11 : ℕ) ≠ 9 by omega, show (11 : ℕ) ≠ 10 by omega,
-      ↓reduceIte]
-    exact ⟨hxlen, const _, const _, const _, hPB⟩
-  by_cases h12 : j = 12
-  · subst h12; simp only [Decoder.chain, show (12 : ℕ) ≠ 0 by omega, show (12 : ℕ) ≠ 1 by omega,
-      show (12 : ℕ) ≠ 2 by omega, show (12 : ℕ) ≠ 3 by omega, show (12 : ℕ) ≠ 4 by omega,
-      show (12 : ℕ) ≠ 5 by omega, show (12 : ℕ) ≠ 6 by omega, show (12 : ℕ) ≠ 7 by omega,
-      show (12 : ℕ) ≠ 8 by omega, show (12 : ℕ) ≠ 9 by omega, show (12 : ℕ) ≠ 10 by omega,
-      show (12 : ℕ) ≠ 11 by omega, ↓reduceIte]
-    exact ⟨const _, const _, const _, const _, hPB⟩
-  · simp only [Decoder.chain, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, ↓reduceIte]
-    exact ⟨const _, const _, const _, const _, hPB⟩
+  rcases j with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | j <;>
+    exact ⟨by polytime [Decoder.chain], by polytime [Decoder.chain],
+      by polytime [Decoder.chain], by polytime [Decoder.chain], by polytime [Decoder.chain]⟩
 
+@[local fun_prop]
 private theorem computableInPolyTime_fieldGates (s : ℕ) :
     ComputableInPolyTime
       (fun a : DecoderArg =>
         Decoder.fieldGates s (colBits a.2.2) (timeBits a.2.2) a.1 a.2.1 a.2.2)
       encDecoderArg (encList encGate) := by
-  have hx : ComputableInPolyTime (fun a : DecoderArg => a.1) encDecoderArg encBits := fst _ _
-  have hxlenU : ComputableInPolyTime (fun a : DecoderArg => a.1.length) encDecoderArg encUnary :=
-    length_bits_comp hx
-  have hP := computableInPolyTime_pWidth s
-  have hN := computableInPolyTime_inWidth s
-  have hNB := computableInPolyTime_inWidthNat s
-  have hPB := computableInPolyTime_pWidthNat s
   have hm : ComputableInPolyTime (fun a : DecoderArg => Nat.size a.1.length)
-      encDecoderArg encUnary := binary_size.comp (unary_to_binary.comp hxlenU)
-  -- Region 1: constants false and true.
-  have hconst : ComputableInPolyTime (fun _ : DecoderArg =>
-      [(.const false, ([] : List ℕ)), (.const true, [])]) encDecoderArg (encList encGate) :=
-    const _
-  -- Region 2: negations of inputs.
-  have hnot : ComputableInPolyTime (fun a : DecoderArg =>
-      (List.range (4 + (s + colBits a.2.2 + timeBits a.2.2))).map (fun i => (Op.not, [i])))
-      encDecoderArg (encList encGate) := by
-    refine mapWithInput (range.comp hN) ?_
-    have hi : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encNat := unary_to_binary.comp (snd _ _)
-    exact (const Op.not).prod (hi.cons' (const []))
-  -- Region 3: fourteen comparison chains.
+      encDecoderArg encUnary :=
+    binary_size.comp (by polytime)
+  let P (a : DecoderArg) := s + colBits a.2.2 + timeBits a.2.2
+  let N (a : DecoderArg) := 4 + P a
+  let base (a : DecoderArg) := Decoder.treeBase (N a) (P a)
+  let depth (a : DecoderArg) := Nat.size a.1.length
   have hchains : ComputableInPolyTime (fun a : DecoderArg =>
       (List.range 14).flatMap fun j =>
-        (List.range (s + colBits a.2.2 + timeBits a.2.2)).map
-          (Decoder.chainGate (4 + (s + colBits a.2.2 + timeBits a.2.2))
-            (s + colBits a.2.2 + timeBits a.2.2) j
+        (List.range (P a)).map
+          (Decoder.chainGate (N a) (P a) j
             (Decoder.chain s (colBits a.2.2) (timeBits a.2.2) a.1.length a.2.1 a.2.2 j)))
       encDecoderArg (encList encGate) := by
     refine flatMapConst (List.range 14) fun j _ => ?_
-    refine mapWithInput (range.comp hP) ?_
-    have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1)
-        (encPair encDecoderArg encUnary) encDecoderArg := fst _ _
-    have hiU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encUnary := snd _ _
-    have hiB : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encNat := unary_to_binary.comp hiU
-    obtain ⟨hKa0, hgt0, hinit0, hoff0, hwidth0⟩ := computableInPolyTime_chainFields s j
-    have hKa := hKa0.comp ha
-    have hgt := hgt0.comp ha
-    have hinit := hinit0.comp ha
-    have hoff := hoff0.comp ha
-    have hwidth := hwidth0.comp ha
-    have haN := hNB.comp ha
-    have haP := hPB.comp ha
-    have hbit : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+    obtain ⟨hK, hgt, hinit, hoff, hwidth⟩ := computableInPolyTime_chainFields s j
+    have _ : ComputableInPolyTime Decoder.andOr encBool encOp := of_finite _
+    have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
         (Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
           p.1.1.length p.1.2.1 p.1.2.2 j).K.testBit p.2)
-        (encPair encDecoderArg encUnary) encBool := binary_testBit hKa hiU
-    have hop : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
-        Decoder.andOr ((Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
-          p.1.1.length p.1.2.1 p.1.2.2 j).K.testBit p.2 ^^
-          (Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
-            p.1.1.length p.1.2.1 p.1.2.2 j).gt))
-        (encPair encDecoderArg encUnary) encOp :=
-      (of_finite (encIn := encBool) (encOut := encOp) Decoder.andOr).comp
-        (bool_xor.comp (hbit.prod hgt))
-    have hoffi := binary_add' hoff hiB
-    have harg0 := ite_decide (binary_lt' hiB hwidth)
-      (ite' hgt hoffi (binary_add' (binary_add' haN (const 2)) hoffi))
-      (ite' hgt haN (binary_add' haN (const 1)))
-    have hcbB := binary_add' (binary_mul' (const 2) haN) (const 2)
-    have harg1 := ite_decide (decide_eq' hiB (const 0))
-      (ite' hinit (binary_add' haN (const 1)) haN)
-      (binary_add' (binary_add' hcbB (binary_mul' (const j) haP)) (binary_sub' hiB (const 1)))
-    have hg : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
-        Decoder.chainGate (4 + (s + colBits p.1.2.2 + timeBits p.1.2.2))
-          (s + colBits p.1.2.2 + timeBits p.1.2.2) j
-          (Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
-            p.1.1.length p.1.2.1 p.1.2.2 j) p.2)
-        (encPair encDecoderArg encUnary) encGate := by
-      unfold Decoder.chainGate Decoder.chainBase
-      exact hop.prod (harg0.cons' (harg1.cons' (const [])))
-    exact hg
-  -- Region 4: decoder tree on `m = Nat.size a.1.length`, with `2 ^ ℓ ≤ 2 * a.1.length + 1`.
+        (encProd encDecoderArg encUnary) encBool :=
+      binary_testBit (hK.comp (fst _ _)) (snd _ _)
+    have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+        decide (p.2 < (Decoder.chain s (colBits p.1.2.2) (timeBits p.1.2.2)
+          p.1.1.length p.1.2.1 p.1.2.2 j).width))
+        (encProd encDecoderArg encUnary) encBool :=
+      binary_lt' (by polytime) (hwidth.comp (fst _ _))
+    polytime [Decoder.chainGate, Decoder.chainBase, N, P]
   have htree : ComputableInPolyTime (fun a : DecoderArg =>
-      Decoder.treeGates (4 + (s + colBits a.2.2 + timeBits a.2.2))
-        (Decoder.treeBase (4 + (s + colBits a.2.2 + timeBits a.2.2))
-          (s + colBits a.2.2 + timeBits a.2.2))
-        (Nat.size a.1.length))
+      Decoder.treeGates (N a) (base a) (depth a))
       encDecoderArg (encList encGate) := by
     let treeBounded (a : DecoderArg) : List (Op × List ℕ) :=
-      (List.range (Nat.size a.1.length + 1)).flatMap fun ℓ =>
+      (List.range (depth a + 1)).flatMap fun ℓ =>
         (List.range (min (2 * a.1.length + 1) (2 ^ ℓ))).map
-          (Decoder.treeGate (4 + (s + colBits a.2.2 + timeBits a.2.2))
-            (Decoder.treeBase (4 + (s + colBits a.2.2 + timeBits a.2.2))
-              (s + colBits a.2.2 + timeBits a.2.2)) ℓ)
+          (Decoder.treeGate (N a) (base a) ℓ)
     have hteq' (a : DecoderArg) :
-        Decoder.treeGates (4 + (s + colBits a.2.2 + timeBits a.2.2))
-          (Decoder.treeBase (4 + (s + colBits a.2.2 + timeBits a.2.2))
-            (s + colBits a.2.2 + timeBits a.2.2))
-          (Nat.size a.1.length) = treeBounded a := by
+        Decoder.treeGates (N a) (base a) (depth a) = treeBounded a := by
       unfold Decoder.treeGates treeBounded
       refine List.flatMap_congr fun ℓ hℓ => ?_
       rw [List.mem_range] at hℓ
-      have hm_pow : 2 ^ a.1.length.size ≤ 2 * a.1.length + 1 := by
-        rcases eq_or_ne a.1.length 0 with h0 | hne
-        · simp [h0]
-        · rw [Nat.size_eq_log_two_add_one hne, Nat.pow_succ']
-          have hlog := Nat.pow_log_le_self 2 hne
-          omega
-      have hle : 2 ^ ℓ ≤ 2 * a.1.length + 1 :=
-        (Nat.pow_le_pow_right (by norm_num) (by omega)).trans hm_pow
+      have hle := (Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_of_lt_succ hℓ)).trans
+        (Nat.two_pow_size_le a.1.length)
       rw [min_eq_right hle]
-    rw [show (fun a : DecoderArg =>
-        Decoder.treeGates (4 + (s + colBits a.2.2 + timeBits a.2.2))
-          (Decoder.treeBase (4 + (s + colBits a.2.2 + timeBits a.2.2))
-            (s + colBits a.2.2 + timeBits a.2.2))
-          (Nat.size a.1.length)) = treeBounded from funext hteq']
-    refine flatMapWithInput (range.comp (unary_add' hm (const 1))) ?_
-    have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1)
-        (encPair encDecoderArg encUnary) encDecoderArg := fst _ _
-    have hℓU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2)
-        (encPair encDecoderArg encUnary) encUnary := snd _ _
-    have hcap : ComputableInPolyTime (fun p : DecoderArg × ℕ => 2 * p.1.1.length + 1)
-        (encPair encDecoderArg encUnary) encUnary :=
-      unary_add' (unary_mul' (const 2) (hxlenU.comp ha)) (const 1)
-    have hpow2U : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+    rw [funext hteq']
+    have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
         min (2 * p.1.1.length + 1) (2 ^ p.2))
-        (encPair encDecoderArg encUnary) encUnary :=
-      binary_min_unary' hcap (binary_two_pow.comp hℓU)
-    refine mapWithInput (range.comp hpow2U) ?_
-    let encQ := encPair (encPair encDecoderArg encUnary) encUnary
-    have hp : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ => q.1.1) encQ encDecoderArg :=
-      (fst _ _).comp (fst _ _)
-    have hℓU' : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ => q.1.2) encQ encUnary :=
-      (snd _ _).comp (fst _ _)
-    have hqU' : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ => q.2) encQ encUnary :=
-      snd _ _
-    have hqB' := unary_to_binary.comp hqU'
-    have hℓ1U := unary_sub' hℓU' (const 1)
-    have hℓ1B := unary_to_binary.comp hℓ1U
-    have hpowPrev := binary_two_pow.comp hℓ1U
-    have hN' := hNB.comp hp
-    have htbB := (computableInPolyTime_treeBase s).comp hp
-    have hbit : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ => q.2.testBit (q.1.2 - 1))
-        encQ encBool := binary_testBit hqB' hℓ1U
-    have hbranch : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ =>
-        Decoder.treeGate (4 + (s + colBits q.1.1.2.2 + timeBits q.1.1.2.2))
-          (Decoder.treeBase (4 + (s + colBits q.1.1.2.2 + timeBits q.1.1.2.2))
-            (s + colBits q.1.1.2.2 + timeBits q.1.1.2.2))
-          q.1.2 q.2) encQ encGate := by
-      unfold Decoder.treeGate
-      have ha0 := binary_add' (binary_add' htbB (binary_sub' hpowPrev (const 1)))
-        (binary_mod' hqB' hpowPrev)
-      have ha1 := ite' hbit
-        (binary_add' (const 4) hℓ1B)
-        (binary_add' (binary_add' hN' (const 2)) (binary_add' (const 4) hℓ1B))
-      exact ite_decide (unary_eq' hℓU' (const 0))
-        (const (Op.const true, ([] : List ℕ)))
-        ((const Op.and).prod (ha0.cons' (ha1.cons' (const []))))
-    exact hbranch
-  -- Region 5: lookup chain across `x.length`.
+        (encProd encDecoderArg encUnary) encUnary :=
+      binary_min_unary' (by polytime) (by polytime)
+    have _ : ComputableInPolyTime (fun q : (DecoderArg × ℕ) × ℕ => q.2.testBit (q.1.2 - 1))
+        (encProd (encProd encDecoderArg encUnary) encUnary) encBool :=
+      binary_testBit (by polytime) (by polytime)
+    polytime [treeBounded, Decoder.treeGate, base, Decoder.treeBase, Decoder.chainBase, N, P, depth]
   have hor : ComputableInPolyTime (fun a : DecoderArg =>
-      (List.range a.1.length).map (Decoder.orGate
-        (4 + (s + colBits a.2.2 + timeBits a.2.2))
-        (Decoder.treeBase (4 + (s + colBits a.2.2 + timeBits a.2.2))
-          (s + colBits a.2.2 + timeBits a.2.2))
-        (Nat.size a.1.length)
-        (Decoder.orBase (4 + (s + colBits a.2.2 + timeBits a.2.2))
-          (s + colBits a.2.2 + timeBits a.2.2) (Nat.size a.1.length))
-        a.1))
+      (List.range a.1.length).map (Decoder.orGate (N a) (base a) (depth a)
+        (Decoder.orBase (N a) (P a) (depth a)) a.1))
       encDecoderArg (encList encGate) := by
-    refine mapWithInput (range.comp hxlenU) ?_
-    let encP := encPair encDecoderArg encUnary
-    have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1) encP encDecoderArg := fst _ _
-    have hiU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2) encP encUnary := snd _ _
-    have hiB := unary_to_binary.comp hiU
-    have hxbit : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1.1.getD p.2 false)
-        encP encBool := (bitsGetD false).comp ((hx.comp ha).prod hiU)
-    have hmU := hm.comp ha
-    have hpowm := binary_two_pow.comp hmU
-    have hpowm1 := binary_two_pow.comp (unary_add' hmU (const 1))
-    have haN := hNB.comp ha
-    have htb := (computableInPolyTime_treeBase s).comp ha
-    have hob : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
-        Decoder.orBase (4 + (s + colBits p.1.2.2 + timeBits p.1.2.2))
-          (s + colBits p.1.2.2 + timeBits p.1.2.2) (Nat.size p.1.1.length)) encP encNat := by
-      unfold Decoder.orBase
-      exact binary_add' htb (binary_sub' hpowm1 (const 1))
-    have hor1 : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
-        Decoder.orGate (4 + (s + colBits p.1.2.2 + timeBits p.1.2.2))
-          (Decoder.treeBase (4 + (s + colBits p.1.2.2 + timeBits p.1.2.2))
-            (s + colBits p.1.2.2 + timeBits p.1.2.2))
-          (Nat.size p.1.1.length)
-          (Decoder.orBase (4 + (s + colBits p.1.2.2 + timeBits p.1.2.2))
-            (s + colBits p.1.2.2 + timeBits p.1.2.2) (Nat.size p.1.1.length))
-          p.1.1 p.2) encP encGate := by
-      unfold Decoder.orGate
-      have ha0 := ite_decide (decide_eq' hiB (const 0)) haN
-        (binary_add' hob (binary_sub' hiB (const 1)))
-      have ha1 := ite' hxbit
-        (binary_add' (binary_add' htb (binary_sub' hpowm (const 1))) hiB) haN
-      exact (const Op.or).prod (ha0.cons' (ha1.cons' (const [])))
-    exact hor1
-  -- Combine all five gate regions.
-  have h12 := (listAppend encGate).comp (hconst.prod hnot)
-  have h123 := (listAppend encGate).comp (h12.prod hchains)
-  have h1234 := (listAppend encGate).comp (h123.prod htree)
-  exact ((listAppend encGate).comp (h1234.prod hor)).of_enc_eq fun _ => rfl
+    polytime [Decoder.orGate, Decoder.orBase, base, Decoder.treeBase, Decoder.chainBase,
+      N, P, depth]
+  dsimp only [N, P, base, depth] at hchains htree hor
+  polytime [Decoder.fieldGates]
 
+@[local fun_prop]
 private theorem computableInPolyTime_aWidth (s : ℕ) :
     ComputableInPolyTime
       (fun a : DecoderArg => Decoder.aWidth s (colBits a.2.2) (timeBits a.2.2) a.1 a.2.1 a.2.2)
       encDecoderArg encUnary := by
-  unfold Decoder.aWidth
-  exact unary_add' (computableInPolyTime_inWidth s)
-    ((length_list encGate).comp (computableInPolyTime_fieldGates s))
-
-private theorem computableInPolyTime_aWidthNat (s : ℕ) :
-    ComputableInPolyTime
-      (fun a : DecoderArg => Decoder.aWidth s (colBits a.2.2) (timeBits a.2.2) a.1 a.2.1 a.2.2)
-      encDecoderArg encNat :=
-  unary_to_binary.comp (computableInPolyTime_aWidth s)
+  polytime [Decoder.aWidth]
 
 private theorem computableInPolyTime_wireNat (s : ℕ) (j : Fin 28) :
     ComputableInPolyTime
       (fun p : DecoderArg × ℕ =>
         Decoder.wireNat s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.1 p.1.2.1 p.1.2.2 p.2 j)
-      (encPair encDecoderArg encUnary) encNat := by
-  let encP := encPair encDecoderArg encUnary
-  have ha : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1) encP encDecoderArg := fst _ _
-  have hoU : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.2) encP encUnary := snd _ _
-  have hx : ComputableInPolyTime (fun p : DecoderArg × ℕ => p.1.1) encP encBits :=
-    (fst _ _).comp ha
-  have hT := computableInPolyTime_argT.comp ha
-  have h2T := binary_mul' (const 2) hT
-  have hcbU := computableInPolyTime_colBits hT
-  have htbU := computableInPolyTime_timeBits hT
-  have hcbB := unary_to_binary.comp hcbU
-  have htbB := unary_to_binary.comp htbU
-  have hPU := (computableInPolyTime_pWidth s).comp ha
-  have hPB := (computableInPolyTime_pWidthNat s).comp ha
-  have hNB := (computableInPolyTime_inWidthNat s).comp ha
-  have haWB := (computableInPolyTime_aWidthNat s).comp ha
-  have hcb_base := (computableInPolyTime_chainBase s).comp ha
-  have htbB_base := (computableInPolyTime_treeBase s).comp ha
-  have hmU := binary_size.comp (unary_to_binary.comp (length_bits_comp hx))
-  have hpowm1 := binary_two_pow.comp (unary_add' hmU (const 1))
-  have hob_base : ComputableInPolyTime
-      (fun p : DecoderArg × ℕ =>
-        Decoder.orBase (4 + (s + colBits p.1.2.2 + timeBits p.1.2.2))
-          (s + colBits p.1.2.2 + timeBits p.1.2.2) (Nat.size p.1.1.length)) encP encNat := by
-    unfold Decoder.orBase
-    exact binary_add' htbB_base (binary_sub' hpowm1 (const 1))
-  have hxlenB := unary_to_binary.comp (length_bits_comp hx)
-  have hlook : ComputableInPolyTime
-      (fun p : DecoderArg × ℕ =>
-        Decoder.lookW s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.1) encP encNat := by
-    unfold Decoder.lookW
-    exact ite_decide (decide_eq' hxlenB (const 0)) hNB
-      (binary_add' hob_base (binary_sub' hxlenB (const 1)))
-  have hstrideU := unary_add' (unary_add' (const 2) hPU) (const 1)
-  have hlitU := unary_div' hoU hstrideU
-  have hlitB := unary_to_binary.comp hlitU
-  have hposU := unary_mod' hoU hstrideU
-  have hposB := unary_to_binary.comp hposU
-  have hqU := unary_sub' hposU (const 2)
-  have hqB := unary_to_binary.comp hqU
-  have hqsU := unary_sub' hqU (const s)
-  have hqsB := unary_to_binary.comp hqsU
-  have hqscU := unary_sub' hqsU hcbU
-  have hqscB := unary_to_binary.comp hqscU
-  have hbit2T := binary_testBit h2T hqsU
-  have hbitT := binary_testBit hT hqscU
-  have hmid (off : ℕ) := binary_add' (binary_add' haWB (binary_mul' hlitB (const (13 + s))))
-    (const off)
-  have hmidPos := binary_add' (binary_add' haWB (binary_mul' hlitB (const (13 + s)))) hposB
-  have hconstW {b : DecoderArg × ℕ → Bool} (hb : ComputableInPolyTime b encP encBool) :=
-    ite' hb (binary_add' hNB (const 1)) hNB
-  have hbitW {hoff hw hq : DecoderArg × ℕ → ℕ}
-      (hOff : ComputableInPolyTime hoff encP encNat)
-      (hW : ComputableInPolyTime hw encP encNat)
-      (hQ : ComputableInPolyTime hq encP encNat) :=
-    ite_decide (binary_lt' hQ hW) (binary_add' hOff hQ) hNB
-  have hchainW (k : ℕ) {hq : DecoderArg × ℕ → ℕ}
-      (hQ : ComputableInPolyTime hq encP encNat) :=
-    ite_decide (decide_eq' hQ (const 0)) (binary_add' hNB (const 1))
-      (binary_add' (binary_add' hcb_base (binary_mul' (const k) hPB)) (binary_sub' hQ (const 1)))
-  have hs_le_q := decide_and (unary_le' (const s) hqU) (unary_lt' hqU (unary_add' (const s) hcbU))
-  have hsc_le_q := unary_le' (unary_add' (const s) hcbU) hqU
-  let kk := (j.val - 1) / 3
-  have huW : ComputableInPolyTime
-      (fun p : DecoderArg × ℕ =>
-        Decoder.uWire s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.2.2
-          (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2) kk) encP encNat := by
-    by_cases hk0 : kk = 0
-    · simp only [Decoder.uWire, eq_true hk0, ↓reduceIte]
-      exact binary_add' (const 4) hqB
-    by_cases hk1 : kk = 1
-    · simp only [Decoder.uWire, eq_false hk0, eq_true hk1, ↓reduceIte, Decoder.bitW]
-      exact hbitW (const (4 + s)) hcbB hqB
-    by_cases hk5le : kk ≤ 5
-    · by_cases hk5 : kk = 5
-      · simp only [Decoder.uWire, eq_false hk0, eq_false hk1, eq_true hk5le, eq_true hk5,
-          ↓reduceIte, Decoder.constW]
-        exact ite_decide hs_le_q (hconstW hbit2T) hNB
-      · simp only [Decoder.uWire, eq_false hk0, eq_false hk1, eq_true hk5le, eq_false hk5,
-          ↓reduceIte, Decoder.bitW]
-        exact ite_decide hs_le_q (hbitW (const (4 + s)) hcbB hqsB) hNB
-    by_cases hk8le : kk ≤ 8
-    · by_cases hk8 : kk = 8
-      · simp only [Decoder.uWire, eq_false hk0, eq_false hk1, eq_false hk5le, eq_true hk8le,
-          eq_true hk8, ↓reduceIte, Decoder.constW]
-        exact ite_decide hsc_le_q (hconstW hbitT) hNB
-      · simp only [Decoder.uWire, eq_false hk0, eq_false hk1, eq_false hk5le, eq_true hk8le,
-          eq_false hk8, ↓reduceIte, Decoder.bitW]
-        exact ite_decide hsc_le_q (hbitW (binary_add' (const (4 + s)) hcbB) htbB hqscB) hNB
-    · simp only [Decoder.uWire, eq_false hk0, eq_false hk1, eq_false hk5le, eq_false hk8le,
-        ↓reduceIte]
-      exact hNB
-  have hvW : ComputableInPolyTime
-      (fun p : DecoderArg × ℕ =>
-        Decoder.vWire s (colBits p.1.2.2) (timeBits p.1.2.2)
-          (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2) kk) encP encNat := by
-    by_cases hk1 : kk = 1
-    · simp only [Decoder.vWire, eq_true hk1, ↓reduceIte, Decoder.chainW]
-      exact hchainW 0 hqB
-    by_cases hk3 : kk = 3
-    · simp only [Decoder.vWire, eq_false hk1, eq_true hk3, ↓reduceIte, Decoder.chainW]
-      exact ite_decide hs_le_q (hchainW 0 hqsB) hNB
-    by_cases hk4 : kk = 4
-    · simp only [Decoder.vWire, eq_false hk1, eq_false hk3, eq_true hk4, ↓reduceIte,
-        Decoder.chainW]
-      exact ite_decide hs_le_q (hchainW 1 hqsB) hNB
-    by_cases hk7 : kk = 7
-    · simp only [Decoder.vWire, eq_false hk1, eq_false hk3, eq_false hk4, eq_true hk7, ↓reduceIte,
-        Decoder.chainW]
-      exact ite_decide hsc_le_q (hchainW 2 hqscB) hNB
-    · simp only [Decoder.vWire, eq_false hk1, eq_false hk3, eq_false hk4, eq_false hk7, ↓reduceIte]
-      exact hNB
+      (encProd encDecoderArg encUnary) encNat := by
+  let encP := encProd encDecoderArg encUnary
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ => Nat.size p.1.1.length) encP encUnary :=
+    binary_size.comp (by polytime)
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      (2 * p.1.2.2).testBit
+        (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2 - s)) encP encBool :=
+    binary_testBit (by polytime) (by polytime)
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      p.1.2.2.testBit
+        (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2 - s - colBits p.1.2.2))
+      encP encBool :=
+    binary_testBit (by polytime) (by polytime)
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      decide (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2 < colBits p.1.2.2))
+      encP encBool := by polytime
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      decide (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2 - s < colBits p.1.2.2))
+      encP encBool := by polytime
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      decide (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2 - s - colBits p.1.2.2 <
+        timeBits p.1.2.2)) encP encBool := by polytime
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      Decoder.lookW s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.1) encP encNat := by
+    polytime [Decoder.lookW, Decoder.orBase, Decoder.treeBase, Decoder.chainBase]
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      Decoder.uWire s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.2.2
+        (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2) ((j.val - 1) / 3))
+      encP encNat := by
+    polytime [Decoder.uWire, Decoder.bitW, Decoder.constW]
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      Decoder.vWire s (colBits p.1.2.2) (timeBits p.1.2.2)
+        (p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) - 2) ((j.val - 1) / 3))
+      encP encNat := by
+    polytime [Decoder.vWire, Decoder.chainW, Decoder.chainBase]
+  have _ : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      Decoder.aWidth s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.1 p.1.2.1 p.1.2.2)
+      encP encUnary := (computableInPolyTime_aWidth s).comp (fst _ _)
+  have hmid (c : ℕ) : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      Decoder.aWidth s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.1 p.1.2.1 p.1.2.2 +
+        p.2 / (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) * (13 + s) + c)
+      encP encNat := unary_to_binary.comp (by polytime)
+  have hmidPos : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
+      Decoder.aWidth s (colBits p.1.2.2) (timeBits p.1.2.2) p.1.1 p.1.2.1 p.1.2.2 +
+        p.2 / (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1) * (13 + s) +
+        p.2 % (2 + (s + colBits p.1.2.2 + timeBits p.1.2.2) + 1))
+      encP encNat := unary_to_binary.comp (by polytime)
   unfold Decoder.wireNat
-  exact ite_decide (unary_lt' hposU (const 2))
-    (ite_decide (const (decide (j.val = 0))) hmidPos hNB)
-    (ite_decide (unary_lt' hposU (unary_add' (const 2) hPU))
-      (ite_decide (const (decide (j.val = 0)))
-        (ite_decide (unary_lt' hqU (const s)) hmidPos hNB)
-        (ite_decide (const (decide ((j.val - 1) % 3 = 0)))
-          (hmid (2 + s + kk))
-          (ite_decide (const (decide ((j.val - 1) % 3 = 1))) huW hvW)))
+  refine ite_decide (by polytime) (ite_decide (const (decide (j.val = 0))) hmidPos (by polytime))
+    (ite_decide (by polytime) ?_
       (ite_decide (const (decide (j.val = 0))) (hmid (2 + s + 9))
         (ite_decide (const (decide (j.val = 1))) (hmid (2 + s + 10))
-          (ite_decide (const (decide (j.val = 2))) hlook hNB))))
+          (ite_decide (const (decide (j.val = 2))) (by polytime) (by polytime)))))
+  refine ite_decide (const (decide (j.val = 0)))
+    (ite_decide (by polytime) hmidPos (by polytime))
+    (ite_decide (const (decide ((j.val - 1) % 3 = 0))) (hmid (2 + s + (j.val - 1) / 3))
+      (ite_decide (const (decide ((j.val - 1) % 3 = 1))) (by polytime) (by polytime)))
 
 private theorem computableInPolyTime_keyWires (k : ℕ) (State : Type) [Fintype State] :
     ComputableInPolyTime (fun a : DecoderArg =>
@@ -697,15 +351,8 @@ private theorem computableInPolyTime_keyWires (k : ℕ) (State : Type) [Fintype 
         (List.range (4 + slotBits k State + 14)).map
           (Decoder.keyWire (slotBits k State) (colBits a.2.2) (timeBits a.2.2))))
       encDecoderArg encCode := by
-  have hPB := computableInPolyTime_pWidthNat (slotBits k State)
-  have hcbB := computableInPolyTime_chainBase (slotBits k State)
   refine (const []).prod (mapConst (List.range (4 + slotBits k State + 14)) fun i _ => ?_)
-  unfold Decoder.keyWire
-  split_ifs
-  · exact const _
-  · exact binary_add'
-      (binary_add' hcbB (binary_mul' (const (i - (4 + slotBits k State))) hPB))
-      (binary_sub' hPB (const 1))
+  polytime [Decoder.keyWire, Decoder.chainBase]
 
 private theorem computableInPolyTime_midCode {k : ℕ} {State : Type} [Fintype State]
     [DecidableEq State] (tm : MultiTapeTM k Bool State) :
@@ -724,28 +371,20 @@ private theorem computableInPolyTime_midCode {k : ℕ} {State : Type} [Fintype S
           List.range (Decoder.aWidth (slotBits k State) (colBits a.2.2) (timeBits a.2.2)
             a.1 a.2.1 a.2.2)))
       encDecoderArg encCode := by
-  have hNB := computableInPolyTime_inWidthNat (slotBits k State)
   have haW := computableInPolyTime_aWidth (slotBits k State)
-  have haWB := computableInPolyTime_aWidthNat (slotBits k State)
-  have haRange : ComputableInPolyTime
-      (fun a : DecoderArg =>
-        List.range (Decoder.aWidth (slotBits k State) (colBits a.2.2) (timeBits a.2.2)
-          a.1 a.2.1 a.2.2))
-      encDecoderArg (encList encNat) :=
+  have haWB : ComputableInPolyTime (fun a : DecoderArg =>
+      Decoder.aWidth (slotBits k State) (colBits a.2.2) (timeBits a.2.2) a.1 a.2.1 a.2.2)
+      encDecoderArg encNat := unary_to_binary.comp haW
+  have haRange : ComputableInPolyTime (fun a : DecoderArg =>
+      List.range (Decoder.aWidth (slotBits k State) (colBits a.2.2) (timeBits a.2.2)
+        a.1 a.2.1 a.2.2)) encDecoderArg (encList encNat) :=
     (mapWith (unary_to_binary.comp (snd encBool encUnary)) (const true)
       (range.comp haW)).of_enc_eq fun _ => congrArg (encList encNat) (by simp)
-  have hfieldCode := (computableInPolyTime_fieldGates (slotBits k State)).prod haRange
-  have hconstT : ComputableInPolyTime (fun _ : DecoderArg => (Decoder.tableCircuit tm).code)
-      encDecoderArg encCode := const _
-  have hid : ComputableInPolyTime (fun a : DecoderArg =>
-      (([] : List (Op × List ℕ)),
-        List.range (Decoder.aWidth (slotBits k State) (colBits a.2.2) (timeBits a.2.2)
-          a.1 a.2.1 a.2.2)))
-      encDecoderArg encCode :=
-    (const (encOut := encList encGate) []).prod haRange
-  have h1 := computableInPolyTime_compCode haWB hconstT (computableInPolyTime_keyWires k State)
-  have h2 := computableInPolyTime_appendCode haWB hid h1
-  exact computableInPolyTime_compCode hNB h2 hfieldCode
+  have h1 := computableInPolyTime_compCode haWB (const (Decoder.tableCircuit tm).code)
+    (computableInPolyTime_keyWires k State)
+  have h2 := computableInPolyTime_appendCode haWB ((const []).prod haRange) h1
+  exact computableInPolyTime_compCode (by polytime) h2
+    ((computableInPolyTime_fieldGates (slotBits k State)).prod haRange)
 
 private theorem computableInPolyTime_outStage (k : ℕ) (State : Type) [Fintype State] :
     ComputableInPolyTime (fun a : DecoderArg =>
@@ -758,30 +397,14 @@ private theorem computableInPolyTime_outStage (k : ℕ) (State : Type) [Fintype 
             (fun j => Decoder.wireNat (slotBits k State) (colBits a.2.2) (timeBits a.2.2)
               a.1 a.2.1 a.2.2 o j)))
       encDecoderArg encCode := by
-  have hP := computableInPolyTime_pWidth (slotBits k State)
-  have haWB := computableInPolyTime_aWidthNat (slotBits k State)
-  have houtCount : ComputableInPolyTime (fun a : DecoderArg =>
-      3 * (2 + (slotBits k State + colBits a.2.2 + timeBits a.2.2) + 1))
-      encDecoderArg encUnary :=
-    unary_mul' (const 3) (unary_add' (unary_add' (const 2) hP) (const 1))
-  have houtBlocks : ComputableInPolyTime (fun a : DecoderArg =>
-      (List.range (3 * (2 + (slotBits k State + colBits a.2.2 + timeBits a.2.2) + 1))).map
-        fun o => formulaCode (Decoder.aWidth (slotBits k State) (colBits a.2.2) (timeBits a.2.2)
-            a.1 a.2.1 a.2.2 + 3 * (13 + slotBits k State))
-          Decoder.outTemplate
-          (fun j => Decoder.wireNat (slotBits k State) (colBits a.2.2) (timeBits a.2.2)
-            a.1 a.2.1 a.2.2 o j))
-      encDecoderArg (encList encCode) := by
-    refine mapWithInput (range.comp houtCount) ?_
-    have hwidth : ComputableInPolyTime (fun p : DecoderArg × ℕ =>
-        Decoder.aWidth (slotBits k State) (colBits p.1.2.2) (timeBits p.1.2.2)
-          p.1.1 p.1.2.1 p.1.2.2 + 3 * (13 + slotBits k State))
-        (encPair encDecoderArg encUnary) encNat :=
-      binary_add' (haWB.comp (fst _ _)) (const (3 * (13 + slotBits k State)))
-    exact computableInPolyTime_formulaCode Decoder.outTemplate hwidth
-      (computableInPolyTime_wireNat (slotBits k State))
-  exact computableInPolyTime_appendCodes
-    (binary_add' haWB (const (3 * (13 + slotBits k State)))) houtBlocks
+  have haWB : ComputableInPolyTime (fun a : DecoderArg =>
+      Decoder.aWidth (slotBits k State) (colBits a.2.2) (timeBits a.2.2) a.1 a.2.1 a.2.2)
+      encDecoderArg encNat := unary_to_binary.comp (computableInPolyTime_aWidth (slotBits k State))
+  exact computableInPolyTime_appendCodes (binary_add' haWB (const _))
+    (mapWithInput (by polytime)
+      (computableInPolyTime_formulaCode Decoder.outTemplate
+        (binary_add' (haWB.comp (fst _ _)) (const _))
+        (computableInPolyTime_wireNat (slotBits k State))))
 
 /-- **Uniform polynomial-time construction of the succinct tableau decoder**: for every multi-tape
 machine `tm`, `Tableau.Decoder.decoderCode tm (x, n, T)` is computable in polynomial time in
@@ -790,13 +413,13 @@ exponentially large runs or CNFs [Williams, Theorem 6.1][Williams2010]. -/
 theorem computableInPolyTime_decoderCode {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
     (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (Decoder.decoderCode tm)
-      (encPair encBits (encPair encNat encNat)) encCode := by
+      (encProd encBits (encProd encNat encNat)) encCode := by
   change ComputableInPolyTime (Decoder.decoderCode tm) encDecoderArg encCode
-  refine (computableInPolyTime_compCode (computableInPolyTime_inWidthNat (slotBits k State))
+  have hNB : ComputableInPolyTime (fun a : DecoderArg =>
+      4 + (slotBits k State + colBits a.2.2 + timeBits a.2.2)) encDecoderArg encNat := by polytime
+  refine (computableInPolyTime_compCode hNB
     (computableInPolyTime_outStage k State) (computableInPolyTime_midCode tm)).of_enc_eq
-      fun a => congrArg encCode ?_
-  rcases a with ⟨x, n, T⟩
-  rw [Decoder.decoderCode]
+      fun ⟨_, _, _⟩ => congrArg encCode (by rw [Decoder.decoderCode])
 
 /-- Every native `NEXP` language has a polynomial-time succinct decoder. The gate code and both
 unary address widths are computable in polynomial time. The frame length and clock bounds let
@@ -805,41 +428,29 @@ theorem exists_succinctDecoder_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} 
     (hA : A ∈ NEXP enc) :
     ∃ (k : ℕ) (State : Type) (_ : Fintype State) (_ : DecidableEq State)
       (tm : MultiTapeTM k Bool State) (n T : α → ℕ),
-      ComputableInPolyTime (fun a => Decoder.decoderCode tm (frame (enc a), n a, T a))
+      ComputableInPolyTime (fun a => Decoder.decoderCode tm (delimit (enc a), n a, T a))
         enc encCode ∧
       ComputableInPolyTime (fun a => Tableau.clauseBits k State (T a)) enc encUnary ∧
       ComputableInPolyTime (fun a => Tableau.labelBits k State (T a)) enc encUnary ∧
-      ∀ a : α, (frame (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
-        (a ∈ A ↔ (Tableau.succinctCNF tm (frame (enc a)) (n a) (T a)).Satisfiable) ∧
+      ∀ a : α, (delimit (enc a)).length ≤ n a ∧ n a < 2 * T a ∧
+        (a ∈ A ↔ (Tableau.succinctCNF tm (delimit (enc a)) (n a) (T a)).Satisfiable) ∧
         ∃ c : Circuit signature (Tableau.clauseBits k State (T a))
           (3 * (Tableau.labelBits k State (T a) + 1)),
-          c.code = Decoder.decoderCode tm (frame (enc a), n a, T a) ∧
+          c.code = Decoder.decoderCode tm (delimit (enc a), n a, T a) ∧
           c.size ≤ Decoder.sizeConst tm *
-            (colBits (T a) + timeBits (T a) + (frame (enc a)).length + 1) ∧
+            (colBits (T a) + timeBits (T a) + (delimit (enc a)).length + 1) ∧
           ∀ idx < 2 ^ Tableau.clauseBits k State (T a),
             List.ofFn (c.eval interpretation fun i => idx.testBit i) =
-              (Tableau.clauseAt tm (frame (enc a)) (n a) (T a) idx).flatMap
+              (Tableau.clauseAt tm (delimit (enc a)) (n a) (T a) idx).flatMap
                 (Decoder.litBits (Tableau.labelBits k State (T a))) := by
   obtain ⟨k, State, hfin, hdecEq, tm, n, T, hn_pt, hT_pt, _, hmem⟩ :=
     exists_succinctCNF_of_mem_NEXP hA
-  have henc : ComputableInPolyTime enc enc encBits := of_eq fun _ => rfl
-  have hframe : ComputableInPolyTime (fun a => frame (enc a)) enc encBits := by fun_prop
-  have harg : ComputableInPolyTime (fun a => (frame (enc a), n a, T a)) enc
-      (encPair encBits (encPair encNat encNat)) :=
-    hframe.prod (hn_pt.prod hT_pt)
-  have hp := unary_add' (unary_add' (const (slotBits k State)) (computableInPolyTime_colBits hT_pt))
-    (computableInPolyTime_timeBits hT_pt)
-  have hQ : ComputableInPolyTime (fun a => Tableau.clauseBits k State (T a)) enc encUnary := by
-    unfold Tableau.clauseBits
-    exact unary_add' (const 4) hp
-  have hL : ComputableInPolyTime (fun a => Tableau.labelBits k State (T a)) enc encUnary := by
-    unfold Tableau.labelBits
-    exact unary_add' (const 2) hp
-  refine ⟨k, State, hfin, hdecEq, tm, n, T,
-    (@computableInPolyTime_decoderCode k State hfin hdecEq tm).comp harg, hQ, hL, fun a => ?_⟩
+  have _ := @computableInPolyTime_decoderCode k State hfin hdecEq tm
+  refine ⟨k, State, hfin, hdecEq, tm, n, T, by polytime,
+    by polytime [Tableau.clauseBits], by polytime [Tableau.labelBits], fun a => ?_⟩
   obtain ⟨hle, hlt, hsat⟩ := hmem a
   exact ⟨hle, hlt, hsat,
-    @Decoder.exists_decoder k State hfin hdecEq tm (frame (enc a)) (n a) (T a) hlt hle⟩
+    @Decoder.exists_decoder k State hfin hdecEq tm (delimit (enc a)) (n a) (T a) hlt hle⟩
 
 end DecoderPolyTime
 
@@ -912,18 +523,12 @@ noncomputable def clauseUnsatPoly {Q L : ℕ} {R : Type*} [CommRing R]
     let val : MvPolynomial (Fin (Q + c.size)) R := rename addr A
     sign * (1 - val) + (1 - sign) * val
 
-/-- Multilinear equality indicator `∏ᵢ (rᵢ Xᵢ + (1 - rᵢ)(1 - Xᵢ))`: on Boolean `y`, evaluates to
-`eval r (indicatorPoly y)`. -/
-noncomputable def eqCubePoly {N : ℕ} {R : Type*} [CommRing R] (r : Fin N → R) :
-    MvPolynomial (Fin N) R :=
-  ∏ i : Fin N, (C (r i) * X i + C (1 - r i) * (1 - X i))
-
 /-- Combined arithmetized constraint polynomial
-`eqCubePoly r * gateTracePoly c * clauseUnsatPoly c A` for succinct 3CNF verification over `R`. -/
+`eqPoly r * gateTracePoly c * clauseUnsatPoly c A` for succinct 3CNF verification over `R`. -/
 noncomputable def tableauConstraintPoly {Q L : ℕ} {R : Type*} [CommRing R]
     (c : Circuit signature Q (3 * (L + 1))) (A : MvPolynomial (Fin L) R)
     (r : Fin (Q + c.size) → R) : MvPolynomial (Fin (Q + c.size)) R :=
-  eqCubePoly r * gateTracePoly R c * clauseUnsatPoly c A
+  eqPoly r * gateTracePoly R c * clauseUnsatPoly c A
 
 /-! ### Degree bounds -/
 
@@ -946,32 +551,6 @@ private theorem totalDegree_opEvalField_le {R : Type*} [CommRing R] {op : Op} {N
   | or =>
     refine (totalDegree_sub _ _).trans (max_le ((totalDegree_add _ _).trans (max_le
       (ha.trans (by omega)) (hb.trans (by omega)))) ((totalDegree_mul _ _).trans (by omega)))
-
-/-- Every variable in `eqCubePoly r` has degree at most `1`. -/
-theorem eqCubePoly_degreeOf_le {N : ℕ} {R : Type*} [CommRing R] (r : Fin N → R) (v : Fin N) :
-    (eqCubePoly r).degreeOf v ≤ 1 := by
-  unfold eqCubePoly
-  refine (degreeOf_prod_le v _ _).trans ?_
-  have hX (u v : Fin N) :
-      degreeOf v (X u : MvPolynomial (Fin N) R) ≤ if u = v then 1 else 0 := by
-    classical
-    rw [degreeOf_def]
-    exact (Multiset.count_le_of_le v (degrees_X' u)).trans (by
-      by_cases huv : u = v
-      · subst huv; simp
-      · simp [huv, Ne.symm huv])
-  have hone : degreeOf v (1 : MvPolynomial (Fin N) R) = 0 := by
-    classical simp [degreeOf_def, degrees_one]
-  calc ∑ i : Fin N, degreeOf v (C (r i) * X i + C (1 - r i) * (1 - X i))
-      ≤ ∑ i : Fin N, (if i = v then 1 else 0) := Finset.sum_le_sum fun i _ => by
-        refine (degreeOf_add_le v _ _).trans (max_le ?_ ?_)
-        · refine (degreeOf_mul_le v _ _).trans ?_
-          simpa [degreeOf_C] using hX i v
-        · refine (degreeOf_mul_le v _ _).trans ?_
-          have h1 : degreeOf v (1 - X i : MvPolynomial (Fin N) R) ≤ if i = v then 1 else 0 :=
-            (degreeOf_sub_le v _ _).trans (max_le (by simp [hone]) (hX i v))
-          simpa only [degreeOf_C, zero_add] using h1
-    _ = 1 := by simp
 
 /-- Total degree of `gateTracePoly R c` is at most `3 * c.size`. -/
 theorem gateTracePoly_totalDegree_le {Q M : ℕ} (R : Type*) [CommRing R]
@@ -1049,13 +628,13 @@ theorem tableauConstraintPoly_degreeOf_le {Q L : ℕ} {R : Type*} [CommRing R]
     (v : Fin (Q + c.size)) :
     (tableauConstraintPoly c A r).degreeOf v ≤ 1 + 3 * c.size + 3 * (L + 1) := by
   unfold tableauConstraintPoly
-  have h1 := eqCubePoly_degreeOf_le r v
+  have h1 := degreeOf_eqPoly_le_one r v
   have h2 :=
     (degreeOf_le_totalDegree (gateTracePoly R c) v).trans (gateTracePoly_totalDegree_le R c)
   have h3 := (degreeOf_le_totalDegree (clauseUnsatPoly c A) v).trans
     (clauseUnsatPoly_totalDegree_le c hA)
   refine (degreeOf_mul_le v _ _).trans ?_
-  have h12 := degreeOf_mul_le v (eqCubePoly r) (gateTracePoly R c)
+  have h12 := degreeOf_mul_le v (eqPoly r) (gateTracePoly R c)
   omega
 
 /-! ### Boolean soundness and completeness -/
@@ -1271,6 +850,150 @@ theorem satisfiable_toCNF_iff_forall_eval_base_eq_zero {Q L : ℕ} {F : Type*} [
   · rintro ⟨A, _, hA⟩
     exact satisfiable_toCNF_of_forall_eval_base_eq_zero c A hA
 
+/-- Literal `r` of the clause that a circuit decoding `clauseAt tm x n T` writes at the address
+`idx`: its address bits read little-endian are the variable of literal `r` of
+`clauseAt tm x n T idx`, and its sign bit is the sign. -/
+private theorem ofBits_addressWire_and_signWire {k : ℕ} {State : Type} [Fintype State]
+    [DecidableEq State] (tm : MultiTapeTM k Bool State) {x : List Bool} {n T : ℕ} (hn : n < 2 * T)
+    (hx : x.length ≤ n)
+    (c : Circuit signature (Tableau.clauseBits k State T)
+      (3 * (Tableau.labelBits k State T + 1)))
+    (hc : ∀ idx < 2 ^ Tableau.clauseBits k State T,
+      List.ofFn (c.eval interpretation fun i => idx.testBit i) =
+        (Tableau.clauseAt tm x n T idx).flatMap
+          (Decoder.litBits (Tableau.labelBits k State T)))
+    (idx : ℕ) (hidx : idx < 2 ^ Tableau.clauseBits k State T) (r : Fin 3) :
+    (Nat.ofBits fun i : Fin (Tableau.labelBits k State T) =>
+        c.eval interpretation (fun i => idx.testBit i)
+          (SuccinctVerifier.addressWire (Tableau.labelBits k State T) r i)) =
+      ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1 ∧
+    c.eval interpretation (fun i => idx.testBit i)
+        (SuccinctVerifier.signWire (Tableau.labelBits k State T) r) =
+      ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).2 := by
+  let L := Tableau.labelBits k State T
+  have hcl_mem : Tableau.clauseAt tm x n T idx ∈ Tableau.succinctCNF tm x n T := by
+    simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
+    exact ⟨idx, hidx, rfl⟩
+  have hr_lt : r.val < (Tableau.clauseAt tm x n T idx).length :=
+    (Tableau.length_of_mem_succinctCNF tm hcl_mem).symm ▸ r.isLt
+  have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
+      (Tableau.clauseAt tm x n T idx)[r.val] := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
+  have hmem : (Tableau.clauseAt tm x n T idx)[r.val] ∈ Tableau.clauseAt tm x n T idx :=
+    List.getElem_mem hr_lt
+  have hlt : (Tableau.clauseAt tm x n T idx)[r.val].1 < 2 ^ L :=
+    Tableau.lt_two_pow_labelBits_of_mem_vars tm hn hx
+      (CNF.mem_vars.mpr ⟨_, hcl_mem, _, hmem⟩)
+  -- output `r * (L + 1) + j` of the circuit is bit `j` of literal `r`
+  have hbit (j : ℕ) (hj : j < L + 1) (h : r.val * (L + 1) + j < 3 * (L + 1)) :
+      some (c.eval interpretation (fun i => idx.testBit i) ⟨r.val * (L + 1) + j, h⟩) =
+        (Decoder.litBits L (Tableau.clauseAt tm x n T idx)[r.val])[j]? := by
+    rw [← List.getElem?_flatMap_mul_add _ _ (L + 1) (fun l _ => by simp [Decoder.litBits]) hr_lt hj,
+      ← hc idx hidx, List.getElem?_ofFn, dite_eq_left h]
+  have haddr (i : Fin L) :
+      c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.addressWire L r i) =
+        (Tableau.clauseAt tm x n T idx)[r.val].1.testBit i.val := by
+    refine Option.some.inj ((hbit i (Nat.lt_succ_of_lt i.isLt)
+      (SuccinctVerifier.addressWire L r i).isLt).trans ?_)
+    rw [Decoder.litBits, List.getElem?_append_left (by simp), List.getElem?_ofFn,
+      dite_eq_left i.isLt]
+  have hsign : c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.signWire L r) =
+      (Tableau.clauseAt tm x n T idx)[r.val].2 := by
+    refine Option.some.inj ((hbit L (Nat.lt_succ_self L)
+      (SuccinctVerifier.signWire L r).isLt).trans ?_)
+    rw [Decoder.litBits, List.getElem?_append_right (by simp)]
+    simp
+  rw [hget_lit]
+  refine ⟨?_, hsign⟩
+  rw [funext haddr, Nat.ofBits_testBit, Nat.mod_eq_of_lt hlt]
+
+/-- **A satisfying assignment of the succinct tableau formula satisfies the decoded formula**: for
+a circuit `c` decoding `clauseAt tm x n T`, if `σ` satisfies `Tableau.succinctCNF tm x n T`, then
+giving each variable of `SuccinctVerifier.toCNF c` the value of `σ` on the label that its bits read
+little-endian (`Nat.ofBits`) satisfies `toCNF c`. -/
+theorem eval_toCNF_ofBits_of_eval_succinctCNF {k : ℕ} {State : Type} [Fintype State]
+    [DecidableEq State] (tm : MultiTapeTM k Bool State) {x : List Bool} {n T : ℕ} (hn : n < 2 * T)
+    (hx : x.length ≤ n)
+    (c : Circuit signature (Tableau.clauseBits k State T)
+      (3 * (Tableau.labelBits k State T + 1)))
+    (hc : ∀ idx < 2 ^ Tableau.clauseBits k State T,
+      List.ofFn (c.eval interpretation fun i => idx.testBit i) =
+        (Tableau.clauseAt tm x n T idx).flatMap
+          (Decoder.litBits (Tableau.labelBits k State T)))
+    {σ : ℕ → Bool} (hσ : (Tableau.succinctCNF tm x n T).eval σ = true) :
+    (SuccinctVerifier.toCNF c).eval (fun b => σ (Nat.ofBits b)) = true := by
+  rw [SuccinctVerifier.eval_toCNF_eq_true_iff]
+  intro xbits
+  let idx := Nat.ofBits xbits
+  have hidx : idx < 2 ^ Tableau.clauseBits k State T := Nat.ofBits_lt_two_pow xbits
+  have htest : (fun i : Fin (Tableau.clauseBits k State T) => idx.testBit i.val) = xbits :=
+    funext fun i => by
+      simp only [idx, Nat.testBit_ofBits,
+        show (i : ℕ) < Tableau.clauseBits k State T from i.isLt, ↓reduceDIte, Fin.eta]
+  have hcl_t : (Tableau.clauseAt tm x n T idx).eval σ = true := by
+    rw [Tableau.succinctCNF, CNF.eval_map_eq_true_iff] at hσ
+    exact hσ idx (List.mem_range.mpr hidx)
+  obtain ⟨l, hl, hlσ⟩ := (Clause.eval_eq_true_iff σ _).1 hcl_t
+  have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
+    Tableau.length_of_mem_succinctCNF tm (by
+      simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
+      exact ⟨idx, hidx, rfl⟩)
+  obtain ⟨r_nat, hr_lt, rfl⟩ := List.mem_iff_getElem.1 hl
+  let r : Fin 3 := ⟨r_nat, by omega⟩
+  obtain ⟨h1, h2⟩ := ofBits_addressWire_and_signWire tm hn hx c hc idx hidx r
+  rw [SuccinctVerifier.eval_clause_eq_true_iff]
+  refine ⟨r, ?_⟩
+  have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
+      (Tableau.clauseAt tm x n T idx)[r_nat]'hr_lt := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
+  rw [← htest, h1, h2, hget_lit]
+  exact hlσ
+
+/-- **A satisfying assignment of the decoded formula transports to the succinct tableau formula**:
+for a circuit `c` decoding `clauseAt tm x n T`, if `σ` satisfies `SuccinctVerifier.toCNF c`, then
+reading each label's bits via `testBit` satisfies `Tableau.succinctCNF tm x n T`. -/
+theorem eval_succinctCNF_of_eval_toCNF {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
+    (tm : MultiTapeTM k Bool State) {x : List Bool} {n T : ℕ} (hn : n < 2 * T) (hx : x.length ≤ n)
+    (c : Circuit signature (Tableau.clauseBits k State T)
+      (3 * (Tableau.labelBits k State T + 1)))
+    (hc : ∀ idx < 2 ^ Tableau.clauseBits k State T,
+      List.ofFn (c.eval interpretation fun i => idx.testBit i) =
+        (Tableau.clauseAt tm x n T idx).flatMap
+          (Decoder.litBits (Tableau.labelBits k State T)))
+    {σ : BitString (Tableau.labelBits k State T) → Bool}
+    (hσ : (SuccinctVerifier.toCNF c).eval σ = true) :
+    (Tableau.succinctCNF tm x n T).eval
+      (fun v => σ fun i : Fin (Tableau.labelBits k State T) => v.testBit i) = true := by
+  rw [Tableau.succinctCNF, CNF.eval_map_eq_true_iff]
+  intro idx hidx
+  rw [List.mem_range] at hidx
+  have hcl_c : (SuccinctVerifier.clause c (fun i => idx.testBit i)).eval σ = true :=
+    (SuccinctVerifier.eval_toCNF_eq_true_iff c σ).1 hσ _
+  obtain ⟨r, hr⟩ := (SuccinctVerifier.eval_clause_eq_true_iff c σ _).1 hcl_c
+  obtain ⟨h1, h2⟩ := ofBits_addressWire_and_signWire tm hn hx c hc idx hidx r
+  have hcl_mem : Tableau.clauseAt tm x n T idx ∈ Tableau.succinctCNF tm x n T := by
+    simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
+    exact ⟨idx, hidx, rfl⟩
+  have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
+    Tableau.length_of_mem_succinctCNF tm hcl_mem
+  have hr_lt : r.val < (Tableau.clauseAt tm x n T idx).length := by omega
+  have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
+      (Tableau.clauseAt tm x n T idx)[r.val]'hr_lt := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
+  rw [Clause.eval_eq_true_iff]
+  refine ⟨(Tableau.clauseAt tm x n T idx).getD r.val (0, false),
+    by rw [hget_lit]; exact List.getElem_mem hr_lt, ?_⟩
+  have hfun : (fun i : Fin (Tableau.labelBits k State T) =>
+      c.eval interpretation (fun j => idx.testBit j)
+        (SuccinctVerifier.addressWire (Tableau.labelBits k State T) r i)) = fun i =>
+        ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1.testBit i.val := by
+    funext i
+    rw [← h1, Nat.testBit_ofBits]
+    simp only [i.isLt, ↓reduceDIte]
+  rw [← h2, ← hr]
+  congr 1
+  exact hfun.symm
+
 /-- A circuit decoding `clauseAt tm x n T` produces a `SuccinctVerifier.toCNF c` equisatisfiable
 with `Tableau.succinctCNF tm x n T`. -/
 theorem satisfiable_toCNF_iff_succinctCNF {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
@@ -1281,136 +1004,9 @@ theorem satisfiable_toCNF_iff_succinctCNF {k : ℕ} {State : Type} [Fintype Stat
       List.ofFn (c.eval interpretation fun i => idx.testBit i) =
         (Tableau.clauseAt tm x n T idx).flatMap
           (Decoder.litBits (Tableau.labelBits k State T))) :
-    (SuccinctVerifier.toCNF c).Satisfiable ↔ (Tableau.succinctCNF tm x n T).Satisfiable := by
-  let Q := Tableau.clauseBits k State T
-  let L := Tableau.labelBits k State T
-  have hdec (idx : ℕ) (hidx : idx < 2 ^ Q) (r : Fin 3) :
-      let clause := Tableau.clauseAt tm x n T idx
-      let lit := clause.getD r.val (0, false)
-      (Nat.ofBits fun i : Fin L =>
-          c.eval interpretation (fun i => idx.testBit i) (SuccinctVerifier.addressWire L r i)) =
-        lit.1 ∧
-      c.eval interpretation (fun i => idx.testBit i) (SuccinctVerifier.signWire L r) = lit.2 := by
-    have hcl_mem : Tableau.clauseAt tm x n T idx ∈ Tableau.succinctCNF tm x n T := by
-      simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
-      exact ⟨idx, hidx, rfl⟩
-    have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
-      Tableau.length_of_mem_succinctCNF tm hcl_mem
-    have hr_lt : r.val < (Tableau.clauseAt tm x n T idx).length := by omega
-    have hvar_lt (l : Literal ℕ) (hl : l ∈ Tableau.clauseAt tm x n T idx) : l.1 < 2 ^ L := by
-      apply Tableau.lt_two_pow_labelBits_of_mem_vars tm hn hx
-      exact CNF.mem_vars.mpr ⟨_, hcl_mem, l.2, hl⟩
-    have hof := hc idx hidx
-    have hlits_len : ∀ l ∈ Tableau.clauseAt tm x n T idx,
-        (Decoder.litBits L l).length = L + 1 := fun l _ => by simp [Decoder.litBits]
-    have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
-        (Tableau.clauseAt tm x n T idx)[r.val]'hr_lt := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
-    have haddr (i : Fin L) :
-        c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.addressWire L r i) =
-          ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1.testBit i.val := by
-      have hpos : r.val * (L + 1) + i.val < 3 * (Tableau.labelBits k State T + 1) :=
-        (SuccinctVerifier.addressWire L r i).isLt
-      have hl := congrArg (fun l : List Bool => l[(SuccinctVerifier.addressWire L r i).val]?) hof
-      rw [List.getElem?_ofFn] at hl
-      dsimp only [SuccinctVerifier.addressWire] at hl
-      simp only [hpos, ↓reduceDIte] at hl
-      change some _ = ((Tableau.clauseAt tm x n T idx).flatMap (Decoder.litBits L))[
-          r.val * (L + 1) + i.val]? at hl
-      rw [List.getElem?_flatMap_mul_add _ _ _ hlits_len hr_lt (Nat.lt_succ_of_lt i.isLt)] at hl
-      rw [hget_lit]
-      simp only [Decoder.litBits] at hl
-      rw [List.getElem?_append_left (by simp)] at hl
-      simp only [List.getElem?_ofFn, i.isLt, ↓reduceDIte] at hl
-      exact Option.some.inj hl
-    have hsign :
-        c.eval interpretation (fun j => idx.testBit j) (SuccinctVerifier.signWire L r) =
-          ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).2 := by
-      have hpos : r.val * (L + 1) + L < 3 * (Tableau.labelBits k State T + 1) :=
-        (SuccinctVerifier.signWire L r).isLt
-      have hl := congrArg (fun l : List Bool => l[(SuccinctVerifier.signWire L r).val]?) hof
-      rw [List.getElem?_ofFn] at hl
-      dsimp only [SuccinctVerifier.signWire] at hl
-      simp only [hpos, ↓reduceDIte] at hl
-      change some _ = ((Tableau.clauseAt tm x n T idx).flatMap (Decoder.litBits L))[
-          r.val * (L + 1) + L]? at hl
-      rw [List.getElem?_flatMap_mul_add _ _ _ hlits_len hr_lt (Nat.lt_succ_self L)] at hl
-      rw [hget_lit]
-      simp only [Decoder.litBits] at hl
-      rw [List.getElem?_append_right (by simp)] at hl
-      simp only [List.length_ofFn, Nat.sub_self, List.getElem?_cons_zero] at hl
-      exact Option.some.inj hl
-    have hlt : ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1 < 2 ^ L :=
-      hvar_lt _ (by rw [hget_lit]; exact List.getElem_mem hr_lt)
-    refine ⟨?_, hsign⟩
-    have hfun : (fun i : Fin L => c.eval interpretation (fun j => idx.testBit j)
-        (SuccinctVerifier.addressWire L r i)) =
-        fun i : Fin L => ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1.testBit i.val :=
-      funext haddr
-    rw [hfun, Nat.ofBits_testBit, Nat.mod_eq_of_lt hlt]
-  constructor
-  · rintro ⟨σ, hσ⟩
-    refine ⟨fun v => σ (fun i : Fin L => v.testBit i), ?_⟩
-    rw [Tableau.succinctCNF, CNF.eval_map_eq_true_iff]
-    intro idx hidx
-    rw [List.mem_range] at hidx
-    have hcl_c : (SuccinctVerifier.clause c (fun i => idx.testBit i)).eval σ = true :=
-      (SuccinctVerifier.eval_toCNF_eq_true_iff c σ).1 hσ _
-    obtain ⟨r, hr⟩ := (SuccinctVerifier.eval_clause_eq_true_iff c σ _).1 hcl_c
-    obtain ⟨h1, h2⟩ := hdec idx hidx r
-    have hcl_mem : Tableau.clauseAt tm x n T idx ∈ Tableau.succinctCNF tm x n T := by
-      simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
-      exact ⟨idx, hidx, rfl⟩
-    have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
-      Tableau.length_of_mem_succinctCNF tm hcl_mem
-    have hr_lt : r.val < (Tableau.clauseAt tm x n T idx).length := by omega
-    have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
-        (Tableau.clauseAt tm x n T idx)[r.val]'hr_lt := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
-    rw [Clause.eval_eq_true_iff]
-    refine ⟨(Tableau.clauseAt tm x n T idx).getD r.val (0, false),
-      by rw [hget_lit]; exact List.getElem_mem hr_lt, ?_⟩
-    have hfun : (fun i : Fin L => c.eval interpretation (fun j => idx.testBit j)
-        (SuccinctVerifier.addressWire L r i)) = fun i : Fin L =>
-          ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1.testBit i.val := by
-      have hvar_lt : ((Tableau.clauseAt tm x n T idx).getD r.val (0, false)).1 < 2 ^ L := by
-        apply Tableau.lt_two_pow_labelBits_of_mem_vars tm hn hx
-        rw [CNF.mem_vars]
-        exact ⟨_, hcl_mem, _, by rw [hget_lit]; exact List.getElem_mem hr_lt⟩
-      funext i
-      rw [← h1, Nat.testBit_ofBits]
-      simp only [i.isLt, ↓reduceDIte]
-    rw [← h2, ← hr]
-    congr 1
-    exact hfun.symm
-  · rintro ⟨σ, hσ⟩
-    refine ⟨fun b => σ (Nat.ofBits b), ?_⟩
-    rw [SuccinctVerifier.eval_toCNF_eq_true_iff]
-    intro xbits
-    let idx := Nat.ofBits xbits
-    have hidx : idx < 2 ^ Q := Nat.ofBits_lt_two_pow xbits
-    have htest : (fun i : Fin Q => idx.testBit i.val) = xbits :=
-      funext fun i => by
-        simp only [idx, Nat.testBit_ofBits,
-          show (i : ℕ) < Tableau.clauseBits k State T from i.isLt, ↓reduceDIte, Fin.eta]
-    have hcl_t : (Tableau.clauseAt tm x n T idx).eval σ = true := by
-      rw [Tableau.succinctCNF, CNF.eval_map_eq_true_iff] at hσ
-      exact hσ idx (List.mem_range.mpr hidx)
-    obtain ⟨l, hl, hlσ⟩ := (Clause.eval_eq_true_iff σ _).1 hcl_t
-    have hcl_len : (Tableau.clauseAt tm x n T idx).length = 3 :=
-      Tableau.length_of_mem_succinctCNF tm (by
-        simp only [Tableau.succinctCNF, List.mem_map, List.mem_range]
-        exact ⟨idx, hidx, rfl⟩)
-    obtain ⟨r_nat, hr_lt, rfl⟩ := List.mem_iff_getElem.1 hl
-    let r : Fin 3 := ⟨r_nat, by omega⟩
-    obtain ⟨h1, h2⟩ := hdec idx hidx r
-    rw [SuccinctVerifier.eval_clause_eq_true_iff]
-    refine ⟨r, ?_⟩
-    have hget_lit : (Tableau.clauseAt tm x n T idx).getD r.val (0, false) =
-        (Tableau.clauseAt tm x n T idx)[r_nat]'hr_lt := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_lt, Option.getD_some]
-    rw [← htest, h1, h2, hget_lit]
-    exact hlσ
+    (SuccinctVerifier.toCNF c).Satisfiable ↔ (Tableau.succinctCNF tm x n T).Satisfiable :=
+  ⟨fun ⟨_, hσ⟩ => ⟨_, eval_succinctCNF_of_eval_toCNF tm hn hx c hc hσ⟩,
+    fun ⟨_, hσ⟩ => ⟨_, eval_toCNF_ofBits_of_eval_succinctCNF tm hn hx c hc hσ⟩⟩
 
 /-- Exact algebraic equivalence for `Tableau.succinctCNF`: `succinctCNF tm x n T` is satisfiable
 iff some multilinear polynomial `A ∈ restrictDegree (Fin (labelBits k State T)) F 1` makes
@@ -1443,17 +1039,9 @@ theorem partialSum_tableauConstraintPoly_eq {Q L : ℕ} {F : Type} [Field F]
     Sumcheck.partialSum (tableauConstraintPoly c A r) Fin.elim0 =
       MvPolynomial.eval r (multilinearExtension fun y : Fin (Q + c.size) → Bool =>
         MvPolynomial.eval (bitPoint y) (gateTracePoly F c * clauseUnsatPoly c A)) := by
-  simp only [Sumcheck.partialSum, Nat.sub_zero, eval_multilinearExtension_eq_sum]
+  rw [Sumcheck.partialSum_zero_eq_sum, eval_multilinearExtension_eq_sum]
   refine Finset.sum_congr rfl fun y _ => ?_
-  have hpt : Sumcheck.point (n := Q + c.size) (Fin.elim0 : Fin 0 → F) y = bitPoint y := by
-    funext i
-    simp [Sumcheck.point, bitPoint, bitVal]
-  rw [hpt, tableauConstraintPoly, mul_assoc, map_mul,
-    mul_comm (MvPolynomial.eval (bitPoint y) (gateTracePoly F c * clauseUnsatPoly c A))]
-  congr 1
-  rw [eqCubePoly, map_prod, eval_indicatorPoly_apply]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  cases hyi : y i <;> simp [hyi, bitPoint, bitVal]
+  rw [tableauConstraintPoly, mul_assoc, map_mul, eval_eqPoly_bitPoint, mul_comm]
 
 /-- **Completeness of Sumcheck for the arithmetized succinct 3CNF**: when `SuccinctVerifier.toCNF c`
 is satisfiable, some multilinear `A` makes
@@ -1535,11 +1123,6 @@ private theorem natCast_mulMod {p : ℕ} (hp : 0 < p) (x y : ℕ) :
   rw [mulMod]
   simp only [Nat.ne_of_gt hp, ↓reduceIte, ZMod.natCast_mod, Nat.cast_mul]
 
-private theorem foldl_mulMod_le {ι : Type} (p : ℕ) (f : ι → ℕ) (l : List ι)
-    {init : ℕ} (hinit : init ≤ p) :
-    l.foldl (fun prod a => mulMod p prod (f a)) init ≤ p :=
-  l.foldlRecOn (motive := (· ≤ p)) _ hinit (fun n _ a _ => mulMod_le p n (f a))
-
 private theorem foldl_mulMod_eq {ι : Type} {p : ℕ} (hp : 0 < p) (f : ι → ℕ) (l : List ι)
     (init : ℕ) :
     ((l.foldl (fun prod a => mulMod p prod (f a)) init : ℕ) : ZMod p) =
@@ -1620,7 +1203,7 @@ def evalGateTraceMod (p Q : ℕ) (z : List ℕ) (gates : List (Op × List ℕ)) 
     (acc.1 + 1, mulMod p acc.2 (eqBitMod p w (opEvalMod p g.1 a b))))
     (0, mulMod p 1 1)).2
 
-/-- Evaluate the multilinear equality indicator `eqCubePoly r` at `z` mod `p`. -/
+/-- Evaluate the multilinear equality indicator `eqPoly r` at `z` mod `p`. -/
 def eqCubeMod (p : ℕ) (rVec z : List ℕ) : ℕ :=
   (rVec.zip z).foldl (fun prod rz => mulMod p prod (eqBitMod p rz.1 rz.2)) (mulMod p 1 1)
 
@@ -1709,11 +1292,11 @@ private theorem natCast_foldl_mulMod_zip_ofFn {p N : ℕ} (hp : 0 < p) (f g : Fi
   simp only [Nat.cast_one, mul_one, one_mul, List.map_ofFn, List.prod_ofFn]
   rfl
 
-/-- `eqCubeMod` agrees with evaluating `eqCubePoly r` in `ZMod p`. -/
+/-- `eqCubeMod` agrees with evaluating `eqPoly r` in `ZMod p`. -/
 theorem natCast_eqCubeMod {p N : ℕ} (hp : 0 < p) (r z : Fin N → ℕ) :
     ((eqCubeMod p (List.ofFn r) (List.ofFn z) : ℕ) : ZMod p) =
-      MvPolynomial.eval (fun i => (z i : ZMod p)) (eqCubePoly fun i => (r i : ZMod p)) := by
-  rw [eqCubeMod, natCast_foldl_mulMod_zip_ofFn hp, eqCubePoly, map_prod]
+      MvPolynomial.eval (fun i => (z i : ZMod p)) (eqPoly fun i => (r i : ZMod p)) := by
+  rw [eqCubeMod, natCast_foldl_mulMod_zip_ofFn hp, eval_eqPoly]
   refine Finset.prod_congr rfl fun i _ => ?_
   simp [natCast_eqBitMod hp, eqBit]
 
@@ -1761,16 +1344,24 @@ theorem natCast_evalConstraintMod {p Q L : ℕ} (hp : 0 < p)
 
 section EvalModPolyTime
 
+@[local fun_prop]
+private theorem computableInPolyTime_decide_eq_zero {α : Type} {enc : α ↪ List Bool}
+    {p : α → ℕ} (hp : ComputableInPolyTime p enc encNat) :
+    ComputableInPolyTime (fun a => decide (p a = 0)) enc encBool :=
+  decide_eq' hp (const 0)
+
+attribute [local fun_prop] binary_mod'
+
+@[local fun_prop]
 private theorem computableInPolyTime_mulMod {α : Type} {enc : α ↪ List Bool}
     {p x y : α → ℕ}
     (hp : ComputableInPolyTime p enc encNat)
     (hx : ComputableInPolyTime x enc encNat)
     (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime (fun a => mulMod (p a) (x a) (y a)) enc encNat := by
-  unfold mulMod
-  exact ite_decide (decide_eq' hp (const 0)) (const 0)
-    (binary_mod' (binary_mul' hx hy) hp)
+  polytime [mulMod]
 
+@[local fun_prop]
 private theorem computableInPolyTime_opEvalMod {α : Type} {enc : α ↪ List Bool}
     {p : α → ℕ} {op : α → Op} {x y : α → ℕ}
     (hp : ComputableInPolyTime p enc encNat)
@@ -1778,50 +1369,31 @@ private theorem computableInPolyTime_opEvalMod {α : Type} {enc : α ↪ List Bo
     (hx : ComputableInPolyTime x enc encNat)
     (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime (fun a => opEvalMod (p a) (op a) (x a) (y a)) enc encNat := by
-  have htn : ComputableInPolyTime (fun a => (op a).toNat) enc encUnary :=
+  have _ : ComputableInPolyTime (fun a => (op a).toNat) enc encUnary :=
     (of_eq (f := Op.toNat) fun _ => rfl).comp hop
-  have h1 : ComputableInPolyTime (fun a => if p a = 0 then 0 else 1 % p a) enc encNat :=
-    ite_decide (decide_eq' hp (const 0)) (const 0) (binary_mod' (const 1) hp)
-  have hnot : ComputableInPolyTime
-      (fun a => if p a = 0 then 0 else (p a + 1 - x a % p a) % p a) enc encNat :=
-    ite_decide (decide_eq' hp (const 0)) (const 0)
-      (binary_mod' (binary_sub' (binary_add' hp (const 1)) (binary_mod' hx hp)) hp)
-  have hand : ComputableInPolyTime
-      (fun a => if p a = 0 then 0 else (x a * y a) % p a) enc encNat :=
-    ite_decide (decide_eq' hp (const 0)) (const 0) (binary_mod' (binary_mul' hx hy) hp)
-  have hor : ComputableInPolyTime
-      (fun a => if p a = 0 then 0 else (x a + y a + (p a - (x a * y a) % p a)) % p a)
-      enc encNat :=
-    ite_decide (decide_eq' hp (const 0)) (const 0)
-      (binary_mod'
-        (binary_add' (binary_add' hx hy) (binary_sub' hp (binary_mod' (binary_mul' hx hy) hp)))
-        hp)
-  have hcond :=
-    ite_decide (unary_eq' htn (const 0)) (const 0)
-      (ite_decide (unary_eq' htn (const 1)) h1
-        (ite_decide (unary_eq' htn (const 2)) hnot
-          (ite_decide (unary_eq' htn (const 3)) hand hor)))
-  refine hcond.of_enc_eq fun a => congrArg encNat ?_
+  refine (by polytime : ComputableInPolyTime (fun a =>
+    if (op a).toNat = 0 then 0
+    else if (op a).toNat = 1 then if p a = 0 then 0 else 1 % p a
+    else if (op a).toNat = 2 then if p a = 0 then 0 else (p a + 1 - x a % p a) % p a
+    else if (op a).toNat = 3 then if p a = 0 then 0 else (x a * y a) % p a
+    else if p a = 0 then 0 else (x a + y a + (p a - (x a * y a) % p a)) % p a)
+    enc encNat).of_enc_eq fun a => congrArg encNat ?_
   cases hop_a : op a with
   | const v => cases v <;> simp [opEvalMod, Op.toNat]
   | not => simp [opEvalMod, Op.toNat]
   | and => simp [opEvalMod, Op.toNat]
   | or => simp [opEvalMod, Op.toNat]
 
+@[local fun_prop]
 private theorem computableInPolyTime_eqBitMod {α : Type} {enc : α ↪ List Bool}
     {p u v : α → ℕ}
     (hp : ComputableInPolyTime p enc encNat)
     (hu : ComputableInPolyTime u enc encNat)
     (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun a => eqBitMod (p a) (u a) (v a)) enc encNat := by
-  unfold eqBitMod
-  exact ite_decide (decide_eq' hp (const 0)) (const 0)
-    (binary_mod'
-      (binary_add' (binary_mul' hu hv)
-        (binary_mul' (binary_sub' (binary_add' hp (const 1)) (binary_mod' hu hp))
-          (binary_sub' (binary_add' hp (const 1)) (binary_mod' hv hp))))
-      hp)
+  polytime [eqBitMod]
 
+@[local fun_prop]
 private theorem computableInPolyTime_evalLitUnsatMod {α : Type} {enc : α ↪ List Bool}
     {p s v : α → ℕ}
     (hp : ComputableInPolyTime p enc encNat)
@@ -1829,12 +1401,7 @@ private theorem computableInPolyTime_evalLitUnsatMod {α : Type} {enc : α ↪ L
     (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun a => evalLitUnsatMod (p a) (s a) (v a)) enc encNat := by
   unfold evalLitUnsatMod
-  exact ite_decide (decide_eq' hp (const 0)) (const 0)
-    (binary_mod'
-      (binary_add'
-        (binary_mul' hs (binary_sub' (binary_add' hp (const 1)) (binary_mod' hv hp)))
-        (binary_mul' (binary_sub' (binary_add' hp (const 1)) (binary_mod' hs hp)) hv))
-      hp)
+  exact ite_decide (by polytime) (const 0) (by polytime)
 
 private theorem computableInPolyTime_foldlMulMod {γ α π : Type}
     {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encL : List α ↪ List Bool}
@@ -1843,28 +1410,14 @@ private theorem computableInPolyTime_foldlMulMod {γ α π : Type}
     (hp : ComputableInPolyTime p encIn encNat)
     (hpar : ComputableInPolyTime par encIn encP)
     (hlist : ComputableInPolyTime list encIn encL)
-    (hfac : ComputableInPolyTime (fun q : π × α => factor q.1 q.2) (encPair encP encA) encNat) :
+    (hfac : ComputableInPolyTime (fun q : π × α => factor q.1 q.2) (encProd encP encA) encNat) :
     ComputableInPolyTime
       (fun x => (list x).foldl (fun prod el => mulMod (p x) prod (factor (par x) el))
         (mulMod (p x) 1 1))
-      encIn encNat := by
-  let step (q : ℕ × π) (prod : ℕ) (el : α) : ℕ := mulMod q.1 prod (factor q.2 el)
-  have hpar' : ComputableInPolyTime (fun x => (p x, par x)) encIn (encPair encNat encP) :=
-    hp.prod hpar
-  have hinit : ComputableInPolyTime (fun x => mulMod (p x) 1 1) encIn encNat :=
-    computableInPolyTime_mulMod hp (const 1) (const 1)
-  have hstep : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => step r.1.1 r.1.2 r.2)
-      (encPair (encPair (encPair encNat encP) encNat) encA) encNat := by
-    have hq : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => r.1.1)
-        (encPair (encPair (encPair encNat encP) encNat) encA) (encPair encNat encP) :=
-      (fst _ _).comp (fst _ _)
-    have hprod : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => r.1.2)
-        (encPair (encPair (encPair encNat encP) encNat) encA) encNat :=
-      (snd _ _).comp (fst _ _)
-    have hel : ComputableInPolyTime (fun r : ((ℕ × π) × ℕ) × α => r.2)
-        (encPair (encPair (encPair encNat encP) encNat) encA) encA := snd _ _
-    exact computableInPolyTime_mulMod hq.fst' hprod (hfac.comp (hq.snd'.prod hel))
-  refine (foldlWith_spec hpar' hlist hinit hstep
+      encIn encNat :=
+  (foldlWith_spec (encA := encA) (par := fun x => (p x, par x))
+    (step := fun (q : ℕ × π) prod el => mulMod q.1 prod (factor q.2 el))
+    (by polytime) hlist (by polytime) (by polytime)
     (fun x _ prod => prod ≤ p x)
     (fun x => mulMod_le (p x) 1 1)
     (fun x _ _ _ _ _ => mulMod_le (p x) _ _)
@@ -1879,13 +1432,11 @@ theorem computableInPolyTime_eqCubeMod {α : Type} {enc : α ↪ List Bool}
     (hp : ComputableInPolyTime p enc encNat)
     (hr : ComputableInPolyTime rVec enc (encList encNat))
     (hz : ComputableInPolyTime z enc (encList encNat)) :
-    ComputableInPolyTime (fun a => eqCubeMod (p a) (rVec a) (z a)) enc encNat := by
-  have h := computableInPolyTime_foldlMulMod (encA := encPair encNat encNat)
-    (encL := encList (encPair encNat encNat)) (encP := encNat)
+    ComputableInPolyTime (fun a => eqCubeMod (p a) (rVec a) (z a)) enc encNat :=
+  computableInPolyTime_foldlMulMod (encA := encProd encNat encNat)
+    (encL := encList (encProd encNat encNat)) (encP := encNat)
     (factor := fun (p : ℕ) (rz : ℕ × ℕ) => eqBitMod p rz.1 rz.2)
-    hp hp ((zip encNat encNat).comp (hr.prod hz))
-    (computableInPolyTime_eqBitMod (fst _ _) ((snd _ _).fst') ((snd _ _).snd'))
-  exact h.of_enc_eq fun _ => rfl
+    hp hp (by polytime) (by polytime)
 
 /-- `evalClauseUnsatMod` is computable in polynomial time over growing binary modulus `p`. -/
 @[fun_prop]
@@ -1896,27 +1447,14 @@ theorem computableInPolyTime_evalClauseUnsatMod {α : Type} {enc : α ↪ List B
     (hsign : ComputableInPolyTime signWires enc (encList encNat))
     (hlit : ComputableInPolyTime litVals enc (encList encNat)) :
     ComputableInPolyTime
-      (fun a => evalClauseUnsatMod (p a) (z a) (signWires a) (litVals a)) enc encNat := by
-  have hfac : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × (ℕ × ℕ) =>
-        evalLitUnsatMod q.1.1 (q.1.2.getD q.2.1 0) q.2.2)
-      (encPair (encPair encNat (encList encNat)) (encPair encNat encNat)) encNat := by
-    let encQ := encPair (encPair encNat (encList encNat)) (encPair encNat encNat)
-    have hpq : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) => q.1.1) encQ encNat :=
-      (fst _ _).comp (fst _ _)
-    have hzq : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) => q.1.2)
-        encQ (encList encNat) := (snd _ _).comp (fst _ _)
-    have hsw : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) => q.2.1) encQ encNat :=
-      (fst _ _).comp (snd _ _)
-    have hval : ComputableInPolyTime (fun q : (ℕ × List ℕ) × (ℕ × ℕ) => q.2.2) encQ encNat :=
-      (snd _ _).comp (snd _ _)
-    exact computableInPolyTime_evalLitUnsatMod hpq (listGetD_binary 0 hzq hsw) hval
-  have h := computableInPolyTime_foldlMulMod (encA := encPair encNat encNat)
-    (encL := encList (encPair encNat encNat)) (encP := encPair encNat (encList encNat))
+      (fun a => evalClauseUnsatMod (p a) (z a) (signWires a) (litVals a)) enc encNat :=
+  computableInPolyTime_foldlMulMod (encA := encProd encNat encNat)
+    (encL := encList (encProd encNat encNat)) (encP := encProd encNat (encList encNat))
     (factor := fun (q : ℕ × List ℕ) (sl : ℕ × ℕ) =>
       evalLitUnsatMod q.1 (q.2.getD sl.1 0) sl.2)
-    hp (hp.prod hz) ((zip encNat encNat).comp (hsign.prod hlit)) hfac
-  exact h.of_enc_eq fun _ => rfl
+    hp (hp.prod hz) (by polytime)
+      (computableInPolyTime_evalLitUnsatMod (by polytime)
+        (listGetD_binary 0 (by polytime) (by polytime)) (by polytime))
 
 /-- `evalGateTraceMod` is computable in polynomial time uniformly over growing binary modulus
 `p`, binary circuit input count `Q`, residue vector `z`, and raw De Morgan code `gates`. -/
@@ -1928,62 +1466,42 @@ theorem computableInPolyTime_evalGateTraceMod {α : Type} {enc : α ↪ List Boo
     (hz : ComputableInPolyTime z enc (encList encNat))
     (hgates : ComputableInPolyTime gates enc (encList encGate)) :
     ComputableInPolyTime (fun a => evalGateTraceMod (p a) (Q a) (z a) (gates a)) enc encNat := by
-  let parFn (x : α) : ℕ × ℕ × List ℕ := (p x, Q x, z x)
   let stepFn (par : ℕ × ℕ × List ℕ) (acc : ℕ × ℕ) (g : Op × List ℕ) : ℕ × ℕ :=
     let a := par.2.2.getD (g.2.getD 0 0) 0
     let b := par.2.2.getD (g.2.getD 1 0) 0
     let w := par.2.2.getD (par.2.1 + acc.1) 0
     (acc.1 + 1, mulMod par.1 acc.2 (eqBitMod par.1 w (opEvalMod par.1 g.1 a b)))
-  have hpar : ComputableInPolyTime parFn enc (encPair encNat (encPair encNat (encList encNat))) :=
-    hp.prod (hQ.prod hz)
-  have hinit : ComputableInPolyTime (fun x => (0, mulMod (p x) 1 1)) enc
-      (encPair encUnary encNat) :=
-    (const 0).prod (computableInPolyTime_mulMod hp (const 1) (const 1))
-  have hstep : ComputableInPolyTime
-      (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) =>
-        stepFn r.1.1 r.1.2 r.2)
-      (encPair (encPair (encPair encNat (encPair encNat (encList encNat)))
-        (encPair encUnary encNat)) encGate)
-      (encPair encUnary encNat) := by
-    let encArg := encPair (encPair (encPair encNat (encPair encNat (encList encNat)))
-      (encPair encUnary encNat)) encGate
-    have hpar_r : ComputableInPolyTime
-        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.1.1)
-        encArg (encPair encNat (encPair encNat (encList encNat))) := (fst _ _).comp (fst _ _)
-    have hacc_r : ComputableInPolyTime
-        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.1.2)
-        encArg (encPair encUnary encNat) := (snd _ _).comp (fst _ _)
-    have hg_r : ComputableInPolyTime
-        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.2)
-        encArg encGate := snd _ _
-    have hp_r := hpar_r.fst'
-    have hQ_r := hpar_r.snd'.fst'
-    have hz_r := hpar_r.snd'.snd'
-    have hidxU := hacc_r.fst'
-    have hidxB := unary_to_binary.comp hidxU
-    have hprod := hacc_r.snd'
-    have hop := hg_r.fst'
-    have hwires := hg_r.snd'
-    have ha : ComputableInPolyTime
-        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) =>
-          r.1.1.2.2.getD (r.2.2.getD 0 0) 0) encArg encNat :=
-      listGetD_binary 0 hz_r (listGetDWithInput hwires (const 0) 0)
-    have hb : ComputableInPolyTime
-        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) =>
-          r.1.1.2.2.getD (r.2.2.getD 1 0) 0) encArg encNat :=
-      listGetD_binary 0 hz_r (listGetDWithInput hwires (const 1) 0)
-    have hw : ComputableInPolyTime
-        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) =>
-          r.1.1.2.2.getD (r.1.1.2.1 + r.1.2.1) 0) encArg encNat :=
-      listGetD_binary 0 hz_r (binary_add' hQ_r hidxB)
-    exact (unary_succ.comp hidxU).prod
-      (computableInPolyTime_mulMod hp_r hprod
-        (computableInPolyTime_eqBitMod hp_r hw (computableInPolyTime_opEvalMod hp_r hop ha hb)))
   have hbound : PolyBounded (fun x => (enc x).length)
       (fun x => 2 * (encList encGate (gates x)).length + 1 + (encNat (p x)).length) :=
-    PolyBounded.add (PolyBounded.add (PolyBounded.mul (PolyBounded.const 2)
-      hgates.polyBounded_length) (PolyBounded.const 1)) hp.polyBounded_length
-  have hfold := (foldlWith_spec hpar hgates hinit hstep
+    (by polytime : ComputableInPolyTime
+      (fun x => 2 * (encList encGate (gates x)).length + 1 + (encNat (p x)).length)
+      enc encUnary).polyBounded
+  let encArg := encProd (encProd (encProd encNat (encProd encNat (encList encNat)))
+    (encProd encUnary encNat)) encGate
+  have hstep : ComputableInPolyTime
+      (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => stepFn r.1.1 r.1.2 r.2)
+      encArg (encProd encUnary encNat) := by
+    have hz_r : ComputableInPolyTime
+        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.1.1.2.2)
+        encArg (encList encNat) := by polytime
+    have hwires : ComputableInPolyTime
+        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.2.2)
+        encArg (encList encNat) := by polytime
+    have ha := listGetD_binary (encA := encNat) 0 hz_r
+      (listGetDWithInput (encA := encNat) hwires (const 0) 0)
+    have hb := listGetD_binary (encA := encNat) 0 hz_r
+      (listGetDWithInput (encA := encNat) hwires (const 1) 0)
+    have hw := listGetD_binary (encA := encNat) 0 hz_r
+      (by polytime : ComputableInPolyTime
+        (fun r : ((ℕ × ℕ × List ℕ) × (ℕ × ℕ)) × (Op × List ℕ) => r.1.1.2.1 + r.1.2.1)
+        encArg encNat)
+    exact prod (by polytime) (computableInPolyTime_mulMod (by polytime) (by polytime)
+      (computableInPolyTime_eqBitMod (by polytime) hw
+        (computableInPolyTime_opEvalMod (by polytime) (by polytime) ha hb)))
+  exact (foldlWith_spec (par := fun x => (p x, Q x, z x)) (step := stepFn)
+    (encP := encProd encNat (encProd encNat (encList encNat)))
+    (encB := encProd encUnary encNat)
+    (by polytime) hgates (by polytime) hstep
     (fun x consumed acc => acc.1 = consumed.length ∧ acc.2 ≤ p x)
     (fun x => ⟨rfl, mulMod_le (p x) 1 1⟩)
     (fun x consumed acc g _ ⟨h1, _⟩ => ⟨by simp [stepFn, h1], mulMod_le (p x) _ _⟩)
@@ -1992,12 +1510,10 @@ theorem computableInPolyTime_evalGateTraceMod {α : Type} {enc : α ↪ List Boo
       have hlen1 : acc.1 ≤ (encList encGate (gates x)).length :=
         h1 ▸ hpref.length_le.trans (SizedListEncoding.length_le (encA := encGate) (gates x))
       have hlen2 : (encNat acc.2).length ≤ (encNat (p x)).length := length_encNat_mono h2
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
-      omega)).1
-  exact hfold.snd'.of_enc_eq fun _ => rfl
+      enc_len)).1.snd'
 
 /-- **Uniform polynomial-time verifier evaluation of `tableauConstraintPoly`**: evaluates
-`eqCubePoly * gateTracePoly * clauseUnsatPoly` mod `p` from
+`eqPoly * gateTracePoly * clauseUnsatPoly` mod `p` from
 `(p, Q, gates, rVec, z, signWires, litVals)` in time polynomial in their binary lengths. -/
 @[fun_prop]
 theorem computableInPolyTime_evalConstraintMod {α : Type} {enc : α ↪ List Bool}
@@ -2012,12 +1528,8 @@ theorem computableInPolyTime_evalConstraintMod {α : Type} {enc : α ↪ List Bo
     ComputableInPolyTime
       (fun a =>
         evalConstraintMod (p a) (Q a) (gates a) (rVec a) (z a) (signWires a) (litVals a))
-      enc encNat :=
-  (computableInPolyTime_mulMod hp
-    (computableInPolyTime_mulMod hp
-      (computableInPolyTime_eqCubeMod hp hr hz)
-      (computableInPolyTime_evalGateTraceMod hp hQ hz hgates))
-    (computableInPolyTime_evalClauseUnsatMod hp hz hsign hlit)).of_enc_eq fun _ => rfl
+      enc encNat := by
+  polytime [evalConstraintMod]
 
 end EvalModPolyTime
 

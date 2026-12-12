@@ -7,19 +7,23 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.FiniteAngleOrder
+public import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
+public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import Mathlib.Topology.MetricSpace.Lipschitz
 public import Mathlib.Topology.Path
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
+import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 import CslibFrontier.Foundations.Geometry.StripCrossing
 import CslibFrontier.Foundations.Topology.FirstContact
-import Mathlib.Topology.Subpath
 import Mathlib.Analysis.Complex.CoveringMap
-import Mathlib.Topology.Homotopy.Lifting
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.SpecialFunctions.Complex.Circle
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.LinearAlgebra.AffineSpace.Ordered
 import Mathlib.Topology.Algebra.Affine
+import Mathlib.Topology.Homotopy.Lifting
+import Mathlib.Topology.Subpath
 
 /-!
 # Disjoint paths between concentric circles
@@ -31,6 +35,11 @@ construction. On the closed unit interval they also have Lipschitz bounds for es
 chord lengths. Conversely, disjoint paths that stay strictly in the annulus between
 their endpoints preserve cyclic order. This gives a stable order of last contacts
 with sufficiently small circles for paths meeting at a common origin.
+
+Matching clockwise lists of inner and outer ports give simple polygonal spokes with the
+prescribed initial directions. The spokes meet only at their common center and reach the
+outer circle only at their assigned endpoints. The proof joins straight inner rays to a
+common fine sampling of the continuous annular paths. This is original finite geometry.
 -/
 
 public section
@@ -50,12 +59,8 @@ private theorem lipschitzWith_coe_circle_exp :
     LipschitzWith 1 (fun t : ℝ => (Circle.exp t : ℂ)) := by
   apply LipschitzWith.of_dist_le_mul
   intro x y
-  have he : (Circle.exp x : ℂ) - (Circle.exp y : ℂ) =
-      ((Circle.exp (x - y) : ℂ) - 1) * (Circle.exp y : ℂ) := by
-    rw [sub_mul, one_mul, ← Circle.coe_mul, ← Circle.exp_add, sub_add_cancel]
-  rw [NNReal.coe_one, one_mul, dist_eq_norm, Real.dist_eq, ← Real.norm_eq_abs, he,
-    norm_mul, Circle.norm_coe, mul_one, Circle.coe_exp, mul_comm _ Complex.I]
-  exact Real.norm_exp_I_mul_ofReal_sub_one_le
+  rw [NNReal.coe_one, one_mul, dist_eq_norm, Real.dist_eq, Circle.coe_exp, Circle.coe_exp]
+  exact Complex.norm_exp_ofReal_mul_I_sub_le x y
 
 /-- Match two clockwise lists of ports by continuous paths in their concentric annulus.
 The direction order is specified using the last entry as a cut, as in
@@ -98,8 +103,8 @@ theorem exists_annular_paths (n : ℕ) (z : ℂ) {r R : ℝ} (hr : 0 < r) (hrR :
   · exact fun i => continuous_const.add ((Complex.continuous_ofReal.comp lineMap_continuous).mul
       (continuous_subtypeVal.comp (Circle.exp.continuous.comp lineMap_continuous)))
   · intro i
-    let Ka := nndist (P ((p i - z).arg : Real.Angle)) (Q ((q i - z).arg : Real.Angle))
-    let Kr := nndist r R
+    let Ka := nnDist (P ((p i - z).arg : Real.Angle)) (Q ((q i - z).arg : Real.Angle))
+    let Kr := nnDist r R
     have hangle : LipschitzWith Ka (angle i) := lipschitzWith_lineMap _ _
     have hc := lipschitzWith_coe_circle_exp.comp hangle
     refine ⟨Kr + R.toNNReal * Ka, LipschitzOnWith.of_dist_le_mul fun s _ t ht => ?_⟩
@@ -326,6 +331,51 @@ theorem sbtw_arg_ends_iff_of_disjoint_annular_paths {a b : Fin 3 → ℂ} {r R :
     (fun i j hij => hdisj i.rev j.rev (Fin.rev_involutive.injective.ne hij)) hrev
   exact h.not_sbtw hb_rev
 
+/-- On three paths that meet only at their common source, the last contacts
+with an inner circle have the same order as the first contacts with an outer
+circle whenever the inner contacts precede the outer ones. -/
+theorem sbtw_arg_last_contacts_iff_first_contacts {z : ℂ} {b : Fin 3 → ℂ} {r R : ℝ}
+    (p : ∀ i, Path z (b i)) (hr : 0 < r) (hrR : r < R) (t v : Fin 3 → unitInterval)
+    (htv : ∀ i, t i < v i)
+    (ht : ∀ i, dist (p i (t i)) z = r) (hv : ∀ i, dist (p i (v i)) z = R)
+    (hpost : ∀ i (u : unitInterval), t i < u → r < dist (p i u) z)
+    (hpre : ∀ i (u : unitInterval), u < v i → dist (p i u) z < R)
+    (hdisj : ∀ i j, i ≠ j → ∀ (s u : unitInterval), s ≠ 0 → u ≠ 0 → p i s ≠ p j u) :
+    sbtw ((p 0 (t 0) - z).arg : Real.Angle) ((p 1 (t 1) - z).arg : Real.Angle)
+      ((p 2 (t 2) - z).arg : Real.Angle) ↔
+    sbtw ((p 0 (v 0) - z).arg : Real.Angle) ((p 1 (v 1) - z).arg : Real.Angle)
+      ((p 2 (v 2) - z).arg : Real.Angle) := by
+  have ht₀ (i : Fin 3) : t i ≠ 0 := by
+    intro he
+    have h := ht i
+    rw [he, (p i).source, dist_self] at h
+    exact hr.ne' h.symm
+  let q (i : Fin 3) := ((p i).subpath (t i) (v i)).map
+    (continuous_id.sub (continuous_const (y := z)))
+  have hmid (i : Fin 3) (u : unitInterval) (hu₀ : u ≠ 0) (hu₁ : u ≠ 1) :
+      ‖q i u‖ ∈ Set.Ioo r R := by
+    let w := Set.Icc.convexComb (t i) (v i) u
+    have hw := Set.Icc.strictMono_convexComb (htv i)
+    have hu₀' : (0 : unitInterval) < u := bot_lt_iff_ne_bot.mpr hu₀
+    have hu₁' : u < (1 : unitInterval) := lt_top_iff_ne_top.mpr hu₁
+    have htw : t i < w := by
+      simpa only [Set.Icc.convexComb_zero] using hw hu₀'
+    have hwv : w < v i := by
+      simpa only [Set.Icc.convexComb_one] using hw hu₁'
+    change ‖p i w - z‖ ∈ Set.Ioo r R
+    rw [← dist_eq_norm]
+    exact ⟨hpost i w htw, hpre i w hwv⟩
+  have hqdisj (i j : Fin 3) (he : i ≠ j) (s u : unitInterval) : q i s ≠ q j u := by
+    have hne (a : Fin 3) (x : unitInterval) :
+        Set.Icc.convexComb (t a) (v a) x ≠ 0 := by
+      intro h
+      exact ht₀ a (le_antisymm (h ▸ Set.Icc.le_convexComb (htv a).le x) (t a).property.1)
+    intro h
+    exact hdisj i j he _ _ (hne i s) (hne j u) (sub_left_injective h)
+  exact sbtw_arg_ends_iff_of_disjoint_annular_paths q hr hrR
+    (fun i => (dist_eq_norm _ _).symm.trans (ht i))
+    (fun i => (dist_eq_norm _ _).symm.trans (hv i)) hmid hqdisj
+
 /-- The strict angular order of the last contacts of three outgoing paths is
 constant for sufficiently small circles. The reference points are their first
 contacts with a fixed outer circle. The paths can return across that circle later. -/
@@ -343,27 +393,10 @@ theorem exists_stable_sbtw_last_contacts {b : Fin 3 → ℂ} {R : ℝ}
           ((p 2 (v 2)).arg : Real.Angle)) := by
   have first (i : Fin 3) : ∃ v : unitInterval, v ≠ 0 ∧ ‖p i v‖ = R ∧
       ∀ u : unitInterval, u < v → ‖p i u‖ < R := by
-    let f (t : ℝ) := ‖(p i).extend t‖
-    have hf : Continuous f := (p i).continuous_extend.norm
-    have hzero : f 0 = 0 := by simp [f]
-    have hone : f 1 = ‖b i‖ := by simp [f]
-    obtain ⟨s, hs, hge, hpre⟩ := hf.exists_first_mem_closed zero_le_one
-      (K := Set.Ici R) isClosed_Ici (by rw [hzero]; exact hR.not_ge)
-      (by rw [hone]; exact (hfar i).le)
-    have hse : f s = R := by
-      apply le_antisymm _ hge
-      by_contra! hh
-      obtain ⟨w, hw, hwe⟩ := intermediate_value_Icc hs.1.le hf.continuousOn
-        ⟨by rw [hzero]; exact hR.le, hh.le⟩
-      have hws : w < s := hw.2.lt_of_ne (fun he => hh.ne' (he ▸ hwe))
-      exact hpre w ⟨hw.1, hws⟩ hwe.ge
-    let v : unitInterval := ⟨s, hs.1.le, hs.2⟩
-    have hv : v ≠ 0 := fun h => hs.1.ne' (congrArg Subtype.val h)
-    refine ⟨v, hv, ?_, fun u hu => ?_⟩
-    · have he : f s = ‖p i v‖ := congrArg norm ((p i).extend_apply v.property)
-      exact he.symm.trans hse
-    · have h := hpre (u : ℝ) ⟨u.property.1, hu⟩
-      simpa only [f, (p i).extend_apply u.property, Set.mem_Ici, not_le] using h
+    obtain ⟨v, hv, he, hpre⟩ := (p i).exists_first_sphere_contact (c := (0 : ℂ))
+      (by simpa only [dist_self] using hR) (by simpa only [dist_zero_right] using (hfar i).le)
+    exact ⟨v, hv, (dist_zero_right _).symm.trans he, fun u hu =>
+      (dist_zero_right _).symm.trans_lt (hpre u hu)⟩
   choose v hv₀ hv hpre using first
   have tailMin (i : Fin 3) : ∃ m : ℝ, 0 < m ∧
       ∀ u : unitInterval, v i ≤ u → m ≤ ‖p i u‖ := by
@@ -384,35 +417,140 @@ theorem exists_stable_sbtw_last_contacts {b : Fin 3 → ℂ} {R : ℝ}
   have hrR := hrδ.trans_le ((hδ 0).trans ((hm 0 (v 0) le_rfl).trans_eq (hv 0)))
   have htv (i : Fin 3) : t i < v i := lt_of_not_ge fun h =>
     (hrδ.trans_le ((hδ i).trans (hm i (t i) h))).ne' (ht i)
-  have ht₀ (i : Fin 3) : t i ≠ 0 := by
-    intro he
-    have h := ht i
-    rw [he, (p i).source, norm_zero] at h
-    exact hr.ne' h.symm
-  let q (i : Fin 3) := (p i).subpath (t i) (v i)
-  have hmid (i : Fin 3) (u : unitInterval) (hu₀ : u ≠ 0) (hu₁ : u ≠ 1) :
-      ‖q i u‖ ∈ Set.Ioo r R := by
-    let w := Set.Icc.convexComb (t i) (v i) u
-    have hlo : (0 : ℝ) < u := u.property.1.lt_of_ne
-      (fun h => hu₀ (Subtype.ext h.symm))
-    have hhi : (u : ℝ) < 1 := u.property.2.lt_of_ne
-      (fun h => hu₁ (Subtype.ext h))
-    have hlt : (t i : ℝ) < (v i : ℝ) := htv i
-    have htw : t i < w := by
-      change (t i : ℝ) < (w : ℝ)
-      rw [Set.Icc.coe_convexComb]
-      nlinarith [mul_pos hlo (sub_pos.mpr hlt)]
-    have hwv : w < v i := by
-      change (w : ℝ) < (v i : ℝ)
-      rw [Set.Icc.coe_convexComb]
-      nlinarith [mul_pos (sub_pos.mpr hhi) (sub_pos.mpr hlt)]
-    exact ⟨hpost i w htw, hpre i w hwv⟩
-  have hqdisj (i j : Fin 3) (he : i ≠ j) (s u : unitInterval) : q i s ≠ q j u := by
-    have hne (a : Fin 3) (x : unitInterval) :
-        Set.Icc.convexComb (t a) (v a) x ≠ 0 := by
-      intro h
-      exact ht₀ a (le_antisymm (h ▸ Set.Icc.le_convexComb (htv a).le x) (t a).property.1)
-    exact hdisj i j he _ _ (hne i s) (hne j u)
-  exact sbtw_arg_ends_iff_of_disjoint_annular_paths q hr hrR ht hv hmid hqdisj
+  simpa only [sub_zero] using sbtw_arg_last_contacts_iff_first_contacts p hr hrR t v htv
+    (fun i => (dist_zero_right _).trans (ht i)) (fun i => (dist_zero_right _).trans (hv i))
+    (fun i u hu => (hpost i u hu).trans_eq (dist_zero_right _).symm)
+    (fun i u hu => (dist_zero_right _).trans_lt (hpre i u hu)) hdisj
+
+end Cslib.Polygonal
+
+/-! ### Polygonal spokes through an annulus -/
+
+namespace Cslib.Polygonal
+
+open AffineMap Set
+
+/-- Connect the center to matching outer ports along prescribed inner rays. Each route is
+simple, meets the complement of the open outer disk only at its finish, and shares only
+its start with any other route in the family. -/
+theorem exists_annular_spokes (n : ℕ) (z : ℂ) {r R : ℝ} (hr : 0 < r) (hrR : r < R)
+    (p q : Fin (n + 1) → ℂ) (hp : ∀ i, ‖p i - z‖ = r) (hq : ∀ i, ‖q i - z‖ = R)
+    (hp' : Function.Injective (fun i => ((p i - z).arg : Real.Angle)))
+    (hq' : Function.Injective (fun i => ((q i - z).arg : Real.Angle)))
+    (hpo : ∀ i j, i ≠ Fin.last n → j ≠ Fin.last n → i ≠ j →
+      (sbtw ((p (Fin.last n) - z).arg : Real.Angle) ((p i - z).arg : Real.Angle)
+        ((p j - z).arg : Real.Angle) ↔ j.val < i.val))
+    (hqo : ∀ i j, i ≠ Fin.last n → j ≠ Fin.last n → i ≠ j →
+      (sbtw ((q (Fin.last n) - z).arg : Real.Angle) ((q i - z).arg : Real.Angle)
+        ((q j - z).arg : Real.Angle) ↔ j.val < i.val)) :
+    ∃ T : Fin (n + 1) → Route,
+      (∀ i, (T i).start = z ∧ (T i).finish = q i ∧ (T i).germ false = p i - z ∧
+        (T i).IsSimple ∧ (T i).support \ Metric.ball z R = {q i}) ∧
+      Pairwise (fun i j => (T i).support ∩ (T j).support = {z}) := by
+  obtain ⟨γ, hcont, hlip, hstart, hfinish, hnorm, hinj⟩ :=
+    exists_annular_paths n z hr hrR p q hp hq hp' hq' hpo hqo
+  have hsep : Pairwise (fun i j => Disjoint (γ i '' Icc 0 1) (γ j '' Icc 0 1)) :=
+    fun i j hij => Set.disjoint_left.mpr fun _ ⟨s, hs, hx⟩ ⟨t, ht, heq⟩ =>
+      hij (congrArg Prod.fst (hinj hs ht (hx.trans heq.symm) : (i, s) = (j, t)))
+  choose K hK using hlip
+  have hout (i : Fin (n + 1)) := Route.eventually_sampled_outward (γ i) z (hK i) hr hrR (hnorm i)
+  have hdisj := Route.eventually_pairwise_disjoint_sampled γ (fun i => (hcont i).continuousOn) hsep
+  obtain ⟨m, hchord, hpair⟩ := ((Filter.eventually_all.mpr hout).and hdisj).exists
+  let P (i : Fin (n + 1)) := Route.sampled (γ i) m
+  let T (i : Fin (n + 1)) := Route.prepend z (P i)
+  have hPstart (i : Fin (n + 1)) : (P i).start = p i :=
+    (Route.sampled_start (γ i) m).trans (hstart i)
+  have hPfinish (i : Fin (n + 1)) : (P i).finish = q i :=
+    (Route.sampled_finish (γ i) m).trans (hfinish i)
+  have hnear (i : Fin (n + 1)) (k : Fin (P i).segments) {t : ℝ} (ht : t ∈ Icc 0 1)
+      (h : ‖(P i).eval k t - z‖ ≤ r) : (P i).AtEnd k t false := by
+    by_contra hne
+    have hpos : (P i).position 0 0 < (P i).position k t := by
+      simpa only [Route.position, Fin.val_zero, Nat.cast_zero, zero_add, add_zero] using
+        (lt_of_le_of_ne ((P i).position_mem k ht).1 (Ne.symm hne))
+    have hlt := ((P i).norm_eval_lt_iff_position_lt_of_outward z (hchord i)
+      0 k 0 t ⟨le_rfl, zero_le_one⟩ ht).mpr hpos
+    rw [(P i).at_eq_start 0 ⟨le_rfl, zero_le_one⟩ (by simp [Route.position]), hPstart, hp] at hlt
+    exact h.not_gt hlt
+  have hfar (i : Fin (n + 1)) (k : Fin (P i).segments) {t : ℝ} (ht : t ∈ Icc 0 1)
+      (h : R ≤ ‖(P i).eval k t - z‖) : (P i).AtEnd k t true := by
+    by_contra hne
+    have hlast : (P i).position (Fin.last (P i).bends) 1 = (P i).segments := by
+      simp [Route.position, Route.segments]
+    have hpos : (P i).position k t < (P i).position (Fin.last (P i).bends) 1 := by
+      rw [hlast]
+      exact lt_of_le_of_ne ((P i).position_mem k ht).2 hne
+    have hlt := ((P i).norm_eval_lt_iff_position_lt_of_outward z (hchord i) k
+      (Fin.last (P i).bends) t 1 ht ⟨zero_le_one, le_rfl⟩).mpr hpos
+    rw [(P i).at_eq_finish _ ⟨zero_le_one, le_rfl⟩ hlast, hPfinish, hq] at hlt
+    exact h.not_gt hlt
+  have hcenter : z ∈ Metric.ball z r := Metric.mem_ball_self hr
+  have hport (i : Fin (n + 1)) : p i ∈ Metric.sphere z r := by
+    simpa only [Metric.mem_sphere, dist_eq_norm] using hp i
+  have hpinj : Function.Injective p := fun _ _ h =>
+    hp' (congrArg (fun x : ℂ => ((x - z).arg : Real.Angle)) h)
+  have hray (i : Fin (n + 1)) {t : ℝ} (ht : t ∈ Icc 0 1) :
+      ‖lineMap z (p i) t - z‖ ≤ r := by
+    rw [← dist_eq_norm, dist_lineMap_left, dist_comm z (p i), dist_eq_norm, hp i,
+      Real.norm_of_nonneg ht.1]
+    exact mul_le_of_le_one_left hr.le ht.2
+  have hray_end (i : Fin (n + 1)) {t : ℝ} (ht : t ∈ Icc 0 1)
+      (h : ‖lineMap z (p i) t - z‖ = r) : t = 1 :=
+    lineMap_sphere_parameter hcenter (hport i) ht
+      (by simpa only [Metric.mem_sphere, dist_eq_norm] using h)
+  have hTend (i : Fin (n + 1)) : (T i).finish = q i :=
+    (Route.endpoint_prepend z (P i) true).trans (hPfinish i)
+  have hsimple (i : Fin (n + 1)) : (T i).IsSimple := by
+    apply ((P i).isSimple_of_outward z (hchord i)).prepend
+    · intro heq
+      simpa [← hPstart i, ← heq, hr.ne] using hp i
+    · intro k s t hs ht heq
+      rw [hPstart i] at heq
+      have hend := hnear i k ht (heq ▸ hray i hs)
+      have hcontact := ((P i).at_eq_start k ht hend).trans (hPstart i)
+      have hs1 := hray_end i hs (by rw [heq, hcontact, hp])
+      exact Or.inl ⟨hs1, hend⟩
+  have hcases (i : Fin (n + 1)) {x : ℂ} (hx : x ∈ (T i).support) :
+      x ∈ (P i).support ∨ ∃ t : ℝ, t ∈ Icc 0 1 ∧ lineMap z (p i) t = x := by
+    obtain ⟨k, t, ht, heq⟩ := ((T i).mem_support_iff x).mp hx
+    rcases Route.prepend_eval_cases z (P i) k t with ⟨j, hj, _⟩ | ⟨hj, _⟩
+    · exact Or.inl (((P i).mem_support_iff x).mpr ⟨j, t, ht, hj.symm.trans heq⟩)
+    · exact Or.inr ⟨t, ht, by rw [← hPstart i, ← hj, heq]⟩
+  have hboundary (i : Fin (n + 1)) : (T i).support \ Metric.ball z R = {q i} := by
+    refine Set.eq_singleton_iff_unique_mem.mpr ⟨⟨?_, ?_⟩, fun x hx => ?_⟩
+    · have ht : (1 : ℝ) ∈ Icc 0 1 := ⟨zero_le_one, le_rfl⟩
+      have hm := (T i).at_mem_support (Fin.last (T i).bends) ht
+      rwa [(T i).at_eq_finish _ ht (by simp [Route.position, Route.segments]), hTend] at hm
+    · simp only [Metric.mem_ball, dist_eq_norm, hq, lt_irrefl, not_false_eq_true]
+    have hxR : R ≤ ‖x - z‖ := by
+      simpa only [Metric.mem_ball, dist_eq_norm, not_lt] using hx.2
+    rcases hcases i hx.1 with hp' | ⟨t, ht, heq⟩
+    · obtain ⟨k, t, ht, heq⟩ := ((P i).mem_support_iff x).mp hp'
+      exact heq.symm.trans (((P i).at_eq_finish k ht (hfar i k ht (heq.symm ▸ hxR))).trans
+        (hPfinish i))
+    · exact ((not_le_of_gt hrR) (hxR.trans (heq ▸ hray i ht))).elim
+  have hsample_ray {i j : Fin (n + 1)} (hij : i ≠ j) {x : ℂ}
+      (hx : x ∈ (P i).support) {t : ℝ} (ht : t ∈ Icc 0 1)
+      (heq : lineMap z (p j) t = x) : False := by
+    obtain ⟨k, s, hs, hk⟩ := ((P i).mem_support_iff x).mp hx
+    have h0 := hnear i k hs (hk.symm ▸ (heq ▸ hray j ht))
+    have hx' : x = p i := hk.symm.trans (((P i).at_eq_start k hs h0).trans (hPstart i))
+    have ht1 := hray_end j ht (by rw [heq, hx', hp])
+    rw [ht1, lineMap_apply_one] at heq
+    exact hij (hpinj (hx'.symm.trans heq.symm))
+  refine ⟨T, fun i => ⟨rfl, hTend i, ?_, hsimple i, hboundary i⟩, fun i j hij => ?_⟩
+  · simp only [T, Route.germ_prepend, Bool.false_eq_true, ↓reduceIte, hPstart]
+  · apply Set.eq_singleton_iff_unique_mem.mpr
+    have hmem (k : Fin (n + 1)) : z ∈ (T k).support :=
+      ((T k).mem_support_iff z).mpr ⟨0, 0, ⟨le_rfl, zero_le_one⟩, by
+        simp only [T, Route.eval_prepend_zero, lineMap_apply_zero]⟩
+    refine ⟨⟨hmem i, hmem j⟩, fun x hx => ?_⟩
+    obtain hi | ⟨s, hs, heqs⟩ := hcases i hx.1 <;> obtain hj | ⟨t, ht, heqt⟩ := hcases j hx.2
+    · exact (Set.disjoint_left.mp (hpair hij) hi hj).elim
+    · exact (hsample_ray hij hi ht heqt).elim
+    · exact (hsample_ray hij.symm hj hs heqs).elim
+    · have h := fan_contact hcenter (hport i) (hport j)
+        (fun heq => hij (hpinj heq)) hs ht (heqs.trans heqt.symm)
+      simpa only [h.1, lineMap_apply_zero] using heqs.symm
 
 end Cslib.Polygonal

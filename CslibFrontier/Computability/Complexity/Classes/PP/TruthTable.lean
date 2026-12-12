@@ -34,8 +34,8 @@ import CslibFrontier.Tactic.EncLen
 Spielman that `PP` is closed under Boolean operations
 [Beigel, Reingold and Spielman][BeigelReingoldSpielman1995].
 
-Given an indexed language `A ∈ PP (encPair enc encUnary)`, a polynomial-time unary query count `r`,
-and a polynomial-time Boolean combiner `d`, let `g₀ ∈ GapP (encPair enc encUnary)` witness `A` via
+Given an indexed language `A ∈ PP (encProd enc encUnary)`, a polynomial-time unary query count `r`,
+and a polynomial-time Boolean combiner `d`, let `g₀ ∈ GapP (encProd enc encUnary)` witness `A` via
 `0 < g₀ x ↔ x ∈ A`, and set `g x = 2 * g₀ x - 1`. Then `g x` is never zero, has the sign of
 membership in `A`, and satisfies `|g (a, i)| ≤ 2 ^ M a` for all `i < r a` for a polynomial-time
 unary bound `M a`. Evaluating the dyadic variant of Newman's geometric-root product
@@ -103,10 +103,10 @@ private theorem two_pow_mul_newmanAmp_neg_le {M K : ℕ} {z : ℤ} (hz₁ : 1 �
   exact pow_le_pow_left₀ (by positivity) (two_mul_abs_newmanPoly_neg_le hz₁ hz₂) (2 * K)
 
 private theorem newmanAmp_mem_GapP {M r : α → ℕ} {h : α × ℕ → ℤ}
-    (hh : h ∈ GapP (encPair enc encUnary))
+    (hh : h ∈ GapP (encProd enc encUnary))
     (hM : ComputableInPolyTime M enc encUnary)
     (hr : ComputableInPolyTime r enc encUnary) :
-    (fun x : α × ℕ => newmanAmp (M x.1) (r x.1 + 1) (h x)) ∈ GapP (encPair enc encUnary) :=
+    (fun x : α × ℕ => newmanAmp (M x.1) (r x.1 + 1) (h x)) ∈ GapP (encProd enc encUnary) :=
   GapP.pow_mem_polyTime (GapP.newmanPoly_mem hh (hM.comp (.fst enc encUnary))) (by fun_prop)
 
 /-! ### Word weights and truth-table gap construction -/
@@ -122,14 +122,14 @@ private def ppTruthTableGap (M r : α → ℕ) (g : α × ℕ → ℤ) (d : α �
   ∑ w : Fin (r a) → Bool, (if d (a, List.ofFn w) then 1 else -1) * ppWordWeight M r g a w
 
 private theorem ppTruthTableGap_mem {M r : α → ℕ} {g : α × ℕ → ℤ} {d : α × List Bool → Bool}
-    (hg : g ∈ GapP (encPair enc encUnary))
+    (hg : g ∈ GapP (encProd enc encUnary))
     (hM : ComputableInPolyTime M enc encUnary)
     (hr : ComputableInPolyTime r enc encUnary)
-    (hd : ComputableInPolyTime d (encPair enc encBits) encBool) :
+    (hd : ComputableInPolyTime d (encProd enc encBits) encBool) :
     ppTruthTableGap M r g d ∈ GapP enc := by
   let q : (α × List Bool) × ℕ → α × ℕ := fun x => (x.1.1, x.2)
   have hq : ComputableInPolyTime q
-      (encPair (encPair enc encBits) encUnary) (encPair enc encUnary) := by dsimp [q]; fun_prop
+      (encProd (encProd enc encBits) encUnary) (encProd enc encUnary) := by dsimp [q]; fun_prop
   have hpos := newmanAmp_mem_GapP hg hM hr
   have hneg := newmanAmp_mem_GapP (GapP.neg_mem hg) hM hr
   have hs : (fun x : (α × List Bool) × ℕ =>
@@ -137,12 +137,12 @@ private theorem ppTruthTableGap_mem {M r : α → ℕ} {g : α × ℕ → ℤ} {
         newmanAmp (M x.1.1) (r x.1.1 + 1) (g (x.1.1, x.2))
       else
         newmanAmp (M x.1.1) (r x.1.1 + 1) (-g (x.1.1, x.2))) ∈
-      GapP (encPair (encPair enc encBits) encUnary) :=
+      GapP (encProd (encProd enc encBits) encUnary) :=
     GapP.ite_mem (by fun_prop) (GapP.comp_mem hpos hq)
       (GapP.comp_mem hneg hq)
   have hp := GapP.prod_range_mem hs ((hr.comp (.fst enc encBits)))
   have hw : ComputableInPolyTime
-      (fun x => if d x then (1 : ℤ) else -1) (encPair enc encBits) encIntBin := by fun_prop
+      (fun x => if d x then (1 : ℤ) else -1) (encProd enc encBits) encIntBin := by fun_prop
   exact GapP.sum_bits_mem (GapP.mul_mem (mem_GapP_of_polyTime hw) hp) hr
 
 private theorem ppWordWeight_eq_prod_univ (M r : α → ℕ) (g : α × ℕ → ℤ) (a : α)
@@ -228,17 +228,17 @@ private theorem sum_erase_ppWordWeight_lt {A : Set (α × ℕ)} {M r : α → �
 
 variable {A : Set (α × ℕ)} {r : α → ℕ} {d : α × List Bool → Bool}
 
-/-- **Truth-table closure for indexed `PP` families:** for `A ∈ PP (encPair enc encUnary)`, a
+/-- **Truth-table closure for indexed `PP` families:** for `A ∈ PP (encProd enc encUnary)`, a
 polynomial-time unary query count `r`, and a polynomial-time Boolean combiner `d`, the language
 `{a | d (a, truthTableAnswers A r a) = true}` belongs to `PP enc`. -/
-theorem truthTable_mem_PP (hA : A ∈ PP (encPair enc encUnary))
+theorem truthTable_mem_PP (hA : A ∈ PP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary)
-    (hd : ComputableInPolyTime d (encPair enc encBits) encBool) :
+    (hd : ComputableInPolyTime d (encProd enc encBits) encBool) :
     {a | d (a, truthTableAnswers A r a) = true} ∈ PP enc := by
   classical
   obtain ⟨g₀, hg₀, hAg₀⟩ := mem_PP_iff_exists_GapP.mp hA
   let g : α × ℕ → ℤ := fun x => (g₀ x + g₀ x) - 1
-  have hg : g ∈ GapP (encPair enc encUnary) :=
+  have hg : g ∈ GapP (encProd enc encUnary) :=
     GapP.sub_mem' (GapP.add_mem hg₀ hg₀) GapP.one_mem
   obtain ⟨p, hp⟩ := GapP.exists_abs_le_two_pow hg
   let M : α → ℕ := fun a => p.eval (2 * (enc a).length + 1 + r a)
@@ -274,7 +274,7 @@ theorem PolyTimeTruthTableReducible.mem_PP {β : Type} {encB : β ↪ List Bool}
     {L : Set α} {B : Set β} (h : PolyTimeTruthTableReducible enc encB L B)
     (hB : B ∈ PP encB) : L ∈ PP enc := by
   obtain ⟨r, q, d, ⟨hr, hq, hd⟩, hL⟩ := h
-  have hqB : q ⁻¹' B ∈ PP (encPair enc encUnary) :=
+  have hqB : q ⁻¹' B ∈ PP (encProd enc encUnary) :=
     PolyTimeReducible.mem_PP ⟨q, hq, fun _ => Iff.rfl⟩ hB
   convert truthTable_mem_PP hqB hr hd using 1
   ext a
@@ -283,7 +283,7 @@ theorem PolyTimeTruthTableReducible.mem_PP {β : Type} {encB : β ↪ List Bool}
 /-! ### Bounded quantifiers and Boolean closure -/
 
 /-- `PP` is closed under polynomial-time bounded universal quantification. -/
-theorem forall_lt_mem_PP (hA : A ∈ PP (encPair enc encUnary))
+theorem forall_lt_mem_PP (hA : A ∈ PP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     {a | ∀ i < r a, (a, i) ∈ A} ∈ PP enc := by
   convert truthTable_mem_PP (d := fun x => x.2.all id) hA hr (by fun_prop) using 1
@@ -291,7 +291,7 @@ theorem forall_lt_mem_PP (hA : A ∈ PP (encPair enc encUnary))
   simp [truthTableAnswers, List.all_eq_true, Fin.forall_iff]
 
 /-- `PP` is closed under polynomial-time bounded existential quantification. -/
-theorem exists_lt_mem_PP (hA : A ∈ PP (encPair enc encUnary))
+theorem exists_lt_mem_PP (hA : A ∈ PP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     {a | ∃ i < r a, (a, i) ∈ A} ∈ PP enc := by
   convert truthTable_mem_PP (d := fun x => x.2.any id) hA hr (by fun_prop) using 1
@@ -306,14 +306,14 @@ theorem inter_mem_PP {A B : Set α} (hA : A ∈ PP enc) (hB : B ∈ PP enc) :
   obtain ⟨gA, hgA, hAg⟩ := mem_PP_iff_exists_GapP.mp hA
   obtain ⟨gB, hgB, hBg⟩ := mem_PP_iff_exists_GapP.mp hB
   let C : Set (α × ℕ) := {x | if x.2 = 0 then x.1 ∈ A else x.1 ∈ B}
-  have hC : C ∈ PP (encPair enc encUnary) := by
+  have hC : C ∈ PP (encProd enc encUnary) := by
     refine mem_PP_iff_exists_GapP.mpr ⟨fun x => if decide (x.2 = 0) then gA x.1 else gB x.1,
       GapP.ite_mem (by fun_prop) (GapP.comp_mem hgA (.fst enc encUnary))
         (GapP.comp_mem hgB (.fst enc encUnary)), fun x => ?_⟩
     by_cases h : x.2 = 0 <;> simp [C, h, hAg x.1, hBg x.1]
   have hd : ComputableInPolyTime
       (fun x : α × List Bool => x.2.getD 0 false && x.2.getD 1 false)
-      (encPair enc encBits) encBool := by fun_prop
+      (encProd enc encBits) encBool := by fun_prop
   convert truthTable_mem_PP (r := fun _ => 2) hC (by fun_prop) hd using 1
   ext a
   simp [C, truthTableAnswers]

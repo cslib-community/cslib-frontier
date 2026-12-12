@@ -82,7 +82,7 @@ polynomial-time. The comparator is charged for both coordinate lookups and both 
   have hrel : ComputableInPolyTime
       (fun p : (α × ℕ) × ℕ => decide (((v p.1.1).getD p.2 0).natAbs ≤
         ((v p.1.1).getD p.1.2 0).natAbs))
-      (encPair (encPair encIn encUnary) encUnary) encBool := by fun_prop
+      (encProd (encProd encIn encUnary) encUnary) encBool := by fun_prop
   have hsort := ComputableInPolyTime.mergeSortWithInput
     (r := fun x i j => ((v x).getD j 0).natAbs ≤ ((v x).getD i 0).natAbs) hlist hrel
     (fun _ _ _ _ h₁ h₂ => h₂.trans h₁) (fun _ _ _ => le_total _ _)

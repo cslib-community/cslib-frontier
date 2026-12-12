@@ -50,11 +50,14 @@ in inessential ways:
 * `Cslib.Communication.DagProtocol.Solves`: a dag-like protocol solves a relation.
 * `Cslib.Communication.DagProtocol.depth`: the communication complexity of a dag-like protocol.
 * `Cslib.Communication.DagProtocol.run`: the answer at the end of the walk from the source.
+* `Cslib.Communication.DagProtocol.swap`: the protocol with the players exchanged.
 
 ## Main results
 
 * `Cslib.Communication.DagProtocol.Solves.exists_run_eq`: a dag-like protocol solving `R` on
   `A × B` answers every pair of inputs from `A × B` with a related answer.
+* `Cslib.Communication.DagProtocol.Solves.swap`: exchanging the players of a protocol solving `R`
+  gives one solving `R` with its arguments exchanged.
 
 ## References
 
@@ -64,7 +67,7 @@ in inessential ways:
   bounded arithmetic*][Razborov1995b]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -85,7 +88,7 @@ namespace DagProtocol
 variable {X Y O : Type*} {k : ℕ}
 
 /-- The node named by an answer of the tree protocol at inner node `j`, among all nodes. -/
-def node (j : Fin k) : Fin j ⊕ O → Fin k ⊕ O :=
+@[expose] def node (j : Fin k) : Fin j ⊕ O → Fin k ⊕ O :=
   Sum.map (Fin.castLE j.isLt.le) id
 
 @[simp] theorem node_inl (j : Fin k) (i : Fin j) :
@@ -100,7 +103,7 @@ variable (P : DagProtocol X Y O k)
 /-- Node `s` is **consistent** with Alice's input `x` and Bob's input `y` for the relation `R`:
 an inner node when its tree protocol does not answer `none`, and a leaf when its answer is
 related to `x` and `y`. This is Krajíček's consistency condition `F(x, y)`. -/
-def Consistent (R : X → Y → O → Prop) : Fin k ⊕ O → X → Y → Prop
+@[expose] def Consistent (R : X → Y → O → Prop) : Fin k ⊕ O → X → Y → Prop
   | .inl j, x, y => (P.step j).run x y ≠ none
   | .inr o, x, y => R x y o
 
@@ -117,13 +120,13 @@ def Consistent (R : X → Y → O → Prop) : Fin k ⊕ O → X → Y → Prop
 consistent [Krajíček, Definition 2.2 (4)][Krajicek1997]. The tree protocol names a node only when
 its own node is consistent, so consistency is closed under the steps of the walk, and the walk
 from the source ends at a related answer (`DagProtocol.Solves.exists_run_eq`). -/
-def Solves (R : X → Y → O → Prop) (A : Set X) (B : Set Y) : Prop :=
+@[expose] def Solves (R : X → Y → O → Prop) (A : Set X) (B : Set Y) : Prop :=
   (∀ x ∈ A, ∀ y ∈ B, P.Consistent R P.root x y) ∧
     ∀ j, ∀ x ∈ A, ∀ y ∈ B, ∀ s, (P.step j).run x y = some s → P.Consistent R (node j s) x y
 
 /-- The **communication complexity** of a dag-like protocol: the largest depth of the tree
 protocols at its inner nodes. -/
-def depth : ℕ :=
+@[expose] def depth : ℕ :=
   Finset.univ.sup fun j => (P.step j).depth
 
 theorem depth_step_le (j : Fin k) : (P.step j).depth ≤ P.depth :=
@@ -131,7 +134,7 @@ theorem depth_step_le (j : Fin k) : (P.step j).depth ≤ P.depth :=
 
 /-- The walk from node `s` on Alice's input `x` and Bob's input `y`: the answer at the leaf it
 reaches, or `none` if it meets an inner node whose tree protocol answers `none`. -/
-def runFrom (x : X) (y : Y) : Fin k ⊕ O → Option O
+@[expose] def runFrom (x : X) (y : Y) : Fin k ⊕ O → Option O
   | .inr o => some o
   | .inl j =>
     match (P.step j).run x y with
@@ -142,8 +145,23 @@ decreasing_by cases s <;> simp
 
 /-- The answer at the end of the walk from the source, or `none` if the walk meets an
 inconsistent inner node. -/
-def run (x : X) (y : Y) : Option O :=
+@[expose] def run (x : X) (y : Y) : Option O :=
   P.runFrom x y P.root
+
+/-- The dag-like protocol with the players exchanged: Alice's messages become Bob's and Bob's
+become Alice's at every inner node, so the protocol runs with the inputs in the other order. -/
+@[expose] def swap : DagProtocol Y X O k where
+  step j := (P.step j).swap
+  root := P.root
+
+@[simp] theorem depth_swap : P.swap.depth = P.depth := by
+  simp [depth, swap]
+
+/-- A node is consistent with the inputs of the exchanged protocol exactly when it is consistent
+with the inputs of the original, for the relation with its arguments exchanged. -/
+private theorem consistent_swap (R : X → Y → O → Prop) (s : Fin k ⊕ O) (x : X) (y : Y) :
+    P.swap.Consistent (fun y x o => R x y o) s y x ↔ P.Consistent R s x y := by
+  cases s <;> simp [swap]
 
 variable {P} {R : X → Y → O → Prop} {A : Set X} {B : Set Y}
 
@@ -168,6 +186,13 @@ theorem Solves.mono (hP : P.Solves R A B) {A' : Set X} {B' : Set Y} (hA : A' ⊆
     P.Solves R A' B' :=
   ⟨fun x hx y hy => hP.1 x (hA hx) y (hB hy),
     fun j x hx y hy => hP.2 j x (hA hx) y (hB hy)⟩
+
+/-- Exchanging the players of a protocol solving `R` on `A × B` gives a protocol solving the
+relation with its arguments exchanged on `B × A`. -/
+theorem Solves.swap (hP : P.Solves R A B) : P.swap.Solves (fun y x o => R x y o) B A :=
+  ⟨fun y hy x hx => (P.consistent_swap R P.root x y).2 (hP.1 x hx y hy),
+    fun j y hy x hx s hs => (P.consistent_swap R (node j s) x y).2
+      (hP.2 j x hx y hy s (by simpa [DagProtocol.swap] using hs))⟩
 
 end DagProtocol
 

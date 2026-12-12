@@ -30,8 +30,8 @@ private theorem rotateReflection_eq (n : ℕ) (v : Fin n) (d : Unit) :
 
 private theorem isPolyTime_rotateReflection :
     ComputableInPolyTime rotateReflection
-      (encPair encUnary (encPair encUnary (encFinEnum Unit)))
-      (encPair encUnary (encFinEnum Unit)) := by
+      (encProd encUnary (encProd encUnary (encFinEnum Unit)))
+      (encProd encUnary (encFinEnum Unit)) := by
   unfold rotateReflection
   fun_prop
 
@@ -44,7 +44,7 @@ private def allLabels : List (ConstraintGraph.PreprocessLabel Unit) :=
   [original, cloud, whole, loop]
 
 private def walks : List (Graph.PowerLabel Unit 1 2) :=
-  allLabels.flatMap fun d => [(fun _ => d, fun _ => 0), (fun _ => d, fun _ => 1)]
+  allLabels.flatMap fun d => [⟨fun _ => d, fun _ => 0⟩, ⟨fun _ => d, fun _ => 1⟩]
 
 private theorem nodup_walks : walks.Nodup := by decide
 
@@ -66,11 +66,11 @@ private def powered (g : Graph Bool) :=
 -- The occurrence contract keeps each half-edge's supplied walk order.
 example : (exampleGraph.powerPreprocessEnumeration evalConstraint false rotateReflection 1 2
     walks nodup_walks mem_walks).equiv ⟨8, by decide⟩ =
-      ((⟨0, by decide⟩, true), (fun _ => original), (fun _ => 0)) := by decide
+      ((⟨0, by decide⟩, true), ⟨fun _ => original, fun _ => 0⟩) := by decide
 
 example : (exampleGraph.powerPreprocessEnumeration evalConstraint false rotateReflection 1 2
     walks.reverse (by simpa using nodup_walks) (fun d => List.mem_reverse.mpr (mem_walks d))).equiv
-      ⟨0, by decide⟩ = ((⟨0, by decide⟩, false), (fun _ => loop), (fun _ => 1)) := by decide
+      ⟨0, by decide⟩ = ((⟨0, by decide⟩, false), ⟨fun _ => loop, fun _ => 1⟩) := by decide
 
 example : (powered exampleGraph).vertices = 2 := by decide
 
@@ -90,7 +90,7 @@ example : (powered exampleGraph).edges.length = 16 := by decide
 
 -- Cloud equality inspects both endpoint opinion tables.
 example : (exampleGraph.powerPreprocessEdge evalConstraint false rotateReflection 1 2
-    ((0, false), (fun _ => cloud), (fun _ => 1))).constraint
+    ((0, false), ⟨fun _ => cloud, fun _ => 1⟩)).constraint
       (fun _ => false) (fun _ => true) = false := by
   have hkill : killTime (fun _ : Fin 1 => (1 : Fin 2)) = 1 :=
     le_antisymm (killTime_le _) (Nat.succ_le_iff.mpr
@@ -132,7 +132,7 @@ example : ComputableInPolyTime powered (Graph.encoding encBool)
   have hr := isPolyTime_rotateReflection
   have he : ComputableInPolyTime
       (fun p : Bool × (Bool × Bool) => evalConstraint p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool := by
+      (encProd encBool (encProd encBool encBool)) encBool := by
     unfold evalConstraint
     fun_prop
   unfold powered
@@ -146,7 +146,7 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
   have hr := isPolyTime_rotateReflection
   have he : ComputableInPolyTime
       (fun p : Bool × (Bool × Bool) => evalConstraint p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool := by
+      (encProd encBool (encProd encBool encBool)) encBool := by
     unfold evalConstraint
     fun_prop
   fun_prop
@@ -156,15 +156,15 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encBool))
     (rotate : ℕ × (ℕ × Unit) → ℕ × Unit)
     (hr : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary (encFinEnum Unit)))
-      (encPair encUnary (encFinEnum Unit))) :
+      (encProd encUnary (encProd encUnary (encFinEnum Unit)))
+      (encProd encUnary (encFinEnum Unit))) :
     ComputableInPolyTime (fun x =>
       let g := graph x
       g.powerPreprocess evalConstraint false rotate 1 2 walks)
       input (Graph.encoding (encPi (encPi encBool))) := by
   have he : ComputableInPolyTime
       (fun p : Bool × (Bool × Bool) => evalConstraint p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool := by
+      (encProd encBool (encProd encBool encBool)) encBool := by
     unfold evalConstraint
     fun_prop
   fail_if_success (clear hr; polytime)
@@ -185,17 +185,17 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encBool))
     (rotate : ℕ × (ℕ × Fin 16) → ℕ × Fin 16)
     (hr : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary (encFinEnum (Fin 16))))
-      (encPair encUnary (encFinEnum (Fin 16)))) :
+      (encProd encUnary (encProd encUnary (encFinEnum (Fin 16))))
+      (encProd encUnary (encFinEnum (Fin 16)))) :
     ComputableInPolyTime (fun x =>
       let powered := (graph x).powerPreprocess unitEval false rotate 4 2
-        [(fun _ => .inr (), fun _ => 0)]
+        [⟨fun _ => .inr (), fun _ => 0⟩]
       SelectedHadamardTester.implementation.composeTabulated
         (numberSelectedSlots (unitOpinions (Fin 16) 4)).2 [default] selectedQueries powered)
       input (Graph.encoding (encPi (encPi encBool))) := by
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   fun_prop
@@ -206,17 +206,17 @@ example {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Bo
     (hgraph : ComputableInPolyTime graph input (Graph.encoding encBool))
     (rotate : ℕ × (ℕ × Fin 16) → ℕ × Fin 16)
     (hr : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary (encFinEnum (Fin 16))))
-      (encPair encUnary (encFinEnum (Fin 16))))
+      (encProd encUnary (encProd encUnary (encFinEnum (Fin 16))))
+      (encProd encUnary (encFinEnum (Fin 16))))
     (output : (Graph.PowerAlphabet (Fin 16) Unit 4 → Graph.PowerAlphabet (Fin 16) Unit 4 → Bool) ↪
       List Bool) :
     ComputableInPolyTime
       (fun x => (graph x).powerPreprocess unitEval false rotate 4 2
-        [(fun _ => .inr (), fun _ => 0)])
+        [⟨fun _ => .inr (), fun _ => 0⟩])
       input (Graph.encoding output) := by
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   fail_if_success (clear hgraph; polytime)
@@ -255,7 +255,7 @@ example : ComputableInPolyTime selectedPartialRound (Graph.encoding encBool)
   have hr := isPolyTime_rotateReflection
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   unfold selectedPartialRound
@@ -268,7 +268,7 @@ private abbrev ArithmeticLabel := RotationMap.AffinePlaneFamilyLabel (ZMod 257) 
 local instance : FinEnum (ZMod 257) :=
   FinEnum.ofEquiv (Fin 257) (ZMod.finEquiv 257).toEquiv.symm
 
-private def completeRound (g : Graph Bool) :=
+private noncomputable def completeRound (g : Graph Bool) :=
   g.amplify unitEval false RotationMap.arithmeticExpanderRotate 4 2
 
 example : ComputableInPolyTime completeRound (Graph.encoding encBool)
@@ -276,7 +276,7 @@ example : ComputableInPolyTime completeRound (Graph.encoding encBool)
   have hr := RotationMap.polytime_arithmeticExpanderRotate (encFinEnum ArithmeticLabel)
   have he : ComputableInPolyTime
       (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
     unfold unitEval
     fun_prop
   unfold completeRound
@@ -298,9 +298,9 @@ example : 0 < ((completeRound exampleGraph).toGraph id).unsatVal := by
 example (g : Graph Bool) :
     ((2 : ℕ) - 1 : ℝ) / ConstraintGraph.Amplification.denominator 840
         (Nat.card Unit) (Nat.card ArithmeticLabel)
-        (1 - 9 / (400 * (257 : ℝ) ^ 16)) *
+        (1 - 3 / (10 * (257 : ℝ) ^ 8)) *
       min (ConstraintGraph.Amplification.retention (Nat.card ArithmeticLabel)
-        (1 - 9 / (400 * (257 : ℝ) ^ 16)) * (g.toGraph unitEval).unsatVal) (1 / (4 : ℕ) ^ 2) ≤
+        (1 - 3 / (10 * (257 : ℝ) ^ 8)) * (g.toGraph unitEval).unsatVal) (1 / (4 : ℕ) ^ 2) ≤
       ((completeRound g).toGraph id).unsatVal := by
   have h := g.le_unsatVal_amplify unitEval false RotationMap.arithmeticExpander
     RotationMap.arithmeticExpanderRotate RotationMap.arithmeticExpanderRotate_eq 4 2

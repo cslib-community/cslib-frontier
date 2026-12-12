@@ -6,14 +6,10 @@ Authors: Samuel Schlesinger, Karn Seth
 
 module
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime
-import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
@@ -74,7 +70,7 @@ example :
     | nil => cases h
     | cons c cs =>
       have hc : 1 ≤ (encWordClawClaim c).length := by
-        change 1 ≤ (encPair encBits (encPair encBits encBits) _).length
+        change 1 ≤ (encProd encBits (encProd encBits encBits) _).length
         enc_len
       have hlen : 2 ≤ (encWordClawClaimList (c :: cs)).length := by
         change 2 ≤ (encList encWordClawClaim (c :: cs)).length
@@ -140,13 +136,13 @@ private def fMap (_ : Unit) (r : List Bool) : ℤ := Decoder.intBin.decode r
 private def gMap (_ : Unit) (r : List Bool) : List Bool := r
 
 private def comPrefixWord (nf ctx : List Bool) (t : ℕ) : List Bool :=
-  encPair encBits (encPair encBits encNat) (nf, ctx, t)
+  encProd encBits (encProd encBits encNat) (nf, ctx, t)
 
 private theorem comPrefixWord_injective :
     Function.Injective (fun p : List Bool × List Bool × ℕ =>
       comPrefixWord p.1 p.2.1 p.2.2) := by
   intro ⟨nf₁, ctx₁, t₁⟩ ⟨nf₂, ctx₂, t₂⟩ h
-  have hinj := (encPair encBits (encPair encBits encNat)).injective h
+  have hinj := (encProd encBits (encProd encBits encNat)).injective h
   simpa using hinj
 
 private theorem binaryValue_true_cons (word : List Bool) :
@@ -234,7 +230,7 @@ example :
         Cslib.BitString.binaryValue (true :: comPrefixWord [true] [] 0) := by
       rw [binaryValue_true_cons]; omega
     have hlen : (comPrefixWord [] [] 0).length + 1 ≤ (comPrefixWord [true] [] 0).length := by
-      simp [comPrefixWord, encPair_apply, encBits_apply]
+      simp [comPrefixWord, encProd_apply, encBits_apply]
     have hpow := Nat.pow_le_pow_right (by decide : 0 < 2) hlen
     dsimp only [encodeStateZ]
     omega
@@ -258,7 +254,7 @@ private def intWordOps :
     exact hd.of_enc_eq fun _ => rfl
   canonTailWord_polyTime := ComputableInPolyTime.snd encBits encBits
   addMsgWord_polyTime := by
-    have hrest := ComputableInPolyTime.snd encBits (encPair encBits encBits)
+    have hrest := ComputableInPolyTime.snd encBits (encProd encBits encBits)
     have h1 := computableInPolyTime_decodeIntBin.comp hrest.fst'
     have h2 := computableInPolyTime_decodeIntBin.comp hrest.snd'
     exact (ComputableInPolyTime.intBin_add.comp (h1.prod h2)).of_enc_eq fun _ => rfl
@@ -273,8 +269,8 @@ private def intWordOps :
     have ht := encComInput_credit_polyTime h2
     have hpref : ComputableInPolyTime
         (fun p : List Bool × ComInput => comPrefixWord p.2.nullifier p.2.context p.2.credit)
-        (encPair encBits encComInput) encBits :=
-      (ComputableInPolyTime.of_eq (f := encPair encBits (encPair encBits encNat))
+        (encProd encBits encComInput) encBits :=
+      (ComputableInPolyTime.of_eq (f := encProd encBits (encProd encBits encNat))
         (encOut := encBits) fun _ => rfl).comp (hnf.prod (hctx.prod ht))
     have hcons := ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true) hpref
     have hbv := ComputableInPolyTime.bitsBinaryValue.comp hcons
@@ -351,7 +347,7 @@ example (n : ℕ) (spk : List Bool) :
     intWordOps.actAcceptRequestWord echoSigScheme (unitParamEnc ()) spk []
         (.issue sampleIssueReq) =
       Conservation.acceptRequest (actCom (fMap ()) (gMap ()) (encodeStateZ ()))
-        (actTag (refundEmbedZ ())) (targetScheme echoSigScheme (encPair (intMsgEnc ())
+        (actTag (refundEmbedZ ())) (targetScheme echoSigScheme (encProd (intMsgEnc ())
           (bitsTailEnc ())) n) spk []
         (requestMapCommitment (Decoder.pair (intMsgDec ()) (bitsTailDec ())).decode
           (.issue sampleIssueReq)) :=
@@ -361,7 +357,7 @@ example (n : ℕ) (spk : List Bool) :
     intWordOps.actAcceptRequestWord echoSigScheme (unitParamEnc ()) spk []
         (.spend sampleSpendForgedReq) =
       Conservation.acceptRequest (actCom (fMap ()) (gMap ()) (encodeStateZ ()))
-        (actTag (refundEmbedZ ())) (targetScheme echoSigScheme (encPair (intMsgEnc ())
+        (actTag (refundEmbedZ ())) (targetScheme echoSigScheme (encProd (intMsgEnc ())
           (bitsTailEnc ())) n) spk []
         (requestMapCommitment (Decoder.pair (intMsgDec ()) (bitsTailDec ())).decode
           (.spend sampleSpendForgedReq)) :=
@@ -374,7 +370,7 @@ private def honestIssueAdversary : WordExtractedAdversary := fun _ _ => do
   return [true]
 
 private theorem isOraclePPT_honestIssueAdversary : IsOraclePPT encBits honestIssueAdversary := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encWordRequest (.issue sampleIssueReq))) :=
@@ -391,7 +387,7 @@ private def outOfRangeIssueAdversary : WordExtractedAdversary := fun _ _ => do
 
 private theorem isOraclePPT_outOfRangeIssueAdversary :
     IsOraclePPT encBits outOfRangeIssueAdversary := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encWordRequest (.issue sampleOutOfRangeIssueReq))) :=
@@ -408,7 +404,7 @@ private def forgingSpendAdversary : WordExtractedAdversary := fun _ _ => do
 
 private theorem isOraclePPT_forgingSpendAdversary :
     IsOraclePPT encBits forgingSpendAdversary := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 0 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), encWordRequest (.spend sampleSpendForgedReq))) :=
@@ -431,35 +427,18 @@ example :
         computableInPolyTime_testBound isOraclePPT_honestIssueAdversary)).isOraclePPT
 
 example :
-    IsPPTOn (encPair encUnary unitParamEnc) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary unitParamEnc) (encProd encBits encBits)
       (fun p =>
         gCollisionFinderWord unitParamEnc echoSigScheme
           (fun _ paramWord note r => intWordOps.targetWord paramWord
             (intWordOps.embedWord paramWord note) r)
           Conservation.creditNoteDecoder
           (intWordOps.actNoteForgerWord idSigBound echoSigScheme honestIssueAdversary)
-            p.1 p.2) := by
-  have h2 := ComputableInPolyTime.snd encUnary
-    (encPair encBits (encPair Conservation.encCreditNote encBits))
-  have hembed :
-      ComputableInPolyTime
-        (fun p : ℕ × List Bool × Credit.Note (List Bool) (List Bool) × List Bool =>
-          intWordOps.embedWord p.2.1 p.2.2.1)
-        (encPair encUnary (encPair encBits (encPair Conservation.encCreditNote encBits)))
-        encBits :=
-    (intWordOps.embedWord_polyTime.comp (h2.fst'.prod h2.snd'.fst')).of_enc_eq fun p => by
-      dsimp only [Function.comp_def]
-  have htargetPoly : ComputableInPolyTime
-      (fun p : ℕ × List Bool × Credit.Note (List Bool) (List Bool) × List Bool =>
-        intWordOps.targetWord p.2.1 (intWordOps.embedWord p.2.1 p.2.2.1) p.2.2.2)
-      (encTargetArgsOf Conservation.encCreditNote) encBits :=
-    (intWordOps.targetWord_polyTime.comp (h2.fst'.prod (hembed.prod h2.snd'.snd'))).of_enc_eq
-      fun p => by
-        dsimp only [Function.comp_def]
-  exact isPPTOn_gCollisionFinderWord computableInPolyTime_unitParamEnc echoSigScheme
+            p.1 p.2) :=
+  isPPTOn_gCollisionFinderWord computableInPolyTime_unitParamEnc echoSigScheme
     (targetWord := fun _ paramWord note r =>
       intWordOps.targetWord paramWord (intWordOps.embedWord paramWord note) r)
-    htargetPoly Conservation.creditNoteDecoder
+    intWordOps.noteTargetWord_polyTime Conservation.creditNoteDecoder
     (intWordOps.isOraclePPTOn_actNoteForgerWord computableInPolyTime_idSigBound echoSigScheme
       isOraclePPT_honestIssueAdversary).isOraclePPT
 
@@ -470,12 +449,12 @@ example (n : ℕ) :
       Conservation.creditNoteDecoder
       (intWordOps.actNoteForgerWord idSigBound echoSigScheme honestIssueAdversary) n
       (unitParamEnc ())) =
-      ProbComp.eval (runExtracted (targetScheme echoSigScheme (encPair (intMsgEnc ())
+      ProbComp.eval (runExtracted (targetScheme echoSigScheme (encProd (intMsgEnc ())
           (bitsTailEnc ())) n)
         (Credit.target (actCom (fMap ()) (gMap ()) (encodeStateZ ())) (actTag (refundEmbedZ ())))
         (Conservation.noteForger (actCom (fMap ()) (gMap ()) (encodeStateZ ()))
           (actTag (refundEmbedZ ()))
-          (targetScheme echoSigScheme (encPair (intMsgEnc ()) (bitsTailEnc ())) n)
+          (targetScheme echoSigScheme (encProd (intMsgEnc ()) (bitsTailEnc ())) n)
           (toActTyped (intMsgDec ()) (bitsTailDec ()) honestIssueAdversary n
             (unitParamEnc ())))) :=
   intWordOps.eval_runExtracted_actNoteForgerWord_eq echoSigScheme idSigBound
@@ -484,7 +463,7 @@ example (n : ℕ) :
 -- Non-vacuity of `WordStructuredClawUnforgeable`: a zero-query PPT claw forger breaks
 -- `echoSigScheme` with probability `1`.
 private def echoClawClaim : WordClawClaim :=
-  { message := encIntBin 0, opening := [], preimage := encPair encIntBin encBits (0, []) }
+  { message := encIntBin 0, opening := [], preimage := encProd encIntBin encBits (0, []) }
 
 private def echoClawForger : WordClawAdversary := fun _ _ =>
   pure (encWordClawClaimList [echoClawClaim])
@@ -516,7 +495,7 @@ private theorem not_wordStructuredClawUnforgeable_echoSigScheme :
     have hmsg0 : (intMsgDec ()).decode echoClawClaim.message = 0 := Decoder.intBin.decode_enc 0
     have h0 : Decoder.intBin.decode [] = 0 := by
       simp [Decoder.intBin, decodeIntBin, Decoder.nat, ofBits]
-    have hacc : clawAccept (targetScheme echoSigScheme (encPair (intMsgEnc ()) (bitsTailEnc ())) n)
+    have hacc : clawAccept (targetScheme echoSigScheme (encProd (intMsgEnc ()) (bitsTailEnc ())) n)
         (UOV.structuredTarget (fMap ()) (gMap ()))
         { publicKey := []
           claims := ([echoClawClaim]).map
@@ -556,12 +535,12 @@ example (n : ℕ) :
     Conservation.extractedIssuerOracle, List.map_nil]
   have hc :
       intWordOps.comWord [] [false] [true] 1 [] =
-        encPair (intMsgEnc ()) (bitsTailEnc ())
+        encProd (intMsgEnc ()) (bitsTailEnc ())
           (actCom (fMap ()) (gMap ()) (encodeStateZ ()) [false] [true] 1 []) :=
     intWordOps.comWord_eq () [false] [true] 1 []
   have hacc : Conservation.acceptRequest (actCom (fMap ()) (gMap ()) (encodeStateZ ()))
       (actTag (refundEmbedZ ()))
-      (targetScheme echoSigScheme (encPair (intMsgEnc ()) (bitsTailEnc ())) n) [] []
+      (targetScheme echoSigScheme (encProd (intMsgEnc ()) (bitsTailEnc ())) n) [] []
       (requestMapCommitment (Decoder.pair (intMsgDec ()) (bitsTailDec ())).decode
         (.issue sampleIssueReq)) = true := by
     simp only [requestMapCommitment, sampleIssueReq]
@@ -627,7 +606,7 @@ example (n : ℕ) :
     Conservation.extractedIssuerOracle, List.map_nil]
   have hc2 :
       intWordOps.comWord [] [true] [true] 0 [] =
-        encPair (intMsgEnc ()) (bitsTailEnc ())
+        encProd (intMsgEnc ()) (bitsTailEnc ())
           (actCom (fMap ()) (gMap ()) (encodeStateZ ()) [true] [true] 0 []) :=
     intWordOps.comWord_eq () [true] [true] 0 []
   have he :
@@ -636,13 +615,13 @@ example (n : ℕ) :
     intWordOps.embedWord_eq () sampleNote
   have ht :
       intWordOps.targetWord [] (intWordOps.embedWord [] sampleNote) [] =
-        encPair (intMsgEnc ()) (bitsTailEnc ())
+        encProd (intMsgEnc ()) (bitsTailEnc ())
           (UOV.structuredTarget (fMap ()) (gMap ())
             ((intMsgDec ()).decode (intWordOps.embedWord [] sampleNote)) []) :=
     intWordOps.targetWord_eq () (intWordOps.embedWord [] sampleNote) []
   have hacc : Conservation.acceptRequest (actCom (fMap ()) (gMap ()) (encodeStateZ ()))
       (actTag (refundEmbedZ ()))
-      (targetScheme echoSigScheme (encPair (intMsgEnc ()) (bitsTailEnc ())) n) [] []
+      (targetScheme echoSigScheme (encProd (intMsgEnc ()) (bitsTailEnc ())) n) [] []
       (requestMapCommitment (Decoder.pair (intMsgDec ()) (bitsTailDec ())).decode
         (.spend sampleSpendForgedReq)) = true := by
     simp only [requestMapCommitment, sampleSpendForgedReq]

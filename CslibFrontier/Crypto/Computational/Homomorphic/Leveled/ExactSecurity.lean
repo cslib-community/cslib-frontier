@@ -8,21 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Security
-public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Size
-public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -336,12 +329,12 @@ noncomputable def modLinkAdversary (coins depth capacity : ℕ → ℕ)
 /-- `modLinkAdversary` is uniform strict PPT whenever the coin count, depth, and capacity are
 computable in polynomial time in unary. -/
 theorem isPPT_modLinkAdversary {E : Scheme}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     {test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool}
     (htest : IsPPTOn
-      (encPair encUnary (encPair (encList encBits) (encList (encList encBits)))) encBool
+      (encProd encUnary (encProd (encList encBits) (encList (encList encBits)))) encBool
       (fun (n, artifact) => test n artifact))
     {coins depth capacity : ℕ → ℕ}
     (hcoins : ComputableInPolyTime coins encUnary encUnary)
@@ -349,17 +342,14 @@ theorem isPPT_modLinkAdversary {E : Scheme}
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (E.modLinkAdversary coins depth capacity test).IsPPT := by
   constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
-      (fun p => (E.modLinkAdversary coins depth capacity test).choose p.1 p.2)
-    have hchoose : IsPPTOn
-        (encPair (encPair (encPair encUnary encBits) encUnary) encUnary)
-        (encPair (encPair encBool encBool) encBits)
+  · have _ : IsPPTOn
+        (encProd (encProd (encProd encUnary encBits) encUnary) encUnary)
+        (encProd (encProd encBool encBool) encBits)
         (fun p : ((ℕ × List Bool) × ℕ) × ℕ => E.chooseLinkAt p.1.1.1
           (depth p.1.1.1 - p.1.2 - 1) p.1.2 p.2 p.1.1.2) := by
-      apply isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-    dsimp only [modLinkAdversary]
-    ppt
-  · exact isPPTOn_guessLink hencrypt htest (by fun_prop) (by fun_prop) (by fun_prop)
+      apply isPPTOn_chooseLinkAt hkeyGen <;> realize_ppt
+    realize_ppt [modLinkAdversary]
+  · exact isPPTOn_guessLink hencrypt htest (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 private noncomputable def linkRunAt
     (depth capacity : ℕ → ℕ)
@@ -478,7 +468,7 @@ theorem length_activeLinkState_le (depth width pkBound : ℕ)
   let keyPairLen := 2 * pkBound + 1 + width
   have hlist (xs : List (List Bool × List Bool))
       (hxs : ∀ k ∈ xs, k.1.length ≤ pkBound ∧ k.2.length ≤ width) :
-      (encList (encPair encBits encBits) xs).length ≤ xs.length * (2 * keyPairLen + 1) :=
+      (encList (encProd encBits encBits) xs).length ≤ xs.length * (2 * keyPairLen + 1) :=
     Turing.MultiTapeTM.length_encList_le _ xs fun k hk => by
       have := hxs k hk
       enc_len [keyPairLen]
@@ -490,9 +480,7 @@ theorem length_activeLinkState_le (depth width pkBound : ℕ)
     Nat.add_mul .. ▸ Nat.mul_le_mul_right _ (by omega)
   dsimp only [keyPairLen] at hbefore_len hafter_len hsum_lists
   obtain ⟨hpred1, hpred2⟩ := hpred
-  simp only [activeLinkState, encLinkState, length_encPair, encBool_apply, List.length_singleton,
-    encBits_apply, encUnary_apply, List.length_replicate, linkStateLengthBound]
-  linarith
+  enc_len [activeLinkState, encLinkState_apply, encLinkStateFields, linkStateLengthBound]
 
 end Cslib.Crypto.Homomorphic.Scheme
 
@@ -847,7 +835,7 @@ noncomputable def modLeveledAdversary (E : Scheme) (coins depth capacity : ℕ �
 /-- `modLeveledAdversary` is uniform strict PPT whenever the base scheme, adversary, coin count,
 depth, and capacity are. -/
 theorem isPPT_modLeveledAdversary {E : Scheme}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
@@ -856,39 +844,18 @@ theorem isPPT_modLeveledAdversary {E : Scheme}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (modLeveledAdversary E coins depth capacity adversary).IsPPT := by
-  have htag := computableInPolyTime_tagLeveledChoice
-  have hzero := isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth
-  have hlinkFalse := Scheme.isPPT_modLinkAdversary hkeyGen hencrypt
-    (isPPTOn_publicKeyGame hencrypt hadversary false) hcoins hdepth hcapacity
-  have hlinkTrue := Scheme.isPPT_modLinkAdversary hkeyGen hencrypt
-    (isPPTOn_publicKeyGame hencrypt hadversary true) hcoins hdepth hcapacity
+  have _ := computableInPolyTime_tagLeveledChoice
+  have _ := computableInPolyTime_swapLeveledChoice
+  have _ := (isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth).choose.on
+  have _ (b : Bool) := (Scheme.isPPT_modLinkAdversary hkeyGen hencrypt
+    (isPPTOn_publicKeyGame hencrypt hadversary b) hcoins hdepth hcapacity).choose.on
   constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
-      (fun p => (modLeveledAdversary E coins depth capacity adversary).choose p.1 p.2)
-    dsimp only [modLeveledAdversary]
-    apply IsPPTOn.ite (by polytime)
-    · apply (Probability.isPPTOn_sampleModIndex
-        (hcoins.comp (by fun_prop)) (ComputableInPolyTime.const 3)).bind_with
-      apply IsPPTOn.ite (by polytime)
-      · exact (hlinkFalse.choose.on.preprocess (by fun_prop)).map (htag false false)
-      · apply IsPPTOn.ite (by polytime)
-        · exact (hlinkTrue.choose.on.preprocess (by fun_prop)).map
-            ((htag false true).comp computableInPolyTime_swapLeveledChoice)
-        · apply (Probability.isPPTOn_sampleModIndex
-            (hcoins.comp (by fun_prop)) (hdepth.comp (by fun_prop))).bind_with
-          apply (Probability.isPPTOn_sampleModIndex
-            (hcoins.comp (by fun_prop)) (hcapacity.comp (by fun_prop))).bind_with
-          apply IsPPTOn.ite (by polytime)
-          · apply IsPPTOn.ite (by polytime)
-            · exact (hzero.choose.on.preprocess (by fun_prop)).map (htag true false)
-            · exact (ComputableInPolyTime.const rejectLeveledChoice).isPPTOn
-          · exact (ComputableInPolyTime.const rejectLeveledChoice).isPPTOn
-    · exact hzero.choose.on.map (htag true false)
+  · realize_ppt [modLeveledAdversary]
   · exact (isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity).guess
 
 /-- Specialization of `isPPT_modLeveledAdversary` to `2 * n` coins per modular index sample. -/
 theorem isPPT_modLeveledAdversary_two_mul {E : Scheme}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
@@ -990,7 +957,9 @@ theorem advantage_exactLeveledAdversary_modLeveledAdversary_le (E : Scheme)
     · exact (Game.advantage_comm _ _).trans_le
         (Game.advantage_bind_sampleModNat_fin_le (coins n) 3
           (modLeveledBranch E coins depth capacity adversary bit n))
-    · push_cast; ring_nf; exact le_rfl
+    · push_cast
+      ring_nf
+      exact le_rfl
   · simp only [Encryption.game, Encryption.gameOn, exactLeveledAdversary, modLeveledAdversary,
       hpos, ↓reduceDIte, ↓reduceIte, Game.advantage_self, zero_le]
 
@@ -1120,7 +1089,7 @@ def leveledChooseCoinBudget
 /-- Coin-count formula for the guessing stage of `leveledAdversary` in terms of `depth`,
 `capacity`, and the per-call coin budgets of `E.encrypt`, `adversary.choose`, and
 `adversary.guess`. No replay law for `leveledAdversary`'s guess on this many coins is proved here;
-`Scheme.eval_modLinkAdversary_guess_eq_map_coins` (in `Leveled.GuessCoinTape`) proves one for the
+`Scheme.eval_modLinkAdversary_guess_eq_map_coins` (in `Leveled.CoinTape`) proves one for the
 guess of `modLinkAdversary`. It counts:
 * at most `depth * capacity` calls to `E.encrypt` (splicing the `depth - 1` surrounding links,
   the `width - 1` non-challenge bits of the active link, and the `1` tagged challenge ciphertext
@@ -1191,7 +1160,7 @@ such that:
    formulas `leveledChooseCoinBudget` and `leveledGuessCoinBudget` are polynomially bounded in
    `n`. -/
 theorem exists_leveledAdversary_overhead {E : Scheme}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
@@ -1213,13 +1182,13 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
       let advGuessBudget (n : ℕ) :=
         c_gu * (2 * n + 2 * advChooseBudget n + ctBound n + 4) ^ d_gu
       ComputableInPolyTime (fun (n, coins) => evalKey n coins)
-        (encPair encUnary encBits) (encPair encBits encBits) ∧
+        (encProd encUnary encBits) (encProd encBits encBits) ∧
       ComputableInPolyTime (fun (x, coins) => evalEncrypt x coins)
-        (encPair (encKeyedInput encBool) encBits) encBits ∧
+        (encProd (encKeyedInput encBool) encBits) encBits ∧
       ComputableInPolyTime (fun (x, coins) => evalChoose x coins)
         encChooseCoinsInput (Encryption.encChoiceOut encBool) ∧
       ComputableInPolyTime (fun (x, coins) => evalGuess x coins)
-        (encPair Encryption.encGuessInput encBits) encBool ∧
+        (encProd Encryption.encGuessInput encBits) encBool ∧
       (∀ n, ProbComp.eval (E.keyGen n) =
         (BitString.uniformList (pkBound n)).map (evalKey n)) ∧
       (∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support →
@@ -1270,27 +1239,37 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
   have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by fun_prop
   have hd : PolynomiallyBounded (fun n => 2 * budget n) := hdepth.polynomiallyBounded
   have hc : PolynomiallyBounded capacity := hcapacity.polynomiallyBounded
-  have hpk : PolynomiallyBounded pkBound := by dsimp only [pkBound]; fun_prop
-  have hct : PolynomiallyBounded ctBound := by dsimp only [ctBound]; fun_prop
-  have hpub : PolynomiallyBounded pubLen := by dsimp only [pubLen, publicKeyLengthBound]; fun_prop
-  have hch : PolynomiallyBounded advChooseBudget := by dsimp only [advChooseBudget]; fun_prop
+  have hpk : PolynomiallyBounded pkBound := by
+    dsimp only [pkBound]
+    fun_prop
+  have hct : PolynomiallyBounded ctBound := by
+    dsimp only [ctBound]
+    fun_prop
+  have hpub : PolynomiallyBounded pubLen := by
+    dsimp only [pubLen, publicKeyLengthBound]
+    fun_prop
+  have hch : PolynomiallyBounded advChooseBudget := by
+    dsimp only [advChooseBudget]
+    fun_prop
+  have hgu : PolynomiallyBounded advGuessBudget := by
+    dsimp only [advGuessBudget, advChooseBudget, pubLen, publicKeyLengthBound]
+    fun_prop
   have hkey_bound (n : ℕ) (keys : List Bool × List Bool)
       (hkeys : keys ∈ (ProbComp.eval (E.keyGen n)).support) :
       keys.1.length ≤ pkBound n ∧ keys.2.length ≤ capacity n :=
     ⟨(Nat.le_add_right _ _).trans (hkg_len n keys hkeys),
       (hwidth n keys hkeys).trans_le (hcapacity_le n)⟩
   have henc_bound (n : ℕ) (pk : List Bool) (bit : Bool) (hpk : pk.length ≤ pkBound n) :
-      c_enc * ((encPair encUnary (encPair encBits encBool) (n, pk, bit)).length + 1) ^ d_enc ≤
+      c_enc * ((encProd encUnary (encProd encBits encBool) (n, pk, bit)).length + 1) ^ d_enc ≤
         ctBound n := by
-    have hin : (encPair encUnary (encPair encBits encBool) (n, pk, bit)).length + 1 ≤
+    have hin : (encProd encUnary (encProd encBits encBool) (n, pk, bit)).length + 1 ≤
         2 * n + 2 * pkBound n + 5 := by enc_len [List.length_singleton]
     exact Nat.mul_le_mul_left c_enc (Nat.pow_le_pow_left hin d_enc)
   refine ⟨c_kg, d_kg, c_enc, d_enc, c_ch, d_ch, c_gu, d_gu, evalKey, evalEncrypt, evalChoose,
     evalGuess, hevalKey, hevalEncrypt, hevalChoose, hevalGuess,
     fun n => hkey_law n (pkBound n) (by simp [pkBound, encUnary_apply]), hkey_bound, ?_, ?_, ?_,
     ?_, polynomiallyBounded_leveledChooseCoinBudget hd hc hpk hct hch,
-    polynomiallyBounded_leveledGuessCoinBudget hd hc hct hch
-      (by dsimp only [advGuessBudget, advChooseBudget, pubLen, publicKeyLengthBound]; fun_prop),
+    polynomiallyBounded_leveledGuessCoinBudget hd hc hct hch hgu,
     isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity,
     isPPT_modLeveledAdversary_two_mul hkeyGen hencrypt hadversary hdepth hcapacity⟩
   · exact fun n pk bit hpk => ⟨henc_law (n, pk, bit) (ctBound n) (henc_bound n pk bit hpk),
@@ -1301,9 +1280,9 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
         (henc_bound n keys.1 b (hkey_bound n keys hkeys).1)) hart
   · intro n pk' hpk'
     change pk'.length ≤ pubLen n at hpk'
-    have hin : (encPair encUnary encBits (n, pk')).length + 1 ≤ 2 * n + pubLen n + 2 := by enc_len
+    have hin : (encProd encUnary encBits (n, pk')).length + 1 ≤ 2 * n + pubLen n + 2 := by enc_len
     have hch_le :
-        c_ch * ((encPair encUnary encBits (n, pk')).length + 1) ^ d_ch ≤ advChooseBudget n :=
+        c_ch * ((encProd encUnary encBits (n, pk')).length + 1) ^ d_ch ≤ advChooseBudget n :=
       Nat.mul_le_mul_left c_ch (Nat.pow_le_pow_left hin d_ch)
     refine ⟨hchoose_law (n, pk') (advChooseBudget n) hch_le, fun choice hchoice => ?_⟩
     exact (le_trans (by enc_len [List.length_singleton])

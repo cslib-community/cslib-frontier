@@ -13,17 +13,10 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -141,7 +134,7 @@ generator `gen`: draw `(p, q) ← gen n` and output the public key `N = p * q` a
 noncomputable def keyGen (gen : ℕ → ProbComp Desc) (n : ℕ) : ProbComp (List Bool × List Bool) :=
   do
   let d ← gen n
-  return (encNat d.modulus, encPair encNat encNat (d.modulus, d.totient))
+  return (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient))
 
 /-- **Paillier encryption** ([KatzLindell2020], Construction 15.11) of `m` under the public key
 `pk = N`: draw `r < N` from `n + |N|` fair coins, use `1` instead if `r` is not a unit modulo
@@ -161,6 +154,9 @@ def addCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
 
 /-! ### Efficiency -/
 
+attribute [local fun_prop] computableInPolyTime_powMod isPPTOn_sampleModNat
+  computableInPolyTime_unitOrOne
+
 /-- Squaring is computable in polynomial time. -/
 theorem computableInPolyTime_sq {α : Type} {input : α ↪ List Bool} {N : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) :
@@ -168,97 +164,57 @@ theorem computableInPolyTime_sq {α : Type} {input : α ↪ List Bool} {N : α �
   simpa only [sq] using ComputableInPolyTime.binary_mul' hN hN
 
 /-- `ciphertext` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool} {N m r : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (hm : ComputableInPolyTime m input encNat)
     (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun a => ciphertext (N a) (m a) (r a)) input encNat := by
-  unfold ciphertext
-  have hN2 := computableInPolyTime_sq hN
-  exact .binary_mod' (.binary_mul'
-    (computableInPolyTime_powMod hN2 (.binary_add' (.const 1) hN) hm)
-    (computableInPolyTime_powMod hN2 hr hN)) hN2
+  realize_ppt [ciphertext]
 
 /-- `decryptNat` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool} {N t c : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (ht : ComputableInPolyTime t input encNat)
     (hc : ComputableInPolyTime c input encNat) :
     ComputableInPolyTime (fun a => decryptNat (N a) (t a) (c a)) input encNat := by
-  unfold decryptNat
-  exact .binary_mod' (.binary_mul'
-    (.binary_div' (.binary_sub' (computableInPolyTime_powMod (computableInPolyTime_sq hN) hc ht)
-      (.const 1)) hN)
-    (computableInPolyTime_powMod hN ht (.binary_sub' ht (.const 1)))) hN
+  realize_ppt [decryptNat]
 
 /-- Forgetting validity does not change the encoding of a description. -/
+@[local fun_prop]
 private theorem computableInPolyTime_val :
-    ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ) encDesc (encPair encNat encNat) :=
+    ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ) encDesc (encProd encNat encNat) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- `keyGen gen` is uniformly strict PPT whenever the modulus generator `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary encDesc gen) :
-    IsPPTOn encUnary (encPair encBits encBits) (keyGen gen) := by
-  unfold keyGen
-  have hd := computableInPolyTime_val.comp (.snd encUnary encDesc)
-  have hN : ComputableInPolyTime (fun x : ℕ × Desc => x.2.modulus) (encPair encUnary encDesc)
-      encNat := .binary_mul' hd.fst' hd.snd'
-  have ht : ComputableInPolyTime (fun x : ℕ × Desc => x.2.totient) (encPair encUnary encDesc)
-      encNat := .binary_mul' (.binary_sub' hd.fst' (.const 1)) (.binary_sub' hd.snd' (.const 1))
-  exact hgen.bind_with (hN.encoding_comp.prod (hN.prod ht).encoding_comp).isPPTOn
+    IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
+  realize_ppt [keyGen, BalancedModulus.Desc.modulus, BalancedModulus.Desc.totient]
 
 /-- `encrypt` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt :
-    IsPPTOn (encPair encUnary (encPair encBits encNat)) encBits
+    IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  unfold encrypt
-  let E := encPair encUnary (encPair encBits encNat)
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ => ofBits x.2.1) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.snd encUnary
-      (encPair encBits encNat)).fst'
-  have hwidth : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ =>
-      x.1 + (encNat (ofBits x.2.1)).length) E encUnary :=
-    (ComputableInPolyTime.fst encUnary (encPair encBits encNat)).unary_add'
-      ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hN' := hN.comp' (ComputableInPolyTime.fst E encNat)
-  have hm := (ComputableInPolyTime.snd encUnary (encPair encBits encNat)).snd'.comp'
-    (ComputableInPolyTime.fst E encNat)
-  have hr := ComputableInPolyTime.snd E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext hN' hm
-      (computableInPolyTime_unitOrOne hN' hr)).encoding_comp.isPPTOn
+  realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
-      (encPair encBits encBits) encBits := by
-  have hsk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
-  unfold decrypt
-  exact (computableInPolyTime_decryptNat
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' hct)).encoding_comp
+      (encProd encBits encBits) encBits := by
+  realize_ppt [decrypt]
 
 /-- `addCiphertexts` is computable in polynomial time. -/
 theorem computableInPolyTime_addCiphertexts :
     ComputableInPolyTime
       (fun ⟨pk, ct₁, ct₂⟩ => addCiphertexts pk ct₁ ct₂)
-      (encPair encBits (encPair encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id'
-    (encIn := encPair encBits (encPair encBits encBits))
-  have hN := ComputableInPolyTime.bitsToNat.comp hp.fst'
-  have hx := ComputableInPolyTime.bitsToNat.comp hp.snd'.fst'
-  have hy := ComputableInPolyTime.bitsToNat.comp hp.snd'.snd'
-  simpa only [addCiphertexts, encNat_apply, pow_two, Function.comp_def] using
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' hx hy)
-      (ComputableInPolyTime.binary_mul' hN hN)).encoding_comp
+      (encProd encBits (encProd encBits encBits)) encBits := by
+  realize_ppt [addCiphertexts]
 
 /-! ### Correctness and the additive homomorphism -/
 
 /-- Key pairs in the support of `keyGen gen n` come from a valid description. -/
 theorem exists_of_mem_support_keyGen {gen : ℕ → ProbComp Desc} {n : ℕ}
     {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support) :
-    ∃ d : Desc, keys = (encNat d.modulus, encPair encNat encNat (d.modulus, d.totient)) := by
+    ∃ d : Desc, keys = (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient)) := by
   simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.support_pure, Set.mem_singleton_iff] at hkeys
   obtain ⟨d, _, rfl⟩ := hkeys
@@ -275,10 +231,10 @@ theorem exists_of_mem_support_encrypt {n N m : ℕ} {ct : List Bool}
   exact ⟨unitOrOne N r, coprime_unitOrOne N r, rfl⟩
 
 /-- Decrypting with a secret key `⟨N, φ(N)⟩` of a valid description. -/
-private theorem decrypt_encPair (d : Desc) (c : ℕ) :
-    decrypt (encPair encNat encNat (d.modulus, d.totient)) (encNat c) =
+private theorem decrypt_encProd (d : Desc) (c : ℕ) :
+    decrypt (encProd encNat encNat (d.modulus, d.totient)) (encNat c) =
       encNat (decryptNat d.modulus d.modulus.totient c) := by
-  rw [decrypt, undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat,
+  rw [decrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat,
     ofBits_encNat, d.totient_eq]
 
 /-- **Perfect correctness of Paillier encryption** ([KatzLindell2020], Construction 15.11): for
@@ -291,7 +247,7 @@ theorem decrypt_encrypt {gen : ℕ → ProbComp Desc} {n : ℕ} {keys : List Boo
   obtain ⟨d, hk⟩ := exists_of_mem_support_keyGen hkeys
   simp only [hk, ofBits_encNat] at hm hct ⊢
   obtain ⟨r, hr, hct_eq⟩ := exists_of_mem_support_encrypt hct
-  rw [hct_eq, decrypt_encPair, decryptNat_eq d.one_lt_modulus d.coprime_totient hr
+  rw [hct_eq, decrypt_encProd, decryptNat_eq d.one_lt_modulus d.coprime_totient hr
     (natCast_ciphertext (NeZero.ne _) m r), Nat.mod_eq_of_lt hm]
 
 /-- **Preservation of plaintext addition under decryption** ([KatzLindell2020], Definition 15.14
@@ -319,7 +275,7 @@ theorem decrypt_addCiphertexts {gen : ℕ → ProbComp Desc} {n : ℕ} {keys : L
   obtain ⟨r₂, hr₂, hct₂_eq⟩ := exists_of_mem_support_encrypt hct₂
   have hN : d.modulus ≠ 0 := NeZero.ne _
   simp only [hct₁_eq, hct₂_eq, addCiphertexts, ofBits_encNat]
-  rw [decrypt_encPair, decryptNat_eq (m := m₁ + m₂) d.one_lt_modulus d.coprime_totient
+  rw [decrypt_encProd, decryptNat_eq (m := m₁ + m₂) d.one_lt_modulus d.coprime_totient
     (Nat.Coprime.mul_left hr₁ hr₂)]
   rw [ZMod.natCast_mod, Nat.cast_mul, natCast_ciphertext hN, natCast_ciphertext hN]
   push_cast

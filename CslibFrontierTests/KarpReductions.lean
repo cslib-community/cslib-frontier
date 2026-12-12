@@ -48,7 +48,7 @@ example : NPHard encCliqueInstance Clique :=
 
 example : ComputableInPolyTime toThreeSAT encCNF encCNF := by fun_prop
 
-example : ComputableInPolyTime ThreeSAT.verifier (encPair encCNF encBits) encBool := by
+example : ComputableInPolyTime ThreeSAT.verifier (encProd encCNF encBits) encBool := by
   fun_prop
 
 example : ComputableInPolyTime SAT.toIndependentSet encCNF encIndependentSetInstance := by
@@ -57,11 +57,11 @@ example : ComputableInPolyTime SAT.toIndependentSet encCNF encIndependentSetInst
 example : ComputableInPolyTime Graph.compl encGraph encGraph := by fun_prop
 
 example : ComputableInPolyTime IndependentSet.verifier
-    (encPair encIndependentSetInstance encBits) encBool := by
+    (encProd encIndependentSetInstance encBits) encBool := by
   fun_prop
 
 example : ComputableInPolyTime Clique.verifier
-    (encPair encCliqueInstance encBits) encBool := by
+    (encProd encCliqueInstance encBits) encBool := by
   fun_prop
 
 example : ComputableInPolyTime

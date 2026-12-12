@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
 import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Word-RAM B-Tree Lookup (`O(t log_t n)`)
@@ -109,126 +110,6 @@ def lookupCode : Code .standard 20 := ram[
     ⟪lookupLoop⟫
   ] ]
 
-private theorem lookupDescendOrStop_spec {w base capNodes t u slot : ℕ} {x : Data 20}
-    (ht : 2 ≤ t) (hu_cap : u < capNodes) (hslot : slot ≤ 2 * t - 1)
-    (hfit : Fits w (base + arenaWords t capNodes))
-    (hz : x.regs rZero = 0) (ho : x.regs rOne = 1) (hdeg : x.regs rDeg = t)
-    (hsrc : x.regs rSrc = nodeAddr base t u + 2) (hslot_reg : x.regs rSlot = slot) :
-    ∃ y, ExecWithin w lookupDescendOrStop x y 10 ∧
-      y.mem = x.mem ∧
-      y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
-      y.regs rBase = x.regs rBase ∧ y.regs rDeg = t ∧
-      y.regs rStride = x.regs rStride ∧ y.regs rKey = x.regs rKey ∧
-      y.regs rFound = x.regs rFound ∧ y.regs rVal = x.regs rVal ∧
-      (if leafFlag base t x.mem u = 0 then
-        y.regs rCur = childAt base t x.mem u slot ∧ y.regs rActive = x.regs rActive
-      else
-        y.regs rActive = 0) := by
-  have ha_le : nodeAddr base t u + 6 * t ≤ base + arenaWords t capNodes :=
-    nodeAddr_add_le_arena hu_cap le_rfl
-  have hf_au1 : Fits w (nodeAddr base t u + 2 - 1) := hfit.of_le (by omega)
-  have hf_au : Fits w (nodeAddr base t u) := hfit.of_le (by omega)
-  have hf0 : Fits w 0 := hfit.of_le (Nat.zero_le _)
-  have hsub2 : nodeAddr base t u + 2 - 1 - 1 = nodeAddr base t u := by omega
-  have hlf_eq : x.mem (nodeAddr base t u) = leafFlag base t x.mem u := rfl
-  by_cases hlf0 : leafFlag base t x.mem u = 0
-  · have hf_t1 : Fits w (nodeAddr base t u + t) := hfit.of_le (by omega)
-    have hf_t2 : Fits w (nodeAddr base t u + t + t) := hfit.of_le (by omega)
-    have hf_t3 : Fits w (nodeAddr base t u + t + t + t) := hfit.of_le (by omega)
-    have hf_t4 : Fits w (nodeAddr base t u + 4 * t) := hfit.of_le (by omega)
-    have hf_cs : Fits w (nodeAddr base t u + 4 * t + slot) := hfit.of_le (by omega)
-    have hadd4 : nodeAddr base t u + t + t + t + t = nodeAddr base t u + 4 * t := by omega
-    let y : Data 20 := ?childState
-    have he : ExecWithin w lookupDescendOrStop x y 10 := by
-      unfold lookupDescendOrStop
-      dsimp only [y]
-      wram_exec [hz, ho, hdeg, hsrc, hslot_reg, hsub2, hlf_eq, hlf0, hadd4,
-        hf_au1, hf_au, hf_t1, hf_t2, hf_t3, hf_t4, hf_cs]
-      rfl
-    refine ⟨y, he, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      by simp only [hlf0, ↓reduceIte]; exact ⟨rfl, by dsimp only [y]; wram_simp⟩⟩ <;>
-      dsimp only [y] <;> wram_simp <;> assumption
-  · let y : Data 20 := ?leafState
-    have he : ExecWithin w lookupDescendOrStop x y 10 := by
-      unfold lookupDescendOrStop
-      dsimp only [y]
-      wram_exec [hz, ho, hsrc, hsub2, hlf_eq, hlf0, hf_au1, hf_au, hf0]
-      rfl
-    refine ⟨y, he, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by simp only [hlf0, ↓reduceIte]; rfl⟩ <;>
-      dsimp only [y] <;> wram_simp <;> assumption
-
-private theorem lookupBranch_spec {w base capNodes t u k m slot : ℕ} {x : Data 20}
-    (ht : 2 ≤ t) (hu_cap : u < capNodes) (hm_le : m ≤ 2 * t - 1) (hslot : slot ≤ m)
-    (hfit : Fits w (base + arenaWords t capNodes))
-    (hz : x.regs rZero = 0) (ho : x.regs rOne = 1) (hdeg : x.regs rDeg = t)
-    (hkey : x.regs rKey = k) (hnk : x.regs rNumK = m)
-    (hsrc : x.regs rSrc = nodeAddr base t u + 2) (hslot_reg : x.regs rSlot = slot) :
-    ∃ y, ExecWithin w lookupBranch x y 15 ∧
-      y.mem = x.mem ∧
-      y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
-      y.regs rBase = x.regs rBase ∧ y.regs rDeg = t ∧
-      y.regs rStride = x.regs rStride ∧ y.regs rKey = k ∧
-      (if slot < m ∧ keyAt base t x.mem u slot = k then
-        y.regs rFound = 1 ∧ y.regs rVal = valAt base t x.mem u slot ∧ y.regs rActive = 0
-      else if leafFlag base t x.mem u = 0 then
-        y.regs rCur = childAt base t x.mem u slot ∧ y.regs rActive = x.regs rActive ∧
-          y.regs rFound = x.regs rFound ∧ y.regs rVal = x.regs rVal
-      else
-        y.regs rActive = 0 ∧ y.regs rFound = x.regs rFound ∧ y.regs rVal = x.regs rVal) := by
-  have ha_le : nodeAddr base t u + 6 * t ≤ base + arenaWords t capNodes :=
-    nodeAddr_add_le_arena hu_cap le_rfl
-  by_cases hlt_m : slot < m
-  · have hf_ks : Fits w (nodeAddr base t u + 2 + slot) := hfit.of_le (by omega)
-    have hks_eq : x.mem (nodeAddr base t u + 2 + slot) = keyAt base t x.mem u slot := rfl
-    by_cases heq_k : keyAt base t x.mem u slot = k
-    · have hf1 : Fits w 1 := hfit.of_le (by omega)
-      have hf0 : Fits w 0 := hfit.of_le (Nat.zero_le _)
-      have hf_v1 : Fits w (nodeAddr base t u + 2 + t) := hfit.of_le (by omega)
-      have hf_v2 : Fits w (nodeAddr base t u + 2 + t + t) := hfit.of_le (by omega)
-      have hf_v3 : Fits w (nodeAddr base t u + (2 * t + 1)) := hfit.of_le (by omega)
-      have hf_vs : Fits w (nodeAddr base t u + (2 * t + 1) + slot) := hfit.of_le (by omega)
-      have hv_arith : nodeAddr base t u + 2 + t + t - 1 = nodeAddr base t u + (2 * t + 1) := by
-        omega
-      have hvs_eq : x.mem (nodeAddr base t u + (2 * t + 1) + slot) = valAt base t x.mem u slot :=
-        rfl
-      let y : Data 20 := ?hitState
-      have he : ExecWithin w lookupBranch x y 15 := by
-        unfold lookupBranch
-        dsimp only [y]
-        wram_exec [ho, hdeg, hkey, hnk, hsrc, hslot_reg, hlt_m, hks_eq, heq_k, hv_arith, hvs_eq,
-          hf_ks, hf1, hf0, hf_v1, hf_v2, hf_v3, hf_vs]
-        rfl
-      refine ⟨y, he, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      on_goal 7 => simp only [hlt_m, heq_k, and_self, ↓reduceIte]; refine ⟨?_, ?_, rfl⟩
-      all_goals dsimp only [y]; wram_simp
-      all_goals assumption
-    · let x' := (x.set rTmp1 (nodeAddr base t u + 2 + slot)).set rTmp2 (keyAt base t x.mem u slot)
-      obtain ⟨y, hdesc, hmem_y, hz_y, ho_y, hb_y, hd_y, hst_y, hk_y, hfnd_y, hval_y, hbr⟩ :=
-        lookupDescendOrStop_spec (x := x') ht hu_cap (by omega) hfit hz ho hdeg hsrc hslot_reg
-      have he : ExecWithin w lookupBranch x y 15 := by
-        unfold lookupBranch
-        apply WP.execWithin
-        wram_exec [hnk, hsrc, hslot_reg, hkey, hlt_m, hks_eq, heq_k, hf_ks]
-        exact WP.of_execWithin hdesc ⟨by omega, rfl⟩
-      refine ⟨y, he, hmem_y, hz_y, ho_y, hb_y, hd_y, hst_y, hk_y.trans hkey, ?_⟩
-      simp only [hlt_m, heq_k, and_false, ↓reduceIte]
-      change (if leafFlag base t x'.mem u = 0 then _ else _) at hbr
-      dsimp only [x'] at hbr hb_y hst_y hfnd_y hval_y
-      wram_simp at hbr hb_y hst_y hfnd_y hval_y
-      split_ifs at hbr ⊢
-      exacts [⟨hbr.1, hbr.2, hfnd_y, hval_y⟩, ⟨hbr, hfnd_y, hval_y⟩]
-  · obtain ⟨y, hdesc, hmem_y, hz_y, ho_y, hb_y, hd_y, hst_y, hk_y, hfnd_y, hval_y, hbr⟩ :=
-      lookupDescendOrStop_spec (x := x) ht hu_cap (by omega) hfit hz ho hdeg hsrc hslot_reg
-    have he : ExecWithin w lookupBranch x y 15 := by
-      unfold lookupBranch
-      apply WP.execWithin
-      wram_exec [hnk, hslot_reg, hlt_m]
-      exact WP.of_execWithin hdesc ⟨by omega, rfl⟩
-    refine ⟨y, he, hmem_y, hz_y, ho_y, hb_y, hd_y, hst_y, hk_y.trans hkey, ?_⟩
-    simp only [hlt_m, false_and, ↓reduceIte]
-    split_ifs at hbr ⊢
-    exacts [⟨hbr.1, hbr.2, hfnd_y, hval_y⟩, ⟨hbr, hfnd_y, hval_y⟩]
-
 private theorem lookupStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
     (ht : 2 ≤ t) (hu_cap : u < capNodes) (hm_le : numKeys base t x.mem u ≤ 2 * t - 1)
     (hbdd : x.Bounded w) (hfit : Fits w (base + arenaWords t capNodes))
@@ -250,18 +131,29 @@ private theorem lookupStep_spec {w base capNodes t u k : ℕ} {x : Data 20}
           y.regs rFound = x.regs rFound ∧ y.regs rVal = x.regs rVal
       else
         y.regs rActive = 0 ∧ y.regs rFound = x.regs rFound ∧ y.regs rVal = x.regs rVal) := by
+  have ha_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   set m := numKeys base t x.mem u
   set slot := slotCount base t x.mem u k m
   have hslot_le := slotCount_le base t x.mem u k m
-  obtain ⟨x₂, h12, _, hmem₂, hz₂, ho₂, hb₂_reg, hd₂, hst₂, hk₂, _, hsrc₂, hnk₂, hslot₂, hreg₂⟩ :=
-    loadAndScan_spec ht hu_cap hm_le hbdd hfit hz ho hbase hdeg hstride hkey hcur
-  obtain ⟨y, h3, hmem₃, hz₃, ho₃, hb₃, hd₃, hst₃, hk₃, hbr₃⟩ :=
-    lookupBranch_spec ht hu_cap hm_le hslot_le hfit hz₂ ho₂ hd₂ hk₂ hnk₂ hsrc₂ hslot₂
-  have hfull : ExecWithin w lookupStep x y (16 * t + 19) :=
-    (h12.seq h3).mono (by omega)
-  rw [hmem₂, hreg₂ rActive (by decide), hreg₂ rFound (by decide), hreg₂ rVal (by decide)] at hbr₃
-  exact ⟨y, hfull, hfull.bounded hbdd, hmem₃.trans hmem₂, hz₃, ho₃, hb₃.trans hb₂_reg, hd₃,
-    hst₃.trans hst₂, hk₃, hbr₃⟩
+  have hsub2 : nodeAddr base t u + 2 - 1 - 1 = nodeAddr base t u := by omega
+  have hadd4 : nodeAddr base t u + t + t + t + t = nodeAddr base t u + 4 * t := by omega
+  have hv_arith : nodeAddr base t u + 2 + t + t - 1 = nodeAddr base t u + (2 * t + 1) := by omega
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
+  unfold lookupStep
+  wram_call (loadAndScan_spec (capNodes := capNodes) ht hu_cap hm_le)
+    with x₂ ⟨-, hmem₂, hz₂, ho₂, hb₂, hd₂, hst₂, hk₂, -, hsrc₂, hnk₂, hslot₂, hreg₂⟩
+  have hks : x₂.mem (nodeAddr base t u + 2 + slot) = keyAt base t x.mem u slot := by
+    rw [hmem₂]; rfl
+  have hvs : x₂.mem (nodeAddr base t u + (2 * t + 1) + slot) = valAt base t x.mem u slot := by
+    rw [hmem₂]; rfl
+  have hlf : x₂.mem (nodeAddr base t u) = leafFlag base t x.mem u := by rw [hmem₂]; rfl
+  have hch : x₂.mem (nodeAddr base t u + 4 * t + slot) = childAt base t x.mem u slot := by
+    rw [hmem₂]; rfl
+  wram_exec * [lookupBranch, lookupDescendOrStop, hsub2, hadd4, hv_arith, hks, hvs, hlf, hch]
+  all_goals refine fun hb => ⟨by omega, hb, hmem₂, ?_⟩
+  all_goals wram_simp *
+  all_goals split_ifs <;> tauto
 
 /-- A lookup step that clears `rActive` ends the descent loop after one iteration. -/
 private theorem lookupLoop_of_stop {w t l : ℕ} {x y : Data 20}
@@ -343,53 +235,35 @@ theorem lookupCode_spec {w base capNodes t k : ℕ} {tr : BTree ℕ ℕ} {x : Da
       y.regs rFound = (if (BTree.lookup k tr).isSome then 1 else 0) ∧
       y.regs rVal = (BTree.lookup k tr).getD 0 := by
   have hfit := hr.fits_arena
-  have hf0 : Fits w 0 := hfit.of_le (Nat.zero_le _)
-  have hf1 : Fits w 1 := hfit.of_le (by simp only [arenaWords]; omega)
-  have hf_b1 : Fits w (base + 1) := hfit.of_le (by simp only [arenaWords]; omega)
+  have hbase := hr.base_eq
+  have hdeg := hr.deg_eq
+  have hbdd := hr.bounded
+  have : base + 2 ≤ base + arenaWords t capNodes := by simp only [arenaWords]; omega
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
   rcases hr.tree_spec with ⟨hcnt0, rfl⟩ | ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
-  · let y : Data 20 := ?emptyState
-    have he : ExecWithin w lookupCode x y 9 := by
-      unfold lookupCode
-      dsimp only [y]
-      wram_exec [hr.base_eq, hcnt0, hf0, hf1, hf_b1]
-      rfl
-    have hrep : Rep base capNodes t w .leaf y := by
-      refine ⟨he.bounded hr.bounded, hr.two_le, ?_, ?_, hfit, hr.cnt_le_cap, Or.inl ⟨hcnt0, rfl⟩⟩
-      · dsimp only [y]; wram_simp; exact hr.base_eq
-      · dsimp only [y]; wram_simp; exact hr.deg_eq
-    simp only [BTree.lookup_leaf, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-      Option.getD_none]
-    exact ⟨y, he.mono (by omega), hrep, rfl, rfl, rfl⟩
+  · wram_exec * [lookupCode, hcnt0]
+    refine fun hb => ⟨by omega,
+      ⟨hb, hr.two_le, by regs_frame, by regs_frame, hfit, hr.cnt_le_cap, Or.inl ⟨hcnt0, rfl⟩⟩,
+      rfl, by wram_simp [BTree.lookup_leaf]; rfl, by wram_simp [BTree.lookup_leaf]; rfl⟩
   · have hcap1 : 1 ≤ capNodes := by have := hr.cnt_le_cap; omega
     have hst_le := stride_le_arena (base := base) (t := t) hcap1
-    have hf_2t : Fits w (t + t) := hfit.of_le (by omega)
-    have hf_4t : Fits w ((t + t) + (t + t)) := hfit.of_le (by omega)
-    have hf_6t : Fits w (6 * t) := hfit.of_le hst_le
-    have h6t : (t + t) + ((t + t) + (t + t)) = 6 * t := by omega
+    have h6t : t + t + (t + t + (t + t)) = 6 * t := by omega
     have hcnt_ne : x.mem (base + 1) ≠ 0 := by omega
-    let x₀ : Data 20 :=
-      ((((((((((x.set rZero 0).set rOne 1).set rFound 0).set rVal 0).set rTmp1
-        (base + 1)).set rCnt (x.mem (base + 1))).set rStride (t + t)).set rTmp1
-        ((t + t) + (t + t))).set rStride (6 * t)).set rCur (x.mem base)).set rActive 1
-    have hcap_sub : readNodeSet l base t x₀.mem (x.mem base) ⊆ Finset.range capNodes :=
+    have hcap_sub : readNodeSet l base t x.mem (x.mem base) ⊆ Finset.range capNodes :=
       hrange.trans (Finset.range_mono hr.cnt_le_cap)
-    obtain ⟨y, hloop, hmem_y, hb_y, hd_y, hfnd_y, hval_y⟩ :=
-      lookupLoop_spec (x := x₀) (k := k) hr.two_le
-        (((((((((((hr.bounded.set hf0).set hf1).set hf0).set hf0).set hf_b1).set
-          (hr.bounded.2 _)).set hf_2t).set hf_4t).set hf_6t).set (hr.bounded.2 _)).set hf1)
-        hfit hv hs hcap_sub rfl rfl
-        (by dsimp only [x₀]; wram_simp; exact hr.base_eq)
-        (by dsimp only [x₀]; wram_simp; exact hr.deg_eq)
-        rfl
-        (by dsimp only [x₀]; wram_simp; exact hkey)
-        rfl rfl rfl rfl
-    have he : ExecWithin w lookupCode x y ((16 * t + 21) * (l + 1) + 16) := by
-      unfold lookupCode
-      apply WP.execWithin
-      wram_exec [hr.base_eq, hr.deg_eq, hcnt_ne, h6t, hf0, hf1, hf_b1, hf_2t, hf_4t, hf_6t]
-      exact WP.of_execWithin hloop ⟨by omega, rfl⟩
-    exact ⟨y, hv.balanced_and_height.2 ▸ he,
-      ⟨he.bounded hr.bounded, hr.two_le, hb_y, hd_y, hfit, hmem_y.symm ▸ hr.cnt_le_cap,
+    wram_exec * [lookupCode, hcnt_ne, h6t]
+    wram_call (lookupLoop_spec (l := l) (base := base) (capNodes := capNodes) (t := t)
+        (u := x.mem base) (k := k) hr.two_le)
+      with y ⟨hmem_y, hb_y, hd_y, hfnd_y, hval_y⟩
+    case hbdd =>
+      have := hbdd.2 (base + 1)
+      have := hbdd.2 base
+      wram_bounded <;> fits
+    simp only [Data.set_mem] at hmem_y hfnd_y hval_y
+    rw [hv.balanced_and_height.2]
+    exact fun hb => ⟨by omega,
+      ⟨hb, hr.two_le, hb_y, hd_y, hfit, hmem_y.symm ▸ hr.cnt_le_cap,
         hmem_y.symm ▸ Or.inr ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩⟩,
       hmem_y, hfnd_y, hval_y⟩
 

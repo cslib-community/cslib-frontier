@@ -61,10 +61,13 @@ which is defined, with its positive results, in
 
 * `Cslib.Crypto.SymmetricCipher.INDCPA.tailFallback`,
   `Cslib.Crypto.SymmetricCipher.EncForge.tailFallback`,
+  `Cslib.Crypto.SymmetricCipher.one_le_encForge_add_ccaOneTimeAdvantage_tailFallback`,
+  `Cslib.Crypto.SymmetricCipher.one_le_encForge_add_ccaAdvantage_tailFallback`,
   `Cslib.Crypto.SymmetricCipher.not_ciphertextIntegrity_tailFallback`,
   `Cslib.Crypto.SymmetricCipher.not_indcca_tailFallback`,
   `Cslib.Crypto.SymmetricCipher.tailFallback_counterexample`: Exercise 5.10
-  separation of `INDCPA ∧ EncForge` from `INDCCA` and `CiphertextIntegrity`.
+  quantitative tradeoff and separation of `INDCPA ∧ EncForge` from `INDCCA` and
+  `CiphertextIntegrity`.
 * `Cslib.Crypto.MACScheme.EUFCMA.redundantTag`,
   `Cslib.Crypto.MACScheme.not_sufCma_redundantTag`,
   `Cslib.Crypto.not_ciphertextIntegrity_encryptThenMAC_redundantTag`,
@@ -290,41 +293,98 @@ theorem isOraclePPT_tailFallbackCCAAdversary {ctBound : ℕ → ℕ}
     IsOraclePPT encBool (tailFallbackCCAAdversary ctBound) :=
   isOraclePPT_maulCCAAdversary (by fun_prop) true hctBound
 
+/-- Concrete `EncForge` bad event triggered when `false :: ct` decrypts under `E` to a message
+different from `bit^n`. -/
+private def tailFallbackForgeEvent (E : SymmetricCipher) (n : ℕ) (bit : Bool)
+    (k ct : List Bool) : Bool :=
+  (E.decrypt n k (false :: ct)).isSome &&
+    !([List.replicate n bit].contains ((E.decrypt n k (false :: ct)).getD []))
+
 private theorem eval_encForgeGame_prependFalseBitCIAdversary (E : SymmetricCipher)
     (bit : Bool) (ctBound : ℕ → ℕ) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.encForgeGame (prependFalseBitCIAdversary bit ctBound) n) = do
       let k ← ProbComp.eval (E.keyGen n)
       let ct ← ProbComp.eval (E.encrypt n k (List.replicate n bit))
-      return (E.decrypt n k (false :: ct)).isSome &&
-        !([List.replicate n bit].contains ((E.decrypt n k (false :: ct)).getD [])) := by
+      return E.tailFallbackForgeEvent n bit k ct := by
   simp only [encForgeGame, prependFalseBitCIAdversary, maulCIAdversary, encForgeOracle,
-    List.length_replicate, beq_self_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+    tailFallbackForgeEvent, List.length_replicate, beq_self_eq_true, ↓reduceIte,
+    runWith_norm, pmf_norm]
   peel_binds k ct
   rw [List.take_of_length_le (hctBound k k_mem _ List.length_replicate ct ct_mem)]
+
+private theorem tailFallback_maul_or_encForge (E : SymmetricCipher) {n : ℕ}
+    {bit : Bool} {k ct : List Bool}
+    (hk : k ∈ (ProbComp.eval (E.keyGen n)).support)
+    (hct : ct ∈ (ProbComp.eval (E.encrypt n k (List.replicate n bit))).support) :
+    false :: ct ≠ ct ∧
+      (E.tailFallback.decrypt n k (false :: ct) = some (List.replicate n bit) ∨
+        E.tailFallbackForgeEvent n bit k ct = true) := by
+  refine ⟨List.ne_cons_self.symm, ?_⟩
+  have hdecCt := E.decrypt_encrypt n k hk (List.replicate n bit) List.length_replicate ct hct
+  cases hdec : E.decrypt n k (false :: ct) with
+  | none => exact Or.inl (by simp [tailFallback, hdec, hdecCt])
+  | some msg =>
+    by_cases hmsg : msg = List.replicate n bit
+    · exact Or.inl (by simp [tailFallback, hdec, hmsg])
+    · exact Or.inr (by simp [tailFallbackForgeEvent, hdec, hmsg])
+
+/-- **Quantitative one-time CCA / `EncForge` tradeoff for `E.tailFallback`**: at every `n ≥ 1`
+where `ctBound n` bounds ciphertext lengths, `tailFallbackCCAAdversary ctBound`'s
+`ccaOneTimeGame` advantage plus `E`'s `encForgeGame` success probabilities on
+`prependFalseBitCIAdversary false ctBound` and `prependFalseBitCIAdversary true ctBound` is at
+least `1`. -/
+theorem one_le_encForge_add_ccaOneTimeAdvantage_tailFallback (E : SymmetricCipher)
+    (ctBound : ℕ → ℕ) {n : ℕ} (hn : 1 ≤ n) (hctBound : E.CiphertextLengthLE n (ctBound n)) :
+    (1 : ℝ≥0) ≤
+      Game.succProbability
+        (ProbComp.eval (E.encForgeGame (prependFalseBitCIAdversary false ctBound) n)) +
+      Game.advantage
+        (ProbComp.eval
+          (E.tailFallback.ccaOneTimeGame (tailFallbackCCAAdversary ctBound) false n))
+        (ProbComp.eval
+          (E.tailFallback.ccaOneTimeGame (tailFallbackCCAAdversary ctBound) true n)) +
+      Game.succProbability
+        (ProbComp.eval (E.encForgeGame (prependFalseBitCIAdversary true ctBound) n)) := by
+  have hbound := E.tailFallback.one_le_ccaOneTimeAdvantage_add_bad_of_maul
+    (maul := fun _ ct => false :: ct) true ctBound (E.tailFallbackForgeEvent n) n hn hctBound
+    fun bit k hk ct hct => tailFallback_maul_or_encForge E hk hct
+  dsimp only [tailFallback] at hbound
+  rw [← eval_encForgeGame_prependFalseBitCIAdversary E false ctBound n hctBound,
+    ← eval_encForgeGame_prependFalseBitCIAdversary E true ctBound n hctBound] at hbound
+  exact hbound
+
+/-- **Quantitative multi-query CCA / `EncForge` tradeoff for `E.tailFallback`**: at every `n ≥ 1`
+where `ctBound n` bounds ciphertext lengths, `tailFallbackCCAAdversary ctBound`'s multi-query
+`ccaGame` advantage plus `E`'s `encForgeGame` success probabilities on
+`prependFalseBitCIAdversary false ctBound` and `prependFalseBitCIAdversary true ctBound` is at
+least `1`. -/
+theorem one_le_encForge_add_ccaAdvantage_tailFallback (E : SymmetricCipher)
+    (ctBound : ℕ → ℕ) {n : ℕ} (hn : 1 ≤ n) (hctBound : E.CiphertextLengthLE n (ctBound n)) :
+    (1 : ℝ≥0) ≤
+      Game.succProbability
+        (ProbComp.eval (E.encForgeGame (prependFalseBitCIAdversary false ctBound) n)) +
+      Game.advantage
+        (ProbComp.eval (E.tailFallback.ccaGame (tailFallbackCCAAdversary ctBound) false n))
+        (ProbComp.eval (E.tailFallback.ccaGame (tailFallbackCCAAdversary ctBound) true n)) +
+      Game.succProbability
+        (ProbComp.eval (E.encForgeGame (prependFalseBitCIAdversary true ctBound) n)) := by
+  simp only [tailFallbackCCAAdversary, eval_ccaGame_maulCCAAdversary]
+  exact E.one_le_encForge_add_ccaOneTimeAdvantage_tailFallback ctBound hn hctBound
 
 /-- **If `E.EncForge` holds, then `E.tailFallback` fails `OneTimeINDCCA`**
 ([KatzLindell2020], Exercise 5.10, printed p. 165). -/
 theorem not_oneTimeINDCCA_tailFallback {E : SymmetricCipher} (hforge : E.EncForge) :
     ¬ E.tailFallback.OneTimeINDCCA := by
   refine E.tailFallback.not_oneTimeINDCCA_of_maul_or_bad (maul := fun _ ct => false :: ct)
-    (by fun_prop) true
-    (fun n bit k ct => (E.decrypt n k (false :: ct)).isSome &&
-      !([List.replicate n bit].contains ((E.decrypt n k (false :: ct)).getD [])))
-    (fun bit => ?_) 0 fun n _ bit k hk ct hct => ⟨List.ne_cons_self.symm, ?_⟩
-  · obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-    have h := hforge.negligible (prependFalseBitCIAdversary bit ctBound)
-      (isOraclePPT_prependFalseBitCIAdversary bit hctBoundPoly)
-    refine h.congr fun n => ?_
-    rw [eval_encForgeGame_prependFalseBitCIAdversary E bit ctBound n (hctBound n)]
-    rfl
-  · have hdecCt := E.decrypt_encrypt n k hk (List.replicate n bit) List.length_replicate ct hct
-    cases hdec : E.decrypt n k (false :: ct) with
-    | none => exact Or.inl (by simp [tailFallback, hdec, hdecCt])
-    | some msg =>
-      by_cases hmsg : msg = List.replicate n bit
-      · exact Or.inl (by simp [tailFallback, hdec, hmsg])
-      · exact Or.inr (by simp [hmsg])
+    (by fun_prop) true E.tailFallbackForgeEvent
+    (fun bit => ?_) 0 fun n _ bit k hk ct hct => tailFallback_maul_or_encForge E hk hct
+  obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
+  have h := hforge.negligible (prependFalseBitCIAdversary bit ctBound)
+    (isOraclePPT_prependFalseBitCIAdversary bit hctBoundPoly)
+  refine h.congr fun n => ?_
+  rw [eval_encForgeGame_prependFalseBitCIAdversary E bit ctBound n (hctBound n)]
+  rfl
 
 /-- **If `E.EncForge` holds, then `E.tailFallback` fails `INDCCA`**
 ([KatzLindell2020], Exercise 5.10, printed p. 165). -/
@@ -386,8 +446,8 @@ noncomputable def tailTagForger (adversary : Forger) : Forger :=
 
 /-- `tailTagForger` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_tailTagForger {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsOraclePPT (encPair encBits encBits) (tailTagForger adversary) :=
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT (encProd encBits encBits) (tailTagForger adversary) :=
   (hadversary.on.map (by fun_prop)).isOraclePPT
 
 private theorem succProbability_redundantTag_runDist_le (M : MACScheme)
@@ -469,7 +529,7 @@ noncomputable def redundantTagForger (M : MACScheme) (tagBound : ℕ → ℕ) : 
 time. -/
 theorem isOraclePPT_redundantTagForger (M : MACScheme) {tagBound : ℕ → ℕ}
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary) :
-    IsOraclePPT (encPair encBits encBits) (M.redundantTagForger tagBound) := by
+    IsOraclePPT (encProd encBits encBits) (M.redundantTagForger tagBound) := by
   ppt [redundantTagForger]
 
 /-- In `sufOneTimeGame` against `M.redundantTag`, `M.redundantTagForger tagBound` wins with
@@ -539,11 +599,11 @@ theorem encForge_encryptThenMAC_redundantTag (E : SymmetricCipher) (M : MACSchem
 
 /-- One-query ciphertext-integrity adversary against `encryptThenMAC E M.redundantTag hctLen`
 ([KatzLindell2020], Exercise 5.4, printed p. 164): queries encryption on `0^n` (truncating the
-reply to `ctBound n`) to obtain `ct = encPair encBits encBits (c, tag)`, and outputs
-`encPair encBits encBits (undelimit ct, false :: dropDelimited ct)`. -/
+reply to `ctBound n`) to obtain `ct = encProd encBits encBits (c, tag)`, and outputs
+`encProd encBits encBits (undelimit ct, false :: dropDelimited ct)`. -/
 def etmRedundantCIAdversary (ctBound : ℕ → ℕ) : CIAdversary :=
   SymmetricCipher.maulCIAdversary
-    (fun _ ct => encPair encBits encBits (undelimit ct, false :: dropDelimited ct)) false ctBound
+    (fun _ ct => encProd encBits encBits (undelimit ct, false :: dropDelimited ct)) false ctBound
 
 /-- `etmRedundantCIAdversary` is strict oracle-PPT whenever `ctBound` is computable in plain
 polynomial time. -/
@@ -553,7 +613,7 @@ theorem isOraclePPT_etmRedundantCIAdversary {ctBound : ℕ → ℕ}
   SymmetricCipher.isOraclePPT_maulCIAdversary (by fun_prop) false hctBound
 
 private abbrev etmRedundantMaul (ct : List Bool) : List Bool :=
-  encPair encBits encBits (undelimit ct, false :: dropDelimited ct)
+  encProd encBits encBits (undelimit ct, false :: dropDelimited ct)
 
 private theorem decrypt_encryptThenMAC_redundantTag_of_mem_support (E : SymmetricCipher)
     (M : MACScheme)
@@ -569,9 +629,9 @@ private theorem decrypt_encryptThenMAC_redundantTag_of_mem_support (E : Symmetri
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk hct ⊢
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   obtain ⟨c, hc, tag, htag, rfl⟩ := hct
-  rw [undelimit_encPair_encBits] at hc; rw [dropDelimited_encPair_encBits] at htag
-  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
-  refine ⟨fun h => List.ne_cons_self.symm (Prod.mk.inj ((encPair encBits encBits).injective h)).2,
+  rw [undelimit_encProd_encBits] at hc; rw [dropDelimited_encProd_encBits] at htag
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
+  refine ⟨fun h => List.ne_cons_self.symm (Prod.mk.inj ((encProd encBits encBits).injective h)).2,
     ?_⟩
   have hcLen : c.length = M.msgLen n := hctLen n ke hke msg hmsg c hc
   have hver : M.verify km c tag = true := M.verify_sign n km hkm c hcLen tag htag
@@ -648,11 +708,11 @@ theorem not_authenticatedEncryption_encryptThenMAC_redundantTag
 /-- Two-query CCA adversary against `encryptThenMAC E M.redundantTag hctLen`
 ([KatzLindell2020], Exercise 5.4, printed p. 164): queries left-or-right encryption on
 `(0^n, 1^n)` to obtain `ct`, queries decryption on
-`encPair encBits encBits (undelimit ct, false :: dropDelimited ct)`, and outputs whether the
+`encProd encBits encBits (undelimit ct, false :: dropDelimited ct)`, and outputs whether the
 decrypted message equals `some 1^n`. -/
 def etmRedundantCCAAdversary (ctBound : ℕ → ℕ) : CCAAdversary :=
   SymmetricCipher.maulCCAAdversary
-    (fun _ ct => encPair encBits encBits (undelimit ct, false :: dropDelimited ct)) true ctBound
+    (fun _ ct => encProd encBits encBits (undelimit ct, false :: dropDelimited ct)) true ctBound
 
 /-- `etmRedundantCCAAdversary` is strict oracle-PPT whenever `ctBound` is computable in plain
 polynomial time. -/
@@ -663,7 +723,7 @@ theorem isOraclePPT_etmRedundantCCAAdversary {ctBound : ℕ → ℕ}
 
 /-- In `ccaOneTimeGame` against `encryptThenMAC E M.redundantTag hctLen` at challenge bit `bit`,
 `etmRedundantCCAAdversary ctBound` outputs `true` iff `some (List.replicate n bit)` encodes to
-`encOption encBits (some (List.replicate n true))`. -/
+`encSilentOption encBits (some (List.replicate n true))`. -/
 theorem eval_ccaOneTimeGame_encryptThenMAC_redundantTag_etmRedundantCCAAdversary
     (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
@@ -673,8 +733,8 @@ theorem eval_ccaOneTimeGame_encryptThenMAC_redundantTag_etmRedundantCCAAdversary
       ((encryptThenMAC E M.redundantTag hctLen).ccaOneTimeGame
         (etmRedundantCCAAdversary ctBound) bit n) =
       PMF.pure
-        (List.take (n + 1) (encOption encBits (some (List.replicate n bit))) ==
-          encOption encBits (some (List.replicate n true))) :=
+        (List.take (n + 1) (encSilentOption encBits (some (List.replicate n bit))) ==
+          encSilentOption encBits (some (List.replicate n true))) :=
   (encryptThenMAC E M.redundantTag hctLen).eval_ccaOneTimeGame_maulCCAAdversary
     (maul := fun _ => etmRedundantMaul) true bit ctBound n hctBound _ fun _ hk _ hct =>
       decrypt_encryptThenMAC_redundantTag_of_mem_support E M hctLen hk List.length_replicate hct
@@ -742,7 +802,7 @@ theorem PseudorandomFunction.tailFallback_prfEncryptThenMAC_counterexample
 ([KatzLindell2020], Exercise 5.4, printed p. 164). -/
 noncomputable def prfEncryptThenMACRedundantTag (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     SymmetricCipher :=
   encryptThenMAC

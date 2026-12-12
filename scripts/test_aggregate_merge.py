@@ -300,6 +300,71 @@ class AggregateMergeTests(unittest.TestCase):
         self.assertEqual(report["status"], "rejected", report)
         self.assertIn("prefix: aggregate", report["reason"])
 
+    def test_git_run_passes_timeout_and_fails_closed_on_timeout_expired(self):
+        prefix, source = self.additions()
+        seen_timeouts = []
+        orig_run = verifier.subprocess.run
+
+        def spy_run(cmd, **kwargs):
+            seen_timeouts.append(kwargs.get("timeout"))
+            return orig_run(cmd, **kwargs)
+
+        with patch.object(verifier.subprocess, "run", side_effect=spy_run):
+            status, report = self.report(prefix, source)
+        self.assertEqual(status, 0, report)
+        self.assertTrue(seen_timeouts)
+        self.assertTrue(all(t == verifier.GIT_TIMEOUT_SECONDS for t in seen_timeouts))
+
+        timeout_err = subprocess.TimeoutExpired(
+            cmd=["git", "rev-parse"], timeout=verifier.GIT_TIMEOUT_SECONDS
+        )
+        with patch.object(verifier.subprocess, "run", side_effect=timeout_err):
+            status, report = self.report(prefix, source)
+        self.assertEqual(status, 1)
+        self.assertEqual(report["status"], "rejected")
+        self.assertIn("timed out", report["reason"])
+
+    def test_option_like_and_malformed_oids_are_rejected_without_calling_git(self):
+        prefix, source = self.additions()
+        for bad_oid in ("--all", "-c", "A" * 40, "a" * 39, prefix + "\n", "../main"):
+            with self.subTest(bad_oid=bad_oid), \
+                 patch.object(verifier.subprocess, "run") as run_mock:
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    status = verifier.main([
+                        "--repo", str(self.repo),
+                        f"--prefix={bad_oid}",
+                        f"--source={source}",
+                        f"--reviewed-base={self.base}",
+                        f"--reviewed-head={source}",
+                    ])
+                report = json.loads(output.getvalue())
+                self.assertEqual(status, 1)
+                self.assertEqual(report["status"], "rejected")
+                self.assertIn("immutable", report["reason"])
+                run_mock.assert_not_called()
+
+    def test_malformed_lakefile_and_missing_repo_fail_closed(self):
+        prefix, source = self.additions()
+        self.git("switch", "--quiet", "--detach", source)
+        self.write("lakefile.toml", "not = [valid toml\n")
+        bad = self.commit("malformed toml")
+        status, report = self.report(prefix, bad)
+        self.assertEqual(status, 1)
+        self.assertEqual(report["status"], "rejected")
+        self.assertTrue(report.get("reason"))
+
+        output = io.StringIO()
+        missing_repo = self.repo / "does-not-exist"
+        with contextlib.redirect_stdout(output):
+            status = verifier.main(["--repo", str(missing_repo), "--prefix", prefix,
+                                    "--source", source, "--reviewed-base", self.base,
+                                    "--reviewed-head", source])
+        missing_report = json.loads(output.getvalue())
+        self.assertEqual(status, 1)
+        self.assertEqual(missing_report["status"], "rejected")
+        self.assertTrue(missing_report.get("reason"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered
 public import CslibFrontier.Computability.Complexity.Fagin.Witness
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Ordered existential second-order queries are in NP
@@ -100,15 +99,15 @@ in the certificate expansion. The shape check also rejects malformed original in
 theorem mem_queryLanguage_witnessInput (a : EncodedStructure) (w : List Bool) :
     ℓ.witnessInput e (a, w) ∈
         FO.Ordered.queryLanguage (v.sum (varLanguage.vocabulary Φ.arity e)) Φ.orderedMatrix ↔
-      v.WellFormed a ∧ ∃ hn : 2 ≤ a.1,
-        letI : Fact (2 ≤ a.1) := ⟨hn⟩
+      v.WellFormed a ∧ ∃ hn : 2 ≤ a.card,
+        letI : Fact (2 ≤ a.card) := ⟨hn⟩
         letI := v.decode a
-        letI := varLanguage.structure (ℓ.certRel a.1 (encStructure a).length w)
-        Fin a.1 ⊨ Φ.matrix := by
+        letI := varLanguage.structure (ℓ.certRel a.card (encStructure a).length w)
+        Fin a.card ⊨ Φ.matrix := by
   simp only [FO.Ordered.queryLanguage, Set.mem_ofPred_eq,
     wellFormed_witnessInput_iff, witnessInput_card]
   refine and_congr_right fun ha => exists_congr fun hn => ?_
-  let _ : Fact (2 ≤ a.1) := ⟨hn⟩
+  let _ : Fact (2 ≤ a.card) := ⟨hn⟩
   let _ := v.decode a
   exact decode_witnessInput ℓ e v a w ha ▸ Φ.realize_orderedMatrix _
 
@@ -123,10 +122,10 @@ theorem exists_witnessInput_mem_queryLanguage_iff (a : EncodedStructure) :
   constructor
   · rintro ⟨w, _, hw⟩
     obtain ⟨ha, hn, hmatrix⟩ := (ℓ.mem_queryLanguage_witnessInput e v a w).1 hw
-    exact ⟨ha, hn, ℓ.certRel a.1 (encStructure a).length w, hmatrix⟩
+    exact ⟨ha, hn, ℓ.certRel a.card (encStructure a).length w, hmatrix⟩
   · rintro ⟨ha, hn, R, hR⟩
     have hN : 0 < (encStructure a).length := by
-      enc_len [encStructure]
+      simp only [encStructure_apply, encStructureFields, length_encProd]; omega
     obtain ⟨w, hw, hrel⟩ := ℓ.exists_certificate (card_le_length_encStructure a) hN R
     exact ⟨w, hw, (ℓ.mem_queryLanguage_witnessInput e v a w).2 ⟨ha, hn, hrel ▸ hR⟩⟩
 
@@ -136,23 +135,24 @@ construction composes polynomial-time witness materialization with native ordere
 checking; no verifier or efficiency premise is assumed. -/
 theorem exists_orderedVerifier :
     ∃ V : EncodedStructure × List Bool → Bool,
-      ComputableInPolyTime V (encPair encStructure encBits) encBool ∧
-      IsVerifier encStructure ℓ.polynomial V
-        (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) ∧
+      ComputableInPolyTime V (encProd encStructure encBits) encBool ∧
+      (∀ a, a ∈ (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) ↔
+        ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ V (a, w) = true) ∧
       ∀ a w, V (a, w) = true → w.length = ℓ.polynomial.eval (encStructure a).length := by
   let e := (Finite.equivFin Φ.Var).symm
   obtain ⟨f, hf, hdec⟩ := L_subset_P
     (FO.Ordered.queryLanguage_mem_L (v.sum (varLanguage.vocabulary Φ.arity e)) Φ.orderedMatrix)
   let V := f ∘ ℓ.witnessInput e
-  have hV : ComputableInPolyTime V (encPair encStructure encBits) encBool :=
+  have hV : ComputableInPolyTime V (encProd encStructure encBits) encBool :=
     hf.comp (ℓ.computableInPolyTime_witnessInput e)
-  have hverifies : IsVerifier encStructure ℓ.polynomial V
-      (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) := by
+  have hverifies :
+      ∀ a, a ∈ (FO.Ordered.Query.encodedLanguage {M : FO.Ordered.Structure L | Φ.Realize M} v) ↔
+      ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ V (a, w) = true := by
     intro a
     rw [← ℓ.exists_witnessInput_mem_queryLanguage_iff e v a]
     exact exists_congr fun w => and_congr_right fun _ => hdec _
   exact ⟨strictVerifier encStructure ℓ.polynomial V,
-    computableInPolyTime_strictVerifier _ _ hV, hverifies.strictVerifier,
+    computableInPolyTime_strictVerifier _ _ hV, mem_iff_exists_certificate_strictVerifier hverifies,
     fun _ _ => length_eq_of_strictVerifier_eq_true⟩
 
 end Layout
@@ -167,7 +167,7 @@ theorem ordered_queryLanguage_mem_NP :
   classical
   let ℓ : Layout Φ := Classical.choice inferInstance
   obtain ⟨V, hV, hverifies, _⟩ := ℓ.exists_orderedVerifier v
-  exact ⟨ℓ.polynomial, V, hV, hverifies⟩
+  exact mem_NP.2 ⟨ℓ.polynomial, V, hV, hverifies⟩
 
 end ESO.Sentence
 

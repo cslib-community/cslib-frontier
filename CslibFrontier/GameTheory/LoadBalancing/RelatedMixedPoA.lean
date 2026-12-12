@@ -7,16 +7,19 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
+public import CslibFrontier.GameTheory.LoadBalancing.MixedNash
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 import CslibFrontier.GameTheory.LoadBalancing.PurePoA
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -56,13 +59,14 @@ Nash equilibrium of `G`. When `optMakespan = 0`, `expectedMakespan p = 0`. Other
    `E[ℓ_{Aopt i}] < (k + 4) * OPT`) yields `weight i ≤ 12 * speed j * OPT`.
 4. **Heavy/light split, weighted Chernoff, and geometric tail integration**
    (`expectedMakespan_le_log_div_log_log_log`, [CzumajVocking2002]; [Vocking2007],
-   Theorem 20.15): on the support of `productWeight p`, split each machine's load into
-   `T_j^{(1)} = {i | 1 / 4 ≤ p i j}` (deterministically at most `4 * E[ℓ_j] ≤ (24 * log m /
-   log log log m) * OPT`) and `T_j^{(2)} = {i | 0 < p i j ∧ p i j < 1 / 4}` (per-job load at most
-   `12 * OPT`). Setting `T = 48 * log m / log (log (log m))` (`m ≥ 16`), the weighted Chernoff
-   bound (`prob_subset_load_ge_le_exp`) and union bound yield
-   `Pr[max_j load_2 A j ≥ (r + 1) * T * OPT] ≤ (1 / 2) ^ (r + 1)` for every `r : ℕ`, so a finite
-   layer-cake sum gives `E[max_j load_2 A j] ≤ 2 * T * OPT` and hence
+   Theorem 20.15): split each machine's load into `T_j^{(1)} = {i | 1 / 4 ≤ p i j}`
+   (deterministically at most `4 * E[ℓ_j] ≤ (24 * log m / log log log m) * OPT`) and
+   `T_j^{(2)} = {i | p i j < 1 / 4}` (per-job load at most `12 * OPT` whenever `0 < p i j`).
+   Setting `T = 48 * log m / log (log (log m))` (`m ≥ 16`), the weighted Chernoff bound
+   (`prob_subset_load_ge_le_one_div_pow`) gives
+   `Pr[load_2 A j ≥ (r + 1) * T * OPT] ≤ 1 / m ^ (2 * (r + 1))` for every `r : ℕ`, so the union
+   bound and a finite layer-cake sum (`sum_mul_le_two_mul_of_coord_tail`) give
+   `E[max_j load_2 A j] ≤ 2 * T * OPT` and hence
    `expectedMakespan p ≤ (120 * log m / log (log (log m))) * OPT`.
 
 ## Main definitions
@@ -111,11 +115,18 @@ have expected load at least `k * optMakespan` under mixed profile `p` ([CzumajVo
   univ.filter fun j =>
     ∀ j' : M, G.speed j ≤ G.speed j' → (k : ℝ) * G.optMakespan ≤ G.expectedLoad p j'
 
+@[simp]
+private theorem mem_expectedSpeedPrefix_iff (G : LoadBalancingGame ι M) (p : ι → M → ℝ)
+    (k : ℕ) (j : M) :
+    j ∈ G.expectedSpeedPrefix p k ↔
+      ∀ j' : M, G.speed j ≤ G.speed j' → (k : ℝ) * G.optMakespan ≤ G.expectedLoad p j' := by
+  classical
+  simp only [expectedSpeedPrefix, mem_filter, mem_univ, true_and]
+
 private theorem mul_optMakespan_le_expectedLoad_of_mem_prefix (G : LoadBalancingGame ι M)
     (p : ι → M → ℝ) (k : ℕ) {j : M} (hj : j ∈ G.expectedSpeedPrefix p k) :
-    (k : ℝ) * G.optMakespan ≤ G.expectedLoad p j := by
-  classical
-  exact (mem_filter.mp hj).2 j le_rfl
+    (k : ℝ) * G.optMakespan ≤ G.expectedLoad p j :=
+  (G.mem_expectedSpeedPrefix_iff p k j).mp hj j le_rfl
 
 omit [Nonempty M] in
 /-- Unconditional mixed-Nash expected-load inequality: if `0 < p i j`, then for every machine `k`,
@@ -141,8 +152,7 @@ private theorem mem_expectedSpeedPrefix_of_expectedLoad_ge (G : LoadBalancingGam
     (hAopt : G.makespan Aopt = G.optMakespan) {k : ℕ} {i : ι} {j : M} (hij : 0 < p i j)
     (hge : ((k + 1 : ℕ) : ℝ) * G.optMakespan ≤ G.expectedLoad p j) :
     Aopt i ∈ G.expectedSpeedPrefix p k :=
-  G.mem_prefix_of_nash_load_ge hAopt
-    (fun m => by simp only [expectedSpeedPrefix, mem_filter, mem_univ, true_and]) hge
+  G.mem_prefix_of_nash_load_ge hAopt (G.mem_expectedSpeedPrefix_iff p k) hge
     (G.expectedLoad_le_of_isMixedNash_pos hp hij)
 
 omit [DecidableEq ι] [Fintype M] [DecidableEq M] [Nonempty M] in
@@ -203,21 +213,13 @@ theorem card_expectedSpeedPrefix_ge (G : LoadBalancingGame ι M) {p : ι → M �
     (k + 1) * #(G.expectedSpeedPrefix p (k + 1)) ≤ #(G.expectedSpeedPrefix p k) := by
   classical
   refine G.card_speedPrefix_step_of_sum_speed_le (G.expectedLoad p) (G.expectedSpeedPrefix p)
-    (fun r j => by simp only [expectedSpeedPrefix, mem_filter, mem_univ, true_and])
-    G.optMakespan_nonneg k fun _ => ?_
+    (fun r j => G.mem_expectedSpeedPrefix_iff p r j) G.optMakespan_nonneg k fun _ => ?_
   obtain ⟨Aopt, hAopt⟩ := G.exists_makespan_eq_optMakespan
   exact G.speed_sum_mul_le_of_expectedLoad_ge hp hopt hAopt
     (G.expectedSpeedPrefix p (k + 1)) (G.expectedSpeedPrefix p k)
     (fun j hj => G.mul_optMakespan_le_expectedLoad_of_mem_prefix p (k + 1) hj)
     fun i j hj hpos => G.mem_expectedSpeedPrefix_of_expectedLoad_ge hp hAopt hpos
       (G.mul_optMakespan_le_expectedLoad_of_mem_prefix p (k + 1) hj)
-
-omit [Nonempty M] in
-/-- Expected loads are nonnegative under any mixed Nash equilibrium. -/
-private theorem expectedLoad_nonneg (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
-    (hp : G.toCostGame.IsMixedNash p) (j : M) : 0 ≤ G.expectedLoad p j :=
-  sum_nonneg fun i _ => mul_nonneg ((hp.1 i).nonneg j)
-    (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le)
 
 /-- A machine with expected load at least `(c + 1) * optMakespan > 0` receives some job with
 positive probability. -/
@@ -256,7 +258,8 @@ theorem expectedLoad_le_log_div_log_log (G : LoadBalancingGame ι M) (hm : 3 ≤
     have hE0 : G.expectedLoad p j = 0 := by simp [expectedLoad, hw0]
     rw [hE0, ← hopt0, mul_zero]
   · exact le_log_div_log_log_add_three_mul_of_factorial_le hm hopt_pos
-      (G.expectedLoad_nonneg hp j) fun _ => G.factorial_le_card_of_expectedLoad_ge hp hopt_pos j
+      (G.expectedLoad_nonneg j fun i => (hp.1 i).nonneg j) fun _ =>
+        G.factorial_le_card_of_expectedLoad_ge hp hopt_pos j
 
 end ExpectedSpeedPrefix
 
@@ -286,8 +289,7 @@ private theorem exists_mem_expectedGroup_speed_gt_two_mul (G : LoadBalancingGame
       G.mem_expectedSpeedPrefix_of_expectedLoad_ge hp hAopt hpos ha_ge
     have hNE_b := G.expectedLoad_le_of_isMixedNash_pos hp hpos b
     have hdiv_gt : 2 * G.optMakespan < G.weight i / G.speed b := by
-      push_cast at ha_ge hb
-      linarith
+      cast_linarith
     have hw_gt : 2 * G.speed b * G.optMakespan < G.weight i := by
       have := (lt_div_iff₀ (G.speed_pos b)).mp hdiv_gt
       linarith
@@ -318,8 +320,7 @@ private theorem exists_mem_expectedGroup_speed_gt_two_mul (G : LoadBalancingGame
     sum_le_sum_of_subset_of_nonneg hH_sub fun j _ _ => (G.speed_pos j).le
   have hsum_pos : 0 < ∑ a ∈ G.expectedSpeedPrefix p (k + 3), G.speed a :=
     sum_pos (fun a _ => G.speed_pos a) hne
-  have hk3 : (3 : ℝ) ≤ ((k + 3 : ℕ) : ℝ) := by exact_mod_cast (by omega : 3 ≤ k + 3)
-  nlinarith
+  cast_nlinarith
 
 /-- **Speed doubling across expected-load groups** ([CzumajVocking2002]; [Vocking2007], §20.5,
 Lemma 20.16, pp. 534–535): for `G_r = L_r \ L_{r + 1}`, if `0 < optMakespan`, `G_k` is nonempty,
@@ -335,7 +336,7 @@ theorem speed_doubling_expectedGroup (G : LoadBalancingGame ι M) {p : ι → M 
   classical
   obtain ⟨jmax, hjmax, hmax⟩ := exists_mem_eq_sup' hGk G.speed
   have hjmax_not : jmax ∉ G.expectedSpeedPrefix p (k + 1) := (mem_sdiff.mp hjmax).2
-  simp only [expectedSpeedPrefix, mem_filter, mem_univ, true_and, not_forall, not_le] at hjmax_not
+  simp only [mem_expectedSpeedPrefix_iff, not_forall, not_le] at hjmax_not
   obtain ⟨b, hsb, hEb⟩ := hjmax_not
   obtain ⟨j₂, hj₂, hsp₂⟩ := G.exists_mem_expectedGroup_speed_gt_two_mul hp hopt hEb hLk3
   refine ⟨⟨j₂, hj₂⟩, ?_⟩
@@ -357,7 +358,7 @@ private theorem exists_faster_expectedLoad_lt (G : LoadBalancingGame ι M) {p : 
   classical
   obtain ⟨j₂, hj₂, hsp₂⟩ := G.exists_mem_expectedGroup_speed_gt_two_mul hp hopt hb hLk3
   have hj₂_not : j₂ ∉ G.expectedSpeedPrefix p (k + 3) := (mem_sdiff.mp hj₂).2
-  simp only [expectedSpeedPrefix, mem_filter, mem_univ, true_and, not_forall, not_le] at hj₂_not
+  simp only [mem_expectedSpeedPrefix_iff, not_forall, not_le] at hj₂_not
   obtain ⟨j', hsj', hEj'⟩ := hj₂_not
   exact ⟨j', hsp₂.trans_le hsj', hEj'⟩
 
@@ -373,7 +374,7 @@ theorem weight_le_twelve_mul_speed_mul_optMakespan (G : LoadBalancingGame ι M) 
   · rw [G.weight_eq_zero_of_optMakespan_eq_zero hopt0.symm i, ← hopt0, mul_zero]
   · set k : ℕ := ⌊G.expectedLoad p j / G.optMakespan⌋₊
     have hk_le : (k : ℝ) * G.optMakespan ≤ G.expectedLoad p j := (le_div_iff₀ hopt_pos).mp
-      (Nat.floor_le (div_nonneg (G.expectedLoad_nonneg hp j) hopt_pos.le))
+      (Nat.floor_le (div_nonneg (G.expectedLoad_nonneg j fun i => (hp.1 i).nonneg j) hopt_pos.le))
     have hEj_lt : G.expectedLoad p j < ((k + 1 : ℕ) : ℝ) * G.optMakespan := by
       push_cast
       exact (div_lt_iff₀ hopt_pos).mp (Nat.lt_floor_add_one _)
@@ -397,8 +398,7 @@ theorem weight_le_twelve_mul_speed_mul_optMakespan (G : LoadBalancingGame ι M) 
       have hrhs_le : (1 - p i j') * (G.weight i / G.speed j') ≤ G.weight i / G.speed j' := by
         have : 0 ≤ G.weight i / G.speed j' := div_nonneg (G.weight_nonneg i) (G.speed_pos j').le
         nlinarith [(hp.1 i).nonneg j']
-      push_cast at hEj'
-      linarith
+      cast_linarith
     · -- `L_{k+3}` is empty, so every machine (including `Aopt i`) has `E[ℓ] < (k + 4) * OPT`.
       obtain ⟨Aopt, hAopt⟩ := G.exists_makespan_eq_optMakespan
       have hEAopt_lt : G.expectedLoad p (Aopt i) < ((k + 4 : ℕ) : ℝ) * G.optMakespan := by
@@ -414,14 +414,97 @@ theorem weight_le_twelve_mul_speed_mul_optMakespan (G : LoadBalancingGame ι M) 
         have : 0 ≤ G.weight i / G.speed (Aopt i) :=
           div_nonneg (G.weight_nonneg i) (G.speed_pos (Aopt i)).le
         nlinarith [(hp.1 i).nonneg (Aopt i)]
-      push_cast at hEAopt_lt
-      linarith
+      cast_linarith
 
 end SpeedDoublingAndJobCap
 
 section RelatedMixedPoAUpper
 
 variable {ι M : Type*} [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M] [Nonempty M]
+
+omit [DecidableEq ι] in
+/-- Heavy/light load split: splitting each machine's load into jobs with `p i j ≥ 1 / 4` (bounded
+deterministically by `4 * E[ℓ_j] ≤ 4 * B`) and light jobs (`p i j < 1 / 4`) gives
+`makespan A ≤ 4 * B + max_j lightLoad A j`. -/
+private theorem makespan_le_heavy_add_lightMax (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
+    (hp : ∀ i, IsMixedStrategy (p i)) {B : ℝ} (hE_le : ∀ j : M, G.expectedLoad p j ≤ B)
+    (A : ι → M) :
+    open scoped Classical in
+    G.makespan A ≤
+      4 * B + univ.sup' univ_nonempty fun j : M =>
+        ∑ i ∈ (univ.filter fun i => p i j < 1 / 4) with A i = j, G.weight i / G.speed j := by
+  classical
+  refine (G.makespan_le_iff A).mpr fun j => ?_
+  have hheavy : (∑ i with A i = j ∧ ¬p i j < 1 / 4, G.weight i / G.speed j) ≤
+      4 * G.expectedLoad p j := by
+    rw [expectedLoad, mul_sum]
+    calc (∑ i with A i = j ∧ ¬p i j < 1 / 4, G.weight i / G.speed j)
+        ≤ ∑ i with A i = j ∧ ¬p i j < 1 / 4, 4 * (p i j * (G.weight i / G.speed j)) :=
+          sum_le_sum fun i hi => by
+            nlinarith [not_lt.mp (mem_filter.mp hi).2.2,
+              div_nonneg (G.weight_nonneg i) (G.speed_pos j).le]
+      _ ≤ ∑ i : ι, 4 * (p i j * (G.weight i / G.speed j)) :=
+          sum_le_univ_sum_of_nonneg fun i =>
+            mul_nonneg (by norm_num) (mul_nonneg ((hp i).nonneg j)
+              (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le))
+  rw [show G.load A j = ∑ i with A i = j, G.weight i / G.speed j from rfl,
+    ← sum_filter_add_sum_filter_not _ (fun i => p i j < 1 / 4), filter_filter, filter_filter,
+    show (∑ i with A i = j ∧ p i j < 1 / 4, G.weight i / G.speed j) =
+      ∑ i ∈ (univ.filter fun i => p i j < 1 / 4) with A i = j, G.weight i / G.speed j by
+      simp only [filter_filter, and_comm]]
+  linarith [hE_le j, le_sup' (fun k : M =>
+    ∑ i ∈ (univ.filter fun i => p i k < 1 / 4) with A i = k, G.weight i / G.speed k) (mem_univ j)]
+
+/-- Weighted Chernoff tail for the light-job load (`p i j < 1 / 4`) on machine `j` at thresholds
+`(r + 1) * (T * OPT)`, given `E[ℓ_j] ≤ M₀ * OPT`, `M₀ ≤ T`, and
+`2 * log |M| ≤ (T / 12) * (log (T / M₀) - 1)`. -/
+private theorem lightLoad_tail_le (G : LoadBalancingGame ι M)
+    {p : ι → M → ℝ} (hp : G.toCostGame.IsMixedNash p) {M₀ T : ℝ}
+    (hopt_pos : 0 < G.optMakespan) (hM₀_pos : 0 < M₀) (hT_ge : M₀ ≤ T)
+    (hE_le : ∀ j : M, G.expectedLoad p j ≤ M₀ * G.optMakespan)
+    (hch : 2 * Real.log (Fintype.card M) ≤ (T / 12) * (Real.log (T / M₀) - 1))
+    (r : ℕ) (j : M) :
+    open scoped Classical in
+    (∑ A : ι → M,
+        if ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan) ≤
+            ∑ i ∈ (univ.filter fun i => p i j < 1 / 4) with A i = j,
+              G.weight i / G.speed j then
+          productWeight p A else 0) ≤
+      1 / (Fintype.card M : ℝ) ^ (2 * (r + 1)) := by
+  classical
+  have hm_pos : (0 : ℝ) < (Fintype.card M : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+  have hT_pos : 0 < T := hM₀_pos.trans_le hT_ge
+  let tr : ℝ := ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan)
+  have hr1 : (1 : ℝ) ≤ ((r + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos r
+  have htr_ge : M₀ * G.optMakespan ≤ tr :=
+    (mul_le_mul_of_nonneg_right hT_ge hopt_pos.le).trans
+      (le_mul_of_one_le_left (mul_pos hT_pos hopt_pos).le hr1)
+  have hcap : ∀ i ∈ (univ.filter fun i => p i j < 1 / 4), 0 < p i j →
+      G.weight i / G.speed j ≤ 12 * G.optMakespan := fun i hi hpos =>
+    (div_le_iff₀ (G.speed_pos j)).mpr <| by
+      linarith [G.weight_le_twelve_mul_speed_mul_optMakespan hp j i hpos (mem_filter.mp hi).2]
+  have hmean :
+      ∑ i ∈ (univ.filter fun i => p i j < 1 / 4), p i j * (G.weight i / G.speed j) ≤
+        M₀ * G.optMakespan :=
+    (sum_le_univ_sum_of_nonneg fun i =>
+      mul_nonneg ((hp.1 i).nonneg j) (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le)).trans
+      (hE_le j)
+  have hlog_tr : Real.log (T / M₀) ≤ Real.log (tr / (M₀ * G.optMakespan)) := by
+    rw [show tr / (M₀ * G.optMakespan) = ((r + 1 : ℕ) : ℝ) * (T / M₀) from by
+      dsimp only [tr]
+      field_simp]
+    exact Real.log_le_log (div_pos hT_pos hM₀_pos)
+      (le_mul_of_one_le_left (div_pos hT_pos hM₀_pos).le hr1)
+  refine G.prob_subset_load_ge_le_one_div_pow hp.1 j (univ.filter fun i => p i j < 1 / 4)
+    (2 * (r + 1)) (by positivity) (by positivity) htr_ge hcap hmean hm_pos ?_
+  rw [le_div_iff₀ (by positivity : (0 : ℝ) < 12 * G.optMakespan)]
+  have hch_r := mul_le_mul_of_nonneg_left hch
+    (by positivity : 0 ≤ ((r + 1 : ℕ) : ℝ) * (12 * G.optMakespan))
+  have hmul : ((2 * (r + 1) : ℕ) : ℝ) * Real.log (Fintype.card M) * (12 * G.optMakespan) ≤
+      tr * (Real.log (T / M₀) - 1) := by
+    dsimp only [tr]
+    cast_nlinarith
+  nlinarith [mul_le_mul_of_nonneg_left hlog_tr (by positivity : 0 ≤ tr), mul_pos hM₀_pos hopt_pos]
 
 /-- **Uniformly related mixed price of anarchy upper bound** ([CzumajVocking2002]; [Vocking2007],
 §20.5, Theorem 20.15, pp. 533–536): for every load-balancing game on `m = |M| ≥ 16` uniformly
@@ -434,296 +517,68 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
         G.optMakespan := by
   classical
   set m : ℕ := Fintype.card M
-  have hm16 : (16 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
-  -- Establish `e < log m`, hence `1 < log (log m)` and `0 < log (log (log m))`.
-  have hexp1_lt_log16 : Real.exp 1 < Real.log (16 : ℝ) := by
-    have hlog16 : Real.log (16 : ℝ) = 4 * Real.log 2 := by
-      rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    linarith [Real.log_two_gt_d9, Real.exp_one_lt_d9]
+  obtain ⟨hx_gt_e, hy_gt1⟩ :=
+    Real.exp_one_lt_log_of_sixteen_le (by exact_mod_cast hm : (16 : ℝ) ≤ m)
   set x : ℝ := Real.log (m : ℝ)
-  have hx_gt_e : Real.exp 1 < x :=
-    hexp1_lt_log16.trans_le (Real.log_le_log (by norm_num) hm16)
-  have he_gt2 : (2 : ℝ) < Real.exp 1 := by
-    linarith [Real.add_one_lt_exp (show (1 : ℝ) ≠ 0 by norm_num)]
-  have hx_pos : 0 < x := by linarith
   set y : ℝ := Real.log x
-  have hy_gt1 : 1 < y := by
-    rw [← Real.log_exp 1]
-    exact Real.log_lt_log (Real.exp_pos 1) hx_gt_e
-  have hy_pos : 0 < y := by linarith
   set z : ℝ := Real.log y
+  have hx_pos : 0 < x := (Real.exp_pos 1).trans hx_gt_e
+  have hy_pos : 0 < y := zero_lt_one.trans hy_gt1
   have hz_pos : 0 < z := Real.log_pos hy_gt1
   rcases G.optMakespan_nonneg.eq_or_lt with hopt0 | hopt_pos
   · rw [G.expectedMakespan_eq_zero_of_optMakespan_eq_zero hopt0.symm p, ← hopt0, mul_zero]
-  · -- Step 1: Bound `E[ℓ_j] ≤ M_0 * OPT` with `M_0 = 6 * x / y`.
-    set M₀ : ℝ := 6 * x / y
-    have hM₀_pos : 0 < M₀ := by positivity
-    have hE_le : ∀ j : M, G.expectedLoad p j ≤ M₀ * G.optMakespan := fun j => by
-      have h1 := G.expectedLoad_le_log_div_log_log (by omega : 3 ≤ Fintype.card M) hp j
-      have hy_le_xe : y ≤ x / Real.exp 1 := by
-        have h := Real.log_le_sub_one_of_pos (div_pos hx_pos (Real.exp_pos 1))
-        rw [Real.log_div hx_pos.ne' (Real.exp_pos 1).ne', Real.log_exp] at h
-        linarith
-      have h3_le : (3 : ℝ) ≤ 2 * x / y := by
-        rw [le_div_iff₀ hy_pos]
-        have : x / Real.exp 1 ≤ x / 2 := div_le_div_of_nonneg_left hx_pos.le (by norm_num) he_gt2.le
-        linarith
-      have hcoef : 4 * x / y + 3 ≤ M₀ := by
-        have hadd : 4 * x / y + 2 * x / y = 6 * x / y := by ring
-        simp only [M₀]
-        linarith
-      exact h1.trans (mul_le_mul_of_nonneg_right hcoef hopt_pos.le)
-    -- Step 2: Split each machine's load into heavy (`p i j ≥ 1 / 4`) and light (`0 < p i j < 1/4`).
-    let light (j : M) : Finset ι := univ.filter fun i => 0 < p i j ∧ p i j < 1 / 4
-    let lightLoad (A : ι → M) (j : M) : ℝ :=
-      ∑ i ∈ light j with A i = j, G.weight i / G.speed j
-    let lightMax (A : ι → M) : ℝ := univ.sup' univ_nonempty (lightLoad A)
-    have hlightLoad_nn : ∀ A j, 0 ≤ lightLoad A j := fun A j =>
-      sum_nonneg fun i _ => div_nonneg (G.weight_nonneg i) (G.speed_pos j).le
-    have hlightMax_nn : ∀ A, 0 ≤ lightMax A := fun A => by
-      obtain ⟨j₀⟩ := ‹Nonempty M›
-      exact (hlightLoad_nn A j₀).trans (le_sup' (lightLoad A) (mem_univ j₀))
-    have hms_split : ∀ A : ι → M, 0 < productWeight p A →
-        G.makespan A ≤ 4 * M₀ * G.optMakespan + lightMax A := by
-      intro A hposA
-      have hpAi_pos : ∀ i : ι, 0 < p i (A i) := fun i =>
-        ((hp.1 i).nonneg (A i)).lt_of_ne fun h0 => hposA.ne' <| by
-          rw [productWeight_def]
-          exact prod_eq_zero (mem_univ i) h0.symm
-      rw [G.makespan_le_iff]
-      intro j
-      -- Split `load A j` by whether `1 / 4 ≤ p i j`; the light part lies inside `lightLoad A j`.
-      have hsplit : G.load A j =
-          (∑ i with A i = j ∧ 1 / 4 ≤ p i j, G.weight i / G.speed j) +
-            ∑ i with A i = j ∧ ¬1 / 4 ≤ p i j, G.weight i / G.speed j := by
-        rw [← filter_filter, ← filter_filter]
-        exact (sum_filter_add_sum_filter_not _ _ _).symm
-      have hheavy_le : (∑ i with A i = j ∧ 1 / 4 ≤ p i j, G.weight i / G.speed j) ≤
-          4 * G.expectedLoad p j := by
-        rw [expectedLoad, mul_sum]
-        calc (∑ i with A i = j ∧ 1 / 4 ≤ p i j, G.weight i / G.speed j)
-            ≤ ∑ i with A i = j ∧ 1 / 4 ≤ p i j, 4 * (p i j * (G.weight i / G.speed j)) :=
-              sum_le_sum fun i hi => by
-                nlinarith [(mem_filter.mp hi).2.2,
-                  div_nonneg (G.weight_nonneg i) (G.speed_pos j).le]
-          _ ≤ ∑ i : ι, 4 * (p i j * (G.weight i / G.speed j)) :=
-              sum_le_univ_sum_of_nonneg fun i =>
-                mul_nonneg (by norm_num) (mul_nonneg ((hp.1 i).nonneg j)
-                  (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le))
-      have hlight_le : (∑ i with A i = j ∧ ¬1 / 4 ≤ p i j, G.weight i / G.speed j) ≤
-          lightLoad A j := by
-        refine sum_le_sum_of_subset_of_nonneg (fun i hi => ?_)
-          fun i _ _ => div_nonneg (G.weight_nonneg i) (G.speed_pos j).le
-        simp only [mem_filter, mem_univ, true_and, light] at hi ⊢
-        exact ⟨⟨hi.1 ▸ hpAi_pos i, not_le.mp hi.2⟩, hi.1⟩
-      linarith [hE_le j, le_sup' (lightLoad A) (mem_univ j)]
-    -- Step 3: Chernoff tail on `lightLoad A j` at `t_r = (r + 1) * T * OPT` with `T = 48 * x / z`.
-    set T : ℝ := 48 * x / z
-    have hT_pos : 0 < T := by positivity
-    have hz_lt_y : z < y := by linarith [Real.log_le_sub_one_of_pos hy_pos]
-    have hlog8_gt1 : 1 < Real.log 8 := by
-      rw [← Real.log_exp 1]
-      exact Real.log_lt_log (Real.exp_pos 1) (Real.exp_one_lt_d9.trans (by norm_num))
-    have hz_sub_logz : z / 2 ≤ z - Real.log z := by
-      have h1 : Real.log (z / 2) ≤ z / 2 - 1 := Real.log_le_sub_one_of_pos (by positivity)
-      rw [Real.log_div hz_pos.ne' (by norm_num)] at h1
-      linarith [Real.log_two_lt_d9]
+  · let M₀ : ℝ := 6 * x / y
+    let T : ℝ := 48 * x / z
+    have hcoef : 4 * x / y + 3 ≤ M₀ := by
+      have h3 : (3 : ℝ) ≤ 2 * x / y := (le_div_iff₀ hy_pos).mpr (by
+        linarith [Real.log_le_half_of_pos hx_pos])
+      linarith [show M₀ = 4 * x / y + 2 * x / y by ring]
+    have hE_le : ∀ j : M, G.expectedLoad p j ≤ M₀ * G.optMakespan := fun j =>
+      (G.expectedLoad_le_log_div_log_log (by omega) hp j).trans
+        (mul_le_mul_of_nonneg_right hcoef hopt_pos.le)
     have hT_ratio : T / M₀ = 8 * (y / z) := by
-      simp only [T, M₀]
-      field_simp [hx_pos.ne', hy_pos.ne', hz_pos.ne']
+      dsimp only [T, M₀]
+      field_simp
       ring
-    have hT_ge_M₀ : M₀ ≤ T := (one_le_div hM₀_pos).mp <| by
-      rw [hT_ratio]; linarith [(one_le_div hz_pos).mpr hz_lt_y.le]
+    have hz_le_y : z ≤ y := by linarith [Real.log_le_sub_one_of_pos hy_pos]
+    have hT_ge : M₀ ≤ T := (one_le_div (by positivity : 0 < M₀)).mp <| by
+      rw [hT_ratio]
+      linarith [(one_le_div hz_pos).mpr hz_le_y]
     have hlog_TM₀ : z / 2 ≤ Real.log (T / M₀) - 1 := by
-      rw [hT_ratio, Real.log_mul (by norm_num) (div_pos hy_pos hz_pos).ne',
-        Real.log_div hy_pos.ne' hz_pos.ne']
-      change z / 2 ≤ Real.log 8 + (z - Real.log z) - 1
-      linarith
-    have htail_j : ∀ (r : ℕ) (j : M),
-        (∑ A : ι → M,
-            if ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan) ≤ lightLoad A j then
-              productWeight p A else 0) ≤
-          (1 / (m : ℝ) ^ 2) ^ (r + 1) := by
-      intro r j
-      set tr : ℝ := ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan)
-      have hr1_ge1 : (1 : ℝ) ≤ ((r + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos r
-      have htr_ge : M₀ * G.optMakespan ≤ tr :=
-        (mul_le_mul_of_nonneg_right hT_ge_M₀ hopt_pos.le).trans
-          (le_mul_of_one_le_left (mul_pos hT_pos hopt_pos).le hr1_ge1)
-      have hcap : ∀ i ∈ light j, 0 < p i j → G.weight i / G.speed j ≤ 12 * G.optMakespan :=
-        fun i hi hpos => (div_le_iff₀ (G.speed_pos j)).mpr <| by
-          linarith [G.weight_le_twelve_mul_speed_mul_optMakespan hp j i hpos (mem_filter.mp hi).2.2]
-      have hmean_light :
-          ∑ i ∈ light j, p i j * (G.weight i / G.speed j) ≤ M₀ * G.optMakespan := calc
-        ∑ i ∈ light j, p i j * (G.weight i / G.speed j)
-            ≤ ∑ i : ι, p i j * (G.weight i / G.speed j) :=
-              sum_le_univ_sum_of_nonneg fun i =>
-                mul_nonneg ((hp.1 i).nonneg j) (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le)
-        _ ≤ M₀ * G.optMakespan := hE_le j
-      have hch := G.prob_subset_load_ge_le_exp hp.1 j (light j)
-        (z := 12 * G.optMakespan) (μ := M₀ * G.optMakespan) (t := tr)
-        (by positivity) (by positivity) htr_ge hcap hmean_light
-      have hlog_tr : z / 2 ≤ Real.log (tr / (M₀ * G.optMakespan)) - 1 := by
-        have htr_div : tr / (M₀ * G.optMakespan) = ((r + 1 : ℕ) : ℝ) * (T / M₀) := by
-          simp only [tr]
-          field_simp [hM₀_pos.ne', hopt_pos.ne']
-        rw [htr_div]
-        linarith [Real.log_le_log (div_pos hT_pos hM₀_pos)
-          (le_mul_of_one_le_left (div_pos hT_pos hM₀_pos).le hr1_ge1)]
-      have hexp_le :
-          (tr - M₀ * G.optMakespan - tr * Real.log (tr / (M₀ * G.optMakespan))) /
-              (12 * G.optMakespan) ≤
-            -(((r + 1 : ℕ) : ℝ) * (2 * x)) := by
-        have htr_div12 : tr / (12 * G.optMakespan) = ((r + 1 : ℕ) : ℝ) * (4 * x / z) := by
-          simp only [tr, T]
-          field_simp [hopt_pos.ne', hz_pos.ne']
-          ring
-        have h1 :
-            (tr - M₀ * G.optMakespan - tr * Real.log (tr / (M₀ * G.optMakespan))) /
-                (12 * G.optMakespan) ≤
-              -(tr / (12 * G.optMakespan) * (Real.log (tr / (M₀ * G.optMakespan)) - 1)) :=
-          calc (tr - M₀ * G.optMakespan - tr * Real.log (tr / (M₀ * G.optMakespan))) /
-                  (12 * G.optMakespan)
-              ≤ (-(tr * (Real.log (tr / (M₀ * G.optMakespan)) - 1))) / (12 * G.optMakespan) :=
-                div_le_div_of_nonneg_right
-                  (by nlinarith [mul_pos hM₀_pos hopt_pos])
-                  (by positivity)
-            _ = -(tr / (12 * G.optMakespan) * (Real.log (tr / (M₀ * G.optMakespan)) - 1)) := by
-                ring
-        have h2 : ((r + 1 : ℕ) : ℝ) * (2 * x) ≤
-            tr / (12 * G.optMakespan) * (Real.log (tr / (M₀ * G.optMakespan)) - 1) := by
-          rw [htr_div12]
-          calc ((r + 1 : ℕ) : ℝ) * (2 * x)
-              = ((r + 1 : ℕ) : ℝ) * (4 * x / z) * (z / 2) := by
-                field_simp [hz_pos.ne']
-                ring
-            _ ≤ ((r + 1 : ℕ) : ℝ) * (4 * x / z) *
-                  (Real.log (tr / (M₀ * G.optMakespan)) - 1) :=
-                mul_le_mul_of_nonneg_left hlog_tr (by positivity)
-        linarith
-      calc (∑ A : ι → M, if tr ≤ lightLoad A j then productWeight p A else 0)
-          ≤ Real.exp ((tr - M₀ * G.optMakespan - tr * Real.log (tr / (M₀ * G.optMakespan))) /
-              (12 * G.optMakespan)) := hch
-        _ ≤ Real.exp (-(((r + 1 : ℕ) : ℝ) * (2 * x))) := Real.exp_le_exp.mpr hexp_le
-        _ = (1 / (m : ℝ) ^ 2) ^ (r + 1) := by
-            rw [show -(((r + 1 : ℕ) : ℝ) * (2 * x)) = ((r + 1 : ℕ) : ℝ) * (-(2 * x)) by ring,
-              Real.exp_natCast_mul]
-            congr 1
-            rw [Real.exp_neg,
-              show (2 : ℝ) * x = ((2 : ℕ) : ℝ) * Real.log (m : ℝ) by simp only [x]; norm_num,
-              Real.exp_natCast_mul, Real.exp_log hm_pos, one_div]
-    -- Step 4: Union bound over `m` machines for each layer `r`.
-    have htail_max : ∀ r : ℕ,
-        (∑ A : ι → M,
-            if ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan) ≤ lightMax A then
-              productWeight p A else 0) ≤
-          (1 / 2 : ℝ) ^ (r + 1) := by
-      intro r
-      set tr : ℝ := ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan)
-      have hpt : ∀ A : ι → M,
-          (if tr ≤ lightMax A then productWeight p A else 0) ≤
-            ∑ j : M, if tr ≤ lightLoad A j then productWeight p A else 0 := fun A => by
-        have hw_nn : 0 ≤ productWeight p A := productWeight_nonneg (fun i => (hp.1 i).nonneg) A
-        split_ifs with hms
-        · obtain ⟨jstar, -, hjstar⟩ := exists_mem_eq_sup' (univ_nonempty (α := M)) (lightLoad A)
-          refine (single_le_sum (f := fun j => if tr ≤ lightLoad A j then productWeight p A else 0)
-            (fun j _ => by split_ifs <;> linarith) (mem_univ jstar)).trans' ?_
-          rw [ite_eq_left (by simpa only [lightMax, hjstar] using hms)]
-        · exact sum_nonneg fun j _ => by split_ifs <;> linarith
-      calc (∑ A : ι → M, if tr ≤ lightMax A then productWeight p A else 0)
-          ≤ ∑ A : ι → M, ∑ j : M, if tr ≤ lightLoad A j then productWeight p A else 0 :=
-            sum_le_sum fun A _ => hpt A
-        _ = ∑ j : M, ∑ A : ι → M, if tr ≤ lightLoad A j then productWeight p A else 0 := sum_comm
-        _ ≤ ∑ _j : M, (1 / (m : ℝ) ^ 2) ^ (r + 1) := sum_le_sum fun j _ => htail_j r j
-        _ = (m : ℝ) * (1 / (m : ℝ) ^ 2) ^ (r + 1) := by
-            rw [sum_const, card_univ, nsmul_eq_mul]
-        _ ≤ (1 / 2 : ℝ) ^ (r + 1) := by
-            rw [pow_succ' _ r, pow_succ' _ r, ← mul_assoc,
-              show (m : ℝ) * (1 / (m : ℝ) ^ 2) = 1 / m by field_simp [hm_pos.ne']]
-            gcongr <;> nlinarith
-    -- Step 5: Layer-cake sum bounds `E[lightMax] ≤ 2 * T * OPT`.
-    set Bmax : ℝ := (univ : Finset (ι → M)).sup' univ_nonempty lightMax
-    have hBmax_nn : 0 ≤ Bmax := by
-      obtain ⟨j₀⟩ := ‹Nonempty M›
-      exact (hlightMax_nn (fun _ => j₀)).trans (le_sup' lightMax (mem_univ (fun _ => j₀)))
-    set S : ℕ := ⌊Bmax / (T * G.optMakespan)⌋₊ + 1
-    have hlightMax_le_S : ∀ A : ι → M, lightMax A ≤ ((S + 1 : ℕ) : ℝ) * (T * G.optMakespan) := by
-      intro A
-      have h1 : lightMax A ≤ Bmax := le_sup' lightMax (mem_univ A)
-      have h2 : Bmax < ((⌊Bmax / (T * G.optMakespan)⌋₊ : ℝ) + 1) * (T * G.optMakespan) :=
-        (div_lt_iff₀ (mul_pos hT_pos hopt_pos)).mp (Nat.lt_floor_add_one _)
-      have h3 : ((⌊Bmax / (T * G.optMakespan)⌋₊ : ℝ) + 1) ≤ ((S + 1 : ℕ) : ℝ) := by
-        simp only [S]
-        push_cast
-        linarith
-      nlinarith [mul_pos hT_pos hopt_pos]
+      have hlog8_gt1 : 1 < Real.log 8 :=
+        (Real.lt_log_iff_exp_lt (by norm_num)).mpr (Real.exp_one_lt_d9.trans (by norm_num))
+      have hz_sub_logz : z / 2 ≤ z - Real.log z := by linarith [Real.log_le_half_of_pos hz_pos]
+      real_log [hT_ratio, show Real.log y = z from rfl]
+    have hch : 2 * x ≤ (T / 12) * (Real.log (T / M₀) - 1) := by
+      have hT12 : T / 12 * (z / 2) = 2 * x := by
+        dsimp only [T]
+        field_simp
+        ring
+      nlinarith [show 0 ≤ T / 12 by positivity]
+    let lightLoad (A : ι → M) (j : M) : ℝ :=
+      ∑ i ∈ (univ.filter fun i => p i j < 1 / 4) with A i = j, G.weight i / G.speed j
+    let lightMax (A : ι → M) : ℝ := univ.sup' univ_nonempty (lightLoad A)
     have hp1 : ∀ i, ∑ j, p i j = 1 := fun i => (hp.1 i).sum_eq_one
     have hE_lightMax :
         ∑ A : ι → M, productWeight p A * lightMax A ≤ 2 * (T * G.optMakespan) := by
-      have hpt : ∀ A : ι → M,
-          productWeight p A * lightMax A ≤
-            productWeight p A * (T * G.optMakespan) +
-              (T * G.optMakespan) *
-                ∑ r ∈ range S,
-                  if ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan) ≤ lightMax A then
-                    productWeight p A else 0 := fun A => by
-        have hmul := mul_le_mul_of_nonneg_left
-          (le_layer_cake_sum (mul_pos hT_pos hopt_pos) (hlightMax_le_S A))
-          (productWeight_nonneg (fun i => (hp.1 i).nonneg) A)
-        rw [mul_add, mul_left_comm (productWeight p A) (T * G.optMakespan), mul_sum] at hmul
-        simpa only [mul_boole] using hmul
-      calc ∑ A : ι → M, productWeight p A * lightMax A
-          ≤ ∑ A : ι → M,
-              (productWeight p A * (T * G.optMakespan) +
-                (T * G.optMakespan) *
-                  ∑ r ∈ range S,
-                    if ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan) ≤ lightMax A then
-                      productWeight p A else 0) := sum_le_sum fun A _ => hpt A
-        _ = (∑ A : ι → M, productWeight p A) * (T * G.optMakespan) +
-              (T * G.optMakespan) *
-                ∑ r ∈ range S, ∑ A : ι → M,
-                  if ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan) ≤ lightMax A then
-                    productWeight p A else 0 := by
-            rw [sum_add_distrib, ← sum_mul, ← mul_sum, sum_comm]
-        _ ≤ 1 * (T * G.optMakespan) +
-              (T * G.optMakespan) * ∑ r ∈ range S, (1 / 2 : ℝ) ^ (r + 1) := by
-            rw [sum_productWeight hp1]
-            gcongr with r _
-            exact htail_max r
-        _ ≤ 1 * (T * G.optMakespan) + (T * G.optMakespan) * 1 := by
-            gcongr
-            exact sum_half_pow_succ_le_one S
-        _ = 2 * (T * G.optMakespan) := by ring
-    -- Step 6: Combine heavy (`4 * M₀ ≤ 24 * x / z`) and light (`2 * T = 96 * x / z`).
-    have hE_total :
-        G.expectedMakespan p ≤ (4 * M₀ + 2 * T) * G.optMakespan := by
-      have hpt : ∀ A : ι → M,
-          productWeight p A * G.makespan A ≤
-            productWeight p A * (4 * M₀ * G.optMakespan) +
-              productWeight p A * lightMax A := fun A => by
-        have hw_nn : 0 ≤ productWeight p A := productWeight_nonneg (fun i => (hp.1 i).nonneg) A
-        rcases hw_nn.eq_or_lt with h0 | hpos
-        · rw [← h0]; simp
-        · linarith [mul_le_mul_of_nonneg_left (hms_split A hpos) hpos.le]
-      calc G.expectedMakespan p
-          = ∑ A : ι → M, productWeight p A * G.makespan A := rfl
-        _ ≤ ∑ A : ι → M,
-              (productWeight p A * (4 * M₀ * G.optMakespan) + productWeight p A * lightMax A) :=
-            sum_le_sum fun A _ => hpt A
-        _ = (∑ A : ι → M, productWeight p A) * (4 * M₀ * G.optMakespan) +
-              ∑ A : ι → M, productWeight p A * lightMax A := by
-            rw [sum_add_distrib, ← sum_mul]
-        _ ≤ 1 * (4 * M₀ * G.optMakespan) + 2 * (T * G.optMakespan) := by
-            rw [sum_productWeight hp1]
-            linarith
-        _ = (4 * M₀ + 2 * T) * G.optMakespan := by ring
+      refine sum_mul_le_two_mul_of_coord_tail (productWeight_nonneg fun i => (hp.1 i).nonneg)
+        (sum_productWeight hp1) (by omega) (fun A => ?_) (by positivity)
+        (G.lightLoad_tail_le hp hopt_pos (by positivity) hT_ge hE_le hch)
+      obtain ⟨j, -, hj⟩ := exists_mem_eq_sup' (univ_nonempty (α := M)) (lightLoad A)
+      exact ⟨j, hj.le⟩
+    have hE_total : G.expectedMakespan p ≤ (4 * M₀ + 2 * T) * G.optMakespan := calc
+      G.expectedMakespan p = ∑ A : ι → M, productWeight p A * G.makespan A := rfl
+      _ ≤ ∑ A : ι → M, productWeight p A * (4 * (M₀ * G.optMakespan) + lightMax A) :=
+          sum_le_sum fun A _ => mul_le_mul_of_nonneg_left
+            (G.makespan_le_heavy_add_lightMax hp.1 hE_le A)
+            (productWeight_nonneg (fun i => (hp.1 i).nonneg) A)
+      _ = 4 * (M₀ * G.optMakespan) + ∑ A : ι → M, productWeight p A * lightMax A := by
+          simp only [mul_add, sum_add_distrib, ← sum_mul, sum_productWeight hp1, one_mul]
+      _ ≤ (4 * M₀ + 2 * T) * G.optMakespan := by linarith
     have hcoef_le : 4 * M₀ + 2 * T ≤ 120 * x / z := by
-      have hdiv : x / y ≤ x / z := div_le_div_of_nonneg_left hx_pos.le hz_pos hz_lt_y.le
-      have h : 4 * M₀ + 2 * T = 24 * (x / y) + 96 * (x / z) := by simp only [M₀, T]; ring
-      rw [h, show 120 * x / z = 120 * (x / z) by ring]
-      linarith
+      have hdiv : x / y ≤ x / z := div_le_div_of_nonneg_left hx_pos.le hz_pos hz_le_y
+      linarith [show 4 * M₀ + 2 * T = 24 * (x / y) + 96 * (x / z) by ring,
+        show 120 * x / z = 120 * (x / z) by ring]
     exact hE_total.trans (mul_le_mul_of_nonneg_right hcoef_le hopt_pos.le)
 
 end RelatedMixedPoAUpper
