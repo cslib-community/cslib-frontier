@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -109,18 +108,6 @@ open Cslib.Circuits.Boolean.AffineDisperserCore Cslib.Circuits.Boolean.SemiCircu
 followed by `d`. -/
 @[expose] def encodeInput {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) : List ℕ :=
   encode C ++ [d]
-
-/-- Length of `encode C`: header `n, s`, `3 * C.size` line words, and output wire. -/
-private theorem length_encode {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
-    (encode C).length = 3 + 3 * C.size := by
-  have hl := length_progWords C.program
-  have hf : ((progWords C.program).flatMap fun t => [t.tag, t.left, t.right]).length =
-      3 * (progWords C.program).length := by
-    simp [List.length_flatMap, Nat.mul_comm]
-  change (n :: C.size :: ((progWords C.program).flatMap fun t => [t.tag, t.left, t.right]) ++
-    [(C.outputs 0).toNat]).length = 3 + 3 * C.size
-  simp only [List.length_cons, List.length_append, List.length_nil, hf, hl]
-  omega
 
 /-- Length of `encodeInput d C`. -/
 theorem length_encodeInput {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) :

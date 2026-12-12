@@ -9,12 +9,15 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterCode
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
-public import CslibFrontier.Computability.Complexity.AffineDisperser
-public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.PolyTime
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupIrreducible
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
+public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Explicit
+public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.PolyTimeEvaluator
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterBound
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
+import CslibFrontier.Computability.Complexity.AffineDisperser.Li.PolyTime
 import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
@@ -23,8 +26,6 @@ import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Ring
 
 /-!
@@ -38,11 +39,12 @@ assumption of the Word-RAM statement and completing Milestone 4 of issue `#4322`
 
 ## Encoding and machine interface
 
-An instance `a = ⟨n, d, C⟩ : RefuterInstance` is encoded by
-`encRefuterInput`: the dimension `d` in unary paired with the standard circuit encoding
-`Circuit.encCircuit encFullB2Op 1 ⟨n, C⟩`, where each `B₂` gate operation `.fn op` is encoded in
-binary by its 4-bit truth table `ttOf` (`0..15`) and each constant `.con c` by `16 + c.toNat`
-(`encFullB2Op`).
+An instance `a = ⟨n, d, C⟩ : RefuterInstance` is encoded by `encRefuterInput`: the dimension `d` in
+unary paired with the standard circuit encoding `Circuit.encCircuit encFullB2Op 1 ⟨n, C⟩` (which
+likewise encodes the arity `n` in unary), where each `B₂` gate operation `.fn op` is encoded via
+`encNat` of its truth-table tag `ttOf` (`0..15`, `0..4` bits) and each constant `.con c` via
+`encNat (16 + c.toNat)` (`5` bits, `encFullB2Op`). Note that `C.size` counts all lines of `C`
+(including constant and unary gates, rather than treating constants as free).
 
 Given any polynomial-time evaluator `ComputableInPolyTime (fun x => f x.length (BitString.ofList
 x.length x)) encBits encBool`, `exists_framedEvaluator_of_computableInPolyTime` produces one uniform
@@ -147,12 +149,13 @@ private theorem fullB2OpTag_lt (op : (fullSignature 2 Bool).Op) : fullB2OpTag op
     exact (ttOf_lt _).trans (by decide : 16 < 18)
   | con c => cases c <;> decide
 
-/-- Binary encoding of `(fullSignature 2 Bool).Op` via its canonical 5-bit tag `fullB2OpTag`. -/
+/-- Variable-length binary encoding (`0..5` bits via `encNat`) of `(fullSignature 2 Bool).Op` from
+its canonical tag `fullB2OpTag` (`0..17`). -/
 @[expose] def encFullB2Op : (fullSignature 2 Bool).Op ↪ List Bool :=
   ⟨fun op => encNat (fullB2OpTag op), encNat.injective.comp fullB2OpTag_injective⟩
 
 /-- Standard binary encoding of a `RefuterInstance`: the affine dimension `dim` in unary paired
-with the encoded `B₂` circuit `Circuit.encCircuit encFullB2Op 1 ⟨arity, circuit⟩`. -/
+with `Circuit.encCircuit encFullB2Op 1 ⟨arity, circuit⟩` (which encodes `arity` in unary). -/
 @[expose] def encRefuterInput : RefuterInstance ↪ List Bool :=
   (⟨fun a => (a.dim, ⟨a.arity, a.circuit⟩), by
     rintro ⟨n₁, d₁, C₁⟩ ⟨n₂, d₂, C₂⟩ h
@@ -191,7 +194,7 @@ private theorem length_encRefuterInput_le {n : ℕ} (d : ℕ)
   have hop (op : (fullSignature 2 Bool).Op) : (encFullB2Op op).length ≤ 5 :=
     length_encNat_le_of_lt_two_pow ((fullB2OpTag_lt op).trans (by decide))
   have hgate (g : (fullSignature 2 Bool).Op × List ℕ) (hg : g ∈ C.code.1) :
-      2 * (Circuit.encGate encFullB2Op g).length + 1 ≤ 8 * (n + C.size) + 27 := by
+      (Circuit.encGate encFullB2Op g).length ≤ 4 * (n + C.size) + 13 := by
     have hmem : g ∈ (List.ofFn fun j : Fin C.size => (C.program.lines j).code) := by
       rwa [← Program.code_eq_ofFn_lines C.program]
     obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hmem
@@ -199,33 +202,22 @@ private theorem length_encRefuterInput_le {n : ℕ} (d : ℕ)
       rw [Line.length_code_snd]
       cases (C.program.lines j).op <;> simp [fullSignature]
     have hws : (encList encNat (C.program.lines j).code.2).length ≤ 4 * (n + C.size) + 2 := by
-      rw [length_encList]
-      have hle : ∀ w ∈ (C.program.lines j).code.2, 2 * (encNat w).length + 1 ≤
-          2 * (n + C.size) + 1 := fun w hw => by
+      have h1 := length_encList_le encNat (C.program.lines j).code.2 (b := n + C.size)
+        fun w hw => by
         simp only [Line.code, List.mem_ofFn] at hw
         obtain ⟨a, rfl⟩ := hw
         have hwj := Wire.toNat_lt ((C.program.lines j).wires a)
-        have := hwire _ (by omega)
-        omega
-      calc ((C.program.lines j).code.2.map fun w => 2 * (encNat w).length + 1).sum
-          ≤ ((C.program.lines j).code.2.map fun _ => 2 * (n + C.size) + 1).sum :=
-            List.sum_le_sum fun w hw => hle w hw
-        _ = (C.program.lines j).code.2.length * (2 * (n + C.size) + 1) := by
-            simp [List.map_const', List.sum_replicate]
-        _ ≤ 2 * (2 * (n + C.size) + 1) := Nat.mul_le_mul_right _ hlen
-        _ = 4 * (n + C.size) + 2 := by ring
+        exact hwire _ (by omega)
+      exact h1.trans ((Nat.mul_le_mul_right _ hlen).trans_eq (by ring))
     rw [Circuit.encGate, length_encProd]
     have := hop (C.program.lines j).code.1
     omega
   have hgates : (encList (Circuit.encGate encFullB2Op) C.code.1).length ≤
       C.size * (8 * (n + C.size) + 27) := by
-    rw [length_encList]
-    calc (C.code.1.map fun g => 2 * (Circuit.encGate encFullB2Op g).length + 1).sum
-        ≤ (C.code.1.map fun _ => 8 * (n + C.size) + 27).sum :=
-          List.sum_le_sum fun g hg => hgate g hg
-      _ = C.code.1.length * (8 * (n + C.size) + 27) := by
-          simp [List.map_const', List.sum_replicate]
-      _ = C.size * (8 * (n + C.size) + 27) := by rw [Circuit.length_code_fst]
+    have h1 := length_encList_le (Circuit.encGate encFullB2Op) C.code.1
+      (b := 4 * (n + C.size) + 13) hgate
+    rw [Circuit.length_code_fst] at h1
+    exact h1.trans_eq (by ring)
   have hout : (encList encNat C.code.2).length ≤ 2 * (n + C.size) + 1 := by
     have hc2 : C.code.2 = [(C.outputs 0).toNat] := by simp [Circuit.code]
     rw [hc2, length_encList]
@@ -318,40 +310,12 @@ private theorem computableInPolyTime_encodeInput :
   simp only [encodeInput, encode, List.flatMap_map]
   rfl
 
-/-- Unpack a Word-RAM refuter result word `v` into an `n`-bit list: for `v = 2 * pointWord x + 1`,
-dropping the low flag bit and zero-padding/truncating to `n` bits recovers `List.ofFn x`. -/
-private def decodeWitness (n v : ℕ) : List Bool :=
-  (v.bits.drop 1 ++ List.replicate n false).take n
-
-/-- Decoding `2 * pointWord x + 1` recovers the `n`-bit string `List.ofFn x`. -/
-private theorem decodeWitness_resultWord {n : ℕ} (x : BitString n) :
-    decodeWitness n (2 * pointWord x + 1) = List.ofFn x := by
-  simp only [decodeWitness, Nat.bit1_bits, List.drop_succ_cons, List.drop_zero]
-  refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-  have hin : i < n := by simpa using hi₂
-  rw [List.getElem_take, List.getElem_ofFn, ← testBit_equivFin x ⟨i, hin⟩, Nat.testBit_eq_inth]
-  by_cases hlt : i < (pointWord x).bits.length
-  · rw [List.getElem_append_left hlt, List.getI_eq_getElem _ hlt]
-  · rw [List.getElem_append_right (Nat.le_of_not_lt hlt), List.getElem_replicate,
-      List.getI_eq_default _ (Nat.le_of_not_lt hlt)]
-    rfl
-
-private theorem computableInPolyTime_decodeWitness :
-    ComputableInPolyTime (fun p : ℕ × ℕ => decodeWitness p.1 p.2)
-      (encProd encUnary encNat) encBits := by
-  unfold decodeWitness
-  polytime
-
 /-! ### Auxiliary domination bounds -/
 
 private theorem runEnd_le_linear {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
     runEnd C ≤ 24 * (n + C.size + 1) := by
   simp only [runEnd, layout, Layout.top, nameBound, eqnBound]
   omega
-
-private theorem length_encNat_le_self (m : ℕ) : (encNat m).length ≤ m := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
-  exact Nat.size_le_self m
 
 private theorem polyBounded_measure_exists {u v : RefuterInstance → ℕ}
     (hu : PolyBounded (fun a => (encRefuterInput a).length + 2 ^ a.dim) u)
@@ -505,7 +469,10 @@ theorem exists_turing_refuter_of_computableInPolyTime
       encRefuterInput encUnary := computableInPolyTime_arity_code.fst'
   obtain ⟨Tn, Sn, hTn, hSn, hnO⟩ := hnPoly.exists_computableInO
   have hPair := hnO.prod hRefO
-  obtain ⟨Td, Sd, hTd, hSd, hDecO⟩ := computableInPolyTime_decodeWitness.exists_computableInO
+  have hDecPoly : ComputableInPolyTime (fun p : ℕ × ℕ => BitString.lowBits p.1 (p.2 >>> 1))
+      (encProd encUnary encNat) encBits := by
+    polytime
+  obtain ⟨Td, Sd, hTd, hSd, hDecO⟩ := hDecPoly.exists_computableInO
   obtain ⟨cL, hcL⟩ := hPair.length_le
   let M : RefuterInstance → ℕ := fun a => (encRefuterInput a).length + 2 ^ a.dim
   have hLM : PolyBounded M (fun a => (encRefuterInput a).length) :=
@@ -523,16 +490,16 @@ theorem exists_turing_refuter_of_computableInPolyTime
         Sd (a.arity, resultWord (refuteSearch a.circuit (f a.arity) a.dim))) := by
     growth_poly
   obtain ⟨K, E, hKE⟩ := polyBounded_measure_exists hCompT hCompS
-  refine ⟨E, fun a => decodeWitness a.arity (resultWord (refuteSearch a.circuit (f a.arity) a.dim)),
+  refine ⟨E, fun a =>
+      BitString.lowBits a.arity (resultWord (refuteSearch a.circuit (f a.arity) a.dim) >>> 1),
     (hDecO.comp hPair).mono K (fun a => (hKE a).1) (fun a => (hKE a).2),
     fun {n d} hdisp C hC => ?_⟩
   obtain ⟨x, hx, hne⟩ := refuter_result_of_disperser hdisp C hC
   dsimp only
-  rw [hx, decodeWitness_resultWord]
-  have hof : BitString.ofList n (List.ofFn x) = x := by
-    funext i
-    simp [BitString.ofList]
-  exact ⟨by simp, by rwa [hof]⟩
+  rw [hx, show 2 * pointWord x + 1 = resultWord (some x) from rfl, resultWord_shiftRight_one]
+  change (BitString.lowBits n ((equivFin n x : Fin (2 ^ n)) : ℕ)).length = n ∧ _
+  rw [BitString.lowBits_eq_ofFn_equivFin_symm, Equiv.symm_apply_apply]
+  exact ⟨by simp, by simpa only [BitString.ofList_ofFn] using hne⟩
 
 /-- **Deterministic multi-tape Turing-machine `poly(n, 2 ^ d)` refuter**
 ([MishraSanthanam2026Revision1], Theorem 4.1, p. 21, with the local `4n - 9d` tightening).

@@ -18,8 +18,8 @@ import CslibFrontier.Computability.WordRAM.OfTuring
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Tactic.FinIndex
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -36,7 +36,7 @@ polynomial-time Boolean function family `f : ∀ n, BooleanFunction n`
 every input length `n` from arbitrary dirty memory and registers:
 1. compute `S = n + 1 + (2 * k + 1) * (D * (n + 1) ^ deg + 1) + m + 3` in `deg + 11` instructions;
 2. compute the virtual window size `M = 2 ^ ⌈log₂ S⌉` (`S ≤ M < 2 * S`, polynomial in `n`) by
-   doubling in `3 * ⌈log₂ S⌉ + 3` instructions;
+   doubling in `3 * M + 3` instructions;
 3. zero the caller window `[b, b + M)` in `5 * M + 5` instructions;
 4. write `n` at `b` and unpack the `n` bits of `pointWord x` into `[b + 1, b + n]` in `8 * n + 5`
    instructions;
@@ -91,26 +91,6 @@ private theorem six_le_evalSpan (k m D deg n : ℕ) (hD : 1 ≤ D) :
   unfold evalSpan
   omega
 
-private theorem evalSpan_le_evalWindow (k m D deg n : ℕ) :
-    evalSpan k m D deg n ≤ evalWindow k m D deg n :=
-  Nat.le_pow_clog Nat.one_lt_two _
-
-private theorem evalWindow_lt_two_mul_evalSpan (k m D deg n : ℕ) (hD : 1 ≤ D) :
-    evalWindow k m D deg n < 2 * evalSpan k m D deg n := by
-  have hs : 2 ≤ evalSpan k m D deg n :=
-    le_trans (by decide) (six_le_evalSpan k m D deg n hD)
-  set c := Nat.clog 2 (evalSpan k m D deg n)
-  have hcpos : 1 ≤ c := Nat.clog_pos Nat.one_lt_two (by omega)
-  have hlt : 2 ^ (c - 1) < evalSpan k m D deg n := by
-    by_contra h
-    have hle : evalSpan k m D deg n ≤ 2 ^ (c - 1) := Nat.le_of_not_lt h
-    have := (Nat.clog_le_iff_le_pow Nat.one_lt_two).2 hle
-    omega
-  change 2 ^ c < 2 * evalSpan k m D deg n
-  have hpow : 2 ^ c = 2 * 2 ^ (c - 1) := by
-    conv_lhs => rw [show c = (c - 1) + 1 by omega, pow_succ, mul_comm]
-  omega
-
 private theorem three_le_clog_evalSpan (k m D deg n : ℕ) (hD : 1 ≤ D) :
     3 ≤ Nat.clog 2 (evalSpan k m D deg n) := by
   have hs := six_le_evalSpan k m D deg n hD
@@ -142,8 +122,8 @@ private theorem polynomiallyBounded_evalWindow (k m D deg : ℕ) (hD : 1 ≤ D) 
         (((PolynomiallyBounded.const D).mul
           ((PolynomiallyBounded.id.add (.const 1)).pow deg)).add (.const 1)))).add
       (.const m)).add (.const 3))
-  exact ((PolynomiallyBounded.const 2).mul hspan).mono_of_le
-    fun n => (evalWindow_lt_two_mul_evalSpan k m D deg n hD).le
+  exact ((PolynomiallyBounded.const 2).mul hspan).mono_of_le fun n =>
+    (Nat.pow_clog_lt_mul Nat.one_lt_two (by have := six_le_evalSpan k m D deg n hD; omega)).le
 
 /-- `evalCost k m D deg` is polynomially bounded in `n`. -/
 private theorem polynomiallyBounded_evalCost (k m D deg : ℕ) (hD : 1 ≤ D) :
@@ -544,57 +524,6 @@ private theorem exec_zeroBankList {k w : ℕ} (L : List (Fin (OfTuring.regs k)))
         fin_index [winBank]
       wram_simp [hne]
 
-private theorem not_readsWidth_additive {k : ℕ} (c : Code .additive (OfTuring.regs k)) :
-    ¬ c.ReadsWidth := by
-  induction c with
-  | skip => exact id
-  | op o =>
-    cases o with
-    | const | copy | load | store => exact id
-    | alu f _ _ =>
-      rcases f with ⟨f, hf⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl <;>
-        simp [Code.ReadsWidth, Op.ReadsWidth, Basis.additive, Basis.restrict, Basis.standard]
-  | seq _ _ ih₁ ih₂ => exact fun h => h.elim ih₁ ih₂
-  | branch _ _ _ ih₁ ih₂ => exact fun h => h.elim ih₁ ih₂
-  | loop _ _ ih | loopUntil _ _ ih => exact ih
-  | rand => exact id
-
-private theorem not_readsWidth_additive_mapOp {k : ℕ} (c : Code .additive (OfTuring.regs k)) :
-    ¬ (c.mapOp Basis.additiveHomStandard).ReadsWidth :=
-  fun h => not_readsWidth_additive c (Code.readsWidth_of_mapOp Basis.additiveHomStandard h)
-
-private theorem exec_ofTuring_simCode {k m : ℕ} {Q : Type} {tm : MultiTapeTM k Bool Q}
-    {inp : List Bool} {δ : Q → Option Bool → (Fin k → Option Bool) → Action k Bool Q}
-    (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {t : ℕ}
-    (ht : (tm.runFrom (tm.initCfg inp) t).state = none) {w : ℕ}
-    (hw : OfTuring.simBound k m inp.length t < 2 ^ w)
-    (hout : (tm.runFrom (tm.initCfg inp) t).output.length < w) :
-    ∃ y, ExecWithin w (OfTuring.simCode δ tm.q₀ e) (Data.init (inp.map Bool.toNat)) y
-        (OfTuring.simTime k m t) ∧
-      y.regs OfTuring.rVal = BitString.lsbValue (tm.runFrom (tm.initCfg inp) t).output := by
-  obtain ⟨t₀, ht₀, hhalts⟩ := MultiTapeTM.exists_haltsAt ht
-  have hk : 2 * k ≤ 2 * k * (t + 1) := Nat.le_mul_of_pos_right _ (by omega)
-  have hbound : inp.length + 2 * k + m + 2 < 2 ^ w := by wram_omega [hw]
-  have hfit : ∀ j ≤ t₀, ∀ i,
-      Fits w (OfTuring.tapeAddr k inp.length i
-        ((tm.runFrom (tm.initCfg inp) j).workTapePos i)) := by
-    intro j hj i
-    have habs := abs_le.1 (MultiTapeTM.abs_workTapePos_runFrom_le (tm := tm) inp j i)
-    have h1 := OfTuring.tapeAddr_lt (n := inp.length) i
-      (z := (tm.runFrom (tm.initCfg inp) j).workTapePos i) (d := t) (by omega)
-    wram_omega [hw]
-  have hout' : ∀ j ≤ t₀, (tm.runFrom (tm.initCfg inp) j).output.length < w :=
-    fun j hj => lt_of_le_of_lt (OfTuring.length_output_runFrom_mono _ (hj.trans ht₀)) hout
-  obtain ⟨x, hx₁, hsx⟩ := OfTuring.setupCode_spec (e := e) (w := w) tm.q₀ inp hbound
-  obtain ⟨y, hy₁, hsy⟩ := OfTuring.loop_spec (δ := δ) hδ e (fun _ => hhalts.not_halted)
-    hhalts.halted hfit hbound hout' t₀ 0 x (by omega) hsx
-  refine ⟨y, (hx₁.seq hy₁).mono ?_, ?_⟩
-  · unfold OfTuring.simTime
-    stride_omega
-  · rw [hsy.val, ← hhalts.runFrom_eq ht₀]
-
 /-- **One uniform standard-basis Word-RAM evaluator program** for a `k`-tape Turing machine `tm`
 with `m` states and polynomial time bound `D * (n + 1) ^ deg`. -/
 private def tmEvalCode {k m : ℕ} {Q : Type}
@@ -623,7 +552,7 @@ private theorem exec_tmEvalCode {k m : ℕ} {Q : Type} {f : ∀ n, BooleanFuncti
   set S := evalSpan k m D deg n
   set w₀ := Nat.clog 2 S
   set M := evalWindow k m D deg n
-  have hSM : S ≤ M := evalSpan_le_evalWindow k m D deg n
+  have hSM : S ≤ M := Nat.le_pow_clog Nat.one_lt_two _
   have hw₀3 : 3 ≤ w₀ := three_le_clog_evalSpan k m D deg n hD
   have hMfit : Fits w M := by fits
   have hSfit : Fits w S := by fits
@@ -662,8 +591,8 @@ private theorem exec_tmEvalCode {k m : ℕ} {Q : Type} {f : ∀ n, BooleanFuncti
       (tm.runFrom (tm.initCfg (List.ofFn x)) (D * (n + 1) ^ deg)).output.length < w₀ := by
     simp only [hout, List.length_singleton]
     omega
-  obtain ⟨ySim, eSim, hyVal⟩ := exec_ofTuring_simCode (fun _ _ _ => rfl) e hhalt hsimBound houtLen
-  obtain ⟨steps, hsteps, eSimExact⟩ := eSim.mapOp Basis.additiveHomStandard
+  obtain ⟨ySim, eSim, hyVal⟩ := OfTuring.exec_simCode (fun _ _ _ => rfl) e hhalt hsimBound houtLen
+  obtain ⟨steps, hsteps, eSimExact⟩ := (eSim.mono (Nat.sub_le _ _)).mapOp Basis.additiveHomStandard
   have hInpFits : InputFits w₀ ((List.ofFn x).map Bool.toNat) := by
     refine ⟨?_, fun v hv => ?_⟩
     · change ((List.ofFn x).map Bool.toNat).length < 2 ^ w₀
@@ -697,8 +626,9 @@ private theorem exec_tmEvalCode {k m : ℕ} {Q : Type} {f : ∀ n, BooleanFuncti
     rw [congrFun hv₅_regs i]
     exact fits_zero w₀
   obtain ⟨yWin, eWin, hMatch₆, hMemWin⟩ := MemoryWindow.execWithin
-    ⟨steps, hsteps, eReplay.toExec⟩ (not_readsWidth_additive_mapOp _) hv₅_bounded
-    ⟨rfl, sb₅, sm₅⟩ hw₀_le hfit
+    ⟨steps, hsteps, eReplay.toExec⟩
+    (fun h => Code.not_readsWidth_additive _ (Code.readsWidth_of_mapOp Basis.additiveHomStandard h))
+    hv₅_bounded ⟨rfl, sb₅, sm₅⟩ hw₀_le hfit
   obtain ⟨s₆, e₆, ⟨hMatch₆', hMemWin'⟩, hFrame₆⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective (OfTuring.regs k + 3) 5)
       (Q := fun z => MemoryWindow.Matches w₀ b v₆ z ∧
