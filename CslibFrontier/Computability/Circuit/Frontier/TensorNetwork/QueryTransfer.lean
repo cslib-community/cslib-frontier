@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Lower bounds for a batch of queries made by a state transfer
@@ -22,13 +20,36 @@ suffices, even if no internal subgraph corresponds to an individual query.
 The query at a step can depend on the state. Summing query assignments in the same
 order as the steps allows the one-step identity to apply without any independence
 assumption on the queries.
+
+## Main results
+
+* `OpenBitNetwork.exists_tensorPower_of_query_transfer` builds a trivalent realization of
+  a `t`-fold tensor power by chaining query-emitting transitions and contracting all `t`
+  query groups against a single joint query realization, with exact volume accounting.
+* `OpenBitNetwork.minTrivalentVolume_le_of_query_transfer` bounds the minimum trivalent
+  volume of the target tensor power in terms of the step, terminal, and joint query
+  minimum volumes.
+* `OpenBitNetwork.exists_agreement_of_error_label` obtains at least one agreeing
+  coordinate from any nonconstant Boolean classifier of a predictor's error vector.
+* `OpenBitNetwork.sum_querySwitch` selects between two transition rows using one query
+  and a fixed accepting dummy query, including when both addresses coincide.
+* `OpenBitNetwork.sum_errorLabel` combines the error-label agreement and query switch
+  for any router correct under one agreement.
+
+These are original finite network and algebraic results.
 -/
 
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
+section Transfer
+
 variable {R : Type*} [CommSemiring R] {S I Q V E W F : Type}
-  [Fintype S] [DecidableEq S] [Finite I] [Fintype Q] [DecidableEq Q]
+  [Fintype S] [DecidableEq S] [Fintype Q] [DecidableEq Q]
   [Fintype V] [Fintype E] [DecidableEq E] [Fintype W] [Fintype F] [DecidableEq F]
+
+section Realization
+
+variable [Finite I]
   (A : OpenBitNetwork R (S ⊕ S ⊕ Q ⊕ I) V E) (B : OpenBitNetwork R S W F)
   (hA : A.Trivalent) (hB : B.Trivalent) (f : (I → Bool) → R) (g : (Q → Bool) → R)
   (step : ∀ z x, (∑ q, ∑ y, A.contraction (Sum.elim y (Sum.elim z (Sum.elim q x))) *
@@ -87,11 +108,16 @@ public theorem exists_tensorPower_of_query_transfer
     funext j i
     cases i <;> rfl
 
-include hA hB step in
+end Realization
+
 /-- A lower bound on the joint target volume charges the joint query volume, after
 deducting the steps and a single terminal cost. A realization of the query product
 witnesses that its minimum is attained. -/
-public theorem joint_query_bound [Fintype I]
+public theorem minTrivalentVolume_le_of_query_transfer [Fintype I]
+    (A : OpenBitNetwork R (S ⊕ S ⊕ Q ⊕ I) V E) (B : OpenBitNetwork R S W F)
+    (hA : A.Trivalent) (hB : B.Trivalent) (f : (I → Bool) → R) (g : (Q → Bool) → R)
+    (step : ∀ z x, (∑ q, ∑ y, A.contraction (Sum.elim y (Sum.elim z (Sum.elim q x))) *
+      (B.contraction y * g q)) = B.contraction z * f x)
     (z : S → Bool) (hz : B.contraction z = 1) (t : ℕ)
     {D H : Type} [Fintype D] [Fintype H] [DecidableEq H]
     (C : OpenBitNetwork R (Fin t × Q) D H) (hC : C.Trivalent)
@@ -105,15 +131,18 @@ public theorem joint_query_bound [Fintype I]
   rw [← hv, ← hnvol]
   exact Nat.add_le_add (Nat.add_le_add (minTrivalentVolume_le _ N hn hnval) le_rfl) le_rfl
 
+end Transfer
+
 section Switch
 
-variable {K : Type} {T : Type*} [CommRing T]
+variable {α β K T : Type*}
 
 /-- Two differently classified patterns suffice to obtain one agreement. Complement the
 predictions after XOR with the pattern of opposite label. No bound on the complexity of
 the classifier is needed. -/
-public theorem exists_agreement_of_error_label (truth pred : K → Bool) (label : (K → Bool) → Bool)
-    (pattern : Bool → K → Bool) (hp : ∀ b, label (pattern b) = b) :
+public theorem exists_agreement_of_error_label (truth pred : K → Bool)
+    (label : (K → Bool) → Bool) (pattern : Bool → K → Bool)
+    (hp : ∀ b, label (pattern b) = b) :
     ∃ i, truth i = (!(pred i ^^ pattern (!(label (fun j => truth j ^^ pred j))) i)) := by
   by_contra! h
   let e := fun j => truth j ^^ pred j
@@ -130,9 +159,10 @@ public theorem exists_agreement_of_error_label (truth pred : K → Bool) (label 
 /-- Interpolate between two transition rows with one query per term. The constant
 term uses a fixed accepting query. The identity also holds when the two query
 addresses coincide. -/
-public theorem sum_querySwitch (g : (Q → Bool) → T) (dummy addr : Q → Bool)
+public theorem sum_querySwitch [Fintype α] [DecidableEq α] [Fintype β] [Ring T]
+    (g : α → T) (dummy addr : α)
     (hd : g dummy = 1) (b : Bool) (hb : g addr = if b then 1 else 0)
-    (row : Bool → (S → Bool) → T) (terminal : (S → Bool) → T) :
+    (row : Bool → β → T) (terminal : β → T) :
     (∑ q, ∑ y, ((if q = dummy then row false y else 0) +
       (if q = addr then row true y - row false y else 0)) * (terminal y * g q)) =
       ∑ y, row b y * terminal y := by
@@ -145,11 +175,12 @@ public theorem sum_querySwitch (g : (Q → Bool) → T) (dummy addr : Q → Bool
 /-- The two rows depend only on predictions and two fixed error patterns. Any
 router correct under one agreement can use the test of the actual errors as its
 single query. Neither the router nor its two masks need access to the truth bits. -/
-public theorem sum_errorLabel (truth pred : K → Bool) (label : (K → Bool) → Bool)
+public theorem sum_errorLabel [Fintype α] [DecidableEq α] [Fintype β] [Ring T]
+    (truth pred : K → Bool) (label : (K → Bool) → Bool)
     (pattern : Bool → K → Bool) (hp : ∀ b, label (pattern b) = b)
-    (g : (Q → Bool) → T) (dummy addr : Q → Bool) (hd : g dummy = 1)
+    (g : α → T) (dummy addr : α) (hd : g dummy = 1)
     (hg : g addr = if label (fun j => truth j ^^ pred j) then 1 else 0)
-    (router : (K → Bool) → (S → Bool) → T) (terminal : (S → Bool) → T) (target : T)
+    (router : (K → Bool) → β → T) (terminal : β → T) (target : T)
     (correct : ∀ p, (∃ i, truth i = p i) → (∑ y, router p y * terminal y) = target) :
     let row := fun b => router (fun i => !(pred i ^^ pattern (!b) i))
     (∑ q, ∑ y, ((if q = dummy then row false y else 0) +
@@ -160,5 +191,75 @@ public theorem sum_errorLabel (truth pred : K → Bool) (label : (K → Bool) �
   exact correct _ (exists_agreement_of_error_label truth pred label pattern hp)
 
 end Switch
+
+section Witness
+
+-- Non-vacuity witness at `t = 2` exercising `sum_errorLabel` (both `addr ≠ dummy` with zero
+-- initial agreements and `addr = dummy`) plugged into `minTrivalentVolume_le_of_query_transfer`.
+private example :
+    let f : (Unit → Bool) → ℤ := fun x => if x () then 2 else 1
+    let g : (Unit → Bool) → ℤ := fun q => if q () then 1 else 0
+    minTrivalentVolume (fun u : Fin 2 × Unit → Bool => ∏ j, f (fun i => u (j, i))) + 5 ≤
+      14 + minTrivalentVolume (fun u : Fin 2 × Unit → Bool => ∏ j, g (fun i => u (j, i))) := by
+  intro f g
+  let truth (x : Unit → Bool) (i : Fin 2) : Bool := if i = 0 then true else x ()
+  let pred : Fin 2 → Bool := (· == 1)
+  let label (e : Fin 2 → Bool) : Bool := e 0 ^^ e 1
+  let pattern (b : Bool) (i : Fin 2) : Bool := if i = 0 then b else false
+  let dummy : Unit → Bool := fun _ => true
+  let addr (x : Unit → Bool) : Unit → Bool := fun _ => label (fun j => truth x j ^^ pred j)
+  let ok (x : Unit → Bool) (p : Fin 2 → Bool) : Bool := if x () then p 0 || p 1 else p 0 || !p 1
+  let w (x : Unit → Bool) (b : Bool) : ℤ :=
+    if ok x (fun i => !(pred i ^^ pattern (!b) i)) then f x else 0
+  let A : OpenBitNetwork ℤ (Unit ⊕ Unit ⊕ Unit ⊕ Unit) Bool Empty :=
+    { src := Empty.elim, tgt := Empty.elim
+      site := fun | .inl _ | .inr (.inl _) => false | .inr (.inr _) => true
+      tensor := fun v _ ext => match v with
+        | false => if ext (.inl ()) = ext (.inr (.inl ())) then 1 else 0
+        | true =>
+          let q : Unit → Bool := fun _ => ext (.inr (.inr (.inl ())))
+          let x : Unit → Bool := fun _ => ext (.inr (.inr (.inr ())))
+          (if q = dummy then w x false else 0) + (if q = addr x then w x true - w x false else 0)
+      tensor_congr := fun _ _ _ _ => rfl
+      exterior_congr := fun v _ _ _ h => by
+        cases v
+        · simp [h (.inl ()) rfl, h (.inr (.inl ())) rfl]
+        · simp [h (.inr (.inr (.inl ()))) rfl, h (.inr (.inr (.inr ()))) rfl] }
+  let B : OpenBitNetwork ℤ Unit Unit Empty :=
+    { src := Empty.elim, tgt := Empty.elim, site := fun _ => (), tensor := fun _ _ y => g y,
+      tensor_congr := fun _ _ _ _ => rfl, exterior_congr := fun _ _ _ _ h => by simp [g, h () rfl] }
+  have hA : A.Trivalent := fun v => by
+    simp only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
+    cases v <;> decide
+  have hB : B.Trivalent := fun () => by
+    simp only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
+    decide
+  have hBval (y : Unit → Bool) : B.contraction y = g y := by simp [TensorNetwork.contraction, B]
+  obtain ⟨_, _, _, _, _, C, hC, _, hCval⟩ := exists_tensorPower B hB 2
+  have hstep (z x : Unit → Bool) :
+      (∑ q, ∑ y, A.contraction (Sum.elim y (Sum.elim z (Sum.elim q x))) *
+        (B.contraction y * g q)) = B.contraction z * f x := by
+    let router (p : Fin 2 → Bool) (y : Unit → Bool) : ℤ :=
+      (if y () = z () then 1 else 0) * (if ok x p then f x else 0)
+    have hsum := sum_errorLabel (truth x) pred label pattern (fun b => by cases b <;> rfl)
+      g dummy (addr x) rfl (by simp [g, addr]) router B.contraction (B.contraction z * f x)
+      fun p ⟨i, hi⟩ => by
+        have hok : ok x p = true := by
+          fin_cases i <;> cases hx : x () <;> simp [truth, hx] at hi <;> simp [ok, hx, hi]
+        simp only [router, hok, ite_true, hBval]
+        rw [← (Equiv.funUnique Unit Bool).symm.sum_comp, Fintype.sum_bool]
+        cases hz : z () <;> simp [g, hz]
+    refine Eq.trans ?_ hsum
+    refine Finset.sum_congr rfl fun q _ => Finset.sum_congr rfl fun y _ => congrArg (· * _) ?_
+    simp only [TensorNetwork.contraction, Fintype.sum_unique, Fintype.prod_bool, Pi.mul_apply,
+      A, router, w, Sum.elim_inl, Sum.elim_inr,
+      show (fun _ : Unit => q ()) = q from funext fun () => rfl,
+      show (fun _ : Unit => x ()) = x from funext fun () => rfl]
+    by_cases hyz : y () = z () <;> simp [hyz]
+  have hbound := minTrivalentVolume_le_of_query_transfer A B hA hB f g hstep
+    dummy (by simp [hBval, g, dummy]) 2 C hC (fun u => by simp [hCval, hBval])
+  simpa [volume, add_assoc] using hbound
+
+end Witness
 
 end Cslib.Circuits.Frontier.OpenBitNetwork

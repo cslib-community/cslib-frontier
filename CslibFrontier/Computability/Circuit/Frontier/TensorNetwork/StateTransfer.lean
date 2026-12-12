@@ -19,6 +19,11 @@ Contracting it against a terminal table multiplies that table by the answer on t
 fresh input. Chaining transitions then realizes a tensor power using just one terminal
 network, even when the state is as large as a fresh input.
 
+## Main definitions
+
+* `OpenBitNetwork.chainValue` evaluates a chain of transitions against a terminal network
+  from an initial state, leaving all step inputs open.
+
 ## Main results
 
 * `OpenBitNetwork.exists_contract_pair` connects two trivalent networks along a shared
@@ -101,13 +106,16 @@ variable [Finite I]
     (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F)
     (hA : A.Trivalent) (hB : B.Trivalent)
 
-/-- Evaluate a chain with an arbitrary initial state and one input per step. No
-multiplicativity assumption is needed while the query wires are still open. -/
-@[expose] public noncomputable def chainValue :
+/-- Evaluate a chain of `t` transitions against `B` starting from an arbitrary initial state,
+leaving all step inputs open. -/
+@[expose] public noncomputable def chainValue {R S I V E W F : Type*} [CommSemiring R]
+    [Fintype S] [DecidableEq S] [Fintype V] [Fintype E] [DecidableEq E]
+    [Fintype W] [Fintype F] [DecidableEq F] [Finite I]
+    (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F) :
     (t : ℕ) → (S → Bool) → (Fin t → I → Bool) → R
   | 0, z, _ => B.contraction z
   | t + 1, z, x => ∑ y : S → Bool, A.contraction (Sum.elim y (Sum.elim z (x 0))) *
-      chainValue t y (fun j => x j.succ)
+      chainValue A B t y (fun j => x j.succ)
 
 include hA hB in
 private theorem exists_chain (t : ℕ) :
