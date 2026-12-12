@@ -124,41 +124,17 @@ private theorem binomialSignWeight_sq_choose_sum (m d : ℕ) :
     norm_num
 
 /-- On counts at most the truncation degree, the binomial sign polynomial is exact. -/
-theorem sum_binomialSignWeight_choose_eq_of_le {m d : ℕ} (hd : 0 < d) (hmd : m ≤ d) :
+theorem sum_binomialSignWeight_choose_eq_of_le {m d : ℕ} (hmd : m ≤ d) :
     (∑ j ∈ Finset.range (d + 1),
       binomialSignWeight j * (m.choose j : ℝ)) = if m = 0 then -1 else 1 := by
-  have h := binomialSignWeight_error m d hd
-  have htail : (m - 1).choose d = 0 := by
-    apply Nat.choose_eq_zero_of_lt
-    omega
-  rw [htail, Nat.cast_zero, mul_zero] at h
-  exact (sub_eq_zero.mp (abs_eq_zero.mp h)).symm
-
-/-- The coefficient-weighted binomial mass on a count at most `d` is at most `4 * 2 ^ d`. -/
-theorem sum_sq_binomialSignWeight_choose_le {m d : ℕ} (hd : 0 < d) (hmd : m ≤ d) :
-    (∑ j ∈ Finset.range (d + 1),
-      (binomialSignWeight j) ^ 2 * (m.choose j : ℝ)) ≤ 4 * 2 ^ d := by
-  have hc (j : ℕ) : (binomialSignWeight j) ^ 2 ≤ (4 : ℝ) := by
-    by_cases hj : j = 0
-    · subst j
-      norm_num [binomialSignWeight]
-    · simp only [binomialSignWeight, hj, ite_false, zero_sub, neg_sq]
-      rw [mul_pow]
-      have hs : ((-1 : ℝ) ^ j) ^ 2 = 1 := by rw [← pow_mul]; norm_num
-      rw [hs]
-      norm_num
-  calc
-    _ ≤ ∑ j ∈ Finset.range (d + 1), 4 * (m.choose j : ℝ) := by
-      exact Finset.sum_le_sum fun j _ =>
-        mul_le_mul_of_nonneg_right (hc j) (Nat.cast_nonneg _)
-    _ = 4 * ∑ j ∈ Finset.range (d + 1), (m.choose j : ℝ) := by rw [Finset.mul_sum]
-    _ ≤ 4 * 2 ^ d := by
-      gcongr
-      exact_mod_cast (sum_choose_le_pow_add_tail m d).trans_eq (by
-        have htail : (m - 1).choose d = 0 := by
-          apply Nat.choose_eq_zero_of_lt
-          omega
-        simp [htail])
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · have hm : m = 0 := Nat.eq_zero_of_le_zero hmd
+    subst hm
+    norm_num [binomialSignWeight]
+  · have h := binomialSignWeight_error m d hd
+    have htail : (m - 1).choose d = 0 := Nat.choose_eq_zero_of_lt (by omega)
+    rw [htail, Nat.cast_zero, mul_zero] at h
+    exact (sub_eq_zero.mp (abs_eq_zero.mp h)).symm
 
 open Classical in
 private theorem abs_sub_binomialSign_eq (T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
