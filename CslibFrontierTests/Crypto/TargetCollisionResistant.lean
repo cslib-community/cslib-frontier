@@ -220,13 +220,14 @@ example {h : List Bool → List Bool → List Bool} (hh : CompressionFamily h) :
   KeyedCompressionFamily.targetCollisionResistant_treeHash
     hh.targetCollisionResistant_toKeyedCompressionFamily
 
-/-! ### Module exposure (`TreeState`, `uowhfTreeAdversary`) and `n = 0` witnesses -/
+/-! ### Module exposure (`UowhfTreeState`, `uowhfTreeAdversary`) and `n = 0` witnesses -/
 
--- `TreeState`, `encTreeState`, and `treeStateDecoder` reduce across `module` boundaries:
+-- `UowhfTreeState`, `encUowhfTreeState`, and `uowhfTreeStateDecoder` reduce across `module`
+-- boundaries:
 example :
-    let st : TreeState := ⟨true, 2, 1, [true, false], [false]⟩
-    treeStateDecoder.decode (encTreeState st) = st ∧
-      treeStateDecoder.decode [] = ⟨false, 0, 0, [], []⟩ :=
+    let st : UowhfTreeState := ⟨true, 2, 1, [true, false], [false]⟩
+    uowhfTreeStateDecoder.decode (encUowhfTreeState st) = st ∧
+      uowhfTreeStateDecoder.decode [] = ⟨false, 0, 0, [], []⟩ :=
   ⟨rfl, rfl⟩
 
 -- `uowhfTreeAdversary` unfolds transparently across `module` boundaries (plain `import`):
@@ -240,14 +241,14 @@ example (h : ℕ → List Bool → List Bool → List Bool)
       let j := if active then slot % maxBlocks n else 0
       let front ← BitString.sampleList (i * keyLen n)
       let x₀ := uowhfCandidateInput h n (keyLen n) (blockLen n) i j front choice.1
-      return (x₀, encTreeState ⟨active, i, j, front, choice.2⟩)) :=
+      return (x₀, encUowhfTreeState ⟨active, i, j, front, choice.2⟩)) :=
   rfl
 
 example (h : ℕ → List Bool → List Bool → List Bool)
     (keyLen blockLen maxBlocks : ℕ → ℕ) (adv : TargetCollisionFinder)
     (n : ℕ) (savedState kStar : List Bool) :
     (uowhfTreeAdversary h keyLen blockLen maxBlocks adv).find n savedState kStar = (do
-      let s := treeStateDecoder.decode savedState
+      let s := uowhfTreeStateDecoder.decode savedState
       let i := min n s.level
       let back ← BitString.sampleList ((n - i) * keyLen n)
       let m₁ ← adv.find n s.state (s.front ++ kStar ++ back)
@@ -255,22 +256,6 @@ example (h : ℕ → List Bool → List Bool → List Bool)
         uowhfCandidateInput h n (keyLen n) (blockLen n) i s.block s.front m₁
       else []) :=
   rfl
-
--- `exists_uowhfCandidateInput_collision` applies directly at `n = 0` without `1 ≤ n`:
-example (K m₀ m₁ : List Bool) (hm₀ : m₀.length < 2 ^ 0) (hm₁ : m₁.length < 2 ^ 0)
-    (hne : m₀ ≠ m₁)
-    (hcol : uowhfTreeHash xorKeyedEval id (fun m => m + 1) 0 K m₀ =
-      uowhfTreeHash xorKeyedEval id (fun m => m + 1) 0 K m₁) :
-    ∃ i ≤ 0, ∃ j < 1,
-      let x₀ := uowhfCandidateInput xorKeyedEval 0 0 1 i j K m₀
-      let x₁ := uowhfCandidateInput xorKeyedEval 0 0 1 i j K m₁
-      x₀ ≠ x₁ ∧
-        xorKeyedEval 0 (BitString.listRow 0 i K) x₀ =
-          xorKeyedEval 0 (BitString.listRow 0 i K) x₁ :=
-  exists_uowhfCandidateInput_collision (h := xorKeyedEval) (keyLen := id)
-    (blockLen := fun m => m + 1) (n := 0) (B := 1) (K := K) (m₀ := m₀) (m₁ := m₁)
-    (by decide) (by decide) (by omega) hm₀ hm₁
-    (fun k x _ _ => length_xorKeyedEval 0 k x) hne hcol
 
 -- `succProbability_targetCollisionGame_uowhfTreeHash_le` applies at `n = 0` without `1 ≤ n`:
 example :

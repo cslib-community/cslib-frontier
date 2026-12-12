@@ -110,9 +110,10 @@ singleton and `lowBits M` records `msg.length` injectively.
 * `Cslib.Crypto.uowhfLeaves`, `Cslib.Crypto.uowhfPairInput`, `Cslib.Crypto.uowhfTreeStep`,
   `Cslib.Crypto.uowhfTreeLevels`, `Cslib.Crypto.uowhfTreeHash`: level-keyed binary-tree +
   length-block domain extension.
-* `Cslib.Crypto.uowhfCandidateInput`, `Cslib.Crypto.TreeState`, `Cslib.Crypto.encTreeState`,
-  `Cslib.Crypto.treeStateDecoder`, `Cslib.Crypto.uowhfTreeAdversary`: node compression-input
-  extractor, saved-state codec, and two-stage planted-subkey reduction.
+* `Cslib.Crypto.uowhfCandidateInput`, `Cslib.Crypto.UowhfTreeState`,
+  `Cslib.Crypto.encUowhfTreeState`, `Cslib.Crypto.uowhfTreeStateDecoder`,
+  `Cslib.Crypto.uowhfTreeAdversary`: node compression-input extractor, saved-state codec, and
+  two-stage planted-subkey reduction.
 
 ## Main results
 
@@ -935,7 +936,7 @@ theorem exists_uowhfCandidateInput_collision
 /-! ### Two-stage planted-subkey reduction for `uowhfTreeHash` -/
 
 /-- The state `uowhfTreeAdversary` saves between its two stages. -/
-structure TreeState where
+structure UowhfTreeState where
   /-- Whether the sampled dyadic slot encodes a node `(i, j)` with `i ≤ n`, `j < maxBlocks n`. -/
   active : Bool
   /-- The level `i` whose subkey is the challenge (`0` when inactive). -/
@@ -947,13 +948,14 @@ structure TreeState where
   /-- The wrapped adversary's saved state. -/
   state : List Bool
 
-/-- The encoding of `TreeState`: the flag, level and block, then the subkeys and the saved state. -/
-enc_structure encTreeState : TreeState where
+/-- Framed declaration-order encoding of `UowhfTreeState` with unary `level` and `block`
+(boolean `active`, unary `level` and `block`, bit-string `front` and `state`). -/
+enc_structure encUowhfTreeState : UowhfTreeState where
   active : encBool, level : encUnary, block : encUnary, front : encBits, state : encBits
 
-/-- The decoder of `encTreeState`. -/
+/-- The decoder of `encUowhfTreeState`. -/
 @[expose]
-def treeStateDecoder : Decoder encTreeState :=
+def uowhfTreeStateDecoder : Decoder encUowhfTreeState :=
   (Decoder.bool.pair (Decoder.unary.pair (Decoder.unary.pair (Decoder.bits.pair Decoder.bits)))).map
     (fun (active, level, block, front, state) => ⟨active, level, block, front, state⟩)
     (fun s => (s.active, s.level, s.block, s.front, s.state))
@@ -978,9 +980,9 @@ noncomputable def uowhfTreeAdversary
     let j := if active then slot % maxBlocks n else 0
     let front ← BitString.sampleList (i * keyLen n)
     let x₀ := uowhfCandidateInput h n (keyLen n) (blockLen n) i j front choice.1
-    return (x₀, encTreeState ⟨active, i, j, front, choice.2⟩)
+    return (x₀, encUowhfTreeState ⟨active, i, j, front, choice.2⟩)
   find n savedState kStar := do
-    let s := treeStateDecoder.decode savedState
+    let s := uowhfTreeStateDecoder.decode savedState
     let i := min n s.level
     let back ← BitString.sampleList ((n - i) * keyLen n)
     let m₁ ← adversary.find n s.state (s.front ++ kStar ++ back)
@@ -1001,7 +1003,7 @@ theorem isPPT_uowhfTreeAdversary
     (ha : adversary.IsPPT) :
     (uowhfTreeAdversary h keyLen blockLen maxBlocks adversary).IsPPT := by
   have ⟨hchoose, hfind⟩ := ha
-  have := treeStateDecoder.computableInPolyTime
+  have := uowhfTreeStateDecoder.computableInPolyTime
   exact ⟨by ppt [uowhfTreeAdversary], by ppt [uowhfTreeAdversary]⟩
 
 private theorem uniformList_bind_three_split {α : Type*} (a b c : ℕ)
@@ -1085,7 +1087,7 @@ theorem succProbability_targetCollisionGame_uowhfTreeHash_le
           (uowhfTreeAdversary h keyLen blockLen maxBlocks adversary) n) =
         (PMF.uniformOfFintype (Fin (dyadicSize bound))).bind (fun s => slotTrial s.val) := by
     dsimp only [targetCollisionGame, uowhfTreeAdversary, slotTrial, κ, M, B, bound]
-    simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, treeStateDecoder.decode_enc,
+    simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, uowhfTreeStateDecoder.decode_enc,
       pmf_norm]
   have htree_eq :
       ProbComp.eval
