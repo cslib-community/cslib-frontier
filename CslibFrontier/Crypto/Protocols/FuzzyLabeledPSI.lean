@@ -8,28 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 public import CslibFrontier.Crypto.Computational.RLWE.BFV
 public import CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic
-public import CslibFrontier.Probability.LocalitySensitiveHash.BitSampling
+public import CslibFrontier.Probability.LocalitySensitiveHash
 
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID.Event
+import CslibFrontier.Probability.LocalitySensitiveHash.BitSampling
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
 
 /-!
-# Fuzzy Labeled Private Set Intersection (FLPSI): LSH Bucketing, Execution Laws, and Query Privacy
+# FLPSI: LSH Bucketing, Execution Laws, and Single-Coordinate Query Privacy
 
-Original LSH bit-sampling bucketing, secure-sketch bridge, unified execution laws, and
-single-coordinate client query confidentiality for BFV-based fuzzy labeled private set
-intersection over Hamming-space templates `x, y : Fin n → Bool`, motivated by Uzun, Chung,
-Kolesnikov, Boldyreva, and Lee ([UzunChungKolesnikovBoldyrevaLee2021], USENIX Security 2021) and
-stacked on `CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic`,
-`CslibFrontier.Crypto.Computational.RLWE.BFV`,
-`CslibFrontier.Probability.LocalitySensitiveHash.BitSampling`, and
-`CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic`:
+Original LSH bit-sampling bucketing, unified execution laws, and single-coordinate client query
+confidentiality for BFV-based fuzzy labeled private set intersection over Hamming-space templates
+`x, y : Fin n → Bool`, motivated by Uzun, Chung, Kolesnikov, Boldyreva, and Lee
+([UzunChungKolesnikovBoldyrevaLee2021], USENIX Security 2021) and stacked on
+`CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic`,
+`CslibFrontier.Crypto.Computational.RLWE.BFV`, and
+`CslibFrontier.Probability.LocalitySensitiveHash`:
 
 1. **LSH bit-sampling projection tables, FNMR, and FMR** (`projSeedLaw`, `projHash`,
    `projCollisionProb_eq`, `flpsiFNMR`, `flpsiFNMR_eq`, `flpsi_fnmr_le`,
@@ -39,22 +38,16 @@ stacked on `CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic`,
    items at distance `≥ r` enter a table with probability `≤ (1 - r / n) ^ k` and any of `L`
    tables with probability `≤ L * (1 - r / n) ^ k`; after exact BFV verification (`flpsiVerify`),
    the post-verification false-match rate for `θ < hammingDist x y` is `0`.
-2. **Secure-sketch zero-FNMR bridge** (`flpsi_of_secureSketch_zero_fnmr`): replacing LSH tables
-   with a zero-error Hamming `SecureSketch` via `SecureSketch.sketchAndExtract` achieves `0`
-   bucket-reproduction failure on matches `hammingDist x y ≤ θ` alongside exact BFV acceptance,
-   while `flpsiVerify` still rejects every far pair `θ < hammingDist x y`.
-3. **Unified query/execution laws and security** (`flpsiBitMsg`, `Query`, `Execution`,
-   `DecryptedView`, `Execution.decryptedView`, `flpsiQueryLaw`, `flpsiExecLaw`,
-   `flpsiQueryLaw_support`, `flpsiExecLaw_label_correct`,
-   `flpsiExecLaw_decryptedView_server_privacy`,
-   `flpsiQueryLaw_map_coord`, `queryCoord_oneTime_advantage_le`,
-   `queryCoord_oneTime_indistinguishable_of_moduleLWEWith`,
-   `queryCoord_oneTime_indistinguishable_of_moduleLWE`): couples honest BFV query
-   sampling with `flpsiServerLaw` into `flpsiExecLaw`, proving execution-level label recovery on
-   matches, perfect decrypted-view server privacy on non-matches, exact equality between the
-   `i`-th query coordinate marginal and `BFV.ciphertextLaw`, and single-coordinate fixed-two-
-   template symmetric eavesdropping indistinguishability from rank-1 `DecisionModuleLWEWith` /
-   `DecisionModuleLWE`.
+2. **Unified query/execution laws, decrypted-view server privacy, and single-coordinate query
+   privacy** (`flpsiBitMsg`, `Query`, `Execution`, `DecryptedView`, `Execution.decryptedView`,
+   `flpsiQueryLaw`, `flpsiExecLaw`, `flpsiQueryLaw_support`, `flpsiExecLaw_label_correct`,
+   `flpsiExecLaw_decryptedView_server_privacy`, `flpsiQueryLaw_map_coord`,
+   `queryCoord_oneTime_advantage_le`, `queryCoord_oneTime_indistinguishable_of_moduleLWEWith`,
+   `queryCoord_oneTime_indistinguishable_of_moduleLWE`): couples honest BFV query sampling with
+   `flpsiServerLaw` into `flpsiExecLaw`, proving execution-level label recovery on matches, perfect
+   decrypted-view server privacy on non-matches, exact equality between the `i`-th query coordinate
+   marginal and `BFV.ciphertextLaw`, and single-coordinate fixed-two-template symmetric
+   eavesdropping indistinguishability from rank-1 `DecisionModuleLWEWith` / `DecisionModuleLWE`.
 
 ## Scope
 
@@ -90,12 +83,12 @@ stacked on `CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_fmr_candidate_le`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_postVerify_fmr_zero`: LSH collision probability,
   FNMR/FMR bounds, and zero post-verification FMR.
-* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsi_of_secureSketch_zero_fnmr`: zero-FNMR
-  secure-sketch bucket reproduction paired with exact BFV verification.
-* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiExecLaw_label_correct`,
+* `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiQueryLaw_support`,
+  `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiExecLaw_label_correct`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiExecLaw_decryptedView_server_privacy`:
-  execution-level label recovery and decrypted-view server privacy (decrypted view only;
-  ciphertext-level circuit privacy requires re-randomization / noise flooding).
+  query support noise invariant, execution-level label recovery, and decrypted-view server privacy
+  (decrypted view only; ciphertext-level circuit privacy requires re-randomization / noise
+  flooding).
 * `Cslib.Crypto.Protocols.FuzzyLabeledPSI.flpsiQueryLaw_map_coord`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.queryCoord_oneTime_advantage_le`,
   `Cslib.Crypto.Protocols.FuzzyLabeledPSI.queryCoord_oneTime_indistinguishable_of_moduleLWEWith`,
@@ -222,38 +215,7 @@ theorem flpsi_postVerify_fmr_zero {d t q n B θ : ℕ} [NeZero n] (k L : ℕ)
     omega
   simp [hrej]
 
-/-! ### 2. Secure-Sketch Zero-FNMR Bucket Bridge -/
-
-/-- **Zero-FNMR secure-sketch bucketing with exact BFV verification**: replacing LSH tables by a
-zero-error Hamming `SecureSketch` via `SecureSketch.sketchAndExtract` yields a `CorrectHamming`
-fuzzy extractor whose bucket-key reproduction has failure probability `0` on matches
-`hammingDist x y ≤ θ` alongside exact BFV acceptance, while `flpsiVerify` still rejects every far
-pair `θ < hammingDist x y`. -/
-theorem flpsi_of_secureSketch_zero_fnmr {Sketch Seed Key : Type} [Fintype Seed] [Nonempty Seed]
-    [DecidableEq Key] {d t q n B θ : ℕ} (ss : SecureSketch (Fin n → Bool) Sketch)
-    (hss : ss.Correct hammingDist θ) (ext : (Fin n → Bool) → Seed → Key)
-    (s : Negacyclic (ZMod q) d) (x y : Fin n → Bool) (ct : Fin n → Ciphertext d q)
-    (v : Fin n → Negacyclic ℤ d)
-    (hct : ∀ i, PhaseRel t s (ct i) (slotPoly ((x i).toNat : ℤ)) (v i))
-    (hv : ∀ i j, |(v i).coeffs j| ≤ B) (hnt : n < t)
-    (hq : 2 * (t * (n * B) + (q % t) * n) < q) (j₀ : Fin d) :
-    FuzzyExtractor.CorrectHamming (ss.sketchAndExtract ext) θ ∧
-      (hammingDist x y ≤ θ →
-        (ss.sketchAndExtract ext).reproduceGame y x = PMF.pure true ∧
-          Game.failProbability ((ss.sketchAndExtract ext).reproduceGame y x) = 0 ∧
-          flpsiVerify θ (decrypt t s (bfvHammingEval t y ct)) j₀ = true) ∧
-      (θ < hammingDist x y →
-        flpsiVerify θ (decrypt t s (bfvHammingEval t y ct)) j₀ = false) := by
-  have hfe : FuzzyExtractor.CorrectHamming (ss.sketchAndExtract ext) θ := hss.sketchAndExtract ext
-  have hver := flpsiVerify_bfvHammingEval_iff (θ := θ) s x y ct v hct hv hnt hq j₀
-  refine ⟨hfe, fun hxy => ?_, fun hfar => ?_⟩
-  · have hyx : hammingDist y x ≤ θ := by rwa [hammingDist_comm]
-    exact ⟨hfe.reproduceGame_eq_pure_true hyx,
-      nonpos_iff_eq_zero.mp (hfe.correctWithError_zero y x hyx), hver.2 hxy⟩
-  · rw [← Bool.not_eq_true, hver]
-    omega
-
-/-! ### 3. Unified Query/Execution Laws, Server Privacy, and Single-Coordinate Query Privacy -/
+/-! ### 2. Unified Query/Execution Laws, Server Privacy, and Single-Coordinate Query Privacy -/
 
 /-- BFV plaintext of a query bit `b`, broadcast as `0/1` to every slot. -/
 @[expose] def flpsiBitMsg (t d : ℕ) (b : Bool) : Negacyclic (ZMod t) d :=
@@ -292,15 +254,9 @@ structure DecryptedView (d q t n θ : ℕ) where
   query := ω.query
   decrypted := fun j => decrypt t ω.secret (ω.response j)
 
-private theorem plainLift_flpsiBitMsg {t d : ℕ} (ht : 1 < t) (b : Bool) :
-    plainLift (flpsiBitMsg t d b) = slotPoly (b.toNat : ℤ) := by
-  have : Fact (1 < t) := ⟨ht⟩
-  ext i
-  cases b <;> simp [flpsiBitMsg, slotPoly, ZMod.val_one]
-
-private theorem phaseRel_bfvSample {d t q : ℕ} (s a e : Negacyclic (ZMod q) d)
-    (m : Negacyclic (ZMod t) d) :
-    PhaseRel t s ⟨a, a * s + e + scalePlain (q := q) m⟩ (plainLift m) (centerLiftPoly e) := by
+private theorem phaseRel_flpsiBitMsg {d t q : ℕ} (s a e : Negacyclic (ZMod q) d) (b : Bool) :
+    PhaseRel t s ⟨a, a * s + e + scalePlain (q := q) (flpsiBitMsg t d b)⟩
+      (slotPoly (b.toNat : ℤ)) (centerLiftPoly e) := by
   have he := castPoly_centerLiftPoly e
   unfold PhaseRel Ciphertext.phase scalePlain
   rw [map_add, he]
@@ -308,6 +264,15 @@ private theorem phaseRel_bfvSample {d t q : ℕ} (s a e : Negacyclic (ZMod q) d)
   simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
     coeffs_mapPoly, Int.coe_castRingHom, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
     Int.cast_mul, Int.cast_natCast]
+  have hsc : (delta q t : ZMod q) * ((plainLift (flpsiBitMsg t d b)).coeffs i : ZMod q) =
+      (delta q t : ZMod q) * (((slotPoly (b.toNat : ℤ)).coeffs i : ℤ) : ZMod q) := by
+    match t with
+    | 0 => simp [delta]
+    | 1 => simp [delta]
+    | t + 2 =>
+      have : Fact (1 < t + 2) := ⟨by omega⟩
+      cases b <;> simp [flpsiBitMsg, slotPoly, ZMod.val_one]
+  rw [hsc]
   ring
 
 /-- **Client query law**: sample shared secret `s ← S`, independent uniform masks `a_i`, and
@@ -329,7 +294,7 @@ server's masked label release `flpsiServerLaw`. -/
 
 /-- Every query in the support of `flpsiQueryLaw` satisfies the bit phase invariant with noise
 bounded by `B` whenever every error in `E.support` has centered coefficients `≤ B`. -/
-theorem flpsiQueryLaw_support {d t q n B : ℕ} [NeZero q] (ht : 1 < t)
+theorem flpsiQueryLaw_support {d t q n B : ℕ} [NeZero q]
     {S E : PMF (Negacyclic (ZMod q) d)} {x : Fin n → Bool}
     (hE : ∀ e ∈ E.support, ∀ j, |(e.coeffs j).valMinAbs| ≤ B)
     {qy : Query d q n} (hqy : qy ∈ (flpsiQueryLaw t S E x).support) :
@@ -338,17 +303,12 @@ theorem flpsiQueryLaw_support {d t q n B : ℕ} [NeZero q] (ht : 1 < t)
         ∀ i j, |(v i).coeffs j| ≤ B := by
   unfold flpsiQueryLaw at hqy
   supp_cases hqy with ⟨s, -, a, -, e, he, rfl⟩
-  refine ⟨fun i => centerLiftPoly (e i), fun i => ?_, fun i j => ?_⟩
-  · simpa [plainLift_flpsiBitMsg ht] using
-      phaseRel_bfvSample s (a i) (e i) (flpsiBitMsg t d (x i))
-  · have hei : e i ∈ E.support := by
-      rw [← PMF.iid_map_eval E i]
-      exact (PMF.mem_support_map_iff _ _ _).2 ⟨e, he, rfl⟩
-    simpa using hE (e i) hei j
+  refine ⟨fun i => centerLiftPoly (e i), fun i => phaseRel_flpsiBitMsg s (a i) (e i) (x i),
+    fun i j => by simpa using hE (e i) ((PMF.mem_support_iid_iff E e).mp he i) j⟩
 
 /-- **Execution-level label recovery**: in every execution in the support of `flpsiExecLaw` with
 `hammingDist x y = j ≤ θ`, the `j`-th response ciphertext decrypts to `slotPoly lbl`. -/
-theorem flpsiExecLaw_label_correct {d t q n θ B : ℕ} [NeZero t] [NeZero q] (ht : 1 < t)
+theorem flpsiExecLaw_label_correct {d t q n θ B : ℕ} [NeZero t] [NeZero q]
     {S E : PMF (Negacyclic (ZMod q) d)} (x y : Fin n → Bool)
     (hE : ∀ e ∈ E.support, ∀ j, |(e.coeffs j).valMinAbs| ≤ B)
     (hq : 2 * (t * ((t - 1) * (n * B)) + (q % t) * ((t - 1) * max (n + 1) θ)) < q)
@@ -358,7 +318,7 @@ theorem flpsiExecLaw_label_correct {d t q n θ B : ℕ} [NeZero t] [NeZero q] (h
   intro ω hω
   unfold flpsiExecLaw at hω
   supp_cases hω with ⟨qy, hqy, resp, hresp, rfl⟩
-  obtain ⟨v, hct, hv⟩ := flpsiQueryLaw_support ht hE hqy
+  obtain ⟨v, hct, hv⟩ := flpsiQueryLaw_support hE hqy
   exact flpsi_label_correct qy.secret x y qy.ciphertexts v hct hv hq lbl j hj resp hresp
 
 /-- **Execution-level decrypted-view server privacy**: for `θ < hammingDist x y`, `n < t`, and
@@ -376,10 +336,9 @@ theorem flpsiExecLaw_decryptedView_server_privacy {d t q n θ B : ℕ} [Fact t.P
       (flpsiQueryLaw t S E x).bind fun qy =>
         (PMF.uniformOfFintype (Fin (θ + 1) → ZMod t)).map fun u =>
           ⟨qy.secret, qy.ciphertexts, fun j => slotPoly (u j)⟩ := by
-  have ht : 1 < t := (Fact.out : t.Prime).one_lt
   rw [flpsiExecLaw, PMF.map_bind]
   refine PMF.bind_congr_on_support _ _ _ fun qy hqy => ?_
-  obtain ⟨v, hct, hv⟩ := flpsiQueryLaw_support ht hE hqy
+  obtain ⟨v, hct, hv⟩ := flpsiQueryLaw_support hE hqy
   have hpriv :=
     flpsi_decryptedView_server_privacy qy.secret x y qy.ciphertexts v hct hv hnt hq lbl hfar
   have h1 := congrArg
@@ -493,18 +452,23 @@ theorem queryCoord_oneTime_indistinguishable_of_moduleLWE (d q t n : ℕ → ℕ
   queryCoord_oneTime_indistinguishable_of_moduleLWEWith d q t n _ _ x₀ x₁ i hq hm₀ hm₁
     ((decisionModuleLWE_iff_decisionModuleLWEWith _ _ _ _ _).mp hlwe)
 
-/-! ### 4. Concrete End-to-End Non-Vacuity Witness -/
+/-! ### 3. Concrete End-to-End Non-Vacuity Witness -/
 
-/- Concrete witness on `d = 2, n = 8, θ = 1, t = 11, k = 2, L = 4, q = 4096, B = 1`: checks
-`FNMR = (15 / 64) ^ 4 < 0.004 < 1`, execution-level label recovery at distance `1`, and
-execution-level decrypted-view server privacy at distance `3` under explicit secret/error laws. -/
+/- Concrete witness on `d = 2, n = 8, θ = 1, t = 11, k = 2, L = 4, q = 4096, B = 1` with non-zero
+query template `x` exercising all four `(x i, y₃ i)` bit pairs: checks
+`FNMR = (15 / 64) ^ 4 < 0.004 < 1`, execution-level label recovery at distance `1`,
+execution-level decrypted-view server privacy at distance `3`, and `flpsiQueryLaw_support` at the
+`t = 0` boundary without `1 < t`. -/
 private example :
-    let x : Fin 8 → Bool := fun _ => false
-    let y₁ : Fin 8 → Bool := fun i => decide (i.val < 1)
-    let y₃ : Fin 8 → Bool := fun i => decide (i.val < 3)
+    let x : Fin 8 → Bool := fun i => decide (i.val < 2)
+    let y₁ : Fin 8 → Bool := fun i => decide (i.val < 3)
+    let y₃ : Fin 8 → Bool := fun i => decide (1 ≤ i.val ∧ i.val < 4)
     let S : PMF (Negacyclic (ZMod 4096) 2) := PMF.pure (slotPoly 1)
     let E : PMF (Negacyclic (ZMod 4096) 2) := PMF.pure (castPoly (slotPoly 1))
     (flpsiFNMR 8 2 4 x y₁ = (15 / 64) ^ 4 ∧ ((15 : ℝ) / 64) ^ 4 < 0.004 ∧ (0.004 : ℝ) < 1) ∧
+      (∀ qy ∈ (flpsiQueryLaw 0 S E x).support, ∃ v : Fin 8 → Negacyclic ℤ 2,
+        (∀ i, PhaseRel 0 qy.secret (qy.ciphertexts i) (slotPoly ((x i).toNat : ℤ)) (v i)) ∧
+          ∀ i j, |(v i).coeffs j| ≤ (1 : ℕ)) ∧
       (∀ lbl : ZMod 11,
         (∀ ω ∈ (flpsiExecLaw 11 1 S E x y₁ lbl).support,
           decrypt 11 ω.secret (ω.response 1) = slotPoly lbl) ∧
@@ -527,8 +491,10 @@ private example :
   have hfnmr : flpsiFNMR 8 2 4 x y₁ = (15 / 64) ^ 4 := by
     rw [flpsiFNMR_eq, h1]
     norm_num
-  refine ⟨⟨hfnmr, by norm_num, by norm_num⟩, fun lbl => ⟨?_, ?_⟩⟩
-  · exact flpsiExecLaw_label_correct (by decide) x y₁ hE hq lbl 1 h1
+  refine ⟨⟨hfnmr, by norm_num, by norm_num⟩,
+    fun qy hqy => flpsiQueryLaw_support hE hqy,
+    fun lbl => ⟨?_, ?_⟩⟩
+  · exact flpsiExecLaw_label_correct x y₁ hE hq lbl 1 h1
   · exact flpsiExecLaw_decryptedView_server_privacy x y₃ hE (by decide) hq lbl (by omega)
 
 end Cslib.Crypto.Protocols.FuzzyLabeledPSI
