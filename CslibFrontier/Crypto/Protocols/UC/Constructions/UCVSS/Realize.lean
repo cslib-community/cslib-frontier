@@ -2025,25 +2025,28 @@ private theorem honestNetOf_stepRouted {n : ℕ} {dealer : Fin n} {F G : Type} [
           simpa [hj] using (shareChan_override_update C (Shamir.share params
             (rSimOf params C hT s σT) s) codec j st.net.shareChan _).symm
         · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (hmsg j)
-          cases q with
-          | status | arm =>
-            simp only [VSSNetState.stepRouted, routedPure_inr, VSSNetState.onBackdoor,
-              honestNetOf, hds, hsub, hsim, ↓reduceIte, hj, SmtState.backdoor, hw,
-              Option.isSome_some, Prod.mk.injEq, VSSNetState.mk.injEq, true_and, and_true]
-            funext k
-            rcases eq_or_ne k j with rfl | hkj
-            · simp [hj]
-            · simp [hkj]
-          | deliver =>
-            simp only [VSSNetState.stepRouted, routedPure_inr, VSSNetState.onBackdoor,
-              honestNetOf, hds, hsub, hsim, ↓reduceIte, hj, SmtState.backdoor, hw]
-            split_ifs <;>
-              exact Prod.ext (by simp [hw])
-                (congrArg (fun ch => { st.net with shareChan := ch }) (by
-                  funext k
-                  rcases eq_or_ne k j with rfl | hkj
-                  · simp [hj]
-                  · simp [hkj]))
+          simp only [VSSNetState.stepRouted, routedPure_inr, VSSNetState.onBackdoor,
+            honestNetOf, hds, hsub, hsim, ↓reduceIte, hj]
+          have h₁ : (SmtState.backdoor q { st.net.shareChan j with
+              msg := some (codec.enc (Shamir.share params (rSimOf params C hT s σT) s j)) }).1 =
+              (SmtState.backdoor q (st.net.shareChan j)).1 := by
+            cases q with
+            | status | arm => simp [SmtState.backdoor, hw]
+            | deliver => simp only [SmtState.backdoor, hw]; split_ifs <;> simp [hw]
+          have h₂ : (SmtState.backdoor q { st.net.shareChan j with
+              msg := some (codec.enc (Shamir.share params (rSimOf params C hT s σT) s j)) }).2 =
+              { (SmtState.backdoor q (st.net.shareChan j)).2 with
+                msg := some (codec.enc (Shamir.share params (rSimOf params C hT s σT) s j)) } := by
+            cases q with
+            | status | arm => rfl
+            | deliver => simp only [SmtState.backdoor]; split_ifs <;> rfl
+          refine Prod.ext (congrArg (Sum.inr ∘ VSSNetBackR.shareR) h₁)
+            (congrArg (fun ch => { st.net with shareChan := ch }) ?_)
+          rw [h₂]
+          funext k
+          rcases eq_or_ne k j with rfl | hkj
+          · simp [hj]
+          · simp [hkj]
       | commitB _ | complainB _ _ | resolveB _ | openB _ =>
         simp [VSSNetState.stepRouted, routedPure_inr, honestNetOf, hds, hsub, hsim,
           VSSNetState.onBackdoor]
