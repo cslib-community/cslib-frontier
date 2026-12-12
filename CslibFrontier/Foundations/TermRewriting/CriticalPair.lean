@@ -49,8 +49,10 @@ terminating term rewriting systems.
 * `Cslib.TermRewriting.confluent_of_terminating_of_criticalPairs_joinable`,
   `Cslib.TermRewriting.confluent_iff_criticalPairs_joinable`: Knuth–Bendix confluence theorem for
   terminating TRSs via CSLib's Newman's lemma (without an extra variable-inclusion hypothesis).
-* `Cslib.TermRewriting.criticalPairs_joinable_of_criticalPairsOfList`: for a finite TRS,
-  joinability of the computed `criticalPairsOfList` suffices for joinability of all critical pairs.
+* `Cslib.TermRewriting.isCriticalPair_of_mem_criticalPairsOfList`,
+  `Cslib.TermRewriting.criticalPairs_joinable_of_criticalPairsOfList`: soundness and completeness
+  of `criticalPairsOfList` for finite TRSs (every enumerated pair is a critical pair, and
+  joinability of the enumerated pairs suffices for joinability of all critical pairs).
 
 ## References
 
@@ -501,6 +503,26 @@ Martelli–Montanari unification (`unify`) for each non-trivial overlap. -/
             | some μ =>
               (replaceAt? l₁ p (r₂.rhs.relabel Sum.inr)).map fun t₂' =>
                 (rhs₁.subst μ, t₂'.subst μ)
+
+/-- Every pair enumerated by `criticalPairsOfList R` is a critical pair of `{r | r ∈ R}`. -/
+theorem isCriticalPair_of_mem_criticalPairsOfList [DecidableEq α]
+    [∀ n, DecidableEq (L.Functions n)] {R : List (Rule L α)}
+    {p : L.Term (α ⊕ α) × L.Term (α ⊕ α)} (hp : p ∈ criticalPairsOfList R) :
+    IsCriticalPair {r | r ∈ R} p.1 p.2 := by
+  simp only [criticalPairsOfList, List.mem_flatMap, List.mem_filterMap] at hp
+  obtain ⟨r₁, hr₁, pos, hpos, r₂, hr₂, hmatch⟩ := hp
+  split at hmatch
+  · cases hmatch
+  · rename_i hself
+    split at hmatch
+    · cases hmatch
+    · rename_i u hat
+      split at hmatch
+      · cases hmatch
+      · rename_i μ hunif
+        obtain ⟨t₂', ht₂', rfl⟩ := Option.map_eq_some_iff.mp hmatch
+        exact ⟨r₁, hr₁, r₂, hr₂, pos, u, μ, t₂', not_and_or.mp hself,
+          (mem_nonVarPositions_iff _ _).mp hpos, hat, unify_isMGU hunif, ht₂', rfl, rfl⟩
 
 /-- For a finite TRS `{r | r ∈ R}`, joinability of every pair in `criticalPairsOfList R` implies
 joinability of all critical pairs (under arbitrary MGUs). -/

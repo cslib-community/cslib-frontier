@@ -44,9 +44,12 @@ Newman's lemma to bear on semi-Thue systems.
 
 ## Main results
 
+* `Cslib.TermRewriting.wordToTerm_injective`: injectivity of `wordToTerm · t` for any base term
+  `t`.
 * `Cslib.TermRewriting.step_wordRules_iff`,
-  `Cslib.TermRewriting.step_wordRules_wordToTerm_var_iff`: exact single-step equivalence between
-  `Step (wordRules R)` and `PostCorrespondence.Rewrites R`.
+  `Cslib.TermRewriting.step_wordRules_wordToTerm_var_iff`,
+  `Cslib.TermRewriting.step_wordRules_of_rewrites`: exact single-step equivalence between
+  `Step (wordRules R)` and `PostCorrespondence.Rewrites R`, plus lifting over arbitrary base terms.
 * `Cslib.TermRewriting.reflTransGen_step_wordRules_iff`,
   `Cslib.TermRewriting.eqvGen_step_wordRules_iff`,
   `Cslib.TermRewriting.join_reflTransGen_step_wordRules_iff`,
@@ -285,13 +288,6 @@ theorem reflTransGen_step_wordRules_iff {R : Domino α → Prop} {s t : (monadic
     exact ReflTransGen.lift (fun w => wordToTerm w (.var (termToWord s).2))
       (fun _ _ h => step_wordRules_wordToTerm_var_iff.mpr h) _ _ hrew
 
-/-- Multi-step equivalence on word encodings anchored at a variable `x : β`. -/
-theorem reflTransGen_step_wordRules_wordToTerm_var_iff {R : Domino α → Prop} {u v : List α}
-    {x : β} :
-    ReflTransGen (Step (wordRules R)) (wordToTerm u (.var x)) (wordToTerm v (.var x)) ↔
-      ReflTransGen (Rewrites R) u v := by
-  simp [reflTransGen_step_wordRules_iff]
-
 /-- Equational-closure equivalence between `Step (wordRules R)` and `Rewrites R`. -/
 theorem eqvGen_step_wordRules_iff {R : Domino α → Prop} {s t : (monadicLang α).Term β} :
     EqvGen (Step (wordRules R)) s t ↔
@@ -309,12 +305,6 @@ theorem eqvGen_step_wordRules_iff {R : Domino α → Prop} {s t : (monadicLang �
     exact Quot.eqvGen_exact <| congrArg (Quot.lift
       (fun w => Quot.mk (Step (wordRules R)) (wordToTerm w (.var (termToWord s).2)))
       fun _ _ hr => Quot.sound (step_wordRules_wordToTerm_var_iff.mpr hr)) (Quot.eqvGen_sound heqv)
-
-/-- Equational-closure equivalence on word encodings anchored at a variable `x : β`. -/
-theorem eqvGen_step_wordRules_wordToTerm_var_iff {R : Domino α → Prop} {u v : List α} {x : β} :
-    EqvGen (Step (wordRules R)) (wordToTerm u (.var x)) (wordToTerm v (.var x)) ↔
-      EqvGen (Rewrites R) u v := by
-  simp [eqvGen_step_wordRules_iff]
 
 /-- Multi-step joinability equivalence between `Step (wordRules R)` and `Rewrites R`. -/
 theorem join_reflTransGen_step_wordRules_iff {R : Domino α → Prop}
@@ -364,9 +354,10 @@ theorem confluent_step_wordRules_iff [Nonempty β] {R : Domino α → Prop} :
   obtain ⟨x⟩ := ‹Nonempty β›
   constructor
   · intro hc u v₁ v₂ h₁ h₂
-    simpa using (join_reflTransGen_step_wordRules_iff.mp
-      (hc (reflTransGen_step_wordRules_wordToTerm_var_iff (x := x).mpr h₁)
-        (reflTransGen_step_wordRules_wordToTerm_var_iff (x := x).mpr h₂))).2
+    have hlift {w₁ w₂ : List α} (h : ReflTransGen (Rewrites R) w₁ w₂) :
+        ReflTransGen (Step (wordRules R)) (wordToTerm w₁ (.var x)) (wordToTerm w₂ (.var x)) := by
+      simpa [reflTransGen_step_wordRules_iff] using h
+    simpa using (join_reflTransGen_step_wordRules_iff.mp (hc (hlift h₁) (hlift h₂))).2
   · intro hc s t₁ t₂ h₁ h₂
     obtain ⟨hv₁, hr₁⟩ := reflTransGen_step_wordRules_iff.mp h₁
     obtain ⟨hv₂, hr₂⟩ := reflTransGen_step_wordRules_iff.mp h₂
@@ -418,35 +409,6 @@ theorem confluent_rewrites_iff_criticalPairs_joinable {R : Domino α → Prop}
   refine ⟨fun hc => locallyConfluent_rewrites_iff_criticalPairs_joinable.mp hc.to_locallyConfluent,
     fun hcp => LocallyConfluent.terminating_toConfluent
       (locallyConfluent_rewrites_iff_criticalPairs_joinable.mpr hcp) hterm⟩
-
-private theorem isCriticalPair_of_mem_criticalPairsOfList {L : FirstOrder.Language} {ι : Type*}
-    [DecidableEq ι] [∀ n, DecidableEq (L.Functions n)] {R : List (Rule L ι)}
-    {p : L.Term (ι ⊕ ι) × L.Term (ι ⊕ ι)} (hp : p ∈ criticalPairsOfList R) :
-    IsCriticalPair {r | r ∈ R} p.1 p.2 := by
-  simp only [criticalPairsOfList, List.mem_flatMap, List.mem_filterMap] at hp
-  obtain ⟨r₁, hr₁, pos, hpos, r₂, hr₂, hmatch⟩ := hp
-  by_cases hself : r₁ = r₂ ∧ pos = []
-  · rw [ite_eq_left hself] at hmatch
-    cases hmatch
-  · rw [ite_eq_right hself] at hmatch
-    cases hat : atPos? (r₁.lhs.relabel Sum.inl) pos with
-    | none =>
-      rw [hat] at hmatch
-      cases hmatch
-    | some u =>
-      rw [hat] at hmatch
-      dsimp only at hmatch
-      cases hunif : unify u (r₂.lhs.relabel Sum.inr) with
-      | none =>
-        rw [hunif] at hmatch
-        cases hmatch
-      | some μ =>
-        rw [hunif] at hmatch
-        dsimp only at hmatch
-        obtain ⟨t₂', ht₂', hpeq⟩ := Option.map_eq_some_iff.mp hmatch
-        cases hpeq
-        exact ⟨r₁, hr₁, r₂, hr₂, pos, u, μ, t₂', not_and_or.mp hself,
-          (mem_nonVarPositions_iff _ _).mp hpos, hat, unify_isMGU hunif, ht₂', rfl, rfl⟩
 
 /-- **Computable critical-pair confluence criterion for finite semi-Thue systems:** a terminating
 finite domino system `D` is confluent whenever every critical pair enumerated by
@@ -593,18 +555,21 @@ private example :
   have hconv : Convergent (Rewrites (· ∈ boolWordSystem)) := ⟨hconf, boolWord_terminating⟩
   exact ⟨hconv, hconv.unique_normal⟩
 
-/-- Boundary witness: empty-LHS (inserting) rules `d.top = []` satisfy the exact equivalence
-unconditionally, whereas replacing `.var x` by a non-variable base term `t` breaks the converse
-direction of `step_wordRules_wordToTerm_var_iff` because a rule can overlap into `t`. -/
+/-- Boundary witness: empty-LHS (inserting) rules `d.top = []` fire identically on both sides of
+`step_wordRules_wordToTerm_var_iff` (non-vacuous step `[true] → [true, false]`), whereas replacing
+`.var x` by a non-variable base term `t` breaks the converse direction because a rule can overlap
+into `t`. -/
 private example :
     (Step (β := Unit) (wordRules (· = ⟨[], [false]⟩))
-      (wordToTerm [true] (.var ())) (wordToTerm [true, false] (.var ())) ↔
+      (wordToTerm [true] (.var ())) (wordToTerm [true, false] (.var ())) ∧
         Rewrites (· = ⟨[], [false]⟩) [true] [true, false]) ∧
     Step (wordRules (· = ⟨[false, true], [true, true]⟩))
       (wordToTerm [false] (wordToTerm [true] (.var ())))
       (wordToTerm [true] (wordToTerm [true] (.var ()))) ∧
     ¬ Rewrites (· = ⟨[false, true], [true, true]⟩) [false] [true] := by
-  refine ⟨step_wordRules_wordToTerm_var_iff, ?_, ?_⟩
+  have hempty : Rewrites (· = ⟨[], [false]⟩) [true] [true, false] :=
+    ⟨[true], ⟨[], [false]⟩, [], rfl, rfl, rfl⟩
+  refine ⟨⟨step_wordRules_wordToTerm_var_iff.mpr hempty, hempty⟩, ?_, ?_⟩
   · rw [← wordToTerm_append, ← wordToTerm_append, step_wordRules_wordToTerm_var_iff]
     exact ⟨[], ⟨[false, true], [true, true]⟩, [], rfl, rfl, rfl⟩
   · rintro ⟨p, d, s, rfl, hlen, -⟩
