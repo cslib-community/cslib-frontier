@@ -248,7 +248,7 @@ private theorem card_bad_le_of_one_sided {ι : Type*} [Finite ι]
 /-- Single-query bad-set bound for the variance-based `VSTAT(N)` oracle via median splitting:
 at most `2 m / d` distributions in `F` reject `PMF.expect D₀ f` on the upper side, whenever
 `2 (N + 1) γ + (N γ)² ≤ 1`. -/
-private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
+private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
@@ -266,16 +266,15 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     simp [S]
   rw [hncard]
   by_contra! hgt
-  have hcardpos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hSpos : 0 < S.card := Nat.pos_of_ne_zero fun h0 => by
     rw [h0, Nat.cast_zero, zero_mul] at hgt
-    linarith
+    linarith [Nat.cast_nonneg (α := ℝ) (Fintype.card ι)]
   obtain ⟨M, B, T, hBS, hTS, hBne, hTne, hBcard, hTcard, hBmax, hTmin⟩ :=
     exists_median_split S (Finset.card_pos.mp hSpos) (fun i => PMF.expect (F i) f - PMF.expect D₀ f)
   have ⟨hγ, hBenn⟩ := (hasSignedSDA_iff _ _ _ _).mp hsda B (by cast_nlinarith) hBne
   have hTenn := ((hasSignedSDA_iff _ _ _ _).mp hsda T (by cast_nlinarith) hTne).2
   have hmemS (i : ι) (hi : i ∈ S) :=
-    lt_of_max_sqrt_div_lt hN (PMF.variance_nonneg (F i) f) (mem_filter.mp hi).2
+    lt_of_max_sqrt_div_lt hN (mem_filter.mp hi).2
   have hMgt : 1 / N < M :=
     let ⟨i0, hi0⟩ := hBne
     lt_of_lt_of_le (hmemS i0 (hBS hi0)).1 (hBmax i0 hi0)
@@ -305,7 +304,7 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
 
 /-- Single-query two-sided bad-set bound for variance-based `VSTAT(N)`: at most `4 m / d`
 distributions in `F` reject `PMF.expect D₀ f`. -/
-theorem card_vstat_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
+theorem card_vstat_bad_le {ι : Type*} [Fintype ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * (N + 1) * γ + (N * γ) ^ 2 ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
@@ -317,7 +316,7 @@ theorem card_vstat_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
   simpa only [vstatValid_iff, ← mul_assoc, show (2 : ℝ) * 2 = 4 by norm_num] using h
 
 /-- Single-query one-sided bad-set bound for Bernoulli-variance `VSTAT(N)`. -/
-private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
+private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (g : VStatQuery X) :
@@ -335,10 +334,9 @@ private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι] [Nonemp
     simp [S]
   rw [hncard]
   by_contra! hgt
-  have hcardpos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hSne : S.Nonempty := Finset.card_pos.mp <| Nat.pos_of_ne_zero fun h0 => by
     rw [h0, Nat.cast_zero, zero_mul] at hgt
-    linarith
+    linarith [Nat.cast_nonneg (α := ℝ) (Fintype.card ι)]
   have ⟨hγ, hSenn⟩ := (hasSignedSDA_iff _ _ _ _).mp hsda S (by linarith) hSne
   set μ₀ := PMF.expect D₀ g
   have hμ₀ := pmfExpect_mem_Icc D₀ g
@@ -348,8 +346,8 @@ private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι] [Nonemp
     rw [lt_div_iff₀ (Nat.cast_pos.mpr hSne.card_pos), ← mul_comm (S.card : ℝ), ← nsmul_eq_mul,
       ← sum_const]
     refine sum_lt_sum_of_nonempty hSne fun i hi => ?_
-    have hμi := pmfExpect_mem_Icc (F i) g
-    exact sqrt_div_two_lt_of_vstatTol_lt hN hμ₀.1 hμ₀.2 hμi.1 hμi.2 (mem_filter.mp hi).2
+    exact sqrt_div_two_lt_of_vstatTol_lt hN hμ₀.1 (pmfExpect_mem_Icc (F i) g).2
+      (mem_filter.mp hi).2
   have hsq_lt : μ₀ * (1 - μ₀) / (2 * N) <
       ((∑ i ∈ S, (PMF.expect (F i) g - μ₀)) / (S.card : ℝ)) ^ 2 := by
     rw [← Real.sq_sqrt (div_nonneg hμ₀_prod_nn (by positivity))]
@@ -364,7 +362,7 @@ private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι] [Nonemp
 
 /-- Single-query bad-set bound for Bernoulli-variance `VSTAT(N)`: at most `2 m / d` distributions
 in `F` reject `PMF.expect D₀ f` whenever `2 N γ ≤ 1`. -/
-theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
+theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι]
     {D₀ : PMF X} {F : ι → PMF X} {γ N : ℝ} {d : ℕ}
     (hN : 0 < N) (hcond : 2 * N * γ ≤ 1)
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :

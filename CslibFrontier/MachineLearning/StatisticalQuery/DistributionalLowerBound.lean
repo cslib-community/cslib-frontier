@@ -189,10 +189,12 @@ private theorem DetOneMStatAlg.bhattacharyya_ge {X : Type*} {L : ℕ}
 
 /-- Scalar Hellinger bound: `|a - b| ≤ κ √b` implies `(√a - √b)² ≤ κ²` for `a, b ≥ 0`. -/
 private theorem sq_sqrt_sub_sqrt_le_of_abs_sub_le {a b κ : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (h0 : b = 0 → a = 0) (hdiff : |a - b| ≤ κ * Real.sqrt b) :
+    (hdiff : |a - b| ≤ κ * Real.sqrt b) :
     (Real.sqrt a - Real.sqrt b) ^ 2 ≤ κ ^ 2 := by
   by_cases hb0 : b = 0
-  · simp [h0 hb0, hb0, sq_nonneg]
+  · subst hb0
+    have ha0 : a = 0 := by simpa using hdiff
+    simp [ha0, sq_nonneg]
   have hbpos : 0 < b := lt_of_le_of_ne hb (Ne.symm hb0)
   have hdiff_sq : (a - b) ^ 2 ≤ κ ^ 2 * b := by
     simpa only [sq_abs, mul_pow, Real.sq_sqrt hb] using pow_le_pow_left₀ (abs_nonneg _) hdiff 2
@@ -230,7 +232,6 @@ private theorem single_step_bhattacharyya_ge {X : Type*} [Fintype X] [DecidableE
       (L : ℝ) * κ ^ 2 := by
     calc _ ≤ ∑ _ℓ : Fin L, κ ^ 2 := Finset.sum_le_sum fun ℓ _ ↦
           sq_sqrt_sub_sqrt_le_of_abs_sub_le (mvstatProb_nonneg _ _ _ _) (mvstatProb_nonneg _ _ _ _)
-            (mvstatProb_eq_zero_of_support hsupp h {ℓ})
             (abs_mvstatProb_sub_le_of_notMem_bad hD' hsupp h hbad ℓ)
       _ = (L : ℝ) * κ ^ 2 := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]

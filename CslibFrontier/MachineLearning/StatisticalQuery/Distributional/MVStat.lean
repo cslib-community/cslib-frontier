@@ -9,7 +9,6 @@ module
 public import CslibFrontier.MachineLearning.StatisticalQuery.Distributional.StatDim
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -288,9 +287,8 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
     have hsum1 :
         (∑ ω : Ω, if (A ω).run (mvstatRefOracle L D) = true then (μ ω).toReal else 0) +
         (∑ ω : Ω, if (A ω).run (mvstatRefOracle L D) = false then (μ ω).toReal else 0) = 1 := by
-      rw [← Finset.sum_add_distrib]
-      exact (Finset.sum_congr rfl fun ω _ ↦ by cases (A ω).run (mvstatRefOracle L D) <;> simp).trans
-        (PMF.sum_toReal μ)
+      rw [← Finset.sum_add_distrib, ← PMF.sum_toReal_mul_const μ 1]
+      exact Finset.sum_congr rfl fun ω _ ↦ by cases (A ω).run (mvstatRefOracle L D) <;> simp
     linarith [href (mvstatRefOracle L D) (fun h 𝒮 ↦ mvstatValid_self ht L D h 𝒮)]
   have havg_ge : (2 / 3 : ℝ) ≤
       (∑ D' ∈ 𝒟₀, ∑ ω : Ω,

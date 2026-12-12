@@ -16,8 +16,9 @@ import Mathlib.Tactic.Ring
 # Shared Bernoulli `VSTAT` Tolerance
 
 Provides the shared Bernoulli-variance `VSTAT` tolerance `vstatTol` and scalar algebra lemmas
-imported by both `CslibFrontier.MachineLearning.StatisticalQuery.VStat` and
-`CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLowerBound`.
+used across `CslibFrontier.MachineLearning.StatisticalQuery.VStat.Defs`,
+`CslibFrontier.MachineLearning.StatisticalQuery.VStat.BadSet`, and
+`CslibFrontier.MachineLearning.StatisticalQuery.Distributional.MVStat`.
 
 ## Main definitions
 
@@ -67,16 +68,18 @@ theorem vstatTol_anti {p t₁ t₂ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (ht₁
     exact mul_le_mul_of_nonneg_left h1 hnn
   exact max_le_max h1 h2
 
-/-- Unpacking strict exceedance `max (1 / N) (√(v / N)) < d` for `N > 0` and `v ≥ 0`. -/
-theorem lt_of_max_sqrt_div_lt {v N d : ℝ} (hN : 0 < N) (hv : 0 ≤ v)
+/-- Unpacking strict exceedance `max (1 / N) (√(v / N)) < d` for `N > 0`. -/
+theorem lt_of_max_sqrt_div_lt {v N d : ℝ} (hN : 0 < N)
     (hlt : max (1 / N) (Real.sqrt (v / N)) < d) :
     1 / N < d ∧ v < N * d ^ 2 := by
   have h1 : 1 / N < d := lt_of_le_of_lt (le_max_left _ _) hlt
   have h2 : Real.sqrt (v / N) < d := lt_of_le_of_lt (le_max_right _ _) hlt
   have hd : 0 < d := lt_trans (one_div_pos.mpr hN) h1
-  have hsq : v / N < d ^ 2 := by
-    rw [← Real.sq_sqrt (div_nonneg hv hN.le)]
-    exact pow_lt_pow_left₀ h2 (Real.sqrt_nonneg _) two_ne_zero
+  have hsq : v / N < d ^ 2 :=
+    (le_total 0 (v / N)).elim
+      (fun hnn => (Real.sq_sqrt hnn).symm.trans_lt
+        (pow_lt_pow_left₀ h2 (Real.sqrt_nonneg _) two_ne_zero))
+      (fun hnp => hnp.trans_lt (sq_pos_of_pos hd))
   exact ⟨h1, by rw [mul_comm]; exact (div_lt_iff₀ hN).mp hsq⟩
 
 /-- The map `p ↦ min p (1 - p)` is `1`-Lipschitz. -/
@@ -169,11 +172,12 @@ theorem abs_sub_le_vstatTol_of_le_sqrt_min {p p' δ : ℝ}
 /-- Transferring strict Bernoulli `vstatTol` exceedance `vstatTol q N < q - p` to a strict lower
 bound `√(p(1 - p) / (2 N)) < q - p` in terms of `p`. -/
 theorem sqrt_div_two_lt_of_vstatTol_lt {p q N : ℝ} (hN : 0 < N)
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
+    (hp0 : 0 ≤ p) (hq1 : q ≤ 1)
     (hlt : vstatTol q N < q - p) :
     Real.sqrt (p * (1 - p) / (2 * N)) < q - p := by
-  have ⟨h1, h2⟩ := lt_of_max_sqrt_div_lt hN (mul_nonneg hq0 (sub_nonneg.mpr hq1)) hlt
+  have ⟨h1, h2⟩ := lt_of_max_sqrt_div_lt hN hlt
   have hdiff_pos : 0 < q - p := lt_trans (one_div_pos.mpr hN) h1
+  have hp1 : p ≤ 1 := (sub_pos.mp hdiff_pos).le.trans hq1
   have hvar_diff : p * (1 - p) - q * (1 - q) ≤ q - p := by
     have hsum : q + p - 1 ≤ 1 := by
       have : q + p ≤ 1 + 1 := add_le_add hq1 hp1
