@@ -8902,6 +8902,7 @@ public import CslibFrontier.Logics.Propositional.ExtendedFrege.Conjectures
 public import CslibFrontier.Foundations.Data.List.Splits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Append
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Model
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE
 public import CslibFrontier.MachineLearning.UniformLearning.ExactLowDegree
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM
