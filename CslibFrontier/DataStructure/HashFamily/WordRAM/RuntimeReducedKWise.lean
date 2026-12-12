@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.AddressSpace.BridgeRand
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.ParamsInit
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -485,6 +486,13 @@ theorem not_readsWidth_resampleHashCode {r : ℕ}
     ¬(resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal).ReadsWidth := by
   simp [resampleHashCode, randFillRLoop, randFillRBody, RCode.ReadsWidth, Op.ReadsWidth,
     Op.exactBin]
+
+/-- `resampleHashCode` performs no `RCode.grow` instructions. -/
+theorem isGrowFree_resampleHashCode {r : ℕ}
+    (rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r) :
+    Cslib.WordRAM.AddressSpace.RCodeGrowFree
+      (resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal) := by
+  simp [resampleHashCode, randFillRLoop, randFillRBody, Cslib.WordRAM.AddressSpace.RCodeGrowFree]
 
 /-- **Compositional `ExecRCodeDist` specification of `resampleHashCode`**. -/
 theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}

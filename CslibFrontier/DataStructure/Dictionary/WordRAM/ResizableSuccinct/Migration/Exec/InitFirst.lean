@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
+public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.InitFirstSetup
@@ -19,7 +21,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migratio
 Compiles the empty-to-active transition (`n = 0 → n' = 1`, `N₁ = targetCap U 1`) on `insert u v`
 into the parameter-free (`¬ReadsWidth`) native `RCode .exact rResize` subroutine
 `initFirstEpochCode`, proving its distributional `O(1)` execution bound
-`initFirstEpochCode_execRCodeDist`.
+`initFirstEpochCode_codeExecDist`.
 
 ## Main definitions
 
@@ -31,7 +33,7 @@ into the parameter-free (`¬ReadsWidth`) native `RCode .exact rResize` subroutin
 ## Main results
 
 * `not_readsWidth_initFirstEpochCode`: `initFirstEpochCode` does not inspect the ambient word width.
-* `initFirstEpochCode_execRCodeDist`: distributional `ExecRCodeDist` specification within
+* `initFirstEpochCode_codeExecDist`: distributional `CodeExecDist` specification within
   `base + compactedEpochWords U V w (targetCap U 1) 1`, bounding expected instructions plus
   post-step `inEpochPotential` by `initFirstCharge`.
 -/
@@ -41,6 +43,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM.AddressSpace (CodeExecDist liftRCode ofRData)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -211,12 +214,12 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
       dsimp only [fr₁, N₁] at hsi_pot ⊢; clear * - hsi_pot
       rw [Nat.mul_comm migFactor 988]; omega⟩
 
-/-- **Distributional `0 → 1` Epoch Creation (`initFirstEpochCode_execRCodeDist`):**
+/-- **Distributional `0 → 1` Epoch Creation (`initFirstEpochCode_codeExecDist`):**
 From the 8-word empty dictionary state (`n = 0`, `N = 0`) at `base`, `initFirstEpochCode` creates
 the first active epoch `(N₁, 1, 1)` (`N₁ = targetCap U 1`) containing `(u, v)` under a fresh
 uniform `QuotHashSeed U N₁`, never exceeding `base + compactedEpochWords U V w N₁ 1` and bounding
 expected instructions plus post-step `inEpochPotential` by `initFirstCharge`. -/
-theorem initFirstEpochCode_execRCodeDist {U V w base : ℕ} (u : Fin U) (v : ℕ) {x : RData rResize}
+theorem initFirstEpochCode_codeExecDist {U V w base : ℕ} (u : Fin U) (v : ℕ) {x : RData rResize}
     (hx : x.Bounded w)
     (hfr : x.frontier = base + 8)
     (hhdr : RootHeaderValid U V w 0 0 0 base x.mem)
@@ -228,8 +231,8 @@ theorem initFirstEpochCode_execRCodeDist {U V w base : ℕ} (u : Fin U) (v : ℕ
     let N₁ := targetCap U 1
     let fr₁ := base + compactedEpochWords U V w N₁ 1
     ∃ (zOf : QuotHashSeed U N₁ → RData rResize) (T_init : ℝ≥0∞),
-      ExecRCodeDist w initFirstEpochCode x
-        ((PMF.uniformOfFintype (QuotHashSeed U N₁)).map zOf) T_init fr₁ ∧
+      CodeExecDist w (liftRCode initFirstEpochCode) (ofRData w x) (fun _ => fr₁) T_init
+        (((PMF.uniformOfFintype (QuotHashSeed U N₁)).map zOf).map (ofRData w)) ∧
       (∀ θ,
         (zOf θ).Bounded w ∧
         (zOf θ).frontier = fr₁ ∧
@@ -261,7 +264,9 @@ theorem initFirstEpochCode_execRCodeDist {U V w base : ℕ} (u : Fin U) (v : ℕ
           ⟨z.mem, z.frontier⟩ ∧
         z.regs mBase = base ∧
         (∀ addr < base, z.mem addr = x.mem addr))
-      hw hU hN₁U hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
+      hw hU hN₁U hx isRandFree_initFirstSetupCode
+      (by simp [initFirstFinishCleanCode, RCode.IsRandFree])
+      hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
       (fun θ y_rs hfr_y hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=
           initFirstFinishCode_exec u v hv_lt hfit_peak hy_set_b hy_set_fr habi_set hbelow_set

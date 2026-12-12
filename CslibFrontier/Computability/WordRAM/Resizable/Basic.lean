@@ -465,6 +465,9 @@ where
     | .loop _ body | .loopUntil _ body => go body
     | .skip | .op _ | .grow _ | .shrink => isTrue trivial
 
+@[simp] theorem isRandFree_ofCode (c : Code B r) : (ofCode c).IsRandFree ↔ c.IsRandFree := by
+  induction c <;> simp_all [ofCode, IsRandFree, Code.IsRandFree]
+
 /-- Map a basis simulation across `RCode B r`. -/
 def mapSimulates (φ : B.Simulates B') : RCode B r → RCode B' r
   | .skip => .skip
@@ -1040,6 +1043,10 @@ theorem growZeroCode_not_readsWidth (count result cur idx zero one : Fin r) :
     ¬(growZeroCode count result cur idx zero one).ReadsWidth := by
   simp [growZeroCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin]
 
+theorem growZeroCode_isRandFree (count result cur idx zero one : Fin r) :
+    (growZeroCode count result cur idx zero one).IsRandFree := by
+  simp [growZeroCode, RCode.IsRandFree]
+
 /-- **Derived `Θ(k + 1)` zero-initialized growth (`growZeroCode_exec`).** -/
 theorem growZeroCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin r} {x : RData r}
     (hx : x.Bounded w) (hd : [count, result, cur, idx, zero, one].Nodup) (h1 : Fits w 1)
@@ -1114,6 +1121,10 @@ def shrinkCode (count idx zero one : Fin r) : RCode .exact r :=
 theorem shrinkCode_not_readsWidth (count idx zero one : Fin r) :
     ¬(shrinkCode count idx zero one).ReadsWidth := by
   simp [shrinkCode, RCode.ReadsWidth, Op.ReadsWidth, Op.exactBin]
+
+theorem shrinkCode_isRandFree (count idx zero one : Fin r) :
+    (shrinkCode count idx zero one).IsRandFree := by
+  simp [shrinkCode, RCode.IsRandFree]
 /-- **Derived `Θ(k + 1)` multi-word shrink (`shrinkCode_exec`).** -/
 theorem shrinkCode_exec {w L_peak : ℕ} {count idx zero one : Fin r} {x : RData r}
     (hx : x.Bounded w) (hd : [count, idx, zero, one].Nodup) (h1 : Fits w 1)

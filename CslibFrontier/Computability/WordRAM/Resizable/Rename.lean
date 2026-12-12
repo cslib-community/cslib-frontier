@@ -152,6 +152,10 @@ def RCode.rename (f : Fin r → Fin r') : RCode B r → RCode B r'
   | loop _ _ ih | loopUntil _ _ ih => exact ih
   | skip | rand _ _ | grow _ | shrink => rfl
 
+@[simp] theorem RCode.isRandFree_rename (f : Fin r → Fin r') (c : RCode B r) :
+    (c.rename f).IsRandFree ↔ c.IsRandFree := by
+  induction c <;> simp_all [RCode.rename, RCode.IsRandFree]
+
 /-- Evaluating a renamed instruction on `RData r'` commutes with `RData.comap` and `RData.extend`.
 -/
 theorem evalResizable_rename {f : Fin r → Fin r'} (hf : f.Injective) (o : Op B r) (w : ℕ)
