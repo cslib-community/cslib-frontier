@@ -2421,6 +2421,7 @@ public import CslibFrontier.Computability.WordRAM.CountingLoop
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingSource
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Model
+public import CslibFrontier.Computability.Streaming.GapHamming.OneWay
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Spec
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
@@ -5950,6 +5951,7 @@ public import CslibFrontier.Foundations.Quantum.KitaevSpectral
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.NisanSpace
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase2Trie
 public import CslibFrontier.Algorithms.WordRAM.MergeSort
+public import CslibFrontier.Computability.Streaming.GapHamming.IndexBound
 public import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
 public import CslibFrontier.Foundations.Quantum.Algebra.CHSHRigidity
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation
