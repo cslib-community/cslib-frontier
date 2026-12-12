@@ -8,8 +8,11 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Computability/ContextFreeGrammar.lean`)
 
 public import CslibFrontier.Init
+public import Cslib.Foundations.Relation.Defs
+public import Cslib.Foundations.Relation.RelatesInSteps
 public import Mathlib.Computability.ContextFreeGrammar
 public import Mathlib.Data.Set.Countable
+import Cslib.Foundations.Relation.Termination
 import Mathlib.Data.Finset.Union
 
 /-!
@@ -29,10 +32,16 @@ open leanprover-community/mathlib4#33601.
 
 ## Main results
 
+* `ContextFreeGrammar.relatesInSteps_append_split`: step-counting decomposition of derivations
+  from `u ++ v` into derivations from `u` and `v`.
 * `ContextFreeGrammar.derives_append_iff`: `u ++ v` derives `w` iff `w = x ++ y` with `u`
   deriving `x` and `v` deriving `y`; `Derives.append_split` is the forward direction and
   `Derives.append` the converse.
-* `ContextFreeGrammar.derives_map_terminal_iff`: a word of terminals derives only itself.
+* `ContextFreeGrammar.relatesInSteps_map_terminal_iff`,
+  `ContextFreeGrammar.derives_map_terminal_iff`: a word of terminals derives only itself (in `0`
+  steps).
+* `ContextFreeGrammar.normal_produces_iff`: a sentential form is normal (blocked) for `g` iff no
+  rule of `g` has its left-hand side occurring in it.
 * `ContextFreeGrammar.produces_nonterminal_iff`, `ContextFreeGrammar.derives_nonterminal_iff`:
   one-step rewrites and derivations from a single nonterminal.
 * `Symbol.map`, `ContextFreeRule.map`, `ContextFreeGrammar.produces_map_iff`,
@@ -53,27 +62,40 @@ namespace ContextFreeGrammar
 
 variable {T : Type*} {g : ContextFreeGrammar T}
 
-/-- A derivation from a concatenation splits into derivations from the two parts. -/
-theorem Derives.append_split {u v w : List (Symbol T g.NT)} (h : g.Derives (u ++ v) w) :
-    ∃ x y, g.Derives u x ∧ g.Derives v y ∧ w = x ++ y := by
+/-- Step-counting version of `ContextFreeGrammar.Derives.append_split`: a derivation of length `n`
+from `u ++ v` splits into derivations from `u` and `v` whose step counts sum to `n`. -/
+theorem relatesInSteps_append_split {u v w : List (Symbol T g.NT)} {n : ℕ}
+    (h : Relation.RelatesInSteps g.Produces (u ++ v) w n) :
+    ∃ x y n₁ n₂, Relation.RelatesInSteps g.Produces u x n₁ ∧
+      Relation.RelatesInSteps g.Produces v y n₂ ∧ n₁ + n₂ = n ∧ w = x ++ y := by
   induction h with
-  | refl => exact ⟨u, v, .refl _, .refl _, rfl⟩
-  | tail _ hp ih =>
-    obtain ⟨x, y, hx, hy, rfl⟩ := ih
+  | refl => exact ⟨u, v, 0, 0, .refl _, .refl _, rfl, rfl⟩
+  | tail _ _ _ _ hp ih =>
+    obtain ⟨x, y, n₁, n₂, hx, hy, hsum, rfl⟩ := ih
     obtain ⟨r, hr, hrw⟩ := hp
     obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
     rw [List.append_assoc, List.singleton_append, List.append_eq_append_iff] at hpq
     rcases hpq with ⟨c, rfl, rfl⟩ | ⟨_ | ⟨d, c⟩, rfl, hc⟩
-    · refine ⟨x, c ++ r.output ++ q, hx, hy.trans_produces ⟨r, hr, ?_⟩, by simp⟩
+    · refine ⟨x, c ++ r.output ++ q, n₁, n₂ + 1, hx, .tail _ _ _ _ hy ⟨r, hr, ?_⟩, by omega,
+        by simp⟩
       simpa using ContextFreeRule.rewrites_of_exists_parts r c q
     · rw [List.nil_append] at hc
       subst hc
-      refine ⟨p, r.output ++ q, by simpa using hx, hy.trans_produces ⟨r, hr, ?_⟩, by simp⟩
+      refine ⟨p, r.output ++ q, n₁, n₂ + 1, by simpa using hx, .tail _ _ _ _ hy ⟨r, hr, ?_⟩,
+        by omega, by simp⟩
       simpa using ContextFreeRule.rewrites_of_exists_parts r [] q
     · rw [List.cons_append, List.cons.injEq] at hc
       obtain ⟨rfl, rfl⟩ := hc
-      refine ⟨p ++ r.output ++ c, y, hx.trans_produces ⟨r, hr, ?_⟩, hy, by simp⟩
+      refine ⟨p ++ r.output ++ c, y, n₁ + 1, n₂, .tail _ _ _ _ hx ⟨r, hr, ?_⟩, hy, by omega,
+        by simp⟩
       simpa using ContextFreeRule.rewrites_of_exists_parts r p c
+
+/-- A derivation from a concatenation splits into derivations from the two parts. -/
+theorem Derives.append_split {u v w : List (Symbol T g.NT)} (h : g.Derives (u ++ v) w) :
+    ∃ x y, g.Derives u x ∧ g.Derives v y ∧ w = x ++ y := by
+  obtain ⟨n, hn⟩ := h.relatesInSteps
+  obtain ⟨x, y, _, _, hx, hy, -, rfl⟩ := relatesInSteps_append_split hn
+  exact ⟨x, y, hx.reflTransGen, hy.reflTransGen, rfl⟩
 
 /-- Derivations from two words combine into a derivation from their concatenation. -/
 theorem Derives.append {u v x y : List (Symbol T g.NT)} (hu : g.Derives u x)
@@ -86,14 +108,40 @@ theorem derives_append_iff {u v w : List (Symbol T g.NT)} :
     g.Derives (u ++ v) w ↔ ∃ x y, g.Derives u x ∧ g.Derives v y ∧ w = x ++ y :=
   ⟨Derives.append_split, fun ⟨_, _, hx, hy, h⟩ => h ▸ hx.append hy⟩
 
+/-- A word of terminals rewrites in `n` steps only to itself in `0` steps. -/
+theorem relatesInSteps_map_terminal_iff {w : List T} {v : List (Symbol T g.NT)} {n : ℕ} :
+    Relation.RelatesInSteps g.Produces (w.map Symbol.terminal) v n ↔
+      v = w.map Symbol.terminal ∧ n = 0 := by
+  constructor
+  · intro h
+    cases n with
+    | zero => exact ⟨h.zero.symm, rfl⟩
+    | succ _ =>
+      obtain ⟨_, hu, -⟩ := h.succ'
+      obtain ⟨r, -, hr⟩ := hu.exists_nonterminal_input_mem
+      simp at hr
+  · rintro ⟨rfl, rfl⟩
+    exact .refl _
+
 /-- A word of terminals derives only itself. -/
 theorem derives_map_terminal_iff {w : List T} {v : List (Symbol T g.NT)} :
     g.Derives (w.map Symbol.terminal) v ↔ v = w.map Symbol.terminal := by
   refine ⟨fun h => ?_, fun h => h ▸ .refl _⟩
-  rcases h.eq_or_head with h | ⟨u, hu, -⟩
-  · exact h.symm
-  · obtain ⟨r, -, hr⟩ := hu.exists_nonterminal_input_mem
-    simp at hr
+  obtain ⟨n, hn⟩ := h.relatesInSteps
+  exact (relatesInSteps_map_terminal_iff.mp hn).1
+
+/-- A sentential form `v` is normal (blocked) for `g` iff no rule of `g` has its left-hand side
+occurring in `v`. -/
+theorem normal_produces_iff (v : List (Symbol T g.NT)) :
+    Relation.Normal g.Produces v ↔ ∀ r ∈ g.rules, Symbol.nonterminal r.input ∉ v := by
+  rw [Relation.normal_iff]
+  constructor
+  · intro hnorm r hr hmem
+    obtain ⟨p, q, rfl⟩ := List.append_of_mem hmem
+    have hrw := ContextFreeRule.rewrites_of_exists_parts r p q
+    exact hnorm (p ++ r.output ++ q) ⟨r, hr, by simpa [List.append_assoc] using hrw⟩
+  · intro hno w ⟨r, hr, hrw⟩
+    exact hno r hr hrw.nonterminal_input_mem
 
 /-- A single nonterminal `A` rewrites in one step to `v` exactly when `v` is the output of a rule
 with input `A`. -/

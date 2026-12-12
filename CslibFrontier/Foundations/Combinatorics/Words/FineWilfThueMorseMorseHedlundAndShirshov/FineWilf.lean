@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Bool.Basic
+public import Mathlib.Data.List.PeriodicityLemma
 
+import CslibFrontier.Foundations.Data.List.Period
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Fin
@@ -21,31 +23,27 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Fine–Wilf Periodicity Theorem and Unit-Exact Extremal Word
+# Fine–Wilf Unit-Exact Extremal Word
 
-Strictly zero-`Real`, zero-`Complex`, and completely computable formalization of N. J. Fine and
-H. S. Wilf's (1965) periodicity theorem together with its unit-exact binary sharpness construction
-`fineWilfExtremalWord`.
+Strictly zero-`Real`, zero-`Complex`, and completely computable formalization of the unit-exact
+binary sharpness construction `fineWilfExtremalWord` for N. J. Fine and H. S. Wilf's (1965)
+periodicity theorem, stated directly against Mathlib's `List.HasPeriod` and `List.HasPeriod.gcd`
+(`Mathlib.Data.List.PeriodicityLemma`).
 
 ## Main definitions
 
-* `Cslib.Combinatorics.Words.IsWordPeriod`: finite-word periodicity `w[i] = w[j]` whenever
-  `j = i + p`.
 * `Cslib.Combinatorics.Words.fineWilfExtremalWord`: closed-form binary extremal Fine–Wilf word of
   length `p + q - Nat.gcd p q - 1` whenever `¬ (p ∣ q)` and `¬ (q ∣ p)`.
 
 ## Main results
 
-* `Cslib.Combinatorics.Words.fine_wilf_isWordPeriod`: every finite word `w` with periods
-  `p, q ≥ 1` and `p + q - Nat.gcd p q ≤ w.length` also has period `Nat.gcd p q`.
 * `Cslib.Combinatorics.Words.fineWilfExtremalWord_spec_and_iff`: `fineWilfExtremalWord p q`
-  witnesses unit-exact sharpness whenever `¬ (p ∣ q)` and `¬ (q ∣ p)`, and a binary counterexample
-  of length `p + q - Nat.gcd p q - 1` exists iff `¬ (p ∣ q) ∧ ¬ (q ∣ p)`.
+  witnesses unit-exact sharpness for `List.HasPeriod.gcd` whenever `¬ (p ∣ q)` and `¬ (q ∣ p)`,
+  and a binary counterexample of length `p + q - Nat.gcd p q - 1` exists iff
+  `¬ (p ∣ q) ∧ ¬ (q ∣ p)`.
 
 ## Implementation notes
 
-* `fine_wilf_isWordPeriod` proceeds by strong induction on `p + q` via the Euclidean drop step
-  `w.drop p₁` (`fine_wilf_lift_drop`), avoiding any noncomputable reasoning or real analysis.
 * `fineWilfExtremalWord` cuts the `p'`-step cycle modulo `M = p' + q'` (for `p' = p / d`,
   `q' = q / d`, `d = Nat.gcd p q`) at the two missing positions `M - 2` and `M - 1`, placing the
   resulting indicator on residue class `d - 1` modulo `d`. Bijectivity of coprime modular
@@ -63,24 +61,6 @@ assert_not_exists Real
 assert_not_exists Complex
 
 namespace Cslib.Combinatorics.Words
-
-universe u
-
-section Periodicity
-
-variable {α : Type u}
-
-/-- A finite word `w : List α` has period `p : ℕ` if `w[i] = w[j]` whenever `i, j < w.length`
-and `j = i + p`. -/
-@[expose] def IsWordPeriod (w : List α) (p : ℕ) : Prop :=
-  ∀ (i j : ℕ) (hi : i < w.length) (hj : j < w.length), j = i + p → w[i] = w[j]
-
-/-- Computable decidability of `IsWordPeriod`. -/
-instance instDecidableIsWordPeriod [DecidableEq α] (w : List α) (p : ℕ) :
-    Decidable (IsWordPeriod w p) :=
-  decidable_of_iff (∀ a b : Fin w.length, b.val = a.val + p → w[a.val] = w[b.val])
-    ⟨fun h i j hi hj hji => h ⟨i, hi⟩ ⟨j, hj⟩ hji,
-     fun h a b hba => h a.val b.val a.isLt b.isLt hba⟩
 
 /-- Closed-form binary extremal Fine–Wilf word of exact length `p + q - Nat.gcd p q - 1` when
 `¬ (p ∣ q)` and `¬ (q ∣ p)` (cutting the `p'`-step cycle modulo `p' + q'` at `M - 2` and `M - 1`
@@ -102,125 +82,6 @@ for `p' = p / d, q' = q / d`, and placing it on residue class `d - 1` modulo `d 
         let pos := u * (i / d) % M
         decide (r₁ < pos ∧ pos < r₂)
       else false
-
-private theorem isWordPeriod_mul {w : List α} {d : ℕ} (hwd : IsWordPeriod w d) :
-    ∀ m : ℕ, IsWordPeriod w (m * d)
-  | 0 => fun i j _ _ hji => by
-    have hij : i = j := by omega
-    subst hij
-    rfl
-  | m + 1 => fun i j hi hj hji => by
-    have hmul : (m + 1) * d = m * d + d := by ring
-    have hmid : i + m * d < w.length := by omega
-    have h1 := isWordPeriod_mul hwd m i (i + m * d) hi hmid rfl
-    have h2 := hwd (i + m * d) j hmid hj (by omega)
-    exact h1.trans h2
-
-/-- Euclidean reduction step for Fine–Wilf when `p₁ < q₁`: assuming `w.drop p₁` has period
-`d = Nat.gcd p₁ q₁`, lift period `d` back to the full word `w`. -/
-private theorem fine_wilf_lift_drop {w : List α} {p₁ q₁ : ℕ} (hp₁ : 1 ≤ p₁) (hlt : p₁ < q₁)
-    (hwp₁ : IsWordPeriod w p₁)
-    (hlen₁ : p₁ + q₁ - Nat.gcd p₁ q₁ ≤ w.length)
-    (hwd' : IsWordPeriod (w.drop p₁) (Nat.gcd p₁ q₁)) :
-    IsWordPeriod w (Nat.gcd p₁ q₁) := by
-  set d := Nat.gcd p₁ q₁
-  have hd_pos : 1 ≤ d := Nat.gcd_pos_of_pos_left q₁ hp₁
-  have hd_p : d ∣ p₁ := Nat.gcd_dvd_left p₁ q₁
-  have hd_q : d ∣ q₁ := Nat.gcd_dvd_right p₁ q₁
-  have hpd_le_q : p₁ + d ≤ q₁ := by
-    obtain ⟨a, ha⟩ := hd_p
-    obtain ⟨b, hb⟩ := hd_q
-    have hab : a < b := by nlinarith
-    have : a + 1 ≤ b := hab
-    nlinarith
-  have hwd'_mul := isWordPeriod_mul hwd'
-  intro i j hi hj hji
-  -- Split on whether `i, j` both lie in the suffix `≥ p₁`, both in the prefix `< p₁`, or straddle.
-  by_cases hpi : p₁ ≤ i
-  · have h1 := hwd' (i - p₁) (j - p₁) (by rw [List.length_drop]; omega)
-      (by rw [List.length_drop]; omega) (by omega)
-    simp only [List.getElem_drop] at h1
-    have heq1 : p₁ + (i - p₁) = i := by omega
-    have heq2 : p₁ + (j - p₁) = j := by omega
-    simpa [heq1, heq2] using h1
-  · by_cases hjp : j < p₁
-    · have hjp_lt : j + p₁ < w.length := by omega
-      have h1 := hwp₁ i (i + p₁) hi (by omega) rfl
-      have h2 := hwd' i j (by rw [List.length_drop]; omega)
-        (by rw [List.length_drop]; omega) hji
-      have h3 := hwp₁ j (j + p₁) hj hjp_lt rfl
-      simp only [List.getElem_drop] at h2
-      have hi_eq : p₁ + i = i + p₁ := Nat.add_comm p₁ i
-      have hj_eq : p₁ + j = j + p₁ := Nat.add_comm p₁ j
-      simp only [hi_eq, hj_eq] at h2
-      exact h1.trans (h2.trans h3.symm)
-    · have hip_lt : i + p₁ < w.length := by omega
-      have h1 := hwp₁ i (i + p₁) hi hip_lt rfl
-      have hd_le_p1 : d ≤ p₁ := Nat.le_of_dvd hp₁ hd_p
-      have hmul_eq : (p₁ / d - 1) * d = p₁ - d := by
-        have hdiv : p₁ / d * d = p₁ := Nat.div_mul_cancel hd_p
-        rw [Nat.sub_mul, one_mul, hdiv]
-      have h2 := hwd'_mul (p₁ / d - 1) (j - p₁) i
-        (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
-        (by rw [hmul_eq]; omega)
-      simp only [List.getElem_drop] at h2
-      have heq1 : p₁ + (j - p₁) = j := by omega
-      have heq2 : p₁ + i = i + p₁ := Nat.add_comm p₁ i
-      simp only [heq1, heq2] at h2
-      exact h1.trans h2.symm
-
-/-- **Fine and Wilf's periodicity theorem (Fine–Wilf 1965):** for every word `w : List α` and all
-`p, q ≥ 1`, if `w` has periods `p` and `q` and `p + q - Nat.gcd p q ≤ w.length`, then `w` has
-period `Nat.gcd p q`. -/
-theorem fine_wilf_isWordPeriod {w : List α} {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤ q)
-    (hwp : IsWordPeriod w p) (hwq : IsWordPeriod w q)
-    (hlen : p + q - Nat.gcd p q ≤ w.length) :
-    IsWordPeriod w (Nat.gcd p q) := by
-  suffices hmain : ∀ s : ℕ, ∀ {w : List α} {p q : ℕ}, p + q = s → 1 ≤ p → 1 ≤ q →
-      IsWordPeriod w p → IsWordPeriod w q → p + q - Nat.gcd p q ≤ w.length →
-      IsWordPeriod w (Nat.gcd p q) from
-    hmain (p + q) rfl hp hq hwp hwq hlen
-  intro s
-  induction s using Nat.strong_induction_on with
-  | _ s ih =>
-    intro w p q hsum hp hq hwp hwq hlen
-    -- Asymmetric Euclidean step `p₁ < q₁`: drop `p₁` letters and apply the induction hypothesis.
-    have hstep : ∀ {p₁ q₁ : ℕ}, p₁ + q₁ = s → 1 ≤ p₁ → p₁ < q₁ →
-        IsWordPeriod w p₁ → IsWordPeriod w q₁ → p₁ + q₁ - Nat.gcd p₁ q₁ ≤ w.length →
-        IsWordPeriod w (Nat.gcd p₁ q₁) := by
-      intro p₁ q₁ hsum₁ hp₁ hlt hwp₁ hwq₁ hlen₁
-      set q' := q₁ - p₁
-      have hq'_pos : 1 ≤ q' := by omega
-      have hgcd' : Nat.gcd p₁ q' = Nat.gcd p₁ q₁ := by
-        have hqeq : q₁ = q' + p₁ := by omega
-        have h1 : Nat.gcd p₁ (q' + p₁) = Nat.gcd p₁ q' := Nat.gcd_add_self_right p₁ q'
-        rw [← hqeq] at h1
-        exact h1.symm
-      have hw'_len : p₁ + q' - Nat.gcd p₁ q' ≤ (w.drop p₁).length := by
-        rw [List.length_drop, hgcd']
-        omega
-      have hwp' : IsWordPeriod (w.drop p₁) p₁ := fun i j hi hj hji => by
-        rw [List.length_drop] at hi hj
-        simp only [List.getElem_drop]
-        exact hwp₁ (p₁ + i) (p₁ + j) (by omega) (by omega) (by omega)
-      have hwq' : IsWordPeriod (w.drop p₁) q' := fun i j hi hj hji => by
-        rw [List.length_drop] at hi hj
-        simp only [List.getElem_drop]
-        have h1 := hwp₁ i (p₁ + i) (by omega) (by omega) (by omega)
-        have h2 := hwq₁ i (p₁ + j) (by omega) (by omega) (by omega)
-        exact h1.symm.trans h2
-      have hwd' : IsWordPeriod (w.drop p₁) (Nat.gcd p₁ q₁) := by
-        rw [← hgcd']
-        exact ih (p₁ + q') (by omega) rfl hp₁ hq'_pos hwp' hwq' hw'_len
-      exact fine_wilf_lift_drop hp₁ hlt hwp₁ hlen₁ hwd'
-    rcases lt_trichotomy p q with hlt | rfl | hgt
-    · exact hstep hsum hp hlt hwp hwq hlen
-    · rw [Nat.gcd_self]
-      exact hwp
-    · rw [Nat.gcd_comm]
-      exact hstep (by omega) hq hgt hwq hwp (by rw [Nat.gcd_comm]; omega)
-
-end Periodicity
 
 /-- Multiplication by any `c` coprime to `M > 0` is a bijection on `Fin M`. -/
 private theorem mul_mod_bijective_of_coprime {M : ℕ} (hM : 0 < M) {c : ℕ} (hc : Nat.Coprime c M) :
@@ -290,9 +151,9 @@ private theorem decide_open_interval_mod_step {M r₁ r₂ x y : ℕ} (hx : x < 
 private theorem fineWilfExtremalWord_spec {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤ q)
     (hnpq : ¬ (p ∣ q)) (hnqp : ¬ (q ∣ p)) :
     (fineWilfExtremalWord p q).length = p + q - Nat.gcd p q - 1 ∧
-      IsWordPeriod (fineWilfExtremalWord p q) p ∧
-      IsWordPeriod (fineWilfExtremalWord p q) q ∧
-      ¬ IsWordPeriod (fineWilfExtremalWord p q) (Nat.gcd p q) := by
+      (fineWilfExtremalWord p q).HasPeriod p ∧
+      (fineWilfExtremalWord p q).HasPeriod q ∧
+      ¬ (fineWilfExtremalWord p q).HasPeriod (Nat.gcd p q) := by
   -- Phase 1: Reduce `p, q` by `d = Nat.gcd p q` to coprime `p', q' ≥ 2` and modulus `M = p' + q'`.
   set d := Nat.gcd p q
   have hd_pos : 1 ≤ d := Nat.gcd_pos_of_pos_left q hp
@@ -447,34 +308,34 @@ private theorem fineWilfExtremalWord_spec {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤
       rw [min_eq_right hle, max_eq_left hle]
       exact ⟨hnb, hna⟩
   have hr₂_lt : r₂ < M := max_lt ha_lt hb_lt
-  have hper_p : IsWordPeriod w p := fun i j hi hj hji => by
-    rw [hw_get i hi, hw_get j hj]
-    have hmod_eq : j % d = i % d := by
-      rw [hji, ← hp_eq, Nat.add_mul_mod_self_left]
+  have hper_p : w.HasPeriod p := List.hasPeriod_iff_getElem.mpr fun i hi => by
+    rw [hw_get i (by omega), hw_get (i + p) hi]
+    have hmod_eq : (i + p) % d = i % d := by
+      rw [← hp_eq, Nat.add_mul_mod_self_left]
     rw [hmod_eq]
     by_cases hm : i % d = d - 1
     · simp only [hm, ↓reduceIte]
-      have hi_lt : i / d < M - 2 := hdiv_lt i (hw_len ▸ hi) hm
-      have hj_lt : j / d < M - 2 := hdiv_lt j (hw_len ▸ hj) (hmod_eq.trans hm)
-      have hjd : j / d = i / d + p' := by
-        rw [hji, ← hp_eq, Nat.add_mul_div_left _ _ hd_pos]
+      have hi_lt : i / d < M - 2 := hdiv_lt i (by omega) hm
+      have hj_lt : (i + p) / d < M - 2 := hdiv_lt (i + p) (hw_len ▸ hi) (hmod_eq.trans hm)
+      have hjd : (i + p) / d = i / d + p' := by
+        rw [← hp_eq, Nat.add_mul_div_left _ _ hd_pos]
       rw [hjd]
       exact decide_open_interval_mod_step (Nat.mod_lt _ hM_pos) hr₂_lt
         (hnot_ab _ hi_lt).left (hnot_ab _ hi_lt).right
         (hnot_ab _ (hjd ▸ hj_lt)).left (hnot_ab _ (hjd ▸ hj_lt)).right
         (hstep_p' (i / d))
     · simp only [hm, ↓reduceIte]
-  have hper_q : IsWordPeriod w q := fun i j hi hj hji => by
-    rw [hw_get i hi, hw_get j hj]
-    have hmod_eq : j % d = i % d := by
-      rw [hji, ← hq_eq, Nat.add_mul_mod_self_left]
+  have hper_q : w.HasPeriod q := List.hasPeriod_iff_getElem.mpr fun i hi => by
+    rw [hw_get i (by omega), hw_get (i + q) hi]
+    have hmod_eq : (i + q) % d = i % d := by
+      rw [← hq_eq, Nat.add_mul_mod_self_left]
     rw [hmod_eq]
     by_cases hm : i % d = d - 1
     · simp only [hm, ↓reduceIte]
-      have hi_lt : i / d < M - 2 := hdiv_lt i (hw_len ▸ hi) hm
-      have hj_lt : j / d < M - 2 := hdiv_lt j (hw_len ▸ hj) (hmod_eq.trans hm)
-      have hjd : j / d = i / d + q' := by
-        rw [hji, ← hq_eq, Nat.add_mul_div_left _ _ hd_pos]
+      have hi_lt : i / d < M - 2 := hdiv_lt i (by omega) hm
+      have hj_lt : (i + q) / d < M - 2 := hdiv_lt (i + q) (hw_len ▸ hi) (hmod_eq.trans hm)
+      have hjd : (i + q) / d = i / d + q' := by
+        rw [← hq_eq, Nat.add_mul_div_left _ _ hd_pos]
       rw [hjd]
       exact (decide_open_interval_mod_step (Nat.mod_lt _ hM_pos) hr₂_lt
         (hnot_ab _ (hjd ▸ hj_lt)).left (hnot_ab _ (hjd ▸ hj_lt)).right
@@ -482,15 +343,16 @@ private theorem fineWilfExtremalWord_spec {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤
         (hstep_q' (i / d)).symm).symm
     · simp only [hm, ↓reduceIte]
   -- Phase 5: Show `d` is not a period by finding `true` and `false` entries on residue `d - 1`.
-  have hnot_d : ¬ IsWordPeriod w d := by
+  have hnot_d : ¬ w.HasPeriod d := by
     intro hwd
     have hd1_lt : d - 1 < w.length := by
       rw [hw_len, hbound_d]
       have : d * 2 ≤ d * (M - 1) := Nat.mul_le_mul_left d (show 2 ≤ M - 1 by omega)
       omega
     have hconst : ∀ k : ℕ, (hk : d * k + (d - 1) < w.length) →
-        w[d - 1]'hd1_lt = w[d * k + (d - 1)]'hk := fun k hk =>
-      isWordPeriod_mul hwd k (d - 1) (d * k + (d - 1)) hd1_lt hk (by rw [Nat.mul_comm]; omega)
+        w[d - 1]'hd1_lt = w[d * k + (d - 1)]'hk := fun k hk => by
+      have h1 := List.hasPeriod_iff_getElem.mp (hwd.of_dvd (dvd_mul_right d k)) (d - 1) (by omega)
+      simpa only [Nat.add_comm (d - 1) (d * k)] using h1
     obtain ⟨k₁, hk₁⟩ := hpos_bij.right ⟨r₁ + 1, by omega⟩
     let t_out : ℕ := if 0 < r₁ then 0 else M - 1
     have ht_lt : t_out < M := by
@@ -564,11 +426,11 @@ hence a counterexample of length `p + q - Nat.gcd p q - 1` exists iff `¬ (p ∣
 theorem fineWilfExtremalWord_spec_and_iff {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤ q) :
     (¬ (p ∣ q) → ¬ (q ∣ p) →
       (fineWilfExtremalWord p q).length = p + q - Nat.gcd p q - 1 ∧
-        IsWordPeriod (fineWilfExtremalWord p q) p ∧
-        IsWordPeriod (fineWilfExtremalWord p q) q ∧
-        ¬ IsWordPeriod (fineWilfExtremalWord p q) (Nat.gcd p q)) ∧
+        (fineWilfExtremalWord p q).HasPeriod p ∧
+        (fineWilfExtremalWord p q).HasPeriod q ∧
+        ¬ (fineWilfExtremalWord p q).HasPeriod (Nat.gcd p q)) ∧
       ((∃ w : List Bool, w.length = p + q - Nat.gcd p q - 1 ∧
-          IsWordPeriod w p ∧ IsWordPeriod w q ∧ ¬ IsWordPeriod w (Nat.gcd p q)) ↔
+          w.HasPeriod p ∧ w.HasPeriod q ∧ ¬ w.HasPeriod (Nat.gcd p q)) ↔
         ¬ (p ∣ q) ∧ ¬ (q ∣ p)) := by
   refine ⟨fun h1 h2 => fineWilfExtremalWord_spec hp hq h1 h2,
     ⟨?_, fun ⟨h1, h2⟩ => ⟨fineWilfExtremalWord p q, fineWilfExtremalWord_spec hp hq h1 h2⟩⟩⟩

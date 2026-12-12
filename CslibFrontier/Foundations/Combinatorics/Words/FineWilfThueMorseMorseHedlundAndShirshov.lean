@@ -23,9 +23,9 @@ Umbrella module re-exporting strictly zero-`Real`, zero-`Complex`, and completel
 prefix-interval utilities in `CslibFrontier/Foundations/Data/List/Lex.lean`). Sub-modules under
 `CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov`:
 
-* `FineWilf`: Fine and Wilf's (1965) periodicity theorem (`fine_wilf_isWordPeriod`) and closed-form
-  unit-exact binary extremal counterexample (`fineWilfExtremalWord`,
-  `fineWilfExtremalWord_spec_and_iff`).
+* `FineWilf`: closed-form unit-exact binary extremal counterexample (`fineWilfExtremalWord`,
+  `fineWilfExtremalWord_spec_and_iff`) witnessing sharpness of Mathlib's Fine–Wilf periodicity
+  theorem (`List.HasPeriod.gcd`).
 * `ThueMorse`: infinite-word slices and word powers (`wordSlice`, `IsInfWordFactor`, `wordPow`),
   the Prouhet–Thue–Morse binary word (`thueMorse`, `thueMorse_recurrence`,
   `prouhet_thueMorse_power_sums`, `thueMorse_overlapFree_and_cubeFree`), the binary
@@ -48,7 +48,7 @@ prefix-interval utilities in `CslibFrontier/Foundations/Data/List/Lex.lean`). Su
 
 ## Main results
 
-* `Cslib.Combinatorics.Words.fine_wilf_isWordPeriod`, `fineWilfExtremalWord_spec_and_iff`.
+* `Cslib.Combinatorics.Words.fineWilfExtremalWord_spec_and_iff`.
 * `Cslib.Combinatorics.Words.thueMorse_recurrence`, `prouhet_thueMorse_power_sums`,
   `thueMorse_overlapFree_and_cubeFree`, `binary_square_threshold_four`,
   `thueTernary_surjective_and_squareFree`.
