@@ -12,9 +12,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalan
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance`
 
-Concrete witnesses exercising malformed empty-word rejection,
-`validSyntax_eq_true_iff`, `evalSpec_eq_true_iff`, and `evalSpec_monotone_eq_true_iff`
-on positive monotone, positive non-monotone, and negative valid-syntax formula instances.
+Concrete witnesses exercising kernel reduction on exposed flat definitions (`validSyntax`,
+`evalSpec`), prefix-token balance (`formula_tokens_balance`, `exists_formula_of_balance`),
+heavy-path dyadic tree evaluation (`recEmbed`, `evalTreeB`, `evalTreeB_recEmbed_eq_eval`),
+and `validSyntax_eq_true_iff`, `evalSpec_eq_true_iff`, `evalSpec_monotone_eq_true_iff`
+on malformed, positive monotone, positive non-monotone, and negative valid-syntax instances.
 -/
 
 public section
@@ -93,5 +95,76 @@ theorem falseAndInst_spec :
   rw [ofFn_wordOf] at hy
   obtain rfl := encFormulaValue.injective hy
   exact Bool.false_ne_true hev
+
+/-- Kernel `decide` witness verifying `@[expose]` transparency of `validSyntax`, `evalSpec`,
+`treeHeight`, and `dyadicK` downstream, plus concrete prefix-balance and dyadic-tree
+evaluation witnesses (`formula_tokens_balance`, `evalTreeB_recEmbed_eq_eval`). -/
+example :
+    treeHeight 0 = 2 ∧
+    dyadicK 1 1 = 1 ∧
+    validSyntax (Fin.elim0 : BitString 0) = false ∧
+    evalSpec false (Fin.elim0 : BitString 0) = false ∧
+    evalSpec true (Fin.elim0 : BitString 0) = false := by
+  decide
+
+/-- Concrete prefix-token balance and converse reconstruction witness. -/
+example :
+    let F : Formula Boolean.signature 2 := Formula.and (.input 0) (.not (.input 1))
+    listBalSum F.tokens + 1 = F.tokens.length ∧
+    ∃ G : Formula Boolean.signature 2, G.tokens = F.tokens := by
+  intro F
+  obtain ⟨hsum, hpre⟩ := formula_tokens_balance F
+  have hvar : ∀ t ∈ F.tokens, ∀ i, t = .input i → i < 2 := by
+    intro t ht i hti
+    have htok : F.tokens = [.and, .input 0, .not, .input 1] := by
+      simp [F, Formula.tokens, Formula.and, Formula.not]
+    rw [htok] at ht
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl | rfl | rfl <;> cases hti <;> omega
+  exact ⟨hsum, exists_formula_of_balance F.tokens.length F.tokens rfl
+    (fTokLen_pos F) hvar hsum hpre⟩
+
+/-- Concrete heavy-path decomposition, kernel `evalTreeB` witness, and
+`evalTreeB_recEmbed_eq_eval` witness on `x₀ ∧ ¬ x₁`. -/
+example :
+    let v : BitString 2 := ![true, false]
+    let F : Formula Boolean.signature 2 := Formula.and (.input 0) (.not (.input 1))
+    let D := 4 * Nat.log 2 F.tokens.length + 2
+    let tag : List Bool → TreeTag := fun p =>
+      ((recEmbed v F []).find? (fun e => decide (e.1 = p))).map Prod.snd |>.getD .none
+    (heavyChain v F 0).length = 3 ∧
+    evalTreeB 1 (fun p => if p = [] then .orLeft else if p = [false] then .const1 else .none)
+      1 [] = t2Const true ∧
+    evalTreeB 1 (fun p => if p = [] then .andLeft else if p = [false] then .const1 else .none)
+      1 [] = t2Id ∧
+    evalTreeB D tag D [] = t2Const (F.eval interpretation v) ∧
+    (evalTreeB D tag D []).1 = true := by
+  intro v F D tag
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  have hmatch : ∀ e ∈ recEmbed v F [], tag e.1 = e.2 := by
+    intro e he
+    have hne : (recEmbed v F []).find? (fun e' => decide (e'.1 = e.1)) ≠ none := by
+      intro hnone
+      exact (List.find?_eq_none.mp hnone e he) (decide_eq_true rfl)
+    obtain ⟨e', he'⟩ := Option.ne_none_iff_exists'.mp hne
+    have hmem' : e' ∈ recEmbed v F [] := List.mem_of_find?_eq_some he'
+    have heq1 : e'.1 = e.1 := by
+      have hmem_find := (List.find?_eq_some_iff_append.mp he').1
+      exact of_decide_eq_true hmem_find
+    have heq2 : e'.2 = e.2 := recEmbed_uniq v F.tokens.length F [] rfl e' hmem' e he heq1
+    simp [tag, he', heq2]
+  have hnone : ∀ q : List Bool, q.length ≤ D →
+      (∀ e ∈ recEmbed v F [], e.1 ≠ [] ++ q) → tag ([] ++ q) = .none := by
+    intro q _ hno
+    have hfind : (recEmbed v F []).find? (fun e => decide (e.1 = [] ++ q)) = none :=
+      List.find?_eq_none.mpr fun e he hdec => hno e he (of_decide_eq_true hdec)
+    simp only [List.nil_append] at hfind ⊢
+    simp [tag, hfind]
+  have hev := evalTreeB_recEmbed_eq_eval D v tag F.tokens.length F D [] rfl
+    (by dsimp only [D]; omega) hmatch hnone
+  have hval : F.eval interpretation v = true := by decide
+  refine ⟨hev, ?_⟩
+  rw [hev, hval]
+  rfl
 
 end CslibFrontierTests.Computability.Circuit.Boolean.UniformNC.FormulaBalance
