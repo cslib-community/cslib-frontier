@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.NondetTuring.MemoryScan
+public import CslibFrontier.Computability.WordRAM.NondetTuring.Defs
+public import CslibFrontier.Computability.WordRAM.ListOutput
+import CslibFrontier.Computability.WordRAM.NondetTuring.MemoryScan
 
 /-!
 # Soundness and completeness of `verifyAdditiveExec` and `verifyAdditiveExecList`

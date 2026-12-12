@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.NondetTuring.SoundComplete
 public import CslibFrontier.Computability.WordRAM.NondetTuring.Complexity
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 
 /-!
 # Quasilinear Nondeterministic `MultiTapeTM` Simulation of Additive `WordRAM`
@@ -240,7 +241,7 @@ public theorem mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive {α : Type} {enc 
       at hcert_T hpair_T hsp ⊢
     omega
   have hfits (a : α) : InputFits (widthB a) ((enc a).map Bool.toNat) :=
-    inputFits_bitsToNats (by dsimp only [widthB]; nlinarith) (by dsimp only [widthB]; omega)
+    inputFits_bitsToNats (by dsimp only [widthB]; nlinarith)
   have htarget : ∀ (target : ℕ) (S : Set α),
       (∀ a, a ∈ S ↔ ∃ m ≤ stepB a,
         Executes (widthB a) p (.init ((enc a).map Bool.toNat)) target m) →

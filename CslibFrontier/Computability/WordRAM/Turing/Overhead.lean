@@ -209,7 +209,7 @@ theorem Program.ComputesInTime.computableInO_of_width
   have hExec (a : α) : ∃ m ≤ steps a, GenericRAM.Executes (width a) p.toGeneric
       (initState B r (encode (width a) a)).denote (f a) m := by
     obtain ⟨m, hm, hle⟩ := h a (width a) (hallowed a) (hfits a)
-    exact ⟨m, hle.trans (htime a), by rw [denote_initState]; exact executes_toGeneric_iff.mpr hm⟩
+    exact ⟨m, hle.trans (htime a), (denote_initState _).symm ▸ executes_toGeneric_iff.mpr hm⟩
   -- Every simulated outcome is a word-bounded state with at most `n + 1 + steps` cells.
   have hOutLen (a : α) (j : ℕ) (hj : j ≤ steps a) :
       (FiniteState.resultEncoding B.encoding (FiniteState.run (width a) p.toGeneric j
@@ -244,28 +244,24 @@ theorem Program.ComputesInTime.computableInO_of_width
         (2 * Wc + Sb + 2) ^ max 3 d + (encNat (steps a)).length ≤
         K * ((encIn a).length + Sw a + Se a + Ss a + P + 1) := by
     intro R P Sb Wc E
-    have hWc : Wc = width a := by
-      simp [Wc, Basis.encoding, encUnary_apply]
+    have hR_def : R = ((encode (width a) a).length + steps a + 1) * (width a + 1) := rfl
+    have hWc : Wc = width a := by simp [Wc, Basis.encoding, encUnary_apply]
     have hR1 : 1 ≤ R := Nat.one_le_iff_ne_zero.mpr (by positivity)
     have hwR : width a + 1 ≤ R := Nat.le_mul_of_pos_left _ (by omega)
     have hTR : steps a + 1 ≤ R :=
       (show steps a + 1 ≤ _ + steps a + 1 by omega).trans (Nat.le_mul_of_pos_right _ (by omega))
     have hRP : R ≤ P := Nat.le_self_pow (by omega) R
     have hBd : Sb ≤ KL * (2 * R) :=
-      (stateBound_le _ _ _ _).trans (Nat.mul_le_mul_left _ (by dsimp only [R]; nlinarith))
+      (stateBound_le _ _ _ _).trans (Nat.mul_le_mul_left _ (by nlinarith [hR_def]))
     have hXD : (2 * Wc + Sb + 2) ^ max 3 d ≤ C * P := by
       rw [hWc, hC, ← Nat.mul_pow]
       exact Nat.pow_le_pow_left (by nlinarith) _
     have hencT := length_encNat_le_self (steps a)
     have hsq : ((encNat (steps a)).length + 1) ^ 2 ≤ P :=
       (Nat.pow_le_pow_left (by omega) 2).trans (Nat.pow_le_pow_right hR1 (by omega))
-    have hinit : ((encList encNat (encode (width a) a)).length + 1) ^ 3 ≤ 27 * P := by
-      have h1 := length_encList_le_of_inputFits (hfits a)
-      have h2 : (encList encNat (encode (width a) a)).length + 1 ≤ 3 * R := by
-        have : (encode (width a) a).length * (2 * width a + 1) ≤ 2 * R := by
-          dsimp only [R]; nlinarith
-        omega
-      exact ((Nat.pow_le_pow_left h2 3).trans_eq (by ring)).trans
+    have h1 := length_encList_le_of_inputFits (hfits a)
+    have hinit : ((encList encNat (encode (width a) a)).length + 1) ^ 3 ≤ 27 * P :=
+      ((Nat.pow_le_pow_left (by nlinarith [hR_def] : _ ≤ 3 * R) 3).trans_eq (by ring)).trans
         (Nat.mul_le_mul_left 27 (Nat.pow_le_pow_right hR1 hD))
     have hencS : (FiniteState.encoding B.encoding (initState B r (encode (width a) a))).length ≤
         Sb := by
@@ -359,14 +355,14 @@ theorem lengthBinary_degree :
     (of_eq fun _ => rfl) (const _) (by degree)
     (B := fun l => (encBits l).length) DegreeBounded.self
     (fun l i hi => by
-      rw [List.foldl_succ, Nat.zero_add]
+      rw [List.foldl_add_one, Nat.zero_add]
       have := length_encNat_le_self (l.take i).length
       have := List.length_take_le' i l
       simp only [encBits_apply]
       omega)
   convert h.mono (d' := 2) (e' := 1) using 1
   funext l
-  rw [List.foldl_succ, Nat.zero_add]
+  rw [List.foldl_add_one, Nat.zero_add]
 
 /-- **The word size `k (size n + 1)` of an input of length `n`, in unary, in quadratic time.** It
 is at least the logarithmic threshold `logWidth k n`. -/
@@ -382,14 +378,15 @@ theorem logWidth_le_mul_size_succ (k n : ℕ) : logWidth k n ≤ k * (Nat.size n
   · simp
   · exact (Nat.log_lt_of_lt_pow (by omega) (Nat.lt_size_self n)).le
 
-/-- A bit list mapped via `Bool.toNat` fits any word width `w ≥ max 1 (Nat.size l.length)`. -/
-theorem inputFits_bitsToNats {w : ℕ} {l : List Bool} (hl : l.length.size ≤ w) (hw : 1 ≤ w) :
+/-- A bit list mapped via `Bool.toNat` fits any word width `w ≥ Nat.size l.length`. -/
+theorem inputFits_bitsToNats {w : ℕ} {l : List Bool} (hl : l.length.size ≤ w) :
     InputFits w (l.map Bool.toNat) := by
   refine ⟨?_, fun v hv => ?_⟩
   · rw [fits_iff, List.length_map]
     exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by omega) hl)
-  · obtain ⟨b, -, rfl⟩ := List.mem_map.mp hv
+  · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hv
     rw [fits_iff]
+    have hw : 1 ≤ w := (Nat.size_pos.mpr (List.length_pos_of_mem hb)).trans_le hl
     calc b.toNat < 2 ^ 1 := by cases b <;> simp
       _ ≤ 2 ^ w := Nat.pow_le_pow_right (by omega) hw
 
@@ -397,7 +394,7 @@ theorem inputFits_bitsToNats {w : ℕ} {l : List Bool} (hl : l.length.size ≤ w
 theorem inputFits_map_toNat {k : ℕ} (hk : 1 ≤ k) (l : List Bool) :
     InputFits (k * (Nat.size l.length + 1)) (l.map Bool.toNat) :=
   have hw : Nat.size l.length + 1 ≤ k * (Nat.size l.length + 1) := Nat.le_mul_of_pos_left _ hk
-  inputFits_bitsToNats (by omega) (by omega)
+  inputFits_bitsToNats (by omega)
 
 end Bits
 

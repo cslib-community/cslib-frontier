@@ -12,11 +12,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.WordRAM.ListOutput
-public import CslibFrontier.Computability.WordRAM.Native
+public import CslibFrontier.Computability.WordRAM.Defs
 public import CslibFrontier.Computability.WordRAM.NondetTuring.Prefilter
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.WordRAM.Native
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -58,33 +59,13 @@ section Helpers
 private abbrev TMPoly {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
 
-private theorem getD_fixed_polyTime {α : Type} (enc : α ↪ List Bool) (dflt : α) (n : ℕ) :
-    TMPoly (fun l : List α => l.getD n dflt) (encList enc) enc := by
-  induction n with
-  | zero =>
-    exact (ComputableInDegree.listHeadD enc dflt).computableInPolyTime.of_enc_eq fun l => by
-      cases l <;> rfl
-  | succ n ih =>
-    exact (ih.comp (ComputableInDegree.listTail enc).computableInPolyTime).of_enc_eq fun l => by
-      cases l <;> simp
-
-private theorem finVec_apply_polyTime {r : ℕ} (i : Fin r) :
-    TMPoly (fun f : Fin r → ℕ => f i) (encFinFn r encNat) encNat :=
-  ((getD_fixed_polyTime encNat 0 i.val).comp
-    (MultiTapeTM.ComputableInPolyTime.of_eq (f := fun f : Fin r → ℕ => List.ofFn f)
-      fun _ => rfl)).of_enc_eq fun f => by simp [List.getD_eq_getElem?_getD, i.isLt]
-
-private theorem finVec_ofFn_polyTime {α : Type} {encIn : α ↪ List Bool} {r : ℕ}
-    {vals : α → Fin r → ℕ} (hvals : ∀ i : Fin r, TMPoly (fun a => vals a i) encIn encNat) :
-    TMPoly vals encIn (encFinFn r encNat) :=
-  (MultiTapeTM.ComputableInPolyTime.ofFn hvals).of_enc_eq fun _ => rfl
-
 private theorem finVec_update_polyTime {α : Type} {encIn : α ↪ List Bool} {r : ℕ}
     {vals : α → Fin r → ℕ} {val : α → ℕ} (hvals : TMPoly vals encIn (encFinFn r encNat))
     (hval : TMPoly val encIn encNat) (d : Fin r) :
     TMPoly (fun a => Function.update (vals a) d (val a)) encIn (encFinFn r encNat) :=
-  finVec_ofFn_polyTime fun j => if hjd : j = d then hjd ▸ hval.of_enc_eq fun _ => by simp
-    else ((finVec_apply_polyTime j).comp hvals).of_enc_eq fun _ => by
+  MultiTapeTM.ComputableInPolyTime.finFn fun j =>
+    if hjd : j = d then hjd ▸ hval.of_enc_eq fun _ => by simp
+    else ((MultiTapeTM.ComputableInPolyTime.finFn_apply encNat j).comp hvals).of_enc_eq fun _ => by
       simp [Function.update_of_ne hjd]
 
 private theorem length_getD_frames_le (w : List Bool) (i : ℕ) :
@@ -252,7 +233,7 @@ public theorem decodeTraceSnap_polyTime (r : ℕ) :
   exact encTraceSnap_mk_polyTime r
     (bitsToNat.comp (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
       fun _ => rfl).computableInPolyTime)
-    (finVec_ofFn_polyTime fun i => bitsToNat.comp ((getD_fixed_polyTime encBits [] i.val).comp hfr))
+    (finFn fun i => bitsToNat.comp (listGetDWithInput hfr (const i.val) []))
 
 /-- Every primitive operation in `Basis.additive` has arity `2`. -/
 public theorem additiveOp_arity (f : Basis.additive.Op) : Basis.additive.Arity f = 2 := by
@@ -316,8 +297,7 @@ public theorem additiveOp_interp_eq {r : ℕ} (w : ℕ) (f : Basis.additive.Op)
   | _, [] => dflt
   | idx, ins :: rest => if pc = idx then f ins else dispatchInstrAt pc dflt f (idx + 1) rest
 
-/-- Direct indexing characterization of `dispatchInstrAt`. -/
-public theorem dispatchInstrAt_eq {r : ℕ} {β : Type} (pc : ℕ) (dflt : β)
+private theorem dispatchInstrAt_eq {r : ℕ} {β : Type} (pc : ℕ) (dflt : β)
     (f : Instr .additive r → β) : ∀ (idx : ℕ) (p : List (Instr .additive r)),
     dispatchInstrAt pc dflt f idx p =
       if idx ≤ pc then match p[pc - idx]? with | none => dflt | some ins => f ins else dflt
@@ -334,8 +314,7 @@ public theorem dispatchInstrAt_eq {r : ℕ} {β : Type} (pc : ℕ) (dflt : β)
         simp [hle, this, hsub]
       · simp [hle, show ¬ (idx + 1 ≤ pc) by omega]
 
-/-- Polynomial-time computability of fixed-program `dispatchInstrAt`. -/
-public theorem dispatchInstrAt_polyTime {α β : Type} {encIn : α ↪ List Bool}
+private theorem dispatchInstrAt_polyTime {α β : Type} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {r : ℕ} {pc : α → ℕ}
     (hpc : MultiTapeTM.ComputableInPolyTime pc encIn encNat) (dflt : β)
     {f : Instr .additive r → α → β}
@@ -406,7 +385,7 @@ private theorem checkInstr_polyTime {r : ℕ} (ins : Instr .additive r) : TMPoly
   have hpc_succ := decide_eq' hcpc (binary_add' hppc (const 1))
   have hreg_eq := decide_eq' hcregs hpregs
   have getP : ∀ i : Fin r, TMPoly (fun q => q.2.1.regs i) encQ encNat :=
-    fun i => (finVec_apply_polyTime i).comp hpregs
+    fun i => (finFn_apply encNat i).comp hpregs
   cases ins with
   | op o =>
     cases o with
@@ -430,7 +409,7 @@ private theorem checkInstr_polyTime {r : ℕ} (ins : Instr .additive r) : TMPoly
     | load d a =>
       exact bool_and' (bool_and' (nat_fits_polyTime hw (getP a)) hpc_succ)
         (decide_eq' hcregs
-          (finVec_update_polyTime hpregs ((finVec_apply_polyTime d).comp hcregs) d))
+          (finVec_update_polyTime hpregs ((finFn_apply encNat d).comp hcregs) d))
     | store a _ => exact bool_and' (bool_and' (nat_fits_polyTime hw (getP a)) hpc_succ) hreg_eq
   | jump t => exact bool_and' (decide_eq' hcpc (const t)) hreg_eq
   | branch c t =>
@@ -462,10 +441,10 @@ private theorem stepMemEvents_polyTime {r : ℕ} (ins : Instr .additive r) : TMP
   cases ins with
   | op o =>
     cases o with
-    | load d a => exact (encMemEvent_mk_polyTime ((finVec_apply_polyTime a).comp hpregs) ht
-        (const false) ((finVec_apply_polyTime d).comp hcregs)).cons' (const [])
-    | store a s => exact (encMemEvent_mk_polyTime ((finVec_apply_polyTime a).comp hpregs) ht
-        (const true) ((finVec_apply_polyTime s).comp hpregs)).cons' (const [])
+    | load d a => exact (encMemEvent_mk_polyTime ((finFn_apply encNat a).comp hpregs) ht
+        (const false) ((finFn_apply encNat d).comp hcregs)).cons' (const [])
+    | store a s => exact (encMemEvent_mk_polyTime ((finFn_apply encNat a).comp hpregs) ht
+        (const true) ((finFn_apply encNat s).comp hpregs)).cons' (const [])
     | _ => exact const []
   | _ => exact const []
 
@@ -484,7 +463,7 @@ public theorem haltOutputRegAt_polyTime {r : ℕ} (idx : ℕ) (p : List (Instr .
       cases ins with
       | halt i =>
         open MultiTapeTM.ComputableInPolyTime in
-        exact ((optionSome encNat).comp ((finVec_apply_polyTime i).comp
+        exact ((optionSome encNat).comp ((finFn_apply encNat i).comp
           (encTraceSnap_regs_polyTime r id'))).of_enc_eq fun _ => rfl
       | _ => exact MultiTapeTM.ComputableInPolyTime.const none) idx p
 

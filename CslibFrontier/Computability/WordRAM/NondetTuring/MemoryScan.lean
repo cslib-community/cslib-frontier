@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.NondetTuring.Defs
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Exact memory-sort factorization and per-address consistency scan
@@ -33,17 +34,7 @@ plus read consistency at the final memory state (`mem_check_with_extra_iff`).
 
 namespace Cslib.WordRAM
 
-open Turing.MultiTapeTM (evalBits radixSortLSB radixSortLSB_eq)
-
-private theorem range_mul_eq_flatMap (A B : ℕ) :
-    List.range (A * B) = (List.range A).flatMap fun a => (List.range B).map fun t => t + B * a := by
-  induction A with
-  | zero => simp
-  | succ A ih =>
-    rw [Nat.succ_mul, List.range_add, ih, List.range_succ, List.flatMap_append,
-      List.flatMap_singleton]
-    congr 1
-    refine List.map_congr_left fun t _ => by ring
+open Turing.MultiTapeTM (evalBits radixSortLSB_eq)
 
 /-- Bucketed specification of `sortMemEvents` when all timestamps and addresses fit in `bt` and `w`
 bits respectively. -/
@@ -54,14 +45,14 @@ public theorem sortMemEvents_eq {bt w : ℕ} {events : List MemEvent}
         (List.range (2 ^ bt)).flatMap fun t =>
           events.filter fun e => decide (e.addr = a) && decide (e.time = t) := by
   unfold sortMemEvents
-  rw [radixSortLSB_eq, Nat.pow_add, Nat.mul_comm (2 ^ bt), range_mul_eq_flatMap,
+  rw [radixSortLSB_eq, Nat.pow_add, Nat.mul_comm (2 ^ bt), ← List.flatMap_range_mul,
     List.flatMap_assoc, List.map_flatMap]
   refine List.flatMap_congr fun a _ => ?_
   rw [List.flatMap_map, List.map_flatMap]
   refine List.flatMap_congr fun t ht_mem => ?_
   have ht_lt : t < 2 ^ bt := List.mem_range.mp ht_mem
   have hflt : events.filter
-      ((fun p : List Bool × MemEvent => evalBits (bt + w) p.1 == t + 2 ^ bt * a) ∘
+      ((fun p : List Bool × MemEvent => evalBits (bt + w) p.1 == a * 2 ^ bt + t) ∘
         fun e => (memEventKey bt e, e)) =
       events.filter fun e => decide (e.addr = a) && decide (e.time = t) :=
     List.filter_congr fun e he => by
@@ -69,9 +60,10 @@ public theorem sortMemEvents_eq {bt w : ℕ} {events : List MemEvent}
       rw [evalBits_memEventKey (ht e he) (ha e he), Bool.eq_iff_iff]
       have het := ht e he
       simp only [beq_iff_eq, Bool.and_eq_true, decide_eq_true_eq]
-      refine ⟨fun heq => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
+      refine ⟨fun heq => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ by ring⟩
       have hdiv := congrArg (· / 2 ^ bt) heq
       rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos bt), Nat.div_eq_of_lt het, Nat.zero_add,
+        Nat.add_comm (a * 2 ^ bt) t, Nat.mul_comm a (2 ^ bt),
         Nat.add_mul_div_left _ _ (Nat.two_pow_pos bt), Nat.div_eq_of_lt ht_lt, Nat.zero_add] at hdiv
       exact ⟨hdiv, by nlinarith⟩
   rw [List.filter_map, List.map_map, hflt]

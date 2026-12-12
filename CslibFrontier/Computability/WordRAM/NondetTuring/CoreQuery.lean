@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.NondetTuring.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Foundations.Data.List.Fold
 
@@ -59,10 +60,6 @@ public theorem weaken_ts {α β : Type*} {encA : α ↪ List Bool} {encB : β �
     (hb : ∀ a, T a ≤ c * (T' a + 1) ∧ S a ≤ c * (T' a + 1)) :
     MultiTapeTM.ComputableInO f encA encB T' T' :=
   h.weaken ⟨c, fun a => (hb a).1⟩ ⟨c, fun a => (hb a).2⟩
-
-private theorem pow_scale_le {c d D x y : ℕ} (hc : 1 ≤ c) (hd : d ≤ D) (hxy : x ≤ c * (y + 1)) :
-    x ^ d ≤ c ^ D * (y + 1) ^ D :=
-  pow_scale_le_of_pos hc (Nat.succ_pos y) hd hxy
 
 /-- Encoded length upper bound for `MemEvent`. -/
 public theorem length_encMemEvent_le (e : MemEvent) : (encMemEvent e).length ≤
@@ -304,12 +301,8 @@ public theorem coreT_mono_exp {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) (qc : CoreIn
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by dsimp only [coreW]; omega) h))
 
 public theorem coreW_pow_le {c d D x : ℕ} (hc : 1 ≤ c) (hd : d ≤ D)
-    {qc : CoreIn} (hx : x ≤ c * coreW qc) : x ^ d ≤ c ^ D * (coreW qc) ^ D := by
-  have h1W : 1 ≤ coreW qc := by
-    dsimp only [coreW]
-    omega
-  have h := pow_scale_le (x := x) hc hd (y := coreW qc - 1) (by rwa [Nat.sub_add_cancel h1W])
-  rwa [Nat.sub_add_cancel h1W] at h
+    {qc : CoreIn} (hx : x ≤ c * coreW qc) : x ^ d ≤ c ^ D * (coreW qc) ^ D :=
+  pow_scale_le_of_pos hc (Nat.succ_pos _) hd hx
 
 public theorem core_mul_pow_T {cN c d D a x : ℕ} (hc : 1 ≤ c) (hd : d ≤ D)
     {qc : CoreIn} (ha : a ≤ cN * coreN qc) (hx : x ≤ c * coreW qc) :
@@ -373,7 +366,7 @@ public theorem core_ite {α : Type} {encA : α ↪ List Bool} {b : CoreIn → Bo
     have := core_in_le hD qc
     cases b qc <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
 
-public theorem core_prod {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+private theorem core_prod {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : CoreIn → α} {g : CoreIn → β} {D₁ D₂ : ℕ} (hD₁ : 2 ≤ D₁) (hf : CoreComp f encA D₁)
     (hg : CoreComp g encB D₂) :
     CoreComp (fun qc => (f qc, g qc)) (encProd encA encB) (max D₁ D₂) :=
@@ -442,7 +435,7 @@ public theorem core_poly_of_coreW {α β : Type} {encA : α ↪ List Bool} {encB
   nlinarith
 
 public theorem core_streamMap_inO {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {elems : CoreIn → List α} {D cN K : ℕ} (hD : 2 ≤ D) (hK : 1 ≤ K)
+    {elems : CoreIn → List α} {D cN K : ℕ} (hD : 2 ≤ D)
     (hA : CoreComp elems (encList encA) D) (f : α → β)
     (hf : MultiTapeTM.ComputableInPolyTime f encA encB)
     (hlen : ∀ qc, (elems qc).length + 1 ≤ cN * coreN qc)
@@ -450,18 +443,19 @@ public theorem core_streamMap_inO {α β : Type} {encA : α ↪ List Bool} {encB
     ∃ dm, CoreComp (fun qc => (elems qc).map f) (encList encB) (max D dm) := by
   obtain ⟨dm, hm⟩ := MultiTapeTM.ComputableInO.streamMap hf
   let D1 := max D dm
-  refine ⟨dm, (hm.comp hA).weaken_same (cN * (K + 1) ^ D1 + 3 * cN * K + 4) fun qc => ?_⟩
+  refine ⟨dm, (hm.comp hA).weaken_same (cN * (K + 1) ^ D1 + 3 * cN * (K + 1) + 4) fun qc => ?_⟩
   have hT : coreT D qc ≤ coreT D1 qc := coreT_mono_exp (le_max_left D dm) qc
   have h1W := coreW_pos qc
   have hmax := listMax_le (hel qc)
   have hmul := core_mul_pow_T (cN := cN) (c := K + 1) (D := D1) (by omega) (le_max_right D dm)
     (hlen qc) (by nlinarith : listMax (fun a => (encA a).length) (elems qc) + 1 ≤
       (K + 1) * coreW qc)
-  have henc := core_encList_le encA (D := D1) (cN := cN) (K := K) (by omega) hK
-    (by have := hlen qc; omega) (hel qc)
-  have hsp : (cN * (K + 1) ^ D1 + 3 * cN * K + 4) * (coreT D1 qc + 1) =
-      cN * (K + 1) ^ D1 * coreT D1 qc + 3 * cN * K * coreT D1 qc + 4 * coreT D1 qc +
-        (cN * (K + 1) ^ D1 + 3 * cN * K + 4) := by ring
+  have henc := core_encList_le encA (D := D1) (cN := cN) (K := K + 1) (by omega) (Nat.succ_pos K)
+    (by have := hlen qc; omega)
+    fun a ha => (hel qc a ha).trans (Nat.mul_le_mul_right _ (Nat.le_succ K))
+  have hsp : (cN * (K + 1) ^ D1 + 3 * cN * (K + 1) + 4) * (coreT D1 qc + 1) =
+      cN * (K + 1) ^ D1 * coreT D1 qc + 3 * cN * (K + 1) * coreT D1 qc + 4 * coreT D1 qc +
+        (cN * (K + 1) ^ D1 + 3 * cN * (K + 1) + 4) := by ring
   dsimp only [D1] at hT hmul henc hsp ⊢
   omega
 
@@ -475,7 +469,7 @@ private theorem core_stream_pow_bounds {qc : CoreIn} {cN c D df m x : ℕ}
 
 public theorem core_streamFold {α σ β : Type} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
     {encB : β ↪ List Bool} {init : CoreIn → σ} {elems : CoreIn → List α} {D cN K cB : ℕ}
-    (hD : 2 ≤ D) (hcN : 1 ≤ cN) (hK : 1 ≤ K) (hS : CoreComp init encS D)
+    (hD : 2 ≤ D) (hS : CoreComp init encS D)
     (hA : CoreComp elems (encList encA) D) (next : σ × α → σ) (emit : σ × α → List β)
     (hnext : MultiTapeTM.ComputableInPolyTime next (encProd encS encA) encS)
     (hemit : MultiTapeTM.ComputableInPolyTime emit (encProd encS encA) (encList encB))
@@ -486,6 +480,11 @@ public theorem core_streamFold {α σ β : Type} {encA : α ↪ List Bool} {encS
     (hel : ∀ qc a, a ∈ elems qc → (encA a).length ≤ K * coreW qc)
     (hout : ∀ qc, (encList encB (g qc)).length ≤ cB * (coreN qc * coreW qc)) :
     ∃ df, CoreComp g (encList encB) (max D df) := by
+  have hcN : 1 ≤ cN := by
+    have h0 := hlen (⟨0, [], 0, .inl 0⟩, [])
+    rcases Nat.eq_zero_or_pos cN with rfl | h
+    · simp at h0
+    · exact h
   obtain ⟨df, hsf⟩ := MultiTapeTM.ComputableInO.streamFold (encA := encA) (encS := encS)
     (encB := encB) (encIn := encProd encS (encList encA)) Prod.fst Prod.snd (fun _ => rfl)
     hnext hemit
@@ -501,7 +500,7 @@ public theorem core_streamFold {α σ β : Type} {encA : α ↪ List Bool} {encS
       omega)
     ⟨1, fun _ => by omega⟩
   let D' := max D df
-  let M := cN * (3 * K + 1) ^ D' + 3 * cN * K + 3 * K + cB + 8
+  let M := cN * (3 * K + 1) ^ D' + 3 * cN * (K + 1) + 3 * K + cB + 8
   refine ⟨df, weaken_ts ((hsf.comp (core_prod_same hD hS hA)).of_enc_eq (g := g)
     fun qc => congrArg (encList encB) (hg qc)) M fun qc => ?_⟩
   dsimp only [Function.comp_apply, D', M]
@@ -522,33 +521,34 @@ public theorem core_streamFold {α σ β : Type} {encA : α ↪ List Bool} {encS
   obtain ⟨hmul, hpow_cN⟩ := core_stream_pow_bounds hcN (by omega) (le_max_right D df)
     (hlen qc) hsum
   have hpair : (encProd encS (encList encA) (init qc, elems qc)).length ≤
-      (3 * cN * K + 3 * K + 2) * coreT (max D df) qc := by
+      (3 * cN * (K + 1) + 3 * K + 2) * coreT (max D df) qc := by
     rw [length_encProd]
     dsimp only
-    have h1 := core_encList_le encA (D := max D df) (cN := cN) (K := K) (by omega) hK
-      (by have := hlen qc; omega) (hel qc)
+    have h1 := core_encList_le encA (D := max D df) (cN := cN) (K := K + 1) (by omega)
+      (Nat.succ_pos K) (by have := hlen qc; omega)
+      fun a ha => (hel qc a ha).trans (Nat.mul_le_mul_right _ (Nat.le_succ K))
     have h2 := (by nlinarith : 2 * (K * coreW qc) + 1 ≤ (3 * K + 2) * (coreN qc * coreW qc)).trans
       (Nat.mul_le_mul_left _ hNW)
-    have : (3 * cN * K + 3 * K + 2) * coreT (max D df) qc =
-        3 * cN * K * coreT (max D df) qc + (3 * K + 2) * coreT (max D df) qc := by ring
+    have : (3 * cN * (K + 1) + 3 * K + 2) * coreT (max D df) qc =
+        3 * cN * (K + 1) * coreT (max D df) qc + (3 * K + 2) * coreT (max D df) qc := by ring
     omega
   have hB : (encList encB (streamRun next emit (init qc) (elems qc))).length ≤
       cB * coreT (max D df) qc := by
     rw [← hg qc]
     exact (hout qc).trans (Nat.mul_le_mul_left cB hNW)
-  have hsp : (cN * (3 * K + 1) ^ max D df + 3 * cN * K + 3 * K + cB + 8) *
+  have hsp : (cN * (3 * K + 1) ^ max D df + 3 * cN * (K + 1) + 3 * K + cB + 8) *
       (coreT (max D df) qc + 1) =
       cN * (3 * K + 1) ^ max D df * coreT (max D df) qc +
-        (3 * cN * K + 3 * K + 2) * coreT (max D df) qc + cB * coreT (max D df) qc +
+        (3 * cN * (K + 1) + 3 * K + 2) * coreT (max D df) qc + cB * coreT (max D df) qc +
         6 * coreT (max D df) qc +
-        (cN * (3 * K + 1) ^ max D df + 3 * cN * K + 3 * K + cB + 8) := by ring
+        (cN * (3 * K + 1) ^ max D df + 3 * cN * (K + 1) + 3 * K + cB + 8) := by ring
   exact ⟨by omega, by omega⟩
 
 /-- Single-pass `foldl` + `finish` in `CoreComp`, derived directly from
 `ComputableInO.streamFold_pair_final` without sentinel wrapping. -/
 public theorem core_foldl_finish {α σ β : Type} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
     {encB : β ↪ List Bool} {init : CoreIn → σ} {elems : CoreIn → List α} {D cN K : ℕ}
-    (hD : 2 ≤ D) (hcN : 1 ≤ cN)
+    (hD : 2 ≤ D)
     (hS : CoreComp init encS D) (hA : CoreComp elems (encList encA) D)
     (step : σ × α → σ) (finish : σ → β)
     (hstep : MultiTapeTM.ComputableInPolyTime step (encProd encS encA) encS)
@@ -558,6 +558,11 @@ public theorem core_foldl_finish {α σ β : Type} {encA : α ↪ List Bool} {en
     (hel : ∀ qc a, a ∈ elems qc → (encA a).length ≤ K * coreW qc) :
     ∃ df, CoreComp (fun qc => finish ((elems qc).foldl (fun s a => step (s, a)) (init qc)))
       encB (max D df) := by
+  have hcN : 1 ≤ cN := by
+    have h0 := hlen (⟨0, [], 0, .inl 0⟩, [])
+    rcases Nat.eq_zero_or_pos cN with rfl | h
+    · simp at h0
+    · exact h
   obtain ⟨df, hsf⟩ := MultiTapeTM.ComputableInO.streamFold_pair_final
     (lMax := fun p : σ × List α =>
       listMax (fun j => (encS (streamState p.1 step p.2 j)).length) (List.range (p.2.length + 1)) +
@@ -588,24 +593,24 @@ public theorem core_foldl_finish {α σ β : Type} {encA : α ↪ List Bool} {en
   exact ⟨by omega, by omega⟩
 
 public theorem core_listLength {α : Type} {encA : α ↪ List Bool}
-    {elems : CoreIn → List α} {D K : ℕ} (hD : 2 ≤ D) (hK : 1 ≤ K)
+    {elems : CoreIn → List α} {D K : ℕ} (hD : 2 ≤ D)
     (hA : CoreComp elems (encList encA) D) (hlen : ∀ qc, (elems qc).length + 1 ≤ coreN qc)
     (hel : ∀ qc a, a ∈ elems qc → (encA a).length ≤ K * coreW qc) :
     ∃ dl, CoreComp (fun qc => (elems qc).length) encNat (max D dl) := by
-  obtain ⟨dl, h⟩ := core_foldl_finish (cN := 1) (K := K) hD le_rfl
+  obtain ⟨dl, h⟩ := core_foldl_finish (cN := 1) (K := K + 1) hD
     (core_const (0 : ℕ) hD) hA (fun q : ℕ × α => q.1 + 1) id
     (by open MultiTapeTM.ComputableInPolyTime in exact binary_add' (fst encNat encA) (const 1))
     MultiTapeTM.ComputableInPolyTime.id' (fun qc => by simpa using hlen qc)
     (fun qc j _ => by
-      rw [streamState, List.foldl_succ, Nat.zero_add]
+      rw [streamState, List.foldl_add_one, Nat.zero_add]
       exact (core_natLen_le_W (qc := qc) (by rw [List.length_take]; have := hlen qc; omega)).trans
-        (Nat.le_mul_of_pos_left _ hK))
-    hel
+        (Nat.le_mul_of_pos_left _ (Nat.succ_pos K)))
+    (fun qc a ha => (hel qc a ha).trans (Nat.mul_le_mul_right _ (Nat.le_succ K)))
   exact ⟨dl, h.of_enc_eq fun qc =>
-    congrArg encNat (by dsimp only [id]; rw [List.foldl_succ, Nat.zero_add])⟩
+    congrArg encNat (by dsimp only [id]; rw [List.foldl_add_one, Nat.zero_add])⟩
 
 public theorem core_memBlock_inO {base time : CoreIn → ℕ} {isW : Bool} {xs : CoreIn → List ℕ}
-    {D K : ℕ} (hD : 2 ≤ D) (hK : 1 ≤ K) (hbase : CoreComp base encNat D)
+    {D K : ℕ} (hD : 2 ≤ D) (hbase : CoreComp base encNat D)
     (htime : CoreComp time encNat D) (hxs : CoreComp xs (encList encNat) D)
     (hxlen : CoreComp (fun qc => (xs qc).length) encNat D)
     (hb_len : ∀ qc, (encNat (base qc)).length ≤ K * coreW qc)
@@ -641,8 +646,8 @@ public theorem core_memBlock_inO {base time : CoreIn → ℕ} {isW : Bool} {xs :
   have hinit : CoreComp (fun qc => (⟨base qc, time qc, isW, 0⟩ : BlockEvState)) encBlockEvState D :=
     (encBlockEvState_mk_inO hbase htime (core_const isW hD) (core_const 0 hD)).weaken_same 128
       fun qc => by have := core_in_le hD qc; omega
-  obtain ⟨dmb, hbody⟩ := core_streamFold (cN := 1) (K := 4 * K + 24) (cB := 16 * K + 128) hD le_rfl
-    (by omega) hinit hxs next emit hnext hemit
+  obtain ⟨dmb, hbody⟩ := core_streamFold (cN := 1) (K := 4 * K + 24) (cB := 16 * K + 128) hD
+    hinit hxs next emit hnext hemit
     (fun qc => ((xs qc).zipIdx 0).map fun p => ⟨base qc + 1 + p.2, time qc, isW, p.1⟩)
     (fun qc => hg ⟨base qc, time qc, isW, 0⟩ (xs qc)) (fun qc => by simpa using hx_len qc)
     (fun qc j _ => by
@@ -749,8 +754,9 @@ private theorem core_prePred_inO {r : ℕ} (p : Program .additive r) :
       omega)).trans (Nat.mul_le_mul_left _ (coreW_pow_le_coreT qc))
   have h2K : Kh ^ Dpf * 2 ^ Dpf = Kpf ^ Dpf := by rw [← Nat.mul_pow, Nat.mul_comm]
   have hpow_pf : (mb.size + qc.1.stepBound.size + 1) ^ dpf ≤ Kh ^ Dpf * (S + 1) ^ Dpf :=
-    pow_scale_le (c := Kh) (D := Dpf) (y := S) (by dsimp only [Kh]; omega)
-      ((le_max_right dmsb dpf).trans (le_max_left _ _)) (by dsimp only [Kh]; nlinarith)
+    pow_scale_le_of_pos (c := Kh) (D := Dpf) (y := S + 1) (by dsimp only [Kh]; omega)
+      (Nat.succ_pos S) ((le_max_right dmsb dpf).trans (le_max_left _ _))
+      (by dsimp only [Kh]; nlinarith)
   have hqct : qc.2.length * (S + 1) ^ Dpf ≤ coreT Dpf qc := Nat.le_add_right _ _
   have hpf_mul : ((undelimit qc.2).length + 1) * (mb.size + qc.1.stepBound.size + 1) ^ dpf ≤
       2 * (Kpf ^ Dpf * coreT Dpf qc) := by
@@ -944,7 +950,7 @@ public theorem core_pre_snaps_halt {r : ℕ} (p : Program .additive r) : ∃ Dct
         have := core_in_le hDsn2 qc
         omega
   obtain ⟨dct, hhaltW⟩ := core_foldl_finish (cN := 1)
-    (K := 4 * coreKsnap p.length r + 4 * r + 64) hDsn2 le_rfl
+    (K := 4 * coreKsnap p.length r + 4 * r + 64) hDsn2
     hstInit hsafeSnapsW (fun q => stepCheckStep p q.1 q.2)
     (fun st => if st.started && st.ok then haltOutputRegAt st.prev 0 p else none)
     (stepCheckStep_polyTime p) (by
