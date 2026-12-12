@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.GapLin
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction
-public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
+public import CslibFrontier.Computability.PCP.Approximation.ThreeXOR
+public import CslibFrontier.Logics.Propositional.CSP.UnsatVal
+import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
