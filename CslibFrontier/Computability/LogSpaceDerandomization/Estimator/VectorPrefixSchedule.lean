@@ -149,6 +149,58 @@ theorem budget_slack {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {p : 
   budget_groupSlack (budget_unaryToNat (encVectorPrefixContext_clock_budget hp))
     (budget_natPred (encVectorPrefixContext_count_budget hp))
 
+/-- Bits needed for the current binary place and pending relative operand. -/
+noncomputable def precisionLength (p : VectorPrefixContext) : ℕ :=
+  (encNat p.place).length + (encOption encIndexedDigitOffset p.pending).length
+
+/-- Relative replay increases the precision allowance by at most the encoded
+request and one bit. In a group alignment the place can only decrease after decoding. -/
+theorem step_precisionLength_le (lines : ℕ) (p : VectorPrefixContext)
+    (q : VectorPrefixRequest) :
+    (p.step lines q).precisionLength ≤ p.precisionLength +
+      (encVectorPrefixRequest q).length + 1 := by
+  obtain ⟨call, offset⟩ := q
+  have hoff : (encOption encIndexedDigitOffset offset).length ≤
+      (encVectorPrefixRequest ⟨call, offset⟩).length := by
+    rw [encVectorPrefixRequest_apply]
+    exact length_le_encPair_right (encFinite VectorPrefixCall)
+      (encOption encIndexedDigitOffset) (call, offset)
+  cases call with
+  | prefixSum =>
+    cases h : IndexedDigitOffset.decodeRequest p.place offset with
+    | none =>
+      simp only [step, stepCall, h, precisionLength]
+      omega
+    | some pos =>
+      obtain ⟨i, j⟩ := pos
+      have hbits := IndexedDigitOffset.size_decodeRequest_le h
+      simp only [step, stepCall, h, precisionLength, length_encNat_eq_size]
+      omega
+  | group =>
+    cases h : IndexedDigitOffset.decodeRequest p.place offset with
+    | none =>
+      simp only [step, stepCall, h, precisionLength, Option.bind_none, Option.getD_none]
+      omega
+    | some pos =>
+      obtain ⟨i, j⟩ := pos
+      cases hg : vecPrefixGroupPlace lines p.clock p.slack j with
+      | none =>
+        simp only [step, stepCall, h, hg, precisionLength, Option.bind_some, Option.getD_none]
+        omega
+      | some u =>
+        have hbits := IndexedDigitOffset.size_decodeRequest_le h
+        have hle := Nat.size_le_size
+          (show u ≤ j from Nat.le.intro (vecPrefixGroupPlace_eq_some_iff.mp hg))
+        simp only [step, stepCall, h, hg, Option.bind_some, Option.getD_some,
+          precisionLength, length_encNat_eq_size]
+        omega
+  | operand =>
+    simp only [step, stepCall, precisionLength]
+    omega
+  | check | digit | noop =>
+    simp only [step, stepCall, precisionLength]
+    omega
+
 open Classical in
 private theorem budget_stepCall (lines : ℕ) (tag : VectorPrefixCall) {α : Type}
     {enc : α ↪ List Bool} {S : α → ℕ} {p : α → VectorPrefixContext}

@@ -104,6 +104,11 @@ private theorem collect_growth {Q : Type} (eq : Q ↪ List Bool) (r : Request Q)
 private def vectorTrace {Q Z : Type} (x : Request Q × List (Request Q × Z)) : Replay :=
   collect x.1 (x.2.foldr (fun frame acc => collect frame.1 acc) none)
 
+private theorem vectorTrace_erase {Q Z : Type} (q : Request Q)
+    (waiting : List (Request Q × Option Z)) :
+    vectorTrace (q, waiting.map fun f => (f.1, (none : Option Z))) = vectorTrace (q, waiting) := by
+  simp only [vectorTrace, List.foldr_map]
+
 private theorem vectorTrace_space {Q Z : Type} (eq : Q ↪ List Bool) (ez : Z ↪ List Bool) :
     let er := ProcSystem.encRequestStack (encRequest eq) ez
     ComputableInSpace (vectorTrace (Q := Q) (Z := Z)) er encReplay fun x => (er x).length := by
@@ -403,6 +408,20 @@ private def baseTrace (idle : baseQ) (x : Trace (m := m) ec e P walk scale round
   | some q => (q, waiting)
   | none => ((waiting.headD (idle, none)).1, waiting.tail)
 
+private theorem baseTrace_erase (idle : baseQ) (q : Request baseQ)
+    (waiting : List (Request baseQ × Saved (m := m) ec e P walk scale rounds)) :
+    baseTrace (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle (q, waiting.map fun f => (f.1, none)) =
+      baseTrace ec e P idle (q, waiting) := by
+  simp only [baseTrace, List.filterMap_map]
+  rfl
+
+private theorem baseTrace_prefix_child (idle : baseQ) (r : Entry ⊕ VectorPrefixRequest)
+    (f : Request baseQ × Saved (m := m) ec e P walk scale rounds)
+    (waiting : List (Request baseQ × Saved (m := m) ec e P walk scale rounds)) :
+    baseTrace ec e P idle (.inr r, f :: waiting) = baseTrace ec e P idle (f.1, waiting) := by
+  rcases f with ⟨q | r, z⟩ <;> rfl
+
 private theorem baseTrace_space (idle : baseQ) :
     ComputableInSpace (baseTrace (m := m) ec e P (walk := walk) (scale := scale)
       (rounds := rounds) idle)
@@ -437,6 +456,13 @@ private def parameters (x : trace × α) :
   let parent := owner p
   let (site, waiting) := vectorParameters parent (vectorTrace x.1)
   (p, roof x.2, parent, site, waiting)
+
+private theorem parameters_erase (q : Request baseQ)
+    (waiting : List (Request baseQ × Saved (m := m) ec e P walk scale rounds)) (a : α) :
+    parameters (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner roof ((q, waiting.map fun f => (f.1, none)), a) =
+      parameters ec e P idle owner roof ((q, waiting), a) := by
+  simp only [parameters, baseTrace_erase, vectorTrace_erase]
 
 include ownerSpace roofSpace in
 private theorem parameters_space :
@@ -511,6 +537,136 @@ noncomputable def system :
   kind_space := kind_space ec e P
   leaf_space := leaf_space ec e P idle owner ownerSpace roof roofSpace
   par_space := parameters_space ec e P idle owner ownerSpace roof roofSpace
+
+/-- The arithmetic controller's tag on the detector stack. -/
+def vectorKind (op : VectorPrefixProcKind) :
+    (system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace).κ := by
+  exact Sum.inr (Sum.inl op)
+
+local notation "arithmeticKind" =>
+  vectorKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+    ec e P idle owner ownerSpace roof roofSpace
+
+/-- An arithmetic child carries the precision allowance across its relative replay.
+The charge includes the actual saved frame, the outgoing request and the child's
+place and pending operand. With a matching controller the child descends in
+the prefix rank and releases the producing group's slack. -/
+theorem system_vector_saved_charge :
+    let S := system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace
+    ∃ B : ℕ, ∀ (waiting : List S.Frame) (a : α) (q : Request baseQ)
+      (op : VectorPrefixProcKind) (z : (S.proc (arithmeticKind op)).Z) (child : Request baseQ),
+      (S.proc (arithmeticKind op)).Saves (S.par ((q, waiting), a)) z child →
+      let (_, _, _, _, current) := S.par ((q, waiting), a)
+      ∃ r : VectorPrefixRequest, child = .inr (.inr r) ∧
+        (VectorPrefixProcKind.ofCall current.call = some op →
+          (current.step 1 r).clock = current.clock ∧
+          VectorPrefixProcKind.callRank (current.step 1 r) <
+            VectorPrefixProcKind.callRank current ∧
+          (0 < current.count → current.count ≤ groups current.clock →
+            current.slack + VectorPrefixProcKind.reserve (current.step 1 r) ≤
+              VectorPrefixProcKind.reserve current)) ∧
+        (S.encFrame (q, some ⟨arithmeticKind op, z⟩)).length + 1 + 2 * (cmd child).length +
+          4 * (current.step 1 r).precisionLength ≤
+          2 * (cmd q).length + 4 * current.precisionLength + B * (current.slack + 1) := by
+  intro S
+  let _ := S.finite
+  obtain ⟨D, bound⟩ := VectorPrefixProcKind.proc_saved_length_le 1 walk
+  let fixed := 2 * Nat.card S.κ + 12
+  refine ⟨6 * D + fixed, ?_⟩
+  intro waiting a q op z child saved
+  rcases hpar : S.par ((q, waiting), a) with ⟨base, cap, parent, site, current⟩
+  change (controller (m := m) ec e P walk scale rounds (.inr (.inl op))).Saves
+    (S.par ((q, waiting), a)) z child at saved
+  rw [hpar] at saved
+  obtain ⟨r, hr, rfl⟩ : ∃ r, (VectorPrefixProcKind.proc 1 walk op).Saves current z r ∧
+      child = .inr (.inr r) := saved
+  refine ⟨r, rfl, ?_, ?_⟩
+  · intro hk
+    exact ⟨VectorPrefixProcKind.proc_clock_eq 1 walk hk hr,
+      VectorPrefixProcKind.proc_callRank_lt 1 walk hk hr,
+      VectorPrefixProcKind.proc_reserve_drop 1 walk hk hr⟩
+  · have hlen := bound hr
+    have hplace := current.step_precisionLength_le 1 r
+    have htag := (length_encFinite_lt (α := S.κ) (arithmeticKind op)).le
+    have room : fixed ≤ fixed * (current.slack + 1) :=
+      Nat.le_mul_of_pos_right fixed (Nat.succ_pos _)
+    have overhead : 2 * (encFinite S.κ (arithmeticKind op)).length + 12 ≤ fixed := by
+      unfold fixed
+      omega
+    rw [S.length_encFrame_some q (arithmeticKind op) z]
+    change 2 * (cmd q).length + 2 * (encFinite S.κ (arithmeticKind op)).length +
+      ((VectorPrefixProcKind.proc 1 walk op).enc z).length + 3 + 1 +
+      2 * ((encVectorPrefixRequest r).length + 2) + 4 * (current.step 1 r).precisionLength ≤ _
+    rw [Nat.add_mul, Nat.mul_assoc]
+    omega
+
+include ownerSpace roofSpace in
+private theorem system_par_erase
+    (q : Request baseQ)
+    (waiting : List (system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace).Frame) (a : α) :
+    let S := system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace
+    S.par ((q, waiting.map fun f => (f.1, none)), a) = S.par ((q, waiting), a) :=
+  parameters_erase ec e P idle owner roof q waiting a
+
+/-- The guarded detector stack has a recursive parameter replay law on every
+request history, including histories without an enclosing ordinary caller. -/
+theorem system_replay_cons (a : α) (q : Request baseQ) :
+    let S := system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace
+    ∀ (f : S.Frame) (waiting : List S.Frame),
+      S.withRequestTrace.par ((q, f :: waiting), a) =
+        S.replayRequest a (S.withRequestTrace.par ((f.1, waiting), a)) q := by
+  intro S f waiting
+  exact S.withRequestTrace_par_cons a
+    (fun q waiting => system_par_erase ec e P idle owner ownerSpace roof roofSpace q waiting a)
+    q f waiting
+
+/-- The leaf reply and state update can be recovered from the request history. -/
+theorem system_replay_leaf (a : α) (q : Request baseQ) (s : ℕ × ℕ × C) :
+    let S := system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace
+    ∀ (waiting : List S.Frame),
+      let (_, active, callers) := S.withRequestTrace.par ((q, waiting), a)
+      S.withRequestTrace.leaf (((q, waiting), s), a) =
+        S.leaf (((active, callers.map fun req => (req, none)), s), a) := by
+  intro S waiting
+  apply S.withRequestTrace_leaf a
+  intro req waiting state
+  change List (Request baseQ × Saved (m := m) ec e P walk scale rounds) at waiting
+  change leaf ec e P idle owner roof (((req, waiting.map fun f => (f.1, none)), state), a) =
+    leaf ec e P idle owner roof (((req, waiting), state), a)
+  cases req with
+  | inl req => dsimp only [leaf]; rw [baseTrace_erase]
+  | inr req => dsimp only [leaf]; rw [parameters_erase]
+
+/-- A relative vector child inherits its ordinary owner and advances the same
+prefix context. A caller in an active phase has an enclosing prefix seed. -/
+theorem system_vector_child (a : α) (r : VectorPrefixRequest) :
+    let S := system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e P idle owner ownerSpace roof roofSpace
+    ∀ (f : S.Frame) (waiting : List S.Frame),
+      let (base, cap, parent, site, current) := S.par ((f.1, waiting), a)
+      current.call ≠ .noop →
+      S.par ((.inr (.inr r), f :: waiting), a) = (base, cap, parent, site, current.step 1 r) := by
+  intro S f waiting active
+  change Request baseQ × Saved (m := m) ec e P walk scale rounds at f
+  change List (Request baseQ × Saved (m := m) ec e P walk scale rounds) at waiting
+  have inherited := baseTrace_prefix_child ec e P idle (.inr r) f waiting
+  have step : vectorTrace (.inr (.inr r), f :: waiting) =
+      collect (.inr (.inr r)) (vectorTrace (f.1, waiting)) := rfl
+  dsimp only [S, system, parameters] at active ⊢
+  rw [inherited, step]
+  cases h : vectorTrace (f.1, waiting) with
+  | none =>
+    rw [h] at active
+    exact (active rfl).elim
+  | some seed =>
+    obtain ⟨entry, history⟩ := seed
+    rfl
 
 /-- The guarded digit saves either the tag-only check or the scoped rank request.
 In the rank branch the charge includes the actual suspended frame, the binary place
