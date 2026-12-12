@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.MachineLearning.StatisticalQuery.LowerBound
 import CslibFrontier.Tactic.LinarithCast

@@ -347,12 +347,14 @@ private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
 /-- The per-query bad set `queryBadSet 𝒟₀ D κ h` has size at most `L · |𝒟₀| / d`. -/
 theorem card_queryBadSet_le {X : Type*} [Fintype X] {L : ℕ}
     {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
-    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
+    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
       (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ)
     (h : X → Fin L) :
     ((queryBadSet 𝒟₀ D κ h).card : ℝ) ≤ (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
   classical
+  rcases 𝒟₀.eq_empty_or_nonempty with rfl | h𝒟₀ne
+  · simp [queryBadSet, binBadSet, Finset.eq_empty_iff_forall_notMem]
   calc ((queryBadSet 𝒟₀ D κ h).card : ℝ)
       ≤ ∑ ℓ : Fin L, ((binBadSet 𝒟₀ D κ h ℓ).card : ℝ) := by exact_mod_cast Finset.card_biUnion_le
     _ ≤ ∑ _ℓ : Fin L, (𝒟₀.card : ℝ) / (d : ℝ) :=

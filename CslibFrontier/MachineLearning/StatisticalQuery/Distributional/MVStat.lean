@@ -173,7 +173,7 @@ private noncomputable def DetMVStatAlg.refBadSet {X : Type*} [Fintype X] [Decida
 
 private theorem DetMVStatAlg.card_refBadSet_le {X : Type*} [Fintype X] [DecidableEq (PMF X)]
     {L : ℕ} {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
-    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
+    (hκ : 0 ≤ κ) (hd1 : 1 ≤ d)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
       (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ) :
     ∀ {q : ℕ} (alg : DetMVStatAlg X L q),
@@ -183,8 +183,8 @@ private theorem DetMVStatAlg.card_refBadSet_le {X : Type*} [Fintype X] [Decidabl
     simp only [DetMVStatAlg.refBadSet]
     have hunion := Finset.card_union_le (queryBadSet 𝒟₀ D κ h)
       ((next (fun ℓ ↦ mvstatProb L D h {ℓ})).refBadSet 𝒟₀ D κ)
-    have h1 := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
-    have h2 := DetMVStatAlg.card_refBadSet_le hκ hd1 h𝒟₀ne hsd
+    have h1 := card_queryBadSet_le hκ hd1 hsd h
+    have h2 := DetMVStatAlg.card_refBadSet_le hκ hd1 hsd
       (next (fun ℓ ↦ mvstatProb L D h {ℓ}))
     cast_linarith
 
@@ -248,7 +248,7 @@ private theorem avg_accept_adv_le {X : Type*} [Fintype X] [DecidableEq (PMF X)] 
   have hstep2 : ∑ ω : Ω, (μ ω).toReal * (((A ω).refBadSet 𝒟₀ D κ).card : ℝ) ≤
       (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) :=
     PMF.sum_toReal_mul_le_of_support μ fun ω _ ↦
-      DetMVStatAlg.card_refBadSet_le hκ0 hd1 h𝒟₀ne h𝒟₀bound (A ω)
+      DetMVStatAlg.card_refBadSet_le hκ0 hd1 h𝒟₀bound (A ω)
   rw [div_le_iff₀ hD0pos]
   linarith [show ((∑ ω : Ω, if (A ω).run (mvstatRefOracle L D) = true then (μ ω).toReal else 0) +
       (q : ℝ) * (L : ℝ) / (d : ℝ)) * (𝒟₀.card : ℝ) =

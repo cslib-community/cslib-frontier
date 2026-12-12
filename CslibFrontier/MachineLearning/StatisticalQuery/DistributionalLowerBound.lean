@@ -314,7 +314,7 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
         (∑ D' ∈ 𝒟₀, if D' ∈ queryBadSet 𝒟₀ D κ h then (1 : ℝ) else 0) / (𝒟₀.card : ℝ) ≤
           (L : ℝ) / (d : ℝ) := by
       rw [Finset.sum_ite_mem, Finset.sum_const, nsmul_eq_mul, mul_one, div_le_iff₀ hD0pos]
-      have hqb := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
+      have hqb := card_queryBadSet_le hκ hd1 hsd h
       have hmul : (L : ℝ) / (d : ℝ) * (𝒟₀.card : ℝ) = (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by ring
       cast_linarith [Finset.card_le_card
         (Finset.inter_subset_right (s₁ := 𝒟₀) (s₂ := queryBadSet 𝒟₀ D κ h))]

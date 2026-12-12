@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat.Defs
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat.BadSet
 

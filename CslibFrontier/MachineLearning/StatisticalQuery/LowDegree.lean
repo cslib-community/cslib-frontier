@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases
 
@@ -76,7 +77,7 @@ variable {X κ : Type} [DecidableEq κ]
 
 /-- Ask the queries `Q k` for the indices `k` of the list `ks`, in order, and return the answers as
 a function of the index; the indices not in the list get `0`. -/
-def askAll (Q : κ → Query X) : List κ → OracleComp (spec X) (κ → ℝ)
+@[expose] def askAll (Q : κ → Query X) : List κ → OracleComp (spec X) (κ → ℝ)
   | [] => pure fun _ => 0
   | k :: ks => do
     let a ← OracleComp.query (Q k)

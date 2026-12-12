@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
 import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction

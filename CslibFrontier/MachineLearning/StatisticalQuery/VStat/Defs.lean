@@ -6,8 +6,7 @@ Authors: Edward Lockhart, Phillipp Schoppmann, Samuel Schlesinger
 
 module
 -- upstream: candidate
-public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 public import CslibFrontier.Probability.PMF.Variance
 

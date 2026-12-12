@@ -177,8 +177,14 @@ learning under `D` is PAC learning. -/
 
 /-- The PAC learner from `q m` examples that runs `A` on `q` blocks of `m` examples, the block `j`
 consisting of the examples `finProdFinEquiv (j, k)`. -/
-noncomputable def simulateLearner (A : Algorithm X) (q m : ℕ) : Learner X Bool (q * m) :=
+@[expose] noncomputable def simulateLearner (A : Algorithm X) (q m : ℕ) : Learner X Bool (q * m) :=
   fun S => simulate q (fun j k => S (finProdFinEquiv (j, k))) A
+
+omit [Fintype X] in
+/-- Evaluating `simulateLearner` splits the sample via `finProdFinEquiv` and runs `simulate`. -/
+@[simp] theorem simulateLearner_apply (A : Algorithm X) (q m : ℕ) (S : Fin (q * m) → X × Bool) :
+    simulateLearner A q m S = simulate q (fun j k => S (finProdFinEquiv (j, k))) A := by
+  rfl
 
 /-- Under a `D`-random point labelled by `c`, the error of `h` is its disagreement with `c`. -/
 theorem error_labelled [MeasurableSpace X] [MeasurableSingletonClass X] (D : PMF X)
