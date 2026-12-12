@@ -2098,6 +2098,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.StevesCla
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexExtremePoints
 public import CslibFrontier.Algorithms.Lean.DPLL
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
+public import CslibFrontier.Computability.Circuit.Quantum.WidthCompaction
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation
 public import CslibFrontier.Computability.Complexity.Classes.SBP
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
@@ -11524,6 +11525,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.TupleBit
 public import CslibFrontier.Probability.MarkovChain.Coloring.Ratio
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexFibers
+public import CslibFrontier.Computability.Circuit.Quantum.NonUniform
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Step
 public import CslibFrontier.Languages.Probabilistic.Simulation.Log
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionPartitionFunction
