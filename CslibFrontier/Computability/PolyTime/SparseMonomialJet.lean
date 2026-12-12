@@ -96,7 +96,9 @@ private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (Lis
   set w := (coeffs x).reverse.take i
   set st := w.foldl (SparseMonomialJet.hornerShiftStep (J x) (t x)) (truncZJet (J x) [])
   obtain ⟨hlen_st, hnorm_st⟩ := foldl_hornerShiftStep_bounds (J x) (t x) w
-  have hw_len : w.length ≤ Lc := length_take_reverse_le_encList encIntBin (coeffs x) i
+  have hw_len : w.length ≤ Lc :=
+    (List.length_take_le' i (coeffs x).reverse).trans
+      (List.length_reverse.trans_le (length_le_length_encList encIntBin (coeffs x)))
   have hw_norm : polyNorm1 w ≤ 2 ^ (2 * Lc) :=
     polyNorm1_take_reverse_le_two_pow_encList (coeffs x) i
   have ht_pow : ((t x).natAbs + 1) ^ w.length ≤ 2 ^ (Lc * Lt) :=

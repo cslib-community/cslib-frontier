@@ -47,7 +47,7 @@ coefficient lists (`Cslib.polyAdd`, `Cslib.cauchyCoeff`, `Cslib.mulZJet`, `Cslib
 * `Cslib.length_encIntBin_le_of_natAbs_le`,
   `Cslib.length_encList_encIntBin_le_of_natAbs_le`,
   `Cslib.length_encList_encIntBin_le_of_polyNorm1_le`,
-  `Cslib.length_take_reverse_le_encList`, `Cslib.polyNorm1_take_reverse_le_two_pow_encList`:
+  `Cslib.polyNorm1_take_reverse_le_two_pow_encList`:
   shared encoding-length bounds reused by `ParityFactorEval` and `SparseMonomialJet`.
 * `Cslib.computableInPolyTime_polyAdd`, `Cslib.computableInPolyTime_cauchyCoeff`,
   `Cslib.computableInPolyTime_mulZJet`, `Cslib.computableInPolyTime_polyMul`,
@@ -146,12 +146,6 @@ theorem length_encList_encIntBin_le_of_polyNorm1_le {l : List ℤ} {e : ℕ}
     (h : polyNorm1 l ≤ 2 ^ e) :
     (encList encIntBin l).length ≤ l.length * (2 * (e + 2) + 1) :=
   length_encList_encIntBin_le_of_natAbs_le fun _ hz => (natAbs_mem_le_polyNorm1 hz).trans h
-
-/-- Any prefix of `l.reverse` has length at most `(encList enc l).length`. -/
-theorem length_take_reverse_le_encList {α : Type} (enc : α ↪ List Bool) (l : List α) (i : ℕ) :
-    (l.reverse.take i).length ≤ (encList enc l).length :=
-  (List.length_take_le' i l.reverse).trans
-    (List.length_reverse.trans_le (length_le_length_encList enc l))
 
 /-- Any prefix of `l.reverse` has `polyNorm1` at most `2 ^ (2 * (encList encIntBin l).length)`. -/
 theorem polyNorm1_take_reverse_le_two_pow_encList (l : List ℤ) (i : ℕ) :
@@ -562,7 +556,9 @@ attribute [local fun_prop] length_list'
   obtain ⟨hlen_st, hrem_st, hmem_st⟩ := foldl_divModByHStep_bounds w
   set st := w.foldl ParityFactorEval.divModByHStep ([], (0, 0))
   change st.2.1.natAbs + st.2.2.natAbs ≤ polyNorm1 w at hrem_st
-  have hw_len : w.length ≤ L := length_take_reverse_le_encList encIntBin (p x) i
+  have hw_len : w.length ≤ L :=
+    (List.length_take_le' i (p x).reverse).trans
+      (List.length_reverse.trans_le (length_le_length_encList encIntBin (p x)))
   have hw_norm : polyNorm1 w ≤ 2 ^ (2 * L) := polyNorm1_take_reverse_le_two_pow_encList (p x) i
   have hq_enc : (encList encIntBin st.1).length ≤ L * (4 * L + 5) :=
     (length_encList_encIntBin_le_of_natAbs_le fun z hz => (hmem_st z hz).trans hw_norm).trans

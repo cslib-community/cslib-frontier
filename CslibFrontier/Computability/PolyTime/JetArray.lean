@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.JetArray.Basic
 public import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Foundations.Data.List.OfFn
 
 /-!
@@ -357,31 +357,6 @@ and inside it the unary `J` is framed again before the unary `ℓ`; the array `A
 `encIntTable` with binary entries. -/
 abbrev encJetWithDims : (ℕ × ℕ) × List (List ℤ) ↪ List Bool :=
   encProd (encProd encUnary encUnary) encIntTable
-
-@[local fun_prop]
-private theorem computableInPolyTime_ite_nat_eq {β γ : Type} {encB : β ↪ List Bool}
-    {encC : γ ↪ List Bool} {a b : β → ℕ} {t e : β → γ}
-    (ha : ComputableInPolyTime a encB encUnary) (hb : ComputableInPolyTime b encB encUnary)
-    (ht : ComputableInPolyTime t encB encC) (he : ComputableInPolyTime e encB encC) :
-    ComputableInPolyTime (fun x => if a x = b x then t x else e x) encB encC := by
-  rw [show (fun x => if a x = b x then t x else e x) =
-      fun x => if a x == b x then t x else e x by
-    funext x
-    simp]
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_ite_nat_eq_and {β γ : Type} {encB : β ↪ List Bool}
-    {encC : γ ↪ List Bool} {a₁ b₁ a₂ b₂ : β → ℕ} {t e : β → γ}
-    (ha₁ : ComputableInPolyTime a₁ encB encUnary) (hb₁ : ComputableInPolyTime b₁ encB encUnary)
-    (ha₂ : ComputableInPolyTime a₂ encB encUnary) (hb₂ : ComputableInPolyTime b₂ encB encUnary)
-    (ht : ComputableInPolyTime t encB encC) (he : ComputableInPolyTime e encB encC) :
-    ComputableInPolyTime (fun x => if a₁ x = b₁ x ∧ a₂ x = b₂ x then t x else e x) encB encC := by
-  rw [show (fun x => if a₁ x = b₁ x ∧ a₂ x = b₂ x then t x else e x) =
-      fun x => if (a₁ x == b₁ x && a₂ x == b₂ x) then t x else e x by
-    funext x
-    simp]
-  fun_prop
 
 /-- `zeroJet` is computable in polynomial time for unary `(J, ℓ)`. -/
 @[fun_prop]
