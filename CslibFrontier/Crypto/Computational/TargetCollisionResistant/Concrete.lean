@@ -327,7 +327,7 @@ theorem succWithin_targetCollisionGame_uowhfTreeHash_of_reduction
   obtain ⟨hn, ⟨hm₀, hm₁⟩, hcomp⟩ := hTarget n r A hw
   obtain ⟨hM_ge, hB, hmax_lt⟩ := hge1 n hn
   have hpow_pos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  refine (succProbability_targetCollisionGame_uowhfTreeHash_le A n hn hM_ge hB (hlen_h n)
+  refine (succProbability_targetCollisionGame_uowhfTreeHash_le A n hM_ge hB (hlen_h n)
     (fun choice hc => ⟨hm₀ choice hc, (hm₀ choice hc).trans_lt hmax_lt⟩)
     (fun choice hc K hK m₁ hm => (hm₁ choice hc K hK m₁ hm).trans_lt (by omega))).trans ?_
   exact mul_le_mul_of_nonneg_left

@@ -188,18 +188,13 @@ theorem succProbability_targetCollisionGame_naorYungHash_le
       (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) * (dyadicSize (n + 1) : ℝ≥0) *
         Game.succProbability
           (ProbComp.eval (inversionGame f (naorYungHashInverter f maxBlocks A) (n + 2))) := by
-  have hn : 1 ≤ n := by
-    rcases Nat.eq_zero_or_pos n with rfl | hpos
-    · norm_num at hmax_lt
-      omega
-    · exact hpos
   have hpow_pos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   let htreeAdv := uowhfTreeAdversary (naorYungCompressionEval f)
     (fun m => (m + 1) * (m + 2)) (fun m => m + 1) maxBlocks A
   have htree := succProbability_targetCollisionGame_uowhfTreeHash_le
     (h := naorYungCompressionEval f)
     (keyLen := fun m => (m + 1) * (m + 2)) (blockLen := fun m => m + 1)
-    (maxBlocks := maxBlocks) A n hn (Nat.le_succ n) hB
+    (maxBlocks := maxBlocks) A n (Nat.le_succ n) hB
     (fun k x _ _ => length_naorYungCompressionEval f n k x)
     (fun choice hc => ⟨hlen.1 choice hc, (hlen.1 choice hc).trans_lt hmax_lt⟩)
     (fun choice hc K hK m₁ hm => (hlen.2 choice hc K hK m₁ hm).trans_lt (by omega))
