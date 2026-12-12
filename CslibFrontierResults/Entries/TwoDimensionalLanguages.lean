@@ -44,8 +44,11 @@ register_result "picture-rec-closure-properties" where
     intersection, all dihedral symmetries (transposition, row/column reflections, 90-degree \
     rotation), row/column concatenation (`colConcatLang`, `rowConcatLang`), horizontal/vertical \
     positive closure (`colPlus`, `rowPlus`), and finite languages, over arbitrary alphabets `α`. \
-    Internal section/proposition locators in GiammarresiRestivo1997 (pp. 215--267) were not \
-    inspected directly and remain unverified."
+    Both `colConcatLang` and `rowConcatLang` require equal row/column counts, so `Picture.empty α` \
+    (`Λ`) concatenates only with `Picture.empty α` (matching GiammarresiRestivo1997 identically on \
+    `Σ⁺⁺` rather than treating `Λ` as a neutral element for nonempty pictures). Internal \
+    section/proposition locators in GiammarresiRestivo1997 (pp. 215--267) were not inspected \
+    directly and remain unverified."
 
 register_result "picture-tiling-wang-equivalence" where
   title := "Equivalence of tiling systems and finite bordered Wang systems for REC"
@@ -81,10 +84,10 @@ register_result "picture-loc-strict-subset-rec" where
   ]
   review := .recorded
   scope := "Builds on `Cslib.Picture.IsRecognizable.of_local` (`LOC ⊆ REC` over finite alphabets) \
-    to prove strict inclusion `LOC ⊊ REC` over any nonempty finite alphabet via even-width \
-    pictures (`evenCols`), and non-closure of `LOC` under union over any nontrivial alphabet via \
-    `a b* ∪ b* a` of height 1. Internal section/proposition locators in GiammarresiRestivo1997 \
-    (pp. 215--267) were not inspected directly and remain unverified."
+    to prove strict inclusion `LOC ⊊ REC` over any nonempty alphabet (projecting `evenCols Unit`), \
+    and non-closure of `LOC` under union over any nontrivial alphabet via `a b* ∪ b* a` of \
+    height 1. Internal section/proposition locators in GiammarresiRestivo1997 (pp. 215--267) were \
+    not inspected directly and remain unverified."
 
 register_result "picture-rec-non-closure-complement" where
   title := "Non-closure of recognizable picture languages (REC) under complementation"
@@ -100,9 +103,11 @@ register_result "picture-rec-non-closure-complement" where
     Cslib.Picture.isRecognizable_complInNonempty_doubleSquare
   ]
   review := .recorded
-  scope := "Proves over any finite alphabet with at least two distinct symbols that both the full \
-    complement `(doubleSquare α)ᶜ` in `α**` and the nonempty complement \
-    `complInNonempty (doubleSquare α)` in `α⁺⁺` belong to `REC`, whereas `doubleSquare α` \
-    (`n × 2n` pictures `Q ⊘ Q` of two identical nonempty `n × n` squares) does not belong to `REC` \
-    (via a pigeonhole seam-splicing argument). Internal section/theorem locators in \
-    GiammarresiRestivo1997 (pp. 215--267) were not inspected directly and remain unverified."
+  scope := "Proves non-closure of `REC` under both full set complement in `α**` and nonempty \
+    complement `complInNonempty` in `α⁺⁺` over any alphabet with at least two distinct symbols \
+    (using `doubleSquare α` over finite alphabets and `∅` over infinite alphabets): over any \
+    nontrivial alphabet `doubleSquare α` (`n × 2n` pictures `Q ⊘ Q` of two identical nonempty \
+    `n × n` squares) is not in `REC` (via a pigeonhole seam-splicing argument), while over any \
+    finite alphabet both `(doubleSquare α)ᶜ` and `complInNonempty (doubleSquare α)` belong to \
+    `REC`. Internal section/theorem locators in GiammarresiRestivo1997 (pp. 215--267) were not \
+    inspected directly and remain unverified."
