@@ -641,10 +641,8 @@ private theorem stepCoord_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignmen
     rfl
   have hap :=
     seeds.primSuccToIdRemEquiv_apply h1 hm (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id))
-  have hn_eq : c'.node = (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id)).1 := by
-    rw [show c'.node = (seeds.stepCoordEquiv h1 hm c).node from rfl,
-      TreeSchedule.SeedAssignment.stepCoordEquiv_apply]
-    exact hap.1
+  have hn_eq : c'.node = (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id)).1 :=
+    (congrArg TreeSchedule.LevelCoord.node (seeds.stepCoordEquiv_apply h1 hm c)).trans hap.1
   have hu : c'.node.val = (c.node.val <<< P.branchBits (k + 1)) +
       ((c.id.val &&& (2 ^ P.branchBits (k + 1) - 1)) ^^^
         (P.routerRound (k + 1) rSeed ⟨xR_val, stepCoord_xR_lt h1 hm c⟩).val) := by
