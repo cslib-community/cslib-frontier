@@ -197,7 +197,7 @@ theorem bernstein_online_to_batch_zero_var_checked {Z : Type*} [MeasurableSpace 
   have h := measureReal_average_trueRisk_gt_le_bernstein (D := D) (T := T) hT
     (ℓ := ℓ) measurable_const (w := w) (fun _ => measurable_const)
     (fun _ _ _ _ _ => rfl) (a := 0) (b := 1)
-    (fun _ _ _ => ⟨by norm_num [ℓ], by norm_num [ℓ]⟩) (s2 := 0) le_rfl
+    (fun _ _ _ => ⟨by norm_num [ℓ], by norm_num [ℓ]⟩) (s2 := 0)
     (fun _ _ => by
       simp only [ℓ, w, trueRisk_def, integral_const, probReal_univ, smul_eq_mul, one_mul, sub_self,
         ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, le_rfl])
