@@ -351,7 +351,7 @@ theorem subset_submodularGreedyStep (f : Finset α → β) (u : List α) (S : Fi
 
 /-- A greedy round either finds every element of `u` already in `S` and returns `S`, or inserts
 some `x ∈ u` with `x ∉ S`. -/
-private theorem submodularGreedyStep_eq_or (f : Finset α → β) (u : List α) (S : Finset α) :
+theorem submodularGreedyStep_eq_or (f : Finset α → β) (u : List α) (S : Finset α) :
     (∀ x ∈ u, x ∈ S) ∧ submodularGreedyStep f u S = S ∨
       ∃ x ∈ u, x ∉ S ∧ submodularGreedyStep f u S = insert x S := by
   unfold submodularGreedyStep
