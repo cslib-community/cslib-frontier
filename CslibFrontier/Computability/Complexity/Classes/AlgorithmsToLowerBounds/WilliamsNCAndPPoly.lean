@@ -21,6 +21,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.NthRoot.Defs
+import CslibFrontier.Computability.Circuit.Boolean.NCCollapse
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
@@ -31,12 +32,12 @@ import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLem
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
+import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.CircuitFact31
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
@@ -473,94 +474,14 @@ theorem exists_poly_NC_witness_of_NEXP_subset_NC {k : ℕ}
 
 section PaddingTransfers
 
-private def zeroPadSubstitution (n P : ℕ) : Fin (2 * n + 1 + P) → Fin n ⊕ Bool := fun j =>
-  (frameWiring n P j).elim (appendInputs fun _ => false) .inr
+private def paddingSubstitution (n L : ℕ) : Fin (2 * n + 1 + L) → Fin n ⊕ Bool := fun j =>
+  (frameWiring n L j).elim (appendInputs fun _ => true) .inr
 
-private theorem ofFn_substitute_zeroPadSubstitution (n P : ℕ) (x : Fin n → Bool) :
-    List.ofFn (substitute (zeroPadSubstitution n P) x) =
-      delimit (List.ofFn x) ++ List.replicate P false := by
-  unfold zeroPadSubstitution
+private theorem ofFn_substitute_paddingSubstitution (n L : ℕ) (x : Fin n → Bool) :
+    List.ofFn (substitute (paddingSubstitution n L) x) =
+      delimit (List.ofFn x) ++ List.replicate L true := by
+  unfold paddingSubstitution
   rw [substitute_bind, substitute_appendInputs, ofFn_substitute_frameWiring, List.ofFn_const]
-
-private theorem exists_padded_mem_NTIME_two_pow_nthRoot {t : ℕ} (ht : 1 ≤ t)
-    {L : Language Bool} (hL : (L : Set (List Bool)) ∈ NEXP encBits) :
-    ∃ (L_pad : Language Bool) (P : ℕ → ℕ),
-      (L_pad : Set (List Bool)) ∈ NTIME encBits (fun m => 2 ^ Nat.nthRoot t m) ∧
-      PolynomiallyBounded P ∧
-      ∀ x : List Bool, x ∈ L ↔ delimit x ++ List.replicate (P x.length) false ∈ L_pad := by
-  have ht0 : t ≠ 0 := by omega
-  obtain ⟨k, hLk⟩ := Set.mem_iUnion.mp hL
-  obtain ⟨V, c, hVO, hVspec⟩ := exists_verifier_of_mem_NTIME hLk
-  let r_half (y : List Bool) : ℕ := Nat.nthRoot t y.length / 2
-  let ℓ (y : List Bool) : ℕ := 2 ^ r_half y
-  have hrh_pt : ComputableInPolyTime r_half encBits encUnary := by
-    have hbin : ComputableInPolyTime (fun y : List Bool => Nat.nthRoot t y.length)
-        encBits encNat :=
-      ComputableInPolyTime.binary_nthRoot' (by polytime)
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-    have hun : ComputableInPolyTime (fun y : List Bool => Nat.nthRoot t y.length)
-        encBits encUnary :=
-      ComputableInPolyTime.binary_to_unary_bounded hbin (by polytime) fun y =>
-        (Nat.le_self_pow ht0 _).trans (Nat.pow_nthRoot_le (n := t) (a := y.length) (Or.inl ht0))
-    exact (ComputableInPolyTime.unary_div_const 2).comp hun
-  obtain ⟨Tr, Sr, hTr, _, hrhO⟩ := hrh_pt.exists_computableInO
-  obtain ⟨Cr, dr, hTr_le⟩ := hTr.exists_le
-  let V_pad (p : List Bool × List Bool) : Bool := V (undelimit p.1, p.2)
-  have hVpadO : ComputableInO V_pad (encProd encBits encBits) encBool
-      (fun p => 3 * (encProd encBits encBits p).length)
-      (fun p => 3 * (encProd encBits encBits p).length) := by
-    have harg := (ComputableInO.undelimit' (ComputableInO.fst encBits encBits)).prod
-      (ComputableInO.snd encBits encBits)
-    refine (hVO.comp harg).mono_le (fun p => ?_) (fun p => ?_) <;>
-      · have := length_undelimit_le p.1
-        have h1 : (encProd encBits encBits (undelimit p.1, p.2)).length =
-            2 * (undelimit p.1).length + 1 + p.2.length := by enc_len
-        have h2 : (encProd encBits encBits p).length = 2 * p.1.length + 1 + p.2.length := by enc_len
-        omega
-  obtain ⟨Cp, dp, hCp⟩ := polynomiallyBounded_iff_le.mp
-    (show PolynomiallyBounded (fun m => m + Cr * (m + 1) ^ dr + 3 * (2 * m + 1)) by fun_prop)
-  obtain ⟨M₀, hM₀⟩ := eventually_atTop.mp
-    (Nat.eventually_mul_pow_le_two_pow_nthRoot (by omega : 0 < t) Cp dp)
-  let B₀ : ℕ := M₀ + Cr * (M₀ + 1) ^ dr + 3 * (2 * M₀ + 1)
-  let L_pad : Language Bool := {y | ∃ w : List Bool, w.length = ℓ y ∧ V_pad (y, w) = true}
-  have hLpad_mem : (L_pad : Set (List Bool)) ∈ NTIME encBits (fun m => 2 ^ Nat.nthRoot t m) := by
-    refine setOf_exists_mem_NTIME (C := B₀ + 6) (ComputableInO.unary_two_pow.comp hrhO)
-      hVpadO fun y w hw => ?_
-    simp only [encBits_apply, encProd_apply, List.length_append, length_delimit, hw]
-    have hpow_r : (r_half y + 1) * 2 ^ r_half y ≤ 2 ^ Nat.nthRoot t y.length :=
-      ((Nat.mul_le_mul_right _ (Nat.succ_le_of_lt (r_half y).lt_two_pow_self)).trans_eq
-        (by rw [← pow_add, two_mul])).trans (Nat.pow_le_pow_right two_pos (Nat.mul_div_le _ 2))
-    have hℓ_le : ℓ y ≤ 2 ^ Nat.nthRoot t y.length :=
-      Nat.pow_le_pow_right two_pos (Nat.div_le_self _ 2)
-    have hTr_y : Tr y ≤ Cr * (y.length + 1) ^ dr := hTr_le y
-    have hpoly_y : y.length + Cr * (y.length + 1) ^ dr + 3 * (2 * y.length + 1) ≤
-        2 ^ Nat.nthRoot t y.length + B₀ := by
-      by_cases hy : M₀ ≤ y.length
-      · exact ((hCp y.length).trans (hM₀ y.length hy)).trans (Nat.le_add_right _ _)
-      · have := Nat.mul_le_mul_left Cr
-          (Nat.pow_le_pow_left (Nat.add_le_add_right (by omega : y.length ≤ M₀) 1) dr)
-        exact (by dsimp only [B₀]; omega : _ ≤ B₀).trans (Nat.le_add_left _ _)
-    have hB2 : B₀ ≤ B₀ * 2 ^ Nat.nthRoot t y.length :=
-      Nat.le_mul_of_pos_right B₀ (Nat.two_pow_pos _)
-    conv_rhs => rw [Nat.add_mul]
-    omega
-  let C₀ : ℕ := (2 * c + 1).size
-  let P (n : ℕ) : ℕ := (2 * (n ^ k + C₀ + 1)) ^ t
-  refine ⟨L_pad, P, hLpad_mem, by dsimp only [P]; fun_prop, fun x => ?_⟩
-  set y := delimit x ++ List.replicate (P x.length) false
-  have hnr_ge : 2 * (x.length ^ k + C₀ + 1) ≤ Nat.nthRoot t y.length := by
-    rw [Nat.le_nthRoot_iff ht0]
-    simp only [y, List.length_append, length_delimit, List.length_replicate, P]; omega
-  have hL_ge : c * 2 ^ x.length ^ k + c ≤ ℓ y := by
-    have h2 : c * 2 ^ x.length ^ k + c ≤ (2 * c + 1) * 2 ^ x.length ^ k := by
-      have := Nat.le_mul_of_pos_right c (Nat.two_pow_pos (x.length ^ k))
-      have := Nat.two_pow_pos (x.length ^ k); nlinarith
-    have h3 : (2 * c + 1) * 2 ^ x.length ^ k ≤ 2 ^ (C₀ + x.length ^ k) :=
-      (Nat.mul_le_mul_right _ (Nat.lt_size_self (2 * c + 1)).le).trans_eq (pow_add 2 _ _).symm
-    exact (h2.trans h3).trans (Nat.pow_le_pow_right two_pos (by dsimp only [r_half]; omega))
-  change x ∈ L ↔ ∃ w : List Bool, w.length = ℓ y ∧ V (undelimit y, w) = true
-  rw [undelimit_delimit_append]
-  exact hVspec x (ℓ y) hL_ge
 
 /-- Polynomial padding transfer: `NTIME(2 ^ n^{1/t}) ⊆ P/poly` (`t ≥ 1`) implies `NEXP ⊆ P/poly`. -/
 theorem NEXP_subset_PPoly_of_NTIME_two_pow_nthRoot_subset_PPoly {t : ℕ} (ht : 1 ≤ t)
@@ -568,19 +489,22 @@ theorem NEXP_subset_PPoly_of_NTIME_two_pow_nthRoot_subset_PPoly {t : ℕ} (ht : 
       (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ PPoly) :
     ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ PPoly := by
   intro L hL
-  obtain ⟨L_pad, P, hLpad_mem, hP_pb, hiff⟩ := exists_padded_mem_NTIME_two_pow_nthRoot ht hL
-  obtain ⟨cP, dP, hCP⟩ := polynomiallyBounded_iff_le.mp (mem_PPoly.mp (h L_pad hLpad_mem))
-  let M (n : ℕ) : ℕ := 2 * n + 1 + P n
+  obtain ⟨k, hLk⟩ := mem_NEXP_iff.1 hL
+  let p : ℕ := t * (k + 1)
+  let L_pad : Language Bool := polynomialPadded (L : Set (List Bool)) p
+  obtain ⟨cP, dP, hCP⟩ := polynomiallyBounded_iff_le.mp
+    (mem_PPoly.mp (h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLk)))
+  let M (n : ℕ) : ℕ := 2 * n + 1 + (n + 1) ^ p
   refine mem_PPoly.mpr (PolynomiallyBounded.mono_of_le (g := fun n => cP * (M n + 1) ^ dP + 2)
     (by dsimp only [M]; fun_prop) fun n => ?_)
   have hslice : L.slice n =
-      fun x => L_pad.slice (M n) (substitute (zeroPadSubstitution n (P n)) x) := by
+      fun x => L_pad.slice (M n) (substitute (paddingSubstitution n ((n + 1) ^ p)) x) := by
     funext x
     rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, Language.slice_eq_true_iff,
-      ofFn_substitute_zeroPadSubstitution]
-    simpa only [List.length_ofFn] using hiff (List.ofFn x)
+      ofFn_substitute_paddingSubstitution]
+    exact (delimit_append_replicate_mem_polynomialPadded_iff (by simp)).symm
   rw [hslice]
-  exact (complexity_substitute_le (zeroPadSubstitution n (P n)) (L_pad.slice (M n))).trans
+  exact (complexity_substitute_le (paddingSubstitution n ((n + 1) ^ p)) (L_pad.slice (M n))).trans
     (Nat.add_le_add_right (hCP (M n)) 2)
 
 /-- Polynomial padding transfer: `NTIME(2 ^ n^{1/t}) ⊆ NC k` (`t ≥ 1`) implies `NEXP ⊆ NC k`. -/
@@ -589,20 +513,22 @@ theorem NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC {k t : ℕ} (ht : 1 �
       (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ NC k) :
     ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ NC k := by
   intro L hL
-  obtain ⟨L_pad, P, hLpad_mem, hP_pb, hiff⟩ := exists_padded_mem_NTIME_two_pow_nthRoot ht hL
-  obtain ⟨c, s, hs, hC⟩ := h L_pad hLpad_mem
-  let M (n : ℕ) : ℕ := 2 * n + 1 + P n
+  obtain ⟨e, hLe⟩ := mem_NEXP_iff.1 hL
+  let p : ℕ := t * (e + 1)
+  let L_pad : Language Bool := polynomialPadded (L : Set (List Bool)) p
+  obtain ⟨c, s, hs, hC⟩ := h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLe)
+  let M (n : ℕ) : ℕ := 2 * n + 1 + (n + 1) ^ p
   have hM_pb : PolynomiallyBounded M := by dsimp only [M]; fun_prop
   obtain ⟨eM, heM⟩ := log_poly_le_mul_log hM_pb
   refine ⟨c * eM ^ k + 1, fun n => s (M n) + 2, by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC (M n)
-  let ρ := zeroPadSubstitution n (P n)
+  let ρ := paddingSubstitution n ((n + 1) ^ p)
   refine ⟨C.comp (substituteCircuit ρ), fun x => ?_, ?_, ?_⟩
   · funext o
     rw [Subsingleton.elim o 0, Circuit.eval_comp, eval_substituteCircuit,
       Circuit.computes_single_iff.mp hCc, Bool.eq_iff_iff]
-    simp only [single_apply, Language.slice_eq_true_iff, ρ, ofFn_substitute_zeroPadSubstitution]
-    simpa only [List.length_ofFn] using (hiff (List.ofFn x)).symm
+    simp only [single_apply, Language.slice_eq_true_iff, ρ, ofFn_substitute_paddingSubstitution]
+    exact delimit_append_replicate_mem_polynomialPadded_iff (by simp)
   · have hd2 := depth_substituteCircuit_le ρ
     have := polylog_mul_add_one_le (k := k) (cE := c) (heM n)
     dsimp only at hCd ⊢
@@ -1222,29 +1148,25 @@ theorem exists_mem_NTIME_two_pow_nthRoot_notMem_NC_of_fast_NC_SAT {k t : ℕ} (h
   obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_fast_NC_SAT hk hSAT
   exact hnot (NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC ht hAll L hL)
 
-private theorem exists_eval_NC_of_NEXP_subset_iUnion_NC
+private theorem exists_NEXP_subset_NC_of_NEXP_subset_iUnion_NC
     (hAll : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ ⋃ k, NC k) :
-    ∃ k : ℕ, 1 ≤ k ∧ circuitEvalLanguage ∈ NC k := by
+    ∃ k : ℕ, 1 ≤ k ∧ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ NC k := by
   have hEval_u : circuitEvalLanguage ∈ ⋃ k, NC k :=
     hAll circuitEvalLanguage (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P)))
   obtain ⟨k₀, hk₀⟩ := Set.mem_iUnion.mp hEval_u
-  exact ⟨max k₀ 1, le_max_right k₀ 1, NC_mono (le_max_left k₀ 1) hk₀⟩
+  have hEval_NC : circuitEvalLanguage ∈ NC (max k₀ 1) := NC_mono (le_max_left k₀ 1) hk₀
+  have hEq : NCPoly = NC (max k₀ 1) := (PPoly_eq_NC_of_circuitEvalLanguage_mem_NC hEval_NC).2
+  exact ⟨max k₀ 1, le_max_right k₀ 1, fun L hL =>
+    hEq ▸ mem_NCPoly_iff.mpr (Set.mem_iUnion.mp (hAll L hL))⟩
 
 /-- **Williams's `NEXP ⊄ ⋃ k, NC k` (`NC/poly`) from fast `NCᵏ`-`CircuitSAT` for all `k ≥ 1`**. -/
 theorem exists_mem_NEXP_notMem_iUnion_NC_of_fast_NC_SAT
     (hSAT : ∀ k : ℕ, 1 ≤ k → HasSuperpolySavingsNCSAT k) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ ⋃ k, NC k := by
   by_contra hAll; push Not at hAll
-  obtain ⟨k₁, hk₁, hEval_NC⟩ := exists_eval_NC_of_NEXP_subset_iUnion_NC hAll
-  have hNEXP_PPoly : NEXP encBits ⊆ PPolyOn encBits := fun L hL => by
-    obtain ⟨k, hk⟩ := Set.mem_iUnion.mp (hAll L hL)
-    exact mem_PPolyOn_encBits_iff.mpr (NC_subset_PPoly k hk)
-  obtain ⟨H, q, r, D, _, hq, hr, hD, hred, hhard⟩ :=
-    exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT hk₁ hEval_NC (hSAT k₁ hk₁)
-  obtain ⟨s, hs⟩ := exists_poly_witness_of_NEXP_subset_PPolyOn hNEXP_PPoly D hq hr hD hred
-  obtain ⟨x, hxH, hgt⟩ := hhard s
-  obtain ⟨f, hf_sat, hf_le⟩ := hs x hxH
-  exact (not_lt_of_ge hf_le) (hgt f hf_sat)
+  obtain ⟨k₁, hk₁, hNC⟩ := exists_NEXP_subset_NC_of_NEXP_subset_iUnion_NC hAll
+  obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_fast_NC_SAT hk₁ (hSAT k₁ hk₁)
+  exact hnot (hNC L hL)
 
 end ExactSATBridges
 
@@ -1651,40 +1573,9 @@ theorem exists_mem_NEXP_notMem_iUnion_NC_of_forall_subexp_NC_CAPP
     (hCAPP : ∀ k : ℕ, 1 ≤ k → HasForallSubexpNCCAPP k) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ ⋃ k, NC k := by
   by_contra hAll; push Not at hAll
-  obtain ⟨k₁, hk₁, hEval_NC⟩ := exists_eval_NC_of_NEXP_subset_iUnion_NC hAll
-  obtain ⟨cE, sE_raw, hsE_poly, hU⟩ := hEval_NC
-  obtain ⟨CE, dE, hsE_le⟩ := polynomiallyBounded_iff_le.mp hsE_poly
-  have hNEXP_NC : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ NC k₁ := by
-    intro L hL
-    obtain ⟨kL, hkL⟩ := Set.mem_iUnion.mp (hAll L hL)
-    obtain ⟨Cfam, p, hp, hCfam⟩ := mem_PPoly_iff_exists_circuits.mp (NC_subset_PPoly kL hkL)
-    let N_bd (n : ℕ) : ℕ := n + 124 * (p n + 1) * (n + p n + 2)
-    have hN_pb : PolynomiallyBounded N_bd := by dsimp only [N_bd]; fun_prop
-    obtain ⟨eN, heN⟩ := log_poly_le_mul_log hN_pb
-    refine ⟨cE * eN ^ k₁ + 1, fun n => CE * (N_bd n + 1) ^ dE + 2, by fun_prop, fun n => ?_⟩
-    obtain ⟨hCs, hCc⟩ := hCfam n
-    let pref := evalPrefix (Cfam n)
-    have hpref : pref.length + n ≤ N_bd n := by
-      have hlog : Nat.log 2 (n + (Cfam n).size + 1) + 1 ≤ n + p n + 2 :=
-        Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
-      have h2 := (length_evalPrefix_le (Cfam n)).trans (Nat.mul_le_mul_left _ hlog)
-      have h3 : 124 * ((Cfam n).size + 1) * (n + p n + 2) ≤ 124 * (p n + 1) * (n + p n + 2) := by
-        gcongr
-      dsimp only [N_bd, pref]; omega
-    obtain ⟨U, hUc, hUd, hUs⟩ := hU (pref.length + n)
-    refine ⟨Boolean.prefixCircuit pref U, fun x => ?_, ?_, ?_⟩
-    · funext o
-      rw [Subsingleton.elim o 0, Bool.eq_iff_iff, eval_prefixCircuit_slice pref hUc x,
-        mem_circuitEvalLanguage_evalPrefix, Circuit.computes_single_iff.mp hCc]; rfl
-    · exact ((depth_prefixCircuit_le pref U).trans (Nat.add_le_add_right hUd 1)).trans
-        (polylog_mul_add_one_le (k := k₁) (cE := cE)
-          ((Nat.add_le_add_right (Nat.log_mono_right hpref) 1).trans (heN n)))
-    · rw [Boolean.size_prefixCircuit]
-      have := (hUs.trans (hsE_le _)).trans
-        (Nat.mul_le_mul_left CE (Nat.pow_le_pow_left (Nat.add_le_add_right hpref 1) dE))
-      dsimp only; omega
+  obtain ⟨k₁, hk₁, hNC⟩ := exists_NEXP_subset_NC_of_NEXP_subset_iUnion_NC hAll
   obtain ⟨L, hL, hnot⟩ := exists_mem_NEXP_notMem_NC_of_forall_subexp_NC_CAPP hk₁ (hCAPP k₁ hk₁)
-  exact hnot (hNEXP_NC L hL)
+  exact hnot (hNC L hL)
 
 end SubexpCAPPBridges
 
