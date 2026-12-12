@@ -655,6 +655,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.CardinalOrder
 public import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Interface
+public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Gaussian
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Allocation
 public import CslibFrontier.Computability.Probabilistic.AffineHash
@@ -5429,6 +5430,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
 public import CslibFrontier.Computability.Complexity.Fagin.Tableau.Defs
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Computational
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
+public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.ReferenceDesign
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.DominatingSet
 public import CslibFrontier.Foundations.Data.Nat.ConstantDivision
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption
@@ -8910,6 +8912,7 @@ public import CslibFrontier.Computability.WordRAM.Oracle.Defs
 public import CslibFrontier.GameTheory.P2P.Generosity
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.ExtensionAxiom
 public import CslibFrontier.Computability.PolyTime.CSP.OccurrenceInitialization
+public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose.GuessAny
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumPinsker
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStabilityStages
@@ -12171,6 +12174,7 @@ public import CslibFrontier.Crypto.Computational.NaorYungUOWHF.Concrete
 public import CslibFrontier.Computability.WordRAM.Admission
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadWindow
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearize
+public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.BadBound
 public import CslibFrontier.Computability.Communication.NOF.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitLayout
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.FilterM
