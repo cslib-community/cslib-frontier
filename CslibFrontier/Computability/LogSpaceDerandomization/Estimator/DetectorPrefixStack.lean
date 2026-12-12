@@ -1591,6 +1591,41 @@ noncomputable def retainedRankDigit (a : α) (lower : Option (RankTallyParams m)
       exposed cursor
     scoreBucketRankDigit (fun v q => min k (count v q)) k (min place (cap a))
 
+open Classical Cslib.Probability in
+/-- The admitted native rank route approximates the detector line through place `T`.
+The counts use distinct retained sources of the replayed score row, and every
+digit of this prefix is within the evaluator's precision cap. -/
+theorem abs_retainedRankPrefix_sub_lt {P : ℕ} [Fact P.Prime]
+    {HP : Matrix.FourthRootHierarchyParams 16 1 16 32 8}
+    (B : HierarchyBase HP) (R : ℕ → Estimates P HP) (M i T : ℕ)
+    (v : VecTask P) (σ : Environment P 3) (y : ZMod P) (hkind : v.kind = .detector i)
+    (a : α) (params : RankTallyParams m) (moves : PairedRowMotion m K)
+    (read : Node K → ℕ → ℕ → Dig)
+    (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
+    (exposed : ℕ × Node K → Bool) (source : ZMod P → ℕ → Dig)
+    (q : Bool × Fin (HP.m + 1)) (hT : T ≤ cap a) :
+    let count := nativeRetainedBucketCount F a p rounds N params.owner moves read ordinal
+      exposed y.val
+    let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
+    (∀ t ≤ T, ∀ bucket, 0 < bucket → bucket ≤ 2 ^ t →
+      count t bucket = (sources.filter fun x => scoreWord (source x) t = bucket).card) →
+    (∀ x, (streamVal fun t => (source x t).val) = rowEst p B R M (v.score i) σ x y) →
+    |streamPrefix (fun t => (retainedRankDigit F p rounds N HP.J cap a (some params)
+      moves read ordinal exposed y.val t).val) T -
+      v.line (rowEst p B R M) (R M).vec (v.weights (R M).vec) q σ y| < 2 / (2 : ℝ) ^ T := by
+  intro count sources hcount hread
+  let saturated t bucket := min HP.J (count t bucket)
+  have prefixEq : streamPrefix (fun t => (retainedRankDigit F p rounds N HP.J cap a
+      (some params) moves read ordinal exposed y.val t).val) T =
+      streamPrefix (fun t => (scoreBucketRankDigit saturated HP.J t).val) T := by
+    unfold streamPrefix
+    refine Finset.sum_congr rfl fun t ht => ?_
+    have htT := Nat.le_of_lt_succ (Finset.mem_range.mp ht)
+    simp only [retainedRankDigit, Option.elim_some, min_eq_left (htT.trans hT), saturated, count]
+  rw [prefixEq]
+  exact abs_detectorBucketRankPrefix_sub_lt B p R M i T v σ y hkind source saturated q
+    (fun t ht bucket hlo hhi => congrArg (min HP.J) (hcount t ht bucket hlo hhi)) hread
+
 open ScoreStack.BucketRank in
 /-- Execute a guarded detector digit with native retained tallies. The admitted
 child uses the detector's replayed score row, and both passes preserve the

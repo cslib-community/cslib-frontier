@@ -194,41 +194,72 @@ private theorem scoreWordRank_isScaledApprox {ι : Type*} (sources : Finset ι)
   toDig (decodeDiffResidue 4 (residue t) (residue (t - 1)) t)
 
 open Classical in
+private theorem scoreBucketRankDigit_val {ι : Type*} (sources : Finset ι)
+    (read : ι → ℕ → Dig) {k : ℕ} (hk : 0 < k) (count : ℕ → ℕ → ℕ) (t : ℕ)
+    (hcount : ∀ j ≤ t, ∀ q, 0 < q → q ≤ 2 ^ j →
+      count j q = min k #{y ∈ sources | scoreWord (read y) j = q})
+    (hscore : ∀ y ∈ sources, streamVal (fun j => (read y j).val) ≤ 1) :
+    (scoreBucketRankDigit count k t).val =
+      diffDigit (fun j => Int.ofNat (kthLargest k sources (fun y => scoreWord (read y) j))) t := by
+  have hscan j (hj : j ≤ t) : scoreBucketScan (count j) (2 ^ j) k =
+      kthLargest k sources (fun y => scoreWord (read y) j) := by
+    let bucket q := #{y ∈ sources | scoreWord (read y) j = q}
+    have hscanFrom (bound need : ℕ) (hb : bound ≤ 2 ^ j) :
+        scoreBucketScan (count j) bound need =
+          scoreBucketScan (fun q => min k (bucket q)) bound need := by
+      induction bound generalizing need with
+      | zero => rfl
+      | succ n ih =>
+        rw [scoreBucketScan, scoreBucketScan, hcount j hj _ (Nat.succ_pos _) hb]
+        split
+        · rfl
+        · exact ih _ ((Nat.le_succ _).trans hb)
+    rw [hscanFrom _ _ le_rfl, scoreBucketScan_min bucket k _ _ le_rfl]
+    exact scoreBucketScan_eq_kthLargest sources _ hk fun _ _ => min_le_left _ _
+  let N j := Int.ofNat (kthLargest k sources (fun y => scoreWord (read y) j))
+  let z := kthLargest k sources (fun y => streamVal fun j => (read y j).val)
+  have hnorm : |z| ≤ 1 := (abs_of_nonneg kthLargest_nonneg).trans_le
+    (kthLargest_le (by norm_num) hscore)
+  have hN : IsScaledApprox z N := scoreWordRank_isScaledApprox sources read hk hscore
+  dsimp only [scoreBucketRankDigit]
+  rw [hscan t le_rfl, hscan (t - 1) (Nat.sub_le _ _)]
+  have hd := decodeDiffResidue_eq_diffDigit (q := 4) le_rfl hnorm hN t
+  exact (congrArg (fun d => (toDig d).val) hd).trans
+    (toDig_val (diffDigit_isSignedStream hnorm hN t))
+
+open Classical in
+/-- Bucket counts through place `T` suffice for an error strictly below `2 / 2 ^ T`.
+The two scans for any digit in the prefix stay within the certified places. -/
+theorem abs_scoreBucketRankPrefix_sub_lt {ι : Type*} (sources : Finset ι)
+    (read : ι → ℕ → Dig) {k : ℕ} (hk : 0 < k) (count : ℕ → ℕ → ℕ) (T : ℕ)
+    (hcount : ∀ j ≤ T, ∀ q, 0 < q → q ≤ 2 ^ j →
+      count j q = min k #{y ∈ sources | scoreWord (read y) j = q})
+    (hscore : ∀ y ∈ sources, streamVal (fun j => (read y j).val) ≤ 1) :
+    |streamPrefix (fun j => (scoreBucketRankDigit count k j).val) T -
+      kthLargest k sources (fun y => streamVal fun j => (read y j).val)| < 2 / (2 : ℝ) ^ T := by
+  let N j := Int.ofNat (kthLargest k sources (fun y => scoreWord (read y) j))
+  have prefixEq : streamPrefix (fun j => (scoreBucketRankDigit count k j).val) T =
+      streamPrefix (diffDigit N) T := by
+    unfold streamPrefix
+    refine sum_congr rfl fun j hj => ?_
+    have hjT : j ≤ T := Nat.le_of_lt_succ (mem_range.mp hj)
+    simp only [scoreBucketRankDigit_val sources read hk count j
+      (fun l hl => hcount l (hl.trans hjT)) hscore, N]
+  rw [prefixEq]
+  exact abs_streamPrefix_diffDigit_sub_lt (scoreWordRank_isScaledApprox sources read hk hscore) T
+
+open Classical in
 /-- Counts of distinct sources, saturated at `k`, yield the exact rank stream. -/
-theorem streamVal_scoreBucketRankDigit {ι : Type*} (sources : Finset ι) (read : ι → ℕ → Dig)
-    {k : ℕ} (hk : 0 < k) (count : ℕ → ℕ → ℕ)
+theorem streamVal_scoreBucketRankDigit {ι : Type*} (sources : Finset ι)
+    (read : ι → ℕ → Dig) {k : ℕ} (hk : 0 < k) (count : ℕ → ℕ → ℕ)
     (hcount : ∀ t q, 0 < q → q ≤ 2 ^ t →
       count t q = min k #{y ∈ sources | scoreWord (read y) t = q})
     (hscore : ∀ y ∈ sources, streamVal (fun j => (read y j).val) ≤ 1) :
     (streamVal fun t => (scoreBucketRankDigit count k t).val) =
       kthLargest k sources (fun y => streamVal fun j => (read y j).val) := by
-  have hscan t : scoreBucketScan (count t) (2 ^ t) k =
-      kthLargest k sources (fun y => scoreWord (read y) t) := by
-    let b q := #{y ∈ sources | scoreWord (read y) t = q}
-    have hscanFrom (bound need : ℕ) (hb : bound ≤ 2 ^ t) :
-        scoreBucketScan (count t) bound need =
-          scoreBucketScan (fun q => min k (b q)) bound need := by
-      induction bound generalizing need with
-      | zero => rfl
-      | succ n ih =>
-        rw [scoreBucketScan, scoreBucketScan, hcount t _ (Nat.succ_pos _) hb]
-        split
-        · rfl
-        · exact ih _ (Nat.le_succ _ |>.trans hb)
-    rw [hscanFrom _ _ le_rfl, scoreBucketScan_min b k _ _ le_rfl]
-    exact scoreBucketScan_eq_kthLargest sources _ hk fun _ _ => min_le_left _ _
-  let N t : ℤ := Int.ofNat (kthLargest k sources (fun y => scoreWord (read y) t))
-  let z := kthLargest k sources (fun y => streamVal fun j => (read y j).val)
-  have hnorm : |z| ≤ 1 := (abs_of_nonneg kthLargest_nonneg).trans_le
-    (kthLargest_le (by norm_num) hscore)
-  have hN : IsScaledApprox z N := scoreWordRank_isScaledApprox sources read hk hscore
-  have hd : (fun t => scoreBucketRankDigit count k t) =
-      fun t => toDig (diffDigit N t) := by
-    funext t
-    dsimp only [scoreBucketRankDigit]
-    rw [hscan t, hscan (t - 1)]
-    exact congrArg toDig (decodeDiffResidue_eq_diffDigit (q := 4) le_rfl hnorm hN t)
-  simp only [congrFun hd]
-  exact streamVal_toDig_diffDigit hnorm hN
+  simp_rw [scoreBucketRankDigit_val sources read hk count _ (fun j _ => hcount j) hscore]
+  apply streamVal_diffDigit
+  · exact (abs_of_nonneg kthLargest_nonneg).trans_le (kthLargest_le (by norm_num) hscore)
+  · exact scoreWordRank_isScaledApprox sources read hk hscore
 
 end Cslib.StreamArithmetic

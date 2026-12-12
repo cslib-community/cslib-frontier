@@ -178,6 +178,26 @@ theorem detectorBucketRankDigit_value (B : HierarchyBase HP) (p : EstimatorParam
   exact hval
 
 open Classical in
+/-- Bucket counts through the requested place bound the error of the detector prefix.
+The source streams are in the detector's unit interval. -/
+theorem abs_detectorBucketRankPrefix_sub_lt (B : HierarchyBase HP) (p : EstimatorParams)
+    (R : ℕ → Estimates P HP) (M i T : ℕ) (v : VecTask P) (σ : Environment P 3) (y : ZMod P)
+    (hkind : v.kind = .detector i) (read : ZMod P → ℕ → Dig) (count : ℕ → ℕ → ℕ)
+    (q : Bool × Fin (HP.m + 1)) :
+    let score x := rowEst p B R M (v.score i) σ x y
+    let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
+    (∀ t ≤ T, ∀ bucket, 0 < bucket → bucket ≤ 2 ^ t →
+      count t bucket = min HP.J #{x ∈ sources | scoreWord (read x) t = bucket}) →
+    (∀ x, (streamVal fun t => (read x t).val) = score x) →
+    |streamPrefix (fun t => (scoreBucketRankDigit count HP.J t).val) T -
+      v.line (rowEst p B R M) (R M).vec (v.weights (R M).vec) q σ y| < 2 / (2 : ℝ) ^ T := by
+  intro score sources hcount hread
+  rw [VecTask.line, hkind]
+  have h := abs_scoreBucketRankPrefix_sub_lt sources read HP.J_pos count T hcount
+    (fun x _ => (hread x).trans_le (rowEst_score_mem p B R M i v σ x y).2)
+  simpa only [hread] using h
+
+open Classical in
 /-- The tour of the detector's score column gives the detector line when its eligible starts
 are exactly the score ports arriving at the target. The score must use the same unit-interval digit
 stream at its source and during assembly. The rank uses the trial's source mask and environment. -/
