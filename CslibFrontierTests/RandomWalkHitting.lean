@@ -75,4 +75,36 @@ example : randomWalk (⊥ : SimpleGraph Unit) () () = 1 := by
 example : returnTime (randomWalk (⊥ : SimpleGraph Unit)) () = 1 := by
   rw [returnTime_eq]; simp
 
+/-- Exposed `module` definitions unfold definitionally for ordinary importers. -/
+example : returnSurvival (randomWalk K₂) 0 0 = 1 := rfl
+
+example : returnTime (randomWalk K₂) 0 = ∑' t, returnSurvival (randomWalk K₂) 0 t := rfl
+
+example : hittingTime (randomWalk K₂) 1 0 = ∑' t, survival (randomWalk K₂) 1 t 0 := rfl
+
+example : survival (randomWalk K₂) 1 0 1 = 0 := rfl
+
+example : firstHit (randomWalk K₂) 1 0 1 = 1 := rfl
+
+/-- On `K₂`, the walk from `0` steps to `1` at time `1` and returns to `0` at time `2`, so
+`P_0(τ⁺_0 > 1) = 1` and `P_0(τ⁺_0 > 2) = 0`. -/
+example : returnSurvival (randomWalk K₂) 0 1 = 1 := by
+  rw [returnSurvival_succ, Fin.sum_univ_two, survival_self, mul_zero, zero_add,
+    survival_zero_of_ne (by decide), mul_one,
+    randomWalk_apply (by rw [degree_K₂]; norm_num)]
+  simp
+
+example : returnSurvival (randomWalk K₂) 0 2 = 0 := by
+  rw [returnSurvival_succ, Fin.sum_univ_two, survival_self, mul_zero, zero_add,
+    survival_succ_of_ne (by decide), Fin.sum_univ_two, survival_self, mul_zero, zero_add,
+    survival_zero_of_ne (by decide), mul_one,
+    randomWalk_apply (by rw [degree_K₂]; norm_num),
+    randomWalk_apply (by rw [degree_K₂]; norm_num)]
+  simp
+
+/-- On a single vertex, the walk returns at step `1`, so `P_()(τ⁺_() > 1) = 0`. -/
+example : returnSurvival (randomWalk (⊥ : SimpleGraph Unit)) () 1 = 0 := by
+  rw [returnSurvival_succ]
+  simp
+
 end CslibFrontierTests.RandomWalkHitting

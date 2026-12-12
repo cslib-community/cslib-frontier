@@ -542,8 +542,10 @@ theorem PackedMem.congr {base S w₁ w₂ : ℕ} {src mem₁ mem₂ : ℕ → �
 /-- Two `PackedMem` representations of the same active slice agree word-for-word on
 `[base, base + packedWords S w₁ w₂)`. -/
 theorem PackedMem.unique {base S w₁ w₂ : ℕ} {src m₁ m₂ : ℕ → ℕ}
-    (h₁ : PackedMem base S w₁ w₂ src m₁) (h₂ : PackedMem base S w₁ w₂ src m₂) (hw₂ : 0 < w₂)
+    (h₁ : PackedMem base S w₁ w₂ src m₁) (h₂ : PackedMem base S w₁ w₂ src m₂)
     {a : ℕ} (hlo : base ≤ a) (hhi : a < base + packedWords S w₁ w₂) : m₁ a = m₂ a := by
+  rcases Nat.eq_zero_or_pos w₂ with rfl | hw₂
+  · exact absurd (by simpa [packedWords] using hhi) (Nat.not_lt.mpr hlo)
   refine Nat.eq_of_testBit_eq fun b => ?_
   by_cases hb : b < w₂
   · set bit := (a - base) * w₂ + b

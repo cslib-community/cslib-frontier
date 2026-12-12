@@ -62,7 +62,7 @@ open Cslib.Probability Turing.MultiTapeTM
 /-- One private-coin guessing round: draw a fair secret bit `b` and a message from `message b`,
 send the message, and accept when the first bit of the reply is `b`. -/
 noncomputable def guessingRound (message : Bool → ProbComp (List Bool)) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let m ← ProbOracleComp.sample (message b)
   let reply ← List.take 1 <$> ProbOracleComp.query ((), m)

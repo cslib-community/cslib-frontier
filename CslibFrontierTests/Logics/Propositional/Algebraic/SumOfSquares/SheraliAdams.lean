@@ -221,12 +221,17 @@ example :
     (Cslib.Multigraph.connected_toSimpleGraph_iff ends).2 ⟨⟨0⟩, by decide⟩
   have hdeg : ∀ v : Fin 3, #(Cslib.Multigraph.incidence ends v) ≤ 2 := by decide
   have hcut : 2 ≤ Cslib.Multigraph.minBalancedCut ends :=
-    (Cslib.Multigraph.le_minBalancedCut_iff ends (by decide)).2 (by decide)
+    (Cslib.Multigraph.le_minBalancedCut_iff ends).2 fun S hne h1 h2 =>
+      Nat.cast_le.2 (by
+        revert S hne h1 h2
+        decide)
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · have := SOS.Psatz.minBalancedCut_le_of_tseitinFormula hG hdeg h
-    omega
-  · have := SheraliAdams.minBalancedCut_le_of_tseitinFormula hG hdeg h
-    omega
+  · have hle := SOS.Psatz.minBalancedCut_le_of_tseitinFormula hG (by decide) hdeg h
+    have h0 : (2 : ℕ∞) ≤ 0 := by simpa using hcut.trans hle
+    exact absurd h0 (by decide)
+  · have hle := SheraliAdams.minBalancedCut_le_of_tseitinFormula hG (by decide) hdeg h
+    have h0 : (2 : ℕ∞) ≤ 0 := by simpa using hcut.trans hle
+    exact absurd h0 (by decide)
 
 /-- Expander Tseitin family instantiated at `n = 4320000` over `ℤ`: degree at least `1`. -/
 example :

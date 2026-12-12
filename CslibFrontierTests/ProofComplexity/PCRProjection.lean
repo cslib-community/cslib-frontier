@@ -157,9 +157,15 @@ example {d : ℕ}
     (hd : PC.RefutableInDegree ((CNF.tseitinFormula triangleEnds triangleCharge).toPCRPolys ℚ) d) :
     1 ≤ d := by
   have hcut : 2 ≤ Multigraph.minBalancedCut triangleEnds :=
-    (Multigraph.le_minBalancedCut_iff triangleEnds (by decide)).2 (by decide)
+    (Multigraph.le_minBalancedCut_iff triangleEnds).2 fun S hne h1 h2 =>
+      Nat.cast_le.2 (by
+        revert S hne h1 h2
+        decide)
   have hle := Tseitin.minBalancedCut_le_two_mul_of_pcr_refutableInDegree two_ne_zero
-    triangle_connected hd
+    triangle_connected (by decide) hd
+  have hnat : 2 ≤ 2 * d := by
+    have h := hcut.trans hle
+    exact_mod_cast h
   omega
 
 /-- Complete graph `K₁₀` represented by its 45 non-diagonal unordered vertex pairs. -/
@@ -206,7 +212,7 @@ example {d : ℕ}
         exact (hab.trans Sym2.eq_swap).symm
     exact (card_le_card hsub).trans (card_image_le.trans (by simp))
   have hcut : 24 ≤ Multigraph.minBalancedCut k10Ends := by
-    refine (Multigraph.le_minBalancedCut_iff k10Ends (by decide)).2 fun S h1 h2 => ?_
+    refine (Multigraph.le_minBalancedCut_iff k10Ends).2 fun S _ h1 h2 => ?_
     simp only [Fintype.card_fin] at h1 h2
     let f : Fin 10 × Fin 10 → K10Edge := fun p =>
       if h : p.1 = p.2 then ⟨s(0, 1), by decide⟩
@@ -233,9 +239,12 @@ example {d : ℕ}
     have h24 : 24 ≤ #S * (10 - #S) := by
       have : #S = 4 ∨ #S = 5 ∨ #S = 6 := by omega
       rcases this with h | h | h <;> simp [h]
-    omega
+    exact_mod_cast (show 24 ≤ #(Multigraph.edgeCut k10Ends S) by omega)
   have hle := Tseitin.minBalancedCut_le_two_mul_of_pcr_refutableInDegree two_ne_zero
-    k10_connected hd
+    k10_connected (by decide) hd
+  have hnat : 24 ≤ 2 * d := by
+    have h := hcut.trans hle
+    exact_mod_cast h
   exact ⟨hdeg, by omega⟩
 
 /-- Non-vacuous instantiation of the linear `PCR` degree lower bound at `n = 36001` over

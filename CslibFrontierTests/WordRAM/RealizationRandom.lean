@@ -160,6 +160,11 @@ theorem realizesRand_sample_unit :
 
 /-! ## The flat program -/
 
+/-- The output word of a halting configuration (`0` when not halted). -/
+def haltedValue {r : ℕ} : RandCfg r → ℕ
+  | .halted v _ => v
+  | _ => 0
+
 /-- The output word and the memory of a halting configuration. -/
 def observe {r : ℕ} (frontier : Fin r) : RandCfg r → ℕ × Memory.State
   | .halted v y => (v, memoryState frontier y)
@@ -171,7 +176,7 @@ call, and returns the word at the chosen position. Repeated values retain their 
 theorem sample_program : ∃ (r : ℕ) (prog : Program .exact r) (T : ℕ),
     ∀ (w : ℕ) (xs : List ℕ), xs ≠ [] → Fits w (xs.length + 1) → InputFits w xs →
       RandHaltsWithin w prog (State.init xs) T ∧ RandCallsBounded w prog (State.init xs) T 1 ∧
-      ∃ out : RandCfg r → ℕ, (evalRand w prog T (State.init xs)).map out =
+      (evalRand w prog T (State.init xs)).map haltedValue =
         (Probability.PMF.uniformOfFintype (Fin (xs.length - 1 + 1))).map
         fun c => xs.getD c.val 0 := by
   obtain ⟨n, C, emit, he⟩ := realizesRand_sample_unit.exists_init_program
@@ -186,8 +191,8 @@ theorem sample_program : ∃ (r : ℕ) (prog : Program .exact r) (T : ℕ),
   obtain ⟨hhalt, hcalls, hlaw⟩ := hrun 0 w () xs (fun j => j.elim0) (Nat.zero_le _) hw hin hlen
     (demonicValid_sample hlen (by simp [Memory.State.init])) (observe frontier)
     fun _ _ => rfl
-  refine ⟨hhalt, hcalls, fun cfg => (observe frontier cfg).1, ?_⟩
-  rw [show (fun cfg => (observe frontier cfg).1) = Prod.fst ∘ observe frontier from rfl,
+  refine ⟨hhalt, hcalls, ?_⟩
+  rw [show haltedValue = Prod.fst ∘ observe frontier from funext fun cfg => by cases cfg <;> rfl,
     ← PMF.map_comp, hlaw, PMF.map_comp, ← run_sample_inputState w xs]
   rfl
 

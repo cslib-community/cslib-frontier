@@ -32,10 +32,10 @@ Plain-`module` instantiation checks (without `import all`) covering growing (`w�
   `saturatingDecode`), and growing/shrinking chaining via `adjustAndReduceRandStateTransition` and
   `adjustAndReduceObliviousSequence`.
 * Resizable deterministic `StateTransitionImpl` (both empty and nonempty `k_init = 1`,
-  `inRegs = [0]` witnesses, exercising the `w₁ < w₂ →` source-width fit guard in the shrinking
-  regime) and base-zero register-count reduction via `adjustAndReduceRStateTransitionBaseZero`,
-  plus randomized adaptive-adversary flat-`RProgram` sequence lifting and `[.halt 0]` stub
-  rejection with a nontrivial decoder.
+  `inRegs = [0]` witnesses, exercising the `w₂ < w₁ →` guard in the growing regime and the
+  `w₁ < w₂ →` guard in the shrinking regime) and base-zero register-count reduction via
+  `adjustAndReduceRStateTransitionBaseZero`, plus randomized adaptive-adversary flat-`RProgram`
+  sequence lifting and `[.halt 0]` stub rejection with a nontrivial decoder.
 -/
 
 namespace CslibFrontierTests.WordRAMWordSizeDataStructure

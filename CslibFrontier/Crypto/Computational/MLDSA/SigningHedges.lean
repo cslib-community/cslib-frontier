@@ -144,7 +144,7 @@ theorem hedgeEmbedding_nonempty {n : ℕ} (hn : n ≤ 2 ^ 256) :
 providing the successive 32-byte signing hedges. The key, matrix, raw XOFs, adversary's
 output and log used for scoring all come from this execution. -/
 @[expose] noncomputable def distinctHedgeGame (C : QuantumSigningForger) (s : Level)
-    (base : Xofs) (a b : ℕ) {n : ℕ} (_hn : C.SigningCallsLe n) (hsize : n ≤ 2 ^ 256)
+    (base : Xofs) (a b : ℕ) (n : ℕ) (hsize : n ≤ 2 ^ 256)
     (score : SignedMatrixTrial s → Bool) : Game :=
   let _ : Nonempty (Fin n ↪ FixedBytes 32) := hedgeEmbedding_nonempty hsize
   (PMF.uniformOfFintype (Fin n ↪ FixedBytes 32)).bind fun t =>
@@ -180,7 +180,7 @@ theorem dist_matrixTrial_distinctHedges (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n : ℕ} (ha : 272 ≤ a) (hb : 894 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) (score : SignedMatrixTrial s → Bool) :
     dist (((base.uniformPrefixes a b).bind (C.matrixTrial s)).map (·.any score))
-      (C.distinctHedgeGame s base a b hn hsize score) ≤ ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 := by
+      (C.distinctHedgeGame s base a b n hsize score) ≤ ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 := by
   classical
   have hcard : Fintype.card (Fin n) ≤ Fintype.card (FixedBytes 32) := by
     simpa only [Fintype.card_fin, FixedBytes.card] using hsize

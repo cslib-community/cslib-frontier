@@ -59,7 +59,7 @@ factor.
   `Cslib.Crypto.KeyDerivation.WithinListGuessLength`: query-budget and output-length predicates
   for random-oracle KDF distinguishers and list guessers.
 * `Cslib.Crypto.KeyDerivation.candScanWordDistinguisher`,
-  `Cslib.Crypto.KeyDerivation.bitStringSuffixWordCandidates`: explicit `q`-query word-oracle
+  `Cslib.Crypto.KeyDerivation.bitStringSuffixWordCandidates`: explicit `q`-query function-oracle
   scanning attack and its fixed-width prefix-leaked BitString candidate words.
 
 ## Main results
@@ -69,7 +69,7 @@ factor.
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_ro_of_guess`,
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_wordRO_of_listGuess`,
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_wordRO_of_guess`: slack-free query-bounded
-  `Game.IndistinguishableWithin` bounds for typed and word-oracle RO-KDF distinguishers.
+  `Game.IndistinguishableWithin` bounds for typed and function-oracle RO-KDF distinguishers.
 * `Cslib.Crypto.KeyDerivation.isQueryBounded_candScanWordDistinguisher`,
   `Cslib.Crypto.KeyDerivation.isPPT_candScanWordDistinguisher`,
   `Cslib.Crypto.KeyDerivation.roAdvantage_toRODistinguisher_candScan_ge`: query bound, uniform
@@ -103,7 +103,7 @@ input `(x, t)` makes at most `q` random-oracle queries. -/
     (n q : ℕ) (D : ∀ m, RODistinguisher (X m) (S m) (T m)) : Prop :=
   (D n).IsOracleQueryBounded q
 
-/-- Query-budget predicate for word-oracle distinguishers: at parameter `n`, `D n x (encT n t)`
+/-- Query-budget predicate for function-oracle distinguishers: at parameter `n`, `D n x (encT n t)`
 makes at most `q` oracle queries for every input `x : X n` and digest `t : T n`. -/
 @[expose] def WithinWordROQueries {X T : ℕ → Type} (encT : ∀ n, T n ↪ List Bool)
     (n q : ℕ) (D : WordRODistinguisher X) : Prop :=
@@ -172,7 +172,7 @@ theorem indistinguishableWithin_ro_of_guess {X S T : ℕ → Type}
   exact (roAdvantage_le_mul_guessAdvantage (sample n) (info n) hQ).trans
     (mul_le_mul_of_nonneg_left (hGuess n () (fun m => roToGuess q (D m)) trivial) zero_le)
 
-/-- Statistical / query-only list-guessing word-oracle RO-KDF corollary (after [BonehShoup2023],
+/-- Statistical / query-only list-guessing function-oracle RO-KDF corollary (after [BonehShoup2023],
 Theorem 8.10, §8.10.2, pp. 331–332): lifts `indistinguishableWithin_ro_of_listGuess` to
 `toRODistinguisher decS encT` over `WithinWordROQueries encT`. -/
 theorem indistinguishableWithin_wordRO_of_listGuess {X S T : ℕ → Type}
@@ -193,7 +193,7 @@ theorem indistinguishableWithin_wordRO_of_listGuess {X S T : ℕ → Type}
     indistinguishableWithin_ro_of_listGuess sample info hList n q _
       (isQueryBounded_toRODistinguisher decS encT hQ)
 
-/-- Statistical / query-only singleton-guessing word-oracle RO-KDF corollary (after
+/-- Statistical / query-only singleton-guessing function-oracle RO-KDF corollary (after
 [BonehShoup2023], Theorem 8.10, §8.10.2, pp. 331–332): lifts `indistinguishableWithin_ro_of_guess`
 to `toRODistinguisher decS encT` over `WithinWordROQueries encT`, yielding the slack-free bound
 `q * εGuess n ()`. -/
@@ -222,7 +222,7 @@ end ConcreteBounds
 
 section SharpnessAttack
 
-/-- Word-oracle KDF distinguisher that queries each candidate secret word in
+/-- Function-oracle KDF distinguisher that queries each candidate secret word in
 `candWords n (encX n x)` and outputs `true` iff any oracle reply equals the challenge key `z`. -/
 def candScanWordDistinguisher {X : ℕ → Type}
     (candWords : ℕ → List Bool → List (List Bool)) (encX : ∀ n, X n ↪ List Bool) :
@@ -262,7 +262,7 @@ theorem isPPT_candScanWordDistinguisher {X : ℕ → Type}
       (encProd encUnary encBits) (encList encBits)) :
     (candScanWordDistinguisher candWords encX).IsPPT encX := by
   unfold WordRODistinguisher.IsPPT candScanWordDistinguisher
-  let step : List Bool × Bool → List Bool → WordOracleComp Unit (List Bool × Bool) :=
+  let step : List Bool × Bool → List Bool → FunctionOracleComp Unit (List Bool × Bool) :=
     fun acc qWord =>
       (fun w => (acc.1, acc.2 || (w == acc.1))) <$>
         (List.take (acc.1.length + 1) <$>

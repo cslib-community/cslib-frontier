@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorInduction
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
-import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -110,11 +108,7 @@ private theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : �
   have hlaw := narrowLaw (τ := τ) (B := B) (Hz := Hz) hfits k_sub_valid hm (by rw [hτa, hτs])
   have hval (z : ZMod P) : rate l * HP.toHierarchyParams.atomCutoff (τ.matrix B x' z / rate l) *
       HP.γ (B.detMax P l HP.k z) = B.corrE P l HP.k x' z := by
-    have h := narrow_value (τ := τ) (B := B) (Hz := Hz) hfits k_sub_valid hm x' z
-    rw [hτs] at h
-    refine h.trans ?_
-    change B.corrE P l (HP.k - 1 + 1) x' z = _
-    rw [Nat.sub_add_cancel HP.k_pos]
+    simpa only [hτs] using narrow_value_corr_last (τ := τ) (B := B) (Hz := Hz) hfits rfl x' z
   have hmean (z : ZMod P) : midScale P l *
       𝔼 σ ∈ ({σ | τ.frame.X (copyBase P HP) σ x'} : Finset (Environment P 3)), τ.truth B σ x' z =
         B.corrE P l HP.k x' z := by
@@ -183,18 +177,6 @@ private theorem vertexNormPow_symbol_le {u : ℝ} (hu : 0 ≤ u) (i : Fin (HP.m 
         split_ifs <;> simp
     _ = _ := (sum_filter _ _).symm
     _ ≤ _ := sum_parent_le i t k ss σ (fun x => |f σ x| ^ 4) fun _ => by positivity
-
-omit [Fact P.Prime] in
-/-- The weight of a copy is Lipschitz in the maximum of the detectors. -/
-private theorem abs_detectorWeight_sub_le {Lκ : NNReal}
-    (hκ : LipschitzWith Lκ fun t => HP.κ t ^ (4⁻¹ : ℝ)) (U U' : ZMod P → ℝ) (i : Fin (HP.m + 1))
-    (x : ZMod P) : |detectorWeight HP.κ U i x - detectorWeight HP.κ U' i x| ≤
-      4 * Lκ * |U x - U' x| := by
-  unfold detectorWeight
-  split_ifs
-  · rw [sub_self, abs_zero]
-    positivity
-  · exact abs_sub_le_four_mul_root_lipschitz (fun t => ⟨HP.κ_nonneg t, HP.κ_le_one t⟩) hκ _ _
 
 open Classical in
 /-- The error of a product of a narrow table and a vector. -/
@@ -378,6 +360,46 @@ private theorem abs_weighted_sub_le {w w' v v' C : ℝ} (hw : w' ∈ Set.Icc 0 1
     abs_sub_comm w' w, abs_sub_comm v' v, add_comm, mul_comm C] using h
 
 open Classical in
+/-- Lift a weighted difference on parent vertices to vertices carrying symbol `i`. -/
+private theorem vertexNormPow_weighted_symbol_le {u C eW eS : ℝ} (hu : 0 ≤ u) (hC : 0 ≤ C)
+    (heW : 0 ≤ eW) (heS : 0 ≤ eS) (i : Fin (HP.m + 1)) (t : Fin 3) (k : ℕ) (ss : List (ZMod P))
+    {w w' S S' : Environment P 3 → ZMod P → ℝ} (hw' : ∀ σ x, w' σ x ∈ Set.Icc 0 1)
+    (hS : ∀ σ x, S σ x ∈ Set.Icc 0 C)
+    (hdw : vertexNormPow 4 P u
+      (retainedMask t (side P k) (copyBase P HP) ((i.val : ZMod P) :: ss))
+      (fun σ x => w σ x - w' σ x) ≤ eW ^ 4)
+    (hdS : vertexNormPow 4 P u
+      (retainedMask t (side P k) (copyBase P HP) ((i.val : ZMod P) :: ss))
+      (fun σ x => S σ x - S' σ x) ≤ eS ^ 4) :
+    vertexNormPow 4 P u (retainedMask t (side P k) (copyBase P HP) ss) (fun σ x =>
+      (if HierarchyBase.symbol HP x = i then w σ (HierarchyBase.parent HP x) *
+        S σ (HierarchyBase.parent HP x) else 0) -
+      (if HierarchyBase.symbol HP x = i then w' σ (HierarchyBase.parent HP x) *
+        S' σ (HierarchyBase.parent HP x) else 0)) ≤ (C * eW + eS) ^ 4 := by
+  have hNu : (0 : ℝ) ≤ P * u := mul_nonneg (Nat.cast_nonneg _) hu
+  have hdw' : vertexNormPow 4 P u
+      (retainedMask t (side P k) (copyBase P HP) ((i.val : ZMod P) :: ss))
+      (fun σ x => |C * (w σ x - w' σ x)|) ≤ (C * eW) ^ 4 := by
+    have h : vertexNormPow 4 P u
+        (retainedMask t (side P k) (copyBase P HP) ((i.val : ZMod P) :: ss))
+        (fun σ x => C * (w σ x - w' σ x)) ≤ (C * eW) ^ 4 := by
+      rw [vertexNormPow_const_mul, abs_of_nonneg hC, mul_pow]
+      exact mul_le_mul_of_nonneg_left hdw (pow_nonneg hC 4)
+    simpa only [vertexNormPow, abs_abs] using h
+  have hdS' : vertexNormPow 4 P u
+      (retainedMask t (side P k) (copyBase P HP) ((i.val : ZMod P) :: ss))
+      (fun σ x => |S σ x - S' σ x|) ≤ eS ^ 4 := by
+    simpa only [vertexNormPow, abs_abs] using hdS
+  have hsum := vertexNormPow_add_le_pow_add (by decide) hNu _ _ (mul_nonneg hC heW) heS hdw' hdS'
+  refine (vertexNormPow_symbol_le (HP := HP) hu i t k ss
+    (fun σ x => |C * (w σ x - w' σ x)| + |S σ x - S' σ x|) fun σ x => ?_).trans hsum
+  split_ifs
+  · rw [abs_of_nonneg (add_nonneg (abs_nonneg (C * (w σ _ - w' σ _)))
+        (abs_nonneg (S σ _ - S' σ _))), abs_mul, abs_of_nonneg hC]
+    exact abs_weighted_sub_le (hw' σ _) (hS σ _)
+  · simp
+
+open Classical in
 /-- **The error of a line of a reward.** -/
 private theorem rewardLine_error {Lκ : NNReal}
     (hκ : LipschitzWith Lκ fun t => HP.κ t ^ (4⁻¹ : ℝ))
@@ -388,71 +410,44 @@ private theorem rewardLine_error {Lκ : NNReal}
     vertexNormPow 4 P (rate v.u) (v.frame.X (copyBase P HP)) (fun σ x =>
       rewardLine B e₀ v q σ x - v.line (E m).row (E m).vec (v.weights (E m).vec) q σ x) ≤
         rewardErr p Cb Lκ v q m ^ 4 := by
-  have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
-  have hu := rate_pos v.u
-  have hNu : (0 : ℝ) ≤ P * rate v.u := by positivity
-  have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
-  have hs0 := subConst_nonneg (HP := HP)
   obtain ⟨b, i⟩ := q
   have hl' : v.stage - 1 = l := by omega
   obtain ⟨hcorr, hsame, hnext⟩ := ready_reward hready hl hm i
   have hal (r a u : ℕ) := allowance_pos p.A m r a u
-  have hlu : v.stage - 1 ≤ v.u := (Nat.sub_le _ _).trans hready.stage_le_u
-  let X' : Environment P 3 → ZMod P → Prop :=
-    retainedMask v.role (side P v.u) (copyBase P HP) ((i.val : ZMod P) :: v.ss)
   let Û := v.weights (HP := HP) (E m).vec i
-  -- the weights
-  have hwe0 : 0 ≤ weightErr p Cb Lκ v i m := by
-    unfold weightErr
-    have : 0 ≤ ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
-        (Cb * allowance p.A m ((sourceDetector (v.corrFrame i) (v.stage - 1) i').rank HP.k)
-          (v.stage - 1) (v.stage - 1)) :=
-      sum_nonneg fun i' _ => mul_nonneg (by positivity) (mul_nonneg hCb (hal _ _ _).le)
-    positivity
-  let dw (σ : Environment P 3) (x : ZMod P) : ℝ :=
-    detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x - detectorWeight HP.κ (Û σ) i x
-  have hdw : vertexNormPow 4 P (rate v.u) X' dw ≤ weightErr p Cb Lκ v i m ^ 4 :=
-    vertexNormPow_max_le (B := B) (P := P) (X := X') hNu (by positivity) (l := v.stage - 1)
-      (n := HP.k) (v := fun i' => (E m).vec (sourceDetector (v.corrFrame i) (v.stage - 1) i'))
-      (fun σ x => abs_detectorWeight_sub_le hκ (B.detMax P (v.stage - 1) HP.k) (Û σ) i x)
-      (fun i' _ => mul_nonneg (by positivity) (mul_nonneg hCb (hal _ _ _).le)) fun i' hi' =>
-        detector_error (Hz := Hz) hready.base_ne hready.roof_le (hready.fits.mono (Nat.sub_le _ _))
-          hlu hready.u_le hm hE v.role _ hi'
-  have hsumBool {f g : Environment P 3 → ZMod P → ℝ} {ef eg : ℝ} (hef : 0 ≤ ef) (heg : 0 ≤ eg)
-      (hf : vertexNormPow 4 P (rate v.u) X' f ≤ ef ^ 4)
-      (hg : vertexNormPow 4 P (rate v.u) X' g ≤ eg ^ 4) :
-      vertexNormPow 4 P (rate v.u) X' (fun σ x => |f σ x| + |g σ x|) ≤ (ef + eg) ^ 4 :=
-    vertexNormPow_add_le_pow_add (by decide) hNu _ _ hef heg
-      (by simpa only [vertexNormPow, abs_abs] using hf)
-      (by simpa only [vertexNormPow, abs_abs] using hg)
+  have hwe0 : 0 ≤ weightErr p Cb Lκ v i m := mul_nonneg (by positivity) (sum_nonneg fun _ _ =>
+    mul_nonneg (by positivity) (mul_nonneg hCb (hal _ _ _).le))
+  have hdw : vertexNormPow 4 P (rate v.u)
+      (retainedMask v.role (side P v.u) (copyBase P HP) ((i.val : ZMod P) :: v.ss))
+      (fun σ x => detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x -
+        detectorWeight HP.κ (Û σ) i x) ≤ weightErr p Cb Lκ v i m ^ 4 :=
+    vertexNormPow_sourceDetector_max_le (HP := HP) (Hz := Hz) hready.base_ne hready.roof_le
+      (hready.fits.mono (Nat.sub_le _ _)) ((Nat.sub_le _ _).trans hready.stage_le_u)
+      (by have := hready.u_le; have := hready.stage_le_u; omega) hE (v.corrFrame i) (fun σ x =>
+        abs_detectorWeight_comp_sub_le (f := id)
+          (abs_sub_le_four_mul_root_lipschitz (fun t => ⟨HP.κ_nonneg t, HP.κ_le_one t⟩) hκ)
+          (B.detMax P (v.stage - 1) HP.k) (Û σ) i x)
   cases b with
   | false =>
-    have herr : rewardErr p Cb Lκ v (false, i) m = weightErr p Cb Lκ v i m +
-        Cb * allowance p.A m ((v.same i).rank HP.k) (v.stage - 1) v.u := by
-      simp only [rewardErr, Bool.false_eq_true, ↓reduceIte]
     have he0 : 0 ≤ Cb * allowance p.A m ((v.same i).rank HP.k) (v.stage - 1) v.u :=
       mul_nonneg hCb (hal _ _ _).le
-    rw [herr]
-    refine ⟨add_nonneg hwe0 he0, ?_⟩
-    have hWs := hE.vec (v.same i) hsame
     have htr : (v.same i).truth B e₀ = rewardVec B e₀ l := by
       simp only [VecTask.truth, VecTask.same, hl']
-    have hsum := hsumBool (f := dw) (g := fun σ x => rewardVec B e₀ l x -
-      (E m).vec (v.same i) σ x) hwe0 he0 hdw (by rw [← htr]; exact hWs)
-    refine le_trans (vertexNormPow_symbol_le (HP := HP) hu.le i v.role v.u v.ss
-      (fun σ x => |dw σ x| + |rewardVec B e₀ l x - (E m).vec (v.same i) σ x|)
-      fun σ x => ?_) hsum
-    simp only [rewardLine, VecTask.line, hk, htr, Bool.false_eq_true,
-      ↓reduceIte]
-    split_ifs with hsym
-    · set x' := HierarchyBase.parent HP x
-      rw [abs_of_nonneg (add_nonneg (abs_nonneg (dw σ x')) (abs_nonneg _))]
-      simpa only [dw, one_mul] using
-        abs_weighted_sub_le
-          (w := detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x')
-          (v' := (E m).vec (v.same i) σ x') (detectorWeight_mem (Û σ) i x') (hW x')
-    · simp
+    simp only [rewardErr, Bool.false_eq_true, ↓reduceIte, rewardLine, VecTask.line, hk, htr]
+    refine ⟨add_nonneg hwe0 he0, ?_⟩
+    have h := vertexNormPow_weighted_symbol_le (HP := HP) (rate_pos v.u).le
+      zero_le_one hwe0 he0 i v.role v.u v.ss
+      (w := fun _ => detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i)
+      (w' := fun σ => detectorWeight HP.κ (Û σ) i) (S := fun _ => rewardVec B e₀ l)
+      (S' := (E m).vec (v.same i)) (fun _ x => detectorWeight_mem _ i x) (fun _ => hW) hdw (by
+        have h := hE.vec (v.same i) hsame
+        rw [htr] at h
+        exact h)
+    rwa [one_mul] at h
   | true =>
+    have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
+    have hs0 := subConst_nonneg (HP := HP)
+    have hK0 : (0 : ℝ) ≤ HP.K * tableCap HP := mul_nonneg (Nat.cast_nonneg _) hcap
     set e₁ := Cb * allowance p.A m (v.corr i : RowTask P HP).rank (v.stage - 1) v.u
     set e₂ := Cb * allowance p.A m (v.next.rank HP.k) (v.stage - 1) (v.stage - 1)
     have he₁ : 0 ≤ e₁ := mul_nonneg hCb (hal _ _ _).le
@@ -460,16 +455,8 @@ private theorem rewardLine_error {Lκ : NNReal}
     set eS := 2 * HP.K * (subConst HP * e₁) +
       tableCap HP * HP.K * HP.incomingCap * ((2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) * e₂)
     have heS : 0 ≤ eS := by positivity
-    have herr : rewardErr p Cb Lκ v (true, i) m =
-        HP.K * tableCap HP * weightErr p Cb Lκ v i m + eS := by
-      simp only [rewardErr, ↓reduceIte]
-      rfl
-    have hK0 : (0 : ℝ) ≤ HP.K * tableCap HP := mul_nonneg (Nat.cast_nonneg _) hcap
-    rw [herr]
-    refine ⟨add_nonneg (mul_nonneg hK0 hwe0) heS, ?_⟩
     let τ : RowTask P HP := v.corr i
     have hT : Shape τ (τ.truth B) := shape_truth B τ
-    have hT' := hshape.row τ
     have htr : v.next.truth B e₀ = rewardVec B e₀ l := by
       simp only [VecTask.truth, VecTask.next, hl']
     let S (σ : Environment P 3) (x : ZMod P) : ℝ := midScale P (v.stage - 1) *
@@ -484,31 +471,17 @@ private theorem rewardLine_error {Lκ : NNReal}
         (B := fun _ z _ => rewardVec B e₀ l z) (C := tableCap HP) (C' := 1) hT.mem
         (fun _ z _ => hW z) hT.row σ x x
       rwa [mul_one] at h
-    have hSerr : vertexNormPow 4 P (rate v.u) X' (fun σ x => S σ x - S' σ x) ≤ eS ^ 4 :=
-      vertexNormPow_tableVec_le (F := v.corrFrame i) (D := copyBase P HP) (l := v.stage - 1)
-        (τ := τ) rfl rfl rfl rfl hT hT' hW he₁ he₂ (hE.row τ hcorr) (by
-          have h := hE.vec v.next hnext
-          rw [htr] at h
-          exact h)
-    have hdw' : vertexNormPow 4 P (rate v.u) X' (fun σ x => HP.K * tableCap HP * dw σ x) ≤
-        (HP.K * tableCap HP * weightErr p Cb Lκ v i m) ^ 4 := by
-      rw [vertexNormPow_const_mul, abs_of_nonneg hK0, mul_pow _ (weightErr _ _ _ _ _ _)]
-      exact mul_le_mul_of_nonneg_left hdw (pow_nonneg hK0 4)
-    have hsum := hsumBool (mul_nonneg hK0 hwe0) heS hdw' hSerr
-    refine le_trans (vertexNormPow_symbol_le (HP := HP) hu.le i v.role v.u v.ss
-      (fun σ x => |HP.K * tableCap HP * dw σ x| + |S σ x - S' σ x|) fun σ x => ?_) hsum
-    simp only [rewardLine, VecTask.line, hk, htr, ↓reduceIte]
-    split_ifs with hsym
-    · set x' := HierarchyBase.parent HP x
-      rw [abs_of_nonneg (add_nonneg (abs_nonneg (HP.K * tableCap HP * dw σ x'))
-        (abs_nonneg (S σ x' - S' σ x')))]
-      change |detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x' * S σ x' -
-        detectorWeight HP.κ (Û σ) i x' * S' σ x'| ≤ _
-      simpa only [dw, abs_mul (HP.K * tableCap HP), abs_of_nonneg hK0] using
-        abs_weighted_sub_le
-          (w := detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x') (v' := S' σ x')
-          (detectorWeight_mem (Û σ) i x') (hSmem σ x')
-    · simp
+    have hSerr := vertexNormPow_tableVec_le (F := v.corrFrame i) (D := copyBase P HP)
+      (l := v.stage - 1) (τ := τ) rfl rfl rfl rfl hT (hshape.row τ) hW he₁ he₂ (hE.row τ hcorr) (by
+        have h := hE.vec v.next hnext
+        rw [htr] at h
+        exact h)
+    simp only [rewardErr, ↓reduceIte, rewardLine, VecTask.line, hk, htr]
+    refine ⟨add_nonneg (mul_nonneg hK0 hwe0) heS, ?_⟩
+    exact vertexNormPow_weighted_symbol_le (HP := HP) (rate_pos v.u).le hK0 hwe0 heS i v.role v.u
+      v.ss (w := fun _ => detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i)
+      (w' := fun σ => detectorWeight HP.κ (Û σ) i) (S := S) (S' := S')
+      (fun _ x => detectorWeight_mem _ i x) hSmem hdw hSerr
 
 variable (HP) in
 /-- The constant of the errors of the lines of a reward. -/
@@ -534,16 +507,11 @@ private theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) 
   obtain ⟨b, i⟩ := q
   obtain ⟨hr₁, hr₂, hr₃, hr₄⟩ := rank_reward hk hl i
   have hsub : v.stage - 1 ≤ v.stage := Nat.sub_le _ _
-  have hpw : Pays M 0 (4 * (Lκ * (HP.k * unit)))
-      (weightErr p Cb Lκ v i) := by
-    have hsum : Pays M 0 (HP.k * unit) fun m =>
-        ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
-          (Cb * allowance p.A m ((sourceDetector (v.corrFrame i) (v.stage - 1) i').rank HP.k)
-            (v.stage - 1) (v.stage - 1)) := by
-      simpa only [card_range] using
-        Pays.sum (range HP.k) fun i' hi' =>
-          pays_child_zero (A := p.A) (M := M) (a := v.stage) hCb (hr₄ i' (mem_range.1 hi'))
-            (hsub.trans hlu) hsub
+  have hpw : Pays M 0 (4 * (Lκ * (HP.k * unit))) (weightErr p Cb Lκ v i) := by
+    have hsum := pays_sourceDetector_sum (HP := HP) (A := p.A) (M := M) (r := v.rank HP.k)
+      (a := v.stage) (k := v.stage) (u := v.u) (l := v.stage - 1) (pad := 0) hCb (v.corrFrame i)
+      hr₄ (hsub.trans hlu) (by omega)
+    simp only [lineOffset, sub_self, mul_zero, pow_zero, one_mul] at hsum
     have h := hsum.mul (by positivity : (0 : ℝ) ≤ 4 * Lκ)
     rwa [mul_assoc 4 Lκ] at h
   have hone {r : ℕ} (hr : r + 1 ≤ v.rank HP.k) : Pays M 0 (unit) fun m =>

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
-import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 
 /-!
@@ -24,8 +24,11 @@ The source stores a field element as the coefficients of its polynomial-basis re
 Thus bit zero is the constant coefficient and the most significant bit of a nibble or byte is the
 coefficient of `X ^ 3` or `X ^ 7`.  The equivalences below are the existing power-basis
 `Cslib.BinaryField.equivBits` followed by the little-endian numbering
-`Cslib.BitString.equivFin`.  For `F16`, two elements are packed into one byte with the first
-element in the least-significant nibble [UOV2026, Section 3.3, p. 19].
+`Cslib.BitString.equivFin`.  In particular, `f256EquivByte` is definitionally identical to the
+shared executable byte layer's `Cslib.GF256.equivBinaryField`, and `f256_modulus` and
+`val_f256EquivByte_root_pow_eight` reuse `Cslib.GF256.modulusBits` and `Cslib.GF256.pow` directly.
+For `F16`, two elements are packed into one byte with the first element in the least-significant
+nibble [UOV2026, Section 3.3, p. 19].
 
 This module identifies only the concrete fields and individual-element/pair encodings.  It does
 not define UOV keys, matrices, vector serialization, signing, retry behavior, assumptions, or
@@ -45,7 +48,6 @@ security games.
 * `Cslib.Crypto.UOV.val_f16EquivNibble_mk_polyOfCode`,
   `Cslib.Crypto.UOV.val_f256EquivByte_mk_polyOfCode`: bounded polynomial codes round-trip through
   the source encodings.
-* `Cslib.Crypto.UOV.val_f16PairEquivByte`: the first element occupies the low nibble.
 * `Cslib.Crypto.UOV.val_f16EquivNibble_root_pow_four`,
   `Cslib.Crypto.UOV.val_f256EquivByte_root_pow_eight`: convention-sensitive evaluations of the
   two quotient relations.
@@ -80,19 +82,6 @@ private theorem polyOfCode_nineteen : polyOfCode 19 = X ^ 4 + X + 1 := by
     polyOfCode_step (k := 2) rfl, polyOfCode_two]
   ring
 
-private theorem polyOfCode_two_hundred_eighty_three :
-    polyOfCode 283 = X ^ 8 + X ^ 4 + X ^ 3 + X + 1 := by
-  rw [polyOfCode_step_odd (k := 141) rfl, polyOfCode_step_odd (k := 70) rfl,
-    polyOfCode_step (k := 35) rfl, polyOfCode_step_odd (k := 17) rfl,
-    polyOfCode_step_odd (k := 8) rfl, polyOfCode_step (k := 4) rfl,
-    polyOfCode_step (k := 2) rfl, polyOfCode_two]
-  ring
-
-private theorem polyOfCode_twenty_seven : polyOfCode 0x1b = X ^ 4 + X ^ 3 + X + 1 := by
-  rw [polyOfCode_step_odd (k := 13) rfl, polyOfCode_step_odd (k := 6) rfl,
-    polyOfCode_step (k := 3) rfl, polyOfCode_three]
-  ring
-
 /-- The least-code degree-four irreducible binary polynomial has code `19 = 0b10011`. -/
 theorem f16_modulus_code : leastIrreducible 4 = polyOfCode 19 := by
   rw [← polyOfCode_leastIrreducibleCode (B := 32) (by norm_num) (by norm_num),
@@ -102,18 +91,22 @@ theorem f16_modulus_code : leastIrreducible 4 = polyOfCode 19 := by
 theorem f16_modulus : leastIrreducible 4 = X ^ 4 + X + 1 := by
   rw [f16_modulus_code, polyOfCode_nineteen]
 
-/-- `BinaryField 8` uses UOV's modulus `X ^ 8 + X ^ 4 + X ^ 3 + X + 1`. -/
+/-- `BinaryField 8` uses UOV's modulus `X ^ 8 + X ^ 4 + X ^ 3 + X + 1`, matching
+`Cslib.GF256.modulusBits`. -/
 theorem f256_modulus : leastIrreducible 8 = X ^ 8 + X ^ 4 + X ^ 3 + X + 1 := by
-  rw [leastIrreducible_eight, polyOfCode_two_hundred_eighty_three]
+  rw [← GF256.polyOfBits_modulusBits, GF256.modulusBits]
+  simp only [polyOfBits, bitEquiv_symm_true, bitEquiv_symm_false, map_one, map_zero,
+    zero_add, mul_zero, add_zero]
+  ring
 
 /-- UOV's polynomial-basis encoding of an `F16` element as one nibble.  Coordinate zero is the
 constant coefficient. -/
 noncomputable def f16EquivNibble : F16 ≃ Fin 16 :=
   BinaryField.equivFin (w := 4) (by norm_num)
 
-/-- UOV's polynomial-basis encoding of an `F256` element as one byte.  Coordinate zero is the
-constant coefficient. -/
-noncomputable def f256EquivByte : F256 ≃ Fin 256 :=
+/-- UOV's polynomial-basis encoding of an `F256` element as one byte, matching
+`Cslib.GF256.equivBinaryField`.  Coordinate zero is the constant coefficient. -/
+@[expose] noncomputable def f256EquivByte : F256 ≃ Fin 256 :=
   BinaryField.equivFin (w := 8) (by norm_num)
 
 /-- A bounded polynomial code is unchanged by UOV's `F16` nibble encoding. -/
@@ -182,11 +175,18 @@ theorem val_f256EquivByte_root :
   simpa only [polyOfCode_two, AdjoinRoot.mk_X] using h
 
 /-- In UOV's `F256`, the quotient relation is
-`X ^ 8 = X ^ 4 + X ^ 3 + X + 1`, encoded as `0x1b`. -/
+`X ^ 8 = X ^ 4 + X ^ 3 + X + 1`, encoded as `0x1b` and verified via `Cslib.GF256.pow`. -/
 theorem val_f256EquivByte_root_pow_eight :
     (f256EquivByte (AdjoinRoot.root (leastIrreducible 8) ^ 8)).val = 0x1b := by
-  rw [adjoinRoot_pow_eq_mk (p := polyOfCode 0x1b)
-      (by rw [f256_modulus, polyOfCode_twenty_seven]; ring),
-    val_f256EquivByte_mk_polyOfCode (by norm_num)]
+  have hroot : GF256.field ⟨2, by norm_num⟩ = AdjoinRoot.root (leastIrreducible 8) := by
+    change f256EquivByte.symm ⟨2, by norm_num⟩ = _
+    rw [f256EquivByte_symm_apply, polyOfCode_two, AdjoinRoot.mk_X]
+  have hpow : GF256.pow (⟨2, by norm_num⟩, 8) = ⟨0x1b, by norm_num⟩ := by decide
+  have hfield := GF256.field_pow (⟨2, by norm_num⟩, 8)
+  rw [hpow, hroot] at hfield
+  have heq : f256EquivByte (AdjoinRoot.root (leastIrreducible 8) ^ 8) = ⟨0x1b, by norm_num⟩ := by
+    rw [← hfield]
+    exact f256EquivByte.apply_symm_apply _
+  exact congrArg Fin.val heq
 
 end Cslib.Crypto.UOV

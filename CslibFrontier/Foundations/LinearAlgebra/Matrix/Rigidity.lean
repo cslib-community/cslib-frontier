@@ -197,7 +197,7 @@ theorem rank_le_diffCount_zero (C : Matrix m n K) : C.rank ≤ diffCount C 0 := 
 /-- **Each change lowers the rank by at most one**: the rank of `B` is at least the rank of `A`
 minus the number of entries where they differ. -/
 theorem rank_sub_diffCount_le_rank (A B : Matrix m n K) : A.rank - diffCount A B ≤ B.rank := by
-  have h := rank_add_le B (A - B)
+  have h := Cslib.ForMathlib.Matrix.rank_add_le B (A - B)
   rw [add_sub_cancel] at h
   have : diffCount (A - B) 0 = diffCount A B :=
     congrArg Set.ncard (Set.ext fun _ => not_congr sub_eq_zero)

@@ -32,9 +32,11 @@ and `Mathlib.Analysis.Matrix.Order`.
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
 * **Quadratic forms, coercivity, and Gram vectors:**
   `Matrix.IsHermitian.re_star_dotProduct_cfc_mulVec`,
+  `Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg`,
   `Matrix.PosDef.exists_pos_mul_re_dotProduct_self_le`,
   `LinearMap.IsSymmetric.re_inner_apply_self_eq_sum_eigenvalues`,
-  `Matrix.PosSemidef.exists_gram_vectors`.
+  `Matrix.PosSemidef.exists_gram_vectors`,
+  `Matrix.PosSemidef.norm_apply_le_sqrt_mul_sqrt`.
 -/
 
 public section
@@ -257,6 +259,17 @@ theorem PosDef.exists_pos_mul_re_dotProduct_self_le {n 𝕜 : Type*} [Fintype n]
       RCLike.smul_re] at hnn
     linarith
 
+/-- A Hermitian matrix over an `RCLike` field whose real quadratic form is everywhere nonnegative
+is positive semidefinite. -/
+theorem PosSemidef.of_re_dotProduct_mulVec_nonneg {n 𝕜 : Type*} [Fintype n] [RCLike 𝕜]
+    {A : Matrix n n 𝕜} (hA : A.IsHermitian)
+    (hquad : ∀ x : n → 𝕜, 0 ≤ RCLike.re (star x ⬝ᵥ (A *ᵥ x))) : A.PosSemidef := by
+  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
+  refine ⟨hA, fun x => RCLike.nonneg_iff.mpr ⟨hquad x, ?_⟩⟩
+  have hstar : star (star x ⬝ᵥ (A *ᵥ x)) = star x ⬝ᵥ (A *ᵥ x) := by
+    rw [← star_dotProduct, star_mulVec, hA.eq, dotProduct_mulVec]
+  exact RCLike.conj_eq_iff_im.mp (by simpa only [RCLike.star_def] using hstar)
+
 end SpectralCFC
 
 /-! ### Gram realization -/
@@ -277,6 +290,35 @@ theorem PosSemidef.exists_gram_vectors (e : n ≃ m) {M : Matrix n n 𝕜} (hM :
     Matrix.star_eq_conjTranspose, Matrix.mul_apply]
   refine Finset.sum_congr rfl fun k _ => ?_
   simp only [Equiv.symm_apply_apply, Pi.star_apply, conjTranspose_apply, mul_comm]
+
+/-- Entrywise Cauchy–Schwarz bound for any positive semidefinite matrix over an `RCLike` field:
+`‖A i j‖ ≤ √(Re (A i i)) * √(Re (A j j))`. -/
+theorem PosSemidef.norm_apply_le_sqrt_mul_sqrt {X 𝕜 : Type*} [RCLike 𝕜]
+    {A : Matrix X X 𝕜} (hA : A.PosSemidef) (i j : X) :
+    ‖A i j‖ ≤ Real.sqrt (RCLike.re (A i i)) * Real.sqrt (RCLike.re (A j j)) := by
+  have hB : (A.submatrix ![i, j] ![i, j]).PosSemidef := hA.submatrix ![i, j]
+  have hdet : 0 ≤ (A.submatrix ![i, j] ![i, j]).det := hB.det_nonneg
+  have hji : A j i = star (A i j) := by
+    simpa only [conjTranspose_apply] using (congrFun (congrFun hA.isHermitian.eq j) i).symm
+  have hdi := RCLike.nonneg_iff.mp (hA.diag_nonneg (i := i))
+  have hdj := RCLike.nonneg_iff.mp (hA.diag_nonneg (i := j))
+  have hdi_eq : ((RCLike.re (A i i) : ℝ) : 𝕜) = A i i :=
+    RCLike.conj_eq_iff_re.mp (RCLike.conj_eq_iff_im.mpr hdi.2)
+  have hdj_eq : ((RCLike.re (A j j) : ℝ) : 𝕜) = A j j :=
+    RCLike.conj_eq_iff_re.mp (RCLike.conj_eq_iff_im.mpr hdj.2)
+  have hdet_eq : (A.submatrix ![i, j] ![i, j]).det =
+      ((RCLike.re (A i i) * RCLike.re (A j j) - ‖A i j‖ ^ 2 : ℝ) : 𝕜) := by
+    rw [Matrix.det_fin_two]
+    simp only [submatrix_apply, Matrix.cons_val_zero, Matrix.cons_val_one, hji,
+      RCLike.star_def, RCLike.mul_conj, ← RCLike.ofReal_pow]
+    rw [← hdi_eq, ← hdj_eq]
+    push_cast
+    rfl
+  have hre : 0 ≤ RCLike.re (A i i) * RCLike.re (A j j) - ‖A i j‖ ^ 2 := by
+    have h := (RCLike.nonneg_iff.mp (hdet_eq ▸ hdet)).1
+    rwa [RCLike.ofReal_re] at h
+  rw [← Real.sqrt_sq (norm_nonneg (A i j)), ← Real.sqrt_mul hdi.1]
+  exact Real.sqrt_le_sqrt (sub_nonneg.mp hre)
 
 end Gram
 

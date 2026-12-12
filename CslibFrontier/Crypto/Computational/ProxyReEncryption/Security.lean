@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Scheme
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
+import CslibFrontier.Crypto.Computational.ProxyReEncryption.Concrete
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -75,6 +77,10 @@ so no separate group-order decay hypothesis is needed.
   `Cslib.Crypto.ProxyReEncryption.afghLevel1PreWordEncrypt`,
   `Cslib.Crypto.ProxyReEncryption.afghLevel2PreWordEncrypt`: multi-bit bitwise encryption under the
   fixed-party published-re-key bundles.
+* `Cslib.Crypto.ProxyReEncryption.bbsSingleMsgWordGame`,
+  `Cslib.Crypto.ProxyReEncryption.bbsSingleMsgDDHDistinguisher`: word-level fixed-message
+  single-ciphertext `BBS` hiding game over arbitrary group-parameter setup laws and its certified
+  `DDH` distinguisher twin of `ddhToBbsSingleMsg`.
 
 ## Main results
 
@@ -86,6 +92,11 @@ so no separate group-order decay hypothesis is needed.
   `Cslib.Crypto.ProxyReEncryption.indcpaOn_bbsEncryptEncoded`,
   `Cslib.Crypto.ProxyReEncryption.wordINDCPAOracle_bbsWordEncrypt`: encoded and single-challenge
   CPA-oracle word IND-CPA security for `BBS` under `DDH` (with one published re-key and single-key).
+* `Cslib.Crypto.ProxyReEncryption.isPPT_bbsSingleMsgDDHDistinguisher`,
+  `Cslib.Crypto.ProxyReEncryption.advantage_bbsSingleMsgWordGame_le_ddh`,
+  `Cslib.Crypto.ProxyReEncryption.negligible_bbsSingleMsgWordGame_of_ddh`: uniform strict-PPT
+  certification, concrete `DDH` bound, and asymptotic fixed-message single-ciphertext hiding step
+  for `BBS` over arbitrary setup laws `setup` under `PrimeOrderGroupFamily.DDH`.
 * `Cslib.Crypto.ProxyReEncryption.indcpaOn_afghLevel1PreEncryptEncoded`,
   `Cslib.Crypto.ProxyReEncryption.wordINDCPAOracle_afghLevel1PreWordEncrypt`,
   `Cslib.Crypto.ProxyReEncryption.indcpaOn_afghEncrypt₁Encoded`,
@@ -804,6 +815,249 @@ theorem wordINDCPAOracle_bbsWordEncrypt {F : PrimeOrderGroupFamily} {d : ℕ →
     (BBS.isPPTOn_bbsEncryptBit hd) fun _ hv hs => indcpaOn_bbsEncryptEncoded hDDH hv hs
 
 end BBS
+
+/-! ### Fixed-message single-ciphertext `BBS` hiding over arbitrary setup laws -/
+
+section BBSSingleMsg
+
+/-- Word-level fixed-message single-ciphertext hiding game for `BBS` over an arbitrary
+group-parameter setup law `setup`: draws `d ← setup n`, generates a key pair via
+`BBS.bbsKeyGen F (fun _ => d) n`, encrypts `if b then m₁ n d else m₀ n d` via
+`BBS.bbsEncryptEncoded F (fun _ => d) n`, and runs `D n pk ct`. Fixed-message single-ciphertext
+step only (NOT full IND-CPA; no encryption, re-encryption, or re-key oracles). -/
+@[expose] noncomputable def bbsSingleMsgWordGame (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (m₀ m₁ : ℕ → F.Desc → List Bool) (b : Bool)
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d => do
+    let (pk, _) ← BBS.bbsKeyGen F (fun _ => d) n
+    let ct ← BBS.bbsEncryptEncoded F (fun _ => d) n pk (if b then m₁ n d else m₀ n d)
+    D n pk ct
+
+/-- Word-level `DDH` distinguisher for fixed-message single-ciphertext hiding in `BBS`: on input
+`(n, d, u, v, w)`, forms `pk = encProd F.encDesc encBits (d, F.encode d u)` and ciphertext
+`encProd encBits encBits (F.encode d w, F.add (d, m n d, F.encode d v))` and runs `D n pk ct`.
+This is the certified uniform strict-PPT word-level twin of `ddhToBbsSingleMsg`. -/
+@[expose] def bbsSingleMsgDDHDistinguisher (F : PrimeOrderGroupFamily)
+    (m : ℕ → F.Desc → List Bool) (D : ℕ → List Bool → List Bool → ProbComp Bool) :
+    F.DDHDistinguisher :=
+  fun n d u v w =>
+    D n (encProd F.encDesc encBits (d, F.encode d u))
+      (encProd encBits encBits (F.encode d w, F.add (d, m n d, F.encode d v)))
+
+/-- `bbsSingleMsgDDHDistinguisher` is uniformly strict PPT whenever `m` is computable in polynomial
+time from `(n, d)` and `D` is uniformly strict PPT on `(n, pk, ct)`. -/
+theorem isPPT_bbsSingleMsgDDHDistinguisher {F : PrimeOrderGroupFamily}
+    {m : ℕ → F.Desc → List Bool}
+    {D : ℕ → List Bool → List Bool → ProbComp Bool}
+    (hm : ComputableInPolyTime (fun ⟨n, d⟩ => m n d) (encProd encUnary F.encDesc) encBits)
+    (hD : IsPPTOn (encKeyedInput encBits) encBool (fun ⟨n, pk, ct⟩ => D n pk ct)) :
+    (bbsSingleMsgDDHDistinguisher F m D).IsPPT := by
+  dsimp only [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, bbsSingleMsgDDHDistinguisher]
+  have hD' : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
+      (fun x : ℕ × List Bool × List Bool => D x.1 x.2.1 x.2.2) := hD
+  have hm' : ComputableInPolyTime (fun x : ℕ × F.Desc => m x.1 x.2)
+      (encProd encUnary F.encDesc) encBits := hm
+  realize_ppt
+
+/-- Fixed-group typed distinguisher viewing a word distinguisher `D` at `(n, d)` on group elements
+`(pkElem, (c₁, c₂))` through `F.encode d`. -/
+private def typedSingleMsgDistinguisher (F : PrimeOrderGroupFamily)
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ) (d : F.Desc) :
+    F.Carrier d → F.Carrier d × F.Carrier d → ProbComp Bool :=
+  fun pk ct =>
+    D n (encProd F.encDesc encBits (d, F.encode d pk))
+      (encProd encBits encBits (F.encode d ct.1, F.encode d ct.2))
+
+/-- **The certified distinguisher runs `ddhToBbsSingleMsg`.** Whenever `m n d = F.encode d mElem`,
+the word distinguisher `bbsSingleMsgDDHDistinguisher F m D` at `(n, d, u, v, w)` equals
+`ddhToBbsSingleMsg mElem (typedSingleMsgDistinguisher F D n d) u v w` as a `ProbComp Bool`
+program, covering both `ddhRealExperiment` and `ddhRandomExperiment`. -/
+private theorem bbsSingleMsgDDHDistinguisher_eq_ddhToBbsSingleMsg (F : PrimeOrderGroupFamily)
+    (m : ℕ → F.Desc → List Bool) (D : ℕ → List Bool → List Bool → ProbComp Bool)
+    (n : ℕ) (d : F.Desc) {mElem : F.Carrier d} (hm : m n d = F.encode d mElem)
+    (u v w : F.Carrier d) :
+    bbsSingleMsgDDHDistinguisher F m D n d u v w =
+      ddhToBbsSingleMsg mElem (typedSingleMsgDistinguisher F D n d) u v w := by
+  simp only [bbsSingleMsgDDHDistinguisher, ddhToBbsSingleMsg, typedSingleMsgDistinguisher, hm,
+    F.add_encode]
+
+private theorem ddhRandomGame_bbsSingleMsgDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) {m₀ m₁ : ℕ → F.Desc → List Bool}
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ)
+    (h₀ : ∀ d ∈ (setup n).support, m₀ n d ∈ Set.range (F.encode d))
+    (h₁ : ∀ d ∈ (setup n).support, m₁ n d ∈ Set.range (F.encode d)) :
+    F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n =
+      F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n := by
+  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup]
+  refine PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+  obtain ⟨m₀Elem, hm₀⟩ := h₀ d hd
+  obtain ⟨m₁Elem, hm₁⟩ := h₁ d hd
+  have hfun₀ : bbsSingleMsgDDHDistinguisher F m₀ D n d =
+      ddhToBbsSingleMsg m₀Elem (typedSingleMsgDistinguisher F D n d) :=
+    funext fun u => funext fun v => funext fun w =>
+      bbsSingleMsgDDHDistinguisher_eq_ddhToBbsSingleMsg F m₀ D n d hm₀.symm u v w
+  have hfun₁ : bbsSingleMsgDDHDistinguisher F m₁ D n d =
+      ddhToBbsSingleMsg m₁Elem (typedSingleMsgDistinguisher F D n d) :=
+    funext fun u => funext fun v => funext fun w =>
+      bbsSingleMsgDDHDistinguisher_eq_ddhToBbsSingleMsg F m₁ D n d hm₁.symm u v w
+  rw [hfun₀, hfun₁]
+  exact ddhRandomExperiment_ddhToBbsSingleMsg_eq (F.smul_generator_surjective d) m₀Elem m₁Elem
+    (typedSingleMsgDistinguisher F D n d)
+
+private theorem eval_bbsKeyGen_fst (F : PrimeOrderGroupFamily) (d : F.Desc) (n : ℕ) :
+    (ProbComp.eval (BBS.bbsKeyGen F (fun _ => d) n)).map Prod.fst =
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
+        PMF.pure (encProd F.encDesc encBits
+          (d, F.encode d ((a : ZMod (F.order d)) • F.generator d))) := by
+  rw [← BBS.map_undelimit_bbsPreKeyGen (fun _ => d) n, ← PMF.map_comp,
+    BBS.eval_bbsPreKeyGen_fst (fun _ => d) n]
+  simp only [pmf_norm, encPreTriple, encProd_apply, encBits_apply, undelimit_delimit_append,
+    PMF.bind_const]
+
+private theorem eval_bbsSingleMsgWordGame (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (m₀ m₁ : ℕ → F.Desc → List Bool) (b : Bool)
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ) :
+    bbsSingleMsgWordGame F setup m₀ m₁ b D n =
+      (setup n).bind fun d =>
+        (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
+          (ProbComp.eval (F.sampleExp n d)).bind fun r =>
+            ProbComp.eval (D n
+              (encProd F.encDesc encBits
+                (d, F.encode d ((a : ZMod (F.order d)) • F.generator d)))
+              (encProd encBits encBits
+                (F.encode d (((a : ZMod (F.order d)) * (r : ZMod (F.order d))) • F.generator d),
+                  F.add (d, (if b then m₁ else m₀) n d,
+                    F.encode d ((r : ZMod (F.order d)) • F.generator d))))) := by
+  simp only [bbsSingleMsgWordGame, Game.withSetup]
+  refine PMF.bind_congr_on_support _ _ _ fun d _ => ?_
+  have hfst : ProbComp.eval (do
+        let (pk, _) ← BBS.bbsKeyGen F (fun _ => d) n
+        let ct ← BBS.bbsEncryptEncoded F (fun _ => d) n pk (if b then m₁ n d else m₀ n d)
+        D n pk ct) =
+      ((ProbComp.eval (BBS.bbsKeyGen F (fun _ => d) n)).map Prod.fst).bind fun pk =>
+        (ProbComp.eval (BBS.bbsEncryptEncoded F (fun _ => d) n pk
+          ((if b then m₁ else m₀) n d))).bind fun ct =>
+          ProbComp.eval (D n pk ct) := by
+    cases b <;> simp [pmf_norm]
+  rw [hfst, eval_bbsKeyGen_fst]
+  simp only [PMF.bind_bind, PMF.pure_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun a _ => ?_
+  rw [BBS.eval_bbsEncryptEncoded (fun _ => d) n (a : ZMod (F.order d))]
+  simp only [PMF.bind_bind, PMF.pure_bind]
+
+private theorem advantage_bind_units_expected_inv_order (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (K : (d : F.Desc) → ZMod (F.order d) → Game) :
+    Game.advantage
+        (setup.bind fun d =>
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u => K d (u : ZMod (F.order d)))
+        (setup.bind fun d =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α => K d α) ≤
+      (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  refine F.advantage_bind_le_expected_inv_order setup _ _ fun d => ?_
+  have hq : (F.order d).Prime := F.prime_order d
+  have hsub : F.order d - (F.order d).totient = 1 := by
+    rw [Nat.totient_prime hq]
+    have := hq.two_le
+    omega
+  rw [Game.advantage_comm]
+  simpa only [hsub, Nat.cast_one, one_div] using Game.advantage_bind_units_le (F.order d) (K d)
+
+private theorem advantage_bbsSingleMsgWordGame_ddhRealGame_le (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (m₀ m₁ : ℕ → F.Desc → List Bool) (b : Bool)
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ) :
+    Game.advantage (bbsSingleMsgWordGame F setup m₀ m₁ b D n)
+        (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F (if b then m₁ else m₀) D) n) ≤
+      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
+  let msg := if b then m₁ else m₀
+  let K (d : F.Desc) (α β : ZMod (F.order d)) : Game :=
+    ProbComp.eval (D n (encProd F.encDesc encBits (d, F.encode d (α • F.generator d)))
+      (encProd encBits encBits
+        (F.encode d ((α * β) • F.generator d),
+          F.add (d, msg n d, F.encode d (β • F.generator d)))))
+  have hreal : F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F msg D) n =
+      (setup n).bind fun d =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d α β := by
+    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+      bbsSingleMsgDDHDistinguisher, K]
+  rw [eval_bbsSingleMsgWordGame, hreal]
+  game_trans [
+      (setup n).bind fun d =>
+        (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d a β,
+      (setup n).bind fun d =>
+        (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d u β] using
+    [by
+        peel_binds d a
+        exact F.advantage_bind_sampleExp_le n d (K d a),
+      by
+        peel_binds d
+        exact F.advantage_bind_sampleNonzeroExp_units_le n d
+          (fun α => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d α β),
+      advantage_bind_units_expected_inv_order F (setup n)
+        (fun d α => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d α β)]
+
+/-- Concrete word-level `DDH` bound for `bbsSingleMsgWordGame` over an arbitrary group-parameter
+setup law `setup`: whenever `m₀ n d` and `m₁ n d` are encoded group elements on `(setup n).support`,
+the distinguishing advantage is bounded by the `DDH` advantages of `bbsSingleMsgDDHDistinguisher`
+for `m₀` and `m₁` plus twice the expected inverse group order and `4 / 2 ^ n` from approximate
+exponent sampling. -/
+theorem advantage_bbsSingleMsgWordGame_le_ddh (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) {m₀ m₁ : ℕ → F.Desc → List Bool}
+    (D : ℕ → List Bool → List Bool → ProbComp Bool) (n : ℕ)
+    (h₀ : ∀ d ∈ (setup n).support, m₀ n d ∈ Set.range (F.encode d))
+    (h₁ : ∀ d ∈ (setup n).support, m₁ n d ∈ Set.range (F.encode d)) :
+    Game.advantage (bbsSingleMsgWordGame F setup m₀ m₁ false D n)
+        (bbsSingleMsgWordGame F setup m₀ m₁ true D n) ≤
+      Game.advantage (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n)
+          (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n) +
+        Game.advantage (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n)
+          (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n) +
+        (2 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 4 / 2 ^ n) := by
+  have h := advantage_indcpaOn_of_symmetric_hop
+    (bbsSingleMsgWordGame F setup m₀ m₁ false D n)
+    (bbsSingleMsgWordGame F setup m₀ m₁ true D n)
+    (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n)
+    (F.ddhRealGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n)
+    (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n)
+    (F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n)
+    (advantage_bbsSingleMsgWordGame_ddhRealGame_le F setup m₀ m₁ false D n)
+    (advantage_bbsSingleMsgWordGame_ddhRealGame_le F setup m₀ m₁ true D n)
+    (by rw [ddhRandomGame_bbsSingleMsgDDHDistinguisher_eq F setup D n h₀ h₁, Game.advantage_self])
+  refine h.trans_eq ?_
+  ring
+
+/-- **Asymptotic fixed-message single-ciphertext hiding step for `BBS` under `DDH`** (step toward
+Blaze–Bleumer–Strauss, EUROCRYPT 1998, and Ateniese–Fu–Green–Hohenberger, NDSS 2005 / TISSEC 2006;
+tracked under `#5293`): for any prime-order group family `F` and group-parameter setup law `setup`
+satisfying `F.DDH setup`, any polynomial-time encoded message schedules `m₀, m₁` landing in
+`Set.range (F.encode d)` on `(setup n).support`, and any uniform strict-PPT distinguisher `D` on
+`(n, pk, ct)`, the distinguishing advantage in `bbsSingleMsgWordGame` is negligible.
+
+This is a fixed-message single-ciphertext step (messages are fixed before seeing `pk`, with no
+encryption, re-encryption, or re-key oracles, so **not** full IND-CPA or adaptive PRE security;
+see `indcpaOn_bbsPreEncryptEncoded` and `indcpaOn_bbsEncryptEncoded` for deterministic-schedule
+chosen-message `INDCPAOn`). It provides the asymptotic word-level counterpart to
+`advantage_bbsSingleMsgExperiment_le_ddh` in `Concrete.lean` over arbitrary setup laws `setup`. -/
+theorem negligible_bbsSingleMsgWordGame_of_ddh {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
+    (hDDH : F.DDH setup)
+    {m₀ m₁ : ℕ → F.Desc → List Bool}
+    (hm₀ : ComputableInPolyTime (fun ⟨n, d⟩ => m₀ n d) (encProd encUnary F.encDesc) encBits)
+    (hm₁ : ComputableInPolyTime (fun ⟨n, d⟩ => m₁ n d) (encProd encUnary F.encDesc) encBits)
+    (h₀ : ∀ n, ∀ d ∈ (setup n).support, m₀ n d ∈ Set.range (F.encode d))
+    (h₁ : ∀ n, ∀ d ∈ (setup n).support, m₁ n d ∈ Set.range (F.encode d))
+    {D : ℕ → List Bool → List Bool → ProbComp Bool}
+    (hD : IsPPTOn (encKeyedInput encBits) encBool (fun ⟨n, pk, ct⟩ => D n pk ct)) :
+    Negligible fun n =>
+      Game.advantage (bbsSingleMsgWordGame F setup m₀ m₁ false D n)
+        (bbsSingleMsgWordGame F setup m₀ m₁ true D n) := by
+  have hinv := hDDH.negligible_expected_inv_order
+  have hd0 := hDDH _ (isPPT_bbsSingleMsgDDHDistinguisher hm₀ hD)
+  have hd1 := hDDH _ (isPPT_bbsSingleMsgDDHDistinguisher hm₁ hD)
+  negligible using fun n => advantage_bbsSingleMsgWordGame_le_ddh F setup D n (h₀ n) (h₁ n)
+
+end BBSSingleMsg
 
 /-! ### `AFGH` Level-1 IND-CPA security under `DecisionBDH` (one published re-key and single-key) -/
 

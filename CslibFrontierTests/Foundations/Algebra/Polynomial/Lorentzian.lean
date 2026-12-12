@@ -67,17 +67,49 @@ example : ¬ IsLorentzian 2 sumSqPoly := by
   have h1 := hnozero 0 1 2 (by omega) (by omega) (by omega) (by norm_num) (by norm_num)
   norm_num at h1
 
-/-- Witness for `isLorentzian_iff_isStronglyLogConcave` and `concaveOn_log_and_hessian`. -/
+private lemma prodPoly_ne_zero : prodPoly ≠ 0 := by
+  intro h0
+  have hc := congrArg (fun P : MvPolynomial (Fin 2) ℝ =>
+    P.coeff (Finsupp.single 0 1 + Finsupp.single 1 1)) h0
+  have h1 : prodPoly.coeff (Finsupp.single 0 1 + Finsupp.single 1 1) = 1 := by
+    unfold prodPoly
+    rw [coeff_bivHomog]
+    simp
+  simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hc
+  linarith
+
+/-- Witness for `isLorentzian_iff_isStronglyLogConcave` and `concaveOn_log_and_hessian` on a
+nonzero Lorentzian polynomial (`X 0 * X 1`), resolving the `P = 0 ∨ ConcaveOn ...` disjunct via
+`prodPoly_ne_zero`. -/
 example : IsStronglyLogConcave 2 prodPoly ∧
-    ConcaveOn ℝ (posOrthant (Fin 2)) (fun x => Real.log (MvPolynomial.eval x prodPoly)) :=
+    ConcaveOn ℝ (posOrthant (Fin 2)) (fun x => Real.log (MvPolynomial.eval x prodPoly)) ∧
+    (∀ w ∈ posOrthant (Fin 2), HasAtMostOnePosEig (MvPolynomial.hessian w prodPoly)) :=
   ⟨isLorentzian_iff_isStronglyLogConcave.mp prodPoly_isLorentzian,
-    prodPoly_isLorentzian.concaveOn_log_and_hessian.1⟩
+    prodPoly_isLorentzian.concaveOn_log_and_hessian.1.resolve_left prodPoly_ne_zero,
+    prodPoly_isLorentzian.concaveOn_log_and_hessian.2⟩
+
+/-- Zero-polynomial boundary witness: `IsLorentzian.concaveOn_log_and_hessian` preserves the
+positive-orthant Hessian signature unconditionally at `P = 0`, and `prodPoly` has a vanishing
+degree-`≤ 2` iterated partial derivative `∂_0^2 (X 0 * X 1) = 0`. -/
+example (d : ℕ) :
+    (∀ w ∈ posOrthant (Fin 2),
+      HasAtMostOnePosEig (MvPolynomial.hessian w (0 : MvPolynomial (Fin 2) ℝ))) ∧
+    iterPDeriv (Finsupp.single (0 : Fin 2) 2) prodPoly = 0 := by
+  refine ⟨(IsLorentzian.zero d).concaveOn_log_and_hessian.2, ?_⟩
+  have hprod : prodPoly = MvPolynomial.X 0 * MvPolynomial.X 1 := by
+    unfold prodPoly bivHomog
+    simp
+  rw [show Finsupp.single (0 : Fin 2) 2 = Finsupp.single 0 1 + Finsupp.single 0 1 by
+      rw [← Finsupp.single_add],
+    iterPDeriv_add, iterPDeriv_single, iterPDeriv_single, hprod]
+  simp [MvPolynomial.pderiv_X]
 
 /-- Witness for `isLorentzian_iff_inStrictLorentzianClosure` and operator closures. -/
 example : InStrictLorentzianClosure 2 prodPoly ∧
     IsLorentzian 1 (MvPolynomial.pderiv 0 prodPoly) ∧
     IsLorentzian 1 (dirDeriv (fun _ => 1) prodPoly) ∧
-    IsLorentzian 2 (MvPolynomial.linearSubst (1 : Matrix (Fin 2) (Fin 2) ℝ) prodPoly) ∧
+    IsLorentzian 2
+      (Cslib.ForMathlib.MvPolynomial.linearSubst (1 : Matrix (Fin 2) (Fin 2) ℝ) prodPoly) ∧
     IsLorentzian 2 (MvPolynomial.rename (fun i : Fin 2 => i) prodPoly) ∧
     IsLorentzian 4 (prodPoly * prodPoly) :=
   ⟨isLorentzian_iff_inStrictLorentzianClosure.mp prodPoly_isLorentzian,

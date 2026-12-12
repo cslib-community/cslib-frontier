@@ -236,6 +236,46 @@ theorem searchToDecisionWord_posGapDistinguisher (N width : ℕ) :
     0 (fun _ => posGapDistinguisher) N width
   rwa [posGapDistinguisher_advantage] at h
 
+/-- Nonvacuity witness for `PrimeDecisionLWE`: for fixed dimension `n = 1`, sample count `m = 1`,
+modulus `q = 2`, and zero noise, `posGapDistinguisher` achieves constant advantage `1 / 4`. -/
+theorem not_primeDecisionLWE_const :
+    ¬ PrimeDecisionLWE (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) := by
+  intro hdec
+  have hD : IsPPT encBool (fun _ => posGapDistinguisher) :=
+    (ComputableInPolyTime.decide_or
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 0]]))))
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 1]]))))).isPPTOn
+  have hneg := hdec (fun _ => posGapDistinguisher) hD
+  have hadv (κ : ℕ) :
+      Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+          posGapDistinguisher)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) κ)
+          posGapDistinguisher) = (4⁻¹ : ℝ≥0) := by
+    apply NNReal.coe_injective
+    change (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => pure 0) 0)
+        posGapDistinguisher)
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) 0)
+        posGapDistinguisher) : ℝ) = ((4⁻¹ : ℝ≥0) : ℝ)
+    rw [posGapDistinguisher_advantage]
+    norm_num
+  have heq : (fun κ => Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+          posGapDistinguisher)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) κ)
+          posGapDistinguisher)) = fun _ => (4⁻¹ : ℝ≥0) := funext hadv
+  rw [heq] at hneg
+  exact not_negligible_const (by norm_num) hneg
+
 /-- Nonvacuity witness for `PrimeSearchLWE`: for fixed dimension `n = 1` and modulus `q = 2`,
 guessing the constant zero secret vector succeeds with probability `1 / 2`. -/
 theorem not_primeSearchLWE_const :

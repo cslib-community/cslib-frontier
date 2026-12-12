@@ -422,12 +422,12 @@ theorem acceptProb_gmwVerifier_le {α : Type} {generator : List Bool → List Bo
   let s := n + 7
   let m := length s
   let K := totalLen φ
-  let step3 (r commitReply ch : List Bool) : WordOracleComp Unit Bool :=
+  let step3 (r commitReply ch : List Bool) : FunctionOracleComp Unit Bool :=
     (List.take (K * (s + 1)) <$> ProbOracleComp.query ((), ch)) >>= fun openReply =>
       pure (verifyTranscript generator s m φ r commitReply ch openReply)
-  let step2 (r commitReply : List Bool) : WordOracleComp Unit Bool :=
+  let step2 (r commitReply : List Bool) : FunctionOracleComp Unit Bool :=
     ProbOracleComp.sample (BitString.sampleList 3) >>= step3 r commitReply
-  let step1 (r : List Bool) : WordOracleComp Unit Bool :=
+  let step1 (r : List Bool) : FunctionOracleComp Unit Bool :=
     (List.take (K * m) <$> ProbOracleComp.query ((), r)) >>= step2 r
   have hstep2_le : ∀ r commitReply state₁,
       NaorBinding generator s (BitString.listRow m 0 r) →

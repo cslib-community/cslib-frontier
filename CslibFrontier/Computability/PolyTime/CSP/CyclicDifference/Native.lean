@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
-import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Parity
+public import CslibFrontier.Computability.PolyTime.CSP.Table
+import CslibFrontier.Computability.PolyTime.CSP.Boolean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
@@ -30,6 +31,67 @@ open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table Turing.MultiTape
 open Graph.RotationCertificate
 
 variable {Rel : Type}
+
+private def smallEvenTable (n : ℕ) : Table :=
+  if n = 0 then evenTable 0 else if n = 1 then evenTable 1
+  else if n = 2 then evenTable 2 else evenTable 3
+
+private def chainScope (fresh first : ℕ) (rest : List ℕ) (i : ℕ) : List ℕ :=
+  if rest.length ≤ 2 then first :: rest else
+    [if i = 0 then first else fresh + (i - 1), rest.getD i 0,
+      if i + 2 = rest.length then rest.getD (i + 1) 0 else fresh + i]
+
+private theorem chainScope_step (fresh first b c d : ℕ) (rest : List ℕ) (i : ℕ)
+    (hi : i < (c :: d :: rest).length - 1) :
+    chainScope fresh first (b :: c :: d :: rest) (i + 1) =
+      chainScope (fresh + 1) fresh (c :: d :: rest) i := by
+  cases rest with
+  | nil =>
+    obtain rfl : i = 0 := by simp only [List.length_cons, List.length_nil] at hi; omega
+    simp [chainScope]
+  | cons e rest =>
+    unfold chainScope
+    simp only [List.length_cons] at hi ⊢
+    simp only [show ¬ i + 1 = 0 by omega,
+      show ¬ (rest.length + 1 + 1 + 1 + 1 ≤ 2) by omega,
+      show ¬ (rest.length + 1 + 1 + 1 ≤ 2) by omega, ↓reduceIte,
+      Nat.add_sub_cancel, List.getD_cons_succ]
+    rw [show fresh + i = if i = 0 then fresh else fresh + 1 + (i - 1) by split_ifs <;> omega]
+    simp only [show i + 1 + 2 = rest.length + 1 + 1 + 1 + 1 ↔
+      i + 2 = rest.length + 1 + 1 + 1 by omega, Nat.add_assoc, Nat.add_comm 1 i]
+
+private theorem parityChainTail_eq_map (fresh first : ℕ) (rest : List ℕ) :
+    parityChainTail fresh first rest =
+      (List.range (max 1 (rest.length - 1))).map fun i => Constraint.mk
+        (smallEvenTable (min 3 (rest.length + 1))) (chainScope fresh first rest i) := by
+  induction rest using List.twoStepInduction generalizing fresh first with
+  | nil | singleton _ => simp [parityChainTail, smallEvenTable, chainScope]
+  | cons_cons b c rest _ ih =>
+    cases rest with
+    | nil => simp [parityChainTail, smallEvenTable, chainScope]
+    | cons d rest =>
+      have hlen : max 1 ((b :: c :: d :: rest).length - 1) =
+          max 1 ((c :: d :: rest).length - 1) + 1 := by simp only [List.length_cons]; omega
+      rw [parityChainTail, ih c, hlen, List.range_succ_eq_map, List.map_cons, List.map_map,
+        List.cons.injEq]
+      refine ⟨by simp [chainScope, smallEvenTable], List.map_congr_left fun i hi => ?_⟩
+      have hb : i < (c :: d :: rest).length - 1 := by
+        simp only [List.mem_range, List.length_cons] at hi ⊢; omega
+      rw [show min 3 ((c :: d :: rest).length + 1) = 3 by simp only [List.length_cons]; omega,
+        show min 3 ((b :: c :: d :: rest).length + 1) = 3 by simp only [List.length_cons]; omega]
+      exact congrArg (Constraint.mk (smallEvenTable 3))
+        (chainScope_step fresh first b c d rest i hb).symm
+
+private abbrev encParityTail := encProd encUnary (encProd encNat (encList encNat))
+
+private theorem computableInPolyTime_parityChainTail :
+    ComputableInPolyTime (fun p : ℕ × ℕ × List ℕ => parityChainTail p.1 p.2.1 p.2.2)
+      encParityTail (encCSP encTable encNat) := by
+  have _ : ComputableInPolyTime smallEvenTable encUnary encTable := by
+    polytime [smallEvenTable]
+  simp only [parityChainTail_eq_map]
+  exact ComputableInPolyTime.mapWithInput (encA := encUnary)
+    (by polytime [encParityTail]) (by polytime [chainScope, encParityTail])
 
 /-- Unary fresh offset followed by a framed list of binary boundary names. -/
 abbrev encParityChain := encProd encUnary (encList encNat)
@@ -55,8 +117,8 @@ private theorem argumentTable_polyTime (encRel : Rel ↪ List Bool) :
   apply ComputableInPolyTime.mapWithInput (computableInPolyTime_occurrences encRel encNat)
   exact ComputableInPolyTime.unary_to_binary.comp
     ((argumentNextIndex_polyTime encRel encNat).comp
-      (g := fun p : CSP Rel ℕ × (ℕ × ℕ × ℕ) => ((p.1, p.2.1), p.2.2.1))
-      (by polytime [encOccurrenceRecord]))
+      (g := fun p : CSP Rel ℕ × CSP.OccurrenceRecord ℕ => ((p.1, p.2.constraint), p.2.pos))
+      (by polytime))
 
 private theorem whiteTable_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × Graph.RotationCertificate => whiteTable p.1 p.2)

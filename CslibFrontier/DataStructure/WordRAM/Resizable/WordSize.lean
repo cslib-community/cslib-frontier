@@ -55,10 +55,9 @@ and preserving caller memory `[0, base)`.
      `adjustRStateTransition` quantifies over all valid `(s, o)` at fixed source width `w₁`
      (covering fixed-width bounded-capacity instances with `cert.peakSpaceBound s o < 2 ^ w₁`, not
      asymptotically unbounded `D.State`).
-3. **Companion modules:** Base-zero combined word-size and register-count reduction lives in
+3. **Companion module:** Base-zero combined word-size and register-count reduction lives in
    `CslibFrontier.DataStructure.WordRAM.Resizable.WordSizeRegisterReduce` (general-`base` reduction
-   awaiting `compileRCode_execAbove` is tracked on `#13297`). Adaptive-adversary randomized
-   flat-program lifting lives in `CslibFrontier.DataStructure.WordRAM.Resizable.WordSizeRand`.
+   awaiting `compileRCode_execAbove` is tracked on `#13297`).
 
 ## Main definitions
 
@@ -356,7 +355,7 @@ private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fi
     · by_cases hlo : q < base
       · exact (hbg q hlo).trans (by simpa [hlo] using (hpre q (Or.inl hlo)).symm)
       · exact hd.packed.unique ⟨fun i hi => by simpa [hi] using hpm.read_eq i hi,
-          hpm.mem_lt, hpm.trailing⟩ (by omega) (by omega) hlt
+          hpm.mem_lt, hpm.trailing⟩ (by omega) hlt
     · exact hyb.zero_above (hrel.frontier_eq ▸ Nat.not_lt.mp hlt)
   · exact hrel.frontier_eq
 
@@ -574,7 +573,8 @@ private theorem clearNonKept_exec {r C base w₁ w₂ L_peak : ℕ} (outRegs : L
     hzb, hzr, hzout, hmem⟩
 
 /-- Tight frontier-bounded demonic initialization specification for `rInitCode`, backing
-`adjustRStateTransition`. Requires `hfit₀_w₁` only in the growing regime `w₁ < w₂`. -/
+`adjustRStateTransition`. Guards `hparams_w₁` and `hfit₀_w₁` by `w₁ < w₂ →` and `hw₁_fit` by
+`w₂ < w₁ →`. -/
 theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -622,7 +622,8 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     hdec ▸ Nat.mul_le_mul_left _ hyPot, hzm⟩
 
 /-- Tight frontier-bounded demonic single-step specification for `wrapRBidirBody`, backing
-`adjustRStateTransition`. Requires `hpeak_w₁` only in the growing regime `w₁ < w₂`. -/
+`adjustRStateTransition`. Scopes `hout_cov` and `hout_fit_w₂` to the designated `(s, o)` step,
+guarding `hpeak_w₁` by `w₁ < w₂ →` and `hout_fit_w₂` by `w₂ < w₁ →`. -/
 theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -631,12 +632,12 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ i ∈ inRegs, P.input i = true)
-    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
-      cert.decode o r₁ = cert.decode o r₂)
-    (hout_fit_w₂ : w₂ < w₁ → ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      cert.argMatch o x.regs → RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
-      ∀ i ∈ outRegs, Fits w₂ (y.regs i))
     {s : D.State} {z : RData (rBidirRegs r_ds C)} (o : D.Op)
+    (hout_cov : ∀ (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
+      cert.decode o r₁ = cert.decode o r₂)
+    (hout_fit_w₂ : w₂ < w₁ → ∀ {x y n}, cert.rep s x → cert.argMatch o x.regs →
+      RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
+      ∀ i ∈ outRegs, Fits w₂ (y.regs i))
     (hr : rBidirRep base w₁ w₂ cert.rep s z) (hv : D.valid s o)
     (harg : laneArgMatch r_ds (3 * C) w₁ P.input cert.encode cert.argMatch o
       (z.toData.comap (Fin.castAdd 3)).regs)
@@ -702,9 +703,10 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
   have hF := Nat.mul_le_mul_left (rDetStepFactor C w₁ w₂ (rMaxConstBits P.code)) hpot
   simp only [Nat.mul_add] at hF
   refine ⟨y, s', a, n', hstrong.mono le_rfl fun _ h => h.1.trans hy.symm, hstep,
-    (laneDecode_eq hout_cov hyout fun i hi => (le_or_gt w₁ w₂).elim
-      (fun h => ((cert.bounded hrep').regs_fits i).mono h)
-      fun h => hout_fit_w₂ h o hxIn_rep hv hxIn_arg (by simpa using hex) i hi).trans hdec,
+    (laneDecode_eq (O := Unit) (Result := fun _ => D.Result o) (decode := fun _ => cert.decode o)
+      (fun _ => hout_cov) (o := ()) hyout fun i hi => (le_or_gt w₁ w₂).elim
+        (fun h => ((cert.bounded hrep').regs_fits i).mono h)
+        fun h => hout_fit_w₂ h hxIn_rep hxIn_arg (by simpa using hex) i hi).trans hdec,
     ⟨hyb, hdec_y ▸ hyr, hdec_y ▸ hrep'⟩, hym, ?_⟩
   rw [hdec_y, ← hxIn_pot]
   omega
@@ -810,7 +812,8 @@ asymptotically unbounded `D.State`). Use `.toStandard` to lift to `Basis.standar
     simp [rLaneInput, rLaneEncode, q.isLt]
   init_exec := rDetInit_exec cert hrf_init hw₂ hC hw₁_fit hparams_w₁ hfit₀_w₁
   step_exec o hr hv harg hfit := rDetStep_exec cert inRegs outRegs hrf_code hw₂ hC hin_cov hin_only
-    hout_cov hout_fit_w₂ o hr hv harg (fun hlt => hpeak_w₁ hlt o hv) hfit
+    o (hout_cov o) (fun h {_ _ _} hr' => hout_fit_w₂ h o hr' hv) hr hv harg
+    (fun hlt => hpeak_w₁ hlt o hv) hfit
 
 end Cslib.DataStructure.WordRAM.Resizable.WordSize
 

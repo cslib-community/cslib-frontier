@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -115,12 +116,14 @@ def ctrWordKeystream (family : List Bool → List Bool → List Bool) (n : ℕ) 
 /-- Randomized counter-mode encryption ([BonehShoup2023], Section 5.4.2): draw a uniform `n`-bit
 initial value `iv` and output `iv` followed by the message XORed with the keystream of
 `msg.length / n` blocks. -/
+@[expose]
 noncomputable def ctrWordEncrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   ivStreamEncrypt (ctrWordKeystream family)
 
 /-- Counter-mode decryption: accept an `n`-bit initial value followed by whole blocks, and XOR the
 blocks with the keystream from that initial value. -/
+@[expose]
 def ctrWordDecrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → Option (List Bool) :=
   ivStreamDecrypt (ctrWordKeystream family)
@@ -215,13 +218,14 @@ theorem computableInPolyTime_ctrWordDecrypt {family : List Bool → List Bool �
 `n` bits of the reply and append them to the keystream so far. -/
 @[expose]
 def ctrKeystreamStep (n : ℕ) (iv : List Bool) (state : ℕ × List Bool) :
-    WordOracleComp Unit (ℕ × List Bool) :=
+    FunctionOracleComp Unit (ℕ × List Bool) :=
   (fun block => (state.1 + 1, state.2 ++ block)) <$>
     (List.take n <$> ProbOracleComp.query ((), ctrWordCounter n iv state.1))
 
 /-- The keystream of `blocks` blocks from the function oracle, with one query per block. -/
 @[expose]
-def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : WordOracleComp Unit (List Bool) :=
+def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : FunctionOracleComp Unit
+    (List Bool) :=
   Prod.snd <$> OracleComp.iterate blocks (ctrKeystreamStep n iv) (0, [])
 
 /-- Computing `blocks` keystream blocks issues at most `blocks` function-oracle queries. -/
@@ -419,14 +423,11 @@ theorem PseudorandomFunction.indcpa_ctrWordEncrypt {family : List Bool → List 
     (hprf : PseudorandomFunction family) :
     SymmetricINDCPAOn blockPairValid BitString.sampleList (ctrWordEncrypt family) := by
   intro adversary hadversary
-  obtain ⟨c, d, hbounds⟩ := hadversary.query_bounds
-  let P : ℕ → ℕ := fun n => c * (n + 2) ^ d
+  obtain ⟨P, -, hP, hbounds⟩ := hadversary.exists_computable_queryBound
   have hq (n : ℕ) : (adversary n []).IsQueryBounded (P n) := by
-    simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).1
+    simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).1
   have hl (n : ℕ) : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ P n := by
-    simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).2
-  have hP : PolynomiallyBounded P :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 2)).pow d)
+    simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).2
   have hprf₀ := hprf.secure (ctrToPrfDistinguisher adversary false)
     (isOraclePPT_ctrToPrfDistinguisher hadversary false)
   have hprf₁ := hprf.secure (ctrToPrfDistinguisher adversary true)

@@ -92,13 +92,10 @@ theorem helperOT_compSim_indistinguishableWithin_of_honest (M : Type) [AddCommGr
     (A : ExecAdversary 3 (OTInput M) (OTOutput M) (HelperOTNetQ M) (HelperOTNetR M) AdvQ AdvR) :
     Game.IndistinguishableWithin
       (ucGame (helperOTProtocol M) A)
-      (ucGame (fot M).toProtocol (compSim (helperOTSim M) A)) Within (fun _ _ => 0) := by
-  intro κ r test htest
-  change advantage (helperOTProtocol M) (fot M).toProtocol A (compSim (helperOTSim M) A)
-    test.corrupted test.env κ test.aux ≤ 0
-  rw [advantage_compSim, advantage,
-    eval_exec_helperOT_dummy_eq M test.corrupted (hHonest κ r test htest) _ κ test.aux]
-  exact Game.advantage_self _ |>.le
+      (ucGame (fot M).toProtocol (compSim (helperOTSim M) A)) Within (fun _ _ => 0) :=
+  compSim_indistinguishableWithin_of_transfer (mapRes := fun _ r => r) A hHonest
+    (helperOT_dummy_indistinguishableWithin_of_honest M
+      (Within := fun _ (_ : Resource) test => (2 : Fin 3) ∉ test.corrupted) fun _ _ _ h => h)
 
 /-- Concrete single-session composition for `helperOTProtocol` under the dummy adversary: replacing
 `helperOTProtocol M` by `(fot M).toProtocol` inside any hybrid protocol `ρ` yields `0`-error
@@ -114,13 +111,10 @@ theorem helperOT_compose_dummy_indistinguishableWithin_of_honest {In Out NetQ Ne
       (ucDummyGame (compose ρ (helperOTProtocol M)))
       (ucGame (compose ρ (fot M).toProtocol)
         (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (helperOTSim M)))
-      Within (fun _ _ => 0) := by
-  intro κ r test htest
-  change advantage (compose ρ (helperOTProtocol M)) (compose ρ (fot M).toProtocol)
-    (dummyAdversary 3 _ _) (hybridSim (helperOTSim M)) test.corrupted test.env κ test.aux ≤ 0
-  rw [advantage_compose, advantage,
-    eval_exec_helperOT_dummy_eq M test.corrupted (hHonest κ r test htest) _ κ test.aux]
-  exact Game.advantage_self _ |>.le
+      Within (fun _ _ => 0) :=
+  compose_dummy_indistinguishableWithin_of_transfer (mapRes := fun _ r => r) hHonest
+    (helperOT_dummy_indistinguishableWithin_of_honest M
+      (Within := fun _ (_ : Resource) test => (2 : Fin 3) ∉ test.corrupted) fun _ _ _ h => h)
 
 /-- Concrete single-session composition for `helperOTProtocol` and any adversary `A`: replacing
 `helperOTProtocol M` by `(fot M).toProtocol` inside any hybrid protocol `ρ` yields `0`-error
@@ -139,13 +133,10 @@ theorem helperOT_compose_indistinguishableWithin_of_honest {In Out NetQ NetR Adv
       (ucGame (compose ρ (fot M).toProtocol)
         (compSim (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
           (helperOTSim M)) A))
-      Within (fun _ _ => 0) := by
-  intro κ r test htest
-  change advantage (compose ρ (helperOTProtocol M)) (compose ρ (fot M).toProtocol) A _
-    test.corrupted test.env κ test.aux ≤ 0
-  rw [advantage_compSim, advantage_compose, advantage,
-    eval_exec_helperOT_dummy_eq M test.corrupted (hHonest κ r test htest) _ κ test.aux]
-  exact Game.advantage_self _ |>.le
+      Within (fun _ _ => 0) :=
+  compose_indistinguishableWithin_of_transfer (mapRes := fun _ r => r) A hHonest
+    (helperOT_dummy_indistinguishableWithin_of_honest M
+      (Within := fun _ (_ : Resource) test => (2 : Fin 3) ∉ test.corrupted) fun _ _ _ h => h)
 
 /-! ### Corrupted-helper quantitative `1 / 2` separation (`C = {2}`) -/
 

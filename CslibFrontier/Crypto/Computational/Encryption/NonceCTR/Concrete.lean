@@ -27,6 +27,7 @@ information-theoretic transfers, unlike the computational Theorem 5.6 (running t
 
 The counter-overlap attack on the unscaled variant refutes every query-bounded bound below `1`:
 compose `Game.IndistinguishableWithin.not_of_lt` with
+`nonceCTRWithinQueries_unscaledNonceCTRAdversary` and
 `advantage_cpaExperiment_unscaledNonceCTRAdversary`.
 
 ## Main definitions
@@ -37,6 +38,7 @@ compose `Game.IndistinguishableWithin.not_of_lt` with
 ## Main results
 
 * `Cslib.Crypto.nonceCTR_indistinguishableWithin_queries`
+* `Cslib.Crypto.nonceCTRWithinQueries_unscaledNonceCTRAdversary`
 
 ## References
 
@@ -86,5 +88,24 @@ theorem nonceCTR_indistinguishableWithin_queries
   rw [advantage_cpaExperiment_nonceCTRCipher_eq_two_mul hlen (hs n) adversary]
   exact mul_le_mul_of_nonneg_left (hPRF n _ (nonceCTRToPRF nonceLen adversary)
     (isQueryBounded_nonceCTRToPRF nonceLen [] hadv.1 hadv.2)) zero_le
+
+/-- `unscaledNonceCTRAdversary` satisfies `NonceCTRWithinQueries n (2, 2)` for every `n`: it makes
+at most `2` CPA queries, each with a `2 * n`-bit left message (`≤ 2` blocks of `n` bits). -/
+theorem nonceCTRWithinQueries_unscaledNonceCTRAdversary (n : ℕ) :
+    NonceCTRWithinQueries n (2, 2) unscaledNonceCTRAdversary := by
+  refine ⟨isQueryBounded_unscaledNonceCTRAdversary n [], ?_⟩
+  dsimp only [unscaledNonceCTRAdversary]
+  refine OracleComp.QueriesSatisfy.bind
+    ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query ?_))
+    fun _ => OracleComp.QueriesSatisfy.bind
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query ?_))
+      fun _ => .pure _
+  all_goals
+    intro pair d nonce h
+    change NonceCipher.unitCPACodec.decodeQuery
+      (NonceCipher.unitCPACodec.encodeQuery (⟨_, _⟩, (), _)) = some (pair, d, nonce) at h
+    rw [OracleCodec.decodeQuery_encodeQuery] at h
+    cases h
+    simpa only [List.length_replicate] using Nat.div_le_of_le_mul (Nat.mul_comm 2 n).le
 
 end Cslib.Crypto

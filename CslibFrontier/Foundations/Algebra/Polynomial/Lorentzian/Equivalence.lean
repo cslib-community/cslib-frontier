@@ -125,10 +125,8 @@ private lemma isLorentzian_imp_isStronglyLogConcave
     IsStronglyLogConcave d P := by
   refine ⟨hP.isHomogeneous, hP.coeff_nonneg, fun α => ?_⟩
   by_cases hle : (∑ i : σ, α i) ≤ d
-  · right
-    exact (hP.iterPDeriv α hle).concaveOn_log_and_hessian.1
-  · left
-    exact iterPDeriv_eq_zero_of_lt hP.isHomogeneous (by omega)
+  · exact (hP.iterPDeriv α hle).concaveOn_log_and_hessian.1
+  · exact Or.inl (iterPDeriv_eq_zero_of_lt hP.isHomogeneous (by omega))
 
 private lemma eval_deg_two_eq_half_quad
     {Q : MvPolynomial σ ℝ} (hQ : Q.IsHomogeneous 2) (x : σ → ℝ) :

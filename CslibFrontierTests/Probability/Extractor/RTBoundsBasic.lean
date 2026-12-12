@@ -9,24 +9,30 @@ module
 
 import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Extractor.LeftoverHash
+import CslibFrontier.Probability.Extractor.RTBounds
 import CslibFrontier.Probability.Extractor.RTBounds.Basic
 import Mathlib.Algebra.BigOperators.Expect
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for Layer-1 RT lower-bound helpers
+# Tests for Radhakrishnan–Ta-Shma lower bounds and Layer-1 helpers
 
-Concrete sanity and boundary witnesses exercising the shared probability helpers
+Concrete sanity and non-vacuity witnesses exercising the shared probability helpers
 (`Cslib.Probability.PMF.kl_change_of_measure_lower`,
-`Cslib.BitString.sum_sq_le_two_mul_expect_abs_sum_mul_signVal_sq`) and all public lemmas in
-`Cslib.Probability.RTBounds`.
+`Cslib.BitString.sum_sq_le_two_mul_expect_abs_sum_mul_signVal_sq`,
+`choose_div_choose_odd_le_exp`, `halfMeanCoin`, `bernoulli_card_lt_half_mean_prob`,
+`rademacher_one_sided_tail_ge`, and `sum_abs_le_three_mul_of_subset_sum_le`), and the
+disperser/extractor lower bounds in
+`CslibFrontier.Probability.Extractor.RTBounds` instantiated via `Cslib.BitString.LinearHash`.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Probability.Extractor.RTBoundsBasic
 
-open Cslib.BitString Cslib.Probability Cslib.Probability.PMF Cslib.Probability.RTBounds
+open Cslib Cslib.BitString Cslib.Probability Cslib.Probability.PMF Cslib.Probability.RTBounds
 open scoped BigOperators
 
 /-- `choose_div_choose_le_exp` holds at the `t = 0` boundary even with `M = 0`, as well as for
@@ -129,5 +135,103 @@ example :
     rw [hs, mul_one] at h
     exact h
   exact ⟨hkl14, hkl_pos, hkl_neg, hhl⟩
+
+/-- Concrete boundary witnesses for `choose_div_choose_odd_le_exp` (`M = 3`, `D = 1`, `t = 2`),
+`bernoulli_card_lt_half_mean_prob`, `rademacher_one_sided_tail_ge`, and
+`sum_abs_le_three_mul_of_subset_sum_le`. -/
+example :
+    let p := halfMeanCoin (Fin 4) (K := 1) le_rfl (by decide)
+    (Nat.choose 3 2 : ℝ) / (Nat.choose (3 - 1) 2 : ℝ) ≤ Real.exp (9 * (1 : ℕ)) ∧
+    ((1 : ℕ) : ℝ) * ∑ f : Fin 4 → Bool, ((PMF.pi fun _ : Fin 4 => PMF.coin p) f).toReal *
+          (if (Finset.univ.filter fun x => f x = true).card < 1 then (1 : ℝ) else 0) ≤ 2 ∧
+    (1 / 24 : ℝ) ≤ (Finset.univ.filter fun r : Fin 1 → Bool =>
+        (2 * (1 : ℝ)) < ∑ y : Fin 1, (3 : ℝ) * signVal (r y)).dens ∧
+    ∑ x : Fin 2, |(fun _ : Fin 2 => (1 : ℝ)) x| ≤ 3 * (1 : ℝ) * Fintype.card (Fin 2) := by
+  have hodd : (Nat.choose 3 2 : ℝ) / (Nat.choose (3 - 1) 2 : ℝ) ≤ Real.exp (9 * (1 : ℕ)) :=
+    choose_div_choose_odd_le_exp (M := 3) (D := 1) (t := 2) (by decide) (by decide) (by decide)
+  have hbern :
+      let p := halfMeanCoin (Fin 4) (K := 1) le_rfl (by decide)
+      ((1 : ℕ) : ℝ) * ∑ f : Fin 4 → Bool, ((PMF.pi fun _ : Fin 4 => PMF.coin p) f).toReal *
+        (if (Finset.univ.filter fun x => f x = true).card < 1 then (1 : ℝ) else 0) ≤ 2 :=
+    bernoulli_card_lt_half_mean_prob (Fin 4) (K := 1) le_rfl (by decide)
+  have hrad := rademacher_one_sided_tail_ge (fun _ : Fin 1 => (3 : ℝ)) (ε := 1) (by norm_num)
+    (by norm_num)
+  have hsplit := sum_abs_le_three_mul_of_subset_sum_le (α := Fin 2) (u := fun _ => (1 : ℝ))
+    (K := 1) (B := 1) (by decide) fun A _ => by
+      simp only [Finset.sum_const, nsmul_eq_mul, mul_one, Nat.abs_cast, one_mul, le_refl]
+  exact ⟨hodd, hbern, hrad, hsplit⟩
+
+/-- Non-trivial `LinearHash` witness for `strongExtractor_seed_lower_bound`,
+`isExtractor_isDisperser`, and `disperser_seed_lower_bound`, where both lower bounds exceed `1`
+(`n = 100`, `m = 2`, `ε = 1 / 4 < 1 / 2`, `K = 16`). -/
+example :
+    (1 : ℝ) <
+        Real.log ((Fintype.card (BitString 100) : ℝ) / 16) / (864 * (1 / 4 : ℝ) ^ 2) ∧
+      Real.log ((Fintype.card (BitString 100) : ℝ) / 16) / (864 * (1 / 4 : ℝ) ^ 2) ≤
+        Fintype.card (Fin 2 → BitString 100) ∧
+      (1 : ℝ) <
+        Real.log ((Fintype.card (BitString 100) : ℝ) / 16) / (32 * (1 / 4 : ℝ)) ∧
+      Real.log ((Fintype.card (BitString 100) : ℝ) / 16) / (32 * (1 / 4 : ℝ)) ≤
+        Fintype.card (Fin 2 → BitString 100) := by
+  let ext : BitString 100 → (Fin 2 → BitString 100) → BitString 2 :=
+    fun x rows => LinearHash.hash rows x
+  have hext : IsStrongExtractor ext 4 (1 / 4) := by
+    simpa only [show (1 / 2 : ℝ) / 2 = 1 / 4 by norm_num] using
+      LinearHash.isStrongExtractor 100 2 (δ := 1 / 2) (by norm_num) (k := 4) (by
+        rw [show ((1 / 2 : ℝ)⁻¹) = (2 : ℝ) by norm_num, Real.logb_self_eq_one (by norm_num)]
+        norm_num)
+  have hk : (4 : ℝ) ≤ Real.logb 2 16 := by
+    rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.logb_pow,
+      Real.logb_self_eq_one (by norm_num)]
+    norm_num
+  have hKN : 2 * 16 ≤ Fintype.card (BitString 100) := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; norm_num
+  have hM : 2 ≤ Fintype.card (BitString 2) := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; norm_num
+  have hdisp : IsDisperser (fun x s => (s, ext x s)) 16 (1 / 4) :=
+    isExtractor_isDisperser hext (by norm_num) hk
+  have hεM : 1 ≤ (1 / 4 : ℝ) * Fintype.card ((Fin 2 → BitString 100) × BitString 2) := by
+    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    norm_num
+  have hDM : 2 * Fintype.card (Fin 2 → BitString 100) ≤
+      Fintype.card ((Fin 2 → BitString 100) × BitString 2) := by
+    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+    norm_num
+  have hlogN : Real.log ((Fintype.card (BitString 100) : ℝ) / 16) = 96 * Real.log 2 := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, Nat.cast_pow,
+      Nat.cast_ofNat]
+    rw [show (2 : ℝ) ^ 100 / 16 = (2 : ℝ) ^ (96 : ℕ) by norm_num, Real.log_pow]
+    norm_num
+  refine ⟨?_, strongExtractor_seed_lower_bound hext (by norm_num) hk hKN hM (by norm_num),
+    ?_, disperser_seed_lower_bound hdisp hεM hDM (by norm_num)⟩ <;>
+    · rw [hlogN]; linarith [Real.log_two_gt_d9]
+
+/-- Non-trivial sharp `LinearHash` witness for `strongExtractor_entropy_loss_lower_bound` and
+`strongExtractor_entropy_loss_log_lower_bound` (`n = 39`, `m = 18`, `k = 36`, `ε = 1 / 1024`,
+so `262144 * K * ε² = K / 4 < K`). -/
+example :
+    (Fintype.card (BitString 18) : ℝ) ≤ 262144 * (2 ^ 36 : ℕ) * (1 / 1024 : ℝ) ^ 2 ∧
+      Real.logb 2 (Fintype.card (BitString 18)) ≤
+        36 - 2 * Real.logb 2 (1 / (1 / 1024 : ℝ)) + 19 := by
+  have hext : IsStrongExtractor (fun (x : BitString 39) (rows : Fin 18 → BitString 39) =>
+      LinearHash.hash rows x) 36 (1 / 1024) := by
+    simpa only [show (1 / 512 : ℝ) / 2 = 1 / 1024 by norm_num] using
+      LinearHash.isStrongExtractor 39 18 (δ := 1 / 512) (by norm_num) (k := 36) (by
+        rw [show ((1 / 512 : ℝ)⁻¹) = (2 : ℝ) ^ (9 : ℕ) by norm_num, Real.logb_pow,
+          Real.logb_self_eq_one (by norm_num)]
+        norm_num)
+  have hk_log : (36 : ℝ) ≤ Real.logb 2 ((2 ^ 36 : ℕ) : ℝ) := by
+    rw [Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
+    norm_num
+  have hK4 : 4 * 2 ^ 36 ≤ Fintype.card (BitString 39) := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; norm_num
+  have hM : 2 ≤ Fintype.card (BitString 18) := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; norm_num
+  have h2k_hi : 8 * (2 : ℝ) ^ (36 : ℝ) ≤ Fintype.card (BitString 39) := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+    norm_num
+  exact ⟨strongExtractor_entropy_loss_lower_bound hext (by norm_num) hk_log hK4 hM (by norm_num),
+    strongExtractor_entropy_loss_log_lower_bound hext (by norm_num) h2k_hi hM (by norm_num)⟩
 
 end CslibFrontierTests.Probability.Extractor.RTBoundsBasic
