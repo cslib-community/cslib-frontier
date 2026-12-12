@@ -15,6 +15,7 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -173,17 +174,12 @@ discrete first stage. -/
 theorem meanAbsDiffAt_bind_le {ι α β : Type*} [Fintype ι] (μ : PMF ι) (ν : PMF α)
     (b : β) (p q : α → ι → PMF β) {B : ℝ} (bound : ∀ j, meanAbsDiffAt μ b (p j) (q j) ≤ B) :
     meanAbsDiffAt μ b (fun y => ν.bind fun j => p j y) (fun y => ν.bind fun j => q j y) ≤ B := by
-  have hp (y : ι) : Summable fun j => (ν j).toReal * (p j y b).toReal :=
-    (summable_toReal ν).of_nonneg_of_le
-      (fun j => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      fun j => mul_le_of_le_one_right ENNReal.toReal_nonneg (toReal_apply_le_one (p j y) b)
-  have hq (y : ι) : Summable fun j => (ν j).toReal * (q j y b).toReal :=
-    (summable_toReal ν).of_nonneg_of_le
-      (fun j => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      fun j => mul_le_of_le_one_right ENNReal.toReal_nonneg (toReal_apply_le_one (q j y) b)
+  have hk (k : α → ι → PMF β) (y : ι) : Summable fun j => (ν j).toReal * (k j y b).toReal :=
+    summable_toReal_mul_of_le_one ν (fun _ => ENNReal.toReal_nonneg)
+      fun j => toReal_apply_le_one (k j y) b
   have hdiff (y : ι) :
       Summable fun j => (ν j).toReal * ((p j y b).toReal - (q j y b).toReal) := by
-    simpa only [mul_sub] using (hp y).sub (hq y)
+    simpa only [mul_sub] using (hk p y).sub (hk q y)
   have habs (y : ι) :
       Summable fun j => (μ y).toReal * ((ν j).toReal * |(p j y b).toReal - (q j y b).toReal|) := by
     have hnorm := (hdiff y).norm.mul_left (μ y).toReal
@@ -191,10 +187,11 @@ theorem meanAbsDiffAt_bind_le {ι α β : Type*} [Fintype ι] (μ : PMF ι) (ν 
   have hbind (y : ι) :
       |((ν.bind fun j => p j y) b).toReal - ((ν.bind fun j => q j y) b).toReal| ≤
         ∑' j, (ν j).toReal * |(p j y b).toReal - (q j y b).toReal| := by
-    rw [bind_apply_toReal_tsum, bind_apply_toReal_tsum, ← (hp y).tsum_sub (hq y)]
+    rw [bind_apply_toReal_tsum, bind_apply_toReal_tsum, ← (hk p y).tsum_sub (hk q y)]
     have hrew : (fun j => (ν j).toReal * (p j y b).toReal - (ν j).toReal * (q j y b).toReal) =
         fun j => (ν j).toReal * ((p j y b).toReal - (q j y b).toReal) := by
-      funext j; ring
+      funext j
+      ring
     rw [hrew]
     simpa only [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using
       norm_tsum_le_tsum_norm (hdiff y).norm
@@ -214,10 +211,7 @@ theorem meanAbsDiffAt_bind_le {ι α β : Type*} [Fintype ι] (μ : PMF ι) (ν 
           refine tsum_congr fun j => ?_
           simp only [meanAbsDiffAt, Finset.mul_sum]
           exact Finset.sum_congr rfl fun y _ => mul_left_comm ..
-    _ ≤ ∑' j, (ν j).toReal * B :=
-          hmean.tsum_le_tsum (fun j => mul_le_mul_of_nonneg_left (bound j) ENNReal.toReal_nonneg)
-            ((summable_toReal ν).mul_right B)
-    _ = B := by rw [tsum_mul_right, tsum_toReal, one_mul]
+    _ ≤ B := tsum_toReal_mul_le_of_support ν hmean fun j _ => bound j
 
 /-- Mean absolute difference at `b` between two kernels that agree at `b` outside `bad` is
 bounded by the probability mass of `bad`. -/

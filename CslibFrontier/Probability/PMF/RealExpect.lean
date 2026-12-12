@@ -32,6 +32,8 @@ hypotheses, lower bounds, and infinite ambient types.
 * `Cslib.Probability.PMF.sum_toReal_mul_one_sub`: finite real expectation of `1 - f`.
 * `Cslib.Probability.PMF.abs_sum_toReal_mul_le_of_support`: uniform absolute bound on `p.support`
   transfers to finite real expectations.
+* `Cslib.Probability.PMF.summable_toReal_mul_of_le_one`: real scores in `[0, 1]` are summable
+  against `(p ·).toReal` on arbitrary types.
 * `Cslib.Probability.PMF.tsum_toReal_mul_mono_support`, `.tsum_toReal_mul_le_of_support`:
   support-restricted monotonicity and constant upper bounds for summable real scores on arbitrary
   types.
@@ -86,6 +88,13 @@ theorem abs_sum_toReal_mul_le_of_support [Fintype α] (p : PMF α) {f : α → �
     rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg])).trans (sum_toReal_mul_le_of_support p h)
 
 /-! ### Infinite (`tsum`) real expectations -/
+
+/-- A real score bounded in `[0, 1]` is summable against `(p ·).toReal`. -/
+theorem summable_toReal_mul_of_le_one (p : PMF α) {f : α → ℝ}
+    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
+    Summable fun a => (p a).toReal * f a :=
+  (summable_toReal p).of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hf0 a))
+    fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (hf1 a)
 
 /-- A real score nonnegative on `p.support` has nonnegative expectation on any ambient type. -/
 theorem tsum_toReal_mul_nonneg (p : PMF α) {f : α → ℝ}

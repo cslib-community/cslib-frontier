@@ -17,6 +17,7 @@ public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -540,12 +541,6 @@ private lemma sqSqrtDiffAt_le_one {β : Type*} (b : β) (p q : PMF β) :
   have hq1 : √((q b).toReal) ≤ 1 := Real.sqrt_le_one.mpr (toReal_apply_le_one q b)
   rw [sqSqrtDiffAt, sq_le_one_iff_abs_le_one, abs_le]
   constructor <;> linarith
-
-private lemma summable_toReal_mul_of_le_one {α : Type*} (p : PMF α) {f : α → ℝ}
-    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
-    Summable fun a => (p a).toReal * f a :=
-  (summable_toReal p).of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hf0 a))
-    fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (hf1 a)
 
 /-- Mixing contracts `sqSqrtDiffAt`: single-outcome joint convexity under a common first stage. -/
 theorem sqSqrtDiffAt_bind_le_tsum {α β : Type*} (p : PMF α) (b : β) (x y : α → PMF β) :
