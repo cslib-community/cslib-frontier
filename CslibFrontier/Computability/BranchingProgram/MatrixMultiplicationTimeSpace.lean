@@ -65,8 +65,10 @@ the rank-independence and branching-program phase-counting framework of [Grigori
 * **Matching streaming upper bound**: `exists_schoolbook_matMul_program` realizes `n × n`
   matrix multiplication over any finite semiring `F` in `T = 2 * n ^ 3` queries and DAG size
   `1 + n ^ 3 * (q + q ^ 2)` (`n ≥ 1`, and `T = 0`, `size = 1` at `n = 0`).
-* Randomized branching programs, integer/real arithmetic straight-line programs, and red-blue
-  pebbling I/O bounds are outside scope.
+* For randomized labeled programs with uniform finite coins, an original phase estimate allows
+  simultaneous error and timeout probability strictly below `1 - 1 / |F|` on every input.
+  Integer/real arithmetic straight-line programs and red-blue pebbling I/O bounds are outside
+  scope.
 
 ## Main definitions
 
@@ -78,6 +80,10 @@ the rank-independence and branching-program phase-counting framework of [Grigori
   encodings of `ZMod 2` matrix pairs (`2 * n * n` bits) and products (`n * p` bits).
 
 ## Main results
+
+* `Cslib.BranchingPrograms.fixedMatMul_labeled_phase_bound_of_success`,
+  `Cslib.BranchingPrograms.matMul_labeled_phase_bound_of_randomized`: phase bounds from
+  positive success mass above the field-inverse threshold.
 
 * `Cslib.BranchingPrograms.hasSubmatrixRankProperty_of_isTotallyRegular`: totally regular matrices
   satisfy `HasSubmatrixRankProperty (n / 2) 2`.
@@ -1373,35 +1379,30 @@ private theorem ordered_time_and_size_ge {n p T : ℕ} {F : Type*} [Field F]
   exact hik (hprod.symm.trans hget)
 
 private theorem exists_notMem_biUnion_of_card_mul_lt {n p K : ℕ} {F Idx : Type*} [Fintype F]
-    [Nonempty F] [Fintype Idx] (hK : Fintype.card Idx < (Fintype.card F) ^ K)
+    [Fintype Idx] (good : Finset (Matrix (Fin n) (Fin p) F))
+    (hK : Fintype.card Idx * Fintype.card F ^ (n * p) < good.card * Fintype.card F ^ K)
     (bad : Idx → Finset (Matrix (Fin n) (Fin p) F))
     (hle : ∀ idx : Idx, (bad idx).card * (Fintype.card F) ^ K ≤ (Fintype.card F) ^ (n * p)) :
-    ∃ B : Matrix (Fin n) (Fin p) F, ∀ idx : Idx, B ∉ bad idx := by
+    ∃ B ∈ good, ∀ idx : Idx, B ∉ bad idx := by
   classical
   set q := Fintype.card F
-  have hq_pos : 0 < q := Fintype.card_pos
   let totalBad := (Finset.univ : Finset Idx).biUnion bad
-  have htot : totalBad.card * q ^ K < q ^ K * q ^ (n * p) := by
+  have htot : totalBad.card * q ^ K < good.card * q ^ K := by
     calc totalBad.card * q ^ K
         ≤ (∑ idx : Idx, (bad idx).card) * q ^ K :=
           Nat.mul_le_mul_right _ Finset.card_biUnion_le
       _ = ∑ idx : Idx, (bad idx).card * q ^ K := Finset.sum_mul _ _ _
       _ ≤ ∑ _idx : Idx, q ^ (n * p) := Finset.sum_le_sum fun idx _ => hle idx
       _ = Fintype.card Idx * q ^ (n * p) := by simp
-      _ < q ^ K * q ^ (n * p) := Nat.mul_lt_mul_of_pos_right hK (by positivity)
-  have hlt : totalBad.card < (Finset.univ : Finset (Matrix (Fin n) (Fin p) F)).card := by
-    rw [Finset.card_univ, card_matrix_fin_eq]
-    exact Nat.lt_of_mul_lt_mul_right (by rwa [mul_comm (q ^ K)] at htot)
-  obtain ⟨B, hB⟩ := Finset.card_pos.mp (by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ totalBad)]
-    omega)
-  exact ⟨B, fun idx hmem =>
-    (Finset.mem_sdiff.mp hB).2 (Finset.mem_biUnion.mpr ⟨idx, Finset.mem_univ _, hmem⟩)⟩
+      _ < good.card * q ^ K := hK
+  obtain ⟨B, hg, hb⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (Nat.lt_of_mul_lt_mul_right htot)
+  exact ⟨B, hg, fun idx hmem =>
+    hb (Finset.mem_biUnion.mpr ⟨idx, Finset.mem_univ _, hmem⟩)⟩
 
 private theorem evalTime_le_mul_div_succ {ι α Out : Type*}
-    (P : MultiOutputBranchingProgram ι α Out) {T h : ℕ} (hh : 0 < h) (hT : P.RunsInTime T)
-    (x : ι → α) : P.nodes.evalTime x P.start ≤ (T / h + 1) * h := by
-  have h1 := hT x
+    (P : MultiOutputBranchingProgram ι α Out) {T h : ℕ} (hh : 0 < h)
+    (x : ι → α) (h1 : P.evalTime x ≤ T) : P.nodes.evalTime x P.start ≤ (T / h + 1) * h := by
   dsimp only [MultiOutputBranchingProgram.evalTime] at h1
   have h2 := Nat.div_add_mod T h
   have h3 := Nat.mod_lt T hh
@@ -1457,17 +1458,18 @@ private theorem matMul_rect_reduce {n p T sz q Ncut C : ℕ} (hq1 : 1 < q) (hNC 
   · exact hlarge (by omega) hp (Nat.clog_pos hq1 (by have := Nat.mul_pos hn hp; omega))
       hT_ge hsz_ge
 
-/-- **Abstract arbitrary-order phase-counting tradeoff**: for any fixed matrix `A` satisfying
-`HasSubmatrixRankProperty A h c` (`1 ≤ h`), every labeled `MultiOutputBranchingProgram`
-`P` computing `B ↦ A * B` in time `T` satisfies
-`n * p ≤ (T / h + 1) * (c * (Nat.clog |F| P.size + 1) - 1)`. -/
-theorem fixedMatMul_labeled_phase_bound {n p h c T : ℕ} {F : Type*} [Field F] [Fintype F]
+/-- Original success-set phase bound for a fixed rank-expanding matrix. A fraction
+strictly above `1 / |F|` of right factors must yield the entire labeled product within
+the time budget. Both errors and slower executions are allowed on the remaining inputs. -/
+theorem fixedMatMul_labeled_phase_bound_of_success {n p h c T : ℕ} {F : Type*} [Field F] [Fintype F]
     {A : Matrix (Fin n) (Fin n) F} (hA : HasSubmatrixRankProperty A h c)
     (hh : 1 ≤ h)
     (P : MultiOutputBranchingProgram ((Fin n × Fin n) ⊕ (Fin n × Fin p)) F
       ((Fin n × Fin p) × F))
-    (hT : P.RunsInTime T)
-    (hspec : ∀ B : Matrix (Fin n) (Fin p) F, ∀ i j v,
+    (good : Finset (Matrix (Fin n) (Fin p) F))
+    (hmass : Fintype.card F ^ (n * p) < Fintype.card F * good.card)
+    (hT : ∀ B ∈ good, P.evalTime (matPairInput A B) ≤ T)
+    (hspec : ∀ B ∈ good, ∀ i j v,
       ((i, j), v) ∈ P.eval (matPairInput A B) ↔ v = (A * B) i j) :
     n * p ≤ (T / h + 1) * (c * (Nat.clog (Fintype.card F) P.size + 1) - 1) := by
   classical
@@ -1479,23 +1481,29 @@ theorem fixedMatMul_labeled_phase_bound {n p h c T : ℕ} {F : Type*} [Field F] 
   set q := Fintype.card F
   have hq1 : 1 < q := Fintype.one_lt_card
   set K := Nat.clog q P.size + 1
-  have hP_lt : Fintype.card (Fin P.size) < q ^ K := by
+  have hP_lt : Fintype.card (Fin P.size) * q ^ (n * p) < good.card * q ^ K := by
     rw [Fintype.card_fin]
-    calc P.size ≤ q ^ Nat.clog q P.size := Nat.le_pow_clog hq1 P.size
-      _ < q ^ K := Nat.pow_lt_pow_right hq1 (Nat.lt_succ_self _)
+    calc
+      P.size * q ^ (n * p) ≤ q ^ Nat.clog q P.size * q ^ (n * p) :=
+        Nat.mul_le_mul_right _ (Nat.le_pow_clog hq1 _)
+      _ < q ^ Nat.clog q P.size * (q * good.card) :=
+        Nat.mul_lt_mul_of_pos_left hmass (by positivity)
+      _ = good.card * q ^ K := by
+        rw [show K = Nat.clog q P.size + 1 from rfl, pow_succ]
+        ring
   let Ok (L : List ((Fin n × Fin p) × F)) (B : Matrix (Fin n) (Fin p) F) : Prop :=
     c * K ≤ (L.map Prod.fst).toFinset.card ∧ ∀ pair ∈ L, pair.2 = (A * B) pair.1.1 pair.1.2
   let badV (v : Fin P.size) : Finset (Matrix (Fin n) (Fin p) F) :=
     Finset.univ.filter fun B => Ok (phaseEmitDone P (matPairInput A B) h v).1 B
-  obtain ⟨B, hB⟩ := exists_notMem_biUnion_of_card_mul_lt hP_lt badV fun v =>
+  obtain ⟨B, hg, hB⟩ := exists_notMem_biUnion_of_card_mul_lt good hP_lt badV fun v =>
     card_phase_bad_univ_of_leaf A P Ok
       (fun ρ hdom L => card_subcube_labeled_mul_pow_le hA hc ρ hdom L) v
   obtain ⟨slices, hsl_len, hflat, hsl_eq⟩ := exists_phase_decomp P (matPairInput A B) h (T / h)
-    P.start (evalTime_le_mul_div_succ P hh hT (matPairInput A B))
+    P.start (evalTime_le_mul_div_succ P hh _ (hT B hg))
   have hcover : (Finset.univ : Finset (Fin n × Fin p)) ⊆
       slices.toFinset.biUnion fun sl => (sl.2.map Prod.fst).toFinset := by
     intro ⟨i, j⟩ _
-    have hmem : ((i, j), (A * B) i j) ∈ P.eval (matPairInput A B) := (hspec B i j _).mpr rfl
+    have hmem : ((i, j), (A * B) i j) ∈ P.eval (matPairInput A B) := (hspec B hg i j _).mpr rfl
     rw [MultiOutputBranchingProgram.eval, ← hflat, List.mem_flatten] at hmem
     obtain ⟨L, hL, hpair⟩ := hmem
     rcases List.mem_map.mp hL with ⟨sl, hsl, rfl⟩
@@ -1504,7 +1512,7 @@ theorem fixedMatMul_labeled_phase_bound {n p h c T : ℕ} {F : Type*} [Field F] 
   have hslice_lt : ∀ sl ∈ slices, (sl.2.map Prod.fst).toFinset.card ≤ c * K - 1 := by
     intro sl hsl
     have hsound : ∀ pair ∈ sl.2, pair.2 = (A * B) pair.1.1 pair.1.2 := fun ⟨⟨i, j⟩, v⟩ hp =>
-      (hspec B i j v).mp (by
+      (hspec B hg i j v).mp (by
         rw [MultiOutputBranchingProgram.eval, ← hflat, List.mem_flatten]
         exact ⟨sl.2, List.mem_map_of_mem hsl, hp⟩)
     have : ¬ (c * K ≤ (sl.2.map Prod.fst).toFinset.card) := fun hge =>
@@ -1520,6 +1528,69 @@ theorem fixedMatMul_labeled_phase_bound {n p h c T : ℕ} {F : Type*} [Field F] 
     _ = slices.toFinset.card * (c * K - 1) := by simp
     _ ≤ slices.length * (c * K - 1) := Nat.mul_le_mul_right _ (List.toFinset_card_le slices)
     _ ≤ (T / h + 1) * (c * K - 1) := Nat.mul_le_mul_right _ hsl_len
+
+/-- **Abstract arbitrary-order phase-counting tradeoff**: for any fixed matrix `A` satisfying
+`HasSubmatrixRankProperty A h c` (`1 ≤ h`), every labeled `MultiOutputBranchingProgram`
+`P` computing `B ↦ A * B` in time `T` satisfies
+`n * p ≤ (T / h + 1) * (c * (Nat.clog |F| P.size + 1) - 1)`. -/
+theorem fixedMatMul_labeled_phase_bound {n p h c T : ℕ} {F : Type*} [Field F] [Fintype F]
+    {A : Matrix (Fin n) (Fin n) F} (hA : HasSubmatrixRankProperty A h c)
+    (hh : 1 ≤ h)
+    (P : MultiOutputBranchingProgram ((Fin n × Fin n) ⊕ (Fin n × Fin p)) F
+      ((Fin n × Fin p) × F))
+    (hT : P.RunsInTime T)
+    (hspec : ∀ B : Matrix (Fin n) (Fin p) F, ∀ i j v,
+      ((i, j), v) ∈ P.eval (matPairInput A B) ↔ v = (A * B) i j) :
+    n * p ≤ (T / h + 1) * (c * (Nat.clog (Fintype.card F) P.size + 1) - 1) := by
+  refine fixedMatMul_labeled_phase_bound_of_success hA hh P Finset.univ ?_
+    (fun B _ => hT _) (fun B _ => hspec B)
+  rw [Finset.card_univ, card_matrix_fin_eq]
+  simpa only [one_mul] using Nat.mul_lt_mul_of_pos_right
+    (show 1 < Fintype.card F from Fintype.one_lt_card)
+    (show 0 < Fintype.card F ^ (n * p) by positivity)
+
+/-- Original finite-coin randomized phase bound for arbitrary output order. For every
+input more than a field-inverse fraction of the coins must both finish by `T` and emit
+the whole correct labeled product. Each deterministic program uses at most `|F| ^ S` nodes.
+Fixing coins takes place after the left matrix is chosen. -/
+theorem matMul_labeled_phase_bound_of_randomized {n p T S : ℕ} {F Ω : Type*}
+    [Field F] [Fintype F] [Fintype Ω] (hn : 24 ≤ n)
+    (P : Ω → MultiOutputBranchingProgram ((Fin n × Fin n) ⊕ (Fin n × Fin p)) F
+      ((Fin n × Fin p) × F))
+    (hsize : ∀ r, (P r).size ≤ Fintype.card F ^ S)
+    (hsuccess : ∀ (A : Matrix (Fin n) (Fin n) F) (B : Matrix (Fin n) (Fin p) F),
+      ∃ coins : Finset Ω, Fintype.card Ω < Fintype.card F * coins.card ∧
+        ∀ r ∈ coins, (P r).evalTime (matPairInput A B) ≤ T ∧
+          ∀ i j v, ((i, j), v) ∈ (P r).eval (matPairInput A B) ↔ v = (A * B) i j) :
+    n * p ≤ (T / (n / 8) + 1) * (5 * (S + 1) - 1) := by
+  classical
+  obtain ⟨A, hA⟩ := exists_hasSubmatrixRankProperty (F := F) hn
+  choose coins hmass hspec using hsuccess A
+  let q := Fintype.card F
+  let good (r : Ω) := Finset.univ.filter fun B => r ∈ coins B
+  have hcoin : ∃ r, q ^ (n * p) < q * (good r).card := by
+    by_contra! h
+    have lo : (∑ _ : Matrix (Fin n) (Fin p) F, Fintype.card Ω) <
+        ∑ B, q * (coins B).card :=
+      Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun B _ => hmass B
+    have hi : (∑ r, q * (good r).card) ≤ ∑ _ : Ω, q ^ (n * p) :=
+      Finset.sum_le_sum fun r _ => h r
+    have heq : (∑ r, (good r).card) = ∑ B, (coins B).card := by
+      simp only [good, Finset.card_filter]
+      rw [Finset.sum_comm]
+      simp [← Finset.card_filter, Finset.filter_mem_eq_inter]
+    rw [← Finset.mul_sum, heq, Finset.mul_sum] at hi
+    have hlt := lo.trans_le hi
+    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, card_matrix_fin_eq] at hlt
+    rw [Nat.mul_comm (Fintype.card Ω)] at hlt
+    exact (Nat.lt_irrefl _) hlt
+  obtain ⟨r, hr⟩ := hcoin
+  have hphase := fixedMatMul_labeled_phase_bound_of_success (T := T) hA (by omega)
+    (P r) (good r) hr (fun B h => (hspec B r (Finset.mem_filter.mp h).2).1)
+    (fun B h => (hspec B r (Finset.mem_filter.mp h).2).2)
+  exact hphase.trans (Nat.mul_le_mul_left _ (by
+    have := Nat.clog_le_of_le_pow (hsize r)
+    omega))
 
 /-- **All-finite-field arbitrary-order labeled `MultiOutputBranchingProgram` lower bound**
 (rectangular `n × n` times `n × p`, after [Grigoriev1976], [Yesha1984], [Abrahamson1991]):
@@ -1692,12 +1763,16 @@ theorem matMul_ordered_rect_timeSpace_lower_bound {n p T : ℕ} {F : Type*} [Fie
         rw [length_rowMajorList]; omega)
   let badVO (vo : Fin P.size × Fin (n * p + 1)) : Finset (Matrix (Fin n) (Fin p) F) :=
     Finset.univ.filter fun B => Ok vo.2.val (phaseEmitDone P (matPairInput A B) h vo.1).1 B
-  obtain ⟨B, hB⟩ := exists_notMem_biUnion_of_card_mul_lt hpair_lt badVO fun vo =>
+  have hmass : Fintype.card (Fin P.size × Fin (n * p + 1)) * q ^ (n * p) <
+      (Finset.univ : Finset (Matrix (Fin n) (Fin p) F)).card * q ^ K := by
+    rw [Finset.card_univ, card_matrix_fin_eq, mul_comm _ (q ^ K)]
+    exact Nat.mul_lt_mul_of_pos_right hpair_lt (by positivity)
+  obtain ⟨B, _, hB⟩ := exists_notMem_biUnion_of_card_mul_lt Finset.univ hmass badVO fun vo =>
     card_phase_bad_univ_of_leaf A P (Ok vo.2.val)
       (fun ρ hdom L => by
         convert card_subcube_ordered_mul_pow_le hA_rk (by decide) ρ hdom vo.2.val L) vo.1
   obtain ⟨slices, hsl_len, hflat, hsl_eq⟩ := exists_phase_decomp P (matPairInput A B) h (T / h)
-    P.start (evalTime_le_mul_div_succ P (by omega : 0 < h) hT (matPairInput A B))
+    P.start (evalTime_le_mul_div_succ P (by omega : 0 < h) (matPairInput A B) (hT _))
   rw [← MultiOutputBranchingProgram.eval, hspec A B] at hflat
   have hslice_le := slice_len_le_of_notMem_badVO hflat hsl_eq fun vo hok =>
     hB vo (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hok⟩)
