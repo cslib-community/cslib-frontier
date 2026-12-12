@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decode
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Bounds
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Structure
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
 
 /-!
 # Completeness of the quasilinear formula: the base assignment
@@ -353,7 +354,7 @@ private theorem meaning_init : (Λ).Meaning D (x[·]?) σ .init 0 := by
     rw [List.mem_range, layoutOf_k] at hj
     refine ((Λ).litsHold_fieldLits.2 fun i hi => ?_) l hl
     rw [BitString.length_lowBits] at hi
-    rw [σ_pos hσ (by omega) hj hi, Layout.getD_lowBits hi]
+    rw [σ_pos hσ (by omega) hj hi, BitString.getD_lowBits hi]
     obtain ⟨-, -, he⟩ := posNat_bounds hR (t := 0) (by omega) hj
     rw [hR.init_pos] at he
     rw [show (Λ).posNat R 0 j = (Λ).N by omega]

@@ -60,14 +60,14 @@ proof of [LenstraLenstraLovasz1982], (1.11). None of these statements assumes li
 
 public section
 
-open Finset Submodule Module
-
-namespace InnerProductSpace
+open Finset Submodule Module InnerProductSpace
 
 variable {𝕜 : Type*} {E : Type*} [RCLike 𝕜] [NormedAddCommGroup E] [InnerProductSpace 𝕜 E]
 variable {ι : Type*} [LinearOrder ι] [LocallyFiniteOrderBot ι]
 
 local notation "⟪" x ", " y "⟫" => inner 𝕜 x y
+
+namespace InnerProductSpace
 
 variable (𝕜) in
 /-- `f*ᵢ - fᵢ` lies in the span of the earlier vectors. -/
@@ -77,6 +77,10 @@ theorem gramSchmidt_sub_mem_span_Iio (f : ι → E) (i : ι) :
   refine neg_mem (sum_mem fun j hj => ?_)
   rw [starProjection_singleton]
   exact smul_mem _ _ (subset_span ⟨j, Finset.mem_Iio.1 hj, rfl⟩)
+
+end InnerProductSpace
+
+namespace Cslib.ForMathlib.InnerProductSpace
 
 variable (𝕜) in
 /-- `f*ᵢ` is orthogonal to the span of the earlier vectors. -/
@@ -88,6 +92,10 @@ theorem gramSchmidt_mem_orthogonal_span_Iio (f : ι → E) (i : ι) :
     (fun _ _ _ _ hx hy => by rw [inner_add_right, hx, hy, add_zero])
     (fun _ _ _ hx => by rw [inner_smul_right, hx, mul_zero]) hu
 
+end Cslib.ForMathlib.InnerProductSpace
+
+namespace InnerProductSpace
+
 /-- `gramSchmidt 𝕜 f i` is the unique vector that differs from `f i` by an element of the span
 of the earlier vectors and is orthogonal to that span. -/
 theorem eq_gramSchmidt_of_sub_mem_of_mem_orthogonal {f : ι → E} {i : ι} {v : E}
@@ -97,7 +105,8 @@ theorem eq_gramSchmidt_of_sub_mem_of_mem_orthogonal {f : ι → E} {i : ι} {v :
     sub_sub_sub_cancel_right v (gramSchmidt 𝕜 f i) (f i) ▸
       sub_mem hsub (gramSchmidt_sub_mem_span_Iio 𝕜 f i)
   exact sub_eq_zero.1 (disjoint_def.1 (orthogonal_disjoint _) _ hK
-    (sub_mem horth (gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i)))
+    (sub_mem horth
+      (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i)))
 
 /-- Two families whose prefixes before `j` and `i` span the same subspace, and whose vectors
 `g j` and `f i` differ by an element of it, have the same Gram–Schmidt vector there. -/
@@ -108,7 +117,7 @@ private theorem gramSchmidt_eq_of_span_eq {ι' : Type*} [LinearOrder ι'] [Local
   refine eq_gramSchmidt_of_sub_mem_of_mem_orthogonal ?_ ?_
   · rw [← sub_add_sub_cancel _ (g j)]
     exact add_mem (hspan ▸ gramSchmidt_sub_mem_span_Iio 𝕜 g j) hsub
-  · exact hspan ▸ gramSchmidt_mem_orthogonal_span_Iio 𝕜 g j
+  · exact hspan ▸ Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 g j
 
 /-- Changing each vector by an element of the span of the earlier ones does not change the
 Gram–Schmidt orthogonalization. -/
@@ -137,7 +146,8 @@ variable (𝕜) in
 /-- `⟪f*ᵢ, fᵢ⟫ = ‖f*ᵢ‖²`. -/
 theorem inner_gramSchmidt_self_right (f : ι → E) (i : ι) :
     ⟪gramSchmidt 𝕜 f i, f i⟫ = (‖gramSchmidt 𝕜 f i‖ : 𝕜) ^ 2 := by
-  have hsub := (mem_orthogonal' _ _).1 (gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i) _
+  have hsub := (mem_orthogonal' _ _).1
+    (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i) _
     (neg_mem (gramSchmidt_sub_mem_span_Iio 𝕜 f i))
   rw [neg_sub, inner_sub_right, sub_eq_zero] at hsub
   rw [hsub, inner_self_eq_norm_sq_to_K]
