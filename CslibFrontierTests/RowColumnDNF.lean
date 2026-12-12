@@ -13,5 +13,11 @@ open Cslib.Circuits.Boolean
 -- The empty square belongs to the extremal layer.
 example : rowColumnExtremal (fun p : Fin 0 × Fin 0 => p.1.elim0) = true := by decide
 
+-- The diagonal zeros meet every row and column in a nonempty matrix.
+example : rowColumnExtremal (fun p : Fin 2 × Fin 2 => decide (p.1 ≠ p.2)) = true := by decide
+
 -- These two zero entries meet both rows but miss the second column.
 example : rowColumnExtremal (fun p : Fin 2 × Fin 2 => decide (p.2 = 1)) = false := by decide
+
+-- These two zero entries meet both columns but miss the second row.
+example : rowColumnExtremal (fun p : Fin 2 × Fin 2 => decide (p.1 = 1)) = false := by decide
