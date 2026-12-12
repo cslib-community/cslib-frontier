@@ -248,20 +248,11 @@ theorem renumber_xor [DecidableEq V] (num : Numbering V) (g : SlotGraph V) (a b 
           (((num.renumber g).xor (tag a) (tag b)).dest (.inl u) s)).val := by
     simp only [SlotGraph.xor, SlotGraph.encode, tag_eq, renumber]
     split_ifs <;> rfl
-  have fields {x y : SlotGraph (Fin (num.size + 8))}
-      (root : x.root = y.root) (dest : x.dest = y.dest) (enabled : x.enabled = y.enabled) :
-      x = y := by
-    cases x
-    cases y
-    cases root
-    cases dest
-    cases enabled
-    rfl
   let left : SlotGraph (Fin (num.size + 8)) := (num.sum (fin 8)).renumber (g.xor a b)
   let right : SlotGraph (Fin (num.size + 8)) :=
     ((fin num.size).sum (fin 8)).renumber ((num.renumber g).xor (tag a) (tag b))
   change left = right
-  apply fields
+  apply SlotGraph.ext
   · rfl
   · funext u s
     apply Fin.ext

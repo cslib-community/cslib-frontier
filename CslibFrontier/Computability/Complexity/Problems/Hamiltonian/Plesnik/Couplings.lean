@@ -31,10 +31,10 @@ def expanded : Nat → Type → Type
   | 0, V => V
   | n + 1, V => expanded n (Sum V (Fin 8))
 
-instance expandedDecidable (n : Nat) (V : Type) [DecidableEq V] : DecidableEq (expanded n V) := by
+instance expandedDecidable (n : Nat) (V : Type) [DecidableEq V] : DecidableEq (expanded n V) :=
   match n with
-  | 0 => exact (inferInstance : DecidableEq V)
-  | n + 1 => exact expandedDecidable n (Sum V (Fin 8))
+  | 0 => inferInstanceAs (DecidableEq V)
+  | n + 1 => expandedDecidable n (Sum V (Fin 8))
 
 /-- The inclusion of an original vertex after `n` XOR expansions. -/
 def oldVertex {V : Type} : (n : Nat) → V → expanded n V
@@ -92,21 +92,5 @@ theorem wireAll_fixed_iff {V : Type} [DecidableEq V] (g : SlotGraph V)
       obtain ⟨q, hq⟩ := (xor_fixed_iff g _ _ (different 0) p).mpr ⟨active, all 0⟩
       obtain ⟨out, hout, keep⟩ := (ih (Sum.elim p q)).mpr ⟨hq, fun i => all i.succ⟩
       exact ⟨out, hout, fun u => keep (.inl u)⟩
-
-/-- Standard Hamiltonian cycles of the output digraph, with no remaining
-    abstract couplings, realize exactly the simultaneous constraints. -/
-theorem wireAll_hamiltonian_iff {V : Type} [DecidableEq V] (g : SlotGraph V)
-    (n : Nat) (couple : Fin n → Coupling V) (different : ∀ i, (couple i).1 ≠ (couple i).2) :
-    let output := wireAll g n couple
-    Tour.HamiltonianCycle output.adj output.root ↔ ∃ p, g.Uses p ∧ ∀ i, agrees p (couple i) := by
-  dsimp only
-  rw [has_choice_iff]
-  constructor
-  · rintro ⟨out, used⟩
-    let p := fun u => out (oldVertex n u)
-    exact ⟨p, (wireAll_fixed_iff g n couple different p).mp ⟨out, used, fun _ => rfl⟩⟩
-  · rintro ⟨p, h⟩
-    obtain ⟨out, used, _⟩ := (wireAll_fixed_iff g n couple different p).mpr h
-    exact ⟨out, used⟩
 
 end Cslib.Complexity.Plesnik.SlotGraph

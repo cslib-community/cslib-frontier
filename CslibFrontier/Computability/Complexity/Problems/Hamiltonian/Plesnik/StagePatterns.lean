@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Stations
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Gadgets
+import Mathlib.Data.List.Nodup
 
 /-!
 # Slot selections on variable and clause stations
@@ -21,8 +22,6 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikStagePatterns.lea
 @[expose] public section
 
 namespace Cslib.Complexity.Plesnik
-
-variable {n r : ℕ}
 
 /-- A two-vertex relay with both entry slots and only the `false` exit slot enabled. -/
 def doubleStation : Station (Fin 2) where
@@ -51,7 +50,7 @@ def clauseStation : Station (Fin 24) where
 /-- The vertex with the literal choice slot for a clause position. -/
 def site : Fin 3 → Fin 24 | 0 => 0 | 1 => 8 | _ => 16
 /-- The internal successor of a literal site’s `true` slot. -/
-def innerEntry : Fin 3 → Fin 24 | 0 => 2 | 1 => 10 | _ => 18
+private def innerEntry : Fin 3 → Fin 24 | 0 => 2 | 1 => 10 | _ => 18
 
 private theorem scan {p : Fin 24 → Bool} {u : Fin 24} {xs : List (Fin 24)}
     (r : Tour.Route (clauseStation.step p) 17 u xs) (i : Fin 3) (found : site i ∈ u :: xs) :
@@ -80,19 +79,6 @@ private theorem scan {p : Fin 24 → Bool} {u : Fin 24} {xs : List (Fin 24)}
       · rw [no mem];simp
     · simp [usesArc, eq, ih ((List.mem_cons.mp found).resolve_left (Ne.symm eq))]
 
-private theorem count_unique {α} [DecidableEq α] {xs : List α} (nd : xs.Nodup) (x : α) :
-    xs.count x = if x ∈ xs then 1 else 0 := by
-  induction xs with
-  | nil => simp
-  | cons a xs ih =>
-    obtain ⟨fresh, next⟩ := List.nodup_cons.mp nd
-    by_cases e : a = x
-    · subst a; simp [List.count_eq_zero.mpr fresh]
-    · simp [e, Ne.symm e, ih next]
-
-private theorem fin_all : ∀ (v : Fin 24), v ∈ List.finRange 24 := by decide
-private theorem fin_nd : (List.finRange 24).Nodup := by decide
-
 private theorem extract {p : Fin 24 → Bool} {u : Fin 24} {xs : List (Fin 24)}
     (en : ∀ u, clauseStation.enabled u (p u) = true) (r : Tour.Route (clauseStation.step p) 17 u xs)
     (nd : (u :: xs).Nodup) (seen : List (Fin 24)) (fresh : ∀ x ∈ u :: xs, x ∉ seen) :
@@ -117,7 +103,8 @@ theorem path_of_pick {p : Fin 24 → Bool} (h : clauseStation.Uses p) :
   have perm : (0 :: xs).Perm (List.finRange 24) := by
     apply List.perm_iff_count.mpr
     intro a
-    rw [count_unique nd, count_unique fin_nd, ite_eq_left (cov _), ite_eq_left (fin_all _)]
+    rw [List.count_eq_one_of_mem nd (cov a),
+      List.count_eq_one_of_mem (List.nodup_finRange 24) (List.mem_finRange a)]
   refine ⟨0 :: xs, ⟨extract en r nd [] (by simp), perm⟩, fun i => ?_⟩
   rcases (by decide : ∀ i : Fin 3, i = 0 ∨ i = 1 ∨ i = 2) i with rfl|rfl|rfl
   · exact scan r 0 (cov _)
@@ -155,8 +142,8 @@ theorem pick_of_path {w} (h : Spanning w) :
   | cons x xs =>
     have e : x = 0 := Option.some.inj head
     subst x
-    exact ⟨_, ⟨en, xs, checked_route ok, h.2.nodup_iff.mpr fin_nd,
-      fun u => h.2.mem_iff.mpr (fin_all u)⟩, bits⟩
+    exact ⟨_, ⟨en, xs, checked_route ok, h.2.nodup_iff.mpr (List.nodup_finRange 24),
+      fun u => h.2.mem_iff.mpr (List.mem_finRange u)⟩, bits⟩
 
 end ThreeOr
 end Cslib.Complexity.Plesnik

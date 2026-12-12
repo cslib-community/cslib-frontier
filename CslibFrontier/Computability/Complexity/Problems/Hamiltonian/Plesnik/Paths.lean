@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Std
+public import Batteries.Data.List.Perm
 
 /-!
 # Checked enumeration of paths through a finite gadget
@@ -76,41 +76,5 @@ theorem mem_traces {V : Type} [DecidableEq V] {next : V → List V} {terminal : 
 def usesArc {V : Type} [DecidableEq V] (a b : V) : List V → Bool
   | x :: y :: tail => (x == a && y == b) || usesArc a b (y :: tail)
   | _ => false
-
-/-- A two-input fragment is covered by the walks entering through its available
-    inputs. Inactive inputs contribute the empty list. A detached internal cycle
-    cannot be part of a Hamiltonian cycle that also visits outside vertices. -/
-structure TwoCover {n : Nat} (next : Fin n → List (Fin n)) (terminal : Fin n → Bool)
-    (a b : Fin n) (p q : List (Fin n)) : Prop where
-  first : p = [] ∨ Trace next terminal [] a p
-  second : q = [] ∨ Trace next terminal [] b q
-  cover : (p++q).Perm (List.finRange n)
-
-/-- Enumerate pairs of traces covering all vertices once, allowing either trace to be empty. -/
-def twoCovers {n : Nat} (next : Fin n → List (Fin n)) (terminal : Fin n → Bool) (a b : Fin n) :
-    List (List (Fin n) × List (Fin n)) :=
-  ([] :: traces next terminal n [] a).flatMap fun p =>
-    (([] :: traces next terminal n [] b).filter fun q => decide ((p++q).Perm (List.finRange
-      n))).map (p,·)
-
-theorem mem_twoCovers {n : Nat} {next : Fin n → List (Fin n)} {terminal : Fin n → Bool}
-    {a b : Fin n} {p q : List (Fin n)} :
-    (p, q) ∈ twoCovers next terminal a b ↔ TwoCover next terminal a b p q := by
-  constructor
-  · intro h
-    obtain ⟨u, hu, hv⟩ := List.mem_flatMap.mp h
-    obtain ⟨v, hv, e⟩ := List.mem_map.mp hv
-    cases e
-    obtain ⟨hq, perm⟩ := List.mem_filter.mp hv
-    exact ⟨(List.mem_cons.mp hu).imp_right (fun z => ((mem_traces _ _ _ _).mp z).1),
-      (List.mem_cons.mp hq).imp_right (fun z => ((mem_traces _ _ _ _).mp z).1),
-        of_decide_eq_true perm⟩
-  · intro h
-    have size := h.cover.length_eq
-    simp only [List.length_append, List.length_finRange] at size
-    apply List.mem_flatMap.mpr
-    refine ⟨p,?_, List.mem_map.mpr ⟨q, List.mem_filter.mpr ⟨?_, decide_eq_true h.cover⟩, rfl⟩⟩
-    · exact List.mem_cons.mpr (h.first.imp_right (fun t => (mem_traces _ _ _ _).mpr ⟨t, by omega⟩))
-    · exact List.mem_cons.mpr (h.second.imp_right (fun t => (mem_traces _ _ _ _).mpr ⟨t, by omega⟩))
 
 end Cslib.Complexity.Plesnik

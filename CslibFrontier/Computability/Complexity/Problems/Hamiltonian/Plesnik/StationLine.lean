@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.StagePatterns
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Stations
 
 /-!
 # Spanning paths through a line of stations
@@ -30,10 +30,12 @@ def Line (V W : Type) : Nat → Type
   | n + 1 => Sum V (Line V W n)
 
 instance lineDecidable (V W : Type) [DecidableEq V] [DecidableEq W] (n : Nat) :
-    DecidableEq (Line V W n) := by
+    DecidableEq (Line V W n) :=
   match n with
-  | 0 => exact (inferInstance : DecidableEq W)
-  | n + 1 => letI := lineDecidable V W n; exact (inferInstance : DecidableEq (Sum V (Line V W n)))
+  | 0 => inferInstanceAs (DecidableEq W)
+  | n + 1 =>
+    letI := lineDecidable V W n
+    inferInstanceAs (DecidableEq (Sum V (Line V W n)))
 
 /-- Concatenate `n` copies of the same station followed by a final station. -/
 def line [DecidableEq V] (a : Station V) (b : Station W) : (n : Nat) → Station (Line V W n)

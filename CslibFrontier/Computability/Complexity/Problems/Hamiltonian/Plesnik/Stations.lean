@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Couplings
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Slots
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Joining stations along a common tour
@@ -21,7 +22,7 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikStations.lean.
 
 namespace Cslib.Complexity.Plesnik
 
-variable {A V W : Type} {r : ℕ}
+variable {A V W : Type}
 
 /-- A station is a directed two-terminal region. The exit's destination is
     supplied by the next station, or by the root when closing a cycle. -/
@@ -144,18 +145,13 @@ private theorem link_route {V W} [DecidableEq V] {g : Station V} {h : Station W}
   | done => exact .move ⟨(fun h => nomatch h), by simp [append]⟩ (lift b)
   | move e _ ih => exact .move ⟨(fun h => nomatch h), by simp [append, e.1, e.2]⟩ ih
 
-private theorem joined_nodup {V W} (xs : List V) (ys : List W) :
-    (xs.map Sum.inl ++ ys.map Sum.inr).Nodup ↔ xs.Nodup ∧ ys.Nodup := by
-  unfold List.Nodup
-  rw [List.pairwise_append, List.pairwise_map, List.pairwise_map]
-  simp
-
 theorem append_iff [DecidableEq V] (g : Station V) (h : Station W) (p : V → Bool) (q : W → Bool) :
     (g.append h).Uses (Sum.elim p q) ↔ g.Uses p ∧ h.Uses q := by
   constructor
   · rintro ⟨enabled, xs, r, nd, cover⟩
     obtain ⟨before, after, rfl, ra, rb⟩ := split_route r
-    obtain ⟨nda, ndb⟩ := (joined_nodup (g.entry :: before) (h.entry :: after)).mp nd
+    obtain ⟨nda, ndb⟩ :=
+      (List.nodup_map_inl_append_map_inr (g.entry :: before) (h.entry :: after)).mp nd
     refine ⟨⟨fun u => enabled (.inl u), before, ra, nda,?_⟩, ⟨fun v => enabled (.inr v), after,
       rb, ndb,?_⟩⟩
     · intro u
@@ -164,7 +160,7 @@ theorem append_iff [DecidableEq V] (g : Station V) (h : Station W) (p : V → Bo
       simpa [append] using cover (.inr v)
   · rintro ⟨⟨ea, before, ra, nda, ca⟩, ⟨eb, after, rb, ndb, cb⟩⟩
     refine ⟨fun z => by cases z <;> first | apply ea | apply eb, _, link_route ra rb,
-      (joined_nodup _ _).mpr ⟨nda, ndb⟩,?_⟩
+      (List.nodup_map_inl_append_map_inr _ _).mpr ⟨nda, ndb⟩,?_⟩
     rintro (u|v)
     · simpa [append] using ca u
     · simpa [append] using cb v

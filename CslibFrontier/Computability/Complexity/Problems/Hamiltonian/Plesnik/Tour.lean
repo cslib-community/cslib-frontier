@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Std
 
 /-!
 # Rooted tours and directed routes through gadget vertices
@@ -21,7 +20,7 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/GraphNormalization.lean.
 
 namespace Cslib.Complexity.Plesnik.Tour
 
-variable {V : Type} {r : ℕ}
+variable {V : Type}
 
 /-- The remaining vertices of a directed walk, including its endpoint. -/
 inductive Route {V : Type} (D : V → V → Prop) (stop : V) : V → List V → Prop where

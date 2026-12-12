@@ -21,22 +21,22 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikSelections.lean.
 
 namespace Cslib.Complexity.Plesnik
 
-variable {A V I : Type} {r : ℕ}
+variable {A V I : Type}
 
-theorem links_congr {V I} {r s : V → List I → V → Prop} {root : V} {bs : List (Block V I)}
+private theorem links_congr {V I} {r s : V → List I → V → Prop} {root : V} {bs : List (Block V I)}
     (eq : ∀ b ∈ bs, ∀ v, r b.1 b.2 v ↔ s b.1 b.2 v) : links r root bs ↔ links s root bs := by
   induction bs with
   | nil => rfl
   | cons b bs ih =>
     exact and_congr (eq b (by simp) _) (ih (fun q h => eq q (by simp [h])))
 
-theorem links_mono {V I} {r s : V → List I → V → Prop} {root : V} {bs : List (Block V I)}
+private theorem links_mono {V I} {r s : V → List I → V → Prop} {root : V} {bs : List (Block V I)}
     (imp : ∀ u p v, r u p v → s u p v) (h : links r root bs) : links s root bs := by
   induction bs with
   | nil => trivial
   | cons b bs ih => exact ⟨imp _ _ _ h.1, ih h.2⟩
 
-theorem follow_mono {V} {D E : V → V → Prop} {r u : V} {xs : List V}
+private theorem follow_mono {V} {D E : V → V → Prop} {r u : V} {xs : List V}
     (imp : ∀ a b, D a b → E a b) (h : Follow D r u xs) : Follow E r u xs := by
   induction xs generalizing u with
   | nil => exact imp u r h
@@ -178,13 +178,14 @@ theorem fixed_iff {V} (pick : V → Sum V Bool) (src dst : Bool → V) (root : V
         exact ⟨vs, tourSteps_iff.mpr walk, nd, full⟩
     · have unchosen (t : Bool) (ne : t ≠ s) : pick (src t) ≠ .inr t := by
         intro bad
-        have mem := full (src t)
-        rcases List.mem_append.mp mem with left|mid
-        · obtain ⟨_, eq⟩ := others _ (List.mem_append_left _ left); rw [bad] at eq; contradiction
-        · rcases List.mem_cons.mp mid with same|right
-          · rw [same, chosen] at bad; exact ne (Sum.inr.inj bad).symm
-          · obtain ⟨_, eq⟩ := others _ (List.mem_append_right _ right); rw [bad] at eq;
-            contradiction
+        have different : src t ≠ u := by
+          intro same
+          rw [same, chosen] at bad
+          exact ne (Sum.inr.inj bad).symm
+        have mem : src t ∈ pre ++ post := by
+          simpa only [List.mem_append, List.mem_cons, different, false_or] using full (src t)
+        obtain ⟨_, ordinary⟩ := others _ mem
+        simp [bad] at ordinary
       have named : pick (src s) = .inr s := ok u s chosen ▸ chosen
       cases s <;> simp [named, unchosen]
   · rintro ⟨⟨vs, steps, nd, covers⟩, xor⟩
@@ -204,14 +205,13 @@ theorem fixed_iff {V} (pick : V → Sum V Bool) (src dst : Bool → V) (root : V
         rcases (by decide : ∀ a b:Bool, a = b ∨ a = (!b)) t s with rfl|rfl
         · exact (ne (loc ▸ hv)).elim
         · exact (unused (loc ▸ e)).elim
-    let bs := withStep pre (src s) (body s) post
-    refine ⟨bs, (step_head _ _ _ _).trans (split ▸ rfl),?_,?_,?_,?_,?_⟩
-    · apply (fixed_shape pick src dst root ok _ _ _ _).mpr
-      exact ⟨split ▸ tourSteps_iff.mp steps, selected, others⟩
-    · change (hostVertices (withStep _ _ _ _)).Nodup; rw [step_hosts,←split];exact nd
-    · change ∀ _, _ ∈ hostVertices (withStep _ _ _ _);rw [step_hosts,←split];exact covers
-    · change (internalVertices (withStep _ _ _ _)).Nodup; rw [step_inside]; cases s <;> decide
-    · change ∀ _, _ ∈ internalVertices (withStep _ _ _ _);rw [step_inside]; cases s <;> decide
+    refine ⟨withStep pre (src s) (body s) post, (step_head ..).trans (split ▸ rfl),
+      (fixed_shape pick src dst root ok ..).mpr ⟨split ▸ tourSteps_iff.mp steps, selected, others⟩,
+      ?_, ?_, ?_, ?_⟩
+    · simpa only [step_hosts, ← split] using nd
+    · simpa only [step_hosts, ← split] using covers
+    · simpa only [step_inside] using body_nodup s
+    · simpa only [step_inside] using body_all s
 
 end ExclusiveOr
 end Cslib.Complexity.Plesnik

@@ -73,15 +73,10 @@ private theorem containing_one {V : Type} {D : V → V → Prop} {src dst : Bool
 /-- The list of internal XOR vertices traversed on the chosen side. -/
 def body (side : Bool) := if side then top else bottom
 
-private theorem body_legal {V : Type} (D : V → V → Prop) (src dst : Bool →
-  V) (u v : V) (side : Bool) :
-    segment (insert D src dst) u (body side) v ↔ u = src side ∧ v = dst side := by
-  cases side <;> simp +decide [body, top, bottom, segment, insert, Follow]
+theorem body_all (side : Bool) : ∀ i : Fin 8, i ∈ body side := by cases side <;> decide
+theorem body_nodup (side : Bool) : (body side).Nodup := by cases side <;> decide
 
-private theorem body_all (side : Bool) : ∀ i : Fin 8, i ∈ body side := by cases side <;> decide
-private theorem body_nodup (side : Bool) : (body side).Nodup := by cases side <;> decide
-
-theorem links_mem {V I} {legal : V → List I → V → Prop} {root : V}
+private theorem links_mem {V I} {legal : V → List I → V → Prop} {root : V}
     {bs : List (Block V I)} (ok : links legal root bs) {b : Block V I} (hb : b ∈ bs) :
     ∃ v, legal b.1 b.2 v := by
   induction bs with
@@ -98,17 +93,6 @@ def vacant {V I : Type} (xs : List V) : List (Block V I) := xs.map (fun u => (u,
 /-- A list of host blocks with a payload only at the indicated step. -/
 def withStep {V I : Type} (pre : List V) (u : V) (payload : List I) (post : List V) :=
   vacant pre ++ (u, payload) :: vacant post
-
-/-- A step along an ordinary arc with no token or along the arc named by a singleton token. -/
-def old {V : Type} (D : V → V → Prop) (src dst : Bool → V) (u : V) (token : List Bool) (v : V) :
-  Prop :=
-  (token = [] ∧ D u v) ∨ ∃ side, token = [side] ∧ u = src side ∧ v = dst side
-
-/-- A host Hamiltonian cycle that uses one marked arc and ordinary arcs elsewhere. -/
-def CoupledHamiltonian {V : Type} (D : V → V → Prop) (src dst : Bool → V) (root : V) : Prop :=
-  ∃ (pre : List V) (u : V) (side : Bool) (post : List V),
-    (pre++u :: post).head? = some root ∧ (pre++u :: post).Nodup ∧ (∀ v, v ∈ pre++u :: post) ∧
-    links (old D src dst) root (withStep pre u [side] post)
 
 theorem only_block {V : Type} {D : V → V → Prop} {src dst : Bool → V}
     {root : V} {bs : List (Block V (Fin 8))} (h : BlockTour (insert D src dst) root bs) :
@@ -146,9 +130,6 @@ theorem only_block {V : Type} {D : V → V → Prop} {src dst : Bool → V}
       have m : b = (b.1, body side) := Prod.ext rfl e
       exact congr (congrArg List.append l) (congr (congrArg List.cons m) r)
 
-theorem vacant_head {V I} (xs : List V) :
-    ((vacant (I := I) xs).head?.map Prod.fst) = xs.head? := by cases xs <;> rfl
-
 theorem step_head {V I} (xs : List V) (u : V) (p : List I) (ys : List V) :
     ((withStep xs u p ys).head?.map Prod.fst) = (xs++u :: ys).head? := by cases xs <;> rfl
 
@@ -161,55 +142,5 @@ theorem step_inside {V I} (xs : List V) (u : V) (p : List I) (ys : List V) :
   have empty (as : List V) : as.flatMap (fun _ => ([] : List I)) = [] := by induction as <;>
     simp_all
   simp [withStep, internalVertices, vacant, List.flatMap_map, empty]
-
-private theorem filled_iff {V : Type} (D : V → V → Prop) (src dst : Bool → V) (root : V)
-    (pre : List V) (u : V) (side : Bool) (post : List V) :
-    links (segment (insert D src dst)) root (withStep pre u (body side) post) ↔
-      links (old D src dst) root (withStep pre u [side] post) := by
-  have nilStep (a b : V) : segment (insert D src dst) a [] b ↔ old D src dst a [] b := by
-    change D a b ↔ _
-    simp [old]
-  have filled (a b : V) : segment (insert D src dst) a (body side) b ↔
-    old D src dst a [side] b := by
-    rw [body_legal]
-    simp [old]
-  have outer (xs : List V) : links (segment (insert D src dst)) root (vacant xs) ↔
-      links (old D src dst) root (vacant xs) := by
-    induction xs with
-    | nil => rfl
-    | cons a xs ih =>
-      change (_ ∧ links _ _ (vacant xs)) ↔ (_ ∧ links _ _ (vacant xs))
-      simp only [nilStep, ih]
-      cases xs <;> rfl
-  induction pre with
-  | nil =>
-    change (_ ∧ links _ _ (vacant post)) ↔ (_ ∧ links _ _ (vacant post))
-    simp only [vacant_head, filled, outer]
-  | cons a pre ih =>
-    change (_ ∧ links _ _ (withStep pre u (body side) post)) ↔ (_ ∧
-      links _ _ (withStep pre u [side] post))
-    simp only [nilStep, ih]
-    cases pre <;> rfl
-
-/-- Substitution in an arbitrary host. A Hamiltonian tour of the expanded
-    graph contracts to a Hamiltonian tour selecting exactly one named arc.
-    Conversely every such tour expands along the unique corresponding path.
-    Root, endpoints, ordinary arcs, and parallel endpoint pairs are arbitrary. -/
-theorem substitution_iff {V : Type} (D : V → V → Prop) (src dst : Bool → V) (root : V) :
-    Tour.HamiltonianCycle (insert D src dst) (.inl root) ↔ CoupledHamiltonian D src dst root := by
-  rw [block_tour_iff]
-  constructor
-  · rintro ⟨bs, h⟩
-    obtain ⟨pre, u, side, post, rfl⟩ := only_block h
-    exact ⟨pre, u, side, post, (step_head _ _ _ _).symm.trans h.rootFirst,
-      step_hosts _ _ _ _ ▸ h.hostNodup, step_hosts _ _ _ _ ▸ h.hostCover,
-      (filled_iff D src dst root pre u side post).mp h.steps⟩
-  · rintro ⟨pre, u, side, post, head, nd, cov, legal⟩
-    refine ⟨withStep pre u (body side) post, (step_head _ _ _ _).trans head,
-      (filled_iff D src dst root pre u side post).mpr legal,?_,?_,?_,?_⟩
-    · rwa [step_hosts]
-    · rwa [step_hosts]
-    · rw [step_inside]; exact body_nodup side
-    · rw [step_inside]; exact body_all side
 
 end Cslib.Complexity.Plesnik.ExclusiveOr

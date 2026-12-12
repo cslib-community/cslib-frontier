@@ -21,8 +21,6 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikGadgets.lean.
 
 namespace Cslib.Complexity.Plesnik
 
-variable {k : ℕ}
-
 /-! Directed arc transcriptions from J. Plesník, Information Processing Letters 8
 (1979), pp. 200–201, Figs. 2–4, DOI 10.1016/0020-0190(79)90023-1. -/
 
@@ -42,13 +40,6 @@ def terminal (v : Fin 8) := v == 3 || v == 4
 def top : List (Fin 8) := [0, 4, 5, 1, 2, 6, 7, 3]
 /-- The spanning path from the bottom input to the bottom output of the XOR gadget. -/
 def bottom : List (Fin 8) := [7, 3, 2, 6, 5, 1, 0, 4]
-
-/-- Exactly one original directed arc is served. Its two endpoints remain
-    paired, and its traversal exhausts the eight internal vertices. -/
-theorem exact_paths (p q : List (Fin 8)) :
-    TwoCover next terminal 0 7 p q ↔ (p = top ∧ q = []) ∨ (p = [] ∧ q = bottom) := by
-  rw [← mem_twoCovers, show twoCovers next terminal 0 7 = [([], bottom), (top,[])] by decide]
-  simp [and_comm, or_comm]
 
 end ExclusiveOr
 
@@ -89,9 +80,6 @@ theorem checked_paths (p : List (Fin 24)) : p ∈ spanningPaths ↔ Spanning p :
 abbrev State := Bool × Bool × Bool
 /-- The three indicators for arcs entering the literal detours. -/
 def entry (p : List (Fin 24)) : State := (usesArc 0 2 p, usesArc 8 10 p, usesArc 16 18 p)
-/-- The three indicators for arcs leaving the literal detours. -/
-def exit (p : List (Fin 24)) : State := (usesArc 3 1 p, usesArc 11 9 p, usesArc 19 17 p)
-
 /-- Read the indicator for one of the three clause positions. -/
 def bit (state : State) : Fin 3 → Bool :=
   let (low, middle, high) := state
@@ -100,24 +88,18 @@ def bit (state : State) : Fin 3 → Bool :=
   | 1 => middle
   | _ => high
 
-/-- The three indicators for arcs bypassing the literal detours. -/
-def bypass (p : List (Fin 24)) : State := (usesArc 0 1 p, usesArc 8 9 p, usesArc 16 17 p)
-
 -- The finite path enumerator recurses through the 24 gadget vertices.
 private theorem check :
-    spanningPaths.length = 12 ∧ (spanningPaths.all (fun p => entry p == exit p)) = true ∧
+    spanningPaths.length = 12 ∧
     ∀ a b c : Bool, (spanningPaths.map entry).contains (a, b, c) = (a || b || c) := by
   decide +kernel
-
-theorem literal_endpoints {p} (h : Spanning p) : entry p = exit p :=
-  beq_iff_eq.mp ((List.all_eq_true.mp check.2.1) p ((checked_paths p).mpr h))
 
 /-- Every nonzero three-bit literal pattern is realized, and the all-false
     pattern is impossible. The clause admits 12 directed Hamiltonian paths,
     so counting paths is different from counting truth assignments. -/
 theorem exact_patterns (a b c : Bool) :
     (∃ p, Spanning p ∧ entry p = (a, b, c)) ↔ (a = true ∨ b = true ∨ c = true) := by
-  have eq := check.2.2 a b c
+  have eq := check.2 a b c
   constructor
   · rintro ⟨p, h, sig⟩
     have mem := List.mem_map.mpr ⟨p, (checked_paths p).mpr h, sig⟩
@@ -128,13 +110,6 @@ theorem exact_patterns (a b c : Bool) :
       rwa [eq, Bool.or_eq_true, Bool.or_eq_true, or_assoc]
     obtain ⟨p, hp, pat⟩ := List.mem_map.mp (List.contains_iff_mem.mp mem)
     exact ⟨p, (checked_paths p).mp hp, pat⟩
-
--- The finite check evaluates the selected arc along each enumerated spanning path.
-theorem bypass_opposite {p} (h : Spanning p) (i : Fin 3) :
-    bit (bypass p) i = !(bit (entry p) i) := by
-  have table : ∀ k : Fin 3,
-      spanningPaths.all (fun v => bit (bypass v) k == !(bit (entry v) k)) = true := by decide
-  exact beq_iff_eq.mp (List.all_eq_true.mp (table i) p ((checked_paths p).mpr h))
 
 end ThreeOr
 end Cslib.Complexity.Plesnik

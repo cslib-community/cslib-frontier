@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Tour
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Paths
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Decomposing a tour into internal gadget visits
@@ -22,7 +22,7 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikBlocks.lean.
 
 namespace Cslib.Complexity.Plesnik
 
-variable {A V I : Type} {r : ℕ}
+variable {A V I : Type}
 
 /-- List form of Tour.TourSteps, also used for the open internal segment
     between two consecutive host vertices. The final step is always taken. -/
@@ -51,17 +51,17 @@ private theorem follow_append {V : Type} (D : V → V → Prop) (last u v : V) (
 abbrev Block (V I : Type) := V × List I
 
 /-- Expand each host vertex and its internal path into a single vertex list. -/
-def expandBlocks {V I} : List (Block V I) → List (Sum V I)
+private def expandBlocks {V I} : List (Block V I) → List (Sum V I)
   | [] => []
   | (u, p) :: xs => .inl u :: (p.map Sum.inr ++ expandBlocks xs)
 
 /-- Split at each host vertex, starting with the given host and accumulated internal path. -/
-def splitBlocks {V I} (u : V) (p : List I) : List (Sum V I) → List (Block V I)
+private def splitBlocks {V I} (u : V) (p : List I) : List (Sum V I) → List (Block V I)
   | [] => [(u, p)]
   | .inl v :: xs => (u, p) :: splitBlocks v [] xs
   | .inr i :: xs => splitBlocks u (p++[i]) xs
 
-theorem expand_split {V I} (u : V) (p : List I) (xs : List (Sum V I)) :
+private theorem expand_split {V I} (u : V) (p : List I) (xs : List (Sum V I)) :
     expandBlocks (splitBlocks u p xs) = .inl u :: (p.map Sum.inr ++ xs) := by
   induction xs generalizing u p with
   | nil => simp [splitBlocks, expandBlocks]
@@ -79,7 +79,7 @@ def links {V I} (legal : V → List I → V → Prop) (root : V) : List (Block V
 def segment {V I} (D : Sum V I → Sum V I → Prop) (u : V) (p : List I) (v : V) :=
   Follow D (.inl v) (.inl u) (p.map Sum.inr)
 
-theorem links_expand {V I} (D : Sum V I → Sum V I → Prop) (root u : V)
+private theorem links_expand {V I} (D : Sum V I → Sum V I → Prop) (root u : V)
     (p : List I) (xs : List (Block V I)) :
     Follow D (.inl root) (.inl u) (p.map Sum.inr ++ expandBlocks xs) ↔
       links (segment D) root ((u, p) :: xs) := by
@@ -113,10 +113,7 @@ private theorem separate {V I} (bs : List (Block V I)) :
 
 private theorem separate_nodup {V I} (bs : List (Block V I)) :
     (expandBlocks bs).Nodup ↔ (hostVertices bs).Nodup ∧ (internalVertices bs).Nodup := by
-  rw [(separate bs).nodup_iff]
-  unfold List.Nodup
-  rw [List.pairwise_append, List.pairwise_map, List.pairwise_map]
-  simp
+  exact (separate bs).nodup_iff.trans (List.nodup_map_inl_append_map_inr _ _)
 
 private theorem separate_covers {V I} (bs : List (Block V I)) :
     (∀ z, z ∈ expandBlocks bs) ↔ (∀ v, v ∈ hostVertices bs) ∧ (∀ i, i ∈ internalVertices bs) := by

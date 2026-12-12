@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Numbering
+import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
 # Vertex and arc counts for the routed graph
@@ -52,13 +53,8 @@ theorem program_length (F : Formula n) :
     have eq : (orderAt F j.val).length = width F := (route_perm _ _).length_eq.trans
       (occurrence_count F)
     rw [←eq];exact slab_length _ _ _ _
-  have size (xs : List (Fin (columns F))) : (xs.flatMap ops).length ≤ xs.length * width F := by
-    induction xs with
-    | nil => simp
-    | cons a xs ih => simp only [List.flatMap_cons, List.length_append, List.length_cons,
-      Nat.succ_mul]
-                      have := bound a;omega
-  have union := size (List.finRange (columns F))
+  have union := List.length_flatMap_le (l := List.finRange (columns F))
+    (fun j _ => bound j)
   have targets := (grouped_perm F).length_eq.trans (occurrence_count F)
   simp only [List.length_finRange] at union
   dsimp only [ops] at union
@@ -108,26 +104,19 @@ theorem mem_arcs (g : SlotGraph (Fin k)) (u v : Fin k) (b : Bool) :
     obtain ⟨s, stored, e⟩ := List.mem_map.mp more
     cases e; exact ⟨(List.mem_filter.mp stored).2, rfl⟩
   · rintro ⟨en, rfl⟩
-    exact List.mem_flatMap.mpr ⟨u, List.mem_ofFn.mpr ⟨_, rfl⟩,
+    exact List.mem_flatMap.mpr ⟨u, List.mem_finRange u,
       List.mem_map.mpr ⟨b, List.mem_filter.mpr ⟨by cases b <;> simp, en⟩, rfl⟩⟩
 
 theorem arc_bound (g : SlotGraph (Fin k)) : (arcs g).length ≤ 2 * k := by
-  let outgoing := fun u : Fin k => ([false, true].filter (fun b => g.enabled u b)).map (fun b =>
-    ((u, b), g.dest u b))
-  have bound (xs : List (Fin k)) : (xs.flatMap outgoing).length ≤ 2 * xs.length := by
-    induction xs with
-    | nil => simp
-    | cons u rest ih =>
-      have size := List.length_filter_le (fun b => g.enabled u b) [false, true]
-      change _ ≤ 2 at size
-      simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_succ, outgoing,
-        List.length_map] at *
-      omega
-  simpa [arcs, outgoing] using bound (List.finRange k)
-
-theorem output_arc_bound (F : Formula n) : (arcs (numberedGraph F)).length ≤ 2 * vertexBound n
-  F.length :=
-  Nat.le_trans (arc_bound _) (Nat.mul_le_mul_left 2 (numbered_vertex_bound F))
+  calc
+    _ ≤ (List.finRange k).length * 2 := by
+      unfold arcs
+      apply List.length_flatMap_le
+      intro u _
+      simpa only [List.length_map, List.length_cons, List.length_nil, Nat.reduceAdd] using
+        List.length_filter_le (fun b => g.enabled u b)
+        [false, true]
+    _ = 2 * k := by rw [List.length_finRange, Nat.mul_comm]
 
 end Layout
 end Cslib.Complexity.Plesnik

@@ -7,8 +7,9 @@ Authors: Luka Uljaj, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Size
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Formula
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Size
 import Mathlib.Tactic.Ring
 
 /-!
@@ -53,7 +54,7 @@ private theorem mem_listed_vertex {g : SlotGraph (Fin k)} {v : Nat} :
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp h
     exact a.isLt
   · intro hv
-    exact List.mem_map.mpr ⟨⟨v, hv⟩, List.mem_ofFn.mpr ⟨_, rfl⟩, rfl⟩
+    exact List.mem_map.mpr ⟨⟨v, hv⟩, List.mem_finRange _, rfl⟩
 
 private theorem tourSteps_iff_isChain {D : A → A → Prop} {r u : A} {xs : List A} :
     Tour.TourSteps D r u xs ↔ (u :: (xs ++ [r])).IsChain D := by
@@ -121,12 +122,6 @@ def directedGraph (F : Formula n) : Graph := listed (numberedGraph F)
 theorem directedGraph_mem_iff (F : Formula n) :
     directedGraph F ∈ DirHamCycle ↔ ∃ v, satisfies v F :=
   (listed_mem_iff _).trans (numbered_hamiltonian F)
-
-/-- The split of the routed graph has an undirected Hamiltonian cycle exactly for satisfiable
-formulas. -/
-theorem split_directedGraph_mem_iff (F : Formula n) :
-    (directedGraph F).split ∈ HamCycle ↔ ∃ v, satisfies v F :=
-  (Graph.split_mem_HamCycle_iff _).trans (directedGraph_mem_iff F)
 
 /-- A quadratic bound on the directed output's vertex count, linear in the number of variables
 when the number of clauses is fixed. -/

@@ -21,11 +21,11 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikSlots.lean.
 
 namespace Cslib.Complexity.Plesnik
 
-variable {A V I : Type} {k : ℕ}
+variable {A V I : Type}
 
 /-- A finite-port directed graph. Slot identities distinguish parallel arcs.
     A disabled slot has no arc and its stored destination is immaterial. -/
-structure SlotGraph (V : Type) where
+@[ext] structure SlotGraph (V : Type) where
   /-- The vertex at which a tour starts and closes. -/
   root : V
   /-- The stored destination of each of a vertex’s two slots. -/

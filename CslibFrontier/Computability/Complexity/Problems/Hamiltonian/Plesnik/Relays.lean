@@ -21,7 +21,7 @@ e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikRelays.lean.
 
 namespace Cslib.Complexity.Plesnik.SlotGraph
 
-variable {V I : Type} {k : ℕ}
+variable {V I : Type}
 
 /-- Insert a doubled directed arc on each marked source vertex's unique
     outgoing corridor. The two ends of the doubled arc are distinct. -/
@@ -128,15 +128,24 @@ private theorem relay_tour (s : RelaySites V I) (succ : V → V) (root : V) :
       Function.comp_def]
     have internal : internalVertices (filled s vs) = vs.flatMap (cells s) := by
       simp [internalVertices, filled, List.flatMap_map]
-    refine ⟨filled s vs, ⟨rfl, (links_rule ..).mpr ⟨by rw [hosts]; exact tourSteps_iff.mp walk,?_⟩,
-      by rw [hosts]; exact nd, by rw [hosts]; exact full,?_,?_⟩⟩
-    · intro b hb; obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb; rfl
-    · rw [internal]; apply List.pairwise_flatMap.mpr
+    refine ⟨filled s vs, rfl, ?_, ?_, ?_, ?_, ?_⟩
+    · refine (links_rule ..).mpr ⟨?_, ?_⟩
+      · simpa only [hosts, vs, round] using tourSteps_iff.mp walk
+      · intro b hb
+        obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb
+        rfl
+    · simpa only [hosts] using nd
+    · simpa only [hosts] using full
+    · rw [internal]
+      apply List.pairwise_flatMap.mpr
       refine ⟨fun v _ => ?_, nd.imp ?_⟩
-      · unfold cells; split <;> simp
+      · unfold cells
+        split <;> simp
       · intro u v ne a ha b hb eq
-        subst b; exact ne ((cells_mem ..).mp ha |>.symm.trans ((cells_mem ..).mp hb))
-    · intro z; rw [internal]
+        subst b
+        exact ne ((cells_mem ..).mp ha |>.symm.trans ((cells_mem ..).mp hb))
+    · intro z
+      rw [internal]
       exact List.mem_flatMap.mpr ⟨s.home z.1, full _, (cells_mem ..).mpr rfl⟩
 
 /-- Internal choices on all parallel relay arcs are independently free.

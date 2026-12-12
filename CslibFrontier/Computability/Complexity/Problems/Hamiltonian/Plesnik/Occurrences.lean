@@ -41,7 +41,7 @@ def buckets (n : Nat) : List (Fin n × Bool) := (List.finRange n).flatMap fun i 
 def grouped (F : Formula n) := (buckets n).flatMap fun key => (occurrences F).filter (fun o =>
   decide (target F o = key))
 
-theorem bucket_nodup (n : Nat) : (buckets n).Nodup := by
+private theorem bucket_nodup (n : Nat) : (buckets n).Nodup := by
   apply List.pairwise_flatMap.mpr
   refine ⟨fun i _ => by simp,?_⟩
   apply (List.nodup_finRange n).imp
@@ -49,9 +49,9 @@ theorem bucket_nodup (n : Nat) : (buckets n).Nodup := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hu hv
   rcases hu with rfl|rfl <;> rcases hv with rfl|rfl <;> simp [diff]
 
-theorem bucket_all (key : Fin n × Bool) : key ∈ buckets n := by
+private theorem bucket_all (key : Fin n × Bool) : key ∈ buckets n := by
   obtain ⟨i, b⟩ := key
-  exact List.mem_flatMap.mpr ⟨i, List.mem_ofFn.mpr ⟨i, rfl⟩, by cases b <;> simp⟩
+  exact List.mem_flatMap.mpr ⟨i, List.mem_finRange i, by cases b <;> simp⟩
 
 theorem grouped_perm (F : Formula n) : (grouped F).Perm (occurrences F) :=
   List.flatMap_filter_key_perm (target F) (bucket_nodup _) (fun _ _ => bucket_all _)

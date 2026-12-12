@@ -7,8 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Graph
-public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
+public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Graph
+import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 import CslibFrontier.Logics.Propositional.CNF.Compact
 
 /-!

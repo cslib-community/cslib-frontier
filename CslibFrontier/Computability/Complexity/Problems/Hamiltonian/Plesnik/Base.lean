@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.StationLine
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Formula
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.StagePatterns
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchProgram
 
 /-!

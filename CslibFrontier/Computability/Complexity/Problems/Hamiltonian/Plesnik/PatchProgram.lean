@@ -141,20 +141,4 @@ theorem patchProgram_fixed {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V
       obtain ⟨out, finish, stable⟩ := (ihResult q).mpr ⟨used, eq ▸ more⟩
       exact ⟨out, finish, fun u => (stable (a.original u)).trans (keep u)⟩
 
-theorem patchProgram_hamiltonian [DecidableEq V] (g : SlotGraph V) (ops : List (Patch V))
-    (valid : ∀ op ∈ ops, op.Valid) :
-    let out := patchProgram g id ops
-    Tour.HamiltonianCycle out.graph.adj out.graph.root ↔ ∃ p, g.Uses p ∧ ∀ op ∈ ops,
-      op.Satisfied p := by
-  dsimp only
-  rw [has_choice_iff]
-  constructor
-  · rintro ⟨out, used⟩
-    let original := (patchProgram g id ops).original
-    exact ⟨out ∘ original, (patchProgram_fixed g id (fun e => e) ops valid _).mp ⟨out, used,
-      fun _ => rfl⟩⟩
-  · rintro ⟨p, h⟩
-    obtain ⟨out, used, _⟩ := (patchProgram_fixed g id (fun e => e) ops valid p).mpr h
-    exact ⟨out, used⟩
-
 end Cslib.Complexity.Plesnik.SlotGraph

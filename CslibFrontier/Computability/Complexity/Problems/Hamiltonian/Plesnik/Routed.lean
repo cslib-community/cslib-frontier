@@ -76,7 +76,7 @@ theorem mem_relayNames (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) 
     unfold serpent
     split <;> simp [order_all]
   exact List.mem_flatMap.mpr
-    ⟨j, List.mem_ofFn.mpr ⟨_, rfl⟩, List.mem_map.mpr ⟨o, mem, rfl⟩⟩
+    ⟨j, List.mem_finRange j, List.mem_map.mpr ⟨o, mem, rfl⟩⟩
 
 /-- The index of an occurrence’s relay in the specified column. -/
 def relayId (F : Formula n) (j : Fin (columns F)) (o : Occurrence F) : Fin (relayNames F).length :=
@@ -166,12 +166,12 @@ private theorem opposite_slot (p : A → Bool) (u v : A) :
   cases p u <;> cases p v <;> decide
 
 /-- The assignment agrees along every occurrence route and satisfies variable consistency. -/
-def RoutedLinks (F : Formula n) (p : Name F → Bool) : Prop :=
+private def RoutedLinks (F : Formula n) (p : Name F → Bool) : Prop :=
   (∀ j o, p (prior F j o) = p (.relay (relayId F j o))) ∧
   (∀ o, p (.relay (relayId F (lastCol F) o)) = p (.variable (target F o).1 (target F o).2)) ∧
     VarConsistency p
 
-theorem program_checks (F : Formula n) (p : Name F → Bool) :
+private theorem program_checks (F : Formula n) (p : Name F → Bool) :
     (∀ op ∈ routedProgram F, op.Satisfied p) ↔ RoutedLinks F p := by
   simp only [routedProgram, List.forall_mem_append, List.forall_mem_map, List.forall_mem_singleton,
     List.forall_mem_flatMap]
@@ -181,17 +181,17 @@ theorem program_checks (F : Formula n) (p : Name F → Bool) :
     rw [slab_sem]; simp only [spanLink, opposite_slot]
   constructor
   · rintro ⟨⟨⟨slab, fan⟩, var⟩, dummy⟩
-    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_ofFn.mpr ⟨_, rfl⟩)) o (order_all F _ _),
+    refine ⟨fun j o => (bridge j).mp (slab j (List.mem_finRange j)) o (order_all F _ _),
       fun o => (opposite_slot _ _ _).mp
         (fan o (List.mem_reverse.mpr ((grouped_perm F).mem_iff.mpr (occurrences_all F o)))),
-      fun x => (variable_link_iff _ _).mp (var x (List.mem_ofFn.mpr ⟨_, rfl⟩)),
+      fun x => (variable_link_iff _ _).mp (var x (List.mem_finRange x)),
         (spare_link_iff _).mp dummy⟩
   · rintro ⟨slab, fan, var, dummy⟩
     exact ⟨⟨⟨fun j _ => (bridge j).mpr (fun o _ => slab j o), fun o _ => (opposite_slot _ _
       _).mpr (fan o)⟩,
         fun x _ => (variable_link_iff _ _).mpr (var x)⟩, (spare_link_iff _).mpr dummy⟩
 
-theorem routed_modes (F : Formula n) :
+private theorem routed_modes (F : Formula n) :
     (∃ p : Name F → Bool, ClausesHold p ∧ RoutedLinks F p) ↔ ∃ v, satisfies v F := by
   rw [←formula_modes F (relayNames F).length]
   constructor
