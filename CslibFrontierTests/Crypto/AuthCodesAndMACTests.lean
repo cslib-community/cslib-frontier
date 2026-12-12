@@ -767,23 +767,63 @@ example {family : List Bool → List Bool → List Bool}
         (fun n ℓ => n + ℓ) twoQueryNonceMACForger) :=
   NonceMACScheme.isOraclePPT_counterForger (by polytime) isOraclePPT_twoQueryNonceMACForger
 
--- End-to-end: under a PRF, the two-query forger has negligible success against the
--- counter-stateful linear-hash Carter–Wegman MAC.
+/-- Two-query adaptive `NonceMACForger` for the counter signing oracle: queries raw `n`-bit
+messages `0^n` and `1^n`, decodes `(nonce₀, tag₀)` and `(nonce₁, tag₁)`, and returns a candidate
+forgery on `(0^n, nonce₁)` with `BitString.listXor n [tag₀, tag₁]`. -/
+private def twoQueryCounterNonceMACForger : NonceMACForger :=
+  fun n _ => do
+    let reply₀ ← List.take (3 * n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
+    let reply₁ ← List.take (3 * n + 1) <$> ProbOracleComp.query ((), List.replicate n true)
+    return ((List.replicate n false, undelimit reply₁),
+      BitString.listXor n [dropDelimited reply₀, dropDelimited reply₁])
+
+/-- `twoQueryCounterNonceMACForger` is uniformly strict oracle-PPT. -/
+private theorem isOraclePPT_twoQueryCounterNonceMACForger :
+    IsOraclePPT encNonceTaggedMessage twoQueryCounterNonceMACForger := by
+  have hq0 : IsOraclePPTOn (encProd encUnary encBits) encBits
+      (fun p : ℕ × List Bool =>
+        List.take (3 * p.1 + 1) <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
+  have hq1 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
+      (fun q : (ℕ × List Bool) × List Bool =>
+        List.take (3 * q.1.1 + 1) <$> ProbOracleComp.query ((), List.replicate q.1.1 true)) :=
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
+  have hstep1 := hq1.map_with
+    (output := encProd (encProd encBits encBits) encBits)
+    (f := fun (q : (ℕ × List Bool) × List Bool) reply₁ =>
+      ((List.replicate q.1.1 false, undelimit reply₁),
+        BitString.listXor q.1.1 [dropDelimited q.2, dropDelimited reply₁]))
+    (by polytime)
+  unfold twoQueryCounterNonceMACForger
+  exact (hq0.bind_with hstep1).isOraclePPT
+
+-- End-to-end: under a PRF, the counter-mode two-query forger has negligible success against the
+-- counter-stateful linear-hash Carter–Wegman MAC, and a well-formed `n`-bit query increments the
+-- counter and records the issued triple `(msg, nonce, tag)`.
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     Negligible (fun n => Game.succProbability (ProbComp.eval
       ((linearHashNonceMAC id family computableInPolyTime_id hprf.polyTime).counterSufCmaGame
-        twoQueryNonceMACForger n))) :=
+        twoQueryCounterNonceMACForger n))) :=
   (hprf.counterSufCma_linearHashNonceMAC computableInPolyTime_id).negligible _
-    isOraclePPT_twoQueryNonceMACForger
+    isOraclePPT_twoQueryCounterNonceMACForger
+
+example (M : NonceMACScheme) {n : ℕ} (sk msg tag : List Bool)
+    (hmsg : msg.length = M.msgLen n)
+    (hsign : M.sign sk msg (BitString.lowBits (M.nonceLen n) 0) = pure tag) :
+    M.counterSigningOracle n sk ((), msg) (0, []) =
+      pure (encProd encBits encBits (BitString.lowBits (M.nonceLen n) 0, tag),
+        (1, [((msg, BitString.lowBits (M.nonceLen n) 0), tag)])) := by
+  have hpow : 0 < 2 ^ M.nonceLen n := Nat.two_pow_pos (M.nonceLen n)
+  simp [NonceMACScheme.counterSigningOracle, hpow, hmsg, hsign]
 
 /-- Two-query adaptive `Forger` for randomized Carter–Wegman (`MACScheme`): queries `0^n`
-(receiving encoded `(nonce₀, tag₀)` of length at most `2 * n + 2`), queries `1^n` (receiving
-encoded `(nonce₁, tag₁)`), and outputs `(0^n, raw₁)` as its candidate forgery. -/
+(receiving encoded `(nonce₀, tag₀)` of length `3 * n + 1`), queries `1^n` (receiving encoded
+`(nonce₁, tag₁)`), and outputs `(0^n, raw₁)` as its candidate forgery. -/
 def twoQueryRandomMACForger : Forger :=
   fun n _ => do
-    let _ ← List.take (2 * n + 2) <$>
+    let _ ← List.take (3 * n + 1) <$>
       ProbOracleComp.query ((), List.replicate n false)
-    let raw₁ ← List.take (2 * n + 2) <$>
+    let raw₁ ← List.take (3 * n + 1) <$>
       ProbOracleComp.query ((), List.replicate n true)
     return (List.replicate n false, raw₁)
 
@@ -792,12 +832,12 @@ theorem isOraclePPT_twoQueryRandomMACForger :
     IsOraclePPT (encProd encBits encBits) twoQueryRandomMACForger := by
   have hq0 : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
-        List.take (2 * p.1 + 2) <$>
+        List.take (3 * p.1 + 1) <$>
           ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
   have hq1 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBits
       (fun q : (ℕ × List Bool) × List Bool =>
-        List.take (2 * q.1.1 + 2) <$>
+        List.take (3 * q.1.1 + 1) <$>
           ProbOracleComp.query ((), List.replicate q.1.1 true)) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
   have hstep1 := hq1.map_with
@@ -889,6 +929,43 @@ example {family : List Bool → List Bool → List Bool}
                 BitString.LinearHash.wordHash twoQueryRandomMACForger) n)) : ℝ) :=
   sufCmaGame_linearHashRandomMAC_toReal_le
     computableInPolyTime_id hfamily (isQueryBounded_twoQueryRandomMACForger n)
+
+private noncomputable def constTagNonceMAC : NonceMACScheme where
+  msgLen := fun _ => 2
+  nonceLen := fun _ => 2
+  msgLen_polyTime := by fun_prop
+  nonceLen_polyTime := by fun_prop
+  keyGen _ := pure []
+  sign _ msg nonce := pure (if (msg.length == 2) && (nonce.length == 2) then [true, false] else [])
+  verify _ msg nonce tag := (msg.length == 2) && (nonce.length == 2) && (tag == [true, false])
+  keyGen_ppt := by ppt
+  sign_ppt := by ppt
+  verify_polyTime := by polytime
+  verify_sign _ _ _ msg hmsg nonce hnonce tag htag := by
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+    subst htag
+    simp [hmsg, hnonce]
+
+-- Full-tag recovery witness at `n = 2`: because `twoQueryRandomMACForger` retains `3 * n + 1 = 7`
+-- bits (all bits of `encProd encBits encBits (nonce₁, [true, false])`), it preserves the 2-bit
+-- tag on `1^2` and wins `randomMAC.sufCmaGame` on `0^2` whenever `nonce₁ ≠ nonce₀`.
+example :
+    let R := constTagNonceMAC.randomMAC (fun _ => 2) (by fun_prop) (fun _ _ _ => rfl)
+    true ∈ (ProbComp.eval (R.sufCmaGame twoQueryRandomMACForger 2)).support := by
+  intro R
+  simp only [R, MACScheme.sufCmaGame, NonceMACScheme.randomMAC, constTagNonceMAC,
+    twoQueryRandomMACForger, OracleComp.interpret_bind, OracleComp.interpret_pure,
+    OracleComp.interpret_map, ProbOracleComp.interpret_query,
+    StateT.run_bind, StateT.run_pure, StateT.run_map,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.bind_map,
+    Function.comp_def]
+  dsimp only [MACScheme.signingPairOracle, MACScheme.signingPairOracleOn, StateT.run]
+  simp only [List.length_replicate, beq_self_eq_true, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
+    BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  refine ⟨[false, false], BitString.mem_support_uniformList_iff.mpr rfl,
+    [true, true], BitString.mem_support_uniformList_iff.mpr rfl, ?_⟩
+  decide
 
 end CslibFrontierTests.Crypto.CarterWegman
 
@@ -1240,16 +1317,27 @@ example :
       ([true], [false]) [false, true] = [true] := by
   decide
 
-/-- The bound certifies the inner wrapper at any parameter and query cap, including width zero
-and caps above the block alphabet. -/
-example (n Q : ℕ) : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
-    (inner n []).IsQueryBounded Q := by
-  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le
-    (width := id) (ℓ := fun _ => 2) (F := fun key _ => key)
-    .id' (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
-    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn n Q
-    (.pure _ _) le_rfl
-  exact ⟨inner, hPPT, hQ⟩
+/-- The bound certifies both `outer` and `inner` together with the full `Game.advantage`
+inequality for any strict-PPT distinguisher `A` at parameter `n` and query cap `Q`. -/
+example (A : OracleDistinguisher) (hA : IsOraclePPT encBool A) (n Q : ℕ)
+    (hQ : (A n []).IsQueryBounded Q) :
+    let valid := PRF.boundedBlockWordValid id (fun _ => 2)
+    let outer := PRF.hashThenPRFWordReduction id id valid
+      (PRF.nmacDigest id (fun key _ => key)) A
+    IsOraclePPT encBool outer ∧ (outer n []).IsQueryBounded Q ∧
+    ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧ (inner n []).IsQueryBounded Q ∧
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+            (PRF.nmacDigest id (fun key _ => key)) (fun key _ => key) A n))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst) ≤
+        Game.advantage (ProbComp.eval (prfRealGame id (fun key _ => key) outer n))
+            (ProbComp.eval (prfIdealGame id id outer n)) +
+          (((Q * (2 + 1) : ℕ) : NNReal) *
+            Game.advantage (ProbComp.eval (prfRealGame id (fun key _ => key) inner n))
+              (ProbComp.eval (prfIdealGame id id inner n)) +
+            (Q.choose 2 : NNReal) / (2 : NNReal) ^ n) :=
+  PRF.advantage_nmac_le .id' (.const 2) (fun _ _ _ => rfl)
+    (ComputableInPolyTime.fst encBits encBits) hA n Q hQ le_rfl
 
 end CslibFrontierTests.Crypto.Cascade
 
