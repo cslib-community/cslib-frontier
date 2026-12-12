@@ -92,4 +92,21 @@ example : Cslib.LeftKernelWitness.check seedToDelay 0 = false := by decide +kern
 example : Cslib.LeftKernelWitness.check seedToDelay ![1, 0, 0, 0, 1, 0, 0, 0] = false := by
   decide +kernel
 
+/-- Regression witness (`#14504`): on `M = !![0; 1; 1]` and `v = ![0, 1, 1]` over `ZMod 2`, index
+`0` satisfies the unguarded equation vacuously via `0⁻¹ = 0` (`v 0 = 0`), while
+`exists_eq_neg_inv_mul_sum` now guarantees a nonzero pivot `v i₀ ≠ 0` (ruling out `i₀ = 0`). -/
+example :
+    let M : Matrix (Fin 3) (Fin 1) (ZMod 2) := !![0; 1; 1]
+    let v : Fin 3 → ZMod 2 := ![0, 1, 1]
+    (∀ s : Fin 1 → ZMod 2,
+      (M *ᵥ s) 0 = -(v 0)⁻¹ * ∑ i ∈ Finset.univ.erase (0 : Fin 3), v i * (M *ᵥ s) i) ∧
+    (∃ i₀ : Fin 3, v i₀ ≠ 0 ∧ i₀ ≠ 0 ∧ ∀ s : Fin 1 → ZMod 2,
+      (M *ᵥ s) i₀ = -(v i₀)⁻¹ * ∑ i ∈ Finset.univ.erase i₀, v i * (M *ᵥ s) i) := by
+  intro M v
+  have hchk : Cslib.LeftKernelWitness.check M v = true := by decide
+  obtain ⟨hv, hvM⟩ := Cslib.LeftKernelWitness.check_eq_true_iff.1 hchk
+  obtain ⟨i₀, hi₀, heq⟩ := Cslib.LeftKernelWitness.exists_eq_neg_inv_mul_sum hv hvM
+  refine ⟨fun s => ?_, ⟨i₀, hi₀, fun h0 => hi₀ (h0 ▸ rfl), heq⟩⟩
+  simp [M, v, Matrix.mulVec, dotProduct]
+
 end CslibFrontierTests.LFSRDelayPrediction
