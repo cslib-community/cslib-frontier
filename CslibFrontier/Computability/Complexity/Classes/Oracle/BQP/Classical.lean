@@ -439,15 +439,15 @@ private theorem bppStepInsts_query_reply {k m : ℕ}
           rw [hsw_len]
           omega),
         Option.getD_none]
-  obtain ⟨hY₁_low, hY₁_out⟩ :=
-    readBit_shiftedCodes_outQubit (stepCircuits (x.length, s)) hz_le hsw_len hY₀_low hY₀_blk
+  obtain ⟨hY₁_out_blk, hY₁_out⟩ :=
+    Reversible.readBit_shiftedCodes_outQubit (stepCircuits (x.length, s)) hz_le hsw_len hY₀_blk
   let Y₁ := classicalRun evalG Y₀
   have hY₂_rw : classicalRun (evalG ++ copyG) Y₀ = classicalRun copyG Y₁ :=
     classicalRun_append evalG copyG Y₀
   rw [hY₂_rw]
   refine ⟨by
     rw [readBit_classicalRun_copyQueryCodes code.2 (by omega) (by omega) Y₁ Q,
-      ite_eq_right (lt_irrefl Q), hY₁_low Q (by omega)], ?_⟩
+      ite_eq_right (lt_irrefl Q), hY₁_out_blk Q (.inl (by omega)), hY₀_low Q (by omega)], ?_⟩
   have hstep_val := bppStepFn_stageWord machine A R T x r hs
   have hfn_len :
       (bppStepFn machine R T ((x.length, s), bppStageWord machine A R T x r s)).length = Q := by
@@ -476,8 +476,9 @@ private theorem bppStepInsts_query_reply {k m : ℕ}
       ⟨i, hiQ⟩
     rw [hwFin] at hsem
     rw [List.getElem_ofFn, readBit_classicalRun_copyQueryCodes code.2 (by omega) (by omega) Y₁ i,
-      ite_eq_left hiQ, hY₁_low i (by omega), Bool.false_xor, hY₁_out ⟨i, hiQ⟩, hsem,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂, Option.getD_some]
+      ite_eq_left hiQ, hY₁_out_blk i (.inl (by omega)), hY₀_low i (by omega), Bool.false_xor,
+      hY₁_out ⟨i, hiQ⟩, hsem, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂,
+      Option.getD_some]
   have htr_len : (bppTranscript machine A R T x r).length = T x.length :=
     machine.length_oracleReplies _ (T x.length) _
   rw [languageOracleBit, hofFn_q, hstep_val]

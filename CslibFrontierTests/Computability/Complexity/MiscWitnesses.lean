@@ -211,13 +211,48 @@ example :
     AgreesWithTable
       (fun x : BitString 3 => (x 0 && x 1) || (x 0 && x 2) || (x 1 && x 2))
       (hammingLayerObstruction 1 3) := by
-  refine ⟨isFormulaObstruction_hammingLayerObstruction (by omega) (by omega), fun x b hmem => ?_⟩
+  refine ⟨isFormulaObstruction_hammingLayerObstruction (by omega), fun x b hmem => ?_⟩
   rw [mem_hammingLayerObstruction] at hmem
   have hcnt := hmem.2
   have hof : List.ofFn x = [x 0, x 1, x 2] := rfl
   rw [hof] at hcnt
   cases hx0 : x 0 <;> cases hx1 : x 1 <;> cases hx2 : x 2 <;> cases b <;>
     simp [hx0, hx1, hx2] at hcnt ⊢
+
+-- Exposed `hammingLayerObstruction` unfolds definitionally cross-module and its validity and
+-- polytime bounds are publicly accessible alongside `computableInPolyTime_polyHashMod`.
+example (n : ℕ) :
+    hammingLayerObstruction 0 1 = [([false], false), ([true], true)] ∧
+    IsValidObstructionTable n (hammingLayerObstruction 0 n) ∧
+    ComputableInPolyTime (hammingLayerObstruction 1) encUnary encObstruction ∧
+    ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool => polyHashMod p.1 p.2.1 p.2.2)
+      (encProd encBits (encProd encBits encBits)) encBits :=
+  ⟨rfl, isValid_hammingLayerObstruction 0 n, computableInPolyTime_hammingLayerObstruction 1,
+    computableInPolyTime_polyHashMod⟩
+
+-- `exists_injective_polyHashMod` holds at `w = 0` for `n = 0` or `S = ∅`, and the public
+-- `polyHashMod` specification lemmas require no redundant hypotheses.
+example (n : ℕ) (S : Finset (BitString 0)) (T : Finset (BitString n))
+    (hT : T = ∅) {w : ℕ} (hw : w ≠ 0) (α x : List Bool) (i : Fin w) :
+    (∃ α₀ : BitString 0, ∀ x ∈ S, ∀ y ∈ S,
+      polyHashMod (BinaryField.modulusBits 0) (List.ofFn α₀) (List.ofFn x) =
+        polyHashMod (BinaryField.modulusBits 0) (List.ofFn α₀) (List.ofFn y) → x = y) ∧
+    (∃ α₀ : BitString 0, ∀ x ∈ T, ∀ y ∈ T,
+      polyHashMod (BinaryField.modulusBits 0) (List.ofFn α₀) (List.ofFn x) =
+        polyHashMod (BinaryField.modulusBits 0) (List.ofFn α₀) (List.ofFn y) → x = y) ∧
+    (polyHashMod [] α x).length = 0 ∧
+    BinaryField.fieldOfBits (BinaryField.basis hw)
+        (polyHashMod (BinaryField.modulusBits w) α x) =
+      Polynomial.aeval (BinaryField.fieldOfBits (BinaryField.basis hw) α) (polyOfBits x) ∧
+    (∃ mask : Fin n → Bool, ∀ z : BitString n,
+      (polyHashMod (BinaryField.modulusBits w) α (List.ofFn z)).getD i.val false =
+        xorMask mask z) :=
+  ⟨exists_injective_polyHashMod S (by simp),
+   exists_injective_polyHashMod T (by simp [hT]),
+   length_polyHashMod [] α x,
+   fieldOfBits_polyHashMod hw α x,
+   polyHashMod_eq_xorMask α i⟩
 
 end CslibFrontierTests.Computability.Complexity.ExplicitObstructions
 

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.GroupTheory.SL2F4Gowers
+import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWeyl
 import CslibFrontier.Foundations.RepresentationTheory.GroupL2Convolution
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Rat.Defs
@@ -36,7 +37,7 @@ Strict `module` client checks (using plain `import`, never `import all`) coverin
 * concrete non-orthogonal representation on `Equiv.Perm (Fin 2)` unitarized via
   `Cslib.unitarizeMatrixRep`;
 * unconditional complex `Cslib.exists_unitaryFourierSystem_complex` on `S₃` and coprime
-  positive-characteristic `Cslib.plancherel_of_completeIrrepSystem` over
+  positive-characteristic `Cslib.RepresentationTheory.PeterWeyl.plancherel_split` over
   `AlgebraicClosure (ZMod 5)`;
 * `EuclideanSpace` regular `*`-representation, `LinearMap.adjoint`, symmetry, and Young `L¹`-`L²`;
 * non-vacuous `GF4.SL2` (`|SL₂(𝔽₄)| = 60`) witnesses for
@@ -700,8 +701,8 @@ example :
       (S : Cslib.RepresentationTheory.CharactersAndMackey.CompleteIrrepSystem K
         (Equiv.Perm (Fin 3)) r d),
       (∑ i : Fin r, (d i : K) *
-        (fourierMat (repToMatrixHom (S.rep i)) δ *
-          fourierMat (repToMatrixHom (S.rep i)) (fun g => δ g⁻¹)).trace) = (6 : K) := by
+        (fourierMat (MatrixFourier.matrixRepStd (S.rep i)) δ *
+          fourierMat (MatrixFourier.matrixRepStd (S.rep i)) (fun g => δ g⁻¹)).trace) = (6 : K) := by
   intro _ K δ
   have h5_ne : (6 : ZMod 5) ≠ 0 := by decide
   have hcardK : (Fintype.card (Equiv.Perm (Fin 3)) : K) ≠ 0 := by
@@ -716,7 +717,14 @@ example :
     Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem
       (K := K) (G := Equiv.Perm (Fin 3)) hcardK
   refine ⟨r, d, S, ?_⟩
-  rw [← plancherel_of_completeIrrepSystem hcardK S δ δ]
+  have hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1 :=
+    fun i => by
+      have := S.irred i
+      exact Representation.IsIrreducible.finrank_intertwiningMap_self (S.rep i)
+  have hpl := congrArg ((Fintype.card (Equiv.Perm (Fin 3)) : K) * ·)
+    (Cslib.RepresentationTheory.PeterWeyl.plancherel_split hcardK S hsplit δ δ)
+  rw [mul_inv_cancel_left₀ hcardK] at hpl
+  rw [← hpl]
   have hcard6 : (Fintype.card (Equiv.Perm (Fin 3)) : K) = 6 := by
     rw [Fintype.card_perm, Fintype.card_fin]; norm_num
   rw [hcard6]

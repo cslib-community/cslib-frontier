@@ -41,7 +41,7 @@ maximal number of single-bit flips of one input that change two distinct members
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation
 
@@ -67,7 +67,7 @@ theorem NestedFamily.rejects_of_le {h : ℕ} {I : Type}
 
 open scoped Classical in
 /-- The number of coordinates whose one-bit flip changes both predicates. -/
-def jointSensitivityAt {I : Type} [Fintype I]
+@[expose] def jointSensitivityAt {I : Type} [Fintype I]
     (f g : (I → Bool) → Bool) (x : I → Bool) : ℕ :=
   (Finset.univ.filter fun i =>
     f (BitString.flipOn {i} x) ≠ f x ∧ g (BitString.flipOn {i} x) ≠ g x).card
@@ -87,42 +87,42 @@ def jointSensitivity {h : ℕ} {I : Type} [Fintype I]
     if q < q' ∧ F q x = b ∧ F q' x = b then
       jointSensitivityAt (F q) (F q') x else 0
 
-open scoped Classical in
 /-- If `F q x = b`, then `sensitivityAt (F q) x ≤ sideSensitivity F b`. -/
 theorem sensitivityAt_le_sideSensitivity {h : ℕ} {I : Type} [Fintype I]
     (F : Fin h → (I → Bool) → Bool) (b : Bool) (q : Fin h) (x : I → Bool)
     (hx : F q x = b) : sensitivityAt (F q) x ≤ sideSensitivity F b := by
+  classical
   refine Finset.le_sup_of_le (Finset.mem_univ q) (Finset.le_sup_of_le (Finset.mem_univ x) ?_)
   simp [hx]
 
-open scoped Classical in
 /-- If `sensitivityAt (F q) x ≤ B` whenever `F q x = b`, then `sideSensitivity F b ≤ B`. -/
 theorem sideSensitivity_le {h : ℕ} {I : Type} [Fintype I]
     (F : Fin h → (I → Bool) → Bool) (b : Bool) (B : ℕ)
     (hB : ∀ q x, F q x = b → sensitivityAt (F q) x ≤ B) :
     sideSensitivity F b ≤ B := by
+  classical
   refine Finset.sup_le fun q _ => Finset.sup_le fun x _ => ?_
   split_ifs with hx
   exacts [hB q x hx, Nat.zero_le _]
 
-open scoped Classical in
 /-- If `q < q'` and `F q x = F q' x = b`, then
 `jointSensitivityAt (F q) (F q') x ≤ jointSensitivity F b`. -/
 theorem jointSensitivityAt_le_jointSensitivity {h : ℕ} {I : Type} [Fintype I]
     (F : Fin h → (I → Bool) → Bool) (b : Bool) (q q' : Fin h) (x : I → Bool)
     (hqq : q < q') (hx : F q x = b) (hx' : F q' x = b) :
     jointSensitivityAt (F q) (F q') x ≤ jointSensitivity F b := by
+  classical
   refine Finset.le_sup_of_le (Finset.mem_univ q) <|
     Finset.le_sup_of_le (Finset.mem_univ q') (Finset.le_sup_of_le (Finset.mem_univ x) ?_)
   simp [hqq, hx, hx']
 
-open scoped Classical in
 /-- If `jointSensitivityAt (F q) (F q') x ≤ B` whenever `q < q'` and `F q x = F q' x = b`, then
 `jointSensitivity F b ≤ B`. -/
 theorem jointSensitivity_le {h : ℕ} {I : Type} [Fintype I]
     (F : Fin h → (I → Bool) → Bool) (b : Bool) (B : ℕ)
     (hB : ∀ q q' x, q < q' → F q x = b → F q' x = b →
       jointSensitivityAt (F q) (F q') x ≤ B) : jointSensitivity F b ≤ B := by
+  classical
   refine Finset.sup_le fun q _ => Finset.sup_le fun q' _ => Finset.sup_le fun x _ => ?_
   split_ifs with hx
   exacts [hB q q' x hx.1 hx.2.1 hx.2.2, Nat.zero_le _]
