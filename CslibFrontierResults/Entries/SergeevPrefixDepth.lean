@@ -20,6 +20,8 @@ register_result "sergeev-consistent-tree-width-recurrence" where
     }
   ]
   theorems := [
+    Cslib.Circuits.Prefix.maxConsistentWidth_zero_left,
+    Cslib.Circuits.Prefix.maxConsistentWidth_zero_right,
     Cslib.Circuits.Prefix.maxConsistentWidth_eq,
     Cslib.Circuits.Prefix.maxCircuitWidthUpper_recurrence,
     Cslib.Circuits.Prefix.exists_optimalPrefixCircuit_of_le_maxCircuitWidthUpper
@@ -43,8 +45,17 @@ register_result "sergeev-optimal-fanout-prefix-depth" where
       locator := "pp. 2–5, Main theorem (p. 2) and proof via root dominance |x| ≤ α_k (pp. 3–5)" }
   ]
   theorems := [
+    Cslib.Circuits.Prefix.optimalPrefixDepth_eq_top_iff,
     Cslib.Circuits.Prefix.abs_optimalPrefixDepth_sub_logb_le,
     Cslib.Circuits.Prefix.width_le_mul_alphaRoot_pow
+  ]
+  corollaries := [
+    Cslib.Circuits.Prefix.prefixCharPoly_alphaRoot,
+    Cslib.Circuits.Prefix.eq_alphaRoot_of_pos_of_prefixCharPoly_eq_zero,
+    Cslib.Circuits.Prefix.one_lt_alphaRoot,
+    Cslib.Circuits.Prefix.alphaRoot_lt_goldenRatio,
+    Cslib.Circuits.Prefix.alphaRoot_strictMonoOn,
+    Cslib.Circuits.Prefix.tendsto_alphaRoot_atTop
   ]
   scope := "Covers arbitrary universal prefix circuits over the signature {mul, id} computing all \
     prefix products in every semigroup (S, *), characterized equivalently via FreeSemigroup \

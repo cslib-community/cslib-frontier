@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflow
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
-public import CslibFrontier.Foundations.Data.Finset.UniqueTail
+import CslibFrontier.Foundations.Data.Finset.UniqueTail
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!

@@ -38,12 +38,15 @@ objective), this forms the base layer for partition-rank vs. analytic-rank bound
   of `Fin d` into `MultilinearMap` factors.
 * `Cslib.Tensor.sliceZeroFinset`: mode-`j` slice-zero finset
   `{y | ∀ v, T ((Equiv.piSplitAt j V).symm (v, y)) = 0}`.
+* `Cslib.Tensor.extendTensor`: base-change extension of a coordinate multilinear form
+  `T : (Fin d → Fin N → F) →ₘₗ[F] F` to any `F`-algebra `R`.
 
 ## Main results
 
 * `Cslib.Tensor.card_sliceZeroFinset_compLinearMap_ge`,
-  `Cslib.Tensor.card_sliceZeroFinset_compLinearMap_eq`: behavior of slice-zero density under
-  surjective linear pullbacks.
+  `Cslib.Tensor.card_sliceZeroFinset_compLinearMap_eq`,
+  `Cslib.Tensor.prod_card_le_mul_card_sliceZeroFinset_compLinearMap`: behavior of slice-zero
+  density under surjective linear pullbacks.
 * `Cslib.Tensor.card_sliceZeroFinset_mode_symm`: analytic-rank density is independent of the
   chosen mode `j` (`Fintype.card (V j) * |Z_j(T)| = Fintype.card (V k) * |Z_k(T)|`).
 * `Cslib.Tensor.hasPartitionRank_two_of_sliceZero`: order-`2` partition-rank bound from
@@ -234,6 +237,85 @@ theorem card_sliceZeroFinset_compLinearMap_eq {F : Type*} [CommSemiring F] {d : 
   · intro h w
     rw [map_piSplitAt_symm j (fun k => f k) w y]
     exact h (f j w)
+
+/-- If mode-`j` slice-zero density of `T` satisfies
+`∏ k ≠ j, Fintype.card (V k.val) ≤ M * (sliceZeroFinset j T).card`, then pulling back along
+linear maps surjective on all modes `k ≠ j` preserves this upper bound. -/
+theorem prod_card_le_mul_card_sliceZeroFinset_compLinearMap {F : Type*} [CommSemiring F] {d : ℕ}
+    {V W : Fin d → Type*} [∀ k, AddCommGroup (V k)] [∀ k, Module F (V k)] [∀ k, Fintype (V k)]
+    [∀ k, AddCommGroup (W k)] [∀ k, Module F (W k)] [∀ k, Fintype (W k)]
+    (j : Fin d) (T : (∀ k : Fin d, V k) →ₘₗ[F] F) (f : ∀ k, W k →ₗ[F] V k)
+    (hf : ∀ k ≠ j, Function.Surjective (f k)) {M : ℕ}
+    (hark : ∏ k : {k : Fin d // k ≠ j}, Fintype.card (V k.val) ≤
+      M * (sliceZeroFinset j T).card) :
+    ∏ k : {k : Fin d // k ≠ j}, Fintype.card (W k.val) ≤
+      M * (sliceZeroFinset j (T.compLinearMap f)).card := by
+  have hVpos : 0 < ∏ k : {k : Fin d // k ≠ j}, Fintype.card (V k.val) :=
+    Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun _ _ => Fintype.card_ne_zero)
+  refine Nat.le_of_mul_le_mul_left ?_ hVpos
+  calc (∏ k : {k : Fin d // k ≠ j}, Fintype.card (V k.val)) *
+          ∏ k : {k : Fin d // k ≠ j}, Fintype.card (W k.val)
+      ≤ (M * (sliceZeroFinset j T).card) *
+          ∏ k : {k : Fin d // k ≠ j}, Fintype.card (W k.val) :=
+        Nat.mul_le_mul_right _ hark
+    _ = M * ((sliceZeroFinset j T).card *
+          ∏ k : {k : Fin d // k ≠ j}, Fintype.card (W k.val)) := mul_assoc _ _ _
+    _ ≤ M * ((sliceZeroFinset j (T.compLinearMap f)).card *
+          ∏ k : {k : Fin d // k ≠ j}, Fintype.card (V k.val)) :=
+        Nat.mul_le_mul_left _ (card_sliceZeroFinset_compLinearMap_ge j T f hf)
+    _ = (∏ k : {k : Fin d // k ≠ j}, Fintype.card (V k.val)) *
+          (M * (sliceZeroFinset j (T.compLinearMap f)).card) := by ac_rfl
+
+private lemma prod_update_apply {R : Type*} [CommMonoid R] {d N : ℕ} [DecidableEq (Fin d)]
+    (Y : Fin d → Fin N → R) (k : Fin d) (w : Fin N → R) (idx : Fin d → Fin N) :
+    ∏ m : Fin d, Function.update Y k w m (idx m) =
+      w (idx k) * ∏ m ∈ Finset.univ.erase k, Y m (idx m) := by
+  rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ k), Function.update_self]
+  exact congrArg _ (Finset.prod_congr rfl fun m hm => by
+    rw [Function.update_of_ne (Finset.ne_of_mem_erase hm)])
+
+/-- Scalar extension of a coordinate multilinear form `T : (Fin d → Fin N → F) →ₘₗ[F] F` to any
+commutative `F`-algebra `R`, defined by expanding `T` in the standard coordinate basis. -/
+def extendTensor {F R : Type*} [CommSemiring F] [CommSemiring R] [Algebra F R]
+    {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) : (Fin d → Fin N → R) →ₘₗ[R] R where
+  toFun Y := ∑ idx : Fin d → Fin N,
+    algebraMap F R (T fun k => Pi.single (idx k) 1) * ∏ k : Fin d, Y k (idx k)
+  map_update_add' Y k u v := by
+    simp only [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun idx _ => ?_
+    rw [prod_update_apply, prod_update_apply, prod_update_apply, Pi.add_apply, add_mul, mul_add]
+  map_update_smul' Y k c u := by
+    simp only [RingHom.id_apply, smul_eq_mul, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun idx _ => ?_
+    rw [prod_update_apply, prod_update_apply, Pi.smul_apply, smul_eq_mul, mul_assoc c,
+      mul_left_comm]
+
+/-- Evaluation formula for `extendTensor`. -/
+theorem extendTensor_apply {F R : Type*} [CommSemiring F] [CommSemiring R] [Algebra F R]
+    {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) (Y : Fin d → Fin N → R) :
+    extendTensor (R := R) T Y =
+      ∑ idx : Fin d → Fin N,
+        algebraMap F R (T fun k => Pi.single (idx k) 1) * ∏ k : Fin d, Y k (idx k) := by
+  rfl
+
+/-- `extendTensor` commutes with `F`-algebra homomorphisms. -/
+theorem extendTensor_map {F R S : Type*} [CommSemiring F] [CommSemiring R] [CommSemiring S]
+    [Algebra F R] [Algebra F S] {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) (φ : R →ₐ[F] S)
+    (Y : Fin d → Fin N → R) :
+    φ (extendTensor T Y) = extendTensor T (fun k i => φ (Y k i)) := by
+  simp only [extendTensor_apply, map_sum, map_mul, map_prod, AlgHom.commutes]
+
+/-- Extending a coordinate multilinear form to its own base ring recovers the original form. -/
+theorem extendTensor_self {F : Type*} [CommSemiring F] {d N : ℕ}
+    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (x : Fin d → Fin N → F) :
+    extendTensor (R := F) T x = T x := by
+  have hx : x = fun k => ∑ i : Fin N, x k i • Pi.single i (1 : F) :=
+    funext fun k => pi_eq_sum_univ' (x k)
+  conv_rhs => rw [hx, T.map_sum_finset]
+  simp only [extendTensor_apply, Algebra.algebraMap_self, RingHom.id_apply, Fintype.piFinset_univ]
+  refine Finset.sum_congr rfl fun idx _ => ?_
+  rw [T.map_smul_univ, smul_eq_mul, mul_comm]
+  simp only [RingHom.id_apply]
 
 /-- Every finite family of finite-dimensional `F`-vector spaces `V : Fin d → Type*` is a direct
 summand of a uniform coordinate space `Fin N → F`, via surjective linear projections admitting
