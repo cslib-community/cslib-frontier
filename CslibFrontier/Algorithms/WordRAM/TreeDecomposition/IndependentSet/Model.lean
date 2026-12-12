@@ -153,8 +153,8 @@ private theorem rootPassInst_map {V : Type*} [DecidableEq V] {G : SimpleGraph V}
     simp only [List.map_nil] at hfw
     simp only [rootPassInst, rootPass, ih, indepInst_map hadj, hfw]
 
-/-- `MWISInstance.ofRooted` agrees with `mwisFPT R w L`, and equals `mwisValue R w` whenever
-`IsBagOrder R L`. -/
+/-- `(MWISInstance.ofRooted e R w L).result` agrees with `mwisFPT R w L`.
+See `MWISInstance.result_ofRooted` for equality with `mwisValue R w` under `IsBagOrder R L`. -/
 theorem MWISInstance.result_ofRooted_eq_mwisFPT {V : Type*} {G : SimpleGraph V}
     [DecidableEq V] [DecidableRel G.Adj] {m n : ℕ} (e : V ≃ Fin m)
     (R : G.RootedTreeDecomposition n) (w : V → ℕ) (L : Fin (n + 1) → List V) :
