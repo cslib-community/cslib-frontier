@@ -716,7 +716,7 @@ variable {V In State Msg Out : Type*} {T : RootedTree V}
 
 /-- Successor round of `runState`: node `u` updates from `P.runState inp r` using neighbor
 messages along `T.toSimpleGraph.Adj u`. -/
-@[simp] theorem runState_succ (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (r : ℕ)
+theorem runState_succ (P : SyncTreeProtocol T In State Msg Out) (inp : V → In) (r : ℕ)
     (u : V) :
     P.runState inp (r + 1) u =
       letI := Classical.propDecidable
