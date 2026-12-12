@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.Energy
-public import CslibFrontier.Probability.KLocality.Support
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
-import Mathlib.Algebra.BigOperators.Pi
+import CslibFrontier.Probability.KLocality.Energy
+import CslibFrontier.Probability.KLocality.Support
+import CslibFrontier.Probability.PMF.Simplex
 
 /-!
 # Eliminating the hidden bits of a local law
@@ -30,8 +32,13 @@ everywhere. Its mean is zero, so its negative exposes the support.
   restrictions over all hidden strings. The resulting polynomial has degree at
   most `k * 2 ^ m` and is positive precisely outside the visible support.
 
-These are the exposure and witness-product arguments of
-[Schlesinger and Grochow][SchlesingerGrochow2026], specialized to Boolean PMFs.
+## References
+
+* [Schlesinger and Grochow][SchlesingerGrochow2026], Corollary `cor:ground-state`
+  (lines 578–592 of `main.tex` at revision `692eb639f66fabe12b3fac5b697db8b930d4a225`),
+  nonnegative low-degree energy exposing the support of a `k`-local law, and
+  Theorem `thm:witness-product` (lines 3265–3291), degree-`k * 2 ^ m` witness-product
+  energy from an `m`-hidden-bit lift.
 -/
 
 public section
@@ -54,19 +61,19 @@ private theorem exists_nonpos_combination {α γ : Type*} [Fintype α] [Fintype 
     rw [hy0, zero_dotProduct]
   let t := ∑ x, y x
   have ht' : 0 < t := lt_of_le_of_ne (Finset.sum_nonneg fun x _ => hy' x) (Ne.symm ht)
-  obtain ⟨q, hq⟩ := exists_of_toReal (fun x => y x / t) (fun x => div_nonneg (hy' x) ht'.le)
-    (by rw [← Finset.sum_div, div_self ht])
-  have hsub : q.support ⊆ p.support := by
+  let hq : (∀ x, 0 ≤ y x / t) ∧ ∑ x, y x / t = 1 :=
+    ⟨fun x => div_nonneg (hy' x) ht'.le, by rw [← Finset.sum_div, div_self ht]⟩
+  have hsub : (ofRealWeights hq).support ⊆ p.support := by
     apply h
     funext i
-    change ∑ x, (q x).toReal * A x i = 0
-    simp only [hq, div_mul_eq_mul_div, ← Finset.sum_div]
+    change ∑ x, (ofRealWeights hq x).toReal * A x i = 0
+    simp only [ofRealWeights_toReal, div_mul_eq_mul_div, ← Finset.sum_div]
     exact div_eq_zero_iff.mpr (Or.inl (congrFun hA i))
   refine Finset.sum_nonneg fun x _ => ?_
   by_cases hx : p x = 0
-  · have hz := hq x
-    rw [(q.apply_eq_zero_iff x).mpr (fun hq' => (hsub hq') hx), ENNReal.toReal_zero] at hz
-    rw [(div_eq_zero_iff.mp hz.symm).resolve_right ht, zero_mul]
+  · have h0 : ¬ 0 < y x / t :=
+      (mem_support_ofRealWeights_iff hq x).not.mp fun hmem => hsub hmem hx
+    rw [le_antisymm (not_lt.mp fun hpos => h0 (div_pos hpos ht')) (hy' x), zero_mul]
   simp [hx]
 
 variable {ι : Type*} {k m : ℕ} {p : PMF (ι → Bool)}
@@ -153,8 +160,6 @@ theorem localizationComplexity_le_imp_exists_energy [Finite ι]
       exact ⟨Sum.elim x y, (hz _).mp hy, rfl⟩
     · rintro ⟨z, hz', rfl⟩
       refine ⟨z ∘ Sum.inr, Finset.mem_univ _, (hz _).mpr ?_⟩
-      rwa [show Sum.elim (z ∘ Sum.inl) (z ∘ Sum.inr) = z by
-        funext i
-        cases i <;> rfl]
+      rwa [Sum.elim_comp_inl_inr]
 
 end Cslib.BitString

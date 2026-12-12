@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.KLocality.Exposure
 public import Mathlib.Combinatorics.HalesJewett
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Probability.KLocality.Energy
 
 /-!
 # Unbounded cost under repetition of a support
