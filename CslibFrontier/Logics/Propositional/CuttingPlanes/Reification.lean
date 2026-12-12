@@ -220,7 +220,7 @@ theorem restrict_div {I : Ineq V} {c : ℕ} (hc : 0 < c) (hdvd : ∀ v, (c : ℤ
   have hmul : ∀ v, (c : ℤ) * (I.coeff v / c) = I.coeff v := fun v => Int.mul_ediv_cancel' (hdvd v)
   have hsum : ∑ v ∈ S, I.coeff v * (τ v).toInt = c * ∑ v ∈ S, I.coeff v / c * (τ v).toInt := by
     rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun v _ => by rw [← mul_assoc, hmul]
-  refine (div_eq_of hc ?_ ?_ ?_).symm
+  refine (div_eq_of ?_ ?_ ?_).symm
   · ext w
     simp only [coeff_restrict, coeff_div, Finsupp.smul_apply, smul_eq_mul]
     split_ifs <;> simp [hmul]

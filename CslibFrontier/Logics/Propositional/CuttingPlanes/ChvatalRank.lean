@@ -265,7 +265,7 @@ private theorem unitCornerIneq_in_round_one (n : ℕ) (a : Fin n → Bool) :
     rw [coeff_cornerIneq]
     cases a i <;> decide
   have hdiv_eq : (cornerIneq a).div 2 = unitCornerIneq n n a := by
-    refine Ineq.div_eq_of (by decide) ?_ ?_ ?_
+    refine Ineq.div_eq_of ?_ ?_ ?_
     · ext i
       simp only [coeff_cornerIneq, Finsupp.smul_apply, coeff_unitCornerIneq, i.isLt, ↓reduceIte,
         smul_eq_mul]
@@ -312,7 +312,7 @@ private theorem unitCornerIneq_elim_round {n k r : ℕ} {Γ : Set (Ineq (Fin n))
     omega
   have hdiv_eq :
       (unitCornerIneq n (k + 1) a₀ + unitCornerIneq n (k + 1) a₁).div 2 = unitCornerIneq n k a := by
-    refine Ineq.div_eq_of (by decide) hcoeff_sum ?_ ?_
+    refine Ineq.div_eq_of hcoeff_sum ?_ ?_
     · rw [hbound_sum, bound_unitCornerIneq]
       omega
     · rw [hbound_sum, bound_unitCornerIneq]
@@ -635,7 +635,7 @@ public theorem exists_ineq_semantic_not_inCGRound_zero (k : ℕ) :
       rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
       exact dvd_mul_right _ _
     have hdiv_eq : (I₀ + M • Ineq.leOne 1).div (M + 1) = I₁ := by
-      refine Ineq.div_eq_of (Nat.succ_pos M) hcoeff ?_ ?_ <;>
+      refine Ineq.div_eq_of hcoeff ?_ ?_ <;>
         simp only [I₀, I₁, Ineq.bound_add, Ineq.bound_nsmul, Ineq.bound_leOne, nsmul_eq_mul,
           Nat.cast_add, Nat.cast_one] <;>
         linarith
