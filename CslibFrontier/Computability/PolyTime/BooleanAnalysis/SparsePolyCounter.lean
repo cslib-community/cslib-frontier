@@ -111,23 +111,6 @@ theorem guardedBranchCertificate_space_eq (N₀_branch : ℕ)
   simp only [guardedBranchCertificate, ExhaustiveCountFallback.guardedBranchOfPolyTime,
     NativeCertificate.branch_space, NativeCertificate.comp_space]
 
-private theorem exists_fallback_time_bound {α : Type} {size nOf ov t P Q : α → ℕ}
-    (hov : PolyBounded size ov) (hP : PolyBounded size P) (hQ : PolyBounded size Q)
-    (hT : ∀ x, t x ≤ (2 ^ nOf x + 1) * P x + Q x) :
-    ∃ C d : ℕ, ∀ x, ov x + t x ≤ C * ((2 ^ nOf x + 1) * (size x + 1) ^ d) := by
-  obtain ⟨C, d, hCd⟩ := (hP.add (hov.add hQ)).exists_le
-  refine ⟨C, d, fun x => ?_⟩
-  have h1 : t x ≤ (2 ^ nOf x + 1) * P x + Q x := hT x
-  have h2 : P x + (ov x + Q x) ≤ C * (size x + 1) ^ d := hCd x
-  have hpos : 1 ≤ 2 ^ nOf x + 1 := Nat.le_add_left 1 _
-  calc ov x + t x
-      ≤ (2 ^ nOf x + 1) * P x + (ov x + Q x) := by omega
-    _ ≤ (2 ^ nOf x + 1) * P x + (2 ^ nOf x + 1) * (ov x + Q x) :=
-        Nat.add_le_add_left (Nat.le_mul_of_pos_left _ hpos) _
-    _ = (2 ^ nOf x + 1) * (P x + (ov x + Q x)) := by ring
-    _ ≤ (2 ^ nOf x + 1) * (C * (size x + 1) ^ d) := Nat.mul_le_mul_left _ h2
-    _ = C * ((2 ^ nOf x + 1) * (size x + 1) ^ d) := by rw [Nat.mul_left_comm]
-
 /-- Exhaustive fallback bound on `guardedBranchCertificate.time` when `checkBranchFeasible`
 fails. -/
 theorem guardedBranchCertificate_time_le_of_not_feasible (N₀_branch : ℕ)
@@ -135,12 +118,16 @@ theorem guardedBranchCertificate_time_le_of_not_feasible (N₀_branch : ℕ)
     ∃ C d : ℕ, ∀ p : ℕ × List (List (List ℕ)),
       checkBranchFeasible N₀_branch p = false →
       (guardedBranchCertificate N₀_branch cBranch).time p ≤
-        C * ((2 ^ p.1 + 1) * ((encProd encUnary encSparseSystem p).length + 1) ^ d) := by
+        C * 2 ^ p.1 * ((encProd encUnary encSparseSystem p).length + 1) ^ d := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT⟩ := ExhaustiveCountFallback.exists_countSystemExhaustive_time_le
   have hok :=
     (NativeCertificate.ofPolyTime_isPolynomial
       (computableInPolyTime_checkBranchFeasible N₀_branch)).1
-  obtain ⟨C, d, hCd⟩ := exists_fallback_time_bound hok hP hQ hT
+  obtain ⟨C, d, hCd⟩ := exists_le_mul_two_pow_of_polyBounded (μ := fun p => p.1) hP (hok.add hQ)
+    (T := fun p => (NativeCertificate.ofPolyTime
+        (computableInPolyTime_checkBranchFeasible N₀_branch)).time p +
+      ExhaustiveCountFallback.countSystemExhaustiveCertificate.time p)
+    (fun p => by have := hT p; omega)
   refine ⟨C, d, fun p hp => ?_⟩
   simp only [guardedBranchCertificate_time_eq, hp, Bool.false_eq_true, ↓reduceIte]
   exact hCd p
@@ -276,13 +263,8 @@ theorem polyBounded_guardedBranchingCertificate_space (N₀_branch : ℕ)
       branchEval (prepareBranchEvalInput (n', eqs')) ≤ 2 ^ n')
     (hs : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space) :
     PolyBounded (fun inp => (HeavyBranchFold.encBranchInput inp).length)
-      (guardedBranchingCertificate N₀_branch cBranch hbound).space := by
-  have heq : (guardedBranchingCertificate N₀_branch cBranch hbound).space = fun inp =>
-      HeavyBranchFold.stepOverhead (HeavyBranchFold.encBranchInput inp).length +
-        HeavyBranchFold.maxReducedCost (guardedBranchCertificate N₀_branch cBranch).space inp :=
-    funext (guardedBranchingCertificate_space_eq N₀_branch cBranch hbound)
-  rw [heq]
-  exact HeavyBranchFold.polyBounded_branchWorkspace
+      (guardedBranchingCertificate N₀_branch cBranch hbound).space :=
+  HeavyBranchFold.polyBounded_branchWorkspace
     (polyBounded_maxReducedCost_space N₀_branch cBranch hs)
 
 /-- Projection `(numVars, equations)` is polynomial-time on `SparseSystemInput`. -/
@@ -348,8 +330,7 @@ theorem polyBounded_sparsePolyCounterCertificate_space (N₀_top N₀_branch : �
     (hs : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space) :
     PolyBounded (fun inp => (encSparseSystemInput inp).length)
       (sparsePolyCounterCertificate N₀_top N₀_branch cBranch hbound).space := by
-  have hs_br := HeavyBranchFold.polyBounded_branchWorkspace
-    (polyBounded_maxReducedCost_space N₀_branch cBranch hs)
+  have hs_br := polyBounded_guardedBranchingCertificate_space N₀_branch cBranch hbound hs
   have hto := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_toBranchInput
   have hpr := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_exhaustProj
   exact ExhaustiveCountFallback.polyBounded_branch_space
@@ -407,7 +388,7 @@ theorem sparsePolyCounterCertificate_time_le_of_feasible (N₀_top N₀_branch :
     _ ≤ (2 ^ S_len + 1) * (P + R_branch) := Nat.mul_le_mul_left _ (Nat.add_le_add_right hbase _)
 
 /-- **Fallback-regime time bound (§5.5)**: when `checkTopFeasible` fails,
-`sparsePolyCounterCertificate` runs in `C * ((2 ^ inp.numVars + 1) * (|inp| + 1) ^ d)` steps. -/
+`sparsePolyCounterCertificate` runs in `C * 2 ^ inp.numVars * (|inp| + 1) ^ d` steps. -/
 theorem sparsePolyCounterCertificate_time_le_of_not_feasible (N₀_top N₀_branch : ℕ)
     (cBranch : NativeCertificate branchEval encBranchEvalInput encNat)
     (hbound : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
@@ -415,21 +396,25 @@ theorem sparsePolyCounterCertificate_time_le_of_not_feasible (N₀_top N₀_bran
     ∃ C d : ℕ, ∀ inp : SparseSystemInput,
       checkTopFeasible N₀_top inp = false →
       (sparsePolyCounterCertificate N₀_top N₀_branch cBranch hbound).time inp ≤
-        C * ((2 ^ inp.numVars + 1) * ((encSparseSystemInput inp).length + 1) ^ d) := by
+        C * 2 ^ inp.numVars * ((encSparseSystemInput inp).length + 1) ^ d := by
   obtain ⟨P_ex, Q_ex, hP0, hQ0, hT⟩ :=
     ExhaustiveCountFallback.exists_countSystemExhaustive_time_le
   have hok :=
     (NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_checkTopFeasible N₀_top)).1
   have hpr := (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_exhaustProj).1
-  obtain ⟨C, d, hCd⟩ := exists_fallback_time_bound (hok.add hpr)
+  obtain ⟨C, d, hCd⟩ := exists_le_mul_two_pow_of_polyBounded
+    (μ := fun inp : SparseSystemInput => inp.numVars)
     (hP0.comp computableInPolyTime_exhaustProj.polyBounded_length)
-    (hQ0.comp computableInPolyTime_exhaustProj.polyBounded_length)
-    (fun inp => hT (inp.numVars, inp.equations))
+    ((hok.add hpr).add (hQ0.comp computableInPolyTime_exhaustProj.polyBounded_length))
+    (T := fun inp => (NativeCertificate.ofPolyTime
+        (computableInPolyTime_checkTopFeasible N₀_top)).time inp +
+      ((NativeCertificate.ofPolyTime computableInPolyTime_exhaustProj).time inp +
+        ExhaustiveCountFallback.countSystemExhaustiveCertificate.time
+          (inp.numVars, inp.equations)))
+    (fun inp => by have := hT (inp.numVars, inp.equations); dsimp only at this ⊢; omega)
   refine ⟨C, d, fun inp hfalse => ?_⟩
   simp only [sparsePolyCounterCertificate_time_eq, hfalse, Bool.false_eq_true, ↓reduceIte]
-  have h := hCd inp
-  dsimp only at h
-  omega
+  exact hCd inp
 
 /-- **Subexponential real-exponent constant absorption across families (§5.5, p. 39)**: absorbs
 bounded-`n` fallback regimes into `O((|encI x| + 1) ^ e * ⌈(2 : ℝ) ^ E x⌉₊)` time and poly space. -/
@@ -459,9 +444,9 @@ theorem exists_real_exp_bound_countSparsePolySystem {ι : Type} {encI : ι ↪ L
   have hok := (computableInPolyTime_checkTopFeasible N₀_top).comp hmk
   have hto := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_toBranchInput
   have hs_fast : PolyBounded (fun x => (encI x).length) cFast.space :=
-    hcMk.2.add ((hto.2.add ((HeavyBranchFold.polyBounded_branchWorkspace
-      (polyBounded_maxReducedCost_space N₀_branch cBranch hs)).comp
-      computableInPolyTime_toBranchInput.polyBounded_length)).comp hmk.polyBounded_length)
+    hcMk.2.add ((hto.2.add
+      ((polyBounded_guardedBranchingCertificate_space N₀_branch cBranch hbound hs).comp
+        computableInPolyTime_toBranchInput.polyBounded_length)).comp hmk.polyBounded_length)
   have hpr := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_exhaustProj
   have hs_ex : PolyBounded (fun x => (encI x).length) cEx.space :=
     hcMk.2.add ((hpr.2.add (ExhaustiveCountFallback.polyBounded_countSystemExhaustive_space.comp
