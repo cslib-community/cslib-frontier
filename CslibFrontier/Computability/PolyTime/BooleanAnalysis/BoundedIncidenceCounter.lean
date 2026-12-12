@@ -327,7 +327,7 @@ private theorem exists_computableInO_pairPost {α β γ : Type}
   let P (a : α) : ℕ := p a + q a + ((eα a).length + cG.time (a, f a)) + cOut.space a
   have hP : PolyBounded (fun a => (eα a).length) P := by
     have hGt : PolyBounded (fun a => (eα a).length) (fun a => cG.time (a, f a)) :=
-      hcG.1.comp (polyBounded_length_of_hasPolySpace hspP)
+      hcG.1.comp (NativeCertificate.polyBounded_length_of_space hspP)
     have hOs : PolyBounded (fun a => (eα a).length) cOut.space := hasPolySpace_comp hcG.2 hspP
     growth_poly [hGt, hOs]
   refine ⟨P, hP, cOut.computes.mono_le (fun a => ?_) fun _ => Nat.le_add_left _ _⟩
@@ -435,7 +435,7 @@ private theorem exists_measVisit_cert
     dsimp only [HasPolySpace, cbM₀, cValM, cNoM, NativeCertificate.option, NativeCertificate.comp,
       NativeCertificate.linear, Function.comp_apply]
     growth_poly [NativeCertificate.polyBounded_optionElim
-      (polyBounded_length_of_hasPolySpace hcValM_sp) PolyBounded.self hcAddM.2]
+      (NativeCertificate.polyBounded_length_of_space hcValM_sp) PolyBounded.self hcAddM.2]
   let cbM : Cert measurementStepBody eMIn eAcc :=
     ⟨cbM₀.time, cbM₀.space,
       cbM₀.computes.of_enc_eq fun inp => congrArg eAcc (measurementStepBody_eq inp)⟩
@@ -447,7 +447,7 @@ private theorem exists_measVisit_cert
         (evalMeasPayload (inp.values, inp.acc.1)).elim (eMIn inp).length
           (fun b => cAddM.time (inp, b))) := by
     growth_poly [NativeCertificate.polyBounded_optionElim
-      (polyBounded_length_of_hasPolySpace hcValM_sp) PolyBounded.self hcAddM.1]
+      (NativeCertificate.polyBounded_length_of_space hcValM_sp) PolyBounded.self hcAddM.1]
   obtain ⟨cv, dv, hv_le⟩ := ((PolyBounded.self.add hcPrep.1).add
     (hovM_pb.comp hprep.polyBounded_length)).exists_le
   refine ⟨MeasurementFold.visitCertificate cbM, cv, dv,
@@ -562,7 +562,8 @@ private theorem exists_computableInO_signedMeasJet :
     (MeasurementFold.encParams_radius_polyTime hparDC).polyBounded_length.mono
       fun dc => by simp only [encNat_apply, Nat.size_eq_bits_len]; exact le_rfl
   obtain ⟨cp1, dp1, hp1_le⟩ := hP₁_pb.exists_le
-  obtain ⟨co1, do1, ho1_le⟩ := (polyBounded_length_of_hasPolySpace (c := cPay) hP₁_pb).exists_le
+  obtain ⟨co1, do1, ho1_le⟩ :=
+    (NativeCertificate.polyBounded_length_of_space (c := cPay) hP₁_pb).exists_le
   have hmk_pb := computableInPolyTime_mkMeasCtx.polyBounded_length
   let L_wc (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) :=
     2 * (dc.2.measCount * (2 * (dc.2.entryCap.size + 1) + 1)) +
@@ -577,16 +578,12 @@ private theorem exists_computableInO_signedMeasJet :
   let cCnt := MeasurementFold.clock.comp (.ofPolyTime hparDC)
   have hcCnt := NativeCertificate.comp_isPolynomial _ _ MeasurementFold.clock_isPolynomial
     (NativeCertificate.ofPolyTime_isPolynomial hparDC)
-  let P_cb (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) :=
-    cv * (2 * (encNat (MeasurementFold.count ⟨dc.2.measCount, dc.2.entryCap⟩)).length + 1 +
-      B_outer dc + 1) ^ dv
-  have hPcb_pb : PolyBounded (fun dc => (eDC dc).length) P_cb := by growth_poly
-  obtain ⟨P_loop, hPloop_pb, hloop⟩ := computableInO_snd_indexFold cCnt (.ofPolyTime hinitDC)
-    cVisit hcCnt (NativeCertificate.ofPolyTime_isPolynomial hinitDC) hcVisit_sp hBout_pb
-    (fun dc _ hj => measFold_encJet_bound co1 do1 ho1_le dc hj)
+  obtain ⟨P_loop, hPloop_pb, hloop⟩ := computableInO_snd_indexFold_polyOverhead cCnt
+    (.ofPolyTime hinitDC) cVisit hcCnt (NativeCertificate.ofPolyTime_isPolynomial hinitDC)
+    hcVisit_sp hBout_pb (fun dc _ hj => measFold_encJet_bound co1 do1 ho1_le dc hj)
     (fun dc =>
       (dc.2.numGroups * (2 ^ maxGroupDim dc.2.numVars dc.2.numGroups dc.2.varGroups + 1) + 1) *
-        (2 * P_pay dc)) P_cb hPcb_pb fun dc j _ hst_len => by
+        (2 * P_pay dc)) cv dv fun dc j _ => by
       set st := IndexFold.run (MeasurementFold.visit measurementStepBody) j
         ⟨⟨dc.2.measCount, dc.2.entryCap⟩,
           (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)⟩
@@ -602,8 +599,7 @@ private theorem exists_computableInO_signedMeasJet :
             (2 * P_pay dc) :=
         (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ (poly_apply_le hp1_le hwc_len))).trans_eq
           (Nat.mul_left_comm _ _ _)
-      exact (hvisit_t st).trans
-        (Nat.add_le_add (hwc_eq ▸ hpay_t) (poly_apply_le (fun _ => le_rfl) hst_len))
+      exact (hvisit_t st).trans (Nat.add_le_add_right (hwc_eq ▸ hpay_t) _)
   let cMeasJet := NativeCertificate.snd
     ((⟨_, _, hloop⟩ : Cert _ eDC (MeasurementFold.encStreamAcc eAcc)).post
       (MeasurementFold.encStreamAcc_acc_inO eAcc))
@@ -671,7 +667,7 @@ private theorem exists_subsetPairStep_cert
   have hspSubP : HasPolySpace (cIdSub.prod (cSignM.comp cProjDC)) :=
     hasPolySpace_prod .self (hasPolySpace_comp hcSignM_sp hcProjDC.2)
   obtain ⟨co, do_, ho_le⟩ := ((PolyBounded.self.add hcProjDC.1).add
-    (hcAddSub.1.comp (polyBounded_length_of_hasPolySpace hspSubP))).exists_le
+    (hcAddSub.1.comp (NativeCertificate.polyBounded_length_of_space hspSubP))).exists_le
   obtain ⟨cs, ds, hs_le⟩ := (hasPolySpace_comp hcAddSub.2 hspSubP).exists_le
   refine ⟨⟨cbSub₀.time, cbSub₀.space,
     cbSub₀.computes.of_enc_eq fun inp => congrArg eSubAcc (subsetPairStepBody_eq inp)⟩,
@@ -733,7 +729,7 @@ private theorem exists_computableInO_nodeJet :
     2 * (6 * qs.2.numVars + 7) + 2 * (encSubsetStepCtx qs.2).length + 1
   have hLdc_pb : PolyBounded (fun qs => (eQS qs).length) L_dc := by growth_poly
   obtain ⟨M_entry, hM_pb, hM_le⟩ := exists_natAbs_rowEntry_le_two_pow
-    (polyBounded_length_of_hasPolySpace (c := cSignM) hP₂_pb) hLdc_pb
+    (NativeCertificate.polyBounded_length_of_space (c := cSignM) hP₂_pb) hLdc_pb
   obtain ⟨cp2, dp2, hp2_le⟩ := hP₂_pb.exists_le
   let P_sm (qs : ℕ × SubsetStepCtx) := cp2 * (L_dc qs + 1) ^ dp2
   let B_sub (qs : ℕ × SubsetStepCtx) := 2 * (encSubsetStepCtx qs.2).length +
@@ -1088,7 +1084,8 @@ private theorem exists_boundedIncidenceBranch_cert :
   have hP12_pb : PolyBounded (fun inp => (encBranchEvalInput inp).length) P12 := by
     have h2sp : HasPolySpace c12 :=
       hasPolySpace_comp (hPstg2_pb : HasPolySpace cStg2) (hPstg1_pb : HasPolySpace cStg1)
-    growth_poly [hPstg2_pb.comp (polyBounded_length_of_hasPolySpace (c := cStg1) hPstg1_pb), h2sp]
+    growth_poly
+      [hPstg2_pb.comp (NativeCertificate.polyBounded_length_of_space (c := cStg1) hPstg1_pb), h2sp]
   have hcomp12 : ComputableInO (fun inp => evalDesignStage (mkDesignPair inp)) encBranchEvalInput
       encNat (fun inp => K inp * P12 inp) P12 :=
     c12.computes.mono_le (fun inp => by
