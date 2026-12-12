@@ -125,10 +125,6 @@ private theorem revOn_restr_of_disjoint {S S' : Finset ι} (c : ι → Option T)
 private theorem restr_univ (c : ι → Option T) : restr univ c = c := by
   funext i; simp [restr]
 
-omit [Fintype ι] in
-private theorem restr_empty (c c' : ι → Option T) : restr ∅ c = restr ∅ c' := by
-  funext i; simp [restr]
-
 /-! ### Consequences of the parallelogram identity -/
 
 variable {rev} {f : (ι → Option T) → ℝ}
@@ -145,16 +141,6 @@ private theorem Parallelogram.rev_univ (hf : Parallelogram rev f) (c : ι → Op
   have h := hf c univ
   rw [restr_univ, Finset.compl_univ, hf.empty] at h
   linarith
-
-/-- Reversing the whole of a change supported in `S` keeps its value. -/
-private theorem Parallelogram.revOn_restr (hf : Parallelogram rev f)
-    (S S' : Finset ι) (c : ι → Option T) :
-    f (revOn rev S' (restr S c)) = f (restr S c) ∨ ¬S ⊆ S' := by
-  by_cases h : S ⊆ S'
-  · left
-    rw [revOn_restr_of_subset rev c h, ← revOn_restr_of_subset rev c (subset_univ S),
-      hf.rev_univ]
-  · exact Or.inr h
 
 private theorem Parallelogram.single (hf : Parallelogram rev f) (S : Finset ι)
     (c : ι → Option T) (i : ι) :
