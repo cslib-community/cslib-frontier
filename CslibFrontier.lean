@@ -11753,6 +11753,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Occurr
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.ThreeLeafTree
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaInterpolation
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1
+public import CslibFrontier.Computability.BranchingProgram.Erasure.PairPacking
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
 public import CslibFrontier.Foundations.Data.ZMod.DotProduct
 public import CslibFrontier.Computability.Distributed.ApproxAgreement.TrimmedMidpoint
