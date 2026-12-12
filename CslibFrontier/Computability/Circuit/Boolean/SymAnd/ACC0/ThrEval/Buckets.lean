@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Sp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+public import Mathlib.Data.Nat.Digits.Defs
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Log2
@@ -231,40 +232,26 @@ theorem evalBits_keyBits_le_iff {S : ℕ} {z₁ z₂ : ℤ}
   rw [evalBits_keyBits h1, evalBits_keyBits h2]
   omega
 
-/-- Base-`B` little-endian encoding of a digit list `[d₀, d₁, …]` as `∑ r, d_r * B ^ r`. -/
-@[expose] def baseBEncode (B : ℕ) : List ℕ → ℕ
-  | [] => 0
-  | d :: ds => d + B * baseBEncode B ds
-
 /-- Check pointwise `β_r ≤ digit_B(σ, r)` across `βs` by repeated division by `B`. -/
 @[expose] def checkTupleGe (B : ℕ) : ℕ → List ℕ → Bool
   | _, [] => true
   | σ, β :: rest => decide (β ≤ σ % B) && checkTupleGe B (σ / B) rest
 
-theorem baseBEncode_lt {B : ℕ} (hB : 0 < B) :
-    ∀ {ds : List ℕ}, (∀ d ∈ ds, d < B) → baseBEncode B ds < B ^ ds.length
-  | [], _ => by simp [baseBEncode]
-  | d :: ds, h => by
-    have hd := h d List.mem_cons_self
-    have hds := baseBEncode_lt hB fun x hx => h x (List.mem_cons_of_mem _ hx)
-    simp only [baseBEncode, List.length_cons, pow_succ']
-    nlinarith
-
-theorem checkTupleGe_baseBEncode_iff {B : ℕ} (hB : 0 < B) :
+theorem checkTupleGe_ofDigits_iff {B : ℕ} (hB : 0 < B) :
     ∀ {ds βs : List ℕ} (hlen : ds.length = βs.length), (∀ d ∈ ds, d < B) →
-      (checkTupleGe B (baseBEncode B ds) βs = true ↔
+      (checkTupleGe B (Nat.ofDigits B ds) βs = true ↔
         ∀ (r : ℕ) (hr : r < ds.length), βs[r]'(hlen ▸ hr) ≤ ds[r])
   | [], [], _, _ => by simp [checkTupleGe]
   | d :: ds, β :: βs, hlen, hd => by
     have hd0 : d < B := hd d List.mem_cons_self
-    have hmod : (d + B * baseBEncode B ds) % B = d := by
+    have hmod : (d + B * Nat.ofDigits B ds) % B = d := by
       rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hd0]
-    have hdiv : (d + B * baseBEncode B ds) / B = baseBEncode B ds := by
+    have hdiv : (d + B * Nat.ofDigits B ds) / B = Nat.ofDigits B ds := by
       rw [Nat.add_mul_div_left _ _ hB, Nat.div_eq_of_lt hd0, Nat.zero_add]
     have hlen' : ds.length = βs.length := by simpa using hlen
-    have ih := checkTupleGe_baseBEncode_iff hB hlen'
+    have ih := checkTupleGe_ofDigits_iff hB hlen'
       fun x hx => hd x (List.mem_cons_of_mem _ hx)
-    simp only [baseBEncode, checkTupleGe, hmod, hdiv, Bool.and_eq_true, decide_eq_true_eq, ih]
+    simp only [Nat.ofDigits_cons, checkTupleGe, hmod, hdiv, Bool.and_eq_true, decide_eq_true_eq, ih]
     constructor
     · rintro ⟨h0, hrest⟩ r hr
       cases r with
@@ -337,34 +324,6 @@ theorem evalBits_keyBits_append {S bT t : ℕ} (ht : t < 2 ^ bT) (u : ℤ) :
       t * 2 ^ (S + 1) + evalBits (S + 1) (keyBits S u) := by
   rw [evalBits_append bT (length_keyBits S u), evalBits_lowBits bT t ht,
     Nat.add_comm, Nat.mul_comm]
-
-theorem map_range_mul_eq_flatMap {α : Type*} (A B : ℕ) (f : ℕ → ℕ → α) :
-    (List.range (A * B)).map (fun idx => f (idx / B) (idx % B)) =
-      (List.range A).flatMap fun i => (List.range B).map (f i) := by
-  rw [← List.flatMap_range_mul, List.map_flatMap]
-  refine List.flatMap_congr fun i _ => ?_
-  rw [List.map_map]
-  refine List.map_congr_left fun j hj => ?_
-  have hj' := List.mem_range.mp hj
-  simp only [Function.comp_apply, Nat.mul_add_div_of_lt i hj', Nat.mul_add_mod_self_right,
-    Nat.mod_eq_of_lt hj']
-
-theorem filter_flatMap_range_eq {α : Type*} (N : ℕ) (f : ℕ → List α) (p : α → Bool)
-    (k : ℕ) (hother : ∀ i < N, i ≠ k → (f i).filter p = []) :
-    ((List.range N).flatMap f).filter p = if k < N then (f k).filter p else [] := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.filter_append,
-      ih fun i hi => hother i (Nat.lt_succ_of_lt hi)]
-    by_cases hk : k < N
-    · simp only [hk, Nat.lt_succ_of_lt hk, ↓reduceIte, hother N (Nat.lt_succ_self N) (by omega),
-        List.append_nil]
-    · by_cases heq : k = N
-      · subst heq
-        simp only [lt_irrefl, ↓reduceIte, Nat.lt_succ_self, List.nil_append]
-      · simp only [hk, show ¬ k < N + 1 by omega, ↓reduceIte,
-          hother N (Nat.lt_succ_self N) (by omega), List.nil_append]
 
 /-! #### Scalar metadata scan (`scanMeta`), regime test (`inFastRegime`), and `EvalParams` -/
 
@@ -672,7 +631,7 @@ theorem colOff_succ (B : ℕ) (gates : List (List IntLTFCode)) {j : ℕ}
     List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil,
     Nat.add_zero]
 
-theorem colOff_strictMono {B : ℕ} (hB : 0 < B) (gates : List (List IntLTFCode))
+private theorem colOff_strictMono {B : ℕ} (hB : 0 < B) (gates : List (List IntLTFCode))
     {j₁ j₂ : ℕ} (h12 : j₁ < j₂) (h2 : j₂ ≤ gates.length) :
     colOff B gates j₁ < colOff B gates j₂ := by
   induction j₂ with

@@ -164,6 +164,38 @@ theorem flatMap_range_key_mono {α : Type*} (R : ℕ) (f : ℕ → List α) (key
       · rw [List.getElem_append_right (Nat.le_of_not_lt hiL)]
         exact (hf R (Nat.lt_succ_self R) _ (List.getElem_mem _)).le
 
+/-- Mapping a pair-indexed function `f (idx / B) (idx % B)` over `List.range (A * B)` equals a
+nested `flatMap`/`map` over `List.range A` and `List.range B`. -/
+theorem map_range_mul_eq_flatMap {α : Type*} (A B : ℕ) (f : ℕ → ℕ → α) :
+    (List.range (A * B)).map (fun idx => f (idx / B) (idx % B)) =
+      (List.range A).flatMap fun i => (List.range B).map (f i) := by
+  rw [← List.flatMap_range_mul, List.map_flatMap]
+  refine List.flatMap_congr fun i _ => ?_
+  rw [List.map_map]
+  refine List.map_congr_left fun j hj => ?_
+  have hj' := List.mem_range.mp hj
+  simp only [Function.comp_apply, Nat.mul_add_div_of_lt i hj', Nat.mul_add_mod_self_right,
+    Nat.mod_eq_of_lt hj']
+
+/-- Filtering `(List.range N).flatMap f` by `p` collapses to `(f k).filter p` (or `[]` if `N ≤ k`)
+when every other block `i ≠ k` has no `p`-matching elements. -/
+theorem filter_flatMap_range_eq {α : Type*} (N : ℕ) (f : ℕ → List α) (p : α → Bool)
+    (k : ℕ) (hother : ∀ i < N, i ≠ k → (f i).filter p = []) :
+    ((List.range N).flatMap f).filter p = if k < N then (f k).filter p else [] := by
+  induction N with
+  | zero => simp
+  | succ N ih =>
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.filter_append,
+      ih fun i hi => hother i (Nat.lt_succ_of_lt hi)]
+    by_cases hk : k < N
+    · simp only [hk, Nat.lt_succ_of_lt hk, ↓reduceIte, hother N (Nat.lt_succ_self N) (by omega),
+        List.append_nil]
+    · by_cases heq : k = N
+      · subst heq
+        simp only [lt_irrefl, ↓reduceIte, Nat.lt_succ_self, List.nil_append]
+      · simp only [hk, show ¬ k < N + 1 by omega, ↓reduceIte,
+          hother N (Nat.lt_succ_self N) (by omega), List.nil_append]
+
 /-- Every Boolean encoding has length at most `2`. -/
 theorem encBool_length_le_two (b : Bool) : (encBool b).length ≤ 2 := by
   cases b <;> enc_len
@@ -697,6 +729,24 @@ theorem streamState_count_le (c : ℕ) (L : List (List Bool × Bool)) (j : ℕ) 
       · simp only [↓reduceIte]; have := ih 0; omega
   exact (htake (L.take j) c).trans (by rw [List.length_take]; omega)
 
+/-- Output length and entry upper bounds for `countEmitted c L`. -/
+theorem countEmitted_bounds (c : ℕ) (L : List (List Bool × Bool)) :
+    (countEmitted c L).length ≤ L.length ∧ ∀ v ∈ countEmitted c L, v ≤ c + L.length := by
+  induction L generalizing c with
+  | nil => simp [countEmitted]
+  | cons p t ih =>
+    rcases p with ⟨bs, b⟩
+    cases b
+    · obtain ⟨h1, h2⟩ := ih (c + 1)
+      simp only [countEmitted, Bool.false_eq_true, ↓reduceIte, List.length_cons]
+      exact ⟨by omega, fun v hv => (h2 v hv).trans (by omega)⟩
+    · obtain ⟨h1, h2⟩ := ih 0
+      simp only [countEmitted, ↓reduceIte, List.length_cons]
+      refine ⟨by omega, fun v hv => ?_⟩
+      rcases List.mem_cons.mp hv with rfl | ht
+      · omega
+      · exact (h2 v ht).trans (by omega)
+
 /-- Odd-indexed entries `[L[1], L[3], …]` of a list of naturals. -/
 @[expose] def odds : List ℕ → List ℕ
   | [] => []
@@ -1227,6 +1277,15 @@ theorem BigOLe.listMax_of_mem_le {ι α : Type*} {L : ι → List α} {f : α �
     {W : ι → ℕ} {c : ℕ} (hmem : ∀ q, ∀ a ∈ L q, f a ≤ c * (W q + 1)) :
     (fun q => listMax f (L q)) ≼ W :=
   ⟨c, fun q => listMax_le (hmem q)⟩
+
+/-- Left-folding `max` with initial value `m` over `l` equals `max m (listMax f l)`. -/
+theorem foldl_max_eq_listMax {α : Type*} (l : List α) (f : α → ℕ) (m : ℕ) :
+    l.foldl (fun acc a => max acc (f a)) m = max m (listMax f l) := by
+  induction l generalizing m with
+  | nil => simp [listMax]
+  | cons a rest ih =>
+    simp only [List.foldl_cons, ih, listMax]
+    exact Nat.max_assoc m (f a) (listMax f rest)
 
 private theorem BigOLe.listMax_succ_of_mem_le {ι α : Type*} {L : ι → List α} {f : α → ℕ}
     {W : ι → ℕ} {c : ℕ} (hmem : ∀ q, ∀ a ∈ L q, f a ≤ c * (W q + 1)) :

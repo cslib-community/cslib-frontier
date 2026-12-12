@@ -96,11 +96,33 @@ theorem fastRegimeWitness_nonvacuous :
   rw [hK, hW] at hbd
   exact hbd
 
-/-- External `module` callers pin down `countList` via `length_countList` and `getElem_countList`.
--/
-example (x : SymAndThrInstance) (i : ℕ) (hi : i < 2 ^ x.n) :
-    (x.countList)[i]'(x.length_countList.symm ▸ hi) =
-      x.count ((Cslib.BitString.equivFin x.n).symm ⟨i, hi⟩) :=
-  x.getElem_countList i (x.length_countList.symm ▸ hi)
+/-- Concrete behavioral check on `fastRegimeWitness` via the public `module` API
+(`length_countList` and `getElem_countList`): the single gate `[1] · x ≥ 1` rejects input `0`
+(`x₀ = false`) and accepts input `1` (`x₀ = true`). -/
+example :
+    (fastRegimeWitness.countList)[0]'(by
+        rw [fastRegimeWitness.length_countList]; exact Nat.two_pow_pos _) = 0 ∧
+    (fastRegimeWitness.countList)[1]'(by
+        rw [fastRegimeWitness.length_countList]
+        exact lt_of_lt_of_le (by decide : 1 < 2 ^ 1)
+          (Nat.pow_le_pow_right (by decide) (by decide))) = 1 := by
+  have h0 : (Cslib.BitString.equivFin 35).symm ⟨0, Nat.two_pow_pos _⟩ = fun _ => false :=
+    (Cslib.BitString.equivFin 35).symm_apply_eq.mpr
+      (Fin.ext (Cslib.BitString.val_equivFin_false 35).symm)
+  have h1lt : 1 < 2 ^ 35 :=
+    lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right (by decide) (by decide))
+  have h1 : (Cslib.BitString.equivFin 35).symm ⟨1, h1lt⟩ =
+      (Fin.cons true (fun _ : Fin 34 => false) : Cslib.BitString 35) :=
+    (Cslib.BitString.equivFin 35).symm_apply_eq.mpr (Fin.ext (by
+      rw [Cslib.BitString.val_equivFin_cons, Cslib.BitString.val_equivFin_false]; rfl))
+  constructor
+  · rw [fastRegimeWitness.getElem_countList]
+    change fastRegimeWitness.count ((Cslib.BitString.equivFin 35).symm ⟨0, Nat.two_pow_pos _⟩) = 0
+    rw [h0]
+    decide
+  · rw [fastRegimeWitness.getElem_countList]
+    change fastRegimeWitness.count ((Cslib.BitString.equivFin 35).symm ⟨1, h1lt⟩) = 1
+    rw [h1]
+    decide
 
 end CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval

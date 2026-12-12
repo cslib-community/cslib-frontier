@@ -140,8 +140,7 @@ theorem BigOLe.size_of_le_bound {ι : Type*} {M N W : ι → ℕ}
   have := hc2 x
   nlinarith
 
-/-- If `M ≼ N` and `N.size ≼ W`, then `Nat.log2 (M + 1) ≼ W`. -/
-theorem BigOLe.log2_linear_of_size {ι : Type*} {N W M : ι → ℕ}
+private theorem BigOLe.log2_linear_of_size {ι : Type*} {N W M : ι → ℕ}
     (hM : M ≼ N) (hNsz : (fun x => (N x).size) ≼ W) :
     (fun x => Nat.log2 (M x + 1)) ≼ W :=
   (BigOLe.of_le fun x => Nat.log2_le_size (M x + 1)).trans

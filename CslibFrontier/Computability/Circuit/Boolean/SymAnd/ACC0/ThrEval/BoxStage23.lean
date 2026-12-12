@@ -68,7 +68,7 @@ private def matPEntriesOf (x : SymAndThrInstance) : List (ℕ × ℤ) :=
   let idxs := List.range (p.N₁ * p.M)
   let offFor := idxs.map fun idx => (gateOffsetsFrom p.B 0 0 x.gates).getD (idx % p.M) (0, 0)
   List.zipWith (fun idx (bo : List ℕ × (ℕ × ℕ)) =>
-      ((idx / p.M) * p.dIn + bo.2.2 + baseBEncode p.B bo.1, (1 : ℤ)))
+      ((idx / p.M) * p.dIn + bo.2.2 + Nat.ofDigits p.B bo.1, (1 : ℤ)))
     idxs (List.zipWith Prod.mk (bktVecTableOf x) offFor)
 
 private theorem matPEntriesOf_bounds (x : SymAndThrInstance) :
@@ -93,8 +93,8 @@ private theorem matPEntriesOf_bounds (x : SymAndThrInstance) :
       hm | h0
     · exact (gateOffsets_mem_bounds x hm).2.1
     · rw [h0]; exact Nat.zero_le _
-  have hbb_sz : (baseBEncode (evalParamsOf x).B v).size ≤ 6 * (fastWidth x + 1) := by
-    have h1 := size_baseBEncode_le (evalParamsOf x).B v ((fastLen x).size + 1) fun d hd =>
+  have hbb_sz : (Nat.ofDigits (evalParamsOf x).B v).size ≤ 6 * (fastWidth x + 1) := by
+    have h1 := size_ofDigits_le (evalParamsOf x).B v ((fastLen x).size + 1) fun d hd =>
       (Nat.size_le_size (huv d hd)).trans (size_fastLen_add_one x)
     have hB := size_B_le_fastWidth x
     have h2 := h1.trans (Nat.mul_le_mul hvl (by omega :
@@ -104,10 +104,10 @@ private theorem matPEntriesOf_bounds (x : SymAndThrInstance) :
     rw [h3] at h2
     dsimp only [fastWidth]; omega
   have hkey_sz : (encNat ((idx / (evalParamsOf x).M) * (evalParamsOf x).dIn + o.2 +
-      baseBEncode (evalParamsOf x).B v)).length ≤ 12 * (fastWidth x + 1) := by
+      Nat.ofDigits (evalParamsOf x).B v)).length ≤ 12 * (fastWidth x + 1) := by
     rw [length_encNat_eq_size]
     have := Nat.size_add_le_max ((idx / (evalParamsOf x).M) * (evalParamsOf x).dIn + o.2)
-      (baseBEncode (evalParamsOf x).B v)
+      (Nat.ofDigits (evalParamsOf x).B v)
     have hmul := encNat_mul_add_le_fastWidth x hidx_le hdom.2.2.2.2.2.2.2.1 ho2_le
     rw [length_encNat_eq_size] at hmul
     dsimp only [fastWidth] at hbb_sz ⊢; omega
@@ -147,14 +147,14 @@ private theorem box_matPEntriesOf :
     (mem_map_getD_len_le (encProd encNat encNat) (0, 0)
       ⟨5, fun x _ ho => (gateOffsets_mem_bounds x ho).2.2⟩)
   have hbb : ComputableInPolyTime (fun q : EvalParams × (ℕ × (List ℕ × (ℕ × ℕ))) =>
-      baseBEncode q.1.B q.2.2.1)
+      Nat.ofDigits q.1.B q.2.2.1)
       (encProd encEvalParams (encProd encNat (encProd (encList encNat) (encProd encNat encNat))))
-      encNat := polyTime_baseBEncode.comp (by polytime : ComputableInPolyTime
+      encNat := polyTime_ofDigits.comp (by polytime : ComputableInPolyTime
         (fun q : EvalParams × (ℕ × (List ℕ × (ℕ × ℕ))) => (q.1.B, q.2.2.1))
         (encProd encEvalParams (encProd encNat (encProd (encList encNat) (encProd encNat encNat))))
         (encProd encNat (encList encNat)))
   have hent_poly : ComputableInPolyTime (fun q : EvalParams × (ℕ × (List ℕ × (ℕ × ℕ))) =>
-      ((q.2.1 / q.1.M) * q.1.dIn + q.2.2.2.2 + baseBEncode q.1.B q.2.2.1, (1 : ℤ)))
+      ((q.2.1 / q.1.M) * q.1.dIn + q.2.2.2.2 + Nat.ofDigits q.1.B q.2.2.1, (1 : ℤ)))
       (encProd encEvalParams (encProd encNat (encProd (encList encNat) (encProd encNat encNat))))
       (encProd encNat encIntBin) := by polytime
   obtain ⟨dent, hent⟩ := computableInO_zipWithPar_box hP hrNM hbo hent_poly
@@ -718,23 +718,6 @@ private theorem bndHitsOf_length_le (x : SymAndThrInstance) :
       omega
   exact (hfl (bndCandsOf x)).trans
     (by rw [bndCandsOf_length]; exact (fastLen_dom x).2.2.2.2.2.2.2.2.2.2.2.2.1)
-
-private theorem countEmitted_bounds (c : ℕ) (L : List (List Bool × Bool)) :
-    (countEmitted c L).length ≤ L.length ∧ ∀ v ∈ countEmitted c L, v ≤ c + L.length := by
-  induction L generalizing c with
-  | nil => simp [countEmitted]
-  | cons p t ih =>
-    rcases p with ⟨bs, b⟩
-    cases b
-    · obtain ⟨h1, h2⟩ := ih (c + 1)
-      simp only [countEmitted, Bool.false_eq_true, ↓reduceIte, List.length_cons]
-      exact ⟨by omega, fun v hv => (h2 v hv).trans (by omega)⟩
-    · obtain ⟨h1, h2⟩ := ih 0
-      simp only [countEmitted, ↓reduceIte, List.length_cons]
-      refine ⟨by omega, fun v hv => ?_⟩
-      rcases List.mem_cons.mp hv with rfl | ht
-      · omega
-      · exact (h2 v ht).trans (by omega)
 
 private theorem bndIdxLen_le (x : SymAndThrInstance) :
     (evalParamsOf x).lTot * (evalParamsOf x).N₂ * (evalParamsOf x).bucketSz ≤ fastLen x :=

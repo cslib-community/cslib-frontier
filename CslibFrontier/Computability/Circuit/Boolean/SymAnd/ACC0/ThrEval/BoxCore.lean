@@ -79,15 +79,6 @@ open Turing.MultiTapeTM.ComputableInPolyTime
 abbrev fastBox (d : ℕ) (x : SymAndThrInstance) : ℕ :=
   linearPolyBox (encSymAndThrInstance x).length (fastLen x) (fastWidth x) d
 
-private theorem listMax_eq_foldl_map {α : Type*} (f : α → ℕ) (l : List α) :
-    listMax f l = (l.map f).foldl max 0 := by
-  have h : ∀ (acc : ℕ) (xs : List ℕ), max acc (xs.foldr max 0) = xs.foldl max acc := by
-    intro acc xs
-    induction xs generalizing acc with
-    | nil => simp
-    | cons a t ih => simp only [List.foldr_cons, List.foldl_cons, ← ih, max_assoc]
-  simpa only [listMax, Nat.zero_max] using h 0 (l.map f)
-
 private theorem ltfBits_le_encIntLTFCode (L : IntLTFCode) :
     ltfBits L ≤ (encIntLTFCode L).length := by
   have ht : L.threshold.natAbs.size + 1 ≤ (encIntLTFCode L).length := by
@@ -326,13 +317,13 @@ theorem size_evalHalf_le_of_enc {n₂ a b : ℕ} {L : IntLTFCode} {M : ℕ}
   rw [length_encIntBin, length_encIntBin]
   omega
 
-private theorem baseBEncode_eq_foldl_reverse (B : ℕ) (v : List ℕ) :
-    baseBEncode B v = v.reverse.foldl (fun acc d => acc * B + d) 0 := by
+private theorem ofDigits_eq_foldl_reverse (B : ℕ) (v : List ℕ) :
+    Nat.ofDigits B v = v.reverse.foldl (fun acc d => acc * B + d) 0 := by
   induction v with
   | nil => rfl
   | cons d ds ih =>
-    simp only [baseBEncode, List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      ih]
+    simp only [Nat.ofDigits_cons, List.reverse_cons, List.foldl_append, List.foldl_cons,
+      List.foldl_nil, ih]
     ring
 
 private theorem checkTupleGe_eq_foldl (B σ : ℕ) (βs : List ℕ) :
@@ -347,12 +338,12 @@ private theorem checkTupleGe_eq_foldl (B σ : ℕ) (βs : List ℕ) :
     | cons β rest ih => simp only [List.foldl_cons, checkTupleGe, ih, Bool.and_assoc]
   simpa using (h σ true βs).symm
 
-theorem size_baseBEncode_le (B : ℕ) (v : List ℕ) (M : ℕ)
+theorem size_ofDigits_le (B : ℕ) (v : List ℕ) (M : ℕ)
     (hv : ∀ d ∈ v, d.size ≤ M) :
-    (baseBEncode B v).size ≤ v.length * (B.size + M + 1) := by
+    (Nat.ofDigits B v).size ≤ v.length * (B.size + M + 1) := by
   suffices ∀ (acc : ℕ) (l : List ℕ), (∀ d ∈ l, d.size ≤ M) →
       (l.foldl (fun a d => a * B + d) acc).size ≤ acc.size + l.length * (B.size + M + 1) by
-    rw [baseBEncode_eq_foldl_reverse]
+    rw [ofDigits_eq_foldl_reverse]
     simpa only [Nat.size_zero, Nat.zero_add, List.length_reverse] using
       this 0 v.reverse fun d hd => hv d (List.mem_reverse.mp hd)
   intro acc l
@@ -424,7 +415,8 @@ private theorem polyTime_ltfBits : ComputableInPolyTime ltfBits encIntLTFCode en
       listMax (fun w : ℤ => w.natAbs.size + 1) L.weights) encIntLTFCode encUnary :=
     ((unary_foldl_max 0).comp
       ((map hmap).comp (encIntLTFCode_weights_polyTime id'))).of_enc_eq fun L =>
-        congrArg encUnary (listMax_eq_foldl_map _ L.weights)
+        congrArg encUnary (by simp only [Function.comp_apply, List.foldl_map, foldl_max_eq_listMax,
+          Nat.zero_max])
   exact unary_max' ht hw
 
 private theorem polyTime_scanMetaStep :
@@ -433,7 +425,8 @@ private theorem polyTime_scanMetaStep :
   have hW_g : ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode => listMax ltfBits q.2)
       (encProd encScanMeta (encList encIntLTFCode)) encUnary :=
     ((unary_foldl_max 0).comp ((map polyTime_ltfBits).comp (snd _ _))).of_enc_eq fun q =>
-      congrArg encUnary (listMax_eq_foldl_map _ q.2)
+      congrArg encUnary (by simp only [Function.comp_apply, List.foldl_map, foldl_max_eq_listMax,
+        Nat.zero_max])
   have hall : ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode =>
       q.2.all fun L => decide (L.weights.length ≤ q.1.n))
       (encProd encScanMeta (encList encIntLTFCode)) encBool :=
@@ -508,8 +501,8 @@ theorem polyTime_keyBits :
   · simp [h, show ¬ z < 0 by omega]
   · simp [h, show z < 0 by omega]
 
-theorem polyTime_baseBEncode :
-    ComputableInPolyTime (fun p : ℕ × List ℕ => baseBEncode p.1 p.2)
+theorem polyTime_ofDigits :
+    ComputableInPolyTime (fun p : ℕ × List ℕ => Nat.ofDigits p.1 p.2)
       (encProd encNat (encList encNat)) encNat := by
   have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2 * p.1.1 + p.2)
       (encProd (encProd encNat encNat) encNat) encNat := by polytime
@@ -531,7 +524,7 @@ theorem polyTime_baseBEncode :
       have h1 := Nat.size_add_le_max (acc * p.1) d
       have h2 := Nat.size_mul_le acc p.1
       omega
-  exact hfold.of_enc_eq fun p => congrArg encNat (baseBEncode_eq_foldl_reverse p.1 p.2)
+  exact hfold.of_enc_eq fun p => congrArg encNat (ofDigits_eq_foldl_reverse p.1 p.2)
 
 theorem polyTime_checkTupleGe :
     ComputableInPolyTime (fun p : ℕ × (ℕ × List ℕ) => checkTupleGe p.1 p.2.1 p.2.2)

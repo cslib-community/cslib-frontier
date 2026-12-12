@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.SumIndicator
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Foundations.Data.Nat.Radix
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 
@@ -75,7 +76,7 @@ open Finset Cslib.BitString Cslib.Circuits.Boolean Turing.MultiTapeTM
   let idxs := List.range (p.N₁ * p.M)
   let offFor := idxs.map fun idx => offs.getD (idx % p.M) (0, 0)
   let entries := List.zipWith (fun idx (bktVec, (_, off)) =>
-      ((idx / p.M) * p.dIn + off + baseBEncode p.B bktVec, (1 : ℤ)))
+      ((idx / p.M) * p.dIn + off + Nat.ofDigits p.B bktVec, (1 : ℤ)))
     idxs (List.zipWith Prod.mk (bktVecTableOf x) offFor)
   gatherByKey (p.N₁ * p.dIn).size (0 : ℤ) entries (List.range (p.N₁ * p.dIn))
 
@@ -99,7 +100,7 @@ private def bktAlphaVec (x : SymAndThrInstance) (a j : ℕ) : List ℕ :=
 private theorem bktAlphaVec_lt (x : SymAndThrInstance)
     (hvalid : ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n)
     {a j : ℕ} (ha : a < (evalParamsOf x).N₁) (hj : j < x.gates.length) :
-    baseBEncode (evalParamsOf x).B (bktAlphaVec x a j) <
+    Nat.ofDigits (evalParamsOf x).B (bktAlphaVec x a j) <
       (evalParamsOf x).B ^ x.gates[j].length := by
   let p := evalParamsOf x
   let ltfs := ltfMetaFrom 0 x.gates
@@ -108,7 +109,7 @@ private theorem bktAlphaVec_lt (x : SymAndThrInstance)
   have hlen : (bktAlphaVec x a j).length = x.gates[j].length := by
     simp only [bktAlphaVec, List.length_map, List.length_range, List.getD_eq_getElem _ _ hj]
   rw [← hlen]
-  refine baseBEncode_lt (evalParams_B_pos x) fun u hu => ?_
+  refine Nat.ofDigits_lt_base_pow_length_of_pos _ fun u hu => ?_
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hu
   have hr' : r < x.gates[j].length := by
     have h := List.mem_range.mp hr
@@ -122,7 +123,7 @@ private theorem bktAlphaVec_lt (x : SymAndThrInstance)
 private def buildPKeyOf (x : SymAndThrInstance) (idx : ℕ) : ℕ :=
   let p := evalParamsOf x
   (idx / p.M) * p.dIn + colOff p.B x.gates (idx % p.M) +
-    baseBEncode p.B (bktAlphaVec x (idx / p.M) (idx % p.M))
+    Nat.ofDigits p.B (bktAlphaVec x (idx / p.M) (idx % p.M))
 
 private theorem buildP_key_iff (x : SymAndThrInstance)
     (hvalid : ∀ g ∈ x.gates, ∀ L ∈ g, L.weights.length ≤ x.n)
@@ -130,7 +131,7 @@ private theorem buildP_key_iff (x : SymAndThrInstance)
     (hσ : σ < (evalParamsOf x).B ^ x.gates[j].length) (idx : ℕ)
     (hidx : idx < (evalParamsOf x).N₁ * (evalParamsOf x).M) :
     buildPKeyOf x idx = a * (evalParamsOf x).dIn + (colOff (evalParamsOf x).B x.gates j + σ) ↔
-    idx = a * (evalParamsOf x).M + j ∧ baseBEncode (evalParamsOf x).B (bktAlphaVec x a j) = σ := by
+    idx = a * (evalParamsOf x).M + j ∧ Nat.ofDigits (evalParamsOf x).B (bktAlphaVec x a j) = σ := by
   let p := evalParamsOf x
   have hM := evalParams_M x
   have hB_pos := evalParams_B_pos x
@@ -141,7 +142,7 @@ private theorem buildP_key_iff (x : SymAndThrInstance)
   have hd_lt : colOff p.B x.gates j + σ < p.dIn :=
     colOff_add_lt_innerDim hB_pos x.gates hj hσ
   have hd' : colOff p.B x.gates (idx % p.M) +
-      baseBEncode p.B (bktAlphaVec x (idx / p.M) (idx % p.M)) < p.dIn :=
+      Nat.ofDigits p.B (bktAlphaVec x (idx / p.M) (idx % p.M)) < p.dIn :=
     colOff_add_lt_innerDim hB_pos x.gates hj' (bktAlphaVec_lt x hvalid ha' hj')
   dsimp only [buildPKeyOf]
   rw [Nat.add_assoc]
@@ -191,7 +192,7 @@ private theorem buildP_eq_find (x : SymAndThrInstance)
       (by simpa only [Function.comp_apply, buildPKeyOf, Nat.add_assoc] using heq)
     rw [h.1, Nat.div_add_mod']
   have hent_eq : List.zipWith (fun idx (bktVec, (_, off)) =>
-        ((idx / p.M) * p.dIn + off + baseBEncode p.B bktVec, (1 : ℤ)))
+        ((idx / p.M) * p.dIn + off + Nat.ofDigits p.B bktVec, (1 : ℤ)))
       (List.range (p.N₁ * p.M))
       (List.zipWith Prod.mk (bktVecTableOf x)
         ((List.range (p.N₁ * p.M)).map fun idx =>
@@ -221,7 +222,7 @@ private theorem buildP_eq_find (x : SymAndThrInstance)
   have ha : idx / p.M < p.N₁ := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
   have hj : idx % p.M < x.gates.length := hM ▸ Nat.mod_lt idx hMpos
   have hd : colOff p.B x.gates (idx % p.M) +
-      baseBEncode p.B (bktAlphaVec x (idx / p.M) (idx % p.M)) < p.dIn :=
+      Nat.ofDigits p.B (bktAlphaVec x (idx / p.M) (idx % p.M)) < p.dIn :=
     colOff_add_lt_innerDim hB_pos x.gates hj (bktAlphaVec_lt x hvalid ha hj)
   have hlt : buildPKeyOf x idx < p.N₁ * p.dIn := by
     dsimp only [buildPKeyOf, p] at ha hd ⊢
@@ -237,7 +238,7 @@ theorem buildP_spec (x : SymAndThrInstance)
       let d := colOff p.B x.gates j + σ
       let αvec := (List.range x.gates[j].length).map fun r =>
         bktOfA p ltfs (gateLtfOff x.gates j + r) a
-      (matPOf x).getD (a * p.dIn + d) 0 = if baseBEncode p.B αvec = σ then 1 else 0 := by
+      (matPOf x).getD (a * p.dIn + d) 0 = if Nat.ofDigits p.B αvec = σ then 1 else 0 := by
   intro p ltfs
   obtain ⟨hnodup, hP_eq⟩ := buildP_eq_find x hvalid
   refine ⟨by rw [hP_eq]; simp [p], fun a ha j hj σ hσ => ?_⟩
@@ -249,7 +250,7 @@ theorem buildP_spec (x : SymAndThrInstance)
   have hidx_lt : a * p.M + j < p.N₁ * p.M := by nlinarith
   have hα_eq : bktAlphaVec x a j = αvec := by
     simp only [bktAlphaVec, αvec, List.getD_eq_getElem _ _ hj, p, ltfs]
-  by_cases hmatch : baseBEncode p.B αvec = σ
+  by_cases hmatch : Nat.ofDigits p.B αvec = σ
   · have hmem : (a * p.dIn + d, (1 : ℤ)) ∈
         (List.range (p.N₁ * p.M)).map fun idx => (buildPKeyOf x idx, (1 : ℤ)) :=
       List.mem_map.mpr ⟨a * p.M + j, List.mem_range.mpr hidx_lt, by
@@ -442,28 +443,28 @@ private theorem matPQ_gate_sum_eq (x : SymAndThrInstance)
       ((fun d => inp.A.getD (a * p.dIn + d) 0 * inp.B.getD (d * p.N₁ + b) 0) ∘
         (colOff p.B x.gates j + ·))) =
       (List.range (p.B ^ x.gates[j].length)).map fun σ =>
-        if σ = baseBEncode p.B αvec then
-          (if checkTupleGe p.B (baseBEncode p.B αvec) βvec then (1 : ℤ) else 0)
+        if σ = Nat.ofDigits p.B αvec then
+          (if checkTupleGe p.B (Nat.ofDigits p.B αvec) βvec then (1 : ℤ) else 0)
         else 0 :=
     List.map_congr_left fun σ hσ => by
       dsimp only [Function.comp_apply, inp, matMulInputOf, p, ltfs]
       rw [hP a ha j hj σ (List.mem_range.mp hσ), hQ j hj σ (List.mem_range.mp hσ) b hb]
-      by_cases heq : σ = baseBEncode p.B αvec
+      by_cases heq : σ = Nat.ofDigits p.B αvec
       · subst heq
         dsimp only [αvec, βvec, p, ltfs]
         simp
       · dsimp only [αvec, p, ltfs] at heq ⊢
         simp [heq, Ne.symm heq]
   rw [hterm, List.sum_map_range_ite_eq,
-    ite_eq_left (by simpa [αvec] using baseBEncode_lt hB_pos hα_lt)]
-  have hiff : checkTupleGe p.B (baseBEncode p.B αvec) βvec = true ↔
+    ite_eq_left (by simpa [αvec] using Nat.ofDigits_lt_base_pow_length_of_pos _ hα_lt)]
+  have hiff : checkTupleGe p.B (Nat.ofDigits p.B αvec) βvec = true ↔
       ∀ r : Fin x.gates[j].length,
         betaSpec p ltfs (gateLtfOff x.gates j + r.val) b ≤
           bktOfA p ltfs (gateLtfOff x.gates j + r.val) a := by
-    rw [checkTupleGe_baseBEncode_iff hB_pos (by simp [αvec, βvec]) hα_lt]
+    rw [checkTupleGe_ofDigits_iff hB_pos (by simp [αvec, βvec]) hα_lt]
     exact ⟨fun h r => by simpa [αvec, βvec] using h r.val (by simp [αvec]),
       fun h r hr => by simpa [αvec, βvec] using h ⟨r, by simpa [αvec] using hr⟩⟩
-  cases hc : checkTupleGe p.B (baseBEncode p.B αvec) βvec
+  cases hc : checkTupleGe p.B (Nat.ofDigits p.B αvec) βvec
   · simp [show ¬ _ from fun h => Bool.false_ne_true (hc ▸ hiff.mpr h)]
   · simp [hiff.mp hc]
 

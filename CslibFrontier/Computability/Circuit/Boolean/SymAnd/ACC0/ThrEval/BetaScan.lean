@@ -540,14 +540,6 @@ private theorem betaScan_group_run (t : ℕ) (st : ℕ × ℕ) (m₀ : ℕ)
       List.foldl_append]
     exact ⟨congrArg (qs.map (fun p => (p.2, m₀)) ++ ·) ih1, ih2⟩
 
-private theorem foldl_max_eq_sup {α : Type*} (l : List α) (f : α → ℕ) (m : ℕ) :
-    l.foldl (fun acc a => max acc (f a)) m = max m (listMax f l) := by
-  induction l generalizing m with
-  | nil => simp [listMax]
-  | cons a rest ih =>
-    simp only [List.foldl_cons, ih, listMax]
-    exact Nat.max_assoc m (f a) (listMax f rest)
-
 private def betaGroupList (x : SymAndThrInstance) (t : ℕ) :
     List (List Bool × ((ℕ × ℕ) ⊕ BetaQuery)) :=
   let p := evalParamsOf x
@@ -773,7 +765,7 @@ private theorem betaGroup_step_max (x : SymAndThrInstance)
     Finset.le_sup (f := fun b' : Fin p.N₁ =>
       if evalBits (shiftS + 1) (keyBits shiftS (evalHalfHi p.n₂ e.ltf b'.val)) < W then
         bktOfA p ltfs t b'.val + 1 else 0) (Finset.mem_univ a')
-  rw [foldl_max_eq_sup]
+  rw [foldl_max_eq_listMax]
   refine le_antisymm (max_le (Finset.sup_le fun a _ => ?_) (listMax_le fun q hq => ?_))
     (Finset.sup_le fun a _ => ?_)
   · split_ifs with hlt
