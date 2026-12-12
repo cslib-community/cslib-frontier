@@ -44,7 +44,8 @@ coefficient lists (`Cslib.polyAdd`, `Cslib.cauchyCoeff`, `Cslib.mulZJet`, `Cslib
   to `Polynomial.ofCoeffList` and monic division by `Polynomial.hPoly = X ^ 2 - X`.
 * `Cslib.polyNorm1_polyAdd_le`, `Cslib.polyNorm1_mulZJet_le`, `Cslib.polyNorm1_polyMul_le`,
   `Cslib.polyNorm1_powZJet_le`, `Cslib.polyNorm1_divModByH_fst_le`: `ℓ₁`-norm bounds.
-* `Cslib.length_encList_encIntBin_le_of_natAbs_le`,
+* `Cslib.length_encIntBin_le_of_natAbs_le`,
+  `Cslib.length_encList_encIntBin_le_of_natAbs_le`,
   `Cslib.length_encList_encIntBin_le_of_polyNorm1_le`,
   `Cslib.length_take_reverse_le_encList`, `Cslib.polyNorm1_take_reverse_le_two_pow_encList`:
   shared encoding-length bounds reused by `ParityFactorEval` and `SparseMonomialJet`.
@@ -126,6 +127,14 @@ theorem polyNorm1_le_two_pow_encList (l : List ℤ) :
       congr 1
       omega
 
+/-- Bounding `z.natAbs ≤ 2 ^ e` bounds `(encIntBin z).length ≤ e + 2`. -/
+theorem length_encIntBin_le_of_natAbs_le {z : ℤ} {e : ℕ} (hz : z.natAbs ≤ 2 ^ e) :
+    (encIntBin z).length ≤ e + 2 := by
+  rw [length_encIntBin]
+  have h := Nat.size_le.mpr
+    (Nat.lt_of_le_of_lt hz (Nat.pow_lt_pow_right (by omega : 1 < 2) (Nat.lt_succ_self e)))
+  omega
+
 /-- Entrywise magnitude bound `z.natAbs ≤ 2 ^ e` bounds `(encList encIntBin l).length`. -/
 theorem length_encList_encIntBin_le_of_natAbs_le {l : List ℤ} {e : ℕ}
     (h : ∀ z ∈ l, z.natAbs ≤ 2 ^ e) :
@@ -187,15 +196,6 @@ abbrev ParityFactorEval.divModRemLin (state : List ℤ × (ℤ × ℤ)) : ℤ :=
 /-- Monic division of `p` by `h(Y) = Y^2 - Y` with linear remainder `(a, b)`. -/
 @[expose] def divModByH (p : List ℤ) : List ℤ × (ℤ × ℤ) :=
   p.reverse.foldl ParityFactorEval.divModByHStep ([], (0, 0))
-
-/-- Indexing into `u.take J` below `J` agrees with indexing into `u`. -/
-theorem getD_take_of_lt (u : List ℤ) {i J : ℕ} (hi : i < J) :
-    (u.take J).getD i 0 = u.getD i 0 := by
-  by_cases hlen : i < u.length
-  · rw [List.getD_eq_getElem _ 0 (by simp only [List.length_take]; omega),
-      List.getD_eq_getElem _ 0 hlen, List.getElem_take]
-  · rw [List.getD_eq_default _ _ (by simp only [List.length_take]; omega),
-      List.getD_eq_default _ _ (by omega)]
 
 /-- Indexing into `truncZJet J u` below `J` agrees with `u.getD j 0`. -/
 theorem getD_truncZJet_of_lt {J j : ℕ} (hj : j < J) (u : List ℤ) :
@@ -260,7 +260,11 @@ theorem getD_mulZJet_of_lt {J j : ℕ} (hj : j < J) (u v : List ℤ) :
   refine Finset.sum_congr rfl fun kl hkl => ?_
   have := Finset.mem_antidiagonal.mp hkl
   simp only [coeff_ofCoeffList]
-  rw [getD_take_of_lt u (by omega), getD_take_of_lt v (by omega)]
+  have hu : (u.take J).getD kl.1 0 = u.getD kl.1 0 := by
+    simpa only [List.drop_zero, zero_add] using List.getD_take_drop u 0 (by omega) 0
+  have hv : (v.take J).getD kl.2 0 = v.getD kl.2 0 := by
+    simpa only [List.drop_zero, zero_add] using List.getD_take_drop v 0 (by omega) 0
+  rw [hu, hv]
 
 /-- `polyMul` represents polynomial multiplication under `Polynomial.ofCoeffList`. -/
 theorem ofCoeffList_polyMul (p q : List ℤ) :
@@ -306,7 +310,8 @@ theorem ofCoeffList_truncZJet (J : ℕ) (u : List ℤ) :
   ext k
   rw [coeff_ofCoeffList, coeff_ofCoeffList]
   by_cases hk : k < J
-  · rw [getD_truncZJet_of_lt hk, getD_take_of_lt u hk]
+  · rw [getD_truncZJet_of_lt hk]
+    simpa only [List.drop_zero, zero_add] using (List.getD_take_drop u 0 hk 0).symm
   · rw [List.getD_eq_default (truncZJet J u) _ (by rw [length_truncZJet]; omega),
       List.getD_eq_default (u.take J) _ (by simp only [List.length_take]; omega)]
 

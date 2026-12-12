@@ -175,7 +175,7 @@ private lemma getD_evalClearedEquationJet_eq_list_sum {J k j : ℕ} (hj : j < J)
 `Cslib.BitString.clearedMonomialSumPoly` for `j < J`. -/
 theorem getD_evalClearedEquationJet_of_lt {J k j : ℕ} (hj : j < J) (dDen : ℤ)
     {varJets : List (List ℤ)} {θ : ℕ → ℤ[X]} {eq : List (List ℕ)}
-    (heq : IsCanonicalEquation eq) (_hdeg : ∀ mon ∈ eq, mon.length ≤ k)
+    (heq : IsCanonicalEquation eq)
     (hθ : ∀ mon ∈ eq, ∀ v ∈ mon, ∀ i < J, rowEntry varJets v i = (θ v).coeff i) :
     (evalClearedEquationJet J k dDen varJets eq).getD j 0 =
       (clearedMonomialSumPoly dDen k θ (eq.map List.toFinset).toFinset).coeff j := by
@@ -206,14 +206,14 @@ theorem taylor_clearedMonomialSumPoly (t dDen : ℤ) (k : ℕ) (θ₀ : ℕ → 
 /-- **Node-`t` Taylor-shift specialization of `evalClearedEquationJet`** for `j < J`. -/
 theorem getD_evalClearedEquationJet_eq_taylor_coeff {J k j : ℕ} (hj : j < J) (t dDen : ℤ)
     {varJets : List (List ℤ)} {θ₀ : ℕ → ℤ[X]} {eq : List (List ℕ)}
-    (heq : IsCanonicalEquation eq) (hdeg : ∀ mon ∈ eq, mon.length ≤ k)
+    (heq : IsCanonicalEquation eq)
     (hθ : ∀ mon ∈ eq, ∀ v ∈ mon, ∀ i < J,
       rowEntry varJets v i = (Polynomial.taylor t (θ₀ v)).coeff i) :
     (evalClearedEquationJet J k dDen varJets eq).getD j 0 =
       (Polynomial.taylor t
         (clearedMonomialSumPoly dDen k θ₀ (eq.map List.toFinset).toFinset)).coeff j := by
   rw [taylor_clearedMonomialSumPoly]
-  exact getD_evalClearedEquationJet_of_lt hj dDen heq hdeg hθ
+  exact getD_evalClearedEquationJet_of_lt hj dDen heq hθ
 
 /-- At `j = 0` (`1 ≤ J`), `evalClearedMonomialJet` evaluates to `dDen ^ k * monomial ℤ ... x`. -/
 theorem getD_zero_evalClearedMonomialJet {J k : ℕ} (hJ : 1 ≤ J) (dDen : ℤ)
@@ -242,7 +242,7 @@ theorem getD_zero_evalClearedEquationJet {J k : ℕ} (hJ : 1 ≤ J) (dDen : ℤ)
       dDen ^ k * monomialSum ℤ (eq.map List.toFinset).toFinset x := by
   have hj : 0 < J := by omega
   let θ : ℕ → ℤ[X] := fun v => ofCoeffList (truncZJet J (varJets.getD v []))
-  rw [getD_evalClearedEquationJet_of_lt hj dDen heq hdeg (θ := θ) fun _ _ _ _ i hi => by
+  rw [getD_evalClearedEquationJet_of_lt hj dDen heq (θ := θ) fun _ _ _ _ i hi => by
       simp only [θ, coeff_ofCoeffList, getD_truncZJet_of_lt hi, rowEntry],
     Polynomial.coeff_zero_eq_eval_zero]
   refine eval_zero_clearedMonomialSumPoly dDen θ x (fun M hM => ?_) (fun M hM v hv => ?_)
@@ -390,7 +390,7 @@ theorem taylor_coeff_parityFactorCleared (t Δ : ℤ) (ℓ s : ℕ) (A : ℤ[X])
 against `Cslib.BitString.parityFactorCleared` for `j < J`. -/
 theorem evalEquationParityFactorJet_entry_eq_parityFactorCleared {J k j : ℕ} (hj : j < J)
     (ℓ s : ℕ) (dDen : ℤ) {varJets : List (List ℤ)} {θ : ℕ → ℤ[X]} {eq : List (List ℕ)}
-    (heq : IsCanonicalEquation eq) (hdeg : ∀ mon ∈ eq, mon.length ≤ k)
+    (heq : IsCanonicalEquation eq)
     (hθ : ∀ mon ∈ eq, ∀ v ∈ mon, ∀ i < J, rowEntry varJets v i = (θ v).coeff i) :
     rowEntry (evalEquationParityFactorJet J ℓ k dDen varJets eq) j s =
       ((parityFactorCleared ℓ (C (dDen ^ k))
@@ -403,19 +403,19 @@ theorem evalEquationParityFactorJet_entry_eq_parityFactorCleared {J k j : ℕ} (
     simpa only [List.drop_zero, zero_add] using
       List.getD_take_drop (evalClearedEquationJet J k dDen varJets eq) 0 hi 0
   rw [coeff_ofCoeffList, htake]
-  exact getD_evalClearedEquationJet_of_lt hi dDen heq hdeg hθ
+  exact getD_evalClearedEquationJet_of_lt hi dDen heq hθ
 
 /-- **Node-`t` Taylor-shift specialization of `evalEquationParityFactorJet`** for `j < J`. -/
 theorem evalEquationParityFactorJet_entry_eq_taylor_parityFactorCleared {J k j : ℕ} (hj : j < J)
     (ℓ s : ℕ) (t dDen : ℤ) {varJets : List (List ℤ)} {θ₀ : ℕ → ℤ[X]} {eq : List (List ℕ)}
-    (heq : IsCanonicalEquation eq) (hdeg : ∀ mon ∈ eq, mon.length ≤ k)
+    (heq : IsCanonicalEquation eq)
     (hθ : ∀ mon ∈ eq, ∀ v ∈ mon, ∀ i < J,
       rowEntry varJets v i = (Polynomial.taylor t (θ₀ v)).coeff i) :
     rowEntry (evalEquationParityFactorJet J ℓ k dDen varJets eq) j s =
       (Polynomial.taylor t ((parityFactorCleared ℓ (C (dDen ^ k))
         (clearedMonomialSumPoly dDen k θ₀ (eq.map List.toFinset).toFinset)).coeff s)).coeff j := by
   rw [taylor_coeff_parityFactorCleared, taylor_clearedMonomialSumPoly]
-  exact evalEquationParityFactorJet_entry_eq_parityFactorCleared hj ℓ s dDen heq hdeg hθ
+  exact evalEquationParityFactorJet_entry_eq_parityFactorCleared hj ℓ s dDen heq hθ
 
 /-- Constant-in-`z` (`j = 0`) row-sum evaluation of `evalEquationParityFactorJet` (`1 ≤ J`). -/
 theorem evalEquationParityFactorJet_row_zero_sum {J ℓ k : ℕ} (hJ : 1 ≤ J) (dDen : ℤ)

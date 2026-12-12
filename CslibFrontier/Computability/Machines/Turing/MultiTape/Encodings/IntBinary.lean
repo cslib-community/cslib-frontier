@@ -28,9 +28,6 @@ tape positions; this encoding carries values whose magnitude is exponential in t
 ## Main results
 
 * `Turing.MultiTapeTM.length_encIntBin`: the code of `z` has `Nat.size z.natAbs + 1` bits.
-* `Turing.MultiTapeTM.length_encIntBin_le_of_natAbs_le`,
-  `Turing.MultiTapeTM.natAbs_succ_le_two_pow_encIntBin`: two-sided power-of-two bounds between
-  `z.natAbs` and `(encIntBin z).length`.
 * `Turing.MultiTapeTM.encIntBin_natCast`, `Turing.MultiTapeTM.encIntBin_negSucc`: the codes of
   nonnegative and negative integers.
 -/
@@ -53,21 +50,6 @@ theorem encIntBin_apply (z : ℤ) : encIntBin z = decide (z < 0) :: z.natAbs.bit
 /-- The code of an integer has one sign bit and the binary length of its magnitude. -/
 theorem length_encIntBin (z : ℤ) : (encIntBin z).length = z.natAbs.size + 1 := by
   simp [Nat.size_eq_bits_len]
-
-/-- Bounding `z.natAbs ≤ 2 ^ e` bounds `(encIntBin z).length ≤ e + 2`. -/
-theorem length_encIntBin_le_of_natAbs_le {z : ℤ} {e : ℕ} (hz : z.natAbs ≤ 2 ^ e) :
-    (encIntBin z).length ≤ e + 2 := by
-  rw [length_encIntBin]
-  have h := Nat.size_le.mpr
-    (Nat.lt_of_le_of_lt hz (Nat.pow_lt_pow_right (by omega : 1 < 2) (Nat.lt_succ_self e)))
-  omega
-
-/-- `z.natAbs + 1` is bounded exponentially by the bit length of `encIntBin z`. -/
-theorem natAbs_succ_le_two_pow_encIntBin (z : ℤ) :
-    z.natAbs + 1 ≤ 2 ^ (encIntBin z).length := by
-  rw [length_encIntBin]
-  exact Nat.succ_le_of_lt
-    ((Nat.lt_size_self z.natAbs).trans_le (Nat.pow_le_pow_right (by omega : 0 < 2) (Nat.le_succ _)))
 
 theorem encIntBin_natCast (n : ℕ) : encIntBin n = false :: n.bits := by
   simp

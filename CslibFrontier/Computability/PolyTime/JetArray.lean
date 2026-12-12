@@ -504,16 +504,6 @@ theorem constJet_polytime :
       (encProd (encProd encUnary encUnary) encIntBin) encIntTable :=
   show ComputableInPolyTime (fun p : (ℕ × ℕ) × ℤ => constJet p.1.1 p.1.2 p.2) _ _ by fun_prop
 
-/-- Direct polynomial-time certificate for `zJet`. -/
-theorem zJet_polytime :
-    ComputableInPolyTime (fun p : ℕ × ℕ => zJet p.1 p.2)
-      (encProd encUnary encUnary) encIntTable := by fun_prop
-
-/-- Direct polynomial-time certificate for `vJet`. -/
-theorem vJet_polytime :
-    ComputableInPolyTime (fun p : ℕ × ℕ => vJet p.1 p.2)
-      (encProd encUnary encUnary) encIntTable := by fun_prop
-
 /-- Direct polynomial-time certificate for `addJet`. -/
 theorem addJet_polytime :
     ComputableInPolyTime

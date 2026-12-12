@@ -50,6 +50,12 @@ open Cslib.Complexity (encSparseEquation)
 
 variable {α : Type} {encIn : α ↪ List Bool}
 
+private lemma natAbs_succ_le_two_pow_encIntBin (z : ℤ) :
+    z.natAbs + 1 ≤ 2 ^ (encIntBin z).length := by
+  rw [length_encIntBin]
+  exact Nat.succ_le_of_lt
+    ((Nat.lt_size_self z.natAbs).trans_le (Nat.pow_le_pow_right (by omega : 0 < 2) (Nat.le_succ _)))
+
 private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (List ℤ)) (v : ℕ) :
     polyNorm1 (truncZJet J (varJets.getD v [])) ≤
       2 ^ (2 * (encList (encList encIntBin) varJets).length) := by

@@ -265,8 +265,10 @@ theorem evalParityFactorJet_row_zero_entry {J ℓ s : ℕ} (hJ : 1 ≤ J) (hs : 
   rw [evalParityFactorJet_entry_eq_coeff (by omega : 0 < J) hs Δ yJet]
   dsimp only
   rw [Polynomial.coeff_zero_eq_eval_zero]
+  have htake : (yJet.take J).getD 0 0 = yJet.getD 0 0 := by
+    simpa only [List.drop_zero, zero_add] using List.getD_take_drop yJet 0 (by omega : 0 < J) 0
   simp only [eval_mul, eval_add, eval_sub, eval_pow, eval_C, ← Polynomial.coeff_zero_eq_eval_zero,
-    coeff_ofCoeffList, getD_take_of_lt yJet (by omega : 0 < J), hy0]
+    coeff_ofCoeffList, htake, hy0]
   set ab := (parityLinearCoeffs ℓ).getD s (0, 0)
   rw [show Δ * ab.1 + ab.2 * (Δ * y) = Δ * (ab.1 + ab.2 * y) by ring,
     show (Δ * y * (Δ * y - Δ)) ^ s = Δ ^ (2 * s) * (y * (y - 1)) ^ s by
