@@ -76,10 +76,10 @@ in three explicit respects:
    `((m : ℝ) - log₂ (k - 1)) / 2 ^ (k - 1) - log₂ (1 / (2 γ)) ≤ c`
    (`NOF.PublicCoin.log_bound_of_ecomplexityFun_nofMatMul_le`), error-`1 / 3` public-coin
    protocols satisfy `m < 2 ^ (k - 1) * (c + 2) + ⌈log₂ (k - 1)⌉`
-   (`NOF.PublicCoin.lt_of_ecomplexityFun_nofMatMul_le`) and `m < 2 ^ k * (c + 2)` whenever
-   `2 * ⌈log₂ (k - 1)⌉ ≤ m` (`NOF.PublicCoin.lt_two_pow_mul_of_ecomplexityFun_nofMatMul_le`),
+   (`NOF.PublicCoin.lt_of_ecomplexityFun_nofMatMul_le`) and `m < 2 ^ k * (c + 2)`
+   (`NOF.PublicCoin.lt_two_pow_mul_of_ecomplexityFun_nofMatMul_le`),
    and deterministic protocols satisfy `m ≤ 2 ^ (k - 1) * c + ⌈log₂ (k - 1)⌉`
-   (`NOF.Protocol.le_of_ecomplexityFun_nofMatMul_le`) and `m ≤ 2 ^ k * c` in the same regime
+   (`NOF.Protocol.le_of_ecomplexityFun_nofMatMul_le`) and `m ≤ 2 ^ k * c`
    (`NOF.Protocol.le_two_pow_mul_of_ecomplexityFun_nofMatMul_le`).
 
 ## Main definitions
@@ -561,14 +561,17 @@ theorem PublicCoin.lt_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 2 ≤ k
 
 /-- **Raz's `Ω(m / 2 ^ k)` randomized NOF lower bound for matrix multiplication** ([Raz2000], §6,
 pp. 7–8, via §3, Theorem 3.1, p. 4; generalized to arbitrary `(i, j)` at worst-case per-input error
-`1 / 3`, strengthening Raz's `C_{1/4}(f) = Ω(n / 2 ^ k)`): whenever `2 * Nat.clog 2 (k - 1) ≤ m`,
-any `c`-bit public-coin NOF protocol computing `nofMatMul i j` on `k ≥ 2` Boolean `m × m` matrices
-with error at most `1 / 3` satisfies `m < 2 ^ k * (c + 2)`. -/
+`1 / 3`, strengthening Raz's `C_{1/4}(f) = Ω(n / 2 ^ k)`): any `c`-bit public-coin NOF protocol
+computing `nofMatMul i j` on `k ≥ 2` Boolean `m × m` matrices with error at most `1 / 3` satisfies
+`m < 2 ^ k * (c + 2)`. -/
 theorem PublicCoin.lt_two_pow_mul_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 2 ≤ k)
-    (hm : 2 * Nat.clog 2 (k - 1) ≤ m) (i j : Fin m)
+    (i j : Fin m)
     (h : PublicCoin.ecomplexityFun (1 / 3) (nofMatMul (k := k) i j) ≤ c) :
     m < 2 ^ k * (c + 2) := by
   have h1 := PublicCoin.lt_of_ecomplexityFun_nofMatMul_le hk i j h
+  have hclog : Nat.clog 2 (k - 1) ≤ 2 ^ (k - 1) * (c + 2) :=
+    ((Nat.clog_le_iff_le_pow one_lt_two).mpr Nat.lt_two_pow_self.le).trans <|
+      Nat.lt_two_pow_self.le.trans (Nat.le_mul_of_pos_right _ (by omega))
   have h2k : 2 * 2 ^ (k - 1) = 2 ^ k := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   have hmul : 2 * (2 ^ (k - 1) * (c + 2)) = 2 ^ k * (c + 2) := by rw [← mul_assoc, h2k]
   omega
@@ -619,15 +622,35 @@ theorem le_of_one_le_mul_discrepancy_nofMatMul {k m A : ℕ} (hk : 2 ≤ k) (i j
   exact (Nat.pow_le_pow_iff_right one_lt_two).mp hle
 
 /-- **Clean `2 ^ k` Raz discrepancy bound for multiparty matrix multiplication** [Raz2000]:
-for `k ≥ 2` players, whenever `2 * Nat.clog 2 (k - 1) ≤ m`, `1 ≤ A * disc_unif(nofMatMul i j)`
-implies `m ≤ 2 ^ k * Nat.clog 2 A`. -/
+for `k ≥ 2` players, `1 ≤ A * disc_unif(nofMatMul i j)` implies `m ≤ 2 ^ k * Nat.clog 2 A`. -/
 theorem le_two_pow_mul_of_one_le_mul_discrepancy_nofMatMul {k m A : ℕ} (hk : 2 ≤ k)
-    (hm : 2 * Nat.clog 2 (k - 1) ≤ m) (i j : Fin m)
+    (i j : Fin m)
     (hD : (1 : ℝ) ≤ (A : ℝ) *
       discrepancy (PMF.uniformOfFintype (Fin k → Matrix (Fin m) (Fin m) Bool))
         (nofMatMul i j)) :
     m ≤ 2 ^ k * Nat.clog 2 A := by
   have h1 := le_of_one_le_mul_discrepancy_nofMatMul hk i j hD
+  have hdisc_lt :
+      discrepancy (PMF.uniformOfFintype (Fin k → Matrix (Fin m) (Fin m) Bool))
+        (nofMatMul i j) < 1 := by
+    have hpow := discrepancy_nofMatMul_pow_le (k := k) (by omega) i j
+    have hm1 : (2 : ℝ)⁻¹ ^ m < 1 := pow_lt_one₀ (by norm_num) (by norm_num) i.pos.ne'
+    have hpos : (0 : ℝ) < (1 - (2 : ℝ)⁻¹ ^ m) ^ (k - 1) := pow_pos (by linarith) _
+    by_contra hge
+    have hle : (1 : ℝ) ≤
+        discrepancy (PMF.uniformOfFintype (Fin k → Matrix (Fin m) (Fin m) Bool))
+          (nofMatMul i j) := not_lt.mp hge
+    linarith [one_le_pow₀ hle (n := 2 ^ (k - 1))]
+  have hA1 : 1 < A := by
+    by_contra hle
+    interval_cases A
+    · norm_num at hD
+    · simp only [Nat.cast_one, one_mul] at hD
+      linarith
+  have hclogA : 0 < Nat.clog 2 A := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr hA1
+  have hclog : Nat.clog 2 (k - 1) ≤ 2 ^ (k - 1) * Nat.clog 2 A :=
+    ((Nat.clog_le_iff_le_pow one_lt_two).mpr Nat.lt_two_pow_self.le).trans <|
+      Nat.lt_two_pow_self.le.trans (Nat.le_mul_of_pos_right _ hclogA)
   have h2k : 2 * 2 ^ (k - 1) = 2 ^ k := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   have hmul : 2 * (2 ^ (k - 1) * Nat.clog 2 A) = 2 ^ k * Nat.clog 2 A := by rw [← mul_assoc, h2k]
   omega
@@ -644,17 +667,17 @@ theorem Protocol.le_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 2 ≤ k) 
     le_of_one_le_mul_discrepancy_nofMatMul (A := 2 ^ c) hk i j (by exact_mod_cast hD)
 
 /-- **Raz's `Ω(m / 2 ^ k)` deterministic NOF lower bound for matrix multiplication** ([Raz2000],
-§6, pp. 7–8; [Jukna2012], §5.7, Theorem 5.17, extended to arbitrary `(i, j)`): whenever
-`2 * Nat.clog 2 (k - 1) ≤ m`, any exact `c`-bit deterministic NOF protocol computing
-`nofMatMul i j` on `k ≥ 2` Boolean `m × m` matrices satisfies `m ≤ 2 ^ k * c`. -/
+§6, pp. 7–8; [Jukna2012], §5.7, Theorem 5.17, extended to arbitrary `(i, j)`): any exact `c`-bit
+deterministic NOF protocol computing `nofMatMul i j` on `k ≥ 2` Boolean `m × m` matrices satisfies
+`m ≤ 2 ^ k * c`. -/
 theorem Protocol.le_two_pow_mul_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 2 ≤ k)
-    (hm : 2 * Nat.clog 2 (k - 1) ≤ m) (i j : Fin m)
+    (i j : Fin m)
     (h : Protocol.ecomplexityFun (nofMatMul (k := k) i j) ≤ c) :
     m ≤ 2 ^ k * c := by
   have hD := ViewProtocol.one_le_two_pow_mul_discrepancy_of_ecomplexityFun_le h
     (PMF.uniformOfFintype (Fin k → Matrix (Fin m) (Fin m) Bool))
   simpa only [Nat.clog_pow 2 c one_lt_two] using
-    le_two_pow_mul_of_one_le_mul_discrepancy_nofMatMul (A := 2 ^ c) hk hm i j (by exact_mod_cast hD)
+    le_two_pow_mul_of_one_le_mul_discrepancy_nofMatMul (A := 2 ^ c) hk i j (by exact_mod_cast hD)
 
 end LowerBounds
 
