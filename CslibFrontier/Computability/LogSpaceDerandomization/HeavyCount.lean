@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionAtom
 import CslibFrontier.Foundations.Data.Finset.Markov
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotDetector
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyPilotStability
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 
 /-!
 # Computed children of the first positive pilot correction

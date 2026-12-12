@@ -7,8 +7,10 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondSignal
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstSignal
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyEstimatedInput
+public import CslibFrontier.Foundations.Probability.SpectralPayment
+import CslibFrontier.Computability.LogSpaceDerandomization.GridRowMoment
 
 /-!
 # Numerical first-signal payments from actual child ranges

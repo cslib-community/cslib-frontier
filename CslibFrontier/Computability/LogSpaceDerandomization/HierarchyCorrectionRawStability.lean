@@ -8,7 +8,9 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionStability
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
 import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipeStability
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 
 /-!

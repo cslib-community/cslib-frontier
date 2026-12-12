@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Moment
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
+import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ClippedTail
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.RowFunctionMoment
 
