@@ -1213,7 +1213,7 @@ example :
     fin_cases j
     · exact absurd rfl hj
     · exact ⟨by norm_num, fun hlt => absurd hlt (by decide)⟩
-    · norm_num
+    · exact ⟨by norm_num, fun hlt => absurd hlt (by decide)⟩
   have halloc1 : Vickrey.mechanism.allocation ![(10 : ℝ), 1, 8] = ![1, 0, 0] := by
     ext i
     fin_cases i
@@ -1265,5 +1265,48 @@ example :
       rw [mul_zero]
     · dsimp
       rw [mul_zero]
+
+/-- **Discrete-ironing top-point invariance witness**: on `discreteNegPool` (`![1, 2, 10]`),
+whose raw discrete virtual valuation is non-monotone (`![-1/3, -1, 10]`) and pools `1, 2` to
+`-2/3`, `IsDiscreteIronedVirtualValue.last_eq_and_lt` fixes `φBar 2 = 10` and `φBar 0, φBar 1 < 10`,
+and `empiricalSingleItemAlloc` directly realizes `EM` via `F_{b₋ᵢ}`'s ironed virtual values on an
+irregular empirical profile `![10, 1, 2, 10]`. -/
+example :
+    discreteNegPool.ironedVirtualValue (Fin.last 2) = discreteNegPool.val (Fin.last 2) ∧
+      discreteNegPool.ironedVirtualValue 0 < discreteNegPool.val (Fin.last 2) ∧
+      discreteNegPool.ironedVirtualValue 1 < discreteNegPool.val (Fin.last 2) ∧
+      discreteNegPool.ironedVirtualBid 5 < 10 ∧
+      discreteNegPool.ironedVirtualBid 12 = 12 ∧
+      empiricalSingleItemAlloc ![(10 : ℝ), 1, 2, 10] 0 = 1 ∧
+      empiricalSingleItemAlloc ![(10 : ℝ), 1, 2, 10] 3 = 0 ∧
+      empiricalSingleItemMechanism.payment ![(10 : ℝ), 1, 2, 10] 0 = 10 := by
+  have his := discreteNegPool.isDiscreteIronedVirtualValue_ironedVirtualValue
+  have htop := his.last_eq_and_lt
+  have hb : (0 : Fin 4 → ℝ) ≤ ![(10 : ℝ), 1, 2, 10] := fun i => by fin_cases i <;> norm_num
+  have halloc := empiricalSingleItemMechanism_allocation hb
+  have hpay := empiricalSingleItemMechanism_payment hb
+  have hw0 : Wins ![(10 : ℝ), 1, 2, 10] 0 := fun j hj => by
+    fin_cases j
+    · exact absurd rfl hj
+    · exact ⟨by norm_num, fun hlt => absurd hlt (by decide)⟩
+    · exact ⟨by norm_num, fun hlt => absurd hlt (by decide)⟩
+    · exact ⟨by norm_num, fun hlt => absurd hlt (by decide)⟩
+  have hnw3 : ¬ Wins ![(10 : ℝ), 1, 2, 10] 3 := fun h => by
+    have := (h 0 (by decide)).2 (by decide)
+    norm_num at this
+  have hhigh0 : highestOtherBid ![(10 : ℝ), 1, 2, 10] 0 = 10 := by
+    refine le_antisymm (highestOtherBid_le_iff.2 ⟨by norm_num, fun j _ => by
+      fin_cases j <;> norm_num⟩) ?_
+    simpa using le_highestOtherBid (b := ![(10 : ℝ), 1, 2, 10]) (i := 0) (j := 3) (by decide)
+  refine ⟨htop.1, htop.2 0 (by decide), htop.2 1 (by decide), ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [discreteNegPool] using discreteNegPool.ironedVirtualBid_lt_last_of_lt (z := 5) (by
+      simp [discreteNegPool]; norm_num)
+  · have htop12 : ¬ (12 : ℝ) < discreteNegPool.val 2 := by simp [discreteNegPool]; norm_num
+    simp [DiscretePrior.ironedVirtualBid, htop12]
+  · simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
+      Vickrey.allocation, hw0] using congrFun halloc 0
+  · simpa [empiricalSingleItemMechanism, criticalBidMechanism, Vickrey.mechanism,
+      Vickrey.allocation, hnw3] using congrFun halloc 3
+  · simpa [Vickrey.mechanism, Vickrey.allocation, hw0, hhigh0] using congrFun hpay 0
 
 end CslibFrontierTests.GameTheory.IronedMyerson
