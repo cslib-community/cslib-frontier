@@ -8,8 +8,8 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.KMP.Automaton
+import CslibFrontier.Algorithms.Lean.SimonAutomaton.Basic
 import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SizeBounds
-import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SuffixLink
 
 /-!
 # Pattern-matching automata (Handbook of Formal Languages Vol. 2, Ch. 9)
@@ -95,33 +95,44 @@ register_result "suffix-automaton-linear-size-bounds" where
     claim linear-time online DAWG construction on a machine model. Primary papers not locally \
     inspected."
 
-register_result "suffix-automaton-suffix-links-and-online-split" where
-  title := "Suffix-link tree, trim minimality, and online state-splitting recurrence for suffix \
-    automata"
+register_result "simon-sparse-string-matching-automaton" where
+  title := "Simon's sparse string-matching automaton and its sharp 2|p| transition bound"
   topic := "automata theory"
   sources := [
-    { paper := CrochemoreHancart1997, theorem := unverified,
-      locator := "Volume 2, Chapter 9, §7, pp. 399–462" },
-    { paper := BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985, theorem := unverified,
-      locator := "pp. 31–55" }
+    { paper := CrochemoreHancart1997,
+      theorem := "Proposition 6.1, Lemma 6.2, and correctness/size part of Theorem 6.4",
+      locator := "Volume 2, Chapter 9, §6.2–§6.3, pp. 424–428" },
+    { paper := Simon1994, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Algorithms.Lean.SuffixAutomaton.endpos_eq_iff_leftQuotient_eq,
-    Cslib.Algorithms.Lean.SuffixAutomaton.endpos_eq_state_iff,
-    Cslib.Algorithms.Lean.SuffixAutomaton.eq_suffixLink_iff,
-    Cslib.Algorithms.Lean.SuffixAutomaton.maxLen_suffixLink_add_one,
-    Cslib.Algorithms.Lean.SuffixAutomaton.mem_suffixLinkChain_fullState_iff,
-    Cslib.Algorithms.Lean.SuffixAutomaton.card_endposState_le_coaccessible,
-    Cslib.Algorithms.Lean.SuffixAutomaton.card_splitStates_le_one,
-    Cslib.Algorithms.Lean.SuffixAutomaton.card_endposClasses_append_singleton
+    Cslib.Algorithms.Lean.SimonAutomaton.step_build_eq_dfaStep,
+    Cslib.Algorithms.Lean.SimonAutomaton.run_build_eq_maxPrefixSuffixUpTo,
+    Cslib.Algorithms.Lean.SimonAutomaton.mem_findMatches_iff,
+    Cslib.Algorithms.Lean.SimonAutomaton.totalNonAcceptingBackEdges_le,
+    Cslib.Algorithms.Lean.SimonAutomaton.totalBackEdges_le,
+    Cslib.Algorithms.Lean.SimonAutomaton.totalNonzeroTransitions_le
   ]
-  scope := "Over any alphabet with decidable equality (empty or nonempty): endpos equivalence \
-    matches Mathlib Language.leftQuotient for suffixLang w, each active class is a contiguous \
-    suffix interval of longestWord w q down to minLen w q, the partial suffix link is the unique \
-    strict inclusion cover with maxLen + 1 = minLen, accepting states of suffixDFA w are exactly \
-    the suffix-link chain from fullState w to rootState w, every DFA recognizing suffixLang w \
-    with finitely many co-accessible states has at least Fintype.card (EndposState w) \
-    co-accessible states, and appending one \
-    letter splits at most one endpos class with exact recurrence \
-    |endposClasses (w ++ [a])| = |endposClasses w| + 1 + |splitStates w a|. Does not claim \
-    executable linear-time online construction. Primary papers not locally inspected."
+  corollaries := [
+    Cslib.Algorithms.Lean.SimonAutomaton.run_build_eq_length_iff,
+    Cslib.Algorithms.Lean.SimonAutomaton.findMatches_eq_kmpMatchesList,
+    Cslib.Algorithms.Lean.SimonAutomaton.totalBackEdges_extremal,
+    Cslib.Algorithms.Lean.SimonAutomaton.totalNonzeroTransitions_extremal
+  ]
+  scope := "Over any alphabet with decidable equality (including infinite alphabets) and any \
+    pattern p : List α, SimonAutomaton.build p constructs the sparse backward-edge representation \
+    of the string-matching DFA with exact transition agreement with KMP.dfaStep \
+    (step_build_eq_dfaStep), exact suffix recognition (run_build_eq_length_iff), exact match \
+    enumeration matching KMP (mem_findMatches_iff, findMatches_eq_kmpMatchesList), and \
+    alphabet-independent transition bounds: at most |p| - 1 non-accepting backward edges, at most \
+    |p| total backward edges, and at most 2|p| total non-zero (significant) transitions, sharp \
+    whenever a ∉ rest for p = a :: rest (totalBackEdges_extremal, \
+    totalNonzeroTransitions_extremal; matching Proposition 6.1's exact criterion including \
+    length 1 over a unary alphabet). Unlike Fig. 6.4's LINEARSTRINGMATCHINGAUTOMATON—which builds \
+    one adjacency list G[q] of all significant (forward and backward) edges online in a single \
+    pass via r ← δ(t, a)—build precomputes KMP.computePrefix and stores forward spine edges \
+    implicitly in pattern with only significant backward edges in backEdges[q], producing the \
+    same transition function. Structural transition-count bounds only; does not claim the O(|p|) \
+    construction-time / constant extra-space machine bounds of Theorem 6.4 or the §6.5 search \
+    time bounds (see Algorithms.WordRAM.KMP and Algorithms.WordRAM.AhoCorasick). Crochemore & \
+    Hancart (1997) §6.2–§6.3 locators checked by author against the Volume 2 PDF linked in #9974 \
+    (awaits independent non-author source check); Simon (1994) LNCS 812 text not locally inspected."

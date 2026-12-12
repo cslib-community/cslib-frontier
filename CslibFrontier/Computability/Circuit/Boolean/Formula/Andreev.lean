@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.Fin.ProdGraph
 import Cslib.Computability.Circuit.Boolean.Shannon
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -52,8 +53,13 @@ explicit function (`Boolean.pow_two_mul_pow_three_le_formulaSize_andreev_sq`,
 * `Cslib.Circuits.Boolean.andreev`: Andreev's function on `2 ^ b + b * m` bits.
 * `Cslib.Circuits.Boolean.andreevFixTable`: the partial assignment fixing the `2 ^ b` truth-table
   coordinates of `andreev b m` to the truth table of `h : BooleanFunction b`.
+* `Cslib.Circuits.Boolean.blockRestParity`, `Cslib.Circuits.Boolean.blockEmbed`: parity-inverting
+  1-free-variable-per-block embedding into `BitString (b * m)`.
 
 ## Main results
+
+* `Cslib.Circuits.Boolean.parity_blockEmbed`, `Cslib.Circuits.Boolean.andreev_append_blockEmbed`:
+  block parity recovery and evaluation of `andreev b m` along `blockEmbed`.
 
 * `Cslib.Circuits.Boolean.formulaSize_le_of_andreevBlock_nonempty`: if `ρ` extends
   `andreevFixTable b m h` and leaves at least one variable of each block free, then
@@ -236,6 +242,56 @@ theorem formulaSize_le_of_andreevBlock_nonempty {h : BooleanFunction b}
     rw [hblock_eq, parity_update_of_eq_false (PartialAssignment.fill_of_eq_none hfree _),
       Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
   exact (formulaSize_le hbind_computes).trans ((F.leafSize_bind_le hσ_leaf).trans (by omega))
+
+/-! ### Parity-inverting 1-per-block embeddings -/
+
+/-- Parity of the `m - 1` fixed bits of `z` in block `j` away from the free position `t j`. -/
+def blockRestParity {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m)) (j : Fin b) : Bool :=
+  parityOn (univ.erase (t j)) fun r : Fin m => z (finProdFinEquiv (j, r))
+
+/-- Parity-inverting block embedding of `x : BitString b` into `BitString (b * m)`: fixed bits
+come from `z`, while the free bit `(j, t j)` is set to `x j ^^ blockRestParity t z j` so that
+block `j` has parity `x j`. -/
+def blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
+    (x : BitString b) : BitString (b * m) :=
+  (Fin.prodGraph t).piecewise
+    (fun u => x (finProdFinEquiv.symm u).1 ^^ blockRestParity t z (finProdFinEquiv.symm u).1) z
+
+/-- Block `j` of `blockEmbed t z x` has exact parity `x j`. -/
+theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
+    (x : BitString b) (j : Fin b) :
+    parity m (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) = x j := by
+  rw [parity, parityOn_eq_xor_erase (mem_univ (t j))]
+  have hat : blockEmbed t z x (finProdFinEquiv (j, t j)) = (x j ^^ blockRestParity t z j) := by
+    have hmem : finProdFinEquiv (j, t j) ∈ Fin.prodGraph t := by simp [Fin.mem_prodGraph_iff]
+    simp [blockEmbed, Finset.piecewise, hmem]
+  have hrest :
+      parityOn (univ.erase (t j)) (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) =
+        blockRestParity t z j := by
+    unfold blockRestParity
+    simp only [parityOn_eq_sum]
+    refine Finset.sum_congr rfl fun r hr => ?_
+    have hnot : finProdFinEquiv (j, r) ∉ Fin.prodGraph t := by
+      rw [Fin.mem_prodGraph_iff]
+      simpa using ne_of_mem_erase hr
+    simp [blockEmbed, Finset.piecewise, hnot]
+  rw [hat, hrest, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
+/-- Evaluating `andreev b m` on the truth table of `h` appended with `blockEmbed t z x` recovers
+`h x`. -/
+theorem andreev_append_blockEmbed {b m : ℕ} (h : BooleanFunction b)
+    (t : Fin b → Fin m) (z : BitString (b * m)) (x : BitString b) :
+    andreev b m
+        (Fin.append ((BitString.equivFin b).arrowCongr (Equiv.refl Bool) h) (blockEmbed t z x)) =
+      h x := by
+  unfold andreev
+  have hpar : (fun j => parity m fun r =>
+      (Fin.append ((BitString.equivFin b).arrowCongr (Equiv.refl Bool) h) (blockEmbed t z x))
+        (andreevBlockVar b m j r)) = x := by
+    funext j
+    simpa [andreevBlockVar, Fin.append] using parity_blockEmbed t z x j
+  rw [hpar]
+  simp [andreevTableIndex, Fin.append]
 
 /-! ### Andreev's reduction and explicit formula lower bound -/
 
