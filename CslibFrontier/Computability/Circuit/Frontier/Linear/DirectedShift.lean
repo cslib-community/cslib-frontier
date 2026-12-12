@@ -84,6 +84,11 @@ via undirected median-switched layouts.
 * `Cslib.Circuits.Frontier.eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular`:
   unconditional `(4.217 - ε) N` shifted `VertexGaussian` lower bound for totally regular linear
   maps (with `_finite`, `_affine`, `_isPolynomial`, `_arith_cauchyNat`, `_cauchyNat_zmod`).
+
+* `Cslib.Circuits.Frontier.DirectedShift.shiftedCut_ratio_lt_iff`: exact finite-shift test
+  including an additive loss and arbitrary quotient degrees. The supporting results
+  `sum_measureReal_inCut_shiftedCut_eq` and `tie_mem_edgeCut_shiftedCut_iff` keep the absolute
+  divergence and characterize the cost of a tied cross-sign edge.
 -/
 
 public section
@@ -396,20 +401,31 @@ theorem tie_mem_edgeCut_shiftedCut {V E : Type*} (G : Multigraph V E) (M : V →
   simp only [mem_edgeCut, shiftedCut, mem_ofPred_eq, hsrc, htgt, ↓reduceIte, ← htie]
   exact fun h => (not_le.mpr hlo) (h.mp hhi)
 
-/-- **Expected backward-cut identity under symmetric marginals.** On a finite loopless multigraph
-`G`, if every vertex score `M · v` has marginal `P(M v ≤ d) = 1 - F (-d)` and
-`P(M v ≤ -d) = F (-d)`, then `2 E[|inCut(P_d)|] = E[|edgeCut(P_d)|] - (1 / 2 - F(-d)) ∑_v |σ(v)|`,
-and when `∀ v, 1 ≤ |σ(v)|` and `F (-d) ≤ 1 / 2`,
-`∑_e P(e ∈ inCut(P_d)) ≤ (∑_e P(e ∈ edgeCut(P_d))) / 2 - (1 / 4 - F (-d) / 2) * |V|`. -/
-theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω]
-    {P : Measure Ω} [IsProbabilityMeasure P] [Fintype V] [Fintype E] (G : Multigraph V E)
-    (hloop : G.Loopless) (hodd : ∀ v : V, (1 : ℤ) ≤ |G.divergence v|)
-    (M : Ω → V → ℝ) (hM : ∀ v, Measurable fun ω => M ω v) {d q : ℝ} (hq : q ≤ 1 / 2)
+/-- For a nonnegative shift, a cross-sign edge with tied scores crosses precisely on the
+half-open interval `(-d, d]`. The endpoint conventions matter for scores with atoms. -/
+theorem tie_mem_edgeCut_shiftedCut_iff {V E : Type*} (G : Multigraph V E) (M : V → ℝ)
+    {d : ℝ} (hd : 0 ≤ d) {e : E} (hsrc : 0 < G.divergence (G.src e))
+    (htgt : ¬ 0 < G.divergence (G.tgt e)) (htie : M (G.src e) = M (G.tgt e)) :
+    e ∈ G.edgeCut (shiftedCut G M d) ↔ -d < M (G.src e) ∧ M (G.src e) ≤ d := by
+  refine ⟨?_, fun h => tie_mem_edgeCut_shiftedCut G M hsrc htgt htie h.1 h.2⟩
+  simp only [mem_edgeCut, shiftedCut, mem_ofPred_eq, hsrc, htgt, ↓reduceIte, ← htie]
+  intro h
+  have hlo : -d < M (G.src e) :=
+    lt_of_not_ge fun hle => h (iff_of_true (hle.trans (neg_le_self hd)) hle)
+  exact ⟨hlo, le_of_not_gt fun hgt => h (iff_of_false (not_le.mpr hgt) (not_le.mpr hlo))⟩
+
+/-- Expected entering edges on a loopless quotient with arbitrary degrees. A balanced block
+has zero divergence and needs no marginal hypothesis. Keep the full absolute divergence,
+since pairing can introduce both balanced blocks and blocks of larger divergence. -/
+theorem sum_measureReal_inCut_shiftedCut_eq {Ω V E : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsFiniteMeasure P] [Fintype V] [Fintype E] (G : Multigraph V E)
+    (hloop : G.Loopless)
+    (M : Ω → V → ℝ) (hM : ∀ v, Measurable fun ω => M ω v) {d q : ℝ}
     (hpos : ∀ v, 0 < G.divergence v → P.real {ω | M ω v ≤ d} = 1 - q)
-    (hneg : ∀ v, ¬ 0 < G.divergence v → P.real {ω | M ω v ≤ -d} = q) :
-    (∑ e : E, P.real {ω | e ∈ G.inCut (shiftedCut G (M ω) d)}) ≤
-      (∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)}) / 2 -
-        (1 / 4 - q / 2) * Fintype.card V := by
+    (hneg : ∀ v, G.divergence v < 0 → P.real {ω | M ω v ≤ -d} = q) :
+    2 * (∑ e : E, P.real {ω | e ∈ G.inCut (shiftedCut G (M ω) d)}) +
+      (1 / 2 - q) * (∑ v : V, |(G.divergence v : ℝ)|) =
+        ∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)} := by
   classical
   have hmeas_v (v : V) : MeasurableSet {ω | v ∈ shiftedCut G (M ω) d} :=
     hM v measurableSet_Iic
@@ -475,17 +491,51 @@ theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω
           simpa [shiftedCut, hv] using hpos v hv
         rw [hP, abs_of_pos (by exact_mod_cast hv)]
         ring
-      · have hP : P.real {ω | v ∈ shiftedCut G (M ω) d} = q := by
-          simpa [shiftedCut, hv] using hneg v hv
+      · by_cases hz : G.divergence v = 0
+        · simp [hz]
+        have hP : P.real {ω | v ∈ shiftedCut G (M ω) d} = q := by
+          simpa [shiftedCut, hv] using hneg v (lt_of_le_of_ne (le_of_not_gt hv) hz)
         rw [hP, abs_of_nonpos (by exact_mod_cast le_of_not_gt hv)]
         ring
     simp_rw [hv_eq]
     rw [Finset.sum_add_distrib, ← Finset.sum_div, hsum_zero, zero_div, zero_add,
       ← Finset.mul_sum]
     ring
+  linarith only [hmean_eq, hdiv_eval]
+
+/-- A finite-shift test against a reference crossing count `B`. An additive loss `r`, for
+example from terminal imbalance, costs twice its value in the undirected budget. All ties
+are counted in the actual shifted crossing probabilities. -/
+theorem shiftedCut_ratio_lt_iff {Ω V E : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsFiniteMeasure P] [Fintype V] [Fintype E] (G : Multigraph V E)
+    (hloop : G.Loopless)
+    (M : Ω → V → ℝ) (hM : ∀ v, Measurable fun ω => M ω v) {d q : ℝ} (hq : 0 < q)
+    (hpos : ∀ v, 0 < G.divergence v → P.real {ω | M ω v ≤ d} = 1 - q)
+    (hneg : ∀ v, G.divergence v < 0 → P.real {ω | M ω v ≤ -d} = q)
+    (B r : ℝ) :
+    ((∑ e : E, P.real {ω | e ∈ G.inCut (shiftedCut G (M ω) d)}) + r) / q < B ↔
+      (∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)}) - B + 2 * r <
+        (1 / 2 - q) * ((∑ v : V, |(G.divergence v : ℝ)|) - 2 * B) := by
+  have heq := sum_measureReal_inCut_shiftedCut_eq G hloop M hM hpos hneg
+  rw [div_lt_iff₀ hq]
+  constructor <;> intro h <;> linarith only [heq, h]
+
+/-- When every divergence has absolute value at least one, the correction term is at least
+`(1 / 4 - q / 2) * |V|` for `q ≤ 1 / 2`. -/
+theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] [Fintype V] [Fintype E] (G : Multigraph V E)
+    (hloop : G.Loopless) (hodd : ∀ v : V, (1 : ℤ) ≤ |G.divergence v|)
+    (M : Ω → V → ℝ) (hM : ∀ v, Measurable fun ω => M ω v) {d q : ℝ} (hq : q ≤ 1 / 2)
+    (hpos : ∀ v, 0 < G.divergence v → P.real {ω | M ω v ≤ d} = 1 - q)
+    (hneg : ∀ v, ¬ 0 < G.divergence v → P.real {ω | M ω v ≤ -d} = q) :
+    (∑ e : E, P.real {ω | e ∈ G.inCut (shiftedCut G (M ω) d)}) ≤
+      (∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)}) / 2 -
+        (1 / 4 - q / 2) * Fintype.card V := by
+  have heq := sum_measureReal_inCut_shiftedCut_eq G hloop M hM hpos
+    (fun v hv => hneg v (not_lt.mpr hv.le))
   have hprod := mul_le_mul_of_nonneg_left (card_le_sum_abs_divergence G hodd)
     (by linarith : 0 ≤ (1 - 2 * q) / 2)
-  linarith [hmean_eq, hdiv_eval, hprod]
+  linarith only [heq, hprod]
 
 /-- **Smooth divergence shift theorem.** On a nonempty finite loopless cubic
 multigraph `G`, let `M : Ω → V → ℝ` have symmetric marginal cdf `F` (`F 0 = 1 / 2`,
