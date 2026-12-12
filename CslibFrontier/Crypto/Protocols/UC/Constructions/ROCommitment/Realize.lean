@@ -390,8 +390,8 @@ private theorem runWith_lowerWith_of_inv {ι : Type} {E : ι → Type} {α σ : 
     (fun q state => ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery limit q) state)
     id inv (fun q s hs a s' hm => (hstep q s hs (a, s') hm).2) (fun q s hs => ?_) program s hs
   · simpa only [id_eq, Prod.mk.eta, Probability.PMF.map_id'] using h.symm
-  · uc_norm [runWith_norm, WordInterface.lowerQuery, WordInterface.encodeOracle_eq_wordOracle,
-      WordInterface.toOracleCodec, OracleCodec.wordOracle, I.decodeQuery_request, ↓reduceIte,
+  · uc_norm [runWith_norm, WordInterface.lowerQuery, WordInterface.encodeOracle_eq_functionOracle,
+      WordInterface.toOracleCodec, OracleCodec.functionOracle, I.decodeQuery_request, ↓reduceIte,
       show (⇑(I.reply q) <$> oracle q) s = (oracle q s).map (Prod.map (I.reply q) id) from rfl]
     refine (PMF.bind_pure _).symm.trans (PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hm => ?_)
     simp only [Function.comp_def, List.take_of_length_le (hstep q s hs (r, s') hm).1,

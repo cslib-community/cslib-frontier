@@ -214,7 +214,8 @@ theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H 
   have hΨ : ComputedWithin Ψ (5 * (5 * v ^ a)) :=
     (hcomp.of_isAffineProjection hΦ).of_isAffineProjection ⟨_, isAffine_letterSubst bt n, rfl⟩
   have hΨdeg : Ψ.totalDegree ≤ n :=
-    (totalDegree_aeval_le (fun b => (isAffine_letterSubst bt n b).totalDegree_le) Φ).trans hdeg
+    (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
+      (fun b => (isAffine_letterSubst bt n b).totalDegree_le) Φ).trans hdeg
   have hΨval (z : Tree) (hz : z.size ≤ v ^ (H - 32)) (hpl : Plain θ (v ^ H) z) :
       eval (codeB F n (tbits z)) Ψ = algebraMap A F (pv θ z) := by
     have hcode : codeB F n (tbits z) = fun b => if wordCode n (tbits z) b then 1 else 0 :=

@@ -1326,9 +1326,9 @@ theorem extractWitnessBitsFromTrace_eq {Wit : Type} (d : ℕ)
 noncomputable def romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (normStmt : List Bool → List Bool)
     (signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d →
-      WordOracleComp Unit (List Bool × WordVOLETraceState d))
+      FunctionOracleComp Unit (List Bool × WordVOLETraceState d))
     (caller : ℕ × List Bool) (req : ROMWordOp × List Bool) (roSt : WordVOLETraceState d) :
-    WordOracleComp Unit (List Bool × WordVOLETraceState d) :=
+    FunctionOracleComp Unit (List Bool × WordVOLETraceState d) :=
   match req.1 with
   | .sign => signBranch caller req.2 roSt
   | .leaf => do
@@ -1349,7 +1349,7 @@ private theorem isOraclePPTOn_romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen 
     {normStmt : List Bool → List Bool}
     (hnormStmt : ComputableInPolyTime normStmt encBits encBits)
     {signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d →
-      WordOracleComp Unit (List Bool × WordVOLETraceState d)}
+      FunctionOracleComp Unit (List Bool × WordVOLETraceState d)}
     (hsign :
       IsOraclePPTOn
         (encProd encParamInput (encProd encBits (encWordVOLETraceState d)))
@@ -1396,7 +1396,7 @@ theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ List Boo
     (hnormStmt : ComputableInPolyTime normStmt encBits encBits)
     (hcanonIdem : ∀ w, normStmt (normStmt w) = normStmt w)
     {signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d →
-      WordOracleComp Unit (List Bool × WordVOLETraceState d)}
+      FunctionOracleComp Unit (List Bool × WordVOLETraceState d)}
     (hsign :
       IsOraclePPTOn
         (encProd encParamInput (encProd encBits (encWordVOLETraceState d)))
@@ -1413,7 +1413,7 @@ theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ List Boo
           WordTraceLenInv d sdLen comLen rowLen chalLen normStmt caller.1 res.2 ∧
             (encWordVOLETraceState d res.2).length ≤
               (encWordVOLETraceState d roSt).length + signGrowth caller reqWord)
-    {A : ℕ → List Bool → Probability.WordOracleComp ROMWordOp β}
+    {A : ℕ → List Bool → Probability.FunctionOracleComp ROMWordOp β}
     (hA : Probability.IsOraclePPT encOut A) :
     Probability.IsOraclePPT encOut (fun n inp =>
       Prod.fst <$>
@@ -1520,7 +1520,7 @@ theorem runWith_romVOLEWord_bisim
         ((Protocols.VOLE.voleithMemoizeProg (Stmt := Stmt) (Chal := BitString (chalLen n))
           (Sum.inr (wordFSQueryToTyped d (comLen n) (rowLen n) D.decode
             (wordFSQueryDecoder.decode arg)))).run roSt).eval)
-    (prog : WordOracleComp ROMWordOp α) (s0 : State) :
+    (prog : FunctionOracleComp ROMWordOp α) (s0 : State) :
     PMF.map (Prod.map id
         (Prod.map (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n) id))
       (ProbOracleComp.runWith lhsHandler prog (([], []), s0)) =

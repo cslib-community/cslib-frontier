@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.CircuitSwitching
-import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.GenAndL1
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -92,20 +91,53 @@ example :
     sampleDNF.eval ![1, 0] = true ∧
     sampleDNF.eval ![0, 2] = true ∧
     sampleDNF.eval ![2, 1] = false ∧
+    canonTree sampleDNF 0 (fun _ => none) = .leaf 0 ∧
+    (canonTree sampleDNF 3 (fun _ => none)).depth = 2 ∧
+    (canonTree sampleDNF 3 (fun _ => none)).eval ![1, 0] = 1 ∧
+    (canonTree sampleDNF 3 (fun _ => none)).eval ![2, 1] = 0 ∧
+    canonPathLen sampleDNF 0 (fun _ => none) ![1, 0] = 0 ∧
+    canonPathLen sampleDNF 3 (fun _ => none) ![1, 0] = 2 ∧
+    fpEncode sampleDNF ![1, 0] 0 (fun _ => none) = (fun _ => none, []) ∧
+    (fpEncode sampleDNF ![1, 0] 1 (fun _ => none)).2 = [(0, 1, true)] ∧
+    fpDecode sampleDNF (fun _ => none) [] = (fun _ => none) ∧
+    fpDecode sampleDNF ![some 1, some 0] [(0, 2, true)] 0 = none ∧
+    fpDecode sampleDNF ![some 1, some 0] [(0, 2, true)] 1 = some 0 ∧
     (let ρ₀ : FpRestrict 3 2 := fun _ => none
      let r := fpEncode sampleDNF ![1, 0] 1 ρ₀
-     fpDecode sampleDNF r.1 r.2 = ρ₀) ∧
+     #(freeCoords r.1) + 1 = #(freeCoords ρ₀) ∧ r.2.length = 1 ∧
+       fpDecode sampleDNF r.1 r.2 = ρ₀) ∧
     (let ρ₀ : FpRestrict 3 2 := fun _ => none
      #((withFreeExt ρ₀ 2).filter fun ρ => ¬ ShallowFp 1 ρ sampleDNF.eval) ≤
        #(withFreeExt ρ₀ 1) * (2 * 3 * 2) ^ 1) := by
-  refine ⟨by decide, by decide, by decide, ?_, ?_⟩
-  · intro ρ₀ r
-    have hfl : sampleDNF.firstLive ρ₀ = some [(0, {1, 2}), (1, {0})] := by decide
-    have hlen : 1 ≤ canonPathLen sampleDNF 3 ρ₀ ![1, 0] :=
-      (by decide : 1 ≤ (FpTerm.freeLits (p := 3) (n := 2) [(0, {1, 2}), (1, {0})] ρ₀).length).trans
-        (le_canonPathLen_of_firstLive (fuel := 2) hfl ![1, 0])
-    exact fpDecode_fpEncode sampleDNF_wf ![1, 0] hlen
-  · exact fpDNF_card_switching_le sampleDNF_wf (fun _ => none) (by decide : 1 ≤ 2)
+  have hfl : sampleDNF.firstLive (fun _ : Fin 2 => (none : Option (ZMod 3))) =
+      some [(0, {1, 2}), (1, {0})] := by decide
+  have hfl₁ : sampleDNF.firstLive (![some 1, some 0] : FpRestrict 3 2) =
+      some [(0, {1, 2}), (1, {0})] := by decide
+  have hfree : FpTerm.freeLits (p := 3) (n := 2) [(0, {1, 2}), (1, {0})] (fun _ => none) =
+      [(0, {1, 2}), (1, {0})] := by decide
+  have hlen : 1 ≤ canonPathLen sampleDNF 3 (fun _ => none) ![1, 0] := by decide
+  rcases fpEncode_spec sampleDNF_wf ![1, 0] 1 3 (fun _ => none) hlen with
+    ⟨_, hcard, hcodelen, _, _⟩
+  refine ⟨by decide, by decide, by decide, rfl, by decide, ?_, ?_, rfl, rfl,
+    by rw [fpEncode.eq_def], ?_, by rw [fpDecode.eq_def], ?_, ?_,
+    ⟨hcard, hcodelen, fpDecode_fpEncode sampleDNF_wf ![1, 0] hlen⟩,
+    fpDNF_card_switching_le sampleDNF_wf (fun _ => none) (by decide : 1 ≤ 2)⟩
+  · rw [eval_canonTree sampleDNF 3 _ (by decide),
+      show sampleDNF.eval (fill (fun _ => none) ![1, 0]) = true from by decide]
+    rfl
+  · rw [eval_canonTree sampleDNF 3 _ (by decide),
+      show sampleDNF.eval (fill (fun _ => none) ![2, 1]) = false from by decide]
+    rfl
+  · rw [fpEncode.eq_def]
+    simp only [hfl, hfree]
+    rw [fpEncode.eq_def]
+    decide
+  · rw [fpDecode.eq_def]
+    simp only [hfl₁]
+    simp [decodeStage, fpDecode.eq_def, eraseList]
+  · rw [fpDecode.eq_def]
+    simp only [hfl₁]
+    simp [decodeStage, fpDecode.eq_def, eraseList]
 
 /-! ### Generalized `AND`, generalized parity, and `q = 1 / (p - 1)` phase transition -/
 

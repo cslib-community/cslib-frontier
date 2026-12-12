@@ -212,8 +212,8 @@ theorem totalDegree_clearedDeformationJacobian_le (δ : MvPolynomial I k)
     (clearedDeformationJacobian δ N u).totalDegree ≤
       Fintype.card I * (dδ + max dN (du + 1)) := by
   have hd (p : MvPolynomial I k) (j : I) : (pderiv j p).totalDegree ≤ p.totalDegree :=
-    (totalDegree_pderiv_le p j).trans (Nat.sub_le _ _)
-  refine totalDegree_det_le _ _ fun i j => ?_
+    (Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le p j).trans (Nat.sub_le _ _)
+  refine Cslib.ForMathlib.MvPolynomial.totalDegree_det_le _ _ fun i j => ?_
   total_degree [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, quotientJacobianNumerator_apply,
     hN i, hu i]
 
