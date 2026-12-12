@@ -212,6 +212,8 @@ CI_ONLY = {
         "merge groups only; fails the job when the ancestor handoff step exits 125",
     "Restore PR base merge-group build outputs":
         "main-targeting PRs only; restores the merge-group artifact for the checked-out base parent",
+    "Recover a cold PR from the main publication":
+        "optional GitHub Actions publication on a hosted PR after the remote cache missed",
     "Restore build outputs from the remote cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore validated merge-group build outputs":
