@@ -399,6 +399,7 @@ theorem exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
 /-- **Interval concatenation for integral curves**: gluing an integral curve `α` on `[0, T]` with
 an integral curve `β` on `[T, T + ε]` satisfying `β T = α T` yields an integral curve on
 `[0, T + ε]`. -/
+omit [CompleteSpace E] in
 theorem concat_integralCurveOn {v : E → E} {α β : ℝ → E} {T ε : ℝ} (hT : 0 ≤ T) (hε : 0 < ε)
     (hαd : IsIntegralCurveOn α (fun _ => v) (Icc 0 T))
     (hβd : IsIntegralCurveOn β (fun _ => v) (Icc T (T + ε))) (hβ0 : β T = α T) :
