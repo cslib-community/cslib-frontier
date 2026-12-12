@@ -1389,6 +1389,166 @@ theorem system_rank_calls (a : α)
     (routedSystem_leaf_erase protocol terminal k cap capSpace a) q waiting
     (ordinaryWaiting_erase ec e ranked idle owner ownerSpace cap capSpace waiting).symm hsize run
 
+local notation "rankedReq" => RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K)
+local notation "rankedReqEnc" =>
+  encRoutedRequest (encTerminalCall (ScoreStack.encRequest e K capacity) K)
+local notation "detectorReqEnc" => encRequest rankedReqEnc
+
+/-- Execute a guarded detector digit using restoring runs of the ranked
+evaluator. The guard frame is absent from the ordinary history. The
+clock decrease pays the digit frame and the ranked request, while the
+additional workspace reserve passes through to the lower call. -/
+theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
+    let S := system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e ranked idle owner ownerSpace cap capSpace
+    let D := 2 * Nat.card S.κ + 3
+    ∃ B : ℕ, ∀ (a : α) (r : VectorPrefixRequest) (waiting : List S.Frame)
+      (word cursor : ℕ) (memory : C) (W W' coefficient reserve : ℕ)
+      (rankDigit : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K) → Dig)
+      (AnswerOk : RoutedReply scoreTerminalReply k → Prop),
+      let q : Request rankedReq := .inr (.inr r)
+      let check : Request rankedReq := .inr (.inr ⟨.check, none⟩)
+      let (_, roof, parent, site, current) := S.par ((q, waiting), a)
+      let state := (word, cursor, memory)
+      let fits := (current.operandPlan walk).any fun plan =>
+        parent.row.any fun row =>
+          (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
+      let guard : RoutedReply scoreTerminalReply k :=
+        .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
+      let entry := detectorRankEntry e K capacity walk scale rounds roof parent site current
+      let reply := if digitGuardAccepted guard then
+        entry.elim (.inl zeroDig) fun rank => .inl (rankDigit rank)
+        else .inl zeroDig
+      let allowance := 2 * (detectorReqEnc q).length + 4 * (encNat current.place).length +
+        4 * (encOption encIndexedDigitOffset current.pending).length +
+        coefficient * (parent.rowBudget + 1) + reserve
+      let history := ordinaryWaiting (m := m) (walk := walk) (scale := scale)
+        (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace waiting
+      2 * B ≤ coefficient → D * (W + 1) ≤ W' → D * allowance ≤ W' →
+      r.call = .digit → current.call ≠ .noop →
+      ((encMotionState ec) state).length ≤ W' →
+      (S.encFrame (q, none)).length ≤ W' → (S.encFrame (check, none)).length ≤ W' →
+      AnswerOk guard → AnswerOk reply →
+      (∀ lower rank, word = 0 → fits = true → entry = some rank →
+        owner ((ranked).par ((idle, history), a)) = parent →
+        RankTallyParams.replayDetector walk scale rounds roof parent site current = some lower →
+        lower.owner.rowBudget + current.slack ≤ parent.rowBudget →
+        let request : rankedReq := .inr (.inl rank)
+        let fuel := 2 * (rankedReqEnc request).length +
+          coefficient * (lower.owner.rowBudget + 1) + reserve
+        Calls (ranked).body (ranked).encFrame (encMotionState ec) a W history
+          (((request, none), none), 0, cursor, memory) fuel
+          (.inl (rankDigit rank), 0, cursor, memory) AnswerOk) →
+      Calls S.body S.encFrame (encMotionState ec) a W' waiting
+        (((q, none), none), state) (D * allowance) (reply, state) AnswerOk := by
+  intro S D
+  obtain ⟨B, charges⟩ := system_digit_saved_charge (m := m) (walk := walk) (scale := scale)
+    (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace p N
+  refine ⟨B, ?_⟩
+  intro a r waiting word cursor memory W W' coefficient reserve rankDigit AnswerOk q check
+  let args := S.par ((q, waiting), a)
+  rcases stamped : args with ⟨base, roof, parent, site, current⟩
+  have replay : S.par ((q, waiting), a) = (base, roof, parent, site, current) := stamped
+  rw [replay]
+  intro coefficientRoom liftRoom width digit active stateRoom firstRoom checkRoom
+    guardOk replyOk lowerRun
+  let tag := digitKind (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+    ec e ranked idle owner ownerSpace cap capSpace
+  let proc := S.proc tag
+  let saved (z : proc.Z) : S.Frame := (q, some ⟨tag, z⟩)
+  let allowance := 2 * (detectorReqEnc q).length + 4 * (encNat current.place).length +
+        4 * (encOption encIndexedDigitOffset current.pending).length +
+    coefficient * (parent.rowBudget + 1) + reserve
+  have Dpos : 1 ≤ D := by dsimp only [D]; omega
+  have rankCost {child : ℕ} (drop : child + current.slack ≤ parent.rowBudget) :
+      B * (parent.rowBudget - child + 1) + coefficient * (child + 1) ≤
+        coefficient * (parent.rowBudget + 1) := by
+    have stackDrop : 1 ≤ parent.rowBudget - child := by
+      have positive := current.slack_pos
+      omega
+    let delta := parent.rowBudget - child
+    have pay := Nat.mul_le_mul_right delta coefficientRoom
+    have twice : delta + 1 ≤ 2 * delta := by omega
+    have fee : B * (delta + 1) ≤ coefficient * delta := by
+      have factor : B * (2 * delta) = (2 * B) * delta := by ac_rfl
+      exact (Nat.mul_le_mul_left B twice).trans (factor.le.trans pay)
+    calc
+      _ ≤ coefficient * delta + coefficient * (child + 1) := Nat.add_le_add_right fee _
+      _ = coefficient * (delta + (child + 1)) := (Nat.mul_add ..).symm
+      _ = _ := congrArg (coefficient * ·) (by dsimp only [delta]; omega)
+  have tagged : S.kind q = some tag := by
+    change (prefixKind (.inr r)).map Sum.inr = _
+    simp only [prefixKind, digit, Option.map_some]
+    rfl
+  have paid (z : proc.Z) (child : Request rankedReq)
+      (save : proc.Saves (base, roof, parent, site, current) z child) :=
+    charges waiting a r tag z child digit tagged (replay ▸ save)
+  have frameRoom (z : proc.Z) (child : Request rankedReq)
+      (save : proc.Saves (base, roof, parent, site, current) z child) :
+      (S.encFrame (saved z)).length + 1 ≤ D * allowance := by
+    have charge := paid z child save
+    rw [replay] at charge
+    suffices fit : (S.encFrame (saved z)).length + 1 ≤ allowance from
+      fit.trans (Nat.le_mul_of_pos_left _ Dpos)
+    rcases charge with ⟨_, cost⟩ | ⟨lower, _, _, _, _, drop, cost⟩
+    · have cover := (show B ≤ coefficient by omega).trans
+        (Nat.le_mul_of_pos_right coefficient (Nat.succ_pos parent.rowBudget))
+      change B ≤ coefficient * (parent.rowBudget + 1) at cover
+      change (S.encFrame (saved z)).length + 1 + 2 * (detectorReqEnc child).length ≤
+        2 * (detectorReqEnc q).length + B at cost
+      dsimp only [allowance]
+      omega
+    · have cover := rankCost drop
+      change (S.encFrame (saved z)).length + 1 + 2 * (detectorReqEnc child).length ≤
+        2 * (detectorReqEnc q).length + 4 * (encNat current.place).length +
+        4 * (encOption encIndexedDigitOffset current.pending).length +
+        B * (parent.rowBudget - lower.owner.rowBudget + 1) at cost
+      dsimp only [allowance]
+      omega
+  have digitRun := system_digit_calls (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+    ec e ranked idle owner ownerSpace cap capSpace a r waiting word cursor memory W'
+    (D * allowance) (fun rank => .inl (rankDigit rank)) AnswerOk
+  have parReplay : (system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+      ec e ranked idle owner ownerSpace cap capSpace).par ((.inr (.inr r), waiting), a) =
+      (base, roof, parent, site, current) := replay
+  simp only [parReplay] at digitRun
+  refine digitRun digit active width stateRoom firstRoom checkRoom frameRoom guardOk replyOk ?_
+  intro z rank clear fits found save
+  let child : Request rankedReq := .inl (.inr (.inl rank))
+  have charge := paid z child save
+  rw [replay] at charge
+  rcases charge with ⟨wrong, _⟩ | ⟨lower, selected, hread, hentry, same, drop, cost⟩
+  · change (.inl (.inr (.inl rank)) : Request rankedReq) = _ at wrong
+    cases wrong
+  have sameRank : selected = rank := Option.some.inj (hentry.symm.trans found)
+  subst selected
+  let request : rankedReq := .inr (.inl rank)
+  let fuel := 2 * (rankedReqEnc request).length +
+    coefficient * (lower.owner.rowBudget + 1) + reserve
+  have fit : (S.encFrame (saved z)).length + 1 + fuel ≤ allowance := by
+    have encoded : (rankedReqEnc request).length ≤ (detectorReqEnc child).length :=
+      Nat.le_succ _
+    have cover := rankCost drop
+    change (S.encFrame (saved z)).length + 1 + 2 * (detectorReqEnc child).length ≤
+      2 * (detectorReqEnc q).length + 4 * (encNat current.place).length +
+        4 * (encOption encIndexedDigitOffset current.pending).length +
+        B * (parent.rowBudget - lower.owner.rowBudget + 1) at cost
+    dsimp only [fuel, allowance]
+    omega
+  have paidChild : (S.encFrame (saved z)).length + 1 + D * fuel ≤ D * allowance := by
+    have scaled := Nat.mul_le_mul_left D fit
+    rw [Nat.mul_add] at scaled
+    exact (Nat.add_le_add_right (Nat.le_mul_of_pos_left _ Dpos) _).trans scaled
+  have ownerReplay : owner ((ranked).par ((idle, ordinaryWaiting (m := m) (walk := walk)
+      (scale := scale) (rounds := rounds) ec e ranked idle owner ownerSpace cap capSpace waiting),
+      a)) = parent := by
+    have stampedOwner := congrArg (fun (_, _, parent, _, _) => parent) replay
+    exact stampedOwner
+  have native := lowerRun lower rank clear fits found ownerReplay hread drop
+  have run := system_rank_calls (m := m) (walk := walk) (scale := scale) (rounds := rounds)
+    ec e terminal cap capSpace idle owner ownerSpace a rank (saved z :: waiting) liftRoom native
+  exact ⟨D * fuel, paidChild, by simpa only [clear] using run⟩
+
 end RankedEvaluator
 
 
