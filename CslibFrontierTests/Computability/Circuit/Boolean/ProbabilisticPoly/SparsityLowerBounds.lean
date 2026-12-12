@@ -140,4 +140,23 @@ example {S : ℕ} (P : ProbPoly (ZMod 2) (Fin 4095)) (hS : P.SparsityLe S)
   norm_num at h
   omega
 
+example {S : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 3) (Fin 2 ⊕ Fin 2))
+    (hS : P.SparsityLe S) (herr : P.ComputesWithError 0 1 (compBool 2) ε) :
+    1 ≤ ((2 : ℝ) ^ 1 + 1) * ε + (S : ℝ) / (2 : ℝ) ^ (3 - 1) +
+      (S : ℝ) * (Nat.choose 3 1 : ℝ) * ((1 : ℝ) / (2 : ℝ)) ^ 1 := by
+  simpa using compBool_sparsity_error_tradeoff (b := (1 : ZMod 3)) (by decide)
+    (n := 2) (D := 3) (k := 1) (r := 1) P hS herr
+    (by decide) (by decide) (by decide) (by decide)
+
+example :
+    ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,
+      ∀ {S D : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 2) (Fin m)),
+        (S : ℝ) ≤ (2 : ℝ) ^ ((-1 : ℝ) * (m : ℝ) / c) →
+        (D : ℝ) ≤ (m : ℝ) / c →
+        ε ≤ (2 : ℝ) ^ (-((1 : ℝ) * (m : ℝ) / c)) →
+        P.SparsityLe S →
+        P.DegreeLe D →
+        ¬ P.ComputesWithError (0 : ZMod 2) 1 (andBool m) ε :=
+  not_exists_probPoly_andBool (R := ZMod 2) (by decide) (d := -1) (e := 1) (by norm_num)
+
 end CslibFrontierTests.ProbabilisticPolySparsityLowerBounds
