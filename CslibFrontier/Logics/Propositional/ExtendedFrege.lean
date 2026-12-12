@@ -185,12 +185,17 @@ theorem RefutableInSize.not_exists_eval {Γ : List (Formula V)} {s : ℕ} (h : R
   have := hL.eval hbot hσ
   simp at this
 
-/-- **Injective atom relabelling for Extended Frege**: mapping an injective `f : α → β` across
-hypotheses, target, and proof lines preserves `EF.IsProof`. -/
-theorem IsProof.mapAtoms {α β : Type*} {f : α → β} (hf : Function.Injective f)
-    {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L) :
-    IsProof (Γ.map (Proposition.subst (var ∘ f))) (φ.subst (var ∘ f))
-      (L.map (Proposition.subst (var ∘ f))) := by
+/-- **Injective atom relabelling with hypothesis/target change for Extended Frege**: mapping an
+injective `f : α → β` across proof lines preserves `EF.IsProof` for any new hypotheses `Γ'` and
+target `φ'` containing the mapped hypotheses `Γ` and avoiding `f v` whenever `v` is fresh for `Γ`
+and `φ`. -/
+theorem IsProof.mapAtoms_to {α β : Type*} {f : α → β} (hf : Function.Injective f)
+    {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L)
+    {Γ' : List (Formula β)} {φ' : Formula β}
+    (hΓ_sub : ∀ γ ∈ Γ, γ.subst (var ∘ f) ∈ Γ')
+    (hΓ_fresh : ∀ v, (∀ γ ∈ Γ, v ∉ γ.atoms) → v ∉ φ.atoms → ∀ γ' ∈ Γ', f v ∉ γ'.atoms)
+    (hφ_fresh : ∀ v, (∀ γ ∈ Γ, v ∉ γ.atoms) → v ∉ φ.atoms → f v ∉ φ'.atoms) :
+    IsProof Γ' φ' (L.map (Proposition.subst (var ∘ f))) := by
   have hmem : ∀ (ψ : Formula α) (v : α),
       f v ∈ (ψ.subst (var ∘ f)).atoms → v ∈ ψ.atoms := by
     intro ψ v hv
@@ -199,18 +204,31 @@ theorem IsProof.mapAtoms {α β : Type*} {f : α → β} (hf : Function.Injectiv
     exact hf hva ▸ ha
   induction h with
   | nil => exact .nil
-  | hyp _ hψ ih => exact ih.hyp (List.mem_map_of_mem hψ)
+  | hyp _ hψ ih => exact ih.hyp (hΓ_sub _ hψ)
   | ax _ hax ih => exact ih.ax (hax.subst _)
   | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
   | @ext L₀ v ψ _ hvψ hvΓ hvφ hvL ih =>
     simp only [List.map_cons, Frege.subst_iff]
-    refine ih.ext (fun hv => hvψ (hmem ψ v hv)) ?_ (fun hv => hvφ (hmem φ v hv)) ?_
-    · intro γ' hγ' hv
-      obtain ⟨γ, hγ, rfl⟩ := List.mem_map.1 hγ'
-      exact hvΓ γ hγ (hmem γ v hv)
-    · intro χ' hχ' hv
-      obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
-      exact hvL χ hχ (hmem χ v hv)
+    refine ih.ext (fun hv => hvψ (hmem ψ v hv)) (hΓ_fresh v hvΓ hvφ) (hφ_fresh v hvΓ hvφ) ?_
+    intro χ' hχ' hv
+    obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
+    exact hvL χ hχ (hmem χ v hv)
+
+/-- **Injective atom relabelling for Extended Frege**: mapping an injective `f : α → β` across
+hypotheses, target, and proof lines preserves `EF.IsProof`. -/
+theorem IsProof.mapAtoms {α β : Type*} {f : α → β} (hf : Function.Injective f)
+    {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L) :
+    IsProof (Γ.map (Proposition.subst (var ∘ f))) (φ.subst (var ∘ f))
+      (L.map (Proposition.subst (var ∘ f))) := by
+  have hmem : ∀ (ψ : Formula α) (v : α), f v ∈ (ψ.subst (var ∘ f)).atoms → v ∈ ψ.atoms := by
+    intro ψ v hv
+    obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ ψ (f v)).1 hv
+    simp only [Function.comp_apply, Proposition.atoms, List.mem_singleton] at hva
+    exact hf hva ▸ ha
+  refine h.mapAtoms_to hf (fun _ hγ => List.mem_map_of_mem hγ) (fun v hvΓ _ γ' hγ' hv => ?_)
+    (fun v _ hvφ hv => hvφ (hmem φ v hv))
+  obtain ⟨γ, hγ, rfl⟩ := List.mem_map.1 hγ'
+  exact hvΓ γ hγ (hmem γ v hv)
 
 /-- **Linear-size partial constant substitution for closed `EF` proofs**: in any `EF` proof of a
 target formula `φ` from no hypotheses (`Γ = []`), substituting Boolean constants (`⊤` / `⊥`) on
@@ -343,6 +361,21 @@ def gateFormula {n g : ℕ} (w : Wire n g → V)
   | .not, ws => Proposition.neg (var (w (ws 0)))
   | .and, ws => .and (var (w (ws 0))) (var (w (ws 1)))
   | .or, ws => .or (var (w (ws 0))) (var (w (ws 1)))
+
+@[simp] theorem gateFormula_const_false {n g : ℕ} (w : Wire n g → V) (ws : Fin 0 → Wire n g) :
+    gateFormula w ⟨.const false, ws⟩ = ⊥ := by rfl
+
+@[simp] theorem gateFormula_const_true {n g : ℕ} (w : Wire n g → V) (ws : Fin 0 → Wire n g) :
+    gateFormula w ⟨.const true, ws⟩ = ⊤ := by rfl
+
+@[simp] theorem gateFormula_not {n g : ℕ} (w : Wire n g → V) (ws : Fin 1 → Wire n g) :
+    gateFormula w ⟨.not, ws⟩ = Proposition.neg (var (w (ws 0))) := by rfl
+
+@[simp] theorem gateFormula_and {n g : ℕ} (w : Wire n g → V) (ws : Fin 2 → Wire n g) :
+    gateFormula w ⟨.and, ws⟩ = .and (var (w (ws 0))) (var (w (ws 1))) := by rfl
+
+@[simp] theorem gateFormula_or {n g : ℕ} (w : Wire n g → V) (ws : Fin 2 → Wire n g) :
+    gateFormula w ⟨.or, ws⟩ = .or (var (w (ws 0))) (var (w (ws 1))) := by rfl
 
 /-- Evaluating `gateFormula w line` under `σ` agrees with `Boolean.interpretation` on the wire
 values `a ↦ σ (w (line.wires a))`. -/

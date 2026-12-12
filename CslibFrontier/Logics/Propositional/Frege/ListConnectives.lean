@@ -41,7 +41,6 @@ injection / `andList` elimination, and negated-disjunction projection.
 * `Cslib.Logic.PL.Frege.DerivesIn.dMp3`, `Cslib.Logic.PL.Frege.DerivesIn.dMp4`,
   `Cslib.Logic.PL.Frege.derivesIn_andList_of_forall`,
   `Cslib.Logic.PL.Frege.derivesIn_listConnective_mem`,
-  `Cslib.Logic.PL.Frege.derivesIn_efq`,
   `Cslib.Logic.PL.Frege.derivesIn_orList_elim_of_forall`,
   `Cslib.Logic.PL.Frege.derivesIn_not_orList_imp_not_mem`: `DerivesIn` combinators.
 -/
@@ -183,22 +182,10 @@ theorem DerivesIn.dMp4 {V : Type*} {Γ : List (Formula V)} {A B C D E : Formula 
   ((h₁.dMp3 h₂ h₃ h₄).dMp h₅).mono (by simp only [Proposition.size]; omega)
 
 /-- Derive `⊥ → T` (ex falso quodlibet) in `Frege` of symbol size `≤ 20 * (T.size + 3)`. -/
-theorem derivesIn_efq {V : Type*} (Γ : List (Formula V)) (T : Formula V) :
-    DerivesIn Γ (imp ⊥ T) (20 * (T.size + 3)) := by
-  have h1 : IsProof Γ [imp ⊥ (Proposition.neg (Proposition.neg T))] :=
-    IsProof.nil.ax (IsAxiom.k ⊥ (Proposition.neg T))
-  have h2 := h1.ax (IsAxiom.dne T)
-  have h3 := h2.ax (IsAxiom.k (imp (Proposition.neg (Proposition.neg T)) T) ⊥)
-  have h4 := h3.mp (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
-  have h5 := h4.ax (IsAxiom.s ⊥ (Proposition.neg (Proposition.neg T)) T)
-  have h6 := h5.mp (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
-  have h7 := h6.mp
-    (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)))))
-    List.mem_cons_self
-  refine ⟨_, h7, List.mem_cons_self, ?_⟩
-  simp only [proofSize_cons, proofSize_nil, Proposition.size, Proposition.neg, Bot.bot]
-  omega
+private theorem derivesIn_efq {V : Type*} (Γ : List (Formula V)) (T : Formula V) :
+    DerivesIn Γ (imp ⊥ T) (20 * (T.size + 3)) :=
+  ((DerivesIn.dAx (.k ⊥ (Proposition.neg T))).trans (DerivesIn.dAx (.dne T))).mono
+    (by simp only [Proposition.size]; omega)
 
 /-- Disjunction elimination over `orList xs` in `Frege` with explicit symbol-size bound. -/
 theorem derivesIn_orList_elim_of_forall {V : Type*} {Γ : List (Formula V)} {T : Formula V}
