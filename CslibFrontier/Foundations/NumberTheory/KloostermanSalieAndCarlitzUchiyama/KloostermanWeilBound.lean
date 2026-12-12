@@ -420,7 +420,8 @@ theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZM
     rw [hS_eq_K]
     have hstep := stepanov_kloosterman_trace_sum_le E_m ha_m_ne hlarge_m
     have hsqrt_pow : Real.sqrt (Fintype.card E_m) = (Real.sqrt q₀) ^ m := by
-      rw [hcard_Em, Nat.cast_pow, sqrt_natCast_pow]
+      rw [hcard_Em, Nat.cast_pow, Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity),
+        ← pow_mul, mul_comm, pow_mul, Real.sq_sqrt (Nat.cast_nonneg q₀)]
     rwa [hsqrt_pow] at hstep
   have hsqrt_pos : 0 < Real.sqrt q₀ := Real.sqrt_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
   have hall_le := pole_blowup_norm_le α_vec hsqrt_pos hpow_bound

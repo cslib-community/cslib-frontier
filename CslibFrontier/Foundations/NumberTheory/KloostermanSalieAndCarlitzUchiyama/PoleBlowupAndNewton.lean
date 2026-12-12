@@ -43,10 +43,9 @@ To avoid `let` bindings inside theorem statements, the reversed-index coefficien
 product `∏ i, (X - C (α i))` is given the `@[expose]` definition `rootProdRevCoeff`. The universal
 Newton–Girard identity (`newton_vieta_identity`) is kept `private` inside this module as the shared
 internal engine for `power_sums_eq_of_recurrence`, `power_sum_top_isolation`, and
-`multiset_prod_roots_sum_and_inv_sum`. Lightweight polynomial degree/coefficient utilities
-(`natDegree_mul_le_of_le`, `coeff_finset_sum`, `natDegree_sum_lt`,
-`eq_C_mul_X_add_C_of_natDegree_eq_one`) are placed here so both the Stepanov and Carlitz–Frobenius
-submodules can import them without cyclic dependencies.
+`multiset_prod_roots_sum_and_inv_sum`. Lightweight polynomial degree utilities
+(`natDegree_mul_le_of_le`, `natDegree_sum_lt`) are placed here so both the Stepanov and
+Carlitz–Frobenius submodules can import them without cyclic dependencies.
 
 ## References
 
@@ -61,7 +60,7 @@ namespace Cslib.NumberTheory
 open Finset Polynomial
 open scoped BigOperators
 
-/-! ### Lightweight polynomial degree and coefficient utilities -/
+/-! ### Lightweight polynomial degree utilities -/
 
 section PolyUtils
 
@@ -73,11 +72,6 @@ theorem natDegree_mul_le_of_le {A B : R[X]} {a b : ℕ}
     (A * B).natDegree ≤ a + b :=
   natDegree_mul_le.trans (Nat.add_le_add hA hB)
 
-/-- Coefficient extraction distributes over finite sums of polynomials. -/
-theorem coeff_finset_sum (s : Finset ι) (g : ι → R[X]) (n : ℕ) :
-    (∑ i ∈ s, g i).coeff n = ∑ i ∈ s, (g i).coeff n :=
-  map_sum (lcoeff R n) g s
-
 /-- Strict `natDegree` bound for a finite sum of polynomials. -/
 theorem natDegree_sum_lt (s : Finset ι) (f : ι → R[X])
     {b : ℕ} (hb : 0 < b) (hf : ∀ i ∈ s, (f i).natDegree < b) :
@@ -87,18 +81,6 @@ theorem natDegree_sum_lt (s : Finset ι) (f : ι → R[X])
   omega
 
 end PolyUtils
-
-/-- Any polynomial of `natDegree = 1` over a commutative ring expands as `C c₁ * X + C c₀`. -/
-theorem eq_C_mul_X_add_C_of_natDegree_eq_one {S : Type*} [CommRing S] {g : S[X]}
-    (hg : g.natDegree = 1) :
-    g = C (g.coeff 1) * X + C (g.coeff 0) := by
-  ext k
-  have hk_cases : k = 0 ∨ k = 1 ∨ 2 ≤ k := by omega
-  rcases hk_cases with rfl | rfl | hk2
-  · simp
-  · simp
-  · rw [coeff_eq_zero_of_natDegree_lt (by omega : g.natDegree < k), coeff_add, coeff_C_mul,
-      coeff_X, ite_eq_right (by omega), mul_zero, zero_add, coeff_C, ite_eq_right (by omega)]
 
 /-! ### Pole-blowup amplification for complex power sums -/
 

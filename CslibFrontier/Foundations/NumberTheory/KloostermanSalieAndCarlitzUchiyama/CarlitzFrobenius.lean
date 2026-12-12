@@ -92,7 +92,7 @@ theorem monicOfTuple_monic_and_deg [Nontrivial R] (n : ℕ) (c : Fin n → R) :
 theorem monicOfTuple_coeff_lt {n : ℕ} (c : Fin n → R) {k : ℕ} (hk : k < n) :
     (monicOfTuple n c).coeff k = c ⟨k, hk⟩ := by
   dsimp only [monicOfTuple]
-  rw [coeff_add, coeff_X_pow, ite_eq_right (by omega), zero_add, coeff_finset_sum,
+  rw [coeff_add, coeff_X_pow, ite_eq_right (by omega), zero_add, finsetSum_coeff,
     sum_eq_single ⟨k, hk⟩]
   · simp [coeff_C_mul, coeff_X_pow]
   · intro j _ hj
@@ -276,12 +276,6 @@ theorem le_sqrt_pow_of_two_mul_le {q B m : ℕ} (hq2 : 2 ≤ q) (hm : 2 * B ≤ 
       _ ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm
       _ ≤ q ^ m := Nat.pow_le_pow_left hq2 m
   exact Nat.le_sqrt.mpr (by rwa [← sq])
-
-/-- `Real.sqrt ((q : ℝ) ^ m) = (Real.sqrt q) ^ m` for natural `q, m`. -/
-theorem sqrt_natCast_pow (q m : ℕ) : Real.sqrt ((q : ℝ) ^ m) = (Real.sqrt q) ^ m := by
-  induction m with
-  | zero => simp
-  | succ m ih => rw [pow_succ, pow_succ, Real.sqrt_mul (by positivity), ih]
 
 private theorem sum_range_mul_add {M : Type*} [AddCommMonoid M] (r m : ℕ) (f : ℕ → M) :
     (∑ i ∈ range (r * m), f i) = ∑ k ∈ range r, ∑ j ∈ range m, f (r * j + k) := by

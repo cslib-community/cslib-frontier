@@ -103,7 +103,7 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
   rw [heval_fu]
   by_cases hd_eq1 : f.natDegree = 1
   · have hfu_eq : fu = C (fu.coeff 1) * X + C (fu.coeff 0) :=
-      eq_C_mul_X_add_C_of_natDegree_eq_one (hfu_deg.trans hd_eq1)
+      eq_X_add_C_of_natDegree_le_one (hfu_deg.trans hd_eq1).le
     have hc1_ne : fu.coeff 1 ≠ 0 := by
       have hd_fu : fu.natDegree = 1 := hfu_deg.trans hd_eq1
       rw [← hd_fu, coeff_natDegree]
@@ -292,7 +292,7 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
       · subst hk0
         rw [Nat.sub_zero, hM0, ← hPL_deg_mon.2, hPL_deg_mon.1.coeff_natDegree]
       · dsimp only [P_L]
-        rw [coeff_add, coeff_X_pow, ite_eq_right (by omega), zero_add, coeff_finset_sum,
+        rw [coeff_add, coeff_X_pow, ite_eq_right (by omega), zero_add, finsetSum_coeff,
           sum_eq_single k]
         · simp [coeff_C_mul, coeff_X_pow]
         · intro j hj hjk
@@ -351,7 +351,8 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
     rw [hS_eq_sum]
     have hstep := stepanov_poly_trace_sum_le E_m f_m (hfm_deg ▸ by omega) (hfm_deg ▸ hd) hlarge_m
     have hsqrt_pow : Real.sqrt (Fintype.card E_m) = (Real.sqrt q₀) ^ m := by
-      rw [hcard_Em, Nat.cast_pow, sqrt_natCast_pow]
+      rw [hcard_Em, Nat.cast_pow, Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity),
+        ← pow_mul, mul_comm, pow_mul, Real.sq_sqrt (Nat.cast_nonneg q₀)]
     rwa [hfm_deg, hsqrt_pow] at hstep
   have hsqrt_pos : 0 < Real.sqrt q₀ := Real.sqrt_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
   have hall_le := pole_blowup_norm_le α_vec hsqrt_pos hpow_bound
@@ -599,7 +600,7 @@ theorem exists_noncanonical_addChar_artinSchreier_counterexample :
           rw [hf_deg, hrhs_deg] at this
           omega
         have hh_expand : h = C (h.coeff 1) * X + C (h.coeff 0) :=
-          eq_C_mul_X_add_C_of_natDegree_eq_one hh_deg1
+          eq_X_add_C_of_natDegree_le_one hh_deg1.le
         have hh2_eq : h ^ 2 = C (h.coeff 1 ^ 2) * X ^ 2 + C (h.coeff 0 ^ 2) := by
           conv_lhs => rw [hh_expand]
           rw [add_pow_char _ _ 2, mul_pow, ← C_pow, ← C_pow]

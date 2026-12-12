@@ -245,7 +245,7 @@ private theorem sum_norm_interval_fourier_le (a₀ : ZMod p) {L : ℕ} (hL : L �
           simp only [Bool.false_eq_true, ↓reduceIte]
           have hconj : star ((1 : ℂ) - ZMod.stdAddChar (r : ZMod p)) =
               (1 : ℂ) - ZMod.stdAddChar (-(r : ZMod p)) := by
-            rw [star_sub, star_one, addChar_star_apply]
+            rw [star_sub, star_one, ← starRingEnd_apply, ← AddChar.map_neg_eq_conj]
           rw [← hconj, norm_star, hpos_r]
         · dsimp only [pmMap]
           simpa only [↓reduceIte] using hpos_r

@@ -89,7 +89,7 @@ private theorem kloostermanSum_im_eq_zero (ψ : AddChar F ℂ) (a b : F) :
     refine Fintype.sum_equiv negEquiv _ _ fun x => ?_
     change star (ψ (a * (x : F) + b * ((x⁻¹ : Fˣ) : F))) =
       ψ (a * ((-x : Fˣ) : F) + b * (((-x)⁻¹ : Fˣ) : F))
-    rw [addChar_star_apply]
+    rw [← starRingEnd_apply, ← AddChar.map_neg_eq_conj]
     congr 1
     have hneg_inv : (((-x)⁻¹ : Fˣ) : F) = -((x⁻¹ : Fˣ) : F) := by
       rw [Units.val_inv_eq_inv_val, Units.val_neg, inv_neg, Units.val_inv_eq_inv_val]
@@ -161,7 +161,8 @@ private theorem sum_norm_sq_kloostermanSum {ψ : AddChar F ℂ} (hψ : ψ ≠ 1)
       refine sum_congr rfl fun y _ => ?_
       rw [mul_sum]
       refine sum_congr rfl fun a _ => ?_
-      rw [addChar_star_apply, ← ψ.map_add_eq_mul, ← ψ.map_add_eq_mul]
+      rw [← starRingEnd_apply, ← AddChar.map_neg_eq_conj, ← ψ.map_add_eq_mul,
+        ← ψ.map_add_eq_mul]
       congr 1
       ring
     rw [hswap2]

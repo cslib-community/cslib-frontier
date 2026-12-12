@@ -46,10 +46,9 @@ diagonal-hypersurface, and Carlitz–Uchiyama developments:
 Finite-field additive characters are kept in Mathlib's `AddChar F ℂ` form, with `traceAddChar`
 exposed as `ZMod.stdAddChar.compAddMonoidHom (Algebra.trace (ZMod p) F).toAddMonoidHom` so
 downstream proofs can rewrite directly via `Algebra.trace` and `ZMod.stdAddChar`. Helper lemmas
-shared across sibling submodules (`addChar_norm_one`, `addChar_star_apply`,
-`sum_units_eq_sum_sub_zero`, `sum_addChar_mul_left_eq_zero`, `trace_algEquiv`,
-`trace_pow_sub_self`) are exported in `Cslib.NumberTheory` to avoid duplicating character
-boilerplate.
+shared across sibling submodules (`addChar_norm_one`, `sum_units_eq_sum_sub_zero`,
+`sum_addChar_mul_left_eq_zero`, `trace_algEquiv`, `trace_pow_sub_self`) are exported in
+`Cslib.NumberTheory` to avoid duplicating character boilerplate.
 
 ## References
 
@@ -97,11 +96,6 @@ theorem addChar_norm_one [Finite F] (ψ : AddChar F ℂ) (x : F) :
   have hnorm_pow : ‖ψ x‖ ^ p = 1 := by
     rw [← norm_pow, hpow1, norm_one]
   exact (pow_eq_one_iff_of_nonneg (norm_nonneg _) (ringChar_pos_of_finite_field F).ne').mp hnorm_pow
-
-/-- Complex conjugation of an additive character on a finite field negates its argument. -/
-theorem addChar_star_apply [Finite F] (ψ : AddChar F ℂ) (x : F) :
-    star (ψ x) = ψ (-x) :=
-  AddChar.starComp_apply (ringChar_pos_of_finite_field F) x
 
 /-- Every value of a multiplicative character `χ : MulChar F ℂ` on a unit of a finite field has
 norm `1`. -/

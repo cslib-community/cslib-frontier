@@ -59,7 +59,7 @@ namespace Cslib.NumberTheory
 open Finset Polynomial
 open scoped BigOperators
 
-/-! ### Trace-fiber summation and Hasse-derivative monomial formula -/
+/-! ### Trace-fiber summation -/
 
 /-- Converts a uniform upper bound on every fiber `{x | trFn x = c}` into an `O(p * C_err)` bound
 on the additive character sum `∑ x, ZMod.stdAddChar (trFn x)`. -/
@@ -115,12 +115,6 @@ theorem norm_sum_stdAddChar_fiber_le {p : ℕ} [Fact p.Prime] {α : Type*} [Fint
         field_simp [hp_ne]
         ring
 
-/-- Closed form for the `b`-th Hasse derivative of `X ^ n`. -/
-theorem hasseDeriv_X_pow_eq {R : Type*} [CommSemiring R] (b n : ℕ) :
-    hasseDeriv b ((X : R[X]) ^ n) = C ((n.choose b : ℕ) : R) * X ^ (n - b) := by
-  have h1 : (X : R[X]) ^ n = monomial n (1 : R) := (monomial_one_right_eq_X_pow n).symm
-  rw [h1, hasseDeriv_monomial, mul_one, C_mul_X_pow_eq_monomial]
-
 /-! ### Linear algebra, auxiliary polynomial construction, and Stepanov parameters -/
 
 /-- Polynomial decomposition modulo `G` with pole factor `K` and degree bound `B`:
@@ -175,7 +169,7 @@ theorem exists_stepanov_aux_poly {E : Type*} [Field E] [Fintype E]
     obtain ⟨⟨e₀, j₀, k₀⟩, hne0⟩ := hv_ne
     refine ⟨e₀, j₀, fun h0 => hne0 ?_⟩
     have hc := congrArg (fun P : E[X] => P.coeff k₀.val) h0
-    rw [coeff_zero, coeff_finset_sum, sum_eq_single k₀] at hc
+    rw [coeff_zero, finsetSum_coeff, sum_eq_single k₀] at hc
     · simpa only [coeff_C_mul, coeff_X_pow, ↓reduceIte, mul_one] using hc
     · intro k _ hk
       have hval_ne : k₀.val ≠ k.val := fun hv => hk (Fin.ext hv.symm)
@@ -470,19 +464,12 @@ theorem sum_prod_ne_zero_of_unique_coeff {E : Type*} [Semiring E] [DecidableEq E
   obtain ⟨u₀, hu₀_mem, k₀, hc_ne, hc_other⟩ := huniq nzSet rfl hnz_ne
   intro hsum0
   have hc := congrArg (fun P : E[X] => P.coeff k₀) hsum0
-  rw [coeff_zero, coeff_finset_sum, sum_eq_single u₀] at hc
+  rw [coeff_zero, finsetSum_coeff, sum_eq_single u₀] at hc
   · exact hc_ne hc
   · intro u hu hne
     exact hc_other u hu hne
   · intro hnot
     exact absurd hu₀_mem hnot
-
-/-- Mixed-radix bound `a * E + b < p * E` for `a < p` and `b < E`. -/
-theorem mul_add_lt_mul {a b p E : ℕ} (ha : a < p) (hb : b < E) :
-    a * E + b < p * E :=
-  calc a * E + b < a * E + E := Nat.add_lt_add_left hb _
-    _ = (a + 1) * E := (Nat.succ_mul a E).symm
-    _ ≤ p * E := Nat.mul_le_mul_right E ha
 
 /-! ### Coarse Stepanov bound for polynomial additive trace sums -/
 
@@ -702,8 +689,9 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
                     conv_lhs => rw [← hpE]
                     ring
               _ = _ := by rw [hpE]
-          have hlt_Q : ((u.fst.val * d) % p) * E_step + u.snd.val < Q :=
-            hpE ▸ mul_add_lt_mul (Nat.mod_lt (u.fst.val * d) hp_prime.pos) u.snd.isLt
+          have hlt_Q : ((u.fst.val * d) % p) * E_step + u.snd.val < Q := by
+            rw [← hpE, Nat.mul_comm _ E_step]
+            exact Nat.mul_add_lt_mul_of_lt_of_lt (Nat.mod_lt _ hp_prime.pos) u.snd.isLt
           rw [hrew, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt_Q]
         have hm_eq : ((u₁.fst.val * d) % p) * E_step + u₁.snd.val =
             ((u₂.fst.val * d) % p) * E_step + u₂.snd.val := by

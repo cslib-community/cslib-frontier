@@ -115,7 +115,7 @@ theorem stepanov_kloosterman_trace_sum_le {p : ℕ} [Fact p.Prime]
     let Gc : E[X] := ∑ i ∈ range n, Ac ^ (p ^ i) * X ^ (E_step - p ^ i)
     have hGc_c0 : Gc.coeff 0 = a ^ E_step := by
       dsimp only [Gc]
-      rw [coeff_finset_sum, sum_eq_single (n - 1)]
+      rw [finsetSum_coeff, sum_eq_single (n - 1)]
       · have hexp0 : E_step - p ^ (n - 1) = 0 := by
           rw [hE_def]
           exact Nat.sub_self _
@@ -231,7 +231,8 @@ theorem stepanov_kloosterman_trace_sum_le {p : ℕ} [Fact p.Prime]
               have hexp_split : Ni - uv.snd = (Ni - s) + uv.fst := by omega
               refine ⟨0, hasseDeriv uv.fst Ac * C ((Ni.choose uv.snd : ℕ) : E) * X ^ uv.fst,
                 ?_, ?_⟩
-              · rw [zero_mul, zero_add, hasseDeriv_X_pow_eq, hexp_split, pow_add]
+              · rw [zero_mul, zero_add, ← monomial_one_right_eq_X_pow Ni, hasseDeriv_monomial,
+                  mul_one, ← C_mul_X_pow_eq_monomial, hexp_split, pow_add]
                 ring
               · have hd1 : (hasseDeriv uv.fst Ac).natDegree ≤ 2 :=
                   (natDegree_hasseDeriv_le _ _).trans ((Nat.sub_le _ _).trans hAc_deg)
@@ -329,7 +330,8 @@ theorem stepanov_kloosterman_trace_sum_le {p : ℕ} [Fact p.Prime]
               omega
             refine ⟨C ((degX.choose uv.fst : ℕ) : E) * X ^ (degX - uv.fst) * Rv,
               C ((degX.choose uv.fst : ℕ) : E) * X ^ (j.val + uv.fst) * Wv, ?_, ?_⟩
-            · rw [hasseDeriv_X_pow_eq, hRWv]
+            · rw [← monomial_one_right_eq_X_pow degX, hasseDeriv_monomial, mul_one,
+                ← C_mul_X_pow_eq_monomial, hRWv]
               calc C ((degX.choose uv.fst : ℕ) : E) * X ^ (degX - uv.fst) *
                     (Gc * Rv + X ^ ((p - 1 - e.val) * E_step - 2 * uv.snd) * Wv)
                   = Gc * (C ((degX.choose uv.fst : ℕ) : E) * X ^ (degX - uv.fst) * Rv) +
@@ -409,10 +411,12 @@ theorem stepanov_kloosterman_trace_sum_le {p : ℕ} [Fact p.Prime]
       have hexp_inj : ∀ u₁ ∈ nzSet, ∀ u₂ ∈ nzSet, expVal u₁ = expVal u₂ → u₁ = u₂ := by
         intro u₁ _ u₂ _ heq
         dsimp only [expVal] at heq
-        have hlt1 : u₁.fst.val * E_step + u₁.snd.val < Q :=
-          hpE ▸ mul_add_lt_mul u₁.fst.isLt u₁.snd.isLt
-        have hlt2 : u₂.fst.val * E_step + u₂.snd.val < Q :=
-          hpE ▸ mul_add_lt_mul u₂.fst.isLt u₂.snd.isLt
+        have hlt1 : u₁.fst.val * E_step + u₁.snd.val < Q := by
+          rw [← hpE, Nat.mul_comm _ E_step]
+          exact Nat.mul_add_lt_mul_of_lt_of_lt u₁.fst.isLt u₁.snd.isLt
+        have hlt2 : u₂.fst.val * E_step + u₂.snd.val < Q := by
+          rw [← hpE, Nat.mul_comm _ E_step]
+          exact Nat.mul_add_lt_mul_of_lt_of_lt u₂.fst.isLt u₂.snd.isLt
         have hmod_eq : u₁.fst.val * E_step + u₁.snd.val = u₂.fst.val * E_step + u₂.snd.val := by
           have h1 : (kMin u₁ * Q + (u₁.fst.val * E_step + u₁.snd.val)) % Q =
               (kMin u₂ * Q + (u₂.fst.val * E_step + u₂.snd.val)) % Q := by
