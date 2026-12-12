@@ -10,19 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
-import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Data.Fintype.Sum
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import CslibFrontier.Tactic.SumRing
 
 /-!
-# Single-cut transition-amplitude, phase-state fidelity, and linear synthesis bounds
+# Single-cut transition-amplitude, phase-state fidelity, and output-support bounds
 
 Transition-amplitude cut factorization (`exists_run_glue_cut_factorization`), quadratic phase-state
-preparation fidelity bound (`sq_fidelity_phaseState_mul_le_of_capped`), and Walsh–Hadamard coherent
-`𝔽₂` linear synthesis cut-rank bound (`cutRank_linBlockMatrix_le_of_capped`).
-`card_le_of_output_support_cut` bounds the size of a family separated by crossing the
-two parts of an input. Only the designated output bits need to be correct.
+preparation fidelity bound (`sq_fidelity_phaseState_mul_le_of_capped`), and the single-cut
+output-support fooling-set bound (`card_le_of_output_support_cut`) for basis outputs with
+unrestricted ancilla garbage and input-dependent phases.
 -/
 
 public section
@@ -39,22 +35,6 @@ private theorem card_cut_prod_bool {E_fin : Type} (Ecut : Set E_fin) [Fintype Ec
     rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
   simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, hE, mul_comm]
   push_cast; rfl
-
-private theorem sign_dotProduct_eq_prod {α : Type*} (s : Finset α)
-    (y : α → Bool) (v : α → ZMod 2) :
-    (if decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) then (-1 : ℂ) else 1) =
-      ∏ j ∈ s, if y j && decide (v j = 1) then (-1 : ℂ) else 1 := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.prod_insert ha, ← ih]
-    have hbool : ∀ (b : Bool) (va u : ZMod 2),
-        decide (BitString.bitVal (ZMod 2) b * va + u = 1) =
-          bne (b && decide (va = 1)) (decide (u = 1)) := by decide
-    rw [hbool]
-    cases (y a && decide (v a = 1)) <;>
-      cases decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) <;> norm_num
 
 open Classical in
 /-- Transition-amplitude cut factorization across any vertex cut `P` of a `CappedWireNet`. -/
@@ -284,165 +264,19 @@ theorem sq_fidelity_phaseState_mul_le_of_capped {n N : ℕ}
     _ ≤ 4 * (2 : ℝ) ^ Ecut.ncard := by linarith [pow_pos (two_pos : (0 : ℝ) < 2) Ecut.ncard]
 
 open Classical in
-/-- Single-cut linear synthesis bound via Walsh-Hadamard duality on `CappedWireNet`: if `C`
-coherently computes `|Quantum.glue e x x₀⟩ ↦ |Quantum.glue e (boolMulVec R x) x₀⟩`, then across any
-cut `P`, the joint input/output cut `U ⊆ Fin (2 * n)` satisfies
-`(linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank U ≤ |G.edgeCut P| + 1`. -/
-theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
-    {C : Quantum.Circuit N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
-    {A : Set (Fin N)} (heA : Set.range e ⊆ A)
-    {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}
-    (hsplit : ∀ y x : Fin N → Bool,
-      (C.matrix : Matrix _ _ ℂ) y x =
-        (evalAct L : Matrix (↥A → Bool) (↥A → Bool) ℂ) (A.domRestrict y) (A.domRestrict x) *
-          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x q.val))
-    {V_fin E_fin : Type} [Fintype V_fin] [Fintype E_fin] [DecidableEq E_fin]
-    (G : Multigraph V_fin E_fin) (inVert outVert : ↥A ↪ V_fin)
-    (F : V_fin → (↥A → Bool) → (↥A → Bool) → (E_fin → Bool) → ℂ)
-    (hcontract : ∀ y x : ↥A → Bool, evalAct L y x = ∑ γ : E_fin → Bool, ∏ v : V_fin, F v x y γ)
-    (hloc_in : ∀ v x₁ x₂ y γ, (∀ q, inVert q = v → x₁ q = x₂ q) → F v x₁ y γ = F v x₂ y γ)
-    (hloc_out : ∀ v x y₁ y₂ γ, (∀ q, outVert q = v → y₁ q = y₂ q) → F v x y₁ γ = F v x y₂ γ)
-    (hloc_edge : ∀ v x y γ₁ γ₂, Set.EqOn γ₁ γ₂ (G.incidenceSet v) → F v x y γ₁ = F v x y γ₂)
-    (R : Matrix (Fin n) (Fin n) (ZMod 2))
-    (hlin : ∀ x : Fin n → Bool,
-      C.run (Quantum.glue e x x₀) = Quantum.ket (Quantum.glue e (boolMulVec R x) x₀))
-    (leaf2n : Fin (2 * n) ↪ V_fin)
-    (hleaf_in : ∀ i : Fin n, leaf2n (inl2n n i) = inVert ⟨e i, heA ⟨i, rfl⟩⟩)
-    (hleaf_out : ∀ j : Fin n, leaf2n (inr2n n j) = outVert ⟨e j, heA ⟨j, rfl⟩⟩)
-    (P : Set V_fin) :
-    (linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank {k | leaf2n k ∈ P} ≤
-      (G.edgeCut P).ncard + 1 := by
-  let Ecut : Set E_fin := G.edgeCut P
-  let U : Set (Fin (2 * n)) := {k | leaf2n k ∈ P}
-  let X : Set (Fin n) := {i | inVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P}
-  let Y : Set (Fin n) := {j | outVert ⟨e j, heA ⟨j, rfl⟩⟩ ∈ P}
-  let glueU := (Equiv.piEquivPiSubtypeProd (· ∈ U) fun _ => Bool).symm
-  let glueX := (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm
-  let glueY := (Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool).symm
-  obtain ⟨Φ', Ψ', hrun_cut⟩ := exists_run_glue_cut_factorization x₀ heA hsplit G inVert outVert F
-    hcontract hloc_in hloc_out hloc_edge P
-  have hamp_wx (xP : X → Bool) (xPc : ↥Xᶜ → Bool) (wP : Y → Bool) (wPc : ↥Yᶜ → Bool) :
-      (if glueY (wP, wPc) = boolMulVec R (glueX (xP, xPc)) then (1 : ℂ) else 0) =
-        ∑ τ : Ecut → Bool, Φ' xP wP τ * Ψ' xPc wPc τ := by
-    have hinj : (Quantum.glue e (glueY (wP, wPc)) x₀ =
-        Quantum.glue e (boolMulVec R (glueX (xP, xPc))) x₀) ↔
-        glueY (wP, wPc) = boolMulVec R (glueX (xP, xPc)) :=
-      (Function.LeftInverse.injective (g := (· ∘ e)) (Quantum.glue_comp e · x₀)).eq_iff
-    refine (if_congr hinj.symm rfl rfl).trans ?_
-    simpa only [hlin, Quantum.ket_apply] using hrun_cut xP xPc wP wPc
-  have hglue_emb (emb : Fin n → Fin (2 * n)) (S : Set (Fin n)) (hemb : ∀ i, emb i ∈ U ↔ i ∈ S)
-      (a : U → Bool) (b : ↥Uᶜ → Bool) (i : Fin n) :
-      glueU (a, b) (emb i) =
-        (Equiv.piEquivPiSubtypeProd (· ∈ S) fun _ => Bool).symm
-          ((fun k => a ⟨emb k.val, (hemb k.val).mpr k.property⟩),
-           (fun k => b ⟨emb k.val, fun h => k.property ((hemb k.val).mp h)⟩)) i := by
-    simp only [glueU, Equiv.piEquivPiSubtypeProd_symm_apply]
-    by_cases hi : i ∈ S
-    · simp only [hi, (hemb i).mpr hi, ↓reduceDIte]
-    · simp only [hi, show emb i ∉ U from fun h => hi ((hemb i).mp h), ↓reduceDIte]
-  have hinl_mem (i : Fin n) : inl2n n i ∈ U ↔ i ∈ X := by
-    change leaf2n (inl2n n i) ∈ P ↔ inVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P
-    rw [hleaf_in]
-  have hinr_mem (j : Fin n) : inr2n n j ∈ U ↔ j ∈ Y := by
-    change leaf2n (inr2n n j) ∈ P ↔ outVert ⟨e j, heA ⟨j, rfl⟩⟩ ∈ P
-    rw [hleaf_out]
-  let x_of_a (a : U → Bool) : X → Bool :=
-    fun i => a ⟨inl2n n i.val, (hinl_mem i.val).mpr i.property⟩
-  let y_of_a (a : U → Bool) : Y → Bool :=
-    fun j => a ⟨inr2n n j.val, (hinr_mem j.val).mpr j.property⟩
-  let x_of_b (b : ↥Uᶜ → Bool) : ↥Xᶜ → Bool :=
-    fun i => b ⟨inl2n n i.val, fun h => i.property ((hinl_mem i.val).mp h)⟩
-  let y_of_b (b : ↥Uᶜ → Bool) : ↥Yᶜ → Bool :=
-    fun j => b ⟨inr2n n j.val, fun h => j.property ((hinr_mem j.val).mp h)⟩
-  have hglue_inl (a : U → Bool) (b : ↥Uᶜ → Bool) :
-      (fun i => glueU (a, b) (inl2n n i)) = glueX (x_of_a a, x_of_b b) :=
-    funext (hglue_emb (inl2n n) X hinl_mem a b)
-  have hglue_inr (a : U → Bool) (b : ↥Uᶜ → Bool) (j : Fin n) :
-      glueU (a, b) (inr2n n j) = glueY (y_of_a a, y_of_b b) j :=
-    hglue_emb (inr2n n) Y hinr_mem a b j
-  let Φ_lin (a : U → Bool) (τ : Ecut → Bool) : ℂ :=
-    ∑ wP : Y → Bool,
-      (∏ j : Y, if y_of_a a j && wP j then (-1 : ℂ) else 1) * Φ' (x_of_a a) wP τ
-  let Ψ_lin (b : ↥Uᶜ → Bool) (τ : Ecut → Bool) : ℂ :=
-    ∑ wPc : ↥Yᶜ → Bool,
-      (∏ j : ↥Yᶜ, if y_of_b b j && wPc j then (-1 : ℂ) else 1) * Ψ' (x_of_b b) wPc τ
-  set S_mat := Communication.signMatrix ℝ
-    (fun a' b' => BitString.quadForm (linBlockMatrix n R) (glueU (a', b')))
-  have hsum_τ (a : U → Bool) (b : ↥Uᶜ → Bool) :
-      (∑ τ : Ecut → Bool, Φ_lin a τ * Ψ_lin b τ) = ((S_mat a b : ℝ) : ℂ) := by
-    have hswap : (∑ τ : Ecut → Bool, Φ_lin a τ * Ψ_lin b τ) =
-        ∑ wP : Y → Bool, ∑ wPc : ↥Yᶜ → Bool,
-          ((∏ j : Y, if y_of_a a j && wP j then (-1 : ℂ) else 1) *
-            (∏ j : ↥Yᶜ, if y_of_b b j && wPc j then (-1 : ℂ) else 1)) *
-          ∑ τ : Ecut → Bool, Φ' (x_of_a a) wP τ * Ψ' (x_of_b b) wPc τ := by
-      sum_ring [Φ_lin, Ψ_lin]
-    have hprod_y (wP : Y → Bool) (wPc : ↥Yᶜ → Bool) :
-        (∏ j : Y, if y_of_a a j && wP j then (-1 : ℂ) else 1) *
-          (∏ j : ↥Yᶜ, if y_of_b b j && wPc j then (-1 : ℂ) else 1) =
-        ∏ j : Fin n, if glueU (a, b) (inr2n n j) && glueY (wP, wPc) j then (-1 : ℂ) else 1 := by
-      rw [← Fintype.prod_subtype_mul_prod_subtype (· ∈ Y)]
-      congr 1 <;> refine Finset.prod_congr rfl fun j _ => ?_
-      · simp only [hglue_inr, glueY, Equiv.piEquivPiSubtypeProd_symm_apply, j.property, ↓reduceDIte]
-      · simp only [hglue_inr, glueY, Equiv.piEquivPiSubtypeProd_symm_apply,
-          show j.val ∉ Y from j.property, ↓reduceDIte]
-        rfl
-    rw [hswap]
-    simp_rw [← hamp_wx (x_of_a a) (x_of_b b), hprod_y]
-    rw [show (∑ wP : Y → Bool, ∑ wPc : ↥Yᶜ → Bool,
-        (∏ j : Fin n, if glueU (a, b) (inr2n n j) && glueY (wP, wPc) j then (-1 : ℂ) else 1) *
-          if glueY (wP, wPc) = boolMulVec R (glueX (x_of_a a, x_of_b b)) then 1 else 0) =
-        ∑ w : Fin n → Bool,
-          (∏ j : Fin n, if glueU (a, b) (inr2n n j) && w j then (-1 : ℂ) else 1) *
-            if w = boolMulVec R (glueX (x_of_a a, x_of_b b)) then 1 else 0 by
-      rw [← Fintype.sum_equiv glueY _ _ (fun _ => rfl), Fintype.sum_prod_type]
-      rfl]
-    simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-      ← hglue_inl a b]
-    have hquad := BitString.quadForm_eq_of_submatrix (inr2n_injective n) (inl2n_injective n)
-      (Matrix.submatrix_extendBlock (inr2n_injective n) (inl2n_injective n) R)
-      (fun _ _ h => Matrix.extendBlock_eq_zero R h) (glueU (a, b))
-    change BitString.quadForm (linBlockMatrix n R) (glueU (a, b)) = _ at hquad
-    refine (sign_dotProduct_eq_prod Finset.univ (fun j => glueU (a, b) (inr2n n j))
-      (R *ᵥ fun i => BitString.bitVal (ZMod 2) (glueU (a, b) (inl2n n i)))).symm.trans ?_
-    simp only [dotProduct] at hquad
-    rw [← hquad, ← signMatrix_quadForm_ofReal]
-  have hS_sq (a : U → Bool) (b : ↥Uᶜ → Bool) : S_mat a b ^ 2 = 1 := by
-    simp only [S_mat, Communication.signMatrix_apply]
-    cases BitString.quadForm (linBlockMatrix n R) (glueU (a, b)) <;> norm_num
-  have h_lhs : ‖∑ a : U → Bool, ∑ b : ↥Uᶜ → Bool,
-        ((S_mat a b : ℝ) : ℂ) * ∑ τ : Ecut → Bool, Φ_lin a τ * Ψ_lin b τ‖ ^ 2 =
-      ((2 : ℝ) ^ (2 * n)) ^ 2 := by
-    simp_rw [hsum_τ, ← Complex.ofReal_mul, ← sq, hS_sq, ← Complex.ofReal_sum,
-      sum_prod_subtype_compl_one U]
-    rw [Complex.norm_real, Real.norm_of_nonneg (by positivity)]
-  have h_rhs : (∑ a : U → Bool, ∑ b : ↥Uᶜ → Bool,
-        ‖∑ τ : Ecut → Bool, Φ_lin a τ * Ψ_lin b τ‖ ^ 2) = (2 : ℝ) ^ (2 * n) := by
-    simp_rw [hsum_τ, Complex.norm_real, Real.norm_eq_abs, sq_abs, hS_sq,
-      sum_prod_subtype_compl_one U]
-  have hfrob := sq_norm_sum_sign_cutFactor_le (linBlockMatrix n R) U Ecut Φ_lin Ψ_lin
-  dsimp only at hfrob
-  rw [h_lhs, h_rhs] at hfrob
-  have hpow_r : (2 : ℝ) ^ (linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank U ≤
-      (2 : ℝ) ^ (Ecut.ncard + 1) :=
-    le_of_mul_le_mul_left (hfrob.trans_eq (by rw [pow_succ' (2 : ℝ) Ecut.ncard]; ring))
-      (by positivity : (0 : ℝ) < ((2 : ℝ) ^ (2 * n)) ^ 2)
-  exact (Nat.pow_le_pow_iff_right one_lt_two).mp (by exact_mod_cast hpow_r)
-
-
-open Classical in
-/-- Original single-cut bound for basis outputs with unrestricted garbage. Suppose every
-nonzero amplitude has the prescribed bits `f x` on the designated wires. If mixing two inputs
-across the cut can produce the corresponding mixture of their prescribed outputs only for
-equal indices, the family has at most `2 ^ |edgeCut|` elements. This applies in particular to
-`f := boolMulVec R`. Garbage amplitudes may have arbitrary phases and depend on the input. -/
+/-- Single-cut fooling-set bound for basis outputs with unrestricted ancilla garbage and phases.
+Suppose every basis string `y` with nonzero amplitude in `C.run (Quantum.glue e x x₀)` agrees with
+`f x` on the designated wires `e`. If crossing two inputs `x, x' ∈ S` across the input cut matches
+crossing `f x` and `f x'` across the output cut only when `x = x'`, then
+`S.ncard ≤ 2 ^ (G.edgeCut P).ncard`. -/
 theorem card_le_of_output_support_cut {n N : ℕ}
     {C : Quantum.Circuit N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
     {A : Set (Fin N)} (heA : Set.range e ⊆ A)
-    {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}
+    {L : List (ActiveGate ↥A)} {inactM : {q : Fin N // q ∉ A} → Matrix Bool Bool ℂ}
     (hsplit : ∀ y x : Fin N → Bool,
       (C.matrix : Matrix _ _ ℂ) y x =
         (evalAct L : Matrix (↥A → Bool) (↥A → Bool) ℂ) (A.domRestrict y) (A.domRestrict x) *
-          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x q.val))
+          ∏ q : {q : Fin N // q ∉ A}, inactM q (y q.val) (x q.val))
     {V_fin E_fin : Type} [Fintype V_fin] [Fintype E_fin] [DecidableEq E_fin]
     (G : Multigraph V_fin E_fin) (inVert outVert : ↥A ↪ V_fin)
     (F : V_fin → (↥A → Bool) → (↥A → Bool) → (E_fin → Bool) → ℂ)
@@ -450,73 +284,68 @@ theorem card_le_of_output_support_cut {n N : ℕ}
     (hloc_in : ∀ v x₁ x₂ y γ, (∀ q, inVert q = v → x₁ q = x₂ q) → F v x₁ y γ = F v x₂ y γ)
     (hloc_out : ∀ v x y₁ y₂ γ, (∀ q, outVert q = v → y₁ q = y₂ q) → F v x y₁ γ = F v x y₂ γ)
     (hloc_edge : ∀ v x y γ₁ γ₂, Set.EqOn γ₁ γ₂ (G.incidenceSet v) → F v x y γ₁ = F v x y γ₂)
-    (P : Set V_fin) (f : (Fin n → Bool) → (Fin n → Bool))
+    (P : Set V_fin) {f : (Fin n → Bool) → (Fin n → Bool)}
     (hcorrect : ∀ x y, (C.run (Quantum.glue e x x₀)).ofLp y ≠ 0 → y ∘ e = f x)
-    {ι : Type*} [Fintype ι] (x : ι → Fin n → Bool)
-    (hsep : ∀ i j,
-      f (fun k => if inVert ⟨e k, heA ⟨k, rfl⟩⟩ ∈ P then x i k else x j k) =
-        (fun k => if outVert ⟨e k, heA ⟨k, rfl⟩⟩ ∈ P then f (x i) k else f (x j) k) →
-      i = j) :
-    Fintype.card ι ≤ 2 ^ (G.edgeCut P).ncard := by
+    (S : Set (Fin n → Bool))
+    (hsep : ∀ x ∈ S, ∀ x' ∈ S,
+      f (fun k => if inVert ⟨e k, heA ⟨k, rfl⟩⟩ ∈ P then x k else x' k) =
+        (fun k => if outVert ⟨e k, heA ⟨k, rfl⟩⟩ ∈ P then f x k else f x' k) →
+      x = x') :
+    S.ncard ≤ 2 ^ (G.edgeCut P).ncard := by
   classical
   let X : Set (Fin n) := {k | inVert ⟨e k, heA ⟨k, rfl⟩⟩ ∈ P}
   let Y : Set ↥A := {q | outVert q ∈ P}
   let E := G.edgeCut P
-  let mix (i j : ι) (k : Fin n) := if k ∈ X then x i k else x j k
-  let input (i j : ι) := Quantum.glue e (mix i j) x₀
-  have hnonzero (i : ι) : ∃ y, (C.run (Quantum.glue e (x i) x₀)).ofLp y ≠ 0 := by
+  let mix (i j : ↥S) (k : Fin n) := if k ∈ X then i.val k else j.val k
+  let input (i j : ↥S) := Quantum.glue e (mix i j) x₀
+  have hnonzero (i : ↥S) : ∃ y, (C.run (Quantum.glue e i.val x₀)).ofLp y ≠ 0 := by
     by_contra! h
-    have hz : C.run (Quantum.glue e (x i) x₀) = 0 := PiLp.ext h
-    have hn := C.norm_run (Quantum.glue e (x i) x₀)
+    have hz : C.run (Quantum.glue e i.val x₀) = 0 := PiLp.ext h
+    have hn := C.norm_run (Quantum.glue e i.val x₀)
     rw [hz, norm_zero] at hn
     exact zero_ne_one hn
   choose y hy using hnonzero
-  let output (i j : ι) (q : Fin N) :=
+  let output (i j : ↥S) (q : Fin N) :=
     if ∀ h : q ∈ A, (⟨q, h⟩ : ↥A) ∈ Y then y i q else y j q
-  have hdiag (i : ι) : (C.run (input i i)).ofLp (output i i) ≠ 0 := by
-    have hx : mix i i = x i := by funext k; simp [mix]
-    have hout : output i i = y i := by funext k; simp [output]
+  have hdiag (i : ↥S) : (C.run (input i i)).ofLp (output i i) ≠ 0 := by
+    have hx : mix i i = i.val := funext fun k => by simp [mix]
+    have hout : output i i = y i := funext fun q => by simp [output]
     simpa only [input, hx, hout] using hy i
-  have hoff (i j : ι) (hij : i ≠ j) : (C.run (input i j)).ofLp (output i j) = 0 := by
+  have hoff (i j : ↥S) (hij : i ≠ j) : (C.run (input i j)).ofLp (output i j) = 0 := by
     by_contra h
-    apply hij
-    apply hsep
+    apply hij ∘ Subtype.ext
+    apply hsep i.val i.property j.val j.property
     change f (mix i j) = _
     rw [← hcorrect (mix i j) (output i j) h]
     funext k
-    have hyk (t : ι) : y t (e k) = f (x t) k := congrFun (hcorrect _ _ (hy t)) k
+    have hyk (t : ↥S) : y t (e k) = f t.val k := congrFun (hcorrect _ _ (hy t)) k
     have he : e k ∈ A := heA ⟨k, rfl⟩
-    simp only [Function.comp_apply, output, forall_prop_of_true he, Y, Set.mem_setOf_eq, hyk]
+    simp only [Function.comp_apply, output, forall_prop_of_true he, Y, mem_ofPred_eq, hyk]
   obtain ⟨Φ, Ψ, hamp⟩ := amplitude_cut_factorization G inVert outVert F
     hcontract hloc_in hloc_out hloc_edge P
   obtain ⟨lf, rt, hlf, hrt⟩ := exists_lift_domRestrict_glue e x₀ heA {q | inVert q ∈ P}
-  let c (i : ι) := ∏ q : {q : Fin N // q ∉ A},
-    (inactU q : Matrix Bool Bool ℂ) (y i q.val) (x₀ q.val)
-  let B : Matrix ι (E → Bool) ℂ := fun i τ =>
-    Φ (lf (X.domRestrict (x i))) (Y.domRestrict (A.domRestrict (y i))) τ * c i
-  let D : Matrix (E → Bool) ι ℂ := fun τ j =>
-    Ψ (rt (Xᶜ.domRestrict (x j))) (Yᶜ.domRestrict (A.domRestrict (y j))) τ
-  have hmul (i j : ι) : (B * D) i j = (C.run (input i j)).ofLp (output i j) := by
+  let c (i : ↥S) := ∏ q : {q : Fin N // q ∉ A}, inactM q (y i q.val) (x₀ q.val)
+  let B : Matrix ↥S (E → Bool) ℂ := fun i τ =>
+    Φ (lf (X.domRestrict i.val)) (Y.domRestrict (A.domRestrict (y i))) τ * c i
+  let D : Matrix (E → Bool) ↥S ℂ := fun τ j =>
+    Ψ (rt (Xᶜ.domRestrict j.val)) (Yᶜ.domRestrict (A.domRestrict (y j))) τ
+  have hmul (i j : ↥S) : (B * D) i j = (C.run (input i j)).ofLp (output i j) := by
     have hx : mix i j = (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm
-        (X.domRestrict (x i), Xᶜ.domRestrict (x j)) := by
-      funext k
-      by_cases hk : k ∈ X <;> simp [mix, Equiv.piEquivPiSubtypeProd_symm_apply, hk]
+        (X.domRestrict i.val, Xᶜ.domRestrict j.val) :=
+      funext fun k => by
+        by_cases hk : k ∈ X <;> simp [mix, Equiv.piEquivPiSubtypeProd_symm_apply, hk]
     have hout : Y.domRestrict (A.domRestrict (output i j)) =
-        Y.domRestrict (A.domRestrict (y i)) := by
-      funext q
-      change output i j q.val.val = y i q.val.val
-      exact if_pos (fun _ => q.property)
+        Y.domRestrict (A.domRestrict (y i)) :=
+      funext fun q => ite_eq_left fun _ => q.property
     have hout' : Yᶜ.domRestrict (A.domRestrict (output i j)) =
-        Yᶜ.domRestrict (A.domRestrict (y j)) := by
-      funext q
-      change output i j q.val.val = y j q.val.val
-      exact if_neg (fun h => q.property (h q.val.property))
-    have hc : (∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ)
-        (output i j q.val) (input i j q.val)) = c i := by
-      refine Finset.prod_congr rfl fun q _ => ?_
-      have hyq : output i j q.val = y i q.val := if_pos fun h => (q.property h).elim
-      rw [hyq, show input i j q.val = x₀ q.val from
-        Quantum.glue_of_not e _ x₀ (fun k hk => q.property (heA ⟨k, hk⟩))]
+        Yᶜ.domRestrict (A.domRestrict (y j)) :=
+      funext fun q => ite_eq_right fun h => q.property (h q.val.property)
+    have hc : (∏ q : {q : Fin N // q ∉ A}, inactM q (output i j q.val) (input i j q.val)) =
+        c i :=
+      Finset.prod_congr rfl fun q _ => by
+        have hyq : output i j q.val = y i q.val := ite_eq_left fun h => (q.property h).elim
+        rw [hyq, show input i j q.val = x₀ q.val from
+          Quantum.glue_of_not e _ x₀ (fun k hk => q.property (heA ⟨k, hk⟩))]
     have h := hamp (A.domRestrict (input i j)) (A.domRestrict (output i j))
     dsimp only [input] at h
     rw [hx] at h
@@ -529,14 +358,14 @@ theorem card_le_of_output_support_cut {n N : ℕ}
     ext i j
     rw [hmul, Matrix.diagonal_apply]
     split
-    · subst j
-      rfl
+    · subst j; rfl
     · exact hoff i j (by assumption)
   have hdet : (B * D).det ≠ 0 := by
     rw [heq, Matrix.det_diagonal]
     exact Finset.prod_ne_zero_iff.mpr fun i _ => hdiag i
   have hbound := (Matrix.rank_mul_le_left B D).trans B.rank_le_card_width
   rw [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fun, Fintype.card_bool,
+    ← Nat.card_eq_fintype_card (α := ↥S), Nat.card_coe_set_eq,
     ← Nat.card_eq_fintype_card (α := ↥E), Nat.card_coe_set_eq] at hbound
   exact hbound
 
