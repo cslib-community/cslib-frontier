@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew, Jiahao Zhang
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.CorrelationImmunity

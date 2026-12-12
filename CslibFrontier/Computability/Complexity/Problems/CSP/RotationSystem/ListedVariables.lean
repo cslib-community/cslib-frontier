@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentPermutation
 public import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
-import CslibFrontier.Foundations.GroupTheory.Perm.SumCycles
+import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
 
 /-!
 # Incidence rotations from listed variable cycles

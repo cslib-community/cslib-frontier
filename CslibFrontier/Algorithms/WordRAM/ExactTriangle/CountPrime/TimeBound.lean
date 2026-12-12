@@ -7,9 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Flat
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Monotone
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring

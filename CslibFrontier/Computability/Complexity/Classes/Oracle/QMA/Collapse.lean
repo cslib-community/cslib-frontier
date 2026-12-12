@@ -31,6 +31,13 @@ the shared realified acceptance-operator and trace-of-powers engine in
 `QMA^{U_A} ⊆ A₀PP^A ⊆ PP^A`, `QMA^{U_A} ⊆ PSPACE` for every `A ∈ PSPACE`, and the collapse
 `QMA^{U_TQBF} = QCMA^{U_TQBF} = BQP^{U_TQBF} = PSPACE`.
 
+The `TQBF` collapse (`QMAWithUnitaryOracle_TQBF_collapse` and
+`exists_QMAWithUnitaryOracle_eq_QCMAWithUnitaryOracle`) is a library-original Baker–Gill–Solovay-
+style combination of the relativized counting bound and `TQBF` `PSPACE`-completeness; neither
+[Aaronson and Kuperberg][AaronsonKuperberg2007] (background for the `QMA^U` / `QCMA^U`
+unitary-oracle model) nor [Marriott and Watrous][MarriottWatrous2005] (unrelativized
+`QMA ⊆ A₀PP ⊆ PP`) states or proves this collapse.
+
 ## Main results
 
 * `Cslib.Complexity.QMAWithUnitaryOracle_languageUnitaryOracle_subset_A0PPWithOracle`:

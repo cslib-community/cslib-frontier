@@ -2601,6 +2601,158 @@ private lemma cubic_two_intervals_bound {s₁ s₂ r₁ r₂ : ℝ}
     rcases finite_ncard_union_le hbd₁ hbd₂ with ⟨hf, hc⟩
     exact ⟨hf, by omega⟩
 
+private lemma convex_pos_prod_inter {c p₁ s₁ p₂ s₂ : ℝ} (hc : c ≠ 0) {J : Set ℝ}
+    (hJioo : J ⊆ Set.Ioo (0 : ℝ) 1)
+    (hJconv : ∀ u ∈ J, ∀ v ∈ J, u ≤ v → Set.Icc u v ⊆ J)
+    (hJno : ∀ t ∈ J, p₁ - s₁ * t ≠ 0 ∧ p₂ - s₂ * t ≠ 0) :
+    let U : Set ℝ := {w : ℝ | 0 < w ∧ w < 1 ∧ 0 < c * (p₁ - s₁ * w) * (p₂ - s₂ * w)}
+    ∀ u ∈ U ∩ J, ∀ v ∈ U ∩ J, u ≤ v → Set.Icc u v ⊆ U ∩ J := by
+  intro U u ⟨⟨_, _, hu_pos⟩, huJ⟩ v ⟨_, hvJ⟩ huv x ⟨hux, hxv⟩
+  have hxJ : x ∈ J := hJconv u huJ v hvJ huv ⟨hux, hxv⟩
+  rcases hJioo hxJ with ⟨hx0, hx1⟩
+  refine ⟨⟨hx0, hx1, ?_⟩, hxJ⟩
+  have hsub_ux : Set.Icc u x ⊆ J := fun t ⟨hut, htx⟩ =>
+    hJconv u huJ v hvJ huv ⟨hut, htx.trans hxv⟩
+  have h1 : 0 < (p₁ - s₁ * u) * (p₁ - s₁ * x) :=
+    affine_mul_pos_of_no_root hux fun t ht => (hJno t (hsub_ux ht)).1
+  have h2 : 0 < (p₂ - s₂ * u) * (p₂ - s₂ * x) :=
+    affine_mul_pos_of_no_root hux fun t ht => (hJno t (hsub_ux ht)).2
+  have hprod : 0 < (c * (p₁ - s₁ * u) * (p₂ - s₂ * u)) *
+      (c * (p₁ - s₁ * x) * (p₂ - s₂ * x)) := by
+    rw [show (c * (p₁ - s₁ * u) * (p₂ - s₂ * u)) * (c * (p₁ - s₁ * x) * (p₂ - s₂ * x)) =
+        c ^ 2 * ((p₁ - s₁ * u) * (p₁ - s₁ * x)) * ((p₂ - s₂ * u) * (p₂ - s₂ * x)) by ring]
+    exact mul_pos (mul_pos (sq_pos_of_ne_zero hc) h1) h2
+  exact pos_of_mul_pos_right hprod hu_pos.le
+
+private lemma convex_pos_prod_of_one_root {c p₁ s₁ p₂ s₂ r : ℝ} (hc : c ≠ 0)
+    (hr0 : 0 < r) (hr1 : r < 1) (hr_eq : p₁ - s₁ * r = 0) (hp₁_or : p₁ ≠ 0 ∨ s₁ ≠ 0)
+    (hno₂ : ∀ t ∈ Set.Ioo (0 : ℝ) 1, p₂ - s₂ * t ≠ 0) :
+    let U : Set ℝ := {w : ℝ | 0 < w ∧ w < 1 ∧ 0 < c * (p₁ - s₁ * w) * (p₂ - s₂ * w)}
+    ∀ u ∈ U, ∀ v ∈ U, u ≤ v → Set.Icc u v ⊆ U := by
+  intro U
+  have hs₁_ne : s₁ ≠ 0 := fun h0 => by
+    have hp0 : p₁ = 0 := by
+      rw [h0, zero_mul, sub_zero] at hr_eq
+      exact hr_eq
+    exact hp₁_or.elim (· hp0) (· h0)
+  have hfac : ∀ w : ℝ, p₁ - s₁ * w = s₁ * (r - w) := fun w => by
+    have hp : p₁ = s₁ * r := by linarith only [hr_eq]
+    rw [hp]
+    ring
+  have hnot_both : ¬((∃ u ∈ U, u < r) ∧ (∃ v ∈ U, r < v)) := by
+    rintro ⟨⟨u, ⟨hu0, _, hu_pos⟩, hur⟩, ⟨v, ⟨_, hv1, hv_pos⟩, hrv⟩⟩
+    have h2 : 0 < (p₂ - s₂ * u) * (p₂ - s₂ * v) :=
+      affine_mul_pos_of_no_root (lt_trans hur hrv).le fun t ⟨hut, htv⟩ =>
+        hno₂ t ⟨lt_of_lt_of_le hu0 hut, lt_of_le_of_lt htv hv1⟩
+    have h1 : (p₁ - s₁ * u) * (p₁ - s₁ * v) < 0 := by
+      rw [hfac u, hfac v, show (s₁ * (r - u)) * (s₁ * (r - v)) =
+          s₁ ^ 2 * ((r - u) * (r - v)) by ring]
+      exact mul_neg_of_pos_of_neg (sq_pos_of_ne_zero hs₁_ne)
+        (mul_neg_of_pos_of_neg (sub_pos.mpr hur) (sub_neg.mpr hrv))
+    have hprod : (c * (p₁ - s₁ * u) * (p₂ - s₂ * u)) *
+        (c * (p₁ - s₁ * v) * (p₂ - s₂ * v)) < 0 := by
+      rw [show (c * (p₁ - s₁ * u) * (p₂ - s₂ * u)) * (c * (p₁ - s₁ * v) * (p₂ - s₂ * v)) =
+          c ^ 2 * ((p₂ - s₂ * u) * (p₂ - s₂ * v)) * ((p₁ - s₁ * u) * (p₁ - s₁ * v)) by ring]
+      exact mul_neg_of_pos_of_neg (mul_pos (sq_pos_of_ne_zero hc) h2) h1
+    exact hprod.not_ge (mul_pos hu_pos hv_pos).le
+  have hU_cases : U ⊆ Set.Ioo 0 r ∨ U ⊆ Set.Ioo r 1 := by
+    by_cases h1 : ∃ u ∈ U, u < r
+    · refine Or.inl fun w ⟨hw0, hw1, hw_pos⟩ => ⟨hw0, ?_⟩
+      have hne : w ≠ r := fun heq => by
+        rw [heq, hr_eq, mul_zero, zero_mul] at hw_pos
+        exact lt_irrefl 0 hw_pos
+      by_contra! hge
+      exact hnot_both ⟨h1, ⟨w, ⟨hw0, hw1, hw_pos⟩, lt_of_le_of_ne hge hne.symm⟩⟩
+    · refine Or.inr fun w ⟨hw0, hw1, hw_pos⟩ => ⟨?_, hw1⟩
+      have hne : w ≠ r := fun heq => by
+        rw [heq, hr_eq, mul_zero, zero_mul] at hw_pos
+        exact lt_irrefl 0 hw_pos
+      by_contra! hle
+      exact h1 ⟨w, ⟨hw0, hw1, hw_pos⟩, lt_of_le_of_ne hle hne⟩
+  rcases hU_cases with hsub | hsub
+  · rw [← Set.inter_eq_left.mpr hsub]
+    exact convex_pos_prod_inter hc (fun t ⟨h0, h1⟩ => ⟨h0, lt_trans h1 hr1⟩) (ioo_conv 0 r)
+      fun t ⟨h0, h1⟩ => ⟨by
+          rw [hfac]
+          exact mul_ne_zero hs₁_ne (sub_pos.mpr h1).ne',
+        hno₂ t ⟨h0, lt_trans h1 hr1⟩⟩
+  · rw [← Set.inter_eq_left.mpr hsub]
+    exact convex_pos_prod_inter hc (fun t ⟨h0, h1⟩ => ⟨lt_trans hr0 h0, h1⟩) (ioo_conv r 1)
+      fun t ⟨h0, h1⟩ => ⟨by
+          rw [hfac]
+          exact mul_ne_zero hs₁_ne (sub_neg.mpr h0).ne,
+        hno₂ t ⟨lt_trans hr0 h0, h1⟩⟩
+
+private lemma pos_prod_two_roots_neg {c s₁ r₁ s₂ r₂ : ℝ}
+    (hr₁0 : 0 < r₁) (hr₁1 : r₁ < 1) (hr₂0 : 0 < r₂) (hr₂1 : r₂ < 1)
+    (hκ : c * s₁ * s₂ < 0) :
+    {w : ℝ | 0 < w ∧ w < 1 ∧ 0 < c * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w))} =
+      Set.Ioo (min r₁ r₂) (max r₁ r₂) := by
+  ext w
+  simp only [Set.mem_ofPred_eq, Set.mem_Ioo]
+  rw [show c * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w)) = (c * s₁ * s₂) * ((r₁ - w) * (r₂ - w)) by ring]
+  refine ⟨fun ⟨_, _, hpos⟩ => ?_, fun ⟨hmin, hmax⟩ => ?_⟩
+  · have hneg : (r₁ - w) * (r₂ - w) < 0 := neg_of_mul_pos_right hpos hκ.le
+    rcases le_total r₁ r₂ with h12 | h21
+    · rw [min_eq_left h12, max_eq_right h12]
+      refine ⟨by_contra fun h => ?_, by_contra fun h => ?_⟩
+      · exact hneg.not_ge (mul_nonneg (by linarith) (by linarith))
+      · exact hneg.not_ge (mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith))
+    · rw [min_eq_right h21, max_eq_left h21]
+      refine ⟨by_contra fun h => ?_, by_contra fun h => ?_⟩
+      · exact hneg.not_ge (mul_nonneg (by linarith) (by linarith))
+      · exact hneg.not_ge (mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith))
+  · refine ⟨lt_of_lt_of_le (lt_min hr₁0 hr₂0) hmin.le,
+      lt_of_le_of_lt hmax.le (max_lt hr₁1 hr₂1), mul_pos_of_neg_of_neg hκ ?_⟩
+    rcases le_total r₁ r₂ with h12 | h21
+    · rw [min_eq_left h12] at hmin
+      rw [max_eq_right h12] at hmax
+      exact mul_neg_of_neg_of_pos (by linarith) (by linarith)
+    · rw [min_eq_right h21] at hmin
+      rw [max_eq_left h21] at hmax
+      exact mul_neg_of_pos_of_neg (by linarith) (by linarith)
+
+private lemma pos_prod_two_roots_pos {c s₁ r₁ s₂ r₂ : ℝ}
+    (hr₁0 : 0 < r₁) (hr₁1 : r₁ < 1) (hκ : 0 < c * s₁ * s₂) :
+    let U : Set ℝ := {w : ℝ | 0 < w ∧ w < 1 ∧ 0 < c * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w))}
+    Set.Ioo 0 (min r₁ r₂) ⊆ U ∧ Set.Ioo (max r₁ r₂) 1 ⊆ U ∧
+      U ⊆ Set.Ioo 0 (min r₁ r₂) ∪ Set.Ioo (max r₁ r₂) 1 := by
+  intro U
+  have hfac : ∀ w, c * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w)) =
+      (c * s₁ * s₂) * ((r₁ - w) * (r₂ - w)) := fun w => by ring
+  refine ⟨?_, ?_, ?_⟩
+  · rintro w ⟨hw0, hw_lt⟩
+    have hlt1 : w < r₁ := lt_of_lt_of_le hw_lt (min_le_left r₁ r₂)
+    have hlt2 : w < r₂ := lt_of_lt_of_le hw_lt (min_le_right r₁ r₂)
+    refine ⟨hw0, lt_trans hlt1 hr₁1, ?_⟩
+    rw [hfac]
+    exact mul_pos hκ (mul_pos (sub_pos.mpr hlt1) (sub_pos.mpr hlt2))
+  · rintro w ⟨hw_gt, hw1⟩
+    have hgt1 : r₁ < w := lt_of_le_of_lt (le_max_left r₁ r₂) hw_gt
+    have hgt2 : r₂ < w := lt_of_le_of_lt (le_max_right r₁ r₂) hw_gt
+    refine ⟨lt_trans hr₁0 hgt1, hw1, ?_⟩
+    rw [hfac]
+    exact mul_pos hκ (mul_pos_of_neg_of_neg (sub_neg.mpr hgt1) (sub_neg.mpr hgt2))
+  · rintro w ⟨hw0, hw1, hpos⟩
+    rw [hfac] at hpos
+    have hrr : 0 < (r₁ - w) * (r₂ - w) := pos_of_mul_pos_right hpos hκ.le
+    rcases lt_or_ge w (min r₁ r₂) with hw_min | hw_min
+    · exact Or.inl ⟨hw0, hw_min⟩
+    · refine Or.inr ⟨?_, hw1⟩
+      rcases le_total r₁ r₂ with h12 | h21
+      · rw [min_eq_left h12] at hw_min
+        rw [max_eq_right h12]
+        have hr1 : r₁ - w < 0 := lt_of_le_of_ne (sub_nonpos.mpr hw_min) fun h0 => by
+          rw [h0, zero_mul] at hrr
+          exact lt_irrefl 0 hrr
+        exact sub_neg.mp (neg_of_mul_pos_right hrr hr1.le)
+      · rw [min_eq_right h21] at hw_min
+        rw [max_eq_left h21]
+        have hr2 : r₂ - w < 0 := lt_of_le_of_ne (sub_nonpos.mpr hw_min) fun h0 => by
+          rw [h0, mul_zero] at hrr
+          exact lt_irrefl 0 hrr
+        exact sub_neg.mp (neg_of_mul_pos_left hrr hr2.le)
+
 private lemma ncard_zeros_normalizedBetaTrinomial_le (A B p₁ q₁ p₂ q₂ : ℝ)
     (hA : A ≠ 0) (hB : B ≠ 0)
     (hpq₁ : p₁ ≠ 0 ∨ q₁ ≠ 0) (hpq₂ : p₂ ≠ 0 ∨ q₂ ≠ 0)
@@ -2888,160 +3040,54 @@ private lemma ncard_zeros_normalizedBetaTrinomial_le (A B p₁ q₁ p₂ q₂ : 
       -- Helper: if U is convex, Rolle directly gives ≤ 4 zeros of ψ on U
       have h_of_U_conv :
           (∀ u ∈ U, ∀ v ∈ U, u ≤ v → Set.Icc u v ⊆ U) →
-          {w ∈ U | ψ w = 0}.Finite ∧ {w ∈ U | ψ w = 0}.ncard ≤ 4 := by
+          {w ∈ Set.Ioo (0 : ℝ) 1 | H₁ w = 0}.Finite ∧
+            {w ∈ Set.Ioo (0 : ℝ) 1 | H₁ w = 0}.ncard ≤ 5 := by
         intro hUconv
-        refine rolle_zeros_le_succ hUconv (fun w hw => (hdψ w hw).1) ?_
-        refine finite_ncard_subset_le ?_ hQ_roots
-        rintro w ⟨hwU, hψ'⟩
-        exact (hdψ w hwU).2.mp hψ'
-      -- Helper: on any interval J ⊆ (0, 1) with no root of L₁ or L₂, U ∩ J is convex
-      have h_no_root_conv : ∀ J : Set ℝ,
-          J ⊆ Set.Ioo 0 1 →
-          (∀ u ∈ J, ∀ v ∈ J, u ≤ v → Set.Icc u v ⊆ J) →
-          (∀ t ∈ J, L₁ t ≠ 0 ∧ L₂ t ≠ 0) →
-          ∀ u ∈ U ∩ J, ∀ v ∈ U ∩ J, u ≤ v → Set.Icc u v ⊆ U ∩ J := by
-        intro J hJioo hJconv hJno u ⟨huU, huJ⟩ v ⟨_, hvJ⟩ huv x ⟨hux, hxv⟩
-        have hxJ : x ∈ J := hJconv u huJ v hvJ huv ⟨hux, hxv⟩
-        rcases hJioo hxJ with ⟨hx0, hx1⟩
-        refine ⟨⟨hx0, hx1, ?_⟩, hxJ⟩
-        have hsub_ux : Set.Icc u x ⊆ J := fun t ⟨hut, htx⟩ =>
-          hJconv u huJ v hvJ huv ⟨hut, htx.trans hxv⟩
-        have hL₁_pos : 0 < L₁ u * L₁ x :=
-          affine_mul_pos_of_no_root hux fun t ht => (hJno t (hsub_ux ht)).1
-        have hL₂_pos : 0 < L₂ u * L₂ x :=
-          affine_mul_pos_of_no_root hux fun t ht => (hJno t (hsub_ux ht)).2
-        rcases huU with ⟨_, _, hu_pos⟩
-        have hprod : 0 < (-(B / A) * L₁ u * L₂ u) * (-(B / A) * L₁ x * L₂ x) := by
-          have heq : (-(B / A) * L₁ u * L₂ u) * (-(B / A) * L₁ x * L₂ x) =
-              (B / A) ^ 2 * (L₁ u * L₁ x) * (L₂ u * L₂ x) := by ring
-          rw [heq]
-          exact mul_pos (mul_pos (sq_pos_of_ne_zero (div_ne_zero hB hA)) hL₁_pos) hL₂_pos
-        nlinarith
+        have hψ : {w ∈ U | ψ w = 0}.Finite ∧ {w ∈ U | ψ w = 0}.ncard ≤ 4 :=
+          rolle_zeros_le_succ hUconv (fun w hw => (hdψ w hw).1)
+            (finite_ncard_subset_le (fun w ⟨hwU, hψ'⟩ => (hdψ w hwU).2.mp hψ') hQ_roots)
+        exact rolle_zeros_le_succ (ioo_conv 0 1) hdH₁ (finite_ncard_subset_le hZ'_sub_U hψ)
+      have hc_ne : -(B / A) ≠ 0 := neg_ne_zero.mpr (div_ne_zero hB hA)
       -- Split on whether L₁ and L₂ have roots in (0, 1)
       by_cases hL₁_root : ∃ r₁ ∈ Set.Ioo (0 : ℝ) 1, L₁ r₁ = 0
       · by_cases hL₂_root : ∃ r₂ ∈ Set.Ioo (0 : ℝ) 1, L₂ r₂ = 0
         · -- Both L₁ and L₂ have roots r₁, r₂ ∈ (0, 1)
           obtain ⟨r₁, ⟨hr₁0, hr₁1⟩, hr₁_eq⟩ := hL₁_root
           obtain ⟨r₂, ⟨hr₂0, hr₂1⟩, hr₂_eq⟩ := hL₂_root
-          have hs₁_ne : s₁ ≠ 0 := by
-            intro h0
+          have hs₁_ne : s₁ ≠ 0 := fun h0 => by
             have hp₁0 : p₁ = 0 := by dsimp only [L₁] at hr₁_eq; rw [h0] at hr₁_eq; linarith
             have hq₁0 : q₁ = 0 := by dsimp only [s₁] at h0; linarith
-            exact hpq₁.elim (fun h => h hp₁0) (fun h => h hq₁0)
-          have hs₂_ne : s₂ ≠ 0 := by
-            intro h0
+            exact hpq₁.elim (· hp₁0) (· hq₁0)
+          have hs₂_ne : s₂ ≠ 0 := fun h0 => by
             have hp₂0 : p₂ = 0 := by dsimp only [L₂] at hr₂_eq; rw [h0] at hr₂_eq; linarith
             have hq₂0 : q₂ = 0 := by dsimp only [s₂] at h0; linarith
-            exact hpq₂.elim (fun h => h hp₂0) (fun h => h hq₂0)
+            exact hpq₂.elim (· hp₂0) (· hq₂0)
           have hs₁_lt : s₁ < 0 := lt_of_le_of_ne hs₁ hs₁_ne
           have hs₂_gt : 0 < s₂ := lt_of_le_of_ne hs₂ hs₂_ne.symm
           have hp₁_eq : p₁ = s₁ * r₁ := by dsimp only [L₁] at hr₁_eq; linarith
           have hp₂_eq : p₂ = s₂ * r₂ := by dsimp only [L₂] at hr₂_eq; linarith
           have hq₁_eq : q₁ = s₁ * (1 - r₁) := by dsimp only [s₁] at hp₁_eq ⊢; linarith
           have hq₂_eq : q₂ = s₂ * (1 - r₂) := by dsimp only [s₂] at hp₂_eq ⊢; linarith
-          have hr_ne : r₁ ≠ r₂ := by
-            intro heq
-            apply hΔ
-            dsimp only [Δ]
-            rw [hp₁_eq, hp₂_eq, hq₁_eq, hq₂_eq, heq]
-            ring
+          have hr_ne : r₁ ≠ r₂ := fun heq => hΔ (by
+            dsimp only [Δ]; rw [hp₁_eq, hp₂_eq, hq₁_eq, hq₂_eq, heq]; ring)
           have hL₁_fac : ∀ w : ℝ, L₁ w = s₁ * (r₁ - w) := fun w => by
             dsimp only [L₁]; rw [hp₁_eq]; ring
           have hL₂_fac : ∀ w : ℝ, L₂ w = s₂ * (r₂ - w) := fun w => by
             dsimp only [L₂]; rw [hp₂_eq]; ring
-          let κ := -(B / A) * s₁ * s₂
-          have hκ_ne : κ ≠ 0 :=
-            mul_ne_zero (mul_ne_zero (neg_ne_zero.mpr (div_ne_zero hB hA)) hs₁_ne) hs₂_ne
+          have hU_fac : U = {w : ℝ | 0 < w ∧ w < 1 ∧
+              0 < -(B / A) * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w))} := by
+            ext w; simp only [U, Set.mem_ofPred_eq, hL₁_fac, hL₂_fac]
+          have hκ_ne : -(B / A) * s₁ * s₂ ≠ 0 := mul_ne_zero (mul_ne_zero hc_ne hs₁_ne) hs₂_ne
           rcases lt_or_gt_of_ne hκ_ne with hκ_neg | hκ_pos
           · -- κ < 0: U = Ioo (min r₁ r₂) (max r₁ r₂), convex!
-            have hU_eq : U = Set.Ioo (min r₁ r₂) (max r₁ r₂) := by
-              ext w
-              simp only [U, Set.mem_ofPred_eq, Set.mem_Ioo, hL₁_fac, hL₂_fac]
-              have hprod_eq : -(B / A) * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w)) =
-                  κ * ((r₁ - w) * (r₂ - w)) := by dsimp only [κ]; ring
-              rw [hprod_eq]
-              refine ⟨fun ⟨_, _, hpos⟩ => ?_, fun ⟨hmin_lt, hlt_max⟩ => ?_⟩
-              · have hneg : (r₁ - w) * (r₂ - w) < 0 := by nlinarith
-                rcases lt_or_gt_of_ne hr_ne with h12 | h21
-                · rw [min_eq_left h12.le, max_eq_right h12.le]
-                  refine ⟨?_, ?_⟩ <;> by_contra! hle
-                  · have : 0 ≤ (r₁ - w) * (r₂ - w) :=
-                      mul_nonneg (by linarith) (by linarith)
-                    linarith
-                  · have : 0 ≤ (r₁ - w) * (r₂ - w) :=
-                      mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith)
-                    linarith
-                · rw [min_eq_right h21.le, max_eq_left h21.le]
-                  refine ⟨?_, ?_⟩ <;> by_contra! hle
-                  · have : 0 ≤ (r₁ - w) * (r₂ - w) :=
-                      mul_nonneg (by linarith) (by linarith)
-                    linarith
-                  · have : 0 ≤ (r₁ - w) * (r₂ - w) :=
-                      mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith)
-                    linarith
-              · have hw0 : 0 < w := lt_of_lt_of_le (lt_min hr₁0 hr₂0) hmin_lt.le
-                have hw1 : w < 1 := lt_of_le_of_lt hlt_max.le (max_lt hr₁1 hr₂1)
-                refine ⟨hw0, hw1, ?_⟩
-                have hneg : (r₁ - w) * (r₂ - w) < 0 := by
-                  rcases lt_or_gt_of_ne hr_ne with h12 | h21
-                  · rw [min_eq_left h12.le] at hmin_lt
-                    rw [max_eq_right h12.le] at hlt_max
-                    exact mul_neg_of_neg_of_pos (by linarith) (by linarith)
-                  · rw [min_eq_right h21.le] at hmin_lt
-                    rw [max_eq_left h21.le] at hlt_max
-                    exact mul_neg_of_pos_of_neg (by linarith) (by linarith)
-                exact mul_pos_of_neg_of_neg hκ_neg hneg
-            have hUconv : ∀ u ∈ U, ∀ v ∈ U, u ≤ v → Set.Icc u v ⊆ U := by
-              rw [hU_eq]
-              exact ioo_conv (min r₁ r₂) (max r₁ r₂)
-            exact rolle_zeros_le_succ (ioo_conv 0 1) hdH₁
-              (finite_ncard_subset_le hZ'_sub_U (h_of_U_conv hUconv))
+            have hU_eq : U = Set.Ioo (min r₁ r₂) (max r₁ r₂) :=
+              hU_fac.trans (pos_prod_two_roots_neg hr₁0 hr₁1 hr₂0 hr₂1 hκ_neg)
+            exact h_of_U_conv (hU_eq ▸ ioo_conv (min r₁ r₂) (max r₁ r₂))
           · -- κ > 0: U = Ioo 0 (min r₁ r₂) ∪ Ioo (max r₁ r₂) 1
             let I₁ := Set.Ioo 0 (min r₁ r₂)
             let I₂ := Set.Ioo (max r₁ r₂) 1
-            have hI₁_sub : I₁ ⊆ U := by
-              rintro w ⟨hw0, hw_lt⟩
-              have hlt1 : w < r₁ := lt_of_lt_of_le hw_lt (min_le_left r₁ r₂)
-              have hlt2 : w < r₂ := lt_of_lt_of_le hw_lt (min_le_right r₁ r₂)
-              refine ⟨hw0, lt_trans hlt1 hr₁1, ?_⟩
-              rw [hL₁_fac, hL₂_fac]
-              have hprod_eq : -(B / A) * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w)) =
-                  κ * ((r₁ - w) * (r₂ - w)) := by dsimp only [κ]; ring
-              rw [hprod_eq]
-              exact mul_pos hκ_pos (mul_pos (by linarith) (by linarith))
-            have hI₂_sub : I₂ ⊆ U := by
-              rintro w ⟨hw_gt, hw1⟩
-              have hgt1 : r₁ < w := lt_of_le_of_lt (le_max_left r₁ r₂) hw_gt
-              have hgt2 : r₂ < w := lt_of_le_of_lt (le_max_right r₁ r₂) hw_gt
-              refine ⟨lt_trans hr₁0 hgt1, hw1, ?_⟩
-              rw [hL₁_fac, hL₂_fac]
-              have hprod_eq : -(B / A) * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w)) =
-                  κ * ((r₁ - w) * (r₂ - w)) := by dsimp only [κ]; ring
-              rw [hprod_eq]
-              exact mul_pos hκ_pos (mul_pos_of_neg_of_neg (by linarith) (by linarith))
-            have hU_sub : U ⊆ I₁ ∪ I₂ := by
-              rintro w ⟨hw0, hw1, hpos⟩
-              rw [hL₁_fac, hL₂_fac] at hpos
-              have hprod_eq : -(B / A) * (s₁ * (r₁ - w)) * (s₂ * (r₂ - w)) =
-                  κ * ((r₁ - w) * (r₂ - w)) := by dsimp only [κ]; ring
-              rw [hprod_eq] at hpos
-              have hrr : 0 < (r₁ - w) * (r₂ - w) := by nlinarith
-              rcases lt_or_ge w (min r₁ r₂) with hw_min | hw_min
-              · exact Or.inl ⟨hw0, hw_min⟩
-              · refine Or.inr ⟨?_, hw1⟩
-                rcases le_total r₁ r₂ with h12 | h21
-                · rw [min_eq_left h12] at hw_min
-                  rw [max_eq_right h12]
-                  have hr₁w : r₁ - w ≤ 0 := by linarith
-                  have hr₁w_lt : r₁ - w < 0 := lt_of_le_of_ne hr₁w fun h0 => by
-                    rw [h0, zero_mul] at hrr; linarith
-                  nlinarith
-                · rw [min_eq_right h21] at hw_min
-                  rw [max_eq_left h21]
-                  have hr₂w : r₂ - w ≤ 0 := by linarith
-                  have hr₂w_lt : r₂ - w < 0 := lt_of_le_of_ne hr₂w fun h0 => by
-                    rw [h0, mul_zero] at hrr; linarith
-                  nlinarith
+            obtain ⟨hI₁_sub, hI₂_sub, hU_sub⟩ := pos_prod_two_roots_pos hr₁0 hr₁1 hκ_pos
+            rw [← hU_fac] at hI₁_sub hI₂_sub hU_sub
             have htwo := cubic_two_intervals_bound hs₁_lt hs₂_gt hr₂0 hr₂1 hr_ne
               I₁ I₂ ψ ψ' rfl rfl
               (fun w hw => by
@@ -3055,177 +3101,33 @@ private lemma ncard_zeros_normalizedBetaTrinomial_le (A B p₁ q₁ p₂ q₂ : 
                 rw [hp₁_eq, hp₂_eq, hq₁_eq, hq₂_eq] at hd
                 exact hd)
             have hsub_tot : {w ∈ Set.Ioo (0 : ℝ) 1 | H₁' w = 0} ⊆
-                {w ∈ I₁ | ψ w = 0} ∪ {w ∈ I₂ | ψ w = 0} := by
-              intro w hw
+                {w ∈ I₁ | ψ w = 0} ∪ {w ∈ I₂ | ψ w = 0} := fun w hw => by
               rcases hZ'_sub_U hw with ⟨hwU, hψ0⟩
-              rcases hU_sub hwU with hw1 | hw2
-              · exact Or.inl ⟨hw1, hψ0⟩
-              · exact Or.inr ⟨hw2, hψ0⟩
+              exact (hU_sub hwU).imp (fun h1 => ⟨h1, hψ0⟩) (fun h2 => ⟨h2, hψ0⟩)
             exact rolle_zeros_le_succ (ioo_conv 0 1) hdH₁
               (finite_ncard_subset_le hsub_tot htwo)
         · -- L₁ has root r₁ ∈ (0, 1), L₂ has NO root in (0, 1) -> U is convex!
           obtain ⟨r₁, ⟨hr₁0, hr₁1⟩, hr₁_eq⟩ := hL₁_root
-          have hp₁_eq : p₁ = s₁ * r₁ := by dsimp only [L₁] at hr₁_eq; linarith
-          have hL₁_fac : ∀ w : ℝ, L₁ w = s₁ * (r₁ - w) := fun w => by
-            dsimp only [L₁]; rw [hp₁_eq]; ring
-          have hL₂_no : ∀ t ∈ Set.Ioo (0 : ℝ) 1, L₂ t ≠ 0 := fun t ht h0 =>
-            hL₂_root ⟨t, ht, h0⟩
-          have hnot_both : ¬((∃ u ∈ U, u < r₁) ∧ (∃ v ∈ U, r₁ < v)) := by
-            rintro ⟨⟨u, ⟨hu0, _, hu_pos⟩, hur₁⟩, ⟨v, ⟨_, hv1, hv_pos⟩, hr₁v⟩⟩
-            have huv : u ≤ v := (lt_trans hur₁ hr₁v).le
-            have hL₂_uv : 0 < L₂ u * L₂ v :=
-              affine_mul_pos_of_no_root huv fun t ⟨hut, htv⟩ =>
-                hL₂_no t ⟨lt_of_lt_of_le hu0 hut, lt_of_le_of_lt htv hv1⟩
-            have hs₁_ne : s₁ ≠ 0 := fun h0 => by
-              rw [hL₁_fac u, h0] at hu_pos
-              linarith
-            have hL₁_uv : L₁ u * L₁ v < 0 := by
-              rw [hL₁_fac u, hL₁_fac v]
-              have heq : (s₁ * (r₁ - u)) * (s₁ * (r₁ - v)) =
-                  s₁ ^ 2 * ((r₁ - u) * (r₁ - v)) := by ring
-              rw [heq]
-              exact mul_neg_of_pos_of_neg (sq_pos_of_ne_zero hs₁_ne)
-                (mul_neg_of_pos_of_neg (by linarith) (by linarith))
-            have hprod : (-(B / A) * L₁ u * L₂ u) * (-(B / A) * L₁ v * L₂ v) < 0 := by
-              have heq : (-(B / A) * L₁ u * L₂ u) * (-(B / A) * L₁ v * L₂ v) =
-                  (B / A) ^ 2 * (L₂ u * L₂ v) * (L₁ u * L₁ v) := by ring
-              rw [heq]
-              exact mul_neg_of_pos_of_neg
-                (mul_pos (sq_pos_of_ne_zero (div_ne_zero hB hA)) hL₂_uv) hL₁_uv
-            nlinarith
-          have hU_cases : U ⊆ Set.Ioo 0 r₁ ∨ U ⊆ Set.Ioo r₁ 1 := by
-            by_cases h1 : ∃ u ∈ U, u < r₁
-            · refine Or.inl fun w hw => ?_
-              rcases hw with ⟨hw0, hw1, hw_pos⟩
-              have hw_ne : w ≠ r₁ := fun heq => by
-                rw [heq, hr₁_eq] at hw_pos
-                linarith
-              refine ⟨hw0, ?_⟩
-              by_contra! hge
-              exact hnot_both ⟨h1, ⟨w, ⟨hw0, hw1, hw_pos⟩,
-                lt_of_le_of_ne hge hw_ne.symm⟩⟩
-            · refine Or.inr fun w hw => ?_
-              rcases hw with ⟨hw0, hw1, hw_pos⟩
-              have hw_ne : w ≠ r₁ := fun heq => by
-                rw [heq, hr₁_eq] at hw_pos
-                linarith
-              refine ⟨?_, hw1⟩
-              by_contra! hle
-              exact h1 ⟨w, ⟨hw0, hw1, hw_pos⟩, lt_of_le_of_ne hle hw_ne⟩
-          have hUconv : ∀ u ∈ U, ∀ v ∈ U, u ≤ v → Set.Icc u v ⊆ U := by
-            rcases hU_cases with hsub1 | hsub2
-            · have heq : U = U ∩ Set.Ioo 0 r₁ := (Set.inter_eq_left.mpr hsub1).symm
-              rw [heq]
-              refine h_no_root_conv (Set.Ioo 0 r₁)
-                (fun t ⟨ht0, htr⟩ => ⟨ht0, lt_trans htr hr₁1⟩) (ioo_conv 0 r₁) ?_
-              rintro t ⟨ht0, htr⟩
-              refine ⟨?_, hL₂_no t ⟨ht0, lt_trans htr hr₁1⟩⟩
-              rw [hL₁_fac]
-              have hs₁_ne : s₁ ≠ 0 := fun h0 => by
-                have hp0 : p₁ = 0 := by rw [hp₁_eq, h0, zero_mul]
-                have hq0 : q₁ = 0 := by dsimp only [s₁] at h0; linarith
-                exact hpq₁.elim (fun h => h hp0) (fun h => h hq0)
-              exact mul_ne_zero hs₁_ne (sub_pos.mpr htr).ne'
-            · have heq : U = U ∩ Set.Ioo r₁ 1 := (Set.inter_eq_left.mpr hsub2).symm
-              rw [heq]
-              refine h_no_root_conv (Set.Ioo r₁ 1)
-                (fun t ⟨htr, ht1⟩ => ⟨lt_trans hr₁0 htr, ht1⟩) (ioo_conv r₁ 1) ?_
-              rintro t ⟨htr, ht1⟩
-              refine ⟨?_, hL₂_no t ⟨lt_trans hr₁0 htr, ht1⟩⟩
-              rw [hL₁_fac]
-              have hs₁_ne : s₁ ≠ 0 := fun h0 => by
-                have hp0 : p₁ = 0 := by rw [hp₁_eq, h0, zero_mul]
-                have hq0 : q₁ = 0 := by dsimp only [s₁] at h0; linarith
-                exact hpq₁.elim (fun h => h hp0) (fun h => h hq0)
-              exact mul_ne_zero hs₁_ne (sub_neg.mpr htr).ne
-          exact rolle_zeros_le_succ (ioo_conv 0 1) hdH₁
-            (finite_ncard_subset_le hZ'_sub_U (h_of_U_conv hUconv))
+          have hp₁_or : p₁ ≠ 0 ∨ s₁ ≠ 0 := by
+            by_contra! h0
+            exact hpq₁.elim (· h0.1) (· (by dsimp only [s₁] at h0; linarith [h0.1, h0.2]))
+          exact h_of_U_conv (convex_pos_prod_of_one_root hc_ne hr₁0 hr₁1 hr₁_eq hp₁_or
+            fun t ht h0 => hL₂_root ⟨t, ht, h0⟩)
       · by_cases hL₂_root : ∃ r₂ ∈ Set.Ioo (0 : ℝ) 1, L₂ r₂ = 0
         · -- L₂ has root r₂ ∈ (0, 1), L₁ has NO root in (0, 1) -> U is convex!
           obtain ⟨r₂, ⟨hr₂0, hr₂1⟩, hr₂_eq⟩ := hL₂_root
-          have hp₂_eq : p₂ = s₂ * r₂ := by dsimp only [L₂] at hr₂_eq; linarith
-          have hL₂_fac : ∀ w : ℝ, L₂ w = s₂ * (r₂ - w) := fun w => by
-            dsimp only [L₂]; rw [hp₂_eq]; ring
-          have hL₁_no : ∀ t ∈ Set.Ioo (0 : ℝ) 1, L₁ t ≠ 0 := fun t ht h0 =>
-            hL₁_root ⟨t, ht, h0⟩
-          have hnot_both : ¬((∃ u ∈ U, u < r₂) ∧ (∃ v ∈ U, r₂ < v)) := by
-            rintro ⟨⟨u, ⟨hu0, _, hu_pos⟩, hur₂⟩, ⟨v, ⟨_, hv1, hv_pos⟩, hr₂v⟩⟩
-            have huv : u ≤ v := (lt_trans hur₂ hr₂v).le
-            have hL₁_uv : 0 < L₁ u * L₁ v :=
-              affine_mul_pos_of_no_root huv fun t ⟨hut, htv⟩ =>
-                hL₁_no t ⟨lt_of_lt_of_le hu0 hut, lt_of_le_of_lt htv hv1⟩
-            have hs₂_ne : s₂ ≠ 0 := fun h0 => by
-              rw [hL₂_fac u, h0] at hu_pos
-              linarith
-            have hL₂_uv : L₂ u * L₂ v < 0 := by
-              rw [hL₂_fac u, hL₂_fac v]
-              have heq : (s₂ * (r₂ - u)) * (s₂ * (r₂ - v)) =
-                  s₂ ^ 2 * ((r₂ - u) * (r₂ - v)) := by ring
-              rw [heq]
-              exact mul_neg_of_pos_of_neg (sq_pos_of_ne_zero hs₂_ne)
-                (mul_neg_of_pos_of_neg (by linarith) (by linarith))
-            have hprod : (-(B / A) * L₁ u * L₂ u) * (-(B / A) * L₁ v * L₂ v) < 0 := by
-              have heq : (-(B / A) * L₁ u * L₂ u) * (-(B / A) * L₁ v * L₂ v) =
-                  (B / A) ^ 2 * (L₁ u * L₁ v) * (L₂ u * L₂ v) := by ring
-              rw [heq]
-              exact mul_neg_of_pos_of_neg
-                (mul_pos (sq_pos_of_ne_zero (div_ne_zero hB hA)) hL₁_uv) hL₂_uv
-            nlinarith
-          have hU_cases : U ⊆ Set.Ioo 0 r₂ ∨ U ⊆ Set.Ioo r₂ 1 := by
-            by_cases h1 : ∃ u ∈ U, u < r₂
-            · refine Or.inl fun w hw => ?_
-              rcases hw with ⟨hw0, hw1, hw_pos⟩
-              have hw_ne : w ≠ r₂ := fun heq => by
-                rw [heq, hr₂_eq] at hw_pos
-                linarith
-              refine ⟨hw0, ?_⟩
-              by_contra! hge
-              exact hnot_both ⟨h1, ⟨w, ⟨hw0, hw1, hw_pos⟩, lt_of_le_of_ne hge hw_ne.symm⟩⟩
-            · refine Or.inr fun w hw => ?_
-              rcases hw with ⟨hw0, hw1, hw_pos⟩
-              have hw_ne : w ≠ r₂ := fun heq => by
-                rw [heq, hr₂_eq] at hw_pos
-                linarith
-              refine ⟨?_, hw1⟩
-              by_contra! hle
-              exact h1 ⟨w, ⟨hw0, hw1, hw_pos⟩, lt_of_le_of_ne hle hw_ne⟩
-          have hUconv : ∀ u ∈ U, ∀ v ∈ U, u ≤ v → Set.Icc u v ⊆ U := by
-            rcases hU_cases with hsub1 | hsub2
-            · have heq : U = U ∩ Set.Ioo 0 r₂ := (Set.inter_eq_left.mpr hsub1).symm
-              rw [heq]
-              refine h_no_root_conv (Set.Ioo 0 r₂)
-                (fun t ⟨ht0, htr⟩ => ⟨ht0, lt_trans htr hr₂1⟩) (ioo_conv 0 r₂) ?_
-              rintro t ⟨ht0, htr⟩
-              refine ⟨hL₁_no t ⟨ht0, lt_trans htr hr₂1⟩, ?_⟩
-              rw [hL₂_fac]
-              have hs₂_ne : s₂ ≠ 0 := fun h0 => by
-                have hp0 : p₂ = 0 := by rw [hp₂_eq, h0, zero_mul]
-                have hq0 : q₂ = 0 := by dsimp only [s₂] at h0; linarith
-                exact hpq₂.elim (fun h => h hp0) (fun h => h hq0)
-              exact mul_ne_zero hs₂_ne (sub_pos.mpr htr).ne'
-            · have heq : U = U ∩ Set.Ioo r₂ 1 := (Set.inter_eq_left.mpr hsub2).symm
-              rw [heq]
-              refine h_no_root_conv (Set.Ioo r₂ 1)
-                (fun t ⟨htr, ht1⟩ => ⟨lt_trans hr₂0 htr, ht1⟩) (ioo_conv r₂ 1) ?_
-              rintro t ⟨htr, ht1⟩
-              refine ⟨hL₁_no t ⟨lt_trans hr₂0 htr, ht1⟩, ?_⟩
-              rw [hL₂_fac]
-              have hs₂_ne : s₂ ≠ 0 := fun h0 => by
-                have hp0 : p₂ = 0 := by rw [hp₂_eq, h0, zero_mul]
-                have hq0 : q₂ = 0 := by dsimp only [s₂] at h0; linarith
-                exact hpq₂.elim (fun h => h hp0) (fun h => h hq0)
-              exact mul_ne_zero hs₂_ne (sub_neg.mpr htr).ne
-          exact rolle_zeros_le_succ (ioo_conv 0 1) hdH₁
-            (finite_ncard_subset_le hZ'_sub_U (h_of_U_conv hUconv))
+          have hp₂_or : p₂ ≠ 0 ∨ s₂ ≠ 0 := by
+            by_contra! h0
+            exact hpq₂.elim (· h0.1) (· (by dsimp only [s₂] at h0; linarith [h0.1, h0.2]))
+          have hU_swap : U = {w : ℝ | 0 < w ∧ w < 1 ∧ 0 < -(B / A) * L₂ w * L₁ w} := by
+            ext w; simp only [U, Set.mem_ofPred_eq, mul_right_comm]
+          exact h_of_U_conv (hU_swap ▸ convex_pos_prod_of_one_root hc_ne hr₂0 hr₂1 hr₂_eq hp₂_or
+            fun t ht h0 => hL₁_root ⟨t, ht, h0⟩)
         · -- Neither L₁ nor L₂ has a root in (0, 1) -> U = U ∩ (0, 1) is convex!
-          have hU_sub : U ⊆ Set.Ioo 0 1 := fun _ ⟨h0, h1, _⟩ => ⟨h0, h1⟩
-          have hU_eq : U = U ∩ Set.Ioo 0 1 := (Set.inter_eq_left.mpr hU_sub).symm
-          have hUconv : ∀ u ∈ U, ∀ v ∈ U, u ≤ v → Set.Icc u v ⊆ U := by
-            rw [hU_eq]
-            exact h_no_root_conv (Set.Ioo 0 1) subset_rfl (ioo_conv 0 1) fun t ht =>
-              ⟨fun h0 => hL₁_root ⟨t, ht, h0⟩, fun h0 => hL₂_root ⟨t, ht, h0⟩⟩
-          exact rolle_zeros_le_succ (ioo_conv 0 1) hdH₁
-            (finite_ncard_subset_le hZ'_sub_U (h_of_U_conv hUconv))
+          have hU_eq : U = U ∩ Set.Ioo 0 1 :=
+            (Set.inter_eq_left.mpr (show U ⊆ Set.Ioo 0 1 from fun _ ⟨h0, h1, _⟩ => ⟨h0, h1⟩)).symm
+          exact h_of_U_conv (hU_eq ▸ convex_pos_prod_inter hc_ne subset_rfl (ioo_conv 0 1)
+            fun t ht => ⟨fun h0 => hL₁_root ⟨t, ht, h0⟩, fun h0 => hL₂_root ⟨t, ht, h0⟩⟩)
 
 /-- Sharp `≤ 5` Beta-trinomial zero bound on `(0, 1)`: every identically-nonzero 3-term linear
 combination `∑ i, c i * w ^ (a i) * (1 - w) ^ (b i)` on `(0, 1)` with arbitrary real exponents
@@ -4466,6 +4368,84 @@ private lemma exists_nondeg_drrs_zero_in_box (xl xr al bl ar br : ℝ)
         ((hfx_pos.trans_le hfx_lo).trans_le hfx_hi).le
     rcases hdet with hpos | hneg <;> linarith
 
+private lemma exists_nondeg_drrs_zero_in_box_nat (d xln xrn aln bln arn brn : ℕ)
+    (h : 0 < d ∧ 0 < xln ∧ xln < xrn ∧ 31 * d ^ 2 < 132 * xln ^ 2 ∧
+      0 < aln ∧ 0 < bln ∧ 0 < arn ∧ 0 < brn ∧
+      31 * d ^ 2 < 132 * aln ^ 2 ∧ 31 * d ^ 2 < 132 * arn ^ 2 ∧
+      31 * aln ^ 6 + 44 * xln ^ 3 * d ^ 3 < 31 * xln * d ^ 5 ∧
+      31 * xln * d ^ 5 < 31 * bln ^ 6 + 44 * xln ^ 3 * d ^ 3 ∧
+      31 * arn ^ 6 + 44 * xrn ^ 3 * d ^ 3 < 31 * xrn * d ^ 5 ∧
+      31 * xrn * d ^ 5 < 31 * brn ^ 6 + 44 * xrn ^ 3 * d ^ 3 ∧
+      ((31 * xln ^ 6 + 44 * bln ^ 3 * d ^ 3 < 31 * bln * d ^ 5 ∧
+          31 * arn * d ^ 5 < 31 * xrn ^ 6 + 44 * arn ^ 3 * d ^ 3) ∨
+        (31 * aln * d ^ 5 < 31 * xln ^ 6 + 44 * aln ^ 3 * d ^ 3 ∧
+          31 * xrn ^ 6 + 44 * brn ^ 3 * d ^ 3 < 31 * brn * d ^ 5)) ∧
+      ((132 * xrn ^ 2 * (132 * bln ^ 2) + 961 * d ^ 4) * d ^ 6 <
+          34596 * xln ^ 5 * arn ^ 5 + 4092 * (xrn ^ 2 + bln ^ 2) * d ^ 8 ∨
+        34596 * xrn ^ 5 * bln ^ 5 + 4092 * (xln ^ 2 + arn ^ 2) * d ^ 8 <
+          (132 * xln ^ 2 * (132 * arn ^ 2) + 961 * d ^ 4) * d ^ 6)) :
+    ∃ x : Fin 2 → ℝ, (xln : ℝ) / d ≤ x 0 ∧ x 0 ≤ (xrn : ℝ) / d ∧ (∀ r, 0 < x r) ∧
+      (∀ i, eval x (drrsTrinomialSys i) = 0) ∧
+      ((jacobianMatrix drrsTrinomialSys).map (eval x)).det ≠ 0 := by
+  rcases h with ⟨hd, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
+  have hdR : (0 : ℝ) < d := Nat.cast_pos.mpr hd
+  have hsq : ∀ {a : ℕ}, 31 * d ^ 2 < 132 * a ^ 2 → (31 : ℝ) < 132 * ((a : ℝ) / d) ^ 2 := by
+    intro a ha
+    have haR : (31 : ℝ) * (d : ℝ) ^ 2 < 132 * (a : ℝ) ^ 2 := by exact_mod_cast ha
+    rw [div_pow, mul_div_assoc', lt_div_iff₀ (pow_pos hdR 2)]
+    linarith only [haR]
+  have hphi_id : ∀ a b : ℝ,
+      (a / d) ^ 6 + 44 / 31 * (b / d) ^ 3 - b / d =
+        (31 * a ^ 6 + 44 * b ^ 3 * (d : ℝ) ^ 3 - 31 * b * (d : ℝ) ^ 5) / (31 * (d : ℝ) ^ 6) :=
+    fun a b => by field_simp [hdR.ne']
+  have hphi_lt : ∀ {a b : ℕ}, 31 * a ^ 6 + 44 * b ^ 3 * d ^ 3 < 31 * b * d ^ 5 →
+      ((a : ℝ) / d) ^ 6 + 44 / 31 * ((b : ℝ) / d) ^ 3 - (b : ℝ) / d < 0 := fun {a b} hab => by
+    rw [hphi_id]
+    have hR : (31 : ℝ) * (a : ℝ) ^ 6 + 44 * (b : ℝ) ^ 3 * (d : ℝ) ^ 3 <
+        31 * (b : ℝ) * (d : ℝ) ^ 5 := by exact_mod_cast hab
+    exact div_neg_of_neg_of_pos (sub_neg.mpr hR) (by positivity)
+  have hphi_gt : ∀ {a b : ℕ}, 31 * b * d ^ 5 < 31 * a ^ 6 + 44 * b ^ 3 * d ^ 3 →
+      0 < ((a : ℝ) / d) ^ 6 + 44 / 31 * ((b : ℝ) / d) ^ 3 - (b : ℝ) / d := fun {a b} hab => by
+    rw [hphi_id]
+    have hR : (31 : ℝ) * (b : ℝ) * (d : ℝ) ^ 5 <
+        31 * (a : ℝ) ^ 6 + 44 * (b : ℝ) ^ 3 * (d : ℝ) ^ 3 := by exact_mod_cast hab
+    exact div_pos (sub_pos.mpr hR) (by positivity)
+  have hpow6_lt : ∀ {a b : ℕ}, 31 * a ^ 6 + 44 * b ^ 3 * d ^ 3 < 31 * b * d ^ 5 →
+      ((a : ℝ) / d) ^ 6 < (b : ℝ) / d - 44 / 31 * ((b : ℝ) / d) ^ 3 := fun hab => by
+    linarith only [hphi_lt hab]
+  have hpow6_gt : ∀ {a b : ℕ}, 31 * b * d ^ 5 < 31 * a ^ 6 + 44 * b ^ 3 * d ^ 3 →
+      (b : ℝ) / d - 44 / 31 * ((b : ℝ) / d) ^ 3 < ((a : ℝ) / d) ^ 6 := fun hab => by
+    linarith only [hphi_gt hab]
+  have hdet_id : ∀ p q r s : ℝ,
+      36 * (p / d) ^ 5 * (q / d) ^ 5 -
+        (132 / 31 * (r / d) ^ 2 - 1) * (132 / 31 * (s / d) ^ 2 - 1) =
+      (34596 * p ^ 5 * q ^ 5 + 4092 * (r ^ 2 + s ^ 2) * (d : ℝ) ^ 8 -
+        (132 * r ^ 2 * (132 * s ^ 2) + 961 * (d : ℝ) ^ 4) * (d : ℝ) ^ 6) /
+        (961 * (d : ℝ) ^ 10) := fun p q r s => by
+    field_simp [hdR.ne']
+    ring
+  exact exists_nondeg_drrs_zero_in_box (xln / d) (xrn / d) (aln / d) (bln / d) (arn / d) (brn / d)
+    (div_pos (Nat.cast_pos.mpr h1) hdR)
+    (div_lt_div_of_pos_right (Nat.cast_lt.mpr h2) hdR) (hsq h3)
+    (div_pos (Nat.cast_pos.mpr h4) hdR) (div_pos (Nat.cast_pos.mpr h5) hdR)
+    (div_pos (Nat.cast_pos.mpr h6) hdR) (div_pos (Nat.cast_pos.mpr h7) hdR)
+    (hsq h8) (hsq h9) (hpow6_lt h10) (hpow6_gt h11) (hpow6_lt h12) (hpow6_gt h13)
+    (h14.imp (fun ⟨a, b⟩ => ⟨hphi_lt a, hphi_gt b⟩) (fun ⟨a, b⟩ => ⟨hphi_gt a, hphi_lt b⟩))
+    (h15.imp
+      (fun hd1 => by
+        rw [hdet_id]
+        have hR : ((132 * (xrn : ℝ) ^ 2 * (132 * (bln : ℝ) ^ 2) + 961 * (d : ℝ) ^ 4) *
+            (d : ℝ) ^ 6) < 34596 * (xln : ℝ) ^ 5 * (arn : ℝ) ^ 5 +
+            4092 * ((xrn : ℝ) ^ 2 + (bln : ℝ) ^ 2) * (d : ℝ) ^ 8 := by exact_mod_cast hd1
+        exact div_pos (sub_pos.mpr hR) (by positivity))
+      (fun hd2 => by
+        rw [hdet_id]
+        have hR : 34596 * (xrn : ℝ) ^ 5 * (bln : ℝ) ^ 5 +
+            4092 * ((xln : ℝ) ^ 2 + (arn : ℝ) ^ 2) * (d : ℝ) ^ 8 <
+            (132 * (xln : ℝ) ^ 2 * (132 * (arn : ℝ) ^ 2) + 961 * (d : ℝ) ^ 4) *
+              (d : ℝ) ^ 6 := by exact_mod_cast hd2
+        exact div_neg_of_neg_of_pos (sub_neg.mpr hR) (by positivity)))
+
 private theorem drrsTrinomialSys_nondegPosZeros_eq_five_aux
     (hbiv : ∀ c₀ a₀ b₀ c₁ a₁ b₁ : Fin 3 → ℝ,
       let f₀ := fun x : Fin 2 → ℝ => ∑ j : Fin 3, c₀ j * (x 0) ^ (a₀ j) * (x 1) ^ (b₀ j)
@@ -4518,34 +4498,20 @@ private theorem drrsTrinomialSys_nondegPosZeros_eq_five_aux
       ring
   have hZ_fin : Z.Finite := hZ_eq ▸ hub.1
   have hZ_le : Z.ncard ≤ 5 := hZ_eq ▸ hub.2
-  obtain ⟨p₀, hp₀_l, hp₀_r, hp₀_pos, hp₀_ev, hp₀_det⟩ := exists_nondeg_drrs_zero_in_box
-    (291 / 500) (147 / 250) (8191 / 10000) (512 / 625) (8179 / 10000) (409 / 500)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (Or.inl ⟨by norm_num, by norm_num⟩) (Or.inl (by norm_num))
-  obtain ⟨p₁, hp₁_l, hp₁_r, hp₁_pos, hp₁_ev, hp₁_det⟩ := exists_nondeg_drrs_zero_in_box
-    (3607 / 5000) (5411 / 7500) (18930887 / 25000000) (1514471 / 2000000)
-    (1892953 / 2500000) (37859061 / 50000000)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (Or.inr ⟨by norm_num, by norm_num⟩) (Or.inr (by norm_num))
-  obtain ⟨p₂, hp₂_l, hp₂_r, hp₂_pos, hp₂_ev, hp₂_det⟩ := exists_nondeg_drrs_zero_in_box
-    (37011 / 50000) (37013 / 50000) (37012897 / 50000000) (14805159 / 20000000)
-    (14804359 / 20000000) (18505449 / 25000000)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (Or.inl ⟨by norm_num, by norm_num⟩) (Or.inl (by norm_num))
-  obtain ⟨p₃, hp₃_l, hp₃_r, hp₃_pos, hp₃_ev, hp₃_det⟩ := exists_nondeg_drrs_zero_in_box
-    (30287 / 40000) (3029 / 4000) (7214743 / 10000000) (9018429 / 12500000)
-    (7213821 / 10000000) (18034553 / 25000000)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (Or.inr ⟨by norm_num, by norm_num⟩) (Or.inr (by norm_num))
-  obtain ⟨p₄, hp₄_l, hp₄_r, hp₄_pos, hp₄_ev, hp₄_det⟩ := exists_nondeg_drrs_zero_in_box
-    (409 / 500) (819 / 1000) (47 / 80) (1469 / 2500) (583 / 1000) (5831 / 10000)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (Or.inl ⟨by norm_num, by norm_num⟩) (Or.inl (by norm_num))
+  obtain ⟨p₀, _, hp₀_r, hp₀_pos, hp₀_ev, hp₀_det⟩ := exists_nondeg_drrs_zero_in_box_nat
+    10000 5820 5880 8191 8192 8179 8180 (by decide)
+  obtain ⟨p₁, hp₁_l, hp₁_r, hp₁_pos, hp₁_ev, hp₁_det⟩ := exists_nondeg_drrs_zero_in_box_nat
+    150000000 108210000 108220000 113585322 113585325 113577180 113577183 (by decide)
+  obtain ⟨p₂, hp₂_l, hp₂_r, hp₂_pos, hp₂_ev, hp₂_det⟩ := exists_nondeg_drrs_zero_in_box_nat
+    100000000 74022000 74026000 74025794 74025795 74021795 74021796 (by decide)
+  obtain ⟨p₃, hp₃_l, hp₃_r, hp₃_pos, hp₃_ev, hp₃_det⟩ := exists_nondeg_drrs_zero_in_box_nat
+    50000000 37858750 37862500 36073715 36073716 36069105 36069106 (by decide)
+  obtain ⟨p₄, hp₄_l, _, hp₄_pos, hp₄_ev, hp₄_det⟩ := exists_nondeg_drrs_zero_in_box_nat
+    10000 8180 8190 5875 5876 5830 5831 (by decide)
+  have h01 : p₀ 0 < p₁ 0 := hp₀_r.trans_lt (lt_of_lt_of_le (by norm_num) hp₁_l)
+  have h12 : p₁ 0 < p₂ 0 := hp₁_r.trans_lt (lt_of_lt_of_le (by norm_num) hp₂_l)
+  have h23 : p₂ 0 < p₃ 0 := hp₂_r.trans_lt (lt_of_lt_of_le (by norm_num) hp₃_l)
+  have h34 : p₃ 0 < p₄ 0 := hp₃_r.trans_lt (lt_of_lt_of_le (by norm_num) hp₄_l)
   have hne : ∀ {u v : Fin 2 → ℝ}, u 0 < v 0 → u ≠ v := fun huv h =>
     huv.ne (congr_fun h 0)
   have hp0 : p₀ ∈ Z := ⟨hp₀_pos, hp₀_ev, hp₀_det⟩
@@ -4559,14 +4525,15 @@ private theorem drrsTrinomialSys_nondegPosZeros_eq_five_aux
     exact ⟨hp0, hp1, hp2, hp3, hp4⟩
   have hn0 : p₀ ∉ ({p₁, p₂, p₃, p₄} : Set (Fin 2 → ℝ)) := by
     simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or]
-    exact ⟨hne (by linarith), hne (by linarith), hne (by linarith), hne (by linarith)⟩
+    exact ⟨hne h01, hne (h01.trans h12), hne ((h01.trans h12).trans h23),
+      hne (((h01.trans h12).trans h23).trans h34)⟩
   have hn1 : p₁ ∉ ({p₂, p₃, p₄} : Set (Fin 2 → ℝ)) := by
     simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or]
-    exact ⟨hne (by linarith), hne (by linarith), hne (by linarith)⟩
+    exact ⟨hne h12, hne (h12.trans h23), hne ((h12.trans h23).trans h34)⟩
   have hn2 : p₂ ∉ ({p₃, p₄} : Set (Fin 2 → ℝ)) := by
     simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or]
-    exact ⟨hne (by linarith), hne (by linarith)⟩
-  have hn3 : p₃ ≠ p₄ := hne (by linarith)
+    exact ⟨hne h23, hne (h23.trans h34)⟩
+  have hn3 : p₃ ≠ p₄ := hne h34
   have hS5_card : S5.ncard = 5 := by
     dsimp only [S5]
     rw [Set.ncard_insert_of_notMem hn0, Set.ncard_insert_of_notMem hn1,

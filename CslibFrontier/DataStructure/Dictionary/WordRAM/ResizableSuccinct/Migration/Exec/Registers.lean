@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
 
 /-!
 # Register Budget `rResize`, `epochEmb`, ABI Registers, and Migration Cost Factors
@@ -48,6 +48,9 @@ theorem rEpoch_le_rResize : rEpoch ≤ rResize := le_max_left _ _
 
 theorem le_rResize_160 : 160 ≤ rResize :=
   (Nat.le_add_right 160 scratchMigrate).trans (le_max_right _ _)
+
+theorem migTmpHb {n : ℕ} (hb : n ≤ scratchMigrate) : 160 + n ≤ rResize :=
+  (Nat.add_le_add_left hb 160).trans (le_max_right _ _)
 
 /-- Canonical injective embedding `Fin rEpoch → Fin rResize` aligning registers `0..87`. -/
 @[expose]
@@ -131,6 +134,40 @@ noncomputable def migFactor : ℕ :=
   max wReadOldKV.factor <|
   max wStreamIns.factor
       wStreamAll.factor
+
+theorem inEpochFactor_le_migFactor : inEpochFactor ≤ migFactor := le_max_left _ _
+
+theorem one_le_migFactor : 1 ≤ migFactor :=
+  one_le_inEpochFactor.trans inEpochFactor_le_migFactor
+
+theorem factor_wTargetCap_le : wTargetCap.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_left _ _)
+
+theorem factor_wWriteParams_le : wWriteParams.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_left _ _))
+
+theorem factor_wCopyRight_le : wCopyRight.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))
+
+theorem factor_wCopyLeft_le : wCopyLeft.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_left _ _))))
+
+theorem factor_wInitNewMeta_le : wInitNewMeta.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_left _ _)))))
+
+theorem factor_wReadOldKV_le : wReadOldKV.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_of_le_right (le_max_left _ _))))))
+
+theorem factor_wStreamIns_le : wStreamIns.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))))))
+
+theorem factor_wStreamAll_le : wStreamAll.factor ≤ migFactor :=
+  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
+    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_right _ _)))))))
 
 /-- Parameter-free linear instruction factor `120000 * migFactor` per migrated item (`1 ≤ n`),
 covering `migrateSetupCode`, `resampleHashCode`, `migrateFinishCode`, and the post-migration

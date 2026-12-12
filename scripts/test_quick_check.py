@@ -106,6 +106,7 @@ class QuickCheckTests(unittest.TestCase):
         self.write("results/topic.md", "Source mapping.\n")
         self.write("manual/workflows/operation.md", "Procedure.\n")
         self.write("roadmap/topic.md", "Topics.\n")
+        self.write("CslibFrontier/Crypto/AGENTS.md", "# Crypto instructions\n")
         self.write("references.bib", "@book{Added,\n}\n@book{Existing,\n}\n")
         plan = self.plan()
         self.assertIn("DemoTests.Client", plan.targets)
@@ -122,6 +123,30 @@ class QuickCheckTests(unittest.TestCase):
         self.write("manual/programs-crypto-and-probability/assumptions.md", "Inventory\n")
         with self.assertRaisesRegex(quick.FullCheck, "non-Lean change"):
             self.plan()
+
+    def test_subtree_agents_only_triggers_metadata_and_keeps_lean_clients(self):
+        self.write("Demo/Base.lean", "def value : Nat := 2\n")
+        control = self.plan()
+        self.assertFalse(any("--check-metadata" in command for _, command in control.checks))
+        self.write("policy/AGENTS.md", "# Stray non-library AGENTS file\n")
+        stray_plan = self.plan()
+        self.assertFalse(any("--check-metadata" in command for _, command in stray_plan.checks))
+        self.write("CslibFrontier/Crypto/AGENTS.md", "# Crypto instructions\n")
+        plan = self.plan()
+        self.assertIn("DemoTests.Client", plan.targets)
+        self.assertTrue(any("--check-metadata" in command for _, command in plan.checks))
+
+    def test_root_agents_only_triggers_metadata(self):
+        self.write("AGENTS.md", "# Repository instructions\n")
+        with self.assertRaisesRegex(quick.FullCheck, "non-Lean change"):
+            self.plan()
+        lint_plan = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(lint_plan.targets, [])
+        self.assertTrue(any("--check-metadata" in command for _, command in lint_plan.checks))
+        self.write("Demo/Base.lean", "def value : Nat := 2\n")
+        plan = self.plan()
+        self.assertIn("DemoTests.Client", plan.targets)
+        self.assertTrue(any("--check-metadata" in command for _, command in plan.checks))
 
     def test_unused_aggregate_is_not_audited_or_built(self):
         (self.root / "DemoTests/AllClient.lean").unlink()
@@ -359,19 +384,20 @@ class QuickCheckTests(unittest.TestCase):
 
     def test_projection_baseline_change_runs_its_ratchet_instead_of_falling_back(self):
         baseline = "scripts/projection_chains_baseline.json"
-        self.write(baseline, '{"Demo/Base.lean": 3}\n')
+        self.write(baseline, '{"Demo/Base.lean": ["Base.f:.1.2"]}\n')
         self.commit()
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         base = self.git("rev-parse", "HEAD")
         ratchet = ("projection chain ratchet",
-                   [sys.executable, "-B", "scripts/check_projection_chains.py", "--base", base])
+                   [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", base])
         # A migration lowers the entry together with the Lean change that removes the chains.
         self.write(baseline, "{}\n")
         plan = self.plan()
-        self.assertEqual((plan.targets, plan.checks), ([], [ratchet]))
+        self.assertEqual((plan.targets, plan.checks, plan.post_build_checks), ([], [], [ratchet]))
         self.write("Demo/Base.lean", "def value : Nat := 2\n")
         plan = self.plan()
-        self.assertEqual(plan.checks, [ratchet])
+        self.assertEqual(plan.checks, [])
+        self.assertEqual(plan.post_build_checks, [ratchet])
         self.assertIn("DemoTests.Client", plan.targets)
         (self.root / baseline).unlink()
         with self.assertRaisesRegex(quick.FullCheck, "deleted"):
@@ -746,35 +772,61 @@ class QuickCheckTests(unittest.TestCase):
         encoding = ("encoding readability ratchet",
                     [sys.executable, "-B", "scripts/check_encoding_readability.py", "--base", base])
         projection = ("projection chain ratchet",
-                      [sys.executable, "-B", "scripts/check_projection_chains.py", "--base", base])
+                      [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", base])
         source_lints = ("changed-file source lints (doc-name lint skipped)",
                         [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                          "--source-only"])
         dead_code = ("dead code (changed files)",
-                     [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base])
-        labels = ["source hygiene (changed files)", source_lints[0], dead_code[0],
-                  "encoding readability ratchet", "projection chain ratchet"]
+                     [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", base])
+        pre_labels = ["source hygiene (changed files)", source_lints[0],
+                      "encoding readability ratchet"]
+        post_labels = [dead_code[0], projection[0]]
         with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")), \
              patch.object(quick, "RATCHET_ROOT", "Demo/"):
             self.write("DemoTests/Client.lean", "import Demo.Middle\nexample : Nat := middle + 0\n")
-            self.assertEqual(self.plan().checks, [
+            plan = self.plan()
+            self.assertEqual(plan.checks, [
                 ("source hygiene (changed files)", [*hygiene, "DemoTests/Client.lean"]),
-                source_lints, dead_code])
+                source_lints])
+            self.assertEqual(plan.post_build_checks, [dead_code])
             self.write("Demo/Base.lean", "def value : Nat := 2\n")
-            self.assertEqual(self.plan().checks, [
+            plan = self.plan()
+            self.assertEqual(plan.checks, [
                 ("source hygiene (changed files)",
-                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints, dead_code,
-                encoding, projection])
+                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints,
+                encoding])
+            self.assertEqual(plan.post_build_checks, [dead_code, projection])
             # A changed baseline already selects its ratchet; each ratchet runs once.
             for baseline in ("scripts/encoding_readability_baseline.json",
                              "scripts/projection_chains_baseline.json"):
                 with self.subTest(baseline=baseline):
                     self.write(baseline, "{}\n")
-                    self.assertEqual(sorted(label for label, _ in self.plan().checks),
-                                     sorted(labels))
+                    p = self.plan()
+                    self.assertEqual(sorted(label for label, _ in p.checks), sorted(pre_labels))
+                    self.assertEqual(sorted(label for label, _ in p.post_build_checks), sorted(post_labels))
         # The aggregates sit outside both roots, as `CslibFrontier.lean` does.
         self.assertEqual(quick.HYGIENE_ROOTS,
                          ("CslibFrontier/", "CslibFrontierTests/"))
+
+    def test_post_build_checks_run_after_build_and_lint_and_stop_on_failure(self):
+        dead_cmd = [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code", "--base", "base"]
+        plan = quick.Plan("base", ["Demo.Base"], [], {}, post_build_checks=[("dead code", dead_cmd)])
+        for dead_status, expected in (
+            (0, [["lake", "build", "--wfail", "--iofail", "Demo.Base"], RESTORES,
+                 dead_cmd, ["lake", "exe", "mk_all", "--check"]]),
+            (1, [["lake", "build", "--wfail", "--iofail", "Demo.Base"], RESTORES, dead_cmd]),
+        ):
+            with self.subTest(dead_status=dead_status):
+                calls = []
+
+                def run(root, command, label, **kwargs):
+                    calls.append(self.record_command(command, plan))
+                    return dead_status if command == dead_cmd else 0
+
+                with patch.object(quick, "make_plan", return_value=plan), \
+                     patch.object(quick, "run_check", side_effect=run):
+                    self.assertEqual(quick.main([], self.root), dead_status)
+                self.assertEqual(calls, expected)
 
     def test_quick_failure_from_importing_client_is_not_dropped(self):
         self.write("Demo/Base.lean", "def value : Bool := true\n")
@@ -1648,11 +1700,12 @@ class QuickCheckTests(unittest.TestCase):
                      "scripts/ci/select_checks.py", "scripts/nolints-style.txt",
                      "guide/CslibFrontierGuide/NPCompleteness.lean", "guide/lakefile.toml",
                      "manual/programs-crypto-and-probability/assumptions.md",
-                     "roadmap/area/plan.md", "docbuild/404.html", "policy/taste.md"):
+                     "roadmap/area/plan.md", "docbuild/404.html", "policy/taste.md",
+                     "review/rubrics/reuse-and-scope.md"):
             self.assertTrue(quick.lint_unaffected_path(path), path)
         for path in ("scripts/nolints.json", "scripts/NoLints.json", "scripts/QuickImports.lean",
                      "scripts/Foo.LEAN", ".github/Foo.lean", "manual/Data.lean",
-                     "CslibFrontierResults/data.txt", "lakefile.toml",
+                     "review/Foo.lean", "CslibFrontierResults/data.txt", "lakefile.toml",
                      "lake-manifest.json", "lean-toolchain", "scripts/../lakefile.toml",
                      "scripts/./nolints.json", "/scripts/tool.py", "scripts//tool.py",
                      "guide/../scripts/nolints.json"):

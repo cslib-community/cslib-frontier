@@ -100,13 +100,10 @@ theorem ds_indistinguishableWithin_of_card_le (sender : Fin n) (t : ℕ) {AdvQ A
       (ucGame (dsProtocol n sender t M) A)
       (ucGame (fbc n sender M).toProtocol (compSim (dsSim n sender t M) A))
       (DSThresholdWithin (M := M) (Resource := Resource) t)
-      (fun _ _ => 0) := by
-  intro κ _ test hC
-  change advantage (dsProtocol n sender t M) (fbc n sender M).toProtocol A
-      (compSim (dsSim n sender t M) A) test.corrupted test.env κ test.aux ≤ 0
-  rw [advantage_compSim]
-  exact ds_indistinguishableWithin_dummy_of_card_le sender t κ ()
-    ⟨test.corrupted, absorbAdversary test.corrupted A test.env, test.aux⟩ hC
+      (fun _ _ => 0) :=
+  compSim_indistinguishableWithin_of_transfer (mapRes := fun _ r => r) A
+    (fun _ _ _ hC => hC)
+    (ds_indistinguishableWithin_dummy_of_card_le sender t)
 
 /-- Dishonest-majority (`t = n - 1`) dummy concrete realization (`0` error) across all static
 corruption sets `C : Finset (Fin n)` and arbitrary `{Resource}` / `{Within}`. -/

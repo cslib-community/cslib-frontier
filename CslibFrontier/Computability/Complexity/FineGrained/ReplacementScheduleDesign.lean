@@ -191,24 +191,22 @@ theorem binomTailProb_lt (hF : Feasible β n b w M) :
 
 /-- **Lemma 4.7 + Lemma 4.8 concrete replacement design existence**:
 Given `hF : Feasible β n b w (∑ f, #(scope f))` on a factor scope family
-`scope : F → Finset (Fin n)` with `1 ≤ b`, `1 ≤ w`, per-variable occurrence `≤ b`, per-factor
-scope size `≤ w`, and total incidence `∑ f, #(scope f) ≤ b * n`, there exists a concrete
-Section 4
+`scope : F → Finset (Fin n)` with `1 ≤ b`, per-variable occurrence `≤ b`, and per-factor
+scope size `≤ w`, there exists a concrete Section 4
 `ReplacementDesign scope (numNodes n) (numGroups n) (intervalStart β n) (rowBound β n) (tauRat n)`.
 -/
 theorem exists_replacementDesign {F : Type*} [Fintype F]
     (scope : F → Finset (Fin n)) (hF : Feasible β n b w (∑ f : F, #(scope f)))
-    (hb_pos : 1 ≤ b) (hw_pos : 1 ≤ w)
+    (hb_pos : 1 ≤ b)
     (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b)
-    (hw : ∀ f : F, #(scope f) ≤ w)
-    (hM_le : (∑ f : F, #(scope f)) ≤ b * n) :
+    (hw : ∀ f : F, #(scope f) ≤ w) :
     Nonempty
       (ReplacementDesign scope (numNodes n) (numGroups n) (intervalStart β n) (rowBound β n)
         (tauRat n)) :=
-  Cslib.LinearAlgebra.exists_replacementDesign scope hF.one_le_n hb_pos hw_pos
+  Cslib.LinearAlgebra.exists_replacementDesign scope hb_pos
     hF.two_le_numGroups hF.one_le_rowBound hF.rowBound_lt_numNodes hF.tauRat_pos.le
     (fun _ ha => hF.intervalStart_add_le_numNodes (by omega))
-    hb hw hM_le hF.aux_balance hF.var_balance hF.binomTailProb_lt.le
+    hb hw hF.aux_balance hF.var_balance hF.binomTailProb_lt.le
 
 /-- Converts any concrete `ReplacementDesign` at the Lemma 4.8 schedule into a Section 3
 `Cslib.ReplacementCounting.Design` for an active factor subset `s : Finset F`. -/
@@ -284,6 +282,6 @@ theorem exists_schedule_replacementDesign {β : ℕ} (hβ : 1 ≤ β) :
   obtain ⟨n₀, hn₀20, hfeas⟩ := exists_feasible hβ
   refine ⟨n₀, hn₀20, fun {n b w F _} scope hn hb₁ hb₂ hw₁ hw₂ hnM hMbn hb hw => ?_⟩
   have hF := hfeas hn hb₁ hb₂ hw₁ hw₂ hnM hMbn
-  exact ⟨hF, hF.exists_replacementDesign scope hb₁ hw₁ hb hw hMbn⟩
+  exact ⟨hF, hF.exists_replacementDesign scope hb₁ hb hw⟩
 
 end Cslib.Complexity.SubexponentialSAT.ReplacementParams

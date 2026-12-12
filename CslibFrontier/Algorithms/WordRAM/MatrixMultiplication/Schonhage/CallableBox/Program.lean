@@ -7,14 +7,11 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Charges
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.FrontProgram
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Program
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.ThinWidth
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Return
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Setup
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Callable routed box-product code and execution

@@ -20,7 +20,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctLayout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
-public import CslibFrontier.Computability.WordRAM.Resizable.Basic
 import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.Tactic.StrideOmega
 

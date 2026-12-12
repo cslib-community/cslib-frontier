@@ -38,16 +38,48 @@ import Mathlib.LinearAlgebra.LinearIndependent.Defs
 import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
 
 /-!
-# Sparse-Exponent Commutative Raz–Shpilka PIT on the Word RAM
+# Sparse-Exponent Commutative Raz–Shpilka PIT in `P` and Pre-Grouped Word-RAM Core
 
 This module formalizes white-box deterministic polynomial identity testing (PIT) for
 commutative read-once oblivious algebraic branching programs (`Cslib.Circuits.Arithmetic.roabpProd`)
-with binary-encoded sparse exponents over prime fields `ZMod p` on the canonical single-word
-`Cslib.WordRAM` (`Program .standard 28`), adapting [Raz and Shpilka][RazShpilka2005] and
-[Nisan][Nisan1991NonCommutative], together with Boolean-quotient layer reduction, exact hypercube
-`#SAT` contraction, and zero-swell multi-prime Chinese Remainder Theorem (CRT) lowering of
-integer-coefficient sparse ROABP identity testing over `ℚ` to `Cslib.Complexity.P` via
-[Cook and Reckhow][CookReckhow1973].
+with binary-encoded sparse exponents, adapting [Raz and Shpilka][RazShpilka2005] and
+[Nisan][Nisan1991NonCommutative]:
+
+* **Raw-input multi-tape Turing machine `P` theorem (`sparseRatROABPPIT_mem_P`):** deterministic
+  polynomial-time membership `SparseRatROABPPIT ∈ Complexity.P encIntSparseROABP` for
+  integer-coefficient sparse ROABPs over `ℚ` directly on the raw binary-exponent encoding
+  `encIntSparseROABP`. The multi-tape TM genuinely charges active-state compression, arbitrary
+  binary-exponent equality/grouping (`encodeModSparseROABP_polyTime`), modular reduction,
+  zero-swell multi-prime Chinese Remainder Theorem (CRT) iteration up to `crtPrimeBound`, and
+  [Cook and Reckhow][CookReckhow1973] simulation of the Word-RAM core.
+* **Pre-grouped Word-RAM core step (`sparseRazShpilkaProgram`,
+  `answers_sparseRazShpilkaProgram_fromGroupedStream`):** an intermediate 28-register standard-basis
+  Word-RAM (`Program .standard 28`) core over prime fields `ZMod p` that operates on the externally
+  preprocessed, exponent-grouped, active-state-compressed single-word stream `encodeModSparseROABP`.
+* **Algebraic core and Boolean-cube applications:** active-exponent linear independence
+  (`linearIndependent_mul_X_pow_of_notMem`), Boolean-quotient layer reduction (`boolReduceLayers`,
+  `forall_boolEval_eq_zero_iff_roabpProd_boolReduce_eq_zero`), and exact hypercube `#SAT`
+  contraction (`sum_boolCube_eval_roabpProd`).
+
+## Computational model and scope
+
+* **External preprocessing (uncharged by the Word-RAM):** `encodeModSparseROABP` performs
+  arbitrary-exponent grouping (`layerActiveExps` via `eraseDupsBy` and `filter`), active-state
+  compression (`activeStates` and `states.idxOf`), and modular reduction (`t.coeff % p`) outside the
+  Word-RAM in `0` instructions before `State.init (encodeModSparseROABP inst)`, stripping raw
+  exponent values and unused `width` magnitudes from the stream. Consequently,
+  `FitsModROABPWidth inst ω` and `modSparseROABPTime inst` depend only on `modulus`, `effWidth`,
+  `maxActiveExps`, and `totalTerms` — not on binary exponent bit-lengths or unused `width`.
+  `answers_sparseRazShpilkaProgram_fromGroupedStream` is therefore an intermediate pre-grouped
+  Word-RAM core step, not full raw-input sparse-exponent Word-RAM PIT.
+* **Charged Word-RAM core:** given `encodeModSparseROABP inst` under `FitsModROABPWidth inst ω`,
+  `sparseRazShpilkaProgram` executes and charges all layer-by-layer linear-algebraic basis updates,
+  modular Gaussian elimination / pivoting over `ZMod p`, and sink-column zero testing within
+  `modSparseROABPTime inst` instructions.
+* **Charged multi-tape TM (`P`):** `sparseRatROABPPIT_mem_P` operates on the raw binary-exponent
+  encoding `encIntSparseROABP` and charges every preprocessing step (`encodeModSparseROABP_polyTime`
+  composed with `safeReduceMod_polyTime`) together with Cook–Reckhow Word-RAM simulation across all
+  primes `p ≤ crtPrimeBound inst`.
 
 ## Main definitions
 
@@ -55,16 +87,17 @@ integer-coefficient sparse ROABP identity testing over `ℚ` to `Cslib.Complexit
   `Cslib.Algorithms.WordRAM.ROABP.SparseIntCellTerm`: sparse matrix-layer monomial terms.
 * `Cslib.Algorithms.WordRAM.ROABP.ModSparseROABP`,
   `Cslib.Algorithms.WordRAM.ROABP.IntSparseROABP`: modular and integer-coefficient sparse ROABP
-  instances with binary encodings `encModSparseROABP` and `encIntSparseROABP`.
+  instances with raw binary encodings `encModSparseROABP` and `encIntSparseROABP`.
 * `Cslib.Algorithms.WordRAM.ROABP.boolReduceLayers`,
   `Cslib.Algorithms.WordRAM.ROABP.ModSparseROABP.boolReduce`: multilinear Boolean-quotient
   layer reduction `X^e ↦ X` (`e ≥ 1`).
 * `Cslib.Algorithms.WordRAM.ROABP.encodeModSparseROABP`,
   `Cslib.Algorithms.WordRAM.ROABP.FitsModROABPWidth`,
-  `Cslib.Algorithms.WordRAM.ROABP.modSparseROABPTime`: single-word WordRAM input layout,
-  word-width contract, and explicit instruction bound.
-* `Cslib.Algorithms.WordRAM.ROABP.sparseRazShpilkaProgram`: 28-register standard-basis WordRAM
-  decider for modular sparse ROABP identity testing.
+  `Cslib.Algorithms.WordRAM.ROABP.modSparseROABPTime`: externally preprocessed (exponent-grouped,
+  active-state-compressed, mod-`p`-reduced) single-word stream layout, width contract, and
+  instruction bound for the pre-grouped Word-RAM core.
+* `Cslib.Algorithms.WordRAM.ROABP.sparseRazShpilkaProgram`: 28-register standard-basis Word-RAM
+  core decider operating on pre-grouped streams `encodeModSparseROABP`.
 * `Cslib.Algorithms.WordRAM.ROABP.SparseRatROABPPIT`: integer-coefficient sparse ROABP identity
   testing over `ℚ`.
 
@@ -75,11 +108,14 @@ integer-coefficient sparse ROABP identity testing over `ℚ` to `Cslib.Complexit
 * `Cslib.Algorithms.WordRAM.ROABP.forall_boolEval_eq_zero_iff_roabpProd_boolReduce_eq_zero`:
   exact `{0,1}^n` functional vanishing equivalence for `boolReduceLayers` over every field.
 * `Cslib.Algorithms.WordRAM.ROABP.sum_boolCube_eval_roabpProd`: exact hypercube sum contraction.
-* `Cslib.Algorithms.WordRAM.ROABP.answers_sparseRazShpilkaProgram`: certified WordRAM execution
-  of `sparseRazShpilkaProgram` within `modSparseROABPTime` (together with width-obliviousness
-  `not_readsWidth_sparseRazShpilkaProgram` and determinism `isRandFree_sparseRazShpilkaProgram`).
 * `Cslib.Algorithms.WordRAM.ROABP.sparseRatROABPPIT_mem_P`: deterministic polynomial-time
-  membership `SparseRatROABPPIT ∈ Complexity.P encIntSparseROABP`.
+  membership `SparseRatROABPPIT ∈ Complexity.P encIntSparseROABP` on the raw binary-exponent
+  encoding.
+* `Cslib.Algorithms.WordRAM.ROABP.answers_sparseRazShpilkaProgram_fromGroupedStream`: intermediate
+  Word-RAM core step certifying `sparseRazShpilkaProgram` on the externally pre-grouped,
+  active-state-compressed stream `encodeModSparseROABP` within `modSparseROABPTime` (with
+  width-obliviousness `not_readsWidth_sparseRazShpilkaProgram` and determinism
+  `isRandFree_sparseRazShpilkaProgram`).
 
 ## References
 
@@ -363,21 +399,30 @@ enc_structure encIntSparseROABP : IntSparseROABP where
       grp.length :: (grp.flatMap fun t =>
         [states.idxOf t.row, states.idxOf t.col, t.coeff % p]))
 
-/-- Single-word WordRAM input encoding of a modular sparse ROABP with exponent grouping and
-active-state compression (independent of binary exponent and unused-width magnitudes). -/
+/-- Externally preprocessed single-word stream layout for the pre-grouped Word-RAM core
+`sparseRazShpilkaProgram`: performs arbitrary-exponent grouping (`layerActiveExps`, `filter`),
+active-state compression (`activeStates`, `states.idxOf`), and modular reduction (`t.coeff % p`)
+outside the Word-RAM in `0` instructions, stripping raw exponent values and unused `width`
+magnitudes from the stream. Charged in polynomial time on the multi-tape TM by
+`encodeModSparseROABP_polyTime`. -/
 @[expose] def encodeModSparseROABP (inst : ModSparseROABP) : List ℕ :=
   let states := inst.activeStates
   [inst.modulus, states.length, states.idxOf inst.src, states.idxOf inst.snk, inst.layers.length] ++
     (inst.layers.flatMap (encodeGroupedLayer inst.modulus states))
 
-/-- Single-word width contract for `sparseRazShpilkaProgram`: every residue product `p^2`,
-input word, and `O(effWidth^2)` workspace address fits in an `ω`-bit word. -/
+/-- Single-word width contract for the pre-grouped Word-RAM core `sparseRazShpilkaProgram` on
+`encodeModSparseROABP inst`: every residue product `p^2`, grouped-stream word, and
+`O(effWidth^2)` workspace address fits in an `ω`-bit word (independent of raw exponent magnitudes
+and unused `width`, which `encodeModSparseROABP` strips externally). -/
 @[expose] def FitsModROABPWidth (inst : ModSparseROABP) (ω : ℕ) : Prop :=
   Fits ω (inst.modulus * inst.modulus + 4 * inst.modulus +
     3 * inst.effWidth * inst.effWidth + 2 * inst.effWidth +
     (encodeModSparseROABP inst).length + 32)
 
-/-- Explicit worst-case WordRAM instruction bound for `sparseRazShpilkaProgram`. -/
+/-- Explicit worst-case instruction bound for the pre-grouped Word-RAM core
+`sparseRazShpilkaProgram` starting from `State.init (encodeModSparseROABP inst)`; does not charge
+the external exponent grouping, active-state compression, or modular reduction performed by
+`encodeModSparseROABP`. -/
 @[expose] def modSparseROABPTime (inst : ModSparseROABP) : ℕ :=
   let L := inst.layers.length
   let w := inst.effWidth
@@ -2873,7 +2918,8 @@ private def sparseRazShpilkaCode : Code .standard 28 := ram[
   ⟪.loop (.lt zero layersRem) layerBody⟫;
   ⟪finalCheckCode⟫ ]
 
-/-- Compiled 28-register standard-basis WordRAM program for modular sparse Raz–Shpilka PIT. -/
+/-- Compiled 28-register standard-basis Word-RAM core program for modular Raz–Shpilka PIT over
+pre-grouped, active-state-compressed single-word streams (`encodeModSparseROABP`). -/
 def sparseRazShpilkaProgram : Program .standard 28 :=
   sparseRazShpilkaCode.program outReg
 
@@ -4588,10 +4634,19 @@ private theorem exec_sparseRazShpilkaCode (inst : ModSparseROABP) (ω : ℕ)
         else true) then 1 else 0
     simp only [hsnk_lt, ↓reduceDIte]
 
-/-- Certified WordRAM decision contract for `sparseRazShpilkaProgram`: for every prime modulus,
-well-formed modular sparse ROABP, and fitting single-word width `ω`, `sparseRazShpilkaProgram`
-halts within `modSparseROABPTime inst` instructions with output `1 ↔ inst.toMvPolynomial = 0`. -/
-theorem answers_sparseRazShpilkaProgram (inst : ModSparseROABP) (ω : ℕ)
+/-- Intermediate Word-RAM core step (not full raw-input sparse-exponent Word-RAM PIT): given the
+externally preprocessed, exponent-grouped, active-state-compressed single-word stream
+`encodeModSparseROABP inst` for a prime modulus, well-formed `inst`, and fitting single-word width
+`ω`, `sparseRazShpilkaProgram` halts within `modSparseROABPTime inst` instructions with output
+`1 ↔ inst.toMvPolynomial = 0`.
+
+This is a step after [RazShpilka2005]: arbitrary-exponent grouping (`eraseDupsBy` / `filter`),
+active-state compression (`states.idxOf`), and modular reduction (`t.coeff % p`) are performed
+outside the Word-RAM by `encodeModSparseROABP` in `0` instructions, so `FitsModROABPWidth` and
+`modSparseROABPTime` are independent of raw exponent magnitudes and unused `width`. For the
+end-to-end raw-input complexity theorem charging all preprocessing on the binary-exponent encoding
+`encIntSparseROABP`, see `sparseRatROABPPIT_mem_P`. -/
+theorem answers_sparseRazShpilkaProgram_fromGroupedStream (inst : ModSparseROABP) (ω : ℕ)
     (hprime : inst.modulus.Prime) (hwf : inst.WellFormed)
     (hfit : FitsModROABPWidth inst ω) :
     sparseRazShpilkaProgram.Answers ω (encodeModSparseROABP inst)

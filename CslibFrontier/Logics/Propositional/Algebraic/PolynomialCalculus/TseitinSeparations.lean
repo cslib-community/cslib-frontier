@@ -103,12 +103,10 @@ universe u v
 open Finset MvPolynomial Cslib Cslib.Logic.PL.Algebraic
 
 private theorem minBalancedCut_le_card {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
-    (ends : E → Sym2 V) : Multigraph.minBalancedCut ends ≤ Fintype.card E := by
-  rcases lt_or_ge (Fintype.card V) 2 with hV | hV
-  · have : Subsingleton V := Fintype.card_le_one_iff_subsingleton.1 (by omega)
-    simp [Multigraph.minBalancedCut_eq_zero_of_subsingleton]
-  · obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
-    exact hS ▸ Finset.card_le_univ _
+    (ends : E → Sym2 V) (hV : 2 ≤ Fintype.card V) :
+    Multigraph.minBalancedCut ends ≤ Fintype.card E := by
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
+  exact hS ▸ Nat.cast_le.2 (Finset.card_le_univ _)
 
 private theorem exp_div_mul_le {a : ℝ} {c M N : ℕ} (hc : 0 < c) (hM : 0 < M) (hMN : M ≤ N) :
     Real.exp (a ^ 2 / (c * N)) ≤ Real.exp (a ^ 2 / (c * M)) := by
@@ -117,22 +115,22 @@ private theorem exp_div_mul_le {a : ℝ} {c M N : ℕ} (hc : 0 < c) (hM : 0 < M)
 
 namespace Tseitin
 
-/-- Over any field with `2 ≠ 0`, a Tseitin formula on a connected multigraph with at most `N` edges,
-maximum vertex incidence `≤ k`, and `max k 2 + 2 ≤ (minBalancedCut ends + 1) / 2` requires `PC`
-refutations (with Boolean axioms) of monomial size at least
-`exp ((((minBalancedCut ends + 1) / 2 : ℕ) - (max k 2 : ℕ) - 2)² / (4 N))`.
+/-- Over any field with `2 ≠ 0`, a Tseitin formula on a connected multigraph with at least two
+vertices, at most `N` edges, maximum vertex incidence `≤ k`, and balanced cut lower bound
+`(b : ℕ∞) ≤ minBalancedCut ends` with `max k 2 + 2 ≤ (b + 1) / 2` requires `PC` refutations (with
+Boolean axioms) of monomial size at least
+`exp ((((b + 1) / 2 : ℕ) - (max k 2 : ℕ) - 2)² / (4 N))`.
 
 This is a library corollary combining `PC.IsProof.exp_sq_div_le_size`
 ([ImpagliazzoPudlakSgall1999]) with `Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree`
 ([BussGrigorievImpagliazzoPitassi2001]). -/
 public theorem exp_le_of_pc_refutableInSize {V E K : Type*} [Fintype V] [DecidableEq V] [Fintype E]
     [DecidableEq E] [Field K] (h2 : (2 : K) ≠ 0) {ends : E → Sym2 V}
-    (hG : (Multigraph.toSimpleGraph ends).Connected) {χ : V → Bool} {k N s : ℕ}
-    (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ k) (hN : Fintype.card E ≤ N)
-    (hcut : max k 2 + 2 ≤ (Multigraph.minBalancedCut ends + 1) / 2)
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) {χ : V → Bool}
+    {k N b s : ℕ} (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ k) (hN : Fintype.card E ≤ N)
+    (hb : (b : ℕ∞) ≤ Multigraph.minBalancedCut ends) (hcut : max k 2 + 2 ≤ (b + 1) / 2)
     (hs : PC.RefutableInSize ((CNF.tseitinFormula ends χ).toBoolPolys K ++ boolAxioms E K) s) :
-    Real.exp (((((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) : ℝ) - (max k 2 : ℕ) - 2) ^ 2 /
-      (4 * N)) ≤ s := by
+    Real.exp (((((b + 1) / 2 : ℕ) : ℝ) - (max k 2 : ℕ) - 2) ^ 2 / (4 * N)) ≤ s := by
   obtain ⟨ls, hls, h1, hlen⟩ := hs
   have hF : ∀ f ∈ (CNF.tseitinFormula ends χ).toBoolPolys K ++ boolAxioms E K,
       f.totalDegree ≤ max k 2 := by
@@ -145,33 +143,35 @@ public theorem exp_le_of_pc_refutableInSize {V E K : Type*} [Fintype V] [Decidab
       exact (totalDegree_boolAxiom_le v).trans (le_max_right _ _)
   have hD : ∀ e, PC.RefutableInDegree
       ((CNF.tseitinFormula ends χ).toBoolPolys K ++ boolAxioms E K) e →
-      (Multigraph.minBalancedCut ends + 1) / 2 ≤ e := fun e he => by
-    have := minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG he
+      (b + 1) / 2 ≤ e := fun e he => by
+    have hle : (b : ℕ∞) ≤ ((2 * e : ℕ) : ℕ∞) := by
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+        hb.trans (minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hV he)
+    have hnat : b ≤ 2 * e := Nat.cast_le.1 hle
     omega
   have hlb := (hls.exp_sq_div_le_size h1
     (fun v => List.mem_append_right _ (boolAxiom_mem_boolAxioms v)) hF hD hcut).trans
     (Nat.cast_le.2 hlen)
   have hEpos : 0 < Fintype.card E := by
-    have := minBalancedCut_le_card ends
+    have : b ≤ Fintype.card E := Nat.cast_le.1 (hb.trans (minBalancedCut_le_card ends hV))
     omega
   exact (exp_div_mul_le (c := 4) (by decide) hEpos hN).trans hlb
 
-/-- Over any field with `2 ≠ 0`, a Tseitin formula on a connected multigraph with at most `N` edges,
-maximum vertex incidence `≤ k`, and `max k 2 + 2 ≤ (minBalancedCut ends + 1) / 2` requires `PCR`
-refutations of monomial size at least
-`exp ((((minBalancedCut ends + 1) / 2 : ℕ) - (max k 2 : ℕ) - 2)² / (8 N))`.
+/-- Over any field with `2 ≠ 0`, a Tseitin formula on a connected multigraph with at least two
+vertices, at most `N` edges, maximum vertex incidence `≤ k`, and balanced cut lower bound
+`(b : ℕ∞) ≤ minBalancedCut ends` with `max k 2 + 2 ≤ (b + 1) / 2` requires `PCR` refutations of
+monomial size at least `exp ((((b + 1) / 2 : ℕ) - (max k 2 : ℕ) - 2)² / (8 N))`.
 
 This is a library corollary combining `PC.IsProof.exp_sq_div_le_size`
 ([ImpagliazzoPudlakSgall1999]) with `Tseitin.minBalancedCut_le_two_mul_of_pcr_refutableInDegree`
 ([BussGrigorievImpagliazzoPitassi2001], [AlekhnovichBenSassonRazborovWigderson2002]). -/
 public theorem exp_le_of_pcr_refutableInSize {V E K : Type*} [Fintype V] [DecidableEq V] [Fintype E]
     [DecidableEq E] [Field K] (h2 : (2 : K) ≠ 0) {ends : E → Sym2 V}
-    (hG : (Multigraph.toSimpleGraph ends).Connected) {χ : V → Bool} {k N s : ℕ}
-    (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ k) (hN : Fintype.card E ≤ N)
-    (hcut : max k 2 + 2 ≤ (Multigraph.minBalancedCut ends + 1) / 2)
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) {χ : V → Bool}
+    {k N b s : ℕ} (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ k) (hN : Fintype.card E ≤ N)
+    (hb : (b : ℕ∞) ≤ Multigraph.minBalancedCut ends) (hcut : max k 2 + 2 ≤ (b + 1) / 2)
     (hs : PC.RefutableInSize ((CNF.tseitinFormula ends χ).toPCRPolys K) s) :
-    Real.exp (((((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) : ℝ) - (max k 2 : ℕ) - 2) ^ 2 /
-      (8 * N)) ≤ s := by
+    Real.exp (((((b + 1) / 2 : ℕ) : ℝ) - (max k 2 : ℕ) - 2) ^ 2 / (8 * N)) ≤ s := by
   obtain ⟨ls, hls, h1, hlen⟩ := hs
   have hF : ∀ f ∈ (CNF.tseitinFormula ends χ).toPCRPolys K, f.totalDegree ≤ max k 2 := by
     intro f hf
@@ -186,8 +186,11 @@ public theorem exp_le_of_pcr_refutableInSize {V E K : Type*} [Fintype V] [Decida
     · obtain ⟨l, rfl⟩ := mem_boolAxioms.1 hf
       exact (totalDegree_boolAxiom_le l).trans (le_max_right _ _)
   have hD : ∀ e, PC.RefutableInDegree ((CNF.tseitinFormula ends χ).toPCRPolys K) e →
-      (Multigraph.minBalancedCut ends + 1) / 2 ≤ e := fun e he => by
-    have := minBalancedCut_le_two_mul_of_pcr_refutableInDegree h2 hG hdeg he
+      (b + 1) / 2 ≤ e := fun e he => by
+    have hle : (b : ℕ∞) ≤ ((2 * e : ℕ) : ℕ∞) := by
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+        hb.trans (minBalancedCut_le_two_mul_of_pcr_refutableInDegree h2 hG hV he)
+    have hnat : b ≤ 2 * e := Nat.cast_le.1 hle
     omega
   have hlb := (hls.exp_sq_div_le_size h1
     (fun l => (CNF.tseitinFormula ends χ).axioms_subset_toPCRPolys (PCR.boolAxiom_mem_axioms l))
@@ -198,7 +201,7 @@ public theorem exp_le_of_pcr_refutableInSize {V E K : Type*} [Fintype V] [Decida
     ring
   rw [hcard] at hlb
   have hEpos : 0 < Fintype.card E := by
-    have := minBalancedCut_le_card ends
+    have : b ≤ Fintype.card E := Nat.cast_le.1 (hb.trans (minBalancedCut_le_card ends hV))
     omega
   exact (exp_div_mul_le (c := 8) (by decide) hEpos hN).trans hlb
 
@@ -228,34 +231,26 @@ private theorem odd_charge_of_not_satisfiable {V E : Type*} [Fintype V] [Decidab
   · exact absurd ((satisfiable_tseitinFormula_iff hG).2 h) hunsat
   · rfl
 
-private theorem expander_cut_gap {n m : ℕ} {ends : Fin m → Sym2 (Fin n)}
-    (hn : 8784000 ≤ n) (he : (n : ℝ) / 18000 ≤ Multigraph.minBalancedCut ends) :
-    max 120 2 + 2 ≤ (Multigraph.minBalancedCut ends + 1) / 2 ∧
-      ((n : ℝ) / 72000) ^ 2 ≤
-        ((((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) : ℝ) - (max 120 2 : ℕ) - 2) ^ 2 := by
+private theorem expander_cut_gap {n b : ℕ}
+    (hn : 8784000 ≤ n) (he : n ≤ 18000 * b) :
+    max 120 2 + 2 ≤ (b + 1) / 2 ∧
+      ((n : ℝ) / 72000) ^ 2 ≤ ((((b + 1) / 2 : ℕ) : ℝ) - (max 120 2 : ℕ) - 2) ^ 2 := by
   have hn' : (8784000 : ℝ) ≤ n := by exact_mod_cast hn
-  have hDreal : (n : ℝ) / 36000 ≤ ((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) := by
-    have hnat : Multigraph.minBalancedCut ends ≤ 2 * ((Multigraph.minBalancedCut ends + 1) / 2) :=
-      by omega
-    have hcast : (Multigraph.minBalancedCut ends : ℝ) ≤
-        2 * ((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) := by exact_mod_cast hnat
+  have hDreal : (n : ℝ) / 36000 ≤ ((b + 1) / 2 : ℕ) := by
+    have hnat : n ≤ 36000 * ((b + 1) / 2) := by omega
+    have hcast : (n : ℝ) ≤ 36000 * ((b + 1) / 2 : ℕ) := by exact_mod_cast hnat
     linarith
-  have hcut : max 120 2 + 2 ≤ (Multigraph.minBalancedCut ends + 1) / 2 := by
-    have : (122 : ℝ) ≤ ((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) := by linarith
-    exact_mod_cast this
-  have hgap : (n : ℝ) / 72000 ≤
-      (((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) : ℝ) - (max 120 2 : ℕ) - 2 := by
+  have hcut : max 120 2 + 2 ≤ (b + 1) / 2 := by omega
+  have hgap : (n : ℝ) / 72000 ≤ (((b + 1) / 2 : ℕ) : ℝ) - (max 120 2 : ℕ) - 2 := by
     have hmax : ((max 120 2 : ℕ) : ℝ) = 120 := by norm_num
     rw [hmax]
     linarith
   exact ⟨hcut, pow_le_pow_left₀ (by positivity) hgap 2⟩
 
-private theorem exp_div_mul_le_of_cut_gap {n m c d : ℕ} {ends : Fin m → Sym2 (Fin n)}
-    (hc : 0 < c) (hcd : c * 120 = d) (hn : 8784000 ≤ n)
-    (he : (n : ℝ) / 18000 ≤ Multigraph.minBalancedCut ends) :
+private theorem exp_div_mul_le_of_cut_gap {n b c d : ℕ}
+    (hc : 0 < c) (hcd : c * 120 = d) (hn : 8784000 ≤ n) (he : n ≤ 18000 * b) :
     Real.exp ((n : ℝ) / (d * 72000 ^ 2)) ≤
-      Real.exp (((((Multigraph.minBalancedCut ends + 1) / 2 : ℕ) : ℝ) -
-        (max 120 2 : ℕ) - 2) ^ 2 / (c * (120 * n : ℕ))) := by
+      Real.exp (((((b + 1) / 2 : ℕ) : ℝ) - (max 120 2 : ℕ) - 2) ^ 2 / (c * (120 * n : ℕ))) := by
   subst hcd
   obtain ⟨-, hsq⟩ := expander_cut_gap hn he
   refine Real.exp_le_exp.2 ?_
@@ -265,27 +260,40 @@ private theorem exp_div_mul_le_of_cut_gap {n m c d : ℕ} {ends : Fin m → Sym2
   simp only [Nat.cast_mul, Nat.cast_ofNat]
   nlinarith
 
+private theorem exists_expander_cut_gap {n m : ℕ} {ends : Fin m → Sym2 (Fin n)}
+    (hn : 8784000 ≤ n) (he : (n : ℕ∞) ≤ 18000 * Multigraph.minBalancedCut ends) :
+    ∃ b : ℕ, (b : ℕ∞) ≤ Multigraph.minBalancedCut ends ∧
+      max 120 2 + 2 ≤ (b + 1) / 2 ∧ n ≤ 18000 * b := by
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends
+    (by simpa using (by omega : 2 ≤ n))
+  have henat : n ≤ 18000 * #(Multigraph.edgeCut ends S) := by
+    rw [← hS] at he
+    exact_mod_cast he
+  exact ⟨#(Multigraph.edgeCut ends S), hS.le, (expander_cut_gap hn henat).1, henat⟩
+
 private theorem exp_div_le_of_pc_refutableInSize {n m s : ℕ} {K : Type*} [Field K]
     (h2 : (2 : K) ≠ 0) {ends : Fin m → Sym2 (Fin n)} {χ : Fin n → Bool}
     (hn : 8784000 ≤ n) (hm : m ≤ 120 * n) (hG : (Multigraph.toSimpleGraph ends).Connected)
     (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ 120)
-    (he : (n : ℝ) / 18000 ≤ Multigraph.minBalancedCut ends)
+    (he : (n : ℕ∞) ≤ 18000 * Multigraph.minBalancedCut ends)
     (hs : PC.RefutableInSize ((tseitinFormula ends χ).toBoolPolys K ++ boolAxioms (Fin m) K) s) :
     Real.exp ((n : ℝ) / (480 * 72000 ^ 2)) ≤ s := by
-  have hcut := (expander_cut_gap hn he).1
-  have hlb := Tseitin.exp_le_of_pc_refutableInSize h2 hG hdeg (by simpa using hm) hcut hs
-  exact (exp_div_mul_le_of_cut_gap (c := 4) (d := 480) (by decide) rfl hn he).trans hlb
+  obtain ⟨b, hb, hcut, henat⟩ := exists_expander_cut_gap hn he
+  exact (exp_div_mul_le_of_cut_gap (c := 4) (d := 480) (by decide) rfl hn henat).trans
+    (Tseitin.exp_le_of_pc_refutableInSize h2 hG (by simpa using (by omega : 2 ≤ n)) hdeg
+      (by simpa using hm) hb hcut hs)
 
 private theorem exp_div_le_of_pcr_refutableInSize {n m s : ℕ} {K : Type*} [Field K]
     (h2 : (2 : K) ≠ 0) {ends : Fin m → Sym2 (Fin n)} {χ : Fin n → Bool}
     (hn : 8784000 ≤ n) (hm : m ≤ 120 * n) (hG : (Multigraph.toSimpleGraph ends).Connected)
     (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ 120)
-    (he : (n : ℝ) / 18000 ≤ Multigraph.minBalancedCut ends)
+    (he : (n : ℕ∞) ≤ 18000 * Multigraph.minBalancedCut ends)
     (hs : PC.RefutableInSize ((tseitinFormula ends χ).toPCRPolys K) s) :
     Real.exp ((n : ℝ) / (960 * 72000 ^ 2)) ≤ s := by
-  have hcut := (expander_cut_gap hn he).1
-  have hlb := Tseitin.exp_le_of_pcr_refutableInSize h2 hG hdeg (by simpa using hm) hcut hs
-  exact (exp_div_mul_le_of_cut_gap (c := 8) (d := 960) (by decide) rfl hn he).trans hlb
+  obtain ⟨b, hb, hcut, henat⟩ := exists_expander_cut_gap hn he
+  exact (exp_div_mul_le_of_cut_gap (c := 8) (d := 960) (by decide) rfl hn henat).trans
+    (Tseitin.exp_le_of_pcr_refutableInSize h2 hG (by simpa using (by omega : 2 ≤ n)) hdeg
+      (by simpa using hm) hb hcut hs)
 
 /-- **Quantitative exponential separation between `PC` in characteristic `2` and `PC` in
 characteristic `≠ 2`**: for every `n ≥ 8784000`, there is an unsatisfiable CNF `φ` on at most
@@ -485,14 +493,14 @@ public theorem exists_tseitin_pcr_charTwo_small_size_large_space :
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hcw, hunsat, fun R _ _ => ?_, fun R' _ _ s hs => ?_⟩
   · simpa [Fintype.card_fin] using
       pcr_refutableInSize_tseitinFormula_of_charP_two (R := R) hdeg hodd
-  · have hcut := (Tseitin.minBalancedCut_le_of_pcr_refutableInSpace hG hdeg hs).trans
-      (Nat.sub_le _ _)
+  · have hcut := Tseitin.minBalancedCut_le_of_pcr_refutableInSpace hG
+      (by simpa using (by omega : 2 ≤ n)) hdeg hs
     have hs1 : 1 ≤ s := hs.one_le
-    have he' : n ≤ 18000 * Multigraph.minBalancedCut ends :=
-      Nat.cast_le (α := ℝ).1 (by
-        simpa [Nat.cast_mul] using (show (n : ℝ) ≤ 18000 * Multigraph.minBalancedCut ends by
-          linarith))
-    nlinarith
+    have hle : (n : ℕ∞) ≤ ((18000 * (s ^ 2 + 2 * s + 120 - 2) : ℕ) : ℕ∞) := by
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using he.trans (by gcongr)
+    have hnat : n ≤ 18000 * (s ^ 2 + 2 * s + 120 - 2) := Nat.cast_le.1 hle
+    have hsq : s ≤ s ^ 2 := by nlinarith
+    omega
 
 end CNF
 

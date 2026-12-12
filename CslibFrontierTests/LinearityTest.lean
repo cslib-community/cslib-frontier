@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Quantum.LinearityTest
+import CslibFrontier.Foundations.Quantum.Algebra.LinearityTest
+import CslibFrontier.Foundations.Quantum.LinearityRounding
 import CslibFrontier.Foundations.Quantum.PauliTwirl
 
 /-! # Linearity from the linearity and consistency tests

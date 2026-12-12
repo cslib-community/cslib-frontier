@@ -50,6 +50,17 @@ example (n s t : ℕ) (hn : 2 ≤ n) :
       simp [DNF.eval, Term.eval, Literal.eval]⟩
   simpa using h
 
-/-- Exercise 13.3(a), corrected, at `n = 5`, `t = 3`, `k = 1`. -/
-example : ((5 : ℕ).choose (3 + 1) : ℝ) ≤ (5 : ℕ).choose 3 * (((5 - 3 : ℕ) : ℝ) / 3) ^ 1 :=
-  (Nat.choose_add_le_choose_mul_div_pow (by norm_num)).1
+/-- Exercise 13.3(a), corrected, at `n = 5`, `t = 3`, `k = 1` (both conjuncts). -/
+example :
+    ((5 : ℕ).choose (3 + 1) : ℝ) ≤ (5 : ℕ).choose 3 * (((5 - 3 : ℕ) : ℝ) / 3) ^ 1 ∧
+      ((5 : ℕ).choose 3 : ℝ) * (((5 - 3 : ℕ) : ℝ) / 3) ^ 1 ≤
+        (5 : ℕ).choose 3 * (2 * ((5 - 3 : ℕ) : ℝ) / 5) ^ 1 :=
+  Nat.choose_add_le_choose_mul_div_pow (by norm_num) (by norm_num)
+
+/-- Boundary witness for Exercise 13.3(a) at minimal valid `t = n = 1`, `k = 1`
+(`n < 2 * t` and `t ≤ n`, so `0 < n`, `0 < t`, and `n - t = 0` without `ℕ`-truncation). -/
+example :
+    ((1 : ℕ).choose (1 + 1) : ℝ) ≤ (1 : ℕ).choose 1 * (((1 - 1 : ℕ) : ℝ) / (1 : ℕ)) ^ 1 ∧
+      ((1 : ℕ).choose 1 : ℝ) * (((1 - 1 : ℕ) : ℝ) / (1 : ℕ)) ^ 1 ≤
+        (1 : ℕ).choose 1 * (2 * ((1 - 1 : ℕ) : ℝ) / (1 : ℕ)) ^ 1 :=
+  Nat.choose_add_le_choose_mul_div_pow (n := 1) (t := 1) (k := 1) (by norm_num) le_rfl

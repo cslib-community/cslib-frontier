@@ -12,16 +12,16 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Theorem 58 of Egidy, Glaßer and Pleyer, from Lemma 64
+# The oracle of Theorem 58 of Egidy, Glaßer and Pleyer
 
 Egidy, Glaßer and Pleyer [EgidyGlasserPleyer2026, Theorem 58] construct an oracle `O` relative to
 which Proposition Q′ holds and Proposition Q fails: the total search problem `S′^O` lies in `TFNP′`
 relative to `O` (`TFNP` with polylogarithmically short solutions) but is not solvable in
 polynomial time relative to `O`. The construction builds `O` as the limit of a sequence of safe
 triples, and each step uses the paper's key lemma, Lemma 64, to diagonalize against the next
-transducer. Lemma 64 is not proved here: this module states it as the proposition `Lemma64` and
-proves everything else of Theorem 58 from it. So the theorems below are steps of Theorem 58, not
-that theorem; it is tracked in [#13274](https://github.com/cslib-community/cslib-frontier/issues/13274).
+transducer. This module states Lemma 64 as the proposition `Lemma64` and builds the oracle and
+proves its properties from it. The lemma itself is `Triple.Safe.exists_safe_update_delta`, and
+`exists_oracle_propositionQ'_not_propositionQ` combines the two into Theorem 58.
 
 ## The construction
 
@@ -46,7 +46,8 @@ needed.
 
 ## Main results
 
-All of them assume `Lemma64`.
+All of them take `Lemma64` as a hypothesis, which `Triple.Safe.exists_safe_update_delta`
+discharges.
 
 * `exists_mem_searchSpace_limitOracle`: every search space meets `O`, so `S^O` and `S′^O` are
   total and in `TFNP` relative to `O` (Claims 59–61, with `searchProblem_mem_TFNPWithOracle` and
@@ -54,7 +55,6 @@ All of them assume `Lemma64`.
 * `searchProblem_not_mem_FPSearchWithOracle`, `prefixSearchProblem_not_mem_FPSearchWithOracle`:
   Claim 62.
 * `not_propositionQ_limitOracle`: Claim 81. `propositionQ'_limitOracle`: Claims 63 and 82.
-* `exists_oracle_propositionQ'_not_propositionQ_of_lemma64`: Theorem 58, from Lemma 64.
 
 ## References
 
@@ -71,7 +71,7 @@ open OracleComp PartialOracle Turing.MultiTapeTM ComputableInPolyTime
 /-- The statement of **Lemma 64** [EgidyGlasserPleyer2026]: for every safe triple `(w, ϱ, Δ)` and
 every index `j ∈ ℕ⁺ \ dom Δ`, some `w′ ⊒ w` and `d ∈ D` make `(w′, ϱ, Δ ∪ {j ↦ d})` safe. The
 source's `j ∉ dom Δ` ranges over `ℕ⁺`, the domain of its `Δ`; here it is the hypothesis `1 ≤ j`.
-This module does not prove it. -/
+It follows from `Triple.Safe.exists_safe_update_delta`, which proves the source's Lemma 64. -/
 @[expose] def Lemma64 : Prop :=
   ∀ t : Triple, t.Safe → ∀ j, 1 ≤ j → ¬ (t.delta j).Dom →
     ∃ (w' : PartialOracle) (d : ℕ), t.oracle.Extends w' ∧ d ∈ searchLengths ∧
@@ -381,22 +381,5 @@ theorem propositionQ'_limitOracle (h64 : Lemma64) : PropositionQ' (limitOracle h
         | nil => simp at hhead
         | cons b z => exact ⟨z, by simpa using hhead⟩
       exact (hR x _).2 ⟨z, hy⟩
-
-/-! ### Theorem 58 -/
-
-/-- **Theorem 58 of [EgidyGlasserPleyer2026], from Lemma 64.** This is not the cited theorem: it
-assumes the paper's Lemma 64 (`Lemma64`), which is not proved here. Under it there is an oracle
-`O` relative to which Q′ holds, Q fails, and the total search problem `S′^O` is in `TFNP′`
-relative to `O` (in `TFNP` with solutions of length `l(|x|)`, polylogarithmic in `|x|`) but not in
-`FP` relative to `O`. -/
-theorem exists_oracle_propositionQ'_not_propositionQ_of_lemma64 (h64 : Lemma64) :
-    ∃ O : Set (List Bool), PropositionQ' O ∧ ¬ PropositionQ O ∧
-      prefixSearchProblem O ∈ TFNPWithOracle O encBits ∧
-      (∀ x w, prefixSearchProblem O x w → w.length = solutionLength x.length) ∧
-      prefixSearchProblem O ∉ FPSearchWithOracle O encBits :=
-  ⟨limitOracle h64, propositionQ'_limitOracle h64, not_propositionQ_limitOracle h64,
-    prefixSearchProblem_mem_TFNPWithOracle (exists_mem_searchSpace_limitOracle h64),
-    fun _ _ => length_eq_of_prefixSearchProblem,
-    prefixSearchProblem_not_mem_FPSearchWithOracle h64⟩
 
 end Cslib.Complexity.EgidyGlasserPleyer

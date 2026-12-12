@@ -1327,6 +1327,28 @@ class AgentsSizeTests(unittest.TestCase):
             path.write_bytes(repo_lf.replace(b"\n", b"\r\n"))
             self.assertEqual(check_hygiene.check_agents_size(path), [])
 
+    def test_subtree_agents_md_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            sub = root / "CslibFrontier" / "Crypto" / "AGENTS.md"
+            sub.parent.mkdir(parents=True)
+            # Non-matching paths under CslibFrontier/ are ignored by the shared predicate.
+            (root / "CslibFrontier" / "AGENTS.md").write_bytes(b"x" * (check_hygiene.SUBTREE_AGENTS_MAX_BYTES + 1))
+            bad_dir = root / "CslibFrontier" / "bad-dir" / "AGENTS.md"
+            bad_dir.parent.mkdir(parents=True)
+            bad_dir.write_bytes(b"x" * (check_hygiene.SUBTREE_AGENTS_MAX_BYTES + 1))
+            lf_at_limit = (b"a" * 63 + b"\n") * (check_hygiene.SUBTREE_AGENTS_MAX_BYTES // 64)
+            self.assertEqual(len(lf_at_limit), check_hygiene.SUBTREE_AGENTS_MAX_BYTES)
+            sub.write_bytes(lf_at_limit.replace(b"\n", b"\r\n"))
+            self.assertEqual(check_hygiene.subtree_agents_files(root), [sub])
+            self.assertEqual(check_hygiene.check_subtree_agents_sizes(root), [])
+            sub.write_bytes(lf_at_limit + b"x")
+            errs = check_hygiene.check_subtree_agents_sizes(root)
+            self.assertEqual(len(errs), 1)
+            self.assertIn("CslibFrontier/Crypto/AGENTS.md", errs[0])
+            self.assertIn("exceeds", errs[0])
+        self.assertEqual(check_hygiene.check_subtree_agents_sizes(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

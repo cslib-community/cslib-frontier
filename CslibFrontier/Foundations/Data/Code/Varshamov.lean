@@ -103,6 +103,11 @@ theorem exists_linearMap_injective_and_le_hammingDist {δ : ℝ} (hδ₀ : 0 ≤
   -- The nonzero words of weight less than `δ m`.
   set B : Finset (Fin m → ZMod 2) := {x | x ≠ 0 ∧ (hammingNorm x : ℝ) < δ * m}
   have hB : #B < 2 ^ (m - n) := by
+    rcases Nat.eq_zero_or_pos m with rfl | hm
+    · have hBe : B = ∅ := by simp [B]
+      rw [hBe, card_empty]
+      positivity
+    have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
     have hcard := card_le_card (s := insert 0 B) (t := {y | hammingDist 0 y ≤ ⌊δ * m⌋₊})
       fun x hx => by
         simp only [mem_filter, mem_univ, true_and, hammingDist_zero_left]

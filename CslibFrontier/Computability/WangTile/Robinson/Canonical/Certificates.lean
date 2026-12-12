@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WangTile.Robinson.Signals
-import Mathlib.Tactic.FinCases
 
 /-!
 # Closed decorated Robinson expansions
@@ -42,11 +41,6 @@ obligations.
 -/
 
 public section
-
--- These finite certificates normalize the same tables. Serial elaboration avoids retaining
--- several large normalization tasks at once. Six-node batches keep peak memory moderate
--- while staying below the default proof limits.
-set_option Elab.async false
 
 namespace Cslib.WangTile.Robinson.Canonical
 
@@ -641,135 +635,264 @@ private def seamRows : Lean.RArray Seams := lookupTable![
 private def cachedSeams (node : Node) : Seams :=
   seamRows.get node.code.val
 
+private def seamRow : Nat → Nat × Nat × Nat × Nat
+  | 37 => (38, 132, 43, 240)
+  | 38 => (38, 132, 110, 240)
+  | 39 => (38, 132, 210, 240)
+  | 34 => (46, 132, 43, 240)
+  | 31 => (43, 132, 43, 240)
+  | 5 => (8, 132, 43, 240)
+  | 8 => (8, 132, 110, 240)
+  | 46 => (46, 132, 110, 240)
+  | 43 => (43, 132, 110, 240)
+  | 60 => (46, 132, 210, 240)
+  | 90 => (110, 132, 43, 240)
+  | 110 => (110, 132, 110, 240)
+  | 132 => (110, 132, 210, 240)
+  | 182 => (210, 132, 43, 240)
+  | 210 => (210, 132, 110, 240)
+  | 240 => (210, 132, 210, 240)
+  | 278 => (348, 132, 8, 240)
+  | 312 => (348, 132, 43, 240)
+  | 308 => (344, 132, 43, 240)
+  | 348 => (348, 132, 110, 240)
+  | 344 => (344, 132, 110, 240)
+  | 424 => (510, 132, 8, 240)
+  | 466 => (510, 132, 43, 240)
+  | 463 => (507, 132, 43, 240)
+  | 510 => (510, 132, 110, 240)
+  | 507 => (507, 132, 110, 240)
+  | 600 => (702, 132, 8, 240)
+  | 650 => (702, 132, 43, 240)
+  | 702 => (702, 132, 110, 240)
+  | 812 => (930, 132, 8, 240)
+  | 870 => (930, 132, 43, 240)
+  | 930 => (930, 132, 110, 240)
+  | _ => (0, 0, 0, 0)
+
 private def seamExpansion (code : Nat) (offset : Fin 4) : Nat :=
-  let row : Array Nat := match code with
-    | 37 => #[38, 132, 43, 240]
-    | 38 => #[38, 132, 110, 240]
-    | 39 => #[38, 132, 210, 240]
-    | 34 => #[46, 132, 43, 240]
-    | 31 => #[43, 132, 43, 240]
-    | 5 => #[8, 132, 43, 240]
-    | 8 => #[8, 132, 110, 240]
-    | 46 => #[46, 132, 110, 240]
-    | 43 => #[43, 132, 110, 240]
-    | 60 => #[46, 132, 210, 240]
-    | 90 => #[110, 132, 43, 240]
-    | 110 => #[110, 132, 110, 240]
-    | 132 => #[110, 132, 210, 240]
-    | 182 => #[210, 132, 43, 240]
-    | 210 => #[210, 132, 110, 240]
-    | 240 => #[210, 132, 210, 240]
-    | 278 => #[348, 132, 8, 240]
-    | 312 => #[348, 132, 43, 240]
-    | 308 => #[344, 132, 43, 240]
-    | 348 => #[348, 132, 110, 240]
-    | 344 => #[344, 132, 110, 240]
-    | 424 => #[510, 132, 8, 240]
-    | 466 => #[510, 132, 43, 240]
-    | 463 => #[507, 132, 43, 240]
-    | 510 => #[510, 132, 110, 240]
-    | 507 => #[507, 132, 110, 240]
-    | 600 => #[702, 132, 8, 240]
-    | 650 => #[702, 132, 43, 240]
-    | 702 => #[702, 132, 110, 240]
-    | 812 => #[930, 132, 8, 240]
-    | 870 => #[930, 132, 43, 240]
-    | 930 => #[930, 132, 110, 240]
-    | _ => #[]
-  row.getD offset.val 0
+  let (e0, e1, e2, e3) := seamRow code
+  match offset.val with
+  | 0 => e0
+  | 1 => e1
+  | 2 => e2
+  | _ => e3
 
-private def seamCheck (node : Node) : Bool := decide (
-  cachedSeams node = actualSeams node ∧
-  (∀ y : Fin 4, (cachedSeams (node.child (blockPosition 0 y))).west =
-    seamExpansion (cachedSeams node).west y) ∧
-  (∀ y : Fin 4, (cachedSeams (node.child (blockPosition 3 y))).east =
-    seamExpansion (cachedSeams node).east y) ∧
-  (∀ x : Fin 4, (cachedSeams (node.child (blockPosition x 0))).south =
-    seamExpansion (cachedSeams node).south x) ∧
-  (∀ x : Fin 4, (cachedSeams (node.child (blockPosition x 3))).north =
-    seamExpansion (cachedSeams node).north x))
+private theorem fineGrid_eq_childBlock (p : Index) (x y : Nat) (hx : x < 4) (hy : y < 4) :
+    fineGrid p x y =
+      childBlock (childBlock p ⟨x / 2, by omega⟩ ⟨y / 2, by omega⟩)
+        ⟨x % 2, Nat.mod_lt _ (by decide)⟩ ⟨y % 2, Nat.mod_lt _ (by decide)⟩ := by
+  have hx0 : x / 2 % 2 = x / 2 := Nat.mod_eq_of_lt (by omega)
+  have hy0 : y / 2 % 2 = y / 2 := Nat.mod_eq_of_lt (by omega)
+  simp only [fineGrid, iterateRefine, refineIndexGrid, coarseGrid, hx0, hy0]
 
-private def seamChunk (chunk : Nat) : Bool :=
-  (List.range 6).all fun offset =>
-    seamCheck ⟨⟨(6 * chunk + offset) % 312, Nat.mod_lt _ (by decide)⟩⟩
+private def optShadeEq (a b : Option Shade) : Bool :=
+  Nat.beq (Shade.code a) (Shade.code b)
 
-private theorem seam_0 : seamChunk 0 = true := by decide +kernel
-private theorem seam_1 : seamChunk 1 = true := by decide +kernel
-private theorem seam_2 : seamChunk 2 = true := by decide +kernel
-private theorem seam_3 : seamChunk 3 = true := by decide +kernel
-private theorem seam_4 : seamChunk 4 = true := by decide +kernel
-private theorem seam_5 : seamChunk 5 = true := by decide +kernel
-private theorem seam_6 : seamChunk 6 = true := by decide +kernel
-private theorem seam_7 : seamChunk 7 = true := by decide +kernel
-private theorem seam_8 : seamChunk 8 = true := by decide +kernel
-private theorem seam_9 : seamChunk 9 = true := by decide +kernel
-private theorem seam_10 : seamChunk 10 = true := by decide +kernel
-private theorem seam_11 : seamChunk 11 = true := by decide +kernel
-private theorem seam_12 : seamChunk 12 = true := by decide +kernel
-private theorem seam_13 : seamChunk 13 = true := by decide +kernel
-private theorem seam_14 : seamChunk 14 = true := by decide +kernel
-private theorem seam_15 : seamChunk 15 = true := by decide +kernel
-private theorem seam_16 : seamChunk 16 = true := by decide +kernel
-private theorem seam_17 : seamChunk 17 = true := by decide +kernel
-private theorem seam_18 : seamChunk 18 = true := by decide +kernel
-private theorem seam_19 : seamChunk 19 = true := by decide +kernel
-private theorem seam_20 : seamChunk 20 = true := by decide +kernel
-private theorem seam_21 : seamChunk 21 = true := by decide +kernel
-private theorem seam_22 : seamChunk 22 = true := by decide +kernel
-private theorem seam_23 : seamChunk 23 = true := by decide +kernel
-private theorem seam_24 : seamChunk 24 = true := by decide +kernel
-private theorem seam_25 : seamChunk 25 = true := by decide +kernel
-private theorem seam_26 : seamChunk 26 = true := by decide +kernel
-private theorem seam_27 : seamChunk 27 = true := by decide +kernel
-private theorem seam_28 : seamChunk 28 = true := by decide +kernel
-private theorem seam_29 : seamChunk 29 = true := by decide +kernel
-private theorem seam_30 : seamChunk 30 = true := by decide +kernel
-private theorem seam_31 : seamChunk 31 = true := by decide +kernel
-private theorem seam_32 : seamChunk 32 = true := by decide +kernel
-private theorem seam_33 : seamChunk 33 = true := by decide +kernel
-private theorem seam_34 : seamChunk 34 = true := by decide +kernel
-private theorem seam_35 : seamChunk 35 = true := by decide +kernel
-private theorem seam_36 : seamChunk 36 = true := by decide +kernel
-private theorem seam_37 : seamChunk 37 = true := by decide +kernel
-private theorem seam_38 : seamChunk 38 = true := by decide +kernel
-private theorem seam_39 : seamChunk 39 = true := by decide +kernel
-private theorem seam_40 : seamChunk 40 = true := by decide +kernel
-private theorem seam_41 : seamChunk 41 = true := by decide +kernel
-private theorem seam_42 : seamChunk 42 = true := by decide +kernel
-private theorem seam_43 : seamChunk 43 = true := by decide +kernel
-private theorem seam_44 : seamChunk 44 = true := by decide +kernel
-private theorem seam_45 : seamChunk 45 = true := by decide +kernel
-private theorem seam_46 : seamChunk 46 = true := by decide +kernel
-private theorem seam_47 : seamChunk 47 = true := by decide +kernel
-private theorem seam_48 : seamChunk 48 = true := by decide +kernel
-private theorem seam_49 : seamChunk 49 = true := by decide +kernel
-private theorem seam_50 : seamChunk 50 = true := by decide +kernel
-private theorem seam_51 : seamChunk 51 = true := by decide +kernel
+private theorem optShadeEq_iff (a b : Option Shade) : optShadeEq a b = true ↔ a = b := by
+  simp only [optShadeEq, Nat.beq_eq, Shade.code_injective.eq_iff]
 
-private theorem seam_chunks (chunk : Fin 52) : seamChunk chunk.val = true := by
-  fin_cases chunk
-  exacts [seam_0, seam_1, seam_2, seam_3, seam_4, seam_5, seam_6, seam_7, seam_8, seam_9, seam_10,
-    seam_11, seam_12, seam_13, seam_14, seam_15, seam_16, seam_17, seam_18, seam_19, seam_20,
-    seam_21, seam_22, seam_23, seam_24, seam_25, seam_26, seam_27, seam_28, seam_29, seam_30,
-    seam_31, seam_32, seam_33, seam_34, seam_35, seam_36, seam_37, seam_38, seam_39, seam_40,
-    seam_41, seam_42, seam_43, seam_44, seam_45, seam_46, seam_47, seam_48, seam_49, seam_50,
-    seam_51]
+private def shadeStateEq (a b : ShadeState) : Bool :=
+  optShadeEq a.west b.west && optShadeEq a.east b.east &&
+    optShadeEq a.south b.south && optShadeEq a.north b.north
 
-private theorem checked_from_chunks (check : Node → Bool)
-    (chunks : ∀ chunk : Fin 52, (List.range 6).all (fun offset =>
-      check ⟨⟨(6 * chunk.val + offset) % 312, Nat.mod_lt _ (by decide)⟩⟩) = true)
-    (node : Node) : check node = true := by
+private theorem shadeStateEq_iff (a b : ShadeState) : shadeStateEq a b = true ↔ a = b := by
+  cases a; cases b
+  simp only [shadeStateEq, Bool.and_eq_true, optShadeEq_iff, ShadeState.mk.injEq, and_assoc]
+
+private def shadeBlockEq (a b : ShadeBlock) : Bool :=
+  shadeStateEq a.southwest b.southwest && shadeStateEq a.southeast b.southeast &&
+    shadeStateEq a.northwest b.northwest && shadeStateEq a.northeast b.northeast
+
+private theorem shadeBlockEq_iff (a b : ShadeBlock) : shadeBlockEq a b = true ↔ a = b := by
+  cases a; cases b
+  simp only [shadeBlockEq, Bool.and_eq_true, shadeStateEq_iff, ShadeBlock.mk.injEq, and_assoc]
+
+private def seamsEq (a b : Seams) : Bool :=
+  Nat.beq a.west b.west && Nat.beq a.east b.east &&
+    Nat.beq a.south b.south && Nat.beq a.north b.north
+
+private theorem seamsEq_iff (a b : Seams) : seamsEq a b = true ↔ a = b := by
+  cases a; cases b
+  simp only [seamsEq, Bool.and_eq_true, Nat.beq_eq, Seams.mk.injEq, and_assoc]
+
+private def checkRow (a b c d : Seams) : Bool :=
+  Nat.beq a.east b.west && Nat.beq b.east c.west && Nat.beq c.east d.west
+
+private def checkCol (a b c d : Seams) : Bool :=
+  Nat.beq a.north b.south && Nat.beq b.north c.south && Nat.beq c.north d.south
+
+private def checkSide (x0 x1 x2 x3 : Nat) (row : Nat × Nat × Nat × Nat) : Bool :=
+  let (e0, e1, e2, e3) := row
+  Nat.beq x0 e0 && Nat.beq x1 e1 && Nat.beq x2 e2 && Nat.beq x3 e3
+
+private def checkQuad (p : Index) (c00 c10 c01 c11 : Node) : Bool :=
+  Nat.beq c00.parent.val (childBlock p 0 0).val &&
+    Nat.beq c10.parent.val (childBlock p 1 0).val &&
+    Nat.beq c01.parent.val (childBlock p 0 1).val &&
+    Nat.beq c11.parent.val (childBlock p 1 1).val
+
+-- Combined certificate verifier: binds `node.block`, `components node.parent`, `cachedSeams`,
+-- and all 16 children once per node so kernel reduction shares lookups across all checks.
+private def certCheck (node : Node) : Bool :=
+  let b := node.block
+  let p := node.parent
+  let comp := components p
+  let t := tile comp
+  let s := cachedSeams node
+  let act : Seams :=
+    ⟨seamCode t.left b.southwest.west b.northwest.west,
+     seamCode t.right b.southeast.east b.northeast.east,
+     seamCode t.bottom b.southwest.south b.southeast.south,
+     seamCode t.top b.northwest.north b.northeast.north⟩
+  let c0 := node.child 0
+  let c1 := node.child 1
+  let c2 := node.child 2
+  let c3 := node.child 3
+  let c4 := node.child 4
+  let c5 := node.child 5
+  let c6 := node.child 6
+  let c7 := node.child 7
+  let c8 := node.child 8
+  let c9 := node.child 9
+  let c10 := node.child 10
+  let c11 := node.child 11
+  let c12 := node.child 12
+  let c13 := node.child 13
+  let c14 := node.child 14
+  let c15 := node.child 15
+  let s0 := cachedSeams c0
+  let s1 := cachedSeams c1
+  let s2 := cachedSeams c2
+  let s3 := cachedSeams c3
+  let s4 := cachedSeams c4
+  let s5 := cachedSeams c5
+  let s6 := cachedSeams c6
+  let s7 := cachedSeams c7
+  let s8 := cachedSeams c8
+  let s9 := cachedSeams c9
+  let s10 := cachedSeams c10
+  let s11 := cachedSeams c11
+  let s12 := cachedSeams c12
+  let s13 := cachedSeams c13
+  let s14 := cachedSeams c14
+  let s15 := cachedSeams c15
+  seamsEq s act &&
+    checkSide s0.west s4.west s8.west s12.west (seamRow s.west) &&
+    checkSide s3.east s7.east s11.east s15.east (seamRow s.east) &&
+    checkSide s0.south s1.south s2.south s3.south (seamRow s.south) &&
+    checkSide s12.north s13.north s14.north s15.north (seamRow s.north) &&
+    allowedFor comp.thick .southwest b.southwest &&
+    allowedFor comp.thick .northwest b.northwest &&
+    allowedFor comp.thick .southeast b.southeast &&
+    allowedFor comp.thick .northeast b.northeast &&
+    optShadeEq b.southwest.east b.southeast.west &&
+    optShadeEq b.northwest.east b.northeast.west &&
+    optShadeEq b.southwest.north b.northwest.south &&
+    optShadeEq b.southeast.north b.northeast.south &&
+    checkQuad (childBlock p 0 0) c0 c1 c4 c5 &&
+    checkQuad (childBlock p 1 0) c2 c3 c6 c7 &&
+    checkQuad (childBlock p 0 1) c8 c9 c12 c13 &&
+    checkQuad (childBlock p 1 1) c10 c11 c14 c15 &&
+    shadeBlockEq c0.block b &&
+    checkRow s0 s1 s2 s3 &&
+    checkRow s4 s5 s6 s7 &&
+    checkRow s8 s9 s10 s11 &&
+    checkRow s12 s13 s14 s15 &&
+    checkCol s0 s4 s8 s12 &&
+    checkCol s1 s5 s9 s13 &&
+    checkCol s2 s6 s10 s14 &&
+    checkCol s3 s7 s11 s15
+
+private def allRange (start : Nat) : Nat → Bool
+  | 0 => true
+  | n + 1 => certCheck ⟨⟨(start + n) % 312, Nat.mod_lt _ (by decide)⟩⟩ && allRange start n
+
+private theorem allRange_sound (start : Nat) :
+    ∀ n, allRange start n = true →
+      ∀ k < n, certCheck ⟨⟨(start + k) % 312, Nat.mod_lt _ (by decide)⟩⟩ = true
+  | 0, _, _, hk => absurd hk (Nat.not_lt_zero _)
+  | n + 1, h, k, hk => by
+    simp only [allRange, Bool.and_eq_true] at h
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | rfl
+    · exact allRange_sound start n h.2 k hlt
+    · exact h.1
+
+private theorem cert_0 : allRange 0 78 = true := by decide +kernel
+private theorem cert_1 : allRange 78 78 = true := by decide +kernel
+private theorem cert_2 : allRange 156 78 = true := by decide +kernel
+private theorem cert_3 : allRange 234 78 = true := by decide +kernel
+
+private theorem certCheck_all (node : Node) : certCheck node = true := by
   rcases node with ⟨⟨c, hc⟩⟩
-  have checked := List.all_eq_true.mp (chunks ⟨c / 6, by omega⟩) (c % 6)
-    (List.mem_range.mpr (Nat.mod_lt _ (by decide)))
-  have h_eq : (6 * (c / 6) + c % 6) % 312 = c := by omega
-  simpa only [h_eq] using checked
+  by_cases hlt0 : c < 78
+  · simpa [Nat.mod_eq_of_lt hc] using allRange_sound 0 78 cert_0 c hlt0
+  · by_cases hlt1 : c < 156
+    · have heq : (78 + (c - 78)) % 312 = c := by omega
+      simpa only [heq] using allRange_sound 78 78 cert_1 (c - 78) (by omega)
+    · by_cases hlt2 : c < 234
+      · have heq : (156 + (c - 156)) % 312 = c := by omega
+        simpa only [heq] using allRange_sound 156 78 cert_2 (c - 156) (by omega)
+      · have heq : (234 + (c - 234)) % 312 = c := by omega
+        simpa only [heq] using allRange_sound 234 78 cert_3 (c - 234) (by omega)
 
-private theorem seam_checked (node : Node) : seamCheck node = true :=
-  checked_from_chunks seamCheck seam_chunks node
+private theorem cert_unpacked (node : Node) :
+    (cachedSeams node = actualSeams node) ∧
+    (checkSide (cachedSeams (node.child 0)).west (cachedSeams (node.child 4)).west
+        (cachedSeams (node.child 8)).west (cachedSeams (node.child 12)).west
+        (seamRow (cachedSeams node).west) = true ∧
+      checkSide (cachedSeams (node.child 3)).east (cachedSeams (node.child 7)).east
+        (cachedSeams (node.child 11)).east (cachedSeams (node.child 15)).east
+        (seamRow (cachedSeams node).east) = true ∧
+      checkSide (cachedSeams (node.child 0)).south (cachedSeams (node.child 1)).south
+        (cachedSeams (node.child 2)).south (cachedSeams (node.child 3)).south
+        (seamRow (cachedSeams node).south) = true ∧
+      checkSide (cachedSeams (node.child 12)).north (cachedSeams (node.child 13)).north
+        (cachedSeams (node.child 14)).north (cachedSeams (node.child 15)).north
+        (seamRow (cachedSeams node).north) = true) ∧
+    (locallyAllowed ⟨node.parent, .southwest⟩ node.block.southwest = true ∧
+      locallyAllowed ⟨node.parent, .northwest⟩ node.block.northwest = true ∧
+      locallyAllowed ⟨node.parent, .southeast⟩ node.block.southeast = true ∧
+      locallyAllowed ⟨node.parent, .northeast⟩ node.block.northeast = true) ∧
+    (node.block.southwest.east = node.block.southeast.west ∧
+      node.block.northwest.east = node.block.northeast.west ∧
+      node.block.southwest.north = node.block.northwest.south ∧
+      node.block.southeast.north = node.block.northeast.south) ∧
+    (checkQuad (childBlock node.parent 0 0) (node.child 0) (node.child 1)
+        (node.child 4) (node.child 5) = true ∧
+      checkQuad (childBlock node.parent 1 0) (node.child 2) (node.child 3)
+        (node.child 6) (node.child 7) = true ∧
+      checkQuad (childBlock node.parent 0 1) (node.child 8) (node.child 9)
+        (node.child 12) (node.child 13) = true ∧
+      checkQuad (childBlock node.parent 1 1) (node.child 10) (node.child 11)
+        (node.child 14) (node.child 15) = true) ∧
+    ((node.child 0).block = node.block) ∧
+    (checkRow (cachedSeams (node.child 0)) (cachedSeams (node.child 1))
+        (cachedSeams (node.child 2)) (cachedSeams (node.child 3)) = true ∧
+      checkRow (cachedSeams (node.child 4)) (cachedSeams (node.child 5))
+        (cachedSeams (node.child 6)) (cachedSeams (node.child 7)) = true ∧
+      checkRow (cachedSeams (node.child 8)) (cachedSeams (node.child 9))
+        (cachedSeams (node.child 10)) (cachedSeams (node.child 11)) = true ∧
+      checkRow (cachedSeams (node.child 12)) (cachedSeams (node.child 13))
+        (cachedSeams (node.child 14)) (cachedSeams (node.child 15)) = true) ∧
+    (checkCol (cachedSeams (node.child 0)) (cachedSeams (node.child 4))
+        (cachedSeams (node.child 8)) (cachedSeams (node.child 12)) = true ∧
+      checkCol (cachedSeams (node.child 1)) (cachedSeams (node.child 5))
+        (cachedSeams (node.child 9)) (cachedSeams (node.child 13)) = true ∧
+      checkCol (cachedSeams (node.child 2)) (cachedSeams (node.child 6))
+        (cachedSeams (node.child 10)) (cachedSeams (node.child 14)) = true ∧
+      checkCol (cachedSeams (node.child 3)) (cachedSeams (node.child 7))
+        (cachedSeams (node.child 11)) (cachedSeams (node.child 15)) = true) := by
+  have h := certCheck_all node
+  simp only [certCheck, Bool.and_eq_true, seamsEq_iff, optShadeEq_iff, shadeBlockEq_iff,
+    and_assoc] at h
+  rcases h with ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
+    h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25⟩
+  exact ⟨h0, ⟨h1, h2, h3, h4⟩, ⟨h5, h6, h7, h8⟩, ⟨h9, h10, h11, h12⟩,
+    ⟨h13, h14, h15, h16⟩, h17, ⟨h18, h19, h20, h21⟩, ⟨h22, h23, h24, h25⟩⟩
 
 private theorem cached_correct (node : Node) : cachedSeams node = actualSeams node :=
-  (of_decide_eq_true (seam_checked node)).1
+  (cert_unpacked node).1
 
 private theorem hCompatible_cached (left right : Node) :
     HCompatible left right ↔ (cachedSeams left).east = (cachedSeams right).west := by
@@ -781,122 +904,48 @@ private theorem vCompatible_cached (lower upper : Node) :
   rw [cached_correct lower, cached_correct upper]
   simp [actualSeams, VCompatible, seamCode_eq_iff, ShadeBlock.vMatches, ShadeBlock.at]
 
--- Internal child seams are checked on the certified cache, avoiding repeated evaluation
--- of the decorated edges. The public compatibility statements below use its proved semantics.
-private def nodeCheck (node : Node) : Bool := decide (
-  (∀ x y : Fin 2, locallyAllowed ⟨node.parent, quadrantAt x y⟩
-    (node.block.at x y) = true) ∧
-  (node.block.southwest.east = node.block.southeast.west ∧
-    node.block.northwest.east = node.block.northeast.west ∧
-    node.block.southwest.north = node.block.northwest.south ∧
-    node.block.southeast.north = node.block.northeast.south) ∧
-  (∀ position : Fin 16, (node.child position).parent =
-    fineGrid node.parent (position.val % 4) (position.val / 4)) ∧
-  ((node.child 0).block = node.block) ∧
-  (∀ (x : Fin 3) (y : Fin 4),
-    (cachedSeams (node.child (blockPosition ⟨x.val, by omega⟩ y))).east =
-    (cachedSeams (node.child (blockPosition ⟨x.val + 1, by omega⟩ y))).west) ∧
-  (∀ (x : Fin 4) (y : Fin 3),
-    (cachedSeams (node.child (blockPosition x ⟨y.val, by omega⟩))).north =
-    (cachedSeams (node.child (blockPosition x ⟨y.val + 1, by omega⟩))).south))
+private theorem checkSide_at {x0 x1 x2 x3 code : Nat}
+    (h : checkSide x0 x1 x2 x3 (seamRow code) = true) (i : Fin 4) :
+    (match i.val with | 0 => x0 | 1 => x1 | 2 => x2 | _ => x3) = seamExpansion code i := by
+  simp only [checkSide, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
+  rcases i with ⟨v, hv⟩
+  match v with
+  | 0 => exact h.1
+  | 1 => exact h.2.1
+  | 2 => exact h.2.2.1
+  | 3 => exact h.2.2.2
 
-private def nodeChunk (chunk : ℕ) : Bool :=
-  (List.range 6).all fun offset =>
-    nodeCheck ⟨⟨(6 * chunk + offset) % 312, Nat.mod_lt _ (by decide)⟩⟩
+private theorem checkRow_at {a b c d : Seams} (h : checkRow a b c d = true) (x : Fin 3) :
+    (match x.val with | 0 => a.east = b.west | 1 => b.east = c.west | _ => c.east = d.west) := by
+  simp only [checkRow, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
+  rcases x with ⟨v, hv⟩
+  match v with
+  | 0 => exact h.1
+  | 1 => exact h.2.1
+  | 2 => exact h.2.2
 
-private theorem node_0 : nodeChunk 0 = true := by decide +kernel
-private theorem node_1 : nodeChunk 1 = true := by decide +kernel
-private theorem node_2 : nodeChunk 2 = true := by decide +kernel
-private theorem node_3 : nodeChunk 3 = true := by decide +kernel
-private theorem node_4 : nodeChunk 4 = true := by decide +kernel
-private theorem node_5 : nodeChunk 5 = true := by decide +kernel
-private theorem node_6 : nodeChunk 6 = true := by decide +kernel
-private theorem node_7 : nodeChunk 7 = true := by decide +kernel
-private theorem node_8 : nodeChunk 8 = true := by decide +kernel
-private theorem node_9 : nodeChunk 9 = true := by decide +kernel
-private theorem node_10 : nodeChunk 10 = true := by decide +kernel
-private theorem node_11 : nodeChunk 11 = true := by decide +kernel
-private theorem node_12 : nodeChunk 12 = true := by decide +kernel
-private theorem node_13 : nodeChunk 13 = true := by decide +kernel
-private theorem node_14 : nodeChunk 14 = true := by decide +kernel
-private theorem node_15 : nodeChunk 15 = true := by decide +kernel
-private theorem node_16 : nodeChunk 16 = true := by decide +kernel
-private theorem node_17 : nodeChunk 17 = true := by decide +kernel
-private theorem node_18 : nodeChunk 18 = true := by decide +kernel
-private theorem node_19 : nodeChunk 19 = true := by decide +kernel
-private theorem node_20 : nodeChunk 20 = true := by decide +kernel
-private theorem node_21 : nodeChunk 21 = true := by decide +kernel
-private theorem node_22 : nodeChunk 22 = true := by decide +kernel
-private theorem node_23 : nodeChunk 23 = true := by decide +kernel
-private theorem node_24 : nodeChunk 24 = true := by decide +kernel
-private theorem node_25 : nodeChunk 25 = true := by decide +kernel
-private theorem node_26 : nodeChunk 26 = true := by decide +kernel
-private theorem node_27 : nodeChunk 27 = true := by decide +kernel
-private theorem node_28 : nodeChunk 28 = true := by decide +kernel
-private theorem node_29 : nodeChunk 29 = true := by decide +kernel
-private theorem node_30 : nodeChunk 30 = true := by decide +kernel
-private theorem node_31 : nodeChunk 31 = true := by decide +kernel
-private theorem node_32 : nodeChunk 32 = true := by decide +kernel
-private theorem node_33 : nodeChunk 33 = true := by decide +kernel
-private theorem node_34 : nodeChunk 34 = true := by decide +kernel
-private theorem node_35 : nodeChunk 35 = true := by decide +kernel
-private theorem node_36 : nodeChunk 36 = true := by decide +kernel
-private theorem node_37 : nodeChunk 37 = true := by decide +kernel
-private theorem node_38 : nodeChunk 38 = true := by decide +kernel
-private theorem node_39 : nodeChunk 39 = true := by decide +kernel
-private theorem node_40 : nodeChunk 40 = true := by decide +kernel
-private theorem node_41 : nodeChunk 41 = true := by decide +kernel
-private theorem node_42 : nodeChunk 42 = true := by decide +kernel
-private theorem node_43 : nodeChunk 43 = true := by decide +kernel
-private theorem node_44 : nodeChunk 44 = true := by decide +kernel
-private theorem node_45 : nodeChunk 45 = true := by decide +kernel
-private theorem node_46 : nodeChunk 46 = true := by decide +kernel
-private theorem node_47 : nodeChunk 47 = true := by decide +kernel
-private theorem node_48 : nodeChunk 48 = true := by decide +kernel
-private theorem node_49 : nodeChunk 49 = true := by decide +kernel
-private theorem node_50 : nodeChunk 50 = true := by decide +kernel
-private theorem node_51 : nodeChunk 51 = true := by decide +kernel
-
-private theorem node_chunks (chunk : Fin 52) : nodeChunk chunk.val = true := by
-  fin_cases chunk
-  exacts [node_0, node_1, node_2, node_3, node_4, node_5, node_6, node_7, node_8, node_9, node_10,
-    node_11, node_12, node_13, node_14, node_15, node_16, node_17, node_18, node_19, node_20,
-    node_21, node_22, node_23, node_24, node_25, node_26, node_27, node_28, node_29, node_30,
-    node_31, node_32, node_33, node_34, node_35, node_36, node_37, node_38, node_39, node_40,
-    node_41, node_42, node_43, node_44, node_45, node_46, node_47, node_48, node_49, node_50,
-    node_51]
-
-private theorem pair_checked (left right : Node) :
-    (HCompatible left right → ∀ y : Fin 4, HCompatible
-      (left.child (blockPosition 3 y)) (right.child (blockPosition 0 y))) ∧
-    (VCompatible left right → ∀ x : Fin 4, VCompatible
-      (left.child (blockPosition x 3)) (right.child (blockPosition x 0))) := by
-  have hl := of_decide_eq_true (seam_checked left)
-  have hr := of_decide_eq_true (seam_checked right)
-  constructor
-  · intro h y
-    apply (hCompatible_cached _ _).mpr
-    calc
-      _ = seamExpansion (cachedSeams left).east y := hl.2.2.1 y
-      _ = seamExpansion (cachedSeams right).west y := by
-        rw [(hCompatible_cached left right).mp h]
-      _ = _ := (hr.2.1 y).symm
-  · intro h x
-    apply (vCompatible_cached _ _).mpr
-    calc
-      _ = seamExpansion (cachedSeams left).north x := hl.2.2.2.2 x
-      _ = seamExpansion (cachedSeams right).south x := by
-        rw [(vCompatible_cached left right).mp h]
-      _ = _ := (hr.2.2.2.1 x).symm
-
-private theorem node_checked (node : Node) : nodeCheck node = true :=
-  checked_from_chunks nodeCheck node_chunks node
+private theorem checkCol_at {a b c d : Seams} (h : checkCol a b c d = true) (y : Fin 3) :
+    (match y.val with
+      | 0 => a.north = b.south | 1 => b.north = c.south | _ => c.north = d.south) := by
+  simp only [checkCol, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
+  rcases y with ⟨v, hv⟩
+  match v with
+  | 0 => exact h.1
+  | 1 => exact h.2.1
+  | 2 => exact h.2.2
 
 /-- Every quarter of a selected node satisfies the actual local shade rule. -/
 theorem Node.block_allowed (node : Node) (x y : Fin 2) :
     locallyAllowed ⟨node.parent, quadrantAt x.val y.val⟩
-      (node.block.at x.val y.val) = true :=
-  (of_decide_eq_true (node_checked node)).1 x y
+      (node.block.at x.val y.val) = true := by
+  have ⟨hsw, hnw, hse, hne⟩ := (cert_unpacked node).2.2.1
+  rcases x with ⟨xv, hx⟩
+  rcases y with ⟨yv, hy⟩
+  match xv, yv with
+  | 0, 0 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hsw
+  | 0, 1 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hnw
+  | 1, 0 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hse
+  | 1, 1 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hne
 
 /-- All four internal shade seams of a selected node match. -/
 theorem Node.block_internal (node : Node) :
@@ -904,40 +953,115 @@ theorem Node.block_internal (node : Node) :
     node.block.northwest.east = node.block.northeast.west ∧
     node.block.southwest.north = node.block.northwest.south ∧
     node.block.southeast.north = node.block.northeast.south :=
-  (of_decide_eq_true (node_checked node)).2.1
+  (cert_unpacked node).2.2.2.1
+
+private theorem child_parent_of_val {node : Node} {v : Nat} (hv : v < 16)
+    {p : Index} (h : (node.child ⟨v, hv⟩).parent.val = p.val)
+    (hp : fineGrid node.parent (v % 4) (v / 4) = p) :
+    (node.child ⟨v, hv⟩).parent = fineGrid node.parent (v % 4) (v / 4) :=
+  hp.symm ▸ Fin.ext h
 
 /-- The chosen child has exactly the parent prescribed by two Robinson substitutions. -/
 theorem Node.child_parent (node : Node) (position : Fin 16) :
-    (node.child position).parent = fineGrid node.parent (position.val % 4) (position.val / 4) :=
-  (of_decide_eq_true (node_checked node)).2.2.1 position
+    (node.child position).parent = fineGrid node.parent (position.val % 4) (position.val / 4) := by
+  have ⟨hq0, hq1, hq2, hq3⟩ := (cert_unpacked node).2.2.2.2.1
+  simp only [checkQuad, Bool.and_eq_true, Nat.beq_eq, and_assoc] at hq0 hq1 hq2 hq3
+  have fg := fineGrid_eq_childBlock node.parent
+  rcases position with ⟨v, hv⟩
+  match v with
+  | 0 => exact child_parent_of_val hv hq0.1 (fg 0 0 (by decide) (by decide))
+  | 1 => exact child_parent_of_val hv hq0.2.1 (fg 1 0 (by decide) (by decide))
+  | 2 => exact child_parent_of_val hv hq1.1 (fg 2 0 (by decide) (by decide))
+  | 3 => exact child_parent_of_val hv hq1.2.1 (fg 3 0 (by decide) (by decide))
+  | 4 => exact child_parent_of_val hv hq0.2.2.1 (fg 0 1 (by decide) (by decide))
+  | 5 => exact child_parent_of_val hv hq0.2.2.2 (fg 1 1 (by decide) (by decide))
+  | 6 => exact child_parent_of_val hv hq1.2.2.1 (fg 2 1 (by decide) (by decide))
+  | 7 => exact child_parent_of_val hv hq1.2.2.2 (fg 3 1 (by decide) (by decide))
+  | 8 => exact child_parent_of_val hv hq2.1 (fg 0 2 (by decide) (by decide))
+  | 9 => exact child_parent_of_val hv hq2.2.1 (fg 1 2 (by decide) (by decide))
+  | 10 => exact child_parent_of_val hv hq3.1 (fg 2 2 (by decide) (by decide))
+  | 11 => exact child_parent_of_val hv hq3.2.1 (fg 3 2 (by decide) (by decide))
+  | 12 => exact child_parent_of_val hv hq2.2.2.1 (fg 0 3 (by decide) (by decide))
+  | 13 => exact child_parent_of_val hv hq2.2.2.2 (fg 1 3 (by decide) (by decide))
+  | 14 => exact child_parent_of_val hv hq3.2.2.1 (fg 2 3 (by decide) (by decide))
+  | 15 => exact child_parent_of_val hv hq3.2.2.2 (fg 3 3 (by decide) (by decide))
+  | _ + 16 => omega
 
 /-- The sparse southwest child retains the preceding shade block. -/
 theorem Node.child_zero_block (node : Node) : (node.child 0).block = node.block :=
-  (of_decide_eq_true (node_checked node)).2.2.2.1
+  (cert_unpacked node).2.2.2.2.2.1
 
 /-- Horizontal neighbors within a selected expansion are compatible. -/
 theorem children_hCompatible_within (node : Node) (x : Fin 3) (y : Fin 4) :
     HCompatible (node.child (blockPosition ⟨x.val, by omega⟩ y))
-      (node.child (blockPosition ⟨x.val + 1, by omega⟩ y)) :=
-  (hCompatible_cached _ _).mpr ((of_decide_eq_true (node_checked node)).2.2.2.2.1 x y)
+      (node.child (blockPosition ⟨x.val + 1, by omega⟩ y)) := by
+  apply (hCompatible_cached _ _).mpr
+  have ⟨hr0, hr1, hr2, hr3⟩ := (cert_unpacked node).2.2.2.2.2.2.1
+  rcases y with ⟨yv, hy⟩
+  rcases x with ⟨xv, hx⟩
+  match yv, xv with
+  | 0, 0 => exact checkRow_at hr0 0
+  | 0, 1 => exact checkRow_at hr0 1
+  | 0, 2 => exact checkRow_at hr0 2
+  | 1, 0 => exact checkRow_at hr1 0
+  | 1, 1 => exact checkRow_at hr1 1
+  | 1, 2 => exact checkRow_at hr1 2
+  | 2, 0 => exact checkRow_at hr2 0
+  | 2, 1 => exact checkRow_at hr2 1
+  | 2, 2 => exact checkRow_at hr2 2
+  | 3, 0 => exact checkRow_at hr3 0
+  | 3, 1 => exact checkRow_at hr3 1
+  | 3, 2 => exact checkRow_at hr3 2
 
 /-- Vertical neighbors within a selected expansion are compatible. -/
 theorem children_vCompatible_within (node : Node) (x : Fin 4) (y : Fin 3) :
     VCompatible (node.child (blockPosition x ⟨y.val, by omega⟩))
-      (node.child (blockPosition x ⟨y.val + 1, by omega⟩)) :=
-  (vCompatible_cached _ _).mpr ((of_decide_eq_true (node_checked node)).2.2.2.2.2 x y)
+      (node.child (blockPosition x ⟨y.val + 1, by omega⟩)) := by
+  apply (vCompatible_cached _ _).mpr
+  have ⟨hc0, hc1, hc2, hc3⟩ := (cert_unpacked node).2.2.2.2.2.2.2
+  have h0 := checkCol_at hc0 y
+  have h1 := checkCol_at hc1 y
+  have h2 := checkCol_at hc2 y
+  have h3 := checkCol_at hc3 y
+  rcases x with ⟨xv, hx⟩
+  rcases y with ⟨yv, hy⟩
+  match xv, yv with
+  | 0, 0 => exact h0
+  | 0, 1 => exact h0
+  | 0, 2 => exact h0
+  | 1, 0 => exact h1
+  | 1, 1 => exact h1
+  | 1, 2 => exact h1
+  | 2, 0 => exact h2
+  | 2, 1 => exact h2
+  | 2, 2 => exact h2
+  | 3, 0 => exact h3
+  | 3, 1 => exact h3
+  | 3, 2 => exact h3
 
 /-- Expansion preserves horizontal matching across neighboring parent blocks. -/
 theorem children_hCompatible_boundary {left right : Node}
     (compatible : HCompatible left right) (y : Fin 4) :
-    HCompatible (left.child (blockPosition 3 y)) (right.child (blockPosition 0 y)) :=
-  (pair_checked left right).1 compatible y
+    HCompatible (left.child (blockPosition 3 y)) (right.child (blockPosition 0 y)) := by
+  apply (hCompatible_cached _ _).mpr
+  have hl := checkSide_at (cert_unpacked left).2.1.2.1 y
+  have hr := checkSide_at (cert_unpacked right).2.1.1 y
+  have hm := (hCompatible_cached left right).mp compatible
+  rcases y with ⟨yv, hy⟩
+  match yv with
+  | 0 | 1 | 2 | 3 => exact hl.trans (hm ▸ hr.symm)
 
 /-- Expansion preserves vertical matching across neighboring parent blocks. -/
 theorem children_vCompatible_boundary {lower upper : Node}
     (compatible : VCompatible lower upper) (x : Fin 4) :
-    VCompatible (lower.child (blockPosition x 3)) (upper.child (blockPosition x 0)) :=
-  (pair_checked lower upper).2 compatible x
+    VCompatible (lower.child (blockPosition x 3)) (upper.child (blockPosition x 0)) := by
+  apply (vCompatible_cached _ _).mpr
+  have hl := checkSide_at (cert_unpacked lower).2.1.2.2.2 x
+  have hu := checkSide_at (cert_unpacked upper).2.1.2.2.1 x
+  have hm := (vCompatible_cached lower upper).mp compatible
+  rcases x with ⟨xv, hx⟩
+  match xv with
+  | 0 | 1 | 2 | 3 => exact hl.trans (hm ▸ hu.symm)
 
 /-- The chosen canonical seed decorates corrected Robinson index zero. -/
 theorem seedNode_parent : seedNode.parent = 0 := by decide +kernel

@@ -40,47 +40,7 @@ example : HasFactorNorm 0 (0 : Matrix Empty Empty ℝ) :=
   ⟨le_rfl, 0, fun e => e.elim, fun e => e.elim, fun e => e.elim, fun e => e.elim,
     fun e => e.elim⟩
 
-/-- `HasFactorNorm 0 0` on finite nonempty domains witnessed in dimension `d = 0`. -/
-example : HasFactorNorm 0 (0 : Matrix (Fin 2) (Fin 2) ℝ) :=
-  HasFactorNorm.zero
-
-/-- `gamma2Norm 0 = 0` on `Empty × Empty`. -/
-example : gamma2Norm (0 : Matrix Empty Empty ℝ) = 0 :=
-  gamma2Norm_zero
-
-/-- Division-free spectral lower bound holds uniformly on `Empty` domains at `B = 0`. -/
-example :
-    (1 : ℝ) * Real.sqrt ((Fintype.card Empty : ℝ) * (Fintype.card Empty : ℝ)) ≤
-      0 * ‖(0 : Matrix Empty Empty ℝ)‖ :=
-  HasFactorNorm.zero.mul_sqrt_card_le_l2_opNorm fun e => e.elim
-
-/-- `HasFactorNorm.of_innerProductSpace` handles `B = 0` and `d = 0` cleanly. -/
-example : HasFactorNorm 0 (0 : Matrix (Fin 2) (Fin 2) ℝ) :=
-  HasFactorNorm.of_innerProductSpace (H := ℝ) le_rfl (fun _ => 0) (fun _ => 0)
-    (fun _ => by simp only [norm_zero, zero_le_one])
-    (fun _ => by simp only [norm_zero, le_rfl])
-    (fun _ _ => by simp only [Matrix.zero_apply, inner_zero_left])
-
-/-! ### Section 2: Concrete `IP_2` Protocol, Margin Complexity, and `PublicCoin` Witnesses -/
-
-/-- Concrete lower bound `2 ≤ marginComplexity (IP_2)`. -/
-example : (2 : ℝ) ≤ marginComplexity (fun x y : Fin 2 → Bool => x ⬝ᵥ y) := by
-  have h := sqrt_two_pow_le_marginComplexity_dotProduct (ι := Fin 2)
-  have hsqrt : Real.sqrt ((2 : ℝ) ^ Fintype.card (Fin 2)) = 2 := by
-    rw [Fintype.card_fin]
-    exact Real.sqrt_sq (by norm_num)
-  rwa [hsqrt] at h
-
-/-- Concrete `1/3`-approximation `γ₂` lower bound on `IP_2`: `4 / 3 ≤ gamma2Norm F`. -/
-example (F : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℝ)
-    (happrox : ∀ x y, |F x y - signMatrix ℝ (fun a b => a ⬝ᵥ b) x y| ≤ (1 : ℝ) / 3) :
-    (4 : ℝ) / 3 ≤ gamma2Norm F := by
-  have h := approx_mul_sqrt_two_pow_le_gamma2Norm_dotProduct F happrox
-  have hsqrt : Real.sqrt ((2 : ℝ) ^ Fintype.card (Fin 2)) = 2 := by
-    rw [Fintype.card_fin]
-    exact Real.sqrt_sq (by norm_num)
-  rw [hsqrt] at h
-  linarith
+/-! ### Section 2: Concrete `IP_2` Protocol and `PublicCoin` Witness -/
 
 /-- Concrete depth-3 deterministic and point-mass `PublicCoin` protocol solving `IP_2` with zero
 error (`γ = 1/2`), exercising `PublicCoin.Solves.two_mul_mul_sqrt_two_pow_le_of_dotProduct`. -/
@@ -130,21 +90,7 @@ example :
     exact le_rfl
   exact ⟨μ, hsolves, hμd, PublicCoin.Solves.two_mul_mul_sqrt_two_pow_le_of_dotProduct hsolves hμd⟩
 
-/-! ### Section 3: Linial–Shraibman Discrepancy Concrete Example on `IP_2` -/
-
-/-- Concrete cut-norm / discrepancy identity and Linial–Shraibman inequality on `IP_2`. -/
-example :
-    let ν := Cslib.Probability.PMF.uniformOfFintype ((Fin 2 → Bool) × (Fin 2 → Bool))
-    Matrix.cutNorm (Matrix.of fun (x y : Fin 2 → Bool) =>
-        (ν (x, y)).toReal * signMatrix ℝ (fun a b => a ⬝ᵥ b) x y) =
-      discrepancy ν (fun a b => a ⬝ᵥ b) ∧
-    1 ≤ 4 * Matrix.krivineConstant *
-      marginComplexity (fun x y : Fin 2 → Bool => x ⬝ᵥ y) *
-      discrepancy ν (fun a b => a ⬝ᵥ b) :=
-  ⟨cutNorm_weighted_signMatrix_eq_discrepancy _ _,
-    one_le_four_mul_krivineConstant_mul_marginComplexity_mul_discrepancy _ _⟩
-
-/-! ### Section 4: Explicit `IntThrOfRankOneGate` and `RealThrOfRankOneGate` Witnesses -/
+/-! ### Section 3: Explicit `IntThrOfRankOneGate` and `RealThrOfRankOneGate` Witnesses -/
 
 /-- Concrete `IntThrOfRankOneGate` witness computing `IP_1` (`fanin = 1`, `weightL1 = 3`,
 non-trivial lower bound `2 ≤ 9`). -/

@@ -1391,6 +1391,102 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         trim_fn.assert_called_once_with()
         out_fn.assert_not_called()
 
+    def test_compact_docgen_site_hydrates_external_mathlib_and_gh_links(self):
+        self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
+        # Real doc-gen4 static/jump-src.js ends in `})` with no trailing semicolon.
+        self.write(
+            self.docs / "jump-src.js",
+            'document.addEventListener("DOMContentLoaded", () => {\n  const x = 1;\n})\n',
+        )
+        self.write(
+            self.docs.parent / check_docs.EXTERNAL_TARGETS_FILE,
+            json.dumps({
+                "source": "published",
+                "pages": ["Init/Prelude.html"],
+                "anchors": {"Init/Prelude.html": ["Nat", "Nat.add_comm'"]},
+            }),
+        )
+        gh_file = "https://github.com/cslib-community/cslib-frontier/blob/abc/CslibFrontier/A/Mod.lean"
+        other_gh = "https://github.com/cslib-community/cslib-frontier/blob/abc/Other.lean#L9"
+        page_html = (
+            '<html lang="en"><head>'
+            '<script type="module" src="../.././jump-src.js"></script>'
+            '</head><body>'
+            f'<nav class="internal_nav"><p class="gh_nav_link"><a href="{gh_file}">source</a></p></nav>'
+            '<main><div class="decl" id="My.thm">'
+            f'<div class="gh_link"><a href="{gh_file}#L10-L12">source</a></div>'
+            f'<div class="gh_link"></div><a href="{gh_file}#L99">outside</a>'
+            f'<div class="gh_link"><a href="{other_gh}">source</a></div>'
+            f'<div class="decl_type"><a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat.add_comm\'">add_comm\'</a>'
+            f' <a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html?a=1&amp;b=2">Query</a></div>'
+            '</div></main></body></html>'
+        )
+        self.write(self.docs / "CslibFrontier/A/Mod.html", page_html)
+        self.write(
+            self.docs / "CslibFrontier/A/EmptyNav.html",
+            '<html lang="en"><head><script src="../.././jump-src.js" type="module"></script></head>'
+            '<body><nav class="internal_nav"><p class="gh_nav_link"><a href="">source</a></p></nav>'
+            f'<div class="gh_link"><a href="{gh_file}#L10">source</a></div>'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "CslibFrontier/A/NoJump.html",
+            '<html lang="en"><body><!-- mentions jump-src.js -->'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat">Nat</a></body></html>',
+        )
+        self.write(
+            self.docs / "declarations/declaration-data.bmp",
+            json.dumps({
+                "modules": {
+                    "CslibFrontier.A.Mod": {},
+                    "CslibFrontier.A.EmptyNav": {},
+                    "CslibFrontier.A.NoJump": {},
+                },
+                "declarations": {
+                    "My.thm": {"docLink": "./CslibFrontier/A/Mod.html#My.thm", "kind": "theorem"},
+                },
+            }),
+        )
+
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+
+        compacted = (self.docs / "CslibFrontier/A/Mod.html").read_text()
+        self.assertIn('<div class="gh_link"><a data-l=L10-L12>source</a></div>', compacted)
+        self.assertIn(f'<div class="gh_link"></div><a href={gh_file}#L99>outside</a>', compacted)
+        self.assertIn(f'<div class="gh_link"><a href={other_gh}>source</a></div>', compacted)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html#Nat.add_comm&#x27;">add_comm\'</a>', compacted)
+        self.assertIn('<a data-m="Init/Prelude.html?a=1&amp;b=2">Query</a>', compacted)
+        self.assertIn(f'<p class="gh_nav_link"><a href={gh_file}>source</a></p>', compacted)
+
+        empty_nav = (self.docs / "CslibFrontier/A/EmptyNav.html").read_text()
+        self.assertIn(f'<div class="gh_link"><a href={gh_file}#L10>source</a></div>', empty_nav)
+        self.assertIn('<a data-m=Init/Prelude.html#Nat>Nat</a>', empty_nav)
+
+        no_jump = (self.docs / "CslibFrontier/A/NoJump.html").read_text()
+        self.assertIn(f'href={check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat', no_jump)
+        self.assertNotIn("data-m=", no_jump)
+
+        js_once = (self.docs / "jump-src.js").read_text()
+        self.assertEqual(js_once.count(check_docs.COMPACT_JS_MARKER), 1)
+        self.assertIn("\n;(() => {", js_once)
+        check_docs.check_internal_links(self.docs)
+
+        # Missing external target encoded via data-m is still caught by check_internal_links.
+        self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            check_docs.check_internal_links(self.docs)
+        (self.docs / "CslibFrontier/A/Bad.html").unlink()
+
+        # Re-running trim_output is byte-for-byte idempotent.
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+        self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
+        self.assertEqual((self.docs / "CslibFrontier/A/EmptyNav.html").read_text(), empty_nav)
+        self.assertEqual((self.docs / "jump-src.js").read_text(), js_once)
+
 
 class CheckConfigTests(unittest.TestCase):
     """The guide and the API documentation share the library's toolchain and package checkouts."""

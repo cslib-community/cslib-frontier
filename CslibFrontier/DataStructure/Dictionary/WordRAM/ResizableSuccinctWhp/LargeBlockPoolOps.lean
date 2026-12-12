@@ -761,7 +761,8 @@ private theorem StepInv.maybeStartBktJob_step {bp : BlockPoolState} {b t : ℕ}
     by_cases hr5 : 5 * bp.K ≤ bp.r b
     · have ht16 := hh_b.1.resolve_left (by omega)
       have hp := hsi.promote_guard_of_r5 hb hc hr5
-      obtain ⟨_, _, ha3, _, hPa, _, hbt, hm1, _⟩ := hv.maybeStartPromote_frame hc hp.2.2
+      have hpf := hv.maybeStartPromote_frame hc hp.2.2
+      have ha3 := hpf.blk_add_three_le
       rw [ite_eq_left hp] at hcv_m hn_m hbc_m htp_m ⊢
       set P₀ := bp.unresStack bp.findPromoteIdx
       set s := maybeStartPromoteState bp b
@@ -773,12 +774,14 @@ private theorem StepInv.maybeStartBktJob_step {bp : BlockPoolState} {b t : ℕ}
             omega)
           (fun b' hb' hne => bktHyst_of_unchanged (bp := bp) rfl rfl rfl
             (Function.update_of_ne hne ..) (hsi.hyst_other b' hb' hne))
-          (fun P hP t => if e : P = P₀ then by omega else hsi.low_blk P hP (by rwa [hbt P e] at t)),
+          (fun P hP t =>
+            if e : P = P₀ then by omega else hsi.low_blk P hP (by rwa [hpf.blkTag_ne P e] at t)),
         rfl, rfl, rfl, hn_m, hbc_m, hv.topDebt_le_of_blkWork_le
-          (fun _ h => by rwa [hbt _ (by omega)] at h) (fun Q hQ c =>
+          (fun _ h => by rwa [hpf.blkTag_ne _ (by omega)] at h) (fun Q hQ c =>
             (blkWork_eq_of_retag_idle (bp_m := s) hv hQ hc rfl
-              (hbt Q (c.elim (fun h => by omega) fun ⟨h, e⟩ => e ▸ (hPa.resolve_left h).2.symm))
-              (fun t => hm1 Q (by
+              (hpf.blkTag_ne Q (c.elim (fun h => by omega)
+                fun ⟨h, e⟩ => e ▸ (hpf.avoids_topSwap.resolve_left h).2.symm))
+              (fun t => hpf.blkMeta1_ne_zero Q (by
                 rw [t]
                 decide))
               fun _ e => Function.update_of_ne e ..).le),
@@ -1039,7 +1042,7 @@ private theorem StepInv.topSwapStepOne_debt_and_inv {bp : BlockPoolState} {b₀ 
   have hv := hsi.core
   obtain ⟨hcur_lt, hS_lt, hD_lt, hD_tag0, hSD⟩ := hv.topSwap_valid ha1
   obtain ⟨_, hD_low⟩ := hsi.low_swap ha1
-  have hcv_ts : bp.topSwapStepOne.1.CoreValid := (CoreValid.topSwapStepOne_spec.{0} hv).1
+  have hcv_ts : bp.topSwapStepOne.1.CoreValid := (CoreValid.topSwapStepOne_spec.{0} hv).coreValid
   rcases hts : bp.topSwapStepOne with ⟨bp_ts, osw_ts⟩
   rw [hts] at hcv_ts
   dsimp only
@@ -1213,17 +1216,18 @@ theorem StepInv.topCleanOne_debt_spec {bp : BlockPoolState} {b₀ : ℕ}
         · have ht1 : bp.blkTag P = 1 := by
             have := hv.blkTag_lt P (by omega)
             omega
-          obtain ⟨_, _, hD_add3, _, hv_s, _, _, _, _, _, htc_eq⟩ := hv.topClean_startSwap_spec hge2
+          have hs := hv.topClean_startSwap_spec hge2
             ha1 ht0 ht2 (hv.unresLen_ge_three_of_slab (by omega) ht1 hh_all)
+          have hD_add3 := hs.dst_add_three_le
           set bp_s := bp.startTopSwap P (bp.unresStack bp.findTopSwapIdx)
-          have hsi_s : bp_s.StepInv b₀ 0 := { hsi with core := hv_s, low_swap := fun _ =>
+          have hsi_s : bp_s.StepInv b₀ 0 := { hsi with core := hs.coreValid, low_swap := fun _ =>
             ⟨by
               change P + 2 ≤ bp.bFull
               omega,
             by
-              change _ + 2 ≤ bp.bFull
+              change bp.unresStack bp.findTopSwapIdx + 2 ≤ bp.bFull
               omega⟩ }
-          obtain rfl : bp' = bp_s.topSwapStepOne.1 := by rw [← htc_eq, htc0]
+          obtain rfl : bp' = bp_s.topSwapStepOne.1 := by rw [← hs.topCleanOne_eq, htc0]
           obtain ⟨hsi', hM', hK', hms', _, _, hdebt_s⟩ := hsi_s.topSwapStepOne_debt_and_inv rfl
           exact ⟨hsi', hM', hK', hms', hn', hbc', by
               rw [hdebt_s hge2 (Or.inl rfl)]

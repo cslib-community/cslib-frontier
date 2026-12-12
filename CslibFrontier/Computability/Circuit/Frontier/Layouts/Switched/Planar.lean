@@ -282,10 +282,6 @@ theorem measurableSet_planarSet (γ₀ γ₁ h : ℝ) : MeasurableSet (planarSet
     ((measurableSet_lt (by fun_prop) measurable_const).inter
       (measurableSet_lt (by fun_prop) measurable_const))
 
-private theorem radial_nonneg {r : ℝ} (hr : 0 ≤ r) : 0 ≤ planarGaussianRadialWeight r := by
-  unfold planarGaussianRadialWeight
-  positivity
-
 private theorem planarSet_polar {γ₀ γ₁ h r t : ℝ} (hr : 0 < r) :
     (r * Real.cos t, r * Real.sin t) ∈ planarSet γ₀ γ₁ h ↔ FreeAngle γ₀ γ₁ (h / r) t := by
   have e1 : Real.cos γ₀ * (r * Real.cos t) + Real.sin γ₀ * (r * Real.sin t) =
@@ -295,17 +291,12 @@ private theorem planarSet_polar {γ₀ γ₁ h r t : ℝ} (hr : 0 < r) :
   simp only [planarSet, Set.mem_ofPred_eq, e1, e2, FreeAngle]
   simp only [lt_div_iff₀ hr, mul_comm]
 
-/-- Polar form of the planar probability. -/
-private theorem planarProb_polar (γ₀ γ₁ h : ℝ) :
-    planarProb γ₀ γ₁ h =
-      ∫ r in Ioi 0, planarGaussianRadialWeight r * angMeasure γ₀ γ₁ (h / r) := by
+private theorem polarAngularLength_planarSet {γ₀ γ₁ h r : ℝ} (hr : 0 < r) :
+    polarAngularLength (planarSet γ₀ γ₁ h) r = angMeasure γ₀ γ₁ (h / r) := by
   classical
-  rw [planarProb, normal2, measureReal_prod_gaussianReal_polar (measurableSet_planarSet γ₀ γ₁ h)]
-  refine setIntegral_congr_fun measurableSet_Ioi fun r hr => ?_
-  rw [angMeasure, intervalIntegral.integral_of_le (by linarith [Real.pi_pos]),
+  rw [polarAngularLength, angMeasure, intervalIntegral.integral_of_le (by linarith [Real.pi_pos]),
     integral_Ioc_eq_integral_Ioo]
-  refine congrArg (planarGaussianRadialWeight r * ·) (setIntegral_congr_fun measurableSet_Ioo
-    fun t _ => ?_)
+  refine setIntegral_congr_fun measurableSet_Ioo fun t _ => ?_
   simp only [indicator, freeInd]
   exact if_congr (planarSet_polar hr) rfl rfl
 
@@ -323,32 +314,11 @@ private theorem angMeasure_compare {γ₀ γ₁ k : ℝ} (h0 : 0 ≤ γ₀) (h0'
 least the equilateral one. -/
 theorem planarProb_ge_eq {γ₀ γ₁ h : ℝ} (h0 : 0 ≤ γ₀) (h0' : γ₀ ≤ π) (h1 : 0 ≤ γ₁)
     (h1' : γ₁ ≤ π) : planarProb (2 * π / 3) (2 * π / 3) h ≤ planarProb γ₀ γ₁ h := by
-  rw [planarProb_polar, planarProb_polar]
-  have hA (a b k : ℝ) : 0 ≤ angMeasure a b k ∧ angMeasure a b k ≤ 2 * π := by
-    refine ⟨intervalIntegral.integral_nonneg (by linarith [Real.pi_pos])
-      fun t _ => freeInd_nonneg a b k t, ?_⟩
-    have hle := intervalIntegral.integral_mono_on (by linarith [Real.pi_pos] : -π ≤ π)
-      (intervalIntegrable_freeInd a b k) intervalIntegrable_const fun t _ => freeInd_le_one a b k t
-    simpa [angMeasure, sub_neg_eq_add, two_mul] using hle
-  have hmeasA (a b : ℝ) : Measurable fun r => angMeasure a b (h / r) := by
-    -- the parametric integral of a jointly measurable bounded function
-    have hj : Measurable (Function.uncurry fun r t => freeInd a b (h / r) t) :=
-      (measurable_uncurry_freeInd a b).comp ((measurable_const.div measurable_fst).prodMk
-        measurable_snd)
-    unfold angMeasure
-    simp_rw [intervalIntegral.integral_of_le (by linarith [Real.pi_pos] : -π ≤ π)]
-    exact (hj.stronglyMeasurable.integral_prod_right (ν := volume.restrict (Ioc (-π) π))).measurable
-  have hrad : IntegrableOn planarGaussianRadialWeight (Ioi 0) :=
-    integrable_planarGaussianRadialWeight.integrableOn
-  have hI (a b : ℝ) : IntegrableOn
-      (fun r => planarGaussianRadialWeight r * angMeasure a b (h / r)) (Ioi 0) := by
-    refine (hrad.mul_const (2 * π)).mono'
-      (hrad.aestronglyMeasurable.mul (hmeasA a b).aestronglyMeasurable) ?_
-    filter_upwards [ae_restrict_mem measurableSet_Ioi] with r hr
-    rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (radial_nonneg hr.le),
-      abs_of_nonneg (hA a b _).1]
-    exact mul_le_mul_of_nonneg_left (hA a b _).2 (radial_nonneg hr.le)
-  exact setIntegral_mono_on (hI _ _) (hI _ _) measurableSet_Ioi fun r hr =>
-    mul_le_mul_of_nonneg_left (angMeasure_compare h0 h0' h1 h1') (radial_nonneg hr.le)
+  unfold planarProb normal2
+  apply measureReal_prod_gaussianReal_le_of_polarAngularLength_le
+    (measurableSet_planarSet _ _ _) (measurableSet_planarSet _ _ _)
+  filter_upwards [ae_restrict_mem measurableSet_Ioi] with r hr
+  simpa only [polarAngularLength_planarSet hr] using
+    (angMeasure_compare (k := h / r) h0 h0' h1 h1')
 
 end Cslib.Circuits.Frontier.Switched

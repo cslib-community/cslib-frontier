@@ -56,7 +56,8 @@ is False*][OpenAI2026ETH], parameterized solely over `branchEval : BranchEvalInp
 ## Main results
 
 * `leafOccBound_eq_sum`, `leafOccBound_eq_occBound`, `leafDensityRatio_eq_prop64LeafClauseRatio`,
-  `exists_leafDensityRatio_le_mul_clog_pow`, `computableInPolyTime_leafDensityRatio`
+  `exists_leafDensityRatio_le_mul_clog_pow`, `leafDensityRatio_three_le`,
+  `computableInPolyTime_leafDensityRatio`
 * `branchedSparseCNFDeclaredCounter_le_two_pow`, `branchedSparseCNFLeafCounter_le_two_pow_numVars`
 * `branchedPolyCounter_eq_commonZeroCount`, `branchedSparseCNFDeclaredCounter_eq_modelCountOn`,
   `branchedSparseCNFLeafCounter_eq_modelCount`
@@ -163,6 +164,31 @@ theorem exists_leafDensityRatio_le_mul_clog_pow (k : ℕ) :
       (Nat.one_le_pow _ _ ((Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ 0 < N))))
   · rw [leafDensityRatio_eq_prop64LeafClauseRatio hs_pos]
     exact (hC₀ N hN).trans (Nat.mul_le_mul_right _ (le_max_left C₀ B₁))
+
+/-- Width 3: `leafDensityRatio 3 N` is `O((log N)^2)`. The uniform theorem has degree
+`2 * (max 2 3 - 1) = 4`. One or more groups use `CNF.prop64LeafClauseRatio_three_le`, whose
+degree 2 comes from `CNF.prop64ThresholdBase 3 N ≤ 256 * ⌈log₂ N⌉`. Zero groups clamp the
+schedule to `countingThresholdBase 3 1`, and that constant is at least `2 ^ 19`. -/
+theorem leafDensityRatio_three_le {N : ℕ} (hN : 2 ≤ N) :
+    leafDensityRatio 3 N ≤
+      (2 * (∑ j ∈ Finset.range 3, countingThresholdBase 3 1 ^ j) + 1) * (Nat.clog 2 N) ^ 2 := by
+  set lam := Nat.clog 2 N
+  set C := 2 * (∑ j ∈ Finset.range 3, countingThresholdBase 3 1 ^ j) + 1
+  have hlam : 1 ≤ lam := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega)
+  have hC : 2 ^ 19 ≤ C := by
+    have h512 : countingThresholdBase 3 1 = 512 :=
+      countingThresholdBase_eq_two_pow (m := 9) (by decide) (by decide) (by decide) (by decide)
+    dsimp only [C]
+    rw [h512]
+    decide
+  rcases Nat.eq_zero_or_pos (ReplacementParams.numGroups N) with hs0 | hs
+  · simp only [leafDensityRatio, leafOccBound_eq_sum, leafThresholdBase, leafSearchDivisor, hs0,
+      max_eq_left (Nat.zero_le 1)]
+    have hone : 1 ≤ lam ^ 2 := Nat.one_le_pow 2 lam hlam
+    exact (Nat.le_mul_of_pos_right C hone)
+  · rw [leafDensityRatio_eq_prop64LeafClauseRatio hs]
+    simp only [max_eq_right (by decide : (2 : ℕ) ≤ 3)]
+    exact (CNF.prop64LeafClauseRatio_three_le hN).trans (Nat.mul_le_mul_right _ hC)
 
 private theorem computableInPolyTime_leafDensityRatio_binary (k : ℕ) :
     ComputableInPolyTime (leafDensityRatio k) encNat encNat := by

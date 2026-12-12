@@ -80,12 +80,7 @@ private theorem sentinelFirst_update_all (hmarked : marked ⊆ s) (hL : 3 * R < 
   by_cases hm : y ∈ marked
   · exact sentinelFirst_update hL hw hq hu (hmarked hm)
   · have hR : 0 ≤ R := threshold_nonneg.trans hu
-    have hL' : R < L := by linarith
-    have hw' : ∀ y ∈ s, y ∈ marked → R < w y 0 := by grind
-    rw [sentinelFirst_of_not_mem hm]
-    unfold update
-    rw [threshold_eq_sentinelFirst hL' hw' hu, newDefault_eq_sentinelFirst hL' hw' hq hu,
-      sentinelFirst_of_not_mem hm]
+    exact sentinelFirst_update_eq (by linarith) (fun y hy hm => by linarith [hw y hy hm]) hq hu hm
 
 private theorem advance_sentinelState {a : State ι} {Δ : ι → Fin 2 → ℝ}
     (hmarked : marked ⊆ s) (hL : 3 * R < L)
@@ -185,7 +180,7 @@ theorem iterate_sentinelState_of_sum_abs_lt (m : ℕ) (hmarked : marked ⊆ s)
         (A (j + 1)).row y = uncompressedRow Δ a.row (j + 1) y :=
       (update_eq_self_of_mem_sentinelFirst hL hhigh hu' (hmarked hy) hy).1.trans (hrawInput y hy)
     have hbound : firstRank s K (B (j + 1)).defaultValue (B (j + 1)).row ≤ R :=
-      firstRank_update_le_of_le hK hR (hq j hjm) (hu j hjm)
+      firstRank_update_le_of_le hK (hq j hjm) (hu j hjm)
     have hfinal : firstRank s K (A (j + 1)).defaultValue (A (j + 1)).row =
         firstRank s K (B (j + 1)).defaultValue (B (j + 1)).row := by
       rw [hnext] at hbound ⊢

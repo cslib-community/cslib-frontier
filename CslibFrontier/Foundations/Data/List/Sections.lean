@@ -15,13 +15,13 @@ public import Mathlib.Data.List.Sections
 
 ## Main results
 
-* `List.mem_sections_replicate`: the sections of `k` copies of `l` are the lists of length `k`
-  with entries in `l`.
+* `Cslib.ForMathlib.List.mem_sections_replicate`: the sections of `k` copies of `l` are the lists
+  of length `k` with entries in `l`.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- Sections of `k` copies of `l` are the lists of length `k` with entries in `l`. -/
 theorem mem_sections_replicate {α : Type*} {l : List α} {k : ℕ} {f : List α} :
@@ -31,4 +31,4 @@ theorem mem_sections_replicate {α : Type*} {l : List α} {k : ℕ} {f : List α
   | nil => cases k <;> simp
   | cons a f ih => cases k <;> simp [List.replicate_succ, ih, and_left_comm]
 
-end List
+end Cslib.ForMathlib.List

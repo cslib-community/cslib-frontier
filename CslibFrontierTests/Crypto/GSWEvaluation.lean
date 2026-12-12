@@ -4,23 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Decryption
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Correctness
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.PolyTime
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Sampling.Randomness
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Sampling.Serialized
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Evaluation.PolyTime
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DepthParameters.Scheme
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit.Parameters
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Size
 import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Sampling
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Crypto.Computational.Homomorphic.GSW.FullyHomomorphic
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # GSW Homomorphic Encryption Tests (Decryption, Native, Sampling, Evaluation, Circuits, Parameters)

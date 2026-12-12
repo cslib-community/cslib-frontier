@@ -231,7 +231,7 @@ example : (Forking.accept (PMF.pure ()) always true) = 1 := by
 
 /-- The general forking lemma for `always`: `1 - 1 / 2 ≤ frk`. -/
 example : (1 : ℝ) / 2 ≤ ((Forking.fork (PMF.pure ()) always).map Option.isSome true).toReal := by
-  have h := Forking.sq_div_sub_le_fork (PMF.pure ()) always
+  have h := Forking.sq_div_sub_le_fork one_pos (PMF.pure ()) always
   have hacc : (Forking.accept (PMF.pure ()) always true).toReal = 1 := by
     simp [Forking.accept, always]
   rw [hacc] at h

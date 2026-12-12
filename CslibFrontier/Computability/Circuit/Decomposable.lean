@@ -913,7 +913,7 @@ theorem exists_isCover_size [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι
 the multi-partition rectangle cover number of a decomposable DAG is at most `max 1 P.size`
 [BovaCapelliMengelSlivovsky2016]. -/
 theorem coverNumber_accepted_le_size [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι U N)
-    (hn : 2 ≤ Fintype.card ι) : coverNumber P.accepted ≤ max 1 P.size :=
+    (hn : 2 ≤ Fintype.card ι) : coverNumber P.accepted ≤ (max 1 P.size : ℕ) :=
   (P.exists_isCover_size hn).elim fun _ hR => hR.coverNumber_le
 
 /-- At most one child of a large binary union whose scope is the union of its children's scopes has

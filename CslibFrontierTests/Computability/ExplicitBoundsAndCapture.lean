@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
-import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 
 set_option linter.privateModule false
 
@@ -17,7 +17,8 @@ set_option linter.privateModule false
 # Regression tests for oracle `condFalse` short-circuiting and open-oracle `OrElse`
 
 Exercises:
-- `CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture` (short-circuit skips oracle call)
+- `CslibFrontier.Computability.Probabilistic.Oracle.Time` (`ComputesOracleInTimeOn.condFalse`
+  short-circuit skips oracle call)
 - `CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse` (open oracle,
   including a non-halting second branch when the first branch succeeds)
 -/
@@ -26,12 +27,12 @@ namespace CslibFrontierTests.Computability.ExplicitBoundsAndCapture
 
 open Cslib Cslib.Probability Turing Turing.MultiTapeTM Turing.MultiTapePTM
 
-/-! ### 1. `Oracle.Time.Capture.condFalse` -/
+/-! ### 1. `ComputesOracleInTimeOn.condFalse` -/
 
 private noncomputable def bumpOracle : Unit × List Bool → StateT ℕ PMF (List Bool) :=
   fun _ s => PMF.pure ([true], s + 1)
 
-private noncomputable def queryBoolYes (_ : Bool) : WordOracleComp Unit Bool :=
+private noncomputable def queryBoolYes (_ : Bool) : FunctionOracleComp Unit Bool :=
   (fun w : List Bool => w == [true]) <$>
     (List.take 1 <$> ProbOracleComp.query
       (spec := fun _ : Unit × List Bool => List Bool) ((), [true]))

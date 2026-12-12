@@ -125,7 +125,7 @@ theorem spectralExpansion_lazy_le_one_add_secondEigenvalue_div_two :
 /-- **Edge expansion bounds the spectral expansion of the lazy graph**
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]:
 `λ(G.lazy) ≤ 1 - h(G)² / (4 |D|²)`. -/
-theorem spectralExpansion_lazy_le_one_sub_edgeExpansion_sq_div [DecidableEq V] :
+theorem spectralExpansion_lazy_le_one_sub_edgeExpansion_sq_div [DecidableEq V] [Nonempty D] :
     G.lazy.spectralExpansion ≤ 1 - G.edgeExpansion ^ 2 / (4 * Fintype.card D ^ 2) := by
   refine G.spectralExpansion_lazy_le_one_add_secondEigenvalue_div_two.trans ?_
   have h := G.secondEigenvalue_le_one_sub_edgeExpansion_sq_div
@@ -140,7 +140,7 @@ theorem spectralExpansion_lazy_le_one_sub_edgeExpansion_sq_div [DecidableEq V] :
 `c ≥ 0` and at least `c |S|` edges leave every set `S` of at most half of the vertices, then
 `λ(G.lazy) ≤ 1 - c² / (4 |D|²)`. -/
 theorem spectralExpansion_lazy_le_of_mul_card_le_card_interedges_compl [DecidableEq V]
-    [Nontrivial V] {c : ℝ} (hc₀ : 0 ≤ c)
+    [Nontrivial V] [Nonempty D] {c : ℝ} (hc₀ : 0 ≤ c)
     (hc : ∀ S : Finset V, 2 * #S ≤ Fintype.card V → c * #S ≤ #(G.interedges S Sᶜ)) :
     G.lazy.spectralExpansion ≤ 1 - c ^ 2 / (4 * Fintype.card D ^ 2) := by
   refine G.spectralExpansion_lazy_le_one_sub_edgeExpansion_sq_div.trans ?_

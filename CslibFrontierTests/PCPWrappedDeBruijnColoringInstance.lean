@@ -7,7 +7,7 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
+import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
 
 /-! Checked clients for wrapped de Bruijn coloring instances and their unique walks. -/
 
@@ -230,5 +230,134 @@ private theorem compiled_affine_nonzero_color_witness :
     decide
   rw [hcard] at hdegree
   exact hdegree
+
+-- Eight root words give address degree at most seven. A singleton alphabet bounds every answer
+-- degree by one, including answers outside the three local slots.
+private theorem compiled_affine_typed_constraint_degrees :
+    let input := wrappedDeBruijnCompiledAffineInput [true] 0 1 [[true]]
+      (fun _ _ _ => true) 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      [true] 0 1 [[true]] (fun _ _ _ => true) 8 9⟩
+    ∃ constraint : MvPolynomial (Fin (input.slots.length + 1)) (AdjoinRoot q),
+      BinaryField.polynomialOfTerms (BinaryField.modulusBasis input.modulusTail) input.terms =
+        MvPolynomial.rename Fin.val constraint ∧
+      constraint.degreeOf (Fin.last input.slots.length) ≤ 7 ∧
+      ∀ i : Fin input.slots.length, constraint.degreeOf i.castSucc ≤ 1 := by
+  intro input q hq
+  obtain ⟨constraint, hrename, haddress, hanswer⟩ :=
+    exists_wrappedDeBruijnCompiledAffineInput_constraint [true] 0 1 [[true]]
+      (fun _ _ _ => true) 8 9
+  have hroots : input.roots.length = 8 := by
+    simp only [input, wrappedDeBruijnCompiledAffineInput_eq_affineInput,
+      wrappedDeBruijnAffineInput, BitString.length_enumList]
+    decide
+  change constraint.degreeOf (Fin.last input.slots.length) ≤ input.roots.length - 1 at haddress
+  rw [hroots] at haddress
+  exact ⟨constraint, hrename, haddress, hanswer⟩
+
+-- The eight-root, eighteen-slot setup gives distinct labeling and quotient cutoffs.
+example :
+    let p := wrappedDeBruijnAffineInput [true] 0 1 [] 8 9
+    let fieldSize := Nat.card (AdjoinRoot (polyOfBits (p.modulusTail ++ [true])))
+    p.modulusTail ++ [true] = BinaryField.modulusBits p.modulusTail.length ∧
+      13300 < fieldSize ∧ 8 ≤ fieldSize / 8 ∧ 126 ≤ fieldSize / 8 := by
+  simpa only [wrappedDeBruijnAffineInput, List.length_ofFn, BitString.length_enumList,
+    List.length_cons, List.length_nil, Nat.reduceAdd, Nat.reducePow, Nat.reduceSub,
+    Nat.reduceMul] using
+    (wrappedDeBruijnAffineInput_verifierField [true] 0 1 [] 8 9).2
+
+-- The slopes still have nonzero residues modulo the reducible polynomial X².
+example (i : Fin 18) :
+    AdjoinRoot.mk (polyOfBits [false, false, true])
+      (polyOfBits (wrappedDeBruijnAffineSlot [true] 0 i).scale) ≠ 0 :=
+  mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero [true] [false, false] 0 i (by decide)
+
+private def threeLayerRequestInput (accept : Bool) : BinaryAffineVerifierInput :=
+  wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 3) 0 (wrappedDeBruijnClockOrder 3)
+    [[true]] (fun _ _ _ => accept) 8 9
+
+private noncomputable def threeLayerRequestVerifier :=
+  binaryAffineCanonicalPairedReedSolomonRandomCheck threeLayerRequestInput (fun _ => 1)
+
+-- The four-layer instance uses a rank-fifteen field and one shared 31-bit tape.
+private theorem threeLayerRequestVerifier_cost (accept : Bool) (coinCost : ℕ → ℕ)
+    (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (threeLayerRequestVerifier accept) (31 * coinCost 1 + 277 * queryCost) := by
+  have hclock : (wrappedDeBruijnClockTail 3).length = 2 :=
+    (wrappedDeBruijnClockTail_spec 3).1.trans (by decide)
+  have hrank : (threeLayerRequestInput accept).modulusTail.length = 15 := by
+    simp only [threeLayerRequestInput, wrappedDeBruijnCompiledAffineInput_eq_affineInput,
+      wrappedDeBruijnAffineInput, List.length_ofFn, BitString.length_enumList, hclock]
+    rw [length_wrappedDeBruijnVerifierModulusTail (by decide)]
+    decide
+  have h := isCostBounded_wrappedDeBruijnCompiledAffineVerifier
+    (fun _ : Bool => wrappedDeBruijnClockTail 3) (fun _ => 0) (fun _ => wrappedDeBruijnClockOrder 3)
+    (fun _ => [[true]]) (fun b _ _ _ => b) accept 8 9 coinCost queryCost
+  change OracleComp.IsCostBounded _ (threeLayerRequestVerifier accept)
+    (reedSolomonTapeBudget (threeLayerRequestInput accept).modulusTail.length * coinCost 1 +
+      277 * queryCost) at h
+  rw [hrank, show reedSolomonTapeBudget 15 = 31 by decide] at h
+  exact h
+
+-- A zero-layer request still uses the two-layer minimum in the logarithmic tape bound.
+example (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck
+        (fun _ : Unit => wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 0) 0
+          (wrappedDeBruijnClockOrder 0) [[true]] (fun _ _ _ => true) 8 9)
+        (fun _ => 1) ())
+      (75 * coinCost 1 + 277 * queryCost) :=
+  isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock (fun _ => 0)
+    (fun _ => 0) (fun _ => [[true]]) (fun _ _ _ _ => true) () 8 9 coinCost queryCost
+
+open Turing.MultiTapeTM ComputableInPolyTime Cslib.Probability in
+private theorem threeLayerRequestVerifier_oraclePPT :
+    IsOraclePPTOn encBool encBool threeLayerRequestVerifier := by
+  unfold threeLayerRequestVerifier threeLayerRequestInput
+  apply isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock
+    (layers := fun _ => 3) (const _) (const _) (const _) (PolyBounded.const 6)
+  exact ((fst encBool encUnary).comp (fst (encProd encBool encUnary) encBits)).comp
+    (fst (encProd (encProd encBool encUnary) encBits) (encPi encUnary))
+
+open Cslib.Probability in
+open scoped ENNReal in
+-- Three requested layers use a four-layer clock. The same indexed verifier has an
+-- accepting oracle for the true input and a rejection bound for the false input.
+private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
+    let verifier := threeLayerRequestVerifier accept
+    let Reply := AffineProximityWordOp Bool Bool × List Bool → List Bool
+    wrappedDeBruijnClockOrder 3 + 1 = 4 ∧
+      (accept = true → ∃ reply : Reply,
+        ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
+      (accept = false → ∀ reply : Reply,
+        (1 : ℝ≥0∞) / (380 * 32 ^ 10) ≤
+          (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
+  intro verifier Reply
+  let alphabet := [[true]]
+  let input := threeLayerRequestInput accept
+  have hinj : Function.Injective (fun j : Fin alphabet.length =>
+      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) (alphabet.getD j [])) :=
+    fun a b _ => @Subsingleton.elim (Fin 1) _ a b
+  obtain ⟨hcomplete, hreject⟩ := wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct
+    (fun _ : Bool => 3) (fun _ => 0) (fun _ => alphabet) (fun b _ _ _ => b) accept 8 9 hinj
+  refine ⟨?_, ?_, ?_⟩
+  · obtain ⟨hlen, _, _, _, hfull, horder, _, _⟩ := wrappedDeBruijnClockTail_spec 3
+    rw [← horder, hfull, hlen]
+    decide
+  · intro haccept
+    exact hcomplete ⟨fun _ => 0, fun _ => haccept⟩
+  · intro hfalse reply
+    have hbound := hreject (by
+      rintro ⟨color, hcolor⟩
+      have haccept : accept = true := hcolor (fun _ => 0, 0)
+      rw [hfalse] at haccept
+      contradiction) reply
+    let threshold := 100 * (18 * alphabet.length + 1) * (2 ^ (Nat.clog 2 3 + 0 + 2) - 1)
+    change (1 : ℝ≥0∞) / (380 * (2 * ((Nat.log 2 threshold + 2 : ℕ) : ℝ≥0∞)) ^ 10) ≤ _ at hbound
+    have hlog : Nat.log 2 threshold + 2 = 16 := by decide
+    rw [hlog, show (2 : ℝ≥0∞) * (16 : ℕ) = 32 by norm_num] at hbound
+    exact hbound
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.GroupTheory.SL2F4Gowers
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
-public import Mathlib.Algebra.Order.Ring.Defs
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.BooleanAlgebra
 import Mathlib.Data.Nat.Prime.Defs
@@ -24,16 +23,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Diaconis–Shahshahani Random-Walk Mixing and Product-Set Expansion on `SL₂(𝔽₄)`
 
-This module builds on `CslibFrontier.Foundations.GroupTheory.SL2F4Gowers` to establish:
+This module builds on `CslibFrontier.Foundations.GroupTheory.SL2F4Gowers` (which re-exports
+`Cslib.convPow` and its basic properties from
+`CslibFrontier.Foundations.RepresentationTheory.GroupL2Convolution`) to establish:
 
-1. **Iterated finite-group convolution and the Diaconis–Shahshahani `L²` identity:**
-   * `Cslib.convPow`: `t`-fold group convolution power defined structurally via `Nat.rec` from the
-     identity Dirac mass `Pi.single 1 1` (with rewrite lemmas `Cslib.convPow_zero`,
-     `Cslib.convPow_succ`, and `Cslib.convPow_one`),
-   * `Cslib.fourierMat_convPow`, `Cslib.sum_convPow`, `Cslib.convPow_nonneg`, and the generic
-     Cauchy–Schwarz bound `Cslib.l1_sub_uniform_sq_le` relating `L¹` (equal to twice total variation
-     when `p` is a probability distribution on a nonempty finite type) and `L²` distances to the
-     uniform distribution,
+1. **Generic `L¹`/`L²` distance bound and the Diaconis–Shahshahani `L²` identity:**
+   * `Cslib.l1_sub_uniform_sq_le`: generic Cauchy–Schwarz bound relating `L¹` (equal to twice total
+     variation when `p` is a probability distribution on a nonempty finite type) and `L²` distances
+     to the uniform distribution,
    * `Cslib.GF4.diaconisShahshahani_sl2GF4`: exact non-Abelian Plancherel `L²` equality specialized
      to the four nontrivial orthogonal real irreducible representations `{ρ₃, ρ₃', ρ₄, ρ₅}` of
      `SL₂(𝔽₄)` (assuming only `∑ x, μ x = 1`, without requiring `0 ≤ μ`), paired with
@@ -70,19 +67,17 @@ This module builds on `CslibFrontier.Foundations.GroupTheory.SL2F4Gowers` to est
 
 ## Main definitions
 
-* `Cslib.convPow`: `t`-fold non-Abelian group convolution power (`convPow μ 0 = Pi.single 1 1`,
-  `convPow μ (t + 1) = groupConv (convPow μ t) μ`, with interface lemmas `Cslib.convPow_zero`,
-  `Cslib.convPow_succ`, and `Cslib.convPow_one`).
 * `Cslib.uniformFinsetDist`: uniform weight `1 / #C` on a finite set `C`, zero outside (with
   `uniformFinsetDist ∅ = 0` and interface lemmas `Cslib.sum_uniformFinsetDist` and
   `Cslib.uniformFinsetDist_nonneg`).
 * `Cslib.GF4.class2A`, `Cslib.GF4.class3A`, `Cslib.GF4.class5`: the order-`2` (`15`), order-`3`
   (`20`), and order-`5` (`24`) subsets of `SL₂(𝔽₄)`.
+  (`Cslib.convPow` and its interface lemmas are defined in
+  `CslibFrontier.Foundations.RepresentationTheory.GroupL2Convolution` and re-exported here.)
 
 ## Main results
 
-* `Cslib.fourierMat_convPow`, `Cslib.sum_convPow`, `Cslib.convPow_nonneg`,
-  `Cslib.l1_sub_uniform_sq_le`: generic iterated-convolution and `L¹`/`L²` mixing inequalities.
+* `Cslib.l1_sub_uniform_sq_le`: generic `L¹`/`L²` Cauchy–Schwarz mixing inequality.
 * `Cslib.GF4.diaconisShahshahani_sl2GF4`: exact Diaconis–Shahshahani Plancherel `L²` mixing
   identity on `SL₂(𝔽₄)`.
 * `Cslib.GF4.card_class2A`, `Cslib.GF4.card_class3A`, `Cslib.GF4.card_class5`: exact order-class
@@ -110,87 +105,7 @@ namespace Cslib
 open Matrix Finset
 open scoped Pointwise
 
-/-! ### Section 1: Iterated group convolution and generic `L¹`/`L²` distance bounds -/
-
-/-- `t`-fold non-Abelian group convolution power of `μ : G → K`, with `convPow μ 0 = Pi.single 1 1`
-and `convPow μ (t + 1) = groupConv (convPow μ t) μ`. -/
-@[expose] def convPow {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (μ : G → K) (t : ℕ) : G → K :=
-  Nat.rec (Pi.single 1 1) (fun _ acc => groupConv acc μ) t
-
-/-- Base case of `convPow`: `convPow μ 0 = Pi.single 1 1`. -/
-@[simp] theorem convPow_zero {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (μ : G → K) :
-    convPow μ 0 = Pi.single 1 1 := rfl
-
-/-- Successor step of `convPow`: `convPow μ (t + 1) = groupConv (convPow μ t) μ`. -/
-@[simp] theorem convPow_succ {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (μ : G → K) (t : ℕ) :
-    convPow μ (t + 1) = groupConv (convPow μ t) μ := rfl
-
-/-- First convolution power: `convPow μ 1 = μ`. -/
-theorem convPow_one {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (μ : G → K) :
-    convPow μ 1 = μ := by
-  funext x
-  rw [convPow_succ, convPow_zero]
-  simp only [groupConv]
-  rw [Finset.sum_eq_single (1 : G)]
-  · simp only [Pi.single_eq_same, one_mul, inv_one]
-  · intro y _ hy
-    simp only [Pi.single_eq_of_ne hy, zero_mul]
-  · intro h; exact absurd (mem_univ _) h
-
-/-- The matrix Fourier transform sends `t`-fold group convolution to the `t`-th matrix power. -/
-theorem fourierMat_convPow {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {d : ℕ} {K : Type*} [CommSemiring K]
-    (ρ : G →* Matrix (Fin d) (Fin d) K) (μ : G → K) (t : ℕ) :
-    fourierMat ρ (convPow μ t) = fourierMat ρ μ ^ t := by
-  induction t with
-  | zero =>
-    rw [convPow_zero, pow_zero]
-    simp only [fourierMat]
-    rw [Finset.sum_eq_single (1 : G)]
-    · simp only [Pi.single_eq_same, one_smul, map_one]
-    · intro g _ hg
-      simp only [Pi.single_eq_of_ne hg, zero_smul]
-    · intro h; exact absurd (mem_univ _) h
-  | succ t ih =>
-    rw [convPow_succ, fourierMat_groupConv, ih, pow_succ]
-
-/-- The total mass of `convPow μ t` equals `(∑ x, μ x) ^ t`. -/
-theorem sum_convPow {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] (μ : G → K) (t : ℕ) :
-    (∑ x : G, convPow μ t x) = (∑ x : G, μ x) ^ t := by
-  induction t with
-  | zero =>
-    rw [convPow_zero, pow_zero]
-    simp only [Finset.sum_pi_single', mem_univ, ↓reduceIte]
-  | succ t ih =>
-    rw [convPow_succ]
-    have hstep : (∑ x : G, groupConv (convPow μ t) μ x) =
-        (∑ y : G, convPow μ t y) * ∑ z : G, μ z := by
-      simp only [groupConv]
-      rw [Finset.sum_comm, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [Finset.mul_sum]
-      exact Fintype.sum_equiv (Equiv.mulLeft y⁻¹) _ _ fun _ => rfl
-    rw [hstep, ih, pow_succ]
-
-/-- Iterated convolution preserves pointwise nonnegativity. -/
-theorem convPow_nonneg {G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    {K : Type*} [Semiring K] [PartialOrder K] [IsOrderedRing K]
-    {μ : G → K} (hμ : ∀ x : G, 0 ≤ μ x) (t : ℕ) (x : G) :
-    0 ≤ convPow μ t x := by
-  induction t generalizing x with
-  | zero =>
-    rw [convPow_zero]
-    by_cases hx : x = 1
-    · subst hx; simp only [Pi.single_eq_same, zero_le_one]
-    · simp only [Pi.single_eq_of_ne hx, le_refl]
-  | succ t ih =>
-    rw [convPow_succ]
-    exact Finset.sum_nonneg fun y _ => mul_nonneg (ih y) (hμ _)
+/-! ### Section 1: Generic `L¹`/`L²` distance bound and uniform distributions -/
 
 /-- Cauchy–Schwarz bound relating `L¹` and `L²` distances to the uniform weight `1 / |G|` on any
 finite type `G` (including empty `G`, where both sides are `0`). When `G` is nonempty and `p` is a

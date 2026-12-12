@@ -8,13 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.EndpointInput
-import CslibFrontier.Computability.Circuit.Boolean.Iteration.LiveShort
-import CslibFrontier.Computability.Circuit.Boolean.Iteration.EndpointPower
 
 /-!
 # Boundary cases for endpoint powering and checkpoints
 
-Consolidated boundary tests for `EndpointInput`, `LiveShort`, and `EndpointPower`.
+Consolidated boundary tests for `EndpointInput` (short, fixed-power, and input-time branches).
 -/
 
 set_option linter.privateModule false

@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.GroupTheory.Perm.FirstReturn
-import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
-import CslibFrontier.Foundations.GroupTheory.Perm.ListSplice
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
+import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 
 /-!
 # Literal cycle words of accepted rotation tables

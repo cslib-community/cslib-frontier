@@ -153,7 +153,7 @@ open scoped BigOperators ENNReal
 private theorem card_le_eighty_mul_of_disjointness_ecomplexity_le {r c : ℕ}
     (hc : PublicCoin.ecomplexityFun (1 / 3) (disjointness (ι := Fin r)) ≤ (c : ℕ∞)) :
     r ≤ 80 * c := by
-  have hlb := disjointness_ecomplexityFun_ge r (ε := 1 / 3) (by norm_num)
+  have hlb := disjointness_ecomplexityFun_ge r (ε := 1 / 3) (by norm_num) (by norm_num)
   have hle : ENNReal.ofReal ((r : ℝ) * ((Real.sqrt (1 - 1 / 3) - Real.sqrt (1 / 3)) ^ 2 / 4)) ≤
       ENNReal.ofReal (c : ℝ) := by
     have h1 : (PublicCoin.ecomplexityFun (1 / 3) (disjointness (ι := Fin r)) : ℝ≥0∞) ≤

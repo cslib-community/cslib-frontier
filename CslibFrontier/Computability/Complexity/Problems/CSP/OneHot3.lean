@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import Mathlib.Tactic.FinCases
 
 /-!
 # Positive exact-one formulas as OneHot3 constraint instances

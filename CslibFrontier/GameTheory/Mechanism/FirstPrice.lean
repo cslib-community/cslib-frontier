@@ -11,7 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Probability.ConditionalProbability
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic

@@ -260,7 +260,7 @@ private theorem exists_theta_radius_cap {r k K₀ : ℕ} (hr : 2 ≤ r) (hk : 2 
     rw [hsw_eq] at hcorr
     rw [div_mul_eq_mul_div] at h
     linarith [hθ_close θ hθ]
-  have hsum_ang := InnerProductGeometry.sum_offDiag_angle_le hw_e_norm
+  have hsum_ang := InnerProductGeometry.sum_offDiag_angle_le hw_e_norm (hk_eq ▸ hk)
     (fun v _ => norm_hyperUnitRow c K₀ r θ S v) (by linarith) hκ_inner
   rw [hk_eq] at hsum_ang
   exact measureReal_hyperedgeStraddles_le_of_sum_angle hk c e hk_eq hsum_ang harc_le

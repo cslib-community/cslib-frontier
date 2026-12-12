@@ -6,12 +6,19 @@ commands with real theorem identifiers. This is the initial collection for
 or a claim that every cited paper is fully formalized.
 Initial collection: Christian Reitwiessner, with Codex assistance.
 
-The collection includes the headline results that the curated formal abstracts selected until
+The collection includes all headline groups that the curated formal abstracts selected until
 they were retired on 2026-11-08, registered against the library theorems that the abstracts'
-bridges applied, except the depth-two threshold bounds for Andreev's function (an original result
-not yet registered). Their bibliography keys come from the library modules' citations; their source
-theorem numbers and locators are left `unverified`. The bibliography remains
-[references.bib](../references.bib); it is not copied into another authored manifest.
+bridges applied—including the library-original depth-two weighted threshold circuit bounds for
+Andreev's function, registered with `original := true` and `sources := []` in
+[AndreevThreshold.lean](../CslibFrontierResults/Entries/AndreevThreshold.lean). For the initial
+cited abstract entries, bibliography keys come from the library modules' citations; source
+theorem numbers and locators not yet verified at the primary source are left `unverified`. The
+bibliography remains [references.bib](../references.bib); it is not copied into another authored
+manifest.
+
+The [Open Data Structures audit](morin-2019.md) maps all 75 numbered results in Pat Morin’s
+source to Frontier and its pinned dependencies. Its Chapter 1 guide explains the interface and
+cost conventions used in the chapter tables.
 
 The [Arora–Barak 2007 draft audit](arora-barak-2007.md) records a source-pinned chapter-level
 coverage comparison, including missing endpoints, partial matches and source/model problems.
@@ -62,6 +69,43 @@ The [Katz–Lindell citation index](katz-lindell-2020.md), contributed by Jonath
 items from *Introduction to Modern Cryptography* (3rd ed., `KatzLindell2020`) cited in Lean
 and records their formalization status. The list is searchable on the
 [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell).
+
+## Source-pinned coverage audits and notes
+
+In addition to the notes above, `results/` holds source-pinned textbook and monograph coverage
+audits across areas, a citation index, and a paper proof note. The sixteen textbook/monograph
+audits listed in [tools/viz/audits.py](../tools/viz/audits.py) (`BOOKS`) are browsable with
+per-chapter scorecards on the
+[Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html);
+[katz-lindell-2020.md](katz-lindell-2020.md) is listed there under `CITATION_INDEXES` as a
+searchable citation index rather than a coverage scorecard, while
+[morin-2019.md](morin-2019.md) (coverage audit of all 75 numbered results,
+[#14794](https://github.com/cslib-community/cslib-frontier/pull/14794)) and
+[derandomization-without-stretch-growth.md](derandomization-without-stretch-growth.md) (paper
+proof note for [#5452](https://github.com/cslib-community/cslib-frontier/issues/5452), not a
+coverage audit) are not listed in `tools/viz/audits.py`:
+
+| Source | Area | File |
+|---|---|---|
+| Arora–Barak (2007 draft), *Computational Complexity* | Complexity | [arora-barak-2007.md](arora-barak-2007.md) ([exercises](arora-barak-2007-exercises.md)) |
+| Goldreich (2007 draft), *Computational Complexity* | Complexity | [goldreich-2007.md](goldreich-2007.md) ([exercises](goldreich-2007-exercises.md)) |
+| Jukna (2012 draft), *Boolean Function Complexity* | Circuit complexity | [jukna-2012.md](jukna-2012.md) |
+| Vadhan (2012), *Pseudorandomness* | Pseudorandomness | [vadhan-2012.md](vadhan-2012.md) |
+| O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
+| Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
+| Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |
+| Chiesa–Yogev (2024), *Building Cryptographic Proofs from Hash Functions* | Cryptography | [chiesa-yogev-2024.md](chiesa-yogev-2024.md) |
+| Katz–Lindell (3rd ed., 2020), *Introduction to Modern Cryptography* (citation index; no coverage denominators) | Cryptography | [katz-lindell-2020.md](katz-lindell-2020.md) |
+| Dwork–Roth (2014), *The Algorithmic Foundations of Differential Privacy* | Differential privacy | [dwork-roth-2014.md](dwork-roth-2014.md) |
+| Libkin (2004), *Elements of Finite Model Theory* | Finite model theory | [libkin-2004.md](libkin-2004.md) |
+| Immerman (1999), *Descriptive Complexity* (verified chapters) | Descriptive complexity | [immerman-1999.md](immerman-1999.md) |
+| Nisan–Roughgarden–Tardos–Vazirani (2007), *Algorithmic Game Theory* | Algorithmic game theory | [nrtv-2007.md](nrtv-2007.md) |
+| Williamson–Shmoys (2011), *The Design of Approximation Algorithms* | Approximation algorithms | [williamson-shmoys-2011.md](williamson-shmoys-2011.md) |
+| Morin (2019 source revision), *Open Data Structures* (coverage audit; not in `tools/viz/audits.py`) | Data structures | [morin-2019.md](morin-2019.md) |
+| Levin–Peres (2nd ed., 2017), *Markov Chains and Mixing Times* | Probability / Markov chains | [levin-peres-2017.md](levin-peres-2017.md) |
+| Shalev-Shwartz–Ben-David (2014), *Understanding Machine Learning* | Statistical learning | [shalev-shwartz-ben-david-2014.md](shalev-shwartz-ben-david-2014.md) |
+| Mohri–Rostamizadeh–Talwalkar (2nd ed., 2018), *Foundations of Machine Learning* | Statistical learning | [mohri-2018.md](mohri-2018.md) |
+| Derandomization without a stretch growth assumption (paper proof note for [#5452](https://github.com/cslib-community/cslib-frontier/issues/5452); not a coverage audit and not in `tools/viz/audits.py`) | Pseudorandomness | [derandomization-without-stretch-growth.md](derandomization-without-stretch-growth.md) |
 
 ## Authoring
 
@@ -238,13 +282,26 @@ enters the inventory only after a non-author working in a separate context, who 
 of the authoring fleet, has checked its statement against the source and recorded who checked and
 what was read ([review cycle](../AGENTS.md#review-cycle)).
 
-## Remaining collection work
+## Published views and remaining collection work
 
-Collect precise paper-to-result correspondences and source theorem names/numbers, audit their
-sources, and expand coverage across the library. Algorithms, cryptography, proof complexity,
-circuit bounds, communication and descriptive complexity contain substantial additional results.
-Publication and search are also tracked in #2012. Passing compilation and reference checks
-does not complete these objectives.
+The nightly **API documentation** workflow builds `CslibFrontierResults` and publishes a
+browsable, searchable [Result explorer](https://www.cslib.io/cslib-frontier/viz/results.html)
+(filtering by area, canonical topic, model, assurance/review status, and free-text search over
+titles, theorems, authors, paper titles, bibliography keys, assumptions, docstrings, and scope,
+with direct API documentation and `#L` source links, formatted `references.bib` citations, and an
+interactive prerequisite/downstream result DAG), alongside the
+[Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html) and site-wide search on the
+[project site](https://www.cslib.io/cslib-frontier/). CLI views grouped by canonical topic
+(`--markdown`) or bibliography key (`--papers`) are generated by
+[results_registry.py](../scripts/results_registry.py).
+
+Remaining collection and verification work tracked under
+[#2012](https://github.com/cslib-community/cslib-frontier/issues/2012) includes expanding
+coverage across remaining library areas (algorithms, data structures, cryptography, proof
+complexity, circuit bounds, communication, probability, and descriptive complexity), verifying
+remaining `.recorded` entries and `unverified` source locators against pinned primary sources,
+independent human source audits (`humanReviewed`), and any dedicated papers-by-result web
+grouping. Passing compilation and reference checks does not complete these objectives.
 
 The original [accepted-certificate measure example](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/Certificate.lean)
 is registered with `original := true` and `sources := []` as `accepted-certificate-measure` in

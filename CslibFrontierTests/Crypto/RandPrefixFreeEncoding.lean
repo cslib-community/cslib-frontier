@@ -5,16 +5,12 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
-import CslibFrontier.Crypto.Computational.CMAC
 import CslibFrontier.Crypto.Computational.CMAC.Cascade
+import CslibFrontier.Crypto.Computational.CMAC.SingleMaskConcrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Last
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
-import Mathlib.Probability.ProbabilityMassFunction.Basic
-
-public section
 
 /-!
 # Tests for randomized prefix-free encodings
@@ -25,51 +21,12 @@ adds: non-empty messages for the one-key encoding, `0 < n` and `1 ≤ ℓ` for C
 independent CMAC keys.
 -/
 
+set_option linter.privateModule false
+
 namespace Cslib.Tests.RandPrefixFreeEncoding
 
 open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal
-
-/-! ### Corollaries -/
-
-/-- On `n`-bit blocks the one-key encoding is `2⁻ⁿ`-prefix-free (§6.7, `1/|X|` with `|X| = 2ⁿ`). -/
-example (n : ℕ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n))
-      (fun k (m : {m : List (BitString n) // m ≠ []}) => m.val.modifyLast (· + k))
-      ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  simpa [BitString.card] using isRandPrefixFreeEncoding_modifyLast_add (BitString n)
-
-/-- The one-key encoding restricted to the book's domain `X^{≤ℓ}_{>0}`, through `comp_injective`. -/
-example (X : Type*) [Fintype X] [Nonempty X] [AddGroup X] (ℓ : ℕ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype X)
-      (fun k (m : {m : List X // m ≠ [] ∧ m.length ≤ ℓ}) => m.val.modifyLast (· + k))
-      (Fintype.card X : ℝ≥0∞)⁻¹ :=
-  (isRandPrefixFreeEncoding_modifyLast_add X).comp_injective
-    (e := fun m => ⟨m.val, m.property.1⟩) fun _ _ h => Subtype.ext
-        (by simpa using congrArg Subtype.val h)
-
-/-- CMAC's encoding restricted to the book's domain `{0,1}^{≤nℓ}`, with at most `ℓ` blocks. -/
-example {n ℓ : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ) :
-    IsRandPrefixFreeEncoding (PMF.uniformOfFintype (BitString n × BitString n))
-        (fun k (m : {m : List Bool // m.length ≤ n * ℓ}) => cmacRpf n k m.val) ((2 : ℝ≥0∞) ^ n)⁻¹ ∧
-      ∀ k (m : {m : List Bool // m.length ≤ n * ℓ}), (cmacRpf n k m.val).length ≤ ℓ :=
-  ⟨(isRandPrefixFreeEncoding_cmacRpf hn).comp_injective Subtype.val_injective,
-    fun k m => length_cmacRpf_le hn hℓ k m.property⟩
-
-/-- Repeating a single message introduces no pair of distinct messages in the ideal transcript. -/
-example {K X : Type} {seed : PMF K} {rpf : K → Bool → List X} {ε : ℝ≥0∞}
-    (h : IsRandPrefixFreeEncoding seed rpf ε) :
-    ((PMF.pure ([true, true] : List Bool).toFinset).bind fun s => seed.map (s, ·)).toOuterMeasure
-      {outcome | ∃ a ∈ outcome.1, ∃ b ∈ outcome.1, a ≠ b ∧
-        PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} = 0 := by
-  have hQ (s : Finset Bool) (hs : s ∈ (PMF.pure ([true, true] : List Bool).toFinset).support) :
-      s.card ≤ 1 := by
-    rw [PMF.mem_support_pure_iff] at hs
-    subst s
-    decide
-  have hzero := h.prob_prefixCompatible_of_independent_messages_le _ 1 hQ
-  exact le_antisymm (by simpa only [show Nat.choose 1 2 = 0 by decide, Nat.cast_zero,
-    zero_mul] using hzero) zero_le
 
 /-- The cascade key and reply width can be one bit smaller than the input block width.
 The real game still samples two masks of the input block width. -/
@@ -87,7 +44,6 @@ example {F : List Bool → List Bool → List Bool}
     (ComputableInPolyTime.id'.unary_add' (ComputableInPolyTime.const 1))
     (ComputableInPolyTime.const 2)
     (negligible_inv_two_pow_comp_of_le fun n => Nat.le_succ n)
-
 /-! ### Concrete values -/
 
 /-- With masks `01` and `10`, a full block uses the first mask and an empty message uses the
@@ -143,7 +99,7 @@ example : ([] : List Bool).length ≤ 2 * 0 ∧ ¬ (cmacRpf 2 (0, 0) []).length 
 
 /-- With one key `k₁ = k₂ = k`, the empty message and `1 ‖ 0^(n-1)` have the same encoding for
 every `k` (`10` under XOR with `k` on 2-bit blocks). -/
-theorem cmacRpf_nil_eq_single_key {n : ℕ} (hn : 0 < n) (k : BitString n) :
+private theorem cmacRpf_nil_eq_single_key {n : ℕ} (hn : 0 < n) (k : BitString n) :
     cmacRpf n (k, k) [] = cmacRpf n (k, k) (true :: List.replicate (n - 1) false) := by
   have hpad : BitString.pad10star n [] = true :: List.replicate (n - 1) false :=
     BitString.pad10star_of_dvd hn (dvd_zero n)
@@ -177,5 +133,36 @@ example :
         (BitString.uniformList 1).map (fun key => k ++ key == [true, false])) := by
   simp [randomizedPrecompositionRealGame, queryRepeatedEncoding, ProbComp.eval_bind,
     ProbOracleComp.run_bind, ProbOracleComp.run_query, PMF.map, Function.comp_def]
+
+/-! ### External-`module` transparency for `cmacSingleMaskCollisionAdv` -/
+
+/-- Through a plain `import`, an external `module` can unfold `cmacSingleMaskCollisionAdv`
+definitionally and inspect its two queries `[]` and `true :: List.replicate (n - 1) false`. -/
+example (n : ℕ) (aux : List Bool) :
+    cmacSingleMaskCollisionAdv n aux = (do
+      let t₀ ← List.take n <$> ProbOracleComp.query ((), [])
+      let t₁ ← List.take n <$> ProbOracleComp.query ((), true :: List.replicate (n - 1) false)
+      return t₀ == t₁) :=
+  rfl
+
+/-- Through a plain `import`, an external `module` recovers the real (`1`) and ideal (`2 ^ (-n)`)
+acceptance probabilities of `cmacSingleMaskCollisionAdv`, both in the positive regime (`n = 2`)
+and at the `n = 0` boundary. -/
+example :
+    ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
+      (boundedBitWordValid id (fun _ => 1)) cmacSingleMaskWord
+      (cbcMacFamily fun _ m => m) cmacSingleMaskCollisionAdv 2) true = 1 ∧
+    ProbComp.eval (prfIdealGameOn (boundedBitWordValid id (fun _ => 1)) id
+      cmacSingleMaskCollisionAdv 2) true = ((2 : ℝ≥0∞) ^ 2)⁻¹ ∧
+    ProbComp.eval (randomizedPrecompositionRealGame BitString.sampleList
+      (boundedBitWordValid id (fun _ => 1)) cmacSingleMaskWord
+      (cbcMacFamily fun _ m => m) cmacSingleMaskCollisionAdv 0) true = 1 ∧
+    ProbComp.eval (prfIdealGameOn (boundedBitWordValid id (fun _ => 1)) id
+      cmacSingleMaskCollisionAdv 0) true = 1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [eval_cmacSingleMaskRealGame_collisionAdv (fun _ => 1) le_rfl]
+  · exact eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (fun _ => 1) le_rfl
+  · simp [eval_cmacSingleMaskRealGame_collisionAdv (fun _ => 1) le_rfl]
+  · simp [eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (fun _ => 1) le_rfl]
 
 end Cslib.Tests.RandPrefixFreeEncoding

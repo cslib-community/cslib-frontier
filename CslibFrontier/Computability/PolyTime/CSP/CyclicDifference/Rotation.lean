@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Nullary
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
-import CslibFrontier.Foundations.GroupTheory.Perm.SameCycleBound
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import Mathlib.Data.List.GetD
 
 /-!

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import CslibFrontier.Computability.Pebbling.Path
+import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -233,15 +234,15 @@ configuration ends with a single black pebble on `v` and no white pebbles. -/
 @[expose] def PersistentBlackWhitePebblable (s : ℕ) (v : V) : Prop :=
   ∃ ms : List (BWMove V), (blackWhitePebbleGame G s).MTr .empty ms ⟨{v}, ∅⟩
 
-/-- The (visiting) black-white pebbling price of `v`: the least `s` such that `v` is black-white
-pebblable with `s` pebbles, and `0` when no budget suffices. -/
-noncomputable def blackWhitePebblingPrice (v : V) : ℕ :=
-  sInf {s | BlackWhitePebblable G s v}
+/-- The (visiting) black-white pebbling price of `v`: the least `s` in `ℕ∞` such that `v` is
+black-white pebblable with `s` pebbles, and `⊤` when no budget suffices. -/
+noncomputable def blackWhitePebblingPrice (v : V) : ℕ∞ :=
+  ⨅ s : {s : ℕ // BlackWhitePebblable G s v}, (s.val : ℕ∞)
 
-/-- The persistent black-white pebbling price of `v`: the least `s` such that `v` is persistently
-black-white pebblable with `s` pebbles, and `0` when no budget suffices. -/
-noncomputable def persistentBlackWhitePebblingPrice (v : V) : ℕ :=
-  sInf {s | PersistentBlackWhitePebblable G s v}
+/-- The persistent black-white pebbling price of `v`: the least `s` in `ℕ∞` such that `v` is
+persistently black-white pebblable with `s` pebbles, and `⊤` when no budget suffices. -/
+noncomputable def persistentBlackWhitePebblingPrice (v : V) : ℕ∞ :=
+  ⨅ s : {s : ℕ // PersistentBlackWhitePebblable G s v}, (s.val : ℕ∞)
 
 end Game
 
@@ -477,44 +478,55 @@ theorem exists_blackWhitePebbleGame_mTr_filter {p : V → Prop} [DecidablePred p
 
 theorem blackWhitePebblingPrice_le {s : ℕ} {v : V} (h : BlackWhitePebblable G s v) :
     blackWhitePebblingPrice G v ≤ s :=
-  Nat.sInf_le h
+  ENat.iInf_subtype_natCast_le (d := fun s => s) h
 
-theorem blackWhitePebblable_blackWhitePebblingPrice {s : ℕ} {v : V}
-    (h : BlackWhitePebblable G s v) : BlackWhitePebblable G (blackWhitePebblingPrice G v) v :=
-  Nat.sInf_mem (s := {s | BlackWhitePebblable G s v}) ⟨s, h⟩
+theorem blackWhitePebblingPrice_eq_top_iff {v : V} :
+    blackWhitePebblingPrice G v = ⊤ ↔ ∀ s, ¬ BlackWhitePebblable G s v := by
+  rw [← not_iff_not]
+  simpa only [blackWhitePebblingPrice, not_forall, not_not] using
+    (ENat.iInf_subtype_natCast_ne_top_iff (P := fun s => BlackWhitePebblable G s v)
+      (d := fun s => s))
 
-theorem blackWhitePebblingPrice_eq_zero_of_forall_not {v : V}
-    (h : ∀ s, ¬ BlackWhitePebblable G s v) : blackWhitePebblingPrice G v = 0 := by
-  rw [blackWhitePebblingPrice,
-    Set.eq_empty_of_forall_notMem (s := {s | BlackWhitePebblable G s v}) h, Nat.sInf_empty]
+theorem blackWhitePebblable_blackWhitePebblingPrice {v : V}
+    (h : blackWhitePebblingPrice G v ≠ ⊤) :
+    BlackWhitePebblable G (blackWhitePebblingPrice G v).toNat v := by
+  obtain ⟨s, hs, hmin⟩ := ENat.exists_eq_iInf_subtype_natCast (d := fun s => s)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := fun s => s)).1 h)
+  change (s : ℕ∞) = blackWhitePebblingPrice G v at hmin
+  rwa [← hmin, ENat.toNat_natCast]
 
 theorem blackWhitePebblingPrice_eq {n : ℕ} {v : V} (h : BlackWhitePebblable G n v)
     (hle : ∀ s, BlackWhitePebblable G s v → n ≤ s) : blackWhitePebblingPrice G v = n :=
   le_antisymm (blackWhitePebblingPrice_le h)
-    (hle _ (blackWhitePebblable_blackWhitePebblingPrice h))
+    ((ENat.le_iInf_subtype_natCast_iff (d := fun s => s)).2 fun _ hs =>
+      ENat.natCast_le_natCast.2 (hle _ hs))
 
 theorem persistentBlackWhitePebblingPrice_le {s : ℕ} {v : V}
     (h : PersistentBlackWhitePebblable G s v) : persistentBlackWhitePebblingPrice G v ≤ s :=
-  Nat.sInf_le h
+  ENat.iInf_subtype_natCast_le (d := fun s => s) h
 
-theorem persistentBlackWhitePebblable_persistentBlackWhitePebblingPrice {s : ℕ} {v : V}
-    (h : PersistentBlackWhitePebblable G s v) :
-    PersistentBlackWhitePebblable G (persistentBlackWhitePebblingPrice G v) v :=
-  Nat.sInf_mem (s := {s | PersistentBlackWhitePebblable G s v}) ⟨s, h⟩
+theorem persistentBlackWhitePebblingPrice_eq_top_iff {v : V} :
+    persistentBlackWhitePebblingPrice G v = ⊤ ↔ ∀ s, ¬ PersistentBlackWhitePebblable G s v := by
+  rw [← not_iff_not]
+  simpa only [persistentBlackWhitePebblingPrice, not_forall, not_not] using
+    (ENat.iInf_subtype_natCast_ne_top_iff (P := fun s => PersistentBlackWhitePebblable G s v)
+      (d := fun s => s))
 
-theorem persistentBlackWhitePebblingPrice_eq_zero_of_forall_not {v : V}
-    (h : ∀ s, ¬ PersistentBlackWhitePebblable G s v) :
-    persistentBlackWhitePebblingPrice G v = 0 := by
-  rw [persistentBlackWhitePebblingPrice,
-    Set.eq_empty_of_forall_notMem (s := {s | PersistentBlackWhitePebblable G s v}) h,
-    Nat.sInf_empty]
+theorem persistentBlackWhitePebblable_persistentBlackWhitePebblingPrice {v : V}
+    (h : persistentBlackWhitePebblingPrice G v ≠ ⊤) :
+    PersistentBlackWhitePebblable G (persistentBlackWhitePebblingPrice G v).toNat v := by
+  obtain ⟨s, hs, hmin⟩ := ENat.exists_eq_iInf_subtype_natCast (d := fun s => s)
+    ((ENat.iInf_subtype_natCast_ne_top_iff (d := fun s => s)).1 h)
+  change (s : ℕ∞) = persistentBlackWhitePebblingPrice G v at hmin
+  rwa [← hmin, ENat.toNat_natCast]
 
 theorem persistentBlackWhitePebblingPrice_eq {n : ℕ} {v : V}
     (h : PersistentBlackWhitePebblable G n v)
     (hle : ∀ s, PersistentBlackWhitePebblable G s v → n ≤ s) :
     persistentBlackWhitePebblingPrice G v = n :=
   le_antisymm (persistentBlackWhitePebblingPrice_le h)
-    (hle _ (persistentBlackWhitePebblable_persistentBlackWhitePebblingPrice h))
+    ((ENat.le_iInf_subtype_natCast_iff (d := fun s => s)).2 fun _ hs =>
+      ENat.natCast_le_natCast.2 (hle _ hs))
 
 /-- Every persistent black-white pebbling yields a visiting complete black-white pebbling with
 the same budget (by removing the final black pebble). -/
@@ -526,11 +538,10 @@ theorem PersistentBlackWhitePebblable.blackWhitePebblable {s : ℕ} {v : V}
   exact .stepL ⟨heq ▸ .removeBlack, by simp⟩ .refl
 
 /-- Visiting black-white pebbling never costs more than persistent black-white pebbling. -/
-theorem blackWhitePebblingPrice_le_persistentBlackWhitePebblingPrice {s : ℕ} {v : V}
-    (h : PersistentBlackWhitePebblable G s v) :
+theorem blackWhitePebblingPrice_le_persistentBlackWhitePebblingPrice {v : V} :
     blackWhitePebblingPrice G v ≤ persistentBlackWhitePebblingPrice G v :=
-  blackWhitePebblingPrice_le
-    (persistentBlackWhitePebblable_persistentBlackWhitePebblingPrice h).blackWhitePebblable
+  ENat.iInf_subtype_natCast_mono (d := fun s => s) fun _ =>
+    PersistentBlackWhitePebblable.blackWhitePebblable
 
 /-- On a loopless graph, every visiting black-white run can be oriented so that `v` carries a
 black pebble at the visit. -/
@@ -563,10 +574,18 @@ theorem BlackWhitePebblable.persistentBlackWhitePebblable_succ (hG : ∀ v, ¬ G
 
 /-- Persistent black-white pebbling costs at most one pebble more than visiting pebbling. -/
 theorem persistentBlackWhitePebblingPrice_le_blackWhitePebblingPrice_add_one
-    (hG : ∀ v, ¬ G.Adj v v) {s : ℕ} {v : V} (h : BlackWhitePebblable G s v) :
-    persistentBlackWhitePebblingPrice G v ≤ blackWhitePebblingPrice G v + 1 :=
-  persistentBlackWhitePebblingPrice_le
-    ((blackWhitePebblable_blackWhitePebblingPrice h).persistentBlackWhitePebblable_succ hG)
+    (hG : ∀ v, ¬ G.Adj v v) {v : V} :
+    persistentBlackWhitePebblingPrice G v ≤ blackWhitePebblingPrice G v + 1 := by
+  by_cases h : blackWhitePebblingPrice G v = ⊤
+  · rw [h, top_add]
+    exact le_top
+  · calc
+      persistentBlackWhitePebblingPrice G v ≤
+          ((blackWhitePebblingPrice G v).toNat + 1 : ℕ) :=
+        persistentBlackWhitePebblingPrice_le
+          ((blackWhitePebblable_blackWhitePebblingPrice h).persistentBlackWhitePebblable_succ hG)
+      _ = blackWhitePebblingPrice G v + 1 := by
+        rw [Nat.cast_add, ENat.natCast_toNat h, Nat.cast_one]
 
 /-- Every black pebbling run embeds into the black-white pebble game with the same budget. -/
 theorem blackWhitePebbleGame_mTr_of_blackPebbleGame_mTr {s : ℕ} {C D : Finset V}
@@ -591,19 +610,16 @@ theorem BlackPebblable.persistentBlackWhitePebblable {s : ℕ} {v : V} (h : Blac
   exact blackWhitePebbleGame_mTr_of_blackPebbleGame_mTr hms
 
 /-- Persistent black-white pebbling never costs more than black pebbling. -/
-theorem persistentBlackWhitePebblingPrice_le_blackPebblingPrice {s : ℕ} {v : V}
-    (h : BlackPebblable G s v) :
+theorem persistentBlackWhitePebblingPrice_le_blackPebblingPrice {v : V} :
     persistentBlackWhitePebblingPrice G v ≤ blackPebblingPrice G v :=
-  persistentBlackWhitePebblingPrice_le
-    (blackPebblable_blackPebblingPrice h).persistentBlackWhitePebblable
+  le_blackPebblingPrice_iff.2 fun _ h =>
+    persistentBlackWhitePebblingPrice_le h.persistentBlackWhitePebblable
 
 /-- Visiting black-white pebbling never costs more than black pebbling. -/
-theorem blackWhitePebblingPrice_le_blackPebblingPrice {s : ℕ} {v : V}
-    (h : BlackPebblable G s v) :
+theorem blackWhitePebblingPrice_le_blackPebblingPrice {v : V} :
     blackWhitePebblingPrice G v ≤ blackPebblingPrice G v :=
-  (blackWhitePebblingPrice_le_persistentBlackWhitePebblingPrice
-    h.persistentBlackWhitePebblable).trans
-    (persistentBlackWhitePebblingPrice_le_blackPebblingPrice h)
+  blackWhitePebblingPrice_le_persistentBlackWhitePebblingPrice.trans
+    persistentBlackWhitePebblingPrice_le_blackPebblingPrice
 
 /-! ## Sources and basic lower bounds -/
 
@@ -941,13 +957,21 @@ theorem persistentBlackWhitePebblable_relIso_iff (e : G.Adj ≃r H.Adj) {s : ℕ
 
 /-- Visiting black-white pebbling price is invariant under graph isomorphism. -/
 theorem blackWhitePebblingPrice_relIso (e : G.Adj ≃r H.Adj) (v : V) :
-    blackWhitePebblingPrice H (e v) = blackWhitePebblingPrice G v := by
-  simp only [blackWhitePebblingPrice, blackWhitePebblable_relIso_iff e]
+    blackWhitePebblingPrice H (e v) = blackWhitePebblingPrice G v :=
+  le_antisymm
+    (ENat.iInf_subtype_natCast_mono (d := fun s => s) fun _ =>
+      (blackWhitePebblable_relIso_iff e).2)
+    (ENat.iInf_subtype_natCast_mono (d := fun s => s) fun _ =>
+      (blackWhitePebblable_relIso_iff e).1)
 
 /-- Persistent black-white pebbling price is invariant under graph isomorphism. -/
 theorem persistentBlackWhitePebblingPrice_relIso (e : G.Adj ≃r H.Adj) (v : V) :
-    persistentBlackWhitePebblingPrice H (e v) = persistentBlackWhitePebblingPrice G v := by
-  simp only [persistentBlackWhitePebblingPrice, persistentBlackWhitePebblable_relIso_iff e]
+    persistentBlackWhitePebblingPrice H (e v) = persistentBlackWhitePebblingPrice G v :=
+  le_antisymm
+    (ENat.iInf_subtype_natCast_mono (d := fun s => s) fun _ =>
+      (persistentBlackWhitePebblable_relIso_iff e).2)
+    (ENat.iInf_subtype_natCast_mono (d := fun s => s) fun _ =>
+      (persistentBlackWhitePebblable_relIso_iff e).1)
 
 end Map
 

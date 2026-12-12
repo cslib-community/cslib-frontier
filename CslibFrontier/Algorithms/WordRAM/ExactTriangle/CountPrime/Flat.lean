@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Width
-public import CslibFrontier.Computability.WordRAM.Width
-import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Foundations.Data.Nat.PowClog
 
 /-!

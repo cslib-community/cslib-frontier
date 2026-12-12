@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.Quantum.OneTimePad
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
+import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.ToReal

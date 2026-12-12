@@ -7,12 +7,13 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounting
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Controller
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Width
+import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QuerySpan
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.StrideOmega

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.ProofOfKnowledge
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 import CslibFrontier.Tactic.PPT
 
 /-!

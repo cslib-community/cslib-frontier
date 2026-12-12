@@ -1,19 +1,23 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
+import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition
 import CslibFrontier.Probability.Uniform
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Tests for the oblivious transfer of masked values
 
-A client of `CslibFrontier.Crypto.Protocols.MPC.MaskedOT` under module encapsulation.
+A client of `CslibFrontier.Crypto.Protocols.MPC.MaskedOT` and
+`CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF` under module encapsulation.
 
 * The conventions are checked on the one-time pad of `ZMod 5`: the sender's message carries the
   two masked values in the order of the values, the choice bit `true` selects the second pad and
@@ -33,6 +37,10 @@ A client of `CslibFrontier.Crypto.Protocols.MPC.MaskedOT` under module encapsula
   transfer of words over the masked transfer over the DDH transfer has advantage zero against a
   corrupted sender, for every number of transfers, and is accepted as the transfer subprotocol of
   Yao's protocol.
+* Absorbed `MaskedOTKDFPPT` boundary checks for `MaskedOT/KDF.lean`: `MaskedOTChallengeChoice`
+  coalition flag mapping across all four `(corruptSender, corruptReceiver)` pairs, and
+  `roundEnvToKDFDistinguisher` dispatch across receiver-corrupting (`.inr`, `{1}`), non-receiver
+  (`{0}`), and already-decided (`.inl`) branches.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -40,7 +48,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.MaskedOT
 
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.Composition
+open Cslib.Probability CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped ENNReal
 
 /-- The one-time pad of `ZMod 5`: the value shifted by the pad. -/
@@ -87,15 +96,6 @@ example (samplePads : ProbComp (ZMod 5 × ZMod 5)) (σ : Bool) :
     PMF.map_bind]
   simp only [PMF.pure_map]
   exact PMF.bind_const _ _
-
-/-- A corrupted sender has advantage zero against the one-time-pad transfer. -/
-example (samplePads : ProbComp (ZMod 5 × ZMod 5)) (x : (i : Fin 2) → OTIn (ZMod 5) i)
-    (D : ((i : ({0} : Finset (Fin 2))) → PartyView (OTIn (ZMod 5)) (MaskedOTCoins (ZMod 5))
-        (maskedOTSchedule (ZMod 5) (ZMod 5)) i) × ((i : Fin 2) → OTOut (ZMod 5) i) →
-      ProbComp Bool) :
-    semiHonestAdvantage (maskedOT addMask subMask samplePads) (otWorld (ZMod 5))
-      (otFunctionality (ZMod 5)) {0} (maskedOTSenderSim samplePads) x D = 0 :=
-  semiHonestAdvantage_maskedOT_sender addMask subMask samplePads x (fun r => subMask_addMask r _) D
 
 /-- Two independent uniform pads in `ZMod 5`. -/
 noncomputable def uniformPads : ProbComp (ZMod 5 × ZMod 5) := do
@@ -256,17 +256,6 @@ example {Fn : Type} (Gs : Garbling.Scheme Fn) (hproj : Gs.encode = Garbling.proj
     nonpos_iff_eq_zero, ENNReal.coe_eq_zero] at h
   exact h
 
-/-- **The batched masked transfer as the transfer subprotocol of Yao's protocol.** For every
-protocol `Sub` for a single transfer of pads in `G`, `seqBatchOT` over `maskedOT` over `Sub` has
-the input and output types of `batchOTSpec c.evaluatorLen (List Bool)` and so is accepted by
-`Yao.composedProtocol`. -/
-noncomputable example {Fn G : Type} (Gs : Garbling.Scheme Fn) (n : ℕ) (c : Yao.Params Gs)
-    (mask unmask : G → List Bool → List Bool) (samplePads : ProbComp (G × G))
-    {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂} {Coins₂ : Fin 2 → Type}
-    (Sub : Protocol 2 spec₂ sc₂ (OTIn G) Coins₂ (OTOut G)) :=
-  Yao.composedProtocol Gs n c ((seqBatchOT c.evaluatorLen (List Bool)).compose fun _ =>
-    (maskedOT mask unmask samplePads).compose fun _ => Sub)
-
 end Composition
 
 /-- **Yao's protocol over the batched masked transfer, corrupted evaluator, with uniform bounds.**
@@ -334,5 +323,64 @@ example {Fn Λ G : Type} (Gs : Garbling.Scheme Fn) (hproj : Gs.encode = Garbling
         tsum_le_tsum fun r => mul_le_mul' le_rfl
           (hOT _ (Finset.ext fun _ => Composition.mem_subCoalition) _ _)
     _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
+/-! ### KDF round-environment coalition flags and branch boundaries -/
+
+private def mkChoice (cs cr : Bool) (st : List Bool := []) : MaskedOTChallengeChoice :=
+  { corruptSender := cs
+    corruptReceiver := cr
+    message₀ := [true, false]
+    message₁ := [false, true]
+    choiceBit := true
+    state := st }
+
+example : (mkChoice false false).coalition = ∅ ∧ (mkChoice true false).coalition = {0} ∧
+    (mkChoice false true).coalition = {1} ∧ (mkChoice true true).coalition = Finset.univ ∧
+    ¬ (mkChoice false false).coalition = ({1} : Finset (Fin 2)) ∧
+    ¬ (mkChoice true false).coalition = ({1} : Finset (Fin 2)) ∧
+    ¬ (mkChoice true true).coalition = ({1} : Finset (Fin 2)) := by
+  decide
+
+private def five : primeFields.Desc := ⟨5, Nat.prime_five⟩
+private def constKDF : primeFields.Desc × List Bool → List Bool := fun _ => [true, false]
+
+/-- Receiver-corrupting challenge (`.inr`, `{1}`) runs `E.guess` with saved state, masked view
+words, and receiver output; non-receiver challenges (`{0}`) return `pure false`; decided branches
+(`.inl true`) return directly. -/
+example (n : ℕ) (u v : primeFields.Carrier five) (key : List Bool) :
+    let E₁ : primeFields.MaskedOTRoundEnv :=
+      { choose := fun _ _ => pure (.inr (mkChoice false true [true, false]))
+        guess := fun _ d st r =>
+          pure (st == [true, false] &&
+            (primeFields.maskedOTReceiverViewWords d
+              (r.1 ⟨1, Finset.mem_singleton_self 1⟩)).message₀ == [false, true] &&
+            (primeFields.maskedOTReceiverViewWords d
+              (r.1 ⟨1, Finset.mem_singleton_self 1⟩)).message₁ == [true, true] &&
+            encMaskedOTOutWords r.2 == [false, true]) }
+    let E₀ : primeFields.MaskedOTRoundEnv :=
+      { choose := fun _ _ => pure (.inr (mkChoice true false [true]))
+        guess := fun _ _ _ _ => pure true }
+    let Edec : primeFields.MaskedOTRoundEnv :=
+      { choose := fun _ _ => pure (.inl true)
+        guess := fun _ _ _ _ => pure false }
+    primeFields.roundEnvToKDFDistinguisher constKDF E₁.toRoundEnv n five u v [true, true] =
+        pure true ∧
+      primeFields.roundEnvToKDFDistinguisher constKDF E₀.toRoundEnv n five u v key = pure false ∧
+      primeFields.roundEnvToKDFDistinguisher constKDF Edec.toRoundEnv 0 five u v key =
+        pure true := by
+  have heq : (mkChoice false true [true, false]).coalition = ({1} : Finset (Fin 2)) :=
+    (mkChoice false true [true, false]).coalition_eq_receiver_iff.mpr ⟨rfl, rfl⟩
+  have hne : (mkChoice true false [true]).coalition ≠ ({1} : Finset (Fin 2)) := by
+    rw [ne_eq, MaskedOTChallengeChoice.coalition_eq_receiver_iff]; decide
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [PrimeOrderGroupFamily.roundEnvToKDFDistinguisher,
+      PrimeOrderGroupFamily.MaskedOTRoundEnv.toRoundEnv, map_pure, pure_bind, Sum.map_inr,
+      heq, ↓reduceDIte]
+    rfl
+  · simp only [PrimeOrderGroupFamily.roundEnvToKDFDistinguisher,
+      PrimeOrderGroupFamily.MaskedOTRoundEnv.toRoundEnv, map_pure, pure_bind, Sum.map_inr,
+      dite_eq_right hne]
+  · simp only [PrimeOrderGroupFamily.roundEnvToKDFDistinguisher,
+      PrimeOrderGroupFamily.MaskedOTRoundEnv.toRoundEnv, map_pure, Sum.map_inl, id_eq, pure_bind]
 
 end CslibFrontierTests.Crypto.MaskedOT

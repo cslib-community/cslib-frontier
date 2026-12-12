@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Constants
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Transfer
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Tower
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Fintype.Order

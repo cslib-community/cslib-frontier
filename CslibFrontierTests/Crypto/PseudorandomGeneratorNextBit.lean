@@ -5,9 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
-import CslibFrontier.Crypto.Computational.OneWayToPRG
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
@@ -18,23 +18,22 @@ import CslibFrontier.Tactic.PPT
 
 Exercises `CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit` as a client:
 
-1. **PPT certificate composition:** all four reductions (`wordNextBitPredictor`,
-   `nextBitDistinguisher`, `wordNextBitTwoStage`, `twoStageNextBitDistinguisher`) inherit
-   polynomial-time certificates in a plain client module.
-2. **Concrete non-vacuity and full-output position coverage (`appendFalse`):** extending a seed
+1. **Concrete non-vacuity and full-output position coverage (`appendFalse`):** extending a seed
    by one trailing `false` bit (`seed ↦ seed ++ [false]`) leaves every proper prefix purely
    uniform, yet fails both `NextBitUnpredictable` (guessing index `n` with `false` gives exact
    success probability `1` and guessing advantage `1 / 2`) and
    `NextBitUnpredictableRandomIndex` (always guessing `false` gives exact guessing advantage
    `1 / (2 * (n + 1))`), refuting `PseudorandomGenerator` via both Yao equivalences.
-3. **Out-of-range stage-1 index guard:** a two-stage predictor that outputs an index `≥ length n`
+2. **Out-of-range stage-1 index guard:** a two-stage predictor that outputs an index `≥ length n`
    receives guessing advantage `0` in `nextBitExperiment`.
-4. **Non-stretching separation:** `generator := id` and `length := id` satisfy both
+3. **Non-stretching separation:** `generator := id` and `length := id` satisfy both
    `NextBitUnpredictable id id` and `NextBitUnpredictableRandomIndex id id` with zero advantage
    for every adversary (even unbounded), isolating the stretch requirement of
    `pseudorandomGenerator_iff_nextBitUnpredictable`.
-5. **Positive client:** any uniform `OneWay` function yields a one-bit-stretching generator
-   satisfying both `NextBitUnpredictable` and `NextBitUnpredictableRandomIndex`.
+4. **Positive indistinguishability without strict stretch (`nonEmptyId`):** `nonEmptyId` is
+   non-stretching for `n ≥ 1`, yet
+   `computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex` establishes
+   `ComputationallyIndistinguishable` against `BitString.uniformList (max n 1)`.
 -/
 
 set_option linter.privateModule false
@@ -44,36 +43,7 @@ namespace CslibFrontierTests.Crypto.PseudorandomGeneratorNextBit
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Certificate composition in a client module -/
-
-section Certificates
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (adversary : Distinguisher) (hadversary : IsPPT encBool adversary) :
-    IsPPT encBool (wordNextBitPredictor length adversary) := by
-  ppt
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (predictor : Distinguisher) (hpredictor : IsPPT encBool predictor) :
-    IsPPT encBool (nextBitDistinguisher length predictor) := by
-  ppt
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    (adversary : Distinguisher) (hadversary : IsPPT encBool adversary) :
-    TwoStage.IsPPT encUnit encNat encBits encBool encUnit
-      (wordNextBitTwoStage length adversary) :=
-  isPPT_wordNextBitTwoStage hlength hadversary
-
-example (length : ℕ → ℕ) (hlength : ComputableInPolyTime length encUnary encUnary)
-    {σ : Type} (encσ : σ ↪ List Bool)
-    (adversary : ℕ → TwoStage Unit ℕ (List Bool) Bool σ)
-    (hadversary : TwoStage.IsPPT encUnit encNat encBits encBool encσ adversary) :
-    IsPPT encBool (twoStageNextBitDistinguisher length adversary) := by
-  ppt
-
-end Certificates
-
-/-! ### 2. Trailing-zero generator fails both next-bit notions and `PseudorandomGenerator` -/
+/-! ### 1. Trailing-zero generator fails both next-bit notions and `PseudorandomGenerator` -/
 
 /-- Append a predictable trailing `false` bit to the seed. Every prefix of length `< n` is uniform,
 so only predicting index `n` (the stretched bit) breaks next-bit unpredictability. -/
@@ -225,7 +195,7 @@ example : ¬ PseudorandomGenerator appendFalse (· + 1) := by
     ((pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex appendFalse (· + 1)).mp
       hPRG).2.2.2
 
-/-! ### 3. Out-of-range stage-1 index guard check -/
+/-! ### 2. Out-of-range stage-1 index guard check -/
 
 private noncomputable def outOfRangeTwoStage (length : ℕ → ℕ) (n : ℕ) :
     TwoStage Unit ℕ (List Bool) Bool Unit where
@@ -246,7 +216,7 @@ example (generator : List Bool → List Bool) (length : ℕ → ℕ) (n : ℕ) :
   rw [Game.coe_guessingAdvantage, Game.coe_succProbability]
   norm_num [PMF.uniformOfFintype_apply]
 
-/-! ### 4. Non-stretching separation: `id` is next-bit unpredictable but not a PRG -/
+/-! ### 3. Non-stretching separation: `id` is next-bit unpredictable but not a PRG -/
 
 /-- Even an unbounded two-stage adversary gets zero guessing advantage against the non-stretching
 identity generator `id`. -/
@@ -318,18 +288,7 @@ theorem nextBitUnpredictableRandomIndex_id : NextBitUnpredictableRandomIndex id 
 /-- Yet `id` is not a `PseudorandomGenerator`, isolating the strict-stretch requirement. -/
 example : ¬ PseudorandomGenerator id id := fun h => absurd (h.stretch 0) (Nat.lt_irrefl _)
 
-/-! ### 5. Positive client from a one-way function -/
-
-/-- Any uniform one-way function supplies a generator satisfying both asymptotic next-bit
-unpredictability notions. -/
-example {f : List Bool → List Bool} (hf : OneWay f) :
-    ∃ generator : List Bool → List Bool,
-      NextBitUnpredictable generator (· + 1) ∧
-      NextBitUnpredictableRandomIndex generator (· + 1) := by
-  obtain ⟨generator, hG⟩ := hf.exists_pseudorandomGenerator
-  exact ⟨generator, hG.nextBitUnpredictable, hG.nextBitUnpredictableRandomIndex⟩
-
-/-! ### 6. Positive indistinguishability without strict stretch -/
+/-! ### 4. Positive indistinguishability without strict stretch -/
 
 private def nonEmptyId (seed : List Bool) : List Bool :=
   if seed.length < 1 then [false] else seed

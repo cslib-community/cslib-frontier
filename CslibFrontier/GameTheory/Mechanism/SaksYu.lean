@@ -10,7 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.GameTheory.Mechanism.Bayesian
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Topology.MetricSpace.Cauchy

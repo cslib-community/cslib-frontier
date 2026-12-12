@@ -59,26 +59,26 @@ variable {p d r b : ℕ} [Fact p.Prime]
     (reply : Reply) : Prop :=
   match q.mode with
   | .call _ _ => match read (Ary.Iter.path q.stack) with
-    | .leaf v => reply.1 = 1 ∧ ∀ i : Fin r, (reply.2.getD i 0 : ZMod p) = e v i
-    | .gate _ => reply.1 = 2
-    | .none => reply.1 = 0
+    | .leaf v => reply.tag = 1 ∧ ∀ i : Fin r, (reply.values.getD i 0 : ZMod p) = e v i
+    | .gate _ => reply.tag = 2
+    | .none => reply.tag = 0
   | .ret => match q.stack with
     | [] => True
     | fr :: st => if fr.undo = false ∧ ¬fr.child.val + 1 < d then
-      ∀ i : Fin r, (reply.2.getD i 0 : ZMod p) = expectedGate E read q.regs st fr.target i
+      ∀ i : Fin r, (reply.values.getD i 0 : ZMod p) = expectedGate E read q.regs st fr.target i
       else True
 
 private theorem toCfg_ret (hd : 0 < d) (bank : List ℕ)
     (st : List (Ary.Iter.Frame (ZMod p) d)) :
-    toCfg p d r hd (bank, st.map ofFrame, none) = ⟨toRegs p d r bank, st, .ret⟩ := by
-  simp only [toCfg, State.bank, State.stack, toMode, List.map_map, Function.comp_def,
+    toCfg p d r hd ⟨bank, st.map ofFrame, none⟩ = ⟨toRegs p d r bank, st, .ret⟩ := by
+  simp only [toCfg, toMode, List.map_map, Function.comp_def,
     toFrame_ofFrame, List.map_id_fun', id_eq]
 
 private theorem toCfg_call (hd : 0 < d) (bank : List ℕ)
     (st : List (Ary.Iter.Frame (ZMod p) d)) (c : ℕ) (t : Fin (d + 1)) :
-    toCfg p d r hd (bank, st.map ofFrame, some (c, t.val)) =
+    toCfg p d r hd ⟨bank, st.map ofFrame, some (c, t.val)⟩ =
       ⟨toRegs p d r bank, st, .call (c : ZMod p) t⟩ := by
-  simp only [toCfg, State.bank, State.stack, toMode, List.map_map, Function.comp_def,
+  simp only [toCfg, toMode, List.map_map, Function.comp_def,
     toFrame_ofFrame, List.map_id_fun', id_eq, Nat.mod_eq_of_lt t.isLt]
 
 private theorem unitAt_units {j : ℕ} (hj : j < p - 1) :
@@ -146,7 +146,7 @@ theorem toCfg_step_ofCfg (hd : 0 < d)
     | none =>
       obtain rfl : tag = 0 := by simpa only [ReplyCorrect, hread] using hreply
       simp only [Ary.Iter.step, hread, ofCfg, ofMode, step, hvalid, ↓reduceIte, stepCore,
-        Nat.reduceEqDiff, State.bank, State.stack, toCfg_ret, toRegs_ofRegs]
+        Nat.reduceEqDiff, toCfg_ret, toRegs_ofRegs]
     | gate f =>
       obtain rfl : tag = 2 := by simpa only [ReplyCorrect, hread] using hreply
       have hp1 : p - 1 ≠ 0 := by have := (Fact.out : p.Prime).two_le; omega
@@ -160,7 +160,7 @@ theorem toCfg_step_ofCfg (hd : 0 < d)
     cases st with
     | nil =>
       simp only [Ary.Iter.step_ret_nil, ofCfg, ofMode, step, hvalid, ↓reduceIte, stepCore, toCfg,
-        State.bank, State.stack, toMode, List.map_nil, toRegs_ofRegs]
+        toMode, List.map_nil, toRegs_ofRegs]
     | cons fr st =>
       have hr : fr.round < p - 1 := hround fr (by simp)
       simp only [ofCfg, ofMode, List.map_cons]
@@ -178,7 +178,7 @@ theorem toCfg_step_ofCfg (hd : 0 < d)
               (by simpa only [units, List.length_map, List.length_range] using hi)]
             simp only [step, hvalid, ↓reduceIte, stepCore, ofFrame, hu, hj, hi, ↓reduceIte]
             rw [toCfg_beginRound hd (units p) (fr.round + 1) fr.coeff fr.target _
-              (by simp [State.bank]) st (unitAt_units hi),
+              (by simp) st (unitAt_units hi),
               toRegs_scale_inverse S fr.target fr.child fr.round hr]
           · rw [Ary.Iter.step_ret_undo_last hd e E (units p) read S fr st hu hj
               (by simpa only [units, List.length_map, List.length_range] using hi)]
@@ -189,7 +189,7 @@ theorem toCfg_step_ofCfg (hd : 0 < d)
         · let child : Fin d := ⟨fr.child.val + 1, hj⟩
           rw [Ary.Iter.step_ret_forward_next hd e E (units p) read S fr st huf hj]
           simp only [step, hvalid, ↓reduceIte, stepCore, ofFrame, huf, hj,
-            Bool.false_eq_true, ↓reduceIte, State.bank]
+            Bool.false_eq_true, ↓reduceIte]
           rw [reg_eq fr.target child]
           refine (toCfg_call hd _ ({ fr with child := child, undo := false } :: st) _
             (Ary.reg fr.target child)).trans ?_
@@ -302,13 +302,13 @@ private theorem canonicalBank_subBank {bank : List ℕ} (hbank : CanonicalBank p
 omit [Fact p.Prime] in
 private theorem canonical_ret {bank : List ℕ} {st : List Frame}
     (hbank : CanonicalBank p d r bank) (hst : ∀ fr ∈ st, CanonicalFrame p d fr) :
-    Canonical p d r (bank, st, none) :=
+    Canonical p d r ⟨bank, st, none⟩ :=
   ⟨hbank, hst, fun c t h => by cases h⟩
 
 omit [Fact p.Prime] in
 private theorem canonical_call {bank : List ℕ} {st : List Frame} {c t : ℕ}
     (hbank : CanonicalBank p d r bank) (hst : ∀ fr ∈ st, CanonicalFrame p d fr)
-    (hc : c < p) (ht : t < d + 1) : Canonical p d r (bank, st, some (c, t)) :=
+    (hc : c < p) (ht : t < d + 1) : Canonical p d r ⟨bank, st, some (c, t)⟩ :=
   ⟨hbank, hst, fun _ _ h =>
     let p := Prod.mk.inj (Option.some.inj h)
     ⟨p.1 ▸ hc, p.2 ▸ ht⟩⟩
@@ -351,13 +351,13 @@ theorem canonical_step (hd : 0 < d) (reply : Reply) (q : State)
         · exact canonical_call (canonicalBank_scaleBank hbank _ _)
             (List.forall_mem_cons.2 ⟨⟨hr, hjnext, hc, ht⟩, hst⟩) (Fact.out : p.Prime).one_lt
             (hreg _)
-        · exact canonical_call (canonicalBank_subBank hbank target coeff reply.2)
+        · exact canonical_call (canonicalBank_subBank hbank target coeff reply.values)
             (List.forall_mem_cons.2 ⟨⟨hr, hd, hc, ht⟩, hst⟩) hneg (hreg _)
   · obtain ⟨hc, ht⟩ := hmode c t rfl
     have hp2 := (Fact.out : p.Prime).two_le
     simp only [stepCore]
     split_ifs with hleaf hgate hempty
-    · exact canonical_ret (canonicalBank_addBank hbank t c reply.2) hstack
+    · exact canonical_ret (canonicalBank_addBank hbank t c reply.values) hstack
     · omega
     · exact canonical_beginRound hd hbank hstack (by omega) hc ht
     · exact canonical_ret hbank hstack

@@ -7,7 +7,7 @@ Authors: Mayank Rathee
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.MeasureTheory.Group.FundamentalDomain
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
 import CslibFrontier.Foundations.Probability.Gaussian.Quotient
 import Mathlib.Analysis.Complex.ExponentialBounds

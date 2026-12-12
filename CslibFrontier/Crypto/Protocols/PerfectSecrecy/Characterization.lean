@@ -21,8 +21,8 @@ A Shannon cipher `(E, D)` over `(K, M, C)` with its uniformly random key is
 `D(k, E(k, m)) = m`. Its `CiphertextIndist` (equal ciphertext laws for any two messages) is the
 book's Definition 2.1 (perfect security, p. 8): two laws on `C` are equal exactly when they give
 every ciphertext the same mass. The library's `PerfectlySecret` is instead the posterior form of
-[KatzLindell2020], Definition 2.3; `perfectlySecret_iff_ciphertextIndist` converts between
-the two, so every result below also characterizes `PerfectlySecret`.
+[KatzLindell2020], Definition 2.3 (locator not verified); `perfectlySecret_iff_ciphertextIndist`
+converts between the two, so every result below also characterizes `PerfectlySecret`.
 
 The ciphertext law of a deterministic scheme is the image of its key law
 (`ciphertextDist_ofPure`), and under a uniform key the mass of `c` given `m` is the number of keys
@@ -59,7 +59,8 @@ All of this is information-theoretic: there is no adversary and no resource boun
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023]
-* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020]
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Definition 2.3
+  (locator not verified).
 -/
 
 public section

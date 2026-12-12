@@ -53,20 +53,19 @@ namespace Cslib.AKS
 /-- The integer bound `⌊√(φ(r) c²)⌋ = ⌊√φ(r) · c⌋` of step 5, with `c = ⌈log₂ n⌉`. -/
 def numTestsNat (n r : ℕ) : ℕ := Nat.sqrt (Nat.totient r * Nat.clog 2 n ^ 2)
 
-/-- `log₂ n ≤ ⌈log₂ n⌉`. -/
-theorem logb_le_clog (n : ℕ) : Real.logb 2 n ≤ Nat.clog 2 n := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
+/-- `log₂ n ≤ ⌈log₂ n⌉` for `0 < n`. -/
+theorem logb_le_clog {n : ℕ} (hn : 0 < n) : Real.logb 2 n ≤ Nat.clog 2 n := by
   rw [Real.logb_le_iff_le_rpow one_lt_two (Nat.cast_pos.mpr hn), Real.rpow_natCast]
   exact_mod_cast Nat.le_pow_clog one_lt_two n
 
-/-- The integer bound tests at least the paper's values: `⌊√φ(r) log₂ n⌋ ≤ ⌊√(φ(r) c²)⌋`. -/
-theorem numTests_le_numTestsNat (n r : ℕ) : numTests n r ≤ numTestsNat n r := by
+/-- For `0 < n`, the integer bound tests at least the paper's values:
+`⌊√φ(r) log₂ n⌋ ≤ ⌊√(φ(r) c²)⌋`. -/
+theorem numTests_le_numTestsNat {n : ℕ} (hn : 0 < n) (r : ℕ) : numTests n r ≤ numTestsNat n r := by
   rw [numTests, numTestsNat, ← Real.nat_floor_real_sqrt_eq_nat_sqrt]
   refine Nat.floor_le_floor ?_
   rw [Nat.cast_mul, Nat.cast_pow, Real.sqrt_mul (Nat.cast_nonneg _),
     Real.sqrt_sq (Nat.cast_nonneg _)]
-  exact mul_le_mul_of_nonneg_left (logb_le_clog n) (Real.sqrt_nonneg _)
+  exact mul_le_mul_of_nonneg_left (logb_le_clog hn) (Real.sqrt_nonneg _)
 
 /-- **The order condition by small powers**: for `r ≥ 2`, the multiplicative order of `n` modulo
 `r` exceeds `L` exactly when `n` is coprime to `r` and no `n^k` with `1 ≤ k ≤ L` is `1` modulo
@@ -101,7 +100,7 @@ theorem prime_iff_passesUpTo {n r A : ℕ} (hn : 2 ≤ n)
     have h0 : 0 ≤ Real.logb 2 n :=
       Real.logb_nonneg one_lt_two (by exact_mod_cast (by omega : 1 ≤ n))
     have h1 : Real.logb 2 n ^ 2 ≤ (Nat.clog 2 n : ℝ) ^ 2 :=
-      pow_le_pow_left₀ h0 (logb_le_clog n) 2
+      pow_le_pow_left₀ h0 (logb_le_clog (by omega)) 2
     have h2 : ((Nat.clog 2 n ^ 2 : ℕ) : ℝ) < orderOf (n : ZMod r) := by exact_mod_cast hr
     cast_linarith
   exact prime_of_passes hn hlog ⟨h1, h3, h5.imp_right fun h a ha1 ha => h a ha1 (ha.trans hA)⟩
@@ -110,6 +109,6 @@ theorem prime_iff_passesUpTo {n r A : ℕ} (hn : 2 ≤ n)
 theorem prime_iff_passesUpTo_numTestsNat {n r : ℕ} (hn : 2 ≤ n)
     (hr : Nat.clog 2 n ^ 2 < orderOf (n : ZMod r)) :
     n.Prime ↔ PassesUpTo n r (numTestsNat n r) :=
-  prime_iff_passesUpTo hn hr (numTests_le_numTestsNat n r)
+  prime_iff_passesUpTo hn hr (numTests_le_numTestsNat (by omega) r)
 
 end Cslib.AKS

@@ -48,7 +48,9 @@ register_result "gajulapalli-li-volkovich-o2e-eq-s2e" where
     symmetric exponential time (O₂E = S₂E)"
   topic := "structural complexity"
   sources := [
-    { paper := GajulapalliLiVolkovich2024, theorem := "Corollary 37", locator := "p. 23:15" }
+    { paper := GajulapalliLiVolkovich2024,
+      theorem := "Section 2.1 Definitions 8 and 10 and Section 4.1 Corollary 37",
+      locator := "LIPIcs 323 (FSTTCS 2024), pp. 23:9 and 23:15" }
   ]
   theorems := [Cslib.Complexity.O2E_eq_S2E]
   corollaries := [
@@ -60,7 +62,11 @@ register_result "gajulapalli-li-volkovich-o2e-eq-s2e" where
     certificate length L ≥ c * t n + c, and S2E / O2E are the unions over c : ℕ of time bounds \
     2 ^ (c * n), matching Definitions 8 and 10 (p. 23:9). Proves O2E encBits = S2E encBits by \
     packing all 2 ^ n witnesses at input length n into a single oblivious witness."
-  review := .recorded
-  reviewNote := "GajulapalliLiVolkovich2024 Definitions 8 & 10 (p. 23:9) and Corollary 37 \
-    (p. 23:15) verified against the open-access LIPIcs PDF in PR #13370 review \
-    (https://github.com/cslib-community/cslib-frontier/pull/13370)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked O2E_eq_S2E, \
+    mem_S2P_iff_exists_mem_S2TIME, mem_O2P_iff_exists_mem_O2TIME, and S2TIME/O2TIME/S2E/O2E \
+    definitions for faithfulness and non-vacuity. Verified GajulapalliLiVolkovich2024 against \
+    LIPIcs PDF (https://drops.dagstuhl.de/storage/00lipics/lipics-vol323-fsttcs2024/\
+    LIPIcs.FSTTCS.2024.23/LIPIcs.FSTTCS.2024.23.pdf, SHA-256 89419b1dc96a2498) at §2.1 Defs. 8 \
+    & 10 (p. 23:9) and §4.1 Cor. 37 (p. 23:15)."

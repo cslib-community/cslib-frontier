@@ -26,8 +26,11 @@ Ordinary-`import` client checks (no `import all`, zero `native_decide`, zero `so
    `{0, 1}` despite being a nonzero polynomial; `X^2 + 1` does not).
 4. Exact hypercube `#SAT` sum contraction (`sum_boolCube_eval_roabpProd`) with an unused ambient
    variable (`n = 3`, `l = [0, 1]`).
-5. Certified WordRAM execution of `sparseRazShpilkaProgram` (`answers_sparseRazShpilkaProgram`)
-   at concrete single-word width `ω = 16` on both zero and nonzero instances.
+5. Certified pre-grouped Word-RAM core execution of `sparseRazShpilkaProgram`
+   (`answers_sparseRazShpilkaProgram_fromGroupedStream`) at concrete single-word width `ω = 16` on
+   both zero and nonzero instances, plus the arbitrary-exponent / huge-width preprocessing boundary
+   witness (`wideExpInst`) showing that `encodeModSparseROABP` decides exponent equality externally
+   at constant `ω = 8`.
 6. Multi-prime CRT rational PIT (`toRatMvPolynomial_eq_zero_iff_forall_prime_le`,
    `sparseRatROABPPIT_mem_P`) on canceling and mod-2-vanishing-but-rationally-nonzero instances.
 -/
@@ -355,10 +358,11 @@ example :
     List.prod_nil, mul_one, Matrix.mul_apply, Fin.sum_univ_one, Matrix.map_apply, Matrix.of_apply]
   norm_num
 
-/-! ### 5. Direct certified WordRAM execution (`answers_sparseRazShpilkaProgram`) -/
+/-! ### 5. Certified pre-grouped Word-RAM core execution and preprocessing boundary witness -/
 
 /-- At concrete single-word width `ω = 16`, `sparseRazShpilkaProgram` halts within
-`modSparseROABPTime` and outputs `1` on `cancelMod5` and `0` on `nonCancelMod5`. -/
+`modSparseROABPTime` on the pre-grouped streams `encodeModSparseROABP cancelMod5` and
+`encodeModSparseROABP nonCancelMod5`, outputting `1` and `0` respectively. -/
 example :
     ¬sparseRazShpilkaProgram.ReadsWidth ∧
     sparseRazShpilkaProgram.IsRandFree ∧
@@ -375,8 +379,10 @@ example :
     unfold FitsModROABPWidth
     rw [fits_iff]
     decide
-  have h0 := answers_sparseRazShpilkaProgram cancelMod5 16 (by decide) cancelMod5_wf hfit0
-  have h1 := answers_sparseRazShpilkaProgram nonCancelMod5 16 (by decide) nonCancelMod5_wf hfit1
+  have h0 := answers_sparseRazShpilkaProgram_fromGroupedStream cancelMod5 16 (by decide)
+    cancelMod5_wf hfit0
+  have h1 := answers_sparseRazShpilkaProgram_fromGroupedStream nonCancelMod5 16 (by decide)
+    nonCancelMod5_wf hfit1
   obtain ⟨v0, n0, hex0, hn0, _, hiff0⟩ := h0
   obtain ⟨v1, n1, hex1, hn1, hle1, hiff1⟩ := h1
   have hv0 : v0 = 1 := hiff0.mpr cancelMod5_toMvPolynomial_eq_zero
@@ -385,6 +391,123 @@ example :
     omega
   exact ⟨not_readsWidth_sparseRazShpilkaProgram, isRandFree_sparseRazShpilkaProgram,
     ⟨n0, hn0, hv0 ▸ hex0⟩, ⟨n1, hn1, hv1 ▸ hex1⟩⟩
+
+/-- Boundary witness documenting the pre-grouped Word-RAM scope: a 1-layer mod-2 ROABP with
+arbitrary width `W ≥ 2` and arbitrary exponents `e₁, e₂ : ℕ` (e.g. far exceeding machine word
+width) computes `X₀^e₁ + X₀^e₂` over `ZMod 2`. -/
+private def wideExpInst (W e₁ e₂ : ℕ) : ModSparseROABP where
+  modulus := 2
+  numVars := 1
+  width := W
+  src := 0
+  snk := 1
+  order := [0]
+  layers := [[⟨0, 1, e₁, 1⟩, ⟨0, 1, e₂, 1⟩]]
+
+/-- On `wideExpInst W e₁ e₂`, identity testing over `ZMod 2` is equivalent to deciding `e₁ = e₂`,
+yet external preprocessing `encodeModSparseROABP` strips `W`, `e₁`, and `e₂` so constant word
+width `ω = 8` (`FitsModROABPWidth ... 8`) and a constant `modSparseROABPTime` bound suffice for
+every `W ≥ 2` and every `e₁, e₂ : ℕ`. -/
+example (W e₁ e₂ : ℕ) (hW : 2 ≤ W) :
+    (wideExpInst W e₁ e₂).WellFormed ∧
+    FitsModROABPWidth (wideExpInst W e₁ e₂) 8 ∧
+    modSparseROABPTime (wideExpInst W e₁ e₂) ≤ 2500 ∧
+    ((wideExpInst W e₁ e₂).toMvPolynomial = 0 ↔ e₁ = e₂) := by
+  have hwf : (wideExpInst W e₁ e₂).WellFormed := by
+    refine ⟨?_, ?_, rfl, ?_, ?_, ?_⟩
+    · dsimp only [wideExpInst]; omega
+    · dsimp only [wideExpInst]; omega
+    · dsimp only [wideExpInst]; decide
+    · intro v hv
+      simp only [wideExpInst, List.mem_cons, List.not_mem_nil, or_false] at hv
+      rcases hv with rfl; dsimp only [wideExpInst]; decide
+    · intro L hL t ht
+      simp only [wideExpInst, List.mem_cons, List.not_mem_nil, or_false] at hL
+      rcases hL with rfl
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+      rcases ht with rfl | rfl <;>
+        exact ⟨by dsimp only [wideExpInst]; omega, by dsimp only [wideExpInst]; omega⟩
+  have hact : (wideExpInst W e₁ e₂).activeStates = [0, 1] := by
+    simp only [wideExpInst, ModSparseROABP.activeStates, List.flatten_cons, List.flatten_nil,
+      List.append_nil, List.flatMap_cons, List.flatMap_nil, List.cons_append, List.nil_append]
+    decide
+  have heff : (wideExpInst W e₁ e₂).effWidth = 2 := by
+    simp [ModSparseROABP.effWidth, hact]
+  have hfit_time : FitsModROABPWidth (wideExpInst W e₁ e₂) 8 ∧
+      modSparseROABPTime (wideExpInst W e₁ e₂) ≤ 2500 := by
+    by_cases he : e₁ = e₂
+    · subst he
+      have hexp : layerActiveExps [⟨0, 1, e₁, 1⟩, ⟨0, 1, e₁, 1⟩] = [e₁] := by
+        simp [layerActiveExps, List.eraseDupsBy, List.eraseDupsBy.loop]
+      have henc : encodeModSparseROABP (wideExpInst W e₁ e₁) =
+          [2, 2, 0, 1, 1, 1, 2, 0, 1, 1, 0, 1, 1] := by
+        rw [encodeModSparseROABP, hact]
+        simp [encodeGroupedLayer, hexp, wideExpInst]
+      have hmax : (wideExpInst W e₁ e₁).maxActiveExps = 1 := by
+        simp [ModSparseROABP.maxActiveExps, wideExpInst, hexp]
+      refine ⟨?_, ?_⟩
+      · unfold FitsModROABPWidth
+        rw [fits_iff, heff, henc]
+        simp only [wideExpInst, List.length_cons, List.length_nil]
+        decide
+      · unfold modSparseROABPTime
+        rw [heff, hmax]
+        simp only [wideExpInst, ModSparseROABP.totalTerms, List.map_cons, List.map_nil,
+          List.sum_cons, List.sum_nil, List.length_cons, List.length_nil]
+        decide
+    · have hne' : e₂ ≠ e₁ := Ne.symm he
+      have hexp : layerActiveExps [⟨0, 1, e₁, 1⟩, ⟨0, 1, e₂, 1⟩] = [e₁, e₂] := by
+        simp [layerActiveExps, List.eraseDupsBy, List.eraseDupsBy.loop, hne']
+      have henc : encodeModSparseROABP (wideExpInst W e₁ e₂) =
+          [2, 2, 0, 1, 1, 2, 1, 0, 1, 1, 1, 0, 1, 1] := by
+        rw [encodeModSparseROABP, hact]
+        simp [encodeGroupedLayer, hexp, wideExpInst, he, hne']
+      have hmax : (wideExpInst W e₁ e₂).maxActiveExps = 2 := by
+        simp [ModSparseROABP.maxActiveExps, wideExpInst, hexp]
+      refine ⟨?_, ?_⟩
+      · unfold FitsModROABPWidth
+        rw [fits_iff, heff, henc]
+        simp only [wideExpInst, List.length_cons, List.length_nil]
+        decide
+      · unfold modSparseROABPTime
+        rw [heff, hmax]
+        simp only [wideExpInst, ModSparseROABP.totalTerms, List.map_cons, List.map_nil,
+          List.sum_cons, List.sum_nil, List.length_cons, List.length_nil]
+        decide
+  have hpoly : (wideExpInst W e₁ e₂).toMvPolynomial =
+      (MvPolynomial.X (0 : Fin 1) : MvPolynomial (Fin 1) (ZMod 2)) ^ e₁ +
+      (MvPolynomial.X (0 : Fin 1) : MvPolynomial (Fin 1) (ZMod 2)) ^ e₂ := by
+    have h01 : (0 : ℕ) < W ∧ (1 : ℕ) < W := ⟨by omega, by omega⟩
+    dsimp only [ModSparseROABP.toMvPolynomial, wideExpInst]
+    simp only [h01, and_self, ↓reduceDIte]
+    rw [List.zip_cons_cons, List.zip_nil_left, List.map_cons, List.map_nil, List.prod_cons,
+      List.prod_nil, mul_one]
+    simp only [sparseNatLayerMvMatrix, show (0 : ℕ) < 1 by decide, ↓reduceDIte, Matrix.map_apply,
+      evalSparseNatLayer, Matrix.of_apply, List.map_cons, List.map_nil, List.sum_cons,
+      List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
+      algebraMap_eq, Nat.cast_one, map_one, one_mul]
+    rfl
+  refine ⟨hwf, hfit_time.1, hfit_time.2, ?_⟩
+  rw [hpoly]
+  constructor
+  · intro h0
+    by_contra hne
+    have hcoeff := congrArg (fun f : MvPolynomial (Fin 1) (ZMod 2) =>
+      f.coeff (Finsupp.single (0 : Fin 1) e₁)) h0
+    have hne_fs : Finsupp.single (0 : Fin 1) e₂ ≠ Finsupp.single (0 : Fin 1) e₁ := fun heq =>
+      hne (by simpa using congrArg (fun g : Fin 1 →₀ ℕ => g 0) heq.symm)
+    simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, AddMonoidAlgebra.coeff_zero,
+      MvPolynomial.coeff_X_pow, ↓reduceIte, hne_fs, add_zero] at hcoeff
+    change (1 : ZMod 2) = 0 at hcoeff
+    exact absurd hcoeff (by decide)
+  · intro he
+    subst he
+    have h2 : (1 : ZMod 2) + 1 = 0 := by decide
+    have hadd : ∀ a : MvPolynomial (Fin 1) (ZMod 2), a + a = 0 := fun a => by
+      calc a + a = MvPolynomial.C ((1 : ZMod 2) + 1) * a := by
+            rw [map_add, map_one, add_mul, one_mul]
+        _ = 0 := by rw [h2, map_zero, zero_mul]
+    exact hadd _
 
 /-! ### 6. Multi-prime CRT and `SparseRatROABPPIT ∈ P` non-vacuity witnesses -/
 

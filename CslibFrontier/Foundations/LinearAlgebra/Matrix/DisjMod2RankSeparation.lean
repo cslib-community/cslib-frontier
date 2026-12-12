@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -222,7 +221,7 @@ theorem rank_mod2Matrix_le_two (k : ℕ) : (mod2Matrix k).rank ≤ 2 := by
   have hs : mod2Matrix k = vecMulVec p (fun _ => 1) + vecMulVec (fun _ => 1) p := by
     ext x y
     simp only [mod2Matrix, Matrix.add_apply, of_apply, vecMulVec_apply, mul_one, one_mul, p]
-  exact hs ▸ (rank_add_le _ _).trans
+  exact hs ▸ (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
     (Nat.add_le_add (rank_vecMulVec_le _ _) (rank_vecMulVec_le _ _))
 
 /-- Tightness of `MOD_2` `𝔽₂`-rank: exact rank `2` for every `k ≥ 1`. -/
@@ -326,11 +325,8 @@ theorem ipSignedMatrix_transpose_mul_self (K : Type*) [Field K] (k : ℕ) :
     cases a <;> cases b <;> simp only [Bool.false_and, Bool.and_false, Bool.and_self,
       Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, mul_one, mul_neg, neg_neg,
       mul_zero] <;> ring
-  rw [ipSignedMatrix_eq_kroneckerPow, transpose_kroneckerPow, ← kroneckerPow_mul, h1]
-  refine Matrix.ext fun x y => ?_
-  simp only [kroneckerPow_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  rw [← kroneckerPow_apply (1 : Matrix Bool Bool K) k x y, kroneckerPow_one_matrix]
+  rw [ipSignedMatrix_eq_kroneckerPow, transpose_kroneckerPow, ← kroneckerPow_mul, h1,
+    kroneckerPow_smul, kroneckerPow_one_matrix]
 
 /-- Over any field `K` with `2 ≠ 0` (such as `ℚ` or `ZMod 3`), `ipSignedMatrix K k` has full
 rank `2 ^ k`. -/

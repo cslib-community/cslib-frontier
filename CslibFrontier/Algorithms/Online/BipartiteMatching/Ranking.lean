@@ -1221,7 +1221,7 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
         ((∑ σ : Equiv.Perm (Fin n), availCount A σ t) -
           ∑ σ : Equiv.Perm (Fin n), matchedStep A σ t ht) := by
   let J : Finset (Fin n) := Finset.univ.filter fun j : Fin n => t ≤ j.val
-  have hJcard : J.card = n - t := Fin.card_filter_le_val t
+  have hJcard : J.card = n - t := Cslib.ForMathlib.Fin.card_filter_le_val t
   have hdouble :
       (n - t) * (∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1)) =
       ∑ σ : Equiv.Perm (Fin n), ∑ j ∈ J, availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) := by

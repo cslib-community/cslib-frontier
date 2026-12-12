@@ -12,7 +12,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 public import CslibFrontier.Algorithms.WordRAM.NatLog
 public import CslibFrontier.Algorithms.WordRAM.NatNthRoot
-public import CslibFrontier.Foundations.NumberTheory.AKS.PerfectPower
+public import CslibFrontier.Foundations.NumberTheory.AKS.Criterion
 
 /-!
 # Perfect-power detection on the word RAM

@@ -49,7 +49,9 @@ Checks enforced by default (see AGENTS.md):
    keeps status and progress notes on issues, where the file says they belong.
 9. (Default selection or `--check-metadata`.) `AGENTS.md` is at most `AGENTS_MAX_BYTES` bytes
    after `CRLF`→`LF` normalization (matching the committed Git blob across LF and CRLF checkouts),
-   since some agent clients load only that much of it.
+   since some agent clients load only that much of it; every subtree `CslibFrontier/**/AGENTS.md`
+   is at most `SUBTREE_AGENTS_MAX_BYTES` bytes after the same normalization so nested agent contexts
+   stay lean.
 
 10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
    tactics in `-- upstream: candidate` modules under CslibFrontier/.
@@ -90,6 +92,10 @@ from proof_lengths import (  # noqa: E402
 )
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 from upstream import upstream_markers  # noqa: E402
+try:
+    from ci.select_checks import is_subtree_agents_md  # noqa: E402
+except ModuleNotFoundError:
+    from scripts.ci.select_checks import is_subtree_agents_md  # noqa: E402
 
 UPSTREAM_STATUS_RE = re.compile(
     r"(?:"
@@ -139,6 +145,7 @@ REC_DEPTH_LIMIT = OptionLimit(
     "reduce recursion depth",
 )
 AGENTS_MAX_BYTES = 20 * 1024
+SUBTREE_AGENTS_MAX_BYTES = 4 * 1024
 DEFAULT_TARGETS = (
     "CslibFrontier",
     "CslibFrontierTests",
@@ -926,6 +933,33 @@ def check_agents_size(path: pathlib.Path = ROOT / "AGENTS.md") -> list[str]:
             "shorten it and move detail to `policy/`"]
 
 
+def subtree_agents_files(root: pathlib.Path = ROOT) -> list[pathlib.Path]:
+    """Subtree `AGENTS.md` files under `CslibFrontier/<Area>/...`."""
+    lib_dir = root / "CslibFrontier"
+    if not lib_dir.is_dir():
+        return []
+    return sorted(
+        p for p in lib_dir.rglob("AGENTS.md")
+        if is_subtree_agents_md(p.relative_to(root).as_posix())
+    )
+
+
+def check_subtree_agents_sizes(root: pathlib.Path = ROOT) -> list[str]:
+    """Check 9 (subtree): each `CslibFrontier/<Area>/.../AGENTS.md` fits in
+    `SUBTREE_AGENTS_MAX_BYTES` LF-normalized bytes so nested instructions stay concise."""
+    errors: list[str] = []
+    for path in subtree_agents_files(root):
+        if not path.is_file():
+            continue
+        size = len(path.read_bytes().replace(b"\r\n", b"\n"))
+        if size > SUBTREE_AGENTS_MAX_BYTES:
+            rel = path.relative_to(root).as_posix()
+            errors.append(
+                f"{rel}: {size} LF-normalized bytes exceeds the {SUBTREE_AGENTS_MAX_BYTES}-byte "
+                "limit; keep subtree AGENTS.md concise and link to `policy/` or `manual/`")
+    return errors
+
+
 def _init_worker(
     root: pathlib.Path,
     check_simp: bool,
@@ -1091,6 +1125,7 @@ def main(
     if not args.paths or args.check_metadata:
         errors += check_bibliography(bibliography)
         errors += check_agents_size(root / "AGENTS.md")
+        errors += check_subtree_agents_sizes(root)
         for roadmap in roadmap_files(root):
             errors += check_roadmap(roadmap.read_text(encoding="utf-8"),
                                     roadmap.relative_to(root).as_posix())

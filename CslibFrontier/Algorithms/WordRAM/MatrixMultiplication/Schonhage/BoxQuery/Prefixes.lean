@@ -167,7 +167,7 @@ theorem card_queryLeaves_le_span {L m : ℕ} (t : ℕ) (η : OutStr L)
 
 /-- Existing native term digits accumulated in least-significant-first order. -/
 @[expose] def prefixCode (xs : List Term) : ℕ :=
-  Nat.ofDigits 10 (xs.map fun lam => (Encoding.termDigits.symm lam).val)
+  Nat.ofDigits 10 (xs.map fun lam => (DigitCodes.termDigits.symm lam).val)
 
 /-- Number of inner non-P0 choices in a prefix beginning at the supplied level. -/
 @[expose] def usedFrom {L : ℕ} (η : OutStr L) : ℕ → List Term → ℕ
@@ -207,14 +207,14 @@ instance {L : ℕ} (η : OutStr L) (t : ℕ) (xs : List Term) : Decidable (Good 
 /-- Appending one real term gives the actual native add/multiply code update. -/
 theorem prefixCode_append (xs : List Term) (lam : Term) :
     prefixCode (xs ++ [lam]) = prefixCode xs +
-      (Encoding.termDigits.symm lam).val * 10 ^ xs.length := by
+      (DigitCodes.termDigits.symm lam).val * 10 ^ xs.length := by
   simp [prefixCode, Nat.ofDigits_append, Nat.mul_comm]
 
 /-- Every partial code is below the next actual decimal power. -/
 theorem prefixCode_lt (xs : List Term) : prefixCode xs < 10 ^ xs.length := by
   simpa only [prefixCode, List.length_map] using
     Nat.ofDigits_lt_base_pow_length (by decide)
-      (List.forall_mem_map.mpr fun lam _ => (Encoding.termDigits.symm lam).isLt)
+      (List.forall_mem_map.mpr fun lam _ => (DigitCodes.termDigits.symm lam).isLt)
 
 theorem usedFrom_le {L : ℕ} (η : OutStr L) (k : ℕ) (xs : List Term) :
     usedFrom η k xs ≤ xs.length := by
@@ -320,17 +320,17 @@ theorem card_allowedTerms_le {L : ℕ} (η : OutStr L) (t : ℕ) (xs : List Term
   simpa only [card_univ, card_term] using card_le_univ (allowedTerms η t xs)
 
 private theorem indexed_ne_P0 (d : Fin 9) :
-    Encoding.termDigits ⟨d.val, by omega⟩ ≠ Term.P0 := by decide +revert
+    DigitCodes.termDigits ⟨d.val, by omega⟩ ≠ Term.P0 := by decide +revert
 
 private theorem ne_P0_iff_indexed (lam : Term) :
-    lam ≠ .P0 ↔ ∃ d : Fin 9, Encoding.termDigits ⟨d.val, by omega⟩ = lam := by
+    lam ≠ .P0 ↔ ∃ d : Fin 9, DigitCodes.termDigits ⟨d.val, by omega⟩ = lam := by
   decide +revert
 
 /-- Ordered children matching the native push order, with P0 first at inner coordinates. -/
 @[expose] def children {L : ℕ} (η : OutStr L) (t : ℕ) (xs : List Term) : List (List Term) :=
   if (outAt η xs.length).IsInner then
     (xs ++ [.P0]) :: (if usedFrom η 0 xs < t then
-      List.ofFn fun d : Fin 9 => xs ++ [Encoding.termDigits ⟨d.val, by omega⟩] else [])
+      List.ofFn fun d : Fin 9 => xs ++ [DigitCodes.termDigits ⟨d.val, by omega⟩] else [])
   else [xs ++ [(outAt η xs.length).privateTerm]]
 
 /-- The ordered native family contains exactly the existing permitted terms. -/

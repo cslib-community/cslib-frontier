@@ -46,7 +46,7 @@ theorem get_inSpace {R : α → Regs} {t : α → Fin 3}
     (ht : ComputableInSpace t encIn encReg Bs) :
     ComputableInSpace (fun x => (R x).get (t x)) encIn (encList encNat) Bs := by
   refine (by space : ComputableInSpace (fun x =>
-    if t x = 0 then (R x).1 else if t x = 1 then (R x).2.1 else (R x).2.2)
+    if t x = 0 then (R x).r0 else if t x = 1 then (R x).r1 else (R x).r2)
     encIn (encList encNat) Bs).of_enc_eq fun x => ?_
   congr 1
   generalize t x = r
@@ -59,8 +59,8 @@ theorem set_inSpace {R : α → Regs} {t : α → Fin 3} {l : α → List ℕ}
     (hl : ComputableInSpace l encIn (encList encNat) Bs) :
     ComputableInSpace (fun x => (R x).set (t x) (l x)) encIn encRegs Bs := by
   refine (by space : ComputableInSpace (fun x =>
-    if t x = 0 then (l x, (R x).2.1, (R x).2.2)
-    else if t x = 1 then ((R x).1, l x, (R x).2.2) else ((R x).1, (R x).2.1, l x))
+    if t x = 0 then { R x with r0 := l x }
+    else if t x = 1 then { R x with r1 := l x } else { R x with r2 := l x })
     encIn encRegs Bs).of_enc_eq fun x => ?_
   congr 1
   generalize t x = r
@@ -187,7 +187,7 @@ private theorem subtractList_inSpace :
       encSubInput (encList encNat)
       fun q => K * ((encSubInput q).length + 2 * ((encSubInput q).length +
         q.2.1.length * ((encNat q.1.1).length + 1)) + 1) := by
-  refine ComputableInSpace.zipFold subElem_inSpace fun ⟨⟨p, c⟩, r, acc⟩ i => ?_
+  refine ComputableInSpace.zipFold subElem_inSpace fun ⟨p, c⟩ r acc i => ?_
   rw [zipFold_some]
   have h₁ := length_encList_mapIdx_le (r.take i)
     (fun j v => subElem (p, c) v acc[j]?) (encNat p).length fun _ _ => length_subElem_le ..

@@ -39,6 +39,8 @@ proof of [LenstraLenstraLovasz1982], (1.11). None of these statements assumes li
 ## Main definitions
 
 * `InnerProductSpace.gramSchmidtCoeff`: the Gram–Schmidt coefficient `μᵢⱼ`.
+* `InnerProductSpace.gramSchmidtProj`: orthogonal projection onto `span ℝ (Set.range f)` in
+  the Gram–Schmidt basis.
 
 ## Main results
 
@@ -260,5 +262,89 @@ theorem gramSchmidt_update_add [DecidableEq ι] (f : ι → E) {i : ι} {v : E}
     (hv : v ∈ span 𝕜 (f '' Set.Iio i)) :
     gramSchmidt 𝕜 (Function.update f i (f i + v)) = gramSchmidt 𝕜 f :=
   gramSchmidt_eq_of_sub_mem_span fun j => by rcases eq_or_ne j i with rfl | hj <;> simp [*]
+
+section RealProj
+
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+variable {ι : Type*} [Fintype ι] [LinearOrder ι] [LocallyFiniteOrderBot ι]
+
+/-- Orthogonal projection of `z` onto `span ℝ (Set.range f)` in the Gram–Schmidt basis:
+`∑ j, (⟪f*ⱼ, z⟫ / ‖f*ⱼ‖²) f*ⱼ`. -/
+noncomputable def gramSchmidtProj (f : ι → E) (z : E) : E :=
+  ∑ j : ι, (inner ℝ (gramSchmidt ℝ f j) z / ‖gramSchmidt ℝ f j‖ ^ 2) • gramSchmidt ℝ f j
+
+theorem inner_gramSchmidt_gramSchmidtProj (f : ι → E) (z : E) (i : ι) :
+    inner ℝ (gramSchmidt ℝ f i) (gramSchmidtProj f z) = inner ℝ (gramSchmidt ℝ f i) z := by
+  rw [gramSchmidtProj, inner_sum, Finset.sum_eq_single_of_mem i (Finset.mem_univ i)]
+  · rw [inner_smul_right, real_inner_self_eq_norm_sq]
+    rcases eq_or_ne (gramSchmidt ℝ f i) 0 with h | h
+    · simp [h]
+    · field_simp [norm_ne_zero_iff.2 h]
+  · intro j _ hji
+    rw [inner_smul_right, gramSchmidt_orthogonal ℝ f hji.symm, mul_zero]
+
+
+theorem gramSchmidtProj_add (f : ι → E) (x y : E) :
+    gramSchmidtProj f (x + y) = gramSchmidtProj f x + gramSchmidtProj f y := by
+  simp only [gramSchmidtProj, inner_add_right, add_div, add_smul, Finset.sum_add_distrib]
+
+theorem gramSchmidtProj_sub (f : ι → E) (x y : E) :
+    gramSchmidtProj f (x - y) = gramSchmidtProj f x - gramSchmidtProj f y := by
+  simp only [gramSchmidtProj, inner_sub_right, sub_div, sub_smul, Finset.sum_sub_distrib]
+
+theorem norm_sq_gramSchmidtProj (f : ι → E) (z : E) :
+    ‖gramSchmidtProj f z‖ ^ 2 =
+      ∑ j : ι, inner ℝ (gramSchmidt ℝ f j) z ^ 2 / ‖gramSchmidt ℝ f j‖ ^ 2 := by
+  rw [← real_inner_self_eq_norm_sq]
+  conv_lhs => arg 2; rw [gramSchmidtProj]
+  rw [sum_inner]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [real_inner_smul_left, inner_gramSchmidt_gramSchmidtProj]
+  ring
+
+theorem norm_sq_eq_norm_sq_sub_add_norm_sq_gramSchmidtProj (f : ι → E) (z : E) :
+    ‖z‖ ^ 2 = ‖z - gramSchmidtProj f z‖ ^ 2 + ‖gramSchmidtProj f z‖ ^ 2 := by
+  have hP : inner ℝ (z - gramSchmidtProj f z) (gramSchmidtProj f z) = 0 := by
+    conv_lhs => arg 3; rw [gramSchmidtProj]
+    rw [inner_sum]
+    refine Finset.sum_eq_zero fun j _ => ?_
+    rw [inner_smul_right, inner_sub_left, real_inner_comm (gramSchmidt ℝ f j) z,
+      real_inner_comm (gramSchmidt ℝ f j) (gramSchmidtProj f z),
+      inner_gramSchmidt_gramSchmidtProj, sub_self, mul_zero]
+  simpa only [sq, sub_add_cancel] using
+    norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero (z - gramSchmidtProj f z)
+      (gramSchmidtProj f z) hP
+
+theorem gramSchmidtProj_eq_self_of_mem_span {f : ι → E} {w : E}
+    (hw : w ∈ Submodule.span ℝ (Set.range f)) : gramSchmidtProj f w = w := by
+  obtain ⟨a, rfl⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1 (span_gramSchmidt ℝ f ▸ hw)
+  rw [gramSchmidtProj]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rcases eq_or_ne (gramSchmidt ℝ f j) 0 with h | h
+  · simp [h]
+  congr 1
+  rw [inner_sum, Finset.sum_eq_single_of_mem j (Finset.mem_univ j)]
+  · rw [inner_smul_right, real_inner_self_eq_norm_sq]
+    field_simp [norm_ne_zero_iff.2 h]
+  · intro i _ hij
+    rw [inner_smul_right, gramSchmidt_orthogonal ℝ f hij.symm, mul_zero]
+
+theorem norm_sq_sub_eq_gramSchmidtProj_add {f : ι → E} {v : E}
+    (hv : v ∈ Submodule.span ℝ (Set.range f)) (c : E) :
+    ‖v - c‖ ^ 2 = ‖v - gramSchmidtProj f c‖ ^ 2 + ‖c - gramSchmidtProj f c‖ ^ 2 := by
+  have hP : inner ℝ (v - gramSchmidtProj f c) (c - gramSchmidtProj f c) = 0 := by
+    have hmem : v - gramSchmidtProj f c ∈ Submodule.span ℝ (Set.range f) :=
+      Submodule.sub_mem _ hv (Submodule.sum_mem _ fun j _ =>
+        Submodule.smul_mem _ _ (span_gramSchmidt ℝ f ▸ Submodule.subset_span ⟨j, rfl⟩))
+    obtain ⟨a, ha⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1 (span_gramSchmidt ℝ f ▸ hmem)
+    rw [← ha, sum_inner]
+    refine Finset.sum_eq_zero fun j _ => ?_
+    rw [real_inner_smul_left, inner_sub_right, inner_gramSchmidt_gramSchmidtProj, sub_self,
+      mul_zero]
+  have hsub : v - c = (v - gramSchmidtProj f c) - (c - gramSchmidtProj f c) := by abel
+  rw [hsub, norm_sub_sq_real, hP]
+  ring
+
+end RealProj
 
 end InnerProductSpace

@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.LocPoolArrays
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SliceBuf
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SlotArrays
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds
 import CslibFrontier.Tactic.Realize
 
@@ -98,23 +102,16 @@ private theorem realizes_insPopFreeSlotGen :
   realize [realizes_readHdr, realizes_readPoolFreeStackGen, realizes_writeHdr]
   all_goals (
     rcases d with ⟨cp, base⟩
-    dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hpos, hle_ps⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have hps_le := (large_index_bounds hth).2.2.2.1
-    obtain ⟨ht_st, ht_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-      (n_max := n_max) (by decide) hrep.2.2.1
-    obtain ⟨hp_st, _, _, _⟩ :=
-      readPoolFreeStackGenProg_spec henv (by omega : fs.poolFreeTop - 1 < poolSizeWhp n_max)
-        hrep (s := s)
-    simp only [ht_st, ht_res, hp_st, wp_large_poolSize hth] at *
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
-    | omega
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr (by decide)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-  )
+    | (obtain ⟨_, ht_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
+         (n_max := n_max) (by decide) hrep.2.2.1
+       have hps_le := (large_index_bounds hth).2.2.2.1
+       simp only [ht_res, wp_large_poolSize hth]; omega))
 
 /-- Bind backyard slot `pSlot` to `(b, k)` in `backPtr` and `poolOwner`. -/
 @[irreducible] private def insBindBackSlotGenProg :
@@ -135,74 +132,18 @@ private theorem realizes_insBindBackSlotGen :
   realize [realizes_writeBackPtrGen, realizes_writePoolOwnerGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨cp, base⟩, b⟩, k⟩, pSlot⟩
-    dsimp only at *
     obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hb, hk, hpSlot⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have hmcb := (large_index_bounds hth).1
-    simp only [wp_large_M hth, wp_large_capBack hth, wp_large_poolSize hth] at hb hk hpSlot ⊢
-    have hidx := mul_add_lt_mul_bound hb hk
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
-    | exact henv.fits_of_le_n_max (by omega)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | exact hb
     | exact hk
     | exact hpSlot
-  )
-
-/-- Backyard allocation sequence for `fastInsertAllocGenProg` when `capFrontWhp ≤ X`. -/
-@[irreducible] private def insAllocBackyardProg :
-    ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
-  | (((cp, base), b), X) => do
-    let k ← pure (X - wpCapFront cp)
-    let pSlot ← insPopFreeSlotGenProg (cp, base)
-    insBindBackSlotGenProg ((((cp, base), b), k), pSlot)
-
-private theorem realizes_insAllocBackyard :
-    Realizes .exact insAllocBackyardProg
-      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := Unit))
-      (fun w (((cp, base), b), X) s =>
-        ∃ (c U V w₀ n_max : ℕ) (fs : FastState),
-          WhpLargeEnv c U V w₀ n_max w base ∧
-          cp = mkWhpCoreParams c U V w₀ n_max ∧
-          FastMemRep base c U V w₀ n_max fs s.mem ∧
-          b < numBucketsWhp n_max ∧
-          capFrontWhp n_max ≤ X ∧
-          X < totalLocalCoordsWhp n_max ∧
-          0 < fs.poolFreeTop ∧
-          fs.poolFreeTop ≤ poolSizeWhp n_max ∧
-          fs.poolFreeStack (fs.poolFreeTop - 1) < poolSizeWhp n_max)
-      (fun _ _ => 0) := by
-  unfold insAllocBackyardProg
-  realize [realizes_insPopFreeSlotGen, realizes_insBindBackSlotGen]
-  all_goals (
-    rcases d with ⟨⟨⟨cp, base⟩, b⟩, X⟩
-    dsimp only at *
-    obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hb, hcf, hX_tl, hpos, hle_ps, hp_lt⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h2tl := (large_index_bounds hth).2.2.1
-    have hk : X - capFrontWhp n_max < capBackWhp n_max := by
-      unfold totalLocalCoordsWhp at hX_tl; omega
-    obtain ⟨ht_st, ht_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-      (n_max := n_max) (by decide) hrep.2.2.1
-    obtain ⟨hp_st, hp_res, _, _⟩ :=
-      readPoolFreeStackGenProg_spec henv (by omega : fs.poolFreeTop - 1 < poolSizeWhp n_max)
-        hrep (s := s)
-    have hpop_res : (Memory.spec 0).clientResult s
-        (insPopFreeSlotGenProg (mkWhpCoreParams c U V w n_max, base)) =
-        fs.poolFreeStack (fs.poolFreeTop - 1) := by
-      unfold insPopFreeSlotGenProg
-      simp only [pure_bind, clientResult_bind, ht_st, ht_res, hp_st, hp_res,
-        clientResult_pure_whp]
-    simp only [hpop_res, wp_large_M hth, wp_large_capFront hth, wp_large_capBack hth,
-      wp_large_poolSize hth] at *
-    first
-    | omega
-    | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hpos, hle_ps⟩
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-  )
+    | (rw [wp_large_M hth] at hb
+       rw [wp_large_capBack hth] at hk ⊢
+       have hmcb := (large_index_bounds hth).1
+       have hidx := mul_add_lt_mul_bound hb hk
+       exact henv.fits_of_le_n_max (by omega)))
 
 /-- Allocate backyard slot at `(b, X)` when `capFrontWhp ≤ X` (`d = (((cp, base), b), X)`). -/
 @[irreducible] def fastInsertAllocGenProg :
@@ -210,7 +151,9 @@ private theorem realizes_insAllocBackyard :
   | (((cp, base), b), X) => do
     let cf ← pure (wpCapFront cp)
     if cf ≤ X then
-      insAllocBackyardProg (((cp, base), b), X)
+      let k ← pure (X - cf)
+      let pSlot ← insPopFreeSlotGenProg (cp, base)
+      insBindBackSlotGenProg ((((cp, base), b), k), pSlot)
     else
       pure ()
 
@@ -231,14 +174,40 @@ theorem realizes_fastInsertAllocGen :
             fs.poolFreeStack (fs.poolFreeTop - 1) < poolSizeWhp n_max))
       (fun _ _ => 0) := by
   unfold fastInsertAllocGenProg
-  realize [realizes_insAllocBackyard]
-  rcases d with ⟨⟨⟨cp, base⟩, b⟩, X⟩
-  obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hb, hX_tl, hcf_fn⟩ := h
-  rcases henv.2.2 with ⟨rfl, hth, -⟩
-  simp only [wp_large_capFront hth] at *
-  have hcf : capFrontWhp n_max ≤ X := by omega
-  obtain ⟨hpos, hle_ps, hp_lt⟩ := hcf_fn hcf
-  exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hcf, hX_tl, hpos, hle_ps, hp_lt⟩
+  realize [realizes_insPopFreeSlotGen, realizes_insBindBackSlotGen]
+  all_goals (
+    rcases d with ⟨⟨⟨cp, base⟩, b⟩, X⟩
+    dsimp only at *
+    obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hb, hX_tl, hcf_fn⟩ := h
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
+    first
+    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+    | (rw [wp_large_M hth]
+       exact hb)
+    | (have hcf : wpCapFront (mkWhpCoreParams c U V w n_max) ≤ X := by omega
+       first
+       | exact hcf
+       | (rw [wp_large_capFront hth] at hcf ⊢
+          rw [wp_large_capBack hth]
+          unfold totalLocalCoordsWhp at hX_tl
+          omega)
+       | (rw [wp_large_capFront hth] at hcf
+          obtain ⟨hpos, hle_ps, hp_lt⟩ := hcf_fn hcf
+          first
+          | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hpos, hle_ps⟩
+          | (obtain ⟨ht_st, ht_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
+               (n_max := n_max) (by decide) hrep.2.2.1
+             obtain ⟨hp_st, hp_res, _, _⟩ :=
+               readPoolFreeStackGenProg_spec henv
+                 (by omega : fs.poolFreeTop - 1 < poolSizeWhp n_max) hrep (s := s)
+             have hpop_res : (Memory.spec 0).clientResult s
+                 (insPopFreeSlotGenProg (mkWhpCoreParams c U V w n_max, base)) =
+                 fs.poolFreeStack (fs.poolFreeTop - 1) := by
+               unfold insPopFreeSlotGenProg
+               simp only [pure_bind, clientResult_bind, ht_st, ht_res, hp_st, hp_res,
+                 clientResult_pure_whp]
+             rw [hpop_res, wp_large_poolSize hth]
+             exact hp_lt))))
 
 theorem fastInsertAllocGenProg_fastStep {c U V w n_max base b X : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
@@ -277,8 +246,8 @@ theorem fastInsertAllocGenProg_fastStep {c U V w n_max base b X : ℕ}
     obtain ⟨hwo_mc, hwo_vp, hwo_step⟩ := writePoolOwnerGenProg_fastStep henv hp_lt
       ((mul_add_lt_mul_bound hb hk).le.trans (large_index_bounds hth).1)
       hwb_step.2.1 hwb_step.2.2.1
-    unfold insAllocBackyardProg insPopFreeSlotGenProg insBindBackSlotGenProg
-    simp only [wp_large_capFront hth, wp_large_capBack hth, pure_bind]
+    unfold insPopFreeSlotGenProg insBindBackSlotGenProg
+    simp only [wp_large_capBack hth, pure_bind]
     exact CostBoundedStep.elim (.bind (.bind ⟨ht_st, ht_res, ht_mc.le, ht_vp⟩ <|
       .bind ⟨hp_st, hp_res, hp_mc.le, hp_vp⟩ <| .bind ⟨rfl, rfl, hwh_mc.le, hwh_vp⟩ (.pure _ _)) <|
       .bind ⟨rfl, rfl, hwb_mc.le, hwb_vp⟩ ⟨rfl, rfl, hwo_mc.le, hwo_vp⟩) (by omega)
@@ -313,18 +282,14 @@ theorem realizes_insWriteQVAtGen :
   realize [realizes_physSlotGen, realizes_writeQuotGen, realizes_writeValGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨cp, base⟩, b⟩, X⟩, ⟨q_val, v_val⟩⟩
-    dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep, hb, hX_tl, hbp, hq_lt⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    obtain ⟨hps_st, hps_res, hps_lt, _, _⟩ := physSlotGenProg_spec henv hb hX_tl hbp hrep (s := s)
-    obtain ⟨_, _, hwq_step⟩ := writeQuotGenProg_fastStep henv hps_lt hq_lt hseed hrep (s := s)
-    simp only [hps_st, hps_res, wp_large_nMax hth] at *
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
     | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, hX_tl, hbp⟩
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact hps_lt
-  )
+    | (obtain ⟨_, hps_res, hps_lt, _, _⟩ := physSlotGenProg_spec henv hb hX_tl hbp hrep (s := s)
+       rw [hps_res, wp_large_nMax hth]
+       exact hps_lt))
 
 theorem insWriteQVAtGenProg_fastStep {c U V w n_max base b X q_val v_val : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
@@ -377,20 +342,17 @@ private theorem realizes_insWriteCntLocGen :
   realize [realizes_writeBktFieldGen, realizes_writeFastLocGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨cp, base⟩, b⟩, X⟩, tag⟩
-    dsimp only at *
     obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hb, hX_tl⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h2tl := (large_index_bounds hth).2.2.1
-    simp only [wp_large_M hth, wp_large_totalLoc hth] at hb hX_tl ⊢
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
     | decide
     | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | exact hb
     | exact hX_tl
-  )
+    | (rw [wp_large_totalLoc hth] at hX_tl
+       have h2tl := (large_index_bounds hth).2.2.1
+       exact henv.fits_of_le_n_max (by omega)))
 
 private theorem insWriteCntLocGenProg_fastStep {c U V w n_max base b X tag : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
@@ -411,7 +373,7 @@ private theorem insWriteCntLocGenProg_fastStep {c U V w n_max base b X tag : ℕ
   have h2tl := (large_index_bounds henv.2.2.2.1).2.2.1
   obtain ⟨hwb_mc, hwb_vp, hwb_step⟩ := writeBktFieldGenProg_fastStep henv hb (by decide : 0 < 10)
     (by omega : X + 1 ≤ n_max) hseed hrep
-  simp only [setBktField] at hwb_step
+  dsimp only [setBktField] at hwb_step
   obtain ⟨hwl_mc, hwl_vp, hwl_step⟩ := writeFastLocGenProg_fastStep henv hb hX_tl htag
     hwb_step.2.1 hwb_step.2.2.1
   dsimp only
@@ -446,21 +408,18 @@ private theorem realizes_insIncLiveInsGen :
   realize [realizes_readBktFieldGen, realizes_writeBktFieldGen]
   all_goals (
     rcases d with ⟨⟨cp, base⟩, b⟩
-    dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hb, hlic⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    obtain ⟨h3_st, h3_res, _, _⟩ :=
-      readBktFieldGenProg_spec henv hb (by decide : 3 < 10) hrep (s := s)
-    simp only [getBktField] at h3_res
-    simp only [h3_st, h3_res, wp_large_M hth] at *
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
     | decide
     | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (liveInsCount_succ_le_n_max hth hlic)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact hb
-  )
+    | (rw [wp_large_M hth]; exact hb)
+    | (obtain ⟨_, h3_res, _, _⟩ :=
+         readBktFieldGenProg_spec henv hb (by decide : 3 < 10) hrep (s := s)
+       dsimp only [getBktField] at h3_res
+       rw [h3_res]
+       exact henv.fits_of_le_n_max (liveInsCount_succ_le_n_max hth hlic)))
 
 private theorem insIncLiveInsGenProg_fastStep {c U V w n_max base b : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {s : Memory.State}
@@ -478,10 +437,10 @@ private theorem insIncLiveInsGenProg_fastStep {c U V w n_max base b : ℕ}
         liveInsCount := Function.update fs.liveInsCount b (fs.liveInsCount b + 1) } s s' := by
   obtain ⟨h3_st, h3_res, h3_mc, h3_vp⟩ :=
     readBktFieldGenProg_spec henv hb (by decide : 3 < 10) hrep (s := s)
-  simp only [getBktField] at h3_res
+  dsimp only [getBktField] at h3_res
   obtain ⟨hwb_mc, hwb_vp, hwb_step⟩ := writeBktFieldGenProg_fastStep henv hb (by decide : 3 < 10)
     (liveInsCount_succ_le_n_max henv.2.2.2.1 hlic) hseed hrep (s := s)
-  simp only [setBktField] at hwb_step
+  dsimp only [setBktField] at hwb_step
   dsimp only
   unfold insIncLiveInsGenProg
   simp only [pure_bind]
@@ -521,31 +480,28 @@ theorem realizes_insFinishCollisionGen :
   realize [realizes_readHdr, realizes_insWriteCntLocGen, realizes_bufInsertGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨cp, base⟩, b⟩, X⟩, rKey⟩
-    dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, θ, fs, curMap, henv, rfl, hseed, hrep, hce, hb, hX_tl,
       hna_cap, hia_cap, hv_cur⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have h2w := henv.two_le_w
-    have htag_lt : 2 + fs.curEp < 4 := by rcases hce with hc | hc <;> omega
-    have hfit_tag : Fits w (2 + fs.curEp) := by
-      have h4 : 4 ≤ 2 ^ w := (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos h2w)
-      change 2 + fs.curEp < 2 ^ w; omega
-    obtain ⟨hep_st, hep_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-      (n_max := n_max) (by decide) hrep.2.2.2.1
-    obtain ⟨_, _, hwc_step⟩ :=
-      insWriteCntLocGenProg_fastStep henv hb hX_tl htag_lt hseed hrep (s := s)
-    simp only [hep_st, hep_res, wp_large_M hth, wp_large_totalLoc hth] at *
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr (by decide)
-    | exact hfit_tag
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact hb
-    | exact hX_tl
-    | exact ⟨c, U, V, w, n_max, _, curMap, henv, rfl, hce,
-        FastMemRep.buf_rep hce hwc_step.2.2.1, hv_cur, hna_cap, hia_cap, hb, hX_tl⟩
-  )
+    | (rw [wp_large_M hth]; exact hb)
+    | (rw [wp_large_totalLoc hth]; exact hX_tl)
+    | (obtain ⟨hep_st, hep_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
+         (n_max := n_max) (by decide) hrep.2.2.2.1
+       have htag_lt : 2 + fs.curEp < 4 := by rcases hce with hc | hc <;> omega
+       first
+       | (rw [hep_res]
+          have h4 : 4 ≤ 2 ^ w :=
+            (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos henv.two_le_w)
+          change 2 + fs.curEp < 2 ^ w; omega)
+       | (obtain ⟨_, _, hwc_step⟩ :=
+            insWriteCntLocGenProg_fastStep henv hb hX_tl htag_lt hseed hrep (s := s)
+          simp only [hep_st, hep_res]
+          exact ⟨c, U, V, w, n_max, _, curMap, henv, rfl, hce,
+            FastMemRep.buf_rep hce hwc_step.2.2.1, hv_cur, hna_cap, hia_cap, hb, hX_tl⟩)))
 
 /-- Finish direct insertion (`hasFpCollision = false`): write `bktCount`, `locState := 1`, insert
 `(fp, X)` into `slices lIdx`, and increment `liveInsCount b`. -/
@@ -582,24 +538,22 @@ theorem realizes_insFinishDirectGen :
     dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, θ, fs, lm, henv, rfl, hseed, hrep, hb, hX_tl, rfl,
       hlIdx, hfp_lt, hlic, hv_l⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
-    have hval_X := loc_lt_two_pow_valLaneBits hX_tl
-    obtain ⟨_, _, hwc_step⟩ :=
-      insWriteCntLocGenProg_fastStep henv hb hX_tl (by decide : 1 < 4) hseed hrep
-    obtain ⟨_, _, hbi_step⟩ :=
-      btreeInsertGenProg_fastStep henv hlIdx hlic
-        hwc_step.2.1 hwc_step.2.2.1 hv_l hfp_lt hval_X
-    simp only [wp_large_M hth, wp_large_totalLoc hth] at *
+    rcases henv.2.2 with ⟨rfl, hth, -⟩
     first
     | exact henv.fits_const (by decide)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact hb
-    | exact hX_tl
-    | exact ⟨c, U, V, w, n_max, fs.liveInsCount b, _, lm,
-        henv, rfl, hlIdx, hlic, FastMemRep.slice_rep hlIdx hwc_step.2.2.1, hv_l, hfp_lt, hval_X⟩
-    | exact ⟨c, U, V, w, n_max, _, henv, rfl, hbi_step.2.2.1, hb, hlic⟩
-  )
+    | (rw [wp_large_M hth]; exact hb)
+    | (rw [wp_large_totalLoc hth]; exact hX_tl)
+    | (have hval_X := loc_lt_two_pow_valLaneBits hX_tl
+       obtain ⟨_, _, hwc_step⟩ :=
+         insWriteCntLocGenProg_fastStep henv hb hX_tl (by decide : 1 < 4) hseed hrep
+       first
+       | exact ⟨c, U, V, w, n_max, fs.liveInsCount b, _, lm,
+           henv, rfl, hlIdx, hlic, FastMemRep.slice_rep hlIdx hwc_step.2.2.1, hv_l, hfp_lt, hval_X⟩
+       | (obtain ⟨_, _, hbi_step⟩ :=
+            btreeInsertGenProg_fastStep henv hlIdx hlic
+              hwc_step.2.1 hwc_step.2.2.1 hv_l hfp_lt hval_X
+          exact ⟨c, U, V, w, n_max, _, henv, rfl, hbi_step.2.2.1, hb, hlic⟩)))
 
 theorem insFinishCollisionGenProg_fastStep {c U V w n_max base b X rKey : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {curMap : ℕ → Option (ℕ × ℕ)} {s : Memory.State}

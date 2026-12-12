@@ -116,9 +116,11 @@ open Finset Cslib.BitString
 
 /-- Success probability of a read-once branching program `P : ReadOnceProgram m S (A × Bool)`
 equipped with a final-state decoder `guess : S → X` learning a uniformly random secret `x : X`
-from `m` independent uniformly random labeled samples `(a_i, M a_i x)`. -/
-@[expose] noncomputable def learningSuccProb {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
+from `m` independent uniformly random labeled samples `(a_i, M a_i x)` over nonempty finite spaces
+`A` and `X`. -/
+-- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
+@[expose, nolint unusedArguments] noncomputable def learningSuccProb {m : ℕ} {S A X : Type*}
+    [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) : ℝ :=
   (#{p : X × (Fin m → A) |
     guess (P.finalState fun i => (p.2 i, M (p.2 i) p.1)) = p.1} : ℝ) /
@@ -126,37 +128,39 @@ from `m` independent uniformly random labeled samples `(a_i, M a_i x)`. -/
 
 open Classical in
 /-- Three-parameter `(k, ℓ)`-`L₂`-extractor with error `2 ^ (-r)` ([GargRazTal2018, Definition
-2.1], written in probability-distribution form via `q x = f x / ∑ y, f y`): for every probability
-distribution `q : X → ℝ` with collision probability `∑ x, q x ^ 2 ≤ 2 ^ (2 * ℓ) / |X|`
-(equivalently `‖f‖₂ / ‖f‖₁ ≤ 2 ^ ℓ` under uniform-expectation norms
-`‖f‖_p = (𝔼_x |f x| ^ p) ^ (1 / p)`), at most `2 ^ (-k) * |A|` rows `a : A` satisfy
+2.1], written in probability-distribution form via `q x = f x / ∑ y, f y`) over nonempty finite
+spaces `A` and `X`: for every probability distribution `q : X → ℝ` with collision probability
+`∑ x, q x ^ 2 ≤ 2 ^ (2 * ℓ) / |X|` (equivalently `‖f‖₂ / ‖f‖₁ ≤ 2 ^ ℓ` under uniform-expectation
+norms `‖f‖_p = (𝔼_x |f x| ^ p) ^ (1 / p)`), at most `2 ^ (-k) * |A|` rows `a : A` satisfy
 `|∑ x, q x * signVal (M a x)| ≥ 2 ^ (-r)`.
 
 The full three-parameter `Ω(k * ℓ)`-memory / `2 ^ Ω(r)`-sample lower bound of
 [GargRazTal2018, Theorem 1] is tracked in `#11937`; this module proves the specialization under
 the strictly stronger two-parameter second-moment condition `IsSecondMomentExtractor`
 (`learningSuccProb_le_of_isSecondMomentExtractor`). -/
-@[expose] def IsL2Extractor {A X : Type*} [Fintype A] [Fintype X]
-    (M : A → X → Bool) (k ℓ r : ℝ) : Prop :=
+-- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
+@[expose, nolint unusedArguments] def IsL2Extractor {A X : Type*} [Fintype A] [Fintype X]
+    [Nonempty A] [Nonempty X] (M : A → X → Bool) (k ℓ r : ℝ) : Prop :=
   ∀ q : X → ℝ,
     (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
     (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ (2 * ℓ) / Fintype.card X) →
     (#{a : A | (2 : ℝ) ^ (-r) ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
       (2 : ℝ) ^ (-k)
 
-/-- Two-parameter second-moment extractor condition — a strictly stronger specialization of the
-three-parameter `(k, ℓ)`-`L₂`-extractor with error `2 ^ (-r)` (`IsL2Extractor`,
-[GargRazTal2018, Definition 2.1]): for every probability distribution `q : X → ℝ` with collision
-probability `∑ x, q x ^ 2 ≤ 2 ^ ℓ_def / |X|`, the mean squared signed bias
-`(∑ a, (∑ x, q x * signVal (M a x)) ^ 2) / |A|` over uniform `a : A` is at most
+/-- Two-parameter second-moment extractor condition over nonempty finite spaces `A` and `X` — a
+strictly stronger specialization of the three-parameter `(k, ℓ)`-`L₂`-extractor with error
+`2 ^ (-r)` (`IsL2Extractor`, [GargRazTal2018, Definition 2.1]): for every probability distribution
+`q : X → ℝ` with collision probability `∑ x, q x ^ 2 ≤ 2 ^ ℓ_def / |X|`, the mean squared signed
+bias `(∑ a, (∑ x, q x * signVal (M a x)) ^ 2) / |A|` over uniform `a : A` is at most
 `2 ^ (-(2 * r_exp))`.
 
 By Markov's inequality (`IsSecondMomentExtractor.toL2Extractor`), `IsSecondMomentExtractor M
 ℓ_def r_exp` implies `IsL2Extractor M (2 * (r_exp - r')) (ℓ_def / 2) r'` for every `r' : ℝ`;
 conversely, `IsL2Extractor M k (ℓ_def / 2) r` only bounds the second moment with exponent
 roughly `min k (2 * r) / 2`. -/
-@[expose] def IsSecondMomentExtractor {A X : Type*} [Fintype A] [Fintype X]
-    (M : A → X → Bool) (ℓ_def r_exp : ℝ) : Prop :=
+-- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
+@[expose, nolint unusedArguments] def IsSecondMomentExtractor {A X : Type*} [Fintype A] [Fintype X]
+    [Nonempty A] [Nonempty X] (M : A → X → Bool) (ℓ_def r_exp : ℝ) : Prop :=
   ∀ q : X → ℝ,
     (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
     (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X) →
@@ -167,7 +171,7 @@ roughly `min k (2 * r) / 2`. -/
 `(ℓ_def, r_exp)`-second-moment extractor is a `(2 * (r_exp - r'), ℓ_def / 2, r')`-`L₂`-extractor
 in the three-parameter sense of [GargRazTal2018, Definition 2.1] for every `r' : ℝ`. -/
 theorem IsSecondMomentExtractor.toL2Extractor {A X : Type*} [Fintype A] [Fintype X]
-    {M : A → X → Bool} {ℓ_def r_exp : ℝ}
+    [Nonempty A] [Nonempty X] {M : A → X → Bool} {ℓ_def r_exp : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (r' : ℝ) :
     IsL2Extractor M (2 * (r_exp - r')) (ℓ_def / 2) r' := by
   classical
@@ -175,32 +179,29 @@ theorem IsSecondMomentExtractor.toL2Extractor {A X : Type*} [Fintype A] [Fintype
   have hq2' : ∑ x, q x ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X := by
     have h2 : 2 * (ℓ_def / 2) = ℓ_def := by ring
     rwa [h2] at hq2
-  by_cases hA : Fintype.card A = 0
-  · simp only [hA, Nat.cast_zero, div_zero]
-    positivity
-  · have hApos : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hA)
-    have hExt_q := hExt q hq0 hq1 hq2'
-    have hmarkov :
-        ((2 : ℝ) ^ (-r')) ^ 2 *
-          (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) ≤
-        ∑ a : A, (∑ x : X, q x * signVal (M a x)) ^ 2 := by
-      rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
-      refine Finset.sum_le_sum fun a _ => ?_
-      split_ifs with ha
-      · rw [Nat.cast_one, mul_one]
-        conv_rhs => rw [← sq_abs]
-        exact pow_le_pow_left₀ (by positivity) ha 2
-      · simp only [Nat.cast_zero, mul_zero]
-        exact sq_nonneg _
-    have hthr2 : (0 : ℝ) < ((2 : ℝ) ^ (-r')) ^ 2 := by positivity
-    have hdiv :
-        (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
-        (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 := by
-      rw [le_div_iff₀' hthr2, ← mul_div_assoc]
-      exact (div_le_div_of_nonneg_right hmarkov hApos.le).trans hExt_q
-    have hsimp : (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 =
-        (2 : ℝ) ^ (-(2 * (r_exp - r'))) := by real_log
-    exact hdiv.trans_eq hsimp
+  have hApos : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
+  have hExt_q := hExt q hq0 hq1 hq2'
+  have hmarkov :
+      ((2 : ℝ) ^ (-r')) ^ 2 *
+        (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) ≤
+      ∑ a : A, (∑ x : X, q x * signVal (M a x)) ^ 2 := by
+    rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
+    refine Finset.sum_le_sum fun a _ => ?_
+    split_ifs with ha
+    · rw [Nat.cast_one, mul_one]
+      conv_rhs => rw [← sq_abs]
+      exact pow_le_pow_left₀ (by positivity) ha 2
+    · simp only [Nat.cast_zero, mul_zero]
+      exact sq_nonneg _
+  have hthr2 : (0 : ℝ) < ((2 : ℝ) ^ (-r')) ^ 2 := by positivity
+  have hdiv :
+      (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
+      (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 := by
+    rw [le_div_iff₀' hthr2, ← mul_div_assoc]
+    exact (div_le_div_of_nonneg_right hmarkov hApos.le).trans hExt_q
+  have hsimp : (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 =
+      (2 : ℝ) ^ (-(2 * (r_exp - r'))) := by real_log
+  exact hdiv.trans_eq hsimp
 
 /-- **Hadamard second-moment extractor**: for every `n : ℕ` and `c : ℝ`, inner product modulo two
 `fun a x : BitString n => a ⬝ᵥ x` satisfies `IsSecondMomentExtractor` with collision-entropy
@@ -227,28 +228,20 @@ theorem isSecondMomentExtractor_dotProduct (n : ℕ) (c : ℝ) :
     _ = (2 : ℝ) ^ (-(2 * ((1 - c) * n / 2))) := by real_log
 
 private theorem learningSuccProb_le_of_card_le {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
+    [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) {c : ℕ}
     (hcard_le :
       #{p : X × (Fin m → A) | guess (P.finalState fun i => (p.2 i, M (p.2 i) p.1)) = p.1} ≤
       Fintype.card (Fin m → A) * c) :
     learningSuccProb P guess M ≤ (c : ℝ) / Fintype.card X := by
-  by_cases hzero : Fintype.card X = 0 ∨ Fintype.card (Fin m → A) = 0
-  · unfold learningSuccProb
-    rw [Fintype.card_prod, Nat.cast_mul]
-    rcases hzero with hX | hA
-    · simp only [hX, Nat.cast_zero, zero_mul, div_zero, le_rfl]
-    · simp only [hA, Nat.cast_zero, mul_zero, div_zero]
-      positivity
-  push Not at hzero
-  have hA_pos : (0 : ℝ) < Fintype.card (Fin m → A) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hzero.2)
-  have hX_pos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hzero.1)
+  have hA_pos : (0 : ℝ) < Fintype.card (Fin m → A) := Nat.cast_pos.mpr Fintype.card_pos
+  have hX_pos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
   unfold learningSuccProb
   rw [Fintype.card_prod, Nat.cast_mul, div_le_div_iff₀ (mul_pos hX_pos hA_pos) hX_pos]
   cast_nlinarith [hcard_le]
 
 private theorem learningSuccProb_le_inv_card_of_subsingleton {m : ℕ} {S A X : Type*}
-    [Subsingleton S] [Fintype A] [Fintype X] [DecidableEq X]
+    [Subsingleton S] [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) :
     learningSuccProb P guess M ≤ 1 / Fintype.card X := by
   have hinj : Set.InjOn (fun p : X × (Fin m → A) => p.2)
@@ -272,7 +265,7 @@ private theorem learningSuccProb_le_inv_card_of_subsingleton {m : ℕ} {S A X : 
 `ReadOnceProgram m S (A × Bool)` with final-state decoder `guess : S → X` (of arbitrary width)
 achieves success probability at most `2 ^ m / |X|`. -/
 theorem learningSuccProb_le_two_pow_div_card {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
+    [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) :
     learningSuccProb P guess M ≤ (2 : ℝ) ^ m / Fintype.card X := by
   have hfiber : ∀ samples : Fin m → A,
@@ -1128,7 +1121,7 @@ private theorem l2_truncPost_div_le [Nonempty X]
   exact hsq.trans ((div_le_div_of_nonneg_right hL2_post (sq_nonneg α)).trans h2')
 
 open Classical in
-private theorem card_badEdge_div_le [Nonempty X]
+private theorem card_badEdge_div_le [Nonempty A] [Nonempty X]
     (L : ReadOnceProgram m S (A × Bool)) {M : A → X → Bool} {ℓ_def r_exp ℓ₀ ℓ₁ r' : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (hℓ01 : 2 ≤ ℓ₁ - ℓ₀) (hℓdef : ℓ₀ + 1 ≤ ℓ_def)
     (t : ℕ) (s : S) (hpos : 0 < vProb L M ℓ₀ ℓ₁ r' t s) (hns : ¬ isSigVert L M ℓ₀ ℓ₁ r' t s) :
@@ -1529,7 +1522,7 @@ private theorem l2_truncPost_mul_le [Nonempty X]
         div_le_div_of_nonneg_right
           (Real.rpow_le_rpow_of_exponent_le (by norm_num) hℓ1_def) (Nat.cast_nonneg _)
 
-private theorem avg_secondMoment_sq_le [Nonempty X]
+private theorem avg_secondMoment_sq_le [Nonempty A] [Nonempty X]
     (L : ReadOnceProgram m S (A × Bool)) {M : A → X → Bool} {ℓ_def r_exp ℓ₀ ℓ₁ r' : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (hℓ1_def : 2 * ℓ₁ + 3 ≤ ℓ_def)
     {f : X → ℝ} (hf0 : ∀ x, 0 ≤ f x) (hf_ub : ∀ x, f x ≤ 4 * (2 : ℝ) ^ ℓ₁)
@@ -2410,50 +2403,6 @@ private theorem mul_rpow_neg_le_quarter {m : ℕ} {ρ e : ℝ}
     positivity
   · real_log [hm]
 
-private theorem learningSuccProb_le_of_empty {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
-    {ℓ_def ρ : ℝ} (hℓ0 : 0 ≤ ℓ_def)
-    (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool)
-    (hempty : IsEmpty X ∨ IsEmpty A) :
-    learningSuccProb P guess M ≤
-      (3 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) + (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) := by
-  have h1 : (0 : ℝ) ≤ (3 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by positivity
-  have h2 : (0 : ℝ) ≤ (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) := by positivity
-  rcases hempty with hX | hA
-  · have hzero : learningSuccProb P guess M = 0 := by
-      unfold learningSuccProb
-      rw [Fintype.card_prod, Fintype.card_eq_zero, zero_mul, Nat.cast_zero, div_zero]
-    linarith
-  · rcases m with _ | m'
-    · by_cases hX0 : Fintype.card X = 0
-      · have hzero : learningSuccProb P guess M = 0 := by
-          unfold learningSuccProb
-          rw [Fintype.card_prod, hX0, zero_mul, Nat.cast_zero, div_zero]
-        linarith
-      · have hX_pos : 0 < Fintype.card X := Nat.pos_of_ne_zero hX0
-        have hX1 : (1 : ℝ) ≤ Fintype.card X := by cast_linarith
-        have hsqrt_le : Real.sqrt (Fintype.card X) ≤ Fintype.card X := by
-          have hsq : Real.sqrt (Fintype.card X) ^ 2 ≤ (Fintype.card X : ℝ) ^ 2 := by
-            rw [Real.sq_sqrt (by positivity)]
-            nlinarith
-          nlinarith [Real.sqrt_nonneg (Fintype.card X)]
-        have hqb := learningSuccProb_le_two_pow_div_card P guess M
-        rw [pow_zero] at hqb
-        have hinv : (1 : ℝ) / Fintype.card X ≤ 1 / Real.sqrt (Fintype.card X) :=
-          one_div_le_one_div_of_le (Real.sqrt_pos.mpr (by linarith)) hsqrt_le
-        have hpow1 : (1 : ℝ) ≤ (2 : ℝ) ^ (ℓ_def / 12) :=
-          Real.one_le_rpow (by norm_num) (by linarith)
-        have hdiv : (1 : ℝ) / Real.sqrt (Fintype.card X) ≤
-            (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) :=
-          div_le_div_of_nonneg_right hpow1 (Real.sqrt_nonneg _)
-        linarith
-    · have hzero : learningSuccProb P guess M = 0 := by
-        unfold learningSuccProb
-        have : IsEmpty (Fin (m' + 1) → A) := ⟨fun f => hA.false (f 0)⟩
-        rw [Fintype.card_prod, Fintype.card_eq_zero (α := Fin (m' + 1) → A), mul_zero,
-          Nat.cast_zero, div_zero]
-      linarith
-
 /-- **Second-moment extractor memory-sample lower bound** (a step toward
 [GargRazTal2018, Theorem 1], tracked in `#11937`): under the strictly stronger two-parameter
 second-moment condition `IsSecondMomentExtractor M ℓ_def r_exp` with `36 ≤ ℓ_def` and
@@ -2467,7 +2416,7 @@ memory `Ω(k * ℓ)` or `2 ^ Ω(r)` samples, this second-moment specialization b
 exponent by `Θ(min ℓ_def r_exp * ℓ_def)` and does not recover `Ω(k * ℓ)` when `k ≫ ℓ` or
 `k ≫ r` (tracked in `#11937`). -/
 theorem learningSuccProb_le_of_isSecondMomentExtractor {m : ℕ} {S A X : Type*}
-    [Fintype S] [Fintype A] [Fintype X] [DecidableEq X]
+    [Fintype S] [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     {M : A → X → Bool} {ℓ_def r_exp : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (hℓ : 36 ≤ ℓ_def) (hr : 16 ≤ r_exp)
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X)
@@ -2476,12 +2425,6 @@ theorem learningSuccProb_le_of_isSecondMomentExtractor {m : ℕ} {S A X : Type*}
     learningSuccProb P guess M ≤
       (3 / 4 : ℝ) * (2 : ℝ) ^ (-(min (ℓ_def / 4) (r_exp / 2) / 3)) +
         (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) := by
-  by_cases hX : IsEmpty X
-  · exact learningSuccProb_le_of_empty (by linarith) P guess M (Or.inl hX)
-  by_cases hA : IsEmpty A
-  · exact learningSuccProb_le_of_empty (by linarith) P guess M (Or.inr hA)
-  have : Nonempty X := not_isEmpty_iff.mp hX
-  have : Nonempty A := not_isEmpty_iff.mp hA
   set ρ : ℝ := min (ℓ_def / 4) (r_exp / 2)
   have hρ_le_ℓ : ρ ≤ ℓ_def / 4 := min_le_left _ _
   have hρ_le_r : ρ ≤ r_exp / 2 := min_le_right _ _

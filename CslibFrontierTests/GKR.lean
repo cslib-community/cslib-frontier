@@ -28,7 +28,10 @@ Consolidated `module`-client executable and boundary witnesses for `Cslib.Intera
   (`evalWiringByEnumeration`) including zero/composite moduli, short/long padding, and false
   `2 ^ 64` layer wraparound rejection.
 * Exponential-width (`2 ^ 60` gates/layer, depth `65`), non-zero arithmetic, mixed add/mul
-  subcube-clause, and small/zero-modulus boundary instances on `UniformGKRFamily`.
+  subcube-clause, and small/zero/composite-modulus boundary instances on `IsLogSpaceUniform`
+  families (`exists_complete_sound_uniformVerifier`, `exists_isOraclePPTOn_verifierWithLineCheck`,
+  `exists_time_uniformVerifier_of_succinct`, `exists_isInteractiveProof_uniform`, `mem_IP_uniform`,
+  and `verifierWithLineCheck_of_lt_minModulus`).
 * Unbounded-depth Boolean-word GKR family (`GKRDepthTime`).
 -/
 
@@ -152,7 +155,15 @@ private def expBadInst : Instance PowerSumParams where
   input := []
   claimedOutput := [1]
 
-private theorem expZeroInst_correct : expZeroInst.CorrectOutputFor powerSumGKRFamily.circuit := by
+/-- Composite-modulus instance exceeding `4 * layerCost`, rejected by deterministic primality
+testing in `exists_isInteractiveProof_uniform`. -/
+private def expCompositeInst : Instance PowerSumParams where
+  index := expPS
+  modulus := 1000000
+  input := []
+  claimedOutput := [0]
+
+private theorem expZeroInst_correct : expZeroInst.CorrectOutputFor powerSumCircuit := by
   rw [Instance.CorrectOutputFor]
   funext a
   have ha : a = fun j => j.elim0 := funext fun j => j.elim0
@@ -166,7 +177,7 @@ private theorem expZeroInst_correct : expZeroInst.CorrectOutputFor powerSumGKRFa
   rw [hzero, LayeredCircuit.output, powerSumCircuit_value_zero_eq]
   simp [tableFn, binaryValue]
 
-private theorem expBadInst_incorrect : ¬ expBadInst.CorrectOutputFor powerSumGKRFamily.circuit := by
+private theorem expBadInst_incorrect : ¬ expBadInst.CorrectOutputFor powerSumCircuit := by
   intro h
   have hEval := congrFun h (fun j => j.elim0)
   have hzero : tableFn 1000003 ((powerSumCircuit expPS).width 0) [] = fun _ => 0 := by
@@ -181,26 +192,64 @@ private theorem expBadInst_incorrect : ¬ expBadInst.CorrectOutputFor powerSumGK
   revert h10
   decide
 
+-- Strict word verifier obtained from Boolean wiring uniformity alone rejects the false claim.
 example :
-    (∃ P : Cslib.Complexity.Prover Unit,
-      Complexity.acceptProb (powerSumGKRFamily.verifier expZeroInst) P = 1) ∧
-    (∀ P : Cslib.Complexity.Prover Unit,
-      Complexity.acceptProb (powerSumGKRFamily.verifier expBadInst) P ≤ 10356 / 1000003) ∧
-    (∃ V : PrimeInstance PowerSumParams → WordOracleComp Unit Bool,
-      (∃ P, 1 ≤ acceptProb (V ⟨expZeroInst, by unfold expZeroInst; norm_num⟩) P) ∧
-      ∀ P, acceptProb (V ⟨expBadInst, by unfold expBadInst; norm_num⟩) P ≤ 1 / 3) := by
-  refine ⟨powerSumGKRFamily.acceptProb_verifier_complete expZeroInst
-      (by unfold expZeroInst; norm_num) (by decide) expZeroInst_correct,
-    fun P => ?_, ?_⟩
-  · have h := powerSumGKRFamily.acceptProb_verifier_sound expBadInst
-      (by unfold expBadInst; norm_num) expBadInst_incorrect P
-    have hCost : layerCost (powerSumCircuit expPS) = 10356 := by decide
-    simpa [expBadInst, powerSumGKRFamily, hCost] using h
-  · obtain ⟨V, _, hV⟩ := exists_isInteractiveProof_uniform_primeInstance powerSumGKRFamily.uniform
-    have h4 : 4 * layerCost (powerSumCircuit expPS) ≤ 1000003 := by decide
-    exact ⟨V, hV.complete ⟨expZeroInst, by unfold expZeroInst; norm_num⟩ ⟨h4, expZeroInst_correct⟩,
-      fun P => hV.sound ⟨expBadInst, by unfold expBadInst; norm_num⟩
-        (fun h => expBadInst_incorrect h.2) P⟩
+    ∃ check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool,
+      IsOraclePPTOn (encInstance PowerSumParams encPowerSumParams) encBool
+        (verifierWithLineCheck powerSumCircuit check) ∧
+      ∀ P, acceptProb (verifierWithLineCheck powerSumCircuit check expBadInst) P ≤
+        10356 / 1000003 + 1 / 100 := by
+  obtain ⟨check, hclock, _, _, hs⟩ :=
+    exists_isOraclePPTOn_verifierWithLineCheck isLogSpaceUniform_powerSumCircuit
+  refine ⟨check, hclock, fun P => ?_⟩
+  have h := acceptProb_verifierWithLineCheck_sound powerSumCircuit check hs expBadInst
+    (by unfold expBadInst; norm_num) expBadInst_incorrect P
+  have hCost : layerCost (powerSumCircuit expPS) = 10356 := by decide
+  simpa [expBadInst, hCost] using h
+
+-- One uniform verifier on the general `Instance PowerSumParams` type accepts the valid prime
+-- instance, rejects the false claim, and rejects a large composite modulus via AKS primality.
+example :
+    4 * layerCost (powerSumCircuit expPS) ≤ expCompositeInst.modulus ∧
+    ∃ V : Instance PowerSumParams → FunctionOracleComp Unit Bool,
+      IsOraclePPTOn (encInstance PowerSumParams encPowerSumParams) encBool V ∧
+      (∃ P, 1 ≤ acceptProb (V expZeroInst) P) ∧
+      (∀ P, acceptProb (V expBadInst) P ≤ 1 / 3) ∧
+      (∀ P, acceptProb (V expCompositeInst) P ≤ 1 / 3) := by
+  obtain ⟨V, hPPT, hV⟩ := exists_isInteractiveProof_uniform isLogSpaceUniform_powerSumCircuit
+  refine ⟨by decide, V, hPPT,
+    hV.complete expZeroInst ⟨by unfold expZeroInst; norm_num, by decide, expZeroInst_correct⟩,
+    hV.sound expBadInst (fun ⟨_, _, h⟩ => expBadInst_incorrect h),
+    hV.sound expCompositeInst (fun ⟨hp, _, _⟩ => by unfold expCompositeInst at hp; norm_num at hp)⟩
+
+-- Fixed depth-65 circuit and modulus: affine clock over all input tables.
+example :
+    ∃ (check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool)
+      (t : Instance PowerSumParams → ℕ) (c : ℕ),
+      ComputesOracleInTimeOn (encInstance PowerSumParams encPowerSumParams) encBool t
+        (verifierWithLineCheck powerSumCircuit check) ∧
+      (∀ xs, t {expZeroInst with input := xs} ≤ ((encNatList xs).length + 1) * c) ∧
+      ∃ P, acceptProb (verifierWithLineCheck powerSumCircuit check expZeroInst) P = 1 := by
+  let inputs (xs : List ℕ) := {expZeroInst with input := xs}
+  let S := 66 * 2 ^ 60
+  obtain ⟨check, t, Q, hm, _, htime, hc, _⟩ := exists_time_uniformVerifier_of_succinct
+    isLogSpaceUniform_powerSumCircuit inputs (fun _ => S)
+    (fun _ => by change 2 ^ (powerSumCircuit expPS).width 0 ≤ 66 * 2 ^ 60; decide)
+    (PolyBounded.const (expZeroInst.controlLength encPowerSumParams))
+  exact ⟨check, t, Q S.log2, hm, htime, hc expZeroInst (by unfold expZeroInst; norm_num)
+    (by decide) expZeroInst_correct⟩
+
+example :
+    expZeroInst ∈
+      {a : Instance PowerSumParams |
+        a.modulus.Prime ∧ 4 * layerCost (powerSumCircuit a.index) ≤ a.modulus ∧
+          a.CorrectOutputFor powerSumCircuit} ∧
+    {a : Instance PowerSumParams |
+      a.modulus.Prime ∧ 4 * layerCost (powerSumCircuit a.index) ≤ a.modulus ∧
+        a.CorrectOutputFor powerSumCircuit} ∈
+      IP (encInstance PowerSumParams encPowerSumParams) :=
+  ⟨⟨by unfold expZeroInst; norm_num, by decide, expZeroInst_correct⟩,
+    mem_IP_uniform isLogSpaceUniform_powerSumCircuit⟩
 
 private def smallPS : PowerSumParams := ⟨1, 2, 1⟩
 
@@ -216,36 +265,45 @@ private def smallBadInst : Instance PowerSumParams where
   input := [3, 5]
   claimedOutput := [273]
 
-private theorem smallInst_correct : smallInst.CorrectOutputFor powerSumGKRFamily.circuit := by
+private theorem smallInst_correct : smallInst.CorrectOutputFor powerSumCircuit := by
   rw [Instance.CorrectOutputFor]
   funext a
   have ha : a = fun j => j.elim0 := funext fun j => j.elim0
   subst ha
   decide
 
-private theorem smallBadInst_incorrect :
-    ¬ smallBadInst.CorrectOutputFor powerSumGKRFamily.circuit := by
+private theorem smallBadInst_incorrect : ¬ smallBadInst.CorrectOutputFor powerSumCircuit := by
   intro h
   have hEval := congrFun h (fun j => j.elim0)
   revert hEval
   decide
 
 example :
-    (∃ P : Cslib.Complexity.Prover Unit,
-      Complexity.acceptProb (powerSumGKRFamily.verifier smallInst) P = 1) ∧
-    (∀ P : Cslib.Complexity.Prover Unit,
-      Complexity.acceptProb (powerSumGKRFamily.verifier smallBadInst) P ≤ 31 / 1009) ∧
-    powerSumGKRFamily.verifier { smallInst with modulus := 2 } = pure false ∧
-    powerSumGKRFamily.verifier { smallInst with modulus := 0 } = pure false := by
-  refine ⟨powerSumGKRFamily.acceptProb_verifier_complete smallInst (by unfold smallInst; norm_num)
-      (by decide) smallInst_correct,
+    ∃ check : LineEquation PowerSumParams → FunctionOracleComp Unit Bool,
+      (∃ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck powerSumCircuit check smallInst) P = 1) ∧
+      (∀ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck powerSumCircuit check smallBadInst) P ≤
+          31 / 1009 + 1 / 100) ∧
+      verifierWithLineCheck powerSumCircuit check { smallInst with modulus := 2 } = pure false ∧
+      verifierWithLineCheck powerSumCircuit check { smallInst with modulus := 0 } = pure false ∧
+      (∀ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb
+          (verifierWithLineCheck powerSumCircuit check { smallInst with modulus := 2 }) P = 0) := by
+  obtain ⟨check, _, hc, hs⟩ :=
+    exists_complete_sound_uniformVerifier isLogSpaceUniform_powerSumCircuit
+  refine ⟨check, hc smallInst (by unfold smallInst; norm_num) (by decide) smallInst_correct,
     fun P => ?_,
-    powerSumGKRFamily.verifier_of_lt_minModulus (by decide),
-    powerSumGKRFamily.verifier_of_lt_minModulus (by decide)⟩
-  have h := powerSumGKRFamily.acceptProb_verifier_sound smallBadInst
-    (by unfold smallBadInst; norm_num) smallBadInst_incorrect P
-  have hCost : layerCost (powerSumCircuit smallPS) = 31 := by decide
-  simpa [smallBadInst, powerSumGKRFamily, hCost] using h
+    verifierWithLineCheck_of_lt_minModulus powerSumCircuit check (by decide),
+    verifierWithLineCheck_of_lt_minModulus powerSumCircuit check (by decide),
+    fun P => ?_⟩
+  · have h := hs smallBadInst (by unfold smallBadInst; norm_num) smallBadInst_incorrect P
+    have hCost : layerCost (powerSumCircuit smallPS) = 31 := by decide
+    simpa [smallBadInst, hCost] using h
+  · refine Complexity.acceptProb_eq_zero P fun r hr => ?_
+    rw [verifierWithLineCheck_of_lt_minModulus powerSumCircuit check (by decide),
+      Complexity.Prover.run_pure, PMF.mem_support_pure_iff] at hr
+    simp [hr]
 
 private def encUnitIdx : Unit ↪ List Bool :=
   ⟨fun _ => [], fun _ _ _ => rfl⟩
@@ -269,13 +327,6 @@ private theorem fin_mixed_cases (a : Fin (mixedCircuit.width (0 + 1)) → Bool) 
   · exact Or.inr (funext fun j => by
       have hj : j = ⟨0, by omega⟩ := Fin.ext (by omega)
       rw [hj, h])
-
-private theorem mixedClauses_partition (i : ℕ) :
-    ClausesPartition (mixedWidth (i + 1)) mixedClauses := by
-  have hw : mixedWidth (i + 1) = 1 := ite_eq_right (Nat.succ_ne_zero i)
-  rw [hw]
-  intro a
-  rcases fin_mixed_cases a with rfl | rfl <;> decide
 
 private theorem isLogSpaceUniform_mixedCircuit :
     LayeredCircuit.IsLogSpaceUniform encUnitIdx (fun _ => mixedCircuit) := by
@@ -321,33 +372,43 @@ private theorem isLogSpaceUniform_mixedCircuit :
     obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
     rcases fin_mixed_cases a with rfl | rfl <;> decide
 
-private def mixedGKRFamily : UniformGKRFamily Unit encUnitIdx where
-  circuit := fun _ => mixedCircuit
-  evalWiring := fun q => evalClausesMod q.modulus (mixedWidth (q.layer + 1)) (mixedWidth q.layer)
-    q.gate mixedClauses q.z q.y q.w
-  uniform := isLogSpaceUniform_mixedCircuit
-  wiringMLE :=
-    hasPolyTimeWiringMLE_ofClauses
-      isLogSpaceUniform_mixedCircuit.width_polyTime
-      (ComputableInLogSpace.const mixedClauses).computableInPolyTime
-      (fun _ i _ => mixedClauses_partition i)
-
 private def mixedGoodInst : Instance Unit := ⟨(), 101, [3, 5, 7, 11], [8, 77]⟩
 private def mixedBadInst : Instance Unit := ⟨(), 101, [3, 5, 7, 11], [8, 78]⟩
 
+private theorem mixedGoodInst_correct :
+    mixedGoodInst.CorrectOutputFor (fun _ => mixedCircuit) := by
+  rw [Instance.CorrectOutputFor]
+  funext a
+  change tableFn 101 (mixedCircuit.width (0 + 1)) [8, 77] a =
+    mixedCircuit.output (tableFn 101 (mixedCircuit.width 0) [3, 5, 7, 11]) a
+  rcases fin_mixed_cases a with rfl | rfl <;> decide
+
+private theorem mixedBadInst_incorrect :
+    ¬ mixedBadInst.CorrectOutputFor (fun _ => mixedCircuit) := by
+  intro h
+  have hEval := congrFun h (fun _ => true)
+  revert hEval
+  decide
+
 example :
-    mixedGoodInst.CorrectOutputFor mixedGKRFamily.circuit ∧
-    ¬ mixedBadInst.CorrectOutputFor mixedGKRFamily.circuit := by
-  refine ⟨?_, ?_⟩
-  · rw [Instance.CorrectOutputFor]
-    funext a
-    change tableFn 101 (mixedCircuit.width (0 + 1)) [8, 77] a =
-      mixedCircuit.output (tableFn 101 (mixedCircuit.width 0) [3, 5, 7, 11]) a
-    rcases fin_mixed_cases a with rfl | rfl <;> decide
-  · intro h
-    have hEval := congrFun h (fun _ => true)
-    revert hEval
-    decide
+    (∃ check : LineEquation Unit → FunctionOracleComp Unit Bool,
+      (∃ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) check mixedGoodInst)
+          P = 1) ∧
+      ∀ P : Cslib.Complexity.Prover Unit,
+        Complexity.acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) check mixedBadInst)
+          P ≤ 12 / 101 + 1 / 100) ∧
+    {a : Instance Unit |
+      a.modulus.Prime ∧ 4 * layerCost mixedCircuit ≤ a.modulus ∧
+        a.CorrectOutputFor (fun _ => mixedCircuit)} ∈
+      IP (encInstance Unit encUnitIdx) := by
+  obtain ⟨check, _, hc, hs⟩ :=
+    exists_complete_sound_uniformVerifier isLogSpaceUniform_mixedCircuit
+  refine ⟨⟨check, hc mixedGoodInst (by unfold mixedGoodInst; norm_num) (by decide)
+    mixedGoodInst_correct, fun P => ?_⟩, mem_IP_uniform isLogSpaceUniform_mixedCircuit⟩
+  have h := hs mixedBadInst (by unfold mixedBadInst; norm_num) mixedBadInst_incorrect P
+  have hCost : layerCost mixedCircuit = 12 := by decide
+  simpa [mixedBadInst, hCost] using h
 
 end UniformVerifier
 
@@ -428,7 +489,7 @@ private theorem true_first_correct (p : ℕ) (suffix : List Bool) :
   simp [tableFn, List.ofFn_const, BitString.binaryValue_replicate_false]
 
 example :
-    ∃ (check : LineEquation ℕ → WordOracleComp Unit Bool) (t : Instance ℕ → ℕ)
+    ∃ (check : LineEquation ℕ → FunctionOracleComp Unit Bool) (t : Instance ℕ → ℕ)
       (Q : ℕ → ℕ),
     ComputesOracleInTimeOn (encInstance ℕ encNat) encBool t
       (verifierWithLineCheck depthCircuit check) ∧

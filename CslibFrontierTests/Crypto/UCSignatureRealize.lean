@@ -75,7 +75,7 @@ example (S : WordSignatureScheme)
           (by fun_prop)
       have hthen (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
           {rest : EnvParam →
-            WordOracleComp (WordInterface.exec sigPartyPort sigRealNetPort).Channel Bool}
+            FunctionOracleComp (WordInterface.exec sigPartyPort sigRealNetPort).Channel Bool}
           (hrest : IsOraclePPTOn encEnvParam encBool rest) :
           IsOraclePPTOn encEnvParam encBool (fun e => get q e >>= fun _ => rest e) :=
         (hget q).bind_with (second := fun e _ => rest e)

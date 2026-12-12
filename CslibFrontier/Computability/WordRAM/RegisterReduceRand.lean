@@ -44,7 +44,6 @@ namespace Cslib.WordRAM.RegisterReduce
 
 open Cslib.WordRAM
 open Cslib.WordRAM.FourRussians
-open Cslib.WordRAM.Resizable
 open Cslib.Probability
 open scoped ENNReal
 

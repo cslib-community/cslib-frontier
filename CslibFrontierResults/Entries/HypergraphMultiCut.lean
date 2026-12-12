@@ -20,10 +20,12 @@ register_result "hypergraph-cut-rank-and-balanced-bag-separators" where
   sources := [
     { paper := Diestel2025,
       theorem := "Lemma 12.3.1",
-      locator := "Graph Theory, 6th ed., free preview Ch12.pdf, §12.3 p. 368 (SHA-256 725aa7f4)" },
+      locator := "Graph Theory, 6th ed., free preview Ch12.pdf (54 pp., SHA-256 725aa7f4), §12.3 \
+        printed p. 368 (PDF p. 6)" },
     { paper := OumSurvey2016,
-      theorem := "Section 2.1 and Section 2.3 (F-cut-rank)",
-      locator := "arXiv:1601.03800v2, §2.1 p. 2 and §2.3 p. 4 (SHA-256 c08d60a4)" }
+      theorem := "Section 2.1 (cut-rank) and Section 2.3 (F-rank-width / F-cut-rank)",
+      locator := "arXiv:1601.03800v2 (27 Jul 2016, 14 pp., SHA-256 c08d60a4), §2.1 p. 2 and \
+        §2.3 pp. 3–4 (F-cut-rank on p. 4)" }
   ]
   theorems := [
     Cslib.HypergraphMultiCut.cooccurrenceMatrix_cutRank_le_partBoundaryIncRank,
@@ -40,7 +42,14 @@ register_result "hypergraph-cut-rank-and-balanced-bag-separators" where
     SimpleGraph.exists_subtree_centroid,
     SimpleGraph.mem_bag_of_mem_treeSide_and_notMem
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
+    review) against Diestel2025 \
+    https://www.math.uni-hamburg.de/home/diestel/books/graph.theory/preview/Ch12.pdf (54 pp., \
+    SHA-256 725aa7f4, §12.3 Lemma 12.3.1 printed p. 368 / PDF p. 6) and OumSurvey2016 \
+    https://arxiv.org/pdf/1601.03800v2 (14 pp., SHA-256 c08d60a4, §2.1 p. 2, §2.3 pp. 3–4). \
+    Verified SimpleGraph.treewidth, cooccurrenceMatrix, all 4 primary theorems, and all 7 \
+    corollaries."
   scope := "Over an arbitrary field K, establishes the hypergraph k-way cut-rank hierarchy \
     (H.cooccurrenceMatrix K).cutRank ≤ partBoundaryIncRank ≤ crossIncRank ≤ kWayCutSize and \
     vertex-separator cut-rank bounds (extending Oum's F-cut-rank framework; paywalled Oum2005 \

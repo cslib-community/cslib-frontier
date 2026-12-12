@@ -112,7 +112,8 @@ namespace Cslib.GameTheory.PredictionMarket
 
 /-- Decision problem **Indivisible Compound Order Matching**
 [PennockSami2007, Definition 26.3 & Theorem 26.7, pp. 659, 661]: lists of compound orders admitting
-an indivisible match (`α ∈ {0, 1}^m \ {0}` with nonnegative auctioneer surplus in every state). -/
+an indivisible match (`α ∈ {0, 1}^m` trading a positive quantity on at least one order,
+`∃ i, 0 < α i * |O[i].quantity|`, with nonnegative auctioneer surplus in every state). -/
 @[expose] def IndivisibleOrderMatching : Set (List CompoundOrder) :=
   {O | HasIndivisibleMatch O}
 
@@ -197,11 +198,20 @@ with a Boolean acceptance indicator `b : ι → Bool`. -/
 private theorem hasIndivisibleMatch_iff_exists_bool {O : List CompoundOrder} {ι : Type*}
     [Fintype ι] (e : ι ≃ Fin O.length) :
     HasIndivisibleMatch O ↔
-      ∃ b : ι → Bool, (∃ i, b i = true) ∧
+      ∃ b : ι → Bool, (∃ i, b i = true ∧ O[e i].quantity ≠ 0) ∧
         ∀ ω : ℕ → Bool, 0 ≤ ∑ i : ι, if b i then -orderPayoff O[e i] ω else 0 := by
   constructor
   · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
-    refine ⟨fun i => decide (α (e i) = 1), ⟨e.symm i₀, by simp [hi₀]⟩, fun ω => ?_⟩
+    have hα₀ : α i₀ = 1 := by
+      rcases h01 i₀ with h0 | h1
+      · simp [h0] at hi₀
+      · exact h1
+    have hq₀ : O[i₀].quantity ≠ 0 := by
+      intro hq
+      simp only [Fin.getElem_fin] at hq
+      simp [hq] at hi₀
+    refine ⟨fun i => decide (α (e i) = 1),
+      ⟨e.symm i₀, by simp [hα₀], by simpa using hq₀⟩, fun ω => ?_⟩
     have hsum : ∑ i : ι, (if decide (α (e i) = 1) then -orderPayoff O[e i] ω else 0) =
         auctioneerPayoff O α ω := by
       rw [auctioneerPayoff, ← Equiv.sum_comp e]
@@ -209,9 +219,9 @@ private theorem hasIndivisibleMatch_iff_exists_bool {O : List CompoundOrder} {ι
       rcases h01 (e i) with h | h <;> simp [h]
     rw [hsum]
     exact hpay ω
-  · rintro ⟨b, ⟨i₀, hi₀⟩, hpay⟩
+  · rintro ⟨b, ⟨i₀, hi₀, hq₀⟩, hpay⟩
     refine ⟨fun j => if b (e.symm j) then 1 else 0, fun j => by dsimp only; split_ifs <;> simp,
-      ⟨e i₀, by simp [hi₀]⟩, fun ω => ?_⟩
+      ⟨e i₀, by simpa [hi₀] using abs_pos.2 (Rat.cast_ne_zero (α := ℝ).2 hq₀)⟩, fun ω => ?_⟩
     have hsum : auctioneerPayoff O (fun j => if b (e.symm j) then 1 else 0) ω =
         ∑ i : ι, if b i then -orderPayoff O[e i] ω else 0 := by
       rw [auctioneerPayoff, ← Equiv.sum_comp e]
@@ -231,7 +241,8 @@ buy 1 unit of `S_{X₀ ∧ X₁}` at `0.4 = 2/5`, and sell 1 unit of `S_{X₀}` 
 yielding nonnegative auctioneer surplus `ϒ_auc = (0.1, 1.1, 0.1, 0.1)` across all 4 states. -/
 theorem exampleTwoEventOrders_mem_IndivisibleOrderMatching :
     exampleTwoEventOrders ∈ IndivisibleOrderMatching := by
-  refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
+  refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, by simp [exampleTwoEventOrders]⟩,
+    fun ω => ?_⟩
   simp only [exampleTwoEventOrders, auctioneerPayoff_cons, auctioneerPayoff_nil,
     Function.comp_apply, orderPayoff, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons,
     Clause.eval_nil, Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte, add_zero]
@@ -342,16 +353,30 @@ private theorem scaledAuctioneerPayoff_nonneg_iff (O : List CompoundOrder) (mask
   rw [← hcast, scaledAuctioneerPayoff_cast_eq]
   exact mul_nonneg_iff_of_pos_left hD
 
+private theorem any_maskSelect_iff {α : Type*} (l : List α) (mask : List Bool) (p : α → Bool) :
+    (maskSelect l mask).any p = true ↔
+      ∃ i : Fin l.length, mask.getD i.val false = true ∧ p l[i] = true := by
+  induction l generalizing mask with
+  | nil => simp
+  | cons a l ih =>
+    rw [maskSelect_cons, List.any_append, Bool.or_eq_true, ih]
+    change _ ↔ ∃ i : Fin (l.length + 1), mask.getD i.val false = true ∧ p (a :: l)[i] = true
+    rw [Fin.exists_fin_succ]
+    cases mask with
+    | nil => simp
+    | cons b bs =>
+      cases b <;> simp
+
 private theorem hasOneAccepted_iff (O : List CompoundOrder) (mask : List Bool) :
-    (List.range O.length).any (fun i => mask.getD i false) = true ↔
-      ∃ i : Fin O.length, (if mask.getD i.val false then (1 : ℝ) else 0) = 1 := by
-  simp only [List.any_eq_true, List.mem_range, Fin.exists_iff]
-  refine exists_congr fun i =>
-    ⟨fun ⟨hi, h⟩ => ⟨hi, by simp only [h, ↓reduceIte]⟩, fun ⟨hi, h⟩ => ⟨hi, ?_⟩⟩
-  cases hb : mask.getD i false
-  · simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
-    norm_num at h
-  · rfl
+    (maskSelect O mask).any (fun o => decide (o.quantity.num ≠ 0)) = true ↔
+      ∃ i : Fin O.length,
+        0 < (if mask.getD i.val false then (1 : ℝ) else 0) * |(O[i].quantity : ℝ)| := by
+  rw [any_maskSelect_iff]
+  refine exists_congr fun i => ?_
+  cases hb : mask.getD i.val false
+  · simp
+  · simp only [↓reduceIte, one_mul, true_and, decide_eq_true_eq, abs_pos, ne_eq,
+      Rat.cast_eq_zero, Rat.num_eq_zero]
 
 @[local fun_prop]
 private theorem computableInPolyTime_distinctOrderVars :
@@ -452,36 +477,42 @@ private theorem exists_mask_of_zero_one (O : List CompoundOrder) (α : Fin O.len
   rcases h01 i with h | h <;> simp [h]
 
 /-- Equivalence between `HasIndivisibleMatch O` and a length-`|encOrderList O|` acceptance bitmask
-having at least one accepted order and nonnegative integer-scaled surplus in every state. -/
+having at least one accepted nonzero-quantity order and nonnegative integer-scaled surplus in every
+state. -/
 private theorem hasIndivisibleMatch_iff_exists_mask (O : List CompoundOrder) :
     HasIndivisibleMatch O ↔
       ∃ mask : List Bool, mask.length = (encOrderList O).length ∧
-        (List.range O.length).any (fun i => mask.getD i false) = true ∧
+        (maskSelect O mask).any (fun o => decide (o.quantity.num ≠ 0)) = true ∧
         ∀ ω : ℕ → Bool, 0 ≤ scaledAuctioneerPayoff O mask ω := by
   constructor
   · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
     obtain ⟨mask, hlen, hget⟩ := exists_mask_of_zero_one O α h01
-    refine ⟨mask, hlen, (hasOneAccepted_iff O mask).mpr ⟨i₀, by rw [hget i₀, hi₀]⟩, fun ω => ?_⟩
+    refine ⟨mask, hlen, (hasOneAccepted_iff O mask).mpr ⟨i₀, (hget i₀).symm ▸ hi₀⟩,
+      fun ω => ?_⟩
     rw [scaledAuctioneerPayoff_nonneg_iff, funext hget]
     exact hpay ω
   · rintro ⟨mask, -, hone, hpay⟩
-    exact ⟨fun i => if mask.getD i.val false then 1 else 0,
-      fun i => by dsimp only; split_ifs <;> simp, (hasOneAccepted_iff O mask).mp hone,
+    refine ⟨fun i => if mask.getD i.val false then 1 else 0, fun i => ?_,
+      (hasOneAccepted_iff O mask).mp hone,
       fun ω => (scaledAuctioneerPayoff_nonneg_iff O mask ω).mp (hpay ω)⟩
+    dsimp only
+    split_ifs <;> simp
 
 /-! ### Theorem 26.6(i): `O(log n)`-event divisible matching reduces to `LPFeasibility` -/
 
 /-- Explicit integer linear program encoding `LogBoundedDivisibleOrderMatching C c`:
 if `LogBoundedEvents C c O` fails, outputs the trivially infeasible inequality `0 ≤ -1`; otherwise
-outputs `β_i ≥ 0` (`-β_i ≤ 0`), `∑ β_i ≥ 1` (`-∑ β_i ≤ -1`), and for every state `s < 2 ^ |E|`
-the denominator-cleared surplus inequality `∑_i intOrderPayoff O[i] (distinctState O s) * β_i ≤ 0`,
+outputs `β_i ≥ 0` (`-β_i ≤ 0`), `∑_{q_i ≠ 0} β_i ≥ 1` (`-∑_{q_i ≠ 0} β_i ≤ -1`), and for every state
+`s < 2 ^ |E|` the denominator-cleared surplus inequality
+`∑_i intOrderPayoff O[i] (distinctState O s) * β_i ≤ 0`,
 corresponding to `α_i = (q_i.den * p_i.den) * β_i`. -/
 private def logBoundedDivisibleToLP (C c : ℕ) (O : List CompoundOrder) : List LinearInequality :=
   if logBoundedCheck C c O then
     let nonnegRows : List LinearInequality :=
       (List.range O.length).map fun i =>
         ⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩
-    let sumRow : LinearInequality := ⟨List.replicate O.length (-1 : ℤ), -1⟩
+    let sumRow : LinearInequality :=
+      ⟨O.map fun o => if o.quantity.num = 0 then (0 : ℤ) else -1, -1⟩
     let stateRows : List LinearInequality :=
       (List.range (min (stateBound C c O) (2 ^ (distinctOrderVars O).length))).map fun s =>
         ⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩
@@ -490,42 +521,91 @@ private def logBoundedDivisibleToLP (C c : ℕ) (O : List CompoundOrder) : List 
     [⟨[], -1⟩]
 
 /-- Divisible matching with denominators cleared: writing `α_i = (q_i.den * p_i.den) * x_i` and
-normalising, `O` has a divisible match iff some `x ≥ 0` with `∑ i, x i ≥ 1` makes every
+normalising, `O` has a divisible match iff some `x ≥ 0` with `∑_{q_i ≠ 0} x i ≥ 1` makes every
 integer-scaled trader payoff `∑ i, intOrderPayoff O[i] ω * x i` nonpositive. -/
 private theorem hasDivisibleMatch_iff_exists_intOrderPayoff (O : List CompoundOrder) :
-    HasDivisibleMatch O ↔ ∃ x : Fin O.length → ℝ, 1 ≤ ∑ i, x i ∧ (∀ i, 0 ≤ x i) ∧
+    HasDivisibleMatch O ↔ ∃ x : Fin O.length → ℝ,
+      1 ≤ ∑ i, (if O[i].quantity.num = 0 then (0 : ℝ) else x i) ∧ (∀ i, 0 ≤ x i) ∧
       ∀ ω : ℕ → Bool, ∑ i, (intOrderPayoff O[i] ω : ℝ) * x i ≤ 0 := by
   let d (i : Fin O.length) : ℝ := (O[i].quantity.den : ℝ) * O[i].price.den
   have hd (i : Fin O.length) : 1 ≤ d i := one_le_den_mul_den O[i]
   have hd₀ (i : Fin O.length) : 0 < d i := zero_lt_one.trans_le (hd i)
+  have hint_zero (i : Fin O.length) (hq : O[i].quantity.num = 0) (ω : ℕ → Bool) :
+      intOrderPayoff O[i] ω = 0 := by
+    simp only [intOrderPayoff, hq, zero_mul, ite_self]
   -- Under `α = d * y` the auctioneer surplus is the negated integer-scaled trader payoff.
   have hpay (y : Fin O.length → ℝ) (ω : ℕ → Bool) :
       auctioneerPayoff O (fun i => d i * y i) ω = -∑ i, (intOrderPayoff O[i] ω : ℝ) * y i := by
     sum_ring [auctioneerPayoff, intOrderPayoff_cast_eq]
   constructor
   · rintro ⟨α, hα, ⟨i₀, hi₀⟩, hαpay⟩
+    have hα₀ : 0 < α i₀ := pos_of_mul_pos_left hi₀ (abs_nonneg _)
+    have hq₀ : O[i₀].quantity.num ≠ 0 := by
+      intro hq
+      have hq' : O[i₀].quantity = 0 := Rat.num_eq_zero.1 hq
+      simp only [Fin.getElem_fin] at hq'
+      simp [hq'] at hi₀
     have hαβ : α = fun i => d i * (α i / d i) :=
       funext fun i => (mul_div_cancel₀ _ (hd₀ i).ne').symm
     have hβ (i) : 0 ≤ α i / d i := div_nonneg (hα i).1 (hd₀ i).le
-    have ht : 0 < ∑ i, α i / d i :=
-      sum_pos' (fun i _ => hβ i) ⟨i₀, mem_univ _, div_pos hi₀ (hd₀ i₀)⟩
-    refine ⟨fun i => α i / d i / ∑ j, α j / d j, by rw [← sum_div, div_self ht.ne'],
-      fun i => div_nonneg (hβ i) ht.le, fun ω => ?_⟩
-    have h := hαpay ω
-    rw [hαβ, hpay] at h
-    simp only [mul_div_assoc', ← sum_div] at h ⊢
-    exact div_nonpos_of_nonpos_of_nonneg (by linarith) ht.le
+    set t : ℝ := ∑ i, if O[i].quantity.num = 0 then (0 : ℝ) else α i / d i
+    have ht : 0 < t :=
+      sum_pos' (fun i _ => by
+          split_ifs
+          · exact le_rfl
+          · exact hβ i)
+        ⟨i₀, mem_univ _, by
+          rw [ite_eq_right hq₀]
+          exact div_pos hα₀ (hd₀ i₀)⟩
+    refine ⟨fun i => α i / d i / t, ?_, fun i => div_nonneg (hβ i) ht.le, fun ω => ?_⟩
+    · have hsum : ∑ i, (if O[i].quantity.num = 0 then (0 : ℝ) else α i / d i / t) = t / t := by
+        rw [sum_div]
+        refine sum_congr rfl fun i _ => ?_
+        split_ifs <;> simp
+      rw [hsum, div_self ht.ne']
+    · have h := hαpay ω
+      rw [hαβ, hpay] at h
+      simp only [mul_div_assoc', ← sum_div] at h ⊢
+      exact div_nonpos_of_nonpos_of_nonneg (by linarith) ht.le
   · rintro ⟨x, hsum, hx, hxpay⟩
-    have hT : 0 < ∑ i, d i * x i := zero_lt_one.trans_le
-      (hsum.trans (sum_le_sum fun i _ => le_mul_of_one_le_left (hx i) (hd i)))
-    rw [hasDivisibleMatch_iff_exists_unit_sum]
-    refine ⟨fun i => d i * (x i / ∑ j, d j * x j),
-      fun i => mul_nonneg (hd₀ i).le (div_nonneg (hx i) hT.le), ?_, fun ω => ?_⟩
-    · simp only [mul_div_assoc', ← sum_div]
-      exact div_self hT.ne'
-    · rw [hpay]
-      simp only [mul_div_assoc', ← sum_div]
-      exact neg_nonneg.2 (div_nonpos_of_nonpos_of_nonneg (hxpay ω) hT.le)
+    let y (i : Fin O.length) : ℝ := if O[i].quantity.num = 0 then 0 else d i * x i
+    have hy (i : Fin O.length) : 0 ≤ y i := by
+      dsimp only [y]
+      split_ifs
+      · exact le_rfl
+      · exact mul_nonneg (hd₀ i).le (hx i)
+    set T : ℝ := ∑ i, y i
+    have hT : 0 < T := zero_lt_one.trans_le (hsum.trans (sum_le_sum fun i _ => by
+      dsimp only [y]
+      split_ifs
+      · exact le_rfl
+      · exact le_mul_of_one_le_left (hx i) (hd i)))
+    obtain ⟨i₀, -, hi₀⟩ := (sum_pos_iff_of_nonneg fun i _ => hy i).mp hT
+    have hq₀ : O[i₀].quantity ≠ 0 := by
+      intro hq
+      have hnum : O[i₀].quantity.num = 0 := Rat.num_eq_zero.2 hq
+      dsimp only [y] at hi₀
+      rw [ite_eq_left hnum] at hi₀
+      exact lt_irrefl 0 hi₀
+    refine ⟨fun i => y i / T,
+      fun i => ⟨div_nonneg (hy i) hT.le,
+        (div_le_one hT).2 (single_le_sum (fun j _ => hy j) (mem_univ i))⟩,
+      ⟨i₀, mul_pos (div_pos hi₀ hT) (abs_pos.2 (Rat.cast_ne_zero.2 hq₀))⟩, fun ω => ?_⟩
+    have hsum_eq : auctioneerPayoff O (fun i => y i / T) ω =
+        -(∑ i, (intOrderPayoff O[i] ω : ℝ) * x i) / T := by
+      have hterm (i : Fin O.length) :
+          -(y i / T) * orderPayoff O[i] ω = -((intOrderPayoff O[i] ω : ℝ) * x i) / T := by
+        dsimp only [y]
+        split_ifs with hq
+        · rw [hint_zero i hq]
+          simp
+        · have hcast := intOrderPayoff_cast_eq O[i] ω
+          dsimp only [d]
+          rw [hcast]
+          ring
+      simp only [auctioneerPayoff, hterm, ← sum_div, sum_neg_distrib]
+    rw [hsum_eq]
+    exact div_nonneg (neg_nonneg.2 (hxpay ω)) hT.le
 
 private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOrder) :
     O ∈ LogBoundedDivisibleOrderMatching C c ↔ logBoundedDivisibleToLP C c O ∈ LPFeasibility := by
@@ -540,12 +620,23 @@ private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOr
       (by simp [or_imp, forall_and])]
     refine exists_congr fun x => ?_
     simp only [List.forall_mem_cons, List.forall_mem_append, List.forall_mem_map, List.mem_range,
-      List.getD_eq_getElem?_getD, List.length_replicate, List.length_map, List.length_range,
-      Fin.is_lt, getElem?_pos, Option.getD_some, List.getElem_replicate, List.getElem_map,
+      List.getD_eq_getElem?_getD, List.length_map, List.length_range,
+      Fin.is_lt, getElem?_pos, Option.getD_some, List.getElem_map,
       List.getElem_range, Fin.getElem_fin, Int.reduceNeg, Int.cast_neg, Int.cast_one, Int.cast_ite,
-      Int.cast_zero, ite_mul, neg_mul, one_mul, zero_mul, sum_neg_distrib, neg_le_neg_iff,
-      and_congr_right_iff]
-    refine fun _ => and_congr ?_ ⟨fun h s _ => h _, fun h ω => ?_⟩
+      Int.cast_zero, ite_mul, neg_mul, one_mul, zero_mul]
+    have hsumRow :
+        (∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else -x i)) ≤ -1 ↔
+          1 ≤ ∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else x i) := by
+      have hneg : ∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else -x i) =
+          -(∑ i : Fin O.length, (if O[i].quantity.num = 0 then (0 : ℝ) else x i)) := by
+        rw [← sum_neg_distrib]
+        refine sum_congr rfl fun i _ => ?_
+        split_ifs <;> simp
+      rw [hneg]
+      constructor <;> intro h <;> linarith
+    simp only [Fin.getElem_fin] at hsumRow
+    rw [hsumRow]
+    refine and_congr_right fun _ => and_congr ?_ ⟨fun h s _ => h _, fun h ω => ?_⟩
     · -- the unit rows `-x j ≤ 0`
       rw [Fin.forall_iff]
       refine forall₂_congr fun j hj => ?_
@@ -599,12 +690,12 @@ theorem LogBoundedDivisibleOrderMatching_mem_P_of_LPFeasibility_mem_P {C c : ℕ
 /-! ### Theorem 26.7(i): `O(log n)`-event indivisible matching is `NP`-complete -/
 
 /-- The `NP` verifier for `LogBoundedIndivisibleOrderMatching C c`: checks the `O(log n)` event
-bound, that the acceptance mask selects at least one order, and that every distinct-variable state
-yields nonnegative integer-scaled auctioneer surplus. -/
+bound, that the acceptance mask selects at least one nonzero-quantity order, and that every
+distinct-variable state yields nonnegative integer-scaled auctioneer surplus. -/
 private def logBoundedIndivVerifier (C c : ℕ) : List CompoundOrder × List Bool → Bool
   | (O, mask) =>
     logBoundedCheck C c O &&
-      (List.range O.length).any (fun i => mask.getD i false) &&
+      (maskSelect O mask).any (fun o => decide (o.quantity.num ≠ 0)) &&
         (List.range (min (stateBound C c O) (2 ^ (distinctOrderVars O).length))).all fun s =>
           decide (0 ≤ scaledAuctioneerPayoff O mask (distinctState O s))
 
@@ -681,7 +772,7 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
   by_cases ht : x.target = 0
   · simp only [subsetSumToOrders, ht, ↓reduceIte]
     refine iff_of_true ⟨0, Multiset.zero_le _, by simp [ht]⟩
-      ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
+      ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, by simp⟩, fun ω => ?_⟩
     simp only [auctioneerPayoff_cons, auctioneerPayoff_nil, Function.comp_apply,
       orderPayoff_half, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
       Literal.eval_mk, Bool.or_false, Bool.and_true, Rat.cast_neg, Rat.cast_one, add_zero]
@@ -748,12 +839,16 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
           · simp [ha, ih]
           · simp [show a = 0 by omega, ih]
       obtain ⟨w, -, hw_sel⟩ := exists_maskSelect_eq (hs_sub.filter fun a => decide (0 < a))
-      refine ⟨fun | none => true | some i => w.getD i.val false, ⟨none, rfl⟩, ?_⟩
+      refine ⟨fun | none => true | some i => w.getD i.val false,
+        ⟨none, rfl, by
+          simp only [O, e, Equiv.trans_apply, finSuccEquiv_symm_none, finCongr_apply,
+            Fin.getElem_fin, Fin.val_cast, Fin.val_zero, List.getElem_cons_zero]
+          exact_mod_cast ht⟩, ?_⟩
       have hms := sum_maskSelect_map_eq pos w id
       simp only [List.map_id, id_eq] at hms
       rw [← hms, hw_sel, hpos_sum]
       rfl
-    · rintro ⟨b, ⟨i₀, hi₀⟩, heq⟩
+    · rintro ⟨b, ⟨i₀, hi₀, -⟩, heq⟩
       have hb0 : b none = true := by
         by_contra h0
         simp only [Bool.not_eq_true] at h0
@@ -804,13 +899,13 @@ theorem LogBoundedIndivisibleOrderMatching_npComplete {C c : ℕ} (hCc : 2 ≤ C
 
 /-- Alternating `Σ₂ᵖ` verifier for `IndivisibleOrderMatching`: splits the concatenated certificate
 into an acceptance mask `w₁` and variable-assignment bits `w₂`, each of length `|encOrderList O|`,
-checking that at least one order is accepted and
+checking that at least one nonzero-quantity order is accepted and
 `0 ≤ scaledAuctioneerPayoff O w₁ (orderAssignment O w₂)`. -/
 private def sigmaTwoVerifier (x : List CompoundOrder × List Bool) : Bool :=
   let L := (encOrderList x.1).length
   let w₁ := x.2.take L
   let w₂ := x.2.drop L
-  (List.range x.1.length).any (fun i => w₁.getD i false) &&
+  (maskSelect x.1 w₁).any (fun o => decide (o.quantity.num ≠ 0)) &&
     decide (0 ≤ scaledAuctioneerPayoff x.1 w₁ (orderAssignment x.1 w₂))
 
 private theorem computableInPolyTime_sigmaTwoVerifier :
@@ -831,7 +926,7 @@ theorem IndivisibleOrderMatching_mem_SigmaP_two :
     List.append_nil, hasIndivisibleMatch_iff_exists_mask]
   have hv (w₁ w₂ : List Bool) (hw₁ : w₁.length = L) :
       sigmaTwoVerifier (O, w₁ ++ w₂) = true ↔
-        (List.range O.length).any (fun i => w₁.getD i false) = true ∧
+        (maskSelect O w₁).any (fun o => decide (o.quantity.num ≠ 0)) = true ∧
           0 ≤ scaledAuctioneerPayoff O w₁ (orderAssignment O w₂) := by
     have htake : (w₁ ++ w₂).take (encOrderList O).length = w₁ := List.take_left' hw₁
     have hdrop : (w₁ ++ w₂).drop (encOrderList O).length = w₂ := List.drop_left' hw₁
@@ -1076,7 +1171,7 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
   rw [IndivisibleOrderMatching, Set.mem_ofPred_eq,
     hasIndivisibleMatch_iff_exists_bool (sigmaEquiv m φ)]
   constructor
-  · rintro ⟨b, ⟨x₀, hx₀⟩, hpay⟩
+  · rintro ⟨b, ⟨x₀, hx₀, -⟩, hpay⟩
     -- Mode A (`ω modeVar = false`, `ω signVar = true` and `false`) forces the base-3 equation.
     have hModeT := hpay (fun v => decide (v = signVar))
     have hModeF := hpay (fun _ => false)
@@ -1150,7 +1245,14 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
     linarith
   · rintro ⟨u, -, hall⟩
     let uFn : Fin m → Bool := fun j => u.getD j.val false
-    refine ⟨sigmaAccept uFn, ⟨.inl false, rfl⟩, fun ω => ?_⟩
+    have hM_nz : ((sigmaTwoOrders m φ)[sigmaEquiv m φ (.inl false)]).quantity ≠ 0 := by
+      rw [sigmaTwoOrders_getElem_equiv, sigmaOrderM]
+      dsimp only
+      have h9 : 9 ≤ 3 ^ (m + 1) := by
+        calc 9 = 3 ^ 2 := by norm_num
+          _ ≤ 3 ^ (m + 1) := Nat.pow_le_pow_right (by decide) (by omega)
+      exact_mod_cast (show 3 ^ (m + 1) - 5 ≠ 0 by omega)
+    refine ⟨sigmaAccept uFn, ⟨.inl false, rfl, hM_nz⟩, fun ω => ?_⟩
     cases hg : ω modeVar
     · rw [sigmaTwoOrders_payoff_modeFalse hm φ _ ω hg]
       have hpair (j : Fin m) : (uFn j != false).toNat + (uFn j != true).toNat = 1 := by

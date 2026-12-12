@@ -345,6 +345,14 @@ noncomputable def replicatedShare (A : AccessStructure Party)
     (r : ReplicatedKey A G) (secret : G) (i : Party) : ReplicatedShare A G i :=
   replicatedShareOfAdditive A (replicatedAllShares A r secret) i
 
+/-- Unfolding equation expressing `replicatedShare` as `replicatedShareOfAdditive` applied to
+`replicatedAllShares`. -/
+theorem replicatedShare_eq_ofAdditive (A : AccessStructure Party) [DecidablePred A.authorized]
+    {G : Type*} [AddCommGroup G] (r : ReplicatedKey A G) (secret : G) (i : Party) :
+    replicatedShare A r secret i =
+      replicatedShareOfAdditive A (replicatedAllShares A r secret) i := by
+  rfl
+
 /-- `replicatedShare` is additively homomorphic in `(r, secret)`. -/
 theorem replicatedShare_add (A : AccessStructure Party) [DecidablePred A.authorized]
     {G : Type*} [AddCommGroup G] (r₁ r₂ : ReplicatedKey A G) (secret₁ secret₂ : G) (i : Party) :

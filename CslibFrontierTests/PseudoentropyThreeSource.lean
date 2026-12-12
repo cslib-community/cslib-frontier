@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Seeded
+import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource
 import CslibFrontier.Tactic.PPT
 
 /-!

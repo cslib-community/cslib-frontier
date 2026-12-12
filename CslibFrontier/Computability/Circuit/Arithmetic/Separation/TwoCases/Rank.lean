@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
-import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 import CslibFrontier.Foundations.Data.Finset.DisjointCard
+import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Outside the contracting case, the square root of the rank is a price

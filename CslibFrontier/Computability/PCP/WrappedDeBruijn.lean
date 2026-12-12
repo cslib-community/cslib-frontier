@@ -63,6 +63,8 @@ endpoint is reached by exactly one bit sequence.
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
+* `Cslib.PCP.wrappedDeBruijnClockTail`: its coefficient word without the leading one.
+* `Cslib.PCP.wrappedDeBruijnClockOrder`: the multiplicative order of its root.
 * `Cslib.PCP.wrappedDeBruijnTargetCode`: the binary polynomial code for the ambient field.
 * `Cslib.PCP.wrappedDeBruijnVerifierFieldCode`: the modulus code for the verifier's ambient field.
 * `Cslib.PCP.wrappedDeBruijnVerifierModulusTail`: the same modulus as a coefficient word with an
@@ -80,6 +82,8 @@ endpoint is reached by exactly one bit sequence.
 
 * `Cslib.PCP.wrappedDeBruijnClockCode_spec`: the selected modulus supplies a full clock with at
   least `max layers 2` layers and fewer than twice that many.
+* `Cslib.PCP.wrappedDeBruijnClockTail_spec`: the omitted-leading-bit encoding preserves the
+  clock and its layer bounds, and the computed order is exact.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnClockCode`: the clock code can be computed in
   polynomial time from a unary layer request, with the result in unary.
 * `Cslib.PCP.wrappedDeBruijnTargetCode_spec`: the selected target has more elements than the
@@ -175,10 +179,70 @@ theorem computableInPolyTime_wrappedDeBruijnClockCode :
   unfold wrappedDeBruijnClockCode
   fun_prop
 
+/-- Select the clock's little-endian coefficient word with the leading one omitted. -/
+def wrappedDeBruijnClockTail (layers : ℕ) : List Bool :=
+  (wrappedDeBruijnClockCode layers).bits.dropLast
+
+/-- The multiplicative order of the selected clock root. There is one additional layer for
+the zero field element. -/
+def wrappedDeBruijnClockOrder (layers : ℕ) : ℕ :=
+  2 ^ Nat.clog 2 (max layers 2) - 1
+
+/-- The executable clock word represents an irreducible modulus whose root has the selected
+order. The requested layers fit in the clock, which uses fewer than twice as many layers
+as the request raised to at least two. -/
+theorem wrappedDeBruijnClockTail_spec (layers : ℕ) :
+    let tail := wrappedDeBruijnClockTail layers
+    let p := polyOfBits (tail ++ [true])
+    tail.length = Nat.clog 2 (max layers 2) ∧ Irreducible p ∧
+      ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧
+        orderOf g + 1 = 2 ^ tail.length ∧ orderOf g = wrappedDeBruijnClockOrder layers ∧
+        max layers 2 ≤ orderOf g + 1 ∧ orderOf g + 1 < 2 * max layers 2 := by
+  intro tail p
+  obtain ⟨hirr, hdegree, g, hg, hfull, hlo, hhi⟩ := wrappedDeBruijnClockCode_spec layers
+  have hcode : wrappedDeBruijnClockCode layers ≠ 0 := by
+    intro h
+    exact hirr.ne_zero (h.symm ▸ polyOfCode_zero)
+  obtain ⟨_, hpoly, hlen⟩ := bits_dropLast_polyOfCode_spec hcode
+  have hp : p = polyOfCode (wrappedDeBruijnClockCode layers) := hpoly
+  refine ⟨hlen.trans hdegree, ?_⟩
+  rw [hp]
+  have horder : orderOf g = wrappedDeBruijnClockOrder layers := by
+    rw [wrappedDeBruijnClockOrder, ← hdegree, ← hfull]
+    omega
+  exact ⟨hirr, g, hg, hlen.symm ▸ hfull, horder, hlo, hhi⟩
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The selected clock coefficient word can be computed in polynomial time in the unary
+layer request. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnClockTail :
+    ComputableInPolyTime wrappedDeBruijnClockTail encUnary encBits :=
+  ComputableInDegree.bitsDropLast.computableInPolyTime.comp
+    (BinaryField.computableInPolyTime_bits_unary.comp
+      computableInPolyTime_wrappedDeBruijnClockCode)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The selected clock order has a polynomial-time unary output from the unary layer request. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnClockOrder :
+    ComputableInPolyTime wrappedDeBruijnClockOrder encUnary encUnary := by
+  unfold wrappedDeBruijnClockOrder
+  have hmax : ComputableInPolyTime (fun n : ℕ => max n 2) encUnary encUnary := by polytime
+  have hpow := unary_pow_clog_const hmax 2 2
+  polytime
+
 /-- Choose the least-code irreducible modulus for the smallest binary field with strictly more
 elements than the positive vertex count. A zero count returns the code zero. -/
 def wrappedDeBruijnTargetCode (vertices : ℕ) : ℕ :=
   leastIrreducibleCode (4 * vertices) (Nat.log 2 vertices + 1)
+
+private theorem polyOfCode_wrappedDeBruijnTargetCode {vertices : ℕ} (hv : vertices ≠ 0) :
+    polyOfCode (wrappedDeBruijnTargetCode vertices) =
+      leastIrreducible (Nat.log 2 vertices + 1) := by
+  let d := Nat.log 2 vertices + 1
+  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by nat_log
+  exact polyOfCode_leastIrreducibleCode (Nat.succ_ne_zero _) hbound
 
 /-- The target field has degree one more than the floor binary logarithm of the vertex count.
 In particular, for a full clock and packed width `n`, a vertex count of `2 ^ n` gives a field of
@@ -190,9 +254,8 @@ theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
       vertices < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * vertices := by
   let d := Nat.log 2 vertices + 1
   have hd : d ≠ 0 := Nat.succ_ne_zero _
-  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by nat_log
   have hcode : polyOfCode (wrappedDeBruijnTargetCode vertices) = leastIrreducible d :=
-    polyOfCode_leastIrreducibleCode hd hbound
+    polyOfCode_wrappedDeBruijnTargetCode hv
   have hcard : Nat.card (AdjoinRoot (leastIrreducible d)) = 2 ^ d := by
     change Nat.card (BinaryField d) = _
     rw [Nat.card_eq_fintype_card, BinaryField.card hd]
@@ -259,6 +322,46 @@ theorem wrappedDeBruijnVerifierModulusTail_spec {queries degree points : ℕ}
     rw [h, polyOfCode_zero]
   obtain ⟨_, hpoly, hdegree⟩ := bits_dropLast_polyOfCode_spec hcode
   exact ⟨hpoly, hsize.trans_eq (hcard.trans (congrArg (2 ^ ·) hdegree.symm))⟩
+
+/-- Restoring the monic bit gives the least-code irreducible modulus word at the
+selected width. -/
+theorem wrappedDeBruijnVerifierModulusTail_canonical {queries degree points : ℕ}
+    (hpoints : 1 < points) :
+    let tail := wrappedDeBruijnVerifierModulusTail queries degree points
+    tail ++ [true] = (leastIrreducibleCode (2 ^ (tail.length + 1)) tail.length).bits := by
+  intro tail
+  let threshold := 100 * (queries * degree + 1) * (points - 1)
+  let code := wrappedDeBruijnTargetCode threshold
+  let d := Nat.log 2 threshold + 1
+  have hthreshold : threshold ≠ 0 :=
+    Nat.mul_ne_zero (Nat.mul_ne_zero (by decide) (Nat.succ_ne_zero _)) (by omega)
+  have hd : d ≠ 0 := Nat.succ_ne_zero _
+  have hpoly : polyOfCode code = leastIrreducible d :=
+    polyOfCode_wrappedDeBruijnTargetCode hthreshold
+  have hcode : code ≠ 0 := by
+    intro h
+    exact (irreducible_leastIrreducible d).ne_zero
+      (hpoly.symm.trans (h.symm ▸ polyOfCode_zero))
+  obtain ⟨hbits, _, hwidth⟩ := bits_dropLast_polyOfCode_spec hcode
+  have hlen : tail.length = d := by
+    change code.bits.dropLast.length = d
+    rw [hwidth, hpoly, natDegree_leastIrreducible hd]
+  have hcanon : code = leastIrreducibleCode (2 ^ (d + 1)) d :=
+    polyOfCode_injective (hpoly.trans (polyOfCode_leastIrreducibleCode hd le_rfl).symm)
+  calc
+    tail ++ [true] = code.bits := hbits.symm
+    _ = (leastIrreducibleCode (2 ^ (d + 1)) d).bits := congrArg Nat.bits hcanon
+    _ = (leastIrreducibleCode (2 ^ (tail.length + 1)) tail.length).bits := by rw [hlen]
+
+/-- The packed modulus width is the degree of the smallest binary field whose cardinality
+strictly exceeds the consistency threshold. -/
+theorem length_wrappedDeBruijnVerifierModulusTail {queries degree points : ℕ}
+    (hpoints : 1 < points) :
+    (wrappedDeBruijnVerifierModulusTail queries degree points).length =
+      Nat.log 2 (100 * (queries * degree + 1) * (points - 1)) + 1 := by
+  have hpos : 0 < points - 1 := Nat.sub_pos_of_lt hpoints
+  rw [← natDegree_polyOfBits_append_true, (wrappedDeBruijnVerifierModulusTail_spec hpoints).1]
+  exact (wrappedDeBruijnTargetCode_spec (by positivity)).2.1
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The verifier modulus code is polynomial-time in all three unary parameters. -/

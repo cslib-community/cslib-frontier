@@ -170,7 +170,7 @@ theorem EncForge.of_negligible {E : SymmetricCipher}
 /-- Running an adaptive program against `encForgeOracle` produces the exact same distribution as
 running it against `ciPairOracle` and projecting the pair log via `Prod.fst`. -/
 theorem eval_run_encForgeOracle_eq_map_fst_ciPairOracle (E : SymmetricCipher)
-    (n : ℕ) (k : List Bool) (prog : WordOracleComp Unit (List Bool)) :
+    (n : ℕ) (k : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (E.encForgeOracle n k)) prog).run []) =
@@ -192,7 +192,7 @@ theorem eval_run_encForgeOracle_eq_map_fst_ciPairOracle (E : SymmetricCipher)
 /-- Running an adaptive program against `ciEncryptionOracle` produces the exact same distribution as
 running it against `ciPairOracle` and projecting the pair log via `Prod.snd`. -/
 theorem eval_run_ciEncryptionOracle_eq_map_snd_ciPairOracle (E : SymmetricCipher)
-    (n : ℕ) (k : List Bool) (prog : WordOracleComp Unit (List Bool)) :
+    (n : ℕ) (k : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (E.ciEncryptionOracle n k)) prog).run []) =
@@ -216,7 +216,7 @@ private theorem mem_support_of_logsEncryptions (E : SymmetricCipher) (n : ℕ) (
     (hstep : ∀ msg s a s', (a, s') ∈ (ProbComp.eval (oracle ((), msg) s)).support →
       s' = s ∨ msg.length = n ∧
         ∃ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support, s' = (msg, ct) :: s)
-    (prog : WordOracleComp Unit (List Bool))
+    (prog : FunctionOracleComp Unit (List Bool))
     (result : List Bool) (queriedPairs : List (List Bool × List Bool))
     (hmem : (result, queriedPairs) ∈ (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
@@ -237,7 +237,7 @@ private theorem mem_support_of_logsEncryptions (E : SymmetricCipher) (n : ℕ) (
     · exact hs pair htail
 
 private theorem mem_support_ciPairOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool)
-    (prog : WordOracleComp Unit (List Bool))
+    (prog : FunctionOracleComp Unit (List Bool))
     (result : List Bool) (queriedPairs : List (List Bool × List Bool))
     (hmem : (result, queriedPairs) ∈ (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -311,7 +311,7 @@ private noncomputable def etmForgeJointOracle (E : SymmetricCipher) (M : MACSche
 
 private theorem eval_run_encForgeOracle_encryptThenMAC_eq (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
-    (n : ℕ) (ke km : List Bool) (prog : WordOracleComp Unit (List Bool)) :
+    (n : ℕ) (ke km : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         ((encryptThenMAC E M hctLen).encForgeOracle n (encProd encBits encBits (ke, km))))
@@ -344,7 +344,7 @@ private theorem eval_run_etmToMACHandler_signingOracle_eq (E : SymmetricCipher) 
     (htagBound : ∀ km ∈ (ProbComp.eval (M.keyGen n)).support,
       ∀ c, c.length = M.msgLen n →
       ∀ tag ∈ (ProbComp.eval (M.sign km c)).support, tag.length ≤ tagBound n)
-    (prog : WordOracleComp Unit (List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool)) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
         (fun q s => ProbComp.eval (M.signingOracle n km q s)))
@@ -403,7 +403,7 @@ private theorem eval_run_etmToMACHandler_signingOracle_eq (E : SymmetricCipher) 
   exact hsim'.symm
 
 private theorem mem_support_etmForgeJointOracle (E : SymmetricCipher) (M : MACScheme)
-    (n : ℕ) (ke km : List Bool) (prog : WordOracleComp Unit (List Bool))
+    (n : ℕ) (ke km : List Bool) (prog : FunctionOracleComp Unit (List Bool))
     (result : List Bool) (queriedPairs : List (List Bool × List Bool))
     (hmem : (result, queriedPairs) ∈ (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))

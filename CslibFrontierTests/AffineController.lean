@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.AffineController
-import CslibFrontier.Computability.Circuit.Boolean.Iteration.AffineControllerSynthesis
 
 /-!
 # Tests for autonomous controllers and affine-payload iteration bounds

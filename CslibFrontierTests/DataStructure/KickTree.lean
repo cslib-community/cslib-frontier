@@ -24,7 +24,13 @@ Exercises concrete execution and hypothesis satisfiability of `Cslib.DataStructu
    `expect_ballProbeComplexity_standardInsert_le`, `expect_totalProbeComplexity_standardRun_le`
    (at `m₀ = 32, k = 2`, where `effectiveDepth 32 2 = 2`), and
    `dens_sum_totalProbeComplexity_standardRun_gt_le` (at `m = 1, m₀ = 2, k = 1`) with unconditional
-   `trinomialPolyHash` families.
+   `trinomialPolyHash` families;
+4. Boundary witnesses for `probeIndex`, `slotProbeComplexity`, `ballProbeComplexity`, and
+   `totalProbeComplexity` on both an unreachable slot (evaluating to `⊤`) and reachable slots
+   (evaluating to finite values `0`/`1` and `1`/`2`);
+5. External-`module` transparency (`rfl` unfolding) and concrete evaluation of
+   `Params.snapshotProbeBound` (uncapped, depth-capped, and bin-saturated) and `epochPreSet`
+   (split hits and misses).
 
 **Quantitative regime note:** Every present ball deterministically satisfies
 `ballProbeComplexity ≤ 1 + m₀`. Consequently, the proved per-ball expectation bound
@@ -48,7 +54,7 @@ namespace CslibFrontierTests.DataStructure.KickTree
 open Cslib Cslib.Probability Finset
 open Cslib.DataStructure.BallsToSlots
 open Cslib.DataStructure.BallsToSlots.KickTree
-open scoped BigOperators
+open scoped BigOperators ENNReal
 
 /-! ## 1. Concrete `2`-kick tree execution with priority kicks and deletion -/
 
@@ -123,9 +129,11 @@ theorem concrete_step_schemeSpec :
 witnessing both `max_iterLog_two_le_logLogFactor` and `logLogFactor_le_two_mul_max_iterLog_two`. -/
 theorem iterLog_bridge_at_five :
     max (Nat.iterLog 2 5) 1 = 1 ∧
+    Cslib.DataStructure.Dictionary.Dynamic.logLogFactor 5 = 2 ∧
     max (Nat.iterLog 2 5) 1 ≤ Cslib.DataStructure.Dictionary.Dynamic.logLogFactor 5 ∧
     Cslib.DataStructure.Dictionary.Dynamic.logLogFactor 5 ≤ 2 * max (Nat.iterLog 2 5) 1 :=
-  ⟨by decide, max_iterLog_two_le_logLogFactor 5, logLogFactor_le_two_mul_max_iterLog_two 5⟩
+  ⟨by decide, by decide,
+    max_iterLog_two_le_logLogFactor 5, logLogFactor_le_two_mul_max_iterLog_two 5⟩
 
 /-! ## 3. Hypothesis-satisfiability and API-applicability checks via `trinomialPolyHash` -/
 
@@ -148,12 +156,14 @@ theorem expect_probeComplexity_trinomialPolyHash :
     let h := trinomialPolyHash t 3 16 H
     effectiveDepth 32 2 = 2 ∧
     IsKWiseIndependentHash 3 h ∧
-    𝔼 θ, (ballProbeComplexity ((standardParams 32 2).probeSeq (h θ))
+    (∑ θ, (ballProbeComplexity ((standardParams 32 2).probeSeq (h θ))
       (standardInsert 32 2 (h θ) (State.empty (standardParams 32 2) (Fin 16)) 0).assignment 0 :
-        ℝ) ≤ 96 * (max (Nat.iterLog 3 (2 ^ 32)) 1 : ℝ) ∧
-    𝔼 θ, (totalProbeComplexity ((standardParams 32 2).probeSeq (h θ))
-      (standardRun 32 2 (h θ) sampleOps).assignment : ℝ) ≤
-      96 * 2 * (max (Nat.iterLog 3 (2 ^ 32)) 1 : ℝ) := by
+        ℝ≥0∞)) / Fintype.card (Fin 3 → Fin (2 ^ (2 * 3 ^ t))) ≤
+      96 * (max (Nat.iterLog 3 (2 ^ 32)) 1 : ℝ≥0∞) ∧
+    (∑ θ, (totalProbeComplexity ((standardParams 32 2).probeSeq (h θ))
+      (standardRun 32 2 (h θ) sampleOps).assignment : ℝ≥0∞)) /
+      Fintype.card (Fin 3 → Fin (2 ^ (2 * 3 ^ t))) ≤
+      96 * 2 * (max (Nat.iterLog 3 (2 ^ 32)) 1 : ℝ≥0∞) := by
   intro H t h
   have hh : IsKWiseIndependentHash 3 h :=
     isKWiseIndependentHash_trinomialPolyHash (le_two_pow_trinomialDeg 16 H) (le_trinomialDeg 16 H)
@@ -182,9 +192,9 @@ theorem dens_sum_totalProbeComplexity_trinomialPolyHash :
     let t := trinomialStep 8 H
     let h := trinomialPolyHash t 32 8 H
     let R : Finset Bool := {false, true}
-    (dens {θ | (400 : ℝ) + 100 ≤ ∑ b ∈ R,
+    (dens {θ | ENNReal.ofReal ((400 : ℝ) + 100) ≤ ∑ b ∈ R,
       (totalProbeComplexity ((standardParams 2 1).probeSeq (h θ))
-        (standardRun 2 1 (h θ) (twoTreeOps b)).assignment : ℝ)} : ℝ) ≤
+        (standardRun 2 1 (h θ) (twoTreeOps b)).assignment : ℝ≥0∞)} : ℝ) ≤
       2 * (3 * (1 : ℝ) * (2 ^ 2 : ℝ) * (1 + 2) * 400 / 100 ^ 2) ^ 1 := by
   intro H t h R
   have hh : IsKWiseIndependentHash 32 h :=
@@ -201,5 +211,152 @@ theorem dens_sum_totalProbeComplexity_trinomialPolyHash :
   exact (dens_sum_totalProbeComplexity_standardRun_gt_le (m := 1) le_rfl 2 1 hh (by decide)
     R twoTreeOps hval hdisj (μ := 400) (Δ := 100)
     (by rw [hcard, hiter]; norm_num) (by norm_num) (by norm_num)).trans_eq (by norm_num)
+
+/-! ## 4. Boundary witnesses for `probeIndex` and probe complexity -/
+
+/-- Unreachable-slot boundary witness: for `M = 2` and `probeSeq := fun _ _ => 0`, slot `1` is
+never visited, so `probeIndex`, `slotProbeComplexity`, `ballProbeComplexity`, and
+`totalProbeComplexity` all evaluate to `⊤` (not a finite junk value). -/
+theorem probeComplexity_unreachable_slot_witness :
+    let probeSeq : Unit → ℕ → Fin 2 := fun _ _ => 0
+    let s : SlotAssignment Unit 2 := (SlotAssignment.empty Unit 2).put 1 ()
+    probeIndex probeSeq () (1 : Fin 2) = ⊤ ∧
+    slotProbeComplexity probeSeq () (1 : Fin 2) = ⊤ ∧
+    ballProbeComplexity probeSeq s () = ⊤ ∧
+    totalProbeComplexity probeSeq s = ⊤ := by
+  intro probeSeq s
+  have hpi : probeIndex probeSeq () (1 : Fin 2) = ⊤ :=
+    (probeIndex_eq_top_iff probeSeq () (1 : Fin 2)).mpr fun _ h => by simp [probeSeq] at h
+  have hsc : slotProbeComplexity probeSeq () (1 : Fin 2) = ⊤ :=
+    (slotProbeComplexity_eq_top_iff probeSeq () (1 : Fin 2)).mpr hpi
+  have hslot : s.slotOf () = some (1 : Fin 2) := SlotAssignment.slotOf_put_self _ _ _
+  have hbc : ballProbeComplexity probeSeq s () = ⊤ := by
+    rw [ballProbeComplexity_of_slotOf_eq_some probeSeq hslot, hsc]
+  have hpres : s.present = {()} := by
+    rw [SlotAssignment.present_put_of_isNone _ rfl, SlotAssignment.present_empty,
+      Finset.insert_empty]
+  have htc : totalProbeComplexity probeSeq s = ⊤ := by
+    rw [totalProbeComplexity_eq_sum_present, hpres, Finset.sum_singleton, hbc]
+  exact ⟨hpi, hsc, hbc, htc⟩
+
+/-- Reachable-slot witnesses: at probe offset `0` (`probeSeq := fun _ _ => 0`, slot `0`) we obtain
+`probeIndex = 0` and `slotProbeComplexity = 1`; at probe offset `1`
+(`probeSeq' := fun _ idx => if idx = 0 then 0 else 1`, slot `1`) we obtain `probeIndex = 1` and
+`slotProbeComplexity = ballProbeComplexity = totalProbeComplexity = 2`. -/
+theorem probeComplexity_reachable_slot_witness :
+    let probeSeq : Unit → ℕ → Fin 2 := fun _ _ => 0
+    let probeSeq' : Unit → ℕ → Fin 2 := fun _ idx => if idx = 0 then 0 else 1
+    let s' : SlotAssignment Unit 2 := (SlotAssignment.empty Unit 2).put 1 ()
+    probeIndex probeSeq () (0 : Fin 2) = 0 ∧
+    slotProbeComplexity probeSeq () (0 : Fin 2) = 1 ∧
+    probeIndex probeSeq' () (1 : Fin 2) = 1 ∧
+    slotProbeComplexity probeSeq' () (1 : Fin 2) = 2 ∧
+    ballProbeComplexity probeSeq' s' () = 2 ∧
+    totalProbeComplexity probeSeq' s' = 2 := by
+  intro probeSeq probeSeq' s'
+  have hpi0 : probeIndex probeSeq () (0 : Fin 2) = 0 := by
+    obtain ⟨n, hn, hle⟩ :=
+      ENat.le_natCast_iff.mp (probeIndex_le probeSeq () (idx := 0) (r := (0 : Fin 2)) rfl)
+    have hn0 : n = 0 := Nat.eq_zero_of_le_zero hle
+    rw [hn, hn0, Nat.cast_zero]
+  have hsc0 : slotProbeComplexity probeSeq () (0 : Fin 2) = 1 := by
+    rw [slotProbeComplexity_of_probeIndex_eq probeSeq hpi0]
+    have hlog0 : Nat.log 2 (0 + 1) = 0 := by decide
+    rw [hlog0, Nat.cast_zero, add_zero]
+  have hpi1 : probeIndex probeSeq' () (1 : Fin 2) = 1 := by
+    obtain ⟨n, hn, hle⟩ :=
+      ENat.le_natCast_iff.mp (probeIndex_le probeSeq' () (idx := 1) (r := (1 : Fin 2)) (by decide))
+    have hge : (1 : ℕ) ≤ probeIndex probeSeq' () (1 : Fin 2) := by
+      rw [le_probeIndex_iff]
+      intro idx hidx
+      cases idx with
+      | zero => simp [probeSeq'] at hidx
+      | succ m => exact ENat.natCast_le_natCast.mpr (Nat.succ_pos m)
+    rw [hn] at hge
+    have hge' : 1 ≤ n := ENat.natCast_le_natCast.mp hge
+    have hn1 : n = 1 := by omega
+    rw [hn, hn1, Nat.cast_one]
+  have hsc1 : slotProbeComplexity probeSeq' () (1 : Fin 2) = 2 := by
+    rw [slotProbeComplexity_of_probeIndex_eq probeSeq' hpi1]
+    have hlog1 : Nat.log 2 (1 + 1) = 1 := by decide
+    rw [hlog1, Nat.cast_one, one_add_one_eq_two]
+  have hslot : s'.slotOf () = some (1 : Fin 2) := SlotAssignment.slotOf_put_self _ _ _
+  have hbc1 : ballProbeComplexity probeSeq' s' () = 2 := by
+    rw [ballProbeComplexity_of_slotOf_eq_some probeSeq' hslot, hsc1]
+  have hpres : s'.present = {()} := by
+    rw [SlotAssignment.present_put_of_isNone _ rfl, SlotAssignment.present_empty,
+      Finset.insert_empty]
+  have htc1 : totalProbeComplexity probeSeq' s' = 2 := by
+    rw [totalProbeComplexity_eq_sum_present, hpres, Finset.sum_singleton, hbc1]
+  exact ⟨hpi0, hsc0, hpi1, hsc1, hbc1, htc1⟩
+
+/-! ## 5. External-`module` unfolding and evaluation of `snapshotProbeBound` and `epochPreSet` -/
+
+-- External-`module` transparency checks: both `Params.snapshotProbeBound` and `epochPreSet`
+-- unfold definitionally through an ordinary public import (no `import all`).
+example {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits)) (S : Finset α) (x : α) :
+    P.snapshotProbeBound f S x =
+      min (1 + P.slotBits) (1 + P.binExp (Fin.last P.depth) + ∑ i : Fin P.depth,
+        if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ ∨
+            (P.depthCap (f x)).val < i.val + 1 then
+          P.binExp i.castSucc else 0) :=
+  rfl
+
+example {α : Type*} [DecidableEq α] (A₀ : Finset α) (epochOps : List (Op α)) (x : α) :
+    epochPreSet A₀ epochOps x =
+      @dite (Finset α)
+        (∃ p : List (Op α) × List (Op α),
+          epochOps = p.1 ++ Op.insert x :: p.2 ∧
+            x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x)
+        (Classical.propDecidable _)
+        (fun h => activeSetFrom A₀ h.choose.1)
+        (fun _ => A₀.erase x) :=
+  rfl
+
+/-- Concrete evaluation of `Params.snapshotProbeBound` from an external `module` across uncapped
+unsaturated (`2`), depth-capped (`4`), and depth-2 bin-saturated (`4`) snapshots. -/
+theorem snapshotProbeBound_concrete_eval :
+    testParams.snapshotProbeBound testHash ∅ 2 = 2 ∧
+    testParams.snapshotProbeBound testHash ∅ 0 = 4 ∧
+    testParams.snapshotProbeBound testHash ∅ 1 = 4 ∧
+    testParams.snapshotProbeBound testHash {2, 3} 2 = 4 :=
+  ⟨by decide, by decide, by decide, by decide⟩
+
+/-- Concrete evaluation of `epochPreSet` from an external `module` on both split hits (initial
+insertion, delete-then-reinsert, and redundant re-insertion) and split misses (empty epoch,
+already-present no-op insertion, and insertion invalidated by a trailing deletion). -/
+theorem epochPreSet_concrete_eval :
+    epochPreSet ∅ [.insert (0 : ℕ)] 0 = ∅ ∧
+    epochPreSet ({1} : Finset ℕ) [.insert 0, .delete 0, .insert 2, .insert 0, .query 0] 0 =
+      {1, 2} ∧
+    epochPreSet ∅ [.insert (0 : ℕ), .insert 1, .insert 0] 0 = ∅ ∧
+    epochPreSet ({0, 1} : Finset ℕ) [] 0 = {1} ∧
+    epochPreSet ({0, 1} : Finset ℕ) [.insert 0] 0 = {1} ∧
+    epochPreSet ({1} : Finset ℕ) [.insert 0, .delete 0] 0 = {1} := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact epochPreSet_eq_of_split (pre := []) (suf := []) rfl (by simp) (by simp)
+  · exact (epochPreSet_eq_of_split (pre := [.insert 0, .delete 0, .insert 2]) (suf := [.query 0])
+      rfl (by decide) (by simp)).trans (by decide)
+  · exact epochPreSet_eq_of_split (pre := []) (suf := [.insert 1, .insert 0])
+      rfl (by simp) (by simp)
+  · rw [epochPreSet_nil]
+    decide
+  · rw [epochPreSet_eq_erase_of_not_split]
+    · decide
+    · rintro ⟨pre, suf, heq, hnin, _⟩
+      cases pre with
+      | nil => exact hnin (by decide)
+      | cons _ pre' => cases pre' <;> simp at heq
+  · rw [epochPreSet_eq_erase_of_not_split]
+    · decide
+    · rintro ⟨pre, suf, heq, _, hsuf⟩
+      cases pre with
+      | nil =>
+        simp only [List.nil_append, List.cons.injEq] at heq
+        exact hsuf (.delete 0) (heq.2 ▸ List.mem_cons_self) rfl
+      | cons _ pre' =>
+        cases pre' with
+        | nil => simp at heq
+        | cons _ pre'' => cases pre'' <;> simp at heq
 
 end CslibFrontierTests.DataStructure.KickTree

@@ -6,7 +6,7 @@ Authors: OpenAI
 
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendAcceptance
 import CslibFrontier.Computability.PolyTime.CSP.Gadget.ConstructionCompiler
-import CslibFrontier.Foundations.GroupTheory.Perm.RemoveTwo
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentify
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
