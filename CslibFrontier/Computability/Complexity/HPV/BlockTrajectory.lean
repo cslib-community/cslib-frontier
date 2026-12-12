@@ -439,6 +439,42 @@ theorem runUpTo_succ_of_lt (w : Fin m → EpochWitness) {n : ℕ} (hn : n < m) :
   let st := S.runUpTo w e.val
   S.stepEpoch e (w e) st.control fun ℓ η => st.tapes ℓ (st.headBlock (some ℓ) + (η : ℕ) - 1)
 
+/-- A snapshot of one work tape after `n` epochs fits in `n + 2` consecutive blocks,
+including the current head. The offset can be stored in `[-n, 0]`. This accounts for the
+tape component of a saved configuration independently of the control and witness type. -/
+theorem runUpTo_tape_interval (w : Fin m → EpochWitness) (ℓ : Fin k) {n : ℕ} (hn : n ≤ m) :
+    ∃ a : ℤ, -(n : ℤ) ≤ a ∧ a ≤ 0 ∧
+      (S.runUpTo w n).headBlock (some ℓ) ∈ Set.Icc a (a + n + 1) ∧
+      ∀ z : ℤ, (S.runUpTo w n).tapes ℓ z ≠ S.blankBlock → z ∈ Set.Icc a (a + n + 1) := by
+  induction n with
+  | zero => exact ⟨0, by simp, le_rfl, by simp [initGlobalState], by simp [initGlobalState]⟩
+  | succ n ih =>
+    obtain ⟨a, ha, ha', ⟨hl, hu⟩, hs⟩ := ih (by omega)
+    let h := (S.runUpTo w n).headBlock (some ℓ)
+    let b := min a (h - 1)
+    have hm : -1 ≤ ((S.epochStepAt w ⟨n, hn⟩).shift (some ℓ) : ℤ) ∧
+        ((S.epochStepAt w ⟨n, hn⟩).shift (some ℓ) : ℤ) ≤ 1 := by
+      cases (S.epochStepAt w ⟨n, hn⟩).shift (some ℓ) <;> decide
+    have hb : a - 1 ≤ b ∧ b ≤ a ∧ b ≤ h - 1 ∧ h ≤ b + n + 1 := by
+      dsimp only [b, h]
+      omega
+    refine ⟨b, by omega, by omega, ?_, ?_⟩
+    · rw [S.runUpTo_succ_of_lt w hn]
+      change h + ((S.epochStepAt w ⟨n, hn⟩).shift (some ℓ) : ℤ) ∈ Set.Icc b _
+      rw [Set.mem_Icc]
+      omega
+    · intro z hz
+      rw [S.runUpTo_succ_of_lt w hn] at hz
+      rw [Set.mem_Icc]
+      by_cases hwin : |h - z| ≤ 1
+      · obtain ⟨_, _⟩ := abs_le.mp hwin
+        omega
+      · have hold : (S.runUpTo w n).tapes ℓ z ≠ S.blankBlock := by
+          simpa only [stepGlobal, show ¬|(S.runUpTo w n).headBlock (some ℓ) - z| ≤ 1 from hwin,
+            if_false] using hz
+        obtain ⟨_, _⟩ := hs z hold
+        omega
+
 /-- Movement schedule realized by witness sequence `w`. -/
 @[expose] def trajectory (w : Fin m → EpochWitness) : Schedule k m :=
   fun e => (S.epochStepAt w e).shift
