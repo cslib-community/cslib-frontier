@@ -43,12 +43,14 @@ in `Data.Rat.LimitDenominator`.
 * `Rat.eq_of_den_le_of_abs_sub_lt`, `Rat.eq_of_den_lt_of_abs_sub_le`: uniqueness of a rational
   approximation with denominator `≤ N` (or `< N`) within `1 / (2 N ^ 2)` of any real `α`
   ([Arora and Barak][AroraBarak07], Chapter 20, Exercise 7).
-* `Rat.eq_of_coprime_of_abs_div_sub_lt`: equality of two coprime pairs `(j₁, r₁)`, `(j₂, r₂)`
-  with `0 < r₁, r₂ ≤ N` whose quotients differ by `< 1 / N ^ 2`
-  ([Arora and Barak][AroraBarak07], Chapter 20, Exercise 11).
+* `Rat.eq_of_coprime_of_abs_div_sub_lt`: separation lemma proving pairwise uniqueness of two
+  coprime pairs `(j₁, r₁)`, `(j₂, r₂)` with `0 < r₁, r₂ ≤ N` from
+  `|j₁ / r₁ - j₂ / r₂| < 1 / N ^ 2`, used in the setting of [Arora and Barak][AroraBarak07],
+  Chapter 20, Exercise 11 (which asks for polynomial-time recovery of a coprime pair with
+  numerator and denominator at most `N` from a bit prefix).
 * `Rat.eq_of_coprime_of_abs_sub_div_lt`: uniqueness of a coprime pair `(j, r)` with `0 < r ≤ N`
-  within `1 / (2 N ^ 2)` of any real `α`
-  ([Arora and Barak][AroraBarak07], Chapter 20, Exercises 7 and 11).
+  within `1 / (2 N ^ 2)` of any real `α` (the uniqueness part of
+  [Arora and Barak][AroraBarak07], Chapter 20, Exercises 7 and 11).
 
 ## References
 
@@ -161,10 +163,12 @@ theorem eq_of_den_lt_of_abs_sub_le {α : ℝ} {q r : ℚ} {N : ℕ} (hq : q.den 
   have hsum : 1 / (2 * (N : ℝ) ^ 2) + 1 / (2 * (N : ℝ) ^ 2) = 1 / (N : ℝ) ^ 2 := by ring
   linarith
 
-/-- **Uniqueness of coprime fractions with denominators at most `N`**
-([Arora and Barak][AroraBarak07], Chapter 20, Exercise 11): if `(j₁, r₁)` and `(j₂, r₂)` are
-coprime pairs of natural numbers with `0 < r₁ ≤ N`, `0 < r₂ ≤ N`, and
-`|j₁ / r₁ - j₂ / r₂| < 1 / N ^ 2`, then `j₁ = j₂` and `r₁ = r₂`. -/
+/-- **Separation lemma for coprime fractions with denominators at most `N`**: if `(j₁, r₁)` and
+`(j₂, r₂)` are coprime pairs of natural numbers with `0 < r₁ ≤ N`, `0 < r₂ ≤ N`, and
+`|j₁ / r₁ - j₂ / r₂| < 1 / N ^ 2`, then `j₁ = j₂` and `r₁ = r₂`. This proves pairwise uniqueness
+from a distance bound, used in the setting of [Arora and Barak][AroraBarak07], Chapter 20,
+Exercise 11 (which asks for polynomial-time recovery of a coprime pair with numerator and
+denominator at most `N` from a bit prefix). -/
 theorem eq_of_coprime_of_abs_div_sub_lt {j₁ r₁ j₂ r₂ N : ℕ} (hr₁0 : 0 < r₁) (hr₁ : r₁ ≤ N)
     (hr₂0 : 0 < r₂) (hr₂ : r₂ ≤ N) (hcop₁ : Nat.Coprime j₁ r₁) (hcop₂ : Nat.Coprime j₂ r₂)
     (hdist : |(j₁ : ℝ) / r₁ - (j₂ : ℝ) / r₂| < 1 / (N : ℝ) ^ 2) : j₁ = j₂ ∧ r₁ = r₂ := by
