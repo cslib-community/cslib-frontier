@@ -35,10 +35,13 @@ deviations.
 
 * `contractLaw`: the graph law of the existing contraction client.
 * `fastCut`, `fastCutLaw`: recursive oracle client and its law under that handler.
+* `WinningPath`: contraction maps for the winning branch and a decoder for its cut.
 
 ## Main results
 
 * `fastCutLaw_leaf`, `fastCutLaw_node`: exact leaf and independent-branch equations.
+* `winningPath_of_mem_support`, `WinningPath.spec`: a quadratic-size certificate for each
+  supported value, retaining one path through the recursive calls.
 * `survives_contractLaw`, `isContractionOf_of_mem_support_contractLaw`,
   `minCut_eq_zero_of_mem_support_contractLaw`: existing contraction semantics transferred to the
   oracle's observed graph law.
@@ -154,6 +157,91 @@ theorem minCut_eq_zero_of_mem_support_contractLaw {k target : ℕ}
   obtain ⟨s, rfl⟩ : ∃ s, k = target + s := ⟨k - target, by omega⟩
   supp_cases hG [contractLaw, Nat.add_sub_cancel_left] with ⟨x, hx, rfl⟩
   exact minCut_eq_zero_of_mem_support_contractTimes ht s hW hmin hx
+
+/-- The only data needed to decode a winning branch are the supervertex maps along
+one path. Contracted matrices and the losing subtree are absent from this type. -/
+inductive WinningPath : ℕ → Type where
+  /-- A leaf contracts directly to two supervertices. -/
+  | leaf {k : ℕ} (part : Fin k → Fin 2) : WinningPath k
+  /-- A recursive level records the selected branch's map to the threshold size. -/
+  | step {k : ℕ} (part : Fin k → Fin (fastCutThreshold k))
+      (child : WinningPath (fastCutThreshold k)) : WinningPath k
+
+namespace WinningPath
+
+/-- Decode the chosen side, pulling it back into each caller's vertex numbering. -/
+def side : {k : ℕ} → WinningPath k → Finset (Fin k)
+  | _, .leaf part => pullbackCut part {0}
+  | _, .step part child => pullbackCut part (side child)
+
+/-- Extra payload of one supervertex index and one saved winner bit per local vertex,
+counting even a single bit as a whole word. -/
+def payload : {k : ℕ} → WinningPath k → ℕ
+  | k, .leaf _ => 2 * k
+  | k, .step _ child => 2 * k + payload child
+
+/-- Local contraction certificates for a path. The matrices are proof witnesses. -/
+def Valid : {k : ℕ} → WinningPath k → (Fin k → Fin k → ℕ) → ℕ → Prop
+  | k, .leaf part, W, v => 2 ≤ k ∧ k < 7 ∧
+      ∃ A, IsContractionOf W part A ∧ v = A 0 1
+  | k, .step part child, W, v => 7 ≤ k ∧
+      ∃ A, IsContractionOf W part A ∧ Valid child A v
+
+private theorem payload_frame {k : ℕ} (hk : 2 ≤ k) : 2 * k ≤ frameSize k := by
+  have : k ≤ k * k := Nat.le_mul_of_pos_left _ (by omega)
+  unfold frameSize
+  omega
+
+/-- Each lift preserves the exact returned weight and both nonempty sides. One saved
+winner and one map per active frame cost at most the original stack allowance. -/
+theorem spec {k : ℕ} {p : WinningPath k} {W : Fin k → Fin k → ℕ} {v : ℕ}
+    (h : p.Valid W v) :
+    IsNonTrivialCut p.side ∧ v = cutWeight W p.side ∧ p.payload ≤ fastCutScratch k := by
+  induction p with
+  | leaf part =>
+    obtain ⟨hk, hsmall, A, hA, rfl⟩ := h
+    obtain ⟨hs, hw, _⟩ := two_vertex_contraction_output hA
+    exact ⟨hs, hw, (payload_frame hk).trans_eq (fastCutScratch_of_lt_seven hsmall).symm⟩
+  | step part child ih =>
+    obtain ⟨hk, A, hA, hv⟩ := h
+    obtain ⟨hs, hw, hp⟩ := ih hv
+    refine ⟨isNonTrivialCut_pullbackCut hA.surj hs,
+      hw.trans (cutWeight_pullbackCut hA child.side).symm, ?_⟩
+    rw [fastCutScratch_of_ge_seven hk]
+    exact Nat.add_le_add (payload_frame (by omega)) hp
+
+end WinningPath
+
+/-- Select a winning branch at every comparison, including ties. This constructs a
+certificate for the answer law without assuming a positive minimum cut. -/
+theorem winningPath_of_mem_support {k : ℕ} (hk : 2 ≤ k) {W : Fin k → Fin k → ℕ}
+    (hW : IsMultigraph W) {v : ℕ} (hv : v ∈ (fastCutLaw k ⟨k, W⟩).support) :
+    ∃ p : WinningPath k, p.Valid W v := by
+  fun_induction fastCutDepth k generalizing v with
+  | case1 k hk7 ht_lt ih =>
+    have ht : 2 ≤ fastCutThreshold k := fastCutThreshold_ge_two (by omega)
+    have hbranch : ∀ {child}, child ∈ (contractLaw (⟨k, W⟩, fastCutThreshold k)).support →
+        ∀ u ∈ (fastCutLaw (fastCutThreshold k) child).support,
+        ∃ p : WinningPath k, p.Valid W u := by
+      intro child hchild u hu
+      obtain ⟨A, part, rfl, hA⟩ := isContractionOf_of_mem_support_contractLaw
+        (by omega) ht_lt.le (isContractionOf_id hW) hchild
+      obtain ⟨p, hp⟩ := ih ht hA.multigraph hu
+      exact ⟨.step part p, hk7, A, hA, hp⟩
+    rw [fastCutLaw_node hk7] at hv
+    supp_cases hv with ⟨a, ⟨ca, hca, ha⟩, b, ⟨cb, hcb, hb⟩, rfl⟩
+    rcases le_total a b with hab | hba
+    · rw [min_eq_left hab]; exact hbranch hca a ha
+    · rw [min_eq_right hba]; exact hbranch hcb b hb
+  | case2 k hk7 =>
+    rw [fastCutLaw_leaf (by omega), answerLaw_eq W] at hv
+    obtain ⟨G, hG, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hv
+    obtain ⟨A, part, rfl, hA⟩ := isContractionOf_of_mem_support_contractLaw
+      (target := 2) (by decide) hk (isContractionOf_id hW) (G := G) hG
+    refine ⟨.leaf part, hk, by omega, A, hA, ?_⟩
+    change totalDoubledWeight A / 2 = A 0 1
+    rw [totalDoubledWeight_fin_two hA.multigraph]
+    omega
 
 /-- Every recursive answer is the weight of a non-trivial cut of the original graph, including
 when recursion starts from a contraction of that graph. -/

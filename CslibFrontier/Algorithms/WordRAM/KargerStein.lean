@@ -84,6 +84,9 @@ for that bridge; the native recursive and amplification stages consume laws dire
 
 ## Main results
 
+* `fastCutCode_winningPath`: each supported return admits a decodable winning path
+  with a quadratic total payload bound, including on disconnected inputs.
+
 * `Cslib.Algorithms.WordRAM.Karger.fastCutProgram_spec`: worst-case `O(n ^ 2 log n)` step bound,
   `O(n ^ 2)` `rand`-call bound, pathwise non-trivial cut realization, `Modifies` frame, and
   `1 / (Nat.log 2 n + 15)` success probability lower bound for `fastCutProgram`
@@ -1679,6 +1682,32 @@ theorem fastCutCode_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     fun hmin => by
       have hprob := Lean.Karger.fastCutLaw_root_hit_prob_ge hn hW hmin
       rwa [← hlaw, ProbComp.eval_map, PMF.toOuterMeasure_map_apply] at hprob⟩
+
+/-- Every supported machine value admits a certificate decoded from a single winning
+path. The combined bound includes the existing stack plus space for one map and one
+winner per active frame. This certificate is existential: the value-only machine
+does not retain those maps in its final memory. -/
+theorem fastCutCode_winningPath {n w : ℕ} {W : Fin n → Fin n → ℕ}
+    (hn : 2 ≤ n) (hW : IsMultigraph W)
+    (hw : logWidth 4 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
+    ∃ m : ProbComp (Data 24 × ℕ),
+      ExecRand w fastCutCode (Data.init (n :: flattenMatrix W)) m ∧
+      m.IsQueryBounded (fastCutNodeQueries n) ∧
+      ∀ z ∈ m.support, z.2 + 1 ≤ fastCutTime n ∧
+        ∃ p : Lean.Karger.WinningPath n, p.Valid W (z.1.regs retVal) ∧
+          IsNonTrivialCut p.side ∧ z.1.regs retVal = cutWeight W p.side ∧
+          (minCut W = 0 → cutWeight W p.side = 0) ∧
+          fastCutScratch n + p.payload ≤ 52 * (n * n) := by
+  obtain ⟨m, hm, hq, hsup, _⟩ := (fastCutCode_law hn hW hw htot).withSupport
+  refine ⟨m, hm, hq, fun z hz => ?_⟩
+  obtain ⟨⟨_, hv⟩, ht⟩ := hsup z hz
+  obtain ⟨p, hp⟩ := Lean.Karger.winningPath_of_mem_support hn hW hv
+  obtain ⟨hs, hval, hsize⟩ := Lean.Karger.WinningPath.spec hp
+  refine ⟨by have := fastCutTime_bound hn; linarith, p, hp, hs, hval, ?_, ?_⟩
+  · intro hzero
+    exact hval.symm.trans (Lean.Karger.eq_zero_of_mem_support_fastCutLaw hn hW hzero hv)
+  · have := fastCutScratch_le hn
+    omega
 
 /-- **Single-tree Karger–Stein `FastCut` specification (`fastCutProgram`, `[KargerStein1996]`,
 Section 4, Figure 6 and Lemmas 4.1–4.3; paraphrase).**
