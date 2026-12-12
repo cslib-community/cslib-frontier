@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
-public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
@@ -44,6 +44,8 @@ Word-RAM program (`emitRelocGenProg`) are provided:
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_len_le`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_spec_zero`
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_frame`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_code_lt`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocEmitEnv.Valid.w_pos`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_emitRelocGen`
@@ -68,7 +70,7 @@ open Finset
 
 /-! ### 1. Pure 2-phase relocation compiler -/
 
-/-- Pure single-step scan testing whether any `j` satisfies `arr j = 1 + dst`. -/
+/-- Pure single-step scan testing whether `arr st.1 = 1 + dst` while preserving `st.2`. -/
 @[expose] def hasRefStepPure (arr : ℕ → ℕ) (dst : ℕ) (st : ℕ × ℕ) : ℕ × ℕ :=
   (st.1 + 1, if arr st.1 = 1 + dst then 1 else st.2)
 
@@ -1125,8 +1127,8 @@ theorem emitRelocPure_frame {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
     (slots, initReg) fun _ _ ht =>
       emitRelocPure_code_lt hdom (by simpa only [Nat.zero_add] using ht)
 
-/-- Inactive coordinates with `target dst = 0` (and all `dst ≥ n'`) are left untouched by
-`emitRelocPure`. -/
+/-- Inactive coordinates with `target dst = 0` (including `dst ≥ n'`) are left untouched by
+`emitRelocPure`. See `emitRelocPure_frame` for `dst ≥ n'` without assuming `target dst = 0`. -/
 theorem emitRelocPure_spec_zero {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n')
     (slots : ℕ → α) (initReg : α) (dst : ℕ) (hz0 : target dst = 0) :
@@ -1278,8 +1280,7 @@ private theorem four_nLeaf_sq_le {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
 @[expose] def emitRelocCost (nLeaf : ℕ) : ℕ :=
   ((2 + 2 * nLeaf) * nLeaf + 10) * nLeaf + (14 * nLeaf + 6) * nLeaf
 
-/-- Word-RAM loop body testing whether slot `j` in `e.bufOff` holds `1 + dst`. -/
-@[expose] def hasRefBodyProg : ((RelocEmitEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+private def hasRefBodyProg : ((RelocEmitEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | (((e, dst), j), found) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + j * e.slotBits, e.slotBits, e.w⟩
     if val = 1 + dst then pure 1 else pure found
@@ -1302,8 +1303,7 @@ private theorem realizes_hasRefBody :
     dsimp only [BitAccessPre, Fits] at *
     first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hj, hfr⟩ | omega
 
-/-- Word-RAM program returning `0` iff no `j < e.nLeaf` in `e.bufOff` holds `1 + dst`. -/
-@[expose] def hasRefProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
+private def hasRefProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
   | (e, dst) => forRangeFoldProg hasRefBodyProg (e, dst) e.nLeaf 0
 
 private theorem hasRefProg_framedTriple {tb dst : ℕ} {e : RelocEmitEnv} {s : Memory.State}
@@ -1359,8 +1359,7 @@ private theorem realizes_hasRefProg :
   subst hew
   exact (hasRefProg_framedTriple hv hdst).1
 
-/-- Word-RAM loop body scanning `e.bufOff` for an active slot `dst` with no incoming edge. -/
-@[expose] def findLeafDstBodyProg :
+private def findLeafDstBodyProg :
     (RelocEmitEnv × ℕ) × (ℕ × ℕ × ℕ) → Memory.Prog (ℕ × ℕ × ℕ)
   | ((e, dst), found, bestDst, bestSrc) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩
@@ -1400,8 +1399,7 @@ private theorem realizes_findLeafDstBody :
     try rw [clientResult_readBitsAtGenProg] at *
     dsimp only [Fits] at *; first | exact hba | exact hhr | omega)
 
-/-- Word-RAM program searching `e.bufOff` for a leaf slot `dst` to peel in Phase 1. -/
-@[expose] def findLeafDstProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ × ℕ) :=
+private def findLeafDstProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ × ℕ) :=
   forRangeFoldProg findLeafDstBodyProg e e.nLeaf (0, 0, 0)
 
 private theorem findLeafDstBody_framedTriple {tb k : ℕ} {e : RelocEmitEnv} {s : Memory.State}
@@ -1486,14 +1484,13 @@ private theorem realizes_findLeafDstProg :
   subst hew
   exact (findLeafDstProg_framedTriple hv).1
 
-/-- Word-RAM program executing one Phase 1 leaf-peeling step on `e.bufOff` and `e.outOff`. -/
-@[expose] def relocPhase1StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
+private def relocPhase1StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
   | (e, numOps) => do
     let _ ← readBitsAtGenProg ⟨e.streamBase, e.bufOff, 1, e.w⟩
-    let (found, dst, src) ← findLeafDstProg e
-    if found = 1 then do
-      let dst ← pure dst
-      let src ← pure src
+    let res ← findLeafDstProg e
+    if res.1 = 1 then do
+      let dst ← pure res.2.1
+      let src ← pure res.2.2
       writeBitsAtGenProg (⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩, 0)
       writeBitsAtGenProg
         (⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits),
@@ -1567,8 +1564,7 @@ private theorem realizes_relocPhase1Step :
     | (obtain ⟨hbab, hbao, hfb, hfo, hfv, hf2, hfn, hf4⟩ := hact hc
        dsimp only [Fits] at hfb hfo hfv hf2 hfn hf4 ⊢; first | exact hbab | exact hbao | omega))
 
-/-- Word-RAM loop iterating `relocPhase1StepProg` up to `fuel` times. -/
-@[expose] def relocPhase1LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
+private def relocPhase1LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((e, numOps), fuel) => iterate relocPhase1StepProg e fuel numOps
 
 private theorem realizes_relocPhase1Loop :
@@ -1784,8 +1780,7 @@ private theorem relocPhase1StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
   · rw [ite_eq_right hne]
     exact Memory.FramedTriple.pure ⟨rfl, hm, hrinv, hpot⟩
 
-/-- Word-RAM loop body checking whether slot `b` in `e.bufOff` is nonzero. -/
-@[expose] def findFirstNzBodyProg : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+private def findFirstNzBodyProg : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | ((e, b), found, bestB) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + b * e.slotBits, e.slotBits, e.w⟩
     if found = 1 then pure (1, bestB)
@@ -1809,8 +1804,7 @@ private theorem realizes_findFirstNzBody :
     dsimp only [BitAccessPre, Fits] at *
     first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hb, hfr⟩ | omega
 
-/-- Word-RAM program finding the first nonzero slot in `e.bufOff`. -/
-@[expose] def findFirstNzProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ) :=
+private def findFirstNzProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ) :=
   forRangeFoldProg findFirstNzBodyProg e e.nLeaf (0, 0)
 
 private theorem findFirstNzProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {s : Memory.State}
@@ -1870,8 +1864,7 @@ private theorem realizes_findFirstNzProg :
   subst hew
   exact (findFirstNzProg_framedTriple hv).1
 
-/-- Word-RAM program executing one step of cycle tracing from `start` in Phase 2. -/
-@[expose] def traceCycleStepProg :
+private def traceCycleStepProg :
     (RelocEmitEnv × ℕ) × ((ℕ × ℕ) × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((e, start), (done, cur), curOps) => do
     let _ ← readBitsAtGenProg ⟨e.streamBase, e.bufOff, 1, e.w⟩
@@ -1948,8 +1941,7 @@ private theorem realizes_traceCycleStep :
        dsimp only [Fits] at hfb hfo hfv2 hfv0 hf2 hfn hf4 ⊢
        first | exact hbab | exact hbao | omega))
 
-/-- Word-RAM loop iterating `traceCycleStepProg` up to `fuel` times. -/
-@[expose] def traceCycleLoopProg :
+private def traceCycleLoopProg :
     ((RelocEmitEnv × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((ed, st), fuel) => iterate traceCycleStepProg ed fuel st
 
@@ -1963,8 +1955,7 @@ private theorem realizes_traceCycleLoop :
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
 
-/-- Word-RAM program executing one Phase 2 cycle-decomposition step on `e`. -/
-@[expose] def relocPhase2StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
+private def relocPhase2StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
   | (e, numOps) => do
     let _ ← readBitsAtGenProg ⟨e.streamBase, e.bufOff, 1, e.w⟩
     let res ← findFirstNzProg e
@@ -1977,13 +1968,12 @@ private theorem realizes_traceCycleLoop :
       pure out.2
     else pure numOps
 
-/-- Word-RAM loop iterating `relocPhase2StepProg` up to `fuel` times. -/
-@[expose] def relocPhase2LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
+private def relocPhase2LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((e, n0), fuel) => iterate relocPhase2StepProg e fuel n0
 
 /-- Width-free Word-RAM program compiling `target` stored at `e.bufOff` into relocation
 micro-instructions at `e.outOff`, returning `numOps ≤ 2 * e.nLeaf`. -/
-@[expose] def emitRelocGenProg (e : RelocEmitEnv) : Memory.Prog ℕ := do
+def emitRelocGenProg (e : RelocEmitEnv) : Memory.Prog ℕ := do
   let n1 ← relocPhase1LoopProg ((e, 0), e.nLeaf)
   relocPhase2LoopProg ((e, n1), e.nLeaf)
 

@@ -211,6 +211,16 @@ theorem test_emitRelocPure_nonInj (slots : ℕ → ℕ) (initReg : ℕ) :
     emitRelocPure_spec_zero hdom slots initReg 3 rfl,
     emitRelocPure_frame hdom slots initReg (by decide : 4 ≤ 5), rfl⟩
 
+example (slots : ℕ → ℕ) (initReg : ℕ) :
+    let target := fun d => if d = 5 then 1 else relocFanout4 d
+    let out := emitRelocPure 4 target
+    target 5 ≠ 0 ∧
+      (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 5 = slots 5 ∧
+      (emitRelocPure 2 (fun _ => 0)).1 = 0 := by
+  have hdom : ∀ dst < 4, (fun d => if d = 5 then 1 else relocFanout4 d) dst ≤ 4 :=
+    fun dst hdst => by dsimp only; split_ifs <;> first | omega | (interval_cases dst <;> decide)
+  exact ⟨by decide, emitRelocPure_frame hdom slots initReg (by decide : 4 ≤ 5), rfl⟩
+
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantRelocCompile
 
 end
