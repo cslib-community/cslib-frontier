@@ -67,8 +67,6 @@ those degrees; taken as bare existentials alone, `exists_forbesKelleyPRG_logBoun
 
 ## Main definitions
 
-* `Cslib.BranchingPrograms.ReadOnceProgram.evalPerm`: evaluation of an ROBP under a coordinate
-  permutation.
 * `Cslib.BranchingPrograms.fkStep`, `Cslib.BranchingPrograms.fkCompose`,
   `Cslib.BranchingPrograms.fkDist`: single-round restriction, iterated bit-string composition, and
   multi-round Forbes–Kelley distribution.
@@ -210,12 +208,6 @@ namespace Cslib.BranchingPrograms
 open Cslib.BitString Cslib.Probability
 
 namespace ReadOnceProgram
-
-/-- Evaluate a read-once branching program `P` on `x` after permuting coordinates by `π`: at step
-`i`, `P` reads `x (π i)`. -/
-@[expose] def evalPerm {L : ℕ} {S X : Type*} (P : ReadOnceProgram L S X)
-    (π : Equiv.Perm (Fin L)) (x : Fin L → X) : Bool :=
-  P.eval (fun i => x (π i))
 
 private def prefixState {L : ℕ} {S X : Type*} (P : ReadOnceProgram L S X) :
     ℕ → (Fin L → X) → S
@@ -2910,56 +2902,12 @@ theorem map_fkGenOf_eq_fkDist {L t sK sX : ℕ}
     ← piPMF_eq_uniformOfFintype_map t gX]
   relabel_uniform ((fkSeedEquiv t sK sX).trans ((Equiv.prodComm _ _).trans (Equiv.prodAssoc _ _ _)))
 
-private def halfSplitEquiv (m : ℕ) : BitString (2 * m) ≃ BitString m × BitString m where
-  toFun s := (fun i => s ⟨i.val, by omega⟩, fun i => s ⟨m + i.val, by omega⟩)
-  invFun p idx :=
-    if h : idx.val < m then p.1 ⟨idx.val, h⟩
-    else p.2 ⟨idx.val - m, by omega⟩
-  left_inv s := by
-    funext idx
-    dsimp only
-    split_ifs with h
-    · rfl
-    · congr 1
-      apply Fin.ext
-      dsimp only
-      omega
-  right_inv p := by
-    rcases p with ⟨p1, p2⟩
-    ext i
-    · dsimp only
-      simp [i.isLt]
-    · dsimp only
-      have hnot : ¬ m + i.val < m := by omega
-      simp [hnot]
-
-private theorem isSmallBias_powering_halfSplit {F : Type*} [Field F] {m : ℕ}
-    (bits : F ≃+ BitString m) (L : ℕ) :
-    IsSmallBias (((L - 1 : ℕ) : ℝ) / 2 ^ m)
-      ((PMF.uniformOfFintype (BitString (2 * m))).map fun s =>
-        powering bits L
-          (bits.symm fun i : Fin m => s ⟨i.val, by omega⟩,
-           bits.symm fun i : Fin m => s ⟨m + i.val, by omega⟩)) := by
-  let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
-  have hcard : Fintype.card F = 2 ^ m := by
-    rw [Fintype.card_congr bits.toEquiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  let e : BitString (2 * m) ≃ F × F :=
-    (halfSplitEquiv m).trans (Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)
-  have hmap : (PMF.uniformOfFintype (BitString (2 * m))).map
-      (fun s => powering bits L
-        (bits.symm fun i : Fin m => s ⟨i.val, by omega⟩,
-         bits.symm fun i : Fin m => s ⟨m + i.val, by omega⟩)) =
-      (PMF.uniformOfFintype (F × F)).map (powering bits L) := by
-    relabel_uniform e
-  rw [hmap]
-  simpa [hcard] using isSmallBias_powering bits (n := L)
-
 /-- `fkFieldDeg L` is strictly positive for all `L`. -/
 theorem fkFieldDeg_pos (L : ℕ) : 0 < fkFieldDeg L :=
   lt_of_lt_of_le Nat.zero_lt_one (le_max_left _ _)
 
 /-- **Algebraic Forbes–Kelley generator**: instantiates `fkGenOf` with `polyKWiseGen` over a
-finite field `FK` (`bitsK : FK ≃+ BitString (fkFieldDeg L)`) and `Powering.powering` over a
+finite field `FK` (`bitsK : FK ≃+ BitString (fkFieldDeg L)`) and `Powering.poweringBits` over a
 finite field `FX` (`bitsX : FX ≃+ BitString (fkBiasDeg L w invEps)`), mapping
 `fkSeedLen L w invEps` uniform seed bits to `BitString L`.
 
@@ -2973,9 +2921,7 @@ here. -/
     BitString (fkSeedLen L w invEps) → BitString L :=
   fkGenOf (t := fkRounds L)
     (polyKWiseGen (fkFieldDeg_pos L) bitsK (2 * fkHalfIndep L w invEps) L)
-    (fun s => powering bitsX L
-      (bitsX.symm fun i => s ⟨i.val, by omega⟩,
-       bitsX.symm fun i => s ⟨fkBiasDeg L w invEps + i.val, by omega⟩))
+    (poweringBits bitsX L)
 
 private theorem two_mul_le_two_pow_clog_succ (a : ℕ) : 2 * a ≤ 2 ^ (Nat.clog 2 a + 1) := by
   rw [pow_succ, mul_comm _ 2]
@@ -3030,13 +2976,11 @@ theorem fkGen_fools_evalPerm {FK FX : Type*} [Field FK] [Field FX] (L w invEps :
   change Fools ((PMF.uniformOfFintype (BitString (2 * r * b + t * (2 * r * b + 2 * m)))).map
     (fkGenOf (t := t)
       (polyKWiseGen (fkFieldDeg_pos L) bitsK (2 * r) L)
-      (fun s => powering bitsX L
-        (bitsX.symm fun i => s ⟨i.val, by omega⟩,
-         bitsX.symm fun i => s ⟨m + i.val, by omega⟩))))
+      (poweringBits bitsX L)))
     (1 / (max 1 invEps : ℝ)) (fun x => bitVal ℝ (P.evalPerm π x))
   rw [map_fkGenOf_eq_fkDist]
   have hK := isKWiseIndependent_polyKWiseGen (fkFieldDeg_pos L) bitsK (2 * r) hLb
-  have hX := isSmallBias_powering_halfSplit bitsX L
+  have hX := isSmallBias_poweringBits bitsX L
   have hfools := fkDist_fools_evalPerm hk1 ht_pow _ _ _ (by positivity)
     (fun _ => hK) (fun _ => hX) hK hState P π
   have herr := fk_error_bound L w t r m E ht1 hE1 h2r_nat h2m_nat
