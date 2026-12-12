@@ -493,7 +493,7 @@ example :
       .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
     let ordinary := (sys D).body (((((coefficient, none), none), []), 5), ())
     let child : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
-      .inr (.inr ⟨D.toNat 2 2, 1, none⟩)
+      .inr (.inr ⟨D.toNat 2 2, 1, none, none⟩)
     let unowned := (sys D).body (((((child, none), none), [(q, none)]), 5), ())
     let replay (waiting : List (sys D).Frame) :=
       RowOutputStack.ValueOperand.waitingPlace (base D) row p 3 0 2 32 id arithmetic waiting
@@ -3734,7 +3734,11 @@ example :
     let i : Parameters 3 3 :=
       ⟨invocation, operandRoute 9 true 7, some ⟨0, descriptor, 9⟩, none⟩
     let expr : NumExpr RowOutputInput := .leaf .first
-    let layout := RowOutputStack.ValueOperand.rowLayout expr 3
+    let rowLayout := RowOutputStack.ValueOperand.rowLayout expr 3
+    let layout := { rowLayout with
+      detectorEntry := fun (i, t) => rowLayout.entry ⟨0, i, t⟩
+      detectorEntry_space := budget_comp_linear (g := rowLayout.entry) rowLayout.entry_space
+        (encSinglePortOperand_mk_budget (budget_const 0) (fst encNat encNat) (snd encNat encNat)) }
     let base := operandTestBase expr i
     let sys := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 2 32
       id (budget_id (.refl _)) true none
@@ -3748,8 +3752,10 @@ example :
     let copyPort := RowOutputStack.ValueOperand.ScopedPort.copy descriptor 0 7 11
     let child : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
       .inr (.inr copyPort)
+    let detector : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
+      .inr (.inr (copyPort.withDetector 2))
     let underflow : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
-      .inr (.inr ⟨descriptor, 0, some ⟨1, false, 8⟩⟩)
+      .inr (.inr ⟨descriptor, 0, none, some ⟨1, false, 8⟩⟩)
     let older := RowOutputStack.ValueOperand.ordinaryWaiting base layout copyActionParams
       3 0 2 32 id (budget_id (.refl _))
     let frames := (copyValueScope (K := 3) descriptor 0).map fun r =>
@@ -3757,9 +3763,11 @@ example :
     copyPort.placeAt 7 = some 11 ∧
       older ((child, none) :: waiting) = (layout.entry ⟨descriptor, 0, 11⟩, none) ::
         (frames ++ older waiting) ∧
+      older ((detector, none) :: waiting) = (layout.detectorEntry (2, 11), none) ::
+        (frames ++ older waiting) ∧
       older ((underflow, none) :: waiting) = older waiting ∧
       (sys.par ((underflow, waiting), ())).2 = some none := by
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   ForwardTerminal ForwardTerminal.ContributionStack in
@@ -3973,6 +3981,11 @@ example :
       .inl (.inr (.inr .tally))
     let sys := DetectorPrefix.system (walk := 1) (scale := 2) (rounds := 3)
       encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
+    let invocation : Invocation 3 1 := ⟨owner, .row .enter, none, .test, [], 9⟩
+    let arithmetic : Parameters 3 1 := ⟨invocation, operandRoute 9 true 7, none, none⟩
+    let copies := DetectorPrefix.withCopiedDetectors (walk := 1) (scale := 2) (rounds := 3)
+      encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
+      copyActionParams 0 2 32 (fun _ => arithmetic) (budget_const arithmetic)
     let seed : DetectorPrefix.Entry := ⟨⟨true, 2⟩, 35⟩
     let stack : List sys.Frame := [(.inr (.inl seed), none)]
     let check := .inr (.inr (⟨.check, none⟩ : VectorPrefixRequest))
@@ -3982,12 +3995,15 @@ example :
       (sys.par ((.inr (.inr earlier), stack), ()))
     let state := (512, 7, ())
     let started := sys.body (((((digit, none), none), stack), state), ())
-    (advanced.clock, advanced.count, advanced.place) = (8, 3, 31) ∧
+    let copyPort := (RowOutputStack.ValueOperand.ScopedPort.copy 4 0 7 11).withDetector 2
+    (copies.kind (.inl (.inl (.inr (.inr copyPort))))).isSome = true ∧
+      (advanced.clock, advanced.count, advanced.place) = (8, 3, 31) ∧
       sys.body (((((check, none), none), stack), state), ()) = (.inr (.inl zeroDig), state) ∧
       sys.body (((((.inl idle, none), none), stack), state), ()) =
         (.inr (.inl (toDig 1)), state) ∧
       started.1.elim (fun frames => match frames.2.1 with
         | .inr (.inr ⟨.check, none⟩) => true
         | _ => false) (fun _ => false) = true := by
-  intro e row owner eq eb host idle sys seed stack check digit earlier advanced state started
-  exact ⟨by decide +kernel, rfl, rfl, rfl⟩
+  intro e row owner eq eb host idle sys invocation arithmetic copies seed stack check digit
+    earlier advanced state started copyPort
+  exact ⟨rfl, by decide +kernel, rfl, rfl, rfl⟩

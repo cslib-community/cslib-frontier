@@ -20807,12 +20807,14 @@ def scoredOperandLayout :
     intercept := fun q => (rowRequest q).any row.intercept
     digitReplay := fun q => (rowRequest q).bind row.digitReplay
     entry := tag ∘ row.entry
+    detectorEntry := tag ∘ row.detectorEntry
     scope := tag ∘ row.scope
     idle := tag row.idle
     zero := .inl (.inl (.inr row.zero))
     intercept_space := interceptSpace
     digitReplay_space := replaySpace
     entry_space := budget_comp_linear (g := tag) tagSpace row.entry_space
+    detectorEntry_space := budget_comp_linear (g := tag) tagSpace row.detectorEntry_space
     scope_space := budget_comp_linear (g := tag) tagSpace row.scope_space }
 
 /-- A scoped operand selects the scored evaluator's actual numeric controller. -/
@@ -20862,27 +20864,30 @@ private theorem scoredOperandArithmetic_space :
 
 /-- A copy motion changes the source cursor inside the scored evaluator.
 The rounded word and catalytic memory remain live across both moves. -/
-private def scoredCopyMotion :
-    RowOutputStack.ValueOperand.CopyMotion (encMotionState encVertexMemory)
+def scoredCopyMotion {Memory : Type} (encMemory : Memory ↪ List Bool) :
+    RowOutputStack.ValueOperand.CopyMotion (encMotionState encMemory)
       (encTerminalReply (ScoreStack.encReply K capacity) K) where
   cursor := fun (_, x, _) => x
   reply := fun ((word, _, memory), moved) =>
     (.inl (.inr (.inl moved.1)), word, moved.2, memory)
-  cursor_space := (snd encNat (encPair encNat encVertexMemory)).fst'
+  cursor_space := (snd encNat (encPair encNat encMemory)).fst'
   reply_space := by
-    let live := fst (encMotionState encVertexMemory) encCopyMove
-    let moved := snd (encMotionState encVertexMemory) encCopyMove
+    let live := fst (encMotionState encMemory) encCopyMove
+    let moved := snd (encMotionState encMemory) encCopyMove
     exact budget_prod (budget_sumInl (budget_sumInr (budget_sumInl moved.fst')))
       (budget_prod live.fst' (budget_prod moved.snd' live.snd'.snd'))
 
-private abbrev scoredCopyReplyEnc := encTerminalReply (ScoreStack.encReply K capacity) K
+/-- The scored terminal reply encoding used by the copy evaluator. -/
+abbrev scoredCopyReplyEnc := encTerminalReply (ScoreStack.encReply K capacity) K
 
-private def scoredCopyAnswer : SharedGraphReply → CopyParentRead.Answer Dig
+/-- Decode the ordinary copy movement flag or copied value digit. -/
+def scoredCopyAnswer : SharedGraphReply → CopyParentRead.Answer Dig
   | .inl (.inr (.inl b)) => .inl b
   | .inl (.inl (.inr (.inr (.inr (.inr d))))) => .inr d
   | _ => .inl false
 
-private theorem scoredCopyAnswer_space :
+/-- Decode the copy result within its reply register budget. -/
+theorem scoredCopyAnswer_space :
     ComputableInSpace (scoredCopyAnswer (K := K) (capacity := capacity))
       scoredCopyReplyEnc (encFinite (CopyParentRead.Answer Dig))
       fun x => (scoredCopyReplyEnc x).length := by
@@ -20903,10 +20908,12 @@ private theorem scoredCopyAnswer_space :
   rintro (((tour | (selected | ordinal | (terminal | digit))) | (guard | motion)) | contour)
     <;> rfl
 
-private def scoredCopyDigit (d : Dig) : SharedGraphReply :=
+/-- Encode a completed copy as an ordinary scored value operand reply. -/
+def scoredCopyDigit (d : Dig) : SharedGraphReply :=
   .inl (.inl (.inr (.inr (.inr (.inr d)))))
 
-private theorem scoredCopyDigit_space :
+/-- Construct the ordinary value reply within the digit register budget. -/
+theorem scoredCopyDigit_space :
     ComputableInSpace (scoredCopyDigit (K := K) (capacity := capacity)) encDig
       scoredCopyReplyEnc fun x => (encDig x).length :=
   budget_sumInl (budget_sumInl (budget_sumInr (budget_sumInr (budget_sumInr
@@ -20920,30 +20927,7 @@ noncomputable def scoredTerminalSharedWithOperands :=
     (readArithmetic ∘ Prod.snd ∘ Prod.snd ∘ Prod.fst ∘ Prod.snd ∘ Prod.fst ∘
       TerminalParameters.ordinary)
     (scoredOperandArithmetic_space e readArithmetic readArithmeticSpace)
-    (motion := some (scoredCopyMotion (K := K) (capacity := capacity)))
-
-/-- The scored evaluator with the restoring copy parent controller and both
-copy arithmetic variants installed. Row value requests reuse its native
-numeric controller. The supplied route receives the copy scope and source-detector index. -/
-noncomputable def scoredTerminalSharedWithCopies
-    (detector : RowOutputStack.ValueOperand.ScopedPort × ℕ →
-      RowOutputStack.ValueOperand.Call SharedGraphCall)
-    (detectorSpace : ComputableInSpace detector RowOutputStack.ValueOperand.encCopyDetectorAddress
-      (RowOutputStack.ValueOperand.encCall sharedGraphEnc)
-      fun x => (RowOutputStack.ValueOperand.encCopyDetectorAddress x).length) :=
-  let out := encOption encDig
-  let extract : CopyParentRead.Answer Dig → Option Dig := Sum.elim (fun _ => none) some
-  let extractSpace : ComputableInSpace extract (encFinite (CopyParentRead.Answer Dig)) out
-      fun x => (encFinite (CopyParentRead.Answer Dig) x).length := of_finite extract
-  RowOutputStack.ValueOperand.withCopySchedules sharedTerminal
-    (scoredOperandLayout (e := e) (K := K) (capacity := capacity)) p rounds l N rate
-    (readArithmetic ∘ Prod.snd ∘ Prod.snd ∘ Prod.fst ∘ Prod.snd ∘ Prod.fst ∘
-      TerminalParameters.ordinary)
-    (scoredOperandArithmetic_space e readArithmetic readArithmeticSpace)
-    numericCap numericCapSpace (extract ∘ scoredCopyAnswer)
-    (budget_comp_linear (g := extract) extractSpace scoredCopyAnswer_space)
-    scoredCopyDigit scoredCopyDigit_space scoredCopyAnswer scoredCopyAnswer_space
-    detector detectorSpace (scoredCopyMotion (K := K) (capacity := capacity))
+    (motion := some (scoredCopyMotion (K := K) (capacity := capacity) encVertexMemory))
 
 end ScoredValueOperands
 

@@ -400,13 +400,10 @@ private theorem baseRequest_space {Q : Type} (eq : Q ↪ List Bool) :
   (sumElim (budget_optionSome (budget_id (enc := eq) (.refl _))) (budget_const none)).of_enc_eq
     (by rintro (r | r) <;> rfl)
 
--- Project the ordinary history. A prefix request inherits the nearest ordinary caller.
+-- A prefix runs under a neutral ordinary entry and the whole waiting scope.
 private def baseTrace (idle : baseQ) (x : Trace (m := m) ec e P walk scale rounds) :
     baseQ × List P.Frame :=
-  let waiting := x.2.filterMap fun f => (baseRequest f.1).map (·, none)
-  match baseRequest x.1 with
-  | some q => (q, waiting)
-  | none => ((waiting.headD (idle, none)).1, waiting.tail)
+  ((baseRequest x.1).getD idle, x.2.filterMap fun f => (baseRequest f.1).map (·, none))
 
 private theorem baseTrace_erase (idle : baseQ) (q : Request baseQ)
     (waiting : List (Request baseQ × Saved (m := m) ec e P walk scale rounds)) :
@@ -416,31 +413,13 @@ private theorem baseTrace_erase (idle : baseQ) (q : Request baseQ)
   simp only [baseTrace, List.filterMap_map]
   rfl
 
-private theorem baseTrace_prefix_child (idle : baseQ) (r : Entry ⊕ VectorPrefixRequest)
-    (f : Request baseQ × Saved (m := m) ec e P walk scale rounds)
-    (waiting : List (Request baseQ × Saved (m := m) ec e P walk scale rounds)) :
-    baseTrace ec e P idle (.inr r, f :: waiting) = baseTrace ec e P idle (f.1, waiting) := by
-  rcases f with ⟨q | r, z⟩ <;> rfl
-
 private theorem baseTrace_space (idle : baseQ) :
     ComputableInSpace (baseTrace (m := m) ec e P (walk := walk) (scale := scale)
       (rounds := rounds) idle)
       (encTrace (m := m) ec e P walk scale rounds)
       (ProcSystem.encRequestStack baseReq (encOption P.encZ))
-      fun x => (encTrace (m := m) ec e P walk scale rounds x).length := by
-  let input := encTrace (m := m) ec e P walk scale rounds
-  let project : ComputableInSpace
-      (fun x : Trace (m := m) ec e P walk scale rounds =>
-        ((baseRequest x.1).getD idle, x.2.filterMap fun f => (baseRequest f.1).map (·, none)))
-      input (ProcSystem.encRequestStack baseReq (encOption P.encZ))
-      fun x => (input x).length :=
-    ProcSystem.projectRequests_space baseRequest idle none (baseRequest_space baseReq)
-  let own := budget_comp_linear (baseRequest_space baseReq)
-    (fst cmd (encList (encPair cmd (encSaved (m := m) ec e P walk scale rounds))))
-  let inherit := budget_prod (budget_headD (idle, none) project.snd').fst'
-    (budget_tail project.snd')
-  refine (budget_ite (budget_optionIsSome own) project inherit).of_enc_eq ?_
-  rintro ⟨q | r, waiting⟩ <;> rfl
+      fun x => (encTrace (m := m) ec e P walk scale rounds x).length :=
+  ProcSystem.projectRequests_space baseRequest idle none (baseRequest_space baseReq)
 
 variable (idle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K))
   (owner : RPar → Context m)
@@ -542,6 +521,84 @@ local notation "detectorStack" =>
   system (m := m) (walk := walk) (scale := scale) (rounds := rounds)
     ec e P idle owner ownerSpace roof roofSpace
 
+local notation "terminalEnc" => encTerminalCall (ScoreStack.encRequest e K capacity) K
+local notation "terminalReplyEnc" => encTerminalReply (ScoreStack.encReply K capacity) K
+local notation "portLayout" => RowOutputStack.ValueOperand.Layout
+
+/-- Use the same descriptor replay steps for both a copied value and its source detector.
+The latter starts a prefix in the replayed row at the recovered digit place. -/
+def copyLayout (layout : portLayout terminalEnc terminalReplyEnc capacity) :
+    portLayout cmd answer capacity := by
+  let tag (q : TerminalCall (ScoreStack.StackRequest e K capacity) K) : Request baseQ :=
+    .inl (.inl q)
+  let embed : ComputableInSpace tag terminalEnc cmd
+      fun q => (terminalEnc q).length :=
+    budget_sumInl (budget_sumInl (budget_id (.refl _)))
+  let index := fst encNat encNat
+  let place := snd encNat encNat
+  let site := encDetectorSite_mk_budget (budget_const false) index
+  exact {
+    intercept := Sum.elim (Sum.elim layout.intercept (fun _ => false)) (fun _ => false)
+    digitReplay := Sum.elim (Sum.elim layout.digitReplay (fun _ => none)) (fun _ => none)
+    entry := tag ∘ layout.entry
+    detectorEntry := fun (i, t) => .inr (.inl ⟨⟨false, i⟩, t⟩)
+    scope := tag ∘ layout.scope
+    idle := .inl (.inl layout.idle)
+    zero := .inr (.inr layout.zero)
+    intercept_space := sumElim (sumElim layout.intercept_space (budget_const false))
+      (budget_const false)
+    digitReplay_space := sumElim (sumElim layout.digitReplay_space (budget_const none))
+      (budget_const none)
+    entry_space := budget_comp_linear (g := tag) embed layout.entry_space
+    detectorEntry_space := budget_sumInr (budget_sumInl (encEntry_mk_budget site place))
+    scope_space := budget_comp_linear (g := tag) embed layout.scope_space }
+
+private def liftCopyMotion {B : Type} {eb : B ↪ List Bool} (k : ℕ)
+    (motion : RowOutputStack.ValueOperand.CopyMotion live eb) :
+    RowOutputStack.ValueOperand.CopyMotion live (encRoutedReply eb k) where
+  cursor := motion.cursor
+  cursor_space := motion.cursor_space
+  reply := fun x => ((.inr (.inr (motion.reply x).1)), (motion.reply x).2)
+  reply_space := budget_prod (budget_sumInr (budget_sumInr motion.reply_space.fst'))
+    motion.reply_space.snd'
+
+/-- Run both copy schedules on the detector evaluator. A detector callback saves its
+relative copy address and enters the child scope through the same replay as a row value. -/
+noncomputable def withCopiedDetectors
+    (p : EstimatorParams) (l N rate : ℕ)
+    (arithmetic : RPar → ContributionStack.Parameters m capacity)
+    (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m capacity)
+      fun x => (ep x).length) :=
+  let layout := scoredOperandLayout e (K := K) (capacity := capacity)
+  let layout' := copyLayout (e := e) (k := k) layout
+  let liftedDecode : RoutedReply kindReply k → CopyParentRead.Answer Dig :=
+    Sum.elim Sum.inr (Sum.elim (fun _ => .inl false) scoredCopyAnswer)
+  let liftedDecodeSpace : ComputableInSpace liftedDecode answer
+      (encFinite (CopyParentRead.Answer Dig)) fun x => (answer x).length :=
+    sumElim (of_finite Sum.inr)
+      (sumElim (budget_const (.inl false : CopyParentRead.Answer Dig)) scoredCopyAnswer_space)
+  let digit : CopyParentRead.Answer Dig → Option Dig := Sum.elim (fun _ => none) some
+  let digitSpace : ComputableInSpace digit (encFinite (CopyParentRead.Answer Dig))
+      (encOption encDig) fun x => (encFinite (CopyParentRead.Answer Dig) x).length :=
+    of_finite digit
+  let address := RowOutputStack.ValueOperand.encCopyDetectorAddress
+  let request : RowOutputStack.ValueOperand.ScopedPort × ℕ →
+      RowOutputStack.ValueOperand.Call (Request baseQ) :=
+    fun (q, i) => .inr (.inr (q.withDetector i))
+  have requestSpace : ComputableInSpace request address
+      (RowOutputStack.ValueOperand.encCall cmd) fun x => (address x).length :=
+    budget_sumInr (budget_sumInr (RowOutputStack.ValueOperand.ScopedPort.budget_withDetector
+      (fst RowOutputStack.ValueOperand.encScopedPort encNat)
+      (snd RowOutputStack.ValueOperand.encScopedPort encNat)))
+  let args := fst ep (RankTallyParams.encDetectorReplay m)
+  let arithmeticSpace := budget_comp_linear (g := arithmetic) hArithmetic args
+  let readSpace := budget_comp_linear (g := digit) digitSpace liftedDecodeSpace
+  RowOutputStack.ValueOperand.withCopySchedules
+    (detectorStack) layout' p rounds l N rate (arithmetic ∘ Prod.fst) arithmeticSpace
+    roof roofSpace (digit ∘ liftedDecode) readSpace
+    (fun d => .inr (.inr (scoredCopyDigit d))) (budget_sumInr (budget_sumInr scoredCopyDigit_space))
+    liftedDecode liftedDecodeSpace request requestSpace (liftCopyMotion ec k (scoredCopyMotion ec))
+
 /-- Project the ordinary requests visible to the scored evaluator.
 Vector frames and the local state of suspended ordinary frames do not enter replay. -/
 def ordinaryWaiting (waiting : List (detectorStack).Frame) : List P.Frame :=
@@ -559,6 +616,44 @@ theorem ordinaryWaiting_erase (waiting : List (detectorStack).Frame) :
   congr 1
   funext f
   cases baseRequest f.1 <;> rfl
+
+/-- The copy prefix starts on the moved child row. All three scope requests remain
+suspended in the ordinary projection, so a later rank call can replay them as well. -/
+theorem system_copy_entry_replay
+    (layout : portLayout terminalEnc terminalReplyEnc capacity)
+    (p : EstimatorParams) (l N rate : ℕ) (a : α) (waiting : List (detectorStack).Frame)
+    (replay : Context.ScopeReplay p rounds N
+      (fun frames input => owner (P.par ((idle, frames), input)))
+      (fun r => (.inl (layout.scope r), none)))
+    {i : ContributionStack.Parameters m capacity} {origin : ContributionStack.Call}
+    {read : ContributionStack.CopyValueRead m}
+    (howner : i.call = some origin) (hread : i.copyValueRead p rounds l N rate = some read)
+    (hcontext : owner (P.par ((idle, ordinaryFrames waiting), a)) = i.context)
+    (index place : ℕ) :
+    let route := (copyLayout (e := e) (K := K) (capacity := capacity) (k := k) layout).detectorEntry
+      (index, place)
+    let scope := copyValueScope (K := capacity) origin.descriptor read.child.port
+    let frames : List (detectorStack).Frame :=
+      scope.map fun r => (.inl (.inl (layout.scope r)), none)
+    let (_, _, context, site, current) := (detectorStack).par ((route, frames ++ waiting), a)
+    ordinaryFrames (frames ++ waiting) =
+        scope.map (fun r => (.inl (layout.scope r), none)) ++ ordinaryFrames waiting ∧
+      context = ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩ ∧
+      site = ⟨false, index⟩ ∧ current.clock = read.child.clock ∧ current.place = place := by
+  intro route scope frames
+  have projection : ordinaryFrames (frames ++ waiting) =
+      scope.map (fun r => (.inl (layout.scope r), none)) ++ ordinaryFrames waiting := by
+    simp [ordinaryWaiting, frames, baseRequest, List.filterMap_map]
+  have restored : owner (P.par ((idle, ordinaryFrames (frames ++ waiting)), a)) =
+      ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩ := by
+    rw [projection, replay.prepend, hcontext]
+    exact Parameters.copyValueRead_scope p rounds l N rate howner hread
+  change _ ∧ owner (P.par ((idle, ordinaryFrames (frames ++ waiting)), a)) = _ ∧
+    (⟨false, index⟩ : DetectorSite) = _ ∧ (seedContext
+      (owner (P.par ((idle, ordinaryFrames (frames ++ waiting)), a))) ⟨⟨false, index⟩, place⟩).clock
+        = _ ∧ place = _
+  rw [restored]
+  exact ⟨projection, rfl, rfl, rfl, rfl⟩
 
 private def ordinaryKind : P.κ ↪ (detectorStack).κ :=
   ⟨fun tag => by change kindType; exact .inl tag, fun _ _ h => Sum.inl.inj h⟩
@@ -800,18 +895,20 @@ theorem system_vector_child (a : α) (r : VectorPrefixRequest) :
   intro S f waiting active
   change Request baseQ × Saved (m := m) ec e P walk scale rounds at f
   change List (Request baseQ × Saved (m := m) ec e P walk scale rounds) at waiting
-  have inherited := baseTrace_prefix_child ec e P idle (.inr r) f waiting
-  have step : vectorTrace (.inr (.inr r), f :: waiting) =
-      collect (.inr (.inr r)) (vectorTrace (f.1, waiting)) := rfl
-  dsimp only [S, system, parameters] at active ⊢
-  rw [inherited, step]
-  cases h : vectorTrace (f.1, waiting) with
-  | none =>
-    rw [h] at active
-    exact (active rfl).elim
-  | some seed =>
-    obtain ⟨entry, history⟩ := seed
-    rfl
+  obtain ⟨entry | parent, saved⟩ := f
+  · exact (active rfl).elim
+  · have step : vectorTrace (.inr (.inr r), (.inr parent, saved) :: waiting) =
+        collect (.inr (.inr r)) (vectorTrace (.inr parent, waiting)) := rfl
+    dsimp only [S, system, parameters] at active ⊢
+    rw [show baseTrace ec e P idle (.inr (.inr r), (.inr parent, saved) :: waiting) =
+      baseTrace ec e P idle (.inr parent, waiting) from rfl, step]
+    cases h : vectorTrace (.inr parent, waiting) with
+    | none =>
+      rw [h] at active
+      exact (active rfl).elim
+    | some seed =>
+      obtain ⟨entry, history⟩ := seed
+      rfl
 
 /-- The guarded digit saves either the tag-only check or the scoped rank request.
 In the rank branch the charge includes the actual suspended frame, the binary place
