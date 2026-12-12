@@ -239,7 +239,6 @@ import CslibFrontierResults.Entries.KaltofenFactorBound
 import CslibFrontierResults.Entries.ParityPTF
 import CslibFrontierResults.Entries.CountingContainments
 import CslibFrontierResults.Entries.PPSTSpeedup
-import CslibFrontierResults.Entries.LogSpaceAutoreducibility
 import CslibFrontierResults.Entries.NNFDeterministicPartition
 import CslibFrontierResults.Entries.FGLSS
 import CslibFrontierResults.Registry
