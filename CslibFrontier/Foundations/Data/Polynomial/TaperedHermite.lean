@@ -40,6 +40,10 @@ Lemma D.5.
 
 ## Main results
 
+* `Polynomial.jetLength_loss_of_erased_classes` and
+  `Polynomial.padicValRat_hermiteBasis_loss_of_erased_classes`: original exact changes in total
+  jet length and the basis valuation at each surviving node when valuation classes are deleted.
+
 * `padicValRat.prod`: the `p`-adic valuation of a product of nonzero rationals.
 * `sum_Ico_erase_zero_padicValInt_two`: the valuation `j ≤ a` occurs `2 ^ (a - j)`
   times on the nonzero points of `[-2 ^ a, 2 ^ a)`.
@@ -338,6 +342,44 @@ theorem padicValRat_eval_zero_hermiteBasis_dyadic (m : ℕ → ℕ)
   simp only [mul_ite, mul_zero, ← sum_filter]
   exact sum_congr (Finset.ext fun j => by simp only [mem_filter, mem_range, mem_Ioc]; omega)
     fun _ _ => rfl
+
+/-- Exact loss in total jet length on the dyadic grid after zeroing the multiplicities of
+the valuation classes in `J`. This formula also applies when every class is erased. -/
+theorem jetLength_loss_of_erased_classes (a : ℕ) (m : ℕ → ℕ) (J : Finset ℕ) :
+    let S := (Ico (-(2 : ℤ) ^ a) (2 ^ a)).erase 0
+    let length := fun b : ℕ → ℕ => ∑ q ∈ S, (b (padicValInt 2 q) : ℤ)
+    length m - length (fun j => if j ∈ J then 0 else m j) =
+      ∑ j ∈ range (a + 1) with j ∈ J, 2 ^ (a - j) * (m j : ℤ) := by
+  intro S length
+  unfold length S
+  rw [sum_Ico_erase_zero_padicValInt_two a (fun j => (m j : ℤ)),
+    sum_Ico_erase_zero_padicValInt_two a (fun j => ((if j ∈ J then 0 else m j : ℕ) : ℤ)),
+    ← Finset.sum_sub_distrib, Finset.sum_filter]
+  refine sum_congr rfl fun j _ => ?_
+  by_cases h : j ∈ J <;> simp [h]
+
+/-- Original deletion law for the denominator budget of a surviving dyadic jet. Removing
+classes `J` costs exactly `2^(a-j) (j-i) m(j)` valuation units per erased class `j > i` at
+a node of valuation `i`. Lower classes have no effect. Multiplicity zero represents an
+absent jet, so the comparison uses the same full grid on both sides. -/
+theorem padicValRat_hermiteBasis_loss_of_erased_classes (m : ℕ → ℕ) (J : Finset ℕ)
+    (ht : t ∈ Ico (-(2 : ℤ) ^ a) (2 ^ a)) (ht0 : t ≠ 0) (hkeep : padicValInt 2 t ∉ J) :
+    let S := (Ico (-(2 : ℤ) ^ a) (2 ^ a)).erase 0
+    let value := fun b : ℕ → ℕ => padicValRat 2
+      ((hermiteBasis S (fun q : ℤ => (q : ℚ)) (fun q => b (padicValInt 2 q)) t).eval 0)
+    value m - value (fun j => if j ∈ J then 0 else m j) =
+      ∑ j ∈ Ioc (padicValInt 2 t) a with j ∈ J,
+        2 ^ (a - j) * (((j : ℤ) - padicValInt 2 t) * (m j : ℤ)) := by
+  intro S value
+  unfold value S
+  rw [padicValRat_eval_zero_hermiteBasis_dyadic m ht ht0,
+    padicValRat_eval_zero_hermiteBasis_dyadic (fun j => if j ∈ J then 0 else m j) ht ht0,
+    ← Finset.sum_sub_distrib, Finset.sum_filter]
+  refine sum_congr rfl fun j _ => ?_
+  by_cases h : j ∈ J
+  · simp only [if_pos h, if_neg hkeep, Nat.cast_zero]
+    ring
+  · simp [h, hkeep]
 
 /-- `∑_{k < n} 2 ^ (n - 1 - k) (k + 1) ^ 2 + n ^ 2 + 4 n + 6 = 6 * 2 ^ n`, so the sum is at most
 `6 * 2 ^ n`: the finite form of `∑_{j ≥ 1} j ^ 2 / 2 ^ j = 6`. -/
