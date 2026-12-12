@@ -55,7 +55,7 @@ theorem IsOraclePPTOn.foldlM_of_bounded_growth
     {Operation α Item Acc : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {element : Item ↪ List Bool} {output : Acc ↪ List Bool}
     (fallback : Item) {list : α → List Item} {initial : α → Acc}
-    {step : Acc → Item → WordOracleComp Operation Acc}
+    {step : Acc → Item → FunctionOracleComp Operation Acc}
     (hlist : ComputableInPolyTime list input (encList element))
     (hinitial : ComputableInPolyTime initial input output)
     (hstep : IsOraclePPTOn (encProd output element) output (Function.uncurry step))

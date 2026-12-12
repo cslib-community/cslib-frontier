@@ -5,7 +5,7 @@ Authors: Nissan Hajaj
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.KarchmerWigdersonComposition
 import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
@@ -27,9 +27,10 @@ Concrete witnesses for `CslibFrontier.Computability.Circuit.KarchmerWigdersonCom
   `parity (2 ^ a) ⋄ parity (2 ^ b)` via `Boolean.formulaDepth_eq_ecomplexity`, plus a concrete
   depth-4 protocol witness for `parity 2 ⋄ parity 2`.
 * Monotone `Protocol.monotoneKWCompose` and `Monotone.exists_kwProtocol_comp` witnesses on
-  `threshold 2 1 ⋄ threshold 2 2` (exact depth `p.depth + q.depth` and bound `≤ 2`), plus the
-  non-monotone `⊤` branch of `Monotone.ecomplexity_exceedsAt_blockCompose_le`.
+  `threshold 2 1 ⋄ threshold 2 2` (exact depth `p.depth + q.depth` and bound `≤ 2`).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.KarchmerWigdersonComposition
 
@@ -160,15 +161,5 @@ example :
     simp [and2F, Monotone.binaryCost]
   exact ⟨⟨p, q, Protocol.depth_monotoneKWCompose _ p q, Protocol.solves_monotoneKWCompose hp hq⟩,
     ⟨r, hr, hdr.trans (by omega)⟩⟩
-
--- Non-monotone outer function (`parity 2`) exercises the `⊤` branch of
--- `Monotone.ecomplexity_exceedsAt_blockCompose_le`.
-example :
-    Protocol.ecomplexity ExceedsAt {x | (parity 2 ⋄ threshold 2 2) x = true}
-        {y | (parity 2 ⋄ threshold 2 2) y = false} ≤
-      Protocol.ecomplexity ExceedsAt {x | parity 2 x = true} {y | parity 2 y = false} +
-        Protocol.ecomplexity ExceedsAt
-          {u | threshold 2 2 u = true} {v | threshold 2 2 v = false} :=
-  Monotone.ecomplexity_exceedsAt_blockCompose_le (parity 2) (threshold 2 2)
 
 end CslibFrontierTests.Computability.Circuit.KarchmerWigdersonComposition

@@ -82,6 +82,8 @@ Section 5.5 / 6.3 `interpolationScale` domain-examination bounds
 * `CNF.countP_eval_toCNF_prop64Leaves`
 * `CNF.length_le_of_mem_prop64Leaves`
 * `CNF.exists_prop64ThresholdBase_le_mul_clog_sq`
+* `CNF.prop64ThresholdBase_three_le`: width 3 with explicit constant `256`.
+* `CNF.prop64LeafClauseRatio_three_le`: width 3 with degree `2` and constant `2 ^ 19`.
 * `CNF.exists_prop64LeafClauseRatio_le_mul_clog_pow`
 * `CNF.ParityRowBranchExamBound.toRecovery`
 * `CNF.exists_branch_schedule_recovery_and_examBound_parityRowSystem_of_le_clog_pow`
@@ -202,6 +204,99 @@ theorem CNF.length_le_of_mem_prop64Leaves [Fintype V] [DecidableEq V]
           card_le_of_sparse hθ1 hsparse hL_k univ fun _ _ _ _ => mem_univ _
     _ ≤ 2 * (∑ c ∈ range k, M ^ c) * Fintype.card V + Fintype.card V := by gcongr
     _ = (2 * (∑ c ∈ range k, M ^ c) + 1) * Fintype.card V := by ring
+
+/-- For `s ≥ 2`, `⌈log₂ s⌉ + 1 ≤ s`. -/
+private theorem clog_succ_le_groups {s : ℕ} (hs : 2 ≤ s) : Nat.clog 2 s + 1 ≤ s := by
+  have hpow : s ≤ 2 ^ (s - 1) := by
+    have hpred : s - 1 < 2 ^ (s - 1) := Nat.lt_two_pow_self
+    omega
+  have hclog : Nat.clog 2 s ≤ s - 1 := Nat.clog_le_of_le_pow hpow
+  omega
+
+/-- Width 3: `CNF.prop64ThresholdBase 3 n ≤ 256 * ⌈log₂ n⌉` for every `n ≥ 2`.
+One group gives the value `512`, and `512 = 256 * 2`, so `256` is tight at `n = 3` and `n = 4`.
+With at least two groups, `sq_mul_pow_four_le_clog` gives the stronger
+`CNF.prop64ThresholdBase 3 n ≤ 128 * ⌈log₂ n⌉`. `2048` does not improve the one-group constant. -/
+theorem CNF.prop64ThresholdBase_three_le {n : ℕ} (hn : 2 ≤ n) :
+    CNF.prop64ThresholdBase 3 n ≤ 256 * Nat.clog 2 n := by
+  set lam := Nat.clog 2 n with hlam_def
+  set nu := Nat.clog 2 lam with hnu_def
+  set s := numGroups n with hs_def
+  have hlam1 : 1 ≤ lam := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
+  unfold CNF.prop64ThresholdBase
+  rw [← hs_def]
+  rcases Nat.eq_zero_or_pos s with hs0 | hs
+  · rw [hs0, countingThresholdBase_zero]
+    omega
+  · have hnu : 1 ≤ nu := by
+      by_contra h0
+      have hnu0 : nu = 0 := by omega
+      have hs0 : s = 0 := by
+        rw [hs_def, numGroups, ← hlam_def, ← hnu_def, hnu0, show (0 : ℕ) ^ 2 = 0 by decide]
+        exact Nat.div_zero _
+      omega
+    have hlam2 : 2 ≤ lam := by
+      have hlt : 1 < lam :=
+        (Nat.lt_clog_iff_pow_lt (x := lam) (y := 0) one_lt_two).mp (by omega : 0 < nu)
+      omega
+    rcases eq_or_lt_of_le (Nat.succ_le_of_lt hs) with hs1 | hs2
+    · have h512 : countingThresholdBase 3 1 = 512 :=
+        countingThresholdBase_eq_two_pow (m := 9) (by decide) (by decide) (by decide) (by decide)
+      rw [← hs1, h512]
+      calc 512 = 256 * 2 := by decide
+        _ ≤ 256 * lam := Nat.mul_le_mul_left _ hlam2
+    · have hs2' : 2 ≤ s := Nat.succ_le_of_lt hs2
+      have hsq : s ^ 2 * nu ^ 4 ≤ lam := by
+        simpa [hs_def, hnu_def, hlam_def] using sq_mul_pow_four_le_clog n
+      have hlam4 : 4 ≤ lam := by
+        have hs4 : 4 ≤ s ^ 2 := by simpa using Nat.pow_le_pow_left hs2' 2
+        have hnu1 : 1 ≤ nu ^ 4 := by simpa using Nat.pow_le_pow_left hnu 4
+        exact (Nat.mul_le_mul hs4 hnu1).trans hsq
+      have hnu2 : 2 ≤ nu :=
+        Nat.succ_le_of_lt ((Nat.lt_clog_iff_pow_lt (x := lam) (y := 1) one_lt_two).mpr
+          (by omega : 2 ^ 1 < lam))
+      have h16 : 16 * s ^ 2 ≤ lam := by
+        have hpow : 16 ≤ nu ^ 4 := by simpa using Nat.pow_le_pow_left hnu2 4
+        calc 16 * s ^ 2
+            = s ^ 2 * 16 := by ring
+          _ ≤ s ^ 2 * nu ^ 4 := Nat.mul_le_mul_left _ hpow
+          _ ≤ lam := hsq
+      have hclog : Nat.clog 2 s + 1 ≤ s := clog_succ_le_groups hs2'
+      calc countingThresholdBase 3 s
+          ≤ 2048 * s * (Nat.clog 2 s + 1) := countingThresholdBase_three_le (by omega)
+        _ ≤ 2048 * s * s := Nat.mul_le_mul_left _ hclog
+        _ = 128 * (16 * s ^ 2) := by ring
+        _ ≤ 128 * lam := Nat.mul_le_mul_left _ h16
+        _ ≤ 256 * lam := by omega
+
+/-- Width 3: `CNF.prop64LeafClauseRatio 3 n ≤ 2 ^ 19 * (⌈log₂ n⌉) ^ 2` for every `n ≥ 2`.
+The uniform bound has degree `2 * (3 - 1) = 4` because it only knows
+`M ≤ C_M * (⌈log₂ n⌉) ^ 2`. `CNF.prop64ThresholdBase_three_le` gives `M ≤ 256 * ⌈log₂ n⌉`,
+so `M ^ 2` has degree 2. `2 ^ 19` is a convenient upper bound, not a tight constant. -/
+theorem CNF.prop64LeafClauseRatio_three_le {n : ℕ} (hn : 2 ≤ n) :
+    CNF.prop64LeafClauseRatio 3 n ≤ 2 ^ 19 * (Nat.clog 2 n) ^ 2 := by
+  set lam := Nat.clog 2 n
+  set M := CNF.prop64ThresholdBase 3 n
+  have hlam : 1 ≤ lam := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
+  have hM : M ≤ 256 * lam := CNF.prop64ThresholdBase_three_le hn
+  have hM1 : 1 ≤ M := le_trans (by decide) (CNF.two_le_prop64ThresholdBase 3 n)
+  have hsum : ∑ c ∈ range 3, M ^ c ≤ 3 * M ^ 2 := by
+    rw [sum_range_succ, sum_range_succ, sum_range_succ, sum_range_zero, pow_zero, pow_one]
+    have h1 : 1 ≤ M ^ 2 := Nat.one_le_pow 2 M hM1
+    have hMsq : M ≤ M ^ 2 := by
+      simpa [pow_one] using Nat.pow_le_pow_right hM1 (by decide : 1 ≤ 2)
+    omega
+  have hpow : M ^ 2 ≤ (256 * lam) ^ 2 := Nat.pow_le_pow_left hM 2
+  have hone : 1 ≤ lam ^ 2 := Nat.one_le_pow 2 lam hlam
+  unfold CNF.prop64LeafClauseRatio
+  calc 2 * (∑ c ∈ range 3, M ^ c) + 1
+      ≤ 6 * M ^ 2 + lam ^ 2 := by
+        have : 2 * (∑ c ∈ range 3, M ^ c) ≤ 6 * M ^ 2 := by
+          simpa [show 2 * (3 * M ^ 2) = 6 * M ^ 2 by ring] using Nat.mul_le_mul_left 2 hsum
+        exact Nat.add_le_add this hone
+    _ ≤ 6 * (256 * lam) ^ 2 + lam ^ 2 := Nat.add_le_add_right (Nat.mul_le_mul_left _ hpow) _
+    _ = (6 * 256 ^ 2 + 1) * lam ^ 2 := by ring
+    _ ≤ 2 ^ 19 * lam ^ 2 := Nat.mul_le_mul_right _ (by decide)
 
 /-- **Proposition 6.4 polylogarithmic threshold-base bound (printed pp. 43–44):**
 For any `k ≥ 2`, there exists `C_M ≥ 1` such that for all `n ≥ 2`,

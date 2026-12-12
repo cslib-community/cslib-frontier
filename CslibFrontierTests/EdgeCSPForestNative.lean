@@ -105,7 +105,7 @@ example : run ⟨[⟨⟨2 ^ 250, [[false]]⟩, []⟩], []⟩ = some (.inl []) :=
 -- An unrelated invalid constraint suppresses every partner: global validity is retained.
 private def globallyInvalid : Input :=
   ⟨doubled.body ++ [Constraint.mk ⟨0, []⟩ []], doubled.labels⟩
-example : partners globallyInvalid (0, 0, 0) = [] := by decide
+example : partners globallyInvalid ⟨0, 0, 0⟩ = [] := by decide
 example : run globallyInvalid = some (.inl [⟨3, []⟩, ⟨2, []⟩, ⟨1, []⟩, ⟨0, []⟩]) := by
   decide +kernel
 example : (run globallyInvalid).bind (decode globallyInvalid.body) =
@@ -120,20 +120,27 @@ example : run { doubled with labels := [false] } = none := by decide
 example : run { doubled with labels := doubled.labels ++ [false] } = none := by decide
 
 -- Step 4b compares the original constraint even when the copied expansions differ in time.
-example : scan [0] [⟨(0, 0, 0), [(0, 1, 1)]⟩] (0, 2, 2) [] [(0, 1, 1)] =
+example : scan [0] [⟨⟨0, 0, 0⟩, [⟨0, 1, 1⟩]⟩] ⟨0, 2, 2⟩ [] [⟨0, 1, 1⟩] =
     ⟨[], none⟩ := by decide
-example : parentConstraint [⟨(0, 0, 0), [(0, 1, 1)]⟩] 1 = some 0 := by decide
+example : parentConstraint [⟨⟨0, 0, 0⟩, [⟨0, 1, 1⟩]⟩] 1 = some 0 := by decide
 
 -- Migrated record encodings preserve the exact former right-nested tuple wire layouts.
-example (a : Cslib.Complexity.CSP.EdgeAugmenting.Record)
-    (os : List Cslib.Complexity.CSP.EdgeAugmenting.Record) :
+example (c p v : ℕ) :
+    Cslib.Complexity.CSP.EdgeAugmenting.encRecord ⟨c, p, v⟩ =
+      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat)
+        (c, (p, v)) :=
+  rfl
+
+example (a : Cslib.Logic.PL.CSP.OccurrenceRecord ℕ)
+    (os : List (Cslib.Logic.PL.CSP.OccurrenceRecord ℕ)) :
     encWorkExpansion ⟨a, os⟩ =
       Turing.MultiTapeTM.encProd Cslib.Complexity.CSP.EdgeAugmenting.encRecord
         (Turing.MultiTapeTM.encList Cslib.Complexity.CSP.EdgeAugmenting.encRecord) (a, os) :=
   rfl
 
-example (os : List Cslib.Complexity.CSP.EdgeAugmenting.Record)
-    (m : Option Cslib.Complexity.CSP.EdgeAugmenting.Record) :
+example (os : List (Cslib.Logic.PL.CSP.OccurrenceRecord ℕ))
+    (m : Option (Cslib.Logic.PL.CSP.OccurrenceRecord ℕ)) :
     encScanState ⟨os, m⟩ =
       Turing.MultiTapeTM.encProd
         (Turing.MultiTapeTM.encList Cslib.Complexity.CSP.EdgeAugmenting.encRecord)
@@ -141,8 +148,8 @@ example (os : List Cslib.Complexity.CSP.EdgeAugmenting.Record)
         (os, m) :=
   rfl
 
-example (a b : Cslib.Complexity.CSP.EdgeAugmenting.Record)
-    (os : List Cslib.Complexity.CSP.EdgeAugmenting.Record) :
+example (a b : Cslib.Logic.PL.CSP.OccurrenceRecord ℕ)
+    (os : List (Cslib.Logic.PL.CSP.OccurrenceRecord ℕ)) :
     encEvent ⟨a, os, b⟩ =
       Turing.MultiTapeTM.encProd Cslib.Complexity.CSP.EdgeAugmenting.encRecord
         (Turing.MultiTapeTM.encProd
@@ -151,7 +158,7 @@ example (a b : Cslib.Complexity.CSP.EdgeAugmenting.Record)
         (a, os, b) :=
   rfl
 
-example (log : WorkLog) (rem : List Cslib.Complexity.CSP.EdgeAugmenting.Record)
+example (log : WorkLog) (rem : List (Cslib.Logic.PL.CSP.OccurrenceRecord ℕ))
     (status : Option (Option Event)) :
     encState ⟨log, rem, status⟩ =
       Turing.MultiTapeTM.encProd encWorkLog

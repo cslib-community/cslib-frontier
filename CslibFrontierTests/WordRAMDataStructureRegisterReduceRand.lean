@@ -23,7 +23,7 @@ record fields in an external `module` without `import all`.
 
 namespace CslibFrontierTests.WordRAMDataStructureRegisterReduceRand
 
-open Cslib Cslib.WordRAM Cslib.WordRAM.RegisterReduce Cslib.WordRAM.Resizable
+open Cslib Cslib.WordRAM Cslib.WordRAM.RegisterReduce
 open Cslib.DataStructure Cslib.DataStructure.WordRAM
 open Cslib.DataStructure.WordRAM.RegisterReduce
 open Cslib.DataStructure.SeedCoupled (CoupledState LatentState StepOutcome SeqOutcome)

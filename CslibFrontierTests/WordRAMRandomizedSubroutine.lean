@@ -76,7 +76,8 @@ theorem geomCoinLoop_execCodeDist {w : ℕ} (hw : 1 ≤ w) (x₀ : Data 2)
   have hB : ∀ z, geomInv w z → (Cond.eq g0 g1).Holds z → (1 : ℝ≥0∞) ≤ 1 :=
     fun _ _ _ => le_rfl
   have hinv : ∀ z, geomInv w z → (Cond.eq g0 g1).Holds z →
-      ∀ y ∈ (geomBodyDist z).support, LoopStateInv (.eq g0 g1) (geomInv w) (geomPost w) y := by
+      ∀ y ∈ (geomBodyDist z).support,
+        Probability.PMF.LoopStateInv (Cond.eq g0 g1).Holds (geomInv w) (geomPost w) y := by
     intro x ⟨hbx, hr1⟩ _ y hy
     rw [geomBodyDist, PMF.mem_support_map_iff] at hy
     obtain ⟨k, _, rfl⟩ := hy
@@ -126,12 +127,13 @@ theorem geomCoinLoop_execCodeDist {w : ℕ} (hw : 1 ≤ w) (x₀ : Data 2)
             le_tsum (f := fun y => Set.indicator {y | ¬(Cond.eq g0 g1).Holds y}
               (geomBodyDist x) y) y₀
     exact le_trans h1 h2
-  have hx₀_inv : LoopStateInv (.eq g0 g1) (geomInv w) (geomPost w) x₀ := Or.inl ⟨hx₀.2, hx₀.1⟩
-  refine ⟨loopExitPMF (.eq g0 g1) geomBodyDist x₀,
+  have hx₀_inv : Probability.PMF.LoopStateInv (Cond.eq g0 g1).Holds (geomInv w) (geomPost w) x₀ :=
+    Or.inl ⟨hx₀.2, hx₀.1⟩
+  refine ⟨Probability.PMF.loopExit (Cond.eq g0 g1).Holds geomBodyDist x₀,
     ExecCodeDist.loop_geometric (geomInv w) (geomPost w) hp_pos hp_top hbody hB hinv hp_exit
       hx₀_inv,
     fun y hy =>
-      (mem_support_loopExitPMF hp_pos hp_top hinv hp_exit hx₀_inv hy).1⟩
+      (Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx₀_inv hy).1⟩
 
 /-- Complete flat program for the geometric coin-flipping loop exercises `program_halts`:
 it halts almost surely from `r0 = 1, r1 = 1` with finite expected step count. -/

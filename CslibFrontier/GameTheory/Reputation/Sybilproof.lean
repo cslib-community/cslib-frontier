@@ -12,18 +12,9 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 public import Mathlib.Basic.ENNReal.Basic
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Basic.ENNReal.Inv
-import Mathlib.Basic.ENNReal.Real
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Transitive Trust Graphs and Sybilproof Reputation Mechanisms
@@ -62,9 +53,10 @@ of *Algorithmic Game Theory* [FriedmanResnickSami2007], following Alice Cheng an
 * **Seeded reputation functions (`SeededRepFn`), Max-Flow (`maxFlowRep`), and Pathrank
   (`pathrankRep`):**
   * **Theorem 27.8 (`isValueSybilproof_maxFlowRep`, `not_isRankSybilproof_maxFlowRep`, p. 692;
-    Figure 27.2 & Exercise 27.8):** `maxFlowRep G s v = minRealCutBetween G.weight s v` (certified
-    equal to maximum `s`–`v` flow for `s ≠ v` by `isMaxRealFlow_maxFlowRep` via
-    `isMaxRealFlow_minRealCutBetween`) is value-sybilproof via cut pullback
+    Figure 27.2 & Exercise 27.8):** `maxFlowRep G s v` (the finite real value of
+    `minRealCutBetween G.weight s v` for `s ≠ v`, certified equal to maximum `s`–`v` flow by
+    `isMaxRealFlow_maxFlowRep` via `isMaxRealFlow_minRealCutBetween`) is value-sybilproof via cut
+    pullback
     `cutWeight_pullback_eq_contract`, but fails rank-sybilproofness (even with `1` extra Sybil and
     unmoved incoming links) on Figure 27.2 (`maxFlowCounterexampleGraph`,
     `maxFlowCounterexampleSybil`).
@@ -668,22 +660,28 @@ end SeededRepFn
 /-! #### Maximum-flow reputation (`maxFlowRep`, Theorem 27.8 & Figure 27.2) -/
 
 /-- **Maximum-flow reputation** from trusted seed `s` to `v` ([FriedmanResnickSami2007, §27.5,
-pp. 690, 692]): defined as `minRealCutBetween G.weight s v`, which equals the greatest value of a
-feasible real `s`–`v` flow whenever `s ≠ v` (`isMaxRealFlow_maxFlowRep`). -/
+pp. 690, 692]): defined as `(minRealCutBetween G.weight s v).untopD 0`, which equals the greatest
+value of a feasible real `s`–`v` flow whenever `s ≠ v` (`isMaxRealFlow_maxFlowRep`), and `0` when
+`s = v` to fit `SeededRepFn`'s `ℝ` codomain. -/
 noncomputable def maxFlowRep {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
     (s v : V) : ℝ :=
-  minRealCutBetween G.weight s v
+  (minRealCutBetween G.weight s v).untopD 0
 
 @[simp]
-theorem maxFlowRep_eq_minRealCutBetween {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
-    (s v : V) : maxFlowRep G s v = minRealCutBetween G.weight s v := by
-  rfl
+theorem maxFlowRep_self {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V) (s : V) :
+    maxFlowRep G s s = 0 := by
+  simp [maxFlowRep]
+
+theorem coe_maxFlowRep_of_ne {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
+    {s v : V} (hsv : s ≠ v) : ↑(maxFlowRep G s v) = minRealCutBetween G.weight s v := by
+  obtain ⟨X, _, _, hX⟩ := exists_cutWeight_eq_minRealCutBetween G.weight hsv
+  simp [maxFlowRep, ← hX]
 
 /-- For every non-seed vertex `v ≠ s`, `maxFlowRep G s v` is the maximum value of a feasible real
 `s`–`v` flow in `G` (via `isMaxRealFlow_minRealCutBetween`). -/
 theorem isMaxRealFlow_maxFlowRep {V : Type} [Fintype V] [DecidableEq V] (G : TrustGraph V)
     {s v : V} (hsv : s ≠ v) : IsMaxRealFlow G.weight s v (maxFlowRep G s v) :=
-  isMaxRealFlow_minRealCutBetween G.weight_nonneg hsv
+  (isMaxRealFlow_minRealCutBetween G.weight_nonneg hsv).mpr (coe_maxFlowRep_of_ne G hsv)
 
 /-- **Theorem 27.8** ([FriedmanResnickSami2007, p. 692]; [ChengFriedman2005, Theorem 4, p. 131]):
 the maximum-flow reputation mechanism is **value-sybilproof**. -/
@@ -694,12 +692,19 @@ theorem isValueSybilproof_maxFlowRep : SeededRepFn.IsValueSybilproof maxFlowRep 
   have hsX' : S.honest s hsv.symm ∈ X' :=
     mem_filter.mpr ⟨mem_univ _, (S.collapse_honest s hsv.symm).symm ▸ hsX⟩
   have huX' : u ∉ X' := fun h => hvX ((S.mem_sybils.mp hu) ▸ (mem_filter.mp h).2)
+  have hsu : S.honest s hsv.symm ≠ u := fun h => huX' (h ▸ hsX')
+  have hle : maxFlowRep S.graph (S.honest s hsv.symm) u ≤ cutWeight S.graph.weight X' :=
+    WithTop.coe_le_coe.mp
+      ((coe_maxFlowRep_of_ne S.graph hsu).trans_le
+        (minRealCutBetween_le_cutWeight S.graph.weight hsX' huX'))
+  have hgv : cutWeight G.weight X = maxFlowRep G s v :=
+    WithTop.coe_injective (hXeq.trans (coe_maxFlowRep_of_ne G hsv.symm).symm)
   calc maxFlowRep S.graph (S.honest s hsv.symm) u
-      ≤ cutWeight S.graph.weight X' := minRealCutBetween_le_cutWeight S.graph.weight hsX' huX'
+      ≤ cutWeight S.graph.weight X' := hle
     _ = cutWeight (S.graph.contract S.collapse).weight X :=
         TrustGraph.cutWeight_pullback_eq_contract S.collapse S.graph X
     _ = cutWeight G.weight X := by rw [S.contract_eq]
-    _ = maxFlowRep G s v := hXeq
+    _ = maxFlowRep G s v := hgv
 
 /-- Honest 3-vertex trust graph of **Figure 27.2** ([FriedmanResnickSami2007, p. 692]) on `Fin 3`
 (`0 = s`, `1 = a`, `2 = b`): edges `s → a` of capacity `1`, `a → b` of capacity `7 / 10`, and
@@ -769,9 +774,12 @@ private theorem maxFlowRep_eq_of_cut {V : Type} [Fintype V] [DecidableEq V] (G :
     {s t : V} (hst : s ≠ t) {X₀ : Finset V} (hs₀ : s ∈ X₀) (ht₀ : t ∉ X₀) {c : ℝ}
     (hc : cutWeight G.weight X₀ = c)
     (hlow : ∀ X, s ∈ X → t ∉ X → c ≤ cutWeight G.weight X) :
-    maxFlowRep G s t = c :=
-  le_antisymm ((minRealCutBetween_le_cutWeight G.weight hs₀ ht₀).trans_eq hc)
-    ((le_minRealCutBetween_iff G.weight hst c).mpr hlow)
+    maxFlowRep G s t = c := by
+  apply WithTop.coe_injective
+  rw [coe_maxFlowRep_of_ne G hst]
+  exact le_antisymm
+    ((minRealCutBetween_le_cutWeight G.weight hs₀ ht₀).trans_eq (congrArg _ hc))
+    ((le_minRealCutBetween_iff G.weight c).mpr fun X hs ht => WithTop.coe_le_coe.mpr (hlow X hs ht))
 
 /-- Exact Max-Flow reputation values in the Figure 27.2 pre-attack graph: `F(a) = 1` and
 `F(b) = 6 / 5`. -/

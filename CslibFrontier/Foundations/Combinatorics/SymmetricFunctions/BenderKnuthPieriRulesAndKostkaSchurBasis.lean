@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.Enumerative.Partition.YoungDiagram
 public import Mathlib.Combinatorics.Young.SemistandardTableau
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 
+import CslibFrontier.Foundations.Combinatorics.YoungTableaux.RSK
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.Nat.Choose.Multinomial
 import Mathlib.GroupTheory.Perm.Sign
@@ -1529,105 +1530,16 @@ instance instDecidableIsVertStrip (lam mu : YoungShape) (d : ℕ) :
       · rintro ⟨h1, h2⟩
         exact ⟨fun i => h1 i.val, h2⟩)
 
-/-! #### Private Schensted row-bumping, reverse-bumping, and Pieri bijections -/
+/-! #### Private Schensted row-bumping bridge (via `YoungTableaux.RSK`) and Pieri bijections -/
 
-private def RowBelow {m : ℕ} (r₁ r₂ : List (Fin m)) : Prop :=
-  r₂.length ≤ r₁.length ∧
-    ∀ (j : ℕ) (h₂ : j < r₂.length) (h₁ : j < r₁.length), r₁[j] < r₂[j]
-
-private def IsValidRows {m : ℕ} : List (List (Fin m)) → Prop
-  | [] => True
-  | [r] => 1 ≤ r.length ∧ r.Pairwise (· ≤ ·)
-  | r₁ :: r₂ :: rest =>
-    1 ≤ r₁.length ∧ r₁.Pairwise (· ≤ ·) ∧ RowBelow r₁ r₂ ∧ IsValidRows (r₂ :: rest)
-
-private theorem isValidRows_cons_tail {m : ℕ} {r : List (Fin m)} {rest : List (List (Fin m))}
-    (h : IsValidRows (r :: rest)) :
-    1 ≤ r.length ∧ r.Pairwise (· ≤ ·) ∧ IsValidRows rest := by
-  cases rest with
-  | nil => exact ⟨h.1, h.2, trivial⟩
-  | cons r₂ t => exact ⟨h.1, h.2.1, h.2.2.2⟩
-
-private theorem isValidRows_cons_head_rowBelow {m : ℕ} {r₁ r₂ : List (Fin m)}
-    {rest : List (List (Fin m))} (h : IsValidRows (r₁ :: r₂ :: rest)) :
-    RowBelow r₁ r₂ :=
-  h.2.2.1
-
-private theorem isValidRows_lengths_pairwise {m : ℕ} :
-    ∀ (rows : List (List (Fin m))), IsValidRows rows →
-      (rows.map List.length).Pairwise (fun a b => b ≤ a)
-  | [], _ => List.Pairwise.nil
-  | [_], _ => List.pairwise_singleton _ _
-  | r₁ :: r₂ :: rest, h => by
-    have htail := isValidRows_lengths_pairwise (r₂ :: rest) h.2.2.2
-    rw [List.map_cons, List.pairwise_cons]
-    refine ⟨?_, htail⟩
-    intro x hx
-    rw [List.map_cons, List.mem_cons] at hx
-    rcases hx with rfl | hmem
-    · exact h.2.2.1.1
-    · have h2 := (List.pairwise_cons.mp htail).1 x hmem
-      exact le_trans h2 h.2.2.1.1
-
-private theorem isValidRows_mem_pos_and_pw {m : ℕ} :
-    ∀ {rows : List (List (Fin m))}, IsValidRows rows →
-      ∀ r ∈ rows, 1 ≤ r.length ∧ r.Pairwise (· ≤ ·)
-  | [], _, _, hr => nomatch hr
-  | [r₀], h, r, hr => by
-    rw [List.mem_singleton.mp hr]; exact h
-  | r₁ :: r₂ :: rest, h, r, hr => by
-    rcases List.mem_cons.mp hr with rfl | hmem
-    · exact ⟨h.1, h.2.1⟩
-    · exact isValidRows_mem_pos_and_pw h.2.2.2 r hmem
-
-private theorem isValidRows_col_lt {m : ℕ} :
-    ∀ {rows : List (List (Fin m))}, IsValidRows rows →
-      ∀ (i₁ i₂ j : ℕ) (h1 : i₁ < rows.length) (h2 : i₂ < rows.length),
-        i₁ < i₂ → ∀ (hj₂ : j < rows[i₂].length) (hj₁ : j < rows[i₁].length),
-          rows[i₁][j] < rows[i₂][j]
-  | [], _, _, _, _, h1, _, _, _, _ => nomatch h1
-  | [_], _, i₁, i₂, _, h1, h2, hlt, _, _ => by
-    simp only [List.length_singleton] at h1 h2; omega
-  | r₁ :: r₂ :: rest, h, i₁, i₂, j, h1, h2, hlt, hj₂, hj₁ => by
-    cases i₁ with
-    | zero =>
-      cases i₂ with
-      | zero => omega
-      | succ k =>
-        cases k with
-        | zero =>
-          exact h.2.2.1.2 j hj₂ hj₁
-        | succ k' =>
-          have h2' : k' + 1 < (r₂ :: rest).length := by simp only [List.length_cons] at h2 ⊢; omega
-          have hpw := isValidRows_lengths_pairwise (r₂ :: rest) h.2.2.2
-          have hle_len : (r₂ :: rest)[k' + 1].length ≤ r₂.length := by
-            have := List.pairwise_iff_getElem.mp hpw 0 (k' + 1)
-              (by simp only [List.length_map, List.length_cons]; omega)
-              (by simp only [List.length_map]; exact h2') (Nat.succ_pos k')
-            simpa only [List.getElem_map, List.getElem_cons_zero] using this
-          have hj_r2 : j < r₂.length := lt_of_lt_of_le hj₂ hle_len
-          have hstep1 : r₁[j] < r₂[j] := h.2.2.1.2 j hj_r2 hj₁
-          have hstep2 := isValidRows_col_lt h.2.2.2 0 (k' + 1) j (Nat.succ_pos _) h2'
-            (Nat.succ_pos _) hj₂ hj_r2
-          exact lt_trans hstep1 hstep2
-    | succ k₁ =>
-      cases i₂ with
-      | zero => omega
-      | succ k₂ =>
-        exact isValidRows_col_lt h.2.2.2 k₁ k₂ j
-          (by simp only [List.length_cons] at h1 ⊢; omega)
-          (by simp only [List.length_cons] at h2 ⊢; omega) (by omega) hj₂ hj₁
-
-private def rowsToShape {m : ℕ} (rows : List (List (Fin m))) (h : IsValidRows rows) :
+private def rowsToShape {m : ℕ} (rows : List (List (Fin m))) (h : RSK.ValidTab true rows) :
     YoungShape where
   parts := rows.map List.length
-  sorted := isValidRows_lengths_pairwise rows h
-  pos := fun r hr => by
-    rw [List.mem_map] at hr
-    obtain ⟨row, hrow, rfl⟩ := hr
-    exact (isValidRows_mem_pos_and_pw h row hrow).1
+  sorted := h.left.left
+  pos := h.left.right
 
-private theorem rowsToShape_parts {m : ℕ} (rows : List (List (Fin m))) (h : IsValidRows rows) :
+private theorem rowsToShape_parts {m : ℕ} (rows : List (List (Fin m)))
+    (h : RSK.ValidTab true rows) :
     rows.map List.length = (rowsToShape rows h).parts := rfl
 
 private def ssytToRows {lam : YoungShape} {m : ℕ} (T : SemiStdYoungTab lam m) :
@@ -1656,44 +1568,18 @@ private theorem ssytToRows_getElem {lam : YoungShape} {m : ℕ} (T : SemiStdYoun
   simp only [ssytToRows, List.getElem_map, List.getElem_finRange, Fin.val_cast]
 
 private theorem ssytToRows_valid {lam : YoungShape} {m : ℕ} (T : SemiStdYoungTab lam m) :
-    IsValidRows (ssytToRows T) := by
+    RSK.ValidTab true (ssytToRows T) := by
   have hT := (mem_semiStdYoungTabFinset_iff _).mp T.prop
-  have haux : ∀ (rows : List (List (Fin m))),
-      (rows.map List.length).Pairwise (fun a b => b ≤ a) →
-      (∀ r ∈ rows, 1 ≤ r.length ∧ r.Pairwise (· ≤ ·)) →
-      (∀ (i j : ℕ) (hi1 : i + 1 < rows.length) (hj : j < rows[i + 1].length)
-          (hj0 : j < rows[i].length), rows[i][j] < rows[i + 1][j]) →
-      IsValidRows rows := by
-    intro rows
-    induction rows with
-    | nil => intro _ _ _; trivial
-    | cons r₁ rest ih =>
-      intro hpw hmem hcol
-      cases rest with
-      | nil => exact hmem r₁ List.mem_cons_self
-      | cons r₂ t =>
-        have h1 := hmem r₁ List.mem_cons_self
-        have hlen12 : r₂.length ≤ r₁.length :=
-          (List.pairwise_cons.mp hpw).1 r₂.length (List.mem_cons_self)
-        refine ⟨h1.1, h1.2, ⟨hlen12, fun j h2 h1' =>
-          hcol 0 j (by simp only [List.length_cons]; omega) h2 h1'⟩, ?_⟩
-        exact ih (List.pairwise_cons.mp hpw).2
-          (fun r hr => hmem r (List.mem_cons_of_mem r₁ hr))
-          (fun i j hi1 hj hj0 => hcol (i + 1) j (by simp only [List.length_cons] at hi1 ⊢; omega)
-            hj hj0)
-  refine haux (ssytToRows T) (ssytToRows_length T ▸ lam.sorted) ?_ ?_
+  refine ⟨⟨ssytToRows_length T ▸ lam.sorted, ssytToRows_length T ▸ lam.pos⟩, ?_, ?_⟩
   · intro r hr
     simp only [ssytToRows, List.mem_map, List.mem_finRange, true_and] at hr
     obtain ⟨i, rfl⟩ := hr
-    refine ⟨by
-        simp only [List.length_map, List.length_finRange]
-        exact shapePart_pos_of_lt lam i.isLt, ?_⟩
     rw [List.pairwise_iff_getElem]
     intro a b ha hb hab
     simp only [List.getElem_map, List.getElem_finRange]
     exact hT.1 _ _ rfl (le_of_lt hab)
-  · intro i j hi1 hj hj0
-    rw [ssytToRows_getElem T i j (Nat.lt_of_succ_lt hi1) hj0, ssytToRows_getElem T (i + 1) j hi1 hj]
+  · intro i hi1 hi2 c hc1 hc2
+    rw [ssytToRows_getElem T i c hi1 hc1, ssytToRows_getElem T (i + 1) c hi2 hc2]
     exact hT.2 _ _ (by dsimp only; omega) rfl
 
 private theorem shapePart_eq_row_length {m : ℕ} {lam : YoungShape} {rows : List (List (Fin m))}
@@ -1711,43 +1597,46 @@ private theorem youngBox_fst_lt_rows_length {m : ℕ} {lam : YoungShape}
   rw [shapePart_eq_zero_of_ge lam (not_lt.mp hge)] at hc
   omega
 
-private def rowsToSSYT {lam : YoungShape} {m : ℕ} (rows : List (List (Fin m)))
-    (hvalid : IsValidRows rows) (hshape : rows.map List.length = lam.parts) :
-    SemiStdYoungTab lam m :=
-  let fn : YoungBox lam → Fin m := fun c =>
-    have hi : c.val.fst < rows.length := youngBox_fst_lt_rows_length hshape c
-    have hj : c.val.snd < rows[c.val.fst].length :=
-      shapePart_eq_row_length hshape hi ▸ (mem_youngCells_iff lam c.val).mp c.prop
-    rows[c.val.fst][c.val.snd]
-  ⟨fn, (mem_semiStdYoungTabFinset_iff _).mpr ⟨fun a b hrow hcol => by
-    dsimp only [fn]
-    have hEq : a.val.fst = b.val.fst := hrow
+private theorem rowsToSSYT_mem {lam : YoungShape} {m : ℕ} (rows : List (List (Fin m)))
+    (hvalid : RSK.ValidTab true rows) (hshape : rows.map List.length = lam.parts) :
+    (fun c : YoungBox lam =>
+      have hi : c.val.fst < rows.length := youngBox_fst_lt_rows_length hshape c
+      have hj : c.val.snd < rows[c.val.fst].length :=
+        shapePart_eq_row_length hshape hi ▸ (mem_youngCells_iff lam c.val).mp c.prop
+      rows[c.val.fst][c.val.snd]) ∈ semiStdYoungTabFinset lam m := by
+  refine (mem_semiStdYoungTabFinset_iff _).mpr ⟨fun a b hrow hcol => ?_, fun a b hrow hcol => ?_⟩
+  · have hEq : a.val.fst = b.val.fst := hrow
     rcases eq_or_lt_of_le hcol with hcolEq | hcolLt
     · have hab : a = b := Subtype.ext (Prod.ext hEq hcolEq)
       subst hab; exact le_rfl
     · have hia : a.val.fst < rows.length := youngBox_fst_lt_rows_length hshape a
       have hib : b.val.fst < rows.length := youngBox_fst_lt_rows_length hshape b
-      have hpw := (isValidRows_mem_pos_and_pw hvalid _ (List.getElem_mem hia)).2
+      have hpw := hvalid.right.left _ (List.getElem_mem hia)
       have hja : a.val.snd < rows[a.val.fst].length :=
         shapePart_eq_row_length hshape hia ▸ (mem_youngCells_iff lam a.val).mp a.prop
       have hjb : b.val.snd < rows[a.val.fst].length := by
         simp only [hEq]
         exact shapePart_eq_row_length hshape hib ▸ (mem_youngCells_iff lam b.val).mp b.prop
       have h1 := List.pairwise_iff_getElem.mp hpw a.val.snd b.val.snd hja hjb hcolLt
+      simp only [RSK.rowRel, ↓reduceIte] at h1
       convert h1 using 1
-      simp only [hEq],
-    fun a b hrow hcol => by
-      dsimp only [fn]
-      have hia : a.val.fst < rows.length := youngBox_fst_lt_rows_length hshape a
-      have hib : b.val.fst < rows.length := youngBox_fst_lt_rows_length hshape b
-      have hja : a.val.snd < rows[a.val.fst].length :=
-        shapePart_eq_row_length hshape hia ▸ (mem_youngCells_iff lam a.val).mp a.prop
-      have hjb : a.val.snd < rows[b.val.fst].length := by
-        rw [hcol]
-        exact shapePart_eq_row_length hshape hib ▸ (mem_youngCells_iff lam b.val).mp b.prop
-      have h1 := isValidRows_col_lt hvalid a.val.fst b.val.fst a.val.snd hia hib hrow hjb hja
-      convert h1 using 1
-      simp only [hcol]⟩⟩
+      simp only [hEq]
+  · have hia : a.val.fst < rows.length := youngBox_fst_lt_rows_length hshape a
+    have hib : b.val.fst < rows.length := youngBox_fst_lt_rows_length hshape b
+    have hja : a.val.snd < rows[a.val.fst].length :=
+      shapePart_eq_row_length hshape hia ▸ (mem_youngCells_iff lam a.val).mp a.prop
+    have hjb : a.val.snd < rows[b.val.fst].length := by
+      rw [hcol]
+      exact shapePart_eq_row_length hshape hib ▸ (mem_youngCells_iff lam b.val).mp b.prop
+    have h1 := RSK.validTab_col_lt_of_lt hvalid hia hib hrow hja hjb
+    simp only [RSK.colRel, ↓reduceIte] at h1
+    convert h1 using 1
+    simp only [hcol]
+
+private def rowsToSSYT {lam : YoungShape} {m : ℕ} (rows : List (List (Fin m)))
+    (hvalid : RSK.ValidTab true rows) (hshape : rows.map List.length = lam.parts) :
+    SemiStdYoungTab lam m :=
+  ⟨_, rowsToSSYT_mem rows hvalid hshape⟩
 
 private theorem rowsToSSYT_ssytToRows {lam : YoungShape} {m : ℕ} (T : SemiStdYoungTab lam m) :
     rowsToSSYT (ssytToRows T) (ssytToRows_valid T) (ssytToRows_length T) = T := by
@@ -1757,7 +1646,7 @@ private theorem rowsToSSYT_ssytToRows {lam : YoungShape} {m : ℕ} (T : SemiStdY
   rw [ssytToRows_getElem]
 
 private theorem ssytToRows_rowsToSSYT {lam : YoungShape} {m : ℕ} (rows : List (List (Fin m)))
-    (hvalid : IsValidRows rows) (hshape : rows.map List.length = lam.parts) :
+    (hvalid : RSK.ValidTab true rows) (hshape : rows.map List.length = lam.parts) :
     ssytToRows (rowsToSSYT rows hvalid hshape) = rows := by
   have hlen : (ssytToRows (rowsToSSYT rows hvalid hshape)).length = rows.length := by
     simp only [ssytToRows, List.length_map, List.length_finRange, ← hshape]
@@ -1855,972 +1744,48 @@ private theorem ssyt_count_eq_flatten_count {lam : YoungShape} {m : ℕ}
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc1 hc2
     exact hne (hc1.1.symm.trans hc2.1)
 
-/-! ##### Single-row bump and unbump -/
-
-private def pieriBumpRow {m : ℕ} (x : Fin m) :
-    List (Fin m) → List (Fin m) × Option (Fin m) × ℕ
-  | [] => ([x], none, 0)
-  | y :: ys =>
-    if x < y then
-      (x :: ys, some y, 0)
-    else
-      (y :: (pieriBumpRow x ys).fst, (pieriBumpRow x ys).snd.fst,
-        (pieriBumpRow x ys).snd.snd + 1)
-
-private theorem pieriBumpRow_none_spec {m : ℕ} (x : Fin m) :
-    ∀ (row : List (Fin m)),
-      (pieriBumpRow x row).snd.fst = none →
-      (pieriBumpRow x row).fst = row ++ [x] ∧
-        (pieriBumpRow x row).snd.snd = row.length ∧
-        ∀ u ∈ row, u ≤ x
-  | [], _ => ⟨rfl, rfl, fun _ h => nomatch h⟩
-  | y :: ys, h => by
-    by_cases hxy : x < y
-    · simp only [pieriBumpRow, hxy, ↓reduceIte] at h
-      cases h
-    · simp only [pieriBumpRow, hxy, ↓reduceIte] at h ⊢
-      obtain ⟨h1, h2, h3⟩ := pieriBumpRow_none_spec x ys h
-      refine ⟨by simp only [h1, List.cons_append], by simp only [h2, List.length_cons],
-        fun u hu => ?_⟩
-      rcases List.mem_cons.mp hu with rfl | hmem
-      · exact not_lt.mp hxy
-      · exact h3 u hmem
-
-private theorem pieriBumpRow_some_spec {m : ℕ} (x : Fin m) :
-    ∀ (row : List (Fin m)) (b : Fin m),
-      (pieriBumpRow x row).snd.fst = some b →
-      let col := (pieriBumpRow x row).snd.snd
-      let row' := (pieriBumpRow x row).fst
-      ∃ (hc : col < row.length),
-        row'.length = row.length ∧
-        x < b ∧
-        row[col]'hc = b ∧
-        row' = row.set col x ∧
-        ∀ (k : ℕ) (hk : k < col), row[k]'(lt_trans hk hc) ≤ x
-  | [], _, h => by simp only [pieriBumpRow] at h; cases h
-  | y :: ys, b, h => by
-    by_cases hxy : x < y
-    · simp only [pieriBumpRow, hxy, ↓reduceIte] at h ⊢
-      injection h with hby
-      subst hby
-      exact ⟨Nat.succ_pos _, rfl, hxy, rfl, rfl, fun _ hk => nomatch hk⟩
-    · simp only [pieriBumpRow, hxy, ↓reduceIte] at h ⊢
-      obtain ⟨hc, hlen, hxb, hget, hset, hle⟩ := pieriBumpRow_some_spec x ys b h
-      refine ⟨Nat.succ_lt_succ hc, by simp only [List.length_cons, hlen], hxb, hget,
-        by simp only [List.set_cons_succ, hset], fun k hk => ?_⟩
-      cases k with
-      | zero => exact not_lt.mp hxy
-      | succ k' => exact hle k' (Nat.lt_of_succ_lt_succ hk)
-
-private theorem pieriBumpRow_pairwise {m : ℕ} (x : Fin m) {row : List (Fin m)}
-    (hpw : row.Pairwise (· ≤ ·)) :
-    (pieriBumpRow x row).fst.Pairwise (· ≤ ·) := by
-  cases hopt : (pieriBumpRow x row).snd.fst with
-  | none =>
-    obtain ⟨h1, _, h3⟩ := pieriBumpRow_none_spec x row hopt
-    rw [h1, List.pairwise_append]
-    exact ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb => by
-      rw [List.mem_singleton.mp hb]; exact h3 a ha⟩
-  | some b =>
-    obtain ⟨hc, hlen, hxb, hget, hset, hle⟩ := pieriBumpRow_some_spec x row b hopt
-    rw [hset, List.pairwise_iff_getElem]
-    intro i j hi hj hij
-    rw [List.length_set] at hi hj
-    rw [List.getElem_set, List.getElem_set]
-    split_ifs with h1 h2 h2
-    · omega
-    · subst h1
-      have hbj := List.pairwise_iff_getElem.mp hpw _ j hc hj hij
-      rw [hget] at hbj
-      exact le_trans (le_of_lt hxb) hbj
-    · subst h2
-      exact hle i hij
-    · exact List.pairwise_iff_getElem.mp hpw i j hi hj hij
-
-private theorem pieriBumpRow_count {m : ℕ} (x : Fin m) (row : List (Fin m)) (a : Fin m) :
-    (pieriBumpRow x row).fst.count a +
-      (match (pieriBumpRow x row).snd.fst with | none => 0 | some b => if b = a then 1 else 0) =
-      row.count a + if x = a then 1 else 0 := by
-  induction row with
-  | nil =>
-    simp only [pieriBumpRow, List.count_singleton, List.count_nil, beq_iff_eq, zero_add, add_zero]
-  | cons y ys ih =>
-    by_cases hxy : x < y
-    · simp only [pieriBumpRow, hxy, ↓reduceIte, List.count_cons, beq_iff_eq]
-      split_ifs <;> omega
-    · simp only [pieriBumpRow, hxy, ↓reduceIte, List.count_cons, beq_iff_eq]
-      omega
-
-private theorem pieriBumpRow_le_orig {m : ℕ} (x : Fin m) (row : List (Fin m))
-    (j : ℕ) (hj : j < row.length) (hj' : j < (pieriBumpRow x row).fst.length) :
-    (pieriBumpRow x row).fst[j]'hj' ≤ row[j]'hj := by
-  cases hopt : (pieriBumpRow x row).snd.fst with
-  | none =>
-    obtain ⟨h1, _, _⟩ := pieriBumpRow_none_spec x row hopt
-    simp only [h1, List.getElem_append_left hj, le_refl]
-  | some b =>
-    obtain ⟨hc, _, hxb, hget, hset, _⟩ := pieriBumpRow_some_spec x row b hopt
-    simp only [hset, List.getElem_set]
-    split_ifs with hEq
-    · subst hEq; rw [hget]; exact le_of_lt hxb
-    · exact le_rfl
-
-private theorem pieriBumpRow_col_le_of_lt {m : ℕ} {x : Fin m} {row : List (Fin m)}
-    {c : ℕ} (hc : c < row.length) (hxc : x < row[c]'hc) :
-    (pieriBumpRow x row).snd.fst.isSome ∧ (pieriBumpRow x row).snd.snd ≤ c := by
-  cases hopt : (pieriBumpRow x row).snd.fst with
-  | none =>
-    obtain ⟨_, _, hle⟩ := pieriBumpRow_none_spec x row hopt
-    exact absurd hxc (not_lt.mpr (hle _ (List.getElem_mem hc)))
-  | some b =>
-    obtain ⟨hcol, _, _, _, _, hle⟩ := pieriBumpRow_some_spec x row b hopt
-    refine ⟨rfl, ?_⟩
-    by_contra hgt
-    exact absurd hxc (not_lt.mpr (hle c (not_le.mp hgt)))
-
-private theorem pieriBumpRow_col_le_length {m : ℕ} (x : Fin m) (row : List (Fin m)) :
-    (pieriBumpRow x row).snd.snd ≤ row.length := by
-  cases hopt : (pieriBumpRow x row).snd.fst with
-  | none => exact le_of_eq (pieriBumpRow_none_spec x row hopt).2.1
-  | some b => exact le_of_lt (pieriBumpRow_some_spec x row b hopt).1
-
-private theorem pieriBumpRow_rowBelow_preserved {m : ℕ} (x : Fin m) {r₁ r₂ : List (Fin m)}
-    (hbelow : RowBelow r₁ r₂) {b : Fin m}
-    (hb : (pieriBumpRow x r₁).snd.fst = some b) :
-    RowBelow (pieriBumpRow x r₁).fst (pieriBumpRow b r₂).fst ∧
-      (pieriBumpRow b r₂).snd.snd ≤ (pieriBumpRow x r₁).snd.snd := by
-  obtain ⟨hc1, hlen1, hxb, hget1, hset1, hle1⟩ := pieriBumpRow_some_spec x r₁ b hb
-  have hc2_le : (pieriBumpRow b r₂).snd.snd ≤ (pieriBumpRow x r₁).snd.snd := by
-    by_cases hlt : (pieriBumpRow x r₁).snd.snd < r₂.length
-    · have hbr2 : b < r₂[(pieriBumpRow x r₁).snd.snd]'hlt := by
-        rw [← hget1]; exact hbelow.2 _ hlt hc1
-      exact (pieriBumpRow_col_le_of_lt hlt hbr2).2
-    · exact le_trans (pieriBumpRow_col_le_length b r₂) (not_lt.mp hlt)
-  refine ⟨⟨?_, ?_⟩, hc2_le⟩
-  · cases hopt2 : (pieriBumpRow b r₂).snd.fst with
-    | none =>
-      obtain ⟨h2eq, h2col, _⟩ := pieriBumpRow_none_spec b r₂ hopt2
-      rw [h2eq, List.length_append, List.length_singleton, hlen1]
-      rw [h2col] at hc2_le
-      omega
-    | some b₂ =>
-      obtain ⟨_, hlen2, _, _, _, _⟩ := pieriBumpRow_some_spec b r₂ b₂ hopt2
-      rw [hlen2, hlen1]
-      exact hbelow.1
-  · intro j hj2 hj1
-    cases hopt2 : (pieriBumpRow b r₂).snd.fst with
-    | none =>
-      obtain ⟨h2eq, h2col, _⟩ := pieriBumpRow_none_spec b r₂ hopt2
-      simp only [h2eq] at hj2 ⊢
-      by_cases hj : j < r₂.length
-      · rw [List.getElem_append_left hj]
-        exact lt_of_le_of_lt (pieriBumpRow_le_orig x r₁ j (lt_of_lt_of_le hj hbelow.1) hj1)
-          (hbelow.2 j hj (lt_of_lt_of_le hj hbelow.1))
-      · have hjEq : j = r₂.length := by rw [List.length_append, List.length_singleton] at hj2; omega
-        subst hjEq
-        rw [List.getElem_append_right le_rfl]
-        simp only [Nat.sub_self, List.getElem_cons_zero]
-        simp only [hset1, List.getElem_set]
-        split_ifs with hEq
-        · exact hxb
-        · rw [h2col] at hc2_le
-          have hlt_c1 : r₂.length < (pieriBumpRow x r₁).snd.snd :=
-            lt_of_le_of_ne hc2_le (Ne.symm hEq)
-          exact lt_of_le_of_lt (hle1 r₂.length hlt_c1) hxb
-    | some b₂ =>
-      obtain ⟨hc2, hlen2, hbb2, _, hset2, _⟩ := pieriBumpRow_some_spec b r₂ b₂ hopt2
-      simp only [hset2, List.getElem_set]
-      split_ifs with hEq2
-      · subst hEq2
-        simp only [hset1, List.getElem_set]
-        split_ifs with hEq1
-        · exact hxb
-        · have hlt_c1 : (pieriBumpRow b r₂).snd.snd < (pieriBumpRow x r₁).snd.snd :=
-            lt_of_le_of_ne hc2_le (Ne.symm hEq1)
-          exact lt_of_le_of_lt (hle1 _ hlt_c1) hxb
-      · have hj_r2 : j < r₂.length := hlen2 ▸ hj2
-        exact lt_of_le_of_lt (pieriBumpRow_le_orig x r₁ j (lt_of_lt_of_le hj_r2 hbelow.1) hj1)
-          (hbelow.2 j hj_r2 (lt_of_lt_of_le hj_r2 hbelow.1))
-
-/-! ##### Full tableau Schensted row insertion -/
-
-private def pieriInsert {m : ℕ} :
-    List (List (Fin m)) → Fin m → List (List (Fin m)) × (ℕ × ℕ)
-  | [], x => ([[x]], (0, 0))
-  | row :: rest, x =>
-    match (pieriBumpRow x row).snd.fst with
-    | none => ((pieriBumpRow x row).fst :: rest, (0, (pieriBumpRow x row).snd.snd))
-    | some y =>
-      ((pieriBumpRow x row).fst :: (pieriInsert rest y).fst,
-        ((pieriInsert rest y).snd.fst + 1, (pieriInsert rest y).snd.snd))
-
-private theorem pieriInsert_cons_none {m : ℕ} {row : List (Fin m)} {rest : List (List (Fin m))}
-    {x : Fin m} (h : (pieriBumpRow x row).snd.fst = none) :
-    pieriInsert (row :: rest) x =
-      ((pieriBumpRow x row).fst :: rest, (0, (pieriBumpRow x row).snd.snd)) := by
-  simp only [pieriInsert, h]
-
-private theorem pieriInsert_cons_some {m : ℕ} {row : List (Fin m)} {rest : List (List (Fin m))}
-    {x y : Fin m} (h : (pieriBumpRow x row).snd.fst = some y) :
-    pieriInsert (row :: rest) x =
-      ((pieriBumpRow x row).fst :: (pieriInsert rest y).fst,
-        ((pieriInsert rest y).snd.fst + 1, (pieriInsert rest y).snd.snd)) := by
-  simp only [pieriInsert, h]
-
-private theorem pieriInsert_head_eq {m : ℕ} (row : List (Fin m)) (rest : List (List (Fin m)))
-    (x : Fin m) :
-    (pieriInsert (row :: rest) x).fst.headD [] = (pieriBumpRow x row).fst := by
-  unfold pieriInsert
-  cases (pieriBumpRow x row).snd.fst <;> rfl
-
-private theorem pieriInsert_valid_and_col_le {m : ℕ} :
-    ∀ (rows : List (List (Fin m))), IsValidRows rows → ∀ (x : Fin m),
-      IsValidRows (pieriInsert rows x).fst ∧
-        (pieriInsert rows x).fst.length ≥ 1 ∧
-        (∀ hne : rows ≠ [], (pieriInsert rows x).snd.snd ≤
-          (pieriBumpRow x (rows.head hne)).snd.snd)
-  | [], _, x => ⟨⟨le_rfl, List.pairwise_singleton _ _⟩, le_rfl, fun h => absurd rfl h⟩
-  | row :: rest, hvalid, x => by
-    obtain ⟨hpos, hpw, hrest⟩ := isValidRows_cons_tail hvalid
-    unfold pieriInsert
-    cases hopt : (pieriBumpRow x row).snd.fst with
-    | none =>
-      dsimp only
-      obtain ⟨h1, _, _⟩ := pieriBumpRow_none_spec x row hopt
-      have hpw' := pieriBumpRow_pairwise x hpw
-      have hpos' : 1 ≤ (pieriBumpRow x row).fst.length := by rw [h1, List.length_append]; omega
-      refine ⟨?_, Nat.succ_pos _, fun _ => le_rfl⟩
-      cases rest with
-      | nil => exact ⟨hpos', hpw'⟩
-      | cons r₂ t =>
-        have hbel := isValidRows_cons_head_rowBelow hvalid
-        have hbel1 := hbel.1
-        refine ⟨hpos', hpw', ⟨by rw [h1, List.length_append]; omega, fun j hj2 hj1 => ?_⟩, hrest⟩
-        have hj1' : j < row.length := lt_of_lt_of_le hj2 hbel.1
-        simp only [h1, List.getElem_append_left hj1']
-        exact hbel.2 j hj2 hj1'
-    | some y =>
-      dsimp only
-      obtain ⟨hrec_v, hrec_len, hrec_col⟩ := pieriInsert_valid_and_col_le rest hrest y
-      obtain ⟨hc1, hlen1, _, _, _, _⟩ := pieriBumpRow_some_spec x row y hopt
-      have hpw' := pieriBumpRow_pairwise x hpw
-      have hpos' : 1 ≤ (pieriBumpRow x row).fst.length := by rw [hlen1]; exact hpos
-      cases rest with
-      | nil =>
-        simp only [pieriInsert]
-        refine ⟨⟨hpos', hpw', ⟨hpos', fun j hj2 hj1 => ?_⟩,
-          ⟨le_rfl, List.pairwise_singleton _ _⟩⟩, Nat.succ_pos _, fun _ => Nat.zero_le _⟩
-        have hj0 : j = 0 := by simp only [List.length_singleton] at hj2; omega
-        subst hj0
-        simp only [List.getElem_cons_zero]
-        obtain ⟨_, _, hxy, _, hset, hle⟩ := pieriBumpRow_some_spec x row y hopt
-        simp only [hset, List.getElem_set]
-        split_ifs with h0
-        · exact hxy
-        · exact lt_of_le_of_lt (hle 0 (Nat.pos_of_ne_zero h0)) hxy
-      | cons r₂ t =>
-        have hbel := isValidRows_cons_head_rowBelow hvalid
-        obtain ⟨hbel', hc2_le⟩ := pieriBumpRow_rowBelow_preserved x hbel hopt
-        have hne_rec : (pieriInsert (r₂ :: t) y).fst ≠ [] := List.ne_nil_of_length_pos hrec_len
-        cases hrec : (pieriInsert (r₂ :: t) y).fst with
-        | nil => exact absurd hrec hne_rec
-        | cons r₂' t' =>
-          have hr2'_eq : r₂' = (pieriBumpRow y r₂).fst := by
-            have := pieriInsert_head_eq r₂ t y
-            rw [hrec] at this
-            exact this
-          have hcol_bound : (pieriInsert (r₂ :: t) y).snd.snd ≤ (pieriBumpRow x row).snd.snd :=
-            le_trans (hrec_col (List.cons_ne_nil _ _)) hc2_le
-          refine ⟨⟨hpos', hpw', hr2'_eq ▸ hbel', hrec ▸ hrec_v⟩, Nat.succ_pos _,
-            fun _ => hcol_bound⟩
-
-private theorem pieriInsert_shape_spec {m : ℕ} :
-    ∀ (rows : List (List (Fin m))) (x : Fin m),
-      let res := pieriInsert rows x
-      res.snd.fst ≤ rows.length ∧
-      res.snd.snd = (rows.getD res.snd.fst []).length ∧
-      (res.fst.getD res.snd.fst []).length = (rows.getD res.snd.fst []).length + 1 ∧
-      (∀ i : ℕ, i ≠ res.snd.fst → (res.fst.getD i []).length = (rows.getD i []).length) ∧
-      (res.fst.length = if res.snd.fst = rows.length then rows.length + 1 else rows.length)
-  | [], x => by
-    refine ⟨le_rfl, rfl, rfl, fun i hi => ?_, rfl⟩
-    cases i with
-    | zero => exact absurd rfl hi
-    | succ k => simp only [pieriInsert, List.getD_cons_succ, List.getD_nil]
-  | row :: rest, x => by
-    unfold pieriInsert
-    cases hopt : (pieriBumpRow x row).snd.fst with
-    | none =>
-      dsimp only
-      obtain ⟨h1, h2, _⟩ := pieriBumpRow_none_spec x row hopt
-      refine ⟨Nat.zero_le _, h2, by simp only [List.getD_cons_zero, h1, List.length_append,
-        List.length_singleton], fun i hi => ?_, ?_⟩
-      · cases i with
-        | zero => exact absurd rfl hi
-        | succ k => simp only [List.getD_cons_succ]
-      · have hne : (0 : ℕ) ≠ rest.length + 1 := by omega
-        simp only [List.length_cons, hne, ↓reduceIte]
-    | some y =>
-      dsimp only
-      obtain ⟨_, hlen1, _, _, _, _⟩ := pieriBumpRow_some_spec x row y hopt
-      obtain ⟨h1, h2, h3, h4, h5⟩ := pieriInsert_shape_spec rest y
-      refine ⟨Nat.succ_le_succ h1, h2, h3, fun i hi => ?_, ?_⟩
-      · cases i with
-        | zero => simp only [List.getD_cons_zero, hlen1]
-        | succ k =>
-          simp only [List.getD_cons_succ]
-          exact h4 k (fun h => hi (congrArg Nat.succ h))
-      · simp only [List.length_cons, Nat.succ.injEq]
-        rw [h5]
-        split_ifs <;> rfl
-
-private theorem pieriInsert_count {m : ℕ} :
-    ∀ (rows : List (List (Fin m))) (x a : Fin m),
-      (pieriInsert rows x).fst.flatten.count a = rows.flatten.count a + if x = a then 1 else 0
-  | [], x, a => by
-    simp only [pieriInsert, List.flatten_cons, List.flatten_nil, List.append_nil,
-      List.count_singleton, List.count_nil, beq_iff_eq, zero_add]
-  | row :: rest, x, a => by
-    have hbc := pieriBumpRow_count x row a
-    unfold pieriInsert
-    cases hopt : (pieriBumpRow x row).snd.fst with
-    | none =>
-      rw [hopt] at hbc
-      dsimp only at hbc ⊢
-      simp only [List.flatten_cons, List.count_append]
-      omega
-    | some y =>
-      rw [hopt] at hbc
-      dsimp only at hbc ⊢
-      simp only [List.flatten_cons, List.count_append, pieriInsert_count rest y a]
-      omega
-
-/-! ##### Fulton's Horizontal and Vertical Row-Bumping Lemmas -/
-
-private theorem pieriBumpRow_horiz_step {m : ℕ} {x y : Fin m} (hxy : x ≤ y)
-    {row : List (Fin m)} (hpw : row.Pairwise (· ≤ ·)) :
-    let b₁ := pieriBumpRow x row
-    let b₂ := pieriBumpRow y b₁.fst
-    match b₁.snd.fst with
-    | none => b₂.snd.fst = none ∧ b₂.snd.snd = b₁.snd.snd + 1
-    | some x' =>
-      match b₂.snd.fst with
-      | none => b₁.snd.snd < b₂.snd.snd
-      | some y' => b₁.snd.snd < b₂.snd.snd ∧ x' ≤ y' := by
-  dsimp only
-  cases hopt1 : (pieriBumpRow x row).snd.fst with
-  | none =>
-    obtain ⟨h1eq, h1col, h1le⟩ := pieriBumpRow_none_spec x row hopt1
-    have hno_gt : ∀ u ∈ (pieriBumpRow x row).fst, u ≤ y := by
-      intro u hu
-      rw [h1eq, List.mem_append, List.mem_singleton] at hu
-      rcases hu with h | rfl
-      · exact le_trans (h1le u h) hxy
-      · exact hxy
-    cases hopt2 : (pieriBumpRow y (pieriBumpRow x row).fst).snd.fst with
-    | none =>
-      obtain ⟨_, h2col, _⟩ := pieriBumpRow_none_spec y _ hopt2
-      exact ⟨rfl, by rw [h2col, h1eq, List.length_append, List.length_singleton, h1col]⟩
-    | some y' =>
-      obtain ⟨hc2, _, hyy', hget2, _, _⟩ := pieriBumpRow_some_spec y _ y' hopt2
-      have := hno_gt y' (hget2 ▸ List.getElem_mem hc2)
-      exact absurd hyy' (not_lt.mpr this)
-  | some x' =>
-    obtain ⟨hc1, hlen1, _, hget1, hset1, hle1⟩ := pieriBumpRow_some_spec x row x' hopt1
-    cases hopt2 : (pieriBumpRow y (pieriBumpRow x row).fst).snd.fst with
-    | none =>
-      obtain ⟨_, h2col, _⟩ := pieriBumpRow_none_spec y _ hopt2
-      rw [h2col, hlen1]
-      exact hc1
-    | some y' =>
-      obtain ⟨hc2, _, hyy', hget2, _, _⟩ := pieriBumpRow_some_spec y _ y' hopt2
-      have hget_set : ∀ (j : ℕ) (hj : j < (pieriBumpRow x row).fst.length),
-          (pieriBumpRow x row).fst[j]'hj =
-            if (pieriBumpRow x row).snd.snd = j then x else row[j]'(hlen1 ▸ hj) := fun j hj => by
-        simp only [hset1, List.getElem_set]
-      have hlt :
-          (pieriBumpRow x row).snd.snd < (pieriBumpRow y (pieriBumpRow x row).fst).snd.snd := by
-        by_contra hle_col
-        have hcol2_le : (pieriBumpRow y (pieriBumpRow x row).fst).snd.snd ≤
-            (pieriBumpRow x row).snd.snd := not_lt.mp hle_col
-        have hy'_le_x : y' ≤ x := by
-          rw [← hget2, hget_set]
-          split_ifs with hEq
-          · exact le_rfl
-          · exact hle1 _ (lt_of_le_of_ne hcol2_le (Ne.symm hEq))
-        exact absurd (lt_of_le_of_lt hxy hyy') (not_lt.mpr hy'_le_x)
-      refine ⟨hlt, ?_⟩
-      rw [← hget2, hget_set]
-      simp only [ne_of_lt hlt, ↓reduceIte]
-      rw [← hget1]
-      exact List.pairwise_iff_getElem.mp hpw _ _ hc1 (hlen1 ▸ hc2) hlt
-
-private theorem pieriInsert_horiz_bumping {m : ℕ} :
-    ∀ (rows : List (List (Fin m))), IsValidRows rows → ∀ {x y : Fin m}, x ≤ y →
-      let r₁ := pieriInsert rows x
-      let r₂ := pieriInsert r₁.fst y
-      r₂.snd.fst ≤ r₁.snd.fst ∧ r₁.snd.snd < r₂.snd.snd
-  | [], _, x, y, hxy => by
-    simp only [pieriInsert, pieriBumpRow, not_lt.mpr hxy, ↓reduceIte]
-    exact ⟨le_rfl, Nat.zero_lt_one⟩
-  | row :: rest, hvalid, x, y, hxy => by
-    obtain ⟨_, hpw, hrest⟩ := isValidRows_cons_tail hvalid
-    have hstep := pieriBumpRow_horiz_step hxy hpw
-    dsimp only at hstep ⊢
-    cases hopt1 : (pieriBumpRow x row).snd.fst with
-    | none =>
-      rw [hopt1] at hstep
-      dsimp only at hstep
-      rw [pieriInsert_cons_none hopt1, pieriInsert_cons_none hstep.1]
-      dsimp only
-      exact ⟨le_rfl, by omega⟩
-    | some x' =>
-      rw [hopt1] at hstep
-      dsimp only at hstep
-      rw [pieriInsert_cons_some hopt1]
-      cases hopt2 : (pieriBumpRow y (pieriBumpRow x row).fst).snd.fst with
-      | none =>
-        rw [hopt2] at hstep
-        dsimp only at hstep
-        rw [pieriInsert_cons_none hopt2]
-        refine ⟨Nat.zero_le _, ?_⟩
-        have hcol_le : (pieriInsert rest x').snd.snd ≤ (pieriBumpRow x row).snd.snd := by
-          cases rest with
-          | nil =>
-            simp only [pieriInsert]
-            exact Nat.zero_le _
-          | cons r₂ t =>
-            have hbel := isValidRows_cons_head_rowBelow hvalid
-            have hc2 := (pieriBumpRow_rowBelow_preserved x hbel hopt1).2
-            have hrec := (pieriInsert_valid_and_col_le (r₂ :: t) hrest x').2.2
-              (List.cons_ne_nil _ _)
-            exact le_trans hrec hc2
-        exact lt_of_le_of_lt hcol_le hstep
-      | some y' =>
-        rw [hopt2] at hstep
-        dsimp only at hstep
-        rw [pieriInsert_cons_some hopt2]
-        obtain ⟨hr, hc⟩ := pieriInsert_horiz_bumping rest hrest hstep.2
-        exact ⟨Nat.succ_le_succ hr, hc⟩
-
-private theorem pieriBumpRow_vert_step {m : ℕ} {x y : Fin m} (hyx : y < x)
-    {row : List (Fin m)} :
-    let b₁ := pieriBumpRow x row
-    let b₂ := pieriBumpRow y b₁.fst
-    ∃ y', b₂.snd.fst = some y' ∧ b₂.snd.snd ≤ b₁.snd.snd ∧
-      match b₁.snd.fst with
-      | none => y' ≤ x
-      | some x' => y' < x' := by
-  dsimp only
-  cases hopt1 : (pieriBumpRow x row).snd.fst with
-  | none =>
-    obtain ⟨h1eq, h1col, h1le⟩ := pieriBumpRow_none_spec x row hopt1
-    have hc1 : (pieriBumpRow x row).snd.snd < (pieriBumpRow x row).fst.length := by
-      rw [h1eq, List.length_append, List.length_singleton, h1col]; omega
-    have hget1 : (pieriBumpRow x row).fst[(pieriBumpRow x row).snd.snd]'hc1 = x := by
-      simp only [h1eq, h1col, List.getElem_append_right le_rfl, Nat.sub_self,
-        List.getElem_cons_zero]
-    have hlt1 : y < (pieriBumpRow x row).fst[(pieriBumpRow x row).snd.snd]'hc1 := by
-      rw [hget1]; exact hyx
-    obtain ⟨hsome, hle⟩ := pieriBumpRow_col_le_of_lt hc1 hlt1
-    obtain ⟨y', hy'⟩ := Option.isSome_iff_exists.mp hsome
-    obtain ⟨hc2, _, _, hget2, _, _⟩ := pieriBumpRow_some_spec y _ y' hy'
-    refine ⟨y', hy', hle, ?_⟩
-    rw [← hget2]
-    have hmem : (pieriBumpRow x row).fst[(pieriBumpRow y (pieriBumpRow x row).fst).snd.snd]'hc2 ∈
-        row ++ [x] := h1eq ▸ List.getElem_mem hc2
-    rw [List.mem_append, List.mem_singleton] at hmem
-    rcases hmem with h | h
-    · exact h1le _ h
-    · rw [h]
-  | some x' =>
-    obtain ⟨hc1, hlen1, hxx', _, hset1, hle1⟩ := pieriBumpRow_some_spec x row x' hopt1
-    have hc1' : (pieriBumpRow x row).snd.snd < (pieriBumpRow x row).fst.length := hlen1 ▸ hc1
-    have hget1' : (pieriBumpRow x row).fst[(pieriBumpRow x row).snd.snd]'hc1' = x := by
-      simp only [hset1, List.getElem_set_self]
-    obtain ⟨hsome, hle⟩ := pieriBumpRow_col_le_of_lt hc1' (hget1'.symm ▸ hyx)
-    obtain ⟨y', hy'⟩ := Option.isSome_iff_exists.mp hsome
-    obtain ⟨hc2, _, _, hget2, _, _⟩ := pieriBumpRow_some_spec y _ y' hy'
-    have hget_set : ∀ (j : ℕ) (hj : j < (pieriBumpRow x row).fst.length),
-        (pieriBumpRow x row).fst[j]'hj =
-          if (pieriBumpRow x row).snd.snd = j then x else row[j]'(hlen1 ▸ hj) := fun j hj => by
-      simp only [hset1, List.getElem_set]
-    refine ⟨y', hy', hle, ?_⟩
-    rw [← hget2, hget_set]
-    split_ifs with hEq
-    · exact hxx'
-    · exact lt_of_le_of_lt (hle1 _ (lt_of_le_of_ne hle (Ne.symm hEq))) hxx'
-
-private theorem pieriInsert_vert_bumping {m : ℕ} :
-    ∀ (rows : List (List (Fin m))), IsValidRows rows → ∀ {x y : Fin m}, y < x →
-      let r₁ := pieriInsert rows x
-      let r₂ := pieriInsert r₁.fst y
-      r₁.snd.fst < r₂.snd.fst ∧ r₂.snd.snd ≤ r₁.snd.snd
-  | [], _, x, y, hyx => by
-    simp only [pieriInsert, pieriBumpRow, hyx, ↓reduceIte]
-    exact ⟨Nat.zero_lt_one, le_rfl⟩
-  | row :: rest, hvalid, x, y, hyx => by
-    obtain ⟨_, _, hrest⟩ := isValidRows_cons_tail hvalid
-    obtain ⟨y', hy', hcol_le, hy'_rel⟩ := pieriBumpRow_vert_step hyx (row := row)
-    dsimp only at hy'_rel ⊢
-    cases hopt1 : (pieriBumpRow x row).snd.fst with
-    | none =>
-      rw [hopt1] at hy'_rel
-      rw [pieriInsert_cons_none hopt1, pieriInsert_cons_some hy']
-      refine ⟨Nat.succ_pos _, ?_⟩
-      cases rest with
-      | nil => exact Nat.zero_le _
-      | cons r₂ t =>
-        have hbel := isValidRows_cons_head_rowBelow hvalid
-        have hrec := (pieriInsert_valid_and_col_le (r₂ :: t) hrest y').2.2 (List.cons_ne_nil _ _)
-        obtain ⟨_, h1col, _⟩ := pieriBumpRow_none_spec x row hopt1
-        exact le_trans hrec (le_trans (pieriBumpRow_col_le_length y' r₂) (h1col ▸ hbel.1))
-    | some x' =>
-      rw [hopt1] at hy'_rel
-      rw [pieriInsert_cons_some hopt1, pieriInsert_cons_some hy']
-      obtain ⟨hr, hc⟩ := pieriInsert_vert_bumping rest hrest hy'_rel
-      exact ⟨Nat.succ_lt_succ hr, hc⟩
-
-/-! ##### Reverse-bumping (`pieriUnbumpRow` & `pieriUninsert`) and exact inverse theorems -/
-
-private def pieriUnbumpRow {m : ℕ} (y : Fin m) : List (Fin m) → List (Fin m) × Fin m
-  | [] => ([], y)
-  | [a] => ([y], a)
-  | a :: b :: rest =>
-    if b < y then
-      (a :: (pieriUnbumpRow y (b :: rest)).fst, (pieriUnbumpRow y (b :: rest)).snd)
-    else
-      (y :: b :: rest, a)
-
-private theorem pieriUnbumpRow_pieriBumpRow {m : ℕ} (x y : Fin m) :
-    ∀ (row : List (Fin m)), row.Pairwise (· ≤ ·) →
-      (pieriBumpRow x row).snd.fst = some y →
-      pieriUnbumpRow y (pieriBumpRow x row).fst = (row, x)
-  | [], _, h => by simp only [pieriBumpRow] at h; cases h
-  | a :: rest, hpw, h => by
-    unfold pieriBumpRow at h ⊢
-    split_ifs at h ⊢ with hxa
-    · injection h with hya
-      subst hya
-      cases rest with
-      | nil => rfl
-      | cons b t =>
-        have hab : a ≤ b := (List.pairwise_cons.mp hpw).1 b List.mem_cons_self
-        simp only [pieriUnbumpRow, not_lt.mpr hab, ↓reduceIte]
-    · have ih := pieriUnbumpRow_pieriBumpRow x y rest (List.pairwise_cons.mp hpw).2 h
-      cases hrest : (pieriBumpRow x rest).fst with
-      | nil =>
-        obtain ⟨hc, hlen, _, _, _, _⟩ := pieriBumpRow_some_spec x rest y h
-        rw [hrest] at hlen; simp only [List.length_nil] at hlen; omega
-      | cons b t =>
-        have hby : b < y := by
-          obtain ⟨hc, hlen, hxy, _, hset, hle⟩ := pieriBumpRow_some_spec x rest y h
-          have hb_eq : b = (pieriBumpRow x rest).fst[0]'(by rw [hrest]; exact Nat.succ_pos _) := by
-            simp only [hrest, List.getElem_cons_zero]
-          rw [hb_eq]
-          simp only [hset, List.getElem_set]
-          split_ifs with h0
-          · exact hxy
-          · exact lt_of_le_of_lt (hle 0 (Nat.pos_of_ne_zero h0)) hxy
-        simp only [pieriUnbumpRow, hby, ↓reduceIte]
-        rw [← hrest, ih]
-
-private theorem pieriBumpRow_pieriUnbumpRow {m : ℕ} (y : Fin m) :
-    ∀ (row : List (Fin m)) (hne : row ≠ []),
-      row.Pairwise (· ≤ ·) → row.head hne < y →
-      let u := pieriUnbumpRow y row
-      u.fst.length = row.length ∧ u.fst.Pairwise (· ≤ ·) ∧ u.snd < y ∧
-        (pieriBumpRow u.snd u.fst).fst = row ∧
-        (pieriBumpRow u.snd u.fst).snd.fst = some y ∧
-        ∀ (k : ℕ) (hk : k < row.length),
-          ((pieriBumpRow u.snd u.fst).snd.snd < k → y ≤ row[k]'hk) ∧
-          (k ≤ (pieriBumpRow u.snd u.fst).snd.snd → row[k]'hk < y)
-  | [], hne, _, _ => absurd rfl hne
-  | [a], _, _, hlt => by
-    simp only [List.head_cons] at hlt
-    refine ⟨rfl, List.pairwise_singleton _ _, hlt,
-      by simp only [pieriUnbumpRow, pieriBumpRow, hlt, ↓reduceIte],
-      by simp only [pieriUnbumpRow, pieriBumpRow, hlt, ↓reduceIte], fun k hk => ?_⟩
-    simp only [pieriUnbumpRow, pieriBumpRow, hlt, ↓reduceIte]
-    simp only [List.length_singleton] at hk
-    have hk0 : k = 0 := by omega
-    subst hk0
-    exact ⟨fun h => absurd h (Nat.not_lt_zero _), fun _ => hlt⟩
-  | a :: b :: rest, _, hpw, hlt => by
-    simp only [List.head_cons] at hlt
-    have hab : a ≤ b := (List.pairwise_cons.mp hpw).1 b List.mem_cons_self
-    unfold pieriUnbumpRow
-    split_ifs with hby
-    · obtain ⟨hlen, hpw', hxy, hbfst, hbsnd, hcol⟩ :=
-        pieriBumpRow_pieriUnbumpRow y (b :: rest) (List.cons_ne_nil _ _)
-          (List.pairwise_cons.mp hpw).2 hby
-      have ha_le_x : a ≤ (pieriUnbumpRow y (b :: rest)).snd := by
-        obtain ⟨hc, _, _, _, hset, hle⟩ := pieriBumpRow_some_spec _ _ y hbsnd
-        have hb_eq : b = (pieriBumpRow (pieriUnbumpRow y (b :: rest)).snd
-            (pieriUnbumpRow y (b :: rest)).fst).fst[0]'(by rw [hbfst]; exact Nat.succ_pos _) := by
-          simp only [hbfst, List.getElem_cons_zero]
-        simp only [hset, List.getElem_set] at hb_eq
-        split_ifs at hb_eq with h0
-        · rw [← hb_eq]; exact hab
-        · have h0le := hle 0 (Nat.pos_of_ne_zero h0)
-          rw [← hb_eq] at h0le
-          exact le_trans hab h0le
-      have hpw_cons : (a :: (pieriUnbumpRow y (b :: rest)).fst).Pairwise (· ≤ ·) := by
-        rw [List.pairwise_cons]
-        refine ⟨fun z hz => ?_, hpw'⟩
-        have hmem_orig : z ∈ b :: rest ∨ z = y := by
-          obtain ⟨hc, _, _, hget, hset, _⟩ := pieriBumpRow_some_spec _ _ y hbsnd
-          obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hz
-          by_cases hEq : idx = (pieriBumpRow (pieriUnbumpRow y (b :: rest)).snd
-              (pieriUnbumpRow y (b :: rest)).fst).snd.snd
-          · subst hEq; right; exact hget
-          · left
-            have hget_b : (b :: rest)[idx]'(hlen ▸ hidx) =
-                (pieriBumpRow (pieriUnbumpRow y (b :: rest)).snd
-                  (pieriUnbumpRow y (b :: rest)).fst).fst[idx]'(by
-                    rw [hbfst, ← hlen]; exact hidx) := by
-              simp only [hbfst]
-            have h1 : (pieriUnbumpRow y (b :: rest)).fst[idx]'hidx =
-                (b :: rest)[idx]'(hlen ▸ hidx) := by
-              rw [hget_b]; simp only [hset, List.getElem_set, Ne.symm hEq, ↓reduceIte]
-            rw [h1]; exact List.getElem_mem _
-        rcases hmem_orig with hm | rfl
-        · exact (List.pairwise_cons.mp hpw).1 z hm
-        · exact le_of_lt hlt
-      have hnot_lt : ¬ (pieriUnbumpRow y (b :: rest)).snd < a := not_lt.mpr ha_le_x
-      refine ⟨by simp only [List.length_cons, hlen], hpw_cons, hxy, ?_, ?_, fun k hk => ?_⟩
-      · unfold pieriBumpRow; simp only [hnot_lt, ↓reduceIte, hbfst]
-      · unfold pieriBumpRow; simp only [hnot_lt, ↓reduceIte, hbsnd]
-      · unfold pieriBumpRow; simp only [hnot_lt, ↓reduceIte]
-        cases k with
-        | zero => exact ⟨fun h => absurd h (Nat.not_lt_zero _), fun _ => hlt⟩
-        | succ k' =>
-          have hk' : k' < (b :: rest).length := by simp only [List.length_cons] at hk ⊢; omega
-          have hck := hcol k' hk'
-          exact ⟨fun h => hck.1 (Nat.lt_of_succ_lt_succ h),
-            fun h => hck.2 (Nat.le_of_succ_le_succ h)⟩
-    · have hpw_cons : (y :: b :: rest).Pairwise (· ≤ ·) := by
-        rw [List.pairwise_cons]
-        refine ⟨fun z hz => ?_, (List.pairwise_cons.mp hpw).2⟩
-        rcases List.mem_cons.mp hz with rfl | hmem
-        · exact not_lt.mp hby
-        · exact le_trans (not_lt.mp hby)
-            ((List.pairwise_cons.mp (List.pairwise_cons.mp hpw).2).1 z hmem)
-      refine ⟨rfl, hpw_cons, hlt, by simp only [pieriBumpRow, hlt, ↓reduceIte],
-        by simp only [pieriBumpRow, hlt, ↓reduceIte], fun k hk => ?_⟩
-      simp only [pieriBumpRow, hlt, ↓reduceIte]
-      cases k with
-      | zero => exact ⟨fun h => absurd h (Nat.not_lt_zero _), fun _ => hlt⟩
-      | succ k' =>
-        refine ⟨fun _ => ?_, fun h => absurd h (Nat.not_succ_le_zero _)⟩
-        exact (List.pairwise_cons.mp hpw_cons).1 _
-          (List.getElem_mem (by simp only [List.length_cons] at hk ⊢; omega))
-
-private def pieriUninsert {m : ℕ} :
-    List (List (Fin m)) → ℕ → Option (List (List (Fin m)) × Fin m)
-  | [], _ => none
-  | row :: rest, 0 =>
-    match row.reverse with
-    | [] => none
-    | last :: revInit =>
-      some (if revInit.reverse.isEmpty then rest else revInit.reverse :: rest, last)
-  | row :: rest, r + 1 =>
-    match pieriUninsert rest r with
-    | none => none
-    | some (rest', y) =>
-      some ((pieriUnbumpRow y row).fst :: rest', (pieriUnbumpRow y row).snd)
-
-private theorem pieriUninsert_pieriInsert {m : ℕ} :
-    ∀ (rows : List (List (Fin m))), IsValidRows rows → ∀ (x : Fin m),
-      pieriUninsert (pieriInsert rows x).fst (pieriInsert rows x).snd.fst = some (rows, x)
-  | [], _, x => by simp only [pieriInsert, pieriUninsert, List.reverse_cons, List.reverse_nil,
-      List.nil_append, List.isEmpty_nil, ↓reduceIte]
-  | row :: rest, hvalid, x => by
-    obtain ⟨hpos, hpw, hrest⟩ := isValidRows_cons_tail hvalid
-    unfold pieriInsert
-    cases hopt : (pieriBumpRow x row).snd.fst with
-    | none =>
-      obtain ⟨h1eq, _, _⟩ := pieriBumpRow_none_spec x row hopt
-      dsimp only
-      simp only [pieriUninsert, h1eq, List.reverse_append, List.reverse_cons, List.reverse_nil,
-        List.nil_append, List.singleton_append, List.reverse_reverse]
-      have hne : row.isEmpty = false := by
-        cases row with
-        | nil => simp only [List.length_nil] at hpos; omega
-        | cons _ _ => rfl
-      simp only [hne, Bool.false_eq_true, ↓reduceIte]
-    | some y =>
-      dsimp only
-      simp only [pieriUninsert, pieriUninsert_pieriInsert rest hrest y,
-        pieriUnbumpRow_pieriBumpRow x y row hpw hopt]
-
-private theorem pieriBumpRow_getElem_le_of_le_col {m : ℕ} (y : Fin m) (row : List (Fin m))
-    (j : ℕ) (hj : j < (pieriBumpRow y row).fst.length)
-    (hcol : j ≤ (pieriBumpRow y row).snd.snd) :
-    (pieriBumpRow y row).fst[j]'hj ≤ y := by
-  cases hopt : (pieriBumpRow y row).snd.fst with
-  | none =>
-    obtain ⟨heq, _, hle⟩ := pieriBumpRow_none_spec y row hopt
-    have hmem : (pieriBumpRow y row).fst[j]'hj ∈ row ++ [y] := heq ▸ List.getElem_mem hj
-    rcases List.mem_append.mp hmem with h | h
-    · exact hle _ h
-    · rw [List.mem_singleton.mp h]
-  | some b =>
-    obtain ⟨_, _, _, _, hset, hle⟩ := pieriBumpRow_some_spec y row b hopt
-    have hget : (pieriBumpRow y row).fst[j]'hj =
-        (row.set (pieriBumpRow y row).snd.snd y)[j]'(hset ▸ hj) := by
-      simp only [← hset]
-    rw [hget, List.getElem_set]
-    split_ifs with hEq
-    · exact le_rfl
-    · exact hle j (lt_of_le_of_ne hcol (Ne.symm hEq))
-
-private theorem pieriBumpRow_length_ge {m : ℕ} (y : Fin m) (row : List (Fin m)) :
-    row.length ≤ (pieriBumpRow y row).fst.length ∧
-      (pieriBumpRow y row).snd.snd < (pieriBumpRow y row).fst.length := by
-  cases hopt : (pieriBumpRow y row).snd.fst with
-  | none =>
-    obtain ⟨heq, hcol, _⟩ := pieriBumpRow_none_spec y row hopt
-    rw [heq, hcol, List.length_append, List.length_singleton]
-    omega
-  | some b =>
-    obtain ⟨hc, hlen, _, _, _, _⟩ := pieriBumpRow_some_spec y row b hopt
-    rw [hlen]
-    exact ⟨le_rfl, hc⟩
-
-private theorem pieriInsert_pieriUninsert {m : ℕ} :
-    ∀ (rows : List (List (Fin m))) (r : ℕ), IsValidRows rows →
-      (hr : r < rows.length) →
-      (r + 1 = rows.length ∨ (rows.getD (r + 1) []).length < rows[r].length) →
-      ∃ prev x,
-        pieriUninsert rows r = some (prev, x) ∧
-        IsValidRows prev ∧
-        pieriInsert prev x = (rows, (r, rows[r].length - 1))
-  | [], r, _, hr, _ => nomatch hr
-  | row :: rest, 0, hvalid, _, hcorner => by
-    obtain ⟨hpos, hpw, hrest⟩ := isValidRows_cons_tail hvalid
-    cases hrev : row.reverse with
-    | nil =>
-      have := congrArg List.length hrev
-      simp only [List.length_reverse, List.length_nil] at this
-      omega
-    | cons last revInit =>
-      have hrow_eq : row = revInit.reverse ++ [last] := by
-        have := congrArg List.reverse hrev
-        simpa only [List.reverse_reverse, List.reverse_cons] using this
-      have hpw_app := hrow_eq ▸ hpw
-      rw [List.pairwise_append] at hpw_app
-      have hbump_last :
-          pieriBumpRow last revInit.reverse = (row, none, revInit.reverse.length) := by
-        have haux : ∀ (l : List (Fin m)), (∀ u ∈ l, u ≤ last) →
-            pieriBumpRow last l = (l ++ [last], none, l.length) := by
-          intro l hl
-          induction l with
-          | nil => rfl
-          | cons u t ih =>
-            have hu : u ≤ last := hl u List.mem_cons_self
-            unfold pieriBumpRow
-            simp only [not_lt.mpr hu, ↓reduceIte,
-              ih (fun z hz => hl z (List.mem_cons_of_mem u hz)), List.cons_append, List.length_cons]
-        rw [haux revInit.reverse (fun u hu => hpw_app.2.2 u hu last List.mem_cons_self), ← hrow_eq]
-      have hlen_sub : revInit.reverse.length = row.length - 1 := by
-        rw [hrow_eq, List.length_append, List.length_singleton]; omega
-      cases hinit : revInit.reverse with
-      | nil =>
-        have hrest_nil : rest = [] := by
-          cases rest with
-          | nil => rfl
-          | cons r₂ t =>
-            rcases hcorner with hc | hc
-            · simp only [List.length_cons] at hc; omega
-            · have hpos2 := (isValidRows_cons_tail hrest).1
-              rw [hrow_eq, hinit] at hc
-              simp only [List.getD_cons_succ, List.getD_cons_zero, List.getElem_cons_zero,
-                List.nil_append, List.length_singleton] at hc
-              omega
-        subst hrest_nil
-        refine ⟨[], last, by simp only [pieriUninsert, hrev, hinit, List.isEmpty_nil, ↓reduceIte],
-          trivial, ?_⟩
-        simp only [pieriInsert, hrow_eq, hinit, List.nil_append, List.getElem_cons_zero,
-          List.length_singleton, Nat.sub_self]
-      | cons hd tl =>
-        have hprev_valid : IsValidRows (revInit.reverse :: rest) := by
-          cases rest with
-          | nil => exact ⟨by rw [hinit]; exact Nat.succ_pos _, hpw_app.1⟩
-          | cons r₂ t =>
-            have hbel := isValidRows_cons_head_rowBelow hvalid
-            have hr2_le : r₂.length ≤ revInit.reverse.length := by
-              rcases hcorner with hc | hc
-              · simp only [List.length_cons] at hc; omega
-              · simp only [List.getD_cons_succ, List.getD_cons_zero, List.getElem_cons_zero] at hc
-                omega
-            refine ⟨by rw [hinit]; exact Nat.succ_pos _, hpw_app.1, ⟨hr2_le, fun j hj2 hj1 => ?_⟩,
-              hrest⟩
-            have hj_row : j < row.length := lt_of_lt_of_le hj2 hbel.1
-            have h1 := hbel.2 j hj2 hj_row
-            have hget : row[j]'hj_row = revInit.reverse[j]'hj1 := by
-              simp only [hrow_eq, List.getElem_append_left hj1]
-            exact hget ▸ h1
-        refine ⟨revInit.reverse :: rest, last, by
-            simp only [pieriUninsert, hrev, hinit, List.isEmpty_cons, Bool.false_eq_true,
-              ↓reduceIte],
-          hprev_valid, ?_⟩
-        unfold pieriInsert
-        rw [hbump_last, hlen_sub]
-        rfl
-  | row :: rest, r + 1, hvalid, hr, hcorner => by
-    obtain ⟨hpos, hpw, hrest⟩ := isValidRows_cons_tail hvalid
-    have hr' : r < rest.length := by simp only [List.length_cons] at hr; omega
-    have hcorner' : r + 1 = rest.length ∨ (rest.getD (r + 1) []).length < rest[r].length := by
-      rcases hcorner with hc | hc
-      · left; simp only [List.length_cons] at hc; omega
-      · right; simpa only [List.getD_cons_succ, List.getElem_cons_succ] using hc
-    obtain ⟨rest', y, hun, hrest'_valid, hins_rest'⟩ :=
-      pieriInsert_pieriUninsert rest r hrest hr' hcorner'
-    have hrow_ne : row ≠ [] := List.ne_nil_of_length_pos hpos
-    have hhead_lt_y : row.head hrow_ne < y := by
-      cases rest with
-      | nil => nomatch hr'
-      | cons r₂ t =>
-        have hbel := isValidRows_cons_head_rowBelow hvalid
-        have hpos2 := (isValidRows_cons_tail hrest).1
-        have h0 : row[0]'hpos < r₂[0]'hpos2 := hbel.2 0 hpos2 hpos
-        have hr2_0_le_y : r₂[0]'hpos2 ≤ y := by
-          cases rest' with
-          | nil =>
-            simp only [pieriInsert] at hins_rest'
-            have hr2eq : [y] = r₂ := (List.cons.inj (Prod.mk.inj hins_rest').1).1
-            simp only [← hr2eq, List.getElem_cons_zero, le_refl]
-          | cons r₂' t' =>
-            have hr2eq : (pieriBumpRow y r₂').fst = r₂ := by
-              have := pieriInsert_head_eq r₂' t' y
-              rw [hins_rest'] at this
-              exact this.symm
-            have h0' : 0 < (pieriBumpRow y r₂').fst.length := hr2eq ▸ hpos2
-            simpa only [hr2eq] using pieriBumpRow_getElem_le_of_le_col y r₂' 0 h0' (Nat.zero_le _)
-        have hhead_eq : row.head hrow_ne = row[0]'hpos := by
-          cases row with
-          | nil => exact absurd rfl hrow_ne
-          | cons _ _ => rfl
-        rw [hhead_eq]
-        exact lt_of_lt_of_le h0 hr2_0_le_y
-    obtain ⟨hlen_u, hpw_u, hxy, hbfst, hbsnd, hcol_u⟩ :=
-      pieriBumpRow_pieriUnbumpRow y row hrow_ne hpw hhead_lt_y
-    let u := pieriUnbumpRow y row
-    have hprev_valid : IsValidRows (u.fst :: rest') := by
-      cases rest' with
-      | nil => exact ⟨by rw [hlen_u]; exact hpos, hpw_u⟩
-      | cons r₂' t' =>
-        have hr2_rest : ∃ r₂ t, rest = r₂ :: t ∧ (pieriBumpRow y r₂').fst = r₂ := by
-          cases rest with
-          | nil => nomatch hr'
-          | cons r₂ t =>
-            refine ⟨r₂, t, rfl, ?_⟩
-            have := pieriInsert_head_eq r₂' t' y
-            rw [hins_rest'] at this
-            exact this.symm
-        obtain ⟨r₂, t, hrest_eq, hr2_eq⟩ := hr2_rest
-        subst hrest_eq
-        have hbel := isValidRows_cons_head_rowBelow hvalid
-        obtain ⟨hr2'_le_r2, hcol2_lt_r2⟩ := hr2_eq ▸ pieriBumpRow_length_ge y r₂'
-        have hbel_u : RowBelow u.fst r₂' := by
-          refine ⟨by rw [hlen_u]; exact le_trans hr2'_le_r2 hbel.1, fun j hj2 hj1 => ?_⟩
-          have hj_row : j < row.length := hlen_u ▸ hj1
-          have hj_r2 : j < r₂.length := lt_of_lt_of_le hj2 hr2'_le_r2
-          obtain ⟨hc1, _, _, hget1, hset1, _⟩ := pieriBumpRow_some_spec u.snd u.fst y hbsnd
-          by_cases hEq : j = (pieriBumpRow u.snd u.fst).snd.snd
-          · subst hEq
-            have hu_y : u.fst[(pieriBumpRow u.snd u.fst).snd.snd]'hj1 = y := hget1
-            rw [hu_y]
-            by_contra hnot_lt
-            have hr2'_le_y : r₂'[(pieriBumpRow u.snd u.fst).snd.snd]'hj2 ≤ y := not_lt.mp hnot_lt
-            have hcol1_lt_col2 :
-                (pieriBumpRow u.snd u.fst).snd.snd < (pieriBumpRow y r₂').snd.snd := by
-              cases hopt2 : (pieriBumpRow y r₂').snd.fst with
-              | none =>
-                rw [(pieriBumpRow_none_spec y r₂' hopt2).2.1]
-                exact hj2
-              | some b₂ =>
-                obtain ⟨hc2, _, hyb2, hget2, _, _⟩ := pieriBumpRow_some_spec y r₂' b₂ hopt2
-                have hpw2' := (isValidRows_cons_tail hrest'_valid).2.1
-                by_contra hge2
-                have hle_b2 : b₂ ≤ r₂'[(pieriBumpRow u.snd u.fst).snd.snd]'hj2 := by
-                  rw [← hget2]
-                  rcases eq_or_lt_of_le (not_lt.mp hge2) with heq | hlt
-                  · simp only [heq, le_refl]
-                  · exact List.pairwise_iff_getElem.mp hpw2' _ _ hc2 hj2 hlt
-                exact absurd (lt_of_lt_of_le hyb2 hle_b2) (not_lt.mpr hr2'_le_y)
-            have hsucc_lt_r2 : (pieriBumpRow u.snd u.fst).snd.snd + 1 < r₂.length :=
-              lt_of_le_of_lt (Nat.succ_le_of_lt hcol1_lt_col2) hcol2_lt_r2
-            have hsucc_lt_row : (pieriBumpRow u.snd u.fst).snd.snd + 1 < row.length :=
-              lt_of_lt_of_le hsucc_lt_r2 hbel.1
-            have hy_le_row : y ≤ row[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_row :=
-              (hcol_u _ hsucc_lt_row).1 (Nat.lt_succ_self _)
-            have hrow_lt_r2 : row[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_row <
-                r₂[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_r2 :=
-              hbel.2 _ hsucc_lt_r2 hsucc_lt_row
-            have hr2_le_y : r₂[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_r2 ≤ y := by
-              have hlt' : (pieriBumpRow u.snd u.fst).snd.snd + 1 <
-                  (pieriBumpRow y r₂').fst.length :=
-                hr2_eq ▸ hsucc_lt_r2
-              simpa only [hr2_eq] using pieriBumpRow_getElem_le_of_le_col y r₂' _ hlt'
-                (Nat.succ_le_of_lt hcol1_lt_col2)
-            exact absurd (lt_of_le_of_lt hy_le_row hrow_lt_r2) (not_lt.mpr hr2_le_y)
-          · have hget_row : row[j]'hj_row =
-                (pieriBumpRow u.snd u.fst).fst[j]'(hbfst.symm ▸ hj_row) := by
-              simp only [u, hbfst]
-            have hu_eq_row : u.fst[j]'hj1 = row[j]'hj_row := by
-              rw [hget_row]; simp only [hset1, List.getElem_set, Ne.symm hEq, ↓reduceIte]
-            have hget_r2 : r₂[j]'hj_r2 = (pieriBumpRow y r₂').fst[j]'(hr2_eq.symm ▸ hj_r2) := by
-              simp only [hr2_eq]
-            have hr2_le_r2' : r₂[j]'hj_r2 ≤ r₂'[j]'hj2 := by
-              rw [hget_r2]; exact pieriBumpRow_le_orig y r₂' j hj2 (hr2_eq.symm ▸ hj_r2)
-            rw [hu_eq_row]
-            exact lt_of_lt_of_le (hbel.2 j hj_r2 hj_row) hr2_le_r2'
-        exact ⟨by rw [hlen_u]; exact hpos, hpw_u, hbel_u, hrest'_valid⟩
-    refine ⟨u.fst :: rest', u.snd, by simp only [pieriUninsert, hun]; rfl, hprev_valid, ?_⟩
-    dsimp only [u]
-    rw [pieriInsert_cons_some hbsnd, hbfst, hins_rest']
-    rfl
-
 /-! ##### Multi-step Horizontal and Vertical Pieri Bijections -/
 
 private def pieriInsertList {m : ℕ} (rows : List (List (Fin m))) :
     List (Fin m) → List (List (Fin m))
   | [] => rows
-  | x :: xs => pieriInsertList (pieriInsert rows x).fst xs
+  | x :: xs => pieriInsertList (RSK.insertP true rows x) xs
 
 private theorem pieriInsertList_append {m : ℕ} (rows : List (List (Fin m))) (l₁ l₂ : List (Fin m)) :
     pieriInsertList rows (l₁ ++ l₂) = pieriInsertList (pieriInsertList rows l₁) l₂ := by
   induction l₁ generalizing rows with
   | nil => rfl
-  | cons a t ih => exact ih (pieriInsert rows a).fst
+  | cons a t ih => exact ih (RSK.insertP true rows a)
 
 private theorem pieriInsertList_eq_dropLast_getLast {m : ℕ} (rows : List (List (Fin m)))
     (l : List (Fin m)) (hne : l ≠ []) :
     pieriInsertList rows l =
-      (pieriInsert (pieriInsertList rows l.dropLast) (l.getLast hne)).fst := by
+      RSK.insertP true (pieriInsertList rows l.dropLast) (l.getLast hne) := by
   conv_lhs => rw [← List.dropLast_append_getLast hne]
   rw [pieriInsertList_append]
   rfl
 
 private theorem pieriInsertList_valid {m : ℕ} :
-    ∀ (l : List (Fin m)) {rows : List (List (Fin m))}, IsValidRows rows →
-      IsValidRows (pieriInsertList rows l)
+    ∀ (l : List (Fin m)) {rows : List (List (Fin m))}, RSK.ValidTab true rows →
+      RSK.ValidTab true (pieriInsertList rows l)
   | [], _, h => h
-  | x :: xs, rows, h => pieriInsertList_valid xs (pieriInsert_valid_and_col_le rows h x).1
+  | x :: xs, rows, h => pieriInsertList_valid xs (RSK.insertP_spec true rows x h).left
 
 private theorem pieriInsertList_count {m : ℕ} :
-    ∀ (l : List (Fin m)) (rows : List (List (Fin m))) (a : Fin m),
+    ∀ (l : List (Fin m)) {rows : List (List (Fin m))}, RSK.ValidTab true rows → ∀ (a : Fin m),
       (pieriInsertList rows l).flatten.count a = rows.flatten.count a + l.count a
-  | [], rows, a => by simp only [pieriInsertList, List.count_nil, add_zero]
-  | x :: xs, rows, a => by
-    simp only [pieriInsertList, pieriInsertList_count xs, pieriInsert_count rows x a,
-      List.count_cons, beq_iff_eq]
+  | [], _, _, a => by simp only [pieriInsertList, List.count_nil, add_zero]
+  | x :: xs, rows, h, a => by
+    have hstep := RSK.insertP_spec true rows x h
+    have hcnt : ((RSK.insertP true rows x).map (List.count a)).sum =
+        (rows.map (List.count a)).sum + if x = a then 1 else 0 :=
+      hstep.right.right.right.right a
+    simp only [pieriInsertList, pieriInsertList_count xs hstep.left a,
+      List.count_flatten, hcnt, List.count_cons, beq_iff_eq]
     split_ifs <;> omega
 
 private theorem rowsToShape_shapePart {m : ℕ} (rows : List (List (Fin m)))
-    (h : IsValidRows rows) (i : ℕ) :
+    (h : RSK.ValidTab true rows) (i : ℕ) :
     shapePart (rowsToShape rows h) i = (rows.getD i []).length := by
   simp only [shapePart, rowsToShape, List.getD_eq_getElem?_getD, List.getElem?_map]
   by_cases hi : i < rows.length
@@ -2828,39 +1793,44 @@ private theorem rowsToShape_shapePart {m : ℕ} (rows : List (List (Fin m)))
   · simp only [List.getElem?_eq_none (not_lt.mp hi), Option.map_none, Option.getD_none,
       List.length_nil]
 
-private theorem rowsToShape_shapeSize {m : ℕ} (rows : List (List (Fin m)))
-    (h : IsValidRows rows) :
-    shapeSize (rowsToShape rows h) = rows.flatten.length := by
-  simp only [shapeSize, rowsToShape, List.length_flatten]
-
 private theorem pieriInsert_shape_inc {m : ℕ} (rows : List (List (Fin m)))
-    (h : IsValidRows rows) (x : Fin m) :
-    let res := pieriInsert rows x
-    let hv := (pieriInsert_valid_and_col_le rows h x).1
-    let r := res.snd.fst
-    shapePart (rowsToShape res.fst hv) r = shapePart (rowsToShape rows h) r + 1 ∧
-    (∀ i, i ≠ r → shapePart (rowsToShape res.fst hv) i = shapePart (rowsToShape rows h) i) ∧
-    shapeSize (rowsToShape res.fst hv) = shapeSize (rowsToShape rows h) + 1 := by
-  have hsp := pieriInsert_shape_spec rows x
-  refine ⟨by rw [rowsToShape_shapePart, rowsToShape_shapePart]; exact hsp.2.2.1,
-    fun i hi => by rw [rowsToShape_shapePart, rowsToShape_shapePart]; exact hsp.2.2.2.1 i hi, ?_⟩
-  rw [rowsToShape_shapeSize, rowsToShape_shapeSize]
-  have hsum_one : ∀ y : Fin m, (∑ a : Fin m, if y = a then 1 else 0) = 1 := fun y => by
-    rw [Finset.sum_eq_single y]
-    · simp only [↓reduceIte]
-    · intro a _ hne; simp only [Ne.symm hne, ↓reduceIte]
-    · intro hnot; exact absurd (Finset.mem_univ y) hnot
-  have hsum : ∀ (l : List (Fin m)), l.length = ∑ a : Fin m, l.count a := fun l => by
-    induction l with
-    | nil => simp only [List.length_nil, List.count_nil, Finset.sum_const_zero]
-    | cons b t ih =>
-      simp only [List.length_cons, List.count_cons, beq_iff_eq, Finset.sum_add_distrib, ih,
-        hsum_one b]
-  rw [hsum, hsum]
-  have hcnt : (∑ a : Fin m, (pieriInsert rows x).fst.flatten.count a) =
-      ∑ a : Fin m, (rows.flatten.count a + if x = a then 1 else 0) :=
-    Finset.sum_congr rfl fun a _ => pieriInsert_count rows x a
-  rw [hcnt, Finset.sum_add_distrib, hsum_one x]
+    (h : RSK.ValidTab true rows) (x : Fin m) :
+    let res := RSK.insertP true rows x
+    let pos := RSK.insertPos true rows x
+    let hv := (RSK.insertP_spec true rows x h).left
+    pos.snd = shapePart (rowsToShape rows h) pos.fst ∧
+    shapePart (rowsToShape res hv) pos.fst = shapePart (rowsToShape rows h) pos.fst + 1 ∧
+    (∀ i, i ≠ pos.fst → shapePart (rowsToShape res hv) i = shapePart (rowsToShape rows h) i) ∧
+    shapeSize (rowsToShape res hv) = shapeSize (rowsToShape rows h) + 1 := by
+  obtain ⟨hv, hr_le, hr_lt, hr_eq, _⟩ := RSK.insertP_spec true rows x h
+  by_cases hlt : (RSK.insertPos true rows x).fst < rows.length
+  · obtain ⟨hc_eq, hmap_eq⟩ := hr_lt hlt
+    have hrow : shapePart (rowsToShape rows h) (RSK.insertPos true rows x).fst =
+        (rows[(RSK.insertPos true rows x).fst]'hlt).length := by
+      rw [shapePart, rowsToShape, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_eq_getElem hlt, Option.map_some, Option.getD_some]
+    refine ⟨hc_eq.trans hrow.symm, ?_, fun i hi => ?_, RSK.insertP_sum_length true rows x⟩
+    · rw [hrow]
+      simp only [shapePart, rowsToShape]
+      rw [hmap_eq, List.getD_eq_getElem?_getD,
+        List.getElem?_set_self (by simpa using hlt), Option.getD_some, hc_eq]
+    · simp only [shapePart, rowsToShape, hmap_eq, List.getD_eq_getElem?_getD,
+        List.getElem?_set_ne (Ne.symm hi)]
+  · have heq := le_antisymm hr_le (not_lt.mp hlt)
+    obtain ⟨hc_eq, hmap_eq⟩ := hr_eq heq
+    have hrow : shapePart (rowsToShape rows h) (RSK.insertPos true rows x).fst = 0 := by
+      rw [shapePart, rowsToShape, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_eq_none (by omega), Option.map_none, Option.getD_none]
+    refine ⟨hc_eq.trans hrow.symm, ?_, fun i hi => ?_, RSK.insertP_sum_length true rows x⟩
+    · rw [hrow]
+      simp only [shapePart, rowsToShape]
+      rw [hmap_eq, heq, List.getD_eq_getElem?_getD,
+        List.getElem?_append_right (by simp), List.length_map, Nat.sub_self,
+        List.getElem?_cons_zero, Option.getD_some]
+    · simp only [shapePart, rowsToShape, hmap_eq, List.getD_eq_getElem?_getD]
+      by_cases hilt : i < rows.length
+      · rw [List.getElem?_append_left (by simpa using hilt)]
+      · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
 
 private theorem exists_skew_row_of_size_gt {lam mu : YoungShape}
     (hle : ∀ i, shapePart lam i ≤ shapePart mu i) (hsz : shapeSize lam < shapeSize mu) :
@@ -2901,14 +1871,14 @@ private theorem youngShape_eq_of_part_le_and_size_eq {lam mu : YoungShape}
 
 private theorem pieriInsertList_inj_of_lastRow {m : ℕ} (lam : YoungShape)
     (rel : Fin m → Fin m → Prop) (findRow : YoungShape → YoungShape → ℕ)
-    (hlast : ∀ (d : ℕ) (rows : List (List (Fin m))) (h : IsValidRows rows)
+    (hlast : ∀ (d : ℕ) (rows : List (List (Fin m))) (h : RSK.ValidTab true rows)
       (l : List (Fin m)) (hlen : l.length = d) (_hpw : l.Pairwise rel) (hd : 0 < d),
-      (pieriInsert (pieriInsertList rows l.dropLast)
-        (l.getLast (List.ne_nil_of_length_pos (hlen ▸ hd)))).snd.fst =
+      (RSK.insertPos true (pieriInsertList rows l.dropLast)
+        (l.getLast (List.ne_nil_of_length_pos (hlen ▸ hd)))).fst =
         findRow (rowsToShape rows h)
           (rowsToShape (pieriInsertList rows l) (pieriInsertList_valid l h))) :
-    ∀ (k : ℕ) (r₁ r₂ : List (List (Fin m))) (h₁ : IsValidRows r₁)
-      (h₂ : IsValidRows r₂) (l₁ l₂ : List (Fin m)),
+    ∀ (k : ℕ) (r₁ r₂ : List (List (Fin m))) (h₁ : RSK.ValidTab true r₁)
+      (h₂ : RSK.ValidTab true r₂) (l₁ l₂ : List (Fin m)),
       rowsToShape r₁ h₁ = lam → rowsToShape r₂ h₂ = lam →
       l₁.length = k → l₂.length = k →
       l₁.Pairwise rel → l₂.Pairwise rel →
@@ -2932,17 +1902,17 @@ private theorem pieriInsertList_inj_of_lastRow {m : ℕ} (lam : YoungShape)
       apply youngShape_ext; intro i; simp only [rowsToShape_shapePart, heq]
     rw [hs₁, hshape_eq] at hf1
     rw [hs₂] at hf2
-    have hr_eq : (pieriInsert (pieriInsertList r₁ l₁.dropLast) (l₁.getLast hne1)).snd.fst =
-        (pieriInsert (pieriInsertList r₂ l₂.dropLast) (l₂.getLast hne2)).snd.fst :=
+    have hr_eq : (RSK.insertPos true (pieriInsertList r₁ l₁.dropLast) (l₁.getLast hne1)).fst =
+        (RSK.insertPos true (pieriInsertList r₂ l₂.dropLast) (l₂.getLast hne2)).fst :=
       hf1.trans hf2.symm
-    have hins_eq : (pieriInsert (pieriInsertList r₁ l₁.dropLast) (l₁.getLast hne1)).fst =
-        (pieriInsert (pieriInsertList r₂ l₂.dropLast) (l₂.getLast hne2)).fst := by
+    have hins_eq : RSK.insertP true (pieriInsertList r₁ l₁.dropLast) (l₁.getLast hne1) =
+        RSK.insertP true (pieriInsertList r₂ l₂.dropLast) (l₂.getLast hne2) := by
       rw [← pieriInsertList_eq_dropLast_getLast r₁ l₁ hne1,
         ← pieriInsertList_eq_dropLast_getLast r₂ l₂ hne2, heq]
-    have hun1 := pieriUninsert_pieriInsert (pieriInsertList r₁ l₁.dropLast)
-      (pieriInsertList_valid _ h₁) (l₁.getLast hne1)
-    have hun2 := pieriUninsert_pieriInsert (pieriInsertList r₂ l₂.dropLast)
-      (pieriInsertList_valid _ h₂) (l₂.getLast hne2)
+    have hun1 := RSK.unbumpFromRow_insertP true (pieriInsertList r₁ l₁.dropLast) (l₁.getLast hne1)
+      (pieriInsertList_valid _ h₁)
+    have hun2 := RSK.unbumpFromRow_insertP true (pieriInsertList r₂ l₂.dropLast) (l₂.getLast hne2)
+      (pieriInsertList_valid _ h₂)
     rw [hins_eq, hr_eq] at hun1
     have hpair := Option.some.inj (hun1.symm.trans hun2)
     obtain ⟨hr_prev, hinit_eq⟩ := ih r₁ r₂ h₁ h₂ l₁.dropLast l₂.dropLast hs₁ hs₂
@@ -2965,7 +1935,7 @@ private theorem findMinSkewRow_spec {lam mu : YoungShape} {d : ℕ}
     r < mu.parts.length ∧
     shapePart lam r < shapePart mu r ∧
     (∀ i < r, shapePart lam i = shapePart mu i) ∧
-    (r + 1 = mu.parts.length ∨ shapePart mu (r + 1) < shapePart mu r) := by
+    shapePart mu (r + 1) < shapePart mu r := by
   have hex := exists_skew_row_of_size_gt hstrip.1 (by have := hstrip.2.2; omega)
   cases hfind : (List.range mu.parts.length).find? fun i =>
       decide (shapePart lam i < shapePart mu i) with
@@ -2985,9 +1955,8 @@ private theorem findMinSkewRow_spec {lam mu : YoungShape} {d : ℕ}
       have hnot := hbefore i (by omega)
       simp only [Bool.not_eq_true', decide_eq_false_iff_not, not_lt] at hnot
       exact le_antisymm (hstrip.1 i) hnot
-    have hr_corner : r + 1 = mu.parts.length ∨ shapePart mu (r + 1) < shapePart mu r := by
-      right
-      exact lt_of_le_of_lt (hstrip.2.1 r) hr_pred
+    have hr_corner : shapePart mu (r + 1) < shapePart mu r :=
+      lt_of_le_of_lt (hstrip.2.1 r) hr_pred
     simp only [findMinSkewRow, hfind, Option.getD_some]
     exact ⟨hr_lt, hr_pred, hr_min, hr_corner⟩
 
@@ -3003,7 +1972,7 @@ private theorem findMaxSkewRow_spec {lam mu : YoungShape} {d : ℕ}
     r < mu.parts.length ∧
     shapePart lam r < shapePart mu r ∧
     (∀ i, r < i → shapePart lam i = shapePart mu i) ∧
-    (r + 1 = mu.parts.length ∨ shapePart mu (r + 1) < shapePart mu r) := by
+    shapePart mu (r + 1) < shapePart mu r := by
   have hex := exists_skew_row_of_size_gt (fun i => (hstrip.1 i).1) (by have := hstrip.2; omega)
   cases hfind : ((List.range mu.parts.length).reverse).find? fun i =>
       decide (shapePart lam i < shapePart mu i) with
@@ -3037,8 +2006,7 @@ private theorem findMaxSkewRow_spec {lam mu : YoungShape} {d : ℕ}
       · have hmu0 := shapePart_eq_zero_of_ge mu (not_lt.mp hilt)
         have hle := (hstrip.1 i).1
         omega
-    have hr_corner : r + 1 = mu.parts.length ∨ shapePart mu (r + 1) < shapePart mu r := by
-      right
+    have hr_corner : shapePart mu (r + 1) < shapePart mu r := by
       have hnext := hr_max (r + 1) (Nat.lt_succ_self r)
       rw [← hnext]
       exact lt_of_le_of_lt (shapePart_antitone lam (Nat.le_succ r)) hr_pred
@@ -3076,38 +2044,39 @@ private theorem pairwise_append_singleton_of_getLast {α : Type*} {R : α → α
     · exact hlast
 
 private theorem pieriInsertList_succ_decomp {m : ℕ} {R : Fin m → Fin m → Prop}
-    {d' : ℕ} (rows : List (List (Fin m))) (h : IsValidRows rows)
+    {d' : ℕ} (rows : List (List (Fin m))) (h : RSK.ValidTab true rows)
     (l : List (Fin m)) (hlen : l.length = d' + 1) (hpw : l.Pairwise R) :
     ∃ (hl_ne : l ≠ []),
       let init := l.dropLast
       let last := l.getLast hl_ne
       let mid := pieriInsertList rows init
       let hmid_v := pieriInsertList_valid init h
-      let fin := pieriInsert mid last
-      let hfin_v := (pieriInsert_valid_and_col_le mid hmid_v last).1
+      let fin := RSK.insertP true mid last
+      let pos := RSK.insertPos true mid last
+      let hfin_v := (RSK.insertP_spec true mid last hmid_v).left
       l = init ++ [last] ∧
       init.length = d' ∧
       init.Pairwise R ∧
-      pieriInsertList rows l = fin.fst ∧
-      shapePart (rowsToShape fin.fst hfin_v) fin.snd.fst =
-        shapePart (rowsToShape mid hmid_v) fin.snd.fst + 1 ∧
-      (∀ i, i ≠ fin.snd.fst →
-        shapePart (rowsToShape fin.fst hfin_v) i = shapePart (rowsToShape mid hmid_v) i) ∧
-      shapeSize (rowsToShape fin.fst hfin_v) = shapeSize (rowsToShape mid hmid_v) + 1 := by
+      pieriInsertList rows l = fin ∧
+      shapePart (rowsToShape fin hfin_v) pos.fst =
+        shapePart (rowsToShape mid hmid_v) pos.fst + 1 ∧
+      (∀ i, i ≠ pos.fst →
+        shapePart (rowsToShape fin hfin_v) i = shapePart (rowsToShape mid hmid_v) i) ∧
+      shapeSize (rowsToShape fin hfin_v) = shapeSize (rowsToShape mid hmid_v) + 1 := by
   have hl_ne : l ≠ [] := List.ne_nil_of_length_pos (by omega)
   have hl_split : l = l.dropLast ++ [l.getLast hl_ne] := (List.dropLast_append_getLast hl_ne).symm
   have hinit_len : l.dropLast.length = d' := by simp only [List.length_dropLast, hlen]; omega
   have hinit_pw : l.dropLast.Pairwise R := (List.pairwise_append.mp (hl_split ▸ hpw)).1
   have hres_eq : pieriInsertList rows l =
-      (pieriInsert (pieriInsertList rows l.dropLast) (l.getLast hl_ne)).fst :=
+      RSK.insertP true (pieriInsertList rows l.dropLast) (l.getLast hl_ne) :=
     pieriInsertList_eq_dropLast_getLast rows l hl_ne
-  obtain ⟨hinc_r, hinc_other, hinc_sz⟩ :=
+  obtain ⟨_, hinc_r, hinc_other, hinc_sz⟩ :=
     pieriInsert_shape_inc (pieriInsertList rows l.dropLast) (pieriInsertList_valid l.dropLast h)
       (l.getLast hl_ne)
   exact ⟨hl_ne, hl_split, hinit_len, hinit_pw, hres_eq, hinc_r, hinc_other, hinc_sz⟩
 
 private theorem pieriInsertList_horiz_forward {m : ℕ} :
-    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : IsValidRows rows)
+    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : RSK.ValidTab true rows)
       (l : List (Fin m)) (hlen : l.length = d), l.Pairwise (· ≤ ·) →
       let res := pieriInsertList rows l
       let hv := pieriInsertList_valid l h
@@ -3115,7 +2084,7 @@ private theorem pieriInsertList_horiz_forward {m : ℕ} :
         (∀ (hd : 0 < d),
           let init := l.dropLast
           let last := l.getLast (List.ne_nil_of_length_pos (hlen ▸ hd))
-          let r_last := (pieriInsert (pieriInsertList rows init) last).snd.fst
+          let r_last := (RSK.insertPos true (pieriInsertList rows init) last).fst
           r_last = findMinSkewRow (rowsToShape rows h) (rowsToShape res hv)) := by
   intro d
   induction d with
@@ -3129,43 +2098,38 @@ private theorem pieriInsertList_horiz_forward {m : ℕ} :
     intro rows h l hlen hpw
     obtain ⟨hl_ne, hl_split, hinit_len, hinit_pw, hres_eq, hinc_r, hinc_other, hinc_sz⟩ :=
       pieriInsertList_succ_decomp rows h l hlen hpw
-    let init := l.dropLast
-    let last := l.getLast hl_ne
-    change l = init ++ [last] at hl_split
-    change init.length = d' at hinit_len
-    change init.Pairwise (· ≤ ·) at hinit_pw
+    set init := l.dropLast
+    set last := l.getLast hl_ne
     obtain ⟨hstrip_prev, hmin_prev⟩ := ih rows h init hinit_len hinit_pw
-    let mid := pieriInsertList rows init
-    have hmid_v : IsValidRows mid := pieriInsertList_valid init h
+    set mid := pieriInsertList rows init
+    have hmid_v : RSK.ValidTab true mid := pieriInsertList_valid init h
+    set fin := RSK.insertP true mid last
+    set pos := RSK.insertPos true mid last
+    have hfin_v : RSK.ValidTab true fin := (RSK.insertP_spec true mid last hmid_v).left
+    change shapePart (rowsToShape fin hfin_v) pos.fst =
+      shapePart (rowsToShape mid hmid_v) pos.fst + 1 at hinc_r
+    change ∀ i, i ≠ pos.fst →
+      shapePart (rowsToShape fin hfin_v) i = shapePart (rowsToShape mid hmid_v) i at hinc_other
+    change shapeSize (rowsToShape fin hfin_v) = shapeSize (rowsToShape mid hmid_v) + 1 at hinc_sz
     change IsHorizStrip (rowsToShape rows h) (rowsToShape mid hmid_v) d' at hstrip_prev
-    let fin := pieriInsert mid last
-    have hfin_v : IsValidRows fin.fst := (pieriInsert_valid_and_col_le mid hmid_v last).1
-    change pieriInsertList rows l = fin.fst at hres_eq
-    change shapePart (rowsToShape fin.fst hfin_v) fin.snd.fst =
-      shapePart (rowsToShape mid hmid_v) fin.snd.fst + 1 at hinc_r
-    change ∀ i, i ≠ fin.snd.fst →
-      shapePart (rowsToShape fin.fst hfin_v) i =
-        shapePart (rowsToShape mid hmid_v) i at hinc_other
-    change shapeSize (rowsToShape fin.fst hfin_v) =
-      shapeSize (rowsToShape mid hmid_v) + 1 at hinc_sz
     have hr_le_of_pos : 0 < d' →
-        fin.snd.fst ≤ findMinSkewRow (rowsToShape rows h) (rowsToShape mid hmid_v) := by
+        pos.fst ≤ findMinSkewRow (rowsToShape rows h) (rowsToShape mid hmid_v) := by
       intro hd'
       have hinit_ne : init ≠ [] := List.ne_nil_of_length_pos (by omega)
       let prev_last := init.getLast hinit_ne
-      have hmid_eq : mid = (pieriInsert (pieriInsertList rows init.dropLast) prev_last).fst :=
+      have hmid_eq : mid = RSK.insertP true (pieriInsertList rows init.dropLast) prev_last :=
         pieriInsertList_eq_dropLast_getLast rows init hinit_ne
       have hple : prev_last ≤ last :=
         (List.pairwise_append.mp (hl_split ▸ hpw)).2.2 prev_last
           (List.getLast_mem hinit_ne) last List.mem_cons_self
-      have hbump := pieriInsert_horiz_bumping (pieriInsertList rows init.dropLast)
-        (pieriInsertList_valid init.dropLast h) hple
-      have hr_prev_eq : (pieriInsert (pieriInsertList rows init.dropLast) prev_last).snd.fst =
+      have hbump := RSK.insertPos_path_comparison true (pieriInsertList rows init.dropLast)
+        prev_last last (pieriInsertList_valid init.dropLast h) hple
+      have hr_prev_eq : (RSK.insertPos true (pieriInsertList rows init.dropLast) prev_last).fst =
           findMinSkewRow (rowsToShape rows h) (rowsToShape mid hmid_v) :=
         hmin_prev hd'
       rw [← hr_prev_eq]
-      simpa only [fin, hmid_eq] using hbump.1
-    have hmid_eq_rows_lt : ∀ k < fin.snd.fst,
+      simpa only [pos, hmid_eq] using hbump.1
+    have hmid_eq_rows_lt : ∀ k < pos.fst,
         shapePart (rowsToShape rows h) k = shapePart (rowsToShape mid hmid_v) k := by
       intro k hk
       cases d' with
@@ -3175,79 +2139,76 @@ private theorem pieriInsertList_horiz_forward {m : ℕ} :
       | succ d'' =>
         exact (findMinSkewRow_spec hstrip_prev).2.2.1 k
           (lt_of_lt_of_le hk (hr_le_of_pos (Nat.succ_pos d'')))
-    have hstrip_fin : IsHorizStrip (rowsToShape rows h) (rowsToShape fin.fst hfin_v) (d' + 1) := by
+    have hstrip_fin : IsHorizStrip (rowsToShape rows h) (rowsToShape fin hfin_v) (d' + 1) := by
       refine ⟨fun i => ?_, fun i => ?_, by rw [hinc_sz, hstrip_prev.2.2]; omega⟩
-      · by_cases hi : i = fin.snd.fst
+      · by_cases hi : i = pos.fst
         · rw [hi, hinc_r]
           exact le_trans (hstrip_prev.1 _) (Nat.le_succ _)
         · rw [hinc_other i hi]
           exact hstrip_prev.1 i
-      · by_cases hi : i + 1 = fin.snd.fst
+      · by_cases hi : i + 1 = pos.fst
         · have hfin_le :=
-            shapePart_antitone (rowsToShape fin.fst hfin_v) (show i ≤ i + 1 from Nat.le_succ i)
+            shapePart_antitone (rowsToShape fin hfin_v) (show i ≤ i + 1 from Nat.le_succ i)
           rw [hi, hinc_r, hinc_other i (by omega), ← hmid_eq_rows_lt i (by omega)] at hfin_le
           rwa [hi, hinc_r]
         · rw [hinc_other (i + 1) hi]
           exact hstrip_prev.2.1 i
     have hshape_eq : rowsToShape (pieriInsertList rows l) (pieriInsertList_valid l h) =
-        rowsToShape fin.fst hfin_v :=
+        rowsToShape fin hfin_v :=
       youngShape_ext fun _ => by simp only [rowsToShape_shapePart, hres_eq, fin, mid]
     refine ⟨hshape_eq ▸ hstrip_fin, fun _ => ?_⟩
     rw [hshape_eq]
     have hmin_fin := findMinSkewRow_spec hstrip_fin
     have hr_le_min :
-        fin.snd.fst ≤ findMinSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) := by
+        pos.fst ≤ findMinSkewRow (rowsToShape rows h) (rowsToShape fin hfin_v) := by
       by_contra hgt
       have hlt_r := not_le.mp hgt
       have hlt_spec := hmin_fin.2.1
       rw [hinc_other _ (ne_of_lt hlt_r), ← hmid_eq_rows_lt _ hlt_r] at hlt_spec
       exact lt_irrefl _ hlt_spec
     have hmin_le_r :
-        findMinSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) ≤ fin.snd.fst := by
+        findMinSkewRow (rowsToShape rows h) (rowsToShape fin hfin_v) ≤ pos.fst := by
       by_contra hgt
       have hlt_min :
-          fin.snd.fst < findMinSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) :=
+          pos.fst < findMinSkewRow (rowsToShape rows h) (rowsToShape fin hfin_v) :=
         not_le.mp hgt
-      have heq_r := hmin_fin.2.2.1 fin.snd.fst hlt_min
-      have hge_r := hstrip_prev.1 fin.snd.fst
+      have heq_r := hmin_fin.2.2.1 pos.fst hlt_min
+      have hge_r := hstrip_prev.1 pos.fst
       rw [hinc_r] at heq_r
       omega
     exact le_antisymm hr_le_min hmin_le_r
 
 private theorem pieriUninsert_corner_step {m : ℕ} (rows : List (List (Fin m)))
-    (h : IsValidRows rows) (r : ℕ) (hr_lt : r < (rowsToShape rows h).parts.length)
-    (hr_corner : r + 1 = (rowsToShape rows h).parts.length ∨
-      shapePart (rowsToShape rows h) (r + 1) < shapePart (rowsToShape rows h) r) :
+    (h : RSK.ValidTab true rows) (r : ℕ) (hr_lt : r < (rowsToShape rows h).parts.length)
+    (hr_corner : shapePart (rowsToShape rows h) (r + 1) < shapePart (rowsToShape rows h) r) :
     let mu := rowsToShape rows h
     ∃ (hr_rows : r < rows.length) (prev : List (List (Fin m))) (y : Fin m)
-      (hprev_v : IsValidRows prev),
-      pieriInsert prev y = (rows, (r, (rows[r]'hr_rows).length - 1)) ∧
+      (hprev_v : RSK.ValidTab true prev),
+      RSK.insertP true prev y = rows ∧
+      RSK.insertPos true prev y = (r, (rows[r]'hr_rows).length - 1) ∧
       shapePart mu r = shapePart (rowsToShape prev hprev_v) r + 1 ∧
       (∀ i, i ≠ r → shapePart mu i = shapePart (rowsToShape prev hprev_v) i) ∧
       shapeSize mu = shapeSize (rowsToShape prev hprev_v) + 1 := by
   let mu := rowsToShape rows h
   have hr_rows : r < rows.length := by simpa only [mu, rowsToShape, List.length_map] using hr_lt
-  have hr_corner_rows : r + 1 = rows.length ∨ (rows.getD (r + 1) []).length < rows[r].length := by
-    rcases hr_corner with hc | hc
-    · left; simpa only [mu, rowsToShape, List.length_map] using hc
-    · right
-      rw [rowsToShape_shapePart, rowsToShape_shapePart] at hc
-      simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_rows,
-        Option.getD_some] using hc
-  obtain ⟨prev, y, _, hprev_v, hins_prev⟩ :=
-    pieriInsert_pieriUninsert rows r h hr_rows hr_corner_rows
-  obtain ⟨hinc_r, hinc_other, hinc_sz⟩ := pieriInsert_shape_inc prev hprev_v y
-  have hfin_eq : (pieriInsert prev y).fst = rows := (Prod.mk.inj hins_prev).1
-  have hr_eq : (pieriInsert prev y).snd.fst = r := (Prod.mk.inj (Prod.mk.inj hins_prev).2).1
-  have hshape_fin : rowsToShape (pieriInsert prev y).fst
-      (pieriInsert_valid_and_col_le prev hprev_v y).1 = mu := by
-    apply youngShape_ext; intro k; simp only [mu, rowsToShape_shapePart, hfin_eq]
+  have hr_corner_rows : ∀ h1 : r + 1 < rows.length, rows[r + 1].length < rows[r].length := by
+    intro h1
+    rw [rowsToShape_shapePart, rowsToShape_shapePart] at hr_corner
+    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr_rows,
+      List.getElem?_eq_getElem h1, Option.getD_some] using hr_corner
+  obtain ⟨prev, y, _, hprev_v, hins_prev, hpos_prev, _⟩ :=
+    RSK.unbumpFromRow_spec true r rows h hr_rows hr_corner_rows
+  obtain ⟨_, hinc_r, hinc_other, hinc_sz⟩ := pieriInsert_shape_inc prev hprev_v y
+  have hr_eq : (RSK.insertPos true prev y).fst = r := congrArg Prod.fst hpos_prev
+  have hshape_fin : rowsToShape (RSK.insertP true prev y)
+      (RSK.insertP_spec true prev y hprev_v).left = mu := by
+    apply youngShape_ext; intro k; simp only [mu, rowsToShape_shapePart, hins_prev]
   rw [hshape_fin] at hinc_r hinc_other hinc_sz
   rw [hr_eq] at hinc_r hinc_other
-  exact ⟨hr_rows, prev, y, hprev_v, hins_prev, hinc_r, hinc_other, hinc_sz⟩
+  exact ⟨hr_rows, prev, y, hprev_v, hins_prev, hpos_prev, hinc_r, hinc_other, hinc_sz⟩
 
 private theorem sigma_rowsToSSYT_surj_eq {m : ℕ} {q : Σ mu : YoungShape, SemiStdYoungTab mu m}
-    {rows' : List (List (Fin m))} (hv' : IsValidRows rows')
+    {rows' : List (List (Fin m))} (hv' : RSK.ValidTab true rows')
     (hrows_ins : rows' = ssytToRows q.snd) :
     (⟨rowsToShape rows' hv',
       rowsToSSYT (lam := rowsToShape rows' hv') rows' hv' (rowsToShape_parts rows' hv')⟩ :
@@ -3275,9 +2236,9 @@ private theorem list_ofFn_pairwise_le {m d : ℕ} {f : Fin d → Fin m}
     ⟨j, by simpa only [List.length_ofFn] using hj⟩ (le_of_lt hij)
 
 private theorem pieriUninsert_horiz_backward {m : ℕ} (lam : YoungShape) :
-    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : IsValidRows rows),
+    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : RSK.ValidTab true rows),
       IsHorizStrip lam (rowsToShape rows h) d →
-      ∃ (base : List (List (Fin m))) (hb : IsValidRows base) (l : List (Fin m)),
+      ∃ (base : List (List (Fin m))) (hb : RSK.ValidTab true base) (l : List (Fin m)),
         rowsToShape base hb = lam ∧
         l.length = d ∧
         l.Pairwise (· ≤ ·) ∧
@@ -3290,21 +2251,14 @@ private theorem pieriUninsert_horiz_backward {m : ℕ} (lam : YoungShape) :
       rfl, List.Pairwise.nil, rfl⟩
   | succ d' ih =>
     intro rows h hstrip
-    let mu := rowsToShape rows h
-    change IsHorizStrip lam mu (d' + 1) at hstrip
-    let r := findMinSkewRow lam mu
+    set mu := rowsToShape rows h
     obtain ⟨hr_lt, hr_skew, hr_min, hr_corner⟩ := findMinSkewRow_spec hstrip
-    change r < mu.parts.length at hr_lt
-    change shapePart lam r < shapePart mu r at hr_skew
-    change ∀ i < r, shapePart lam i = shapePart mu i at hr_min
-    change r + 1 = mu.parts.length ∨ shapePart mu (r + 1) < shapePart mu r at hr_corner
-    obtain ⟨hr_rows, prev, y, hprev_v, hins_prev, hinc_r, hinc_other, hinc_sz⟩ :=
+    set r := findMinSkewRow lam mu
+    obtain ⟨hr_rows, prev, y, hprev_v, hins_prev, hpos_prev, hinc_r, hinc_other, hinc_sz⟩ :=
       pieriUninsert_corner_step rows h r hr_lt hr_corner
     change shapePart mu r = shapePart (rowsToShape prev hprev_v) r + 1 at hinc_r
     change ∀ i, i ≠ r → shapePart mu i = shapePart (rowsToShape prev hprev_v) i at hinc_other
     change shapeSize mu = shapeSize (rowsToShape prev hprev_v) + 1 at hinc_sz
-    have hfin_eq : (pieriInsert prev y).fst = rows := (Prod.mk.inj hins_prev).1
-    have hr_eq : (pieriInsert prev y).snd.fst = r := (Prod.mk.inj (Prod.mk.inj hins_prev).2).1
     have hstrip_prev : IsHorizStrip lam (rowsToShape prev hprev_v) d' := by
       refine ⟨fun i => ?_, fun i => ?_, by have := hstrip.2.2; omega⟩
       · by_cases hi : i = r
@@ -3325,36 +2279,36 @@ private theorem pieriUninsert_horiz_backward {m : ℕ} (lam : YoungShape) :
         by_contra hlt_y
         have hy_lt : y < prev_last := not_le.mp hlt_y
         let base_mid := pieriInsertList base l'.dropLast
-        have hbm_v : IsValidRows base_mid := pieriInsertList_valid l'.dropLast hbase_v
-        have hprev_eq : prev = (pieriInsert base_mid prev_last).fst := by
+        have hbm_v : RSK.ValidTab true base_mid := pieriInsertList_valid l'.dropLast hbase_v
+        have hprev_eq : prev = RSK.insertP true base_mid prev_last := by
           rw [← hl'_ins]; exact pieriInsertList_eq_dropLast_getLast base l' hl'_ne
-        have hvb := pieriInsert_vert_bumping base_mid hbm_v hy_lt
+        have hvb := RSK.insertPos_colRel_comparison true base_mid prev_last y hbm_v.left.left hy_lt
         have hc_prev_lt_c_r :
-            (pieriInsert base_mid prev_last).snd.snd < (pieriInsert prev y).snd.snd := by
-          have hr_prev_eq : (pieriInsert base_mid prev_last).snd.fst =
+            (RSK.insertPos true base_mid prev_last).snd < (RSK.insertPos true prev y).snd := by
+          have hr_prev_eq : (RSK.insertPos true base_mid prev_last).fst =
               findMinSkewRow (rowsToShape base hbase_v) (rowsToShape prev hprev_v) := by
             have hf := (pieriInsertList_horiz_forward (d'' + 1) base hbase_v l' hl'_len hl'_pw).2
               (Nat.succ_pos d'')
             have hshape_p :
                 rowsToShape (pieriInsertList base l') (pieriInsertList_valid l' hbase_v) =
-                  rowsToShape prev hprev_v := by
-              apply youngShape_ext; intro k; simp only [rowsToShape_shapePart, hl'_ins]
-            rw [hshape_p] at hf
-            exact hf
-          have hcol_prev : (pieriInsert base_mid prev_last).snd.snd =
+                  rowsToShape prev hprev_v :=
+              youngShape_ext fun _ => by simp only [rowsToShape_shapePart, hl'_ins]
+            rwa [hshape_p] at hf
+          obtain ⟨hcol_bm, hinc_bm, _, _⟩ := pieriInsert_shape_inc base_mid hbm_v prev_last
+          have hshape_bm : rowsToShape (RSK.insertP true base_mid prev_last)
+              (RSK.insertP_spec true base_mid prev_last hbm_v).left = rowsToShape prev hprev_v :=
+            youngShape_ext fun _ => by simp only [rowsToShape_shapePart, ← hprev_eq]
+          rw [hshape_bm] at hinc_bm
+          have hcol_prev : (RSK.insertPos true base_mid prev_last).snd =
               shapePart (rowsToShape prev hprev_v)
-                (pieriInsert base_mid prev_last).snd.fst - 1 := by
-            have hsp1 := pieriInsert_shape_spec base_mid prev_last
-            have hsp2 := rowsToShape_shapePart prev hprev_v (pieriInsert base_mid prev_last).snd.fst
-            rw [hsp2, hprev_eq, hsp1.2.2.1, ← hsp1.2.1]
-            omega
-          have hcol_y : (pieriInsert prev y).snd.snd = shapePart mu r - 1 := by
-            rw [hins_prev]
+                (RSK.insertPos true base_mid prev_last).fst - 1 := by omega
+          have hcol_y : (RSK.insertPos true prev y).snd = shapePart mu r - 1 := by
+            rw [hpos_prev]
             dsimp only
             rw [rowsToShape_shapePart, List.getD_eq_getElem?_getD,
               List.getElem?_eq_getElem hr_rows, Option.getD_some]
           rw [hcol_prev, hcol_y]
-          have hr_prev_ge : r ≤ (pieriInsert base_mid prev_last).snd.fst := by
+          have hr_prev_ge : r ≤ (RSK.insertPos true base_mid prev_last).fst := by
             rw [hr_prev_eq, hbase_eq]
             by_contra hlt_p
             have hmin_p := findMinSkewRow_spec hstrip_prev
@@ -3363,28 +2317,24 @@ private theorem pieriUninsert_horiz_backward {m : ℕ} (lam : YoungShape) :
             have hlt_s := hmin_p.2.1
             rw [← heq_o, ← heq_r] at hlt_s
             exact lt_irrefl _ hlt_s
-          have hpos_prev : 1 ≤ shapePart (rowsToShape prev hprev_v)
-              (pieriInsert base_mid prev_last).snd.fst := by
-            have hsp1 := pieriInsert_shape_spec base_mid prev_last
-            rw [rowsToShape_shapePart, hprev_eq, hsp1.2.2.1]
-            omega
           rcases eq_or_lt_of_le hr_prev_ge with heq_r | hgt_r
-          · rw [← heq_r] at hpos_prev ⊢
+          · rw [← heq_r] at hinc_bm ⊢
             omega
           · have hprev_le_mu : shapePart (rowsToShape prev hprev_v)
-                (pieriInsert base_mid prev_last).snd.fst ≤ shapePart mu (r + 1) := by
+                (RSK.insertPos true base_mid prev_last).fst ≤ shapePart mu (r + 1) := by
               rw [← hinc_other _ (ne_of_gt hgt_r)]
               exact shapePart_antitone mu (Nat.succ_le_of_lt hgt_r)
             have hle_lam := hstrip.2.1 r
             omega
-        have hc_le : (pieriInsert prev y).snd.snd ≤ (pieriInsert base_mid prev_last).snd.snd := by
+        have hc_le :
+            (RSK.insertPos true prev y).snd ≤ (RSK.insertPos true base_mid prev_last).snd := by
           simpa only [← hprev_eq] using hvb.2
         omega
       exact ⟨hlast_le, fun _ _ ha => le_trans ha hlast_le⟩
     refine ⟨base, hbase_v, l' ++ [y], hbase_eq,
       by rw [List.length_append, List.length_singleton, hl'_len], hl_pw, ?_⟩
     rw [pieriInsertList_append, hl'_ins]
-    exact hfin_eq
+    exact hins_prev
 
 private theorem schurMvPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [CommRing R]
     (m : ℕ) (lam : YoungShape) (d : ℕ) (S : Finset α) (toList : α → List (Fin m))
@@ -3395,19 +2345,19 @@ private theorem schurMvPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [Comm
       monom x = MvPolynomial.monomial
         (Finsupp.equivFunOnFinite.symm fun a : Fin m => (toList x).count a) 1)
     (hinj_list : ∀ x₁ ∈ S, ∀ x₂ ∈ S, toList x₁ = toList x₂ → x₁ = x₂)
-    (hfwd : ∀ (k : ℕ) (rows : List (List (Fin m))) (h : IsValidRows rows)
+    (hfwd : ∀ (k : ℕ) (rows : List (List (Fin m))) (h : RSK.ValidTab true rows)
       (l : List (Fin m)) (hlen : l.length = k), l.Pairwise rel →
       let res := pieriInsertList rows l
       let hv := pieriInsertList_valid l h
       (IsStrip (rowsToShape rows h) (rowsToShape res hv) k ∧
         shapeSize (rowsToShape res hv) = shapeSize (rowsToShape rows h) + k) ∧
       (∀ (hk : 0 < k),
-        (pieriInsert (pieriInsertList rows l.dropLast)
-          (l.getLast (List.ne_nil_of_length_pos (hlen ▸ hk)))).snd.fst =
+        (RSK.insertPos true (pieriInsertList rows l.dropLast)
+          (l.getLast (List.ne_nil_of_length_pos (hlen ▸ hk)))).fst =
           findRow (rowsToShape rows h) (rowsToShape res hv)))
-    (hbwd : ∀ (rows : List (List (Fin m))) (h : IsValidRows rows),
+    (hbwd : ∀ (rows : List (List (Fin m))) (h : RSK.ValidTab true rows),
       IsStrip lam (rowsToShape rows h) d →
-      ∃ (base : List (List (Fin m))) (hb : IsValidRows base) (x : α),
+      ∃ (base : List (List (Fin m))) (hb : RSK.ValidTab true base) (x : α),
         x ∈ S ∧ rowsToShape base hb = lam ∧ pieriInsertList base (toList x) = rows) :
     schurMvPoly R m lam * ∑ x ∈ S, monom x =
       ∑ mu ∈ (youngShapesOfSize (shapeSize lam + d)).filter (fun mu => IsStrip lam mu d),
@@ -3469,7 +2419,7 @@ private theorem schurMvPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [Comm
     rw [Finsupp.add_apply, equivFunOnFinite_symm_apply, equivFunOnFinite_symm_apply,
       equivFunOnFinite_symm_apply, ssyt_count_eq_flatten_count p.fst a,
       ssyt_count_eq_flatten_count _ a, ssytToRows_rowsToSSYT,
-      pieriInsertList_count (toList p.snd) (ssytToRows p.fst) a]
+      pieriInsertList_count (toList p.snd) (ssytToRows_valid p.fst) a]
 
 /-- M. Pieri's (1893) horizontal rule over every commutative ring `R`. -/
 theorem pieri_horizontal_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungShape) (d : ℕ) :
@@ -3510,7 +2460,7 @@ theorem pieri_horizontal_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungS
 /-! ##### Vertical Pieri bijection and theorem -/
 
 private theorem pieriInsertList_vert_forward {m : ℕ} :
-    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : IsValidRows rows)
+    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : RSK.ValidTab true rows)
       (l : List (Fin m)) (hlen : l.length = d), l.Pairwise (· > ·) →
       let res := pieriInsertList rows l
       let hv := pieriInsertList_valid l h
@@ -3518,7 +2468,7 @@ private theorem pieriInsertList_vert_forward {m : ℕ} :
         (∀ (hd : 0 < d),
           let init := l.dropLast
           let last := l.getLast (List.ne_nil_of_length_pos (hlen ▸ hd))
-          let r_last := (pieriInsert (pieriInsertList rows init) last).snd.fst
+          let r_last := (RSK.insertPos true (pieriInsertList rows init) last).fst
           r_last = findMaxSkewRow (rowsToShape rows h) (rowsToShape res hv)) := by
   intro d
   induction d with
@@ -3531,26 +2481,15 @@ private theorem pieriInsertList_vert_forward {m : ℕ} :
     intro rows h l hlen hpw
     obtain ⟨hl_ne, hl_split, hinit_len, hinit_pw, hres_eq, hinc_r, hinc_other, hinc_sz⟩ :=
       pieriInsertList_succ_decomp rows h l hlen hpw
-    let init := l.dropLast
-    let last := l.getLast hl_ne
-    change l = init ++ [last] at hl_split
-    change init.length = d' at hinit_len
-    change init.Pairwise (· > ·) at hinit_pw
+    set init := l.dropLast
+    set last := l.getLast hl_ne
     obtain ⟨hstrip_prev, hmax_prev⟩ := ih rows h init hinit_len hinit_pw
-    let mid := pieriInsertList rows init
-    have hmid_v : IsValidRows mid := pieriInsertList_valid init h
-    change IsVertStrip (rowsToShape rows h) (rowsToShape mid hmid_v) d' at hstrip_prev
-    let fin := pieriInsert mid last
-    have hfin_v : IsValidRows fin.fst := (pieriInsert_valid_and_col_le mid hmid_v last).1
-    change pieriInsertList rows l = fin.fst at hres_eq
-    change shapePart (rowsToShape fin.fst hfin_v) fin.snd.fst =
-      shapePart (rowsToShape mid hmid_v) fin.snd.fst + 1 at hinc_r
-    change ∀ i, i ≠ fin.snd.fst →
-      shapePart (rowsToShape fin.fst hfin_v) i =
-        shapePart (rowsToShape mid hmid_v) i at hinc_other
-    change shapeSize (rowsToShape fin.fst hfin_v) =
-      shapeSize (rowsToShape mid hmid_v) + 1 at hinc_sz
-    have hr_gt_prev : ∀ (i : ℕ), fin.snd.fst ≤ i →
+    set mid := pieriInsertList rows init
+    have hmid_v : RSK.ValidTab true mid := pieriInsertList_valid init h
+    set fin := RSK.insertP true mid last
+    set pos := RSK.insertPos true mid last
+    have hfin_v : RSK.ValidTab true fin := (RSK.insertP_spec true mid last hmid_v).left
+    have hr_gt_prev : ∀ (i : ℕ), pos.fst ≤ i →
         shapePart (rowsToShape rows h) i = shapePart (rowsToShape mid hmid_v) i := by
       intro i hi
       cases d' with
@@ -3561,42 +2500,42 @@ private theorem pieriInsertList_vert_forward {m : ℕ} :
       | succ d'' =>
         have hinit_ne : init ≠ [] := List.ne_nil_of_length_pos (by omega)
         let prev_last := init.getLast hinit_ne
-        have hmid_eq : mid = (pieriInsert (pieriInsertList rows init.dropLast) prev_last).fst :=
+        have hmid_eq : mid = RSK.insertP true (pieriInsertList rows init.dropLast) prev_last :=
           pieriInsertList_eq_dropLast_getLast rows init hinit_ne
         have hpgt : last < prev_last :=
           (List.pairwise_append.mp (hl_split ▸ hpw)).2.2 prev_last
             (List.getLast_mem hinit_ne) last List.mem_cons_self
-        have hbump := pieriInsert_vert_bumping (pieriInsertList rows init.dropLast)
-          (pieriInsertList_valid init.dropLast h) hpgt
-        have hr_prev_eq : (pieriInsert (pieriInsertList rows init.dropLast) prev_last).snd.fst =
+        have hbump := RSK.insertPos_colRel_comparison true (pieriInsertList rows init.dropLast)
+          prev_last last (pieriInsertList_valid init.dropLast h).left.left hpgt
+        have hr_prev_eq : (RSK.insertPos true (pieriInsertList rows init.dropLast) prev_last).fst =
             findMaxSkewRow (rowsToShape rows h) (rowsToShape mid hmid_v) :=
           hmax_prev (Nat.succ_pos d'')
         have hr_gt :
-            findMaxSkewRow (rowsToShape rows h) (rowsToShape mid hmid_v) < fin.snd.fst := by
-          rw [← hr_prev_eq]; simpa only [fin, hmid_eq] using hbump.1
+            findMaxSkewRow (rowsToShape rows h) (rowsToShape mid hmid_v) < pos.fst := by
+          rw [← hr_prev_eq]; simpa only [pos, hmid_eq] using hbump.1
         exact (findMaxSkewRow_spec hstrip_prev).2.2.1 i (lt_of_lt_of_le hr_gt hi)
-    have hstrip_fin : IsVertStrip (rowsToShape rows h) (rowsToShape fin.fst hfin_v) (d' + 1) := by
+    have hstrip_fin : IsVertStrip (rowsToShape rows h) (rowsToShape fin hfin_v) (d' + 1) := by
       refine ⟨fun i => ?_, by rw [hinc_sz, hstrip_prev.2]; omega⟩
-      by_cases hi : i = fin.snd.fst
-      · rw [hi, hinc_r, ← hr_gt_prev fin.snd.fst le_rfl]
+      by_cases hi : i = pos.fst
+      · rw [hi, hinc_r, ← hr_gt_prev pos.fst le_rfl]
         exact ⟨Nat.le_succ _, le_rfl⟩
       · rw [hinc_other i hi]; exact hstrip_prev.1 i
     have hshape_eq : rowsToShape (pieriInsertList rows l) (pieriInsertList_valid l h) =
-        rowsToShape fin.fst hfin_v := by
+        rowsToShape fin hfin_v := by
       apply youngShape_ext; intro k; simp only [rowsToShape_shapePart, hres_eq, fin, mid]
     refine ⟨hshape_eq ▸ hstrip_fin, fun _ => ?_⟩
     rw [hshape_eq]
     have hmax_fin := findMaxSkewRow_spec hstrip_fin
     have hr_le_max :
-        fin.snd.fst ≤ findMaxSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) := by
+        pos.fst ≤ findMaxSkewRow (rowsToShape rows h) (rowsToShape fin hfin_v) := by
       by_contra hgt
-      have heq_r := hmax_fin.2.2.1 fin.snd.fst (not_le.mp hgt)
-      rw [hinc_r, ← hr_gt_prev fin.snd.fst le_rfl] at heq_r
+      have heq_r := hmax_fin.2.2.1 pos.fst (not_le.mp hgt)
+      rw [hinc_r, ← hr_gt_prev pos.fst le_rfl] at heq_r
       omega
     have hmax_le_r :
-        findMaxSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) ≤ fin.snd.fst := by
+        findMaxSkewRow (rowsToShape rows h) (rowsToShape fin hfin_v) ≤ pos.fst := by
       by_contra hgt
-      have hgt_r : fin.snd.fst < findMaxSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) :=
+      have hgt_r : pos.fst < findMaxSkewRow (rowsToShape rows h) (rowsToShape fin hfin_v) :=
         not_le.mp hgt
       have hlt_s := hmax_fin.2.1
       rw [hinc_other _ (ne_of_gt hgt_r), ← hr_gt_prev _ (le_of_lt hgt_r)] at hlt_s
@@ -3604,9 +2543,9 @@ private theorem pieriInsertList_vert_forward {m : ℕ} :
     exact le_antisymm hr_le_max hmax_le_r
 
 private theorem pieriUninsert_vert_backward {m : ℕ} (lam : YoungShape) :
-    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : IsValidRows rows),
+    ∀ (d : ℕ) (rows : List (List (Fin m))) (h : RSK.ValidTab true rows),
       IsVertStrip lam (rowsToShape rows h) d →
-      ∃ (base : List (List (Fin m))) (hb : IsValidRows base) (l : List (Fin m)),
+      ∃ (base : List (List (Fin m))) (hb : RSK.ValidTab true base) (l : List (Fin m)),
         rowsToShape base hb = lam ∧
         l.length = d ∧
         l.Pairwise (· > ·) ∧
@@ -3619,21 +2558,15 @@ private theorem pieriUninsert_vert_backward {m : ℕ} (lam : YoungShape) :
       rfl, List.Pairwise.nil, rfl⟩
   | succ d' ih =>
     intro rows h hstrip
-    let mu := rowsToShape rows h
-    change IsVertStrip lam mu (d' + 1) at hstrip
-    let r := findMaxSkewRow lam mu
+    set mu := rowsToShape rows h
     obtain ⟨hr_lt, hr_skew, hr_max, hr_corner⟩ := findMaxSkewRow_spec hstrip
-    change r < mu.parts.length at hr_lt
-    change shapePart lam r < shapePart mu r at hr_skew
-    change ∀ i, r < i → shapePart lam i = shapePart mu i at hr_max
-    change r + 1 = mu.parts.length ∨ shapePart mu (r + 1) < shapePart mu r at hr_corner
-    obtain ⟨_, prev, y, hprev_v, hins_prev, hinc_r, hinc_other, hinc_sz⟩ :=
+    set r := findMaxSkewRow lam mu
+    obtain ⟨_, prev, y, hprev_v, hins_prev, hpos_prev, hinc_r, hinc_other, hinc_sz⟩ :=
       pieriUninsert_corner_step rows h r hr_lt hr_corner
     change shapePart mu r = shapePart (rowsToShape prev hprev_v) r + 1 at hinc_r
     change ∀ i, i ≠ r → shapePart mu i = shapePart (rowsToShape prev hprev_v) i at hinc_other
     change shapeSize mu = shapeSize (rowsToShape prev hprev_v) + 1 at hinc_sz
-    have hfin_eq : (pieriInsert prev y).fst = rows := (Prod.mk.inj hins_prev).1
-    have hr_eq : (pieriInsert prev y).snd.fst = r := (Prod.mk.inj (Prod.mk.inj hins_prev).2).1
+    have hr_eq : (RSK.insertPos true prev y).fst = r := congrArg Prod.fst hpos_prev
     have hstrip_prev : IsVertStrip lam (rowsToShape prev hprev_v) d' := by
       refine ⟨fun i => ?_, by have := hstrip.2; omega⟩
       by_cases hi : i = r
@@ -3652,21 +2585,20 @@ private theorem pieriUninsert_vert_backward {m : ℕ} (lam : YoungShape) :
         by_contra hle_y
         have hple : prev_last ≤ y := not_lt.mp hle_y
         let base_mid := pieriInsertList base l'.dropLast
-        have hbm_v : IsValidRows base_mid := pieriInsertList_valid l'.dropLast hbase_v
-        have hprev_eq : prev = (pieriInsert base_mid prev_last).fst := by
+        have hbm_v : RSK.ValidTab true base_mid := pieriInsertList_valid l'.dropLast hbase_v
+        have hprev_eq : prev = RSK.insertP true base_mid prev_last := by
           rw [← hl'_ins]; exact pieriInsertList_eq_dropLast_getLast base l' hl'_ne
-        have hhb := pieriInsert_horiz_bumping base_mid hbm_v hple
-        have hr_prev_eq : (pieriInsert base_mid prev_last).snd.fst =
+        have hhb := RSK.insertPos_path_comparison true base_mid prev_last y hbm_v hple
+        have hr_prev_eq : (RSK.insertPos true base_mid prev_last).fst =
             findMaxSkewRow (rowsToShape base hbase_v) (rowsToShape prev hprev_v) := by
           have hf := (pieriInsertList_vert_forward (d'' + 1) base hbase_v l' hl'_len hl'_pw).2
             (Nat.succ_pos d'')
           have hshape_p :
               rowsToShape (pieriInsertList base l') (pieriInsertList_valid l' hbase_v) =
-                rowsToShape prev hprev_v := by
-            apply youngShape_ext; intro k; simp only [rowsToShape_shapePart, hl'_ins]
-          rw [hshape_p] at hf
-          exact hf
-        have hr_prev_lt_r : (pieriInsert base_mid prev_last).snd.fst < r := by
+                rowsToShape prev hprev_v :=
+            youngShape_ext fun _ => by simp only [rowsToShape_shapePart, hl'_ins]
+          rwa [hshape_p] at hf
+        have hr_prev_lt_r : (RSK.insertPos true base_mid prev_last).fst < r := by
           rw [hr_prev_eq, hbase_eq]
           have hmax_p := findMaxSkewRow_spec hstrip_prev
           by_contra hge
@@ -3678,7 +2610,7 @@ private theorem pieriUninsert_vert_backward {m : ℕ} (lam : YoungShape) :
           · have hlt_p := hmax_p.2.1
             rw [← hinc_other _ (ne_of_gt hgt), ← hr_max _ hgt] at hlt_p
             exact lt_irrefl _ hlt_p
-        have hr_le : r ≤ (pieriInsert base_mid prev_last).snd.fst := by
+        have hr_le : r ≤ (RSK.insertPos true base_mid prev_last).fst := by
           rw [← hr_eq]
           simpa only [← hprev_eq] using hhb.1
         omega
@@ -3686,7 +2618,7 @@ private theorem pieriUninsert_vert_backward {m : ℕ} (lam : YoungShape) :
     refine ⟨base, hbase_v, l' ++ [y], hbase_eq,
       by rw [List.length_append, List.length_singleton, hl'_len], hl_pw, ?_⟩
     rw [pieriInsertList_append, hl'_ins]
-    exact hfin_eq
+    exact hins_prev
 
 private theorem finset_sort_ge_spec {m d : ℕ} (s : Finset (Fin m)) (hs : s.card = d) :
     let l := s.sort (· ≥ ·)

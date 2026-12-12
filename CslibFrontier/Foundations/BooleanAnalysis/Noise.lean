@@ -213,6 +213,12 @@ theorem noiseOp_zero (f : (ι → Bool) → ℝ) (x : ι → Bool) : noiseOp 0 f
 @[simp] theorem noiseOp_const (ρ c : ℝ) (x : ι → Bool) : noiseOp ρ (fun _ => c) x = c :=
   bernoulliAverage_const _ c
 
+/-- The noise operator preserves expectations: `𝔼 (T_ρ f) = 𝔼 f`. -/
+theorem expect_noiseOp (ρ : ℝ) (f : (ι → Bool) → ℝ) :
+    𝔼 x, noiseOp ρ f x = 𝔼 x, f x := by
+  rw [← fourierCoeff_empty, fourierCoeff_noiseOp, card_empty, pow_zero, one_mul,
+    fourierCoeff_empty]
+
 /-- For `|ρ| ≤ 1`, the noise operator maps positive functions to positive functions. -/
 theorem noiseOp_pos {ρ : ℝ} (hρ : -1 ≤ ρ) (hρ' : ρ ≤ 1) {g : (ι → Bool) → ℝ}
     (hg : ∀ x, 0 < g x) (x : ι → Bool) : 0 < noiseOp ρ g x := by

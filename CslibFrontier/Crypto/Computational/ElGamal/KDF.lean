@@ -13,7 +13,8 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Languages.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.LinearHash
-import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -365,13 +366,13 @@ theorem advantage_kdfGame_linearHashKDF_le (setup : ℕ → PMF F.Desc)
         (PMF.uniformOfFintype (BitString m)).map (seed, ·)).bind test := by
     simp only [pmf_norm, linearHashSeedLen, Cslib.BitString.uniformList, test]
     rfl
-  rw [hreal, hideal, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
+  rw [hreal, hideal]
   have hlhl := (Cslib.BitString.LinearHash.isTwoUniversal_flat W m).leftover_hash source
   have hcoll : collisionProbability source = (F.order d : ℝ)⁻¹ := by
     simp only [source,
       collisionProbability_map_of_injective _ _ (F.paddedGeneratorMultiple_injective (hbound d hd)),
       collisionProbability_uniform, ZMod.card]
-  refine (dist_bind_le _ _ _).trans (hlhl.trans ?_)
+  refine Game.advantage_bind_le_of_closeTo (closeTo_of_dist_le (hlhl.trans ?_)) test
   have hcard : (Fintype.card (BitString m) : ℝ) = (2 : ℝ) ^ m := by simp [BitString]
   rw [hcard, hcoll]
   calc Real.sqrt ((2 : ℝ) ^ m * (F.order d : ℝ)⁻¹) / 2

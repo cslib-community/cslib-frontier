@@ -15,7 +15,8 @@ import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 # Tseitin parity systems on expanders need linear sum-of-squares degree
 
 A rotation map `G` (`Cslib.RotationMap`) with edge expansion `h(G) > 0` is a connected multigraph
-with `h(G) |V| / 3 ≤ e(G)` (`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_minBalancedCut`),
+with `h(G) |V| / 3 ≤ e(G)`
+(`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le`),
 so by Grigoriev's theorem (`Cslib.Logic.PL.Tseitin.minBalancedCut_le_of_sos_refutableInDegree`)
 sum-of-squares refutations of its Tseitin parity systems have degree at least `h(G) |V| / 3`
 (`Cslib.Logic.PL.Tseitin.edgeExpansion_mul_card_div_three_le_of_sos_refutableInDegree`).
@@ -67,10 +68,11 @@ Tseitin parity system on `G`, over a strictly ordered commutative ring, has
 theorem edgeExpansion_mul_card_div_three_le_of_sos_refutableInDegree {R : Type*} [CommRing R]
     [LinearOrder R] [IsStrictOrderedRing R] (hG : 0 < G.edgeExpansion) {χ : V → Bool} {d : ℕ}
     (h : SOS.RefutableInDegree ((ParitySystem.tseitin G.edgeEnds χ).toPolys R) d) :
-    G.edgeExpansion * Fintype.card V / 3 ≤ d :=
-  G.edgeExpansion_mul_card_div_three_le_minBalancedCut.trans <| Nat.cast_le.2 <|
+    G.edgeExpansion * Fintype.card V / 3 ≤ d := by
+  exact G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le <|
     minBalancedCut_le_of_sos_refutableInDegree
-      (G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hG) h
+      (G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hG)
+      (G.two_le_card_of_edgeExpansion_pos hG) h
 
 end Tseitin
 
@@ -99,8 +101,10 @@ theorem exists_forall_sos_refutableInDegree_le :
   refine ⟨m, hm, tseitin ends fun v : Fin n => decide (v = 0), by simp,
     fun e he => (mem_tseitin.1 he).elim fun v hv => hv ▸ hdeg v,
     not_holds_tseitin (by simp [parityOn, filter_eq']), fun R _ _ _ d hd => ?_⟩
-  have h' := (Nat.cast_le (α := ℝ)).2 (Tseitin.minBalancedCut_le_of_sos_refutableInDegree hG hd)
-  exact_mod_cast (by linarith : (n : ℝ) ≤ 18000 * d)
+  have hle := Tseitin.minBalancedCut_le_of_sos_refutableInDegree hG (by simpa using hn) hd
+  have hbound : (n : ℕ∞) ≤ ((18000 * d : ℕ) : ℕ∞) := by
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using hcut.trans (by gcongr)
+  exact Nat.cast_le.1 hbound
 
 end ParitySystem
 

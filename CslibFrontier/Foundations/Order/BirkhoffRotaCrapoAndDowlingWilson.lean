@@ -65,7 +65,8 @@ order- and matroid-lattice combinatorics built on Mathlib's `LowerSet`, `SupIrre
    vanishing `weisner_sum_join_eq_zero` and `weisner_sum_meet_eq_zero`, Crapo complementation
    `crapo_complementation`, non-complemented vanishing `mu_eq_zero_of_not_complemented`, and the
    closed-form Schützenberger–Frucht–Rota evaluation `mu_partitionLattice`
-   (`μ(⊥, ⊤) = (-1)^(n - 1) (n - 1)!` on `Setoid α`, derived from `Cslib.SetPartition.mu_top`).
+   (`μ(⊥, ⊤) = (-1)^(n - 1) (n - 1)!` on `Setoid α` for nonempty finite `α`, derived from
+   `Cslib.SetPartition.mu_top`).
 3. **Finite geometric lattices, Rota sign alternation, Dowling–Wilson top-heavy inequalities, and
    Greene's generalized de Bruijn–Erdős bounds** (C. Greene, *A rank inequality for finite
    geometric lattices*, J. Combin. Theory 9(4) (1970), 357–364; T. A. Dowling and R. M. Wilson,
@@ -649,19 +650,15 @@ theorem mu_eq_zero_of_not_complemented {L : Type u} [Lattice L] [BoundedOrder L]
   exact sum_eq_zero fun x hx => False.elim (ha x (mem_filter.mp hx).2)
 
 /-- Schützenberger–Frucht–Rota partition-lattice Möbius formula `μ(⊥, ⊤) = (-1)^(n - 1) (n - 1)!`
-on Mathlib's `Setoid α`, derived from `Cslib.SetPartition.mu_top`. -/
-theorem mu_partitionLattice {α : Type u} [Finite α] [LocallyFiniteOrder (Setoid α)]
+on Mathlib's `Setoid α` for nonempty finite `α`, derived from `Cslib.SetPartition.mu_top`. -/
+theorem mu_partitionLattice {α : Type u} [Finite α] [Nonempty α] [LocallyFiniteOrder (Setoid α)]
     [DecidableEq (Setoid α)] :
     IncidenceAlgebra.mu ℤ (⊥ : Setoid α) (⊤ : Setoid α) =
       (-1 : ℤ) ^ (Nat.card α - 1) * ((Nat.card α - 1).factorial : ℤ) := by
-  rcases isEmpty_or_nonempty α with hα | hα
-  · have hbt : (⊥ : Setoid α) = ⊤ := Setoid.ext fun a => isEmptyElim a
-    rw [hbt, IncidenceAlgebra.mu_self, Nat.card_eq_zero.mpr (Or.inl hα)]
-    rfl
-  · rw [Cslib.SetPartition.mu_top (⊥ : Setoid α), Cslib.SetPartition.blocks_bot]
-    have hpos : 0 < Nat.card α := Nat.card_pos
-    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hpos)
-    rw [hm, Nat.succ_sub_one, Cslib.SetPartition.derivCoeff_succ]
+  rw [Cslib.SetPartition.mu_top (⊥ : Setoid α), Cslib.SetPartition.blocks_bot]
+  have hpos : 0 < Nat.card α := Nat.card_pos
+  obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hpos)
+  rw [hm, Nat.succ_sub_one, Cslib.SetPartition.derivCoeff_succ]
 
 /-! ### 3. Geometric lattices, Rota sign alternation, Dowling–Wilson top-heavy, & Greene -/
 

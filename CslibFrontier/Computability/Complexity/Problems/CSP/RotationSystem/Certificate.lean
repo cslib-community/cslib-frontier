@@ -48,7 +48,7 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 
 /-- Constraint and scope positions of each existing argument occurrence, in edge-list order. -/
 @[expose] def argumentPositions (F : CSP Rel V) : List (ℕ × ℕ) :=
-  F.occurrences.map fun (constraint, (argument, _variable)) => (constraint, argument)
+  F.occurrences.map fun r => (r.constraint, r.pos)
 
 /-- A constraint's actual scope length, read from the input list. Missing constraints return zero;
 relation arities are never used as clocks. -/
@@ -106,9 +106,8 @@ theorem argumentNextIndex_occurrence (o : F.Occurrence) :
 /-- Verify the constraint-side successor at every actual argument occurrence. -/
 @[expose] def verifyArgumentOrder (F : CSP Rel V) (c : Graph.RotationCertificate) : Bool :=
   F.occurrences.zipIdx.all fun entry =>
-    let ((constraint, (argument, _variable)), k) := entry
-    decide (c.successor.getD (2 * k + 1) 0 =
-      2 * argumentNextIndex F constraint argument + 1)
+    decide (c.successor.getD (2 * entry.2 + 1) 0 =
+      2 * argumentNextIndex F entry.1.constraint entry.1.pos + 1)
 
 /-- Framed CSP followed by its finite graph-rotation certificate. The source variable encoding
 is explicit; graph labels and certificate successor indices remain binary. -/
@@ -144,7 +143,8 @@ theorem verifyArgumentOrder_eq_true_iff {c : Graph.RotationCertificate}
     rw [Graph.RotationCertificate.index_decode_rotate] at hh
     dsimp only [Graph.Dart.index, incidenceDart, Bool.toNat_true] at hh
     rw [← argumentNextIndex_occurrence] at hh
-    change c.successor.getD (2 * entry.2 + 1) 0 = 2 * argumentNextIndex F entry.1.1 entry.1.2.1 + 1
+    change c.successor.getD (2 * entry.2 + 1) 0 =
+      2 * argumentNextIndex F entry.1.constraint entry.1.pos + 1
     rw [← ho.trans hrecord, ← hk]
     exact hh
 
@@ -201,7 +201,6 @@ theorem argumentPositions_polyTime (encRel : Rel ↪ List Bool) (encV : V ↪ Li
       (encList (encProd encUnary encUnary)) := by
   unfold argumentPositions
   have ho := computableInPolyTime_occurrences encRel encV
-  unfold encOccurrenceRecord at ho
   fun_prop
 
 omit [DecidableEq V] in
@@ -237,7 +236,7 @@ actual constraint, scope and occurrence lists, independently of relation arities
   have _ := (argumentNextIndex_polyTime encRel encV).comp
     (encIn := encProd (encProd (encCSP encRel encV) Graph.encRotationCertificate)
       (encProd (encOccurrenceRecord encV) encUnary))
-    (g := fun p => ((p.1.1, p.2.1.1), p.2.1.2.1)) (by polytime [encOccurrenceRecord])
+    (g := fun p => ((p.1.1, p.2.1.constraint), p.2.1.pos)) (by polytime)
   exact ComputableInPolyTime.decide_eq' (by polytime)
     (ComputableInPolyTime.unary_to_binary.comp (by polytime))
 

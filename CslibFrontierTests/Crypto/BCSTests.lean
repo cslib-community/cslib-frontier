@@ -587,7 +587,7 @@ def srGoodStep (_ : Bool) (tr : List (OracleTable 1 Bool × Fin 16))
   tr = [] → c ≠ 0
 
 theorem srIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness srIOP srRel srExtract srDoomed srGoodStep where
+    IOPDeterministicRoundByRoundKnowledgeSoundness srIOP srRel srExtract srDoomed srGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
     cases pref with
@@ -626,7 +626,7 @@ theorem srIOP_stateRestorationSoundness :
 theorem srIOP_stateRestorationKnowledgeSoundness :
     IOPStateRestorationKnowledgeSoundness srIOP srRel srExtract
       (fun b => (b : ℝ≥0∞) * (1 / 16)) :=
-  stateRestorationKnowledgeSoundness_of_roundByRound srIOP_rbrKS srIOP_escape
+  stateRestorationKnowledgeSoundness_of_deterministicRoundByRound srIOP_rbrKS srIOP_escape
 
 /-! ### Explicit 1-Query Negative Witness for `IOPStateRestorationKnowledgeSoundness` -/
 
@@ -784,7 +784,7 @@ theorem zeroRound_unlocked (x : Bool) (tr : SRIOPTranscript 0 0 Bool (Fin 4)) :
   simp [SRIOPTranscript.toList]
 
 theorem zeroRound_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness zeroRoundIOP srRel zeroRoundExtract
+    IOPDeterministicRoundByRoundKnowledgeSoundness zeroRoundIOP srRel zeroRoundExtract
       (fun _ _ => True) (fun _ _ _ _ => True) where
   init_doomed _ := trivial
   step_doomed _ _ _ _ hd _ := hd
@@ -809,7 +809,7 @@ example :
 example :
     bcsKnowledgeSoundnessGame zeroRoundIOP srRel zeroRoundExtract encSym decSym false
       (pure (false, { roots := Fin.elim0, openings := [] })) 8 true ≤ 0 := by
-  have hks := stateRestorationKnowledgeSoundness_of_roundByRound zeroRound_rbrKS
+  have hks := stateRestorationKnowledgeSoundness_of_deterministicRoundByRound zeroRound_rbrKS
     (ε_rbr := 0) (fun _ _ _ _ => by simp)
   have hbound := bcsROMKnowledgeSoundness_of_stateRestoration_of_prover_verifier hks
     decSym_encSym false 8 (P := pure (false, { roots := Fin.elim0, openings := [] }))
@@ -1047,7 +1047,8 @@ def romGoodStep (s : Bool × Bool) (tr : List (OracleTable 1 Bool × Bool))
       π (if c then ⟨1, by decide⟩ else ⟨0, by decide⟩) ≠ s.2
 
 theorem romIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness romIOP romRel romExtract romDoomed romGoodStep where
+    IOPDeterministicRoundByRoundKnowledgeSoundness romIOP romRel romExtract romDoomed
+      romGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
     cases pref with
@@ -1091,7 +1092,7 @@ theorem romIOP_escape (s : Bool × Bool) (pref : List (OracleTable 1 Bool × Boo
           PMF.toOuterMeasure_uniformOfFintype_mem_list_le [badChal]
       _ = 1 / 2 := by norm_num
 
--- Concrete check of `IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`.
+-- Concrete check of `IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`.
 example :
     let oracles := bcsExtractOracles decSym false trProver 1 honestProof.roots
     romRel (true, true) (romExtract (true, true) oracles) := by
@@ -1231,7 +1232,7 @@ def largeChalIOP : PublicCoinIOP 2 1 Bool Bool Bool (Fin 64) where
   queries _ _ := [(⟨0, by decide⟩, ⟨0, by decide⟩), (⟨1, by decide⟩, ⟨0, by decide⟩)]
   decide x chals ans :=
     match ans with
-    | [a₀, a₁] => x && (a₀ || decide (chals ⟨0, by decide⟩ = 0)) && a₁
+    | [a₀, a₁] => (x && a₀ && a₁) || decide (chals ⟨0, by decide⟩ = 0)
     | _ => false
 
 theorem largeChalIOP_complete : IOPCompleteness largeChalIOP largeRel := by
@@ -1249,7 +1250,7 @@ def largeGoodStep (_ : Bool) (tr : List (OracleTable 1 Bool × Fin 64))
   tr = [] → c ≠ 0
 
 theorem largeChalIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness largeChalIOP largeRel largeExtract
+    IOPDeterministicRoundByRoundKnowledgeSoundness largeChalIOP largeRel largeExtract
       largeDoomed largeGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
@@ -1280,6 +1281,30 @@ theorem largeChalIOP_escape (x : Bool) (pref : List (OracleTable 1 Bool × Fin 6
             ((1 : ℝ≥0∞) / Fintype.card (Fin 64)) :=
           PMF.toOuterMeasure_uniformOfFintype_mem_list_le [0]
       _ = 1 / 64 := by simp [Fintype.card_fin]
+
+/-- Concrete soundness-escape witness at the false statement `x = false`
+(`¬ ∃ w, largeRel false w`): every interactive prover `P` succeeds in `iopInteractiveGame` with
+exact probability `1 / 64`, matching `largeChalIOP_escape`. -/
+theorem largeChalIOP_interactive_false_eq (P : InteractiveIOPProver 1 Bool (Fin 64)) :
+    iopInteractiveGame largeChalIOP false P true = 1 / 64 := by
+  have hgame :
+      iopInteractiveGame largeChalIOP false P =
+        (PMF.uniformOfFintype (Fin 64)).bind fun c : Fin 64 => PMF.pure (decide (c = 0)) := by
+    simp [iopInteractiveGame, iopRunRounds, PMF.map, Function.comp_def, iopVerify, iopAnswers,
+      largeChalIOP]
+  rw [hgame, PMF.bind_apply, tsum_eq_single (0 : Fin 64)]
+  · simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
+  · intro c hc
+    simp [hc]
+
+-- Concrete cheating witness at the false statement `x = false`: `false` has no `largeRel`-witness,
+-- yet the causal prover `largeChalIOP.proveRound · false false` accepts with probability `1 / 64`.
+example :
+    ¬ (∃ w, largeRel false w) ∧
+      iopInteractiveGame largeChalIOP false
+        (InteractiveIOPProver.ofCausal fun j prev => largeChalIOP.proveRound j false false prev)
+        true = 1 / 64 :=
+  ⟨fun ⟨_, h, _⟩ => Bool.false_ne_true h, largeChalIOP_interactive_false_eq _⟩
 
 /-- Adaptive out-of-order cheating prover over `Chal = Fin 64` (`t_FS = 2`, `t_MT = 2`). -/
 def largeChalCheater :

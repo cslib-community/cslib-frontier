@@ -13,7 +13,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Set
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import CslibFrontier.GameTheory.Mechanism.Myerson
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 import Mathlib.Tactic.FieldSimp

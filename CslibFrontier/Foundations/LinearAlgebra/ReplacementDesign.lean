@@ -293,11 +293,9 @@ def binomTailProb (Q r A₀ R : ℕ) : ℚ :=
     (Q.choose j : ℚ) * (((r : ℚ) - 1) / (2 * (r : ℚ))) ^ j *
       (((r : ℚ) + 1) / (2 * (r : ℚ))) ^ (Q - j)
 
-/-- Rational cast of `#(antisymPairs r) = r * (r - 1) / 2`. -/
-theorem cast_antisymPairs_eq (r : ℕ) :
+/-- Rational cast of `#(antisymPairs r) = r * (r - 1) / 2` for `0 < r`. -/
+theorem cast_antisymPairs_eq (r : ℕ) (hr : 0 < r) :
     ((r * (r - 1) / 2 : ℕ) : ℚ) = (r : ℚ) ^ 2 * (((r : ℚ) - 1) / (2 * (r : ℚ))) := by
-  rcases r.eq_zero_or_pos with rfl | hr
-  · simp
   have h2 : ((r * (r - 1) / 2 : ℕ) : ℚ) = ((r * (r - 1) : ℕ) : ℚ) / 2 := by
     rw [eq_div_iff two_ne_zero]
     exact_mod_cast Nat.div_mul_cancel (Nat.even_mul_pred_self r).two_dvd
@@ -327,7 +325,7 @@ theorem card_measurementIndices_cast_eq (Q r A₀ R : ℕ) (hr : 0 < r) :
   rw [mem_filter, mem_range] at hj
   have hjQ : j ≤ Q := Nat.le_of_lt_succ hj.1
   push_cast
-  rw [cast_antisymPairs_eq r, cast_symPairs_eq r hr, mul_pow, mul_pow, ← pow_mul, ← pow_mul]
+  rw [cast_antisymPairs_eq r hr, cast_symPairs_eq r hr, mul_pow, mul_pow, ← pow_mul, ← pow_mul]
   have hpow : (r : ℚ) ^ (2 * j) * (r : ℚ) ^ (2 * (Q - j)) = (r : ℚ) ^ (2 * Q) := by
     rw [← pow_add]
     congr 1
@@ -503,10 +501,30 @@ theorem ReplacementDesign.evalReplacementRow_nodePoint_eq_of_eq_on_varGroup {F :
     (scopeVarOf scope) D.varAssign (fun e' => congrArg Prod.fst (D.place_snd e')) e t x x'
     hgrp' hmeas
 
+private theorem sum_card_scope_le_mul {F : Type*} [Fintype F]
+    (scope : F → Finset (Fin n)) {b : ℕ}
+    (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b) :
+    (∑ f : F, #(scope f)) ≤ b * n := by
+  classical
+  calc ∑ f : F, #(scope f)
+      = ∑ f : F, ∑ v : Fin n, if v ∈ scope f then 1 else 0 := by
+        refine Finset.sum_congr rfl fun f _ => ?_
+        rw [Finset.sum_boole, Nat.cast_id]
+        congr 1
+        ext v
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    _ = ∑ v : Fin n, ∑ f : F, if v ∈ scope f then 1 else 0 := Finset.sum_comm
+    _ = ∑ v : Fin n, #{f : F | v ∈ scope f} := by
+        refine Finset.sum_congr rfl fun v _ => ?_
+        simp only [Finset.sum_boole, Nat.cast_id]
+    _ ≤ ∑ _v : Fin n, b := Finset.sum_le_sum fun v _ => hb v
+    _ = b * n := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
+
 /-- **Lemma 4.7 (Algebraic existence of a Section 4 replacement design, pp. 33–34)**:
-Suppose `1 ≤ n`, `1 ≤ b`, `1 ≤ w`, `2 ≤ r`, `1 ≤ R`, `R < Q`, `0 ≤ τ`, every factor scope
+Suppose `1 ≤ b`, `2 ≤ r`, `1 ≤ R`, `R < Q`, `0 ≤ τ`, every factor scope
 `scope f` has size at most `w`, every variable belongs to at most `b` scopes,
-`M = ∑ f, #(scope f) ≤ b * n`, the balance inequalities `2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ M`
+the balance inequalities `2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ ∑ f, #(scope f)`
 and `2 * Q * r ^ 2 ≤ n` hold (eq. 4.13), the mismatch-annihilator node-range condition
 `hI : ∀ a < R - 1, A₀ + a ≤ Q` holds (vacuous at `R = 1` and implied by `[A₀, A₀ + R) ⊆ [0, Q]`),
 and the binomial tail bound `binomTailProb Q r A₀ R ≤ τ / (r * b)` holds (eq. 4.8). Then there
@@ -516,12 +534,11 @@ regime assumptions and leaving the `O(Q log Q + log D)` bit-length / native runt
 separate follow-up). -/
 theorem exists_replacementDesign {F : Type*} [Fintype F]
     (scope : F → Finset (Fin n)) {Q r A₀ R b w : ℕ} {τ : ℚ}
-    (hn : 1 ≤ n) (hb_pos : 1 ≤ b) (hw_pos : 1 ≤ w)
+    (hb_pos : 1 ≤ b)
     (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ : 0 ≤ τ)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b)
     (hw : ∀ f : F, #(scope f) ≤ w)
-    (hM_le : (∑ f : F, #(scope f)) ≤ b * n)
     (hincidenceSize : 2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ ∑ f : F, #(scope f))
     (hgroupSize : 2 * Q * r ^ 2 ≤ n)
     (htail : binomTailProb Q r A₀ R ≤ τ / ((r : ℚ) * (b : ℚ))) :
@@ -530,12 +547,12 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
   have hQ_pos : 0 < Q := by omega
   have hr_pos : 0 < r := by omega
   have : Nonempty (Fin Q) := ⟨⟨0, hQ_pos⟩⟩
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+  have : Nonempty (Fin n) :=
+    ⟨⟨0, (Nat.mul_pos (Nat.mul_pos two_pos hQ_pos) (pow_pos hr_pos 2)).trans_le hgroupSize⟩⟩
   have : Nonempty (Fin r) := ⟨⟨0, hr_pos⟩⟩
   have hcardA : Fintype.card (ScopeIncidence scope) = ∑ f : F, #(scope f) :=
     card_scopeIncidence scope
   have hcardB : Fintype.card (AuxLabel Q r) = r ^ (2 * Q) := card_auxLabel Q r
-  have hbw : 0 < b + w := by omega
   have hinc_card :
       2 * (b + w) * Fintype.card (AuxLabel Q r) ^ 2 ≤ Fintype.card (ScopeIncidence scope) := by
     simpa only [hcardA, hcardB] using hincidenceSize
@@ -543,7 +560,7 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
       2 * Fintype.card (Fin Q) * Fintype.card (Fin r) ^ 2 ≤ Fintype.card (Fin n) := by
     simpa only [Fintype.card_fin] using hgroupSize
   obtain ⟨a, d, hempty, hocc_inc, hocc_grp⟩ :=
-    exists_balanced_schedules_of_scopes scope hb hw hbw hinc_card hgrp_card ⟨0, hr_pos⟩
+    exists_balanced_schedules_of_scopes scope hb hw hinc_card hgrp_card ⟨0, hr_pos⟩
   let u : ScopeIncidence scope → AuxLabel Q r :=
     incidenceLabel (scopeVarOf scope) (scopeFactorOf scope) a d
   let h : ℕ := 2 * Fintype.card (ScopeIncidence scope) / r ^ (2 * Q)
@@ -579,7 +596,8 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
     place_snd := fun _ => rfl
     h_mul_D_le := hhD
     total_measurement_rows_le :=
-      card_allGroupMeasurementRows_le_two_mul_tau_mul_n hr_pos hb_pos hτ hhD hM_le htail
+      card_allGroupMeasurementRows_le_two_mul_tau_mul_n hr_pos hb_pos hτ hhD
+        (sum_card_scope_le_mul scope hb) htail
     sum_abs_measurement_row_le :=
       sum_abs_varMeasurementMatrix_le Q r A₀ R hinj_place (scopeVarOf scope)
     natDegree_replacementRow_le :=

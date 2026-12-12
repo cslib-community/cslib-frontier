@@ -31,12 +31,13 @@ register_result "grolmusz-tardos-bounded-ambiguity-rank" where
     Earlier independent agent comparison: \
     https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454079994"
   scope := "Supplied-cover form: a finite indexed rectangle cover of the true entries of a \
-    Boolean function, with arbitrary row type, finite column type, and at most a accepting \
+    Boolean function, with arbitrary row and column types, and at most a accepting \
     witnesses per input. Its communication-matrix rank is at most the sum of binomial \
     coefficients choose(r,j) for 1 ≤ j ≤ a, where r is the index type's cardinality. \
-    The source minimizes r and uses complex rank and positive a; the integral factorization \
-    extends the bound to every nontrivial commutative ring and a = 0. Empty and repeated \
-    indexed rectangles are permitted. No protocol minimization, circuit compilation, or \
+    The source minimizes r and uses complex rank and positive a; the integral column-span \
+    argument extends the bound to every ring with the strong rank condition (in particular \
+    every nontrivial commutative ring), arbitrary row and column types, and a = 0. Empty and \
+    repeated indexed rectangles are permitted. No protocol minimization, circuit compilation, or \
     algorithmic running-time claim is included."
 
 register_result "knill-connection-matrix-unimodularity" where

@@ -1,200 +1,175 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.RSAAttacks
+import CslibFrontier.Crypto.Computational.RSACRT
+import CslibFrontier.Crypto.Computational.RSACommonRoot
+import CslibFrontier.Crypto.Computational.RSAHash
+import CslibFrontier.Crypto.Computational.RSATrapdoor
 import Mathlib.Tactic.NormNum.Prime
-
-/-!
-# Tests for the attacks on plain RSA
--/
 
 set_option linter.privateModule false
 
+/-!
+# Concrete and Boundary Tests for RSA Trapdoor, Attacks, CRT, Common Root, and RSA Hash
+
+Consolidates concrete witnesses for `RSATrapdoor`, `RSAAttacks`, `RSACRT`, `RSACommonRoot`, and
+`RSAHash`:
+1. `RSATrapdoor`: round-trip evaluation, `encRSAPublicKey` and `encRSAInput` layout guards.
+2. `RSAAttacks`: malleability, common-modulus recovery and boundary counterexamples, Håstad
+   broadcast on `[5, 7, 11]`, factoring from totient/square congruences (including truncated
+   `ℕ` subtraction), and `BinaryGcd.modInv`.
+3. `RSACRT`: `p = 61, q = 53` CRT inversion, Bellcore fault attack (`gcd = 53` vs honest `3233`),
+   and `p = 2` oddness counterexample (`rsa10`).
+4. `RSACommonRoot`: Shamir's trick instances, `f = 1` / `f = 0` branches, and non-coprime /
+   non-unit counterexamples.
+5. `RSAHash`: collision extraction via `rsaHashRoot`, non-canonical word rejection, and composite
+   exponent `e = 9` coprime vs non-coprime distance boundary.
+-/
+
 namespace CslibFrontierTests.Crypto.RSAAttacks
 
-open Cslib Cslib.Crypto
-open Turing.MultiTapeTM
+open Cslib Cslib.Crypto Turing.MultiTapeTM
 
-/-- Toy RSA instance `N = 3 * 11 = 33`, `e = 3`, `d = 7` (`3 * 7 ≡ 1 [MOD 20]`). -/
-def rsa33 : RSADesc :=
+private def rsa33 : RSADesc :=
   { p := 3, q := 11, e := 3, d := 7, hp := by norm_num, hq := by norm_num, hpq := by decide,
     he := by decide, hed := by decide }
 
-/-! ### Malleability -/
+private def rsa3233 : RSADesc :=
+  { p := 61, q := 53, e := 17, d := 2753, hp := by norm_num, hq := by norm_num, hpq := by decide,
+    he := by decide, hed := by decide }
 
-example : rsaEval 33 3 (4 * 5) = rsaEval 33 3 4 * rsaEval 33 3 5 % 33 := by decide
+private def rsa10 : RSADesc :=
+  { p := 2, q := 5, e := 3, d := 3, hp := by norm_num, hq := by norm_num, hpq := by decide,
+    he := by decide, hed := by decide }
 
-example : rsaInvert 33 7 (rsaEval 33 3 4 * rsaEval 33 3 5 % 33) = 20 := by decide
+/-! ### 1. RSA trapdoor evaluation and encoding layout guards -/
 
-example : rsaInvert rsa33.modulus rsa33.d
-    (rsaEval rsa33.modulus rsa33.e 4 * rsaEval rsa33.modulus rsa33.e 5 % rsa33.modulus) = 20 :=
-  rsaInvert_rsaEval_mul rsa33 4 5
+example :
+    rsaEval 33 3 2 = 8 ∧
+    rsaInvert 33 7 8 = 2 ∧
+    rsaInvert 33 7 (rsaEval 33 3 5) = 5 ∧
+    (rsa33.publicKey.eval 5 : ℕ) = 26 ∧
+    rsaEval 33 3 (rsaInvert 33 7 40) = 7 := by
+  decide
 
-/-! ### Common modulus -/
+-- Encoded words unchanged: `encRSAPublicKey` and `encRSAInput` preserve their tuple layouts.
+example (pk : RSAPublicKey) (x : RSAInput) :
+    encRSAPublicKey pk = encProd encNat encNat (pk.N, pk.e) ∧
+    encRSAInput x = encProd encUnary (encProd
+      ((Function.Embedding.subtype fun pk : RSAPublicKey => 0 < pk.N).trans encRSAPublicKey) encNat)
+      (x.secParam, ⟨x.publicKey, x.challenge.pos⟩, (x.challenge : ℕ)) :=
+  ⟨rfl, rfl⟩
 
-/-- Encryptions of `5` under `N = 33` with the coprime exponents `3` and `7` reveal `5`. -/
-example : commonRoot 33 7 3 (rsaEval 33 3 5) (rsaEval 33 7 5) = 5 :=
-  commonRoot_rsaEval (by decide) (by decide)
+/-! ### 2. Plain RSA attacks (malleability, common modulus, broadcast, factoring) -/
 
-example : rsaEval 33 3 5 = 26 ∧ rsaEval 33 7 5 = 14 := by decide
-
-/-- The same recovery, evaluated on the ciphertexts `26` and `14`. -/
-example : commonRoot 33 7 3 26 14 = 5 := by
+example :
+    rsaEval 33 3 (4 * 5) = rsaEval 33 3 4 * rsaEval 33 3 5 % 33 ∧
+    rsaInvert 33 7 (rsaEval 33 3 4 * rsaEval 33 3 5 % 33) = 20 ∧
+    rsaEval 33 3 5 = 26 ∧ rsaEval 33 7 5 = 14 ∧
+    commonRoot 33 7 3 26 14 = 5 ∧
+    (Nat.Coprime 2 5 ∧ ¬ Nat.Coprime 2 2 ∧
+      commonRoot 5 2 2 (rsaEval 5 2 2) (rsaEval 5 2 2) ≠ 2 % 5) ∧
+    (Nat.Coprime 2 3 ∧ ¬ Nat.Coprime 2 4 ∧
+      commonRoot 4 3 2 (rsaEval 4 2 2) (rsaEval 4 3 2) ≠ 2 % 4) ∧
+    Nat.gcd (10 - 1) 33 = 3 ∧
+    ¬ (1 < Nat.gcd (2 - 5) 21 ∧ Nat.gcd (2 - 5) 21 < 21) ∧
+    BinaryGcd.modInv 3 20 = 7 := by
   unfold commonRoot BinaryGcd.modInv
   decide
 
-/-- Coprime exponents are needed: both encryptions of the unit `2` modulo `5` under `e₁ = e₂ = 2`
-are `4`, and the output is `4`, not `2`. -/
-example : Nat.Coprime 2 5 ∧ ¬ Nat.Coprime 2 2 ∧
-    commonRoot 5 2 2 (rsaEval 5 2 2) (rsaEval 5 2 2) ≠ 2 % 5 := by
-  refine ⟨by decide, by decide, ?_⟩
-  unfold commonRoot BinaryGcd.modInv
+private def moduli : Fin 3 → ℕ := ![5, 7, 11]
+
+private theorem moduli_pairwise : [0, 1, 2].Pairwise (Function.onFun Nat.Coprime moduli) := by
   decide
 
-/-- A unit message is needed: `2` is not a unit modulo `4`, its encryptions under the coprime
-exponents `2` and `3` are both `0`, and the output is `0`, not `2`. -/
-example : Nat.Coprime 2 3 ∧ ¬ Nat.Coprime 2 4 ∧
-    commonRoot 4 3 2 (rsaEval 4 2 2) (rsaEval 4 3 2) ≠ 2 % 4 := by
-  refine ⟨by decide, by decide, ?_⟩
-  unfold commonRoot BinaryGcd.modInv
-  decide
-
-/-- The attack's certificate: `computableInPolyTime_commonRoot` for the program
-`commonRoot N e₂ e₁ c₁ c₂` on the ciphertext inputs `(N, e₁, e₂, c₁, c₂)`, read as nested pairs on
-`encNat`. -/
-example : ComputableInPolyTime
-    (fun p : ℕ × ℕ × ℕ × ℕ × ℕ => commonRoot p.1 p.2.2.1 p.2.1 p.2.2.2.1 p.2.2.2.2)
-    (encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))) encNat :=
-  computableInPolyTime_commonRoot (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    (by fun_prop)
-
-/-! ### Small messages and the broadcast attack -/
-
-/-- `4 ^ 3 = 64 < 77`, so the ciphertext of `4` under `(77, 3)` is `64` over the integers. -/
-example : rsaEval 77 3 4 = 64 := rsaEval_eq_pow_of_pow_lt (by decide)
-
-example {m' : ℕ} (h : m' ^ 3 = rsaEval 77 3 4) : m' = 4 :=
-  eq_of_pow_eq_rsaEval (by decide) (by decide) h
-
-/-- The moduli `5, 7, 11` of three receivers. -/
-def moduli : Fin 3 → ℕ := ![5, 7, 11]
-
-theorem moduli_pairwise : [0, 1, 2].Pairwise (Function.onFun Nat.Coprime moduli) := by
-  decide
-
-/-- Broadcasting `4` with `e = 3` to the moduli `5, 7, 11`: `4 ^ 3 = 64 < 385`, so the Chinese
-remainder combination of the three ciphertexts is `64`. -/
-example : (Nat.chineseRemainderOfList (fun i => rsaEval (moduli i) 3 4) moduli [0, 1, 2]
-    moduli_pairwise : ℕ) = 64 :=
-  chineseRemainderOfList_rsaEval_eq_pow _ moduli_pairwise (by decide) (by decide)
-
-/-! ### Factoring from secret data -/
-
-example : factorOfTotient 33 20 = (11, 3) := by
+example :
+    (Nat.chineseRemainderOfList (fun i => rsaEval (moduli i) 3 4) moduli [0, 1, 2]
+      moduli_pairwise : ℕ) = 64 ∧
+    factorOfTotient 33 20 = (11, 3) ∧
+    (1 < Nat.gcd (14 - 4) 45 ∧ Nat.gcd (14 - 4) 45 < 45 ∧
+      1 < Nat.gcd (14 + 4) 45 ∧ Nat.gcd (14 + 4) 45 < 45) ∧
+    (1 < Nat.gcd (2 + 5) 21 ∧ Nat.gcd (2 + 5) 21 < 21) := by
+  refine ⟨chineseRemainderOfList_rsaEval_eq_pow _ moduli_pairwise (by decide) (by decide), ?_,
+    ⟨(gcd_sub_proper_of_sq_modEq (by decide) (by decide) (by decide) (by decide)).1,
+     (gcd_sub_proper_of_sq_modEq (by decide) (by decide) (by decide) (by decide)).2,
+     (gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)).1,
+     (gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)).2⟩,
+    gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)⟩
   rw [factorOfTotient, show (33 + 1 - 20) ^ 2 - 4 * 33 = 8 * 8 from rfl, Nat.sqrt_eq]
 
-example : factorOfTotient rsa33.modulus rsa33.totient = (11, 3) := by
-  rw [RSADesc.factorOfTotient_eq]
+/-! ### 3. RSA-CRT inversion, Bellcore fault attack, and oddness boundary -/
+
+example :
+    rsa3233.crtQInv = 38 ∧
+    [0, 1, 2, 65, 1000, 3232, 53, 61].map (rsa3233.crtKeyWith 38).invert =
+      [0, 1, 1027, 588, 2951, 3232, 3074, 2806] ∧
+    [0, 1, 2, 65, 1000, 3232, 53, 61].map (rsaInvert 3233 2753) =
+      [0, 1, 1027, 588, 2951, 3232, 3074, 2806] ∧
+    (rsa3233.crtKeyWith 38).combine 40 5 = 2602 ∧
+    Nat.gcd ((((rsa3233.crtKeyWith 38).combine 40 5 : ℕ) : ZMod 3233) ^ 17 -
+      ((65 : ℕ) : ZMod 3233)).val 3233 = 53 ∧
+    Nat.gcd ((((rsa3233.crtKeyWith 38).combine 39 5 : ℕ) : ZMod 3233) ^ 17 -
+      ((65 : ℕ) : ZMod 3233)).val 3233 = 3233 ∧
+    (1 * rsa10.q ≡ 1 [MOD rsa10.p] ∧ (rsa10.crtKeyWith 1).dp = 0 ∧
+      (rsa10.crtKeyWith 1).invert 2 = 3 ∧ rsaInvert rsa10.modulus rsa10.d 2 = 8) := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide, by decide, by decide, by decide⟩
+  rw [RSADesc.crtQInv_eq_zmod_inv_val]
+  change ((53 : ℕ) : ZMod 61)⁻¹.val = 38
+  rw [ZMod.inv_eq_of_mul_eq_one 61 _ 38 (by decide)]
+  rfl
+
+example : ¬ ∀ y, (rsa10.crtKeyWith 1).invert y = rsaInvert rsa10.modulus rsa10.d y :=
+  fun h => absurd (h 2) (by decide)
+
+/-! ### 4. Shamir's trick (`RSACommonRoot`) edge cases and counterexamples -/
+
+example :
+    commonRoot 35 3 2 4 8 = 2 ∧
+    commonRoot 35 3 5 32 8 = 2 ∧
+    commonRoot 35 3 1 4 29 = 4 ∧
+    powMod 35 29 (BinaryGcd.modInv 3 1) *
+      powMod 35 (BinaryGcd.modInv 4 35) ((3 * BinaryGcd.modInv 3 1 - 1) / 1) % 35 = 1 ∧
+    commonRoot 4 1 0 1 2 = 2 ∧
+    ¬ Nat.Coprime (commonRoot 4 1 0 1 2) 4 ∧
+    (1 ^ 2 ≡ 2 ^ 2 [MOD 3] ∧ (∀ x : ZMod 3, x ^ 2 ≠ 2) ∧
+      ¬ commonRoot 3 2 2 1 2 ^ 2 ≡ 2 [MOD 3]) ∧
+    (2 ^ 3 ≡ 4 ^ 2 [MOD 8] ∧ ∀ x : ZMod 8, x ^ 3 ≠ 4) := by
+  unfold commonRoot BinaryGcd.modInv
   decide
 
-example : 2 ^ (rsa33.e * rsa33.d - 1) ≡ 1 [MOD rsa33.modulus] :=
-  rsa33.pow_mul_sub_one_modEq_one (by decide)
+/-! ### 5. Collision resistance from RSA (`RSAHash`) and non-canonical / composite boundaries -/
 
-/-- `10 ^ 2 ≡ 1 [MOD 33]` and `10 ≢ ±1`, so `gcd(9, 33) = 3` and `gcd(11, 33) = 11` are proper
-factors. -/
-example : 1 < Nat.gcd (10 - 1) rsa33.modulus ∧ Nat.gcd (10 - 1) rsa33.modulus < rsa33.modulus :=
-  rsa33.gcd_sub_one_proper (by decide) (by decide) (by decide)
+private def desc15 : RSADesc :=
+  { p := 3, q := 5, e := 3, d := 3, hp := by norm_num, hq := by norm_num, hpq := by decide,
+    he := by decide, hed := by decide }
 
-example : 1 < Nat.gcd (10 + 1) rsa33.modulus ∧ Nat.gcd (10 + 1) rsa33.modulus < rsa33.modulus :=
-  rsa33.gcd_add_one_proper (by decide) (by decide) (by decide)
+private def key15 : RSAHashKey := ⟨desc15.publicKey, 2⟩
+private def word₁ : List Bool := encProd encNat encNat (1, 0)
+private def word₂ : List Bool := encProd encNat encNat (2, 1)
 
-/-- The general factoring lemma `gcd_sub_one_proper_of_sq_modEq_one` also applies to non-RSA
-composite moduli such as `N = 8` (`3 ^ 2 ≡ 1 [MOD 8]` and `3 ≢ ±1 [MOD 8]`) and `N = 45`
-(`19 ^ 2 ≡ 1 [MOD 45]`). -/
-example : 1 < Nat.gcd (3 - 1) 8 ∧ Nat.gcd (3 - 1) 8 < 8 :=
-  gcd_sub_one_proper_of_sq_modEq_one (by decide) (by decide) (by decide)
+example :
+    isCollisionFor (Param := RSAHashKey) (Digest := fun _ => ℕ) rsaHash validRSAHashInput
+      0 key15 word₁ word₂ = true ∧
+    rsaHashDecoder.decode (word₁ ++ [false]) = (1, 0) ∧
+    validRSAHashInput 0 key15 (word₁ ++ [false]) = false := by
+  decide +kernel
 
-example : 1 < Nat.gcd (19 - 1) 45 ∧ Nat.gcd (19 - 1) 45 < 45 ∧
-    1 < Nat.gcd (19 + 1) 45 ∧ Nat.gcd (19 + 1) 45 < 45 :=
-  ⟨(gcd_sub_one_proper_of_sq_modEq_one (by decide) (by decide) (by decide)).1,
-   (gcd_sub_one_proper_of_sq_modEq_one (by decide) (by decide) (by decide)).2,
-   (gcd_add_one_proper_of_sq_modEq_one (by decide) (by decide) (by decide)).1,
-   (gcd_add_one_proper_of_sq_modEq_one (by decide) (by decide) (by decide)).2⟩
-
-example : Nat.gcd (10 - 1) 33 = 3 := by decide
-
-/-- General square-congruence factoring (`x ^ 2 ≡ y ^ 2 [MOD N]`, Boneh–Shoup §16.4.1, p. 697):
-`14 ^ 2 ≡ 4 ^ 2 [MOD 45]` with `14 ≢ 4` and `14 + 4 ≢ 0 [MOD 45]` produces `gcd(10, 45) = 5` and
-`gcd(18, 45) = 9`, while non-coprime `12 ^ 2 ≡ 3 ^ 2 [MOD 45]` produces `gcd(9, 45) = 9` and
-`gcd(15, 45) = 15`. -/
-example : 1 < Nat.gcd (14 - 4) 45 ∧ Nat.gcd (14 - 4) 45 < 45 ∧
-    1 < Nat.gcd (14 + 4) 45 ∧ Nat.gcd (14 + 4) 45 < 45 :=
-  ⟨(gcd_sub_proper_of_sq_modEq (by decide) (by decide) (by decide) (by decide)).1,
-   (gcd_sub_proper_of_sq_modEq (by decide) (by decide) (by decide) (by decide)).2,
-   (gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)).1,
-   (gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)).2⟩
-
-example : 1 < Nat.gcd (12 - 3) 45 ∧ Nat.gcd (12 - 3) 45 < 45 ∧
-    1 < Nat.gcd (12 + 3) 45 ∧ Nat.gcd (12 + 3) 45 < 45 :=
-  ⟨(gcd_sub_proper_of_sq_modEq (by decide) (by decide) (by decide) (by decide)).1,
-   (gcd_sub_proper_of_sq_modEq (by decide) (by decide) (by decide) (by decide)).2,
-   (gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)).1,
-   (gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)).2⟩
-
-/-- When `x < y` (`2 ^ 2 ≡ 5 ^ 2 [MOD 21]`), `gcd_add_proper_of_sq_modEq` still gives the proper
-factor `gcd(2 + 5, 21) = 7`, whereas truncated `ℕ` subtraction `2 - 5 = 0` gives `gcd = 21` (so
-`y ≤ x` is needed in `gcd_sub_proper_of_sq_modEq`). -/
-example : 1 < Nat.gcd (2 + 5) 21 ∧ Nat.gcd (2 + 5) 21 < 21 :=
-  gcd_add_proper_of_sq_modEq (by decide) (by decide) (by decide)
-
-example : ¬ (1 < Nat.gcd (2 - 5) 21 ∧ Nat.gcd (2 - 5) 21 < 21) := by decide
-
-/-! ### Binary modular inverse and the RSA-to-factoring hierarchy -/
-
-/-- `BinaryGcd.modInv 3 20 = 7` since `3 * 7 = 21 ≡ 1 [MOD 20]`. -/
-example : BinaryGcd.modInv 3 20 = 7 := by
-  unfold BinaryGcd.modInv
+example :
+    rsaHashRoot 15 3 2 1 0 2 1 = 8 ∧
+    rsaEval 15 3 8 = 2 ∧
+    (1 ^ 9 * 2 ^ 0 : ℕ) ≡ 2 ^ 9 * 2 ^ 3 [MOD 15] ∧
+    ¬ Nat.Coprime 9 (Nat.dist 0 3) ∧
+    rsaHashRoot 15 9 2 1 0 2 3 = 1 ∧
+    rsaEval 15 9 (rsaHashRoot 15 9 2 1 0 2 3) ≠ 2 ∧
+    rsaEval 15 9 (rsaHashRoot 15 9 2 4 0 1 2) = 2 := by
+  unfold rsaHashRoot commonRoot BinaryGcd.modInv
   decide
-
-example : 3 * BinaryGcd.modInv 3 20 ≡ 1 [MOD 20] :=
-  BinaryGcd.mul_modInv_modEq_one (by decide) (by decide)
-
-example : BinaryGcd.modInv 3 20 = ((3 : ZMod 20)⁻¹).val :=
-  BinaryGcd.modInv_eq_zmod_inv_val (by decide) (by decide)
-
-example (gen : RSAGen) :
-    TotientHard gen ↔ ModulusFactoringHard (fun n => (gen n).map RSADesc.modulus) :=
-  totientHard_iff_modulusFactoringHard gen
-
-example (gen : RSAGen) (h : RSAOneWay gen) : RSAKeyRecoveryHard gen :=
-  h.rsaKeyRecoveryHard
-
-example (gen : RSAGen) (h : RSAOneWay gen) : TotientHard gen :=
-  h.totientHard
-
-example (gen : RSAGen) (h : RSAOneWay gen) :
-    ModulusFactoringHard (fun n => (gen n).map RSADesc.modulus) :=
-  h.modulusFactoringHard
-
-/-- info: 'Cslib.Crypto.totientHard_iff_modulusFactoringHard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.totientHard_iff_modulusFactoringHard
-
-/-- info: 'Cslib.Crypto.RSAOneWay.rsaKeyRecoveryHard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.RSAOneWay.rsaKeyRecoveryHard
-
-/-- info: 'Cslib.Crypto.RSAOneWay.totientHard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.RSAOneWay.totientHard
-
-/-- info: 'Cslib.Crypto.RSAOneWay.modulusFactoringHard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.RSAOneWay.modulusFactoringHard
 
 end CslibFrontierTests.Crypto.RSAAttacks

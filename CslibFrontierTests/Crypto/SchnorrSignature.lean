@@ -285,6 +285,28 @@ example :
       true := by
   decide
 
+/-- On `d23` with `3`-bit challenges, `schnorrDirectGame` on the point setup `PMF.pure d23` is
+fixed-group `SigmaProtocol.directAttack` on `schnorrWordSigma`, and `schnorrWordExtract` recovers
+the secret exponent `3` from the two accepting transcripts `(1, 7)` and `(2, 10)` at commitment
+`16 = 2 ^ 4`. -/
+example :
+    letI := schnorrGroups.addCommGroup d23
+    letI := schnorrGroups.module d23
+    letI : NeZero (schnorrGroups.order d23) := ⟨by decide⟩
+    schnorrGroups.schnorrDirectGame (fun _ => PMF.pure d23) (fun _ => 3) silent 0 =
+      (schnorrGroups.schnorrWordSigma d23 3).directAttack
+        (Protocols.SigmaProtocol.schnorrKeyGen (schnorrGroups.generator d23))
+        (silent.toImpersonator 0 d23 3) := by
+  exact PMF.pure_bind _ _
+
+example :
+    schnorrGroups.encodeSchnorrVerify d23 (Nat.bits 8) (Nat.bits 16) (Nat.bits 2) (Nat.bits 10) =
+        true ∧
+      (schnorrGroups.schnorrWordExtract d23 (schnorrGroups.generator d23) (Nat.bits 16)
+        (fun i : Fin 3 => decide (i = 0)) (Nat.bits 7)
+        (fun i : Fin 3 => decide (i = 1)) (Nat.bits 10) : ZMod 11) = 3 := by
+  decide
+
 /-- Both the native direct-attack experiment and the native eavesdropping experiment are uniformly
 strict PPT on `(n, d)` for strict-PPT adversaries. -/
 example : IsPPTOn (encProd encUnary schnorrGroups.encDesc) encBool
@@ -716,8 +738,6 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (pk msg : List Bool)
 private def d23 : schnorrGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
 
-private theorem challenge_bound : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
-
 /-- A halting forger machine. It reads one coin and sends an empty request on the channel that the
 coin names (`false` signs, `true` hashes). It then writes the symbol under the hash channel's
 answer head and halts. -/
@@ -727,6 +747,23 @@ private def machine : MultiTapePTM 0 Bool Bool Bool where
     .step { inputTape := 0, workTapes := Fin.elim0, output := answer true, state := none }
       (fun _ => none) (fun _ => 0)
     else .query bit true
+
+-- External-`module` transparency check: both `schnorrForkRun` and `schnorrForkPass` unfold
+-- definitionally through ordinary public imports (no `import all`).
+example (input : SchnorrForkPassInput) :
+    schnorrForkRun machine 2 0 0 0 input =
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          (fun request state => pure (schnorrForkStep input.banks request state)))
+        (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) 2 0 0 0
+          (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩ :=
+  rfl
+
+example (input : SchnorrForkPassInput) :
+    schnorrGroups.schnorrForkPass machine 2 0 0 0 d23 input =
+      schnorrGroups.schnorrForkFinish d23 input.publicKey input.banks.answers <$>
+        schnorrForkRun machine 2 0 0 0 input :=
+  rfl
 
 -- With the group fixed to `d23`, the pass of this machine is strict PPT in its pass input.
 example : IsPPTOn encSchnorrForkPassInput (encProd encUnary (encProd encBits encBits))
@@ -746,7 +783,7 @@ example (n : ℕ) (y : schnorrGroups.Carrier d23) (coins : List Bool)
         ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩⟩)).support) :
     index ≤ 3 ∧ challenge.length = 3 := by
   have hbudget : savedCoinBudget 2 0 0 0 n = 2 := by simp [savedCoinBudget]
-  rw [schnorrGroups.eval_schnorrForkPass machine 2 0 0 0 n d23 challenge_bound y coins trs
+  rw [schnorrGroups.eval_schnorrForkPass machine 2 0 0 0 n d23 y coins trs
     (by omega) answers (fun _ => false), PMF.support_pure, Set.mem_singleton_iff] at hout
   generalize OracleComp.forkingAlgorithm _ _ _ _ _ = run at hout
   obtain ⟨named, ⟨_, outcome⟩, _⟩ := run

@@ -17,10 +17,11 @@ import Mathlib.Data.List.OfFn
 # Synchronous gate-level netlists and their step maps
 
 A synchronous netlist (`Cslib.Digital.Netlist`) has `inputs` input bits, `regs` D flip-flops on
-one common clock, and gates `AND`, `OR`, `XOR`, `XNOR` (two operands) and `NOT` (one operand),
-the operations of the signature `Cslib.Digital.signature`. Every gate computes a Boolean function
-of at most two operands, so the same circuits could be written over
-`Cslib.Circuits.fullSignature 2 Bool`; the netlist keeps its own signature with named operations
+one common clock, and gates `AND`, `OR`, `XOR`, `XNOR` (two operands), `NOT` (one operand) and
+four-input lookup tables `LUT4` with a 16-bit truth table (`Cslib.Digital.Op.lut4`, the logic
+cell of the iCE40 FPGAs), the operations of the signature `Cslib.Digital.signature`. Every gate
+computes a Boolean function of at most four operands, so the same circuits could be written over
+`Cslib.Circuits.fullSignature 4 Bool`; the netlist keeps its own signature with named operations
 because the netlist text names the cell types and the linearity analysis
 (`Cslib.Digital.Netlist.signalKinds`) reads the operations by name.
 
@@ -53,7 +54,8 @@ this happens in a well-formed netlist, whose step map is the evaluation of its c
 
 ## Main definitions
 
-* `Cslib.Digital.Op`, `Cslib.Digital.signature`, `Cslib.Digital.interpretation`: the gates.
+* `Cslib.Digital.Op`, `Cslib.Digital.signature`, `Cslib.Digital.interpretation`,
+  `Cslib.Digital.lutIndex`: the gates.
 * `Cslib.Digital.Netlist`, `Cslib.Digital.Netlist.WellFormed`, `Cslib.Digital.Netlist.circuit`.
 * `Cslib.Digital.Netlist.signals`, `Cslib.Digital.Netlist.step`: the semantics.
 
@@ -81,14 +83,23 @@ inductive Op where
   | xor
   /-- `Y = !(A ⊕ B)`. -/
   | xnor
+  /-- A four-input lookup table, as the `SB_LUT4` cell of the iCE40 FPGAs: with operands
+  `I0, I1, I2, I3`, `Y` is bit `I0 + 2 I1 + 4 I2 + 8 I3` of `init` (`Cslib.Digital.lutIndex`). -/
+  | lut4 (init : BitVec 16)
   deriving DecidableEq, Repr
 
-/-- The gate signature: `NOT` is unary, the others binary. -/
+/-- The gate signature: `NOT` is unary, a lookup table has four operands, the others two. -/
 abbrev signature : Signature where
   Op := Op
   Arity
     | .not => 1
     | .and | .or | .xor | .xnor => 2
+    | .lut4 _ => 4
+
+/-- The row of a four-input lookup table read by the operand values `y`: `y 0` is the least
+significant bit, as for the pins `I0` to `I3` of `SB_LUT4`. -/
+def lutIndex (y : Fin 4 → Bool) : ℕ :=
+  (y 0).toNat + 2 * (y 1).toNat + 4 * (y 2).toNat + 8 * (y 3).toNat
 
 /-- The Boolean meaning of the gates. -/
 def interpretation : Interpretation signature Bool
@@ -97,6 +108,7 @@ def interpretation : Interpretation signature Bool
   | .or, y => y 0 || y 1
   | .xor, y => y 0 ^^ y 1
   | .xnor, y => !(y 0 ^^ y 1)
+  | .lut4 init, y => init.getLsbD (lutIndex y)
 
 /-- A synchronous gate-level netlist: `inputs` inputs, one D flip-flop per entry of `next` (the
 signal number of its input `D`), and the gates, each an operation with the numbers of the signals

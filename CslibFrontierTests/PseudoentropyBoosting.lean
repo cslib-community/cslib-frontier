@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Loop
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Training
 import CslibFrontier.Tactic.PPT
 
 /-!

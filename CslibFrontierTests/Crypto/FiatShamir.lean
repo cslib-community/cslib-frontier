@@ -103,8 +103,15 @@ example : (81 / 242 : ℝ) ≤ Game.succProbability (oneWayGame (schnorrKeyGen (
     (FiatShamir.reduction (Function.Embedding.refl _) (schnorr ι (2 : ZMod 11))
       (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 11) (ZMod 11) 2) id ι)
       (linearExtract ι) 0 knower 0 1)) := by
-  have h := schnorr_succProbability_eufCmaGame_le_ideal (ι := ι) (g := (2 : ZMod 11)) (by decide)
-    knower knower_callBounded
+  have h11 : (11 : ℝ≥0) ≠ 0 := by norm_num
+  have h := succProbability_eufCmaGame_le (P := schnorr ι (2 : ZMod 11)) (δ := (11 : ℝ≥0)⁻¹)
+    (Function.Embedding.refl _)
+    (fun _ h => mem_support_schnorrKeyGen h)
+    (schnorr_specialSoundness.specialSoundOn (schnorrKeyGen 2)) schnorr_specialHVZK
+    (fun key _ t => by
+      rw [ENNReal.coe_inv h11, ENNReal.coe_ofNat]
+      exact schnorr_commit_map_fst_le (ι := ι) (by decide) key.1 key.2 t) 0 knower
+    knower_callBounded
   have hknower : Game.succProbability (eufCmaGame (fiatShamir (M := Bool)
     (Function.Embedding.refl _)
       (schnorr ι (2 : ZMod 11)) (schnorrKeyGen 2)) knower) = 1 := succProbability_knower
@@ -115,7 +122,7 @@ example : (81 / 242 : ℝ) ≤ Game.succProbability (oneWayGame (schnorrKeyGen (
       (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 11) (ZMod 11) 2) id ι)
       (linearExtract ι) 0 knower 0 1)) : ℝ) with hε
   have hε0 : 0 ≤ ε := NNReal.coe_nonneg _
-  simp only [Nat.cast_zero, zero_mul, zero_div, zero_add, Nat.cast_one,
+  simp only [Nat.cast_zero, zero_mul, zero_add, Nat.cast_one,
     show (1 : ℝ) + 1 = 2 by norm_num] at h
   have hsqrt : (9 / 11 : ℝ) ≤ √(2 * ε) := by
     simp only [NNReal.coe_one, Nat.cast_ofNat] at h

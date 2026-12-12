@@ -9,10 +9,13 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.Combinatorics.FiniteField.MultiplicityKakeyaMerger
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.LinearAlgebra.LinearIndependent.Basic
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -417,5 +420,58 @@ example :
     rw [hfilter, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
   rw [hcard, ZMod.card]
   norm_num
+
+/-! ### 6. Curve-merger boundary threshold witness (#12425) -/
+
+/-- For every `n ≥ 1`, every parameter choice satisfying the `isSource_curveMerger` hypotheses,
+and every `k ≤ (n - 1) * log₂ |F|`, `curveMergerError P k ≥ 1`, witnessing that the bound is
+vacuous outside the high-min-entropy / somewhere-random regime `k > (n - 1) * log₂ |F|`. -/
+example {F : Type*} [Field F] [Fintype F] {n Λ : ℕ} (hn : 1 ≤ n)
+    (P : Cslib.Combinatorics.FiniteField.CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder)
+    (hrm : P.dropOrder ≤ P.mult) {K_out : ℕ} (hK_pos : 1 ≤ K_out)
+    (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
+    {k : ℝ} (hk : k ≤ ((n - 1 : ℕ) : ℝ) * Real.logb 2 (Fintype.card F)) :
+    (1 : ℝ) ≤ (Cslib.Combinatorics.FiniteField.curveMergerError P k : ℝ) := by
+  have hchoose_lt : Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n :=
+    lt_of_le_of_lt (Nat.le_mul_of_pos_left _ hK_pos) hK
+  have hmult_le_deg : P.mult ≤ P.polyDeg := by
+    by_contra hlt
+    have hle : P.polyDeg + n ≤ P.mult + n - 1 := by omega
+    exact not_lt_of_ge (Nat.choose_le_choose n hle) hchoose_lt
+  have hdrop_le_deg : (P.dropOrder : ℝ) ≤ (P.polyDeg : ℝ) := by
+    exact_mod_cast hrm.trans hmult_le_deg
+  have hcard_pos : (0 : ℝ) < (Fintype.card F : ℝ) := by exact_mod_cast Fintype.card_pos (α := F)
+  have hdrop_pos : (0 : ℝ) < (P.dropOrder : ℝ) := by exact_mod_cast hr
+  have hpow_card : (Fintype.card F : ℝ) ^ n = (Fintype.card F : ℝ) ^ (n - 1) * Fintype.card F := by
+    rw [← pow_succ, Nat.sub_add_cancel hn]
+  have hratio_ge : (Fintype.card F : ℝ) ^ (n - 1) ≤
+      ((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) / ((P.dropOrder * Fintype.card F : ℕ) : ℝ) := by
+    push_cast
+    rw [hpow_card, ← mul_assoc, mul_div_mul_right _ _ hcard_pos.ne', le_div_iff₀ hdrop_pos]
+    have hpow_nonneg : (0 : ℝ) ≤ (Fintype.card F : ℝ) ^ (n - 1) := by positivity
+    nlinarith
+  have hpow_le : (2 : ℝ) ^ k ≤ (Fintype.card F : ℝ) ^ (n - 1) := by
+    have hlog_pow : ((n - 1 : ℕ) : ℝ) * Real.logb 2 (Fintype.card F) =
+        Real.logb 2 ((Fintype.card F : ℝ) ^ (n - 1)) := by
+      rw [Real.logb_pow]
+    calc (2 : ℝ) ^ k
+        ≤ (2 : ℝ) ^ (Real.logb 2 ((Fintype.card F : ℝ) ^ (n - 1))) :=
+          Real.rpow_le_rpow_of_exponent_le (by norm_num) (hlog_pow ▸ hk)
+      _ = (Fintype.card F : ℝ) ^ (n - 1) :=
+          Real.rpow_logb two_pos (by norm_num) (by positivity)
+  have htwo_pos : (0 : ℝ) < (2 : ℝ) ^ k := by positivity
+  have hfirst_ge : (1 : ℝ) ≤
+      ((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) / ((P.dropOrder * Fintype.card F : ℕ) : ℝ) *
+        (2 : ℝ) ^ (-k) := by
+    rw [Real.rpow_neg zero_le_two, ← div_eq_mul_inv, one_le_div htwo_pos]
+    exact hpow_le.trans hratio_ge
+  have hsecond_nonneg : (0 : ℝ) ≤ ((P.polyDeg * (Λ - 1) : ℕ) : ℝ) /
+      (((P.mult - P.dropOrder + 1) * Fintype.card F : ℕ) : ℝ) := by positivity
+  change (1 : ℝ) ≤
+    ((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) / ((P.dropOrder * Fintype.card F : ℕ) : ℝ) *
+      (2 : ℝ) ^ (-k) +
+    ((P.polyDeg * (Λ - 1) : ℕ) : ℝ) /
+      (((P.mult - P.dropOrder + 1) * Fintype.card F : ℕ) : ℝ)
+  linarith
 
 end CslibFrontierTests.KakeyaMultiplicityMethod

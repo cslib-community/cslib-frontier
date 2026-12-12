@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KieferWolfowitz
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Dimension.Finrank
+import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -958,38 +959,6 @@ section BanachMazurAndSensitivity
 
 variable {X ι : Type*} [Fintype X] [Fintype ι] [DecidableEq ι]
 
-/-- Elementary Hölder inequality via weighted AM–GM: for `a, b > 0` with `a + b = 1` and
-nonnegative sequences `f, g : X → ℝ`, `∑ x, f x ^ a * g x ^ b ≤ (∑ x, f x) ^ a * (∑ x, g x) ^ b`.
--/
-private theorem sum_rpow_mul_rpow_le {f g : X → ℝ} (hf : ∀ x, 0 ≤ f x) (hg : ∀ x, 0 ≤ g x)
-    {a b : ℝ} (ha : 0 < a) (hb : 0 < b) (hab : a + b = 1) :
-    ∑ x, f x ^ a * g x ^ b ≤ (∑ x, f x) ^ a * (∑ x, g x) ^ b := by
-  set F := ∑ x, f x
-  set G := ∑ x, g x
-  have hF : 0 ≤ F := Finset.sum_nonneg fun x _ => hf x
-  have hG : 0 ≤ G := Finset.sum_nonneg fun x _ => hg x
-  rcases hF.eq_or_lt with hF0 | hFpos
-  · have hfz : ∀ x, f x = 0 := fun x =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun y _ => hf y).mp hF0.symm x (mem_univ x)
-    simp [hfz, ← hF0, Real.zero_rpow ha.ne']
-  rcases hG.eq_or_lt with hG0 | hGpos
-  · have hgz : ∀ x, g x = 0 := fun x =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun y _ => hg y).mp hG0.symm x (mem_univ x)
-    simp [hgz, ← hG0, Real.zero_rpow hb.ne']
-  have hFG : 0 < F ^ a * G ^ b := mul_pos (Real.rpow_pos_of_pos hFpos a)
-    (Real.rpow_pos_of_pos hGpos b)
-  rw [← div_le_one hFG, Finset.sum_div]
-  calc ∑ x, f x ^ a * g x ^ b / (F ^ a * G ^ b)
-      ≤ ∑ x, (a * (f x / F) + b * (g x / G)) := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        rw [← div_mul_div_comm, ← Real.div_rpow (hf x) hFpos.le, ← Real.div_rpow (hg x) hGpos.le]
-        exact Real.geom_mean_le_arith_mean2_weighted ha.le hb.le
-          (div_nonneg (hf x) hFpos.le) (div_nonneg (hg x) hGpos.le) hab
-    _ = a * (F / F) + b * (G / G) := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
-          ← Finset.sum_div, ← Finset.sum_div]
-    _ = 1 := by rw [div_self hFpos.ne', div_self hGpos.ne', mul_one, mul_one, hab]
-
 /-- Shared pointwise approximate Lewis bound for all `p > 0`:
 `|v x ⬝ᵥ u| ^ p ≤ c * w x * (u ⬝ᵥ G *ᵥ u) ^ (p / 2)` for every nonzero row `v x ≠ 0`. -/
 private theorem approx_lewis_pointwise_bound (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p) (hc : 0 < c)
@@ -1107,9 +1076,9 @@ theorem approx_lewis_bm_of_two_le (v : X → ι → ℝ) {p c : ℝ} (hp : 2 ≤
             rw [mul_assoc, ← Real.rpow_add_one' hE_nn (by linarith : p / 2 - 1 + 1 ≠ 0),
               sub_add_cancel]
     have h2 : E ^ (p / 2) ≤ S ^ (p / 2 - 1) * ∑ x, |v x ⬝ᵥ u| ^ p := by
-      have hhold := sum_rpow_mul_rpow_le (f := w) (g := fun x => |v x ⬝ᵥ u| ^ p) hw
-        (fun x => Real.rpow_nonneg (abs_nonneg _) _) (a := 1 - 2 / p) (b := 2 / p)
-        (by rw [sub_pos, div_lt_one hp0]; exact hpgt) (by positivity) (by ring)
+      have hhold := Finset.sum_rpow_mul_rpow_le univ (f := w) (g := fun x => |v x ⬝ᵥ u| ^ p)
+        (fun x _ => hw x) (fun x _ => Real.rpow_nonneg (abs_nonneg _) _) (a := 1 - 2 / p)
+        (b := 2 / p) (by rw [sub_pos, div_lt_one hp0]; exact hpgt) (by positivity) (by ring)
       have hE_le : E ≤ S ^ (1 - 2 / p) * (∑ x, |v x ⬝ᵥ u| ^ p) ^ (2 / p) := by
         refine le_trans ?_ hhold
         rw [show E = u ⬝ᵥ (G *ᵥ u) from rfl, dotProduct_gramMatrix_mulVec_row]
@@ -1195,9 +1164,9 @@ theorem approx_lewis_bm_of_le_two (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p
         pos_of_mul_pos_right (hEpos.trans_le hE_le) (by positivity)
       real_log [hE_le]
     have h2 : ∑ x, |v x ⬝ᵥ u| ^ p ≤ S ^ (1 - p / 2) * E ^ (p / 2) := by
-      have hhold := sum_rpow_mul_rpow_le (f := w)
-        (g := fun x => lewisRowWeight v p w x * (v x ⬝ᵥ u) ^ 2) hw
-        (fun x => mul_nonneg (lewisRowWeight_nonneg v p hw x) (sq_nonneg _))
+      have hhold := Finset.sum_rpow_mul_rpow_le univ (f := w)
+        (g := fun x => lewisRowWeight v p w x * (v x ⬝ᵥ u) ^ 2) (fun x _ => hw x)
+        (fun x _ => mul_nonneg (lewisRowWeight_nonneg v p hw x) (sq_nonneg _))
         (a := 1 - p / 2) (b := p / 2) (by linarith) (by positivity) (by ring)
       rw [← dotProduct_gramMatrix_mulVec_row] at hhold
       refine le_trans ?_ hhold

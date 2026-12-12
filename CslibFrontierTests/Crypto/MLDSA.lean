@@ -5,126 +5,248 @@ Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.MLDSA.Hint
 import CslibFrontier.Crypto.Computational.MLDSA.KeyOnly
+import CslibFrontier.Crypto.Computational.MLDSA.ResponseBinding
+import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
+import CslibFrontier.Crypto.Game.CloseTo.RejectedProgramming
+import Mathlib.Data.Fin.VecNotation
 
-/-! Concrete power-of-two and commitment decompositions, the standard parameter sets, and a toy
-instance on which signing, verification and the forgery-to-self-target map are all exercised. -/
+/-!
+# Tests for ML-DSA decompositions, hints, signing, and compressed verification
 
--- This regression module checks ordinary imports and exports no test fixtures.
+Concrete boundary tests for FIPS 204 `Power2Round`, `Decompose`, `MakeHint`/`UseHint` carries and
+wrap-arounds, toy signing/verification/rejection, ML-DSA-44 compressed verification and hint
+sensitivity, `responseDifference` Module-SIS extraction, bounded signing retries, and rejected
+programming visibility.
+-/
+
 set_option linter.privateModule false
 
-open Cslib.Crypto Cslib.Crypto.MLDSA
+open Cslib Cslib.Crypto Cslib.Crypto.MLDSA Cslib.OracleComp
 
 namespace MLDSATests
 
-/-! ### FIPS 204 `Power2Round` with `q = 8380417`, `d = 13` -/
+/-! ### 1. FIPS 204 `Power2Round`, `Decompose`, and `MakeHint`/`UseHint` boundaries -/
 
--- The positive tie belongs to the centered interval `(-4096, 4096]`.
 example : power2Round 8380417 13 4096 = (0, 4096) := by decide +kernel
--- The next value crosses the centered boundary and increments the high part.
 example : power2Round 8380417 13 4097 = (1, -4095) := by decide +kernel
--- Unlike `Decompose`, `Power2Round` has no `q - 1` wrap rule.
 example : power2Round 8380417 13 8380416 = (1023, 0) := by decide +kernel
-
-def compressedBoundary : Fin 1 → Fin 3 → ZMod 8380417 := fun _ => ![4096, 4097, 8380416]
-
-example :
-    (fun i j => (((power2RoundVec 8380417 13 compressedBoundary).1 i j * (2 ^ 13 : ℕ) +
-      (power2RoundVec 8380417 13 compressedBoundary).2 i j : ℤ) : ZMod 8380417)) =
-      compressedBoundary :=
-  power2RoundVec_reconstruct compressedBoundary
-
-example (i : Fin 1) (j : Fin 3) :
-    |(power2RoundVec 8380417 13 compressedBoundary).2 i j| ≤ (2 ^ 12 : ℕ) := by
-  exact abs_power2RoundVec_low_le (by decide) compressedBoundary i j
-
-/-! ### `Decompose` with `q = 17`, `γ₂ = 2` (rounding range `4`, high bits in `[0, 4)`) -/
 
 example : decompose 17 2 5 = (1, 1) := by decide +kernel
 example : decompose 17 2 7 = (2, -1) := by decide +kernel
 example : decompose 17 2 13 = (3, 1) := by decide +kernel
--- The wrap-around rule: `16 - 0 = q - 1` and `15 - (-1) = q - 1` both give high bits `0`.
 example : decompose 17 2 16 = (0, -1) := by decide +kernel
 example : decompose 17 2 15 = (0, -2) := by decide +kernel
--- Without the wrap-around rule, `16` would get the out-of-range high bits `4`.
-example : (((16 : ZMod 17).val : ℤ) - 0) / 4 = 4 := by decide +kernel
-
--- Stability: `LowBits 12 = 0`, so adding `±1` keeps `HighBits = 3`.
-example : highBits 17 2 (12 + 1) = highBits 17 2 12 :=
-  highBits_add_of_abs_lowBits_lt (q := 17) (γ₂ := 2) (β := 1) (r := 12) (s := 1) (by decide)
-    (by decide) (by decide) (by decide +kernel) (by decide +kernel)
-example : highBits 17 2 (12 + -1) = highBits 17 2 12 :=
-  highBits_add_of_abs_lowBits_lt (q := 17) (γ₂ := 2) (β := 1) (r := 12) (s := -1) (by decide)
-    (by decide) (by decide) (by decide +kernel) (by decide +kernel)
--- ... while a value with `LowBits = 2` can change high bits under a perturbation of size `1`.
 example : highBits 17 2 (2 + 1) ≠ highBits 17 2 2 := by decide +kernel
 
-/-! ### Standard parameter sets -/
+example : (Params.mldsa44.q - 1) / (2 * Params.mldsa44.γ₂) = 44 ∧
+    (Params.mldsa65.q - 1) / (2 * Params.mldsa65.γ₂) = 16 := by decide
 
-example : Params.mldsa44.γ₂ = 95232 ∧ Params.mldsa65.γ₂ = 261888 ∧ Params.mldsa87.γ₂ = 261888 :=
-  ⟨rfl, rfl, rfl⟩
-example : Params.mldsa44.β = Params.mldsa44.τ * Params.mldsa44.η ∧
-    Params.mldsa65.β = Params.mldsa65.τ * Params.mldsa65.η ∧
-    Params.mldsa87.β = Params.mldsa87.τ * Params.mldsa87.η := ⟨rfl, rfl, rfl⟩
-example : (Params.mldsa44.q - 1) / (2 * Params.mldsa44.γ₂) = 44 := by decide
-example : (Params.mldsa65.q - 1) / (2 * Params.mldsa65.γ₂) = 16 := by decide
-example : Params.mldsa44.Valid ∧ Params.mldsa65.Valid ∧ Params.mldsa87.Valid :=
-  ⟨Params.valid_mldsa44, Params.valid_mldsa65, Params.valid_mldsa87⟩
+private def corrections44 : Fin 4 → ZMod 8380417 := ![1, -2, 1, -1]
+private def residues44 : Fin 4 → ZMod 8380417 := ![95232, 95233, 8285184, -95232]
 
-/-! ### A toy instance: `R_17 = ℤ_17[X] / (X^2 + 1)`, `k = ℓ = 1` -/
+-- Positive carry, negative carry, positive wrap, and negative wrap at ML-DSA-44.
+example : makeHintVec 8380417 95232 corrections44 residues44 = fun _ => true := by
+  decide +kernel
 
-/-- Toy parameters: `n = 2`, `q = 17`, `γ₁ = 6`, `γ₂ = 2`, `τ = η = β = 1`. -/
-abbrev toy : Params where
-  n := 2
-  q := 17
-  k := 1
-  ℓ := 1
-  η := 1
-  γ₁ := 6
-  γ₂ := 2
-  τ := 1
-  β := 1
+example : useHintVec 8380417 95232
+    (makeHintVec 8380417 95232 corrections44 residues44) residues44 = ![1, 0, 0, 43] := by
+  decide +kernel
 
-theorem toy_valid : toy.Valid := ⟨by decide, by decide, by decide, by decide, by decide⟩
+-- ML-DSA-65/87 negative wrap lands at bucket 15.
+example : useHintVec 8380417 261888
+    (makeHintVec 8380417 261888 ![1, -1] ![261888, -261888]) ![261888, -261888] = ![1, 15] := by
+  decide +kernel
 
-/-- A hash that depends on the high bits: challenge `1` on `w₁ = (3, 0)` and `X` otherwise. -/
-def toyHash : Hash toy := fun x => if x.1 = fun _ => ![3, 0] then ![1, 0] else ![0, 1]
+/-! ### 2. Toy instance: `R_17 = ℤ_17[X] / (X^2 + 1)`, `k = ℓ = 1` -/
 
-theorem toyHash_inBall (x) : InBall toy.τ (toyHash x) := by
+private abbrev toy : Params where
+  n := 2; q := 17; k := 1; ℓ := 1; η := 1; γ₁ := 6; γ₂ := 2; τ := 1; β := 1
+
+private theorem toy_valid : toy.Valid :=
+  ⟨by decide, by decide, by decide, by decide, by decide⟩
+
+private def toyHash : Hash toy := fun x => if x.1 = fun _ => ![3, 0] then ![1, 0] else ![0, 1]
+
+private theorem toyHash_inBall (x) : InBall toy.τ (toyHash x) := by
   unfold toyHash
   split <;> decide +kernel
 
-/-- `A = 3 + 2X`, `s₁ = 1`, `s₂ = 1`. -/
-def toySk : SecretKey toy := ⟨Matrix.of fun _ _ => ![3, 2], fun _ => ![1, 0], fun _ => ![1, 0]⟩
+private def toySk : SecretKey toy :=
+  ⟨Matrix.of fun _ _ => ![3, 2], fun _ => ![1, 0], fun _ => ![1, 0]⟩
 
-theorem toySk_short : ∀ i j, |(toySk.s₂ i j).valMinAbs| ≤ toy.η := by decide +kernel
+private theorem toySk_short : ∀ i j, |(toySk.s₂ i j).valMinAbs| ≤ toy.η := by decide +kernel
 
-/-- The mask `y = 3 - 2X`: `A y = 13`, `HighBits(A y) = (3, 0)`, and the attempt is accepted. -/
-def toyMask : Fin toy.ℓ → Fin toy.n → ZMod toy.q := fun _ => ![3, -2]
+private def toyMask : Fin toy.ℓ → Fin toy.n → ZMod toy.q := fun _ => ![3, -2]
 
-theorem toy_signAttempt :
+private theorem toy_signAttempt :
     signAttempt toy toyHash toySk [] toyMask = some ⟨fun _ => ![4, -2], ![1, 0]⟩ := by
   decide +kernel
 
-theorem toy_verify : verify toy toyHash toySk.publicKey [] ⟨fun _ => ![4, -2], ![1, 0]⟩ = true :=
+example : verify toy toyHash toySk.publicKey [] ⟨fun _ => ![4, -2], ![1, 0]⟩ = true :=
   verify_signAttempt toy_valid toyHash_inBall toySk_short toy_signAttempt
 
--- Verification is not trivial: changing the response to `z = 1` changes the high bits.
+-- Verification is non-trivial: perturbing `z` makes verification reject.
 example : verify toy toyHash toySk.publicKey [] ⟨fun _ => ![1, 0], ![1, 0]⟩ = false := by
   decide +kernel
 
--- Signing with this mask and one attempt can output the signature.
-example : some (⟨fun _ => ![4, -2], ![1, 0]⟩ : Signature toy) ∈
-    (Cslib.ProbComp.eval (sign toy toyHash toySk (pure toyMask) [] 1)).support := by
-  simp [sign, toy_signAttempt]
-
--- An aborting mask: `y = 0` gives `z = s₁ = 1`, but `LowBits(-c s₂) = LowBits(-1) = -1`.
 example : signAttempt toy toyHash toySk [] (fun _ => ![0, 0]) = none := by decide +kernel
 
-/-- The verifying signature, read as a self-target MSIS solution. -/
-example : IsSelfTargetSolution toy (selfTargetHash toy toyHash) (max toy.γ₁ toy.γ₂)
-    toySk.publicKey (.ofForgery toy toySk.publicKey [] ⟨fun _ => ![4, -2], ![1, 0]⟩) :=
-  isSelfTargetSolution_of_verify toy_valid toy_verify
+/-! ### 3. ML-DSA-44 compressed verification, hint sensitivity, and MSIS extraction -/
+
+private abbrev std44 := Params.mldsa44
+private instance : NeZero std44.q := ⟨by decide⟩
+private def row0 : Fin std44.k := ⟨0, by decide⟩
+private def coeff0 : Fin std44.n := ⟨0, by decide⟩
+
+private def challenge44 : Fin std44.n → ZMod std44.q := fun j =>
+  if j.val < std44.τ then 1 else 0
+
+private theorem challenge44_inBall : InBall std44.τ challenge44 := by decide +kernel
+
+private def pk44 : PublicKey std44 where
+  A := 0
+  t := fun i j => if i = row0 ∧ j = coeff0 then 4097 else 0
+
+private def sig44 : CompressedSignature std44 where
+  z := 0
+  h := fun i j => decide (i = row0 ∧ j = coeff0)
+  c := challenge44
+
+private theorem sig44_short : ResponseShort std44 sig44.z := by decide +kernel
+
+private def checkedVal44 : ℤ :=
+  useHint std44.q std44.γ₂ true
+    (compressedVerifierCommitment std44 13 pk44 sig44.z sig44.c row0 coeff0)
+
+private def hash44 : Hash std44 := fun x =>
+  if x.1 row0 coeff0 = checkedVal44 then challenge44 else 0
+
+example : (publicKeyLowPart std44 13 pk44 row0 coeff0).valMinAbs = -4095 := by decide +kernel
+
+example : compressedVerify std44 13 hash44 pk44 [] sig44 = true := by
+  simp only [compressedVerify, Bool.and_eq_true, decide_eq_true_eq]
+  refine ⟨⟨sig44_short, challenge44_inBall⟩, ?_⟩
+  simp [hash44, checkedVal44, sig44, useHintVec]
+
+-- Clearing the checked hint flips `UseHint` and makes verification reject.
+example : compressedVerify std44 13 hash44 pk44 []
+    { sig44 with h := fun i j => if i = row0 ∧ j = coeff0 then false else sig44.h i j } =
+    false := by
+  have hinj := useHint_injective (q := std44.q) (γ₂ := std44.γ₂)
+    (by decide) (by decide) (by decide)
+    (compressedVerifierCommitment std44 13 pk44 sig44.z sig44.c row0 coeff0)
+  have hne :
+      highBits std44.q std44.γ₂
+          (compressedVerifierCommitment std44 13 pk44 0 challenge44 row0 coeff0) ≠
+        checkedVal44 := by
+    intro heq
+    exact Bool.false_ne_true (hinj (by simpa [checkedVal44, useHint_false, sig44] using heq))
+  have hcne : (0 : Fin std44.n → ZMod std44.q) ≠ challenge44 := by
+    intro heq
+    have h := congrFun heq coeff0
+    change (0 : ZMod 8380417) = 1 at h
+    exact (by decide : (0 : ZMod 8380417) ≠ 1) h
+  have hshort : ResponseShort std44
+      ({ sig44 with h := fun i j => if i = row0 ∧ j = coeff0 then false else sig44.h i j }).z :=
+    sig44_short
+  have hball : InBall std44.τ
+      ({ sig44 with h := fun i j => if i = row0 ∧ j = coeff0 then false else sig44.h i j }).c :=
+    challenge44_inBall
+  rw [compressedVerify, decide_eq_true hshort, decide_eq_true hball]
+  simp [hash44, sig44, useHintVec, hne, hcne]
+
+-- Two responses with identical recovered commitment yield a nonzero Module-SIS kernel vector.
+example : ModuleSIS.IsSolution (ModuleSIS.hermiteMatrix pk44.A)
+    (max (2 * (std44.γ₁ - std44.β)) (4 * std44.γ₂ + 2))
+    (responseDifference 13 pk44 sig44 { sig44 with z := fun _ _ => 1 }) := by
+  apply isSolution_responseDifference Params.valid_mldsa44 (by decide) 13 pk44
+  · intro heq
+    have := congrArg (fun σ : CompressedSignature std44 => σ.z ⟨0, by decide⟩ coeff0) heq
+    exact (by decide : (0 : ZMod std44.q) ≠ 1) this
+  · rfl
+  · funext i j
+    simp [CompressedSignature.recover, compressedVerifierCommitment, pk44, sig44, moduleSISMap]
+  · exact sig44_short
+  · intro _ _
+    change |(1 : ZMod 8380417).valMinAbs| < 131072 - 78
+    decide
+
+/-! ### 4. Second-stage rejection boundaries, bounded retries, and rejected-programming gap -/
+
+private abbrev rejToy : Params where
+  n := 1; q := 17; k := 1; ℓ := 1; η := 1; γ₁ := 8; γ₂ := 2; τ := 1; β := 0
+
+private def rejHash : Hash rejToy := fun _ => ![1]
+private def hintSk : SecretKey rejToy := ⟨Matrix.of fun _ _ => ![1], fun _ => ![0], fun _ => ![3]⟩
+private def normSk : SecretKey rejToy := ⟨Matrix.of fun _ _ => ![1], fun _ => ![0], fun _ => ![2]⟩
+private def accMask : Fin rejToy.ℓ → Fin rejToy.n → ZMod rejToy.q := fun _ => ![6]
+private def rejMask : Fin rejToy.ℓ → Fin rejToy.n → ZMod rejToy.q := fun _ => ![8]
+
+-- Hint weight boundary (`ω = 1` accepts, `ω = 0` rejects) and strict `|c t₀| = γ₂` boundary.
+example : (compressedSignAttempt rejToy 2 1 rejHash hintSk [] accMask).isSome = true ∧
+    (compressedSignAttempt rejToy 2 0 rejHash hintSk [] accMask).isNone = true ∧
+    (compressedSignAttempt rejToy 2 1 rejHash normSk [] (fun _ => ![7])).isNone = true := by
+  decide +kernel
+
+-- Counter-stepped retries: 0 attempts fails, 2 attempts skips rejecting counter 0 and succeeds.
+example :
+    (compressedSignBounded rejToy 2 1 rejHash hintSk [] (fun _ => accMask) 0).isNone = true ∧
+    (compressedSignBounded rejToy 2 1 rejHash hintSk []
+      (fun κ => if κ = 0 then rejMask else accMask) 2).isSome = true ∧
+    (compressedSignBounded rejToy 2 1 rejHash hintSk [] (fun _ => rejMask) 2).isNone = true := by
+  decide +kernel
+
+-- Of 16 masks for `s₁ = 1`, exactly 13 satisfy `|z| < 7`.
+example : ((List.range 16).filter fun i =>
+    (compressedSignAttempt { rejToy with β := 1 } 2 1 (fun _ => ![1]) ⟨0, fun _ => ![1], 0⟩ []
+      (fun _ => ![(8 : ZMod 17) - i])).isSome).length = 13 := by decide +kernel
+
+-- Retries stop early upon acceptance and propagate exhaustion after all permitted calls.
+private def interleaved : OracleComp (SigningROMSpec rejToy Bool) Bool := do
+  let before ← query (spec := SigningROMSpec rejToy Bool) (.inr (0, []))
+  let sig ← query (spec := SigningROMSpec rejToy Bool) (.inl [])
+  let after ← query (spec := SigningROMSpec rejToy Bool) (.inr (0, []))
+  return !before && sig.isSome && after
+
+private def countTrials : (q : List Bool ⊕ SigningHashPoint rejToy) →
+    StateM ℕ (SigningROMSpec rejToy Bool q) :=
+  sumHandler (fun _ n =>
+    (if n == 0 then none else some (true, ⟨0, fun _ _ => false, 0⟩), n + 1))
+    (fun _ n => (n != 0, n))
+
+example : (interpret countTrials (expandSigningRetries rejToy 4 interleaved)).run 0 =
+    (true, 2) := by
+  have hr : List.range 4 = [0, 1, 2, 3] := by decide
+  simp only [expandSigningRetries, interleaved, hr, List.findSomeM?_cons, List.findSomeM?_nil,
+    sumHandler, interpret_bind, interpret_query, countTrials, StateT.run, bind_pure_comp]
+  rfl
+
+example :
+    let handler : (q : List Bool ⊕ SigningHashPoint rejToy) →
+        StateM ℕ (SigningTrialSpec rejToy Bool (Option Unit) q) :=
+      sumHandler (fun _ n => (none, n + 1)) (fun _ n => (false, n))
+    (interpret handler (expandSigningRetries rejToy 3
+      (query (spec := SigningTrialSpec rejToy Bool (Option Unit)) (.inl [])))).run 0 =
+      (none, 3) := by
+  have hr : List.range 3 = [0, 1, 2] := by decide
+  simp only [expandSigningRetries, hr, interpret_query, sumHandler, List.findSomeM?_cons,
+    List.findSomeM?_nil, interpret_bind, StateT.run]
+  rfl
+
+-- Keeping vs erasing a rejected write separates later reads (1 vs 2 out of 4 tapes).
+private def readAfterRejection (keep : Bool) (coins : Bool × Bool) : Bool :=
+  let step := RandomOracle.programmedTrialStep keep (fun (_ : Unit) x => x) id
+    (fun _ _ => (none : Option Unit))
+  let rejected := step (.inl ()) coins.1 []
+  (step (.inr false) coins.2 rejected.2).1
+
+example :
+    let tapes := [(false, false), (false, true), (true, false), (true, true)]
+    (tapes.countP (readAfterRejection true), tapes.countP (readAfterRejection false)) = (1, 2) := by
+  decide +kernel
 
 end MLDSATests

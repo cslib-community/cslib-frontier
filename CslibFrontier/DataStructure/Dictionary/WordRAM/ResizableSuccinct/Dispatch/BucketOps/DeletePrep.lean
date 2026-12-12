@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -52,7 +51,7 @@ attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 private def compDeletePrepFoundProg :
     ((CompParams × (ℕ × ℕ)) × ℕ) × ((ℕ × ℕ) × ℕ) → Memory.Prog (((ℕ × ℕ) × ℕ) × ℕ)
   | (((cp, (metaBase, itemBase)), b), res) => do
-    let phys_last ← compLastSlotOfGenProg ((cp, metaBase), b)
+    let phys_last ← gmLastSlotOfProg ((cpToGmParams cp, metaBase), b)
     let q_last ← compReadPhysQuotGenProg ((cp, (metaBase, itemBase)), phys_last)
     pure (res, q_last)
 
@@ -73,15 +72,19 @@ private theorem realizesBounded_compDeletePrepFound :
       (WordEncoding.encode (α := ((CompParams × (ℕ × ℕ)) × ℕ) × ((ℕ × ℕ) × ℕ)))
       (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
       CompDeletePrepFoundPre (fun _ _ => 0) := by
-  have hls := realizesBounded_compLastSlotOfGen
+  have hls := realizesBounded_gmLastSlotOf
   have hrq := realizesBounded_compReadPhysQuotGen
   realize
   all_goals (
     rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, res⟩
     obtain ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items, hb, hbc⟩ := h)
-  · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-      rfl, henv.meta_le_frontier, hslot, hb, hbc⟩
-  · rw [clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
+  · exact henv.toGmEnv hmem
+  · exact hslot
+  · exact hb
+  · exact hbc
+  · simp only [cpToGmParams_mk]
+    rw [clientState_gmLastSlotOfProg, clientResult_gmLastSlotOfProg s hslot hb hbc,
+      gmSliceAt_comp_eq]
     exact ⟨U, V, N, m_items, s_fix, b, bCount N (compGmAt metaBase U w N s.mem) b - 1,
       rfl, henv, hcpl, hslot, hm_items, hb, Nat.sub_lt hbc Nat.one_pos, rfl⟩
 
@@ -156,16 +159,17 @@ private theorem compDeletePrepBodyGenProg_spec
   have hfix_eq : (Memory.spec 0).clientResult s_fix prog_fix =
       (Memory.spec 0).clientResult s_fix
         (if found = 1 then do
-          let phys_last ← lastSlotOfProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)
+          let phys_last ← gmLastSlotOfProg
+            ((mkGmParams (ghostW w) N (offGM U V (ghostW w) N (epochHashSpace U (ghostW w) N)), 0),
+              b)
           let q_last ← readQuotProg U (ghostW w) N (epochHashSpace U (ghostW w) N) (0, phys_last)
           pure (((found, j_found), phys_found), q_last)
         else pure (((0, 0), 0), 0)) := by
-    dsimp only [prog_fix, deletePrepProg, deletePrepGenProg]
-    simp only [searchBucketGenProg_mk, lastSlotOfGenProg_mk, readQuotGenProg_mk, pure_bind]
+    simp only [prog_fix, deletePrepProg, deletePrepGenProg, searchBucketGenProg_mk,
+      succinct_param_simps, bucketCallBase, bucketCallBucket, readQuotGenProg_mk, pure_bind]
     rw [StateTransitionSpec.clientResult_bind, hst_sb_fix, ← hres_sb]
   rw [hfix_eq]
-  dsimp only [prog, compDeletePrepBodyGenProg, gm]
-  simp only [pure_bind]
+  simp only [prog, compDeletePrepBodyGenProg, gm, pure_bind]
   rw [StateTransitionSpec.clientState_bind, hst_sb, hres_eq,
     StateTransitionSpec.clientResult_bind, hst_sb, hres_eq,
     memoryCost_bind_of_clientState_eq hst_sb _, hres_eq]
@@ -176,32 +180,32 @@ private theorem compDeletePrepBodyGenProg_spec
     have hj_last : bCount N (compGmAt metaBase U w N s.mem) b - 1 <
         bCount N (compGmAt metaBase U w N s.mem) b := by omega
     have hbc_fix : 1 ≤ bCount N
-        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := by
-      rw [← hcpl.gm_eq]; exact hbc
+        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := hcpl.gm_eq ▸ hbc
     have hphys_last_lt : slotOf N (compGmAt metaBase U w N s.mem) b
         (bCount N (compGmAt metaBase U w N s.mem) b - 1) < N :=
       (slotOf_lt_and_injective hslot).1 b hb _ hj_last
-    dsimp only [compDeletePrepFoundProg]
-    rw [StateTransitionSpec.clientState_bind, clientState_compLastSlotOfGenProg,
-      clientResult_compLastSlotOfGenProg hslot hb hbc,
+    simp only [compDeletePrepFoundProg, cpToGmParams_mk]
+    rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
       StateTransitionSpec.clientState_bind, clientState_compReadPhysQuotGenProg,
       StateTransitionSpec.clientState_pure,
-      StateTransitionSpec.clientResult_bind, clientState_compLastSlotOfGenProg,
-      clientResult_compLastSlotOfGenProg hslot hb hbc,
+      StateTransitionSpec.clientResult_bind, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
       StateTransitionSpec.clientResult_bind, clientState_compReadPhysQuotGenProg,
       clientResult_compReadPhysQuot_slotOf hcpl henv hslot hm_items hb hj_last,
       StateTransitionSpec.clientResult_pure,
-      StateTransitionSpec.clientResult_bind, clientState_lastSlotOfProg,
-      clientResult_lastSlotOfProg (0, b) s_fix hslot_fix hb hbc_fix]
+      StateTransitionSpec.clientResult_bind, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s_fix hslot_fix hb hbc_fix, gmSliceAt_dict_eq]
     simp only [← hcpl.gm_eq]
     rw [StateTransitionSpec.clientResult_bind, clientState_readQuotProg,
       clientResult_readQuotProg s_fix hphys_last_lt,
       StateTransitionSpec.clientResult_pure,
-      memoryCost_bind_of_clientState_eq (clientState_compLastSlotOfGenProg _ s) _,
-      clientResult_compLastSlotOfGenProg hslot hb hbc,
+      memoryCost_bind_of_clientState_eq (clientState_gmLastSlotOfProg _ s) _,
+      clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
       memoryCost_bind_of_clientState_eq (clientState_compReadPhysQuotGenProg _ s) _,
       memoryCost_pure]
-    have hc1 := memoryCost_compLastSlotOfGenProg_le ((mkCompParams U V w N, metaBase), b) s
+    have hc1 := memoryCost_gmLastSlotOfProg_le
+      ((mkGmParams w N (offCompGM U w N), metaBase), b) s
     have hc2 := memoryCost_compReadPhysQuotGenProg_le
       ((mkCompParams U V w N, (metaBase, itemBase)),
         slotOf N (compGmAt metaBase U w N s.mem) b
@@ -233,13 +237,15 @@ private theorem validProg_compDeletePrepBodyGen {w : ℕ}
   obtain ⟨hst_sb, hfnd⟩ := h.found_slotOf
   dsimp only [compDeletePrepBodyGenProg, compDeletePrepFoundProg]
   valid_prog [validProg_compSearchBucketGen h] with [hst_sb]
-  · obtain ⟨U, V, N, _, _, hcp, henv, _, hslot, _, hb, hj_bc, _⟩ := hfnd rfl ‹_›
-    exact validProg_compLastSlotOfGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U,
-      henv.le_pow_V, hcp, henv.meta_le_frontier, hslot, hb, Nat.one_le_of_lt hj_bc⟩
+  · obtain ⟨U, V, N, _, _, hcp, henv, _, hslot, _, hb, _, _⟩ := hfnd rfl ‹_›
+    rw [hcp, cpToGmParams_mk]
+    exact (validProg_gmLastSlotOf henv.pos_w hslot hb).of_frontier_le
+      ((gmFrontier_comp_le U w N d.1.1.2.1).trans henv.meta_le_frontier)
   · obtain ⟨U, V, N, m_items, s_fix, hcp, henv, hcpl, hslot, hm_items, hb, hj_bc, _⟩ :=
       hfnd rfl ‹_›
     have hbc : 1 ≤ bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 := Nat.one_le_of_lt hj_bc
-    rw [hcp, clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
+    rw [hcp, cpToGmParams_mk, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq]
     exact validProg_compReadPhysQuotGen ⟨U, V, N, m_items, s_fix, d.1.2.1,
       bCount N (compGmAt d.1.1.2.1 U w N s.mem) d.1.2.1 - 1, rfl, henv, hcpl, hslot, hm_items,
       hb, Nat.sub_lt hbc Nat.one_pos, rfl⟩

@@ -11,6 +11,8 @@ import Lean
 
 Subcommands:
 * `frontier_lint tactics [--lib-dir DIR] [--src-dir DIR] [--all] < stdin`
+* `frontier_lint dead-code [--lib-dir DIR] [--src-dir DIR] [--all] [--pure-imports] [--import-all-file FILE] < stdin`
+* `frontier_lint projections [--lib-dir DIR] [--src-dir DIR] [--all] < stdin`
 
 Reads built `.olean`/`.olean.server`/`.olean.private` and `.ilean` (v6) outputs without
 importing target modules, emitting JSONL findings and a final summary line.
@@ -50,6 +52,7 @@ structure ModInfo where
   full : ModuleData
   exportedConsts : Std.HashMap Name ConstantInfo
   ranges : NameMap DeclarationRanges
+  docDecls : NameSet
   instances : NameSet
   projections : NameSet
   deprecated : NameSet
@@ -57,7 +60,10 @@ structure ModInfo where
   moduleDocs : Array ModuleDoc
   wramArithDecls : Std.HashSet String
   usesByDecl : Std.HashMap Name (Array RefUse)
+  ileanModUses : NameSet
+  ileanLocalUses : Std.HashMap Name (Array (Nat × Name))
   hasIlean : Bool
+  srcText : String
   rawLines : Array String
   codeLines : Array String
   lineWords : Array (Std.HashSet String)
@@ -163,6 +169,24 @@ def parseImportLine? (line : String) : Option (Bool × Bool × String) :=
     | _ => none
   go false toks
 
+/-- Extract identifier words from a single line in left-to-right source order. -/
+def tokenizeWordList (s : String) : Array String := Id.run do
+  let mut ws : Array String := #[]
+  let mut i : String.Pos.Raw := 0
+  let n := s.rawEndPos
+  let mut start : Option String.Pos.Raw := none
+  while i < n do
+    let c := i.get s
+    if isIdentChar c then
+      if start.isNone then start := some i
+    else if let some st := start then
+      ws := ws.push (String.Pos.Raw.extract s st i)
+      start := none
+    i := i.next s
+  if let some st := start then
+    ws := ws.push (String.Pos.Raw.extract s st n)
+  return ws
+
 /-- Extract all identifier words from a single line in one O(len) pass. -/
 def tokenizeWords (s : String) : Std.HashSet String := Id.run do
   let mut ws : Std.HashSet String := {}
@@ -261,14 +285,31 @@ unsafe def readModuleParts (base : System.FilePath) :
     | throw <| IO.userError s!"cannot read private data of {base}"
   return (expData, srvData, fullData, parts.map (·.2))
 
-def loadIleanUses (ileanPath : System.FilePath) :
-    IO (Bool × Std.HashMap Name (Array RefUse)) := do
-  unless ← ileanPath.pathExists do return (false, {})
+structure IleanData where
+  hasIlean : Bool := false
+  usesByDecl : Std.HashMap Name (Array RefUse) := {}
+  usedMods : NameSet := {}
+  localUses : Std.HashMap Name (Array (Nat × Name)) := {}
+
+def loadIleanUses (ileanPath : System.FilePath) (selfModStr : String) : IO IleanData := do
+  unless ← ileanPath.pathExists do return {}
   try
     let ilean ← Lean.Server.Ilean.load ileanPath
     let mut byDecl : Std.HashMap Name (Array RefUse) := {}
+    let mut usedMods : NameSet := {}
+    let mut localUses : Std.HashMap Name (Array (Nat × Name)) := {}
     for (ident, info) in ilean.references do
-      if let .const _ constName := ident then
+      if let .const modStr constName := ident then
+        if !info.usages.isEmpty then
+          if modStr == selfModStr then
+            let cn := constName.toName
+            let mut arr := localUses.getD cn #[]
+            for loc in info.usages do
+              let parent := if loc.parentDecl.isEmpty then .anonymous else loc.parentDecl.toName
+              arr := arr.push (loc.startPosLine + 1, parent)
+            localUses := localUses.insert cn arr
+          else
+            usedMods := usedMods.insert modStr.toName
         for loc in info.usages do
           let parent := if loc.parentDecl.isEmpty then .anonymous else loc.parentDecl.toName
           let u : RefUse := {
@@ -278,9 +319,9 @@ def loadIleanUses (ileanPath : System.FilePath) :
     let mut sorted : Std.HashMap Name (Array RefUse) := {}
     for (k, v) in byDecl do
       sorted := sorted.insert k (v.qsort fun a b => a.line < b.line || (a.line == b.line && a.col < b.col))
-    return (true, sorted)
+    return { hasIlean := true, usesByDecl := sorted, usedMods, localUses }
   catch _ =>
-    return (false, {})
+    return {}
 
 unsafe def loadModInfo (libDir srcDir : System.FilePath) (modName : Name) :
     IO (Option (ModInfo × Array CompactedRegion)) := do
@@ -291,6 +332,7 @@ unsafe def loadModInfo (libDir srcDir : System.FilePath) (modName : Name) :
   let mut exportedConsts : Std.HashMap Name ConstantInfo := {}
   for c in expData.constants do exportedConsts := exportedConsts.insert c.name c
   let mut ranges : NameMap DeclarationRanges := {}
+  let mut docDecls : NameSet := {}
   let mut instances : NameSet := {}
   let mut projections : NameSet := {}
   let mut deprecated : NameSet := {}
@@ -304,6 +346,9 @@ unsafe def loadModInfo (libDir srcDir : System.FilePath) (modName : Name) :
         for e in es do
           let (n, r) := (unsafeCast e : Name × DeclarationRanges)
           ranges := ranges.insert n r
+      else if ext == `Lean.docStringExt then
+        for e in es do
+          docDecls := docDecls.insert (unsafeCast e : Name × String).1
       else if ext == `Lean.projectionFnInfoExt then
         for e in es do projections := projections.insert (unsafeCast e : Name × ProjectionFunctionInfo).1
       else if ext == `Lean.Meta.instanceExtension then
@@ -322,7 +367,7 @@ unsafe def loadModInfo (libDir srcDir : System.FilePath) (modName : Name) :
           let ent := (unsafeCast e : ScopedEnvExtension.Entry (Name × UInt8))
           let nm := match ent with | .global p => p.1 | .scoped _ p => p.1
           wramArithDecls := wramArithDecls.insert (leafStr (privateToUserName nm).toString)
-  let (hasIlean, usesByDecl) ← loadIleanUses ((libDir / System.FilePath.mk modPath).addExtension "ilean")
+  let ileanData ← loadIleanUses ((libDir / System.FilePath.mk modPath).addExtension "ilean") modName.toString
   let relPath := modToRelPath modName
   let srcPath := srcDir / System.FilePath.mk relPath
   let srcText ← if ← srcPath.pathExists then IO.FS.readFile srcPath else pure ""
@@ -336,19 +381,106 @@ unsafe def loadModInfo (libDir srcDir : System.FilePath) (modName : Name) :
     for nm in sourceWramArithNames codeLines lineWords do
       wramArithDecls := wramArithDecls.insert nm
   return some ({
-    modName, relPath, exported := expData, full := fullData, exportedConsts, ranges, instances,
-    projections, deprecated, extraModUses, moduleDocs, wramArithDecls, usesByDecl, hasIlean,
+    modName, relPath, exported := expData, full := fullData, exportedConsts, ranges, docDecls,
+    instances, projections, deprecated, extraModUses, moduleDocs, wramArithDecls,
+    usesByDecl := ileanData.usesByDecl, ileanModUses := ileanData.usedMods,
+    ileanLocalUses := ileanData.localUses, hasIlean := ileanData.hasIlean, srcText,
     rawLines, codeLines, lineWords, fileWords
   }, regions)
 
-/-- Lazy import-closure cache over `.olean` headers (with `parseImports'` fallback). -/
+/-- Summary of an imported module's exported `.olean` surface for import-usage checks. -/
+structure ModSummary where
+  isModule : Bool
+  constNames : Array Name
+  indirectUses : Array IndirectModUse
+  isExtraRevUse : Bool
+  isPureLemma : Bool
+  pubNamespaces : Std.HashSet String
+
+/-- Lazy import-closure and exported-surface cache over `.olean` headers. -/
 structure ClosureCache where
   libDir : System.FilePath
   srcDir : System.FilePath
   directImports : Std.HashMap Name (Array Import) := {}
   closures : Std.HashMap String NameSet := {}
   pubClosures : Std.HashMap Name NameSet := {}
+  allClosures : Std.HashMap Name NameSet := {}
+  summaries : Std.HashMap Name (Option ModSummary) := {}
   regions : Array CompactedRegion := #[]
+
+def nsPrefixesOf (n : Name) : List String := Id.run do
+  let mut out : List String := []
+  let mut cur := n
+  while let .str p _ := cur do
+    if p != .anonymous then out := p.toString :: out
+    cur := p
+  return out
+
+unsafe def loadModSummary (c : ClosureCache) (mod : Name) : IO (ClosureCache × Option ModSummary) := do
+  if let some s? := c.summaries[mod]? then return (c, s?)
+  let modPath := mod.toString.replace "." "/"
+  let localOlean := (c.libDir / System.FilePath.mk modPath).addExtension "olean"
+  let mut regs := c.regions
+  let md? ←
+    if ← localOlean.pathExists then
+      try
+        let (md, reg) ← readModuleData localOlean
+        regs := regs.push reg
+        pure (some md)
+      catch _ => pure none
+    else
+      try
+        let (md, reg) ← readModuleData (← findOLean mod)
+        regs := regs.push reg
+        pure (some md)
+      catch _ => pure none
+  let sum? := md?.map fun md => Id.run do
+    let mut indirectUses : Array IndirectModUse := #[]
+    let mut isExtraRevUse := false
+    let mut hasSemanticExt := false
+    let mut origKinds : Std.HashMap Name ConstantKind := {}
+    for (ext, es) in md.entries do
+      if es.isEmpty then continue
+      let uext := privateToUserName ext
+      if ext == `Lean.indirectModUseExt then
+        hasSemanticExt := true
+        for e in es do indirectUses := indirectUses.push (unsafeCast e : IndirectModUse)
+      else if uext == `Lean.isExtraRevModUseExt then
+        hasSemanticExt := true
+        isExtraRevUse := true
+      else if uext == `Lean.privateConstKindsExt then
+        for e in es do
+          let (nm, ck) := (unsafeCast e : Name × ConstantKind)
+          origKinds := origKinds.insert nm ck
+      else
+        let us := uext.toString
+        if !(ext == `Lean.declRangeExt || ext == `Lean.docStringExt || ext == `Lean.deprecatedModuleExt ||
+            ext == `Lean.defeqAttr || ext == `Lean.backwardDefeqAttr ||
+            us == "Lean.moduleDocExt" || us == "Lean.exportedAxiomsExt" ||
+            us == "Lean.modPkgExt" ||
+            us.startsWith "Lean.Linter." || us.startsWith "Lean.Compiler." || us.startsWith "Lean.Verso") then
+          hasSemanticExt := true
+    let allConsts := md.constNames ++ md.extraConstNames
+    let mut pubNs : Std.HashSet String := {}
+    let mut hasThm := false
+    let mut onlyThms := true
+    for ci in md.constants do
+      if !isPrivateName ci.name && !isGenerated ci.name then
+        for ns in nsPrefixesOf ci.name do pubNs := pubNs.insert ns
+        let isThm := match ci with
+          | .thmInfo _ => true
+          | _ => match origKinds[ci.name]? with | some .thm => true | _ => false
+        if isThm then hasThm := true
+        else
+          if let .inductInfo _ := ci then pubNs := pubNs.insert ci.name.toString
+          onlyThms := false
+    let isPureLemma := md.isModule && !hasSemanticExt && hasThm && onlyThms &&
+      !md.imports.any (fun i => i.module != `Init && i.isExported && (i.isMeta || i.importAll))
+    return {
+      isModule := md.isModule, constNames := allConsts, indirectUses,
+      isExtraRevUse, isPureLemma, pubNamespaces := pubNs
+    }
+  return ({ c with summaries := c.summaries.insert mod sum?, regions := regs }, sum?)
 
 unsafe def readDirectImports (c : ClosureCache) (mod : Name) : IO (ClosureCache × Array Import) := do
   if let some imps := c.directImports[mod]? then return (c, imps)
@@ -409,6 +541,50 @@ unsafe def publicClosure (c : ClosureCache) (root : Name) : IO (ClosureCache × 
       if imp.isExported && !visited.contains imp.module then
         queue := queue.push imp.module
   return ({ cache with pubClosures := cache.pubClosures.insert root visited }, visited)
+
+/-- Transitive closure reachable through `import all root` (follows private imports along `import all` edges, and `publicClosure` from regular edges). -/
+unsafe def allClosure (c : ClosureCache) (root : Name) : IO (ClosureCache × NameSet) := do
+  if let some s := c.allClosures[root]? then return (c, s)
+  let mut cache := c
+  let mut visited : NameSet := {}
+  let mut allQueue : Array Name := #[root]
+  let mut pubRoots : Array Name := #[]
+  while let some m := allQueue.back? do
+    allQueue := allQueue.pop
+    if visited.contains m then continue
+    visited := visited.insert m
+    let (c', imps) ← readDirectImports cache m
+    cache := c'
+    for imp in imps do
+      if imp.importAll then
+        if !visited.contains imp.module then allQueue := allQueue.push imp.module
+      else if !imp.isMeta then
+        pubRoots := pubRoots.push imp.module
+  for pr in pubRoots do
+    let (c', pc) ← publicClosure cache pr
+    cache := c'
+    for m in pc do visited := visited.insert m
+  return ({ cache with allClosures := cache.allClosures.insert root visited }, visited)
+
+/-- Discover `.lake/packages/*/.lake/build/lib/lean` and `LEAN_PATH` so `findOLean` works standalone. -/
+def collectSearchPaths (libDir srcDir : System.FilePath) : IO (List System.FilePath) := do
+  let mut paths : List System.FilePath := [libDir]
+  if let some lp ← IO.getEnv "LEAN_PATH" then
+    for seg in System.SearchPath.parse lp do
+      if !paths.contains seg then paths := paths ++ [seg]
+  let cwd ← IO.currentDir
+  let mut pkgDirs : List System.FilePath :=
+    [libDir / ".." / ".." / ".." / "packages", srcDir / ".lake" / "packages", cwd / ".lake" / "packages"]
+  try
+    let appPackages := (← IO.appDir) / ".." / ".." / "packages"
+    if !pkgDirs.contains appPackages then pkgDirs := pkgDirs ++ [appPackages]
+  catch _ => pure ()
+  for pkgRoot in pkgDirs do
+    if ← pkgRoot.isDir then
+      for entry in ← pkgRoot.readDir do
+        let p := entry.path / ".lake" / "build" / "lib" / "lean"
+        if (← p.isDir) && !paths.contains p then paths := paths ++ [p]
+  return paths
 
 partial def discoverOleans (libDir dir : System.FilePath) (acc : Array Name := #[]) :
     IO (Array Name) := do
@@ -1923,26 +2099,6 @@ unsafe def checkModule (cache : ClosureCache) (info : ModInfo)
   findings := findings.qsort fun a b => a.line < b.line || (a.line == b.line && a.rule < b.rule)
   return (c, findings)
 
-/-- Discover `.lake/packages/*/.lake/build/lib/lean` and `LEAN_PATH` so `findOLean` works standalone. -/
-def collectSearchPaths (libDir srcDir : System.FilePath) : IO (List System.FilePath) := do
-  let mut paths : List System.FilePath := [libDir]
-  if let some lp ← IO.getEnv "LEAN_PATH" then
-    for seg in System.SearchPath.parse lp do
-      if !paths.contains seg then paths := paths ++ [seg]
-  let cwd ← IO.currentDir
-  let mut pkgDirs : List System.FilePath :=
-    [srcDir / ".lake" / "packages", libDir / ".." / ".." / ".." / "packages", cwd / ".lake" / "packages"]
-  try
-    let appPackages := (← IO.appDir) / ".." / ".." / "packages"
-    if !pkgDirs.contains appPackages then pkgDirs := pkgDirs ++ [appPackages]
-  catch _ => pure ()
-  for pkgRoot in pkgDirs do
-    if ← pkgRoot.isDir then
-      for entry in ← pkgRoot.readDir do
-        let p := entry.path / ".lake" / "build" / "lib" / "lean"
-        if (← p.isDir) && !paths.contains p then paths := paths ++ [p]
-  return paths
-
 unsafe def run (libDir srcDir : System.FilePath) (scanAll : Bool) : IO UInt32 := do
   initSearchPath (← findSysroot) (← collectSearchPaths libDir srcDir)
   let stdout ← IO.getStdout
@@ -1995,7 +2151,1520 @@ unsafe def run (libDir srcDir : System.FilePath) (scanAll : Bool) : IO UInt32 :=
 
 end Tactics
 
-/-! ## CLI router (extensible for PRs 2–4: `dead-code`, `projections`, `encodings`) -/
+/-! ## DeadCode: Orphaned `private` decls, duplicate/subsumed imports, unused tactic/private imports -/
+namespace DeadCode
+
+open Core
+
+/-- Tracked single-tactic `Mathlib.Tactic.*` modules + pure `CslibFrontier.Tactic.*` modules. -/
+def trackedTacticImports : NameSet := Id.run do
+  let mut s : NameSet := {}
+  let mathlibExtras : List Name :=
+    [`Mathlib.Tactic.Ring.RingNF, `Mathlib.Tactic.GCongr, `Mathlib.Tactic.NoncommRing, `Mathlib.Tactic.Zify]
+  for m in Tactics.mathlibPureTactics ++ mathlibExtras ++ Tactics.cslibPureTactics do
+    s := s.insert m
+  return s
+
+structure DeadFinding where
+  rule : String
+  path : String
+  line : Nat
+  name : String
+  message : String
+  deriving Inhabited
+
+def DeadFinding.toJson (f : DeadFinding) : Json :=
+  Json.mkObj [("rule", Lean.toJson f.rule), ("path", Lean.toJson f.path),
+    ("line", Lean.toJson f.line), ("name", Lean.toJson f.name), ("message", Lean.toJson f.message)]
+
+structure HeaderImp where
+  imp : Import
+  line : Nat
+  endLine : Nat
+  hasKeep : Bool
+  deriving Inhabited
+
+structure ParsedHeader where
+  isModule : Bool
+  hasPrelude : Bool
+  imports : Array HeaderImp
+  isImportOnlyHub : Bool
+  hasKeepAll : Bool
+
+/-- Extract the `-- ...` line comment text on a single raw line (ignoring strings, chars, and `/- -/` blocks). -/
+def lineCommentOf (raw : String) : Option String := Id.run do
+  let mut i : String.Pos.Raw := 0
+  let n := raw.rawEndPos
+  let mut depth : Nat := 0
+  let mut inStr := false
+  let mut prevIdent := false
+  while i < n do
+    let c := i.get raw
+    let i1 := i.next raw
+    let nxt : Option Char := if i1 < n then some (i1.get raw) else none
+    if depth > 0 then
+      if c == '/' && nxt == some '-' then depth := depth + 1; i := i1.next raw
+      else if c == '-' && nxt == some '/' then depth := depth - 1; i := i1.next raw
+      else i := i1
+      prevIdent := false
+    else if inStr then
+      if c == '\\' && i1 < n then i := i1.next raw
+      else if c == '"' then inStr := false; i := i1
+      else i := i1
+      prevIdent := false
+    else if c == '-' && nxt == some '-' then
+      return some (String.Pos.Raw.extract raw (i1.next raw) n)
+    else if c == '/' && nxt == some '-' then depth := 1; prevIdent := false; i := i1.next raw
+    else if c == '"' then inStr := true; prevIdent := false; i := i1
+    else if c == '\'' && !prevIdent then
+      if let some (nextPos, _) := matchCharLitEnd? raw i n then
+        prevIdent := false; i := nextPos
+      else
+        prevIdent := isIdentChar c; i := i1
+    else prevIdent := isIdentChar c; i := i1
+  return none
+
+/-- Whether a `-- ...` comment body contains `shake: <kind>` at token boundaries. -/
+def commentHasShake (cmt : String) (keepAll : Bool) : Bool := Id.run do
+  let parts := cmt.splitOn "shake:"
+  if parts.length ≤ 1 then return false
+  for i in [1 : parts.length] do
+    let prev := parts[i - 1]!
+    let prevOk := match prev.toList.reverse with
+      | [] => true
+      | c :: _ => !(c.isAlphanum || c == '_' || c == '-')
+    if !prevOk then continue
+    let after := parts[i]!.trimAsciiStart.toString
+    if keepAll then
+      if after.startsWith "keep-all" then
+        let rest := (after.drop 8).toString
+        if rest.isEmpty || !(isIdentChar (rest.toList.head!)) then return true
+    else
+      if after.startsWith "keep" then
+        let rest := (after.drop 4).toString
+        match rest.toList with
+        | [] => return true
+        | c :: _ => if !(c.isAlphanum || c == '_' || c == '-') then return true
+  return false
+
+def lineHasShakeKeep (raw : String) : Bool :=
+  match lineCommentOf raw with | some c => commentHasShake c false | none => false
+
+def fileHasShakeKeepAll (rawLines : Array String) : Bool :=
+  rawLines.any fun l => hasSub l "keep-all" && match lineCommentOf l with
+    | some c => commentHasShake c true | none => false
+
+/-- Reusable header parser state (avoids per-file `mkEmptyEnvironment` allocation). -/
+structure HeaderParserCtx where
+  env : Environment
+  tokens : Parser.TokenTable
+
+def mkHeaderParserCtx : IO HeaderParserCtx := do
+  let env ← mkEmptyEnvironment
+  let tokens := Parser.Module.updateTokens (Parser.getTokenTable env)
+  return { env, tokens }
+
+/-- Source keywords for facade tactic modules whose submodules may be transitively imported by another tactic. -/
+def tacticSubtreeWords (mod : Name) : List String :=
+  match mod with
+  | `Mathlib.Tactic.Ring => ["ring", "ring1", "ring_nf", "ring1_nf", "ring2", "name_poly_vars", "name_power_vars"]
+  | `Mathlib.Tactic.Ring.RingNF => ["ring_nf", "ring1_nf"]
+  | `Mathlib.Tactic.Linarith => ["linarith", "nlinarith"]
+  | `Mathlib.Tactic.NormNum => ["norm_num", "norm_num1"]
+  | `Mathlib.Tactic.Positivity => ["positivity"]
+  | `Mathlib.Tactic.FieldSimp => ["field_simp", "field_simps", "field"]
+  | `Mathlib.Tactic.Abel => ["abel", "abel1", "abel_nf"]
+  | `Mathlib.Tactic.GCongr => ["gcongr", "gconvert", "rel"]
+  | `Mathlib.Tactic.Zify => ["zify", "qify"]
+  | `Mathlib.Tactic.Push => ["push_neg", "push", "push_cast"]
+  | `Mathlib.Tactic.SplitIfs => ["split_ifs"]
+  | `Mathlib.Tactic.Tauto => ["tauto"]
+  | `Mathlib.Tactic.Group => ["group"]
+  | `Mathlib.Tactic.Module => ["module"]
+  | `Mathlib.Tactic.Omega => ["omega"]
+  | `Mathlib.Tactic.LinearCombination => ["linear_combination", "linear_combination'"]
+  | `Mathlib.Tactic.NoncommRing => ["noncomm_ring"]
+  | `Mathlib.Tactic.FinCases => ["fin_cases"]
+  | `Mathlib.Tactic.IntervalCases => ["interval_cases"]
+  | `Mathlib.Tactic.ByContra => ["by_contra"]
+  | `Mathlib.Tactic.Contrapose => ["contrapose"]
+  | `Mathlib.Tactic.Peel => ["peel"]
+  | `Mathlib.Tactic.WLOG => ["wlog"]
+  | _ => []
+
+def parseHeaderInfo (hctx : HeaderParserCtx) (info : ModInfo) : ParsedHeader := Id.run do
+  let hasKeepAll := fileHasShakeKeepAll info.rawLines
+  let inputCtx := Parser.mkInputContext info.srcText info.relPath
+  let p := Parser.andthenFn Parser.whitespace Parser.Module.header.fn
+  let pstate := p.run inputCtx { env := hctx.env, options := {} } hctx.tokens
+    (Parser.mkParserState inputCtx.inputString)
+  let stx : Syntax := if pstate.stxStack.isEmpty then .missing else pstate.stxStack.back
+  let mut isModule := info.exported.isModule
+  let mut hasPrelude := false
+  let mut imps : Array HeaderImp := #[]
+  if let `(Parser.Module.header| $[module%$modTk?]? $[prelude%$preTk?]? $impStxs*) := stx then
+    isModule := modTk?.isSome
+    hasPrelude := preTk?.isSome
+    for ist in impStxs do
+      if let `(Parser.Module.import| $[public%$pubTk?]? $[meta%$metaTk?]? import $[all%$allTk?]? $mod) := ist then
+        let imp : Import := {
+          module := mod.getId
+          isExported := if isModule then pubTk?.isSome else true
+          isMeta := metaTk?.isSome
+          importAll := allTk?.isSome
+        }
+        let startPos := ist.raw.getPos?.getD 0
+        let endPos := ist.raw.getTailPos?.getD startPos
+        let line := (inputCtx.fileMap.toPosition startPos).line
+        let endLine := (inputCtx.fileMap.toPosition endPos).line
+        let mut hasKeep := false
+        for ln in [line : endLine + 1] do
+          if lineHasShakeKeep (info.rawLines[ln - 1]?.getD "") then hasKeep := true
+        imps := imps.push { imp, line, endLine, hasKeep }
+  let bodyLine := (inputCtx.fileMap.toPosition pstate.pos).line
+  let mut hub := true
+  let tailCol := (inputCtx.fileMap.toPosition pstate.pos).column
+  if bodyLine ≥ 1 && bodyLine ≤ info.codeLines.size then
+    let firstTail := ((info.codeLines[bodyLine - 1]!).drop tailCol).trimAscii.toString
+    if !firstTail.isEmpty then hub := false
+  if hub then
+    for ln in [bodyLine + 1 : info.codeLines.size + 1] do
+      if !((info.codeLines[ln - 1]?.getD "").trimAscii.toString.isEmpty) then
+        hub := false; break
+  return { isModule, hasPrelude, imports := imps, isImportOnlyHub := hub, hasKeepAll }
+
+def fmtImport (isModule : Bool) (imp : Import) : String :=
+  let parts : List String :=
+    (if isModule && imp.isExported then ["public"] else []) ++
+    (if imp.isMeta then ["meta"] else []) ++
+    ["import"] ++
+    (if imp.importAll then ["all"] else []) ++
+    [imp.module.toString]
+  " ".intercalate parts
+
+/-- Check 2: Exact duplicate and same-phase subsumed imports (GATE). -/
+def checkDuplicateImports (info : ModInfo) (hdr : ParsedHeader) : Array DeadFinding × Std.HashSet Nat := Id.run do
+  if hdr.imports.size < 2 then return (#[], {})
+  let mut groups : Std.HashMap (Name × Bool) (Array (Nat × HeaderImp)) := {}
+  for i in [0 : hdr.imports.size] do
+    let hi := hdr.imports[i]!
+    let k := (hi.imp.module, hi.imp.isMeta)
+    groups := groups.insert k ((groups.getD k #[]).push (i, hi))
+  let mut findings : Array DeadFinding := #[]
+  let mut dupIdxs : Std.HashSet Nat := {}
+  for (_, entries) in groups do
+    if entries.size < 2 then continue
+    let effPub (h : HeaderImp) : Bool := hdr.isModule && h.imp.isExported
+    let mut subsumed : Std.HashSet Nat := {}
+    for (idx, h) in entries do
+      let ep := effPub h; let ea := h.imp.importAll
+      let sub? := entries.find? fun (oidx, o) =>
+        oidx != idx &&
+        (!ep || effPub o) && (!ea || o.imp.importAll) &&
+        (effPub o != ep || o.imp.importAll != ea)
+      if let some (_, sup) := sub? then
+        subsumed := subsumed.insert idx
+        dupIdxs := dupIdxs.insert idx
+        findings := findings.push {
+          rule := "duplicate_import", path := info.relPath, line := h.line
+          name := h.imp.module.toString
+          message := s!"redundant `{fmtImport hdr.isModule h.imp}` is subsumed by `{fmtImport hdr.isModule sup.imp}` on line {sup.line} (remove the redundant import)"
+        }
+    let mut firstByKind : Std.HashMap (Bool × Bool) Nat := {}
+    for (idx, h) in entries do
+      if subsumed.contains idx then continue
+      let kk := (effPub h, h.imp.importAll)
+      if let some firstLn := firstByKind[kk]? then
+        dupIdxs := dupIdxs.insert idx
+        findings := findings.push {
+          rule := "duplicate_import", path := info.relPath, line := h.line
+          name := h.imp.module.toString
+          message := s!"duplicate `{fmtImport hdr.isModule h.imp}` (already imported on line {firstLn}; remove the duplicate)"
+        }
+      else
+        firstByKind := firstByKind.insert kk h.line
+  return (findings, dupIdxs)
+
+/-- Extract backticked identifiers listed under `## Main ...` sections in module docstrings. -/
+def mainDocListedIds (moduleDocs : Array ModuleDoc) : Std.HashSet String := Id.run do
+  let mut out : Std.HashSet String := {}
+  for md in moduleDocs do
+    let mut inMain := false
+    for line in md.doc.splitOn "\n" do
+      let t := line.trimAscii.toString
+      if t.startsWith "#" then
+        inMain := t.startsWith "## Main" || t.startsWith "### Main"
+      else if inMain && hasSub line "`" then
+        let parts := line.splitOn "`"
+        let mut idx := 1
+        while idx < parts.length do
+          let tok := parts[idx]!.trimAscii.toString
+          if !tok.isEmpty && !hasSub tok " " then
+            out := out.insert tok
+            out := out.insert (leafStr tok)
+          idx := idx + 2
+  return out
+
+/-- Whether `cand` is a compiler-generated auxiliary belonging to `owner`. -/
+def isAuxOf (info : ModInfo) (owner cand : Name) : Bool :=
+  cand == owner || (owner.isPrefixOf cand && (isGenerated cand || !info.ranges.contains cand))
+
+/-- Whether declaration at `[lo, selLo]` carries `@[...]` on its header or immediately preceding lines. -/
+def hasDeclAttr (info : ModInfo) (lo selLo : Nat) : Bool := Id.run do
+  for ln in [max 1 lo : min info.codeLines.size selLo + 1] do
+    if hasSub (info.codeLines[ln - 1]!) "@[" then return true
+  -- Also check contiguous attribute lines immediately above `lo` (e.g. `set_option ... in\n@[...]\nprivate ...`).
+  let mut k := lo - 1
+  let mut steps := 0
+  while k ≥ 1 && steps < 6 do
+    let s := (info.codeLines[k - 1]!).trimAscii.toString
+    if hasSub s "@[" then return true
+    if s.isEmpty then break
+    let ws := info.lineWords[k - 1]!
+    if ws.contains "in" || ws.contains "set_option" || ws.contains "open" || ws.contains "omit" ||
+        ws.contains "include" || s.startsWith "]" || s.startsWith "," then
+      k := k - 1; steps := steps + 1
+    else break
+  return false
+
+/-- Whether declaration at `[lo, selLo]` has `-- shake: keep` on its header or immediately preceding comments. -/
+def hasDeclShakeKeep (info : ModInfo) (lo selLo : Nat) : Bool := Id.run do
+  for ln in [max 1 lo : min info.rawLines.size selLo + 1] do
+    if lineHasShakeKeep (info.rawLines[ln - 1]!) then return true
+  let mut anchor := lo - 1
+  -- Skip an immediately preceding `/-- ... -/` docstring block.
+  if anchor ≥ 1 then
+    let prev := (info.rawLines[anchor - 1]!).trimAscii.toString
+    if prev.endsWith "-/" then
+      let mut j := anchor
+      while j ≥ 1 do
+        let s := (info.rawLines[j - 1]!).trimAscii.toString
+        if s.startsWith "/--" && !s.startsWith "/---" then
+          anchor := j - 1; break
+        if s.startsWith "/-" then break
+        j := j - 1
+  while anchor ≥ 1 do
+    let raw := info.rawLines[anchor - 1]!
+    let trim := raw.trimAscii.toString
+    if trim.startsWith "--" then
+      if lineHasShakeKeep raw then return true
+      anchor := anchor - 1
+    else break
+  return false
+
+/-- Check that source header `[lo, selLo]` has an explicit `private` modifier before a
+`theorem`/`lemma`/`def`/`abbrev` keyword (excluding macro/elab/simproc/initialize and unmarked
+`module`-local declarations outside `public section`). -/
+def declKeyword? (info : ModInfo) (lo selLo : Nat) (isThm isAbbrev : Bool) : Option String := Id.run do
+  let nonDeclKws := ["macro", "macro_rules", "elab", "elab_rules", "syntax", "notation", "notation3",
+    "simproc", "dsimproc", "builtin_simproc", "builtin_dsimproc", "initialize", "builtin_initialize",
+    "structure", "inductive", "coinductive", "class", "instance", "opaque", "axiom",
+    "enc_structure", "word_enc_structure", "enc_inductive", "dec_structure", "dec_inductive",
+    "port_equiv", "derive_encoding"]
+  let mut sawPrivate := false
+  let mut sawDeclKw : Option String := none
+  for ln in [max 1 lo : min info.codeLines.size selLo + 1] do
+    for w in tokenizeWordList info.codeLines[ln - 1]! do
+      if nonDeclKws.contains w then return none
+      if sawDeclKw.isNone then
+        if w == "private" then sawPrivate := true
+        else if isThm then
+          if w == "lemma" then sawDeclKw := some "lemma"
+          else if w == "theorem" then sawDeclKw := some "theorem"
+        else if isAbbrev then
+          if w == "abbrev" then sawDeclKw := some "abbrev"
+        else
+          if w == "def" then sawDeclKw := some "def"
+          else if w == "abbrev" then sawDeclKw := some "abbrev"
+  return if sawPrivate then sawDeclKw else none
+
+/-- Check 1: Orphaned `private` declarations (GATE). -/
+def checkOrphanedPrivate (info : ModInfo) (importAllTargets : NameSet) : Array DeadFinding := Id.run do
+  if importAllTargets.contains info.modName then return #[]
+  let isTest := info.relPath.startsWith "CslibFrontierTests/"
+  let mut privCands : Array (ConstantInfo × DeclarationRanges × Bool × Bool) := #[]
+  let mut privSet : NameSet := {}
+  for ci in info.full.constants do
+    if !isPrivateName ci.name || isGenerated ci.name || info.projections.contains ci.name ||
+        info.instances.contains ci.name || info.deprecated.contains ci.name then continue
+    let some r := info.ranges.find? ci.name | continue
+    match ci with
+    | .thmInfo _ =>
+      if !isTest then
+        privCands := privCands.push (ci, r, true, false)
+        privSet := privSet.insert ci.name
+    | .defnInfo v =>
+      let isAbbrev := match v.hints with | .abbrev => true | _ => false
+      privCands := privCands.push (ci, r, false, isAbbrev)
+      privSet := privSet.insert ci.name
+    | _ => pure ()
+  if privCands.isEmpty then return #[]
+
+  -- Kernel references from all other non-auxiliary constants in this module.
+  let mut usedPriv : NameSet := {}
+  for c in info.full.constants do
+    for u in c.type.getUsedConstants do
+      if privSet.contains u && !isAuxOf info u c.name then usedPriv := usedPriv.insert u
+    if let some val := c.value? (allowOpaque := true) then
+      for u in val.getUsedConstants do
+        if privSet.contains u && !isAuxOf info u c.name then usedPriv := usedPriv.insert u
+
+  let mainListed := mainDocListedIds info.moduleDocs
+  let hasMacroOrNotation := ["macro", "macro_rules", "notation", "notation3", "elab", "elab_rules", "run_tac"].any
+    info.fileWords.contains
+  let mut findings : Array DeadFinding := #[]
+  for (ci, r, isThm, isAbbrev) in privCands do
+    if usedPriv.contains ci.name then continue
+    let lo := r.range.pos.line; let hi := r.range.endPos.line; let selLo := r.selectionRange.pos.line
+    -- Check `.ilean` references (covers `example`, `#guard`, `#check`, `attribute`, `grind_pattern`, `s!"{...}"`).
+    let ileanUsed := (info.ileanLocalUses.getD ci.name #[]).any fun (useLn, parent) =>
+      if parent != .anonymous then !isAuxOf info ci.name parent
+      else useLn < lo || useLn > hi
+    if ileanUsed then continue
+    if hasDeclAttr info lo selLo then continue
+    if hasDeclShakeKeep info lo selLo then continue
+    let some kw := declKeyword? info lo selLo isThm isAbbrev | continue
+    let uName := (privateToUserName ci.name).toString
+    if mainListed.contains uName || mainListed.contains (leafStr uName) then continue
+    -- Local macros / notations quote names as syntax (not elaborated `Expr.const`s or `.ilean` refs).
+    if hasMacroOrNotation then
+      let leaf := leafStr uName
+      if info.fileWords.contains leaf then
+        let usedOutside := (Array.range info.lineWords.size).any fun i =>
+          let ln := i + 1
+          (ln < lo || ln > hi) && info.lineWords[i]!.contains leaf
+        if usedOutside then continue
+    if isTest then
+      if let .defnInfo v := ci then
+        let cod := codomainOf v.type
+        if !isAbbrev && (cod.isConstOf ``Unit || cod.isConstOf ``PUnit) then continue
+        if !isAbbrev && !v.type.isForall && info.docDecls.contains ci.name then
+          let hasWhere := (Array.range (min info.codeLines.size hi + 1 - max 1 selLo)).any fun d =>
+            hasWordAt info (max 1 selLo + d) "where"
+          if hasWhere then continue
+    let detail := if isTest then
+        s!"orphaned `private {kw} {uName}` has no references in this file (remove it, use it, turn a witness into `example`, or add `-- shake: keep` if it is an intentional compile-time witness)"
+      else
+        s!"orphaned `private {kw} {uName}` has no references in this file (remove it, use it, or make it public if it is intended API)"
+    findings := findings.push { rule := "private", path := info.relPath, line := selLo, name := uName, message := detail }
+  return findings
+
+/-- Extract identifier words appearing in `open` / `export` / `scoped[...]` lines. -/
+def extractOpenTokens (info : ModInfo) : Std.HashSet String := Id.run do
+  if !(info.fileWords.contains "open" || info.fileWords.contains "export" || info.fileWords.contains "scoped") then
+    return {}
+  let mut toks : Std.HashSet String := {}
+  for i in [0 : info.codeLines.size] do
+    let ws := info.lineWords[i]!
+    if ws.contains "open" || ws.contains "export" || ws.contains "scoped" then
+      for w in ws do
+        if w != "open" && w != "export" && w != "scoped" && w != "in" && w != "hiding" && w != "renaming" then
+          toks := toks.insert w
+  return toks
+
+def hasEnvSearchConstruct (info : ModInfo) : Bool :=
+  let triggers := ["exact?", "apply?", "rw?", "rw??", "have?", "hint", "try?",
+    "library_search", "loogle", "leansearch", "set_library_suggestions",
+    "assert_not_exists", "assert_not_imported", "assert_no_sorry",
+    "to_additive", "to_dual", "getEnv", "getConstInfo", "findConstVal?",
+    "resolveGlobalConst", "realizeGlobalConst", "containsOnBranch", "findAsync?"]
+  triggers.any info.fileWords.contains ||
+    info.codeLines.any fun l => hasSub l "+suggestions" || hasSub l "suggestions :=" || hasSub l "#find"
+
+/-- Whether any module in `mods` is needed by `M` (via `extraModUses`, `.ilean`, constants, or `indirectModUses`). -/
+unsafe def anyModNeeded (cache : ClosureCache) (mods : Array Name)
+    (extraMods ileanMods : NameSet) (getUsedConsts : Unit → NameSet)
+    (useIlean honorRevUse : Bool) : IO (ClosureCache × Bool) := do
+  -- Fast O(1) pass over `extraMods` and `ileanMods` first.
+  for m in mods do
+    if extraMods.contains m then return (cache, true)
+    if useIlean && ileanMods.contains m then return (cache, true)
+  if mods.isEmpty then return (cache, false)
+  let usedConsts := getUsedConsts ()
+  let mut c := cache
+  for m in mods do
+    let (c', sum?) ← loadModSummary c m
+    c := c'
+    match sum? with
+    | none => return (c, true) -- fail safe if an imported `.olean` is unreadable
+    | some s =>
+      if honorRevUse && s.isExtraRevUse then return (c, true)
+      if s.constNames.any usedConsts.contains then return (c, true)
+      if s.indirectUses.any (fun imu => usedConsts.contains imu.declName) then return (c, true)
+  return (c, false)
+
+/-- Whether any namespace introduced by `exclMods` and named in `openTokens` is missing from `keptClosure`. -/
+unsafe def anyOpenNsExclusive (cache : ClosureCache) (exclMods : Array Name) (keptDirect : Array Name)
+    (keptClosure : NameSet) (openTokens : Std.HashSet String) : IO (ClosureCache × Bool) := do
+  if openTokens.isEmpty then return (cache, false)
+  let mut c := cache
+  let mut neededNs : Array String := #[]
+  for m in exclMods do
+    let (c', sum?) ← loadModSummary c m
+    c := c'
+    if let some s := sum? then
+      for ns in s.pubNamespaces do
+        if openTokens.contains (leafStr ns) && !neededNs.contains ns then
+          neededNs := neededNs.push ns
+  if neededNs.isEmpty then return (c, false)
+  let mut rem := neededNs
+  -- Check kept direct imports first (fast common path for `Cslib`, `Nat`, etc.).
+  for km in keptDirect do
+    let (c', sum?) ← loadModSummary c km
+    c := c'
+    if let some s := sum? then
+      rem := rem.filter (!s.pubNamespaces.contains ·)
+      if rem.isEmpty then return (c, false)
+  for km in keptClosure do
+    if keptDirect.contains km then continue
+    let (c', sum?) ← loadModSummary c km
+    c := c'
+    if let some s := sum? then
+      rem := rem.filter (!s.pubNamespaces.contains ·)
+      if rem.isEmpty then return (c, false)
+  return (c, !rem.isEmpty)
+
+unsafe def closureForImp (c : ClosureCache) (imp : Import) : IO (ClosureCache × NameSet) :=
+  if imp.importAll then allClosure c imp.module else publicClosure c imp.module
+
+/-- Check 3a (GATE: unused tracked tactic imports) and Check 3b (`--pure-imports` advisory). -/
+unsafe def checkUnusedImports (cache : ClosureCache) (info : ModInfo) (hdr : ParsedHeader)
+    (dupIdxs : Std.HashSet Nat) (importAllTargets : NameSet) (pureImports : Bool) :
+    IO (ClosureCache × Array DeadFinding) := do
+  if hdr.hasKeepAll || hdr.isImportOnlyHub || hdr.imports.isEmpty then return (cache, #[])
+  let mut c := cache
+
+  -- Non-meta imports (deduplicating duplicates already flagged).
+  let mut nonMeta : Array (Nat × HeaderImp) := #[]
+  let mut keepMarkedMods : NameSet := {}
+  for i in [0 : hdr.imports.size] do
+    let hi := hdr.imports[i]!
+    if hi.imp.isMeta then continue
+    if hi.hasKeep then keepMarkedMods := keepMarkedMods.insert hi.imp.module
+    if !dupIdxs.contains i then nonMeta := nonMeta.push (i, hi)
+
+  -- Fast early exits before scanning any `Expr` constants or computing closures!
+  if !pureImports then
+    let mut tacCands : Std.HashSet Nat := {}
+    let mut seenCand : NameSet := {}
+    for (idx, hi) in nonMeta do
+      let isPriv := !hdr.isModule || !hi.imp.isExported
+      let m := hi.imp.module
+      if isPriv && !hi.imp.importAll && !hi.hasKeep && !keepMarkedMods.contains m &&
+          trackedTacticImports.contains m && !seenCand.contains m then
+        -- `deriving Fintype` does not record `Mathlib.Tactic.DeriveFintype` in `extraModUses`.
+        if m == `Mathlib.Tactic.DeriveFintype &&
+            info.fileWords.contains "deriving" && info.fileWords.contains "Fintype" then
+          continue
+        tacCands := tacCands.insert idx
+        seenCand := seenCand.insert m
+    if tacCands.isEmpty then return (c, #[])
+
+    let mut allExtraMods : NameSet := {}
+    for u in info.extraModUses do allExtraMods := allExtraMods.insert u.module
+    let allUsedRef ← IO.mkRef (none : Option NameSet)
+    let getAllUsed : IO NameSet := do
+      if let some s ← allUsedRef.get then return s
+      let mut s : NameSet := {}
+      for ci in info.full.constants do
+        for n in ci.type.getUsedConstants do s := s.insert n
+        if let some v := ci.value? (allowOpaque := true) then
+          for n in v.getUsedConstants do s := s.insert n
+      allUsedRef.set (some s)
+      return s
+    let openTokens := extractOpenTokens info
+    let mut impClosures : Array (Nat × HeaderImp × NameSet) := #[]
+    let mut modCounts : Std.HashMap Name Nat := {}
+    for (idx, hi) in nonMeta do
+      let (c', clos) ← closureForImp c hi.imp; c := c'
+      impClosures := impClosures.push (idx, hi, clos)
+      for m in clos do modCounts := modCounts.insert m (modCounts.getD m 0 + 1)
+    let mut kept : Array (Nat × HeaderImp × NameSet) := #[]
+    let mut droppable : Array (Nat × HeaderImp × NameSet) := #[]
+    for entry@(idx, hi, clos) in impClosures do
+      if !tacCands.contains idx then
+        kept := kept.push entry
+        continue
+      let mod := hi.imp.module
+      let words := tacticSubtreeWords mod
+      let directSubtree := allExtraMods.contains mod || info.ileanModUses.contains mod ||
+        ((words.isEmpty || words.any info.fileWords.contains) &&
+          (allExtraMods.any (mod.isPrefixOf ·) || info.ileanModUses.any (mod.isPrefixOf ·)))
+      if directSubtree then
+        kept := kept.push entry
+        continue
+      let excl := clos.foldl (init := #[]) fun acc m => if modCounts.getD m 0 == 1 then acc.push m else acc
+      let mut needed := excl.any fun m => allExtraMods.contains m || info.ileanModUses.contains m
+      if !needed && !excl.isEmpty then
+        let usedConsts ← getAllUsed
+        let (c', nd) ← anyModNeeded c excl allExtraMods info.ileanModUses (fun _ => usedConsts) true false
+        c := c'; needed := nd
+      if needed then kept := kept.push entry else droppable := droppable.push entry
+    if droppable.isEmpty then return (c, #[])
+    let mut keptClosure : NameSet := {}
+    let mut keptDirect : Array Name := #[]
+    for (_, hi, clos) in kept do
+      keptDirect := keptDirect.push hi.imp.module
+      for m in clos do keptClosure := keptClosure.insert m
+    let mut findings : Array DeadFinding := #[]
+    for (_, hi, clos) in droppable do
+      let uncov := clos.foldl (init := #[]) fun acc m => if keptClosure.contains m then acc else acc.push m
+      let mut needed := uncov.any fun m => allExtraMods.contains m || info.ileanModUses.contains m
+      if !needed && !uncov.isEmpty then
+        let usedConsts ← getAllUsed
+        let (c', nd) ← anyModNeeded c uncov allExtraMods info.ileanModUses (fun _ => usedConsts) true false
+        c := c'; needed := nd
+      if needed then continue
+      let (c'', nsNeeded) ← anyOpenNsExclusive c uncov keptDirect keptClosure openTokens; c := c''
+      if nsNeeded then continue
+      findings := findings.push {
+        rule := "import", path := info.relPath, line := hi.line, name := hi.imp.module.toString
+        message := s!"unused tactic import `{hi.imp.module}` (neither its tactic nor any exclusive dependency is used in this file; remove it or add `-- shake: keep`)"
+      }
+    return (c, findings)
+
+  -- Check 3b (`--pure-imports`, ADVISORY): only `module` files not targeted by `import all` or env-search.
+  if !hdr.isModule || importAllTargets.contains info.modName || hasEnvSearchConstruct info then
+    return (c, #[])
+
+  let mut allExtraMods : NameSet := {}
+  let mut pubExtraMods : NameSet := {}
+  for u in info.extraModUses do
+    allExtraMods := allExtraMods.insert u.module
+    if u.isExported then pubExtraMods := pubExtraMods.insert u.module
+
+  let allUsedRef ← IO.mkRef (none : Option NameSet)
+  let getAllUsed : IO NameSet := do
+    if let some s ← allUsedRef.get then return s
+    let mut s : NameSet := {}
+    for ci in info.full.constants do
+      for n in ci.type.getUsedConstants do s := s.insert n
+      if let some v := ci.value? (allowOpaque := true) then
+        for n in v.getUsedConstants do s := s.insert n
+    allUsedRef.set (some s)
+    return s
+
+  let openTokens := extractOpenTokens info
+  let mut findings : Array DeadFinding := #[]
+
+  let runPartition := fun (cc : ClosureCache) (imps : Array (Nat × HeaderImp))
+      (candIdxs : Std.HashSet Nat) (extraMods ileanMods : NameSet)
+      (getUsed : IO NameSet) (useIlean : Bool) => do
+    let mut c := cc
+    let mut impClosures : Array (Nat × HeaderImp × NameSet) := #[]
+    let mut modCounts : Std.HashMap Name Nat := {}
+    for (idx, hi) in imps do
+      let (c', clos) ← closureForImp c hi.imp; c := c'
+      impClosures := impClosures.push (idx, hi, clos)
+      for m in clos do modCounts := modCounts.insert m (modCounts.getD m 0 + 1)
+    let mut kept : Array (Nat × HeaderImp × NameSet) := #[]
+    let mut droppable : Array (Nat × HeaderImp × NameSet) := #[]
+    for entry@(idx, _, clos) in impClosures do
+      if !candIdxs.contains idx then
+        kept := kept.push entry
+        continue
+      let excl := clos.foldl (init := #[]) fun acc m => if modCounts.getD m 0 == 1 then acc.push m else acc
+      let mut needed := excl.any fun m => extraMods.contains m || (useIlean && ileanMods.contains m)
+      if !needed && !excl.isEmpty then
+        let usedConsts ← getUsed
+        let (c', nd) ← anyModNeeded c excl extraMods ileanMods (fun _ => usedConsts) useIlean true
+        c := c'; needed := nd
+      if needed then kept := kept.push entry else droppable := droppable.push entry
+    if droppable.isEmpty then return (c, #[])
+    let mut keptClosure : NameSet := {}
+    let mut keptDirect : Array Name := #[]
+    for (_, hi, clos) in kept do
+      keptDirect := keptDirect.push hi.imp.module
+      for m in clos do keptClosure := keptClosure.insert m
+    let mut confirmed : Array HeaderImp := #[]
+    for (_, hi, clos) in droppable do
+      let uncov := clos.foldl (init := #[]) fun acc m => if keptClosure.contains m then acc else acc.push m
+      let mut needed := uncov.any fun m => extraMods.contains m || (useIlean && ileanMods.contains m)
+      if !needed && !uncov.isEmpty then
+        let usedConsts ← getUsed
+        let (c', nd) ← anyModNeeded c uncov extraMods ileanMods (fun _ => usedConsts) useIlean true
+        c := c'; needed := nd
+      if needed then continue
+      let (c'', nsNeeded) ← anyOpenNsExclusive c uncov keptDirect keptClosure openTokens; c := c''
+      if nsNeeded then continue
+      confirmed := confirmed.push hi
+    return (c, confirmed)
+
+  -- Part 1: Unused plain private imports (`pure_import`).
+  let mut privCands : Std.HashSet Nat := {}
+  let mut seenPriv : NameSet := {}
+  for (idx, hi) in nonMeta do
+    let m := hi.imp.module
+    if !hi.imp.isExported && !hi.imp.importAll && !hi.hasKeep && !keepMarkedMods.contains m &&
+        m != `Init && m != `CslibFrontier.Init && m != `Cslib.Init &&
+        !trackedTacticImports.contains m && !seenPriv.contains m then
+      privCands := privCands.insert idx
+      seenPriv := seenPriv.insert m
+  if !privCands.isEmpty then
+    let (c', unused) ← runPartition c nonMeta privCands allExtraMods info.ileanModUses getAllUsed true
+    c := c'
+    for hi in unused do
+      findings := findings.push {
+        rule := "pure_import", path := info.relPath, line := hi.line, name := hi.imp.module.toString
+        message := s!"unused private import `{hi.imp.module}` (nothing from its exclusive public closure is used in this file; remove it—adding a direct import to any downstream non-`module` client if needed—or add `-- shake: keep`)"
+      }
+
+  -- Part 2: Proof-only or unused `public import` of pure-lemma library modules (`public_pure_import`).
+  if info.relPath.startsWith "CslibFrontier/" then
+    let mut pubOnly : Array (Nat × HeaderImp) := #[]
+    let mut pubCands : Std.HashSet Nat := {}
+    let mut seenPub : NameSet := {}
+    let mut privNonMetaMods : NameSet := {}
+    for (idx, hi) in nonMeta do
+      let m := hi.imp.module
+      if !hi.imp.isExported then
+        privNonMetaMods := privNonMetaMods.insert m
+      else
+        pubOnly := pubOnly.push (idx, hi)
+        if !hi.imp.importAll && !hi.hasKeep && !keepMarkedMods.contains m &&
+            m.getRoot == `CslibFrontier && m != `CslibFrontier.Init &&
+            !info.modName.isPrefixOf m && !trackedTacticImports.contains m && !seenPub.contains m then
+          let (c', sum?) ← loadModSummary c m; c := c'
+          if sum?.any (·.isPureLemma) then
+            pubCands := pubCands.insert idx
+            seenPub := seenPub.insert m
+    if !pubCands.isEmpty then
+      let pubUsedRef ← IO.mkRef (none : Option NameSet)
+      let getPubUsed : IO NameSet := do
+        if let some s ← pubUsedRef.get then return s
+        let mut s : NameSet := {}
+        for ci in info.exported.constants do
+          for n in ci.type.getUsedConstants do s := s.insert n
+          if let some v := ci.value? (allowOpaque := true) then
+            for n in v.getUsedConstants do s := s.insert n
+        pubUsedRef.set (some s)
+        return s
+      let (c', unusedPub) ← runPartition c pubOnly pubCands pubExtraMods {} getPubUsed false
+      c := c'
+      for hi in unusedPub do
+        let (c', clos) ← publicClosure c hi.imp.module; c := c'
+        let usedConsts ← getAllUsed
+        let (c'', usedPriv) ← anyModNeeded c' clos.toArray allExtraMods info.ileanModUses (fun _ => usedConsts) true true; c := c''
+        let msg := if usedPriv then
+            if privNonMetaMods.contains hi.imp.module then
+              s!"proof-only public pure-lemma import `{hi.imp.module}` (only used in proofs and its public imports are already covered; remove it—a private import already exists—or add `-- shake: keep`)"
+            else
+              s!"proof-only public pure-lemma import `{hi.imp.module}` (only used in proofs and its public imports are already covered; demote to plain `import`, or add `-- shake: keep` if intentionally re-exported)"
+          else
+            s!"unused public pure-lemma import `{hi.imp.module}` (nothing from its public closure is used and its public imports are already covered; remove it or add `-- shake: keep` if intentionally re-exported)"
+        findings := findings.push { rule := "public_pure_import", path := info.relPath, line := hi.line, name := hi.imp.module.toString, message := msg }
+
+  return (c, findings)
+
+unsafe def checkModule (hctx : HeaderParserCtx) (cache : ClosureCache) (info : ModInfo)
+    (importAllTargets : NameSet) (pureImports : Bool) : IO (ClosureCache × Array DeadFinding) := do
+  let hdr := parseHeaderInfo hctx info
+  let mut findings : Array DeadFinding := #[]
+  let mut dupIdxs : Std.HashSet Nat := {}
+  if !pureImports then
+    let (dupFs, didxs) := checkDuplicateImports info hdr
+    findings := findings ++ dupFs
+    dupIdxs := didxs
+    findings := findings ++ checkOrphanedPrivate info importAllTargets
+  let (c', impFs) ← checkUnusedImports cache info hdr dupIdxs importAllTargets pureImports
+  findings := (findings ++ impFs).qsort fun a b =>
+    a.line < b.line || (a.line == b.line && (a.rule < b.rule || (a.rule == b.rule && a.name < b.name)))
+  return (c', findings)
+
+unsafe def run (libDir srcDir : System.FilePath) (scanAll pureImports : Bool)
+    (importAllFile? : Option System.FilePath) : IO UInt32 := do
+  initSearchPath (← findSysroot) (← collectSearchPaths libDir srcDir)
+  let hctx ← mkHeaderParserCtx
+  let stdout ← IO.getStdout
+  let mut importAllTargets : NameSet := {}
+  if let some p := importAllFile? then
+    if ← p.pathExists then
+      for line in (← IO.FS.readFile p).splitOn "\n" do
+        let t := line.trimAscii.toString
+        if !t.isEmpty then importAllTargets := importAllTargets.insert t.toName
+  let targets : Array Name ←
+    if scanAll then
+      let mut mods : Array Name := #[]
+      for rootDir in #["CslibFrontier", "CslibFrontierTests"] do
+        mods ← discoverOleans libDir (libDir / rootDir) mods
+      pure <| mods.qsort (fun a b => a.toString < b.toString)
+    else
+      let stdin ← IO.getStdin
+      let mut reqs : Array Name := #[]
+      repeat
+        let line ← stdin.getLine
+        if line.isEmpty then break
+        let trimmed := line.trimAscii.toString
+        if trimmed.isEmpty then continue
+        let modStr := match trimmed.splitOn "\t" with | m :: _ => m | [] => trimmed
+        reqs := reqs.push modStr.toName
+      pure reqs
+  -- Also record any `import all` edges directly among the target modules (for standalone runs/fixtures).
+  let mut cache : ClosureCache := { libDir, srcDir }
+  if importAllFile?.isNone then
+    for mod in targets do
+      let (c', imps) ← readDirectImports cache mod; cache := c'
+      for imp in imps do
+        if imp.importAll then importAllTargets := importAllTargets.insert imp.module
+  let mut scanned := 0
+  let mut extraModUsesCount := 0
+  let mut missing : Array String := #[]
+  let mut incomplete : Array String := #[]
+  for mod in targets do
+    let loaded ←
+      try
+        pure (Except.ok (← loadModInfo libDir srcDir mod))
+      catch e =>
+        pure (Except.error e)
+    match loaded with
+    | .error e => incomplete := incomplete.push s!"{modToRelPath mod}: {e}"
+    | .ok none => missing := missing.push mod.toString
+    | .ok (some (info, regions)) =>
+      scanned := scanned + 1
+      extraModUsesCount := extraModUsesCount + info.extraModUses.size
+      unless info.hasIlean do incomplete := incomplete.push s!"{info.relPath}: missing `.ilean` output"
+      let (cache', fs) ← checkModule hctx cache info importAllTargets pureImports
+      cache := cache'
+      for f in fs do stdout.putStrLn f.toJson.compress
+      if regions.isEmpty then stdout.flush
+  stdout.putStrLn <| Json.compress <| Json.mkObj [
+    ("summary", Lean.toJson true), ("scanned", Lean.toJson scanned),
+    ("extraModUses", Lean.toJson extraModUsesCount),
+    ("missing", Lean.toJson missing), ("incomplete", Lean.toJson incomplete)
+  ]
+  if cache.regions.isEmpty then stdout.flush
+  return 0
+
+end DeadCode
+
+/-! ## Projections: Positional tuple projection chains (`#1764`) -/
+namespace Projections
+
+open Core
+
+structure ProjFinding where
+  path : String
+  line : Nat
+  startLine : Nat
+  endLine : Nat
+  decl : String
+  chain : String
+  deriving Inhabited
+
+def ProjFinding.toJson (f : ProjFinding) : Json :=
+  Json.mkObj [("rule", Lean.toJson "projection-chain"), ("path", Lean.toJson f.path),
+    ("line", Lean.toJson f.line), ("startLine", Lean.toJson f.startLine),
+    ("endLine", Lean.toJson f.endLine), ("decl", Lean.toJson f.decl), ("chain", Lean.toJson f.chain)]
+
+def isTupleStruct (s : Name) : Bool :=
+  s == ``Prod || s == ``PProd || s == ``Sigma || s == ``PSigma
+
+def tupleProjInfo? (n : Name) : Option (Name × String) :=
+  match n with
+  | .str p "fst" => if isTupleStruct p then some (p, ".1") else none
+  | .str p "snd" => if isTupleStruct p then some (p, ".2") else none
+  | _ => none
+
+/-- Peel a tuple projection head, returning `(structName, stepLabel, projectedExpr, coreExpr, extraArgs)`. -/
+def splitProjHead? (e : Expr) : Option (Name × String × Expr × Expr × Array Expr) :=
+  let e' := e.consumeMData
+  match e' with
+  | .proj s idx inner =>
+    if isTupleStruct s && idx ≤ 1 then some (s, if idx == 0 then ".1" else ".2", inner, e', #[]) else none
+  | _ =>
+    if !e'.isApp then none else
+    let fn := e'.getAppFn.consumeMData; let args := e'.getAppArgs
+    match fn with
+    | .const n _ =>
+      if args.size ≥ 3 then
+        (tupleProjInfo? n).map fun (s, lbl) => (s, lbl, args[2]!, mkAppN fn (args.extract 0 3), args.extract 3 args.size)
+      else none
+    | .proj s idx inner =>
+      if isTupleStruct s && idx ≤ 1 then some (s, if idx == 0 then ".1" else ".2", inner, fn, args) else none
+    | _ => none
+
+/-- Peel one exact tuple projection step (no extra applied arguments). -/
+def projStep? (e : Expr) : Option (Name × String × Expr) :=
+  match splitProjHead? e with
+  | some (s, lbl, inner, _, extra) => if extra.isEmpty then some (s, lbl, inner) else none
+  | none => none
+
+/-- Efficiency predicates exempt from the projection-chain rule (`CONTRIBUTING.md`). -/
+def isEfficiencyPred (n : Name) : Bool :=
+  match n with
+  | .str _ s =>
+    (s.startsWith "Computable" && hasSub (dropPrefixStr s "Computable") "In") ||
+      s.startsWith "IsPPT" || s.startsWith "IsOraclePPT" || s.startsWith "PolyTimeComputable" || s == "Refines"
+  | _ => false
+
+def isMatcherOrRecursor (fn : Name) : Bool :=
+  match fn with
+  | .str _ s => s.startsWith "match_" || ["casesOn", "recOn", "rec", "brecOn", "binductionOn"].contains s
+  | _ => false
+
+partial def isAccessorBody (env? : Option Environment := none) : Expr → Bool
+  | .mdata _ b | .lam _ _ b _ => isAccessorBody env? b
+  | e => go e 0
+where
+  go (cur : Expr) (depth : Nat) : Bool :=
+    let cur' := cur.consumeMData
+    match projStep? cur' with
+    | some (_, _, inner) => go inner (depth + 1)
+    | none =>
+      match cur' with
+      | .proj _ _ inner => go inner depth
+      | .bvar _ => depth ≥ 2
+      | _ =>
+        match env? with
+        | some env =>
+          if cur'.isApp then
+            match cur'.getAppFn.consumeMData with
+            | .const n _ =>
+              match env.getProjectionFnInfo? n with
+              | some pinfo =>
+                let args := cur'.getAppArgs
+                if args.size == pinfo.numParams + 1 then go args[pinfo.numParams]! depth else false
+              | none => false
+            | _ => false
+          else false
+        | none => false
+
+partial def countLeadingForalls : Expr → Nat
+  | .mdata _ b => countLeadingForalls b
+  | .forallE _ _ b _ => 1 + countLeadingForalls b
+  | _ => 0
+
+partial def peelBinders (isLam : Bool) (n : Nat) (e : Expr) (lp : List Bool := []) : Expr × List Bool :=
+  if n == 0 then (e, lp) else
+  match isLam, e.consumeMData with
+  | true, .lam _ _ b _ => peelBinders true (n - 1) b (false :: lp)
+  | false, .forallE _ _ b _ => peelBinders false (n - 1) b (false :: lp)
+  | _, _ => (e, lp)
+
+/-- Fast sound pure-`Expr` pre-filter (no `importModules`): whether `e` may contain any chain. -/
+partial def exprHasCandidate (lp : List Bool) (e : Expr) : Bool :=
+  let e' := e.consumeMData
+  if e'.isApp && e'.getAppFn.consumeMData.constName?.any isEfficiencyPred then false
+  else match splitProjHead? e' with
+  | some (_, _, inner, _, extraArgs) =>
+    let rec peel (cur : Expr) (d : Nat) : Nat × Expr :=
+      match projStep? cur with | some (_, _, nxt) => peel nxt (d + 1) | none => (d, cur.consumeMData)
+    let (depth, base) := peel inner 1
+    let isAlias := match base with | .bvar idx => lp[idx]?.getD false | _ => false
+    depth ≥ 2 || isAlias || exprHasCandidate lp base || extraArgs.any (exprHasCandidate lp)
+  | none =>
+    match e' with
+    | .forallE _ t b _ | .lam _ t b _ => exprHasCandidate lp t || exprHasCandidate (false :: lp) b
+    | .letE n t v b _ =>
+      let isProj := !n.hasMacroScopes && !n.isAnonymous && (projStep? v).isSome
+      exprHasCandidate lp t || exprHasCandidate lp v || exprHasCandidate (isProj :: lp) b
+    | .app f a => exprHasCandidate lp f || exprHasCandidate lp a
+    | .proj _ _ b => exprHasCandidate lp b
+    | _ => false
+
+def isCertAttrItem (cs : Array Char) (s e : Nat) : Bool :=
+  let toks := (tokenizeWordList (String.ofList (cs.extract s e).toList)).toList
+  let toks := match toks with | "local" :: r | "scoped" :: r => r | r => r
+  match toks with | nm :: _ => nm == "program_certificate" || nm == "fun_prop" | [] => false
+
+/-- Parse top-level attribute names from `@[...]` blocks in `text`, respecting nested brackets. -/
+def headerCertAttrs (text : String) : Bool := Id.run do
+  let cs := text.toList.toArray; let n := cs.size; let mut i : Nat := 0
+  while i + 1 < n do
+    if cs[i]! == '@' && cs[i + 1]! == '[' then
+      let mut j : Nat := i + 2; let mut depth : Nat := 0; let mut st : Nat := j
+      while j < n do
+        let ch := cs[j]!
+        if ch == '[' || ch == '(' || ch == '{' || ch == '⟨' || ch == '⦃' then depth := depth + 1
+        else if ch == ']' && depth == 0 then
+          if isCertAttrItem cs st j then return true
+          j := j + 1; break
+        else if ch == ']' || ch == ')' || ch == '}' || ch == '⟩' || ch == '⦄' then
+          if depth > 0 then depth := depth - 1
+        else if ch == ',' && depth == 0 then
+          if isCertAttrItem cs st j then return true
+          st := j + 1
+        j := j + 1
+      i := j
+    else i := i + 1
+  return false
+
+/-- Whether `[lo, selLo]` declares a user-written declaration (not `enc_structure`/`dec_inductive` etc.). -/
+def hasUserDeclKeyword (codeLines : Array String) (lo selLo : Nat) : Bool := Id.run do
+  let macroKws := ["enc_structure", "word_enc_structure", "enc_inductive",
+    "dec_structure", "dec_inductive", "port_equiv", "derive_encoding"]
+  let declKws := ["theorem", "lemma", "def", "abbrev", "instance", "opaque", "axiom",
+    "structure", "class", "inductive", "coinductive"]
+  let mut found := false
+  for ln in [max 1 lo : min codeLines.size selLo + 1] do
+    let ws := tokenizeWords codeLines[ln - 1]!
+    if macroKws.any ws.contains then return false
+    if declKws.any ws.contains then found := true
+  return found
+
+/-- Whether declaration at `[lo, selLo]` carries `@[program_certificate]` or `@[fun_prop]`. -/
+def hasCertAttr (codeLines : Array String) (lo selLo : Nat) : Bool := Id.run do
+  let mut startLn := max 1 lo; let mut k := startLn - 1; let mut steps := 0
+  while k ≥ 1 && steps < 6 do
+    let s := (codeLines[k - 1]!).trimAscii.toString
+    if s.isEmpty then break
+    let ws := tokenizeWords s
+    if hasSub s "@[" || ["in", "set_option", "open", "omit", "include"].any ws.contains ||
+        s.startsWith "]" || s.startsWith "," then
+      startLn := k; k := k - 1; steps := steps + 1
+    else break
+  let mut hdr := ""
+  for ln in [startLn : min codeLines.size selLo + 1] do hdr := hdr ++ codeLines[ln - 1]! ++ "\n"
+  return headerCertAttrs hdr
+
+def isOpenDelim (c : Char) : Bool := c == '(' || c == '[' || c == '{' || c == '⟨' || c == '⦃'
+def isCloseDelim (c : Char) : Bool := c == ')' || c == ']' || c == '}' || c == '⟩' || c == '⦄'
+
+/-- Split `s` at the first top-level return-type `:` (not `:=` or `::`). -/
+def splitTopColon (s : String) : String × String := Id.run do
+  let cs := s.toList.toArray; let n := cs.size; let mut d : Nat := 0
+  for i in [0 : n] do
+    let c := cs[i]!
+    if isOpenDelim c then d := d + 1
+    else if isCloseDelim c then d := d - 1
+    else if d == 0 && c == ':' && !(i > 0 && cs[i - 1]! == ':') &&
+        !(i + 1 < n && (cs[i + 1]! == '=' || cs[i + 1]! == ':')) then
+      return (String.ofList (cs.extract 0 i).toList, String.ofList (cs.extract (i + 1) n).toList)
+  return (s, "")
+
+/-- Extract binder names from `(x : ...)`, `{x : ...}`, `[x : ...]`, `⦃x : ...⦄` (and, when
+`anyDepth`, bare `∀`/`Π`/`forall` binders before `:`). -/
+def extractBinderNames (s : String) (anyDepth allowUntyped : Bool := false)
+    (init : Std.HashSet String := {}) : Std.HashSet String := Id.run do
+  let mut res := init; let cs := s.toList.toArray; let n := cs.size; let mut i := 0; let mut depth := 0
+  let readBinders (start : Nat) (allowClose : Bool) (acc : Std.HashSet String) := Id.run do
+    let mut j := start; let mut names : Array String := #[]
+    while j < n do
+      while j < n && (cs[j]! == ' ' || cs[j]! == '\t' || cs[j]! == '\n') do j := j + 1
+      if j < n && cs[j]! == ':' then
+        return if !(j + 1 < n && (cs[j + 1]! == '=' || cs[j + 1]! == ':')) then names.foldl (·.insert ·) acc else acc
+      if allowClose && j < n && (cs[j]! == ')' || cs[j]! == '}' || cs[j]! == '⦄') then
+        return names.foldl (·.insert ·) acc
+      let st := j; while j < n && isIdentChar cs[j]! do j := j + 1
+      if j == st then return acc
+      names := names.push (String.ofList (cs.extract st j).toList)
+    return acc
+  while i < n do
+    let c := cs[i]!
+    if isOpenDelim c then
+      if (anyDepth || depth == 0) && c != '⟨' then res := readBinders (i + 1) (allowUntyped && c != '[') res
+      depth := depth + 1; i := i + 1
+    else if isCloseDelim c then depth := depth - 1; i := i + 1
+    else if anyDepth && (c == '∀' || c == 'Π') then res := readBinders (i + 1) false res; i := i + 1
+    else if anyDepth && isIdentChar c then
+      let st := i; while i < n && isIdentChar cs[i]! do i := i + 1
+      if (st == 0 || cs[st - 1]! != '.') && String.ofList (cs.extract st i).toList == "forall" then
+        res := readBinders i false res
+    else i := i + 1
+  return res
+
+def hasTupleProjToken (s : String) (allowBareFstSnd : Bool := false) : Bool := Id.run do
+  let ws := tokenizeWords s
+  if ["Prod", "PProd", "Sigma", "PSigma"].any ws.contains then return true
+  if allowBareFstSnd && (ws.contains "fst" || ws.contains "snd") then return true
+  let cs := s.toList.toArray; let n := cs.size
+  for i in [0 : n] do
+    if cs[i]! == '.' then
+      let st := i + 1; let mut ed := st
+      while ed < n && isIdentChar cs[ed]! do ed := ed + 1
+      let tok := String.ofList (cs.extract st ed).toList
+      if tok == "1" || tok == "2" || tok == "fst" || tok == "snd" then return true
+  return false
+
+/-- Active `(allSecVars, projSecVars)` from unclosed `section`/`namespace`/`mutual` scopes above `lo`. -/
+def sectionVarNamesAbove (codeLines : Array String) (lo : Nat) : Std.HashSet String × Std.HashSet String := Id.run do
+  let mut frames : Array (Std.HashSet String × Std.HashSet String) := #[({}, {})]
+  let mut inVar := false; let mut varInd := 0; let mut buf := ""
+  let flush (s : String) (fs : Array (Std.HashSet String × Std.HashSet String)) :=
+    let (a, p) := fs.back!
+    fs.set! (fs.size - 1) (extractBinderNames s false true a, if hasTupleProjToken s then extractBinderNames s false true p else p)
+  let scopeN : List String → Nat | nm :: _ => max 1 (nm.splitOn ".").length | [] => 1
+  for i in [0 : min codeLines.size (lo - 1)] do
+    let ln := codeLines[i]!; let t := ln.trimAscii.toString
+    let words := ((t.splitOn " ").flatMap (·.splitOn "\t")).filter (!·.isEmpty)
+    let isVar := words.head? == some "variable"
+    let (pushN, popN) := match words with
+      | "end" :: r => (0, scopeN r) | "mutual" :: _ => (1, 0)
+      | "section" :: r | "namespace" :: r | "public" :: "section" :: r | "noncomputable" :: "section" :: r
+      | "public" :: "noncomputable" :: "section" :: r | "noncomputable" :: "public" :: "section" :: r => (scopeN r, 0)
+      | _ => (0, 0)
+    if inVar && (isVar || pushN > 0 || popN > 0 || t.isEmpty || indentOf ln ≤ varInd) then
+      frames := flush buf frames; inVar := false; buf := ""
+    if isVar then inVar := true; varInd := indentOf ln; buf := ln ++ "\n"
+    else if inVar then buf := buf ++ ln ++ "\n"
+    else if pushN > 0 then for _ in [0 : pushN] do frames := frames.push ({}, {})
+    else if popN > 0 then for _ in [0 : popN] do if frames.size > 1 then frames := frames.pop
+  if inVar then frames := flush buf frames
+  return frames.foldl (init := ({}, {})) fun (av, pv) (a, p) => (a.fold (·.insert ·) av, p.fold (·.insert ·) pv)
+
+/-- Find top-level `:=` or `where` split index (tracking nested delimiters and statement-local binders). -/
+def topLevelBodySplit (s : String) (depth pending : Nat) : Option Nat × Nat × Nat := Id.run do
+  let cs := s.toList.toArray; let n := cs.size; let mut d := depth; let mut p := pending; let mut i := 0
+  while i < n do
+    let c := cs[i]!
+    if isOpenDelim c then d := d + 1; i := i + 1
+    else if isCloseDelim c then d := d - 1; i := i + 1
+    else if d == 0 then
+      if c == ':' && i + 1 < n && cs[i + 1]! == '=' then
+        if p == 0 then return (some i, d, p)
+        p := p - 1; i := i + 2
+      else if c == '←' || (c == '<' && i + 1 < n && cs[i + 1]! == '-') then
+        p := p - 1; i := i + (if c == '←' then 1 else 2)
+      else if isIdentChar c then
+        let st := i; while i < n && isIdentChar cs[i]! do i := i + 1
+        if st == 0 || cs[st - 1]! != '.' then
+          let tok := String.ofList (cs.extract st i).toList
+          if tok == "where" then return (some st, d, p)
+          if tok == "let" || tok == "letI" || tok == "have" || tok == "haveI" then p := p + 1
+      else i := i + 1
+    else i := i + 1
+  return (none, d, p)
+
+/-- Declared binder names (header before `:` plus conclusion binders after `:`) and signature end line. -/
+def declSigBindersAndEnd (codeLines : Array String) (selLo hi : Nat) : Std.HashSet String × Nat := Id.run do
+  let mut sig := ""; let mut d := 0; let mut p := 0; let mut endLn := hi
+  for ln in [max 1 selLo : min codeLines.size hi + 1] do
+    let s := codeLines[ln - 1]!; let (split?, d', p') := topLevelBodySplit s d p; d := d'; p := p'
+    match split? with
+    | some idx => sig := sig ++ String.ofList ((s.toList.toArray.extract 0 idx).toList) ++ "\n"; endLn := ln; break
+    | none => sig := sig ++ s ++ "\n"
+  let (hdr, concl) := splitTopColon sig
+  return (extractBinderNames concl true false (extractBinderNames hdr false false {}), endLn)
+
+/-- Whether comment/string-stripped `declSrc` syntactically evidences dotted chain `chain`
+(used only to drop `abbrev`-unfolding chains inside `inferInstanceAs`/`Decidable.intro`). -/
+def sourceConfirmsChain (declSrc : String) (chain : String) : Bool := Id.run do
+  if !chain.startsWith "." then return true
+  if ["Prod.fst", "Prod.snd", "PProd.fst", "PProd.snd", "Sigma.fst", "Sigma.snd", "PSigma.fst", "PSigma.snd", "|>"].any
+      (hasSub declSrc ·) then return true
+  let steps := ((chain.splitOn ".").filter (!·.isEmpty)).toArray
+  if steps.size < 2 then return true
+  let matchStep (st tok : String) := (st == "1" && (tok == "1" || tok == "fst")) || (st == "2" && (tok == "2" || tok == "snd"))
+  let cs := declSrc.toList.toArray; let n := cs.size
+  let dotTok (pos : Nat) : Option (String × Nat) := Id.run do
+    if pos < n && cs[pos]! == '.' then
+      let st := pos + 1; let mut ed := st; while ed < n && isIdentChar cs[ed]! do ed := ed + 1
+      if ed > st then return some (String.ofList (cs.extract st ed).toList, ed)
+    return none
+  for i in [0 : n] do
+    if let some (tok1, next1) := dotTok i then
+      let mut j := next1
+      while j < n && (cs[j]! == ' ' || cs[j]! == '\t' || cs[j]! == '\n' || isCloseDelim cs[j]!) do j := j + 1
+      if let some (tok2, _) := dotTok j then
+        for k in [0 : steps.size - 1] do
+          if matchStep steps[k]! tok1 && matchStep steps[k + 1]! tok2 then return true
+  return false
+
+/-- Compute which arguments of `fn` applied to `args` are explicit user arguments. -/
+def explicitArgMask (fn : Expr) (args : Array Expr) : MetaM (Array Bool) := do
+  let fnName? := fn.consumeMData.constName?
+  let skipMotive := fnName?.any isMatcherOrRecursor; let isNatFix := fnName? == some ``WellFounded.Nat.fix
+  let mut ty ← try Meta.inferType fn catch _ => return Array.replicate args.size true
+  let mut mask : Array Bool := Array.mkEmpty args.size
+  for i in [0 : args.size] do
+    ty ← try Meta.whnfD ty catch _ => pure ty
+    match ty with
+    | .forallE bName _ b bi =>
+      mask := mask.push (bi.isExplicit && !(skipMotive && bName == `motive) && !(isNatFix && i == 2))
+      ty := b.instantiate1 args[i]!
+    | _ => mask := mask.push true
+  return mask
+
+def isBelowType (t : Expr) : Bool :=
+  match t.consumeMData.getAppFn.consumeMData with | .const (.str _ s) _ => s == "below" || s == "ibelow" | _ => false
+
+def headConstIs (t : Expr) (c : Name) : Bool := t.consumeMData.getAppFn.consumeMData.constName? == some c
+
+partial def isSyntheticRootChain (skipPProd skipPSigma : Std.HashSet FVarId) (e : Expr) : Bool := go e none
+where
+  go (cur : Expr) (req? : Option Name) : Bool :=
+    match projStep? cur with
+    | some (s, _, nxt) => if req?.all (· == s) && (s == ``PProd || s == ``PSigma) then go nxt (some s) else false
+    | none => match cur.consumeMData, req? with
+      | .fvar fv, some s => (s == ``PProd && skipPProd.contains fv) || (s == ``PSigma && skipPSigma.contains fv)
+      | _, _ => false
+
+structure ScanCfg where
+  declSrc : String
+  skipVars : Std.HashSet String := {}
+  allSecVars : Std.HashSet String := {}
+  declBinders : Std.HashSet String := {}
+  isBelow : Bool := false
+
+/-- Exact `MetaM` walker collecting projection-chain labels outside proofs, implicit args,
+efficiency predicates, and compiler-synthesized recursion projections. -/
+partial def scanExprMeta (cfg : ScanCfg) (inBody inSynth atTopForall : Bool)
+    (letProjs : Std.HashMap FVarId (Name × String)) (skipPProd skipPSigma : Std.HashSet FVarId)
+    (hits : IO.Ref (Array String)) (e : Expr) : MetaM Unit := do
+  if ← (try Meta.isProof e catch _ => pure false) then return
+  let e' := e.consumeMData
+  if e'.isApp && e'.getAppFn.consumeMData.constName?.any isEfficiencyPred then return
+  if let some (firstStruct, firstLbl, inner, core, extraArgs) := splitProjHead? e' then
+    let rec peel (cur : Expr) (acc : List (Name × String)) : List (Name × String) × Expr :=
+      match projStep? cur with | some (s, lbl, nxt) => peel nxt ((s, lbl) :: acc) | none => (acc, cur.consumeMData)
+    let (rawSteps, base) := peel inner [(firstStruct, firstLbl)]
+    let steps : List (Name × String) := match base with
+      | .fvar fv =>
+        if skipPProd.contains fv then rawSteps.dropWhile (fun p => p.1 == ``PProd)
+        else if skipPSigma.contains fv then rawSteps.dropWhile (fun p => p.1 == ``PSigma)
+        else rawSteps
+      | _ => rawSteps
+    if steps.length ≥ 2 then
+      let ch := String.join (steps.map (fun p => p.2))
+      if !inSynth || sourceConfirmsChain cfg.declSrc ch then hits.modify (·.push ch)
+      scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits base
+    else if steps.length == 1 then
+      match base with
+      | .fvar fv =>
+        if let some (varName, rhsLbl) := letProjs[fv]? then
+          hits.modify (·.push s!"{varName}{steps[0]!.2} (via let {varName} := …{rhsLbl})")
+      | _ => scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits base
+    if !extraArgs.isEmpty then
+      let mask ← explicitArgMask core extraArgs
+      for i in [0 : extraArgs.size] do
+        if mask[i]! then scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits extraArgs[i]!
+    return
+  match e' with
+  | .forallE n t b bi =>
+    let isSecVar := !inBody && atTopForall &&
+      ((bi.isInstImplicit && n.hasMacroScopes) ||
+       (cfg.allSecVars.contains n.toString && !cfg.declBinders.contains n.toString))
+    unless isSecVar && !n.isAnonymous && cfg.skipVars.contains n.toString do
+      scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits t
+    Meta.withLocalDecl n bi t fun x =>
+      scanExprMeta cfg inBody inSynth isSecVar letProjs skipPProd skipPSigma hits (b.instantiate1 x)
+  | .lam n t b bi =>
+    unless inBody do scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits t
+    Meta.withLocalDecl n bi t fun x =>
+      let sp := if cfg.isBelow && isBelowType t then skipPProd.insert x.fvarId! else skipPProd
+      scanExprMeta cfg inBody inSynth false letProjs sp skipPSigma hits (b.instantiate1 x)
+  | .letE n t v b _ =>
+    unless inBody do scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits t
+    if ← (try Meta.isProp t catch _ => pure false) then
+      Meta.withLetDecl n t v fun x => scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits (b.instantiate1 x)
+    else
+      scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits v
+      let synthRoot := isSyntheticRootChain skipPProd skipPSigma v
+      let rhsLbl? := if synthRoot || n.hasMacroScopes || n.isAnonymous then none else (projStep? v).map (·.2.1)
+      Meta.withLetDecl n t v fun x =>
+        let lp := match rhsLbl? with | some lbl => letProjs.insert x.fvarId! (n, lbl) | none => letProjs
+        let sp := if synthRoot && (headConstIs t ``PProd || isBelowType t) then skipPProd.insert x.fvarId! else skipPProd
+        let ss := if synthRoot && headConstIs t ``PSigma then skipPSigma.insert x.fvarId! else skipPSigma
+        scanExprMeta cfg inBody inSynth false lp sp ss hits (b.instantiate1 x)
+  | .app _ _ =>
+    let fn := e'.getAppFn; let args := e'.getAppArgs; let fnName? := fn.consumeMData.constName?
+    let inSynth' := inSynth || fnName? == some ``Decidable.intro
+    let wfIdx? := if fnName? == some ``WellFounded.Nat.fix then some 3 else if fnName? == some ``WellFounded.fix then some 4 else none
+    scanExprMeta cfg inBody inSynth' false letProjs skipPProd skipPSigma hits fn
+    let mask ← explicitArgMask fn args
+    for i in [0 : args.size] do
+      if mask[i]! then
+        if wfIdx? == some i then
+          if let .lam n t b bi := args[i]!.consumeMData then
+            if headConstIs t ``PSigma then
+              Meta.withLocalDecl n bi t fun x =>
+                scanExprMeta cfg inBody inSynth' false letProjs skipPProd (skipPSigma.insert x.fvarId!) hits (b.instantiate1 x)
+              continue
+        scanExprMeta cfg inBody inSynth' false letProjs skipPProd skipPSigma hits args[i]!
+  | .proj _ _ b => scanExprMeta cfg inBody inSynth false letProjs skipPProd skipPSigma hits b
+  | _ => pure ()
+
+inductive BodyTarget | self | direct (h : Name) (isBelow : Bool) | mutualWF (h : Name) (path : List Bool) | mutualFix (h : Name) (path : List Bool)
+inductive CandKind | typeOnly | defWithBody (canBeAccessor : Bool) (target : BodyTarget) | induct (numParams : Nat) (ctors : Array Name)
+
+structure CandidateDecl where
+  relPath : String
+  name : Name
+  userDecl : String
+  line : Nat
+  startLine : Nat
+  endLine : Nat
+  kind : CandKind
+  skipVars : Std.HashSet String
+  allSecVars : Std.HashSet String
+  declBinders : Std.HashSet String
+  declSrc : String
+  usesInferInstanceAs : Bool
+
+def peelAllLams : Expr → Expr | .mdata _ b | .lam _ _ b _ => peelAllLams b | e => e
+
+partial def peelPSumPath (e : Expr) : List Bool :=
+  let e' := e.consumeMData
+  if !e'.isApp then [] else match e'.getAppFn.consumeMData with
+    | .const ``PSum.inl _ => [false]
+    | .const ``PSum.inr _ => true :: (e'.getAppArgs.back?.map peelPSumPath |>.getD [])
+    | _ => []
+
+partial def peelPProdCall (e : Expr) (acc : List Bool := []) : Expr × List Bool :=
+  let e' := e.consumeMData
+  match e' with
+  | .proj s idx inner => if s == ``PProd && idx ≤ 1 then peelPProdCall inner ((idx == 1) :: acc) else (e', acc)
+  | _ => if e'.isApp then peelPProdCall e'.getAppFn acc else (e', acc)
+
+def resolveBodyTarget (fullMap : Std.HashMap Name ConstantInfo) (userMap : Std.HashMap Name Name)
+    (ci : ConstantInfo) (val : Expr) : BodyTarget × Expr × Expr :=
+  let uDecl := privateToUserName ci.name
+  let find? (suf : Name) :=
+    let nm := uDecl ++ suf
+    let hit? := fullMap[nm]?.map (nm, ·) |>.orElse fun _ => userMap[nm]?.bind fun r => fullMap[r]?.map (r, ·)
+    hit?.bind fun (r, hci) => (hci.value? (allowOpaque := true)).map (r, hci, ·)
+  if let some (h, hci, hv) := find? `_unsafe_rec then (.direct h false, hci.type, hv)
+  else if let some (h, hci, hv) := find? `_sunfold then (.direct h false, hci.type, hv)
+  else if let some (h, hci, hv) := find? `_f then (.direct h true, hci.type, hv)
+  else if let some (h, hci, hv) := find? `_unary then (.direct h false, hci.type, hv)
+  else
+    let core := peelAllLams val
+    let mutWF? := if !core.isApp then none else match core.getAppFn.consumeMData with
+      | .const h _ => if (privateToUserName h).toString.endsWith "._mutual" then
+          fullMap[h]?.bind fun hci => (hci.value? (allowOpaque := true)).map
+            (.mutualWF h (core.getAppArgs.back?.map peelPSumPath |>.getD []), hci.type, ·)
+        else none
+      | _ => none
+    mutWF?.getD <|
+      let (hd, pprodPath) := peelPProdCall core
+      let mutFix? : Option (BodyTarget × Expr × Expr) := match hd with
+        | .const h _ => if (privateToUserName h).toString.endsWith ".mutual" then
+            fullMap[h]?.bind fun hci => (hci.value? (allowOpaque := true)).bind fun hv =>
+              let hc := peelAllLams hv
+              if hc.isApp && hc.getAppFn.consumeMData.constName?.any (fun n => n.toString.startsWith "Lean.Order.") then
+                some (.mutualFix h pprodPath, hci.type, hv)
+              else none
+          else none
+        | _ => none
+      mutFix?.getD (.self, ci.type, val)
+
+def cloneName : Name → Name
+  | .anonymous => .anonymous
+  | .str p s => .str (cloneName p) (String.ofList s.toList)
+  | .num p i => .num (cloneName p) (toString i).toNat!
+
+def cloneTarget : BodyTarget → BodyTarget
+  | .self => .self
+  | .direct h b => .direct (cloneName h) b
+  | .mutualWF h p => .mutualWF (cloneName h) p
+  | .mutualFix h p => .mutualFix (cloneName h) p
+
+/-- Lightweight per-module pre-filter (reads only `.olean` parts, freeing their regions before returning). -/
+unsafe def prefilterModule (libDir srcDir : System.FilePath) (modName : Name) :
+    IO (Option (Array CandidateDecl)) := do
+  let base := (libDir / System.FilePath.mk (modName.toString.replace "." "/")).addExtension "olean"
+  unless ← base.pathExists do return none
+  let (expData, srvData, fullData, regions) ← readModuleParts base
+  try
+    let mut exportedNames : NameSet := {}; for c in expData.constants do exportedNames := exportedNames.insert c.name
+    let mut ranges : NameMap DeclarationRanges := {}
+    let mut instances : NameSet := {}; let mut projections : NameSet := {}; let mut certDecls : NameSet := {}
+    for entries in #[expData.entries, srvData.entries, fullData.entries] do
+      for (ext, es) in entries do
+        let uext := privateToUserName ext
+        if ext == `Lean.declRangeExt then
+          for e in es do let (n, r) := (unsafeCast e : Name × DeclarationRanges); ranges := ranges.insert n r
+        else if ext == `Lean.projectionFnInfoExt then
+          for e in es do projections := projections.insert (unsafeCast e : Name × ProjectionFunctionInfo).1
+        else if ext == `Lean.Meta.instanceExtension then
+          for e in es do
+            let ent := match (unsafeCast e : ScopedEnvExtension.Entry Meta.InstanceEntry) with | .global a | .scoped _ a => a
+            if let some n := ent.globalName? then instances := instances.insert n
+        else if uext == `Cslib.Tactic.certificateExt then
+          for e in es do
+            let nm := match (unsafeCast e : ScopedEnvExtension.Entry ((Name × Name × Bool) × Name × Array Name)) with
+              | .global p | .scoped _ p => p.2.1
+            certDecls := certDecls.insert nm
+    let mut fullMap : Std.HashMap Name ConstantInfo := {}; let mut userMap : Std.HashMap Name Name := {}
+    for c in fullData.constants do
+      fullMap := fullMap.insert c.name c
+      if isPrivateName c.name then userMap := userMap.insert (privateToUserName c.name) c.name
+    let mut rawCands : Array (ConstantInfo × DeclarationRanges × CandKind) := #[]
+    for ci in fullData.constants do
+      if !exportedNames.contains ci.name || isPrivateName ci.name || certDecls.contains ci.name ||
+          projections.contains ci.name || isGenerated ci.name then continue
+      let some r := ranges.find? ci.name | continue
+      match ci with
+      | .thmInfo v | .axiomInfo v =>
+        if exprHasCandidate [] v.type then rawCands := rawCands.push (ci, r, .typeOnly)
+      | .defnInfo _ | .opaqueInfo _ =>
+        let some val := ci.value? (allowOpaque := true) | continue
+        let isOpaque := match ci with | .opaqueInfo _ => true | _ => false
+        let isInst := !isOpaque && instances.contains ci.name
+        let (target, bTy, bVal) := resolveBodyTarget fullMap userMap ci val
+        let isRec := match target with | .self => false | _ => true
+        let checkBody := isOpaque || isInst || isRec || !isAccessorBody none val
+        let (bodyCore, lp) := peelBinders true (countLeadingForalls bTy) bVal
+        if exprHasCandidate [] ci.type || (checkBody && exprHasCandidate lp bodyCore) then
+          rawCands := rawCands.push (ci, r, if checkBody then .defWithBody (!isOpaque && !isInst && !isRec) target else .typeOnly)
+      | .inductInfo v =>
+        let ctors := v.ctors.toArray
+        let hit := exprHasCandidate [] v.type || ctors.any fun cn =>
+          match fullMap[cn]? with
+          | some (.ctorInfo cv) => let (cb, lp) := peelBinders false v.numParams cv.type; exprHasCandidate lp cb
+          | _ => false
+        if hit then rawCands := rawCands.push (ci, r, .induct v.numParams ctors)
+      | .ctorInfo _ | .recInfo _ | .quotInfo _ => pure ()
+    if rawCands.isEmpty then return some #[]
+    let relPath := modToRelPath modName; let srcPath := srcDir / System.FilePath.mk relPath
+    let srcText ← if ← srcPath.pathExists then IO.FS.readFile srcPath else pure ""
+    let codeLines := ((stripComments srcText).splitOn "\n").toArray
+    let mut cands : Array CandidateDecl := #[]
+    for (ci, r, kind) in rawCands do
+      let lo := r.range.pos.line; let hi := r.range.endPos.line; let selLo := r.selectionRange.pos.line
+      if !hasUserDeclKeyword codeLines lo selLo || hasCertAttr codeLines lo selLo then continue
+      let (declBinders, sigEnd) := declSigBindersAndEnd codeLines selLo hi
+      let endLine := match kind with | .typeOnly => sigEnd | _ => hi
+      let mut declSrc := ""
+      for ln in [max 1 lo : min codeLines.size endLine + 1] do declSrc := declSrc ++ codeLines[ln - 1]! ++ "\n"
+      if !declSrc.isEmpty && !hasTupleProjToken declSrc true then continue
+      let (allSecVars, projSecVars) := sectionVarNamesAbove codeLines lo
+      let skipVars : Std.HashSet String :=
+        projSecVars.fold (init := {}) fun acc v => if declBinders.contains v then acc else acc.insert v
+      let name := cloneName ci.name
+      let clonedKind := match kind with
+        | .typeOnly => .typeOnly
+        | .defWithBody acc t => .defWithBody acc (cloneTarget t)
+        | .induct n ctors => .induct n (ctors.map cloneName)
+      cands := cands.push {
+        relPath, name, userDecl := (privateToUserName name).toString, line := selLo,
+        startLine := lo, endLine, kind := clonedKind, skipVars, allSecVars, declBinders, declSrc,
+        usesInferInstanceAs := hasSub declSrc "inferInstanceAs" }
+    return some cands
+  finally
+    for r in regions do r.free
+
+partial def scanMutualWFBranch (cfg : ScanCfg) (inSynth : Bool) (skipPSigma : Std.HashSet FVarId)
+    (hits : IO.Ref (Array String)) (path : List Bool) (e : Expr) : MetaM Unit := do
+  Meta.lambdaTelescope e fun xs core => do
+    let mut ss := skipPSigma
+    for x in xs do
+      let ld ← x.fvarId!.getDecl
+      if headConstIs ld.type ``PSigma && (ld.userName == `_x || ld.userName.hasMacroScopes) then ss := ss.insert x.fvarId!
+    match path with
+    | [] => scanExprMeta cfg true inSynth false {} {} ss hits core
+    | dir :: rest =>
+      let c := core.consumeMData
+      if c.isApp && c.getAppFn.consumeMData.constName? == some ``PSum.casesOn && c.getAppArgs.size ≥ 6 then
+        scanMutualWFBranch cfg inSynth ss hits rest (if dir then c.getAppArgs[5]! else c.getAppArgs[4]!)
+      else scanExprMeta cfg true inSynth false {} {} ss hits core
+
+partial def selectPProdBranch (path : List Bool) (e : Expr) : Expr :=
+  match path with
+  | [] => e
+  | dir :: rest =>
+    let e' := e.consumeMData
+    if e'.isApp && e'.getAppFn.consumeMData.constName? == some ``PProd.mk && e'.getAppArgs.size ≥ 4 then
+      selectPProdBranch rest (if dir then e'.getAppArgs[3]! else e'.getAppArgs[2]!)
+    else e'
+
+def verifyInEnv (env : Environment) (cands : Array CandidateDecl) : IO (Array ProjFinding) := do
+  let ctx : Core.Context := { fileName := "<FrontierLint.Projections>", fileMap := default }
+  let mut out : Array ProjFinding := #[]
+  for cand in cands do
+    let some ci := env.find? cand.name | continue
+    let hitsRef ← IO.mkRef (#[] : Array String)
+    let bodyCfg (isBelow := false) : ScanCfg := { declSrc := cand.declSrc, isBelow }
+    let baseCfg : ScanCfg := {
+      declSrc := cand.declSrc, skipVars := cand.skipVars, allSecVars := cand.allSecVars, declBinders := cand.declBinders }
+    let act : MetaM Unit := do
+      scanExprMeta baseCfg false false true {} {} {} hitsRef ci.type
+      match cand.kind with
+      | .defWithBody canBeAccessor .self =>
+        if let some val := ci.value? (allowOpaque := true) then
+          unless canBeAccessor && isAccessorBody (some env) val do
+            Meta.lambdaBoundedTelescope val (countLeadingForalls ci.type) fun _ body =>
+              scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} {} {} hitsRef body
+      | .defWithBody _ (.direct h isBelow) =>
+        if let some (hci, hv) := (env.find? h).bind fun c => (c.value? (allowOpaque := true)).map (c, ·) then
+          Meta.lambdaBoundedTelescope hv (countLeadingForalls hci.type) fun xs body => do
+            let mut sp : Std.HashSet FVarId := {}
+            if isBelow then for x in xs do if isBelowType (← x.fvarId!.getType) then sp := sp.insert x.fvarId!
+            scanExprMeta (bodyCfg isBelow) true cand.usesInferInstanceAs false {} sp {} hitsRef body
+      | .defWithBody _ (.mutualWF h path) =>
+        if let some hv := (env.find? h).bind (·.value? (allowOpaque := true)) then
+          Meta.lambdaTelescope hv fun _ core => do
+            let c := core.consumeMData; let fn? := c.getAppFn.consumeMData.constName?
+            let step? := if fn? == some ``WellFounded.Nat.fix then c.getAppArgs[3]? else if fn? == some ``WellFounded.fix then c.getAppArgs[4]? else none
+            match step? with
+            | some step => scanMutualWFBranch (bodyCfg) cand.usesInferInstanceAs {} hitsRef path step
+            | none => scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} {} {} hitsRef core
+      | .defWithBody _ (.mutualFix h path) =>
+        if let some hv := (env.find? h).bind (·.value? (allowOpaque := true)) then
+          Meta.lambdaTelescope hv fun _ core => do
+            match core.consumeMData.getAppArgs[2]?.map Expr.consumeMData with
+            | some (.lam n t b bi) =>
+              Meta.withLocalDecl n bi t fun x =>
+                scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} (({} : Std.HashSet FVarId).insert x.fvarId!) {} hitsRef
+                  (selectPProdBranch path (b.instantiate1 x))
+            | _ => scanExprMeta (bodyCfg) true cand.usesInferInstanceAs false {} {} {} hitsRef core
+      | .induct numParams ctors =>
+        for cn in ctors do
+          if let some (.ctorInfo cv) := env.find? cn then
+            Meta.forallBoundedTelescope cv.type (some numParams) fun _ ctorBody =>
+              scanExprMeta (bodyCfg) false false false {} {} {} hitsRef ctorBody
+      | .typeOnly => pure ()
+    discard <| act.toIO ctx { env }
+    for ch in (← hitsRef.get) do
+      out := out.push {
+        path := cand.relPath, line := cand.line, startLine := cand.startLine,
+        endLine := cand.endLine, decl := cand.userDecl, chain := ch }
+  return out
+
+unsafe def run (libDir srcDir : System.FilePath) (scanAll : Bool) : IO UInt32 := do
+  initSearchPath (← findSysroot) (← collectSearchPaths libDir srcDir)
+  let stdout ← IO.getStdout
+  let targets : Array Name ←
+    if scanAll then
+      pure <| (← discoverOleans libDir (libDir / "CslibFrontier")).qsort (·.toString < ·.toString)
+    else
+      let stdin ← IO.getStdin; let mut reqs : Array Name := #[]
+      repeat
+        let line ← stdin.getLine; if line.isEmpty then break
+        let trimmed := line.trimAscii.toString; if trimmed.isEmpty then continue
+        reqs := reqs.push ((trimmed.splitOn "\t").headD trimmed).toName
+      pure reqs
+  let mut scanned := 0; let mut missing : Array String := #[]; let mut incomplete : Array String := #[]
+  let mut byMod : Std.HashMap Name (Array CandidateDecl) := {}; let mut candMods : Array Name := #[]
+  for mod in targets do
+    let pre ←
+      try
+        pure (Except.ok (← prefilterModule libDir srcDir mod))
+      catch e =>
+        pure (Except.error e)
+    match pre with
+    | .error e => incomplete := incomplete.push s!"{modToRelPath mod}: {e}"
+    | .ok none => missing := missing.push mod.toString
+    | .ok (some cands) =>
+      scanned := scanned + 1
+      if !cands.isEmpty then byMod := byMod.insert mod cands; candMods := candMods.push mod
+  let mut allFindings : Array ProjFinding := #[]; let mut idx := 0
+  let verifyBatch (mods : Array Name) : IO (Array ProjFinding) := do
+    let env ← importModules (mods.map fun m => { module := m, importAll := true }) {} (level := .private)
+    try
+      let mut fs : Array ProjFinding := #[]
+      for m in mods do fs := fs ++ (← verifyInEnv env (byMod.getD m #[]))
+      return fs
+    finally
+      env.freeRegions
+  while idx < candMods.size do
+    let batch := candMods.extract idx (min candMods.size (idx + 16)); idx := idx + 16
+    try allFindings := allFindings ++ (← verifyBatch batch)
+    catch _ =>
+      for m in batch do
+        try allFindings := allFindings ++ (← verifyBatch #[m])
+        catch e => incomplete := incomplete.push s!"{modToRelPath m}: failed to import ({e})"
+  allFindings := allFindings.qsort fun a b =>
+    a.path < b.path || (a.path == b.path && (a.line < b.line ||
+      (a.line == b.line && (a.decl < b.decl || (a.decl == b.decl && a.chain < b.chain)))))
+  for f in allFindings do stdout.putStrLn f.toJson.compress
+  stdout.putStrLn <| Json.compress <| Json.mkObj [("summary", Lean.toJson true),
+    ("scanned", Lean.toJson scanned), ("missing", Lean.toJson missing), ("incomplete", Lean.toJson incomplete)]
+  return 0
+
+end Projections
+
+/-! ## CLI router (extensible for PR 4: `encodings`) -/
 
 unsafe def parseTacticsArgs :
     List String → System.FilePath → System.FilePath → Bool →
@@ -2006,6 +3675,22 @@ unsafe def parseTacticsArgs :
   | "--all" :: rest, libDir, srcDir, _ => parseTacticsArgs rest libDir srcDir true
   | flag :: _, _, _, _ => .error s!"unknown flag: {flag}"
 
+unsafe def parseDeadCodeArgs :
+    List String → System.FilePath → System.FilePath → Bool → Bool → Option System.FilePath →
+      Except String (System.FilePath × System.FilePath × Bool × Bool × Option System.FilePath)
+  | [], libDir, srcDir, scanAll, pureImports, iaFile => .ok (libDir, srcDir, scanAll, pureImports, iaFile)
+  | "--lib-dir" :: dir :: rest, _, srcDir, scanAll, pureImports, iaFile =>
+    parseDeadCodeArgs rest dir srcDir scanAll pureImports iaFile
+  | "--src-dir" :: dir :: rest, libDir, _, scanAll, pureImports, iaFile =>
+    parseDeadCodeArgs rest libDir dir scanAll pureImports iaFile
+  | "--all" :: rest, libDir, srcDir, _, pureImports, iaFile =>
+    parseDeadCodeArgs rest libDir srcDir true pureImports iaFile
+  | "--pure-imports" :: rest, libDir, srcDir, scanAll, _, iaFile =>
+    parseDeadCodeArgs rest libDir srcDir scanAll true iaFile
+  | "--import-all-file" :: path :: rest, libDir, srcDir, scanAll, pureImports, _ =>
+    parseDeadCodeArgs rest libDir srcDir scanAll pureImports (some path)
+  | flag :: _, _, _, _, _, _ => .error s!"unknown flag: {flag}"
+
 end CslibFrontierScripts.FrontierLint
 
 unsafe def main (args : List String) : IO UInt32 := do
@@ -2014,6 +3699,15 @@ unsafe def main (args : List String) : IO UInt32 := do
     match CslibFrontierScripts.FrontierLint.parseTacticsArgs rest ".lake/build/lib/lean" "." false with
     | .ok (libDir, srcDir, scanAll) => CslibFrontierScripts.FrontierLint.Tactics.run libDir srcDir scanAll
     | .error msg => IO.eprintln s!"frontier_lint tactics: {msg}"; return 2
+  | "dead-code" :: rest =>
+    match CslibFrontierScripts.FrontierLint.parseDeadCodeArgs rest ".lake/build/lib/lean" "." false false none with
+    | .ok (libDir, srcDir, scanAll, pureImports, iaFile) =>
+      CslibFrontierScripts.FrontierLint.DeadCode.run libDir srcDir scanAll pureImports iaFile
+    | .error msg => IO.eprintln s!"frontier_lint dead-code: {msg}"; return 2
+  | "projections" :: rest =>
+    match CslibFrontierScripts.FrontierLint.parseTacticsArgs rest ".lake/build/lib/lean" "." false with
+    | .ok (libDir, srcDir, scanAll) => CslibFrontierScripts.FrontierLint.Projections.run libDir srcDir scanAll
+    | .error msg => IO.eprintln s!"frontier_lint projections: {msg}"; return 2
   | _ =>
-    IO.eprintln "usage: frontier_lint tactics [--lib-dir DIR] [--src-dir DIR] [--all] < stdin"
+    IO.eprintln "usage: frontier_lint <tactics|dead-code|projections> [--lib-dir DIR] [--src-dir DIR] [--all] < stdin"
     return 2

@@ -15,26 +15,28 @@ import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration
 # Adaptive straight-line random-oracle knowledge soundness of the BCS transform
 
 Proves explicit non-asymptotic bounds on straight-line extraction failure
-(`bcsROMKnowledgeSoundness_bound`, `bcsROMKnowledgeSoundness_bound_of_prover_verifier`) from
-`IOPRoundByRoundKnowledgeSoundness` for `bcsExecROM` and `bcsKnowledgeSoundnessGame` (defined in
-and re-exported from `ROM.VerifyBounds`), by composing
-`bcsROMKnowledgeSoundness_of_stateRestoration` with
-`stateRestorationKnowledgeSoundness_of_roundByRound` ([BenSassonChiesaSpooner2016]; compare
-[ChiesaYogev2024], Theorem 26.1.1 and Construction 26.1.3, printed pp. 288–291, and Chapter 31,
-Definition 31.1.6 and Theorem 31.3.1).
+(`bcsROMKnowledgeSoundness_bound`, `bcsROMKnowledgeSoundness_bound_of_prover_verifier`) from the
+deterministic-extraction round-by-round predicate `IOPDeterministicRoundByRoundKnowledgeSoundness`
+for `bcsExecROM` and `bcsKnowledgeSoundnessGame` (defined in and re-exported from
+`ROM.VerifyBounds`), by composing `bcsROMKnowledgeSoundness_of_stateRestoration` with the
+deterministic-extraction special case
+`stateRestorationKnowledgeSoundness_of_deterministicRoundByRound` (strictly stronger hypothesis
+than [ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1, which remains
+open in #6042 and #5293; compare [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Theorem 26.1.1
+and Construction 26.1.3, printed pp. 288–291).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound`,
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound_of_prover_verifier`: adaptive
-  straight-line ROM knowledge-soundness bounds without rewinding.
+  straight-line ROM knowledge-soundness bounds under deterministic round-by-round extraction,
+  without rewinding.
 
 ## References
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapter 26 (Theorem 26.1.1 and Construction 26.1.3) and Chapter 31 (Definition 31.1.6 and
-  Theorem 31.3.1).
+  Chapter 26 (Theorem 26.1.1 and Construction 26.1.3).
 -/
 
 public section
@@ -48,16 +50,17 @@ section ROMKnowledgeSoundness
 
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
-/-- **Adaptive straight-line BCS ROM knowledge soundness theorem** (compare state-restoration
-knowledge soundness and direct extraction in [BenSassonChiesaSpooner2016] and [ChiesaYogev2024],
-Theorem 26.1.1 and Construction 26.1.3, printed pp. 288–291, and the round-by-round reduction in
-[ChiesaYogev2024], Chapter 31, Definition 31.1.6 and Theorem 31.3.1): under
-`IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep` with per-round challenge
-escape probability `≤ ε_rbr`, for any adaptive cheating prover `P` making at most `t_FS`
-Fiat–Shamir queries such that `bcsExecROM iop encSym P` makes at most `Q_MT` Merkle hash queries,
-the probability that `bcsVerifyROM` accepts `(x, prf)` while the straight-line witness
-`bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots` (extracted from the prover's own
-Merkle trace `tr_P` with zero rewinding, before running the verifier) fails `rel x` is at most
+/-- Deterministic-extraction round-by-round specialization of
+`bcsROMKnowledgeSoundness_of_stateRestoration` (strictly stronger hypothesis than
+[ChiesaYogev2024], Definition 31.1.6; not a formalization of Theorem 31.3.1, which remains open in
+#6042 and #5293; compare [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Theorem 26.1.1 and
+Construction 26.1.3, printed pp. 288–291): under `IOPDeterministicRoundByRoundKnowledgeSoundness
+iop rel iopExtract doomed goodStep` with per-round challenge escape probability `≤ ε_rbr`, for any
+adaptive cheating prover `P` making at most `t_FS` Fiat–Shamir queries such that `bcsExecROM iop
+encSym P` makes at most `Q_MT` Merkle hash queries, the probability that `bcsVerifyROM` accepts
+`(x, prf)` while the straight-line witness `bcsExtractWitness iopExtract decSym defaultSym tr_P x
+prf.roots` (extracted from the prover's own Merkle trace `tr_P` with zero rewinding, before running
+the verifier) fails `rel x` is at most
 `(t_FS + r) * (ε_rbr + (t_FS + r) * (1 / Fintype.card Chal)) +`
 `Q_MT * ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))`. -/
 theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
@@ -66,7 +69,7 @@ theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
+    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
     {ε_rbr : ℝ≥0∞}
     (hescape : ∀ x pref π, doomed x pref →
       (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr)
@@ -82,13 +85,15 @@ theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
           (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
   rw [mul_add]
   exact bcsROMKnowledgeSoundness_of_stateRestoration
-    (stateRestorationKnowledgeSoundness_of_roundByRound hks hescape) hdec defaultSym σ hFS hMT
+    (stateRestorationKnowledgeSoundness_of_deterministicRoundByRound hks hescape)
+    hdec defaultSym σ hFS hMT
 
-/-- **Adaptive straight-line BCS ROM knowledge soundness (separate prover/verifier Merkle budgets on
-`P.support`)**: if `P` makes at most `t_MT` Merkle hash queries and `t_FS` Fiat–Shamir queries, and
-`bcsVerifyROM iop encSym x prf` makes at most `q_V` Merkle hash queries for outputs `(x, prf) ∈
-P.support`, then `bcsKnowledgeSoundnessGame` fails straight-line witness extraction on an accepted
-proof with probability at most
+/-- Deterministic-extraction round-by-round specialization of adaptive straight-line BCS ROM
+knowledge soundness (separate prover/verifier Merkle budgets on `P.support`, assuming
+`IOPDeterministicRoundByRoundKnowledgeSoundness`): if `P` makes at most `t_MT` Merkle hash queries
+and `t_FS` Fiat–Shamir queries, and `bcsVerifyROM iop encSym x prf` makes at most `q_V` Merkle hash
+queries for outputs `(x, prf) ∈ P.support`, then `bcsKnowledgeSoundnessGame` fails straight-line
+witness extraction on an accepted proof with probability at most
 `(t_FS + r) * (ε_rbr + (t_FS + r) * (1 / Fintype.card Chal)) +`
 `(t_MT + q_V) * ((3 * (t_MT + q_V) + r * (t_FS + r)) * (1 / 2 ^ σ))`. -/
 theorem bcsROMKnowledgeSoundness_bound_of_prover_verifier
@@ -97,7 +102,7 @@ theorem bcsROMKnowledgeSoundness_bound_of_prover_verifier
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
+    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
     {ε_rbr : ℝ≥0∞}
     (hescape : ∀ x pref π, doomed x pref →
       (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr)

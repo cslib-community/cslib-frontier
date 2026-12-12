@@ -1,30 +1,35 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
+
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode
+import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
 import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 
 /-!
 # Tests for OFB Mode CPA Security and Length-Prepended CBC-MAC
 
-Concrete evaluations and non-vacuity witnesses for
-`CslibFrontier/Crypto/Computational/Encryption/OFBMode.lean` and
-`CslibFrontier/Crypto/Primitives/BlockCipher/LengthPrependedCBCMAC.lean`. Each headline bound
-is instantiated with a concrete adversary whose hypotheses are proved, at parameters where the
-bound is strictly below `1`.
+Concrete evaluations, non-vacuity witnesses, and choice-free axiom audits for OFB mode
+(block-level and uniform word-level) and length-prepended CBC-MAC.
 -/
+
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.Crypto.OFBAndLengthCBCMAC
 open Cslib Cslib.Probability Cslib.Crypto
 
-/-! ### OFB queries and block costs -/
+/-! ### OFB queries, block costs, and word-level keystream -/
 
 /-- A valid left-or-right query: two messages of two 8-bit blocks each. -/
-def ofbQueryLR : BlockModeQuery 8 := ([0, 1], [1, 1])
+private def ofbQueryLR : BlockModeQuery 8 := ([0, 1], [1, 1])
 
 /-- A query whose two messages differ in length. -/
-def ofbQueryUnequal : BlockModeQuery 8 := ([0], [1, 1])
+private def ofbQueryUnequal : BlockModeQuery 8 := ([0], [1, 1])
 
 /-- A valid query encrypts the selected message and costs its number of blocks. -/
 example : blockModeSelect 2 true ofbQueryLR = [1, 1] ∧
@@ -37,26 +42,25 @@ example : blockModeSelect 2 true ofbQueryUnequal = [] ∧ blockModeBlocks 2 ofbQ
     blockModeSelect 1 false ofbQueryLR = [] ∧ blockModeBlocks 1 ofbQueryLR = 0 := by
   decide
 
-/-- The encrypted plaintext always has `blockModeBlocks ℓ q` blocks. -/
-example : (blockModeSelect 2 true ofbQueryUnequal).length = blockModeBlocks 2 ofbQueryUnequal :=
-  length_blockModeSelect 2 true ofbQueryUnequal
+/-- Toy XOR family on bit lists for checking `ofbWordKeystream`. -/
+private def xorWordFamily (key query : List Bool) : List Bool := List.zipWith xor key query
 
-/-- Answering the keystream calls with a fixed function `f` gives the OFB keystream
-`f x, f (f x), f (f (f x))`. -/
-example (f : BitString 8 → BitString 8) (x : BitString 8) :
-    (ofbChainQueries x 3).run (fun y => pure (f y)) = pure [f x, f (f x), f (f (f x))] :=
-  run_ofbChainQueries f x 3
+/-- The chain from `[false, false]` under key `[true, false]` alternates between
+`[true, false]` and `[false, false]`. -/
+example : ofbWordKeystream xorWordFamily 2 [true, false] [false, false] 3 =
+    [true, false, false, false, true, false] := by
+  decide
 
 /-! ### A concrete adversary for the OFB bounds -/
 
 /-- A one-query adversary: it asks `ofbQueryLR` and outputs `true` when the first ciphertext
 block is zero. -/
-def ofbOneQueryAdversary : BlockModeAdversary 8 := do
+private def ofbOneQueryAdversary : BlockModeAdversary 8 := do
   let r ← ProbOracleComp.query (spec := BlockModeSpec 8) ofbQueryLR
   return decide (r.2.head? = some 0)
 
 /-- The adversary asks for two blocks in total, with at most two blocks per query. -/
-theorem isCostBounded_ofbOneQueryAdversary :
+private theorem isCostBounded_ofbOneQueryAdversary :
     OracleComp.IsCostBounded (blockModeCost 2) ofbOneQueryAdversary 2 := by
   unfold ofbOneQueryAdversary ProbOracleComp.query
   exact OracleComp.IsCostBounded.mono
@@ -64,18 +68,8 @@ theorem isCostBounded_ofbOneQueryAdversary :
       OracleComp.IsCostBounded.pure _ 0)
     (by decide)
 
-/-- The PRF reduction for the adversary makes at most two oracle calls. -/
-example : ProbOracleComp.IsQueryBounded (ofbReduction 2 true ofbOneQueryAdversary) 2 :=
-  isQueryBounded_ofbReduction 2 true isCostBounded_ofbOneQueryAdversary
-
-/-- The keyed function `F k x = k + x` on 8-bit blocks. It is far from pseudorandom, which the
-bound of `advantage_ofbCpaGame_le` reflects through the PRF advantages. -/
-def xorKeyed (k x : BitString 8) : BitString 8 := k + x
-
-/-- The OFB experiment for `xorKeyed` is the real PRF experiment for the reduction. -/
-example : ofbCpaGame xorKeyed 2 true ofbOneQueryAdversary =
-    ProbComp.eval (PRF.realExperiment xorKeyed (ofbReduction 2 true ofbOneQueryAdversary)) :=
-  ofbCpaGame_eq_realExperiment xorKeyed 2 true ofbOneQueryAdversary
+/-- The keyed function `F k x = k + x` on 8-bit blocks. -/
+private def xorKeyed (k x : BitString 8) : BitString 8 := k + x
 
 /-- With a uniform random function on 8-bit blocks, the adversary's view is within
 `2 · (2 + 2) / 2 ^ 8 = 1 / 32` of the ideal experiment. -/
@@ -108,22 +102,17 @@ example :
 
 /-! ### Length-prepended CBC-MAC -/
 
-/-- The block count `k ≤ 3` written as an 8-bit block is an injective length encoding. -/
-theorem blockCountBlock_injective_8_3 :
-    Function.Injective (blockCountBlock (n := 8) (L := 3) (by norm_num)) :=
-  blockCountBlock_injective _
-
 /-- The length encoding used below. -/
-def encode83 : Fin (3 + 1) → BitString 8 := blockCountBlock (by norm_num)
+private def encode83 : Fin (3 + 1) → BitString 8 := blockCountBlock (by norm_num)
 
 /-- The one-block message whose block is all ones. -/
-def lpMsgOne : LengthPrependedInput 8 3 := ⟨⟨1, by decide⟩, ![1]⟩
+private def lpMsgOne : LengthPrependedInput 8 3 := ⟨⟨1, by decide⟩, ![1]⟩
 
 /-- The two-block message with blocks all ones, then all zeros. It extends `lpMsgOne`. -/
-def lpMsgTwo : LengthPrependedInput 8 3 := ⟨⟨2, by decide⟩, ![1, 0]⟩
+private def lpMsgTwo : LengthPrependedInput 8 3 := ⟨⟨2, by decide⟩, ![1, 0]⟩
 
 /-- The empty message. -/
-def lpMsgEmpty : LengthPrependedInput 8 3 := ⟨⟨0, by decide⟩, ![]⟩
+private def lpMsgEmpty : LengthPrependedInput 8 3 := ⟨⟨0, by decide⟩, ![]⟩
 
 /-- Without length prepending, the block list of `lpMsgOne` is a prefix of that of `lpMsgTwo`,
 so these inputs are not prefix-free for basic CBC-MAC. -/
@@ -139,7 +128,7 @@ example : cbcInputBlocks (prependLength encode83 lpMsgTwo) = [encode83 ⟨2, by 
 `lpMsgTwo`. -/
 example : ¬(cbcInputBlocks (prependLength encode83 lpMsgOne)).IsPrefix
     (cbcInputBlocks (prependLength encode83 lpMsgTwo)) :=
-  not_isPrefix_prependLength blockCountBlock_injective_8_3 (by decide)
+  not_isPrefix_prependLength (blockCountBlock_injective _) (by decide)
 
 /-- Length-prepended CBC-MAC of `lpMsgTwo` chains the blocks `1, 0` from the image of the encoded
 block count. -/
@@ -150,7 +139,7 @@ example (g : BitString 8 → BitString 8) :
 
 /-- An adaptive two-query distinguisher: it asks `lpMsgOne`, then asks `lpMsgTwo` if the tag is
 zero and the empty message otherwise. -/
-def lpTree : OracleComp (LengthPrependedSpec 8 3) Bool := do
+private def lpTree : OracleComp (LengthPrependedSpec 8 3) Bool := do
   let t ← OracleComp.query lpMsgOne
   if t = 0 then
     let t' ← OracleComp.query lpMsgTwo
@@ -160,7 +149,7 @@ def lpTree : OracleComp (LengthPrependedSpec 8 3) Bool := do
     return decide (t' = t)
 
 /-- The distinguisher makes at most two queries on every path. -/
-theorem isQueryBounded_lpTree : OracleComp.IsQueryBounded lpTree 2 := by
+private theorem isQueryBounded_lpTree : OracleComp.IsQueryBounded lpTree 2 := by
   refine .liftBind (n := 1) lpMsgOne _ fun t => ?_
   split
   · exact .liftBind (n := 0) lpMsgTwo _ fun _ => .pure _ 0
@@ -172,7 +161,7 @@ example :
     |lengthPrependedUniformFunctionSuccess encode83 (PMF.pure lpTree) -
         lengthPrependedIdealSuccess 8 3 (PMF.pure lpTree)| ≤ 1 / 8 :=
   (abs_lengthPrependedUniformFunctionSuccess_sub_lengthPrependedIdealSuccess_le 8 2 3
-      blockCountBlock_injective_8_3 (PMF.pure lpTree) fun tree htree => by
+      (blockCountBlock_injective _) (PMF.pure lpTree) fun tree htree => by
         have hEq : tree = lpTree :=
           (PMF.mem_support_pure_iff _ _).1 ((PMF.mem_support_iff _ _).2 htree)
         subst hEq

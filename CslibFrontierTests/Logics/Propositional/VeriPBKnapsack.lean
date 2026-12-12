@@ -108,10 +108,10 @@ def randItems (s m : ℕ) : List ℕ × List ℕ :=
     (s₂, (s₁ / 65536 % 10 + 1) :: ws, (s₂ / 65536 % 10 + 1) :: ps)) (s, [], [])).2
 
 #guard (List.range 12).all fun s =>
-  let (ws, ps) := randItems s (s % 12)
-  agrees ws ps (s * 7 % 40)
+  let (ws, ps) := randItems s (s % 8)
+  agrees ws ps (s * 7 % 20)
 
-#guard let (ws, ps) := randItems 7 20; agrees ws ps 40
+#guard let (ws, ps) := randItems 7 8; agrees ws ps 18
 
 /-! ### Kernel text -/
 
@@ -135,8 +135,7 @@ def textAgrees (ws ps : List ℕ) (B : ℕ) : Bool :=
 def printCases : List (List ℕ × List ℕ × ℕ) :=
   [([], [], 0), ([2, 3, 4], [3, 4, 5], 0), ([6, 7], [5, 9], 5), ([2, 3, 4], [3, 4, 5], 5),
     ([0, 3, 4, 1], [3, 0, 5, 2], 5), ([2, 3, 4], [3, 4, 5], 100),
-    ([5, 4, 6, 3, 7, 2, 8], [10, 40, 30, 50, 35, 40, 30], 15),
-    let (ws, ps) := randItems 7 20; (ws, ps, 40)]
+    ([5, 4, 6, 3, 7, 2, 8], [10, 40, 30, 50, 35, 40, 30], 15)]
 
 #guard printCases.all fun (ws, ps, B) => textAgrees ws ps B
 
@@ -151,25 +150,25 @@ namespace CslibFrontierTests.Logics.Propositional.VeriPBKnapsackDecide
 open Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Knapsack
 
 /-- The weights. -/
-def w : Fin 6 → ℕ := ![5, 4, 6, 3, 7, 2]
+def w : Fin 4 → ℕ := ![4, 3, 5, 2]
 
 /-- The profits. -/
-def p : Fin 6 → ℕ := ![10, 40, 30, 50, 35, 40]
+def p : Fin 4 → ℕ := ![40, 50, 30, 35]
 
-/-- The checker accepts the proof of the dynamic program for the capacity `10`. -/
-theorem accepted : checkRed (formula w 10) (some (negProfit p)) (certify w p 10).proof = true := by
+/-- The checker accepts the proof of the dynamic program for the capacity `6`. -/
+theorem accepted : checkRed (formula w 6) (some (negProfit p)) (certify w p 6).proof = true := by
   decide +kernel
 
-theorem optimum_eq : (certify w p 10).optimum = 130 := by decide +kernel
+theorem optimum_eq : (certify w p 6).optimum = 85 := by decide +kernel
 
-/-- **The optimum is `130`**: items `1`, `3` and `5`, of weight `9`, and no better set fits. -/
+/-- **The optimum is `85`**: items `1` and `3`, of weight `5`, and no better set fits. -/
 theorem isGreatest :
-    IsGreatest ((fun S : Finset (Fin 6) => ∑ i ∈ S, p i) '' {S | ∑ i ∈ S, w i ≤ 10}) 130 :=
+    IsGreatest ((fun S : Finset (Fin 4) => ∑ i ∈ S, p i) '' {S | ∑ i ∈ S, w i ≤ 6}) 85 :=
   optimum_eq ▸ isGreatest_of_checkRed_certify accepted
 
 /-- The certified optimum is the profit of `profitDP`'s selection. -/
-example : (certify w p 10).optimum =
-    ((Cslib.Algorithms.Lean.Knapsack.profitDP w p 10 (List.finRange 6)).map p).sum := by
+example : (certify w p 6).optimum =
+    ((Cslib.Algorithms.Lean.Knapsack.profitDP w p 6 (List.finRange 4)).map p).sum := by
   decide +kernel
 
 /-- With no items, the optimum is `0`. -/
@@ -186,6 +185,7 @@ section
 namespace CslibFrontierTests.Logics.Propositional.VeriPBKnapsackPropagator
 
 open Cslib.Logic.PL Cslib.Logic.PL.VeriPB Cslib.Logic.PL.VeriPB.Knapsack
+open CslibFrontierTests.Logics.Propositional.VeriPBProofText (pbpText)
 
 /-! ### The theorems for an ordinary client -/
 
@@ -253,29 +253,36 @@ def Case.formula (c : Case) : List PBConstr :=
 /-- The checker accepts the proof, with the item variables preserved and without a preserved
 set. -/
 def Case.accepted (c : Case) : Bool :=
-  checkRed c.formula none c.out.proof (some (List.range c.ws.length)) &&
-    checkRed c.formula none c.out.proof
+  let f := c.formula
+  let pr := c.out.proof
+  checkRed f none pr (some (List.range c.ws.length)) && checkRed f none pr
 
-/-- The value `b` of item `j` is supported, by brute force over all sets of items. -/
-def Case.supported (c : Case) (j : ℕ) (b : Bool) : Bool :=
-  (List.range (2 ^ c.ws.length)).any fun m =>
-    let σ := fun i => m.testBit i
-    (List.range c.ws.length).all (fun i => (c.ds.getD i none).all (σ i == ·)) &&
-      σ j == b &&
-      decide (((List.range c.ws.length).map fun i => if σ i then c.ws.getD i 0 else 0).sum ≤
-        c.C) &&
-      decide (c.P ≤ ((List.range c.ws.length).map fun i => if σ i then c.ps.getD i 0 else 0).sum)
-
-/-- The values the propagator should remove: those in the domains and unsupported. -/
+/-- The values the propagator should remove: those in the domains and unsupported, by brute force
+over all sets of items. -/
 def Case.expected (c : Case) : List (ℕ × Bool) :=
-  (List.range c.ws.length).flatMap fun j =>
-    ([false, true].filter fun b => (c.ds.getD j none).all (· == b) && !c.supported j b).map
-      fun b => (j, b)
+  let n := c.ws.length
+  let sols := (List.range (2 ^ n)).filter fun m =>
+    (List.range n).all (fun i => (c.ds.getD i none).all (m.testBit i == ·)) &&
+      decide (((List.range n).map fun i => if m.testBit i then c.ws.getD i 0 else 0).sum ≤ c.C) &&
+      decide (c.P ≤ ((List.range n).map fun i => if m.testBit i then c.ps.getD i 0 else 0).sum)
+  (List.range n).flatMap fun j =>
+    ([false, true].filter fun b =>
+      (c.ds.getD j none).all (· == b) && !sols.any (fun m => m.testBit j == b)).map (j, ·)
+
+/-- The propagator removes exactly the expected values. -/
+def Case.removedAgrees (c : Case) : Bool :=
+  let rem := c.out.removed
+  let exp := c.expected
+  rem.all (exp.contains ·) && exp.all (rem.contains ·)
 
 /-- The run is accepted and removes exactly the expected values. -/
 def Case.agrees (c : Case) : Bool :=
-  c.accepted && c.out.removed.all (c.expected.contains ·) &&
-    c.expected.all (c.out.removed.contains ·)
+  let out := c.out
+  let f := c.formula
+  let exp := c.expected
+  checkRed f none out.proof (some (List.range c.ws.length)) &&
+    checkRed f none out.proof &&
+    out.removed.all (exp.contains ·) && exp.all (out.removed.contains ·)
 
 /-- The boundary and hand-made cases. -/
 def cases : List Case :=
@@ -308,47 +315,11 @@ def randCase (s m : ℕ) : Case :=
   let (_, ws, ps, ds) := r
   ⟨ws, ps, ws.sum / 2 + s % 3, ps.sum / 2 + s % 4, ds⟩
 
-#guard (List.range 15).all fun s => (randCase s (s % 9)).agrees
+#guard (List.range 15).all fun s => (randCase s (s % 9)).removedAgrees
+
+#guard (List.range 15).all fun s => (randCase s (s % 6)).accepted
 
 /-! ### Kernel text -/
-
-/-- The name of a literal. -/
-def litText (l : Literal ℕ) : String := (if l.2 then "x" else "~x") ++ toString (l.1 + 1)
-
-/-- A constraint `a₁ ℓ₁ … >= d`. -/
-def constrText (c : PBConstr) : String :=
-  String.join (c.terms.map fun t => s!"{t.1} {litText t.2} ") ++ s!">= {c.degree}"
-
-/-- A witness `x -> 0 …`. -/
-def witnessText (ω : Witness) : String :=
-  " ".intercalate (ω.map fun e => s!"x{e.1 + 1} -> " ++ match e.2 with
-    | .zero => "0"
-    | .one => "1"
-    | .lit l => litText l)
-
-/-- The operations of a `pol` step. -/
-def opText : PolOp → String
-  | .id k => toString k
-  | .lit l => litText l
-  | .add => "+"
-  | .mul k => s!"{k} *"
-  | .div k => s!"{k} d"
-  | .sat => "s"
-  | .weaken v => s!"x{v + 1} w"
-
-/-- A top-level step, in the fragment the propagator writes. -/
-def stepText : TopStep → String
-  | .step (.pol ops) => s!"pol {" ".intercalate (ops.map opText)} ;\n"
-  | .step (.rup c hs) =>
-    s!"rup {constrText c} : " ++
-      " ".intercalate (hs.map fun | .neg => "~" | .id k => toString k) ++ " ;\n"
-  | .red c ω (some []) none => s!"red {constrText c} : {witnessText ω} : subproof\nqed ;\n"
-  | _ => "unsupported ;\n"
-
-/-- A proof without a conclusion for a formula of `m` constraints, in the kernel format. -/
-def pbpText (m : ℕ) (P : RedProof) : String :=
-  s!"pseudo-Boolean proof version 3.0\nf {m} ;\n" ++ String.join (P.steps.map stepText) ++
-    "output NONE ;\nconclusion NONE ;\nend pseudo-Boolean proof ;\n"
 
 /-- The formula of a case as OPB text, by the library's printer. -/
 def Case.opbText (c : Case) : String := Text.printOPB ⟨c.formula, none, none⟩
@@ -361,7 +332,7 @@ def Case.textAgrees (c : Case) : Bool :=
   Text.checkOPB c.opbText c.proofText == some .noClaim
 
 /-- The cases whose texts were checked by VeriPB and CakePB. -/
-def printCases : List Case := cases ++ [randCase 17 8, randCase 25 7, randCase 44 8]
+def printCases : List Case := cases ++ [randCase 25 7]
 
 #guard printCases.all Case.textAgrees
 

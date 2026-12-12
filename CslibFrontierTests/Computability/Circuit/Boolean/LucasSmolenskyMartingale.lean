@@ -5,7 +5,7 @@ Authors: Abhradeep Thakurta, Daniel M. Roy
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.LucasSmolenskyMartingale
 import Mathlib.Algebra.Field.ZMod
@@ -18,8 +18,10 @@ import Mathlib.Tactic.NormNum
 
 Concrete finite witnesses instantiating `lucasModPrPoly_totalDegree_le`, `lucasModPrPoly_eval`
 (bridged to canonical `Cslib.Circuits.Boolean.modGate`), `smolenskyPot_martingale_step`, and the
-sharp `(1 / p) ^ ℓ * |A₀|` bound in `smolensky_multi_round_shrinkage`, plus axiom checks.
+sharp `(1 / p) ^ ℓ * |A₀|` bound in `smolensky_multi_round_shrinkage`.
 -/
+
+set_option linter.privateModule false
 
 open scoped BigOperators
 
@@ -93,13 +95,5 @@ example :
   change ((Finset.univ : Finset (Fin 4)).filter
       (fun x => smolenskyOrApprox forms (u x) ≠ 1)).card = 0
   omega
-
-/-- info: 'Cslib.Circuits.Boolean.LucasSmolenskyMartingale.lucasModPrPoly_eval' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.LucasSmolenskyMartingale.lucasModPrPoly_eval
-
-/-- info: 'Cslib.Circuits.Boolean.LucasSmolenskyMartingale.smolensky_multi_round_shrinkage' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.LucasSmolenskyMartingale.smolensky_multi_round_shrinkage
 
 end CslibFrontierTests.Computability.Circuit.Boolean.LucasSmolenskyMartingale

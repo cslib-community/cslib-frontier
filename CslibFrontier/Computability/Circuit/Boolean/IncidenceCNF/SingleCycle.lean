@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
-public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
+public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
-import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
+import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 import CslibFrontier.Tactic.LinarithCast
 
 /-!

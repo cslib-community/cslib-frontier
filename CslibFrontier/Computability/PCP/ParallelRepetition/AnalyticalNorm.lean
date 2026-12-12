@@ -297,7 +297,10 @@ private lemma avgB_contraction (G : BiRegularProjGame U V E A B) [Fintype U] [No
       (f := fun e => h (G.dst e))
     rw [G.reg.1 u] at hcs
     rw [avgB, avgB, div_pow, div_le_div_iff₀ (pow_pos hdL 2) hdL]
-    nlinarith
+    calc (∑ e ∈ univ.filter (G.src · = u), h (G.dst e)) ^ 2 * (G.dL : ℝ)
+        ≤ ((G.dL : ℝ) * ∑ e ∈ univ.filter (G.src · = u), h (G.dst e) ^ 2) * (G.dL : ℝ) :=
+          mul_le_mul_of_nonneg_right hcs hdL.le
+      _ = (∑ e ∈ univ.filter (G.src · = u), h (G.dst e) ^ 2) * (G.dL : ℝ) ^ 2 := by ring
   calc (∑ u : U, (G.avgB h u) ^ 2) / Fintype.card U
       ≤ (∑ u : U, G.avgB (fun v => (h v) ^ 2) u) / Fintype.card U :=
         div_le_div_of_nonneg_right (sum_le_sum fun u _ => hpt u) (Nat.cast_nonneg _)
@@ -538,7 +541,11 @@ theorem one_sub_unsatVal_le_opNorm (G : BiRegularProjGame U V E A B) [Fintype U]
     rw [card_univ] at hsq
     rw [norm2InfSq, div_pow, div_le_div_iff₀ (pow_pos hUpos 2) hUpos]
     have h1 := pow_le_pow_left₀ hsum0 hle_sup 2
-    nlinarith
+    calc (∑ u : U, G.opT g u (f u)) ^ 2 * (Fintype.card U : ℝ)
+        ≤ ((Fintype.card U : ℝ) * ∑ u : U, (univ.sup' univ_nonempty (G.opT g u)) ^ 2) *
+            (Fintype.card U : ℝ) := mul_le_mul_of_nonneg_right (h1.trans hsq) hUpos.le
+      _ = (∑ u : U, (univ.sup' univ_nonempty (G.opT g u)) ^ 2) * (Fintype.card U : ℝ) ^ 2 := by
+          ring
   exact Real.le_sqrt_of_sq_le
     (hcs.trans (le_csSup G.bddAbove_opNormSet ⟨g, hg, hn, rfl⟩))
 
@@ -646,7 +653,7 @@ private lemma sup_eigenvalues_conjTranspose_mul_le {m n : Type*} [Fintype m] [Fi
         univ.sup' univ_nonempty (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues *
           ∑ i : m, y i ^ 2 := by
       simpa [hMt] using hM
-    nlinarith
+    exact le_of_mul_le_mul_right ((sq (∑ i : m, y i ^ 2)).symm ▸ hcs.trans hbound) hypos
 
 private lemma sup_eigenvalues_mul_conjTranspose_eq {m n : Type*} [Fintype m] [Fintype n]
     [Nonempty m] [Nonempty n] [DecidableEq m] [DecidableEq n] (M : Matrix m n ℝ) :
@@ -896,9 +903,11 @@ end Multiplicativity
 
 section Contraction
 
-private lemma sqrt_one_sub_le {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+private lemma sqrt_one_sub_le {x : ℝ} (hx1 : x ≤ 1) :
     Real.sqrt (1 - x) ≤ 1 - x / 2 :=
-  Real.sqrt_le_iff.mpr ⟨by linarith, by nlinarith⟩
+  Real.sqrt_le_iff.mpr ⟨by linarith only [hx1], by
+    have h : (1 - x / 2) ^ 2 - (1 - x) = (x / 2) ^ 2 := by ring
+    linarith only [h, sq_nonneg (x / 2)]⟩
 
 private lemma sqrt_avg_sq_add_le {U : Type*} [Fintype U] [Nonempty U] (x y : U → ℝ) :
     Real.sqrt ((∑ u : U, (x u + y u) ^ 2) / Fintype.card U) ≤
@@ -944,7 +953,7 @@ private lemma rounding_pointwise {V B : Type*} [Fintype B] [Nonempty B] [Decidab
   · simp only [h, ↓reduceIte, mul_one, add_sub_cancel]
     have hsq : p (v, bStar v) ^ 2 ≤ 1 :=
       (single_le_sum (fun b' _ => sq_nonneg (p (v, b'))) (mem_univ (bStar v))).trans (hp1 v)
-    nlinarith [hp0 (v, bStar v)]
+    exact le_of_pow_le_pow_left₀ two_ne_zero zero_le_one (hsq.trans_eq (one_pow 2).symm)
   · simp only [h, ↓reduceIte, mul_zero, add_zero]
     have hpair : p (v, b) ^ 2 + p (v, bStar v) ^ 2 ≤ ∑ b' : B, p (v, b') ^ 2 := by
       have hsum := sum_le_sum_of_subset_of_nonneg (subset_univ ({b, bStar v} : Finset B))
@@ -953,7 +962,7 @@ private lemma rounding_pointwise {V B : Type*} [Fintype B] [Nonempty B] [Decidab
     have hle_sq : p (v, b) ^ 2 ≤ p (v, bStar v) ^ 2 :=
       pow_le_pow_left₀ (hp0 (v, b)) (hbStar v b) 2
     have hsq : p (v, b) ^ 2 ≤ (1 / Real.sqrt 2) ^ 2 := by linarith [hp1 v, hθ_sq]
-    nlinarith [hp0 (v, b), hθ_pos]
+    exact le_of_pow_le_pow_left₀ two_ne_zero hθ_pos.le hsq
 
 variable {U V E A B : Type*} [Fintype E] [DecidableEq U] [DecidableEq V]
 
@@ -1024,6 +1033,11 @@ private lemma case_small_mean (G : BiRegularProjGame U V E A B) [Fintype U] [Non
     rw [hexp, hsumw, add_div, sub_div, hw2, mul_div_cancel_left₀ _ hVpos.ne']
     field_simp [hVpos.ne']
     ring
+  have h1ml0 : 0 ≤ 1 - lam ^ 2 :=
+    sub_nonneg.mpr ((pow_le_pow_left₀ hlam0 hlam1.le 2).trans_eq (one_pow 2))
+  have h1ml1 : 1 - lam ^ 2 ≤ 1 := sub_le_self 1 (sq_nonneg lam)
+  have hd0 : 0 ≤ δ ^ 2 / 128 := by positivity
+  have hd1 : δ ^ 2 / 128 ≤ 1 := by linarith only [hμ0, hμ_le]
   have hnorm_le : norm2InfSq (G.opT g) ≤ 1 - (1 - lam ^ 2) * (δ ^ 2 / 128) := by
     have hpt : ∀ u : U, (univ.sup' univ_nonempty (G.opT g u)) ^ 2 ≤ (G.avgB w u) ^ 2 := fun u =>
       pow_le_pow_left₀ ((G.opT_nonneg hg u (Classical.arbitrary A)).trans
@@ -1034,17 +1048,17 @@ private lemma case_small_mean (G : BiRegularProjGame U V E A B) [Fintype U] [Non
     have hpyth := G.avgB_pythagoras w
     have h2 := hspec (fun v => w v - μ) hsum_perp
     rw [hperp2] at h2
-    have h1ml : 0 ≤ 1 - lam ^ 2 := by nlinarith
-    have h1mμ : δ ^ 2 / 128 ≤ 1 - μ ^ 2 := by nlinarith
-    nlinarith
-  have h1ml0 : 0 ≤ 1 - lam ^ 2 := by nlinarith
-  have h1ml1 : 1 - lam ^ 2 ≤ 1 := by nlinarith
-  have hd0 : 0 ≤ δ ^ 2 / 128 := by positivity
-  have hd1 : δ ^ 2 / 128 ≤ 1 := by nlinarith
+    have hμsq : μ ^ 2 ≤ μ := by
+      rw [sq]
+      exact mul_le_of_le_one_left hμ0 (by linarith only [hμ_le, hd0])
+    have h1mμ : δ ^ 2 / 128 ≤ 1 - μ ^ 2 := by linarith only [hμ_le, hμsq]
+    have hmul := mul_le_mul_of_nonneg_left h1mμ h1ml0
+    have hid : μ ^ 2 + lam ^ 2 * (1 - μ ^ 2) = 1 - (1 - lam ^ 2) * (1 - μ ^ 2) := by ring
+    linarith only [h1, hpyth, h2, hmul, hid]
   calc Real.sqrt (norm2InfSq (G.opT g))
       ≤ Real.sqrt (1 - (1 - lam ^ 2) * (δ ^ 2 / 128)) := Real.sqrt_le_sqrt hnorm_le
     _ ≤ 1 - (1 - lam ^ 2) * (δ ^ 2 / 128) / 2 :=
-        sqrt_one_sub_le (mul_nonneg h1ml0 hd0) (by nlinarith)
+        sqrt_one_sub_le ((mul_le_mul h1ml1 hd1 hd0 zero_le_one).trans_eq (one_mul 1))
     _ = 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by ring
 
 private lemma opT_rounding_sq_le (G : BiRegularProjGame U V E A B) [Fintype A] [Nonempty A]
@@ -1082,9 +1096,14 @@ private lemma opT_rounding_sq_le (G : BiRegularProjGame U V E A B) [Fintype A] [
   have h1 : (univ.sup' univ_nonempty (G.opT p u)) ^ 2 ≤ (θ + (1 - θ) * X) ^ 2 :=
     pow_le_pow_left₀ ((G.opT_nonneg hp0 u (Classical.arbitrary A)).trans
       (le_sup' (G.opT p u) (mem_univ _))) hsup_le 2
-  have hXsq : X ^ 2 ≤ X := by nlinarith
+  have hXsq : X ^ 2 ≤ X := by
+    rw [sq]
+    exact mul_le_of_le_one_left hX0 hX1
   have h2 : (θ + (1 - θ) * X) ^ 2 = θ ^ 2 + 2 * θ * (1 - θ) * X + (1 - θ) ^ 2 * X ^ 2 := by ring
-  nlinarith [sq_nonneg (1 - θ)]
+  have hm := mul_le_mul_of_nonneg_left hXsq (sq_nonneg (1 - θ))
+  have hid : θ ^ 2 + 2 * θ * (1 - θ) * X + (1 - θ) ^ 2 * X = 1 / 2 + 1 / 2 * X := by
+    linear_combination (1 - X) * hθ_sq
+  linarith only [h1, h2, hm, hid]
 
 private lemma norm2InfSq_rounding_le (G : BiRegularProjGame U V E A B) [Fintype U] [Nonempty U]
     [Fintype A] [Nonempty A] [Fintype B] {δ : ℝ} (hval : δ ≤ G.toConstraintGraph.unsatVal)
@@ -1138,7 +1157,7 @@ private lemma case_large_mean_decomp (G : BiRegularProjGame U V E A B) [Fintype 
   have hp_le_one : ∀ x, p x ≤ 1 := fun ⟨v, b⟩ => by
     have hsq : p (v, b) ^ 2 ≤ 1 :=
       (single_le_sum (fun b' _ => sq_nonneg (p (v, b'))) (mem_univ b)).trans (hp1 v)
-    nlinarith [hp0 (v, b)]
+    exact le_of_pow_le_pow_left₀ two_ne_zero zero_le_one (hsq.trans_eq (one_pow 2).symm)
   have hg_diff : ∀ x : V × B, g x ≤ p x + |w x.1 - 1| := fun ⟨v, b⟩ => by
     by_cases hw : w v = 0
     · have hsum0 : ∑ b' : B, g (v, b') ^ 2 = 0 :=
@@ -1184,7 +1203,7 @@ private lemma case_large_mean (G : BiRegularProjGame U V E A B) [Fintype U] [Non
   have hp_norm : Real.sqrt (norm2InfSq (G.opT p)) ≤ 1 - δ / 4 := by
     calc Real.sqrt (norm2InfSq (G.opT p))
         ≤ Real.sqrt (1 - δ / 2) := Real.sqrt_le_sqrt (G.norm2InfSq_rounding_le hval hp0 hp1)
-      _ ≤ 1 - (δ / 2) / 2 := sqrt_one_sub_le (by linarith) (by linarith)
+      _ ≤ 1 - (δ / 2) / 2 := sqrt_one_sub_le (by linarith)
       _ = 1 - δ / 4 := by ring
   have herr_sq : (∑ v : V, |w v - 1| ^ 2) / Fintype.card V = 2 * (1 - μ) := by
     have hw2 : (∑ v : V, w v ^ 2) / Fintype.card V = 1 := rowNorm_l2Sq_eq_one hn
@@ -1208,8 +1227,13 @@ private lemma case_large_mean (G : BiRegularProjGame U V E A B) [Fintype U] [Non
         ≤ Real.sqrt ((δ / 8) ^ 2) := Real.sqrt_le_sqrt (h1.trans h2)
       _ = δ / 8 := Real.sqrt_sq (by linarith)
   have hfinal : 1 - δ / 4 + δ / 8 ≤ 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by
-    have : (1 - lam ^ 2) * δ ^ 2 ≤ δ := by nlinarith
-    linarith
+    have hδsq : δ ^ 2 ≤ δ := by
+      rw [sq]
+      exact mul_le_of_le_one_left hδ0.le hδ1
+    have hprod : (1 - lam ^ 2) * δ ^ 2 ≤ δ :=
+      (mul_le_mul_of_nonneg_right (sub_le_self 1 (sq_nonneg lam)) (sq_nonneg δ)).trans
+        (by rwa [one_mul])
+    linarith only [hprod, hδ0]
   linarith
 
 /-- **Unconditional Dinur–Steurer single-shot contraction**: if `val(G) ≤ 1 - δ` (`0 ≤ δ`) and
@@ -1222,11 +1246,20 @@ theorem opNorm_le_of_unsatVal_sigma2 (G : BiRegularProjGame U V E A B) [Fintype 
   rcases eq_or_lt_of_le hδ0 with rfl | hδpos
   · simpa using G.opNorm_le_one
   by_cases hlam : 1 ≤ lam ^ 2
-  · have hge : (1 : ℝ) ≤ 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by nlinarith [sq_nonneg δ]
+  · have hge : (1 : ℝ) ≤ 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by
+      have hnp := mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hlam) (sq_nonneg δ)
+      linarith only [hnp]
     exact G.opNorm_le_one.trans hge
-  · have hlamlt : |lam| < 1 := by nlinarith [sq_abs lam, abs_nonneg lam]
+  · have hlamlt : |lam| < 1 := by
+      by_contra! h1
+      refine hlam ?_
+      rw [← sq_abs, ← one_pow 2]
+      exact pow_le_pow_left₀ zero_le_one h1 2
     have hspec' : G.Sigma2Le |lam| := fun h hh => by simpa [sq_abs] using hspec h hh
-    have hc0 : 0 ≤ 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by nlinarith [sq_nonneg lam]
+    have hc0 : 0 ≤ 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by
+      have hprod := mul_le_mul (sub_le_self 1 (sq_nonneg lam))
+        ((pow_le_pow_left₀ hδ0 hδ1 2).trans_eq (one_pow 2)) (sq_nonneg δ) zero_le_one
+      linarith only [hprod, hδ0]
     rw [opNorm]
     refine Real.sqrt_le_iff.mpr ⟨hc0, csSup_le G.opNormSet_nonempty ?_⟩
     rintro _ ⟨g, hg, hn, rfl⟩

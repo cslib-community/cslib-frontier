@@ -461,7 +461,8 @@ theorem centered_logS (o : Y) {n : ℕ} (v : Fin n → Y) (hb : IsBarycenter (fu
 private theorem ray_mul_dist (o w : Y) {l : ℝ} (_hl0 : 0 ≤ l) (hl1 : l ≤ 1) :
     ray o w (l * dist o w) = geod o w l := by
   rcases (dist_nonneg (x := o) (y := w)).lt_or_eq with hpos | h0
-  · rw [ray_eq_geod o w (mul_le_of_le_one_left hpos.le hl1), mul_div_cancel_right₀ _ hpos.ne']
+  · rw [ray_eq_geod (dist_pos.1 hpos) (mul_le_of_le_one_left hpos.le hl1),
+      mul_div_cancel_right₀ _ hpos.ne']
   · have hw : w = o := (dist_eq_zero.1 h0.symm).symm
     subst hw
     rw [ray_self, geod_self]

@@ -57,7 +57,7 @@ open scoped ENNReal Cslib.Probability.PMF
 
 namespace Cslib.Probability.MarkovChain
 
-open Cslib.Probability.PMF SimpleGraph
+open Cslib.Probability.PMF SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} {q : ℕ} [Fintype V] [DecidableEq V] {G : SimpleGraph V} [DecidableRel G.Adj]
 
@@ -112,7 +112,7 @@ theorem mul_card_frozenColorings_le_card_erase (hq : G.maxDegree < q) {b : V →
         {x | ∀ u ∈ F, x u ≠ b v} {x | ∀ u ∈ insert w F, x u ≠ b v} hr0 ih' ?_
       · rwa [hstat w hwU, ← pow_succ, ← Finset.card_insert_of_notMem hwF] at key
       intro x _ hx
-      have hA := G.allowedColors_nonempty hq x w
+      have hA := allowedColors_nonempty G hq x w
       rw [recolor_of_nonempty G hA, PMF.toOuterMeasure_map_apply]
       have hpre : (Function.update x w) ⁻¹' {x' | ∀ u ∈ insert w F, x' u ≠ b v} =
           ({b v} : Set (Fin q))ᶜ := by
@@ -125,9 +125,9 @@ theorem mul_card_frozenColorings_le_card_erase (hq : G.maxDegree < q) {b : V →
       rw [hpre]
       have hmass := toOuterMeasure_toReal_add_compl (uniformOfFinset _ hA) {b v}
       rw [PMF.toOuterMeasure_apply_singleton] at hmass
-      have hcard : (((q - G.maxDegree : ℕ) : ℝ)) ≤ (G.allowedColors x w).card := by
+      have hcard : (((q - G.maxDegree : ℕ) : ℝ)) ≤ (allowedColors G x w).card := by
         exact_mod_cast G.sub_maxDegree_le_card_allowedColors x w
-      have hle : ((uniformOfFinset (G.allowedColors x w) hA) (b v)).toReal ≤
+      have hle : ((uniformOfFinset (allowedColors G x w) hA) (b v)).toReal ≤
           1 / ((q - G.maxDegree : ℕ) : ℝ) := by
         rw [uniformOfFinset_apply_toReal]
         split_ifs
@@ -148,13 +148,13 @@ theorem mul_card_frozenColorings_le_card_erase (hq : G.maxDegree < q) {b : V →
     · rwa [hstat v hv] at key
     intro x hxπ hx
     obtain ⟨hxp, hxb⟩ := mem_frozenColorings.1 ((mem_support_uniformOfFinset_iff hne x).1 hxπ)
-    have hbv : b v ∈ G.allowedColors x v := by
+    have hbv : b v ∈ allowedColors G x v := by
       refine (mem_allowedColors G).2 fun u hu => ?_
       by_cases huU : u ∈ U
       · exact hx u (Finset.mem_filter.2 ⟨huU, hu⟩)
       · rw [hxb u huU]
         exact (((isProperColoring_iff G).1 hb) v u hu).symm
-    have hA : (G.allowedColors x v).Nonempty := ⟨b v, hbv⟩
+    have hA : (allowedColors G x v).Nonempty := ⟨b v, hbv⟩
     rw [recolor_of_nonempty G hA, PMF.toOuterMeasure_map_apply,
       show (Function.update x v) ⁻¹' {y | y v = b v} = {b v} by ext c; simp,
       PMF.toOuterMeasure_apply_singleton, uniformOfFinset_apply_toReal, ite_eq_left hbv]

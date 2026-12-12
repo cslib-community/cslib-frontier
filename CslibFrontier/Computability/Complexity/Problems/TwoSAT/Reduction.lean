@@ -159,12 +159,12 @@ variable {P : CounterProgram} {w : List Bool} {B : ℕ}
 private theorem reachesOut_literalCode_loop {b r exit : ℕ} {sign : Bool}
     (hcode : P.CodeAt b (literalCode b r sign exit)) :
     ∀ q (regs' : List ℕ), regs'.getD 5 0 = q → 5 < regs'.length → (∀ x ∈ regs', x ≤ B) →
-      P.ReachesOut w (P.Active B) (b + 1, regs') (b + 13, regs'.set 5 0)
+      P.ReachesOut w (P.Active B) ⟨b + 1, regs'⟩ ⟨b + 13, regs'.set 5 0⟩
         (q.bits.flatMap fun y => List.replicate 7 true ++ [y]) := by
   have hi (i : ℕ) (h : i < 23) := hcode i (length_literalCode b r sign exit ▸ h)
   -- the seven markers before a digit
   have hmarks : ∀ (regs' : List ℕ), (∀ x ∈ regs', x ≤ B) →
-      P.ReachesOut w (P.Active B) (b + 2, regs') (b + 9, regs') (List.replicate 7 true) :=
+      P.ReachesOut w (P.Active B) ⟨b + 2, regs'⟩ ⟨b + 9, regs'⟩ (List.replicate 7 true) :=
     fun _ hB' => ReachesOut.emit (hi 2 (by omega)) hB' <| ReachesOut.emit (hi 3 (by omega)) hB' <|
       ReachesOut.emit (hi 4 (by omega)) hB' <| ReachesOut.emit (hi 5 (by omega)) hB' <|
       ReachesOut.emit (hi 6 (by omega)) hB' <| ReachesOut.emit (hi 7 (by omega)) hB' <|
@@ -199,7 +199,7 @@ private theorem reachesOut_literalCode_loop {b r exit : ℕ} {sign : Bool}
 theorem reachesOut_literalCode {b r exit : ℕ} {sign : Bool}
     (hcode : P.CodeAt b (literalCode b r sign exit)) {regs : List ℕ} (h5 : 5 < regs.length)
     (hB : ∀ x ∈ regs, x ≤ B) :
-    P.ReachesOut w (P.Active B) (b, regs) (exit, regs.set 5 0)
+    P.ReachesOut w (P.Active B) ⟨b, regs⟩ ⟨exit, regs.set 5 0⟩
       (literalBits (regs.getD r 0) sign) := by
   have hi (i : ℕ) (h : i < 23) := hcode i (length_literalCode b r sign exit ▸ h)
   have hrB : regs.getD r 0 ≤ B :=
@@ -207,7 +207,7 @@ theorem reachesOut_literalCode {b r exit : ℕ} {sign : Bool}
   have hB0 : ∀ x ∈ regs.set 5 0, x ≤ B :=
     List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)
   -- the register, then the end of the literal
-  have htail : P.ReachesOut w (P.Active B) (b + 13, regs.set 5 0) (exit, regs.set 5 0)
+  have htail : P.ReachesOut w (P.Active B) ⟨b + 13, regs.set 5 0⟩ ⟨exit, regs.set 5 0⟩
       [true, true, true, false, true, true, true, sign, true, false] :=
     ReachesOut.emit (hi 13 (by omega)) hB0 <| ReachesOut.emit (hi 14 (by omega)) hB0 <|
       ReachesOut.emit (hi 15 (by omega)) hB0 <| ReachesOut.emit (hi 16 (by omega)) hB0 <|
@@ -265,7 +265,7 @@ private theorem bounded6 {a₀ a₁ a₂ a₃ a₄ a₅ : ℕ} (h₀ : a₀ ≤ 
 /-- Writing the clause for entry `(u, v)` of the adjacency matrix when `arc I u v` holds. -/
 private theorem reachesOut_entry (hB : I.n ≤ B) {u v : ℕ} (hu : u < I.n) (hv : v < I.n) :
     writer.ReachesOut I.encode (writer.Active B)
-      (60, [I.n, I.s, I.t, u, v, 0]) (59, [I.n, I.s, I.t, u, v, 0])
+      ⟨60, [I.n, I.s, I.t, u, v, 0]⟩ ⟨59, [I.n, I.s, I.t, u, v, 0]⟩
       (if arc I u v then literalBits u false ++ literalBits v true ++ [false] else []) := by
   -- an entry of the matrix
   have hb : ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v, 0], z ≤ B :=
@@ -293,7 +293,7 @@ private theorem reachesOut_entry (hB : I.n ≤ B) {u v : ℕ} (hu : u < I.n) (hv
 /-- **The matrix row by row**: from the loop over the rows, the clauses of all arcs. -/
 private theorem reachesOut_rows (hB : I.n ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ I.n) :
     ∃ regs, writer.ReachesOut I.encode (writer.Active B)
-      (54, [I.n, I.s, I.t, i₀, 0, 0]) (108, regs)
+      ⟨54, [I.n, I.s, I.t, i₀, 0, 0]⟩ ⟨108, regs⟩
       ((List.range I.n).flatMap fun u => (List.range I.n).flatMap fun v =>
         if arc I u v then literalBits u false ++ literalBits v true ++ [false] else []) ∧
       ∀ x ∈ regs, x ≤ B :=
@@ -329,7 +329,7 @@ theorem computableInLogSpace_reachabilityFormula :
     (rest := [0, 0, 0]) (by simp)).trans (h₁.trans (ReachesOut.emit
     (show writer.instr 29 = _ from rfl) hb (h₂.trans (ReachesOut.emit
       (show writer.instr 53 = _ from rfl) hb hrows))))
-  exact ⟨(108, regs), _, [], hchain, rfl, by simp [encCNF_reachabilityFormula], hregs⟩
+  exact ⟨⟨108, regs⟩, _, [], hchain, rfl, by simp [encCNF_reachabilityFormula], hregs⟩
 
 end Writer
 

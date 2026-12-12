@@ -170,6 +170,7 @@ jobs:
           "$RUNNER_TEMP/viz-venv/bin/python" tools/viz/build.py \
             --lean-lib .lake/build/lib/lean \
             --require-registry \
+            --omit-lean-census \
             --fetch-prs \
             --fetch-agent-activity \
             --prs-previous https://www.cslib.io/cslib-frontier/viz/prs.json \

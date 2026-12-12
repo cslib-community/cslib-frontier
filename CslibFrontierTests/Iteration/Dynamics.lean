@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Active
+import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.DepthSearch
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Eventual
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.LongTime

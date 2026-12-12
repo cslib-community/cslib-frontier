@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeSoundness
+import CslibFrontier.Crypto.Protocols.VOLE.Concrete
 import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafEquivocation
 import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafSeparation
 import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
@@ -454,9 +454,9 @@ example (ext : LeafTrace 3 2 128 (Fin (2 ^ 3)) ℕ →
 end CslibFrontierTests.Crypto.VOLEPRGLeafSeparation
 
 /-!
-## Clients and boundary regressions for `VOLE.HigherDegreeSoundness`
+## Clients and boundary regressions for `VOLE.Concrete`
 
-Exercises `Cslib.Crypto.Protocols.VOLE.HigherDegreeSoundness` through ordinary `module` imports:
+Exercises `CslibFrontier.Crypto.Protocols.VOLE.Concrete` through ordinary `module` imports:
 * discharges challenge-embedding injectivity `hinj` for `BinaryField 4` directly from
   `faestChallengeF_injective_of_linearIndependent` and `(BinaryField.basis ...).linearIndependent`;
 * verifies honest completeness (`qsScalarBatchCheckRel_complete`) at degree `d_zk = 9` over

@@ -145,24 +145,35 @@ theorem two_pow_le_sum_choose_rank_sq_of_dotProduct {ι : Type*} [Fintype ι]
   (t.two_pow_le_leafCount_sq_of_dotProduct ht).trans
     (Nat.pow_le_pow_left t.leafCount_le_sum_choose_rank 2)
 
+private theorem one_le_of_two_pow_le_sum_choose_sq {m q e : ℕ} (hm : 0 < m)
+    (h : 2 ^ m ≤ (∑ j ∈ Finset.range (e + 1), q.choose j) ^ 2) : 1 ≤ e := by
+  by_contra he
+  have he0 : e = 0 := by omega
+  have hle : 2 ^ m ≤ 1 := by simpa [he0] using h
+  exact (not_le_of_gt (Nat.one_lt_two_pow hm.ne')) hle
+
 /-- Logarithmic rank-depth tradeoff for a separable-comparison tree computing inner product modulo
-two. At rank zero, this forces `Fintype.card ι = 0`. -/
+two on positive input dimension. -/
 theorem le_rank_mul_logb_depth_of_dotProduct {ι : Type*} [Fintype ι]
     (t : DecisionTree (SeparableComparison (ι → Bool) (ι → Bool)) Bool)
+    (hm : 0 < Fintype.card ι)
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
     (Fintype.card ι : ℝ) / 2 ≤
       t.rank * Real.logb 2 (Real.exp 1 * t.depth / t.rank) :=
-  le_mul_logb_of_two_pow_le_sum_choose_sq t.rank_le_depth
-    (t.two_pow_le_sum_choose_rank_sq_of_dotProduct ht)
+  have hsum := t.two_pow_le_sum_choose_rank_sq_of_dotProduct ht
+  le_mul_logb_of_two_pow_le_sum_choose_sq (one_le_of_two_pow_le_sum_choose_sq hm hsum)
+    t.rank_le_depth hsum
 
 /-- Depth lower bound in terms of rank for a separable-comparison tree computing inner product
-modulo two: `(rank / exp 1) * 2 ^ (m / (2 * rank)) ≤ depth`. -/
+modulo two on positive input dimension: `(rank / exp 1) * 2 ^ (m / (2 * rank)) ≤ depth`. -/
 theorem rank_mul_rpow_le_depth_of_dotProduct {ι : Type*} [Fintype ι]
     (t : DecisionTree (SeparableComparison (ι → Bool) (ι → Bool)) Bool)
+    (hm : 0 < Fintype.card ι)
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
     t.rank / Real.exp 1 * (2 : ℝ) ^ ((Fintype.card ι : ℝ) / (2 * t.rank)) ≤ t.depth :=
-  mul_rpow_le_of_two_pow_le_sum_choose_sq t.rank_le_depth
-    (t.two_pow_le_sum_choose_rank_sq_of_dotProduct ht)
+  have hsum := t.two_pow_le_sum_choose_rank_sq_of_dotProduct ht
+  mul_rpow_le_of_two_pow_le_sum_choose_sq (one_le_of_two_pow_le_sum_choose_sq hm hsum)
+    t.rank_le_depth hsum
 
 /-- Every bi-monotone comparison tree computing inner product modulo two satisfies the binomial-sum
 energy-depth lower bound `2 ^ Fintype.card ι ≤ (∑ j ≤ energy, depth.choose j) ^ 2`. -/
@@ -183,22 +194,26 @@ theorem two_pow_le_sum_choose_energy_sq_of_dotProduct {ι : Type*} [Fintype ι]
     (Nat.pow_le_pow_left t.leafCount_le_sum_choose_energy 2)
 
 /-- Logarithmic energy-depth tradeoff for a separable-comparison tree computing inner product modulo
-two. At energy zero, this forces `Fintype.card ι = 0`. -/
+two on positive input dimension. -/
 theorem le_energy_mul_logb_depth_of_dotProduct {ι : Type*} [Fintype ι]
     (t : DecisionTree (SeparableComparison (ι → Bool) (ι → Bool)) Bool)
+    (hm : 0 < Fintype.card ι)
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
     (Fintype.card ι : ℝ) / 2 ≤
       t.energy * Real.logb 2 (Real.exp 1 * t.depth / t.energy) :=
-  le_mul_logb_of_two_pow_le_sum_choose_sq t.energy_le_depth
-    (t.two_pow_le_sum_choose_energy_sq_of_dotProduct ht)
+  have hsum := t.two_pow_le_sum_choose_energy_sq_of_dotProduct ht
+  le_mul_logb_of_two_pow_le_sum_choose_sq (one_le_of_two_pow_le_sum_choose_sq hm hsum)
+    t.energy_le_depth hsum
 
 /-- Depth lower bound in terms of energy for a separable-comparison tree computing inner product
-modulo two: `(energy / exp 1) * 2 ^ (m / (2 * energy)) ≤ depth`. -/
+modulo two on positive input dimension: `(energy / exp 1) * 2 ^ (m / (2 * energy)) ≤ depth`. -/
 theorem energy_mul_rpow_le_depth_of_dotProduct {ι : Type*} [Fintype ι]
     (t : DecisionTree (SeparableComparison (ι → Bool) (ι → Bool)) Bool)
+    (hm : 0 < Fintype.card ι)
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
     t.energy / Real.exp 1 * (2 : ℝ) ^ ((Fintype.card ι : ℝ) / (2 * t.energy)) ≤ t.depth :=
-  mul_rpow_le_of_two_pow_le_sum_choose_sq t.energy_le_depth
-    (t.two_pow_le_sum_choose_energy_sq_of_dotProduct ht)
+  have hsum := t.two_pow_le_sum_choose_energy_sq_of_dotProduct ht
+  mul_rpow_le_of_two_pow_le_sum_choose_sq (one_le_of_two_pow_le_sum_choose_sq hm hsum)
+    t.energy_le_depth hsum
 
 end Cslib.DecisionTree

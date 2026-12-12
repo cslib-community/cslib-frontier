@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
-import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

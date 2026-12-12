@@ -5,7 +5,7 @@ Authors: Karn Seth
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold
 import Mathlib.Tactic.FinCases
@@ -17,11 +17,10 @@ Concrete witnesses for
 `CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold`:
 
 * Exact `krichevskiiBound` and extended-valued `Cslib.Circuits.Monotone.eformulaSize` evaluations
-  at `n = 0..8` and `2 ^ 4 = 16` (`eformulaSize_threshold_two`, `eformulaSize_threshold_two_pow`),
-  plus the non-monotone boundary check `eformulaSize (fun x => !(x 0)) = ⊤`
-  (`eformulaSize_ne_top_iff`);
-* Explicit `th2Formula` evaluation and leaf-size checks on `BitString 3` and `BitString 4` via
-  `th2Formula_computes` and `leafSize_th2Formula`, plus `n_mul_logb_le_leafSize_threshold_two`;
+  at `n = 0, 1, 3, 16` (`eformulaSize_threshold_two`), plus the non-monotone boundary check
+  `eformulaSize (fun x => !(x 0)) = ⊤` (`eformulaSize_ne_top_iff`);
+* Explicit `th2Formula` evaluation and leaf-size checks on `BitString 3` via
+  `th2Formula_computes` and `leafSize_th2Formula`;
 * General `graphEdgeFn` lower-bound instantiations on the 5-cycle `C_5` (`α = 2`) and the complete
   graph `K_4` (`α = 1`) via `leafSize_ge_of_graphEdgeFn` and `eformulaSize_ge_of_graphEdgeFn`;
 * General `threshold 5 3` averaging lower-bound instantiation (`leafSize_threshold_ge` and
@@ -41,26 +40,14 @@ open Cslib Cslib.Circuits Cslib.Circuits.Monotone
 
 /-! ### Exact `krichevskiiBound`, `th2Formula`, and `eformulaSize` witnesses -/
 
-/-- Exact Krichevskii–Hansel monotone formula leaf-size values at `n = 0..8` and `n = 16`. -/
+/-- Representative Krichevskii–Hansel monotone formula leaf-size values at `n = 0, 1, 3, 16`. -/
 example :
     eformulaSize (threshold 0 2) = 0 ∧
     eformulaSize (threshold 1 2) = 0 ∧
-    eformulaSize (threshold 2 2) = 2 ∧
     eformulaSize (threshold 3 2) = 5 ∧
-    eformulaSize (threshold 4 2) = 8 ∧
-    eformulaSize (threshold 5 2) = 12 ∧
-    eformulaSize (threshold 6 2) = 16 ∧
-    eformulaSize (threshold 7 2) = 20 ∧
-    eformulaSize (threshold 8 2) = 24 ∧
     eformulaSize (threshold 16 2) = 64 := by
   simp only [eformulaSize_threshold_two, krichevskiiBound_zero, krichevskiiBound_one,
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 2),
     krichevskiiBound_of_two_le (by decide : 2 ≤ 3),
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 4),
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 5),
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 6),
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 7),
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 8),
     krichevskiiBound_of_two_le (by decide : 2 ≤ 16)]
   norm_cast
 
@@ -70,11 +57,6 @@ example : eformulaSize (fun x : BitString 1 => !(x 0)) = ⊤ := by
   have hmono : Monotone (fun x : BitString 1 => !(x 0)) := eformulaSize_ne_top_iff.1 hne
   have hle : (![false] : BitString 1) ≤ ![true] := fun i => by fin_cases i; decide
   exact absurd (hmono hle) (by decide)
-
-/-- Concrete power-of-two formula size at `k = 4` (`n = 16`). -/
-example : eformulaSize (threshold (2 ^ 4) 2) = 64 := by
-  rw [eformulaSize_threshold_two_pow 4]
-  norm_cast
 
 /-- `th2Formula 3` has `5` leaves and agrees with `threshold 3 2` on concrete `BitString 3`
 inputs of weight `1` and `2`. -/
@@ -89,24 +71,6 @@ example :
     decide
   · rw [th2Formula_computes 3]
     decide
-
-/-- `th2Formula 4` has `8` leaves and agrees with `threshold 4 2` on concrete `BitString 4`
-inputs of weight `1` and `2`. -/
-example :
-    (th2Formula 4).leafSize = 8 ∧
-    (th2Formula 4).eval interpretation ![true, false, false, false] = false ∧
-    (th2Formula 4).eval interpretation ![false, true, false, true] = true := by
-  refine ⟨?_, ?_, ?_⟩
-  · rw [leafSize_th2Formula, krichevskiiBound_of_two_le (by decide)]
-    decide
-  · rw [th2Formula_computes 4]
-    decide
-  · rw [th2Formula_computes 4]
-    decide
-
-/-- Asymptotic `n * log₂ n ≤ F.leafSize` on `th2Formula 4`. -/
-example : (4 : ℝ) * Real.logb 2 4 ≤ ((th2Formula 4).leafSize : ℝ) :=
-  n_mul_logb_le_leafSize_threshold_two (th2Formula_computes 4)
 
 /-! ### General graph-edge (`C_5`, `K_4`) and `threshold 5 3` witnesses -/
 

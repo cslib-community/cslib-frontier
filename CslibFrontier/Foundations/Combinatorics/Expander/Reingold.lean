@@ -242,6 +242,7 @@ private theorem spectralExpansion_reingold_componentGraph_le {V : Type u} [Finty
   set γ : ℝ := 1 / (2 * Fintype.card V ^ 2 * Fintype.card B ^ 2) with hγdef
   have hγ₀ : 0 ≤ γ := by positivity
   have hγ : γ ≤ 1 - (G.componentGraph v₀).spectralExpansion := by
+    have : Nonempty C := ⟨⟨v₀, hv₀C⟩⟩
     refine le_trans ?_ (sub_le_sub_left
       ((G.componentGraph v₀).spectralExpansion_le_of_preconnected hR
         (G.preconnected_componentGraph v₀)) 1)

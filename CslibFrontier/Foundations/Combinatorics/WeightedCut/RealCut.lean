@@ -10,12 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Field.Defs
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Lattice
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Real-valued capacities for weighted cuts
@@ -27,13 +22,14 @@ The cut weight `Cslib.WeightedCut.cutWeight` and its submodularity and posimodul
 (`cutWeight_union_add_cutWeight_inter_le_of_nonneg`,
 `cutWeight_sdiff_add_cutWeight_sdiff_le_of_symm`) are shared with the natural-number theory.
 This module adds the minimum `s`–`t` cut weight over a linearly ordered field, where the
-natural-number `minCutBetween` (an `sInf` over `ℕ`) does not apply.
+natural-number `minCutBetween` (an `iInf` over `ℕ∞`) does not apply.
 
 ## Main definitions
-* `Cslib.WeightedCut.minRealCutBetween`: the minimum `s`–`t` cut weight, `0` when `s = t`.
+* `Cslib.WeightedCut.minRealCutBetween`: the minimum `s`–`t` cut weight in `WithTop K`, `⊤` when
+  `s = t`.
 
 ## Main results
-* `Cslib.WeightedCut.exists_cutWeight_eq_minRealCutBetween`: cut value attainment.
+* `Cslib.WeightedCut.exists_cutWeight_eq_minRealCutBetween`: cut value attainment for `s ≠ t`.
 * `Cslib.WeightedCut.minRealCutBetween_comm`: symmetry of the minimum cut for symmetric weights.
 * `Cslib.WeightedCut.min_le_minRealCutBetween`: the triangle inequality.
 -/
@@ -55,52 +51,59 @@ theorem minCutBetweenSet_nonempty (W : V → V → K) {s t : V} (hst : s ≠ t) 
   exact ⟨cutWeight W {s}, Finset.mem_image.mpr ⟨{s}, by simp [Ne.symm hst], rfl⟩⟩
 
 /-- The minimum `s`–`t` cut weight `λ(s, t)` of a weighted multigraph `W`: the least weight of a
-vertex set containing `s` and missing `t`, and `0` when `s = t`. -/
-noncomputable def minRealCutBetween (W : V → V → K) (s t : V) : K :=
-  if hst : s = t then 0
-  else (minCutBetweenSet W s t).min' (minCutBetweenSet_nonempty W hst)
+vertex set containing `s` and missing `t`, and `⊤` when `s = t` (no separating cut exists). -/
+noncomputable def minRealCutBetween (W : V → V → K) (s t : V) : WithTop K :=
+  if hst : s = t then ⊤
+  else ↑((minCutBetweenSet W s t).min' (minCutBetweenSet_nonempty W hst))
 
 theorem exists_cutWeight_eq_minRealCutBetween (W : V → V → K) {s t : V} (hst : s ≠ t) :
-    ∃ X : Finset V, s ∈ X ∧ t ∉ X ∧ cutWeight W X = minRealCutBetween W s t := by
+    ∃ X : Finset V, s ∈ X ∧ t ∉ X ∧ ↑(cutWeight W X) = minRealCutBetween W s t := by
   rw [minRealCutBetween, dite_eq_right hst]
   obtain ⟨X, hX, hXeq⟩ := Finset.mem_image.mp
     (Finset.min'_mem (minCutBetweenSet W s t) (minCutBetweenSet_nonempty W hst))
   simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hX
-  exact ⟨X, hX.1, hX.2, hXeq⟩
+  exact ⟨X, hX.1, hX.2, congrArg ((↑) : K → WithTop K) hXeq⟩
 
 theorem minRealCutBetween_le_cutWeight (W : V → V → K) {s t : V} {X : Finset V} (hs : s ∈ X)
     (ht : t ∉ X) : minRealCutBetween W s t ≤ cutWeight W X := by
   rw [minRealCutBetween]
   split_ifs with hst
   · exact absurd (hst ▸ hs) ht
-  · exact Finset.min'_le _ _ (Finset.mem_image.mpr ⟨X, by simp [hs, ht], rfl⟩)
+  · exact WithTop.coe_le_coe.mpr
+      (Finset.min'_le _ _ (Finset.mem_image.mpr ⟨X, by simp [hs, ht], rfl⟩))
 
 @[simp]
-theorem minRealCutBetween_self (W : V → V → K) (s : V) : minRealCutBetween W s s = 0 := by
+theorem minRealCutBetween_self (W : V → V → K) (s : V) : minRealCutBetween W s s = ⊤ := by
   simp [minRealCutBetween]
 
-theorem le_minRealCutBetween_iff (W : V → V → K) {s t : V} (hst : s ≠ t) (m : K) :
+/-- `minRealCutBetween W s t` is `⊤` if and only if `s = t`. -/
+theorem minRealCutBetween_eq_top_iff (W : V → V → K) {s t : V} :
+    minRealCutBetween W s t = ⊤ ↔ s = t := by
+  refine ⟨fun h => by_contra fun hst => ?_, fun h => h ▸ minRealCutBetween_self W s⟩
+  obtain ⟨X, _, _, hX⟩ := exists_cutWeight_eq_minRealCutBetween W hst
+  exact WithTop.coe_ne_top (hX.trans h)
+
+theorem le_minRealCutBetween_iff (W : V → V → K) {s t : V} (m : WithTop K) :
     m ≤ minRealCutBetween W s t ↔ ∀ X : Finset V, s ∈ X → t ∉ X → m ≤ cutWeight W X := by
   constructor
   · exact fun hm X hs ht => hm.trans (minRealCutBetween_le_cutWeight W hs ht)
   · intro h
-    obtain ⟨X, hs, ht, hX⟩ := exists_cutWeight_eq_minRealCutBetween W hst
-    exact hX ▸ h X hs ht
+    by_cases hst : s = t
+    · simp [hst]
+    · obtain ⟨X, hs, ht, hX⟩ := exists_cutWeight_eq_minRealCutBetween W hst
+      exact hX ▸ h X hs ht
 
 theorem minRealCutBetween_comm {W : V → V → K} (hW : ∀ u v, W u v = W v u) (s t : V) :
     minRealCutBetween W s t = minRealCutBetween W t s := by
-  by_cases hst : s = t
-  · rw [hst]
-  · have half {u v : V} (huv : u ≠ v) : minRealCutBetween W u v ≤ minRealCutBetween W v u :=
-      (le_minRealCutBetween_iff W huv.symm _).mpr fun X hv hu =>
-        (minRealCutBetween_le_cutWeight W (X := Finset.univ \ X) (by simp [hu])
-          (by simp [hv])).trans_eq (cutWeight_univ_sdiff_of_symm hW X)
-    exact le_antisymm (half hst) (half (Ne.symm hst))
+  have half (u v : V) : minRealCutBetween W u v ≤ minRealCutBetween W v u :=
+    (le_minRealCutBetween_iff W _).mpr fun X hv hu =>
+      (minRealCutBetween_le_cutWeight W (X := Finset.univ \ X) (by simp [hu])
+        (by simp [hv])).trans_eq (congrArg _ (cutWeight_univ_sdiff_of_symm hW X))
+  exact le_antisymm (half s t) (half t s)
 
-theorem min_le_minRealCutBetween (W : V → V → K) {u w : V} (huw : u ≠ w) (v : V) :
+theorem min_le_minRealCutBetween (W : V → V → K) (u v w : V) :
     min (minRealCutBetween W u v) (minRealCutBetween W v w) ≤ minRealCutBetween W u w := by
-  obtain ⟨X, hu, hw, hX⟩ := exists_cutWeight_eq_minRealCutBetween W huw
-  rw [← hX]
+  refine (le_minRealCutBetween_iff W _).mpr fun X hu hw => ?_
   by_cases hv : v ∈ X
   · exact (min_le_right _ _).trans (minRealCutBetween_le_cutWeight W hv hw)
   · exact (min_le_left _ _).trans (minRealCutBetween_le_cutWeight W hu hv)

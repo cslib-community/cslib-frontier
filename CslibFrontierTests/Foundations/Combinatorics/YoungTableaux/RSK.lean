@@ -48,6 +48,12 @@ example :
     unbumpRow true (3 : ℕ) [1, 2, 4] = some ([1, 3, 4], 2) := by
   decide
 
+example :
+    insertP true ([[1, 3], [2]] : List (List ℕ)) 2 = [[1, 2], [2, 3]] ∧
+    insertPos true ([[1, 3], [2]] : List (List ℕ)) 2 = (1, 1) ∧
+    unbumpFromRow true 1 ([[1, 2], [2, 3]] : List (List ℕ)) = some ([[1, 3], [2]], 2) := by
+  decide
+
 example : schenstedP ([2, 1, 3, 1] : List ℕ) = [[1, 1], [2, 3]] := by
   decide
 

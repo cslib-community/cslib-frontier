@@ -91,7 +91,7 @@ noncomputable def hybridKEMCCAHandler (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (F : ℕ → List Bool → List Bool) (decBound : ℕ → List Bool → ℕ)
     (n : ℕ) (key ctK : List Bool) (request : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   if encProd encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
       ctSpace n (undelimit request.2) then
     if undelimit request.2 == ctK then
@@ -111,7 +111,7 @@ noncomputable def hybridKEMCCAContinuation (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (F : ℕ → List Bool → List Bool) (decBound : ℕ → List Bool → ℕ)
     (adversary : WordCCA2Adversary) (bit : Bool) (n : ℕ) (pk key ctK : List Bool) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let handler := hybridKEMCCAHandler E ctSpace F decBound n key ctK
   let choice ← ProbOracleComp.simulate handler (adversary.choose n pk)
   if (ChoiceOut.msg₀ choice).length == n && (ChoiceOut.msg₁ choice).length == n then
@@ -166,12 +166,12 @@ theorem run_hybridKEMCCAHandler (E : SymmetricCipher)
 
 private theorem interpret_substituted_unit {α : Type}
     (oracle : Unit × List Bool → StateT Unit ProbComp (List Bool))
-    (handler : Unit × List Bool → WordOracleComp Unit (List Bool))
+    (handler : Unit × List Bool → FunctionOracleComp Unit (List Bool))
     (reply : Unit × List Bool → List Bool)
     (hstep : ∀ request, (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
       (handler request)).run () = pure (reply request, ()))
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
       (ProbOracleComp.simulate handler program) =
@@ -395,7 +395,7 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
       (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK : α → List Bool} {program : α → WordOracleComp Unit β}
+    {n : α → ℕ} {key ctK : α → List Bool} {program : α → FunctionOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
     (hkey : ComputableInPolyTime key input encBits)
     (hctK : ComputableInPolyTime ctK input encBits)
@@ -420,7 +420,7 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret_plain (E : SymmetricCipher)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
       (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK : α → List Bool} {program : α → WordOracleComp Unit β}
+    {n : α → ℕ} {key ctK : α → List Bool} {program : α → FunctionOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
     (hkey : ComputableInPolyTime key input encBits)
     (hctK : ComputableInPolyTime ctK input encBits)
@@ -443,7 +443,7 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret_reject (E : SymmetricCipher)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
       (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK ct : α → List Bool} {program : α → WordOracleComp Unit β}
+    {n : α → ℕ} {key ctK ct : α → List Bool} {program : α → FunctionOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
     (hkey : ComputableInPolyTime key input encBits)
     (hctK : ComputableInPolyTime ctK input encBits)

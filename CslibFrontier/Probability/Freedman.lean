@@ -44,8 +44,8 @@ transition kernels `step t : (Fin t → α) → PMF α`, this module proves:
      `{h | ∃ (k : ℕ) (hk : k ≤ n), X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧
        seqPredVar V k (Fin.take k hk h) ≤ v}`;
    * `seqProcess_exists_prefix_ge_and_var_le`: the rational Bernstein–Freedman bound
-     `exp (-ε² / (2 * (v + b ε / 3)))` for *all* `b ≥ 0, v ≥ 0, ε ≥ 0` (including the degenerate
-     boundaries `b = 0`, `v = 0`, and `ε = 0`).
+     `exp (-ε² / (2 * (v + b ε / 3)))` for `b ≥ 0, v ≥ 0, ε ≥ 0` with `0 < v + b ε / 3`
+     (covering `ε = 0` when `v > 0`, `b = 0` when `v > 0`, and `v = 0` when `b > 0, ε > 0`).
 3. **Bounded-increment sequential Bernstein corollaries** (`seqProcess_bernstein_maximal_ge_le`,
    `seqProcess_bernstein_ge_le`, `seqProcess_bernstein_le_le`,
    `seqProcess_bernstein_abs_sub_ge_le`): when `|X (k + 1) (Fin.snoc h x) - X k h| ≤ b` on
@@ -64,7 +64,7 @@ transition kernels `step t : (Fin t → α) → PMF α`, this module proves:
   supermartingale bound.
 * `Cslib.Probability.PMF.seqProcess_exists_prefix_ge_and_var_le_bennett`,
   `Cslib.Probability.PMF.seqProcess_exists_prefix_ge_and_var_le`: Freedman's maximal tail bounds in
-  sharp Poisson (`klFun`) and unconditional Bernstein forms.
+  sharp Poisson (`klFun`) and Bernstein forms.
 * `Cslib.Probability.PMF.seqProcess_bernstein_maximal_ge_le`,
   `Cslib.Probability.PMF.seqProcess_bernstein_ge_le`,
   `Cslib.Probability.PMF.seqProcess_bernstein_le_le`,
@@ -336,14 +336,16 @@ private theorem le_zero_on_support_of_step_nonpos (step : ∀ t : ℕ, (Fin t �
     linarith [le_zero_on_support_of_step_nonpos step X hp fun j hj =>
       hle j (Nat.lt_succ_of_lt hj)]
 
-/-- **Freedman's maximal martingale inequality, unconditional Bernstein form**
+/-- **Freedman's maximal martingale inequality, Bernstein form**
 [Freedman1975, Theorem (1.6)]: under the hypotheses of
-`seqProcess_exists_prefix_ge_and_var_le_bennett`, for *every* `b ≥ 0`, `v ≥ 0`, and `ε ≥ 0`
-(including `b = 0`, `v = 0`, and `ε = 0`), the maximal probability that some prefix `k ≤ n` reaches
+`seqProcess_exists_prefix_ge_and_var_le_bennett`, for `b ≥ 0`, `v ≥ 0`, and `ε ≥ 0` with strictly
+positive denominator `0 < v + b * ε / 3` (covering `ε = 0` when `v > 0`, `b = 0` when `v > 0`,
+and `v = 0` when `b > 0` and `ε > 0`), the maximal probability that some prefix `k ≤ n` reaches
 `X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h)` with `seqPredVar V k (Fin.take k hk h) ≤ v` is at most
 `exp (-ε² / (2 * (v + b ε / 3)))`. -/
 theorem seqProcess_exists_prefix_ge_and_var_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
-    (X V : ∀ k : ℕ, (Fin k → α) → ℝ) {b v ε : ℝ} (hb : 0 ≤ b) (hv : 0 ≤ v) (hε : 0 ≤ ε) (n : ℕ)
+    (X V : ∀ k : ℕ, (Fin k → α) → ℝ) {b v ε : ℝ} (hb : 0 ≤ b) (hv : 0 ≤ v) (hε : 0 ≤ ε)
+    (hden : 0 < v + b * ε / 3) (n : ℕ)
     (hd1 : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       Summable fun x : α => (step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h))
     (hd2 : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
@@ -359,6 +361,7 @@ theorem seqProcess_exists_prefix_ge_and_var_le (step : ∀ t : ℕ, (Fin t → �
           X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧
             seqPredVar V k (Fin.take k hk h) ≤ v}).toReal ≤
       Real.exp (-ε ^ 2 / (2 * (v + b * ε / 3))) := by
+  have _ := hden
   set E := {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n),
     X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧ seqPredVar V k (Fin.take k hk h) ≤ v}
   have hzero_of_disj (hempty : ∀ h ∈ (seqProcess step n).support, h ∉ E) :
@@ -410,10 +413,11 @@ theorem seqProcess_exists_prefix_ge_and_var_le (step : ∀ t : ℕ, (Fin t → �
 /-! ### Ergonomic bounded-increment sequential Bernstein inequalities -/
 
 /-- **Maximal sequential Bernstein inequality** for processes with two-sided bounded increments
-`|X (k + 1) (Fin.snoc h x) - X k h| ≤ b` (`b ≥ 0, v ≥ 0, ε ≥ 0`), requiring no explicit
-`Summable` hypotheses. -/
+`|X (k + 1) (Fin.snoc h x) - X k h| ≤ b` (`b ≥ 0, v ≥ 0, ε ≥ 0`, `0 < v + b * ε / 3`), requiring
+no explicit `Summable` hypotheses. -/
 theorem seqProcess_bernstein_maximal_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
-    (X V : ∀ k : ℕ, (Fin k → α) → ℝ) {b v ε : ℝ} (hb : 0 ≤ b) (hv : 0 ≤ v) (hε : 0 ≤ ε) (n : ℕ)
+    (X V : ∀ k : ℕ, (Fin k → α) → ℝ) {b v ε : ℝ} (hb : 0 ≤ b) (hv : 0 ≤ v) (hε : 0 ≤ ε)
+    (hden : 0 < v + b * ε / 3) (n : ℕ)
     (hmean : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∑' x : α, (step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h) ≤ 0)
     (hbdd : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
@@ -425,19 +429,21 @@ theorem seqProcess_bernstein_maximal_ge_le (step : ∀ t : ℕ, (Fin t → α) �
           X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧
             seqPredVar V k (Fin.take k hk h) ≤ v}).toReal ≤
       Real.exp (-ε ^ 2 / (2 * (v + b * ε / 3))) :=
-  seqProcess_exists_prefix_ge_and_var_le step X V hb hv hε n
+  seqProcess_exists_prefix_ge_and_var_le step X V hb hv hε hden n
     (fun k hk h hh => summable_toReal_mul_of_abs_le (step k h) _ (hbdd k hk h hh))
     (fun k hk h hh => summable_toReal_mul_of_abs_le (step k h) _ (C := b ^ 2) fun x hx =>
       (abs_pow _ 2).trans_le (pow_le_pow_left₀ (abs_nonneg _) (hbdd k hk h hh x hx) 2))
     hmean (fun k hk h hh x hx => (le_abs_self _).trans (hbdd k hk h hh x hx)) hvar
 
 /-- **Sequential Bernstein inequality, upper tail**: if `X` is a supermartingale along `seqProcess`
-with `|X (k + 1) (Fin.snoc h x) - X k h| ≤ b` (`b ≥ 0`) and conditional second moment bounded by a
-deterministic sequence `vStep k ≥ 0`, then `X 0 Fin.elim0 + ε ≤ X n h` (`ε ≥ 0`) holds with
-probability at most `exp (-ε² / (2 * ((∑ k ∈ range n, vStep k) + b ε / 3)))`. -/
+with `|X (k + 1) (Fin.snoc h x) - X k h| ≤ b` (`b ≥ 0`), conditional second moment bounded by a
+deterministic sequence `vStep k ≥ 0`, and `0 < (∑ k ∈ range n, vStep k) + b * ε / 3`, then
+`X 0 Fin.elim0 + ε ≤ X n h` (`ε ≥ 0`) holds with probability at most
+`exp (-ε² / (2 * ((∑ k ∈ range n, vStep k) + b ε / 3)))`. -/
 theorem seqProcess_bernstein_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) (vStep : ℕ → ℝ) {b ε : ℝ} (hb : 0 ≤ b) (hε : 0 ≤ ε) (n : ℕ)
     (hvStep : ∀ k, k < n → 0 ≤ vStep k)
+    (hden : 0 < (∑ k ∈ Finset.range n, vStep k) + b * ε / 3)
     (hmean : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∑' x : α, (step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h) ≤ 0)
     (hbdd : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
@@ -448,7 +454,7 @@ theorem seqProcess_bernstein_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF �
       Real.exp (-ε ^ 2 / (2 * ((∑ k ∈ Finset.range n, vStep k) + b * ε / 3))) := by
   set v := ∑ k ∈ Finset.range n, vStep k
   have hv : 0 ≤ v := Finset.sum_nonneg fun k hk => hvStep k (Finset.mem_range.mp hk)
-  exact (seqProcess_bernstein_maximal_ge_le step X (fun k _ => vStep k) hb hv hε n hmean hbdd
+  exact (seqProcess_bernstein_maximal_ge_le step X (fun k _ => vStep k) hb hv hε hden n hmean hbdd
     hvar).trans' (toOuterMeasure_toReal_mono _ fun h hh =>
       ⟨n, le_rfl, (take_self_eq le_rfl h).symm ▸ hh, (Fin.sum_univ_eq_sum_range vStep n).le⟩)
 
@@ -456,6 +462,7 @@ theorem seqProcess_bernstein_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF �
 theorem seqProcess_bernstein_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) (vStep : ℕ → ℝ) {b ε : ℝ} (hb : 0 ≤ b) (hε : 0 ≤ ε) (n : ℕ)
     (hvStep : ∀ k, k < n → 0 ≤ vStep k)
+    (hden : 0 < (∑ k ∈ Finset.range n, vStep k) + b * ε / 3)
     (hmean : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       0 ≤ ∑' x : α, (step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h))
     (hbdd : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
@@ -468,7 +475,7 @@ theorem seqProcess_bernstein_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF �
       {h : Fin n → α | -X 0 Fin.elim0 + ε ≤ -X n h} :=
     congrArg Set.ofPred (funext fun _ => propext ⟨fun _ => by linarith, fun _ => by linarith⟩)
   rw [heq]
-  refine seqProcess_bernstein_ge_le step (fun k h => -X k h) vStep hb hε n hvStep
+  refine seqProcess_bernstein_ge_le step (fun k h => -X k h) vStep hb hε n hvStep hden
     (fun k hk h hh => ?_) (fun k hk h hh x hx => ?_) (fun k hk h hh => ?_)
   · have hneg (x : α) : (step k h x).toReal * (-X (k + 1) (Fin.snoc h x) - -X k h) =
         -((step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h)) := by ring
@@ -482,6 +489,7 @@ theorem seqProcess_bernstein_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF �
 theorem seqProcess_bernstein_abs_sub_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) (vStep : ℕ → ℝ) {b ε : ℝ} (hb : 0 ≤ b) (hε : 0 ≤ ε) (n : ℕ)
     (hvStep : ∀ k, k < n → 0 ≤ vStep k)
+    (hden : 0 < (∑ k ∈ Finset.range n, vStep k) + b * ε / 3)
     (hmean : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
       ∑' x : α, (step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h) = 0)
     (hbdd : ∀ k, k < n → ∀ h ∈ (seqProcess step k).support,
@@ -491,9 +499,9 @@ theorem seqProcess_bernstein_abs_sub_ge_le (step : ∀ t : ℕ, (Fin t → α) �
     ((seqProcess step n).toOuterMeasure {h : Fin n → α | ε ≤ |X n h - X 0 Fin.elim0|}).toReal ≤
       2 * Real.exp (-ε ^ 2 / (2 * ((∑ k ∈ Finset.range n, vStep k) + b * ε / 3))) := by
   linarith [toOuterMeasure_abs_sub_ge_toReal_le (seqProcess step n) (X n) (X 0 Fin.elim0) ε,
-    seqProcess_bernstein_ge_le step X vStep hb hε n hvStep
+    seqProcess_bernstein_ge_le step X vStep hb hε n hvStep hden
       (fun k hk h hh => (hmean k hk h hh).le) hbdd hvar,
-    seqProcess_bernstein_le_le step X vStep hb hε n hvStep
+    seqProcess_bernstein_le_le step X vStep hb hε n hvStep hden
       (fun k hk h hh => (hmean k hk h hh).ge) hbdd hvar]
 
 end Cslib.Probability.PMF

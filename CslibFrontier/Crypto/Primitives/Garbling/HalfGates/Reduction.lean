@@ -134,7 +134,7 @@ private theorem run_buildView_eq (hash : List Bool → List Bool → List Bool) 
     let T := oracleTable (toCircuit f) (CCR.atLevel hash k) (slotTweak _ k)
       (BitString.ofList f.circuit.n x) O X
     ProbOracleComp.run ((redGadget hash).buildView k f.circuit x coins)
-        ((CCR.codec k).wordOracle fun q => pure (O q)) =
+        ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure (viewWord k (toCircuit f) (simulateWith (toCircuit f) (CCR.atLevel hash k)
         (slotTweak _ k) ((toCircuit f).eval interpretation (BitString.ofList f.circuit.n x))
         X T)) := by

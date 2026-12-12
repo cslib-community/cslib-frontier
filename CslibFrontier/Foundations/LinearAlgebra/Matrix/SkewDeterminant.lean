@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.GroupTheory.Perm.Cycle.Type
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import CslibFrontier.Foundations.GroupTheory.Perm.ReverseCycle
+import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 
 /-!
 # Odd cycles cancel in the determinant of a skew-symmetric matrix

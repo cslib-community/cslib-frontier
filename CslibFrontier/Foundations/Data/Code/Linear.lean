@@ -114,14 +114,15 @@ theorem card_linearCode_eq_pow_finrank {ι F : Type*} [Finite ι] [Field F] [Fin
     Nat.card C = Fintype.card F ^ Module.finrank F C := by
   rw [Module.natCard_eq_pow_finrank (K := F) (V := C), Nat.card_eq_fintype_card]
 
-/-- The rate of a linear code over a finite field `F` equals `dim F C / |ι|`. -/
+/-- The rate of a linear code over a finite field `F` equals `dim F C / |ι|` (for `|ι| > 0`). -/
 theorem rate_linearCode_eq_finrank_div_card {ι F : Type*} [Fintype ι] [Field F] [Fintype F]
-    (C : Submodule F (ι → F)) :
+    (hι : 0 < Fintype.card ι) (C : Submodule F (ι → F)) :
     rate (C : Set (ι → F)) = Module.finrank F C / Fintype.card ι := by
   have hF : (1 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.one_lt_card
+  have hι' : (Fintype.card ι : ℝ) ≠ 0 := by positivity
   rw [rate, show Nat.card (C : Set (ι → F)) = Nat.card C from rfl, card_linearCode_eq_pow_finrank]
   push_cast
-  rw [Real.logb_self_pow (zero_lt_one.trans hF) hF.ne']
+  rw [div_left_inj₀ hι', Real.logb_self_pow (zero_lt_one.trans hF) hF.ne']
 
 end Rate
 

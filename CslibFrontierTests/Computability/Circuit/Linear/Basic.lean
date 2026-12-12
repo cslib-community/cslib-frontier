@@ -4,7 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Linear.Basic
+
+set_option linter.privateModule false
 
 /-!
 # Ordinary-Import Regression Tests for Linear Circuits

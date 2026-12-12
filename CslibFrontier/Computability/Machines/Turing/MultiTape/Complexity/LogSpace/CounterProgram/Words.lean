@@ -121,8 +121,8 @@ word in register `0` and the unary count in register `1`, and exits at label `4`
 emitting. -/
 theorem reachesOut_header (hP : P.CodeAt 0 headerCode)
     (hB : 2 * w.length + 1 + k ≤ B) :
-    P.ReachesOut (delimit w ++ List.replicate k true) (P.Active B) (0, [0, 0, 0, 0])
-      (4, [w.length, k, 0, 0]) [] := by
+    P.ReachesOut (delimit w ++ List.replicate k true) (P.Active B) ⟨0, [0, 0, 0, 0]⟩
+      ⟨4, [w.length, k, 0, 0]⟩ [] := by
   simp only [headerCode, codeAt_cons] at hP
   obtain ⟨h₀, h₁, h₂, h₃, -⟩ := hP
   have scanN := reachesOut_count (B := B) (n := w.length) (fun j => [j, 0, 0, 0]) h₀
@@ -155,7 +155,7 @@ def shiftProgram (o : ℕ) (bound : Expr) : CounterProgram where
 private theorem reachesOut_emit {o : ℕ} {bound : Expr} {i : ℕ} (hB : 2 * w.length + 1 + k ≤ B)
     (hi : i ≤ B) (ho : o ≤ 1) :
     (shiftProgram o bound).ReachesOut (delimit w ++ List.replicate k true)
-      ((shiftProgram o bound).Active B) (8, [w.length, k, i, o]) (7, [w.length, k, i, o])
+      ((shiftProgram o bound).Active B) ⟨8, [w.length, k, i, o]⟩ ⟨7, [w.length, k, i, o]⟩
       w[i + o * k]?.toList := by
   have hb : ∀ r ∈ [w.length, k, i, o], r ≤ B :=
     forall_mem_four_le (by omega) (by omega) hi (by omega)
@@ -181,13 +181,13 @@ private theorem reachesOut_shiftProgram {o N : ℕ} {bound : Expr} (ho : o ≤ 1
     (hbound : ∀ i, bound.eval [w.length, k, i, o] = N) (hN : N ≤ 2 * w.length + 1 + k)
     (hB : 2 * w.length + 1 + k ≤ B) :
     ∃ regs, (shiftProgram o bound).ReachesOut (delimit w ++ List.replicate k true)
-      ((shiftProgram o bound).Active B) (shiftProgram o bound).init (12, regs)
+      ((shiftProgram o bound).Active B) (shiftProgram o bound).init ⟨12, regs⟩
       ((List.range N).flatMap fun i => w[i + o * k]?.toList) ∧ ∀ r ∈ regs, r ≤ B := by
   have hfor : (shiftProgram o bound).CodeAt 5 (forCode 5 2 bound 8 12) :=
     codeAt_of_prefix ⟨_, rfl⟩
   have hhead := reachesOut_header (P := shiftProgram o bound) (codeAt_of_prefix ⟨_, rfl⟩) hB
   have hset : (shiftProgram o bound).ReachesOut (delimit w ++ List.replicate k true)
-      ((shiftProgram o bound).Active B) (4, [w.length, k, 0, 0]) (5, [w.length, k, 0, o]) [] :=
+      ((shiftProgram o bound).Active B) ⟨4, [w.length, k, 0, 0]⟩ ⟨5, [w.length, k, 0, o]⟩ [] :=
     ReachesOut.assign (show (shiftProgram o bound).instr 4 = _ from rfl)
       (forall_mem_four_le (by omega) (by omega) (by omega) (by omega))
       (by simpa using ReachesOut.refl _)
@@ -219,7 +219,7 @@ private theorem computableInLogSpace_shiftProgram {α : Type} {f : List Bool × 
   rw [encProd_bits_unary, length_input, pow_one]
   obtain ⟨regs, h, hregs⟩ := reachesOut_shiftProgram (w := w) (k := k)
     (B := 2 * w.length + 1 + k + 1) ho (hbound w k) (hN w k) (by omega)
-  exact ⟨(12, regs), _, [], h, rfl, by rw [hf, List.append_nil], hregs⟩
+  exact ⟨⟨12, regs⟩, _, [], h, rfl, by rw [hf, List.append_nil], hregs⟩
 
 end Turing.CounterProgram.Words
 
@@ -253,7 +253,7 @@ private theorem delimit_replicate (i : ℕ) :
 
 private theorem reachesOut_rangeProgram (n : ℕ) :
     ∃ regs, rangeProgram.ReachesOut (List.replicate n true) (rangeProgram.Active (n + 1))
-      rangeProgram.init (11, regs)
+      rangeProgram.init ⟨11, regs⟩
       ((List.range n).flatMap fun i => (List.range i).flatMap (fun _ => [true, true]) ++ [false]) ∧
       ∀ r ∈ regs, r ≤ n + 1 := by
   set B := n + 1
@@ -398,9 +398,9 @@ terminator. Skipping emits nothing and advances past the terminator. -/
 private theorem reachesOut_scan (hB : 2 * (W).length + 1 + k ≤ B) {t : ℕ}
     (ht : t < l.length) (htk : t ≤ k) (copy : Bool) {j : ℕ} (hj : j ≤ (enc l[t]).length) :
     lookupProgram.ReachesOut X (lookupProgram.Active B)
-      (if copy then 13 else 7, [(W).length, k, off enc l t + 2 * j, t])
-      (if copy then 18 else 6, [(W).length, k,
-        if copy then off enc l t + 2 * (enc l[t]).length else off enc l (t + 1), t])
+      ⟨if copy then 13 else 7, [(W).length, k, off enc l t + 2 * j, t]⟩
+      ⟨if copy then 18 else 6, [(W).length, k,
+        if copy then off enc l t + 2 * (enc l[t]).length else off enc l (t + 1), t]⟩
       (if copy then (enc l[t]).drop j else []) := by
   have hoff := off_succ enc l ht
   have hle := off_le enc l (t + 1)
@@ -418,9 +418,9 @@ private theorem reachesOut_scan (hB : 2 * (W).length + 1 + k ≤ B) {t : ℕ}
   have hread (i : ℕ) (hi : i ≤ (enc l[t]).length) :
       let marker := some (decide (i < (enc l[t]).length))
       lookupProgram.ReachesOut X (lookupProgram.Active B)
-        (if copy then 13 else 7, [(W).length, k, off enc l t + 2 * i, t])
-        (if copy then readLabel 14 18 18 marker else readLabel 9 10 6 marker,
-          [(W).length, k, off enc l t + 2 * i, t]) [] := by
+        ⟨if copy then 13 else 7, [(W).length, k, off enc l t + 2 * i, t]⟩
+        ⟨if copy then readLabel 14 18 18 marker else readLabel 9 10 6 marker,
+          [(W).length, k, off enc l t + 2 * i, t]⟩ [] := by
     have hb := hregs i hi
     cases copy
     case' false =>
@@ -471,8 +471,8 @@ private theorem reachesOut_scan (hB : 2 * (W).length + 1 + k ≤ B) {t : ℕ}
 private theorem reachesOut_skip (hB : 2 * (W).length + 1 + k ≤ B) {t : ℕ}
     (htk : t ≤ k) :
     lookupProgram.ReachesOut X (lookupProgram.Active B)
-      (7, [(W).length, k, off enc l t, t])
-      (6, [(W).length, k, off enc l (t + 1), t]) [] := by
+      ⟨7, [(W).length, k, off enc l t, t]⟩
+      ⟨6, [(W).length, k, off enc l (t + 1), t]⟩ [] := by
   by_cases ht : t < l.length
   · simpa only [Bool.false_eq_true, ↓reduceIte, Nat.mul_zero, Nat.add_zero] using
       reachesOut_scan hB ht htk false (Nat.zero_le _)
@@ -488,8 +488,9 @@ private theorem reachesOut_lookupProgram :
     ∃ s fin, lookupProgram.ReachesOut X
       (lookupProgram.Active (((delimit (encList enc l) ++ List.replicate k true).length + 1) ^ 1))
       lookupProgram.init s
-      ((l[k]?).elim [] fun a => true :: enc a) ∧ lookupProgram.instr s.1 = .halt fin ∧ fin = [] ∧
-      ∀ r ∈ s.2, r ≤ ((delimit (encList enc l) ++ List.replicate k true).length + 1) ^ 1 := by
+      ((l[k]?).elim [] fun a => true :: enc a) ∧ lookupProgram.instr s.label = .halt fin ∧
+      fin = [] ∧
+      ∀ r ∈ s.regs, r ≤ ((delimit (encList enc l) ++ List.replicate k true).length + 1) ^ 1 := by
   set n := (encList enc l).length
   have hlen : (delimit (encList enc l) ++ List.replicate k true).length = 2 * n + 1 + k :=
     length_input _ k
@@ -520,7 +521,7 @@ private theorem reachesOut_lookupProgram :
   · have hlt := off_lt_length (enc := enc) l hk
     have hoff := off_succ enc l hk
     have hle := off_le enc l (k + 1)
-    refine ⟨(18, [n, k, off enc l k + 2 * (enc l[k]).length, k]), [], ?_, rfl, rfl,
+    refine ⟨⟨18, [n, k, off enc l k + 2 * (enc l[k]).length, k]⟩, [], ?_, rfl, rfl,
       forall_mem_four_le (by omega) (by omega) (by omega) (by omega)⟩
     rw [List.getElem?_eq_getElem hk]
     refine hpre.trans (ReachesOut.lt (show lookupProgram.instr 11 = _ from rfl) hb ?_)
@@ -530,7 +531,7 @@ private theorem reachesOut_lookupProgram :
     simpa only [↓reduceIte, Nat.mul_zero, Nat.add_zero, List.drop_zero] using
       reachesOut_scan hB hk le_rfl true (Nat.zero_le _)
   · have hoff : off enc l k = n := off_of_le enc l (by omega)
-    refine ⟨(19, [n, k, off enc l k, k]), [], ?_, rfl, rfl, hb⟩
+    refine ⟨⟨19, [n, k, off enc l k, k]⟩, [], ?_, rfl, rfl, hb⟩
     rw [List.getElem?_eq_none (by omega)]
     refine hpre.trans (ReachesOut.lt (show lookupProgram.instr 11 = _ from rfl) hb ?_)
     simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ, hoff, lt_irrefl, ↓reduceIte]
@@ -569,7 +570,7 @@ theorem range : ComputableInLogSpace List.range encUnary (encList encUnary) := b
   refine rangeProgram.computableInLogSpace_of_reachesOut 1 fun n => ?_
   simp only [encUnary_apply, List.length_replicate, pow_one]
   obtain ⟨regs, h, hregs⟩ := reachesOut_rangeProgram n
-  refine ⟨(11, regs), _, [], h, rfl, ?_, hregs⟩
+  refine ⟨⟨11, regs⟩, _, [], h, rfl, ?_, hregs⟩
   simp [encList, Function.comp_def, delimit_replicate]
 
 /-- **Looking up the element at a unary index** in a list, in logarithmic space. -/

@@ -92,18 +92,41 @@ private def k4 : {p : Fin 4 × Fin 4 // p.1 < p.2} → Sym2 (Fin 4) := fun p => 
 
 /-- The balanced sets of `K₄` are its pairs, and four edges leave each pair, so `e(K₄) ≥ 4`. -/
 private theorem four_le_minBalancedCut_k4 : 4 ≤ Multigraph.minBalancedCut k4 :=
-  (Multigraph.le_minBalancedCut_iff k4 (by decide)).2 (by decide)
+  (Multigraph.le_minBalancedCut_iff k4).2 fun S hne h1 h2 =>
+    Nat.cast_le.2 (by
+      revert S hne h1 h2
+      decide)
 
 /-- Three edges leave a single vertex, fewer than `e(K₄)`, so the dichotomy applies. -/
 example : 3 * #({0} : Finset (Fin 4)) < Fintype.card (Fin 4) :=
   Multigraph.three_mul_card_lt_of_card_edgeCut_lt
-    (lt_of_lt_of_le (by decide) four_le_minBalancedCut_k4) (by decide)
+    (lt_of_lt_of_le (Nat.cast_lt.2 (by decide)) four_le_minBalancedCut_k4) (by decide)
 
 /-- The two-thirds hypothesis is needed: three edges leave a set of three vertices, fewer than
 `e(K₄)`, yet that set has more than a third of the vertices. -/
-example : #(Multigraph.edgeCut k4 {0, 1, 2}) < Multigraph.minBalancedCut k4 ∧
+example : (#(Multigraph.edgeCut k4 {0, 1, 2}) : ℕ∞) < Multigraph.minBalancedCut k4 ∧
     ¬ 3 * #({0, 1, 2} : Finset (Fin 4)) < Fintype.card (Fin 4) :=
-  ⟨lt_of_lt_of_le (by decide) four_le_minBalancedCut_k4, by decide⟩
+  ⟨lt_of_lt_of_le (Nat.cast_lt.2 (by decide)) four_le_minBalancedCut_k4, by decide⟩
+
+/-! ### Degenerate `minBalancedCut` boundaries (`|V| ≤ 1` vs. disconnected `|V| = 2`) -/
+
+/-- On `Fin 0` and `Fin 1`, no nonempty balanced vertex subset exists, so `minBalancedCut = ⊤`,
+distinct from the edgeless 2-vertex multigraph where `minBalancedCut = 0`. -/
+example :
+    Multigraph.minBalancedCut (fun e : Empty => (e.elim : Sym2 (Fin 0))) = ⊤ ∧
+    Multigraph.minBalancedCut (fun _ : Unit => s((0 : Fin 1), 0)) = ⊤ ∧
+    Multigraph.minBalancedCut (fun e : Empty => (e.elim : Sym2 (Fin 2))) = 0 ∧
+    (42 : ℕ∞) ≤ Multigraph.minBalancedCut (fun _ : Unit => s((0 : Fin 1), 0)) := by
+  refine ⟨(Multigraph.minBalancedCut_eq_top_iff _).2 (by decide),
+    (Multigraph.minBalancedCut_eq_top_iff _).2 (by decide), ?_, ?_⟩
+  · refine le_antisymm ?_ bot_le
+    exact (Multigraph.minBalancedCut_le_card_edgeCut _ (S := {0}) (by decide) (by decide)
+      (by decide)).trans_eq (by simp [Finset.eq_empty_of_isEmpty])
+  · refine (Multigraph.le_minBalancedCut_iff _).2 fun S hSne h1 h2 => ?_
+    have hcard : #S ≤ 1 := (Finset.card_le_univ S).trans_eq (Fintype.card_fin 1)
+    have hpos : 0 < #S := hSne.card_pos
+    rw [Fintype.card_fin] at h2
+    omega
 
 end CslibFrontierTests.Foundations.Multigraph.CutSpace
 

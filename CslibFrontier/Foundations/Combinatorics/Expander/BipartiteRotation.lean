@@ -484,18 +484,13 @@ private theorem expect_boole_mem_walkLeft [Fintype L] [Fintype D]
 `d = |D| > 0` and `N = |L| = |R|`, the number of edges from `U ⊆ L` to `W ⊆ R` differs from
 `d |U| |W| / N` by at most `σ₂(B) d √(|U| |Uᶜ| |W| |Wᶜ|) / N`. -/
 theorem abs_card_interedges_sub_le [Fintype L] [Fintype R] [Fintype D]
-    [DecidableEq L] [DecidableEq R] (B : BipartiteRotationMap L R D) [Nonempty D]
+    [DecidableEq L] [DecidableEq R] (B : BipartiteRotationMap L R D) [Nonempty L] [Nonempty D]
     (U : Finset L) (W : Finset R) :
     |(#(B.interedges U W) : ℝ) - Fintype.card D * #U * #W / Fintype.card L| ≤
       B.nontrivialSingularValue * Fintype.card D * √((#U : ℝ) * #Uᶜ * #W * #Wᶜ) /
         Fintype.card L := by
-  rcases (Fintype.card L).eq_zero_or_pos with hL | hL
-  · have : IsEmpty L := Fintype.card_eq_zero_iff.1 hL
-    have : IsEmpty R := Fintype.card_eq_zero_iff.1 (B.card_left_eq_card_right ▸ hL)
-    simp [Subsingleton.elim U ∅]
   have hLR : Fintype.card L = Fintype.card R := B.card_left_eq_card_right
-  have : Nonempty L := Fintype.card_pos_iff.1 hL
-  have hn : (0 : ℝ) < Fintype.card L := Nat.cast_pos.2 hL
+  have hn : (0 : ℝ) < Fintype.card L := Nat.cast_pos.2 Fintype.card_pos
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
   let f : L → ℝ := fun u => if u ∈ U then 1 else 0
   let g : R → ℝ := fun v => if v ∈ W then 1 else 0
@@ -538,16 +533,14 @@ theorem abs_card_interedges_sub_le [Fintype L] [Fintype R] [Fintype D]
 
 /-- **Bipartite expander mixing lemma**: `|e(U, W) - d |U| |W| / N| ≤ σ₂(B) d √(|U| |W|)`. -/
 theorem abs_card_interedges_sub_le_mul_sqrt [Fintype L] [Fintype R] [Fintype D]
-    [DecidableEq R] (B : BipartiteRotationMap L R D) [Nonempty D]
+    [DecidableEq R] (B : BipartiteRotationMap L R D) [Nonempty L] [Nonempty D]
     (U : Finset L) (W : Finset R) :
     |(#(B.interedges U W) : ℝ) - Fintype.card D * #U * #W / Fintype.card L| ≤
       B.nontrivialSingularValue * Fintype.card D * √((#U : ℝ) * #W) := by
   classical
   refine (B.abs_card_interedges_sub_le U W).trans ?_
   have hlam := B.nontrivialSingularValue_nonneg
-  rcases (Fintype.card L).eq_zero_or_pos with hL | hL
-  · rw [hL, Nat.cast_zero, div_zero]; positivity
-  have hn : (0 : ℝ) < Fintype.card L := Nat.cast_pos.2 hL
+  have hn : (0 : ℝ) < Fintype.card L := Nat.cast_pos.2 Fintype.card_pos
   have hU : (#Uᶜ : ℝ) ≤ Fintype.card L := Nat.cast_le.2 (card_le_univ _)
   have hW : (#Wᶜ : ℝ) ≤ Fintype.card L := by
     simpa only [B.card_left_eq_card_right] using (Nat.cast_le.2 (card_le_univ Wᶜ) : (#Wᶜ : ℝ) ≤ _)
@@ -560,7 +553,7 @@ theorem abs_card_interedges_sub_le_mul_sqrt [Fintype L] [Fintype R] [Fintype D]
 /-- Upper edge bound for a `d`-regular bipartite graph with singular-value bound `lam`:
 `e(U, W) ≤ d |U| |W| / N + lam d √(|U| |W|)`. -/
 theorem card_interedges_le_of_nontrivialSingularValue_le [Fintype L] [Fintype R] [Fintype D]
-    [DecidableEq R] (B : BipartiteRotationMap L R D)
+    [DecidableEq R] (B : BipartiteRotationMap L R D) [Nonempty L]
     [Nonempty D] {lam : ℝ} (hlam : B.nontrivialSingularValue ≤ lam) (U : Finset L) (W : Finset R) :
     (#(B.interedges U W) : ℝ) ≤
       Fintype.card D * #U * #W / Fintype.card L + lam * Fintype.card D * √((#U : ℝ) * #W) := by

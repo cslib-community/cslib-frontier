@@ -252,12 +252,12 @@ theorem hoeffding_pi_uniform_le {N : ℕ} (hN : 0 < N) {Ω : Type*} [Fintype Ω]
   dsimp only
   have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr hN
   have hbd := hasBoundedDifferences_sum_div hN g hg0 hgC
-  have htail := hbd.pi_le_mean_sub (fun _ : Fin N => PMF.uniformOfFintype Ω) hε
-  rw [sum_pi_uniform_div_mean g] at htail
   have hden : ∑ _k : Fin N, (C / (N : ℝ)) ^ 2 = C ^ 2 / (N : ℝ) := by
     simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     field_simp
-  rw [hden] at htail
+  have htail := hbd.pi_le_mean_sub (fun _ : Fin N => PMF.uniformOfFintype Ω)
+    (hden ▸ div_pos (sq_pos_of_pos hC) hNpos) hε
+  rw [sum_pi_uniform_div_mean g, hden] at htail
   refine htail.trans_eq (congrArg Real.exp ?_)
   field_simp
 

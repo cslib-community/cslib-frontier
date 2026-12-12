@@ -254,7 +254,7 @@ private def reconstructRealQ : Fin 7 → SigmaZKRealQ W X T E Z → SigmaZKRealQ
 private def simBranches (cfg : SigmaZKParams W X T E Z)
     [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     (simComp : ℕ → X → E → ProbComp (T × Z)) (tag : Fin 7) (x : SimCall W X T E Z) :
-    WordOracleComp Unit (SigmaZKRealR X T E Z × SigmaZKSimState X T E Z) :=
+    FunctionOracleComp Unit (SigmaZKRealR X T E Z × SigmaZKSimState X T E Z) :=
   ProbOracleComp.lowerWith (WordInterface.net (zkIdealNetPort decX decW)) x.param.replyBound
     (((sigmaZKSim cfg simComp x.param.secParam x.param.corrupted).handle
       (reconstructRealQ decX decT decZ tag x.query)).run x.state)

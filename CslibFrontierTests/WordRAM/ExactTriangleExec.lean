@@ -12,7 +12,6 @@ import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Input
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Potential
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection

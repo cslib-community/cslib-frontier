@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabPool
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Slab Promotion Loop in `Memory.Prog`
@@ -208,7 +207,7 @@ def promoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ �
 @[expose]
 def promoteSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
   let _ ← promoteLoopGenProg ((d, 0), dpSlabSize d.1)
-  gmPushSlabGenProg d
+  gmPushSlabProg ((dpToGmParams d.1, dictReadBase d), dictReadIdx d)
 
 /-- `Memory.Prog` operation promoting `K = slabSize n_max` tail items of bucket `b = d.2` at
 `base = d.1` (`gm (gmRIdx b) = 2 * K`) into a new full slab via `promoteLoopProg` followed by
@@ -919,15 +918,21 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
     rw [Nat.add_one_mul]; have := hloopK.tot_le; omega
   have hp_lt1 : gm₁ 0 < maxFullSlabs n_max :=
     nslabs_lt_maxFullSlabs_of_mul_le hb_pos (by omega)
-  obtain ⟨hf_push, hout_push, hq_push, hv_push, hl_push, hgm_push⟩ :=
-    gmPushSlabProg_effect (U := U) (V := V) (h_space := h_space)
+  obtain ⟨hfr_push, hgm_push⟩ :=
+    gmPushSlabProg_effect (off := offGM U V w n_max h_space)
       hw hb_pos hloopK.b_lt s₁ hloopK.slab_bij hp_lt1
+  obtain ⟨hf_push, hout_push, hq_push, hv_push, hl_push, hgm_push⟩ :=
+    hfr_push.toGmFrame.effect hw hgm_push
   have hst : s' =
-      (Memory.spec 0).clientState s₁ (gmPushSlabProg U V w n_max h_space (base, b)) := by
-    simp only [s', promoteSlabProg, promoteSlabGenProg, p_slabSize_mk, promoteLoopGenProg_mk,
-      promoteLoopProg, gmPushSlabGenProg_mk]
+      (Memory.spec 0).clientState s₁
+        (gmPushSlabProg ((mkGmParams w n_max (offGM U V w n_max h_space), base), b)) := by
+    simp only [s', promoteSlabProg, promoteSlabGenProg, succinct_param_simps, promoteLoopGenProg_mk,
+      promoteLoopProg]
     rw [StateTransitionSpec.clientState_bind]
-  have hgm'_eq : gm' = gmPushSlab n_max gm₁ b := by dsimp only [gm']; rw [hst, hgm_push]
+  have hgm'_eq : gm' = gmPushSlab n_max gm₁ b := by
+    dsimp only [gm']
+    rw [hst, hgm_push]
+    rfl
   have hf_fields := gmPushSlab_fields gm₁ hloopK.b_lt
   have ⟨_, hslab2⟩ := slabBijection_gmPushSlab hloopK.b_lt hp_lt1 hloopK.slab_bij
   have htail2 := tailBijection_gmPushSlab hloopK.b_lt hloopK.tail_bij
@@ -975,9 +980,10 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
     fun b' hb' j hj => by
       rw [hst, hq_push, hv_push]
       exact ⟨hpres_arr hloopK.quot_inv b' hb' j hj, hpres_arr hloopK.val_inv b' hb' j hj⟩, ?_⟩
-  have hpush_cost := memoryCost_gmPushSlabProg_le U V w n_max h_space (base, b) s₁
-  simp only [s₁, promoteSlabProg, promoteSlabGenProg, p_slabSize_mk, promoteLoopGenProg_mk,
-    gmPushSlabGenProg_mk, promoteLoopProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
+  have hpush_cost :=
+    memoryCost_gmPushSlabProg_le ((mkGmParams w n_max (offGM U V w n_max h_space), base), b) s₁
+  simp only [s₁, promoteSlabProg, promoteSlabGenProg, succinct_param_simps, promoteLoopGenProg_mk,
+    promoteLoopProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
     hcost_loop] at hpush_cost ⊢
   omega
 
@@ -987,8 +993,8 @@ theorem realizes_promoteSlabGen :
       PromoteSlabGenPre
       (fun _ _ => 0) := by
   realizeDictWith [promoteSlabGenPre_mk, iterationSafe_promoteStepGenProg_mk,
-    promoteLoopGenProg_mk, gmPushSlabGenPre_mk, gmPushSlabGenProg_mk]
-    using [realizes_promoteLoopGen, realizes_gmPushSlabGen]
+    promoteLoopGenProg_mk]
+    using [realizes_promoteLoopGen, realizesBounded_gmPushSlab.toRealizes]
   · exact (iterate_promoteStepProg_spec hw h.2.2 (slabSize n_max) 0 s
       (by omega) (promoteLoopInv_zero h.2.1)).2.2 h.1
   · rcases d with ⟨base, b⟩
@@ -997,7 +1003,8 @@ theorem realizes_promoteSlabGen :
     dsimp only [GmPushSlabPre, promoteLoopProg] at *
     rw [Nat.zero_add] at hloopK
     have htot := hloopK.tot_le
-    refine ⟨h.1, hloopK.slab_bij, h.2.1.1, nslabs_lt_maxFullSlabs_of_mul_le h.2.2 ?_, h.2.2⟩
+    refine ⟨h.1.toGmEnv, hloopK.slab_bij, h.2.1.1, nslabs_lt_maxFullSlabs_of_mul_le h.2.2 ?_, h.2.2⟩
+    simp only [succinct_param_simps, gmSliceAt_dict_eq] at htot ⊢
     rw [Nat.add_one_mul]
     omega
 

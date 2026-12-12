@@ -253,7 +253,8 @@ end ConcreteSoundness
 section ConcreteKnowledgeSoundness
 
 /-- Concrete `(t_FS, t_MT, q_V)` `Game.IndistinguishableWithin` straight-line ROM knowledge
-soundness bound for `bcsKnowledgeSoundnessGame`. -/
+soundness bound for `bcsKnowledgeSoundnessGame` under the deterministic round-by-round extraction
+hypothesis `IOPDeterministicRoundByRoundKnowledgeSoundness`. -/
 theorem bcsROMKnowledgeSoundness_within {r d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
     [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
     [∀ n, Nonempty (Chal n)]
@@ -263,7 +264,7 @@ theorem bcsROMKnowledgeSoundness_within {r d : ℕ → ℕ} {Stmt Wit Sym Chal :
     (doomed : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) → Prop)
     (goodStep : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) →
       OracleTable (d n) (Sym n) → Chal n → Prop)
-    (hks : ∀ n, IOPRoundByRoundKnowledgeSoundness (iop n) (rel n) (iopExtract n)
+    (hks : ∀ n, IOPDeterministicRoundByRoundKnowledgeSoundness (iop n) (rel n) (iopExtract n)
       (doomed n) (goodStep n))
     (ε_rbr : ℕ → ℝ≥0)
     (hescape : ∀ n, ∀ x pref π, doomed n x pref →
@@ -288,7 +289,8 @@ theorem bcsROMKnowledgeSoundness_within {r d : ℕ → ℕ} {Stmt Wit Sym Chal :
 
 /-- Universal asymptotic `Game.Indistinguishable` BCS straight-line ROM knowledge-soundness
 recovery over all polynomially query-bounded `(t_FS, t_MT, q_V)` provers along any polynomially
-bounded round schedule `r`. -/
+bounded round schedule `r`, under the deterministic round-by-round extraction hypothesis
+`IOPDeterministicRoundByRoundKnowledgeSoundness`. -/
 theorem bcsROMKnowledgeSoundness_indistinguishable {r d : ℕ → ℕ}
     {Stmt Wit Sym Chal : ℕ → Type}
     [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
@@ -299,7 +301,7 @@ theorem bcsROMKnowledgeSoundness_indistinguishable {r d : ℕ → ℕ}
     (doomed : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) → Prop)
     (goodStep : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) →
       OracleTable (d n) (Sym n) → Chal n → Prop)
-    (hks : ∀ n, IOPRoundByRoundKnowledgeSoundness (iop n) (rel n) (iopExtract n)
+    (hks : ∀ n, IOPDeterministicRoundByRoundKnowledgeSoundness (iop n) (rel n) (iopExtract n)
       (doomed n) (goodStep n))
     (ε_rbr : ℕ → ℝ≥0)
     (hescape : ∀ n, ∀ x pref π, doomed n x pref →

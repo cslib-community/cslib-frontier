@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
+import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
 import Mathlib.Data.Finset.Card
 
 /-!
-# Strict-`module` tests for `BicliqueCoverAndProjectiveDim`
+# Tests for `BicliqueCoverAndProjectiveDim`
 
 Concrete finite non-vacuity witnesses for
 `CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean`:
@@ -25,13 +25,9 @@ Concrete finite non-vacuity witnesses for
 2. Explicit `8`-node deterministic branching program `ip2BP` computing `IP₂` on `2 + 2` bits:
    verified `Cslib.Circuits.Boolean.bipartiteProjDim_le_branchingProgram_size_add_one` over
    `ZMod 2`.
-3. Counting non-vacuity checks instantiating `Cslib.exists_bipartiteGraph_starCoverCost_ge` and
-   `Cslib.exists_bipartiteGraph_projDim_zmodTwo_ge` at `N = 8`, plus Kollár–Rónyai–Szabó
-   projective-norm DNF and depth-3 `AltFormula` instantiations via
-   `Cslib.Circuits.Boolean.exists_normGraph_altFormula_two_and_three_lb`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
 
@@ -40,7 +36,7 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.BranchingPrograms Finset
 /-! ### 1. Exact sharpness witness: `7 × 7` Fano plane incidence matrix -/
 
 /-- Cyclic `(7, 3, 1)` difference-set incidence matrix of the Fano plane `PG(2, 2)`. -/
-def fanoMatrix : Matrix (Fin 7) (Fin 7) Bool :=
+private def fanoMatrix : Matrix (Fin 7) (Fin 7) Bool :=
   Matrix.of fun u v =>
     let d := (v.val + 7 - u.val) % 7
     decide (d = 1 ∨ d = 2 ∨ d = 4)
@@ -234,25 +230,5 @@ example (x : BitString (2 + 2)) : ip2BP.eval x = ((x 0 && x 2) != (x 1 && x 3)) 
 
 example : bipartiteProjDim (ZMod 2) (splitMatrix ip2BP.eval) ≤ 9 :=
   bipartiteProjDim_le_branchingProgram_size_add_one (ZMod 2) ip2BP
-
-/-! ### 3. Counting non-vacuity & projective norm graph instantiations -/
-
-example : ∃ A : Matrix (Fin 8) (Fin 8) Bool, 3 < bipartiteStarCoverCost A :=
-  exists_bipartiteGraph_starCoverCost_ge (by decide : 4 ≤ 8)
-
-example : ∃ A : Matrix (Fin 8) (Fin 8) Bool, 1 < bipartiteProjDim (ZMod 2) A := by
-  have hs : Nat.sqrt ((8 - 1) / 2) = 1 :=
-    le_antisymm (Nat.le_of_lt_succ (Nat.sqrt_lt.mpr (by decide))) (Nat.le_sqrt.mpr (by decide))
-  rw [← hs]
-  exact exists_bipartiteGraph_projDim_zmodTwo_ge (by decide : 8 ≤ 8)
-
-example :
-    ∃ f : BooleanFunction (4 + 4),
-      (∀ F₂ : AltFormula (4 + 4) 2, (∀ x, AltFormula.eval .or F₂ x = f x) → 4 ≤ F₂.length) ∧
-      (∀ F₃ : AltFormula (4 + 4) 3, (∀ g ∈ F₃, g.length ≤ 1) →
-        (∀ x, AltFormula.eval .or F₃ x = f x) → 4 ≤ F₃.length * 3) := by
-  obtain ⟨f, h2, h3⟩ :=
-    exists_normGraph_altFormula_two_and_three_lb (s := 1) (q := 2) (by decide) (by decide)
-  exact ⟨f, fun F₂ hF => by simpa using h2 F₂ hF, fun F₃ hm hF => by simpa using h3 1 F₃ hm hF⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim

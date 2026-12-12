@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Tactic.LinarithCast
 
@@ -62,8 +63,8 @@ conditional consequences can still be stated.
   `Cslib.Complexity.DecidableInSubexpTime`: time bounds in parameters of the instance.
 * `Cslib.Complexity.KSAT`, `Cslib.Complexity.satExponent`: `k`-SAT and its exponent.
 * `Cslib.Complexity.ETH`, `Cslib.Complexity.SETH`: the exponential time hypotheses.
-* `Cslib.Complexity.OV`, `Cslib.Complexity.encOV`, `Cslib.Complexity.OVH`: the orthogonal vectors
-  problem and hypothesis.
+* `Cslib.Complexity.OVInstance`, `Cslib.Complexity.OV`, `Cslib.Complexity.encOV`,
+  `Cslib.Complexity.OVH`: the orthogonal vectors problem and hypothesis.
 
 ## Main results
 
@@ -290,28 +291,39 @@ theorem OV.orthogonal_iff_forall_lt {a b : List Bool} :
 instance (a b : List Bool) : Decidable (OV.Orthogonal a b) :=
   decidable_of_iff _ OV.orthogonal_iff_forall_lt.symm
 
-/-- **The orthogonal vectors problem**: the pairs `(A, B)` of lists of bit vectors with an
-orthogonal pair of vectors `a ∈ A` and `b ∈ B`. -/
-def OV : Set (List (List Bool) × List (List Bool)) :=
-  {p | ∃ a ∈ p.1, ∃ b ∈ p.2, OV.Orthogonal a b}
+/-- An instance of the orthogonal vectors problem: two lists of bit vectors. -/
+@[ext]
+structure OVInstance where
+  /-- The first list of bit vectors. -/
+  left : List (List Bool)
+  /-- The second list of bit vectors. -/
+  right : List (List Bool)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- **The orthogonal vectors problem**: the instances `p : OVInstance` with an orthogonal pair
+of vectors `a ∈ p.left` and `b ∈ p.right`. -/
+def OV : Set OVInstance :=
+  {p | ∃ a ∈ p.left, ∃ b ∈ p.right, OV.Orthogonal a b}
 
 instance : DecidablePred (· ∈ OV) := fun p =>
-  decidable_of_iff (∃ a ∈ p.1, ∃ b ∈ p.2, OV.Orthogonal a b) Iff.rfl
+  decidable_of_iff (∃ a ∈ p.left, ∃ b ∈ p.right, OV.Orthogonal a b) Iff.rfl
 
-/-- Instances of the orthogonal vectors problem, encoded as pairs of lists of bit vectors. -/
-def encOV : List (List Bool) × List (List Bool) ↪ List Bool :=
-  encProd (encList encBits) (encList encBits)
+/-- Instances of the orthogonal vectors problem, encoded as framed lists of bit vectors:
+`left` framed as `encList encBits`, followed by `right` as `encList encBits`. -/
+enc_structure encOV : OVInstance where
+  left : (encList encBits),
+  right : (encList encBits)
 
 /-- The dimension of an instance of the orthogonal vectors problem: the length of its longest
 vector. -/
-def OV.dim (p : List (List Bool) × List (List Bool)) : ℕ :=
-  listMax List.length (p.1 ++ p.2)
+def OV.dim (p : OVInstance) : ℕ :=
+  listMax List.length (p.left ++ p.right)
 
 /-- **The orthogonal vectors hypothesis**, in its moderate-dimension form: for every `ε > 0`, the
 orthogonal vectors problem is not decidable within time `N ^ (2 - ε)` times any polynomial in the
 dimension `d`, on instances of `N` vectors. The low-dimension form, for dimension `c log N` with a
 constant `c` depending on `ε`, is stronger and is not stated here. -/
 def OVH : Prop := ∀ ε : ℝ, 0 < ε → ∀ e : ℕ, ¬DecidableInTimeO OV encOV
-  fun p => ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e
+  fun p => ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e
 
 end Cslib.Complexity

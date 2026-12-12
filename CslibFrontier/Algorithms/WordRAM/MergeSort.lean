@@ -43,8 +43,13 @@ propositionally (`=`) with Lean's stable `List.mergeSort` (`filterMap_getElem?_e
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.MergeSort.not_readsWidth_mergeSortPerm`: `mergeSortPerm` never reads
+  the physical word width.
+* `Cslib.Algorithms.WordRAM.MergeSort.isRandFree_mergeSortPerm`: `mergeSortPerm` is deterministic
+  (randomness-free).
 * `Cslib.Algorithms.WordRAM.MergeSort.mergeSortPerm_exec`: `52 * n * ⌈log₂ n⌉ + 5 * n + 7`
-  instruction bound producing a stable index permutation `perm` of `List.range keys.length`.
+  instruction bound producing a stable index permutation `perm` of `List.range keys.length`,
+  modifying only the `permBase` and `bufBase` slices.
 * `Cslib.Algorithms.WordRAM.MergeSort.filterMap_getElem?_eq_mergeSort`: indexing `xs` by any stable
   key permutation equals `xs.mergeSort (fun x y => decide (key x ≤ key y))`.
 
@@ -396,6 +401,14 @@ def mergeSortPerm : Code .standard 18 := ram[
   wRun ← #1;
   while wRun < len do [ ⟪outerPassBody⟫ ] ]
 
+/-- `mergeSortPerm` never reads the physical word width. -/
+theorem not_readsWidth_mergeSortPerm : ¬ mergeSortPerm.ReadsWidth := by
+  decide
+
+/-- `mergeSortPerm` is deterministic (randomness-free). -/
+theorem isRandFree_mergeSortPerm : mergeSortPerm.IsRandFree := by
+  decide
+
 /-! ## Loop Invariants and Execution Proof -/
 
 /-- Each block of the given width is stable-sorted and contains only indices in the
@@ -419,7 +432,8 @@ structure StableMergePrefix (keys source : List ℕ) (width written : ℕ)
   runs : StableRuns keys width output
 
 private structure OuterInv (keys : List ℕ) (pb bb : ℕ) (x_mem : ℕ → ℕ) (y : Data 18) : Prop where
-  mod : Modifies (Block.mk pb (bb + keys.length - pb)).footprint x_mem y.mem
+  mod : Modifies ((Block.mk pb keys.length).footprint ∪ (Block.mk bb keys.length).footprint)
+    x_mem y.mem
   state :
     ∃ (pass : ℕ) (L : List ℕ),
       pass ≤ Nat.clog 2 keys.length ∧
@@ -821,8 +835,9 @@ private theorem mergePassBody_exec {w kb pb bb W : ℕ}
 
 /-- **`O(n log n)` Word-RAM Stable Key-Indexed Permutation Merge Sort**: given `keys : List ℕ` at
 `kb` and disjoint `n`-word output and scratch blocks at `pb` and `bb` (`kb + n ≤ pb` and
-`pb + n ≤ bb`), `mergeSortPerm` halts within `52 * n * Nat.clog 2 n + 5 * n + 7` instructions and
-writes a permutation `perm` of `List.range n` at `pb` sorted under both `StableKeyOrder keys` and
+`pb + n ≤ bb`), `mergeSortPerm` halts within `52 * n * Nat.clog 2 n + 5 * n + 7` instructions,
+modifying only the `n`-word blocks at `pb` and `bb`, and writes a permutation `perm` of
+`List.range n` at `pb` sorted under both `StableKeyOrder keys` and
 `fun a b => keys.getD a 0 ≤ keys.getD b 0`. -/
 theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
     (hn : x.regs len = keys.length)
@@ -833,7 +848,8 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
     ∃ y : Data 18, ExecWithin w mergeSortPerm x y
         (52 * keys.length * Nat.clog 2 keys.length + 5 * keys.length + 7) ∧
       ∃ perm : List ℕ,
-        Modifies (Block.mk pb (bb + keys.length - pb)).footprint x.mem y.mem ∧
+        Modifies ((Block.mk pb keys.length).footprint ∪ (Block.mk bb keys.length).footprint)
+          x.mem y.mem ∧
         Block.HoldsList pb perm y.mem ∧
         perm.Perm (List.range keys.length) ∧
         perm.Pairwise (StableKeyOrder keys) ∧
@@ -863,9 +879,7 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
     · refine ⟨?_, 0, List.range keys.length, Nat.zero_le _, by wram_simp; rfl,
         by wram_simp [hpreI], List.Perm.refl _, stableRuns_range keys⟩
       wram_simp
-      rw [Modifies.block_iff]
-      intro a ha; dsimp only at ha
-      exact Modifies.block_iff.mp hmodI a (by dsimp only; omega)
+      exact hmodI.mono Finset.subset_union_left
     · intro vO mO ⟨hmodO, pass, L, hpass_le, hwrun, hL_hold, hL_perm, hRuns⟩ hc
       wram_simp at hmodO hwrun hL_hold
       have hL_len : L.length = keys.length := by simpa using hL_perm.length_eq
@@ -874,8 +888,10 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
       have hW_lt : W < keys.length := by omega
       have hpass_lt : pass < Nat.clog 2 keys.length :=
         (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr hW_lt
-      have hy_keys : Block.HoldsList kb keys mO := by
-        ram_keep hkeys using hmodO
+      have hy_keys : Block.HoldsList kb keys mO :=
+        hkeys.frame fun a ha _ => hmodO a (by
+          simp only [Finset.mem_union, Block.mem_footprint, Block.Owns]
+          omega)
       unfold outerPassBody
       wram_exec *
       let midPot (u : Data 18) : ℕ := 34 * (keys.length - u.regs lo)
@@ -909,11 +925,11 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
         refine ⟨⟨?_, pass + 1, L', by omega,
           by wram_simp [hpow_succ], ?_, hL'_perm.trans hL_perm, ?_⟩, ?_⟩
         · wram_simp
-          rw [Modifies.block_iff]
-          intro a ha; dsimp only at ha
+          intro a ha
+          have hnot : ¬(pb ≤ a ∧ a < pb + keys.length) ∧ ¬(bb ≤ a ∧ a < bb + keys.length) := by
+            simpa only [Finset.mem_union, Block.mem_footprint, Block.Owns, not_or] using ha
           rw [huCm, ArrayCopy.copyPrefix_outside (by omega)]
-          exact (Modifies.block_iff.mp hmodM_end a (by dsimp only; omega)).trans
-            (Modifies.block_iff.mp hmodO a (by dsimp only; omega))
+          exact (Modifies.block_iff.mp hmodM_end a (by dsimp only; omega)).trans (hmodO a ha)
         · intro i
           change uC.mem (pb + i.val) = L'[i.val]
           rw [huCm, ArrayCopy.copyPrefix_read (hfull.length_eq ▸ i.isLt)]

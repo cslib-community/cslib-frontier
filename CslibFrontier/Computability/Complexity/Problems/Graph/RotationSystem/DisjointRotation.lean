@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGraph
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
-public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbitJoin
-import CslibFrontier.Foundations.GroupTheory.Perm.SumCycles
+public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbits
+import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 
 /-!
 # Rotations and actual components of disjoint listed graphs

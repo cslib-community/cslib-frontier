@@ -12,6 +12,7 @@ public import Mathlib.NumberTheory.Padics.PadicNumbers
 public import Mathlib.RingTheory.AdjoinRoot
 public import Mathlib.RingTheory.Valuation.Integers
 import CslibFrontier.Foundations.RingTheory.AdjoinRoot
+import CslibFrontier.Foundations.RingTheory.GaloisRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.GCDMonoid.IntegrallyClosed
 import Mathlib.Algebra.Polynomial.Eval.Irreducible
@@ -45,6 +46,7 @@ This is the 2-adic valuation `v₂` of the coefficient field `K = ℚ[U] / (f)` 
 ## Main definitions
 
 * `AdjoinRoot.padicValuation`: the `p`-adic valuation of `ℚ[X] / (f)`.
+* `AdjoinRoot.integerDigitLift`: the digit lift `∑ i, c i * X ^ i` of a digit vector, in `O`.
 
 ## Main results
 
@@ -55,6 +57,8 @@ This is the 2-adic valuation `v₂` of the coefficient field `K = ℚ[U] / (f)` 
   exactly when it is nonzero modulo `p`.
 * `AdjoinRoot.mem_integer_padicValuation_iff`: the valuation ring is `ℤ_(p)[X] / (f)`.
 * `AdjoinRoot.isUnit_of_padicValuation_eq_one`: elements of valuation one are units of it.
+* `AdjoinRoot.coe_integerDigitLift`, `AdjoinRoot.isUnit_integerDigitLift_sub`: digit lifts in `O`
+  have pairwise unit differences.
 
 ## References
 
@@ -127,7 +131,8 @@ private theorem modByMonicHom_toRat (hf : f.Monic) (o : AdjoinRoot f) :
     modByMonicHom (hf.map (Int.castRingHom ℚ)) (toRat f o) =
       (modByMonicHom hf o).map (Int.castRingHom ℚ) := by
   obtain ⟨Q, rfl⟩ := mk_surjective o
-  rw [toRat, map_mk, modByMonicHom_mk, modByMonicHom_mk, map_modByMonic _ hf]
+  rw [toRat, Cslib.ForMathlib.AdjoinRoot.map_mk, modByMonicHom_mk, modByMonicHom_mk,
+    map_modByMonic _ hf]
 
 /-- **Images of `ℤ[X] / (f)` have valuation one exactly when they are nonzero modulo `p`**, and at
 most one in any case. -/
@@ -187,9 +192,10 @@ private theorem exists_eq_smul_toRat (hf : f.Monic)
           rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, ← eq_intCast (Int.castRingHom (ZMod p)),
             ← coeff_map, h0, coeff_zero]
   refine ⟨Q₀.content / b, mk f Q₁, ?_, ?_⟩
-  · rw [toZMod, map_mk, Ne, mk_eq_zero]
+  · rw [toZMod, Cslib.ForMathlib.AdjoinRoot.map_mk, Ne, mk_eq_zero]
     exact (hf.map _).not_dvd_of_degree_lt hred (degree_map_le.trans_lt hdeg)
-  · rw [toRat, map_mk, ← hx, Algebra.smul_def, algebraMap_eq, ← mk_C, ← map_mul]
+  · rw [toRat, Cslib.ForMathlib.AdjoinRoot.map_mk, ← hx, Algebra.smul_def, algebraMap_eq, ← mk_C,
+      ← map_mul]
     congr 1
     have h := congrArg (Polynomial.map (Int.castRingHom ℚ)) (eq_C_content_mul_primPart Q₀)
     rw [Polynomial.map_mul, map_C, hQ₀, eq_intCast] at h
@@ -275,5 +281,75 @@ theorem isUnit_of_padicValuation_eq_one {x : AdjoinRoot (f.map (Int.castRingHom 
     IsUnit (⟨x, hx⟩ : (padicValuation p hf hirr).integer) := by
   have := Fact.mk (irreducible_map_rat p hf hirr)
   exact (Valuation.integer.integers _).isUnit_iff_valuation_eq_one.mpr h1
+
+end AdjoinRoot
+
+namespace AdjoinRoot
+
+/-! ### Digit lifts in `ℤ_(p)[X] / (f)` -/
+
+variable {p : ℕ} [Fact p.Prime] {f : ℤ[X]} (hf : f.Monic)
+  (hirr : Irreducible (f.map (Int.castRingHom (ZMod p))))
+
+variable (p f) in
+/-- The integer polynomial `∑ i, c i * X ^ i` of a digit vector, with each digit read as an
+integer in `{0, …, p - 1}`. -/
+private noncomputable def digitPoly (c : Fin f.natDegree → ZMod p) : ℤ[X] :=
+  ∑ i, C ((c i).val : ℤ) * X ^ (i : ℕ)
+
+/-- Modulo `p`, the digit polynomial is `∑ i, c i * X ^ i`. -/
+private theorem map_digitPoly (c : Fin f.natDegree → ZMod p) :
+    (digitPoly p f c).map (Int.castRingHom (ZMod p)) = ∑ i, C (c i) * X ^ (i : ℕ) := by
+  simp only [digitPoly, Polynomial.map_sum, Polynomial.map_mul, Polynomial.map_C,
+    Polynomial.map_pow, Polynomial.map_X]
+  simp only [eq_intCast, Int.cast_natCast, ZMod.natCast_zmod_val]
+
+include hf hirr
+
+/-- The image in `ℚ[X] / (f)` of the class of the digit polynomial lies in the valuation ring. -/
+private theorem map_mk_digitPoly_mem (c : Fin f.natDegree → ZMod p) :
+    map (Int.castRingHom ℚ) f _ dvd_rfl (mk f (digitPoly p f c)) ∈
+      (padicValuation p hf hirr).integer :=
+  padicValuation_map_le_one hf hirr _
+
+/-- **The digit lift** of a digit vector `c`: the element `∑ i, c i * X ^ i` of the valuation ring
+`O = ℤ_(p)[X] / (f)`, with each digit `c i ∈ ZMod p` read as an integer in `{0, …, p - 1}`. For
+`p = 2` these are the binary-coordinate lifts of [OpenAI2026ETH] (§D.4.1, p. 58). -/
+noncomputable def integerDigitLift (c : Fin f.natDegree → ZMod p) :
+    (padicValuation p hf hirr).integer :=
+  ⟨_, map_mk_digitPoly_mem hf hirr c⟩
+
+/-- The digit lift is `∑ i, c i * X ^ i` in `ℚ[X] / (f)`. -/
+theorem coe_integerDigitLift (c : Fin f.natDegree → ZMod p) :
+    (integerDigitLift hf hirr c : AdjoinRoot (f.map (Int.castRingHom ℚ))) =
+      ∑ i, ((c i).val : AdjoinRoot (f.map (Int.castRingHom ℚ))) * root _ ^ (i : ℕ) := by
+  simp only [integerDigitLift, digitPoly, map_sum, map_mul, map_pow, mk_X, map_natCast, map_root]
+
+/-- **Distinct digit lifts differ by a unit of `O`**: the difference reduces modulo `p` to a
+nonzero element of `𝔽_p[X] / (f)`, so it has valuation one. -/
+theorem isUnit_integerDigitLift_sub {c c' : Fin f.natDegree → ZMod p} (h : c ≠ c') :
+    IsUnit (integerDigitLift hf hirr c - integerDigitLift hf hirr c') := by
+  have hx : ((integerDigitLift hf hirr c - integerDigitLift hf hirr c' :
+      (padicValuation p hf hirr).integer) : AdjoinRoot (f.map (Int.castRingHom ℚ))) =
+      map (Int.castRingHom ℚ) f _ dvd_rfl (mk f (digitPoly p f c - digitPoly p f c')) := by
+    rw [map_sub, map_sub]
+    rfl
+  have h1 : padicValuation p hf hirr
+      ((integerDigitLift hf hirr c - integerDigitLift hf hirr c' :
+        (padicValuation p hf hirr).integer) : AdjoinRoot (f.map (Int.castRingHom ℚ))) = 1 := by
+    rw [hx, padicValuation_map_eq_one_iff hf hirr, Cslib.ForMathlib.AdjoinRoot.map_mk,
+      Polynomial.map_sub, map_digitPoly, map_digitPoly, map_sub, sub_ne_zero]
+    intro heq
+    refine h (GaloisRing.residue_digitLift_injective (n := 1) hf ?_)
+    simp only [GaloisRing.residue_digitLift]
+    exact heq
+  exact isUnit_of_padicValuation_eq_one hf hirr _ h1
+
+/-- **Digit lifts are interpolation points**: distinct digit vectors have lifts with unit
+differences. -/
+theorem pairwise_isUnit_integerDigitLift_sub :
+    Pairwise fun c c' : Fin f.natDegree → ZMod p =>
+      IsUnit (integerDigitLift hf hirr c - integerDigitLift hf hirr c') :=
+  fun _ _ h => isUnit_integerDigitLift_sub hf hirr h
 
 end AdjoinRoot

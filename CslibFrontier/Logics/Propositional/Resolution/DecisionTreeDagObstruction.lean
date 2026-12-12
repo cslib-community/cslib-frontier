@@ -250,7 +250,7 @@ private theorem smallCompParity_restrict {χ : V → Bool} {k : ℕ} {σ : E →
 variable [DecidableEq E]
 
 private theorem smallCompParity_extend {χ : V → Bool} {k : ℕ} {σ : E → Bool} {D : Finset E}
-    (hV : 2 ≤ Fintype.card V) (hk : k < Multigraph.minBalancedCut ends)
+    (hk : (k : ℕ∞) < Multigraph.minBalancedCut ends)
     (h : smallCompParity ends χ k σ D) (hlt : #D < k) (e : E) :
     ∃ τ : E → Bool, (∀ e' ∈ D, τ e' = σ e') ∧ smallCompParity ends χ k τ (insert e D) := by
   by_cases heD : e ∈ D
@@ -267,8 +267,9 @@ private theorem smallCompParity_extend {χ : V → Bool} {k : ℕ} {σ : E → B
         Fintype.card V < 2 * #(Multigraph.compOf ends (insert e D) b)) := by
     by_cases hK : 2 * #(Multigraph.compOf ends D x) ≤ Fintype.card V
     · exact ⟨x, y, he, hreach, Or.inl hK⟩
-    · obtain ⟨v₀, hv₀⟩ := Multigraph.exists_giant_compOf ends hV
-        (lt_of_le_of_lt ((card_insert_le e D).trans (by omega)) hk)
+    · have : Nonempty V := ⟨x⟩
+      obtain ⟨v₀, hv₀⟩ := Multigraph.exists_giant_compOf ends
+        (lt_of_le_of_lt (ENat.natCast_le_natCast.mpr ((card_insert_le e D).trans (by omega))) hk)
       have hv₀K : v₀ ∈ Multigraph.compOf ends D x := by_contra fun hnot => by
         have hdisjK := (Multigraph.compOf_eq_or_disjoint ends D v₀ x).resolve_left fun heq =>
           hnot (heq ▸ Multigraph.self_mem_compOf ends D v₀)
@@ -347,7 +348,7 @@ for every connected finite multigraph `ends : E → Sym2 V` with `2 ≤ |V|`, ev
 invariant forms a winning `k`-pebble `CNF.DuplicatorStrategy` on `CNF.tseitinFormula ends χ`. -/
 def duplicatorStrategyOfLtMinBalancedCut {χ : V → Bool} {k : ℕ}
     (hconn : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V)
-    (hk : k < Multigraph.minBalancedCut ends) :
+    (hk : (k : ℕ∞) < Multigraph.minBalancedCut ends) :
     CNF.DuplicatorStrategy (CNF.tseitinFormula ends χ) k where
   Mem := smallCompParity ends χ k
   nonempty := ⟨fun _ => false, ∅, Nat.zero_le k, fun v hv => by
@@ -359,7 +360,7 @@ def duplicatorStrategyOfLtMinBalancedCut {χ : V → Bool} {k : ℕ}
     omega⟩
   card_le h := h.1
   restrict h hsub := smallCompParity_restrict ends h hsub
-  extend h hlt e := smallCompParity_extend ends hV hk h hlt e
+  extend h hlt e := smallCompParity_extend ends hk h hlt e
   not_falsifies h _ hc := smallCompParity_not_falsifies ends hV h hc
 
 /-- **Semantic decision-tree refutation width obstruction for multigraph Tseitin formulas:**
@@ -368,7 +369,7 @@ finite semantic refutation (`IsSemanticRefutation`) of `CNF.tseitinFormula ends 
 line decided by a depth-`≤ w` decision tree. -/
 theorem not_isSemanticRefutation_of_three_mul_lt_minBalancedCut {χ : V → Bool} {w s : ℕ}
     (hconn : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V)
-    (hw : 3 * w < Multigraph.minBalancedCut ends)
+    (hw : (3 * w : ℕ∞) < Multigraph.minBalancedCut ends)
     {init : Set (Set (E → Bool))} {D : Fin s → Set (E → Bool)}
     (hinit : ∀ A ∈ init, ∃ c ∈ CNF.tseitinFormula ends χ, ∀ z : E → Bool, c.eval z = true → z ∈ A)
     (hD : IsSemanticRefutation init D)
@@ -423,18 +424,20 @@ theorem not_isSemanticRefutation_of_edgeExpansion {χ : V → Bool} {h₀ : ℝ}
     calc h₀ * (Fintype.card V : ℝ) / 3 = h₀ * ((Fintype.card V : ℝ) / 3) := by ring
       _ ≤ h₀ * (#T : ℝ) := mul_le_mul_of_nonneg_left hTge hh₀.le
       _ ≤ #(Multigraph.edgeCut ends T) := hexp T (by omega) h2
-  have hmb : h₀ * (Fintype.card V : ℝ) / 3 ≤ Multigraph.minBalancedCut ends := by
-    obtain ⟨S, h1, h2, hcut⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
-    rw [← hcut]
+  obtain ⟨S, h1, h2, hcut⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
+  have hmb : h₀ * (Fintype.card V : ℝ) / 3 ≤ #(Multigraph.edgeCut ends S) := by
     by_cases hhalf : 2 * #S ≤ Fintype.card V
     · exact hbd S h1 hhalf
     · rw [← Multigraph.edgeCut_compl]
       have hcompl : #Sᶜ + #S = Fintype.card V := card_compl_add_card S
       exact hbd Sᶜ (by omega) (by omega)
-  have hw_nat : 3 * w < Multigraph.minBalancedCut ends := by cast_linarith
+  have hw_nat : ((3 * w : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends := by
+    rw [← hcut, ENat.natCast_lt_natCast]
+    cast_linarith
+  have hw_lt : (3 * w : ℕ∞) < Multigraph.minBalancedCut ends := by simpa using hw_nat
   exact ⟨⟨duplicatorStrategyOfLtMinBalancedCut ends hconn hV hw_nat⟩,
     fun _ _ _ hinit hD hcomp =>
-      not_isSemanticRefutation_of_three_mul_lt_minBalancedCut ends hconn hV hw_nat hinit hD hcomp⟩
+      not_isSemanticRefutation_of_three_mul_lt_minBalancedCut ends hconn hV hw_lt hinit hD hcomp⟩
 
 /-- **Unconditional expander Tseitin semantic decision-tree refutation lower bound family:**
 for every `n ≥ 2` and `w : ℕ` with `54000 * w < n`, there exist a connected multigraph
@@ -456,12 +459,19 @@ theorem exists_expander_duplicatorStrategy_and_not_isSemanticRefutation (n w : �
           ∀ z : Fin m → Bool, z ∈ D v ↔ t.eval z = true) → False := by
   obtain ⟨m, hm, ends, χ, _, hconn, hmb, hlen, hclen, _, hunsat⟩ :=
     exists_expander_tseitinFormula n hn
-  have hw_lt : 3 * w < Multigraph.minBalancedCut ends := by cast_linarith
   have hV : 2 ≤ Fintype.card (Fin n) := by simpa using hn
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV
+  have hmb_nat : n ≤ 18000 * #(Multigraph.edgeCut ends S) := by
+    rw [← hS] at hmb
+    exact_mod_cast hmb
+  have hw_lt : ((3 * w : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends := by
+    rw [← hS, ENat.natCast_lt_natCast]
+    omega
+  have hw_lt' : (3 * w : ℕ∞) < Multigraph.minBalancedCut ends := by simpa using hw_lt
   exact ⟨m, hm, ends, χ, hconn, hlen, hclen, hunsat,
     ⟨duplicatorStrategyOfLtMinBalancedCut ends hconn hV hw_lt⟩,
     fun _ _ _ hinit hD hcomp =>
-      not_isSemanticRefutation_of_three_mul_lt_minBalancedCut ends hconn hV hw_lt hinit hD hcomp⟩
+      not_isSemanticRefutation_of_three_mul_lt_minBalancedCut ends hconn hV hw_lt' hinit hD hcomp⟩
 
 end MultigraphComponents
 

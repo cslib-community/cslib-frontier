@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
-import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
+import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 
 /-! Concrete boundary and evaluation tests for the incidence-graph 2-CNF development:
 Boolean and non-Boolean evaluations of `H` and `P`, cycle-cover solutions, permutation matrices and

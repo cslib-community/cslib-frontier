@@ -23,9 +23,8 @@ This module formalizes minimum-weight spanning trees (`SimpleGraph.IsMST`), outg
 (`SimpleGraph.IsOutgoingEdge`, `SimpleGraph.outgoingEdges`), minimum-weight outgoing edges
 (`SimpleGraph.IsMOE`), the cycle-exchange cut property, and distinct-weight MST uniqueness on
 Mathlib's `SimpleGraph V`, following Section 2 (Properties 1 and 2, p. 68) of
-[GallagerHumbletSpira1983] and bridging both sequential Kruskal
-(`CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph`) and the distributed GHS protocol
-(`CslibFrontier.Computability.Distributed.MinimumSpanningTree.GHS`).
+[GallagerHumbletSpira1983] and bridging sequential Kruskal
+(`CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph`).
 
 ## Main definitions
 

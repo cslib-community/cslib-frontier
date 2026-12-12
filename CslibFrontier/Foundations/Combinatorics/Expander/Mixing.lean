@@ -158,14 +158,12 @@ private theorem card_compl_eq (S : Finset V) : (#Sᶜ : ℝ) = Fintype.card V - 
 [Hoory, Linial and Wigderson, Lemma 2.5][HooryLinialWigderson2006], sharper form: in a `d`-regular
 graph on `n` vertices, the number of edges from `S` to `T` differs from `d |S| |T| / n` by at most
 `λ(G) d √(|S| |Sᶜ| |T| |Tᶜ|) / n`. -/
-theorem abs_card_interedges_sub_le (S T : Finset V) :
+theorem abs_card_interedges_sub_le [Nonempty V] (S T : Finset V) :
     |(#(G.interedges S T) : ℝ) - Fintype.card D * #S * #T / Fintype.card V| ≤
       G.spectralExpansion * Fintype.card D * √((#S : ℝ) * #Sᶜ * #T * #Tᶜ) /
         Fintype.card V := by
   rcases isEmpty_or_nonempty D with hD | hD
   · simp [interedges]
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp [Subsingleton.elim S ∅]
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
   have h := G.sq_expect_mul_walk_pow_sub_le 1 (fun v ↦ if v ∈ S then 1 else 0)
@@ -187,13 +185,11 @@ theorem abs_card_interedges_sub_le (S T : Finset V) :
 [Hoory, Linial and Wigderson, Lemma 2.5][HooryLinialWigderson2006]: in a `d`-regular graph on `n`
 vertices, the number of edges from `S` to `T` differs from `d |S| |T| / n` by at most
 `λ(G) d √(|S| |T|)`. -/
-theorem abs_card_interedges_sub_le_mul_sqrt (S T : Finset V) :
+theorem abs_card_interedges_sub_le_mul_sqrt [Nonempty V] (S T : Finset V) :
     |(#(G.interedges S T) : ℝ) - Fintype.card D * #S * #T / Fintype.card V| ≤
       G.spectralExpansion * Fintype.card D * √((#S : ℝ) * #T) := by
   refine (G.abs_card_interedges_sub_le S T).trans ?_
-  rcases (Fintype.card V).eq_zero_or_pos with hV | hV
-  · rw [hV, Nat.cast_zero, div_zero]; positivity
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 hV
+  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   rw [div_le_iff₀ hn, mul_assoc _ (√_), ← Real.sqrt_sq hn.le, ← Real.sqrt_mul (by positivity)]
   gcongr _ * √?_
   have hS : (#Sᶜ : ℝ) ≤ Fintype.card V := Nat.cast_le.2 (card_le_univ _)
@@ -207,15 +203,13 @@ every function `f` of expectation zero, then in a `d`-regular graph on `n` verti
 `(1 - μ) d |S| |Sᶜ| / n` edges leave `S`. The best such `μ` is the second largest eigenvalue of the
 walk operator, so this is the easy half of the discrete Cheeger inequality
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]. -/
-theorem le_card_interedges_compl_of_expect_mul_walk_le {μ : ℝ}
+theorem le_card_interedges_compl_of_expect_mul_walk_le [Nonempty V] {μ : ℝ}
     (hμ : ∀ f : V → ℝ, 𝔼 v, f v = 0 → 𝔼 v, f v * G.walk f v ≤ μ * 𝔼 v, f v ^ 2)
     (S : Finset V) :
     (1 - μ) * Fintype.card D * #S * #Sᶜ / Fintype.card V ≤ #(G.interedges S Sᶜ) := by
   rcases isEmpty_or_nonempty D with hD | hD
   · simp
-  rcases (Fintype.card V).eq_zero_or_pos with hV | hV
-  · rw [hV, Nat.cast_zero, div_zero]; positivity
-  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 hV
+  have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
   have h := hμ _ (expect_sub_expect fun v ↦ if v ∈ S then 1 else 0)
   have hc := G.expect_mul_walk_pow_eq 1 (fun v ↦ if v ∈ S then 1 else 0)
@@ -237,7 +231,7 @@ theorem le_card_interedges_compl_of_expect_mul_walk_le {μ : ℝ}
 
 /-- **Spectral expanders are edge expanders** [Arora and Barak, Section 21.2][AroraBarak09]: in a
 `d`-regular graph on `n` vertices, at least `(1 - λ(G)) d |S| |Sᶜ| / n` edges leave `S`. -/
-theorem le_card_interedges_compl (S : Finset V) :
+theorem le_card_interedges_compl [Nonempty V] (S : Finset V) :
     (1 - G.spectralExpansion) * Fintype.card D * #S * #Sᶜ / Fintype.card V ≤
       #(G.interedges S Sᶜ) :=
   G.le_card_interedges_compl_of_expect_mul_walk_le
@@ -249,9 +243,9 @@ vertices. -/
 theorem le_card_interedges_compl_of_two_mul_card_le {S : Finset V}
     (hS : 2 * #S ≤ Fintype.card V) :
     (1 - G.spectralExpansion) * Fintype.card D * #S / 2 ≤ #(G.interedges S Sᶜ) := by
-  refine le_trans ?_ (G.le_card_interedges_compl S)
   rcases isEmpty_or_nonempty V with hV | hV
   · simp [Subsingleton.elim S ∅]
+  refine le_trans ?_ (G.le_card_interedges_compl S)
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   have hA : 0 ≤ (1 - G.spectralExpansion) * Fintype.card D * #S :=
     mul_nonneg (mul_nonneg (sub_nonneg.2 G.spectralExpansion_le_one) (Nat.cast_nonneg _))

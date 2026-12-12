@@ -1,20 +1,22 @@
 /-
 Copyright (c) 2026 Karn Seth, Samuel Schlesinger, Aviv Bar Natan. All rights reserved.
+Copyright (c) 2026 Dmitry Novikov. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth, Samuel Schlesinger, Aviv Bar Natan
+Authors: Karn Seth, Samuel Schlesinger, Aviv Bar Natan, Dmitry Novikov, Alexey Cherepanov
 -/
 
 module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
+import CslibFrontier.Computability.Circuit.Arithmetic.DepthFour.IdentityRank
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthThree.NewtonHomogenize
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.ZMod.Basic
 
 /-!
-# Tests for Depth-3 Finite-Field Circuits, Newton Homogenization, and Depth-5 Balanced Schedule
+# Tests for Depth-3 Circuits, Newton Homogenization, Depth-4 Identity Rank, and Depth-5 Schedule
 -/
 
 set_option linter.privateModule false
@@ -183,3 +185,44 @@ theorem isV_params₉ : (List.finRange 9).map params₉.isV =
     [true, false, false, true, false, false, true, false, false] := by decide
 
 end CslibFrontierTests.DepthFive
+
+namespace CslibFrontierTests.Computability.Circuit.Arithmetic.DepthFour.IdentityRank
+
+open Cslib.Circuits.Arithmetic.DepthFour MvPolynomial
+
+/-- A concrete `k = 3` linear identity `x (y - z) + y (z - x) + z (x - y) = 0`. -/
+noncomputable def eulerCycleId : QuadraticDepth4Id ℚ 3 3 where
+  terms i := match i with
+    | 0 => ⟨1, one_ne_zero, [X 0, X 1 - X 2], fun P hP => by
+        rcases List.mem_cons.mp hP with rfl | hP
+        · exact isQuadraticFactor_X 0
+        · rw [List.mem_singleton.mp hP]; exact isQuadraticFactor_X_sub_X (by decide)⟩
+    | 1 => ⟨1, one_ne_zero, [X 1, X 2 - X 0], fun P hP => by
+        rcases List.mem_cons.mp hP with rfl | hP
+        · exact isQuadraticFactor_X 1
+        · rw [List.mem_singleton.mp hP]; exact isQuadraticFactor_X_sub_X (by decide)⟩
+    | 2 => ⟨1, one_ne_zero, [X 2, X 0 - X 1], fun P hP => by
+        rcases List.mem_cons.mp hP with rfl | hP
+        · exact isQuadraticFactor_X 2
+        · rw [List.mem_singleton.mp hP]; exact isQuadraticFactor_X_sub_X (by decide)⟩
+  sum_eq_zero := by
+    simp only [Fin.sum_univ_three, QuadProductTerm.evalTerm, List.prod_cons, List.prod_nil,
+      mul_one, map_one, one_mul]
+    ring
+
+theorem eulerCycleId_rank_le : eulerCycleId.factorRank ≤ 3 :=
+  homog_linear_k3_rank_le_len_succ eulerCycleId (fun idx F hF => by
+    fin_cases idx <;>
+      simp only [eulerCycleId, List.mem_cons, List.not_mem_nil, or_false] at hF <;>
+      rcases hF with rfl | rfl
+    all_goals first
+      | exact isHomogeneous_X ℚ _
+      | exact (isHomogeneous_X ℚ _).sub (isHomogeneous_X ℚ _)) 0
+
+theorem bilinear_det_repeated_bc_example :
+    Irreducible ((X 0 * X 2 + C (-1 : ℚ) * (X 1 * X 1)) : MvPolynomial (Fin 3) ℚ) ∧
+      ((X 0 * X 2 + C (-1 : ℚ) * (X 1 * X 1)) : MvPolynomial (Fin 3) ℚ).totalDegree = 2 :=
+  bilinear_det_irreducible (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by norm_num)
+
+end CslibFrontierTests.Computability.Circuit.Arithmetic.DepthFour.IdentityRank

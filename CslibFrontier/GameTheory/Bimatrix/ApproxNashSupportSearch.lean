@@ -23,7 +23,6 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -34,10 +33,11 @@ import Mathlib.Tactic.Ring
 # Approximate bimatrix Nash equilibria beyond `1 / 2` via zero-sum difference mixing
 
 In a finite two-player bimatrix game `G : BimatrixGame M N` with payoffs normalized to `[0, 1]`
-([TardosVazirani2007]), two-step best-response support search (`isApproxNash_half_dmp` in
-`CslibFrontier.GameTheory.Strategic.ApproxNash`, formalizing [DaskalakisMehtaPapadimitriou2006],
-Section 3, Theorem 1; [Papadimitriou2007], Section 2.6.6, p. 45) achieves an additive `(1 / 2)`
-approximation on supports of sizes `(2, 1)`. Reaching strictly smaller additive regret requires
+([TardosVazirani2007]), the two-step best-response output bound (`isApproxNash_half_dmp` in
+`CslibFrontier.GameTheory.Strategic.ApproxNash`, after [DaskalakisMehtaPapadimitriou2006], full
+WINE 2006 text paywalled / internal locator unverified; cf. [Papadimitriou2007], Section 2.6.6,
+p. 45) achieves an additive `(1 / 2)` approximation on supports of sizes `(2, 1)`. Reaching
+strictly smaller additive regret requires
 departing from `(2, 1)` pure-column profiles and exploiting an equilibrium `(xStar, yStar)` of the
 auxiliary zero-sum difference game `zeroSum (G.A - G.B)`.
 
@@ -170,35 +170,26 @@ rational `(A - B)` refinement over `ℚ`. -/
 @[expose] def bbmRatApproxBound : ℚ :=
   73 / 200
 
-private lemma sqrt5_bounds : (2 : ℝ) < Real.sqrt 5 ∧ Real.sqrt 5 < 9 / 4 := by
-  have hs : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hpos : 0 < Real.sqrt 5 := Real.sqrt_pos.2 (by norm_num)
-  refine ⟨?_, ?_⟩
-  · by_contra! h
-    nlinarith
-  · by_contra! h
-    nlinarith
+private lemma sqrt5_bounds : (2 : ℝ) < Real.sqrt 5 ∧ Real.sqrt 5 < 9 / 4 :=
+  ⟨Real.lt_sqrt (by norm_num) |>.2 (by norm_num),
+    (Real.sqrt_lt' (by norm_num)).2 (by norm_num)⟩
 
 private lemma sqrt6_bounds :
-    (244 / 100 : ℝ) < Real.sqrt 6 ∧ Real.sqrt 6 < 200 / 81 := by
-  have hs : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
-  have hpos : 0 < Real.sqrt 6 := Real.sqrt_pos.2 (by norm_num)
-  refine ⟨?_, ?_⟩
-  · by_contra! h
-    nlinarith
-  · by_contra! h
-    nlinarith
+    (244 / 100 : ℝ) < Real.sqrt 6 ∧ Real.sqrt 6 < 200 / 81 :=
+  ⟨Real.lt_sqrt (by norm_num) |>.2 (by norm_num),
+    (Real.sqrt_lt' (by norm_num)).2 (by norm_num)⟩
 
 private lemma bbmApproxBound_eq_and_inv_sqrt6 :
     1 / Real.sqrt 6 = Real.sqrt 6 / 6 ∧ bbmApproxBound = 1 / 2 - Real.sqrt 6 / 18 := by
   have hs_sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
   have hs_pos : 0 < Real.sqrt 6 := Real.sqrt_pos.2 (by norm_num)
-  refine ⟨?_, ?_⟩
-  · field_simp [hs_pos.ne']
-    nlinarith [hs_sq]
-  · dsimp only [bbmApproxBound]
+  have hinv : 1 / Real.sqrt 6 = Real.sqrt 6 / 6 := by
     field_simp [hs_pos.ne']
-    nlinarith [hs_sq]
+    linarith only [hs_sq]
+  refine ⟨hinv, ?_⟩
+  dsimp only [bbmApproxBound]
+  rw [show 1 / (3 * Real.sqrt 6) = (1 / Real.sqrt 6) / 3 by ring, hinv]
+  ring
 
 private lemma rat_mem_Icc_cast {q : ℚ} (hq : q ∈ Set.Icc (0 : ℚ) 1) :
     (q : ℝ) ∈ Set.Icc (0 : ℝ) 1 :=
@@ -566,16 +557,19 @@ theorem isApproxNash_mixPure_of_zeroSumDiff {M N : Type*} [Fintype M] [Fintype N
     have hprod_le := mul_le_mul_of_nonneg_left hgap_le h1δ
     linarith [hj₂ j, hpay₂, hbound₂]
 
-/-- Core scalar schedule check for pure-switch `(3 - √5) / 2`. -/
-private lemma dmpGolden_schedule_bound {g₁ : ℝ}
-    (hg_lo : dmpGoldenBound < g₁) (hg_hi : g₁ ≤ 1) :
-    (0 + 1 * (1 - g₁)) * (1 - 0) ≤ dmpGoldenBound * (1 + 1 - g₁) := by
+private lemma dmpGolden_sq_eq : dmpGoldenBound * (2 - dmpGoldenBound) = 1 - dmpGoldenBound := by
   have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hgolden_eq : dmpGoldenBound * (2 - dmpGoldenBound) = 1 - dmpGoldenBound := by
-    dsimp only [dmpGoldenBound]
-    nlinarith
-  have hdmp_lt_one : dmpGoldenBound < 1 := by linarith [approxNash_milestone_chain]
-  nlinarith
+  dsimp only [dmpGoldenBound]
+  linear_combination -hs5 / 4
+
+/-- Core scalar schedule check for pure-switch `(3 - √5) / 2`. -/
+private lemma dmpGolden_schedule_bound {g₁ : ℝ} (hg_lo : dmpGoldenBound < g₁) :
+    (0 + 1 * (1 - g₁)) * (1 - 0) ≤ dmpGoldenBound * (1 + 1 - g₁) := by
+  have h1 : dmpGoldenBound < 1 := approxNash_milestone_chain.2.2.2.2.trans (by norm_num)
+  have hid : dmpGoldenBound * (1 + 1 - g₁) - (0 + 1 * (1 - g₁)) * (1 - 0) =
+      (1 - dmpGoldenBound) * (g₁ - dmpGoldenBound) +
+        (dmpGoldenBound * (2 - dmpGoldenBound) - (1 - dmpGoldenBound)) := by ring
+  linarith only [hid, mul_nonneg (sub_nonneg.2 h1.le) (sub_nonneg.2 hg_lo.le), dmpGolden_sq_eq]
 
 /-- Non-capped linear branch (`α = 1 - 3 * √6 / 2 + 8 * g₁ < 1`) of the Bosse–Byrka–Markakis
 quartic sum-of-squares bound around `g₁ = 1 / √6`. -/
@@ -595,9 +589,14 @@ private lemma bbm_schedule_active_bound {g₁ : ℝ}
     linarith [heps_eq]
   have hL₁₀_le : (1 - α) * g₁ ≤ bbmApproxBound := by
     rw [heps_eq]
-    have hsq : 0 ≤ (4 * g₁ - 3 / 8) ^ 2 := sq_nonneg _
-    dsimp only [α, s] at *
-    nlinarith [hs_lo, hs_hi]
+    set v : ℝ := g₁ - (1 / 2 - s / 18)
+    have hid : (1 / 2 - s / 18) - (1 - α) * g₁ =
+        8 * v ^ 2 + (8 - 43 / 18 * s) * v + (85 / 27 - 5 / 4 * s) := by
+      dsimp only [α, v]
+      linear_combination (35 / 324) * hs_sq
+    linarith only [hid, mul_pos (by linarith only [hs_hi] : 0 < 8 - 43 / 18 * s)
+      (show 0 < v from (by linarith only [hg_lo, heps_eq] : 0 < g₁ - (1 / 2 - s / 18))),
+      sq_nonneg v, hs_hi]
   have hden_pos : 0 < 1 + α - g₁ := by
     dsimp only [α, s] at *
     linarith [hα_pos]
@@ -616,7 +615,8 @@ private lemma bbm_schedule_active_bound {g₁ : ℝ}
       dsimp only [α, s] at *
       linarith [hcap, hs_hi]
     have hprod : 0 ≤ α * (3 * g₁ - 1) := mul_nonneg hα_pos.le h3g.le
-    nlinarith [ht.2]
+    linarith only [hdiff, mul_nonneg (sub_nonneg.2 ht.2)
+      (by linarith only [h1, h12g, hprod, ht.2] : 0 ≤ 1 - α * (1 - g₁) - tmax - t)]
   refine hmono.trans ?_
   set u : ℝ := g₁ - s / 6
   have hg_u : g₁ = s / 6 + u := by
@@ -636,8 +636,9 @@ private lemma bbm_schedule_active_bound {g₁ : ℝ}
       128 * (u + (-56 + 112 / 3 * s) / 256) ^ 2 +
         (19 - 11 / 2 * s - (-56 + 112 / 3 * s) ^ 2 / 512) := by ring
   have hconst_pos : 0 < 19 - 11 / 2 * s - (-56 + 112 / 3 * s) ^ 2 / 512 := by
-    dsimp only [s] at *
-    nlinarith [hs_sq, hs_lo, hs_hi]
+    have hid : 19 - 11 / 2 * s - (-56 + 112 / 3 * s) ^ 2 / 512 = 8 / 3 * s - 83 / 24 := by
+      linear_combination -(49 / 18) * hs_sq
+    linarith only [hid, hs_lo]
   have hquad_nn : 0 ≤ 128 * u ^ 2 + (-56 + 112 / 3 * s) * u + (19 - 11 / 2 * s) := by
     rw [hcomp]
     positivity
@@ -664,8 +665,12 @@ private lemma bbm_schedule_bound {g₁ : ℝ}
     · rw [hα_eq]
       linarith
     · have ht0 : t = 0 := le_antisymm (by simpa [hα_eq] using ht.2) ht.1
-      rw [ht0, hα_eq]
-      nlinarith [heps_eq, hs_lo, hs_hi, hcap]
+      rw [ht0, hα_eq, heps_eq]
+      have hid : (1 / 2 + Real.sqrt 6 / 18) * (3 * Real.sqrt 6 / 16) - Real.sqrt 6 / 9 =
+          1 / 16 - 5 / 288 * Real.sqrt 6 := by
+        linear_combination (1 / 96) * Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 6)
+      linarith only [mul_le_mul_of_nonneg_left (by linarith only [hcap] : 3 * Real.sqrt 6 / 16 ≤ g₁)
+        (by linarith only [hs_lo] : 0 ≤ 1 / 2 + Real.sqrt 6 / 18), hid, hs_hi]
   · push Not at hcap
     have hα_eq : min 1 (1 - 3 * Real.sqrt 6 / 2 + 8 * g₁) = 1 - 3 * Real.sqrt 6 / 2 + 8 * g₁ :=
       min_eq_right hcap.le
@@ -691,15 +696,16 @@ private lemma ratBound_schedule_bound {g₁ : ℝ}
           (t + 3 / 5 * (1 - g₁)) * (1 - t) =
           ((2 / 5) * g₁ - t) * (2 / 5 + 1 / 5 * g₁ - t) := by ring
       have ht_hi : t ≤ 2 / 5 * g₁ := by linarith [ht.2]
-      nlinarith
+      linarith only [hdiff, mul_nonneg (sub_nonneg.2 ht_hi)
+        (by linarith only [ht_hi, hle] : 0 ≤ 2 / 5 + 1 / 5 * g₁ - t)]
     refine hmono.trans ?_
-    nlinarith [hg_lo, hle, hb]
+    nlinarith only [hg_lo, hle, hb]
   · push Not at hle
     simp only [not_le.2 hle, ↓reduceIte, hb]
     refine ⟨⟨zero_le_one, le_rfl⟩, by norm_num, by linarith, fun t ht => ?_⟩
     have ht0 : t = 0 := le_antisymm (by simpa using ht.2) ht.1
     rw [ht0]
-    nlinarith
+    linarith only [hle]
 
 /-- Oriented helper when `colRegret ≤ rowRegret` and `ε < rowRegret`. -/
 private theorem exists_mixPure_isApproxNash_of_col_le {M N : Type*} [Fintype M] [Fintype N]
@@ -820,7 +826,7 @@ theorem isApproxNash_dmpGolden_of_zeroSumDiff {M N : Type*} [Fintype M] [Fintype
       fun t ht => ?_⟩
   have ht0 : t = 0 := le_antisymm (by simpa using ht.2) ht.1
   rw [ht0]
-  exact dmpGolden_schedule_bound hg_lo hg_hi
+  exact dmpGolden_schedule_bound hg_lo
 
 /-- **Unconditional `(3 - √5) / 2`-approximate Nash existence** ([BosseByrkaMarkakis2010,
 Theorem 1]; [DaskalakisMehtaPapadimitriou2007]) with support growth `≤ 1` over an auxiliary
@@ -1489,10 +1495,6 @@ theorem not_isApproxNash_lt_dmpGoldenBound_pureSwitch
     ¬ dmpGoldenTightGame.IsApproxNash ε (Pi.single 0 1) (Pi.single 0 1) ∧
       ∀ δ : ℝ,
         ¬ dmpGoldenTightGame.IsApproxNash ε (Pi.single 1 1) (mixPure δ (Pi.single 0 1) 1) := by
-  have hs5 : Real.sqrt 5 ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hgolden_eq : dmpGoldenBound * (2 - dmpGoldenBound) = 1 - dmpGoldenBound := by
-    dsimp only [dmpGoldenBound]
-    nlinarith
   have hdmp_pos : 0 < dmpGoldenBound := by linarith [approxNash_milestone_chain]
   have hdmp_lt_one : dmpGoldenBound < 1 := by linarith [approxNash_milestone_chain]
   refine ⟨fun hn₀ => ?_, fun δ hn₁ => ?_⟩
@@ -1507,7 +1509,9 @@ theorem not_isApproxNash_lt_dmpGoldenBound_pureSwitch
     dsimp only [dmpGoldenTightGame] at hbr₁ hbr₂
     have hle1 : δ ≤ ε := by linarith [hbr₁ 2, hr₁]
     have hle2 : (1 - δ) * (1 - dmpGoldenBound) ≤ ε := by linarith [hbr₂ 1, hr₂]
-    nlinarith
+    linarith only [mul_le_mul_of_nonneg_right hle1 (sub_nonneg.2 hdmp_lt_one.le), hle2,
+      mul_lt_mul_of_pos_right hε (by linarith only [hdmp_lt_one] : 0 < 2 - dmpGoldenBound),
+      dmpGolden_sq_eq]
 
 /-- `bbmTightGame` has payoffs in `[0, 1]`, `(e_0, e_0)` is an exact Nash equilibrium of
 `bbmTightGame.zeroSumDiff`, `1` is a pure best response of player 1 to `e_0`, and `1` is a pure best
@@ -1530,11 +1534,11 @@ theorem bbmTightGame_zeroSumDiff_isNash :
   fin_cases j
   · change (_ ᵥ* _) 0 ≤ _
     rw [hxB0, hxB1]
-    nlinarith [hα.1, hg_pos, hg_lt_one, h1α]
+    nlinarith only [hα.1, hg_pos, hg_lt_one, h1α]
   · exact le_rfl
   · change (_ ᵥ* _) 2 ≤ _
     rw [hxB2, hxB1]
-    nlinarith [hα.1, hg_pos, h1α]
+    nlinarith only [hα.1, hg_pos, h1α]
 
 /-- **Sharp tightness of `1 / 2 - 1 / (3 * √6)` for two-sided BBM `(A - B)` mixing**: in
 `bbmTightGame`, for every `α ∈ [0, 1]`, every `δ : ℝ`, and every `ε < bbmApproxBound`, the
@@ -1563,11 +1567,12 @@ theorem not_isApproxNash_lt_bbmApproxBound_bbmTightGame
   have hw₁_pos : 0 < w₁ := by
     dsimp only [w₁]
     rw [hg_eq]
-    nlinarith [hα.1, hα.2, hs_lo, hs_hi]
+    nlinarith only [hα.1, hα.2, hs_lo, hs_hi]
   have hw₂_pos : 0 < w₂ := by
     dsimp only [w₂]
     rw [hg_eq]
-    nlinarith [hα.1, hα.2, hs_lo, hs_hi]
+    linarith only [mul_le_mul_of_nonneg_right (by linarith only [hα.1] : 1 - α ≤ 1)
+      (by linarith only [hs_lo] : 0 ≤ Real.sqrt 6 / 6), hs_hi]
   have hcomb_eq : w₁ * ((1 - δ) * (1 - α) * g + δ * (1 - (1 - α) * g)) +
       w₂ * ((1 - δ) * ((1 - α) * g + α * (1 - g))) = w₁ * (1 - (1 - α) * g) := by
     dsimp only [w₁, w₂]
@@ -1591,7 +1596,7 @@ theorem not_isApproxNash_lt_bbmApproxBound_bbmTightGame
     have hnn : 0 ≤ (g - 1 / 3) * (α - (1 - g)) ^ 2 := mul_nonneg hg_gt_third.le (sq_nonneg _)
     linarith [hsq_id]
   have hden_pos : 0 < 1 + α - g := by linarith [hw₁_pos, hw₂_pos, hw_sum]
-  nlinarith
+  exact (mul_lt_mul_of_pos_right hε hden_pos).not_ge (hge.trans hcomb_le)
 
 /-- **Exact attainment on `bbmTightGame`**: at `αStar = 1 - 1 / √6` and `δStar = (1 - 1 / √6) / 2`,
 the BBM profile `(mixPure αStar e_0 1, mixPure δStar e_0 1)` IS a `bbmApproxBound`-approximate Nash
@@ -1611,48 +1616,47 @@ theorem isApproxNash_bbmApproxBound_bbmTightGame :
   set δStar : ℝ := (1 - g) / 2
   set x : Fin 3 → ℝ := mixPure αStar (Pi.single (0 : Fin 3) 1) (1 : Fin 3)
   set y : Fin 3 → ℝ := mixPure δStar (Pi.single (0 : Fin 3) 1) (1 : Fin 3)
-  have hα_mem : αStar ∈ Set.Icc (0 : ℝ) 1 := by
-    dsimp only [αStar]
-    rw [hg_eq]
-    exact ⟨by linarith, by linarith⟩
-  have hδ_mem : δStar ∈ Set.Icc (0 : ℝ) 1 := by
-    dsimp only [δStar]
-    rw [hg_eq]
-    exact ⟨by linarith, by linarith⟩
+  have hg_mem : 0 ≤ g ∧ g ≤ 1 := ⟨by linarith [hg_eq], by linarith [hg_eq]⟩
+  have hα_mem : αStar ∈ Set.Icc (0 : ℝ) 1 := ⟨sub_nonneg.2 hg_mem.2, sub_le_self 1 hg_mem.1⟩
+  have hδ_mem : δStar ∈ Set.Icc (0 : ℝ) 1 :=
+    ⟨div_nonneg (sub_nonneg.2 hg_mem.2) zero_le_two,
+      (div_le_one zero_lt_two).2 (by linarith only [hg_mem.1])⟩
   have hx : IsMixedStrategy x := isMixedStrategy_mixPure (isMixedStrategy_single 0) hα_mem 1
   have hy : IsMixedStrategy y := isMixedStrategy_mixPure (isMixedStrategy_single 0) hδ_mem 1
-  obtain ⟨hAy0, hAy1, hAy2, hxB0, hxB1, hxB2, hp1, hp2⟩ :=
-    zeroSumTightFamily_payoffs g αStar δStar
+  obtain ⟨hAy0, hAy1, hAy2, hxB0, hxB1, hxB2, _, _⟩ := zeroSumTightFamily_payoffs g αStar δStar
+  obtain ⟨hr1, hr2⟩ := zeroSumTightFamily_regrets g αStar δStar
+  have hr1_eq : ((zeroSumTightFamily g).A *ᵥ y) 2 - (zeroSumTightFamily g).payoff₁ x y =
+      bbmApproxBound := by
+    rw [hr1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl, hg_eq]
+    linear_combination (Real.sqrt 6 / 216) * hs_sq
+  have hr2_eq : (x ᵥ* (zeroSumTightFamily g).B) 1 - (zeroSumTightFamily g).payoff₂ x y =
+      bbmApproxBound := by
+    rw [hr2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl, hg_eq]
+    linear_combination (Real.sqrt 6 / 216) * hs_sq
   have hnash : bbmTightGame.IsApproxNash bbmApproxBound x y := by
     refine isApproxNash_iff_pure.2 ⟨⟨hx, fun i => ?_⟩, ⟨hy, fun j => ?_⟩⟩
     · change ((zeroSumTightFamily g).A *ᵥ y) i ≤ (zeroSumTightFamily g).payoff₁ x y + bbmApproxBound
       fin_cases i
       · change (_ *ᵥ _) 0 ≤ _
-        rw [hAy0, hp1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hAy0]
+        linarith only [hr1_eq, hAy2, mul_le_mul_of_nonneg_left hg_mem.2 hδ_mem.1,
+          mul_nonneg (sub_nonneg.2 hδ_mem.2) hg_mem.1]
       · change (_ *ᵥ _) 1 ≤ _
-        rw [hAy1, hp1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hAy1]
+        linarith only [hr1_eq, hAy2, hδ_mem.1]
       · change (_ *ᵥ _) 2 ≤ _
-        rw [hAy2, hp1, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq]
+        linarith only [hr1_eq]
     · change (x ᵥ* (zeroSumTightFamily g).B) j ≤ (zeroSumTightFamily g).payoff₂ x y + bbmApproxBound
       fin_cases j
       · change (_ ᵥ* _) 0 ≤ _
-        rw [hxB0, hp2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hxB0]
+        linarith only [hr2_eq, hxB1, mul_le_mul_of_nonneg_left hg_mem.2 hα_mem.1,
+          mul_nonneg (sub_nonneg.2 hα_mem.2) hg_mem.1]
       · change (_ ᵥ* _) 1 ≤ _
-        rw [hxB1, hp2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq]
+        linarith only [hr2_eq]
       · change (_ ᵥ* _) 2 ≤ _
-        rw [hxB2, hp2, heps_eq, show αStar = 1 - g from rfl, show δStar = (1 - g) / 2 from rfl,
-          hg_eq]
-        nlinarith [hs_sq, hs_lo, hs_hi]
+        rw [hxB2]
+        linarith only [hr2_eq, hxB1, hα_mem.1, mul_nonneg (sub_nonneg.2 hα_mem.2) hg_mem.1]
   obtain ⟨_, _, hreg⟩ := bbmTightGame.isApproxNash_iff_maxRegret_le.1 hnash
   refine ⟨hnash, le_antisymm hreg ?_⟩
   by_contra! hlt

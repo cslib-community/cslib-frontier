@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Information
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Communication.NIH.Disjointness
-import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -39,7 +37,8 @@ number-in-hand direct sum in `CslibFrontier.Computability.Communication.NIH.Disj
    `2`-player NIH protocol and instantiating
    `NIH.uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le` with the sharp `t = 2` constant
    `C = 2` (`NIH.hellingerSq_leafDist_le_two_mul_sum`,
-   [BarYossefJayramKumarSivakumar2004, Lemma 6.4]) gives, for every `n : ℕ` and every `ε ≤ 1 / 2`
+   [BarYossefJayramKumarSivakumar2004, Lemma 6.4]) gives, for every `n : ℕ` and every
+   `0 ≤ ε ≤ 1 / 2`
    [BarYossefJayramKumarSivakumar2004, Theorem 5.6, Corollary 5.7, and Theorem 6.6]:
    - Every public-coin protocol solving `disjointness` on `BitString n` with error `≤ ε` has
      conditional external information cost at least `n * (√(1 - ε) - √ε)² / 4`.
@@ -366,14 +365,14 @@ private lemma mutualInfo_toNIH2_eq [Finite X] (p : Protocol X X Z) (μ : PMF (X 
   rw [h1, h2, h3]
 
 /-- **BJKS direct-sum conditional information lower bound for `DISJ_n`:** for every
-`n : ℕ`, every `ε ≤ 1 / 2`, and every public-coin protocol `π` solving `n`-bit `disjointness` with
-worst-case error at most `ε`, the conditional external information cost under the `BJKS` collapsing
-distribution satisfies
+`n : ℕ`, every `0 ≤ ε ≤ 1 / 2`, and every public-coin protocol `π` solving `n`-bit `disjointness`
+with worst-case error at most `ε`, the conditional external information cost under the `BJKS`
+collapsing distribution satisfies
 `n * (√(1 - ε) - √ε)² / 4 ≤ π.condExternalInfoCost (PMF.uniformOfFintype (BitString n))
 (collapsingSlice n)`
 [BarYossefJayramKumarSivakumar2004, Theorem 5.6, Corollary 5.7, and Theorem 6.6]. -/
 theorem disjointness_condExternalInfoCost_ge (n : ℕ)
-    (π : PublicCoin (BitString n) (BitString n) Bool) {ε : ℝ} (hε : ε ≤ 1 / 2)
+    (π : PublicCoin (BitString n) (BitString n) Bool) {ε : ℝ} (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2)
     (hsolves : π.Solves ε (fun x y b => disjointness x y = b) Set.univ Set.univ) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4)) ≤
       π.condExternalInfoCost (PMF.uniformOfFintype (BitString n)) (collapsingSlice n) := by
@@ -391,7 +390,7 @@ theorem disjointness_condExternalInfoCost_ge (n : ℕ)
       rw [hset]
       exact hsolves (x 0) trivial (x 1) trivial
   have hnih := NIH.uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le (le_refl 2) n
-    (by norm_num : (0 : ℝ) < 2) NIH.hellingerSq_leafDist_le_two_mul_sum π' hε hsolves'
+    (by norm_num : (0 : ℝ) < 2) NIH.hellingerSq_leafDist_le_two_mul_sum π' hε₀ hε hsolves'
   rw [show (2 : ℝ) * ((2 : ℕ) : ℝ) = 4 by norm_num] at hnih
   refine hnih.trans_eq ?_
   let eIdx : BitString n ≃ (Fin n → Fin 2) :=
@@ -409,34 +408,18 @@ theorem disjointness_condExternalInfoCost_ge (n : ℕ)
   have heIdx : eIdx z = collapsingPlayerEquiv ∘ z := rfl
   rw [heIdx, nih_collapsingSlice_two_eq, mutualInfo_toNIH2_eq]
 
-private lemma leaf_map_val {Z' : Type*} (g : Z → Z') (p : Protocol X Y Z) (x : X) (y : Y) :
-    ((p.map g).leaf x y).val = (p.leaf x y).val := by
-  induction p with
-  | output _ => rfl
-  | alice s p₀ p₁ ih₀ ih₁ =>
-    cases h : s x <;> simp [Protocol.map, h, ih₀, ih₁]
-  | bob s p₀ p₁ ih₀ ih₁ =>
-    cases h : s y <;> simp [Protocol.map, h, ih₀, ih₁]
-
 /-- **BJKS single-bit `AND₂` conditional information lower bound:** every public-coin protocol `π`
-computing `Bool.and` with worst-case error `ε ≤ 1 / 2` has conditional external information cost at
-least `(√(1 - ε) - √ε)² / 4` under `collapsingBitDist`
+computing `Bool.and` with worst-case error `0 ≤ ε ≤ 1 / 2` has conditional external information
+cost at least `(√(1 - ε) - √ε)² / 4` under `collapsingBitDist`
 [BarYossefJayramKumarSivakumar2004, Theorem 6.6]. -/
-theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ} (hε : ε ≤ 1 / 2)
+theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
+    (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2)
     (hsolves : π.Solves ε (fun x y b => (x && y) = b) Set.univ Set.univ) :
     ENNReal.ofReal ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4) ≤
       π.condExternalInfoCost (PMF.uniformOfFintype Bool) collapsingBitDist := by
   let e1 : BitString 1 ≃ Bool := Equiv.funUnique (Fin 1) Bool
   let liftP : Protocol Bool Bool Bool → Protocol (BitString 1) (BitString 1) Bool :=
     fun p => (Protocol.comap e1 e1 p).map Bool.not
-  have hcomap_leaf (p : Protocol Bool Bool Bool) (x y : BitString 1) :
-      ((Protocol.comap e1 e1 p).leaf x y).val = (p.leaf (e1 x) (e1 y)).val := by
-    induction p with
-    | output _ => rfl
-    | alice s p₀ p₁ ih₀ ih₁ =>
-      cases h : s (e1 x) <;> simp [Protocol.comap, h, ih₀, ih₁]
-    | bob s p₀ p₁ ih₀ ih₁ =>
-      cases h : s (e1 y) <;> simp [Protocol.comap, h, ih₀, ih₁]
   let π₁ : PublicCoin (BitString 1) (BitString 1) Bool := π.map liftP
   have hsolves₁ : π₁.Solves ε (fun x y b => disjointness x y = b) Set.univ Set.univ := by
     intro x _ y _
@@ -453,7 +436,7 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
       cases (e1 x && e1 y) <;> cases p.run (e1 x) (e1 y) <;> decide
     rw [herr]
     exact hsolves (e1 x) trivial (e1 y) trivial
-  have hmain := disjointness_condExternalInfoCost_ge 1 π₁ hε hsolves₁
+  have hmain := disjointness_condExternalInfoCost_ge 1 π₁ hε₀ hε hsolves₁
   simp only [Nat.cast_one, one_mul] at hmain
   refine hmain.trans_eq ?_
   rw [PublicCoin.condExternalInfoCost, PublicCoin.condExternalInfoCost]
@@ -493,8 +476,9 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
         (liftP p).leaf (e1.symm ab.1) (e1.symm ab.2) = leafEquiv.symm (p.leaf ab.1 ab.2) := by
       apply Fin.ext
       simpa [leafEquiv, liftP] using
-        (leaf_map_val Bool.not (Protocol.comap e1 e1 p) (e1.symm ab.1) (e1.symm ab.2)).trans
-          (by simpa using hcomap_leaf p (e1.symm ab.1) (e1.symm ab.2))
+        (Protocol.leaf_map_val Bool.not (Protocol.comap e1 e1 p)
+            (e1.symm ab.1) (e1.symm ab.2)).trans
+          (by simpa using Protocol.leaf_comap_val e1 e1 p (e1.symm ab.1) (e1.symm ab.2))
     have hstep1 : Communication.externalInfoCost ((collapsingBitDist (e1 z)).map fun ab =>
           (e1.symm ab.1, e1.symm ab.2, (liftP p).leaf (e1.symm ab.1) (e1.symm ab.2))) =
         Communication.externalInfoCost ((collapsingBitDist (e1 z)).map fun ab =>
@@ -526,26 +510,26 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
   exact Fintype.sum_equiv e1 _ _ fun _ => rfl
 
 /-- **Exact `BJKS` information-complexity lower bound for `disjointness`:** for every `n : ℕ` and
-every `ε ≤ 1 / 2`, the canonical public-coin information complexity of `n`-bit `disjointness`
+every `0 ≤ ε ≤ 1 / 2`, the canonical public-coin information complexity of `n`-bit `disjointness`
 under `collapsingInputDist n` is at least `n * (√(1 - ε) - √ε)² / 4`
 [BarYossefJayramKumarSivakumar2004, Theorem 5.6, Corollary 5.7, and Theorem 6.6]. -/
-theorem disjointness_infoComplexity_ge (n : ℕ) {ε : ℝ} (hε : ε ≤ 1 / 2) :
+theorem disjointness_infoComplexity_ge (n : ℕ) {ε : ℝ} (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4)) ≤
       PublicCoin.infoComplexity ε (fun (x y : BitString n) b => disjointness x y = b)
         Set.univ Set.univ (collapsingInputDist n) :=
   PublicCoin.le_infoComplexity_iff.mpr fun π hsolves =>
-    (disjointness_condExternalInfoCost_ge n π hε hsolves).trans
+    (disjointness_condExternalInfoCost_ge n π hε₀ hε hsolves).trans
       π.condExternalInfoCost_collapsing_le_internalInfoCost
 
 /-- **Exact linear `BJKS` randomized communication-complexity lower bound for `disjointness`:**
-for every `n : ℕ` and every `ε ≤ 1 / 2`,
+for every `n : ℕ` and every `0 ≤ ε ≤ 1 / 2`,
 `n * (√(1 - ε) - √ε)² / 4 ≤ PublicCoin.ecomplexityFun ε (disjointness (ι := Fin n))`
 (zero additive constant, all `n : ℕ`)
 [BarYossefJayramKumarSivakumar2004, Theorem 5.6, Corollary 5.7, and Theorem 6.6]. -/
-theorem disjointness_ecomplexityFun_ge (n : ℕ) {ε : ℝ} (hε : ε ≤ 1 / 2) :
+theorem disjointness_ecomplexityFun_ge (n : ℕ) {ε : ℝ} (hε₀ : 0 ≤ ε) (hε : ε ≤ 1 / 2) :
     ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4)) ≤
       PublicCoin.ecomplexityFun ε (disjointness (ι := Fin n)) :=
-  (disjointness_infoComplexity_ge n hε).trans
+  (disjointness_infoComplexity_ge n hε₀ hε).trans
     (PublicCoin.infoComplexity_le_ecomplexity ε _ Set.univ Set.univ (collapsingInputDist n))
 
 end Cslib.Communication

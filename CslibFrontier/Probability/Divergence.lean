@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
+import CslibFrontier.Probability.ChangeOfMeasure
 import CslibFrontier.Probability.Pinsker
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
@@ -62,6 +63,8 @@ Divergences are in nats and entropies in bits, so the bridges divide by `log 2`.
 * `Cslib.Probability.PMF.conditionalEntropy_le_entropy_map_snd`: conditioning reduces entropy.
 * `Cslib.Probability.PMF.ofReal_two_mul_dist_sq_le_klDiv`,
   `Cslib.Probability.PMF.dist_le_sqrt_toReal_klDiv_div_two`: Pinsker's inequality.
+* `Cslib.Probability.PMF.kl_change_of_measure_lower`: KL change-of-measure lower bound on an
+  event holding mass at least `c > 0` under `Q`.
 
 ## References
 
@@ -417,6 +420,70 @@ theorem dist_le_sqrt_toReal_klDiv_div_two [MeasurableSpace α] [MeasurableSingle
   exact Real.le_sqrt_of_sq_le (by linarith [two_mul_dist_sq_le_sum_mul_log_div h])
 
 end Pinsker
+
+/-! ### Change of measure -/
+
+section ChangeOfMeasure
+
+/-- Change-of-measure lower bound for finite distributions: if `Q.support ⊆ P.support` and
+`Q(E) ≥ c` with `0 < c`, then `P(E) ≥ exp (-(KL(Q ‖ P) + log 2) / c)`. -/
+theorem kl_change_of_measure_lower [Fintype α] (Q P : PMF α)
+    (hsupp : Q.support ⊆ P.support) (E : Finset α) {c : ℝ} (hc : 0 < c)
+    (hQE : c ≤ ∑ a ∈ E, (Q a).toReal) :
+    Real.exp (-(∑ a, (Q a).toReal * Real.log ((Q a).toReal / (P a).toReal) + Real.log 2) / c) ≤
+      ∑ a ∈ E, (P a).toReal := by
+  classical
+  let _ : MeasurableSpace α := ⊤
+  have _ : MeasurableSingletonClass α := ⟨fun _ => trivial⟩
+  set KL := ∑ a, (Q a).toReal * Real.log ((Q a).toReal / (P a).toReal)
+  set qE := ∑ a ∈ E, (Q a).toReal
+  set pE := ∑ a ∈ E, (P a).toReal
+  have hpE_le : pE ≤ 1 :=
+    (Finset.sum_le_univ_sum_of_nonneg (f := fun a => (P a).toReal)
+      fun _ => ENNReal.toReal_nonneg).trans_eq (sum_toReal P)
+  have hpE_pos : 0 < pE := by
+    by_contra! h0
+    have hp0 : ∀ a ∈ E, (P a).toReal = 0 :=
+      (Finset.sum_eq_zero_iff_of_nonneg fun _ _ => ENNReal.toReal_nonneg).mp
+        (le_antisymm h0 (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg))
+    have hq0 : qE = 0 := Finset.sum_eq_zero fun a ha => by
+      have haP : P a = 0 := ((ENNReal.toReal_eq_zero_iff _).mp (hp0 a ha)).resolve_right
+        (P.apply_ne_top a)
+      have haQ : Q a = 0 := by_contra fun hne =>
+        (PMF.apply_eq_zero_iff P a).mp haP (hsupp ((PMF.mem_support_iff Q a).mpr hne))
+      simp only [haQ, ENNReal.toReal_zero]
+    linarith
+  let f : α → ℝ := fun a => if a ∈ E then -Real.log pE else 0
+  have hcm := integral_le_toReal_klDiv_add_log_integral_exp
+    (klDiv_toMeasure_ne_top_iff.mpr hsupp) (Integrable.of_finite (μ := Q.toMeasure) (f := f))
+    (Integrable.of_finite (μ := P.toMeasure))
+  rw [toReal_klDiv_toMeasure hsupp, PMF.integral_eq_sum, PMF.integral_eq_sum] at hcm
+  have hfQ : (∑ a, (Q a).toReal • f a) = qE * (-Real.log pE) := by
+    simp only [smul_eq_mul, f, mul_ite, mul_zero, Finset.sum_ite_mem, Finset.univ_inter,
+      ← Finset.sum_mul, qE]
+  have hfP : (∑ a, (P a).toReal • Real.exp (f a)) = 2 - pE := by
+    have hpt (a : α) : (P a).toReal • Real.exp (f a) =
+        (P a).toReal + if a ∈ E then (P a).toReal * (pE⁻¹ - 1) else 0 := by
+      by_cases ha : a ∈ E
+      · simp only [smul_eq_mul, f, ha, ↓reduceIte, Real.exp_neg, Real.exp_log hpE_pos]
+        ring
+      · simp only [smul_eq_mul, f, ha, ↓reduceIte, Real.exp_zero, mul_one, add_zero]
+    simp_rw [hpt, Finset.sum_add_distrib, sum_toReal, Finset.sum_ite_mem, Finset.univ_inter,
+      ← Finset.sum_mul]
+    change 1 + pE * (pE⁻¹ - 1) = 2 - pE
+    rw [mul_sub, mul_one, mul_inv_cancel₀ hpE_pos.ne']
+    ring
+  rw [hfQ, hfP] at hcm
+  have hlog2 : Real.log (2 - pE) ≤ Real.log 2 := Real.log_le_log (by linarith) (by linarith)
+  have hc_le : c * (-Real.log pE) ≤ KL + Real.log 2 :=
+    (mul_le_mul_of_nonneg_right hQE (neg_nonneg.mpr (Real.log_nonpos hpE_pos.le hpE_le))).trans
+      (by linarith)
+  have hlog_lb : -(KL + Real.log 2) / c ≤ Real.log pE := by
+    rw [div_le_iff₀ hc]
+    linarith
+  exact (Real.exp_le_exp.mpr hlog_lb).trans_eq (Real.exp_log hpE_pos)
+
+end ChangeOfMeasure
 
 end PMF
 

@@ -1285,10 +1285,9 @@ private theorem parityFactorCols_polytime {J ℓ : α → ℕ} {Δ : α → ℤ}
     ComputableInPolyTime (fun x => evalParityFactorJet (J x) (ℓ x) (Δ x) (yJet x))
       encIn (encList (encList encIntBin)) := by
   have hcols := parityFactorCols_polytime hJ hℓ hΔ hyJet
-  have hp1 := fst (encProd encIn encUnary) encUnary
   exact computableInPolyTime_tabulateTable hJ hℓ
-    (computableInPolyTime_rowEntry (hcols.comp' ((fst _ _).comp' hp1))
-      (snd _ _) ((snd _ _).comp' hp1))
+    (computableInPolyTime_rowEntry (hcols.comp' (encTableIndex_ctx_polyTime encIn .id'))
+      (encTableIndex_col_polyTime encIn .id') (encTableIndex_row_polyTime encIn .id'))
 
 /-- **Standalone plain polynomial-time certificate for `evalParityFactorJet`** on unary $(J, \ell)$
 and binary $(\Delta, \text{yJet})$. -/

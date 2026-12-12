@@ -7,22 +7,21 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.HammingBase
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveProfiles
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.HammingBase
 
 /-!
 # Superquadratic sensitivity separation: initial predicates
 
 This file constructs the base case of the recursive construction: the family
 `initialFamily d M` of `d + 1` nested predicates on `Fin M × Fin (d + 2)`, where predicate `q`
-accepts the inputs within Hamming distance `d - q` of some row center `blockCenter j`. The `M`
-rows `baseBlock j` are disjoint sensitive blocks of every predicate at the all-`false` input,
-while the sensitivity on rejected inputs is at most `d + 2` and the joint sensitivity is zero.
+accepts the inputs within Hamming distance `d - q` of some row center. The `M` rows `baseBlock j`
+are disjoint sensitive blocks of every predicate at the all-`false` input, while the sensitivity on
+rejected inputs is at most `d + 2` and the joint sensitivity is zero.
 
 ## Main definitions
 
-* `blockCenter`: the indicator of row `j` of `Fin M × Fin L`.
 * `baseBlock`: the set of coordinates in row `j` of `Fin M × Fin L`.
 * `initialFamily`: the nested family of unions of Hamming balls around the row centers.
 
@@ -43,16 +42,12 @@ while the sensitivity on rejected inputs is at most `d + 2` and the joint sensit
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 /-- The Boolean input supported on one row of the base coordinate product. -/
-def blockCenter {M L : ℕ} (j : Fin M) : Fin M × Fin L → Bool :=
+private def blockCenter {M L : ℕ} (j : Fin M) : Fin M × Fin L → Bool :=
   fun p => decide (p.1 = j)
 
 /-- The coordinates in one row of the base coordinate product. -/
@@ -125,9 +120,9 @@ theorem initialFamily_nested (d M : ℕ) : NestedFamily (initialFamily d M) := b
 /-- Every predicate of `initialFamily d M` rejects the all-`false` input. -/
 theorem initialFamily_zero (d M : ℕ) (q : Fin (d + 1)) :
     initialFamily d M q (fun _ => false) = false := by
-  simp only [initialFamily, ballPredicate, decide_eq_false_iff_not, not_exists]
-  intro c hc
-  rw [hammingDist_zero_blockCenter] at hc
+  rw [initialFamily, ballPredicate_eq_false]
+  intro c
+  rw [hammingDist_zero_blockCenter]
   omega
 
 /-- Every predicate of `initialFamily d M` accepts the all-`false` input with row `j`
@@ -169,14 +164,11 @@ theorem initialFamily_joint (d M : ℕ) (b : Bool) :
   unfold jointSensitivityAt
   rw [Nat.le_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
   intro i _ ⟨hi, hi'⟩
+  rw [BitString.flipOn_congr_decidableEq (inst₂ := instDecidableEqProd)] at hi hi'
   cases b
   · exact ballPredicate_no_joint_zero blockCenter hrad x i hx
-      (show initialFamily d M q' _ = true by grind)
+      (Bool.eq_true_of_not_eq_false (hx' ▸ hi'))
   · exact ballPredicate_no_joint_one blockCenter hrad x i hx'
-      (show initialFamily d M q _ = false by grind)
+      (Bool.eq_false_iff.mpr (hx ▸ hi))
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

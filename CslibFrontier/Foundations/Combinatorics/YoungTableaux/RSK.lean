@@ -65,7 +65,10 @@ identities, and all-`CommRing` Schur Cauchy and dual Cauchy identities:
    (`conjShape_mem_and_involutive`), finite `Fin n`-valued semistandard Young tableaux `SSYT`, and
    standard Young tableaux `SYT`.
 2. **Computable Schensted row bumping, unbumping, full RSK, and dual RSK:**
-   Explicit computable `bumpRow`, `unbumpRow`, `rskInsertStep`, `rskMatrixEquiv` (with cell-for-cell
+   Explicit computable `bumpRow`, `unbumpRow`, `insertP`, `insertPos`, `unbumpFromRow` (with
+   horizontal/vertical bumping comparisons `insertPos_path_comparison`,
+   `insertPos_colRel_comparison`, and exact inverse `unbumpFromRow_insertP`, `unbumpFromRow_spec`),
+   `rskInsertStep`, `rskMatrixEquiv` (with cell-for-cell
    agreement `rskMatrixEquiv_eq_foldl_insert` and weight preservation `rskMatrixEquiv_weights`),
    `rskContingencyEquiv` (`rskContingencyEquiv_eq_rskMatrixEquiv`), `dualRskMatrixEquiv`
    (`dualRskMatrixEquiv_weights`), and `rskPermEquiv`.
@@ -908,18 +911,15 @@ private theorem validTab_row_len_ge {α : Type*} [LinearOrder α] {strict : Bool
 private theorem validTab_tail_eq_nil_of_corner {α : Type*} [LinearOrder α] {strict : Bool}
     {r0 : List α} {rest : List (List α)} (hP : ValidTab strict (r0 :: rest))
     (hlen : r0.length ≤ 1)
-    (hcorn : 0 + 1 = (r0 :: rest).length ∨
-      ∀ h : 0 + 1 < (r0 :: rest).length, (r0 :: rest)[1].length < r0.length) :
+    (hcorn : ∀ h : 0 + 1 < (r0 :: rest).length, (r0 :: rest)[1].length < r0.length) :
     rest = [] := by
   cases rest with
   | nil => rfl
   | cons r1 rest1 =>
-    rcases hcorn with h1 | h2
-    · simp at h1
-    · have hlt := h2 (by simp)
-      have hr1_pos : 1 ≤ r1.length := hP.left.right r1.length (by simp)
-      simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hlt
-      omega
+    have hlt := hcorn (by simp)
+    have hr1_pos : 1 ≤ r1.length := hP.left.right r1.length (by simp)
+    simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hlt
+    omega
 
 /-- Row-insertion of an element into the `P`-tableau (list-of-lists form). -/
 @[expose] def insertP {α : Type*} [LinearOrder α] (strict : Bool) :
@@ -1202,7 +1202,9 @@ theorem insertP_spec {α : Type*} [LinearOrder α] (strict : Bool)
     obtain ⟨_, _, hval, hlt, heq, hle, hcnt⟩ := h
     exact ⟨hval, hle, hlt, heq, hcnt⟩
 
-private theorem insertPos_path_comparison {α : Type*} [LinearOrder α] (strict : Bool)
+/-- Horizontal row-bumping comparison: inserting `p₁` then `p₂` with `rowRel strict p₁ p₂`
+creates the second new box weakly above and strictly to the right of the first. -/
+theorem insertPos_path_comparison {α : Type*} [LinearOrder α] (strict : Bool)
     (P : List (List α)) (p₁ p₂ : α) (hP : ValidTab strict P) (h12 : rowRel strict p₁ p₂) :
     let pos₁ := insertPos strict P p₁
     let pos₂ := insertPos strict (insertP strict P p₁) p₂
@@ -1248,6 +1250,74 @@ private theorem insertPos_path_comparison {α : Type*} [LinearOrder α] (strict 
             have hy12 : rowRel strict y₁ y₂ := hsome y₁ y₂ rfl (congrArg Prod.snd hbm2)
             obtain ⟨hr_le, hc_lt⟩ := ih y₁ y₂ hrestP hy12
             exact ⟨Nat.succ_le_succ hr_le, hc_lt⟩
+
+private theorem colRel_of_bumpRow_eq_some {α : Type*} [LinearOrder α] {strict : Bool}
+    {x y : α} {row : List α} (h : (bumpRow strict x row).snd = some y) :
+    colRel strict x y := by
+  induction row with
+  | nil => simp [bumpRow] at h
+  | cons z zs ih =>
+    simp only [bumpRow, decide_colRel_eq] at h
+    split_ifs at h with hxz
+    · exact Option.some.inj h ▸ of_decide_eq_true hxz
+    · exact ih h
+
+private theorem bumpRow_some_of_colRel {α : Type*} [LinearOrder α] (strict : Bool)
+    (x₁ x₂ : α) (row : List α) (h21 : colRel strict x₂ x₁) :
+    let r₁ := bumpRow strict x₁ row
+    ∃ y₂, (bumpRow strict x₂ r₁.fst).snd = some y₂ ∧
+      (∀ y₁, r₁.snd = some y₁ → colRel strict y₂ y₁) := by
+  induction row with
+  | nil =>
+    exact ⟨x₁, by simp [bumpRow, decide_colRel_eq, h21], fun _ h => by simp [bumpRow] at h⟩
+  | cons y ys ih =>
+    simp only [bumpRow, decide_colRel_eq]
+    by_cases hx1y : colRel strict x₁ y
+    · refine ⟨x₁, by simp [bumpRow, decide_colRel_eq, hx1y, h21], fun y₁ h => ?_⟩
+      simp only [hx1y, decide_true, ↓reduceIte, Option.some.injEq] at h
+      exact h ▸ hx1y
+    · simp only [hx1y, decide_false, Bool.false_eq_true, ↓reduceIte, bumpRow, decide_colRel_eq]
+      by_cases hx2y : colRel strict x₂ y
+      · exact ⟨y, by simp [hx2y], fun y₁ h =>
+          colRel_of_rowRel_colRel ((not_colRel_iff strict x₁ y).mp hx1y)
+            (colRel_of_bumpRow_eq_some h)⟩
+      · simpa [hx2y] using ih
+
+/-- Vertical row-bumping comparison: on a list of rows with weakly decreasing lengths,
+inserting `p₁` then `p₂` with `colRel strict p₂ p₁` creates the second new box strictly
+below and weakly to the left of the first. -/
+theorem insertPos_colRel_comparison {α : Type*} [LinearOrder α] (strict : Bool)
+    (P : List (List α)) (p₁ p₂ : α)
+    (hP : (P.map List.length).Pairwise (fun a b => b ≤ a)) (h21 : colRel strict p₂ p₁) :
+    let pos₁ := insertPos strict P p₁
+    let pos₂ := insertPos strict (insertP strict P p₁) p₂
+    pos₁.fst < pos₂.fst ∧ pos₂.snd ≤ pos₁.snd := by
+  induction P generalizing p₁ p₂ with
+  | nil =>
+    simp [insertP, insertPos, bumpRow, decide_colRel_eq, h21]
+  | cons rP restP ih =>
+    obtain ⟨hrP_ge, hrestP⟩ := List.pairwise_cons.mp hP
+    obtain ⟨y₂, hy₂, hsome⟩ := bumpRow_some_of_colRel strict p₁ p₂ rP h21
+    cases hbm1 : bumpRow strict p₁ rP with
+    | mk rP₁ out₁ =>
+      rw [hbm1] at hy₂ hsome
+      dsimp only at hy₂ hsome
+      cases out₁ with
+      | none =>
+        simp only [insertP, insertPos, hbm1, hy₂]
+        refine ⟨Nat.zero_lt_succ _, ?_⟩
+        clear hP hrestP ih hy₂ hsome
+        induction restP generalizing y₂ with
+        | nil => exact Nat.zero_le _
+        | cons r1 rest1 ih1 =>
+          simp only [insertPos]
+          cases (bumpRow strict y₂ r1).snd with
+          | none => exact hrP_ge r1.length List.mem_cons_self
+          | some y₃ => exact ih1 (fun l hl => hrP_ge l (List.mem_cons_of_mem _ hl)) y₃
+      | some y₁ =>
+        simp only [insertP, insertPos, hbm1, hy₂]
+        obtain ⟨hr_lt, hc_le⟩ := ih y₁ y₂ hrestP (hsome y₁ rfl)
+        exact ⟨Nat.succ_lt_succ hr_lt, hc_le⟩
 
 /-! #### Q-tableau insertion, unbumping, and biword ↔ list-tableau bijection -/
 
@@ -1461,7 +1531,7 @@ private theorem maxRowIdx_spec {β : Type*} [LinearOrder β] (Q : List (List β)
         (Q[r]'hr).getLast? = some q ∧
         (∀ row ∈ Q, ∀ x ∈ row, x ≤ q) ∧
         (∀ (i : ℕ) (hi : i < r), ∀ x ∈ Q[i]'(lt_trans hi hr), x < q) ∧
-        (r + 1 = Q.length ∨ ∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length) := by
+        (∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length) := by
   have hcore : ∀ (L : List (List β)),
       (∀ row ∈ L, row ≠ [] ∧ row.Pairwise (· ≤ ·)) → L ≠ [] →
       ∃ r q, maxRowIdx L = some (r, q) ∧
@@ -1515,25 +1585,22 @@ private theorem maxRowIdx_spec {β : Type*} [LinearOrder β] (Q : List (List β)
     ⟨List.ne_nil_of_length_pos (hQ.left.right row.length (List.mem_map_of_mem hrow)),
      hQ.right.left row hrow⟩
   obtain ⟨r, q, hmax, hr, hlast, hle, hlt⟩ := hcore Q hall hne
-  refine ⟨r, q, hmax, hr, hlast, hle, hlt, ?_⟩
-  by_cases hlast_row : r + 1 = Q.length
-  · exact Or.inl hlast_row
-  · refine Or.inr fun hr1 => ?_
-    rcases eq_or_lt_of_le (validTab_row_len_ge hQ (Nat.le_succ r) hr1) with heq | hlt_len
-    · exfalso
-      have hr_pos : 1 ≤ (Q[r]'hr).length :=
-        hQ.left.right _ (List.mem_map_of_mem (List.getElem_mem hr))
-      have hc : (Q[r]'hr).length - 1 < (Q[r]'hr).length := by omega
-      have hc1 : (Q[r]'hr).length - 1 < (Q[r + 1]'hr1).length := by
-        rw [heq]
-        omega
-      have hqr : (Q[r]'hr)[(Q[r]'hr).length - 1]'hc = q := by
-        rw [List.getLast?_eq_getElem?, List.getElem?_eq_getElem hc] at hlast
-        exact Option.some.inj hlast
-      have hcol := hQ.right.right r hr hr1 ((Q[r]'hr).length - 1) hc hc1
-      have hle_q := hle (Q[r + 1]'hr1) (List.getElem_mem hr1) _ (List.getElem_mem hc1)
-      exact not_lt_of_ge hle_q (hqr ▸ hcol)
-    · exact hlt_len
+  refine ⟨r, q, hmax, hr, hlast, hle, hlt, fun hr1 => ?_⟩
+  rcases eq_or_lt_of_le (validTab_row_len_ge hQ (Nat.le_succ r) hr1) with heq | hlt_len
+  · exfalso
+    have hr_pos : 1 ≤ (Q[r]'hr).length :=
+      hQ.left.right _ (List.mem_map_of_mem (List.getElem_mem hr))
+    have hc : (Q[r]'hr).length - 1 < (Q[r]'hr).length := by omega
+    have hc1 : (Q[r]'hr).length - 1 < (Q[r + 1]'hr1).length := by
+      rw [heq]
+      omega
+    have hqr : (Q[r]'hr)[(Q[r]'hr).length - 1]'hc = q := by
+      rw [List.getLast?_eq_getElem?, List.getElem?_eq_getElem hc] at hlast
+      exact Option.some.inj hlast
+    have hcol := hQ.right.right r hr hr1 ((Q[r]'hr).length - 1) hc hc1
+    have hle_q := hle (Q[r + 1]'hr1) (List.getElem_mem hr1) _ (List.getElem_mem hc1)
+    exact not_lt_of_ge hle_q (hqr ▸ hcol)
+  · exact hlt_len
 
 private theorem maxRowIdx_appendAtRow {β : Type*} [LinearOrder β] (r cNew : ℕ) (q : β)
     (Q : List (List β)) (hQ : ValidTab true Q) (hr : r ≤ Q.length)
@@ -1595,7 +1662,9 @@ private def popCornerRow {α : Type*} : ℕ → List (List α) → List (List α
   | 0, r :: rest => if r.length ≤ 1 then rest else r.dropLast :: rest
   | k + 1, r :: rest => r :: popCornerRow k rest
 
-private def unbumpFromRow {α : Type*} [LinearOrder α] (strict : Bool) :
+/-- Reverse-bumps the corner entry at row `r` upwards through `P`, returning the predecessor
+tableau and the ejected entry when successful. -/
+@[expose] def unbumpFromRow {α : Type*} [LinearOrder α] (strict : Bool) :
     ℕ → List (List α) → Option (List (List α) × α)
   | _, [] => none
   | 0, r :: rest =>
@@ -1632,7 +1701,8 @@ private theorem popCornerRow_appendAtRow {β : Type*} (r : ℕ) (q : β) (Q : Li
       simp only [appendAtRow, popCornerRow]
       rw [ih r' (fun row h => hpos row (List.mem_cons_of_mem _ h)) (Nat.le_of_succ_le_succ hr)]
 
-private theorem unbumpFromRow_insertP {α : Type*} [LinearOrder α] (strict : Bool)
+/-- Reverse-bumping at the new row created by `insertP` recovers `(P, p)`. -/
+theorem unbumpFromRow_insertP {α : Type*} [LinearOrder α] (strict : Bool)
     (P : List (List α)) (p : α) (hP : ValidTab strict P) :
     unbumpFromRow strict (insertPos strict P p).fst (insertP strict P p) = some (P, p) := by
   induction P generalizing p with
@@ -1687,15 +1757,19 @@ private theorem unbumpFromRow_succ_eq_some {α : Type*} [LinearOrder α] {strict
       cases hu
       exact ⟨rest1', y1, r1', rfl, hub, rfl⟩
 
-private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
+/-- Reverse-bumping from a valid removable corner row `r` of `P` succeeds, yields a valid
+predecessor tableau `P₀` with `insertP strict P₀ p₀ = P` and
+`insertPos strict P₀ p₀ = (r, P[r].length - 1)`, and any further reverse-bump from a row `r₁ ≥ r`
+ejects an entry `p₁` satisfying `rowRel strict p₁ p₀`. -/
+theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
     (r : ℕ) (P : List (List α)) (hP : ValidTab strict P) (hr : r < P.length)
-    (hcorn : r + 1 = P.length ∨ ∀ h : r + 1 < P.length, P[r + 1].length < P[r].length) :
+    (hcorn : ∀ h : r + 1 < P.length, P[r + 1].length < P[r].length) :
     ∃ P₀ p₀,
       unbumpFromRow strict r P = some (P₀, p₀) ∧
       ValidTab strict P₀ ∧
       insertP strict P₀ p₀ = P ∧
       insertPos strict P₀ p₀ = (r, P[r].length - 1) ∧
-      (∀ (r₁ : ℕ) (_hr₁ : r₁ < P₀.length) (P₁ : List (List α)) (p₁ : α),
+      (∀ (r₁ : ℕ) (P₁ : List (List α)) (p₁ : α),
         r ≤ r₁ → unbumpFromRow strict r₁ P₀ = some (P₁, p₁) → rowRel strict p₁ p₀) := by
   induction r generalizing P with
   | zero =>
@@ -1716,7 +1790,8 @@ private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
         have hrest_nil : restP = [] := validTab_tail_eq_nil_of_corner hP hlen1 hcorn
         subst hrest_nil
         exact ⟨[], p₀, by simp [unbumpFromRow, hlast, hlen1], validTab_nil strict,
-          by simp [insertP, hrP_eq], by simp [insertPos, hrP_eq], fun _ hr₁ => by simp at hr₁⟩
+          by simp [insertP, hrP_eq], by simp [insertPos, hrP_eq],
+          fun _ _ _ _ hu => by simp [unbumpFromRow] at hu⟩
       · have hrestP : ValidTab strict restP := validTab_tail hP
         have hdl_pw : rP.dropLast.Pairwise (rowRel strict) :=
           (List.pairwise_append.mp (hsplit.symm ▸ hrP_pw)).left
@@ -1735,16 +1810,13 @@ private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
               have hy_in : y ∈ rP.dropLast := hdl_eq ▸ List.mem_append_right _ List.mem_cons_self
               exact absurd hpy ((not_colRel_iff strict p₀ y).mpr (hdl_rel y hy_in))
         refine ⟨rP.dropLast :: restP, p₀, by simp [unbumpFromRow, hlast, hlen1], ?_,
-          by simp [insertP, hbm], by simp [insertPos, hbm], fun r₁ hr₁ P₁ p₁ _ hu1 => ?_⟩
+          by simp [insertP, hbm], by simp [insertPos, hbm], fun r₁ P₁ p₁ _ hu1 => ?_⟩
         · refine validTab_cons hrestP (List.length_dropLast.symm ▸ by omega) hdl_pw (fun h0 => ?_)
             (fun h0 c hc1 hc2 => ?_)
-          · rcases hcorn with h1 | h2
-            · simp only [List.length_cons] at h1
-              omega
-            · have hlt := h2 (Nat.succ_lt_succ h0)
-              simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_dropLast]
-                at hlt ⊢
-              omega
+          · have hlt := hcorn (Nat.succ_lt_succ h0)
+            simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_dropLast]
+              at hlt ⊢
+            omega
           · have hclt' : c < rP.length := by
               simp only [List.length_dropLast] at hc1
               omega
@@ -1775,13 +1847,8 @@ private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
     | cons rP restP =>
       have hr' : r' < restP.length := Nat.lt_of_succ_lt_succ hr
       have hrestP : ValidTab strict restP := validTab_tail hP
-      have hcorn' : r' + 1 = restP.length ∨
-          ∀ h : r' + 1 < restP.length, restP[r' + 1].length < restP[r'].length := by
-        rcases hcorn with h1 | h2
-        · exact Or.inl (Nat.succ.inj h1)
-        · exact Or.inr fun h => h2 (Nat.succ_lt_succ h)
       obtain ⟨restP₀, y₀, hu_rest, hrestP₀_val, hins_rest, hpos_rest, hrel_rest⟩ :=
-        ih restP hrestP hr' hcorn'
+        ih restP hrestP hr' fun h => hcorn (Nat.succ_lt_succ h)
       have hrP_pw : rP.Pairwise (rowRel strict) := hP.right.left rP List.mem_cons_self
       have h0_lt : 0 < restP.length := Nat.zero_lt_of_lt hr'
       have hrest0_eq : ∀ h0 : 0 < restP₀.length,
@@ -1817,7 +1884,7 @@ private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
       have hrP₀_len : rP₀.length = rP.length := by simp [rP₀, hrP_eq]
       refine ⟨rP₀ :: restP₀, x₀, by simp [unbumpFromRow, hu_rest, hub, rP₀], ?_,
         by simp [insertP, hbm_x₀, hins_rest, rP₀], by simp [insertPos, hbm_x₀, hpos_rest, rP₀],
-        fun r₁ hr₁ P₁ p₁ hle_r hu1 => ?_⟩
+        fun r₁ P₁ p₁ hle_r hu1 => ?_⟩
       · refine validTab_cons hrestP₀_val
             (hrP₀_len.symm ▸ hP.left.right rP.length (by simp)) hrP₀_pw
             (fun h0 => ?_) (fun h0 c hc1 hc2 => ?_)
@@ -1890,7 +1957,7 @@ private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
         | zero => omega
         | succ r₁' =>
           obtain ⟨rest1', y1, r1', hu_r1, hub1, _⟩ := unbumpFromRow_succ_eq_some hu1
-          have hy_rel := hrel_rest r₁' (Nat.lt_of_succ_lt_succ hr₁) rest1' y1
+          have hy_rel := hrel_rest r₁' rest1' y1
             (Nat.le_of_succ_le_succ hle_r) hu_r1
           exact unbumpRow_rowRel_of_rowRel strict y1 y₀ p₁ x₀ rP rP₀ r1' hrP_pw hy_rel hub hub1
 
@@ -1944,7 +2011,7 @@ private theorem foldRsk_append_singleton {α β : Type*} [LinearOrder α] (stric
 
 private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : List (List β))
     (hQ : ValidTab true Q) (hr : r < Q.length)
-    (hcorn : r + 1 = Q.length ∨ ∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length)
+    (hcorn : ∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length)
     {q : β} (hlast : (Q[r]'hr).getLast? = some q) :
     ValidTab true (popCornerRow r Q) ∧
     appendAtRow r q (popCornerRow r Q) = Q ∧
@@ -1984,13 +2051,10 @@ private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : L
         · simp only [popCornerRow, hlen1, ↓reduceIte]
           refine validTab_cons hrestQ (List.length_dropLast.symm ▸ by omega) hdl_pw (fun h0 => ?_)
             (fun h0 c hc1 hc2 => ?_)
-          · rcases hcorn with h1 | h2
-            · simp only [List.length_cons] at h1
-              omega
-            · have hlt := h2 (Nat.succ_lt_succ h0)
-              simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_dropLast]
-                at hlt ⊢
-              omega
+          · have hlt := hcorn (Nat.succ_lt_succ h0)
+            simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_dropLast]
+              at hlt ⊢
+            omega
           · have hclt' : c < rQ.length := by
               simp only [List.length_dropLast] at hc1
               omega
@@ -2007,11 +2071,8 @@ private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : L
     | cons rQ restQ =>
       have hr' : r' < restQ.length := Nat.lt_of_succ_lt_succ hr
       have hrestQ : ValidTab true restQ := validTab_tail hQ
-      have hcorn' : r' + 1 = restQ.length ∨
-          ∀ h : r' + 1 < restQ.length, restQ[r' + 1].length < (restQ[r']'hr').length := by
-        rcases hcorn with h1 | h2
-        · exact Or.inl (Nat.succ.inj h1)
-        · exact Or.inr fun h => h2 (Nat.succ_lt_succ h)
+      have hcorn' : ∀ h : r' + 1 < restQ.length, restQ[r' + 1].length < (restQ[r']'hr').length :=
+        fun h => hcorn (Nat.succ_lt_succ h)
       obtain ⟨hval', happ', hsh', hmem', hlt'⟩ := ih restQ hrestQ hr' hcorn' hlast
       have h0_lt : 0 < restQ.length := Nat.zero_lt_of_lt hr'
       have hhead_sub : ∀ h0' : 0 < (popCornerRow r' restQ).length,
@@ -2069,20 +2130,6 @@ private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : L
         | zero => rfl
         | succ i' => exact hlt' i' (Nat.lt_of_succ_lt_succ hi) (Nat.lt_of_succ_lt_succ hi')
 
-private theorem list_sum_set_succ (L : List ℕ) (k : ℕ) (hk : k < L.length) :
-    (L.set k (L[k]'hk + 1)).sum = L.sum + 1 := by
-  induction L generalizing k with
-  | nil => simp at hk
-  | cons a as ihL =>
-    cases k with
-    | zero =>
-      simp only [List.set_cons_zero, List.getElem_cons_zero, List.sum_cons]
-      omega
-    | succ k' =>
-      have h1 := ihL k' (Nat.lt_of_succ_lt_succ hk)
-      simp only [List.set_cons_succ, List.sum_cons, List.getElem_cons_succ] at h1 ⊢
-      omega
-
 private theorem getElem_length_of_map_length_eq {α β : Type*} {Q : List (List β)}
     {P : List (List α)} (hsh : Q.map List.length = P.map List.length)
     {k : ℕ} (hkQ : k < Q.length) (hkP : k < P.length) :
@@ -2092,16 +2139,24 @@ private theorem getElem_length_of_map_length_eq {α β : Type*} {Q : List (List 
     Option.map_some, Option.some.injEq] at h
   exact h
 
-private theorem insertP_sum_length {α : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (p : α) (hP : ValidTab strict P) :
+/-- Inserting an entry into a list-of-lists tableau increases its total box count by `1`. -/
+theorem insertP_sum_length {α : Type*} [LinearOrder α] (strict : Bool)
+    (P : List (List α)) (p : α) :
     ((insertP strict P p).map List.length).sum = (P.map List.length).sum + 1 := by
-  obtain ⟨_, hr_le, hr_lt, hr_eq, _⟩ := insertP_spec strict P p hP
-  by_cases hlt : (insertPos strict P p).fst < P.length
-  · obtain ⟨hc_eq, hmap_eq⟩ := hr_lt hlt
-    rw [hmap_eq]
-    have h1 := list_sum_set_succ (P.map List.length) (insertPos strict P p).fst (by simpa using hlt)
-    simpa [hc_eq] using h1
-  · rw [(hr_eq (le_antisymm hr_le (not_lt.mp hlt))).right, List.sum_append, List.sum_singleton]
+  induction P generalizing p with
+  | nil => rfl
+  | cons rP restP ih =>
+    simp only [insertP]
+    have hlen := bumpRow_fst_length strict p rP
+    cases hbm : (bumpRow strict p rP).snd with
+    | none =>
+      simp only [hbm, Option.isNone_none, ↓reduceIte] at hlen
+      simp only [List.map_cons, List.sum_cons, hlen]
+      omega
+    | some p' =>
+      simp only [hbm, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at hlen
+      simp only [List.map_cons, List.sum_cons, hlen, ih p']
+      omega
 
 private theorem foldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β] (strict : Bool)
     (bw : List (β × α)) (hbw : bw.Pairwise (biwordRel strict)) :
@@ -2158,7 +2213,7 @@ private theorem foldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β] (
     have hQ' : ValidTab true (appendAtRow rIns q Q) :=
       appendAtRow_validTab hQ (by omega) (hsh'.symm ▸ hP'.left) hcNew hmaxQ
     have hsum' : ((insertP strict P p).map List.length).sum = (bw₀ ++ [(q, p)]).length := by
-      rw [insertP_sum_length strict P p hP, hlen_sum, List.length_append, List.length_singleton]
+      rw [insertP_sum_length strict P p, hlen_sum, List.length_append, List.length_singleton]
     have hmax_next : ∀ (q' : β) (p' : α),
         (∀ x ∈ bw₀ ++ [(q, p)], biwordRel strict x (q', p')) →
         QMaxColLt (appendAtRow rIns q Q) q' (insertPos strict (insertP strict P p) p').snd := by
@@ -2227,21 +2282,16 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
   have hcorn_trans : ∀ {P1 : List (List α)} {Q1 : List (List β)} {r1 : ℕ}
       (hsh1 : Q1.map List.length = P1.map List.length) (hrQ1 : r1 < Q1.length)
       (hrP1 : r1 < P1.length),
-      (r1 + 1 = Q1.length ∨
-        ∀ h : r1 + 1 < Q1.length, Q1[r1 + 1].length < (Q1[r1]'hrQ1).length) →
-      (r1 + 1 = P1.length ∨
-        ∀ h : r1 + 1 < P1.length, P1[r1 + 1].length < (P1[r1]'hrP1).length) := by
-    intro P1 Q1 r1 hsh1 hrQ1 hrP1 hcorn1
+      (∀ h : r1 + 1 < Q1.length, Q1[r1 + 1].length < (Q1[r1]'hrQ1).length) →
+      ∀ h : r1 + 1 < P1.length, P1[r1 + 1].length < (P1[r1]'hrP1).length := by
+    intro P1 Q1 r1 hsh1 hrQ1 hrP1 hcorn1 h
     have hlen1 : Q1.length = P1.length := by
       have := congrArg List.length hsh1
       simpa using this
-    rcases hcorn1 with h1 | h2
-    · exact Or.inl (by omega)
-    · refine Or.inr fun h => ?_
-      have hlt := h2 (by omega)
-      rw [getElem_length_of_map_length_eq hsh1 (by omega) h,
-        getElem_length_of_map_length_eq hsh1 hrQ1 hrP1] at hlt
-      exact hlt
+    have hlt := hcorn1 (by omega)
+    rw [getElem_length_of_map_length_eq hsh1 (by omega) h,
+      getElem_length_of_map_length_eq hsh1 hrQ1 hrP1] at hlt
+    exact hlt
   induction N generalizing P Q with
   | zero =>
     have hP_nil : P = [] := by
@@ -2308,7 +2358,7 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
           simp [← hc_eq]
         rw [← hP₀_r, List.set_getElem_self]
     have hN₀ : (P₀.map List.length).sum = N := by
-      have h1 := insertP_sum_length strict P₀ p hP₀_val
+      have h1 := insertP_sum_length strict P₀ p
       rw [hinsP, hN] at h1
       omega
     obtain ⟨hbw₀_len, hbw₀_pw, hbw₀_fold⟩ := ih P₀ Q₀ hP₀_val hQ₀_val hsh₀ hN₀
@@ -2346,7 +2396,7 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
         obtain ⟨row', hrow', hq₁_in⟩ := hmemQ₀ (Q₀[r₁]'hrQ₁) (List.getElem_mem hrQ₁) q₁ hq₁_mem
         rcases lt_or_eq_of_le (hleQ row' hrow' q₁ hq₁_in) with hlt | rfl
         · exact Or.inl hlt
-        · refine Or.inr ⟨rfl, hrelP r₁ hrP₁ P₁ p₁ ?_ hubP₁⟩
+        · refine Or.inr ⟨rfl, hrelP r₁ P₁ p₁ ?_ hubP₁⟩
           by_contra hlt_r
           have hr₁_lt : r₁ < r := not_le.mp hlt_r
           rw [hltQ₀ r₁ hr₁_lt hrQ₁] at hq₁_mem

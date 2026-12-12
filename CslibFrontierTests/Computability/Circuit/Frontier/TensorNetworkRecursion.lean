@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduledRecursion
-import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
+import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootValuation
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Tactic.ComputeDegree

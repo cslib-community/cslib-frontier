@@ -142,7 +142,7 @@ private theorem exists_majority_close {n : ℕ} (hn : 0 < n) (x : BitString n) :
   · rw [hammingDist, hdiff, hcard]
 
 open Cslib.Probability.PMF Cslib.Probability.HypothesisSelection in
-private theorem majorityTester_error {n k : ℕ} [NeZero n] {δ : ℚ}
+private theorem majorityTester_error {n k : ℕ} [NeZero n] (hk : 0 < k) {δ : ℚ}
     (hδ : 0 < δ) (x : BitString n) :
     (strictMajority n x = true →
       1 - (majorityTester n k δ).acceptProb x ≤ Real.exp (-2 * k * ((δ : ℝ) / 4) ^ 2)) ∧
@@ -202,7 +202,7 @@ private theorem majorityTester_error {n k : ℕ} [NeZero n] {δ : ℚ}
     rw [hprob, ← eq_sub_of_add_eq' (toOuterMeasure_toReal_add_compl μ event)]
     refine (toOuterMeasure_toReal_mono μ ?_).trans
       (iid_uniformOfFintype (α := BitString w) k ▸
-        toOuterMeasure_empiricalMass_le_sub_le p A k hquarter)
+        toOuterMeasure_empiricalMass_le_sub_le p A hk hquarter)
     exact fun r hr => Set.mem_ofPred.mpr (by linarith [mt (hpasses r).mpr hr])
   · intro hfar
     obtain ⟨y, hy, hd⟩ := exists_majority_close hn x
@@ -224,7 +224,7 @@ private theorem majorityTester_error {n k : ℕ} [NeZero n] {δ : ℚ}
     rw [hprob]
     refine (toOuterMeasure_toReal_mono μ ?_).trans
       (iid_uniformOfFintype (α := BitString w) k ▸
-        toOuterMeasure_add_le_empiricalMass_le p A k hquarter)
+        toOuterMeasure_add_le_empiricalMass_le p A hk hquarter)
     exact fun r hr => Set.mem_ofPred.mpr (by linarith [(hpasses r).mp hr])
 
 /-- With `16 ≤ k δ²`, every seed probes at most `k` positions. The test accepts members
@@ -236,12 +236,16 @@ theorem majorityTester_spec {n k : ℕ} [NeZero n] {δ : ℚ} (hδ : 0 < δ)
     (∀ x, strictMajority n x = true → 2 / 3 ≤ (majorityTester n k δ).acceptProb x) ∧
     (∀ x, (∀ y, strictMajority n y = true → (δ : ℝ) * n ≤ hammingDist x y) →
       (majorityTester n k δ).acceptProb x ≤ 1 / 3) := by
+  have hk0 : 0 < k := by
+    by_contra h
+    simp only [Nat.eq_zero_of_not_pos h, Nat.cast_zero, zero_mul] at hk
+    linarith
   have hexp : Real.exp (-2 * k * ((δ : ℝ) / 4) ^ 2) ≤ 1 / 3 :=
     (Real.exp_le_exp.mpr (by linarith)).trans Real.exp_neg_two_le_one_third
   refine ⟨fun r => ?_, fun x hx => ?_, fun x hx => ?_⟩
   · simpa only [FinEnum.card_fin] using (majorityTester n k δ).depth_decisionTree_le r
-  · linarith [((majorityTester_error hδ x).1 hx).trans hexp]
-  · exact ((majorityTester_error hδ x).2 hx).trans hexp
+  · linarith [((majorityTester_error hk0 hδ x).1 hx).trans hexp]
+  · exact ((majorityTester_error hk0 hδ x).2 hx).trans hexp
 
 /-- The probe-bound step for strict majority gives one budget at all lengths for every positive
 real distance. Probabilities are

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
--- Unfolds `rResize` and `migFactor` solely to discharge witness scratch and factor bounds.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
@@ -141,37 +139,8 @@ theorem mResample_nodup :
   decide
 
 
-theorem inEpochFactor_le_migFactor : inEpochFactor ≤ migFactor := le_max_left _ _
-theorem one_le_migFactor
-    : 1 ≤ migFactor := one_le_inEpochFactor.trans inEpochFactor_le_migFactor
-
 private theorem factor_mItemWords_le : wItemWords.factor ≤ migFactor :=
   factor_wItemWords_le.trans inEpochFactor_le_migFactor
-private theorem factor_wTargetCap_le : wTargetCap.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_left _ _)
-private theorem factor_wWriteParams_le : wWriteParams.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_left _ _))
-theorem factor_wCopyRight_le : wCopyRight.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))
-theorem factor_wCopyLeft_le : wCopyLeft.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_left _ _))))
-theorem factor_wInitNewMeta_le : wInitNewMeta.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_left _ _)))))
-theorem factor_wReadOldKV_le : wReadOldKV.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_of_le_right (le_max_left _ _))))))
-theorem factor_wStreamIns_le : wStreamIns.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))))))
-theorem factor_wStreamAll_le : wStreamAll.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_right _ _)))))))
-
-
-theorem migTmpHb {n : ℕ} (hb : n ≤ scratchMigrate) : 160 + n ≤ rResize :=
-  (Nat.add_le_add_left hb 160).trans (le_max_right _ _)
 
 /-- Source register map for old-epoch `compItemWordsGenProg`. -/
 @[expose] noncomputable def srcOldIw := pairSrc mOldCp (reg1 mCnt)

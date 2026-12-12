@@ -143,4 +143,21 @@ theorem negative_boundaries :
 
 end
 
+/-- Boundary witnesses for weight growth and overflow sharpness: `superincreasingPow 3` meets
+`2 ^ 3 ≤ ∑ w + 1` with equality, greedy decoding of the non-superincreasing `![3, 5, 6]` undershoots
+the target `8 = 3 + 5`, the pointwise hypothesis of `pubKey_eq_of_mod_eq_one` applies to `wWrap`
+with `∑ wWrap = 15 = q`, and `decrypt_allOnes_ne_of_le_sum` applies with the non-coprime
+multiplier `r = 5`, `q = 15`. -/
+private theorem growth_sharpness_witnesses :
+    superincreasingPow 3 = ![1, 2, 4] ∧
+      Superincreasing (superincreasingPow 3) ∧
+      ∑ i : Fin 3, superincreasingPow 3 i + 1 = 2 ^ 3 ∧
+      subsetSum ![3, 5, 6] (greedyDecode ![3, 5, 6] 8) = 6 ∧
+      pubKey 15 16 wWrap = wWrap ∧
+      decrypt wWrap 15 5 (subsetSum (pubKey 15 5 wWrap) (fun _ => true)) ≠ (fun _ => true) :=
+  ⟨funext fun i => by fin_cases i <;> rfl, superincreasing_superincreasingPow 3,
+    by simp [sum_superincreasingPow], by decide,
+    pubKey_eq_of_mod_eq_one wWrap (fun i => by fin_cases i <;> decide) (by decide),
+    decrypt_allOnes_ne_of_le_sum wWrap 5 _ (by decide) (by decide)⟩
+
 end CslibFrontierTests.Crypto.MerkleHellman

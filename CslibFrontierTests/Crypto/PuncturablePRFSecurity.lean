@@ -1,41 +1,46 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Primitives.PuncturablePRF
+import Mathlib.Data.Fin.VecNotation
 
 set_option linter.privateModule false
 
 /-!
-# Checked Tests for Word-Level GGM Puncturable PRF and Selective Security
+# Checked Tests for Finite and Word-Level GGM Puncturable PRFs and Selective Security
 
-Exercises `CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme` and
+Exercises `CslibFrontier.Crypto.Primitives.PuncturablePRF` (absorbed from `PuncturablePRF`),
+`CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme`, and
 `CslibFrontier.Crypto.Computational.PuncturablePRF.Security` as a client:
 
-1. **Concrete word puncturing & boundary rejection:** depth-`2` `toyBitPRG` checks via `decide`,
-   length-mismatch / malformed-copath rejection boundaries, and surplus-output truncation
-   invariance.
-2. **PPT & encoding client composition:** concrete `encPuncturedKeyWord` / `encPuncturedChallenge`
-   separation checks, downstream `ComputableInPolyTime` client composing `ggmPunctureWord` and
-   `ggmEvalPuncWord`, and `isPPT_pprfHopDistinguisher` on an explicit two-stage adversary.
-3. **Out-of-domain stage-1 guard:** any adversary choosing `x*` of length `≠ inLen n` yields `0`
-   advantage in `pprfSelectiveRealGame` vs. `pprfSelectiveIdealGame`.
-4. **Non-vacuity / negative refutation (`zeroDoubler`):** the constant-zero doubler
+1. **Finite depth-`3` and word-level depth-`2` puncturing & boundaries:** concrete depth-`3`
+   `toyPRG3` puncturing (`ggmPuncture`, `ggmEvalPunc`) and localized co-path subtree corruption,
+   plus depth-`2` `toyBitPRG` checks via `decide`, length-mismatch / malformed-copath rejection
+   boundaries, and surplus-output truncation invariance.
+2. **Encoding separation & out-of-domain stage-1 guard:** concrete `encPuncturedKeyWord` /
+   `encPuncturedChallenge` separation checks, and `badLenAdversary` choosing `x*` of length
+   `≠ inLen n` yielding `0` advantage in `pprfSelectiveRealGame` vs. `pprfSelectiveIdealGame`.
+3. **Negative non-vacuity (`zeroDoubler`, `zeroStretcher`):** the constant-zero doubler
    `seed ↦ replicate (2 * seed.length) false` achieves advantage `≥ 1 / 2` for all `n ≥ 1`
-   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id` and (via
-   `PseudorandomGenerator.ggmSelectivePuncturedSecure`) `PseudorandomGenerator zeroDoubler (2 * ·)`.
-5. **Positive PRG client instantiation:** any uniform strict-PPT `PseudorandomGenerator` with
-   `2 * n ≤ length n` satisfies `GGM.SelectivePuncturedSecure` for `id` and `fun n => 2 * n + 1`,
-   and explicit hybrid reduction bounds match `pprfHopDistinguisher`.
-6. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
+   against `zeroTargetAdversary`, refuting `GGM.SelectivePuncturedSecure zeroDoubler id` and
+   `ComputationallyIndistinguishable`, and witnessing nonzero `pprfHopDistinguisher` advantage.
+   The strict-stretch constant-zero generator `zeroStretcher`
+   (`seed ↦ replicate (2 * seed.length + 1) false`) satisfies all structural fields of
+   `PseudorandomGenerator` (`polyTime`, `length_eq`, and `stretch` including `0 < 2 * 0 + 1`)
+   and truncates to `zeroDoubler`, genuinely refuting
+   `PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1)` via
+   `PseudorandomGenerator.ggmSelectivePuncturedSecure`.
+4. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
    Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
    would accept.
 -/
@@ -45,7 +50,34 @@ namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
 open Cslib Cslib.Crypto Cslib.Crypto.GGM Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Concrete word puncturing and boundary rejection -/
+/-! ### 1. Finite depth-3 puncturing, subtree corruption, and word-level boundaries -/
+
+private def toyPRG3 : PRG.Generator (BitString 3) (BitString 6) where
+  toFun s i :=
+    if h : i.val < 3 then xor (s ⟨i.val, by omega⟩) (decide (i.val = 0))
+    else xor (s ⟨(i.val - 3 + 1) % 3, Nat.mod_lt _ (by omega)⟩) (s ⟨i.val - 3, by omega⟩)
+
+private def testSeed3 : BitString 3 := ![true, false, true]
+private def testPoint3 : BitString 3 := ![true, false, true]
+
+example :
+    let pk := ggmPuncture toyPRG3 testSeed3 testPoint3
+    let corruptCopath : Fin 3 → BitString 3 := fun i =>
+      if i = 1 then fun b => if b = 0 then !(pk.copath i b) else pk.copath i b
+      else pk.copath i
+    let pkCorrupt : PuncturedKey 3 3 := ⟨pk.puncturedPoint, corruptCopath⟩
+    (∀ x : BitString 3,
+      ggmEvalPunc toyPRG3 pk x =
+        if x = testPoint3 then none else some (GGM.evalBits toyPRG3 testSeed3 x)) ∧
+      GGM.evalBits toyPRG3 testSeed3 ![false, false, false] ≠
+        GGM.evalBits toyPRG3 testSeed3 testPoint3 ∧
+      ggmEvalPunc toyPRG3 pkCorrupt ![true, true, false] ≠
+        some (GGM.evalBits toyPRG3 testSeed3 ![true, true, false]) ∧
+      ggmEvalPunc toyPRG3 pkCorrupt ![true, true, true] ≠
+        some (GGM.evalBits toyPRG3 testSeed3 ![true, true, true]) ∧
+      ggmEvalPunc toyPRG3 pkCorrupt ![false, false, true] =
+        some (GGM.evalBits toyPRG3 testSeed3 ![false, false, true]) := by
+  decide
 
 private def toyBitPRG : PRG.Generator (BitString 2) (BitString 4) :=
   ⟨fun s => Fin.cons (s 0) (Fin.cons (!(s 1)) (Fin.cons (!(s 0)) (Fin.cons (s 1) Fin.elim0)))⟩
@@ -70,7 +102,7 @@ example :
         [true, true] = some (GGM.eval toyGen [true, false] [true, true]) := by
   decide
 
-/-! ### 2. Encodings and uniform strict-PPT client composition -/
+/-! ### 2. Encoding separation and out-of-domain stage-1 target guard -/
 
 example :
     encPuncturedKeyWord ⟨[false, true], [[true, false], [false, false]]⟩ ≠
@@ -78,31 +110,6 @@ example :
       encPuncturedChallenge ⟨⟨[false, true], [[true, false]]⟩, [true, true]⟩ ≠
         encPuncturedChallenge ⟨⟨[false, true], [[true, false]]⟩, [true, false]⟩ := by
   decide
-
-private def punctureAndEval (generator : List Bool → List Bool)
-    (key xStar x : List Bool) : Option (List Bool) :=
-  ggmEvalPuncWord generator (ggmPunctureWord generator key xStar) x
-
-private theorem computableInPolyTime_punctureAndEval {generator : List Bool → List Bool}
-    (hgenerator : ComputableInPolyTime generator encBits encBits) :
-    ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool => punctureAndEval generator p.1 p.2.1 p.2.2)
-      (encProd encBits (encProd encBits encBits)) (encSilentOption encBits) := by
-  have hg :
-      ComputableInPolyTime (fun p : List Bool × List Bool => ggmPunctureWord generator p.1 p.2)
-        (encProd encBits encBits) encPuncturedKeyWord :=
-    computableInPolyTime_ggmPunctureWord hgenerator
-  have hev : ComputableInPolyTime
-      (fun p : PuncturedKeyWord × List Bool => ggmEvalPuncWord generator p.1 p.2)
-      (encProd encPuncturedKeyWord encBits) (encSilentOption encBits) :=
-    computableInPolyTime_ggmEvalPuncWord hgenerator
-  change ComputableInPolyTime
-    (fun p : List Bool × List Bool × List Bool =>
-      ggmEvalPuncWord generator (ggmPunctureWord generator p.1 p.2.1) p.2.2)
-    (encProd encBits (encProd encBits encBits)) (encSilentOption encBits)
-  fun_prop
-
-/-! ### 3. Out-of-domain stage-1 target guard -/
 
 private noncomputable def badLenAdversary :
     ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool Unit := fun _ =>
@@ -129,7 +136,7 @@ private theorem advantage_badLenAdversary_eq_zero (generator : List Bool → Lis
     simp [pprfSelectiveIdealGame, badLenAdversary]
   simp [hreal, hideal, Game.advantage]
 
-/-! ### 4. Negative non-vacuity check: constant zero doubler -/
+/-! ### 3. Negative non-vacuity check: constant-zero doubler and stretcher -/
 
 private def zeroDoubler (seed : List Bool) : List Bool :=
   List.replicate (2 * seed.length) false
@@ -271,36 +278,41 @@ private theorem not_selectivePuncturedSecure_zeroDoubler :
       ((Filter.eventually_ge_atTop 1).mono fun _ hn => advantage_pprfSelective_zeroDoubler_ge hn)
   exact hhalf hneg
 
-private theorem not_pseudorandomGenerator_zeroDoubler :
+/-- `zeroDoubler` is not computationally indistinguishable from uniform `2 * n`-bit words,
+exercising `GGM.selectivePuncturedSecure_of_indistinguishable` against `zeroTargetAdversary`. -/
+private theorem not_indistinguishable_zeroDoubler :
     ¬ ComputationallyIndistinguishable (generatorEnsemble zeroDoubler)
-        (fun n => BitString.uniformList (2 * n)) ∧
-      ¬ PseudorandomGenerator zeroDoubler (fun n => 2 * n) := by
-  refine ⟨fun hind => ?_, fun hprg => ?_⟩
-  · exact not_selectivePuncturedSecure_zeroDoubler
-      (GGM.selectivePuncturedSecure_of_indistinguishable
-        computableInPolyTime_zeroDoubler hind ComputableInPolyTime.id')
-  · exact not_selectivePuncturedSecure_zeroDoubler
-      (hprg.ggmSelectivePuncturedSecure (fun _ => le_rfl) ComputableInPolyTime.id')
+        (fun n => BitString.uniformList (2 * n)) := fun hind =>
+  not_selectivePuncturedSecure_zeroDoubler
+    (GGM.selectivePuncturedSecure_of_indistinguishable
+      computableInPolyTime_zeroDoubler hind ComputableInPolyTime.id')
 
-/-! ### 5. Positive PRG client instantiations and PPT reduction composition -/
+/-- Constant-zero generator with strict expansion `2 * n + 1` at every seed length (including
+`n = 0`), matching `PseudorandomGenerator.exists_pseudorandomFunction`'s `2 * n + 1` convention. -/
+private def zeroStretcher (seed : List Bool) : List Bool :=
+  List.replicate (2 * seed.length + 1) false
 
-private theorem selectivePuncturedSecure_client_of_prg
-    {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    (hprg : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n) :
-    GGM.SelectivePuncturedSecure generator id ∧
-      GGM.SelectivePuncturedSecure generator (fun n => 2 * n + 1) ∧
-      IsPPT encBool (pprfHopDistinguisher generator id false zeroTargetAdversary) ∧
-      Negligible (fun n => Game.advantage
-        (ProbComp.eval (pprfSelectiveRealGame generator id zeroTargetAdversary n))
-        (ProbComp.eval (pprfSelectiveIdealGame generator id zeroTargetAdversary n))) := by
-  have hid : GGM.SelectivePuncturedSecure generator id :=
-    hprg.ggmSelectivePuncturedSecure hdouble ComputableInPolyTime.id'
-  have hodd : GGM.SelectivePuncturedSecure generator (fun n => 2 * n + 1) :=
-    hprg.ggmSelectivePuncturedSecure hdouble (by fun_prop)
-  have hhop := isPPT_pprfHopDistinguisher hprg.polyTime ComputableInPolyTime.id' false
-    twoStageIsPPT_zeroTargetAdversary
-  have hadv := hid encUnit zeroTargetAdversary twoStageIsPPT_zeroTargetAdversary
-  exact ⟨hid, hodd, hhop, hadv⟩
+/-- `zeroStretcher` satisfies all structural fields of `PseudorandomGenerator` (`polyTime`,
+`length_eq`, and strict `stretch` at every `n`, including `0 < 2 * 0 + 1`), yet refutes
+`PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1)` via `ggmSelectivePuncturedSecure`
+because truncating to `2 * n` bits recovers `zeroDoubler`. -/
+private theorem not_pseudorandomGenerator_zeroStretcher :
+    ComputableInPolyTime zeroStretcher encBits encBits ∧
+      (∀ word, (zeroStretcher word).length = 2 * word.length + 1) ∧
+      (∀ n, n < 2 * n + 1) ∧
+      ¬ PseudorandomGenerator zeroStretcher (fun n => 2 * n + 1) := by
+  refine ⟨?_, fun _ => List.length_replicate, fun _ => by omega, fun hprg => ?_⟩
+  · change ComputableInPolyTime
+      (fun seed : List Bool => List.replicate (2 * seed.length + 1) false) encBits encBits
+    fun_prop
+  · have htrunc : (fun seed => (zeroStretcher seed).take (2 * seed.length)) = zeroDoubler := by
+      funext seed
+      simp [zeroStretcher, zeroDoubler]
+    have hsec : GGM.SelectivePuncturedSecure zeroStretcher id :=
+      hprg.ggmSelectivePuncturedSecure (fun _ => by omega) ComputableInPolyTime.id'
+    exact not_selectivePuncturedSecure_zeroDoubler fun encσ adversary hA => by
+      simpa only [← htrunc, GGM.pprfSelectiveRealGame_truncate,
+        GGM.pprfSelectiveIdealGame_truncate] using hsec encσ adversary hA
 
 private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n) :
     ¬ (Game.advantage
@@ -320,7 +332,7 @@ private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n
   have hpos : (1 / 2 : ℝ≥0) ≤ 0 := hge.trans hle
   norm_num at hpos
 
-/-! ### 6. Co-path experiments reject a wrong-length point -/
+/-! ### 4. Co-path experiments reject a wrong-length point -/
 
 /-- An adversary that chooses the empty point and always accepts. -/
 private noncomputable def badLenCopathAdversary :

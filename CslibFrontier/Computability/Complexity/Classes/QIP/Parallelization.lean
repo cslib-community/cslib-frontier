@@ -11,29 +11,36 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 
 /-!
-# Kitaev–Watrous Parallelization of Quantum Interactive Proofs
+# Single-Instance Finite-Dimensional QIP Round Reduction
 
-This module formalizes the Kitaev–Watrous round-reduction ("parallelization") theorem for
-finite-dimensional quantum interactive proof verifiers ([KitaevWatrous2000], [Watrous2008]):
-every `m`-message verifier (`1 ≤ m`) can be transformed into a `3`-message verifier that preserves
-perfect completeness `1` and bounds soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`.
+Single-instance finite-dimensional step toward uniform `QIP(3) = QIP` (#12378); this module does
+not prove the uniform complexity-class parallelization theorem of [KitaevWatrous2000] Theorem 4 or
+[Watrous2008] Theorem 12 over `UniformInteractiveVerifier` / `Cslib.Complexity.QIP`.
+
+For an arbitrary fixed finite-dimensional `m`-message verifier (`1 ≤ m`) with arbitrary unitaries
+(no gate set, circuit-size bound, or uniformity), iterated round halving produces a `3`-message
+finite-dimensional verifier preserving perfect completeness `1` and bounding soundness
+`s` by `1 - (1 - s) / m²`.
 
 ## Main definitions
 
 * `Cslib.Quantum.halveMessages`: message count `2 * ((m / 2 + 1) / 2) + 1` after one halving step.
 * `Cslib.Quantum.HalveVReg`, `Cslib.Quantum.HalveMReg`: verifier and message registers of the
   halved protocol.
-* `Cslib.Quantum.halveVerifier`: one step of Kitaev–Watrous parallelization for `4 ≤ m`.
+* `Cslib.Quantum.halveVerifier`: single-instance finite-dimensional round-halving step for
+  `4 ≤ m`.
 * `Cslib.Quantum.CompressedVReg`, `Cslib.Quantum.CompressedMReg`: verifier and message registers
   of the `3`-message compressed protocol.
-* `Cslib.Quantum.compressToThreeVerifier`: recursive `m`-to-`3` message parallelization for `1 ≤ m`.
+* `Cslib.Quantum.compressToThreeVerifier`: single-instance finite-dimensional iterated
+  round-halving verifier compressing `m` messages (`1 ≤ m`) to `3` messages.
 
 ## Main results
 
 * `Cslib.Quantum.halveVerifier_completeness`, `Cslib.Quantum.halveVerifier_soundness`:
-  completeness `(1 + c) / 2` and soundness `(1 + √s) / 2` for one halving step.
-* `Cslib.Quantum.kitaevWatrous_m_to_three`: general `m`-to-`3` parallelization preserving perfect
-  completeness `1` and bounding soundness by `1 - (1 - s) / m²`.
+  completeness `(1 + c) / 2` and soundness `(1 + √s) / 2` for one finite-dimensional halving step.
+* `Cslib.Quantum.kitaevWatrous_m_to_three`: single-instance finite-dimensional `m`-to-`3`
+  round-reduction step toward uniform `QIP(3) = QIP` (#12378), preserving perfect completeness `1`
+  and bounding soundness by `1 - (1 - s) / m²`.
 
 ## References
 
@@ -59,7 +66,7 @@ the average of `‖⟪y, x⟫_ℂ‖²` and `measureProb x S` is at most `(1 + �
 private theorem half_add_measureProb_le_one_add_sqrt_div_two
     {ι : Type*} [Fintype ι]
     {x y : EuclideanSpace ℂ ι} (hx : ‖x‖ = 1) (hy : ‖y‖ = 1)
-    (S : Finset ι) {s : ℝ} (hs : 0 ≤ s) (hS : measureProb y S ≤ s) :
+    (S : Finset ι) {s : ℝ} (hS : measureProb y S ≤ s) :
     (‖⟪y, x⟫_ℂ‖ ^ 2 + measureProb x S) / 2 ≤ (1 + Real.sqrt s) / 2 := by
   classical
   set p₁ := measureProb x S
@@ -155,17 +162,15 @@ private theorem half_add_measureProb_le_one_add_sqrt_div_two
     have hsq : A ^ 2 ≤ Real.sqrt q ^ 2 := by rw [Real.sq_sqrt hq0]; exact hA_sq
     exact le_of_sq_le_sq hsq (Real.sqrt_nonneg q)
   have hsqrt_le : Real.sqrt q ≤ Real.sqrt s := Real.sqrt_le_sqrt hS
-  have _ := hs
   linarith
 
-/-- Linearization `(1 + √s) / 2 ≤ 1 - (1 - s) / 4` for `s ∈ [0, 1]`. -/
-private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1) :
+/-- Linearization `(1 + √s) / 2 ≤ 1 - (1 - s) / 4` for `0 ≤ s`. -/
+private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) :
     (1 + Real.sqrt s) / 2 ≤ 1 - (1 - s) / 4 := by
   have hsq : Real.sqrt s ^ 2 = s := Real.sq_sqrt hs0
   have hnn : 0 ≤ (1 - Real.sqrt s) ^ 2 := sq_nonneg _
   have hexp : (1 - Real.sqrt s) ^ 2 = 1 - 2 * Real.sqrt s + s := by
     rw [sub_sq, one_pow, mul_one, hsq]
-  have _ := hs1
   linarith only [hnn, hexp]
 
 end OverlapBound
@@ -236,25 +241,25 @@ private theorem unitaryEquiv_boolCtrlUnitary_apply (U0 U1 : unitaryGroup ι ℂ)
 
 /-- Single-qubit Hadamard gate on `Bool`. -/
 private noncomputable def hadamardBool : unitaryGroup Bool ℂ :=
-  ⟨Matrix.of fun b c => (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (if b && c then -1 else 1), by
-    rw [mem_unitaryGroup_iff']
-    have hinv : ((Real.sqrt 2 : ℂ)⁻¹) ^ 2 * 2 = 1 := by
-      have h2 : ((Real.sqrt 2 : ℂ) ^ 2) = 2 := by
-        rw [← Complex.ofReal_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_num
-      rw [inv_pow, h2]
-      norm_num
-    ext b₁ b₂
-    simp only [Matrix.mul_apply, Matrix.of_apply, Matrix.one_apply, Fintype.sum_bool]
-    cases b₁ <;> cases b₂ <;> simp <;> linear_combination hinv⟩
+  ⟨Gate.hadamardMatrix, Gate.hadamardMatrix_mem_unitaryGroup⟩
 
 private theorem unitaryEquiv_hadamardBool_apply (ψ : EuclideanSpace ℂ Bool) (b : Bool) :
     (unitaryEquiv hadamardBool ψ).ofLp b =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
         (ψ.ofLp false + (if b then -1 else 1) * ψ.ofLp true) := by
-  simp only [unitaryEquiv_apply, hadamardBool, Matrix.mulVec, dotProduct, Matrix.of_apply,
+  simp only [unitaryEquiv_apply, hadamardBool, Gate.hadamardMatrix, Matrix.mulVec, dotProduct,
     Fintype.sum_bool]
   cases b <;> simp <;> ring
+
+private theorem permUnitary_mul_apply (σ : ι ≃ ι) (U : unitaryGroup ι ℂ) (y x : ι) :
+    ((permUnitary σ * U : unitaryGroup ι ℂ) : Matrix ι ι ℂ) y x =
+      (U : Matrix ι ι ℂ) (σ.symm y) x := by
+  rw [Submonoid.coe_mul, Matrix.mul_apply, Finset.sum_eq_single (σ.symm y)]
+  · simp [permUnitary]
+  · intro k _ hk
+    have hne : y ≠ σ k := fun h => hk (by rw [h, Equiv.symm_apply_apply])
+    simp [permUnitary, hne]
+  · intro h; exact absurd (mem_univ _) h
 
 /-- For any basis state `|p0⟩` and unit vector `ξ`, there exists a unitary mapping `|p0⟩` to `ξ`. -/
 private theorem exists_unitary_ket_eq (p0 : κ) {ξ : EuclideanSpace ℂ κ} (hξ : ‖ξ‖ = 1) :
@@ -414,10 +419,6 @@ private theorem halveMessages_lt {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m 
   unfold halveMessages
   omega
 
-private theorem halveMessages_ge_three {m : ℕ} (hm : 4 ≤ m) : 3 ≤ halveMessages m := by
-  unfold halveMessages
-  omega
-
 private theorem halveMessages_mod_two (m : ℕ) : halveMessages m % 2 = 1 := by
   unfold halveMessages
   omega
@@ -455,86 +456,58 @@ variable {m : ℕ} {VReg MReg PReg : Type*}
 private def halveVMToCoin (VReg MReg : Type*) :
     HalveVReg VReg × HalveMReg VReg MReg ≃
       Bool × ((Bool × Bool × Bool × VReg) × (VReg × MReg)) where
-  toFun x := (x.fst.fst, ((x.fst.snd.fst, x.fst.snd.snd.fst, x.snd.fst, x.snd.snd.fst),
-    (x.fst.snd.snd.snd, x.snd.snd.snd)))
-  invFun y := ((y.fst, y.snd.fst.fst, y.snd.fst.snd.fst, y.snd.snd.fst),
-    (y.snd.fst.snd.snd.fst, y.snd.fst.snd.snd.snd, y.snd.snd.snd))
+  toFun := fun ((coin, ok, tb, v), (mb, mv, mm)) => (coin, ((ok, tb, mb, mv), (v, mm)))
+  invFun := fun (coin, ((ok, tb, mb, mv), (v, mm))) => ((coin, ok, tb, v), (mb, mv, mm))
   left_inv _ := rfl
   right_inv _ := rfl
 
 /-- Swap `(trash_b, v)` with `(msg_b, msg_v)` inside `HalveVReg VReg × HalveMReg VReg MReg`. -/
 private def halveSwapEquiv (VReg MReg : Type*) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg where
-  toFun x := ((x.fst.fst, x.fst.snd.fst, x.snd.fst, x.snd.snd.fst),
-    (x.fst.snd.snd.fst, x.fst.snd.snd.snd, x.snd.snd.snd))
-  invFun x := ((x.fst.fst, x.fst.snd.fst, x.snd.fst, x.snd.snd.fst),
-    (x.fst.snd.snd.fst, x.fst.snd.snd.snd, x.snd.snd.snd))
+  toFun := fun ((coin, ok, tb, v), (mb, mv, mm)) => ((coin, ok, mb, mv), (tb, v, mm))
+  invFun := fun ((coin, ok, tb, v), (mb, mv, mm)) => ((coin, ok, mb, mv), (tb, v, mm))
   left_inv _ := rfl
   right_inv _ := rfl
 
 /-- XOR `coin` into `msg_b` inside `HalveVReg VReg × HalveMReg VReg MReg`. -/
 private def halveXorCoinEquiv (VReg MReg : Type*) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg where
-  toFun x := (x.fst, (xor x.snd.fst x.fst.fst, x.snd.snd))
-  invFun x := (x.fst, (xor x.snd.fst x.fst.fst, x.snd.snd))
-  left_inv x := by
-    cases x with | mk a b =>
-    cases a with | mk coin _ =>
-    cases b with | mk mb _ =>
-    cases coin <;> cases mb <;> rfl
-  right_inv x := by
-    cases x with | mk a b =>
-    cases a with | mk coin _ =>
-    cases b with | mk mb _ =>
-    cases coin <;> cases mb <;> rfl
+  toFun := fun ((coin, ok, tb, v), (mb, mv, mm)) => ((coin, ok, tb, v), (xor mb coin, mv, mm))
+  invFun := fun ((coin, ok, tb, v), (mb, mv, mm)) => ((coin, ok, tb, v), (xor mb coin, mv, mm))
+  left_inv := fun ((coin, _, _, _), (mb, _, _)) => by cases coin <;> cases mb <;> rfl
+  right_inv := fun ((coin, _, _, _), (mb, _, _)) => by cases coin <;> cases mb <;> rfl
 
 /-- Controlled on `coin = false`, XOR `(v = V.v0 ∧ (m % 2 = 0 → msg_m = V.m0))` into `ok`. -/
 private def halveCheckInitEquiv (V : QIPVerifier m VReg MReg) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg where
-  toFun x :=
-    let cond : Bool :=
-      (!x.fst.fst) && decide (x.fst.snd.snd.snd = V.v0 ∧ (m % 2 = 0 → x.snd.snd.snd = V.m0))
-    ((x.fst.fst, xor x.fst.snd.fst cond, x.fst.snd.snd), x.snd)
-  invFun x :=
-    let cond : Bool :=
-      (!x.fst.fst) && decide (x.fst.snd.snd.snd = V.v0 ∧ (m % 2 = 0 → x.snd.snd.snd = V.m0))
-    ((x.fst.fst, xor x.fst.snd.fst cond, x.fst.snd.snd), x.snd)
-  left_inv x := by
-    cases x with | mk a b =>
-    cases a with | mk coin rest =>
-    cases rest with | mk ok rest2 =>
+  toFun := fun ((coin, ok, tb, v), (mb, mv, mm)) =>
+    let cond : Bool := (!coin) && decide (v = V.v0 ∧ (m % 2 = 0 → mm = V.m0))
+    ((coin, xor ok cond, tb, v), (mb, mv, mm))
+  invFun := fun ((coin, ok, tb, v), (mb, mv, mm)) =>
+    let cond : Bool := (!coin) && decide (v = V.v0 ∧ (m % 2 = 0 → mm = V.m0))
+    ((coin, xor ok cond, tb, v), (mb, mv, mm))
+  left_inv := fun ((coin, ok, _, v), (_, _, mm)) => by
     dsimp only
-    cases ok <;>
-      cases ((!coin) && decide (rest2.snd = V.v0 ∧ (m % 2 = 0 → b.snd.snd = V.m0))) <;> rfl
-  right_inv x := by
-    cases x with | mk a b =>
-    cases a with | mk coin rest =>
-    cases rest with | mk ok rest2 =>
+    cases ok <;> cases ((!coin) && decide (v = V.v0 ∧ (m % 2 = 0 → mm = V.m0))) <;> rfl
+  right_inv := fun ((coin, ok, _, v), (_, _, mm)) => by
     dsimp only
-    cases ok <;>
-      cases ((!coin) && decide (rest2.snd = V.v0 ∧ (m % 2 = 0 → b.snd.snd = V.m0))) <;> rfl
+    cases ok <;> cases ((!coin) && decide (v = V.v0 ∧ (m % 2 = 0 → mm = V.m0))) <;> rfl
 
 /-- Controlled on `coin = true`, XOR `(v ∈ V.acc)` into `ok`. -/
 private def halveCheckAccEquiv (V : QIPVerifier m VReg MReg) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg where
-  toFun x :=
-    let cond : Bool := x.fst.fst && decide (x.fst.snd.snd.snd ∈ V.acc)
-    ((x.fst.fst, xor x.fst.snd.fst cond, x.fst.snd.snd), x.snd)
-  invFun x :=
-    let cond : Bool := x.fst.fst && decide (x.fst.snd.snd.snd ∈ V.acc)
-    ((x.fst.fst, xor x.fst.snd.fst cond, x.fst.snd.snd), x.snd)
-  left_inv x := by
-    cases x with | mk a b =>
-    cases a with | mk coin rest =>
-    cases rest with | mk ok rest2 =>
+  toFun := fun ((coin, ok, tb, v), (mb, mv, mm)) =>
+    let cond : Bool := coin && decide (v ∈ V.acc)
+    ((coin, xor ok cond, tb, v), (mb, mv, mm))
+  invFun := fun ((coin, ok, tb, v), (mb, mv, mm)) =>
+    let cond : Bool := coin && decide (v ∈ V.acc)
+    ((coin, xor ok cond, tb, v), (mb, mv, mm))
+  left_inv := fun ((coin, ok, _, v), (_, _, _)) => by
     dsimp only
-    cases ok <;> cases (coin && decide (rest2.snd ∈ V.acc)) <;> rfl
-  right_inv x := by
-    cases x with | mk a b =>
-    cases a with | mk coin rest =>
-    cases rest with | mk ok rest2 =>
+    cases ok <;> cases (coin && decide (v ∈ V.acc)) <;> rfl
+  right_inv := fun ((coin, ok, _, v), (_, _, _)) => by
     dsimp only
-    cases ok <;> cases (coin && decide (rest2.snd ∈ V.acc)) <;> rfl
+    cases ok <;> cases (coin && decide (v ∈ V.acc)) <;> rfl
 
 /-- Lift a unitary on `VReg × MReg` to act on `(v, msg_m)` of `HalveVReg VReg × HalveMReg VReg MReg`
 conditioned on `coin`: `U0` when `coin = false`, `U1` when `coin = true`. -/
@@ -572,10 +545,11 @@ private noncomputable def halveStepSucc (V : QIPVerifier m VReg MReg)
   if j = r' then permUnitary (halveCheckAccEquiv V) * withInit else withInit
 
 /-- Extract the `ok` flag from `HalveVReg VReg`. -/
-private def halveVRegOk (s : HalveVReg VReg) : Bool := s.snd.fst
+private def halveVRegOk : HalveVReg VReg → Bool := fun (_, ok, _, _) => ok
 
-/-- One step of Kitaev–Watrous parallelization ([KitaevWatrous2000], [Watrous2008]):
-reduces an `m`-message verifier (`4 ≤ m`) to a `halveMessages m`-message verifier. -/
+/-- Single-instance finite-dimensional round-halving verifier (an iterated-halving step toward
+#12378, distinct from the direct Figure 3 construction of [KitaevWatrous2000] §4): reduces a fixed
+`m`-message verifier (`4 ≤ m`) to a `halveMessages m`-message verifier. -/
 noncomputable def halveVerifier (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m) :
     QIPVerifier (halveMessages m) (HalveVReg VReg) (HalveMReg VReg MReg) where
   v0 := (false, false, false, V.v0)
@@ -586,6 +560,183 @@ noncomputable def halveVerifier (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m) :
       halveStep0 V hm
     else
       halveStepSucc V t.val (by omega) (by omega)
+
+/-- Initial private state of `halveVerifier`. -/
+@[simp] theorem halveVerifier_v0 (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m) :
+    (halveVerifier V hm).v0 = (false, false, false, V.v0) := by rfl
+
+/-- Initial message state of `halveVerifier`. -/
+@[simp] theorem halveVerifier_m0 (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m) :
+    (halveVerifier V hm).m0 = (false, V.v0, V.m0) := by rfl
+
+/-- Accepting basis states of `halveVerifier` are those with `ok = true`. -/
+@[simp] theorem mem_halveVerifier_acc (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
+    (coin ok tb : Bool) (v : VReg) :
+    ((coin, ok, tb, v) : HalveVReg VReg) ∈ (halveVerifier V hm).acc ↔ ok = true := by
+  let s : HalveVReg VReg := (coin, ok, tb, v)
+  change s ∈ univ.filter (fun s : HalveVReg VReg => halveVRegOk s = true) ↔ ok = true
+  rw [Finset.mem_filter]
+  exact ⟨fun h => h.2, fun h => ⟨Finset.mem_univ s, h⟩⟩
+
+omit [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg] in
+private theorem halveVMToCoin_apply (coin ok tb : Bool) (v : VReg) (mb : Bool) (mv : VReg)
+    (mm : MReg) :
+    halveVMToCoin VReg MReg ((coin, ok, tb, v), (mb, mv, mm)) =
+      (coin, ((ok, tb, mb, mv), (v, mm))) := rfl
+
+private theorem halveCtrlStep_apply (U0 U1 : unitaryGroup (VReg × MReg) ℂ)
+    (coin ok tb : Bool) (v : VReg) (mb : Bool) (mv : VReg) (mm : MReg)
+    (coin' ok' tb' : Bool) (v' : VReg) (mb' : Bool) (mv' : VReg) (mm' : MReg) :
+    (halveCtrlStep U0 U1 :
+        Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+          (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+      ((coin, ok, tb, v), (mb, mv, mm))
+      ((coin', ok', tb', v'), (mb', mv', mm')) =
+    if coin = coin' ∧ ok = ok' ∧ tb = tb' ∧ mb = mb' ∧ mv = mv' then
+      ((if coin then U1 else U0 : unitaryGroup (VReg × MReg) ℂ) : Matrix _ _ ℂ)
+        (v, mm) (v', mm')
+    else 0 := by
+  simp only [halveCtrlStep, reindexUnitary_coe, boolCtrlUnitary, kronUnitary_coe,
+    OneMemClass.coe_one, submatrix_apply, Equiv.symm_symm, halveVMToCoin_apply,
+    Matrix.of_apply, kroneckerMap_apply, Matrix.one_apply, Prod.mk.injEq]
+  cases coin <;> cases coin' <;>
+    by_cases hok : ok = ok' <;> by_cases htb : tb = tb' <;>
+    by_cases hmb : mb = mb' <;> by_cases hmv : mv = mv' <;>
+    simp [hok, htb, hmb, hmv]
+
+/-- Matrix entries of step `0` of `halveVerifier V hm` in terms of `V.step ((m / 2) / 2)`. -/
+theorem halveVerifier_step_zero_apply (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
+    (coin ok tb : Bool) (v : VReg) (mb : Bool) (mv : VReg) (mm : MReg)
+    (coin' ok' tb' : Bool) (v' : VReg) (mb' : Bool) (mv' : VReg) (mm' : MReg) :
+    ((halveVerifier V hm).step ⟨0, Nat.succ_pos _⟩ :
+        Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+          (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+      ((coin, ok, tb, v), (mb, mv, mm))
+      ((coin', ok', tb', v'), (mb', mv', mm')) =
+    if ok = ok' ∧ tb = mb' ∧ mb = xor tb' coin ∧ mv = v' then
+      Gate.hadamardMatrix coin coin' *
+        ((if coin then V.step ⟨(m / 2) / 2, by omega⟩ else 1 :
+            unitaryGroup (VReg × MReg) ℂ) : Matrix _ _ ℂ) (v, mm) (mv', mm')
+    else 0 := by
+  have hstep0 : (halveVerifier V hm).step ⟨0, Nat.succ_pos _⟩ = halveStep0 V hm := by
+    simp [halveVerifier]
+  rw [hstep0, halveStep0, mul_assoc, mul_assoc, permUnitary_mul_apply]
+  let x₀ : HalveVReg VReg × HalveMReg VReg MReg := ((coin, ok', mb', mv'), (tb', v', mm'))
+  change ((halveCtrlStep 1 (V.step ⟨(m / 2) / 2, by omega⟩) *
+      (permUnitary (halveSwapEquiv VReg MReg) *
+        reindexUnitary (halveVMToCoin VReg MReg).symm (kronUnitary hadamardBool 1)) :
+        unitaryGroup (HalveVReg VReg × HalveMReg VReg MReg) ℂ) :
+        Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+          (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+      ((coin, ok, tb, v), (xor mb coin, mv, mm))
+      ((coin', ok', tb', v'), (mb', mv', mm')) = _
+  rw [Submonoid.coe_mul, Matrix.mul_apply, Finset.sum_eq_single x₀]
+  · rw [permUnitary_mul_apply]
+    change (halveCtrlStep 1 (V.step ⟨(m / 2) / 2, by omega⟩) :
+        Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+          (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+        ((coin, ok, tb, v), (xor mb coin, mv, mm)) x₀ *
+      ((reindexUnitary (halveVMToCoin VReg MReg).symm (kronUnitary hadamardBool 1) :
+          unitaryGroup (HalveVReg VReg × HalveMReg VReg MReg) ℂ) :
+          Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+            (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+        ((coin, ok', tb', v'), (mb', mv', mm')) ((coin', ok', tb', v'), (mb', mv', mm')) = _
+    rw [halveCtrlStep_apply]
+    simp only [reindexUnitary_coe, kronUnitary_coe, OneMemClass.coe_one, submatrix_apply,
+      Equiv.symm_symm, halveVMToCoin_apply, kroneckerMap_apply, Matrix.one_apply, hadamardBool,
+      ↓reduceIte, mul_one, true_and]
+    have hxor : xor mb coin = tb' ↔ mb = xor tb' coin := by
+      cases mb <;> cases tb' <;> cases coin <;> decide
+    simp only [hxor]
+    split_ifs <;> ring
+  · rintro ⟨⟨cx, okx, tbx, vx⟩, ⟨mbx, mvx, mmx⟩⟩ _ hx
+    rw [permUnitary_mul_apply]
+    change (halveCtrlStep 1 (V.step ⟨(m / 2) / 2, by omega⟩) :
+        Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+          (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+        ((coin, ok, tb, v), (xor mb coin, mv, mm)) ((cx, okx, tbx, vx), (mbx, mvx, mmx)) *
+      ((reindexUnitary (halveVMToCoin VReg MReg).symm (kronUnitary hadamardBool 1) :
+          unitaryGroup (HalveVReg VReg × HalveMReg VReg MReg) ℂ) :
+          Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+            (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+        ((cx, okx, mbx, mvx), (tbx, vx, mmx)) ((coin', ok', tb', v'), (mb', mv', mm')) = 0
+    by_cases hcx : coin = cx
+    · subst hcx
+      simp only [reindexUnitary_coe, kronUnitary_coe, OneMemClass.coe_one, submatrix_apply,
+        Equiv.symm_symm, halveVMToCoin_apply, kroneckerMap_apply, Matrix.one_apply, hadamardBool,
+        Prod.mk.injEq]
+      have hneq : ¬ ((okx = ok' ∧ mbx = tb' ∧ tbx = mb' ∧ vx = mv') ∧ mvx = v' ∧ mmx = mm') := by
+        rintro ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+        exact hx rfl
+      simp [hneq]
+    · simp [halveCtrlStep_apply, hcx]
+  · intro h
+    exact absurd (mem_univ x₀) h
+
+/-- Matrix entries of step `t` (`t ≠ 0`) of `halveVerifier V hm` in terms of `V.step`, `V.v0`,
+`V.m0`, and `V.acc`. -/
+theorem halveVerifier_step_succ_apply (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
+    (t : Fin (halveMessages m / 2 + 1)) (ht : t.val ≠ 0)
+    (coin ok tb : Bool) (v : VReg) (mb : Bool) (mv : VReg) (mm : MReg)
+    (coin' ok' tb' : Bool) (v' : VReg) (mb' : Bool) (mv' : VReg) (mm' : MReg) :
+    ((halveVerifier V hm).step t :
+        Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+          (HalveVReg VReg × HalveMReg VReg MReg) ℂ)
+      ((coin, ok, tb, v), (mb, mv, mm))
+      ((coin', ok', tb', v'), (mb', mv', mm')) =
+    let flip : Bool :=
+      if coin then
+        decide (t.val = halveMessages m / 2 ∧ v ∈ V.acc)
+      else
+        decide (t.val = (m / 2) / 2 ∧ v = V.v0 ∧ (m % 2 = 0 → mm = V.m0))
+    let U : unitaryGroup (VReg × MReg) ℂ :=
+      if coin then
+        V.step ⟨(m / 2) / 2 + t.val, by have := t.isLt; unfold halveMessages at this; omega⟩
+      else if hlt : t.val ≤ (m / 2) / 2 then
+        star (V.step ⟨(m / 2) / 2 - t.val, by omega⟩)
+      else 1
+    if coin = coin' ∧ ok = xor ok' flip ∧ tb = tb' ∧ mb = mb' ∧ mv = mv' then
+      (U : Matrix _ _ ℂ) (v, mm) (v', mm')
+    else 0 := by
+  have hstep : (halveVerifier V hm).step t = halveStepSucc V t.val (by omega) (by omega) := by
+    unfold halveVerifier
+    dsimp only
+    exact dite_eq_right ht
+  have hite (p : Prop) [Decidable p]
+      (σ : (HalveVReg VReg × HalveMReg VReg MReg) ≃ (HalveVReg VReg × HalveMReg VReg MReg))
+      (U : unitaryGroup (HalveVReg VReg × HalveMReg VReg MReg) ℂ) (y x) :
+      ((if p then permUnitary σ * U else U :
+          unitaryGroup (HalveVReg VReg × HalveMReg VReg MReg) ℂ) :
+          Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+            (HalveVReg VReg × HalveMReg VReg MReg) ℂ) y x =
+        (U : Matrix (HalveVReg VReg × HalveMReg VReg MReg)
+          (HalveVReg VReg × HalveMReg VReg MReg) ℂ) (if p then σ.symm y else y) x := by
+    split_ifs <;> simp [permUnitary_mul_apply]
+  rw [hstep, halveStepSucc]
+  dsimp only
+  set a : Bool := decide (t.val = halveMessages m / 2 ∧ v ∈ V.acc)
+  set b : Bool := decide (t.val = (m / 2) / 2 ∧ v = V.v0 ∧ (m % 2 = 0 → mm = V.m0))
+  set ok₁ : Bool := xor ok (coin && a)
+  have h1 : (if t.val = halveMessages m / 2 then
+      (halveCheckAccEquiv V).symm ((coin, ok, tb, v), (mb, mv, mm))
+      else ((coin, ok, tb, v), (mb, mv, mm))) =
+      (((coin, ok₁, tb, v), (mb, mv, mm)) : HalveVReg VReg × HalveMReg VReg MReg) := by
+    by_cases h : t.val = halveMessages m / 2
+    · simp only [h, ↓reduceIte, halveCheckAccEquiv, Equiv.coe_fn_symm_mk, ok₁, a, true_and]
+    · simp only [h, ↓reduceIte, ok₁, a, false_and, decide_false, Bool.and_false, Bool.xor_false]
+  set ok₂ : Bool := xor ok₁ ((!coin) && b)
+  have h2 : (if t.val = (m / 2) / 2 then
+      (halveCheckInitEquiv V).symm ((coin, ok₁, tb, v), (mb, mv, mm))
+      else ((coin, ok₁, tb, v), (mb, mv, mm))) =
+      (((coin, ok₂, tb, v), (mb, mv, mm)) : HalveVReg VReg × HalveMReg VReg MReg) := by
+    by_cases h : t.val = (m / 2) / 2
+    · simp only [h, ↓reduceIte, halveCheckInitEquiv, Equiv.coe_fn_symm_mk, ok₂, b, true_and]
+    · simp only [h, ↓reduceIte, ok₂, b, false_and, decide_false, Bool.and_false, Bool.xor_false]
+  rw [hite, hite, h1, h2, halveCtrlStep_apply]
+  have hxor : xor (xor ok (coin && a)) ((!coin) && b) = ok' ↔
+      ok = xor ok' (if coin then a else b) := by
+    cases coin <;> cases ok <;> cases ok' <;> cases a <;> cases b <;> decide
+  simp only [ok₂, ok₁, hxor]
 
 /-! #### Branch decomposition of the halved protocol -/
 
@@ -760,15 +911,15 @@ private theorem acceptProbVec_halve_eq_sum_slices {V : QIPVerifier m VReg MReg} 
           y.snd.snd.snd.snd.snd.snd)
       left_inv := fun _ => rfl
       right_inv := fun _ => rfl }
-  unfold acceptProbVec measureProb halveVerifier halveVRegOk
+  unfold acceptProbVec measureProb halveVerifier
   simp only [mem_filter, mem_univ, true_and]
   rw [Finset.sum_filter, Finset.sum_filter, Finset.sum_filter]
   have hcomp :
       (∑ x : (HalveVReg VReg × HalveMReg VReg MReg) × PReg,
-          if x.fst.fst.snd.fst = true then ‖ψ.ofLp x‖ ^ 2 else 0) =
+          if halveVRegOk x.fst.fst = true then ‖ψ.ofLp x‖ ^ 2 else 0) =
         ∑ y : Bool × (Bool × ((VReg × MReg) × HalvePBig VReg PReg)),
           if y.snd.fst = true then ‖ψ.ofLp (e.symm y)‖ ^ 2 else 0 :=
-    (e.symm.sum_comp fun x => if x.fst.fst.snd.fst = true then ‖ψ.ofLp x‖ ^ 2 else 0).symm
+    (e.symm.sum_comp fun x => if halveVRegOk x.fst.fst = true then ‖ψ.ofLp x‖ ^ 2 else 0).symm
   rw [hcomp, Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
   congr 1
 
@@ -1632,9 +1783,9 @@ private theorem halveVerifier_honest_acceptProb (V : QIPVerifier m VReg MReg) (h
     omega
   rw [h1, h2]
 
-/-- **Completeness of one Kitaev–Watrous halving step**: if `P` achieves acceptance probability at
-least `c` against `V`, then there exists a unitary prover on the same private register `PReg`
-achieving at least `(1 + c) / 2` against `halveVerifier V hm`. -/
+/-- Completeness of one single-instance finite-dimensional round-halving step toward #12378: if
+`P` achieves acceptance probability at least `c` against `V`, then there exists a unitary prover on
+the same private register `PReg` achieving at least `(1 + c) / 2` against `halveVerifier V hm`. -/
 theorem halveVerifier_completeness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
     (P : UnitaryProver V PReg) {c : ℝ} (hc : c ≤ P.acceptProb) :
     ∃ Q : UnitaryProver (halveVerifier V hm) PReg, (1 + c) / 2 ≤ Q.acceptProb := by
@@ -1927,10 +2078,10 @@ private theorem exists_prover_finalState_eq_protocolUnitary {V : QIPVerifier m V
               conv_rhs => rw [protocolUnitary, unitaryEquiv_mul, unitaryEquiv_mul]
     exact ⟨P, hstate_ge1 (m / 2) (by omega) le_rfl⟩
 
-/-- **Soundness of one Kitaev–Watrous halving step** ([KitaevWatrous2000], [Watrous2008]):
-if `qipUnitaryValue V ≤ s` (`0 ≤ s`), then `qipUnitaryValue (halveVerifier V hm) ≤ (1 + √s) / 2`. -/
+/-- Soundness of one single-instance finite-dimensional round-halving step toward #12378: if
+`qipUnitaryValue V ≤ s`, then `qipUnitaryValue (halveVerifier V hm) ≤ (1 + √s) / 2`. -/
 theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
-    {s : ℝ} (hs : 0 ≤ s) (hV : qipUnitaryValue V ≤ s) :
+    {s : ℝ} (hV : qipUnitaryValue V ≤ s) :
     qipUnitaryValue (halveVerifier V hm) ≤ (1 + Real.sqrt s) / 2 := by
   rw [qipUnitaryValue_le_iff]
   intro d Q
@@ -1977,7 +2128,7 @@ theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
       rw [← hP_sim]
       exact (acceptProb_le_qipUnitaryValue V P_sim).trans hV
     have hbound := half_add_measureProb_le_one_add_sqrt_div_two hx_norm hy_norm
-      (univ.filter fun z : (VReg × MReg) × PBig => z.fst.fst ∈ V.acc) hs hy_prob
+      (univ.filter fun z : (VReg × MReg) × PBig => z.fst.fst ∈ V.acc) hy_prob
     rw [hinner_yx] at hbound
     exact hbound
 
@@ -2063,16 +2214,16 @@ private theorem padOneToThreeVerifier_value (V : QIPVerifier 1 VReg MReg) :
 /-- Swap the private ancilla `trash_m` with the message register `msg_m`. -/
 private def padTwoSwapEquiv (VReg MReg : Type*) :
     (VReg × MReg) × MReg ≃ (VReg × MReg) × MReg where
-  toFun x := ((x.fst.fst, x.snd), x.fst.snd)
-  invFun x := ((x.fst.fst, x.snd), x.fst.snd)
+  toFun := fun ((v, tm), mm) => ((v, mm), tm)
+  invFun := fun ((v, tm), mm) => ((v, mm), tm)
   left_inv _ := rfl
   right_inv _ := rfl
 
 /-- Reindex `(VReg × MReg) × MReg` to `MReg × (VReg × MReg)` isolating `trash_m`. -/
 private def padTwoVMToTrash (VReg MReg : Type*) :
     (VReg × MReg) × MReg ≃ MReg × (VReg × MReg) where
-  toFun x := (x.fst.snd, (x.fst.fst, x.snd))
-  invFun y := ((y.snd.fst, y.fst), y.snd.snd)
+  toFun := fun ((v, tm), mm) => (tm, (v, mm))
+  invFun := fun (tm, (v, mm)) => ((v, tm), mm)
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -2372,36 +2523,6 @@ private theorem halvingDepth_of_ge_four {m : ℕ} (hm : 4 ≤ m) :
   rw [halvingDepth]
   simp only [hm, ↓reduceDIte]
 
-private theorem halveMessages_iterate_halvingDepth :
-    ∀ {m : ℕ}, 3 ≤ m → halveMessages^[halvingDepth m] m = 3 := by
-  intro m
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-      intro hm
-      by_cases h4 : 4 ≤ m
-      · rw [halvingDepth_of_ge_four h4, add_comm, Function.iterate_succ_apply]
-        exact ih (halveMessages m) (halveMessages_lt h4) (halveMessages_ge_three h4)
-      · rw [halvingDepth_of_lt_four (by omega)]
-        simp only [Function.iterate_zero, id_eq]
-        omega
-
-private theorem halveMessages_iterate_ge_four :
-    ∀ {m : ℕ}, 3 ≤ m → ∀ {j : ℕ}, j < halvingDepth m → 4 ≤ halveMessages^[j] m := by
-  intro m
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-      intro hm j hj
-      by_cases h4 : 4 ≤ m
-      · cases j with
-        | zero => simpa using h4
-        | succ j' =>
-            rw [halvingDepth_of_ge_four h4] at hj
-            rw [Function.iterate_succ_apply]
-            exact ih (halveMessages m) (halveMessages_lt h4) (halveMessages_ge_three h4)
-              (by omega)
-      · rw [halvingDepth_of_lt_four (by omega)] at hj
-        omega
-
 private theorem two_pow_halvingDepth_le_two_mul_sub :
     ∀ {m : ℕ}, 4 ≤ m → 2 ^ halvingDepth m ≤ 2 * (m / 2 - 1) := by
   intro m
@@ -2431,298 +2552,395 @@ private theorem four_pow_halvingDepth_le_sq {m : ℕ} (hm : 1 ≤ m) : 4 ^ halvi
   rw [h4]
   exact Nat.pow_le_pow_left h2 2
 
-/-- Iterated verifier private register after `k` Kitaev–Watrous halving steps. -/
-private def IterHalveVReg (VReg : Type u) : ℕ → Type u
-  | 0 => VReg
-  | k + 1 => IterHalveVReg (HalveVReg VReg) k
+/-- Fuel-bounded structural recursion computing the `(VReg, MReg)` register pair of the
+`3`-message compressed protocol: for `fuel + 1`, pads `m = 2` to `(VReg × MReg, MReg)`, leaves
+`m ∈ {0, 1, 3}` unchanged, and iterates `HalveVReg`/`HalveMReg` on `m + 4`; returns
+`(VReg, MReg)` when `fuel = 0`. -/
+@[expose] def CompressedRegs : ℕ → Type u → Type u → ℕ → Type u × Type u
+  | 0, VReg, MReg, _ => (VReg, MReg)
+  | _ + 1, VReg, MReg, 0 => (VReg, MReg)
+  | _ + 1, VReg, MReg, 1 => (VReg, MReg)
+  | _ + 1, VReg, MReg, 2 => (VReg × MReg, MReg)
+  | _ + 1, VReg, MReg, 3 => (VReg, MReg)
+  | fuel + 1, VReg, MReg, k + 4 =>
+      CompressedRegs fuel (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages (k + 4))
+termination_by structural fuel => fuel
 
-/-- Iterated message register after `k` Kitaev–Watrous halving steps. -/
-private def IterHalveMReg (VReg MReg : Type u) : ℕ → Type u
-  | 0 => MReg
-  | k + 1 => IterHalveMReg (HalveVReg VReg) (HalveMReg VReg MReg) k
+/-- Transport any register typeclass preserved by products and single-step halving along
+`CompressedRegs`. -/
+@[expose] def compressedRegsInst (C : Type u → Type u)
+    (hProd : ∀ (V M : Type u), C V → C M → C (V × M))
+    (hHalveV : ∀ (V : Type u), C V → C (HalveVReg V))
+    (hHalveM : ∀ (V M : Type u), C V → C M → C (HalveMReg V M)) :
+    ∀ (fuel : ℕ) (VReg MReg : Type u), C VReg → C MReg → (m : ℕ) →
+      C (CompressedRegs fuel VReg MReg m).1 × C (CompressedRegs fuel VReg MReg m).2
+  | 0, _, _, hV, hM, _ => (hV, hM)
+  | _ + 1, _, _, hV, hM, 0 => (hV, hM)
+  | _ + 1, _, _, hV, hM, 1 => (hV, hM)
+  | _ + 1, VReg, MReg, hV, hM, 2 => (hProd VReg MReg hV hM, hM)
+  | _ + 1, _, _, hV, hM, 3 => (hV, hM)
+  | fuel + 1, VReg, MReg, hV, hM, k + 4 =>
+      compressedRegsInst C hProd hHalveV hHalveM fuel
+        (HalveVReg VReg) (HalveMReg VReg MReg)
+        (hHalveV VReg hV) (hHalveM VReg MReg hV hM) (halveMessages (k + 4))
+termination_by structural fuel => fuel
 
-/-- `Fintype` instance builder for `IterHalveVReg`. -/
-@[instance_reducible]
-private def fintypeIterHalveVReg {VReg : Type u} [inst : Fintype VReg] :
-    (k : ℕ) → Fintype (IterHalveVReg VReg k)
-  | 0 => inst
-  | k + 1 => fintypeIterHalveVReg (VReg := HalveVReg VReg) k
+private instance instFintypeCompressedRegsV {fuel : ℕ} {VReg MReg : Type u}
+    [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedRegs fuel VReg MReg m).1 :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    fuel VReg MReg inferInstance inferInstance m).1
 
-/-- `DecidableEq` instance builder for `IterHalveVReg`. -/
-private def decidableEqIterHalveVReg {VReg : Type u} [inst : DecidableEq VReg] :
-    (k : ℕ) → DecidableEq (IterHalveVReg VReg k)
-  | 0 => inst
-  | k + 1 => decidableEqIterHalveVReg (VReg := HalveVReg VReg) k
+private instance instDecidableEqCompressedRegsV {fuel : ℕ} {VReg MReg : Type u}
+    [DecidableEq VReg] [DecidableEq MReg] {m : ℕ} :
+    DecidableEq (CompressedRegs fuel VReg MReg m).1 :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg fuel VReg MReg inferInstance inferInstance m).1
 
-/-- `Fintype` instance builder for `IterHalveMReg`. -/
-@[instance_reducible]
-private def fintypeIterHalveMReg {VReg MReg : Type u} [Fintype VReg]
-    [inst : Fintype MReg] : (k : ℕ) → Fintype (IterHalveMReg VReg MReg k)
-  | 0 => inst
-  | k + 1 => fintypeIterHalveMReg (VReg := HalveVReg VReg) (MReg := HalveMReg VReg MReg) k
+private instance instFintypeCompressedRegsM {fuel : ℕ} {VReg MReg : Type u}
+    [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedRegs fuel VReg MReg m).2 :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    fuel VReg MReg inferInstance inferInstance m).2
 
-/-- `DecidableEq` instance builder for `IterHalveMReg`. -/
-private def decidableEqIterHalveMReg {VReg MReg : Type u} [DecidableEq VReg]
-    [inst : DecidableEq MReg] : (k : ℕ) → DecidableEq (IterHalveMReg VReg MReg k)
-  | 0 => inst
-  | k + 1 => decidableEqIterHalveMReg (VReg := HalveVReg VReg) (MReg := HalveMReg VReg MReg) k
+private instance instDecidableEqCompressedRegsM {fuel : ℕ} {VReg MReg : Type u}
+    [DecidableEq VReg] [DecidableEq MReg] {m : ℕ} :
+    DecidableEq (CompressedRegs fuel VReg MReg m).2 :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg fuel VReg MReg inferInstance inferInstance m).2
 
-private instance instFintypeIterHalveVReg {VReg : Type u} [Fintype VReg] {k : ℕ} :
-    Fintype (IterHalveVReg VReg k) :=
-  fintypeIterHalveVReg k
+private theorem compressedRegs_eq :
+    ∀ (fuel₁ fuel₂ : ℕ) (VReg MReg : Type u) {m : ℕ}, m ≤ fuel₁ → m ≤ fuel₂ →
+      CompressedRegs fuel₁ VReg MReg m = CompressedRegs fuel₂ VReg MReg m
+  | 0, 0, _, _, 0, _, _ => rfl
+  | 0, _ + 1, _, _, 0, _, _ => rfl
+  | _ + 1, 0, _, _, 0, _, _ => rfl
+  | 0, _, _, _, _ + 1, h1, _ => absurd h1 (by omega)
+  | _, 0, _, _, _ + 1, _, h2 => absurd h2 (by omega)
+  | _ + 1, _ + 1, _, _, 0, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 1, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 2, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 3, _, _ => rfl
+  | fuel₁ + 1, fuel₂ + 1, VReg, MReg, k + 4, h1, h2 =>
+      compressedRegs_eq fuel₁ fuel₂ (HalveVReg VReg) (HalveMReg VReg MReg)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h1))
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h2))
 
-private instance instDecidableEqIterHalveVReg {VReg : Type u} [DecidableEq VReg] {k : ℕ} :
-    DecidableEq (IterHalveVReg VReg k) :=
-  decidableEqIterHalveVReg k
-
-private instance instFintypeIterHalveMReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg]
-    {k : ℕ} : Fintype (IterHalveMReg VReg MReg k) :=
-  fintypeIterHalveMReg k
-
-private instance instDecidableEqIterHalveMReg {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] {k : ℕ} : DecidableEq (IterHalveMReg VReg MReg k) :=
-  decidableEqIterHalveMReg k
-
-/-- Iteratively apply `halveVerifier` `k` times until reaching `3` messages. -/
-private noncomputable def iterHalveVerifier :
-    (k : ℕ) → {m : ℕ} → {VReg MReg : Type u} →
+private noncomputable def compressFuel :
+    (fuel : ℕ) → {m : ℕ} → {VReg MReg : Type u} →
     [Fintype VReg] → [DecidableEq VReg] → [Fintype MReg] → [DecidableEq MReg] →
-    (V : QIPVerifier m VReg MReg) → (halveMessages^[k] m = 3) →
-    (∀ j < k, 4 ≤ halveMessages^[j] m) →
-    QIPVerifier 3 (IterHalveVReg VReg k) (IterHalveMReg VReg MReg k)
-  | 0, _, _, _, _, _, _, _, V, h3, _ => h3 ▸ V
-  | k + 1, _, _, _, _, _, _, _, V, h3, hge =>
-      iterHalveVerifier k (halveVerifier V (hge 0 (Nat.succ_pos k)))
-        (by simpa [Function.iterate_succ_apply] using h3)
-        (fun j hj => by
-          simpa [Function.iterate_succ_apply] using hge (j + 1) (Nat.succ_lt_succ hj))
+    (V : QIPVerifier m VReg MReg) → (1 ≤ m) → (m ≤ fuel) →
+    QIPVerifier 3 (CompressedRegs fuel VReg MReg m).1 (CompressedRegs fuel VReg MReg m).2
+  | 0, _, _, _, _, _, _, _, _, h1, hle => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _ => padOneToThreeVerifier V
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _ => padTwoToThreeVerifier V
+  | _ + 1, 3, _, _, _, _, _, _, V, _, _ => V
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle =>
+      compressFuel fuel (halveVerifier V (by omega))
+        (by unfold halveMessages; omega)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
 
-private theorem iterHalveVerifier_completeness_one :
-    ∀ (k : ℕ) {m : ℕ} {VReg MReg : Type u}
+private theorem compressFuel_heq :
+    ∀ (fuel₁ fuel₂ : ℕ) {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (h3 : halveMessages^[k] m = 3)
-      (hge : ∀ j < k, 4 ≤ halveMessages^[j] m),
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle₁ : m ≤ fuel₁) (hle₂ : m ≤ fuel₂),
+      HEq (compressFuel fuel₁ V h1 hle₁) (compressFuel fuel₂ V h1 hle₂)
+  | 0, _, _, _, _, _, _, _, _, _, h1, hle₁, _ => absurd (h1.trans hle₁) (by decide)
+  | _, 0, _, _, _, _, _, _, _, _, h1, _, hle₂ => absurd (h1.trans hle₂) (by decide)
+  | _ + 1, _ + 1, 0, _, _, _, _, _, _, _, h1, _, _ => absurd h1 (by decide)
+  | _ + 1, _ + 1, 1, _, _, _, _, _, _, _, _, _, _ => HEq.rfl
+  | _ + 1, _ + 1, 2, _, _, _, _, _, _, _, _, _, _ => HEq.rfl
+  | _ + 1, _ + 1, 3, _, _, _, _, _, _, _, _, _, _ => HEq.rfl
+  | fuel₁ + 1, fuel₂ + 1, k + 4, _, _, _, _, _, _, V, _, hle₁, hle₂ =>
+      compressFuel_heq fuel₁ fuel₂ (halveVerifier V (by omega))
+        (by unfold halveMessages; omega)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle₁))
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle₂))
+
+private theorem compressFuel_completeness_one :
+    ∀ (fuel : ℕ) {m : ℕ} {VReg MReg : Type u}
+      [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle : m ≤ fuel),
       (∃ (d : ℕ) (P : UnitaryProver V (Fin (d + 1))), P.acceptProb = 1) →
-        ∃ (d' : ℕ) (Q : UnitaryProver (iterHalveVerifier k V h3 hge) (Fin (d' + 1))),
+        ∃ (d' : ℕ) (Q : UnitaryProver (compressFuel fuel V h1 hle) (Fin (d' + 1))),
           Q.acceptProb = 1
-  | 0, m, _, _, _, _, _, _, V, h3, _, h => by
-      cases h3
-      exact h
-  | k + 1, _, _, _, _, _, _, _, V, h3, hge, ⟨d, P, hP⟩ => by
-      obtain ⟨Q, hQ⟩ := halveVerifier_completeness_one V (hge 0 (Nat.succ_pos k)) P hP
-      exact iterHalveVerifier_completeness_one k (halveVerifier V (hge 0 (Nat.succ_pos k)))
-        (by simpa [Function.iterate_succ_apply] using h3)
-        (fun j hj => by
-          simpa [Function.iterate_succ_apply] using hge (j + 1) (Nat.succ_lt_succ hj))
+  | 0, _, _, _, _, _, _, _, _, h1, hle, _ => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _, ⟨d, P, hP⟩ => by
+      obtain ⟨Q, hQ⟩ := padOneToThreeVerifier_prover_to V P
+      exact ⟨d, Q, hQ.trans hP⟩
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _, ⟨d, P, hP⟩ => by
+      obtain ⟨Q, hQ⟩ := padTwoToThreeVerifier_prover_to V P
+      exact ⟨d, Q, hQ.trans hP⟩
+  | _ + 1, 3, _, _, _, _, _, _, _, _, _, h => h
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle, ⟨d, P, hP⟩ => by
+      obtain ⟨Q, hQ⟩ := halveVerifier_completeness_one V (by omega) P hP
+      exact compressFuel_completeness_one fuel (halveVerifier V (by omega))
+        (by unfold halveMessages; omega)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
         ⟨d, Q, hQ⟩
 
-private theorem iterHalveVerifier_value_eq_one :
-    ∀ (k : ℕ) {m : ℕ} {VReg MReg : Type u}
+private theorem compressFuel_value_eq_one :
+    ∀ (fuel : ℕ) {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (h3 : halveMessages^[k] m = 3)
-      (hge : ∀ j < k, 4 ≤ halveMessages^[j] m),
-      qipUnitaryValue V = 1 → qipUnitaryValue (iterHalveVerifier k V h3 hge) = 1
-  | 0, m, _, _, _, _, _, _, V, h3, _, hV => by
-      cases h3
-      exact hV
-  | k + 1, _, _, _, _, _, _, _, V, h3, hge, hV =>
-      iterHalveVerifier_value_eq_one k (halveVerifier V (hge 0 (Nat.succ_pos k)))
-        (by simpa [Function.iterate_succ_apply] using h3)
-        (fun j hj => by
-          simpa [Function.iterate_succ_apply] using hge (j + 1) (Nat.succ_lt_succ hj))
-        (halveVerifier_value_eq_one V (hge 0 (Nat.succ_pos k)) hV)
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle : m ≤ fuel),
+      qipUnitaryValue V = 1 → qipUnitaryValue (compressFuel fuel V h1 hle) = 1
+  | 0, _, _, _, _, _, _, _, _, h1, hle, _ => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _, hV => by
+      change qipUnitaryValue (padOneToThreeVerifier V) = 1
+      rw [padOneToThreeVerifier_value, hV]
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _, hV => by
+      change qipUnitaryValue (padTwoToThreeVerifier V) = 1
+      rw [padTwoToThreeVerifier_value, hV]
+  | _ + 1, 3, _, _, _, _, _, _, _, _, _, hV => hV
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle, hV =>
+      compressFuel_value_eq_one fuel (halveVerifier V (by omega))
+        (by unfold halveMessages; omega)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
+        (halveVerifier_value_eq_one V (by omega) hV)
 
-private theorem iterHalveVerifier_soundness :
-    ∀ (k : ℕ) {m : ℕ} {VReg MReg : Type u}
+private theorem compressFuel_soundness :
+    ∀ (fuel : ℕ) {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (h3 : halveMessages^[k] m = 3)
-      (hge : ∀ j < k, 4 ≤ halveMessages^[j] m)
-      {s : ℝ}, 0 ≤ s → s ≤ 1 → qipUnitaryValue V ≤ s →
-        qipUnitaryValue (iterHalveVerifier k V h3 hge) ≤ 1 - (1 - s) / (4 ^ k : ℝ)
-  | 0, m, _, _, _, _, _, _, V, h3, _, s, _, _, hV => by
-      cases h3
-      have h1 : 1 - (1 - s) / (4 ^ 0 : ℝ) = s := by norm_num
-      rw [h1]
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle : m ≤ fuel)
+      {s : ℝ}, qipUnitaryValue V ≤ s →
+        qipUnitaryValue (compressFuel fuel V h1 hle) ≤ 1 - (1 - s) / (4 ^ halvingDepth m : ℝ)
+  | 0, _, _, _, _, _, _, _, _, h1, hle, _, _ => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _, _, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _, s, hV => by
+      rw [halvingDepth_of_lt_four (by decide), pow_zero, div_one, sub_sub_cancel]
+      change qipUnitaryValue (padOneToThreeVerifier V) ≤ s
+      rwa [padOneToThreeVerifier_value]
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _, s, hV => by
+      rw [halvingDepth_of_lt_four (by decide), pow_zero, div_one, sub_sub_cancel]
+      change qipUnitaryValue (padTwoToThreeVerifier V) ≤ s
+      rwa [padTwoToThreeVerifier_value]
+  | _ + 1, 3, _, _, _, _, _, _, _, _, _, _, hV => by
+      rw [halvingDepth_of_lt_four (by decide), pow_zero, div_one, sub_sub_cancel]
       exact hV
-  | k + 1, _, _, _, _, _, _, _, V, h3, hge, s, hs0, hs1, hV => by
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle, s, hV => by
+      have hs0 : 0 ≤ s := (qipUnitaryValue_nonneg V).trans hV
       set s' := 1 - (1 - s) / 4
-      have hs'0 : 0 ≤ s' := by simp only [s']; linarith
-      have hs'1 : s' ≤ 1 := by simp only [s']; linarith
-      have hstep : qipUnitaryValue (halveVerifier V (hge 0 (Nat.succ_pos k))) ≤ s' :=
-        (halveVerifier_soundness V (hge 0 (Nat.succ_pos k)) hs0 hV).trans
-          (one_add_sqrt_div_two_le_one_sub_div_four hs0 hs1)
-      have hih := iterHalveVerifier_soundness k (halveVerifier V (hge 0 (Nat.succ_pos k)))
-        (by simpa [Function.iterate_succ_apply] using h3)
-        (fun j hj => by
-          simpa [Function.iterate_succ_apply] using hge (j + 1) (Nat.succ_lt_succ hj))
-        hs'0 hs'1 hstep
-      have hcalc : 1 - (1 - s') / (4 ^ k : ℝ) = 1 - (1 - s) / (4 ^ (k + 1) : ℝ) := by
-        simp only [s', pow_succ]
+      have hstep : qipUnitaryValue (halveVerifier V (by omega)) ≤ s' :=
+        (halveVerifier_soundness V (by omega) hV).trans
+          (one_add_sqrt_div_two_le_one_sub_div_four hs0)
+      have hih := compressFuel_soundness fuel (halveVerifier V (by omega))
+        (by unfold halveMessages; omega)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
+        hstep
+      have hd : halvingDepth (k + 4) = 1 + halvingDepth (halveMessages (k + 4)) :=
+        halvingDepth_of_ge_four (by omega)
+      have hcalc :
+          1 - (1 - s') / (4 ^ halvingDepth (halveMessages (k + 4)) : ℝ) =
+            1 - (1 - s) / (4 ^ halvingDepth (k + 4) : ℝ) := by
+        rw [hd, pow_add, pow_one]
+        simp only [s']
         ring
       rw [← hcalc]
       exact hih
 
 /-- Verifier private register of the `3`-message verifier produced by `compressToThreeVerifier`. -/
-def CompressedVReg (VReg MReg : Type u) : ℕ → Type u
-  | 0 => VReg
-  | 1 => VReg
-  | 2 => VReg × MReg
-  | 3 => VReg
-  | m + 4 => IterHalveVReg VReg (halvingDepth (m + 4))
+@[expose] def CompressedVReg (VReg MReg : Type u) (m : ℕ) : Type u :=
+  (CompressedRegs m VReg MReg m).1
 
 /-- Message register of the `3`-message verifier produced by `compressToThreeVerifier`. -/
-def CompressedMReg (VReg MReg : Type u) : ℕ → Type u
-  | 0 => MReg
-  | 1 => MReg
-  | 2 => MReg
-  | 3 => MReg
-  | m + 4 => IterHalveMReg VReg MReg (halvingDepth (m + 4))
+@[expose] def CompressedMReg (VReg MReg : Type u) (m : ℕ) : Type u :=
+  (CompressedRegs m VReg MReg m).2
 
-@[instance_reducible]
-noncomputable def instFintypeCompressedVReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] :
-    ∀ {m : ℕ}, Fintype (CompressedVReg VReg MReg m)
-  | 0 => inferInstanceAs (Fintype VReg)
-  | 1 => inferInstanceAs (Fintype VReg)
-  | 2 => inferInstanceAs (Fintype (VReg × MReg))
-  | 3 => inferInstanceAs (Fintype VReg)
-  | m + 4 => instFintypeIterHalveVReg (k := halvingDepth (m + 4))
+/-- `Fintype` instance for `CompressedVReg`. -/
+instance instFintypeCompressedVReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedVReg VReg MReg m) :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    m VReg MReg inferInstance inferInstance m).1
 
-attribute [instance] instFintypeCompressedVReg
+/-- `DecidableEq` instance for `CompressedVReg`. -/
+instance instDecidableEqCompressedVReg {VReg MReg : Type u} [DecidableEq VReg] [DecidableEq MReg]
+    {m : ℕ} : DecidableEq (CompressedVReg VReg MReg m) :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg m VReg MReg inferInstance inferInstance m).1
 
-@[instance_reducible]
-noncomputable def instDecidableEqCompressedVReg {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] : ∀ {m : ℕ}, DecidableEq (CompressedVReg VReg MReg m)
-  | 0 => inferInstanceAs (DecidableEq VReg)
-  | 1 => inferInstanceAs (DecidableEq VReg)
-  | 2 => inferInstanceAs (DecidableEq (VReg × MReg))
-  | 3 => inferInstanceAs (DecidableEq VReg)
-  | m + 4 => instDecidableEqIterHalveVReg (k := halvingDepth (m + 4))
+/-- `Fintype` instance for `CompressedMReg`. -/
+instance instFintypeCompressedMReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedMReg VReg MReg m) :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    m VReg MReg inferInstance inferInstance m).2
 
-attribute [instance] instDecidableEqCompressedVReg
+/-- `DecidableEq` instance for `CompressedMReg`. -/
+instance instDecidableEqCompressedMReg {VReg MReg : Type u} [DecidableEq VReg] [DecidableEq MReg]
+    {m : ℕ} : DecidableEq (CompressedMReg VReg MReg m) :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg m VReg MReg inferInstance inferInstance m).2
 
-@[instance_reducible]
-noncomputable def instFintypeCompressedMReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] :
-    ∀ {m : ℕ}, Fintype (CompressedMReg VReg MReg m)
-  | 0 => inferInstanceAs (Fintype MReg)
-  | 1 => inferInstanceAs (Fintype MReg)
-  | 2 => inferInstanceAs (Fintype MReg)
-  | 3 => inferInstanceAs (Fintype MReg)
-  | m + 4 => instFintypeIterHalveMReg (k := halvingDepth (m + 4))
+private theorem compressedRegs_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
+    CompressedRegs m VReg MReg m =
+      CompressedRegs (halveMessages m) (HalveVReg VReg) (HalveMReg VReg MReg)
+        (halveMessages m) := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
+  exact compressedRegs_eq (k + 3) (halveMessages (k + 4)) (HalveVReg VReg) (HalveMReg VReg MReg)
+    (Nat.le_of_lt_succ (halveMessages_lt (by omega))) le_rfl
 
-attribute [instance] instFintypeCompressedMReg
+/-- One-step recursion equation for `CompressedVReg` when `4 ≤ m`. -/
+theorem CompressedVReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
+    CompressedVReg VReg MReg m =
+      CompressedVReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
+  congrArg Prod.fst (compressedRegs_of_four_le VReg MReg hm)
 
-@[instance_reducible]
-noncomputable def instDecidableEqCompressedMReg {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] : ∀ {m : ℕ}, DecidableEq (CompressedMReg VReg MReg m)
-  | 0 => inferInstanceAs (DecidableEq MReg)
-  | 1 => inferInstanceAs (DecidableEq MReg)
-  | 2 => inferInstanceAs (DecidableEq MReg)
-  | 3 => inferInstanceAs (DecidableEq MReg)
-  | m + 4 => instDecidableEqIterHalveMReg (k := halvingDepth (m + 4))
+/-- One-step recursion equation for `CompressedMReg` when `4 ≤ m`. -/
+theorem CompressedMReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
+    CompressedMReg VReg MReg m =
+      CompressedMReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
+  congrArg Prod.snd (compressedRegs_of_four_le VReg MReg hm)
 
-attribute [instance] instDecidableEqCompressedMReg
+/-- Single-instance finite-dimensional `m`-to-`3` round-reduction verifier (an iterated-halving
+step toward uniform `QIP(3) = QIP` in #12378, distinct from the direct Figure 3 protocol of
+[KitaevWatrous2000] §4): for any `1 ≤ m`, reduces a fixed `m`-message verifier to a `3`-message
+verifier by iterating `halveVerifier` down to `3` messages (or exact padding for
+`m ∈ {1, 2, 3}`). -/
+noncomputable def compressToThreeVerifier {m : ℕ} {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) :
+    QIPVerifier 3 (CompressedVReg VReg MReg m) (CompressedMReg VReg MReg m) :=
+  compressFuel m V hm le_rfl
 
-/-- **Kitaev–Watrous `m`-to-`3` parallelization verifier** ([KitaevWatrous2000],
-[Watrous2008]): for any `1 ≤ m`, reduces an `m`-message verifier to a `3`-message verifier by
-iterating `halveVerifier` down to `3` messages (or exact padding for `m ∈ {1, 2, 3}`). -/
-noncomputable def compressToThreeVerifier :
-    {m : ℕ} → {VReg MReg : Type u} →
-    [Fintype VReg] → [DecidableEq VReg] → [Fintype MReg] → [DecidableEq MReg] →
-    (V : QIPVerifier m VReg MReg) → (1 ≤ m) →
-    QIPVerifier 3 (CompressedVReg VReg MReg m) (CompressedMReg VReg MReg m)
-  | 0, _, _, _, _, _, _, _, hm => absurd hm (by omega)
-  | 1, _, _, _, _, _, _, V, _ => padOneToThreeVerifier V
-  | 2, _, _, _, _, _, _, V, _ => padTwoToThreeVerifier V
-  | 3, _, _, _, _, _, _, V, _ => V
-  | m + 4, _, _, _, _, _, _, V, _ =>
-      iterHalveVerifier (halvingDepth (m + 4)) V
-        (halveMessages_iterate_halvingDepth (by omega))
-        (fun _ hj => halveMessages_iterate_ge_four (by omega) hj)
+/-- Initial private state of `compressToThreeVerifier` on a `1`-message verifier. -/
+@[simp] theorem compressToThreeVerifier_one_v0 {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 1 VReg MReg) (hm : 1 ≤ 1) :
+    (compressToThreeVerifier V hm).v0 = V.v0 := by rfl
 
-/-- **Kitaev–Watrous `m`-to-`3` completeness**: `compressToThreeVerifier` preserves the existence
-of a perfect-completeness unitary prover. -/
-private theorem kitaevWatrous_m_to_three_completeness :
-    ∀ {m : ℕ} {VReg MReg : Type u}
-      [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m),
-      (∃ (d : ℕ) (P : UnitaryProver V (Fin (d + 1))), P.acceptProb = 1) →
-        ∃ (d' : ℕ) (Q : UnitaryProver (compressToThreeVerifier V hm) (Fin (d' + 1))),
-          Q.acceptProb = 1
-  | 0, _, _, _, _, _, _, _, hm, _ => absurd hm (by omega)
-  | 1, _, _, _, _, _, _, V, _, ⟨d, P, hP⟩ => by
-      obtain ⟨Q, hQ⟩ := padOneToThreeVerifier_prover_to V P
-      exact ⟨d, Q, hQ.trans hP⟩
-  | 2, _, _, _, _, _, _, V, _, ⟨d, P, hP⟩ => by
-      obtain ⟨Q, hQ⟩ := padTwoToThreeVerifier_prover_to V P
-      exact ⟨d, Q, hQ.trans hP⟩
-  | 3, _, _, _, _, _, _, _, _, h => h
-  | m + 4, _, _, _, _, _, _, V, _, h =>
-      iterHalveVerifier_completeness_one (halvingDepth (m + 4)) V
-        (halveMessages_iterate_halvingDepth (by omega))
-        (fun _ hj => halveMessages_iterate_ge_four (by omega) hj) h
+/-- Initial message state of `compressToThreeVerifier` on a `1`-message verifier. -/
+@[simp] theorem compressToThreeVerifier_one_m0 {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 1 VReg MReg) (hm : 1 ≤ 1) :
+    (compressToThreeVerifier V hm).m0 = V.m0 := by rfl
 
-/-- `compressToThreeVerifier` preserves optimal unitary value `1`. -/
-private theorem kitaevWatrous_m_to_three_value_eq_one :
-    ∀ {m : ℕ} {VReg MReg : Type u}
-      [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m),
-      qipUnitaryValue V = 1 → qipUnitaryValue (compressToThreeVerifier V hm) = 1
-  | 0, _, _, _, _, _, _, _, hm, _ => absurd hm (by omega)
-  | 1, _, _, _, _, _, _, V, _, hV => by
-      change qipUnitaryValue (padOneToThreeVerifier V) = 1
-      rw [padOneToThreeVerifier_value, hV]
-  | 2, _, _, _, _, _, _, V, _, hV => by
-      change qipUnitaryValue (padTwoToThreeVerifier V) = 1
-      rw [padTwoToThreeVerifier_value, hV]
-  | 3, _, _, _, _, _, _, _, _, hV => hV
-  | m + 4, _, _, _, _, _, _, V, _, hV =>
-      iterHalveVerifier_value_eq_one (halvingDepth (m + 4)) V
-        (halveMessages_iterate_halvingDepth (by omega))
-        (fun _ hj => halveMessages_iterate_ge_four (by omega) hj) hV
+/-- Accepting set of `compressToThreeVerifier` on a `1`-message verifier. -/
+@[simp] theorem compressToThreeVerifier_one_acc {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 1 VReg MReg) (hm : 1 ≤ 1) :
+    (compressToThreeVerifier V hm).acc = V.acc := by rfl
 
-/-- **Kitaev–Watrous `m`-to-`3` soundness**: for `1 ≤ m` and `s ∈ [0, 1]`, if
-`qipUnitaryValue V ≤ s`, then `qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / m²`.
--/
+/-- Step unitaries of `compressToThreeVerifier` on a `1`-message verifier: `V.step 0` on step `0`
+and identity on step `1`. -/
+@[simp] theorem compressToThreeVerifier_one_step {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 1 VReg MReg) (hm : 1 ≤ 1) (t : Fin 2) :
+    (compressToThreeVerifier V hm).step t =
+      if t.val = 0 then V.step ⟨0, Nat.succ_pos _⟩ else 1 := by rfl
+
+/-- Initial private state of `compressToThreeVerifier` on a `2`-message verifier. -/
+@[simp] theorem compressToThreeVerifier_two_v0 {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2) :
+    (compressToThreeVerifier V hm).v0 = (V.v0, V.m0) := by rfl
+
+/-- Initial message state of `compressToThreeVerifier` on a `2`-message verifier. -/
+@[simp] theorem compressToThreeVerifier_two_m0 {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2) :
+    (compressToThreeVerifier V hm).m0 = V.m0 := by rfl
+
+/-- Accepting basis states of `compressToThreeVerifier` on a `2`-message verifier ignore the
+ancilla register and match `V.acc` on the first coordinate. -/
+@[simp] theorem mem_compressToThreeVerifier_two_acc {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2) (v : VReg) (tm : MReg) :
+    (v, tm) ∈ (compressToThreeVerifier V hm).acc ↔ v ∈ V.acc := by
+  change (v, tm) ∈ univ.filter (fun s : VReg × MReg => s.fst ∈ V.acc) ↔ v ∈ V.acc
+  rw [Finset.mem_filter]
+  simp
+
+private theorem padTwoLiftVM_apply {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (U : unitaryGroup (VReg × MReg) ℂ) (v : VReg) (tm mm : MReg) (v' : VReg) (tm' mm' : MReg) :
+    (padTwoLiftVM U : Matrix ((VReg × MReg) × MReg) ((VReg × MReg) × MReg) ℂ)
+        ((v, tm), mm) ((v', tm'), mm') =
+      if tm = tm' then (U : Matrix _ _ ℂ) (v, mm) (v', mm') else 0 := by
+  simp only [padTwoLiftVM, reindexUnitary_coe, kronUnitary_coe, OneMemClass.coe_one,
+    submatrix_apply, Equiv.symm_symm, padTwoVMToTrash, Equiv.coe_fn_mk, kroneckerMap_apply,
+    Matrix.one_apply]
+  split_ifs <;> simp
+
+/-- Matrix entries of step `0` of `compressToThreeVerifier` on a `2`-message verifier: swaps the
+incoming message into the discarded ancilla and applies `V.step 0`. -/
+theorem compressToThreeVerifier_two_step_zero_apply {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2)
+    (v : VReg) (tm mm : MReg) (v' : VReg) (tm' mm' : MReg) :
+    ((compressToThreeVerifier V hm).step ⟨0, Nat.succ_pos _⟩ :
+        Matrix (CompressedVReg VReg MReg 2 × CompressedMReg VReg MReg 2)
+          (CompressedVReg VReg MReg 2 × CompressedMReg VReg MReg 2) ℂ)
+      ((v, tm), mm) ((v', tm'), mm') =
+    if tm = mm' then (V.step ⟨0, Nat.succ_pos _⟩ : Matrix _ _ ℂ) (v, mm) (v', tm') else 0 := by
+  change (padTwoLiftVM (V.step ⟨0, Nat.succ_pos _⟩) * permUnitary (padTwoSwapEquiv VReg MReg) :
+      Matrix _ _ ℂ) ((v, tm), mm) ((v', tm'), mm') = _
+  rw [Submonoid.coe_mul, Matrix.mul_apply, Finset.sum_eq_single ((v', mm'), tm')]
+  · simp [permUnitary, padTwoSwapEquiv, padTwoLiftVM_apply]
+  · intro x _ hx
+    have hne : x ≠ padTwoSwapEquiv VReg MReg ((v', tm'), mm') := hx
+    simp [permUnitary, hne]
+  · intro h; exact absurd (mem_univ _) h
+
+/-- Matrix entries of step `1` of `compressToThreeVerifier` on a `2`-message verifier: preserves
+the discarded ancilla and applies `V.step 1`. -/
+theorem compressToThreeVerifier_two_step_one_apply {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2)
+    (v : VReg) (tm mm : MReg) (v' : VReg) (tm' mm' : MReg) :
+    ((compressToThreeVerifier V hm).step ⟨1, by omega⟩ :
+        Matrix (CompressedVReg VReg MReg 2 × CompressedMReg VReg MReg 2)
+          (CompressedVReg VReg MReg 2 × CompressedMReg VReg MReg 2) ℂ)
+      ((v, tm), mm) ((v', tm'), mm') =
+    if tm = tm' then (V.step ⟨1, by omega⟩ : Matrix _ _ ℂ) (v, mm) (v', mm') else 0 := by
+  exact padTwoLiftVM_apply (V.step ⟨1, by omega⟩) v tm mm v' tm' mm'
+
+/-- On a `3`-message verifier, `compressToThreeVerifier` is the identity. -/
+@[simp] theorem compressToThreeVerifier_three {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier 3 VReg MReg) (hm : 1 ≤ 3) :
+    compressToThreeVerifier V hm = V := by rfl
+
+/-- One-step recursion equation for `compressToThreeVerifier` when `4 ≤ m`: compressing `V`
+equals compressing `halveVerifier V hm` (heterogeneous over the equal register types
+`CompressedVReg_of_four_le` / `CompressedMReg_of_four_le`, and directly homogeneous via
+`eq_of_heq` at any concrete message count). -/
+theorem compressToThreeVerifier_heq_of_four_le {m : ℕ} {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m) :
+    HEq (compressToThreeVerifier V (by omega))
+      (compressToThreeVerifier (halveVerifier V hm) (by unfold halveMessages; omega)) := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
+  exact compressFuel_heq (k + 3) (halveMessages (k + 4)) (halveVerifier V hm)
+    (by unfold halveMessages; omega) (Nat.le_of_lt_succ (halveMessages_lt (by omega))) le_rfl
+
+/-- Single-instance soundness helper: for `1 ≤ m`, if `qipUnitaryValue V ≤ s`, then
+`qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / m²`. -/
 private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-    (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1)
+    (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) {s : ℝ}
     (hV : qipUnitaryValue V ≤ s) :
     qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
   have hm_pos : (0 : ℝ) < (m : ℝ) ^ 2 := by positivity
-  have hs_le_bound : s ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
-    have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := one_le_pow₀ (Nat.one_le_cast.mpr hm)
-    have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ 1 - s :=
-      div_le_self (by linarith) hm1
-    linarith
-  match m, V, hm with
-  | 0, _, hm => exact absurd hm (by omega)
-  | 1, V, _ =>
-      change qipUnitaryValue (padOneToThreeVerifier V) ≤ _
-      rw [padOneToThreeVerifier_value]
-      exact hV.trans hs_le_bound
-  | 2, V, _ =>
-      change qipUnitaryValue (padTwoToThreeVerifier V) ≤ _
-      rw [padTwoToThreeVerifier_value]
-      exact hV.trans hs_le_bound
-  | 3, V, _ =>
-      exact hV.trans hs_le_bound
-  | n + 4, V, _ =>
-      have hiter := iterHalveVerifier_soundness (halvingDepth (n + 4)) V
-        (halveMessages_iterate_halvingDepth (by omega))
-        (fun _ hj => halveMessages_iterate_ge_four (by omega) hj) hs0 hs1 hV
-      have h4le : ((4 ^ halvingDepth (n + 4) : ℕ) : ℝ) ≤ ((n + 4 : ℕ) : ℝ) ^ 2 := by
-        exact_mod_cast four_pow_halvingDepth_le_sq (m := n + 4) (by omega)
-      have h4pos : (0 : ℝ) < (4 ^ halvingDepth (n + 4) : ℝ) := by positivity
-      have hdiv : (1 - s) / ((n + 4 : ℕ) : ℝ) ^ 2 ≤ (1 - s) / (4 ^ halvingDepth (n + 4) : ℝ) := by
-        refine div_le_div_of_nonneg_left (by linarith) h4pos ?_
-        simpa using h4le
-      refine hiter.trans ?_
-      linarith
+  by_cases hs1 : s ≤ 1
+  · have hiter := compressFuel_soundness m V hm le_rfl hV
+    have h4le : ((4 ^ halvingDepth m : ℕ) : ℝ) ≤ (m : ℝ) ^ 2 := by
+      exact_mod_cast four_pow_halvingDepth_le_sq hm
+    have h4pos : (0 : ℝ) < (4 ^ halvingDepth m : ℝ) := by positivity
+    have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ (1 - s) / (4 ^ halvingDepth m : ℝ) := by
+      refine div_le_div_of_nonneg_left (by linarith) h4pos ?_
+      simpa using h4le
+    exact hiter.trans (by linarith)
+  · have hdiv_nonpos : (1 - s) / (m : ℝ) ^ 2 ≤ 0 :=
+      div_nonpos_of_nonpos_of_nonneg (by linarith) hm_pos.le
+    exact (qipUnitaryValue_le_one _).trans (by linarith)
 
-/-- **Finite-dimensional Kitaev–Watrous `m`-to-`3` parallelization theorem** ([KitaevWatrous2000],
-[Watrous2008]): every finite-dimensional `m`-message quantum interactive proof verifier
-(`1 ≤ m`) compresses to a `3`-message verifier preserving perfect completeness `1` and bounding
-soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`. -/
+/-- Single-instance finite-dimensional `m`-to-`3` round-reduction step toward uniform
+`QIP(3) = QIP` (#12378; not the uniform complexity-class theorem of [KitaevWatrous2000] Theorem 4
+or [Watrous2008] Theorem 12): every fixed finite-dimensional `m`-message verifier (`1 ≤ m`)
+compresses via iterated halving to a `3`-message finite-dimensional verifier preserving perfect
+completeness `1` and bounding soundness `s` by `1 - (1 - s) / m²`. -/
 theorem kitaevWatrous_m_to_three {m : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) :
@@ -2730,11 +2948,11 @@ theorem kitaevWatrous_m_to_three {m : ℕ} {VReg MReg : Type u}
       ∃ (d' : ℕ) (Q : UnitaryProver (compressToThreeVerifier V hm) (Fin (d' + 1))),
         Q.acceptProb = 1) ∧
     (qipUnitaryValue V = 1 → qipUnitaryValue (compressToThreeVerifier V hm) = 1) ∧
-    (∀ {s : ℝ}, 0 ≤ s → s ≤ 1 → qipUnitaryValue V ≤ s →
+    (∀ {s : ℝ}, qipUnitaryValue V ≤ s →
       qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2) :=
-  ⟨kitaevWatrous_m_to_three_completeness V hm,
-   kitaevWatrous_m_to_three_value_eq_one V hm,
-   fun hs0 hs1 hV => kitaevWatrous_m_to_three_soundness V hm hs0 hs1 hV⟩
+  ⟨compressFuel_completeness_one m V hm le_rfl,
+   compressFuel_value_eq_one m V hm le_rfl,
+   fun hV => kitaevWatrous_m_to_three_soundness V hm hV⟩
 
 end GeneralParallelization
 
