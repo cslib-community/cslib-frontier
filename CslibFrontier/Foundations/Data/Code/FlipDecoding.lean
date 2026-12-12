@@ -46,6 +46,13 @@ Algorithm 18.2.1] with exact check bits.
   pattern of weight at most `k / 2` within `c · d(x, w)` rounds
   (`Cslib.BitString.ExpanderCode.decode_eq_of_two_mul_le`).
 
+* **Fixed-mask robustness** (`Cslib.BitString.ExpanderCode.faultyFlip_bounds`): an original
+  extension where a fixed error mask `z` toggles the reported check bits
+  (`Cslib.BitString.ExpanderCode.FaultyFlipStep`). Starting at distance `d(x, w) ≤ k` with
+  `d(syndrome x, z) + |z| + d(x, w) < (2 α - c + 1) k`, every `t`-step trajectory stays at
+  distance `< k`, spends at least `t` units of observed syndrome weight, and any stuck endpoint
+  satisfies `(4 α - 3 c) d(y, w) ≤ 2 |z|`.
+
 For a lossless expander, `α = c (1 - ε)` with `ε < 1 / 4` and `k = γ n`, the hypothesis
 `c · d(x, w) < (2 α - c) k` reads `d(x, w) < (1 - 2 ε) γ n`, as in [GuruswamiSharma2010, §1.1.1].
 The source assumes `c`-left-regularity; we only need left degrees at most `c`. The number of rounds
@@ -56,14 +63,13 @@ is counted abstractly: we do not formalize the `O(n)` data-structure implementat
 
 * `Cslib.BitString.ExpanderCode.IsFlippable`: a variable with more violated than satisfied checks.
 * `Cslib.BitString.ExpanderCode.FlipStep`: one move of the flip decoder.
+* `Cslib.BitString.ExpanderCode.FaultyFlipStep`: one local-majority move under a fixed syndrome
+  error mask.
 * `Cslib.BitString.ExpanderCode.IsFlipRule`, `Cslib.BitString.ExpanderCode.firstFlippable`: pivot
   rules.
 * `Cslib.BitString.ExpanderCode.decode`: the flip decoder with a bounded number of rounds.
 
 ## Main results
-
-* `faultyFlip_bounds` controls the distance, number of steps and final error radius
-  for `FaultyFlipStep` with a fixed mask of incorrect check bits.
 
 * `Cslib.BitString.flipOn_eq_add`, `Cslib.BitString.flipOn_singleton_eq_add_single`: flips as
   additions.
@@ -75,6 +81,8 @@ is counted abstractly: we do not formalize the `O(n)` data-structure implementat
   codeword.
 * `Cslib.BitString.ExpanderCode.eq_of_flip_stuck`: a word with no flippable variable reached from
   `x` is the codeword.
+* `Cslib.BitString.ExpanderCode.faultyFlip_bounds`: distance, step-count and terminal-error
+  bounds under a fixed syndrome error mask.
 * `Cslib.BitString.ExpanderCode.decode_eq`: correctness of flip decoding.
 * `Cslib.BitString.ExpanderCode.decode_eq_of_two_mul_le`: flip decoding corrects up to half the
   expansion radius.
@@ -107,11 +115,11 @@ from the stopping radius. The observed syndrome is the true syndrome XOR `z`. -/
 private theorem exists_majority_of_faults {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c)
     (hE : IsVertexExpander G k α) {y w : ι → Bool} (hw : w ∈ code G)
     (hk : hammingDist y w ≤ k) (z : κ → Bool)
-    (hfar : 2 * (#{j | z j = true} : ℝ) < (4 * α - 3 * c) * hammingDist y w) :
+    (hfar : 2 * (hammingNorm z : ℝ) < (4 * α - 3 * c) * hammingDist y w) :
     ∃ i, #{j | G i j ∧ syndrome G y j = z j} < #{j | G i j ∧ syndrome G y j ≠ z j} := by
   classical
   set E : Finset ι := {i | y i ≠ w i}
-  set F : Finset κ := {j | z j = true}
+  set F : Finset κ := {j | z j ≠ 0}
   set U := uniqueNeighbors G E \ F
   have hU : (2 * α - c) * #E ≤ #(uniqueNeighbors G E) := hE.le_card_uniqueNeighbors hG hk
   have hloss : #(uniqueNeighbors G E) ≤ #U + #F := card_le_card_sdiff_add_card
@@ -133,7 +141,7 @@ private theorem exists_majority_of_faults {c k : ℕ} {α : ℝ} (hG : IsLeftBou
       have ht := (mem_filter.mp (uniqueNeighbors_subset_unsat hw hu)).2
       refine mem_filter.mpr ⟨mem_univ _, hj.2, ?_⟩
       intro he
-      exact hz (mem_filter.mpr ⟨mem_univ _, he.symm.trans ht⟩)
+      exact hz (mem_filter.mpr ⟨mem_univ _, by simp [← he, ht]⟩)
   have hdeg : #{j | G i j ∧ syndrome G y j = z j} +
       #{j | G i j ∧ syndrome G y j ≠ z j} ≤ c := by
     refine le_trans (le_of_eq ?_) (hG i)
@@ -150,8 +158,8 @@ theorem exists_isFlippable {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c)
     (hyw : y ≠ w) (hk : hammingDist y w ≤ k) : ∃ i, IsFlippable G y i := by
   have hpos : (0 : ℝ) < hammingDist y w := Nat.cast_pos.mpr (hammingDist_pos.2 hyw)
   have hfar := mul_pos (sub_pos.mpr hα) hpos
-  simpa [IsFlippable] using
-    exists_majority_of_faults hG hE hw hk (fun _ => false) (by simpa using hfar)
+  simpa [IsFlippable, Bool.zero_eq_false] using
+    exists_majority_of_faults hG hE hw hk 0 (by simpa using hfar)
 
 variable (G) in
 /-- A *pivot rule* for the flip decoder: it returns only flippable variables, and returns none only
@@ -228,8 +236,7 @@ private theorem hammingDist_syndrome_flip_add (x : ι → Bool) (i : ι) (z : κ
 theorem card_unsat_flipOn_add (x : ι → Bool) (i : ι) :
     #(unsat G (flipOn {i} x)) + #{j | G i j ∧ syndrome G x j = true} =
       #(unsat G x) + #{j | G i j ∧ syndrome G x j = false} := by
-  simpa [hammingDist, unsat] using
-    hammingDist_syndrome_flip_add (G := G) x i (fun _ => false)
+  simpa [hammingDist, unsat, Bool.zero_eq_false] using hammingDist_syndrome_flip_add (G := G) x i 0
 
 variable (G) in
 /-- One local majority flip when a fixed error mask `z` toggles the reported checks. -/
@@ -237,44 +244,55 @@ def FaultyFlipStep (z : κ → Bool) (x y : ι → Bool) : Prop :=
   ∃ i, #{j | G i j ∧ syndrome G x j = z j} < #{j | G i j ∧ syndrome G x j ≠ z j} ∧
     y = flipOn {i} x
 
-/-- Original robustness bound for a fixed fault mask. Start inside the expansion radius
-with observed weight plus the number of faults below the boundary obstruction. Every
-reachable state stays strictly inside, each step spends one unit of observed weight,
-and any stopped state has distance at most `2 e / (4 α - 3 c)` when `4 α > 3 c`. -/
+/-- With the zero error mask, `FaultyFlipStep` is the noiseless `FlipStep`. -/
+@[simp] theorem faultyFlipStep_zero : FaultyFlipStep G 0 = FlipStep G := by
+  funext x y
+  simp [FaultyFlipStep, FlipStep, IsFlippable, Bool.zero_eq_false]
+
+/-- Original robustness bound for a fixed fault mask `z`. Starting at distance at most `k` from a
+codeword `w` with `d(syndrome x, z) + |z| + d(x, w) < (2 α - c + 1) k`, every `t`-step trajectory
+under `FaultyFlipStep G z` stays strictly inside distance `k`, drops the observed syndrome weight
+by at least `t`, and any stuck endpoint satisfies `(4 α - 3 c) · d(y, w) ≤ 2 |z|`. -/
 theorem faultyFlip_bounds {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c)
     (hE : IsVertexExpander G k α) {w x y : ι → Bool} (hw : w ∈ code G)
-    (hx : hammingDist x w < k) {z : κ → Bool}
-    (hbudget : (hammingDist (syndrome G x) z : ℝ) + #{j | z j = true} < (2 * α - c) * k)
+    (hx : hammingDist x w ≤ k) {z : κ → Bool}
+    (hbudget : (hammingDist (syndrome G x) z : ℝ) + hammingNorm z + hammingDist x w <
+      (2 * α - c + 1) * k)
     {t : ℕ} (hy : Relation.RelatesInSteps (FaultyFlipStep G z) x y t) :
     hammingDist y w < k ∧ t + hammingDist (syndrome G y) z ≤ hammingDist (syndrome G x) z ∧
       ((∀ u, ¬ FaultyFlipStep G z y u) →
-        (4 * α - 3 * c) * hammingDist y w ≤ 2 * (#{j | z j = true} : ℝ)) := by
+        (4 * α - 3 * c) * hammingDist y w ≤ 2 * hammingNorm z) := by
+  have hlt {u : ι → Bool} (huk : hammingDist u w ≤ k)
+      (hub : (hammingDist (syndrome G u) z : ℝ) + hammingNorm z + hammingDist u w <
+        (2 * α - c + 1) * k) : hammingDist u w < k := by
+    by_contra! hge
+    have heq : hammingDist u w = k := by omega
+    have hu := hE.le_card_uniqueNeighbors hG heq.le
+    change (2 * α - c) * (hammingDist u w : ℝ) ≤ _ at hu
+    have ht : #(unsat G u) ≤ hammingDist (syndrome G u) z + hammingNorm z := by
+      simpa [hammingDist, unsat, hammingNorm, Bool.zero_eq_false] using
+        hammingDist_triangle (syndrome G u) z 0
+    have hcount := (card_le_card (uniqueNeighbors_subset_unsat (y := u) hw)).trans ht
+    rw [heq] at hu hub
+    cast_nlinarith [hcount]
   suffices h : hammingDist y w < k ∧
-      t + hammingDist (syndrome G y) z ≤ hammingDist (syndrome G x) z by
-    refine ⟨h.1, h.2, fun hstop => le_of_not_gt fun hfar => ?_⟩
+      t + hammingDist (syndrome G y) z ≤ hammingDist (syndrome G x) z ∧
+      hammingDist y w + hammingDist (syndrome G y) z ≤
+        hammingDist x w + hammingDist (syndrome G x) z by
+    refine ⟨h.1, h.2.1, fun hstop => le_of_not_gt fun hfar => ?_⟩
     obtain ⟨i, hi⟩ := exists_majority_of_faults hG hE hw h.1.le z hfar
     exact hstop _ ⟨i, hi, rfl⟩
   induction hy with
-  | refl => exact ⟨hx, by simp⟩
-  | tail a b d n _ hs ih =>
+  | refl => exact ⟨hlt hx hbudget, by simp, le_rfl⟩
+  | tail b _ n _ hs ih =>
     obtain ⟨i, hi, rfl⟩ := hs
-    obtain ⟨hd, hp⟩ := ih hx hbudget
+    obtain ⟨hd, hp, hpot⟩ := ih
     have he := hammingDist_syndrome_flip_add (G := G) b i z
-    have hnew : n + 1 + hammingDist (syndrome G (flipOn {i} b)) z ≤
-        hammingDist (syndrome G a) z := by omega
-    refine ⟨?_, hnew⟩
     have hnext := hammingDist_flip_le_add_one b w i
-    by_contra! hge
-    have heq : hammingDist (flipOn {i} b) w = k := by omega
-    have hu := hE.le_card_uniqueNeighbors hG heq.le
-    change (2 * α - c) * (hammingDist (flipOn {i} b) w : ℝ) ≤ _ at hu
-    rw [heq] at hu
-    have ht : #(unsat G (flipOn {i} b)) ≤ hammingDist (syndrome G (flipOn {i} b)) z +
-        #{j | z j = true} := by
-      simpa [hammingDist, unsat] using
-        hammingDist_triangle (syndrome G (flipOn {i} b)) z (fun _ => false)
-    have hcount := (card_le_card (uniqueNeighbors_subset_unsat (y := flipOn {i} b) hw)).trans ht
-    cast_nlinarith [hcount, hnew]
+    have hpot' : hammingDist (flipOn {i} b) w + hammingDist (syndrome G (flipOn {i} b)) z ≤
+        hammingDist x w + hammingDist (syndrome G x) z := by omega
+    refine ⟨hlt (by omega) ?_, by omega, hpot'⟩
+    cast_nlinarith [hpot']
 
 /-- Flipping a flippable variable decreases the number of violated checks. -/
 theorem card_unsat_flipOn_lt {x : ι → Bool} {i : ι} (h : IsFlippable G x i) :
@@ -308,9 +326,7 @@ theorem hammingDist_lt_and_card_unsat_le {c k : ℕ} {α : ℝ} (hG : IsLeftBoun
     (hx : c * hammingDist x w < (2 * α - c) * k)
     {y : ι → Bool} (hy : Relation.ReflTransGen (FlipStep G) x y) :
     hammingDist y w < k ∧ #(unsat G y) ≤ #(unsat G x) := by
-  induction hy with
-  | refl =>
-    refine ⟨?_, le_rfl⟩
+  have hxk : hammingDist x w < k := by
     rcases k.eq_zero_or_pos with rfl | hk0
     · simp only [Nat.cast_zero, mul_zero] at hx
       exact absurd hx (not_lt.2 (by positivity))
@@ -321,22 +337,17 @@ theorem hammingDist_lt_and_card_unsat_le {c k : ℕ} {α : ℝ} (hG : IsLeftBoun
     simp only [card_singleton, Nat.cast_one, mul_one] at h1 h2
     have hαc : α ≤ c := h1.trans (by exact_mod_cast h2)
     cast_nlinarith [hk, hk0]
-  | tail _ hstep ih =>
-    rename_i y z _
-    obtain ⟨ihd, ihu⟩ := ih
-    have hz : #(unsat G z) ≤ #(unsat G x) := (hstep.card_unsat_lt).le.trans ihu
-    refine ⟨?_, hz⟩
-    obtain ⟨i, -, rfl⟩ := hstep
-    have hd := hammingDist_flip_le_add_one y w i
-    by_contra! h
-    have hdk : hammingDist (flipOn {i} y) w = k := by omega
-    have h1 := hE.le_card_uniqueNeighbors hG hdk.le
-    have h4 : (#(uniqueNeighbors G {l | flipOn {i} y l ≠ w l}) : ℝ) ≤ c * hammingDist x w := by
-      exact_mod_cast (card_le_card (uniqueNeighbors_subset_unsat (y := flipOn {i} y) hw)).trans
-        (hz.trans (card_unsat_le hG (y := x) hw))
-    change (2 * α - c) * (hammingDist (flipOn {i} y) w : ℝ) ≤ _ at h1
-    rw [hdk] at h1
-    linarith
+  obtain ⟨t, ht⟩ := hy.relatesInSteps
+  rw [← faultyFlipStep_zero (G := G)] at ht
+  have hbudget : (hammingDist (syndrome G x) 0 : ℝ) + hammingNorm (0 : κ → Bool) +
+      hammingDist x w < (2 * α - c + 1) * k := by
+    have hcard : hammingDist (syndrome G x) 0 ≤ c * hammingDist x w := by
+      simpa [hammingDist, unsat, Bool.zero_eq_false] using card_unsat_le hG hw
+    rw [hammingNorm_zero, Nat.cast_zero, add_zero]
+    cast_nlinarith [hcard, hxk]
+  obtain ⟨hdist, hsteps, -⟩ := faultyFlip_bounds hG hE hw hxk.le hbudget ht
+  exact ⟨hdist, by
+    simpa [hammingDist, unsat, Bool.zero_eq_false] using (Nat.le_add_left _ t).trans hsteps⟩
 
 /-- **Correctness of flip decoding** [GuruswamiSharma2010, §1.1.1]. Under the hypotheses of
 `exists_isFlippable` and `hammingDist_lt_and_card_unsat_le`, a word reached from `x` in which no
