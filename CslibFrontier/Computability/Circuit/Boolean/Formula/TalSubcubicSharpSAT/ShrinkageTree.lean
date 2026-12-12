@@ -27,7 +27,7 @@ import Mathlib.Tactic.Ring
 
 Computable read-once macro-tree decomposition (`nnfDecomp`, `macroTreeDecompToks`,
 `reassembleMacroTree`), exact integer conditional-expectation greedy variable selection
-(`chooseFreeSet`, `chooseFreeSetCap`) with McDiarmid tail bounds (`chooseFreeSet_spec`), and
+(`chooseFreeSet`) with McDiarmid tail bounds (`chooseFreeSet_spec`), and
 radix-sort key injectivity and sorted run-length deduplication (`toksKey`, `dedupSorted`)
 supporting Tal's deterministic subexponential-savings `#FormulaSAT` algorithm for subcubic De
 Morgan formulas.
@@ -37,7 +37,7 @@ Morgan formulas.
 * `MacroTree`, `nnfDecomp`, `MacroTok`, `SpineState`, `macroTreeDecompToks`,
   `reassembleMacroTok`, `reassembleMacroTree`: read-once macro-tree decomposition into
   `≤ 2 * k`-leaf components and canonicalizing reassembly after restriction.
-* `ChooseFreeState`, `chooseFreeStep`, `chooseFreeSet`, `chooseFreeStepCap`, `chooseFreeSetCap`:
+* `ChooseFreeState`, `chooseFreeStep`, `chooseFreeSet`:
   deterministic conditional-expectation free-set selector using exact integer-scaled expectations
   and binomial tails.
 * `toksKey`, `dedupRun`, `dedupSorted`: self-delimiting radix-sort keys and streaming run-length
@@ -48,7 +48,7 @@ Morgan formulas.
 * `nnfDecomp_spec`, `macroTreeDecompToks_eq`, `spineWalkStep_bounds`,
   `reassembleMacroTree_spec`: structural, token-level, and semantic invariants of macro-tree
   decomposition and canonicalized reassembly.
-* `chooseFreeSet_spec`, `chooseFreeSetCap_eq`: McDiarmid tail and bad-branch count guarantee for
+* `chooseFreeSet_spec`: McDiarmid tail and bad-branch count guarantee for
   deterministic greedy variable selection.
 * `evalBits_toksKey_inj`, `encList_dedupRun`, `dedupSorted_weighted_sum`,
   `dedupSorted_mem_and_cnt`, `length_dedupSorted_le`: key injectivity and deduplication
@@ -826,28 +826,6 @@ theorem spineWalkStep_bounds (k : ℕ) (toks : List NnfTok) (i : ℕ) :
         · simp only [htag, Bool.false_eq_true, ↓reduceIte]
           exact ⟨(fun h => by cases h), hLR, hcurLen, hcurLen, hu2, hL, hR, hC, hC, hU2⟩
 
-theorem leafSize_nnfRestrict_le {n : ℕ} (ρ : PartialAssignment (Fin n)) (G : DMFormula n) :
-    (nnfRestrict ρ G).leafSize ≤ G.leafSize := by
-  induction G with
-  | const _ => simp [nnfRestrict]
-  | lit i _ => cases hρ : ρ i <;> simp [nnfRestrict, hρ]
-  | and _ _ ihA ihB | or _ _ ihA ihB =>
-    simp only [nnfRestrict, DMFormula.leafSize_and, DMFormula.leafSize_or]; omega
-
-theorem occ_nnfRestrict_eq_zero {n : ℕ} (ρ : PartialAssignment (Fin n))
-    {i : Fin n} (hi : ρ i ≠ none) (G : DMFormula n) :
-    (nnfRestrict ρ G).occ i = 0 := by
-  induction G with
-  | const _ => simp [nnfRestrict]
-  | lit j _ =>
-    by_cases hji : j = i
-    · subst hji
-      cases hρ : ρ j with
-      | none => exact absurd hρ hi
-      | some _ => simp [nnfRestrict, hρ]
-    · cases hρ : ρ j <;> simp [nnfRestrict, hρ, hji]
-  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, ihA, ihB]
-
 private theorem occ_pos_of_mem_varsOfNnfToks {n u : ℕ} (hult : u < n)
     (F : DMFormula n) (hu : u ∈ varsOfNnfToks (nnfToTokens F)) :
     0 < F.occ ⟨u, hult⟩ := by
@@ -1082,11 +1060,12 @@ private theorem ternWeight_martingale {a u : ℕ} {dec : List (ℕ × Bool)}
         have := congrArg (coordWeight a dec v c * ·) hih; linarith
 
 /-- Scaled integer conditional expectation `2 ^ ((a + 1) * v) * 𝔼[L_min(G ↾ ρ) | dec]` for one
-component `toks`. -/
+component `toks` (truncating `varsOfNnfToks toks` to at most `v` variables so malformed inputs
+with `|vars| > v` still run in polynomial time). -/
 @[expose]
 def compExpScaled (v : ℕ) (table : List MinNnfEntry) (a : ℕ)
     (dec : List (ℕ × Bool)) (toks : List NnfTok) : ℕ :=
-  let us := varsOfNnfToks toks
+  let us := (varsOfNnfToks toks).take v
   2 ^ ((a + 1) * (v - us.length)) *
     ((ternEnum us.length).map fun t =>
       ternWeight a us dec t * canonLeafSize v table (restrictNnfToks (ternToPartial us t) toks)).sum
@@ -1102,7 +1081,7 @@ private theorem compExpScaled_martingale {v a : ℕ} (table : List MinNnfEntry)
     compExpScaled v table a ((u, true) :: dec) toks +
       (2 ^ a - 1) * compExpScaled v table a ((u, false) :: dec) toks =
       2 ^ a * compExpScaled v table a dec toks := by
-  unfold compExpScaled; dsimp only; set us := varsOfNnfToks toks
+  unfold compExpScaled; dsimp only; set us := (varsOfNnfToks toks).take v
   have hsum : ∀ (l : List (List ℕ)), (∀ t ∈ l, t ∈ ternEnum us.length) →
       (l.map fun t => ternWeight a us ((u, true) :: dec) t *
           canonLeafSize v table (restrictNnfToks (ternToPartial us t) toks)).sum +
@@ -1115,8 +1094,9 @@ private theorem compExpScaled_martingale {v a : ℕ} (table : List MinNnfEntry)
     | cons t l ih =>
       intro hl
       obtain ⟨htlen, htc⟩ := mem_ternEnum_iff.1 (hl t (List.mem_cons_self ..))
+      have hnd : us.Nodup := (List.take_sublist v _).nodup (nodup_varsOfNnfToks toks)
       have hterm := congrArg (· * canonLeafSize v table (restrictNnfToks (ternToPartial us t) toks))
-        (ternWeight_martingale (a := a) hu (nodup_varsOfNnfToks toks) htlen htc)
+        (ternWeight_martingale (a := a) hu hnd htlen htc)
       have hih := ih fun x hx => hl x (List.mem_cons_of_mem _ hx)
       simp only [List.map_cons, List.sum_cons]; linarith
   have := congrArg (2 ^ ((a + 1) * (v - us.length)) * ·) (hsum _ fun _ h => h)
@@ -1259,8 +1239,7 @@ private theorem condPot_martingale {v a n' B_X mLo c rem : ℕ} (hrem : rem + 1 
     (binomTailScaled_martingale (a := a) (n' := n') (c := c) (r := rem) (mLo := mLo) hrem)
   linarith
 
-/-- State of the greedy conditional-expectation free-set scan (`chooseFreeStep` and
-`chooseFreeStepCap`). -/
+/-- State of the greedy conditional-expectation free-set scan (`chooseFreeStep`). -/
 structure ChooseFreeState where
   /-- Decisions recorded so far (`(u, true)` for free, `(u, false)` for fixed). -/
   dec : List (ℕ × Bool)
@@ -1296,70 +1275,6 @@ def chooseFreeSet (v : ℕ) (table : List MinNnfEntry) (a B_X mLo : ℕ)
   let J := rawJ.take mLo
   let fixVars := vLight.filter fun u => !(J.contains u)
   (J, fixVars)
-
-/-- Length-capped variant of `compExpScaled` that truncates `ternEnum` at `v` so malformed
-components with `|vars| > v` still run in polynomial time; agrees identically with `compExpScaled`
-whenever `(varsOfNnfToks toks).length ≤ v`. -/
-@[expose]
-def compExpScaledCap (v : ℕ) (table : List MinNnfEntry) (a : ℕ)
-    (dec : List (ℕ × Bool)) (toks : List NnfTok) : ℕ :=
-  let us := varsOfNnfToks toks
-  2 ^ ((a + 1) * (v - us.length)) *
-    ((ternEnum (min us.length v)).map fun t =>
-      ternWeight a us dec t * canonLeafSize v table (restrictNnfToks (ternToPartial us t) toks)).sum
-
-/-- Sum of `compExpScaledCap` across all macro-tree leaf components. -/
-@[expose]
-def totalExpScaledCap (v : ℕ) (table : List MinNnfEntry) (a : ℕ)
-    (dec : List (ℕ × Bool)) (comps : List (List NnfTok)) : ℕ :=
-  (comps.map (compExpScaledCap v table a dec)).sum
-
-/-- Capped integer conditional potential combining expected size and tail bound. -/
-@[expose]
-def condPotCap (v : ℕ) (table : List MinNnfEntry) (a n' B_X mLo : ℕ)
-    (comps : List (List NnfTok)) (dec : List (ℕ × Bool)) (c rem : ℕ) : ℕ :=
-  totalExpScaledCap v table a dec comps * 2 ^ (a * n') +
-    2 * B_X * 2 ^ ((a + 1) * v) * binomTailScaled a n' c rem mLo
-
-/-- One greedy conditional-expectation decision step using `condPotCap`. -/
-@[expose]
-def chooseFreeStepCap (v : ℕ) (table : List MinNnfEntry) (a n' B_X mLo : ℕ)
-    (comps : List (List NnfTok)) (st : ChooseFreeState) (u : ℕ) : ChooseFreeState :=
-  let rem' := st.rem - 1
-  let pIn := condPotCap v table a n' B_X mLo comps ((u, true) :: st.dec) (st.freeCount + 1) rem'
-  let pOut := condPotCap v table a n' B_X mLo comps ((u, false) :: st.dec) st.freeCount rem'
-  if pIn ≤ pOut then ⟨(u, true) :: st.dec, st.freeCount + 1, rem'⟩
-  else ⟨(u, false) :: st.dec, st.freeCount, rem'⟩
-
-/-- Capped deterministic `(J, fixVars)` chooser agreeing with `chooseFreeSet`. -/
-@[expose]
-def chooseFreeSetCap (v : ℕ) (table : List MinNnfEntry) (a B_X mLo : ℕ)
-    (vLight : List ℕ) (comps : List (List NnfTok)) : List ℕ × List ℕ :=
-  let n' := vLight.length
-  let res := vLight.foldl (chooseFreeStepCap v table a n' B_X mLo comps) ⟨[], 0, n'⟩
-  let rawJ := vLight.filter fun u =>
-    match res.dec.find? fun p => decide (p.1 = u) with
-    | some (_, true) => true
-    | _ => false
-  let J := rawJ.take mLo
-  let fixVars := vLight.filter fun u => !(J.contains u)
-  (J, fixVars)
-
-theorem chooseFreeSetCap_eq {v a B_X mLo : ℕ} {table : List MinNnfEntry}
-    {vLight : List ℕ} {comps : List (List NnfTok)}
-    (hcomps : ∀ c ∈ comps, (varsOfNnfToks c).length ≤ v) :
-    chooseFreeSetCap v table a B_X mLo vLight comps =
-      chooseFreeSet v table a B_X mLo vLight comps := by
-  have htot : ∀ dec,
-      totalExpScaledCap v table a dec comps = totalExpScaled v table a dec comps := fun dec =>
-    congrArg List.sum <| List.map_congr_left fun c hc => by
-      simp only [compExpScaledCap, compExpScaled, Nat.min_eq_left (hcomps c hc)]
-  have hstep : chooseFreeStepCap v table a vLight.length B_X mLo comps =
-      chooseFreeStep v table a vLight.length B_X mLo comps := by
-    funext ⟨dec, c, rem⟩ u
-    simp only [chooseFreeStepCap, chooseFreeStep, condPotCap, condPot, htot]
-    rfl
-  unfold chooseFreeSetCap chooseFreeSet; simp only [hstep]
 
 private theorem chooseFreeStep_pot_le {v a n' B_X mLo : ℕ}
     (table : List MinNnfEntry) (comps : List (List NnfTok)) :
@@ -1468,36 +1383,24 @@ def partialOfFixList (n : ℕ) (fixVars : List ℕ) (z : BitString fixVars.lengt
 def assocOfFixList (fixVars : List ℕ) (z : List Bool) : List (ℕ × Bool) :=
   fixVars.zip z
 
-theorem find?_assocOfFixList {n : ℕ} {fixVars : List ℕ} (hnd : fixVars.Nodup)
+theorem find?_assocOfFixList {n : ℕ} {fixVars : List ℕ}
     (z : BitString fixVars.length) (i : Fin n) :
     ((assocOfFixList fixVars (List.ofFn z)).find? fun p => decide (p.1 = i.val)).map Prod.snd =
       partialOfFixList n fixVars z i := by
-  unfold assocOfFixList partialOfFixList
-  by_cases hi : i.val ∈ fixVars
-  · simp only [hi, ↓reduceDIte]
-    have hidx := List.idxOf_lt_length_of_mem hi
-    have hmem : (i.val, z ⟨fixVars.idxOf i.val, hidx⟩) ∈ fixVars.zip (List.ofFn z) := by
-      rw [show (i.val, z ⟨fixVars.idxOf i.val, hidx⟩) =
-        (fixVars.zip (List.ofFn z))[fixVars.idxOf i.val]'(by simp [hidx]) by
-          simp [List.getElem_zip, List.getElem_idxOf]]
-      exact List.getElem_mem _
-    cases hf : (fixVars.zip (List.ofFn z)).find? (fun p => decide (p.1 = i.val)) with
-    | none =>
-      have := List.find?_eq_none.1 hf _ hmem
-      simp at this
-    | some p =>
-      obtain ⟨k, hk, hpk⟩ := List.mem_iff_getElem.1 (List.mem_of_find?_eq_some hf)
-      have hp1 : p.1 = i.val := of_decide_eq_true (List.find?_eq_some_iff_append.1 hf).1
-      have hk' : k < fixVars.length := by simp at hk; omega
-      simp only [List.getElem_zip, List.getElem_ofFn] at hpk
-      have hfk : fixVars[k]'hk' = i.val := (congrArg Prod.fst hpk).trans hp1
-      have hk_eq : k = fixVars.idxOf i.val := by rw [← hfk, hnd.idxOf_getElem]
-      have hp2 : p.2 = z ⟨fixVars.idxOf i.val, hidx⟩ :=
-        (congrArg Prod.snd hpk).symm.trans (congrArg z (Fin.ext hk_eq))
-      simp [hp2]
-  · simp only [hi, ↓reduceDIte]
-    rw [List.find?_eq_none.2 fun p hp => by
-      simp only [decide_eq_true_eq]; exact fun h => hi (h ▸ (List.of_mem_zip hp).1)]; rfl
+  induction fixVars with
+  | nil => simp [assocOfFixList, partialOfFixList]
+  | cons u us ih =>
+    by_cases hiu : u = i.val
+    · subst hiu
+      simp [assocOfFixList, partialOfFixList]
+    · simp only [assocOfFixList, List.ofFn_succ, List.zip_cons_cons, List.find?_cons,
+        decide_eq_false hiu, partialOfFixList, List.mem_cons, Ne.symm hiu, false_or]
+      have hih := ih (fun j => z j.succ)
+      unfold assocOfFixList partialOfFixList at hih
+      rw [hih]
+      split_ifs with h
+      · simp [List.idxOf_cons_ne _ hiu]
+      · rfl
 
 private theorem partialOfFixList_update_ne {n : ℕ} {fixVars : List ℕ}
     (z : BitString fixVars.length) (j : Fin fixVars.length) (b : Bool)
@@ -1774,6 +1677,7 @@ private theorem compExpScaled_eq_sum_pi {n v cap a : ℕ}
       ((leafSize_nnfSimplify_le _).trans ((leafSize_nnfRestrict_le _ G).trans hGv))
     rw [hsz, hGr_ev]
   unfold compExpScaled; dsimp only
+  rw [List.take_of_length_le hus_le]
   change ((2 ^ ((a + 1) * (v - us.length)) *
       ((ternEnum us.length).map fun t => ternWeight a us dec t *
         canonLeafSize v (buildMinNnfTable v cap)

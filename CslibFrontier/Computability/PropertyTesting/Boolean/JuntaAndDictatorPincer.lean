@@ -25,7 +25,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.FriedgutJunta
 import CslibFrontier.Foundations.BooleanAnalysis.Linearity
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Probability.BitString.Rademacher

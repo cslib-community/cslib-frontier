@@ -42,7 +42,7 @@ and dynamic-programming exact leaf-minimal small-subformula canonicalizer (`buil
   simplification, evaluation, and syntactic restriction.
 * `canonWithTable_spec`: soundness, exact `Boolean.formulaSize` minimality, and variable-set
   preservation for the dynamic-programming canonicalizer.
-* `simplifyNnfStep_bounds`, `length_simplifyNnfToks_le`, `mem_simplifyNnfToks_enc_le_of_eleven`:
+* `simplifyNnfStep_bounds`, `length_simplifyNnfToks_le`, `mem_simplifyNnfToks_enc_le`:
   length and encoding-width bounds for single-pass token simplification.
 
 ## References
@@ -369,6 +369,28 @@ theorem eval_nnfRestrict {n : ℕ} (ρ : PartialAssignment (Fin n)) (F : DMFormu
     cases h : ρ i with
     | none => simp [PartialAssignment.fill_of_eq_none h]
     | some b => simp [PartialAssignment.fill_of_eq_some h]
+  | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, ihA, ihB]
+
+theorem leafSize_nnfRestrict_le {n : ℕ} (ρ : PartialAssignment (Fin n)) (G : DMFormula n) :
+    (nnfRestrict ρ G).leafSize ≤ G.leafSize := by
+  induction G with
+  | const _ => simp [nnfRestrict]
+  | lit i _ => cases hρ : ρ i <;> simp [nnfRestrict, hρ]
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
+    simp only [nnfRestrict, DMFormula.leafSize_and, DMFormula.leafSize_or]; omega
+
+theorem occ_nnfRestrict_eq_zero {n : ℕ} (ρ : PartialAssignment (Fin n))
+    {i : Fin n} (hi : ρ i ≠ none) (G : DMFormula n) :
+    (nnfRestrict ρ G).occ i = 0 := by
+  induction G with
+  | const _ => simp [nnfRestrict]
+  | lit j _ =>
+    by_cases hji : j = i
+    · subst hji
+      cases hρ : ρ j with
+      | none => exact absurd hρ hi
+      | some _ => simp [nnfRestrict, hρ]
+    · cases hρ : ρ j <;> simp [nnfRestrict, hρ, hji]
   | and _ _ ihA ihB | or _ _ ihA ihB => simp [nnfRestrict, ihA, ihB]
 
 private theorem map_substTok_nnfToTokens {n : ℕ} (ρ : PartialAssignment (Fin n))
@@ -1182,14 +1204,17 @@ theorem canonWithTable_spec {n v cap : ℕ}
     · obtain ⟨j, rfl, hj⟩ := exists_of_occ_nnfRename_ne_zero globMap hi
       simp [globMap, hGe_vars_lt j hj]
 
-private theorem mkBinNnfToks_bounds (isOr : Bool) {M : ℕ} (h11 : 11 ≤ M)
+private theorem mkBinNnfToks_bounds (isOr : Bool) {M : ℕ}
+    (hM : (if isOr then 11 else 9) ≤ M)
     {a b : List NnfTok}
     (ha : ∀ t ∈ a, (encNnfTok t).length ≤ M) (hb : ∀ t ∈ b, (encNnfTok t).length ≤ M) :
     let res := if isOr then mkOrNnfToks a b else mkAndNnfToks a b
     res.length ≤ a.length + b.length + 1 ∧ ∀ t ∈ res, (encNnfTok t).length ≤ M := by
-  have hconst : ∀ tag ≤ 5, (encNnfTok ⟨tag, 0⟩).length ≤ M := fun tag ht => by
-    rw [length_encNnfTok]; simp only [Nat.size_zero]; omega
-  cases isOr <;> simp only [Bool.false_eq_true, ↓reduceIte, mkAndNnfToks, mkOrNnfToks] <;>
+  have hconst : ∀ tag ≤ (if isOr then 5 else 4), (encNnfTok ⟨tag, 0⟩).length ≤ M := fun tag ht => by
+    rw [length_encNnfTok]; simp only [Nat.size_zero]
+    cases isOr <;> simp only [Bool.false_eq_true, ↓reduceIte] at ht hM <;> omega
+  cases isOr <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, mkAndNnfToks, mkOrNnfToks] at hconst ⊢ <;>
   · refine ⟨by
       split_ifs <;>
         (try simp only [List.length_cons, List.length_nil, List.length_append]) <;> omega,
@@ -1203,7 +1228,7 @@ private theorem mkBinNnfToks_bounds (isOr : Bool) {M : ℕ} (h11 : 11 ≤ M)
       · exact hconst _ (by decide)
       · exact (List.mem_append.1 ht').elim (ha t) (hb t)
 
-theorem simplifyNnfStep_bounds (l : List NnfTok) {M : ℕ} (h11 : 11 ≤ M)
+theorem simplifyNnfStep_bounds (l : List NnfTok) {M : ℕ}
     (hl : ∀ t ∈ l, (encNnfTok t).length ≤ M) :
     ∀ (stk : List (List NnfTok)),
       (∀ a ∈ stk, ∀ t ∈ a, (encNnfTok t).length ≤ M) →
@@ -1218,20 +1243,20 @@ theorem simplifyNnfStep_bounds (l : List NnfTok) {M : ℕ} (h11 : 11 ≤ M)
     have hstep : (simplifyNnfStep stk tok).length ≤ stk.length + 1 ∧
         ((simplifyNnfStep stk tok).map List.length).sum ≤ (stk.map List.length).sum + 1 ∧
         ∀ a ∈ simplifyNnfStep stk tok, ∀ t ∈ a, (encNnfTok t).length ≤ M := by
-      have hbin : ∀ (isOr : Bool),
+      have hbin : ∀ (isOr : Bool), (if isOr then 11 else 9) ≤ M →
           let next := match stk with
             | a :: b :: r' => (if isOr then mkOrNnfToks a b else mkAndNnfToks a b) :: r'
             | _ => stk
           next.length ≤ stk.length + 1 ∧
           (next.map List.length).sum ≤ (stk.map List.length).sum + 1 ∧
-          ∀ c ∈ next, ∀ t ∈ c, (encNnfTok t).length ≤ M := fun isOr => by
+          ∀ c ∈ next, ∀ t ∈ c, (encNnfTok t).length ≤ M := fun isOr hM => by
         cases stk with
         | nil => exact ⟨Nat.le_succ _, Nat.le_succ _, htok⟩
         | cons a r =>
           cases r with
           | nil => exact ⟨Nat.le_succ _, Nat.le_succ _, htok⟩
           | cons b r' =>
-            obtain ⟨hlen, htok'⟩ := mkBinNnfToks_bounds isOr h11
+            obtain ⟨hlen, htok'⟩ := mkBinNnfToks_bounds isOr hM
               (htok a (List.mem_cons_self ..))
               (htok b (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
             refine ⟨by simp, by simp only [List.map_cons, List.sum_cons]; omega,
@@ -1239,10 +1264,12 @@ theorem simplifyNnfStep_bounds (l : List NnfTok) {M : ℕ} (h11 : 11 ≤ M)
             rcases List.mem_cons.1 hc with rfl | hc'
             · exact htok' t ht
             · exact htok c (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hc')) t ht
+      have htok_len := hl tok (List.mem_cons_self ..)
+      rw [length_encNnfTok] at htok_len
       unfold simplifyNnfStep
-      split_ifs
-      · exact hbin false
-      · exact hbin true
+      split_ifs with h4 h5
+      · exact hbin false (by simp only [Bool.false_eq_true, ↓reduceIte]; omega)
+      · exact hbin true (by simp only [↓reduceIte]; omega)
       · refine ⟨by simp, by simp; omega, fun c hc t ht => ?_⟩
         rcases List.mem_cons.1 hc with rfl | hc'
         · exact (List.mem_singleton.1 ht) ▸ hl tok (List.mem_cons_self ..)
@@ -1256,9 +1283,8 @@ theorem length_simplifyNnfToks_le (toks : List NnfTok) :
     (simplifyNnfToks toks).length ≤ max 1 toks.length := by
   unfold simplifyNnfToks
   set B := listMax (fun t => (encNnfTok t).length) toks
-  obtain ⟨_, h2, _⟩ := simplifyNnfStep_bounds toks.reverse (M := B + 11) (by omega)
-    (fun t ht => (le_listMax (f := fun t => (encNnfTok t).length)
-      (List.mem_reverse.1 ht)).trans (by omega))
+  obtain ⟨_, h2, _⟩ := simplifyNnfStep_bounds toks.reverse (M := B)
+    (fun t ht => le_listMax (f := fun t => (encNnfTok t).length) (List.mem_reverse.1 ht))
     [] (fun _ h => by simp at h)
   cases h : toks.reverse.foldl simplifyNnfStep [] with
   | nil => simp
@@ -1268,10 +1294,10 @@ theorem length_simplifyNnfToks_le (toks : List NnfTok) :
       List.map_nil, List.sum_nil, Nat.zero_add] at h2 ⊢
     omega
 
-theorem mem_simplifyNnfToks_enc_le_of_eleven (toks : List NnfTok) {M : ℕ}
-    (h11 : 11 ≤ M) (hM : ∀ t ∈ toks, (encNnfTok t).length ≤ M) :
-    ∀ t ∈ simplifyNnfToks toks, (encNnfTok t).length ≤ M := by
-  obtain ⟨_, _, h3⟩ := simplifyNnfStep_bounds toks.reverse h11
+theorem mem_simplifyNnfToks_enc_le (toks : List NnfTok) {M : ℕ}
+    (hM : ∀ t ∈ toks, (encNnfTok t).length ≤ M) :
+    ∀ t ∈ simplifyNnfToks toks, (encNnfTok t).length ≤ max 5 M := by
+  obtain ⟨_, _, h3⟩ := simplifyNnfStep_bounds toks.reverse
     (fun t ht => hM t (List.mem_reverse.1 ht)) [] (fun _ h => by simp at h)
   intro t ht
   unfold simplifyNnfToks at ht
@@ -1284,6 +1310,6 @@ theorem mem_simplifyNnfToks_enc_le_of_eleven (toks : List NnfTok) {M : ℕ}
     omega
   | cons a rest' =>
     rw [hfd] at ht
-    exact h3 a (hfd ▸ List.mem_cons_self ..) t ht
+    exact (h3 a (hfd ▸ List.mem_cons_self ..) t ht).trans (le_max_right 5 M)
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT
