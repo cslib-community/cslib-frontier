@@ -504,7 +504,7 @@ private theorem phaseMat_singleton_eq_zero_of_ne {n : ℕ} {g : PhaseGateCode} {
     refine Circuit.matrix_eq_zero_of_ne (j := j) (fun pg hpg i hi => ?_) hne
     obtain ⟨q, hq, hpg⟩ := List.mem_filterMap.mp hpg
     simp only [List.mem_singleton] at hq; subst hq
-    exact hj (hi ▸ GateCode.wires_mem_of_toPlacedGate? hpg i)
+    exact hj (hi ▸ GateCode.mem_qubits_toPlacedGate? hpg i)
   | true =>
     have hyx : y ≠ x := fun h => hne (congrFun h j)
     simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil]

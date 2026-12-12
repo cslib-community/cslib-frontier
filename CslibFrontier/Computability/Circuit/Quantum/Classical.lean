@@ -68,13 +68,13 @@ theorem readBit_of_le (x : Fin m → Bool) {c : ℕ} (h : m ≤ c) : readBit x c
   readBit_of_lt x i.isLt
 
 /-- Updating qubit `q` to `b` changes only bit `q`. -/
-theorem readBit_update (x : Fin m → Bool) {q : ℕ} (hq : q < m) (b : Bool) (p : ℕ) :
-    readBit (Function.update x ⟨q, hq⟩ b) p = if p = q then b else readBit x p := by
+theorem readBit_update (x : Fin m → Bool) (q : Fin m) (b : Bool) (p : ℕ) :
+    readBit (Function.update x q b) p = if p = q.val then b else readBit x p := by
   by_cases hp : p < m
   · rw [readBit_of_lt _ hp, readBit_of_lt _ hp, Function.update_apply]
     exact if_congr Fin.ext_iff rfl rfl
   · rw [readBit_of_le _ (not_lt.mp hp), readBit_of_le _ (not_lt.mp hp),
-      ite_eq_right (by omega)]
+      ite_eq_right (by have := q.isLt; omega)]
 
 /-- Basis strings are equal when they have the same bits. -/
 theorem funext_readBit {x y : Fin m → Bool} (h : ∀ c, readBit x c = readBit y c) : x = y :=

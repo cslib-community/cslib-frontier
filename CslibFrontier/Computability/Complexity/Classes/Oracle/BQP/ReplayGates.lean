@@ -92,7 +92,7 @@ theorem classicalRun_moveBit {W dst src : ℕ} (hne : dst ≠ src) (hdst : dst <
       Function.update Y ⟨dst, hdst⟩ b := by
   set Y' := Function.update Y ⟨src, hsrc⟩ b
   have hY' (u : ℕ) : readBit Y' u = if u = src then b else readBit Y u :=
-    readBit_update Y hsrc b u
+    readBit_update Y ⟨src, hsrc⟩ b u
   set Z₁ := classicalStep (false, dst, [src]) Y'
   have hZ₁ (u : ℕ) : readBit Z₁ u = if u = dst then b else readBit Y' u := by
     rw [readBit_classicalStep]
@@ -256,70 +256,6 @@ theorem eval_query_ket_of_response_false {Q W : ℕ} (A : Set (List Bool))
         Function.update_of_ne (Fin.ne_of_val_ne hkQ),
         queryRegisters_symm_workspace emb q y w k hnot]
 
-/-- **Shifted reversible evaluation of a typed Boolean circuit**: when `Y₀` vanishes below `xB`
-and holds `w` (padded with zeros) on `xB .. xB + z`, running `Reversible.codes` shifted by `xB`
-preserves all wires below `xB` and places each Boolean output `j` on
-`xB + Reversible.outQubit z (C.code.2.getD j 0)`. -/
-theorem readBit_shiftedCodes_outQubit {W xB inW outW : ℕ}
-    (C : Circuits.Circuit Circuits.Boolean.signature inW outW)
-    (hz_le : xB + (inW + C.code.1.length + 1) ≤ W)
-    {w : List Bool} (hw : w.length = inW)
-    {Y₀ : Fin W → Bool}
-    (hlow : ∀ p < xB, readBit Y₀ p = false)
-    (hblk : ∀ p, xB ≤ p → p < xB + (inW + C.code.1.length + 1) →
-      readBit Y₀ p = w.getD (p - xB) false) :
-    let z := inW + C.code.1.length
-    let Y₁ := classicalRun ((Reversible.codes inW z C.code.1).map (GateCode.shift xB)) Y₀
-    (∀ p < xB, readBit Y₁ p = false) ∧
-      ∀ j : Fin outW,
-        readBit Y₁ (xB + Reversible.outQubit z (C.code.2.getD j.val 0)) =
-          C.eval Circuits.Boolean.interpretation (fun i => w[i.val]'(by omega)) j := by
-  dsimp only
-  set z := inW + C.code.1.length
-  have heval_sub : IsClassical (z + 1) (Reversible.codes inW z C.code.1) :=
-    Reversible.isClassical_codes le_rfl (Nat.lt_succ_self z)
-  set Y₁ := classicalRun ((Reversible.codes inW z C.code.1).map (GateCode.shift xB)) Y₀
-  have hY₁_eq : Y₁ = glue (blockEmb xB hz_le)
-      (classicalRun (Reversible.codes inW z C.code.1) (Y₀ ∘ blockEmb xB hz_le)) Y₀ :=
-    classicalRun_map_shift hz_le heval_sub Y₀
-  have hY₀_blk (p : ℕ) : readBit (Y₀ ∘ blockEmb xB hz_le) p = w.getD p false := by
-    by_cases hp : p < z + 1
-    · rw [readBit_of_lt _ hp, Function.comp_apply,
-        ← readBit_fin Y₀ (blockEmb xB hz_le ⟨p, hp⟩), blockEmb_apply_val]
-      rw [hblk (p + xB) (by omega) (by dsimp [z] at hp; omega), Nat.add_sub_cancel_right]
-    · rw [readBit_of_le _ (not_lt.mp hp), List.getD_eq_getElem?_getD,
-        List.getElem?_eq_none (by dsimp [z] at hp; omega), Option.getD_none]
-  refine ⟨fun p hp => ?_, fun j => ?_⟩
-  · rw [hY₁_eq, readBit_of_lt _ (by omega), glue_blockEmb_apply hz_le]
-    dsimp only
-    rw [dite_eq_right (by omega), ← readBit_of_lt Y₀ (by omega), hlow p hp]
-  · have hout_le : Reversible.outQubit z (C.code.2.getD j.val 0) ≤ z := by
-      unfold Reversible.outQubit; omega
-    have hp' : Reversible.outQubit z (C.code.2.getD j.val 0) < z + 1 := by omega
-    have hidxW : xB + Reversible.outQubit z (C.code.2.getD j.val 0) < W := by
-      dsimp [z] at hout_le; omega
-    rw [hY₁_eq, readBit_of_lt _ hidxW, glue_blockEmb_apply hz_le]
-    dsimp only
-    rw [dite_eq_left ⟨by omega, by dsimp [z] at hp'; omega⟩]
-    have hfin : (⟨xB + Reversible.outQubit z (C.code.2.getD j.val 0) - xB,
-        by dsimp [z] at hp'; omega⟩ : Fin (z + 1)) =
-        ⟨Reversible.outQubit z (C.code.2.getD j.val 0), hp'⟩ :=
-      Fin.ext (Nat.add_sub_cancel_left _ _)
-    rw [hfin,
-      ← readBit_fin (classicalRun (Reversible.codes inW z C.code.1) (Y₀ ∘ blockEmb xB hz_le)),
-      Reversible.readBit_classicalRun_codes le_rfl (Nat.lt_succ_self z) hw hY₀_blk]
-    dsimp only
-    have hwFin : (List.ofFn fun i : Fin inW => w[i.val]'(by omega)) = w := by
-      apply List.ext_getElem (by simp [hw])
-      intro i _ _; simp
-    rw [Circuits.Circuit.eval_eq_evalOutput, hwFin]
-    have hj_c2 : C.code.2.getD j.val 0 = (C.outputs j).toNat := by
-      simp [Circuits.Circuit.code, List.getD_eq_getElem?_getD, j.isLt]
-    have hout_z : (C.outputs j).toNat ≤ z := by
-      dsimp [z]; rw [Circuits.Circuit.length_code_fst]
-      exact (C.outputs j).toNat_lt.le
-    rw [hj_c2, Reversible.outQubit, min_eq_right hout_z, Circuits.Boolean.evalOutput]
-
 /-- Reversible classical gate codes evaluating a 1-output compiled Boolean circuit at offset `xB`
 and XORing its output bit `0` onto qubit `0`. -/
 @[expose] def compileBoolBitCodes (inW xB : ℕ)
@@ -353,12 +289,12 @@ theorem mem_accepting_classicalRun_compileBoolBitCodes {W xB inW : ℕ}
     classicalRun (compileBoolBitCodes inW xB C.code) Y₀ ∈ accepting W ↔
       C.eval Circuits.Boolean.interpretation (fun i => w[i.val]'(by omega)) 0 = true := by
   have hW_pos : 0 < W := by omega
-  obtain ⟨hY₁_low, hY₁_out⟩ := readBit_shiftedCodes_outQubit C hz_le hw hlow hblk
+  obtain ⟨hY₁_out_blk, hY₁_out⟩ := Reversible.readBit_shiftedCodes_outQubit C hz_le hw hblk
   rw [compileBoolBitCodes, mem_accepting hW_pos,
     ← readBit_of_lt (classicalRun _ Y₀) hW_pos, classicalRun_append]
   simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk, controls_mk,
     hW_pos, and_self, decide_true, Bool.true_and, List.all_cons, List.all_nil, Bool.and_true]
-  rw [hY₁_low 0 hxB, Bool.false_xor]
+  rw [hY₁_out_blk 0 (.inl hxB), hlow 0 hxB, Bool.false_xor]
   exact iff_of_eq (congrArg (· = true) (hY₁_out 0))
 
 /-- **Uncomputing copied query wires and shifted scratch wires after updating wire `Q`.** -/

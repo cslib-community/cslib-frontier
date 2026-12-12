@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
+public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
+import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -43,6 +45,8 @@ gate before converting it, so it runs in polynomial time
 * `Cslib.Quantum.Reversible.isClassical_codes`: the compiled circuit is classical.
 * `Cslib.Quantum.Reversible.readBit_classicalRun_codes`: it computes the wire values of the gate
   list.
+* `Cslib.Quantum.Reversible.readBit_shiftedCodes_outQubit`: shifted reversible evaluation of a
+  typed Boolean circuit preserves outside wires and places each output on its shifted `outQubit`.
 * `Cslib.Quantum.Reversible.computableInPolyTime_codes`: it is compiled in polynomial time.
 -/
 
@@ -222,6 +226,61 @@ theorem readBit_classicalRun_codes {n z : ℕ} {gates : List (Op × List ℕ)}
     simp only [List.length_append, List.length_singleton] at hz
     rw [codes_append_singleton, classicalRun_append, evalCode_append_singleton]
     exact readBit_classicalRun_gateCodes (by omega) hW (by simp [hxs]) (ih (by omega)) g p
+
+/-- **Shifted reversible evaluation of a typed Boolean circuit**: when `Y₀` holds `w` (padded with
+zeros) on `xB .. xB + inW + C.code.1.length`, running `Reversible.codes` shifted by `xB` preserves
+all wires outside that block and places each Boolean output `j` on
+`xB + Reversible.outQubit (inW + C.code.1.length) (C.code.2.getD j.val 0)`. -/
+theorem readBit_shiftedCodes_outQubit {W xB inW outW : ℕ}
+    (C : Circuits.Circuit Circuits.Boolean.signature inW outW)
+    (hz_le : xB + (inW + C.code.1.length + 1) ≤ W)
+    {w : List Bool} (hw : w.length = inW)
+    {Y₀ : Fin W → Bool}
+    (hblk : ∀ p, xB ≤ p → p < xB + (inW + C.code.1.length + 1) →
+      readBit Y₀ p = w.getD (p - xB) false) :
+    let z := inW + C.code.1.length
+    let Y₁ := classicalRun ((codes inW z C.code.1).map (GateCode.shift xB)) Y₀
+    (∀ p, p < xB ∨ xB + z < p → readBit Y₁ p = readBit Y₀ p) ∧
+      ∀ j : Fin outW,
+        readBit Y₁ (xB + outQubit z (C.code.2.getD j.val 0)) =
+          C.eval Circuits.Boolean.interpretation (fun i => w[i.val]'(by omega)) j := by
+  dsimp only
+  set z := inW + C.code.1.length
+  have hY₁_eq : classicalRun ((codes inW z C.code.1).map (GateCode.shift xB)) Y₀ =
+      glue (blockEmb xB hz_le)
+        (classicalRun (codes inW z C.code.1) (Y₀ ∘ blockEmb xB hz_le)) Y₀ :=
+    classicalRun_map_shift hz_le (isClassical_codes le_rfl (Nat.lt_succ_self z)) Y₀
+  have hY₀_blk (p : ℕ) : readBit (Y₀ ∘ blockEmb xB hz_le) p = w.getD p false := by
+    by_cases hp : p < z + 1
+    · rw [readBit_of_lt _ hp, Function.comp_apply,
+        ← readBit_fin Y₀ (blockEmb xB hz_le ⟨p, hp⟩), blockEmb_apply_val,
+        hblk (p + xB) (by omega) (by omega), Nat.add_sub_cancel_right]
+    · rw [readBit_of_le _ (not_lt.mp hp), List.getD_eq_default w false (by omega)]
+  refine ⟨fun p hp => ?_, fun j => ?_⟩
+  · by_cases hpW : p < W
+    · rw [hY₁_eq, readBit_of_lt _ hpW, glue_blockEmb_apply hz_le]
+      dsimp only
+      rw [dite_eq_right (by omega), ← readBit_of_lt Y₀ hpW]
+    · rw [readBit_of_le _ (not_lt.mp hpW), readBit_of_le _ (not_lt.mp hpW)]
+  · have hout_le : outQubit z (C.code.2.getD j.val 0) ≤ z := Nat.min_le_left _ _
+    rw [hY₁_eq, readBit_of_lt _ (by omega), glue_blockEmb_apply hz_le]
+    dsimp only
+    rw [dite_eq_left (by omega),
+      show (⟨xB + outQubit z (C.code.2.getD j.val 0) - xB, by omega⟩ : Fin (z + 1)) =
+        ⟨outQubit z (C.code.2.getD j.val 0), by omega⟩ from Fin.ext (Nat.add_sub_cancel_left _ _),
+      ← readBit_fin (classicalRun (codes inW z C.code.1) (Y₀ ∘ blockEmb xB hz_le)),
+      readBit_classicalRun_codes le_rfl (Nat.lt_succ_self z) hw hY₀_blk,
+      Circuits.Circuit.eval_eq_evalOutput,
+      show (List.ofFn fun i : Fin inW => w[i.val]'(by omega)) = w from
+        List.ext_getElem (by simp [hw]) fun _ _ _ => by simp]
+    have hj_c2 : C.code.2.getD j.val 0 = (C.outputs j).toNat := by
+      simp [Circuits.Circuit.code, List.getD_eq_getElem?_getD, j.isLt]
+    have hout_z : (C.outputs j).toNat ≤ z := by
+      dsimp only [z]
+      rw [Circuits.Circuit.length_code_fst]
+      exact (C.outputs j).toNat_lt.le
+    dsimp only
+    rw [hj_c2, outQubit, min_eq_right hout_z, Circuits.Boolean.evalOutput]
 
 /-! ### Polynomial time -/
 

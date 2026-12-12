@@ -362,27 +362,15 @@ private theorem classicalRun_update_of_avoid {W : ℕ} {gs : List GateCode} {q :
         Function.update (classicalStep g X) q b := by
       apply funext_readBit
       intro c
-      have hupd (Y : Fin W → Bool) (k : ℕ) :
-          readBit (Function.update Y q b) k = if k = q.val then b else readBit Y k := by
-        by_cases hk : k < W
-        · rw [readBit_of_lt _ hk, readBit_of_lt _ hk, Function.update_apply]
-          by_cases hkq : k = q.val
-          · simp [hkq]
-          · have hfin : (⟨k, hk⟩ : Fin W) ≠ q := fun heq => hkq (congrArg Fin.val heq)
-            simp [hfin, hkq]
-        · have hne : k ≠ q.val := by
-            have := q.isLt
-            omega
-          simp [readBit_of_le _ (not_lt.mp hk), hne]
       have hall :
           g.controls.all (readBit (Function.update X q b)) = g.controls.all (readBit X) := by
         rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
         refine ⟨fun h1 k hk => ?_, fun h1 k hk => ?_⟩
         · have hne : k ≠ q.val := fun heq => hg.2 (heq ▸ hk)
-          simpa [hupd, hne] using h1 k hk
+          simpa [readBit_update, hne] using h1 k hk
         · have hne : k ≠ q.val := fun heq => hg.2 (heq ▸ hk)
-          simpa [hupd, hne] using h1 k hk
-      rw [readBit_classicalStep, hall, hupd, hupd, readBit_classicalStep]
+          simpa [readBit_update, hne] using h1 k hk
+      rw [readBit_classicalStep, hall, readBit_update, readBit_update, readBit_classicalStep]
       by_cases hcq : c = q.val
       · subst hcq
         simp [hg.1.symm]

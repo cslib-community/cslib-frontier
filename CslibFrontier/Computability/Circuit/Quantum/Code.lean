@@ -176,36 +176,10 @@ theorem WellFormed.mono {m n : ℕ} {g : GateCode} (hg : WellFormed m g) (hmn : 
 theorem mem_qubits_toPlacedGate? {m : ℕ} {g : GateCode} {pg : PlacedGate m}
     (hpg : toPlacedGate? m g = some pg) (j : Fin pg.arity) :
     (pg.wires j : ℕ) ∈ g.qubits := by
-  match g, hpg with
-  | (true, t, []), hpg =>
-    simp only [toPlacedGate?] at hpg
-    split_ifs at hpg with h
-    cases Option.some.inj hpg
-    fin_cases j
-    exact List.mem_cons_self
-  | (false, t, []), hpg =>
-    simp only [toPlacedGate?] at hpg
-    split_ifs at hpg with h
-    cases Option.some.inj hpg
-    fin_cases j
-    exact List.mem_cons_self
-  | (false, t, [c]), hpg =>
-    simp only [toPlacedGate?] at hpg
-    split_ifs at hpg with h
-    cases Option.some.inj hpg
-    fin_cases j
-    · exact List.mem_cons_of_mem _ List.mem_cons_self
-    · exact List.mem_cons_self
-  | (false, t, [c₁, c₂]), hpg =>
-    simp only [toPlacedGate?] at hpg
-    split_ifs at hpg with h
-    cases Option.some.inj hpg
-    fin_cases j
-    · exact List.mem_cons_of_mem _ List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)
-    · exact List.mem_cons_self
-  | (true, _, _ :: _), hpg => simp [toPlacedGate?] at hpg
-  | (false, _, _ :: _ :: _ :: _), hpg => simp [toPlacedGate?] at hpg
+  obtain ⟨b, t, cs⟩ := g
+  (rcases b with _ | _ <;> rcases cs with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩ <;>
+    simp only [toPlacedGate?] at hpg <;> try split_ifs at hpg) <;>
+    cases hpg <;> fin_cases j <;> first | exact List.mem_cons_self .. | simp [qubits]
 
 /-- **Exactly the well-formed codes denote gates.** -/
 theorem isSome_toPlacedGate?_iff {g : GateCode} :

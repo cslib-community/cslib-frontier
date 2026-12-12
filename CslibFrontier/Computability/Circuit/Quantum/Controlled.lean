@@ -105,14 +105,6 @@ theorem Circuit.eval_projOutcomes_bit {C : Circuit m} {j : Fin m}
 
 namespace GateCode
 
-/-- The qubits of the gate denoted by a code are among the qubits the code names. -/
-theorem wires_mem_of_toPlacedGate? {b : Bool} {t : ℕ} {cs : List ℕ} {pg : PlacedGate m}
-    (h : toPlacedGate? m (b, t, cs) = some pg) (i : Fin pg.arity) :
-    (pg.wires i : ℕ) ∈ t :: cs := by
-  (rcases b with _ | _ <;> rcases cs with _ | ⟨c₁, _ | ⟨c₂, _ | _⟩⟩ <;>
-    simp only [toPlacedGate?] at h <;> try split_ifs at h) <;>
-    cases h <;> fin_cases i <;> first | exact List.mem_cons_self .. | simp
-
 /-- **A well-formed gate is its own inverse.** -/
 theorem eval_eval_of_toPlacedGate? {g : GateCode} {pg : PlacedGate m} (hg : WellFormed m g)
     (h : toPlacedGate? m g = some pg) (ψ : Qubits m) : pg.eval (pg.eval ψ) = ψ := by
@@ -164,7 +156,7 @@ theorem wires_ne_of_ofCodes {gs : List GateCode} {j : Fin m}
     ∀ pg ∈ ofCodes m gs, ∀ i, pg.wires i ≠ j := by
   intro pg hpg i hi
   obtain ⟨⟨b, t, cs⟩, hg, hpg⟩ := List.mem_filterMap.mp hpg
-  exact h b t cs hg (hi ▸ wires_mem_of_toPlacedGate? hpg i)
+  exact h b t cs hg (hi ▸ mem_qubits_toPlacedGate? hpg i)
 
 /-- **Running well-formed codes backwards undoes them.** -/
 theorem eval_ofCodes_reverse {gs : List GateCode} (h : ∀ g ∈ gs, WellFormed m g)

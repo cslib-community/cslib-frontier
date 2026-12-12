@@ -18,7 +18,7 @@ This module proves active-qubit register-width compaction for the library's nati
 `{H, NOT, CNOT, Toffoli}` gate codes (`Cslib.Quantum.compactGateCodes_exists`): any well-formed
 circuit of `S` gates on arbitrary positive register width `width ≥ 1` can be relabelled off qubits
 `0, …, max N 1 - 1` into width `width'` satisfying `max N 1 ≤ width' ≤ max N 1 + 3 * S` while
-preserving gate count, well-formedness, and acceptance probabilities on all `N`-bit inputs.
+preserving gate count, well-formedness, and acceptance probabilities on all inputs of length `≤ N`.
 
 ## Main results
 
@@ -61,7 +61,7 @@ private theorem onesProb_eq_of_mapWires {w₁ w₂ : ℕ} (h1 : 0 < w₁) (h2 : 
 /-- **Active-qubit width compaction for `GateCode` circuits:** any well-formed `GateCode` circuit
 `gs` on arbitrary width `width ≥ 1` can be relabelled off qubits `0, …, max N 1 - 1` into a compact
 register of width `max N 1 ≤ width' ≤ max N 1 + 3 * gs.length` with identical gate count and
-identical acceptance probability `onesProb width' gs' [0] u` on every `N`-bit input `u`. -/
+identical acceptance probability `onesProb width' gs' [0] u` on every input `u` of length `≤ N`. -/
 theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List GateCode}
     (hgs : ∀ g ∈ gs, g.WellFormed width) :
     ∃ (width' : ℕ) (gs' : List GateCode),
@@ -69,7 +69,7 @@ theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List Ga
       width' ≤ max N 1 + 3 * gs.length ∧
       gs'.length = gs.length ∧
       (∀ g ∈ gs', g.WellFormed width') ∧
-      ∀ u : List Bool, u.length = N → onesProb width' gs' [0] u = onesProb width gs [0] u := by
+      ∀ u : List Bool, u.length ≤ N → onesProb width' gs' [0] u = onesProb width gs [0] u := by
   set M := max N 1
   by_cases hlt : width < M
   · refine ⟨M, gs, le_rfl, Nat.le_add_right _ _, rfl, fun g hg => (hgs g hg).mono hlt.le,

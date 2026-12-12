@@ -254,14 +254,80 @@ theorem classicalRun_map_shift {W' W o : ℕ} (h : o + W' ≤ W) {gs : List Gate
     ψ.ofLp (GateCode.classicalRun (gs.map (GateCode.shift o)) Y)) hket
   simp only [ket_apply, ↓reduceIte, hne, one_ne_zero] at h0
 
-/-- Fiber-sum Bernoulli mixture identity for a disjoint circuit `rest` acting after a unit local
-state `φ` on `o .. o + m - 1` (`0 < o`) entangled with branch basis strings `XT`, `XF` agreeing
-with `X` on the block. -/
+/-- Complement embedding of `blockEmb o ho : Fin m ↪ Fin N` onto the remaining `N - m` qubits. -/
+private def blockComplEmb (o : ℕ) (ho : o + m ≤ N) : Fin (N - m) ↪ Fin N :=
+  ⟨fun j => if h : j.val < o then ⟨j.val, by omega⟩ else ⟨j.val + m, by omega⟩,
+    fun a b h => Fin.ext <| by
+      have hv := congrArg Fin.val h
+      dsimp only at hv
+      by_cases ha : a.val < o <;> by_cases hb : b.val < o <;>
+        simp only [ha, hb, ↓reduceDIte] at hv <;> omega⟩
+
+private theorem mem_range_blockComplEmb {o : ℕ} (ho : o + m ≤ N) (q : Fin N) :
+    (∃ j, blockComplEmb o ho j = q) ↔ q.val < o ∨ o + m ≤ q.val := by
+  have hval (j : Fin (N - m)) :
+      (blockComplEmb o ho j).val = if j.val < o then j.val else j.val + m := by
+    change (if h : j.val < o then (⟨j.val, by omega⟩ : Fin N) else ⟨j.val + m, by omega⟩).val = _
+    split_ifs <;> rfl
+  refine ⟨fun ⟨j, hj⟩ => by
+      have hv := (congrArg Fin.val hj).symm.trans (hval j)
+      split_ifs at hv <;> omega, ?_⟩
+  rintro (hq | hq)
+  · exact ⟨⟨q.val, by omega⟩, Fin.ext (by rw [hval, ite_eq_left hq])⟩
+  · exact ⟨⟨q.val - m, by omega⟩,
+      Fin.ext (by rw [hval, ite_eq_right (by dsimp; omega)]; dsimp; omega)⟩
+
+private theorem agreeOff_blockComplEmb {o : ℕ} (ho : o + m ≤ N) (Y Z : Fin N → Bool) :
+    AgreeOff (blockComplEmb o ho) Y Z ↔ Y ∘ blockEmb o ho = Z ∘ blockEmb o ho := by
+  refine ⟨fun h => funext fun i => h (blockEmb o ho i) fun j hj => ?_, fun h q hq => ?_⟩
+  · have := (mem_range_blockComplEmb ho (blockEmb o ho i)).mp ⟨j, hj⟩
+    simp at this
+    omega
+  · have hnot : ¬(q.val < o ∨ o + m ≤ q.val) := fun h' =>
+      let ⟨j, hj⟩ := (mem_range_blockComplEmb ho q).mpr h'
+      hq j hj
+    exact (show q = blockEmb o ho ⟨q.val - o, by omega⟩ from Fin.ext (by simp; omega)) ▸
+      congrFun h ⟨q.val - o, by omega⟩
+
+/-- A circuit whose gates only touch wires in the range of `e` factors through
+`Circuit.mapWires`. -/
+private theorem exists_mapWires_of_mem_range (e : Fin p ↪ Fin N) {C : Circuit N}
+    (hC : ∀ pg ∈ C, ∀ k, ∃ j, e j = pg.wires k) :
+    ∃ C' : Circuit p, Circuit.mapWires e C' = C := by
+  induction C with
+  | nil => exact ⟨[], rfl⟩
+  | cons pg C ih =>
+    obtain ⟨C', rfl⟩ := ih fun g hg => hC g (List.mem_cons_of_mem _ hg)
+    rcases pg with ⟨arity, gate, wires⟩
+    have hpg := hC ⟨arity, gate, wires⟩ List.mem_cons_self
+    let w : Fin arity ↪ Fin p := ⟨fun k => (hpg k).choose, fun k₁ k₂ h =>
+      wires.injective ((hpg k₁).choose_spec.symm.trans
+        ((congrArg e h).trans (hpg k₂).choose_spec))⟩
+    refine ⟨⟨arity, gate, w⟩ :: C', congrArg (· :: _) ?_⟩
+    simp only [PlacedGate.mapWires]
+    congr 1
+    exact Function.Embedding.ext fun k => (hpg k).choose_spec
+
+/-- Embedding a state along an embedding that fixes qubit `0` preserves acceptance probability. -/
+private theorem measureProb_embedState_accepting (hp : 0 < p) (hN : 0 < N)
+    (e : Fin p ↪ Fin N) (he0 : e ⟨0, hp⟩ = ⟨0, hN⟩) (x : Fin N → Bool) (ψ : Qubits p) :
+    measureProb (embedState e x ψ) (accepting N) = measureProb ψ (accepting p) := by
+  have hacc (y : Fin N → Bool) : y ∈ accepting N ↔ y ∘ e ∈ accepting p := by
+    rw [mem_accepting hN, mem_accepting hp, Function.comp_apply, he0]
+  have hsum {w : ℕ} (f : (Fin w → Bool) → ℝ) :
+      ∑ y ∈ accepting w, f y = ∑ y : Fin w → Bool, if y ∈ accepting w then f y else 0 := by
+    rw [← sum_filter, filter_mem_eq_inter, univ_inter]
+  rw [measureProb, measureProb, hsum, hsum]
+  refine (sum_congr rfl fun y _ => ?_).trans (sum_agreeOff_comp e x _)
+  rw [embedState_apply, if_congr (hacc y) rfl rfl]
+  split_ifs <;> simp
+
+/-- Bernoulli mixture identity for a circuit `rest` disjoint from `o .. o + m - 1` (`0 < o`)
+acting after a unit local state `φ` entangled with branch basis strings `XT`, `XF`. -/
 private theorem measureProb_disjoint_bernoulli {o : ℕ} (hm : 0 < m) (ho0 : 0 < o)
     (ho : o + m ≤ N) {rest : List GateCode}
     (hrest_disj : ∀ g ∈ rest, ∀ q ∈ g.qubits, q < o ∨ o + m ≤ q)
-    (X XT XF : Fin N → Bool) (hXT : XT ∘ blockEmb o ho = X ∘ blockEmb o ho)
-    (hXF : XF ∘ blockEmb o ho = X ∘ blockEmb o ho) (φ : Qubits m) (hφ : ‖φ‖ = 1) :
+    (XT XF : Fin N → Bool) (φ : Qubits m) (hφ : ‖φ‖ = 1) :
     measureProb (Circuit.eval (Circuit.ofCodes N rest)
         (∑ u : Fin m → Bool, φ.ofLp u •
           ket (glue (blockEmb o ho) u (if u ⟨0, hm⟩ then XT else XF)))) (accepting N) =
@@ -269,70 +335,53 @@ private theorem measureProb_disjoint_bernoulli {o : ℕ} (hm : 0 < m) (ho0 : 0 <
         measureProb (Circuit.eval (Circuit.ofCodes N rest) (ket XT)) (accepting N) +
       (1 - measureProb φ (accepting m)) *
         measureProb (Circuit.eval (Circuit.ofCodes N rest) (ket XF)) (accepting N) := by
-  have hrest_inv := Circuit.eval_ofCodes_glue_of_disjoint ho hrest_disj
   set e := blockEmb o ho
-  set Ψ := Circuit.eval (Circuit.ofCodes N rest)
-    (∑ u : Fin m → Bool, φ.ofLp u • ket (glue e u (if u ⟨0, hm⟩ then XT else XF)))
-  set ψT := Circuit.eval (Circuit.ofCodes N rest) (ket XT)
-  set ψF := Circuit.eval (Circuit.ofCodes N rest) (ket XF)
-  have hamp (Y : Fin N → Bool) :
-      Ψ.ofLp Y = φ.ofLp (Y ∘ e) * (if (Y ∘ e) ⟨0, hm⟩ then ψT else ψF).ofLp (glue e (X ∘ e) Y) := by
-    dsimp only [Ψ]
+  set e' := blockComplEmb o ho
+  obtain ⟨C', hC'⟩ :=
+    exists_mapWires_of_mem_range e' (C := Circuit.ofCodes N rest) fun pg hpg k => by
+      obtain ⟨g, hg, hto⟩ := List.mem_filterMap.mp hpg
+      exact (mem_range_blockComplEmb ho _).mpr
+        (hrest_disj g hg _ (GateCode.mem_qubits_toPlacedGate? hto k))
+  have heval (Z : Fin N → Bool) :
+      Circuit.eval (Circuit.ofCodes N rest) (ket Z) = embedState e' Z (C'.eval (ket (Z ∘ e'))) := by
+    rw [← hC']
+    conv_lhs => rw [← glue_self e' Z, ← embedState_ket]
+    exact Circuit.eval_mapWires_embedState C' e' Z (ket (Z ∘ e'))
+  set ψ : Bool → Qubits (N - m) := fun b => C'.eval (ket ((if b then XT else XF) ∘ e'))
+  have hcomp (u : Fin m → Bool) :
+      glue e u (if u ⟨0, hm⟩ then XT else XF) ∘ e' = (if u ⟨0, hm⟩ then XT else XF) ∘ e' :=
+    funext fun j => glue_of_not e _ _ fun i h => by
+      have := (mem_range_blockComplEmb ho (e i)).mp ⟨j, h.symm⟩
+      simp [e] at this
+      omega
+  have hpt (Y : Fin N → Bool) :
+      ‖(Circuit.eval (Circuit.ofCodes N rest)
+          (∑ u : Fin m → Bool,
+            φ.ofLp u • ket (glue e u (if u ⟨0, hm⟩ then XT else XF)))).ofLp Y‖ ^ 2 =
+        ∑ u : Fin m → Bool, ‖φ.ofLp u‖ ^ 2 *
+          ‖(embedState e' (glue e u XT) (ψ (u ⟨0, hm⟩))).ofLp Y‖ ^ 2 := by
     rw [map_sum, WithLp.ofLp_sum, Finset.sum_apply]
-    simp only [map_smul, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, hrest_inv, mul_ite,
-      mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    cases (Y ∘ e) ⟨0, hm⟩ <;> simp [ψT, ψF, hXT, hXF]
-  have hzero (b : Bool) (W : Fin N → Bool) (hW : W ∘ e ≠ X ∘ e) :
-      (if b then ψT else ψF).ofLp W = 0 := by
-    cases b
-    · have h := hrest_inv (X ∘ e) XF W
-      rwa [← hXF, glue_self, hXF, ite_eq_right hW] at h
-    · have h := hrest_inv (X ∘ e) XT W
-      rwa [← hXT, glue_self, hXT, ite_eq_right hW] at h
-  have hacc_off {Y W : Fin N → Bool} (h : AgreeOff e Y W) : Y ∈ accepting N ↔ W ∈ accepting N := by
-    rw [mem_accepting (by omega), mem_accepting (by omega),
-      h ⟨0, by omega⟩ fun i hi => by have := congrArg Fin.val hi; simp [e] at this; omega]
-  have hfib (W : Fin N → Bool) (hW : W ∈ accepting N) :
-      ∑ Y ∈ (accepting N).filter (fun Y => glue e (X ∘ e) Y = W), ‖Ψ.ofLp Y‖ ^ 2 =
-      ∑ u : Fin m → Bool, ‖φ.ofLp u‖ ^ 2 * ‖(if u ⟨0, hm⟩ then ψT else ψF).ofLp W‖ ^ 2 := by
-    by_cases hWX : W ∘ e = X ∘ e
-    · have hset : (accepting N).filter (fun Y => glue e (X ∘ e) Y = W) =
-          univ.filter (fun Y => AgreeOff e Y W) := by
-        ext Y
-        simp only [mem_filter, mem_univ, true_and]
-        refine ⟨fun ⟨_, h⟩ => h ▸ (agreeOff_glue e _ Y).symm, fun hA => ⟨(hacc_off hA).mpr hW, ?_⟩⟩
-        exact funext fun q => if hq : ∃ i, e i = q then by
-            obtain ⟨i, rfl⟩ := hq
-            exact (glue_apply_emb e (X ∘ e) Y i).trans (congrFun hWX i).symm
-          else (glue_of_not e _ _ (forall_not_of_not_exists hq)).trans
-            (hA q (forall_not_of_not_exists hq))
-      rw [hset, sum_filter]
-      refine (sum_congr rfl fun Y _ => ?_).trans (sum_agreeOff_comp e W _)
-      by_cases hA : AgreeOff e Y W
-      · have hgl : glue e (X ∘ e) Y = W :=
-          (mem_filter.mp ((Finset.ext_iff.mp hset Y).mpr (mem_filter.mpr ⟨mem_univ _, hA⟩))).2
-        simp [hA, hamp Y, hgl, mul_pow]
-      · simp [hA]
-    · have h0 : ∀ Y ∈ (accepting N).filter (fun Y => glue e (X ∘ e) Y = W), ‖Ψ.ofLp Y‖ ^ 2 = 0 :=
-        fun Y hY => False.elim (hWX (by rw [← (mem_filter.mp hY).2, glue_comp]))
-      simp [sum_eq_zero h0, hzero _ W hWX]
-  rw [measureProb, ← sum_fiberwise_of_maps_to (g := fun Y => glue e (X ∘ e) Y) (t := accepting N)
-    (fun Y hY => (hacc_off (agreeOff_glue e _ Y).symm).mp hY), sum_congr rfl hfib, sum_comm]
+    simp only [map_smul, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, heval, hcomp,
+      embedState_apply, e, e', ψ, agreeOff_blockComplEmb, glue_comp, mul_ite, mul_zero, sum_ite_eq,
+      mem_univ, ↓reduceIte, norm_mul, mul_pow, apply_ite (‖·‖ ^ 2), norm_zero,
+      zero_pow two_ne_zero]
+  have hmp := measureProb_embedState_accepting (by omega) (by omega) e'
+    (show e' ⟨0, by omega⟩ = ⟨0, by omega⟩ from dite_eq_left ho0)
+  rw [measureProb, sum_congr rfl fun Y _ => hpt Y, sum_comm]
   simp_rw [← mul_sum]
-  rw [← sum_filter_add_sum_filter_not univ (fun u : Fin m → Bool => u ∈ accepting m)]
+  change ∑ u : Fin m → Bool, ‖φ.ofLp u‖ ^ 2 *
+      measureProb (embedState e' (glue e u XT) (ψ (u ⟨0, hm⟩))) (accepting N) = _
+  simp_rw [hmp]
   have hpart (b : Bool) (S : Finset (Fin m → Bool)) (hS : ∀ u ∈ S, u ⟨0, hm⟩ = b) :
-      ∑ u ∈ S, ‖φ.ofLp u‖ ^ 2 *
-          ∑ W ∈ accepting N, ‖(if u ⟨0, hm⟩ then ψT else ψF).ofLp W‖ ^ 2 =
-        measureProb φ S * measureProb (if b then ψT else ψF) (accepting N) := by
-    rw [measureProb, measureProb, sum_mul]
+      ∑ u ∈ S, ‖φ.ofLp u‖ ^ 2 * measureProb (ψ (u ⟨0, hm⟩)) (accepting (N - m)) =
+        measureProb φ S * measureProb (ψ b) (accepting (N - m)) := by
+    rw [measureProb, sum_mul]
     exact sum_congr rfl fun u hu => by rw [hS u hu]
-  rw [hpart true _ (fun u hu => (mem_accepting hm).mp (mem_filter.mp hu).2),
-    hpart false _ (fun u hu =>
-      Bool.eq_false_iff.mpr (mt (mem_accepting hm).mpr (mem_filter.mp hu).2)),
-    filter_mem_eq_inter, univ_inter,
-    show univ.filter (· ∉ accepting m) = (accepting m)ᶜ by ext u; simp,
-    measureProb_compl, hφ, one_pow]
-  simp only [↓reduceIte, Bool.false_eq_true]
+  rw [← sum_add_sum_compl (accepting m),
+    hpart true _ fun u hu => (mem_accepting hm).mp hu,
+    hpart false _ fun u hu => Bool.eq_false_iff.mpr (mt (mem_accepting hm).mpr (mem_compl.mp hu)),
+    measureProb_compl, hφ, one_pow, heval XT, heval XF, hmp, hmp]
+  rfl
 
 /-- **Single-query deferred-measurement decoherence identity**: running a well-formed circuit `gs`
 on a disjoint block `o .. o + m - 1`, copying its answer qubit `o` into a fresh `|0⟩` wire `dst`
@@ -355,12 +404,11 @@ theorem measureProb_disjoint_oracle_step {o dst : ℕ} {gs rest : List GateCode}
     Circuit.ofCodes_append, Circuit.ofCodes_append, Circuit.eval_append, Circuit.eval_append,
     Circuit.ofCodes_map_shift ho hgs]
   set φ_out : Qubits m := Circuit.run (Circuit.ofCodes m gs) (X ∘ blockEmb o ho)
-  have hrun : Circuit.eval ((Circuit.ofCodes m gs).mapWires (blockEmb o ho)) (ket X) =
-      embedState (blockEmb o ho) X φ_out := by
-    conv_lhs => rw [← glue_self (blockEmb o ho) X]
-    rw [← embedState_ket, Circuit.eval_mapWires_embedState]
-    rfl
-  rw [hrun]
+  have hX : ket X = embedState (blockEmb o ho) X (ket (X ∘ blockEmb o ho)) := by
+    rw [embedState_ket, glue_self]
+  rw [show Circuit.eval ((Circuit.ofCodes m gs).mapWires (blockEmb o ho)) (ket X) =
+      embedState (blockEmb o ho) X φ_out from
+    hX ▸ Circuit.eval_mapWires_embedState (Circuit.ofCodes m gs) (blockEmb o ho) X _]
   by_cases hdst_in : o ≤ dst ∧ dst < o + m
   · have hcnot_map : Circuit.ofCodes N [(false, dst, [o])] =
         (Circuit.ofCodes m [(false, dst - o, [0])]).mapWires (blockEmb o ho) := by
@@ -373,26 +421,24 @@ theorem measureProb_disjoint_oracle_step {o dst : ℕ} {gs rest : List GateCode}
           (by simpa using GateCode.wellFormed_cnot (by omega) hm (by omega))
     have hconst (φ : Qubits m) (hφ : ‖φ‖ = 1) :
         measureProb (Circuit.eval (Circuit.ofCodes N rest) (embedState (blockEmb o ho) X φ))
-            (accepting N) =
+          (accepting N) =
           measureProb (Circuit.eval (Circuit.ofCodes N rest) (ket X)) (accepting N) := by
-      have h := measureProb_disjoint_bernoulli hm ho0 ho hrest_disj X X X rfl rfl φ hφ
-      simp only [ite_self, ← embedState_eq_sum, ← add_mul, add_sub_cancel, one_mul] at h
-      exact h
+      simpa only [ite_self, ← embedState_eq_sum, ← add_mul, add_sub_cancel, one_mul] using
+        measureProb_disjoint_bernoulli hm ho0 ho hrest_disj X X φ hφ
     have hR : ket (Function.update X ⟨dst, hdst⟩ true) =
         embedState (blockEmb o ho) X
           (ket (Function.update X ⟨dst, hdst⟩ true ∘ blockEmb o ho)) := by
-      rw [embedState_ket]
-      congr 1
-      refine (glue_comp_of_agreeOff fun j hj => Function.update_of_ne (fun h => ?_) _ _).symm
-      exact hj ⟨dst - o, by omega⟩ (Fin.ext (by simp [h, Nat.sub_add_cancel hdst_in.1]))
+      rw [embedState_ket, glue_comp_of_agreeOff fun j hj => Function.update_of_ne (fun h =>
+        hj ⟨dst - o, by omega⟩ (Fin.ext (by simp [h, Nat.sub_add_cancel hdst_in.1]))) _ _]
     rw [hcnot_map, Circuit.eval_mapWires_embedState,
       hconst _ (by rw [LinearIsometryEquiv.norm_map, Circuit.norm_run]),
       hR, hconst _ (norm_ket _), ← add_mul, add_sub_cancel, one_mul]
-  · have hne_dst : ∀ i : Fin m, blockEmb o ho i ≠ ⟨dst, hdst⟩ := fun i h =>
-      hdst_in (by have := congrArg Fin.val h; simp at this; omega)
-    have hcnot_cl : GateCode.IsClassical N [(false, dst, [o])] := fun g hg => by
-      rw [List.mem_singleton.mp hg]
-      exact ⟨rfl, GateCode.wellFormed_cnot hdst (by omega) (by omega)⟩
+  · have hne_dst (i : Fin m) (h : blockEmb o ho i = ⟨dst, hdst⟩) : False := by
+      have := congrArg Fin.val h
+      simp at this
+      omega
+    have hcnot_cl : GateCode.IsClassical N [(false, dst, [o])] :=
+      List.forall_mem_singleton.mpr ⟨rfl, GateCode.wellFormed_cnot hdst (by omega) (by omega)⟩
     have hcnot_u (u : Fin m → Bool) :
         Circuit.eval (Circuit.ofCodes N [(false, dst, [o])]) (ket (glue (blockEmb o ho) u X)) =
           ket (glue (blockEmb o ho) u
@@ -407,13 +453,11 @@ theorem measureProb_disjoint_oracle_step {o dst : ℕ} {gs rest : List GateCode}
         ↓reduceDIte, List.all_cons, List.all_nil, Bool.and_true, hread_o,
         glue_of_not _ _ _ hne_dst, hXdst, Bool.false_xor, glue_update_of_not _ _ _ hne_dst]
       cases u ⟨0, hm⟩
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [Function.update_eq_self_iff.mpr hXdst.symm]
+      · rw [ite_eq_right Bool.false_ne_true, Function.update_eq_self_iff.mpr hXdst.symm]
       · rfl
     rw [embedState_eq_sum, map_sum]
     simp only [map_smul, hcnot_u]
-    exact measureProb_disjoint_bernoulli hm ho0 ho hrest_disj X
-      (Function.update X ⟨dst, hdst⟩ true) X
-      (funext fun i => Function.update_of_ne (hne_dst i) _ _) rfl φ_out (Circuit.norm_run _ _)
+    exact measureProb_disjoint_bernoulli hm ho0 ho hrest_disj
+      (Function.update X ⟨dst, hdst⟩ true) X φ_out (Circuit.norm_run _ _)
 
 end Cslib.Quantum
