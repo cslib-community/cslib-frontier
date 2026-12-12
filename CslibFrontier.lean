@@ -8120,6 +8120,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.ShelahHalesJewett
 public import CslibFrontier.Foundations.Data.Fin.Embedding
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.InputTrie
+public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BridgeMath
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedAlgebraBridge
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ToeplitzScheduleLP
