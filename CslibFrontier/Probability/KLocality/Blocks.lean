@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
+import Mathlib.Data.Sum.Basic
 import Mathlib.Logic.Equiv.Prod
 import Mathlib.Logic.Equiv.Sum
 
@@ -307,16 +308,11 @@ theorem localizationComplexity_independent_bounds (k : ℕ) (p : PMF (ι → Boo
       (fun _ => q))
     have he : (bindBlocks p fun _ => q).map (fun z => z ∘ Equiv.sumComm κ ι) =
         bindBlocks q fun _ => p := by
-      simp only [bindBlocks, PMF.map_bind, PMF.map_comp]
-      simp only [PMF.map, Function.comp_def]
-      rw [PMF.bind_comm]
-      congr 1
-      funext x
-      congr 1
-      funext y
-      congr 1
-      funext i
-      cases i <;> rfl
+      have hs (x : ι → Bool) :
+          (fun z : (ι ⊕ κ) → Bool => z ∘ Equiv.sumComm κ ι) ∘ Sum.elim x =
+            fun y => Sum.elim y x := funext fun _ => Sum.elim_swap
+      simp only [bindBlocks, PMF.map_bind, PMF.map_comp, hs]
+      exact PMF.bind_comm p q fun a b => PMF.pure (Sum.elim b a)
     refine le_trans ?_ (localizationComplexity_reindex_le (Equiv.sumComm κ ι) _)
     rw [he]
     exact localizationComplexity_le_bindBlocks q.support_nonempty.choose_spec (fun _ => p)
