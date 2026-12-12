@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.GameTheory.Market.Production
-import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.GameTheory.Market.Existence
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
