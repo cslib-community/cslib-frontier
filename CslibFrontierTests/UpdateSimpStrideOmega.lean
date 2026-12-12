@@ -125,7 +125,7 @@ end StrideOmegaTests
 /-! ## 2. `update_simp` and `reduceUpdate`: linear conditional peeling & `let` sharing -/
 
 /-- Sample map update with nested `let`-bound conditional writes, modeling `gmPushSlab`. -/
-def sampleChain (S : ℕ) (f : ℕ → ℕ) (b q p : ℕ) : ℕ → ℕ :=
+private def sampleChain (S : ℕ) (f : ℕ → ℕ) (b q p : ℕ) : ℕ → ℕ :=
   let f₁ := Function.update (Function.update f (100 + 2 * p) b) (100 + 2 * p + 1) q
   let f₂ := if 0 < q then Function.update f₁ (50 + p) 99 else f₁
   let f₃ := if q < S then Function.update f₂ (10 + b * S + q) p else f₂
@@ -151,7 +151,7 @@ example (S : ℕ) (f : ℕ → ℕ) (b q p : ℕ) :
 
 /-- Deep `let`-chain of 12 independent undecided conditional updates: `split_ifs` would create
 `2 ^ 12 = 4096` branches, whereas `update_simp` peels linearly in `O(12)` steps. -/
-def deepChain (P : ℕ → Prop) [DecidablePred P] (f : ℕ → ℕ) : ℕ → ℕ :=
+private def deepChain (P : ℕ → Prop) [DecidablePred P] (f : ℕ → ℕ) : ℕ → ℕ :=
   let g1 := if P 1 then Function.update f 1 10 else f
   let g2 := if P 2 then Function.update g1 2 20 else g1
   let g3 := if P 3 then Function.update g2 3 30 else g2
@@ -355,17 +355,17 @@ private def letWrappedData (x : Data 4) : Data 4 :=
 
 -- `let`-wrapped projection push and `update_simp using` elaboration (`⟨...⟩`, `.inl`, `at`+`using`,
 -- `try` / `fail_if_success` recovery, explicit `?_` subgoals, and `_` rejection)
-example (x : Data 4) (i : Fin 4) (_ : 2 ≤ i.val) (a : ℕ) (h1 : x.mem a = 5) (h2 : x.regs 0 = 7)
-    (ha : a < 5) (hp : ∀ k, k < 5 → x.mem k = 5) (hbad : a = 99) :
+example (x : Data 4) (i : Fin 4) (_ : 2 ≤ i.val) (a b : ℕ) (h1 : x.mem a = 5) (h2 : x.regs 0 = 7)
+    (ha : a < 5) (hp : ∀ k, k < 5 → x.mem k = 5) (_hbad : b = 99) :
     (letWrappedData x).regs i = x.regs i ∧
       ((x.write (a + 1) 9).mem a = 5 ∧ (x.set 1 3).regs 0 = 7) ∧
       ((x.write (a + 1) 9).mem a = 5 ∨ False) ∧
       (x.write (a + 1) 9).mem a = 5 ∧ (x.write (a + 1) 9).mem a = 5 := by
   refine ⟨by update_simp [letWrappedData], ?_, ?_, ?_, ?_⟩
   · fail_if_success update_simp at h1 using h1
-    try update_simp using ⟨hbad, hbad⟩
+    try update_simp using ⟨_hbad, _hbad⟩
     update_simp using ⟨h1, h2⟩
-  · fail_if_success update_simp using .inl hbad
+  · fail_if_success update_simp using .inl _hbad
     update_simp using .inl h1
   · fail_if_success update_simp using hp a _
     update_simp using hp a ?_

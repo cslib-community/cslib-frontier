@@ -187,15 +187,13 @@ uniformly in `ddhFixedURerandomize` ([BonehShoup2023], Exercise 10.8, p. 425). -
   return F.ddhFixedURerandomize d u v w σ τ
 
 /-- The real DDH pair distribution `(β • g, (α * β) • g)` for a fixed first exponent `α`. -/
-@[expose]
-noncomputable def ddhFixedURealLaw (d : F.Desc) (α : ZMod (F.order d)) :
+@[expose] noncomputable def ddhFixedURealLaw (d : F.Desc) (α : ZMod (F.order d)) :
     PMF (F.Carrier d × F.Carrier d) := do
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   return (β • F.generator d, (α * β) • F.generator d)
 
 /-- The random pair distribution `(β • g, γ • g)` on `F.Carrier d × F.Carrier d`. -/
-@[expose]
-noncomputable def ddhFixedURandomLaw (d : F.Desc) :
+@[expose] noncomputable def ddhFixedURandomLaw (d : F.Desc) :
     PMF (F.Carrier d × F.Carrier d) := do
   let β ← PMF.uniformOfFintype (ZMod (F.order d))
   let γ ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -1056,16 +1054,9 @@ noncomputable def multiDDHRandomGame (setup : ℕ → PMF F.Desc) (secretCount p
 `secretCount`, and pair-count schedule `pairCount` ([BonehShoup2023], Exercise 10.11, p. 426):
 every PPT `MultiDDHDistinguisher` has negligible advantage between `multiDDHRealGame` and
 `multiDDHRandomGame`. -/
-@[expose]
-def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) : Prop :=
+@[expose] def MultiDDH (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
     (F.multiDDHRandomGame setup secretCount pairCount) MultiDDHDistinguisher.IsPPT
-
-/-- Characterization of `MultiDDH` in terms of `Game.Indistinguishable`. -/
-@[simp] theorem multiDDH_iff (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ) :
-    F.MultiDDH setup secretCount pairCount ↔
-      Game.Indistinguishable (F.multiDDHRealGame setup secretCount pairCount)
-        (F.multiDDHRandomGame setup secretCount pairCount) MultiDDHDistinguisher.IsPPT := Iff.rfl
 
 /-- Executable reduction from two-parameter $(n, m)$ Multi-DDH (I) to DDH ([BonehShoup2023],
 Exercise 10.11, p. 426): given a single candidate DDH triple `(u, v, w)`, generate `secretCount n`

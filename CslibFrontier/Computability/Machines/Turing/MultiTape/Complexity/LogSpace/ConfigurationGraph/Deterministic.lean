@@ -80,8 +80,8 @@ theorem registerStepWith_of_edgeWithSymbol {ntm : MultiTapeNTM k Bool State}
   · exact .inl ⟨hc, rfl⟩
   · simp only [matchesEntry, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
       List.mem_ofFn, id_eq] at hm
-    refine .inr ⟨t.1, t.2.1, t.2.2.1, t.2.2.2, (mem_instructions ntm t).mp ht, hm.1.1, hm.1.2,
-      fun i => of_decide_eq_true (hm.2 _ ⟨i, rfl⟩), ?_⟩
+    refine .inr ⟨t.state, t.input, t.workTapes, t.action, (mem_instructions ntm t).mp ht,
+      hm.1.1, hm.1.2, fun i => of_decide_eq_true (hm.2 _ ⟨i, rfl⟩), ?_⟩
     have hf := fitsB_eq_true.mp hfit
     funext i
     exact Cslib.Radix.component_pack hf i
