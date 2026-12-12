@@ -389,7 +389,7 @@ private theorem cd2x2_tatonnement_lyapunov_and_convergence :
 private theorem cobbDouglas_nonneg_continuous_and_hp0_tendsto :
     Continuous (cobbDouglasUtility (![0, 1] : Fin 2 → ℝ)) ∧
       ∀ p : ℝ → Fin 2 → ℝ, p 0 = ![1, 1] →
-        IsContinuousTatonnementOn cd2x2.excessDemandFn (fun g z => (1 : ℝ) * z) (Set.Ici 0) p →
+        IsContinuousTatonnementOn cd2x2.excessDemandFn (fun _ z => (1 : ℝ) * z) (Set.Ici 0) p →
         ∃ c : ℝ, 0 < c ∧ Tendsto p atTop (𝓝 (c • (![7, 10] : Fin 2 → ℝ))) := by
   refine ⟨continuous_cobbDouglasUtility fun g => by fin_cases g <;> norm_num,
     fun p hp0 hode => ?_⟩
