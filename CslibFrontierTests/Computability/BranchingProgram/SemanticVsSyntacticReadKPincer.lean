@@ -225,7 +225,7 @@ example :
       1 ≤ #(A.filter fun u => μ u ∈ B) := by
   intro A B
   obtain ⟨μ, hprop, hcross⟩ := exists_perfectMatching_crossEdges_ge (m := 2) (s := 2) (r := 1)
-    (by decide) (by decide) (by decide) (by decide) [(A, B)]
+    (by decide) (by decide) (by decide) [(A, B)]
     (fun p hp => by
       simp only [List.mem_singleton] at hp
       subst hp

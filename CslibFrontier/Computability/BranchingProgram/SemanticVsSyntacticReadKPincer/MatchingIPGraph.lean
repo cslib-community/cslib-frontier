@@ -87,35 +87,6 @@ theorem matchingEdgeIdx_symm {m : ℕ} (u v : Fin (2 * m)) (hne : u ≠ v) :
   dsimp only [matchingEdgeIdx]
   rw [Nat.min_comm, Nat.max_comm]
 
-private theorem tri_div_two_add (b : ℕ) (hb : 1 ≤ b) :
-    b * (b - 1) / 2 + b = (b + 1) * b / 2 := by
-  have heven : 2 ∣ b * (b - 1) := by
-    rcases Nat.even_or_odd b with ⟨k, hk⟩ | ⟨k, hk⟩
-    · refine ⟨k * (b - 1), ?_⟩
-      subst hk
-      ring
-    · refine ⟨b * k, ?_⟩
-      have hsub : b - 1 = 2 * k := by omega
-      rw [hsub]
-      ring
-  have h1 : 2 * (b * (b - 1) / 2 + b) = 2 * ((b + 1) * b / 2) := by
-    have he2 : 2 ∣ (b + 1) * b := by
-      rcases Nat.even_or_odd b with ⟨k, hk⟩ | ⟨k, hk⟩
-      · refine ⟨(b + 1) * k, ?_⟩
-        subst hk
-        ring
-      · refine ⟨(k + 1) * b, ?_⟩
-        have hadd : b + 1 = 2 * (k + 1) := by omega
-        rw [hadd]
-        ring
-    rw [Nat.mul_add, Nat.mul_div_cancel' heven, Nat.mul_div_cancel' he2]
-    cases b with
-    | zero => omega
-    | succ b' =>
-      simp only [Nat.add_sub_cancel]
-      ring
-  omega
-
 /-- Two distinct vertex pairs map to the same `matchingEdgeIdx` iff they represent the same
 unordered edge. -/
 theorem matchingEdgeIdx_eq_iff {m : ℕ} {u₁ v₁ u₂ v₂ : Fin (2 * m)}
@@ -147,8 +118,12 @@ theorem matchingEdgeIdx_eq_iff {m : ℕ} {u₁ v₁ u₂ v₂ : Fin (2 * m)}
       have htri_lt : ∀ {a x y : ℕ}, a < x → x < y →
           x * (x - 1) / 2 + a < y * (y - 1) / 2 := fun {a x y} hax hxy => by
         have h1 : x * (x - 1) / 2 + a < (x + 1) * x / 2 := by
-          rw [← tri_div_two_add x (by omega)]
-          omega
+          cases x with
+          | zero => omega
+          | succ x' =>
+            have heq : (x' + 1 + 1) * (x' + 1) = (x' + 1) * x' + (x' + 1) * 2 := by ring
+            rw [Nat.add_sub_cancel, heq, Nat.add_mul_div_right _ _ Nat.two_pos]
+            omega
         have h2 : (x + 1) * x / 2 ≤ y * (y - 1) / 2 :=
           Nat.div_le_div_right (Nat.mul_le_mul hxy (by omega))
         omega

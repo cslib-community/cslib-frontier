@@ -460,13 +460,13 @@ end GreedyCross
 /-! ### Main simultaneous cross-edge existence theorem -/
 
 /-- **Pure-`ℕ` simultaneous cross-edge existence for fixed-point-free involutions**: for any list
-`feet` of disjoint pairs `(A, B)` of cardinality `≥ s` in `Fin (2 * m)` (`1 ≤ s ≤ m`, `1 ≤ r ≤
+`feet` of disjoint pairs `(A, B)` of cardinality `≥ s` in `Fin (2 * m)` (`s ≤ m`, `1 ≤ r ≤
 (s + 1) / 2`), if `feet.length * 2 ^ (r - 1) * (8 * m - s) ^ ((s + 1) / 2) <
 (8 * m) ^ ((s + 1) / 2)`, there exists a fixed-point-free involution `μ : Equiv.Perm (Fin (2 * m))`
 (`∀ u, μ (μ u) = u ∧ μ u ≠ u`) satisfying `r ≤ #{u ∈ p.fst | μ u ∈ p.snd}` for every
 `p ∈ feet`. -/
 theorem exists_perfectMatching_crossEdges_ge {m s r : ℕ}
-    (_hs1 : 1 ≤ s) (hsm : s ≤ m) (hr1 : 1 ≤ r) (hrs : r ≤ (s + 1) / 2)
+    (hsm : s ≤ m) (hr1 : 1 ≤ r) (hrs : r ≤ (s + 1) / 2)
     (feet : List (Finset (Fin (2 * m)) × Finset (Fin (2 * m))))
     (hdisj : ∀ p ∈ feet, Disjoint p.fst p.snd)
     (hleft : ∀ p ∈ feet, s ≤ p.fst.card)

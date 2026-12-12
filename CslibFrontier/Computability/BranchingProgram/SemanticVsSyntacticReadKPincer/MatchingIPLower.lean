@@ -1103,7 +1103,6 @@ theorem matchingIP_readK_nbp_coNbp_lower_bound {m V k : ℕ} (hk : 1 ≤ k)
       (fun l hl i => by convert hread l hl (Sum.inr i)) h2m_ge
   set s := (2 * m) / (16 * 2 ^ k)
   have hs_eq : s = m / (8 * 2 ^ k) := div_sixteen_mul_two_pow m k
-  have hs1 : 1 ≤ s := by omega
   have hsm : s ≤ m := by
     rw [hs_eq]
     exact Nat.div_le_self m _
@@ -1154,7 +1153,7 @@ theorem matchingIP_readK_nbp_coNbp_lower_bound {m V k : ℕ} (hk : 1 ≤ k)
     have hlen : feet.length * 2 ^ (r - 1) * (8 * m - s) ^ T < (8 * m) ^ T :=
       feet_mul_sub_pow_lt (by omega) hbig h2g
     obtain ⟨μ, hμ_prop, hμ_cross⟩ :=
-      exists_perfectMatching_crossEdges_ge hs1 hsm (Nat.succ_pos _) hrs feet
+      exists_perfectMatching_crossEdges_ge hsm (Nat.succ_pos _) hrs feet
         (fun p hp => (hfeet_spec p hp).left)
         (fun p hp => (hfeet_spec p hp).right.left)
         (fun p hp => (hfeet_spec p hp).right.right)

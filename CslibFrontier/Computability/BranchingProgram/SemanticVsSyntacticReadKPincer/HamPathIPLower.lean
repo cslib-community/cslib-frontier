@@ -155,19 +155,6 @@ private theorem exists_hamPairOrder {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch m)
   · have hne : m - 1 ≠ 0 := by omega
     simp [pairA, hne, n]
 
-/-- Splits `List.finRange (b + 1)` into the cast prefix `List.finRange b` and the last element. -/
-private theorem finRange_eq_map_append {a b : ℕ} (hab : a = b + 1) :
-    List.finRange a =
-      (List.finRange b).map (Fin.castLE (by omega)) ++ [⟨b, by omega⟩] := by
-  rw [List.ext_getElem_iff]
-  refine ⟨by simp [hab], fun i hi1 _ => ?_⟩
-  by_cases hi : i < b
-  · simp [List.getElem_append_left, hi]
-  · have hi_lt : i < a := by simpa only [List.length_finRange] using hi1
-    have hieq : i = b := by omega
-    subst hieq
-    simp [List.getElem_append_right]
-
 /-- Any bijection `pairA : Fin m → {u | u < μ u}` evaluates `permIP μ y` as the `m`-term XOR fold
 over the matched pairs `(pairA t, μ (pairA t))`. -/
 private theorem pairA_fold_eq_permIP {m : ℕ} (μ : PerfMatch m) (pairA : Fin m → Fin (2 * m))
@@ -358,9 +345,13 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
           have hdiv2 : (t - 1) / 2 = t / 2 := by omega
           have hseqt : seq ⟨t, by omega⟩ = μ.val (pairA ⟨t / 2, by omega⟩) := by
             simp [seq, hmod]
+          have hdiv_succ : (t + 1) / 2 = t / 2 + 1 := by omega
+          have hfr : List.finRange ((t + 1) / 2) =
+              (List.finRange (t / 2 + 1)).map (Fin.cast hdiv_succ.symm) :=
+            List.ext_getElem (by simp [hdiv_succ]) fun _ _ _ => by simp
           simp only [heq1, htne, ↓reduceIte, Bool.true_and, hseqt, hdiv2]
-          rw [finRange_eq_map_append (by omega : (t + 1) / 2 = t / 2 + 1), List.foldl_append,
-            List.foldl_cons, List.foldl_nil, List.foldl_map]
+          rw [hfr, List.finRange_succ_last, List.map_append, List.map_cons, List.map_nil,
+            List.foldl_append, List.foldl_cons, List.foldl_nil, List.foldl_map, List.foldl_map]
           rfl
       · by_cases hmod : t % 2 = 0
         · have hmod_b : (t % 2 == 0) = true := beq_iff_eq.mpr hmod
@@ -399,13 +390,15 @@ private theorem hamPathIP_of_path_perm {m : ℕ} (hm : 2 ≤ m) (μ : PerfMatch 
               y (μ.val (pairA ⟨j.val, by omega⟩)) then !a else a) false) =
       (List.finRange m).foldl (fun a t => if y (pairA t) && y (μ.val (pairA t)) then !a else a)
         false := by
-    have hidx_eq : (⟨m - 1, by omega⟩ : Fin m) = ⟨(n - 1) / 2, by omega⟩ := by
-      apply Fin.ext
-      dsimp only
-      omega
+    have hm_eq : m = (n - 1) / 2 + 1 := by omega
+    have hfr : List.finRange m =
+        (List.finRange ((n - 1) / 2 + 1)).map (Fin.cast hm_eq.symm) :=
+      List.ext_getElem (by simp [hm_eq]) fun _ _ _ => by simp
+    have hidx_eq : (⟨m - 1, by omega⟩ : Fin m) = Fin.cast hm_eq.symm (Fin.last ((n - 1) / 2)) :=
+      Fin.ext (by change m - 1 = (n - 1) / 2; omega)
     simp only [hne0, ↓reduceIte, hdiv2, hlast_eq]
-    rw [finRange_eq_map_append (by omega : m = (n - 1) / 2 + 1), List.foldl_append,
-      List.foldl_cons, List.foldl_nil, List.foldl_map, hidx_eq]
+    rw [hfr, List.finRange_succ_last, List.map_append, List.map_cons, List.map_nil,
+      List.foldl_append, List.foldl_cons, List.foldl_nil, List.foldl_map, List.foldl_map, hidx_eq]
     rfl
   rw [hstep_m]
   exact pairA_fold_eq_permIP μ pairA hpairA_lt hpairA_inj hpairA_surj y
@@ -588,7 +581,6 @@ theorem hamPathIP_semanticReadOne_nbp_vs_readK_nbp (m : ℕ) :
   have hs_eq : s = m / (8 * 2 ^ k) := div_sixteen_mul_two_pow m k
   set m' := m - 2
   set s' := s - 4
-  have hs'1 : 1 ≤ s' := by omega
   have hs'm' : s' ≤ m' := by
     have : s ≤ m / 16 := by
       rw [hs_eq]
@@ -676,7 +668,7 @@ theorem hamPathIP_semanticReadOne_nbp_vs_readK_nbp (m : ℕ) :
       rw [hfl]
       exact feet_mul_sub_pow_lt (by omega) hbig h2g'
     obtain ⟨μ', hμ'_prop, hμ'_cross⟩ :=
-      exists_perfectMatching_crossEdges_ge hs'1 hs'm' (Nat.succ_pos _) hrs' feet'
+      exists_perfectMatching_crossEdges_ge hs'm' (Nat.succ_pos _) hrs' feet'
         hfeet'_disj hfeet'_left hfeet'_right hlen'
     let μP : PerfMatch m := extendInnerPermMatch hm2 ⟨μ', hμ'_prop⟩
     obtain ⟨xL, hxL_eq⟩ := hamPathIP_of_path_perm hm2 μP

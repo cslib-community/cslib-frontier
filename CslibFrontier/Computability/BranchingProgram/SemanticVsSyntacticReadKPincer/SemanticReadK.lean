@@ -99,7 +99,7 @@ private theorem Nodes.queryTrace_node_last_branch (x : ι → α) {n : ℕ} (Q :
   simp [Nodes.queryTrace]
 
 /-- The length of `Nodes.queryTrace x Q v` equals `Q.evalTime x v`. -/
-theorem Nodes.length_queryTrace (x : ι → α) :
+private theorem Nodes.length_queryTrace (x : ι → α) :
     ∀ {n : ℕ} (Q : Nodes ι α n) (v : Fin n),
       (Nodes.queryTrace x Q v).length = Q.evalTime x v
   | 0, .empty, v => v.elim0
