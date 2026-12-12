@@ -33,6 +33,7 @@ so the existing correspondence constructions use the same rules.
   `Cslib.PostCorrespondence.Domino.isInfix_map_append_iff`,
   `Cslib.PostCorrespondence.Domino.isInfix_map_iff`: rewriting and applicability of a mapped domino
   against a mapped word (optionally followed by a disjoint suffix).
+* `Cslib.PostCorrespondence.Rewrites.mono`: enlarging the rule set preserves single-step rewriting.
 * `Cslib.PostCorrespondence.Rewrites.append_left`,
   `Cslib.PostCorrespondence.Rewrites.append_right`: single rewriting steps are closed under
   prepending and appending arbitrary words.
@@ -231,6 +232,12 @@ theorem rewrites_iff_exists_domino {R : Domino α → Prop} {u v : List α} :
     exact ⟨d, hd, p, s, hu, hv⟩
   · rintro ⟨d, hd, p, s, hu, hv⟩
     exact ⟨p, d, s, hd, hu, hv⟩
+
+/-- Enlarging the rule set preserves single-step rewriting. -/
+theorem Rewrites.mono {R₁ R₂ : Domino α → Prop} (hsub : ∀ d, R₁ d → R₂ d)
+    {u v : List α} (h : Rewrites R₁ u v) : Rewrites R₂ u v := by
+  obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
+  exact ⟨p, d, s, hsub d hd, rfl, rfl⟩
 
 theorem Rewrites.append_left {R : Domino α → Prop} {u v : List α} (h : Rewrites R u v)
     (w : List α) : Rewrites R (w ++ u) (w ++ v) := by

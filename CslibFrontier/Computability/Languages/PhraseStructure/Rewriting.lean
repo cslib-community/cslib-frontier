@@ -65,11 +65,6 @@ variable {α β : Type*}
   cases d
   simp [Domino.reverse]
 
-theorem Rewrites.mono {R S : Domino α → Prop} (hRS : ∀ d, R d → S d) {u v : List α}
-    (h : Rewrites R u v) : Rewrites S u v := by
-  obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
-  exact ⟨p, d, s, hRS d hd, rfl, rfl⟩
-
 theorem reflTransGen_rewrites_mono {R S : Domino α → Prop} (hRS : ∀ d, R d → S d) {u v : List α}
     (h : ReflTransGen (Rewrites R) u v) : ReflTransGen (Rewrites S) u v :=
   ReflTransGen.lift id (fun _ _ hr => Rewrites.mono hRS hr) _ _ h

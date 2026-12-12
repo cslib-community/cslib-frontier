@@ -835,18 +835,6 @@ section Type0Closure
 
 variable {T T' : Type*}
 
-private def mapTermSym {T₁ T₂ NT : Type*} (f : T₁ → T₂) : Symbol T₁ NT → Symbol T₂ NT
-  | .terminal a => .terminal (f a)
-  | .nonterminal n => .nonterminal n
-
-private theorem mapTermSym_injective {T₁ T₂ NT : Type*} {f : T₁ → T₂} (hf : Function.Injective f) :
-    Function.Injective (mapTermSym (NT := NT) f) := by
-  rintro (a | n) (b | m) h
-  · exact congrArg Symbol.terminal (hf (Symbol.terminal.inj h))
-  · cases h
-  · cases h
-  · exact congrArg Symbol.nonterminal (Symbol.nonterminal.inj h)
-
 private def subtypeHom {T : Type*} (S : Finset T) : Language.Hom {a : T // a ∈ S} T :=
   Language.Hom.lift fun x => [x.val]
 
@@ -860,63 +848,35 @@ private theorem isType0_image_subtype {T : Type*} (S : Finset T)
     {L : Language {a : T // a ∈ S}} (h : L.IsType0) : (L.image (subtypeHom S)).IsType0 := by
   classical
   obtain ⟨G, rfl⟩ := h
-  let lift : Symbol {a : T // a ∈ S} G.NT → Symbol T G.NT := mapTermSym Subtype.val
-  let G' : PhraseStructureGrammar T :=
-    { NT := G.NT
-      initial := G.initial
-      rules := G.rules.image (Domino.map lift)
-      hasNonterminal := by
-        intro d hd
-        obtain ⟨e, he, rfl⟩ := Finset.mem_image.mp hd
-        obtain ⟨n, hn⟩ := G.hasNonterminal e he
-        exact ⟨n, List.mem_map.mpr ⟨.nonterminal n, hn, rfl⟩⟩ }
-  refine ⟨G', ?_⟩
+  refine ⟨G.mapTerminals Subtype.val, ?_⟩
   ext w
   constructor
   · intro hw
     have hwS : ∀ a ∈ w, a ∈ S := fun a ha => by
-      have ha' := G'.derives_usedTerminals hw a (List.mem_map_of_mem ha)
-      simp only [PhraseStructureGrammar.usedTerminals, G', Finset.mem_biUnion, Finset.mem_image,
+      have ha' := (G.mapTerminals Subtype.val).derives_usedTerminals hw a (List.mem_map_of_mem ha)
+      simp only [PhraseStructureGrammar.usedTerminals, Finset.mem_biUnion, Finset.mem_image,
         List.mem_toFinset, List.mem_filterMap] at ha'
       obtain ⟨_, ⟨e, _, rfl⟩, s, hs, hs_eq⟩ := ha'
       simp only [Domino.map, ← List.map_append, List.mem_map] at hs
       obtain ⟨x, -, rfl⟩ := hs
       cases x with
-      | nonterminal _ => simp [lift, mapTermSym] at hs_eq
+      | nonterminal _ => simp at hs_eq
       | terminal b =>
-        simp only [lift, mapTermSym, Option.some.injEq] at hs_eq
+        simp only [Symbol.mapTerm_terminal, Option.some.injEq] at hs_eq
         exact hs_eq ▸ b.property
     let u : List {a : T // a ∈ S} := w.attach.map fun ⟨a, ha⟩ => ⟨a, hwS a ha⟩
     have hu : u.map Subtype.val = w := by simp [u]
-    refine ⟨u, ?_, by rw [subtypeHom_apply, hu]⟩
-    have hrules : (fun e => e ∈ G'.rules) = (fun e => ∃ d, d ∈ G.rules ∧ e = d.map lift) := by
-      funext e
-      apply propext
-      simp only [G', Finset.mem_image]
-      exact ⟨fun ⟨d, hd, h⟩ => ⟨d, hd, h.symm⟩, fun ⟨d, hd, h⟩ => ⟨d, hd, h.symm⟩⟩
-    have hmap := reflTransGen_rewrites_map_iff (R := (· ∈ G.rules))
-      (mapTermSym_injective Subtype.val_injective)
-      (u := [Symbol.nonterminal G.initial]) (v := u.map Symbol.terminal)
-    rw [← hrules] at hmap
-    apply hmap.mp
-    have hterm : (u.map (Symbol.terminal (N := G.NT))).map lift = w.map Symbol.terminal := by
-      rw [← hu]
-      simp [List.map_map, Function.comp_def, lift, mapTermSym]
-    rwa [hterm]
+    exact ⟨u, (PhraseStructureGrammar.mem_mapTerminals_language_iff Subtype.val_injective G).mp
+      (hu.symm ▸ hw), by rw [subtypeHom_apply, hu]⟩
   · rintro ⟨u, hu, rfl⟩
     rw [subtypeHom_apply]
-    have hterm : (u.map (Symbol.terminal (N := G.NT))).map lift =
-        (u.map Subtype.val).map Symbol.terminal := by
-      simp [List.map_map, Function.comp_def, lift, mapTermSym]
-    change G'.Derives [Symbol.nonterminal G.initial] ((u.map Subtype.val).map Symbol.terminal)
-    rw [← hterm]
-    exact reflTransGen_rewrites_map lift (fun d hd => Finset.mem_image_of_mem _ hd) hu
+    exact (PhraseStructureGrammar.mem_mapTerminals_language_iff Subtype.val_injective G).mpr hu
 
 private theorem isType0_restrict_finset {T : Type*} [DecidableEq T] {G : PhraseStructureGrammar T}
     {S : Finset T} (hGS : G.usedTerminals ⊆ S) :
     (G.language.preimage (subtypeHom S)).IsType0 := by
   classical
-  let lift : Symbol {a : T // a ∈ S} G.NT → Symbol T G.NT := mapTermSym Subtype.val
+  let lift : Symbol {a : T // a ∈ S} G.NT → Symbol T G.NT := Symbol.mapTerm Subtype.val
   let res : Symbol T G.NT → Symbol {a : T // a ∈ S} G.NT
     | .terminal a => if h : a ∈ S then .terminal ⟨a, h⟩ else .nonterminal G.initial
     | .nonterminal n => .nonterminal n
@@ -931,7 +891,7 @@ private theorem isType0_restrict_finset {T : Type*} [DecidableEq T] {G : PhraseS
         rw [List.map_cons, List.map_cons, ih fun a ha => hl a (List.mem_cons_of_mem _ ha)]
         cases s with
         | nonterminal _ => rfl
-        | terminal a => simp [res, lift, mapTermSym, hl a List.mem_cons_self]
+        | terminal a => simp [res, lift, hl a List.mem_cons_self]
     cases d with
     | mk t b =>
       simp only [Domino.map, Domino.mk.injEq]
@@ -957,15 +917,12 @@ private theorem isType0_restrict_finset {T : Type*} [DecidableEq T] {G : PhraseS
   refine ⟨G', ?_⟩
   ext u
   have hmap := reflTransGen_rewrites_map_iff (R := (· ∈ G'.rules))
-    (mapTermSym_injective Subtype.val_injective)
+    (Symbol.mapTerm_injective Subtype.val_injective)
     (u := [Symbol.nonterminal G.initial]) (v := u.map Symbol.terminal)
   rw [hrules] at hmap
-  have hterm : (u.map (Symbol.terminal (N := G.NT))).map lift =
-      (u.map Subtype.val).map Symbol.terminal := by
-    simp [List.map_map, Function.comp_def, lift, mapTermSym]
   change G'.Derives [Symbol.nonterminal G.initial] (u.map Symbol.terminal) ↔
     G.Derives [Symbol.nonterminal G.initial] ((subtypeHom S u).map Symbol.terminal)
-  rw [subtypeHom_apply, ← hterm]
+  rw [subtypeHom_apply, ← Symbol.map_mapTerm_terminal Subtype.val u]
   exact hmap.symm
 
 private theorem lift_word_of_mem_finset {T : Type*} {S : Finset T} {w : List T}

@@ -8,24 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
+import CslibFrontier.Computability.Languages.ContextSensitive.NormalForm
 import CslibFrontier.Foundations.Data.List.Forall2
 
 /-!
-# Kuroda normal form and equivalence of context-sensitive and monotonous grammars
+# Kuroda normal form and context-sensitive witness `{aⁿ bⁿ cⁿ | n ≥ 1}`
 
-Formalizes the structural normal-form theorems for context-sensitive and monotonous grammars
-[MateescuSalomaa1997; Kuroda1964]:
+Formalizes Kuroda normal form for noncontracting grammars and the classical non-context-free
+context-sensitive language witness [MateescuSalomaa1997; Kuroda1964], building on
+`Cslib.Language.IsNoncontracting`, `Cslib.Language.IsContextSensitive`, and
+`Cslib.Language.isNoncontracting_iff_isContextSensitive` from
+`CslibFrontier.Computability.Languages.ContextSensitive`:
 
 * **Kuroda normal form** (`Cslib.Language.PhraseStructureGrammar.exists_kurodaNormalForm`): every
-  length-nondecreasing grammar—and hence every `ε`-free monotonous or context-sensitive grammar—has
-  an equivalent grammar whose rules all have the shape `A → a`, `A → B C`, or `A B → C D`.
-* **Equivalence of context-sensitive and monotonous languages**
-  (`Language.isContextSensitive_iff_isMonotonous`): context-sensitive grammars and
-  length-increasing (monotonous) grammars generate the same family of languages, including the
-  standard `S → []` convention when `[]` belongs to the language.
-* **Growing context-sensitive embedding** (`Cslib.isContextSensitive_of_mem_gcsl`): every growing
-  context-sensitive language (`Cslib.GCSL`) is context-sensitive.
-* **Classical non-context-free witness** (`Language.anbncn_isContextSensitive`):
+  length-nondecreasing grammar—and hence every `ε`-free noncontracting or context-sensitive
+  grammar—has an equivalent grammar whose rules all have the shape `A → a`, `A → B C`, or
+  `A B → C D`.
+* **Pure context-sensitive compilation from Kuroda normal form**
+  (`Cslib.Language.PhraseStructureGrammar.exists_pureContextSensitive_of_kuroda`): every Kuroda
+  normal-form grammar compiles to pure context-sensitive rules with no terminals on any left-hand
+  side (used in the single-eraser type-0 normal form).
+* **Classical non-context-free witness** (`Cslib.Language.anbncn_isContextSensitive`):
   `{aⁿ bⁿ cⁿ | n ≥ 1}` is context-sensitive for any symbols `a, b, c : T`.
 
 ## Main results
@@ -34,11 +37,7 @@ Formalizes the structural normal-form theorems for context-sensitive and monoton
   ([Kuroda1964; MateescuSalomaa1997]).
 * `Cslib.Language.PhraseStructureGrammar.exists_pureContextSensitive_of_kuroda`: compiling Kuroda
   normal form into pure context-sensitive rules with no terminals on any left-hand side.
-* `Language.isContextSensitive_iff_isMonotonous`: equivalence of context-sensitive and monotonous
-  languages ([MateescuSalomaa1997]).
-* `Cslib.isContextSensitive_of_mem_gcsl`: every growing context-sensitive language is
-  context-sensitive.
-* `Language.anbncn_isContextSensitive`: `{aⁿ bⁿ cⁿ | n ≥ 1}` is context-sensitive
+* `Cslib.Language.anbncn_isContextSensitive`: `{aⁿ bⁿ cⁿ | n ≥ 1}` is context-sensitive
   ([MateescuSalomaa1997]).
 
 ## References
@@ -521,10 +520,10 @@ private theorem expand_one_pairSwap {G : PhraseStructureGrammar T} (hpcs : IsPar
   let e₂ : Domino (Symbol T (G.NT ⊕ Bool)) := ⟨[sZ₁, sB], [sZ₁, sZ₂]⟩
   let e₃ : Domino (Symbol T (G.NT ⊕ Bool)) := ⟨[sZ₁, sZ₂], [sC, sZ₂]⟩
   let e₄ : Domino (Symbol T (G.NT ⊕ Bool)) := ⟨[sC, sZ₂], [sC, sD]⟩
-  have hcs₁ : IsContextSensitiveRule e₁ := ⟨[], [sB], [sZ₁], .inl A, by simp, rfl, rfl⟩
-  have hcs₂ : IsContextSensitiveRule e₂ := ⟨[sZ₁], [], [sZ₂], .inl B, by simp, rfl, rfl⟩
-  have hcs₃ : IsContextSensitiveRule e₃ := ⟨[], [sZ₂], [sC], .inr false, by simp, rfl, rfl⟩
-  have hcs₄ : IsContextSensitiveRule e₄ := ⟨[sC], [], [sD], .inr true, by simp, rfl, rfl⟩
+  have hcs₁ : IsContextSensitiveRule e₁ := ⟨[], .inl A, [sB], [sZ₁], by simp, rfl, rfl⟩
+  have hcs₂ : IsContextSensitiveRule e₂ := ⟨[sZ₁], .inl B, [], [sZ₂], by simp, rfl, rfl⟩
+  have hcs₃ : IsContextSensitiveRule e₃ := ⟨[], .inr false, [sZ₂], [sC], by simp, rfl, rfl⟩
+  have hcs₄ : IsContextSensitiveRule e₄ := ⟨[sC], .inr true, [], [sD], by simp, rfl, rfl⟩
   let G' : PhraseStructureGrammar T :=
     { NT := G.NT ⊕ Bool
       initial := .inl G.initial
@@ -619,8 +618,8 @@ theorem exists_pureContextSensitive_of_kuroda (G : PhraseStructureGrammar T)
     refine ⟨fun d hd a ha => ?_, fun d hd => ?_⟩
     · rcases hK d hd with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> simp at ha
     · rcases hK d hd with ⟨A, a, rfl⟩ | ⟨A, B, C, rfl⟩ | ⟨A, B, C, D, rfl⟩
-      · exact .inl ⟨[], [], [Symbol.terminal a], A, by simp, rfl, rfl⟩
-      · exact .inl ⟨[], [], [Symbol.nonterminal B, Symbol.nonterminal C], A, by simp, rfl, rfl⟩
+      · exact .inl ⟨[], A, [], [Symbol.terminal a], by simp, rfl, rfl⟩
+      · exact .inl ⟨[], A, [], [Symbol.nonterminal B, Symbol.nonterminal C], by simp, rfl, rfl⟩
       · exact .inr ⟨A, B, C, D, rfl⟩
   suffices ∀ n (H : PhraseStructureGrammar T), IsPartialCS H → nonCSCount H = n →
       ∃ G' : PhraseStructureGrammar T,
@@ -648,61 +647,11 @@ theorem exists_pureContextSensitive_of_kuroda (G : PhraseStructureGrammar T)
 
 end Cslib.Language.PhraseStructureGrammar
 
-/-! ### Context-sensitive = monotonous -/
-
-namespace Language
-
-open Cslib.Language
-
-variable {T : Type*}
-
-/-- **Equivalence of context-sensitive and length-increasing (monotonous) grammars**
-[MateescuSalomaa1997]: a language is generated by a context-sensitive grammar if and only if it is
-generated by a length-increasing grammar. -/
-theorem isContextSensitive_iff_isMonotonous {L : Language T} :
-    L.IsContextSensitive ↔ L.IsMonotonous := by
-  refine ⟨IsContextSensitive.isMonotonous, ?_⟩
-  rintro ⟨G, hmono, rfl⟩
-  obtain ⟨G_K, hK, hlang_K⟩ :=
-    G.withoutNil.exists_kurodaNormalForm (PhraseStructureGrammar.withoutNil_length_le hmono)
-  obtain ⟨G_cs, hcs, _, hlang_cs⟩ := G_K.exists_pureContextSensitive_of_kuroda hK
-  have hlang_pure : G_cs.language = G.language \ {[]} :=
-    hlang_cs.trans (hlang_K.trans (PhraseStructureGrammar.language_withoutNil hmono))
-  have hnoNil : ⟨[Symbol.nonterminal G_cs.initial], []⟩ ∉ G_cs.rules := fun hnil => by
-    have := (hcs _ hnil).length_le
-    simp at this
-  have hcs_full : G_cs.IsContextSensitive :=
-    ⟨fun d hd => .inl (hcs d hd), fun hnil => absurd hnil hnoNil⟩
-  by_cases hnil : ([] : List T) ∈ G.language
-  · let G_s := G_cs.startSeparated
-    refine ⟨G_s.addNilRule,
-      (hcs_full.startSeparated hnoNil).addNilRule G_cs.startSeparated_initial_notMem_bottom, ?_⟩
-    rw [G_s.language_addNilRule G_cs.startSeparated_initial_notMem_bottom,
-      G_cs.language_startSeparated, hlang_pure]
-    ext w
-    change w = [] ∨ (w ∈ G.language ∧ w ≠ []) ↔ w ∈ G.language
-    by_cases hw : w = [] <;> simp [hw, hnil]
-  · refine ⟨G_cs, hcs_full, ?_⟩
-    rw [hlang_pure]
-    ext w
-    exact ⟨fun hw => hw.1, fun hw => ⟨hw, fun h0 => hnil (h0 ▸ hw)⟩⟩
-
-end Language
-
-namespace Cslib
-
-/-- Every growing context-sensitive language is context-sensitive. -/
-theorem isContextSensitive_of_mem_gcsl {T : Type*} {L : Language T} (h : L ∈ GCSL T) :
-    L.IsContextSensitive :=
-  Language.isContextSensitive_iff_isMonotonous.mpr (isMonotonous_of_mem_gcsl h)
-
-end Cslib
-
 /-! ### Classical non-context-free witness `{aⁿ bⁿ cⁿ | n ≥ 1}` -/
 
-namespace Language
+namespace Cslib.Language
 
-open Cslib.Language Cslib.PostCorrespondence Relation
+open Cslib.PostCorrespondence Relation
 
 private noncomputable abbrev anb2nGrammar {T : Type*} (a b : T) : PhraseStructureGrammar T where
   NT := Unit
@@ -719,14 +668,17 @@ private noncomputable abbrev anb2nGrammar {T : Type*} (a b : T) : PhraseStructur
       exact ⟨(), List.mem_cons_self⟩
 
 private theorem anb2n_isContextSensitive {T : Type*} (a b : T) :
-    Language.IsContextSensitive
+    IsContextSensitive
       ({w : List T | ∃ n ≥ 1, w = List.replicate n a ++ List.replicate n b ++ List.replicate n b} :
-        Language T) := by
+        _root_.Language T) := by
   classical
   let G := anb2nGrammar a b
-  refine isContextSensitive_iff_isMonotonous.mpr ⟨G, ⟨fun d hd => by
+  refine isNoncontracting_iff_isContextSensitive.mp ⟨G, ⟨fun d hd => by
     simp only [G, anb2nGrammar, Finset.mem_insert, Finset.mem_singleton] at hd
-    rcases hd with rfl | rfl <;> exact .inl (by simp), by simp [G, anb2nGrammar]⟩, ?_⟩
+    rcases hd with rfl | rfl <;> exact .inl (by simp),
+    fun ⟨d, hd, _, hbot⟩ => by
+      simp only [G, anb2nGrammar, Finset.mem_insert, Finset.mem_singleton] at hd
+      rcases hd with rfl | rfl <;> simp at hbot⟩, ?_⟩
   have hstep_eq (k : ℕ) (mid : List (Symbol T Unit)) :
       List.replicate k (.terminal a) ++ (.terminal a :: mid ++ [.terminal b, .terminal b]) ++
         List.replicate (2 * k) (.terminal b) =
@@ -1105,18 +1057,20 @@ private theorem anbncnGrammar_complete {T : Type*} {a b c : T} {n : ℕ} (hn : 1
 /-- The canonical non-context-free language `{aⁿ bⁿ cⁿ | n ≥ 1}` is context-sensitive for any
 symbols `a, b, c : T` [MateescuSalomaa1997]. -/
 theorem anbncn_isContextSensitive {T : Type*} {a b c : T} :
-    Language.IsContextSensitive
+    IsContextSensitive
       ({w : List T | ∃ n ≥ 1, w = List.replicate n a ++ List.replicate n b ++ List.replicate n c} :
-        Language T) := by
+        _root_.Language T) := by
   by_cases hbc : b = c
   · subst hbc
     exact anb2n_isContextSensitive a b
   · classical
-    refine isContextSensitive_iff_isMonotonous.mpr ⟨anbncnGrammar a b c, ?_, ?_⟩
-    · refine ⟨fun d hd => ?_, fun hnil => by simp [anbncnGrammar] at hnil⟩
-      simp only [anbncnGrammar, Finset.mem_insert, Finset.mem_singleton] at hd
-      rcases hd with rfl | rfl | rfl | rfl <;> exact .inl (by simp)
+    refine isNoncontracting_iff_isContextSensitive.mp ⟨anbncnGrammar a b c, ?_, ?_⟩
+    · refine ⟨fun d hd => ?_, fun ⟨d, hd, _, hbot⟩ => ?_⟩
+      · simp only [anbncnGrammar, Finset.mem_insert, Finset.mem_singleton] at hd
+        rcases hd with rfl | rfl | rfl | rfl <;> exact .inl (by simp)
+      · simp only [anbncnGrammar, Finset.mem_insert, Finset.mem_singleton] at hd
+        rcases hd with rfl | rfl | rfl | rfl <;> simp at hbot
     · ext w
       exact ⟨anbncnGrammar_sound hbc, fun ⟨_, hn, hw⟩ => hw ▸ anbncnGrammar_complete hn⟩
 
-end Language
+end Cslib.Language

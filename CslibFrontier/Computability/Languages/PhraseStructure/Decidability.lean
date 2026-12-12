@@ -16,18 +16,18 @@ import CslibFrontier.Foundations.Data.List.Primrec
 # Workspace and decidability of context-sensitive membership
 
 Formalizes workspace-bounded derivations and the decidability of the membership problem for
-monotonous and context-sensitive grammars [MateescuSalomaa1997]:
+noncontracting and context-sensitive grammars [MateescuSalomaa1997]:
 
 * Workspace-bounded derivations (`DerivesWithinWorkspace`), where every intermediate sentential
   form along a derivation has length at most `b`.
-* Computable decidability of membership for monotonous and context-sensitive grammars
-  (`IsMonotonous.decidableMemLanguage`).
-* Primitive recursiveness and computability of every monotonous and context-sensitive language
-  over a `Primcodable` alphabet (`Language.IsMonotonous.primrecPred`,
-  `Language.IsContextSensitive.computablePred`).
+* Computable decidability of membership for noncontracting and context-sensitive grammars
+  (`IsNoncontracting.decidableMemLanguage`).
+* Primitive recursiveness and computability of every noncontracting and context-sensitive language
+  over a `Primcodable` alphabet (`Cslib.Language.IsNoncontracting.primrecPred`,
+  `Cslib.Language.IsContextSensitive.computablePred`).
 
-For a monotonous grammar `G` and nonempty word `w`, every derivation of `w` stays inside the finite
-set of sentential forms of length at most `w.length` over `G.usedNonterminals` and
+For a noncontracting grammar `G` and nonempty word `w`, every derivation of `w` stays inside the
+finite set of sentential forms of length at most `w.length` over `G.usedNonterminals` and
 `G.usedTerminals`. Thus shortest derivations are loop-free and bounded in length by the cardinality
 of that finite space, giving both an explicit computable decision procedure (`DecidablePred`) and a
 primitive-recursive membership predicate (`PrimrecPred`, hence `ComputablePred`).
@@ -41,10 +41,10 @@ primitive-recursive membership predicate (`PrimrecPred`, hence `ComputablePred`)
 
 * `Cslib.Language.PhraseStructureGrammar.derives_iff_derivesWithinWorkspace_of_length_le`: in a
   length-nondecreasing grammar, every derivation of `v` uses workspace at most `v.length`.
-* `Cslib.Language.PhraseStructureGrammar.IsMonotonous.decidableMemLanguage`: computable
-  decidability of membership for monotonous and context-sensitive grammars.
-* `Language.IsMonotonous.primrecPred`, `Language.IsContextSensitive.computablePred`: every
-  monotonous / context-sensitive language is primitive recursive and hence recursive.
+* `Cslib.Language.PhraseStructureGrammar.IsNoncontracting.decidableMemLanguage`: computable
+  decidability of membership for noncontracting and context-sensitive grammars.
+* `Cslib.Language.IsNoncontracting.primrecPred`, `Cslib.Language.IsContextSensitive.computablePred`:
+  every noncontracting / context-sensitive language is primitive recursive and hence recursive.
 
 ## References
 
@@ -104,18 +104,7 @@ theorem derives_iff_derivesWithinWorkspace_of_length_le {G : PhraseStructureGram
     intro b hb
     exact (ih b ((hstep_le hstep).trans hb)).tail hstep hb
 
-/-! ### Empty-word characterization and loop-free step bound -/
-
-theorem IsMonotonous.mem_language_nil_iff {G : PhraseStructureGrammar T} (h : G.IsMonotonous) :
-    [] ∈ G.language ↔ ⟨[Symbol.nonterminal G.initial], []⟩ ∈ G.rules := by
-  constructor
-  · intro hmem
-    by_contra hno
-    have hlen : ∀ d ∈ G.rules, d.top.length ≤ d.bottom.length := fun d hd =>
-      (h.1 d hd).resolve_right fun h0 => hno (h0 ▸ hd)
-    exact G.nil_notMem_language_of_length_le hlen hmem
-  · intro hnil
-    exact ReflTransGen.single ⟨[], _, [], hnil, rfl, rfl⟩
+/-! ### Loop-free step bound and computable membership -/
 
 /-- Finite set of symbols that can occur in derivations of `G`. -/
 private def activeSymbolsFinset [DecidableEq T] (G : PhraseStructureGrammar T) [DecidableEq G.NT] :
@@ -209,14 +198,14 @@ private theorem mem_reachableLayer_iff {α : Type*} [DecidableEq α]
         obtain ⟨u, hprev, hstep⟩ := hrel.succ
         exact .inr ⟨u, ⟨m', Nat.le_of_succ_le_succ hm, hprev⟩, hstep⟩
 
-/-- Non-erasing rule set of a monotonous grammar (computable when equality is decidable). -/
+/-- Non-erasing rule set of a noncontracting grammar (computable when equality is decidable). -/
 private def nonErasingRules [DecidableEq T] (G : PhraseStructureGrammar T) [DecidableEq G.NT] :
     Finset (Domino (Symbol T G.NT)) :=
   G.rules.erase ⟨[Symbol.nonterminal G.initial], []⟩
 
 private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
     {G : PhraseStructureGrammar T} [DecidableEq G.NT]
-    (hmono : G.IsMonotonous) {w : List T} (hw : w ≠ []) :
+    (hnc : G.IsNoncontracting) {w : List T} (hw : w ≠ []) :
     w ∈ G.language ↔
       w.map Symbol.terminal ∈
         reachableLayer (nonErasingRules G) w.length [Symbol.nonterminal G.initial]
@@ -227,7 +216,7 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
   have hlang_eq : w ∈ G.language ↔ G.withoutNil.Derives [Symbol.nonterminal G.initial]
       (w.map Symbol.terminal) := by
     have h : w ∈ G.withoutNil.language ↔ w ∈ G.language ∧ w ≠ [] :=
-      Set.ext_iff.mp (language_withoutNil hmono) w
+      Set.ext_iff.mp (language_withoutNil hnc) w
     exact ⟨fun hm => h.mpr ⟨hm, hw⟩, fun hm => (h.mp hm).1⟩
   rw [hlang_eq, mem_reachableLayer_iff]
   let r' : List (Symbol T G.NT) → List (Symbol T G.NT) → Prop :=
@@ -235,7 +224,7 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
   constructor
   · intro hder
     have hws := (derives_iff_derivesWithinWorkspace_of_length_le
-      (withoutNil_length_le hmono)).mp hder
+      (withoutNil_length_le hnc)).mp hder
     rw [List.length_map] at hws
     have hreach : ∀ {v}, G.withoutNil.DerivesWithinWorkspace w.length
         [Symbol.nonterminal G.initial] v → ReflTransGen r' [Symbol.nonterminal G.initial] v := by
@@ -270,23 +259,23 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
     rw [hwithout]
     exact (hrel.map id fun _ _ h => h.1).reflTransGen
 
-/-- **Decidability of context-sensitive membership** [MateescuSalomaa1997]: given any monotonous
-(in particular, context-sensitive) grammar `G` with decidable symbol equality, membership
-`w ∈ G.language` is computably decidable. -/
+/-- **Decidability of context-sensitive membership** [MateescuSalomaa1997]: given any
+noncontracting (in particular, context-sensitive) grammar `G` with decidable symbol equality,
+membership `w ∈ G.language` is computably decidable. -/
 @[instance_reducible]
-def IsMonotonous.decidableMemLanguage [DecidableEq T] {G : PhraseStructureGrammar T}
-    [DecidableEq G.NT] (hmono : G.IsMonotonous) :
+def IsNoncontracting.decidableMemLanguage [DecidableEq T] {G : PhraseStructureGrammar T}
+    [DecidableEq G.NT] (hnc : G.IsNoncontracting) :
     DecidablePred (· ∈ G.language) := fun w =>
   if hw : w = [] then
     decidable_of_iff (⟨[Symbol.nonterminal G.initial], []⟩ ∈ G.rules) (by
       subst hw
-      exact hmono.mem_language_nil_iff.symm)
+      exact hnc.mem_language_nil_iff.symm)
   else
     decidable_of_iff
       (w.map Symbol.terminal ∈
         reachableLayer (nonErasingRules G) w.length [Symbol.nonterminal G.initial]
           ((G.usedNonterminals.card + G.usedTerminals.card + 1) ^ w.length))
-      (mem_language_iff_mem_reachableLayer hmono hw).symm
+      (mem_language_iff_mem_reachableLayer hnc hw).symm
 
 /-! ### Every context-sensitive language is primitive recursive and computable -/
 
@@ -382,20 +371,18 @@ private theorem primrec_boundedStepsList {α : Type*} [Primcodable α] [Decidabl
 
 end Cslib.Language.PhraseStructureGrammar
 
-namespace Language
-
-open Cslib.Language
+namespace Cslib.Language
 
 variable {T : Type*}
 
-/-- Every monotonous language over a `Primcodable` alphabet is primitive recursive (hence
+/-- Every noncontracting language over a `Primcodable` alphabet is primitive recursive (hence
 recursive) [MateescuSalomaa1997]. -/
-theorem IsMonotonous.primrecPred [Primcodable T] {L : Language T} (h : L.IsMonotonous) :
-    PrimrecPred (· ∈ L) := by
+theorem IsNoncontracting.primrecPred [Primcodable T] {L : _root_.Language T}
+    (h : IsNoncontracting L) : PrimrecPred (· ∈ L) := by
   classical
-  obtain ⟨G₀, hmono₀, rfl⟩ := h
-  obtain ⟨G, hfin, hlang, hmonoG⟩ := G₀.exists_finiteNT_equiv
-  have hmono : G.IsMonotonous := hmonoG hmono₀
+  obtain ⟨G₀, hnc₀, rfl⟩ := h
+  obtain ⟨G, hfin, hlang, hncG⟩ := G₀.exists_finiteNT_equiv
+  have hnc : G.IsNoncontracting := hncG hnc₀
   rw [← hlang]
   let _ : Fintype G.NT := Fintype.ofFinite G.NT
   let _ : Primcodable G.NT := Primcodable.ofEquiv _ (Fintype.equivFin G.NT)
@@ -436,15 +423,15 @@ theorem IsMonotonous.primrecPred [Primcodable T] {L : Language T} (h : L.IsMonot
   exact (Primrec.eq.comp hfull_bool (Primrec.const true)).of_eq fun w => by
     by_cases hw : w = []
     · subst hw
-      simp [hmono.mem_language_nil_iff]
+      simp [hnc.mem_language_nil_iff]
     · simp only [hw, ↓reduceIte, List.any_eq_true, decide_eq_true_eq, exists_eq_right]
       rw [PhraseStructureGrammar.mem_reachableRaw_iff]
-      exact (PhraseStructureGrammar.mem_language_iff_mem_reachableLayer hmono hw).symm
+      exact (PhraseStructureGrammar.mem_language_iff_mem_reachableLayer hnc hw).symm
 
 /-- Every context-sensitive language over a `Primcodable` alphabet is recursive
 (`ComputablePred`) [MateescuSalomaa1997]. -/
-theorem IsContextSensitive.computablePred [Primcodable T] {L : Language T}
-    (h : L.IsContextSensitive) : ComputablePred (· ∈ L) :=
-  h.isMonotonous.primrecPred.computablePred
+theorem IsContextSensitive.computablePred [Primcodable T] {L : _root_.Language T}
+    (h : IsContextSensitive L) : ComputablePred (· ∈ L) :=
+  h.isNoncontracting.primrecPred.computablePred
 
-end Language
+end Cslib.Language

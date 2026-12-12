@@ -7,43 +7,35 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
+public import CslibFrontier.Computability.Languages.ContextSensitive.Grammar
 public import CslibFrontier.Computability.Languages.PhraseStructure.Rewriting
 
 /-!
-# Phrase-structure and context-sensitive grammars
+# Phrase-structure grammars, Kuroda normal form, and grammar transformations
 
-Extends the canonical `Cslib.Language.PhraseStructureGrammar` from
-`CslibFrontier.Computability.Languages.ControlledGrammar.Basic` with the classical
-Chomsky-hierarchy grammar classes and transformations from Mateescu and Salomaa,
-*Aspects of Classical Language Theory* [MateescuSalomaa1997]:
+Extends `Cslib.Language.PhraseStructureGrammar`
+(`CslibFrontier.Computability.Languages.PhraseStructure`) and the noncontracting /
+context-sensitive grammar predicates
+(`CslibFrontier.Computability.Languages.ContextSensitive.Grammar`) with additional classical
+constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
+[MateescuSalomaa1997]:
 
-* **Context-sensitive (type 1) grammars** (`IsContextSensitive`): rules `α X β → α u β` with
-  `u ≠ []`, plus an optional rule `S → []` provided the start symbol `S` occurs on no right-hand
-  side.
-* **Length-increasing (monotonous) grammars** (`IsMonotonous`): rules `u → v` with `|u| ≤ |v|`,
-  with the same `S → []` convention.
-* **Kuroda normal form** (`IsKurodaNormalForm`): rules of the forms `A → a`, `A → B C`, and
-  `A B → C D`.
-
-Together with the embeddings `ContextFreeGrammar.toPhraseStructureGrammar` and
-`Cslib.GrowingGrammar.toPhraseStructureGrammar` from `ControlledGrammar.Basic`, this establishes
-`CF ⊆ L₀` and `GCSL ⊆ Monotonous ⊆ L₀`.
+* **Kuroda normal form** (`IsKurodaRule`, `IsKurodaNormalForm`): rules of the forms `A → a`,
+  `A → B C`, and `A B → C D`.
+* **Type-0 language family** (`Language.IsType0`) and embeddings from `ContextFree`,
+  `Cslib.Language.IsNoncontracting`, and `Cslib.Language.IsContextSensitive`.
+* **Grammar transformations** (`startSeparated`, `withoutNil`, `addNilRule`, `terminalSeparated`,
+  `reverse`, `union`) and finite-nonterminal restriction (`exists_finiteNT_equiv`).
 
 ## Main definitions
 
 * `Symbol.equivSum`: equivalence between `Symbol T N` and `T ⊕ N`.
-* `Cslib.Language.PhraseStructureGrammar.IsContextSensitiveRule`,
-  `Cslib.Language.PhraseStructureGrammar.IsContextSensitive`,
-  `Cslib.Language.PhraseStructureGrammar.IsMonotonous`,
-  `Cslib.Language.PhraseStructureGrammar.IsKurodaRule`,
-  `Cslib.Language.PhraseStructureGrammar.IsKurodaNormalForm`: type-1, monotonous, and Kuroda
-  predicates.
+* `Cslib.Language.PhraseStructureGrammar.IsKurodaRule`,
+  `Cslib.Language.PhraseStructureGrammar.IsKurodaNormalForm`: Kuroda normal-form predicates.
 * `Cslib.Language.PhraseStructureGrammar.usedTerminals`,
   `Cslib.Language.PhraseStructureGrammar.usedNonterminals`: finite sets of terminals and
   nonterminals occurring in a grammar.
-* `Language.IsType0`, `Language.IsContextSensitive`, `Language.IsMonotonous`:
-  the corresponding language families.
+* `Language.IsType0`: the family of phrase-structure (type-0) languages.
 * `Cslib.Language.PhraseStructureGrammar.startSeparated`,
   `Cslib.Language.PhraseStructureGrammar.withoutNil`,
   `Cslib.Language.PhraseStructureGrammar.addNilRule`,
@@ -54,17 +46,16 @@ Together with the embeddings `ContextFreeGrammar.toPhraseStructureGrammar` and
 
 ## Main results
 
-* `Language.IsContextFree.isType0`: every context-free language is type 0.
-* `Cslib.GrowingGrammar.toPhraseStructureGrammar_isMonotonous`: every growing grammar is
-  monotonous with the same language.
-* `Cslib.Language.PhraseStructureGrammar.IsContextSensitive.isMonotonous`: every context-sensitive
-  grammar is monotonous.
+* `Language.IsContextFree.isType0`, `Cslib.Language.IsNoncontracting.isType0`,
+  `Cslib.Language.IsContextSensitive.isType0`: Chomsky hierarchy inclusions into `IsType0`.
 * `Cslib.Language.PhraseStructureGrammar.language_startSeparated`,
   `Cslib.Language.PhraseStructureGrammar.language_terminalSeparated`,
   `Cslib.Language.PhraseStructureGrammar.language_reverse`,
   `Cslib.Language.PhraseStructureGrammar.language_union`: language preservation for start
   separation, terminal separation, reversal, and disjoint union.
-* `Language.IsType0.add`, `Language.IsContextSensitive.add`: closure under union.
+* `Language.IsType0.reverse`, `Language.IsType0.add`,
+  `Cslib.Language.IsNoncontracting.reverse`, `Cslib.Language.IsContextSensitive.reverse`,
+  `Cslib.Language.IsContextSensitive.add`: closure under reversal and union.
 
 ## References
 
@@ -85,6 +76,20 @@ public section
   left_inv s := by cases s <;> rfl
   right_inv x := by cases x <;> rfl
 
+namespace Cslib.Language
+
+open Cslib.PostCorrespondence
+
+/-- Mapping nonterminals preserves context-sensitive rules. -/
+theorem IsContextSensitiveRule.mapNT {T NT₁ NT₂ : Type*} {d : Domino (Symbol T NT₁)}
+    (h : IsContextSensitiveRule d) (f : NT₁ → NT₂) :
+    IsContextSensitiveRule (d.map (Symbol.mapNT f)) := by
+  obtain ⟨u, A, v, w, hw, htop, hbot⟩ := h
+  exact ⟨u.map (Symbol.mapNT f), f A, v.map (Symbol.mapNT f), w.map (Symbol.mapNT f),
+    by simp [hw], by simp [Domino.map, htop], by simp [Domino.map, hbot]⟩
+
+end Cslib.Language
+
 namespace Cslib.Language.PhraseStructureGrammar
 
 open Cslib.PostCorrespondence Relation
@@ -99,27 +104,12 @@ theorem derives_append_right {u v : List (Symbol T G.NT)} (h : G.Derives u v)
     (w : List (Symbol T G.NT)) : G.Derives (u ++ w) (v ++ w) :=
   reflTransGen_rewrites_append_right h w
 
-/-! ### Type-1, monotonous, and Kuroda predicates -/
+private theorem isEpsRule_iff {G : PhraseStructureGrammar T} {d : Domino (Symbol T G.NT)} :
+    G.IsEpsRule d ↔ d = ⟨[Symbol.nonterminal G.initial], []⟩ := by
+  cases d
+  simp [IsEpsRule]
 
-/-- A rule is context-sensitive when it rewrites a single nonterminal `X` to a nonempty word `u`
-inside matching left and right contexts `α` and `β` [MateescuSalomaa1997]. -/
-@[expose] def IsContextSensitiveRule {NT : Type*} (d : Domino (Symbol T NT)) : Prop :=
-  ∃ (α β u : List (Symbol T NT)) (X : NT),
-    u ≠ [] ∧ d.top = α ++ [Symbol.nonterminal X] ++ β ∧ d.bottom = α ++ u ++ β
-
-/-- A grammar is context-sensitive (type 1) if every rule is context-sensitive, except possibly
-`S → []`, in which case the start symbol `S` occurs on no right-hand side [MateescuSalomaa1997]. -/
-@[expose] def IsContextSensitive : Prop :=
-  (∀ d ∈ G.rules, IsContextSensitiveRule d ∨ d = ⟨[Symbol.nonterminal G.initial], []⟩) ∧
-  (⟨[Symbol.nonterminal G.initial], []⟩ ∈ G.rules →
-    ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
-
-/-- A grammar is length-increasing (monotonous) if every rule satisfies `|u| ≤ |v|`, except possibly
-`S → []`, in which case the start symbol `S` occurs on no right-hand side [MateescuSalomaa1997]. -/
-@[expose] def IsMonotonous : Prop :=
-  (∀ d ∈ G.rules, d.top.length ≤ d.bottom.length ∨ d = ⟨[Symbol.nonterminal G.initial], []⟩) ∧
-  (⟨[Symbol.nonterminal G.initial], []⟩ ∈ G.rules →
-    ∀ d ∈ G.rules, Symbol.nonterminal G.initial ∉ d.bottom)
+/-! ### Kuroda normal-form predicates -/
 
 /-- A rule is in Kuroda normal form if it has the form `A → a`, `A → B C`, or `A B → C D`
 [MateescuSalomaa1997]. -/
@@ -135,56 +125,29 @@ inside matching left and right contexts `α` and `β` [MateescuSalomaa1997]. -/
 @[expose] def IsKurodaNormalForm : Prop :=
   ∀ d ∈ G.rules, IsKurodaRule d
 
-/-- Every context-sensitive rule is length-nondecreasing. -/
-theorem IsContextSensitiveRule.length_le {NT : Type*} {d : Domino (Symbol T NT)}
-    (h : IsContextSensitiveRule d) : d.top.length ≤ d.bottom.length := by
-  obtain ⟨α, β, u, X, hu, htop, hbot⟩ := h
-  have hpos := List.length_pos_iff.mpr hu
-  rw [htop, hbot]
-  simp only [List.length_append, List.length_singleton]
-  omega
-
-/-- Mapping nonterminals preserves context-sensitive rules. -/
-theorem IsContextSensitiveRule.mapNT {NT₁ NT₂ : Type*} {d : Domino (Symbol T NT₁)}
-    (h : IsContextSensitiveRule d) (f : NT₁ → NT₂) :
-    IsContextSensitiveRule (d.map (Symbol.mapNT f)) := by
-  obtain ⟨α, β, u, X, hu, htop, hbot⟩ := h
-  exact ⟨α.map (Symbol.mapNT f), β.map (Symbol.mapNT f), u.map (Symbol.mapNT f), f X,
-    by simp [hu], by simp [Domino.map, htop], by simp [Domino.map, hbot]⟩
-
-/-- Every context-sensitive grammar is monotonous. -/
-theorem IsContextSensitive.isMonotonous {G : PhraseStructureGrammar T}
-    (h : G.IsContextSensitive) : G.IsMonotonous :=
-  ⟨fun d hd => (h.1 d hd).imp IsContextSensitiveRule.length_le id, h.2⟩
-
-/-- Every grammar in Kuroda normal form is monotonous and has no erasing rules. -/
+/-- Every grammar in Kuroda normal form is noncontracting and has no erasing rules. -/
 theorem IsKurodaNormalForm.length_le {G : PhraseStructureGrammar T}
     (h : G.IsKurodaNormalForm) {d : Domino (Symbol T G.NT)} (hd : d ∈ G.rules) :
     d.top.length ≤ d.bottom.length := by
   rcases h d hd with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> simp
 
-theorem IsKurodaNormalForm.isMonotonous {G : PhraseStructureGrammar T}
-    (h : G.IsKurodaNormalForm) : G.IsMonotonous :=
-  ⟨fun d hd => .inl (h.length_le hd), fun hmem => by
-    have := h.length_le hmem
-    simp at this⟩
+theorem IsKurodaNormalForm.isNoncontracting {G : PhraseStructureGrammar T}
+    (h : G.IsKurodaNormalForm) : G.IsNoncontracting :=
+  ⟨fun d hd => .inl (h.length_le hd), fun ⟨d, hd, htop, hbot⟩ => by
+    have := h.length_le hd
+    simp [htop, hbot] at this⟩
 
 /-- A grammar whose rules are all length-nondecreasing cannot derive the empty word. -/
 theorem nil_notMem_language_of_length_le
     (hlen : ∀ d ∈ G.rules, d.top.length ≤ d.bottom.length) : [] ∉ G.language := by
-  have hmono : ∀ u v, G.Produces u v → u.length ≤ v.length := by
-    rintro u v ⟨p, d, s, hd, rfl, rfl⟩
-    have := hlen d hd
-    simp only [List.length_append]
-    omega
+  have hnc : G.IsNoncontracting :=
+    ⟨fun d hd => .inl (hlen d hd), fun ⟨d, hd, htop, hbot⟩ => by
+      have := hlen d hd
+      simp [htop, hbot] at this⟩
+  rw [hnc.mem_language_nil_iff]
   intro hmem
-  have hle : ∀ u v, G.Derives u v → u.length ≤ v.length := by
-    intro u v huv
-    induction huv with
-    | refl => exact le_refl _
-    | tail _ hstep ih => exact ih.trans (hmono _ _ hstep)
-  have h0 := hle _ _ hmem
-  simp at h0
+  have := hlen _ hmem
+  simp at this
 
 /-! ### Used terminals and nonterminals -/
 
@@ -262,10 +225,10 @@ theorem derives_usedNonterminals [DecidableEq G.NT] {u : List (Symbol T G.NT)}
     · exact ih n (by simp [hn])
 
 /-- Every phrase-structure grammar has an equivalent grammar with a finite nonterminal type
-(preserving monotony). -/
+(preserving noncontractingness). -/
 theorem exists_finiteNT_equiv (G : PhraseStructureGrammar T) :
     ∃ G' : PhraseStructureGrammar T,
-      Finite G'.NT ∧ G'.language = G.language ∧ (G.IsMonotonous → G'.IsMonotonous) := by
+      Finite G'.NT ∧ G'.language = G.language ∧ (G.IsNoncontracting → G'.IsNoncontracting) := by
   classical
   let subNT := {n : G.NT // n ∈ G.usedNonterminals}
   let lift : Symbol T subNT → Symbol T G.NT := Symbol.mapNT Subtype.val
@@ -320,13 +283,16 @@ theorem exists_finiteNT_equiv (G : PhraseStructureGrammar T) :
     rw [hrules_map] at hmap
     simpa only [mem_language_iff, Derives, Produces, lift, Symbol.map_mapNT_terminal,
       List.map_singleton, Symbol.mapNT_nonterminal] using hmap.symm
-  · intro hmono
-    refine ⟨fun d hd => ?_, fun hnil d hd => ?_⟩
+  · intro hnc
+    refine ⟨fun d hd => ?_, fun ⟨d₀, hd₀, heps₀⟩ d hd => ?_⟩
     · obtain ⟨e, he, rfl⟩ := Finset.mem_image.mp hd
-      rcases hmono.1 e he with hlen | rfl
+      rcases hnc.1 e he with hlen | heps
       · exact .inl (by simpa using hlen)
-      · exact .inr (by simp [Domino.map, restrictSym, G', G.mem_usedNonterminals_initial])
-    · obtain ⟨e₀, he₀, heq₀⟩ := Finset.mem_image.mp hnil
+      · obtain rfl := isEpsRule_iff.mp heps
+        exact .inr ⟨by simp [Domino.map, restrictSym, G', G.mem_usedNonterminals_initial],
+          by simp [Domino.map]⟩
+    · obtain rfl := isEpsRule_iff.mp heps₀
+      obtain ⟨e₀, he₀, heq₀⟩ := Finset.mem_image.mp hd₀
       have he₀_eq : e₀ = ⟨[Symbol.nonterminal G.initial], []⟩ := by
         have := congrArg (Domino.map lift) heq₀
         rw [hlift_rest e₀ he₀] at this
@@ -340,7 +306,7 @@ theorem exists_finiteNT_equiv (G : PhraseStructureGrammar T) :
         have hn := G.mem_usedNonterminals_of_rule_bottom he hs
         simp only [restrictSym, hn, ↓reduceDIte, Symbol.nonterminal.injEq] at hs_eq
         have hneq : n = G.initial := congrArg Subtype.val hs_eq
-        exact hmono.2 (he₀_eq ▸ he₀) e he (hneq ▸ hs)
+        exact hnc.2 ⟨e₀, he₀, isEpsRule_iff.mpr he₀_eq⟩ e he (hneq ▸ hs)
 
 /-! ### Shared branch-isolation and first-step helpers -/
 
@@ -456,29 +422,29 @@ theorem language_startSeparated : G.startSeparated.language = G.language := by
     rw [← Symbol.map_mapNT_terminal some w]
     exact (hlift [Symbol.nonterminal G.initial] (w.map Symbol.terminal)).mpr h
 
-theorem IsMonotonous.startSeparated {G : PhraseStructureGrammar T} (h : G.IsMonotonous)
+theorem IsNoncontracting.startSeparated {G : PhraseStructureGrammar T} (h : G.IsNoncontracting)
     (hnoNil : ⟨[Symbol.nonterminal G.initial], []⟩ ∉ G.rules) :
-    G.startSeparated.IsMonotonous := by
+    G.startSeparated.IsNoncontracting := by
   refine ⟨fun d hd => ?_, fun _ => G.startSeparated_initial_notMem_bottom⟩
   rcases G.mem_startSeparated_rules.mp hd with rfl | ⟨e, he, rfl⟩
   · exact .inl (le_refl _)
-  · rcases h.1 e he with hlen | rfl
+  · rcases h.1 e he with hlen | heps
     · exact .inl (by simp [hlen])
-    · exact absurd he hnoNil
+    · exact absurd (isEpsRule_iff.mp heps ▸ he) hnoNil
 
 theorem IsContextSensitive.startSeparated {G : PhraseStructureGrammar T} (h : G.IsContextSensitive)
     (hnoNil : ⟨[Symbol.nonterminal G.initial], []⟩ ∉ G.rules) :
     G.startSeparated.IsContextSensitive := by
   refine ⟨fun d hd => ?_, fun _ => G.startSeparated_initial_notMem_bottom⟩
   rcases G.mem_startSeparated_rules.mp hd with rfl | ⟨e, he, rfl⟩
-  · exact .inl ⟨[], [], [Symbol.nonterminal (some G.initial)], none, by simp, rfl, rfl⟩
-  · rcases h.1 e he with hcs | rfl
+  · exact .inl ⟨[], none, [], [Symbol.nonterminal (some G.initial)], by simp, rfl, rfl⟩
+  · rcases h.1 e he with hcs | heps
     · exact .inl (hcs.mapNT some)
-    · exact absurd he hnoNil
+    · exact absurd (isEpsRule_iff.mp heps ▸ he) hnoNil
 
 /-! ### Removing and adding `S → []` -/
 
-/-- Removing `S → []` from a monotonous grammar removes `[]` from its language and yields a
+/-- Removing `S → []` from a noncontracting grammar removes `[]` from its language and yields a
 grammar with no erasing rules. -/
 noncomputable abbrev withoutNil : PhraseStructureGrammar T where
   NT := G.NT
@@ -495,13 +461,13 @@ theorem mem_withoutNil_rules {d : Domino (Symbol T G.NT)} :
   change d ∈ G.rules.erase _ ↔ _
   simp [and_comm]
 
-theorem withoutNil_length_le {G : PhraseStructureGrammar T} (h : G.IsMonotonous) :
+theorem withoutNil_length_le {G : PhraseStructureGrammar T} (h : G.IsNoncontracting) :
     ∀ d ∈ G.withoutNil.rules, d.top.length ≤ d.bottom.length := by
   intro d hd
   obtain ⟨hmem, hne⟩ := G.mem_withoutNil_rules.mp hd
-  exact (h.1 d hmem).resolve_right hne
+  exact (h.1 d hmem).resolve_right (mt isEpsRule_iff.mp hne)
 
-theorem language_withoutNil {G : PhraseStructureGrammar T} (h : G.IsMonotonous) :
+theorem language_withoutNil {G : PhraseStructureGrammar T} (h : G.IsNoncontracting) :
     G.withoutNil.language = G.language \ {[]} := by
   ext w
   constructor
@@ -515,33 +481,9 @@ theorem language_withoutNil {G : PhraseStructureGrammar T} (h : G.IsMonotonous) 
     exact G.withoutNil.nil_notMem_language_of_length_le (withoutNil_length_le h) hw
   · rintro ⟨hw, hne⟩
     have hwne : w ≠ [] := fun h0 => hne h0
-    by_cases hhas : ⟨[Symbol.nonterminal G.initial], []⟩ ∈ G.rules
-    · suffices ∀ u v, G.Derives u v → Symbol.nonterminal G.initial ∉ u → G.withoutNil.Derives u v by
-        rcases ReflTransGen.cases_head hw with heq | ⟨u, ⟨p, d, s, hd, heq, rfl⟩, hrest⟩
-        · cases w <;> simp at heq
-        · obtain ⟨_, hn⟩ := G.hasNonterminal d hd
-          obtain ⟨rfl, _, rfl⟩ := eq_singleton_of_rewrites_singleton (List.ne_nil_of_mem hn) heq
-          by_cases hnil : d = ⟨[Symbol.nonterminal G.initial], []⟩
-          · subst hnil
-            have hmap := (G.derives_map_terminal_iff (w := [])).mp hrest
-            rw [List.map_nil] at hmap
-            exact absurd (List.map_eq_nil_iff.mp hmap) hwne
-          · exact ReflTransGen.head ⟨[], d, [], G.mem_withoutNil_rules.mpr ⟨hd, hnil⟩, heq, rfl⟩
-              (this _ _ hrest (by simpa using h.2 hhas d hd))
-      intro u v huv hu
-      induction huv using ReflTransGen.head_induction_on with
-      | refl => exact .refl
-      | head hstep _ ih =>
-        obtain ⟨p, d, s, hd, rfl, rfl⟩ := hstep
-        have hne' : d ≠ ⟨[Symbol.nonterminal G.initial], []⟩ := fun h0 => by
-          subst h0
-          exact hu (by simp)
-        have hu' : Symbol.nonterminal G.initial ∉ p ++ d.bottom ++ s := by
-          simp only [List.mem_append, not_or] at hu ⊢
-          exact ⟨⟨hu.1.1, h.2 hhas d hd⟩, hu.2⟩
-        exact ReflTransGen.head ⟨p, d, s, G.mem_withoutNil_rules.mpr ⟨hd, hne'⟩, rfl, rfl⟩ (ih hu')
-    · exact reflTransGen_rewrites_mono
-        (fun e he => G.mem_withoutNil_rules.mpr ⟨he, fun h0 => hhas (h0 ▸ he)⟩) hw
+    have hnc := h.derives_noncontracting_of_ne_nil (by simp [hwne]) hw
+    exact ReflTransGen.mono (fun _ _ hstep => hstep.mono fun d ⟨hd, hlen⟩ =>
+      G.mem_withoutNil_rules.mpr ⟨hd, fun h0 => by subst h0; simp at hlen⟩) _ _ hnc
 
 /-- Add the erasing rule `G.initial → []` to a grammar whose start symbol occurs on no right-hand
 side. -/
@@ -599,7 +541,7 @@ theorem IsContextSensitive.addNilRule {G : PhraseStructureGrammar T}
     G.addNilRule.IsContextSensitive := by
   refine ⟨fun d hd => ?_, fun _ d hd => ?_⟩
   · rcases G.mem_addNilRule_rules.mp hd with rfl | hd
-    · exact .inr rfl
+    · exact .inr ⟨rfl, rfl⟩
     · exact h.1 d hd
   · rcases G.mem_addNilRule_rules.mp hd with rfl | hd
     · exact List.not_mem_nil
@@ -800,27 +742,33 @@ private theorem mem_reverse_nil_iff {G : PhraseStructureGrammar T} :
   · intro h
     exact ⟨_, h, by simp [Domino.reverse]⟩
 
-theorem IsMonotonous.reverse {G : PhraseStructureGrammar T} (h : G.IsMonotonous) :
-    G.reverse.IsMonotonous := by
-  refine ⟨fun d hd => ?_, fun hnil d hd => ?_⟩
+theorem IsNoncontracting.reverse {G : PhraseStructureGrammar T} (h : G.IsNoncontracting) :
+    G.reverse.IsNoncontracting := by
+  refine ⟨fun d hd => ?_, fun ⟨d₀, hd₀, heps₀⟩ d hd => ?_⟩
   · obtain ⟨e, he, rfl⟩ := G.mem_reverse_rules.mp hd
-    rcases h.1 e he with hlen | rfl
+    rcases h.1 e he with hlen | heps
     · exact .inl (by simpa using hlen)
-    · exact .inr (by simp [Domino.reverse])
-  · obtain ⟨e, he, rfl⟩ := G.mem_reverse_rules.mp hd
-    simpa [Domino.reverse] using h.2 (mem_reverse_nil_iff.mp hnil) e he
+    · obtain rfl := isEpsRule_iff.mp heps
+      exact .inr ⟨by simp [Domino.reverse], by simp [Domino.reverse]⟩
+  · obtain rfl := isEpsRule_iff.mp heps₀
+    obtain ⟨e, he, rfl⟩ := G.mem_reverse_rules.mp hd
+    simpa [Domino.reverse] using
+      h.2 ⟨_, mem_reverse_nil_iff.mp hd₀, ⟨rfl, rfl⟩⟩ e he
 
 theorem IsContextSensitive.reverse {G : PhraseStructureGrammar T} (h : G.IsContextSensitive) :
     G.reverse.IsContextSensitive := by
-  refine ⟨fun d hd => ?_, fun hnil d hd => ?_⟩
+  refine ⟨fun d hd => ?_, fun ⟨d₀, hd₀, heps₀⟩ d hd => ?_⟩
   · obtain ⟨e, he, rfl⟩ := G.mem_reverse_rules.mp hd
-    rcases h.1 e he with ⟨α, β, u, X, hu, htop, hbot⟩ | rfl
-    · exact .inl ⟨β.reverse, α.reverse, u.reverse, X, by simpa using hu,
+    rcases h.1 e he with ⟨u, A, v, w, hw, htop, hbot⟩ | heps
+    · exact .inl ⟨v.reverse, A, u.reverse, w.reverse, by simpa using hw,
         by simp [Domino.reverse, htop, List.append_assoc],
         by simp [Domino.reverse, hbot, List.append_assoc]⟩
-    · exact .inr (by simp [Domino.reverse])
-  · obtain ⟨e, he, rfl⟩ := G.mem_reverse_rules.mp hd
-    simpa [Domino.reverse] using h.2 (mem_reverse_nil_iff.mp hnil) e he
+    · obtain rfl := isEpsRule_iff.mp heps
+      exact .inr ⟨by simp [Domino.reverse], by simp [Domino.reverse]⟩
+  · obtain rfl := isEpsRule_iff.mp heps₀
+    obtain ⟨e, he, rfl⟩ := G.mem_reverse_rules.mp hd
+    simpa [Domino.reverse] using
+      h.2 ⟨_, mem_reverse_nil_iff.mp hd₀, ⟨rfl, rfl⟩⟩ e he
 
 /-! ### Disjoint union of grammars -/
 
@@ -933,10 +881,12 @@ theorem IsContextSensitive.union {G₁ G₂ : PhraseStructureGrammar T}
     (G₁.union G₂).IsContextSensitive := by
   refine ⟨fun d hd => ?_, fun _ => G₁.union_initial_notMem_bottom G₂⟩
   rcases mem_union_rules.mp hd with rfl | rfl | ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩
-  · exact .inl ⟨[], [], [Symbol.nonterminal (some (.inl G₁.initial))], none, by simp, rfl, rfl⟩
-  · exact .inl ⟨[], [], [Symbol.nonterminal (some (.inr G₂.initial))], none, by simp, rfl, rfl⟩
-  · exact .inl (((h₁.1 e he).resolve_right (fun h0 => hno₁ (h0 ▸ he))).mapNT (some ∘ Sum.inl))
-  · exact .inl (((h₂.1 e he).resolve_right (fun h0 => hno₂ (h0 ▸ he))).mapNT (some ∘ Sum.inr))
+  · exact .inl ⟨[], none, [], [Symbol.nonterminal (some (.inl G₁.initial))], by simp, rfl, rfl⟩
+  · exact .inl ⟨[], none, [], [Symbol.nonterminal (some (.inr G₂.initial))], by simp, rfl, rfl⟩
+  · exact .inl (((h₁.1 e he).resolve_right (fun heps => hno₁ (isEpsRule_iff.mp heps ▸ he))).mapNT
+      (some ∘ Sum.inl))
+  · exact .inl (((h₂.1 e he).resolve_right (fun heps => hno₂ (isEpsRule_iff.mp heps ▸ he))).mapNT
+      (some ∘ Sum.inr))
 
 end Cslib.Language.PhraseStructureGrammar
 
@@ -953,40 +903,9 @@ variable {T : Type*}
 @[expose] def IsType0 (L : Language T) : Prop :=
   ∃ G : PhraseStructureGrammar T, G.language = L
 
-/-- A language is context-sensitive (type 1) if it is generated by some context-sensitive grammar
-[MateescuSalomaa1997]. -/
-@[expose] def IsContextSensitive (L : Language T) : Prop :=
-  ∃ G : PhraseStructureGrammar T, G.IsContextSensitive ∧ G.language = L
-
-/-- A language is monotonous (length-increasing) if it is generated by some length-increasing
-grammar [MateescuSalomaa1997]. -/
-@[expose] def IsMonotonous (L : Language T) : Prop :=
-  ∃ G : PhraseStructureGrammar T, G.IsMonotonous ∧ G.language = L
-
-theorem IsContextSensitive.isMonotonous {L : Language T} (h : L.IsContextSensitive) :
-    L.IsMonotonous :=
-  let ⟨G, hG, hL⟩ := h
-  ⟨G, hG.isMonotonous, hL⟩
-
-theorem IsMonotonous.isType0 {L : Language T} (h : L.IsMonotonous) : L.IsType0 :=
-  let ⟨G, _, hL⟩ := h
-  ⟨G, hL⟩
-
-theorem IsContextSensitive.isType0 {L : Language T} (h : L.IsContextSensitive) : L.IsType0 :=
-  h.isMonotonous.isType0
-
 theorem IsType0.reverse {L : Language T} (h : L.IsType0) : L.reverse.IsType0 :=
   let ⟨G, hL⟩ := h
   ⟨G.reverse, hL ▸ G.language_reverse⟩
-
-theorem IsMonotonous.reverse {L : Language T} (h : L.IsMonotonous) : L.reverse.IsMonotonous :=
-  let ⟨G, hG, hL⟩ := h
-  ⟨G.reverse, hG.reverse, hL ▸ G.language_reverse⟩
-
-theorem IsContextSensitive.reverse {L : Language T} (h : L.IsContextSensitive) :
-    L.reverse.IsContextSensitive :=
-  let ⟨G, hG, hL⟩ := h
-  ⟨G.reverse, hG.reverse, hL ▸ G.language_reverse⟩
 
 theorem IsType0.add {L₁ L₂ : Language T} (h₁ : L₁.IsType0) (h₂ : L₂.IsType0) :
     (L₁ + L₂).IsType0 := by
@@ -994,25 +913,54 @@ theorem IsType0.add {L₁ L₂ : Language T} (h₁ : L₁.IsType0) (h₂ : L₂.
   obtain ⟨G₂, rfl⟩ := h₂
   exact ⟨G₁.union G₂, G₁.language_union G₂⟩
 
-theorem IsContextSensitive.add {L₁ L₂ : Language T}
-    (h₁ : L₁.IsContextSensitive) (h₂ : L₂.IsContextSensitive) :
-    (L₁ + L₂).IsContextSensitive := by
+/-- Every context-free language is type 0 (phrase-structure) [MateescuSalomaa1997]. -/
+theorem IsContextFree.isType0 {L : Language T} (h : L.IsContextFree) : L.IsType0 :=
+  let ⟨g, hg⟩ := h
+  ⟨g.toPhraseStructureGrammar, hg ▸ g.toPhraseStructureGrammar_language⟩
+
+end Language
+
+namespace Cslib.Language
+
+variable {T : Type*}
+
+theorem IsNoncontracting.isType0 {L : _root_.Language T} (h : IsNoncontracting L) : L.IsType0 :=
+  let ⟨G, _, hL⟩ := h
+  ⟨G, hL⟩
+
+theorem IsContextSensitive.isType0 {L : _root_.Language T} (h : IsContextSensitive L) : L.IsType0 :=
+  h.isNoncontracting.isType0
+
+theorem IsNoncontracting.reverse {L : _root_.Language T} (h : IsNoncontracting L) :
+    IsNoncontracting L.reverse :=
+  let ⟨G, hG, hL⟩ := h
+  ⟨G.reverse, hG.reverse, hL ▸ G.language_reverse⟩
+
+theorem IsContextSensitive.reverse {L : _root_.Language T} (h : IsContextSensitive L) :
+    IsContextSensitive L.reverse :=
+  let ⟨G, hG, hL⟩ := h
+  ⟨G.reverse, hG.reverse, hL ▸ G.language_reverse⟩
+
+theorem IsContextSensitive.add {L₁ L₂ : _root_.Language T}
+    (h₁ : IsContextSensitive L₁) (h₂ : IsContextSensitive L₂) :
+    IsContextSensitive (L₁ + L₂) := by
   obtain ⟨G₁, hG₁, rfl⟩ := h₁
   obtain ⟨G₂, hG₂, rfl⟩ := h₂
   have hcs (G : PhraseStructureGrammar T) (hG : G.IsContextSensitive) :
       G.withoutNil.IsContextSensitive ∧
         ⟨[Symbol.nonterminal G.withoutNil.initial], []⟩ ∉ G.withoutNil.rules := by
-    refine ⟨⟨fun d hd => ?_, fun hnil => ((G.mem_withoutNil_rules.mp hnil).2 rfl).elim⟩,
+    refine ⟨⟨fun d hd => ?_, fun ⟨d, hd, htop, hbot⟩ =>
+        ((G.mem_withoutNil_rules.mp hd).2 (by cases d; simp_all)).elim⟩,
       fun hnil => (G.mem_withoutNil_rules.mp hnil).2 rfl⟩
     obtain ⟨hmem, hne⟩ := G.mem_withoutNil_rules.mp hd
-    exact .inl ((hG.1 d hmem).resolve_right hne)
+    exact .inl ((hG.1 d hmem).resolve_right fun ⟨htop, hbot⟩ => hne (by cases d; simp_all))
   obtain ⟨hcs₁, hno₁⟩ := hcs G₁ hG₁
   obtain ⟨hcs₂, hno₂⟩ := hcs G₂ hG₂
   have hu := hcs₁.union hcs₂ hno₁ hno₂
   have hlu : (G₁.withoutNil.union G₂.withoutNil).language = (G₁.language + G₂.language) \ {[]} := by
     rw [PhraseStructureGrammar.language_union,
-      PhraseStructureGrammar.language_withoutNil hG₁.isMonotonous,
-      PhraseStructureGrammar.language_withoutNil hG₂.isMonotonous]
+      PhraseStructureGrammar.language_withoutNil hG₁.isNoncontracting,
+      PhraseStructureGrammar.language_withoutNil hG₂.isNoncontracting]
     ext w
     change (w ∈ G₁.language ∧ w ≠ []) ∨ (w ∈ G₂.language ∧ w ≠ []) ↔
       (w ∈ G₁.language ∨ w ∈ G₂.language) ∧ w ≠ []
@@ -1030,37 +978,4 @@ theorem IsContextSensitive.add {L₁ L₂ : Language T}
     ext w
     exact ⟨fun hw => hw.1, fun hw => ⟨hw, fun h0 => hnil (h0 ▸ hw)⟩⟩
 
-/-- Every context-free language is type 0 (phrase-structure) [MateescuSalomaa1997]. -/
-theorem IsContextFree.isType0 {L : Language T} (h : L.IsContextFree) : L.IsType0 :=
-  let ⟨g, hg⟩ := h
-  ⟨g.toPhraseStructureGrammar, hg ▸ g.toPhraseStructureGrammar_language⟩
-
-end Language
-
-/-! ### Bridge from `GrowingGrammar` -/
-
-namespace Cslib
-
-/-- Every growing context-sensitive grammar is monotonous. -/
-theorem GrowingGrammar.toPhraseStructureGrammar_isMonotonous {T : Type*} (G : GrowingGrammar T) :
-    G.toPhraseStructureGrammar.IsMonotonous := by
-  classical
-  refine ⟨fun d hd => ?_, fun _ d hd => G.initial_notMem d (List.mem_toFinset.mp hd)⟩
-  have hd' : d ∈ G.rules := List.mem_toFinset.mp hd
-  by_cases htop : d.top = [Symbol.nonterminal G.initial]
-  · by_cases hbot : d.bottom = []
-    · exact .inr (by cases d; simp_all)
-    · left
-      have hpos := List.length_pos_iff.mpr hbot
-      simp only [htop, List.length_singleton]
-      omega
-  · exact .inl (Nat.le_of_lt (G.grows d hd' htop))
-
-/-- Every growing context-sensitive language is monotonous. -/
-theorem isMonotonous_of_mem_gcsl {T : Type*} {L : Language T} (h : L ∈ GCSL T) :
-    L.IsMonotonous :=
-  let ⟨G, hG⟩ := h
-  ⟨G.toPhraseStructureGrammar, G.toPhraseStructureGrammar_isMonotonous,
-    G.toPhraseStructureGrammar_language.trans hG⟩
-
-end Cslib
+end Cslib.Language

@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
-public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
-import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
-import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.BfsSemantics
+public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
-import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
 import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -111,7 +108,8 @@ private theorem iterate_bnStep_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.Stat
     refine ⟨h1.trans hδ₁δ, fun e he => ?_, ?_⟩
     · rcases List.mem_append.mp he with he | he
       · exact h2 e he
-      · obtain rfl := List.mem_singleton.mp he; exact h1.trans hδ₁r
+      · obtain rfl := List.mem_singleton.mp he
+        exact h1.trans hδ₁r
     · rcases h3 with h3 | ⟨e, he, h3⟩
       · rw [h3, hδ₁]
         split_ifs
@@ -134,10 +132,14 @@ private theorem augStep_spec {c : Ctx} {δ cur p : ℕ} (hcur : cur < c.n) (hp :
         t.frontier⟩ := by
   unfold augStep
   dsimp only
-  exact ⟨by rw [clientResult_bind_read, ite_eq_left hcur, clientResult_bind_read, hpred,
-      ite_eq_left hp, clientResult_bind_read, clientResult_bind_read, ite_eq_left ⟨hfB, hδ⟩]; rfl,
-    by rw [clientState_bind_read, ite_eq_left hcur, clientState_bind_read, hpred,
-      ite_eq_left hp, clientState_bind_read, clientState_bind_read, ite_eq_left ⟨hfB, hδ⟩]; rfl⟩
+  exact ⟨by
+      rw [clientResult_bind_read, ite_eq_left hcur, clientResult_bind_read, hpred,
+        ite_eq_left hp, clientResult_bind_read, clientResult_bind_read, ite_eq_left ⟨hfB, hδ⟩]
+      rfl,
+    by
+      rw [clientState_bind_read, ite_eq_left hcur, clientState_bind_read, hpred,
+        ite_eq_left hp, clientState_bind_read, clientState_bind_read, ite_eq_left ⟨hfB, hδ⟩]
+      rfl⟩
 
 section AugWalk
 
@@ -345,7 +347,9 @@ private theorem iterate_cutInner_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.St
         · have hd := (hC vFin).mpr hvC
           rw [ite_eq_left ⟨hd, hB u vFin, by omega⟩, ite_eq_left hvC, clientResult_pure]
       refine ⟨?_, ?_, cutInnerStep_state _ t'⟩
-      · rw [hres]; dsimp only; omega
+      · rw [hres]
+        dsimp only
+        omega
       · rw [hres]
         dsimp only
         rw [Fin.sum_filter_val_lt_succ hv (fun y => y ∉ C), ← hvFin]
@@ -393,7 +397,9 @@ private theorem iterate_cutOuter_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.St
         · rw [ite_eq_right (fun h => huC ((hC' uFin).mp h)), ite_eq_right huC,
             clientResult_pure]
       refine ⟨?_, ?_, cutOuterStep_state _ t'⟩
-      · rw [hres]; dsimp only; omega
+      · rw [hres]
+        dsimp only
+        omega
       · rw [hres]
         dsimp only
         rw [hsplit, ← huFin]
@@ -402,7 +408,9 @@ private theorem iterate_cutOuter_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.St
   obtain ⟨hsum_end, hacc_end, -⟩ := hinv
   rw [hacc_end, show ((Memory.spec 0).clientResult t
     (iterate cutOuterStep ⟨n, mb, sb, B⟩ n (0, 0))).1 = n by omega, sum_filter_lt_full,
-    show Finset.univ.filter (· ∈ C) = C by ext; simp]
+    show Finset.univ.filter (· ∈ C) = C by
+      ext
+      simp]
   rfl
 
 end Final
@@ -440,16 +448,21 @@ theorem ekProg_realizes :
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs, ht⟩ := h
     try ek_omega
-    try (apply Fits.of_le hws; ek_omega)
-    try (apply Fits.of_le hwb; ek_omega)
+    try
+      apply Fits.of_le hws
+      ek_omega
+    try
+      apply Fits.of_le hwb
+      ek_omega
   · exact iterationSafe_of_stepInv _ _ w _ (fun _ _ _ => True)
       (fun _ _ _ _ => ⟨⟨⟨hlay, hws, hwb⟩, hs, ht⟩, trivial⟩) trivial
   · exact iterationSafe_of_stepInv _ _ w _ (fun rem (ua : ℕ × ℕ) _ => ua.1 + rem = d.1.n)
-      (fun _ _ _ hsum => ⟨⟨⟨hlay, hws, hwb⟩, by dsimp only; omega⟩,
-        by rw [clientResult_cutOuterStep_fst]; omega⟩) (Nat.zero_add _)
-
-/-- Memory-operation budget of `ekProg` on `n` vertices, `O(n ^ 5)`. -/
-abbrev ekCost (n : ℕ) : ℕ := 20 * (n + 1) ^ 5
+      (fun _ _ _ hsum => ⟨⟨⟨hlay, hws, hwb⟩, by
+          dsimp only
+          omega⟩,
+        by
+          rw [clientResult_cutOuterStep_fst]
+          omega⟩) (Nat.zero_add _)
 
 theorem memoryCost_ekProg_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
     memoryCost (ekProg (c, (s, t))) st ≤ ekCost c.n := by
@@ -495,7 +508,9 @@ theorem validHistory_ekProg {w : ℕ} {c : Ctx} {src snk : ℕ} {s : Memory.Stat
   refine validHistory_bind_step
     (validHistory_iterate_fst (Inv := EkReady w c) c.n 0 0
       (fun u hu b t' ht' => ⟨validHistory_cutOuterStep (d := (c, (u, b))) hc.1
-        (by dsimp only; omega) ht',
+        (by
+          dsimp only
+          omega) ht',
         ?_⟩) hr2) (validHistory_pure _ _ _)
   exact clientResult_cutOuterStep_fst _ _ _
 
@@ -522,6 +537,70 @@ theorem ekProg_result_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
     (fun _ (ua : ℕ × ℕ) _ => ua.2 ≤ c.n * c.n * c.capBound + c.capBound)
     (fun _ ua t' hua => cutOuterStep_acc_le (c, ua) t' hua) (Nat.zero_le _)
 
+/-- Running `n ^ 3` iterations of `roundStep` from the zero flow reaches termination (`sv = 1`),
+leaving a stored flow `f` with `f.resDist N.t = n` and residual distances recorded at `distAddr`. -/
+private theorem iterate_roundStep_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
+    (hB : ∀ u v, N.cap u v ≤ B) (hlay : mb + n * n ≤ sb) {s1 : Memory.State}
+    (hW1 : MatLoaded n mb N.cap s1) (hf1 : FlowStored sb (Network.Flow.zero N) s1) :
+    let c : Ctx := ⟨n, mb, sb, B⟩
+    let s2 := (Memory.spec 0).clientState s1
+      (iterate roundStep (c, (N.s.val, N.t.val)) (n * n * n) 0)
+    MatLoaded n mb N.cap s2 ∧
+      ∃ f : N.Flow, FlowStored sb f s2 ∧
+        (∀ x : Fin n, s2.mem (distAddr c x.val) = f.resDist x) ∧
+        f.resDist N.t = n := by
+  intro c s2
+  have hn : 0 < n := Nat.zero_lt_of_lt N.s.isLt
+  have hmb_lt (u v : Fin n) : mb + u.val * n + v.val < sb :=
+    ((Nat.add_assoc mb (u.val * n) v.val).symm ▸
+      Nat.add_lt_add_left (List.mul_add_lt_sq u.isLt v.isLt) mb).trans_le hlay
+  have hloop := iterate_invariant_of roundStep (c, (N.s.val, N.t.val))
+    (fun rem (sv : ℕ) tt => sv ≤ 1 ∧ MatLoaded n mb N.cap tt ∧
+      ∃ (k : ℕ) (flows : ℕ → N.Flow) (paths : ℕ → List (Fin n)),
+        N.IsShortestAugmentingSeq k flows paths ∧ FlowStored sb (flows k) tt ∧
+        (sv = 0 → k + rem = n * n * n) ∧
+        (sv = 1 → (∀ x : Fin n, tt.mem (distAddr c x.val) = (flows k).resDist x) ∧
+          (flows k).resDist N.t = n))
+    (fun rem sv tt ⟨hsv, hWt, k, flows, paths, hseq, hft, h0, h1⟩ => by
+      by_cases hsv0 : sv = 0
+      · subst hsv0
+        have hWt' : MatLoaded n mb N.cap
+            ((Memory.spec 0).clientState tt (roundStep ((c, (N.s.val, N.t.val)), 0))) :=
+          fun u v => (preservesAt_roundStep (c := c) (src := N.s.val) (snk := N.t.val) (sv := 0)
+            N.s.isLt (Or.inl (hmb_lt u v)) tt).trans (hWt u v)
+        rcases roundStep_spec (B := B) hst hB hlay hWt (flows k) hft with
+          ⟨hr, hf', hd, hrt⟩ | ⟨hr, p, hp, hf'⟩
+        · exact ⟨le_of_eq hr, hWt', k, flows, paths, hseq, hf',
+            fun h => absurd (hr.symm.trans h) one_ne_zero, fun _ => ⟨hd, hrt⟩⟩
+        · refine ⟨hr.symm ▸ Nat.zero_le _, hWt', k + 1, _, _,
+            isShortestAugmentingSeq_snoc hseq hp,
+            by simpa only [show ¬ k + 1 ≤ k by omega, ↓reduceIte] using hf',
+            fun _ => ?_, fun h => absurd (hr.symm.trans h) zero_ne_one⟩
+          have := h0 rfl
+          omega
+      · obtain ⟨hr, hs⟩ := roundStep_idle (d := ((c, (N.s.val, N.t.val)), sv)) hsv0 tt
+        rw [hr, hs]
+        exact ⟨le_rfl, hWt, k, flows, paths, hseq, hft, fun h => absurd h one_ne_zero,
+          fun _ => h1 (by omega)⟩)
+    (n := n * n * n) (a := 0) (s := s1)
+    ⟨Nat.zero_le _, hW1, 0, fun _ => Network.Flow.zero N, fun _ => [],
+      fun j hj => absurd hj (Nat.not_lt_zero _), hf1, fun _ => by omega,
+      fun h => absurd h zero_ne_one⟩
+  obtain ⟨hsv, hW2, k, flows, paths, hseq, hf2, h0, h1⟩ := hloop
+  have hsv1 : (Memory.spec 0).clientResult s1
+      (iterate roundStep (c, (N.s.val, N.t.val)) (n * n * n) 0) = 1 := by
+    by_contra hne
+    have hk := h0 (by omega)
+    have hb := N.shortestAugmentingSeq_length_le hst hseq
+    have hsym := N.card_symArcs_le_card_sq
+    rw [Fintype.card_fin] at hb hsym
+    have h2 : N.symArcs.card * (n / 2) ≤ n * n * (n / 2) := Nat.mul_le_mul_right _ hsym
+    have h3 : n * n * (n / 2) < n * n * n :=
+      Nat.mul_lt_mul_of_pos_left (Nat.div_lt_self hn (by norm_num)) (Nat.mul_pos hn hn)
+    omega
+  obtain ⟨hdist, hres_t⟩ := h1 hsv1
+  exact ⟨hW2, flows k, hf2, hdist, hres_t⟩
+
 /-- **Correctness of dense Edmonds–Karp on a flow network.** On a state holding the capacities
 `N.cap ≤ B` at `mb`, `ekProg` leaves memory outside its scratch area unchanged, stores an integral
 maximum flow `f` at `sb + u * n + v`, marks `C = f.reachableCut` via `distAddr < n` as a minimum
@@ -540,103 +619,45 @@ theorem ekProg_flow_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : N.s ≠ 
         f.value = (N.cutCapacity C : ℤ) ∧
         (Memory.spec 0).clientResult st (ekProg (c, (N.s.val, N.t.val))) = N.cutCapacity C := by
   dsimp only
-  have hn : 0 < n := Nat.zero_lt_of_lt N.s.isLt
+  set c : Ctx := ⟨n, mb, sb, B⟩
   have hmb_lt (u v : Fin n) : mb + u.val * n + v.val < sb :=
     ((Nat.add_assoc mb (u.val * n) v.val).symm ▸
       Nat.add_lt_add_left (List.mul_add_lt_sq u.isLt v.isLt) mb).trans_le hlay
   have hframe : ∀ a, (a < sb ∨ sb + ekScratch n ≤ a) →
-      ((Memory.spec 0).clientState st (ekProg (⟨n, mb, sb, B⟩, (N.s.val, N.t.val)))).mem a =
-        st.mem a :=
-    fun a ha => preservesAt_ekProg (c := ⟨n, mb, sb, B⟩) (src := N.s.val) (snk := N.t.val)
-      N.s.isLt ha st
-  set s1 := (Memory.spec 0).clientState st (fillConstProg (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n))
-  have hs1 := fillConstProg_state (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n) st
+      ((Memory.spec 0).clientState st (ekProg (c, (N.s.val, N.t.val)))).mem a = st.mem a :=
+    fun a ha => preservesAt_ekProg (c := c) (src := N.s.val) (snk := N.t.val) N.s.isLt ha st
+  set s1 := (Memory.spec 0).clientState st (fillConstProg (flowAddr c 0 0) 0 (n * n))
+  have hs1 := fillConstProg_state (flowAddr c 0 0) 0 (n * n) st
   have hW1 : MatLoaded n mb N.cap s1 := fun u v =>
     (hs1.2 _ (Or.inl (by
       have := hmb_lt u v
-      dsimp only [flowAddr]; omega))).trans (hW u v)
+      dsimp only [flowAddr, c]
+      omega))).trans (hW u v)
   have hf1 : FlowStored sb (Network.Flow.zero N) s1 := fun x y => by
     have h := hs1.1 (x.val * n + y.val) (List.mul_add_lt_sq x.isLt y.isLt)
-    rwa [show flowAddr ⟨n, mb, sb, B⟩ 0 0 + (x.val * n + y.val) = sb + x.val * n + y.val by
-      dsimp only [flowAddr]; ring] at h
-  have hloop := iterate_invariant_of roundStep (⟨n, mb, sb, B⟩, (N.s.val, N.t.val))
-    (fun rem (sv : ℕ) tt => sv ≤ 1 ∧ MatLoaded n mb N.cap tt ∧
-      ∃ (k : ℕ) (flows : ℕ → N.Flow) (paths : ℕ → List (Fin n)),
-        N.IsShortestAugmentingSeq k flows paths ∧ FlowStored sb (flows k) tt ∧
-        (sv = 0 → k + rem = n * n * n) ∧
-        (sv = 1 → (∀ x : Fin n, tt.mem (distAddr ⟨n, mb, sb, B⟩ x.val) = (flows k).resDist x) ∧
-          (flows k).resDist N.t = n))
-    (fun rem sv tt ⟨hsv, hWt, k, flows, paths, hseq, hft, h0, h1⟩ => by
-      by_cases hsv0 : sv = 0
-      · subst hsv0
-        have hWt' : MatLoaded n mb N.cap
-            ((Memory.spec 0).clientState tt
-              (roundStep ((⟨n, mb, sb, B⟩, (N.s.val, N.t.val)), 0))) :=
-          fun u v => (preservesAt_roundStep (c := ⟨n, mb, sb, B⟩) (src := N.s.val)
-            (snk := N.t.val) (sv := 0) N.s.isLt (Or.inl (hmb_lt u v)) tt).trans (hWt u v)
-        rcases roundStep_spec (B := B) hst hB hlay hWt (flows k) hft with
-          ⟨hr, hf', hd, hrt⟩ | ⟨hr, p, hp, hf'⟩
-        · exact ⟨le_of_eq hr, hWt', k, flows, paths, hseq, hf',
-            fun h => absurd (hr.symm.trans h) one_ne_zero, fun _ => ⟨hd, hrt⟩⟩
-        · let flows' : ℕ → N.Flow := fun i =>
-            if i ≤ k then flows i else (flows k).augmentByBottleneck p hp.isAugmentingPath
-          let paths' : ℕ → List (Fin n) := fun i => if i = k then p else paths i
-          refine ⟨hr.symm ▸ Nat.zero_le _, hWt', k + 1, flows', paths', fun j hj => ?_,
-            by simpa only [flows', show ¬ k + 1 ≤ k by omega, ↓reduceIte] using hf',
-            fun _ => ?_, fun h => absurd (hr.symm.trans h) zero_ne_one⟩
-          · by_cases hjk : j = k
-            · subst hjk
-              simp only [flows', paths', ite_eq_left (le_refl j),
-                ite_eq_right (show ¬ j + 1 ≤ j by omega), ite_eq_left rfl]
-              exact ⟨hp, trivial⟩
-            · simp only [flows', paths', ite_eq_left (show j ≤ k by omega),
-                ite_eq_left (show j + 1 ≤ k by omega), ite_eq_right hjk]
-              exact hseq j (by omega)
-          · have := h0 rfl
-            omega
-      · obtain ⟨hr, hs⟩ := roundStep_idle (d := ((⟨n, mb, sb, B⟩, (N.s.val, N.t.val)), sv)) hsv0 tt
-        rw [hr, hs]
-        exact ⟨le_rfl, hWt, k, flows, paths, hseq, hft, fun h => absurd h one_ne_zero,
-          fun _ => h1 (by omega)⟩)
-    (n := n * n * n) (a := 0) (s := s1)
-    ⟨Nat.zero_le _, hW1, 0, fun _ => Network.Flow.zero N, fun _ => [],
-      fun j hj => absurd hj (Nat.not_lt_zero _), hf1, fun _ => by omega,
-      fun h => absurd h zero_ne_one⟩
-  set s2 := (Memory.spec 0).clientState s1
-    (iterate roundStep (⟨n, mb, sb, B⟩, (N.s.val, N.t.val)) (n * n * n) 0)
-  obtain ⟨hsv, hW2, k, flows, paths, hseq, hf2, h0, h1⟩ := hloop
-  have hsv1 : (Memory.spec 0).clientResult s1
-      (iterate roundStep (⟨n, mb, sb, B⟩, (N.s.val, N.t.val)) (n * n * n) 0) = 1 := by
-    by_contra hne
-    have hk := h0 (by omega)
-    have hb := N.shortestAugmentingSeq_length_le hst hseq
-    have hsym := N.card_symArcs_le_card_sq
-    rw [Fintype.card_fin] at hb hsym
-    have h2 : N.symArcs.card * (n / 2) ≤ n * n * (n / 2) := Nat.mul_le_mul_right _ hsym
-    have h3 : n * n * (n / 2) < n * n * n :=
-      Nat.mul_lt_mul_of_pos_left (Nat.div_lt_self hn (by norm_num)) (Nat.mul_pos hn hn)
-    omega
-  obtain ⟨hdist, hres_t⟩ := h1 hsv1
-  have hst_eq :
-      (Memory.spec 0).clientState st (ekProg (⟨n, mb, sb, B⟩, (N.s.val, N.t.val))) = s2 := by
+    rwa [show flowAddr c 0 0 + (x.val * n + y.val) = sb + x.val * n + y.val by
+      dsimp only [flowAddr, c]
+      ring] at h
+  obtain ⟨hW2, f, hf2, hdist, hres_t⟩ := iterate_roundStep_spec N hst hB hlay hW1 hf1
+  set s2 := (Memory.spec 0).clientState s1 (iterate roundStep (c, (N.s.val, N.t.val)) (n * n * n) 0)
+  have hst_eq : (Memory.spec 0).clientState st (ekProg (c, (N.s.val, N.t.val))) = s2 := by
     unfold ekProg
     dsimp only
     rw [clientState_bind, clientState_bind, clientState_bind,
       clientState_iterate_eq_of _ _ (fun _ t' => cutOuterStep_state _ t'), clientState_pure]
-  have hres_eq : (Memory.spec 0).clientResult st (ekProg (⟨n, mb, sb, B⟩, (N.s.val, N.t.val))) =
-      ((Memory.spec 0).clientResult s2 (iterate cutOuterStep ⟨n, mb, sb, B⟩ n (0, 0))).2 := by
+  have hres_eq : (Memory.spec 0).clientResult st (ekProg (c, (N.s.val, N.t.val))) =
+      ((Memory.spec 0).clientResult s2 (iterate cutOuterStep c n (0, 0))).2 := by
     unfold ekProg
     dsimp only
     rw [clientResult_bind, clientResult_bind, clientResult_bind, clientResult_pure]
   rw [hst_eq] at hframe
   rw [hst_eq, hres_eq]
-  set f := flows k
-  set C : Finset (Fin n) := Finset.univ.filter fun x => s2.mem (distAddr ⟨n, mb, sb, B⟩ x.val) < n
-  have hle : ∀ x : Fin n, s2.mem (distAddr ⟨n, mb, sb, B⟩ x.val) ≤ n := fun x =>
+  set C : Finset (Fin n) := Finset.univ.filter fun x => s2.mem (distAddr c x.val) < n
+  have hle : ∀ x : Fin n, s2.mem (distAddr c x.val) ≤ n := fun x =>
     (hdist x).trans_le ((f.resDist_le_card x).trans_eq (Fintype.card_fin n))
-  have hC' : ∀ x : Fin n, (s2.mem (distAddr ⟨n, mb, sb, B⟩ x.val) < n ↔ x ∈ C) := fun x =>
+  have hC' : ∀ x : Fin n, (s2.mem (distAddr c x.val) < n ↔ x ∈ C) := fun x =>
     ⟨fun h => Finset.mem_filter.mpr ⟨Finset.mem_univ x, h⟩, fun h => (Finset.mem_filter.mp h).2⟩
-  have hC : ∀ x : Fin n, (s2.mem (distAddr ⟨n, mb, sb, B⟩ x.val) = n ↔ x ∉ C) := fun x => by
+  have hC : ∀ x : Fin n, (s2.mem (distAddr c x.val) = n ↔ x ∉ C) := fun x => by
     have := hle x
     rw [← hC' x]
     omega
@@ -671,6 +692,5 @@ theorem ekProg_spec {n mb sb B : ℕ} {W : Fin n → Fin n → ℕ} {s t : Fin n
   obtain ⟨hframe, _, _, _, _, hmin, _, _, hres⟩ :=
     ekProg_flow_spec (Network.mk W s t) hst hB hlay hW
   exact ⟨hframe, hmin.isMinCutBetween, hres⟩
-
 
 end Cslib.Algorithms.WordRAM.EdmondsKarp

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
 public import Cslib.Computability.Languages.LanguageHom
+import CslibFrontier.Computability.Languages.ContextSensitive.NormalForm
 import CslibFrontier.Computability.Languages.PhraseStructure.NormalForm
 
 /-!
@@ -28,10 +29,10 @@ Formalizes two fundamental connections between phrase-structure (type-0) and con
 
 The homomorphic representation is proved by padding shrinking rules with a mobile nonterminal `E`
 that bubbles rightward to the end of sentential forms and converts to `none`, then applying
-`Language.isContextSensitive_iff_isMonotonous`. The single-eraser normal form then wraps the
-resulting pure context-sensitive grammar with a single left-to-right context-sensitive cursor sweep
-that emits `E` only to its left (among finished terminals), ensuring that `E → []` can never bring
-active nonterminals into spurious adjacency.
+`Cslib.Language.isNoncontracting_iff_isContextSensitive`. The single-eraser normal form then wraps
+the resulting pure context-sensitive grammar with a single left-to-right context-sensitive cursor
+sweep that emits `E` only to its left (among finished terminals), ensuring that `E → []` can never
+bring active nonterminals into spurious adjacency.
 
 ## Main results
 
@@ -271,14 +272,15 @@ variable {T : Type*}
 `L` over `T` is the image of a context-sensitive language `L'` over `Option T` under the weak
 identity `Language.Hom.reduceOption`. -/
 theorem IsType0.exists_contextSensitive_image_reduceOption {L : Language T} (h : L.IsType0) :
-    ∃ L' : Language (Option T), L'.IsContextSensitive ∧ L'.image Language.Hom.reduceOption = L := by
+    ∃ L' : Language (Option T), Cslib.Language.IsContextSensitive L' ∧
+      L'.image Language.Hom.reduceOption = L := by
   obtain ⟨G, rfl⟩ := h
   refine ⟨G.paddedGrammar.language, ?_, G.paddedGrammar_image_reduceOption⟩
-  rw [isContextSensitive_iff_isMonotonous]
+  rw [← Cslib.Language.isNoncontracting_iff_isContextSensitive]
   exact ⟨G.paddedGrammar,
-    ⟨fun d hd => .inl (G.paddedGrammar_length_le d hd), fun hnil => by
-      have := G.paddedGrammar_length_le _ hnil
-      simp at this⟩, rfl⟩
+    ⟨fun d hd => .inl (G.paddedGrammar_length_le d hd), fun ⟨d, hd, htop, hbot⟩ => by
+      have := G.paddedGrammar_length_le d hd
+      simp [htop, hbot] at this⟩, rfl⟩
 
 end Language
 
@@ -350,14 +352,14 @@ private theorem sweepFourRules_isCS (H : PhraseStructureGrammar (Option T))
   intro d hd
   simp only [sweepFourRules, Finset.mem_insert, Finset.mem_singleton] at hd
   rcases hd with rfl | rfl | rfl | rfl
-  · exact ⟨[], [swapRhs x], [.nonterminal (.swap1 x)], .cursor, by simp, rfl, rfl⟩
+  · exact ⟨[], .cursor, [swapRhs x], [.nonterminal (.swap1 x)], by simp, rfl, rfl⟩
   · cases x with
-    | some i => exact ⟨[.nonterminal (.swap1 (some i))], [], [.nonterminal (.swap2 (some i))],
-        .term i, by simp, rfl, rfl⟩
-    | none => exact ⟨[.nonterminal (.swap1 none)], [], [.nonterminal (.swap2 none)],
-        .rightMark, by simp, rfl, rfl⟩
-  · exact ⟨[], [.nonterminal (.swap2 x)], [swapOut x], .swap1 x, by simp, rfl, rfl⟩
-  · exact ⟨[swapOut x], [], [swapFinal x], .swap2 x, by simp, rfl, rfl⟩
+    | some i => exact ⟨[.nonterminal (.swap1 (some i))], .term i, [],
+        [.nonterminal (.swap2 (some i))], by simp, rfl, rfl⟩
+    | none => exact ⟨[.nonterminal (.swap1 none)], .rightMark, [],
+        [.nonterminal (.swap2 none)], by simp, rfl, rfl⟩
+  · exact ⟨[], .swap1 x, [.nonterminal (.swap2 x)], [swapOut x], by simp, rfl, rfl⟩
+  · exact ⟨[swapOut x], .swap2 x, [], [swapFinal x], by simp, rfl, rfl⟩
 
 open Classical in
 /-- Single-eraser grammar constructed from a pure context-sensitive grammar `H` over `Option T`. -/
@@ -396,13 +398,13 @@ private theorem sweepGrammar_rules_cs (H : PhraseStructureGrammar (Option T))
   simp only [sweepGrammar, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
     Finset.mem_image, Finset.mem_biUnion, Finset.mem_univ, true_and] at hd
   rcases hd with ((rfl | rfl | rfl) | ⟨e, he, rfl⟩) | ⟨x, hx⟩
-  · exact .inl ⟨[], [], [.nonterminal .leftMark, .nonterminal (.inner H.initial),
-      .nonterminal .rightMark], .start, by simp, rfl, rfl⟩
-  · exact .inl ⟨[], [], [.nonterminal .erase, .nonterminal .cursor], .leftMark, by simp, rfl, rfl⟩
+  · exact .inl ⟨[], .start, [], [.nonterminal .leftMark, .nonterminal (.inner H.initial),
+      .nonterminal .rightMark], by simp, rfl, rfl⟩
+  · exact .inl ⟨[], .leftMark, [], [.nonterminal .erase, .nonterminal .cursor], by simp, rfl, rfl⟩
   · exact .inr rfl
-  · obtain ⟨α, β, u, X, hu, htop, hbot⟩ := hcs e he
-    exact .inl ⟨α.map (liftInnerSym H), β.map (liftInnerSym H), u.map (liftInnerSym H), .inner X,
-      by simp [hu], by simp [Domino.map, htop, liftInnerSym], by simp [Domino.map, hbot]⟩
+  · obtain ⟨u, X, v, w, hw, htop, hbot⟩ := hcs e he
+    exact .inl ⟨u.map (liftInnerSym H), .inner X, v.map (liftInnerSym H), w.map (liftInnerSym H),
+      by simp [hw], by simp [Domino.map, htop, liftInnerSym], by simp [Domino.map, hbot]⟩
   · exact .inl (sweepFourRules_isCS H x d hx)
 
 private def erasePrefix {H : PhraseStructureGrammar (Option T)} :
