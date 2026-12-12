@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Mathlib.Algebra.BigOperators.Fin
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -48,6 +49,10 @@ in `F`, which is not certified here.
 * `Cslib.BitString.isSmallBias_powering`: the powering space is `((n - 1) / |F|)`-biased.
 * `Cslib.BitString.exists_isSmallBias_uniformOfFintype_map`: `2 m` uniform bits stretch to `n` bits
   with bias at most `(n - 1) / 2 ^ m`.
+
+* `Cslib.BitString.parityOn_powering_piFinset` and
+  `Cslib.BitString.card_filter_prod_sum_pow_eq_zero_le` factor an ordered monomial test and
+  bound its exceptional set (original results).
 
 ## References
 
@@ -121,6 +126,36 @@ theorem card_filter_sum_pow_eq_zero_le [DecidableEq F] {S : Finset (Fin n)}
   have hdeg : P.natDegree ≤ n - 1 := by nat_degree
   exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hP fun x hx => by
     simpa [P, Polynomial.eval_finsetSum] using hx).trans hdeg
+
+omit [Fintype F] in
+private theorem prod_sum_pow_digits {d : ℕ} (S : Fin d → Finset (Fin n)) (x : F) :
+    (∏ i, ∑ j ∈ S i, x ^ (j.val * n ^ i.val)) =
+      ∑ k ∈ (Fintype.piFinset S).map finFunctionFinEquiv.toEmbedding, x ^ k.val := by
+  rw [prod_univ_sum, sum_map]
+  refine sum_congr rfl fun f _ => ?_
+  rw [prod_pow_eq_pow_sum]
+  exact congrArg (fun e : ℕ => x ^ e) (finFunctionFinEquiv_apply f).symm
+
+omit [Fintype F] in
+/-- A powering test on all words with allowed digits `S i` takes one inner product after
+multiplying the digit sums. For a quartic on Boolean inputs take four copies of the active
+indices, including a distinguished constant input. -/
+theorem parityOn_powering_piFinset {d : ℕ} (S : Fin d → Finset (Fin n)) (s : F × F) :
+    parityOn ((Fintype.piFinset S).map finFunctionFinEquiv.toEmbedding)
+      (powering bits (n ^ d) s) =
+        bits (∏ i, ∑ j ∈ S i, s.1 ^ (j.val * n ^ i.val)) ⬝ᵥ bits s.2 := by
+  rw [prod_sum_pow_digits, map_sum, sum_dotProduct, parityOn_eq_sum]
+  rfl
+
+/-- Repeated variables cause no formal cancellation. Different ordered words have distinct
+exponents, so even when all the digit sets coincide the product vanishes on at most
+`n ^ d - 1` choices of the first seed component. -/
+theorem card_filter_prod_sum_pow_eq_zero_le [DecidableEq F] {d : ℕ}
+    {S : Fin d → Finset (Fin n)} (hS : ∀ i, (S i).Nonempty) :
+    #{x : F | (∏ i, ∑ j ∈ S i, x ^ (j.val * n ^ i.val)) = 0} ≤ n ^ d - 1 := by
+  simp only [prod_sum_pow_digits]
+  exact card_filter_sum_pow_eq_zero_le
+    ((Fintype.piFinset_nonempty.mpr hS).map finFunctionFinEquiv.toEmbedding)
 
 /-- **The powering space has small bias** [Alon, Goldreich, Håstad and Peralta, §5, Proposition 3,
 p. 10][AlonGoldreichHastadPeralta1992] (June 14, 1992 version): it is `((n - 1) / |F|)`-biased. -/
