@@ -88,9 +88,15 @@ example : ¬Fits 0 (optionWords (some 0) 0) := by decide
 example : Fits 2 (optionWords (some 3) 0) ∧ Fits 2 (optionWords (some 3) 1) := by decide
 
 /-- The certified two-coordinate `none` emitter actually executes at width zero. -/
-example : ∃ r, ∃ p : Program .exact r, ∃ steps,
-    Executes 0 p ⟨0, ⟨fun _ => 0, fun _ => 0⟩⟩ 0 steps := by
-  obtain ⟨n, C, emit, he⟩ := none_realizes
+example :
+    let n := none_realizes.scratchSize
+    let r := (2 + n + 1) + 1
+    let frontier : Fin r := ⟨r - 1, by omega⟩
+    let src : Fin 0 → Fin r := Fin.elim0
+    let tmp : Fin (2 + n + 1) → Fin r := fun i => ⟨i.val, by omega⟩
+    let p := (none_realizes.code frontier src tmp).program (tmp 0)
+    ∃ steps, Executes 0 p ⟨0, ⟨fun _ => 0, fun _ => 0⟩⟩ 0 steps := by
+  let n := none_realizes.scratchSize
   let r := (2 + n + 1) + 1
   let frontier : Fin r := ⟨r - 1, by omega⟩
   let src : Fin 0 → Fin r := Fin.elim0
@@ -108,10 +114,10 @@ example : ∃ r, ∃ p : Program .exact r, ∃ steps,
   have hx : x.Bounded 0 := ⟨fun _ => fits_zero 0, fun _ => fits_zero 0⟩
   have hin : x.regs ∘ src = unitWords () := Subsingleton.elim _ _
   obtain ⟨y, ⟨steps, _, hy⟩, _, hout, _⟩ :=
-    (he frontier src tmp hi (fun i => Fin.elim0 i) hf (fun i => Fin.elim0 i)).2
-      0 () x hx hin ⟨trivial, fun _ => fits_zero 0⟩ trivial
+    (none_realizes.code_spec frontier src tmp hi (fun i => Fin.elim0 i) hf
+      (fun i => Fin.elim0 i)).2 0 () x hx hin ⟨trivial, fun _ => fits_zero 0⟩ trivial
   have ho : y.regs (tmp 0) = 0 := hout 0
-  refine ⟨r, (emit frontier src tmp).program (tmp 0), steps + 1, ?_⟩
+  refine ⟨steps + 1, ?_⟩
   simpa only [ho] using hy.executes (tmp 0)
 
 example : boolWords false = ![0, 0] := rfl
@@ -119,9 +125,17 @@ example : Fits 0 (boolWords false 0) ∧ Fits 0 (boolWords false 1) := by decide
 example : ¬Fits 0 (boolWords true 0) := by decide
 
 /-- The certified payload emitter returns the maximal two-bit word without incrementing it. -/
-example : ∃ r, ∃ p : Program .exact r, ∃ x : Data r, ∃ steps,
-    x.Bounded 2 ∧ Executes 2 p ⟨0, x⟩ 3 steps := by
-  obtain ⟨n, C, emit, he⟩ := some_realizes
+example :
+    let n := some_realizes.scratchSize
+    let r := 1 + (2 + n + 1) + 1
+    let frontier : Fin r := ⟨r - 1, by omega⟩
+    let src : Fin 1 → Fin r := fun i => ⟨i.val, by omega⟩
+    let tmp : Fin (2 + n + 1) → Fin r := fun i => ⟨1 + i.val, by omega⟩
+    let out := tmp (Fin.castAdd (n + 1) (1 : Fin 2))
+    let p := (some_realizes.code frontier src tmp).program out
+    let x : Data r := ⟨fun i => if i = src 0 then 3 else 0, fun _ => 0⟩
+    x.Bounded 2 ∧ x.regs out = 0 ∧ ∃ steps, Executes 2 p ⟨0, x⟩ 3 steps := by
+  let n := some_realizes.scratchSize
   let r := 1 + (2 + n + 1) + 1
   let frontier : Fin r := ⟨r - 1, by omega⟩
   let src : Fin 1 → Fin r := fun i => ⟨i.val, by omega⟩
@@ -158,11 +172,14 @@ example : ∃ r, ∃ p : Program .exact r, ∃ x : Data r, ∃ steps,
     subst i
     simp [x, wordInput]
   obtain ⟨y, ⟨steps, _, hy⟩, _, hout, _⟩ :=
-    (he frontier src tmp hi hd hf hs).2 2 3 x hx hin ⟨trivial, by decide, by decide⟩ trivial
+    (some_realizes.code_spec frontier src tmp hi hd hf hs).2 2 3 x hx hin
+      ⟨trivial, by decide, by decide⟩ trivial
   let out := tmp (Fin.castAdd (n + 1) (1 : Fin 2))
   have ho : y.regs out = 3 := hout 1
-  refine ⟨r, (emit frontier src tmp).program out, x, steps + 1, hx, ?_⟩
-  simpa only [ho] using hy.executes out
+  have hxo : x.regs out = 0 := by
+    have hne : out ≠ src 0 := (hd 0 (Fin.castAdd (n + 1) 1)).symm
+    simp [x, hne]
+  exact ⟨hx, hxo, steps + 1, by simpa only [ho] using hy.executes out⟩
 
 end Cslib.WordRAM.Realization.Tests
 
@@ -429,15 +446,17 @@ private def entry (r d : ℕ) : Data r :=
   ⟨fun i => if i.val = 0 then d else 0, fun _ => 0⟩
 
 -- The register count, program and exchange constant precede every width and argument.
-example : ∃ (r C : ℕ) (p : Program .exact r),
+example :
+    let n := copy_realizes.scratchSize
+    let r := (1 + n + 1) + 2
+    let frontier : Fin r := ⟨1, by omega⟩
+    let src : Fin 1 → Fin r := fun _ => ⟨0, by omega⟩
+    let tmp : Fin (1 + n + 1) → Fin r := fun j => ⟨j.val + 2, by have := j.isLt; omega⟩
+    let p := (copy_realizes.code frontier src tmp).program
+      (tmp (Fin.castAdd (n + 1) (0 : Fin 1)))
     ∀ w d, Fits w d →
-      ∃ t, Executes w p ⟨0, entry r d⟩ d t ∧ t ≤ C + 1 := by
-  obtain ⟨n, C, emit, he⟩ := copy_realizes.exists_program
-  let m := 1 + n + 1
-  let r := m + 2
-  let frontier : Fin r := ⟨1, by dsimp [r, m]; omega⟩
-  let src : Fin 1 → Fin r := fun _ => ⟨0, by dsimp [r, m]; omega⟩
-  let tmp : Fin (1 + n + 1) → Fin r := fun j => ⟨j.val + 2, by dsimp [r, m]; omega⟩
+      ∃ t, Executes w p ⟨0, entry r d⟩ d t ∧ t ≤ copy_realizes.factor + 1 := by
+  intro n r frontier src tmp p
   have hi : Function.Injective tmp := by
     intro a b h
     apply Fin.ext
@@ -459,7 +478,6 @@ example : ∃ (r C : ℕ) (p : Program .exact r),
     have := congrArg Fin.val h
     change 0 = 1 at this
     omega
-  refine ⟨r, C, (emit frontier src tmp).program (tmp (Fin.castAdd (n + 1) (0 : Fin 1))), ?_⟩
   intro w d hfit
   have hx : (entry r d).Bounded w := by
     constructor
@@ -475,10 +493,13 @@ example : ∃ (r C : ℕ) (p : Program .exact r),
   have hin : (entry r d).regs ∘ src = word d := by
     funext i
     rfl
-  obtain ⟨t, ht, htime⟩ := he frontier src tmp hi hd hf hs 0 w d (entry r d) hx hin
-    trivial (by trivial)
-  change t ≤ C * (0 + 0 + 1) + 1 at htime
-  exact ⟨t, ht, by simpa using htime⟩
+  obtain ⟨y, ⟨t, ht, hy⟩, _, hout, _⟩ :=
+    (copy_realizes.code_spec frontier src tmp hi hd hf hs).2 w d (entry r d) hx hin
+      trivial (by trivial)
+  have ho : y.regs (tmp (Fin.castAdd (n + 1) (0 : Fin 1))) = d := hout 0
+  refine ⟨t + 1, by simpa only [ho] using hy.executes (tmp (Fin.castAdd (n + 1) (0 : Fin 1))), ?_⟩
+  change t ≤ copy_realizes.factor * (0 + 0 + 1) at ht
+  omega
 
 -- One fixed flat program now includes actual argument and frontier installation.
 example : ∃ (r C : ℕ) (p : Program .exact r),
@@ -532,18 +553,18 @@ private theorem write_realizes :
     exact Function.update_of_ne (htmp 0).symm _ _
 
 -- The flat Unit write starts at Data.init, not a preinstalled register environment.
-example : ∃ (r C : ℕ) (p : Program .exact r),
+example :
+    let n := write_realizes.scratchSize
+    let r := (0 + n + 1) + 2
+    let frontier : Fin r := ⟨1, by omega⟩
+    let src : Fin 1 → Fin r := fun _ => ⟨0, by omega⟩
+    let tmp : Fin (0 + n + 1) → Fin r := fun j => ⟨j.val + 2, by have := j.isLt; omega⟩
+    let p := (Code.seq (inputPrefix frontier (tmp (Fin.last (0 + n))) src)
+      (.seq (write_realizes.code frontier src tmp) (.op (.const (tmp 0) 0)))).program (tmp 0)
     ∀ w d, Fits w 2 → Fits w d →
-      ∃ t, Executes w p (State.init [d]) 0 t ∧ t ≤ C * 2 + 2 := by
-  obtain ⟨n, C, emit, he⟩ := write_realizes.exists_init_unit_program (fun d => [d]) (by
-    intro d i
-    have hi : i = 0 := Fin.eq_zero i
-    subst i
-    rfl)
-  let r := (0 + n + 1) + 2
-  let frontier : Fin r := ⟨1, by dsimp [r]; omega⟩
-  let src : Fin 1 → Fin r := fun _ => ⟨0, by dsimp [r]; omega⟩
-  let tmp : Fin (0 + n + 1) → Fin r := fun j => ⟨j.val + 2, by dsimp [r]; omega⟩
+      ∃ t, Executes w p (State.init [d]) 0 t ∧
+        t ≤ (write_realizes.factor + (2 * 1 + 5)) * 2 + 2 := by
+  intro n r frontier src tmp p
   have hi : Function.Injective tmp := by
     intro a b h
     apply Fin.ext
@@ -565,8 +586,6 @@ example : ∃ (r C : ℕ) (p : Program .exact r),
     have := congrArg Fin.val h
     change 0 = 1 at this
     omega
-  refine ⟨r, C, (Code.seq (inputPrefix frontier (tmp (Fin.last (0 + n))) src)
-    (.seq (emit frontier src tmp) (.op (.const (tmp 0) 0)))).program (tmp 0), ?_⟩
   intro w d h2 hfit
   have hin : InputFits w [d] := by
     refine ⟨h2.of_le (by simp), ?_⟩
@@ -576,10 +595,31 @@ example : ∃ (r C : ℕ) (p : Program .exact r),
   have hv : (Memory.spec w).ValidHistory (Memory.State.init [d])
       ((Memory.spec w).clientHistory (Memory.State.init [d]) (Memory.write 0 d)) := by
     exact ⟨⟨by simp [Memory.State.init], hfit⟩, trivial⟩
-  obtain ⟨t, ht, htime⟩ := he frontier src tmp (fun _ _ _ => Subsingleton.elim _ _) hi
-    hd hf hs w d (by simp) h2 hin trivial hv
-  change t ≤ C * (1 + 0 + 1) + 2 at htime
-  exact ⟨t, ht, by simpa using htime⟩
+  obtain ⟨x, ex, hx, hm, hwords, _⟩ :=
+    inputPrefix_exec frontier (tmp (Fin.last (0 + n))) src [d]
+      (fun _ _ _ => Subsingleton.elim _ _) (hf _) (fun j => hd j _) hs (by simp) h2 hin
+  have harg : x.regs ∘ src = word d := by
+    funext i
+    have hi : i = 0 := Fin.eq_zero i
+    subst i
+    exact hwords 0
+  obtain ⟨y, ⟨t₁, ht₁, hy₁⟩, _, _, _⟩ :=
+    (write_realizes.code_spec frontier src tmp hi hd hf hs).2 w d x hx harg
+      trivial (hm.symm ▸ hv)
+  have ey : ExecWithin w
+      (.seq (write_realizes.code frontier src tmp) (.op (.const (tmp 0) 0)))
+      x (y.set (tmp 0) 0) (write_realizes.factor * (1 + 0 + 1) + 1) := by
+    have hm_cost : memoryCost (Memory.write 0 d) (Memory.State.init [d]) = 1 := rfl
+    have ht₁' : t₁ ≤ write_realizes.factor * (1 + 0 + 1) := by
+      simpa only [hm, hm_cost] using ht₁
+    exact ⟨t₁ + 1, by omega,
+      hy₁.seq (Exec.const (fits_zero w) : Exec w (.op (.const (tmp 0) 0)) y (y.set (tmp 0) 0) 1)⟩
+  obtain ⟨t, ht, et⟩ := ex.seq ey
+  have hset : (y.set (tmp 0) 0).regs (tmp 0) = 0 := by simp [Data.set]
+  refine ⟨t + 1, by simpa only [p, State.init, hset] using et.executes (tmp 0), ?_⟩
+  have hover := Nat.mul_le_mul_left (2 * 1 + 5) (by decide : 0 < 2)
+  rw [Nat.add_mul]
+  omega
 
 -- The same Unit observation supports all widths, including zero, for a pure Unit client.
 private theorem pure_unit_realizes :
@@ -593,13 +633,16 @@ private theorem pure_unit_realizes :
   change ExecWithin w (.op (.copy (tmp 0) (tmp 0))) x x 1
   exact ExecWithin.copy_self
 
-example : ∃ (r C : ℕ) (p : Program .exact r),
-    ∀ w, ∃ t, Executes w p (State.init []) 0 t ∧ t ≤ C + 2 := by
-  obtain ⟨n, C, emit, he⟩ := pure_unit_realizes.exists_unit_program
-  let r := (0 + n + 1) + 1
-  let frontier : Fin r := ⟨0, by dsimp [r]; omega⟩
-  let src : Fin 0 → Fin r := Fin.elim0
-  let tmp : Fin (0 + n + 1) → Fin r := fun j => ⟨j.val + 1, by dsimp [r]; omega⟩
+example :
+    let n := pure_unit_realizes.scratchSize
+    let r := (0 + n + 1) + 1
+    let frontier : Fin r := ⟨0, by omega⟩
+    let src : Fin 0 → Fin r := Fin.elim0
+    let tmp : Fin (0 + n + 1) → Fin r := fun j => ⟨j.val + 1, by have := j.isLt; omega⟩
+    let p := (Code.seq (pure_unit_realizes.code frontier src tmp)
+      (.op (.const (tmp 0) 0))).program (tmp 0)
+    ∀ w, ∃ t, Executes w p (State.init []) 0 t ∧ t ≤ pure_unit_realizes.factor + 2 := by
+  intro n r frontier src tmp p
   have hi : Function.Injective tmp := by
     intro a b h
     apply Fin.ext
@@ -611,16 +654,19 @@ example : ∃ (r C : ℕ) (p : Program .exact r),
     have := congrArg Fin.val h
     change j.val + 1 = 0 at this
     omega
-  refine ⟨r, C, (Code.seq (emit frontier src tmp) (.op (.const (tmp 0) 0))).program
-    (tmp 0), ?_⟩
   intro w
   have hx : (Data.init [] : Data r).Bounded w :=
     Data.Bounded.init ⟨fits_zero w, by simp⟩
-  obtain ⟨t, ht, htime⟩ := he frontier src tmp hi (fun i => Fin.elim0 i) hf
-    (fun i => Fin.elim0 i) w () (Data.init []) hx (by funext i; exact Fin.elim0 i)
-    trivial (by trivial)
-  change t ≤ C * (0 + 0 + 1) + 2 at htime
-  exact ⟨t, ht, by simpa [State.init] using htime⟩
+  obtain ⟨y, ⟨t, ht, hy⟩, _, _, _⟩ :=
+    (pure_unit_realizes.code_spec frontier src tmp hi (fun i => Fin.elim0 i) hf
+      (fun i => Fin.elim0 i)).2 w () (Data.init []) hx (by funext i; exact Fin.elim0 i)
+      trivial (by trivial)
+  have hy' := hy.seq
+    (Exec.const (fits_zero w) : Exec w (.op (.const (tmp 0) 0)) y (y.set (tmp 0) 0) 1)
+  have hset : (y.set (tmp 0) 0).regs (tmp 0) = 0 := by simp [Data.set]
+  refine ⟨t + 1 + 1, by simpa only [p, State.init, hset] using hy'.executes (tmp 0), ?_⟩
+  change t ≤ pure_unit_realizes.factor * (0 + 0 + 1) at ht
+  omega
 
 -- The actual prefix, Unit store and scalar-observation instruction preserve the write.
 example : ((Code.seq (inputPrefix (r := 4) 1 2 (fun _ : Fin 1 => 0))
@@ -728,14 +774,56 @@ private theorem zero_realizes :
     (bound := fun _ => 0) 0 (fun _ _ => le_rfl))
   exact h.consequence (fun w _ _ _ _ _ => ⟨trivial, fits_zero w⟩) (fun _ _ => le_rfl)
 
-/-- Empty input still installs frontier one, with its neutral copy and halt charged. -/
-theorem emptyInput_native : ∃ r C : ℕ, ∃ prog : Program .exact r,
-    ∀ w, Fits w 1 → ∃ t, Executes w prog (State.init []) 0 t ∧ t ≤ C * 2 + 1 := by
-  obtain ⟨r, C, prog, he⟩ := zero_realizes.exists_standard_init_program (fun _ => [])
-    (fun _ i => Fin.elim0 i) 0
-  refine ⟨r, C, prog, ?_⟩
+/-- Exchange factor for `emptyInputProg`, absorbing `inputPrefix` installation. -/
+noncomputable def emptyInputFactor : ℕ := zero_realizes.factor + 5
+
+/-- Concrete initialized flat program realizing `pure 0` from empty memory. -/
+noncomputable def emptyInputProg : Program .exact (1 + (1 + zero_realizes.scratchSize + 1)) :=
+  let n := zero_realizes.scratchSize
+  let r := 1 + (1 + n + 1)
+  let frontier : Fin r := ⟨0, by omega⟩
+  let src : Fin 0 → Fin r := Fin.elim0
+  let tmp : Fin (1 + n + 1) → Fin r := fun j => ⟨j.val + 1, by have := j.isLt; omega⟩
+  (Code.seq (inputPrefix frontier (tmp (Fin.last (1 + n))) src)
+    (zero_realizes.code frontier src tmp)).program (tmp 0)
+
+/-- Empty input still installs frontier one on `emptyInputProg`, with its neutral copy and halt
+charged. -/
+theorem emptyInput_native :
+    ∀ w, Fits w 1 → ∃ t, Executes w emptyInputProg (State.init []) 0 t ∧
+      t ≤ emptyInputFactor * 2 + 1 := by
   intro w h1
-  exact he w () (by decide) h1 ⟨fits_zero w, by simp⟩ trivial (by trivial)
+  let n := zero_realizes.scratchSize
+  let r := 1 + (1 + n + 1)
+  let frontier : Fin r := ⟨0, by omega⟩
+  let src : Fin 0 → Fin r := Fin.elim0
+  let tmp : Fin (1 + n + 1) → Fin r := fun j => ⟨j.val + 1, by have := j.isLt; omega⟩
+  have hi : Function.Injective tmp := by
+    intro a b h
+    apply Fin.ext
+    have := congrArg Fin.val h
+    dsimp [tmp] at this
+    omega
+  have hd : ∀ i j, src i ≠ tmp j := fun i => Fin.elim0 i
+  have hf : ∀ j, tmp j ≠ frontier := by
+    intro j h
+    have := congrArg Fin.val h
+    change j.val + 1 = 0 at this
+    omega
+  have hs : ∀ i, src i ≠ frontier := fun i => Fin.elim0 i
+  obtain ⟨x, ex, hx, hm, _, _⟩ :=
+    inputPrefix_exec frontier (tmp (Fin.last (1 + n))) src []
+      (fun i => Fin.elim0 i) (hf _) (fun i => Fin.elim0 i) hs (Nat.zero_le _) h1
+      ⟨fits_zero w, by simp⟩
+  have hin : x.regs ∘ src = unitWords () := Subsingleton.elim _ _
+  obtain ⟨y, ⟨t₂, ht₂, hy₂⟩, _, hout, _⟩ :=
+    (zero_realizes.code_spec frontier src tmp hi hd hf hs).2 w () x hx hin trivial trivial
+  obtain ⟨t, ht, et⟩ := ex.seq ⟨t₂, ht₂, hy₂⟩
+  have ho : y.regs (tmp 0) = 0 := hout 0
+  refine ⟨t + 1, by simpa only [emptyInputProg, State.init, ho] using et.executes (tmp 0), ?_⟩
+  change t ≤ 2 * 0 + 5 + zero_realizes.factor * (0 + 1 + 1) at ht
+  change t + 1 ≤ (zero_realizes.factor + 5) * 2 + 1
+  omega
 
 private theorem readHeader_realizes :
     Realizes .exact (fun _ : Unit => Memory.read 1) unitWords word
@@ -882,16 +970,26 @@ example (extract : ℕ → Memory.Prog (Option (ℕ × ℕ)))
 
 /-- One emitted body handles both branches at different widths and retains both maximal
 payload words, while preserving the full initial memory in each execution. -/
-theorem same_body_zero_and_max : ∃ r C, ∃ code : Code .exact r, ∃ result : Fin 2 → Fin r,
-    ∃ x₀ y₀ x₁ y₁ : Data r,
-      x₀.Bounded 0 ∧ x₁.Bounded 8 ∧
-      ExecWithin 0 code x₀ y₀ C ∧ (∀ i, y₀.regs (result i) = 0) ∧ y₀.mem = x₀.mem ∧
-      ExecWithin 8 code x₁ y₁ C ∧ (∀ i, y₁.regs (result i) = 255) ∧ y₁.mem = x₁.mem := by
-  obtain ⟨n, C, emit, he⟩ := match_pair_realizes
+theorem same_body_zero_and_max :
+    let n := match_pair_realizes.scratchSize
+    let r := 4 + (2 + n + 1)
+    let frontier : Fin r := ⟨0, by omega⟩
+    let src : Fin 3 → Fin r := fun i => ⟨1 + i.val, by omega⟩
+    let tmp : Fin (2 + n + 1) → Fin r := fun i => ⟨4 + i.val, by have := i.isLt; omega⟩
+    let code := match_pair_realizes.code frontier src tmp
+    let C := match_pair_realizes.factor
+    let result : Fin 2 → Fin r := fun i => tmp (Fin.castAdd (n + 1) i)
+    let x₀ : Data r := ⟨fun _ => 0, fun _ => 0⟩
+    let x₁ : Data r := ⟨fun i => if i.val = 1 then 1 else
+      if i.val = 2 ∨ i.val = 3 then 255 else 0, fun _ => 7⟩
+    x₀.Bounded 0 ∧ x₁.Bounded 8 ∧ (∀ i, x₁.regs (result i) = 0) ∧
+      (∃ y₀, ExecWithin 0 code x₀ y₀ C ∧ (∀ i, y₀.regs (result i) = 0) ∧ y₀.mem = x₀.mem) ∧
+      (∃ y₁, ExecWithin 8 code x₁ y₁ C ∧ (∀ i, y₁.regs (result i) = 255) ∧ y₁.mem = x₁.mem) := by
+  let n := match_pair_realizes.scratchSize
   let r := 4 + (2 + n + 1)
   let frontier : Fin r := ⟨0, by omega⟩
   let src : Fin 3 → Fin r := fun i => ⟨1 + i.val, by omega⟩
-  let tmp : Fin (2 + n + 1) → Fin r := fun i => ⟨4 + i.val, by omega⟩
+  let tmp : Fin (2 + n + 1) → Fin r := fun i => ⟨4 + i.val, by have := i.isLt; omega⟩
   let result : Fin 2 → Fin r := fun i => tmp (Fin.castAdd (n + 1) i)
   have hi : Function.Injective tmp := by
     intro i j h
@@ -927,21 +1025,26 @@ theorem same_body_zero_and_max : ∃ r C, ∃ code : Code .exact r, ∃ result :
     · intro a
       change Fits 8 7
       decide
+  have hxr : ∀ i, x₁.regs (result i) = 0 := by
+    intro i
+    fin_cases i <;> rfl
   have hin₀ : x₀.regs ∘ src = optionalWords none := by
     funext i
     fin_cases i <;> rfl
   have hin₁ : x₁.regs ∘ src = optionalWords (some (255, 255)) := by
     funext i
     fin_cases i <;> rfl
-  obtain ⟨_, hrun⟩ := he frontier src tmp hi hd hf hs
+  obtain ⟨_, hrun⟩ := match_pair_realizes.code_spec frontier src tmp hi hd hf hs
   obtain ⟨y₀, hy₀, hm₀, ho₀, _⟩ := hrun 0 none x₀ hx₀ hin₀ trivial (by trivial)
   obtain ⟨y₁, hy₁, hm₁, ho₁, _⟩ := hrun 8 (some (255, 255)) x₁ hx₁ hin₁ trivial (by trivial)
-  have hy₀' : ExecWithin 0 (emit frontier src tmp) x₀ y₀ C := by
+  have hy₀' : ExecWithin 0 (match_pair_realizes.code frontier src tmp) x₀ y₀
+      match_pair_realizes.factor := by
     simpa only [memoryCost_pure, Nat.zero_add, Nat.add_zero, Nat.mul_one] using hy₀
-  have hy₁' : ExecWithin 8 (emit frontier src tmp) x₁ y₁ C := by
+  have hy₁' : ExecWithin 8 (match_pair_realizes.code frontier src tmp) x₁ y₁
+      match_pair_realizes.factor := by
     simpa only [memoryCost_pure, Nat.zero_add, Nat.add_zero, Nat.mul_one] using hy₁
-  refine ⟨r, C, emit frontier src tmp, result, x₀, y₀, x₁, y₁, hx₀, hx₁, hy₀', ?_,
-    congrArg Memory.State.mem hm₀, hy₁', ?_, congrArg Memory.State.mem hm₁⟩
+  refine ⟨hx₀, hx₁, hxr, ⟨y₀, hy₀', ?_, congrArg Memory.State.mem hm₀⟩,
+    ⟨y₁, hy₁', ?_, congrArg Memory.State.mem hm₁⟩⟩
   · intro i
     have h := ho₀ i
     change y₀.regs (result i) = _ at h
@@ -1096,24 +1199,56 @@ example : ¬(fun _ : Fin 5 => 0) = (fun _ : Fin 5 => 1) := by
   have := congrFun h 0
   omega
 
-/-- The same fixed body runs at zero width and on maximum three-bit input words. Neither
-query-free execution is assigned zero native charge; both use the common exchange factor. -/
-theorem live_zero_and_max : ∃ r, ∃ code : Code .exact r, ∃ C, ∃ out : Fin 2 → Fin r,
-    ∃ x₀ y₀ x₇ y₇ : Data r,
-      x₀.Bounded 0 ∧ x₇.Bounded 3 ∧
-      ExecWithin 0 code x₀ y₀ C ∧ (∀ j, y₀.regs (out j) = 0) ∧ y₀.mem = x₀.mem ∧
-      ExecWithin 3 code x₇ y₇ C ∧ (∀ j, y₇.regs (out j) = 7) ∧ y₇.mem = x₇.mem := by
-  let x₀ : Data (Backend.registers certificates) := ⟨fun _ => 0, fun _ => 0⟩
-  let x₇ : Data (Backend.registers certificates) := ⟨fun _ => 7, fun _ => 7⟩
+/-- The same fixed `Backend` body runs at zero width and on maximum three-bit input words,
+overwriting initial zero output coordinates with `7`. Neither query-free execution is assigned
+zero native charge; both use the common exchange factor. -/
+theorem live_zero_and_max :
+    let code := Backend.code certificates false
+    let C := Backend.factor certificates
+    let out : Fin 2 → Fin (Backend.registers certificates) := fun j =>
+      Backend.tmp certificates false
+        (Fin.castAdd ((certificates false).realizes.scratchSize + 1) j)
+    let x₀ : Data (Backend.registers certificates) := ⟨fun _ => 0, fun _ => 0⟩
+    let x₇ : Data (Backend.registers certificates) :=
+      ⟨fun i => if i.val ≤ Backend.argWords certificates then 7 else 0, fun _ => 7⟩
+    x₀.Bounded 0 ∧ x₇.Bounded 3 ∧ (∀ j, x₇.regs (out j) = 0) ∧
+      (∃ y₀, ExecWithin 0 code x₀ y₀ C ∧ (∀ j, y₀.regs (out j) = 0) ∧ y₀.mem = x₀.mem) ∧
+      (∃ y₇, ExecWithin 3 code x₇ y₇ C ∧ (∀ j, y₇.regs (out j) = 7) ∧ y₇.mem = x₇.mem) := by
   let d₀ : Input := fun _ => 0
   let d₇ : Input := fun _ => 7
+  let x₀ : Data (Backend.registers certificates) := ⟨fun _ => 0, fun _ => 0⟩
+  let x₇ : Data (Backend.registers certificates) :=
+    ⟨fun i => if i.val ≤ Backend.argWords certificates then 7 else 0, fun _ => 7⟩
   have hx₀ : x₀.Bounded 0 := ⟨fun _ => fits_zero _, fun _ => fits_zero _⟩
-  have hx₇ : x₇.Bounded 3 :=
-    ⟨fun _ => by change Fits 3 7; decide, fun _ => by change Fits 3 7; decide⟩
-  obtain ⟨y₀, n₀, he₀, hn₀, hm₀, ho₀, -, hf₀⟩ :=
+  have hx₇ : x₇.Bounded 3 := by
+    refine ⟨fun i => ?_, fun _ => by change Fits 3 7; decide⟩
+    change Fits 3 (if i.val ≤ Backend.argWords certificates then 7 else 0)
+    split_ifs <;> decide
+  have hin₇ : x₇.regs ∘ Backend.src certificates false = d₇ := by
+    funext j
+    have hj : (Backend.src certificates false j).val ≤ Backend.argWords certificates := by
+      have hle := Finset.le_sup (f := fun i => (certificates i).k) (Finset.mem_univ false)
+      have hlt := j.isLt
+      change j.val + 1 ≤ Backend.argWords certificates
+      change (certificates false).k ≤ Backend.argWords certificates at hle
+      omega
+    change (if (Backend.src certificates false j).val ≤ Backend.argWords certificates then 7
+      else 0) = 7
+    simp [hj]
+  have hx₇Out : ∀ j : Fin 2, x₇.regs (Backend.tmp certificates false
+      (Fin.castAdd ((certificates false).realizes.scratchSize + 1) j)) = 0 := by
+    intro j
+    have hgt : ¬(Backend.tmp certificates false
+        (Fin.castAdd ((certificates false).realizes.scratchSize + 1) j)).val ≤
+        Backend.argWords certificates := by
+      change ¬(Backend.argWords certificates + 1 + j.val ≤ Backend.argWords certificates)
+      omega
+    change (if _ then 7 else 0) = 0
+    simp [hgt]
+  obtain ⟨y₀, n₀, he₀, hn₀, hm₀, ho₀, -, _⟩ :=
     Backend.exists_exec_live certificates false d₀ hx₀ rfl trivial (by trivial)
-  obtain ⟨y₇, n₇, he₇, hn₇, hm₇, ho₇, -, hf₇⟩ :=
-    Backend.exists_exec_live certificates false d₇ hx₇ rfl trivial (by trivial)
+  obtain ⟨y₇, n₇, he₇, hn₇, hm₇, ho₇, -, _⟩ :=
+    Backend.exists_exec_live certificates false d₇ hx₇ hin₇ trivial (by trivial)
   have hc₀ : memoryCost ((certificates false).prog d₀)
       (memoryState (Backend.frontier certificates) x₀) = 0 := rfl
   have hc₇ : memoryCost ((certificates false).prog d₇)
@@ -1126,12 +1261,8 @@ theorem live_zero_and_max : ∃ r, ∃ code : Code .exact r, ∃ C, ∃ out : Fi
     simpa only [hc₀, hw₀, Nat.zero_add, Nat.mul_one] using hn₀
   have hn₇' : n₇ ≤ Backend.factor certificates := by
     simpa only [hc₇, hw₇, Nat.zero_add, Nat.mul_one] using hn₇
-  refine ⟨Backend.registers certificates, Backend.code certificates false,
-    Backend.factor certificates,
-    (fun j => Backend.tmp certificates false
-      (Fin.castAdd ((certificates false).realizes.scratchSize + 1) j)),
-    x₀, y₀, x₇, y₇, hx₀, hx₇, ⟨n₀, hn₀', he₀⟩, ?_,
-    congrArg Memory.State.mem hm₀, ⟨n₇, hn₇', he₇⟩, ?_, congrArg Memory.State.mem hm₇⟩
+  refine ⟨hx₀, hx₇, hx₇Out, ⟨y₀, ⟨n₀, hn₀', he₀⟩, ?_, congrArg Memory.State.mem hm₀⟩,
+    ⟨y₇, ⟨n₇, hn₇', he₇⟩, ?_, congrArg Memory.State.mem hm₇⟩⟩
   · intro j
     have h := ho₀ j
     change _ = counts (0, 0) j at h
