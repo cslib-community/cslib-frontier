@@ -17,6 +17,7 @@ public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.RealExpect
@@ -25,7 +26,6 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -492,22 +492,6 @@ theorem expect_sqrt_one_sub_abs_walkState_le_of_singleton_bias {n : ℕ} {α γ 
 
 /-! ### Section 3: One-step Fourier telescoping and step-level polarizing PRG theorems -/
 
-private lemma sum_half_pow_Icc_le_one (n : ℕ) :
-    ∑ k ∈ Finset.Icc 1 n, ((1 / 2 : ℝ) ^ k) ≤ 1 := by
-  have hclosed : ∀ m : ℕ, ∑ k ∈ Finset.Icc 1 m, ((1 / 2 : ℝ) ^ k) = 1 - (1 / 2 : ℝ) ^ m := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ihm =>
-      have hI : Finset.Icc 1 (m + 1) = insert (m + 1) (Finset.Icc 1 m) := by
-        ext k
-        simp only [mem_Icc, mem_insert]
-        omega
-      rw [hI, Finset.sum_insert (by simp), ihm, pow_succ]
-      ring
-  rw [hclosed]
-  linarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) n]
-
 /-- One-step Fourier error bound at `0` for a function `g` with level-`k` `ℓ₁` growth
 `L_{1, k}(g) ≤ B * t ^ k` (`k ≥ 1`) under a `γ`-biased step `X` scaled by `α ≥ 0` with
 `α * t ≤ 1 / 2`. -/
@@ -584,7 +568,8 @@ theorem abs_expect_multilinearExt_scale_sub_zero_le {n : ℕ} {g : BitString n �
             nlinarith
           refine mul_le_mul_of_nonneg_left (sum_le_sum fun k _ => ?_) (mul_nonneg hγ hB)
           exact pow_le_pow_left₀ (mul_nonneg hα ht) hαt k
-    _ ≤ γ * B * 1 := mul_le_mul_of_nonneg_left (sum_half_pow_Icc_le_one n) (mul_nonneg hγ hB)
+    _ ≤ γ * B * 1 := mul_le_mul_of_nonneg_left
+        ((Finset.sum_Icc_half_pow n).trans_le (sub_le_self 1 (by positivity))) (mul_nonneg hγ hB)
     _ = γ * B := mul_one _
 
 /-- One-step multilinear error bound from any point `y ∈ [-1, 1]ⁿ`:

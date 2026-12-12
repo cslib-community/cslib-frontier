@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 

@@ -11,6 +11,7 @@ module
 -- values of `pdnGroups` and `lumpGroups`, which it has no public section to export.
 import all CslibFrontierTests.AM62PxPDN
 import CslibFrontier.Languages.Electrical.LosslessBank
+import CslibFrontier.Languages.Electrical.FosterReactance
 
 /-! # Branch certificates of the AM62Px power-delivery network
 
@@ -93,9 +94,23 @@ the pole of the admittance at `0` to the last self-resonance. These are where th
 `lossless_admittance` ties the bank's susceptance to the branch blocks `seriesRL 0 L` and
 `seriesRLC 0 L C` (the blocks of `lumpGroups` with zero resistance).
 
+## No lossless realization of the network's impedance (`lump_impedance_not_lc`)
+
+A client of `CslibFrontier.Languages.Electrical.FosterReactance` (#11877, milestone 6). The
+lumped network `lumpText` has the checked realization `lumpLTI`, and
+`Cslib.Electrical.portAdmittance lumpLTI` is its driving-point admittance `Y` as an exact rational
+function; its inverse is the driving-point impedance (`Cslib.Electrical.drivingPointImpedance_eq`).
+The Foster witness `.realPart 10⁶` (at `ω = 10⁶ rad/s`, about `159 kHz`) has `Re Z (i ω) ≠ 0`, so
+no netlist of capacitors and inductors, of any topology, realizes this impedance: whatever
+circuit has it needs resistance. The certified target (`|Z| ≤ 10.7 mΩ` on `0–1 MHz`,
+`lump_band1`, and the other bands) is a bound rather than an impedance, and Foster's theorem alone
+does not refute it for LC networks; for this design's lossless idealization the anti-resonances
+above are where `|Z|` is unbounded.
+
 ## Kernel cost
 
-Measured on this file with one thread: about 0.65 s of kernel type checking in all, no single
+Measured on this file with one thread, before `lump_impedance_not_lc` was added (not
+re-measured): about 0.65 s of kernel type checking in all, no single
 `decide +kernel` check above 0.5 s, and about 5 s and 1.7 GB for the file. The enclosures need no
 Sturm check: `table_check` and `signTable_check` are rational arithmetic on the closed-form
 bounds.
@@ -510,5 +525,13 @@ theorem lossless_admittance {ω : ℝ} (h0 : 0 < ω) :
     List.sum_nil]
   push_cast
   ring
+
+/-! ### No lossless realization -/
+
+/-- **No lossless netlist has the impedance of the lumped AM62Px PDN**: its real part at
+`ω = 10⁶ rad/s` is not `0`. -/
+theorem lump_impedance_not_lc {c : Netlist} (hc : c.isLC = true) (p : Port) :
+    ¬ c.RealizesImpedance p (portAdmittance lumpLTI)⁻¹ :=
+  Netlist.not_realizesImpedance_of_fosterRefutes (w := .realPart 1000000) (by decide +kernel) hc p
 
 end CslibFrontierTests.AM62PxPDNBranches
