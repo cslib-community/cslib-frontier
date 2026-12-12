@@ -248,4 +248,20 @@ example (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus PadRealQ
 
 end BoundaryRefutations
 
+-- Length-restricted query bound for `isCostBounded_sampleList_bind_liftRight`: off-length tapes
+-- make 2 calls, while length-`n` tapes stay within 1 call.
+example (n : ℕ) (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
+      (do
+        let tape ← ProbOracleComp.sample (BitString.sampleList n)
+        OracleComp.liftRight (spec₂ := fun _ : Unit => Unit)
+          (if tape.length = n then OracleComp.query ()
+          else OracleComp.query () >>= fun _ => OracleComp.query ()))
+      (n * coinPrice 1 + 1 * queryPrice) :=
+  ProbOracleComp.isCostBounded_sampleList_bind_liftRight n
+    (fun tape hlen => by
+      simp only [hlen, ↓reduceIte]
+      exact OracleComp.IsCostBounded.query ())
+    coinPrice queryPrice
+
 end CslibFrontierTests.Crypto.ConcreteUcOTPSecureChannel

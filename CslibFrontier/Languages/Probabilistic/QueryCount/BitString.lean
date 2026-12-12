@@ -79,16 +79,32 @@ open OracleComp
 and the external queries separately. -/
 theorem isCostBounded_sampleList_bind_liftRight {ι α : Type} {spec : OracleSpec ι}
     (n : ℕ) {verify : List Bool → OracleComp spec α} {q : ℕ}
-    (h : ∀ tape, (verify tape).IsQueryBounded q) (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
+    (h : ∀ tape, tape.length = n → (verify tape).IsQueryBounded q)
+    (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (do
         let tape ← sample (BitString.sampleList n)
         liftRight (verify tape))
       (n * coinPrice 1 + q * queryPrice) := by
-  rw [sample_eq_liftLeft]
-  refine ((BitString.isCostBounded_sampleList coinPrice n).liftLeft
-    fun _ => le_rfl).bind fun tape => ?_
-  exact ((h tape).isCostBounded_mul_of_forall_le (cost := fun _ => queryPrice)
-    fun _ => le_rfl).liftRight fun _ => le_rfl
+  induction n generalizing verify with
+  | zero =>
+    simp only [BitString.sampleList, sample_pure, pure_bind, Nat.zero_mul, Nat.zero_add]
+    exact ((h [] rfl).isCostBounded_mul_of_forall_le (cost := fun _ => queryPrice)
+      fun _ => le_rfl).liftRight fun _ => le_rfl
+  | succ n ih =>
+    have hb : IsCostBounded (Sum.elim coinPrice fun _ => queryPrice)
+        (sample (spec := spec) (ProbComp.uniform Bool)) (coinPrice 1) :=
+      ((isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query 1)).liftLeft fun _ => le_rfl
+    have hstep :
+        (do
+          let tape ← sample (BitString.sampleList (n + 1))
+          liftRight (verify tape)) =
+        (do
+          let bit ← sample (ProbComp.uniform Bool)
+          let rest ← sample (BitString.sampleList n)
+          liftRight (verify (bit :: rest))) := by
+      simp [BitString.sampleList]
+    rw [hstep, Nat.succ_mul, Nat.add_comm (n * coinPrice 1) (coinPrice 1), Nat.add_assoc]
+    exact hb.bind fun bit => ih (fun rest hrest => h (bit :: rest) (by simp [hrest]))
 
 end Cslib.ProbOracleComp
