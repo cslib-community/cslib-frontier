@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Foundations.Control.Monad.Memoize
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Semantics
 
 /-!
@@ -24,6 +25,7 @@ and budget rules for `memoize`.
 * `Cslib.ProbComp.eval_memoize`: evaluation commutes with a cached call.
 * `Cslib.OracleComp.IsCostBounded.memoize`: cost-budget preservation for any memoized oracle
   computation.
+* `Cslib.closeTo_memoize`: `CloseTo` congruence for pointwise-close sampler distributions.
 
 ## References
 
@@ -62,3 +64,23 @@ theorem IsCostBounded.memoize {ι : Type u} {spec : OracleSpec.{u, v} ι} {cost 
     exact hn.bind fun v => IsCostBounded.pure (v, (key, v) :: cache) 0
 
 end Cslib.OracleComp
+
+namespace Cslib
+
+open Probability
+open scoped ENNReal
+
+/-- `CloseTo` congruence through `Cslib.memoize` for pointwise-close sampler distributions. -/
+theorem closeTo_memoize {Key Value : Type} [BEq Key]
+    (d₁ d₂ : Key → PMF Value) (k : Key) (cache : List (Key × Value)) {ε : ℝ≥0∞}
+    (h : CloseTo (d₁ k) (d₂ k) ε) :
+    CloseTo (memoize d₁ k cache) (memoize d₂ k cache) ε := by
+  cases hlk : cache.lookup k with
+  | some v =>
+    rw [memoize_of_some _ _ _ _ hlk, memoize_of_some _ _ _ _ hlk]
+    exact (CloseTo.refl _).mono zero_le
+  | none =>
+    rw [memoize_of_none _ _ _ hlk, memoize_of_none _ _ _ hlk]
+    exact h.map fun v => (v, (k, v) :: cache)
+
+end Cslib
