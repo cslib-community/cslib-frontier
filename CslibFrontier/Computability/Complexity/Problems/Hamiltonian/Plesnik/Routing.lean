@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Batteries.Data.List.Perm
 import CslibFrontier.Foundations.Data.List.IdxOf
 import CslibFrontier.Foundations.Data.List.Swap
-import Mathlib.Data.List.Basic
 
 /-!
 # Parallel routing of literal occurrences

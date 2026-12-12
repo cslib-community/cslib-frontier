@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Multiplication
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -37,7 +39,7 @@ equation without modular overflow.
   [BarringtonImmermanStraubing1990]. The carry equation is a variant of the source's short sums.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered.Multiplication
 
