@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame
+public import CslibFrontier.Logics.Propositional.Resolution.DecisionTreeDagObstruction
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import Mathlib.Analysis.SpecialFunctions.Exp
@@ -961,6 +962,44 @@ section TorusLowerBound
     (cfiGraphOn (torusGraph n) (Pi.single ((0 : ZMod n), (0 : ZMod n)) 1))
     CFIVertexOn.fiber CFIVertexOn.fiber
 
+/-- The color-preserving bijective strategy on the torus gives a Boolean strategy
+with one more pebble than the excluded resolution width. -/
+private noncomputable def duplicatorStrategy_torusColoredIsoCNF {n d : ℕ} [NeZero n]
+    (hd : 2 * d + 3 ≤ n) : DuplicatorStrategy (torusColoredIsoCNF n) (d + 1) := by
+  have hn3 : 3 ≤ n := by omega
+  have hconn : (torusGraph n).Connected := torusGraph_connected (by omega)
+  have hcardV : 2 ≤ Fintype.card (ZMod n × ZMod n) := by
+    rw [Fintype.card_prod, ZMod.card]
+    nlinarith
+  have hu₀ : ((0 : ZMod n), (0 : ZMod n)) ∈ (torusHaven n (by omega)).β ∅ :=
+    (mem_torusHaven_β (by omega) ∅ (0, 0)).2
+      ⟨0, 0, fun _ => Finset.notMem_empty _, fun _ => Finset.notMem_empty _,
+        Walk.nil, fun _ _ => Finset.notMem_empty _⟩
+  obtain ⟨x₀⟩ := CFIVertexOn.nonempty_of_connected hconn hcardV (0 : ZMod n × ZMod n → ZMod 2)
+  obtain ⟨x₁⟩ := CFIVertexOn.nonempty_of_connected hconn hcardV
+    (Pi.single ((0 : ZMod n), (0 : ZMod n)) 1)
+  have hgame := Cslib.Logic.FO.bijPebbleWinsForever_coloredGraph_cfiGraphOn_zero_single
+    (torusHaven n (by omega)) (d := d) (by omega) hu₀ (fun _ => x₀) (fun _ => x₁)
+  exact coloredIsoDuplicatorStrategyOfBijPebble hgame
+
+/-- Original semantic extension of the torus width obstruction. Any two-premise
+refutation needs a line of decision-tree depth greater than `w` if `6w + 1 ≤ n`.
+The initial clauses have width at most eight by `torusColoredIsoCNF_bounds`. -/
+theorem not_isSemanticRefutation_torusColoredIsoCNF {n w s : ℕ} [NeZero n]
+    (hw : 0 < w) (hn : 6 * w + 1 ≤ n)
+    {init : Set (Set ((CFIVertexOn (torusGraph n) 0 ×
+      CFIVertexOn (torusGraph n) (Pi.single ((0 : ZMod n), (0 : ZMod n)) 1)) → Bool))}
+    {D : Fin s → Set ((CFIVertexOn (torusGraph n) 0 ×
+      CFIVertexOn (torusGraph n) (Pi.single ((0 : ZMod n), (0 : ZMod n)) 1)) → Bool)}
+    (hinit : ∀ A ∈ init, ∃ c ∈ torusColoredIsoCNF n, ∀ z, c.eval z = true → z ∈ A)
+    (hD : IsSemanticRefutation init D)
+    (hcomp : ∀ v, ∃ t : DecisionTree _ Bool, t.depth ≤ w ∧ ∀ z, z ∈ D v ↔ t.eval z = true) :
+    False := by
+  have S : DuplicatorStrategy (torusColoredIsoCNF n) (3 * w) := by
+    rw [show 3 * w = 3 * w - 1 + 1 by omega]
+    exact duplicatorStrategy_torusColoredIsoCNF (by omega)
+  exact S.not_isSemanticRefutation_of_depth_le hinit hD hcomp
+
 /-- **Torus `Ω(√N)` resolution width and clause-space lower bound** ([ToranWorz2023];
 [AtseriasDalmau2008], Lemma 3 and Theorem 3; [CaiFurerImmerman1992], Section 6): for every `n, d`
 with `2 * d + 3 ≤ n`, the fiber-restricted graph isomorphism formula `torusColoredIsoCNF n` over
@@ -995,11 +1034,6 @@ theorem torusColoredIsoCNF_bounds {n d : ℕ} [NeZero n] (hd : 2 * d + 3 ≤ n) 
     (mem_torusHaven_β (by omega) ∅ (0, 0)).2
       ⟨0, 0, fun _ => Finset.notMem_empty _, fun _ => Finset.notMem_empty _,
         Walk.nil, fun _ _ => Finset.notMem_empty _⟩
-  obtain ⟨x₀⟩ := CFIVertexOn.nonempty_of_connected hconn hcardV (0 : ZMod n × ZMod n → ZMod 2)
-  obtain ⟨x₁⟩ := CFIVertexOn.nonempty_of_connected hconn hcardV
-    (Pi.single ((0 : ZMod n), (0 : ZMod n)) 1)
-  have hgame := Cslib.Logic.FO.bijPebbleWinsForever_coloredGraph_cfiGraphOn_zero_single
-    (torusHaven n (by omega)) (d := d) (by omega) hu₀ (fun _ => x₀) (fun _ => x₁)
   obtain ⟨hunsat, hnowidth⟩ := not_refutableInWidth_coloredIsoCNF_cfiGraphOn
     hconn (torusHaven n (by omega)) (d := d) (by omega) hu₀
   have hwidth_ax : ∀ cl ∈ torusColoredIsoCNF n, cl.width ≤ 8 := fun cl hcl =>
@@ -1015,8 +1049,7 @@ theorem torusColoredIsoCNF_bounds {n d : ℕ} [NeZero n] (hd : 2 * d + 3 ≤ n) 
   refine ⟨hwidth_ax, hvars, hunsat, hnowidth, fun w hw => ?_, fun s hs => ?_⟩
   · by_contra hlt
     exact hnowidth (hw.mono (by omega))
-  · exact (le_clauseSpace_coloredIsoCNF_of_bijPebbleWinsForever (hfib 0) (hfib _) hgame hs).trans
-      (by omega)
+  · exact (duplicatorStrategy_torusColoredIsoCNF hd).add_three_le hwidth_ax hs
 
 end TorusLowerBound
 
