@@ -48,7 +48,9 @@ https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b
 (definitions at lines 24–66, 160–203, and 261–352, theorem `Abstract.greedy_deque_linear` at lines
 454–459; generalized to arbitrary starting trees `T : BinaryTree (Fin s.card)` without `IsBST T`
 or full key coverage, and arbitrary nonpositive initial histories `H`, with computable
-`Greedy.row`/`past`/`touches`/`dequeCost`).
+`Greedy.row`/`past`/`touches`/`dequeCost`, and intentionally omitting `Abstract.dequeGreedyRow`'s
+`RemainsPresent s ops a d i` guard on the accessed key `a` so legal pushes search empty rectangles
+back to surviving columns instead of collapsing `Greedy.touches` to `{a}`).
 
 ## Main definitions
 
