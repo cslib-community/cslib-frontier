@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -54,7 +53,8 @@ directly as a linear functional. Applying `Ẽ` to a refutation gives `0 + (nonn
 [Barak and Steurer, lecture "The sos algorithm over general domains", Theorem 8, case
 `f = -1`][BarakSteurer2016]. Evaluation at a point that satisfies the inequalities and makes the
 equations vanish is a pseudo-expectation (`Psatz.PseudoExpectation.ofEval`). The converse direction
-over `ℝ` in finitely many variables is formalized in
+over `ℝ` (general-domain closure duality in finitely many variables, and order-unit / Archimedean
+duality over arbitrary variable sets) is formalized in
 `CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Duality`, built around the degree-`d`
 Positivstellensatz cone (`Psatz.cone`).
 
@@ -70,7 +70,6 @@ Positivstellensatz cone (`Psatz.cone`).
 
 ## Main results
 
-* `Cslib.Logic.PL.SOS.Psatz.neg_one_mem_cone_iff`: `-1 ∈ cone I E d ↔ RefutableInDegree I E d`.
 * `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation.nonneg_of_mem_cone`,
   `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation.not_refutableInDegree`: a degree-`d`
   pseudo-expectation is nonnegative on `cone I E d` and rules out refutations of degree at most `d`.
@@ -263,7 +262,7 @@ theorem add_mem_cone {p q : MvPolynomial σ R} (hp : p ∈ cone I E d) (hq : q �
     fun t ht => (List.mem_append.1 ht).elim (hw₁ t) (hw₂ t),
     fun t ht => (List.mem_append.1 ht).elim (hsd₁ t) (hsd₂ t)⟩
   simp only [List.map_append, List.sum_append, ← h₁, ← h₂]
-  abel
+  ring
 
 /-- Every finite sum of members of `cone I E d` lies in `cone I E d`. -/
 theorem sum_mem_cone {α : Type*} (s : Finset α) {f : α → MvPolynomial σ R}
