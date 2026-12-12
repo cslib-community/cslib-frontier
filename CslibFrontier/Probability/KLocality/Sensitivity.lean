@@ -12,7 +12,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.LocalExtrema
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Probability.KLocality.Energy
 import CslibFrontier.Probability.KLocality.Exposure
-import Mathlib.Data.Fintype.Sigma
 
 /-!
 # Quantitative direct products for nonlocal supports
