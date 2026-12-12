@@ -81,10 +81,16 @@ theorem spielmanM0_eq : spielmanM0 = 544029 := by
   unfold spielmanM0
   obtain ⟨h1, h2⟩ := inv_spielmanDelta0_bounds
   rw [Nat.floor_eq_iff (by linarith)]
-  exact ⟨by push_cast; linarith, by push_cast; linarith⟩
+  refine ⟨?_, ?_⟩
+  · push_cast
+    linarith
+  · push_cast
+    linarith
 
 /-- Positivity of `spielmanK`. -/
-theorem spielmanK_pos : 0 < spielmanK := by unfold spielmanK; positivity
+theorem spielmanK_pos : 0 < spielmanK := by
+  unfold spielmanK
+  positivity
 
 /-- Positivity of `spielmanAlpha`. -/
 theorem spielmanAlpha_pos : 0 < spielmanAlpha :=
@@ -106,11 +112,15 @@ theorem spielmanDelta0_lt_inv_544029 : spielmanDelta0 < 1 / 544029 := by
 
 /-- Upper bound `α < 1 / 20000`. -/
 theorem spielmanAlpha_lt : spielmanAlpha < 1 / 20000 := by
-  have h := spielmanDelta0_lt_inv_544029; unfold spielmanDelta0 at h; linarith
+  have h := spielmanDelta0_lt_inv_544029
+  unfold spielmanDelta0 at h
+  linarith
 
 /-- Upper bound `ρ < 1 / 2`. -/
 theorem spielmanRho_lt_half : spielmanRho < 1 / 2 := by
-  have h := spielmanDelta0_lt_inv_544029; unfold spielmanRho; linarith
+  have h := spielmanDelta0_lt_inv_544029
+  unfold spielmanRho
+  linarith
 
 /-- The floor definition of `m₀` gives `δ₀ · m₀ ≤ 1`. -/
 theorem spielmanDelta0_mul_m0_le_one : spielmanDelta0 * (spielmanM0 : ℝ) ≤ 1 := by
@@ -203,7 +213,9 @@ theorem card_perm_image_eq_const {α : Type*} [Fintype α] [DecidableEq α]
   refine Finset.card_bij (fun τ _ => ρ * τ) ?_ (fun _ _ _ _ h => mul_left_cancel h) ?_
   · intro τ hτ
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hτ ⊢
-    calc S.image (ρ * τ) = (S.image τ).image ρ := by rw [Finset.image_image]; rfl
+    calc S.image (ρ * τ) = (S.image τ).image ρ := by
+          rw [Finset.image_image]
+          rfl
       _ = A₁.image ρ := by rw [hτ]
       _ = A₂ := hρ
   · intro τ hτ
@@ -215,7 +227,9 @@ theorem card_perm_image_eq_const {α : Type*} [Fintype α] [DecidableEq α]
       ext x
       simp only [Finset.mem_image, Function.comp_apply, ρinv, Equiv.Perm.inv_def,
         Equiv.symm_apply_apply, exists_eq_right]
-    calc S.image (ρ⁻¹ * τ) = (S.image τ).image ρinv := by rw [Finset.image_image]; rfl
+    calc S.image (ρ⁻¹ * τ) = (S.image τ).image ρinv := by
+          rw [Finset.image_image]
+          rfl
       _ = A₂.image ρinv := by rw [hτ]
       _ = A₁ := hρ'
 
@@ -230,7 +244,8 @@ theorem card_perm_eq_choose_mul_fiber {α : Type*} [Fintype α] [DecidableEq α]
   have hpart : (Finset.univ : Finset (Equiv.Perm α)).card =
       ∑ A ∈ P, (Finset.univ.filter (fun τ : Equiv.Perm α => S.image τ = A)).card := by
     rw [Finset.sum_card_fiberwise_eq_card_filter]
-    congr 1; ext τ
+    congr 1
+    ext τ
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, P, Finset.mem_powersetCard,
       Finset.subset_univ, Finset.card_image_of_injective _ τ.injective]
   rw [← Finset.card_univ, hpart]
