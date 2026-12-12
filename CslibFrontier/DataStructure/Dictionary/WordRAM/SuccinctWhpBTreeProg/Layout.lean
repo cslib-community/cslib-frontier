@@ -1499,24 +1499,17 @@ theorem whp_other_slice_memRep {c U V w n_max base sIdx sIdx' bd : ℕ}
   exact (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)
     (sIdx := sIdx') hth).mpr hoth
 
-theorem whp_nodeOut_hdrFrame {c U V w n_max base sIdx : ℕ} {m₁ m₂ : ℕ → ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base)
+theorem whp_nodeOut_hdrFrame {c U V w n_max base sIdx : ℕ} {tR : Bool} {m₁ m₂ : ℕ → ℕ}
+    (hw : 0 < w) (hth : whpThreshold c ≤ n_max)
     (hout : ∀ a, a ∉ (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx).nodeOwnedSet
       (whpBTreePoolBounds n_max) → m₂ a = m₁ a) :
     (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx).HdrEntryFrame
-      (whpBTreePoolBounds n_max) true m₁ m₂ := by
-  have hw : 0 < w := henv.2.2.1 ▸ henv.2.1
-  have hth := henv.2.2.2.1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hFB, hBP, hBA, hPF, hPO, hBtM, hBtK, hBtV, _⟩ :=
-    largeOffsetChain c U V w n_max
+      (whpBTreePoolBounds n_max) tR m₁ m₂ := by
+  have := largeOffsetChain c U V w n_max
   intro i hi _ _
   dsimp only [BTreeSliceRef.rdHdr, whpBTreeSliceRef, whpBTreePoolBounds] at hi ⊢
   rw [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth]
-  refine readPacked_congr hw (hidx := hi) fun a ha => hout a ?_
-  simp only [BTreeSliceRef.nodeOwnedSet, BTreeSliceRef.seg, whpBTreeSliceRef,
-    whpBTreePoolBounds, wp_large_offBtMeta hth, wp_large_offBtKeys hth, wp_large_offBtVals hth,
-    wp_large_nodeMetaBits hth, wp_large_keysWordBits hth, wp_large_valsWordBits hth,
-    wp_large_w hth, Set.mem_union, Set.mem_Ico] at ha ⊢
+  refine readPacked_congr hw (hidx := hi) fun a ha => hout a (whp_nodeOwned_outside hth (.inl ?_))
   omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
