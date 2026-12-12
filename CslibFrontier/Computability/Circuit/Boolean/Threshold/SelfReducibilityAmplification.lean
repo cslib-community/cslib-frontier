@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
 import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
-import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.IntervalCases
@@ -416,20 +415,6 @@ private theorem totalFanIn_modMultCircuit_le (q : ℕ) (op : Unbounded.MultOp) :
     rw [hM] at hle
     exact hle.trans (by nlinarith)
 
-/-- `Threshold.majorityCircuit op` uses at most `2 * op.arity + 2` wires. -/
-private theorem totalFanIn_majorityCircuit_le (op : Threshold.Op) :
-    (Threshold.majorityCircuit op).totalFanIn ≤ 2 * op.arity + 2 := by
-  cases op with
-  | not =>
-    change (Circuit.oneGate (σ := Unbounded.extSignature) (.ac .not) id).totalFanIn ≤ 4
-    rw [Circuit.totalFanIn, Circuit.cost_program_oneGate]
-    decide
-  | threshold m j =>
-    rw [Threshold.majorityCircuit, totalFanIn_thresholdCircuitOfMajority, Circuit.totalFanIn,
-      Circuit.cost_program_oneGate]
-    change m + (m + 2) ≤ 2 * m + 2
-    omega
-
 /-- Linear bound on a simulated circuit's cost (size or wire count) in terms of the original
 circuit's size and wire count. -/
 private theorem cost_simulate_linear_le {σ τ : Signature} {n m : ℕ} (c : Circuit σ n m)
@@ -465,7 +450,7 @@ theorem TC0Wires_eq_constDepthWires_threshold :
   · have h1 : D.totalFanIn ≤ 2 * C.size + 2 * C.totalFanIn := by
       rw [Circuit.totalFanIn_simulate]
       exact cost_simulate_linear_le C Threshold.majorityCircuit (·.totalFanIn) 2 2
-        fun op => (totalFanIn_majorityCircuit_le op).trans
+        fun op => (Threshold.totalFanIn_majorityCircuit_le op).trans
           (by change 2 * op.arity + 2 ≤ 2 + 2 * op.arity; omega)
     beta_reduce
     omega
