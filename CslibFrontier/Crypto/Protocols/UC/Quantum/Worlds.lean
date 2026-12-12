@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Worlds and hybrid arguments for quantum UC
@@ -342,8 +343,8 @@ theorem run_eq_of_kernel (M₁ M₂ : QMachine O (fun _ : Empty => Empty) Oracle
         rw [PMF.bind_map]
         exact congrArg (PMF.bind (μ s')) (funext fun s₁ => closedCall_inl M₁ op (s₁, d))
       rw [hR, closedCall_inl, PMF.bind_map]
-      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      exact PMF.bind_comm _ _ _
+      simp only [Function.comp_def, PMF.map_comp]
+      pmf_swap
     · have h₁ : (closedCall M₁ WZ Ref (.inr ⟨i, e⟩) ∘ fun s₁ => (s₁, d)) = fun s₁ =>
           (ProbOracleComp.runWith (fun x => ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
             (wireMap (resolve e) x)) ((M₁.handle i).run s₁) d).map

@@ -96,6 +96,7 @@ to it unchanged.
 namespace Cslib.Quantum.CompressedOracle
 
 open Matrix Finset
+open Cslib.Crypto.QROM (uniformSome localDecomp_uniformSome)
 open scoped Kronecker InnerProductSpace
 
 /-! ### The database and the query -/
@@ -478,7 +479,7 @@ noncomputable def initDB : EuclideanSpace ℂ (Database V) :=
 /-- The uniform superposition of the `V`-valued tables, embedded by `some`:
 `∏ x, |plus⟩` with `|plus⟩ = |V x|^{-1/2} ∑ v, |some v⟩`. -/
 noncomputable def uniformTable : EuclideanSpace ℂ (Database V) :=
-  WithLp.toLp 2 fun b => ∏ x, (plus (V x)).ofLp (b x)
+  WithLp.toLp 2 fun b => ∏ x, (uniformSome (V x)).ofLp (b x)
 
 /-- `F^{⊗X}`: the unitary `F` on every register. -/
 noncomputable def FAll : Matrix (Database V) (Database V) ℂ :=
@@ -489,14 +490,15 @@ compressed oracle to the purified oracle, whose table register starts uniform. -
 theorem FAll_uniformTable [∀ x, Nonempty (V x)] :
     (FAll V).toEuclideanLin (uniformTable V) = initDB V := by
   have hx (x : X) (o : Option (V x)) :
-      ∑ o', F (V x) o o' * (plus (V x)).ofLp o' = (bot (V x)).ofLp o := by
-    have h := congrArg (fun v => v.ofLp o) (F_toEuclideanLin_plus (V := V x))
+      ∑ o', F (V x) o o' * (uniformSome (V x)).ofLp o' = (ket (none : Option (V x))).ofLp o := by
+    have hx := (F_toEuclideanLin (uniformSome (V x))).trans (localDecomp_uniformSome (V x))
+    have h := congrArg (fun v => v.ofLp o) hx
     simpa [Matrix.toLpLin_apply, mulVec, dotProduct] using h
   ext b
   simp only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct, FAll, uniformTable,
     Matrix.of_apply, ← prod_mul_distrib]
-  rw [← Fintype.prod_sum (fun x o' => F (V x) (b x) o' * (plus (V x)).ofLp o')]
-  simp only [hx, bot, initDB, PiLp.single_apply]
+  rw [← Fintype.prod_sum (fun x o' => F (V x) (b x) o' * (uniformSome (V x)).ofLp o')]
+  simp only [hx, ket, initDB, PiLp.single_apply]
   rw [Fintype.prod_boole]
   exact if_congr funext_iff.symm rfl rfl
 

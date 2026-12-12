@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Theorem
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleStartState
+import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Exact output laws for the routed typed oracle
@@ -120,11 +121,8 @@ private theorem run_eq_pure [Finite β]
   ext b
   refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
   change _ = (((ProbComp.uniform (Table A)).eval.bind _) b).toReal
-  rw [ProbComp.eval_uniform, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun T _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  simp only [ENNReal.toReal_mul, Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
-  rw [← Finset.mul_sum]
+  rw [ProbComp.eval_uniform, Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply,
+    Fintype.expect_eq_sum_div_card, ← inv_mul_eq_div]
   let score (v : β) : ℝ := if v = b then 1 else 0
   have h := runFrom_pathMass_eq_histMass addr enc Z (PurifiedOracle.allPlus ψ₀) score
   rw [pathMass_allPlus_eq_expect (V := WZ ⊕ Empty) (Ref := Ref) (Val := A) _ ψ₀ h₀,

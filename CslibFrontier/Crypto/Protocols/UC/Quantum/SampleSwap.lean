@@ -13,6 +13,7 @@ import CslibFrontier.Probability.HockeyStick
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Swapping a sample costs its total variation
@@ -193,10 +194,7 @@ variable {O : Type} {ιE : Type} {LE : ιE → Type} {E : ιE → Type} {α : Ty
 /-- Two values within `e` of each other, in either order, have real parts within `e.toReal`. -/
 private theorem abs_toReal_sub_le_toReal {a b e : ℝ≥0∞} (ha : a ≠ ⊤) (hb : b ≠ ⊤) (he : e ≠ ⊤)
     (hab : a ≤ b + e) (hba : b ≤ a + e) : |a.toReal - b.toReal| ≤ e.toReal := by
-  have h1 := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨hb, he⟩) hab
-  have h2 := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨ha, he⟩) hba
-  rw [ENNReal.toReal_add hb he] at h1
-  rw [ENNReal.toReal_add ha he] at h2
+  ennreal_to_real at hab hba
   exact abs_sub_le_iff.2 ⟨by linarith, by linarith⟩
 
 namespace QMachine

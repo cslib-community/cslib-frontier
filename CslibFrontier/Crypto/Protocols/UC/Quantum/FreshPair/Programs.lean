@@ -728,8 +728,7 @@ private theorem sq_add_sum_le {ι : Type*} (F : Finset ι) (x : ℝ) (f : ι →
   rw [Finset.sum_insert (by simp), Finset.sum_insert (by simp),
     Finset.card_insert_of_notMem (by simp), Finset.sum_map, Finset.sum_map, Finset.card_map] at h
   simp only [Option.elim, Function.Embedding.some_apply] at h
-  push_cast at h
-  linarith
+  simpa only [Nat.cast_add, Nat.cast_one, add_comm (#F : ℝ) 1] using h
 
 private theorem sq_add_add_sum_le {ι : Type*} (F : Finset ι) (x x' : ℝ) (f : ι → ℝ) :
     (x + x' + ∑ i ∈ F, f i) ^ 2 ≤ (2 + #F) * (x ^ 2 + x' ^ 2 + ∑ i ∈ F, f i ^ 2) := by
@@ -826,9 +825,8 @@ theorem eq4Inv_pure (hS : Eq4Setup Sp K t G Γ β) (q : ℕ) (a : α) :
     · simpa [need, hk0] using sq_add_add_sum_le F _ _ fun i => ‖S.toEuclideanLin (π i)‖
   rw [pathMass_pure, ← hSnorm]
   refine hcs.trans (mul_le_mul ?_ ?_ (by positivity) (by positivity))
-  · have h1 : (#F : ℝ) ≤ m := by exact_mod_cast hcount p
-    have h2 : (need 0 k : ℝ) ≤ need q k := by exact_mod_cast need_mono (Nat.zero_le q) k
-    linarith
+  · rw [add_comm]
+    exact add_le_add (Nat.cast_le.mpr (hcount p)) (Nat.cast_le.mpr (need_mono (Nat.zero_le q) k))
   · have hW : (0 : ℝ) ≤ splitWeight q k := Nat.cast_nonneg _
     have hβ : β ^ 2 * (‖v1‖ ^ 2 + ‖v2‖ ^ 2) ≤ β ^ 2 * (1 + splitWeight q k) * ‖φ‖ ^ 2 := by
       calc β ^ 2 * (‖v1‖ ^ 2 + ‖v2‖ ^ 2) ≤ β ^ 2 * ‖φ‖ ^ 2 :=

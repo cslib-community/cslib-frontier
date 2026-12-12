@@ -1341,10 +1341,7 @@ theorem extractPos_castAdd_ne_ancPos (k : Fin (Fintype.card X * (n + 1)))
     (j : Fin (Fintype.card (Option X))) :
     extractPos (n := n) WZ (Fin.castAdd _ k) ≠ ancPos WZ j := by
   rw [ancPos_eq]
-  intro h
-  have := congrArg Fin.val ((extractPos WZ).injective h)
-  simp only [Fin.val_castAdd, Fin.val_natAdd] at this
-  omega
+  exact (extractPos WZ).injective.ne (Fin.castAdd_ne_natAdd k j)
 
 omit [LinearOrder X] in
 theorem not_ancPos_of_not_extractPos {j : Fin (Wires.card (WZ ⊕ OracleWires X n))}

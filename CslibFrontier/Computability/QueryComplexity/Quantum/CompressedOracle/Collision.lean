@@ -29,7 +29,8 @@ hash commitment, `V x = Y` for every `x` and `dig x y = y`.
   This is sparsity in the compressed basis. Its counterpart for the purified oracle is
   `Cslib.Quantum.PurifiedOracle.Sparse`, on the space `D × Table V` of uniform tables: there a
   register counts when it fails the test `E x`, that is, when it is not in the state `|+⟩`. The
-  unitary `F` maps `|+⟩` to the empty symbol `|⊥⟩` (`F_toEuclideanLin_plus`), so the two notions
+  unitary `F` maps `|+⟩` to the empty symbol `|⊥⟩` by `F_toEuclideanLin` and
+  `Cslib.Crypto.QROM.localDecomp_uniformSome`, so the two notions
   correspond under `F` on every register (`FAll`); that correspondence is not formalized here, and
   the two are used separately.
 * **The one-query step.** Let `Γ'` bound, for `x ≠ x'` and a value `y` of register `x'`, the

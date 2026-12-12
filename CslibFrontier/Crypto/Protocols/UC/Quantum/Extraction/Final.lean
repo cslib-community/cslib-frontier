@@ -1737,9 +1737,8 @@ private theorem Logged.pathSum_logMiss_le {c : Option (Fin n → Bool)} {S : Fin
       _ = (log a).card * (2 / 2 ^ n * ‖ψ‖ ^ 2) := by rw [Finset.sum_const, nsmul_eq_mul]
       _ ≤ ((S.card : ℝ) + r) * (2 / 2 ^ n * ‖ψ‖ ^ 2) := by
           gcongr
-          have h1 : ((log a).card : ℝ) ≤ S.card := by exact_mod_cast Finset.card_le_card hS
-          have h2 : (0 : ℝ) ≤ r := Nat.cast_nonneg r
-          linarith
+          exact (Nat.cast_le.mpr (Finset.card_le_card hS)).trans
+            (le_add_of_nonneg_right (Nat.cast_nonneg r))
       _ = 2 / 2 ^ n * (S.card + r) * ‖ψ‖ ^ 2 := by ring
   | mono hq hr _ ih =>
     intro ψ hc hs hl
@@ -1952,8 +1951,8 @@ theorem blockEmbed_plusProj_apply_none (w : Fin (n + 1) → Bool) :
     blockEmbed (regEmbed n) (plusProj (Fin n → Bool)) 1 w (regEmbed n none) = 0 := by
   by_cases hw : ∃ o, regEmbed n o = w
   · obtain ⟨o, rfl⟩ := hw
-    rw [blockEmbed_apply_embed, plusProj, vecMulVec_apply, Pi.star_apply, plus_none, star_zero,
-      mul_zero]
+    rw [blockEmbed_apply_embed, plusProj, vecMulVec_apply, Pi.star_apply,
+      Cslib.Crypto.QROM.uniformSome_apply_none, star_zero, mul_zero]
   · exact blockEmbed_apply_compl_embed (e := regEmbed n) (M := plusProj (Fin n → Bool)) (N := 1)
       ⟨w, hw⟩ none
 

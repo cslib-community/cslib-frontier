@@ -96,6 +96,7 @@ leaves register `x` in `|some h⟩` up to a squared norm `2 / |V x|`
 namespace Cslib.Quantum.CompressedOracle
 
 open Matrix Function
+open Cslib.Crypto.QROM (uniformSome uniformSome_apply_some uniformSome_apply_none)
 open TableRegister hiding valueProj
 open scoped Kronecker InnerProductSpace
 
@@ -142,23 +143,23 @@ variable (V : Type*) [Fintype V] [DecidableEq V]
 
 /-- The projector `|plus⟩⟨plus|` onto the uniform vector of one register. -/
 noncomputable def plusProj : Matrix (Option V) (Option V) ℂ :=
-  vecMulVec (plus V).ofLp (star (plus V).ofLp)
+  vecMulVec (uniformSome V).ofLp (star (uniformSome V).ofLp)
 
 variable {V}
 
-private theorem F_apply_none_right (i : Option V) : F V i none = (plus V).ofLp i := by
+private theorem F_apply_none_right (i : Option V) : F V i none = (uniformSome V).ofLp i := by
   rw [F_apply]
-  cases i <;> simp
+  cases i <;> simp [amp]
 
-private theorem F_apply_none_left (j : Option V) : F V none j = (plus V).ofLp j := by
+private theorem F_apply_none_left (j : Option V) : F V none j = (uniformSome V).ofLp j := by
   rw [F_apply]
-  cases j <;> simp
+  cases j <;> simp [amp]
 
 /-- `F |⊥⟩⟨⊥| F = |plus⟩⟨plus|`: `F` swaps `⊥` and `plus`. -/
 theorem F_mul_single_none_mul_F : F V * Matrix.single none none 1 * F V = plusProj V := by
   have hFS (i k : Option V) :
       ((F V * Matrix.single none none (1 : ℂ) : Matrix (Option V) (Option V) ℂ)) i k =
-      if k = none then (plus V).ofLp i else 0 := by
+      if k = none then (uniformSome V).ofLp i else 0 := by
     rw [Matrix.mul_apply, Finset.sum_eq_single none]
     · rw [single_apply, F_apply_none_right]
       by_cases hk : k = none
@@ -518,8 +519,7 @@ private theorem embedSome_mulVec_tablePlus :
   · obtain ⟨T0, rfl⟩ := hb
     rw [Finset.sum_eq_single T0 (fun T _ hT => ite_eq_right fun h => hT (funext fun x =>
       (Option.some_inj.mp (congrFun h x)).symm)) (by simp), ite_eq_left rfl]
-    simp only [plus_some, PurifiedOracle.plus_apply]
-    rfl
+    simp only [uniformSome_apply_some, PurifiedOracle.plus_apply]
   · rw [Finset.sum_eq_zero fun T _ => ite_eq_right fun h => hb ⟨T, h⟩]
     have hx : ∃ x, b x = none := by
       by_contra hne
@@ -527,7 +527,7 @@ private theorem embedSome_mulVec_tablePlus :
       choose T hT using fun x => Option.ne_none_iff_exists'.mp (hne x)
       exact hb ⟨T, funext hT⟩
     obtain ⟨x, hx⟩ := hx
-    exact (Finset.prod_eq_zero (Finset.mem_univ x) (by rw [hx, plus_none])).symm
+    exact (Finset.prod_eq_zero (Finset.mem_univ x) (by rw [hx, uniformSome_apply_none])).symm
 
 /-- **`J` maps the purified state to the empty database**: `J (ψ ⊗ |+⟩^X) = ψ ⊗ |⊥ … ⊥⟩`. -/
 theorem J_allPlus (ψ : EuclideanSpace ℂ D) :

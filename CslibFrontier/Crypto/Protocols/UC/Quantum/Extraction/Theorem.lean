@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ExtractableOracle
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Worlds
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleStartState
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Expect
 
 /-! # Online extraction for the machines: E1 and E2
@@ -517,11 +518,8 @@ theorem run_recording_eq_table_pure [Finite β] (Z : ProbOracleComp (OraclePorts
     zeroExtend_pureDeviceState, zeroExtend_pureDeviceState]
   ext b
   refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-  rw [ProbComp.eval_uniform, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun T _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  simp only [ENNReal.toReal_mul, Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
-  rw [← Finset.mul_sum]
+  rw [ProbComp.eval_uniform, Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply,
+    Fintype.expect_eq_sum_div_card, ← inv_mul_eq_div]
   exact (hlaw b).symm
 
 /-- **The recording oracle is the table oracle**, exactly: for every blind program with finite
@@ -560,19 +558,6 @@ theorem abs_sum_bind_sub_le [Finite ι] [Fintype β] (p : PMF ι) (L₁ L₂ : �
         rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
         exact mul_le_mul_of_nonneg_left (h i) ENNReal.toReal_nonneg
     _ = ε := by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-
-/-- **A success probability bounded on every component** is bounded on the mixture. -/
-theorem succProbability_bind_le (p : PMF ι) (L : ι → Game) {ε : ℝ≥0}
-    (h : ∀ i, Game.succProbability (L i) ≤ ε) : Game.succProbability (p.bind L) ≤ ε := by
-  have h' : ∀ i, L i true ≤ ε := fun i => by
-    rw [← ENNReal.coe_toNNReal ((L i).apply_ne_top true)]
-    exact ENNReal.coe_le_coe.mpr (h i)
-  have hb : (p.bind L) true ≤ ε := by
-    rw [PMF.bind_apply]
-    calc ∑' i, p i * L i true ≤ ∑' i, p i * (ε : ℝ≥0∞) :=
-          tsum_le_tsum fun i => by gcongr; exact h' i
-      _ = ε := by rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hb).trans_eq (ENNReal.toNNReal_coe _)
 
 end Mixture
 
@@ -715,7 +700,7 @@ theorem succProbability_bad_le (Z₀ : ProbOracleComp (BlindPorts X n a WZ) β) 
       fun x => x.2.bad) ≤ extractErr₂ n q r := by
   obtain ⟨p, φ, hφ, hρ⟩ := runState_eq_bind_pure ρ
   rw [hρ (forget (ExtractableOracle n addr)), PMF.map_bind]
-  exact succProbability_bind_le p _ fun i =>
+  exact Game.succProbability_bind_le_of_support p _ fun i _ =>
     succProbability_bad_le_of_pure addr Z₀ hZ hZr (hφ i)
 
 end E2

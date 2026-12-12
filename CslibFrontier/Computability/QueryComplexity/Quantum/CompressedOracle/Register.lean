@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Commutator
+public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleLocal
 
 /-!
 # One register of the compressed oracle
@@ -17,12 +18,10 @@ One register of Zhandry's compressed oracle [Zhandry2019], in the variant of
 type `V` in place of `{0,1}ⁿ`. The register has the basis `Option V`, with `none` the empty
 symbol `⊥`.
 
-* `plus` is the uniform vector `|V|^{-1/2} ∑ v, |some v⟩`, and `delta = |⊥⟩ - |plus⟩`.
-* `F = 1 - |delta⟩⟨delta|` swaps `|⊥⟩` and `|plus⟩` and is the identity on their orthogonal
-  complement (`Cslib.Quantum.CompressedOracle.F_eq`,
-  `Cslib.Quantum.CompressedOracle.F_toEuclideanLin_bot`,
-  `Cslib.Quantum.CompressedOracle.F_toEuclideanLin_plus`). It is self-adjoint and an involution,
-  hence unitary, and `F |some v⟩ = |some v⟩ + |V|^{-1/2} delta`, the paper's eq. (6).
+* We use the uniform vector `uniformSome` and reflection axis `decompDiff` from
+  `Cslib.Crypto.QROM`. The matrix `F` acts as the single-slot isometry `localDecomp`
+  (`Cslib.Quantum.CompressedOracle.F_toEuclideanLin`). Its matrix entries let us form
+  tensor products over registers with different value types and bound commutators entrywise.
 * **Eq. (8).** `⟨some h| F |some h⟩ = 1 - |V|⁻¹`, so its squared modulus is at least `1 - 2/|V|`.
 * **Lemma 3.3 (a).** For a set `Rx` of values and `Π` the projector onto the `|some v⟩` with
   `v ∈ Rx`, `‖[F, Π] φ‖ ≤ √(2 |Rx| / |V|) ‖φ‖`. As in App. C.1, `[F, Π]` is the antisymmetric
@@ -35,9 +34,7 @@ symbol `⊥`.
 
 ## Main definitions
 
-* `Cslib.Quantum.CompressedOracle.bot`, `Cslib.Quantum.CompressedOracle.plus`,
-  `Cslib.Quantum.CompressedOracle.delta`, `Cslib.Quantum.CompressedOracle.F`: the vectors `|⊥⟩`,
-  `|plus⟩`, `delta` and the unitary `F`.
+* `Cslib.Quantum.CompressedOracle.F`: the single-register reflection in matrix form.
 * `Cslib.Quantum.CompressedOracle.valueProj`: the projector onto the `|some v⟩` with `v ∈ Rx`.
 * `Cslib.Quantum.CompressedOracle.valueControlled`: the controlled operator `∑ o, C o ⊗ |o⟩⟨o|`.
 * `Cslib.Quantum.CompressedOracle.compressedQuery`: the query `(1 ⊗ F) C (1 ⊗ F)`.
@@ -47,7 +44,7 @@ symbol `⊥`.
 * `Cslib.Quantum.CompressedOracle.F_conjTranspose`, `Cslib.Quantum.CompressedOracle.F_mul_self`,
   `Cslib.Quantum.CompressedOracle.F_mem_unitaryGroup`: `F` is self-adjoint, an involution and
   unitary.
-* `Cslib.Quantum.CompressedOracle.F_toEuclideanLin_single_some`: eq. (6).
+* `Cslib.Quantum.CompressedOracle.F_toEuclideanLin`: agreement with `Cslib.Crypto.QROM.localDecomp`.
 * `Cslib.Quantum.CompressedOracle.F_apply_some_self`,
   `Cslib.Quantum.CompressedOracle.one_sub_two_div_card_le_norm_F_apply_some_self_sq`: eq. (8).
 * `Cslib.Quantum.CompressedOracle.normBound_commutator_F_valueProj`: Lemma 3.3 (a).
@@ -67,31 +64,21 @@ symbol `⊥`.
 namespace Cslib.Quantum.CompressedOracle
 
 open Matrix Finset
+open Cslib.Crypto.QROM (decompDiff decompDiff_eq localDecomp)
 open scoped Kronecker InnerProductSpace ComplexConjugate
 
 variable (V : Type*) [Fintype V] [DecidableEq V]
 
-/-! ### The vectors `⊥`, `plus`, `delta` and the unitary `F` -/
+/-! ### The single-register reflection -/
 
 /-- The amplitude `|V|^{-1/2}` of the uniform vector. -/
 noncomputable def amp : ℂ :=
   ((Real.sqrt (Fintype.card V))⁻¹ : ℝ)
 
-/-- The empty symbol `|⊥⟩ = |none⟩`. -/
-noncomputable def bot : EuclideanSpace ℂ (Option V) :=
-  EuclideanSpace.single none 1
-
-/-- The uniform vector `|plus⟩ = |V|^{-1/2} ∑ v, |some v⟩`. -/
-noncomputable def plus : EuclideanSpace ℂ (Option V) :=
-  WithLp.toLp 2 fun o => o.elim 0 fun _ => amp V
-
-/-- The vector `delta = |⊥⟩ - |plus⟩`. -/
-noncomputable def delta : EuclideanSpace ℂ (Option V) :=
-  bot V - plus V
-
-/-- The unitary `F = 1 - |delta⟩⟨delta|`, which swaps `|⊥⟩` and `|plus⟩`. -/
+/-- The matrix of the reflection about the hyperplane orthogonal to `decompDiff V`.
+The entry formula also makes sense for an empty value type. -/
 noncomputable def F : Matrix (Option V) (Option V) ℂ :=
-  1 - vecMulVec (delta V).ofLp (star (delta V).ofLp)
+  1 - vecMulVec (decompDiff V).ofLp (star (decompDiff V).ofLp)
 
 variable {V}
 
@@ -112,115 +99,41 @@ theorem norm_amp_sq : ‖amp V‖ ^ 2 = (Fintype.card V : ℝ)⁻¹ := by
   rw [amp, Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow,
     Real.sq_sqrt (Nat.cast_nonneg _)]
 
-omit [DecidableEq V] in
-theorem card_mul_amp_mul_amp [Nonempty V] : (Fintype.card V : ℂ) * (amp V * amp V) = 1 := by
-  rw [amp_mul_amp, Complex.ofReal_inv, Complex.ofReal_natCast]
-  exact mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+@[simp] theorem decompDiff_none : (decompDiff V).ofLp none = 1 := by
+  simp [decompDiff_eq]
 
-omit [Fintype V] in
-@[simp] theorem bot_none : (bot V).ofLp none = 1 := by
-  simp [bot]
-
-omit [Fintype V] in
-@[simp] theorem bot_some (v : V) : (bot V).ofLp (some v) = 0 := by
-  simp [bot]
-
-omit [DecidableEq V] in
-@[simp] theorem plus_none : (plus V).ofLp none = 0 :=
-  rfl
-
-omit [DecidableEq V] in
-@[simp] theorem plus_some (v : V) : (plus V).ofLp (some v) = amp V :=
-  rfl
-
-@[simp] theorem delta_none : (delta V).ofLp none = 1 := by
-  simp [delta]
-
-@[simp] theorem delta_some (v : V) : (delta V).ofLp (some v) = -amp V := by
-  simp [delta]
-
-theorem star_delta : star (delta V).ofLp = (delta V).ofLp := by
-  funext o
-  cases o <;> simp
+@[simp] theorem decompDiff_some (v : V) : (decompDiff V).ofLp (some v) = -amp V := by
+  simp [decompDiff_eq, amp]
 
 theorem F_apply (i j : Option V) :
-    F V i j = (if i = j then 1 else 0) - (delta V).ofLp i * (delta V).ofLp j := by
-  rw [F, star_delta, Matrix.sub_apply, Matrix.one_apply, vecMulVec_apply]
-
-/-- `F` is the matrix `1 - |⊥⟩⟨⊥| - |plus⟩⟨plus| + |⊥⟩⟨plus| + |plus⟩⟨⊥|`. -/
-theorem F_eq : F V = 1 - vecMulVec (bot V).ofLp (star (bot V).ofLp) -
-    vecMulVec (plus V).ofLp (star (plus V).ofLp) + vecMulVec (bot V).ofLp (star (plus V).ofLp) +
-    vecMulVec (plus V).ofLp (star (bot V).ofLp) := by
-  ext i j
-  simp only [F, delta, Matrix.add_apply, Matrix.sub_apply, vecMulVec_apply, WithLp.ofLp_sub,
-    Pi.sub_apply, star_sub, Pi.star_apply]
-  ring
+    F V i j = (if i = j then 1 else 0) - (decompDiff V).ofLp i * (decompDiff V).ofLp j := by
+  rw [F, Matrix.sub_apply, Matrix.one_apply, vecMulVec_apply, Pi.star_apply]
+  cases j <;> simp
 
 /-- `F` is self-adjoint. -/
 theorem F_conjTranspose : (F V)ᴴ = F V := by
   rw [F, conjTranspose_sub, conjTranspose_one, conjTranspose_vecMulVec, star_star]
 
-/-- `‖delta‖² = 2`. -/
-theorem star_delta_dotProduct_delta [Nonempty V] :
-    star (delta V).ofLp ⬝ᵥ (delta V).ofLp = 2 := by
-  rw [star_delta, dotProduct, Fintype.sum_option]
-  simp only [delta_none, delta_some, mul_one, neg_mul_neg, sum_const, card_univ, nsmul_eq_mul,
-    card_mul_amp_mul_amp]
-  norm_num
+/-- The matrix used by the database acts as the QROM single-slot compression isometry. -/
+theorem F_toEuclideanLin [Nonempty V] (φ : EuclideanSpace ℂ (Option V)) :
+    (F V).toEuclideanLin φ = localDecomp V φ := by
+  rw [F, map_sub, LinearMap.sub_apply, Matrix.toLpLin_one, LinearMap.id_apply,
+    vecMulVec_toEuclideanLin, Cslib.Crypto.QROM.localDecomp_apply_eq]
 
-/-- `F` is an involution. -/
+/-- The matrix inherits involutivity from the single-slot isometry. -/
 theorem F_mul_self [Nonempty V] : F V * F V = 1 := by
-  have hP : vecMulVec (delta V).ofLp (star (delta V).ofLp) *
-      vecMulVec (delta V).ofLp (star (delta V).ofLp) =
-      vecMulVec (delta V).ofLp (star (delta V).ofLp) +
-        vecMulVec (delta V).ofLp (star (delta V).ofLp) := by
-    rw [vecMulVec_mul_vecMulVec, star_delta_dotProduct_delta]
-    ext i j
-    simp only [vecMulVec_apply, Pi.smul_apply, smul_eq_mul, Matrix.add_apply]
-    ring
-  simp only [F, sub_mul, mul_sub, one_mul, mul_one, hP]
-  abel
+  apply Matrix.toEuclideanLin.injective
+  ext1 φ
+  rw [toEuclideanLin_mul_apply, F_toEuclideanLin, F_toEuclideanLin,
+    Cslib.Crypto.QROM.localDecomp_involutive, Matrix.toLpLin_one, LinearMap.id_apply]
 
 /-- `F` is unitary. -/
 theorem F_mem_unitaryGroup [Nonempty V] : F V ∈ unitaryGroup (Option V) ℂ := by
   rw [mem_unitaryGroup_iff, star_eq_conjTranspose, F_conjTranspose, F_mul_self]
 
-/-- `F φ = φ - ⟨delta, φ⟩ delta`. -/
-theorem F_toEuclideanLin (φ : EuclideanSpace ℂ (Option V)) :
-    (F V).toEuclideanLin φ = φ - ⟪delta V, φ⟫_ℂ • delta V := by
-  rw [F, map_sub, LinearMap.sub_apply, Matrix.toLpLin_one, LinearMap.id_apply,
-    vecMulVec_toEuclideanLin]
-
-/-- **The paper's eq. (6)**: `F |some v⟩ = |some v⟩ + |V|^{-1/2} delta`. -/
-theorem F_toEuclideanLin_single_some (v : V) :
-    (F V).toEuclideanLin (EuclideanSpace.single (some v) 1) =
-      EuclideanSpace.single (some v) 1 + amp V • delta V := by
-  rw [F_toEuclideanLin, EuclideanSpace.inner_single_right, delta_some, one_mul, map_neg,
-    conj_amp, neg_smul, sub_neg_eq_add]
-
-/-- `F |⊥⟩ = |plus⟩`. -/
-theorem F_toEuclideanLin_bot : (F V).toEuclideanLin (bot V) = plus V := by
-  rw [F_toEuclideanLin, bot, EuclideanSpace.inner_single_right, ← bot, delta_none, map_one,
-    one_mul, one_smul, delta, sub_sub_cancel]
-
-/-- `F |plus⟩ = |⊥⟩`. -/
-theorem F_toEuclideanLin_plus [Nonempty V] : (F V).toEuclideanLin (plus V) = bot V := by
-  have h : ⟪delta V, plus V⟫_ℂ = -1 := by
-    rw [EuclideanSpace.inner_eq_star_dotProduct, star_delta, dotProduct, Fintype.sum_option]
-    simp only [plus_none, plus_some, delta_none, delta_some, zero_mul, zero_add, mul_neg,
-      sum_neg_distrib, sum_const, card_univ, nsmul_eq_mul]
-    rw [← mul_assoc, ← card_mul_amp_mul_amp (V := V)]
-    ring
-  rw [F_toEuclideanLin, h, neg_smul, one_smul, sub_neg_eq_add, delta, add_sub_cancel]
-
-/-- `F` is the identity on the vectors orthogonal to `|⊥⟩` and `|plus⟩`. -/
-theorem F_toEuclideanLin_of_inner_eq_zero {φ : EuclideanSpace ℂ (Option V)}
-    (hbot : ⟪bot V, φ⟫_ℂ = 0) (hplus : ⟪plus V, φ⟫_ℂ = 0) : (F V).toEuclideanLin φ = φ := by
-  rw [F_toEuclideanLin, delta, inner_sub_left, hbot, hplus, sub_zero, zero_smul, sub_zero]
-
 /-- **The paper's eq. (8)**, the amplitude: `⟨some h| F |some h⟩ = 1 - |V|⁻¹`. -/
 theorem F_apply_some_self (h : V) : F V (some h) (some h) = 1 - (Fintype.card V : ℂ)⁻¹ := by
-  rw [F_apply, delta_some, neg_mul_neg, amp_mul_amp]
+  rw [F_apply, decompDiff_some, neg_mul_neg, amp_mul_amp]
   simp
 
 /-- **The paper's eq. (8)**: a classical query to a register in the state `|some h⟩` answers `h`

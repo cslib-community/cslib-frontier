@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Invariant
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -108,11 +109,6 @@ private theorem indicator_le_raisePotInv {σ : Type} {Inv armed flag : σ → Pr
   by_cases hf : flag s
   · simp [raisePotInv, raisePot, hs, hf]
   · simp [hf]
-
-/-- A bound in `ℝ≥0∞` on the probability of `true` bounds the success probability. -/
-private theorem succProbability_le_of {g : Crypto.Game} {δ : ℝ≥0} (h : g true ≤ δ) :
-    Crypto.Game.succProbability g ≤ δ :=
-  (ENNReal.toNNReal_mono ENNReal.coe_ne_top h).trans_eq (ENNReal.toNNReal_coe δ)
 
 namespace QMachine
 
@@ -296,7 +292,7 @@ theorem succProbability_bad_le [Wires O]
     (Z : ProbOracleComp (QPorts WZ LE E) Bool) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     Crypto.Game.succProbability ((M.runState Z ρ).map fun x => decide (bad x.2)) ≤
       ∑ i ∈ Is, δ i := by
-  refine succProbability_le_of ?_
+  refine Crypto.Game.succProbability_le_iff_apply_true_le.mpr ?_
   rw [PMF.map, Function.comp_def,
     bind_pure_decide_apply_true _ (fun x : Bool × M.State => bad x.2)]
   push_cast
@@ -324,7 +320,7 @@ theorem succProbability_comp_bad_le [Wires OA] [Wires OP] (M : QMachine OA LJ J 
     Crypto.Game.succProbability
         (((M.comp H).runState Z ρ).map fun x => decide (bad (outerState x))) ≤
       ∑ i ∈ Is, δ i := by
-  refine succProbability_le_of ?_
+  refine Crypto.Game.succProbability_le_iff_apply_true_le.mpr ?_
   rw [PMF.map, Function.comp_def,
     bind_pure_decide_apply_true _ (fun x : Bool × (M.State × H.State) => bad x.2.1)]
   push_cast
