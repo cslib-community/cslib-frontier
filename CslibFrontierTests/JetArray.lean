@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Anton Kovsharov
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.PolyTime.JetArray
+meta import CslibFrontier.Computability.PolyTime.JetArray
 
 /-!
 # Regression tests for rectangular integer tables and truncated bivariate jet arrays
@@ -20,12 +24,25 @@ Concrete kernel-checked evaluations and theorem instantiations for
 - plain `ComputableInPolyTime` composition via `fun_prop`.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.JetArray
 
 open Cslib
 open Turing MultiTapeTM
 
 /-! ### Shared rectangular table lookup and tabulation (`PolyTime.Int.Table`) -/
+
+-- Wire-layout witness for `encTableIndex` (`#4385`, Rule 5).
+example {α : Type} (encCtx : α ↪ List Bool) (p : TableIndex α) :
+    encTableIndex encCtx p =
+      encProd encCtx (encProd encUnary encUnary) (p.ctx, p.row, p.col) := rfl
+
+-- Executable `DecidableEq` on `TableIndex ℕ` distinguishes distinct row/column indices.
+example :
+    (⟨1, 2, 3⟩ : TableIndex ℕ) = { ctx := 1, row := 2, col := 3 } ∧
+    (⟨1, 2, 3⟩ : TableIndex ℕ) ≠ ⟨1, 3, 2⟩ := by
+  decide +kernel
 
 example :
     (let T := tabulateTable 2 3 fun i j => (10 * i + j : ℤ) - 5
