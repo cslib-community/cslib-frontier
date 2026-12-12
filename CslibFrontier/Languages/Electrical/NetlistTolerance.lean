@@ -117,7 +117,7 @@ parameters set anything. -/
   | _, _, _ => none
 
 /-- The values `θ` are in the declared ranges, one per parameter. -/
-def Admits (D : ToleranceDecl) (θ : List ℚ) : Prop :=
+@[expose] def Admits (D : ToleranceDecl) (θ : List ℚ) : Prop :=
   List.Forall₂ (fun t x => t.lo ≤ x ∧ x ≤ t.hi) D θ
 
 /-- The Boolean check of `Admits`, which the kernel evaluates in client modules (Batteries'

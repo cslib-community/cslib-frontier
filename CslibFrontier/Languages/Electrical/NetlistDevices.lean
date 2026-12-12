@@ -717,7 +717,7 @@ private theorem devCards_printed {ms : List ModelCard} {ds : List DeviceCard}
 
 /-- A line that is neither `.end`, `.subckt` nor `.ends`, and is (`dev = true`) or is not a
 model or device line. -/
-def PlainLine (dev : Bool) (l : List Char) : Prop :=
+@[expose] def PlainLine (dev : Bool) (l : List Char) : Prop :=
   isEndLine l = false ∧ startsWith ".subckt".toList l = false ∧
     startsWith ".ends".toList l = false ∧ isDevLine l = dev
 
