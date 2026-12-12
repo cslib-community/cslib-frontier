@@ -2037,6 +2037,7 @@ public import CslibFrontier.Languages.Electrical.ImpedanceBox
 public import CslibFrontier.Algorithms.WordRAM.ElementDistinctness
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.RankPreservationW2
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Compartment
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankelGates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
@@ -2223,6 +2224,7 @@ public import CslibFrontier.Algorithms.Lean.GomoryHu.Gusfield
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorApproximation
 public import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankel
 public import CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
@@ -2957,6 +2959,7 @@ public import CslibFrontier.Crypto.Primitives.SLHDSA.Address
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateFingerprintWitness
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ShiftedBlocks
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 public import CslibFrontier.Probability.MarkovChain.PathLaw
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
