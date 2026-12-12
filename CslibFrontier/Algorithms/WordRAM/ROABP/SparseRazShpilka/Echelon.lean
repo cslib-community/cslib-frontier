@@ -22,9 +22,9 @@ Internal online row-echelon functional model (`EchelonState`, `reduceRowNat`, `i
 (`pivotCount`), and ghost-basis invariant (`GhostBasisInv`) for
 `Cslib.Algorithms.WordRAM.ROABP`.
 
-Imported privately by `Compression`, `Subroutines`, `Execution`, `PolyTime`, and
-`SparseRazShpilka` so none of these internal structures or lemmas enter
-`CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka`'s public API.
+Publicly imported by internal sibling submodules (`Compression`, `Subroutines`, `Execution`,
+`PolyTime`) and kept out of `CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka`'s public
+API via private imports in `SparseRazShpilka`.
 
 ## Implementation notes
 
@@ -102,7 +102,7 @@ decreasing_by
   simp only [Nat.shiftRight_eq_div_pow, pow_one]
   omega
 
-theorem modPowAux_eq {p : ℕ} (hp : 1 < p) :
+private theorem modPowAux_eq {p : ℕ} (hp : 1 < p) :
     ∀ (exp base res : ℕ), res < p →
       modPowAux p base exp res = (res * base ^ exp) % p := by
   intro exp
@@ -143,7 +143,7 @@ theorem modPowAux_lt {p : ℕ} (hp : 1 < p) (base exp res : ℕ) (hres : res < p
   rw [modPowAux_eq hp exp base res hres]
   exact Nat.mod_lt _ (by omega)
 
-theorem zmod_mul_modPowAux_eq_one {p a : ℕ} (hprime : p.Prime)
+private theorem zmod_mul_modPowAux_eq_one {p a : ℕ} (hprime : p.Prime)
     (ha0 : 0 < a) (hap : a < p) :
     (a : ZMod p) * ((modPowAux p a (p - 2) 1 : ℕ) : ZMod p) = 1 := by
   have : Fact p.Prime := ⟨hprime⟩
@@ -257,7 +257,7 @@ theorem pivotCount_le (has : Fin w → ℕ) : pivotCount has ≤ w := by
   simpa only [Finset.card_univ, Fintype.card_fin] using
     Finset.card_filter_le (Finset.univ : Finset (Fin w)) (fun c => has c = 1)
 
-theorem pivotCount_update_one {has : Fin w → ℕ} {piv : Fin w} (h0 : has piv = 0) :
+private theorem pivotCount_update_one {has : Fin w → ℕ} {piv : Fin w} (h0 : has piv = 0) :
     pivotCount (Function.update has piv 1) = pivotCount has + 1 := by
   have hmem : piv ∉ Finset.univ.filter fun c : Fin w => has c = 1 := by simp [h0]
   have heq : (Finset.univ.filter fun c : Fin w => Function.update has piv 1 c = 1) =
@@ -427,12 +427,12 @@ theorem reduceRowNat_spec {st : EchelonState w}
   have htake : (List.finRange w).take w = List.finRange w := List.take_of_length_le (by simp)
   simpa only [reduceRowNat, htake] using h
 
-theorem firstNonzero?_eq_none_iff (r : Fin w → ℕ) :
+private theorem firstNonzero?_eq_none_iff (r : Fin w → ℕ) :
     firstNonzero? w r = none ↔ ∀ j : Fin w, r j = 0 := by
   simp only [firstNonzero?, List.find?_eq_none, List.mem_finRange, true_implies,
     decide_eq_true_eq, not_not]
 
-theorem firstNonzero?_eq_some_spec {r : Fin w → ℕ} {piv : Fin w}
+private theorem firstNonzero?_eq_some_spec {r : Fin w → ℕ} {piv : Fin w}
     (h : firstNonzero? w r = some piv) :
     r piv ≠ 0 ∧ ∀ j : Fin w, j.val < piv.val → r j = 0 := by
   unfold firstNonzero? at h
@@ -472,7 +472,7 @@ theorem firstNonzero?_eq_some_spec {r : Fin w → ℕ} {piv : Fin w}
       omega
   exact hne (by simpa using hfalse j hjmem)
 
-theorem echelonShape_insertPivot (hprime : p.Prime) {st : EchelonState w}
+private theorem echelonShape_insertPivot (hprime : p.Prime) {st : EchelonState w}
     (hsh : EchelonShape p st) {r : Fin w → ℕ} {piv : Fin w} (hr_lt : ∀ j, r j < p)
     (hrpiv_ne : r piv ≠ 0) (hr_before : ∀ j < piv, r j = 0) :
     EchelonShape p
@@ -1327,37 +1327,11 @@ theorem list_sum_partition_by_key {α β M : Type*} [DecidableEq β] [AddCommMon
     rw [hsplit, list_sum_zipWith_add _ _ (by simp),
       list_sum_ite_eq_of_nodup (key a) (f a) keys hkeys ha_mem]
 
-private theorem list_map_const_one_sum {α : Type*} (xs : List α) :
-    (xs.map fun _ => (1 : ℕ)).sum = xs.length := by
-  induction xs with
-  | nil => simp
-  | cons _ _ ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, ih]
-    omega
-
 theorem sum_group_lengths_eq (p : ℕ) (states : List ℕ) (L : List SparseNatCellTerm) :
     ((groupedLayerTerms p states L).map List.length).sum = L.length := by
   have hpart := list_sum_partition_by_key (fun t : SparseNatCellTerm => t.exp) (fun _ => (1 : ℕ))
     (layerActiveExps L) (List.nodup_eraseDupsBy_eq _) L
     (fun t ht => (List.mem_eraseDupsBy_eq).mpr (List.mem_map_of_mem ht))
-  rw [← list_map_const_one_sum L, hpart]
-  simp only [groupedLayerTerms, List.map_map]
-  congr 1
-  refine List.map_congr_left fun e _ => ?_
-  simp only [Function.comp_apply, List.length_map]
-  exact (list_map_const_one_sum _).symm
-
-private theorem le_foldl_max : ∀ (ys : List ℕ) (u : ℕ), u ≤ ys.foldl max u
-  | [], _ => le_rfl
-  | b :: bs, u => (le_max_left u b).trans (le_foldl_max bs (max u b))
-
-theorem foldl_max_ge_of_mem : ∀ (xs : List ℕ) (acc x : ℕ),
-    x ∈ xs → x ≤ xs.foldl max acc
-  | [], _, _, h => by simp at h
-  | a :: xs, acc, x, h => by
-    rw [List.foldl_cons]
-    rcases List.mem_cons.mp h with rfl | hmem
-    · exact (le_max_right acc x).trans (le_foldl_max xs (max acc x))
-    · exact foldl_max_ge_of_mem xs (max acc a) x hmem
+  simpa [groupedLayerTerms, List.map_const', List.sum_replicate, Function.comp_def] using hpart.symm
 
 end Cslib.Algorithms.WordRAM.ROABP.Internal

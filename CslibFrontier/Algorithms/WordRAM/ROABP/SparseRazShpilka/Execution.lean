@@ -13,7 +13,9 @@ public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Echelon
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Subroutines
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -151,11 +153,7 @@ private theorem encodeGroupedLayer_eq (p : ℕ) (states : List ℕ) (terms : Lis
 
 private theorem flatMap_triple_length (ts : List GroupedCellTerm) :
     (ts.flatMap fun t => [t.row, t.col, t.coeff]).length = 3 * ts.length := by
-  induction ts with
-  | nil => simp
-  | cons _ _ ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, List.length_nil, ih]
-    omega
+  simp [List.length_flatMap, List.map_const', List.sum_replicate, mul_comm]
 
 private theorem termLoop_spec (hp : 0 < p)
     {currU : Matrix (Fin w) (Fin w) ℕ} (hU_lt : ∀ i j, currU i j < p)
@@ -454,12 +452,9 @@ private theorem groupBody_spec (hprime : p.Prime)
 private theorem length_le_length_flatMap_cons {α β : Type*}
     (enc : α → List β) (hne : ∀ a, 1 ≤ (enc a).length) (xs : List α) :
     xs.length ≤ (xs.flatMap enc).length := by
-  induction xs with
-  | nil => simp
-  | cons a _ ih =>
-    have ha := hne a
-    simp only [List.flatMap_cons, List.length_append, List.length_cons]
-    omega
+  rw [List.length_flatMap]
+  simpa only [Nat.cast_id, mul_one] using
+    List.length_mul_le_sum_map (R := ℕ) (c := 1) fun a _ => hne a
 
 private theorem groupLoop_spec (hprime : p.Prime)
     {currU : Matrix (Fin w) (Fin w) ℕ} (hU_lt : ∀ i j, currU i j < p)
@@ -869,8 +864,7 @@ private theorem layerStepCost_le (inst : ModSparseROABP) (hw : 1 ≤ inst.effWid
   have hgs_len : gs.length ≤ s := by
     have h1 : gs.length = (layerActiveExps L).length := by simp [gs, groupedLayerTerms]
     rw [h1]
-    exact foldl_max_ge_of_mem (inst.layers.map fun L => (layerActiveExps L).length) 0 _
-      (List.mem_map_of_mem hL)
+    exact List.mem_le_foldl_max (List.mem_map_of_mem hL)
   have hgs_terms : (gs.map List.length).sum = L.length := sum_group_lengths_eq _ _ _
   unfold layerStepCost
   rw [hgs_terms]
@@ -895,18 +889,14 @@ private theorem layerStepCost_le (inst : ModSparseROABP) (hw : 1 ≤ inst.effWid
     nlinarith
   omega
 
-private theorem sum_layerStepCost_le {α : Type*} (cost len : α → ℕ) (A B : ℕ) :
-    ∀ (xs : List α), (∀ x ∈ xs, cost x ≤ A + B * len x) →
-      (xs.map cost).sum ≤ xs.length * A + B * (xs.map len).sum
-  | [], _ => by simp
-  | x :: xs, hall => by
-    have hx := hall x List.mem_cons_self
-    have hxs := sum_layerStepCost_le cost len A B xs
-      (fun y hy => hall y (List.mem_cons_of_mem x hy))
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    have hmulA : (xs.length + 1) * A = xs.length * A + A := by ring
-    have hmulB : B * (len x + (xs.map len).sum) = B * len x + B * (xs.map len).sum := by ring
-    omega
+private theorem sum_layerStepCost_le {α : Type*} (cost len : α → ℕ) (A B : ℕ)
+    (xs : List α) (hall : ∀ x ∈ xs, cost x ≤ A + B * len x) :
+    (xs.map cost).sum ≤ xs.length * A + B * (xs.map len).sum := by
+  calc (xs.map cost).sum
+      ≤ (xs.map fun x => A + B * len x).sum := List.sum_le_sum hall
+    _ = (xs.map fun _ => A).sum + (xs.map fun x => B * len x).sum := List.sum_map_add
+    _ = xs.length * A + B * (xs.map len).sum := by
+        rw [List.map_const', List.sum_replicate, smul_eq_mul, List.sum_map_mul_left]
 
 private theorem modSparseROABPTime_layerSum_le (inst : ModSparseROABP) (hw : 1 ≤ inst.effWidth) :
     ((inst.layers.map (groupedLayerTerms inst.modulus inst.activeStates)).map

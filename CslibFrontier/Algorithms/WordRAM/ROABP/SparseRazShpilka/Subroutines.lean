@@ -25,8 +25,9 @@ allocation (`Reg`), memory-view predicates (`VecMem`, `MatMem`, `FrameOutside`, 
 `copySliceCode`, `modPowCode`, `reduceRowCode`, `findPivotCode`, `insertPivotCode`, and
 `insertRowCode`).
 
-Imported privately by `Execution` so none of these register-level definitions or low-level
-specifications enter `CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka`'s public API.
+Publicly imported by internal sibling submodule `Execution` and kept out of
+`CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka`'s public API via private imports of
+`Execution` and `PolyTime` in `SparseRazShpilka`.
 
 ## Implementation notes
 

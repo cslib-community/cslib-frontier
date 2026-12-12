@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Defs
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Echelon
-public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Execution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.WordRAM.Turing
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -43,7 +45,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.ROABP.Internal
 
-open Cslib.Algorithms.WordRAM.ROABP Cslib.WordRAM Cslib.Complexity
+open Cslib.Algorithms.WordRAM.ROABP Cslib.WordRAM
 open Cslib.Algorithms.WordRAM.ROABP.Internal.Reg
 open _root_.Turing.MultiTapeTM
 open _root_.Turing.MultiTapeTM.ComputableInPolyTime
@@ -204,31 +206,12 @@ private theorem safeModWidth_fitsModROABP (q : IntSparseROABP × ℕ) :
   have hsq : s * s < 2 ^ s * 2 ^ s := Nat.mul_lt_mul'' hpow hpow
   nlinarith
 
-private theorem foldl_max_le_max_sum : ∀ (xs : List ℕ) (acc : ℕ),
-    xs.foldl max acc ≤ max acc xs.sum
-  | [], _ => by simp
-  | x :: xs, acc => by
-    simp only [List.foldl_cons, List.sum_cons]
-    exact (foldl_max_le_max_sum xs (max acc x)).trans (by omega)
-
 private theorem maxActiveExps_le_totalTerms (m : ModSparseROABP) :
     m.maxActiveExps ≤ m.totalTerms := by
   unfold ModSparseROABP.maxActiveExps ModSparseROABP.totalTerms
-  have h1 := foldl_max_le_max_sum (m.layers.map fun L => (layerActiveExps L).length) 0
-  rw [Nat.zero_max] at h1
-  refine h1.trans ?_
-  have hsum_le : ∀ (ls : List (List SparseNatCellTerm)),
-      (ls.map fun L => (layerActiveExps L).length).sum ≤ (ls.map List.length).sum := by
-    intro ls
-    induction ls with
-    | nil => simp
-    | cons L ls ih =>
-      simp only [List.map_cons, List.sum_cons]
-      have hL : (layerActiveExps L).length ≤ L.length := by
-        unfold layerActiveExps
-        exact List.eraseDupsBy_sublist.length_le.trans (by simp)
-      omega
-  exact hsum_le m.layers
+  refine (List.foldl_max_le (Nat.zero_le _) fun _ hx => List.le_sum_of_mem hx).trans ?_
+  exact List.sum_le_sum fun L _ =>
+    List.eraseDupsBy_sublist.length_le.trans (by simp)
 
 private theorem safeModTime_polyBounded :
     PolyBounded (fun q : IntSparseROABP × ℕ => (encProd encIntSparseROABP encUnary q).length)
@@ -323,12 +306,8 @@ private theorem intCoeffBitBudget_polyTime :
   have heq (inst : IntSparseROABP) :
       intCoeffBitBudget inst =
         (inst.layers.flatten.map fun t => t.coeff.natAbs.size + 1).sum := by
-    unfold intCoeffBitBudget
-    induction inst.layers with
-    | nil => simp
-    | cons L ls ih =>
-      simp only [List.map_cons, List.sum_cons, List.flatten_cons, List.map_append,
-        List.sum_append, ih]
+    simp only [intCoeffBitBudget, List.map_flatten, List.sum_flatten, List.map_map,
+      Function.comp_def]
   exact (by polytime : ComputableInPolyTime
       (fun inst : IntSparseROABP =>
         (inst.layers.flatten.map fun t => t.coeff.natAbs.size + 1).sum)
