@@ -93,9 +93,15 @@ private theorem queryFree_work_grows (n m a : ℕ) (s : Memory.State) (h : n < m
   omega
 
 /-- The uniform loop witness has a genuine zero-width, zero-fuel flat execution. -/
-example : ∃ r, ∃ p : Program .exact r, ∃ steps,
-    Executes 0 p ⟨0, ⟨fun _ => 0, fun _ => 0⟩⟩ 0 steps := by
-  obtain ⟨n, C, emit, he⟩ := identityLoop_realizes
+example :
+    let n := identityLoop_realizes.scratchSize
+    let r := 2 + (1 + n + 1) + 1
+    let frontier : Fin r := ⟨r - 1, by omega⟩
+    let src : Fin 2 → Fin r := fun i => ⟨i.val, by omega⟩
+    let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨2 + i.val, by omega⟩
+    let p := (identityLoop_realizes.code frontier src tmp).program (tmp 0)
+    ∃ steps, Executes 0 p ⟨0, ⟨fun _ => 0, fun _ => 0⟩⟩ 0 steps := by
+  let n := identityLoop_realizes.scratchSize
   let r := 2 + (1 + n + 1) + 1
   let frontier : Fin r := ⟨r - 1, by omega⟩
   let src : Fin 2 → Fin r := fun i => ⟨i.val, by omega⟩
@@ -129,9 +135,10 @@ example : ∃ r, ∃ p : Program .exact r, ∃ steps,
     funext i
     fin_cases i <;> rfl
   obtain ⟨y, ⟨steps, _, hy⟩, _, hout, _⟩ :=
-    (he frontier src tmp hi hd hf hs).2 0 (((), 0), 0) x hx hin trivial trivial
+    (identityLoop_realizes.code_spec frontier src tmp hi hd hf hs).2 0 (((), 0), 0) x hx hin
+      trivial trivial
   have ho : y.regs (tmp 0) = 0 := hout 0
-  refine ⟨r, (emit frontier src tmp).program (tmp 0), steps + 1, ?_⟩
+  refine ⟨steps + 1, ?_⟩
   simpa only [ho] using hy.executes (tmp 0)
 
 private def decrementBody (d : Unit × ℕ) : Memory.Prog ℕ := pure (d.2 - 1)
@@ -597,114 +604,145 @@ example (w n a : ℕ) (s : Memory.State) (hr : rank a ≤ n) :
       omega) trivial hv
   simpa [hsource, StateTransitionSpec.clientResult, StateTransitionSpec.clientState, rank] using h
 
-/-- A single code/ABI/factor works at every width, even zero, and preserves every old memory cell
-and a separate caller word. The native budget uses the actual logarithmic work, not the cutoff. -/
-theorem uniform_halving : ∃ n C : ℕ, ∃ code : Code .exact (2 + (1 + n + 1) + 2),
-    ∃ out control : Fin (2 + (1 + n + 1) + 2),
-      ∀ w a keep mem, Fits w a → Fits w keep → (∀ i, Fits w (mem i)) →
-        ∃ x y, x.mem = mem ∧ x.regs (⟨1, by omega⟩ : Fin (2 + (1 + n + 1) + 2)) = a ∧
-          x.regs control = keep ∧
-          ExecWithin w code x y (C * (4 * (if a = 0 then 0 else a.log2 + 1) + 1)) ∧
-          y.regs out = 0 ∧ y.mem = mem ∧ y.regs control = keep := by
-  obtain ⟨n, C, emit, he⟩ := halving_realizes
-  let r := 2 + (1 + n + 1) + 2
-  let src (i : Fin 2) : Fin r := ⟨i.val, by omega⟩
-  let tmp (i : Fin (1 + n + 1)) : Fin r := ⟨2 + i.val, by have := i.isLt; omega⟩
-  let frontier : Fin r := ⟨r - 1, by omega⟩
-  let control : Fin r := ⟨r - 2, by omega⟩
-  have hi : Function.Injective tmp := by
+/-- Scratch size selected for the certified halving loop. -/
+noncomputable def halvingScratch : ℕ := halving_realizes.scratchSize
+
+/-- Uniform exchange factor selected for the certified halving loop. -/
+noncomputable def halvingFactor : ℕ := halving_realizes.factor
+
+/-- Allocation frontier register for `halvingCode`. -/
+noncomputable def halvingFrontier : Fin (2 + (1 + halvingScratch + 1) + 2) :=
+  ⟨2 + (1 + halvingScratch + 1) + 1, by omega⟩
+
+/-- Argument registers for `halvingCode`. -/
+noncomputable def halvingSrc (i : Fin 2) : Fin (2 + (1 + halvingScratch + 1) + 2) :=
+  ⟨i.val, by have := i.isLt; omega⟩
+
+/-- Result and scratch registers for `halvingCode`. -/
+noncomputable def halvingTmp (i : Fin (1 + halvingScratch + 1)) :
+    Fin (2 + (1 + halvingScratch + 1) + 2) :=
+  ⟨2 + i.val, by have := i.isLt; omega⟩
+
+/-- Result register of `halvingCode`. -/
+noncomputable def halvingOut : Fin (2 + (1 + halvingScratch + 1) + 2) :=
+  halvingTmp (Fin.castAdd (halvingScratch + 1) 0)
+
+/-- Disjoint caller register preserved by `halvingCode`. -/
+noncomputable def halvingControl : Fin (2 + (1 + halvingScratch + 1) + 2) :=
+  ⟨2 + (1 + halvingScratch + 1), by omega⟩
+
+/-- Concrete native halving body emitted by `halving_realizes`. -/
+noncomputable def halvingCode : Code .exact (2 + (1 + halvingScratch + 1) + 2) :=
+  halving_realizes.code halvingFrontier halvingSrc halvingTmp
+
+/-- One concrete code/ABI/factor works at every width, even zero, overwrites a non-zero initial
+output register, and preserves every old memory cell and a separate caller word. The native budget
+uses the actual logarithmic work, not the cutoff. -/
+theorem uniform_halving :
+    ∀ w a keep mem, Fits w a → Fits w keep → (∀ i, Fits w (mem i)) →
+      let x : Data (2 + (1 + halvingScratch + 1) + 2) :=
+        ⟨fun i => if i.val = 1 then a else if i.val = 0 then 0 else keep, mem⟩
+      x.mem = mem ∧ x.regs ⟨1, by omega⟩ = a ∧
+        x.regs halvingOut = keep ∧ x.regs halvingControl = keep ∧
+        ∃ y, ExecWithin w halvingCode x y
+            (halvingFactor * (4 * (if a = 0 then 0 else a.log2 + 1) + 1)) ∧
+          y.regs halvingOut = 0 ∧ y.mem = mem ∧ y.regs halvingControl = keep := by
+  intro w a keep mem ha hk hm
+  let r := 2 + (1 + halvingScratch + 1) + 2
+  have hi : Function.Injective halvingTmp := by
     intro i j h
     apply Fin.ext
     have hh := congrArg Fin.val h
     change 2 + i.val = 2 + j.val at hh
     omega
-  have hd (i : Fin 2) (j : Fin (1 + n + 1)) : src i ≠ tmp j := by
+  have hd (i : Fin 2) (j : Fin (1 + halvingScratch + 1)) : halvingSrc i ≠ halvingTmp j := by
     intro h
     have hh := congrArg Fin.val h
     change i.val = 2 + j.val at hh
     have := i.isLt
     omega
-  have hf (j : Fin (1 + n + 1)) : tmp j ≠ frontier := by
+  have hf (j : Fin (1 + halvingScratch + 1)) : halvingTmp j ≠ halvingFrontier := by
     intro h
     have hh := congrArg Fin.val h
-    change 2 + j.val = r - 1 at hh
+    change 2 + j.val = 2 + (1 + halvingScratch + 1) + 1 at hh
     have := j.isLt
-    dsimp only [r] at hh
     omega
-  have hs (i : Fin 2) : src i ≠ frontier := by
+  have hs (i : Fin 2) : halvingSrc i ≠ halvingFrontier := by
     intro h
     have hh := congrArg Fin.val h
-    change i.val = r - 1 at hh
+    change i.val = 2 + (1 + halvingScratch + 1) + 1 at hh
     have := i.isLt
-    dsimp only [r] at hh
     omega
-  refine ⟨n, C, emit frontier src tmp, tmp (Fin.castAdd (n + 1) 0), control, ?_⟩
-  intro w a keep mem ha hk hm
-  let x : Data r := ⟨fun i => if i.val = 1 then a else if i.val = r - 2 then keep else 0, mem⟩
+  let x : Data r := ⟨fun i => if i.val = 1 then a else if i.val = 0 then 0 else keep, mem⟩
   have hx : x.Bounded w := by
     refine ⟨fun i => ?_, hm⟩
-    change Fits w (if i.val = 1 then a else if i.val = r - 2 then keep else 0)
-    split_ifs <;> first | exact ha | exact hk | exact fits_zero w
-  have hin : x.regs ∘ src = words ((), a) := by
+    change Fits w (if i.val = 1 then a else if i.val = 0 then 0 else keep)
+    split_ifs <;> first | exact ha | exact fits_zero w | exact hk
+  have hin : x.regs ∘ halvingSrc = words ((), a) := by
     funext i
-    fin_cases i
-    · change (if 0 = 1 then a else if 0 = r - 2 then keep else 0) = 0
-      simp [r]
-    · rfl
+    fin_cases i <;> rfl
   have hsource := loop_zero () (rank a + 8) a (by omega)
   have hsafe : Fits w a ∧ rank a ≤ rank a + 8 := ⟨ha, by omega⟩
-  have hvalid : (Memory.spec w).ValidHistory (memoryState frontier x)
-      ((Memory.spec w).clientHistory (memoryState frontier x)
+  have hvalid : (Memory.spec w).ValidHistory (memoryState halvingFrontier x)
+      ((Memory.spec w).clientHistory (memoryState halvingFrontier x)
         (boundedWhile guard half () (rank a + 8) a)) := by
     rw [hsource]
     trivial
-  obtain ⟨y, hy, hmy, hout, hframe⟩ := (he frontier src tmp hi hd hf hs).2
-    w ((), a) x hx hin hsafe hvalid
+  obtain ⟨y, hy, hmy, hout, hframe⟩ :=
+    (halving_realizes.code_spec halvingFrontier halvingSrc halvingTmp hi hd hf hs).2
+      w ((), a) x hx hin hsafe hvalid
   dsimp only at hy hmy hout
   rw [hsource, memoryCost_pure, halving_work] at hy
-  have hyout : y.regs (tmp (Fin.castAdd (n + 1) 0)) = 0 := by
+  have hyout : y.regs halvingOut = 0 := by
+    dsimp only [halvingOut]
+    change y.regs (halvingTmp (Fin.castAdd (halving_realizes.scratchSize + 1) 0)) = 0
     simpa [hsource, word, StateTransitionSpec.clientResult] using hout 0
-  have hxctrl : x.regs control = keep := by
-    have hne : r - 2 ≠ 1 := by dsimp only [r]; omega
-    simp [x, control, hne]
-  have hctrl : y.regs control = keep := by
-    have hcf : control ≠ frontier := by
+  have hxout : x.regs halvingOut = keep := rfl
+  have hxctrl : x.regs halvingControl = keep := by
+    have h1 : halvingControl.val ≠ 1 := by change 2 + (1 + halvingScratch + 1) ≠ 1; omega
+    have h0 : halvingControl.val ≠ 0 := by change 2 + (1 + halvingScratch + 1) ≠ 0; omega
+    change (if halvingControl.val = 1 then a
+      else if halvingControl.val = 0 then 0 else keep) = keep
+    rw [ite_eq_right h1, ite_eq_right h0]
+  have hctrl : y.regs halvingControl = keep := by
+    have hcf : halvingControl ≠ halvingFrontier := by
       intro h
       have hh := congrArg Fin.val h
-      change r - 2 = r - 1 at hh
-      dsimp only [r] at hh
+      change 2 + (1 + halvingScratch + 1) = 2 + (1 + halvingScratch + 1) + 1 at hh
       omega
-    have hct (j : Fin (1 + n + 1)) : tmp j ≠ control := by
+    have hct (j : Fin (1 + halvingScratch + 1)) : halvingTmp j ≠ halvingControl := by
       intro h
       have hh := congrArg Fin.val h
-      change 2 + j.val = r - 2 at hh
+      change 2 + j.val = 2 + (1 + halvingScratch + 1) at hh
       have := j.isLt
-      dsimp only [r] at hh
       omega
-    rw [hframe control hcf hct]
+    rw [hframe halvingControl hcf hct]
     exact hxctrl
-  refine ⟨x, y, rfl, rfl, hxctrl, ?_, hyout, ?_, hctrl⟩
-  · simpa only [Nat.zero_add, rank] using hy
+  refine ⟨rfl, rfl, hxout, hxctrl, y, ?_, hyout, ?_, hctrl⟩
+  · simpa only [halvingCode, halvingFactor, Nat.zero_add, rank] using hy
   · rw [hsource] at hmy
     exact congrArg Memory.State.mem hmy
 
 -- The SAME selected native code has an initial false exit at width zero, and four genuine
--- query-free halving iterations at width four, retaining the caller word and dirty memory.
-example : ∃ n C : ℕ, ∃ code : Code .exact (2 + (1 + n + 1) + 2),
-    ∃ out control : Fin (2 + (1 + n + 1) + 2),
-      (∃ x y, ExecWithin 0 code x y C ∧ y.regs out = 0) ∧
-      (∃ x y, x.regs (⟨1, by omega⟩ : Fin (2 + (1 + n + 1) + 2)) = 15 ∧
-        ExecWithin 4 code x y (C * 17) ∧ y.regs out = 0 ∧
-        y.mem 100 = 9 ∧ y.regs control = 9) := by
-  obtain ⟨n, C, code, out, control, h⟩ := uniform_halving
-  obtain ⟨x₀, y₀, _, _, _, h₀, ho₀, _, _⟩ :=
-    h 0 0 0 (fun _ => 0) (by decide) (by decide) (fun _ => by decide)
-  obtain ⟨x₁₅, y₁₅, _, hin, _, h₁₅, ho₁₅, hm₁₅, hc₁₅⟩ :=
-    h 4 15 9 (fun _ => 9) (by decide) (by decide) (fun _ => by decide)
-  refine ⟨n, C, code, out, control, ⟨x₀, y₀, ?_, ho₀⟩,
-    x₁₅, y₁₅, hin, ?_, ho₁₅, congrFun hm₁₅ 100, hc₁₅⟩
-  · simpa using h₀
-  · exact h₁₅
+-- query-free halving iterations at width four, overwriting `halvingOut = 9` to `0` while
+-- retaining the caller word and dirty memory.
+example :
+    (∃ y, ExecWithin 0 halvingCode ⟨fun _ => 0, fun _ => 0⟩ y halvingFactor ∧
+        y.regs halvingOut = 0) ∧
+    (let x : Data (2 + (1 + halvingScratch + 1) + 2) :=
+        ⟨fun i => if i.val = 1 then 15 else if i.val = 0 then 0 else 9, fun _ => 9⟩;
+      x.regs ⟨1, by omega⟩ = 15 ∧ x.regs halvingOut = 9 ∧
+        ∃ y, ExecWithin 4 halvingCode x y (halvingFactor * 17) ∧
+          y.regs halvingOut = 0 ∧ y.mem 100 = 9 ∧ y.regs halvingControl = 9) := by
+  have h₀ := uniform_halving 0 0 0 (fun _ => 0) (by decide) (by decide) (fun _ => by decide)
+  obtain ⟨-, -, -, -, y₀, hy₀, ho₀, -, -⟩ := h₀
+  have hx₀ : (⟨fun i => if i.val = 1 then 0 else if i.val = 0 then 0 else 0, fun _ => 0⟩ :
+      Data (2 + (1 + halvingScratch + 1) + 2)) = ⟨fun _ => 0, fun _ => 0⟩ := by
+    ext i <;> simp
+  rw [hx₀] at hy₀
+  have h₁₅ := uniform_halving 4 15 9 (fun _ => 9) (by decide) (by decide) (fun _ => by decide)
+  obtain ⟨-, hin, hxout, -, y₁₅, hy₁₅, ho₁₅, hm₁₅, hc₁₅⟩ := h₁₅
+  exact ⟨⟨y₀, by simpa using hy₀, ho₀⟩, hin, hxout, y₁₅, hy₁₅, ho₁₅, congrFun hm₁₅ 100, hc₁₅⟩
 
 end CslibFrontierTests.WordRAMRealizationWhile
 
