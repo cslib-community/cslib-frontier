@@ -23,6 +23,8 @@ differentiating a polynomial more often than its total degree gives zero
 
 * `MvPolynomial.eq_C_of_pderiv_eq_zero`: all partial derivatives zero implies constant.
 * `MvPolynomial.iterate_pderiv_eq_zero`: `(pderiv i)^[k] p = 0` for `k > totalDegree p`.
+* `MvPolynomial.pderiv_rename_of_ne`: `pderiv y (rename f p) = 0` when `y` is outside the range
+  of `f`.
 -/
 
 public section
@@ -74,5 +76,17 @@ theorem iterate_pderiv_eq_zero [CommSemiring R] (i : σ) {p : MvPolynomial σ R}
         by_cases hi : i ∈ (m + Finsupp.single i k).support
         · exact Finset.single_le_sum (fun _ _ => Nat.zero_le _) hi
         · rw [Finsupp.notMem_support_iff.1 hi]; exact Nat.zero_le _
+
+/-- Differentiating a renamed polynomial with respect to a variable outside the range of the
+renaming gives zero. -/
+theorem pderiv_rename_of_ne [CommSemiring R] {τ : Type*} {f : σ → τ} {y : τ}
+    (hy : ∀ x, f x ≠ y) (p : MvPolynomial σ R) :
+    pderiv y (rename f p) = 0 := by
+  induction p using MvPolynomial.induction_on with
+  | C a =>
+    rw [rename_C]
+    exact pderiv_C
+  | add p q hp hq => simp [hp, hq]
+  | mul_X p x hp => simp [hp, pderiv_X_of_ne (hy x)]
 
 end MvPolynomial

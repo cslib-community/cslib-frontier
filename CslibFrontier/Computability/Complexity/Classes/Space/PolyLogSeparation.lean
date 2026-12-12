@@ -992,12 +992,6 @@ private def prefixWireBit (rLen n i : ℕ) (b : Bool) : ℕ :=
 private theorem prefixWireBit_eq_prefixWire (r : List Bool) (n i : ℕ) :
     prefixWireBit r.length n i (r.getD i false) = prefixWire r n i := rfl
 
-private theorem depth_prefixCircuit_le {n : ℕ} (r : List Bool)
-    (c : Circuit signature (r.length + n) 1) :
-    (prefixCircuit r c).depth ≤ c.depth + 1 :=
-  (Circuit.depth_comp_le c (substituteCircuit (prefixInputs r n))).trans
-    (Nat.add_le_add_left (depth_substituteCircuit_le _) _)
-
 /-- Raw payload `(numInputs, prefixBits, gates)` of a gate-rewriting query-machine input. -/
 private structure RewriteRaw where
   /-- Number of remaining circuit inputs `n` (encoded in unary). -/

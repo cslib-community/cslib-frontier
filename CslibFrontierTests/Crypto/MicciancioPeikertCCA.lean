@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA
+import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Tactic.ComputeDegree
@@ -27,6 +28,10 @@ import Mathlib.Tactic.FinCases
 3. **Malformed-ciphertext rejection boundary**: on a zero trapdoor/public key under nonzero tag
    `![1, 0]`, a valid zero ciphertext decrypts to `some false`, whereas a ciphertext whose
    `e_bar` component violates `IsShortErr` (`200 > B_e = 1`) is rejected by `mp12Decrypt` (`none`).
+4. **Discharged LHL-free concrete regime (`lhlParamsBinary_valid`, `lhlParamsCBD_valid`)**: at
+   `n = 2`, `w = 14`, `mbar = 42`, `B_R = 1`, `B_e = 1`, `B₁ = 2000`, checks
+   `2 * lhlBound 2 42 14 + smudgingBound 2 14 42 1 1 2000 = 7 / 32 + 1176 / 4001 < 1` together with
+   discharged `CloseTo (lhlReal _) uniform (lhlBound 2 42 14)`.
 -/
 
 set_option linter.privateModule false
@@ -175,3 +180,63 @@ example :
       simp [exampleParams, ebad] at h0
     unfold mp12Decrypt mp12DecryptWith
     simp only [hu, ite_false, zero_add, hcols, hinv, hnot, and_false]
+
+private noncomputable def lhlParams
+    (trapS : ProbComp (Matrix (Fin 42) (Fin 2 × Fin 14) ℤ)) : MP12Params 2 42 14 where
+  f := X ^ 2 + X + 1
+  Be := 1
+  B1 := 2000
+  trapS := trapS
+  ebarS := sampleBox (Fin 42) 1
+  e0S := (fun e => e ()) <$> sampleBox Unit 1
+
+private theorem lhlParams_valid {trapS : ProbComp (Matrix (Fin 42) (Fin 2 × Fin 14) ℤ)}
+    (htrap : ∀ R ∈ (ProbComp.eval trapS).support, ∀ j p, (R j p).natAbs ≤ 1) :
+    (lhlParams trapS).Valid 1 where
+  hw := by norm_num
+  irreducible := irreducible_X_sq_add_X_add_one
+  natDegree := natDegree_X_sq_add_X_add_one
+  trap_le := htrap
+  ebar_le _ he := natAbs_le_of_mem_support_sampleBox (ι := Fin 42) (B := 1) he
+  e0_le e he := by
+    simp only [lhlParams, ProbComp.eval_map, PMF.support_map, Set.mem_image] at he
+    obtain ⟨x, hx, rfl⟩ := he
+    exact natAbs_le_of_mem_support_sampleBox (ι := Unit) (B := 1) hx ()
+  margin := by
+    dsimp only [lhlParams]
+    norm_num
+  margin_e := by
+    dsimp only [lhlParams]
+    norm_num
+
+/-- Concrete LHL-discharged regime check: at `n = 2`, `w = 14`, `mbar = 42`, `B_R = 1`, `B_e = 1`,
+`B₁ = 2000`, both binary and centered-binomial (`η = 1`) trapdoor samplers satisfy `Valid 1`,
+`CloseTo (lhlReal _) uniform (lhlBound 2 42 14)`, and the total non-LWE statistical error is
+`2 * lhlBound + smudgingBound = 7 / 32 + 1176 / 4001 < 1`. -/
+example :
+    (lhlParams (sampleBinaryTrapdoor 42 2 14)).Valid 1 ∧
+    (lhlParams (sampleTrapdoorMatrix 42 2 14 1)).Valid 1 ∧
+    CloseTo (lhlReal (lhlParams (sampleBinaryTrapdoor 42 2 14))) (PMF.uniformOfFintype _)
+      (lhlBound 2 42 14) ∧
+    CloseTo (lhlReal (lhlParams (sampleTrapdoorMatrix 42 2 14 1))) (PMF.uniformOfFintype _)
+      (lhlBound 2 42 14) ∧
+    (2 * (lhlBound 2 42 14 : ℝ) + (smudgingBound 2 14 42 1 1 2000 : ℝ)) = 7 / 32 + 1176 / 4001 ∧
+    (2 * (lhlBound 2 42 14 : ℝ) + (smudgingBound 2 14 42 1 1 2000 : ℝ)) < 1 := by
+  have hlhl : (lhlBound 2 42 14 : ℝ) = 7 / 64 := by
+    simp only [lhlBound, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat,
+      Real.coe_sqrt, NNReal.coe_pow]
+    have hsq : Real.sqrt ((2 : ℝ) ^ (14 * 2) / (2 : ℝ) ^ 42) = 1 / 128 := by
+      rw [show (2 : ℝ) ^ (14 * 2) / (2 : ℝ) ^ 42 = (1 / 128 : ℝ) ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num)]
+    rw [hsq]
+    norm_num
+  have hsm : (smudgingBound 2 14 42 1 1 2000 : ℝ) = 1176 / 4001 := by
+    simp only [smudgingBound, NNReal.coe_div, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast,
+      NNReal.coe_one]
+    norm_num
+  refine ⟨lhlParams_valid fun _ hR => natAbs_le_one_of_mem_support_sampleBinaryTrapdoor hR,
+    lhlParams_valid fun R hR => (mem_support_sampleTrapdoorMatrix_iff 42 2 14 1 R).mp hR,
+    closeTo_lhlReal_of_binaryTrapdoor _ rfl,
+    closeTo_lhlReal_of_sampleTrapdoorMatrix _ le_rfl rfl, ?_, ?_⟩ <;>
+  · rw [hlhl, hsm]
+    norm_num

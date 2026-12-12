@@ -133,6 +133,7 @@ open Cslib Finset
 
 /-- The least leaf size of a monotone formula computing a Boolean function `f`, or `⊤` if no
 monotone formula computes `f` (matching `Monotone.eformulaDepth`). -/
+@[expose]
 noncomputable def eformulaSize {n : ℕ} (f : BooleanFunction n) : ℕ∞ :=
   ⨅ F : {F : Formula signature n // F.Computes interpretation f}, (F.val.leafSize : ℕ∞)
 
@@ -179,8 +180,9 @@ private theorem leafSize_bind {σ : Signature} {n m : ℕ} (F : Formula σ n)
 /-! ### Part 1: Krichevskii's leaf-size function and discrete Kraft minimization -/
 
 /-- Exact Krichevskii–Hansel bound `T(n)` for the monotone formula leaf size of `threshold n 2`:
-`0` for `n ≤ 1`, and `n * (Nat.log 2 n + 2) - 2 ^ (Nat.log 2 n + 1)` for `2 ≤ n`
-([Hansel1964], [Krichevskii1964]). -/
+`0` for `n ≤ 1`, and `n * (Nat.log 2 n + 2) - 2 ^ (Nat.log 2 n + 1)` for `1 ≤ n` (agreeing with
+`0` at `n = 1`) ([Hansel1964], [Krichevskii1964]). -/
+@[expose]
 def krichevskiiBound (n : ℕ) : ℕ :=
   if n ≤ 1 then 0 else n * (Nat.log 2 n + 2) - 2 ^ (Nat.log 2 n + 1)
 
@@ -194,13 +196,15 @@ theorem krichevskiiBound_one : krichevskiiBound 1 = 0 := by
   unfold krichevskiiBound
   rfl
 
-/-- For `2 ≤ n`, `krichevskiiBound n` unfolds to
+/-- For `1 ≤ n`, `krichevskiiBound n` equals
 `n * (Nat.log 2 n + 2) - 2 ^ (Nat.log 2 n + 1)`. -/
-theorem krichevskiiBound_of_two_le {n : ℕ} (hn : 2 ≤ n) :
+theorem krichevskiiBound_of_one_le {n : ℕ} (hn : 1 ≤ n) :
     krichevskiiBound n = n * (Nat.log 2 n + 2) - 2 ^ (Nat.log 2 n + 1) := by
-  unfold krichevskiiBound
-  have hnot : ¬n ≤ 1 := by omega
-  simp only [hnot, ↓reduceIte]
+  rcases eq_or_lt_of_le hn with rfl | hn2
+  · rfl
+  · unfold krichevskiiBound
+    have hnot : ¬n ≤ 1 := by omega
+    simp only [hnot, ↓reduceIte]
 
 private theorem two_pow_succ_log_le_mul {n : ℕ} (hn : 1 ≤ n) :
     2 ^ (Nat.log 2 n + 1) ≤ n * (Nat.log 2 n + 2) := by
@@ -212,10 +216,7 @@ private theorem two_pow_succ_log_le_mul {n : ℕ} (hn : 1 ≤ n) :
 theorem krichevskiiBound_pow_two (k : ℕ) : krichevskiiBound (2 ^ k) = k * 2 ^ k := by
   rcases k with _ | k
   · simp [krichevskiiBound_one]
-  · have h2 : 2 ≤ 2 ^ (k + 1) := by
-      calc 2 = 2 ^ 1 := rfl
-        _ ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-    rw [krichevskiiBound_of_two_le h2, Nat.log_pow one_lt_two (k + 1)]
+  · rw [krichevskiiBound_of_one_le (Nat.one_le_two_pow), Nat.log_pow one_lt_two (k + 1)]
     have hpow : 2 ^ (k + 1 + 1) = 2 * 2 ^ (k + 1) := by rw [pow_succ']
     have hlin : (k + 1) * 2 ^ (k + 1) + 2 ^ (k + 1 + 1) = 2 ^ (k + 1) * (k + 1 + 2) := by
       rw [hpow]
@@ -228,11 +229,11 @@ private theorem krichevskiiBound_eq_on_interval {m q : ℕ} (hm_lo : 2 ^ q ≤ m
     (hm_hi : m ≤ 2 ^ (q + 1)) (hq : 1 ≤ q) :
     krichevskiiBound m = m * (q + 2) - 2 ^ (q + 1) := by
   rcases lt_or_eq_of_le hm_hi with hlt | rfl
-  · have hm2 : 2 ≤ m :=
-      (Nat.pow_le_pow_right (by decide : 0 < 2) hq).trans hm_lo
+  · have hm1 : 1 ≤ m :=
+      (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 0 ≤ q)).trans hm_lo
     have hlog : Nat.log 2 m = q :=
       Nat.log_eq_iff (Or.inr (by omega)) |>.mpr ⟨hm_lo, hlt⟩
-    rw [krichevskiiBound_of_two_le hm2, hlog]
+    rw [krichevskiiBound_of_one_le hm1, hlog]
   · rw [krichevskiiBound_pow_two (q + 1)]
     have hlin : (q + 1) * 2 ^ (q + 1) + 2 ^ (q + 1) = 2 ^ (q + 1) * (q + 2) := by ring
     omega
@@ -277,7 +278,7 @@ theorem krichevskiiBound_recurrence {n : ℕ} (hn : 2 ≤ n) :
         _ ≤ (n - n / 2) * (q + 1) := by nlinarith
     have hN_pos : 2 ^ (q + 1) ≤ n * (q + 2) := two_pow_succ_log_le_mul (by omega)
     have hkN : krichevskiiBound n = n * (q + 2) - 2 ^ (q + 1) :=
-      krichevskiiBound_of_two_le hn
+      krichevskiiBound_of_one_le (by omega)
     have h2pow : 2 ^ (q + 1) = 2 ^ q + 2 ^ q := by rw [pow_succ', two_mul]
     have halg : (n / 2) * (q + 1) + (n - n / 2) * (q + 1) + n = n * (q + 2) := by
       have hsplit : n / 2 + (n - n / 2) = n := Nat.add_sub_of_le (Nat.div_le_self n 2)
@@ -333,7 +334,7 @@ theorem n_mul_logb_le_krichevskiiBound (n : ℕ) :
       ring
     rw [hrhs] at hconv
     have hlog2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
-    have hk_nat := krichevskiiBound_of_two_le hn2
+    have hk_nat := krichevskiiBound_of_one_le (by omega : 1 ≤ n)
     have hle_cast : 2 ^ (Nat.log 2 n + 1) ≤ n * (Nat.log 2 n + 2) :=
       two_pow_succ_log_le_mul (by omega)
     have hk_real : (krichevskiiBound n : ℝ) = (n : ℝ) * ((q : ℝ) + 2) - (2 : ℝ) ^ (q + 1) := by
@@ -394,7 +395,7 @@ private theorem sum_ge_krichevskiiBound_of_kraft_le_one {n : ℕ} (d : Fin n →
         _ ≤ (2 : ℝ) ^ (q + 1) * 1 := mul_le_mul_of_nonneg_left hkraft (by positivity)
         _ = (2 : ℝ) ^ (q + 1) := mul_one _
     have hk_eq : krichevskiiBound n + 2 ^ (q + 1) = n * (q + 2) := by
-      rw [krichevskiiBound_of_two_le hn2]
+      rw [krichevskiiBound_of_one_le (by omega : 1 ≤ n)]
       exact Nat.sub_add_cancel (two_pow_succ_log_le_mul (by omega))
     have hreal : (krichevskiiBound n : ℝ) ≤ (∑ i : Fin n, d i : ℕ) := by cast_linarith
     exact_mod_cast hreal
@@ -403,6 +404,7 @@ private theorem sum_ge_krichevskiiBound_of_kraft_le_one {n : ℕ} (d : Fin n →
 
 /-- The monotone graph-edge Boolean function on `n` vertices: true on `x : BitString n` iff
 some edge `(u, v)` of `H` has both endpoints set to `true`. -/
+@[expose]
 def graphEdgeFn {n : ℕ} (H : SimpleGraph (Fin n)) [DecidableRel H.Adj] : BooleanFunction n :=
   fun x => decide (∃ u v, H.Adj u v ∧ x u = true ∧ x v = true)
 
@@ -991,7 +993,8 @@ private theorem elimConst_threshold_two_spec {n : ℕ} (hn : 2 ≤ n) {F : Formu
 /-! ### Part 3: Exact `TH_2^n` monotone formula leaf size and `TH_k^n` lower bound -/
 
 /-- Disjunction of a list of input variables (`const false` if empty). -/
-private def orChain {n : ℕ} : List (Fin n) → Formula signature n
+@[expose]
+def orChain {n : ℕ} : List (Fin n) → Formula signature n
   | [] => const false
   | [i] => .input i
   | i :: j :: rest => or (.input i) (orChain (j :: rest))
@@ -1019,7 +1022,10 @@ private theorem eval_orChain_eq_true_iff {n : ℕ} (vs : List (Fin n)) (x : BitS
       simp only [orChain, eval_or, Bool.or_eq_true, ih, List.mem_cons, exists_eq_or_imp,
         Formula.eval_input]
 
-private def th2FormulaAux {n : ℕ} (vs : List (Fin n)) : Formula signature n :=
+/-- Divide-and-conquer helper formula checking whether at least two variables in `vs` are `true`.
+-/
+@[expose]
+def th2FormulaAux {n : ℕ} (vs : List (Fin n)) : Formula signature n :=
   if h : vs.length ≤ 1 then const false
   else
     let mid := vs.length / 2
@@ -1033,6 +1039,7 @@ decreasing_by
 
 /-- Explicit divide-and-conquer monotone formula computing `Cslib.threshold n 2` with
 `krichevskiiBound n` variable leaves. -/
+@[expose]
 def th2Formula (n : ℕ) : Formula signature n :=
   th2FormulaAux (List.finRange n)
 
@@ -1288,19 +1295,29 @@ theorem n_mul_logb_le_leafSize_threshold {k n : ℕ} (hk : 2 ≤ k) (hkn : k ≤
 
 /-! ### Part 4: Linear `(3 * n - 5)`-gate monotone circuit separation -/
 
-private structure PrefPairState (n : ℕ) where
+/-- Builder state for `th2Circuit`: accumulates the monotone `Program`, the prefix-OR wire
+`pref` (`⋁_{j ≤ m} x_j`), and the threshold-2 wire `pairOut` (`∃ i < j ≤ m + 1, x_i ∧ x_j`). -/
+structure PrefPairState (n : ℕ) where
+  /-- Number of binary gates in `program`. -/
   gates : ℕ
+  /-- Underlying monotone gate program. -/
   program : Program signature n gates
+  /-- Wire computing the prefix disjunction over processed inputs. -/
   pref : Wire n gates
+  /-- Wire computing the `2`-threshold indicator over processed inputs. -/
   pairOut : Wire n gates
 
-private def initPrefPair (n : ℕ) (hn : 2 ≤ n) : PrefPairState n where
+/-- Initial two-variable step `x₀ ∧ x₁` for `th2Circuit`. -/
+@[expose]
+def initPrefPair (n : ℕ) (hn : 2 ≤ n) : PrefPairState n where
   gates := 1
   program := Program.empty.gate ⟨.and, ![.input ⟨0, by omega⟩, .input ⟨1, by omega⟩]⟩
   pref := .input ⟨0, by omega⟩
   pairOut := .gate (Fin.last 0)
 
-private def stepPrefPair (n : ℕ) (k : ℕ) (hk : k + 1 < n) (st : PrefPairState n) :
+/-- Extend `PrefPairState` by processing input `x_{k + 1}` with three binary gates. -/
+@[expose]
+def stepPrefPair (n : ℕ) (k : ℕ) (hk : k + 1 < n) (st : PrefPairState n) :
     PrefPairState n :=
   let p1 : Program signature n (st.gates + 1) :=
     st.program.gate ⟨.or, ![st.pref, .input ⟨k, by omega⟩]⟩
@@ -1312,12 +1329,15 @@ private def stepPrefPair (n : ℕ) (k : ℕ) (hk : k + 1 < n) (st : PrefPairStat
     p2.gate ⟨.or, ![st.pairOut.castSucc.castSucc, pair2]⟩
   ⟨st.gates + 3, p3, pref1.castSucc.castSucc, .gate (Fin.last (st.gates + 2))⟩
 
-private def buildPrefPair (n : ℕ) (hn : 2 ≤ n) : (m : ℕ) → m + 1 < n → PrefPairState n
+/-- Iterate `stepPrefPair` for `m` steps starting from `initPrefPair`. -/
+@[expose]
+def buildPrefPair (n : ℕ) (hn : 2 ≤ n) : (m : ℕ) → m + 1 < n → PrefPairState n
   | 0, _ => initPrefPair n hn
   | m + 1, hm => stepPrefPair n (m + 1) hm (buildPrefPair n hn m (by omega))
 
 /-- Explicit linear-size binary monotone circuit computing `Cslib.threshold n 2` for `n ≥ 2` with
 exactly `3 * n - 5` binary gates. -/
+@[expose]
 def th2Circuit (n : ℕ) (hn : 2 ≤ n) : Circuit signature n 1 :=
   let st := buildPrefPair n hn (n - 2) (by omega)
   { size := st.gates

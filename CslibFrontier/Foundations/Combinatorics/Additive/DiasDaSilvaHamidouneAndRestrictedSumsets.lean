@@ -33,6 +33,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Intervals
@@ -553,12 +554,9 @@ theorem factorial_mul_coeff_sum_pow_mul_vandermonde {k N : ℕ} (d : Fin k → �
   simp only [map_one, one_mul, one_pow, mul_one] at hgen
   rw [hgen, det_descFactorial_eq_det_vandermonde, Matrix.det_vandermonde]
 
-private theorem two_mul_choose_two (k : ℕ) : 2 * k.choose 2 = k * (k - 1) := by
-  rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self k).two_dvd]
-
 private theorem choose_two_le_mul_pred {k c : ℕ} (hkc : k ≤ c) :
     k.choose 2 ≤ k * (c - 1) := by
-  have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+  have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
   have hle : k * (k - 1) ≤ k * (c - 1) := Nat.mul_le_mul_left k (Nat.sub_le_sub_right hkc 1)
   omega
 
@@ -1269,9 +1267,6 @@ theorem card_restrictedSumset_ge_of_card_ne_charZero {K : Type*} [Field K] [Deci
   · rw [restrictedSumset_comm A B, add_comm A.card B.card]
     exact hwlog B A hB hA hgt
 
-private theorem choose_succ_two_eq (k : ℕ) : (k + 1).choose 2 = k.choose 2 + k := by
-  rw [Nat.choose_succ_succ, Nat.choose_one_right, add_comm]
-
 private theorem card_weightedRestrictedKSumset_ge_of_ne_zero {K : Type*} [Field K] [DecidableEq K]
     {k : ℕ} {α : Fin k → K} (hα_nz : ∀ i, α i ≠ 0) (hα_inj : Function.Injective α)
     {A : Finset K} (hk1 : 1 ≤ k) (hkA : k ≤ A.card)
@@ -1307,7 +1302,7 @@ private theorem card_weightedRestrictedKSumset_ge_of_ne_zero {K : Type*} [Field 
       (fun _ : Fin k => Finset.Subset.refl A))
   have hN1 : k * c - (k + 1).choose 2 + 1 = N + 1 := by
     dsimp only [N]
-    rw [choose_succ_two_eq, Nat.mul_sub_left_distrib, mul_one]
+    rw [Nat.choose_two_succ, Nat.mul_sub_left_distrib, mul_one]
     omega
   rw [hN1]
   exact hANR.trans hsub
@@ -1337,7 +1332,7 @@ private theorem card_weightedRestrictedKSumset_ge_charP_core {K : Type*} [Field 
   let c := A.card
   let N := k * (c - 1) - k.choose 2
   have hc_lt_p : c - 1 < p := by
-    have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+    have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
     by_cases hk1eq : k = 1
     · rw [hk1eq] at hNp
       have hch : Nat.choose 1 2 = 0 := rfl
@@ -1386,7 +1381,7 @@ theorem card_weightedRestrictedKSumset_ge_charP {K : Type*} [Field K] [Decidable
   · exact (min_le_right _ _).trans
       (card_weightedRestrictedKSumset_ge_charP_core hα_nz hα_inj hk1 hkA hNp)
   · push Not at hNp
-    have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+    have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
     let c' := k + (p - 1 - k.choose 2) / k
     have hc'_ge : k ≤ c' := Nat.le_add_right _ _
     have hdiv_mod := Nat.div_add_mod (p - 1 - k.choose 2) k
@@ -1406,7 +1401,7 @@ theorem card_weightedRestrictedKSumset_ge_charP {K : Type*} [Field K] [Decidable
     have hcore := card_weightedRestrictedKSumset_ge_charP_core (A := A') hα_nz hα_inj hk1
       (by rw [hA'card]; exact hc'_ge) (by rw [hA'card]; exact hN_c'_lt)
     have hbound : p + 1 - k ≤ k * A'.card - (k + 1).choose 2 + 1 := by
-      rw [hA'card, choose_succ_two_eq]
+      rw [hA'card, Nat.choose_two_succ]
       have : k * (c' - 1) = k * c' - k := by rw [Nat.mul_sub_left_distrib, mul_one]
       omega
     exact ((min_le_left _ _).trans hbound).trans
@@ -1707,7 +1702,7 @@ theorem alon_list_snevily {K : Type*} [Field K] {k : ℕ} (hk : (k.factorial : K
     have hP₁_deg : P₁.totalDegree ≤ k.choose 2 := totalDegree_vandermondeMvPoly_le K k
     let t : Fin k →₀ ℕ := Finsupp.equivFunOnFinite.symm fun _ : Fin k => k - 1
     have hsum_k : (∑ _i : Fin k, (k - 1)) = 2 * k.choose 2 := by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, two_mul_choose_two]
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.two_mul_choose_two]
     have ht_deg : t.degree = 2 * k.choose 2 := by
       change t.sum (fun _ e => e) = _
       rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
@@ -2253,7 +2248,7 @@ theorem card_restrictedKSumset_ap_zmod {p k c : ℕ} [Fact p.Prime] (hkc : k ≤
             Finset.sum_congr rfl fun j hj => by
               have hlt := Finset.mem_range.mp (hSr hj); omega
           rw [hconst, Finset.sum_const, hScard, smul_eq_mul]
-        have h2 : 2 * k.choose 2 = k * (k - 1) := two_mul_choose_two k
+        have h2 : 2 * k.choose 2 = k * (k - 1) := Nat.two_mul_choose_two k
         have hmul_sub : k * (c - k) + k * (k - 1) = k * (c - 1) := by
           rw [← Nat.mul_add]; congr 1; omega
         dsimp only [hi]
