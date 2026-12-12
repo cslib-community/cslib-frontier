@@ -12,8 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Worlds
 /-!
 # A hybrid chain of three worlds, with an exact step and an identical-until-bad step
 
-The interface has two queries, `false` (plain) and `true` (flagged), each answered by a bit; the
-calls lend no wires.
+The two queries `false` (plain) and `true` (flagged) each return a bit and lend no wires.
 
 * `constMachine` answers every query with `false`, and keeps no state.
 * `flagMachine b` answers the plain query with `false` and the flagged query with `b`, and records
@@ -24,9 +23,11 @@ calls lend no wires.
   `true` differ only after the flagged query, so a program tells them apart with advantage at most
   the probability that the first one ends with its flag set.
 * `chain_dist_le`: the hybrid chain `constMachine`, `flagMachine false`, `flagMachine true`.
+
+The last example compares eager and lazy coin sampling at a port that borrows a wire.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumWorlds
 
@@ -130,5 +131,37 @@ theorem chain_dist_le (Z : QEnvironmentOn Lend Reply) (κ : ℕ) (z : List Bool)
     _ ≤ _ := by
         rw [h01, zero_add]
         exact flag_advantage_le (Z κ z) (Z.init κ z)
+
+/-! ### A coin sampled once, either at setup or on the first call -/
+
+private abbrev CoinMachine :=
+  QMachine Empty (fun _ : Empty => Empty) OracleSpec.empty (fun _ : Unit => Fin 1) (fun _ => Bool)
+
+private abbrev eager (coin : ProbComp Bool) : CoinMachine where
+  State := Bool
+  init := coin
+  handle _ := fun b => pure (b, b)
+
+private abbrev deferred (coin : ProbComp Bool) : CoinMachine where
+  State := Option Bool
+  init := pure none
+  handle _ := fun
+    | some b => pure (b, some b)
+    | none => ProbOracleComp.sample coin >>= fun b => pure (b, some b)
+
+/-- Even an adaptive caller lending a wire cannot tell when the private coin was sampled. -/
+example (coin : ProbComp Bool)
+    (Z : ProbOracleComp (QPorts WZ (fun _ : Unit => Fin 1) (fun _ => Bool)) Bool)
+    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    (eager coin).run Z ρ = (deferred coin).run Z ρ := by
+  let μ : Option Bool → PMF Bool := fun
+    | none => coin.eval
+    | some b => PMF.pure b
+  refine QMachine.run_eq_of_kernel (eager coin) (deferred coin) (fun _ => True) μ
+    (fun q s _ τ oracle t => ?_) (by intros; trivial) ?_ (by intros; trivial) Z ρ
+  · cases s <;>
+      simp only [eager, deferred, StateT.run, μ, ProbOracleComp.runWith_sample_bind,
+        ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
+  · simp [eager, deferred, μ]
 
 end CslibFrontierTests.Crypto.UCQuantumWorlds

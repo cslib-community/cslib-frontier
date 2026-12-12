@@ -26,9 +26,13 @@ A game hop inside a protocol, and an instance of `QEmulatesUpTo` with one game.
 * `forward_emulatesUpTo`: the first emulates the second up to the reduction that forwards the
   environment's party query to the game's challenge port, with zero error, the adversary as its own
   simulator, and reduction overhead `2 X + 3`.
+* `bitParty` returns a fixed bit. The tests `not_emulatesWithin_bit` and `not_emulatesUpTo_bit`
+  rule out every error below one at the distinguishing query's budgets, with no game terms.
 -/
 
-@[expose] public section
+public section
+
+open scoped NNReal
 
 namespace CslibFrontierTests.Crypto.UCQuantumReduction
 
@@ -67,18 +71,14 @@ variable {AdvQ AdvR : Type} {LAdv : ℕ → AdvQ → Type}
 /-- The execution of `hopLeft G ρ` is the hop's reduction composed with the left world. -/
 theorem qExec_hopLeft :
     qExec (hopLeft G ρ) A C Z κ z =
-      (((hopRed G ρ A) κ C).comp (G.left κ)).run (Z κ z) (Z.init κ z) := by
-  dsimp only [qExec, qExecMachine, hopLeft]
-  rw [QMachine.routeCorrupt_comp, ← QMachine.run_comp_assoc]
-  rfl
+      (((hopRed G ρ A) κ C).comp (G.left κ)).run (Z κ z) (Z.init κ z) :=
+  qExecMachine_comp_run (fun κ _ => ρ κ) G.left A κ C (Z κ z) (Z.init κ z)
 
 /-- The execution of `hopRight G ρ` is the hop's reduction composed with the right world. -/
 theorem qExec_hopRight :
     qExec (hopRight G ρ) A C Z κ z =
-      (((hopRed G ρ A) κ C).comp (G.right κ)).run (Z κ z) (Z.init κ z) := by
-  dsimp only [qExec, qExecMachine, hopRight]
-  rw [QMachine.routeCorrupt_comp, ← QMachine.run_comp_assoc]
-  rfl
+      (((hopRed G ρ A) κ C).comp (G.right κ)).run (Z κ z) (Z.init κ z) :=
+  qExecMachine_comp_run (fun κ _ => ρ κ) G.right A κ C (Z κ z) (Z.init κ z)
 
 /-- **A game hop inside a protocol**: telling `hopLeft G ρ` from `hopRight G ρ`, with the same
 adversary, is telling the worlds of `G` apart with the environment linked with `hopRed G ρ A`. -/
@@ -172,7 +172,6 @@ example :
       (2 * Polynomial.X + 3 + (0 : Polynomial ℕ).comp (Polynomial.X + Polynomial.X)) :=
   forward_emulatesUpTo.trans
     (QEmulatesUpTo.refl (Gs := Fin.elim0) (red := fun _ j => j.elim0) (r := 0) trueProtocol)
-    fun _ _ _ _ _ => le_rfl
 
 /-- With no games, `QEmulatesUpTo` gives `QEmulatesWithin`. -/
 example : QEmulatesWithin falseProtocol falseProtocol Polynomial.X (fun _ _ _ => 0) :=
@@ -218,7 +217,7 @@ private theorem ask_law (b : Bool)
       congr 1 with s : 1
       dsimp only [ask]
       rw [Machine.runFrom_map, Machine.runFrom_query]
-      erw [qExecMachine_host_party_of_notMem (bitParty b) A 0 ∅ (i := 0) (by simp) ()
+      rw [qExecMachine_host_party_of_notMem (bitParty b) A 0 ∅ (i := 0) (by simp) ()
         (Function.Embedding.refl Empty) s]
       simp only [bitParty, StateT.run, ProbOracleComp.simulate_pure, map_pure]
       change (ProbOracleComp.runWith _ (pure b) _).map Prod.fst = PMF.pure b
@@ -226,8 +225,9 @@ private theorem ask_law (b : Bool)
     _ = PMF.pure b := PMF.bind_const _ _
 
 /-- The honest party's reply distinguishes the two protocols against every quantum simulator. -/
-theorem not_emulatesWithin_bit (g : Polynomial ℕ) :
-    ¬ QEmulatesWithin (bitParty true) (bitParty false) g (fun _ _ _ => 0) := by
+theorem not_emulatesWithin_bit (g : Polynomial ℕ)
+    (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (hε : ε 0 1 0 < 1) :
+    ¬ QEmulatesWithin (bitParty true) (bitParty false) g ε := by
   intro h
   obtain ⟨S, _, _, _, hadv⟩ := h Empty Unit (fun _ _ => Empty) idle 0
     (fun _ _ => ⟨OracleComp.IsCostBounded.pure _ _, fun q => q.elim⟩)
@@ -236,15 +236,16 @@ theorem not_emulatesWithin_bit (g : Polynomial ℕ) :
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   have hbit := hadv ∅ ask 1 hZ 0 []
   rw [qAdvantage, ask_law, ask_law] at hbit
-  simp [Cslib.Crypto.Game.succProbability, PMF.pure_apply] at hbit
+  apply hε.not_ge
+  simpa [Cslib.Crypto.Game.succProbability, PMF.pure_apply] using hbit
 
 /-- With no game terms, no designated simulator and reduction can absorb that distinction. -/
-theorem not_emulatesUpTo_bit (g r : Polynomial ℕ) (Gs : Fin 0 → QGame)
+theorem not_emulatesUpTo_bit (g r : Polynomial ℕ)
+    (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (hε : ε 0 1 0 < 1) (Gs : Fin 0 → QGame)
     (sim : QSimulatorMap 1 Unit Bool Unit Unit Unit Unit
       (fun _ _ => Empty) (fun _ _ => Empty) (fun _ _ => Empty))
     (red : QReductionMap 1 Unit Bool Unit Unit (fun _ _ => Empty) (fun _ _ => Empty) Gs) :
-    ¬ QEmulatesUpTo (bitParty true) (bitParty false) g (fun _ _ _ => 0) Gs sim red r :=
-  fun h => not_emulatesWithin_bit g h.toQEmulatesWithin
-
+    ¬ QEmulatesUpTo (bitParty true) (bitParty false) g ε Gs sim red r :=
+  fun h => not_emulatesWithin_bit g ε hε h.toQEmulatesWithin
 
 end CslibFrontierTests.Crypto.UCQuantumReduction
