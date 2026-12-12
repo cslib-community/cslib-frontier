@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Computability.PCP.Encoded.Witness
 import CslibFrontier.Computability.PCP.Encoded.Verifier.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!

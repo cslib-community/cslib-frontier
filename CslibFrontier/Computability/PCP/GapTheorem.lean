@@ -77,7 +77,9 @@ open ConstraintGraph HadamardTester Logic.PL RotationMap
 
 private noncomputable def expanderInputs
     (G : FinConstraintGraph.{u} SelectedAlphabet) :
+    letI := Classical.decEq G.V
     G.graph.PreprocessExpanders (Fin 120) (1 - 1 / 360000) :=
+  letI := Classical.decEq G.V
   .ofFamily G.graph expanderFamily
 
 private theorem gain_expanderInputs :
@@ -95,12 +97,14 @@ noncomputable def round :
 /-- Dinur's round preserves satisfiability. -/
 theorem satisfiable_round_iff (G : FinConstraintGraph.{u} SelectedAlphabet) :
     (round G).graph.Satisfiable ↔ G.graph.Satisfiable :=
+  letI := Classical.decEq G.V
   satisfiable_amplify_iff G.graph
 
 /-- **Dinur's main theorem** [Dinur, Theorem 4.1][Dinur2005]: Dinur's round doubles the value up
 to the threshold `gap`. -/
 theorem min_le_unsatVal_round (G : FinConstraintGraph.{u} SelectedAlphabet) :
     min (2 * G.graph.unsatVal) gap ≤ (round G).graph.unsatVal :=
+  letI := Classical.decEq G.V
   min_le_unsatVal_amplify G.graph
 
 /-- Dinur's round has `vertexFactor` vertices per edge of its input. -/
@@ -133,7 +137,7 @@ theorem factor_amplifier : amplifier.{u}.factor = vertexFactor + edgeFactor := b
 
 /-! ### The gap graph of a formula -/
 
-variable {V : Type u} (φ : CNF V)
+variable {V : Type u} [DecidableEq V] (φ : CNF V)
 
 /-- The constraint graph of a formula `φ` over the fixed alphabet `Σ₀`: its constraint graph
 `ofCNF φ`, preprocessed, then composed. Preprocessing replaces the vertices by the half-edges, so

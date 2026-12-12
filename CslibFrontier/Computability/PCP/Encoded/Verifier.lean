@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.Complexity.Classes.PCP
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 
 /-!

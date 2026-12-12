@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.Power
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Field.GeomSum
 
 /-!

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.Power.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.PCP.Encoded.Constraints
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Executable powering after preprocessing

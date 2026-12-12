@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.ProdSigma
 
 /-!
 # Executable degree reduction

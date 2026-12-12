@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.Encoded.Verifier.Repetition
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Promise
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
 # From efficient gap reductions to PCP verifiers

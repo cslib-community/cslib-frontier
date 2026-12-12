@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.LocalTest
 public import CslibFrontier.Foundations.BooleanAnalysis.HadamardTester
 public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 public import Mathlib.Data.Fin.VecNotation
-import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.Order.BigOperators.Expect

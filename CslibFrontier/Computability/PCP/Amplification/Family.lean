@@ -192,7 +192,7 @@ theorem card_edges [DecidableEq α] :
 
 end Amplification
 
-variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E]
+variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E] [DecidableEq V]
   [Fintype D] [DecidableEq D] (G : ConstraintGraph V E α) {μ : ℝ}
   (X : G.PreprocessExpanders D μ)
 
@@ -316,14 +316,19 @@ namespace Cslib.PCP.ConstraintGraph.Amplification
 
 open HadamardTester
 
+-- `FinConstraintGraph` bundles `V` without `[DecidableEq G.V]`, so cloud expanders use
+-- `Classical.decEq G.V` here.
 variable {D : Type} [Fintype D] [DecidableEq D] {μ : ℝ}
-  (X : (G : FinConstraintGraph.{u} SelectedAlphabet) → G.graph.PreprocessExpanders D μ)
+  (X : (G : FinConstraintGraph.{u} SelectedAlphabet) →
+    letI := Classical.decEq G.V
+    G.graph.PreprocessExpanders D μ)
 
 /-- The amplification round on bundled finite graphs. Supplying rotations separately for each
 input permits executable clients to retain their own cloud and vertex numberings. -/
 @[expose] noncomputable def round (T q : ℕ) [NeZero q]
     (G : FinConstraintGraph.{u} SelectedAlphabet) :
     FinConstraintGraph.{u} SelectedAlphabet :=
+  letI := Classical.decEq G.V
   ⟨Vertex D G.E SelectedAlphabet T q, Edge D G.E SelectedAlphabet T q,
     G.graph.amplifyWith (X G) T q⟩
 
@@ -350,8 +355,10 @@ result is mathematical; the encoded implementation and running time need separat
       (card_edges (D := D) (E := G.E) (α := SelectedAlphabet) T q).trans_le
         (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
     satisfiable_iff G :=
+      letI := Classical.decEq G.V
       G.graph.satisfiable_amplifyWith_iff (X G) hμ hT₁ hq
     min_le_unsatVal G :=
+      letI := Classical.decEq G.V
       G.graph.min_le_unsatVal_amplifyWith (X G) hμ hq hT hγ.le hgain }
 
 end Cslib.PCP.ConstraintGraph.Amplification

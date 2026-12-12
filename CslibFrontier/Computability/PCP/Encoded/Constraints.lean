@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.PCP.Encoded.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
 

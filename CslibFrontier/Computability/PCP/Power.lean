@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.RegularConstraintGraph
 public import CslibFrontier.Foundations.Combinatorics.Expander.KilledWalk
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Combinatorics.Pigeonhole
 
 /-!

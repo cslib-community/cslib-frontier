@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -131,6 +131,12 @@ private theorem composeLabels_getD_slot (impl : Implementation α I P R Q Γ)
   rw [getD_flatMap_range_finRange (g.vertices + g.edges.length) _ defaultOut howner (number slot)]
   simp only [Equiv.symm_apply_apply]
 
+private theorem ends_toGraph_id {f : ℕ → α} {g : Graph (α → α → Bool)}
+    (ed : Fin g.edges.length) :
+    (fun b : Fin 2 => f ((g.toGraph id).ends ed b)) =
+      ![f g.edges[ed.val].src, f g.edges[ed.val].dst] :=
+  funext fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
+
 private theorem composeLabels_src_eq (impl : Implementation α I P R Q Γ)
     {T : AssignmentTester α I P R Q Γ} (hreal : impl.Realizes T) (encode : α → I → Γ)
     (hencode : T.encode = encode) (aux : (α → α → Bool) → (Fin 2 → α) → P → Γ)
@@ -142,30 +148,25 @@ private theorem composeLabels_src_eq (impl : Implementation α I P R Q Γ)
         (composeVertex number Fin.val (.inr (ed, ω))) defaultOut =
       (T.composeTest (g.toGraph id)).labellingOf
         (T.composeProof (g.toGraph id) fun v => labels.getD v default) γ (.inr (ed, ω)) := by
-  let σ : ℕ → α := fun v => labels.getD v default
-  let G := g.toGraph id
-  have hedge : g.edgeAt (fun _ _ => false) ed.val = g.edges[ed.val] :=
-    g.edgeAt_eq_getElem (fun (_ _ : α) => false) ed.val ed.isLt
-  have hends : (fun b : Fin 2 => σ (G.ends ed b)) =
-      ![labels.getD g.edges[ed.val].src default, labels.getD g.edges[ed.val].dst default] :=
-    funext fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
-  change _ = ((T.composeTest G).labellingOf (T.composeProof G σ) γ) (.inr (ed, ω))
-  change (impl.composeLabels encode aux number default γ g labels).getD
-    (ed.val * width + (number (.inr (.inr ω))).val) defaultOut = _
-  rw [composeLabels_getD_slot impl encode aux number default γ defaultOut
-    (ed.isLt.trans_le (Nat.le_add_left _ _)) (.inr (.inr ω)), hedge]
+  rw [show composeVertex number Fin.val (.inr (ed, ω)) =
+      ed.val * width + (number (.inr (.inr ω))).val from rfl,
+    composeLabels_getD_slot impl encode aux number default γ defaultOut
+      (ed.isLt.trans_le (Nat.le_add_left _ _)) (.inr (.inr ω)),
+    g.edgeAt_eq_getElem (fun (_ _ : α) => false) ed.val ed.isLt]
   simp only [LocalTest.labellingOf, composeSlotLabel, Sum.elim_inr]
-  congr 1; funext q
-  have hrel : G.rel ed = fun a b => g.edges[ed.val].constraint a b = true := by
-    simp [G, toGraph, List.get_eq_getElem]
-  change _ = (T.composeProof G σ ∘ testerPos G ed) ((T.test (G.rel ed)).query ω q)
-  rw [composeProof_comp_testerPos, hrel, ← hreal.query_eq (g.edges[ed.val]).constraint ω q]
+  congr 1
+  ext q
+  change _ = (T.composeProof (g.toGraph id) (fun v => labels.getD v default) ∘
+      testerPos (g.toGraph id) ed) ((T.test ((g.toGraph id).rel ed)).query ω q)
+  rw [composeProof_comp_testerPos,
+    show (g.toGraph id).rel ed = fun a b => g.edges[ed.val].constraint a b = true by
+      simp [toGraph, List.get_eq_getElem],
+    ← hreal.query_eq (g.edges[ed.val]).constraint ω q]
   rcases impl.query (g.edges[ed.val]).constraint ω q with ⟨b, r⟩ | p
-  · match b with
-    | ⟨0, _⟩ | ⟨1, _⟩ =>
-      simp [AssignmentTester.honestProof, hencode, G, toGraph, ConstraintGraph.ends, σ]
+  · fin_cases b
+    all_goals simp [AssignmentTester.honestProof, hencode, toGraph, ConstraintGraph.ends]
   · simp only [AssignmentTester.honestProof, Sum.elim_inr]
-    rw [← hends]
+    rw [← ends_toGraph_id (f := fun v => labels.getD v default) ed]
     exact (haux (g.edges[ed.val]).constraint _ p).symm
 
 private theorem composeLabels_dst_eq (impl : Implementation α I P R Q Γ)
@@ -180,33 +181,26 @@ private theorem composeLabels_dst_eq (impl : Implementation α I P R Q Γ)
       (T.composeTest (g.toGraph id)).labellingOf
         (T.composeProof (g.toGraph id) fun v => labels.getD v default) γ
         (.inl (testerPos (g.toGraph id) ed pos)) := by
-  let σ : ℕ → α := fun v => labels.getD v default
-  let G := g.toGraph id
-  have hedge : g.edgeAt (fun _ _ => false) ed.val = g.edges[ed.val] :=
-    g.edgeAt_eq_getElem (fun (_ _ : α) => false) ed.val ed.isLt
-  have hends : (fun b : Fin 2 => labels.getD (G.ends ed b) default) =
-      ![labels.getD g.edges[ed.val].src default, labels.getD g.edges[ed.val].dst default] :=
-    funext fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
   rcases pos with ⟨b, r⟩ | p
-  · have hend := hg _ (List.getElem_mem ed.isLt)
-    have hown : G.ends ed b < g.vertices + g.edges.length := by
-      match b with
-      | ⟨0, _⟩ => exact hend.1.trans_le (Nat.le_add_right _ _)
-      | ⟨1, _⟩ => exact hend.2.trans_le (Nat.le_add_right _ _)
-    change (impl.composeLabels encode aux number default γ g labels).getD
-      (G.ends ed b * width + (number (.inl r)).val) defaultOut = _
-    rw [composeLabels_getD_slot impl encode aux number default γ defaultOut hown (.inl r)]
-    match b with
-    | ⟨0, _⟩ | ⟨1, _⟩ =>
-      simp [LocalTest.labellingOf, composeSlotLabel, AssignmentTester.composeProof,
-        testerPos, G, toGraph, ConstraintGraph.ends, hencode]
-  · change (impl.composeLabels encode aux number default γ g labels).getD
-      (ed.val * width + (number (.inr (.inl p))).val) defaultOut = _
-    rw [composeLabels_getD_slot impl encode aux number default γ defaultOut
-      (ed.isLt.trans_le (Nat.le_add_left _ _)) (.inr (.inl p)), hedge]
+  · have hown : (g.toGraph id).ends ed b < g.vertices + g.edges.length := by
+      have hend := hg _ (List.getElem_mem ed.isLt)
+      fin_cases b
+      · exact hend.1.trans_le (Nat.le_add_right _ _)
+      · exact hend.2.trans_le (Nat.le_add_right _ _)
+    rw [show composeVertex number Fin.val (.inl (testerPos (g.toGraph id) ed (.inl (b, r)))) =
+        (g.toGraph id).ends ed b * width + (number (.inl r)).val from rfl,
+      composeLabels_getD_slot impl encode aux number default γ defaultOut hown (.inl r)]
+    fin_cases b
+    all_goals simp [LocalTest.labellingOf, composeSlotLabel, AssignmentTester.composeProof,
+      testerPos, toGraph, ConstraintGraph.ends, hencode]
+  · rw [show composeVertex number Fin.val (.inl (testerPos (g.toGraph id) ed (.inr p))) =
+        ed.val * width + (number (.inr (.inl p))).val from rfl,
+      composeLabels_getD_slot impl encode aux number default γ defaultOut
+        (ed.isLt.trans_le (Nat.le_add_left _ _)) (.inr (.inl p)),
+      g.edgeAt_eq_getElem (fun (_ _ : α) => false) ed.val ed.isLt]
     simp only [LocalTest.labellingOf, composeSlotLabel, Sum.elim_inl,
       AssignmentTester.composeProof, testerPos, Prod.mk.injEq, and_true]
-    rw [← hends]
+    rw [← ends_toGraph_id (f := fun v => labels.getD v default) ed]
     exact (haux (g.edges[ed.val]).constraint _ p).symm
 
 /-- Lifting satisfying vertex labels via `composeLabels` satisfies every edge of
@@ -228,7 +222,6 @@ theorem satisfies_composeLabels (impl : Implementation α I P R Q Γ)
       (fun v => (impl.composeLabels encode aux number default γ g labels).getD v defaultOut) e := by
   dsimp only [composeTabulated] at e ⊢
   rw [toGraph_mapConstraints]
-  dsimp only [ConstraintGraph.Satisfies, ConstraintGraph.comap, Function.comp_def, id_eq]
   set e' : Fin (impl.compose number coins queries g).edges.length :=
     finCongr (length_edges_mapConstraints _ _) e
   change ((impl.compose number coins queries g).toGraph impl.composeEval).Satisfies

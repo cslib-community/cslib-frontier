@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester
 public import CslibFrontier.Computability.PCP.AssignmentTester.Selection
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 
 /-!
 # Executable six-query assignment testing
@@ -62,15 +61,15 @@ def query (constraint : α → α → Bool) (coins : Fin 5 × Rand α) (i : Fin 
 
 /-- The local acceptance predicate of the selected executable tester is decidable. -/
 instance decidableAccepts (constraint : α → α → Bool) (coins : Fin 5 × Rand α)
-    (answers : Fin 6 → Bool) : Decidable ((localTest constraint).Accepts coins answers) := by
-  rcases coins with ⟨i, coins⟩
-  refine Fin.cases ?_ (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.cases ?_
-    (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.elim0 i) i) i) i) i) i
-  all_goals
-    unfold localTest LocalTest.mix checks LocalTest.comapRand LocalTest.padQueries
-      LocalTest.reindexQueries LocalTest.map blrTest tensorTest equationTest inputTest
-    dsimp
-    infer_instance
+    (answers : Fin 6 → Bool) : Decidable ((localTest constraint).Accepts coins answers) :=
+  match coins with
+  | ⟨⟨0, _⟩, _⟩ => inferInstanceAs (Decidable ((answers 0 ^^ answers 1) = answers 2))
+  | ⟨⟨1, _⟩, _⟩ => inferInstanceAs (Decidable ((answers 0 ^^ answers 1) = answers 2))
+  | ⟨⟨2, _⟩, _⟩ => inferInstanceAs (Decidable
+      ((answers 0 ^^ answers 1) = ((answers 2 ^^ answers 3) && (answers 4 ^^ answers 5))))
+  | ⟨⟨3, _⟩, coins⟩ => inferInstanceAs (Decidable
+      ((answers 0 ^^ answers 1) = BitString.hadamardCode coins.2.2.2.1.1 equationRhs))
+  | ⟨⟨4, _⟩, _⟩ => inferInstanceAs (Decidable (answers 0 = (answers 1 ^^ answers 2)))
 
 /-- Decide the selected check, ignoring padding answers. -/
 @[expose] def accepts (constraint : α → α → Bool) (coins : Fin 5 × Rand α)

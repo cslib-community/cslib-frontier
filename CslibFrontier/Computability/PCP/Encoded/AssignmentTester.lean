@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.AssignmentTester
 public import CslibFrontier.Computability.PCP.Encoded.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 
 /-!
 # Executable Hadamard assignment testing
@@ -96,10 +95,18 @@ theorem localTest_eq (constraint : α → α → Bool) :
 
 /-- The local acceptance predicate of the executable assignment tester is decidable. -/
 instance decidableAccepts (constraint : α → α → Bool) (coins : Rand α)
-    (answers : Query → Bool) : Decidable ((localTest constraint).Accepts coins answers) := by
-  unfold localTest Cslib.PCP.HadamardTester.test LocalTest.and LocalTest.map
-    blrTest tensorTest equationTest inputTest
-  infer_instance
+    (answers : Query → Bool) : Decidable ((localTest constraint).Accepts coins answers) :=
+  let (_, _, _, (r, _), _) := coins
+  inferInstanceAs (Decidable (
+    (answers (.inl 0) ^^ answers (.inl 1)) = answers (.inl 2) ∧
+    (answers (.inr (.inl 0)) ^^ answers (.inr (.inl 1))) = answers (.inr (.inl 2)) ∧
+    (answers (.inr (.inr (.inl 0))) ^^ answers (.inr (.inr (.inl 1)))) =
+      ((answers (.inr (.inr (.inl 2))) ^^ answers (.inr (.inr (.inl 3)))) &&
+       (answers (.inr (.inr (.inl 4))) ^^ answers (.inr (.inr (.inl 5))))) ∧
+    (answers (.inr (.inr (.inr (.inl 0)))) ^^ answers (.inr (.inr (.inr (.inl 1))))) =
+      BitString.hadamardCode r equationRhs ∧
+    answers (.inr (.inr (.inr (.inr 0)))) =
+      (answers (.inr (.inr (.inr (.inr 1)))) ^^ answers (.inr (.inr (.inr (.inr 2)))))))
 
 /-- The Boolean acceptance decision on the symbols claimed at the seventeen queries. -/
 @[expose]

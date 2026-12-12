@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.Encoded.Verifier
 public import CslibFrontier.Computability.PCP.Encoded.Witness.Amplify
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
 

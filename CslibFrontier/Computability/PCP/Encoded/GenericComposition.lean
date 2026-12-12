@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.PCP.Encoded.Constraints
 public import CslibFrontier.Computability.PCP.GenericComposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Data.List.ProdSigma
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 

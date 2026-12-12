@@ -111,7 +111,7 @@ theorem card_label_preprocess (D : Type*) [Fintype D] :
 
 section SpecifiedRotations
 
-variable {V : Type*} {E : Type u} {α : Type*} [Fintype E]
+variable {V : Type*} {E : Type u} {α : Type*} [Fintype E] [DecidableEq V]
   (G : ConstraintGraph V E α)
 
 /-- The actual cloud and half-edge rotations used in preprocessing. The degree is
@@ -122,9 +122,7 @@ structure PreprocessExpanders (D : Type*) [Fintype D] (μ : ℝ) where
   /-- The expander on all half-edges. -/
   whole : RotationMap (E × Bool) D
   /-- Every cloud has the required spectral bound. -/
-  spectralExpansion_cloud_le (v : V) :
-    letI := Classical.decEq V
-    (cloud v).spectralExpansion ≤ μ
+  spectralExpansion_cloud_le (v : V) : (cloud v).spectralExpansion ≤ μ
   /-- The whole half-edge graph has the same bound. -/
   spectralExpansion_whole_le : whole.spectralExpansion ≤ μ
 
@@ -132,15 +130,11 @@ variable {D : Type*} [Fintype D] {μ : ℝ}
 
 /-- A family on arbitrary finite types supplies a preprocessing contract. Executable clients may
 instead use their own numberings when providing the two rotations. -/
-@[expose] noncomputable def PreprocessExpanders.ofFamily (X : ExpanderFamily.{u} D μ) :
+@[expose] def PreprocessExpanders.ofFamily (X : ExpanderFamily.{u} D μ) :
     G.PreprocessExpanders D μ where
-  cloud v :=
-    letI := Classical.decEq V
-    X.graph (G.Cloud v)
+  cloud v := X.graph (G.Cloud v)
   whole := X.graph (E × Bool)
-  spectralExpansion_cloud_le v :=
-    letI := Classical.decEq V
-    X.spectralExpansion_graph_le (G.Cloud v)
+  spectralExpansion_cloud_le v := X.spectralExpansion_graph_le (G.Cloud v)
   spectralExpansion_whole_le := X.spectralExpansion_graph_le (E × Bool)
 
 variable (X : G.PreprocessExpanders D μ)
@@ -192,17 +186,15 @@ theorem unsatVal_preprocessWith :
 /-- Cloud expansion preserves satisfiability through preprocessing. -/
 theorem satisfiable_preprocessWith_iff [Nonempty D] (hμ : μ < 1) :
     (G.preprocessWith X).toConstraintGraph.Satisfiable ↔ G.Satisfiable := by
-  let := Classical.decEq V
   rw [preprocessWith, RegularConstraintGraph.satisfiable_addLoops_iff,
     RegularConstraintGraph.satisfiable_addTrivial_iff]
-  exact G.satisfiable_degreeReduce_iff X.cloud hμ fun v => X.spectralExpansion_cloud_le v
+  exact G.satisfiable_degreeReduce_iff X.cloud hμ X.spectralExpansion_cloud_le
 
 /-- Soundness depends only on the degree and the common spectral bound, not on the numbering. -/
 theorem le_unsatVal_preprocessWith :
     min 1 ((1 - μ) * Fintype.card D) / (4 * (1 + Fintype.card D)) * G.unsatVal ≤
       (G.preprocessWith X).toConstraintGraph.unsatVal := by
-  let := Classical.decEq V
-  have h := G.le_unsatVal_degreeReduce X.cloud fun v => X.spectralExpansion_cloud_le v
+  have h := G.le_unsatVal_degreeReduce X.cloud X.spectralExpansion_cloud_le
   rw [unsatVal_preprocessWith]
   calc min 1 ((1 - μ) * Fintype.card D) / (4 * (1 + Fintype.card D)) * G.unsatVal
       = min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatVal / 2 := by
@@ -221,17 +213,16 @@ theorem unsatVal_preprocessWith_le :
 
 end SpecifiedRotations
 
-variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E] [Fintype D]
+variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E] [DecidableEq V] [Fintype D]
   (G : ConstraintGraph V E α) {μ : ℝ} (X : ExpanderFamily.{u} D μ)
 
 /-- The degree reduction of `G` with the expanders of the family `X` on the clouds. -/
-noncomputable abbrev degreeReduceExpander : RegularConstraintGraph (E × Bool) (Unit ⊕ D) α :=
-  letI := Classical.decEq V
+abbrev degreeReduceExpander : RegularConstraintGraph (E × Bool) (Unit ⊕ D) α :=
   G.degreeReduce fun v ↦ X.graph (G.Cloud v)
 
 /-- **Preprocessing** [Dinur, Section 3.1][Dinur2005] with the family of expanders `X`: degree
 reduction on the clouds, then the whole half-edge expander and self-loops. -/
-@[expose] noncomputable def preprocess : RegularConstraintGraph (E × Bool) (PreprocessLabel D) α :=
+@[expose] def preprocess : RegularConstraintGraph (E × Bool) (PreprocessLabel D) α :=
   G.preprocessWith (.ofFamily G X)
 
 /-- Supplying a family to the explicit-rotation interface recovers family-based preprocessing. -/

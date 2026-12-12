@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.Encoded.SelectedComposition
 public import CslibFrontier.Computability.PCP.Encoded.Amplification.Arithmetic
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # An executable constant-gap reduction from SAT

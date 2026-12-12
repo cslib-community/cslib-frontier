@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.PCP.DegreeReduction
-import Mathlib.Data.List.NodupEquivFin
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.ProdSigma
 
 /-!
 # Enumerating half-edges and vertex clouds

@@ -104,7 +104,7 @@ abbrev AmplifyEdge (E α : Type*) (T q : ℕ) : Type _ :=
 
 section Preprocess
 
-variable {V E α : Type*} [Fintype E]
+variable {V E α : Type*} [Fintype E] [DecidableEq V]
   (G : ConstraintGraph V E α)
 
 /-- **The preprocessed constraint graph is an expander**: with the non-explicit family
@@ -128,7 +128,7 @@ end Preprocess
 
 section Round
 
-variable {V E α : Type*} [Fintype E] (G : ConstraintGraph V E α)
+variable {V E α : Type*} [Fintype E] [DecidableEq V] (G : ConstraintGraph V E α)
 
 /-- **The amplification round** [Dinur, Theorem 4.1][Dinur2005]: preprocessing with the
 non-explicit family of expanders `RotationMap.expanderFamily`, then powering along killed walks
@@ -266,7 +266,7 @@ theorem gap_pos : 0 < gap := by norm_num [gap]
 /-- The threshold is at most one. -/
 theorem gap_le_one : gap ≤ 1 := by norm_num [gap]
 
-variable {V E : Type*} [Fintype E] (G : ConstraintGraph V E SelectedAlphabet)
+variable {V E : Type*} [Fintype E] [DecidableEq V] (G : ConstraintGraph V E SelectedAlphabet)
 
 /-- **Dinur's round preserves satisfiability.** -/
 theorem satisfiable_amplify_iff :

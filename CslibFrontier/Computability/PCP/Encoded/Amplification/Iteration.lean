@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Amplification
 import CslibFrontier.Computability.PCP.Encoded.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Iterating executable amplification rounds

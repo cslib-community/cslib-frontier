@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Cloud
 import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
