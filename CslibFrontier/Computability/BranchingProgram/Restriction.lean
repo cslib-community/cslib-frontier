@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Query counts, coordinate flipping, and partial-assignment restriction for branching programs
@@ -295,16 +294,16 @@ private theorem restrictAux_fst_eq_card_queriesIn [DecidableEq ι] [Fintype ι]
 /-- If a node table has no node querying coordinate `i`, then its evaluation is invariant under
 updating coordinate `i`. -/
 private theorem eval_update_of_card_queriesIn_zero [DecidableEq ι] :
-    ∀ {k : ℕ} (P : Nodes ι Bool k) (i : ι),
-      #(P.queriesIn {i}) = 0 → ∀ (x : ι → Bool) (b : Bool) (v : Fin k),
-        P.eval (Function.update x i b) v = P.eval x v
+    ∀ {k : ℕ} (P : Nodes ι α k) (i : ι),
+      #(P.queriesIn {i}) = 0 → ∀ (x : ι → α) (a : α) (v : Fin k),
+        P.eval (Function.update x i a) v = P.eval x v
   | _, .empty, _, _, _, _, v => v.elim0
-  | _, .node P (.sink _), i, h0, x, b, v => by
+  | _, .node P (.sink _), i, h0, x, a, v => by
     rw [card_queriesIn_node_sink] at h0
     induction v using Fin.lastCases with
     | last => simp
-    | cast u => simp [eval_update_of_card_queriesIn_zero P i h0 x b u]
-  | _, .node P (.branch j next), i, h0, x, b, v => by
+    | cast u => simp [eval_update_of_card_queriesIn_zero P i h0 x a u]
+  | _, .node P (.branch j next), i, h0, x, a, v => by
     simp only [card_queriesIn_node_branch, mem_singleton] at h0
     have hji : j ≠ i := by
       intro h
@@ -314,10 +313,10 @@ private theorem eval_update_of_card_queriesIn_zero [DecidableEq ι] :
     induction v using Fin.lastCases with
     | last =>
       simp only [eval_node_last_branch, Function.update_of_ne hji]
-      exact eval_update_of_card_queriesIn_zero P i hP0 x b (next (x j))
+      exact eval_update_of_card_queriesIn_zero P i hP0 x a (next (x j))
     | cast u =>
       simp only [eval_node_castSucc]
-      exact eval_update_of_card_queriesIn_zero P i hP0 x b u
+      exact eval_update_of_card_queriesIn_zero P i hP0 x a u
 
 end Nodes
 
@@ -389,15 +388,15 @@ def restrict (P : BranchingProgram ι Bool) (ρ : PartialAssignment ι) : Branch
 
 /-- Every essential coordinate must be queried at least once by any branching program computing `f`.
 -/
-theorem one_le_card_queriesIn_of_essential [DecidableEq ι] {f : (ι → Bool) → Bool}
-    {P : BranchingProgram ι Bool} (hP : P.eval = f) {i : ι} {x : ι → Bool}
-    (hdiff : f (Function.update x i (!x i)) ≠ f x) :
+theorem one_le_card_queriesIn_of_essential [DecidableEq ι] {f : (ι → α) → Bool}
+    {P : BranchingProgram ι α} (hP : P.eval = f) {i : ι} {x : ι → α} {a : α}
+    (hdiff : f (Function.update x i a) ≠ f x) :
     1 ≤ #(P.queriesIn {i}) := by
   by_contra h
   have h0 : #(P.nodes.queriesIn {i}) = 0 :=
     Nat.eq_zero_of_not_pos fun hpos => h hpos
-  have heq : P.eval (Function.update x i (!x i)) = P.eval x :=
-    P.nodes.eval_update_of_card_queriesIn_zero i h0 x (!x i) P.start
+  have heq : P.eval (Function.update x i a) = P.eval x :=
+    P.nodes.eval_update_of_card_queriesIn_zero i h0 x a P.start
   rw [hP] at heq
   exact hdiff heq
 

@@ -28,7 +28,7 @@ polynomial-size branching-program class `BPPoly`:
    `bpQuerySize f` is the minimum number of query nodes (`BranchingProgram.branchCount`) of a
    deterministic branching program computing `f`, attained for every `f : BooleanFunction n` via
    `Formula.exists_computes` (`exists_bp_eval_eq_branchCount_eq`). Hence
-   `bpQuerySize f ≤ formulaSize f ≤ 2 ^ formulaDepth f`, `FormulaPoly ⊆ BPPoly`, and
+   `bpQuerySize f ≤ formulaSize f`, `FormulaPoly ⊆ BPPoly`, and
    `NC 1 ⊆ BPPoly` (via `FormulaPoly_eq_NC_one` from `BarringtonClass`, [Spira1971]).
 
 ## Main definitions
@@ -48,9 +48,7 @@ polynomial-size branching-program class `BPPoly`:
   `Cslib.Circuits.Formula.card_queriesIn_toBranchingProgram`: exact evaluation, query-count, and
   size preservation of formula compilation.
 * `Cslib.BranchingPrograms.exists_bp_eval_eq_branchCount_eq`: attainment of `bpQuerySize f`.
-* `Cslib.BranchingPrograms.bpQuerySize_le_formulaSize`,
-  `Cslib.BranchingPrograms.bpQuerySize_le_two_pow_formulaDepth`: formula-size and formula-depth
-  upper bounds on `bpQuerySize`.
+* `Cslib.BranchingPrograms.bpQuerySize_le_formulaSize`: formula-size upper bound on `bpQuerySize`.
 * `Cslib.BranchingPrograms.FormulaPoly_subset_BPPoly`,
   `Cslib.BranchingPrograms.NC_one_subset_BPPoly`: nonuniform class inclusions `FormulaPoly ⊆ BPPoly`
   and `NC¹ ⊆ BPPoly`.
@@ -72,33 +70,13 @@ open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.
 
 section FormulaToBP
 
-private theorem eval_cast_nodes {ι α : Type*} {a b : ℕ} (h : a = b)
-    (Q : BranchingProgram.Nodes ι α a) (x : ι → α) (v : Fin a) :
-    (h ▸ Q).eval x (h ▸ v) = Q.eval x v := by
-  subst h
-  rfl
-
-private theorem branchCount_cast_nodes {ι α : Type*} {a b : ℕ} (h : a = b)
-    (Q : BranchingProgram.Nodes ι α a) : (h ▸ Q).branchCount = Q.branchCount := by
-  subst h
-  rfl
-
-private theorem card_queriesIn_cast_nodes {ι α : Type*} [DecidableEq ι] {a b : ℕ} (h : a = b)
-    (S : Finset ι) (Q : BranchingProgram.Nodes ι α a) :
-    #((h ▸ Q).queriesIn S) = #(Q.queriesIn S) := by
-  subst h
-  rfl
-
-private theorem fin_castAdd_cast {a b c : ℕ} (v : Fin a) :
-    ((Nat.add_assoc a b c).symm ▸ ((v.castAdd b).castAdd c) : Fin (a + (b + c))) =
-      v.castAdd (b + c) := by
-  apply Fin.ext
-  have hval : ∀ {d : ℕ} (hd : a + b + c = d) (u : Fin (a + b + c)),
-      (hd ▸ u : Fin d).val = u.val := by
-    rintro d rfl u
-    rfl
-  rw [hval]
-  rfl
+/-- Result of appending a compiled De Morgan formula onto a `k`-node branching-program table:
+the extended table, entry node, and index embedding of the original `k` nodes. -/
+private structure CompileRes (n k : ℕ) where
+  size : ℕ
+  nodes : BranchingProgram.Nodes (Fin n) Bool size
+  entry : Fin size
+  embed : Fin k → Fin size
 
 /-- Append a De Morgan formula `F` (negated iff `pol = true`) onto an existing branching-program
 table `Q`, jumping to `tFalse` on `false` and `tTrue` on `true`, adding exactly `F.leafSize` query
@@ -106,90 +84,35 @@ nodes. -/
 private def compileFormulaAux {n : ℕ} :
     Formula Boolean.signature n → Bool →
       {k : ℕ} → (Q : BranchingProgram.Nodes (Fin n) Bool k) → (tFalse tTrue : Fin k) →
-      (m : ℕ) × BranchingProgram.Nodes (Fin n) Bool (k + m) × Fin (k + m)
-  | .input i, pol, _, Q, tFalse, tTrue =>
-    ⟨1, Q.node (.branch i fun a => if a ^^ pol then tTrue else tFalse), Fin.last _⟩
-  | .gate op args, pol, _, Q, tFalse, tTrue =>
+      CompileRes n k
+  | .input i, pol, k, Q, tFalse, tTrue =>
+    ⟨k + 1, Q.node (.branch i fun a => if a ^^ pol then tTrue else tFalse),
+      Fin.last k, Fin.castSucc⟩
+  | .gate op args, pol, k, Q, tFalse, tTrue =>
     match op, args with
-    | Boolean.Op.const b, _ => ⟨0, Q, if b ^^ pol then tTrue else tFalse⟩
+    | Boolean.Op.const b, _ => ⟨k, Q, if b ^^ pol then tTrue else tFalse, id⟩
     | Boolean.Op.not, args => compileFormulaAux (args 0) (!pol) Q tFalse tTrue
     | Boolean.Op.and, args =>
-      let ⟨m₁, Q₁, e₁⟩ := compileFormulaAux (args 1) pol Q tFalse tTrue
-      let ⟨m₀, Q₀, e₀⟩ :=
-        if pol then compileFormulaAux (args 0) true Q₁ e₁ (tTrue.castAdd m₁)
-        else compileFormulaAux (args 0) false Q₁ (tFalse.castAdd m₁) e₁
-      ⟨m₁ + m₀, (Nat.add_assoc _ m₁ m₀).symm ▸ Q₀, (Nat.add_assoc _ m₁ m₀).symm ▸ e₀⟩
+      let r₁ := compileFormulaAux (args 1) pol Q tFalse tTrue
+      let tF₀ := if pol then r₁.entry else r₁.embed tFalse
+      let tT₀ := if pol then r₁.embed tTrue else r₁.entry
+      let r₀ := compileFormulaAux (args 0) pol r₁.nodes tF₀ tT₀
+      ⟨r₀.size, r₀.nodes, r₀.entry, r₀.embed ∘ r₁.embed⟩
     | Boolean.Op.or, args =>
-      let ⟨m₁, Q₁, e₁⟩ := compileFormulaAux (args 1) pol Q tFalse tTrue
-      let ⟨m₀, Q₀, e₀⟩ :=
-        if pol then compileFormulaAux (args 0) true Q₁ (tFalse.castAdd m₁) e₁
-        else compileFormulaAux (args 0) false Q₁ e₁ (tTrue.castAdd m₁)
-      ⟨m₁ + m₀, (Nat.add_assoc _ m₁ m₀).symm ▸ Q₀, (Nat.add_assoc _ m₁ m₀).symm ▸ e₀⟩
-
-/-- Shared specification combiner for short-circuiting binary gates (`.and`/`.or`, both polarities)
-in `compileFormulaAux_spec`. -/
-private theorem compileBin_spec {n k : ℕ}
-    {F F₀ F₁ : Formula Boolean.signature n} {pol : Bool}
-    {Q : BranchingProgram.Nodes (Fin n) Bool k} {tFalse tTrue : Fin k}
-    (hleaf : F.leafSize = F₀.leafSize + F₁.leafSize)
-    (hleafIn : ∀ S, F.leafSizeIn S = F₀.leafSizeIn S + F₁.leafSizeIn S)
-    {r₁ : (m : ℕ) × BranchingProgram.Nodes (Fin n) Bool (k + m) × Fin (k + m)}
-    (h1 : r₁.1 = F₁.leafSize ∧
-      r₁.2.1.branchCount = Q.branchCount + F₁.leafSize ∧
-      (∀ S : Finset (Fin n), #(r₁.2.1.queriesIn S) = #(Q.queriesIn S) + F₁.leafSizeIn S) ∧
-      (∀ x (u : Fin k), r₁.2.1.eval x (u.castAdd r₁.1) = Q.eval x u) ∧
-      (∀ x, r₁.2.1.eval x r₁.2.2 =
-        if F₁.eval Boolean.interpretation x ^^ pol then Q.eval x tTrue else Q.eval x tFalse))
-    {tF₀ tT₀ : Fin (k + r₁.1)}
-    {r₀ : (m : ℕ) × BranchingProgram.Nodes (Fin n) Bool (k + r₁.1 + m) × Fin (k + r₁.1 + m)}
-    (h0 : r₀.1 = F₀.leafSize ∧
-      r₀.2.1.branchCount = r₁.2.1.branchCount + F₀.leafSize ∧
-      (∀ S : Finset (Fin n),
-        #(r₀.2.1.queriesIn S) = #(r₁.2.1.queriesIn S) + F₀.leafSizeIn S) ∧
-      (∀ x (u : Fin (k + r₁.1)), r₀.2.1.eval x (u.castAdd r₀.1) = r₁.2.1.eval x u) ∧
-      (∀ x, r₀.2.1.eval x r₀.2.2 =
-        if F₀.eval Boolean.interpretation x ^^ pol then r₁.2.1.eval x tT₀
-        else r₁.2.1.eval x tF₀))
-    (heval : ∀ x,
-      (if F₀.eval Boolean.interpretation x ^^ pol then r₁.2.1.eval x tT₀
-        else r₁.2.1.eval x tF₀) =
-      if F.eval Boolean.interpretation x ^^ pol then Q.eval x tTrue else Q.eval x tFalse) :
-    let r : (m : ℕ) × BranchingProgram.Nodes (Fin n) Bool (k + m) × Fin (k + m) :=
-      ⟨r₁.1 + r₀.1, (Nat.add_assoc k r₁.1 r₀.1).symm ▸ r₀.2.1,
-        (Nat.add_assoc k r₁.1 r₀.1).symm ▸ r₀.2.2⟩
-    r.1 = F.leafSize ∧
-    r.2.1.branchCount = Q.branchCount + F.leafSize ∧
-    (∀ S : Finset (Fin n), #(r.2.1.queriesIn S) = #(Q.queriesIn S) + F.leafSizeIn S) ∧
-    (∀ x (u : Fin k), r.2.1.eval x (u.castAdd r.1) = Q.eval x u) ∧
-    (∀ x, r.2.1.eval x r.2.2 =
-      if F.eval Boolean.interpretation x ^^ pol then Q.eval x tTrue else Q.eval x tFalse) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · change r₁.1 + r₀.1 = F.leafSize
-    omega
-  · change ((Nat.add_assoc k r₁.1 r₀.1).symm ▸ r₀.2.1).branchCount = Q.branchCount + F.leafSize
-    rw [branchCount_cast_nodes, h0.2.1, h1.2.1, hleaf]
-    omega
-  · intro S
-    change #(((Nat.add_assoc k r₁.1 r₀.1).symm ▸ r₀.2.1).queriesIn S) =
-      #(Q.queriesIn S) + F.leafSizeIn S
-    rw [card_queriesIn_cast_nodes, h0.2.2.1, h1.2.2.1, hleafIn]
-    omega
-  · intro x u
-    change ((Nat.add_assoc k r₁.1 r₀.1).symm ▸ r₀.2.1).eval x (u.castAdd (r₁.1 + r₀.1)) = Q.eval x u
-    rw [← fin_castAdd_cast (b := r₁.1) (c := r₀.1) u, eval_cast_nodes, h0.2.2.2.1, h1.2.2.2.1]
-  · intro x
-    change ((Nat.add_assoc k r₁.1 r₀.1).symm ▸ r₀.2.1).eval x
-      ((Nat.add_assoc k r₁.1 r₀.1).symm ▸ r₀.2.2) = _
-    rw [eval_cast_nodes, h0.2.2.2.2, heval]
+      let r₁ := compileFormulaAux (args 1) pol Q tFalse tTrue
+      let tF₀ := if pol then r₁.embed tFalse else r₁.entry
+      let tT₀ := if pol then r₁.entry else r₁.embed tTrue
+      let r₀ := compileFormulaAux (args 0) pol r₁.nodes tF₀ tT₀
+      ⟨r₀.size, r₀.nodes, r₀.entry, r₀.embed ∘ r₁.embed⟩
 
 private theorem compileFormulaAux_spec {n : ℕ} (F : Formula Boolean.signature n) :
     ∀ (pol : Bool) {k : ℕ} (Q : BranchingProgram.Nodes (Fin n) Bool k) (tFalse tTrue : Fin k),
       let r := compileFormulaAux F pol Q tFalse tTrue
-      r.1 = F.leafSize ∧
-      r.2.1.branchCount = Q.branchCount + F.leafSize ∧
-      (∀ S : Finset (Fin n), #(r.2.1.queriesIn S) = #(Q.queriesIn S) + F.leafSizeIn S) ∧
-      (∀ x (u : Fin k), r.2.1.eval x (u.castAdd r.1) = Q.eval x u) ∧
-      (∀ x, r.2.1.eval x r.2.2 =
+      r.size = k + F.leafSize ∧
+      r.nodes.branchCount = Q.branchCount + F.leafSize ∧
+      (∀ S : Finset (Fin n), #(r.nodes.queriesIn S) = #(Q.queriesIn S) + F.leafSizeIn S) ∧
+      (∀ x (u : Fin k), r.nodes.eval x (r.embed u) = Q.eval x u) ∧
+      (∀ x, r.nodes.eval x r.entry =
         if F.eval Boolean.interpretation x ^^ pol then Q.eval x tTrue else Q.eval x tFalse) := by
   induction F with
   | input i =>
@@ -210,40 +133,50 @@ private theorem compileFormulaAux_spec {n : ℕ} (F : Formula Boolean.signature 
         if b ^^ pol then Q.eval x tTrue else Q.eval x tFalse
       by_cases hcond : (b ^^ pol) = true <;> simp [hcond]
     | not =>
-      have h0 := ih 0 (!pol) Q tFalse tTrue
+      obtain ⟨hs0, hb0, hq0, hemb0, hev0⟩ := ih 0 (!pol) Q tFalse tTrue
       have hgate : Formula.gate Boolean.Op.not args = (args 0).not := gate_not_eq args
-      refine ⟨by simpa [compileFormulaAux, hgate, leafSize_not] using h0.1,
-        by simpa [compileFormulaAux, hgate, leafSize_not] using h0.2.1,
-        fun S => by simpa [compileFormulaAux, hgate, leafSizeIn_not] using h0.2.2.1 S,
-        h0.2.2.2.1, fun x => ?_⟩
+      refine ⟨by simpa [compileFormulaAux, hgate, leafSize_not] using hs0,
+        by simpa [compileFormulaAux, hgate, leafSize_not] using hb0,
+        fun S => by simpa [compileFormulaAux, hgate, leafSizeIn_not] using hq0 S,
+        hemb0, fun x => ?_⟩
       rw [hgate, eval_not]
       have hxor : (!(args 0).eval Boolean.interpretation x ^^ pol) =
           ((args 0).eval Boolean.interpretation x ^^ !pol) := by
         cases (args 0).eval Boolean.interpretation x <;> cases pol <;> rfl
       rw [hxor]
-      exact h0.2.2.2.2 x
+      exact hev0 x
     | and | or =>
-      have h1 := ih 1 pol Q tFalse tTrue
-      set r₁ := compileFormulaAux (args 1) pol Q tFalse tTrue
+      obtain ⟨hs1, hb1, hq1, hemb1, hev1⟩ := ih 1 pol Q tFalse tTrue
+      have h0 := ih 0 pol (compileFormulaAux (args 1) pol Q tFalse tTrue).nodes
       have hgate :
           (Formula.gate Boolean.Op.and args = (args 0).and (args 1)) ∧
           (Formula.gate Boolean.Op.or args = (args 0).or (args 1)) :=
         ⟨gate_and_eq args, gate_or_eq args⟩
-      cases pol <;>
-        exact compileBin_spec (by simp [hgate.1, hgate.2, leafSize_and, leafSize_or])
-          (fun S => by simp [hgate.1, hgate.2, leafSizeIn_and, leafSizeIn_or])
-          h1 (ih 0 _ r₁.2.1 _ _) fun x => by
-            simp only [hgate.1, hgate.2, eval_and, eval_or]
-            cases (args 0).eval Boolean.interpretation x <;>
-              first | simpa using h1.2.2.2.1 x _ | simpa using h1.2.2.2.2 x
+      dsimp only [compileFormulaAux]
+      refine ⟨?_, ?_, fun S => ?_, fun x u => ?_, fun x => ?_⟩
+      · rw [(h0 _ _).1, hs1]
+        simp only [hgate.1, hgate.2, leafSize_and, leafSize_or]
+        omega
+      · rw [(h0 _ _).2.1, hb1]
+        simp only [hgate.1, hgate.2, leafSize_and, leafSize_or]
+        omega
+      · rw [(h0 _ _).2.2.1 S, hq1 S]
+        simp only [hgate.1, hgate.2, leafSizeIn_and, leafSizeIn_or]
+        omega
+      · simp only [Function.comp_apply]
+        rw [(h0 _ _).2.2.2.1, hemb1]
+      · rw [(h0 _ _).2.2.2.2]
+        simp only [hgate.1, hgate.2, eval_and, eval_or]
+        cases pol <;> cases (args 0).eval Boolean.interpretation x <;>
+          first | simpa using hemb1 x _ | simpa using hev1 x
 
 /-- Compile any De Morgan formula `F` into an equivalent deterministic branching program with
 exact query count `F.leafSize` and exact size `F.leafSize + 2`. -/
 def _root_.Cslib.Circuits.Formula.toBranchingProgram {n : ℕ}
     (F : Formula Boolean.signature n) : BranchingProgram (Fin n) Bool :=
-  let ⟨_, nodes, entry⟩ := compileFormulaAux F false (BranchingProgram.Nodes.twoSink (Fin n))
+  let r := compileFormulaAux F false (BranchingProgram.Nodes.twoSink (Fin n))
     (BranchingProgram.Nodes.sinkIdx false) (BranchingProgram.Nodes.sinkIdx true)
-  { nodes := nodes, start := entry }
+  { nodes := r.nodes, start := r.entry }
 
 @[simp] theorem _root_.Cslib.Circuits.Formula.eval_toBranchingProgram {n : ℕ}
     (F : Formula Boolean.signature n) (x : BitString n) :
@@ -266,7 +199,7 @@ def _root_.Cslib.Circuits.Formula.toBranchingProgram {n : ℕ}
     F.toBranchingProgram.size = F.leafSize + 2 := by
   have h := (compileFormulaAux_spec F false (BranchingProgram.Nodes.twoSink (Fin n))
     (BranchingProgram.Nodes.sinkIdx false) (BranchingProgram.Nodes.sinkIdx true)).1
-  change 2 + _ = F.leafSize + 2
+  dsimp only [Formula.toBranchingProgram, BranchingProgram.size]
   omega
 
 @[simp] theorem _root_.Cslib.Circuits.Formula.card_queriesIn_toBranchingProgram {n : ℕ}
@@ -310,10 +243,6 @@ theorem bpQuerySize_le_formulaSize (f : BooleanFunction n) : bpQuerySize f ≤ f
         bpQuerySize_le (funext fun x => by rw [F.eval_toBranchingProgram, hF x])
     _ = F.leafSize := F.branchCount_toBranchingProgram
     _ = formulaSize f := hL
-
-theorem bpQuerySize_le_two_pow_formulaDepth (f : BooleanFunction n) :
-    bpQuerySize f ≤ 2 ^ formulaDepth f :=
-  (bpQuerySize_le_formulaSize f).trans (formulaSize_le_two_pow_formulaDepth f)
 
 /-- Languages whose slices have polynomial-size deterministic branching programs. -/
 @[expose] def BPPoly : Set (Language Bool) :=
