@@ -218,10 +218,10 @@ example :
       linDuopoly.profit s43 (1 : Fin 2) < linDuopoly.profit s43 (0 : Fin 2) := by
   intro q3 q4 s43
   have hsep : (2 : ℝ) < 3 := by
-    simpa [show ((8 : ℝ) - 2) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num,
-      show ((8 : ℝ) - 2) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
-      walrasian_ne_cournotNash_linear (n := 2) (by decide) (a := 8) (b := 1) (c := 2)
-        (by norm_num) one_pos
+    have hlt := walrasian_ne_cournotNash_linear (n := 2) (by decide) (a := 8) (b := 1) (c := 2)
+      (by norm_num) one_pos
+    norm_num at hlt
+    exact hlt
   refine ⟨linDuopoly_isWalrasian, linDuopoly_isCournotNash, hsep, ?_⟩
   refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian (q := 4)
     (by norm_num) ?_ (i₀ := (0 : Fin 2)) (j₀ := (1 : Fin 2)) rfl rfl
@@ -269,16 +269,16 @@ example :
   · rw [linDuopoly.unperturbedChain_apply_ne_zero_iff]
     obtain ⟨j, hj⟩ := linDuopoly.bestFirms_nonempty s23
     have hj0 : j = (0 : Fin 2) := by
-      have hlt : linDuopoly.profit s23 (1 : Fin 2) < linDuopoly.profit s23 (0 : Fin 2) :=
-        linDuopoly_s23_relProfit
-      have hj_max : linDuopoly.profit s23 j = linDuopoly.maxProfit s23 :=
-        (linDuopoly.mem_bestFirms_iff s23 j).1 hj
-      have h0_le : linDuopoly.profit s23 (0 : Fin 2) ≤ linDuopoly.maxProfit s23 :=
-        linDuopoly.profit_le_maxProfit s23 (0 : Fin 2)
       change Fin 2 at j
       fin_cases j
       · rfl
-      · linarith
+      · have hlt : linDuopoly.profit s23 (1 : Fin 2) < linDuopoly.profit s23 (0 : Fin 2) :=
+          linDuopoly_s23_relProfit
+        have hj_max : linDuopoly.profit s23 (1 : Fin 2) = linDuopoly.maxProfit s23 :=
+          (linDuopoly.mem_bestFirms_iff s23 (1 : Fin 2)).1 hj
+        have h0_le : linDuopoly.profit s23 (0 : Fin 2) ≤ linDuopoly.maxProfit s23 :=
+          linDuopoly.profit_le_maxProfit s23 (0 : Fin 2)
+        linarith
     intro i
     exact Or.inr ⟨(0 : Fin 2), hj0 ▸ hj, rfl⟩
   · rw [linDuopoly.mutCount_monomorphic]
