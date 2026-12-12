@@ -103,7 +103,8 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
 * `Cslib.Crypto.PRF.eval_pmac0DigestReduction_idealRun`: the decision law with a uniform table.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0MaskReduction_residue`: fixed-width residue queries.
 * `Cslib.Crypto.PRF.eval_hashThenPRFWordRealGame_pmac0DigestReduction`: the three-key game law.
-* `Cslib.Crypto.PRF.withSetup_realInner_eq_pmac0RealWordGame`: the same game law over a setup law.
+* `Cslib.Crypto.PRF.withSetup_realPRF_eq_pmac0RealWordGame`: the real inner PRF
+  gives the PMAC0 game over a shared setup law.
 * `Cslib.Crypto.PRF.withSetup_idealInner_eq_realOuter`: the next hybrid over the same setup law.
 * `Cslib.Crypto.PRF.eval_pmac0RealWordGame_congr_inner`: the real game only evaluates residues.
 * `Cslib.Crypto.PRF.eval_prfRealGame_pmac0OuterReduction`: the real outer experiment
@@ -842,24 +843,25 @@ theorem queriesSatisfy_pmac0MaskReduction_residue {p ℓ width digestWidth : ℕ
     fun key word _ hword => ?_
   exact pmac0MaskWordHash_residue_of_tagged hfit key word hword
 
-private theorem queriesSatisfy_pmac0MaskReductionAt_residue
-    {p ℓ width : ℕ} (n digestWidth : ℕ) (A : FunctionOracleComp Unit Bool)
-    (hfit : p ≤ 2 ^ width) :
-    (hashThenPRFWordReductionAt (pmac0MaskKeyWidth p n) digestWidth
-      (pmac0TaggedWordValid p ℓ width)
-      (pmac0MaskWordHash (fun _ => p) (fun _ => ℓ) (fun _ => width) n) A).QueriesSatisfy
-        (fun q => q.2.length = width ∧ BitString.binaryValue q.2 < p) := by
-  refine queriesSatisfy_hashThenPRFWordReductionAt _ _ _ _ A
-    (P := fun word => word.length = width ∧ BitString.binaryValue word < p)
-    fun key word _ hword => ?_
-  exact pmac0MaskWordHash_residue_of_tagged
-    (p := fun _ => p) (ℓ := fun _ => ℓ) (width := fun _ => width) (n := n) hfit key word hword
-
 private theorem queriesSatisfy_pmac0ResidueGuard_eq_length {p width : ℕ}
     {B : FunctionOracleComp Unit Bool}
     (hB : B.QueriesSatisfy (fun q => q.2.length = width ∧ BitString.binaryValue q.2 < p)) :
     B.QueriesSatisfy (fun q => pmac0ResidueWordValid p width q.2 = (q.2.length == width)) :=
   hB.mono fun q ⟨hlen, hres⟩ => by simp [pmac0ResidueWordValid, hlen, hres]
+
+private theorem queriesSatisfy_pmac0MaskReductionAt_guard
+    {p ℓ width : ℕ} (n digestWidth : ℕ) (A : FunctionOracleComp Unit Bool)
+    (hfit : p ≤ 2 ^ width) :
+    (hashThenPRFWordReductionAt (pmac0MaskKeyWidth p n) digestWidth
+      (pmac0TaggedWordValid p ℓ width)
+      (pmac0MaskWordHash (fun _ => p) (fun _ => ℓ) (fun _ => width) n) A).QueriesSatisfy
+        (fun q => pmac0ResidueWordValid p width q.2 = (q.2.length == width)) := by
+  refine queriesSatisfy_pmac0ResidueGuard_eq_length ?_
+  refine queriesSatisfy_hashThenPRFWordReductionAt _ _ _ _ A
+    (P := fun word => word.length = width ∧ BitString.binaryValue word < p)
+    fun key word _ hword => ?_
+  exact pmac0MaskWordHash_residue_of_tagged
+    (p := fun _ => p) (ℓ := fun _ => ℓ) (width := fun _ => width) (n := n) hfit key word hword
 
 /-- The flat-word PMAC0 game samples independent fair-bit words for the mask, inner and
 outer keys. The evaluator interprets the mask modulo `p n`, XORs the inner evaluations
@@ -957,36 +959,6 @@ theorem eval_hashThenPRFWordRealGame_pmac0DigestReduction
     List.take_append_of_le_length hreply]
 
 
-/-- With sampled public parameters at one security level, the real inner experiment and
-the word PMAC0 experiment use the same descriptor for the test and its query guard.
-The equality assumes the declared digest prefix is present on encoded residues for
-each descriptor in the support of the setup law. -/
-theorem withSetup_realInner_eq_pmac0RealWordGame {α : Type}
-    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth : α → ℕ)
-    (inner outer : α → List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool)
-    (hfit : ∀ input ∈ setup.support, p input ≤ 2 ^ width input)
-    (hinner : ∀ input ∈ setup.support, ∀ key query, key.length = n → query.length = width input →
-      BitString.binaryValue query < p input → digestWidth input ≤ (inner input key query).length) :
-    Game.withSetup setup (fun input => do
-      let maskKey ← BitString.sampleList (pmac0MaskKeyWidth (p input) n)
-      let innerKey ← BitString.sampleList n
-      (pmac0DigestReductionAt n (p input) (ℓ input) (width input) (digestWidth input)
-        (outWidth input) (outer input) (A input)).run
-        fun req => pure (if pmac0TaggedWordValid (p input) (ℓ input) (width input) req.2 then
-          hashThenPRF (pmac0MaskWordHash (fun _ => p input) (fun _ => ℓ input)
-            (fun _ => width input) n) (inner input) (maskKey, innerKey) req.2 else [])) =
-    Game.withSetup setup (fun input =>
-      pmac0RealWordGame (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
-        (fun _ => digestWidth input) (fun _ => outWidth input) (inner input) (outer input)
-        (fun _ _ => A input) n) := by
-  unfold Game.withSetup
-  refine PMF.bind_congr_on_support _ _ _ fun input hinput => ?_
-  simpa only [hashThenPRFWordRealGame, pmac0DigestReduction] using
-    eval_hashThenPRFWordRealGame_pmac0DigestReduction
-      (p := fun _ => p input) (ℓ := fun _ => ℓ input) (width := fun _ => width input)
-      (digestWidth := fun _ => digestWidth input) (outWidth := fun _ => outWidth input)
-      (inner input) (outer input) (fun _ _ => A input) n (hfit input hinput) (hinner input hinput)
-
 /-- The real inner PRF challenger on encoded residues implements the PMAC0 word game
 over shared sampled public parameters. The reductions consume the same descriptor
 as the test and read only the declared digest prefix of each oracle reply. -/
@@ -1012,45 +984,43 @@ theorem withSetup_realPRF_eq_pmac0RealWordGame {α : Type} (setup : PMF α) (n :
   intro B C
   unfold Game.withSetup
   refine PMF.bind_congr_on_support _ _ _ fun input hinput => ?_
-  have hguard := queriesSatisfy_pmac0ResidueGuard_eq_length
-    (queriesSatisfy_pmac0MaskReductionAt_residue (ℓ := ℓ input) n (digestWidth input) (B input)
-      (hfit input hinput))
+  have hguard := queriesSatisfy_pmac0MaskReductionAt_guard (ℓ := ℓ input) n
+    (digestWidth input) (B input) (hfit input hinput)
   rw [eval_prfRealGameOn_congr (valid' := fun _ word => word.length == width input) hguard,
     eval_prfRealGameOn_length_eq]
-  let P : ℕ → ℕ := fun _ => p input
-  let L : ℕ → ℕ := fun _ => ℓ input
-  let W : ℕ → ℕ := fun _ => width input
-  let D : ℕ → ℕ := fun _ => digestWidth input
-  let O : ℕ → ℕ := fun _ => outWidth input
-  let test : OracleDistinguisher := fun _ _ => A input
-  let digest := pmac0DigestReduction P L W D O (outer input) test
-  let keyLen : ℕ → ℕ := fun k => pmac0MaskKeyWidth (P k) k
-  let valid : ℕ → List Bool → Bool := fun k => pmac0TaggedWordValid (P k) (L k) (W k)
-  let H := pmac0MaskWordHash P L W
-  let capped (key query : List Bool) := (inner input key query).take (D n)
-  have hprefix (key query) (hk : key.length = n) (hw : query.length = W n)
-      (hr : BitString.binaryValue query < P n) : D n ≤ (capped key query).length := by
-    change D n ≤ ((inner input key query).take (D n)).length
-    rw [List.length_take]
-    exact le_min le_rfl (hinner input hinput key query hk hw hr)
-  have hreal :
-      ProbComp.eval (prfRealGame W (inner input)
-        (hashThenPRFWordReduction keyLen D valid H digest) n) =
-          ProbComp.eval (pmac0RealWordGame P L W D O (inner input) (outer input) test n) := by
-    rw [← prfRealGame_hashThenPRFWordReduction_take_reply keyLen W D valid H (inner input) digest n]
-    rw [eval_prfRealGame_hashThenPRFWordReduction (outLen := D) valid H capped n
-      (fun key word _ _ =>
-        (pmac0MaskWordHash_width_and_residue (ℓ := L) (hfit input hinput)
-          (hpos input hinput) key word).1)
-      (fun _ _ _ _ _ _ => List.length_take_le _ _) digest]
-    rw [eval_hashThenPRFWordRealGame_pmac0DigestReduction (p := P) (ℓ := L)
-      (width := W) (digestWidth := D) (outWidth := O) capped (outer input) test n
-      (hfit input hinput) hprefix]
-    exact (eval_pmac0RealWordGame_congr_inner (inner' := capped) (outer input) test n
-      (hfit input hinput) (fun _ _ _ _ _ => by simp [capped, List.take_take])).symm
-  simpa only [C, B, keyLen, valid, H, digest, P, L, W, D, O, test, prfRealGame,
-    run_hashThenPRFWordReduction_capped, run_hashThenPRFWordReductionAt,
-    pmac0MaskWordHash, pmac0MaskWordHashOn, pmac0DigestReduction] using hreal
+  let keyLen (k : ℕ) := pmac0MaskKeyWidth (p input) k
+  let outLen (_ : ℕ) := digestWidth input
+  let valid (_ : ℕ) := pmac0TaggedWordValid (p input) (ℓ input) (width input)
+  let mask := pmac0MaskWordHash (fun _ => p input) (fun _ => ℓ input) (fun _ => width input)
+  let digest : OracleDistinguisher := fun _ _ => B input
+  let capped (key query : List Bool) := (inner input key query).take (digestWidth input)
+  have hprefix (key query : List Bool) (hk : key.length = n) (hw : query.length = width input)
+      (hr : BitString.binaryValue query < p input) :
+      digestWidth input ≤ (capped key query).length := by
+    simp [capped, List.length_take, hinner input hinput key query hk hw hr]
+  calc
+    _ = ProbComp.eval (prfRealGame (fun _ => width input) (inner input)
+        (hashThenPRFWordReduction keyLen outLen valid mask digest) n) := by
+      simp only [prfRealGame, C, keyLen, outLen, valid, mask, digest,
+        run_hashThenPRFWordReductionAt, run_hashThenPRFWordReduction_capped, pmac0MaskWordHash,
+        pmac0MaskWordHashOn]
+    _ = _ := by
+      rw [← prfRealGame_hashThenPRFWordReduction_take_reply
+        keyLen (fun _ => width input) outLen valid mask (inner input) digest n]
+      rw [eval_prfRealGame_hashThenPRFWordReduction (keyLen := keyLen)
+        (inLen := fun _ => width input) (outLen := outLen) valid mask capped n
+        (fun key word _ _ =>
+          (pmac0MaskWordHash_width_and_residue (p := fun _ => p input) (ℓ := fun _ => ℓ input)
+            (width := fun _ => width input) (n := n)
+            (hfit input hinput) (hpos input hinput) key word).1)
+        (fun _ _ _ _ _ _ => List.length_take_le _ _) digest]
+      refine (eval_hashThenPRFWordRealGame_pmac0DigestReduction
+        (p := fun _ => p input) (ℓ := fun _ => ℓ input) (width := fun _ => width input)
+        (digestWidth := fun _ => digestWidth input) (outWidth := fun _ => outWidth input)
+        capped (outer input) (fun _ _ => A input) n (hfit input hinput) hprefix).trans ?_
+      exact (eval_pmac0RealWordGame_congr_inner (inner' := capped) (outer input)
+        (fun _ _ => A input) n (hfit input hinput)
+        (fun _ _ _ _ _ => by simp [capped, List.take_take])).symm
 
 end
 
@@ -1440,9 +1410,8 @@ theorem advantage_withSetup_idealInnerPRF_le {α : Type}
   unfold Game.withSetup
   refine (Game.coe_advantage_bind_le_tsum setup _ _).trans ?_
   refine Probability.PMF.tsum_mul_mono_support setup fun input hinput => ?_
-  have hguard := queriesSatisfy_pmac0ResidueGuard_eq_length
-    (queriesSatisfy_pmac0MaskReductionAt_residue (ℓ := ℓ input) n (digestWidth input) (B input)
-      (hfit input hinput))
+  have hguard := queriesSatisfy_pmac0MaskReductionAt_guard (ℓ := ℓ input) n
+    (digestWidth input) (B input) (hfit input hinput)
   rw [eval_prfIdealGameOn_congr (valid' := fun _ word => word.length == width input) hguard,
     eval_prfIdealGameOn_length_eq]
   let P : ℕ → ℕ := fun _ => p input

@@ -218,15 +218,16 @@ example (setup : PMF Bool) (n : ℕ) {A : ℕ × Bool → FunctionOracleComp Uni
     let B (x : ℕ × Bool) :=
       pmac0DigestReductionAt x.1 (sampledModulus x.2) 1 3 1 1 (sampledOuter x.2) (A x)
     let C (x : ℕ × Bool) := pmac0OuterReductionAt (sampledModulus x.2) 1 3 1 1 (A x)
+    let I (x : ℕ × Bool) :=
+      hashThenPRFWordReductionAt (pmac0MaskKeyWidth (sampledModulus x.2) x.1) 1
+        (pmac0TaggedWordValid (sampledModulus x.2) 1 3)
+        (pmac0MaskWordHashOn (fun y => sampledModulus y.2) (fun _ => 1) (fun _ => 3) x) (B x)
     IsOraclePPTOn (encProd encUnary encBool) encBool B ∧
     IsOraclePPTOn (encProd encUnary encBool) encBool C ∧
-    Game.withSetup setup (fun fits => do
-      let mask ← BitString.sampleList (pmac0MaskKeyWidth (sampledModulus fits) n)
-      let key ← BitString.sampleList n
-      (B (n, fits)).run fun req =>
-        pure (if pmac0TaggedWordValid (sampledModulus fits) 1 3 req.2 then
-          hashThenPRF (pmac0MaskWordHash (fun _ => sampledModulus fits) (fun _ => 1) (fun _ => 3) n)
-            (fun _ _ => [fits]) (mask, key) req.2 else [])) =
+    IsOraclePPTOn (encProd encUnary encBool) encBool I ∧
+    Game.withSetup setup (fun fits =>
+      prfRealGameOn (fun _ => pmac0ResidueWordValid (sampledModulus fits) 3)
+        (fun _ _ => [fits]) (fun _ _ => I (n, fits)) n) =
       Game.withSetup setup (fun fits => pmac0RealWordGame (fun _ => sampledModulus fits)
         (fun _ => 1) (fun _ => 3) (fun _ => 1) (fun _ => 1) (fun _ _ => [fits])
         (sampledOuter fits) (fun _ _ => A (n, fits)) n) ∧
@@ -234,17 +235,20 @@ example (setup : PMF Bool) (n : ℕ) {A : ℕ × Bool → FunctionOracleComp Uni
       (fun _ => pmac0TaggedWordValid (sampledModulus fits) 1 3) (fun _ _ => B (n, fits)) (n, [])) =
       Game.withSetup setup (fun fits => prfRealGame (fun _ => 1) (sampledOuter fits)
         (fun _ _ => C (n, fits)) n) := by
-  intro B C
-  refine ⟨?_, ?_, ?_, ?_⟩
+  intro B C I
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · exact isOraclePPTOn_pmac0DigestReductionOn (by realize_ppt)
       (by realize_ppt [sampledModulus]) (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt [sampledOuter]) hA
   · exact isOraclePPTOn_pmac0OuterReductionOn (by realize_ppt [sampledModulus])
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hA
-  · exact withSetup_realInner_eq_pmac0RealWordGame setup n sampledModulus (fun _ => 1)
+  · exact isOraclePPTOn_pmac0InnerReductionOn (by realize_ppt)
+      (by realize_ppt [sampledModulus]) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt [sampledOuter]) hA
+  · exact withSetup_realPRF_eq_pmac0RealWordGame setup n sampledModulus (fun _ => 1)
       (fun _ => 3) (fun _ => 1) (fun _ => 1) (fun fits _ _ => [fits]) sampledOuter
       (fun fits => A (n, fits)) (fun fits _ => by cases fits <;> decide)
-      (fun _ _ _ _ _ _ _ => by simp)
+      (fun fits _ => by cases fits <;> decide) (fun _ _ _ _ _ _ _ => by simp)
   · exact withSetup_idealInner_eq_realOuter setup n sampledModulus (fun _ => 1)
       (fun _ => 3) (fun _ => 1) (fun _ => 1) sampledOuter (fun fits => A (n, fits))
 
