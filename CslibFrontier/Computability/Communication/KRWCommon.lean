@@ -40,8 +40,8 @@ formula-complexity modules (`KRWUniversal`, `MultiplexorHalfDuplexXORKRW`, and
 * **Super-logarithmic `∉ NC¹` amplification (`notMem_NC_one_of_depth_amplification`):** shared
   diagonalization refuter turning linear depth growth `K * (α * S - c)` against `log₂ n + 1 ≤ β * S`
   into `L ∉ NC 1`.
-* **Iterated polynomial-time slice membership (`polyTime_two_pow_of_le_log`, `polyTime_log_div`,
-  `polyTime_two_pow_log_div`, `ofSlices_mem_P_of_iteratedHead`):** shared `P encBits` uniformity
+* **Iterated polynomial-time slice membership (`polyTime_log_div`, `polyTime_two_pow_log_div`,
+  `ofSlices_mem_P_of_iteratedHead`):** shared `P encBits` uniformity
   engine for threshold-guarded slice languages evaluated by `iterateWith`.
 
 ## Main results
@@ -192,7 +192,7 @@ theorem two_pow_mul_log_div_le (d : ℕ) {n : ℕ} (hn : 0 < n) :
 
 /-- Any polynomial-time `ℕ`-valued function bounded by `Nat.log 2 w.length` has unary-encoded
 power `2 ^ f w` computable in polynomial time. -/
-theorem polyTime_two_pow_of_le_log {f : List Bool → ℕ}
+private theorem polyTime_two_pow_of_le_log {f : List Bool → ℕ}
     (hf : ComputableInPolyTime f encBits encUnary)
     (hle : ∀ w : List Bool, f w ≤ Nat.log 2 w.length) :
     ComputableInPolyTime (fun w : List Bool => 2 ^ f w) encBits encUnary :=
