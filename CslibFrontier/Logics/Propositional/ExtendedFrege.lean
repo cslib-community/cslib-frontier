@@ -11,7 +11,6 @@ public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import CslibFrontier.Logics.Propositional.Frege.Resolution
 import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Extended Frege proofs
