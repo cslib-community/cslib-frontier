@@ -872,8 +872,8 @@ within the depth bound the position `cappedPositionRead` that the reads store fo
 The remaining hypotheses concern the machine: its rates (`hrate`, `hbackRate`, `hretentionRate`,
 the row ceiling and the precision condition `hplace`), its catalytic memory, its lower-budget
 descriptor visits and operand digits, and that the exposure's row requests occur on waiting frames
-that replay the row's entry. What this does not show is that the scored stack's history replays
-that entry (the stack takes this as `Context.ScopeReplay`). -/
+that replay the row's entry. That the scored stack's history replays that entry is
+`recursiveMotion_left_eq_cappedPositionRead_of_scoredMachine`. -/
 theorem recursiveMotion_left_eq_cappedPositionRead_of_machine (hq : q.Valid)
     (hs : s.Valid concreteParams) (a : α) (depth : ℕ) (hN : 0 < q.N)
     (hdepth : 20 + 8 * concreteParams.k ≤ depth)

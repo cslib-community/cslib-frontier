@@ -5204,6 +5204,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Recu
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealReader
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealMachine
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildEntries
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingInput
