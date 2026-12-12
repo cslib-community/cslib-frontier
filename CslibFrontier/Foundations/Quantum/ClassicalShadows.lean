@@ -3204,11 +3204,11 @@ private theorem sample_bound_mul_of_regime {M : ℕ} {V ε δ : ℝ}
 schedule `r = shadowMedianRounds M δ`, `K = shadowBatchSize V ε` when `ε ^ 2 ≤ V` and
 `2 * δ ≤ M`. -/
 theorem two_mul_shadowMedianRounds_mul_shadowBatchSize_le {M : ℕ} {V ε δ : ℝ}
-    (hV : 0 ≤ V) (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ)) :
+    (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ)) :
     (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
       84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
   have hr := shadowMedianRounds_le M δ
-  have hK := shadowBatchSize_le hV ε
+  have hK := shadowBatchSize_le (le_trans (sq_nonneg ε) hregV) ε
   have hr0 : (0 : ℝ) ≤ (shadowMedianRounds M δ : ℝ) := Nat.cast_nonneg _
   have hprod := mul_le_mul hr hK (Nat.cast_nonneg _) (by linarith)
   have hbase : (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
@@ -3222,14 +3222,14 @@ theorem two_mul_shadowMedianRounds_mul_shadowBatchSize_le {M : ℕ} {V ε δ : �
 
 private theorem hkp_sampleComplexity_mul {α : Type*} [Fintype α] (p : PMF α)
     {M : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {V ε δ : ℝ}
-    (hV : 0 ≤ V) (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ))
+    (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ))
     (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
     (hvar : ∀ m : Fin M, PMF.variance p (g m) ≤ V) :
     ((medianOfMeansPMF p (shadowMedianRounds M δ) (shadowBatchSize V ε)).toOuterMeasure
       {ω | ∃ m : Fin M, ε < |medianOfMeans (g m) ω - μ m|}).toReal ≤ δ ∧
       (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
         84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  refine ⟨?_, two_mul_shadowMedianRounds_mul_shadowBatchSize_le hV hε hδ hregV hregM⟩
+  refine ⟨?_, two_mul_shadowMedianRounds_mul_shadowBatchSize_le hε hδ hregV hregM⟩
   have hprob := hkp_medianOfMeans_prob_le p g hε hδ hvar
   have hfin : Fintype.card (Fin M) = M := Fintype.card_fin M
   rw [hfin] at hprob
@@ -3330,14 +3330,13 @@ theorem pauliShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
           (pauliWordMatrix (w m) * ρ).trace.re|}).toReal ≤ δ ∧
       (2 * shadowMedianRounds M δ * shadowBatchSize ((3 : ℝ) ^ k) ε : ℝ) ≤
         84 * (3 : ℝ) ^ k * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  have hV : (0 : ℝ) ≤ (3 : ℝ) ^ k := pow_nonneg (by norm_num) k
   have hregV : ε ^ 2 ≤ (3 : ℝ) ^ k := by
     have h1 : ε ^ 2 ≤ 1 := by nlinarith
     have h2 : (1 : ℝ) ≤ (3 : ℝ) ^ k := one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 3)
     linarith
   refine hkp_sampleComplexity_mul (shadowPMF ρ hρ)
     (fun m => pauliShadowEstimator (w m)) (fun m => (pauliWordMatrix (w m) * ρ).trace.re)
-    hV hε hδ hregV hMδ (fun m => expect_pauliShadowEstimator ρ hρ (w m)) fun m => ?_
+    hε hδ hregV hMδ (fun m => expect_pauliShadowEstimator ρ hρ (w m)) fun m => ?_
   exact le_trans (pauliShadow_var_le ρ hρ (w m))
     (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 3) (hw m))
 
@@ -3362,15 +3361,13 @@ theorem localShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
         ε < |medianOfMeans (shadowEstimator (O m)) ω - (O m * ρ).trace.re|}).toReal ≤ δ ∧
       (2 * shadowMedianRounds M δ * shadowBatchSize ((4 : ℝ) ^ k * B ^ 2) ε : ℝ) ≤
         84 * ((4 : ℝ) ^ k * B ^ 2) * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  have hV : (0 : ℝ) ≤ (4 : ℝ) ^ k * B ^ 2 :=
-    mul_nonneg (pow_nonneg (by norm_num) k) (sq_nonneg B)
   have hregV : ε ^ 2 ≤ (4 : ℝ) ^ k * B ^ 2 := by
     have h1 : ε ^ 2 ≤ B ^ 2 := sq_le_sq' (by linarith) hεB
     have h2 : (1 : ℝ) ≤ (4 : ℝ) ^ k := one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 4)
     nlinarith [sq_nonneg B]
   refine hkp_sampleComplexity_mul (shadowPMF ρ hρ)
     (fun m => shadowEstimator (O m)) (fun m => (O m * ρ).trace.re)
-    hV hε hδ hregV hMδ (fun m => expect_shadowEstimator ρ hρ (O m)) fun m => ?_
+    hε hδ hregV hMδ (fun m => expect_shadowEstimator ρ hρ (O m)) fun m => ?_
   have h1 := localShadow_var_le_min_opNorm_sq ρ hρ (O m) (hH m) (hloc m)
   have h2 :
       min (‖Matrix.toEuclideanCLM (𝕜 := ℂ) (tracelessPart (O m))‖ ^ 2)
