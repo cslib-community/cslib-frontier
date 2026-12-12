@@ -33,6 +33,9 @@ need it do not widen the import fan-out of a hub such as
   `2 ^ (K₂ * Nat.nthRoot (2 * r) n)` is eventually at most `2 ^ Nat.nthRoot r n`.
 * `Nat.eventually_mul_pow_le_two_pow_nthRoot`: for `0 < r`, every polynomial is eventually at
   most `2 ^ Nat.nthRoot r n`.
+* `Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot`: for `0 < r`, if `V` is polynomially
+  bounded and `S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n`, then
+  `2 ^ (c₀ * (log₂ (V + S) + 1) ^ k₀)` is eventually at most `2 ^ Nat.nthRoot r n`.
 -/
 
 public section
@@ -94,3 +97,40 @@ theorem Nat.eventually_mul_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r) (C k : 
     ∀ᶠ n : ℕ in atTop, C * (n + 1) ^ k ≤ 2 ^ Nat.nthRoot r n :=
   (Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot hr C k 0).mono fun n h => by
     simpa using h
+
+/-- **A quasi-polynomial in a polynomial plus a root-exponential fits below `2 ^ Nat.nthRoot r n`**:
+for `0 < r`, if `V ≤ a * (n + 1) ^ k` and `S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n`, then
+`2 ^ (c₀ * (log₂ (V + S) + 1) ^ k₀)` is eventually at most `2 ^ Nat.nthRoot r n`. -/
+theorem Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r)
+    (c₀ k₀ a c k : ℕ) :
+    ∀ᶠ n : ℕ in atTop, ∀ V S : ℕ, V ≤ a * (n + 1) ^ k →
+      S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n →
+      2 ^ (c₀ * (Nat.log 2 (V + S) + 1) ^ k₀) ≤ 2 ^ Nat.nthRoot r n := by
+  have hR : 0 < (k₀ + 1) * r := Nat.mul_pos (Nat.succ_pos _) hr
+  filter_upwards [Nat.eventually_mul_pow_le_two_pow_nthRoot hR 1 k,
+    eventually_ge_atTop ((a + c + 1 + c₀ * 2 ^ k₀) ^ ((k₀ + 1) * r))] with n hpoly hn V S hV hS
+  have htn : Nat.nthRoot ((k₀ + 1) * r) n ^ ((k₀ + 1) * r) ≤ n :=
+    Nat.pow_nthRoot_le_iff.2 (Or.inl hR.ne')
+  have hMt : a + c + 1 + c₀ * 2 ^ k₀ ≤ Nat.nthRoot ((k₀ + 1) * r) n :=
+    (Nat.le_nthRoot_iff hR.ne').2 hn
+  generalize Nat.nthRoot ((k₀ + 1) * r) n = t at hpoly hS htn hMt
+  have hsum : V + S ≤ 2 ^ (a + c + t) := by
+    rw [pow_add]
+    calc V + S ≤ a * 2 ^ t + c * 2 ^ t :=
+          Nat.add_le_add (hV.trans (Nat.mul_le_mul_left _ (by simpa using hpoly))) hS
+      _ = (a + c) * 2 ^ t := (Nat.add_mul _ _ _).symm
+      _ ≤ 2 ^ (a + c) * 2 ^ t := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
+  have hlog : Nat.log 2 (V + S) + 1 ≤ 2 * t := by
+    have := (Nat.log_mono_right (b := 2) hsum).trans (Nat.log_pow (by norm_num) _).le
+    omega
+  have hexp : c₀ * (Nat.log 2 (V + S) + 1) ^ k₀ ≤ t ^ (k₀ + 1) :=
+    calc c₀ * (Nat.log 2 (V + S) + 1) ^ k₀ ≤ c₀ * (2 * t) ^ k₀ :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog _)
+      _ = c₀ * 2 ^ k₀ * t ^ k₀ := by rw [mul_pow, mul_assoc]
+      _ ≤ t * t ^ k₀ := Nat.mul_le_mul_right _ (by omega)
+      _ = t ^ (k₀ + 1) := by rw [pow_succ']
+  refine Nat.pow_le_pow_right (by norm_num) ((Nat.le_nthRoot_iff hr.ne').2 ?_)
+  calc (c₀ * (Nat.log 2 (V + S) + 1) ^ k₀) ^ r
+      ≤ (t ^ (k₀ + 1)) ^ r := Nat.pow_le_pow_left hexp r
+    _ = t ^ ((k₀ + 1) * r) := by rw [← pow_mul]
+    _ ≤ n := htn

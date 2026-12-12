@@ -38,7 +38,7 @@ open QueryReplay
 /-- Uniform replay allowance: origins are binary horizon counts and the head family is fixed. -/
 @[expose] noncomputable def replaySpace (k s : ℕ) (Q : Type)
     (N b q m r : ℕ) : ℕ :=
-  2 * (SupplierChunk.encContext (m, r)).length + 1 + (Encoding.width k s b + 1) +
+  2 * (SupplierChunk.encContext ⟨m, r⟩).length + 1 + (Encoding.width k s b + 1) +
     (2 * (4 * (encNat q).length +
       Fintype.card (Option (Fin k)) * (2 * Nat.card SignType + 1) + 2) + 2 +
       1024 * (k + 1) * (b + Nat.log2 N + Nat.card (Option Q) + Nat.card OutputSummary + 1))

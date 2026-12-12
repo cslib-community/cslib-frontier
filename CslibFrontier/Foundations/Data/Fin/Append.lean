@@ -19,14 +19,15 @@ number for `y`.
 
 ## Main results
 
-* `Fin.card_filter_append`: counting entries satisfying a predicate across `Fin.append`.
+* `Cslib.ForMathlib.Fin.card_filter_append`: counting entries satisfying a predicate across
+  `Fin.append`.
 -/
 
 public section
 
-namespace Fin
-
 open Finset
+
+namespace Cslib.ForMathlib.Fin
 
 /-- The entries of `Fin.append x y` satisfying `P` are those of `x` and those of `y`. -/
 theorem card_filter_append {α : Type*} {m p : ℕ} (P : α → Prop) [DecidablePred P] (x : Fin m → α)
@@ -36,4 +37,4 @@ theorem card_filter_append {α : Type*} {m p : ℕ} (P : α → Prop) [Decidable
   rw [Fin.sum_univ_add]
   simp only [Fin.append_left, Fin.append_right]
 
-end Fin
+end Cslib.ForMathlib.Fin

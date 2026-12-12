@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
 import CslibFrontier.Crypto.Computational.DiscreteLog.PohligHellman
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.Factoring.PollardRho
-import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
 # Group Cryptanalysis and Factoring Linear-Relation Tests
@@ -325,16 +324,12 @@ example :
 
 /- ### 3. Pollard's rho factoring -/
 
-/-- The unit `2` in `(ZMod 15)ˣ` with inverse `8` (`2 * 8 = 16 ≡ 1 (mod 15)`). -/
-def unit2Mod15 : (ZMod 15)ˣ :=
-  ⟨2, 8, by decide, by decide⟩
+/-- A multiplicative walk on `ZMod 15` (`u ↦ 2 * u`) that cycles through `1 ↦ 2 ↦ 4 ↦ 8 ↦ 1`,
+where `1` and `4` collide modulo `3` while remaining distinct modulo `15`. -/
+def walk15 (u : ZMod 15) : ZMod 15 :=
+  u * 2
 
-/-- A unit-walk on `(ZMod 15)ˣ` that cycles through `1 ↦ 2 ↦ 4 ↦ 8 ↦ 1`, where `1` and `4` collide
-modulo `3` while remaining distinct modulo `15`. -/
-def walk15 (u : (ZMod 15)ˣ) : (ZMod 15)ˣ :=
-  u * unit2Mod15
-
-/-- Starting from `1 : (ZMod 15)ˣ`, `rhoFactorLoop 15 walk15 4 1 1` discovers the nontrivial prime
+/-- Starting from `1 : ZMod 15`, `rhoFactorLoop 15 walk15 4 1 1` discovers the nontrivial prime
 factor `3` of `15 = 3 * 5` within `2` Floyd tortoise-and-hare steps. -/
 example : rhoFactorLoop 15 walk15 4 1 1 = some 3 := rfl
 
@@ -342,6 +337,10 @@ example : rhoFactorLoop 15 walk15 4 1 1 = some 3 := rfl
 example : 3 = 3 ∨ 3 = 5 :=
   eq_prime_of_rhoFactorLoop_eq_some (p := 3) (q := 5) (B := 4) (F := walk15) (x := 1) (y := 1)
     (by norm_num) (by norm_num) rfl
+
+/-- Textbook quadratic walk `x ↦ x ^ 2 + 1` on `ZMod 15` visits the non-unit `5` from `2` and
+discovers the nontrivial prime factor `3` at the first Floyd step. -/
+example : rhoFactorLoop 15 (fun x => x ^ 2 + 1) 1 2 2 = some 3 := rfl
 
 end CslibFrontierTests.Crypto.GroupCryptanalysis
 

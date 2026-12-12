@@ -334,7 +334,8 @@ private theorem eval_prvSimExperiment_oneSidedEvaluatorToPrvSim (samp : ℕ → 
 simulator `S n`, on the simulated side (`b = false`), at every parameter. -/
 theorem idealGame_evaluator_eq (samp : ℕ → ProbComp (Params G))
     (Z : Environment (family G) {1}) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) (n : ℕ) :
-    (family G).idealGame (fun n => ProbComp.eval (samp n)) {1} (evaluatorSim G Φ S) Z n =
+    (family G).idealGame (fun _ c => functionality G c) (fun n => ProbComp.eval (samp n)) {1}
+        (evaluatorSim G Φ S) Z n =
       ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) false) := by
   simp only [ProtocolFamily.idealGame, prvSimExperiment, evaluatorToPrvSim, pmf_norm]
   refine congrArg _ (funext fun c => congrArg _ (funext fun ch => ?_))
@@ -349,7 +350,8 @@ theorem idealGame_evaluator_eq (samp : ℕ → ProbComp (Params G))
 theorem realGame_evaluator_eq (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     {n : ℕ} (hn : 0 < n) (samp : ℕ → ProbComp (Params G)) (Z : Environment (family G) {1})
     (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) :
-    (family G).realGame (fun n => ProbComp.eval (samp n)) {1} Z n =
+    (family G).realGame (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+        (fun n => ProbComp.eval (samp n)) {1} Z n =
       ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) true) := by
   simp only [ProtocolFamily.realGame, prvSimExperiment, evaluatorToPrvSim, pmf_norm]
   refine congrArg _ (funext fun c => congrArg _ (funext fun ch => ?_))
@@ -365,8 +367,8 @@ theorem realGame_evaluator_eq (hproj : G.encode = projectiveEncode) (hcorrect : 
 theorem idealGame_oneSidedEvaluator_eq (samp : ℕ → ProbComp (Params G))
     (Z : Environment (oneSidedFamily G) {1}) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
     (n : ℕ) :
-    (oneSidedFamily G).idealGame (fun n => ProbComp.eval (samp n)) {1}
-        (oneSidedEvaluatorSim G Φ S) Z n =
+    (oneSidedFamily G).idealGame (fun _ c => oneSidedFunctionality G c)
+        (fun n => ProbComp.eval (samp n)) {1} (oneSidedEvaluatorSim G Φ S) Z n =
       ProbComp.eval (prvSimExperiment G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) false) := by
   rw [eval_prvSimExperiment_oneSidedEvaluatorToPrvSim, ← idealGame_evaluator_eq]
   simp only [ProtocolFamily.idealGame, liftEvaluatorEnv, idealJoint, oneSidedFunctionality,
@@ -379,7 +381,8 @@ correct and its encoding is `projectiveEncode`. -/
 theorem realGame_oneSidedEvaluator_eq (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     {n : ℕ} (hn : 0 < n) (samp : ℕ → ProbComp (Params G)) (Z : Environment (oneSidedFamily G) {1})
     (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) :
-    (oneSidedFamily G).realGame (fun n => ProbComp.eval (samp n)) {1} Z n =
+    (oneSidedFamily G).realGame (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+        (fun n => ProbComp.eval (samp n)) {1} Z n =
       ProbComp.eval (prvSimExperiment G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) true) := by
   rw [eval_prvSimExperiment_oneSidedEvaluatorToPrvSim, ← realGame_evaluator_eq hproj hcorrect hn]
   simp only [ProtocolFamily.realGame, liftEvaluatorEnv, realJoint_oneSided_evaluator,
@@ -711,9 +714,11 @@ against `S n`, when `G` is correct and its encoding is `projectiveEncode`. -/
 theorem advantage_oneSidedEvaluator_eq (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     {n : ℕ} (hn : 0 < n) (samp : ℕ → ProbComp (Params G)) (Z : Environment (oneSidedFamily G) {1})
     (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) :
-    Game.advantage ((oneSidedFamily G).realGame (fun n => ProbComp.eval (samp n)) {1} Z n)
-        ((oneSidedFamily G).idealGame (fun n => ProbComp.eval (samp n)) {1}
-          (oneSidedEvaluatorSim G Φ S) Z n) =
+    Game.advantage
+        ((oneSidedFamily G).realGame (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+          (fun n => ProbComp.eval (samp n)) {1} Z n)
+        ((oneSidedFamily G).idealGame (fun _ c => oneSidedFunctionality G c)
+          (fun n => ProbComp.eval (samp n)) {1} (oneSidedEvaluatorSim G Φ S) Z n) =
       prvSimAdvantage G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) := by
   rw [realGame_oneSidedEvaluator_eq hproj hcorrect hn samp Z Φ S,
     idealGame_oneSidedEvaluator_eq samp Z Φ S n, Game.advantage_comm]
@@ -726,8 +731,11 @@ of the reduction `evaluatorToPrvSim samp Z` against `S n`, when `G` is correct a
 theorem advantage_evaluator_eq (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     {n : ℕ} (hn : 0 < n) (samp : ℕ → ProbComp (Params G)) (Z : Environment (family G) {1})
     (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) :
-    Game.advantage ((family G).realGame (fun n => ProbComp.eval (samp n)) {1} Z n)
-        ((family G).idealGame (fun n => ProbComp.eval (samp n)) {1} (evaluatorSim G Φ S) Z n) =
+    Game.advantage
+        ((family G).realGame (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+          (fun n => ProbComp.eval (samp n)) {1} Z n)
+        ((family G).idealGame (fun _ c => functionality G c)
+          (fun n => ProbComp.eval (samp n)) {1} (evaluatorSim G Φ S) Z n) =
       prvSimAdvantage G Φ n (S n) (evaluatorToPrvSim samp Z n) := by
   rw [realGame_evaluator_eq hproj hcorrect hn samp Z Φ S,
     idealGame_evaluator_eq samp Z Φ S n, Game.advantage_comm]
@@ -741,12 +749,14 @@ private theorem oneSided_semiHonestSecure_of_pos_perfect {setup : ℕ → PMF (P
     (h : ∀ {n : ℕ}, 0 < n → ∀ c x,
       ProbComp.eval (idealJoint (oneSidedFunctionality G c) I (S n c) x) =
         (oneSidedProtocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) I x) :
-    (oneSidedFamily G).SemiHonestSecure setup I (oneSidedEncoding G encFn) := by
+    (oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => oneSidedFunctionality G c) setup I (oneSidedEncoding G encFn) := by
   refine ⟨S, hS, fun Z _ => ?_⟩
   refine negligible_of_eventually_le negligible_zero ?_
   filter_upwards [Filter.eventually_gt_atTop 0] with n hn
-  have heq : (oneSidedFamily G).realGame setup I Z n =
-      (oneSidedFamily G).idealGame setup I S Z n := by
+  have heq : (oneSidedFamily G).realGame (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      setup I Z n =
+      (oneSidedFamily G).idealGame (fun _ c => oneSidedFunctionality G c) setup I S Z n := by
     simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, h hn]
   rw [heq, Game.advantage_self]
 
@@ -754,7 +764,8 @@ private theorem oneSided_semiHonestSecure_of_pos_perfect {setup : ℕ → PMF (P
 correctness at `n ≥ 1`. -/
 private theorem hybridSemiHonestSecure_oneSided_empty {encFn : Fn ↪ List Bool}
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
-    (oneSidedFamily G).SemiHonestSecure setup ∅ (oneSidedEncoding G encFn) :=
+    (oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => oneSidedFunctionality G c) setup ∅ (oneSidedEncoding G encFn) :=
   oneSided_semiHonestSecure_of_pos_perfect (SimulatorFamily.isPPT_empty _)
     (fun hn c x => idealJoint_oneSided_empty hproj hcorrect hn c x)
 
@@ -763,7 +774,8 @@ corrupted) from correctness at `n ≥ 1` and polynomial-time scheme algorithms. 
 private theorem hybridSemiHonestSecure_oneSided_univ {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (setup : ℕ → PMF (Params G)) :
-    (oneSidedFamily G).SemiHonestSecure setup Finset.univ (oneSidedEncoding G encFn) :=
+    (oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => oneSidedFunctionality G c) setup Finset.univ (oneSidedEncoding G encFn) :=
   oneSided_semiHonestSecure_of_pos_perfect (isPPT_oneSidedFullSim heff hproj)
     (fun hn c x => idealJoint_oneSidedFullSim hproj hcorrect hn c x)
 
@@ -794,7 +806,8 @@ theorem Scheme.PrvSimSecureUniversal.yaoOneSidedHybridSemiHonestSecure_evaluator
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) :
-    (Yao.oneSidedFamily G).SemiHonestSecure (fun n => ProbComp.eval (samp n)) {1}
+    (Yao.oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.oneSidedFunctionality G c) (fun n => ProbComp.eval (samp n)) {1}
       (Yao.oneSidedEncoding G encFn) := by
   obtain ⟨S, hS, hsec⟩ := hG
   refine ⟨Yao.oneSidedEvaluatorSim G Φ S, Yao.isPPT_oneSidedEvaluatorSim hinLen hΦ hS,
@@ -828,7 +841,8 @@ theorem Scheme.PrvSimSecureUniversal.yaoOneSidedHybridSemiHonestSecure {encFn : 
     (heff : G.IsEfficient encFn) (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) (I : Finset (Fin 2)) :
-    (Yao.oneSidedFamily G).SemiHonestSecure (fun n => ProbComp.eval (samp n)) I
+    (Yao.oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.oneSidedFunctionality G c) (fun n => ProbComp.eval (samp n)) I
       (Yao.oneSidedEncoding G encFn) := by
   have hcases : ∀ J : Finset (Fin 2), J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by decide
   rcases hcases I with rfl | rfl | rfl | rfl
@@ -859,7 +873,8 @@ theorem Scheme.PrvSimSecureUniversal.yaoHybridSemiHonestSecure_evaluator
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) :
-    (Yao.family G).SemiHonestSecure (fun n => ProbComp.eval (samp n)) {1}
+    (Yao.family G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.functionality G c) (fun n => ProbComp.eval (samp n)) {1}
       (Yao.encoding G encFn) := by
   obtain ⟨S, hS, hsec⟩ := hG
   refine ⟨Yao.evaluatorSim G Φ S, Yao.isPPT_evaluatorSim hinLen hΦ hS, fun Z hZ => ?_⟩
@@ -889,7 +904,8 @@ theorem Scheme.PrvSimSecureUniversal.yaoHybridSemiHonestSecure {encFn : Fn ↪ L
     (heff : G.IsEfficient encFn) (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) (i : Fin 2) :
-    (Yao.family G).SemiHonestSecure (fun n => ProbComp.eval (samp n)) {i}
+    (Yao.family G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.functionality G c) (fun n => ProbComp.eval (samp n)) {i}
       (Yao.encoding G encFn) := by
   fin_cases i
   · exact Yao.hybridSemiHonestSecure_garbler heff.coins hproj hcorrect _

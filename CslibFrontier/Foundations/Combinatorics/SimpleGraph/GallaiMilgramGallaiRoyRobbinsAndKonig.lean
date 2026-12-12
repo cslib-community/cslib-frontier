@@ -69,7 +69,8 @@ Scope and design notes:
   `assert_not_exists Complex`) with 100% computable newly introduced public definitions.
 - Standard graph and matrix concepts are reused directly from Mathlib and `CslibFrontier`:
   `SimpleGraph.IsIndepSet` / `SimpleGraph.indepNum`, `SimpleGraph.IsVertexCover` /
-  `SimpleGraph.vertexCoverNum`, `SimpleGraph.Subgraph.IsMatching` / `IsMaximumMatching`,
+  `SimpleGraph.vertexCoverNum`, `SimpleGraph.Subgraph.IsMatching` /
+  `Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching`,
   `SimpleGraph.lineGraph` (`Colorable` / `chromaticNumber`), and `PEquiv.toMatrix`. Bipartite
   `Δ`-edge-coloring is derived directly from
   `Cslib.Combinatorics.Choosability.galvin_simpleGraph_edgeChoosable_maxDegree`
@@ -95,6 +96,7 @@ assert_not_exists Complex
 namespace Cslib.Combinatorics.GallaiMilgramRobbins
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 
 universe u
 
@@ -1731,7 +1733,7 @@ theorem gallai_indepNum_add_vertexCoverNum {V : Type u} [Fintype V] (G : SimpleG
 `ν(G) + ρ(G) = |V|` for any maximum matching `M` of `G`. -/
 theorem gallai_maxMatch_add_minEdgeCoverCard {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hdeg : ∀ v : V, 1 ≤ G.degree v)
-    {Msub : G.Subgraph} (hMsub : Msub.IsMaximumMatching) :
+    {Msub : G.Subgraph} (hMsub : IsMaximumMatching Msub) :
     Msub.edgeSet.ncard + minEdgeCoverCard G = Fintype.card V := by
   classical
   have hspec := minEdgeCoverCard_spec G hdeg
@@ -1912,7 +1914,7 @@ every maximum matching `M` satisfies `ν(G) = τ(G)` (derived via
 `α(G) = ρ(G)`. -/
 theorem konig_egervary_bipartite_duality {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hbip : G.IsBipartite)
-    {M : G.Subgraph} (hM : M.IsMaximumMatching) :
+    {M : G.Subgraph} (hM : IsMaximumMatching M) :
     (M.edgeSet.ncard : ℕ∞) = G.vertexCoverNum ∧
       ((∀ v : V, 1 ≤ G.degree v) → G.indepNum = minEdgeCoverCard G) := by
   have hmain : (M.edgeSet.ncard : ℕ∞) = G.vertexCoverNum := by

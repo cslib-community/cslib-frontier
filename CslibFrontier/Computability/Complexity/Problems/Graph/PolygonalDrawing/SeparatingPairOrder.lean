@@ -41,6 +41,8 @@ public section
 
 namespace Cslib.Complexity.Graph.PolygonalDrawing
 
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
+
 /-- Three choices through a separating pair occur in opposite orders at its two marked
 ends. Each choice is either a direct indexed edge or a pair of prescribed darts admitting
 a connecting path in its own induced vertex set. These sets avoid the two ends and are
@@ -290,7 +292,7 @@ private theorem separatorSide_rank_interval_at_terminal {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u v t : ℕ} (s : {w : ℕ // w ≠ t}) (ht : t ∈ G.vertices) (hs : s.val ∈ G.vertices)
     (hpair : ∀ w, w ≠ t ∧ w ≠ s.val ↔ w ≠ u ∧ w ≠ v) (hm : marked t)
     (C : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v}).ConnectedComponent)
@@ -369,7 +371,7 @@ theorem HasRegularContacts.exists_separatorSide_rank_interval {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u v z : ℕ} (hu : u ∈ G.vertices) (hv : v ∈ G.vertices) (huv : u ≠ v)
     (hz : z = u ∨ z = v) (hm : marked z)
     (C : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v}).ConnectedComponent)
@@ -392,7 +394,7 @@ private theorem piece_rank_interval {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (hz : z = u ∨ z = v.val) (hm : marked z)
     (piece : G.SeparatorPiece u v) (o w : Dart G) (ho : o.vertex = z) (hw : w.vertex = z)
@@ -422,7 +424,7 @@ private theorem HasRegularContacts.rotationDistance_lt_iff_of_piece_representati
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (hz : z = u ∨ z = v.val) (hm : marked z)
     (port : ↥(G.separatorPieces u v) → Dart G)
@@ -461,7 +463,7 @@ private theorem HasRegularContacts.rotationDistance_lt_iff_of_separatorSide {G H
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (C : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent)
     {A : PolygonalDrawing H} {s : RotationSystem H} (hA : A.Realizes s) (lift : Dart H ↪ Dart G)
@@ -614,7 +616,7 @@ private theorem HasRegularContacts.formPerm_separatorPiece_eq {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (hz : z = u ∨ z = v.val) (hm : marked z) (piece : G.SeparatorPiece u v)
     (o cut : Dart G) (ho : o.vertex = z) (hc : cut.vertex = z)
@@ -649,7 +651,7 @@ theorem HasRegularContacts.separatorSide_tail_eq {G H : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (C : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent)
     {A : PolygonalDrawing H} {s : RotationSystem H} (hA : A.Realizes s) (lift : Dart H ↪ Dart G)
@@ -702,7 +704,7 @@ private theorem HasRegularContacts.separatorPieces_tail_eq {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (hz : z = u ∨ z = v.val) (hm : marked z)
     (o : ↥(G.separatorPieces u v)) (port : ↥(G.separatorPieces u v) → Dart G)
@@ -770,7 +772,7 @@ theorem HasRegularContacts.exists_separatorPiece_order {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (o : ↥(G.separatorPieces u v)) :
     let ι := ↥(G.separatorPieces u v)

@@ -26,7 +26,7 @@ These facts are used both for Galois rings (`GaloisRing.residue`, reduction modu
 ## Main results
 
 * `AdjoinRoot.natCard_of_monic`: the cardinality of a monic quotient is a power of the base count.
-* `AdjoinRoot.map_mk`: the class of `P` maps to the class of `P.map φ`.
+* `Cslib.ForMathlib.AdjoinRoot.map_mk`: the class of `P` maps to the class of `P.map φ`.
 * `AdjoinRoot.map_surjective_of_surjective`: reducing the coefficients is surjective when `φ` is.
 * `AdjoinRoot.map_eq_zero_iff`: an element of `R[X] / (g)` vanishes in `S[X] / (g.map φ)` exactly
   when the coefficients of its reduced representative do.
@@ -45,6 +45,14 @@ theorem natCard_of_monic (hg : g.Monic) :
     Nat.card (AdjoinRoot g) = Nat.card R ^ g.natDegree := by
   rw [Nat.card_congr (powerBasisAux' hg).equivFun.toEquiv, Nat.card_fun, Nat.card_fin]
 
+end AdjoinRoot
+
+namespace Cslib.ForMathlib.AdjoinRoot
+
+open _root_.AdjoinRoot
+
+variable {R S : Type*} [CommRing R] [CommRing S] (φ : R →+* S) {g : R[X]}
+
 /-- Reducing the coefficients maps the class of `P` to the class of `P.map φ`. -/
 theorem map_mk (q : S[X]) (h : q ∣ g.map φ) (P : R[X]) :
     map φ g q h (mk g P) = mk q (P.map φ) := by
@@ -54,13 +62,19 @@ theorem map_mk (q : S[X]) (h : q ∣ g.map φ) (P : R[X]) :
     · simp only [RingHom.comp_apply, mk_X, map_root, coe_mapRingHom, Polynomial.map_X]
   exact congrArg (fun F : R[X] →+* AdjoinRoot q => F P) this
 
+end Cslib.ForMathlib.AdjoinRoot
+
+namespace AdjoinRoot
+
+variable {R S : Type*} [CommRing R] [CommRing S] (φ : R →+* S) {g : R[X]}
+
 /-- Reducing the coefficients is surjective when `φ` is. -/
 theorem map_surjective_of_surjective (q : S[X]) (h : q ∣ g.map φ)
     (hφ : Function.Surjective φ) : Function.Surjective (map φ g q h) := by
   intro y
   obtain ⟨Q, rfl⟩ := mk_surjective y
   obtain ⟨P, rfl⟩ := Polynomial.map_surjective φ hφ Q
-  exact ⟨mk g P, map_mk φ q h P⟩
+  exact ⟨mk g P, Cslib.ForMathlib.AdjoinRoot.map_mk φ q h P⟩
 
 /-- **An element vanishes after reducing the coefficients** of a monic `g` exactly when the
 coefficients of its representative of degree below `deg g` do: that representative reduces to a
@@ -77,7 +91,7 @@ theorem map_eq_zero_iff [Nontrivial S] (hg : g.Monic) {q : S[X]} (h : q ∣ g.ma
   have hdeg : (P.map φ).degree < (g.map φ).degree := by
     rw [hg.degree_map]
     exact degree_map_le.trans_lt (degree_modByMonic_lt _ hg)
-  rw [← hx, map_mk, mk_eq_zero]
+  rw [← hx, Cslib.ForMathlib.AdjoinRoot.map_mk, mk_eq_zero]
   refine Iff.trans ⟨fun hdvd => by_contra fun h0 =>
     (hg.map φ).not_dvd_of_degree_lt h0 hdeg hdvd, fun h0 => h0 ▸ dvd_zero _⟩
     ⟨fun h0 i => by rw [← coeff_map, h0, coeff_zero],
