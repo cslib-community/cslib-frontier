@@ -272,15 +272,15 @@ tuple is the normalized marginal of the averaged checked branch in the prior fib
 theorem quantumMarginalGivenMap_bobTranscriptProjection [DecidableEq Y] {U : Type*}
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
-    {ρ : (Info × Answer) × (Fin m → Option Y) → Matrix ι ι ℂ}
-    (hρ : ∀ z, IsDensityMatrix (ρ z))
-    (hbranch : ∀ (t : Info) (a : C → A) (b : C → B) (y : Fin m → Option Y),
+    {ρ : (Fin m → Option Y) → Matrix ι ι ℂ}
+    (t : Info) (a : C → A) (b : C → B)
+    (hbranch : ∀ y : Fin m → Option Y,
       ((t, a, b), y) ∈ (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
         (bobTranscriptProjection C e)).support →
-      ρ ((t, a, b), y) = normalizeDensity (partialTraceRight (pureState
+      ρ y = normalizeDensity (partialTraceRight (pureState
         (S.averagedCheckedVector C (aliceQuestionsGivenInfo G α C t)
           (PMF.pure (completeBobQuestions C e t y)) a b))))
-    (t : Info) (a : C → A) (b : C → B) (f : (Fin m → Option Y) → U) (u : U)
+    (f : (Fin m → Option Y) → U) (u : U)
     (ht : (t, a, b) ∈ ((((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
       (bobTranscriptProjection C e)).map Prod.fst).support)
     (hu : u ∈ ((conditionalSnd
@@ -290,7 +290,7 @@ theorem quantumMarginalGivenMap_bobTranscriptProjection [DecidableEq Y] {U : Typ
       (bobTranscriptProjection C e)
     let p := pi fun j : Fin m => bobQuestionGivenInfo G α C t (e j)
     let q := (conditionalSnd (p.map fun y => (f y, y)) u).map (completeBobQuestions C e t)
-    quantumMarginalGivenMap (conditionalSnd P (t, a, b)) (fun y => ρ ((t, a, b), y)) f u =
+    quantumMarginalGivenMap (conditionalSnd P (t, a, b)) ρ f u =
       normalizeDensity (partialTraceRight (pureState
         (S.averagedCheckedVector C (aliceQuestionsGivenInfo G α C t) q a b))) := by
   classical
@@ -301,7 +301,7 @@ theorem quantumMarginalGivenMap_bobTranscriptProjection [DecidableEq Y] {U : Typ
     (aliceQuestionsGivenInfo G α C) (infoLaw G α C)
     (fun t i => bobQuestionGivenInfo G α C t (e i))
     (fun t y => PMF.pure (completeBobQuestions C e t y)) (anchoredInfoWins G α C)
-    hwin hρ hbranch' t a b f u ht hu
+    hwin t a b hbranch' f u ht hu
   rw [hP] at h
   exact h
 
@@ -552,15 +552,15 @@ tuple is the normalized marginal of the averaged checked branch in the prior fib
 theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : Type*}
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
-    {ρ : (Info × Answer) × (Fin m → Option X) → Matrix κ κ ℂ}
-    (hρ : ∀ z, IsDensityMatrix (ρ z))
-    (hbranch : ∀ (t : Info) (a : C → A) (b : C → B) (x : Fin m → Option X),
+    {ρ : (Fin m → Option X) → Matrix κ κ ℂ}
+    (t : Info) (a : C → A) (b : C → B)
+    (hbranch : ∀ x : Fin m → Option X,
       ((t, a, b), x) ∈ (((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
         (aliceTranscriptProjection C e)).support →
-      ρ ((t, a, b), x) = normalizeDensity (partialTraceLeft (pureState
+      ρ x = normalizeDensity (partialTraceLeft (pureState
         (S.averagedCheckedVector C (PMF.pure (completeAliceQuestions C e t x))
           (bobQuestionsGivenInfo G α C t) a b))))
-    (t : Info) (a : C → A) (b : C → B) (f : (Fin m → Option X) → U) (u : U)
+    (f : (Fin m → Option X) → U) (u : U)
     (ht : (t, a, b) ∈ ((((transcriptLaw G α C S).filter (winsOnChecked G α C) hs).map
       (aliceTranscriptProjection C e)).map Prod.fst).support)
     (hu : u ∈ ((conditionalSnd
@@ -570,7 +570,7 @@ theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : T
       (aliceTranscriptProjection C e)
     let p := pi fun j : Fin m => aliceGivenMessage G.questions α (t.halves (e j))
     let q := (conditionalSnd (p.map fun x => (f x, x)) u).map (completeAliceQuestions C e t)
-    quantumMarginalGivenMap (conditionalSnd P (t, a, b)) (fun x => ρ ((t, a, b), x)) f u =
+    quantumMarginalGivenMap (conditionalSnd P (t, a, b)) ρ f u =
       normalizeDensity (partialTraceLeft (pureState
         (S.averagedCheckedVector C q (bobQuestionsGivenInfo G α C t) a b))) := by
   classical
@@ -581,23 +581,18 @@ theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : T
   let Ps := ((transcriptLaw G.swap α C S.swap).filter (winsOnChecked G.swap α C) hss).map
     (bobTranscriptProjection C e)
   change Ps = P.map g at hPs
-  let ρs := ρ ∘ g.symm
-  have hρs : ∀ z, IsDensityMatrix (ρs z) := fun z => hρ (g.symm z)
-  have hbranch_s (ts : SwappedInfo) (bs : C → B) (as : C → A) (x : Fin m → Option X)
-      (hx : ((ts, bs, as), x) ∈ Ps.support) :
-      ρs ((ts, bs, as), x) = normalizeDensity (partialTraceRight (pureState
-        (S.swap.averagedCheckedVector C (aliceQuestionsGivenInfo G.swap α C ts)
-          (PMF.pure (completeBobQuestions C e ts x)) bs as))) := by
-    let t' := (swapInfo (X := X) (Y := Y) C).symm ts
-    have ht' : swapInfo C t' = ts := (swapInfo (X := X) (Y := Y) C).apply_symm_apply ts
-    have hx' : ((t', as, bs), x) ∈ P.support := by
-      rw [hPs, PMF.mem_support_iff, map_equiv_apply] at hx
-      exact (PMF.mem_support_iff _ _).mpr hx
-    change ρ ((t', as, bs), x) = _
-    rw [hbranch t' as bs x hx', ← ht', aliceQuestionsGivenInfo_swap]
+  have hbranch_s (x : Fin m → Option X) (hx : ((swapInfo C t, b, a), x) ∈ Ps.support) :
+      ρ x = normalizeDensity (partialTraceRight (pureState
+        (S.swap.averagedCheckedVector C (aliceQuestionsGivenInfo G.swap α C (swapInfo C t))
+          (PMF.pure (completeBobQuestions C e (swapInfo C t) x)) b a))) := by
+    have hx' : ((t, a, b), x) ∈ P.support := by
+      change Ps (g ((t, a, b), x)) ≠ 0 at hx
+      rw [hPs, map_equiv_apply, Equiv.symm_apply_apply] at hx
+      exact hx
+    rw [hbranch x hx', aliceQuestionsGivenInfo_swap]
     change _ = normalizeDensity (partialTraceRight (pureState
-      (S.swap.averagedCheckedVector C (bobQuestionsGivenInfo G α C t')
-        (PMF.pure (completeAliceQuestions C e t' x)) bs as)))
+      (S.swap.averagedCheckedVector C (bobQuestionsGivenInfo G α C t)
+        (PMF.pure (completeAliceQuestions C e t x)) b a)))
     rw [QuantumStrategy.partialTraceRight_averagedCheckedVector_swap]
   have hmarg : Ps.map Prod.fst = (P.map Prod.fst).map labelSwap := by
     simp only [hPs, PMF.map_comp]
@@ -609,10 +604,9 @@ theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : T
   rw [← hPs] at hcond
   change conditionalSnd Ps (swapInfo C t, b, a) = conditionalSnd P (t, a, b) at hcond
   have hus : u ∈ ((conditionalSnd Ps (swapInfo C t, b, a)).map f).support := hcond.symm ▸ hu
-  have he := quantumMarginalGivenMap_bobTranscriptProjection G.swap α C S.swap e hss hρs
-    hbranch_s (swapInfo C t) b a f u hts hus
-  change quantumMarginalGivenMap (conditionalSnd Ps (swapInfo C t, b, a))
-    (fun x => ρs ((swapInfo C t, b, a), x)) f u = _ at he
+  have he := quantumMarginalGivenMap_bobTranscriptProjection G.swap α C S.swap e hss
+    (swapInfo C t) b a hbranch_s f u hts hus
+  change quantumMarginalGivenMap (conditionalSnd Ps (swapInfo C t, b, a)) ρ f u = _ at he
   rw [hcond, aliceQuestionsGivenInfo_swap] at he
   have hk (i : Fin m) : bobQuestionGivenInfo G.swap α C (swapInfo C t) (e i) =
       aliceGivenMessage G.questions α (t.halves (e i)) := by
@@ -623,10 +617,6 @@ theorem quantumMarginalGivenMap_aliceTranscriptProjection [DecidableEq X] {U : T
   change _ = normalizeDensity (partialTraceRight (pureState
     (S.swap.averagedCheckedVector C (bobQuestionsGivenInfo G α C t) q b a))) at he
   rw [QuantumStrategy.partialTraceRight_averagedCheckedVector_swap] at he
-  have hr : (fun x => ρs ((swapInfo C t, b, a), x)) = fun x => ρ ((t, a, b), x) := by
-    funext x
-    exact congrArg ρ (g.symm_apply_apply ((t, a, b), x))
-  rw [hr] at he
   exact he
 
 end Cslib.PCP.AnchoredDependency

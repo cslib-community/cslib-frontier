@@ -1104,7 +1104,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   refine ⟨hW, ρ, hρ, hbranch, ?_⟩
   rintro ⟨t, a, b⟩ ht u hu
   have he := quantumMarginalGivenMap_aliceTranscriptProjection acceptingGame half C S e
-    hW hρ hbranch t a b (fun _ => ()) u ht hu
+    hW t a b (hbranch t a b) (fun _ => ()) u ht hu
   change Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P (t, a, b))
     (fun x => ρ ((t, a, b), x)) (fun _ => ()) u = _ at he
   rw [← S.partialTraceLeft_pureState_normalizedCheckedVector] at he

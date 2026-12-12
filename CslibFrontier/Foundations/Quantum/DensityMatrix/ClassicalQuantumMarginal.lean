@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
 import CslibFrontier.Probability.Conditioning.Observation
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Marginalizing classical–quantum states
@@ -39,7 +38,7 @@ namespace Cslib.Quantum
 
 open Matrix Finset
 open Cslib.Probability.PMF
-  (conditionalSnd map_equiv_apply map_fst_map_prodMk map_apply_of_injective)
+  (conditionalSnd map_equiv_apply map_fst_map_prodMk)
 
 variable {ι κ X Y Z : Type*}
 variable [Fintype X] [DecidableEq Y]
