@@ -91,9 +91,6 @@ theorem test_updateWork_expect_bounds_tinyU :
             (encodeKey 0 2 testN θ u).fac = (encodeKey 0 2 testN θ x).fac} ≤
             4 * (slabScale testN) ^ 10 ∧ 2 ≤ #B ∧ #B ≤ z2CapKick 0 testN then
          (bktSubWork 0 2 testN 26 θ B : ℝ) else 0)) ≤ 160 := by
-  have h2_le : #(Finset.univ : Finset (Fin 2)) ≤ 2 * testN := by
-    simp only [Finset.card_univ, Fintype.card_fin]
-    exact two_le_testN.trans (Nat.le_mul_of_pos_left testN (by decide))
   have hbkt : #(Finset.univ : Finset (Fin 2)) ≤ bktCapKick testN := by
     unfold bktCapKick
     simp only [Finset.card_univ, Fintype.card_fin]
@@ -103,7 +100,7 @@ theorem test_updateWork_expect_bounds_tinyU :
   exact ⟨expect_minValidSalt_succ_le (c := 0) le_rfl 25 (zeroTheta 2) Finset.univ hcap,
     expect_sPrefUpdateWork_z2Cap_le (c := 0) le_rfl (fun _ _ => Finset.univ) (fun _ _ => 0),
     expect_sPrefUpdateWork_le (c := 0) le_rfl (fun _ _ => Finset.univ) (fun _ _ => 0),
-    expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => Finset.univ) (fun _ => h2_le)
+    expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => Finset.univ)
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => 0) (fun _ _ => rfl) (fun _ _ => rfl)⟩
 
 private theorem zero_lt_four_mul_testN : 0 < 4 * testN :=
@@ -290,15 +287,12 @@ example :
     0 < fZone1 (bktCapKick testN) (zeroTheta (4 * testN)) ∧
     0 < fZone2 (zeroTheta (4 * testN)) := by
   intro fZone1 fZone2
-  have hp_le : #pair0TestN ≤ 2 * testN := by
-    rw [card_pair0TestN]
-    exact two_le_testN.trans (Nat.le_mul_of_pos_left testN (by decide))
   obtain ⟨hz2, hbkt, hcub, hsc⟩ := testN_branch_bounds
   have hcap : #pair0TestN ≤ z2CapKick 0 testN := card_pair0TestN.symm ▸ hz2
   refine ⟨expect_minValidSalt_succ_le (c := 0) le_rfl 25 (zeroTheta (4 * testN)) pair0TestN hcap,
     expect_sPrefUpdateWork_z2Cap_le (c := 0) le_rfl (fun _ _ => pair0TestN) (fun _ _ => zeroKey4),
     expect_sPrefUpdateWork_le (c := 0) le_rfl (fun _ _ => pair0TestN) (fun _ _ => zeroKey4),
-    expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => pair0TestN) (fun _ => hp_le)
+    expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => pair0TestN)
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => zeroKey4) (fun _ _ => rfl) (fun _ _ => rfl),
     ?_, ?_, ?_⟩
   · dsimp only [fZone1]

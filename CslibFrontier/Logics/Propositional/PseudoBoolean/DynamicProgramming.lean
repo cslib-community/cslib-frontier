@@ -115,7 +115,7 @@ theorem isGreatest_of_checkRed (hE : Encodes F f feas val) {lb : ℤ}
     (hc : P.conclusion = .bounds (some lb) q (some lb) asg) :
     IsGreatest (val '' feas) (-lb) := by
   obtain ⟨hle, a, ha, hge⟩ := hE.bounds_of_checkRed h hc
-  exact ⟨⟨a, ha, le_antisymm (hle a ha) hge⟩, by rintro _ ⟨b, hb, rfl⟩; exact hle b hb⟩
+  exact ⟨⟨a, ha, le_antisymm (hle a ha) hge⟩, fun _ ⟨b, hb, h⟩ => h ▸ hle b hb⟩
 
 /-- **An accepted proof of `BOUNDS -k : q -k` certifies the natural optimum `k`** of an encoded
 maximization problem with natural values. -/
@@ -124,7 +124,9 @@ theorem isGreatest_natCast_of_checkRed (hE : Encodes F f feas val) {g : α → �
     (hc : P.conclusion = .bounds (some (-k)) q (some (-k)) asg) :
     IsGreatest (g '' feas) k := by
   obtain ⟨⟨a, ha, hv⟩, hub⟩ := hE.isGreatest_of_checkRed h hc
-  refine ⟨⟨a, ha, by rw [hg] at hv; simpa using hv⟩, ?_⟩
+  refine ⟨⟨a, ha, by
+    rw [hg] at hv
+    simpa using hv⟩, ?_⟩
   rintro _ ⟨b, hb, rfl⟩
   have := hub ⟨b, hb, rfl⟩
   rw [hg, neg_neg] at this
@@ -345,7 +347,8 @@ theorem mem_exactLayer_iff {State Choice : Type*} [Nonempty Choice]
       refine ⟨Function.update c i b, fun j hj => ?_, ?_⟩
       · rcases eq_or_ne j i with rfl | hne
         · rwa [Function.update_self]
-        · rw [Function.update_of_ne hne]; exact hc j (by omega)
+        · rw [Function.update_of_ne hne]
+          exact hc j (by omega)
       · rw [hss, Function.update_self,
           stateOf_congr hs0 hss fun j hj => Function.update_of_ne (Nat.ne_of_lt hj) _ _]
     · rintro ⟨c, hc, rfl⟩
@@ -362,7 +365,10 @@ private theorem runFrom_stateOf {State Choice : Type*} {step : ℕ → State →
     (hss : ∀ c i, stateOf c (i + 1) = step i (stateOf c i) (c i))
     {c : ℕ → Choice} {n : ℕ} :
     ∀ {k i : ℕ}, i + k = n → runFrom step c k i (stateOf c i) = stateOf c n
-  | 0, i, hi => by simp only [Nat.add_zero] at hi; subst hi; rfl
+  | 0, i, hi => by
+    simp only [Nat.add_zero] at hi
+    subst hi
+    rfl
   | k + 1, i, hi => by
     simp only [runFrom, ← hss]
     exact runFrom_stateOf hss (by omega)
@@ -396,7 +402,9 @@ theorem forall_not_liveStates_iff {State Choice : Type*} [DecidableEq State]
     (accept := accept) (n := n) (finish := fun c i s => runFrom step c (n - i) i s)
     (fun _ hs hc => (hsucc _ _).2 ⟨_, hs, _, hc, rfl⟩)
     (fun _ _ => by simp [runFrom])
-    (fun c i hil s => by rw [show n - i = (n - (i + 1)) + 1 by omega]; rfl)
+    (fun c i hil s => by
+      rw [show n - i = (n - (i + 1)) + 1 by omega]
+      rfl)
     (n - (j + 1)) (i := j + 1) (by omega) (state := st)
   constructor
   · rintro hall ⟨c, hc, hcj, hfin⟩
@@ -414,10 +422,14 @@ theorem forall_not_liveStates_iff {State Choice : Type*} [DecidableEq State]
     have hcj : c j = b := by simp [c]
     refine hns ⟨c, fun x hx => ?_, hcj, ?_⟩
     · by_cases h : x < j
-      · rw [h1 x h]; exact hc₁ x h
+      · rw [h1 x h]
+        exact hc₁ x h
       · by_cases h' : x = j
-        · subst h'; rw [hcj]; exact hb
-        · rw [h2 x (by omega) hx]; exact hc₂ x (by omega) hx
+        · subst h'
+          rw [hcj]
+          exact hb
+        · rw [h2 x (by omega) hx]
+          exact hc₂ x (by omega) hx
     · rw [← runFrom_stateOf hss (i := j + 1) (k := n - (j + 1)) (by omega), hss, hcj,
         stateOf_congr hs0 hss h1, runFrom_congr fun x hlo hhi => h2 x hlo (by omega)]
       exact hfin

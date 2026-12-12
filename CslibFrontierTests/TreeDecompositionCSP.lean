@@ -648,4 +648,22 @@ example :
   rw [hsz, show singleVarCSP.vars.length = 1 by decide, show singleVarCSP.length = 1 by rfl] at hle
   exact ⟨r, C, prog, steps, hex, hle⟩
 
+/-- Concrete external-module checks for `DecidableRel` on `primalGraph` / `activePrimalGraph`,
+`CSP.subtreeSatCount_eq`, and `CSP.mem_subtreeSatSet`. -/
+example :
+    diamondCSP.primalGraph.Adj 0 1 ∧
+    ¬ diamondCSP.primalGraph.Adj 2 3 ∧
+    (activePairCSP.activePrimalGraph).Adj ⟨0, by decide⟩ ⟨1, by decide⟩ ∧
+    CSP.subtreeSatCount (constSem true) emptyScopeCSP {0, 1} {0} ∅ (fun _ => 0) =
+      (CSP.subtreeSatSet (constSem true) emptyScopeCSP {0, 1} {0} ∅ (fun _ => 0)).card ∧
+    (fun _ => (0 : Fin 2)) ∈
+      CSP.subtreeSatSet (constSem true) emptyScopeCSP {0, 1} {0} ∅ (fun _ => 0) := by
+  refine ⟨by decide, by decide, by decide,
+    CSP.subtreeSatCount_eq (constSem true) emptyScopeCSP {0, 1} {0} ∅ (fun _ => 0), ?_⟩
+  rw [CSP.mem_subtreeSatSet]
+  refine ⟨fun _ hv => by simp at hv, fun c hc _ => ?_⟩
+  simp only [emptyScopeCSP, List.mem_singleton] at hc
+  subst hc
+  rfl
+
 end Cslib.Tests.TreeDecompositionCSP
