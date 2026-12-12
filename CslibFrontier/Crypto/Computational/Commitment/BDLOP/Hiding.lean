@@ -28,7 +28,7 @@ Proves both concrete and asymptotic computational hiding for systematic BDLOP co
 
 * `bdlop_hiding_advantage_le_moduleLWE`: exact game-equivalence reduction bounding the concrete
   hiding advantage between `bdlopHidingGame` and `bdlopUniformGame` by `ModuleLWE.advantage` via
-  `bdlopHidingReduction`.
+  `bdlopFromLWESample`.
 * `bdlop_hiding_indistinguishable_uniform`: asymptotic indistinguishability of encoded real BDLOP
   commitments (`bdlopHidingEnsemble`) from independent uniform commitments (`bdlopUniformEnsemble`)
   via the uniform strict-PPT word processor `bdlopHidingWordProc`.
@@ -39,9 +39,9 @@ Proves both concrete and asymptotic computational hiding for systematic BDLOP co
 
 * `Cslib.Crypto.bdlopHidingGame`, `Cslib.Crypto.bdlopUniformGame`: concrete hiding and ideal
   uniform games under `bdlopSystematicKeyLaw`.
-* `Cslib.Crypto.polyMatMul`, `Cslib.Crypto.bdlopCombineError`, `Cslib.Crypto.bdlopFromLWESample`,
-  `Cslib.Crypto.bdlopHidingReduction`: polynomial matrix multiplication, joint error law, and the
-  explicit Module-LWE-to-BDLOP sample embedding and reduction.
+* `Cslib.Crypto.polyMatMul`, `Cslib.Crypto.bdlopCombineError`, `Cslib.Crypto.bdlopFromLWESample`:
+  polynomial matrix multiplication, joint error law, and the explicit Module-LWE-to-BDLOP sample
+  embedding.
 * `Cslib.Crypto.bdlopHidingEnsemble`, `Cslib.Crypto.bdlopUniformEnsemble`: asymptotic encoded
   real and uniform `(key, com)` ensembles.
 
@@ -56,9 +56,9 @@ Proves both concrete and asymptotic computational hiding for systematic BDLOP co
 ## Implementation notes
 
 * The Module-LWE-to-BDLOP embedding `bdlopFromLWESample` is factored once and reused across both
-  the concrete game hop (`bdlopHidingReduction`) and the asymptotic word-level encoding proof
-  (`bdlopMkView`), avoiding duplicated `let A_top / A_bot / b₁ / b₂ / A₁_right` blocks in
-  theorem statements.
+  the concrete game hop (`bdlop_hiding_advantage_le_moduleLWE`) and the asymptotic word-level
+  encoding proof (`bdlopMkView`), avoiding duplicated `let A_top / A_bot / b₁ / b₂ / A₁_right`
+  blocks in theorem statements.
 * The concrete and ensemble equivalences rely on three explicit bijections
   (`bdlopRightSplitEquiv`, `bdlopRealEquiv`, `bdlopTargetEquiv`) applied via `relabel_uniform`
   and `pmf_swap`.
@@ -154,16 +154,6 @@ block `A₁₁` and message `m` into a systematic BDLOP key and commitment:
   let A₁_right : Matrix (Fin n_b) (Fin (l + k_s)) (Fin d → ZMod q) :=
     fun i => Fin.append (A₁₁ i) (A_top i + polyMatMul A₁₁ A_bot i)
   (bdlopSystematicKey A₁_right A_bot, ⟨b₁ + moduleSISMap A₁₁ b₂, b₂ + m⟩)
-
-/-- Module-LWE distinguisher reduction for BDLOP hiding: sample `A₁₁` uniformly, map the
-Module-LWE sample `(A_lwe, b_lwe)` via `bdlopFromLWESample m A₁₁`, and invoke `D`. -/
-@[expose] noncomputable def bdlopHidingReduction [NeZero q]
-    (m : Fin l → Fin d → ZMod q)
-    (D : BDLOPKey d q n_b l (n_b + (l + k_s)) × BDLOPCommitment d q n_b l → ProbComp Bool)
-    (A_lwe : Matrix (Fin (n_b + l)) (Fin k_s) (Fin d → ZMod q))
-    (b_lwe : Fin (n_b + l) → Fin d → ZMod q) : ProbComp Bool := do
-  let A₁₁ ← ProbComp.uniform (Matrix (Fin n_b) (Fin l) (Fin d → ZMod q))
-  D (bdlopFromLWESample m A₁₁ A_lwe b_lwe)
 
 private theorem bdlopHiding_algebra_t1
     (A₁₁ : Matrix (Fin n_b) (Fin l) (Fin d → ZMod q))
@@ -335,8 +325,10 @@ private theorem bdlopHidingGame_eq_moduleLWE_realGame [NeZero q]
     (m : Fin l → Fin d → ZMod q)
     (D : BDLOPKey d q n_b l (n_b + (l + k_s)) × BDLOPCommitment d q n_b l → ProbComp Bool) :
     bdlopHidingGame r₁Law r₂Law r₃Law m D =
-      ModuleLWE.realGame r₃Law (bdlopCombineError r₁Law r₂Law) (bdlopHidingReduction m D) := by
-  unfold bdlopHidingGame ModuleLWE.realGame bdlopCombineError bdlopHidingReduction
+      ModuleLWE.realGame r₃Law (bdlopCombineError r₁Law r₂Law) (fun A_lwe b_lwe => do
+        let A₁₁ ← ProbComp.uniform (Matrix (Fin n_b) (Fin l) (Fin d → ZMod q))
+        D (bdlopFromLWESample m A₁₁ A_lwe b_lwe)) := by
+  unfold bdlopHidingGame ModuleLWE.realGame bdlopCombineError
   simp only [ModuleLWE.eval_realExperiment, pmf_norm, ProbComp.eval_uniform]
   rw [← uniform_bdlopRightSplit_bind]
   conv_lhs =>
@@ -353,8 +345,10 @@ private theorem bdlopUniformGame_eq_moduleLWE_randomGame [NeZero q]
     (m : Fin l → Fin d → ZMod q)
     (D : BDLOPKey d q n_b l (n_b + (l + k_s)) × BDLOPCommitment d q n_b l → ProbComp Bool) :
     bdlopUniformGame D =
-      ModuleLWE.randomGame (bdlopHidingReduction m D) := by
-  unfold bdlopUniformGame ModuleLWE.randomGame bdlopHidingReduction
+      ModuleLWE.randomGame (fun A_lwe b_lwe => do
+        let A₁₁ ← ProbComp.uniform (Matrix (Fin n_b) (Fin l) (Fin d → ZMod q))
+        D (bdlopFromLWESample m A₁₁ A_lwe b_lwe)) := by
+  unfold bdlopUniformGame ModuleLWE.randomGame
   simp only [ModuleLWE.eval_randomExperiment, pmf_norm, ProbComp.eval_uniform]
   rw [← uniform_bdlopRightSplit_bind]
   conv_lhs =>
@@ -384,7 +378,9 @@ theorem bdlop_hiding_advantage_le_moduleLWE [NeZero q]
     (m : Fin l → Fin d → ZMod q)
     (D : BDLOPKey d q n_b l (n_b + (l + k_s)) × BDLOPCommitment d q n_b l → ProbComp Bool) :
     Game.advantage (bdlopHidingGame r₁Law r₂Law r₃Law m D) (bdlopUniformGame D) ≤
-      ModuleLWE.advantage r₃Law (bdlopCombineError r₁Law r₂Law) (bdlopHidingReduction m D) := by
+      ModuleLWE.advantage r₃Law (bdlopCombineError r₁Law r₂Law) (fun A_lwe b_lwe => do
+        let A₁₁ ← ProbComp.uniform (Matrix (Fin n_b) (Fin l) (Fin d → ZMod q))
+        D (bdlopFromLWESample m A₁₁ A_lwe b_lwe)) := by
   rw [bdlopHidingGame_eq_moduleLWE_realGame, bdlopUniformGame_eq_moduleLWE_randomGame]
   exact le_rfl
 

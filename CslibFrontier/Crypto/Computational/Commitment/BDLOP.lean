@@ -65,8 +65,8 @@ The development is organized into four cohesive sub-modules:
   relaxed opening verification, and shared systematic key distribution.
 * `Cslib.Crypto.bdlopBindingExperiment`, `Cslib.Crypto.bdlopBindingToHermiteSIS`,
   `Cslib.Crypto.bdlopHidingGame`, `Cslib.Crypto.bdlopFromLWESample`,
-  `Cslib.Crypto.bdlopHidingReduction`, `Cslib.Crypto.bdlopHidingEnsemble`,
-  `Cslib.Crypto.bdlopUniformEnsemble`: binding/hiding games, reductions, and asymptotic ensembles.
+  `Cslib.Crypto.bdlopHidingEnsemble`, `Cslib.Crypto.bdlopUniformEnsemble`: binding/hiding games,
+  Module-LWE sample embedding, and asymptotic ensembles.
 * `Cslib.Crypto.BDLOPOpeningVerify`, `Cslib.Crypto.BDLOPHiddenOpeningVerify`,
   `Cslib.Crypto.bdlopExtractedOpening`, `Cslib.Crypto.BDLOPTripleRelaxedExtraction`,
   `Cslib.Crypto.bdlopAugmentedMatrix`, `Cslib.Crypto.BDLOPLinCommit`,
