@@ -244,39 +244,39 @@ mutual
 private partial def bound (e : Expr) : BoundM Bound := do
   let e ← instantiateMVars e
   match_expr e with
-  | HAdd.hAdd α β γ inst a b =>
+  | fn@HAdd.hAdd α β γ inst a b =>
     if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat &&
         (← isCanonicalNatInst inst canonHAddNat) then
       let A ← bound a
       let B ← bound b
       if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
-      let val := mkApp2 e.appFn!.appFn! A.val B.val
+      let val := mkApp6 fn α β γ inst A.val B.val
       return ⟨val, some (mkApp6 (mkConst ``Nat.add_le_add) a A.val b B.val A.proof B.proof)⟩
     else boundTerm e
-  | HMul.hMul α β γ inst a b =>
+  | fn@HMul.hMul α β γ inst a b =>
     if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat &&
         (← isCanonicalNatInst inst canonHMulNat) then
       let A ← bound a
       let B ← bound b
       if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
-      let val := mkApp2 e.appFn!.appFn! A.val B.val
+      let val := mkApp6 fn α β γ inst A.val B.val
       return ⟨val, some (mkApp6 (mkConst ``Nat.mul_le_mul) a b A.val B.val A.proof B.proof)⟩
     else boundTerm e
-  | HPow.hPow α β γ inst a b =>
+  | fn@HPow.hPow α β γ inst a b =>
     if α.isConstOf ``Nat && β.isConstOf ``Nat && γ.isConstOf ``Nat &&
         (← isCanonicalNatInst inst canonHPowNat) then
       let A ← bound a
       if A.proof?.isNone then boundTerm e
       else
-        let val := mkApp2 e.appFn!.appFn! A.val b
+        let val := mkApp6 fn α β γ inst A.val b
         return ⟨val, some (mkApp4 (mkConst ``Nat.pow_le_pow_left) a A.val A.proof b)⟩
     else boundTerm e
-  | Max.max α inst a b =>
+  | fn@Max.max α inst a b =>
     if α.isConstOf ``Nat && (← isCanonicalNatInst inst canonMaxNat) then
       let A ← bound a
       let B ← bound b
       if A.proof?.isNone && B.proof?.isNone then return ⟨e, none⟩
-      let val := mkApp2 e.appFn!.appFn! A.val B.val
+      let val := mkApp4 fn α inst A.val B.val
       let linOrd ← cachedNatInst (← read).natLinearOrder ``LinearOrder
       let proof ← mkAppOptM ``max_le_max
         #[natExpr, linOrd, a, b, A.val, B.val, A.proof, B.proof]
@@ -284,7 +284,7 @@ private partial def bound (e : Expr) : BoundM Bound := do
     else boundTerm e
   | ite _ p inst a b =>
     -- a conditional is at most the maximum of its branches
-    let m ← mkAppM ``Max.max #[a, b]
+    let m := mkApp4 (mkConst ``Max.max [Level.zero]) natExpr canonMaxNat a b
     let semilat ← cachedNatInst (← read).natSemilatticeSup ``SemilatticeSup
     let proof ← mkAppOptM ``ite_le_sup #[natExpr, semilat, a, b, p, inst]
     let proof ← mkExpectedTypeHint proof (natLE e m)
@@ -298,7 +298,7 @@ private partial def bound (e : Expr) : BoundM Bound := do
     match branches with
     | some proof => Bound.ofProof proof
     | none => boundTerm e
-  | Finset.sum ι β instAddCM s f =>
+  | fn@Finset.sum ι β instAddCM s f =>
     if β.isConstOf ``Nat then
       let addCM ← cachedNatInst (← read).natAddCommMonoid ``AddCommMonoid
       if ← isCanonicalNatInst instAddCM addCM then
@@ -306,7 +306,7 @@ private partial def bound (e : Expr) : BoundM Bound := do
           let b ← bound (f.beta #[j])
           if b.proof?.isNone then return ⟨e, none⟩
           let g ← mkLambdaFVars #[j] b.val
-          let val := mkApp2 e.appFn!.appFn! s g
+          let val := mkApp5 fn ι β instAddCM s g
           let h ← withLocalDeclD `hj (← mkAppM ``Membership.mem #[s, j]) fun hj =>
             mkLambdaFVars #[j, hj] b.proof
           let preOrd ← cachedNatInst (← read).natPreorder ``Preorder
@@ -522,9 +522,9 @@ private def buildCircuitSimpCtx (argsStx : Syntax) :
     simprocs := res.simprocs
   return (ctx, simprocs)
 
-/-- Run `x` under a `saveState` guard that catches normal and runtime exceptions
-(`maxRecDepth`, `maxHeartbeats`) while rethrowing interrupts so arithmetic fallbacks can proceed
-cleanly. -/
+/-- Run `x` under a `saveState` guard that catches normal exceptions and recursion-depth
+overflows (`maxRecDepth`) while rethrowing interrupts and heartbeat timeouts (`maxHeartbeats`) so
+arithmetic fallbacks can proceed cleanly without masking timeouts. -/
 private def tryGuard (x : MetaM Bool) : MetaM Bool := do
   let s ← saveState
   tryCatchRuntimeEx
@@ -533,8 +533,8 @@ private def tryGuard (x : MetaM Bool) : MetaM Bool := do
       s.restore
       return false)
     (fun e => do
-      if e.isInterrupt then throw e
       s.restore
+      if e.isInterrupt || e.isMaxHeartbeat then throw e
       return false)
 
 /-- Try closing `g` via reducible-and-instances assumption or direct `Omega.omega`. -/
@@ -608,11 +608,16 @@ private def tryNLinarith (onlyOn : Bool) (hyps : List Expr)
     Mathlib.Tactic.Linarith.linarith onlyOn hyps cfg g
     return true
 
-/-- Run `Lean.Meta.Grind.main` directly in `MetaM` inside a runtime-exception-safe guard. -/
+/-- Run `Lean.Meta.Grind.main` directly in `MetaM` inside `withProtectedMCtx` and a
+runtime-exception-safe guard so `grind` cannot assign metavariables in sibling goals. -/
 private def tryGrindParams (params : Lean.Meta.Grind.Params) (g : MVarId) : MetaM Bool :=
   tryGuard do
-    let res ← Lean.Meta.Grind.main g params
-    return res.failure?.isNone
+    g.withContext do
+      Lean.Meta.Grind.withProtectedMCtx params.config g fun g' => do
+        let res ← Lean.Meta.Grind.main g' params
+        if res.failure?.isSome then
+          throwError "grind failed"
+    return true
 
 /-- Close a single post-`max_le` arithmetic leaf, escalating from fast `omega` and `grind` to
 relevant-hypothesis `nlinarith` and finally unfiltered `nlinarith`. Running `grind` before
