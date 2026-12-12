@@ -685,9 +685,9 @@ theorem code_eq : code = ram[
     ⟪phase4LeftButterflyCode⟫; ⟪phase5RightButterflyCode⟫; ⟪phase6PointwiseMulCode⟫;
     ⟪phase7OutButterflyCode⟫; ⟪phase8UnpackCode⟫ ] := by rfl
 
-theorem preserves_phase2PackLeftCode :
+private theorem preserves_phase2PackLeftCode :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → phase2PackLeftCode.Preserves r := by decide
-theorem preserves_phase3PackRightCode :
+private theorem preserves_phase3PackRightCode :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → phase3PackRightCode.Preserves r := by decide
 private theorem preserves_phase8UnpackCode :
     ∀ r : Fin 48, 9 ≤ r.val → r.val ≤ 26 → phase8UnpackCode.Preserves r := by decide
