@@ -138,8 +138,8 @@ private theorem mul_sum_hasFullCol_le_activeSquare (A : Matrix (Fin m) (Fin n) B
 
 
 private def matrixPairVal (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ)
-    (up : ℕ × (Fin m × Fin m)) (x : Fin n → G) : G :=
-  ∑ c ∈ pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2, fullColVal c x
+    (up : SectionPeer m) (x : Fin n → G) : G :=
+  ∑ c ∈ pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂, fullColVal c x
 
 private def matrixOddVal (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ)
     (r : Fin m) (x : Fin n → G) : G :=
@@ -156,7 +156,7 @@ private def matrixRowParts (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ) (r : Fi
 
 private def matrixPartVal (A : Matrix (Fin m) (Fin n) Bool) (s p : ℕ) (r : Fin m) :
     Fin m ⊕ Bool → (Fin n → G) → G
-  | .inl r' => matrixPairVal A s p (r.val / p, (min r r', max r r'))
+  | .inl r' => matrixPairVal A s p ⟨r.val / p, min r r', max r r'⟩
   | .inr false => matrixOddVal A s p r
   | .inr true => fun x => ∑ j ∈ matrixTailSet A s r, x j
 
@@ -222,28 +222,21 @@ theorem exists_circuit_matrix_le_bound (G : Type*) [AddCommMonoid G]
       rw [sum_map]
       rfl
   -- Step 2: Nonempty paired sums.
-  set pairIdx : Finset (ℕ × (Fin m × Fin m)) :=
-    ((range (m ⌈/⌉ p)).product univ).filter fun up =>
-      (pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2).Nonempty
-  have hpair_step (up : ℕ × (Fin m × Fin m)) (hup : up ∈ pairIdx) :
+  set pairIdx : Finset (SectionPeer m) :=
+    (sectionPeerFinset m p).filter fun up =>
+      (pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂).Nonempty
+  have hpair_step (up : SectionPeer m) (hup : up ∈ pairIdx) :
       CostSynthesis I w0 (inputs n ∪ groupSet) {matrixPairVal A s p up}
-        (#(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) 0 :=
+        (#(pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂) - 1) 0 :=
     nonempty_sum_of_mem hArity hEval hZeroW _ (mem_filter.mp hup).2 fullColVal
       fun c _ => hcolVal_mem c
   have hpairs := CostSynthesis.biUnion pairIdx (fun up => {matrixPairVal A s p up})
-    (fun up => #(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) (fun _ => 0) hpair_step
+    (fun up => #(pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂) - 1) (fun _ => 0) hpair_step
   have hpairs_cost :
-      ∑ up ∈ pairIdx, (#(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) ≤
-        A.activeSquare / (2 * s) := by
-    have h₁ : ∑ up ∈ pairIdx, (#(pairedCols (hasFullCol A s) p up.1 up.2.1 up.2.2) - 1) ≤
-        ∑ u ∈ range (m ⌈/⌉ p), ∑ pair : Fin m × Fin m,
-          #(pairedCols (hasFullCol A s) p u pair.1 pair.2) :=
-      ((sum_le_sum_of_subset (filter_subset _ _)).trans
-        (sum_le_sum fun _ _ => Nat.sub_le _ _)).trans_eq (sum_product _ _ _)
-    apply (Nat.le_div_iff_mul_le (Nat.mul_pos two_pos hs)).mpr
-    have h₂ := two_mul_sum_card_pairedCols_le (hasFullCol A s) hp
-    have h₃ := mul_sum_hasFullCol_le_activeSquare A hs_log
-    nlinarith only [h₁, h₂, h₃]
+      ∑ up ∈ pairIdx, (#(pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂) - 1) ≤
+        A.activeSquare / (2 * s) :=
+    sum_card_pairedCols_sub_one_le_div (hasFullCol A s) hs
+      (mul_sum_hasFullCol_le_activeSquare A hs_log) (filter_subset _ _)
   -- Step 3: Nonempty odd-one sums.
   set oddIdx : Finset (Fin m) :=
     univ.filter fun r : Fin m => (oddCols (hasFullCol A s) p r).Nonempty
@@ -284,9 +277,8 @@ theorem exists_circuit_matrix_le_bound (G : Type*) [AddCommMonoid G]
         have hne := (mem_filter.mp hr').2
         refine Or.inr (Or.inr (Or.inl ?_))
         rw [Set.mem_iUnion₂]
-        exact ⟨(r.val / p, (min r r', max r r')),
-          mem_filter.mpr ⟨mem_product.mpr ⟨mem_range.mpr (div_lt_ceilDiv r.isLt hp), mem_univ _⟩,
-            hne⟩, rfl⟩
+        exact ⟨⟨r.val / p, min r r', max r r'⟩,
+          mem_filter.mpr ⟨mem_sectionPeerFinset.mpr (div_lt_ceilDiv r.isLt hp), hne⟩, rfl⟩
       · split_ifs at hkodd with hne
         · rw [mem_singleton.mp hkodd]
           refine Or.inr (Or.inr (Or.inr ?_))
