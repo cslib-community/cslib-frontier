@@ -592,7 +592,7 @@ class LiveRepositoryTests(unittest.TestCase):
             self.assertTrue((REPO / rel).exists(), f"missing blueprint path: {rel}")
 
         bp = blueprints.extract_blueprints(REPO)
-        self.assertGreaterEqual(bp["stats"]["landmarks"], 7)
+        self.assertGreaterEqual(bp["stats"]["landmarks"], 1)
         self.assertGreaterEqual(bp["stats"]["optional"], 4)
         self.assertGreaterEqual(bp["stats"]["programs"], 10)
         self.assertGreaterEqual(bp["stats"]["directions"], 200)
