@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 import CslibFrontier.Computability.Circuit.Frontier.Projection
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -39,26 +38,6 @@ open Set Matrix
 
 variable {n k : ℕ} {σ : Signature} (c : Circuit σ (n + k) 1)
   (I : Interpretation σ Bool) (Acc : Set Bool)
-
-/-- Correlation with a target on the full cube is the mean of the signed correlations
-after fixing the last `k` coordinates. -/
-theorem correlation_mul_card_eq_sum_append (S T : Set (Fin (n + k) → Bool)) :
-    correlation S T * Fintype.card (Fin k → Bool) =
-      ∑ z : Fin k → Bool, correlation {x | Fin.append x z ∈ S} {x | Fin.append x z ∈ T} := by
-  classical
-  apply mul_right_cancel₀ (by positivity : (Fintype.card (Fin n → Bool) : ℝ) ≠ 0)
-  have hc := Fintype.card_congr (Fin.appendEquiv (α := Bool) n k)
-  rw [Fintype.card_prod, mul_comm] at hc
-  rw [mul_assoc, ← Nat.cast_mul, hc, correlation_mul_card_eq_sum, Finset.sum_mul,
-    ← Equiv.sum_comp (Fin.appendEquiv n k), Fintype.sum_prod_type_right]
-  refine Finset.sum_congr rfl fun z _ => ?_
-  rw [correlation_mul_card_eq_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  split
-  · rename_i h
-    exact (ite_eq_left h).symm
-  · rename_i h
-    exact (ite_eq_right h).symm
 
 private theorem eqOn_append_of_preimage {x y : Fin n → Bool} (z : Fin k → Bool)
     {D : Set (Fin (n + k))} (h : EqOn x y (Fin.castAdd k ⁻¹' D)) :
@@ -132,7 +111,7 @@ theorem sq_correlation_quadForm_mul_le_of_fixedSuffix (L : Set (Compiler.Vertex 
 
 /-- For a uniform seed, a bound `ε` off a set of bad seeds costs at most their density.
 The target and circuit may both depend on the seed. -/
-theorem abs_correlation_le_of_append (S T : Set (Fin (n + k) → Bool))
+private theorem abs_correlation_le_of_append (S T : Set (Fin (n + k) → Bool))
     (B : Set (Fin k → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
     (h : ∀ z ∉ B, |correlation {x | Fin.append x z ∈ S} {x | Fin.append x z ∈ T}| ≤ ε) :
     |correlation S T| ≤ ε + B.ncard / (2 : ℝ) ^ k := by
@@ -142,7 +121,8 @@ theorem abs_correlation_le_of_append (S T : Set (Fin (n + k) → Bool))
   have hk : (Fintype.card (Fin k → Bool) : ℝ) = 2 ^ k := by
     simp [Fintype.card_bool]
   apply le_of_mul_le_mul_right _ (by positivity : (0 : ℝ) < 2 ^ k)
-  have hc := correlation_mul_card_eq_sum_append (k := k) (n := n) S T
+  have hc := correlation_mul_card_slice S T
+    ((Equiv.prodComm _ _).trans (Fin.appendEquiv (α := Bool) n k))
   rw [hk] at hc
   rw [add_mul, div_mul_cancel₀ _ (by positivity)]
   change correlation S T * 2 ^ k = ∑ z, r z at hc
