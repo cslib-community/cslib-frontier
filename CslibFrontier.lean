@@ -6383,6 +6383,7 @@ public import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.ResolutionReflection
 public import CslibFrontier.Crypto.Protocols.UC.PushExecution
+public import CslibFrontier.Crypto.Quantum.QROM.FiatShamirQrom
 public import CslibFrontier.MachineLearning.OnlineLearning.ConvexOnlineToBatch
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Sharpness
@@ -14005,6 +14006,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Si
 public import CslibFrontier.Foundations.Combinatorics.TamariRotationLatticeTeoSethuramanAndStableRoommates
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuits.RolleBounds
 public import CslibFrontier.Computability.WordRAM.Realization.Bind
+public import CslibFrontier.Crypto.Quantum.QROM.FiatShamirQromAugment
 public import CslibFrontier.Computability.Communication.CompositionLowerBound
 public import CslibFrontier.Computability.BlumComplexity.Naming
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Execution
