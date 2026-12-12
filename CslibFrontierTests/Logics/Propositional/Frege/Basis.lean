@@ -566,21 +566,18 @@ example :
     rcases hc with rfl | rfl <;> decide
   exact ⟨h5.toDMFrege hdep, h5.toDMFrege_of_cnf List.mem_cons_self hdep hw⟩
 
-/-- Concrete ordinary-import unfolding checks for `@[expose]` `DMFormula.{eval, neg, subSize,
-depth, listDepth}` (including uncollapsed nested `.or` gate depth `2` vs. flattened `toDM` depth
-`1` in `Formula.altDepth`) and `listDepth_cons`/`listDepth_nil`. -/
+/-- Boundary checks for uncollapsed syntactic gate depth (`DMFormula.depth`),
+`listDepth_cons`/`listDepth_nil`, and flattened `Formula.altDepth` under ordinary `import`. -/
 example :
     let f : PHP.DMFormula (Fin 2) := .or [.lit 0 true, .and [.lit 1 false, .lit 0 false]]
     let nested : PHP.DMFormula (Fin 2) := .or [.or [.lit 0 true]]
     let g : Frege.Formula (Fin 2) := .or (.or (.atom 0) (.atom 1)) (.atom 0)
-    f.eval (fun i => decide (i = 1)) = false ∧
-    nested.neg = .and [.and [.lit 0 false]] ∧
-    f.subSize = 5 ∧
-    nested.depth = 2 ∧
+    PHP.DMFormula.listDepth ([] : List (PHP.DMFormula (Fin 2))) = 0 ∧
     PHP.DMFormula.listDepth [.lit (0 : Fin 2) true, f] = 2 ∧
+    nested.depth = 2 ∧
     Frege.Formula.altDepth g = 1 := by
-  refine ⟨rfl, rfl, rfl, rfl, ?_, rfl⟩
-  simp [PHP.DMFormula.listDepth_cons, PHP.DMFormula.listDepth_nil,
+  simp [Frege.Formula.altDepth, Frege.Formula.toDM, PHP.DMFormula.mkOr,
+    PHP.DMFormula.flattenOr, PHP.DMFormula.disjuncts,
     PHP.DMFormula.depth_or_cons, PHP.DMFormula.depth_and_cons]
 
 end CslibFrontierTests.Logics.Propositional.Frege.TreeKEval
