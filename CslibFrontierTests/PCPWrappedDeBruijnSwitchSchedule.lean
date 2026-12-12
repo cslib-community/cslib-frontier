@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
-import Mathlib.Data.Fin.VecNotation
 
 /-!
 Checked client for static wrapped de Bruijn routing. At width two (`k = 1`), one switch setting
