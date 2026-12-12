@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Inversion
 public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Probability.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List

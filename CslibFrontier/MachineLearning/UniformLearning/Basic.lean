@@ -10,10 +10,15 @@ module
 public import CslibFrontier.Probability.Product
 public import Cslib.MachineLearning.PACLearning.Defs
 public import Cslib.Probability.PMF
+public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -72,17 +77,18 @@ bound the number of examples, not the running time of the learner.
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
 open MeasureTheory PACLearning Cslib.Probability
-open scoped ENNReal NNReal
+open scoped BigOperators ENNReal NNReal
 
 variable {ι : Type*} {m : ℕ}
 
 /-- The examples of `f` at the points `x j`: the labelled pairs `(x j, f (x j))`. -/
-def examples (f : (ι → Bool) → Bool) (x : Fin m → ι → Bool) : LabeledSample (ι → Bool) Bool m :=
+@[expose] def examples (f : (ι → Bool) → Bool) (x : Fin m → ι → Bool) :
+    LabeledSample (ι → Bool) Bool m :=
   fun j => (x j, f (x j))
 
 @[simp] theorem examples_apply (f : (ι → Bool) → Bool) (x : Fin m → ι → Bool) (j : Fin m) :
@@ -92,7 +98,7 @@ def examples (f : (ι → Bool) → Bool) (x : Fin m → ι → Bool) : LabeledS
 variable [Fintype ι] [DecidableEq ι]
 
 /-- `m` labelled examples of `f` at independent uniformly random points. -/
-noncomputable def uniformExamples (f : (ι → Bool) → Bool) (m : ℕ) :
+@[expose] noncomputable def uniformExamples (f : (ι → Bool) → Bool) (m : ℕ) :
     PMF (LabeledSample (ι → Bool) Bool m) :=
   (PMF.uniformOfFintype (Fin m → ι → Bool)).map (examples f)
 
@@ -105,8 +111,16 @@ theorem uniformExamples_eq_pi (f : (ι → Bool) → Bool) (m : ℕ) :
 
 /-- The error of a hypothesis `h` for the target `f` under the uniform distribution: the fraction
 of the points where `h` and `f` differ. -/
-noncomputable def uniformError (f h : (ι → Bool) → Bool) : ℝ :=
+@[expose] noncomputable def uniformError (f h : (ι → Bool) → Bool) : ℝ :=
   hammingDist h f / 2 ^ Fintype.card ι
+
+/-- Unfolding of `uniformError` as the Hamming distance divided by `2 ^ |ι|`. -/
+theorem uniformError_eq_hammingDist_div (f h : (ι → Bool) → Bool) :
+    uniformError f h = hammingDist h f / 2 ^ Fintype.card ι :=
+  rfl
+
+theorem uniformError_comm (f h : (ι → Bool) → Bool) : uniformError f h = uniformError h f := by
+  simp only [uniformError, hammingDist_comm]
 
 theorem uniformError_nonneg (f h : (ι → Bool) → Bool) : 0 ≤ uniformError f h :=
   div_nonneg (Nat.cast_nonneg _) (by positivity)
@@ -119,6 +133,35 @@ theorem uniformError_le_one (f h : (ι → Bool) → Bool) : uniformError f h �
   rw [uniformError, div_le_one (by positivity), ← Nat.cast_ofNat, ← Nat.cast_pow, Nat.cast_le,
     ← Fintype.card_bool, ← Fintype.card_fun]
   exact hammingDist_le_card_fintype
+
+/-- A hypothesis that differs from `f` on at most `ε * |ι → Bool|` points has error at most `ε`. -/
+theorem uniformError_le_iff (f h : (ι → Bool) → Bool) (ε : ℝ) :
+    uniformError f h ≤ ε ↔
+      (Finset.card ({x | h x ≠ f x} : Finset (ι → Bool)) : ℝ) ≤ ε * Fintype.card (ι → Bool) := by
+  rw [uniformError, hammingDist, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
+    div_le_iff₀ (by positivity)]
+
+/-- The uniform error is the cardinality of disagreeing points divided by `|ι → Bool|`. -/
+theorem uniformError_eq_card_div (f h : (ι → Bool) → Bool) :
+    uniformError f h =
+      (Finset.card ({x : ι → Bool | f x ≠ h x} : Finset (ι → Bool)) : ℝ) /
+        Fintype.card (ι → Bool) := by
+  rw [uniformError, hammingDist_comm, hammingDist, Fintype.card_fun, Fintype.card_bool]
+  push_cast
+  rfl
+
+/-- The uniform error is the expected indicator of disagreement over the cube. -/
+theorem uniformError_eq_expect (f h : (ι → Bool) → Bool) :
+    uniformError f h = 𝔼 x, (if f x ≠ h x then 1 else 0 : ℝ) := by
+  rw [Fintype.expect_boole, Finset.nnratCast_dens, uniformError_eq_card_div]
+
+/-- Triangle inequality for `uniformError`. -/
+theorem uniformError_tri (f g h : (ι → Bool) → Bool) :
+    uniformError f h ≤ uniformError f g + uniformError g h := by
+  simp only [uniformError, ← add_div]
+  refine div_le_div_of_nonneg_right ?_ (by positivity)
+  rw [← Nat.cast_add, Nat.cast_le, add_comm]
+  exact hammingDist_triangle h g f
 
 /-- The error of a hypothesis is one minus the fraction of the points where it agrees with the
 target. -/
@@ -140,7 +183,7 @@ theorem toOuterMeasure_uniformOfFintype_ne (f h : (ι → Bool) → Bool) :
 /-- The learner `A` *learns* the concept class `C` from `m` uniform random examples with error `ε`
 and confidence `1 - δ`: for every target `f ∈ C`, the hypothesis output by `A` on `m` examples of
 `f` at independent uniform points has error above `ε` with probability at most `δ`. -/
-def Learns (A : Learner (ι → Bool) Bool m) (C : ConceptClass (ι → Bool) Bool) (ε δ : ℝ) :
+@[expose] def Learns (A : Learner (ι → Bool) Bool m) (C : ConceptClass (ι → Bool) Bool) (ε δ : ℝ) :
     Prop :=
   ∀ f ∈ C, (uniformExamples f m).toOuterMeasure {S | ε < uniformError f (A S)} ≤ ENNReal.ofReal δ
 
@@ -207,5 +250,24 @@ theorem Learns.isPACLearnerFor {A : Learner (ι → Bool) Bool m}
   simp only [Set.mem_ofPred_eq, hopt, zero_add, q, error_map_eq_ofReal_uniformError,
     ← ENNReal.ofReal_coe_nnreal] at hS ⊢
   exact (ENNReal.ofReal_lt_ofReal_iff'.1 hS).1
+
+omit [Fintype ι] [DecidableEq ι] in
+/-- Turn a positive-sample exponential tail bound `K * exp (-(m / b))` into a confidence bound `δ`
+once `m ≥ b * log (K / δ)` with `1 ≤ K`, handling `δ ≥ 1` automatically and deriving `0 < m`
+when `δ < 1`. -/
+theorem toOuterMeasure_le_ofReal_of_mul_log {α : Type*} {μ : PMF α} {S : Set α} {m : ℕ}
+    {K b δ : ℝ} (hK : 1 ≤ K) (hb : 0 < b) (hδ : 0 < δ)
+    (hm : b * Real.log (K / δ) ≤ m)
+    (htail : 0 < m → μ.toOuterMeasure S ≤ ENNReal.ofReal (K * Real.exp (-((m : ℝ) / b)))) :
+    μ.toOuterMeasure S ≤ ENNReal.ofReal δ := by
+  rcases le_or_gt 1 δ with hδ1 | hδ1
+  · exact (PMF.toOuterMeasure_le_one μ S).trans (by simpa using ENNReal.ofReal_le_ofReal hδ1)
+  have hKpos : 0 < K := one_pos.trans_le hK
+  have hlog : 0 < Real.log (K / δ) := Real.log_pos ((one_lt_div hδ).mpr (by linarith))
+  have hm_pos : 0 < m := Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hm)
+  refine (htail hm_pos).trans (ENNReal.ofReal_le_ofReal ?_)
+  rw [show -((m : ℝ) / b) = -(b⁻¹ * m) by ring]
+  exact Real.mul_exp_neg_le_of_log le_rfl hKpos (inv_pos.2 hb) hδ
+    (by rwa [div_inv_eq_mul, mul_comm])
 
 end Cslib.MachineLearning.UniformLearning
