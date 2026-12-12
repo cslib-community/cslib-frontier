@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Savitch
+import CslibFrontier.Computability.Complexity.Classes.Padding.Language
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -887,10 +888,6 @@ private theorem exists_polySpace_expPad (d : ℕ) :
     (fun x => x.length ^ d + Nat.log2 x.length + 1) (fun x => by simp only [encBits_apply]; omega)
     hsize
 
-/-- Exponentially padded language `{y | 2 ^ (|unframe y| ^ d) ≤ |y| ∧ unframe y ∈ A}`. -/
-private def expPadded (A : Set (List Bool)) (d : ℕ) : Set (List Bool) :=
-  {y | 2 ^ ((undelimit y).length ^ d) ≤ y.length ∧ undelimit y ∈ A}
-
 private theorem expPadded_mem_P_of_mem_DTIME {A : Set (List Bool)} {d : ℕ}
     (hA : A ∈ DTIME encBits (fun n => 2 ^ n ^ d)) :
     expPadded A d ∈ P encBits := by
@@ -926,7 +923,7 @@ private theorem expPadded_mem_P_of_mem_DTIME {A : Set (List Bool)} {d : ℕ}
       {y | (if decide (2 ^ ((undelimit y).length ^ d) ≤ y.length)
         then indicator A (undelimit y) else false) = true} := by
     ext y
-    by_cases hg : 2 ^ ((undelimit y).length ^ d) ≤ y.length <;> simp [expPadded, hg, indicator]
+    by_cases hg : 2 ^ ((undelimit y).length ^ d) ≤ y.length <;> simp [hg, indicator]
   rw [hset]
   refine mem_P_iff_exists_mem_DTIME.mpr ⟨1, DTIME_mono_of_le_mul_add (t₁ := fun n => 4 * n) (C := 4)
     (fun n => by simp only [pow_one]; omega) (setOf_mem_DTIME_of_computableInO hdec fun y => ?_)⟩
@@ -981,9 +978,8 @@ theorem EXP_eq_PSPACE_of_P_subset_PolyL (h : P encBits ⊆ PolyL encBits) :
     refine Nat.mul_le_mul_left c ?_
     dsimp only [y, n] at hy_enc hc1 hx_enc hcf ⊢
     omega
-  · simp only [Function.comp_apply, ← hgB, expPadded, Set.mem_ofPred_eq, undelimit_delimit_append,
-      List.length_append, length_delimit, List.length_replicate]
-    exact (and_iff_right (by omega)).symm
+  · simpa only [Function.comp_apply, ← hgB] using
+      (delimit_append_replicate_mem_expPadded_iff (d := d) le_rfl).symm
 
 /-! ### `P ⊆ LogspaceUniformNCAll ↔ circuitValueBits ∈ LogspaceUniformNCAll` -/
 
@@ -995,12 +991,6 @@ private def prefixWireBit (rLen n i : ℕ) (b : Bool) : ℕ :=
 
 private theorem prefixWireBit_eq_prefixWire (r : List Bool) (n i : ℕ) :
     prefixWireBit r.length n i (r.getD i false) = prefixWire r n i := rfl
-
-private theorem depth_prefixCircuit_le {n : ℕ} (r : List Bool)
-    (c : Circuit signature (r.length + n) 1) :
-    (prefixCircuit r c).depth ≤ c.depth + 1 :=
-  (Circuit.depth_comp_le c (substituteCircuit (prefixInputs r n))).trans
-    (Nat.add_le_add_left (depth_substituteCircuit_le _) _)
 
 /-- Raw payload `(numInputs, prefixBits, gates)` of a gate-rewriting query-machine input. -/
 private structure RewriteRaw where

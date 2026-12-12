@@ -40,7 +40,8 @@ within statistical distance `count * (q / 2 ^ w)` of uniform.
 * `Cslib.ProbComp.eval_replicate_replicate_sampleBinaryNat`: `rows` lists of `cols` samples list,
   row by row, the representatives of a uniform `rows × cols` residue matrix.
 * `Cslib.ProbComp.dist_replicateFin_sampleModNat_le`,
-  `Cslib.ProbComp.closeTo_replicate_sampleModIndex_precision`: approximating a uniform residue
+  `Cslib.ProbComp.closeTo_replicate_sampleModIndex_precision`,
+  `Cslib.ProbComp.closeTo_replicate_sampleModNat_add_size`: approximating a uniform residue
   vector and its canonical representatives from a bounded fair-bit tape.
 -/
 
@@ -137,6 +138,29 @@ theorem closeTo_replicate_sampleModIndex_precision (count q precision : ℕ) [Ne
     _ ≤ 1 * 2 ^ (count.size + q.size) / (2 ^ precision * 2 ^ (count.size + q.size)) := by
       rw [one_mul]
       exact ENNReal.div_le_div_right h _
+    _ = _ := ENNReal.mul_div_mul_right _ _ (by positivity) (by finiteness)
+
+open scoped ENNReal in
+/-- Using `precision + count + q.size` fair bits per modular sample gives statistical error at most
+`1 / 2 ^ precision` for `count` independent residues modulo `q` (useful when `count` is already
+represented in unary rather than via `count.size`). -/
+theorem closeTo_replicate_sampleModNat_add_size (count precision q : ℕ) [NeZero q] :
+    CloseTo ((PMF.uniformOfFintype (Fin count → ZMod q)).map
+      (fun v => List.ofFn fun j => (v j).val))
+      (eval (OracleComp.replicate count (sampleModNat (precision + count + q.size) q)))
+      (1 / 2 ^ precision) := by
+  have h := closeTo_replicate_sampleModIndex count (precision + count + q.size) q
+  rw [sampleModIndex_eq_sampleModNat _ (NeZero.pos q)] at h
+  refine h.mono ?_
+  have hle : (count : ℝ≥0∞) * q ≤ 2 ^ (count + q.size) := by
+    rw [pow_add]
+    exact mul_le_mul' (by exact_mod_cast Nat.lt_two_pow_self.le)
+      (by exact_mod_cast (Nat.lt_size_self q).le)
+  rw [add_assoc, pow_add (2 : ℝ≥0∞) precision]
+  calc
+    _ ≤ 1 * 2 ^ (count + q.size) / (2 ^ precision * 2 ^ (count + q.size)) := by
+      rw [one_mul]
+      exact ENNReal.div_le_div_right hle _
     _ = _ := ENNReal.mul_div_mul_right _ _ (by positivity) (by finiteness)
 
 end Cslib.ProbComp

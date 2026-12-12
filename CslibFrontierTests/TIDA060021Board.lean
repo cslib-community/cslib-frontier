@@ -177,8 +177,9 @@ theorem board_gain_bands : ∀ b ∈ boardBands, ∀ f : ℝ, b.Mem f →
   rw [boardGain_eq]
   exact GainBand.bounds_of_check (board_bands_check' b hb) hf
 
-/-- The rational facts behind the specification statements: the band bounds of each section
-against its level, and the witness points. -/
+/-- The rational band-bound checks behind the specification statements: each section of
+`boardBands` meets its decibel or amplitude level (the witness-point checks are in
+`board_droop_check` and `board_stop_check`). -/
 theorem board_levels :
     (boardBands.take 11).all (fun b => dbLe (b.hi ^ 2 /
     (3136718746876250000661500/70386309429300261843147) ^ 2) 1) = true ∧
@@ -322,8 +323,9 @@ theorem ideal_gain_bands : ∀ b ∈ idealBands, ∀ f : ℝ, b.Mem f →
   rw [idealGain_eq]
   exact GainBand.bounds_of_check (ideal_bands_check' b hb) hf
 
-/-- The rational facts behind the specification statements: the band bounds of each section
-against its level, and the witness points. -/
+/-- The rational band-bound checks behind the specification statements: each section of
+`idealBands` meets its decibel or amplitude level (the witness-point checks are in
+`ideal_droop_check` and `ideal_stop_check`). -/
 theorem ideal_levels :
     (idealBands.take 11).all (fun b => dbLe (b.hi ^ 2 /
     (3136718746876250000661500/62768880008968458271647) ^ 2) 1) = true ∧

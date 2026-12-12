@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Code
 public import CslibFrontier.Computability.MCSP.NP
--- `import all` to reuse private layout-arithmetic (`two_mul_two_pow_sub_one`,
--- `rwSlotBitBase_{zero,left,right,add_le}`) and indexed gate-lookup
--- (`rwGenCode_getElem?_*`, `rwSelectGates_getElem?_*`, `rwSimGateGates_getElem?_*`)
--- lemmas of `rwGenCode` without expanding the public API surface.
-import all CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Code
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
 /-!
@@ -431,7 +427,7 @@ private theorem getD_rwCompactInput_gateRow {n : ℕ} (D : Circuit signature n 1
 private theorem rwNumWires_lt_two_pow {n : ℕ} (hn : 6 ≤ n) :
     rwNumWires n (2 ^ (n - 1)) < 2 ^ n := by
   set N := 2 ^ (n - 1)
-  have h2N : 2 * N = 2 ^ n := two_mul_two_pow_sub_one (by omega)
+  have h2N : 2 * N = 2 ^ n := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   have hbud : n + rwGateBudget n N * (3 + 2 * n) ≤ N := rwCompactBudgetLe hn
   have hs_le : rwGateBudget n N ≤ N := by
     have hmul := Nat.mul_le_mul_left (rwGateBudget n N) (by omega : 1 ≤ 3 + 2 * n)
@@ -622,7 +618,7 @@ theorem rwGenCircuit_hits_of_size_le {n : ℕ} (hn : 6 ≤ n)
       List.ofFn ((rwGenCircuit n hn).eval interpretation w) =
         List.ofFn (MCSP.truthTable n (fun x => D.eval interpretation x 0)) := by
   set N := 2 ^ (n - 1)
-  have h2N : 2 * N = 2 ^ n := two_mul_two_pow_sub_one (by omega)
+  have h2N : 2 * N = 2 ^ n := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
   set s := rwGateBudget n N
   have hs_eq : s = 2 ^ n / (5 * (n + 1)) := by
     dsimp only [s, rwGateBudget]
@@ -650,7 +646,8 @@ theorem rwGenCircuit_hits_of_size_le {n : ℕ} (hn : 6 ≤ n)
     have hslot0 : 0 < rwNumEqSlots n N := by
       unfold rwNumEqSlots
       omega
-    rw [eval_rwEqWire hn hx_len hslot0 hu, rwSlotBitBase_zero]
+    rw [eval_rwEqWire hn hx_len hslot0 hu, rwSlotBitBase]
+    simp only [↓reduceIte]
     exact decide_forall_testBit_eq (hu.trans hW_lt) hout_2n fun r hr => by
       simpa only [zero_add] using getD_rwCompactInput_output D hr
   -- Verify output equality at every truth-table index `idx < 2 ^ n`.

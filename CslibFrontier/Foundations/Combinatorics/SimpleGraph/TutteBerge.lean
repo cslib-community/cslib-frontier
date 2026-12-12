@@ -41,9 +41,11 @@ Here it is stated with vertex counts: a matching `M` covers `2|M|` vertices, so 
 * `IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq` (in namespace
   `SimpleGraph.Subgraph`): a matching is maximum iff some `U` attains equality, so `U` certifies
   maximality.
-* `SimpleGraph.Subgraph.IsMaximumMatching.isLeast_two_mul_ncard_edgeSet`: **the Tutte–Berge
-  formula**. Twice the size of a maximum matching is the least value of `|V| + |U| - o(G - U)`.
-* `SimpleGraph.Iso.ncard_oddComponents_eq`: isomorphic graphs have equally many odd components.
+* `Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching.isLeast_two_mul_ncard_edgeSet`: **the
+  Tutte–Berge formula**. Twice the size of a maximum matching is the least value of
+  `|V| + |U| - o(G - U)`.
+* `Cslib.ForMathlib.SimpleGraph.Iso.ncard_oddComponents_eq`: isomorphic graphs have equally many
+  odd components.
 
 ## References
 
@@ -53,9 +55,11 @@ Here it is stated with vertex counts: a matching `M` covers `2|M|` vertices, so 
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
 
-variable {V : Type*} {G : SimpleGraph V}
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*}
 
 /-- Isomorphic graphs have equally many odd components. -/
 theorem Iso.ncard_oddComponents_eq {W : Type*} {G : SimpleGraph V}
@@ -69,6 +73,12 @@ theorem Iso.ncard_oddComponents_eq {W : Type*} {G : SimpleGraph V}
     change Odd _ at hd ⊢
     rwa [← Nat.card_coe_set_eq, Nat.card_congr (ConnectedComponent.isoEquivSupp φ _),
       Equiv.apply_symm_apply, Nat.card_coe_set_eq]
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
 
 /-- Deleting `U` from a finite graph leaves `|V| - |U|` vertices. -/
 theorem card_verts_deleteVerts_top [Finite V] (U : Set V) :
@@ -182,7 +192,8 @@ private theorem ncard_oddComponents_deleteVerts_addUniversalVerts [Finite V] {d 
     ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts U').coe.oddComponents.ncard =
         ((⊤ : G.Subgraph).deleteVerts (Sum.inl ⁻¹' U')).coe.oddComponents.ncard ∧
       U'.ncard = (Sum.inl ⁻¹' U' : Set V).ncard + d := by
-  refine ⟨(Iso.ncard_oddComponents_eq (deleteVertsAddUniversalVertsIso U' hU')).symm, ?_⟩
+  refine ⟨(Cslib.ForMathlib.SimpleGraph.Iso.ncard_oddComponents_eq
+    (deleteVertsAddUniversalVertsIso U' hU')).symm, ?_⟩
   have hU'eq : U' = Sum.inl '' (Sum.inl ⁻¹' U') ∪ Set.range Sum.inr := by
     ext (_ | i)
     · simp
@@ -310,36 +321,26 @@ theorem exists_isMatching_ncard_verts_add_ncard_oddComponents_eq [Finite V] (G :
   have := Set.ncard_add_ncard_compl M.verts
   omega
 
-namespace Subgraph
+end SimpleGraph
 
-variable {M : G.Subgraph}
+namespace Cslib.ForMathlib.SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph}
 
 /-- A maximum matching attains the Tutte–Berge bound: some vertex set `U` has
 `|V(M)| + o(G - U) = |V| + |U|`. -/
 theorem IsMaximumMatching.exists_ncard_verts_add_ncard_oddComponents_eq [Finite V]
-    (hM : M.IsMaximumMatching) :
+    (hM : IsMaximumMatching M) :
     ∃ U : Set V, M.verts.ncard + ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard =
       Nat.card V + U.ncard := by
   obtain ⟨M₀, U, hM₀, heq⟩ := G.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq
   have := (hM.isMatching.isMaximumMatching_iff_ncard_verts.mp hM) M₀ hM₀
   exact ⟨U, le_antisymm (hM.isMatching.ncard_verts_add_ncard_oddComponents_le U) (by omega)⟩
 
-/-- A matching of a finite graph is maximum iff some vertex set `U` attains the Tutte–Berge bound
-`|V(M)| + o(G - U) = |V| + |U|`. Such a `U` certifies that `M` is maximum. -/
-theorem IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq
-    [Finite V] (hM : M.IsMatching) :
-    M.IsMaximumMatching ↔ ∃ U : Set V,
-      M.verts.ncard + ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard =
-        Nat.card V + U.ncard :=
-  ⟨IsMaximumMatching.exists_ncard_verts_add_ncard_oddComponents_eq, fun ⟨U, hU⟩ =>
-    hM.isMaximumMatching_iff_ncard_verts.mpr fun _ hM' => by
-      have := hM'.ncard_verts_add_ncard_oddComponents_le U
-      omega⟩
-
 /-- **The Tutte–Berge formula** ([Berge1958]; [Schrijver2017], Theorem 5.1): twice the size of a
 maximum matching `M` of a finite graph is the least value of `|V| + |U| - o(G - U)` over vertex
 sets `U`. The subtraction is truncated, but by weak duality it never truncates. -/
-theorem IsMaximumMatching.isLeast_two_mul_ncard_edgeSet [Finite V] (hM : M.IsMaximumMatching) :
+theorem IsMaximumMatching.isLeast_two_mul_ncard_edgeSet [Finite V] (hM : IsMaximumMatching M) :
     IsLeast (Set.range fun U : Set V =>
       Nat.card V + U.ncard - ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard)
       (2 * M.edgeSet.ncard) := by
@@ -350,6 +351,24 @@ theorem IsMaximumMatching.isLeast_two_mul_ncard_edgeSet [Finite V] (hM : M.IsMax
   have := hM.isMatching.ncard_verts_add_ncard_oddComponents_le U'
   dsimp only; omega
 
-end Subgraph
+end Cslib.ForMathlib.SimpleGraph.Subgraph
 
-end SimpleGraph
+namespace SimpleGraph.Subgraph
+
+open Cslib.ForMathlib.SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph}
+
+/-- A matching of a finite graph is maximum iff some vertex set `U` attains the Tutte–Berge bound
+`|V(M)| + o(G - U) = |V| + |U|`. Such a `U` certifies that `M` is maximum. -/
+theorem IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq
+    [Finite V] (hM : M.IsMatching) :
+    IsMaximumMatching M ↔ ∃ U : Set V,
+      M.verts.ncard + ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard =
+        Nat.card V + U.ncard :=
+  ⟨IsMaximumMatching.exists_ncard_verts_add_ncard_oddComponents_eq, fun ⟨U, hU⟩ =>
+    hM.isMaximumMatching_iff_ncard_verts.mpr fun _ hM' => by
+      have := hM'.ncard_verts_add_ncard_oddComponents_le U
+      omega⟩
+
+end SimpleGraph.Subgraph

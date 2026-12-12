@@ -658,7 +658,7 @@ theorem hammingOne_fpaus_and_oracle_lift (A : Set (List Bool)) :
       (hammingOneSelfReducible.atWitnessPrecision
         (hammingOneSelfReducible.boundedConditionalSample hammingOneCount)) ∧
     hammingOneWitness ∈ FPAUS encHammingOneCap ∧
-    ∃ sampler : HammingOneCap → ℕ → WordOracleComp Unit (Option (List Bool)),
+    ∃ sampler : HammingOneCap → ℕ → FunctionOracleComp Unit (Option (List Bool)),
       IsOraclePPTOn (encProd encHammingOneCap encUnary) (encSilentOption encBits)
         (Function.uncurry sampler) ∧
       ∀ x q, CloseTo

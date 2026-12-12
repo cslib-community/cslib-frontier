@@ -197,7 +197,7 @@ example :
     rw [hfac]
     have h0 : (Matrix.vecMulVec u₀ v₀).rank ≤ 1 := Matrix.rank_vecMulVec_le u₀ v₀
     have h1 : (Matrix.vecMulVec u₁ v₁).rank ≤ 1 := Matrix.rank_vecMulVec_le u₁ v₁
-    exact (Matrix.rank_add_le _ _).trans (by omega)
+    exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans (by omega)
   have hr_ge : 2 ≤ (communicationMatrix (ZMod 2) multiStepMat).rank := by
     have hsub : (1 : Matrix (Fin 2) (Fin 2) (ZMod 2)) =
         (communicationMatrix (ZMod 2) multiStepMat).submatrix ![1, 0] ![0, 1] := by

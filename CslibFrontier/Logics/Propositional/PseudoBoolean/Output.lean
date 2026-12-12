@@ -92,7 +92,7 @@ solution of the input (`Cslib.Logic.PL.VeriPB.exists_le_of_checkRedOutput`).
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB
 
@@ -108,16 +108,19 @@ structure Instance where
   objective : Option Objective
   /-- The preserved set of a projected enumeration. -/
   preserved : Option (List ℕ) := none
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 namespace Instance
 
 /-- The instance has a solution. -/
-def Satisfiable (I : Instance) : Prop := ∃ σ, ∀ c ∈ I.constraints, c.Holds σ
+@[expose] def Satisfiable (I : Instance) : Prop := ∃ σ, ∀ c ∈ I.constraints, c.Holds σ
 
 /-- The solutions of the instance with objective value at most `v`. -/
 def solsLE (I : Instance) (v : ℤ) : Set (ℕ → Bool) :=
   {σ | (∀ c ∈ I.constraints, c.Holds σ) ∧ objValue I.objective σ ≤ v}
+
+theorem solsLE_def (I : Instance) (v : ℤ) :
+    I.solsLE v = {σ | (∀ c ∈ I.constraints, c.Holds σ) ∧ objValue I.objective σ ≤ v} := by rfl
 
 end Instance
 
@@ -132,7 +135,7 @@ inductive Guarantee where
   | equioptimal
   /-- `EQUIENUMERABLE`. -/
   | equienumerable
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- **The meaning of an output guarantee** between the input `I` and the output `O`, for the
 bound `b` (`none` for infinite), as CakePB's `sem_output` (`npbcScript.sml`, CakeML commit
@@ -141,7 +144,7 @@ bound the projections to `P` of the solutions of `I` of value at most `v` are in
 the projections to `Q` of those of `O`. The two sets of variables may differ, after
 `preserved_add` and `preserved_rm` (§5.10), and even when they agree the bijection need not be
 the identity, since a variable removed and added back may be redefined in between. -/
-def semOutput (I : Instance) (b : Option ℤ) (O : Instance) : Guarantee → Prop
+@[expose] def semOutput (I : Instance) (b : Option ℤ) (O : Instance) : Guarantee → Prop
   | .derivable => I.Satisfiable → O.Satisfiable
   | .equisatisfiable => I.Satisfiable ↔ O.Satisfiable
   | .equioptimal => ∀ v, (∀ u ∈ b, v < u) → ((I.solsLE v).Nonempty ↔ (O.solsLE v).Nonempty)
@@ -149,25 +152,25 @@ def semOutput (I : Instance) (b : Option ℤ) (O : Instance) : Guarantee → Pro
       ∀ v, (∀ u ∈ b, v < u) → ∃ f, Set.BijOn f (proj P '' I.solsLE v) (proj Q '' O.solsLE v)
 
 /-- Every constraint of `ds` is one of `cs`, up to normalization and the order of terms. -/
-def includes (cs ds : List PBConstr) : Bool :=
+@[expose] def includes (cs ds : List PBConstr) : Bool :=
   ds.all fun d => cs.any fun c => sameUpToOrder c.normalize d.normalize
 
 /-- `cs` and `ds` are the same set of constraints, up to normalization and the order of terms. -/
-def sameConstrs (cs ds : List PBConstr) : Bool := includes cs ds && includes ds cs
+@[expose] def sameConstrs (cs ds : List PBConstr) : Bool := includes cs ds && includes ds cs
 
 /-- The constraints of the core set. -/
-def State.coreConstrs (s : State) : List PBConstr := s.core.map (·.2)
+@[expose] def State.coreConstrs (s : State) : List PBConstr := s.core.map (·.2)
 
 /-- The bound `bound` is at most `dbound`, if `dbound` is set. -/
-def State.boundLe (s : State) : Bool := s.dbound.all fun d => s.bound.any (· ≤ d)
+@[expose] def State.boundLe (s : State) : Bool := s.dbound.all fun d => s.bound.any (· ≤ d)
 
 /-- Two objectives agree on every assignment: each bounds the other trivially after
 normalization (CakePB's `eq_obj`). -/
-def Objective.equiv (f g : Objective) : Bool :=
+@[expose] def Objective.equiv (f g : Objective) : Bool :=
   (f.geGoal g).normalize.degree == 0 && (g.geGoal f).normalize.degree == 0
 
 /-- Two optional objectives agree on every assignment, or neither is given. -/
-def objEquiv : Option Objective → Option Objective → Bool
+@[expose] def objEquiv : Option Objective → Option Objective → Bool
   | some f, some g => f.equiv g
   | none, none => true
   | _, _ => false
@@ -184,7 +187,7 @@ state `s` (§4.2), as CakePB's `check_output` (`npbc_checkScript.sml`, CakeML co
   or not `preserved_add` and `preserved_rm` (§5.10) have changed it, as in CakePB and VeriPB.
 
 Constraints are compared up to normalization and the order of terms. -/
-def checkOutput (s : State) (O : Instance) : Guarantee → Bool
+@[expose] def checkOutput (s : State) (O : Instance) : Guarantee → Bool
   | .derivable => s.dbound.isNone && includes s.coreConstrs O.constraints
   | .equisatisfiable =>
     s.dbound.isNone && s.bound.isNone && s.chk && sameConstrs s.coreConstrs O.constraints
@@ -205,7 +208,7 @@ structure OutputSection where
   guarantee : Guarantee
   /-- The output formula of `FILE`; `none` for `IMPLICIT`, whose output is the core set. -/
   file : Option Instance
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- The output of an accepted proof: its guarantee, the output formula and the bound `bound`
 (CakePB's `bound`, `none` for infinite) below which `EQUIOPTIMAL` and `EQUIENUMERABLE` hold. -/
@@ -216,13 +219,13 @@ structure Output where
   formula : Instance
   /-- The bound. -/
   bound : Option ℤ
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- **The checker of a proof with an output section** for the formula `F`, the objective `obj`
 and the preserved set `pres`: run the steps, check the conclusion and the output section, and
 return the output. For `IMPLICIT`, the output formula is the core set, with the final objective
 and the preserved set. -/
-def checkRedOutput (F : List PBConstr) (obj : Option Objective) (P : RedProof)
+@[expose] def checkRedOutput (F : List PBConstr) (obj : Option Objective) (P : RedProof)
     (pres : Option (List ℕ)) (sec : OutputSection) : Option Output :=
   match runTop F obj (State.init F obj pres) P.steps with
   | some s =>
@@ -253,7 +256,7 @@ theorem objValue_eq_of_objEquiv {f g : Option Objective} (h : objEquiv f g = tru
     (σ : ℕ → Bool) : objValue g σ = objValue f σ := by
   cases f <;> cases g <;> simp only [objEquiv, Bool.false_eq_true] at h
   · rfl
-  · exact (Objective.eval_eq_of_equiv h σ).symm
+  · simpa only [objValue] using (Objective.eval_eq_of_equiv h σ).symm
 
 /-- A value below the bound `b` is below `d` when `b` is at most `d`. -/
 private theorem lt_of_le_bound {b d : Option ℤ} (hle : (d.all fun d => b.any (· ≤ d)) = true)
@@ -321,7 +324,9 @@ private theorem exists_bijOn_of_injOn {α β : Type*} [Nonempty β] {A : Set α}
     (fun a b hab => Subtype.ext (hf a.property b.property (congrArg Subtype.val hab)))
     (fun a b hab => Subtype.ext (hg a.property b.property (congrArg Subtype.val hab)))
   refine ⟨fun a => if ha : a ∈ A then (h ⟨a, ha⟩ : β) else Classical.arbitrary β,
-    fun a ha => by simp only [ha, ↓reduceDIte]; exact (h ⟨a, ha⟩).property,
+    fun a ha => by
+      simp only [ha, ↓reduceDIte]
+      exact (h ⟨a, ha⟩).property,
     fun a ha b hb hab => congrArg Subtype.val (hh.1 (Subtype.ext (by
       simpa only [ha, hb, ↓reduceDIte] using hab))),
     fun b hb => ?_⟩
@@ -355,76 +360,69 @@ private theorem equienumerable_injections {F : List PBConstr} {obj : Option Obje
   replace hpres := sameVars_iff.1 hpres
   obtain ⟨P, hP⟩ : ∃ P, pres = some P :=
     Option.isSome_iff_exists.1 (he.pres_some ▸ by simp [hPr])
-  have hPr' : s.pres.getD [] = Pr := by rw [hPr]; rfl
-  have hP' : pres.getD [] = P := by rw [hP]; rfl
+  have hPr' : s.pres.getD [] = Pr := hPr ▸ rfl
+  have hP' : pres.getD [] = P := hP ▸ rfl
   have hcore : ∀ τ, AllHold τ s.core ↔ ∀ c ∈ s.coreConstrs, c.Holds τ :=
     fun _ => List.forall_mem_map.symm
   -- The projections to `Pr` and to `Q` determine each other everywhere.
-  obtain ⟨φ, -, -, hφ⟩ := exists_proj_injOn (A := Set.univ) (P := Pr) (Q := Q) fun a _ b _ => by
-    simp only [proj_eq_iff]
-    exact ⟨fun h x hx => h x ((hpres x).2 hx), fun h x hx => h x ((hpres x).1 hx)⟩
-  obtain ⟨ψ, -, -, hψ⟩ := exists_proj_injOn (A := Set.univ) (P := Q) (Q := Pr) fun a _ b _ => by
-    simp only [proj_eq_iff]
-    exact ⟨fun h x hx => h x ((hpres x).1 hx), fun h x hx => h x ((hpres x).2 hx)⟩
+  obtain ⟨φ, -, -, hφ⟩ := exists_proj_injOn (A := Set.univ) (P := Pr) (Q := Q) fun _ _ _ _ =>
+    proj_eq_iff.trans ⟨fun h x hx => h x ((hpres x).2 hx), fun h x hx => h x ((hpres x).1 hx)⟩
+      |>.trans proj_eq_iff.symm
+  obtain ⟨ψ, -, -, hψ⟩ := exists_proj_injOn (A := Set.univ) (P := Q) (Q := Pr) fun _ _ _ _ =>
+    proj_eq_iff.trans ⟨fun h x hx => h x ((hpres x).1 hx), fun h x hx => h x ((hpres x).2 hx)⟩
+      |>.trans proj_eq_iff.symm
   -- The solutions of the database are solutions of `O`, and those of `O` of the core set.
-  have hdbO : ∀ v τ, AllHold τ s.db ∧ objValue s.obj τ ≤ v → τ ∈ O.solsLE v :=
-    fun v τ ⟨hτ, hv⟩ => ⟨holds_of_includes hsub ((hcore τ).1 fun e he => hτ e (hinv.sub e he)),
-      by rw [objValue_eq_of_objEquiv hobj]; exact hv⟩
+  have hdbO : ∀ v τ, AllHold τ s.db ∧ objValue s.obj τ ≤ v → τ ∈ O.solsLE v := fun v τ ⟨hτ, hv⟩ =>
+    ⟨holds_of_includes hsub ((hcore τ).1 fun e he => hτ e (hinv.sub e he)),
+      objValue_eq_of_objEquiv hobj τ ▸ hv⟩
   have hOcore : ∀ v τ, τ ∈ O.solsLE v →
-      τ ∈ {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v} :=
-    fun v τ ⟨hτ, hv⟩ => ⟨hchk, (hcore τ).2 (holds_of_includes hsup hτ),
-      by rw [← objValue_eq_of_objEquiv hobj]; exact hv⟩
+      τ ∈ {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v} := fun v τ ⟨hτ, hv⟩ =>
+    ⟨hchk, (hcore τ).2 (holds_of_includes hsup hτ), (objValue_eq_of_objEquiv hobj τ).symm ▸ hv⟩
   refine ⟨P, Q, hP, hQ, fun v hv => ?_⟩
   obtain ⟨f, hfi, hfm, hfid⟩ := he.fwd v (.inl (lt_of_le_bound hle hv le_rfl))
   obtain ⟨g, hgi, hgm, hgid⟩ := he.bwd v
-  rw [hP'] at hfi hfm hfid hgm
+  rw [hP', show solsLE F obj v = Instance.solsLE ⟨F, obj, pres⟩ v from solsLE_def F obj v]
+    at hfi hfm hfid hgm
   -- Below the bound, the forward injection lands in the solutions of the database.
   have hf : ∀ l ∈ proj P '' Instance.solsLE ⟨F, obj, pres⟩ v, ∃ τ, (AllHold τ s.db ∧
-      objValue s.obj τ ≤ v) ∧ f l = .inl (proj Pr τ) := by
-    intro l hl
-    rcases hfm hl with ⟨_, ⟨τ, hτ, rfl⟩, hfl⟩ | ⟨k, ⟨-, d, hd, hdv⟩, -⟩
-    · exact ⟨τ, hτ, by rw [← hfl, hPr']⟩
+      objValue s.obj τ ≤ v) ∧ f l = .inl (proj Pr τ) := fun l hl => by
+    rcases State.fwdTarget_def s v ▸ hfm hl with ⟨_, ⟨τ, hτ, rfl⟩, hfl⟩ | ⟨k, ⟨-, d, hd, hdv⟩, -⟩
+    · exact ⟨τ, hτ, hfl ▸ hPr' ▸ rfl⟩
     · exact absurd (lt_of_le_bound hle hv le_rfl d hd) (not_lt.2 hdv)
   have hO : ∀ m ∈ proj Q '' O.solsLE v, ∃ τ, τ ∈ O.solsLE v ∧ m = proj Q τ ∧
-      Sum.inl (proj Pr τ) ∈ s.bwdSource v := by
-    rintro _ ⟨τ, hτ, rfl⟩
-    exact ⟨τ, hτ, rfl, .inl ⟨_, ⟨τ, hOcore v τ hτ, by rw [hPr']⟩, rfl⟩⟩
+      Sum.inl (proj Pr τ) ∈ s.bwdSource v := fun _ ⟨τ, hτ, hm⟩ =>
+    ⟨τ, hτ, hm.symm, (State.bwdSource_def s v).symm ▸
+      .inl ⟨_, ⟨τ, hOcore v τ hτ, congrArg (proj · τ) hPr'⟩, rfl⟩⟩
   refine ⟨⟨fun l => φ (Sum.elim id (fun _ => []) (f l)), ?_, ?_⟩,
     ⟨fun m => g (.inl (ψ m)), ?_, ?_⟩, fun hpc => ?_⟩
   · intro l₁ h₁ l₂ h₂ h12
     obtain ⟨τ₁, -, hf₁⟩ := hf l₁ h₁
     obtain ⟨τ₂, -, hf₂⟩ := hf l₂ h₂
-    simp only [hf₁, hf₂, Sum.elim_inl, id, hφ _ (Set.mem_univ _), proj_eq_iff] at h12
-    refine hfi h₁ h₂ ?_
-    rw [hf₁, hf₂, Sum.inl.injEq, proj_eq_iff]
-    exact fun x hx => h12 x ((hpres x).1 hx)
+    simp only [hf₁, hf₂, Sum.elim_inl, id, hφ _ trivial, proj_eq_iff] at h12
+    exact hfi h₁ h₂ (by
+      rw [hf₁, hf₂, Sum.inl.injEq, proj_eq_iff]
+      exact fun x hx => h12 x ((hpres x).1 hx))
   · intro l hl
     obtain ⟨τ, hτ, hfl⟩ := hf l hl
-    simp only [hfl, Sum.elim_inl, id, hφ τ trivial]
-    exact ⟨τ, hdbO v τ hτ, rfl⟩
+    simpa only [hfl, Sum.elim_inl, id, hφ τ trivial] using ⟨τ, hdbO v τ hτ, rfl⟩
   · rintro _ h₁ _ h₂ h12
     obtain ⟨τ₁, -, rfl, hs₁⟩ := hO _ h₁
     obtain ⟨τ₂, -, rfl, hs₂⟩ := hO _ h₂
     simp only [hψ _ trivial] at h12
-    have := hgi hs₁ hs₂ h12
-    simp only [Sum.inl.injEq, proj_eq_iff] at this ⊢
-    exact fun x hx => this x ((hpres x).2 hx)
+    have h12' := proj_eq_iff.1 (Sum.inl.inj (hgi hs₁ hs₂ h12))
+    exact proj_eq_iff.2 fun x hx => h12' x ((hpres x).2 hx)
   · intro m hm
     obtain ⟨τ, -, rfl, hs⟩ := hO m hm
-    simp only [hψ _ trivial]
-    exact hgm hs
+    simpa only [hψ _ trivial] using hgm hs
   · have hPP : Pr = P := Option.some.inj (hPr.symm.trans ((he.pres_eq hpc).trans hP))
     subst hPP
     ext l
-    refine ⟨fun hl => ?_, ?_⟩
+    refine ⟨fun hl => ?_, fun ⟨τ, hτ, hl⟩ => ?_⟩
     · obtain ⟨τ, hτ, hfl⟩ := hf l hl
-      rw [← hfid hpc l hl _ hfl]
-      exact ⟨τ, hdbO v τ hτ, rfl⟩
-    · rintro ⟨τ, hτ, rfl⟩
-      have hs : Sum.inl (proj Pr τ) ∈ s.bwdSource v :=
-        .inl ⟨_, ⟨τ, hOcore v τ hτ, by rw [hPr']⟩, rfl⟩
-      rw [← hgid hpc _ hs]
-      exact hgm hs
+      exact hfid hpc l hl _ hfl ▸ ⟨τ, hdbO v τ hτ, rfl⟩
+    · have hs : Sum.inl (proj Pr τ) ∈ s.bwdSource v :=
+        (State.bwdSource_def s v).symm ▸ .inl ⟨_, ⟨τ, hOcore v τ hτ, congrArg (proj · τ) hPr'⟩, rfl⟩
+      exact hl ▸ hgid hpc _ hs ▸ hgm hs
 
 /-- **Soundness of the output section**: if the checker accepts a proof with an output section
 for the formula `F`, the objective `obj` and the preserved set `pres`, the guarantee of the
@@ -449,7 +447,7 @@ theorem semOutput_of_checkRedOutput {F : List PBConstr} {obj : Option Objective}
   have fwd : ∀ σ, (∀ c ∈ F, c.Holds σ) → (∀ d ∈ s.dbound, objValue obj σ < d) →
       ∃ τ, AllHold τ s.core ∧ objValue s.obj τ ≤ objValue obj σ :=
     fun σ hF hd => by
-      rcases he.reaches hF with ⟨τ, hτ, hw⟩ | ⟨d, hd', hw⟩
+      rcases reaches_iff.1 (he.reaches hF) with ⟨τ, hτ, hw⟩ | ⟨d, hd', hw⟩
       · exact ⟨τ, fun e he => hτ e (hinv.sub e he), hw⟩
       · exact absurd (hd d hd') (not_lt.2 hw)
   cases g with
@@ -475,10 +473,14 @@ theorem semOutput_of_checkRedOutput {F : List PBConstr} {obj : Option Objective}
     · rintro ⟨σ, hF, hσv⟩
       obtain ⟨τ, hτ, hw⟩ := fwd σ hF (lt_of_le_bound hle hv hσv)
       exact ⟨τ, holds_of_includes hsub ((hcore τ).1 hτ),
-        by rw [objValue_eq_of_objEquiv hobj]; exact hw.trans hσv⟩
+        by
+          rw [objValue_eq_of_objEquiv hobj]
+          exact hw.trans hσv⟩
     · rintro ⟨τ, hO, hτv⟩
       obtain ⟨σ, hF, hw⟩ := he.exists_of_core hchk ((hcore τ).2 (holds_of_includes hsup hO))
-      exact ⟨σ, hF, hw.trans (by rw [← objValue_eq_of_objEquiv hobj]; exact hτv)⟩
+      exact ⟨σ, hF, hw.trans (by
+        rw [← objValue_eq_of_objEquiv hobj]
+        exact hτv)⟩
   | equienumerable =>
     obtain ⟨P, Q, hP, hQ, hinj⟩ := equienumerable_injections hinv he hout
     refine ⟨P, Q, hP, hQ, fun v hv => ?_⟩
@@ -490,7 +492,7 @@ constant. -/
 private theorem objValue_le (obj : Option Objective) (σ : ℕ → Bool) :
     objValue obj σ ≤ obj.elim 0 fun f => (posMass f.lin : ℤ) + f.const := by
   cases obj with
-  | none => exact le_rfl
+  | none => simp [objValue]
   | some f =>
     simp only [objValue, Objective.eval, Option.elim]
     have := linVal_le_posMass σ f.lin
@@ -502,7 +504,7 @@ private theorem image_solsLE_eq (I : Instance) (P : List ℕ) {v : ℤ}
     (hv : (I.objective.elim 0 fun f => (posMass f.lin : ℤ) + f.const) ≤ v) :
     proj P '' I.solsLE v = projections I.constraints P := by
   ext l
-  simp only [Set.mem_image, Instance.solsLE, Set.mem_ofPred_eq, projections]
+  simp only [Set.mem_image, Instance.solsLE, Set.mem_ofPred_eq, projections_def]
   exact ⟨fun ⟨σ, ⟨hσ, _⟩, h⟩ => ⟨σ, hσ, h⟩,
     fun ⟨σ, hσ, h⟩ => ⟨σ, ⟨hσ, (objValue_le _ σ).trans hv⟩, h⟩⟩
 
@@ -551,7 +553,9 @@ theorem projections_eq_of_checkRedOutput {F : List PBConstr} {obj : Option Objec
   obtain ⟨P', Q, hP', -, hinj⟩ := equienumerable_injections hinv he hout
   cases (Option.some.inj hP' : Pres = P')
   have hpc := presChanged_of_runTop hP rfl hrun
-  obtain ⟨-, -, heq⟩ := hinj _ (by rw [← hsb, hb]; simp)
+  obtain ⟨-, -, heq⟩ := hinj _ (by
+    rw [← hsb, hb]
+    simp)
   rw [image_solsLE_eq ⟨F, obj, some Pres⟩ Pres (le_max_left _ _),
     image_solsLE_eq o.formula Pres (le_max_right _ _)] at heq
   exact heq hpc

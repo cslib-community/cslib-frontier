@@ -115,7 +115,7 @@ structure WeakPseudorandomFunction (family : List Bool → List Bool → List Bo
 
 /-- Answer one weak call through an adaptive oracle: sample a point, query it, and keep at most
 `n` bits of the reply. -/
-private noncomputable def weakSampleQuery (n : ℕ) : WordOracleComp Unit (List Bool) := do
+private noncomputable def weakSampleQuery (n : ℕ) : FunctionOracleComp Unit (List Bool) := do
   let point ← ProbOracleComp.sample (BitString.sampleList n)
   let answer ← List.take n <$> ProbOracleComp.query ((), point)
   return point ++ answer
@@ -280,7 +280,7 @@ theorem not_pseudorandomFunction_zeroPatch (family : List Bool → List Bool →
 
 /-- The law of a weak-PRF adversary whose calls are answered by `weakSample n oracle`. -/
 private noncomputable def weakRun {α : Type} (n : ℕ) (oracle : List Bool → List Bool)
-    (program : WordOracleComp Unit α) : PMF α :=
+    (program : FunctionOracleComp Unit α) : PMF α :=
   OracleComp.interpret
     (OracleComp.sumHandler ProbComp.unifOracle (fun _ => ProbComp.eval (weakSample n oracle)))
     program
@@ -305,7 +305,7 @@ private theorem eval_weakSample (n : ℕ) (oracle : List Bool → List Bool) :
 `2⁻ⁿ` per call. -/
 private theorem weakRun_apply_le {α : Type} (n : ℕ) (first second : List Bool → List Bool)
     (hagree : ∀ point, point ≠ List.replicate n false → first point = second point)
-    {Q : ℕ} {program : WordOracleComp Unit α} (hq : program.IsQueryBounded Q) (a : α) :
+    {Q : ℕ} {program : FunctionOracleComp Unit α} (hq : program.IsQueryBounded Q) (a : α) :
     weakRun n first program a ≤ weakRun n second program a + Q * (2 ^ n)⁻¹ := by
   induction hq with
   | pure b Q =>

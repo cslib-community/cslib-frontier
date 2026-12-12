@@ -108,7 +108,8 @@ example (d : ℕ) :
 example : InStrictLorentzianClosure 2 prodPoly ∧
     IsLorentzian 1 (MvPolynomial.pderiv 0 prodPoly) ∧
     IsLorentzian 1 (dirDeriv (fun _ => 1) prodPoly) ∧
-    IsLorentzian 2 (MvPolynomial.linearSubst (1 : Matrix (Fin 2) (Fin 2) ℝ) prodPoly) ∧
+    IsLorentzian 2
+      (Cslib.ForMathlib.MvPolynomial.linearSubst (1 : Matrix (Fin 2) (Fin 2) ℝ) prodPoly) ∧
     IsLorentzian 2 (MvPolynomial.rename (fun i : Fin 2 => i) prodPoly) ∧
     IsLorentzian 4 (prodPoly * prodPoly) :=
   ⟨isLorentzian_iff_inStrictLorentzianClosure.mp prodPoly_isLorentzian,

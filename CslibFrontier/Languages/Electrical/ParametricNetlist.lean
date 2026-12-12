@@ -56,7 +56,8 @@ eigenvalue of the realization's state matrix
 `ParamCert.sparseRealization_transferFunction_eq` is the same for the checked realization
 `Netlist.sparseRealization` of accepted structured certificates, the one of the text pipeline
 (`Cslib.Electrical.Text.NetlistCert`). `ParamCert.transferFunction_pencil` states the inversion
-for the symbolic pencil itself, at every point of any field (for instance at real parameter
+for the symbolic pencil itself, at every point of any field of characteristic
+zero (for instance at real parameter
 values, where no netlist is defined); at rational `p` that pencil is the pencil of
 `(c.inst p).mna` (`ParamNetlist.pencil_inst`).
 
@@ -324,7 +325,8 @@ parameters). -/
 variable {cert c}
 
 /-- **The transfer function of the symbolic pencil.** If the check accepts, then at every point
-`v` of a field with `den (v) ≠ 0`, the symbolic pencil is invertible and entry `(o, k)` of
+`v` of any field of characteristic zero with `den (v) ≠ 0`, the symbolic
+pencil is invertible and entry `(o, k)` of
 `H (s E - F)⁻¹ G` is `numer / den` at `v`. At `v = pt s p` with rational `p`, the symbolic pencil
 equals the pencil of `(c.inst p).mna` (`ParamNetlist.pencil_inst`). -/
 theorem transferFunction_pencil {K : Type*} [Field K] [Algebra ℚ K] (h : cert.check c = true)

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Convex
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.ThreeLeafTree
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Core
-import Mathlib.MeasureTheory.Constructions.BorelSpace.Metric
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -600,39 +599,38 @@ theorem isGroupStrategyProof_of_isStrategyProof_of_surjective {ι : Type*} [Fini
   exact ofTreeEMVS_isGroupStrategyProof hT E
 
 theorem ofThreeLeafScheme_isGroupStrategyProof {T : Tripod W} (hT : W.graph.IsTree)
-    (P : ThreeLeafScheme T) : (ofThreeLeafScheme hT P).IsGroupStrategyProof := by
-  let _ : MeasurableSpace (MetricGraph W) := borel (MetricGraph W)
-  have _ : OpensMeasurableSpace (MetricGraph W) := ⟨le_rfl⟩
-  obtain ⟨E, hE⟩ :=
-    (FacilityLocation.isStrategyProof_and_surjective_iff_exists_treeEMVS hT (P.eval hT)).mp
-      ⟨P.eval_isStrategyProof hT, P.eval_surjective hT⟩
-  have hEq : ofThreeLeafScheme hT P = ofTreeEMVS hT E :=
-    funext fun prof => congrFun hE (fun i => (prof i).peak)
-  exact hEq ▸ ofTreeEMVS_isGroupStrategyProof hT E
+    (P : ThreeLeafScheme T) : (ofThreeLeafScheme hT P).IsGroupStrategyProof :=
+  ofTreeEMVS_isGroupStrategyProof hT (P.toTreeEMVS hT)
 
 theorem ofThreeLeafScheme_isStrategyProof {T : Tripod W} (hT : W.graph.IsTree)
     (P : ThreeLeafScheme T) : (ofThreeLeafScheme hT P).IsStrategyProof :=
   (ofThreeLeafScheme_isGroupStrategyProof hT P).isStrategyProof
 
 theorem ofThreeLeafScheme_surjective {T : Tripod W} (hT : W.graph.IsTree)
-    (P : ThreeLeafScheme T) : Function.Surjective (ofThreeLeafScheme hT P) := fun y => by
-  obtain ⟨x, hx⟩ := P.eval_surjective hT y
-  exact ⟨fun i => Preference.symmetric (x i), by simpa only [ofThreeLeafScheme,
-    Preference.symmetric_peak] using hx⟩
+    (P : ThreeLeafScheme T) : Function.Surjective (ofThreeLeafScheme hT P) :=
+  ofTreeEMVS_surjective hT (P.toTreeEMVS hT)
 
 theorem ofThreeLeafScheme_isAnonymous {T : Tripod W} (hT : W.graph.IsTree)
     (P : ThreeLeafScheme T) : (ofThreeLeafScheme hT P).IsAnonymous := fun σ prof =>
   P.eval_isAnonymous hT σ (fun i => (prof i).peak)
 
+/-- Distinct `ThreeLeafScheme` parameterizations induce distinct ordinal tree-single-peaked
+rules. -/
+theorem ofThreeLeafScheme_injective {T : Tripod W} (hT : W.graph.IsTree) :
+    Function.Injective (ofThreeLeafScheme (T := T) hT) := fun _ _ h =>
+  ThreeLeafScheme.eval_injective hT (funext fun x => by
+    simpa only [ofThreeLeafScheme_apply, Preference.symmetric_peak] using
+      congrFun h (fun i => Preference.symmetric (x i)))
+
 /-- **Exercise 10.5** ([SchummerVohra2007], p. 265): on a `3`-leaved tree metric graph `T`
 (`W.graph.IsTree`), a `3`-agent social choice rule on the full ordinal domain of tree-single-peaked
 preferences is strategy-proof, surjective (onto), and anonymous if and only if it is the lift
-`ofThreeLeafScheme hT P` of a `ThreeLeafScheme T` (which by `ThreeLeafScheme.dichotomy` is either a
-single-leg two-phantom rule or a three-leg-cap rule). -/
+`ofThreeLeafScheme hT P` of a unique `ThreeLeafScheme T` (which by `ThreeLeafScheme.dichotomy` is
+either a single-leg two-phantom rule or a three-leg-cap rule). -/
 theorem isStrategyProof_surjective_anonymous_iff_threeLeafScheme {T : Tripod W}
     (hT : W.graph.IsTree) (f : Rule W (Fin 3)) :
     (f.IsStrategyProof ∧ Function.Surjective f ∧ f.IsAnonymous) ↔
-      ∃ P : ThreeLeafScheme T, f = ofThreeLeafScheme hT P := by
+      ∃! P : ThreeLeafScheme T, f = ofThreeLeafScheme hT P := by
   constructor
   · rintro ⟨hf_sp, hf_onto, hf_anon⟩
     let _ : MeasurableSpace (MetricGraph W) := borel (MetricGraph W)
@@ -641,11 +639,13 @@ theorem isStrategyProof_surjective_anonymous_iff_threeLeafScheme {T : Tripod W}
     have hg_anon : FacilityLocation.IsAnonymous
         (fun x : Fin 3 → MetricGraph W => f (fun i => Preference.symmetric (x i))) := fun σ x => by
       simpa only [Function.comp_def] using hf_anon σ (fun i => Preference.symmetric (x i))
-    obtain ⟨P, hP⟩ :=
+    obtain ⟨P, hP, _⟩ :=
       (FacilityLocation.isStrategyProof_surjective_anonymous_iff_threeLeafScheme hT T _).mp
         ⟨hg_sp, hg_onto, hg_anon⟩
-    exact ⟨P, funext fun prof => (hg_eq prof).trans (congrFun hP (fun i => (prof i).peak))⟩
-  · rintro ⟨P, rfl⟩
+    have hf_eq : f = ofThreeLeafScheme hT P :=
+      funext fun prof => (hg_eq prof).trans (congrFun hP (fun i => (prof i).peak))
+    exact ⟨P, hf_eq, fun Q hQ => ofThreeLeafScheme_injective hT (hQ.symm.trans hf_eq)⟩
+  · rintro ⟨P, rfl, _⟩
     exact ⟨ofThreeLeafScheme_isStrategyProof hT P, ofThreeLeafScheme_surjective hT P,
       ofThreeLeafScheme_isAnonymous hT P⟩
 

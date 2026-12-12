@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 public import Mathlib.Combinatorics.SimpleGraph.Copy
 import CslibFrontier.Foundations.Data.List.Append
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-! # Subgraph isomorphism as a pseudo-Boolean satisfaction problem, end to end
 
@@ -373,7 +372,9 @@ theorem isContained_iff_of_checkSubgraphIsoGraph {P : SimpleGraph (Fin p)} [Deci
   obtain ⟨⟨concl, o⟩, hc, hb⟩ := Option.bind_eq_some_iff.1 h
   rw [← exists_holds_isoConstraints_iff]
   have hc' : (checkOPBOutput (printOPB ⟨isoConstraints P T, none, none⟩ (isoNames p t)) pbp).map
-      (·.1) = some concl := by rw [hc]; rfl
+      (·.1) = some concl := by
+    rw [hc]
+    rfl
   cases concl <;> cases hb
   · exact iff_of_false
       (fun ⟨σ, hσ⟩ => not_satisfiable_of_checkOPB_printOPB (isoNames_covers P T) hc' σ hσ)
