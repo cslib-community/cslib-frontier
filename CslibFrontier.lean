@@ -5615,6 +5615,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCu
 public import CslibFrontier.Crypto.Computational.CorrelationRobust.Concrete
 public import CslibFrontier.Languages.CombinatoryLogic.PartialCombinatoryAlgebra
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.SurrogateAndRebuild
+public import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.IntersectionParity
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlgebraicRigidity
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Lazy

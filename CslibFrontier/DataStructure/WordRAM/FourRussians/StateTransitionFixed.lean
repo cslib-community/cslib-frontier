@@ -10,6 +10,7 @@ module
 
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.Common
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
+import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Expect
@@ -238,24 +239,6 @@ private def wrapSubroutineFullWord {F : MixedOpFamily} {r_ds k_init qTab nScr : 
   input := Fin.addCases P.input (fun _ => false)
   output := Fin.castAdd _ P.output
 
-private theorem toBaseCode_not_readsWidth {F : MixedOpFamily} {r : ℕ}
-    {c : Code (F.toBasis .standard none none) r} (h : ¬c.ReadsWidth) :
-    ¬(toBaseCode c).ReadsWidth := by
-  induction c with
-  | skip | rand _ _ => exact id
-  | op o =>
-    cases o with
-    | const | copy | load | store => exact id
-    | alu f _ _ =>
-      cases f with
-      | inl val => exact fun h' => h h'
-      | inr _ => exact fun h' => by cases h'
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
-    rintro (h' | h')
-    · exact ih₁ (fun hs => h (Or.inl hs)) h'
-    · exact ih₂ (fun hs => h (Or.inr hs)) h'
-  | loop _ _ ih | loopUntil _ _ ih => exact ih h
-
 private theorem wrap_not_readsWidth {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
     {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
@@ -287,98 +270,6 @@ private theorem wrap_not_readsWidth {F : MixedOpFamily} {r_ds k_init qTab nScr m
     | exact clearRangeCode_not_readsWidth _ _ _ hr
     | exact compileMixedSubCode_not_readsWidth hmS hnw hi hr
     | cases hr
-
-private theorem scale_sum_bound {a b S C_sum : ℕ} {P : ℝ} (hP : (1 : ℝ) ≤ P)
-    (hs : (S : ℝ) ≤ (C_sum : ℝ) * P) (C : ℕ) (ha : a ≤ C) :
-    ((a * S + b : ℕ) : ℝ) ≤ ((C * C_sum + b : ℕ) : ℝ) * P := by
-  have h1 : ((a * S + b : ℕ) : ℝ) ≤ (C : ℝ) * ((C_sum : ℝ) * P) + (b : ℝ) * P := by
-    push_cast
-    exact add_le_add (mul_le_mul (by exact_mod_cast ha) hs (by positivity) (by positivity))
-      (le_mul_of_one_le_right (by positivity) hP)
-  refine h1.trans_eq ?_
-  push_cast
-  ring
-
-private theorem bank_extra_build_bounds {qTab : ℕ} (B : BankSpec qTab) {cMax C_sum : ℕ}
-    {ε : ℝ} (hc : B.cMax = cMax)
-    (hsum : ∀ Lc Lf, ((∑ t : Fin qTab,
-        2 ^ (B.cap Lc Lf t + 1) * 2 ^ (cMax * (B.cap Lc Lf t + 1)) : ℕ) : ℝ) ≤
-      (C_sum : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) (mScr : ℕ) :
-    let C_bd := (max 2 B.buildCostConst) * (C_sum + 1) + bankSpanTime qTab + mScr + 4
-    ∀ Lc Lf, B.tableWords Lc Lf ≤ B.extraWords Lc Lf ∧
-      ((B.extraWords Lc Lf : ℕ) : ℝ) ≤
-        (C_bd : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) ∧
-      ((B.buildTime Lc Lf + bankSpanTime qTab + mScr + 4 : ℕ) : ℝ) ≤
-        (C_bd : ℝ) * ((2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
-  intro C_bd Lc Lf
-  let S := ∑ t : Fin qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (cMax * (B.cap Lc Lf t + 1))
-  have hscr : B.scrWords Lc Lf ≤ S := Finset.sup_le fun t _ => by
-    calc 2 ^ (B.cMax * (B.cap Lc Lf t + 1))
-        = 1 * 2 ^ (cMax * (B.cap Lc Lf t + 1)) := by rw [hc, one_mul]
-      _ ≤ 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (cMax * (B.cap Lc Lf t + 1)) :=
-          Nat.mul_le_mul_right _ (Nat.one_le_pow _ 2 two_pos)
-      _ ≤ S := Finset.single_le_sum (f := fun t =>
-          2 ^ (B.cap Lc Lf t + 1) * 2 ^ (cMax * (B.cap Lc Lf t + 1)))
-          (fun _ _ => Nat.zero_le _) (Finset.mem_univ t)
-  have htab : B.tableWords Lc Lf ≤ S := Finset.sum_le_sum fun t _ =>
-    Nat.le_mul_of_pos_right _ (Nat.pow_pos two_pos)
-  have h1pow : (1 : ℝ) ≤ (2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf) := by
-    have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((cMax + 1) * Lc) := one_le_pow₀ (by norm_num)
-    have h2 : (0 : ℝ) ≤ (2 : ℝ) ^ (ε * Lf) := by positivity
-    linarith
-  have hP0 : (0 : ℝ) ≤ (2 : ℝ) ^ ((cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf) := by linarith
-  have hex_nat : B.extraWords Lc Lf ≤ 2 * S + 0 := by
-    dsimp only [BankSpec.extraWords]
-    omega
-  have hb_nat : B.buildTime Lc Lf + bankSpanTime qTab + mScr + 4 ≤
-      B.buildCostConst * S + (B.buildCostConst + bankSpanTime qTab + mScr + 4) := by
-    dsimp only [BankSpec.buildTime, S]
-    rw [hc]
-    omega
-  refine ⟨Nat.le_add_right _ _,
-    (Nat.cast_le (α := ℝ).mpr hex_nat).trans ((scale_sum_bound h1pow (hsum Lc Lf)
-      (max 2 B.buildCostConst) (le_max_left 2 B.buildCostConst)).trans
-      (mul_le_mul_of_nonneg_right (by
-        exact_mod_cast (show max 2 B.buildCostConst * C_sum + 0 ≤ C_bd from by
-          dsimp only [C_bd]
-          have := Nat.mul_le_mul_left (max 2 B.buildCostConst) (Nat.le_add_right C_sum 1)
-          omega)) hP0)),
-    (Nat.cast_le (α := ℝ).mpr hb_nat).trans ((scale_sum_bound h1pow (hsum Lc Lf)
-      (max 2 B.buildCostConst) (le_max_right 2 B.buildCostConst)).trans
-      (mul_le_mul_of_nonneg_right (by
-        exact_mod_cast (show max 2 B.buildCostConst * C_sum +
-            (B.buildCostConst + bankSpanTime qTab + mScr + 4) ≤ C_bd from by
-          have hmul : max 2 B.buildCostConst * C_sum + B.buildCostConst ≤
-              max 2 B.buildCostConst * (C_sum + 1) := by
-            rw [Nat.mul_add, Nat.mul_one]
-            exact Nat.add_le_add_left (le_max_right 2 B.buildCostConst) _
-          dsimp only [C_bd]
-          omega)) hP0))⟩
-
-private noncomputable abbrev mkBankSpec {F : MixedOpFamily} {ε : ℝ}
-    (L : MixedLowering F StorageBackend.wordAligned ε) : BankSpec L.qTab where
-  cMax := L.cMax
-  hc2 := L.two_le_cMax
-  rSplit := L.rSplit
-  w₀ := L.w₀
-  hr1 := L.one_le_rSplit
-  hrw := L.rSplit_lt_w₀
-  isCompat := L.isCompat
-  slack := L.slack
-  hsl := L.slack_lt_w₀
-  subOps := L.subOps
-  nRegs t := (L.subOps_compatible t).2.choose
-  prog t := (L.subOps_compatible t).2.choose_spec.choose
-  hnw t := (L.subOps_compatible t).2.choose_spec.choose_spec.1
-  hrun t := (L.subOps_compatible t).2.choose_spec.choose_spec.2
-
-private theorem hcap_of_fits_extra {qTab w base space0 Lc Lf : ℕ} (B : BankSpec qTab)
-    (hfit : Fits w (base + space0 + B.extraWords Lc Lf)) (t : Fin qTab) :
-    B.cMax * (B.cap Lc Lf t + 1) ≤ w :=
-  ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-    (((Finset.le_sup (f := fun s => 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
-      (Finset.mem_univ t)).trans (Nat.le_add_left _ _)).trans_lt
-      ((Nat.le_add_left _ (base + space0)).trans_lt hfit))).le
 
 private theorem fits_lc_of_aux {r_ds qTab mScr w tabBase space' Lc Lf : ℕ} {B : BankSpec qTab}
     {d : Data (r_ds + subAuxCount qTab mScr)} (hd : d.Bounded w)
@@ -517,6 +408,17 @@ private theorem castAdd_ne_init3 {r_ds qTab mScr : ℕ} (a : Fin r_ds) :
   ⟨castAdd_ne_aux a _ le_rfl, castAdd_ne_aux a _ (Nat.le_add_right _ _),
     castAdd_ne_aux a _ (Nat.le_add_right _ _)⟩
 
+private theorem wrapPar_aux_eq {r_ds k_init qTab mScr Lc Lf w : ℕ}
+    {initP : Fin k_init → Fin r_ds} {params : Fin k_init → ℕ}
+    {x : Data (r_ds + subAuxCount qTab mScr)}
+    (hpar : ∀ j, x.regs (Fin.addCases (fun i => Fin.castAdd (subAuxCount qTab mScr) (initP i))
+      ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr, subWReg r_ds qTab mScr] j) =
+      Fin.append params ![Lc, Lf, w] j) (b : Fin 3) :
+    x.regs (![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr, subWReg r_ds qTab mScr] b) =
+      ![Lc, Lf, w] b := by
+  have h := hpar (Fin.natAdd k_init b)
+  rwa [Fin.addCases_right, Fin.append_right] at h
+
 private theorem sub_params_not_clear_wrap {B : Basis} {r_ds k_init qTab mScr : ℕ}
     {P : Cslib.WordRAM.SubroutineCode B r_ds k_init}
     (hnc : ∀ j, P.initParams j ∉ [P.curReg, P.zeroReg, P.oneReg]) (j : Fin (k_init + 3)) :
@@ -530,25 +432,25 @@ private theorem sub_params_not_clear_wrap {B : Basis} {r_ds k_init qTab mScr : �
   obtain ⟨h1, h2, h3⟩ := castAdd_ne_init3 (qTab := qTab) (mScr := mScr) P.curReg
   obtain ⟨z1, z2, z3⟩ := castAdd_ne_init3 (qTab := qTab) (mScr := mScr) P.zeroReg
   obtain ⟨o1, o2, o3⟩ := castAdd_ne_init3 (qTab := qTab) (mScr := mScr) P.oneReg
+  have not_mem {u : Fin (r_ds + subAuxCount qTab mScr)}
+      (ha : Fin.castAdd (subAuxCount qTab mScr) P.curReg ≠ u)
+      (hb : Fin.castAdd (subAuxCount qTab mScr) P.zeroReg ≠ u)
+      (hc : Fin.castAdd (subAuxCount qTab mScr) P.oneReg ≠ u) :
+      u ∉ [Fin.castAdd (subAuxCount qTab mScr) P.curReg,
+        Fin.castAdd (subAuxCount qTab mScr) P.zeroReg,
+        Fin.castAdd (subAuxCount qTab mScr) P.oneReg] := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    rintro (rfl | rfl | rfl)
+    · exact ha rfl
+    · exact hb rfl
+    · exact hc rfl
   fin_cases b
-  · exact fun hm => by
-      simp only [Fin.addCases_right, List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with h | h | h
-      · exact h1 h.symm
-      · exact z1 h.symm
-      · exact o1 h.symm
-  · exact fun hm => by
-      simp only [Fin.addCases_right, List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with h | h | h
-      · exact h2 h.symm
-      · exact z2 h.symm
-      · exact o2 h.symm
-  · exact fun hm => by
-      simp only [Fin.addCases_right, List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with h | h | h
-      · exact h3 h.symm
-      · exact z3 h.symm
-      · exact o3 h.symm
+  · simp only [Fin.addCases_right]
+    exact not_mem h1 z1 o1
+  · simp only [Fin.addCases_right]
+    exact not_mem h2 z2 o2
+  · simp only [Fin.addCases_right]
+    exact not_mem h3 z3 o3
 
 private theorem sub_span_exec_wrap {F : MixedOpFamily} {r_ds k_init qTab mScr : ℕ}
     (B : BankSpec qTab) (hm7 : 7 ≤ mScr)
@@ -577,18 +479,9 @@ private theorem sub_span_exec_wrap {F : MixedOpFamily} {r_ds k_init qTab mScr : 
       ∀ j, x₁.regs (Fin.addCases (fun i => Fin.castAdd _ (P.initParams i))
         ![subLcReg r_ds qTab mScr, subLfReg r_ds qTab mScr, subWReg r_ds qTab mScr] j) =
         Fin.append params ![Lc, Lf, w] j := by
-  have hLc : x.regs (subLcReg r_ds qTab mScr) = Lc := by
-    have h := hpar (Fin.natAdd k_init 0)
-    rw [Fin.addCases_right, Fin.append_right] at h
-    exact h
-  have hLf : x.regs (subLfReg r_ds qTab mScr) = Lf := by
-    have h := hpar (Fin.natAdd k_init 1)
-    rw [Fin.addCases_right, Fin.append_right] at h
-    exact h
-  have hW : x.regs (subWReg r_ds qTab mScr) = w := by
-    have h := hpar (Fin.natAdd k_init 2)
-    rw [Fin.addCases_right, Fin.append_right] at h
-    exact h
+  have hLc : x.regs (subLcReg r_ds qTab mScr) = Lc := wrapPar_aux_eq hpar 0
+  have hLf : x.regs (subLfReg r_ds qTab mScr) = Lf := wrapPar_aux_eq hpar 1
+  have hW : x.regs (subWReg r_ds qTab mScr) = w := wrapPar_aux_eq hpar 2
   have hP (i) : x.regs (Fin.castAdd _ (P.initParams i)) = params i := by
     simpa only [Fin.addCases_left, Fin.append_left] using hpar (Fin.castAdd 3 i)
   obtain ⟨y, hy, hm, hb, hf, hyl, hyf, hyw, hyp⟩ := wrapAllocSpanBody_execWithin B hm7 P hstd
@@ -1162,7 +1055,7 @@ private theorem exists_mixed_lower_ctx (F : MixedOpFamily) {r_ds k_init : ℕ}
           (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf := by
   obtain ⟨L₀⟩ := F.exists_lowering StorageBackend.wordAligned hε
   obtain ⟨C_sum, hsum⟩ := L₀.size_bound
-  let B := mkBankSpec L₀
+  let B := mixedBankSpec L₀
   let mScr := max B.buildScr L₀.nScr
   let hmB : B.buildScr ≤ mScr := le_max_left _ _
   let hmS : L₀.nScr ≤ mScr := le_max_right _ _
@@ -1172,19 +1065,17 @@ private theorem exists_mixed_lower_ctx (F : MixedOpFamily) {r_ds k_init : ℕ}
         rw [hc]
         funext t
         exact (L₀.subCap_eq _ _ t).symm) hok hrep haw⟩
-  let wMin := max L₀.w₀ (Finset.univ.sup fun t : Fin L₀.qTab => (B.prog t).length + 1)
   obtain ⟨hnw1, hnw2, hnw3⟩ := wrap_not_readsWidth B hmB hmS L₀.not_readsWidth P
+  let extraBuild := bankSpanTime L₀.qTab + mScr + 4
   refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.aMax, L₀.cMax, L₀.w₀, L, mScr,
-    (max 2 B.buildCostConst) * (C_sum + 1) + bankSpanTime L₀.qTab + mScr + 4, wMin,
+    2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild, mixedWMin L₀,
     hmB, hmS, hnw1, hnw2, hnw3,
-    bank_extra_build_bounds B rfl (fun Lc Lf => by
-      simpa only [B, BankSpec.cap, L₀.subCap_eq Lc Lf] using hsum Lc Lf) mScr, ?_⟩
-  intro w Lf haw
-  have hwr := (le_max_right _ _).trans haw
-  have hw0 : B.w₀ ≤ w := (le_max_left _ _).trans hwr
-  exact ⟨max_le ((le_max_left _ _).trans haw) hw0, hw0,
-    fun t => (((Nat.lt_succ_self _).trans_le ((Finset.le_sup (Finset.mem_univ t)).trans
-      ((le_max_right _ _).trans hwr))).trans Nat.lt_two_pow_self).le,
+    fun Lc Lf => ⟨Nat.le_add_right _ _, by
+      simpa only [L, B, extraBuild, Nat.add_assoc] using
+        sum_pow_bound_extra_build L₀ hsum extraBuild Lc Lf⟩,
+    fun {w Lf} haw => ?_⟩
+  obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ ((le_max_right _ _).trans haw)
+  exact ⟨max_le ((le_max_left _ _).trans haw) hw0, hw0B, hprog,
     ((Nat.le_mul_of_pos_left Lf L₀.one_le_aMax).trans
       ((le_max_left _ _).trans haw)).trans_lt Nat.lt_two_pow_self⟩
 
@@ -1223,21 +1114,7 @@ private theorem mixed_wrap_initPrefix {F : MixedOpFamily} {qTab nScr K₀ aMax w
       (∀ a ∈ (Block.mk (base + L.B.tableWords Lc Lf) space0).footprint, y₄.mem a = 0) ∧
       Modifies (Block.mk base space').footprint x₁.mem y₄.mem :=
   sub_initPrefix_step L.B hmB P halloc hpar_fr hw0 hprog hfit_sp hx₁ hb hfr
-    (by
-      have h := hpar (Fin.natAdd k_init 0)
-      dsimp only [wrapSubroutine] at h
-      rw [Fin.addCases_right, Fin.append_right] at h
-      exact h)
-    (by
-      have h := hpar (Fin.natAdd k_init 1)
-      dsimp only [wrapSubroutine] at h
-      rw [Fin.addCases_right, Fin.append_right] at h
-      exact h)
-    (by
-      have h := hpar (Fin.natAdd k_init 2)
-      dsimp only [wrapSubroutine] at h
-      rw [Fin.addCases_right, Fin.append_right] at h
-      exact h)
+    (wrapPar_aux_eq hpar 0) (wrapPar_aux_eq hpar 1) (wrapPar_aux_eq hpar 2)
     (fun j => by
       simpa only [wrapSubroutine, Fin.addCases_left, Fin.append_left] using hpar (Fin.castAdd 3 j))
     hz hspan
@@ -1261,7 +1138,7 @@ private theorem exists_fw_lower_ctx (F : MixedOpFamily)
   have hε : 0 < ε := div_pos (lt_min hδ zero_lt_one) (by positivity)
   obtain ⟨L₀, ha1⟩ := F.exists_lowering_widthOne StorageBackend.wordAligned hfull hε
   obtain ⟨C_sum, hsum⟩ := L₀.size_bound
-  let B := mkBankSpec L₀
+  let B := mixedBankSpec L₀
   let mScr := max B.buildScr L₀.nScr
   let hmB : B.buildScr ≤ mScr := le_max_left _ _
   let hmS : L₀.nScr ≤ mScr := le_max_right _ _
@@ -1271,20 +1148,19 @@ private theorem exists_fw_lower_ctx (F : MixedOpFamily)
         rw [hc]
         funext t
         exact (L₀.subCap_eq _ _ t).symm) hok hrep (by simpa only [ha1, one_mul] using haw')⟩
-  let wMin := max L₀.w₀ (Finset.univ.sup fun t : Fin L₀.qTab => (B.prog t).length + 1)
-  have hbd := bank_extra_build_bounds B rfl (fun Lc Lf => by
-    simpa only [BankSpec.cap, L₀.subCap_eq Lc Lf] using hsum Lc Lf) mScr
+  let extraBuild := bankSpanTime L₀.qTab + mScr + 4
+  have hbd := sum_pow_bound_extra_build L₀ hsum extraBuild
   refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.w₀, L, mScr,
-    3 * ((max 2 B.buildCostConst) * (C_sum + 1) + bankSpanTime L₀.qTab + mScr + 4), wMin,
+    3 * (2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild), mixedWMin L₀,
     hmB, hmS, fun hc => compileMixedSubCode_not_readsWidth hmS L₀.not_readsWidth hc,
-    fun w => (hbd 0 w).1, fun {w M} hw_log => ?_, fun {w} hwm => ?_⟩
-  · obtain ⟨_, hex_bd, hbd_bd⟩ := hbd 0 w
-    exact ⟨space_bound_of_logWidth hδ hw_log (by simpa only [Nat.mul_zero, pow_zero] using hex_bd),
-      space_bound_of_logWidth hδ hw_log (by simpa only [Nat.mul_zero, pow_zero] using hbd_bd)⟩
-  · have hw0 : B.w₀ ≤ w := (le_max_left _ _).trans hwm
-    exact ⟨hw0, hw0, fun t => (((Nat.lt_succ_self _).trans_le
-      ((Finset.le_sup (Finset.mem_univ t)).trans ((le_max_right _ _).trans hwm))).trans
-        Nat.lt_two_pow_self).le⟩
+    fun _ => Nat.le_add_right _ _, fun {w M} hw_log => ?_, fun {w} hwm => ?_⟩
+  · obtain ⟨hex_bd, hbd_bd⟩ := hbd 0 w
+    exact ⟨bound_of_logWidth hδ hw_log (by
+        simpa only [L, B, extraBuild, ε, Nat.mul_zero, pow_zero] using hex_bd),
+      bound_of_logWidth hδ hw_log (by
+        simpa only [L, B, extraBuild, ε, Nat.mul_zero, pow_zero, Nat.add_assoc] using hbd_bd)⟩
+  · obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ hwm
+    exact ⟨hw0, hw0B, hprog⟩
 
 private theorem fw_initPrefix_core {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}
     (B : BankSpec qTab) (hmB : B.buildScr ≤ mScr) (hmS : nScr ≤ mScr)
@@ -1352,7 +1228,9 @@ private theorem mixed_setup_ok {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ : �
       Fits w (base + (L.B.tableWords Lc Lf + max space0 (L.B.scrWords Lc Lf))) ∧
       (L.B.bank base w Lc Lf).Ok w := by
   obtain ⟨haw, hw0, hprog, hflf⟩ := hbounds haw'
-  have hcap_all := hcap_of_fits_extra L.B hfit
+  have hcap_all : ∀ t, L.B.cMax * (L.B.cap Lc Lf t + 1) ≤ w := fun t =>
+    (L.B.cMax_mul_cap_add_one_lt_of_fits_scr
+      (hfit.of_le ((Nat.le_add_left _ _).trans (Nat.le_add_left _ _))) t).le
   have hfit_sp := fit_table_space L.B hfit
   exact ⟨haw, hw0, hprog, hflf, hcap_all, hfit_sp, L.B.bank_ok base w Lc Lf (by fits) hcap_all⟩
 
@@ -1367,7 +1245,9 @@ private theorem fw_setup_ok {F : MixedOpFamily} {qTab nScr K₀ w₀ : ℕ}
       Fits w (base + (L.B.tableWords 0 w + max space0 (L.B.scrWords 0 w))) ∧
       (L.B.bank base w 0 w).Ok w := by
   obtain ⟨hw0', hw0, hprog⟩ := hbounds hwm
-  have hcap_all := hcap_of_fits_extra L.B hfit
+  have hcap_all : ∀ t, L.B.cMax * (L.B.cap 0 w t + 1) ≤ w := fun t =>
+    (L.B.cMax_mul_cap_add_one_lt_of_fits_scr
+      (hfit.of_le ((Nat.le_add_left _ _).trans (Nat.le_add_left _ _))) t).le
   have hfit_sp := fit_table_space L.B hfit
   exact ⟨hw0', hw0, hprog, hcap_all, hfit_sp, L.B.bank_ok base w 0 w (by fits) hcap_all⟩
 
@@ -1452,14 +1332,14 @@ private theorem fits_lc_of_wrapPar {F : MixedOpFamily} {r_ds k_init qTab nScr mS
     {params : Fin k_init → ℕ} {x₁ : Data (r_ds + subAuxCount qTab mScr)} (hx₁ : x₁.Bounded w)
     (hpar : ∀ j, x₁.regs ((wrapSubroutine B mScr hmB hmS emitOp P).initParams j) =
       Fin.append params ![Lc, Lf, w] j) : Fits w Lc := by
-  have h := hpar (Fin.natAdd k_init 0)
-  dsimp only [wrapSubroutine] at h
-  rw [Fin.addCases_right, Fin.append_right] at h
-  change x₁.regs (subLcReg r_ds qTab mScr) = Lc at h
+  have h : x₁.regs (subLcReg r_ds qTab mScr) = Lc := wrapPar_aux_eq hpar 0
   exact h ▸ hx₁.1 _
 
-/-- Eliminate `MixedOpFamily` operations from any deterministic `StateTransitionImpl`, adding
-parameters `(Lc, Lf, w)` (`k_init + 3`) and hiding all lookup tables in `[base, base + tabW)`. -/
+/-- Eliminate `MixedOpFamily` operations from a deterministic `StateTransitionImpl` whose
+`allocSpan` uses only standard ops (`Code.AllOps Op.IsStandard`), whose `initParams` avoid
+`frontierReg`, and whose init/step memory writes satisfy `DetInitWritesOutside` and
+`DetStepWritesOutside` outside the table region `[base, base + tabW Lc Lf)`, adding
+parameters `(Lc, Lf, w)` (`k_init + 3`). -/
 theorem elimMixed_stateTransition (F : MixedOpFamily) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (halloc : Code.AllOps Op.IsStandard P.allocSpan)
@@ -1512,8 +1392,10 @@ theorem elimMixed_stateTransition (F : MixedOpFamily) {r_ds k_init : ℕ}
     dsimp only at hsu ⊢
     omega, hip, hch, harg, hdec, hpot⟩
 
-/-- Space-efficient `L = Lf` (`Lc = 0`) deterministic specialization under `L ≤ logWidth Cw M`,
-hoisting the `(extra L, build L)` bounds outside the `Fits` assumption. -/
+/-- Space-efficient `Lc = 0`, `Lf = L` deterministic specialization under `L ≤ logWidth Cw M`,
+assuming standard `allocSpan`, `initParams` disjoint from `frontierReg`, and table-avoiding writes
+(`DetInitWritesOutside`, `DetStepWritesOutside`), hoisting `(extra L, build L)` bounds outside
+`Fits`. -/
 theorem elimFriendly_space_stateTransition (F : MixedOpFamily) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (halloc : Code.AllOps Op.IsStandard P.allocSpan)
@@ -1551,12 +1433,15 @@ theorem elimFriendly_space_stateTransition (F : MixedOpFamily) {r_ds k_init : �
   exact ⟨rAux, aMax, wMin, K, 3 * C₀, K_span, tabW 0, extra 0, build 0,
     P', hpf, hpi, hpin, hpout, hnw1, hnw2, hnw3, fun L => (hbd 0 L).1,
     fun {L M} hL_log => let ⟨_, he, hb⟩ := hbd 0 L
-      ⟨space_bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using he),
-        space_bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using hb)⟩,
+      ⟨bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using he),
+        bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using hb)⟩,
     fun C haw hfit hinit hstep => helim C haw hfit hinit hstep⟩
 
 /-- Full-word `L = w` deterministic specialization under `FullWordFriendly`, keeping unchanged
-parameters `params : Fin k_init → ℕ` via `Op.width`. -/
+parameters `params : Fin k_init → ℕ` via `Op.width`, assuming standard `allocSpan`, `initParams`
+disjoint from `frontierReg`, and table-avoiding writes (`DetInitWritesOutside`,
+`DetStepWritesOutside`). Non-vacuously, `wMin ≤ w` and `Fits w (base + C.space + extra w)` hold
+jointly when `δ < 1` or `Cw` is large enough that `extra w` is small relative to `2 ^ w`. -/
 theorem elimFriendly_fullWord_stateTransition (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
@@ -1614,7 +1499,9 @@ theorem elimFriendly_fullWord_stateTransition (F : MixedOpFamily)
     omega, hip, hch, harg, hdec, hpot⟩
 
 /-- Randomized fixed-capacity `MixedOpFamily` table elimination preserving `Seed`, `seedLaw`,
-`seedSlack`, and `singleState`. -/
+`seedSlack`, and `singleState`, assuming standard `allocSpan`, `initParams` disjoint from
+`frontierReg`, and table-avoiding writes (`RandInitWritesOutside`, `RandStepWritesOutside`),
+adding parameters `(Lc, Lf, w)` (`k_init + 3`). -/
 theorem elimMixed_randStateTransition (F : MixedOpFamily) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (halloc : Code.AllOps Op.IsStandard P.allocSpan)
@@ -1672,8 +1559,10 @@ theorem elimMixed_randStateTransition (F : MixedOpFamily) {r_ds k_init : ℕ}
     dsimp only
     omega), hip, hch, harg, hdec, hpot⟩
 
-/-- Space-efficient `L = Lf` (`Lc = 0`) randomized specialization under `L ≤ logWidth Cw M`,
-hoisting the `(extra L, build L)` bounds outside the `Fits` assumption. -/
+/-- Space-efficient `Lc = 0`, `Lf = L` randomized specialization under `L ≤ logWidth Cw M`,
+assuming standard `allocSpan`, `initParams` disjoint from `frontierReg`, and table-avoiding writes
+(`RandInitWritesOutside`, `RandStepWritesOutside`), hoisting `(extra L, build L)` bounds outside
+`Fits`. -/
 theorem elimFriendly_space_randStateTransition (F : MixedOpFamily) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
     (halloc : Code.AllOps Op.IsStandard P.allocSpan)
@@ -1715,12 +1604,15 @@ theorem elimFriendly_space_randStateTransition (F : MixedOpFamily) {r_ds k_init 
   exact ⟨rAux, aMax, wMin, K, 3 * C₀, K_span, tabW 0, extra 0, build 0,
     P', hpf, hpi, hpin, hpout, hnw1, hnw2, hnw3, fun L => (hbd 0 L).1,
     fun {L M} hL_log => let ⟨_, he, hb⟩ := hbd 0 L
-      ⟨space_bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using he),
-        space_bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using hb)⟩,
+      ⟨bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using he),
+        bound_of_logWidth hδ hL_log (by simpa only [Nat.mul_zero, pow_zero] using hb)⟩,
     fun C haw hfit hinit hstep => helim C haw hfit hinit hstep⟩
 
 /-- Full-word `L = w` randomized specialization under `FullWordFriendly`, keeping unchanged
-parameters `params : Fin k_init → ℕ` via `Op.width`. -/
+parameters `params : Fin k_init → ℕ` via `Op.width`, assuming standard `allocSpan`, `initParams`
+disjoint from `frontierReg`, and table-avoiding writes (`RandInitWritesOutside`,
+`RandStepWritesOutside`). Non-vacuously, `wMin ≤ w` and `Fits w (base + C.space + extra w)` hold
+jointly when `δ < 1` or `Cw` is large enough that `extra w` is small relative to `2 ^ w`. -/
 theorem elimFriendly_fullWord_randStateTransition (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
@@ -1999,8 +1891,7 @@ private example :
       (y : Data (8 + rAux)),
       ¬P'.allocSpan.ReadsWidth ∧ ¬P'.initSetup.ReadsWidth ∧ ¬P'.code.ReadsWidth ∧
         ((extra 3 : ℕ) : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ (1 / 2 : ℝ) ∧
-        C'.decode () y.regs = some 2 ∧ y.regs P'.output = 2 ∧
-        y.mem (C'.space + 5) = 99 ∧ (2 : ℕ) ≠ 5 := by
+        C'.decode () y.regs = some 2 ∧ y.regs P'.output = 2 ∧ y.mem (C'.space + 5) = 99 := by
   obtain ⟨rAux, aMax, wMin, _, C_bd, _, tabW, extra, _, P', hpf, hpi, _, hpout, hnw1, hnw2, hnw3,
     htab, hbd, helim⟩ := elimFriendly_space_stateTransition stfPopFam stfPopRaw
       ⟨trivial, trivial, trivial⟩ (fun j => j.elim0) 1 (δ := 1 / 2) (by norm_num)
@@ -2039,17 +1930,16 @@ private example :
     (hbd ((by omega : 3 ≤ w).trans hlog)).1, hdec2, by
       have h' := hdec2
       rw [hdec_eq] at h'
-      dsimp only [WordRAM.StateTransitionImpl.toRandomized] at h'
+      dsimp only at h'
       rw [hdec0] at h'
       exact hpout.symm ▸ Option.some.inj h',
-    by rw [hmy _ hout, hm2 _ hout, congrFun hm1, hs0], by decide⟩
+    by rw [hmy _ hout, hm2 _ hout, congrFun hm1, hs0]⟩
 
 private example :
     ∃ (rAux : ℕ) (P' : Cslib.WordRAM.SubroutineCode .standard (8 + rAux) 3) (w : ℕ)
       (C' : Randomized.StateTransitionImpl P' stfPopSpec w 0 (Fin.append Fin.elim0 ![0, 3, w]) 5)
       (q : Data (8 + rAux)),
-      C'.decode () q.regs = some 2 ∧ q.regs P'.output = 2 ∧
-        q.mem (C'.space + 5) = 99 ∧ (2 : ℕ) ≠ 5 := by
+      C'.decode () q.regs = some 2 ∧ q.regs P'.output = 2 ∧ q.mem (C'.space + 5) = 99 := by
   obtain ⟨rAux, aMax, wMin, _, _, _, tabW, extra, _, P', hpf, hpi, _, hpout, _, _, _, htab, _,
     helim⟩ := elimFriendly_space_randStateTransition stfPopFam stfPopRaw
       ⟨trivial, trivial, trivial⟩ (fun j => j.elim0) 1 (δ := 1 / 2) (by norm_num)
@@ -2100,6 +1990,6 @@ private example :
       dsimp only [WordRAM.StateTransitionImpl.toRandomized] at h'
       rw [hdec0] at h'
       exact hpout.symm ▸ Option.some.inj h',
-    by rw [hmy _ hout, hm2 _ hout, congrFun hm1, hs0], by decide⟩
+    by rw [hmy _ hout, hm2 _ hout, congrFun hm1, hs0]⟩
 
 end Cslib.DataStructure.WordRAM.FourRussians

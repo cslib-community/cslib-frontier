@@ -39,7 +39,7 @@ compiling mixed compatible and friendly bit operations into bounded lookup table
   `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering_widthOne`: lowers mixed op families to
   table lookups plus width-independent code.
 * `Cslib.WordRAM.FourRussians.two_pow_logWidth_rpow_le`,
-  `Cslib.WordRAM.FourRussians.space_bound_of_logWidth`: subpolynomial table-size and
+  `Cslib.WordRAM.FourRussians.bound_of_logWidth`: subpolynomial table-size and
   build-time bounds under `L ≤ logWidth Cw M`.
 -/
 
@@ -1720,7 +1720,7 @@ theorem two_pow_logWidth_rpow_le {L Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)
   linarith
 
 /-- Multiply `two_pow_logWidth_rpow_le` by a natural factor `C₀`. -/
-theorem space_bound_of_logWidth {C₀ L Cw M x : ℕ} {δ : ℝ} (hδ : 0 < δ)
+theorem bound_of_logWidth {C₀ L Cw M x : ℕ} {δ : ℝ} (hδ : 0 < δ)
     (hL : L ≤ logWidth Cw M)
     (hx : (x : ℝ) ≤ (C₀ : ℝ) * (1 + (2 : ℝ) ^ ((min δ 1 / (max Cw 1 : ℕ)) * (L : ℝ)))) :
     (x : ℝ) ≤ ((3 * C₀ : ℕ) : ℝ) * (max M 1 : ℝ) ^ δ :=
