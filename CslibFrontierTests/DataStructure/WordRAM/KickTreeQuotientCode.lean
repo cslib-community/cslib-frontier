@@ -44,13 +44,13 @@ open Cslib.DataStructure.HashFamily.WordRAM
 `(j = 0, ch = 0)` and `0` elsewhere), yielding `evalSingleSeed = 1` and `evalFacSeed ≠ 0`. -/
 @[expose] def testTheta : KickSeedPrefix 0 testU testN 32 := fun _ =>
   let b := SuccinctWhp.bCharWhp testN
-  ( ⟨0, Nat.two_pow_pos _⟩,
-    fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩,
-    fun j ch =>
+  { alpha := ⟨0, Nat.two_pow_pos _⟩
+    top := fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩
+    bot := fun j ch =>
       ⟨if j.val = 0 ∧ ch.val = 0 then 1 % 2 ^ b else 0, by
         split_ifs
         · exact Nat.mod_lt _ (Nat.two_pow_pos _)
-        · exact Nat.two_pow_pos _⟩ )
+        · exact Nat.two_pow_pos _⟩ }
 
 /-- Concrete wrap-boundary key placing `uCub = cubbiesPerFac testN`, `uSlot = 1`, `quot = 1`. -/
 @[expose] def testWrapKeyVal : ℕ :=

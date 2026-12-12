@@ -285,7 +285,7 @@ example (p : PMF α) (q : PMF β) (f : α → β → PMF γ) :
 
 -- The stateless oracle runner of `Crypto/Game/UntilBad.lean` commutes with independent samples.
 open Cslib.Probability Cslib.Crypto in
-example (o : List Bool → List Bool) (prog : WordOracleComp Unit α) (p : PMF β) (q : PMF γ)
+example (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α) (p : PMF β) (q : PMF γ)
     (next : β → γ → α → Game) :
     (p.bind fun b => Game.runStatelessOracle o prog fun a => q.bind fun c => next b c a) =
       q.bind fun c => p.bind fun b => Game.runStatelessOracle o prog (next b c) := by

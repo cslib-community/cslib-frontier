@@ -28,6 +28,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.InitialVector
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
+open scoped InitialChunk
 
 variable {k s : ℕ} {Q : Type}
 
@@ -49,7 +50,7 @@ enc_structure encArgs : Args where
 /-- Initial chunks indexed by an already paid source-word prefix. -/
 @[expose] def values (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (a : Args) : List ℕ :=
   ((Encoding.NativeEncode.word a.limit 0).take a.length).mapIdx
-    fun j _ => InitialChunk.chunk M e (a.chunkWidth, j)
+    fun j _ => InitialChunk.chunk M e ⟨a.chunkWidth, j⟩
 
 /-- The returned vector cannot exceed either its requested length or actual capacity. -/
 theorem length_values (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit m r : ℕ) :
@@ -60,7 +61,7 @@ theorem length_values (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit m r : 
 /-- Stored slices agree with an indexed vector of their actual, possibly truncated length. -/
 theorem values_eq_ofFn (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit m r : ℕ) :
     values M e ⟨limit, m, r⟩ =
-      List.ofFn (fun j : Fin (min r limit.size) => InitialChunk.chunk M e (m, j)) := by
+      List.ofFn (fun j : Fin (min r limit.size) => InitialChunk.chunk M e ⟨m, j⟩) := by
   apply List.ext_getElem
   · simp only [length_values, List.length_ofFn]
   · intro i hi hi'
@@ -68,7 +69,7 @@ theorem values_eq_ofFn (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit m r :
 
 /-- Source coordinates have bounded encoded size independently of runtime chunk metadata. -/
 theorem length_chunk_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (m j : ℕ) :
-    (encNat (InitialChunk.chunk M e (m, j))).length ≤ (InitialChunk.headerWord M e).length := by
+    (encNat (InitialChunk.chunk M e ⟨m, j⟩)).length ≤ (InitialChunk.headerWord M e).length := by
   refine (length_encNat_ofBits_le
     (((InitialChunk.headerWord M e).drop (j * m)).take m)).trans ?_
   simp only [List.length_take, List.length_drop]
@@ -93,11 +94,11 @@ private enc_structure encBuildState : BuildState where
   out : (encList encNat)
 
 private def buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (st : BuildState) : BuildState :=
-  ⟨st.chunkWidth, st.index + 1, st.out ++ [InitialChunk.chunk M e (st.chunkWidth, st.index)]⟩
+  ⟨st.chunkWidth, st.index + 1, st.out ++ [InitialChunk.chunk M e ⟨st.chunkWidth, st.index⟩]⟩
 
 private theorem iterate_buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (m n : ℕ) :
     (buildStep M e)^[n] ⟨m, 0, []⟩ =
-      ⟨m, n, List.ofFn (fun j : Fin n => InitialChunk.chunk M e (m, j))⟩ := by
+      ⟨m, n, List.ofFn (fun j : Fin n => InitialChunk.chunk M e ⟨m, j⟩)⟩ := by
   induction n with
   | zero => rfl
   | succ n ih =>
@@ -127,7 +128,7 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
         8 * (H + 2) * ((encArgs a).length + 1) := by
     rw [iterate_buildStep]
     have hout := length_encList_le encNat
-      (List.ofFn (fun j : Fin i => InitialChunk.chunk M e (a.chunkWidth, j)))
+      (List.ofFn (fun j : Fin i => InitialChunk.chunk M e ⟨a.chunkWidth, j⟩))
       (b := H) (fun value hv => by
         obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hv
         exact length_chunk_le M e _ _)

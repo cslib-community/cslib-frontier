@@ -82,19 +82,19 @@ theorem not_injective_iff_ne_zero_of_simonPromise {n : ℕ} {f : (Fin n → Bool
 
 /-- Classical gates loading `simonQueryWord (block a r) j ++ [true]` onto wires `0 .. 2 * ℓ`. -/
 private def simonLoadCodes (ℓ xsBase r j : ℕ) : List GateCode :=
-  ((List.range ℓ).map fun i => (false, i, [xsBase + (r * ℓ + i)])) ++
-    [(false, ℓ + j, []), (false, 2 * ℓ, [])]
+  ((List.range ℓ).map fun i => ⟨false, i, [xsBase + (r * ℓ + i)]⟩) ++
+    [⟨false, ℓ + j, []⟩, ⟨false, 2 * ℓ, []⟩]
 
 /-- Gates loading `simonQueryWord (block a r) j ++ [true]` onto wires `0 .. 2 * ℓ`, issuing
 `.query` into wire `2 * ℓ + 1`, uncomputing `0 .. 2 * ℓ`, and moving the reply bit to
 `ysBase + (r * ℓ + j)`. -/
 @[expose] def simonStepCodes (ℓ xsBase ysBase r j : ℕ) : OracleCircuit :=
   let loadG : List GateCode :=
-    ((List.range ℓ).map fun i => (false, i, [xsBase + (r * ℓ + i)])) ++
-      [(false, ℓ + j, []), (false, 2 * ℓ, [])]
+    ((List.range ℓ).map fun i => ⟨false, i, [xsBase + (r * ℓ + i)]⟩) ++
+      [⟨false, ℓ + j, []⟩, ⟨false, 2 * ℓ, []⟩]
   let storeG : List GateCode :=
-    [(false, ysBase + (r * ℓ + j), [2 * ℓ + 1]),
-     (false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)])]
+    [⟨false, ysBase + (r * ℓ + j), [2 * ℓ + 1]⟩,
+     ⟨false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)]⟩]
   (loadG.map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
     ((loadG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g))
 
@@ -118,19 +118,19 @@ theorem isClassical_simonStepCodes {W ℓ xsBase ysBase r j : ℕ}
     (hys_lo : xsBase + (ℓ + 2) * ℓ ≤ ysBase)
     (hys_hi : ysBase + (ℓ + 2) * ℓ ≤ W) :
     let loadG : List GateCode :=
-      ((List.range ℓ).map fun i => (false, i, [xsBase + (r * ℓ + i)])) ++
-        [(false, ℓ + j, []), (false, 2 * ℓ, [])]
+      ((List.range ℓ).map fun i => ⟨false, i, [xsBase + (r * ℓ + i)]⟩) ++
+        [⟨false, ℓ + j, []⟩, ⟨false, 2 * ℓ, []⟩]
     let storeG : List GateCode :=
-      [(false, ysBase + (r * ℓ + j), [2 * ℓ + 1]),
-       (false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)])]
+      [⟨false, ysBase + (r * ℓ + j), [2 * ℓ + 1]⟩,
+       ⟨false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)]⟩]
     IsClassical W loadG ∧ IsClassical W (loadG.reverse ++ storeG) := by
   have hrℓ : r * ℓ + ℓ ≤ (ℓ + 2) * ℓ := by
     have : (r + 1) * ℓ ≤ (ℓ + 2) * ℓ := Nat.mul_le_mul_right ℓ hr
     linarith
   dsimp only
   have hload : IsClassical W
-      (((List.range ℓ).map fun i => (false, i, [xsBase + (r * ℓ + i)])) ++
-        [(false, ℓ + j, []), (false, 2 * ℓ, [])]) := by
+      (((List.range ℓ).map fun i => ⟨false, i, [xsBase + (r * ℓ + i)]⟩) ++
+        [⟨false, ℓ + j, []⟩, ⟨false, 2 * ℓ, []⟩]) := by
     refine IsClassical.append.mpr ⟨fun g hg => ?_, fun g hg => ?_⟩
     · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
       have := List.mem_range.mp hi
@@ -138,8 +138,8 @@ theorem isClassical_simonStepCodes {W ℓ xsBase ysBase r j : ℕ}
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
       rcases hg with rfl | rfl <;> exact ⟨rfl, by simp [GateCode.WellFormed]; omega⟩
   have hstore : IsClassical W
-      [(false, ysBase + (r * ℓ + j), [2 * ℓ + 1]),
-       (false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)])] := by
+      [⟨false, ysBase + (r * ℓ + j), [2 * ℓ + 1]⟩,
+       ⟨false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)]⟩] := by
     intro g hg
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl <;> exact ⟨rfl, by simp [GateCode.WellFormed]; omega⟩
@@ -151,17 +151,17 @@ private theorem target_le_of_mem_simonLoadCodes {ℓ xsBase r j : ℕ} (hj : j <
   rcases List.mem_append.mp hg with hg₁ | hg₂
   · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg₁
     have := List.mem_range.mp hi
-    dsimp only [target_mk]
+    dsimp only
     omega
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg₂
-    rcases hg₂ with rfl | rfl <;> (dsimp only [target_mk]; omega)
+    rcases hg₂ with rfl | rfl <;> (dsimp only; omega)
 
 private theorem controls_ge_of_mem_simonLoadCodes {ℓ xsBase r j : ℕ}
     {g : GateCode} (hg : g ∈ simonLoadCodes ℓ xsBase r j) {c : ℕ} (hc : c ∈ controls g) :
     xsBase ≤ c := by
   rcases List.mem_append.mp hg with hg₁ | hg₂
   · obtain ⟨i, _, rfl⟩ := List.mem_map.mp hg₁
-    simp only [controls_mk, List.mem_singleton] at hc
+    simp only [List.mem_singleton] at hc
     omega
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg₂
     rcases hg₂ with rfl | rfl <;> simp at hc
@@ -180,7 +180,7 @@ private theorem readBit_classicalRun_simonLoadCodes {W ℓ xsBase r j : ℕ}
   have hlt (g : GateCode) (hg : g ∈ loadG) : target g < W :=
     Nat.lt_of_le_of_lt (target_le_of_mem_simonLoadCodes hj hg) (by omega)
   have hnd : (loadG.map target).Nodup := by
-    simp only [loadG, simonLoadCodes, List.map_append, List.map_map, Function.comp_def, target_mk,
+    simp only [loadG, simonLoadCodes, List.map_append, List.map_map, Function.comp_def,
       List.map_id', List.map_cons, List.map_nil]
     rw [List.nodup_append]
     refine ⟨List.nodup_range, ?_, fun a ha b hb hab => ?_⟩
@@ -208,10 +208,10 @@ private theorem readBit_classicalRun_simonLoadCodes {W ℓ xsBase r j : ℕ}
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hp2, Option.getD_some]
     rw [hget]
     by_cases hp1' : p < ℓ
-    · have hg : ((false, p, [xsBase + (r * ℓ + p)]) : GateCode) ∈ loadG :=
+    · have hg : (⟨false, p, [xsBase + (r * ℓ + p)]⟩ : GateCode) ∈ loadG :=
         List.mem_append_left _ (List.mem_map.mpr ⟨p, List.mem_range.mpr hp1', rfl⟩)
       have hrw := readBit_classicalRun_of_mem hlt hnd hrd Y hg
-      simp only [target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true,
+      simp only [List.all_cons, List.all_nil, Bool.and_true,
         hlow p (by omega), Bool.false_xor] at hrw
       rw [hrw]
       simp only [simonQueryWord, List.append_assoc, List.getD_eq_getElem?_getD]
@@ -219,11 +219,10 @@ private theorem readBit_classicalRun_simonLoadCodes {W ℓ xsBase r j : ℕ}
         Option.getD_some]
     · by_cases hp2' : p < 2 * ℓ
       · by_cases hpj : p = ℓ + j
-        · have hg : ((false, ℓ + j, []) : GateCode) ∈ loadG :=
+        · have hg : (⟨false, ℓ + j, []⟩ : GateCode) ∈ loadG :=
             List.mem_append_right _ List.mem_cons_self
           have hrw := readBit_classicalRun_of_mem hlt hnd hrd Y hg
-          simp only [target_mk, controls_mk, List.all_nil, hlow (ℓ + j) (by omega),
-            Bool.false_xor] at hrw
+          simp only [List.all_nil, hlow (ℓ + j) (by omega), Bool.false_xor] at hrw
           change readBit Y₁ p = _
           rw [hpj, hrw]
           simp only [simonQueryWord, List.append_assoc, List.getD_eq_getElem?_getD]
@@ -236,10 +235,10 @@ private theorem readBit_classicalRun_simonLoadCodes {W ℓ xsBase r j : ℕ}
             rcases List.mem_append.mp hg with hg₁ | hg₂
             · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg₁
               have := List.mem_range.mp hi
-              dsimp only [target_mk]
+              dsimp only
               omega
             · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg₂
-              rcases hg₂ with rfl | rfl <;> (dsimp only [target_mk]; omega)
+              rcases hg₂ with rfl | rfl <;> (dsimp only; omega)
           rw [readBit_classicalRun_of_forall_ne hne, hlow p (by omega)]
           have hij_ne : (⟨p - ℓ, by omega⟩ : Fin ℓ) ≠ ⟨j, hj⟩ :=
             Fin.ne_of_val_ne (by dsimp; omega)
@@ -249,11 +248,10 @@ private theorem readBit_classicalRun_simonLoadCodes {W ℓ xsBase r j : ℕ}
             dite_eq_left (by omega), Option.getD_some]
           exact (decide_eq_false hij_ne).symm
       · have hp_eq : p = 2 * ℓ := by omega
-        have hg : ((false, 2 * ℓ, []) : GateCode) ∈ loadG :=
+        have hg : (⟨false, 2 * ℓ, []⟩ : GateCode) ∈ loadG :=
           List.mem_append_right _ (List.mem_cons_of_mem _ List.mem_cons_self)
         have hrw := readBit_classicalRun_of_mem hlt hnd hrd Y hg
-        simp only [target_mk, controls_mk, List.all_nil, hlow (2 * ℓ) (by omega),
-          Bool.false_xor] at hrw
+        simp only [List.all_nil, hlow (2 * ℓ) (by omega), Bool.false_xor] at hrw
         change readBit Y₁ p = _
         rw [hp_eq, hrw]
         simp only [simonQueryWord, List.getD_eq_getElem?_getD]
@@ -289,8 +287,8 @@ theorem eval_simonStepCodes_ket (B : Set (List Bool))
   have hysW : ysBase + (r * ℓ + j) < W := by omega
   set loadG := simonLoadCodes ℓ xsBase r j
   set storeG : List GateCode :=
-    [(false, ysBase + (r * ℓ + j), [2 * ℓ + 1]),
-     (false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)])]
+    [⟨false, ysBase + (r * ℓ + j), [2 * ℓ + 1]⟩,
+     ⟨false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)]⟩]
   obtain ⟨hload_cls, hpost_cls⟩ :
       IsClassical W loadG ∧ IsClassical W (loadG.reverse ++ storeG) :=
     isClassical_simonStepCodes hr hj hxs hys_lo hys_hi

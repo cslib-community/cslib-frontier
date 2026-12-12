@@ -37,7 +37,7 @@ open scoped BigOperators
 
 /-- Concrete all-zero single-seed element at universe `U`. -/
 @[expose] def zeroSeedAt (U : ℕ) : SingleKickSeed 0 U testN :=
-  (0, (fun _ => 0, fun _ => 0))
+  ⟨0, fun _ => 0, fun _ => 0⟩
 
 /-- Concrete all-zero 32-seed prefix at universe `U`. -/
 @[expose] def zeroTheta (U : ℕ) : KickSeedPrefix 0 U testN 32 :=
@@ -49,10 +49,6 @@ theorem test_le_bktSubWork_tinyU :
       (kickMinValidSalt 0 2 testN 25 (zeroTheta 2) Finset.univ + 1) ≤
       bktSubWork 0 2 testN 25 (zeroTheta 2) Finset.univ :=
   le_bktSubWork 25 (zeroTheta 2) Subset.rfl (by decide)
-
-private theorem two_le_testN : 2 ≤ testN :=
-  (by decide : 2 ≤ 2 ^ 1).trans
-    (Nat.pow_le_pow_right two_pos ((by decide : 1 ≤ 26224640).trans (le_bMinKick 0)))
 
 /-- Non-vacuous expected salt-trial and Zone-1/Zone-2 rebuild work checks at `U = 2 < testN`. -/
 theorem test_updateWork_expect_bounds_tinyU :
@@ -89,10 +85,6 @@ theorem test_updateWork_expect_bounds_tinyU :
             (encodeKey 0 2 testN θ u).fac = (encodeKey 0 2 testN θ x).fac} ≤
             4 * (slabScale testN) ^ 10 ∧ 2 ≤ #B ∧ #B ≤ z2CapKick 0 testN then
          (bktSubWork 0 2 testN 26 θ B : ℝ) else 0)) ≤ 160 := by
-  have h2 := two_le_testN
-  have h2_le : #(Finset.univ : Finset (Fin 2)) ≤ 2 * testN := by
-    simp only [Finset.card_univ, Fintype.card_fin]
-    omega
   have hcap : #(Finset.univ : Finset (Fin 2)) ≤ z2CapKick 0 testN := by
     unfold z2CapKick
     simp only [Finset.card_univ, Fintype.card_fin]
@@ -101,7 +93,7 @@ theorem test_updateWork_expect_bounds_tinyU :
   exact ⟨expect_minValidSalt_succ_le (c := 0) le_rfl 25 (zeroTheta 2) Finset.univ hcap,
     expect_sPrefUpdateWork_z2Cap_le (c := 0) le_rfl (fun _ _ => Finset.univ) (fun _ _ => 0),
     expect_sPrefUpdateWork_le (c := 0) le_rfl (fun _ _ => Finset.univ) (fun _ _ => 0),
-    expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => Finset.univ) (fun _ => h2_le)
+    expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => Finset.univ)
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => 0) (fun _ _ => rfl) (fun _ _ => rfl)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeUpdateWorkConc

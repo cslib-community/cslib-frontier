@@ -41,8 +41,7 @@ open scoped ENNReal
 
 /-- All-zero 32-seed bundle at `c = 0`, `U = 2 < testN`, `n_max = testN`. -/
 @[expose] def zeroThetaSmall : KickSeedPrefix 0 2 testN 32 := fun _ =>
-  (⟨0, Nat.two_pow_pos _⟩,
-    (fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩))
+  ⟨⟨0, Nat.two_pow_pos _⟩, fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩⟩
 
 /-- Concrete `slotBinExpSum` evaluation and `totalProbeComplexity_le_slotBinExpSum` check. -/
 theorem test_slotBinExpSum_and_probe :

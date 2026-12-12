@@ -15,9 +15,7 @@ public import CslibFrontier.Crypto.Computational.GenericGroup.Power
 public import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Languages.Probabilistic.Sum
 
 /-!
 # Concrete query-bounded generic-group security and matching upper bounds
@@ -184,7 +182,7 @@ section BSGS
 variable {q : ℕ} {S : Type}
 
 /-- Baby-step/giant-step lifted into `ProbOracleComp (GroupOracleSpec q S)` for `dlogGame`. -/
-def bsgsDlogAdversary [DecidableEq S] (m n : ℕ) (g u : S) :
+@[expose] def bsgsDlogAdversary [DecidableEq S] (m n : ℕ) (g u : S) :
     ProbOracleComp (GroupOracleSpec q S) (ZMod q) :=
   OracleComp.liftRight (babyStepGiantStep m n g u)
 
@@ -194,7 +192,7 @@ theorem isQueryBounded_bsgsDlogAdversary [DecidableEq S] (m n : ℕ) (g u : S) :
   OracleComp.IsCostBounded.liftRight (isQueryBounded_babyStepGiantStep m n g u) fun _ => le_rfl
 
 /-- Balanced `m = n = Nat.sqrt (q - 1) + 1` specialization of `bsgsDlogAdversary`. -/
-def bsgsSqrtDlogAdversary [DecidableEq S] (q : ℕ) (g u : S) :
+@[expose] def bsgsSqrtDlogAdversary [DecidableEq S] (q : ℕ) (g u : S) :
     ProbOracleComp (GroupOracleSpec q S) (ZMod q) :=
   bsgsDlogAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u
 
@@ -237,7 +235,7 @@ theorem not_succWithin_dlogFamilyGame_of_bsgs {q : ℕ → ℕ} {S : ℕ → Typ
 
 /-- Generic-group CDH solver built from `babyStepGiantStep` followed by `power` (or `.label 0` when
 the recovered discrete logarithm is `0`). -/
-def bsgsCdhAdversary [DecidableEq S] (m n : ℕ) (g u v : S) :
+@[expose] def bsgsCdhAdversary [DecidableEq S] (m n : ℕ) (g u v : S) :
     ProbOracleComp (GroupOracleSpec q S) S :=
   OracleComp.liftRight do
     let α ← babyStepGiantStep m n g u
@@ -255,7 +253,7 @@ theorem isQueryBounded_bsgsCdhAdversary [NeZero q] [DecidableEq S] (m n : ℕ) (
     exact Nat.mul_le_mul_left 2 (Nat.log_mono_right (Nat.le_pred_of_lt (ZMod.val_lt α)))
 
 /-- Balanced `m = n = Nat.sqrt (q - 1) + 1` specialization of `bsgsCdhAdversary`. -/
-def bsgsSqrtCdhAdversary [DecidableEq S] (q : ℕ) (g u v : S) :
+@[expose] def bsgsSqrtCdhAdversary [DecidableEq S] (q : ℕ) (g u v : S) :
     ProbOracleComp (GroupOracleSpec q S) S :=
   bsgsCdhAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u v
 
@@ -314,7 +312,7 @@ end BSGS
 section CompositeOrderBreak
 
 /-- Discrete-logarithm adversary running `recursiveDlog (subgroupDlog 2) 2 ℓ` in `ZMod (2 ^ ℓ)`. -/
-def recursiveDlogAdversary {S : Type} [DecidableEq S] (ℓ : ℕ) (g u : S) :
+@[expose] def recursiveDlogAdversary {S : Type} [DecidableEq S] (ℓ : ℕ) (g u : S) :
     ProbOracleComp (GroupOracleSpec (2 ^ ℓ) S) (ZMod (2 ^ ℓ)) :=
   OracleComp.liftRight ((fun k => (k : ZMod (2 ^ ℓ))) <$> recursiveDlog (subgroupDlog 2) 2 ℓ g u)
 

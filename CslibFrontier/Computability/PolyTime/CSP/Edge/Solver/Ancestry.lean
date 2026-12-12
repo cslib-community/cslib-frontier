@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Walk
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.BlossomData
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Finite chronological ancestry and blossom compilation
@@ -161,12 +160,12 @@ theorem ancestry_code {F : CSP Table ℕ} (es : Forest.Log F) (v : ℕ) :
 
 private def nodeCode {F : CSP Table ℕ} : DAG.Node F → NodeCode
   | .inl v => .inl v
-  | .inr (c, t) => .inr (c.val, t)
+  | .inr ⟨c, t⟩ => .inr (c.val, t)
 
 private theorem nodeCode_injective {F : CSP Table ℕ} :
     Function.Injective (nodeCode (F := F)) := by
   intro a b h
-  cases a <;> cases b <;> simp_all [nodeCode, Prod.ext_iff, Fin.ext_iff]
+  cases a <;> cases b <;> simp_all [nodeCode, DAG.Copy.ext_iff, Fin.ext_iff]
 
 private theorem nodes_code {F : CSP Table ℕ} (p : Forest.Ancestry F) :
     nodes F ⟨p.walk.start, (EdgeAugmenting.code p.walk).steps, p.times⟩ =

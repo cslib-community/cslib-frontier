@@ -12,13 +12,8 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.InputFromTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputToTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareInput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -47,7 +42,7 @@ open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapeTM
 
 private theorem of_computesTidily {Operation α β : Type} [DecidableEq Operation]
     [Finite Operation] {input : α ↪ List Bool} {output : β ↪ List Bool} {t : α → ℕ}
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Operation)
     (h : ∀ a, machine.ComputesTidily (input a) (t a) (output <$> program a)) :
@@ -370,7 +365,7 @@ namespace ComputesOracleInTimeOn
 
 variable {Operation α β γ : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-  {t t₁ t₂ : α → ℕ} {program program' : α → WordOracleComp Operation γ}
+  {t t₁ t₂ : α → ℕ} {program program' : α → FunctionOracleComp Operation γ}
 
 /-- Finiteness of the operation channel type is part of the certificate. -/
 theorem finite_operations (h : ComputesOracleInTimeOn input output t program) :
@@ -483,7 +478,7 @@ theorem query_take_pair [Finite Operation] (op : Operation) :
 -- with its run from empty channels (`m₂.initialConfig`), `oComp m₂ m₁ true` composes both phases
 -- in `2 * t₁ a + t₂' a + 4` steps; this covers both `bind_sample_left` and `bind_sample_right`.
 private theorem oComp_computesOracleInTimeOn [Finite Operation]
-    {first : α → WordOracleComp Operation β} {second : β → WordOracleComp Operation γ}
+    {first : α → FunctionOracleComp Operation β} {second : β → FunctionOracleComp Operation γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ} {k₁ k₂ : ℕ} {State₁ State₂ : Type}
     [Finite State₁] [Finite State₂]
     (m₁ : MultiTapePTM k₁ Bool State₁ Operation)
@@ -626,7 +621,7 @@ private theorem oComp_computesOracleInTimeOn [Finite Operation]
 
 /-- Sequence a closed halting probabilistic computation `ProbOracleComp.sample (first a)` before
 any halting oracle continuation `second`, in `2 * t₁ a + t₂' a + 4` steps. -/
-theorem bind_sample_left {first : α → ProbComp β} {second : β → WordOracleComp Operation γ}
+theorem bind_sample_left {first : α → ProbComp β} {second : β → FunctionOracleComp Operation γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ}
     (hfirst : ComputesInTimeOn input middle t₁ first)
     (hsecond : ComputesOracleInTimeOn middle output t₂ second)
@@ -654,7 +649,7 @@ theorem bind_sample_left {first : α → ProbComp β} {second : β → WordOracl
 
 /-- Sequence a halting oracle computation `first a` before a closed halting continuation
 `ProbOracleComp.sample (second b)`, in `2 * t₁ a + t₂' a + 4` steps. -/
-theorem bind_sample_right {first : α → WordOracleComp Operation β} {second : β → ProbComp γ}
+theorem bind_sample_right {first : α → FunctionOracleComp Operation β} {second : β → ProbComp γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ}
     (hfirst : ComputesOracleInTimeOn input middle t₁ first)
     (hsecond : ComputesInTimeOn middle output t₂ second)
@@ -692,7 +687,7 @@ end ComputesOracleInTimeOn
 certificates. -/
 theorem computesOracleInTimeOn_iff_encoded {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool} {t : α → ℕ}
-    {program : α → WordOracleComp Operation β} :
+    {program : α → FunctionOracleComp Operation β} :
     ComputesOracleInTimeOn input output t program ↔
       ComputesOracleInTimeOn input encBits t (fun a => output <$> program a) := by
   simp only [ComputesOracleInTimeOn, encBits, Function.Embedding.coe_refl, id_map]
@@ -745,13 +740,13 @@ theorem Turing.MultiTapeTM.ComputableInTimeAndSpace.computesOracleInTimeOn
 
 namespace Cslib.Probability
 
-open _root_.Turing _root_.Turing.MultiTapeTM
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 
 /-- Deterministically prepare the input of a halting oracle program in
 `2 * tf a + tp (prepare a) + 4` steps. -/
 theorem ComputesOracleInTimeOn.preprocess {Operation α β γ : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-    {tp : β → ℕ} {tf sf : α → ℕ} {program : β → WordOracleComp Operation γ} {prepare : α → β}
+    {tp : β → ℕ} {tf sf : α → ℕ} {program : β → FunctionOracleComp Operation γ} {prepare : α → β}
     (hprogram : ComputesOracleInTimeOn middle output tp program)
     (hprepare : ComputableInTimeAndSpace prepare input middle tf sf) :
     ComputesOracleInTimeOn input output (fun a => 2 * tf a + tp (prepare a) + 4)
@@ -765,7 +760,7 @@ theorem ComputesOracleInTimeOn.preprocess {Operation α β γ : Type} [Decidable
 `2 * tp a + tf' a + 4` steps. -/
 theorem ComputesOracleInTimeOn.map {Operation α β γ : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-    {tp tf' : α → ℕ} {tf sf : β → ℕ} {program : α → WordOracleComp Operation β} {f : β → γ}
+    {tp tf' : α → ℕ} {tf sf : β → ℕ} {program : α → FunctionOracleComp Operation β} {f : β → γ}
     (hprogram : ComputesOracleInTimeOn input middle tp program)
     (hf : ComputableInTimeAndSpace f middle output tf sf)
     (htf : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool))
@@ -779,7 +774,7 @@ theorem ComputesOracleInTimeOn.map {Operation α β γ : Type} [DecidableEq Oper
 step function, using `hprogram.length_le` to bound intermediate encoded words by `tp a`. -/
 theorem ComputesOracleInTimeOn.map_ofLength {Operation α β γ : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-    {tp : α → ℕ} {tf sf : ℕ → ℕ} {program : α → WordOracleComp Operation β} {f : β → γ}
+    {tp : α → ℕ} {tf sf : ℕ → ℕ} {program : α → FunctionOracleComp Operation β} {f : β → γ}
     (hprogram : ComputesOracleInTimeOn input middle tp program)
     (hf : ComputableInTimeAndSpaceOfLength f middle output tf sf)
     (hmono : Monotone tf) :
@@ -801,13 +796,97 @@ theorem ComputesOracleInTimeOn.query_take {Operation α : Type} [DecidableEq Ope
           (op, request a)) :=
   (ComputesOracleInTimeOn.query_take_pair op).preprocess hprepare
 
+private def boolNotTM : MultiTapeTM 0 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ sym _ =>
+    { inputTape := 0, workTapes := Fin.elim0, output := some (!(sym.getD false)), state := none }
+
+/-- Deterministic `1`-step, `0`-space realization of `Bool.not`. -/
+private theorem computableInTimeAndSpace_boolNot :
+    ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) := by
+  refine ⟨0, Unit, inferInstance, boolNotTM, fun b => ?_⟩
+  have hsym : (boolNotTM.initCfg (encBool b)).inputSymbol = some b := by
+    rw [Turing.Cfg.inputSymbol_eq_inputAt]
+    cases b <;> rfl
+  have h1 : boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1 =
+      { boolNotTM.initCfg (encBool b) with state := none, output := encBool (!b) } := by
+    change boolNotTM.step (boolNotTM.initCfg (encBool b)) = _
+    rw [MultiTapeTM.step_of_state
+      (show (boolNotTM.initCfg (encBool b)).state = some () from rfl), hsym]
+    simp only [boolNotTM, MultiTapeTM.tr_ofTr]
+    cases b <;> refine Turing.Cfg.ext rfl rfl (funext fun i => i.elim0) (funext fun i => i.elim0)
+      (by simp [Turing.Action.apply, encBool_apply])
+  have hhalt : (boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1).Halted := by rw [h1]
+  exact ⟨⟨1, hhalt, by rw [h1]⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalt, by simp⟩
+
+/-- Branch on a deterministic Boolean guard `cond a` for an explicit-time halting oracle
+computation `yes a`, returning `false` when `cond a = false` without issuing external queries. -/
+theorem ComputesOracleInTimeOn.condFalse {Operation α : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {cond : α → Bool} {tc sc ty : α → ℕ}
+    {yes : α → FunctionOracleComp Operation Bool}
+    (hcond : ComputableInTimeAndSpace cond input encBool tc sc)
+    (hyes : ComputesOracleInTimeOn input encBool ty yes) :
+    ComputesOracleInTimeOn input encBool
+      (fun a => 4 * tc a + 2 * (input a).length + 4 * ty a + 29)
+      (fun a => if cond a then yes a else pure false) := by
+  let notCond : α → ProbComp Bool := fun a => pure (!cond a)
+  let notYes : α → FunctionOracleComp Operation Bool := fun a => Bool.not <$> yes a
+  have hnc : ComputesInTimeOn input encBool (fun a => 2 * tc a + 5) notCond := by
+    simpa [notCond] using (hcond.computesInTimeOn.map computableInTimeAndSpace_boolNot
+      (tf' := fun _ => 1) fun _ _ _ => le_rfl)
+  have hny : ComputesOracleInTimeOn input encBool (fun a => 2 * ty a + 5) notYes :=
+    hyes.map computableInTimeAndSpace_boolNot fun _ _ _ _ _ _ _ => le_rfl
+  obtain ⟨k₁, S₁, _, m₁, hm₁⟩ := hnc
+  obtain ⟨hops, k₂, S₂, _, m₂, hm₂⟩ := hny
+  let first : MultiTapePTM k₁ Bool S₁ Operation := ofClosed (Operation := Operation) m₁
+  let M := first.orElse m₂
+  let tOr : α → ℕ := fun a => (2 * tc a + 5) + ((input a).length + 2 + (2 * ty a + 5))
+  have hor : ComputesOracleInTimeOn input encBool tOr
+      (fun a => if !cond a then pure true else notYes a) := by
+    refine ⟨hops, k₁ + k₂ + 1, _, inferInstance, M, fun a State oracle s => ?_⟩
+    obtain ⟨h1_out, h1_halt⟩ := ofClosed_spec m₁ hm₁ a State oracle s
+    have hch : ∀ r ∈ (ProbOracleComp.runWith oracle
+        (first.runOracleConfigFrom (2 * tc a + 5) (first.initialConfig (input a))) s).support,
+        r.1.tapes.output ≠ [true] → r.1.channels = (m₂.initialConfig (input a)).channels := by
+      intro r hr _
+      change r ∈ (ProbOracleComp.runWith oracle
+        (first.runOracleConfigFrom (2 * tc a + 5)
+          { tapes := (m₁.initialConfig (input a)).tapes, channels := fun _ => {} }) s).support
+        at hr
+      rw [runWith_runOracleConfigFrom_ofClosed] at hr
+      obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
+      rfl
+    have h2_halt : ∀ r ∈ (ProbOracleComp.runWith oracle
+        (first.runOracleConfigFrom (2 * tc a + 5) (first.initialConfig (input a))) s).support,
+        r.1.tapes.output ≠ [true] →
+        ∀ final ∈ (ProbOracleComp.runWith oracle
+          (m₂.runOracleConfigFrom (2 * ty a + 5) (m₂.initialConfig (input a))) r.2).support,
+          final.1.tapes.state = none :=
+      fun r _ _ => (hm₂ a State oracle r.2).2
+    refine ⟨?_, orElse_runOracle_halted first m₂ oracle (input a) _ _ s h1_halt hch h2_halt⟩
+    rw [eval_runOracle_orElse first m₂ oracle (input a) _ _ s h1_halt hch h2_halt, ← h1_out]
+    dsimp only [notCond]
+    cases hc : cond a with
+    | false =>
+      simp only [Bool.not_false, ↓reduceIte, ProbOracleComp.sample_pure, map_pure,
+        ProbOracleComp.runWith_pure, PMF.pure_bind, encBool_apply]
+    | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.sample_pure,
+        map_pure, ProbOracleComp.runWith_pure, PMF.pure_bind, encBool_apply]
+      split_ifs with htf
+      · simp at htf
+      · exact (hm₂ a State oracle s).1
+  have hfin := hor.map computableInTimeAndSpace_boolNot
+    (tf' := fun _ => 1) fun _ _ _ _ _ _ _ => le_rfl
+  refine (hfin.mono fun a => by dsimp only [tOr]; omega).congr fun a State oracle s => ?_
+  cases cond a <;> simp [notYes, Functor.map_map]
+
 /-- **Uniform strict oracle PPT is equivalent to halting oracle realization under a polynomially
 bounded step schedule.** The forward direction normalizes any `IsOraclePPTOn` witness via
 `IsOraclePPTOn.oraclePhase`; the backward direction pads via `ComputesOracleInTimeOn.mono`. -/
 theorem isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn
     {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Operation β} :
+    {program : α → FunctionOracleComp Operation β} :
     IsOraclePPTOn input output program ↔
       ∃ t, PolyBounded (fun a => (input a).length) t ∧
         ComputesOracleInTimeOn input output t program := by
@@ -827,7 +906,7 @@ namespace ComputesOracleInTimeAndQueriesOn
 
 variable {Operation α β γ : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-  {t t₁ t₂ q q₁ q₂ : α → ℕ} {program program' : α → WordOracleComp Operation γ}
+  {t t₁ t₂ q q₁ q₂ : α → ℕ} {program program' : α → FunctionOracleComp Operation γ}
 
 /-- Monotonicity in both the step schedule and the query budget. -/
 theorem mono (h : ComputesOracleInTimeAndQueriesOn input output t₁ q₁ program)
@@ -837,7 +916,7 @@ theorem mono (h : ComputesOracleInTimeAndQueriesOn input output t₁ q₁ progra
 
 /-- Deterministic preprocessing updates the step bound while preserving the query budget. -/
 theorem preprocess {tp qp : β → ℕ} {tf sf : α → ℕ}
-    {program : β → WordOracleComp Operation γ} {prepare : α → β}
+    {program : β → FunctionOracleComp Operation γ} {prepare : α → β}
     (hprogram : ComputesOracleInTimeAndQueriesOn middle output tp qp program)
     (hprepare : ComputableInTimeAndSpace prepare input middle tf sf) :
     ComputesOracleInTimeAndQueriesOn input output
@@ -847,7 +926,7 @@ theorem preprocess {tp qp : β → ℕ} {tf sf : α → ℕ}
 
 /-- Deterministic postprocessing updates the step bound while preserving the query budget `q a`. -/
 theorem map {tp qp tf' : α → ℕ} {tf sf : β → ℕ}
-    {program : α → WordOracleComp Operation β} {f : β → γ}
+    {program : α → FunctionOracleComp Operation β} {f : β → γ}
     (hprogram : ComputesOracleInTimeAndQueriesOn input middle tp qp program)
     (hf : ComputableInTimeAndSpace f middle output tf sf)
     (htf : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool))
@@ -858,7 +937,7 @@ theorem map {tp qp tf' : α → ℕ} {tf sf : β → ℕ}
 
 /-- Closed private sampling followed by an oracle continuation preserves the continuation's query
 budget bound `q₂' a`. -/
-theorem bind_sample_left {first : α → ProbComp β} {second : β → WordOracleComp Operation γ}
+theorem bind_sample_left {first : α → ProbComp β} {second : β → FunctionOracleComp Operation γ}
     {t₂ q₂ : β → ℕ} {t₂' q₂' : α → ℕ}
     (hfirst : ComputesInTimeOn input middle t₁ first)
     (hsecond : ComputesOracleInTimeAndQueriesOn middle output t₂ q₂ second)
@@ -874,7 +953,7 @@ theorem bind_sample_left {first : α → ProbComp β} {second : β → WordOracl
 
 /-- An oracle computation followed by closed private postprocessing preserves the oracle
 computation's query budget `q₁ a`. -/
-theorem bind_sample_right {first : α → WordOracleComp Operation β} {second : β → ProbComp γ}
+theorem bind_sample_right {first : α → FunctionOracleComp Operation β} {second : β → ProbComp γ}
     {t₂ : β → ℕ} {t₂' : α → ℕ}
     (hfirst : ComputesOracleInTimeAndQueriesOn input middle t₁ q₁ first)
     (hsecond : ComputesInTimeOn middle output t₂ second)
@@ -892,7 +971,7 @@ end ComputesOracleInTimeAndQueriesOn
 namespace ComputesOracleInTime
 
 variable {Operation β : Type} [DecidableEq Operation] {output : β ↪ List Bool}
-  {t t₁ t₂ : ℕ → ℕ → ℕ} {program program' : ℕ → List Bool → WordOracleComp Operation β}
+  {t t₁ t₂ : ℕ → ℕ → ℕ} {program program' : ℕ → List Bool → FunctionOracleComp Operation β}
 
 /-- Expose the underlying `ComputesOracleInTimeOn` certificate on `encProd encUnary encBits`. -/
 theorem on (h : ComputesOracleInTime output t program) :
@@ -939,7 +1018,7 @@ end ComputesOracleInTime
 polynomially bounded schedule in `n + aux.length`.** -/
 theorem isOraclePPT_iff_exists_polyBounded_computesOracleInTime
     {Operation β : Type} [DecidableEq Operation] {output : β ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp Operation β} :
+    {program : ℕ → List Bool → FunctionOracleComp Operation β} :
     IsOraclePPT output program ↔
       ∃ t : ℕ → ℕ → ℕ,
         PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry t) ∧
@@ -966,7 +1045,7 @@ theorem isOraclePPT_iff_exists_polyBounded_computesOracleInTime
 under polynomially bounded time and query schedules.** -/
 theorem isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries
     {Operation β : Type} [DecidableEq Operation] {output : β ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp Operation β} :
+    {program : ℕ → List Bool → FunctionOracleComp Operation β} :
     IsOraclePPT output program ↔
       ∃ t q : ℕ → ℕ → ℕ,
         PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry t) ∧
