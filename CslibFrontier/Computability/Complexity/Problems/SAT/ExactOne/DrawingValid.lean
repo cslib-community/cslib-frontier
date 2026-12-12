@@ -140,7 +140,7 @@ theorem positiveFormulaDrawing_valid {φ : CNF ℕ} {d : Graph.OrthogonalDrawing
     (positiveFormulaDrawing φ d).Valid := by
   have hc := positiveFormulaDrawing_clauseCount φ d
   have hnd : (positiveFormulaDrawing φ d).positions.Nodup := by
-    change ((positiveFormulaDrawing φ d).drawing).1.Nodup
+    change ((positiveFormulaDrawing φ d).drawing).positions.Nodup
     rw [positiveFormulaDrawing_drawing]
     exact positiveDrawing_positions_nodup hd
   have he := fun o ho => positiveFormulaDrawing_endpoints hd (o := o) ho

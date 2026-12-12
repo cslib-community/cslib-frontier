@@ -1227,7 +1227,7 @@ theorem refutableInSize_of_derivableInSize_rfnFormula :
     have hm : 0 < m := by
       have := List.length_pos_of_mem hc
       omega
-    obtain ⟨b, hlb⟩ := Clause.mem_atoms_toFormula_iff.1 hu
+    obtain ⟨b, hlb⟩ := Clause.mem_atoms_toFormula.1 hu
     have hu_lt : u < n := hvars u (CNF.mem_vars.2 ⟨c, hc, b, hlb⟩)
     have hmem_v : RFNVar.val ⟨u, hu_lt⟩ ∈ (rfnFormula V).atoms :=
       mem_atoms_rfnFormula_cnf (mem_atoms_cnfSatFormula_pos (L := L) ⟨0, hm⟩ ⟨u, hu_lt⟩).2.2

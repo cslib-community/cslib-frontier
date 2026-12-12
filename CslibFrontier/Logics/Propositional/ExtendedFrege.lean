@@ -255,29 +255,6 @@ theorem IsProof.subst_const {V : Type*} {φ : Formula V} {L : List (Formula V)}
 
 end EF
 
-/-- An atom occurs in `Clause.toFormula c` iff some literal on that atom occurs in `c`. -/
-theorem Clause.mem_atoms_toFormula_iff {V : Type*} [DecidableEq V] {c : Clause V} {v : V} :
-    v ∈ c.toFormula.atoms ↔ ∃ b, (v, b) ∈ c := by
-  have himps : ∀ Δ : List (Frege.Formula V),
-      v ∈ (Frege.Formula.imps Δ ⊥).atoms ↔ ∃ φ ∈ Δ, v ∈ φ.atoms := by
-    intro Δ
-    induction Δ with
-    | nil => simp [Frege.Formula.imps, Bot.bot, Proposition.atoms]
-    | cons a rest ih =>
-      simp only [Frege.Formula.imps_cons, Frege.Formula.imp, Proposition.atoms, List.mem_append,
-        List.mem_cons, exists_eq_or_imp, ih]
-  rw [Clause.toFormula, himps]
-  simp only [List.mem_map, List.mem_dedup]
-  constructor
-  · rintro ⟨_, ⟨⟨u, b⟩, hl, rfl⟩, hv⟩
-    cases b <;> simp only [Literal.negFormula, Bool.false_eq_true, ↓reduceIte, Proposition.neg,
-      Bot.bot, Proposition.atoms, List.append_nil, List.mem_singleton] at hv
-    · exact ⟨false, hv ▸ hl⟩
-    · exact ⟨true, hv ▸ hl⟩
-  · rintro ⟨b, hl⟩
-    exact ⟨Literal.negFormula (v, b), ⟨(v, b), hl, rfl⟩, by
-      cases b <;> simp [Literal.negFormula, Proposition.neg, Bot.bot, Proposition.atoms]⟩
-
 /-! ### Embedding Frege into Extended Frege, completeness, and CNF refutations -/
 
 /-- **Every Frege proof is an Extended Frege proof** of any target formula `φ`, with the exact same
