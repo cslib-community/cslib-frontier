@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
 import CslibFrontier.Logics.SecondOrder.WordMSO.BuchiOmega
 import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
@@ -194,7 +195,7 @@ theorem witness_compl_and_definable :
   · rw [omegaDefinable_iff_isRegular]
     have hreg : (language infOftenTrueNBA.toBuchi).IsRegular :=
       ⟨Fin 2, inferInstance, infOftenTrueNBA.toBuchi, rfl⟩
-    exact hreg.compl'
+    exact hreg.compl_kv
 
 /-! ### 2. Kernel-evaluated lasso emptiness witnesses and counterexamples -/
 

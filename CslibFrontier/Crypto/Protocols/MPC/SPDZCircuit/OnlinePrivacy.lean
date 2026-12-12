@@ -92,29 +92,35 @@ variable {q m : ℕ}
 
 namespace CorruptAuthShare
 
-private def constShare (I : Finset (Fin m)) (c : ZMod q) : CorruptAuthShare I q where
+/-- Corrupt coalition slice of the public constant share `c`. -/
+@[expose] def constShare (I : Finset (Fin m)) (c : ZMod q) : CorruptAuthShare I q where
   delta := -c
   valShares i := if i.val.val = 0 then c else 0
   macShares _ := 0
 
-private def add {I : Finset (Fin m)} (s₁ s₂ : CorruptAuthShare I q) : CorruptAuthShare I q where
+/-- Add two corrupt-coalition authenticated shares componentwise. -/
+@[expose] def add {I : Finset (Fin m)} (s₁ s₂ : CorruptAuthShare I q) : CorruptAuthShare I q where
   delta := s₁.delta + s₂.delta
   valShares i := s₁.valShares i + s₂.valShares i
   macShares i := s₁.macShares i + s₂.macShares i
 
-private def smul {I : Finset (Fin m)} (c : ZMod q) (s : CorruptAuthShare I q) :
+/-- Scale a corrupt-coalition authenticated share by a public constant `c`. -/
+@[expose] def smul {I : Finset (Fin m)} (c : ZMod q) (s : CorruptAuthShare I q) :
     CorruptAuthShare I q where
   delta := c * s.delta
   valShares i := c * s.valShares i
   macShares i := c * s.macShares i
 
-private def addConst {I : Finset (Fin m)} (e : ZMod q) (s : CorruptAuthShare I q) :
+/-- Add a public constant `e` to a corrupt-coalition authenticated share. -/
+@[expose] def addConst {I : Finset (Fin m)} (e : ZMod q) (s : CorruptAuthShare I q) :
     CorruptAuthShare I q where
   delta := s.delta - e
   valShares i := if i.val.val = 0 then s.valShares i + e else s.valShares i
   macShares := s.macShares
 
-private def mulOnline {I : Finset (Fin m)}
+/-- Local online Beaver multiplication gate formula on corrupt-coalition shares given opened masks
+`d` and `e`. -/
+@[expose] def mulOnline {I : Finset (Fin m)}
     (sa sb sc : CorruptAuthShare I q) (d e : ZMod q) : CorruptAuthShare I q :=
   addConst (d * e) (add (add (smul e sa) (smul d sb)) sc)
 
@@ -127,13 +133,16 @@ end CorruptAuthShare
 
 namespace CorruptAuthTriple
 
-private def aShare {I : Finset (Fin m)} (tr : CorruptAuthTriple I q) : CorruptAuthShare I q :=
+/-- Project the `a` component of a corrupt Beaver triple slice as a zero-`δ` `CorruptAuthShare`. -/
+@[expose] def aShare {I : Finset (Fin m)} (tr : CorruptAuthTriple I q) : CorruptAuthShare I q :=
   ⟨0, tr.aVal, tr.aMac⟩
 
-private def bShare {I : Finset (Fin m)} (tr : CorruptAuthTriple I q) : CorruptAuthShare I q :=
+/-- Project the `b` component of a corrupt Beaver triple slice as a zero-`δ` `CorruptAuthShare`. -/
+@[expose] def bShare {I : Finset (Fin m)} (tr : CorruptAuthTriple I q) : CorruptAuthShare I q :=
   ⟨0, tr.bVal, tr.bMac⟩
 
-private def cShare {I : Finset (Fin m)} (tr : CorruptAuthTriple I q) : CorruptAuthShare I q :=
+/-- Project the `c` component of a corrupt Beaver triple slice as a zero-`δ` `CorruptAuthShare`. -/
+@[expose] def cShare {I : Finset (Fin m)} (tr : CorruptAuthTriple I q) : CorruptAuthShare I q :=
   ⟨0, tr.cVal, tr.cMac⟩
 
 end CorruptAuthTriple
@@ -178,7 +187,7 @@ evaluation result `res`. -/
 
 /-- Real SPDZ online transcript distribution for circuit `C`, proper coalition `I`, global MAC
 key `alpha`, and input shares `inputs`. -/
-noncomputable def spdzOnlineReal [NeZero q]
+@[expose] noncomputable def spdzOnlineReal [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (alpha : ZMod q)
     (inputs : Fin inCount → AuthShare q m) :
@@ -198,7 +207,9 @@ theorem eval_spdzOnlineReal [NeZero q]
   simp only [spdzOnlineReal, ProbComp.eval_bind, ProbComp.eval_pure]
   rfl
 
-private def simGate {I : Finset (Fin m)}
+/-- Simulate one arithmetic gate on coalition `I`'s local shares using corrupt triple slice
+`triple`, honest-party mask shares `msgsCompl`, and multiplication opening shift `shift`. -/
+@[expose] def simGate {I : Finset (Fin m)}
     (op : ArithOp (ZMod q))
     (args : Fin op.arity → CorruptAuthShare I q)
     (triple : op = .mul → CorruptAuthTriple I q)
@@ -223,7 +234,10 @@ private def simGate {I : Finset (Fin m)}
         (openSum.fst + sh.fst) (openSum.snd + sh.snd),
       fun _ => msgs)
 
-private def evalSimProgram {I : Finset (Fin m)} :
+/-- Deterministic gate-by-gate online replay of coalition `I`'s wire shares and broadcast
+multiplication-mask messages from `corruptIn`, corrupt triple slices `triplesI`, honest mask
+shares `msgsCompl`, and static multiplication shifts `shifts`. -/
+@[expose] def evalSimProgram {I : Finset (Fin m)} :
     {size : ℕ} → (p : Program (arithSignature (ZMod q)) inCount size) →
     (Fin inCount → CorruptAuthShare I q) →
     (ProgramMulGate p → CorruptAuthTriple I q) →
@@ -242,18 +256,19 @@ private def evalSimProgram {I : Finset (Fin m)} :
       (fun hk => triplesI (ProgramMulGate.last p hk))
       (fun hk => msgsCompl (ProgramMulGate.last p hk))
       (fun hk => shifts (ProgramMulGate.last p hk))
-    (Fin.lastCases step.fst prior.fst, fun g => by
-      cases hg : g.val using Fin.lastCases with
-      | last =>
-        exact step.snd (by simpa [Program.lines_gate_last, hg] using g.property)
-      | cast j =>
-        exact prior.snd ⟨j, by simpa [Program.lines_gate_castSucc, hg] using g.property⟩)
+    (Fin.lastCases step.fst prior.fst, fun g =>
+      Fin.lastCases
+        (motive := fun k => ((p.gate line).lines k).op = .mul → Fin m → ZMod q × ZMod q)
+        (fun h => step.snd ((congrArg Line.op (Program.lines_gate_last p line)).symm.trans h))
+        (fun j h => prior.snd
+          ⟨j, (congrArg Line.op (Program.lines_gate_castSucc p line j)).symm.trans h⟩)
+        g.val g.property)
 
 /-- Online-phase simulator for proper coalition `I`: given ONLY `corruptInputs` (`I`'s shares and
 public modifiers) and `publicOutputs`, samples uniform corrupt triple shares and uniform honest
 party masked-opening shares `msgsCompl`, and replays `I`'s local share computation without any
 access to honest parties' input shares or MAC key `alpha`. -/
-noncomputable def spdzOnlineSim [NeZero q]
+@[expose] noncomputable def spdzOnlineSim [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m))
     (corruptInputs : Fin inCount → CorruptAuthShare I q)
@@ -299,7 +314,7 @@ passive simulation and active simulation with abort. -/
 
 /-- Simulated pre-opening online-phase trace for coalition `I` under additive multiplication shifts
 `mulShifts`, depending only on `corruptInputs` and `mulShifts`. -/
-noncomputable def spdzOnlineTraceSimWith [NeZero q]
+@[expose] noncomputable def spdzOnlineTraceSimWith [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m))
     (corruptInputs : Fin inCount → CorruptAuthShare I q)

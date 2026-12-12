@@ -1,0 +1,333 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Logics.Propositional.DNF
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Logics.Propositional.CNF.Eval
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+
+/-!
+# Two-boundary counting
+
+This is the counting identity and query-size step of [ChenJiangZhu2027], Theorem 1.1
+(PDF pp. 4–5, equations (3)–(4)), for a nonempty family of DNF conditions. It leaves the
+encoded polynomial-time construction theorem to the native execution layer. The path has
+`r + 1` edges and `r` new variables. The query substitutes both boundary constants in the
+clauses of equation (11) in Section 4.1 (PDF p. 12) and drops clauses made true by those constants.
+All variables of `V ⊕ Fin r` are declared, including unused ones. Empty terms are true and
+empty term lists are false.
+
+## Main results
+
+* `counting_identity`: the number of solutions of the base CNF and every predicate
+  is the difference of the two unweighted query counts.
+* `query_width`, `query_length`: the width and clause bounds of Theorem 1.1.
+
+The count is the cardinality of satisfying assignments on the entire declared finite variable
+type. The empty-family case of the source theorem uses the base CNF directly.
+
+## Main definitions
+
+* `query`: ordinary CNF boundary queries over the existing `DNF` syntax.
+
+## References
+
+* [ChenJiangZhu2027], Theorem 1.1 and Section 4.1, PDF pp. 4–5 and 12.
+-/
+
+public section
+
+namespace Cslib.Logic.PL.TwoBoundary
+
+variable {V W : Type*} {r : ℕ}
+
+/-- Substitute constants into a clause, omitting the whole clause if it becomes true. -/
+@[expose] def lowerClause (c : Clause (Bool ⊕ W)) : CNF W :=
+  if c.any (fun l => match l.1 with | .inl b => b == l.2 | .inr _ => false) then []
+  else [c.filterMap fun l => match l.1 with | .inl _ => none | .inr w => some (w, l.2)]
+
+/-- Constant substitution has the expected disjunctive semantics. -/
+private theorem lowerClause_eval (σ : W → Bool) (c : Clause (Bool ⊕ W)) :
+    (lowerClause c).eval σ = c.eval (Sum.elim id σ) := by
+  induction c with
+  | nil => simp [lowerClause, CNF.eval, Clause.eval]
+  | cons l c ih =>
+    rcases l with ⟨a, b⟩
+    cases a with
+    | inl t =>
+      cases t <;> cases b
+      · simp [lowerClause, CNF.eval]
+      · exact ih
+      · exact ih
+      · simp [lowerClause, CNF.eval]
+    | inr w =>
+      cases h : c.any (fun l => match l.1 with | .inl b => b == l.2 | .inr _ => false) <;>
+        simp_all +decide [lowerClause, CNF.eval, Clause.eval, Literal.eval]
+
+/-- Endpoint substitution: full path indices are zero through `r + 1`. -/
+@[expose] def port (r : ℕ) (β : Bool) (i : Fin (r + 2)) : Bool ⊕ (V ⊕ Fin r) :=
+  if h0 : i.val = 0 then .inl false
+  else if hl : i.val = r + 1 then .inl β
+  else .inr (.inr ⟨i.val - 1, by have := i.isLt; omega⟩)
+
+/-- The clauses for one term: if it holds, the two incident path bits must agree. -/
+@[expose] def termClauses (r : ℕ) (β : Bool) (j : Fin (r + 1)) (t : Term V) :
+    CNF (V ⊕ Fin r) :=
+  let neg := t.negate.relabel (Sum.inr ∘ Sum.inl)
+  lowerClause (neg ++ [(port r β j.castSucc, false), (port r β j.succ, true)]) ++
+    lowerClause (neg ++ [(port r β j.castSucc, true), (port r β j.succ, false)])
+
+/-- Ordinary unweighted CNF after substituting both boundary constants. -/
+@[expose] def query (B : CNF V) (r : ℕ) (P : Fin (r + 1) → DNF V)
+    (β : Bool) : CNF (V ⊕ Fin r) :=
+  B.relabel Sum.inl ++ (List.finRange (r + 1)).flatMap fun j =>
+    (P j).flatMap (termClauses r β j)
+
+/-- Each term's clauses express exactly the activated path equality. -/
+private theorem termClauses_eval (r : ℕ) (β : Bool) (j : Fin (r + 1))
+    (t : Term V) (σ : V ⊕ Fin r → Bool) :
+    (termClauses r β j t).eval σ = true ↔
+      Term.eval (fun v => σ (.inl v)) t = true →
+      Sum.elim id σ (port r β j.castSucc) = Sum.elim id σ (port r β j.succ) := by
+  simp only [termClauses, CNF.eval_append, Bool.and_eq_true, lowerClause_eval,
+    Clause.eval_append, Clause.eval_relabel, Term.eval_negate]
+  simp only [Function.comp_def, Sum.elim_inr, Clause.eval_cons, Clause.eval_nil,
+    Literal.eval, Bool.or_false]
+  cases Term.eval (fun v => σ (.inl v)) t <;>
+    cases Sum.elim id σ (port r β j.castSucc) <;>
+    cases Sum.elim id σ (port r β j.succ) <;> decide
+
+/-- The full query is the base CNF and precisely the activated path equalities. -/
+theorem query_eval (B : CNF V) (r : ℕ) (P : Fin (r + 1) → DNF V)
+    (β : Bool) (σ : V ⊕ Fin r → Bool) :
+    (query B r P β).eval σ = true ↔
+      B.eval (fun v => σ (.inl v)) = true ∧
+      ∀ j, DNF.eval (fun v => σ (.inl v)) (P j) = true →
+        Sum.elim id σ (port r β j.castSucc) = Sum.elim id σ (port r β j.succ) := by
+  simp only [query, CNF.eval_append, Bool.and_eq_true, CNF.eval_relabel, Function.comp_def,
+    CNF.eval_flatMap_eq_true_iff, List.mem_finRange, true_implies]
+  apply and_congr_right
+  intro _
+  constructor
+  · intro h j hj
+    obtain ⟨t, ht, htrue⟩ := (DNF.eval_eq_true_iff _ _).mp hj
+    exact (termClauses_eval r β j t σ).mp (h j t ht) htrue
+  · intro h j t ht
+    exact (termClauses_eval r β j t σ).mpr fun htrue =>
+      h j (List.any_eq_true.mpr ⟨t, ht, htrue⟩)
+
+/-- Flip the internal suffix following edge `j`. -/
+private def flip (j : Fin (r + 1)) (z : Fin r → Bool) (i : Fin r) : Bool :=
+  if j.val ≤ i.val then !(z i) else z i
+
+/-- The suffix map is an involution. -/
+private theorem flip_flip (j : Fin (r + 1)) (z : Fin r → Bool) : flip j (flip j z) = z := by
+  funext i
+  simp only [flip]
+  split_ifs <;> simp
+
+/-- Completing the path commutes with flipping its suffix and right boundary. -/
+private theorem port_flip (x : V → Bool) (z : Fin r → Bool) (β : Bool)
+    (j : Fin (r + 1)) (i : Fin (r + 2)) :
+    Sum.elim id (Sum.elim x (flip j z)) (port r (!β) i) =
+      if j.val < i.val then !(Sum.elim id (Sum.elim x z) (port r β i))
+      else Sum.elim id (Sum.elim x z) (port r β i) := by
+  have hi := i.isLt
+  have hj := j.isLt
+  unfold port
+  split_ifs with h0 hl hji hji
+  all_goals simp_all [flip]
+  all_goals omega
+
+/-- An unrestricted edge makes the two boundary extension sets equinumerous. -/
+private theorem query_flip (B : CNF V) (P : Fin (r + 1) → DNF V)
+    (x : V → Bool) (z : Fin r → Bool) (β : Bool) (j : Fin (r + 1))
+    (hj : DNF.eval x (P j) = false) :
+    (query B r P (!β)).eval (Sum.elim x (flip j z)) = true ↔
+      (query B r P β).eval (Sum.elim x z) = true := by
+  simp only [query_eval, Sum.elim_inl]
+  apply and_congr_right
+  intro _
+  refine forall₂_congr fun e he => ?_
+  have hne : e ≠ j := by
+    rintro rfl
+    simp [hj] at he
+  have hs : (j.val < e.castSucc.val) ↔ (j.val < e.succ.val) := by
+    change (j.val < e.val) ↔ (j.val < e.val + 1)
+    omega
+  by_cases hleft : j.val < e.castSucc.val
+  · simp only [port_flip, ite_eq_left hleft, ite_eq_left (hs.mp hleft), Bool.not_inj_iff]
+  · simp only [port_flip, ite_eq_right hleft, ite_eq_right (hleft ∘ hs.mpr)]
+
+/-- Fixed-input extension count, retaining every internal variable even if unused. -/
+private noncomputable def extensions (B : CNF V)
+    (P : Fin (r + 1) → DNF V) (x : V → Bool) (β : Bool) : ℕ :=
+  Fintype.card {z : Fin r → Bool // (query B r P β).eval (Sum.elim x z) = true}
+
+/-- Suffix-flip cancellation, including empty term lists and the zero-internal-bit case. -/
+private theorem extensions_cancel (B : CNF V)
+    (P : Fin (r + 1) → DNF V) (x : V → Bool) (β : Bool)
+    (j : Fin (r + 1)) (hj : DNF.eval x (P j) = false) :
+    extensions B P x (!β) = extensions B P x β := by
+  classical
+  apply Fintype.card_congr
+  exact
+    { toFun := fun z => ⟨flip j z.val, by
+        simpa only [Bool.not_not] using (query_flip B P x z.val (!β) j hj).mpr z.property⟩
+      invFun := fun z => ⟨flip j z.val, (query_flip B P x z.val β j hj).mpr z.property⟩
+      left_inv := fun z => Subtype.ext (flip_flip j z.val)
+      right_inv := fun z => Subtype.ext (flip_flip j z.val) }
+
+/-- When every predicate holds, the path is forced to its left boundary. -/
+private theorem query_all (B : CNF V) (P : Fin (r + 1) → DNF V)
+    (x : V → Bool) (z : Fin r → Bool) (β : Bool)
+    (hp : ∀ j, DNF.eval x (P j) = true) :
+    (query B r P β).eval (Sum.elim x z) = true ↔
+      B.eval x = true ∧ β = false ∧ z = fun _ => false := by
+  rw [query_eval]
+  simp only [Sum.elim_inl]
+  constructor
+  · rintro ⟨hb, h⟩
+    have hz : ∀ i, Sum.elim id (Sum.elim x z) (port r β i) = false := by
+      intro i
+      induction i using Fin.induction with
+      | zero => simp [port]
+      | succ i ih => exact (h i (hp i)).symm.trans ih
+    have hβ := hz (Fin.last (r + 1))
+    have hβ' : β = false := by simpa [port] using hβ
+    refine ⟨hb, hβ', ?_⟩
+    funext i
+    have hi := i.isLt
+    have hzi := hz ⟨i.val + 1, by omega⟩
+    simpa [port, show i.val ≠ r by omega] using hzi
+  · rintro ⟨hb, rfl, rfl⟩
+    refine ⟨hb, fun j _ => ?_⟩
+    have hz (i : Fin (r + 2)) :
+        Sum.elim id (Sum.elim x (fun _ : Fin r => false)) (port r false i) = false := by
+      unfold port
+      split_ifs <;> rfl
+    rw [hz, hz]
+
+/-- If all predicates hold, the unique zero-boundary extension is the all-zero assignment. -/
+private theorem extensions_all (B : CNF V)
+    (P : Fin (r + 1) → DNF V) (x : V → Bool) (β : Bool)
+    (hp : ∀ j, DNF.eval x (P j) = true) :
+    extensions B P x β = if B.eval x = true ∧ β = false then 1 else 0 := by
+  classical
+  unfold extensions
+  simp only [Fintype.card_subtype]
+  simp_rw [query_all B P x _ β hp]
+  by_cases hb : B.eval x = true <;> cases β <;> simp [hb, Finset.filter_eq']
+
+/-- Fixed-input cancellation identity before summing over the original assignments. -/
+private theorem extensions_identity (B : CNF V)
+    (P : Fin (r + 1) → DNF V) (x : V → Bool) :
+    extensions B P x false =
+      (if B.eval x = true ∧ ∀ j, DNF.eval x (P j) = true then 1 else 0) +
+        extensions B P x true := by
+  classical
+  by_cases hp : ∀ j, DNF.eval x (P j) = true
+  · rw [extensions_all B P x false hp, extensions_all B P x true hp]
+    by_cases hb : B.eval x = true <;> simp [hb, hp]
+  · obtain ⟨j, hj⟩ := not_forall.mp hp
+    have hj' : DNF.eval x (P j) = false := Bool.eq_false_iff.mpr hj
+    have hc := extensions_cancel B P x true j hj'
+    simpa [hp] using hc
+
+/-- Counting all declared query variables is the sum of the fixed-input extension counts. -/
+private theorem query_count [Fintype V] [DecidableEq V] (B : CNF V)
+    (P : Fin (r + 1) → DNF V) (β : Bool) :
+    Fintype.card {σ : V ⊕ Fin r → Bool // (query B r P β).eval σ = true} =
+      ∑ x : V → Bool, extensions B P x β := by
+  classical
+  let e := ((Equiv.sumArrowEquivProdArrow V (Fin r) Bool).subtypeEquivOfSubtype'
+    (p := fun σ => (query B r P β).eval σ = true)).trans
+      (Equiv.subtypeProdEquivSigmaSubtype
+        fun x z => (query B r P β).eval (Sum.elim x z) = true)
+  simpa only [Fintype.card_sigma, extensions] using Fintype.card_congr e
+
+/-- The counting step of Theorem 1.1 for a nonempty family. Every declared variable is counted,
+and the two right boundaries are false and true, in subtraction order. -/
+theorem counting_identity [Fintype V] [DecidableEq V] (B : CNF V)
+    (P : Fin (r + 1) → DNF V) :
+    Fintype.card {x : V → Bool // B.eval x = true ∧ ∀ j, DNF.eval x (P j) = true} =
+      Fintype.card {σ : V ⊕ Fin r → Bool // (query B r P false).eval σ = true} -
+      Fintype.card {σ : V ⊕ Fin r → Bool // (query B r P true).eval σ = true} := by
+  classical
+  rw [query_count, query_count]
+  have h := Finset.sum_congr (rfl : (Finset.univ : Finset (V → Bool)) = Finset.univ)
+    (fun x _ => extensions_identity B P x)
+  rw [Finset.sum_add_distrib] at h
+  have hc : (∑ x : V → Bool,
+      if B.eval x = true ∧ ∀ j, DNF.eval x (P j) = true then 1 else 0) =
+      Fintype.card {x : V → Bool // B.eval x = true ∧ ∀ j, DNF.eval x (P j) = true} := by
+    simp [Fintype.card_subtype]
+  rw [hc] at h
+  omega
+
+/-- Substitution can only discard clauses. -/
+private theorem lowerClause_length (c : Clause (Bool ⊕ W)) :
+    (lowerClause c).length ≤ 1 := by
+  unfold lowerClause
+  split_ifs <;> simp
+
+/-- Substitution can only discard literals. -/
+private theorem lowerClause_width (c : Clause (Bool ⊕ W)) (a : Clause W)
+    (ha : a ∈ lowerClause c) : a.length ≤ c.length := by
+  unfold lowerClause at ha
+  split_ifs at ha
+  · simp at ha
+  · have heq := List.mem_singleton.mp ha
+    subst a
+    exact List.length_filterMap_le _ _
+
+/-- A term contributes at most two ordinary clauses. -/
+private theorem termClauses_length (r : ℕ) (β : Bool) (j : Fin (r + 1))
+    (t : Term V) : (termClauses r β j t).length ≤ 2 := by
+  unfold termClauses
+  rw [List.length_append]
+  exact Nat.add_le_add (lowerClause_length _) (lowerClause_length _)
+
+/-- Term length plus two bounds every generated clause, before or after substitution. -/
+private theorem termClauses_width (r : ℕ) (β : Bool) (j : Fin (r + 1))
+    (t : Term V) (c : Clause (V ⊕ Fin r)) (hc : c ∈ termClauses r β j t) :
+    c.length ≤ t.length + 2 := by
+  simp only [termClauses, List.mem_append] at hc
+  rcases hc with hc | hc
+  all_goals have h := lowerClause_width _ c hc
+  all_goals simpa only [List.length_append, Clause.relabel, List.length_map,
+    Term.length_negate, List.length_cons, List.length_nil] using h
+
+/-- The common width bound of the two queries. -/
+theorem query_width (B : CNF V) (P : Fin (r + 1) → DNF V)
+    (b d : ℕ) (hb : ∀ c ∈ B, c.length ≤ b)
+    (hp : ∀ j t, t ∈ P j → t.length ≤ d) (β : Bool)
+    (c : Clause (V ⊕ Fin r)) (hc : c ∈ query B r P β) :
+    c.length ≤ max b (d + 2) := by
+  simp only [query, List.mem_append, CNF.relabel, List.mem_map, List.mem_flatMap] at hc
+  rcases hc with ⟨a, ha, rfl⟩ | ⟨j, _, t, ht, hc⟩
+  · simpa only [Clause.relabel, List.length_map] using (hb a ha).trans (le_max_left _ _)
+  · exact (termClauses_width r β j t c hc).trans
+      ((Nat.add_le_add_right (hp j t ht) 2).trans (le_max_right _ _))
+
+/-- The clause budget counts terms, with no additional variables or endpoint clauses. -/
+theorem query_length (B : CNF V) (P : Fin (r + 1) → DNF V) (β : Bool) :
+    (query B r P β).length ≤ B.length + 2 * ∑ j : Fin (r + 1), (P j).length := by
+  rw [query, List.length_append, CNF.relabel, List.length_map, List.length_flatMap,
+    List.finRange, List.map_ofFn, List.sum_ofFn, Finset.mul_sum]
+  apply Nat.add_le_add_left
+  exact Finset.sum_le_sum fun j _ => by
+    rw [Function.comp_apply, Nat.mul_comm 2]
+    exact List.length_flatMap_le (fun t _ => termClauses_length r β j t)
+
+end Cslib.Logic.PL.TwoBoundary
