@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 /-!
 # Exact Kronecker product rank and flat Kronecker powers

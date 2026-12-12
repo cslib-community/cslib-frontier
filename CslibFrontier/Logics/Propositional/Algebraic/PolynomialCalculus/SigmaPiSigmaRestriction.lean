@@ -16,10 +16,6 @@ import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.CharP.Two
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # Multiplying by a `ΠΣ` circuit of large rank

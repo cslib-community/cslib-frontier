@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
 import CslibFrontier.Probability.Divergence
-import Mathlib.Algebra.BigOperators.WithTop
 
 /-!
 # Classical–quantum relative entropy

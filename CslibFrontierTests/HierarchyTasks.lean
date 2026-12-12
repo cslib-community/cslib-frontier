@@ -5,7 +5,6 @@ Authors: Christian Reitwiessner
 -/
 module
 
-import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
 import CslibFrontier.Computability.LogSpaceDerandomization.SignedResidualBins
 import all CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
 import all CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy

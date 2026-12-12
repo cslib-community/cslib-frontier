@@ -16,26 +16,15 @@ import CslibFrontier.Computability.Communication.FactorizationNorm
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.QuadFormSignRank
-import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.InnerProductSpace.Dual
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.RCLike.Basic
-import Mathlib.Basic.Real.Basic
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Group.Pointwise
-import Mathlib.Topology.MetricSpace.Bounded
 
 /-!
 # Lee–Shraibman–Špalek `γ₂` Tensor Multiplicativity and Strong Direct Product for Discrepancy

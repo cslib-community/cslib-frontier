@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Data.Matrix.Block
-import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!

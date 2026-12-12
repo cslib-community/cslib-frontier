@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.ElementaryMove
 public import CslibFrontier.Foundations.Combinatorics.Expander.Lazy
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Transvection
 public import CslibFrontier.Probability.PairwiseIndependentHash.ConditionalAveraging
-import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!

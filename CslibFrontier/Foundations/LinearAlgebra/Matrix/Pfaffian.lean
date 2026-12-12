@@ -13,14 +13,10 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.LinearAlgebra.Matrix.Transvection
-import Mathlib.RingTheory.Localization.FractionRing
 
 /-!
 # Pfaffian of an alternating matrix and Cayley's identity

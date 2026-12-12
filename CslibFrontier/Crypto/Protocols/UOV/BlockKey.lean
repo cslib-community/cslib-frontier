@@ -12,9 +12,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuad
 public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
 public import Mathlib.Algebra.CharP.Defs
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Algebra.CharP.Two
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Round-3 UOV block public keys and signing linearization

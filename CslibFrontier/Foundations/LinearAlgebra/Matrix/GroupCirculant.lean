@@ -15,7 +15,6 @@ public import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
 public import Mathlib.LinearAlgebra.Matrix.Circulant
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Neg
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Group-circulant spectra, character matrices, and Boolean-cube diagonalization

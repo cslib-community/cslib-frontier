@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.PiProduct
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
-import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing

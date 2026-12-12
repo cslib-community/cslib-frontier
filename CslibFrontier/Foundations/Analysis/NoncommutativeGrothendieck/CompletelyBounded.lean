@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.MatrixSpectral
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.InnerProductSpace.LinearMap
 
 /-!
 # Completely Bounded Norms on Complex Matrix Algebras

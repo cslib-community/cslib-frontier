@@ -26,17 +26,10 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Algebra.CharP.Frobenius
-import Mathlib.Algebra.CharP.Two
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
-import Mathlib.Analysis.SpecialFunctions.Exp
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Digits.Lemmas
 import Mathlib.Data.Sym.Card
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.LinearAlgebra.Matrix.Trace
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

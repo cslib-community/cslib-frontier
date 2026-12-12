@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Time layers and terminal rewards

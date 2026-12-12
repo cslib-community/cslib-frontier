@@ -16,9 +16,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.QuadPTFMinimax
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UpperTriangularQuadratic
-import CslibFrontier.Foundations.LinearAlgebra.Pfaffian.Wick
-import Mathlib.Data.ZMod.Basic
-import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring

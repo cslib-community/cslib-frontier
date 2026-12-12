@@ -13,7 +13,6 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
-import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
 # KKT multipliers on polyhedra
