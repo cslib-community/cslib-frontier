@@ -13542,6 +13542,7 @@ public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.DDHOT
 public import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Frozen
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.QuasilinearSAT
 public import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Id
