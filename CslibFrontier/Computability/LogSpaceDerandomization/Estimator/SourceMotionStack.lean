@@ -4547,6 +4547,132 @@ private theorem select_step_shape {x : ℕ} {k : State K} {next : ℕ × Termina
     simp only [terminalGraph, terminalStep, hs, Option.elim_some, Option.some.injEq] at edge
     exact Or.inl ⟨leaf, edge.symm, rfl⟩
 
+/-- A completed contour from a root port reconstructs the forward descent selected at
+that port. Its exact move and terminal maps produce the contour's endpoint. -/
+private theorem terminalGraph_resolvesOrigin_of_reach (x y : ℕ) (port : Fin K)
+    (reaches : (terminalGraph p rounds N root resolve accept motion F input).Reach
+      (x, .select (.start port)) (y, .complete [])) :
+    ∃ o u v incoming,
+      ResolvesOrigin F input p rounds N motion.left resolve
+        (root.withOrdinal port.val) x o u v incoming ∧
+      TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port.val) o.stack v =
+        some y := by
+  let G := terminalGraph p rounds N root resolve accept motion F input
+  let property : ℕ × TerminalState K → Prop := fun (s, k) =>
+    match k with
+    | .select state =>
+      ∀ owner, TerminalFrame.replay p rounds N root (state.records.map SourceRecord.terminal) =
+        some owner →
+        ∃ o u v incoming,
+          ResolvesOrigin F input p rounds N motion.left resolve
+            (state.selectionContext owner) s o u v incoming ∧
+          TerminalFrame.completionEndpoint p rounds N root
+            (o.stack ++ state.records.map SourceRecord.terminal) v = some y
+    | .exact records leaf =>
+      ∃ v incoming, (origin records leaf).move F input p rounds N root none s =
+        (some incoming, v) ∧
+        TerminalFrame.completionEndpoint p rounds N root (records.map SourceRecord.terminal) v =
+          some y
+    | .arrived records _ _ | .complete records =>
+      TerminalFrame.completionEndpoint p rounds N root (records.map SourceRecord.terminal) s =
+        some y
+  have invariant (z : ℕ × TerminalState K) (hr : G.Reach z (y, .complete [])) : property z := by
+    induction hr using Relation.ReflTransGen.head_induction_on with
+    | refl => exact rfl
+    | @head current next edge _ ih =>
+      rcases current with
+        ⟨s, state | ⟨records, leaf⟩ | ⟨records, leaf, incoming⟩ | records⟩
+      · intro owner replay
+        cases picked : exactSelection p rounds N root resolve state s with
+        | some leaf =>
+          have nextEq : next = (s, .exact state.records leaf) := by
+            simpa only [G, terminalGraph, terminalStep, picked, Option.elim_some,
+              Option.some.injEq, eq_comm] using edge
+          subst next
+          obtain ⟨v, token, exactMove, completed⟩ := ih
+          have selectedLeaf : selected resolve state owner s = some leaf := by
+            simp only [exactSelection, replay, bind, Option.bind_some] at picked
+            cases selectedEq : selected resolve state owner s with
+            | none => simp [selectedEq] at picked
+            | some selectedFrame =>
+              rw [selectedEq, Option.bind_some] at picked
+              split at picked
+              · exact picked
+              · cases picked
+          have leafMove : (⟨[], leaf⟩ : ExactOrigin).move F input p rounds N
+              (state.selectionContext owner) none s = (some token, v) := by
+            have ctx : (origin state.records leaf).context p rounds N root =
+                (⟨[], leaf⟩ : ExactOrigin).context p rounds N
+                  (state.selectionContext owner) := by
+              simp only [ExactOrigin.context, origin, replay, Option.bind_some]
+              cases state <;> simp [State.selectionContext, TerminalFrame.replay,
+                TerminalFrame.owner_withOrdinal]
+            simpa only [ExactOrigin.move, ctx] using exactMove
+          exact ⟨⟨[], leaf⟩, s, v, token, .exact selectedLeaf leafMove, completed⟩
+        | none =>
+          simp only [G, terminalGraph, terminalStep, picked, Option.elim_none,
+            Option.map_eq_some_iff] at edge
+          obtain ⟨⟨target, successor⟩, moved, rfl⟩ := edge
+          cases successor with
+          | start i =>
+            simp only [graph, step, bind, Option.bind_eq_some_iff] at moved
+            obtain ⟨_, _, _, _, ⟨_, _⟩, _, moved⟩ := moved
+            split at moved <;> cases moved
+          | entered record older =>
+            obtain ⟨rfl, earlier, replayed, pick, entered, _⟩ :=
+              (step_spec p rounds N root resolve accept motion).mp moved
+            have earlierEq : earlier = owner := Option.some.inj (replayed.symm.trans replay)
+            subst earlier
+            obtain ⟨_, call, _, _, read, _⟩ :=
+              TerminalFrame.sourceEntry_child p rounds N entered
+            let child := { owner with row := some (Row.ofCall call.row) }
+            have childReplay : TerminalFrame.replay p rounds N root
+                ((record :: state.records).map SourceRecord.terminal) = some child :=
+              TerminalFrame.replay_cons_of_read p rounds N root replay read
+            obtain ⟨o, u, v, token, walked, completed⟩ := ih child childReplay
+            have selectedRead : record.terminal.read p rounds N (state.selectionContext owner) =
+                some call := by
+              cases state <;> simpa only [State.selectionContext, TerminalFrame.read_withOrdinal]
+                using read
+            have selectedEntry : record.terminal.sourceEntry p rounds N
+                (state.selectionContext owner) motion.left s = some (record.incoming, target) := by
+              cases state <;> simpa only [State.selectionContext, TerminalFrame.sourceEntry,
+                TerminalFrame.sourceOwner_withOrdinal] using entered
+            have childEq : {state.selectionContext owner with row := some (Row.ofCall call.row)} =
+                child := by
+              cases state <;> rfl
+            refine ⟨⟨o.stack ++ [record.terminal], o.leaf⟩, u, v, token,
+              .child pick selectedRead selectedEntry ?_, ?_⟩
+            · rw [childEq]
+              exact walked
+            · simpa only [State.records, List.append_assoc, List.singleton_append, List.map_cons]
+                using completed
+      · rcases next with ⟨target, state⟩
+        obtain ⟨token, moved, rfl⟩ :=
+          exact_step_shape p rounds N root resolve accept motion F input edge
+        exact ⟨target, token, moved, ih⟩
+      · obtain rfl : (s, TerminalState.complete records) = next := Option.some.inj edge
+        exact ih
+      · cases records with
+        | nil => cases edge
+        | cons record older =>
+          simp only [G, terminalGraph, terminalStep, Option.map_eq_some_iff] at edge
+          obtain ⟨⟨back, trail⟩, popped, rfl⟩ := edge
+          change (TerminalFrame.popStack p rounds N root
+            (record.terminal :: older.map SourceRecord.terminal) s).bind _ = _
+          simp only [List.map_cons] at popped
+          rw [popped, Option.bind_some]
+          exact ih
+  have sameCompletion (trail : List TerminalFrame) (cursor : ℕ) :
+      TerminalFrame.completionEndpoint p rounds N (root.withOrdinal port.val) trail cursor =
+        TerminalFrame.completionEndpoint p rounds N root trail cursor := by
+    induction trail generalizing cursor with
+    | nil => rfl
+    | cons record older ih =>
+      simp only [TerminalFrame.completionEndpoint, TerminalFrame.popStack_withOrdinal, ih]
+  simpa only [State.selectionContext, State.records, List.map_nil, List.append_nil, sameCompletion]
+    using invariant _ reaches root rfl
+
 private theorem terminal_pre_eq {x y : ℕ × TerminalState K}
     (hx : TerminalLegal p rounds N root F.dIn x.2)
     (h : (terminalGraph p rounds N root resolve accept motion F input).step x = some y) :
@@ -10611,6 +10737,31 @@ theorem terminalRecursivePairedRowMotion_position_eq_some_iff (row : RowCallData
     change ((outgoingPort row).bind (fun i => motion.move row true i x)).map Prod.snd = _ ↔ _
     rw [move]
     cases outgoingPort row <;> simp [positive]
+
+/-- A successful recursive lookup reconstructs the descriptor descent of the
+requested port and returns the endpoint of its terminal maps. -/
+theorem terminalRecursivePairedRowMotion_position_resolves (row : RowCallData m)
+    (bound : TerminalFrame.stackClock p rounds N (replayRoot rounds depth (initial row)) [] ≤
+      row.clock) (x y : ℕ) :
+    let motion := terminalRecursivePairedRowMotion p rounds N depth F a resolve accept
+      hN hdepth initial
+    let owner := (replayRoot rounds depth (initial row)).withOrdinal row.port
+    (motion.left row x).map Prod.snd = some y →
+    ∃ o u v incoming, ResolvesOrigin F a p rounds N motion.left resolve owner x o u v incoming ∧
+      TerminalFrame.completionEndpoint p rounds N owner o.stack v = some y := by
+  intro motion owner found
+  obtain ⟨_, port, requested, reaches, _⟩ :=
+    (terminalRecursivePairedRowMotion_position_eq_some_iff p rounds N depth F a resolve accept
+      hN hdepth initial row bound x y).mp found
+  have ordinal : port.val = row.port := by
+    unfold outgoingPort at requested
+    split at requested
+    · exact congrArg Fin.val (Option.some.inj requested).symm
+    · cases requested
+  have resolved := terminalGraph_resolvesOrigin_of_reach p rounds N
+    (replayRoot rounds depth (initial row)) resolve
+    (accept (replayRoot rounds depth (initial row))) motion F a x y port reaches
+  simpa only [owner, ordinal] using resolved
 
 /-- A positive row's forward and backward commands run to the recursive
 motion's answer. A rejected move returns the original cursor. -/
