@@ -235,21 +235,19 @@ theorem exists_isLocalLanguage_not_isLocalLanguage_union (α : Type u) [Nontrivi
       ∀ c : Fin p.cols, 0 < c.val → p.entry ⟨0, by omega⟩ c = b}
   let L₂ : Set (Picture α) := Picture.reverseCols '' L₁
   let Θ₁ : Set (Tile α) :=
-    {t | ¬ (t.topLeft.isSome ∧ t.bottomLeft.isSome) ∧ ¬ (t.topRight.isSome ∧ t.bottomRight.isSome) ∧
-      (t.topRight = none → t.bottomLeft = none → ∀ x, t.bottomRight = some x → x = a) ∧
-      (t.bottomLeft.isSome → ∀ x, t.bottomRight = some x → x = b) ∧
-      (t.topLeft.isSome → ∀ x, t.topRight = some x → x = b)}
+    {t | ¬ (t.topRight.isSome ∧ t.bottomRight.isSome) ∧
+      (t.bottomLeft = none → ∀ x, t.bottomRight = some x → x = a) ∧
+      (t.bottomLeft.isSome → ∀ x, t.bottomRight = some x → x = b)}
   have hL₁_local : IsLocalLanguage L₁ := by
     refine IsLocalLanguage.of_eq_on_isNonempty ⟨Θ₁, rfl⟩ fun p hp => ?_
     constructor
     · intro hpw
-      have hrows1 : p.rows = 1 := rows_eq_one_of_no_vert_adj hp fun r c => (hpw r c).2.1
+      have hrows1 : p.rows = 1 := rows_eq_one_of_no_vert_adj hp fun r c => (hpw r c).1
       have h0 : p.entry ⟨0, by omega⟩ ⟨0, hp.2⟩ = a :=
-        (hpw ⟨0, by omega⟩ ⟨0, by omega⟩).2.2.1
-          (p.bordered_top ⟨1, by omega⟩) (p.bordered_left ⟨1, by omega⟩) _
-          (p.bordered_interior ⟨0, hp.1⟩ ⟨0, hp.2⟩)
+        (hpw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1
+          (p.bordered_left ⟨1, by omega⟩) _ (p.bordered_interior ⟨0, hp.1⟩ ⟨0, hp.2⟩)
       have htail (c : Fin p.cols) (hc : 0 < c.val) : p.entry ⟨0, by omega⟩ c = b :=
-        (hpw ⟨0, by omega⟩ ⟨c.val, by omega⟩).2.2.2.1
+        (hpw ⟨0, by omega⟩ ⟨c.val, by omega⟩).2.2
           (by
             have h : p.bordered ⟨1, by omega⟩ ⟨c.val, by omega⟩ =
                 some (p.entry ⟨0, hp.1⟩ ⟨c.val - 1, by omega⟩) :=
@@ -258,56 +256,45 @@ theorem exists_isLocalLanguage_not_isLocalLanguage_union (α : Type u) [Nontrivi
           (p.bordered_interior ⟨0, hp.1⟩ c)
       exact ⟨hrows1, hp.2, h0, htail⟩
     · rintro ⟨hr, hc, h0, htail⟩ r c
-      have hno_vert (j : Fin (p.cols + 2)) :
-          ¬ ((p.bordered ⟨r.val, by omega⟩ j).isSome ∧
-            (p.bordered ⟨r.val + 1, by omega⟩ j).isSome) := by
-        rintro ⟨h1, h2⟩
-        obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 h1
-        obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 h2
+      refine ⟨?_, ?_, ?_⟩
+      · rintro ⟨h1, h2⟩
+        obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
+        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
+        dsimp only [window] at hx hy
         obtain ⟨hr1, hr2, _, _, _⟩ := bordered_pair_vert hx hy
         omega
-      have hafter (i : Fin (p.rows + 2)) :
-          (p.bordered i ⟨c.val, by omega⟩).isSome →
-            ∀ x, p.bordered i ⟨c.val + 1, by omega⟩ = some x → x = b := by
-        intro h1 x h2
-        obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 h1
-        obtain ⟨_, hc1, hc2, _, rfl⟩ := bordered_pair_horiz hy h2
-        have hr0 : (⟨i.val - 1, by omega⟩ : Fin p.rows) = ⟨0, by omega⟩ :=
+      · intro hbl x hbr
+        rw [window, bordered_eq_none_iff] at hbl
+        dsimp only [window] at hbr
+        obtain ⟨hrb, hcb, rfl⟩ := bordered_eq_some_iff.1 hbr
+        dsimp only at hbl hrb hcb
+        have hc0_val : c.val = 0 := by
+          by_contra hne
+          exact hbl ⟨hrb.1, hrb.2, by omega, by omega⟩
+        have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, by omega⟩ :=
+          Fin.ext (by dsimp only; omega)
+        have hc0 : (⟨c.val + 1 - 1, by omega⟩ : Fin p.cols) = ⟨0, hc⟩ :=
+          Fin.ext (by dsimp only; omega)
+        rw [hr0, hc0, h0]
+      · intro h1 x h2
+        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h1
+        dsimp only [window] at hy h2
+        obtain ⟨hrb, hc1, hc2, _, rfl⟩ := bordered_pair_horiz hy h2
+        dsimp only at hrb hc1 hc2
+        have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, by omega⟩ :=
           Fin.ext (by dsimp only; omega)
         rw [hr0]
         exact htail ⟨c.val, hc2⟩ hc1
-      refine ⟨hno_vert ⟨c.val, by omega⟩, hno_vert ⟨c.val + 1, by omega⟩, ?_,
-        hafter ⟨r.val + 1, by omega⟩, hafter ⟨r.val, by omega⟩⟩
-      intro htr hbl x hbr
-      simp only [window, bordered_eq_none_iff] at htr hbl
-      dsimp only [window] at hbr
-      obtain ⟨hrb, hcb, rfl⟩ := bordered_eq_some_iff.1 hbr
-      dsimp only at hrb hcb
-      have hr0_val : r.val = 0 := by
-        by_contra hne
-        exact htr ⟨by omega, by omega, hcb.1, hcb.2⟩
-      have hc0_val : c.val = 0 := by
-        by_contra hne
-        exact hbl ⟨hrb.1, hrb.2, by omega, by omega⟩
-      have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, by omega⟩ :=
-        Fin.ext (by dsimp only; omega)
-      have hc0 : (⟨c.val + 1 - 1, by omega⟩ : Fin p.cols) = ⟨0, hc⟩ :=
-        Fin.ext (by dsimp only; omega)
-      rw [hr0, hc0, h0]
   have hL₂_local : IsLocalLanguage L₂ := hL₁_local.reverseCols
   refine ⟨L₁, L₂, hL₁_local, hL₂_local, ?_⟩
   rintro ⟨Θ, hEq⟩
   let p₁ : Picture α := ⟨1, 3, by decide, fun _ c => if c.val = 0 then a else b⟩
   let p₂ : Picture α := p₁.reverseCols
   let p₃ : Picture α := ⟨1, 4, by decide, fun _ c => if c.val = 0 ∨ c.val = 3 then a else b⟩
-  have hp₁ : p₁ ∈ localLanguage Θ := by
-    rw [hEq]
-    left
-    exact ⟨rfl, Nat.zero_lt_succ 2, rfl, fun c hc => by simp [p₁, Nat.ne_of_gt hc]⟩
-  have hp₂ : p₂ ∈ localLanguage Θ := by
-    rw [hEq]
-    right
-    exact ⟨p₁, ⟨rfl, Nat.zero_lt_succ 2, rfl, fun c hc => by simp [p₁, Nat.ne_of_gt hc]⟩, rfl⟩
+  have hp₁_mem : p₁ ∈ L₁ :=
+    ⟨rfl, Nat.zero_lt_succ 2, rfl, fun c hc => by simp [p₁, Nat.ne_of_gt hc]⟩
+  have hp₁ : p₁ ∈ localLanguage Θ := hEq ▸ Or.inl hp₁_mem
+  have hp₂ : p₂ ∈ localLanguage Θ := hEq ▸ Or.inr ⟨p₁, hp₁_mem, rfl⟩
   have hp₃ : p₃ ∈ localLanguage Θ := by
     intro r c
     have hclt : c.val < 5 := c.isLt
@@ -315,8 +302,7 @@ theorem exists_isLocalLanguage_not_isLocalLanguage_union (α : Type u) [Nontrivi
     · have hwin : p₃.window r c = p₁.window r ⟨c.val, by dsimp [p₁]; omega⟩ := by
         change Fin 2 at r
         change Fin 5 at c
-        fin_cases r <;> fin_cases c <;>
-          first | (dsimp only at hle; omega) | simp [window, bordered, p₃, p₁]
+        fin_cases r <;> fin_cases c <;> simp [window, bordered, p₃, p₁] at hle ⊢
       rw [hwin]
       exact hp₁ r ⟨c.val, by dsimp [p₁]; omega⟩
     · have hwin : p₃.window r c =
@@ -324,7 +310,7 @@ theorem exists_isLocalLanguage_not_isLocalLanguage_union (α : Type u) [Nontrivi
         change Fin 2 at r
         change Fin 5 at c
         fin_cases r <;> fin_cases c <;>
-          first | (dsimp only at hle; omega) | simp [window, bordered, p₃, p₂, p₁, reverseCols]
+          simp [window, bordered, p₃, p₂, p₁, reverseCols] at hle ⊢
       rw [hwin]
       exact hp₂ r ⟨c.val - 1, by dsimp [p₂, p₁, reverseCols]; omega⟩
   rw [hEq] at hp₃
@@ -600,526 +586,259 @@ theorem not_isRecognizable_doubleSquare (α : Type u) [Nontrivial α] :
 
 /-! ### Complement of `doubleSquare α` belongs to `REC` -/
 
-private inductive Band
-  | before | here | after
-  deriving DecidableEq
+private theorem mem_transpose_image {L : Set (Picture α)} {p : Picture α} :
+    p ∈ Picture.transpose '' L ↔ p.transpose ∈ L :=
+  ⟨fun ⟨_, hq, hp⟩ => by subst hp; simpa using hq,
+   fun hp => ⟨p.transpose, hp, transpose_transpose p⟩⟩
 
-private def Band.equivFin : Band ≃ Fin 3 where
-  toFun | .before => 0 | .here => 1 | .after => 2
-  invFun | ⟨0, _⟩ => .before | ⟨1, _⟩ => .here | ⟨2, _⟩ => .after
-  left_inv b := by cases b <;> rfl
-  right_inv i := by fin_cases i <;> rfl
-
-private instance : Finite Band := Finite.of_equiv _ Band.equivFin.symm
-
-private def Band.ofCmp (x y : ℕ) : Band :=
-  if x < y then .before else if x = y then .here else .after
-
-private theorem band_ofCmp_eq_here_iff (x y : ℕ) :
-    Band.ofCmp x y = .here ↔ x = y := by
-  unfold Band.ofCmp
-  split_ifs <;> simp <;> omega
-
-private def Band.step : Band → Band → Prop
-  | .before, .before => True | .before, .here => True
-  | .here, .after => True | .after, .after => True | _, _ => False
-
-private def RowBandTile (t : Tile Band) : Prop :=
-  (∀ x y, t.topLeft = some x → t.topRight = some y → x = y) ∧
-  (∀ x y, t.bottomLeft = some x → t.bottomRight = some y → x = y) ∧
-  (t.topLeft = none → ∀ y, t.bottomLeft = some y → y ≠ .after) ∧
-  (t.topRight = none → ∀ y, t.bottomRight = some y → y ≠ .after) ∧
-  (t.bottomLeft = none → ∀ x, t.topLeft = some x → x ≠ .before) ∧
-  (t.bottomRight = none → ∀ x, t.topRight = some x → x ≠ .before) ∧
-  (∀ x y, t.topLeft = some x → t.bottomLeft = some y → Band.step x y) ∧
-  (∀ x y, t.topRight = some x → t.bottomRight = some y → Band.step x y)
-
-private theorem isLocal_rowBand_iff {q : Picture Band} (hqne : q.IsNonempty) :
-    q.IsLocal {t | RowBandTile t} ↔
-      ∃ i : Fin q.rows, ∀ r c, q.entry r c = Band.ofCmp r.val i.val := by
-  obtain ⟨hqr, hqc⟩ := hqne
+private theorem colConcatLang_width {A B : Set (Picture α)} (f : ℕ → ℕ) (Q : ℕ → ℕ → Prop)
+    (hf : ∀ r, 0 < r → 0 < f r)
+    (hA : A = {p : Picture α | p.IsNonempty ∧ p.cols = f p.rows})
+    (hB : B = {p : Picture α | p.IsNonempty ∧ Q p.rows p.cols}) :
+    colConcatLang A B =
+      {p : Picture α | p.IsNonempty ∧ f p.rows < p.cols ∧ Q p.rows (p.cols - f p.rows)} := by
+  subst hA
+  subst hB
+  ext p
   constructor
-  · intro hqw
-    have hrow_const (r : Fin q.rows) (c : Fin q.cols) : q.entry r c = q.entry r ⟨0, hqc⟩ :=
-      const_along_fin hqc (fun j => q.entry r j) (fun j hj =>
-        (hqw ⟨r.val, by omega⟩ ⟨j + 1, by omega⟩).2.1 _ _
-          (q.bordered_interior r ⟨j, by omega⟩) (q.bordered_interior r ⟨j + 1, hj⟩)) c
-    have hvert (r : ℕ) (hr : r + 1 < q.rows) :
-        Band.step (q.entry ⟨r, by omega⟩ ⟨0, hqc⟩) (q.entry ⟨r + 1, hr⟩ ⟨0, hqc⟩) :=
-      (hqw ⟨r + 1, by omega⟩ ⟨0, by omega⟩).2.2.2.2.2.2.2 _ _
-        (q.bordered_interior ⟨r, by omega⟩ ⟨0, hqc⟩) (q.bordered_interior ⟨r + 1, hr⟩ ⟨0, hqc⟩)
-    have htop : q.entry ⟨0, hqr⟩ ⟨0, hqc⟩ ≠ .after :=
-      (hqw ⟨0, by omega⟩ ⟨0, by omega⟩).2.2.2.1 (q.bordered_top ⟨1, by omega⟩) _
-        (q.bordered_interior ⟨0, hqr⟩ ⟨0, hqc⟩)
-    have hbot : q.entry ⟨q.rows - 1, by omega⟩ ⟨0, hqc⟩ ≠ .before :=
-      (hqw ⟨q.rows, by omega⟩ ⟨0, by omega⟩).2.2.2.2.2.1 (q.bordered_bottom ⟨1, by omega⟩) _
-        (bordered_of_mem q (r := ⟨q.rows, by omega⟩) (c := ⟨1, by omega⟩)
-          hqr le_rfl Nat.zero_lt_one hqc)
-    classical
-    have hex : ∃ i, ∃ hi : i < q.rows, q.entry ⟨i, hi⟩ ⟨0, hqc⟩ ≠ .before :=
-      ⟨q.rows - 1, by omega, hbot⟩
-    let i := Nat.find hex
-    obtain ⟨hi_lt, hi_ne⟩ := Nat.find_spec hex
-    have hi_here : q.entry ⟨i, hi_lt⟩ ⟨0, hqc⟩ = .here := by
-      by_cases hi0 : i = 0
-      · have hidx : (⟨i, hi_lt⟩ : Fin q.rows) = ⟨0, hqr⟩ := Fin.ext hi0
-        rw [hidx] at hi_ne ⊢
-        cases h0 : q.entry ⟨0, hqr⟩ ⟨0, hqc⟩ <;> simp_all
-      · have hprev : q.entry ⟨i - 1, by omega⟩ ⟨0, hqc⟩ = .before := by
-          by_contra hne
-          exact Nat.find_min hex (by omega : i - 1 < i) ⟨by omega, hne⟩
-        have hs := hvert (i - 1) (by omega)
-        rw [hprev, show (⟨i - 1 + 1, by omega⟩ : Fin q.rows) = ⟨i, hi_lt⟩ from
-          Fin.ext (by dsimp only; omega)] at hs
-        cases hcur : q.entry ⟨i, hi_lt⟩ ⟨0, hqc⟩
-        · exact (hi_ne hcur).elim
-        · rfl
-        · simp [Band.step, hcur] at hs
-    have hafter : ∀ r (hr : r < q.rows), i < r → q.entry ⟨r, hr⟩ ⟨0, hqc⟩ = .after := by
-      intro r
-      induction r with
-      | zero => exact fun _ h => absurd h (Nat.not_lt_zero _)
-      | succ r ih =>
-        intro hr hir
-        have hs := hvert r hr
-        by_cases heq : r = i
-        · subst heq
-          rw [hi_here] at hs
-          cases hcur : q.entry ⟨i + 1, hr⟩ ⟨0, hqc⟩ <;> simp [Band.step, hcur] at hs ⊢
-        · rw [ih (by omega) (by omega)] at hs
-          cases hcur : q.entry ⟨r + 1, hr⟩ ⟨0, hqc⟩ <;> simp [Band.step, hcur] at hs ⊢
-    refine ⟨⟨i, hi_lt⟩, fun r c => ?_⟩
-    rw [hrow_const r c]
-    unfold Band.ofCmp
-    split_ifs with hlt heq
-    · by_contra hne
-      exact Nat.find_min hex hlt ⟨r.isLt, hne⟩
-    · exact (congrArg (fun x => q.entry x ⟨0, hqc⟩) (Fin.ext heq)).trans hi_here
-    · exact hafter r.val r.isLt (by dsimp only at hlt heq; omega)
-  · rintro ⟨i, hi⟩ r c
-    have hhor (row : Fin (q.rows + 2)) (col : Fin (q.cols + 1)) :
-        ∀ x y, q.bordered row ⟨col.val, Nat.lt_succ_of_lt col.isLt⟩ = some x →
-          q.bordered row ⟨col.val + 1, Nat.succ_lt_succ col.isLt⟩ = some y → x = y := by
-      intro x y h1 h2
-      obtain ⟨_, _, _, rfl, rfl⟩ := bordered_pair_horiz h1 h2
-      rw [hi, hi]
-    have hver (row : Fin (q.rows + 1)) (col : Fin (q.cols + 2)) :
-        (q.bordered ⟨row.val, Nat.lt_succ_of_lt row.isLt⟩ col = none →
-          ∀ y, q.bordered ⟨row.val + 1, Nat.succ_lt_succ row.isLt⟩ col = some y → y ≠ .after) ∧
-        (q.bordered ⟨row.val + 1, Nat.succ_lt_succ row.isLt⟩ col = none →
-          ∀ x, q.bordered ⟨row.val, Nat.lt_succ_of_lt row.isLt⟩ col = some x → x ≠ .before) ∧
-        (∀ x y, q.bordered ⟨row.val, Nat.lt_succ_of_lt row.isLt⟩ col = some x →
-          q.bordered ⟨row.val + 1, Nat.succ_lt_succ row.isLt⟩ col = some y → Band.step x y) := by
-      refine ⟨?_, ?_, ?_⟩
-      · intro h1 y h2
-        rw [bordered_eq_none_iff] at h1
-        obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 h2
-        rw [hi]
-        unfold Band.ofCmp
-        have hrow0 : row.val = 0 := by
-          by_contra hne
-          exact h1 ⟨by dsimp only; omega, by dsimp only; omega, hc.1, hc.2⟩
-        dsimp only
-        split_ifs <;> simp
-        omega
-      · intro h1 x h2
-        rw [bordered_eq_none_iff] at h1
-        obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 h2
-        rw [hi]
-        unfold Band.ofCmp
-        have hrowl : row.val = q.rows := by
-          by_contra hne
-          exact h1 ⟨by dsimp only; omega, by dsimp only; omega, hc.1, hc.2⟩
-        dsimp only
-        split_ifs <;> simp
-        omega
-      · intro x y h1 h2
-        obtain ⟨hr1, hr2, _, rfl, rfl⟩ := bordered_pair_vert h1 h2
-        rw [hi, hi]
-        unfold Band.ofCmp
-        dsimp only
-        split_ifs <;> simp [Band.step] <;> omega
-    have hl := hver r ⟨c.val, by omega⟩
-    have hr := hver r ⟨c.val + 1, by omega⟩
-    exact ⟨hhor ⟨r.val, by omega⟩ c, hhor ⟨r.val + 1, by omega⟩ c,
-      hl.1, hr.1, hl.2.1, hr.2.1, hl.2.2, hr.2.2⟩
+  · rintro ⟨p₁, ⟨hp₁, hc₁⟩, p₂, ⟨⟨_, hp₂c⟩, hQ⟩, hr, rfl⟩
+    refine ⟨(isNonempty_colConcat_iff hr).2 hp₁,
+      by simp only [colConcat_rows, colConcat_cols]; omega, ?_⟩
+    simpa [colConcat_rows, colConcat_cols, hc₁, hr] using hQ
+  · rintro ⟨⟨hpr, hpc⟩, hlt, hQ⟩
+    have hfr := hf p.rows hpr
+    exact ⟨sliceCols p hpr 0 (f p.rows) hfr (by omega), ⟨⟨hpr, by simp [hfr]⟩, by simp⟩,
+      sliceCols p hpr (f p.rows) p.cols hlt le_rfl, ⟨⟨hpr, by simp; omega⟩, by simpa using hQ⟩,
+      rfl, (colConcat_sliceCols_split p ⟨hpr, hpc⟩ hfr hlt).symm⟩
 
-private def ColBandTile (t : Tile Band) : Prop := RowBandTile t.transpose
+private def padH (L : Set (Picture α)) : Set (Picture α) :=
+  let L' := L ∪ colConcatLang (nonemptyUniv α) L
+  L' ∪ colConcatLang L' (nonemptyUniv α)
 
-private theorem isLocal_colBand_iff {q : Picture Band} (hqne : q.IsNonempty) :
-    q.IsLocal {t | ColBandTile t} ↔
-      ∃ j : Fin q.cols, ∀ r c, q.entry r c = Band.ofCmp c.val j.val := by
-  have htr : q.IsLocal {t | ColBandTile t} ↔ q.transpose.IsLocal {t | RowBandTile t} := by
+private theorem isRecognizable_padH [Finite α] {L : Set (Picture α)} (hL : IsRecognizable L) :
+    IsRecognizable (padH L) := by
+  have hU : IsRecognizable (nonemptyUniv α) := isRecognizable_nonemptyUniv_iff.2 ‹_›
+  have hL' : IsRecognizable (L ∪ colConcatLang (nonemptyUniv α) L) := hL.union (hU.colConcat hL)
+  exact hL'.union (hL'.colConcat hU)
+
+private theorem mem_padH_iff {L : Set (Picture α)} (hL : L ⊆ nonemptyUniv α) {p : Picture α} :
+    p ∈ padH L ↔ ∃ (hp : p.IsNonempty) (a b : ℕ) (hab : a < b) (hb : b ≤ p.cols),
+      sliceCols p hp.1 a b hab hb ∈ L := by
+  let L' := L ∪ colConcatLang (nonemptyUniv α) L
+  have hL'_iff (q : Picture α) :
+      q ∈ L' ↔ ∃ (hq : q.IsNonempty) (a : ℕ) (ha : a < q.cols),
+        sliceCols q hq.1 a q.cols ha le_rfl ∈ L := by
     constructor
-    · intro hqw r c
-      exact (window_transpose q r c).symm ▸ hqw c r
-    · intro hqw r c
-      have h := hqw c r
-      rwa [window_transpose q c r] at h
-  rw [htr, isLocal_rowBand_iff ((isNonempty_transpose q).2 hqne)]
-  exact ⟨fun ⟨j, hj⟩ => ⟨j, fun r c => hj c r⟩, fun ⟨j, hj⟩ => ⟨j, fun r c => hj c r⟩⟩
-
-private structure MismatchState (α : Type u) where
-  sym : α
-  row : Band
-  colL : Band
-  colR : Band
-  diag : Bool
-
-private def MismatchState.equivProd (α : Type u) :
-    MismatchState α ≃ α × Band × Band × Band × Bool where
-  toFun s := (s.sym, s.row, s.colL, s.colR, s.diag)
-  invFun := fun (sym, row, colL, colR, diag) => ⟨sym, row, colL, colR, diag⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance [Finite α] : Finite (MismatchState α) :=
-  Finite.of_equiv _ (MismatchState.equivProd α).symm
-
-private structure ShiftMismatchTile (a b : α) (t : Tile (MismatchState α)) : Prop where
-  rowBand : RowBandTile (t.map MismatchState.row)
-  colLBand : ColBandTile (t.map MismatchState.colL)
-  colRBand : ColBandTile (t.map MismatchState.colR)
-  topInit : t.topRight = none → ∀ s, t.bottomRight = some s → (s.diag = true ↔ s.colL = .here)
-  leftDiag : t.topLeft = none → t.bottomLeft = none →
-    ∀ s₁ s₂, t.topRight = some s₁ → t.bottomRight = some s₂ → s₂.diag = false
-  diagStep : ∀ s₁ s₂, t.topLeft = some s₁ → t.bottomRight = some s₂ → s₁.diag = s₂.diag
-  botLeft : t.topLeft = none → t.bottomLeft = none → t.bottomRight = none →
-    ∀ s, t.topRight = some s → s.colR ≠ .here
-  botMeet : t.bottomLeft = none → t.bottomRight = none →
-    ∀ s₁ s₂, t.topLeft = some s₁ → t.topRight = some s₂ → s₂.colR = .here → s₁.diag = true
-  pinBR : ∀ s, t.bottomRight = some s →
-    (s.row = .here ∧ s.colL = .here → s.sym = a) ∧ (s.row = .here ∧ s.colR = .here → s.sym = b)
-
-private theorem isRecognizable_shiftMismatch (α : Type u) [Finite α] (a b : α) :
-    IsRecognizable {p : Picture α | p.IsNonempty ∧
-      ∃ (r : Fin p.rows) (c : ℕ) (hc : c + p.rows < p.cols),
-        p.entry r ⟨c, by omega⟩ = a ∧ p.entry r ⟨c + p.rows, hc⟩ = b} := by
-  refine isRecognizable_of_tilingOnNonempty {t | ShiftMismatchTile a b t} MismatchState.sym
-    fun p hp => ?_
+    · rintro (hq | ⟨q₁, hq₁, q₂, hq₂, hr, rfl⟩)
+      · have hqne := hL hq
+        exact ⟨hqne, 0, hqne.2, by simpa [sliceCols_zero_cols q hqne] using hq⟩
+      · obtain ⟨_, hq₂c⟩ := hL hq₂
+        have hcat := (isNonempty_colConcat_iff hr).2 hq₁
+        refine ⟨hcat, q₁.cols, by simp only [colConcat_cols]; omega, ?_⟩
+        convert hq₂ using 1
+        refine ext_nat hr (by simp only [sliceCols_cols, colConcat_cols]; omega) fun r c _ _ => ?_
+        simp only [sliceCols, colConcat, Nat.not_lt.2 (Nat.le_add_right _ _), ↓reduceDIte,
+          Nat.add_sub_cancel_left]
+        exact congrArg (fun i => q₂.entry i _) (Fin.ext rfl)
+    · rintro ⟨hq, a, ha, hmem⟩
+      by_cases ha0 : a = 0
+      · subst ha0
+        exact Or.inl (by simpa [sliceCols_zero_cols q hq] using hmem)
+      · exact Or.inr ⟨sliceCols q hq.1 0 a (by omega) (by omega), ⟨hq.1, by simp; omega⟩,
+          sliceCols q hq.1 a q.cols ha le_rfl, hmem, rfl,
+          (colConcat_sliceCols_split q hq (by omega) ha).symm⟩
   constructor
-  · rintro ⟨q, hqw, rfl⟩
-    obtain ⟨hqr, hqc⟩ : q.IsNonempty := hp
-    obtain ⟨r₀, hr₀⟩ := (isLocal_rowBand_iff (q := q.map MismatchState.row) ⟨hqr, hqc⟩).1
-      fun r c => (window_map MismatchState.row q r c).symm ▸ (hqw r c).rowBand
-    obtain ⟨c₁, hc₁⟩ := (isLocal_colBand_iff (q := q.map MismatchState.colL) ⟨hqr, hqc⟩).1
-      fun r c => (window_map MismatchState.colL q r c).symm ▸ (hqw r c).colLBand
-    obtain ⟨c₂, hc₂⟩ := (isLocal_colBand_iff (q := q.map MismatchState.colR) ⟨hqr, hqc⟩).1
-      fun r c => (window_map MismatchState.colR q r c).symm ▸ (hqw r c).colRBand
-    let r₀' : Fin q.rows := r₀
-    let c₁' : Fin q.cols := c₁
-    let c₂' : Fin q.cols := c₂
-    have hdiag : ∀ r (hr : r < q.rows) c (hc : c < q.cols),
-        (q.entry ⟨r, hr⟩ ⟨c, hc⟩).diag = true ↔ c = c₁'.val + r := by
-      intro r
-      induction r with
-      | zero =>
-        intro hr c hc
-        have h0 := (hqw ⟨0, by omega⟩ ⟨c, by omega⟩).topInit
-          (q.bordered_top ⟨c + 1, by omega⟩) _ (q.bordered_interior ⟨0, hr⟩ ⟨c, hc⟩)
-        have hcl : (q.entry ⟨0, hr⟩ ⟨c, hc⟩).colL = Band.ofCmp c c₁'.val := hc₁ ⟨0, hr⟩ ⟨c, hc⟩
-        rw [h0, hcl, band_ofCmp_eq_here_iff]
-        omega
-      | succ r ih =>
-        intro hr c
-        cases c with
-        | zero =>
-          intro hc
-          have hf := (hqw ⟨r + 1, by omega⟩ ⟨0, by omega⟩).leftDiag
-            (q.bordered_left ⟨r + 1, by omega⟩) (q.bordered_left ⟨r + 2, by omega⟩) _ _
-            (q.bordered_interior ⟨r, by omega⟩ ⟨0, hc⟩) (q.bordered_interior ⟨r + 1, hr⟩ ⟨0, hc⟩)
-          simp [hf]
-        | succ c =>
-          intro hc
-          have hstep := (hqw ⟨r + 1, by omega⟩ ⟨c + 1, by omega⟩).diagStep _ _
-            (q.bordered_interior ⟨r, by omega⟩ ⟨c, by omega⟩)
-            (q.bordered_interior ⟨r + 1, hr⟩ ⟨c + 1, hc⟩)
-          rw [← hstep, ih (by omega) c (by omega)]
-          omega
-    have hc₂_pos : 0 < c₂'.val := by
-      by_contra h0
-      have hne := (hqw ⟨q.rows, by omega⟩ ⟨0, by omega⟩).botLeft
-        (q.bordered_left ⟨q.rows, by omega⟩) (q.bordered_left ⟨q.rows + 1, by omega⟩)
-        (q.bordered_bottom ⟨1, by omega⟩) _
-        (bordered_of_mem q (r := ⟨q.rows, by omega⟩) (c := ⟨1, by omega⟩)
-          hqr le_rfl Nat.zero_lt_one hqc)
-      have hcr : (q.entry ⟨q.rows - 1, by omega⟩ ⟨0, hqc⟩).colR = .here := by
-        have h := hc₂ ⟨q.rows - 1, by simp only [map_rows]; omega⟩ ⟨0, hqc⟩
-        dsimp only [Picture.map] at h
-        rw [h, band_ofCmp_eq_here_iff]
-        omega
-      exact hne hcr
-    have hc₂_eq : c₂'.val = c₁'.val + q.rows := by
-      have hcr : (q.entry ⟨q.rows - 1, by omega⟩ c₂').colR = .here :=
-        (hc₂ ⟨q.rows - 1, by simp only [map_rows]; omega⟩ c₂').trans
-          ((band_ofCmp_eq_here_iff _ _).2 rfl)
-      have hd := (hqw ⟨q.rows, by omega⟩ ⟨c₂'.val, by omega⟩).botMeet
-        (q.bordered_bottom ⟨c₂'.val, by omega⟩) (q.bordered_bottom ⟨c₂'.val + 1, by omega⟩) _ _
-        (bordered_of_mem q (r := ⟨q.rows, by omega⟩) (c := ⟨c₂'.val, by omega⟩)
-          hqr le_rfl hc₂_pos (Nat.le_of_lt c₂'.isLt))
-        (bordered_of_mem q (r := ⟨q.rows, by omega⟩) (c := ⟨c₂'.val + 1, by omega⟩)
-          hqr le_rfl (by dsimp; omega) c₂'.isLt) hcr
-      have hd' := (hdiag (q.rows - 1) (by omega) (c₂'.val - 1) (by omega)).1 hd
-      omega
-    have ha : (q.entry r₀' c₁').sym = a :=
-      ((hqw ⟨r₀'.val, by omega⟩ ⟨c₁'.val, by omega⟩).pinBR _ (q.bordered_interior r₀' c₁')).1
-        ⟨(hr₀ r₀' c₁').trans ((band_ofCmp_eq_here_iff _ _).2 rfl),
-         (hc₁ r₀' c₁').trans ((band_ofCmp_eq_here_iff _ _).2 rfl)⟩
-    have hb : (q.entry r₀' c₂').sym = b :=
-      ((hqw ⟨r₀'.val, by omega⟩ ⟨c₂'.val, by omega⟩).pinBR _ (q.bordered_interior r₀' c₂')).2
-        ⟨(hr₀ r₀' c₂').trans ((band_ofCmp_eq_here_iff _ _).2 rfl),
-         (hc₂ r₀' c₂').trans ((band_ofCmp_eq_here_iff _ _).2 rfl)⟩
-    have hc2_lt : c₁'.val + q.rows < q.cols := by rw [← hc₂_eq]; exact c₂'.isLt
-    refine ⟨⟨hqr, hqc⟩, r₀', c₁'.val, hc2_lt, ?_, ?_⟩
-    · have hidx : (⟨c₁'.val, by omega⟩ : Fin q.cols) = c₁' := Fin.eta c₁' _
-      simpa [Picture.map, hidx] using ha
-    · have hidx : (⟨c₁'.val + q.rows, hc2_lt⟩ : Fin q.cols) = c₂' := Fin.ext hc₂_eq.symm
-      simpa [Picture.map, hidx] using hb
-  · rintro ⟨⟨hpr, hpc⟩, r₀, c₁, hc₁_lt, ha, hb⟩
-    let c₁' : Fin p.cols := ⟨c₁, by omega⟩
-    let c₂' : Fin p.cols := ⟨c₁ + p.rows, hc₁_lt⟩
-    let q : Picture (MismatchState α) := {
-      rows := p.rows, cols := p.cols, empty_iff := p.empty_iff
-      entry := fun r c => ⟨p.entry r c, Band.ofCmp r.val r₀.val,
-        Band.ofCmp c.val c₁'.val, Band.ofCmp c.val c₂'.val, decide (c.val = c₁ + r.val)⟩ }
-    have hrow := (isLocal_rowBand_iff (q := q.map MismatchState.row) ⟨hpr, hpc⟩).2
-      ⟨r₀, fun _ _ => rfl⟩
-    have hcolL := (isLocal_colBand_iff (q := q.map MismatchState.colL) ⟨hpr, hpc⟩).2
-      ⟨c₁', fun _ _ => rfl⟩
-    have hcolR := (isLocal_colBand_iff (q := q.map MismatchState.colR) ⟨hpr, hpc⟩).2
-      ⟨c₂', fun _ _ => rfl⟩
-    refine ⟨q, fun r c =>
-      { rowBand := by simpa [window_map] using hrow r c
-        colLBand := by simpa [window_map] using hcolL r c
-        colRBand := by simpa [window_map] using hcolR r c
-        topInit := fun h1 s h2 => by
-          rw [window, bordered_eq_none_iff] at h1
-          dsimp only [window] at h2
-          obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 h2
-          dsimp only [q, c₁'] at h1 hr hc ⊢
-          simp only [decide_eq_true_eq, band_ofCmp_eq_here_iff]
-          omega
-        leftDiag := fun htl hbl s₁ s₂ htr hbr => by
-          simp only [window, bordered_eq_none_iff] at htl hbl
-          obtain ⟨hr1, hr2, hc, rfl, rfl⟩ := bordered_pair_vert htr hbr
-          dsimp only [q] at htl hbl hr1 hr2 hc ⊢
-          simp only [decide_eq_false_iff_not]
-          omega
-        diagStep := fun s₁ s₂ htl hbr => by
-          dsimp only [window] at htl hbr
-          obtain ⟨hr1, hc1, rfl⟩ := bordered_eq_some_iff.1 htl
-          obtain ⟨hr2, hc2, rfl⟩ := bordered_eq_some_iff.1 hbr
-          dsimp only [q] at hr1 hc1 hr2 hc2 ⊢
-          simp only [decide_eq_decide]
-          exact ⟨fun h => by omega, fun h => by omega⟩
-        botLeft := fun htl hbl hbr s htr => by
-          simp only [window, bordered_eq_none_iff] at htl hbl hbr
-          dsimp only [window] at htr
-          obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 htr
-          dsimp only [q, c₂'] at htl hbl hbr hr hc ⊢
-          simp only [ne_eq, band_ofCmp_eq_here_iff]
-          omega
-        botMeet := fun hbl hbr s₁ s₂ htl htr hcr => by
-          simp only [window, bordered_eq_none_iff] at hbl hbr
-          obtain ⟨hr, hc1, hc2, rfl, rfl⟩ := bordered_pair_horiz htl htr
-          dsimp only [q, c₂'] at hbl hbr hr hc1 hc2 hcr ⊢
-          simp only [decide_eq_true_eq, band_ofCmp_eq_here_iff] at hcr ⊢
-          omega
-        pinBR := fun s hbr => by
-          dsimp only [window] at hbr
-          obtain ⟨_, _, rfl⟩ := bordered_eq_some_iff.1 hbr
-          refine ⟨fun ⟨hr, hc⟩ => ?_, fun ⟨hr, hc⟩ => ?_⟩
-          · have hr_eq : (⟨r.val + 1 - 1, _⟩ : Fin p.rows) = r₀ :=
-              Fin.ext ((band_ofCmp_eq_here_iff _ _).1 hr)
-            have hc_eq : (⟨c.val + 1 - 1, _⟩ : Fin p.cols) = c₁' :=
-              Fin.ext ((band_ofCmp_eq_here_iff _ _).1 hc)
-            rw [hr_eq, hc_eq]
-            exact ha
-          · have hr_eq : (⟨r.val + 1 - 1, _⟩ : Fin p.rows) = r₀ :=
-              Fin.ext ((band_ofCmp_eq_here_iff _ _).1 hr)
-            have hc_eq : (⟨c.val + 1 - 1, _⟩ : Fin p.cols) = c₂' :=
-              Fin.ext ((band_ofCmp_eq_here_iff _ _).1 hc)
-            rw [hr_eq, hc_eq]
-            exact hb }, rfl⟩
+  · rintro (hp | ⟨p₁, hp₁, p₂, hp₂, hr, rfl⟩)
+    · obtain ⟨hp, a, ha, hmem⟩ := (hL'_iff p).1 hp
+      exact ⟨hp, a, p.cols, ha, le_rfl, hmem⟩
+    · obtain ⟨hp₁ne, a, ha, hmem⟩ := (hL'_iff p₁).1 hp₁
+      have hcat := (isNonempty_colConcat_iff hr).2 hp₁ne
+      refine ⟨hcat, a, p₁.cols, ha, by simp only [colConcat_cols]; omega, ?_⟩
+      convert hmem using 1
+      refine ext_nat rfl rfl fun r c _ hc => ?_
+      have hlt : a + c < p₁.cols := by simp only [sliceCols_cols] at hc; omega
+      simp [sliceCols, colConcat, hlt]
+  · rintro ⟨hp, a, b, hab, hb, hmem⟩
+    by_cases hbeq : b = p.cols
+    · subst hbeq
+      exact Or.inl ((hL'_iff p).2 ⟨hp, a, hab, hmem⟩)
+    · refine Or.inr ⟨sliceCols p hp.1 0 b (by omega) hb, ?_,
+        sliceCols p hp.1 b p.cols (by omega) le_rfl, ⟨hp.1, by simp; omega⟩, rfl,
+        (colConcat_sliceCols_split p hp (by omega) (by omega)).symm⟩
+      refine (hL'_iff _).2 ⟨⟨hp.1, by simp; omega⟩, a, by simp; omega, ?_⟩
+      convert hmem using 1
+      refine ext_nat rfl (by simp only [sliceCols_cols]; omega) fun r c _ _ => ?_
+      simp [sliceCols]
 
-private theorem isRecognizable_colOne (α : Type u) [Finite α] :
-    IsRecognizable {p : Picture α | p.IsNonempty ∧ p.cols = 1} := by
+private theorem mem_padV_iff {L : Set (Picture α)} (hL : L ⊆ nonemptyUniv α) {p : Picture α} :
+    p ∈ Picture.transpose '' padH (Picture.transpose '' L) ↔
+      ∃ (hp : p.IsNonempty) (a b : ℕ) (hab : a < b) (hb : b ≤ p.rows),
+        (sliceCols p.transpose hp.2 a b hab hb).transpose ∈ L := by
+  rw [mem_transpose_image, mem_padH_iff fun x hx =>
+    (isNonempty_transpose x).1 (hL (mem_transpose_image.1 hx))]
+  simp only [isNonempty_transpose, transpose_cols, mem_transpose_image]
+
+private def rowEnds (P Q : α → Prop) : Set (Picture α) :=
+  {p | ∃ hp : p.IsNonempty, p.rows = 1 ∧
+    P (p.entry ⟨0, hp.1⟩ ⟨0, hp.2⟩) ∧
+    Q (p.entry ⟨0, hp.1⟩ ⟨p.cols - 1, Nat.sub_lt hp.2 Nat.zero_lt_one⟩)}
+
+private theorem isLocalLanguage_rowEnds (P Q : α → Prop) :
+    IsLocalLanguage (rowEnds P Q) := by
   let Θ : Set (Tile α) :=
-    {t | ¬ (t.topLeft.isSome ∧ t.topRight.isSome) ∧ ¬ (t.bottomLeft.isSome ∧ t.bottomRight.isSome)}
-  refine (IsRecognizable.of_local ⟨Θ, rfl⟩).of_eq_on_isNonempty fun p hp => ?_
+    {t | ¬ (t.topRight.isSome ∧ t.bottomRight.isSome) ∧
+      (t.bottomLeft = none → ∀ x, t.bottomRight = some x → P x) ∧
+      (t.bottomRight = none → ∀ x, t.bottomLeft = some x → Q x)}
+  refine IsLocalLanguage.of_eq_on_isNonempty ⟨Θ, rfl⟩ fun p hp => ?_
   constructor
   · intro hpw
-    exact ⟨hp, rows_eq_one_of_no_vert_adj ((isNonempty_transpose p).2 hp) fun r c =>
-      (window_transpose p r c).symm ▸ (hpw c r).2⟩
-  · rintro ⟨_, hc1⟩ r c
-    have hno (i : Fin (p.rows + 2)) :
-        ¬ ((p.bordered i ⟨c.val, by omega⟩).isSome ∧
-          (p.bordered i ⟨c.val + 1, by omega⟩).isSome) := by
-      rintro ⟨h1, h2⟩
-      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 h1
-      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 h2
-      obtain ⟨_, hc1', hc2', _, _⟩ := bordered_pair_horiz hx hy
+    have hr1 : p.rows = 1 := rows_eq_one_of_no_vert_adj hp fun r c => (hpw r c).1
+    have hP : P (p.entry ⟨0, hp.1⟩ ⟨0, hp.2⟩) :=
+      (hpw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (p.bordered_left ⟨1, by omega⟩) _
+        (p.bordered_interior ⟨0, hp.1⟩ ⟨0, hp.2⟩)
+    have hQ : Q (p.entry ⟨0, hp.1⟩ ⟨p.cols - 1, Nat.sub_lt hp.2 Nat.zero_lt_one⟩) :=
+      (hpw ⟨0, by omega⟩ ⟨p.cols, by omega⟩).2.2 (p.bordered_right ⟨1, by omega⟩) _
+        (bordered_of_mem p (r := ⟨1, by omega⟩) (c := ⟨p.cols, by omega⟩)
+          Nat.zero_lt_one hp.1 hp.2 le_rfl)
+    exact ⟨hp, hr1, hP, hQ⟩
+  · rintro ⟨⟨hpr, hpc⟩, hr1, hP, hQ⟩ r c
+    refine ⟨?_, ?_, ?_⟩
+    · rintro ⟨h1, h2⟩
+      obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
+      obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
+      dsimp only [window] at hx hy
+      obtain ⟨hr1', hr2', _, _, _⟩ := bordered_pair_vert hx hy
       omega
-    exact ⟨hno ⟨r.val, by omega⟩, hno ⟨r.val + 1, by omega⟩⟩
+    · intro hbl x hbr
+      rw [window, bordered_eq_none_iff] at hbl
+      dsimp only [window] at hbr
+      obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 hbr
+      dsimp only at hbl hr hc
+      have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, hpr⟩ := Fin.ext (by dsimp; omega)
+      have hc0 : (⟨c.val + 1 - 1, by omega⟩ : Fin p.cols) = ⟨0, hpc⟩ :=
+        Fin.ext (by
+          dsimp
+          by_contra hne
+          exact hbl ⟨hr.1, hr.2, by omega, by omega⟩)
+      rw [hr0, hc0]
+      exact hP
+    · intro hbr x hbl
+      rw [window, bordered_eq_none_iff] at hbr
+      dsimp only [window] at hbl
+      obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 hbl
+      dsimp only at hbr hr hc
+      have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, hpr⟩ := Fin.ext (by dsimp; omega)
+      have hcl : (⟨c.val - 1, by omega⟩ : Fin p.cols) =
+          ⟨p.cols - 1, Nat.sub_lt hpc Nat.zero_lt_one⟩ :=
+        Fin.ext (by
+          dsimp
+          by_contra hne
+          exact hbr ⟨hr.1, hr.2, by omega, by omega⟩)
+      rw [hr0, hcl]
+      exact hQ
 
 /-- Over any finite alphabet, the complement of `doubleSquare α` in `α⁺⁺` is recognizable
 (`REC`) [GiammarresiRestivo1997]. -/
 theorem isRecognizable_complInNonempty_doubleSquare (α : Type u) [Finite α] :
     IsRecognizable (complInNonempty (doubleSquare α)) := by
-  let L_sq : Set (Picture α) := squares α
-  let L_2 : Set (Picture α) := colConcatLang L_sq L_sq
-  let L_1 : Set (Picture α) := {p : Picture α | p.IsNonempty ∧ p.cols = 1}
-  let L_gt : Set (Picture α) := colConcatLang L_2 (nonemptyUniv α)
-  let L_lt : Set (Picture α) := L_1 ∪ rowConcatLang L_2 (nonemptyUniv α) ∪
-    rowConcatLang (colConcatLang L_2 L_1) (nonemptyUniv α)
-  let L_diff : Set (Picture α) := L_2 ∩ ⋃ ab : {x : α × α // x.1 ≠ x.2},
-    {p : Picture α | p.IsNonempty ∧
-      ∃ (r : Fin p.rows) (c : ℕ) (hc : c + p.rows < p.cols),
-        p.entry r ⟨c, by omega⟩ = ab.val.1 ∧ p.entry r ⟨c + p.rows, hc⟩ = ab.val.2}
-  have hL2_eq : L_2 = {p : Picture α | p.IsNonempty ∧ p.cols = 2 * p.rows} := by
+  let L_2 := colConcatLang (squares α) (squares α)
+  let L_tall := Picture.transpose '' colConcatLang (squares α) (nonemptyUniv α)
+  let L_lt := squares α ∪ L_tall ∪ colConcatLang (squares α) L_tall
+  let L_sq1 := colConcatLang (squares α)
+    (Picture.transpose '' rowEnds (fun _ : α => True) (fun _ => True))
+  let M (ab : {x : α × α // x.1 ≠ x.2}) := padH
+    (L_sq1 ∩ Picture.transpose '' padH (Picture.transpose '' rowEnds (· = ab.val.1) (· = ab.val.2)))
+  have hS_eq : squares α = {p : Picture α | p.IsNonempty ∧ p.cols = p.rows} :=
+    Set.ext fun _ => by simp [squares, eq_comm]
+  have hU_eq : nonemptyUniv α = {p : Picture α | p.IsNonempty ∧ True} :=
+    Set.ext fun _ => ⟨fun h => ⟨h, trivial⟩, And.left⟩
+  have hL2_eq : L_2 = {p : Picture α | p.IsNonempty ∧ p.cols = 2 * p.rows} :=
+    (colConcatLang_width (fun r => r) (fun r c => c = r) (fun _ hr => hr) hS_eq hS_eq).trans <|
+      Set.ext fun _ => ⟨fun ⟨hp, _, _⟩ => ⟨hp, by omega⟩,
+        fun ⟨⟨hpr, hpc⟩, _⟩ => ⟨⟨hpr, hpc⟩, by omega, by omega⟩⟩
+  have hLtall_eq : L_tall = {p : Picture α | p.IsNonempty ∧ p.cols < p.rows} :=
+    Set.ext fun _ => mem_transpose_image.trans <| by
+      simp [colConcatLang_width (fun r => r) (fun _ _ => True) (fun _ hr => hr) hS_eq hU_eq]
+  have hLne_eq : L_lt ∪ colConcatLang L_2 (nonemptyUniv α) =
+      {p : Picture α | p.IsNonempty ∧ p.cols ≠ 2 * p.rows} := by
+    have hmid := colConcatLang_width (fun r => r) (fun r c => c < r) (fun _ hr => hr)
+      hS_eq hLtall_eq
+    have hgt := colConcatLang_width (2 * ·) (fun _ _ => True) (fun r hr => by omega) hL2_eq hU_eq
     ext p
+    rw [show L_lt = squares α ∪ L_tall ∪ _ from rfl, hmid, hgt, hLtall_eq]
+    simp only [squares, Set.mem_union, Set.mem_ofPred_eq, and_true]
     constructor
-    · rintro ⟨p₁, ⟨hp₁, hs₁⟩, p₂, ⟨_, hs₂⟩, hr, rfl⟩
-      exact ⟨(isNonempty_colConcat_iff hr).2 hp₁,
-        by simp only [colConcat_rows, colConcat_cols]; omega⟩
-    · rintro ⟨⟨hpr, hpc⟩, hcols⟩
-      exact ⟨sliceCols p hpr 0 p.rows hpr (by omega), ⟨⟨hpr, by simp; omega⟩, by simp⟩,
-        sliceCols p hpr p.rows p.cols (by omega) le_rfl,
-        ⟨⟨hpr, by simp; omega⟩, by simp; omega⟩, rfl,
-        (colConcat_sliceCols_split p ⟨hpr, hpc⟩ hpr (by omega)).symm⟩
-  have hLgt_eq : L_gt = {p : Picture α | p.IsNonempty ∧ 2 * p.rows < p.cols} := by
+    · rintro (((⟨⟨hpr, hpc⟩, _⟩ | ⟨⟨hpr, hpc⟩, _⟩) | ⟨⟨hpr, hpc⟩, _, _⟩) | ⟨⟨hpr, hpc⟩, _⟩) <;>
+        exact ⟨⟨hpr, hpc⟩, by omega⟩
+    · rintro ⟨hp, hne⟩
+      rcases lt_trichotomy p.cols p.rows with h | h | h
+      · exact Or.inl (Or.inl (Or.inr ⟨hp, h⟩))
+      · exact Or.inl (Or.inl (Or.inl ⟨hp, h.symm⟩))
+      · exact (Nat.lt_or_gt_of_ne hne).elim (fun hlt => Or.inl (Or.inr ⟨hp, h, by omega⟩))
+          fun hgt => Or.inr ⟨hp, hgt⟩
+  have hLsq1_eq : L_sq1 = {p : Picture α | p.IsNonempty ∧ p.cols = p.rows + 1} :=
+    (colConcatLang_width (fun r => r) (fun _ c => c = 1) (fun _ hr => hr) hS_eq
+      (Set.ext fun _ => mem_transpose_image.trans (by simp [rowEnds]))).trans <|
+      Set.ext fun _ => ⟨fun ⟨hp, _, _⟩ => ⟨hp, by omega⟩, fun ⟨hp, _⟩ => ⟨hp, by omega, by omega⟩⟩
+  have hM_iff (ab : {x : α × α // x.1 ≠ x.2}) (p : Picture α) :
+      p ∈ M ab ↔ p.IsNonempty ∧ ∃ (r : Fin p.rows) (c : ℕ) (hc : c + p.rows < p.cols),
+        p.entry r ⟨c, by omega⟩ = ab.val.1 ∧ p.entry r ⟨c + p.rows, hc⟩ = ab.val.2 := by
+    have hsub : rowEnds (· = ab.val.1) (· = ab.val.2) ⊆ nonemptyUniv α := fun _ h => h.1
+    rw [mem_padH_iff fun q hq => (hLsq1_eq ▸ hq.1).1]
+    constructor
+    · rintro ⟨hp, c₁, c₂, hc₁₂, hc₂, hsq1, hrow⟩
+      obtain ⟨_, r₁, r₂, hr₁₂, hr₂, _, _, ha, hb⟩ := (mem_padV_iff hsub).1 hrow
+      have hc2_eq : c₂ - c₁ = p.rows + 1 := (hLsq1_eq ▸ hsq1).2
+      exact ⟨hp, ⟨r₁, by simp only [sliceCols_rows] at hr₂; omega⟩, c₁, by omega,
+        by simpa [sliceCols] using ha, by simpa [sliceCols, hc2_eq] using hb⟩
+    · rintro ⟨⟨hpr, hpc⟩, r, c, hc, ha, hb⟩
+      exact ⟨⟨hpr, hpc⟩, c, c + (p.rows + 1), by omega, by omega,
+        Eq.mpr (congrArg (_ ∈ ·) hLsq1_eq) ⟨⟨hpr, by simp⟩, by simp⟩,
+        (mem_padV_iff hsub).2 ⟨⟨hpr, by simp⟩, r.val, r.val + 1, Nat.lt_succ_self _,
+          by simp only [sliceCols_rows]; omega, ⟨by simp [sliceCols], by simp [sliceCols]⟩,
+          by simp [sliceCols], by simpa [sliceCols] using ha,
+          by simpa [sliceCols, Nat.add_sub_cancel_left] using hb⟩⟩
+  have hcompl_eq : complInNonempty (doubleSquare α) =
+      (L_lt ∪ colConcatLang L_2 (nonemptyUniv α)) ∪ (L_2 ∩ ⋃ ab, M ab) := by
     ext p
+    rw [hLne_eq]
+    simp only [hL2_eq, complInNonempty, Set.mem_ofPred_eq, Set.mem_union,
+      Set.mem_inter_iff, Set.mem_iUnion, hM_iff]
     constructor
-    · rintro ⟨p₁, hp₁, p₂, hp₂, hr, rfl⟩
-      rw [hL2_eq] at hp₁
-      obtain ⟨hp₁ne, hp₁c⟩ := hp₁
-      have := hp₂.2
-      exact ⟨(isNonempty_colConcat_iff hr).2 hp₁ne,
-        by simp only [colConcat_rows, colConcat_cols]; omega⟩
-    · rintro ⟨⟨hpr, hpc⟩, hgt⟩
-      exact ⟨sliceCols p hpr 0 (2 * p.rows) (by omega) (by omega),
-        by rw [hL2_eq]; exact ⟨⟨hpr, by simp; omega⟩, by simp⟩,
-        sliceCols p hpr (2 * p.rows) p.cols hgt le_rfl, ⟨hpr, by simp; omega⟩, rfl,
-        (colConcat_sliceCols_split p ⟨hpr, hpc⟩ (by omega) hgt).symm⟩
-  have hL21_eq : colConcatLang L_2 L_1 =
-      {p : Picture α | p.IsNonempty ∧ p.cols = 2 * p.rows + 1} := by
-    ext p
-    constructor
-    · rintro ⟨p₁, hp₁, p₂, ⟨_, hc2⟩, hr, rfl⟩
-      rw [hL2_eq] at hp₁
-      obtain ⟨hp₁ne, hp₁c⟩ := hp₁
-      exact ⟨(isNonempty_colConcat_iff hr).2 hp₁ne,
-        by simp only [colConcat_rows, colConcat_cols]; omega⟩
-    · rintro ⟨⟨hpr, hpc⟩, hcols⟩
-      exact ⟨sliceCols p hpr 0 (2 * p.rows) (by omega) (by omega),
-        by rw [hL2_eq]; exact ⟨⟨hpr, by simp; omega⟩, by simp⟩,
-        sliceCols p hpr (2 * p.rows) p.cols (by omega) le_rfl,
-        ⟨⟨hpr, by simp; omega⟩, by simp; omega⟩, rfl,
-        (colConcat_sliceCols_split p ⟨hpr, hpc⟩ (by omega) (by omega)).symm⟩
-  have hLlt_eq : L_lt = {p : Picture α | p.IsNonempty ∧ p.cols < 2 * p.rows} := by
-    ext p
-    constructor
-    · rintro ((⟨hpne, hc1⟩ | ⟨p₁, hp₁, p₂, hp₂, hc, rfl⟩) | ⟨p₁, hp₁, p₂, hp₂, hc, rfl⟩)
-      · have := hpne.1
-        exact ⟨hpne, by omega⟩
-      · rw [hL2_eq] at hp₁
-        obtain ⟨hp₁ne, hp₁c⟩ := hp₁
-        have := hp₂.1
-        exact ⟨(isNonempty_rowConcat_iff hc).2 hp₁ne,
-          by simp only [rowConcat_rows, rowConcat_cols]; omega⟩
-      · rw [hL21_eq] at hp₁
-        obtain ⟨hp₁ne, hp₁c⟩ := hp₁
-        have := hp₂.1
-        exact ⟨(isNonempty_rowConcat_iff hc).2 hp₁ne,
-          by simp only [rowConcat_rows, rowConcat_cols]; omega⟩
-    · rintro ⟨⟨hpr, hpc⟩, hlt⟩
-      by_cases hc1 : p.cols = 1
-      · exact Or.inl (Or.inl ⟨⟨hpr, hpc⟩, hc1⟩)
-      · let k := p.cols / 2
-        have hk_pos : 0 < k := by omega
-        have hk_lt : k < p.rows := by omega
-        let q₁ : Picture α := (sliceCols p.transpose hpc 0 k hk_pos
-          (by simp only [transpose_cols]; omega)).transpose
-        let q₂ : Picture α := (sliceCols p.transpose hpc k p.rows hk_lt le_rfl).transpose
-        have hq₁r : q₁.rows = k := rfl
-        have hq₁c : q₁.cols = p.cols := rfl
-        have hq₂r : q₂.rows = p.rows - k := rfl
-        have hq₂c : q₂.cols = p.cols := rfl
-        have hcat : p = q₁.rowConcat q₂ rfl := by
-          have h := congrArg Picture.transpose
-            (colConcat_sliceCols_split p.transpose ⟨hpc, hpr⟩ hk_pos
-              (by simp only [transpose_cols]; omega))
-          simpa [q₁, q₂, colConcat_transpose] using h.symm
-        by_cases hmod : p.cols % 2 = 0
-        · refine Or.inl (Or.inr ⟨q₁, ?_, q₂, ⟨by omega, by omega⟩, rfl, hcat⟩)
-          rw [hL2_eq]
-          exact ⟨⟨by omega, by omega⟩, by omega⟩
-        · refine Or.inr ⟨q₁, ?_, q₂, ⟨by omega, by omega⟩, rfl, hcat⟩
-          rw [hL21_eq]
-          exact ⟨⟨by omega, by omega⟩, by omega⟩
-  have hcompl_eq : complInNonempty (doubleSquare α) = L_lt ∪ L_gt ∪ L_diff := by
-    ext p
-    rw [hLlt_eq, hLgt_eq]
-    dsimp only [L_diff]
-    rw [hL2_eq]
-    simp only [complInNonempty, Set.mem_ofPred_eq, Set.mem_union, Set.mem_inter_iff, Set.mem_iUnion]
-    constructor
-    · rintro ⟨hpne, hnot⟩
-      obtain ⟨hpr, hpc⟩ := hpne
-      rcases lt_trichotomy p.cols (2 * p.rows) with hlt | heq | hgt
-      · exact Or.inl (Or.inl ⟨⟨hpr, hpc⟩, hlt⟩)
-      · right
-        refine ⟨⟨⟨hpr, hpc⟩, heq⟩, ?_⟩
+    · rintro ⟨⟨hpr, hpc⟩, hnot⟩
+      by_cases heq : p.cols = 2 * p.rows
+      · refine Or.inr ⟨⟨⟨hpr, hpc⟩, heq⟩, ?_⟩
         by_contra hall
         push Not at hall
-        apply hnot
-        let q₁ := sliceCols p hpr 0 p.rows hpr (by omega)
-        let q₂ := sliceCols p hpr p.rows p.cols (by omega) le_rfl
-        have hqeq : q₁ = q₂ := by
-          refine ext_nat rfl (by simp only [q₁, q₂, sliceCols_cols]; omega) fun r c hr hc => ?_
-          simp only [q₁, q₂, sliceCols, Nat.zero_add] at hr hc ⊢
-          by_contra hne
-          have hsub : c + p.rows < p.cols := by omega
-          have h := hall ⟨(p.entry ⟨r, hr⟩ ⟨c, by omega⟩, p.entry ⟨r, hr⟩ ⟨p.rows + c, by omega⟩),
-            hne⟩ ⟨hpr, hpc⟩ ⟨r, hr⟩ c hsub rfl
-          exact h (congrArg (p.entry ⟨r, hr⟩) (Fin.ext (by dsimp only; omega)))
-        refine ⟨q₁, ⟨hpr, by simpa [q₁] using hpr⟩, by simp [q₁], ?_⟩
-        exact (colConcat_sliceCols_split p ⟨hpr, hpc⟩ hpr (by omega)).symm.trans
-          (colConcat_congr rfl hqeq.symm)
-      · exact Or.inl (Or.inr ⟨⟨hpr, hpc⟩, hgt⟩)
-    · rintro ((⟨hpne, hlt⟩ | ⟨hpne, hgt⟩) | ⟨⟨hpne, _⟩, ⟨⟨⟨a, b⟩, hab⟩, _, r, c, hc, ha, hb⟩⟩)
-      · exact ⟨hpne, fun ⟨q, _, hsq, hq⟩ => by
-          rw [hq] at hlt
-          simp only [colConcat_rows, colConcat_cols] at hlt
-          omega⟩
-      · exact ⟨hpne, fun ⟨q, _, hsq, hq⟩ => by
-          rw [hq] at hgt
-          simp only [colConcat_rows, colConcat_cols] at hgt
-          omega⟩
-      · refine ⟨hpne, ?_⟩
-        rintro ⟨q, _, hsq, rfl⟩
-        have hc_lt : c < q.cols := by
-          simp only [colConcat_rows, colConcat_cols] at hc
-          omega
-        have ha' : q.entry r ⟨c, hc_lt⟩ = a := by simpa [colConcat, hc_lt] using ha
-        have hb' : q.entry r ⟨c, hc_lt⟩ = b := by
-          have hnlt : ¬ (c + q.rows < q.cols) := by omega
-          have hidx : (⟨c + q.rows - q.cols, by omega⟩ : Fin q.cols) = ⟨c, hc_lt⟩ :=
-            Fin.ext (by dsimp only; omega)
-          simpa [colConcat, hnlt, hidx] using hb
-        exact hab (ha'.symm.trans hb')
-  have hsq_rec : IsRecognizable L_sq := isRecognizable_squares α
-  have h2_rec : IsRecognizable L_2 := hsq_rec.colConcat hsq_rec
-  have h1_rec : IsRecognizable L_1 := isRecognizable_colOne α
-  have huniv_rec : IsRecognizable (nonemptyUniv α) := isRecognizable_nonemptyUniv_iff.2 ‹_›
-  have hlt_rec : IsRecognizable L_lt :=
-    (h1_rec.union (h2_rec.rowConcat huniv_rec)).union
-      ((h2_rec.colConcat h1_rec).rowConcat huniv_rec)
-  have hgt_rec : IsRecognizable L_gt := h2_rec.colConcat huniv_rec
-  have hdiff_rec : IsRecognizable L_diff :=
-    h2_rec.inter (IsRecognizable.iUnion fun ab => isRecognizable_shiftMismatch α ab.val.1 ab.val.2)
-  rw [hcompl_eq]
-  exact (hlt_rec.union hgt_rec).union hdiff_rec
+        have hqeq : sliceCols p hpr 0 p.rows hpr (by omega) =
+            sliceCols p hpr p.rows p.cols (by omega) le_rfl :=
+          ext_nat rfl (by simp only [sliceCols_cols]; omega) fun r c hr hc => by
+            simp only [sliceCols, Nat.zero_add] at hr hc ⊢
+            by_contra hne
+            exact hall ⟨(_, _), hne⟩ ⟨hpr, hpc⟩ ⟨r, hr⟩ c (by omega) rfl
+              (congrArg (p.entry ⟨r, hr⟩) (Fin.ext (by dsimp only; omega)))
+        exact hnot ⟨sliceCols p hpr 0 p.rows hpr (by omega), ⟨hpr, by simp [hpr]⟩, by simp,
+          (colConcat_sliceCols_split p ⟨hpr, hpc⟩ hpr (by omega)).symm.trans
+            (colConcat_congr rfl hqeq.symm)⟩
+      · exact Or.inl ⟨⟨hpr, hpc⟩, heq⟩
+    · rintro (⟨hpne, hne⟩ | ⟨⟨hpne, _⟩, ⟨⟨⟨a, b⟩, hab⟩, _, r, c, hc, ha, hb⟩⟩)
+      · exact ⟨hpne, fun ⟨q, _, hsq, hq⟩ => hne (hq ▸ by simp [hsq, two_mul])⟩
+      · refine ⟨hpne, fun ⟨q, _, hsq, hq⟩ => ?_⟩
+        subst hq
+        have hc_lt : c < q.cols := by simp only [colConcat_rows, colConcat_cols] at hc; omega
+        exact hab ((by simpa [colConcat, hc_lt] using ha : q.entry r ⟨c, hc_lt⟩ = a).symm.trans
+          (by simpa [colConcat, show ¬ (c + q.rows < q.cols) by omega,
+            show (⟨c + q.rows - q.cols, by omega⟩ : Fin q.cols) = ⟨c, hc_lt⟩ from
+              Fin.ext (by dsimp only; omega)] using hb))
+  have hS := isRecognizable_squares α
+  have hU := isRecognizable_nonemptyUniv_iff.2 ‹Finite α›
+  have hT := (hS.colConcat hU).transpose
+  exact hcompl_eq ▸
+    (((hS.union hT).union (hS.colConcat hT)).union ((hS.colConcat hS).colConcat hU)).union
+      ((hS.colConcat hS).inter <| IsRecognizable.iUnion fun _ => isRecognizable_padH <|
+        (hS.colConcat (IsRecognizable.of_local (isLocalLanguage_rowEnds _ _)).transpose).inter
+        (isRecognizable_padH
+          (IsRecognizable.of_local (isLocalLanguage_rowEnds _ _)).transpose).transpose)
 
 /-- Over any finite alphabet, the full complement `(doubleSquare α)ᶜ` in `α**` is recognizable
 (`REC`) [GiammarresiRestivo1997]. -/

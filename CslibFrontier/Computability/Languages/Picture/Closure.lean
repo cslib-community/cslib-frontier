@@ -38,8 +38,9 @@ derived from their horizontal counterparts by transposition duality.
 * `Cslib.Picture.single`, `Cslib.Picture.const`: `1 × 1` and constant `m × n` pictures.
 * `Cslib.Picture.transpose`, `Cslib.Picture.reverseRows`, `Cslib.Picture.reverseCols`,
   `Cslib.Picture.rotate90`: dihedral symmetries of pictures.
-* `Cslib.Picture.colConcat`, `Cslib.Picture.rowConcat`: horizontal (`⊘`) and vertical (`⊖`)
-  concatenation of pictures with matching row or column counts.
+* `Cslib.Picture.colConcat`, `Cslib.Picture.rowConcat`, `Cslib.Picture.sliceCols`: horizontal (`⊘`)
+  and vertical (`⊖`) concatenation of pictures with matching row or column counts, and horizontal
+  column slicing.
 * `Cslib.Picture.nonemptyUniv`, `Cslib.Picture.complInNonempty`: the nonempty universe `α⁺⁺` and
   complementation relative to `α⁺⁺`.
 * `Cslib.Picture.colConcatLang`, `Cslib.Picture.rowConcatLang`, `Cslib.Picture.ColPlus`,
@@ -806,8 +807,7 @@ private theorem tag_eq_of_option_map_pair {γ Γ δ : Type*} (f : γ → Γ) (ta
     (h1 : o₁.map f = some x) (h2 : o₂.map f = some y) : tag x = tag y :=
   (tag_eq_of_option_map f hf h1).trans (tag_eq_of_option_map f hf h2).symm
 
-/-- A function on `Fin n` that agrees on all adjacent indices `i` and `i + 1` is constant. -/
-theorem const_along_fin {n : ℕ} {δ : Type*} (hn : 0 < n) (f : Fin n → δ)
+private theorem const_along_fin {n : ℕ} {δ : Type*} (hn : 0 < n) (f : Fin n → δ)
     (hstep : ∀ i (hi : i + 1 < n), f ⟨i, by omega⟩ = f ⟨i + 1, hi⟩) (i : Fin n) :
     f i = f ⟨0, hn⟩ := by
   have h : ∀ k (hk : k < n), f ⟨k, hk⟩ = f ⟨0, hn⟩ := by
@@ -963,147 +963,6 @@ theorem IsRecognizable.iUnion {ι : Type*} [Finite ι] {L : ι → Set (Picture 
       rw [h1]; exact (h a).union ih
   have huniv : (⋃ i, L i) = ⋃ i ∈ (Finset.univ : Finset ι), L i := by ext p; simp
   rw [huniv]; exact hfin Finset.univ
-
-/-- Every singleton language `{p}` is recognizable (for both nonempty pictures and `empty α`). -/
-theorem IsRecognizable.singleton (p : Picture α) : IsRecognizable ({p} : Set (Picture α)) := by
-  by_cases hp : p.IsNonempty
-  · rcases hp with ⟨hpr, hpc⟩
-    let Γ := Fin p.rows × Fin p.cols
-    let horiz : Option Γ → Option Γ → Prop
-      | none, some y => y.2.val = 0
-      | some x, none => x.2.val + 1 = p.cols
-      | some x, some y => y.1 = x.1 ∧ y.2.val = x.2.val + 1
-      | none, none => True
-    let vert : Option Γ → Option Γ → Prop
-      | none, some y => y.1.val = 0
-      | some x, none => x.1.val + 1 = p.rows
-      | some x, some y => y.1.val = x.1.val + 1
-      | none, none => True
-    let T : TilingSystem α Γ :=
-      { tiles := {t | horiz t.topLeft t.topRight ∧ horiz t.bottomLeft t.bottomRight ∧
-          vert t.topLeft t.bottomLeft ∧ vert t.topRight t.bottomRight}
-        proj := fun rc => p.entry rc.1 rc.2 }
-    let q₀ : Picture Γ := ⟨p.rows, p.cols, p.empty_iff, fun r c => (r, c)⟩
-    refine T.isRecognizable.of_eq_on_isNonempty fun x hx => ?_
-    constructor
-    · rintro ⟨q, hqw, rfl⟩
-      obtain ⟨hqr, hqc⟩ : q.IsNonempty := hx
-      have hrow : ∀ r (hr : r < q.rows), (q.entry ⟨r, hr⟩ ⟨0, hqc⟩).1.val = r := by
-        intro r
-        induction r with
-        | zero =>
-          intro hr
-          have hw := (hqw ⟨0, by omega⟩ ⟨0, by omega⟩).2.2.2
-          have h1 : (q.window ⟨0, by omega⟩ ⟨0, by omega⟩).topRight = none :=
-            q.bordered_top ⟨1, by omega⟩
-          have h2 : (q.window ⟨0, by omega⟩ ⟨0, by omega⟩).bottomRight =
-              some (q.entry ⟨0, hr⟩ ⟨0, hqc⟩) := q.bordered_interior ⟨0, hr⟩ ⟨0, hqc⟩
-          rw [h1, h2] at hw
-          exact hw
-        | succ r ih =>
-          intro hr
-          have hw := (hqw ⟨r + 1, by omega⟩ ⟨0, by omega⟩).2.2.2
-          have h1 : (q.window ⟨r + 1, by omega⟩ ⟨0, by omega⟩).topRight =
-              some (q.entry ⟨r, by omega⟩ ⟨0, hqc⟩) := q.bordered_interior ⟨r, by omega⟩ ⟨0, hqc⟩
-          have h2 : (q.window ⟨r + 1, by omega⟩ ⟨0, by omega⟩).bottomRight =
-              some (q.entry ⟨r + 1, hr⟩ ⟨0, hqc⟩) := q.bordered_interior ⟨r + 1, hr⟩ ⟨0, hqc⟩
-          rw [h1, h2] at hw
-          exact hw.trans (congrArg (· + 1) (ih (by omega)))
-      have hcoord : ∀ (r : Fin q.rows) (c : ℕ) (hc : c < q.cols),
-          (q.entry r ⟨c, hc⟩).1.val = r.val ∧ (q.entry r ⟨c, hc⟩).2.val = c := by
-        intro r c
-        induction c with
-        | zero =>
-          intro hc
-          have hw := (hqw ⟨r.val, by omega⟩ ⟨0, by omega⟩).2.1
-          have h1 : (q.window ⟨r.val, by omega⟩ ⟨0, by omega⟩).bottomLeft = none :=
-            q.bordered_left ⟨r.val + 1, by omega⟩
-          have h2 : (q.window ⟨r.val, by omega⟩ ⟨0, by omega⟩).bottomRight =
-              some (q.entry r ⟨0, hc⟩) := q.bordered_interior r ⟨0, hc⟩
-          rw [h1, h2] at hw
-          exact ⟨hrow r.val r.isLt, hw⟩
-        | succ c ih =>
-          intro hc
-          have hw := (hqw ⟨r.val, by omega⟩ ⟨c + 1, by omega⟩).2.1
-          have h1 : (q.window ⟨r.val, by omega⟩ ⟨c + 1, by omega⟩).bottomLeft =
-              some (q.entry r ⟨c, by omega⟩) := q.bordered_interior r ⟨c, by omega⟩
-          have h2 : (q.window ⟨r.val, by omega⟩ ⟨c + 1, by omega⟩).bottomRight =
-              some (q.entry r ⟨c + 1, hc⟩) := q.bordered_interior r ⟨c + 1, hc⟩
-          rw [h1, h2] at hw
-          obtain ⟨ih1, ih2⟩ := ih (by omega)
-          exact ⟨(congrArg Fin.val hw.1).trans ih1, by omega⟩
-      have hrows_eq : q.rows = p.rows := by
-        have hw := (hqw ⟨q.rows, by omega⟩ ⟨0, by omega⟩).2.2.2
-        dsimp only [window] at hw
-        rw [bordered_at (r := ⟨q.rows - 1, by omega⟩) (c := ⟨0, hqc⟩)
-            (by dsimp; omega) rfl, q.bordered_bottom ⟨1, by omega⟩] at hw
-        have hr := (hcoord ⟨q.rows - 1, by omega⟩ 0 hqc).1
-        dsimp only [vert] at hw hr
-        omega
-      have hcols_eq : q.cols = p.cols := by
-        have hw := (hqw ⟨0, by omega⟩ ⟨q.cols, by omega⟩).2.1
-        dsimp only [window] at hw
-        rw [bordered_at (r := ⟨0, hqr⟩) (c := ⟨q.cols - 1, by omega⟩)
-            rfl (by dsimp; omega), q.bordered_right ⟨1, by omega⟩] at hw
-        have hc := (hcoord ⟨0, hqr⟩ (q.cols - 1) (by omega)).2
-        dsimp only [horiz] at hw hc
-        omega
-      refine Picture.ext hrows_eq hcols_eq fun r c => ?_
-      obtain ⟨h1, h2⟩ := hcoord r c.val c.isLt
-      have hrc : q.entry r c = (r.cast hrows_eq, c.cast hcols_eq) :=
-        Prod.ext (Fin.ext h1) (Fin.ext h2)
-      simp [Picture.map, T, hrc]
-    · intro hxp
-      rw [Set.mem_singleton_iff] at hxp
-      rw [hxp]
-      have hq₀r : q₀.rows = p.rows := rfl
-      have hq₀c : q₀.cols = p.cols := rfl
-      have hhm (i : Fin (p.rows + 2)) (j : Fin (p.cols + 1)) :
-          horiz (q₀.bordered i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩)
-            (q₀.bordered i ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩) := by
-        cases h1 : q₀.bordered i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ <;>
-          cases h2 : q₀.bordered i ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩
-        · trivial
-        · rw [bordered_eq_none_iff] at h1
-          obtain ⟨_, _, rfl⟩ := bordered_eq_some_iff.1 h2
-          dsimp only [q₀, horiz] at h1 ⊢
-          omega
-        · rw [bordered_eq_none_iff] at h2
-          obtain ⟨_, _, rfl⟩ := bordered_eq_some_iff.1 h1
-          dsimp only [q₀, horiz] at h2 ⊢
-          omega
-        · obtain ⟨_, _, _, rfl, rfl⟩ := bordered_pair_horiz h1 h2
-          exact ⟨rfl, by dsimp only [q₀]; omega⟩
-      have hvm (i : Fin (p.rows + 1)) (j : Fin (p.cols + 2)) :
-          vert (q₀.bordered ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ j)
-            (q₀.bordered ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ j) := by
-        cases h1 : q₀.bordered ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ j <;>
-          cases h2 : q₀.bordered ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ j
-        · trivial
-        · rw [bordered_eq_none_iff] at h1
-          obtain ⟨_, _, rfl⟩ := bordered_eq_some_iff.1 h2
-          dsimp only [q₀, vert] at h1 ⊢
-          omega
-        · rw [bordered_eq_none_iff] at h2
-          obtain ⟨_, _, rfl⟩ := bordered_eq_some_iff.1 h1
-          dsimp only [q₀, vert] at h2 ⊢
-          omega
-        · obtain ⟨_, _, _, rfl, rfl⟩ := bordered_pair_vert h1 h2
-          dsimp only [q₀, vert]
-          omega
-      exact ⟨q₀, fun r c => ⟨hhm ⟨r.val, by omega⟩ c, hhm ⟨r.val + 1, by omega⟩ c,
-        hvm r ⟨c.val, by omega⟩, hvm r ⟨c.val + 1, by omega⟩⟩, rfl⟩
-  · obtain rfl := not_isNonempty_iff_eq_empty.1 hp
-    exact isRecognizable_empty.of_eq_on_isNonempty fun x hx => by
-      simp [show x ≠ empty α from fun h => not_isNonempty_empty (h ▸ hx)]
-
-/-- Every finite picture language is recognizable. -/
-theorem IsRecognizable.of_finite {L : Set (Picture α)} (hfin : L.Finite) :
-    IsRecognizable L := by
-  have : Finite L := hfin.to_subtype
-  have hEq : L = ⋃ p : L, ({p.val} : Set (Picture α)) := by ext x; simp
-  rw [hEq]
-  exact IsRecognizable.iUnion fun p => IsRecognizable.singleton p.val
 
 /-! ### Shared horizontal slicing and seam-tile helpers -/
 
@@ -1610,6 +1469,99 @@ theorem IsRecognizable.rowConcat {L₁ L₂ : Set (Picture α)}
           (rowConcat_congr (transpose_transpose p₁) (transpose_transpose p₂))⟩
   rw [hEq]
   exact (h₁.transpose.colConcat h₂.transpose).transpose
+
+/-- Every singleton language `{p}` is recognizable (for both nonempty pictures and `empty α`). -/
+theorem IsRecognizable.singleton (p : Picture α) : IsRecognizable ({p} : Set (Picture α)) := by
+  have hsingle (a : α) : IsRecognizable ({single a} : Set (Picture α)) := by
+    let Θ : Set (Tile Unit) :=
+      {t | ¬ (t.topRight.isSome ∧ t.bottomRight.isSome) ∧
+        ¬ (t.bottomLeft.isSome ∧ t.bottomRight.isSome)}
+    refine ({ tiles := Θ, proj := fun _ : Unit => a } : TilingSystem α Unit).isRecognizable
+      |>.of_eq_on_isNonempty fun x hx => ?_
+    constructor
+    · rintro ⟨q, hqw, rfl⟩
+      obtain ⟨hqr, hqc⟩ : q.IsNonempty := hx
+      have hr1 : q.rows = 1 := by
+        by_contra h
+        have h1 := q.bordered_interior ⟨0, hqr⟩ ⟨0, hqc⟩
+        have h2 := q.bordered_interior ⟨1, by omega⟩ ⟨0, hqc⟩
+        exact (hqw ⟨1, by omega⟩ ⟨0, by omega⟩).1
+          ⟨Option.isSome_iff_exists.2 ⟨_, h1⟩, Option.isSome_iff_exists.2 ⟨_, h2⟩⟩
+      have hc1 : q.cols = 1 := by
+        by_contra h
+        have h1 := q.bordered_interior ⟨0, hqr⟩ ⟨0, hqc⟩
+        have h2 := q.bordered_interior ⟨0, hqr⟩ ⟨1, by omega⟩
+        exact (hqw ⟨0, by omega⟩ ⟨1, by omega⟩).2
+          ⟨Option.isSome_iff_exists.2 ⟨_, h1⟩, Option.isSome_iff_exists.2 ⟨_, h2⟩⟩
+      exact Picture.ext hr1 hc1 fun _ _ => rfl
+    · rintro rfl
+      refine ⟨single (), fun r c => ⟨?_, ?_⟩, rfl⟩
+      · rintro ⟨h1, h2⟩
+        obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
+        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
+        dsimp only [window] at hx hy
+        obtain ⟨hr1, hr2, _, _, _⟩ := bordered_pair_vert hx hy
+        simp only [single_rows] at hr2
+        omega
+      · rintro ⟨h1, h2⟩
+        obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
+        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
+        dsimp only [window] at hx hy
+        obtain ⟨_, hc1, hc2, _, _⟩ := bordered_pair_horiz hx hy
+        simp only [single_cols] at hc2
+        omega
+  have hcol_sing {p₁ p₂ : Picture α}
+      (h₁ : IsRecognizable ({p₁} : Set (Picture α)))
+      (h₂ : IsRecognizable ({p₂} : Set (Picture α))) (h : p₁.rows = p₂.rows) :
+      IsRecognizable ({p₁.colConcat p₂ h} : Set (Picture α)) := by
+    have hEq : colConcatLang ({p₁} : Set (Picture α)) {p₂} = {p₁.colConcat p₂ h} :=
+      Set.ext fun _ => ⟨fun ⟨_, h1, _, h2, _, hx⟩ => h1 ▸ h2 ▸ hx,
+        fun hx => ⟨p₁, rfl, p₂, rfl, h, hx⟩⟩
+    exact hEq ▸ h₁.colConcat h₂
+  have hcol_ind (P : Picture α → Prop)
+      (hslice : ∀ q (hqr : 0 < q.rows) a b (hab : a < b) (hb : b ≤ q.cols),
+        P q → P (sliceCols q hqr a b hab hb))
+      (hbase : ∀ q, q.IsNonempty → q.cols = 1 → P q → IsRecognizable ({q} : Set (Picture α))) :
+      ∀ (k : ℕ) (q : Picture α), q.IsNonempty → q.cols = k + 1 → P q →
+        IsRecognizable ({q} : Set (Picture α)) := by
+    intro k
+    induction k with
+    | zero => exact fun q hq hc hP => hbase q hq hc hP
+    | succ k ih =>
+      intro q hq hc hP
+      let l := sliceCols q hq.1 0 1 Nat.zero_lt_one (by omega)
+      let r := sliceCols q hq.1 1 q.cols (by omega) le_rfl
+      have hsplit : l.colConcat r rfl = q :=
+        colConcat_sliceCols_split q hq Nat.zero_lt_one (by omega)
+      exact hsplit ▸ hcol_sing
+        (hbase l ⟨hq.1, Nat.zero_lt_one⟩ rfl (hslice q hq.1 0 1 _ _ hP))
+        (ih r ⟨hq.1, by dsimp [r]; omega⟩ (by dsimp [r]; omega) (hslice q hq.1 1 q.cols _ _ hP))
+        (rfl : l.rows = r.rows)
+  have hrow1 (q : Picture α) (hq : q.IsNonempty) (hqr : q.rows = 1) :
+      IsRecognizable ({q} : Set (Picture α)) :=
+    hcol_ind (fun x => x.rows = 1) (fun _ _ _ _ _ _ h => h)
+      (fun x _ hxc hxr =>
+        (Picture.ext hxr hxc fun r c =>
+          congrArg₂ x.entry (Fin.ext (by omega)) (Fin.ext (by omega)) :
+            x = single (x.entry ⟨0, by omega⟩ ⟨0, by omega⟩)) ▸ hsingle _)
+      (q.cols - 1) q hq (by have := hq.2; omega) hqr
+  by_cases hp : p.IsNonempty
+  · refine hcol_ind (fun _ => True) (fun _ _ _ _ _ _ _ => trivial) (fun q hq hqc _ => ?_)
+      (p.cols - 1) p hp (by have := hp.2; omega) trivial
+    have htr : Picture.transpose '' ({q.transpose} : Set (Picture α)) = {q} := by
+      simp
+    exact htr ▸ (hrow1 q.transpose ((isNonempty_transpose q).2 hq) hqc).transpose
+  · obtain rfl := not_isNonempty_iff_eq_empty.1 hp
+    exact isRecognizable_empty.of_eq_on_isNonempty fun x hx => by
+      simp [show x ≠ empty α from fun h => not_isNonempty_empty (h ▸ hx)]
+
+/-- Every finite picture language is recognizable. -/
+theorem IsRecognizable.of_finite {L : Set (Picture α)} (hfin : L.Finite) :
+    IsRecognizable L := by
+  have : Finite L := hfin.to_subtype
+  have hEq : L = ⋃ p : L, ({p.val} : Set (Picture α)) := by ext x; simp
+  rw [hEq]
+  exact IsRecognizable.iUnion fun p => IsRecognizable.singleton p.val
 
 /-! ### Closure of `REC` under positive horizontal and vertical closure -/
 

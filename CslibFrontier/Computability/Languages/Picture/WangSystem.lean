@@ -360,41 +360,16 @@ private def patchBorderedTile {Γ : Type}
   left := if N 1 0 = none then 2 else 4 + encV (vStrip N 0)
   right := if N 1 2 = none then 3 else 4 + encV (vStrip N 1)
 
-private theorem patchBorderedTile_right_eq_left {Γ : Type}
-    {encH : (Fin 2 → Fin 3 → Option Γ) → ℕ}
-    {encV : (Fin 3 → Fin 2 → Option Γ) → ℕ}
-    (hV : Function.Injective encV) (N₁ N₂ : Patch Γ)
-    [Decidable (N₁ 0 1 = none)] [Decidable (N₁ 2 1 = none)]
-    [Decidable (N₁ 1 0 = none)] [Decidable (N₁ 1 2 = none)]
-    [Decidable (N₂ 0 1 = none)] [Decidable (N₂ 2 1 = none)]
-    [Decidable (N₂ 1 0 = none)] [Decidable (N₂ 1 2 = none)]
-    (h : (patchBorderedTile encH encV N₁).right = (patchBorderedTile encH encV N₂).left) :
-    N₁ 1 2 ≠ none ∧ N₂ 1 0 ≠ none ∧ vStrip N₁ 1 = vStrip N₂ 0 := by
-  simp only [patchBorderedTile] at h
-  by_cases h1 : N₁ 1 2 = none <;> by_cases h2 : N₂ 1 0 = none <;>
-    simp only [h1, h2, ↓reduceIte] at h
+private theorem eq_of_ite_encode_eq {β : Type*} {enc : β → ℕ} (henc : Function.Injective enc)
+    {p₁ p₂ : Prop} [Decidable p₁] [Decidable p₂] {a₁ a₂ : ℕ} (ha₁ : a₁ < 4) (ha₂ : a₂ < 4)
+    (hne : a₁ ≠ a₂) {x₁ x₂ : β}
+    (h : (if p₁ then a₁ else 4 + enc x₁) = (if p₂ then a₂ else 4 + enc x₂)) :
+    ¬ p₁ ∧ ¬ p₂ ∧ x₁ = x₂ := by
+  by_cases h1 : p₁ <;> by_cases h2 : p₂ <;> simp only [h1, h2, ↓reduceIte] at h
+  · exact (hne h).elim
   · omega
   · omega
-  · omega
-  · exact ⟨h1, h2, hV (by omega)⟩
-
-private theorem patchBorderedTile_top_eq_bottom {Γ : Type}
-    {encH : (Fin 2 → Fin 3 → Option Γ) → ℕ}
-    {encV : (Fin 3 → Fin 2 → Option Γ) → ℕ}
-    (hH : Function.Injective encH) (N₁ N₂ : Patch Γ)
-    [Decidable (N₁ 0 1 = none)] [Decidable (N₁ 2 1 = none)]
-    [Decidable (N₁ 1 0 = none)] [Decidable (N₁ 1 2 = none)]
-    [Decidable (N₂ 0 1 = none)] [Decidable (N₂ 2 1 = none)]
-    [Decidable (N₂ 1 0 = none)] [Decidable (N₂ 1 2 = none)]
-    (h : (patchBorderedTile encH encV N₁).top = (patchBorderedTile encH encV N₂).bottom) :
-    N₁ 0 1 ≠ none ∧ N₂ 2 1 ≠ none ∧ hStrip N₁ 0 = hStrip N₂ 1 := by
-  simp only [patchBorderedTile] at h
-  by_cases h1 : N₁ 0 1 = none <;> by_cases h2 : N₂ 2 1 = none <;>
-    simp only [h1, h2, ↓reduceIte] at h
-  · omega
-  · omega
-  · omega
-  · exact ⟨h1, h2, hH (by omega)⟩
+  · exact ⟨h1, h2, henc (by omega)⟩
 
 private theorem ite_eq_small_iff {p : Prop} [Decidable p] {a b : ℕ} (hab : a < 4) :
     (if p then a else 4 + b) = a ↔ p := by
@@ -449,7 +424,7 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
         vStrip (N r ⟨c, by omega⟩) 1 = vStrip (N r ⟨c + 1, hc⟩) 0 := by
       have h := t.horizontal ⟨c, by omega⟩ r.rev hc
       rw [htile r ⟨c, by omega⟩, htile r ⟨c + 1, hc⟩] at h
-      exact (patchBorderedTile_right_eq_left hV_inj _ _ h).2.2
+      exact (eq_of_ite_encode_eq hV_inj (by decide) (by decide) (by decide) h).2.2
     have hvert_strip (r : ℕ) (hr : r + 1 < p.rows) (c : Fin p.cols) :
         hStrip (N ⟨r + 1, hr⟩ c) 0 = hStrip (N ⟨r, by omega⟩ c) 1 := by
       let j : Fin p.rows := (⟨r + 1, hr⟩ : Fin p.rows).rev
@@ -458,7 +433,7 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
       have hrev : (⟨r, by omega⟩ : Fin p.rows).rev = ⟨j.val + 1, hj⟩ :=
         Fin.ext (by simp only [j, Fin.val_rev]; omega)
       rw [← hrev, htile ⟨r + 1, hr⟩ c, htile ⟨r, by omega⟩ c] at h
-      exact (patchBorderedTile_top_eq_bottom hH_inj _ _ h).2.2
+      exact (eq_of_ite_encode_eq hH_inj (by decide) (by decide) (by decide) h).2.2
     have htop0 (c : Fin p.cols) : N ⟨0, hpr⟩ c 0 1 = none := by
       have h := t.top_border c hpr
       have hrev : (⟨0, hpr⟩ : Fin p.rows).rev = ⟨p.rows - 1, by omega⟩ := Fin.ext (by simp)
@@ -526,8 +501,8 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
           rw [hr_eq, ((hN ⟨p.rows - 1, by omega⟩ c).2.2 2 dj).mpr (Or.inl (hbot0 c))]
           exact (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
     refine ⟨q, fun r c => ?_, Picture.ext_nat rfl rfl fun r c hr' hc' => ?_⟩
-    · have hr' : r.val ≤ p.rows := by have := r.isLt; dsimp [q] at this; omega
-      have hc' : c.val ≤ p.cols := by have := c.isLt; dsimp [q] at this; omega
+    · have hr' : r.val ≤ p.rows := Nat.le_of_lt_succ r.isLt
+      have hc' : c.val ≤ p.cols := Nat.le_of_lt_succ c.isLt
       let rp : Fin p.rows := if h : r.val < p.rows then ⟨r.val, h⟩ else ⟨p.rows - 1, by omega⟩
       let cp : Fin p.cols := if h : c.val < p.cols then ⟨c.val, h⟩ else ⟨p.cols - 1, by omega⟩
       let di : Fin 2 := if r.val < p.rows then 0 else 1
