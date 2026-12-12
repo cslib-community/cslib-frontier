@@ -522,6 +522,7 @@ public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.TowerProfiles
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
+public import CslibFrontier.Computability.Circuit.Boolean.BoundedFanOut
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
 public import CslibFrontier.Foundations.Data.Nat.BigOperators
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve

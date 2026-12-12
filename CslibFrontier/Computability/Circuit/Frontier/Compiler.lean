@@ -121,15 +121,15 @@ private theorem ncard_slot_le {r : ℕ} (hfan : c.FanInAtMost r) (w : Wire n c.s
     _ = r := by rw [ncard_coe_finset, Finset.card_range]
 
 /-- Two junctions fed by the same junction are equal. -/
-private theorem eq_of_feeder_eq_junction :
-    ∀ {j₁ j₂ j : Junction c}, feeder j₁ = .junction j → feeder j₂ = .junction j → j₁ = j₂
-  | ⟨_, ⟨0, _⟩⟩, _, _, h₁, _ => by cases h₁
-  | ⟨_, ⟨_ + 1, _⟩⟩, ⟨_, ⟨0, _⟩⟩, _, _, h₂ => by cases h₂
-  | ⟨_, ⟨_ + 1, _⟩⟩, ⟨_, ⟨_ + 1, _⟩⟩, _, h₁, h₂ => by
-    have h := (Vertex.junction.inj h₁).trans (Vertex.junction.inj h₂).symm
-    obtain ⟨rfl, h⟩ := Sigma.mk.inj_iff.mp h
-    cases Fin.mk.inj_iff.mp (eq_of_heq h)
-    rfl
+private theorem eq_of_feeder_eq_junction {j₁ j₂ j : Junction c}
+    (h₁ : feeder j₁ = .junction j) (h₂ : feeder j₂ = .junction j) : j₁ = j₂ := by
+  have he : Function.Injective (Sum.elim (Vertex.signal (c := c)) Vertex.junction) := by
+    rintro (a | a) (b | b) h
+    · exact congrArg Sum.inl (Vertex.signal.inj h)
+    · cases h
+    · cases h
+    · exact congrArg Sum.inr (Vertex.junction.inj h)
+  exact (he.comp (fiberPredecessor_injective consumed)) (h₁.trans h₂.symm)
 
 /-- **The degrees are bounded.** When the gates have fan-in at most `r ≥ 2`, every vertex has
 degree at most `r + 1`: a gate vertex has its argument edges and one outgoing edge, a junction
