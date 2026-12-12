@@ -14,7 +14,6 @@ public import Mathlib.Data.Fintype.Card
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Pointwise.Stabilizer
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -53,6 +52,15 @@ greater than the subgroup order. Averaging the loss over the subgroup makes
 the first slice small or nearly full. In the latter case the matching makes
 the other slice small. Thus the smaller side drops by a factor of at least 16
 while at least half the labels survive, enough for induction with exponent three.
+
+## References
+
+* [V. F. Lev, *Restricted Set Addition in Groups, II. A Generalization of the Erdős–Heilbronn
+  Conjecture*, Electron. J. Combin. 7 (2000), R4][Lev2000]
+* [D. J. Grynkiewicz and R. Wang, *Pollard's theorem in general abelian groups*,
+  arXiv:2601.17922 (2026)][GrynkiewiczWang2026]
+* [B. Duan, M. Ouyang, and Z. Wang, *Restricted Sumsets with Bounded-Degree Relations Near the
+  Critical Line*, preprint (2026)][DuanOuyangWang2026]
 -/
 
 open Finset
@@ -155,10 +163,9 @@ private theorem many_small_shifts (A B D : Finset G)
     rw [smul_eq_mul, ← mul_assoc, ← mul_sum] at hs
     have hb := hs.trans (Nat.mul_le_mul_left _ ((sum_le_sum_of_subset sdiff_subset).trans ht))
     have := card_sdiff_add_card_eq_card (show S ⊆ D from filter_subset _ _)
-    by_cases ha : 0 < #A
-    · have := Nat.le_of_mul_le_mul_right hb ha
-      omega
-    · omega
+    have := card_le_univ B
+    have := Nat.le_of_mul_le_mul_right hb (by omega)
+    omega
   · intro i hi j hj
     have he := Nat.mul_le_mul_left #D (shift_loss A B h i j)
     rw [mul_add] at he
