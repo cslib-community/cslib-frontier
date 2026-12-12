@@ -24,7 +24,7 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
   `A → B C`, and `A B → C D`.
 * **Type-0 language family** (`Language.IsType0`) and embeddings from `ContextFree`,
   `Cslib.Language.IsNoncontracting`, and `Cslib.Language.IsContextSensitive`.
-* **Grammar transformations** (`startSeparated`, `withoutNil`, `addNilRule`, `terminalSeparated`,
+* **Grammar transformations** (`withoutNil`, `addNilRule`, `terminalSeparated`,
   `reverse`, `union`) and finite-nonterminal restriction (`exists_finiteNT_equiv`).
 
 ## Main definitions
@@ -36,8 +36,7 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
   `Cslib.Language.PhraseStructureGrammar.usedNonterminals`: finite sets of terminals and
   nonterminals occurring in a grammar.
 * `Language.IsType0`: the family of phrase-structure (type-0) languages.
-* `Cslib.Language.PhraseStructureGrammar.startSeparated`,
-  `Cslib.Language.PhraseStructureGrammar.withoutNil`,
+* `Cslib.Language.PhraseStructureGrammar.withoutNil`,
   `Cslib.Language.PhraseStructureGrammar.addNilRule`,
   `Cslib.Language.PhraseStructureGrammar.terminalSeparated`,
   `Cslib.Language.PhraseStructureGrammar.reverse`,
@@ -48,11 +47,10 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
 
 * `Language.IsContextFree.isType0`, `Cslib.Language.IsNoncontracting.isType0`,
   `Cslib.Language.IsContextSensitive.isType0`: Chomsky hierarchy inclusions into `IsType0`.
-* `Cslib.Language.PhraseStructureGrammar.language_startSeparated`,
-  `Cslib.Language.PhraseStructureGrammar.language_terminalSeparated`,
+* `Cslib.Language.PhraseStructureGrammar.language_terminalSeparated`,
   `Cslib.Language.PhraseStructureGrammar.language_reverse`,
-  `Cslib.Language.PhraseStructureGrammar.language_union`: language preservation for start
-  separation, terminal separation, reversal, and disjoint union.
+  `Cslib.Language.PhraseStructureGrammar.language_union`: language preservation for terminal
+  separation, reversal, and disjoint union.
 * `Language.IsType0.reverse`, `Language.IsType0.add`,
   `Cslib.Language.IsNoncontracting.reverse`, `Cslib.Language.IsContextSensitive.reverse`,
   `Cslib.Language.IsContextSensitive.add`: closure under reversal and union.
@@ -357,91 +355,6 @@ private theorem derives_mapNT_iff_of_isolated {G G' : PhraseStructureGrammar T}
     exact (reflTransGen_rewrites_map_iff (Symbol.mapNT_injective hf)).mp hsub
   · exact reflTransGen_rewrites_map (Symbol.mapNT f) hmem
 
-/-! ### Start separation -/
-
-/-- Grammar with a fresh start symbol `none` and initial rule `none → some G.initial`. The new
-start symbol occurs on no right-hand side. -/
-noncomputable abbrev startSeparated : PhraseStructureGrammar T where
-  NT := Option G.NT
-  initial := none
-  rules := open scoped Classical in
-    insert ⟨[Symbol.nonterminal none], [Symbol.nonterminal (some G.initial)]⟩
-      (G.rules.image (Domino.map (Symbol.mapNT some)))
-  hasNonterminal := by
-    classical
-    intro d hd
-    rcases Finset.mem_insert.mp hd with rfl | hd
-    · exact ⟨none, List.mem_cons_self⟩
-    · obtain ⟨e, he, rfl⟩ := Finset.mem_image.mp hd
-      obtain ⟨n, hn⟩ := G.hasNonterminal e he
-      exact ⟨some n, List.mem_map_of_mem hn⟩
-
-private theorem mem_startSeparated_rules {d : Domino (Symbol T (Option G.NT))} :
-    d ∈ G.startSeparated.rules ↔
-      d = ⟨[Symbol.nonterminal none], [Symbol.nonterminal (some G.initial)]⟩ ∨
-        ∃ e ∈ G.rules, d = e.map (Symbol.mapNT some) := by
-  classical
-  change d ∈ insert _ (G.rules.image _) ↔ _
-  simp only [Finset.mem_insert, Finset.mem_image, eq_comm]
-
-theorem startSeparated_initial_notMem_bottom :
-    ∀ d ∈ G.startSeparated.rules, Symbol.nonterminal G.startSeparated.initial ∉ d.bottom := by
-  intro d hd
-  rcases G.mem_startSeparated_rules.mp hd with rfl | ⟨e, -, rfl⟩
-  · simp
-  · intro hmem
-    obtain ⟨s, -, hs⟩ := List.mem_map.mp hmem
-    cases s <;> simp at hs
-
-theorem language_startSeparated : G.startSeparated.language = G.language := by
-  have hlift := derives_mapNT_iff_of_isolated (G := G) (G' := G.startSeparated)
-    (f := some) (Option.some_injective _)
-    (fun d hd => G.mem_startSeparated_rules.mpr (.inr ⟨d, hd, rfl⟩))
-    (fun d hd => by
-      rcases G.mem_startSeparated_rules.mp hd with rfl | ⟨e, he, rfl⟩
-      · exact .inr ⟨none, List.mem_cons_self, by simp⟩
-      · exact .inl ⟨e, he, rfl⟩)
-  ext w
-  constructor
-  · intro h
-    rcases ReflTransGen.cases_head h with heq | ⟨u, ⟨p, d, s, hd, heq, rfl⟩, hrest⟩
-    · cases w <;> simp at heq
-    · obtain ⟨_, hn⟩ := G.startSeparated.hasNonterminal d hd
-      obtain ⟨rfl, htop, rfl⟩ := eq_singleton_of_rewrites_singleton (List.ne_nil_of_mem hn) heq
-      rcases G.mem_startSeparated_rules.mp hd with rfl | ⟨e, he, rfl⟩
-      · simp only [List.nil_append, List.append_nil] at hrest
-        rw [← Symbol.map_mapNT_terminal some w] at hrest
-        exact (hlift [Symbol.nonterminal G.initial] (w.map Symbol.terminal)).mp hrest
-      · obtain ⟨m, hm⟩ := G.hasNonterminal e he
-        have : Symbol.nonterminal (some m) ∈
-            ([Symbol.nonterminal none] : List (Symbol T (Option G.NT))) :=
-          htop ▸ List.mem_map.mpr ⟨.nonterminal m, hm, rfl⟩
-        simp at this
-  · intro h
-    refine ReflTransGen.head ⟨[], _, [], G.mem_startSeparated_rules.mpr (.inl rfl), rfl, rfl⟩ ?_
-    rw [← Symbol.map_mapNT_terminal some w]
-    exact (hlift [Symbol.nonterminal G.initial] (w.map Symbol.terminal)).mpr h
-
-theorem IsNoncontracting.startSeparated {G : PhraseStructureGrammar T} (h : G.IsNoncontracting)
-    (hnoNil : ⟨[Symbol.nonterminal G.initial], []⟩ ∉ G.rules) :
-    G.startSeparated.IsNoncontracting := by
-  refine ⟨fun d hd => ?_, fun _ => G.startSeparated_initial_notMem_bottom⟩
-  rcases G.mem_startSeparated_rules.mp hd with rfl | ⟨e, he, rfl⟩
-  · exact .inl (le_refl _)
-  · rcases h.1 e he with hlen | heps
-    · exact .inl (by simp [hlen])
-    · exact absurd (isEpsRule_iff.mp heps ▸ he) hnoNil
-
-theorem IsContextSensitive.startSeparated {G : PhraseStructureGrammar T} (h : G.IsContextSensitive)
-    (hnoNil : ⟨[Symbol.nonterminal G.initial], []⟩ ∉ G.rules) :
-    G.startSeparated.IsContextSensitive := by
-  refine ⟨fun d hd => ?_, fun _ => G.startSeparated_initial_notMem_bottom⟩
-  rcases G.mem_startSeparated_rules.mp hd with rfl | ⟨e, he, rfl⟩
-  · exact .inl ⟨[], none, [], [Symbol.nonterminal (some G.initial)], by simp, rfl, rfl⟩
-  · rcases h.1 e he with hcs | heps
-    · exact .inl (hcs.mapNT some)
-    · exact absurd (isEpsRule_iff.mp heps ▸ he) hnoNil
-
 /-! ### Removing and adding `S → []` -/
 
 /-- Removing `S → []` from a noncontracting grammar removes `[]` from its language and yields a
@@ -455,7 +368,7 @@ noncomputable abbrev withoutNil : PhraseStructureGrammar T where
     intro d hd
     exact G.hasNonterminal d (Finset.mem_of_mem_erase hd)
 
-theorem mem_withoutNil_rules {d : Domino (Symbol T G.NT)} :
+private theorem mem_withoutNil_rules {d : Domino (Symbol T G.NT)} :
     d ∈ G.withoutNil.rules ↔ d ∈ G.rules ∧ d ≠ ⟨[Symbol.nonterminal G.initial], []⟩ := by
   classical
   change d ∈ G.rules.erase _ ↔ _

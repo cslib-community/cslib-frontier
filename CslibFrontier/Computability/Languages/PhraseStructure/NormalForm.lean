@@ -467,8 +467,8 @@ private theorem split_one_long_rule {G : PhraseStructureGrammar T} (hpre : IsPre
     (u := [Symbol.nonterminal G.initial])
 
 /-- **Kuroda normal form** [Kuroda1964; MateescuSalomaa1997]: every length-nondecreasing grammar
-(in particular, every `ε`-free monotonous or context-sensitive grammar) has an equivalent grammar
-in Kuroda normal form (`A → a`, `A → B C`, `A B → C D`). -/
+(in particular, every `ε`-free noncontracting or context-sensitive grammar) has an equivalent
+grammar in Kuroda normal form (`A → a`, `A → B C`, `A B → C D`). -/
 theorem exists_kurodaNormalForm (G : PhraseStructureGrammar T)
     (hlen : ∀ d ∈ G.rules, d.top.length ≤ d.bottom.length) :
     ∃ G' : PhraseStructureGrammar T, G'.IsKurodaNormalForm ∧ G'.language = G.language := by
