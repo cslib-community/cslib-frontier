@@ -3210,21 +3210,21 @@ private lemma baseAdvRun_step {B : Basis} {r : ℕ} (p : Program B r) (q : (ℕ 
       L := st1.L, R := st1.R, targetA := st1.targetA, σL := st1.σL, subPhase := st1.phase,
       i := st1.d, j := st1.stepIdx, auxCPU := st1.curCPU, auxBool := st1.curWrote,
       auxVal := st1.curVal, q := st1.chkAddr }) := by
-  rcases q with ⟨⟨_, _⟩, _⟩
+  rcases q with ⟨⟨a, b⟩, f⟩
   unfold baseAdvRun
   dsimp only
-  have hnd : baseAdvDone ⟨q.1.1, q.1.2, q.2.L, q.2.R, q.2.targetA, q.2.σL, q.2.subPhase, q.2.i,
-      q.2.j, q.2.auxCPU, q.2.auxBool, q.2.auxVal, q.2.q, 0, 0, 0⟩ = false := by
+  have hnd : baseAdvDone ⟨a, b, f.L, f.R, f.targetA, f.σL, f.subPhase, f.i,
+      f.j, f.auxCPU, f.auxBool, f.auxVal, f.q, 0, 0, 0⟩ = false := by
     simp [baseAdvDone]
-  have hs0 := Classical.choose_spec (baseAdvStep_exists_done p ⟨q.1.1, q.1.2, q.2.L, q.2.R,
-    q.2.targetA, q.2.σL, q.2.subPhase, q.2.i, q.2.j, q.2.auxCPU, q.2.auxBool, q.2.auxVal, q.2.q,
+  have hs0 := Classical.choose_spec (baseAdvStep_exists_done p ⟨a, b, f.L, f.R,
+    f.targetA, f.σL, f.subPhase, f.i, f.j, f.auxCPU, f.auxBool, f.auxVal, f.q,
     0, 0, 0⟩)
   have hs1 := Classical.choose_spec (baseAdvStep_exists_done p st1)
   have h1 := iterate_choose_of_not_done (baseAdvStep p) baseAdvDone hnd
     (baseAdvStep_exists_done p _) (baseAdvStep_exists_done p st1) hs0.1 hs0.2
     (hst1 ▸ hs1.1) (fun j hj => hst1 ▸ hs1.2 j hj)
   rw [hst1] at h1
-  have hst_eq : (⟨q.1.1, q.1.2, st1.L, st1.R, st1.targetA, st1.σL, st1.phase, st1.d,
+  have hst_eq : (⟨a, b, st1.L, st1.R, st1.targetA, st1.σL, st1.phase, st1.d,
       st1.stepIdx, st1.curCPU, st1.curWrote, st1.curVal, st1.chkAddr, 0, 0, 0⟩ : BaseLocalSt) =
       st1 := hst1_eq.symm
   change (baseAdvStep p)^[_] _ = (baseAdvStep p)^[_] _
@@ -3236,14 +3236,14 @@ private lemma baseAdvRun_term {B : Basis} {r : ℕ} (p : Program B r) (q : (ℕ 
       q.2.subPhase, q.2.i, q.2.j, q.2.auxCPU, q.2.auxBool, q.2.auxVal, q.2.q, 0, 0, 0⟩ = st1)
     (hd1 : baseAdvDone st1 = true) :
     baseAdvRun p q = st1 := by
-  rcases q with ⟨⟨_, _⟩, _⟩
+  rcases q with ⟨⟨a, b⟩, f⟩
   unfold baseAdvRun
   dsimp only
-  have hnd : baseAdvDone ⟨q.1.1, q.1.2, q.2.L, q.2.R, q.2.targetA, q.2.σL, q.2.subPhase, q.2.i,
-      q.2.j, q.2.auxCPU, q.2.auxBool, q.2.auxVal, q.2.q, 0, 0, 0⟩ = false := by
+  have hnd : baseAdvDone ⟨a, b, f.L, f.R, f.targetA, f.σL, f.subPhase, f.i,
+      f.j, f.auxCPU, f.auxBool, f.auxVal, f.q, 0, 0, 0⟩ = false := by
     simp [baseAdvDone]
-  have hs0 := Classical.choose_spec (baseAdvStep_exists_done p ⟨q.1.1, q.1.2, q.2.L, q.2.R,
-    q.2.targetA, q.2.σL, q.2.subPhase, q.2.i, q.2.j, q.2.auxCPU, q.2.auxBool, q.2.auxVal, q.2.q,
+  have hs0 := Classical.choose_spec (baseAdvStep_exists_done p ⟨a, b, f.L, f.R,
+    f.targetA, f.σL, f.subPhase, f.i, f.j, f.auxCPU, f.auxBool, f.auxVal, f.q,
     0, 0, 0⟩)
   have hs1 := Classical.choose_spec (baseAdvStep_exists_done p st1)
   have h1 := iterate_choose_of_not_done (baseAdvStep p) baseAdvDone hnd
