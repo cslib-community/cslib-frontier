@@ -3800,7 +3800,8 @@ private lemma tryC1_subPhase6_calls {B : Basis} {r : ℕ} {p : Program B r} {w :
     have hok_item : (tryC1CodeItem p w x (oracleEnv r (2 ^ w) l) L (L + j) R targetA Bchild M_c1
         (σL.toCPU r) (σM1.toCPU r) mw code).ok = true := by
       have hev2_ok := hr2_ok_iff.symm.trans hr2ok
-      simp [tryC1CodeItem, combineSplit, hvc, hev2_ok]
+      simp only [tryC1CodeItem, combineSplit, hvc, hev2_ok, Bool.not_true, Bool.false_eq_true,
+        ↓reduceIte]
       split_ifs <;> first | exact hev2_ok | rfl
     exact ⟨res, hpvCalls_call hw (by omega) hbody hc01 hc02 hr2_calls hcomb_calls le_rfl,
       hWin res hcomb_bd hcomb_vr hitem_eq.symm hok_item⟩
