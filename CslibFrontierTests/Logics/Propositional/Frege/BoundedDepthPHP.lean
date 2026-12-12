@@ -347,7 +347,7 @@ example :
   altDepth_subst_le _ (fun _ => Formula.altDepth_toFormula_clause_le _) _
 
 /-- Direct instantiation of the `DMFrege` stretched-exponential lower bounds and Hilbert `Frege`
-exponential separations on `3-CNF` and `4-CNF` Tseitin families. -/
+non-polynomial-simulation separations on `3-CNF` and `4-CNF` Tseitin families. -/
 example :
     (∀ d, ∃ n₀, ∀ n ≥ n₀, ∀ L : List (PHP.DMFormula (Grid3Edge (2 * n + 1))),
       PHP.DMFrege.IsProof ((grid3TseitinCNF n).map PHP.DMFormula.ofClause) L →

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.Ring
 
 /-!
@@ -110,6 +108,16 @@ A `KP800` state `FixedBytes 100` (`800` bits) splits via `kp800StateSplitEquiv` 
 * `Cslib.Crypto.AnonymousToken.kp800_rLen_lt_or_padLen_lt`: under `nfLen = 24`,
   `ctxLen = 16`, `lLen = 8`, any `ComBudgetConfig` satisfies `rLen < 32 ∨ padLen < 16`.
 
+## Implementation notes
+
+Both commitment encodings (`comSlotState` and `comBudgetState`) and the tag encoding (`tagState`)
+are defined by constructing a `100`-byte `List Byte` and wrapping it with `FixedBytes.ofListExact`.
+Injectivity and domain-separation proofs normalize through `FixedBytes.toList` via
+`FixedBytes.toList_ofListExact` and `fixedBytes_append_inj`, peeling fixed-length slices from left
+to right. The ideal-permutation hiding and target-preimage bounds share private rewriting lemmas
+(`kp800_hiding_rewrite`, `kp800_targetPreimage_rewrite`) that substitute `FixedBytes.card` into the
+generic `IdealPerm` bounds through `kp800StateSplitEquiv`.
+
 ## References
 
 * [*VOLE-ACT*][VOLEACT2026], KP800 Commitment (`#kp800-commitment`) and KP800 Tag (`#kp800-tag`).
@@ -122,6 +130,8 @@ namespace Cslib.Crypto.AnonymousToken
 open Cslib.Crypto.Protocols.Commitment.IdealPerm
 open Probability OracleComp RandomPermutation
 open scoped ENNReal NNReal
+
+/-! ### Byte-length budgets and parameter configurations -/
 
 /-- Byte-length budget partitioning a `100`-byte (`800`-bit) `KP800` commitment input block into a
 `7`-byte DST/version header (`"rata" || ver || "c0"`), opening `r`, variable fields `(ctx, t, nf)`,
@@ -212,6 +222,8 @@ theorem kp800_rLen_lt_or_padLen_lt (cfg : ComBudgetConfig)
   have h := cfg.htotal
   omega
 
+/-! ### Domain-separation prefixes and byte-slice helpers -/
+
 /-- `7`-byte `KP800` domain-separation prefix `"rata" || ver || tag || "0"`. -/
 @[expose] def kp800DstBytes (ver tag : Byte) : List Byte :=
   [0x72, 0x61, 0x74, 0x61, ver, tag, 0x30]
@@ -232,6 +244,12 @@ private lemma fixedBytes_append_inj {n : ℕ} (X₁ X₂ : FixedBytes n) (A₁ A
   obtain ⟨hX, hA⟩ := List.append_inj h (by simp [FixedBytes.length_toList])
   exact ⟨List.ofFn_injective hX, hA⟩
 
+private lemma dstCom_append_ne_dstTag_append (ver₁ ver₂ : Byte) (tail₁ tail₂ : List Byte) :
+    kp800DstCom ver₁ ++ tail₁ ≠ kp800DstTag ver₂ ++ tail₂ := by
+  intro heq
+  have h5 := congrArg (fun l : List Byte => l[5]?) heq
+  simp [kp800DstCom, kp800DstTag, kp800DstBytes] at h5
+
 /-- Message inputs `(ctx, t, nf)` committed inside a `KP800` commitment block. -/
 structure ComInput (ctxLen lLen nfLen : ℕ) where
   /-- Context string `ctx`. -/
@@ -241,6 +259,8 @@ structure ComInput (ctxLen lLen nfLen : ℕ) where
   /-- Nullifier `nf`. -/
   nf : FixedBytes nfLen
   deriving DecidableEq
+
+/-! ### Commitment and tag state encodings -/
 
 /-- Draft fixed-slot `KP800` commitment byte list (`#kp800-commitment`):
 `"rata" || ver || "c0" || r || 0^(25 - rLen) || ctx || t || nf || 0^(68 - variableBytes)`. -/
@@ -278,7 +298,7 @@ theorem comSlotState_inj (cfg : ComBudgetConfig)
     (h : comSlotState cfg hr hv r₁ ctx₁ t₁ nf₁ = comSlotState cfg hr hv r₂ ctx₂ t₂ nf₂) :
     r₁ = r₂ ∧ ctx₁ = ctx₂ ∧ t₁ = t₂ ∧ nf₁ = nf₂ := by
   have hlist : comSlotBytes cfg r₁ ctx₁ t₁ nf₁ = comSlotBytes cfg r₂ ctx₂ t₂ nf₂ := by
-    simpa [comSlotState, FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h
+    simpa only [comSlotState, FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h
   simp only [comSlotBytes, List.append_assoc] at hlist
   replace hlist := List.append_cancel_left hlist
   obtain ⟨hrEq, hlist⟩ := fixedBytes_append_inj r₁ r₂ _ _ hlist
@@ -319,7 +339,7 @@ theorem comBudgetState_inj (cfg : ComBudgetConfig)
     (h : comBudgetState cfg r₁ ctx₁ t₁ nf₁ = comBudgetState cfg r₂ ctx₂ t₂ nf₂) :
     r₁ = r₂ ∧ ctx₁ = ctx₂ ∧ t₁ = t₂ ∧ nf₁ = nf₂ := by
   have hlist : comBudgetBytes cfg r₁ ctx₁ t₁ nf₁ = comBudgetBytes cfg r₂ ctx₂ t₂ nf₂ := by
-    simpa [comBudgetState, FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h
+    simpa only [comBudgetState, FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h
   simp only [comBudgetBytes, List.append_assoc] at hlist
   replace hlist := List.append_cancel_left hlist
   obtain ⟨hrEq, hlist⟩ := fixedBytes_append_inj r₁ r₂ _ _ hlist
@@ -339,13 +359,16 @@ theorem comSlotState_ne_comBudgetState (cfg : ComBudgetConfig)
     comSlotState cfg hr hv r ctx t nf ≠ comBudgetState cfg r ctx t nf := by
   intro heq
   have hlist : comSlotBytes cfg r ctx t nf = comBudgetBytes cfg r ctx t nf := by
-    simpa [comSlotState, comBudgetState, FixedBytes.toList_ofListExact] using
+    simpa only [comSlotState, comBudgetState, FixedBytes.toList_ofListExact] using
       congrArg FixedBytes.toList heq
   simp only [comSlotBytes, comBudgetBytes, List.append_assoc] at hlist
   replace hlist := List.append_cancel_left hlist
   obtain ⟨_, htail⟩ := fixedBytes_append_inj r r _ _ hlist
+  -- Compare byte 0 after `r`: `0` from the inter-slot pad versus `ctx[0] ≠ 0`.
   have h0 := congrArg (fun l : List Byte => l[0]?) htail
-  have hpos : 0 < (List.replicate (25 - cfg.rLen) (0 : Byte)).length := by simp; omega
+  have hpos : 0 < (List.replicate (25 - cfg.rLen) (0 : Byte)).length := by
+    rw [List.length_replicate]
+    omega
   have hctx_len : 0 < ctx.toList.length := by simpa [FixedBytes.length_toList] using hctxPos
   rw [List.getElem?_append_left hpos, List.getElem?_append_left hctx_len] at h0
   rw [List.getElem?_eq_getElem hpos, List.getElem?_eq_getElem hctx_len] at h0
@@ -379,7 +402,7 @@ theorem tagState_inj (ver : Byte) {L : ℕ} (hL : L ≤ 36)
     (h : tagState ver hL c₁ x₁ = tagState ver hL c₂ x₂) :
     c₁ = c₂ ∧ x₁ = x₂ := by
   have hlist : tagBytes ver c₁ x₁ = tagBytes ver c₂ x₂ := by
-    simpa [tagState, FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h
+    simpa only [tagState, FixedBytes.toList_ofListExact] using congrArg FixedBytes.toList h
   simp only [tagBytes, List.append_assoc] at hlist
   replace hlist := List.append_cancel_left hlist
   replace hlist := List.append_cancel_left hlist
@@ -387,42 +410,38 @@ theorem tagState_inj (ver : Byte) {L : ℕ} (hL : L ≤ 36)
   obtain ⟨hxEq, _⟩ := fixedBytes_append_inj x₁ x₂ _ _ hlist
   exact ⟨hcEq, hxEq⟩
 
-private lemma dstCom_append_ne_dstTag_append (ver₁ ver₂ : Byte) (tail₁ tail₂ : List Byte) :
-    kp800DstCom ver₁ ++ tail₁ ≠ kp800DstTag ver₂ ++ tail₂ := by
-  intro heq
-  have h5 := congrArg (fun l : List Byte => l[5]?) heq
-  simp [kp800DstCom, kp800DstTag, kp800DstBytes] at h5
+section DomainSeparationTheorems
+
+variable (cfg : ComBudgetConfig)
+  (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68)
+  (r : FixedBytes cfg.rLen) (ctx : FixedBytes cfg.ctxLen)
+  (t : FixedBytes cfg.lLen) (nf : FixedBytes cfg.nfLen)
+  (ver₂ : Byte) {L : ℕ} (hL : L ≤ 36) (c : FixedBytes 32) (x : FixedBytes L)
 
 /-- Commitment blocks in the draft slot layout are disjoint from all `KP800` tag blocks at byte
 index `5` (`'c' ≠ 't'`). -/
-theorem comSlotState_ne_tagState (cfg : ComBudgetConfig)
-    (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68)
-    (r : FixedBytes cfg.rLen) (ctx : FixedBytes cfg.ctxLen)
-    (t : FixedBytes cfg.lLen) (nf : FixedBytes cfg.nfLen)
-    (ver₂ : Byte) {L : ℕ} (hL : L ≤ 36)
-    (c : FixedBytes 32) (x : FixedBytes L) :
+theorem comSlotState_ne_tagState :
     comSlotState cfg hr hv r ctx t nf ≠ tagState ver₂ hL c x := by
   intro heq
-  have hlist : comSlotBytes cfg r ctx t nf = tagBytes ver₂ c x := by
-    simpa [comSlotState, tagState, FixedBytes.toList_ofListExact] using
-      congrArg FixedBytes.toList heq
+  have hlist := congrArg FixedBytes.toList heq
+  rw [comSlotState, tagState, FixedBytes.toList_ofListExact, FixedBytes.toList_ofListExact] at hlist
   simp only [comSlotBytes, tagBytes, List.append_assoc] at hlist
   exact dstCom_append_ne_dstTag_append cfg.ver ver₂ _ _ hlist
 
 /-- Generalized commitment blocks are disjoint from all `KP800` tag blocks at byte index `5`
 (`'c' ≠ 't'`). -/
-theorem comBudgetState_ne_tagState (cfg : ComBudgetConfig)
-    (r : FixedBytes cfg.rLen) (ctx : FixedBytes cfg.ctxLen)
-    (t : FixedBytes cfg.lLen) (nf : FixedBytes cfg.nfLen)
-    (ver₂ : Byte) {L : ℕ} (hL : L ≤ 36)
-    (c : FixedBytes 32) (x : FixedBytes L) :
+theorem comBudgetState_ne_tagState :
     comBudgetState cfg r ctx t nf ≠ tagState ver₂ hL c x := by
   intro heq
-  have hlist : comBudgetBytes cfg r ctx t nf = tagBytes ver₂ c x := by
-    simpa [comBudgetState, tagState, FixedBytes.toList_ofListExact] using
-      congrArg FixedBytes.toList heq
+  have hlist := congrArg FixedBytes.toList heq
+  rw [comBudgetState, tagState, FixedBytes.toList_ofListExact,
+    FixedBytes.toList_ofListExact] at hlist
   simp only [comBudgetBytes, tagBytes, List.append_assoc] at hlist
   exact dstCom_append_ne_dstTag_append cfg.ver ver₂ _ _ hlist
+
+end DomainSeparationTheorems
+
+/-! ### State split, valid-state cardinalities, and ideal-permutation bounds -/
 
 /-- Equivalence splitting a `100`-byte `KP800` state into its `32`-byte digest prefix and `68`-byte
 discarded tail. -/
@@ -434,13 +453,13 @@ discarded tail. -/
     by_cases hi : i.val < 32
     · simp only [hi, ↓reduceDIte]
     · simp only [hi, ↓reduceDIte]
-      exact congrArg x (Fin.ext (by dsimp; omega))
+      exact congrArg x (Fin.ext (Nat.add_sub_cancel' (Nat.not_lt.mp hi)))
   right_inv p := by
     refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
     · simp only [Fin.isLt, ↓reduceDIte]
     · have hnot : ¬ (32 + i.val < 32) := by omega
       simp only [hnot, ↓reduceDIte]
-      exact congrArg p.2 (Fin.ext (by dsimp; omega))
+      exact congrArg p.2 (Fin.ext (Nat.add_sub_cancel_left 32 i.val))
 
 private theorem card_kp800State : Fintype.card (FixedBytes 100) = 2 ^ 800 := by
   rw [FixedBytes.card]
@@ -528,12 +547,17 @@ theorem card_validTagStates (ver : Byte) {L : ℕ} (hL : L ≤ 36) :
     obtain ⟨rfl, rfl⟩ := tagState_inj ver hL c₁ c₂ x₁ x₂ h
     rfl
 
-private lemma kp800_hiding_rewrite (cfg : ComBudgetConfig)
+section HidingBounds
+
+variable (cfg : ComBudgetConfig) (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68)
+  (m₀ m₁ : ComInput cfg.ctxLen cfg.lLen cfg.nfLen)
+  (A : FixedBytes 32 → ProbOracleComp (PermOracleSpec (FixedBytes 100)) Bool)
+  {Q : ℕ} (hQ : ∀ c, ProbOracleComp.IsQueryBounded (A c) Q)
+include hQ
+
+private lemma kp800_hiding_rewrite
     (spec : PermCommitmentSpec (ComInput cfg.ctxLen cfg.lLen cfg.nfLen) (FixedBytes cfg.rLen)
-      (FixedBytes 32) (FixedBytes 68) (FixedBytes 100))
-    (m₀ m₁ : ComInput cfg.ctxLen cfg.lLen cfg.nfLen)
-    (A : FixedBytes 32 → ProbOracleComp (PermOracleSpec (FixedBytes 100)) Bool)
-    {Q : ℕ} (hQ : ∀ c, ProbOracleComp.IsQueryBounded (A c) Q) :
+      (FixedBytes 32) (FixedBytes 68) (FixedBytes 100)) :
     Game.advantage (permComHidingWorld spec m₀ A) (permComHidingWorld spec m₁ A) ≤
       2 * (Q : ℝ≥0) * (((2 ^ (8 * cfg.rLen) : ℕ) : ℝ≥0)⁻¹ + ((2 ^ 544 : ℕ) : ℝ≥0)⁻¹) := by
   have h := permComHiding_advantage_le spec m₀ m₁ A hQ
@@ -542,35 +566,35 @@ private lemma kp800_hiding_rewrite (cfg : ComBudgetConfig)
 /-- Bidirectional ideal-permutation static hiding bound for the draft fixed-slot `KP800`
 commitment encoding: any `Q`-query adversary has advantage at most
 `2 * Q * ((2 ^ (8 * rLen))⁻¹ + (2 ^ 544)⁻¹)` for fixed `(m₀, m₁)` chosen before queries. -/
-theorem kp800ComSlot_idealPerm_hiding_le (cfg : ComBudgetConfig)
-    (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68)
-    (m₀ m₁ : ComInput cfg.ctxLen cfg.lLen cfg.nfLen)
-    (A : FixedBytes 32 → ProbOracleComp (PermOracleSpec (FixedBytes 100)) Bool)
-    {Q : ℕ} (hQ : ∀ c, ProbOracleComp.IsQueryBounded (A c) Q) :
+theorem kp800ComSlot_idealPerm_hiding_le :
     Game.advantage (permComHidingWorld (kp800ComSlotPermSpec cfg hr hv) m₀ A)
         (permComHidingWorld (kp800ComSlotPermSpec cfg hr hv) m₁ A) ≤
       2 * (Q : ℝ≥0) * (((2 ^ (8 * cfg.rLen) : ℕ) : ℝ≥0)⁻¹ + ((2 ^ 544 : ℕ) : ℝ≥0)⁻¹) :=
-  kp800_hiding_rewrite cfg (kp800ComSlotPermSpec cfg hr hv) m₀ m₁ A hQ
+  kp800_hiding_rewrite cfg m₀ m₁ A hQ (kp800ComSlotPermSpec cfg hr hv)
 
 /-- Bidirectional ideal-permutation static hiding bound for the generalized `KP800` commitment
 encoding (`comBudgetState`), covering parameter re-layouts with `rLen > 25` as well. -/
-theorem kp800ComBudget_idealPerm_hiding_le (cfg : ComBudgetConfig)
-    (m₀ m₁ : ComInput cfg.ctxLen cfg.lLen cfg.nfLen)
-    (A : FixedBytes 32 → ProbOracleComp (PermOracleSpec (FixedBytes 100)) Bool)
-    {Q : ℕ} (hQ : ∀ c, ProbOracleComp.IsQueryBounded (A c) Q) :
+theorem kp800ComBudget_idealPerm_hiding_le :
     Game.advantage (permComHidingWorld (kp800ComBudgetPermSpec cfg) m₀ A)
         (permComHidingWorld (kp800ComBudgetPermSpec cfg) m₁ A) ≤
       2 * (Q : ℝ≥0) * (((2 ^ (8 * cfg.rLen) : ℕ) : ℝ≥0)⁻¹ + ((2 ^ 544 : ℕ) : ℝ≥0)⁻¹) :=
-  kp800_hiding_rewrite cfg (kp800ComBudgetPermSpec cfg) m₀ m₁ A hQ
+  kp800_hiding_rewrite cfg m₀ m₁ A hQ (kp800ComBudgetPermSpec cfg)
 
-private lemma kp800_targetPreimage_rewrite (cfg : ComBudgetConfig)
+end HidingBounds
+
+section TargetPreimageBounds
+
+variable (cfg : ComBudgetConfig) (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68)
+  (cStar : FixedBytes 32)
+  (A : ProbOracleComp (PermOracleSpec (FixedBytes 100)) (FixedBytes 100))
+  {Q_fwd Q_inv : ℕ}
+  (hFwd : IsCostBounded (Sum.elim (fun _ => 0) (permFwdCost (FixedBytes 100))) A Q_fwd)
+  (hInv : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost (FixedBytes 100))) A Q_inv)
+include hFwd hInv
+
+private lemma kp800_targetPreimage_rewrite
     (Valid : Finset (FixedBytes 100))
-    (hValid : Valid.card = 2 ^ (8 * (cfg.rLen + cfg.variableBytes)))
-    (cStar : FixedBytes 32)
-    (A : ProbOracleComp (PermOracleSpec (FixedBytes 100)) (FixedBytes 100))
-    {Q_fwd Q_inv : ℕ}
-    (hFwd : IsCostBounded (Sum.elim (fun _ => 0) (permFwdCost (FixedBytes 100))) A Q_fwd)
-    (hInv : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost (FixedBytes 100))) A Q_inv) :
+    (hValid : Valid.card = 2 ^ (8 * (cfg.rLen + cfg.variableBytes))) :
     (Game.succProbability (permComTargetPreimageGame kp800StateSplitEquiv Valid cStar A) :
         ℝ≥0∞) ≤
       (((Q_fwd + 1 : ℕ) : ℝ≥0∞) * ((2 ^ 544 : ℕ) : ℝ≥0∞) +
@@ -584,35 +608,27 @@ commitment encoding: any adversary making `Q_fwd` forward and `Q_inv` inverse qu
 valid input hitting a fixed digest `cStar` with probability at most
 `((Q_fwd + 1) * 2^544 + Q_inv * 2^(8 * (rLen + variableBytes))) / (2^800 - (Q_fwd + Q_inv + 1))`.
 This does not address collision binding. -/
-theorem kp800ComSlot_idealPerm_targetPreimage_le (cfg : ComBudgetConfig)
-    (hr : cfg.rLen ≤ 25) (hv : cfg.variableBytes ≤ 68) (cStar : FixedBytes 32)
-    (A : ProbOracleComp (PermOracleSpec (FixedBytes 100)) (FixedBytes 100))
-    {Q_fwd Q_inv : ℕ}
-    (hFwd : IsCostBounded (Sum.elim (fun _ => 0) (permFwdCost (FixedBytes 100))) A Q_fwd)
-    (hInv : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost (FixedBytes 100))) A Q_inv) :
+theorem kp800ComSlot_idealPerm_targetPreimage_le :
     (Game.succProbability (permComTargetPreimageGame kp800StateSplitEquiv
         (validComSlotStates cfg hr hv) cStar A) : ℝ≥0∞) ≤
       (((Q_fwd + 1 : ℕ) : ℝ≥0∞) * ((2 ^ 544 : ℕ) : ℝ≥0∞) +
         (Q_inv : ℝ≥0∞) * ((2 ^ (8 * (cfg.rLen + cfg.variableBytes)) : ℕ) : ℝ≥0∞)) *
         ((2 ^ 800 - (Q_fwd + Q_inv + 1) : ℕ) : ℝ≥0∞)⁻¹ :=
-  kp800_targetPreimage_rewrite cfg (validComSlotStates cfg hr hv)
-    (card_validComSlotStates cfg hr hv) cStar A hFwd hInv
+  kp800_targetPreimage_rewrite cfg cStar A hFwd hInv (validComSlotStates cfg hr hv)
+    (card_validComSlotStates cfg hr hv)
 
 /-- Bidirectional ideal-permutation fixed-target preimage bound for the generalized `KP800`
 commitment encoding (`comBudgetState`), covering `rLen > 25` parameter re-layouts as well. This
 does not address collision binding. -/
-theorem kp800ComBudget_idealPerm_targetPreimage_le (cfg : ComBudgetConfig)
-    (cStar : FixedBytes 32)
-    (A : ProbOracleComp (PermOracleSpec (FixedBytes 100)) (FixedBytes 100))
-    {Q_fwd Q_inv : ℕ}
-    (hFwd : IsCostBounded (Sum.elim (fun _ => 0) (permFwdCost (FixedBytes 100))) A Q_fwd)
-    (hInv : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost (FixedBytes 100))) A Q_inv) :
+theorem kp800ComBudget_idealPerm_targetPreimage_le :
     (Game.succProbability (permComTargetPreimageGame kp800StateSplitEquiv
         (validComBudgetStates cfg) cStar A) : ℝ≥0∞) ≤
       (((Q_fwd + 1 : ℕ) : ℝ≥0∞) * ((2 ^ 544 : ℕ) : ℝ≥0∞) +
         (Q_inv : ℝ≥0∞) * ((2 ^ (8 * (cfg.rLen + cfg.variableBytes)) : ℕ) : ℝ≥0∞)) *
         ((2 ^ 800 - (Q_fwd + Q_inv + 1) : ℕ) : ℝ≥0∞)⁻¹ :=
-  kp800_targetPreimage_rewrite cfg (validComBudgetStates cfg)
-    (card_validComBudgetStates cfg) cStar A hFwd hInv
+  kp800_targetPreimage_rewrite cfg cStar A hFwd hInv (validComBudgetStates cfg)
+    (card_validComBudgetStates cfg)
+
+end TargetPreimageBounds
 
 end Cslib.Crypto.AnonymousToken

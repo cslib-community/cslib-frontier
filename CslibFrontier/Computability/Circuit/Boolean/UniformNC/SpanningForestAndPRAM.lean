@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.NatLog
@@ -996,33 +997,6 @@ private theorem bits_getElem?_getD_eq_testBit (n k : ℕ) :
     | zero => simp
     | succ k => simp [ih k, Nat.testBit_bit_succ]
 
-private theorem mod_two_pow_succ_eq (n k : ℕ) :
-    n % 2 ^ (k + 1) = n % 2 ^ k + if n.testBit k then 2 ^ k else 0 := by
-  have h1 : n % 2 ^ (k + 1) = n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2) := by
-    have hdiv := Nat.div_add_mod n (2 ^ k)
-    have hq := Nat.div_add_mod (n / 2 ^ k) 2
-    have hr : n % 2 ^ k < 2 ^ k := Nat.mod_lt n (Nat.two_pow_pos k)
-    have hq2 : (n / 2 ^ k) % 2 < 2 := Nat.mod_lt _ two_pos
-    have hlt : n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2) < 2 ^ (k + 1) := by
-      have hq2' : (n / 2 ^ k) % 2 ≤ 1 := by omega
-      have hmul : 2 ^ k * ((n / 2 ^ k) % 2) ≤ 2 ^ k := by
-        simpa only [Nat.mul_one] using Nat.mul_le_mul_left (2 ^ k) hq2'
-      rw [pow_succ]; omega
-    have heq : n = 2 ^ (k + 1) * ((n / 2 ^ k) / 2) + (n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2)) := by
-      calc n = 2 ^ k * (n / 2 ^ k) + n % 2 ^ k := hdiv.symm
-        _ = 2 ^ k * (2 * ((n / 2 ^ k) / 2) + (n / 2 ^ k) % 2) + n % 2 ^ k := by rw [hq]
-        _ = 2 ^ (k + 1) * ((n / 2 ^ k) / 2) + (n % 2 ^ k + 2 ^ k * ((n / 2 ^ k) % 2)) := by
-            rw [pow_succ]; ring
-    conv_lhs => rw [heq]
-    rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
-  have h2 : (n / 2 ^ k) % 2 = if n.testBit k then 1 else 0 := by
-    rw [Nat.testBit_eq_decide_div_mod_eq]
-    rcases Nat.mod_two_eq_zero_or_one (n / 2 ^ k) with h0 | h1'
-    · simp [h0]
-    · simp [h1']
-  rw [h1, h2]
-  split_ifs <;> simp
-
 private def natLtStep (p : (ℕ × Bool) × (ℕ × ℕ)) : Option (ℕ × Bool) :=
   let ((k, lt), (a, b)) := p
   let ba := (encNat a)[k]?
@@ -1084,17 +1058,20 @@ private theorem computableInLogSpace_natLt :
       congr 1
       congr 1
       rw [encNat_apply, encNat_apply, bits_getElem?_getD_eq_testBit, bits_getElem?_getD_eq_testBit,
-        mod_two_pow_succ_eq, mod_two_pow_succ_eq]
+        Nat.mod_two_pow_succ_testBit, Nat.mod_two_pow_succ_testBit]
       have h1 : p.fst % 2 ^ j < 2 ^ j := Nat.mod_lt _ (Nat.two_pow_pos j)
       have h2 : p.snd % 2 ^ j < 2 ^ j := Nat.mod_lt _ (Nat.two_pow_pos j)
       cases p.fst.testBit j <;> cases p.snd.testBit j
-      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, add_zero]
-      · simp only [bne_iff_ne, ne_eq, Bool.false_eq_true, not_false_eq_true, ↓reduceIte, add_zero]
+      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, zero_mul,
+          add_zero]
+      · simp only [bne_iff_ne, ne_eq, Bool.false_eq_true, not_false_eq_true, ↓reduceIte,
+          Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, add_zero]
         exact (decide_eq_true (by omega)).symm
-      · simp only [bne_iff_ne, ne_eq, Bool.true_eq_false, Bool.false_eq_true, not_false_eq_true,
-          ↓reduceIte, add_zero]
+      · simp only [bne_iff_ne, ne_eq, Bool.true_eq_false, not_false_eq_true, ↓reduceIte,
+          Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, add_zero]
         exact (decide_eq_false (by omega)).symm
-      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, decide_eq_decide]
+      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Bool.toNat_true, one_mul,
+          decide_eq_decide]
         exact (Nat.add_lt_add_iff_right (k := 2 ^ j)).symm)
     (fun p => by
       dsimp only [natLtStep, traj, encNat_apply]
@@ -1574,7 +1551,7 @@ private theorem list_sum_mod_two_pow_succ (l : List ℕ) (k : ℕ) :
   | nil => simp
   | cons a l ih =>
     rw [List.map_cons, List.sum_cons, List.map_cons, List.sum_cons, List.map_cons, List.sum_cons,
-      ih, mod_two_pow_succ_eq]
+      ih, Nat.mod_two_pow_succ_testBit]
     cases a.testBit k <;> simp <;> ring
 
 private theorem list_sum_mod_two_pow_div_le (l : List ℕ) (k : ℕ) :
@@ -1620,9 +1597,10 @@ private theorem list_sum_carry_and_bit (l : List ℕ) (k : ℕ) :
   · rw [hsucc, Nat.mul_add_div (Nat.two_pow_pos (k + 1)), Nat.div_eq_of_lt hlt, add_zero]
   · have hmod : l.sum % 2 ^ (k + 1) = l.sum % 2 ^ k + 2 ^ k * ((c + col) % 2) := by
       rw [← list_sum_mod_two_pow l (k + 1), hsucc, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
-    rw [mod_two_pow_succ_eq] at hmod
+    rw [Nat.mod_two_pow_succ_testBit] at hmod
     have hpow : 0 < 2 ^ k := Nat.two_pow_pos k
-    cases hb : l.sum.testBit k <;> simp only [hb, Bool.false_eq_true, ↓reduceIte] at hmod
+    cases hb : l.sum.testBit k <;>
+      simp only [hb, Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, add_zero] at hmod
     · have : (c + col) % 2 = 0 := by nlinarith
       simp [this]
     · have : (c + col) % 2 = 1 := by nlinarith
@@ -1813,17 +1791,21 @@ private theorem computableInLogSpace_msfWeightLe :
       congr 1
       congr 1
       rw [encNat_apply, bits_getElem?_getD_eq_testBit,
-        mod_two_pow_succ_eq (wList inst).sum j, mod_two_pow_succ_eq inst.weightBound j]
+        Nat.mod_two_pow_succ_testBit (wList inst).sum j,
+        Nat.mod_two_pow_succ_testBit inst.weightBound j]
       have h1 : (wList inst).sum % 2 ^ j < 2 ^ j := Nat.mod_lt _ (Nat.two_pow_pos j)
       have h2 : inst.weightBound % 2 ^ j < 2 ^ j := Nat.mod_lt _ (Nat.two_pow_pos j)
       cases (wList inst).sum.testBit j <;> cases inst.weightBound.testBit j
-      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, add_zero]
-      · simp only [bne_iff_ne, ne_eq, Bool.false_eq_true, not_false_eq_true, ↓reduceIte, add_zero]
+      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, zero_mul,
+          add_zero]
+      · simp only [bne_iff_ne, ne_eq, Bool.false_eq_true, not_false_eq_true, ↓reduceIte,
+          Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, add_zero]
         exact (decide_eq_true (by omega)).symm
-      · simp only [bne_iff_ne, ne_eq, Bool.true_eq_false, Bool.false_eq_true, not_false_eq_true,
-          ↓reduceIte, add_zero]
+      · simp only [bne_iff_ne, ne_eq, Bool.true_eq_false, not_false_eq_true, ↓reduceIte,
+          Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, add_zero]
         exact (decide_eq_false (by omega)).symm
-      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, decide_eq_decide]
+      · simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Bool.toNat_true, one_mul,
+          decide_eq_decide]
         exact Nat.add_le_add_iff_right.symm)
     (fun inst => by simp [msfWeightLeStep, traj, steps])
     (fun inst j hj => by

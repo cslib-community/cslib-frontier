@@ -7,7 +7,6 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequence
 public import Mathlib.Data.Nat.Dist
@@ -79,7 +78,7 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
 open Cslib.WordRAM.AddressSpace (Atom CodeExecDist CodeExecPeak ThreeAddressSpacePort
-  ThreeAddressSpaceSig codeExecDist_seq_of_extractSeed cond_holds_ofRData liftRCode ofRData
+  ThreeAddressSpaceSig codeExecDist_seq_of_extractSeed cond_holds_congr_mem liftRCode ofRData
   ofRData_bounded packDSStore rDemonicExec_to_codeExecDist threeAddressSpaceStore)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.WordRAM.AddressSpace
@@ -771,12 +770,13 @@ structure EpochRep (U V w base : ℕ) (st : EpochState U)
 
 theorem EpochRep.withRegs {U V w base : ℕ} {st : EpochState U} {ls : LatentSeed U}
     {x : RData rResize} {regs : Fin rResize → ℕ}
-    (hrep : EpochRep U V w base st ls x)
-    (hbdd : (⟨regs, x.mem, x.frontier⟩ : RData rResize).Bounded w)
+    (hrep : EpochRep U V w base st ls x) (hregs : ∀ i, Fits w (regs i))
     (hbase : regs mBase = base) :
     EpochRep U V w base st ls ⟨regs, x.mem, x.frontier⟩ :=
+  let hb := hrep.compacted_rep.bounded
   ⟨hrep.cap_eq,
-    ⟨hbdd, hrep.compacted_rep.frontier_eq, hrep.compacted_rep.root_hdr,
+    ⟨⟨⟨hregs, hb.mem_fits⟩, hb.frontier_fits, fun _ => hb.zero_above⟩,
+      hrep.compacted_rep.frontier_eq, hrep.compacted_rep.root_hdr,
       hrep.compacted_rep.fits_U, hrep.compacted_rep.pos_U, hrep.compacted_rep.pos_V,
       hrep.compacted_rep.card_eq, hrep.compacted_rep.vals_lt, hrep.compacted_rep.epoch_inv,
       hrep.compacted_rep.active_inv⟩,
@@ -915,15 +915,15 @@ private theorem branch_pos {cond : Cond rResize} {pos neg : RCode .exact rResize
     (hc : cond.Holds x.toData) (h : StepCert U V w base st ls o x₀ (k + 1) pos x) :
     StepCert U V w base st ls o x₀ k (.branch cond pos neg) x := by
   obtain ⟨μ, T, hex, hout, hseed, hcost⟩ := h
-  exact ⟨μ, T + 1, hex.branch_pos ((cond_holds_ofRData cond x).mpr hc), hout, hseed, by
+  exact ⟨μ, T + 1, hex.branch_pos ((cond_holds_congr_mem cond x.regs x.mem).mpr hc), hout, hseed, by
     simpa only [Nat.cast_add, Nat.cast_one, add_assoc, add_comm (1 : ℝ≥0∞)] using hcost⟩
 
 private theorem branch_neg {cond : Cond rResize} {pos neg : RCode .exact rResize}
     (hc : ¬cond.Holds x.toData) (h : StepCert U V w base st ls o x₀ (k + 2) neg x) :
     StepCert U V w base st ls o x₀ k (.branch cond pos neg) x := by
   obtain ⟨μ, T, hex, hout, hseed, hcost⟩ := h
-  exact ⟨μ, T + 2, hex.branch_neg (mt (cond_holds_ofRData cond x).mp hc), hout, hseed, by
-    simpa only [Nat.cast_add, Nat.cast_ofNat, add_assoc, add_comm (2 : ℝ≥0∞)] using hcost⟩
+  exact ⟨μ, T + 2, hex.branch_neg (mt (cond_holds_congr_mem cond x.regs x.mem).mp hc), hout, hseed,
+    by simpa only [Nat.cast_add, Nat.cast_ofNat, add_assoc, add_comm (2 : ℝ≥0∞)] using hcost⟩
 
 /-- Dispatch on `mTag` (`0` = query, `1` = insert, else delete) given `mZero = 0`, `mOne = 1`. -/
 private theorem dispatchOp {cQ cI cD : RCode .exact rResize}
@@ -1522,11 +1522,6 @@ theorem bankBounded_of_zeroRegs {w : ℕ} {bank : WordRAM.AddressSpace}
     (hw : bank.width = w) (hb : (zeroRegsRData bank).Bounded w) : bank.Bounded :=
   ⟨fun i _ => hw.symm ▸ hb.mem_fits i, fun _ => hb.zero_above⟩
 
-/-- Zeroing CPU registers preserves `RData.Bounded w` when wrapped via `zeroRegsRData`. -/
-theorem zeroRegsRData_bounded {w : ℕ} {y : RData rResize} (hy : y.Bounded w) :
-    (zeroRegsRData ⟨w, y.frontier, y.mem⟩).Bounded w :=
-  ⟨⟨fun _ => fits_zero w, hy.mem_fits⟩, hy.frontier_fits, fun _ => hy.zero_above⟩
-
 private noncomputable def outBankOf (w : ℕ) (y : RData rResize) : WordRAM.AddressSpace :=
   ⟨w, 2, Function.update (Function.update (fun _ => 0) 0 (y.regs mOutTag)) 1 (y.regs mOutVal)⟩
 
@@ -1604,11 +1599,6 @@ private theorem storeOutputPeak {w : ℕ} {regs : Fin rResize → ℕ}
     exact congrArg some (AddressSpace.Data.ext rfl
       (update_threeAddressSpaceStore_output st inp out out')))
 
-private theorem getD_fits_of_forall {w i : ℕ} {words : List ℕ} (hi : i < words.length)
-    (hfits : ∀ x ∈ words, Fits w x) : Fits w (words.getD i 0) := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-  exact hfits _ (List.getElem_mem hi)
-
 private noncomputable def loadedRegs (words : List ℕ) : Fin rResize → ℕ :=
   (((((fun _ => 0 : Fin rResize → ℕ)
     |> (Function.update · mTag (words.getD 0 0)))
@@ -1626,20 +1616,23 @@ private theorem resizableInputWrapper_exec {w L_peak : ℕ} {stBank : WordRAM.Ad
       (threeAddressSpacePeak L_peak inp.frontier 2) (5 : ℕ)
       (PMF.pure ((ofRData w ⟨loadedRegs words, stBank.mem, stBank.frontier⟩).embedPort
         (fun () => .state) baseStore)) := by
+  rcases stBank with ⟨_, fr, mem⟩
+  dsimp only at hw hfr hw2 hfits
+  cases hw
   intro inp baseStore
-  have hpk := threeAddressSpaceStore_frontier_le stBank inp (zeroAddressSpace w 2) hfr le_rfl
+  have hpk := threeAddressSpaceStore_frontier_le ⟨w, fr, mem⟩ inp (zeroAddressSpace w 2) hfr le_rfl
   have hrd (i : ℕ) (hi : i < 3) : inp.read? i = some (words.getD i 0) := by
     simp [inp, WordRAM.AddressSpace.ofList, WordRAM.AddressSpace.read?, hlen, hi]
+  have hget (i : ℕ) : Fits w (words.getD i 0) :=
+    ((WordRAM.AddressSpace.bounded_ofList_iff (width := w)).mpr hfits).mem_fits i
   have step (regs) (dst : Fin rResize) (i : ℕ) (hi : i < 3) :=
-    loadInputPeak (w := w) (x := ⟨regs, baseStore⟩) (dst := dst) hpk (by fits)
-      (getD_fits_of_forall (hlen ▸ hi) hfits) (hrd i hi)
+    loadInputPeak (w := w) (x := ⟨regs, baseStore⟩) (dst := dst) hpk (by fits) (hget i) (hrd i hi)
   exact .of_codeExecPeak ((peakSeq (.op (y := (AddressSpace.Data.init baseStore).set mTag
       (words.getD 0 0)) (by simp only [AddressSpace.Op.eval, AddressSpace.Data.init, baseStore,
         callStore, threeAddressSpaceStore, packDSStore, hrd 0 (by decide), Option.bind_some,
-        AddressSpace.Data.put, getD_fits_of_forall (hlen ▸ show 0 < 3 by decide) hfits, ↓reduceIte,
-        AddressSpace.Data.set]) ⟨rfl, hpk⟩)
+        AddressSpace.Data.put, hget 0, ↓reduceIte, AddressSpace.Data.set]) ⟨rfl, hpk⟩)
     (peakSeq (step _ mArgU 1 (by decide)) (step _ mArgV 2 (by decide)))).mono
-    (fun _ _ ⟨hz, hp⟩ => ⟨hz.trans (AddressSpace.Data.ext rfl (embedStore_state_eq hw).symm), hp⟩)
+    (fun _ _ ⟨hz, hp⟩ => ⟨hz.trans (AddressSpace.Data.ext rfl (embedStore_callStore ..).symm), hp⟩)
     le_rfl)
 
 private theorem resizableOutputWrapper_exec {w L_peak : ℕ} {stBank inp : WordRAM.AddressSpace}
@@ -1682,12 +1675,14 @@ private theorem wrap_opCode_codeExecStore {U w L_peak : ℕ} {o : Dynamic.Op U}
   have hout (y : RData rResize) :
       outData ((ofRData w y).embedPort (fun () => .state) baseStore) =
         ⟨Function.update y.regs mCur 1, outStoreOf w inp y⟩ := by
-    simp only [outData, AddressSpace.Data.embedPort, statePort_inj.extend_apply _ baseStore ()]
+    simp only [outData, AddressSpace.Data.embedPort,
+      (Function.injective_of_subsingleton _).extend_apply _ baseStore ()]
     rfl
   refine ⟨_, ((resizableInputWrapper_exec (by cases o <;> rfl) hw hfr hw2 hfits).seq_pure
     ((embedPeak_state stBank inp w L_peak 2 ▸ hex.mapPort
       (σ₂ := ThreeAddressSpaceSig (.readWrite .full))
-      (fun () => ThreeAddressSpacePort.state) statePort_inj (fun () => le_rfl) baseStore).seq
+      (fun () => ThreeAddressSpacePort.state) (Function.injective_of_subsingleton _)
+      (fun () => le_rfl) baseStore).seq
       (μ₂ := fun z => PMF.pure (outData z)) (T₂ := fun _ => (4 : ℕ)) fun z hz => by
         supp_cases hz with ⟨u, ⟨y, hy, rfl⟩, rfl⟩
         rw [hout y]
@@ -1763,16 +1758,14 @@ private theorem loadedRegs_props {U w : ℕ} {o : Dynamic.Op U} (hw2 : Fits w 2)
     (∀ i, Fits w (loadedRegs (addressSpaceEncodeWords o) i)) ∧
       loadedRegs (addressSpaceEncodeWords o) mBase = 0 ∧
       resizableArgMatch o (loadedRegs (addressSpaceEncodeWords o)) := by
-  have hlen : (addressSpaceEncodeWords o).length = 3 := by cases o <;> rfl
-  have hget (k : ℕ) (hk : k < 3) := getD_fits_of_forall (hlen ▸ hk) hfits
+  have hget := ((WordRAM.AddressSpace.bounded_ofList_iff (width := w)).mpr hfits).mem_fits
   refine ⟨fun i => ?_, by simp [loadedRegs, mBase, mTag, mArgU, mArgV, mCur],
     by cases o <;> simp [resizableArgMatch, addressSpaceEncodeWords, loadedRegs, mTag, mArgU,
       mArgV, mCur]⟩
   have upd {f : Fin rResize → ℕ} {v : ℕ} {j : Fin rResize}
       (hf : Fits w (f i)) (hv : Fits w v) : Fits w (Function.update f j v i) := by
     rcases eq_or_ne i j with rfl | hne <;> update_simp <;> assumption
-  exact upd (upd (upd (upd (upd (fits_zero w) (hget 0 (by decide))) (by fits))
-    (hget 1 (by decide))) hw2) (hget 2 (by decide))
+  exact upd (upd (upd (upd (upd (fits_zero w) (hget 0)) (by fits)) (hget 1)) hw2) (hget 2)
 
 private theorem epochRep_bounds {U V w : ℕ} {st : EpochState U} {ls : LatentSeed U}
     {stBank : WordRAM.AddressSpace}
@@ -1829,13 +1822,11 @@ private theorem resizableAddressSpaceOpCode_step_pointwise {U V w : ℕ}
                 (opKey o) : ℝ≥0∞)
             else 0) := by
   intro n st' n' inp
-  have hbt := hrep_t.compacted_rep.bounded
   obtain ⟨hw2, _, hU, hV⟩ := epochRep_bounds hrep_t
   have hfits_w := addressSpaceEncodeWords_fits hw2 hU hV hval
   obtain ⟨hregs_fit, hregs_base, hregs_arg⟩ := loadedRegs_props hw2 hfits_w
   obtain ⟨μ_raw, T_raw, hex, hout_all, hseed, hcost⟩ := resizableOpCode_step_pointwise (base := 0)
-    o hanc (hrep_t.withRegs (regs := loadedRegs (addressSpaceEncodeWords o))
-      ⟨⟨hregs_fit, hbt.mem_fits⟩, hbt.frontier_fits, fun _ => hbt.zero_above⟩ hregs_base)
+    o hanc (hrep_t.withRegs hregs_fit hregs_base)
     hval hregs_arg (by simpa only [Nat.zero_add] using hfit_peak)
   let toStore (q : StepOutcome (LatentSeed U) o.Result (RData rResize)) :
       StepOutcome (LatentSeed U) o.Result (AddressSpaceStore ThreeAddressSpacePort) :=
@@ -1850,7 +1841,7 @@ private theorem resizableAddressSpaceOpCode_step_pointwise {U V w : ℕ}
     fun q hq => ?_, fun hn'_pos => ?_, ?_⟩
   · obtain ⟨qr, hqr, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
     obtain ⟨hrep_q, hres_q, hdec_q, _⟩ := hout_all qr hqr
-    exact ⟨rfl, hrep_q.withRegs (zeroRegsRData_bounded hrep_q.compacted_rep.bounded) rfl, hres_q,
+    exact ⟨rfl, hrep_q.withRegs (fun _ => fits_zero w) rfl, hres_q,
       (addressSpaceDecode_outBankOf w o qr.data).trans hdec_q⟩
   · simpa only [PMF.map_comp, Function.comp_def, toStore] using hseed hn'_pos
   · rw [Cslib.Probability.PMF.tsum_map_mul, add_right_comm]

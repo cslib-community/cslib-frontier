@@ -50,7 +50,7 @@ protocol is optimal up to a constant factor when `m` is a large enough polynomia
 * [R. Raz and P. McKenzie, *Separation of the monotone NC hierarchy*][RazMcKenzie1999]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -58,7 +58,7 @@ variable {n m : ℕ} {O : Type*}
 
 /-- `n` copies of the index gadget: the `i`-th bit is the bit of Bob's block `y i` at Alice's
 pointer `x i`. -/
-def ind (x : Fin n → Fin m) (y : Fin n → Fin m → Bool) : Fin n → Bool :=
+@[expose] def ind (x : Fin n → Fin m) (y : Fin n → Fin m → Bool) : Fin n → Bool :=
   fun i => y i (x i)
 
 @[simp] theorem ind_apply (x : Fin n → Fin m) (y : Fin n → Fin m → Bool) (i : Fin n) :
@@ -67,7 +67,7 @@ def ind (x : Fin n → Fin m) (y : Fin n → Fin m → Bool) : Fin n → Bool :=
 
 /-- The search problem `R` lifted by the index gadget: Alice holds `x`, Bob holds `y`, and `o`
 is a correct answer when it answers `R` on `ind x y`. -/
-def lift (R : (Fin n → Bool) → O → Prop) :
+@[expose] def lift (R : (Fin n → Bool) → O → Prop) :
     (Fin n → Fin m) → (Fin n → Fin m → Bool) → O → Prop :=
   fun x y o => R (ind x y) o
 

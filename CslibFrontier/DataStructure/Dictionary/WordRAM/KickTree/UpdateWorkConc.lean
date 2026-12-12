@@ -496,14 +496,14 @@ private theorem sPref_good_hmean {c U n_max : ℕ} (hth : kickThreshold c ≤ n_
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x)
     (emb : Z_diff → {z : W₂ // z ≠ x₀})
     (hemb : ∀ u : Z_diff, (emb u).val.val = ⟨inPre01Seed hs5 s0 s1 u.val,
-      inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩)
+      inPre01Seed_lt hth hkey s0 s1 u.val⟩)
     (y₀ : Fin (cubbySize n_max)) :
     ∑ z ∈ Z_diff.attach.image emb, (𝔼 y : Fin (cubbySize n_max),
       if (∃ u ∈ Z_diff, inPre01Seed hs5 s0 s1 u = z.val.val.val ∧
         (uSlotOf n_max u ^^^ y.val) = (uSlotOf n_max x ^^^ y₀.val)) then (1 : ℝ) else 0) ≤ 6 := by
   classical
   let K := cubbySize n_max
-  have hinj_pre := (inPre01Seed_disj_and_inj hth hkey hs5 s0 s1).2
+  have hinj_pre := (inPre01Seed_disj_and_inj hth hkey s0 s1).2
   let inPre : Z_diff → {z : W₂ // z ≠ x₀} := fun u => emb u
   let uSlot : Z_diff → ℕ := fun u => uSlotOf n_max u.val
   have hinj_u : ∀ u₁ ∈ Z_diff.attach, ∀ u₂ ∈ Z_diff.attach,
@@ -541,16 +541,16 @@ private theorem mem_W2_of_insert {c U n_max : ℕ} (hth : kickThreshold c ≤ n_
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max)
     (S : Finset (Fin U)) (x : Fin U) (W₂ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
-    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩ :
+    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (hinPre_mem : ∀ u ∈ S.filter (fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x),
-      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
         Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     {u : Fin U} (hu : u ∈ insert x (S.filter fun u =>
       facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x)) :
-    (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+    (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂ := by
   rcases Finset.mem_insert.mp hu with rfl | hu'
   · exact hx₀
@@ -561,16 +561,16 @@ private theorem sPref_diff_ne_pre {c U n_max : ℕ} (hth : kickThreshold c ≤ n
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max)
     (W₂ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U))) (h : W₂ → Fin (cubbySize n_max))
     (x u : Fin U) (hne : u ≠ x)
-    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩ :
+    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
-    (hu₀ : (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+    (hu₀ : (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (hxor : (uSlotOf n_max u ^^^ (h ⟨_, hu₀⟩).val) = (uSlotOf n_max x ^^^ (h ⟨_, hx₀⟩).val)) :
     inPre01Seed hs5 s0 s1 u ≠ inPre01Seed hs5 s0 s1 x := by
-  have hinj_pre := (inPre01Seed_disj_and_inj hth hkey hs5 s0 s1).2
+  have hinj_pre := (inPre01Seed_disj_and_inj hth hkey s0 s1).2
   intro heq
-  have heq_w : (⟨⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩, hu₀⟩ : W₂) =
-      ⟨⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩ :=
+  have heq_w : (⟨⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩, hu₀⟩ : W₂) =
+      ⟨⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩ :=
     Subtype.ext (Fin.ext heq)
   have hxor_eq : uSlotOf n_max u ^^^ (h ⟨_, hx₀⟩).val =
       uSlotOf n_max x ^^^ (h ⟨_, hx₀⟩).val := by
@@ -585,11 +585,11 @@ private theorem sPref_diff_sub_image {c U n_max : ℕ} (hth : kickThreshold c �
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max)
     (S : Finset (Fin U)) (x : Fin U) (W₂ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
-    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩ :
+    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (hinPre_mem : ∀ u ∈ S.filter (fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x),
-      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
         Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (Z_diff : Finset (Fin U))
     (hZ_eq : Z_diff = (S.erase x |>.filter fun u =>
@@ -597,21 +597,21 @@ private theorem sPref_diff_sub_image {c U n_max : ℕ} (hth : kickThreshold c �
         cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x ∧
         inPre01Seed hs5 s0 s1 u ≠ inPre01Seed hs5 s0 s1 x))
     (emb : Z_diff → {z : W₂ // z ≠ ⟨⟨inPre01Seed hs5 s0 s1 x,
-      inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩})
+      inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩})
     (hemb : ∀ u : Z_diff, (emb u).val.val = ⟨inPre01Seed hs5 s0 s1 u.val,
-      inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩)
+      inPre01Seed_lt hth hkey s0 s1 u.val⟩)
     (h : W₂ → Fin (cubbySize n_max)) :
     (((insert x (S.filter fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
         cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x)).attach.filter fun u =>
       (uSlotOf n_max u.val ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-        inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+        inPre01Seed_lt hth hkey s0 s1 u.val⟩,
         mem_W2_of_insert hth hkey hs5 s0 s1 S x W₂ hx₀ hinPre_mem u.property⟩).val) =
       (uSlotOf n_max x ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 x,
-        inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩).val)).image Subtype.val).erase x ⊆
+        inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩).val)).image Subtype.val).erase x ⊆
       (Z_diff.attach.filter fun u =>
         (uSlotOf n_max u.val ^^^ (h (emb u).val).val) =
         (uSlotOf n_max x ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 x,
-          inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩).val)).image Subtype.val := by
+          inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩).val)).image Subtype.val := by
   classical
   intro u hu
   obtain ⟨hne, huB⟩ := Finset.mem_erase.mp hu
@@ -627,7 +627,7 @@ private theorem sPref_diff_sub_image {c U n_max : ℕ} (hth : kickThreshold c �
     rw [hZ_eq]
     exact Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨hne, huS.1⟩, huS.2.1, huS.2.2, hne_pre⟩
   refine Finset.mem_image.mpr ⟨⟨u', huZ⟩, Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, ?_⟩, rfl⟩
-  have hemb_w : (⟨⟨inPre01Seed hs5 s0 s1 u', inPre01Seed_lt hth hkey hs5 s0 s1 u'⟩,
+  have hemb_w : (⟨⟨inPre01Seed hs5 s0 s1 u', inPre01Seed_lt hth hkey s0 s1 u'⟩,
       mem_W2_of_insert hth hkey hs5 s0 s1 S x W₂ hx₀ hinPre_mem hu'⟩ : W₂) =
       (emb ⟨u', huZ⟩).val := Subtype.ext (hemb ⟨u', huZ⟩).symm
   rw [← hemb_w]
@@ -639,13 +639,13 @@ private theorem sPref_diff_attach_card_le {c U n_max : ℕ} (hth : kickThreshold
     (W₂ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U))) (x₀ : W₂) (Z_diff : Finset (Fin U))
     (emb : Z_diff → {z : W₂ // z ≠ x₀})
     (hemb : ∀ u : Z_diff, (emb u).val.val = ⟨inPre01Seed hs5 s0 s1 u.val,
-      inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩)
+      inPre01Seed_lt hth hkey s0 s1 u.val⟩)
     (h : W₂ → Fin (cubbySize n_max)) (x : Fin U) :
     (Z_diff.attach.filter fun u => (uSlotOf n_max u.val ^^^ (h (emb u).val).val) =
       (uSlotOf n_max x ^^^ (h x₀).val)).card ≤
       #{z ∈ Z_diff.attach.image emb | ∃ u ∈ Z_diff, inPre01Seed hs5 s0 s1 u = z.val.val.val ∧
         (uSlotOf n_max u ^^^ (h z.val).val) = (uSlotOf n_max x ^^^ (h x₀).val)} := by
-  have hinj_pre := (inPre01Seed_disj_and_inj hth hkey hs5 s0 s1).2
+  have hinj_pre := (inPre01Seed_disj_and_inj hth hkey s0 s1).2
   refine Finset.card_le_card_of_injOn (fun u => emb u) (fun u hu => ?_) ?_
   · obtain ⟨_, hxor⟩ := Finset.mem_filter.mp hu
     exact Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem _ (Finset.mem_attach _ _),
@@ -667,11 +667,11 @@ private theorem sPref_good_card_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max)
     (S : Finset (Fin U)) (x : Fin U) (W₂ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
-    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩ :
+    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (hinPre_mem : ∀ u ∈ S.filter (fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x),
-      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
         Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (Z_diff : Finset (Fin U))
     (hZ_eq : Z_diff = (S.erase x |>.filter fun u =>
@@ -679,29 +679,29 @@ private theorem sPref_good_card_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
         cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x ∧
         inPre01Seed hs5 s0 s1 u ≠ inPre01Seed hs5 s0 s1 x))
     (emb : Z_diff → {z : W₂ // z ≠ ⟨⟨inPre01Seed hs5 s0 s1 x,
-      inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩})
+      inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩})
     (hemb : ∀ u : Z_diff, (emb u).val.val = ⟨inPre01Seed hs5 s0 s1 u.val,
-      inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩)
+      inPre01Seed_lt hth hkey s0 s1 u.val⟩)
     (h : W₂ → Fin (cubbySize n_max)) :
     #{u ∈ (insert x (S.filter fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
         cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x)).attach |
       (uSlotOf n_max u.val ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-        inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+        inPre01Seed_lt hth hkey s0 s1 u.val⟩,
         mem_W2_of_insert hth hkey hs5 s0 s1 S x W₂ hx₀ hinPre_mem u.property⟩).val) =
       (uSlotOf n_max x ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 x,
-        inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩).val)} ≤
+        inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩).val)} ≤
       1 + #{z ∈ Z_diff.attach.image emb |
         ∃ u ∈ Z_diff, inPre01Seed hs5 s0 s1 u = z.val.val.val ∧
           (uSlotOf n_max u ^^^ (h z.val).val) =
           (uSlotOf n_max x ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 x,
-            inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩).val)} := by
+            inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩).val)} := by
   classical
   let Zfc := insert x (S.filter fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
     cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x)
-  let x₀ : W₂ := ⟨⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩
+  let x₀ : W₂ := ⟨⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩
   let B' : Finset (Fin U) := (Zfc.attach.filter fun u =>
     (uSlotOf n_max u.val ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-      inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+      inPre01Seed_lt hth hkey s0 s1 u.val⟩,
       mem_W2_of_insert hth hkey hs5 s0 s1 S x W₂ hx₀ hinPre_mem u.property⟩).val) =
     (uSlotOf n_max x ^^^ (h x₀).val)).image Subtype.val
   have her : #B' ≤ 1 + #(B'.erase x) := by
@@ -722,11 +722,11 @@ private theorem sPref_good_cond_expect_le {Bot₂ : Type*} [Fintype Bot₂] {c U
     (hcub_le : #{u ∈ S | facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x} ≤ 6 * cubbySize n_max)
     (W₂ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
-    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩ :
+    (hx₀ : (⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (hinPre_mem : ∀ u ∈ S.filter (fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x),
-      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
         Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W₂)
     (H : Bot₂ → W₂ → Fin (cubbySize n_max))
     (hh_ind : IsKWiseIndependentHash (kIndepKick n_max) H) :
@@ -734,19 +734,19 @@ private theorem sPref_good_cond_expect_le {Bot₂ : Type*} [Fintype Bot₂] {c U
         facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
         cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x)).attach |
       (uSlotOf n_max u.val ^^^ (H t2 ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-        inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+        inPre01Seed_lt hth hkey s0 s1 u.val⟩,
         mem_W2_of_insert hth hkey hs5 s0 s1 S x W₂ hx₀ hinPre_mem u.property⟩).val) =
       (uSlotOf n_max x ^^^ (H t2 ⟨⟨inPre01Seed hs5 s0 s1 x,
-        inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩).val)} : ℕ) : ℝ) ^ 4) ≤ 4447 := by
+        inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩).val)} : ℕ) : ℝ) ^ 4) ≤ 4447 := by
   classical
   let K := cubbySize n_max
-  let x₀ : W₂ := ⟨⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩, hx₀⟩
+  let x₀ : W₂ := ⟨⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩, hx₀⟩
   let Z_diff := S.erase x |>.filter fun u =>
     facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
       cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x ∧
       inPre01Seed hs5 s0 s1 u ≠ inPre01Seed hs5 s0 s1 x
   let emb : Z_diff → {z : W₂ // z ≠ x₀} := fun u =>
-    ⟨⟨⟨inPre01Seed hs5 s0 s1 u.val, inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+    ⟨⟨⟨inPre01Seed hs5 s0 s1 u.val, inPre01Seed_lt hth hkey s0 s1 u.val⟩,
       hinPre_mem u.val (Finset.mem_filter.mpr
         ⟨(Finset.mem_erase.mp (Finset.mem_filter.mp u.property).1).2,
           (Finset.mem_filter.mp u.property).2.1, (Finset.mem_filter.mp u.property).2.2.1⟩)⟩,
@@ -779,25 +779,25 @@ private theorem sPref_same_bucket_iff {c U n_max : ℕ} (hth : kickThreshold c �
     (hc : cLoc01Seed hs5 (θ 0) (θ 1) u = cLoc01Seed hs5 (θ 0) (θ 1) x) :
     ((encodeKey c U n_max θ u).sPref = (encodeKey c U n_max θ x).sPref) ↔
       (uSlotOf n_max u ^^^ (maskSaltedSeed2 (θ 2)
-        ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u⟩).val) =
+        ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey (θ 0) (θ 1) u⟩).val) =
       (uSlotOf n_max x ^^^ (maskSaltedSeed2 (θ 2)
-        ⟨inPre01Seed hs5 (θ 0) (θ 1) x, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) x⟩).val) := by
-  rw [encodeKey_sPref_eq_prePerm hth hs5 θ u, encodeKey_sPref_eq_prePerm hth hs5 θ x, hf, hc]
+        ⟨inPre01Seed hs5 (θ 0) (θ 1) x, inPre01Seed_lt hth hkey (θ 0) (θ 1) x⟩).val) := by
+  rw [encodeKey_sPref_eq_prePerm hth θ u, encodeKey_sPref_eq_prePerm hth θ x, hf, hc]
   have hmask (v : Fin U) :
       ((((v.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) ^^^
         evalSingleSeed c U n_max 2 θ 0 (inPre01Seed hs5 (θ 0) (θ 1) v) (cubbyExp n_max)) %
           cubbySize n_max =
       (uSlotOf n_max v ^^^ (maskSaltedSeed2 (θ 2)
-        ⟨inPre01Seed hs5 (θ 0) (θ 1) v, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) v⟩).val) := by
+        ⟨inPre01Seed hs5 (θ 0) (θ 1) v, inPre01Seed_lt hth hkey (θ 0) (θ 1) v⟩).val) := by
     have hlt : uSlotOf n_max v ^^^ (maskSaltedSeed2 (θ 2)
         ⟨inPre01Seed hs5 (θ 0) (θ 1) v,
-          inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) v⟩).val < cubbySize n_max :=
+          inPre01Seed_lt hth hkey (θ 0) (θ 1) v⟩).val < cubbySize n_max :=
       Nat.xor_lt_two_pow (uSlotOf_lt n_max v) (Fin.isLt _)
     have hev : evalSingleSeed c U n_max 2 θ 0 (inPre01Seed hs5 (θ 0) (θ 1) v) (cubbyExp n_max) =
         (maskSaltedSeed2 (θ 2) ⟨inPre01Seed hs5 (θ 0) (θ 1) v,
-          inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) v⟩).val := by
+          inPre01Seed_lt hth hkey (θ 0) (θ 1) v⟩).val := by
       rw [evalSingleSeed_eq_evalSalted 2 θ (Nat.two_pow_pos _)
-        (inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) v)]
+        (inPre01Seed_lt hth hkey (θ 0) (θ 1) v)]
       rfl
     change (uSlotOf n_max v ^^^ evalSingleSeed c U n_max 2 θ 0
         (inPre01Seed hs5 (θ 0) (θ 1) v) (cubbyExp n_max)) % cubbySize n_max = _
@@ -841,7 +841,7 @@ private theorem sPref_card_le_of_seed2_mem {c U n_max : ℕ} (hth : kickThreshol
   rw [hθ0, hθ1] at hv_ins
   rcases Finset.mem_insert.mp hv_ins with hvx | hvS
   · exact hvx ▸ Finset.mem_insert_self _ _
-  · simp only [encodeKey_fac_eq_facOfSeed0 hs5, encodeKey_cLocal_eq_cLoc01Seed hth hs5,
+  · simp only [encodeKey_fac_eq_facOfSeed0 hs5, encodeKey_cLocal_eq_cLoc01Seed hth,
       hθ0, hθ1] at hf hc
     exact Finset.mem_insert_of_mem (Finset.mem_filter.mpr ⟨hvS, hf, hc⟩)
 
@@ -866,9 +866,9 @@ private theorem sPref_card_le_of_seed2 {c U n_max : ℕ} (hth : kickThreshold c 
         (encodeKey c U n_max θ u).cLocal = (encodeKey c U n_max θ (xOf (θ 0) (θ 1))).cLocal ∧
         (encodeKey c U n_max θ u).sPref = (encodeKey c U n_max θ (xOf (θ 0) (θ 1))).sPref} ≤
       #{u ∈ Zfc.attach | (uSlotOf n_max u.val ^^^ (maskSaltedSeed2 ⟨α, t1, t2⟩
-        ⟨inPre01Seed hs5 s0 s1 u.val, inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩).val) =
+        ⟨inPre01Seed hs5 s0 s1 u.val, inPre01Seed_lt hth hkey s0 s1 u.val⟩).val) =
         (uSlotOf n_max x ^^^ (maskSaltedSeed2 ⟨α, t1, t2⟩
-          ⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey hs5 s0 s1 x⟩).val)} := by
+          ⟨inPre01Seed hs5 s0 s1 x, inPre01Seed_lt hth hkey s0 s1 x⟩).val)} := by
   classical
   intro s0 s1 S x Zfc θ
   have hθ0 : θ 0 = s0 := Function.update_of_ne (by decide) _ θ₀
@@ -884,12 +884,12 @@ private theorem sPref_card_le_of_seed2 {c U n_max : ℕ} (hth : kickThreshold c 
     (encodeKey_fac_eq_facOfSeed0 hs5 θ u.val).symm.trans
       (hf.trans (hx01 ▸ encodeKey_fac_eq_facOfSeed0 hs5 θ x))
   have hc' : cLoc01Seed hs5 (θ 0) (θ 1) u.val = cLoc01Seed hs5 (θ 0) (θ 1) x :=
-    (encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ u.val).symm.trans
-      (hc.trans (hx01 ▸ encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ x))
+    (encodeKey_cLocal_eq_cLoc01Seed hth θ u.val).symm.trans
+      (hc.trans (hx01 ▸ encodeKey_cLocal_eq_cLoc01Seed hth θ x))
   have hxor := (sPref_same_bucket_iff hth hkey hs5 θ u.val x hf' hc').mp (hx01 ▸ hsp)
   have hpre (v : Fin U) : (⟨inPre01Seed hs5 (θ 0) (θ 1) v,
-      inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) v⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) =
-      ⟨inPre01Seed hs5 s0 s1 v, inPre01Seed_lt hth hkey hs5 s0 s1 v⟩ :=
+      inPre01Seed_lt hth hkey (θ 0) (θ 1) v⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) =
+      ⟨inPre01Seed hs5 s0 s1 v, inPre01Seed_lt hth hkey s0 s1 v⟩ :=
     Fin.ext (congr_arg₂ (fun a b => inPre01Seed hs5 a b v) hθ0 hθ1)
   refine Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, ?_⟩
   rw [← hpre u.val, ← hpre x, ← hθ2]
@@ -972,7 +972,7 @@ private theorem sPref_fiber_seed2_le {c U n_max : ℕ} (hth : kickThreshold c �
   let S := SOf s0 s1
   let x := xOf s0 s1
   let toW₂ (u : Fin U) : Fin (2 ^ SuccinctWhp.w0Whp U) :=
-    ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩
+    ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩
   let Zfc := insert x (S.filter fun u => facOfSeed0 hs5 s0 u = facOfSeed0 hs5 s0 x ∧
     cLoc01Seed hs5 s0 s1 u = cLoc01Seed hs5 s0 s1 x)
   let W₂ := Zfc.image toW₂
@@ -1051,9 +1051,11 @@ private theorem sPrefUpdateWork_inv {c U n_max : ℕ}
   update_simp [Cond]
   simp only [encodeKey_update_eq (j := 25) (by decide) θ sd]
 
-/-- **Expected Zone-1 bucket-rebuild subset work (`z2CapKick` capacity, all `U`)**:
-conditioned on `cubbyLoad ≤ 6 * cubbySize n_max` and `#B ≤ z2CapKick c n_max`, the expected
-subset-supremum work `bktSubWork 25 B` is at most `13500`. -/
+/-- **Expected Zone-1 bucket-rebuild subset work (`z2CapKick` capacity, all `U`)**: for the
+indicator-truncated (gated) work that equals `bktSubWork 25 B` when
+`cubbyLoad ≤ 6 * cubbySize n_max`, `2 ≤ #B`, and `#B ≤ z2CapKick c n_max` and `0` otherwise, the
+unnormalized expectation `𝔼[bktSubWork 25 B · 𝟙_{Cond}]` is at most `13500` (without dividing by
+`ℙ[Cond]` or requiring `0 < ℙ[Cond]`). -/
 theorem expect_sPrefUpdateWork_z2Cap_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (SOf : SingleKickSeed c U n_max → SingleKickSeed c U n_max → Finset (Fin U))
     (xOf : SingleKickSeed c U n_max → SingleKickSeed c U n_max → Fin U) :
@@ -1095,7 +1097,7 @@ theorem expect_sPrefUpdateWork_z2Cap_le {c U n_max : ℕ} (hth : kickThreshold c
         refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans hc_le
         update_simp
         rw [encodeKey_fac_eq_facOfSeed0 hs5, encodeKey_fac_eq_facOfSeed0 hs5,
-          encodeKey_cLocal_eq_cLoc01Seed hth hs5, encodeKey_cLocal_eq_cLoc01Seed hth hs5]
+          encodeKey_cLocal_eq_cLoc01Seed hth, encodeKey_cLocal_eq_cLoc01Seed hth]
         rfl
       exact (expect_ite_eq_zero_of_false _ hnf).le.trans (by norm_num)
   · refine (Finset.expect_le_expect fun θ _ => ?_).trans_eq (Fintype.expect_const _)
@@ -1107,9 +1109,11 @@ theorem expect_sPrefUpdateWork_z2Cap_le {c U n_max : ℕ} (hth : kickThreshold c
         _ ≤ 13500 := by norm_num
     · norm_num
 
-/-- **Expected Zone-1 bucket-rebuild subset work (`bktCapKick` capacity, all `U`)**:
-conditioned on `cubbyLoad ≤ 6 * cubbySize n_max` and `#B ≤ bktCapKick n_max`, the expected
-subset-supremum work `bktSubWork 25 B` is at most `13500`. -/
+/-- **Expected Zone-1 bucket-rebuild subset work (`bktCapKick` capacity, all `U`)**: for the
+indicator-truncated (gated) work that equals `bktSubWork 25 B` when
+`cubbyLoad ≤ 6 * cubbySize n_max`, `2 ≤ #B`, and `#B ≤ bktCapKick n_max` and `0` otherwise, the
+unnormalized expectation `𝔼[bktSubWork 25 B · 𝟙_{Cond}]` is at most `13500` (without dividing by
+`ℙ[Cond]` or requiring `0 < ℙ[Cond]`). -/
 theorem expect_sPrefUpdateWork_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (SOf : SingleKickSeed c U n_max → SingleKickSeed c U n_max → Finset (Fin U))
     (xOf : SingleKickSeed c U n_max → SingleKickSeed c U n_max → Fin U) :
@@ -1422,9 +1426,11 @@ private theorem z2_fiber_seed24_le {c U n_max : ℕ} (hth : kickThreshold c ≤ 
     z2_card_le_of_seed24 hth hs3 hsub_le_b Z2Of hZ2_24 xOf hx_24 θ₀ α t1 t2).trans (by norm_num)
 
 /-- **Expected Zone-2 bucket-rebuild subset work (`≤ 160`, all `U`)**: for any `(24, 26)`-invariant
-Zone-2 candidate set `Z2Of θ` and target key `xOf θ`, conditioned on facility load
-`≤ 4 * (slabScale n_max) ^ 10` and `2 ≤ #B ≤ z2CapKick c n_max`, the expected subset-supremum
-work `bktSubWork 26 B` is at most `160`. -/
+Zone-2 candidate set `Z2Of θ` and target key `xOf θ`, for the indicator-truncated (gated) work that
+equals `bktSubWork 26 B` when facility load `≤ 4 * (slabScale n_max) ^ 10` and
+`2 ≤ #B ≤ z2CapKick c n_max` and `0` otherwise, the unnormalized expectation
+`𝔼[bktSubWork 26 B · 𝟙_{Cond}]` is at most `160` (without dividing by `ℙ[Cond]` or requiring
+`0 < ℙ[Cond]`). -/
 theorem expect_z2UpdateWork_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U))
     (hZ2_24 : ∀ θ sd, Z2Of (Function.update θ 24 sd) = Z2Of θ)

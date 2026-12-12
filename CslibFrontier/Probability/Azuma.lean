@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.HoeffdingStep
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -53,9 +51,8 @@ outside this finite-horizon `PMF` model.
 
 * `Cslib.Probability.PMF.seqProcess_apply`: explicit trajectory mass as the product of conditional
   transition probabilities along prefixes.
-* `Cslib.Probability.PMF.summable_toReal_mul_of_abs_le`,
-  `Cslib.Probability.PMF.tsum_toReal_seqProcess_step`: summability of bounded observables and
-  one-step conditional expectation decomposition along `seqProcess`.
+* `Cslib.Probability.PMF.tsum_toReal_seqProcess_step`: one-step conditional expectation
+  decomposition along `seqProcess`.
 * `Cslib.Probability.PMF.seqProcess_mul_exp_le`: supermartingale exponential moment bound along
   `seqProcess`.
 * `Cslib.Probability.PMF.seqProcess_ge_le`, `Cslib.Probability.PMF.seqProcess_le_le`,
@@ -124,19 +121,6 @@ theorem seqProcess_apply (step : ∀ t : ℕ, (Fin t → α) → PMF α) :
     conv_lhs => rw [← Fin.snoc_init_self h]
     rw [seqProcess_snoc, seqProcess_apply step n (Fin.init h), Fin.prod_univ_castSucc]
     congr 1
-
-/-- Any real observable bounded on `p.support` is summable against `(p ·).toReal`. -/
-theorem summable_toReal_mul_of_abs_le (p : PMF α) (f : α → ℝ)
-    {C : ℝ} (hC : ∀ x ∈ p.support, |f x| ≤ C) :
-    Summable fun x => (p x).toReal * f x := by
-  obtain ⟨x₀, hx₀⟩ := p.support_nonempty
-  have hC0 : 0 ≤ C := (abs_nonneg (f x₀)).trans (hC x₀ hx₀)
-  refine Summable.of_norm_bounded ((summable_toReal p).mul_right C) fun x => ?_
-  classical
-  by_cases hx : x ∈ p.support
-  · rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    exact mul_le_mul_of_nonneg_left (hC x hx) ENNReal.toReal_nonneg
-  · rw [(p.apply_eq_zero_iff x).mpr hx, ENNReal.toReal_zero, zero_mul, zero_mul, norm_zero]
 
 /-- One-step expectation decomposition along `seqProcess`: averaging a bounded observable
 `g : (Fin (n + 1) → α) → ℝ` over `n + 1` steps averages over the first `n` steps and then over
