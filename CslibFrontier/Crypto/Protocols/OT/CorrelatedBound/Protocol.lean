@@ -657,16 +657,6 @@ private theorem indepUniform_of_idealJoint_bind_uniform
   rw [hr a b, PMF.map_comp]
   exact congrArg (PMF.map · _) (funext fun v => hproj a b v)
 
-private theorem mutualInfo_map_prodMap {α α' β β' : Type*}
-    [Finite α] [Finite α'] [Finite β] [Finite β']
-    (p : PMF (α × β)) {e₁ : α → α'} {e₂ : β → β'}
-    (he₁ : Function.Injective e₁) (he₂ : Function.Injective e₂) :
-    mutualInfo (p.map (Prod.map e₁ e₂)) = mutualInfo p := by
-  rw [show (Prod.map e₁ e₂ : α × β → α' × β') = fun x => (e₁ x.1, e₂ x.2) from rfl,
-    mutualInfo_map_congr p (fun x => e₁ x.1) he₂ (fun _ _ => rfl),
-    ← mutualInfo_map_swap, PMF.map_comp]
-  exact (mutualInfo_map_congr p Prod.snd he₁ (fun _ _ => rfl)).trans (mutualInfo_map_swap p)
-
 /-- Reparameterize `idealROT k` by Bob's output `rb : Fin k → Bool × Bool` and Alice's unselected
 bit `ub : Fin k → Bool`: given `(rb j).1` and `(rb j).2`, Alice's pair is
 `if (rb j).1 then (ub j, (rb j).2) else ((rb j).2, ub j)`. -/
