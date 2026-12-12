@@ -50,7 +50,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -307,8 +306,6 @@ private theorem linAppend {α : Type} {eX : α ↪ List Bool} {g₁ g₂ : α �
       (fun x => (eX x).length) (fun x => (eX x).length) :=
   (h₁.bitsAppend' h₂).mono (T' := fun x => (eX x).length)
     (S' := fun x => (eX x).length) 2 (fun _ => by omega) (fun _ => by omega)
-
-private abbrev eCfgOut : SCfg × List ℕ ↪ List Bool := encProd eCfg (encList encUnary)
 
 private theorem honest_cfg_bounds {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (M : MultiTapeTM k Bool State) {y : List Bool} {b : Bool} {T s : ℕ}

@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.Exposure
+public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Foundations.BooleanAnalysis.LocalExtrema
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import Mathlib.Algebra.Group.Fin.Basic
+import CslibFrontier.Probability.KLocality.Energy
+import CslibFrontier.Probability.KLocality.Exposure
 import Mathlib.Data.Fintype.Sigma
 
 /-!
@@ -30,18 +31,18 @@ each hidden string can cover.
 
 ## Main results
 
-* `card_le_of_localizationComplexity_product_le` bounds the number of blocks by
-  `4 ^ (d - 1) * (q ^ 2 * 2 ^ m) ^ d` where `d = 2 ^ k` and m is the bit budget.
+* `Cslib.BitString.card_le_of_localizationComplexity_product_le` bounds the number of blocks by
+  `4 ^ (d - 1) * (q ^ 2 * 2 ^ m) ^ d` where `d = 2 ^ k` and `m` is the bit budget.
   Thus the cost grows at least logarithmically for fixed order and alphabet.
   No independence or separation of the hidden bits by block is required.
-* `IsKLocal.support_ncard_product_le` bounds the number of supported pairs
-  of visible and hidden words. This counts every extension.
-* `support_ncard_le_of_localizationComplexity_le` gives a density bound even
-  when some product words are missing. For equal factor sizes, keeping a
-  fraction ρ loses at most log₂(1/ρ) bits from the full product lower bound.
-  The distribution still has to be supported inside the product.
+* `Cslib.BitString.IsKLocal.support_ncard_product_le` bounds the number of supported pairs
+  of visible and hidden words, counting every extension.
+* `Cslib.BitString.support_ncard_le_of_localizationComplexity_le` gives a density bound even
+  when some product words are missing. For equal factor sizes, keeping a fraction `ρ` loses at
+  most `log₂(1/ρ)` bits from the full product lower bound. The distribution still has to be
+  supported inside the product.
 
-This is a direct argument in the framework of
+This is an original quantitative direct-product bound in the localization-complexity framework of
 [Schlesinger and Grochow][SchlesingerGrochow2026].
 -/
 
@@ -123,33 +124,25 @@ private theorem exists_raise [DecidableEq J]
   let φ (b : ι → Bool) :=
     Sum.elim (fun ji : J × ι => if ji.1 = j then b ji.2 else (u ji.1 (x ji.1)).val ji.2) y
   by_contra! hle
-  apply h j
-  apply isKLocal_uniformOfFinset_of_energy (S j) (hs j) (E := fun b => E (φ b)) _
-    (fun b => hn _)
-  · intro b
-    constructor
-    · intro hb
-      simpa only [φ, Sum.elim_inl, ite_true] using hout _ hb j
-    intro hb
+  refine h j (isKLocal_uniformOfFinset_of_energy (S j) (hs j) (E := fun b => E (φ b))
+    ?_ (fun _ => hn _) fun b => ⟨?_, ?_⟩)
+  · refine comp_mem_lowDegree (φ := φ) ?_ hd
+    rintro (⟨t, i⟩ | i)
+    · by_cases ht : t = j
+      · simpa only [φ, Sum.elim_inl, ite_eq_left ht] using bitVal_mem_lowDegree (R := ℝ) i
+      simpa only [φ, Sum.elim_inl, ite_eq_right ht] using
+        const_mem_lowDegree (ι := ι) 1 (bitVal ℝ ((u t (x t)).val i))
+    exact const_mem_lowDegree 1 (bitVal ℝ (y i))
+  · exact fun hb => by simpa only [φ, Sum.elim_inl, ite_true] using hout _ hb j
+  · intro hb
     obtain ⟨a, ha⟩ := hu j ⟨b, hb⟩
     have heq : φ b =
         Sum.elim (fun ji : J × ι => (u ji.1 (update x j a ji.1)).val ji.2) y := by
-      unfold φ
-      congr 1
-      funext ⟨t, i⟩
-      by_cases ht : t = j
-      · subst t
-        simp only [update_self, ha, ite_true]
-      simp only [update_of_ne ht, ite_eq_right ht]
-    rw [heq]
-    exact le_antisymm (hle a) (hn _)
-  apply comp_mem_lowDegree (φ := φ) _ hd
-  rintro (⟨t, i⟩ | i)
-  · by_cases ht : t = j
-    · simpa only [φ, Sum.elim_inl, ite_eq_left ht] using bitVal_mem_lowDegree (R := ℝ) i
-    simpa only [φ, Sum.elim_inl, ite_eq_right ht] using
-      const_mem_lowDegree (ι := ι) 1 (bitVal ℝ ((u t (x t)).val i))
-  exact const_mem_lowDegree 1 (bitVal ℝ (y i))
+      refine congrArg (fun g => Sum.elim g y) (funext fun ⟨t, i⟩ => ?_)
+      rcases eq_or_ne t j with rfl | ht
+      · simp only [ite_true, update_self, ha]
+      · simp only [ite_eq_right ht, update_of_ne ht]
+    exact le_antisymm (heq ▸ hle a) (hn _)
 
 private def readBlocks (u : ∀ j, Fin q → ↥(S j)) (x : J → Fin q) (ji : J × ι) : Bool :=
   (u ji.1 (x ji.1)).val ji.2
@@ -174,10 +167,8 @@ private theorem exists_scores [Fintype J] [DecidableEq J] [NeZero q]
   let f (y : BitString l) (x : J → Fin q) := E (Sum.elim (readBlocks u x) y)
   have hf (d : Fin q) (y : BitString l) :
       (fun x => -f y x) ∈ interactions (reflectBlock d) univ (k + 1) := by
-    apply Submodule.neg_mem _ (x := f y)
-    apply interactions_of_mem_lowDegree (fun j a => (u j a).val)
-      (E := fun b => E (Sum.elim b y)) _ d
-    apply comp_mem_lowDegree (φ := fun b => Sum.elim b y) _ hd
+    refine Submodule.neg_mem _ (interactions_of_mem_lowDegree (fun j a => (u j a).val)
+      (E := fun b => E (Sum.elim b y)) (comp_mem_lowDegree ?_ hd) d)
     rintro (i | i)
     · exact bitVal_mem_lowDegree i
     exact const_mem_lowDegree 1 (bitVal ℝ (y i))
@@ -199,34 +190,30 @@ theorem IsKLocal.support_ncard_product_le [Finite J] {r : PMF (J × ι ⊕ Fin l
       4 ^ (2 ^ k - 1) * (q ^ 2 * 2 ^ l * q ^ Nat.card J) ^ (2 ^ k) := by
   classical
   let := Fintype.ofFinite J
-  cases isEmpty_or_nonempty J with
-  | inl hJ => simp
-  | inr hJ =>
-    have : NeZero q :=
-      ⟨(lt_of_lt_of_le (card_pos.mpr (hs hJ.some)) (hsize hJ.some)).ne'⟩
-    obtain ⟨u, F, hu, hF, hx⟩ := exists_scores h hsize hr hout
-    let X (y : BitString l) := univ.filter fun x => Sum.elim (readBlocks u x) y ∈ r.support
-    have hb := sum_card_pow_le reflectBlock F reflectBlock_involutive reflectBlock_commute
-      hF X (fun y x hmem => hx x y (mem_filter.mp hmem).2)
-    have hc : r.support.ncard ≤ ∑ y, (X y).card := by
-      let g (a : Σ y, ↥(X y)) : ↥r.support :=
-        ⟨Sum.elim (readBlocks u a.2.val) a.1, (mem_filter.mp a.2.property).2⟩
-      have hg : Surjective g := by
-        rintro ⟨w, hw⟩
-        choose x he using fun j => hu j ⟨_, hout w hw j⟩
-        have ew : Sum.elim (readBlocks u x) (w ∘ Sum.inr) = w := by
-          funext a
-          rcases a with ⟨j, i⟩ | i
-          · simp only [Sum.elim_inl, readBlocks, he]
-          rfl
-        refine ⟨⟨w ∘ Sum.inr, x, mem_filter.mpr ⟨mem_univ _, ?_⟩⟩, Subtype.ext ew⟩
-        rwa [ew]
-      have hgcard := Nat.card_le_card_of_surjective g hg
-      rw [Nat.card_coe_set_eq, Nat.card_sigma] at hgcard
-      simpa only [Nat.card_eq_fintype_card, Fintype.card_coe] using hgcard
-    rw [Nat.card_eq_fintype_card]
-    simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hb
-    exact (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hc _)).trans hb
+  rcases isEmpty_or_nonempty J with hJ | ⟨⟨j₀⟩⟩
+  · simp
+  have : NeZero q := ⟨(lt_of_lt_of_le (card_pos.mpr (hs j₀)) (hsize j₀)).ne'⟩
+  obtain ⟨u, F, hu, hF, hx⟩ := exists_scores h hsize hr hout
+  let X (y : BitString l) := univ.filter fun x => Sum.elim (readBlocks u x) y ∈ r.support
+  have hb := sum_card_pow_le reflectBlock F reflectBlock_involutive reflectBlock_commute
+    hF X (fun y x hmem => hx x y (mem_filter.mp hmem).2)
+  have hc : r.support.ncard ≤ ∑ y, (X y).card := by
+    let g (a : Σ y, ↥(X y)) : ↥r.support :=
+      ⟨Sum.elim (readBlocks u a.2.val) a.1, (mem_filter.mp a.2.property).2⟩
+    have hg : Surjective g := by
+      rintro ⟨w, hw⟩
+      choose x he using fun j => hu j ⟨_, hout w hw j⟩
+      have ew : Sum.elim (readBlocks u x) (w ∘ Sum.inr) = w := by
+        have hrb : readBlocks u x = w ∘ Sum.inl :=
+          funext fun ⟨j, i⟩ => congrFun (congrArg Subtype.val (he j)) i
+        rw [hrb, Sum.elim_comp_inl_inr]
+      exact ⟨⟨w ∘ Sum.inr, x, mem_filter.mpr ⟨mem_univ _, ew.symm ▸ hw⟩⟩, Subtype.ext ew⟩
+    have hgcard := Nat.card_le_card_of_surjective g hg
+    rw [Nat.card_coe_set_eq, Nat.card_sigma] at hgcard
+    simpa only [Nat.card_eq_fintype_card, Fintype.card_coe] using hgcard
+  rw [Nat.card_eq_fintype_card]
+  simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hb
+  exact (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hc _)).trans hb
 
 /-- **Direct products with deletions.** The visible support can be any subset
 of the product. The bound charges the actual number of supported words.
@@ -256,26 +243,20 @@ theorem card_le_of_localizationComplexity_product_le [Finite J]
     Nat.card J ≤ 4 ^ (2 ^ k - 1) * (q ^ 2 * 2 ^ m) ^ (2 ^ k) := by
   classical
   let := Fintype.ofFinite J
-  cases isEmpty_or_nonempty J with
-  | inl hJ => simp
-  | inr hJ =>
-    have : NeZero q :=
-      ⟨(lt_of_lt_of_le (card_pos.mpr (hs hJ.some)) (hsize hJ.some)).ne'⟩
-    obtain ⟨l, hl, r, hr, rfl⟩ := localizationComplexity_le_iff.mp hm
-    rw [PMF.support_map] at hp
-    obtain ⟨u, F, _, hF, hscore⟩ := exists_scores h hsize hr
-      (fun w hw => (hp _).mp ⟨w, hw, rfl⟩)
-    have hx (x : J → Fin q) : ∃ y, (Fintype.card J : ℝ) ≤
-        ∑ d, score (reflectBlock d) univ (F y) x := by
-      obtain ⟨z, hmem, he⟩ := (hp (readBlocks u x)).mpr fun j => (u j (x j)).property
-      refine ⟨z ∘ Sum.inr, hscore _ _ ?_⟩
-      rw [← he]
-      convert hmem using 1
-      funext i
-      cases i <;> rfl
-    have hb := card_le_of_cover reflectBlock F reflectBlock_involutive reflectBlock_commute hF hx
-    rw [Nat.card_eq_fintype_card]
-    simp only [Fintype.card_fin, Fintype.card_fun, Fintype.card_bool] at hb
-    exact hb.trans (by gcongr)
+  rcases isEmpty_or_nonempty J with hJ | ⟨⟨j₀⟩⟩
+  · simp
+  have : NeZero q := ⟨(lt_of_lt_of_le (card_pos.mpr (hs j₀)) (hsize j₀)).ne'⟩
+  obtain ⟨l, hl, r, hr, rfl⟩ := localizationComplexity_le_iff.mp hm
+  rw [PMF.support_map] at hp
+  obtain ⟨u, F, _, hF, hscore⟩ := exists_scores h hsize hr
+    (fun w hw => (hp _).mp ⟨w, hw, rfl⟩)
+  have hx (x : J → Fin q) : ∃ y, (Fintype.card J : ℝ) ≤
+      ∑ d, score (reflectBlock d) univ (F y) x := by
+    obtain ⟨z, hmem, he⟩ := (hp (readBlocks u x)).mpr fun j => (u j (x j)).property
+    exact ⟨z ∘ Sum.inr, hscore _ _ (by simpa only [← he, Sum.elim_comp_inl_inr] using hmem)⟩
+  have hb := card_le_of_cover reflectBlock F reflectBlock_involutive reflectBlock_commute hF hx
+  rw [Nat.card_eq_fintype_card]
+  simp only [Fintype.card_fin, Fintype.card_fun, Fintype.card_bool] at hb
+  exact hb.trans (by gcongr)
 
 end Cslib.BitString

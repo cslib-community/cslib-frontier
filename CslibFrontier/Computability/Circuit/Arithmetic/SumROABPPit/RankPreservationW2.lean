@@ -18,13 +18,6 @@ public import Mathlib.RingTheory.Localization.FractionRing
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.ConcentrationW2
 import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.HittingLemmas
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Algebra.MvPolynomial.Supported
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.RingTheory.AlgebraicIndependent.Defs
 import Mathlib.RingTheory.MvPolynomial.Tower
 
 /-!
@@ -928,7 +921,7 @@ private theorem prod_rank_one_of_list {E : Type*} [Field E] {n d : ℕ}
               rw [Matrix.mul_assoc]; exact (rank_eq_of_isUnit_mul_left hU_unit).trans hMch.left
     intro hs hr hm hne'; obtain ⟨M, hMne, hMprod, hMr, hMch, _⟩ := haux l a hs hr hm hne'
     rw [← hMprod]
-    exact (rank_list_prod_eq_of_adjacent M hMne hMr (List.isChain_iff_getElem.mp hMch)).left
+    exact (rank_list_prod_eq_iff_isChain M hMne hMr).mpr hMch
   exact hbuild t₀ rest hsort hr1 hmid hne
 
 /-- **Width-2 padded interval rank preservation (all fields `F`):** Over **every** field `F` and

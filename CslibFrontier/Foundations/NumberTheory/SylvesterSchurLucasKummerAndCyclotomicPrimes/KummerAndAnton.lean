@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Choose.Multinomial
 public import Mathlib.Data.Nat.Digits.Defs
 public import Mathlib.Data.Nat.PadicValNat
 
+import CslibFrontier.Foundations.Data.Nat.DigitSum
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.NumberTheory.Wilson
@@ -98,12 +99,6 @@ private theorem padicValNat_eq_factorization {p : ℕ} (hp : p.Prime) (n : ℕ) 
     padicValNat p n = n.factorization p := by
   rw [Nat.padicValNat_def, Nat.multiplicity_eq_factorization hp]
 
-private theorem digits_sum_rec {p : ℕ} (hp : 2 ≤ p) (x : ℕ) :
-    (Nat.digits p x).sum = x % p + (Nat.digits p (x / p)).sum := by
-  rcases Nat.eq_zero_or_pos x with rfl | hx
-  · simp
-  · rw [Nat.digits_def' hp hx, List.sum_cons]
-
 private theorem kummerCarryAux_succ_of_two_le {p : ℕ} (hp : 2 ≤ p) (k m n c : ℕ) :
     kummerCarryAux p (k + 1) m n c =
       (if p ≤ m % p + n % p + c then 1 else 0) +
@@ -167,8 +162,8 @@ private theorem kummerCarryAux_digit_sum {p : ℕ} (hp : 2 ≤ p) :
         omega
     -- Apply the induction hypothesis to the shifted summands.
     have hih := ih (m / p) (n / p) c' hc' hstep_le
-    rw [digits_sum_rec hp (m + n + c), digits_sum_rec hp m, digits_sum_rec hp n, hdiv_add,
-      Nat.mul_add]
+    rw [Nat.sum_digits_eq_mod_add_div p (m + n + c), Nat.sum_digits_eq_mod_add_div p m,
+      Nat.sum_digits_eq_mod_add_div p n, hdiv_add, Nat.mul_add]
     have hpc' : (p - 1) * c' + c' = p * c' := by
       rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega)]
     omega
@@ -346,7 +341,7 @@ private theorem card_and_sub_eq_zero (n : ℕ) :
     · set q := n / 2
       have hih := ih q (Nat.div_lt_self hn (by decide))
       have hdig : (Nat.digits 2 n).sum = n % 2 + (Nat.digits 2 q).sum :=
-        digits_sum_rec (by decide) n
+        Nat.sum_digits_eq_mod_add_div 2 n
       clear ih
       rcases Nat.mod_two_eq_zero_or_one n with hpar | hpar
       · -- Even `n`: every valid `k` must be even, giving a bijection `k ↦ k / 2`.
@@ -463,7 +458,7 @@ private theorem padicValNat_factorial_step (n : ℕ) :
   have h2 := Nat.sub_one_mul_factorization_factorial (n := n / p) hp
   have hd1 := Nat.digit_sum_le p n
   have hd2 := Nat.digit_sum_le p (n / p)
-  have hrec := digits_sum_rec hp.two_le n
+  have hrec := Nat.sum_digits_eq_mod_add_div p n
   have hdm := Nat.div_add_mod n p
   have hp1 : 0 < p - 1 := Nat.sub_pos_of_lt hp.one_lt
   have hmul : (p - 1) * n.factorial.factorization p =
