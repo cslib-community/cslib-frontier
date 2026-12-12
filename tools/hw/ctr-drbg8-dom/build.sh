@@ -3,7 +3,8 @@
 #   RTL -> sv2v -> Yosys synth_ice40 with keep_hierarchy (synth.ys) -> share_check.py
 #   -> nextpnr-ice40 (placement, routing, timing) -> icetime (timing of the placed design).
 # Usage: build.sh [output-directory]. Needs sv2v, yosys, python3, nextpnr-ice40 and icetime
-# (icestorm). The build stops after the timing reports.
+# (icestorm). The build stops after the timing reports: the placed design (`.asc`) is a
+# temporary for icetime, deleted right after it, and no bitstream is made.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 up="$here/../opentitan-aes/upstream"
@@ -21,6 +22,8 @@ cat share_check.txt
 nextpnr-ice40 --hx8k --package ct256 --json flat.json --asc ctr_drbg8_dom.asc \
     --pcf-allow-unconstrained --seed 1 --report nextpnr_report.json -l nextpnr.log --quiet
 icetime -d hx8k -P ct256 -t -r icetime.rpt ctr_drbg8_dom.asc > icetime.log 2>&1 || true
+# the placed design is only icetime's input: deleted at once, and no bitstream is packed
+rm -f ctr_drbg8_dom.asc
 {
     yosys -V | head -n 1
     nextpnr-ice40 --version 2>&1 | head -n 1
