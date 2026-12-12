@@ -13909,6 +13909,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDra
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Pasting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.HenselLift
+public import CslibFrontier.Foundations.Combinatorics.Additive.ExactPollard
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Input
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeProgram
