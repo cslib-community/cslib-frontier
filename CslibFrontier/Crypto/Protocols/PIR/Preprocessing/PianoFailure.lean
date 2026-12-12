@@ -530,21 +530,6 @@ private theorem sum_uniform_indicator_fst (j : Chunk) :
   push_cast
   field_simp
 
-/-- Rewrites the multiplicative Chernoff exponent `δ² μ / (2 + δ)` with `δ = (M₂ + 1 - μ) / μ`
-as `(M₂ + 1 - μ)² / (M₂ + 1 + μ)`. -/
-theorem chernoff_ratio_exponent_eq {μ M₂ : ℝ} (hμ : 0 < μ) :
-    ((M₂ + 1 - μ) / μ) ^ 2 * μ / (2 + (M₂ + 1 - μ) / μ) =
-      (M₂ + 1 - μ) ^ 2 / (M₂ + 1 + μ) := by
-  let Δ : ℝ := M₂ + 1 - μ
-  let δ : ℝ := Δ / μ
-  have hΔ : Δ = δ * μ := (div_mul_cancel₀ Δ hμ.ne').symm
-  have hden : M₂ + 1 + μ = (2 + δ) * μ := by
-    have hmul : (1 + δ) * μ = M₂ + 1 := by
-      simp [δ, Δ, add_mul, div_mul_cancel₀ _ hμ.ne']
-    linarith
-  change δ ^ 2 * μ / (2 + δ) = Δ ^ 2 / (M₂ + 1 + μ)
-  rw [hΔ, hden, mul_pow, sq μ, ← mul_assoc, mul_div_mul_right _ _ hμ.ne']
-
 private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
     (hM₂ : (Q : ℝ) / Fintype.card Chunk ≤ (M₂ : ℝ) + 1) :
     ((ProbComp.eval (OracleComp.replicate Q (ProbComp.uniform (Chunk × Offset)))).toOuterMeasure
@@ -589,7 +574,8 @@ private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
   rw [hev]
   have hch := Probability.PMF.pi_sum_ge_one_add_mul
     (fun _ : Fin Q => PMF.uniformOfFintype (Chunk × Offset)) score hscore hmean.le hδ_nn
-  exact hch.trans_eq (congrArg (fun x => Real.exp (-x)) (chernoff_ratio_exponent_eq hμ_pos))
+  exact hch.trans_eq (congrArg (fun x => Real.exp (-x))
+    (Probability.PMF.chernoff_ratio_exponent_eq hμ_pos (hμ_pos.le.trans hM₂)))
 
 omit [Nonempty Chunk] in
 /-- Shared union-bound step for ideal-random-set Piano failure over any length-`Q` query-list
