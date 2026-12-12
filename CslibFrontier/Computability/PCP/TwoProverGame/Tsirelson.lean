@@ -150,6 +150,26 @@ on question `1`. -/
 noncomputable def chshBobObservable (y : Bool) : Matrix Bool Bool ℂ :=
   ((√2 / 2 : ℝ) : ℂ) • bif y then pauliZ - pauliX else pauliZ + pauliX
 
+theorem chshAliceObservable_apply (x a b : Bool) :
+    chshAliceObservable x a b =
+      bif x then (if a = !b then 1 else 0) else (if a = b then (if a then -1 else 1) else 0) := by
+  cases x
+  · simp [chshAliceObservable]
+  · simp [chshAliceObservable]
+
+theorem chshAliceObservable_anticommute :
+    chshAliceObservable false * chshAliceObservable true =
+      -(chshAliceObservable true * chshAliceObservable false) := by
+  rw [chshAliceObservable, chshAliceObservable]
+  exact pauliZ_mul_pauliX
+
+theorem chshBobObservable_eq (y : Bool) :
+    chshBobObservable y =
+      ((√2 / 2 : ℝ) : ℂ) •
+        bif y then chshAliceObservable false - chshAliceObservable true
+        else chshAliceObservable false + chshAliceObservable true := by
+  rfl
+
 theorem isHermitian_chshAliceObservable (x : Bool) : (chshAliceObservable x).IsHermitian := by
   cases x
   exacts [pauliZ_isHermitian, pauliX_isHermitian]

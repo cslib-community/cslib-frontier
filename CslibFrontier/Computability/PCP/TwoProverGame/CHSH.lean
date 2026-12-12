@@ -42,13 +42,13 @@ randomness. Its entangled value `cos²(π/8)` is in
   strategies*][CleveHoyerTonerWatrous2004]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.PCP.TwoProverGame
 
 /-- The **CHSH game** [Cleve, Høyer, Toner, Watrous, §3.1][CleveHoyerTonerWatrous2004]: uniform
 questions `x, y`, accepted when `a xor b = x && y`. -/
-@[expose] noncomputable def chsh : TwoProverGame Bool Bool Bool Bool where
+noncomputable def chsh : TwoProverGame Bool Bool Bool Bool where
   questions := Cslib.Probability.PMF.uniformOfFintype (Bool × Bool)
   accepts x y a b := (a ^^ b) = (x && y)
 

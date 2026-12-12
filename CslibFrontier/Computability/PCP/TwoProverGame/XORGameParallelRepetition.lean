@@ -7,13 +7,14 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameGrothendieck
 public import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Topology.Instances.Matrix
 
 /-!
 # Perfect parallel repetition for entangled XOR games (CSUU)
@@ -595,24 +596,6 @@ theorem sdpDualFeasible.rescale [Finite X] [Finite Y]
 ([Cleve, Slofstra, Unger, Upadhyay, §3][CleveSlofstraUngerUpadhyay2008]):
 any dual certificate with objective at most `t > 0` rescales to a balanced certificate with
 `∑ a' ≤ t` and `∑ b' ≤ t`. -/
-private theorem sq_le_mul_of_quad_nonneg {a b w : ℝ} (hb : 0 ≤ b)
-    (hq : ∀ s : ℝ, 0 ≤ a + b * s ^ 2 - 2 * w * s) : w ^ 2 ≤ a * b := by
-  by_cases hb0 : b = 0
-  · subst hb0
-    by_contra hw
-    have hw0 : w ≠ 0 := by intro h; simp [h] at hw
-    have h0 := hq ((a + 1) / (2 * w))
-    have hmul : 2 * w * ((a + 1) / (2 * w)) = a + 1 := by field_simp [hw0]
-    linarith
-  · have h0 := mul_le_mul_of_nonneg_left (hq (w / b)) hb
-    have hid : b * (a + b * (w / b) ^ 2 - 2 * w * (w / b)) = a * b - w ^ 2 := by
-      field_simp [hb0]; ring
-    linarith
-
-/-- **AM–GM dual balancing**
-([Cleve, Slofstra, Unger, Upadhyay, §3][CleveSlofstraUngerUpadhyay2008]):
-any dual certificate with objective at most `t > 0` rescales to a balanced certificate with
-`∑ a' ≤ t` and `∑ b' ≤ t`. -/
 theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
     (h : sdpDualFeasible W a b) {t : ℝ} (ht : 0 < t)
@@ -626,10 +609,14 @@ theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
   have hB_nn : 0 ≤ B := Finset.sum_nonneg fun y _ => h.nonneg_right y
   have hW_zero (h0 : A = 0 ∨ B = 0) : W = 0 := by
     ext x y
-    have hxy (s : ℝ) : 0 ≤ a x + b y * s ^ 2 - 2 * W x y * s := by
-      simpa [Pi.single_apply, mul_ite, ite_mul, ite_pow, mul_assoc] using
-        h.eval_nonneg (Pi.single (M := fun _ => ℝ) x (1 : ℝ)) (Pi.single (M := fun _ => ℝ) y s)
-    have hsq : W x y ^ 2 ≤ a x * b y := sq_le_mul_of_quad_nonneg (h.nonneg_right y) hxy
+    have hnorm := h.norm_apply_le_sqrt_mul_sqrt (Sum.inl x) (Sum.inr y)
+    simp only [sdpDualMat, Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₁₁,
+      Matrix.fromBlocks_apply₂₂, Matrix.neg_apply, Matrix.diagonal_apply_eq,
+      Real.norm_eq_abs, RCLike.re_to_real, abs_neg] at hnorm
+    have hsq : W x y ^ 2 ≤ a x * b y := by
+      have h2 := pow_le_pow_left₀ (abs_nonneg _) hnorm 2
+      rwa [sq_abs, mul_pow, Real.sq_sqrt (h.nonneg_left x),
+        Real.sq_sqrt (h.nonneg_right y)] at h2
     have hprod0 : a x * b y = 0 := by
       rcases h0 with hA0 | hB0
       · have hax := (Finset.sum_eq_zero_iff_of_nonneg fun x' _ => h.nonneg_left x').mp
@@ -713,10 +700,28 @@ private theorem continuous_bilinear_sphere (W : Matrix X Y ℝ) :
         (continuous_subtypeVal.comp ((continuous_apply x).comp continuous_fst))
         (continuous_subtypeVal.comp ((continuous_apply y).comp continuous_snd))
 
-theorem exists_bilinearOpt_attained [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) :
+private theorem bilinearOpt_eq_zero_of_isEmpty {X Y : Type*} [Fintype X] [Fintype Y]
+    (h : IsEmpty (X ⊕ Y)) (W : Matrix X Y ℝ) : bilinearOpt W = 0 := by
+  let Sph := Metric.sphere (0 : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) 1
+  have : Nonempty ((X → Sph) × (Y → Sph)) :=
+    ⟨(fun x => (h.elim (Sum.inl x)), fun y => (h.elim (Sum.inr y)))⟩
+  rw [bilinearOpt]
+  have h0 : ∀ p : (X → Sph) × (Y → Sph),
+      ∑ x : X, ∑ y : Y, W x y *
+        inner ℝ (p.1 x : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) (p.2 y) = 0 :=
+    fun _ => Finset.sum_eq_zero fun x _ => (h.elim (Sum.inl x))
+  simp only [h0, ciSup_const]
+
+theorem exists_bilinearOpt_attained (W : Matrix X Y ℝ) :
     ∃ (u : X → EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y))))
       (v : Y → EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))),
       (∀ x, ‖u x‖ = 1) ∧ (∀ y, ‖v y‖ = 1) ∧ sdpPrimalObj W u v = bilinearOpt W := by
+  rcases isEmpty_or_nonempty (X ⊕ Y) with hE | hXY
+  · refine ⟨fun x => hE.elim (Sum.inl x), fun y => hE.elim (Sum.inr y),
+      fun x => hE.elim (Sum.inl x), fun y => hE.elim (Sum.inr y), ?_⟩
+    rw [bilinearOpt_eq_zero_of_isEmpty hE]
+    exact Finset.sum_eq_zero fun x _ => hE.elim (Sum.inl x)
+  have : Nonempty (X ⊕ Y) := hXY
   let d := Fintype.card (X ⊕ Y)
   have hd_pos : 0 < d := Fintype.card_pos
   let Sph := Metric.sphere (0 : EuclideanSpace ℝ (Fin d)) 1
@@ -762,19 +767,21 @@ theorem sdpPrimalObj_le_bilinearOpt (W : Matrix X Y ℝ) {m : ℕ}
     Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by rw [hinner x y]
   exact hsum ▸ sdpPrimalObj_unit_le_bilinearOpt W u' v' hu' hv'
 
-theorem bilinearOpt_nonneg [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) : 0 ≤ bilinearOpt W := by
-  let d := Fintype.card (X ⊕ Y)
-  have hd_pos : 0 < d := Fintype.card_pos
-  let e : EuclideanSpace ℝ (Fin d) := EuclideanSpace.single ⟨0, hd_pos⟩ 1
-  have he : ‖e‖ = 1 := by simp [e]
-  have hpos := sdpPrimalObj_le_bilinearOpt W (fun _ => e) (fun _ => e)
-    (fun _ => he.le) (fun _ => he.le)
-  have hneg := sdpPrimalObj_le_bilinearOpt W (fun _ => -e) (fun _ => e)
-    (fun _ => by simpa [norm_neg] using he.le) (fun _ => he.le)
-  have hopp : sdpPrimalObj W (fun _ => -e) (fun _ => e) =
-      -sdpPrimalObj W (fun _ => e) (fun _ => e) := by
-    simp only [sdpPrimalObj, inner_neg_left, mul_neg, Finset.sum_neg_distrib]
-  linarith
+theorem bilinearOpt_nonneg (W : Matrix X Y ℝ) : 0 ≤ bilinearOpt W := by
+  by_cases hXY : Nonempty (X ⊕ Y)
+  · let d := Fintype.card (X ⊕ Y)
+    have hd_pos : 0 < d := Fintype.card_pos
+    let e : EuclideanSpace ℝ (Fin d) := EuclideanSpace.single ⟨0, hd_pos⟩ 1
+    have he : ‖e‖ = 1 := by simp [e]
+    have hpos := sdpPrimalObj_le_bilinearOpt W (fun _ => e) (fun _ => e)
+      (fun _ => he.le) (fun _ => he.le)
+    have hneg := sdpPrimalObj_le_bilinearOpt W (fun _ => -e) (fun _ => e)
+      (fun _ => by simpa [norm_neg] using he.le) (fun _ => he.le)
+    have hopp : sdpPrimalObj W (fun _ => -e) (fun _ => e) =
+        -sdpPrimalObj W (fun _ => e) (fun _ => e) := by
+      simp only [sdpPrimalObj, inner_neg_left, mul_neg, Finset.sum_neg_distrib]
+    linarith
+  · rw [bilinearOpt_eq_zero_of_isEmpty (not_nonempty_iff.mp hXY)]
 
 private theorem isCompact_traceOne_posSemidef (ι : Type*) [Fintype ι] :
     let Bset : Set ((ι × ι) → ℝ) :=
@@ -788,70 +795,42 @@ private theorem isCompact_traceOne_posSemidef (ι : Type*) [Fintype ι] :
     refine ⟨?_, ?_⟩
     · have hmat : toMat (c • Z₁ + d • Z₂) = c • toMat Z₁ + d • toMat Z₂ := by
         ext i j; simp [toMat]
-      rw [hmat]
-      exact (h1_psd.smul hc).add (h2_psd.smul hd)
+      exact hmat ▸ (h1_psd.smul hc).add (h2_psd.smul hd)
     · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib, ← Finset.mul_sum,
         h1_tr, h2_tr]
       linarith
   have hB_closed : IsClosed Bset := by
-    have hsym : IsClosed {Z : (ι × ι) → ℝ | ∀ i j : ι, Z (j, i) = Z (i, j)} := by
-      simp_rw [Set.ofPred_forall]
-      exact isClosed_iInter fun i => isClosed_iInter fun j =>
-        isClosed_eq (continuous_apply (j, i)) (continuous_apply (i, j))
-    have hquad : IsClosed
-        {Z : (ι × ι) → ℝ | ∀ w : ι → ℝ, 0 ≤ ∑ i : ι, ∑ j : ι, w i * Z (i, j) * w j} := by
-      simp_rw [Set.ofPred_forall]
-      refine isClosed_iInter fun w => isClosed_le continuous_const ?_
-      exact continuous_finsetSum Finset.univ fun i _ =>
-        continuous_finsetSum Finset.univ fun j _ =>
-          (continuous_const.mul (continuous_apply (i, j))).mul continuous_const
+    have hcont : Continuous toMat :=
+      continuous_pi fun i => continuous_pi fun j => continuous_apply (i, j)
     have htr : IsClosed {Z : (ι × ι) → ℝ | ∑ i : ι, Z (i, i) = 1} :=
       isClosed_eq (continuous_finsetSum Finset.univ fun i _ => continuous_apply (i, i))
         continuous_const
-    have hB_eq : Bset = {Z | ∀ i j : ι, Z (j, i) = Z (i, j)} ∩
-        {Z | ∀ w : ι → ℝ, 0 ≤ ∑ i : ι, ∑ j : ι, w i * Z (i, j) * w j} ∩
-        {Z | ∑ i : ι, Z (i, i) = 1} := by
-      ext Z
-      simp only [Bset, Set.mem_inter_iff, Set.mem_ofPred_eq,
-        Matrix.posSemidef_iff_dotProduct_mulVec]
-      constructor
-      · rintro ⟨⟨hh, hq⟩, htrZ⟩
-        refine ⟨⟨fun i j => ?_, fun w => ?_⟩, htrZ⟩
-        · simpa [toMat, Matrix.conjTranspose_apply] using congrFun (congrFun hh.eq i) j
-        · simpa [star_trivial, dotProduct, mulVec, toMat, Finset.mul_sum, mul_assoc] using hq w
-      · rintro ⟨⟨hsymZ, hqZ⟩, htrZ⟩
-        refine ⟨⟨?_, fun w => ?_⟩, htrZ⟩
-        · ext i j; simpa [toMat, Matrix.conjTranspose_apply] using hsymZ i j
-        · simpa [star_trivial, dotProduct, mulVec, toMat, Finset.mul_sum, mul_assoc] using hqZ w
-    rw [hB_eq]
-    exact (hsym.inter hquad).inter htr
+    exact (isClosed_setOfPred_posSemidef.preimage hcont).inter htr
   have hB_sub : Bset ⊆ Set.pi Set.univ fun _ => Set.Icc (-1 : ℝ) 1 := by
     rintro Z ⟨hZ_psd, hZ_tr⟩ ⟨i, j⟩ _
-    have hdiag_nn (k : ι) : 0 ≤ Z (k, k) := hZ_psd.diag_nonneg
     have hdiag_le (k : ι) : Z (k, k) ≤ 1 :=
-      hZ_tr ▸ Finset.single_le_sum (fun k' _ => hdiag_nn k') (Finset.mem_univ k)
-    have hsym : Z (j, i) = Z (i, j) := by
-      simpa [toMat, Matrix.conjTranspose_apply] using congrFun (congrFun hZ_psd.isHermitian.eq i) j
-    have eval_pair (s : ℝ) : 0 ≤ Z (i, i) + s ^ 2 * Z (j, j) + 2 * s * Z (i, j) := by
-      let v : ι → ℝ := fun k => (if k = i then 1 else 0) + (if k = j then s else 0)
-      have hq := (Matrix.posSemidef_iff_dotProduct_mulVec.mp hZ_psd).2 v
-      simp only [v, star_trivial, dotProduct, Matrix.mulVec, toMat, Matrix.of_apply,
-        mul_add, add_mul, mul_ite, mul_zero, mul_one, ite_mul, zero_mul, one_mul,
-        Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, hsym] at hq
-      linarith
-    have hp := eval_pair 1
-    have hm := eval_pair (-1)
-    exact ⟨by linarith [hdiag_le i, hdiag_le j], by linarith [hdiag_le i, hdiag_le j]⟩
+      hZ_tr ▸ Finset.single_le_sum (fun k' _ => hZ_psd.diag_nonneg (i := k')) (Finset.mem_univ k)
+    have hnorm := hZ_psd.norm_apply_le_sqrt_mul_sqrt i j
+    simp only [toMat, Matrix.of_apply, Real.norm_eq_abs, RCLike.re_to_real] at hnorm
+    refine abs_le.mp (hnorm.trans ?_)
+    simpa using mul_le_mul (Real.sqrt_le_one.mpr (hdiag_le i))
+      (Real.sqrt_le_one.mpr (hdiag_le j)) (Real.sqrt_nonneg _) zero_le_one
   exact ⟨hB_conv, (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hB_closed hB_sub⟩
 
 /-- **SDP strong duality (strictly separating above `β*(W)`)** via Hahn–Banach separation on the
 compact convex trace-1 slice of the positive semidefinite cone: for every `t > bilinearOpt W`,
 there exists a dual certificate `(a, b)` with `(∑ a + ∑ b) / 2 < t`. -/
-theorem exists_sdpDual_lt_of_gt [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) {t : ℝ}
+theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ}
     (ht : bilinearOpt W < t) :
     ∃ (a : X → ℝ) (b : Y → ℝ), sdpDualFeasible W a b ∧ ((∑ x : X, a x) + ∑ y : Y, b y) / 2 < t := by
   classical
   have ht_pos : 0 < t := (bilinearOpt_nonneg W).trans_lt ht
+  rcases isEmpty_or_nonempty (X ⊕ Y) with hE | hXY
+  · refine ⟨0, 0, ?_, by simpa using ht_pos⟩
+    rw [sdpDualFeasible]
+    have h0 : sdpDualMat W 0 0 = 0 := by ext i; exact hE.elim i
+    exact h0 ▸ Matrix.PosSemidef.zero
+  have : Nonempty (X ⊕ Y) := hXY
   let ι := X ⊕ Y
   let toMat (Z : (ι × ι) → ℝ) : Matrix ι ι ℝ := Matrix.of fun i j => Z (i, j)
   let Bset : Set ((ι × ι) → ℝ) := {Z | (toMat Z).PosSemidef ∧ ∑ i : ι, Z (i, i) = 1}
@@ -1012,7 +991,7 @@ theorem exists_sdpDual_lt_of_gt [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) {t : �
 
 /-- **SDP strong duality with dual attainment** for bipartite correlation optimization: there exists
 a dual certificate `(a, b)` achieving exact objective `bilinearOpt W`. -/
-theorem exists_sdpDual_eq_bilinearOpt [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) :
+theorem exists_sdpDual_eq_bilinearOpt (W : Matrix X Y ℝ) :
     ∃ (a : X → ℝ) (b : Y → ℝ),
       sdpDualFeasible W a b ∧ ((∑ x : X, a x) + ∑ y : Y, b y) / 2 = bilinearOpt W := by
   classical
@@ -1078,8 +1057,8 @@ theorem exists_sdpDual_eq_bilinearOpt [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) 
     rw [← hopt]
     exact sdpPrimalObj_le_sdpDual hab_feas u v (fun x => (hu x).le) (fun y => (hv y).le)
 
-theorem bilinearOpt_submatrix [Nonempty (X ⊕ Y)] {X' Y' : Type*} [Fintype X'] [Fintype Y']
-    [Nonempty (X' ⊕ Y')] (W : Matrix X Y ℝ) (eX : X' ≃ X) (eY : Y' ≃ Y) :
+theorem bilinearOpt_submatrix {X' Y' : Type*} [Fintype X'] [Fintype Y']
+    (W : Matrix X Y ℝ) (eX : X' ≃ X) (eY : Y' ≃ Y) :
     bilinearOpt (W.submatrix eX eY) = bilinearOpt W := by
   obtain ⟨u, v, hu, hv, hopt⟩ := exists_bilinearOpt_attained W
   obtain ⟨u', v', hu', hv', hopt'⟩ := exists_bilinearOpt_attained (W.submatrix eX eY)
@@ -1118,22 +1097,6 @@ private theorem sum_kronecker_mul {X₁ Y₁ X₂ Y₂ : Type*}
         (∑ x₂ : X₂, ∑ y₂ : Y₂, W₂ x₂ y₂ * c₂ x₂ y₂) := by
   sum_ring [Matrix.kroneckerMap_apply, Fintype.sum_prod_type]
 
-private theorem bilinearOpt_eq_zero_of_empty {X Y : Type*} [Fintype X] [Fintype Y]
-    (h : IsEmpty X ∨ IsEmpty Y) (W : Matrix X Y ℝ) : bilinearOpt W = 0 := by
-  let Sph := Metric.sphere (0 : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) 1
-  have hne : Nonempty ((X → Sph) × (Y → Sph)) := by
-    by_cases hXY : Nonempty (X ⊕ Y)
-    · obtain ⟨s⟩ := sphere_nonempty (Fintype.card (X ⊕ Y)) Fintype.card_pos
-      exact ⟨(fun _ => s, fun _ => s)⟩
-    · exact ⟨(fun x => (hXY ⟨Sum.inl x⟩).elim, fun y => (hXY ⟨Sum.inr y⟩).elim)⟩
-  rw [bilinearOpt]
-  have h0 : ∀ p : (X → Sph) × (Y → Sph),
-      ∑ x : X, ∑ y : Y, W x y *
-        inner ℝ (p.1 x : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) (p.2 y) = 0 := by
-    intro p
-    rcases h with _ | _ <;> simp
-  simp only [h0, ciSup_const]
-
 /-- **Tensor-product multiplicativity of bipartite correlation optimization**:
 `bilinearOpt (W₁ ⊗ₖ W₂) = bilinearOpt W₁ · bilinearOpt W₂` for any finite real matrices `W₁, W₂`
 ([Cleve, Slofstra, Unger, Upadhyay, §3][CleveSlofstraUngerUpadhyay2008]). -/
@@ -1141,16 +1104,6 @@ theorem bilinearOpt_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
     [Fintype X₁] [Fintype Y₁] [Fintype X₂] [Fintype Y₂]
     (W₁ : Matrix X₁ Y₁ ℝ) (W₂ : Matrix X₂ Y₂ ℝ) :
     bilinearOpt (W₁ ⊗ₖ W₂) = bilinearOpt W₁ * bilinearOpt W₂ := by
-  by_cases h₁ : Nonempty X₁ ∧ Nonempty Y₁; swap
-  · rw [not_and_or, not_nonempty_iff, not_nonempty_iff] at h₁
-    rw [bilinearOpt_eq_zero_of_empty h₁ W₁, zero_mul, bilinearOpt_eq_zero_of_empty
-      (h₁.elim (fun h => Or.inl ⟨fun p => h.false p.1⟩) (fun h => Or.inr ⟨fun p => h.false p.1⟩))]
-  by_cases h₂ : Nonempty X₂ ∧ Nonempty Y₂; swap
-  · rw [not_and_or, not_nonempty_iff, not_nonempty_iff] at h₂
-    rw [bilinearOpt_eq_zero_of_empty h₂ W₂, mul_zero, bilinearOpt_eq_zero_of_empty
-      (h₂.elim (fun h => Or.inl ⟨fun p => h.false p.2⟩) (fun h => Or.inr ⟨fun p => h.false p.2⟩))]
-  obtain ⟨_, _⟩ := h₁
-  obtain ⟨_, _⟩ := h₂
   apply le_antisymm
   · obtain ⟨u, v, hu, hv, hopt⟩ := exists_bilinearOpt_attained (W₁ ⊗ₖ W₂)
     rw [← hopt]
@@ -1219,9 +1172,12 @@ theorem bilinearOpt_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
     rw [hmul, hopt₁, hopt₂] at hle
     exact hle
 
-theorem bilinearOpt_xorWeightMatrix [Nonempty X] [Nonempty Y] {G : TwoProverGame X Y Bool Bool}
+theorem bilinearOpt_xorWeightMatrix {G : TwoProverGame X Y Bool Bool}
     [∀ x y a b, Decidable (G.accepts x y a b)] (hG : G.IsXORGame) :
     bilinearOpt G.xorWeightMatrix = G.xorBias := by
+  obtain ⟨⟨x₀, y₀⟩, _⟩ := G.questions.support_nonempty
+  have : Nonempty X := ⟨x₀⟩
+  have : Nonempty Y := ⟨y₀⟩
   obtain ⟨u, v, hu, hv, hmax, hopt⟩ := exists_max_unit_vectors_xorGame hG
   obtain ⟨u', v', hu', hv', hopt'⟩ := exists_bilinearOpt_attained G.xorWeightMatrix
   apply le_antisymm

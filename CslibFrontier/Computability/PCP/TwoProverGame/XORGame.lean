@@ -290,7 +290,7 @@ theorem exists_unit_vectors_correlation {S T ι κ : Type*} [Fintype ι] [Decida
 
 /-- Synthesize a projective quantum strategy on `⌈m / 2⌉` shared EPR pairs whose correlations equal
 the real inner products `⟪u s, v t⟫`. -/
-noncomputable def ofUnitVectors {S T : Type*} {m : ℕ}
+@[expose] noncomputable def ofUnitVectors {S T : Type*} {m : ℕ}
     (u : S → EuclideanSpace ℝ (Fin m)) (hu : ∀ s, ‖u s‖ = 1)
     (v : T → EuclideanSpace ℝ (Fin m)) (hv : ∀ t, ‖v t‖ = 1) :
     QuantumStrategy S T Bool Bool (Fin ((m + 1) / 2) → Bool) (Fin ((m + 1) / 2) → Bool) where
@@ -534,6 +534,10 @@ output independent uniform bits
 ([Cleve, Høyer, Toner, Watrous, §5.3][CleveHoyerTonerWatrous2004]). -/
 noncomputable def trivialWinProb (G : TwoProverGame X Y Bool Bool) : ℝ :=
   G.answersWinProb (fun _ _ => uniformOfFintype (Bool × Bool))
+
+theorem trivialWinProb_eq (G : TwoProverGame X Y Bool Bool) :
+    G.trivialWinProb = G.answersWinProb (fun _ _ => uniformOfFintype (Bool × Bool)) := by
+  rfl
 
 /-- The XOR bias coefficient `V(0 | x, y) - V(1 | x, y)` in `{ -1, 0, 1 }`. -/
 @[expose]
@@ -817,6 +821,20 @@ section OddCycle
 noncomputable def oddCycleQuestions (n : ℕ) [NeZero n] : PMF (ZMod n × ZMod n) :=
   (uniformOfFintype (ZMod n × Bool)).map fun sb => bif sb.2 then (sb.1, sb.1 + 1) else (sb.1, sb.1)
 
+theorem oddCycleQuestions_eq (n : ℕ) [NeZero n] :
+    oddCycleQuestions n =
+      (uniformOfFintype (ZMod n × Bool)).map
+        fun sb => bif sb.2 then (sb.1, sb.1 + 1) else (sb.1, sb.1) := by
+  rfl
+
+theorem oddCycleQuestions_one_apply_toReal (s t : ZMod 1) :
+    (oddCycleQuestions 1 (s, t)).toReal = 1 := by
+  have hsum := (oddCycleQuestions 1).tsum_coe
+  rw [tsum_fintype, Finset.sum_eq_single (s, t)
+    (fun q _ hq => (hq (Subsingleton.elim q (s, t))).elim)
+    (fun h => absurd (Finset.mem_univ (s, t)) h)] at hsum
+  simp [hsum]
+
 /-- The **Odd-Cycle XOR game** on `ZMod n`
 ([Cleve, Høyer, Toner, Watrous, §3.2][CleveHoyerTonerWatrous2004]): answers must agree when `s = t`
 and differ when `s + 1 = t`. -/
@@ -838,7 +856,7 @@ theorem isXORGame_oddCycleGame (n : ℕ) [NeZero n] : (oddCycleGame n).IsXORGame
     (oddCycleGame n).xorCoeff s t = signVal (decide (s + 1 = t)) := by
   by_cases h : s + 1 = t <;> simp [xorCoeff, oddCycleGame, xorGame, signVal, h]
 
-private theorem zmod_add_one_ne_self {n : ℕ} (hn3 : 3 ≤ n) (s : ZMod n) :
+private theorem zmod_add_one_ne_self {n : ℕ} (hn2 : 2 ≤ n) (s : ZMod n) :
     s + 1 ≠ s := by
   intro h
   have h10 : (1 : ZMod n) = 0 := by linear_combination h
@@ -847,7 +865,7 @@ private theorem zmod_add_one_ne_self {n : ℕ} (hn3 : 3 ≤ n) (s : ZMod n) :
   simp only [ZMod.val_one, ZMod.val_zero] at hval
   omega
 
-theorem oddCycleQuestions_apply_toReal {n : ℕ} [NeZero n] (hn3 : 3 ≤ n) (s t : ZMod n) :
+theorem oddCycleQuestions_apply_toReal {n : ℕ} [NeZero n] (hn2 : 2 ≤ n) (s t : ZMod n) :
     (oddCycleQuestions n (s, t)).toReal =
       if s = t ∨ s + 1 = t then (2 * (n : ℝ))⁻¹ else 0 := by
   rw [oddCycleQuestions, _root_.PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
@@ -856,7 +874,7 @@ theorem oddCycleQuestions_apply_toReal {n : ℕ} [NeZero n] (hn3 : 3 ≤ n) (s t
     Fintype.card_prod, ZMod.card, Fintype.card_bool]
   rw [Finset.sum_eq_single s (fun x _ hxs => by simp [hxs.symm])
     (fun h => absurd (Finset.mem_univ s) h)]
-  have hne := zmod_add_one_ne_self hn3 s
+  have hne := zmod_add_one_ne_self hn2 s
   by_cases hst : s = t
   · subst t; simp [hne.symm, ENNReal.toReal_inv, mul_comm]
   · by_cases hsucc : s + 1 = t
@@ -891,7 +909,7 @@ theorem winProb_oddCycleGame_parity {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 �
   intro color
   rw [winProb_oddCycleGame, Fintype.sum_prod_type]
   have hfalse (s : ZMod n) : decide (s + 1 = s) = false :=
-    decide_eq_false (zmod_add_one_ne_self hn3 s)
+    decide_eq_false (zmod_add_one_ne_self (by omega) s)
   simp only [Fintype.sum_bool, Bool.cond_true, Bool.cond_false, decide_true, hfalse, Bool.xor_self,
     ↓reduceIte]
   let last : ZMod n := ((n - 1 : ℕ) : ZMod n)
@@ -946,7 +964,7 @@ theorem value_oddCycleGame {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 ≤ n) :
       intro hall
       have hsame (s : ZMod n) : ha s = hb s := by
         have h0 := hall (s, false)
-        simp only [Bool.cond_false, decide_eq_false (zmod_add_one_ne_self hn3 s)] at h0
+        simp only [Bool.cond_false, decide_eq_false (zmod_add_one_ne_self (by omega) s)] at h0
         simpa using h0
       have hflip (s : ZMod n) : ha (s + 1) = !(ha s) := by
         have h1 := hall (s, true)
@@ -991,12 +1009,12 @@ theorem value_oddCycleGame {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 ≤ n) :
 `oddCycleGame n`. (Note: [Cleve, Høyer, Toner, Watrous, §3.2][CleveHoyerTonerWatrous2004] print
 `+ π/(4n)`, which corresponds to the reversed edge orientation `t + 1 ≡ s`; for `s + 1 ≡ t`,
 `- π/(4n)` gives `α_s - β_{s+1} = -π/2 + π/(4n)` and `sin²(α_s - β_{s+1}) = cos²(π/(4n))`.) -/
-noncomputable def oddCycleAliceAngle (n : ℕ) (s : ZMod n) : ℝ :=
+@[expose] noncomputable def oddCycleAliceAngle (n : ℕ) (s : ZMod n) : ℝ :=
   (π / 2 - π / (2 * (n : ℝ))) * (s.val : ℝ) - π / (4 * (n : ℝ))
 
 /-- Bob's measurement angle `(π/2 - π/(2n)) t` in the Braunstein–Caves strategy for
 `oddCycleGame n`. -/
-noncomputable def oddCycleBobAngle (n : ℕ) (t : ZMod n) : ℝ :=
+@[expose] noncomputable def oddCycleBobAngle (n : ℕ) (t : ZMod n) : ℝ :=
   (π / 2 - π / (2 * (n : ℝ))) * (t.val : ℝ)
 
 /-- The **Braunstein–Caves EPR rotation strategy** for `oddCycleGame n`
@@ -1007,6 +1025,46 @@ noncomputable def oddCycleStrategy (n : ℕ) :
   norm_state := norm_bell
   alice s := chshRotatedMeasurement (oddCycleAliceAngle n s)
   bob t := chshRotatedMeasurement (oddCycleBobAngle n t)
+
+@[simp] theorem oddCycleStrategy_state (n : ℕ) : (oddCycleStrategy n).state = bell := by
+  rfl
+
+theorem oddCycle_angle_diff_self (n : ℕ) (s : ZMod n) :
+    2 * (oddCycleAliceAngle n s - oddCycleBobAngle n s) = -(π / (2 * (n : ℝ))) := by
+  unfold oddCycleAliceAngle oddCycleBobAngle
+  ring
+
+theorem cos_two_mul_oddCycle_succ {n : ℕ} (hn : Odd n) (hn2 : 2 ≤ n) (s : ZMod n) :
+    cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1))) =
+      -cos (π / (2 * (n : ℝ))) := by
+  have hn_ne : (n : ℝ) ≠ 0 := by positivity
+  have : Fact (1 < n) := ⟨by omega⟩
+  by_cases hlt : s.val + 1 < n
+  · have hval : ((s + 1).val : ℝ) = s.val + 1 := by
+      exact_mod_cast (by rw [ZMod.val_add, ZMod.val_one, Nat.mod_eq_of_lt hlt] :
+        (s + 1).val = s.val + 1)
+    have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
+        -(π - π / (2 * (n : ℝ))) := by
+      unfold oddCycleAliceAngle oddCycleBobAngle
+      rw [hval]
+      field_simp
+      ring
+    rw [hang, cos_neg, cos_pi_sub]
+  · have hsv : s.val = n - 1 := by have := s.val_lt; omega
+    have hval0 : (s + 1).val = 0 := by
+      rw [ZMod.val_add, ZMod.val_one, hsv, show n - 1 + 1 = n by omega, Nat.mod_self]
+    obtain ⟨k, hk⟩ := hn
+    have hn_eq : (n : ℝ) = 2 * (k : ℝ) + 1 := by exact_mod_cast hk
+    have hn_sub : ((n - 1 : ℕ) : ℝ) = 2 * (k : ℝ) := by
+      exact_mod_cast (by omega : n - 1 = 2 * k)
+    have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
+        -(π - π / (2 * (n : ℝ))) + (k : ℝ) * (2 * π) := by
+      unfold oddCycleAliceAngle oddCycleBobAngle
+      rw [hsv, hval0, Nat.cast_zero, mul_zero, sub_zero, hn_sub]
+      field_simp
+      rw [hn_eq]
+      ring
+    rw [hang, cos_add_nat_mul_two_pi _ k, cos_neg, cos_pi_sub]
 
 /-- Correlation of the Braunstein–Caves strategy on `oddCycleGame n`. -/
 theorem correlation_oddCycleStrategy (n : ℕ) (s t : ZMod n) :
@@ -1036,11 +1094,12 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
   have hsub := quantumWinProb_sub_trivialWinProb (isXORGame_oddCycleGame n) (oddCycleStrategy n)
   rw [show (oddCycleGame n).trivialWinProb = 1 / 2 from trivialWinProb_xorGame _ _] at hsub
   have hn_ne : (n : ℝ) ≠ 0 := by positivity
+  have hn2 : 2 ≤ n := by omega
   have hrow (s : ZMod n) :
       (∑ t : ZMod n, ((oddCycleGame n).questions (s, t)).toReal *
           (oddCycleGame n).xorCoeff s t * (oddCycleStrategy n).correlation s t) =
         (n : ℝ)⁻¹ * cos (π / (2 * (n : ℝ))) := by
-    have hne : s + 1 ≠ s := zmod_add_one_ne_self hn3 s
+    have hne : s + 1 ≠ s := zmod_add_one_ne_self hn2 s
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ s),
       ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩)]
     have hrest : (∑ t ∈ (Finset.univ.erase s).erase (s + 1),
@@ -1049,47 +1108,26 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
       refine Finset.sum_eq_zero fun t ht => ?_
       have ht1 : s + 1 ≠ t := (Finset.mem_erase.mp ht).1.symm
       have ht0 : s ≠ t := (Finset.mem_erase.mp (Finset.mem_erase.mp ht).2).1.symm
-      simp [oddCycleGame_questions, oddCycleQuestions_apply_toReal hn3, ht0, ht1]
-    rw [hrest, add_zero, oddCycleGame_questions, oddCycleQuestions_apply_toReal hn3,
-      oddCycleQuestions_apply_toReal hn3, xorCoeff_oddCycleGame, xorCoeff_oddCycleGame,
+      simp [oddCycleGame_questions, oddCycleQuestions_apply_toReal hn2, ht0, ht1]
+    rw [hrest, add_zero, oddCycleGame_questions, oddCycleQuestions_apply_toReal hn2,
+      oddCycleQuestions_apply_toReal hn2, xorCoeff_oddCycleGame, xorCoeff_oddCycleGame,
       correlation_oddCycleStrategy, correlation_oddCycleStrategy]
     simp only [true_or, or_true, ↓reduceIte, decide_eq_false hne, decide_true, signVal,
       Bool.false_eq_true]
     have hcos0 : cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n s)) =
         cos (π / (2 * (n : ℝ))) := by
-      rw [show 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n s) = -(π / (2 * (n : ℝ))) by
-        unfold oddCycleAliceAngle oddCycleBobAngle; ring, cos_neg]
-    have : Fact (1 < n) := ⟨by omega⟩
+      rw [oddCycle_angle_diff_self, cos_neg]
     have hcos1 : -cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1))) =
         cos (π / (2 * (n : ℝ))) := by
-      by_cases hlt : s.val + 1 < n
-      · have hval : ((s + 1).val : ℝ) = s.val + 1 := by
-          exact_mod_cast (by rw [ZMod.val_add, ZMod.val_one, Nat.mod_eq_of_lt hlt] :
-            (s + 1).val = s.val + 1)
-        rw [show 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
-            -(π - π / (2 * (n : ℝ))) by
-          unfold oddCycleAliceAngle oddCycleBobAngle; rw [hval]; field_simp; ring,
-          cos_neg, cos_pi_sub, neg_neg]
-      · have hsv : s.val = n - 1 := by have := s.val_lt; omega
-        have hval0 : (s + 1).val = 0 := by
-          rw [ZMod.val_add, ZMod.val_one, hsv, show n - 1 + 1 = n by omega, Nat.mod_self]
-        obtain ⟨k, hk⟩ := hn
-        have hn_eq : (n : ℝ) = 2 * (k : ℝ) + 1 := by exact_mod_cast hk
-        have hn_sub : ((n - 1 : ℕ) : ℝ) = 2 * (k : ℝ) := by
-          exact_mod_cast (by omega : n - 1 = 2 * k)
-        have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
-            -(π - π / (2 * (n : ℝ))) + (k : ℝ) * (2 * π) := by
-          unfold oddCycleAliceAngle oddCycleBobAngle
-          rw [hsv, hval0, Nat.cast_zero, mul_zero, sub_zero, hn_sub]
-          field_simp; rw [hn_eq]; ring
-        rw [hang, cos_add_nat_mul_two_pi _ k, cos_neg, cos_pi_sub, neg_neg]
+      rw [cos_two_mul_oddCycle_succ hn hn2, neg_neg]
     simp only [hcos0, mul_inv]
     linear_combination (2⁻¹ * (n : ℝ)⁻¹) * hcos1
   simp_rw [hrow] at hsub
   rw [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul,
     mul_inv_cancel_left₀ hn_ne] at hsub
   have hhalf : 1 / 2 + (1 / 2 : ℝ) * cos (π / (2 * (n : ℝ))) = cos (π / (4 * (n : ℝ))) ^ 2 := by
-    rw [show π / (2 * (n : ℝ)) = 2 * (π / (4 * (n : ℝ))) by ring, cos_two_mul]; ring
+    rw [show π / (2 * (n : ℝ)) = 2 * (π / (4 * (n : ℝ))) by ring, cos_two_mul]
+    ring
   linarith
 
 /-- Entanglement strictly helps in every Odd-Cycle game (`n ≥ 3` odd):
