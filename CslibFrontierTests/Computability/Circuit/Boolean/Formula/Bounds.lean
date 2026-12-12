@@ -150,25 +150,16 @@ example (f : BooleanFunction 2) :
   exact ⟨formulaSize_le_of_parityBlock_nonempty hfree,
     formulaDepth_le_of_parityBlock_nonempty hfree⟩
 
-/-- Concrete pure-`ℕ` Paterson–Zwick (`Γ = 25 / 16`) size and depth composition at `m = 2`,
-`r = 2`, `s = 3` (`k = 8`), where the depth bound is arithmetically non-vacuous (`214 > 180`,
-forcing `formulaDepth (parity 2 ⋄ parity 8) ≥ 2`). -/
+/-- Concrete pure-`ℕ` Paterson–Zwick (`Γ = 25 / 16`) size and depth composition at `m = 2`, `r = 2`,
+including the non-vacuous `s = 3` (`k = 8`) instance (`214 > 180`, forcing
+`formulaDepth (parity 2 ⋄ parity 8) ≥ 2`) and the `k < r` (`k = 0, 1`) and `2 ^ s < r` (`s = 0`)
+boundaries. -/
 example :
     (175 * formulaSize (parity 2) - 126) ^ 16 * 8 ^ 25 ≤
         (400 * formulaSize (parity 2 ⋄ parity 8)) ^ 16 * 2 ^ 25 ∧
       32 * Nat.clog 2 (formulaSize (parity 2)) + 25 * formulaDepth (parity (2 ^ 3)) ≤
-        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 3)) + 50 * Nat.clog 2 2 + 130 := by
-  have hsurj : Function.Surjective (parity 2) := by
-    rintro (_ | _)
-    · exact ⟨![false, false], by decide⟩
-    · exact ⟨![true, false], by decide⟩
-  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide) (parity 2),
-    pz_depth_le_blockCompose_parity_two_pow (by decide) hsurj⟩
-
-/-- Boundary witnesses for `k < r` (`k = 0 < 2` and `k = 1 < 2`) and `2 ^ s < r` (`s = 0, r = 2`),
-which previously required extra `r ≤ k` / `r ≤ 2 ^ s` assumptions. -/
-example :
-    (175 * formulaSize (parity 2) - 126) ^ 16 * 0 ^ 25 ≤
+        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 3)) + 50 * Nat.clog 2 2 + 130 ∧
+      (175 * formulaSize (parity 2) - 126) ^ 16 * 0 ^ 25 ≤
         (400 * formulaSize (parity 2 ⋄ parity 0)) ^ 16 * 2 ^ 25 ∧
       (175 * formulaSize (parity 2) - 126) ^ 16 * 1 ^ 25 ≤
         (400 * formulaSize (parity 2 ⋄ parity 1)) ^ 16 * 2 ^ 25 ∧
@@ -178,7 +169,9 @@ example :
     rintro (_ | _)
     · exact ⟨![false, false], by decide⟩
     · exact ⟨![true, false], by decide⟩
-  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 0) (by decide) (parity 2),
+  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide) (parity 2),
+    pz_depth_le_blockCompose_parity_two_pow (by decide) hsurj,
+    formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 0) (by decide) (parity 2),
     formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 1) (by decide) (parity 2),
     pz_depth_le_blockCompose_parity_two_pow (by decide) hsurj⟩
 

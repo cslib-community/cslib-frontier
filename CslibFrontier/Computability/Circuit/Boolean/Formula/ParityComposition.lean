@@ -62,7 +62,7 @@ quadratic `m²` (`2 log₂ m` depth) Khrapchenko and spectral-adversary ceiling 
    * for every surjective `f : BooleanFunction m` and every `2 * log (2 * m) ≤ 2 ^ s`,
      `D(f) / 4 + (1 - δ / 2) * D(parity (2 ^ s))`
      `≤ D(f ⋄ parity (2 ^ s)) + (2 - δ) * log₂(log(2m)) + C`;
-   * for all sufficiently large `m`, an explicit Shannon-hard `f` (`2 ^ m < 3 * m * L(f)` and
+   * for all sufficiently large `m`, there exists a Shannon-hard `f` (`2 ^ m < 3 * m * L(f)` and
      `m ≤ D(f) + ⌈log₂(3 * m)⌉`) achieving coefficient `1` on `D(f)` and `1 - δ / 2` on
      `D(parity (2 ^ s))` up to `2 * log₂ m + (2 - δ) * log₂(log(2m)) + C` slack.
 
@@ -242,8 +242,12 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     (175 * formulaSize f - 126) ^ 16 * k ^ 25 ≤
       (400 * formulaSize (f ⋄ parity k)) ^ 16 * r ^ 25 := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · have hcomp : (Formula.const (f Fin.elim0) : Formula signature 0).Computes interpretation f :=
-      fun x => by simp only [Formula.eval_const]; congr 1; funext i; exact Fin.elim0 i
+  · have hcomp : (Formula.const (f Fin.elim0) : Formula signature 0).Computes interpretation f := by
+      intro x
+      simp only [Formula.eval_const]
+      congr 1
+      funext i
+      exact Fin.elim0 i
     have h0 : formulaSize f = 0 :=
       Nat.eq_zero_of_le_zero ((formulaSize_le hcomp).trans (by simp))
     simp [h0]
@@ -252,26 +256,21 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     have hrz : r = 0 := by omega
     rw [hrz] at hmr
     omega
-  by_cases hrk : r ≤ k
-  swap
-  · have hkr : k ≤ r := by omega
-    rcases Nat.eq_zero_or_pos k with rfl | hk
+  let ρ₀ : PartialAssignment (Fin (m * k)) := PartialAssignment.empty
+  have hfe : (f ⋄ parity k) ∘ ρ₀.fill = f ⋄ parity k := funext fun x => by
+    simp only [comp_apply, ρ₀, PartialAssignment.fill_empty]
+  rcases lt_or_ge k r with hkr | hrk
+  · rcases Nat.eq_zero_or_pos k with rfl | hk
     · simp
-    let ρ₀ : PartialAssignment (Fin (m * k)) := PartialAssignment.empty
-    have hfree_empty : ∀ j : Fin m, (ρ₀.free ∩ BitString.blockBits k j).Nonempty := by
-      intro j
-      refine ⟨finProdFinEquiv (j, ⟨0, hk⟩), mem_inter.mpr ⟨?_, ?_⟩⟩
-      · rw [PartialAssignment.free_empty]
-        exact mem_univ _
-      · exact BitString.mem_blockBits.mpr (by simp)
-    have hfe : (f ⋄ parity k) ∘ ρ₀.fill = f ⋄ parity k := funext fun x => by
-      simp only [comp_apply, ρ₀, PartialAssignment.fill_empty]
+    have hfree_empty (j : Fin m) : (ρ₀.free ∩ BitString.blockBits k j).Nonempty :=
+      ⟨finProdFinEquiv (j, ⟨0, hk⟩), mem_inter.mpr
+        ⟨by rw [PartialAssignment.free_empty]; exact mem_univ _,
+          BitString.mem_blockBits.mpr (by simp)⟩⟩
     have hproj : formulaSize f ≤ formulaSize (f ⋄ parity k) := by
       have h := formulaSize_le_of_parityBlock_nonempty (f := f) hfree_empty
       rwa [hfe] at h
     have hL_le : 175 * formulaSize f - 126 ≤ 400 * formulaSize (f ⋄ parity k) := by omega
-    exact Nat.mul_le_mul (Nat.pow_le_pow_left hL_le 16) (Nat.pow_le_pow_left hkr 25)
-  let ρ₀ : PartialAssignment (Fin (m * k)) := PartialAssignment.empty
+    exact Nat.mul_le_mul (Nat.pow_le_pow_left hL_le 16) (Nat.pow_le_pow_left hkr.le 25)
   have hfree₀ : #ρ₀.free = m * k := by
     rw [PartialAssignment.free_empty, card_univ, Fintype.card_fin]
   have hmr1 : 1 ≤ m * r := Nat.mul_pos hm hr1
@@ -287,8 +286,6 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     exists_mem_formulaSize_sub_pow_sixteen_le (f ⋄ parity k) ρ₀ hmr1 hmrk (filter_subset _ _) hAcard
   have hproj : formulaSize f ≤ formulaSize ((f ⋄ parity k) ∘ ρ.fill) :=
     formulaSize_le_of_parityBlock_nonempty (mem_filter.1 hρA).2
-  have hfe : (f ⋄ parity k) ∘ ρ₀.fill = f ⋄ parity k := funext fun x => by
-    simp only [comp_apply, ρ₀, PartialAssignment.fill_empty]
   rw [hfree₀, hfe] at hshrink
   have hsub_le :
       (175 * formulaSize f - 126) ^ 16 ≤
@@ -698,7 +695,7 @@ private theorem thirtysix_mul_le_two_pow {m : ℕ} (hm : 9 ≤ m) : 36 * m ≤ 2
 
 /-- **Shannon-hard Håstad depth composition (`WeakKRW` slope `1` and `1 - δ / 2`)**: for every
 `δ > 0`, there exist `C > 0` and `M₀` such that for every `m ≥ M₀`, there exists a Shannon-hard
-outer function `f : BooleanFunction m` (explicitly satisfying both `2 ^ m < 3 * m * L(f)` and
+outer function `f : BooleanFunction m` (satisfying both `2 ^ m < 3 * m * L(f)` and
 `m ≤ D(f) + ⌈log₂ (3 * m)⌉`, breaking the quadratic `m²` / `2 log₂ m` Khrapchenko and `ADV±`
 ceilings exponentially) such that for every `s : ℕ` with `2 * Real.log (2 * m) ≤ 2 ^ s`,
 `D(f) + (1 - δ / 2) * D(parity (2 ^ s))`
