@@ -54,10 +54,12 @@ open scoped BigOperators
 
 namespace Cslib.CAT0
 
+universe u v
+
 /-- A *random grid* of words over `A` with coordinates `ι` in members of the class `M`. -/
-structure GridLaw (M : HadamardClass) (ι A : Type) [Fintype ι] where
+structure GridLaw (M : HadamardClass) (ι : Type u) (A : Type v) [Fintype ι] where
   /-- The sample space. -/
-  Ω : Type
+  Ω : Type (max u v)
   [fΩ : Fintype Ω]
   /-- The probabilities. -/
   p : Ω → ℝ
@@ -78,7 +80,7 @@ attribute [instance] GridLaw.fΩ GridLaw.met
 
 namespace GridLaw
 
-variable {M : HadamardClass} {ι A : Type} [Fintype ι] [DecidableEq ι] [Fintype A]
+variable {M : HadamardClass} {ι : Type u} {A : Type v} [Fintype ι] [DecidableEq ι] [Fintype A]
 
 instance (L : GridLaw M ι A) (ω : L.Ω) : CompleteCAT0Space (L.Y ω) := M.cat0 _ (L.mem ω)
 
@@ -146,7 +148,7 @@ theorem expect_pv_slice [Nonempty A] {Y : Type*} [MetricSpace Y] (g : (ι → A)
 /-! ### Averaging slices -/
 
 /-- A sample, a block and two settings of it. -/
-abbrev StepΩ (L : GridLaw M ι A) : Type := L.Ω × Finset ι × (ι → A) × (ι → A)
+abbrev StepΩ (L : GridLaw M ι A) : Type (max u v) := L.Ω × Finset ι × (ι → A) × (ι → A)
 
 /-- **Averaging slices**: the midpoints of the slices at two independent uniform settings of a
 uniform block of `j` active coordinates. -/
@@ -176,17 +178,17 @@ uniform block of `j` active coordinates. -/
     field_simp
   Y := fun q => L.Y q.1
   mem := fun q => L.mem q.1
-  g := fun q x => mid (L.g q.1 (q.2.1.piecewise q.2.2.1 x)) (L.g q.1 (q.2.1.piecewise q.2.2.2 x))
-  act := fun q => L.act q.1 \ q.2.1
-  dummy := fun q x x' h => by
-    have e : ∀ w : ι → A, ∀ i ∈ L.act q.1,
-        (q.2.1.piecewise w x) i = (q.2.1.piecewise w x') i := fun w i hi => by
-      by_cases hJ : i ∈ q.2.1
+  g := fun ⟨ω, J, u, v⟩ x => mid (L.g ω (J.piecewise u x)) (L.g ω (J.piecewise v x))
+  act := fun ⟨ω, J, _⟩ => L.act ω \ J
+  dummy := fun ⟨ω, J, u, v⟩ x x' h => by
+    have e : ∀ w : ι → A, ∀ i ∈ L.act ω,
+        (J.piecewise w x) i = (J.piecewise w x') i := fun w i hi => by
+      by_cases hJ : i ∈ J
       · simp [Finset.piecewise_eq_of_mem, hJ]
       · simp only [Finset.piecewise_eq_of_notMem _ _ _ hJ]
         exact h i (Finset.mem_sdiff.2 ⟨hi, hJ⟩)
     change mid _ _ = mid _ _
-    rw [L.dummy _ _ _ (e q.2.2.1), L.dummy _ _ _ (e q.2.2.2)]
+    rw [L.dummy _ _ _ (e u), L.dummy _ _ _ (e v)]
 
 /-! ### Double counting of disjoint blocks -/
 
