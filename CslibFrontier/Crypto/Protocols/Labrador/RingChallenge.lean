@@ -17,7 +17,7 @@ import Mathlib.Tactic.NormNum
 /-!
 # Pure-`ℓ₁` `T = 59` Challenge Set `C(19, 31, 14)`
 
-Constructs the finite LaBRADOR-style challenge set `challengeC19_31_14 ⊆ Fin 64 → ℤ` (19 zeros,
+Constructs the finite LaBRADOR-style challenge set `challengeC193114 ⊆ Fin 64 → ℤ` (19 zeros,
 31 entries in `{±1}`, 14 entries in `{±2}`), proves its exact cardinality
 `51196699025941805241384822681211659878400 > 2^135` combinatorially (without `native_decide`),
 derives `‖c‖₁ = 59`, `‖c‖₂² = 87`, `‖c‖_∞ ≤ 2`, the `ℓ₂` operator-norm bound `59` (via
@@ -31,18 +31,18 @@ against the paper texts locally.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Labrador.challengeC19_31_14`: finite pure-`ℓ₁` `T = 59` challenge set
+* `Cslib.Crypto.Protocols.Labrador.challengeC193114`: finite pure-`ℓ₁` `T = 59` challenge set
   `C(19, 31, 14)`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Labrador.challengeC19_31_14_card`: exact cardinality
+* `Cslib.Crypto.Protocols.Labrador.challengeC193114_card`: exact cardinality
   `C(64, 31) * C(33, 14) * 2^45 > 2^135`.
-* `Cslib.Crypto.Protocols.Labrador.challengeC19_31_14_norms`: `‖c‖₁ = 59`, `‖c‖₂² = 87`,
+* `Cslib.Crypto.Protocols.Labrador.challengeC193114_norms`: `‖c‖₁ = 59`, `‖c‖₂² = 87`,
   `‖c‖_∞ ≤ 2`.
 * `Cslib.Crypto.Protocols.Labrador.negacyclicMul_l2_le_of_challenge`: `ℓ₂` operator-norm bound
-  (`59`) for negacyclic multiplication by `c ∈ challengeC19_31_14`.
-* `Cslib.Crypto.Protocols.Labrador.challengeC19_31_14_diff_isUnit`: difference invertibility in
+  (`59`) for negacyclic multiplication by `c ∈ challengeC193114`.
+* `Cslib.Crypto.Protocols.Labrador.challengeC193114_diff_isUnit`: difference invertibility in
   the example CRT moduli `lab62Q` and `lab93Q`.
 
 ## References
@@ -77,12 +77,12 @@ private theorem challengeSet_finite : challengeSet.Finite :=
 
 /-- The pure-`ℓ₁` `T = 59` challenge set `C(19, 31, 14)` inside `Fin 64 → ℤ`:
 vectors with 19 zeros, 31 entries in `{-1, 1}`, and 14 entries in `{-2, 2}`. -/
-noncomputable def challengeC19_31_14 : Finset (Fin 64 → ℤ) :=
+noncomputable def challengeC193114 : Finset (Fin 64 → ℤ) :=
   challengeSet_finite.toFinset
 
-/-- Characterization of membership in `challengeC19_31_14`. -/
-theorem mem_challengeC19_31_14_iff (c : Fin 64 → ℤ) :
-    c ∈ challengeC19_31_14 ↔
+/-- Characterization of membership in `challengeC193114`. -/
+theorem mem_challengeC193114_iff (c : Fin 64 → ℤ) :
+    c ∈ challengeC193114 ↔
       (∀ i, c i ∈ ({-2, -1, 0, 1, 2} : Finset ℤ)) ∧
       (Finset.univ.filter fun i => c i = 0).card = 19 ∧
       (Finset.univ.filter fun i => |c i| = 1).card = 31 ∧
@@ -110,11 +110,11 @@ private theorem challengeDecode_spec {S₁ S₂ P : Finset (Fin 64)}
     · have hp : i ∉ P := fun h => (by simp [h1, h2] : i ∉ S₁ ∪ S₂) (hP h)
       simp [h1, h2, hp]
 
-/-- Exact cardinality of `challengeC19_31_14` (`> 2^135`, proved combinatorially without
+/-- Exact cardinality of `challengeC193114` (`> 2^135`, proved combinatorially without
 `native_decide`, after [BeullensSeiler2023], locator not verified). -/
-theorem challengeC19_31_14_card :
-    challengeC19_31_14.card = 51196699025941805241384822681211659878400 ∧
-    2 ^ 135 < challengeC19_31_14.card := by
+theorem challengeC193114_card :
+    challengeC193114.card = 51196699025941805241384822681211659878400 ∧
+    2 ^ 135 < challengeC193114.card := by
   let codes (U : Finset (Fin 64)) :=
     ((U.powersetCard 31).sigma fun S₁ => (U \ S₁).powersetCard 14).sigma fun p =>
       (p.1 ∪ p.2).powerset
@@ -122,9 +122,9 @@ theorem challengeC19_31_14_card :
     | ⟨⟨S₁, S₂⟩, P⟩ => challengeDecode S₁ S₂ P
   have hdisj {U S₁ S₂ : Finset (Fin 64)} (h2 : S₂ ⊆ U \ S₁) : Disjoint S₁ S₂ :=
     Finset.disjoint_left.mpr fun _ h1 h2m => (Finset.mem_sdiff.mp (h2 h2m)).2 h1
-  have hEq : challengeC19_31_14 = (codes Finset.univ).image dec := by
+  have hEq : challengeC193114 = (codes Finset.univ).image dec := by
     ext c
-    simp only [codes, mem_challengeC19_31_14_iff, Finset.mem_image, Finset.mem_sigma,
+    simp only [codes, mem_challengeC193114_iff, Finset.mem_image, Finset.mem_sigma,
       Finset.mem_powersetCard, Finset.mem_powerset]
     constructor
     · rintro ⟨hvals, _, h1c, h2c⟩
@@ -191,9 +191,9 @@ theorem challengeC19_31_14_card :
     hchoose 33 14 818809200 (by decide)]
   constructor <;> norm_num
 
-private theorem challenge_sum_abs_eq {c : Fin 64 → ℤ} (hc : c ∈ challengeC19_31_14) (g : ℤ → ℤ) :
+private theorem challenge_sum_abs_eq {c : Fin 64 → ℤ} (hc : c ∈ challengeC193114) (g : ℤ → ℤ) :
     (∑ i : Fin 64, g |c i|) = 19 * g 0 + 31 * g 1 + 14 * g 2 := by
-  obtain ⟨hvals, h0c, h1c, h2c⟩ := (mem_challengeC19_31_14_iff c).mp hc
+  obtain ⟨hvals, h0c, h1c, h2c⟩ := (mem_challengeC193114_iff c).mp hc
   let S0 := Finset.univ.filter fun i : Fin 64 => c i = 0
   let S1 := Finset.univ.filter fun i : Fin 64 => |c i| = 1
   let S2 := Finset.univ.filter fun i : Fin 64 => |c i| = 2
@@ -226,42 +226,42 @@ private theorem challenge_sum_abs_eq {c : Fin 64 → ℤ} (hc : c ∈ challengeC
       Finset.sum_const, nsmul_eq_mul, h2c, Nat.cast_ofNat]
   rw [hs0, hs1, hs2]
 
-/-- Every `c ∈ challengeC19_31_14` has `‖c‖₁ = 59`, `‖c‖₂² = 87`, and `‖c‖_∞ ≤ 2`. -/
-theorem challengeC19_31_14_norms {c : Fin 64 → ℤ} (hc : c ∈ challengeC19_31_14) :
+/-- Every `c ∈ challengeC193114` has `‖c‖₁ = 59`, `‖c‖₂² = 87`, and `‖c‖_∞ ≤ 2`. -/
+theorem challengeC193114_norms {c : Fin 64 → ℤ} (hc : c ∈ challengeC193114) :
     (∑ i : Fin 64, |c i|) = 59 ∧
     (∑ i : Fin 64, c i ^ 2) = 87 ∧
     (∀ i : Fin 64, |c i| ≤ 2) := by
   refine ⟨(challenge_sum_abs_eq hc id).trans (by decide), ?_, fun i => ?_⟩
   · simp_rw [← sq_abs (c _)]
     exact (challenge_sum_abs_eq hc fun x => x ^ 2).trans (by decide)
-  · have hci := ((mem_challengeC19_31_14_iff c).mp hc).1 i
+  · have hci := ((mem_challengeC193114_iff c).mp hc).1 i
     simp only [Finset.mem_insert, Finset.mem_singleton] at hci
     rcases hci with h | h | h | h | h <;> rw [h] <;> decide
 
-/-- `ℓ₂` operator-norm bound for `challengeC19_31_14`:
+/-- `ℓ₂` operator-norm bound for `challengeC193114`:
 `‖negacyclicMul c s‖₂ ≤ 59 * ‖s‖₂` and `∑ i, (negacyclicMul c s i)^2 ≤ 59^2 * ∑ j, s j ^ 2`. -/
-theorem negacyclicMul_l2_le_of_challenge {c s : Fin 64 → ℤ} (hc : c ∈ challengeC19_31_14) :
+theorem negacyclicMul_l2_le_of_challenge {c s : Fin 64 → ℤ} (hc : c ∈ challengeC193114) :
     ‖WithLp.toLp 2 (fun i => ((negacyclicMul c s i : ℤ) : ℝ))‖ ≤
       59 * ‖WithLp.toLp 2 (fun j => (s j : ℝ))‖ ∧
     (∑ i : Fin 64, negacyclicMul c s i ^ 2) ≤ 59 ^ 2 * ∑ j : Fin 64, s j ^ 2 := by
   have hsqZ : (∑ i : Fin 64, negacyclicMul c s i ^ 2) ≤ 59 ^ 2 * ∑ j : Fin 64, s j ^ 2 := by
-    simpa only [(challengeC19_31_14_norms hc).1] using Cslib.sum_sq_negacyclicMul_le c s
+    simpa only [(challengeC193114_norms hc).1] using Cslib.sum_sq_negacyclicMul_le c s
   refine ⟨?_, hsqZ⟩
   rw [← sq_le_sq₀ (norm_nonneg _) (mul_nonneg (by norm_num) (norm_nonneg _)),
     mul_pow, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
   simp only [Real.norm_eq_abs, sq_abs]
   exact_mod_cast hsqZ
 
-/-- Any nonzero difference `c₁ - c₂` of two challenges in `challengeC19_31_14` is a unit in both
+/-- Any nonzero difference `c₁ - c₂` of two challenges in `challengeC193114` is a unit in both
 `Negacyclic (ZMod lab62Q) 64` and `Negacyclic (ZMod lab93Q) 64`. -/
-theorem challengeC19_31_14_diff_isUnit {c₁ c₂ : Fin 64 → ℤ}
-    (hc₁ : c₁ ∈ challengeC19_31_14) (hc₂ : c₂ ∈ challengeC19_31_14) (hne : c₁ ≠ c₂) :
+theorem challengeC193114_diff_isUnit {c₁ c₂ : Fin 64 → ℤ}
+    (hc₁ : c₁ ∈ challengeC193114) (hc₂ : c₂ ∈ challengeC193114) (hne : c₁ ≠ c₂) :
     IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ (c₁ - c₂)) : Negacyclic (ZMod lab62Q) 64) ∧
     IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ (c₁ - c₂)) : Negacyclic (ZMod lab93Q) 64) := by
   have hbd : ∀ i : Fin 64, |(c₁ - c₂) i| ≤ ((4 : ℕ) : ℤ) := fun i => by
     rw [Pi.sub_apply, Nat.cast_ofNat]
     exact (abs_sub (c₁ i) (c₂ i)).trans
-      (by linarith [(challengeC19_31_14_norms hc₁).2.2 i, (challengeC19_31_14_norms hc₂).2.2 i])
+      (by linarith [(challengeC193114_norms hc₁).2.2 i, (challengeC193114_norms hc₂).2.2 i])
   exact ⟨ls18_isUnit_lab62 (by decide) (sub_ne_zero.mpr hne) hbd,
     ls18_isUnit_lab93 (by decide) (sub_ne_zero.mpr hne) hbd⟩
 
