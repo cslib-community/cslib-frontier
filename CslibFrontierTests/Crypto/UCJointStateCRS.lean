@@ -1033,4 +1033,18 @@ private theorem jucCRS_not_indistinguishableWithin_quarter (F : PrimeOrderGroupF
 
 end ConcreteBounds
 
+-- Cross-module definitional unfolding check for `evalMultiFcomSimProg` without `import all`.
+example :
+    let fSt : MultiSessionState 2 (Fin 2) CommitmentState :=
+      { secParam := 0, corrupted := ∅, sessions := fun _ => some (.active true { opened := true }) }
+    JointStateCRSInternal.evalMultiFcomSimProg 0 ∅
+        (queryNet (.inr ⟨(0 : Fin 2), .query⟩)) fSt =
+      PMF.pure (.inr (some (.opened true)), fSt) := by
+  intro fSt
+  dsimp only [JointStateCRSInternal.evalMultiFcomSimProg]
+  erw [closeEval_ideal_queryNet_inr]
+  simp [fSt, IdealFunctionality.multiSession, lazySessionStep, fcom, fcomVal, StateT.run,
+    ValComState.stepBackdoor, ValComState.backdoorView]
+  rfl
+
 end CslibFrontierTests.Crypto.UCJointStateCRS
