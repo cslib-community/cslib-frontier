@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceTruthTable
+public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceBoundedTruthTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 
 /-!
@@ -26,6 +26,10 @@ zero-query `L` autoreductions, complement closure, and complement-reduction witn
 * `Cslib.Complexity.LogSpaceTruthTableAutoreducible`: query-avoiding truth-table reduction.
 * `Cslib.Complexity.LogSpaceKTruthTableAutoreducible`: at most `k` queries on every input.
 * `Cslib.Complexity.LogSpaceBTTAutoreducible`: a constant bound independent of the input.
+* `Cslib.Complexity.LogSpaceDTTAutoreducible`, `Cslib.Complexity.LogSpaceKDTTAutoreducible`:
+  query-avoiding disjunctive truth-table reductions (unbounded and `k`-bounded).
+* `Cslib.Complexity.LogSpaceCTTAutoreducible`, `Cslib.Complexity.LogSpaceKCTTAutoreducible`:
+  query-avoiding conjunctive truth-table reductions (unbounded and `k`-bounded).
 
 ## Main results
 
@@ -99,6 +103,40 @@ variable {α : Type} {encA : α ↪ List Bool} {A : Set α}
 /-- A query-avoiding logspace truth-table reduction with some constant query bound. -/
 @[expose] def LogSpaceBTTAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ k, LogSpaceKTruthTableAutoreducible k encA A
+
+/-- A query-avoiding logspace disjunctive truth-table reduction of `A` to itself. -/
+@[expose] def LogSpaceDTTAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
+  ∃ (r : α → ℕ) (q : α × ℕ → α),
+    ((ComputableInLogSpace r encA encUnary ∧
+      ComputableInLogSpace q (encProd encA encUnary) encA) ∧
+      ∀ a i, i < r a → q (a, i) ≠ a) ∧
+    ∀ a, a ∈ A ↔ ∃ i < r a, q (a, i) ∈ A
+
+/-- A query-avoiding logspace disjunctive truth-table reduction with at most `k` queries. -/
+@[expose] def LogSpaceKDTTAutoreducible (k : ℕ) (encA : α ↪ List Bool) (A : Set α) : Prop :=
+  ∃ (r : α → ℕ) (q : α × ℕ → α),
+    ((ComputableInLogSpace r encA encUnary ∧
+      ComputableInLogSpace q (encProd encA encUnary) encA ∧
+      ∀ a, r a ≤ k) ∧
+      ∀ a i, i < r a → q (a, i) ≠ a) ∧
+    ∀ a, a ∈ A ↔ ∃ i < r a, q (a, i) ∈ A
+
+/-- A query-avoiding logspace conjunctive truth-table reduction of `A` to itself. -/
+@[expose] def LogSpaceCTTAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
+  ∃ (r : α → ℕ) (q : α × ℕ → α),
+    ((ComputableInLogSpace r encA encUnary ∧
+      ComputableInLogSpace q (encProd encA encUnary) encA) ∧
+      ∀ a i, i < r a → q (a, i) ≠ a) ∧
+    ∀ a, a ∈ A ↔ ∀ i < r a, q (a, i) ∈ A
+
+/-- A query-avoiding logspace conjunctive truth-table reduction with at most `k` queries. -/
+@[expose] def LogSpaceKCTTAutoreducible (k : ℕ) (encA : α ↪ List Bool) (A : Set α) : Prop :=
+  ∃ (r : α → ℕ) (q : α × ℕ → α),
+    ((ComputableInLogSpace r encA encUnary ∧
+      ComputableInLogSpace q (encProd encA encUnary) encA ∧
+      ∀ a, r a ≤ k) ∧
+      ∀ a i, i < r a → q (a, i) ≠ a) ∧
+    ∀ a, a ∈ A ↔ ∀ i < r a, q (a, i) ∈ A
 
 /-- Forgetting query avoidance gives an ordinary logspace truth-table reduction. -/
 theorem LogSpaceTruthTableAutoreducible.logSpaceTruthTableReducible
@@ -196,5 +234,95 @@ theorem LogSpaceComplete.logSpaceKTruthTableAutoreducible_one
     (hcompl : ∀ {β : Type} (enc : β ↪ List Bool) (B : Set β), B ∈ C enc → Bᶜ ∈ C enc) :
     LogSpaceKTruthTableAutoreducible 1 encA A :=
   (h.2 encA Aᶜ (hcompl encA A h.1)).logSpaceKTruthTableAutoreducible_one_of_compl
+
+/-! ### Disjunctive and conjunctive logspace autoreducibility -/
+
+/-- Forgetting query avoidance gives an ordinary logspace disjunctive reduction. -/
+theorem LogSpaceDTTAutoreducible.logSpaceDTTReducible
+    (h : LogSpaceDTTAutoreducible encA A) : LogSpaceDTTReducible encA encA A A :=
+  DTTAutoreducibleBy.dttReducibleBy h
+
+/-- Forgetting query avoidance gives an ordinary bounded logspace disjunctive reduction. -/
+theorem LogSpaceKDTTAutoreducible.logSpaceKDTTReducible {k : ℕ}
+    (h : LogSpaceKDTTAutoreducible k encA A) : LogSpaceKDTTReducible k encA encA A A :=
+  DTTAutoreducibleBy.dttReducibleBy h
+
+/-- Forgetting query avoidance gives an ordinary logspace conjunctive reduction. -/
+theorem LogSpaceCTTAutoreducible.logSpaceCTTReducible
+    (h : LogSpaceCTTAutoreducible encA A) : LogSpaceCTTReducible encA encA A A :=
+  CTTAutoreducibleBy.cttReducibleBy h
+
+/-- Forgetting query avoidance gives an ordinary bounded logspace conjunctive reduction. -/
+theorem LogSpaceKCTTAutoreducible.logSpaceKCTTReducible {k : ℕ}
+    (h : LogSpaceKCTTAutoreducible k encA A) : LogSpaceKCTTReducible k encA encA A A :=
+  CTTAutoreducibleBy.cttReducibleBy h
+
+/-- Increasing the query bound preserves disjunctive logspace autoreducibility. -/
+theorem LogSpaceKDTTAutoreducible.mono {k k' : ℕ}
+    (h : LogSpaceKDTTAutoreducible k encA A) (hk : k ≤ k') :
+    LogSpaceKDTTAutoreducible k' encA A :=
+  DTTAutoreducibleBy.mono (fun _ _ ⟨hr, hq, hrk⟩ => ⟨hr, hq, fun a => (hrk a).trans hk⟩) h
+
+/-- Increasing the query bound preserves conjunctive logspace autoreducibility. -/
+theorem LogSpaceKCTTAutoreducible.mono {k k' : ℕ}
+    (h : LogSpaceKCTTAutoreducible k encA A) (hk : k ≤ k') :
+    LogSpaceKCTTAutoreducible k' encA A :=
+  CTTAutoreducibleBy.mono (fun _ _ ⟨hr, hq, hrk⟩ => ⟨hr, hq, fun a => (hrk a).trans hk⟩) h
+
+/-- Forgetting the query bound gives unbounded disjunctive logspace autoreducibility. -/
+theorem LogSpaceKDTTAutoreducible.logSpaceDTTAutoreducible {k : ℕ}
+    (h : LogSpaceKDTTAutoreducible k encA A) : LogSpaceDTTAutoreducible encA A :=
+  DTTAutoreducibleBy.mono (fun _ _ ⟨hr, hq, _⟩ => ⟨hr, hq⟩) h
+
+/-- Forgetting the query bound gives unbounded conjunctive logspace autoreducibility. -/
+theorem LogSpaceKCTTAutoreducible.logSpaceCTTAutoreducible {k : ℕ}
+    (h : LogSpaceKCTTAutoreducible k encA A) : LogSpaceCTTAutoreducible encA A :=
+  CTTAutoreducibleBy.mono (fun _ _ ⟨hr, hq, _⟩ => ⟨hr, hq⟩) h
+
+/-- A disjunctive logspace autoreduction is a logspace truth-table autoreduction. -/
+theorem LogSpaceDTTAutoreducible.logSpaceTruthTableAutoreducible
+    (h : LogSpaceDTTAutoreducible encA A) : LogSpaceTruthTableAutoreducible encA A :=
+  DTTAutoreducibleBy.truthTableAutoreducibleBy (fun _ _ ⟨hr, hq⟩ => ⟨hr, hq, by fun_prop⟩) h
+
+/-- A conjunctive logspace autoreduction is a logspace truth-table autoreduction. -/
+theorem LogSpaceCTTAutoreducible.logSpaceTruthTableAutoreducible
+    (h : LogSpaceCTTAutoreducible encA A) : LogSpaceTruthTableAutoreducible encA A :=
+  CTTAutoreducibleBy.truthTableAutoreducibleBy (fun _ _ ⟨hr, hq⟩ => ⟨hr, hq, by fun_prop⟩) h
+
+/-- A `k`-bounded disjunctive logspace autoreduction is a `k`-truth-table autoreduction. -/
+theorem LogSpaceKDTTAutoreducible.logSpaceKTruthTableAutoreducible {k : ℕ}
+    (h : LogSpaceKDTTAutoreducible k encA A) : LogSpaceKTruthTableAutoreducible k encA A :=
+  DTTAutoreducibleBy.truthTableAutoreducibleBy
+    (fun _ _ ⟨hr, hq, hk⟩ => ⟨hr, hq, by fun_prop, hk⟩) h
+
+/-- A `k`-bounded conjunctive logspace autoreduction is a `k`-truth-table autoreduction. -/
+theorem LogSpaceKCTTAutoreducible.logSpaceKTruthTableAutoreducible {k : ℕ}
+    (h : LogSpaceKCTTAutoreducible k encA A) : LogSpaceKTruthTableAutoreducible k encA A :=
+  CTTAutoreducibleBy.truthTableAutoreducibleBy
+    (fun _ _ ⟨hr, hq, hk⟩ => ⟨hr, hq, by fun_prop, hk⟩) h
+
+/-- De Morgan duality between disjunctive and conjunctive logspace autoreducibility. -/
+theorem logSpaceDTTAutoreducible_iff_logSpaceCTTAutoreducible_compl :
+    LogSpaceDTTAutoreducible encA A ↔ LogSpaceCTTAutoreducible encA Aᶜ :=
+  dttAutoreducibleBy_iff_cttAutoreducibleBy_compl
+
+/-- De Morgan duality between `k`-bounded disjunctive and conjunctive logspace autoreducibility. -/
+theorem logSpaceKDTTAutoreducible_iff_logSpaceKCTTAutoreducible_compl {k : ℕ} :
+    LogSpaceKDTTAutoreducible k encA A ↔ LogSpaceKCTTAutoreducible k encA Aᶜ :=
+  dttAutoreducibleBy_iff_cttAutoreducibleBy_compl
+
+/-- A singleton set is never pure-OR logspace disjunctively autoreducible: on its sole element,
+every query distinct from the input lies outside the set. -/
+theorem not_logSpaceDTTAutoreducible_singleton (a₀ : α) :
+    ¬ LogSpaceDTTAutoreducible encA {a₀} := by
+  rintro ⟨r, q, ⟨-, hne⟩, hA⟩
+  obtain ⟨i, hi, hmem⟩ := (hA a₀).mp (Set.mem_singleton a₀)
+  exact hne a₀ i hi (Set.mem_singleton_iff.mp hmem)
+
+/-- A co-singleton set is never pure-AND logspace conjunctively autoreducible. -/
+theorem not_logSpaceCTTAutoreducible_compl_singleton (a₀ : α) :
+    ¬ LogSpaceCTTAutoreducible encA {a₀}ᶜ :=
+  fun h => not_logSpaceDTTAutoreducible_singleton (encA := encA) a₀
+    (logSpaceDTTAutoreducible_iff_logSpaceCTTAutoreducible_compl.mpr h)
 
 end Cslib.Complexity

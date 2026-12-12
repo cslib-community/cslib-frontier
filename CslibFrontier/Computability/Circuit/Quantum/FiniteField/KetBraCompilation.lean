@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Computability.Circuit.Quantum.FiniteField.Specializations
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
-import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
+public import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Sort
+public import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -64,9 +64,11 @@ homomorphism `π : R →+* K`:
   `Cslib.Quantum.FiniteField.isActiveGate`,
   `Cslib.Quantum.FiniteField.restrictCircuit`: active-qubit identification, gate predicate, and
   restriction.
+* `Cslib.Quantum.FiniteField.activeEmb`: canonical order embedding of active qubits.
 * `Cslib.Quantum.FiniteField.fuseOneQubit`,
   `Cslib.Quantum.FiniteField.activeFusedCircuit`: active-qubit 1-qubit gate fusion.
 * `Cslib.Quantum.FiniteField.KetBraVertex`,
+  `Cslib.Quantum.FiniteField.ketBraVertexEquiv`,
   `Cslib.Quantum.FiniteField.KetEdge`,
   `Cslib.Quantum.FiniteField.KetBraEdge`,
   `Cslib.Quantum.FiniteField.ketBraNetwork`,
@@ -80,17 +82,28 @@ homomorphism `π : R →+* K`:
   `Cslib.Quantum.FiniteField.projProb_smul_unit`: equality with `‖Π_{O, target} Q |x⟩‖₂²`,
   membership in any conjugate-closed subring `R`, and global-phase invariance.
 * `Cslib.Quantum.FiniteField.card_activeWires_le`,
+  `Cslib.Quantum.FiniteField.activeEmb_strictMono`,
   `Cslib.Quantum.FiniteField.projProb_filter_active`,
   `Cslib.Quantum.FiniteField.projProb_restrictCircuit`: inactive-ancilla elimination.
-* `Cslib.Quantum.FiniteField.fuseOneQubit_matrix`,
+* `Cslib.Quantum.FiniteField.fuseOneQubit_nil`,
+  `Cslib.Quantum.FiniteField.multiQubitCount_fuseOneQubit`,
+  `Cslib.Quantum.FiniteField.fuseOneQubit_matrix`,
   `Cslib.Quantum.FiniteField.fuseOneQubit_length`,
   `Cslib.Quantum.FiniteField.fuseOneQubit_hasEntriesIn`: exact 1-qubit gate fusion.
-* `Cslib.Quantum.FiniteField.contraction_ketBraNetwork`,
+* `Cslib.Quantum.FiniteField.ketBraNetwork_src`,
+  `Cslib.Quantum.FiniteField.ketBraNetwork_tgt`,
+  `Cslib.Quantum.FiniteField.ketBraNetwork_tensor_ket`,
+  `Cslib.Quantum.FiniteField.ketBraNetwork_tensor_bra`,
+  `Cslib.Quantum.FiniteField.ketBraNetwork_tensor_glue`,
+  `Cslib.Quantum.FiniteField.ketBraNetwork_eq_map`,
+  `Cslib.Quantum.FiniteField.contraction_ketBraNetwork`,
   `Cslib.Quantum.FiniteField.loopless_ketBraNetwork`,
   `Cslib.Quantum.FiniteField.maxDegreeLE_ketBraNetwork`,
-  `Cslib.Quantum.FiniteField.toMultigraph_ketBraNetwork_eq`: contraction, looplessness,
-  degree bound, and multigraph invariance of the sparse doubled ket–bra network.
-* `Cslib.Quantum.FiniteField.contraction_compiledKetBraNetwork`,
+  `Cslib.Quantum.FiniteField.toMultigraph_ketBraNetwork_eq`: field equations, ring-hom transport,
+  contraction, looplessness, degree bound, and multigraph invariance of `ketBraNetwork`.
+* `Cslib.Quantum.FiniteField.activeFusedCircuit_hasEntriesIn`,
+  `Cslib.Quantum.FiniteField.compiledKetBraNetwork_eq`,
+  `Cslib.Quantum.FiniteField.contraction_compiledKetBraNetwork`,
   `Cslib.Quantum.FiniteField.loopless_compiledKetBraNetwork`,
   `Cslib.Quantum.FiniteField.maxDegreeLE_compiledKetBraNetwork`,
   `Cslib.Quantum.FiniteField.card_compiledKetBraVertex_le`,
@@ -190,7 +203,7 @@ theorem padAncilla_apply (n m : ℕ) (x : Fin n → Bool) (i : Fin (n + m)) :
 /-! ### Inactive-ancilla elimination -/
 
 /-- Number of multi-qubit (`arity ≥ 2`) gates in a circuit. -/
-def multiQubitCount {N : ℕ} (Q : Circuit N) : ℕ :=
+@[expose] def multiQubitCount {N : ℕ} (Q : Circuit N) : ℕ :=
   Q.countP fun g => decide (2 ≤ g.arity)
 
 theorem multiQubitCount_eq {N : ℕ} (Q : Circuit N) :
@@ -204,7 +217,7 @@ theorem multiQubitCount_mapWires {p N : ℕ} (e : Fin p ↪ Fin N)
   rfl
 
 /-- Set of all qubits touched by at least one multi-qubit (`arity ≥ 2`) gate. -/
-def multiQubitWires {N : ℕ} : Circuit N → Finset (Fin N)
+@[expose] def multiQubitWires {N : ℕ} : Circuit N → Finset (Fin N)
   | [] => ∅
   | g :: C =>
       if 2 ≤ g.arity then Finset.univ.image g.wires ∪ multiQubitWires C else multiQubitWires C
@@ -258,7 +271,7 @@ theorem card_multiQubitWires_le {N r : ℕ} {Q : Circuit N} (hr : ∀ g ∈ Q, g
 
 /-- The active qubits of a circuit `Q` with measured/projected qubits `O`: all qubits touched by
 multi-qubit gates together with `O`. -/
-def activeWires {N : ℕ} (Q : Circuit N) (O : Finset (Fin N)) : Finset (Fin N) :=
+@[expose] def activeWires {N : ℕ} (Q : Circuit N) (O : Finset (Fin N)) : Finset (Fin N) :=
   multiQubitWires Q ∪ O
 
 theorem activeWires_eq {N : ℕ} (Q : Circuit N) (O : Finset (Fin N)) :
@@ -275,7 +288,7 @@ theorem card_activeWires_le {N r : ℕ} {Q : Circuit N} (O : Finset (Fin N))
   (Finset.card_union_le _ _).trans (Nat.add_le_add_right (card_multiQubitWires_le hr) _)
 
 /-- Predicate picking active gates (`arity ≥ 1` with all wires inside `A`). -/
-def isActiveGate {N : ℕ} (A : Finset (Fin N)) (g : PlacedGate N) : Bool :=
+@[expose] def isActiveGate {N : ℕ} (A : Finset (Fin N)) (g : PlacedGate N) : Bool :=
   decide (1 ≤ g.arity ∧ ∀ i, g.wires i ∈ A)
 
 theorem isActiveGate_eq {N : ℕ} (A : Finset (Fin N)) (g : PlacedGate N) :
@@ -335,8 +348,12 @@ theorem circuit_matrix_split_active {N : ℕ} (A : Finset (Fin N)) (Q : Circuit 
         Circuit.matrix_cons, mul_assoc]
 
 /-- Canonical order embedding of an active-qubit set `A : Finset (Fin N)` into `Fin N`. -/
-def activeEmb {N : ℕ} (A : Finset (Fin N)) : Fin A.card ↪ Fin N :=
+@[expose] def activeEmb {N : ℕ} (A : Finset (Fin N)) : Fin A.card ↪ Fin N :=
   (A.orderEmbOfFin rfl).toEmbedding
+
+/-- `activeEmb A` is strictly monotone. -/
+theorem activeEmb_strictMono {N : ℕ} (A : Finset (Fin N)) : StrictMono (activeEmb A) :=
+  (A.orderEmbOfFin rfl).strictMono
 
 theorem activeEmb_mem {N : ℕ} (A : Finset (Fin N)) (i : Fin A.card) :
     activeEmb A i ∈ A :=
@@ -349,7 +366,8 @@ theorem exists_activeEmb_eq {N : ℕ} (A : Finset (Fin N)) {q : Fin N} (hq : q �
   have hq' : q ∈ Set.range (A.orderEmbOfFin rfl) := hr.symm ▸ hq
   exact hq'
 
-private noncomputable def restrictGate {N : ℕ} (A : Finset (Fin N)) (g : PlacedGate N)
+/-- Restrict a placed gate `g` whose wires all lie in `A` to the reduced register `Fin A.card`. -/
+@[expose] noncomputable def restrictGate {N : ℕ} (A : Finset (Fin N)) (g : PlacedGate N)
     (hg : ∀ i, g.wires i ∈ A) : PlacedGate A.card :=
   ⟨g.arity, g.gate,
     ⟨fun i => (exists_activeEmb_eq A (hg i)).choose, fun i j hij => by
@@ -367,7 +385,8 @@ private lemma mapWires_restrictGate {N : ℕ} (A : Finset (Fin N)) (g : PlacedGa
   exact (exists_activeEmb_eq A (hg i)).choose_spec
 
 /-- Restricting a circuit `Q` to its active gates on the reduced register `Fin A.card`. -/
-noncomputable def restrictCircuit {N : ℕ} (A : Finset (Fin N)) : Circuit N → Circuit A.card
+@[expose] noncomputable def restrictCircuit {N : ℕ} (A : Finset (Fin N)) :
+    Circuit N → Circuit A.card
   | [] => []
   | g :: C =>
       if h : 1 ≤ g.arity ∧ ∀ i, g.wires i ∈ A then
@@ -580,7 +599,8 @@ private lemma placed_multiQubit_mul_singleLayer {k d : ℕ} (U : Gate d) (w : Fi
       exact fun h => hnq ⟨j, by simpa using h.symm⟩).symm
   rw [hsplit, ← mul_assoc, hcomm, mul_assoc, ← map_mul]
 
-private noncomputable def fuseLoop {k : ℕ} (buf : Fin k → Gate 1) : Circuit k → Circuit k
+/-- Recursive buffer-carrying pass for `fuseOneQubit`. -/
+@[expose] noncomputable def fuseLoop {k : ℕ} (buf : Fin k → Gate 1) : Circuit k → Circuit k
   | [] => singleLayerCircuit buf
   | ⟨1, U, w⟩ :: tail =>
       fuseLoop (Function.update buf (w 0) (U * buf (w 0))) tail
@@ -590,8 +610,37 @@ private noncomputable def fuseLoop {k : ℕ} (buf : Fin k → Gate 1) : Circuit 
 
 /-- **1-qubit gate fusion:** absorbs arbitrarily many 1-qubit gates into adjacent multi-qubit
 gates plus a single final 1-qubit layer of `k` gates. -/
-noncomputable def fuseOneQubit {k : ℕ} (C : Circuit k) : Circuit k :=
+@[expose] noncomputable def fuseOneQubit {k : ℕ} (C : Circuit k) : Circuit k :=
   fuseLoop (fun _ => 1) C
+
+/-- Fusing the empty circuit produces the single identity layer on `k` qubits. -/
+theorem fuseOneQubit_nil (k : ℕ) :
+    fuseOneQubit ([] : Circuit k) = singleLayerCircuit (fun _ => 1) := by rfl
+
+private lemma fuseLoop_multiQubitCount {k : ℕ} (buf : Fin k → Gate 1) (C : Circuit k) :
+    multiQubitCount (fuseLoop buf C) = multiQubitCount C := by
+  induction C generalizing buf with
+  | nil =>
+    rw [fuseLoop, multiQubitCount_eq, singleLayerCircuit_eq, List.countP_map,
+      multiQubitCount_eq, List.countP_nil, List.countP_eq_zero]
+    intro q _
+    simp
+  | cons g tail ih =>
+    rcases g with ⟨arity, U, w⟩
+    match arity with
+    | 0 => simpa [fuseLoop, multiQubitCount_eq] using ih buf
+    | 1 =>
+      simpa [fuseLoop, multiQubitCount_eq] using
+        ih (Function.update buf (w 0) (U * buf (w 0)))
+    | d + 2 =>
+      have h2 : 2 ≤ d + 2 := by omega
+      simpa [fuseLoop, multiQubitCount_eq, h2] using
+        ih (fun q => if ∃ i, w i = q then 1 else buf q)
+
+/-- 1-qubit gate fusion preserves `multiQubitCount` without requiring `1 ≤ g.arity`. -/
+theorem multiQubitCount_fuseOneQubit {k : ℕ} (C : Circuit k) :
+    multiQubitCount (fuseOneQubit C) = multiQubitCount C :=
+  fuseLoop_multiQubitCount (fun _ => 1) C
 
 private lemma fuseLoop_matrix {k : ℕ} (buf : Fin k → Gate 1) (C : Circuit k) :
     (fuseLoop buf C).matrix = Circuit.matrix C * singleLayer buf := by
@@ -774,7 +823,7 @@ inductive KetBraVertex (L k : ℕ) where
   deriving DecidableEq
 
 /-- Equivalence between `KetBraVertex L k` and `(Fin L ⊕ Fin L) ⊕ Fin k`. -/
-def ketBraVertexEquiv (L k : ℕ) : KetBraVertex L k ≃ (Fin L ⊕ Fin L) ⊕ Fin k where
+@[expose] def ketBraVertexEquiv (L k : ℕ) : KetBraVertex L k ≃ (Fin L ⊕ Fin L) ⊕ Fin k where
   toFun
     | .ket t => .inl (.inl t)
     | .bra t => .inl (.inr t)
@@ -823,7 +872,8 @@ theorem card_ketBraEdge {k : ℕ} (C : Circuit k) :
   rw [Fintype.card_sum, card_ketEdge]
   omega
 
-private noncomputable def wirePort {k : ℕ} (g : PlacedGate k) (q : Fin k) :
+/-- Local port index of qubit `q` in gate `g`, or `none` if `q` is not wired to `g`. -/
+@[expose] noncomputable def wirePort {k : ℕ} (g : PlacedGate k) (q : Fin k) :
     Option (Fin g.arity) :=
   Function.extend g.wires some (fun _ => none) q
 
@@ -841,12 +891,14 @@ private lemma wirePort_eq_some_iff {k : ℕ} (g : PlacedGate k) (q : Fin k) (i :
   · rintro rfl
     rw [g.wires.injective.extend_apply]
 
-private def prevGate {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) : Option (Fin C.length) :=
+/-- Most recent gate index `< bound` acting on qubit `q`, or `none` if none exists. -/
+@[expose] def prevGate {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) : Option (Fin C.length) :=
   let s := Finset.univ.filter fun t : Fin C.length =>
     (t : ℕ) < bound ∧ ∃ i, (C.get t).wires i = q
   if h : s.Nonempty then some (s.max' h) else none
 
-private def nextGate {k : ℕ} (C : Circuit k) (q : Fin k) (t : Fin C.length) :
+/-- Earliest gate index `> t` acting on qubit `q`, or `none` if none exists. -/
+@[expose] def nextGate {k : ℕ} (C : Circuit k) (q : Fin k) (t : Fin C.length) :
     Option (Fin C.length) :=
   let s := Finset.univ.filter fun u : Fin C.length =>
     t < u ∧ ∃ i, (C.get u).wires i = q
@@ -929,7 +981,8 @@ private lemma lastGate_nextGate_none_duality {k : ℕ} (C : Circuit k) (q : Fin 
     by_contra hlt
     exact hnone u (lt_of_not_ge hlt) i hi
 
-private noncomputable def prevOcc {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) :
+/-- Most recent wire-occurrence edge `(gate, port)` on qubit `q` strictly before `bound`. -/
+@[expose] noncomputable def prevOcc {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) :
     Option (KetEdge C) :=
   match prevGate C q bound with
   | none => none
@@ -974,21 +1027,26 @@ private lemma prevOcc_eq_none_iff {k : ℕ} (C : Circuit k) (q : Fin k) (bound :
     rw [(wirePort_eq_some_iff _ _ _).mpr hi]
     simp
 
-private noncomputable def readWire {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+/-- Bit value on qubit `q` immediately before gate `bound`, given initial state `x` and edge
+assignment `w`. -/
+@[expose] noncomputable def readWire {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (w : KetEdge C → Bool) (q : Fin k) (bound : ℕ) : Bool :=
   match prevOcc C q bound with
   | none => x q
   | some e => w e
 
-private noncomputable def ketInBits {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+/-- Input bit assignment for gate `t` read from previous wire occurrences or `x`. -/
+@[expose] noncomputable def ketInBits {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (w : KetEdge C → Bool) (t : Fin C.length) : Fin (C.get t).arity → Bool :=
   fun i => readWire C x w ((C.get t).wires i) t
 
-private def ketOutBits {k : ℕ} {C : Circuit k} (w : KetEdge C → Bool)
+/-- Output bit assignment for gate `t` read from the wire-occurrence edges `w`. -/
+@[expose] def ketOutBits {k : ℕ} {C : Circuit k} (w : KetEdge C → Bool)
     (t : Fin C.length) : Fin (C.get t).arity → Bool :=
   fun i => w ⟨t, i⟩
 
-private noncomputable def ketFinalBits {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+/-- Final bit assignment at the end of `C` read from the last occurrence on each qubit or `x`. -/
+@[expose] noncomputable def ketFinalBits {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (w : KetEdge C → Bool) : Fin k → Bool :=
   fun q => readWire C x w q C.length
 
@@ -1268,12 +1326,14 @@ private lemma sum_ketProd_eq_matrix {k : ℕ} (C : Circuit k) (x z : Fin k → B
 
 /-! #### Doubled ket–bra `TensorNetwork` construction -/
 
-private def ketBraSrc {k : ℕ} {C : Circuit k} :
+/-- Source vertex of an edge in `ketBraNetwork`. -/
+@[expose] def ketBraSrc {k : ℕ} {C : Circuit k} :
     KetBraEdge C → KetBraVertex C.length k
   | .inl e => .ket e.1
   | .inr e => .bra e.1
 
-private def ketBraTgt {k : ℕ} {C : Circuit k} :
+/-- Target vertex of an edge in `ketBraNetwork`. -/
+@[expose] def ketBraTgt {k : ℕ} {C : Circuit k} :
     KetBraEdge C → KetBraVertex C.length k
   | .inl e =>
       match nextGate C ((C.get e.1).wires e.2) e.1 with
@@ -1329,7 +1389,7 @@ private lemma ketBra_gate_bits_congr {k : ℕ} (C : Circuit k)
 
 /-- The sparse doubled ket–bra Boolean tensor network over `K` for a circuit `C : Circuit k`
 with entries in a conjugate-closed subring `R ⊆ ℂ` specialized via `π : R →+* K`. -/
-noncomputable def ketBraNetwork {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+@[expose] noncomputable def ketBraNetwork {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (O : Finset (Fin k)) (target : Fin k → Bool)
     {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
     (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
@@ -1371,6 +1431,58 @@ noncomputable def ketBraNetwork {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
       have hB := ketFinalBits_congr_of_glue C x w₁ w₂ q .inr
         (fun e hwe hn => by simp only [ketBraTgt, hwe, hn]) fun e he => h e (Or.inr he)
       simp only [hK, hB]
+
+/-- Source endpoint function of `ketBraNetwork`. -/
+theorem ketBraNetwork_src {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+    (O : Finset (Fin k)) (target : Fin k → Bool)
+    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
+    (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    {K : Type*} [CommRing K] (π : R →+* K) :
+    (ketBraNetwork C x O target hstar hC π).src = ketBraSrc := rfl
+
+/-- Target endpoint function of `ketBraNetwork`. -/
+theorem ketBraNetwork_tgt {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+    (O : Finset (Fin k)) (target : Fin k → Bool)
+    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
+    (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    {K : Type*} [CommRing K] (π : R →+* K) :
+    (ketBraNetwork C x O target hstar hC π).tgt = ketBraTgt := rfl
+
+/-- Ket-vertex tensor entry of `ketBraNetwork`. -/
+theorem ketBraNetwork_tensor_ket {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+    (O : Finset (Fin k)) (target : Fin k → Bool)
+    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
+    (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    {K : Type*} [CommRing K] (π : R →+* K) (t : Fin C.length) (w : KetBraEdge C → Bool) :
+    (ketBraNetwork C x O target hstar hC π).tensor (.ket t) w =
+      π ⟨((C.get t).gate :
+            Matrix (Fin (C.get t).arity → Bool) (Fin (C.get t).arity → Bool) ℂ)
+          (ketOutBits (fun e => w (.inl e)) t) (ketInBits C x (fun e => w (.inl e)) t),
+        hC (C.get t) (List.get_mem C t) _ _⟩ := rfl
+
+/-- Bra-vertex tensor entry of `ketBraNetwork`. -/
+theorem ketBraNetwork_tensor_bra {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+    (O : Finset (Fin k)) (target : Fin k → Bool)
+    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
+    (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    {K : Type*} [CommRing K] (π : R →+* K) (t : Fin C.length) (w : KetBraEdge C → Bool) :
+    (ketBraNetwork C x O target hstar hC π).tensor (.bra t) w =
+      π ⟨star (((C.get t).gate :
+            Matrix (Fin (C.get t).arity → Bool) (Fin (C.get t).arity → Bool) ℂ)
+          (ketOutBits (fun e => w (.inr e)) t) (ketInBits C x (fun e => w (.inr e)) t)),
+        hstar (hC (C.get t) (List.get_mem C t) _ _)⟩ := rfl
+
+/-- Glue-vertex tensor entry of `ketBraNetwork`. -/
+theorem ketBraNetwork_tensor_glue {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+    (O : Finset (Fin k)) (target : Fin k → Bool)
+    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
+    (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    {K : Type*} [CommRing K] (π : R →+* K) (q : Fin k) (w : KetBraEdge C → Bool) :
+    (ketBraNetwork C x O target hstar hC π).tensor (.glue q) w =
+      if ketFinalBits C x (fun e => w (.inl e)) q =
+          ketFinalBits C x (fun e => w (.inr e)) q ∧
+          (q ∈ O → ketFinalBits C x (fun e => w (.inl e)) q = target q)
+      then 1 else 0 := rfl
 
 /-- The underlying multigraph of `ketBraNetwork` depends only on `C`, and is completely
 independent of the input `x`, projection `(O, target)`, and specialization `π`. -/
@@ -1633,7 +1745,9 @@ private lemma contraction_ketBraNetwork_complex {k : ℕ} (C : Circuit k) (x : F
   · intro h
     exact absurd (Finset.mem_univ _) h
 
-private lemma ketBraNetwork_eq_map {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
+/-- Functoriality of `ketBraNetwork` under a ring homomorphism `π : R →+* K`: specializing over
+`K` agrees with mapping the `R`-valued network along `π`. -/
+theorem ketBraNetwork_eq_map {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (O : Finset (Fin k)) (target : Fin k → Bool)
     {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
     (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
@@ -1676,14 +1790,15 @@ theorem contraction_ketBraNetwork {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
 
 /-- The active-qubit fused circuit obtained from `Q` by eliminating all inactive qubits off
 `activeWires Q O` and fusing all 1-qubit gates. -/
-noncomputable def activeFusedCircuit {N : ℕ} (Q : Circuit N) (O : Finset (Fin N)) :
+@[expose] noncomputable def activeFusedCircuit {N : ℕ} (Q : Circuit N) (O : Finset (Fin N)) :
     Circuit (activeWires Q O).card :=
   fuseOneQubit (restrictCircuit (activeWires Q O) Q)
 
 theorem activeFusedCircuit_def {N : ℕ} (Q : Circuit N) (O : Finset (Fin N)) :
     activeFusedCircuit Q O = fuseOneQubit (restrictCircuit (activeWires Q O) Q) := by rfl
 
-private lemma activeFusedCircuit_hasEntriesIn {N : ℕ} {R : Subring ℂ} {Q : Circuit N}
+/-- Every gate in `activeFusedCircuit Q O` retains entries in `R` whenever `Q`'s gates do. -/
+theorem activeFusedCircuit_hasEntriesIn {N : ℕ} {R : Subring ℂ} {Q : Circuit N}
     (O : Finset (Fin N))
     (hQ : ∀ g ∈ Q, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ)) :
     ∀ g ∈ activeFusedCircuit Q O,
@@ -1692,7 +1807,7 @@ private lemma activeFusedCircuit_hasEntriesIn {N : ℕ} {R : Subring ℂ} {Q : C
 
 /-- End-to-end compiled doubled ket–bra Boolean tensor network over `K` for a circuit `Q`,
 initial basis state `x`, and projection `(O, target)`. -/
-noncomputable def compiledKetBraNetwork {N : ℕ} (Q : Circuit N) (x : Fin N → Bool)
+@[expose] noncomputable def compiledKetBraNetwork {N : ℕ} (Q : Circuit N) (x : Fin N → Bool)
     (O : Finset (Fin N)) (target : Fin N → Bool)
     {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
     (hQ : ∀ g ∈ Q, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
@@ -1704,6 +1819,19 @@ noncomputable def compiledKetBraNetwork {N : ℕ} (Q : Circuit N) (x : Fin N →
     (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
     (target ∘ activeEmb (activeWires Q O))
     hstar (activeFusedCircuit_hasEntriesIn O hQ) π
+
+/-- Unfolding equation for `compiledKetBraNetwork` in terms of `ketBraNetwork` and
+`activeFusedCircuit`. -/
+theorem compiledKetBraNetwork_eq {N : ℕ} (Q : Circuit N) (x : Fin N → Bool)
+    (O : Finset (Fin N)) (target : Fin N → Bool)
+    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
+    (hQ : ∀ g ∈ Q, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    {K : Type*} [CommRing K] (π : R →+* K) :
+    compiledKetBraNetwork Q x O target hstar hQ π =
+      ketBraNetwork (activeFusedCircuit Q O) (x ∘ activeEmb (activeWires Q O))
+        (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
+        (target ∘ activeEmb (activeWires Q O))
+        hstar (activeFusedCircuit_hasEntriesIn O hQ) π := rfl
 
 /-- The underlying multigraph of `compiledKetBraNetwork` depends only on `Q` and `O`, and is
 completely independent of the input `x`, target `target`, and specialization `π`. -/

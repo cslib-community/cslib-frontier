@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests for DecisionTree.PrecompSearch)
 
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompSearch
+import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 

@@ -53,7 +53,7 @@ theorem computableInPolyTime_instHadamardCount {γ Inst : Type}
     (hgs : ComputableInPolyTime gs encIn (encList encInst)) :
     ComputableInPolyTime (fun c => instHadamardCount asGate (gs c)) encIn encUnary := by
   have hpred : ComputableInPolyTime
-      (fun inst : Inst => (asGate inst).elim false fun g => g.1) encInst encBool :=
+      (fun inst : Inst => (asGate inst).elim false fun g => g.isHadamard) encInst encBool :=
     ComputableInPolyTime.optionElimWithInput hasGate (.const false) (by fun_prop)
   exact ComputableInPolyTime.countPWithInput hgs (hpred.comp (ComputableInPolyTime.snd _ _))
 
@@ -202,7 +202,7 @@ private theorem computableInPolyTimeWithOracle_instPathRun
         if st.gates.isEmpty then pure st
         else if (asGate (st.gates.headD defaultInst)).isSome then
           let res := pathStep (st.state, st.path, st.sign)
-            ((asGate (st.gates.headD defaultInst)).getD (false, 0, []))
+            ((asGate (st.gates.headD defaultInst)).getD ⟨false, 0, []⟩)
           pure ⟨st.gates.tail, res.1, res.2.1, res.2.2⟩
         else
           (fun (s', b) => ⟨st.gates.tail, s', st.path, st.sign ^^ b⟩) <$>

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Computability.Circuit.Arithmetic.ConstantDepthAllFields
-import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
@@ -42,7 +41,7 @@ including `𝔽₂`), with the **exact same explicit constants and field-indepen
    `X = 0`), and `Approximates.smProj` preserves approximation to `imm K n d`.
 3. **Border projection pullback (`SPFormula.exists_approximates_of_isProjection`):**
    Any `K`-projection `IsProjection P P₀` pulls back along `HahnSeries.C` via
-   `Approximates.aeval_map_C` without increasing `nodeCount` or `productDepth`.
+   `Approximates.aeval` without increasing `nodeCount` or `productDepth`.
 
 ## Consistency with Kumar (2020)
 
@@ -169,7 +168,7 @@ theorem SPFormula.exists_approximates_of_isProjection {K : Type*} [CommRing K] {
   let ρ' : Fin N → Fin M ⊕ K⸨X⸩ := fun v => (ρ (e v)).map f.symm HahnSeries.C
   let σK : σ → MvPolynomial τ K := fun s => Sum.elim X MvPolynomial.C (ρ s)
   refine ⟨SPFormula.substFormula (SPFormula.constInput ρ') F, ?_, ?_, ?_⟩
-  · have haev := happrox.aeval_map_C σK
+  · have haev := happrox.aeval fun s => approximates_map_C (σK s)
     have hP_eq : aeval σK P₀ = P := hρ
     have hQ_eq : aeval (fun s => MvPolynomial.map HahnSeries.C (σK s)) (rename e F.polynomial) =
         rename f (SPFormula.substFormula (SPFormula.constInput ρ') F).polynomial := by
@@ -220,7 +219,7 @@ theorem SPFormula.IsSetMultilinear.exists_approximates_wordPoly_of_imm
       rw [Equiv.symm_apply_apply]
       exact wordSubst_eq_inl h
     | inr a => simp only [ρ, h, Sum.elim_inr, reduceCtorEq] at hv
-  · have haev := hFP.aeval_map_C σK
+  · have haev := hFP.aeval fun s => approximates_map_C (σK s)
     have hR : aeval σK (imm K n d) = rename (Fintype.equivFin (WordVar w)) (wordPoly K w 0) := by
       rw [← projection_wordSubst_imm hw hn (Nat.two_pow_pos _)]
       change (aeval σK) (imm K n d) =

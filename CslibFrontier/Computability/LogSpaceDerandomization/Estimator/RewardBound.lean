@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Tasks
--- Needed to unfold the unexposed bodies of `primaryCopy` and `radixCopyEquiv`.
-import all CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Extend
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
 
 /-!
@@ -171,11 +170,17 @@ noncomputable def primary (x : Fin (B.size 0)) (l : ℕ) : Fin (B.size l) :=
 theorem primary_val (B : HierarchyBase HP) (x : Fin (B.size 0)) (l : ℕ) :
     (primary B x l).val = x.val * (HP.m + 1) ^ l := by
   induction l with
-  | zero => simp [primary, primaryCopy]
+  | zero =>
+    have h0 : (primary B x 0).val = x.val :=
+      congrArg Fin.val (primaryCopy_zero HP.toHierarchyParams
+        (V := fun l => Fin (B.n * (HP.m + 1) ^ l)) (radixCopyEquiv B.n HP.m) x)
+    rw [h0, pow_zero, mul_one]
   | succ l ih =>
     have h := radixCopyEquiv_val B.n HP.m l (primary B x (l + 1))
     have he : radixCopyEquiv B.n HP.m l (primary B x (l + 1)) = toLex (primary B x l, 0) :=
-      Equiv.apply_symm_apply _ _
+      (congrArg (radixCopyEquiv B.n HP.m l)
+        (primaryCopy_succ HP.toHierarchyParams (V := fun l => Fin (B.n * (HP.m + 1) ^ l))
+          (radixCopyEquiv B.n HP.m) x l)).trans (Equiv.apply_symm_apply _ _)
     rw [he] at h
     have h' : (primary B x (l + 1)).val = 0 + (HP.m + 1) * (primary B x l).val := h
     rw [h', ih]

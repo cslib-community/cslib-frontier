@@ -7,8 +7,10 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Size
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Agreement
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 
 /-!
 # Actual contraction histories of the running solver stack

@@ -32,15 +32,15 @@ empty state, `.seq (.grow 0) (.seq (.rand 1 1) (.op (.store 0 1)))` satisfies `E
 and `CodeExecDist.seq` demands an adversary-independent intermediate PMF after `.grow 0`).
 
 Accordingly, `rDemonicExec_to_codeExecDist` guards its leaf program by
-`RCodeGrowFree c ∨ c.IsRandFree`, and `execRCodeDist_to_codeExecDist` takes the derivation-level
+`c.IsGrowFree ∨ c.IsRandFree`, and `execRCodeDist_to_codeExecDist` takes the derivation-level
 predicate `LeavesSeparated w h`, asserting that every `of_demonicExec` leaf is either
-`RCodeGrowFree`, `Resizable.RCode.IsRandFree`, or an immediate `loop_exit` / `loopUntil_exit`.
-Callers such as `ResizableSuccinct` that separate `grow`-bearing `IsRandFree` setup phases from
-`RCodeGrowFree` resampling phases across `seq` / `seq_pure` leaves (rather than merging both into a
-single opaque `of_demonicExec` leaf) therefore lift directly into `CodeExecDist`. Meanwhile,
-`execRProgramDist_to_execProgramDist`, `execRCodeDist_to_execProgramDist`, and
-`codeExecDist_to_execRCodeDist` hold unconditionally (including for opaque single-leaf
-`grow`-then-`rand` derivations).
+`Resizable.RCode.IsGrowFree`, `Resizable.RCode.IsRandFree`, or an immediate `loop_exit` /
+`loopUntil_exit`. Callers such as `ResizableSuccinct` that separate `grow`-bearing `IsRandFree`
+setup phases from `IsGrowFree` resampling phases across `seq` / `seq_pure` leaves (rather than
+merging both into a single opaque `of_demonicExec` leaf) therefore lift directly into
+`CodeExecDist`. Meanwhile, `execRProgramDist_to_execProgramDist`,
+`execRCodeDist_to_execProgramDist`, and `codeExecDist_to_execRCodeDist` hold unconditionally
+(including for opaque single-leaf `grow`-then-`rand` derivations).
 
 This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
 `Cslib.WordRAM.AddressSpace` and retires with `Cslib.WordRAM.Resizable` under tracking issue
@@ -50,8 +50,6 @@ This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
 
 * `Cslib.WordRAM.AddressSpace.liftRInstr`, `Cslib.WordRAM.AddressSpace.liftRProgram`: instruction
   and flat-program embeddings into `singleResizableSig`.
-* `Cslib.WordRAM.AddressSpace.RCodeGrowFree`: decidable predicate for `grow`-free structured
-  resizable programs.
 * `Cslib.WordRAM.AddressSpace.LeavesSeparated`: derivation-level predicate witnessing that every
   `of_demonicExec` leaf separates `grow` from `rand`.
 
@@ -62,6 +60,9 @@ This module supports migrating legacy `Cslib.WordRAM.Resizable` callers onto
   `.congr_dist`: compositional constructors for `LeavesSeparated`.
 * `Cslib.WordRAM.AddressSpace.rDemonicExec_to_codeExecDist`, `.execRCodeDist_to_codeExecDist`:
   leaf-separated forward structured bridges preserving `(ofRData w ·).Bounded w` on the support.
+* `Cslib.WordRAM.AddressSpace.codeExecDist_seq_of_extractSeed`: sequence a lifted randomized
+  resizable step whose intermediate distribution projects onto `μ_θ` via `ext` with a deterministic
+  continuation indexed by `ext y`.
 * `Cslib.WordRAM.AddressSpace.execRProgramDist_to_execProgramDist`,
   `.execRCodeDist_to_execProgramDist`: unconditional forward flat and compiled bridges.
 * `Cslib.WordRAM.AddressSpace.codeExecDist_to_execRCodeDist`: unconditional reverse bridge
@@ -126,32 +127,16 @@ theorem cond_holds_ofRData {w : ℕ} (c : Cond r) (x : Resizable.RData r) :
     c.Holds ⟨(ofRData w x).regs, fun _ => 0⟩ ↔ c.Holds x.toData :=
   cond_holds_congr_mem c x.regs x.mem
 
-/-- Whether a structured `Resizable.RCode` contains no `grow` instruction. -/
-@[expose] def RCodeGrowFree : Resizable.RCode B r → Prop
-  | .grow _ => False
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => RCodeGrowFree c₁ ∧ RCodeGrowFree c₂
-  | .loop _ body | .loopUntil _ body => RCodeGrowFree body
-  | .skip | .op _ | .shrink | .rand _ _ => True
-
-/-- Decidability of `RCodeGrowFree`. -/
-instance (c : Resizable.RCode B r) : Decidable (RCodeGrowFree c) :=
-  go c
-where
-  go : (x : Resizable.RCode B r) → Decidable (RCodeGrowFree x)
-    | .grow _ => isFalse id
-    | .seq c₁ c₂ | .branch _ c₁ c₂ => @instDecidableAnd _ _ (go c₁) (go c₂)
-    | .loop _ body | .loopUntil _ body => go body
-    | .skip | .op _ | .shrink | .rand _ _ => isTrue trivial
-
 /-- Derivation-level witness that every `Resizable.ExecRCodeDist.of_demonicExec` leaf is either
-`RCodeGrowFree`, `Resizable.RCode.IsRandFree`, or an immediate `loop_exit` / `loopUntil_exit`. -/
+`Resizable.RCode.IsGrowFree`, `Resizable.RCode.IsRandFree`, or an immediate `loop_exit` /
+`loopUntil_exit`. -/
 inductive LeavesSeparated (w : ℕ) :
     {c : Resizable.RCode B r} → {x : Resizable.RData r} → {μ : PMF (Resizable.RData r)} →
     {T : ℝ≥0∞} → {L_peak : ℕ} → Resizable.ExecRCodeDist w c x μ T L_peak → Prop where
   /-- A demonic leaf whose program avoids either `grow` or `rand`. -/
   | of_demonicExec {L_peak n : ℕ} {c : Resizable.RCode B r} {x y : Resizable.RData r}
       (hd : Resizable.RDemonicExec w L_peak c x n (· = y)) :
-      RCodeGrowFree c ∨ c.IsRandFree → LeavesSeparated w (.of_demonicExec hd)
+      c.IsGrowFree ∨ c.IsRandFree → LeavesSeparated w (.of_demonicExec hd)
   /-- Immediate exit from `RCode.loop` (the body is not executed). -/
   | loop_exit {L_peak : ℕ} {cond : Cond r} {body : Resizable.RCode B r} {x : Resizable.RData r}
       (hL : x.frontier ≤ L_peak) (hc : ¬cond.Holds x.toData) :
@@ -254,7 +239,7 @@ theorem LeavesSeparated.seq_pure {w L_peak : ℕ} {c₁ c₂ : Resizable.RCode B
   exact hseq.congr_dist (PMF.pure_bind y _) (by simp)
 
 private theorem leavesSeparated_of_closed {w L_peak : ℕ} {P : Resizable.RCode B r → Prop}
-    (hleaf : ∀ c, P c → RCodeGrowFree c ∨ c.IsRandFree)
+    (hleaf : ∀ c, P c → c.IsGrowFree ∨ c.IsRandFree)
     (hseq : ∀ c₁ c₂, P (.seq c₁ c₂) → P c₁ ∧ P c₂)
     (hbr : ∀ g c₁ c₂, P (.branch g c₁ c₂) → P c₁ ∧ P c₂)
     (hloop : ∀ g b, P (.loop g b) → P b) (huntil : ∀ g b, P (.loopUntil g b) → P b)
@@ -278,7 +263,7 @@ private theorem leavesSeparated_of_closed {w L_peak : ℕ} {P : Resizable.RCode 
 /-- Every derivation for a `grow`-free program is automatically `LeavesSeparated`. -/
 theorem LeavesSeparated.of_growFree {w L_peak : ℕ} {c : Resizable.RCode B r}
     {x : Resizable.RData r} {μ : PMF (Resizable.RData r)} {T : ℝ≥0∞}
-    (hg : RCodeGrowFree c) (h : Resizable.ExecRCodeDist w c x μ T L_peak) :
+    (hg : c.IsGrowFree) (h : Resizable.ExecRCodeDist w c x μ T L_peak) :
     LeavesSeparated w h :=
   leavesSeparated_of_closed (fun _ => Or.inl) (fun _ _ h => h) (fun _ _ _ h => h) (fun _ _ h => h)
     (fun _ _ h => h) hg h
@@ -373,7 +358,7 @@ private theorem rDemonicExec_growFree_seq {w L_peak n₁ n₂ extra : ℕ}
 
 private theorem rDemonicExec_growFree_to_codeExecDist {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x : Resizable.RData r} {P : Resizable.RData r → Prop}
-    (hg : RCodeGrowFree c) (hx : (ofRData w x).Bounded w)
+    (hg : c.IsGrowFree) (hx : (ofRData w x).Bounded w)
     (h : Resizable.RDemonicExec w L_peak c x n P) :
     ∃ ν : PMF (Resizable.RData r),
       CodeExecDist w (liftRCode c) (ofRData w x) (fun _ => L_peak) n (ν.map (ofRData w)) ∧
@@ -428,11 +413,12 @@ private theorem rDemonicExec_growFree_to_codeExecDist {w L_peak n : ℕ} {c : Re
     exact ⟨ν, hd.mono (Nat.cast_le.mpr hT), fun z hz => ⟨hPQ z (hs z hz).1, (hs z hz).2⟩⟩
 
 /-- Transport a `Resizable.RDemonicExec` derivation whose postcondition pins a unique state `y`
-into `CodeExecDist` whenever `c` is either `RCodeGrowFree` or `Resizable.RCode.IsRandFree` and
-`(ofRData w x).Bounded w`, preserving boundedness on `ofRData w y`. -/
+into `CodeExecDist` whenever `c` is either `Resizable.RCode.IsGrowFree` or
+`Resizable.RCode.IsRandFree` and `(ofRData w x).Bounded w`, preserving boundedness on
+`ofRData w y`. -/
 theorem rDemonicExec_to_codeExecDist {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x y : Resizable.RData r} {P : Resizable.RData r → Prop}
-    (hg : RCodeGrowFree c ∨ c.IsRandFree) (hx : (ofRData w x).Bounded w)
+    (hg : c.IsGrowFree ∨ c.IsRandFree) (hx : (ofRData w x).Bounded w)
     (h : Resizable.RDemonicExec w L_peak c x n P) (hP : ∀ z, P z → z = y) :
     CodeExecDist w (liftRCode c) (ofRData w x) (fun _ => L_peak) n (PMF.pure (ofRData w y)) ∧
       (ofRData w y).Bounded w := by
@@ -534,6 +520,32 @@ theorem execRCodeDist_to_codeExecDist {w L_peak : ℕ} {c : Resizable.RCode B r}
       (CodeExecDist.loopUntil_iter (mt (cond_holds_ofRData ..).mp hc) (ihb hx).1)
   | @loop_geometric _ _ _ _ _ _ _ _ _ _ hp_pos _ _ hB hinv hp_exit hfr hx_inv _ ih_body =>
     exact loop_geometric_ofRData hp_pos ih_body hB hinv hp_exit hfr hx_inv hx
+
+/-- Sequence a lifted randomized resizable step whose intermediate distribution projects onto `μ_θ`
+via `ext` with a deterministic continuation indexed solely by the extracted key `ext y`. -/
+theorem codeExecDist_seq_of_extractSeed {α : Type*} {w peakF : ℕ}
+    {c₁ c₂ : Resizable.RCode B r} {x : Resizable.RData r} {T₁ : ℝ≥0∞}
+    {μ_mid : PMF (Resizable.RData r)} {μ_θ : PMF α}
+    (ext : Resizable.RData r → α) (zOf : α → Resizable.RData r) (T₂ : α → ℝ≥0∞)
+    (hex₁ : CodeExecDist w (liftRCode c₁) (ofRData w x) (fun _ => peakF) T₁
+      (μ_mid.map (ofRData w)))
+    (hmap : μ_mid.map ext = μ_θ)
+    (hstep : ∀ y ∈ μ_mid.support,
+      CodeExecDist w (liftRCode c₂) (ofRData w y) (fun _ => peakF) (T₂ (ext y))
+        (PMF.pure (ofRData w (zOf (ext y))))) :
+    CodeExecDist w (liftRCode (.seq c₁ c₂)) (ofRData w x) (fun _ => peakF)
+      (T₁ + ∑' θ, μ_θ θ * T₂ θ) ((μ_θ.map zOf).map (ofRData w)) := by
+  have hseq := hex₁.seq
+    (μ₂ := fun u => PMF.pure (ofRData w (zOf (ext (toRData u)))))
+    (T₂ := fun u => T₂ (ext (toRData u))) fun u hu => by
+      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
+      exact hstep y hy
+  refine hseq.congr_dist ?_ (le_of_eq ?_)
+  · rw [PMF.bind_map, PMF.map_comp]
+    change μ_mid.map ((ofRData w ∘ zOf) ∘ ext) = _
+    rw [← PMF.map_comp, hmap]
+  · rw [tsum_map_mul]
+    exact congrArg (T₁ + ·) ((tsum_map_mul μ_mid ext T₂).symm.trans (by rw [hmap]))
 
 /-! ## Unconditional forward flat-program bridge -/
 
