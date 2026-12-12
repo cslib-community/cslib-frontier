@@ -12,11 +12,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.ZMod.Basic
 
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.RingTheory.AdjoinRoot
 
 /-!
 # Full-rank-difference (FRD) tag encoding over `ZMod (2 ^ w)`
