@@ -115,11 +115,13 @@ example (k : ℕ) : ((rmFlatTest 3 1).repeatAll k).acceptProb (fun _ => false) =
   exact Submodule.zero_mem _
 
 example :
-    ((rmFlatTest 6 0).repeatAll (max ⌈2 / ((2 : ℝ) ^ 0 * (1 / 2))⌉₊ 128)).acceptProb
-      (fun x : Fin 6 → Bool => x 0) ≤ 1 / 3 ∧
-    (Fintype.card
-      (Fin (max ⌈2 / ((2 : ℝ) ^ 0 * (1 / 2))⌉₊ 128) × (Fin (0 + 1) → ZMod 2)) : ℝ) ≤
-      4 / (1 / 2 : ℝ) + 256 * (2 : ℝ) ^ 0 := by
+    let k := max ⌈2 / ((2 : ℝ) ^ 0 * (1 / 2))⌉₊ 128
+    ((rmFlatTest 6 0).repeatAll k).acceptProb (fun x : Fin 6 → Bool => x 0) ≤ 1 / 3 ∧
+    (fun {P R Q Γ : Type} [Fintype Q] (_ : PCP.LocalTest P R Q Γ) => (Fintype.card Q : ℝ))
+        ((rmFlatTest 6 0).repeatAll k) ≤ 4 / (1 / 2 : ℝ) + 256 * (2 : ℝ) ^ 0 ∧
+    ∀ r, (#(Finset.univ.image (((rmFlatTest 6 0).repeatAll k).query r)) : ℝ) ≤
+        4 / (1 / 2 : ℝ) + 256 * (2 : ℝ) ^ 0 := by
+  intro _k
   have htbl : ofBoolTable (fun x : Fin 6 → Bool => x 0) = fun x : Fin 6 → ZMod 2 => x 0 := by
     funext x
     change (if decide (x 0 = 1) then (1 : ZMod 2) else 0) = x 0
@@ -128,6 +130,6 @@ example :
   obtain ⟨_, _, hamp, hq⟩ := bkssz_rmFlatTest_complete_and_sound (n := 6) (d := 0) (by decide)
   exact ⟨hamp (fun x : Fin 6 → Bool => x 0) (1 / 2) (by norm_num)
       (by rw [htbl]; exact relDistRM_coord0_ge_half),
-    hq (1 / 2) (by norm_num)⟩
+    (hq (1 / 2) (by norm_num)).1, fun r => (hq (1 / 2) (by norm_num)).2 r⟩
 
 end CslibFrontierTests.BinaryReedMullerBKSSZ

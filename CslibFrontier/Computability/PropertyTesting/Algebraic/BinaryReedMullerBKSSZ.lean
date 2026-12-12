@@ -2764,7 +2764,9 @@ private theorem bkssz_rmFlatTest_amplify {n d : ℕ} (hdn : d + 1 ≤ n)
   exact (Real.one_sub_pow_le_one_div_one_add_mul hp_nn hp_le1 k).trans
     ((div_le_div_iff₀ (by linarith) (by norm_num)).2 (by linarith))
 
-/-- **BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester**
+/-- **BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester** (`k` repeated
+trials of `rmFlatTest n d`, bounding both the query-index cardinality and the image of `query r` for
+every random choice `r` by `4 / ε + 256 * 2 ^ d`)
 [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
 theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
     (∀ g : (Fin n → Bool) → Bool, ofBoolTable g ∈ Code.reedMuller (ZMod 2) n d →
@@ -2777,7 +2779,10 @@ theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
       ((rmFlatTest n d).repeatAll k).acceptProb g ≤ 1 / 3) ∧
     (∀ ε : ℝ, 0 < ε →
       let k := max ⌈2 / ((2 : ℝ) ^ d * ε)⌉₊ 128
-      (Fintype.card (Fin k × (Fin (d + 1) → ZMod 2)) : ℝ) ≤ 4 / ε + 256 * (2 : ℝ) ^ d) := by
+      (fun {P R Q Γ : Type} [Fintype Q] (_ : PCP.LocalTest P R Q Γ) => (Fintype.card Q : ℝ))
+          ((rmFlatTest n d).repeatAll k) ≤ 4 / ε + 256 * (2 : ℝ) ^ d ∧
+      ∀ r, (#(univ.image (((rmFlatTest n d).repeatAll k).query r)) : ℝ) ≤
+          4 / ε + 256 * (2 : ℝ) ^ d) := by
   have : Nonempty (FlatFrame n (d + 1)) := nonempty_flatFrame hdn
   refine ⟨fun g hg k => ?_, bkssz_rmFlatTest_single_sound hdn,
     fun g _ hε hdist => bkssz_rmFlatTest_amplify hdn g hε hdist, fun ε hε => ?_⟩
@@ -2793,19 +2798,23 @@ theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
         pow_succ']
       push_cast
       ring
-    rw [hcard]
     have hk_le : (k : ℝ) ≤ 2 / ((2 : ℝ) ^ d * ε) + 128 := by
       dsimp only [k]
       rw [Nat.cast_max]
       exact max_le
         ((Nat.ceil_lt_add_one (by positivity)).le.trans (by linarith))
         (by norm_num; positivity)
-    calc (k : ℝ) * (2 * (2 : ℝ) ^ d)
-        ≤ (2 / ((2 : ℝ) ^ d * ε) + 128) * (2 * (2 : ℝ) ^ d) :=
-          mul_le_mul_of_nonneg_right hk_le (by positivity)
-      _ = 4 / ε + 256 * (2 : ℝ) ^ d := by
-          have hd_ne : (2 : ℝ) ^ d ≠ 0 := by positivity
-          field_simp [hd_ne]
-          ring
+    have hQ_le :
+        (Fintype.card (Fin k × (Fin (d + 1) → ZMod 2)) : ℝ) ≤ 4 / ε + 256 * (2 : ℝ) ^ d := by
+      rw [hcard]
+      calc (k : ℝ) * (2 * (2 : ℝ) ^ d)
+          ≤ (2 / ((2 : ℝ) ^ d * ε) + 128) * (2 * (2 : ℝ) ^ d) :=
+            mul_le_mul_of_nonneg_right hk_le (by positivity)
+        _ = 4 / ε + 256 * (2 : ℝ) ^ d := by
+            have hd_ne : (2 : ℝ) ^ d ≠ 0 := by positivity
+            field_simp [hd_ne]
+            ring
+    refine ⟨hQ_le, fun r => ?_⟩
+    exact (Nat.cast_le.mpr (card_image_le.trans_eq card_univ)).trans hQ_le
 
 end Cslib.PropertyTesting.ReedMuller
