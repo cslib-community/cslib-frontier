@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SlotIoProg
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.UpdateSimp
 
