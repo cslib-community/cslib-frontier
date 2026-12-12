@@ -1,0 +1,106 @@
+/-
+Copyright (c) 2026 Luka Uljaj, Erik Demaine. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Luka Uljaj, Erik Demaine
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Slots
+
+/-!
+# Composing exclusive-or constraints on arc slots
+
+Adapted from Luka Uljaj's rolling-die-np, commit
+e66bec0db4b21567cfb6b5411a1b718ccc0cec54, DiceReduction/PlesnikCouplings.lean.
+-/
+
+@[expose] public section
+
+namespace Cslib.Complexity.Plesnik.SlotGraph
+
+variable {V : Type} {n : ℕ}
+
+abbrev Coupling (V : Type) := Tag V × Tag V
+
+def expanded : Nat → Type → Type
+  | 0, V => V
+  | n + 1, V => expanded n (Sum V (Fin 8))
+
+instance expandedDecidable (n : Nat) (V : Type) [DecidableEq V] : DecidableEq (expanded n V) := by
+  match n with
+  | 0 => exact (inferInstance : DecidableEq V)
+  | n + 1 => exact expandedDecidable n (Sum V (Fin 8))
+
+def oldVertex {V : Type} : (n : Nat) → V → expanded n V
+  | 0, v => v
+  | n + 1, v => oldVertex n (.inl v)
+
+def liftTag (v : Tag V) : Tag (Sum V (Fin 8)) := (.inl v.1, v.2)
+def liftPair (p : Coupling V) : Coupling (Sum V (Fin 8)) := (liftTag p.1, liftTag p.2)
+
+/-- Attach named XOR couplings in the specified order. Repetitions of the
+    same named slot in different couplings are allowed. The corresponding
+    entry slot remains available at its original outside vertex. -/
+def wireAll {V : Type} [DecidableEq V] (g : SlotGraph V) :
+    (n : Nat) → (Fin n → Coupling V) → SlotGraph (expanded n V)
+  | 0, _ => g
+  | n + 1, c => wireAll (g.xor (c 0).1 (c 0).2) n (fun i => liftPair (c i.succ))
+
+def agrees {V} (p : V → Bool) (c : Coupling V) : Prop := selected p c.1 ↔ ¬selected p c.2
+
+theorem wireAll_fixed_iff {V : Type} [DecidableEq V] (g : SlotGraph V)
+    (n : Nat) (couple : Fin n → Coupling V) (different : ∀ i, (couple i).1 ≠ (couple i).2)
+    (p : V → Bool) :
+    (∃ out, (wireAll g n couple).Uses out ∧ ∀ u, out (oldVertex n u) = p u) ↔
+      g.Uses p ∧ ∀ i, agrees p (couple i) := by
+  match n with
+  | 0 =>
+    constructor
+    · rintro ⟨q, h, eq⟩
+      have e : q = p := funext eq
+      exact ⟨e ▸ h, fun i => Fin.elim0 i⟩
+    · rintro ⟨h, _⟩;exact ⟨p, h, fun _ => rfl⟩
+  | n + 1 =>
+    let rest := fun i : Fin n => liftPair (couple i.succ)
+    let g' := g.xor (couple 0).1 (couple 0).2
+    have diff (i : Fin n) : (rest i).1 ≠ (rest i).2 := by
+      intro e
+      have es := congrArg (Prod.snd : Tag (Sum V (Fin 8)) → Bool) e
+      exact different i.succ (Prod.ext (Sum.inl.inj (congrArg Prod.fst e)) es)
+    have ih (p' : Sum V (Fin 8) → Bool) := wireAll_fixed_iff g' n rest diff p'
+    constructor
+    · rintro ⟨out, h, keep⟩
+      let q := fun i : Fin 8 => out (oldVertex n (.inr i : Sum V (Fin 8)))
+      let p' := Sum.elim p q
+      have kept : ∀ z, out (oldVertex n z) = p' z := by
+        rintro (v|i)
+        · exact keep v
+        · rfl
+      obtain ⟨active, more⟩ := (ih p').mp ⟨out, h, kept⟩
+      obtain ⟨original, zero⟩ := (xor_fixed_iff g _ _ (different 0) p).mp ⟨q, active⟩
+      exact ⟨original, Fin.cases zero (fun i => more i)⟩
+    · rintro ⟨active, all⟩
+      obtain ⟨q, hq⟩ := (xor_fixed_iff g _ _ (different 0) p).mpr ⟨active, all 0⟩
+      obtain ⟨out, hout, keep⟩ := (ih (Sum.elim p q)).mpr ⟨hq, fun i => all i.succ⟩
+      exact ⟨out, hout, fun u => keep (.inl u)⟩
+
+/-- Standard Hamiltonian cycles of the output digraph, with no remaining
+    abstract couplings, realize exactly the simultaneous constraints. -/
+theorem wireAll_hamiltonian_iff {V : Type} [DecidableEq V] (g : SlotGraph V)
+    (n : Nat) (couple : Fin n → Coupling V) (different : ∀ i, (couple i).1 ≠ (couple i).2) :
+    let output := wireAll g n couple
+    Tour.HamiltonianCycle output.adj output.root ↔ ∃ p, g.Uses p ∧ ∀ i, agrees p (couple i) := by
+  dsimp only
+  rw [has_choice_iff]
+  constructor
+  · rintro ⟨out, used⟩
+    let p := fun u => out (oldVertex n u)
+    exact ⟨p, (wireAll_fixed_iff g n couple different p).mp ⟨out, used, fun _ => rfl⟩⟩
+  · rintro ⟨p, h⟩
+    obtain ⟨out, used, _⟩ := (wireAll_fixed_iff g n couple different p).mpr h
+    exact ⟨out, used⟩
+
+end Cslib.Complexity.Plesnik.SlotGraph
