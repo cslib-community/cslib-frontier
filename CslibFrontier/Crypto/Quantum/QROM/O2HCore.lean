@@ -239,7 +239,9 @@ private theorem sum_pmf_mul_sqrt_le (μ : PMF Ω) (f : Ω → ℝ) (hf : ∀ ω,
   refine hcs.trans ?_
   rw [hr1, hr2, Real.sqrt_one, one_mul]
 
-private theorem abs_sum_pmf_sub_le_mul_sqrt (μ : PMF Ω)
+/-- Lift a pointwise `|p₁ ω - p₂ ω| ≤ c * √(g ω)` bound on `μ.support` to the `PMF`-weighted
+expectation difference `|∑ ω, μ(ω) p₁(ω) - ∑ ω, μ(ω) p₂(ω)| ≤ c * √(∑ ω, μ(ω) g(ω))`. -/
+theorem abs_sum_pmf_sub_le_mul_sqrt (μ : PMF Ω)
     (p₁ p₂ g : Ω → ℝ) (c : ℝ) (hc : 0 ≤ c) (hg : ∀ ω, 0 ≤ g ω)
     (hpt : ∀ ω ∈ μ.support, |p₁ ω - p₂ ω| ≤ c * Real.sqrt (g ω)) :
     |(∑ ω : Ω, (μ ω).toReal * p₁ ω) - (∑ ω : Ω, (μ ω).toReal * p₂ ω)| ≤

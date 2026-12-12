@@ -7576,6 +7576,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingConsist
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.TwoPowWalsh
 public import CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence
 public import CslibFrontier.Computability.Languages.Morphism
+public import CslibFrontier.Crypto.Quantum.QROM.AdaptiveReprogram
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Backend
