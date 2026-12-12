@@ -124,7 +124,7 @@ class MirrorFixture(unittest.TestCase):
                 if "/forbidden/" in self.path:
                     self.send_error(403)
                     return
-                if "/server-error/" in self.path:
+                if "/server-error/" in self.path and not fixture.release.is_set():
                     self.send_error(501)
                     return
                 if self.path.endswith(".jsonl"):
@@ -159,6 +159,8 @@ class MirrorFixture(unittest.TestCase):
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
+                if "/truncated/" in self.path and not fixture.release.is_set():
+                    data = data[:10]  # Drop the connection before the promised Content-Length.
                 try:
                     self.wfile.write(data)
                 except BrokenPipeError:
@@ -195,6 +197,51 @@ class MirrorFixture(unittest.TestCase):
 @unittest.skipUnless(os.name == "posix" and shutil.which("curl") and shutil.which("git"),
                      "mirror integration requires POSIX, curl and git")
 class MirrorTests(MirrorFixture):
+    def test_cold_hosted_pr_retries_one_transient_origin_after_fallback(self):
+        self.check_cold_retry("server-error")
+
+    def test_cold_hosted_pr_retries_truncated_mapping_after_fallback(self):
+        self.check_cold_retry("truncated")
+
+    def check_cold_retry(self, origin):
+        urls = f"{self.base}/{origin} {self.base}/forbidden"
+        env = dict(self.env, COMPLEXITYLIB_CACHE_URLS=urls, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT="15")
+
+        def recover(delay):
+            self.assertTrue(10 <= delay <= 30)
+            self.assertEqual([r.split("/")[1] for r in self.requests], [origin, "forbidden"])
+            self.release.set()
+
+        with patch.object(restore, "time", wraps=time) as clock:
+            clock.sleep.side_effect = recover
+            self.assertTrue(restore.restore(self.root, env, missing=True))
+            clock.sleep.assert_called_once()
+        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(self.events()[0]["endpoint"], f"{self.base}/{origin}/a0")
+
+    def test_retry_preserves_budget_and_skips_warm_or_non_pr_builds(self):
+        env = dict(self.env, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                   GITHUB_EVENT_NAME="pull_request", RUNNER_ENVIRONMENT="github-hosted",
+                   COMPLEXITYLIB_CACHE_URLS=self.base + "/a " + self.base + "/b")
+
+        def run(changes, code, elapsed):
+            with patch.object(restore, "run", return_value=subprocess.CompletedProcess(
+                    [], code, stdout="false")) as invoke, patch.object(restore, "time") as clock:
+                clock.monotonic.side_effect = [0] + [elapsed] * 10
+                self.assertFalse(restore.restore(self.root, {**env, **changes}, missing=True))
+                return clock.sleep.call_count, invoke.call_count
+
+        for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"RUNNER_ENVIRONMENT": "self-hosted"},
+                        {"COMPLEXITYLIB_CACHE_BASE_FIRST": "false"}):
+            self.assertEqual(run(changes, 124, 0), (0, 3))
+        self.assertEqual(run({}, 124, 535), (0, 3))
+        self.assertEqual(run({}, 1, 0), (0, 3))
+        self.assertEqual(run({}, 124, 0), (1, 4))
+        (self.root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
+        self.assertEqual(run({}, 124, 0), (0, 3))
+
     def test_primary_success_does_not_contact_secondary(self):
         result = self.fetch("/primary", "/fallback")
         self.assertRegex(result.stdout, r"cache origin 1/2: completed in \d+\.\ds:")
@@ -252,6 +299,16 @@ class MirrorTests(MirrorFixture):
         self.assertEqual([event["endpoint"] for event in self.events()],
                          [self.base + "/partial/a0", self.base + "/fallback/a0"])
         self.assertEqual(len(list(self.artifacts.iterdir())), 2)
+
+    def test_only_a_missed_pr_top_up_signals_the_publication_fallback(self):
+        output = self.root / "outputs"
+        for path, missing, base_first in (("/primary", True, "true"), ("/miss", False, "true"),
+                                          ("/miss", True, "false"), ("/miss", True, "true")):
+            output.write_text("")
+            self.fetch(path, missing=missing, GITHUB_OUTPUT=str(output),
+                       COMPLEXITYLIB_CACHE_BASE_FIRST=base_first)
+            signal = missing and base_first == "true" and path == "/miss"
+            self.assertEqual(output.read_text(), "miss=true\n" if signal else "")
 
     def test_all_misses_report_source_fallback(self):
         result = self.fetch("/miss", "/other/miss")
