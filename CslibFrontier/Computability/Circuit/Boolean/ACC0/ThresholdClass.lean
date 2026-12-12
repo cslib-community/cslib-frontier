@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Language
+public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
@@ -59,8 +60,9 @@ and `NQuasiP ⊄ ACC⁰ ∘ THR` ([MurrayWilliams2018], Theorem 1.3) remain open
 * `Cslib.Circuits.Boolean.RealLTF.substitute`,
   `Cslib.Circuits.Boolean.RealAccThrCircuit.substitute`: pullback along a literal substitution
   with zero extra gates and zero extra top depth.
-* `Cslib.Circuits.Boolean.AC0ModThr`, `Cslib.Circuits.Boolean.ACC0Thr`: nonuniform `AC⁰[m] ∘ THR`
-  and `ACC⁰ ∘ THR`.
+* `Cslib.Circuits.Boolean.AC0ModThr`, `Cslib.Circuits.Boolean.ACC0Thr`,
+  `Cslib.Circuits.Boolean.QuasiAC0ModThr`, `Cslib.Circuits.Boolean.QuasiACC0Thr`: polynomial-size
+  and quasipolynomial-size nonuniform `AC⁰[m] ∘ THR` and `ACC⁰ ∘ THR`.
 
 ## Main results
 
@@ -182,6 +184,24 @@ an `AC⁰[m]` top circuit). -/
 theorem mem_ACC0Thr_iff {L : Language Bool} :
     L ∈ ACC0Thr ↔ ∃ m ≥ 2, L ∈ AC0ModThr m := by
   simp only [ACC0Thr, Set.mem_iUnion, exists_prop]
+
+/-- **Quasipolynomial-size nonuniform `AC⁰[m] ∘ THR`** ([Williams2014Thr], Theorems 1.2–1.3;
+[MurrayWilliams2018], Theorem 1.3): languages decided at every input length `n` by a
+quasipolynomial-size, constant-top-depth `RealAccThrCircuit` under `MOD_m`. -/
+@[expose] def QuasiAC0ModThr (m : ℕ) : Set (Language Bool) :=
+  {L | ∃ (d : ℕ) (s : ℕ → ℕ), QuasipolynomiallyBounded s ∧ ∀ n,
+    ∃ C : RealAccThrCircuit n 1,
+      (∀ x : BitString n, C.eval m x 0 = L.slice n x) ∧ C.topDepth ≤ d ∧ C.size ≤ s n}
+
+/-- **Quasipolynomial-size nonuniform `ACC⁰ ∘ THR`** ([Williams2014Thr]):
+`⋃ m ≥ 2, QuasiAC0ModThr m`. -/
+@[expose] def QuasiACC0Thr : Set (Language Bool) :=
+  ⋃ m ≥ 2, QuasiAC0ModThr m
+
+/-- Membership characterization of `QuasiACC0Thr`. -/
+theorem mem_QuasiACC0Thr_iff {L : Language Bool} :
+    L ∈ QuasiACC0Thr ↔ ∃ m ≥ 2, L ∈ QuasiAC0ModThr m := by
+  simp only [QuasiACC0Thr, Set.mem_iUnion, exists_prop]
 
 /-- **Small-weight integer normal form for `AC⁰[m] ∘ THR`**: unrestricted real weights at the bottom
 layer are equivalent to integer-weight `AccThrCircuit`s whose weights and thresholds are bounded
