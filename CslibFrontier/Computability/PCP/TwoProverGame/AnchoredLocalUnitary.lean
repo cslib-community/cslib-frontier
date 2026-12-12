@@ -294,7 +294,7 @@ theorem exists_bob_taggedLocalUnitary_le
   intro i label y hy
   rcases label with ⟨t, a, b⟩
   obtain ⟨ht, hy⟩ := (winningQuestionSupported_iff _ _ _ _).mp hy
-  exact checkedVectorGivenBob_purifies_winningMarginal G α C S e hs hρ hbranch t a b i y ht hy
+  exact checkedVectorGivenBob_purifies_winningMarginal G α C S e hs t a b (hbranch t a b) i y ht hy
 
 /-- Averaged local unitaries on Alice's system align the sampled and anchored noisy branches
 when the selected message is Bob's tagged question. Alice is the second tensor factor. -/
@@ -324,7 +324,8 @@ theorem exists_alice_taggedLocalUnitary_le
   intro i label x hx
   rcases label with ⟨t, a, b⟩
   obtain ⟨ht, hx⟩ := (winningQuestionSupported_iff _ _ _ _).mp hx
-  exact checkedVectorGivenAlice_purifies_winningMarginal G α C S e hs hρ hbranch t a b i x ht hx
+  exact checkedVectorGivenAlice_purifies_winningMarginal G α C S e hs t a b (hbranch t a b)
+    i x ht hx
 
 
 /-- Reversing alignment exchanges the branches and takes the adjoint of the unitary. -/

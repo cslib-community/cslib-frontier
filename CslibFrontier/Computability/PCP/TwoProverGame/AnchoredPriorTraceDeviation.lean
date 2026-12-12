@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTr
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
@@ -377,7 +377,8 @@ private theorem taggedPairScore_le_of_compare
   rw [mul_left_comm]
   exact mul_le_mul_of_nonneg_left (compare (F r) (fun _ _ => hscore _ _ _)) ENNReal.toReal_nonneg
 
-/-- Select the left tag and set its value to the corresponding question. -/
+/-- Setting Alice's tag to her original question bounds `α / 4` times the left tagged-pair
+score by the independently redrawn prior-trial score for any nonnegative score. -/
 theorem leftTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
     (score : Fin m → Label → Option Y → ℝ)
     (hscore : ∀ i t u, 0 ≤ score i t u) :
@@ -404,7 +405,8 @@ theorem leftTaggedPairConditionalTraceNormSq_le (Q : PMF Transcript) (e : Fin m 
   unfold taggedPairConditionalTraceNormSq priorConditionalTraceNormSq
   exact leftTaggedPairScore_le C G α Q e _ (fun _ _ _ => sq_nonneg _)
 
-/-- Select the right tag and set its value to the corresponding question. -/
+/-- Setting Bob's tag to his original question bounds `α / 4` times the right tagged-pair
+score by the independently redrawn prior-trial score for any nonnegative score. -/
 theorem rightTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
     (score : Fin m → Label → Option X → ℝ)
     (hscore : ∀ i t u, 0 ≤ score i t u) :
