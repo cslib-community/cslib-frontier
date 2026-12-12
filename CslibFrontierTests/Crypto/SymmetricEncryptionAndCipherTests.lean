@@ -22,13 +22,10 @@ import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concre
 import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
 import CslibFrontier.Crypto.Computational.FlipHeadBit
 import CslibFrontier.Crypto.Game.HiddenBit
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.Guessing.UniformList
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.RepeatingCiphertexts
@@ -1156,24 +1153,6 @@ private theorem expandingOtp_repeat_and_cpa_withinQueries_refutations :
   · exact Game.IndistinguishableWithin.not_of_lt 1 2
       (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) hqCPA
       (lt_of_lt_of_le (by norm_num) hcpaLB)
-
-/-- Cross-module definitional unfolding check for `@[expose] def twoZeroQueries`:
-`SymmetricEncryptionAndCipherTests` unfolds `twoZeroQueries` to prove `Game.WithinQueries`
-and evaluate `expandingOtpCipher.repeatCiphertextGame twoZeroQueries 1`. -/
-example :
-    Game.WithinQueries 1 2 twoZeroQueries ∧
-      Game.succProbability (expandingOtpCipher.repeatCiphertextGame twoZeroQueries 1) = 1 := by
-  refine ⟨?_, ?_⟩
-  · unfold Game.WithinQueries twoZeroQueries
-    refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
-    exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
-  · have hpure : expandingOtpCipher.repeatCiphertextGame twoZeroQueries 1 = PMF.pure true := by
-      simp only [SymmetricCipher.repeatCiphertextGame, twoZeroQueries, ProbOracleComp.eval_runState,
-        runWith_norm, pmf_norm]
-      refine PMF.bind_eq_pure_of_forall_mem_support fun k _ => ?_
-      simp [SymmetricCipher.ciEncryptionOracle, expandingOtpCipher, pmf_norm]
-    rw [hpure]
-    simp [Game.succProbability]
 
 end RepeatingCiphertextsConcreteTests
 

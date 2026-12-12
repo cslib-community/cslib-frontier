@@ -113,22 +113,22 @@ example {n : ℕ} (hn : 1 ≤ n) :
 /-! ### Exercise 5.12: Repeating Ciphertexts -/
 
 /-- Two-query `CIAdversary` (`α = List Bool`) querying `0^n` twice. -/
-@[expose] def twoZeroQueries : CIAdversary :=
+private def twoZeroQueries : CIAdversary :=
   fun n _ => do
     let c₁ ← List.take (n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
     let _ ← List.take (n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
     return c₁
 
-theorem isOraclePPT_twoZeroQueries : IsOraclePPT encBits twoZeroQueries := by
+private theorem isOraclePPT_twoZeroQueries : IsOraclePPT encBits twoZeroQueries := by
   ppt [twoZeroQueries]
 
-theorem isOraclePPT_repeatWrapper_twoZeroQueries :
+private theorem isOraclePPT_repeatWrapper_twoZeroQueries :
     IsOraclePPT encBool (repeatToCPAAdversary (· + 1) twoZeroQueries) :=
   isOraclePPT_repeatToCPAAdversary (by fun_prop) isOraclePPT_twoZeroQueries
 
 /-- Against deterministic `expandingOtpCipher`, `twoZeroQueries` triggers a ciphertext collision
 with probability `1` at every security parameter `n`. -/
-theorem succProbability_repeatCiphertextGame_expandingOtpCipher (n : ℕ) :
+private theorem succProbability_repeatCiphertextGame_expandingOtpCipher (n : ℕ) :
     Game.succProbability (expandingOtpCipher.repeatCiphertextGame twoZeroQueries n) = 1 := by
   have hpure : expandingOtpCipher.repeatCiphertextGame twoZeroQueries n = PMF.pure true := by
     simp only [repeatCiphertextGame, twoZeroQueries, ProbOracleComp.eval_runState, runWith_norm,
