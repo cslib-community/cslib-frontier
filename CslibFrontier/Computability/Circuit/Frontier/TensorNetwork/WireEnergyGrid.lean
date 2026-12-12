@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -111,9 +111,9 @@ private theorem padded_energy (c : T → ℝ) (hc : ∀ e, 0 ≤ c e) (b z : T �
 every edge of every block. A grid chosen once works for any later fixed power `n`, with an
 additive constant independent of both the demand and its selected supply payload. -/
 theorem exists_grid_of_energy_slack (a : T → ℝ) (c : S → ℝ)
-    (ha : ∀ e, 0 ≤ a e) (hc : ∀ e, 0 ≤ c e) (maximum : (T → ℕ) → ℕ)
+    (hc : ∀ e, 0 ≤ c e) (maximum : (T → ℕ) → ℕ)
     (hm : ∀ b e, b e ≤ maximum b) (henergy : ∀ b, (maximum b : ℝ) ^ 2 ≤ energy a b)
-    {h H C : ℝ} (hh : 0 < h) (hH : h < H) (hC : 0 ≤ C) :
+    {h H C : ℝ} (hH : h < H) :
     ∃ B : ℕ, 0 < B ∧ ∀ n : ℕ, 0 < n → ∃ A : ℝ, 0 ≤ A ∧ ∀ b : T → ℕ,
       let u := copies (maximum b) B n
       let z := fun e => direction (b e) (maximum b) B n
@@ -121,21 +121,32 @@ theorem exists_grid_of_energy_slack (a : T → ℝ) (c : S → ℝ)
       ∀ w : S → ℕ,
         energy c w ≤ ((u * n : ℕ) : ℝ) ^ 2 * (h * energy a z + C) →
         energy c (fun e => u * n + w e) ≤ H * energy a b + A := by
-  let η := min 1 ((H - h) / (6 * h))
+  classical
+  have ha (e : T) : 0 ≤ a e := by
+    have he := henergy (fun i => if i = e then 1 else 0)
+    simpa [energy] using (sq_nonneg _).trans he
+  -- Only the positive part of h can increase the cost of rounding upwards.
+  let g := max h 0
+  have hg : 0 ≤ g := le_max_right _ _
+  let η := min 1 ((H - h) / (6 * (g + 1)))
   have hη : 0 < η := lt_min (by norm_num) (div_pos (sub_pos.mpr hH) (by positivity))
   have hη1 : η ≤ 1 := min_le_left _ _
-  have hη2 : η * (6 * h) ≤ H - h :=
+  have hη2 : η * (6 * (g + 1)) ≤ H - h :=
     (le_div_iff₀ (by positivity)).mp (min_le_right _ _)
-  let r := (1 + η) ^ 2 * h
+  let r := (1 + η) * (h + η * g)
   have hr : r < H := by
     have hηsq := mul_le_mul_of_nonneg_left hη1 hη.le
+    have hle : h ≤ g := le_max_left _ _
     dsimp [r]
-    nlinarith [mul_le_mul_of_nonneg_right hηsq hh.le]
+    nlinarith only [hη, hη2, mul_nonneg hη.le hg, mul_le_mul_of_nonneg_right hηsq hg,
+      mul_le_mul_of_nonneg_left hle hη.le]
   let Q := ∑ e, c e
   have hQ : 0 ≤ Q := sum_nonneg fun e _ => hc e
   have htotal : 0 ≤ ∑ e, a e := sum_nonneg fun e _ => ha e
-  let L := (1 + η) * (h * ((∑ e, a e) * (1 + 1 / η)) + C) + (1 + 1 / η) * Q
-  have hL : 0 ≤ L := by dsimp [L]; positivity
+  let L := (1 + η) * (g * ((∑ e, a e) * (1 + 1 / η)) + max C 0) + (1 + 1 / η) * Q
+  have hL : 0 ≤ L := by
+    dsimp [L]
+    positivity
   obtain ⟨B, hB⟩ := exists_nat_gt (max 1 (2 * L / (H - r)))
   have hB1 : (1 : ℝ) ≤ B := ((le_max_left _ _).trans hB.le)
   have hBpos : 0 < B := by exact_mod_cast (zero_lt_one.trans_le hB1)
@@ -149,6 +160,15 @@ theorem exists_grid_of_energy_slack (a : T → ℝ) (c : S → ℝ)
   obtain ⟨hdir, hfit, hpad, hscale⟩ := grid_bounds b (maximum b) (hm b) hBpos hn
   refine ⟨hdir, fun e => by simpa only [Nat.mul_assoc] using hfit e, fun w hw => ?_⟩
   have hp := padded_energy a ha b z t hη hpad
+  have hlo : energy a b ≤ (t : ℝ) ^ 2 * energy a z := by
+    unfold energy
+    rw [mul_sum]
+    refine sum_le_sum fun e _ => ?_
+    have he : (b e : ℝ) ≤ t * (z e : ℝ) := by exact_mod_cast hfit e
+    rw [mul_left_comm, ← mul_pow]
+    exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) he 2) (ha e)
+  have hdiff := mul_le_mul_of_nonneg_left
+    (show h ≤ g from le_max_left _ _) (sub_nonneg.mpr hlo)
   have hs := header_energy c hc w t hη
   change energy c w ≤ (t : ℝ) ^ 2 * (h * energy a z + C) at hw
   change energy c (fun e => t + w e) ≤ _
@@ -156,7 +176,9 @@ theorem exists_grid_of_energy_slack (a : T → ℝ) (c : S → ℝ)
     dsimp only [r, L]
     change _ ≤ _ + (1 + 1 / η) * Q * _ at hs
     nlinarith only [hs, mul_le_mul_of_nonneg_left hw (by positivity : 0 ≤ 1 + η),
-      mul_le_mul_of_nonneg_left hp (by positivity : 0 ≤ (1 + η) * h)]
+      mul_le_mul_of_nonneg_left hp (by positivity : 0 ≤ (1 + η) * g),
+      mul_le_mul_of_nonneg_left hdiff (by positivity : 0 ≤ 1 + η),
+      mul_le_mul_of_nonneg_left (le_max_left C 0) (by positivity : 0 ≤ (1 + η) * (t : ℝ) ^ 2)]
   let M := maximum b
   have hM := henergy b
   have hscale' : (t : ℝ) * B ≤ M + (n : ℝ) * B := by exact_mod_cast hscale
