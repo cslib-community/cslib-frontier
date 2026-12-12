@@ -2791,6 +2791,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.QBF
 public import CslibFrontier.Algorithms.WordRAM.PaturiPudlakZaneIsolation
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoefficientEvaluation
+public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainParallel
 public import CslibFrontier.DataStructure.StateTransition.EpochAmortized
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import CslibFrontier.GameTheory.Mechanism.VickreyVCG
