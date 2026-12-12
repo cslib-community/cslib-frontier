@@ -717,20 +717,6 @@ private theorem computableInO_countMasks :
       (sorted x).length + 1 ≤ 2 ^ x.n + ((encSymAndInstance x).length + 1) := by
     simpa only [sorted, radixSortLSB, (perm_radixStep _ _ _).length_eq] using hlen_tag x
   obtain ⟨c_s, hsort⟩ := symBox_arity_radixSort htagged (fun x => (hlen_tag x).trans (by omega)) hM
-  have hcountEmitted_bounds (c : ℕ) (L : List (List Bool × Bool)) :
-      (countEmitted c L).length ≤ L.length ∧ ∀ v ∈ countEmitted c L, v ≤ c + L.length := by
-    induction L generalizing c with
-    | nil => simp [countEmitted]
-    | cons a t ih =>
-      simp only [countEmitted]
-      cases a.2
-      · obtain ⟨hl, hm⟩ := ih (c + 1)
-        exact ⟨hl.trans (Nat.le_succ _), fun v hv => (hm v hv).trans (by simp; omega)⟩
-      · obtain ⟨hl, hm⟩ := ih 0
-        exact ⟨Nat.succ_le_succ hl, fun v hv => by
-          rcases List.mem_cons.1 hv with rfl | hv
-          · simp
-          · exact (hm v hv).trans (by simp; omega)⟩
   let width (l : List (List Bool × Bool)) :=
     Nat.log2 (l.length + 1) + listMax (fun p => (encProd encBits encBool p).length) l + 8
   obtain ⟨d, hfold⟩ := ComputableInO.streamFold_const (encA := encProd encBits encBool)
@@ -745,7 +731,7 @@ private theorem computableInO_countMasks :
       have := le_listMax (f := fun p => (encProd encBits encBool p).length) (List.getElem_mem hj)
       dsimp only [width]; omega)
     ⟨3, fun l => by
-      obtain ⟨hl, hm⟩ := hcountEmitted_bounds 0 l
+      obtain ⟨hl, hm⟩ := countEmitted_bounds 0 l
       have henc := length_encList_le encNat (countEmitted 0 l) (b := width l) fun v hv =>
         (length_encNat_le_log2 (show v ≤ l.length + 1 from (hm v hv).trans (by omega))).trans
           (by dsimp [width]; omega)

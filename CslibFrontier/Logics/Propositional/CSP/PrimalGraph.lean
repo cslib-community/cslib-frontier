@@ -68,6 +68,7 @@ theorem primalGraph_adj {F : CSP Rel V} {u v : V} :
     F.primalGraph.Adj u v ↔ u ≠ v ∧ ∃ c ∈ F, u ∈ c.scope ∧ v ∈ c.scope :=
   Iff.rfl
 
+/-- Decidable adjacency on `F.primalGraph`. -/
 instance instDecidableRelPrimalGraphAdj [DecidableEq V] (F : CSP Rel V) :
     DecidableRel F.primalGraph.Adj := fun u v =>
   inferInstanceAs (Decidable (u ≠ v ∧ ∃ c ∈ F, u ∈ c.scope ∧ v ∈ c.scope))
@@ -96,6 +97,7 @@ theorem exists_bag_subset_scope_of_mem [DecidableEq V] {F : CSP Rel V} {n : ℕ}
     SimpleGraph {v : V // v ∈ F.vars.toFinset} :=
   F.primalGraph.induce (F.vars.toFinset : Set V)
 
+/-- Decidable adjacency on `F.activePrimalGraph`. -/
 instance instDecidableRelActivePrimalGraphAdj [DecidableEq V] (F : CSP Rel V) :
     DecidableRel F.activePrimalGraph.Adj := fun u v =>
   F.instDecidableRelPrimalGraphAdj u.val v.val
@@ -168,13 +170,14 @@ section TreeDP
 
 variable {Rel V D : Type*} [DecidableEq V]
 
-private def extendSubtree (S U : Finset V) (σ : ↑(S ∩ U) → D) (α : V → D) : V → D :=
+/-- Extend a partial assignment `σ` on `S ∩ U` with fallback assignment `α` outside `S ∩ U`. -/
+@[expose] def extendSubtree (S U : Finset V) (σ : ↑(S ∩ U) → D) (α : V → D) : V → D :=
   fun v => if hv : v ∈ S ∩ U then σ ⟨v, hv⟩ else α v
 
 open Classical in
 /-- Finite set of partial assignments on `S ∩ U` agreeing with `α` on `B` and satisfying every
 constraint of `F` whose scope lies inside `S`. -/
-noncomputable def subtreeSatSet [Finite D] (sem : Rel → List D → Bool)
+@[expose] noncomputable def subtreeSatSet [Finite D] (sem : Rel → List D → Bool)
     (F : CSP Rel V) (U S B : Finset V) (α : V → D) : Finset (↑(S ∩ U) → D) :=
   letI := Fintype.ofFinite (↑(S ∩ U) → D)
   Finset.univ.filter fun σ =>
@@ -182,11 +185,18 @@ noncomputable def subtreeSatSet [Finite D] (sem : Rel → List D → Bool)
       ∀ c ∈ F, c.scope.toFinset ⊆ S → c.eval sem (extendSubtree S U σ α) = true
 
 /-- Number of satisfying partial extensions of `α` on `S ∩ U`. -/
-noncomputable def subtreeSatCount [Finite D] (sem : Rel → List D → Bool)
+@[expose] noncomputable def subtreeSatCount [Finite D] (sem : Rel → List D → Bool)
     (F : CSP Rel V) (U S B : Finset V) (α : V → D) : ℕ :=
   (subtreeSatSet sem F U S B α).card
 
-private theorem mem_subtreeSatSet [Finite D] {sem : Rel → List D → Bool} {F : CSP Rel V}
+/-- `subtreeSatCount` equals the cardinality of `subtreeSatSet`. -/
+theorem subtreeSatCount_eq [Finite D] (sem : Rel → List D → Bool)
+    (F : CSP Rel V) (U S B : Finset V) (α : V → D) :
+    subtreeSatCount sem F U S B α = (subtreeSatSet sem F U S B α).card :=
+  rfl
+
+/-- Membership characterization for `subtreeSatSet`. -/
+theorem mem_subtreeSatSet [Finite D] {sem : Rel → List D → Bool} {F : CSP Rel V}
     {U S B : Finset V} {α : V → D} {σ : ↑(S ∩ U) → D} :
     σ ∈ subtreeSatSet sem F U S B α ↔
       (∀ v : ↑(S ∩ U), v.val ∈ B → σ v = α v.val) ∧

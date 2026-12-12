@@ -10,8 +10,6 @@ module
 public import CslibFrontier.GameTheory.Market.BalancedFlow
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -1115,8 +1113,11 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
   obtain ⟨hbip, -, -, hnet⟩ := isBipFlow_ofRealFlow hF
   set fsub := ofRealFlow F
   have hnet_eq : ∑ g ∈ S1, ∑ i ∈ T1, fsub g i = x1 * M.goodValue p S1 := by
-    rw [← hnet, IsGreatest.unique hFmax (isMaxRealFlow_minRealCutBetween hW_nn (by simp)),
-      ← (source_minCut_bipCap_iff ha hb).2 hHall, cutWeight_bipCap_source]
+    rw [← hnet,
+      WithTop.coe_injective
+        (((isMaxRealFlow_minRealCutBetween hW_nn (by simp)).mp hFmax).trans
+          ((source_minCut_bipCap_iff ha hb).2 hHall).symm),
+      cutWeight_bipCap_source]
     exact goodValue_scaleActivePrices_of_subset M p hS1_sub x1
   have hsatB : ∀ i ∈ T1, ∑ g ∈ S1, fsub g i = M.budget i :=
     (Finset.sum_eq_sum_iff_of_le hbip.2.2.2).1 (by rw [Finset.sum_comm, hnet_eq, hS1_tight]; rfl)

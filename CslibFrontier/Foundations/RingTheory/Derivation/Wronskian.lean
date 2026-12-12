@@ -34,7 +34,7 @@ vector over `A` instead of over its fraction field.
 
 ## Main definitions
 
-* `Derivation.wronskianMatrix`, `Derivation.wronskian`: the Wronskian of a family.
+* `Derivation.wronskianMatrix`, `Cslib.ForMathlib.Derivation.wronskian`: the Wronskian of a family.
 
 ## Main results
 
@@ -91,15 +91,30 @@ theorem map_det {n : Type*} [Fintype n] [DecidableEq n] (M : Matrix n n A) :
 def wronskianMatrix {r : ℕ} (g : Fin r → A) : Matrix (Fin r) (Fin r) A :=
   Matrix.of fun i j => δ^[i] (g j)
 
+end Derivation
+
+namespace Cslib.ForMathlib.Derivation
+
+variable {F A : Type*} [CommRing F] [CommRing A] [Algebra F A] (δ : Derivation F A A)
+
 /-- The `δ`-Wronskian of a family: the determinant of `δ^[i] (g j)`. -/
 def wronskian {r : ℕ} (g : Fin r → A) : A := (δ.wronskianMatrix g).det
+
+end Cslib.ForMathlib.Derivation
+
+namespace Derivation
+
+open Matrix Finset
+
+variable {F A : Type*} [CommRing F] [CommRing A] [Algebra F A] (δ : Derivation F A A)
 
 /-- If `F` is the field of constants of `δ` on the domain `A`, the `δ`-Wronskian of an
 `F`-linearly independent family is nonzero. -/
 theorem wronskian_ne_zero {F : Type*} [Field F] [Algebra F A] (δ : Derivation F A A) [IsDomain A]
     (hδ : ∀ a b : A, b ≠ 0 → b * δ a = a * δ b → ∃ c : F, a = c • b) :
-    ∀ {r : ℕ} {g : Fin r → A}, LinearIndependent F g → δ.wronskian g ≠ 0
-  | 0, g, _ => by simp [wronskian]
+    ∀ {r : ℕ} {g : Fin r → A}, LinearIndependent F g →
+      Cslib.ForMathlib.Derivation.wronskian δ g ≠ 0
+  | 0, g, _ => by simp [Cslib.ForMathlib.Derivation.wronskian]
   | r + 1, g, hg => by
     intro hW
     obtain ⟨v, hv0, hv⟩ := (exists_mulVec_eq_zero_iff (M := δ.wronskianMatrix g)).2 hW

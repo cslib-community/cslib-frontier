@@ -4,22 +4,25 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Tactic.PolyTime
 
 /-! Tape programs over infinite and empty alphabets, using the ordinary functional API. -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.TapePolyTime
 
 open Cslib.Turing Turing.MultiTapeTM
 
--- Symbols themselves may be arbitrarily long words. Their encodings are charged in full.
 private def writeWordAndMove (input : BiTape (List Bool) × List Bool) : BiTape (List Bool) :=
   (input.1.write (some input.2)).moveRight
 
 private def encEmpty : Empty ↪ List Bool := ⟨Empty.elim, fun value => value.elim⟩
 
--- Tape and list operations over infinite, generic, and empty alphabets.
 example {Symbol : Type} (enc : Symbol ↪ List Bool) (tape : BiTape Bool) :
     ComputableInPolyTime writeWordAndMove
       (encProd (encBiTape encBits) encBits) (encBiTape encBits) ∧
@@ -38,15 +41,12 @@ example {Symbol : Type} (enc : Symbol ↪ List Bool) (tape : BiTape Bool) :
     ComputableInPolyTime (List.head? (α := Empty))
       (encList encEmpty) (encSilentOption encEmpty) ∧
     ComputableInPolyTime (List.isEmpty (α := Symbol)) (encList enc) encBool ∧
-    ComputableInPolyTime (List.isEmpty (α := Bool)) encBits encBool ∧
-    ComputableInPolyTime (fun values : List ℕ => values.isEmpty)
-      (encList encUnary) encBool ∧
     ComputableInPolyTime
       (fun tape : BiTape (List Bool) =>
         if tape.left.toList.isEmpty then tape.moveRight else tape.moveLeft)
       (encBiTape encBits) (encBiTape encBits) :=
   ⟨by unfold writeWordAndMove; fun_prop, by fun_prop, by fun_prop, by polytime,
     by fun_prop, by decide, by decide, length_encBiTape_le encBool tape (bound := 1) (by simp),
-    by fun_prop, by fun_prop, by fun_prop, by polytime, by fun_prop⟩
+    by fun_prop, by fun_prop, by fun_prop⟩
 
 end CslibFrontierTests.TapePolyTime

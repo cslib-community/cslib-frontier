@@ -7,6 +7,7 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
 import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStage
 import CslibFrontier.Crypto.Primitives.VRF
 import CslibFrontier.Crypto.Protocols.WesolowskiVDF
@@ -698,5 +699,22 @@ theorem zmod31_nine_probVerify_bound_and_tight :
     rw [hfilt, Nat.cast_one, one_mul]
 
 end CslibFrontierTests.Crypto.WesolowskiVDF
+
+namespace CslibFrontierTests.Crypto.ShiftedPolyTests
+
+open Cslib.Crypto.DodisYampolskiyVRF
+
+-- Concrete ordinary-import unfolding and evaluation witness for `shiftedLinearPoly` and
+-- `evalCoeffList_shiftedLinearPoly_aux` at `(q = 5, bound = 3, xGuess = 0, x = 1, α = 4)`:
+example :
+    shiftedLinearPoly 5 3 0 (some 1) =
+        Cslib.Crypto.PrimeOrderGroupFamily.polyMulLinear 5 2 [1] ∧
+      Polynomial.evalCoeffList (4 : ZMod 5)
+          ((shiftedLinearPoly 5 3 0 (some 1)).map Nat.cast) = 1 := by
+  refine ⟨rfl, ?_⟩
+  rw [evalCoeffList_shiftedLinearPoly_aux]
+  decide
+
+end CslibFrontierTests.Crypto.ShiftedPolyTests
 
 end

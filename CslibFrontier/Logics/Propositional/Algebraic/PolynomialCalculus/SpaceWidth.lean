@@ -784,14 +784,14 @@ variable {V E R : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
   [CommRing R] [Nontrivial R] {ends : E → Sym2 V} {χ : V → Bool}
 
 /-- **PCR monomial-space lower bound for Tseitin formulas on multigraphs**: on a connected
-multigraph whose vertices have at most `k` non-loop incident edges, every PCR refutation in
-distinct-monomial space `s` over any nontrivial commutative ring satisfies
+multigraph with at least two vertices whose vertices have at most `k` non-loop incident edges,
+every PCR refutation in distinct-monomial space `s` over any nontrivial commutative ring satisfies
 `minBalancedCut ends ≤ s ^ 2 + 2 * s + k - 2`. -/
 theorem minBalancedCut_le_of_pcr_refutableInSpace (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
+    (hV : 2 ≤ Fintype.card V) {k s : ℕ} (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
     (h : PC.RefutableInSpace ((CNF.tseitinFormula ends χ).toPCRPolys R) s) :
-    Multigraph.minBalancedCut ends ≤ s ^ 2 + 2 * s + k - 2 :=
-  minBalancedCut_le_of_refutableInWidth hG <| h.refutableInWidth fun _ hc =>
+    Multigraph.minBalancedCut ends ≤ ((s ^ 2 + 2 * s + k - 2 : ℕ) : ℕ∞) :=
+  minBalancedCut_le_of_refutableInWidth hG hV <| h.refutableInWidth fun _ hc =>
     (List.toFinset_card_le _).trans (CNF.length_le_of_mem_tseitinFormula hk hc)
 
 end Multigraph
@@ -810,11 +810,12 @@ theorem edgeExpansion_mul_card_div_three_add_two_le_of_pcr_refutableInSpace
     G.edgeExpansion * Fintype.card V / 3 + 2 ≤ (s : ℝ) ^ 2 + 2 * s + Fintype.card D := by
   have hc : (Multigraph.toSimpleGraph G.edgeEnds).Connected :=
     G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hG
-  have he := G.edgeExpansion_mul_card_div_three_le_minBalancedCut
-  have hle := minBalancedCut_le_of_pcr_refutableInSpace hc G.card_incidence_edgeEnds_le h
+  have he := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le
+    (minBalancedCut_le_of_pcr_refutableInSpace hc (G.two_le_card_of_edgeExpansion_pos hG)
+      G.card_incidence_edgeEnds_le h)
   have hs1 : 1 ≤ s := h.one_le
   have hsq : 1 ≤ s ^ 2 := by nlinarith
-  have hnat : Multigraph.minBalancedCut G.edgeEnds + 2 ≤ s ^ 2 + 2 * s + Fintype.card D := by
+  have hnat : (s ^ 2 + 2 * s + Fintype.card D - 2) + 2 = s ^ 2 + 2 * s + Fintype.card D := by
     omega
   cast_linarith
 
@@ -843,9 +844,11 @@ theorem exists_forall_pcr_refutableInSpace_le :
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun R _ _ s hs => ?_⟩
   have hs1 : 1 ≤ s := hs.one_le
   have hsq : s ≤ s ^ 2 := by nlinarith
-  have he' : n ≤ 18000 * Multigraph.minBalancedCut ends := by
-    exact_mod_cast (show (n : ℝ) ≤ 18000 * Multigraph.minBalancedCut ends by linarith)
-  have hcut := Tseitin.minBalancedCut_le_of_pcr_refutableInSpace hG hdeg hs
+  have hcut := Tseitin.minBalancedCut_le_of_pcr_refutableInSpace hG
+    (by simpa using (by omega : 2 ≤ n)) hdeg hs
+  have hle : (n : ℕ∞) ≤ ((18000 * (s ^ 2 + 2 * s + 120 - 2) : ℕ) : ℕ∞) := by
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using he.trans (by gcongr)
+  have hnat : n ≤ 18000 * (s ^ 2 + 2 * s + 120 - 2) := Nat.cast_le.1 hle
   omega
 
 end CNF

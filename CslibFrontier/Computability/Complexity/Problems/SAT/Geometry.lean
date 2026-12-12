@@ -222,7 +222,7 @@ theorem check_of_labelled {ι α : Type*} [DecidableEq α] [BEq α] [LawfulBEq �
     {labels : List α} {position : α → Point} {routes : List ι}
     {clause : ι → ℕ} {label : ι → α} {route : ι → Route}
     (hmap : g.incidenceRoutes =
-      routes.map fun e => (clause e, labels.idxOf (label e), route e))
+      routes.map fun e => ⟨clause e, labels.idxOf (label e), route e⟩)
     (hlabels : g.variablePositions = labels.map position) (hcomplete : ∀ v, v ∈ labels)
     (hvars : (labels.map position).Nodup) (hclauses : g.clausePositions.Nodup)
     (hdisjoint : ∀ v, position v ∉ g.clausePositions)
@@ -267,8 +267,7 @@ theorem check_of_labelled {ι α : Type*} [DecidableEq α] [BEq α] [LawfulBEq �
     intro p hp
     obtain ⟨v, -, rfl⟩ := List.mem_map.mp hp
     exact hdisjoint v
-  · simpa only [hmap, List.map_map, Function.comp_def, Prod.map, id_eq,
-      LocalIncidence.clauseIndex, LocalIncidence.variableIndex] using
+  · simpa only [hmap, List.map_map, Function.comp_def, Prod.map, id_eq] using
       List.Nodup.map (Function.injective_id.prodMap hinj) hincidences
   · intro e he
     rw [hmap] at he
@@ -290,9 +289,8 @@ theorem check_of_labelled {ι α : Type*} [DecidableEq α] [BEq α] [LawfulBEq �
       rw [hmap] at hf
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hf
       have hne' : r ≠ s := fun h => hne (congrArg (fun a =>
-        (clause a, labels.idxOf (label a), route a)) h)
-      simpa only [commonEndpoints, LocalIncidence.clauseIndex, LocalIncidence.variableIndex,
-        LocalIncidence.route, hinj.eq_iff, hpos] using hcontact r hr s hs hne'
+        (⟨clause a, labels.idxOf (label a), route a⟩ : LocalIncidence)) h)
+      simpa only [commonEndpoints, hinj.eq_iff, hpos] using hcontact r hr s hs hne'
     · intro i hi
       have hil : i.val < labels.length := hlen ▸ i.isLt
       let v := labels[i.val]'hil

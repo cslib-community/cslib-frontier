@@ -28,7 +28,8 @@ for recovering the integer constant term `H(0) = (H_zero : ℚ)` of a rational p
 `nodes = [t_0, …, t_{Q-1}]` (`nodes.Nodup`).
 
 Following Appendix B.3, equation (B.1), of [OpenAI2026ETH], `hermiteRows nodes J` tabulates the
-`N × N` integer confluent Vandermonde matrix `V` (`Polynomial.hermiteMatrix`), `cramerColZeroRows`
+`N × N` integer confluent Vandermonde matrix `V` (`Cslib.ForMathlib.Polynomial.hermiteMatrix`),
+`cramerColZeroRows`
 replaces column `0` with the flattened scaled jet vector `b = Ω y` to form `V_{(0)}`, and
 `hermiteRecoverZero` evaluates `N_H = detRows V_{(0)}` and `D_H = detRows V` via the division-free
 staged determinant of `CslibFrontier/Computability/Circuit/Rational/Runtime/Determinant.lean`
@@ -58,7 +59,7 @@ to extract bounded counts modulo `2 ^ ℓ`.
 * `Cslib.Circuits.Rational.ofRows_hermiteRows`,
   `Cslib.Circuits.Rational.detRows_hermiteRows`,
   `Cslib.Circuits.Rational.detRows_hermiteRows_ne_zero`: `ofRows` and `detRows` agreement with
-  `Polynomial.hermiteMatrix` and nonsingularity for `nodes.Nodup`.
+  `Cslib.ForMathlib.Polynomial.hermiteMatrix` and nonsingularity for `nodes.Nodup`.
 * `Cslib.Circuits.Rational.detRows_cramerColZeroRows_eq_mul_eval_zero`,
   `Cslib.Circuits.Rational.hermiteRecoverZero_eq_of_rowEntry`,
   `Cslib.Circuits.Rational.hermiteRecoverZero_eq`,
@@ -92,6 +93,8 @@ to extract bounded counts modulo `2 ^ ℓ`.
 @[expose] public section
 
 namespace Cslib.Circuits.Rational
+
+open Cslib.ForMathlib.Polynomial (hermiteMatrix hermiteMatrix_apply)
 
 /-! ### Executable list-of-rows builders -/
 
@@ -163,7 +166,7 @@ theorem length_of_mem_cramerColZeroRows_hermiteRows {nodes : List ℤ} {J : ℕ}
   simpa only [length_hermiteRows] using length_of_mem_cramerColZeroRows
     (fun _ hr => by rw [length_of_mem_hermiteRows hr, length_hermiteRows]) hrow
 
-/-! ### Agreement with `Polynomial.hermiteMatrix` and `Matrix.updateCol` -/
+/-! ### Agreement with `Cslib.ForMathlib.Polynomial.hermiteMatrix` and `Matrix.updateCol` -/
 
 private lemma getD_flatMap_uniform {α β : Type*} (l : List α) (J : ℕ) (f : α → List β)
     (hf : ∀ a ∈ l, (f a).length = J) (d : β) (i : Fin l.length) (j : Fin J) :
@@ -183,25 +186,25 @@ private lemma getD_flatMap_uniform {α β : Type*} (l : List α) (J : ℕ) (f : 
       exact ih (fun b hb => hf b (List.mem_cons_of_mem _ hb)) i'
 
 /-- Entry `(finProdFinEquiv r, finProdFinEquiv c)` of `hermiteRows nodes J` equals entry `(r, c)`
-of `Polynomial.hermiteMatrix`. -/
+of `Cslib.ForMathlib.Polynomial.hermiteMatrix`. -/
 theorem rowEntry_hermiteRows (nodes : List ℤ) (J : ℕ)
     (r c : Fin nodes.length × Fin J) :
     rowEntry (hermiteRows nodes J) (finProdFinEquiv r) (finProdFinEquiv c) =
-      Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J r c := by
+      hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J r c := by
   obtain ⟨i, j⟩ := r
   have hr_eq : (finProdFinEquiv (i, j) : ℕ) = j.val + J * i.val := rfl
   rw [rowEntry, hermiteRows, hr_eq,
     getD_flatMap_uniform nodes J _ (fun _ _ => by simp) [] i j]
   simp only [List.getD_eq_getElem?_getD, j.isLt, (finProdFinEquiv c).isLt, List.getElem?_map,
-    List.getElem?_range, Option.map_some, Option.getD_some, Polynomial.hermiteMatrix_apply]
+    List.getElem?_range, Option.map_some, Option.getD_some, hermiteMatrix_apply]
 
-/-- `ofRows (hermiteRows nodes J)` is `Polynomial.hermiteMatrix` reindexed along
+/-- `ofRows (hermiteRows nodes J)` is `Cslib.ForMathlib.Polynomial.hermiteMatrix` reindexed along
 `finProdFinEquiv`. -/
 theorem ofRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
     ofRows (hermiteRows nodes J) =
       Matrix.reindex (finProdFinEquiv.trans (finCongr (length_hermiteRows nodes J).symm))
         (finProdFinEquiv.trans (finCongr (length_hermiteRows nodes J).symm))
-        (Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J) := by
+        (hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J) := by
   set e := finProdFinEquiv.trans (finCongr (length_hermiteRows nodes J).symm)
   ext k m
   obtain ⟨r, rfl⟩ := e.surjective k
@@ -210,10 +213,11 @@ theorem ofRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
     e.symm_apply_apply, e.symm_apply_apply]
   simp only [e, Equiv.trans_apply, finCongr_apply, Fin.val_cast, rowEntry_hermiteRows]
 
-/-- `detRows (hermiteRows nodes J)` equals the determinant of `Polynomial.hermiteMatrix`. -/
+/-- `detRows (hermiteRows nodes J)` equals the determinant of
+`Cslib.ForMathlib.Polynomial.hermiteMatrix`. -/
 theorem detRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
     detRows (hermiteRows nodes J) =
-      (Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).det := by
+      (hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).det := by
   rw [detRows_eq_det_ofRows, ofRows_hermiteRows, Matrix.det_reindex_self]
 
 /-- At distinct integer nodes (`nodes.Nodup`), `detRows (hermiteRows nodes J)` is nonzero. -/
@@ -264,11 +268,12 @@ private lemma getD_flatten_eq_rowEntry {jets : List (List ℤ)} {J : ℕ}
   rfl
 
 /-- `detRows` of `cramerColZeroRows (hermiteRows nodes J) jets.flatten` equals the determinant of
-`Polynomial.hermiteMatrix` with column `(0, 0)` replaced by `(i, j) ↦ rowEntry jets i j`. -/
+`Cslib.ForMathlib.Polynomial.hermiteMatrix` with column `(0, 0)` replaced by
+`(i, j) ↦ rowEntry jets i j`. -/
 theorem detRows_cramerColZeroRows_hermiteRows (nodes : List ℤ) (J : ℕ) (jets : List (List ℤ))
     (hQ : 0 < nodes.length) (hJ : 0 < J) (hjets_row : ∀ row ∈ jets, row.length = J) :
     detRows (cramerColZeroRows (hermiteRows nodes J) jets.flatten) =
-      ((Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).updateCol
+      ((hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).updateCol
         (⟨0, hQ⟩, ⟨0, hJ⟩) fun r => rowEntry jets r.1 r.2).det := by
   have hpos : 0 < (hermiteRows nodes J).length :=
     (length_hermiteRows nodes J).symm ▸ Nat.mul_pos hQ hJ

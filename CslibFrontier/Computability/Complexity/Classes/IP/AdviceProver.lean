@@ -154,7 +154,7 @@ theorem acceptFrom_ofHistoryFun_coinProgram (g : History → List Bool → List 
 by the run of `M` under the clock `t`, then its acceptance probability against the prover
 answering every message `m` after `h` by `g h m` is the fraction of the coin strings of length `t`
 on which `directRun` accepts. -/
-theorem acceptProb_ofHistoryFun {V : WordOracleComp Unit Bool} {t : ℕ} {x : List Bool}
+theorem acceptProb_ofHistoryFun {V : FunctionOracleComp Unit Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V) s =
       ProbOracleComp.runWith oracle (M.runOracle t x) s) (g : History → List Bool → List Bool) :
@@ -404,7 +404,7 @@ The replies of the prover are required to have length at most `ρ (|enc a|)` on 
 that Arthur's computation stays polynomial-time on every proof: he truncates the replies to that
 length, which changes nothing for the honest prover and, for any other advice word, gives a prover
 against which soundness holds. -/
-theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
+theorem mem_MA_of_adviceProver {verifier : α → FunctionOracleComp Unit Bool}
     (hppt : IsOraclePPTOn enc encBool verifier)
     (hsound : ∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ 1 / 3)
     {G : List Bool × (History × List Bool) → List Bool}

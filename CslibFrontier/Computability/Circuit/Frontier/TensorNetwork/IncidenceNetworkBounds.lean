@@ -117,7 +117,7 @@ theorem sum_length_pairInc_row_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
           rw [List.getD_eq_getElem _ _ hi']
           exact hS _ (List.getElem_mem hi')
     _ ≤ (sys.length / J + 1) * S :=
-        Nat.mul_le_mul_right _ (List.length_residueClass_le J sys.length g)
+        Nat.mul_le_mul_right _ (List.length_residueClass_le hJ sys.length g)
 
 /-- **The degree of a test group**: at most `(a / J + 1) S` for `a` tests, if every scope has at
 most `S` variables. -/
@@ -167,7 +167,7 @@ theorem length_colPorts_le (hJ : 0 < J) {h : ℕ} (hh : h < J) {n D : ℕ}
         simp only [varDegree_eq_sum, List.sum_map_range_eq_sum_range]
     _ ≤ (List.residueClass J n h).length * D :=
         List.sum_map_le_length_mul fun v hv => hD v (List.mem_range.mp (List.mem_filter.mp hv).1)
-    _ ≤ (n / J + 1) * D := Nat.mul_le_mul_right _ (List.length_residueClass_le J n h)
+    _ ≤ (n / J + 1) * D := Nat.mul_le_mul_right _ (List.length_residueClass_le hJ n h)
 
 /-! ### The wire bound (D.3) -/
 

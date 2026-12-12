@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHier
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import Mathlib.Basic.Sign.Defs
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
 import CslibFrontier.Logics.FirstOrder.Ordered.Division
 import CslibFrontier.Logics.FirstOrder.Ordered.Packing
@@ -667,7 +668,7 @@ private theorem packedPrefixCount_sum_eq {B hv tv : ℕ} (hhpos : 0 < hv) (ht : 
           omega
         exact lt_of_lt_of_le this (Nat.mul_le_mul_right hv r.isLt)
       obtain ⟨hq, hr⟩ := hdivmod r.val b hp
-      rw [readPackedBit_eq_word hhpos wv ha,
+      rw [readPackedBit_eq_word wv ha,
         show (⟨(r.val * hv + b) / hv, _⟩ : Fin B) = r from Fin.ext hq, hr]
   rw [hsplit, ← Finset.sum_subset (Finset.range_mono ht)]
   · refine Finset.sum_congr rfl fun s hs => ?_

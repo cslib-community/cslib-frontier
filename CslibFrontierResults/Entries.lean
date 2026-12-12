@@ -16,6 +16,8 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredDependency
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
@@ -521,9 +523,9 @@ name/number or precise locator has not yet been collected; it must not be guesse
 The results that the curated formal abstracts selected until their retirement on 2026-11-08,
 registered against the library theorems that the abstracts' bridges applied. A group whose
 theorems live in several modules is split into one entry per module. Bibliography keys come from
-the citations of the defining modules. The depth-two threshold bounds for Andreev's function are
-left out: they are original results, which `results/README.md` admits only once original results
-have an explicit representation.
+the citations of the defining modules. The library-original depth-two weighted threshold circuit
+bounds for Andreev's function are registered separately with `original := true` and
+`sources := []` in `CslibFrontierResults/Entries/AndreevThreshold.lean`.
 -/
 
 register_result "connectivity-evasiveness" where
@@ -735,11 +737,13 @@ register_result "goldreich-pcp-effective-length" where
   ]
   theorems := [Cslib.Complexity.exists_proofLocations_adaptive]
   review := .recorded
-  reviewNote := "Replaced decision-tree stand-in with adaptive WordOracleComp proof-oracle bound; \
+  reviewNote :=
+      "Replaced decision-tree stand-in with adaptive FunctionOracleComp proof-oracle bound; \
     awaiting independent non-author source check against Goldreich (2007 Draft R5), Exercise 9.15 \
     (r5.pdf pp. 66–67 / printed pp. 448–449); not human review."
   scope := "Sharp bound (2^q(n) - 1) · 2^r(n) ≤ 2^(q(n) + r(n)) on the finite set S of proof \
-    locations for an adaptive verifier V : α → WordOracleComp Unit Bool against bit-valued proof \
+    locations for an adaptive verifier V : α → FunctionOracleComp Unit Bool against bit-valued \
+    proof \
     oracles Prover.ofProof π, where n = (enc a).length and V a has structural budgets of at most \
     r(n) fair-bit draws (unifSpec 1) and q(n) adaptively interleaved external queries; proves both \
     logged-transcript containment (every supported run against every π queries only S) and \
@@ -2751,7 +2755,7 @@ register_result "sharp-p-lowness" where
     Cslib.Complexity.SharpPWithOracle_eq_SharpP_iff
   ]
   scope := "Equality of #P^A and #P on binary words iff A is in UP ∩ coUP. Uses strict \
-    polynomial-time adaptive word-oracle verifiers, with resource bounds for \
+    polynomial-time adaptive function-oracle verifiers, with resource bounds for \
     arbitrary replies; does not assert an oracle-machine counting characterization."
 
 register_result "goldreich-sharp-three-sat-to-integer-permanent" where
@@ -5794,7 +5798,7 @@ register_result "sturm-real-root-counting" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Polynomial.sturmSeq_map,
+    Cslib.ForMathlib.Polynomial.sturmSeq_map,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc_of_squarefree,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioo,
@@ -6322,18 +6326,20 @@ register_result "beaver-multiplication-gate-honest-but-curious" where
   ]
   theorems := [
     Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol,
-    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul
+    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivate_beaverMul
   ]
-  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m ≥ 1 of parties \
-    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, and for \
-    m = 0 there is no proper coalition. The dealer functionality beaverTripleFunctionality \
+  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m of parties \
+    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, while \
+    privacy holds for every m ≥ 0 and every static coalition I (including I = Finset.univ, since \
+    sharedMulFunctionality is a share-to-share functionality whose corrupted inputs already \
+    include every share of I). The dealer functionality beaverTripleFunctionality \
     gives party i the triple share (a_i, b_i, c_i), where a and b are uniform share vectors and \
     c is a uniform additive sharing of (Σa)(Σb); for m = 2 this is the book's Beaver triple \
     sharing (p. 1007). beaverMulProtocol is Figure 23.3 for m parties: each party broadcasts \
     (x_i − a_i, y_i − b_i), all parties sum the openings to (u, v), and party i outputs \
     [i = 0]·uv + u·b_i + v·a_i + c_i. sum_output_beaverMulProtocol: on every execution the \
-    output shares sum to (Σx)(Σy). perfectSemiHonestPrivateProper_beaverMul: for every proper \
-    static coalition I (any set of parties other than all of them) and all inputs, the joint \
+    output shares sum to (Σx)(Σy). perfectSemiHonestPrivate_beaverMul: for every static \
+    coalition I and all inputs, the joint \
     law of I's views and all parties' outputs equals the law obtained by drawing the outputs \
     from the ideal functionality sharedMulFunctionality (a fresh uniform additive sharing of \
     (Σx)(Σy)) and the views from the explicit simulator beaverMulSim, given I's inputs and \
@@ -6663,7 +6669,8 @@ register_result "prp-iff-prf" where
   scope := "Every uniform block cipher (BlockCipher: polynomial-time key and block lengths, and \
     deterministic polynomial-time encryption and decryption, mutually inverse on blockLen n-bit \
     blocks under keyLen n-bit keys), with any key length, against uniform oracle-PPT \
-    distinguishers (IsOraclePPT) in the adaptive word-oracle forms of Attack Games 4.1 and 4.2, \
+    distinguishers (IsOraclePPT) in the adaptive function-oracle forms of Attack Games 4.1 and \
+    4.2, \
     where a query of the wrong length is answered with the empty word in both games. The \
     source's super-poly N is the hypothesis that (2 ^ blockLen n)⁻¹ is negligible. The PRF side \
     is stated as indistinguishability of E.prpRealGame, which is the real experiment of E viewed \
@@ -7458,36 +7465,36 @@ register_result "pedersen-commitment-hiding-native" where
       locator := "Section 3, p. 131" }
   ]
   theorems := [
-    Cslib.Crypto.PrimeOrderGroupFamily.negligible_advantage_pedersenHidingProbGame
+    Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_statisticalHiding
   ]
   scope := "A statistical variant of the first sentence of Theorem 3.1, whose exact form is \
-    pedersen-commitment-hiding, for keys and commitments drawn by the scheme's own fair-coin \
-    samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, by a trusted center \
-    or a coin-flipping protocol (p. 131), draws t exactly uniformly and concludes that E(s, t) \
-    is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). Here the group is any \
-    prime-order group family, written additively, so the commitment is m·g + r·h, and the \
-    conclusion is a negligible game advantage, not an equality of distributions. The game \
-    pedersenHidingProbGame draws the group d from an arbitrary setup law, with no efficiency \
-    condition, then the key h = α·g with α from the fair-coin program sampleExp \
-    (pedersenKeyGenProb), and gives the adversary the encoded key (d, h). The adversary chooses \
-    two words and receives the commitment string, without the opening, for the word selected by \
-    the hidden bit, with r drawn by pedersenCommitProb, again by sampleExp; each draw is within \
-    statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary words of \
-    naturals below q, read as elements of Z_q; if either word is not one, both worlds commit to \
-    the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 (p. 344), \
-    for a scheme with a public key (Section 8.12's schemes have none), played against every \
-    Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). The \
-    key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
-    error: advantage_pedersenHidingProbGame_le bounds the advantage by 1/m + 4/2^n when every \
-    group in the setup's support has order at least m. The theorem therefore asks that every \
-    group in the support at parameter n have order at least m n > 0 with 1/m n negligible, \
-    where Pedersen asks only that q be a large prime; it does not apply to groups of bounded \
-    order, which the exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
-    (advantage_pedersenHidingProbForKey_le_of_ne_zero). The samplers in the game are the ones \
-    proved correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
-    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb). The result is not stated as \
-    CommitmentScheme.StatisticalHiding, whose commitment law takes no security parameter \
-    (#6133)."
+    pedersen-commitment-hiding, stated directly as CommitmentScheme.StatisticalHiding for \
+    pedersenScheme under pedersenKeyDistProb, with both keys and commitments drawn by the \
+    scheme's own fair-coin samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, \
+    by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly and \
+    concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). \
+    Here the group is any prime-order group family, written additively, so the commitment is \
+    m·g + r·h, and the conclusion is a negligible game advantage, not an equality of \
+    distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
+    the group d from an arbitrary setup law, with no efficiency condition, then the key h = α·g \
+    with α from the fair-coin program sampleExp (pedersenKeyGenProb), and gives the adversary \
+    the encoded key (d, h). The adversary chooses two words and receives the commitment string, \
+    without the opening, for the word selected by the hidden bit, with r drawn by \
+    pedersenScheme.commitDist n = ProbComp.eval (pedersenCommitProb n), again by sampleExp; each \
+    draw is within statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary \
+    words of naturals below q, read as elements of Z_q; if either word is not one, both worlds \
+    commit to the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 \
+    (p. 344), for a scheme with a public key (Section 8.12's schemes have none), played against \
+    every Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). \
+    The key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
+    error: advantage_pedersenHidingGame_le bounds the advantage by 1/m + 4/2^n when every group \
+    in the setup's support has order at least m. The theorem therefore asks that every group in \
+    the support at parameter n have order at least m n > 0 with 1/m n negligible, where Pedersen \
+    asks only that q be a large prime; it does not apply to groups of bounded order, which the \
+    exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
+    (advantage_pedersenHidingForKey_le_of_ne_zero). The samplers in the game are the ones proved \
+    correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
+    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb)."
 
 register_result "pedersen-commitment-binding" where
   title := "Pedersen commitments are computationally binding under the discrete-logarithm \
@@ -11422,7 +11429,9 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
       locator := "§3.2, printed p. 134" }
   ]
   theorems := [
-    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le,
+    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le
+  ]
+  corollaries := [
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \
@@ -11887,6 +11896,71 @@ register_result "bvy-checked-answer-register-entropy-budget" where
     anchored sampler and the averaged coordinate-information bound remain open. \
     Outside source check: \
     https://github.com/cslib-community/cslib-frontier/pull/6666#issuecomment-7021086979."
+
+register_result "bvy-alice-information-after-anchored-wins" where
+  title := "Alice’s coordinate information after checked wins in an anchored game"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.13, Alice direction of equation (35)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_anchored_coordinateInformation_le_after_wins]
+  scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
+    coordinates and average over the actual winning transcript. The information between Bob’s \
+    question and Alice’s normalized reduced state is bounded by log of the checked-answer \
+    alphabet size minus log of the checked win probability, in nats. The event must have \
+    positive probability, and the state identification is on support. The sum also permits \
+    zero unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6669#pullrequestreview-6002505467."
+
+register_result "bvy-bob-information-after-anchored-wins" where
+  title := "Bob’s coordinate information after checked wins in an anchored game"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.13, equation (36)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_bob_anchored_coordinateInformation_le_after_wins]
+  scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
+    coordinates and average over the actual winning transcript. The information between Alice’s \
+    question and Bob’s normalized reduced state is bounded by log of the checked-answer alphabet \
+    size minus log of the checked win probability, in nats. The win event must have positive \
+    probability, and the identity of the reduced state is on support. The sum permits zero \
+    unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6671#pullrequestreview-6002505516."
+
+register_result "bvy-conditional-trace-deviation-after-anchored-wins" where
+  title := "Squared trace deviations of conditional states after anchored wins"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Equation (43) and its player-exchanged form",
+      locator := "arXiv:1509.07466v2, §5.2, printed p. 25" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_alice_sum_conditionalTraceNormSq_le_after_wins,
+    Cslib.PCP.AnchoredDependency.exists_bob_sum_conditionalTraceNormSq_le_after_wins
+  ]
+  scope := "For finite tensor strategies with local POVMs, sum over the unchecked coordinates \
+    and average over the actual winning transcript and the revealed question. The squared full \
+    trace norm between the two conditional marginals is bounded by twice the difference of \
+    the log checked-answer alphabet size and the log checked win probability. Logs are natural. \
+    The win event must have positive probability, and the state identification is on support. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
+
+register_result "bvy-independent-prior-trial-after-anchored-wins" where
+  title := "Statistical cost of independently redrawing the selected anchored trial"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Full-trial variant around equation (48)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 25–26" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.sum_dist_trial_rest_independent_given_wins]
+  scope := "The replacement law draws the tagged message and both questions jointly from their \
+    original prior, independently of the winning marginal of the remaining transcript. The \
+    summed statistical distance is weighted by half the squared anchor rate. Outside-fleet \
+    source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
@@ -13191,7 +13265,7 @@ register_result "mironov-randomized-response-rdp" where
   sources := [
     { paper := Mironov2017,
       theorem := "Proposition 5 (finite orders 1 < α)",
-      locator := "arXiv:1702.07476v3, §VI-A (Proposition 5)" }
+      locator := "arXiv:1702.07476v3, §VI-A Proposition 5 (p. 7) and Table II (p. 8)" }
   ]
   theorems := [
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseLaw,
@@ -13202,7 +13276,12 @@ register_result "mironov-randomized-response-rdp" where
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponse,
     Cslib.Privacy.renyiDifferentiallyPrivate_randomizedResponseSurvey
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by reviewer-t1-1c-shard8 on 2026-12-11 \
+    at 6234d7e3c2 against arXiv:1702.07476v3 (https://arxiv.org/pdf/1702.07476v3, SHA-256 \
+    0d8cd53f, §VI-A Proposition 5 p. 7 and Table II p. 8). Opened randomizedResponseLaw, \
+    randomizedResponse, randomizedResponseSurvey, RenyiDifferentiallyPrivate, and renyiDiv; \
+    all finite-order 1 < α bounds and tightness match Proposition 5."
   scope := "For any truthful probability p ∈ (0, 1) (given as p : unitInterval with 0 < p < 1) \
     and every finite order 1 < α, binary randomized response randomizedResponseLaw p : Bool → \
     PMF Bool (which outputs truth with probability p and !truth with probability 1 - p) satisfies \

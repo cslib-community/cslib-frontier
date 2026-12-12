@@ -407,7 +407,7 @@ theorem zeroPort_kernel {n : ℕ} (i a b : Fin (n + 2)) :
     zeroPort i a = zeroPort i b ↔
       Function.update id (finRotate (n + 2) i) i a =
         Function.update id (finRotate (n + 2) i) i b := by
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   refine ⟨fun h => ?_, ?_⟩
   · grind [congrArg (retainPort i) h, retainPort_zeroPort i a, retainPort_zeroPort i b]
   · rintro (hab | ⟨ha, hb⟩ | ⟨ha, hb⟩)

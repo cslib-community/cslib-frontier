@@ -28,6 +28,7 @@ public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Order.Interval.Finset.Nat
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -1714,19 +1715,6 @@ private theorem sum_clean_add_diffCount {α : Type*} [DecidableEq α] {m n : ℕ
   simp_rw [hrow]
   rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
-private theorem two_mul_choose_two (x : ℕ) : 2 * x.choose 2 = x * (x - 1) := by
-  induction x with
-  | zero => rfl
-  | succ y ihy =>
-    have hc : (y + 1).choose 2 = y + y.choose 2 := by
-      change (y + 1).choose (1 + 1) = y + y.choose (1 + 1)
-      rw [Nat.choose_succ_succ y 1, Nat.choose_one_right]
-    rw [hc, Nat.add_sub_cancel]
-    rcases y with _ | z
-    · rfl
-    · rw [Nat.add_sub_cancel] at ihy
-      linarith
-
 /-- Discrete Reiman pair bound and quadratic rank-`1` rigidity bound for every totally regular
 `m × n` matrix over any field `K`. -/
 theorem IsTotallyRegular.choose_two_sub_rigidity_one_le {K : Type*} [Field K] {m n : ℕ}
@@ -1768,7 +1756,7 @@ theorem IsTotallyRegular.choose_two_sub_rigidity_one_le {K : Type*} [Field K] {m
         2 * n * m.choose 2 := Nat.mul_le_mul_left (2 * n) hreiman
     have hrhs : 2 * n * m.choose 2 = n * m * (m - 1) := by
       calc 2 * n * m.choose 2 = n * (2 * m.choose 2) := by ring
-        _ = n * (m * (m - 1)) := by rw [two_mul_choose_two m]
+        _ = n * (m * (m - 1)) := by rw [Nat.two_mul_choose_two m]
         _ = n * m * (m - 1) := by ring
     rw [hrhs] at hmul
     let q := u / n
@@ -1781,7 +1769,7 @@ theorem IsTotallyRegular.choose_two_sub_rigidity_one_le {K : Type*} [Field K] {m
       calc 2 * n * ((n - rem) * q.choose 2 + rem * (q + 1).choose 2)
           = n * ((n - rem) * (2 * q.choose 2) + rem * (2 * (q + 1).choose 2)) := by ring
         _ = n * ((n - rem) * (q * (q - 1)) + rem * ((q + 1) * q)) := by
-            rw [two_mul_choose_two q, two_mul_choose_two (q + 1), Nat.add_sub_cancel]
+            rw [Nat.two_mul_choose_two q, Nat.two_mul_choose_two (q + 1), Nat.add_sub_cancel]
     change 2 * n * ((n - rem) * q.choose 2 + rem * (q + 1).choose 2) ≤ n * m * (m - 1) at hmul
     rw [hlhs_eq] at hmul
     have hz_le : ((u * (u - n) : ℕ) : ℤ) ≤

@@ -137,43 +137,41 @@ theorem mem_snd_decodeAuxDigits_lt {Q r idx a : ℕ} (hr : 1 ≤ r)
 theorem encodeAuxDigits_lt {Q r : ℕ} {u : List ℕ × List ℕ} (hu₁ : u.1.length = Q)
     (hu₂ : u.2.length = Q) (hb₁ : ∀ a ∈ u.1, a < r) (hb₂ : ∀ a ∈ u.2, a < r)
     (hQr : Q = 0 ∨ 1 ≤ r) : encodeAuxDigits r u < r ^ (2 * Q) := by
-  rcases hQr with rfl | hr
+  rcases hQr with rfl | _
   · simp only [encodeAuxDigits, List.eq_nil_of_length_eq_zero hu₁, Nat.mul_zero, pow_zero,
       List.eq_nil_of_length_eq_zero hu₂, List.append_nil, Nat.ofDigits_nil, Nat.zero_lt_one]
   · simpa only [encodeAuxDigits, List.length_append, hu₁, hu₂, ← two_mul] using
-      Nat.ofDigits_lt_base_pow_length_of_pos hr (u.1 ++ u.2) fun a ha =>
+      Nat.ofDigits_lt_base_pow_length_of_pos (u.1 ++ u.2) fun a ha =>
         (List.mem_append.1 ha).elim (hb₁ a) (hb₂ a)
 
 /-- Decoding `encodeAuxDigits r u` recovers `u` for every pair of length-`Q` digit lists `< r`. -/
 theorem decodeAuxDigits_encodeAuxDigits {Q r : ℕ} {u : List ℕ × List ℕ} (hu₁ : u.1.length = Q)
     (hu₂ : u.2.length = Q) (hb₁ : ∀ a ∈ u.1, a < r) (hb₂ : ∀ a ∈ u.2, a < r) :
     decodeAuxDigits Q r (encodeAuxDigits r u) = u := by
-  rcases Nat.eq_zero_or_pos Q with rfl | hQ
+  rcases Nat.eq_zero_or_pos Q with rfl | _
   · rcases u with ⟨u₁, u₂⟩; obtain rfl := List.eq_nil_of_length_eq_zero hu₁
     obtain rfl := List.eq_nil_of_length_eq_zero hu₂
     simp only [decodeAuxDigits, List.range_zero, List.map_nil]
-  · have hr : 0 < r := Nat.zero_lt_of_lt (hb₁ u.1[0] (List.getElem_mem (by omega)))
-    have hall : ∀ a ∈ u.1 ++ u.2, a < r := fun a ha => (List.mem_append.1 ha).elim (hb₁ a) (hb₂ a)
+  · have hall : ∀ a ∈ u.1 ++ u.2, a < r := fun a ha => (List.mem_append.1 ha).elim (hb₁ a) (hb₂ a)
     ext : 1
     · apply List.ext_getElem (by simp only [length_fst_decodeAuxDigits, hu₁]); intro s _ hs₂
       simp only [decodeAuxDigits, List.getElem_map, List.getElem_range, encodeAuxDigits]
-      rw [Cslib.Radix.digit_ofDigits hr _ hall s (by rw [List.length_append, hu₁]; omega),
+      rw [Cslib.Radix.digit_ofDigits _ hall s (by rw [List.length_append, hu₁]; omega),
         List.getElem_append_left hs₂]
     · apply List.ext_getElem (by simp only [length_snd_decodeAuxDigits, hu₂]); intro s _ _
       simp only [decodeAuxDigits, List.getElem_map, List.getElem_range, encodeAuxDigits]
-      rw [Cslib.Radix.digit_ofDigits hr _ hall (Q + s)
+      rw [Cslib.Radix.digit_ofDigits _ hall (Q + s)
         (by rw [List.length_append, hu₁, hu₂]; omega), List.getElem_append_right (by omega)]
       congr 1; omega
 
 /-- Encoding `decodeAuxDigits Q r idx` recovers `idx` for every `idx < r ^ (2 * Q)`. -/
 theorem encodeAuxDigits_decodeAuxDigits {Q r idx : ℕ} (hidx : idx < r ^ (2 * Q)) :
     encodeAuxDigits r (decodeAuxDigits Q r idx) = idx := by
-  rcases Nat.eq_zero_or_pos Q with rfl | hQ
+  rcases Nat.eq_zero_or_pos Q with rfl | _
   · simp only [Nat.mul_zero, pow_zero] at hidx; obtain rfl : idx = 0 := by omega
     simp only [decodeAuxDigits, List.range_zero, List.map_nil, encodeAuxDigits, List.append_nil,
       Nat.ofDigits_nil]
   · obtain ⟨x, hx, hof⟩ := Nat.exists_ofDigits_ofFn hidx
-    have hr : 0 < r := Nat.zero_lt_of_lt (hx ⟨0, by omega⟩)
     have hall : ∀ a ∈ List.ofFn x, a < r := fun a ha => by
       obtain ⟨i, rfl⟩ := List.mem_ofFn.1 ha; exact hx i
     have happ : (decodeAuxDigits Q r idx).1 ++ (decodeAuxDigits Q r idx).2 = List.ofFn x := by
@@ -181,7 +179,7 @@ theorem encodeAuxDigits_decodeAuxDigits {Q r idx : ℕ} (hidx : idx < r ^ (2 * Q
         length_snd_decodeAuxDigits, List.length_ofFn]; omega)
       intro i _ hi₂; rw [List.length_ofFn] at hi₂
       have hdig : Cslib.Radix.digit r idx i = (List.ofFn x)[i] :=
-        hof ▸ Cslib.Radix.digit_ofDigits hr _ hall i (by rw [List.length_ofFn]; exact hi₂)
+        hof ▸ Cslib.Radix.digit_ofDigits _ hall i (by rw [List.length_ofFn]; exact hi₂)
       by_cases hlt : i < Q
       · rw [List.getElem_append_left (by simp only [length_fst_decodeAuxDigits]; exact hlt)]
         simp only [decodeAuxDigits, List.getElem_map, List.getElem_range]; exact hdig

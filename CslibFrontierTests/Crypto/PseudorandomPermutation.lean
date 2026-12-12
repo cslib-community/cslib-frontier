@@ -514,24 +514,47 @@ example :
   simp only [hinverse, PMF.bind_map, Function.comp_def, PMF.pure_bind, PMF.map_bind, PMF.pure_map,
     BEq.rfl, PMF.bind_const]
 
+-- Beyond `Bool`: on `Fin 3` (`|Fin 3| = 3`), `strongAdaptiveInverseHitTest 0 (· + 1)` is `2`-query
+-- bounded and achieves exact advantage `1 / 3 = (2).choose 2 / |Fin 3|`.
+example :
+    (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1)).IsQueryBounded 2 ∧
+      Game.advantage
+          (ProbComp.eval
+            (PRP.strongIdealExperiment (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1))))
+          ((ProbOracleComp.runWith forgetfulAnswer
+            (PRP.strongAdaptiveInverseHitTest (0 : Fin 3) (· + 1)) []).map Prod.fst) =
+        (1 / 3 : NNReal) := by
+  refine ⟨PRP.isQueryBounded_strongAdaptiveInverseHitTest _ _, ?_⟩
+  rw [PRP.advantage_strongAdaptiveInverseHitTest (0 : Fin 3) (step := (· + 1)) (by decide)]
+  simp
+
+-- When `|D| = 1` (`Unit`), forward and bidirectional switching distributions coincide for any
+-- adversary without any query bound, giving exact `0` advantage.
+example (A : PRF.Adversary Unit Unit) (B : PRP.StrongAdversary Unit) :
+    ProbComp.eval (PRP.idealExperiment A) = ProbComp.eval (PRF.idealExperiment A) ∧
+      Game.advantage (ProbComp.eval (PRP.strongIdealExperiment B))
+        ((ProbOracleComp.runWith forgetfulAnswer B []).map Prod.fst) = 0 := by
+  refine ⟨PRP.eval_idealExperiment_eq_prfIdealExperiment_of_subsingleton A, ?_⟩
+  rw [PRP.eval_strongIdealExperiment_eq_forgetful_of_subsingleton B, Game.advantage_self]
+
 -- A request of the wrong length is answered `[]` without a typed query.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (true, [true]) = pure [] :=
-  strongBitStringCodec_wordOracle_of_length_ne oracle true (by decide)
+    (strongBitStringCodec 2).functionOracle oracle (true, [true]) = pure [] :=
+  strongBitStringCodec_functionOracle_of_length_ne oracle true (by decide)
 
 -- A request of the block length asks the typed query on the same channel.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (true, [true, false]) =
+    (strongBitStringCodec 2).functionOracle oracle (true, [true, false]) =
       (List.ofFn : BitString 2 → List Bool) <$>
         oracle (.inverse (BitString.ofList 2 [true, false])) :=
-  strongBitStringCodec_wordOracle_of_length oracle true rfl
+  strongBitStringCodec_functionOracle_of_length oracle true rfl
 
 -- On channel `false` it asks the forward query.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (false, [true, false]) =
+    (strongBitStringCodec 2).functionOracle oracle (false, [true, false]) =
       (List.ofFn : BitString 2 → List Bool) <$>
         oracle (.forward (BitString.ofList 2 [true, false])) :=
-  strongBitStringCodec_wordOracle_of_length oracle false rfl
+  strongBitStringCodec_functionOracle_of_length oracle false rfl
 
 end Switching
 

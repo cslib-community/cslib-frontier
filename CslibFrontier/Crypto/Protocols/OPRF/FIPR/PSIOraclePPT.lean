@@ -39,9 +39,9 @@ unrestricted-simulator OPRF-hybrid receiver bound follows from `F.DDH setup` alo
    and sorted deduplicated intersection words with unary size, together with an injective
    `enc_structure` bit encoding and injective view map `psiReceiverWords_injective`.
 2. **Word adversary and test match (`psiWordAdversary`, `oraclePSITestMatch_psiWordAdversary`)**:
-   queries `F.naorReingoldWordOracle d fn` on receiver and sender words (via private `psiQueryAll`
-   bounded from `PrimeOrderGroupFamily.exists_length_encode_le`), reconstructs `PSIWords`, and
-   matches `psiWordDistinguisher F L mY Dw n d` on `oprfPSIReceiverJoint`.
+   queries `F.naorReingoldFunctionOracle d fn` on receiver and sender words (via private
+   `psiQueryAll` bounded from `PrimeOrderGroupFamily.exists_length_encode_le`), reconstructs
+   `PSIWords`, and matches `psiWordDistinguisher F L mY Dw n d` on `oprfPSIReceiverJoint`.
 3. **Uniform PPT certificate & DDH bound (`isOraclePPT_psiWordAdversary`,
    `negligible_oprfPSI_hybrid_ideal_of_DDH`)**: certifies `psiWordAdversary` under
    `IsOraclePPT encBool`, yielding the ideal-sampling, unrestricted-simulator `batchOPRFWorld` bound
@@ -70,7 +70,7 @@ unrestricted-simulator OPRF-hybrid receiver bound follows from `F.DDH setup` alo
 * `Cslib.Crypto.Protocols.OPRF.FIPR.psiWordInput`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.psiWordDistinguisher`: decoded PSI inputs and induced
   receiver distinguisher.
-* `Cslib.Crypto.Protocols.OPRF.FIPR.psiWordAdversary`: word-oracle adversary simulating the
+* `Cslib.Crypto.Protocols.OPRF.FIPR.psiWordAdversary`: function-oracle adversary simulating the
   receiver view.
 
 ## Main results
@@ -260,11 +260,11 @@ private noncomputable def psiEncodeBound (w : List Bool) : ℕ :=
 
 /-- One oracle round on a list of words, keeping `psiEncodeBound F w` bits of each reply. -/
 private noncomputable def psiQueryAll (w : List Bool) (l : List (List Bool)) :
-    WordOracleComp Unit (List (List Bool)) :=
+    FunctionOracleComp Unit (List (List Bool)) :=
   l.mapM fun a => List.take (psiEncodeBound F w) <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), a)
 
-/-- **Word-level oracle adversary.** On `(n, w)`, queries the word oracle on receiver and sender
+/-- **Word-level oracle adversary.** On `(n, w)`, queries the function oracle on receiver and sender
 words of `xw n w`, builds the receiver-view words with `psiWordsOf`, and runs `Dw`. -/
 noncomputable def psiWordAdversary (Dw : ℕ × List Bool × PSIWords → ProbComp Bool) :
     OracleDistinguisher := fun n w => do
@@ -272,12 +272,12 @@ noncomputable def psiWordAdversary (Dw : ℕ × List Bool × PSIWords → ProbCo
   let tg ← psiQueryAll F w (xw n w).1
   ProbOracleComp.sample (Dw (n, w, psiWordsOf (xw n w) ev tg))
 
-/-- Against `F.naorReingoldWordOracle d fn`, querying words of declared width `m` returns the
+/-- Against `F.naorReingoldFunctionOracle d fn`, querying words of declared width `m` returns the
 encoded evaluations of `fn` in full. -/
 private theorem interpret_psiQueryAll (d : F.Desc) {m : ℕ} (fn : BitString m → F.Carrier d)
     (l : List (List Bool)) (hl : ∀ a ∈ l, a.length = m) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-        PMF.pure (F.naorReingoldWordOracle d fn request.2)) (psiQueryAll F (F.encDesc d) l) =
+        PMF.pure (F.naorReingoldFunctionOracle d fn request.2)) (psiQueryAll F (F.encDesc d) l) =
       PMF.pure (l.map fun a => F.encode d (fn (BitString.ofList m a))) := by
   induction l with
   | nil => rfl
@@ -285,15 +285,15 @@ private theorem interpret_psiQueryAll (d : F.Desc) {m : ℕ} (fn : BitString m �
     have hb := List.take_of_length_le
       (F.exists_length_encode_le.choose_spec.choose_spec d (fn (BitString.ofList m a)))
     simp only [psiQueryAll, List.mapM_cons, OracleComp.interpret_bind, OracleComp.interpret_map,
-      ProbOracleComp.interpret_query, PrimeOrderGroupFamily.naorReingoldWordOracle,
+      ProbOracleComp.interpret_query, PrimeOrderGroupFamily.naorReingoldFunctionOracle,
       hl a List.mem_cons_self, ↓reduceIte] at ih ⊢
     rw [ih fun b hb => hl b (List.mem_cons_of_mem _ hb)]
     simp [psiEncodeBound, hb]
 
 /-- **The word adversary computes the PSI receiver test.** If every input word of
 `xw n (F.encDesc d)` has length `L n` and there are exactly `mY n` receiver words, then
-`psiWordAdversary F xw Dw` run against `F.naorReingoldWordOracle d fn` has the exact distribution
-of `psiWordDistinguisher F L mY Dw n d` on `oprfPSIReceiverJoint`. -/
+`psiWordAdversary F xw Dw` run against `F.naorReingoldFunctionOracle d fn` has the exact
+distribution of `psiWordDistinguisher F L mY Dw n d` on `oprfPSIReceiverJoint`. -/
 theorem oraclePSITestMatch_psiWordAdversary (Dw : ℕ × List Bool × PSIWords → ProbComp Bool)
     (hlen : ∀ n d, ∀ a ∈ (xw n (F.encDesc d)).1 ++ (xw n (F.encDesc d)).2, a.length = L n)
     (hrecv : ∀ n d, (xw n (F.encDesc d)).2.length = mY n) :

@@ -42,7 +42,7 @@ open Turing.MultiTapeTM
 /-- Pointwise program equality preserves uniform strict oracle PPT. -/
 theorem IsOraclePPTOn.of_eq {Op α β : Type} [DecidableEq Op]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {f g : α → WordOracleComp Op β}
+    {f g : α → FunctionOracleComp Op β}
     (hf : IsOraclePPTOn input output f) (h : ∀ a, f a = g a) :
     IsOraclePPTOn input output g :=
   hf.congr fun a _ o t => congrArg (fun p => ProbOracleComp.runWith o p t) (h a)
@@ -50,7 +50,7 @@ theorem IsOraclePPTOn.of_eq {Op α β : Type} [DecidableEq Op]
 /-- Sequence two uniform strict oracle PPT programs, discarding the first result. -/
 theorem IsOraclePPTOn.seq {Op α β γ : Type} [DecidableEq Op]
     {input : α ↪ List Bool} {mid : β ↪ List Bool} {output : γ ↪ List Bool}
-    {first : α → WordOracleComp Op β} {second : α → WordOracleComp Op γ}
+    {first : α → FunctionOracleComp Op β} {second : α → FunctionOracleComp Op γ}
     (hfirst : IsOraclePPTOn input mid first) (hsecond : IsOraclePPTOn input output second) :
     IsOraclePPTOn input output (fun a => first a >>= fun _ => second a) :=
   hfirst.bind_with (second := fun a _ => second a)
@@ -60,7 +60,7 @@ theorem IsOraclePPTOn.seq {Op α β γ : Type} [DecidableEq Op]
 the input. -/
 theorem IsOraclePPTOn.map_discard {Op α β γ : Type} [DecidableEq Op]
     {input : α ↪ List Bool} {mid : β ↪ List Bool} {output : γ ↪ List Bool}
-    {program : α → WordOracleComp Op β} {f : α → γ}
+    {program : α → FunctionOracleComp Op β} {f : α → γ}
     (hprogram : IsOraclePPTOn input mid program)
     (hf : ComputableInPolyTime f input output) :
     IsOraclePPTOn input output (fun a => (fun _ => f a) <$> program a) :=
@@ -71,8 +71,8 @@ the unwrapped payload to the `some` branch without requiring `Inhabited`. -/
 @[fun_prop]
 theorem IsOraclePPTOn.optionElim {Op α β γ : Type} [DecidableEq Op]
     {input : α ↪ List Bool} {payload : β ↪ List Bool} {output : γ ↪ List Bool}
-    {opt : α → Option β} {onNone : α → WordOracleComp Op γ}
-    {onSome : α → β → WordOracleComp Op γ}
+    {opt : α → Option β} {onNone : α → FunctionOracleComp Op γ}
+    {onSome : α → β → FunctionOracleComp Op γ}
     (hopt : ComputableInPolyTime opt input (encSilentOption payload))
     (hNone : IsOraclePPTOn input output onNone)
     (hSome : IsOraclePPTOn (encProd input payload) output (fun p => onSome p.1 p.2)) :
@@ -89,7 +89,7 @@ theorem IsOraclePPTOn.optionElim {Op α β γ : Type} [DecidableEq Op]
 without requiring `Inhabited` on either summand. -/
 theorem IsOraclePPTOn.sumElimSnd {Op α β γ δ : Type} [DecidableEq Op]
     {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {onLeft : α × β → WordOracleComp Op δ} {onRight : α × γ → WordOracleComp Op δ}
+    {onLeft : α × β → FunctionOracleComp Op δ} {onRight : α × γ → FunctionOracleComp Op δ}
     (hL : IsOraclePPTOn (encProd ea eb) ed onLeft)
     (hR : IsOraclePPTOn (encProd ea ec) ed onRight) :
     IsOraclePPTOn (encProd ea (encSum eb ec)) ed
@@ -120,8 +120,8 @@ theorem IsOraclePPTOn.sumElimSnd {Op α β γ δ : Type} [DecidableEq Op]
 unwrapped payload to the selected branch without requiring `Inhabited` on either summand. -/
 theorem IsOraclePPTOn.sumElim {Op α β γ δ : Type} [DecidableEq Op]
     {input : α ↪ List Bool} {encL : β ↪ List Bool} {encR : γ ↪ List Bool} {output : δ ↪ List Bool}
-    {s : α → β ⊕ γ} {onLeft : α × β → WordOracleComp Op δ}
-    {onRight : α × γ → WordOracleComp Op δ}
+    {s : α → β ⊕ γ} {onLeft : α × β → FunctionOracleComp Op δ}
+    {onRight : α × γ → FunctionOracleComp Op δ}
     (hs : ComputableInPolyTime s input (encSum encL encR))
     (hL : IsOraclePPTOn (encProd input encL) output onLeft)
     (hR : IsOraclePPTOn (encProd input encR) output onRight) :
@@ -135,7 +135,7 @@ encoding. -/
 theorem IsOraclePPTOn.transport_snd {Op α β β' γ : Type} [DecidableEq Op]
     {ea : α ↪ List Bool} {eb : β ↪ List Bool} {eb' : β' ↪ List Bool} {eg : γ ↪ List Bool}
     (e : β ≃ β') (he : ComputableInPolyTime e eb eb')
-    {f : α × β → WordOracleComp Op γ}
+    {f : α × β → FunctionOracleComp Op γ}
     (hf : IsOraclePPTOn (encProd ea eb') eg fun p => f (p.1, e.symm p.2)) :
     IsOraclePPTOn (encProd ea eb) eg f :=
   (hf.preprocess ((ComputableInPolyTime.fst ea eb).prod
@@ -146,7 +146,7 @@ theorem IsOraclePPTOn.transport_snd {Op α β β' γ : Type} [DecidableEq Op]
 without restating branch bodies. -/
 theorem IsOraclePPTOn.of_sum_snd {Op α β γ δ : Type} [DecidableEq Op]
     {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × (β ⊕ γ) → WordOracleComp Op δ}
+    {f : α × (β ⊕ γ) → FunctionOracleComp Op δ}
     (hl : IsOraclePPTOn (encProd ea eb) ed fun p => f (p.1, .inl p.2))
     (hr : IsOraclePPTOn (encProd ea ec) ed fun p => f (p.1, .inr p.2)) :
     IsOraclePPTOn (encProd ea (encSum eb ec)) ed f :=
@@ -156,7 +156,7 @@ theorem IsOraclePPTOn.of_sum_snd {Op α β γ δ : Type} [DecidableEq Op]
 without restating branch bodies. -/
 theorem IsOraclePPTOn.of_option_snd {Op α β δ : Type} [DecidableEq Op]
     {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × Option β → WordOracleComp Op δ}
+    {f : α × Option β → FunctionOracleComp Op δ}
     (hn : IsOraclePPTOn ea ed fun a => f (a, none))
     (hs : IsOraclePPTOn (encProd ea eb) ed fun p => f (p.1, some p.2)) :
     IsOraclePPTOn (encProd ea (encSilentOption eb)) ed f :=

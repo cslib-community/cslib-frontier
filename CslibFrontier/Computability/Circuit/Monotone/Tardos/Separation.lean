@@ -668,17 +668,13 @@ private theorem computableInPolyTime_shiftedGradTable {α : Type} {encIn : α �
       encIn encIntTable := by
   unfold shiftedGradTable
   refine computableInPolyTime_tabulateTable hn hn ?_
-  have hn' : ComputableInPolyTime (fun q : TableIndex α => n q.ctx)
-      (encProd (encProd encIn encUnary) encUnary) encUnary := by polytime
-  have ht' : ComputableInPolyTime (fun q : TableIndex α => t q.ctx)
-      (encProd (encProd encIn encUnary) encUnary) encUnary := by polytime
-  have hD := computableInPolyTime_fwDenom_int hn' ht'
-  have hnB := ComputableInPolyTime.unary_to_binary.comp hn'
+  have hnB := ComputableInPolyTime.unary_to_binary.comp
+    (hn.comp (encTableIndex_ctx_polyTime encIn .id'))
   have hshift : ComputableInPolyTime (fun q : TableIndex α => (shiftCoeff (n q.ctx) : ℤ))
-      (encProd (encProd encIn encUnary) encUnary) encIntBin :=
+      (encTableIndex encIn) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp (by polytime [shiftCoeff])
   have hpen : ComputableInPolyTime (fun q : TableIndex α => (penaltyCoeff (n q.ctx) : ℤ))
-      (encProd (encProd encIn encUnary) encUnary) encIntBin :=
+      (encTableIndex encIn) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp (by polytime [penaltyCoeff])
   polytime
 
@@ -705,14 +701,12 @@ private theorem computableInPolyTime_roundBaseTable {α : Type} {encIn : α ↪ 
     ComputableInPolyTime.intBin_sum.comp
       (ComputableInPolyTime.mapWithInput (by polytime) (by polytime))
   refine computableInPolyTime_tabulateTable hn hn ?_
-  have hn' : ComputableInPolyTime (fun q : TableIndex α => n q.ctx)
-      (encProd (encProd encIn encUnary) encUnary) encUnary := by polytime
-  have hnB := ComputableInPolyTime.unary_to_binary.comp hn'
+  have hnB := ComputableInPolyTime.unary_to_binary.comp
+    (hn.comp (encTableIndex_ctx_polyTime encIn .id'))
   have hsc : ComputableInPolyTime (fun q : TableIndex α => (roundScale (n q.ctx) : ℤ))
-      (encProd (encProd encIn encUnary) encUnary) encIntBin :=
+      (encTableIndex encIn) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp (by polytime [roundScale])
-  have htr' := htrP.comp (by polytime : ComputableInPolyTime (fun q : TableIndex α => q.ctx)
-      (encProd (encProd encIn encUnary) encUnary) encIn)
+  have htr' := htrP.comp (encTableIndex_ctx_polyTime encIn .id')
   polytime
 
 @[fun_prop]
@@ -740,10 +734,8 @@ private theorem computableInPolyTime_roundTable {α : Type} {encIn : α ↪ List
         ((List.range (n x)).map fun i => rowEntry (roundBaseTable (n x) (cols x)) i i).sum)
       encIn encIntBin := by polytime
   refine computableInPolyTime_tabulateTable hn hn ?_
-  have hslack' := hslack.comp (by polytime : ComputableInPolyTime (fun q : TableIndex α => q.ctx)
-      (encProd (encProd encIn encUnary) encUnary) encIn)
-  have hbase' := hbase.comp (by polytime : ComputableInPolyTime (fun q : TableIndex α => q.ctx)
-      (encProd (encProd encIn encUnary) encUnary) encIn)
+  have hslack' := hslack.comp (encTableIndex_ctx_polyTime encIn .id')
+  have hbase' := hbase.comp (encTableIndex_ctx_polyTime encIn .id')
   polytime
 
 private theorem computableInPolyTime_fwStep :
@@ -762,8 +754,8 @@ private theorem computableInPolyTime_fwStep :
     have hw : ComputableInPolyTime
         (fun q : TableIndex ((ℕ × List (List ℤ)) × (ℕ × List (List ℤ))) =>
           ((q.ctx.1.1 * (q.ctx.2.1 + 2) : ℕ) : ℤ))
-        (encProd (encProd (encProd (encProd encUnary encIntTable) (encProd encUnary encIntTable))
-          encUnary) encUnary) encIntBin :=
+        (encTableIndex (encProd (encProd encUnary encIntTable) (encProd encUnary encIntTable)))
+        encIntBin :=
       ComputableInPolyTime.intBin_natCast_unary.comp (by polytime)
     polytime
   exact (by polytime : ComputableInPolyTime
@@ -1155,16 +1147,10 @@ theorem tardosLang_mem_P : (tardosLang : Set (List Bool)) ∈ P encBits := by
       (fun w : List Bool => wordAdjTable ((2 * w.length).sqrt + 1) w) encBits encIntTable := by
     unfold wordAdjTable
     refine computableInPolyTime_tabulateTable hnU hnU ?_
-    have hidx : ComputableInPolyTime
-        (fun q : TableIndex (List Bool) => triEdgeIdx q.row q.col)
-        (encProd (encProd encBits encUnary) encUnary) encUnary :=
-      computableInPolyTime_triEdgeIdx (by polytime) (by polytime)
-    have hbit : ComputableInPolyTime
-        (fun q : TableIndex (List Bool) => q.ctx.getD (triEdgeIdx q.row q.col) false)
-        (encProd (encProd encBits encUnary) encUnary) encBool :=
-      ComputableInPolyTime.bitsGetDWithInput (by polytime :
-          ComputableInPolyTime (fun q : TableIndex (List Bool) => q.ctx)
-            (encProd (encProd encBits encUnary) encUnary) encBits) hidx false
+    have hidx := computableInPolyTime_triEdgeIdx
+      (encTableIndex_row_polyTime encBits .id') (encTableIndex_col_polyTime encBits .id')
+    have hbit := ComputableInPolyTime.bitsGetDWithInput
+      (encTableIndex_ctx_polyTime encBits .id') hidx false
     polytime
   have hcore := computableInPolyTime_tardosCoreDecider hnU hkB hadj fun w _ =>
     ⟨wordGraph _ w, representsGraph_wordAdjTable _ w⟩
@@ -1358,22 +1344,14 @@ theorem tardos_monotone_clique_coloring_in_P :
         encCliqueInstance encIntTable := by
       unfold graphAdjTable
       refine computableInPolyTime_tabulateTable hn hn ?_
-      have hV' : ComputableInPolyTime
-          (fun q : TableIndex CliqueInstance => q.ctx.graph.distinctVertices)
-          (encProd (encProd encCliqueInstance encUnary) encUnary) (encList encNat) :=
-        hV.comp (by polytime : ComputableInPolyTime (fun q : TableIndex CliqueInstance => q.ctx)
-          (encProd (encProd encCliqueInstance encUnary) encUnary) encCliqueInstance)
-      have hVi : ComputableInPolyTime
-          (fun q : TableIndex CliqueInstance => q.ctx.graph.distinctVertices.getD q.row 0)
-          (encProd (encProd encCliqueInstance encUnary) encUnary) encNat :=
-        ComputableInPolyTime.listGetDWithInput hV' (by polytime) 0
-      have hVj : ComputableInPolyTime
-          (fun q : TableIndex CliqueInstance => q.ctx.graph.distinctVertices.getD q.col 0)
-          (encProd (encProd encCliqueInstance encUnary) encUnary) encNat :=
-        ComputableInPolyTime.listGetDWithInput hV' (by polytime) 0
-      have hG' : ComputableInPolyTime (fun q : TableIndex CliqueInstance => q.ctx.graph)
-          (encProd (encProd encCliqueInstance encUnary) encUnary) encGraph := by polytime
-      have ha := Graph.computableInPolyTime_adjBool_comp hG' hVi hVj
+      have hV' := hV.comp (encTableIndex_ctx_polyTime encCliqueInstance .id')
+      have hVi := ComputableInPolyTime.listGetDWithInput hV'
+        (encTableIndex_row_polyTime encCliqueInstance .id') 0
+      have hVj := ComputableInPolyTime.listGetDWithInput hV'
+        (encTableIndex_col_polyTime encCliqueInstance .id') 0
+      have ha := Graph.computableInPolyTime_adjBool_comp
+        (encCliqueInstance_graph_polyTime (encTableIndex_ctx_polyTime encCliqueInstance .id'))
+        hVi hVj
       polytime
     exact computableInPolyTime_tardosCoreDecider hn (by polytime) hadj fun x _ =>
       ⟨finGraph x.graph, representsGraph_graphAdjTable x.graph⟩

@@ -177,9 +177,10 @@ lie in `D₁` and in `D₁ ∆ D₂`, the sign of `D₁ ∆ D₂` is the product
 when `D₁` is not a small cut. -/
 private theorem cutSign_symmDiff (hG : (Multigraph.toSimpleGraph ends).Connected)
     {D₁ D₂ : Finset E} {U₂ : Finset V} (h₂ : IsSmallCut ends D₂ U₂)
-    (hD₁ : #D₁ < Multigraph.minBalancedCut ends)
-    (hD : #(D₁ ∆ D₂) < Multigraph.minBalancedCut ends) :
+    (hD₁ : (#D₁ : ℕ∞) < Multigraph.minBalancedCut ends)
+    (hD : (#(D₁ ∆ D₂) : ℕ∞) < Multigraph.minBalancedCut ends) :
     (cutSign ends χ (D₁ ∆ D₂) : K) = cutSign ends χ D₁ * cutSign ends χ D₂ := by
+  have : Nonempty V := hG.nonempty
   rw [cutSign_of_isSmallCut hG h₂]
   by_cases h₁ : ∃ U₁, IsSmallCut ends D₁ U₁
   · obtain ⟨U₁, h₁⟩ := h₁
@@ -266,7 +267,7 @@ private theorem signFunctional_prod_X (T t : Finset E) :
 `k + 1 ≤ d` and `2 d < e(G)`. If the sign functionals at all sets of at most `d` edges vanish on
 `q`, then so do those at sets of `d + 1` edges. -/
 private theorem signFunctional_eq_zero (hG : (Multigraph.toSimpleGraph ends).Connected)
-    {d k : ℕ} (hd : 2 * d < Multigraph.minBalancedCut ends) (hk : k + 1 ≤ d)
+    {d k : ℕ} (hd : ((2 * d : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends) (hk : k + 1 ≤ d)
     {q : MvPolynomial E K} (hq : ∀ m ∈ q.support, #m.oddSupport ≤ k)
     (h0 : ∀ A : Finset E, #A ≤ d → signFunctional ends χ A q = 0) {T : Finset E}
     (hT : #T ≤ d + 1) : signFunctional ends χ T q = 0 := by
@@ -281,7 +282,8 @@ private theorem signFunctional_eq_zero (hG : (Multigraph.toSimpleGraph ends).Con
       have hsplit : m.oddSupport ∆ T = m.oddSupport ∆ m₀.oddSupport ∆ (m₀.oddSupport ∆ T) := by
         rw [symmDiff_assoc, symmDiff_symmDiff_cancel_left]
       rw [hsplit]
-      exact cutSign_symmDiff hG hU₀ (by omega) (by rw [← hsplit]; omega)
+      exact cutSign_symmDiff hG hU₀ ((Nat.cast_le.2 (by omega)).trans_lt hd)
+        (by rw [← hsplit]; exact (Nat.cast_le.2 (by omega)).trans_lt hd)
     have hsum : signFunctional ends χ T q =
         signFunctional ends χ m₀.oddSupport q * cutSign ends χ (m₀.oddSupport ∆ T) := by
       rw [q.as_sum, map_sum, map_sum, sum_mul]
@@ -315,8 +317,8 @@ constraint at a vertex `v` after the change of variables, when `v` has at most `
 `2 d < e(G)`. This is where the characteristic matters: the terms cancel in pairs, and `2 ≠ 0`
 turns `2 S = 0` into `S = 0`. -/
 private theorem signFunctional_toSign_exclude (h2 : (2 : K) ≠ 0)
-    (hG : (Multigraph.toSimpleGraph ends).Connected) {d : ℕ}
-    (hd : 2 * d < Multigraph.minBalancedCut ends) {v : V} {B : Finset E}
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) {d : ℕ}
+    (hd : ((2 * d : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends) {v : V} {B : Finset E}
     (hBv : Multigraph.incidence ends v = B) {y : E → Bool} (hy : parityOn B y ≠ χ v)
     (hB : #B ≤ d) {T : Finset E} (hT : #T ≤ d) :
     signFunctional ends χ T (toSign ((Clause.exclude B y).toBoolPoly K)) = 0 := by
@@ -341,12 +343,11 @@ private theorem signFunctional_toSign_exclude (h2 : (2 : K) ≠ 0)
   rw [hpoly, ← smul_eq_C_mul, map_smul, map_sum, sum_congr rfl fun t _ => hterm t, smul_eq_mul]
   refine mul_eq_zero_of_right _ ?_
   -- the vertex `v` has a small cut
-  have hn : 2 ≤ Fintype.card V := by_contra fun hn => by
-    have := Fintype.card_le_one_iff_subsingleton.1 (by omega : Fintype.card V ≤ 1)
-    simp [Multigraph.minBalancedCut_eq_zero_of_subsingleton] at hd
+  have : Nonempty V := hG.nonempty
   have hcutv : Multigraph.edgeCut ends {v} = B := by rw [Multigraph.edgeCut_singleton, hBv]
   have hv : IsSmallCut ends B {v} := ⟨Multigraph.three_mul_card_lt_of_card_edgeCut_lt
-    (ends := ends) (by rw [hcutv]; omega) (by rw [card_singleton]; omega), hcutv⟩
+    (ends := ends) (by rw [hcutv]; exact (Nat.cast_le.2 (by omega)).trans_lt hd)
+    (by rw [card_singleton]; omega), hcutv⟩
   -- pairing `t` with `B \ t` flips the sign of the term
   have hflip (t : Finset E) (ht : t ∈ B.powerset) :
       (∏ i ∈ B \ t, (boolSign (y i) : K)) * cutSign ends χ ((B \ t) ∆ T) =
@@ -361,7 +362,8 @@ private theorem signFunctional_toSign_exclude (h2 : (2 : K) ≠ 0)
     have h₂ := (card_symmDiff_le (B \ t) T).trans (add_le_add (card_le_card sdiff_subset) hT)
     have hsign : (cutSign ends χ ((B \ t) ∆ T) : K) =
         cutSign ends χ (t ∆ T) * boolSign (χ v) := by
-      rw [hcut, cutSign_symmDiff hG hv (by omega) (by rw [← hcut]; omega),
+      rw [hcut, cutSign_symmDiff hG hv ((Nat.cast_le.2 (by omega)).trans_lt hd)
+        (by rw [← hcut]; exact (Nat.cast_le.2 (by omega)).trans_lt hd),
         cutSign_of_isSmallCut hG hv, parityOn_singleton]
     have hpar : (∏ i ∈ B, (boolSign (y i) : K)) * boolSign (χ v) = -1 := by
       rw [prod_boolSign, ← boolSign_xor, Bool.xor_iff_ne.2 hy]; rfl
@@ -389,17 +391,18 @@ variable [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E] {ends : E → S
   {χ : V → Bool}
 
 /-- **The polynomial calculus degree lower bound for Tseitin formulas.** Over a field of
-characteristic other than `2`, on a connected multigraph, every polynomial calculus refutation of a
-Tseitin formula has degree at least half the expansion `e(G)`. That such formulas are hard over
-these fields is due to
+characteristic other than `2`, on a connected multigraph with at least two vertices, every
+polynomial calculus refutation of a Tseitin formula has degree at least half the expansion `e(G)`.
+That such formulas are hard over these fields is due to
 [Buss, Grigoriev, Impagliazzo and Pitassi][BussGrigorievImpagliazzoPitassi2001], and is recorded
 qualitatively in [Buss and Nordström, §7.5.4][BussNordstrom2021]; the quantitative form
 `e(G) ≤ 2 d` is the one proved here, not a checked source statement. -/
 theorem minBalancedCut_le_two_mul_of_pc_refutableInDegree (h2 : (2 : K) ≠ 0)
-    (hG : (Multigraph.toSimpleGraph ends).Connected) {d : ℕ}
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) {d : ℕ}
     (h : PC.RefutableInDegree ((CNF.tseitinFormula ends χ).toBoolPolys K ++ boolAxioms E K) d) :
     Multigraph.minBalancedCut ends ≤ 2 * d := by
   by_contra! hd
+  have hd' : ((2 * d : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends := by simpa using hd
   obtain ⟨ls, hls, h1, hdeg⟩ := h
   have hF : ∀ f ∈ (CNF.tseitinFormula ends χ).toBoolPolys K ++ boolAxioms E K,
       f.totalDegree ≤ d → f ∈ invariant K ends χ d := by
@@ -409,7 +412,8 @@ theorem minBalancedCut_le_two_mul_of_pc_refutableInDegree (h2 : (2 : K) ≠ 0)
       obtain ⟨v, hv⟩ := CNF.mem_tseitinFormula.1 hc
       obtain ⟨A, hA, rfl⟩ := List.mem_map.1 hv
       rw [Clause.totalDegree_toBoolPoly_exclude] at hfd
-      exact signFunctional_toSign_exclude h2 hG hd rfl (mem_filter.1 (mem_toList.1 hA)).2 hfd hT
+      exact signFunctional_toSign_exclude h2 hG hV hd' rfl (mem_filter.1 (mem_toList.1 hA)).2
+        hfd hT
     · obtain ⟨e, rfl⟩ := mem_boolAxioms.1 hf
       exact signFunctional_toSign_boolAxiom h2 T e
   have hX : ∀ e, ∀ p ∈ invariant K ends χ d, (X e * p).totalDegree ≤ d →
@@ -419,7 +423,7 @@ theorem minBalancedCut_le_two_mul_of_pc_refutableInDegree (h2 : (2 : K) ≠ 0)
     · rw [hp0, mul_zero, map_zero, map_zero]
     rw [totalDegree_mul_of_isDomain (X_ne_zero e) hp0, totalDegree_X, add_comm] at hpd
     have hzero (A : Finset E) (hA : #A ≤ d + 1) : signFunctional ends χ A (toSign p) = 0 :=
-      signFunctional_eq_zero hG hd hpd
+      signFunctional_eq_zero hG hd' hpd
         (fun m hm => ((m.card_oddSupport_le_degree).trans (le_totalDegree hm)).trans
           (totalDegree_toSign_le p)) hp hA
     rw [signFunctional_toSign_X_mul, hzero T (by omega),
@@ -433,15 +437,15 @@ theorem minBalancedCut_le_two_mul_of_pc_refutableInDegree (h2 : (2 : K) ≠ 0)
   exact one_ne_zero h0
 
 /-- **The Nullstellensatz degree lower bound for Tseitin formulas.** Over a field of characteristic
-other than `2`, on a connected multigraph, every Nullstellensatz refutation of a Tseitin formula
-has degree at least half the expansion `e(G)`. Linear Nullstellensatz degree lower bounds for
-Tseitin formulas are due to [Grigoriev][Grigoriev1998]; only the title and venue of that paper
-have been checked, not its constant, and the quantitative form `e(G) ≤ 2 d` is the one proved
-here. -/
+other than `2`, on a connected multigraph with at least two vertices, every Nullstellensatz
+refutation of a Tseitin formula has degree at least half the expansion `e(G)`. Linear
+Nullstellensatz degree lower bounds for Tseitin formulas are due to [Grigoriev][Grigoriev1998];
+only the title and venue of that paper have been checked, not its constant, and the quantitative
+form `e(G) ≤ 2 d` is the one proved here. -/
 theorem minBalancedCut_le_two_mul_of_ns_refutableInDegree (h2 : (2 : K) ≠ 0)
-    (hG : (Multigraph.toSimpleGraph ends).Connected) {d : ℕ}
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) {d : ℕ}
     (h : NS.RefutableInDegree ((CNF.tseitinFormula ends χ).toBoolPolys K ++ boolAxioms E K) d) :
     Multigraph.minBalancedCut ends ≤ 2 * d :=
-  minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG (PC.RefutableInDegree.of_ns h)
+  minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hV (PC.RefutableInDegree.of_ns h)
 
 end Cslib.Logic.PL.Tseitin

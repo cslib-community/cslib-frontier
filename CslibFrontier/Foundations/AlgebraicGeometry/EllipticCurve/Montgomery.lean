@@ -19,7 +19,8 @@ A Montgomery curve over a commutative ring `R` is given by `B v² = u³ + A u² 
 `B (A² - 4) ≠ 0` ([BonehShoup2023], Section 15.2.1, p. 619). Over a field `F`, the coordinate
 substitution `(u, v) = (B x, B y)` transforms this equation into the Weierstrass curve
 `M.toWeierstrass` (`Y² = X³ + (A/B) X² + (1/B²) X`), which is the quadratic twist
-`(ofCubic M.A 1 0).quadraticTwist M.B⁻¹`. When `2 ≠ 0` in `F`, `M.toWeierstrass` is elliptic and
+`Cslib.ForMathlib.WeierstrassCurve.quadraticTwist (ofCubic M.A 1 0) M.B⁻¹`. When `2 ≠ 0` in `F`,
+`M.toWeierstrass` is elliptic and
 `M.toWeierstrassEquiv` identifies `M.Point` with `M.toWeierstrass.toAffine.Point`. Over a finite
 field of characteristic `≠ 2`, `4` divides `#M.Point`, so no Montgomery curve is related by a
 change of variables to a Weierstrass curve of odd order.
@@ -43,7 +44,7 @@ change of variables to a Weierstrass curve of odd order.
 * `MontgomeryCurve.natCard_point_eq_one_add`: over a finite field of any characteristic,
   `Nat.card M.Point = 1 + Nat.card {uv : F × F // M.Equation uv.1 uv.2}`.
 * `MontgomeryCurve.toWeierstrass_eq_quadraticTwist`:
-  `M.toWeierstrass = (ofCubic M.A 1 0).quadraticTwist M.B⁻¹`.
+  `M.toWeierstrass = Cslib.ForMathlib.WeierstrassCurve.quadraticTwist (ofCubic M.A 1 0) M.B⁻¹`.
 * `MontgomeryCurve.toWeierstrass_Δ`, `MontgomeryCurve.isElliptic_toWeierstrass`,
   `MontgomeryCurve.equation_iff_toWeierstrass`: discriminant, ellipticity (`2 ≠ 0`), and affine
   equation equivalence for `M.toWeierstrass`, derived through `QuadraticTwist`.
@@ -131,17 +132,18 @@ theorem natCard_point_eq_one_add [Finite F] :
 
 /-- The Weierstrass model `Y² = X³ + (A/B) X² + (1/B²) X` of `M`, obtained by substituting
 `(u, v) = (B X, B Y)`. This coincides with the quadratic twist
-`(ofCubic M.A 1 0).quadraticTwist M.B⁻¹`. The change of variables of [BonehShoup2023],
-Section 15.2.1, p. 619, `u := B x - A/3` and `v := B y`, also removes the quadratic term; it is
-`toShortWeierstrass`. -/
+`Cslib.ForMathlib.WeierstrassCurve.quadraticTwist (ofCubic M.A 1 0) M.B⁻¹`. The change of variables
+of [BonehShoup2023], Section 15.2.1, p. 619, `u := B x - A/3` and `v := B y`, also removes the
+quadratic term; it is `toShortWeierstrass`. -/
 def toWeierstrass : WeierstrassCurve F :=
   ofCubic (M.A / M.B) (1 / M.B ^ 2) 0
 
 /-- `M.toWeierstrass` is the quadratic twist of `Y² = X³ + A X² + X` by `B⁻¹`. -/
 theorem toWeierstrass_eq_quadraticTwist :
-    M.toWeierstrass = (ofCubic M.A 1 0).quadraticTwist M.B⁻¹ := by
-  ext <;> simp only [toWeierstrass, quadraticTwist, ofCubic_a₁, ofCubic_a₂, ofCubic_a₃,
-    ofCubic_a₄, ofCubic_a₆] <;> ring
+    M.toWeierstrass =
+      Cslib.ForMathlib.WeierstrassCurve.quadraticTwist (ofCubic M.A 1 0) M.B⁻¹ := by
+  ext <;> simp only [toWeierstrass, Cslib.ForMathlib.WeierstrassCurve.quadraticTwist, ofCubic_a₁,
+    ofCubic_a₂, ofCubic_a₃, ofCubic_a₄, ofCubic_a₆] <;> ring
 
 /-- The discriminant of `M.toWeierstrass` is `16 (A² - 4) / B⁶`. -/
 theorem toWeierstrass_Δ :

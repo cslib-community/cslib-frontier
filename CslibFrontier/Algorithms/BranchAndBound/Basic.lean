@@ -9,12 +9,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Polytope
 public import Mathlib.Analysis.Convex.Basic
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Radon
 import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Operator.BoundedLinearMaps
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -28,9 +28,9 @@ This module develops the abstract model of general branch-and-bound (BB) certifi
 complexity measures, the rank-to-hardness lower bound (Lemma 1), monotonicity and integral affine
 transfer reductions (Lemmas 4–6 and Corollaries 2–4), and the Helly-based infeasibility lower
 bound (Lemma 7, the Generalized Dadush–Tiwari Lemma). Results are generalized from polytopes to
-arbitrary bounded sets (or finite intersections of convex sets); the paper's downstream exponential
-lower-bound instances (packing, set-cover, cross-polytope, smoothed cross-polytope, and TSP in
-§§4.1–7) are not formalized here.
+arbitrary sets (bounded sets for Lemma 1, and finite intersections of convex sets for Lemma 7);
+the paper's downstream exponential lower-bound instances (packing, set-cover, cross-polytope,
+smoothed cross-polytope, and TSP in §§4.1–7) are not formalized here.
 
 ## Main definitions
 
@@ -41,7 +41,8 @@ lower-bound instances (packing, set-cover, cross-polytope, smoothed cross-polyto
   certification `BBTree.CertifiesInfeas`, and optimization certification `BBTree.Solves`.
 * `Cslib.Algorithms.BranchAndBound.BBdepth`, `Cslib.Algorithms.BranchAndBound.BBrank`,
   `Cslib.Algorithms.BranchAndBound.BBminSize`, `Cslib.Algorithms.BranchAndBound.BBhardness`:
-  tree-size complexity measures for separation and optimization over bounded sets.
+  `ℕ∞`-valued tree-size complexity measures for separation and optimization over arbitrary sets
+  (returning `⊤` when no finite certificate tree exists or values are unbounded).
 * `Cslib.Algorithms.BranchAndBound.IntegralAffineMap`,
   `Cslib.Algorithms.BranchAndBound.BBTree.pullback`:
   integral affine transformations `x ↦ C x + d` and tree pullback simulation.
@@ -469,14 +470,14 @@ private lemma prefixGridTree_spec {n : ℕ} (B : ℕ) (m : ℕ) (hm : m ≤ n) :
           exact ⟨zi, fun x hx => hzi x hx.1⟩
 
 /-- Every bounded set `P` admits a single finite BB tree whose non-empty leaf atoms are all
-integer singletons, so it simultaneously separates every `x ∈ P \ integerHull P` and solves
+integer singletons, so it simultaneously separates every `x ∉ integerHull P` and solves
 every linear objective `c`. -/
 theorem exists_universal_grid_bbTree {n : ℕ} {P : Set (Fin n → ℝ)}
     (hP : Bornology.IsBounded P) :
     ∃ t : BBTree n,
       (∀ C ∈ t.leafConstraintSets, P ∩ C = ∅ ∨
         ∃ z : Fin n → ℤ, ∀ x ∈ P ∩ C, x = fun i => (z i : ℝ)) ∧
-      (∀ x ∈ P, x ∉ integerHull P → t.Separates P x) ∧
+      (∀ x, x ∉ integerHull P → t.Separates P x) ∧
       (∀ c : Fin n → ℝ, t.Solves P c) := by
   obtain ⟨R, hR⟩ := hP.subset_closedBall (0 : Fin n → ℝ)
   obtain ⟨B, hB⟩ := exists_nat_gt R
@@ -498,7 +499,7 @@ theorem exists_universal_grid_bbTree {n : ℕ} {P : Set (Fin n → ℝ)}
       choose z hz using (fun i => hInt i i.isLt)
       exact ⟨z, fun x ⟨_, hxC⟩ => funext fun i => hz i x hxC⟩
   refine ⟨t, hPart, ?_, ?_⟩
-  · intro x _ hxPI hsep
+  · intro x hxPI hsep
     have hsub : t.eval P ⊆ integerHull P := by
       intro y hy
       rcases (t.mem_eval_iff P y).1 hy with ⟨hyP, C, hC, hyC⟩
@@ -525,113 +526,108 @@ end BBTree
 
 /-! ### Depth, rank, and hardness measures -/
 
-/-- Minimum total node count (`BBTree.size`) of a BB certificate tree separating `x` from `P`
-([DeyDubeyMolinaro2023, Definition 2, §2, p. 7], generalized from polytopes to arbitrary sets
-`P ⊆ ℝⁿ`). Because `sInf` on `ℕ` falls back to `0` on the empty set while every actual tree has
-`t.size ≥ 1`, `BBdepth x P = 0` indicates that no finite split-disjunction tree separates `x` from
-`P`. In particular, by `BBTree.integer_subset_eval`, no finite tree separates any
-`x ∈ integerHull P`, so `BBdepth x P = 0` for all `x ∈ integerHull P` even when `P` is bounded;
-existence of a separating tree (and hence the minimum-size interpretation, with `BBdepth x P ≥ 1`)
-is guaranteed for `x ∈ P \ integerHull P` when `P` is bounded by
-`BBTree.exists_universal_grid_bbTree`. -/
-@[expose] noncomputable def BBdepth {n : ℕ} (x : Fin n → ℝ) (P : Set (Fin n → ℝ)) : ℕ :=
-  sInf {k : ℕ | ∃ t : BBTree n, t.Separates P x ∧ t.size = k}
+/-- Minimum total node count (`BBTree.size`) of a BB certificate tree separating `x` from `P`,
+valued in `ℕ∞` ([DeyDubeyMolinaro2023, Definition 2, §2, p. 7], generalized from polytopes to
+arbitrary sets `P ⊆ ℝⁿ`). When no finite split-disjunction tree separates `x` from `P` (in
+particular, for every `x ∈ integerHull P` by `BBTree.integer_subset_eval`), the infimum is empty
+and equals `⊤`. For bounded `P` and `x ∉ integerHull P`, a finite separating tree exists by
+`BBTree.exists_universal_grid_bbTree`, so `BBdepth x P ≠ ⊤` (`BBdepth_ne_top`). -/
+@[expose] noncomputable def BBdepth {n : ℕ} (x : Fin n → ℝ) (P : Set (Fin n → ℝ)) : ℕ∞ :=
+  ⨅ (t : BBTree n) (_ : t.Separates P x), (t.size : ℕ∞)
 
 /-- Minimum total node count (`BBTree.size`) of a BB certificate tree solving
-`max_{x ∈ P ∩ ℤⁿ} ⟨c, x⟩` ([DeyDubeyMolinaro2023, §2, p. 6], generalized from polytopes to
-arbitrary sets `P ⊆ ℝⁿ`). Because `sInf` on `ℕ` falls back to `0` on the empty set while every
-actual tree has `t.size ≥ 1`, `BBminSize P c = 0` indicates that no finite split-disjunction
-certificate tree solves `(P, c)` (for example, `P = Set.univ` with `c = ![1]`); the minimum-size
-interpretation applies under an existence hypothesis (guaranteed for bounded `P` by
-`BBTree.exists_universal_grid_bbTree`). -/
-@[expose] noncomputable def BBminSize {n : ℕ} (P : Set (Fin n → ℝ)) (c : Fin n → ℝ) : ℕ :=
-  sInf {k : ℕ | ∃ t : BBTree n, t.Solves P c ∧ t.size = k}
+`max_{x ∈ P ∩ ℤⁿ} ⟨c, x⟩`, valued in `ℕ∞` ([DeyDubeyMolinaro2023, §2, p. 6], generalized from
+polytopes to arbitrary sets `P ⊆ ℝⁿ`). When no finite split-disjunction certificate tree solves
+`(P, c)` (for example, `P = Set.univ` with `c = ![1]`), the infimum is empty and equals `⊤`. For
+bounded `P`, every objective admits a finite solving tree by `BBTree.exists_universal_grid_bbTree`,
+so `BBminSize P c ≠ ⊤`. -/
+@[expose] noncomputable def BBminSize {n : ℕ} (P : Set (Fin n → ℝ)) (c : Fin n → ℝ) : ℕ∞ :=
+  ⨅ (t : BBTree n) (_ : t.Solves P c), (t.size : ℕ∞)
 
-/-- `BBrank P = sup_{x ∈ P \ integerHull P} BBdepth x P`
+/-- `BBrank P = sup_{x ∈ P \ integerHull P} BBdepth x P`, valued in `ℕ∞`
 ([DeyDubeyMolinaro2023, Definition 3, §2, p. 7], generalized from polytopes to arbitrary sets
-`P ⊆ ℝⁿ`), using `ℕ`-valued `sSup` (which is `0` when `P \ integerHull P` is empty or the set of
-depths is unbounded). For bounded `P`, the depths are bounded above (`BBrank_bddAbove`) and the
-supremum is attained whenever `P \ integerHull P` is nonempty (`exists_attains_BBrank`). -/
-@[expose] noncomputable def BBrank {n : ℕ} (P : Set (Fin n → ℝ)) : ℕ :=
-  sSup (Set.image (fun x => BBdepth x P) (P \ integerHull P))
+`P ⊆ ℝⁿ`). Equals `0` when `P ⊆ integerHull P`, and `⊤` whenever some point in `P \ integerHull P`
+cannot be separated by a finite tree or the separating depths are unbounded. For bounded `P`,
+`BBrank P ≠ ⊤` (`BBrank_ne_top`) and the supremum is attained whenever `P \ integerHull P` is
+nonempty (`exists_attains_BBrank`). -/
+@[expose] noncomputable def BBrank {n : ℕ} (P : Set (Fin n → ℝ)) : ℕ∞ :=
+  ⨆ x ∈ P \ integerHull P, BBdepth x P
 
-/-- `BBhardness P = sup_{c ∈ ℝⁿ} BBminSize P c` ([DeyDubeyMolinaro2023, §2, p. 6], generalized
-from polytopes to arbitrary sets `P ⊆ ℝⁿ`), using `ℕ`-valued `sSup` (which is `0` when the set of
-minimum sizes is unbounded). On unbounded `P` (such as `P = Set.univ`), objectives `c` with no
-finite solving tree yield `BBminSize P c = 0`, which is absorbed by `sSup` (for instance,
-`BBhardness Set.univ = 1` from `c = 0`, even though `c = ![1]` admits no finite solving tree).
-The intended worst-case hardness interpretation holds for bounded `P`, where every objective admits
-a finite solving tree by `BBTree.exists_universal_grid_bbTree`. -/
-@[expose] noncomputable def BBhardness {n : ℕ} (P : Set (Fin n → ℝ)) : ℕ :=
-  sSup (Set.range (fun c : Fin n → ℝ => BBminSize P c))
+/-- `BBhardness P = sup_{c ∈ ℝⁿ} BBminSize P c`, valued in `ℕ∞`
+([DeyDubeyMolinaro2023, §2, p. 6], generalized from polytopes to arbitrary sets `P ⊆ ℝⁿ`).
+Equals `⊤` whenever some linear objective `c` admits no finite solving tree (for example,
+`P = Set.univ` via `c = ![1]`) or the minimum sizes are unbounded. For bounded `P`,
+`BBhardness P ≠ ⊤` (`BBhardness_ne_top`) by `BBTree.exists_universal_grid_bbTree`. -/
+@[expose] noncomputable def BBhardness {n : ℕ} (P : Set (Fin n → ℝ)) : ℕ∞ :=
+  ⨆ c : Fin n → ℝ, BBminSize P c
 
 theorem BBdepth_le_of_separates {n : ℕ} {x : Fin n → ℝ} {P : Set (Fin n → ℝ)}
     {t : BBTree n} (ht : t.Separates P x) : BBdepth x P ≤ t.size :=
-  Nat.sInf_le ⟨t, ht, rfl⟩
+  iInf₂_le t ht
 
 theorem le_BBdepth_of_forall_separates {n : ℕ} {x : Fin n → ℝ} {P : Set (Fin n → ℝ)}
-    {k : ℕ} (hk : ∀ t : BBTree n, t.Separates P x → k ≤ t.size)
-    (hne : ∃ t : BBTree n, t.Separates P x) : k ≤ BBdepth x P := by
-  obtain ⟨t₀, ht₀⟩ := hne
-  exact le_csInf ⟨t₀.size, t₀, ht₀, rfl⟩ (fun _ ⟨t, ht, hEq⟩ => hEq ▸ hk t ht)
+    {k : ℕ∞} (hk : ∀ t : BBTree n, t.Separates P x → k ≤ t.size) : k ≤ BBdepth x P :=
+  le_iInf₂ hk
 
 theorem BBminSize_le_of_solves {n : ℕ} {P : Set (Fin n → ℝ)} {c : Fin n → ℝ}
     {t : BBTree n} (ht : t.Solves P c) : BBminSize P c ≤ t.size :=
-  Nat.sInf_le ⟨t, ht, rfl⟩
+  iInf₂_le t ht
 
 theorem le_BBminSize_of_forall_solves {n : ℕ} {P : Set (Fin n → ℝ)} {c : Fin n → ℝ}
-    {k : ℕ} (hk : ∀ t : BBTree n, t.Solves P c → k ≤ t.size)
-    (hne : ∃ t : BBTree n, t.Solves P c) : k ≤ BBminSize P c := by
-  obtain ⟨t₀, ht₀⟩ := hne
-  exact le_csInf ⟨t₀.size, t₀, ht₀, rfl⟩ (fun _ ⟨t, ht, hEq⟩ => hEq ▸ hk t ht)
+    {k : ℕ∞} (hk : ∀ t : BBTree n, t.Solves P c → k ≤ t.size) : k ≤ BBminSize P c :=
+  le_iInf₂ hk
 
-theorem BBminSize_le_BBhardness {n : ℕ} {P : Set (Fin n → ℝ)}
-    (hP : Bornology.IsBounded P) (c : Fin n → ℝ) :
-    BBminSize P c ≤ BBhardness P := by
-  obtain ⟨t₀, _, _, hsol⟩ := BBTree.exists_universal_grid_bbTree hP
-  refine le_csSup ⟨t₀.size, ?_⟩ ⟨c, rfl⟩
-  rintro _ ⟨c', rfl⟩
-  exact BBminSize_le_of_solves (hsol c')
+theorem BBminSize_le_BBhardness {n : ℕ} (P : Set (Fin n → ℝ)) (c : Fin n → ℝ) :
+    BBminSize P c ≤ BBhardness P :=
+  le_iSup (fun c' => BBminSize P c') c
 
 theorem BBdepth_le_BBrank {n : ℕ} {P : Set (Fin n → ℝ)}
-    (hP : Bornology.IsBounded P) {x : Fin n → ℝ} (hxP : x ∈ P) (hxPI : x ∉ integerHull P) :
-    BBdepth x P ≤ BBrank P := by
-  obtain ⟨t₀, _, hsep, _⟩ := BBTree.exists_universal_grid_bbTree hP
-  refine le_csSup ⟨t₀.size, ?_⟩ ⟨x, ⟨hxP, hxPI⟩, rfl⟩
-  rintro _ ⟨y, ⟨hyP, hyPI⟩, rfl⟩
-  exact BBdepth_le_of_separates (hsep y hyP hyPI)
+    {x : Fin n → ℝ} (hxP : x ∈ P) (hxPI : x ∉ integerHull P) :
+    BBdepth x P ≤ BBrank P :=
+  le_iSup₂ (f := fun y (_ : y ∈ P \ integerHull P) => BBdepth y P) x ⟨hxP, hxPI⟩
 
 theorem le_BBhardness_of_infeas {n : ℕ} {P : Set (Fin n → ℝ)}
-    (hP : Bornology.IsBounded P) (hinf : {x ∈ P | IsIntegerPoint x} = ∅) {k : ℕ}
+    (hinf : {x ∈ P | IsIntegerPoint x} = ∅) {k : ℕ∞}
     (hk : ∀ t : BBTree n, t.CertifiesInfeas P → k ≤ t.size) :
-    k ≤ BBhardness P := by
-  obtain ⟨t₀, _, _, hsol⟩ := BBTree.exists_universal_grid_bbTree hP
-  refine le_trans ?_ (BBminSize_le_BBhardness hP 0)
-  refine le_BBminSize_of_forall_solves ?_ ⟨t₀, hsol 0⟩
-  intro t ht
-  exact hk t ((t.solves_iff_certifiesInfeas_of_infeas hinf 0).1 ht)
+    k ≤ BBhardness P :=
+  (le_BBminSize_of_forall_solves fun t ht =>
+    hk t ((t.solves_iff_certifiesInfeas_of_infeas hinf 0).1 ht)).trans
+    (BBminSize_le_BBhardness P 0)
 
 theorem BBhardness_le_of_infeas {n : ℕ} {P : Set (Fin n → ℝ)}
-    (hinf : {x ∈ P | IsIntegerPoint x} = ∅) {t : BBTree n} (ht : t.CertifiesInfeas P) :
+    {t : BBTree n} (ht : t.CertifiesInfeas P) :
     BBhardness P ≤ t.size := by
-  apply csSup_le (Set.range_nonempty _)
-  rintro _ ⟨c, rfl⟩
-  exact BBminSize_le_of_solves ((t.solves_iff_certifiesInfeas_of_infeas hinf c).2 ht)
+  have hinf : {x ∈ P | IsIntegerPoint x} = ∅ :=
+    Set.subset_empty_iff.1 ((t.integer_subset_eval P).trans ht.subset)
+  exact iSup_le fun c =>
+    BBminSize_le_of_solves ((t.solves_iff_certifiesInfeas_of_infeas hinf c).2 ht)
 
-theorem BBrank_bddAbove {n : ℕ} {P : Set (Fin n → ℝ)} (hP : Bornology.IsBounded P) :
-    BddAbove (Set.image (fun x => BBdepth x P) (P \ integerHull P)) := by
+theorem BBdepth_ne_top {n : ℕ} {P : Set (Fin n → ℝ)} (hP : Bornology.IsBounded P)
+    {x : Fin n → ℝ} (hxPI : x ∉ integerHull P) : BBdepth x P ≠ ⊤ := by
   obtain ⟨t₀, _, hsep, _⟩ := BBTree.exists_universal_grid_bbTree hP
-  refine ⟨t₀.size, ?_⟩
-  rintro _ ⟨y, ⟨hyP, hyPI⟩, rfl⟩
-  exact BBdepth_le_of_separates (hsep y hyP hyPI)
+  exact ne_top_of_le_ne_top (ENat.natCast_ne_top _) (BBdepth_le_of_separates (hsep x hxPI))
+
+theorem BBrank_ne_top {n : ℕ} {P : Set (Fin n → ℝ)} (hP : Bornology.IsBounded P) :
+    BBrank P ≠ ⊤ := by
+  obtain ⟨t₀, _, hsep, _⟩ := BBTree.exists_universal_grid_bbTree hP
+  refine ne_top_of_le_ne_top (ENat.natCast_ne_top t₀.size) ?_
+  exact iSup₂_le fun y ⟨_, hyPI⟩ => BBdepth_le_of_separates (hsep y hyPI)
+
+theorem BBhardness_ne_top {n : ℕ} {P : Set (Fin n → ℝ)} (hP : Bornology.IsBounded P) :
+    BBhardness P ≠ ⊤ := by
+  obtain ⟨t₀, _, _, hsol⟩ := BBTree.exists_universal_grid_bbTree hP
+  refine ne_top_of_le_ne_top (ENat.natCast_ne_top t₀.size) ?_
+  exact iSup_le fun c => BBminSize_le_of_solves (hsol c)
 
 theorem exists_attains_BBrank {n : ℕ} {P : Set (Fin n → ℝ)} (hP : Bornology.IsBounded P)
     (hne : (P \ integerHull P).Nonempty) :
     ∃ x ∈ P \ integerHull P, BBdepth x P = BBrank P := by
-  have hImgNe : (Set.image (fun x => BBdepth x P) (P \ integerHull P)).Nonempty :=
-    hne.image _
-  obtain ⟨y, hy, hEq⟩ := Nat.sSup_mem hImgNe (BBrank_bddAbove hP)
-  exact ⟨y, hy, hEq⟩
+  have : Nonempty ↥(P \ integerHull P) := hne.to_subtype
+  have hlt : (⨆ x : ↥(P \ integerHull P), BBdepth x.val P) < ⊤ := by
+    rw [iSup_subtype]
+    exact (BBrank_ne_top hP).lt_top
+  obtain ⟨⟨x, hx⟩, hxmax⟩ := ENat.exists_eq_iSup_of_lt_top hlt
+  exact ⟨x, hx, by rw [hxmax, iSup_subtype, BBrank]⟩
 
 /-- The set of integer points in a bounded set `P ⊆ ℝⁿ` is finite. -/
 theorem finite_isIntegerPoint_of_isBounded {n : ℕ} {P : Set (Fin n → ℝ)}
@@ -716,50 +712,40 @@ theorem BBrank_le_BBhardness {n : ℕ} {P : Set (Fin n → ℝ)}
             simpa using hb'
         intro hmem
         exact lt_irrefl (c ⬝ᵥ x) (hconv_sub hmem)
-      obtain ⟨t₀, _, _, hsol₀⟩ := BBTree.exists_universal_grid_bbTree hP
       have hmin : BBrank P ≤ BBminSize P c := by
         rw [← hrank]
-        refine le_BBminSize_of_forall_solves ?_ ⟨t₀, hsol₀ c⟩
-        intro t ht
-        exact BBdepth_le_of_separates (hsep_all t ht)
-      exact ⟨c, hmin, hmin.trans (BBminSize_le_BBhardness hP c)⟩
+        exact le_BBminSize_of_forall_solves fun t ht => BBdepth_le_of_separates (hsep_all t ht)
+      exact ⟨c, hmin, hmin.trans (BBminSize_le_BBhardness P c)⟩
     · have hinf : {y ∈ P | IsIntegerPoint y} = ∅ := by
         ext y
         simp only [mem_empty_iff_false, iff_false]
         intro hy
         exact hPI_ne ⟨y, subset_convexHull ℝ _ hy⟩
-      obtain ⟨t₀, _, _, hsol₀⟩ := BBTree.exists_universal_grid_bbTree hP
       have hmin : BBrank P ≤ BBminSize P 0 := by
         rw [← hrank]
-        refine le_BBminSize_of_forall_solves ?_ ⟨t₀, hsol₀ 0⟩
-        intro t ht
+        refine le_BBminSize_of_forall_solves fun t ht => ?_
         have hcert := (t.solves_iff_certifiesInfeas_of_infeas hinf 0).1 ht
         apply BBdepth_le_of_separates
         intro hmem
         rw [BBTree.CertifiesInfeas] at hcert
         rw [hcert, convexHull_empty] at hmem
         exact hmem
-      exact ⟨0, hmin, hmin.trans (BBminSize_le_BBhardness hP 0)⟩
+      exact ⟨0, hmin, hmin.trans (BBminSize_le_BBhardness P 0)⟩
   · have hrank0 : BBrank P = 0 := by
       have hmt : P \ integerHull P = ∅ := Set.not_nonempty_iff_eq_empty.1 hne
       simp [BBrank, hmt]
     rw [hrank0]
-    exact ⟨0, Nat.zero_le _, Nat.zero_le _⟩
+    exact ⟨0, zero_le, zero_le⟩
 
 /-! ### Monotonicity and integral affine pullback simulation -/
 
 /-- Monotonicity of BB depth under set inclusion ([DeyDubeyMolinaro2023, Corollary 2, §3, p. 8],
-generalized from polytopes to arbitrary `Q ⊆ P ⊆ ℝⁿ` with `P` bounded): for every
-`x ∈ Q \ integerHull P`, `BBdepth x Q ≤ BBdepth x P`. -/
-theorem BBdepth_mono {n : ℕ} {Q P : Set (Fin n → ℝ)} (hQP : Q ⊆ P)
-    (hP : Bornology.IsBounded P) {x : Fin n → ℝ} (hxQ : x ∈ Q) (hxPI : x ∉ integerHull P) :
-    BBdepth x Q ≤ BBdepth x P := by
-  have hSep_mono : ∀ t : BBTree n, t.Separates P x → t.Separates Q x := by
-    intro t ht hmem
-    exact ht (convexHull_mono (t.eval_mono hQP) hmem)
-  obtain ⟨t₀, _, hsep₀, _⟩ := BBTree.exists_universal_grid_bbTree hP
-  exact le_BBdepth_of_forall_separates (fun t ht =>
-    BBdepth_le_of_separates (hSep_mono t ht)) ⟨t₀, hsep₀ x (hQP hxQ) hxPI⟩
+generalized from polytopes to arbitrary sets `Q ⊆ P ⊆ ℝⁿ`): for every `x : Fin n → ℝ`,
+`BBdepth x Q ≤ BBdepth x P`. -/
+theorem BBdepth_mono {n : ℕ} {Q P : Set (Fin n → ℝ)} (hQP : Q ⊆ P) {x : Fin n → ℝ} :
+    BBdepth x Q ≤ BBdepth x P :=
+  le_BBdepth_of_forall_separates fun t ht =>
+    BBdepth_le_of_separates fun hmem => ht (convexHull_mono (t.eval_mono hQP) hmem)
 
 /-- An integral affine map `f : ℝⁿ → ℝᵐ` given by `f(x) = C x + d` with integer matrix `C`
 and integer translation `d` ([DeyDubeyMolinaro2023, §3, p. 8]). -/
@@ -874,23 +860,6 @@ theorem pullback_constraintSets {n m : ℕ} (f : IntegralAffineMap n m) (t : BBT
 
 end BBTree
 
-theorem isBounded_integralAffine_image {n m : ℕ} {P : Set (Fin n → ℝ)}
-    (hP : Bornology.IsBounded P) (f : IntegralAffineMap n m) :
-    Bornology.IsBounded (f.eval '' P) := by
-  obtain ⟨R, hR⟩ := hP.subset_closedBall (0 : Fin n → ℝ)
-  let L : (Fin n → ℝ) →L[ℝ] (Fin m → ℝ) :=
-    { toLinearMap := f.realMat.mulVecLin
-      cont := LinearMap.continuous_of_finiteDimensional _ }
-  refine (Metric.isBounded_iff_subset_closedBall (0 : Fin m → ℝ)).2
-    ⟨‖L‖ * max R 0 + ‖f.realShift‖, ?_⟩
-  rintro _ ⟨x, hxP, rfl⟩
-  have hxR : ‖x‖ ≤ max R 0 := (mem_closedBall_zero_iff.1 (hR hxP)).trans (le_max_left R 0)
-  rw [mem_closedBall_zero_iff]
-  calc ‖f.eval x‖ = ‖L x + f.realShift‖ := rfl
-    _ ≤ ‖L x‖ + ‖f.realShift‖ := norm_add_le _ _
-    _ ≤ ‖L‖ * ‖x‖ + ‖f.realShift‖ := add_le_add (L.le_opNorm x) le_rfl
-    _ ≤ ‖L‖ * max R 0 + ‖f.realShift‖ := by gcongr
-
 /-- Simulation of a BB tree under an integral affine map
 ([DeyDubeyMolinaro2023, Lemma 5, §3, pp. 8–9], generalized from polytopes to arbitrary sets
 `P ⊆ ℝⁿ` without requiring boundedness): pulling back `tHat` along `f` yields a tree `t` of the
@@ -906,18 +875,15 @@ theorem affine_simulation {n m : ℕ} {P : Set (Fin n → ℝ)}
     ⟨⟨x, hxP, rfl⟩, C', hC', hmap x hxC⟩
 
 /-- BB hardness transfer for integer-infeasible sets under an integral affine map
-([DeyDubeyMolinaro2023, Corollary 3, §3, p. 9], generalized from polytopes to bounded sets
-`P ⊆ ℝⁿ`): if both `P` and `f.eval '' P` are integer-infeasible, then
-`BBhardness P ≤ BBhardness (f.eval '' P)`. (As in the source, `hPinf` is stated explicitly
-although it follows from `hQinf` and `f.isIntegerPoint_eval`.) -/
+([DeyDubeyMolinaro2023, Corollary 3, §3, p. 9], generalized from polytopes to arbitrary sets
+`P ⊆ ℝⁿ`): if `f.eval '' P` is integer-infeasible (which implies `P` is integer-infeasible via
+`f.isIntegerPoint_eval`), then `BBhardness P ≤ BBhardness (f.eval '' P)`. -/
 theorem BBhardness_affine_le {n m : ℕ} {P : Set (Fin n → ℝ)}
-    (hP : Bornology.IsBounded P) (f : IntegralAffineMap n m)
-    (hPinf : {x ∈ P | IsIntegerPoint x} = ∅)
+    (f : IntegralAffineMap n m)
     (hQinf : {y ∈ f.eval '' P | IsIntegerPoint y} = ∅) :
     BBhardness P ≤ BBhardness (f.eval '' P) := by
   let Q := f.eval '' P
-  have hQbdd : Bornology.IsBounded Q := isBounded_integralAffine_image hP f
-  refine le_BBhardness_of_infeas hQbdd hQinf fun tHat htHat => ?_
+  refine le_BBhardness_of_infeas hQinf fun tHat htHat => ?_
   obtain ⟨t, htsize, hsim⟩ := affine_simulation f tHat
   have ht_cert : t.CertifiesInfeas P := by
     ext x
@@ -927,24 +893,16 @@ theorem BBhardness_affine_le {n m : ℕ} {P : Set (Fin n → ℝ)}
     rw [htHat] at hfx
     exact hfx
   rw [← htsize]
-  exact BBhardness_le_of_infeas hPinf ht_cert
+  exact BBhardness_le_of_infeas ht_cert
 
 /-- BB depth transfer under an integral affine map ([DeyDubeyMolinaro2023, Corollary 4, §3, p. 9],
-generalized from polytopes to bounded sets `P ⊆ ℝⁿ`): for `x ∈ P` with
-`f.eval x ∉ integerHull (f.eval '' P)`, `BBdepth x P ≤ BBdepth (f.eval x) (f.eval '' P)`.
-(The hypothesis `x ∈ P` ensures `f.eval x ∈ f.eval '' P` so a finite separating tree exists via
-`BBTree.exists_universal_grid_bbTree`; `x ∉ integerHull P` is omitted because it follows from
-`hfxPI`.) -/
+generalized from polytopes to arbitrary sets `P ⊆ ℝⁿ` and points `x : Fin n → ℝ`):
+`BBdepth x P ≤ BBdepth (f.eval x) (f.eval '' P)`. -/
 theorem BBdepth_affine_le {n m : ℕ} {P : Set (Fin n → ℝ)}
-    (hP : Bornology.IsBounded P) (f : IntegralAffineMap n m)
-    {x : Fin n → ℝ} (hxP : x ∈ P)
-    (hfxPI : f.eval x ∉ integerHull (f.eval '' P)) :
+    (f : IntegralAffineMap n m) (x : Fin n → ℝ) :
     BBdepth x P ≤ BBdepth (f.eval x) (f.eval '' P) := by
   let Q := f.eval '' P
-  have hQbdd : Bornology.IsBounded Q := isBounded_integralAffine_image hP f
-  obtain ⟨t₀, _, hsep₀, _⟩ := BBTree.exists_universal_grid_bbTree hQbdd
-  refine le_BBdepth_of_forall_separates (fun tHat htHat => ?_)
-    ⟨t₀, hsep₀ (f.eval x) ⟨x, hxP, rfl⟩ hfxPI⟩
+  refine le_BBdepth_of_forall_separates fun tHat htHat => ?_
   obtain ⟨t, htsize, hsim⟩ := affine_simulation (P := P) f tHat
   have ht_sep : t.Separates P x := by
     intro hmem
@@ -957,42 +915,27 @@ theorem BBdepth_affine_le {n m : ℕ} {P : Set (Fin n → ℝ)}
   exact BBdepth_le_of_separates ht_sep
 
 /-- Hardness lemma for BB rank under an injective integral affine embedding
-([DeyDubeyMolinaro2023, Lemma 6, §3, pp. 9–10], generalized from polytopes to bounded sets
+([DeyDubeyMolinaro2023, Lemma 6, §3, pp. 9–10], generalized from polytopes to arbitrary sets
 `P ⊆ ℝⁿ` and `T ⊆ ℝᵐ`): if `f` is injective, `f.eval '' P ⊆ T`, and every integer point of `T` is
 the image of an integer point of `P`, then `BBrank P ≤ BBrank T`. -/
 theorem BBrank_affine_le {n m : ℕ} {P : Set (Fin n → ℝ)} {T : Set (Fin m → ℝ)}
-    (hP : Bornology.IsBounded P) (hT : Bornology.IsBounded T)
     (f : IntegralAffineMap n m) (hf_inj : Function.Injective f.eval)
     (hf_img : f.eval '' P ⊆ T)
     (hf_int : {y ∈ T | IsIntegerPoint y} ⊆ f.eval '' {x ∈ P | IsIntegerPoint x}) :
     BBrank P ≤ BBrank T := by
-  by_cases hne : (P \ integerHull P).Nonempty
-  · obtain ⟨x, ⟨hxP, hxPI⟩, hrank⟩ := exists_attains_BBrank hP hne
-    have hfx_notTI : f.eval x ∉ integerHull T := by
-      intro hmem
-      have hT_sub : {y ∈ T | IsIntegerPoint y} ⊆ f.toAffineMap '' integerHull P := by
-        intro y hy
-        obtain ⟨z, hz, rfl⟩ := hf_int hy
-        exact ⟨z, subset_convexHull ℝ _ hz, rfl⟩
-      have hTI_sub : integerHull T ⊆ f.toAffineMap '' integerHull P :=
-        convexHull_min hT_sub ((convex_convexHull ℝ _).affine_image f.toAffineMap)
-      obtain ⟨z, hzPI, hfz⟩ := hTI_sub hmem
-      exact hxPI (hf_inj hfz ▸ hzPI)
-    have hfx_notfPI : f.eval x ∉ integerHull (f.eval '' P) :=
-      fun h => hfx_notTI (integerHull_mono hf_img h)
-    have h1 : BBrank P ≤ BBdepth (f.eval x) (f.eval '' P) := by
-      rw [← hrank]
-      exact BBdepth_affine_le hP f hxP hfx_notfPI
-    have h2 : BBdepth (f.eval x) (f.eval '' P) ≤ BBdepth (f.eval x) T :=
-      BBdepth_mono hf_img hT ⟨x, hxP, rfl⟩ hfx_notTI
-    have h3 : BBdepth (f.eval x) T ≤ BBrank T :=
-      BBdepth_le_BBrank hT (hf_img ⟨x, hxP, rfl⟩) hfx_notTI
-    exact h1.trans (h2.trans h3)
-  · have hrank0 : BBrank P = 0 := by
-      have hmt : P \ integerHull P = ∅ := Set.not_nonempty_iff_eq_empty.1 hne
-      simp [BBrank, hmt]
-    rw [hrank0]
-    exact Nat.zero_le _
+  refine iSup₂_le fun x ⟨hxP, hxPI⟩ => ?_
+  have hfx_notTI : f.eval x ∉ integerHull T := by
+    intro hmem
+    have hT_sub : {y ∈ T | IsIntegerPoint y} ⊆ f.toAffineMap '' integerHull P := by
+      intro y hy
+      obtain ⟨z, hz, rfl⟩ := hf_int hy
+      exact ⟨z, subset_convexHull ℝ _ hz, rfl⟩
+    have hTI_sub : integerHull T ⊆ f.toAffineMap '' integerHull P :=
+      convexHull_min hT_sub ((convex_convexHull ℝ _).affine_image f.toAffineMap)
+    obtain ⟨z, hzPI, hfz⟩ := hTI_sub hmem
+    exact hxPI (hf_inj hfz ▸ hzPI)
+  exact (BBdepth_affine_le f x).trans
+    ((BBdepth_mono hf_img).trans (BBdepth_le_BBrank (hf_img ⟨x, hxP, rfl⟩) hfx_notTI))
 
 /-! ### Helly-based infeasibility lower bound -/
 

@@ -827,25 +827,6 @@ private theorem indexedOut_ne_base {r : ℕ} (k_in : ℕ) (outRegs : List (Fin r
   dsimp only [physRegs] at h1
   omega
 
-private theorem resultType_decode_congr {f : ResultType} {b₁ b₂ : ℕ → ℕ} {start : ℕ}
-    (h : ∀ t, start ≤ t → t < start + f.words → b₁ t = b₂ t) :
-    f.decode b₁ start = f.decode b₂ start := by
-  induction f generalizing start with
-  | nat | bool | fin _ =>
-    simp only [ResultType.decode, h start le_rfl (by simp [ResultType.words])]
-  | unit => rfl
-  | option a ih =>
-    have h0 : b₁ start = b₂ start := h start le_rfl (by simp [ResultType.words])
-    have ha := ih (start := start + 1) fun t h1 h2 =>
-      h t (by omega) (by simp only [ResultType.words]; omega)
-    simp only [ResultType.decode, h0, ha]
-  | prod a b iha ihb =>
-    have ha := iha (start := start) fun t h1 h2 =>
-      h t h1 (by simp only [ResultType.words]; omega)
-    have hb := ihb (start := start + a.words) fun t h1 h2 =>
-      h t (by omega) (by simp only [ResultType.words]; omega)
-    simp only [ResultType.decode, ha, hb]
-
 /-- Compile a standalone `DynamicProgram S r B` down to `physRegs inRegs.length outRegs.length`
 registers (`1` persistent register `physBase`). -/
 @[expose] def reduceDynamicProgram {S : PFunctor.{v, 0}} {r : ℕ} {B : Basis}
@@ -1010,7 +991,7 @@ private theorem dynamicCert_step {D : StateTransitionSpec.{u, 0, 0}} {r w L base
   · have hcongr : (P.resultType o).decode
         (z'.regs ∘ lookupOut inRegs.length outRegs ∘ P.resultBank) 0 =
         (P.resultType o).decode (y.regs ∘ P.resultBank) 0 :=
-      resultType_decode_congr fun t _ ht =>
+      ResultType.decode_congr fun t _ ht =>
         exitData_out base phys0 phys1 (indexedOut inRegs.length outRegs) (indexedOut_nodup _ _) _ y
           (mem_indexedOut_lookupOut _ _ (hout_cov o t (by omega)))
     exact congrArg (Option.map _) hcongr |>.trans hdec

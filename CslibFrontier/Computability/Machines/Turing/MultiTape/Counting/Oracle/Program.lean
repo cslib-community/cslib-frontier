@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Pro
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
-# Occurrence programs with word oracles
+# Occurrence programs with function oracles
 
-The existing shared machine program separates occurrence-index queries from word-oracle calls.
+The existing shared machine program separates occurrence-index queries from function-oracle calls.
 Its List interpreter keeps the oracle's private state local to each branch: sibling occurrences
 start with the same state, while successive calls within a branch share the updated state.
 The observer records every live transition index, including indices of query instructions.
