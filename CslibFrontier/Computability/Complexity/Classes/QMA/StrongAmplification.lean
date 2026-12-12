@@ -11,13 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Circuit.Quantum.Counter
-import CslibFrontier.Computability.Circuit.Quantum.Parallel
 import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Quantum.JordanProjectors
-import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 import Mathlib.Data.List.GetD
 
 /-!
