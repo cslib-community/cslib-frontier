@@ -161,6 +161,34 @@ info: 'Cslib.Crypto.Protocols.PIR.Preprocessing.Piano.findHint_eq_some' depends 
 
 end Piano
 
+private theorem exp_neg_two_lt_quarter : Real.exp (-2 : ℝ) < 1 / 4 := by
+  have he_gt : (2 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
+  have hsq : (4 : ℝ) < Real.exp 2 := by
+    calc (4 : ℝ) < Real.exp 1 * Real.exp 1 := by nlinarith
+      _ = Real.exp 2 := by
+        rw [← Real.exp_add]
+        norm_num
+  rw [show (-2 : ℝ) = -(2 : ℝ) from rfl, Real.exp_neg, inv_lt_iff_one_lt_mul₀ (Real.exp_pos 2)]
+  linarith
+
+private theorem log_four_le_two : Real.log (2 + 2 : ℝ) ≤ 2 := by
+  have he_gt : (2.7 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
+  have hlt : (2 + 2 : ℝ) ≤ Real.exp 2 := by
+    calc (2 + 2 : ℝ) ≤ 2.7 * 2.7 := by norm_num
+      _ ≤ Real.exp 1 * Real.exp 1 := by nlinarith
+      _ = Real.exp 2 := by
+        rw [← Real.exp_add]
+        norm_num
+  calc Real.log (2 + 2 : ℝ) ≤ Real.log (Real.exp 2) := Real.log_le_log (by norm_num) hlt
+    _ = 2 := Real.log_exp 2
+
+private theorem sqrt_two_mul_two_add_log_four_le_three :
+    Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ 3 := by
+  have harg : 2 * (2 + Real.log (2 + 2)) ≤ 9 := by linarith [log_four_le_two]
+  calc Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ Real.sqrt 9 := Real.sqrt_le_sqrt harg
+    _ = 3 := by
+      rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+
 section PianoFailure
 
 open Cslib.Crypto.Protocols.PIR.Preprocessing.Piano
@@ -196,14 +224,7 @@ example :
   have hexp :
       Real.exp (-(((4 : ℝ) + 1 - 2 / 2) ^ 2 / ((4 : ℝ) + 1 + 2 / 2))) ≤ Real.exp (-2) :=
     Real.exp_le_exp.mpr (by norm_num)
-  have he_gt : (2 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  have hexp_lt : Real.exp (-2 : ℝ) < 1 / 4 := by
-    have hsq : (4 : ℝ) < Real.exp 2 := by
-      calc (4 : ℝ) < Real.exp 1 * Real.exp 1 := by nlinarith
-        _ = Real.exp 2 := by rw [← Real.exp_add]; norm_num
-    rw [show (-2 : ℝ) = -(2 : ℝ) from rfl, Real.exp_neg, inv_lt_iff_one_lt_mul₀ (Real.exp_pos 2)]
-    linarith
-  linarith
+  linarith [exp_neg_two_lt_quarter]
 
 /-- Positive non-vacuity instance for
 `toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`: for `Q = 2`, `M₁ = 8`, `M₂ = 7`,
@@ -213,26 +234,17 @@ example :
       let xs ← OracleComp.replicate 2 (ProbComp.uniform (Fin 2 × Fin 2))
       let βs ← (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries exampleDB xs
       pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
-  have he_gt : (2.7 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  have hlog : Real.log (2 + 2 : ℝ) ≤ 2 := by
-    have hlt : (2 + 2 : ℝ) ≤ Real.exp 2 := by
-      calc (2 + 2 : ℝ) ≤ 2.7 * 2.7 := by norm_num
-        _ ≤ Real.exp 1 * Real.exp 1 := by nlinarith
-        _ = Real.exp 2 := by rw [← Real.exp_add]; norm_num
-    calc Real.log (2 + 2 : ℝ) ≤ Real.log (Real.exp 2) := Real.log_le_log (by norm_num) hlt
-      _ = 2 := Real.log_exp 2
-  have hsqrt : Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ 3 := by
-    have harg : 2 * (2 + Real.log (2 + 2)) ≤ 9 := by linarith
-    calc Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ Real.sqrt 9 := Real.sqrt_le_sqrt harg
-      _ = 3 := by rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   have h := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp (Chunk := Fin 2)
     (Offset := Fin 2) exampleDB (Q := 2) (M₁ := 8) (M₂ := 7) (κ := 2) (by norm_num)
-    (by simp only [Fintype.card_fin]; push_cast; linarith)
+    (by
+      simp only [Fintype.card_fin]
+      push_cast
+      linarith [log_four_le_two])
     (by
       simp only [Fintype.card_fin]
       push_cast
       simp only [div_self (by norm_num : (2 : ℝ) ≠ 0), mul_one]
-      linarith)
+      linarith [log_four_le_two, sqrt_two_mul_two_add_log_four_le_three])
   have hexp1 : Real.exp (-2 : ℝ) < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
   linarith
 
@@ -293,27 +305,6 @@ section PianoAvailability
 open Cslib.Crypto.Protocols.PIR.Preprocessing.Piano
 open Probability
 
-private theorem exp_neg_two_lt_quarter : Real.exp (-2 : ℝ) < 1 / 4 := by
-  have he_gt : (2 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  have hsq : (4 : ℝ) < Real.exp 2 := by
-    calc (4 : ℝ) < Real.exp 1 * Real.exp 1 := by nlinarith
-      _ = Real.exp 2 := by
-        rw [← Real.exp_add]
-        norm_num
-  rw [show (-2 : ℝ) = -(2 : ℝ) from rfl, Real.exp_neg, inv_lt_iff_one_lt_mul₀ (Real.exp_pos 2)]
-  linarith
-
-private theorem log_four_le_two : Real.log (2 + 2 : ℝ) ≤ 2 := by
-  have he_gt : (2.7 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  have hlt : (2 + 2 : ℝ) ≤ Real.exp 2 := by
-    calc (2 + 2 : ℝ) ≤ 2.7 * 2.7 := by norm_num
-      _ ≤ Real.exp 1 * Real.exp 1 := by nlinarith
-      _ = Real.exp 2 := by
-        rw [← Real.exp_add]
-        norm_num
-  calc Real.log (2 + 2 : ℝ) ≤ Real.log (Real.exp 2) := Real.log_le_log (by norm_num) hlt
-    _ = 2 := Real.log_exp 2
-
 /-- Concrete stateful adaptive server over `Fin 2 × Fin 2` whose next query depends on the
 previously observed server message `q 0`. -/
 private def statefulAdaptiveServer :
@@ -347,38 +338,16 @@ private def allFourQueries : Fin 4 ↪ Fin 2 × Fin 2 :=
     have h2 : a.val % 2 = b.val % 2 := congrArg Fin.val (Prod.mk.inj h).2
     exact Fin.ext (by omega)⟩
 
-/-- Without-replacement Theorem C.3 witness (`Q = 2`, `M₁ = 8`, `M₂ = 4`): under a uniform random
-permutation of `Fin 2 × Fin 2`, failure probability is strictly `< 1`. -/
+/-- Exponential threshold Theorem C.3 witness (`Q = 2`, `M₁ = 8`, `M₂ = 7`, `κ = 2`): under a
+uniform random database-index permutation of `Fin 2 × Fin 2`, failure probability is at most
+`Real.exp (-2) < 1`. -/
 example :
     ((ProbComp.eval (do
       let π ← ProbComp.uniform (Equiv.Perm (Fin 2 × Fin 2))
       let xs := List.ofFn (twoDistinctQueries.trans π.toEmbedding)
-      let βs ← (pianoIdealScheme 8 4 (Fin 2) (Fin 2)).runQueries exampleDB xs
-      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
-  have h := toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le exampleDB twoDistinctQueries 8 4
-    (by
-      simp only [Fintype.card_fin]
-      norm_num)
-  simp only [Fintype.card_fin, Nat.cast_ofNat] at h
-  have hpow : (2 : ℝ) * (((2 : ℝ) - 1) / 2) ^ 8 = 1 / 128 := by norm_num
-  have hexp :
-      Real.exp (-(((4 : ℝ) + 1 - 2 / 2) ^ 2 / ((4 : ℝ) + 1 + 2 / 2))) ≤ Real.exp (-2) :=
-    Real.exp_le_exp.mpr (by norm_num)
-  linarith [exp_neg_two_lt_quarter]
-
-/-- Exponential threshold Theorem C.3 witness (`Q = 2`, `M₁ = 8`, `M₂ = 7`, `κ = 2`): failure
-probability under a uniform random permutation is at most `Real.exp (-2) < 1`. -/
-example :
-    ((ProbComp.eval (do
-      let π ← ProbComp.uniform (Equiv.Perm (Fin 2 × Fin 2))
-      let xs := List.ofFn (twoDistinctQueries.trans π.toEmbedding)
-      let βs ← (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries exampleDB xs
-      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal ≤ Real.exp (-2) := by
-  have hsqrt : Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ 3 := by
-    have harg : 2 * (2 + Real.log (2 + 2)) ≤ 9 := by linarith [log_four_le_two]
-    calc Real.sqrt (2 * (2 + Real.log (2 + 2))) ≤ Real.sqrt 9 := Real.sqrt_le_sqrt harg
-      _ = 3 := by rw [show (9 : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-  exact toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le_exp exampleDB (M₁ := 8) (M₂ := 7)
+      (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries (exampleDB ∘ π.symm) xs)).toOuterMeasure
+        {βs | βs ≠ (List.ofFn twoDistinctQueries).map exampleDB}).toReal ≤ Real.exp (-2) :=
+  toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le_exp exampleDB (M₁ := 8) (M₂ := 7)
     twoDistinctQueries (κ := 2) (by norm_num)
     (by
       simp only [Fintype.card_fin]
@@ -388,7 +357,7 @@ example :
       simp only [Fintype.card_fin]
       push_cast
       simp only [div_self (by norm_num : (2 : ℝ) ≠ 0), mul_one]
-      linarith [log_four_le_two])
+      linarith [log_four_le_two, sqrt_two_mul_two_add_log_four_le_three])
 
 /-- Boundary witness (`Q = |Chunk × Offset| = 4`, full-database distinct queries, `M₁ = 8`,
 `M₂ = 7`): `toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le` remains strictly `< 1`. -/
@@ -396,8 +365,8 @@ example :
     ((ProbComp.eval (do
       let π ← ProbComp.uniform (Equiv.Perm (Fin 2 × Fin 2))
       let xs := List.ofFn (allFourQueries.trans π.toEmbedding)
-      let βs ← (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries exampleDB xs
-      pure (xs, βs))).toOuterMeasure {p | p.2 ≠ p.1.map exampleDB}).toReal < 1 := by
+      (pianoIdealScheme 8 7 (Fin 2) (Fin 2)).runQueries (exampleDB ∘ π.symm) xs)).toOuterMeasure
+        {βs | βs ≠ (List.ofFn allFourQueries).map exampleDB}).toReal < 1 := by
   have h := toOuterMeasure_runQueries_perm_pianoIdealScheme_ne_le exampleDB allFourQueries 8 7
     (by
       simp only [Fintype.card_fin]

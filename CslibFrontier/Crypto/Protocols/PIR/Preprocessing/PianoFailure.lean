@@ -67,8 +67,9 @@ In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
 * These bounds hold in the ideal-random-set model (`pianoIdealScheme`, truly uniform primary,
   replacement, and backup sets) for fixed queries or `Q` independent uniform queries with
   replacement. The ideal-random-set adaptive primary-table uniformity conditional on seen server
-  messages (Lemma C.2) and the distinct without-replacement query bound after a random-permutation
-  hybrid (Theorem C.3) are proved in
+  messages (Lemma C.2) is proved in `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano`, and
+  its adaptive single-step miss corollary and the distinct without-replacement query bound after a
+  random-permutation hybrid (Theorem C.3) are proved in
   `CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability`.
 * PRF/PRP-instantiated Theorem 3.3, the computational PRF privacy reduction of Theorems 3.2 and
   C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds
@@ -651,7 +652,7 @@ omit [DecidableEq Chunk] in
 whenever `M₁ ≥ |Offset| * (κ + log (Q + |Chunk|))` and
 `M₂ + 1 ≥ Q / |Chunk| + (κ + log (Q + |Chunk|)) + √(2 * (Q / |Chunk|) * (κ + log (Q + |Chunk|)))`,
 the sum of the primary-miss and Chernoff chunk-overflow terms is at most `Real.exp (-κ)`. -/
-theorem piano_joint_failure_le_exp {Q M₁ M₂ : ℕ} {κ : ℝ} (hκ : 0 ≤ κ)
+private theorem piano_joint_failure_le_exp {Q M₁ M₂ : ℕ} {κ : ℝ} (hκ : 0 ≤ κ)
     (hM₁ : Fintype.card Offset * (κ + Real.log (Q + Fintype.card Chunk)) ≤ M₁)
     (hM₂ : (Q : ℝ) / Fintype.card Chunk + (κ + Real.log (Q + Fintype.card Chunk)) +
       Real.sqrt (2 * ((Q : ℝ) / Fintype.card Chunk) *
