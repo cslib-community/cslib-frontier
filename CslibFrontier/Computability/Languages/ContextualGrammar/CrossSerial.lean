@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Languages.ContextualGrammar
 public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Foundations.Data.List.Append
-import Mathlib.Computability.MyhillNerode
 
 /-!
 # Cross-serial dependencies as an internal contextual grammar
@@ -122,24 +121,9 @@ theorem reverse_crossSerial (a b c d : T) :
     refine ⟨n, m, hn, hm, ?_⟩
     simp [List.append_assoc]
 
-private theorem not_isRegular_of_distinguishing {L : _root_.Language T} (p z : ℕ → List T)
-    (hin : ∀ k, p k ++ z k ∈ L) (hout : ∀ k j, k < j → p j ++ z k ∉ L) : ¬ L.IsRegular := by
-  intro hreg
-  have hinj : Function.Injective fun n => L.leftQuotient (p n) := by
-    intro j k heq
-    dsimp only at heq
-    by_contra hne
-    rcases Nat.lt_or_gt_of_ne hne with hjk | hkj
-    · have h1 : z j ∈ L.leftQuotient (p k) := heq ▸ (hin j : z j ∈ L.leftQuotient (p j))
-      exact hout j k hjk h1
-    · have h1 : z k ∈ L.leftQuotient (p j) := heq.symm ▸ (hin k : z k ∈ L.leftQuotient (p k))
-      exact hout k j hkj h1
-  exact Set.infinite_range_of_injective hinj
-    (hreg.finite_range_leftQuotient.subset fun _ ⟨n, hn⟩ => ⟨p n, hn⟩)
-
 private theorem not_isRegular_crossSerial_of_ne_left {a b c d : T} (hab : a ≠ b) :
     ¬ (crossSerial a b c d).IsRegular :=
-  not_isRegular_of_distinguishing
+  IsRegular.not_of_distinguishing
     (fun n => List.replicate (n + 1) a) (fun n => [b] ++ List.replicate (n + 1) c ++ [d])
     (fun k => ⟨k + 1, 1, by omega, by omega, by simp [List.append_assoc]⟩)
     (fun k j hkj ⟨n, m, _, hm, hword⟩ => by
@@ -160,7 +144,7 @@ private theorem not_isRegular_crossSerial_of_ne_left {a b c d : T} (hab : a ≠ 
 
 private theorem not_isRegular_crossSerial_two {a c : T} (hac : a ≠ c) :
     ¬ (crossSerial a a c c).IsRegular :=
-  not_isRegular_of_distinguishing
+  IsRegular.not_of_distinguishing
     (fun n => List.replicate (n + 2) a) (fun n => List.replicate (n + 2) c)
     (fun k => ⟨k + 1, 1, by omega, by omega, by simp [List.replicate_succ', List.append_assoc]⟩)
     (fun k j hkj ⟨n, m, hn, hm, hword⟩ => by

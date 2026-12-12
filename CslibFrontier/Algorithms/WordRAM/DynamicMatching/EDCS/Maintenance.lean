@@ -10,6 +10,11 @@ module
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -51,48 +56,27 @@ open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.DataStructure
 
-local macro "edcs_addr" : tactic =>
-  `(tactic| (
-    dsimp only [sNL, sNR, sMaxE, sBeta, sBetaScan, sGamma, sPhasesK, sEpochR,
-      sBump, sFreeTop, sNumG, sNumH, sActLCnt, sActRCnt, sOvLLen, sOvRLen,
-      sScLLen, sScRLen, sMatchCard, sEpochRem, sEpochTau,
-      pUEnd, pVEnd, pAlive, pInH, pPrevL, pNextL, pPrevR, pNextR,
-      pPosHL, pPosHR, pInM, pPosM, pMatchEdges, pFreeStack,
-      pHeadL, pDegHL, pScanDegL, pActL, pActLPos, pMatchL, pOvStackL, pInOvL, pScStackL, pInScL,
-      pHeadR, pDegHR, pScanDegR, pActR, pActRPos, pMatchR, pOvStackR, pInOvR, pScStackR, pInScR,
-      pAdjHL, pAdjHR, pHK,
-      aUEnd, aVEnd, aAlive, aInH, aPrevL, aNextL, aPrevR, aNextR,
-      aPosHL, aPosHR, aInM, aPosM, aMatchEdges, aFreeStack,
-      aHeadL, aDegHL, aScanDegL, aActL, aActLPos, aMatchL, aOvStackL, aInOvL, aScStackL, aInScL,
-      aHeadR, aDegHR, aScanDegR, aActR, aActRPos, aMatchR, aOvStackR, aInOvR, aScStackR, aInScR,
-      aAdjHL, aAdjHR, aHK, aRightBase, aLeftBase, Params.space, Params.wordBound]
-    omega))
-
+attribute [local wram_arith] Params.space Params.wordBound
+  sBeta sBetaScan sGamma sBump sFreeTop sNumG sNumH
+  sActLCnt sActRCnt sOvLLen sOvRLen sScLLen sScRLen
+  pUEnd pVEnd pInH pNextL pNextR pPosHL pPosHR
+  pHeadL pDegHL pScanDegL pActL pActLPos pOvStackL pInOvL pScStackL pInScL
+  pHeadR pDegHR pScanDegR pActR pActRPos pOvStackR pInOvR pScStackR pInScR pAdjHL pAdjHR
+  aUEnd aVEnd aAlive aInH aPrevL aNextL aPrevR aNextR aFreeStack aPosHL aPosHR aInM aLeftBase
+  aHeadL aDegHL aScanDegL aActL aActLPos aMatchL aOvStackL aInOvL aScStackL aInScL aRightBase
+  aHeadR aDegHR aScanDegR aActR aActRPos aMatchR aOvStackR aInOvR aScStackR aInScR
+  aAdjHL aAdjHR aHK
 
 /-! ### Section 4.8: Lazy-Scan EDCS Maintenance (`addToH`, `removeFromH`, `overfullScan`,
 `scanGEdges`, `maintainCode`) -/
 
-private theorem kFlip_mul_deltaGap_ge_add (P : Params) :
-    320 + 2 * P.cOv ≤ P.kFlip * P.deltaGap := by
+private theorem kFlip_mul_deltaGap_ge (P : Params) :
+    320 + 2 * P.cOv ≤ P.kFlip * P.deltaGap ∧
+      320 + 2 * P.cSc + 160 ≤ P.kFlip * P.deltaGap := by
   have hd : 0 < P.deltaGap := P.deltaGap_pos
   unfold Params.kFlip
   have hlt := Nat.lt_div_mul_add
     (a := max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + P.deltaGap - 1) (b := P.deltaGap) hd
-  have hmax : 320 + 2 * P.cOv ≤ max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) := le_max_left _ _
-  have hr : ((max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + P.deltaGap - 1) / P.deltaGap + 1) *
-      P.deltaGap =
-      (max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + P.deltaGap - 1) / P.deltaGap * P.deltaGap +
-        P.deltaGap := by ring
-  omega
-
-private theorem kFlip_mul_deltaGap_ge_rem (P : Params) :
-    320 + 2 * P.cSc + 160 ≤ P.kFlip * P.deltaGap := by
-  have hd : 0 < P.deltaGap := P.deltaGap_pos
-  unfold Params.kFlip
-  have hlt := Nat.lt_div_mul_add
-    (a := max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + P.deltaGap - 1) (b := P.deltaGap) hd
-  have hmax : 320 + 2 * P.cSc + 160 ≤ max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) :=
-    le_max_right _ _
   have hr : ((max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + P.deltaGap - 1) / P.deltaGap + 1) *
       P.deltaGap =
       (max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + P.deltaGap - 1) / P.deltaGap * P.deltaGap +
@@ -107,22 +91,6 @@ private theorem cSc_mul_gamma_succ_ge (P : Params) :
       (P.cScFull + 80 + P.gamma) / (P.gamma + 1) * (P.gamma + 1) + (P.gamma + 1) := by ring
   omega
 
-private theorem mul_add_inj {u v p q b : ℕ} (hp : p < b) (hq : q < b)
-    (heq : u * b + p = v * b + q) : u = v ∧ p = q := by
-  have hb : 0 < b := Nat.lt_of_le_of_lt (Nat.zero_le p) hp
-  have heq' : b * u + p = b * v + q := by simpa only [Nat.mul_comm] using heq
-  have hdiv : (b * u + p) / b = (b * v + q) / b := congrArg (· / b) heq'
-  have hmod : (b * u + p) % b = (b * v + q) % b := congrArg (· % b) heq'
-  rw [Nat.mul_add_div hb, Nat.mul_add_div hb, Nat.div_eq_of_lt hp, Nat.div_eq_of_lt hq] at hdiv
-  rw [Nat.mul_add_mod, Nat.mul_add_mod, Nat.mod_eq_of_lt hp, Nat.mod_eq_of_lt hq] at hmod
-  exact ⟨by omega, hmod⟩
-
-private theorem exec_noop_reg {w : ℕ} (r : Fin 48) (x : Data 48) :
-    ExecWithin w (ram[ r ← r ] : Code .standard 48) x x 1 := by
-  refine WP.execWithin ?_; wram_exec
-  ext i; · by_cases hi : i = r <;> simp [Data.set]
-  · rfl
-
 /-- Generic one-side fixed-stride `H`-adjacency invariant (instantiated for Left and Right). -/
 private structure AdjSideInv (cap maxE betaScan : ℕ)
     (adjH posH degH scanDeg endSelf inH : ℕ → ℕ) : Prop where
@@ -133,6 +101,60 @@ private structure AdjSideInv (cap maxE betaScan : ℕ)
     ∃ h < maxE, adjH (v * betaScan + p) = h + 1 ∧ inH h = 1 ∧ endSelf h = v ∧ posH h = p
   pos_valid : ∀ h < maxE, inH h = 1 →
     endSelf h < cap ∧ posH h < degH (endSelf h) ∧ adjH (endSelf h * betaScan + posH h) = h + 1
+
+private theorem ActInv.of_pos_iff {cap cnt cnt' : ℕ} {a a' p p' d d' : ℕ → ℕ}
+    (h : ActInv cap cnt a p d) (hc : cnt' = cnt)
+    (ha : ∀ i < cap, a' i = a i) (hp : ∀ u < cap, p' u = p u)
+    (hd : ∀ u < cap, (d' u = 0 ↔ d u = 0)) : ActInv cap cnt' a' p' d' where
+  cnt_le := hc ▸ h.cnt_le
+  act_valid i hi := by
+    rw [hc] at hi
+    have hv := h.act_valid i hi
+    rw [ha i (lt_of_lt_of_le hi h.cnt_le), hp _ hv.1]
+    refine ⟨hv.1, hv.2.1, ?_⟩
+    have hiff := hd _ hv.1
+    have := hv.2.2
+    omega
+  pos_valid u hu := by
+    rw [hp u hu]
+    have hiff := hd u hu
+    refine ⟨fun h0 => (h.pos_valid u hu).1 (hiff.mp h0), fun hpos => ?_⟩
+    obtain ⟨i, hi, h1, h2⟩ := (h.pos_valid u hu).2 (by omega)
+    exact ⟨i, hc ▸ hi, h1, (ha i (lt_of_lt_of_le hi h.cnt_le)).trans h2⟩
+
+private theorem ActInv.of_eq {cap cnt cnt' : ℕ} {a a' p p' d d' : ℕ → ℕ}
+    (h : ActInv cap cnt a p d) (hc : cnt' = cnt)
+    (ha : ∀ i < cap, a' i = a i) (hp : ∀ u < cap, p' u = p u)
+    (hd : ∀ u < cap, d' u = d u) : ActInv cap cnt' a' p' d' :=
+  h.of_pos_iff hc ha hp fun u hu => by rw [hd u hu]
+
+private theorem AdjSideInv.of_eq {cap maxE bs : ℕ} {aj aj' p p' d d' sc sc' e e' ih ih' : ℕ → ℕ}
+    (h : AdjSideInv cap maxE bs aj p d sc e ih)
+    (haj : ∀ t < cap * bs, aj' t = aj t) (hp : ∀ k < maxE, p' k = p k)
+    (hd : ∀ u < cap, d' u = d u) (hsc : ∀ u < cap, sc' u = sc u)
+    (he : ∀ k < maxE, e' k = e k) (hih : ∀ k < maxE, ih' k = ih k) :
+    AdjSideInv cap maxE bs aj' p' d' sc' e' ih' where
+  deg_le u hu := (hd u hu).symm ▸ h.deg_le u hu
+  scan_ge u hu := by
+    rw [hd u hu, hsc u hu]
+    exact h.scan_ge u hu
+  scan_le u hu := (hsc u hu).symm ▸ h.scan_le u hu
+  adj_valid u hu q hq := by
+    rw [hd u hu] at hq
+    obtain ⟨k, hk, h1, h2, h3, h4⟩ := h.adj_valid u hu q hq
+    have hlt : u * bs + q < cap * bs := by
+      have := h.deg_le u hu
+      stride_omega
+    exact ⟨k, hk, (haj _ hlt).trans h1, (hih k hk).trans h2, (he k hk).trans h3,
+      (hp k hk).trans h4⟩
+  pos_valid k hk hkin := by
+    rw [hih k hk] at hkin
+    obtain ⟨he1, he2, he3⟩ := h.pos_valid k hk hkin
+    have hlt : e k * bs + p k < cap * bs := by
+      have := h.deg_le _ he1
+      stride_omega
+    rw [he k hk, hp k hk, hd _ he1, haj _ hlt]
+    exact ⟨he1, he2, he3⟩
 
 /-- Add edge handle `rH` to one side's `adjH`, `posH`, `degH`, `act`, and `scanDeg` (`≤ 66` insts).
 -/
@@ -205,6 +227,15 @@ def removeFromHCode : Code .standard 48 :=
               (.seq (maybePushScCode pScanDegL pDegHL pInScL pScStackL sScLLen rU)
                 (maybePushScCode pScanDegR pDegHR pInScR pScStackR sScRLen rV)))))))
 
+private theorem exec_mulAdd_step {w v bs off : ℕ} {vReg offReg dst1 dst2 : Fin 48} {x : Data 48}
+    (hv : x.regs vReg = v) (hbs : x.regs rBetaScan = bs) (hoff : x.regs offReg = off)
+    (hne : offReg ≠ dst1) (hf1 : Fits w (v * bs)) (hf2 : Fits w (v * bs + off)) :
+    ExecWithin w (ram[ dst1 ← vReg * rBetaScan; dst2 ← dst1 + offReg ] : Code .standard 48) x
+      ((x.set dst1 (v * bs)).set dst2 (v * bs + off)) 2 := by
+  refine WP.execWithin ?_
+  wram_exec [hv, hbs, hoff, hne, hf1, hf2]
+  rfl
+
 private theorem exec_adjHAddSideCode
     {w base degPtr posPtr adjPtr actPtr actPosPtr actCntSlot scanPtr
       cap maxE betaScan v h dB pB adjB aB apB scB : ℕ}
@@ -261,59 +292,55 @@ private theorem exec_adjHAddSideCode
         y.mem a = x.mem a) := by
   obtain ⟨hpd, hpp, hpadj, hpa, hpap, hpsc⟩ := hptrs
   obtain ⟨hf_d, hf_p, hf_adj, hf_a, hf_ap, hf_sc, hf_m1, hf_b1⟩ := hfit_a
-  have hslot_lt : v * betaScan + x.mem (dB + v) < cap * betaScan := by
-    have h1 : (v + 1) * betaScan ≤ cap * betaScan := Nat.mul_le_mul_right _ hv_lt
-    have h2 : (v + 1) * betaScan = v * betaScan + betaScan := by ring
-    omega
+  have hslot_lt : v * betaScan + x.mem (dB + v) < cap * betaScan := by stride_omega
   set d := x.mem (dB + v) with hd_def
   obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := degPtr) (idxVal := v) (dst := rVal) (idx := vReg)
-    (by decide) hv_ne.1 hb hv_reg (hfit_s degPtr
-      (by simp)) (by rw [hpd]; exact hf_d.of_le (by omega))
+    (by decide) hv_ne.1 hb hv_reg (hfit_s degPtr (by simp)) (hpd.symm ▸ by fits)
   rw [hpd] at rv1
   have hh1 : x1.regs rH = h := (rr1 rH (by decide) (by decide)).trans hh_reg
   obtain ⟨x2, e2, b2, rr2, mp2, fm2⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := posPtr) (idxVal := h) (val := d) (idx := rH) (src := rVal)
     (by decide) (by decide) b1 hh1 rv1 (hfit_s posPtr (by simp))
-    (by rw [m1, hpp]; exact hf_p.of_le (by omega))
+    ((m1 ▸ hpp).symm ▸ by fits)
   rw [m1, hpp] at mp2 fm2
-  have hv2 : x2.regs vReg = v :=
-    (rr2 vReg hv_ne.1).trans ((rr1 vReg hv_ne.1 hv_ne.2.1).trans hv_reg)
-  have hbs2 : x2.regs rBetaScan = betaScan :=
-    (rr2 rBetaScan (by decide)).trans ((rr1 rBetaScan (by decide) (by decide)).trans hbs_reg)
+  have hrr2 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → x2.regs i = x.regs i :=
+    fun i h1' h2' => (rr2 i h1').trans (rr1 i h1' h2')
+  have hv2 : x2.regs vReg = v := (hrr2 vReg hv_ne.1 hv_ne.2.1).trans hv_reg
+  have hbs2 : x2.regs rBetaScan = betaScan := (hrr2 rBetaScan (by decide) (by decide)).trans hbs_reg
   have hrv2 : x2.regs rVal = d := (rr2 rVal (by decide)).trans rv1
   have hh2 : x2.regs rH = h := (rr2 rH (by decide)).trans hh1
-  have h1_2 : x2.regs rOne = 1 :=
-    (rr2 rOne (by decide)).trans ((rr1 rOne (by decide) (by decide)).trans h1)
+  have h1_2 : x2.regs rOne = 1 := (hrr2 rOne (by decide) (by decide)).trans h1
+  let x3 := ((x2.set rVal2 (v * betaScan)).set rVal2 (v * betaScan + d)).set rVal3 (h + 1)
   have e3 : ExecWithin w
       (ram[ rVal2 ← vReg * rBetaScan; rVal2 ← rVal2 + rVal; rVal3 ← rH + rOne ] : Code .standard 48)
-      x2 (((x2.set rVal2 (v * betaScan)).set rVal2 (v * betaScan + d)).set rVal3 (h + 1)) 3 := by
+      x2 x3 3 := by
     refine WP.execWithin ?_
-    have hf1 : Fits w (v * betaScan) := hf_adj.of_le (by omega)
-    have hf2 : Fits w (v * betaScan + d) := hf_adj.of_le (by omega)
-    have hf3 : Fits w (h + 1) := hf_m1.of_le (by omega)
+    have hf1 : Fits w (v * betaScan) := by fits
+    have hf2 : Fits w (v * betaScan + d) := by fits
+    have hf3 : Fits w (h + 1) := by fits
     wram_exec [hv2, hbs2, hrv2, hh2, h1_2, hf1, hf2, hf3, hv_ne.2.2.1, hv_ne.2.2.2.1]
     rfl
-  let x3 := ((x2.set rVal2 (v * betaScan)).set rVal2 (v * betaScan + d)).set rVal3 (h + 1)
   have hpadj3 : x3.mem (base + adjPtr) = adjB :=
     (fm2 _ ((hdisj_hdr adjPtr (by simp)).2.1 h hh_lt)).trans hpadj
   obtain ⟨x4, e4, b4, rr4, madj4, fm4⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := adjPtr) (idxVal := v * betaScan + d) (val := h + 1) (idx := rVal2) (src := rVal3)
     (x := x3) (by decide) (by decide) (by wram_simp [x3, b2]) (by wram_simp [x3])
-    (by wram_simp [x3]) (hfit_s adjPtr (by simp))
-    (by rw [hpadj3]; exact hf_adj.of_le (by omega))
+    (by wram_simp [x3]) (hfit_s adjPtr (by simp)) (hpadj3.symm ▸ by fits)
   rw [hpadj3] at madj4 fm4
   have hrv4 : x4.regs rVal = d := (rr4 rVal (by decide)).trans (by wram_simp [x3, hrv2])
   have h1_4 : x4.regs rOne = 1 := (rr4 rOne (by decide)).trans (by wram_simp [x3, h1_2])
   have e5 : ExecWithin w (ram[ rVal ← rVal + rOne ] : Code .standard 48) x4
-      (x4.set rVal (d + 1)) 1 := by
-    refine WP.execWithin ?_
-    have hf_d1 : Fits w (d + 1) := hf_b1.of_le (by omega)
-    wram_exec [hrv4, h1_4, hf_d1]; rfl
+      (x4.set rVal (d + 1)) 1 :=
+    exec_addOne_step hrv4 h1_4 (by fits)
   have hv5 : (x4.set rVal (d + 1)).regs vReg = v := by
-    simp only [Data.set, Function.update_of_ne hv_ne.2.1]
-    rw [rr4 vReg hv_ne.1]; dsimp only [x3]
-    simp only [Data.set, Function.update_of_ne hv_ne.2.2.2.1, Function.update_of_ne hv_ne.2.2.1]
+    have hne1 := hv_ne.2.1
+    have hne2 := hv_ne.2.2.1
+    have hne3 := hv_ne.2.2.2.1
+    dsimp only [Data.set]
+    rw [Function.update_of_ne hne1, rr4 vReg hv_ne.1]
+    dsimp only [x3, Data.set]
+    update_simp
     exact hv2
   have hpd5 : (x4.set rVal (d + 1)).mem (base + degPtr) = dB :=
     (fm4 _ ((hdisj_hdr degPtr (by simp)).2.2 _ hslot_lt)).trans
@@ -321,22 +348,36 @@ private theorem exec_adjHAddSideCode
   obtain ⟨x6, e6, b6, rr6, md6, fm6⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := degPtr) (idxVal := v) (val := d + 1) (idx := vReg) (src := rVal)
     (x := x4.set rVal (d + 1)) hv_ne.1 (by decide) (by wram_simp [b4]) hv5 (by wram_simp)
-    (hfit_s degPtr (by simp)) (by rw [hpd5]; exact hf_d.of_le (by omega))
+    (hfit_s degPtr (by simp)) (hpd5.symm ▸ by fits)
   rw [hpd5] at md6 fm6
   have hfm6 : ∀ a, a ≠ pB + h → a ≠ adjB + (v * betaScan + d) → a ≠ dB + v → x6.mem a = x.mem a :=
     fun a h1' h2' h3' => (fm6 a h3').trans ((fm4 a h2').trans (fm2 a h1'))
   have hrr6 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → x6.regs i = x.regs i :=
     fun i h1' h2' h3' h4' => by
-      rw [rr6 i h1']; simp only [Data.set, Function.update_of_ne h2']
-      rw [rr4 i h1']; dsimp only [x3]
-      simp only [Data.set, Function.update_of_ne h4', Function.update_of_ne h3']
-      exact (rr2 i h1').trans (rr1 i h1' h2')
+      rw [rr6 i h1']
+      dsimp only [Data.set]
+      rw [Function.update_of_ne h2', rr4 i h1']
+      dsimp only [x3, Data.set]
+      update_simp
+      exact hrr2 i h1' h2'
   have hrv6 : x6.regs rVal = d + 1 := (rr6 rVal (by decide)).trans (by wram_simp)
   have h1_6 : x6.regs rOne = 1 :=
     (hrr6 rOne (by decide) (by decide) (by decide) (by decide)).trans h1
   have hv6 : x6.regs vReg = v :=
     (hrr6 vReg hv_ne.1 hv_ne.2.1 hv_ne.2.2.1 hv_ne.2.2.2.1).trans hv_reg
   -- Branch 1: update `act` if `d + 1 = 1` (`d = 0`).
+  have hcnt6 : x6.mem (base + actCntSlot) = x.mem (base + actCntSlot) :=
+    hfm6 _ ((hdisj_hdr actCntSlot (by simp)).2.1 h hh_lt)
+      ((hdisj_hdr actCntSlot (by simp)).2.2 _ hslot_lt)
+      ((hdisj_hdr actCntSlot (by simp)).1 v hv_lt).1
+  have ha_eq6 : ∀ i < cap, x6.mem (aB + i) = x.mem (aB + i) := fun i hi =>
+    hfm6 _ (hdisj_arr.1 i hi h hh_lt).2.1 (hdisj_arr.2.1 i hi _ hslot_lt).2.1
+      (hdisj_arr.2.2.2 v hv_lt i hi).1.symm
+  have hap_eq6 : ∀ u < cap, x6.mem (apB + u) = x.mem (apB + u) := fun u hu =>
+    hfm6 _ (hdisj_arr.1 u hu h hh_lt).2.2.1 (hdisj_arr.2.1 u hu _ hslot_lt).2.2.1
+      (hdisj_arr.2.2.2 v hv_lt u hu).2.1.symm
+  have hd_other6 : ∀ u < cap, u ≠ v → x6.mem (dB + u) = x.mem (dB + u) := fun u hu hne =>
+    hfm6 _ (hdisj_arr.1 u hu h hh_lt).1 (hdisj_arr.2.1 u hu _ hslot_lt).1 (by omega)
   have hact_br : ∃ x7, ExecWithin w
       (.branch (.eq rVal rOne) (actAddCode actPtr actPosPtr actCntSlot vReg) (ram[ rVal ← rVal ]))
       x6 x7 22 ∧ x7.regs rBase = base ∧
@@ -347,36 +388,16 @@ private theorem exec_adjHAddSideCode
         x7.mem a = x6.mem a) := by
     by_cases hd0 : d = 0
     · have hc : (Cond.eq rVal rOne).Holds x6 := by rw [Cond.holds_eq, hrv6, hd0, h1_6]
-      have hcnt6 : x6.mem (base + actCntSlot) = x.mem (base + actCntSlot) :=
-        hfm6 _ ((hdisj_hdr actCntSlot (by simp)).2.1 h hh_lt)
-          ((hdisj_hdr actCntSlot (by simp)).2.2 _ hslot_lt)
-          ((hdisj_hdr actCntSlot (by simp)).1 v hv_lt).1
       have hcnt_lt_cap : x.mem (base + actCntSlot) < cap :=
         hact_old.cnt_lt_of_pos_zero hv_lt ((hact_old.pos_valid v hv_lt).1 hd0)
       have hact_old6 : ActInv cap (x6.mem (base + actCntSlot)) (fun i => x6.mem (aB + i))
-          (fun u => x6.mem (apB + u)) (fun u => if u = v then 0 else x6.mem (dB + u)) := by
-        rw [hcnt6]
-        have ha_eq : ∀ i < cap, x6.mem (aB + i) = x.mem (aB + i) := fun i hi =>
-          hfm6 _ (hdisj_arr.1 i hi h hh_lt).2.1 (hdisj_arr.2.1 i hi _ hslot_lt).2.1
-            (hdisj_arr.2.2.2 v hv_lt i hi).1.symm
-        have hap_eq : ∀ u < cap, x6.mem (apB + u) = x.mem (apB + u) := fun u hu =>
-          hfm6 _ (hdisj_arr.1 u hu h hh_lt).2.2.1 (hdisj_arr.2.1 u hu _ hslot_lt).2.2.1
-            (hdisj_arr.2.2.2 v hv_lt u hu).2.1.symm
-        have hd_eq : ∀ u < cap,
-          (if u = v then 0 else x6.mem (dB + u)) = x.mem (dB + u) := fun u hu => by
+          (fun u => x6.mem (apB + u)) (fun u => if u = v then 0 else x6.mem (dB + u)) :=
+        hact_old.of_eq hcnt6 ha_eq6 hap_eq6 fun u hu => by
           by_cases huv : u = v
-          · subst huv; simp [← hd_def, hd0]
+          · subst huv
+            simp [← hd_def, hd0]
           · simp only [huv, ↓reduceIte]
-            exact hfm6 _ (hdisj_arr.1 u hu h hh_lt).1 (hdisj_arr.2.1 u hu _ hslot_lt).1 (by omega)
-        refine ⟨hact_old.cnt_le, fun i hi => by
-          have hav := hact_old.act_valid i hi
-          rw [ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le), hap_eq _ hav.1, hd_eq _ hav.1]
-          exact hav,
-          fun u hu => by
-            rw [hap_eq u hu, hd_eq u hu]
-            exact ⟨(hact_old.pos_valid u hu).1, fun hpos => by
-              obtain ⟨i, hi, hp, ha⟩ := (hact_old.pos_valid u hu).2 hpos
-              exact ⟨i, hi, hp, (ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le)).trans ha⟩⟩⟩
+            exact hd_other6 u hu huv
       obtain ⟨x7, e7, b7, rr7, hact7, fm7⟩ := exec_actAddCode (w := w) (base := base)
         (actPtr := actPtr) (posPtr := actPosPtr) (cntSlot := actCntSlot) (cap := cap) (v := v)
         (aBase := aB) (pBase := apB) (vReg := vReg)
@@ -396,47 +417,24 @@ private theorem exec_adjHAddSideCode
           ((hdisj_hdr actPtr (by simp)).1 a ha).2.2.1,
           ((hdisj_hdr actPosPtr (by simp)).1 a ha).2.2.1,
           hcnt_ne_ptrs actPtr (by simp), hcnt_ne_ptrs actPosPtr (by simp)⟩)
-        hact_old6 (by rw [md6]; omega)
+        hact_old6 (md6 ▸ Nat.succ_pos _)
         ⟨hfit_s actPtr (by simp), hfit_s actPosPtr (by simp), hfit_s actCntSlot (by simp)⟩
         ⟨hf_a, hf_ap⟩
       rw [hcnt6] at fm7
       exact ⟨x7, (e7.branch_pos hc).mono (by omega), b7, rr7, hact7,
         fun a h1' h2' h3' => fm7 a h1' (h2' _ hcnt_lt_cap) h3'⟩
-    · have hnc : ¬(Cond.eq rVal rOne).Holds x6 := by rw [Cond.holds_eq, hrv6, h1_6]; omega
-      have e7 := exec_noop_reg (w := w) rVal x6
-      have hcnt6 : x6.mem (base + actCntSlot) = x.mem (base + actCntSlot) :=
-        hfm6 _ ((hdisj_hdr actCntSlot (by simp)).2.1 h hh_lt)
-          ((hdisj_hdr actCntSlot (by simp)).2.2 _ hslot_lt)
-          ((hdisj_hdr actCntSlot (by simp)).1 v hv_lt).1
-      have ha_eq : ∀ i < cap, x6.mem (aB + i) = x.mem (aB + i) := fun i hi =>
-        hfm6 _ (hdisj_arr.1 i hi h hh_lt).2.1 (hdisj_arr.2.1 i hi _ hslot_lt).2.1
-          (hdisj_arr.2.2.2 v hv_lt i hi).1.symm
-      have hap_eq : ∀ u < cap, x6.mem (apB + u) = x.mem (apB + u) := fun u hu =>
-        hfm6 _ (hdisj_arr.1 u hu h hh_lt).2.2.1 (hdisj_arr.2.1 u hu _ hslot_lt).2.2.1
-          (hdisj_arr.2.2.2 v hv_lt u hu).2.1.symm
+    · have hnc : ¬(Cond.eq rVal rOne).Holds x6 := by
+        rw [Cond.holds_eq, hrv6, h1_6]
+        omega
+      have e7 := exec_nop_step (w := w) rVal x6
       have hact7 : ActInv cap (x6.mem (base + actCntSlot)) (fun i => x6.mem (aB + i))
-          (fun u => x6.mem (apB + u)) (fun u => x6.mem (dB + u)) := by
-        rw [hcnt6]
-        refine ⟨hact_old.cnt_le, fun i hi => by
-          have hav := hact_old.act_valid i hi
-          rw [ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le), hap_eq _ hav.1]
-          refine ⟨hav.1, hav.2.1, ?_⟩
-          by_cases huv : x.mem (aB + i) = v
-          · rw [huv, md6]; omega
-          · rw [hfm6 _ (hdisj_arr.1 _ hav.1 h hh_lt).1 (hdisj_arr.2.1 _ hav.1 _ hslot_lt).1
-              (by omega)]
-            exact hav.2.2,
-          fun u hu => by
-            rw [hap_eq u hu]
-            by_cases huv : u = v
-            · subst huv; rw [md6]
-              exact ⟨fun h0 => by omega, fun _ => by
-                obtain ⟨i, hi, hp, ha⟩ := (hact_old.pos_valid u hu).2 (by omega)
-                exact ⟨i, hi, hp, (ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le)).trans ha⟩⟩
-            · rw [hfm6 _ (hdisj_arr.1 u hu h hh_lt).1 (hdisj_arr.2.1 u hu _ hslot_lt).1 (by omega)]
-              exact ⟨(hact_old.pos_valid u hu).1, fun hpos => by
-                obtain ⟨i, hi, hp, ha⟩ := (hact_old.pos_valid u hu).2 hpos
-                exact ⟨i, hi, hp, (ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le)).trans ha⟩⟩⟩
+          (fun u => x6.mem (apB + u)) (fun u => x6.mem (dB + u)) :=
+        hact_old.of_pos_iff hcnt6 ha_eq6 hap_eq6 fun u hu => by
+          by_cases huv : u = v
+          · subst huv
+            rw [md6]
+            omega
+          · rw [hd_other6 u hu huv]
       exact ⟨x6, (e7.branch_neg hnc).mono (by omega), b6, fun _ _ _ => rfl, hact7,
         fun _ _ _ _ => rfl⟩
   obtain ⟨x7, e7, b7, rr7, hact7, fm7⟩ := hact_br
@@ -457,8 +455,8 @@ private theorem exec_adjHAddSideCode
   have hv7 : x7.regs vReg = v := (rr7 vReg hv_ne.1 hv_ne.2.1).trans hv6
   have hdv7 : x7.mem (dB + v) = d + 1 :=
     (fm7 _ ((hdisj_hdr actCntSlot (by simp)).1 v hv_lt).1.symm
-      (fun i hi =>
-        (hdisj_arr.2.2.2 v hv_lt i hi).1) (hdisj_arr.2.2.2 v hv_lt v hv_lt).2.1).trans md6
+      (fun i hi => (hdisj_arr.2.2.2 v hv_lt i hi).1)
+      (hdisj_arr.2.2.2 v hv_lt v hv_lt).2.1).trans md6
   have hscv7 : x7.mem (scB + v) = x.mem (scB + v) :=
     hfm7 _ ((hdisj_hdr actCntSlot (by simp)).1 v hv_lt).2.2.2.symm
       (hdisj_arr.1 v hv_lt h hh_lt).2.2.2 (hdisj_arr.2.1 v hv_lt _ hslot_lt).2.2.2
@@ -467,13 +465,12 @@ private theorem exec_adjHAddSideCode
       (hdisj_arr.2.2.2 v hv_lt v hv_lt).2.2.2.2.2.symm
   obtain ⟨x8, e8, m8, b8, rv8, rr8⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := degPtr) (idxVal := v) (dst := rVal) (idx := vReg)
-    (by decide) hv_ne.1 b7 hv7 (hfit_s degPtr (by simp)) (by rw [hpd7]; exact hf_d.of_le (by omega))
+    (by decide) hv_ne.1 b7 hv7 (hfit_s degPtr (by simp)) (hpd7.symm ▸ by fits)
   rw [hpd7, hdv7] at rv8
   have hv8 : x8.regs vReg = v := (rr8 vReg hv_ne.1 hv_ne.2.1).trans hv7
   obtain ⟨x9, e9, m9, b9, rv9, rr9⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := scanPtr) (idxVal := v) (dst := rVal2) (idx := vReg)
-    (by decide) hv_ne.1 b8 hv8 (hfit_s scanPtr (by simp))
-    (by rw [m8, hpsc7]; exact hf_sc.of_le (by omega))
+    (by decide) hv_ne.1 b8 hv8 (hfit_s scanPtr (by simp)) ((m8 ▸ hpsc7).symm ▸ by fits)
   rw [m8, hpsc7, hscv7] at rv9
   have hrv9 : x9.regs rVal = d + 1 := (rr9 rVal (by decide) (by decide)).trans rv8
   have hv9 : x9.regs vReg = v := (rr9 vReg hv_ne.1 hv_ne.2.2.1).trans hv8
@@ -484,16 +481,20 @@ private theorem exec_adjHAddSideCode
       y.mem (scB + v) = max (x.mem (scB + v)) (d + 1) ∧
       (∀ a, a ≠ scB + v → y.mem a = x7.mem a) := by
     by_cases hlt : x.mem (scB + v) < d + 1
-    · have hc : (Cond.lt rVal2 rVal).Holds x9 := by rw [Cond.holds_lt, rv9, hrv9]; exact hlt
+    · have hc : (Cond.lt rVal2 rVal).Holds x9 := by
+        rw [Cond.holds_lt, rv9, hrv9]
+        exact hlt
       obtain ⟨y, e10, by_, rry, msc, fmy⟩ := exec_storeArr_step (w := w) (base := base)
         (ptrSlot := scanPtr) (idxVal := v) (val := d + 1) (idx := vReg) (src := rVal)
         hv_ne.1 (by decide) b9 hv9 hrv9 (hfit_s scanPtr (by simp))
-        (by rw [m9, m8, hpsc7]; exact hf_sc.of_le (by omega))
+        ((m9 ▸ m8 ▸ hpsc7).symm ▸ by fits)
       rw [m9, m8, hpsc7] at msc fmy
       exact ⟨y, (e10.branch_pos hc).mono (by omega), by_, fun i hi _ => rry i hi,
         msc.trans (Nat.max_eq_right (le_of_lt hlt)).symm, fmy⟩
-    · have hnc : ¬(Cond.lt rVal2 rVal).Holds x9 := by rw [Cond.holds_lt, rv9, hrv9]; exact hlt
-      have e10 := exec_noop_reg (w := w) rVal2 x9
+    · have hnc : ¬(Cond.lt rVal2 rVal).Holds x9 := by
+        rw [Cond.holds_lt, rv9, hrv9]
+        exact hlt
+      have e10 := exec_nop_step (w := w) rVal2 x9
       exact ⟨x9, (e10.branch_neg hnc).mono (by omega), b9, fun _ _ _ => rfl,
         by rw [m9, m8, hscv7, Nat.max_eq_left (by omega)], fun a _ => by rw [m9, m8]⟩
   obtain ⟨y, e10, by_, rry, hscv_y, fmy⟩ := hsc_br
@@ -521,8 +522,8 @@ private theorem exec_adjHAddSideCode
   have hpos_h_y : y.mem (pB + h) = d :=
     (fmy _ (hdisj_arr.1 v hv_lt h hh_lt).2.2.2.symm).trans
       ((fm7 _ ((hdisj_hdr actCntSlot (by simp)).2.1 h hh_lt).symm
-        (fun i hi =>
-          (hdisj_arr.1 i hi h hh_lt).2.1.symm) (hdisj_arr.1 v hv_lt h hh_lt).2.2.1.symm).trans
+        (fun i hi => (hdisj_arr.1 i hi h hh_lt).2.1.symm)
+        (hdisj_arr.1 v hv_lt h hh_lt).2.2.1.symm).trans
       ((fm6 _ (hdisj_arr.1 v hv_lt h hh_lt).1.symm).trans
         ((fm4 _ (hdisj_arr.2.2.1 h hh_lt _ hslot_lt)).trans mp2)))
   have hadj_new_y : y.mem (adjB + (v * betaScan + d)) = h + 1 :=
@@ -547,86 +548,82 @@ private theorem exec_adjHAddSideCode
         (hdisj_arr.1 v hv_lt k hk).2.2.2.symm
         (fun i hi => (hdisj_arr.1 i hi k hk).2.1.symm)
         (hdisj_arr.1 v hv_lt k hk).2.2.1.symm
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro u hu
+    have hdeg_le_y : ∀ u < cap, y.mem (dB + u) ≤ betaScan := fun u hu => by
       by_cases huv : u = v
-      · subst huv; rw [hdv_y]; exact Nat.succ_le_of_lt hd_lt
-      · rw [hd_other u hu huv]; exact hadj_old.deg_le u hu
-    · intro u hu
-      by_cases huv : u = v
-      · subst huv; rw [hdv_y, hscv_y]; exact le_max_right _ _
-      · rw [hd_other u hu huv, hsc_other u hu huv]; exact hadj_old.scan_ge u hu
-    · intro u hu
-      by_cases huv : u = v
-      · subst huv; rw [hscv_y]; exact max_le (hadj_old.scan_le u hu) (Nat.succ_le_of_lt hd_lt)
-      · rw [hsc_other u hu huv]; exact hadj_old.scan_le u hu
-    · intro u hu p hp
-      have hdu_le : y.mem (dB + u) ≤ betaScan := by
+      · subst huv
+        rw [hdv_y]
+        exact Nat.succ_le_of_lt hd_lt
+      · rw [hd_other u hu huv]
+        exact hadj_old.deg_le u hu
+    exact {
+      deg_le := hdeg_le_y
+      scan_ge := fun u hu => by
         by_cases huv : u = v
-        · subst huv; rw [hdv_y]; exact Nat.succ_le_of_lt hd_lt
-        · rw [hd_other u hu huv]; exact hadj_old.deg_le u hu
-      have hup_lt : u * betaScan + p < cap * betaScan := by
-        have h1' : (u + 1) * betaScan ≤ cap * betaScan := Nat.mul_le_mul_right _ hu
-        have h2' : (u + 1) * betaScan = u * betaScan + betaScan := Nat.add_one_mul u betaScan
-        exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left (lt_of_lt_of_le hp hdu_le) _) (h2' ▸ h1')
-      by_cases hcase : u = v ∧ p = d
-      · rcases hcase with ⟨rfl, rfl⟩
-        exact ⟨h, hh_lt, hadj_new_y, by simp, hend_h, hpos_h_y⟩
-      · have hp_old : p < x.mem (dB + u) := by
-          by_cases huv : u = v
-          · subst huv; rw [hdv_y] at hp
-            exact Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hp) (fun heq => hcase ⟨rfl, heq⟩)
-          · rwa [hd_other u hu huv] at hp
-        obtain ⟨k, hk_lt, hadj_k, hin_k, hend_k, hpos_k⟩ := hadj_old.adj_valid u hu p hp_old
-        have hk_ne : k ≠ h := fun heq => by subst heq; exact absurd hin_k (by rw [hinH_old]; decide)
-        have hidx_ne : u * betaScan + p ≠ v * betaScan + d := fun heq =>
-          hcase (mul_add_inj (lt_of_lt_of_le hp_old (hadj_old.deg_le u hu)) hd_lt heq)
-        exact ⟨k, hk_lt, (hadj_other _ hup_lt hidx_ne).trans hadj_k, by simp [hk_ne, hin_k],
-          hend_k, (hpos_other k hk_lt hk_ne).trans hpos_k⟩
-    · intro k hk_lt hin_k
-      by_cases hkh : k = h
-      · subst hkh; rw [hend_h, hpos_h_y, hdv_y, hadj_new_y]
-        exact ⟨hv_lt, Nat.lt_succ_self d, rfl⟩
-      · simp only [Function.update_of_ne hkh] at hin_k
-        obtain ⟨he_lt, hp_lt, hadj_k⟩ := hadj_old.pos_valid k hk_lt hin_k
-        have hpos_eq : y.mem (pB + k) = x.mem (pB + k) := hpos_other k hk_lt hkh
-        have hidx_lt : endSelf k * betaScan + x.mem (pB + k) < cap * betaScan := by
-          have h1' : (endSelf k + 1) * betaScan ≤ cap * betaScan := Nat.mul_le_mul_right _ he_lt
-          have h2' : (endSelf k + 1) * betaScan = endSelf k * betaScan + betaScan :=
-            Nat.add_one_mul _ _
-          exact Nat.lt_of_lt_of_le
-            (Nat.add_lt_add_left (lt_of_lt_of_le hp_lt (hadj_old.deg_le _ he_lt)) _) (h2' ▸ h1')
-        have hidx_ne : endSelf k * betaScan + x.mem (pB + k) ≠ v * betaScan + d := fun heq => by
-          have ⟨hev, hpeq⟩ := mul_add_inj (lt_of_lt_of_le hp_lt (hadj_old.deg_le _ he_lt)) hd_lt heq
-          rw [hev, hpeq] at hp_lt; exact Nat.lt_irrefl d hp_lt
-        rw [hpos_eq, hadj_other _ hidx_lt hidx_ne]
-        refine ⟨he_lt, ?_, hadj_k⟩
-        by_cases hev : endSelf k = v
-        · rw [hev, hdv_y]; rw [hev] at hp_lt; exact Nat.lt_succ_of_lt hp_lt
-        · rw [hd_other _ he_lt hev]; exact hp_lt
+        · subst huv
+          rw [hdv_y, hscv_y]
+          exact le_max_right _ _
+        · rw [hd_other u hu huv, hsc_other u hu huv]
+          exact hadj_old.scan_ge u hu
+      scan_le := fun u hu => by
+        by_cases huv : u = v
+        · subst huv
+          rw [hscv_y]
+          exact max_le (hadj_old.scan_le u hu) (Nat.succ_le_of_lt hd_lt)
+        · rw [hsc_other u hu huv]
+          exact hadj_old.scan_le u hu
+      adj_valid := fun u hu p hp => by
+        have hdu_le := hdeg_le_y u hu
+        have hup_lt : u * betaScan + p < cap * betaScan := by stride_omega
+        by_cases hcase : u = v ∧ p = d
+        · rcases hcase with ⟨rfl, rfl⟩
+          exact ⟨h, hh_lt, hadj_new_y, by simp, hend_h, hpos_h_y⟩
+        · have hp_old : p < x.mem (dB + u) := by
+            by_cases huv : u = v
+            · subst huv
+              rw [hdv_y] at hp
+              exact Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hp) (fun heq => hcase ⟨rfl, heq⟩)
+            · rwa [hd_other u hu huv] at hp
+          obtain ⟨k, hk_lt, hadj_k, hin_k, hend_k, hpos_k⟩ := hadj_old.adj_valid u hu p hp_old
+          have hk_ne : k ≠ h := fun heq => by
+            subst heq
+            rw [hinH_old] at hin_k
+            exact absurd hin_k (by decide)
+          have hidx_ne : u * betaScan + p ≠ v * betaScan + d := fun heq =>
+            hcase (Nat.mul_add_inj_right (lt_of_lt_of_le hp_old (hadj_old.deg_le u hu)) hd_lt heq)
+          exact ⟨k, hk_lt, (hadj_other _ hup_lt hidx_ne).trans hadj_k, by simp [hk_ne, hin_k],
+            hend_k, (hpos_other k hk_lt hk_ne).trans hpos_k⟩
+      pos_valid := fun k hk_lt hin_k => by
+        by_cases hkh : k = h
+        · subst hkh
+          rw [hend_h, hpos_h_y, hdv_y, hadj_new_y]
+          exact ⟨hv_lt, Nat.lt_succ_self d, rfl⟩
+        · simp only [Function.update_of_ne hkh] at hin_k
+          obtain ⟨he_lt, hp_lt, hadj_k⟩ := hadj_old.pos_valid k hk_lt hin_k
+          have hdeg_e := hadj_old.deg_le _ he_lt
+          have hidx_lt : endSelf k * betaScan + x.mem (pB + k) < cap * betaScan := by stride_omega
+          have hidx_ne : endSelf k * betaScan + x.mem (pB + k) ≠ v * betaScan + d := fun heq => by
+            have ⟨hev, hpeq⟩ := Nat.mul_add_inj_right (lt_of_lt_of_le hp_lt hdeg_e) hd_lt heq
+            rw [hev, hpeq] at hp_lt
+            exact Nat.lt_irrefl d hp_lt
+          rw [hpos_other k hk_lt hkh, hadj_other _ hidx_lt hidx_ne]
+          refine ⟨he_lt, ?_, hadj_k⟩
+          by_cases hev : endSelf k = v
+          · rw [hev, hdv_y]
+            rw [hev] at hp_lt
+            exact Nat.lt_succ_of_lt hp_lt
+          · rw [hd_other _ he_lt hev]
+            exact hp_lt
+    }
   have hact_y : ActInv cap (y.mem (base + actCntSlot)) (fun i => y.mem (aB + i))
-      (fun u => y.mem (apB + u)) (fun u => y.mem (dB + u)) := by
-    have hcnt_eq : y.mem (base + actCntSlot) = x7.mem (base + actCntSlot) :=
-      fmy _ ((hdisj_hdr actCntSlot (by simp)).1 v hv_lt).2.2.2
-    have ha_eq : ∀ i < cap, y.mem (aB + i) = x7.mem (aB + i) := fun i hi =>
-      fmy _ (hdisj_arr.2.2.2 i hi v hv_lt).2.2.2.2.1
-    have hap_eq : ∀ u < cap, y.mem (apB + u) = x7.mem (apB + u) := fun u hu =>
-      fmy _ (hdisj_arr.2.2.2 u hu v hv_lt).2.2.2.2.2
-    have hd_eq6 : ∀ u < cap, y.mem (dB + u) = x6.mem (dB + u) := fun u hu =>
-      (fmy _ (hdisj_arr.2.2.2 u hu v hv_lt).2.2.1).trans
+      (fun u => y.mem (apB + u)) (fun u => y.mem (dB + u)) :=
+    hact7.of_eq (fmy _ ((hdisj_hdr actCntSlot (by simp)).1 v hv_lt).2.2.2)
+      (fun i hi => fmy _ (hdisj_arr.2.2.2 i hi v hv_lt).2.2.2.2.1)
+      (fun u hu => fmy _ (hdisj_arr.2.2.2 u hu v hv_lt).2.2.2.2.2)
+      (fun u hu => (fmy _ (hdisj_arr.2.2.2 u hu v hv_lt).2.2.1).trans
         (fm7 _ ((hdisj_hdr actCntSlot (by simp)).1 u hu).1.symm
-          (fun i hi => (hdisj_arr.2.2.2 u hu i hi).1) (hdisj_arr.2.2.2 u hu v hv_lt).2.1)
-    rw [hcnt_eq]
-    refine ⟨hact7.cnt_le, fun i hi => by
-      have hav := hact7.act_valid i hi
-      rw [ha_eq i (lt_of_lt_of_le hi hact7.cnt_le), hap_eq _ hav.1, hd_eq6 _ hav.1]; exact hav,
-      fun u hu => by
-        rw [hap_eq u hu, hd_eq6 u hu]
-        exact ⟨(hact7.pos_valid u hu).1, fun hpos => by
-          obtain ⟨i, hi, hp, ha⟩ := (hact7.pos_valid u hu).2 hpos
-          exact ⟨i, hi, hp, (ha_eq i (lt_of_lt_of_le hi hact7.cnt_le)).trans ha⟩⟩⟩
-  refine ⟨y, he_exec, by_, fun i hi1 hi2 hi3 hi4 => by
-      exact (rry i hi1 hi3).trans ((rr9 i hi1 hi3).trans ((rr8 i hi1 hi2).trans
+          (fun i hi => (hdisj_arr.2.2.2 u hu i hi).1) (hdisj_arr.2.2.2 u hu v hv_lt).2.1))
+  refine ⟨y, he_exec, by_, fun i hi1 hi2 hi3 hi4 =>
+      (rry i hi1 hi3).trans ((rr9 i hi1 hi3).trans ((rr8 i hi1 hi2).trans
         ((rr7 i hi1 hi2).trans (hrr6 i hi1 hi2 hi3 hi4)))),
     hadj_y, hact_y, hdv_y, hscv_y, fun u hu hne => ⟨hd_other u hu hne, hsc_other u hu hne⟩,
     hframe_all⟩
@@ -693,65 +690,53 @@ private theorem exec_adjHRemSideCode
   have hd_pos : 1 ≤ d := by omega
   have hd_le_b : d ≤ betaScan := hadj_old.deg_le v hv_lt
   set d' := d - 1 with hd'_def
-  have hlast_slot_lt : v * betaScan + d' < cap * betaScan := by
-    have h1' : (v + 1) * betaScan ≤ cap * betaScan := Nat.mul_le_mul_right _ hv_lt
-    have h2' : (v + 1) * betaScan = v * betaScan + betaScan := by ring
-    omega
-  have hp_slot_lt : v * betaScan + p < cap * betaScan := by
-    have h1' : (v + 1) * betaScan ≤ cap * betaScan := Nat.mul_le_mul_right _ hv_lt
-    have h2' : (v + 1) * betaScan = v * betaScan + betaScan := by ring
-    omega
+  have hlast_slot_lt : v * betaScan + d' < cap * betaScan := by stride_omega
+  have hp_slot_lt : v * betaScan + p < cap * betaScan := by stride_omega
   obtain ⟨hLast, hhLast_lt, hadj_last, hin_last, hend_last, hpos_last⟩ :=
     hadj_old.adj_valid v hv_lt d' (by omega)
   obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := degPtr) (idxVal := v) (dst := rVal) (idx := vReg)
-    (by decide) hv_ne.1 hb hv_reg (hfit_s degPtr
-      (by simp)) (by rw [hpd]; exact hf_d.of_le (by omega))
+    (by decide) hv_ne.1 hb hv_reg (hfit_s degPtr (by simp)) (hpd.symm ▸ by fits)
   rw [hpd] at rv1
   have h1_1 : x1.regs rOne = 1 := (rr1 rOne (by decide) (by decide)).trans h1
   have e2 : ExecWithin w (ram[ rVal ← rVal - rOne ] : Code .standard 48) x1
-      (x1.set rVal d') 1 := by
-    refine WP.execWithin ?_
-    have hf : Fits w d' := hf_b1.of_le (by omega)
-    wram_exec [rv1, h1_1, hf]; rfl
+      (x1.set rVal d') 1 := exec_subOne_step rv1 h1_1 (by fits)
   have hv2 : (x1.set rVal d').regs vReg = v := by
-    simp only [Data.set, Function.update_of_ne hv_ne.2.1]
+    dsimp only [Data.set]
+    rw [Function.update_of_ne hv_ne.2.1]
     exact (rr1 vReg hv_ne.1 hv_ne.2.1).trans hv_reg
   obtain ⟨x3, e3, b3, rr3, md3, fm3⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := degPtr) (idxVal := v) (val := d') (idx := vReg) (src := rVal)
     (x := x1.set rVal d') hv_ne.1 (by decide) (by wram_simp [b1]) hv2 (by wram_simp)
-    (hfit_s degPtr (by simp)) (by rw [Data.set_mem, m1, hpd]; exact hf_d.of_le (by omega))
+    (hfit_s degPtr (by simp)) ((m1 ▸ hpd).symm ▸ by fits)
   rw [Data.set_mem, m1, hpd] at md3 fm3
-  have hh3 : x3.regs rH = h := by
-    rw [rr3 rH (by decide)]; simp only [Data.set, Function.update_of_ne (show rH ≠ rVal by decide)]
-    exact (rr1 rH (by decide) (by decide)).trans hh_reg
+  have hrr3 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → x3.regs i = x.regs i := fun i h1' h2' => by
+    rw [rr3 i h1']
+    dsimp only [Data.set]
+    rw [Function.update_of_ne h2']
+    exact rr1 i h1' h2'
+  have hh3 : x3.regs rH = h := (hrr3 rH (by decide) (by decide)).trans hh_reg
   have hpp3 : x3.mem (base + posPtr) = pB :=
     (fm3 _ ((hdisj_hdr posPtr (by simp)).1 v hv_lt).1).trans hpp
   obtain ⟨x4, e4, m4, b4, rv4, rr4⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := posPtr) (idxVal := h) (dst := rVal2) (idx := rH)
-    (by decide) (by decide) b3 hh3 (hfit_s posPtr (by simp))
-    (by rw [hpp3]; exact hf_p.of_le (by omega))
+    (by decide) (by decide) b3 hh3 (hfit_s posPtr (by simp)) (hpp3.symm ▸ by fits)
   rw [hpp3, fm3 _ (hdisj_arr.1 v hv_lt h hh_lt).1.symm] at rv4
   have hv4 : x4.regs vReg = v := (rr4 vReg hv_ne.1 hv_ne.2.2.1).trans ((rr3 vReg hv_ne.1).trans hv2)
-  have hbs4 : x4.regs rBetaScan = betaScan := by
-    rw [rr4 rBetaScan (by decide) (by decide), rr3 rBetaScan (by decide)]
-    simp only [Data.set, Function.update_of_ne (show rBetaScan ≠ rVal by decide)]
-    exact (rr1 rBetaScan (by decide) (by decide)).trans hbs_reg
+  have hbs4 : x4.regs rBetaScan = betaScan :=
+    (rr4 rBetaScan (by decide) (by decide)).trans
+      ((hrr3 rBetaScan (by decide) (by decide)).trans hbs_reg)
   have hrv4 : x4.regs rVal = d' :=
     (rr4 rVal (by decide) (by decide)).trans ((rr3 rVal (by decide)).trans (by wram_simp))
-  have e5 : ExecWithin w (ram[ rVal3 ← vReg * rBetaScan; rTmp1 ← rVal3 + rVal ] : Code .standard 48)
-      x4 ((x4.set rVal3 (v * betaScan)).set rTmp1 (v * betaScan + d')) 2 := by
-    refine WP.execWithin ?_
-    have hf1 : Fits w (v * betaScan) := hf_adj.of_le (by omega)
-    have hf2 : Fits w (v * betaScan + d') := hf_adj.of_le (by omega)
-    wram_exec [hv4, hbs4, hrv4, hf1, hf2]; rfl
   let x5 := (x4.set rVal3 (v * betaScan)).set rTmp1 (v * betaScan + d')
+  have e5 : ExecWithin w (ram[ rVal3 ← vReg * rBetaScan; rTmp1 ← rVal3 + rVal ] : Code .standard 48)
+      x4 x5 2 := exec_mulAdd_step hv4 hbs4 hrv4 (by decide) (by fits) (by fits)
   have hpadj5 : x5.mem (base + adjPtr) = adjB :=
     (congrFun m4 _).trans ((fm3 _ ((hdisj_hdr adjPtr (by simp)).1 v hv_lt).1).trans hpadj)
   obtain ⟨x6, e6, m6, b6, rv6, rr6⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := adjPtr) (idxVal := v * betaScan + d') (dst := rVal4) (idx := rTmp1)
     (x := x5) (by decide) (by decide) (by wram_simp [x5, b4]) (by wram_simp [x5])
-    (hfit_s adjPtr (by simp)) (by rw [hpadj5]; exact hf_adj.of_le (by omega))
+    (hfit_s adjPtr (by simp)) (hpadj5.symm ▸ by fits)
   rw [hpadj5] at rv6
   have hlast_eq6 : x5.mem (adjB + (v * betaScan + d')) = hLast + 1 :=
     (congrFun m4 _).trans ((fm3 _ (hdisj_arr.2.1 v hv_lt _ hlast_slot_lt).1.symm).trans hadj_last)
@@ -763,35 +748,36 @@ private theorem exec_adjHRemSideCode
   have e7 : ExecWithin w (ram[ rTmp1 ← rVal3 + rVal2 ] : Code .standard 48) x6
       (x6.set rTmp1 (v * betaScan + p)) 1 := by
     refine WP.execWithin ?_
-    have hf : Fits w (v * betaScan + p) := hf_adj.of_le (by omega)
-    wram_exec [hrv3_6, hrv2_6, hf]; rfl
+    have hf : Fits w (v * betaScan + p) := by fits
+    wram_exec [hrv3_6, hrv2_6, hf]
+    rfl
   have hpadj7 : (x6.set rTmp1 (v * betaScan + p)).mem (base + adjPtr) = adjB :=
     (congrFun m6 _).trans hpadj5
   obtain ⟨x8, e8, b8, rr8, madj8, fm8⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := adjPtr) (idxVal := v * betaScan + p) (val := hLast + 1) (idx := rTmp1) (src :=
       rVal4)
-    (x :=
-      x6.set rTmp1 (v * betaScan + p)) (by decide) (by decide) (by wram_simp [b6]) (by wram_simp)
-    (by wram_simp [rv6]) (hfit_s adjPtr (by simp)) (by rw [hpadj7]; exact hf_adj.of_le (by omega))
+    (x := x6.set rTmp1 (v * betaScan + p)) (by decide) (by decide) (by wram_simp [b6])
+    (by wram_simp) (by wram_simp [rv6]) (hfit_s adjPtr (by simp)) (hpadj7.symm ▸ by fits)
   rw [hpadj7] at madj8 fm8
+  have hrr8 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 → i ≠ rTmp1 →
+      x8.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' => by
+    rw [rr8 i h1']
+    dsimp only [Data.set]
+    rw [Function.update_of_ne h6', rr6 i h1' h5']
+    dsimp only [x5, Data.set]
+    rw [Function.update_of_ne h6', Function.update_of_ne h4', rr4 i h1' h3']
+    exact hrr3 i h1' h2'
   have hrv4_8 : x8.regs rVal4 = hLast + 1 := (rr8 rVal4 (by decide)).trans (by wram_simp [rv6])
-  have h1_8 : x8.regs rOne = 1 := by
-    rw [rr8 rOne (by decide)]
-    simp only [Data.set, Function.update_of_ne (show rOne ≠ rTmp1 by decide)]
-    rw [rr6 rOne (by decide) (by decide)]; dsimp only [x5]
-    simp only [Data.set, Function.update_of_ne (show rOne ≠ rTmp1 by decide),
-      Function.update_of_ne (show rOne ≠ rVal3 by decide)]
-    rw [rr4 rOne (by decide) (by decide), rr3 rOne (by decide)]
-    simp only [Data.set, Function.update_of_ne (show rOne ≠ rVal by decide)]; exact h1_1
+  have h1_8 : x8.regs rOne = 1 :=
+    (hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1
   have e9 : ExecWithin w (ram[ rVal4 ← rVal4 - rOne ] : Code .standard 48) x8
-      (x8.set rVal4 hLast) 1 := by
-    refine WP.execWithin ?_
-    have hf : Fits w hLast := hf_p.of_le (by omega)
-    wram_exec [hrv4_8, h1_8, hf]; simp
+      (x8.set rVal4 hLast) 1 :=
+    exec_subOne_step hrv4_8 h1_8 (by fits)
   have hrv2_9 : (x8.set rVal4 hLast).regs rVal2 = p := by
-    simp only [Data.set, Function.update_of_ne (show rVal2 ≠ rVal4 by decide)]
-    rw [rr8 rVal2 (by decide)]
-    simp only [Data.set, Function.update_of_ne (show rVal2 ≠ rTmp1 by decide)]
+    dsimp only [Data.set]
+    rw [Function.update_of_ne (by decide), rr8 rVal2 (by decide)]
+    dsimp only [Data.set]
+    rw [Function.update_of_ne (by decide)]
     exact hrv2_6
   have hpp9 : (x8.set rVal4 hLast).mem (base + posPtr) = pB :=
     (fm8 _ ((hdisj_hdr posPtr (by simp)).2.2 _ hp_slot_lt)).trans
@@ -799,7 +785,7 @@ private theorem exec_adjHRemSideCode
   obtain ⟨x10, e10, b10, rr10, mp10, fm10⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := posPtr) (idxVal := hLast) (val := p) (idx := rVal4) (src := rVal2)
     (x := x8.set rVal4 hLast) (by decide) (by decide) (by wram_simp [b8]) (by wram_simp) hrv2_9
-    (hfit_s posPtr (by simp)) (by rw [hpp9]; exact hf_p.of_le (by omega))
+    (hfit_s posPtr (by simp)) (hpp9.symm ▸ by fits)
   rw [hpp9] at mp10 fm10
   have hfm10 : ∀ a, a ≠ dB + v → a ≠ adjB + (v * betaScan + p) → a ≠ pB + hLast →
       x10.mem a = x.mem a := fun a h1' h2' h3' =>
@@ -807,20 +793,18 @@ private theorem exec_adjHRemSideCode
       (fm3 a h1'))))
   have hrr10 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 → i ≠ rTmp1 →
       x10.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' => by
-    rw [rr10 i h1']; simp only [Data.set, Function.update_of_ne h5']
-    rw [rr8 i h1']; simp only [Data.set, Function.update_of_ne h6']
-    rw [rr6 i h1' h5']; dsimp only [x5]
-    simp only [Data.set, Function.update_of_ne h6', Function.update_of_ne h4']
-    rw [rr4 i h1' h3', rr3 i h1']; simp only [Data.set, Function.update_of_ne h2']
-    exact rr1 i h1' h2'
+    rw [rr10 i h1']
+    dsimp only [Data.set]
+    rw [Function.update_of_ne h5']
+    exact hrr8 i h1' h2' h3' h4' h5' h6'
   have hrv10 : x10.regs rVal = d' := by
     rw [rr10 rVal (by decide)]
-    simp only [Data.set, Function.update_of_ne (show rVal ≠ rVal4 by decide)]
-    rw [rr8 rVal (by decide)]
-    simp only [Data.set, Function.update_of_ne (show rVal ≠ rTmp1 by decide)]
-    rw [rr6 rVal (by decide) (by decide)]; dsimp only [x5]
-    simp only [Data.set, Function.update_of_ne (show rVal ≠ rTmp1 by decide),
-      Function.update_of_ne (show rVal ≠ rVal3 by decide)]
+    dsimp only [Data.set]
+    rw [Function.update_of_ne (by decide), rr8 rVal (by decide)]
+    dsimp only [Data.set]
+    rw [Function.update_of_ne (by decide), rr6 rVal (by decide) (by decide)]
+    dsimp only [x5, Data.set]
+    update_simp
     exact hrv4
   have h0_10 : x10.regs rZero = 0 :=
     (hrr10 rZero (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0
@@ -858,21 +842,13 @@ private theorem exec_adjHRemSideCode
     · have hc : (Cond.eq rVal rZero).Holds x10 := by rw [Cond.holds_eq, hrv10, hd'0, h0_10]
       have hd_eq1 : d = 1 := by omega
       have hact_old10 : ActInv cap (x10.mem (base + actCntSlot)) (fun i => x10.mem (aB + i))
-          (fun u => x10.mem (apB + u)) (fun u => if u = v then 1 else x10.mem (dB + u)) := by
-        rw [hcnt10]
-        have hdeq : ∀ u < cap,
-          (if u = v then 1 else x10.mem (dB + u)) = x.mem (dB + u) := fun u hu => by
+          (fun u => x10.mem (apB + u)) (fun u => if u = v then 1 else x10.mem (dB + u)) :=
+        hact_old.of_eq hcnt10 ha_eq hap_eq fun u hu => by
           by_cases huv : u = v
-          · subst huv; simp [← hd_def, hd_eq1]
-          · simp only [huv, ↓reduceIte]; exact hd_other10 u hu huv
-        refine ⟨hact_old.cnt_le, fun i hi => by
-          have hav := hact_old.act_valid i hi
-          rw [ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le), hap_eq _ hav.1, hdeq _ hav.1]; exact hav,
-          fun u hu => by
-            rw [hap_eq u hu, hdeq u hu]
-            exact ⟨(hact_old.pos_valid u hu).1, fun hpos => by
-              obtain ⟨i, hi, hp, ha⟩ := (hact_old.pos_valid u hu).2 hpos
-              exact ⟨i, hi, hp, (ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le)).trans ha⟩⟩⟩
+          · subst huv
+            simp [← hd_def, hd_eq1]
+          · simp only [huv, ↓reduceIte]
+            exact hd_other10 u hu huv
       obtain ⟨y, e11, by_, rry, hact_y, fmy⟩ := exec_actRemCode (w := w) (base := base)
         (actPtr := actPtr) (posPtr := actPosPtr) (cntSlot := actCntSlot) (cap := cap) (v := v)
         (aBase := aB) (pBase := apB) (vReg := vReg)
@@ -897,29 +873,18 @@ private theorem exec_adjHRemSideCode
         ⟨hfit_s actPtr (by simp), hfit_s actPosPtr (by simp), hfit_s actCntSlot (by simp)⟩
         ⟨hf_a, hf_ap⟩
       exact ⟨y, (e11.branch_pos hc).mono (by omega), by_, rry, hact_y, fmy⟩
-    · have hnc : ¬(Cond.eq rVal rZero).Holds x10 := by rw [Cond.holds_eq, hrv10, h0_10]; omega
-      have e11 := exec_noop_reg (w := w) rVal x10
+    · have hnc : ¬(Cond.eq rVal rZero).Holds x10 := by
+        rw [Cond.holds_eq, hrv10, h0_10]
+        omega
+      have e11 := exec_nop_step (w := w) rVal x10
       have hact_y : ActInv cap (x10.mem (base + actCntSlot)) (fun i => x10.mem (aB + i))
-          (fun u => x10.mem (apB + u)) (fun u => x10.mem (dB + u)) := by
-        rw [hcnt10]
-        refine ⟨hact_old.cnt_le, fun i hi => by
-          have hav := hact_old.act_valid i hi
-          rw [ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le), hap_eq _ hav.1]
-          refine ⟨hav.1, hav.2.1, ?_⟩
-          by_cases huv : x.mem (aB + i) = v
-          · rw [huv, hdv10]; omega
-          · rw [hd_other10 _ hav.1 huv]; exact hav.2.2,
-          fun u hu => by
-            rw [hap_eq u hu]
-            by_cases huv : u = v
-            · subst huv; rw [hdv10]
-              exact ⟨fun h0 => by omega, fun _ => by
-                obtain ⟨i, hi, hp, ha⟩ := (hact_old.pos_valid u hu).2 (by omega)
-                exact ⟨i, hi, hp, (ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le)).trans ha⟩⟩
-            · rw [hd_other10 u hu huv]
-              exact ⟨(hact_old.pos_valid u hu).1, fun hpos => by
-                obtain ⟨i, hi, hp, ha⟩ := (hact_old.pos_valid u hu).2 hpos
-                exact ⟨i, hi, hp, (ha_eq i (lt_of_lt_of_le hi hact_old.cnt_le)).trans ha⟩⟩⟩
+          (fun u => x10.mem (apB + u)) (fun u => x10.mem (dB + u)) :=
+        hact_old.of_pos_iff hcnt10 ha_eq hap_eq fun u hu => by
+          by_cases huv : u = v
+          · subst huv
+            rw [hdv10]
+            omega
+          · rw [hd_other10 u hu huv]
       exact ⟨x10, (e11.branch_neg hnc).mono (by omega), b10, fun _ _ _ _ _ => rfl, hact_y,
         fun _ _ _ _ => rfl⟩
   obtain ⟨y, e11, by_, rry, hact_y10, fmy⟩ := hact_br
@@ -949,9 +914,7 @@ private theorem exec_adjHRemSideCode
       (fun u' hu' => (hdisj_arr.2.2.2 u' hu' u hu).2.2.2.2.2.symm)
   have hact_y : ActInv cap (y.mem (base + actCntSlot)) (fun i => y.mem (aB + i))
       (fun u => y.mem (apB + u)) (fun u => y.mem (dB + u)) :=
-    ⟨hact_y10.cnt_le, fun i hi => by
-      have hav := hact_y10.act_valid i hi; rw [hd_eq10 _ hav.1]; exact hav,
-      fun u hu => by rw [hd_eq10 u hu]; exact hact_y10.pos_valid u hu⟩
+    hact_y10.of_eq rfl (fun _ _ => rfl) (fun _ _ => rfl) hd_eq10
   have hadj_vp_y : y.mem (adjB + (v * betaScan + p)) = hLast + 1 :=
     (fmy _ ((hdisj_hdr actCntSlot (by simp)).2.2 _ hp_slot_lt).symm
       (fun i hi => (hdisj_arr.2.1 i hi _ hp_slot_lt).2.1.symm)
@@ -974,47 +937,59 @@ private theorem exec_adjHRemSideCode
       (fun u hu => (hdisj_arr.1 u hu k hk).2.2.1.symm)).trans
     (hfm10 _ (hdisj_arr.1 v hv_lt k hk).1.symm (hdisj_arr.2.2.1 k hk _ hp_slot_lt) (by omega))
   have hadj_y : AdjSideInv cap maxE betaScan (fun t => y.mem (adjB + t)) (fun k => y.mem (pB + k))
-      (fun u => y.mem (dB + u)) (fun u => y.mem (scB + u)) endSelf (Function.update inH h 0) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro u hu
+      (fun u => y.mem (dB + u)) (fun u => y.mem (scB + u)) endSelf (Function.update inH h 0) := {
+    deg_le := fun u hu => by
       by_cases huv : u = v
-      · subst huv; rw [hdv_y]; omega
-      · rw [hd_other u hu huv]; exact hadj_old.deg_le u hu
-    · intro u hu
+      · subst huv
+        rw [hdv_y]
+        omega
+      · rw [hd_other u hu huv]
+        exact hadj_old.deg_le u hu
+    scan_ge := fun u hu => by
       rw [hsc_eq u hu]
       by_cases huv : u = v
-      · subst huv; rw [hdv_y]; have := hadj_old.scan_ge u hu; omega
-      · rw [hd_other u hu huv]; exact hadj_old.scan_ge u hu
-    · intro u hu; rw [hsc_eq u hu]; exact hadj_old.scan_le u hu
-    · intro u hu q hq
+      · subst huv
+        rw [hdv_y]
+        have := hadj_old.scan_ge u hu
+        omega
+      · rw [hd_other u hu huv]
+        exact hadj_old.scan_ge u hu
+    scan_le := fun u hu => (hsc_eq u hu).symm ▸ hadj_old.scan_le u hu
+    adj_valid := fun u hu q hq => by
       have hq_old : q < x.mem (dB + u) := by
         by_cases huv : u = v
-        · subst huv; rw [hdv_y] at hq; omega
+        · subst huv
+          rw [hdv_y] at hq
+          omega
         · rwa [hd_other u hu huv] at hq
-      have huq_lt : u * betaScan + q < cap * betaScan := by
-        have h1' : (u + 1) * betaScan ≤ cap * betaScan := Nat.mul_le_mul_right _ hu
-        have h2' : (u + 1) * betaScan = u * betaScan + betaScan := by ring
-        have hqb : q < betaScan := lt_of_lt_of_le hq_old (hadj_old.deg_le u hu)
-        omega
+      have hdeg_u := hadj_old.deg_le u hu
+      have huq_lt : u * betaScan + q < cap * betaScan := by stride_omega
       by_cases hcase : u = v ∧ q = p
       · rcases hcase with ⟨rfl, rfl⟩
-        have hlast_ne_h : hLast ≠ h := by
-          intro heq; subst heq; rw [hdv_y] at hq; omega
+        have hlast_ne_h : hLast ≠ h := fun heq => by
+          subst heq
+          rw [hdv_y] at hq
+          omega
         exact ⟨hLast, hhLast_lt, hadj_vp_y, by simp [hlast_ne_h, hin_last], hend_last, hpos_last_y⟩
       · have hidx_ne : u * betaScan + q ≠ v * betaScan + p := fun heq =>
-          hcase (mul_add_inj (lt_of_lt_of_le hq_old (hadj_old.deg_le u hu))
+          hcase (Nat.mul_add_inj_right (lt_of_lt_of_le hq_old hdeg_u)
             (lt_of_lt_of_le hpos_h.2.1 hd_le_b) heq)
         obtain ⟨k, hk_lt, hadj_k, hin_k, hend_k, hpos_k⟩ := hadj_old.adj_valid u hu q hq_old
         have hk_ne_h : k ≠ h := fun heq => by
-          subst heq; exact hcase ⟨hend_k.symm.trans hend_h, hpos_k.symm⟩
+          subst heq
+          exact hcase ⟨hend_k.symm.trans hend_h, hpos_k.symm⟩
         have hk_ne_last : k ≠ hLast := fun heq => by
           subst heq
           have huv : u = v := hend_k.symm.trans hend_last
-          subst huv; rw [hdv_y] at hq; omega
+          subst huv
+          rw [hdv_y] at hq
+          omega
         exact ⟨k, hk_lt, (hadj_other _ huq_lt hidx_ne).trans hadj_k, by simp [hk_ne_h, hin_k],
           hend_k, (hpos_other k hk_lt hk_ne_last).trans hpos_k⟩
-    · intro k hk_lt hin_k
-      have hk_ne_h : k ≠ h := fun heq => by subst heq; simp at hin_k
+    pos_valid := fun k hk_lt hin_k => by
+      have hk_ne_h : k ≠ h := fun heq => by
+        subst heq
+        simp at hin_k
       simp only [Function.update_of_ne hk_ne_h] at hin_k
       by_cases hkl : k = hLast
       · rw [hkl]
@@ -1027,25 +1002,23 @@ private theorem exec_adjHRemSideCode
         rw [hend_last, hpos_last_y, hdv_y, hadj_vp_y]
         exact ⟨hv_lt, hp_lt_d', rfl⟩
       · obtain ⟨he_lt, hp_lt, hadj_k⟩ := hadj_old.pos_valid k hk_lt hin_k
-        have hpos_k : y.mem (pB + k) = x.mem (pB + k) := hpos_other k hk_lt hkl
-        have hidx_lt : endSelf k * betaScan + x.mem (pB + k) < cap * betaScan := by
-          have h1' : (endSelf k + 1) * betaScan ≤ cap * betaScan := Nat.mul_le_mul_right _ he_lt
-          have h2' : (endSelf k + 1) * betaScan = endSelf k * betaScan + betaScan := by ring
-          have hpb : x.mem (pB + k) < betaScan := lt_of_lt_of_le hp_lt (hadj_old.deg_le _ he_lt)
-          omega
-        have hidx_ne : endSelf k * betaScan + x.mem (pB + k) ≠ v * betaScan + p := by
-          intro heq
+        have hdeg_e := hadj_old.deg_le _ he_lt
+        have hidx_lt : endSelf k * betaScan + x.mem (pB + k) < cap * betaScan := by stride_omega
+        have hidx_ne : endSelf k * betaScan + x.mem (pB + k) ≠ v * betaScan + p := fun heq => by
           have : k + 1 = h + 1 := by rw [← hadj_k, heq, hpos_h.2.2]
           exact hk_ne_h (by omega)
-        rw [hpos_k, hadj_other _ hidx_lt hidx_ne]
+        rw [hpos_other k hk_lt hkl, hadj_other _ hidx_lt hidx_ne]
         refine ⟨he_lt, ?_, hadj_k⟩
         by_cases hev : endSelf k = v
-        · rw [hev, hdv_y]; rw [hev] at hp_lt
+        · rw [hev, hdv_y]
+          rw [hev] at hp_lt
           have hp_ne_d' : x.mem (pB + k) ≠ d' := fun heq => by
             have : k + 1 = hLast + 1 := by rw [← hadj_k, hev, heq, hadj_last]
             exact hkl (by omega)
           omega
-        · rw [hd_other _ he_lt hev]; exact hp_lt
+        · rw [hd_other _ he_lt hev]
+          exact hp_lt
+  }
   exact ⟨y, he_exec, by_, fun i hi1 hi2 hi3 hi4 hi5 hi6 =>
       (rry i hi1 hi2 hi3 hi4).trans (hrr10 i hi1 hi2 hi3 hi4 hi5 hi6),
     hadj_y, hact_y, hd_pos, hdv_y, hd_other,
@@ -1092,7 +1065,7 @@ private theorem SubgraphInv.actLeft {P : Params} {base : ℕ} {mem : ℕ → ℕ
   cnt_le := hs.actLCnt_le
   act_valid i hi := by
     obtain ⟨u, h1, h2, h3⟩ := hs.actL_valid i hi
-    exact ⟨by rw [h1]; exact u.isLt, by rw [h1]; exact h2, by rw [h1]; exact h3⟩
+    exact ⟨h1.symm ▸ u.isLt, h1.symm ▸ h2, h1.symm ▸ h3⟩
   pos_valid u hu := hs.actLPos_valid ⟨u, hu⟩
 
 private theorem SubgraphInv.actRight {P : Params} {base : ℕ} {mem : ℕ → ℕ}
@@ -1102,7 +1075,7 @@ private theorem SubgraphInv.actRight {P : Params} {base : ℕ} {mem : ℕ → �
   cnt_le := hs.actRCnt_le
   act_valid i hi := by
     obtain ⟨v, h1, h2, h3⟩ := hs.actR_valid i hi
-    exact ⟨by rw [h1]; exact v.isLt, by rw [h1]; exact h2, by rw [h1]; exact h3⟩
+    exact ⟨h1.symm ▸ v.isLt, h1.symm ▸ h2, h1.symm ▸ h3⟩
   pos_valid v hv := hs.actRPos_valid ⟨v, hv⟩
 
 private theorem SubgraphInv.ovLStack {P : Params} {base : ℕ} {mem : ℕ → ℕ}
@@ -1237,54 +1210,53 @@ private theorem exec_maybePushScCode
   obtain ⟨ha_sc, ha_d, ha_f, ha_s⟩ := hfit_a
   obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := scanPtr) (idxVal := v) (dst := rVal) (idx := vReg)
-    (by decide) hv_ne.1 hb hv_reg hf_sc (by rw [hpsc]; exact ha_sc.of_le (by omega))
+    (by decide) hv_ne.1 hb hv_reg hf_sc (hpsc.symm ▸ by fits)
   rw [hpsc] at rv1
   have hv1 : x1.regs vReg = v := (rr1 vReg hv_ne.1 hv_ne.2.1).trans hv_reg
   obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := degPtr) (idxVal := v) (dst := rVal2) (idx := vReg)
-    (by decide) hv_ne.1 b1 hv1 hf_d (by rw [m1, hpd]; exact ha_d.of_le (by omega))
+    (by decide) hv_ne.1 b1 hv1 hf_d ((m1 ▸ hpd).symm ▸ by fits)
   rw [m1, hpd] at rv2
   have hrv1_2 : x2.regs rVal = x.mem (scB + v) := (rr2 rVal (by decide) (by decide)).trans rv1
-  have e3 : ExecWithin w (ram[ rVal ← rVal - rVal2 ] : Code .standard 48) x2
-      (x2.set rVal (x.mem (scB + v) - x.mem (dB + v))) 1 := by
-    refine WP.execWithin ?_; wram_exec [hrv1_2, rv2, hfit_diff]; rfl
   let x3 := x2.set rVal (x.mem (scB + v) - x.mem (dB + v))
-  have hg3 : x3.regs rGamma = gamma := by
-    dsimp only [x3]; simp only [Data.set, Function.update_of_ne (show rGamma ≠ rVal by decide)]
-    exact (rr2 rGamma (by decide) (by decide)).trans ((rr1 rGamma
-      (by decide) (by decide)).trans hg_reg)
+  have e3 : ExecWithin w (ram[ rVal ← rVal - rVal2 ] : Code .standard 48) x2 x3 1 := by
+    refine WP.execWithin ?_
+    wram_exec [hrv1_2, rv2, hfit_diff]
+    rfl
+  have hrr3 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → x3.regs i = x.regs i :=
+    fun i h1' h2' h3' => by
+      dsimp only [x3, Data.set]
+      rw [Function.update_of_ne h2']
+      exact (rr2 i h1' h3').trans (rr1 i h1' h2')
+  have hg3 : x3.regs rGamma = gamma :=
+    (hrr3 rGamma (by decide) (by decide) (by decide)).trans hg_reg
   have hm3 : x3.mem = x.mem := m2.trans m1
   by_cases hgt : gamma < x.mem (scB + v) - x.mem (dB + v)
-  · have hc : (Cond.lt rGamma rVal).Holds x3 := by rw [Cond.holds_lt, hg3]; simpa [x3] using hgt
-    have hv3 : x3.regs vReg = v := by
-      dsimp only [x3]; simp only [Data.set, Function.update_of_ne hv_ne.2.1]
-      exact (rr2 vReg hv_ne.1 hv_ne.2.2.1).trans hv1
-    have h0_3 : x3.regs rZero = 0 := by
-      dsimp only [x3]; simp only [Data.set, Function.update_of_ne (show rZero ≠ rVal by decide)]
-      exact (rr2 rZero (by decide) (by decide)).trans ((rr1 rZero (by decide) (by decide)).trans h0)
-    have h1_3 : x3.regs rOne = 1 := by
-      dsimp only [x3]; simp only [Data.set, Function.update_of_ne (show rOne ≠ rVal by decide)]
-      exact (rr2 rOne (by decide) (by decide)).trans ((rr1 rOne (by decide) (by decide)).trans h1)
+  · have hc : (Cond.lt rGamma rVal).Holds x3 := by
+      rw [Cond.holds_lt, hg3]
+      simpa [x3] using hgt
     obtain ⟨y, e4, by_, rry, hsy, hfv1, hlen_le, fmy⟩ := exec_pushStackCode (w := w) (base := base)
       (flagPtrSlot := flagPtr) (stackPtrSlot := stackPtr) (lenSlot := lenSlot) (cap := cap) (v := v)
       (sBase := sB) (fBase := fB) (vReg := vReg)
       ⟨hv_ne.1, hv_ne.2.1, hv_ne.2.2.2.1, hv_ne.2.2.2.2.1, hv_ne.2.2.2.2.2.1⟩
-      (by wram_simp [x3, b2]) h0_3 h1_3 hv3 hv_lt (hm3 ▸ hps) (hm3 ▸ hpf)
+      (by wram_simp [x3, b2])
+      ((hrr3 rZero (by decide) (by decide) (by decide)).trans h0)
+      ((hrr3 rOne (by decide) (by decide) (by decide)).trans h1)
+      ((hrr3 vReg hv_ne.1 hv_ne.2.1 hv_ne.2.2.1).trans hv_reg)
+      hv_lt (hm3 ▸ hps) (hm3 ▸ hpf)
       hdisj_sf hdisj_len hdisj_ptrs (hm3 ▸ hs) ⟨hf_f, hf_s, hf_l⟩ ⟨ha_f, ha_s⟩
     rw [hm3] at hlen_le fmy
     refine ⟨y, (e1.seq (e2.seq (e3.seq (e4.branch_pos hc)))).mono (by omega), by_,
-      fun i hi1 hi2 hi3 => by
-        rw [rry i hi1 hi2]; dsimp only [x3]; simp only [Data.set, Function.update_of_ne hi2]
-        exact (rr2 i hi1 hi3).trans (rr1 i hi1 hi2),
+      fun i hi1 hi2 hi3 => (rry i hi1 hi2).trans (hrr3 i hi1 hi2 hi3),
       hsy, fun _ => hfv1, fun _ => hfv1, hlen_le, fmy⟩
-  · have hnc : ¬(Cond.lt rGamma rVal).Holds x3 := by rw [Cond.holds_lt, hg3]; simpa [x3] using hgt
-    have e4 := exec_noop_reg (w := w) rVal x3
+  · have hnc : ¬(Cond.lt rGamma rVal).Holds x3 := by
+      rw [Cond.holds_lt, hg3]
+      simpa [x3] using hgt
+    have e4 := exec_nop_step (w := w) rVal x3
     refine ⟨x3, (e1.seq (e2.seq (e3.seq (e4.branch_neg hnc)))).mono (by omega),
-      by wram_simp [x3, b2], fun i hi1 hi2 hi3 => by
-        dsimp only [x3]; simp only [Data.set, Function.update_of_ne hi2]
-        exact (rr2 i hi1 hi3).trans (rr1 i hi1 hi2),
-      hm3 ▸ hs, fun hc => absurd hc hgt, fun h1' => by rw [hm3]; exact h1',
-      by rw [hm3]; omega, fun _ _ _ _ => congrFun hm3 _⟩
+      by wram_simp [x3, b2], hrr3,
+      hm3 ▸ hs, fun hc => absurd hc hgt, fun h1' => hm3 ▸ h1',
+      hm3 ▸ Nat.le_succ _, fun _ _ _ _ => congrFun hm3 _⟩
 
 /-! ### Section 4.8B: EDCS Maintenance (`addToH`, `removeFromH`, Lazy Scans, Outer Loop) -/
 
@@ -1297,6 +1269,8 @@ private theorem exec_maybePushScCode
   (aOvStackL P base ≤ a ∧ a < aRightBase P base) ∨
   (aDegHR P base ≤ a ∧ a < aMatchR P base) ∨
   (aOvStackR P base ≤ a ∧ a < aHK P base)
+
+attribute [local wram_arith] MaintMod
 
 /-- Frame predicate: every address outside `MaintMod` is unchanged. -/
 @[expose] def MaintFrame (P : Params) (base : ℕ) (mem mem' : ℕ → ℕ) : Prop :=
@@ -1315,7 +1289,7 @@ theorem MaintFrame.trans {P : Params} {base : ℕ} {m1 m2 m3 : ℕ → ℕ}
 theorem MaintFrame.hdr {P : Params} {base : ℕ} {mem mem' : ℕ → ℕ}
     (hf : MaintFrame P base mem mem') (hh : HdrInv P base mem) : HdrInv P base mem' := by
   have heq : ∀ s, (s < 8 ∨ (21 ≤ s ∧ s ≤ 57)) → mem' (base + s) = mem (base + s) :=
-    fun s hs => hf _ (by unfold MaintMod; rcases hs with h | ⟨h1, h2⟩ <;> edcs_addr)
+    fun s hs => hf _ (by wram_omega)
   exact ⟨(heq 0 (by omega)).trans hh.hNL, (heq 1 (by omega)).trans hh.hNR,
     (heq 2 (by omega)).trans hh.hMaxE, (heq 3 (by omega)).trans hh.hBeta,
     (heq 4 (by omega)).trans hh.hBetaScan, (heq 5 (by omega)).trans hh.hGamma,
@@ -1325,113 +1299,34 @@ theorem MaintFrame.hdr {P : Params} {base : ℕ} {mem mem' : ℕ → ℕ}
 /-- `MaintFrame` preserves the graph handle-pool and adjacency-list invariant `PoolInv`. -/
 theorem MaintFrame.pool {P : Params} {base : ℕ} {mem mem' : ℕ → ℕ}
     (hf : MaintFrame P base mem mem') (hp : PoolInv P base mem) : PoolInv P base mem' := by
-  refine hp.of_eq ⟨hf _ (by unfold MaintMod; edcs_addr), hf _ (by unfold MaintMod; edcs_addr),
-    hf _ (by unfold MaintMod; edcs_addr)⟩ (fun h => ?_)
-    (fun u => hf _ (by unfold MaintMod; have := u.isLt; edcs_addr))
-    (fun v => hf _ (by unfold MaintMod; have := v.isLt; edcs_addr))
-  have hh := h.isLt
-  exact ⟨hf _ (by unfold MaintMod; edcs_addr), hf _ (by unfold MaintMod; edcs_addr),
-    hf _ (by unfold MaintMod; edcs_addr), hf _ (by unfold MaintMod; edcs_addr),
-    hf _ (by unfold MaintMod; edcs_addr), hf _ (by unfold MaintMod; edcs_addr),
-    hf _ (by unfold MaintMod; edcs_addr), hf _ (by unfold MaintMod; edcs_addr)⟩
+  refine hp.of_eq ⟨hf _ (by wram_omega), hf _ (by wram_omega), hf _ (by wram_omega)⟩ (fun h => ?_)
+    (fun u => ?_) (fun v => ?_)
+  · have hh := h.isLt
+    exact ⟨hf _ (by wram_omega), hf _ (by wram_omega), hf _ (by wram_omega), hf _ (by wram_omega),
+      hf _ (by wram_omega), hf _ (by wram_omega), hf _ (by wram_omega), hf _ (by wram_omega)⟩
+  · have := u.isLt
+    exact hf _ (by wram_omega)
+  · have := v.isLt
+    exact hf _ (by wram_omega)
 
 /-- `MaintFrame` leaves all memory addresses outside the allocated block `[base, base + P.space)`
 unchanged. -/
 theorem MaintFrame.outside {P : Params} {base : ℕ} {mem mem' : ℕ → ℕ}
     (hf : MaintFrame P base mem mem') {a : ℕ}
     (ha : ¬Block.Owns { base := base, length := P.space } a) : mem' a = mem a := by
-  refine hf a (fun hm => ha ?_)
-  have h2lb : 2 * P.nL * P.betaScan = 2 * (P.nL * P.betaScan) := by ring
+  refine hf a fun hm => ha ?_
+  have h2lb : 2 * P.nL * P.betaScan = 2 * (P.nL * P.betaScan) := Nat.mul_assoc 2 P.nL P.betaScan
   simp only [Block.Owns]
-  dsimp only [MaintMod, aInH, aPosHL, aPosHR, aDegHL, aMatchL, aOvStackL, aRightBase,
-    aDegHR, aMatchR, aOvStackR, aHK, aAdjHR, aAdjHL, aLeftBase] at hm
-  rcases hm with h | h | h | h | h | h | h <;> edcs_addr
+  wram_omega
 
-private theorem edcs_fit_all {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base)) :
-    (∀ s ≤ 57, Fits w (base + s)) ∧
-    Fits w (aDegHL P base + P.nL) ∧ Fits w (aPosHL P base + P.maxEdges) ∧
-    Fits w (aAdjHL P base + P.nL * P.betaScan) ∧ Fits w (aActL P base + P.nL) ∧
-    Fits w (aActLPos P base + P.nL) ∧ Fits w (aScanDegL P base + P.nL) ∧
-    Fits w (aOvStackL P base + P.nL) ∧ Fits w (aInOvL P base + P.nL) ∧
-    Fits w (aScStackL P base + P.nL) ∧ Fits w (aInScL P base + P.nL) ∧
-    Fits w (aDegHR P base + P.nR) ∧ Fits w (aPosHR P base + P.maxEdges) ∧
-    Fits w (aAdjHR P base + P.nR * P.betaScan) ∧ Fits w (aActR P base + P.nR) ∧
-    Fits w (aActRPos P base + P.nR) ∧ Fits w (aScanDegR P base + P.nR) ∧
-    Fits w (aOvStackR P base + P.nR) ∧ Fits w (aInOvR P base + P.nR) ∧
-    Fits w (aScStackR P base + P.nR) ∧ Fits w (aInScR P base + P.nR) ∧
-    Fits w (aInH P base + P.maxEdges) ∧ Fits w (P.maxEdges + 1) ∧ Fits w (P.betaScan + 1) := by
-  have h2lb : 2 * P.nL * P.betaScan = 2 * (P.nL * P.betaScan) := by ring
-  have hbeta := P.hBeta
-  exact ⟨fun s hs => hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr), hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr), hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr), hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr), hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr), hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr), hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr), hw.of_le (by edcs_addr),
-   hw.of_le (by edcs_addr), hw.of_le (by edcs_addr)⟩
+private theorem fits_aHK {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base)) :
+    Fits w (aHK P base) := by
+  have h2lb : 2 * P.nL * P.betaScan = 2 * (P.nL * P.betaScan) := Nat.mul_assoc 2 P.nL P.betaScan
+  wram_omega
 
-private theorem ne_of_out {a lo hi x : ℕ} (h : a < lo ∨ hi ≤ a) (h1 : lo ≤ x) (h2 : x < hi) :
-    a ≠ x := by omega
-
-private theorem StackInv.of_eq {cap len len' : ℕ} {s s' f f' : ℕ → ℕ}
-    (h : StackInv cap len s f) (hl : len' = len)
-    (hs : ∀ i < cap, s' i = s i) (hf : ∀ u < cap, f' u = f u) : StackInv cap len' s' f' where
-  len_le := hl ▸ h.len_le
-  mem_valid i hi := by
-    rw [hl] at hi; have hm := h.mem_valid i hi
-    rw [hs i (lt_of_lt_of_le hi h.len_le), hf _ hm.1]; exact hm
-  nodup i j hi hj := by
-    rw [hl] at hi hj
-    rw [hs i (lt_of_lt_of_le hi h.len_le), hs j (lt_of_lt_of_le hj h.len_le)]
-    exact h.nodup i j hi hj
-  flag_iff u hu := by
-    rw [hl, hf u hu]
-    exact ⟨(h.flag_iff u hu).1, (h.flag_iff u hu).2.trans
-      ⟨fun ⟨i, hi, h'⟩ => ⟨i, hi, (hs i (lt_of_lt_of_le hi h.len_le)).trans h'⟩,
-       fun ⟨i, hi, h'⟩ => ⟨i, hi, (hs i (lt_of_lt_of_le hi h.len_le)).symm.trans h'⟩⟩⟩
-
-private theorem ActInv.of_eq {cap cnt cnt' : ℕ} {a a' p p' d d' : ℕ → ℕ}
-    (h : ActInv cap cnt a p d) (hc : cnt' = cnt)
-    (ha : ∀ i < cap, a' i = a i) (hp : ∀ u < cap, p' u = p u)
-    (hd : ∀ u < cap, d' u = d u) : ActInv cap cnt' a' p' d' where
-  cnt_le := hc ▸ h.cnt_le
-  act_valid i hi := by
-    rw [hc] at hi; have hv := h.act_valid i hi
-    rw [ha i (lt_of_lt_of_le hi h.cnt_le), hp _ hv.1, hd _ hv.1]; exact hv
-  pos_valid u hu := by
-    rw [hp u hu, hd u hu]
-    exact ⟨(h.pos_valid u hu).1, fun hpos => by
-      obtain ⟨i, hi, h1, h2⟩ := (h.pos_valid u hu).2 hpos
-      exact ⟨i, hc ▸ hi, h1, (ha i (lt_of_lt_of_le hi h.cnt_le)).trans h2⟩⟩
-
-private theorem AdjSideInv.of_eq {cap maxE bs : ℕ} {aj aj' p p' d d' sc sc' e e' ih ih' : ℕ → ℕ}
-    (h : AdjSideInv cap maxE bs aj p d sc e ih)
-    (haj : ∀ t < cap * bs, aj' t = aj t) (hp : ∀ k < maxE, p' k = p k)
-    (hd : ∀ u < cap, d' u = d u) (hsc : ∀ u < cap, sc' u = sc u)
-    (he : ∀ k < maxE, e' k = e k) (hih : ∀ k < maxE, ih' k = ih k) :
-    AdjSideInv cap maxE bs aj' p' d' sc' e' ih' where
-  deg_le u hu := (hd u hu).symm ▸ h.deg_le u hu
-  scan_ge u hu := by rw [hd u hu, hsc u hu]; exact h.scan_ge u hu
-  scan_le u hu := (hsc u hu).symm ▸ h.scan_le u hu
-  adj_valid u hu q hq := by
-    rw [hd u hu] at hq
-    obtain ⟨k, hk, h1, h2, h3, h4⟩ := h.adj_valid u hu q hq
-    have hlt : u * bs + q < cap * bs := by
-      have h1' : (u + 1) * bs ≤ cap * bs := Nat.mul_le_mul_right bs hu
-      have h2' : (u + 1) * bs = u * bs + bs := Nat.add_one_mul u bs
-      have h3' := lt_of_lt_of_le hq (h.deg_le u hu); omega
-    exact ⟨k, hk, (haj _ hlt).trans h1, (hih k hk).trans h2, (he k hk).trans h3, (hp k hk).trans h4⟩
-  pos_valid k hk hkin := by
-    rw [hih k hk] at hkin
-    obtain ⟨he1, he2, he3⟩ := h.pos_valid k hk hkin
-    have hlt : e k * bs + p k < cap * bs := by
-      have h1' : (e k + 1) * bs ≤ cap * bs := Nat.mul_le_mul_right bs he1
-      have h2' : (e k + 1) * bs = e k * bs + bs := Nat.add_one_mul (e k) bs
-      have h3' := lt_of_lt_of_le he2 (h.deg_le _ he1); omega
-    rw [he k hk, hp k hk, hd _ he1, haj _ hlt]
-    exact ⟨he1, he2, he3⟩
+private theorem fits_hdr {P : Params} {w base s : ℕ} (hw : Fits w (P.wordBound base))
+    (hs : s < 64) : Fits w (base + s) := by
+  wram_omega
 
 private theorem sum_deg_sq_inc {n a v : ℕ} {mx my : ℕ → ℕ}
     (hv : v < n) (hdv : my (a + v) = mx (a + v) + 1)
@@ -1442,9 +1337,11 @@ private theorem sum_deg_sq_inc {n a v : ℕ} {mx my : ℕ → ℕ}
       ∑ i : Fin n, (if i = ⟨v, hv⟩ then mx (a + v) + 1 else mx (a + i.val)) ^ 2 :=
     Finset.sum_congr rfl fun i _ => by
       by_cases h' : i = ⟨v, hv⟩
-      · subst h'; simp [hdv]
+      · subst h'
+        simp [hdv]
       · simp [h', hdo i.val i.isLt (fun hc => h' (Fin.ext hc))]
-  rw [heq]; exact sum_update_inc_sq (fun i : Fin n => mx (a + i.val)) ⟨v, hv⟩
+  rw [heq]
+  exact sum_update_inc_sq (fun i : Fin n => mx (a + i.val)) ⟨v, hv⟩
 
 private theorem sum_deg_sq_dec {n a v : ℕ} {mx my : ℕ → ℕ}
     (hv : v < n) (hd_pos : 1 ≤ mx (a + v)) (hdv : my (a + v) = mx (a + v) - 1)
@@ -1455,9 +1352,11 @@ private theorem sum_deg_sq_dec {n a v : ℕ} {mx my : ℕ → ℕ}
       ∑ i : Fin n, (if i = ⟨v, hv⟩ then mx (a + v) - 1 else mx (a + i.val)) ^ 2 :=
     Finset.sum_congr rfl fun i _ => by
       by_cases h' : i = ⟨v, hv⟩
-      · subst h'; simp [hdv]
+      · subst h'
+        simp [hdv]
       · simp [h', hdo i.val i.isLt (fun hc => h' (Fin.ext hc))]
-  rw [heq]; exact sum_update_dec_sq (fun i : Fin n => mx (a + i.val)) ⟨v, hv⟩ hd_pos
+  rw [heq]
+  exact sum_update_dec_sq (fun i : Fin n => mx (a + i.val)) ⟨v, hv⟩ hd_pos
 
 private theorem sum_scan_diff_dec {n aSc aD v : ℕ} {mx my : ℕ → ℕ}
     (hv : v < n) (hdv : my (aD + v) = mx (aD + v) - 1)
@@ -1470,12 +1369,14 @@ private theorem sum_scan_diff_dec {n aSc aD v : ℕ} {mx my : ℕ → ℕ}
         else mx (aSc + i.val) - mx (aD + i.val)) :=
     Finset.sum_congr rfl fun i _ => by
       by_cases h' : i = ⟨v, hv⟩
-      · subst h'; simp [hsc v hv, hdv]
+      · subst h'
+        simp [hsc v hv, hdv]
       · simp [h', hsc i.val i.isLt, hdo i.val i.isLt (fun hc => h' (Fin.ext hc))]
   have hsat := sum_update_at
     (fun i : Fin n => mx (aSc + i.val) - mx (aD + i.val)) ⟨v, hv⟩
     (mx (aSc + v) - (mx (aD + v) - 1))
-  dsimp only at hsat; omega
+  dsimp only at hsat
+  omega
 
 private theorem potMaint_addToH {P : Params} {base u v : ℕ} {mx my : ℕ → ℕ}
     (hu : u < P.nL) (hv : v < P.nR)
@@ -1515,10 +1416,11 @@ private theorem potMaint_addToH {P : Params} {base u v : ℕ} {mx my : ℕ → �
         (mx (base + sNumG) - (mx (base + sNumH) + 1)) + 1 := by omega
     rw [hsub, Nat.mul_add, Nat.mul_one]
     have hdg : P.deltaGap = P.beta - P.betaScan := rfl
-    have := P.hBeta; omega
+    have := P.hBeta
+    omega
   have hk_drop := Nat.mul_le_mul_left P.kFlip hphi_drop
   rw [Nat.mul_add] at hk_drop
-  have hk_ge := kFlip_mul_deltaGap_ge_add P
+  have hk_ge := (kFlip_mul_deltaGap_ge P).1
   have hsc_le := Nat.mul_le_mul_left P.cSc (Nat.add_le_add hscL_sum hscR_sum)
   have hov_le : P.cOv * (my (base + sOvLLen) + my (base + sOvRLen)) ≤
       P.cOv * (mx (base + sOvLLen) + mx (base + sOvRLen)) + 2 * P.cOv := by
@@ -1526,7 +1428,9 @@ private theorem potMaint_addToH {P : Params} {base u v : ℕ} {mx my : ℕ → �
         ≤ P.cOv * (mx (base + sOvLLen) + mx (base + sOvRLen) + 2) :=
           Nat.mul_le_mul_left _ (by omega)
       _ = P.cOv * (mx (base + sOvLLen) + mx (base + sOvRLen)) + 2 * P.cOv := by ring
-  unfold memPotMaint; rw [hscLL, hscRL]; omega
+  unfold memPotMaint
+  rw [hscLL, hscRL]
+  omega
 
 private theorem potMaint_removeFromH {P : Params} {base u v : ℕ} {mx my : ℕ → ℕ}
     (hu : u < P.nL) (hv : v < P.nR)
@@ -1574,6 +1478,8 @@ private theorem potMaint_removeFromH {P : Params} {base u v : ℕ} {mx my : ℕ 
             ring
   have hq_inc : 80 * (my (base + sScLLen) + my (base + sScRLen)) ≤
       80 * (mx (base + sScLLen) + mx (base + sScRLen)) + 160 := by omega
+  have hsub : mx (base + sNumG) - (mx (base + sNumH) - 1) =
+      (mx (base + sNumG) - mx (base + sNumH)) + 1 := by omega
   constructor
   · intro hsum_gt
     have hphi_drop : ((P.beta + P.betaScan) * (my (base + sNumG) - my (base + sNumH)) +
@@ -1582,29 +1488,29 @@ private theorem potMaint_removeFromH {P : Params} {base u v : ℕ} {mx my : ℕ 
         (P.beta + P.betaScan) * (mx (base + sNumG) - mx (base + sNumH)) +
         (∑ u' : Fin P.nL, (mx (aDegHL P base + u'.val)) ^ 2) +
         (∑ v' : Fin P.nR, (mx (aDegHR P base + v'.val)) ^ 2) := by
-      rw [hnumG, hnumH]
-      have hsub : mx (base + sNumG) - (mx (base + sNumH) - 1) =
-          (mx (base + sNumG) - mx (base + sNumH)) + 1 := by omega
-      rw [hsub, Nat.mul_add, Nat.mul_one]
+      rw [hnumG, hnumH, hsub, Nat.mul_add, Nat.mul_one]
       have hdg : P.deltaGap = P.beta - P.betaScan := rfl
-      have := P.hBeta; omega
+      have := P.hBeta
+      omega
     have hk_drop := Nat.mul_le_mul_left P.kFlip hphi_drop
     rw [Nat.mul_add] at hk_drop
-    have hk_ge := kFlip_mul_deltaGap_ge_rem P
-    unfold memPotMaint; rw [hovL, hovR]; omega
+    have hk_ge := (kFlip_mul_deltaGap_ge P).2
+    unfold memPotMaint
+    rw [hovL, hovR]
+    omega
   · have hphi_le : (P.beta + P.betaScan) * (my (base + sNumG) - my (base + sNumH)) +
         (∑ u' : Fin P.nL, (my (aDegHL P base + u'.val)) ^ 2) +
         (∑ v' : Fin P.nR, (my (aDegHR P base + v'.val)) ^ 2) ≤
         (P.beta + P.betaScan) * (mx (base + sNumG) - mx (base + sNumH)) +
         (∑ u' : Fin P.nL, (mx (aDegHL P base + u'.val)) ^ 2) +
         (∑ v' : Fin P.nR, (mx (aDegHR P base + v'.val)) ^ 2) + (P.beta + P.betaScan) := by
-      rw [hnumG, hnumH]
-      have hsub : mx (base + sNumG) - (mx (base + sNumH) - 1) =
-          (mx (base + sNumG) - mx (base + sNumH)) + 1 := by omega
-      rw [hsub, Nat.mul_add, Nat.mul_one]; omega
+      rw [hnumG, hnumH, hsub, Nat.mul_add, Nat.mul_one]
+      omega
     have hk_le := Nat.mul_le_mul_left P.kFlip hphi_le
     rw [Nat.mul_add P.kFlip _ (P.beta + P.betaScan)] at hk_le
-    unfold memPotMaint; rw [hovL, hovR]; omega
+    unfold memPotMaint
+    rw [hovL, hovR]
+    omega
 
 private theorem right_region_frame_of_stacks {P : Params} {base u v : ℕ} {m6 m7 my : ℕ → ℕ}
     (isOv : Bool) (hu_lt : u < P.nL) (hv_lt : v < P.nR)
@@ -1620,34 +1526,9 @@ private theorem right_region_frame_of_stacks {P : Params} {base u v : ℕ} {m6 m
       (aDegHR P base ≤ a ∧ a < aMatchR P base) ∨ (aAdjHR P base ≤ a ∧ a < aHK P base)) →
         my a = m6 a := by
   intro a ha
-  rcases ha with rfl | ⟨h1', h2'⟩ | ⟨h1', h2'⟩ | ⟨h1', h2'⟩
-  · exact (hfy7 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (Or.inl (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr))).trans
-      (hf76 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (Or.inl (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)))
-  · dsimp only [aPosHR, aInM] at h1' h2'
-    exact (hfy7 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (Or.inl (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr))).trans
-      (hf76 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (Or.inl (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)))
-  · dsimp only [aDegHR, aMatchR, aRightBase, aLeftBase] at h1' h2'
-    exact (hfy7 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (Or.inl (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr))).trans
-      (hf76 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (Or.inr (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)))
-  · dsimp only [aAdjHR, aHK, aAdjHL, aRightBase, aLeftBase] at h1' h2'
-    exact (hfy7 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-      (Or.inr (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr))).trans
-      (hf76 _ (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)
-        (Or.inr (by cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> edcs_addr)))
+  cases isOv <;> simp only [Bool.false_eq_true, ↓reduceIte] at hfy7 hf76 <;>
+    exact (hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      (hf76 a (by wram_omega) (by wram_omega) (by wram_omega))
 
 private theorem addToH_region_frame {P : Params} {base u v : ℕ} {m5 m6 m7 my mx : ℕ → ℕ}
     (hu_lt : u < P.nL) (hv_lt : v < P.nR)
@@ -1668,47 +1549,20 @@ private theorem addToH_region_frame {P : Params} {base u v : ℕ} {m5 m6 m7 my m
       (aDegHR P base ≤ a ∧ a < aMatchR P base) ∨ (aAdjHR P base ≤ a ∧ a < aHK P base)) →
         my a = m6 a) ∧
     (∀ a, (base + sScLLen = a ∨ (aScStackL P base ≤ a ∧ a < aRightBase P base)) → my a = mx a) ∧
-    (∀ a, (base + sScRLen = a ∨ (aScStackR P base ≤ a ∧ a < aAdjHL P base)) → my a = mx a) := by
-  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
-  · rcases ha with rfl | ⟨h1', h2'⟩ | ⟨h1', h2'⟩ | ⟨h1', h2'⟩
-    · exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-            (by edcs_addr))))
-    · dsimp only [aPosHL, aPosHR] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-            (by edcs_addr))))
-    · dsimp only [aDegHL, aMatchL, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-            (by edcs_addr))))
-    · dsimp only [aAdjHL, aAdjHR, aRightBase, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)) (Or.inl
-            (by edcs_addr))))
-  · exact right_region_frame_of_stacks true hu_lt hv_lt hfy7 hf76 a ha
-  · rcases ha with rfl | ⟨h1', h2'⟩
-    · exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hfm_ov6 _ (Or.inr (Or.inr (Or.inl rfl)))))
-    · have h2'' : a < aRightBase P base := h2'
-      dsimp only [aScStackL, aRightBase, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-          (hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, h2''⟩)))))))
-  · rcases ha with rfl | ⟨h1', h2'⟩
-    · exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
-    · have h2'' : a < aAdjHL P base := h2'
-      dsimp only [aScStackR, aAdjHL, aRightBase, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-          (hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, h2''⟩)))))))
+    (∀ a, (base + sScRLen = a ∨ (aScStackR P base ≤ a ∧ a < aAdjHL P base)) → my a = mx a) :=
+  ⟨fun a ha =>
+    (hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      ((hf76 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        (hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega))),
+   right_region_frame_of_stacks true hu_lt hv_lt hfy7 hf76,
+   fun a ha =>
+    (hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      ((hf76 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        (hfm_ov6 a (by wram_omega))),
+   fun a ha =>
+    (hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      ((hf76 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        (hfm_ov6 a (by wram_omega)))⟩
 
 private theorem removeFromH_region_frame {P : Params} {h u v base : ℕ} {m5 m6 m7 my mx : ℕ → ℕ}
     (hh_lt : h < P.maxEdges) (hu_lt : u < P.nL) (hv_lt : v < P.nR)
@@ -1731,126 +1585,70 @@ private theorem removeFromH_region_frame {P : Params} {h u v base : ℕ} {m5 m6 
         my a = m6 a) ∧
     (∀ a, (base + sOvLLen = a ∨ base + sOvRLen = a ∨
       (aOvStackL P base ≤ a ∧ a < aScStackL P base) ∨
-      (aOvStackR P base ≤ a ∧ a < aScStackR P base)) → my a = mx a) := by
-  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
-  · rcases ha with rfl | ⟨h1', h2'⟩ | ⟨h1', h2'⟩ | ⟨h1', h2'⟩
-    · exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inl (by edcs_addr))))
-    · dsimp only [aPosHL, aPosHR] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inl (by edcs_addr))))
-    · dsimp only [aDegHL, aMatchL, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inl (by edcs_addr))))
-    · dsimp only [aAdjHL, aAdjHR, aRightBase, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-          (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inr (by edcs_addr))))
-  · exact right_region_frame_of_stacks false hu_lt hv_lt hfy7 hf76 a ha
-  · rcases ha with rfl | rfl | ⟨h1', h2'⟩ | ⟨h1', h2'⟩
-    · exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          ((hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inl (by edcs_addr))).trans
-            (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl
-              (by edcs_addr)) (Or.inl (by edcs_addr)) (by edcs_addr) (by edcs_addr))))
-    · exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          ((hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inl (by edcs_addr))).trans
-            (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl
-              (by edcs_addr)) (Or.inl (by edcs_addr)) (by edcs_addr) (by edcs_addr))))
-    · dsimp only [aOvStackL, aScStackL, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          ((hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inl (by edcs_addr))).trans
-            (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl
-              (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))))
-    · dsimp only [aOvStackR, aScStackR, aRightBase, aLeftBase] at h1' h2'
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-          ((hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl
-            (by edcs_addr)) (Or.inr (by edcs_addr))).trans
-            (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl
-              (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))))
+      (aOvStackR P base ≤ a ∧ a < aScStackR P base)) → my a = mx a) :=
+  ⟨fun a ha =>
+    (hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      ((hf76 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        (hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega))),
+   right_region_frame_of_stacks false hu_lt hv_lt hfy7 hf76,
+   fun a ha =>
+    (hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      ((hf76 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        ((hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+          (by wram_omega)).trans
+          (hfm_to5 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+            (by wram_omega) (by wram_omega) (by wram_omega))))⟩
 
-private theorem edcs_adjL_disj (P : Params) (base : ℕ) :
-    (∀ s, s ∈ ({pDegHL, pPosHL, pAdjHL, pActL, pActLPos, pScanDegL, sActLCnt} : Finset ℕ) →
-      (∀ u' < P.nL, base + s ≠ aDegHL P base + u' ∧ base + s ≠ aActL P base + u' ∧
-        base + s ≠ aActLPos P base + u' ∧ base + s ≠ aScanDegL P base + u') ∧
-      (∀ k < P.maxEdges, base + s ≠ aPosHL P base + k) ∧
-      (∀ t < P.nL * P.betaScan, base + s ≠ aAdjHL P base + t)) ∧
-    (∀ s, s ∈ ({pDegHL, pPosHL, pAdjHL, pActL, pActLPos, pScanDegL} : Finset ℕ) →
-      base + sActLCnt ≠ base + s) ∧
-    ((∀ u' < P.nL, ∀ k < P.maxEdges, aDegHL P base + u' ≠ aPosHL P base + k ∧
-        aActL P base + u' ≠ aPosHL P base + k ∧ aActLPos P base + u' ≠ aPosHL P base + k ∧
-        aScanDegL P base + u' ≠ aPosHL P base + k) ∧
-      (∀ u' < P.nL, ∀ t < P.nL * P.betaScan, aDegHL P base + u' ≠ aAdjHL P base + t ∧
-        aActL P base + u' ≠ aAdjHL P base + t ∧ aActLPos P base + u' ≠ aAdjHL P base + t ∧
-        aScanDegL P base + u' ≠ aAdjHL P base + t) ∧
-      (∀ k < P.maxEdges, ∀ t < P.nL * P.betaScan, aPosHL P base + k ≠ aAdjHL P base + t) ∧
-      (∀ u1 < P.nL, ∀ u2 < P.nL, aDegHL P base + u1 ≠ aActL P base + u2 ∧
-        aDegHL P base + u1 ≠ aActLPos P base + u2 ∧ aDegHL P base + u1 ≠ aScanDegL P base + u2 ∧
-        aActL P base + u1 ≠ aActLPos P base + u2 ∧ aActL P base + u1 ≠ aScanDegL P base + u2 ∧
-        aActLPos P base + u1 ≠ aScanDegL P base + u2)) := by
-  refine ⟨fun s hs' => ?_, fun s hs' => ?_,
-    fun u' hu' k hk => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩,
-    fun u' hu' t ht => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩,
-    fun k hk t ht => by edcs_addr,
-    fun u1 hu1 u2 hu2 =>
-      ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩⟩
-  · simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-    exact ⟨fun u' hu' => ⟨by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr⟩,
-      fun k hk => by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      fun t ht => by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr⟩
-  · simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-    rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr
-
-private theorem edcs_adjR_disj (P : Params) (base : ℕ) :
-    (∀ s, s ∈ ({pDegHR, pPosHR, pAdjHR, pActR, pActRPos, pScanDegR, sActRCnt} : Finset ℕ) →
-      (∀ v' < P.nR, base + s ≠ aDegHR P base + v' ∧ base + s ≠ aActR P base + v' ∧
-        base + s ≠ aActRPos P base + v' ∧ base + s ≠ aScanDegR P base + v') ∧
-      (∀ k < P.maxEdges, base + s ≠ aPosHR P base + k) ∧
-      (∀ t < P.nR * P.betaScan, base + s ≠ aAdjHR P base + t)) ∧
-    (∀ s, s ∈ ({pDegHR, pPosHR, pAdjHR, pActR, pActRPos, pScanDegR} : Finset ℕ) →
-      base + sActRCnt ≠ base + s) ∧
-    ((∀ v' < P.nR, ∀ k < P.maxEdges, aDegHR P base + v' ≠ aPosHR P base + k ∧
-        aActR P base + v' ≠ aPosHR P base + k ∧ aActRPos P base + v' ≠ aPosHR P base + k ∧
-        aScanDegR P base + v' ≠ aPosHR P base + k) ∧
-      (∀ v' < P.nR, ∀ t < P.nR * P.betaScan, aDegHR P base + v' ≠ aAdjHR P base + t ∧
-        aActR P base + v' ≠ aAdjHR P base + t ∧ aActRPos P base + v' ≠ aAdjHR P base + t ∧
-        aScanDegR P base + v' ≠ aAdjHR P base + t) ∧
-      (∀ k < P.maxEdges, ∀ t < P.nR * P.betaScan, aPosHR P base + k ≠ aAdjHR P base + t) ∧
-      (∀ v1 < P.nR, ∀ v2 < P.nR, aDegHR P base + v1 ≠ aActR P base + v2 ∧
-        aDegHR P base + v1 ≠ aActRPos P base + v2 ∧ aDegHR P base + v1 ≠ aScanDegR P base + v2 ∧
-        aActR P base + v1 ≠ aActRPos P base + v2 ∧ aActR P base + v1 ≠ aScanDegR P base + v2 ∧
-        aActRPos P base + v1 ≠ aScanDegR P base + v2)) := by
-  refine ⟨fun s hs' => ?_, fun s hs' => ?_,
-    fun v' hv' k hk => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩,
-    fun v' hv' t ht => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩,
-    fun k hk t ht => by edcs_addr,
-    fun v1 hv1 v2 hv2 =>
-      ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩⟩
-  · simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-    exact ⟨fun v' hv' => ⟨by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr⟩,
-      fun k hk => by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr,
-      fun t ht => by rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr⟩
-  · simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-    rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl <;> edcs_addr
+private theorem edcs_adj_disj (isLeft : Bool) {P : Params} {base : ℕ} {m : ℕ → ℕ}
+    (hhdr : HdrInv P base m) :
+    let degPtr := if isLeft then pDegHL else pDegHR
+    let posPtr := if isLeft then pPosHL else pPosHR
+    let adjPtr := if isLeft then pAdjHL else pAdjHR
+    let actPtr := if isLeft then pActL else pActR
+    let actPosPtr := if isLeft then pActLPos else pActRPos
+    let scanPtr := if isLeft then pScanDegL else pScanDegR
+    let actCntSlot := if isLeft then sActLCnt else sActRCnt
+    let cap := if isLeft then P.nL else P.nR
+    let dB := if isLeft then aDegHL P base else aDegHR P base
+    let pB := if isLeft then aPosHL P base else aPosHR P base
+    let adjB := if isLeft then aAdjHL P base else aAdjHR P base
+    let aB := if isLeft then aActL P base else aActR P base
+    let apB := if isLeft then aActLPos P base else aActRPos P base
+    let scB := if isLeft then aScanDegL P base else aScanDegR P base
+    (m (base + degPtr) = dB ∧ m (base + posPtr) = pB ∧ m (base + adjPtr) = adjB ∧
+      m (base + actPtr) = aB ∧ m (base + actPosPtr) = apB ∧ m (base + scanPtr) = scB) ∧
+    (∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr, actCntSlot} : Finset ℕ) →
+      (∀ u' < cap, base + s ≠ dB + u' ∧ base + s ≠ aB + u' ∧
+        base + s ≠ apB + u' ∧ base + s ≠ scB + u') ∧
+      (∀ k < P.maxEdges, base + s ≠ pB + k) ∧
+      (∀ t < cap * P.betaScan, base + s ≠ adjB + t)) ∧
+    (∀ s, s ∈ ({degPtr, posPtr, adjPtr, actPtr, actPosPtr, scanPtr} : Finset ℕ) →
+      base + actCntSlot ≠ base + s) ∧
+    ((∀ u' < cap, ∀ k < P.maxEdges, dB + u' ≠ pB + k ∧ aB + u' ≠ pB + k ∧
+        apB + u' ≠ pB + k ∧ scB + u' ≠ pB + k) ∧
+      (∀ u' < cap, ∀ t < cap * P.betaScan, dB + u' ≠ adjB + t ∧ aB + u' ≠ adjB + t ∧
+        apB + u' ≠ adjB + t ∧ scB + u' ≠ adjB + t) ∧
+      (∀ k < P.maxEdges, ∀ t < cap * P.betaScan, pB + k ≠ adjB + t) ∧
+      (∀ u1 < cap, ∀ u2 < cap, dB + u1 ≠ aB + u2 ∧ dB + u1 ≠ apB + u2 ∧ dB + u1 ≠ scB + u2 ∧
+        aB + u1 ≠ apB + u2 ∧ aB + u1 ≠ scB + u2 ∧ apB + u1 ≠ scB + u2)) := by
+  cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+    exact ⟨⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
+        hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
+        hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl⟩,
+      fun s hs' =>
+        have hs_le : s ≤ 57 := by
+          simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
+          wram_omega
+        ⟨fun u' hu' => ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩,
+         fun k hk => by wram_omega, fun t ht => by wram_omega⟩,
+      fun s hs' => by
+        simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
+        wram_omega,
+      fun u' hu' k hk => ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩,
+      fun u' hu' t ht => ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩,
+      fun k hk t ht => by wram_omega,
+      fun u1 hu1 u2 hu2 =>
+        ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩⟩
 
 private theorem edcs_sub_from_steps {P : Params} {base h val : ℕ} {mx m5 m6 my : ℕ → ℕ}
     (hs : SubgraphInv P base mx) (hh_lt : h < P.maxEdges)
@@ -1888,33 +1686,72 @@ private theorem edcs_sub_from_steps {P : Params} {base h val : ℕ} {mx m5 m6 my
     (hsR : StackInv P.nR (my (base + sScRLen)) (fun i => my (aScStackR P base + i)) (fun v' =>
       my (aInScR P base + v'))) :
     SubgraphInv P base my := SubgraphInv.of_parts
-  (fun k =>
-    by rw [hinH_y k.val k.isLt]; by_cases hkh : k.val = h <;> simp [hkh, hval_bool, hs.inH_bool k])
+  (fun k => by
+    rw [hinH_y k.val k.isLt]
+    by_cases hkh : k.val = h <;> simp [hkh, hval_bool, hs.inH_bool k])
   (fun k hk => by
-    rw [hinH_y k.val k.isLt] at hk; rw [hmfy _ (by unfold MaintMod; have := k.isLt; edcs_addr)]
+    rw [hinH_y k.val k.isLt] at hk
+    have := k.isLt
+    rw [hmfy _ (by wram_omega)]
     by_cases hkh : k.val = h
-    · rw [hkh]; simp only [hkh, Function.update_self] at hk; exact hval_alive hk
-    · simp only [Function.update_of_ne hkh] at hk; exact hs.inH_alive k hk)
+    · rw [hkh]
+      simp only [hkh, Function.update_self] at hk
+      exact hval_alive hk
+    · simp only [Function.update_of_ne hkh] at hk
+      exact hs.inH_alive k hk)
   hnumH_card
-  (hadjL5.of_eq (fun t ht => hL_y5 _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun k hk => hL_y5 _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-    (fun u' hu' => hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun u' hu' => hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun k hk => hmfy _ (by unfold MaintMod; edcs_addr)) hinH_y)
-  (hadjR6.of_eq (fun t ht => hR_y6 _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun k hk => hR_y6 _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-    (fun v' hv' => hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun v' hv' => hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun k hk => hmfy _ (by unfold MaintMod; edcs_addr)) hinH_y)
-  (hactL5.of_eq (hL_y5 _ (Or.inl rfl))
-    (fun i hi => hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun u' hu' => hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun u' hu' => hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))
-  (hactR6.of_eq (hR_y6 _ (Or.inl rfl))
-    (fun i hi => hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun v' hv' => hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (fun v' hv' => hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))
+  (hadjL5.of_eq (fun t ht => hL_y5 _ (by wram_omega)) (fun k hk => hL_y5 _ (by wram_omega))
+    (fun u' hu' => hL_y5 _ (by wram_omega)) (fun u' hu' => hL_y5 _ (by wram_omega))
+    (fun k hk => hmfy _ (by wram_omega)) hinH_y)
+  (hadjR6.of_eq (fun t ht => hR_y6 _ (by wram_omega)) (fun k hk => hR_y6 _ (by wram_omega))
+    (fun v' hv' => hR_y6 _ (by wram_omega)) (fun v' hv' => hR_y6 _ (by wram_omega))
+    (fun k hk => hmfy _ (by wram_omega)) hinH_y)
+  (hactL5.of_eq (hL_y5 _ (Or.inl rfl)) (fun i hi => hL_y5 _ (by wram_omega))
+    (fun u' hu' => hL_y5 _ (by wram_omega)) (fun u' hu' => hL_y5 _ (by wram_omega)))
+  (hactR6.of_eq (hR_y6 _ (Or.inl rfl)) (fun i hi => hR_y6 _ (by wram_omega))
+    (fun v' hv' => hR_y6 _ (by wram_omega)) (fun v' hv' => hR_y6 _ (by wram_omega)))
   hoL hoR hsL hsR
+
+private theorem edcs_workStack_disj (P : Params) (base : ℕ) :
+    (((∀ a b, a < P.nL → b < P.nL → aOvStackL P base + a ≠ aInOvL P base + b) ∧
+      (∀ a < P.nL, base + sOvLLen ≠ aOvStackL P base + a ∧ base + sOvLLen ≠ aInOvL P base + a) ∧
+      (∀ a < P.nL, base + pInOvL ≠ aInOvL P base + a ∧ base + pOvStackL ≠ aInOvL P base + a ∧
+        base + pInOvL ≠ aOvStackL P base + a ∧ base + pOvStackL ≠ aOvStackL P base + a ∧
+        base + sOvLLen ≠ base + pInOvL ∧ base + sOvLLen ≠ base + pOvStackL)) ∧
+     ((∀ a b, a < P.nR → b < P.nR → aOvStackR P base + a ≠ aInOvR P base + b) ∧
+      (∀ a < P.nR, base + sOvRLen ≠ aOvStackR P base + a ∧ base + sOvRLen ≠ aInOvR P base + a) ∧
+      (∀ a < P.nR, base + pInOvR ≠ aInOvR P base + a ∧ base + pOvStackR ≠ aInOvR P base + a ∧
+        base + pInOvR ≠ aOvStackR P base + a ∧ base + pOvStackR ≠ aOvStackR P base + a ∧
+        base + sOvRLen ≠ base + pInOvR ∧ base + sOvRLen ≠ base + pOvStackR))) ∧
+    (((∀ a b, a < P.nL → b < P.nL → aScStackL P base + a ≠ aInScL P base + b) ∧
+      (∀ a < P.nL, base + sScLLen ≠ aScStackL P base + a ∧ base + sScLLen ≠ aInScL P base + a) ∧
+      (∀ a < P.nL, base + pInScL ≠ aInScL P base + a ∧ base + pScStackL ≠ aInScL P base + a ∧
+        base + pInScL ≠ aScStackL P base + a ∧ base + pScStackL ≠ aScStackL P base + a ∧
+        base + sScLLen ≠ base + pInScL ∧ base + sScLLen ≠ base + pScStackL)) ∧
+     ((∀ a b, a < P.nR → b < P.nR → aScStackR P base + a ≠ aInScR P base + b) ∧
+      (∀ a < P.nR, base + sScRLen ≠ aScStackR P base + a ∧ base + sScRLen ≠ aInScR P base + a) ∧
+      (∀ a < P.nR, base + pInScR ≠ aInScR P base + a ∧ base + pScStackR ≠ aInScR P base + a ∧
+        base + pInScR ≠ aScStackR P base + a ∧ base + pScStackR ≠ aScStackR P base + a ∧
+        base + sScRLen ≠ base + pInScR ∧ base + sScRLen ≠ base + pScStackR))) := by
+  have mk : ∀ {cap lenSlot flagPtr stackPtr sB fB : ℕ},
+      lenSlot < 64 → flagPtr < 64 → stackPtr < 64 → lenSlot ≠ flagPtr → lenSlot ≠ stackPtr →
+      base + 64 ≤ sB → sB + cap ≤ fB →
+      (∀ a b, a < cap → b < cap → sB + a ≠ fB + b) ∧
+      (∀ a < cap, base + lenSlot ≠ sB + a ∧ base + lenSlot ≠ fB + a) ∧
+      (∀ a < cap, base + flagPtr ≠ fB + a ∧ base + stackPtr ≠ fB + a ∧
+        base + flagPtr ≠ sB + a ∧ base + stackPtr ≠ sB + a ∧
+        base + lenSlot ≠ base + flagPtr ∧ base + lenSlot ≠ base + stackPtr) :=
+    fun h1 h2 h3 h4 h5 h6 h7 =>
+      ⟨fun _ _ _ _ => by omega, fun _ _ => ⟨by omega, by omega⟩,
+       fun _ _ => ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩⟩
+  exact ⟨⟨mk (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by wram_omega) (by wram_omega),
+    mk (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by wram_omega) (by wram_omega)⟩,
+   ⟨mk (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by wram_omega) (by wram_omega),
+    mk (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by wram_omega) (by wram_omega)⟩⟩
 
 private theorem exec_updateInH_numH_step {P : Params} {w base h : ℕ} (isAdd : Bool)
     (hw : Fits w (P.wordBound base)) {x : Data 48}
@@ -1937,20 +1774,18 @@ private theorem exec_updateInH_numH_step {P : Params} {w base h : ℕ} (isAdd : 
         (if isAdd then x.mem (base + sNumH) + 1 else x.mem (base + sNumH) - 1) ∧
       (∀ a, a ≠ aInH P base + h → a ≠ base + sNumH → x4.mem a = x.mem a) ∧
       (∀ a, a ≠ base + sNumH →
-        x4.mem a = if a = aInH P base + h then (if isAdd then 1 else 0) else x.mem a) := by
-  have hfit := edcs_fit_all hw
+        x4.mem a = if a = aInH P base + h then (if isAdd then 1 else 0) else x.mem a) ∧
+      (∀ a, aPosHL P base ≤ a → x4.mem a = x.mem a) := by
   have hpinH : x.mem (base + pInH) = aInH P base := hhdr.ptr_eq (by decide) (by decide) rfl
   obtain ⟨x1, e1, b1, rr1, minH1, fm1⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := pInH) (idxVal := h) (val := if isAdd then 1 else 0) (idx := rH)
     (src := if isAdd then rOne else rZero) (by decide) (by cases isAdd <;> decide)
-    hb hh_reg (by cases isAdd <;> simpa) (hfit.1 pInH (by decide))
-    (by rw [hpinH]; exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega))
+    hb hh_reg (by cases isAdd <;> simpa) (fits_hdr hw (by decide)) (hpinH.symm ▸ by wram_omega)
   rw [hpinH] at minH1 fm1
-  have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha =>
-    fm1 a (fun heq => ha (Or.inr (Or.inl ⟨by omega, by omega⟩)))
+  have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha => fm1 a (by wram_omega)
   obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadHdr_step (w := w) (base := base)
-    (slot := sNumH) (dst := rVal) (by decide) b1 (hfit.1 sNumH (by decide))
-  rw [fm1 _ (by edcs_addr)] at rv2
+    (slot := sNumH) (dst := rVal) (by decide) b1 (fits_hdr hw (by decide))
+  rw [fm1 _ (by wram_omega)] at rv2
   have h1_2 : x2.regs rOne = 1 :=
     (rr2 rOne (by decide) (by decide)).trans ((rr1 rOne (by decide)).trans h1)
   let newNum := if isAdd then x.mem (base + sNumH) + 1 else x.mem (base + sNumH) - 1
@@ -1958,30 +1793,35 @@ private theorem exec_updateInH_numH_step {P : Params} {w base h : ℕ} (isAdd : 
       (if isAdd then ram[ rVal ← rVal + rOne ] else ram[ rVal ← rVal - rOne ]) x2
       (x2.set rVal newNum) 1 := by
     cases isAdd <;> simp only [newNum, Bool.false_eq_true, ↓reduceIte] at hnumH_fit ⊢
-    · refine WP.execWithin ?_; wram_exec [rv2, h1_2, hnumH_fit]; rfl
-    · refine WP.execWithin ?_; wram_exec [rv2, h1_2, hnumH_fit]; rfl
+    · exact exec_subOne_step rv2 h1_2 hnumH_fit
+    · exact exec_addOne_step rv2 h1_2 hnumH_fit
   obtain ⟨x4, e4, rr4, mnum4, fm4⟩ := exec_storeHdr_step (w := w) (base := base)
     (slot := sNumH) (val := newNum) (src := rVal)
-    (x := x2.set rVal newNum) (by decide) (by wram_simp [b2])
-    (by wram_simp) (hfit.1 sNumH (by decide))
+    (x := x2.set rVal newNum) (by decide) (by wram_simp [b2]) (by wram_simp)
+    (fits_hdr hw (by decide))
   have b4 : x4.regs rBase = base := (rr4 rBase (by decide)).trans (by wram_simp [b2])
-  have hmf4 : MaintFrame P base x.mem x4.mem := hmf1.trans (fun a ha =>
-    (fm4 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))).trans (congrFun m2 a))
+  have hmf4 : MaintFrame P base x.mem x4.mem :=
+    hmf1.trans fun a ha => (fm4 a (by wram_omega)).trans (congrFun m2 a)
   have hrr4 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → x4.regs i = x.regs i := fun i h1' h2' => by
-    rw [rr4 i h1']; simp only [Data.set, Function.update_of_ne h2']
+    rw [rr4 i h1']
+    dsimp only [Data.set]
+    rw [Function.update_of_ne h2']
     exact (rr2 i h1' h2').trans (rr1 i h1')
   have hfm14 : ∀ a, a ≠ aInH P base + h → a ≠ base + sNumH → x4.mem a = x.mem a :=
     fun a ha1 ha2 => (fm4 a ha2).trans ((congrFun m2 a).trans (fm1 a ha1))
   have hfm4_ite : ∀ a, a ≠ base + sNumH →
       x4.mem a = if a = aInH P base + h then (if isAdd then 1 else 0) else x.mem a := by
     intro a ha
-    rw [fm4 a ha]; dsimp only [Data.set_mem]; rw [congrFun m2 a]
+    rw [fm4 a ha]
+    dsimp only [Data.set_mem]
+    rw [congrFun m2 a]
     by_cases h' : a = aInH P base + h
-    · subst h'; simp [minH1]
+    · subst h'
+      simp [minH1]
     · simp [h', fm1 a h']
   exact ⟨x4, fun htail => (e1.seq (e2.seq (e3.seq (e4.seq htail)))).mono (by omega),
-    b4, hmf4, hmf4.hdr hhdr, hrr4, by simpa using hfm4_ite (aInH P base + h) (by edcs_addr),
-    mnum4, hfm14, hfm4_ite⟩
+    b4, hmf4, hmf4.hdr hhdr, hrr4, by simpa using hfm4_ite (aInH P base + h) (by wram_omega),
+    mnum4, hfm14, hfm4_ite, fun a _ => hfm14 a (by wram_omega) (by wram_omega)⟩
 
 /-- Execution certificate for `addToHCode`: inserts alive non-`H` edge `h = (u, v)` into `H`,
 pushes `u` and `v` onto the overfull stacks in `≤ 200` `Basis.standard` steps while preserving
@@ -2022,7 +1862,8 @@ theorem exec_addToHCode {P : Params} {w base h u v : ℕ}
       (∀ v' < P.nR, y.mem (aInScR P base + v') = x.mem (aInScR P base + v')) ∧
       (x.mem (aDegHL P base + u) + x.mem (aDegHR P base + v) < P.betaScan →
         320 + memPotMaint P base y.mem ≤ memPotMaint P base x.mem) := by
-  have hfit := edcs_fit_all hw
+  have hfk := fits_aHK hw
+  have hbeta := P.hBeta
   have hu_lt : u < P.nL := hu_eq ▸ (hp.ends_lt ⟨h, hh_lt⟩ hal).1
   have hv_lt : v < P.nR := hv_eq ▸ (hp.ends_lt ⟨h, hh_lt⟩ hal).2
   have hnumH_lt : x.mem (base + sNumH) < x.mem (base + sNumG) := by
@@ -2031,213 +1872,150 @@ theorem exec_addToHCode {P : Params} {w base h u v : ℕ}
     · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
       exact hs.inH_alive k hk
     · have := hsub (Finset.mem_filter.mpr ⟨Finset.mem_univ ⟨h, hh_lt⟩, hal⟩)
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at this; omega
-  have hnumH_le_m : x.mem (base + sNumH) < P.maxEdges :=
-    lt_of_lt_of_le hnumH_lt (by rw [hp.numG_eq]; exact (Finset.card_le_univ _).trans_eq (by simp))
-  -- Steps 1-2: storeArr pInH rH rOne; sNumH ← sNumH + 1
-  obtain ⟨x4, he14, b4, hmf4, hhdr4, hrr4, minH4, mnum4, hfm14, _⟩ :=
-    exec_updateInH_numH_step true hw hb h0 h1 hh_reg hhdr hh_lt
-      (by simp only [↓reduceIte]
-          exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega))
-  -- Step 3: adjHAddSideCode Left
-  have hadjL4 : AdjSideInv P.nL P.maxEdges P.betaScan (fun t => x4.mem (aAdjHL P base + t))
-      (fun k => x4.mem (aPosHL P base + k)) (fun u' => x4.mem (aDegHL P base + u'))
-      (fun u' => x4.mem (aScanDegL P base + u')) (fun k => x.mem (aUEnd P base + k))
-      (fun k => x.mem (aInH P base + k)) := by
-    have hL := hs.adjLeft hp
-    convert hL using 1 <;> funext t <;> exact hfm14 _ (by edcs_addr) (by edcs_addr)
-  have hactL4 : ActInv P.nL (x4.mem (base + sActLCnt)) (fun i => x4.mem (aActL P base + i))
-      (fun u' => x4.mem (aActLPos P base + u')) (fun u' => x4.mem (aDegHL P base + u')) := by
-    have hA := hs.actLeft
-    rw [hfm14 _ (by edcs_addr) (by edcs_addr)]
-    convert hA using 1 <;> funext t <;> exact hfm14 _ (by edcs_addr) (by edcs_addr)
-  obtain ⟨x5, e5, b5, rr5, hadjL5, hactL5, hdu5, hscu5, hdL_oth5, fm5⟩ :=
-    exec_adjHAddSideCode (w := w) (base := base) (degPtr := pDegHL) (posPtr := pPosHL)
-      (adjPtr := pAdjHL) (actPtr := pActL) (actPosPtr := pActLPos) (actCntSlot := sActLCnt)
-      (scanPtr := pScanDegL) (cap := P.nL) (maxE := P.maxEdges) (betaScan := P.betaScan)
-      (v := u) (h := h) (dB := aDegHL P base) (pB := aPosHL P base) (adjB := aAdjHL P base)
-      (aB := aActL P base) (apB := aActLPos P base) (scB := aScanDegL P base) (vReg := rU)
-      (by decide) b4 ((hrr4 rOne (by decide) (by decide)).trans h1)
-      ((hrr4 rU (by decide) (by decide)).trans hu_reg)
-      ((hrr4 rH (by decide) (by decide)).trans hh_reg)
-      ((hrr4 rBetaScan (by decide) (by decide)).trans hbs_reg)
-      hu_lt hh_lt (by rw [hfm14 _ (by edcs_addr) (by edcs_addr)]; exact hdu_lt) hu_eq hin0
-      ⟨hhdr4.ptr_eq (by decide) (by decide) rfl, hhdr4.ptr_eq (by decide) (by decide) rfl,
-       hhdr4.ptr_eq (by decide) (by decide) rfl, hhdr4.ptr_eq (by decide) (by decide) rfl,
-       hhdr4.ptr_eq (by decide) (by decide) rfl, hhdr4.ptr_eq (by decide) (by decide) rfl⟩
-      (edcs_adjL_disj P base).1 (edcs_adjL_disj P base).2.1 (edcs_adjL_disj P base).2.2
-      hadjL4 hactL4
-      (fun s hs' => by
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-        rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> exact hfit.1 _ (by decide))
-      ⟨hfit.2.1, hfit.2.2.1, hfit.2.2.2.1, hfit.2.2.2.2.1, hfit.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
-  have hslotL_lt : u * P.betaScan + x4.mem (aDegHL P base + u) < P.nL * P.betaScan := by
-    have h1' : (u + 1) * P.betaScan ≤ P.nL * P.betaScan := Nat.mul_le_mul_right _ hu_lt
-    have h2' : (u + 1) * P.betaScan = u * P.betaScan + P.betaScan := Nat.add_one_mul _ _
-    have h3' : x4.mem (aDegHL P base + u) < P.betaScan := by
-      rw [hfm14 _ (by edcs_addr) (by edcs_addr)]; exact hdu_lt
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at this
+      omega
+  have hnumH_le_m : x.mem (base + sNumH) < P.maxEdges := by
+    have hle : x.mem (base + sNumG) ≤ P.maxEdges := by
+      rw [hp.numG_eq]
+      exact (Finset.card_le_univ _).trans_eq (by simp)
     omega
-  set dL4 := x4.mem (aDegHL P base + u) with hdL4_def
-  have hmf5 : MaintFrame P base x.mem x5.mem := hmf4.trans (fun a ha =>
-    fm5 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩)))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))))
+  -- Steps 1-2: storeArr pInH rH rOne; sNumH ← sNumH + 1
+  obtain ⟨x4, he14, b4, hmf4, hhdr4, hrr4, minH4, mnum4, hfm14, _, hfm14_arr⟩ :=
+    exec_updateInH_numH_step true hw hb h0 h1 hh_reg hhdr hh_lt (by
+      simp only [↓reduceIte]
+      wram_omega)
+  -- Steps 3-4: adjHAddSideCode Left and Right
+  have hadd_side (isLeft : Bool) {s : Data 48} (bs : s.regs rBase = base)
+      (hrrs : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → s.regs i = x.regs i)
+      (hhdrs : HdrInv P base s.mem)
+      (hadj_s : AdjSideInv (if isLeft then P.nL else P.nR) P.maxEdges P.betaScan
+        (fun t => s.mem ((if isLeft then aAdjHL P base else aAdjHR P base) + t))
+        (fun k => s.mem ((if isLeft then aPosHL P base else aPosHR P base) + k))
+        (fun u' => s.mem ((if isLeft then aDegHL P base else aDegHR P base) + u'))
+        (fun u' => s.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + u'))
+        (fun k => x.mem ((if isLeft then aUEnd P base else aVEnd P base) + k))
+        (fun k => x.mem (aInH P base + k)))
+      (hact_s : ActInv (if isLeft then P.nL else P.nR)
+        (s.mem (base + if isLeft then sActLCnt else sActRCnt))
+        (fun i => s.mem ((if isLeft then aActL P base else aActR P base) + i))
+        (fun u' => s.mem ((if isLeft then aActLPos P base else aActRPos P base) + u'))
+        (fun u' => s.mem ((if isLeft then aDegHL P base else aDegHR P base) + u')))
+      (hd_lt : s.mem ((if isLeft then aDegHL P base else aDegHR P base) +
+        (if isLeft then u else v)) < P.betaScan) :=
+    let hdisj := edcs_adj_disj isLeft hhdrs
+    exec_adjHAddSideCode (w := w) (v := if isLeft then u else v)
+      (vReg := if isLeft then rU else rV)
+      (by cases isLeft <;> decide) bs
+      ((hrrs rOne (by decide) (by decide) (by decide) (by decide)).trans h1)
+      (by
+        cases isLeft
+        · exact (hrrs rV (by decide) (by decide) (by decide) (by decide)).trans hv_reg
+        · exact (hrrs rU (by decide) (by decide) (by decide) (by decide)).trans hu_reg)
+      ((hrrs rH (by decide) (by decide) (by decide) (by decide)).trans hh_reg)
+      ((hrrs rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs_reg)
+      (by cases isLeft <;> assumption) hh_lt hd_lt (by cases isLeft <;> assumption) hin0
+      hdisj.1 hdisj.2.1 hdisj.2.2.1 hdisj.2.2.2 hadj_s hact_s
+      (fun t ht => fits_hdr hw (by
+        cases isLeft <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, Finset.mem_insert,
+            Finset.mem_singleton] at ht <;> wram_omega))
+      (by
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+          exact ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega, by wram_omega,
+            by wram_omega, by wram_omega, by wram_omega⟩)
+  have hside_frame (isLeft : Bool) {s s' : Data 48}
+      (hmfs : MaintFrame P base x.mem s.mem)
+      (hslot : (if isLeft then u else v) * P.betaScan +
+        s.mem ((if isLeft then aDegHL P base else aDegHR P base) +
+          (if isLeft then u else v)) < (if isLeft then P.nL else P.nR) * P.betaScan)
+      (fm : ∀ a, a ≠ base + (if isLeft then sActLCnt else sActRCnt) →
+        a ≠ (if isLeft then aPosHL P base else aPosHR P base) + h →
+        a ≠ (if isLeft then aAdjHL P base else aAdjHR P base) +
+          ((if isLeft then u else v) * P.betaScan +
+            s.mem ((if isLeft then aDegHL P base else aDegHR P base) +
+              (if isLeft then u else v))) →
+        a ≠ (if isLeft then aDegHL P base else aDegHR P base) + (if isLeft then u else v) →
+        a ≠ (if isLeft then aScanDegL P base else aScanDegR P base) + (if isLeft then u else v) →
+        (∀ i < (if isLeft then P.nL else P.nR),
+          a ≠ (if isLeft then aActL P base else aActR P base) + i) →
+        a ≠ (if isLeft then aActLPos P base else aActRPos P base) + (if isLeft then u else v) →
+        s'.mem a = s.mem a) :
+      (∀ a, a ≠ base + (if isLeft then sActLCnt else sActRCnt) →
+        (a < (if isLeft then aPosHL P base else aPosHR P base) ∨
+          (if isLeft then aPosHR P base else aPosHR P base + P.maxEdges) ≤ a) →
+        (a < (if isLeft then aDegHL P base else aDegHR P base) ∨
+          (if isLeft then aMatchL P base else aMatchR P base) ≤ a) →
+        (a < (if isLeft then aAdjHL P base else aAdjHR P base) ∨
+          (if isLeft then aAdjHR P base else aHK P base) ≤ a) → s'.mem a = s.mem a) ∧
+      MaintFrame P base x.mem s'.mem := by
+    have hf : ∀ a, a ≠ base + (if isLeft then sActLCnt else sActRCnt) →
+        (a < (if isLeft then aPosHL P base else aPosHR P base) ∨
+          (if isLeft then aPosHR P base else aPosHR P base + P.maxEdges) ≤ a) →
+        (a < (if isLeft then aDegHL P base else aDegHR P base) ∨
+          (if isLeft then aMatchL P base else aMatchR P base) ≤ a) →
+        (a < (if isLeft then aAdjHL P base else aAdjHR P base) ∨
+          (if isLeft then aAdjHR P base else aHK P base) ≤ a) → s'.mem a = s.mem a := by
+      intro a h1' h2' h3' h4'
+      cases isLeft <;>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h1' h2' h3' h4' hslot fm ⊢ <;>
+        exact fm a h1' (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+          (fun _ _ => by wram_omega) (by wram_omega)
+    refine ⟨hf, hmfs.trans fun a ha => ?_⟩
+    cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hf <;>
+      exact hf a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+  have hadjL4 := (hs.adjLeft hp).of_eq (fun _ _ => hfm14_arr _ (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega)) (fun _ _ => hfm14_arr _ (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega)) (fun _ _ => rfl) (fun _ _ => rfl)
+  have hactL4 := hs.actLeft.of_eq (hfm14 _ (by wram_omega) (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega)) (fun _ _ => hfm14_arr _ (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega))
+  have hdu4_lt : x4.mem (aDegHL P base + u) < P.betaScan :=
+    (hfm14_arr (aDegHL P base + u) (by wram_omega)).symm ▸ hdu_lt
+  obtain ⟨x5, e5, b5, rr5, hadjL5, hactL5, hdu5, hscu5, hdL_oth5, fm5⟩ :=
+    hadd_side true b4 (fun i h1' h2' _ _ => hrr4 i h1' h2') hhdr4 hadjL4 hactL4 hdu4_lt
+  obtain ⟨hf54, hmf5⟩ := hside_frame true hmf4 (by
+    simp only [↓reduceIte]
+    stride_omega) fm5
+  simp only [↓reduceIte] at hdu5 hscu5 hdL_oth5 hf54
   have hhdr5 : HdrInv P base x5.mem := hmf5.hdr hhdr
-  have hfm_to5 : ∀ a, a ≠ base + sActLCnt → a ≠ aPosHL P base + h →
-      a ≠ aAdjHL P base + (u * P.betaScan + dL4) →
-      a ≠ aDegHL P base + u → a ≠ aScanDegL P base + u →
-      (∀ i < P.nL, a ≠ aActL P base + i) → a ≠ aActLPos P base + u →
-      a ≠ aInH P base + h → a ≠ base + sNumH → x5.mem a = x.mem a :=
-    fun a h1' h2' h3' h4' h5' h6' h7' h8' h9' =>
-      (fm5 a h1' h2' h3' h4' h5' h6' h7').trans (hfm14 a h8' h9')
-  -- Step 4: adjHAddSideCode Right
-  have hadjR5 := (hs.adjRight hp).of_eq
-    (fun t ht =>
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun k hk =>
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' =>
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' =>
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun _ _ => rfl) (fun _ _ => rfl)
-  have hactR5 := hs.actRight.of_eq
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun i hi =>
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' =>
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' =>
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-  have hdv5_eq : x5.mem (aDegHR P base + v) = x.mem (aDegHR P base + v) :=
-    hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
   have hrr5 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 →
       x5.regs i = x.regs i := fun i h1' h2' h3' h4' =>
     (rr5 i h1' h2' h3' h4').trans (hrr4 i h1' h2')
+  clear fm5 hadjL4 hactL4 hdu4_lt hnumH_le_m b4 hrr4 rr5 hhdr4
+  have hfm_R5 : ∀ a, (base + sActRCnt = a ∨ (aPosHR P base ≤ a ∧ a < aInM P base) ∨
+      (aDegHR P base ≤ a ∧ a < aMatchR P base) ∨ (aAdjHR P base ≤ a ∧ a < aHK P base)) →
+      x5.mem a = x.mem a := fun a ha =>
+    (hf54 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      (hfm14 a (by wram_omega) (by wram_omega))
+  have hadjR5 := (hs.adjRight hp).of_eq (fun _ _ => hfm_R5 _ (by wram_omega))
+    (fun _ _ => hfm_R5 _ (by wram_omega)) (fun _ _ => hfm_R5 _ (by wram_omega))
+    (fun _ _ => hfm_R5 _ (by wram_omega)) (fun _ _ => rfl) (fun _ _ => rfl)
+  have hactR5 := hs.actRight.of_eq (hfm_R5 _ (Or.inl rfl))
+    (fun _ _ => hfm_R5 _ (by wram_omega)) (fun _ _ => hfm_R5 _ (by wram_omega))
+    (fun _ _ => hfm_R5 _ (by wram_omega))
+  have hdv5_eq : x5.mem (aDegHR P base + v) = x.mem (aDegHR P base + v) := hfm_R5 _ (by wram_omega)
+  have hdv5_lt : x5.mem (aDegHR P base + v) < P.betaScan := hdv5_eq.symm ▸ hdv_lt
   obtain ⟨x6, e6, b6, rr6, hadjR6, hactR6, hdv6, hscv6, hdR_oth6, fm6⟩ :=
-    exec_adjHAddSideCode (w := w) (base := base) (degPtr := pDegHR) (posPtr := pPosHR)
-      (adjPtr := pAdjHR) (actPtr := pActR) (actPosPtr := pActRPos) (actCntSlot := sActRCnt)
-      (scanPtr := pScanDegR) (cap := P.nR) (maxE := P.maxEdges) (betaScan := P.betaScan)
-      (v := v) (h := h) (dB := aDegHR P base) (pB := aPosHR P base) (adjB := aAdjHR P base)
-      (aB := aActR P base) (apB := aActRPos P base) (scB := aScanDegR P base) (vReg := rV)
-      (by decide) b5 ((hrr5 rOne (by decide) (by decide) (by decide) (by decide)).trans h1)
-      ((hrr5 rV (by decide) (by decide) (by decide) (by decide)).trans hv_reg)
-      ((hrr5 rH (by decide) (by decide) (by decide) (by decide)).trans hh_reg)
-      ((hrr5 rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs_reg)
-      hv_lt hh_lt (by rw [hdv5_eq]; exact hdv_lt) hv_eq hin0
-      ⟨hhdr5.ptr_eq (by decide) (by decide) rfl, hhdr5.ptr_eq (by decide) (by decide) rfl,
-       hhdr5.ptr_eq (by decide) (by decide) rfl, hhdr5.ptr_eq (by decide) (by decide) rfl,
-       hhdr5.ptr_eq (by decide) (by decide) rfl, hhdr5.ptr_eq (by decide) (by decide) rfl⟩
-      (edcs_adjR_disj P base).1 (edcs_adjR_disj P base).2.1 (edcs_adjR_disj P base).2.2
-      hadjR5 hactR5
-      (fun s hs' => by
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-        rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> exact hfit.1 _ (by decide))
-      ⟨hfit.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
-  have hslotR_lt : v * P.betaScan + x5.mem (aDegHR P base + v) < P.nR * P.betaScan := by
-    have h1' : (v + 1) * P.betaScan ≤ P.nR * P.betaScan := Nat.mul_le_mul_right _ hv_lt
-    have h2' : (v + 1) * P.betaScan = v * P.betaScan + P.betaScan := Nat.add_one_mul _ _
-    omega
-  set dR5 := x5.mem (aDegHR P base + v) with hdR5_def
-  have hmf6 : MaintFrame P base x.mem x6.mem := hmf5.trans (fun a ha =>
-    fm6 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by
-        edcs_addr, by edcs_addr⟩)))))))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩))))))))
+    hadd_side false b5 hrr5 hhdr5 hadjR5 hactR5 hdv5_lt
+  obtain ⟨hf65, hmf6⟩ := hside_frame false hmf5 (by
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    stride_omega) fm6
+  simp only [Bool.false_eq_true, ↓reduceIte] at hdv6 hscv6 hdR_oth6 hf65
   have hhdr6 : HdrInv P base x6.mem := hmf6.hdr hhdr
   have hrr6 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 →
       x6.regs i = x.regs i := fun i h1' h2' h3' h4' =>
     (rr6 i h1' h2' h3' h4').trans (hrr5 i h1' h2' h3' h4')
-  have hf65 : ∀ a, a ≠ base + sActRCnt → (a < aPosHR P base ∨ aPosHR P base + P.maxEdges ≤ a) →
-      (a < aDegHR P base ∨ aMatchR P base ≤ a) →
-      (a < aAdjHR P base ∨ aHK P base ≤ a) → x6.mem a = x5.mem a :=
-    fun a h1' h2' h3' h4' => fm6 a h1'
-      (ne_of_out h2' (by edcs_addr) (by edcs_addr))
-      (ne_of_out h4' (by edcs_addr) (by edcs_addr))
-      (ne_of_out h3' (by edcs_addr) (by edcs_addr))
-      (ne_of_out h3' (by edcs_addr) (by edcs_addr))
-      (fun i hi => ne_of_out h3' (by edcs_addr) (by edcs_addr))
-      (ne_of_out h3' (by edcs_addr) (by edcs_addr))
+  clear hadd_side hside_frame fm6 hadjR5 hactR5 hdv5_lt b5 rr6 hrr5 hhdr5
   have hfm_ov6 : ∀ a, (base + sOvLLen = a ∨ base + sOvRLen = a ∨ base + sScLLen = a ∨
       base + sScRLen = a ∨ (aOvStackL P base ≤ a ∧ a < aRightBase P base) ∨
-      (aOvStackR P base ≤ a ∧ a < aAdjHL P base)) → x6.mem a = x.mem a := by
-    intro a ha
-    have h65 : x6.mem a = x5.mem a := by
-      rcases ha with rfl | rfl | rfl | rfl | ⟨h1', h2'⟩ | ⟨h1', h2'⟩
-      · exact hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-          (by edcs_addr))
-      · exact hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-          (by edcs_addr))
-      · exact hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-          (by edcs_addr))
-      · exact hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-          (by edcs_addr))
-      · exact hf65 _ (by dsimp only [aOvStackL, aRightBase, aLeftBase] at h1' h2'; edcs_addr)
-          (Or.inr (by dsimp only [aOvStackL, aRightBase, aLeftBase] at h1' h2'; edcs_addr))
-          (Or.inl (by dsimp only [aOvStackL, aRightBase, aLeftBase] at h1' h2'; edcs_addr))
-          (Or.inl (by dsimp only [aOvStackL, aRightBase, aLeftBase] at h1' h2'; edcs_addr))
-      · exact hf65 _
-          (by dsimp only [aOvStackR, aAdjHL, aRightBase, aLeftBase] at h1' h2'; edcs_addr)
-          (Or.inr (by dsimp only [aOvStackR, aAdjHL, aRightBase, aLeftBase] at h1' h2'; edcs_addr))
-          (Or.inr (by dsimp only [aOvStackR, aAdjHL, aRightBase, aLeftBase] at h1' h2'; edcs_addr))
-          (Or.inl (by dsimp only [aOvStackR, aAdjHL, aRightBase, aLeftBase] at h1' h2'; edcs_addr))
-    rw [h65]
-    rcases ha with rfl | rfl | rfl | rfl | ⟨h1', h2'⟩ | ⟨h1', h2'⟩
-    · exact hfm_to5 _
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (fun i hi =>
-          by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-    · exact hfm_to5 _
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (fun i hi =>
-          by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-    · exact hfm_to5 _
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (fun i hi =>
-          by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-    · exact hfm_to5 _
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (fun i hi =>
-          by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-    · dsimp only [aOvStackL, aRightBase, aLeftBase] at h1' h2'
-      exact hfm_to5 _
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (fun i hi =>
-          by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-    · dsimp only [aOvStackR, aAdjHL, aRightBase, aLeftBase] at h1' h2'
-      exact hfm_to5 _
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (fun i hi =>
-          by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
+      (aOvStackR P base ≤ a ∧ a < aAdjHL P base)) → x6.mem a = x.mem a := fun a ha =>
+    (hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      ((hf54 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        (hfm14 a (by wram_omega) (by wram_omega)))
   -- Step 5: pushStackCode Left (ovStackL)
+  have _ := hs.ovLLen_le
   have hovL6 := hs.ovLStack.of_eq (hfm_ov6 _ (Or.inl rfl))
-    (fun i hi =>
-      hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))))
-    (fun u' hu' =>
-      hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))))
+    (fun _ _ => hfm_ov6 _ (by wram_omega)) (fun _ _ => hfm_ov6 _ (by wram_omega))
   obtain ⟨x7, e7, b7, rr7, hovL7, hinOvL_u7, hovLLen7, fm7⟩ := exec_pushStackCode (w := w)
     (base := base) (flagPtrSlot := pInOvL) (stackPtrSlot := pOvStackL) (lenSlot := sOvLLen)
     (cap := P.nL) (v := u) (sBase := aOvStackL P base) (fBase := aInOvL P base) (vReg := rU)
@@ -2245,37 +2023,30 @@ theorem exec_addToHCode {P : Params} {w base h u v : ℕ}
     ((hrr6 rOne (by decide) (by decide) (by decide) (by decide)).trans h1)
     ((hrr6 rU (by decide) (by decide) (by decide) (by decide)).trans hu_reg) hu_lt
     (hhdr6.ptr_eq (by decide) (by decide) rfl) (hhdr6.ptr_eq (by decide) (by decide) rfl)
-    (fun a b ha hb => by edcs_addr) (fun a ha => ⟨by edcs_addr, by edcs_addr⟩)
-    (fun a ha =>
-      ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩)
-    hovL6 ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-    ⟨hfit.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.1⟩
-  have hmf7 : MaintFrame P base x.mem x7.mem := hmf6.trans (fun a ha =>
-    fm7 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩))))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
+    (edcs_workStack_disj P base).1.1.1 (edcs_workStack_disj P base).1.1.2.1
+    (edcs_workStack_disj P base).1.1.2.2
+    hovL6 ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩
+    ⟨by wram_omega, by wram_omega⟩
+  have hmf7 : MaintFrame P base x.mem x7.mem := hmf6.trans fun a ha =>
+    fm7 a (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega)
   have hhdr7 : HdrInv P base x7.mem := hmf7.hdr hhdr
   have hrr7 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 →
       x7.regs i = x.regs i := fun i h1' h2' h3' h4' =>
     (rr7 i h1' h2').trans (hrr6 i h1' h2' h3' h4')
   have hf76 : ∀ a, a ≠ base + sOvLLen → a ≠ aInOvL P base + u →
       (a < aOvStackL P base ∨ aInOvL P base ≤ a) → x7.mem a = x6.mem a :=
-    fun a h1' h2' h3' => fm7 a h1' h2' (fun i hi => ne_of_out h3' (by edcs_addr) (by edcs_addr))
+    fun a h1' h2' h3' => fm7 a h1' h2' (fun _ _ => by wram_omega)
+  clear hovL6 b6 rr7 hrr6 hhdr6 fm7
+  have hf76_out : ∀ a, (a < base + sOvLLen ∨ (base + sOvRLen ≤ a ∧ a < aOvStackL P base) ∨
+      aScStackL P base ≤ a) → x7.mem a = x6.mem a := fun a ha =>
+    hf76 a (by wram_omega) (by wram_omega) (by wram_omega)
   -- Step 6: pushStackCode Right (ovStackR)
   have hfm_ovR7 : ∀ a, (base + sOvRLen = a ∨
-      (aOvStackR P base ≤ a ∧ a < aScStackR P base)) → x7.mem a = x.mem a := fun a ha => by
-    rcases ha with rfl | ⟨h1', h2'⟩
-    · exact (hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        (hfm_ov6 _ (Or.inr (Or.inl rfl)))
-    · have h1'' : aOvStackR P base ≤ a := h1'; have h2'' : a < aScStackR P base := h2'
-      dsimp only [aOvStackR, aScStackR, aRightBase, aLeftBase] at h1' h2'
-      exact (hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-        (hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨h1'', by edcs_addr⟩))))))
+      (aOvStackR P base ≤ a ∧ a < aScStackR P base)) → x7.mem a = x.mem a := fun a ha =>
+    (hf76_out a (by wram_omega)).trans (hfm_ov6 a (by wram_omega))
+  have _ := hs.ovRLen_le
   have hovR7 := hs.ovRStack.of_eq (hfm_ovR7 _ (Or.inl rfl))
-    (fun i hi => hfm_ovR7 _ (Or.inr ⟨by edcs_addr, by edcs_addr⟩))
-    (fun v' hv' => hfm_ovR7 _ (Or.inr ⟨by edcs_addr, by edcs_addr⟩))
+    (fun _ _ => hfm_ovR7 _ (by wram_omega)) (fun _ _ => hfm_ovR7 _ (by wram_omega))
   obtain ⟨y, e8, by_, rry, hovRy, hinOvR_vy, hovRLeny, fmy⟩ := exec_pushStackCode (w := w)
     (base := base) (flagPtrSlot := pInOvR) (stackPtrSlot := pOvStackR) (lenSlot := sOvRLen)
     (cap := P.nR) (v := v) (sBase := aOvStackR P base) (fBase := aInOvR P base) (vReg := rV)
@@ -2283,159 +2054,149 @@ theorem exec_addToHCode {P : Params} {w base h u v : ℕ}
     ((hrr7 rOne (by decide) (by decide) (by decide) (by decide)).trans h1)
     ((hrr7 rV (by decide) (by decide) (by decide) (by decide)).trans hv_reg) hv_lt
     (hhdr7.ptr_eq (by decide) (by decide) rfl) (hhdr7.ptr_eq (by decide) (by decide) rfl)
-    (fun a b ha hb => by edcs_addr) (fun a ha => ⟨by edcs_addr, by edcs_addr⟩)
-    (fun a ha =>
-      ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩)
-    hovR7 ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-    ⟨hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+    (edcs_workStack_disj P base).1.2.1 (edcs_workStack_disj P base).1.2.2.1
+    (edcs_workStack_disj P base).1.2.2.2
+    hovR7 ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩
+    ⟨by wram_omega, by wram_omega⟩
   have he_exec : ExecWithin w addToHCode x y 200 :=
     (he14 (e5.seq (e6.seq (e7.seq e8)))).mono (by omega)
-  clear he14 e5 e6 e7 e8
-  have hmfy : MaintFrame P base x.mem y.mem := hmf7.trans (fun a ha =>
-    fmy a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by
-        edcs_addr, by edcs_addr⟩))))))))
+  have hmfy : MaintFrame P base x.mem y.mem := hmf7.trans fun a ha =>
+    fmy a (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega)
   have hfy7 : ∀ a, a ≠ base + sOvRLen → a ≠ aInOvR P base + v →
       (a < aOvStackR P base ∨ aInOvR P base ≤ a) → y.mem a = x7.mem a :=
-    fun a h1' h2' h3' => fmy a h1' h2' (fun i hi => ne_of_out h3' (by edcs_addr) (by edcs_addr))
+    fun a h1' h2' h3' => fmy a h1' h2' (fun _ _ => by wram_omega)
+  clear he14 e5 e6 e7 e8 hw hfk hbeta hb h0 h1 hh_reg hu_reg hv_reg hbs_reg hhdr hp
+    b7 hovR7 hhdr7 hmf4 hmf5 hmf6 hmf7 fmy hdu_lt hdv_lt hu_eq hv_eq
+  have hfy7_out : ∀ a, (a < base + sOvRLen ∨ (base + sScLLen ≤ a ∧ a < aOvStackR P base) ∨
+      aScStackR P base ≤ a) → y.mem a = x7.mem a := fun a ha =>
+    hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)
+  have hy4 : ∀ a, (a = base + sNumH ∨ (aInH P base ≤ a ∧ a < aPosHL P base)) →
+      y.mem a = x4.mem a := fun a ha =>
+    (hfy7_out a (by wram_omega)).trans ((hf76_out a (by wram_omega)).trans
+      ((hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        (hf54 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega))))
   have hinH_y : ∀ k < P.maxEdges, y.mem (aInH P base + k) =
       Function.update (fun k => x.mem (aInH P base + k)) h 1 k := by
     intro k hk
-    have h1' : y.mem (aInH P base + k) = x4.mem (aInH P base + k) :=
-      (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          ((hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))
-            (Or.inl (by edcs_addr))).trans
-            (fm5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-              (fun i hi => by edcs_addr) (by edcs_addr))))
-    rw [h1']
+    rw [hy4 _ (by wram_omega)]
     by_cases hkh : k = h
     · subst hkh
       simp only [Function.update_self]
       exact minH4
-    · simp only [Function.update_of_ne hkh]; exact hfm14 _ (by omega) (by edcs_addr)
+    · simp only [Function.update_of_ne hkh]
+      exact hfm14 _ (by omega) (by wram_omega)
   have hnumH_y : y.mem (base + sNumH) = x.mem (base + sNumH) + 1 :=
-    (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-      ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf65 _ (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))
-          (Or.inl (by edcs_addr))).trans
-          ((fm5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-            (fun i hi => by edcs_addr) (by edcs_addr)).trans mnum4)))
+    (hy4 _ (Or.inl rfl)).trans mnum4
   have hnumH_card : y.mem (base + sNumH) =
       (Finset.univ.filter fun k : Fin P.maxEdges => y.mem (aInH P base + k.val) = 1).card := by
     rw [hnumH_y, hs.numH_eq]
     have hset : (Finset.univ.filter fun k : Fin P.maxEdges => y.mem (aInH P base + k.val) = 1) =
         insert ⟨h, hh_lt⟩ (Finset.univ.filter fun k : Fin P.maxEdges =>
           x.mem (aInH P base + k.val) = 1) := by
-      ext k; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
         Fin.ext_iff, hinH_y k.val k.isLt]
       by_cases hkh : k.val = h <;> simp [hkh]
     rw [hset, Finset.card_insert_of_notMem (by simp [hin0])]
   obtain ⟨hL_y5, hR_y6, hscL_eq, hscR_eq⟩ := addToH_region_frame hu_lt hv_lt hfy7 hf76 hf65 hfm_ov6
+  have _ := hovL7.len_le
+  have _ := hs.scLLen_le
+  have _ := hs.scRLen_le
   have hsub_y : SubgraphInv P base y.mem := edcs_sub_from_steps hs hh_lt hinH_y (Or.inr rfl)
     (fun _ => hal) hnumH_card hmfy hL_y5 hR_y6 hadjL5 hadjR6 hactL5 hactR6
-    (hovL7.of_eq (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)))
-      (fun i hi => hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)))
-      (fun u' hu' => hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))))
+    (hovL7.of_eq (hfy7_out _ (by wram_omega))
+      (fun _ _ => hfy7_out _ (by wram_omega)) (fun _ _ => hfy7_out _ (by wram_omega)))
     hovRy
     (hs.scLStack.of_eq (hscL_eq _ (Or.inl rfl))
-      (fun i hi => hscL_eq _ (Or.inr ⟨by edcs_addr, by edcs_addr⟩))
-      (fun u' hu' => hscL_eq _ (Or.inr ⟨by edcs_addr, by edcs_addr⟩)))
+      (fun _ _ => hscL_eq _ (by wram_omega)) (fun _ _ => hscL_eq _ (by wram_omega)))
     (hs.scRStack.of_eq (hscR_eq _ (Or.inl rfl))
-      (fun i hi => hscR_eq _ (Or.inr ⟨by edcs_addr, by edcs_addr⟩))
-      (fun v' hv' => hscR_eq _ (Or.inr ⟨by edcs_addr, by edcs_addr⟩)))
+      (fun _ _ => hscR_eq _ (by wram_omega)) (fun _ _ => hscR_eq _ (by wram_omega)))
+  clear hadjL5 hadjR6 hactL5 hactR6 hovL7 hovRy hnumH_card hf54 hf65 hfm14 mnum4 minH4 hy4 hal hin0
   -- Degree, scanDeg, and stack summaries
+  have hdegL_y5 : ∀ u' < P.nL, y.mem (aDegHL P base + u') = x5.mem (aDegHL P base + u') :=
+    fun _ _ => hL_y5 _ (by wram_omega)
+  have hscanL_y5 : ∀ u' < P.nL, y.mem (aScanDegL P base + u') = x5.mem (aScanDegL P base + u') :=
+    fun _ _ => hL_y5 _ (by wram_omega)
+  have hdegR_y6 : ∀ v' < P.nR, y.mem (aDegHR P base + v') = x6.mem (aDegHR P base + v') :=
+    fun _ _ => hR_y6 _ (by wram_omega)
+  have hscanR_y6 : ∀ v' < P.nR, y.mem (aScanDegR P base + v') = x6.mem (aScanDegR P base + v') :=
+    fun _ _ => hR_y6 _ (by wram_omega)
+  have hdegL_4 : ∀ u' < P.nL, x4.mem (aDegHL P base + u') = x.mem (aDegHL P base + u') :=
+    fun _ _ => hfm14_arr _ (by wram_omega)
+  have hscanL_4 : ∀ u' < P.nL, x4.mem (aScanDegL P base + u') = x.mem (aScanDegL P base + u') :=
+    fun _ _ => hfm14_arr _ (by wram_omega)
+  have hscanR_5 : ∀ v' < P.nR, x5.mem (aScanDegR P base + v') = x.mem (aScanDegR P base + v') :=
+    fun _ _ => hfm_R5 _ (by wram_omega)
+  have hdegR_5 : ∀ v' < P.nR, x5.mem (aDegHR P base + v') = x.mem (aDegHR P base + v') :=
+    fun _ _ => hfm_R5 _ (by wram_omega)
   have hdu_y : y.mem (aDegHL P base + u) = x.mem (aDegHL P base + u) + 1 := by
-    rw [hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hdu5, hdL4_def,
-      hfm14 _ (by edcs_addr) (by edcs_addr)]
+    rw [hdegL_y5 u hu_lt, hdu5, hdegL_4 u hu_lt]
   have hdv_y : y.mem (aDegHR P base + v) = x.mem (aDegHR P base + v) + 1 := by
-    rw [hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hdv6, hdv5_eq]
+    rw [hdegR_y6 v hv_lt, hdv6, hdv5_eq]
   have hdL_oth_y : ∀ u' < P.nL, u' ≠ u → y.mem (aDegHL P base + u') = x.mem (aDegHL P base + u') :=
-    fun u' hu' hne => by
-      rw [hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))),
-        (hdL_oth5 u' hu' hne).1, hfm14 _ (by edcs_addr) (by edcs_addr)]
+    fun u' hu' hne => by rw [hdegL_y5 u' hu', (hdL_oth5 u' hu' hne).1, hdegL_4 u' hu']
   have hdR_oth_y : ∀ v' < P.nR, v' ≠ v → y.mem (aDegHR P base + v') = x.mem (aDegHR P base + v') :=
-    fun v' hv' hne => by
-      rw [hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))),
-        (hdR_oth6 v' hv' hne).1,
-        hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)]
-  have hscL_y : ∀ u' < P.nL, x.mem (aScanDegL P base + u') ≤ y.mem (aScanDegL P base + u') ∧
-      y.mem (aScanDegL P base + u') - y.mem (aDegHL P base + u') ≤
-        x.mem (aScanDegL P base + u') - x.mem (aDegHL P base + u') := by
-    intro u' hu'
-    by_cases heq : u' = u
+    fun v' hv' hne => by rw [hdegR_y6 v' hv', (hdR_oth6 v' hv' hne).1, hdegR_5 v' hv']
+  have hsc_y {cap v0 dB scB : ℕ}
+      (hge : x.mem (dB + v0) ≤ x.mem (scB + v0))
+      (hd0 : y.mem (dB + v0) = x.mem (dB + v0) + 1)
+      (hsc0 : y.mem (scB + v0) = max (x.mem (scB + v0)) (x.mem (dB + v0) + 1))
+      (hoth : ∀ w' < cap, w' ≠ v0 →
+        y.mem (dB + w') = x.mem (dB + w') ∧ y.mem (scB + w') = x.mem (scB + w')) :
+      ∀ w' < cap, x.mem (scB + w') ≤ y.mem (scB + w') ∧
+        y.mem (scB + w') - y.mem (dB + w') ≤ x.mem (scB + w') - x.mem (dB + w') := by
+    intro w' hw'
+    by_cases heq : w' = v0
     · subst heq
-      have hsc := hs.scanDegL_ge ⟨u', hu'⟩
-      have hsc_eq : y.mem (aScanDegL P base + u') =
-          max (x.mem (aScanDegL P base + u')) (x.mem (aDegHL P base + u') + 1) := by
-        rw [hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hscu5, hdL4_def,
-          hfm14 _ (by edcs_addr) (by edcs_addr), hfm14 _ (by edcs_addr) (by edcs_addr)]
-      rw [hsc_eq, hdu_y]; omega
-    · have h1' : y.mem (aScanDegL P base + u') = x.mem (aScanDegL P base + u') := by
-        rw [hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))),
-          (hdL_oth5 u' hu' heq).2, hfm14 _ (by edcs_addr) (by edcs_addr)]
-      rw [h1', hdL_oth_y u' hu' heq]; exact ⟨le_refl _, le_refl _⟩
-  have hscR_y : ∀ v' < P.nR, x.mem (aScanDegR P base + v') ≤ y.mem (aScanDegR P base + v') ∧
-      y.mem (aScanDegR P base + v') - y.mem (aDegHR P base + v') ≤
-        x.mem (aScanDegR P base + v') - x.mem (aDegHR P base + v') := by
-    intro v' hv'
-    by_cases heq : v' = v
-    · subst heq
-      have hsc := hs.scanDegR_ge ⟨v', hv'⟩
-      have hsc_eq : y.mem (aScanDegR P base + v') =
-          max (x.mem (aScanDegR P base + v')) (x.mem (aDegHR P base + v') + 1) := by
-        rw [hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hscv6, hdv5_eq,
-          hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-            (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)]
-      rw [hsc_eq, hdv_y]; omega
-    · have h1' : y.mem (aScanDegR P base + v') = x.mem (aScanDegR P base + v') := by
-        rw [hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))),
-          (hdR_oth6 v' hv' heq).2,
-          hfm_to5 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-            (fun i hi => by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)]
-      rw [h1', hdR_oth_y v' hv' heq]; exact ⟨le_refl _, le_refl _⟩
+      omega
+    · obtain ⟨h1', h2'⟩ := hoth w' hw' heq
+      rw [h1', h2']
+      exact ⟨le_refl _, le_refl _⟩
+  have hscL_y := hsc_y (cap := P.nL) (v0 := u) (dB := aDegHL P base) (scB := aScanDegL P base)
+    (hs.scanDegL_ge ⟨u, hu_lt⟩) hdu_y
+    (by rw [hscanL_y5 u hu_lt, hscu5, hscanL_4 u hu_lt, hdegL_4 u hu_lt])
+    (fun u' hu' hne => ⟨hdL_oth_y u' hu' hne, by
+      rw [hscanL_y5 u' hu', (hdL_oth5 u' hu' hne).2, hscanL_4 u' hu']⟩)
+  have hscR_y := hsc_y (cap := P.nR) (v0 := v) (dB := aDegHR P base) (scB := aScanDegR P base)
+    (hs.scanDegR_ge ⟨v, hv_lt⟩) hdv_y
+    (by rw [hscanR_y6 v hv_lt, hscv6, hdv5_eq, hscanR_5 v hv_lt])
+    (fun v' hv' hne => ⟨hdR_oth_y v' hv' hne, by
+      rw [hscanR_y6 v' hv', (hdR_oth6 v' hv' hne).2, hscanR_5 v' hv']⟩)
   have hinOvL_y : ∀ u' < P.nL, x.mem (aInOvL P base + u') = 1 → y.mem (aInOvL P base + u') = 1 := by
     intro u' hu' h1'
     by_cases heq : u' = u
     · subst heq
-      exact (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans hinOvL_u7
-    · rw [hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)),
-        hf76 _ (by edcs_addr) (by omega) (Or.inr (by edcs_addr)),
-        hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))]
+      exact (hfy7_out _ (by wram_omega)).trans hinOvL_u7
+    · rw [hfy7_out _ (by wram_omega), hf76 _ (by wram_omega) (by omega) (by wram_omega),
+        hfm_ov6 _ (by wram_omega)]
       exact h1'
   have hinOvR_y : ∀ v' < P.nR, x.mem (aInOvR P base + v') = 1 → y.mem (aInOvR P base + v') = 1 := by
     intro v' hv' h1'
     by_cases heq : v' = v
-    · subst heq; exact hinOvR_vy
-    · rw [hfy7 _ (by edcs_addr) (by omega) (Or.inr (by edcs_addr)),
-        hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)),
-        hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩)))))]
+    · subst heq
+      exact hinOvR_vy
+    · rw [hfy7 _ (by wram_omega) (by omega) (by wram_omega),
+        hf76_out _ (by wram_omega), hfm_ov6 _ (by wram_omega)]
       exact h1'
   have hinScL_y : ∀ u' < P.nL, y.mem (aInScL P base + u') = x.mem (aInScL P base + u') :=
-    fun u' hu' => (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-      ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-        (hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))))
+    fun _ _ => hscL_eq _ (by wram_omega)
   have hinScR_y : ∀ v' < P.nR, y.mem (aInScR P base + v') = x.mem (aInScR P base + v') :=
-    fun v' hv' => (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-      ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans
-        (hfm_ov6 _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩)))))))
+    fun _ _ => hscR_eq _ (by wram_omega)
   refine ⟨y, he_exec, by_, fun i h1' h2' h3' h4' => (rry i h1' h2').trans (hrr7 i h1' h2' h3' h4'),
-    hmfy, hsub_y, by rw [hinH_y h hh_lt]; simp, fun k hk hne => by rw [hinH_y k hk]; simp [hne],
+    hmfy, hsub_y, by simp [hinH_y h hh_lt], fun k hk hne => by simp [hinH_y k hk, hne],
     hdu_y, hdv_y, hdL_oth_y, hdR_oth_y, hscL_y, hscR_y,
-    (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans hinOvL_u7, hinOvR_vy,
+    (hfy7_out _ (by wram_omega)).trans hinOvL_u7, hinOvR_vy,
     hinOvL_y, hinOvR_y, hinScL_y, hinScR_y, ?_⟩
   -- Potential drop when degHL[u] + degHR[v] < betaScan
   intro hsum_lt
-  exact potMaint_addToH hu_lt hv_lt (hmfy _ (by unfold MaintMod; edcs_addr)) hnumH_y hnumH_lt
-    hdu_y hdv_y hdL_oth_y hdR_oth_y (fun u' hu' => (hscL_y u' hu').2) (fun v' hv' =>
-      (hscR_y v' hv').2)
-    (by rw [hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by
-      edcs_addr))]; rwa [hfm_ov6 _ (Or.inl rfl)] at hovLLen7)
-    (by rwa [hfm_ovR7 _ (Or.inl rfl)] at hovRLeny) (hscL_eq _ (Or.inl rfl))
-      (hscR_eq _ (Or.inl rfl)) hsum_lt
+  exact potMaint_addToH hu_lt hv_lt (hmfy _ (by wram_omega)) hnumH_y hnumH_lt
+    hdu_y hdv_y hdL_oth_y hdR_oth_y (fun u' hu' => (hscL_y u' hu').2)
+    (fun v' hv' => (hscR_y v' hv').2)
+    (by
+      rw [hfy7_out _ (by wram_omega)]
+      rwa [hfm_ov6 _ (Or.inl rfl)] at hovLLen7)
+    (by rwa [hfm_ovR7 _ (Or.inl rfl)] at hovRLeny)
+    (hscL_eq _ (Or.inl rfl)) (hscR_eq _ (Or.inl rfl)) hsum_lt
 
 /-- Pop top element from a `StackInv` stack into `dst` and clear its membership flag (`18` insts).
 -/
@@ -2477,10 +2238,7 @@ private theorem exec_popStackCode {w base flagPtr stackPtr lenSlot cap sB fB : �
     (slot := lenSlot) (dst := rVal) (by decide) hb hfit_s.2.2
   have h1_1 : x1.regs rOne = 1 := (rr1 rOne (by decide) (by decide)).trans h1
   have e2 : ExecWithin w (ram[ rVal ← rVal - rOne ] : Code .standard 48) x1
-      (x1.set rVal len') 1 := by
-    refine WP.execWithin ?_
-    have hf : Fits w len' := hfit_a.2.of_le (by omega)
-    wram_exec [rv1, h1_1, hf]; rfl
+      (x1.set rVal len') 1 := exec_subOne_step rv1 h1_1 (by fits)
   obtain ⟨x3, e3, rr3, ml3, fm3⟩ := exec_storeHdr_step (w := w) (base := base)
     (slot := lenSlot) (val := len') (src := rVal) (x := x1.set rVal len')
     (by decide) (by wram_simp [b1]) (by wram_simp) hfit_s.2.2
@@ -2491,17 +2249,18 @@ private theorem exec_popStackCode {w base flagPtr stackPtr lenSlot cap sB fB : �
   have hrv3 : x3.regs rVal = len' := (rr3 rVal (by decide)).trans (by wram_simp)
   obtain ⟨x4, e4, m4, b4, rv4, rr4⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := stackPtr) (idxVal := len') (dst := dst) (idx := rVal)
-    hdst.2.2.1 (by decide) b3 hrv3 hfit_s.2.1 (by rw [hps3]; exact hfit_a.2.of_le (by omega))
+    hdst.2.2.1 (by decide) b3 hrv3 hfit_s.2.1 (hps3.symm ▸ by fits)
   rw [hps3, fm3 _ (hdisj_len len' hlen'_cap).1.symm] at rv4
   have hpf4 : x4.mem (base + flagPtr) = fB :=
     (congrFun m4 _).trans ((fm3 _ (hdisj_ptrs v hv_lt).2.2.1.symm).trans hfB)
   have h0_4 : x4.regs rZero = 0 := by
     rw [rr4 rZero (by decide) hdst.2.2.2.1.symm, rr3 rZero (by decide)]
-    simp only [Data.set, Function.update_of_ne (show rZero ≠ rVal by decide)]
+    dsimp only [Data.set]
+    rw [Function.update_of_ne (by decide)]
     exact (rr1 rZero (by decide) (by decide)).trans h0
   obtain ⟨y, e5, by_, rry, mf5, fm5⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := flagPtr) (idxVal := v) (val := 0) (idx := dst) (src := rZero)
-    hdst.1 (by decide) b4 rv4 h0_4 hfit_s.1 (by rw [hpf4]; exact hfit_a.1.of_le (by omega))
+    hdst.1 (by decide) b4 rv4 h0_4 hfit_s.1 (hpf4.symm ▸ by fits)
   rw [hpf4] at mf5 fm5
   have hfm : ∀ a, a ≠ base + lenSlot → a ≠ fB + v → y.mem a = x.mem a := fun a h1' h2' =>
     (fm5 a h2').trans ((congrFun m4 a).trans (fm3 a h1'))
@@ -2512,52 +2271,42 @@ private theorem exec_popStackCode {w base flagPtr stackPtr lenSlot cap sB fB : �
     rw [hlen_y]
     have hs_eq : ∀ i < cap, y.mem (sB + i) = x.mem (sB + i) := fun i hi =>
       hfm _ (hdisj_len i hi).1.symm (hdisj_sf i v hi hv_lt)
-    refine ⟨by omega, fun i hi => ?_, fun i j hi hj => ?_, fun u hu => ?_⟩
-    · have hm := hs.mem_valid i (lt_trans hi hlen'_lt)
-      have hne : x.mem (sB + i) ≠ v := fun heq =>
-        absurd (hs.nodup i len' (lt_trans hi hlen'_lt) hlen'_lt heq) (by omega)
-      rw [hs_eq i (lt_of_lt_of_le hi (by omega)), hfm _ (hdisj_len _ hm.1).2.symm (by omega)]
-      exact hm
-    · rw [hs_eq i (lt_of_lt_of_le hi (by omega)), hs_eq j (lt_of_lt_of_le hj (by omega))]
-      exact hs.nodup i j (lt_trans hi hlen'_lt) (lt_trans hj hlen'_lt)
-    · by_cases huv : u = v
-      · subst huv; rw [mf5]
-        exact ⟨Or.inl rfl, ⟨fun hc => by omega, fun ⟨i, hi, heq⟩ => by
-          rw [hs_eq i (lt_of_lt_of_le hi (by omega))] at heq
-          exact absurd (hs.nodup i len' (lt_trans hi hlen'_lt) hlen'_lt heq) (by omega)⟩⟩
-      · rw [hfm _ (hdisj_len u hu).2.symm (by omega)]
-        refine ⟨(hs.flag_iff u hu).1, (hs.flag_iff u hu).2.trans ⟨?_, ?_⟩⟩
-        · rintro ⟨i, hi, heq⟩
-          have hil : i ≠ len' := fun h' => huv (by rw [← heq, h'])
-          exact ⟨i, by omega, (hs_eq i (lt_of_lt_of_le hi hs.len_le)).trans heq⟩
-        · rintro ⟨i, hi, heq⟩
-          rw [hs_eq i (lt_of_lt_of_le hi (by omega))] at heq
-          exact ⟨i, lt_trans hi hlen'_lt, heq⟩
+    exact {
+      len_le := by omega
+      mem_valid := fun i hi => by
+        have hm := hs.mem_valid i (lt_trans hi hlen'_lt)
+        have hne : x.mem (sB + i) ≠ v := fun heq =>
+          absurd (hs.nodup i len' (lt_trans hi hlen'_lt) hlen'_lt heq) (by omega)
+        rw [hs_eq i (lt_of_lt_of_le hi (by omega)), hfm _ (hdisj_len _ hm.1).2.symm (by omega)]
+        exact hm
+      nodup := fun i j hi hj => by
+        rw [hs_eq i (lt_of_lt_of_le hi (by omega)), hs_eq j (lt_of_lt_of_le hj (by omega))]
+        exact hs.nodup i j (lt_trans hi hlen'_lt) (lt_trans hj hlen'_lt)
+      flag_iff := fun u hu => by
+        by_cases huv : u = v
+        · subst huv
+          rw [mf5]
+          exact ⟨Or.inl rfl, ⟨fun hc => by omega, fun ⟨i, hi, heq⟩ => by
+            rw [hs_eq i (lt_of_lt_of_le hi (by omega))] at heq
+            exact absurd (hs.nodup i len' (lt_trans hi hlen'_lt) hlen'_lt heq) (by omega)⟩⟩
+        · rw [hfm _ (hdisj_len u hu).2.symm (by omega)]
+          refine ⟨(hs.flag_iff u hu).1, (hs.flag_iff u hu).2.trans ⟨?_, ?_⟩⟩
+          · rintro ⟨i, hi, heq⟩
+            have hil : i ≠ len' := fun h' => huv (by rw [← heq, h'])
+            exact ⟨i, by omega, (hs_eq i (lt_of_lt_of_le hi hs.len_le)).trans heq⟩
+          · rintro ⟨i, hi, heq⟩
+            rw [hs_eq i (lt_of_lt_of_le hi (by omega))] at heq
+            exact ⟨i, lt_trans hi hlen'_lt, heq⟩
+    }
+  have hdst_y : y.regs dst = v := (rry dst hdst.1).trans rv4
   refine ⟨y, (e1.seq (e2.seq (e3.seq (e4.seq e5)))).mono (by omega), by_,
     fun i h1' h2' h3' => by
       rw [rry i h1', rr4 i h1' h3', rr3 i h1']
-      simp only [Data.set, Function.update_of_ne h2']; exact rr1 i h1' h2',
-    by rw [rry dst hdst.1]; exact rv4, by rw [rry dst hdst.1, rv4]; exact hv_lt,
-    hlen_y, hst_y, by rw [rry dst hdst.1, rv4]; exact mf5,
-    fun a h1' h2' => hfm a h1' (by rwa [rry dst hdst.1, rv4] at h2')⟩
-
-private theorem edcs_scStack_disj (P : Params) (base : ℕ) :
-    ((∀ a b, a < P.nL → b < P.nL → aScStackL P base + a ≠ aInScL P base + b) ∧
-     (∀ a < P.nL, base + sScLLen ≠ aScStackL P base + a ∧ base + sScLLen ≠ aInScL P base + a) ∧
-     (∀ a < P.nL, base + pInScL ≠ aInScL P base + a ∧ base + pScStackL ≠ aInScL P base + a ∧
-       base + pInScL ≠ aScStackL P base + a ∧ base + pScStackL ≠ aScStackL P base + a ∧
-       base + sScLLen ≠ base + pInScL ∧ base + sScLLen ≠ base + pScStackL)) ∧
-    ((∀ a b, a < P.nR → b < P.nR → aScStackR P base + a ≠ aInScR P base + b) ∧
-     (∀ a < P.nR, base + sScRLen ≠ aScStackR P base + a ∧ base + sScRLen ≠ aInScR P base + a) ∧
-     (∀ a < P.nR, base + pInScR ≠ aInScR P base + a ∧ base + pScStackR ≠ aInScR P base + a ∧
-       base + pInScR ≠ aScStackR P base + a ∧ base + pScStackR ≠ aScStackR P base + a ∧
-       base + sScRLen ≠ base + pInScR ∧ base + sScRLen ≠ base + pScStackR)) :=
-  ⟨⟨fun _ _ _ _ => by edcs_addr, fun _ _ => ⟨by edcs_addr, by edcs_addr⟩,
-    fun _ _ =>
-      ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩⟩,
-   ⟨fun _ _ _ _ => by edcs_addr, fun _ _ => ⟨by edcs_addr, by edcs_addr⟩,
-    fun _ _ =>
-      ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩⟩⟩
+      dsimp only [Data.set]
+      rw [Function.update_of_ne h2']
+      exact rr1 i h1' h2',
+    hdst_y, hdst_y.symm ▸ hv_lt, hlen_y, hst_y, hdst_y.symm ▸ mf5,
+    fun a h1' h2' => hfm a h1' (hdst_y ▸ h2')⟩
 
 private theorem edcs_rem_sc_frame {P : Params} {base h u v : ℕ} {mx m5 m6 : ℕ → ℕ}
     (hh_lt : h < P.maxEdges) (hu_lt : u < P.nL) (hv_lt : v < P.nR)
@@ -2574,43 +2323,18 @@ private theorem edcs_rem_sc_frame {P : Params} {base h u v : ℕ} {mx m5 m6 : �
     (∀ i < P.nR, m6 (aScStackR P base + i) = mx (aScStackR P base + i)) ∧
     (∀ v' < P.nR, m6 (aInScR P base + v') = mx (aInScR P base + v')) ∧
     m6 (aScanDegL P base + u) = mx (aScanDegL P base + u) ∧
-    m6 (aScanDegR P base + v) = mx (aScanDegR P base + v) :=
-  ⟨(hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-    (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr)),
-   (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-     (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr)),
-   fun _ _ =>
-     (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-       (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inr
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr)),
-   fun _ _ =>
-     (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-       (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inr
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr)),
-   fun _ _ =>
-     (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inr
-       (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inr
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr)),
-   fun _ _ =>
-     (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inr
-       (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inr
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr)),
-   (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-     (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr)),
-   (hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inl
-     (by edcs_addr))).trans
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)) (Or.inr
-      (by edcs_addr)) (by edcs_addr) (by edcs_addr))⟩
+    m6 (aScanDegR P base + v) = mx (aScanDegR P base + v) := by
+  have hstep : ∀ a, (a = base + sScLLen ∨ a = base + sScRLen ∨
+      (aScStackL P base ≤ a ∧ a < aRightBase P base) ∨
+      (aScStackR P base ≤ a ∧ a < aAdjHL P base) ∨
+      a = aScanDegL P base + u ∨ a = aScanDegR P base + v) → m6 a = mx a := fun a ha =>
+    (hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      (hfm_to5 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+        (by wram_omega) (by wram_omega))
+  exact ⟨hstep _ (by wram_omega), hstep _ (by wram_omega),
+    fun _ _ => hstep _ (by wram_omega), fun _ _ => hstep _ (by wram_omega),
+    fun _ _ => hstep _ (by wram_omega), fun _ _ => hstep _ (by wram_omega),
+    hstep _ (by wram_omega), hstep _ (by wram_omega)⟩
 
 private theorem edcs_rem_inH_numH {P : Params} {base h u v : ℕ} {mx m2 m4 m5 m6 m7 my : ℕ → ℕ}
     (hh_lt : h < P.maxEdges) (hu_lt : u < P.nL) (hv_lt : v < P.nR)
@@ -2633,30 +2357,27 @@ private theorem edcs_rem_inH_numH {P : Params} {base h u v : ℕ} {mx m2 m4 m5 m
     my (base + sNumH) = mx (base + sNumH) - 1 ∧
     my (base + sNumH) = (Finset.univ.filter fun k : Fin P.maxEdges =>
       my (aInH P base + k.val) = 1).card := by
+  have hkeep4 : ∀ a, (a = base + sNumH ∨ (aInH P base ≤ a ∧ a < aInH P base + P.maxEdges)) →
+      my a = m4 a := fun a ha =>
+    (hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+      ((hf76 a (by wram_omega) (by wram_omega) (by wram_omega)).trans
+        ((hf65 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+          (by wram_omega)).trans
+          (fm5 a (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega)
+            (fun _ _ => by wram_omega) (fun _ _ => by wram_omega) (fun _ _ => by wram_omega))))
   have hinH_y : ∀ k < P.maxEdges, my (aInH P base + k) =
       Function.update (fun k => mx (aInH P base + k)) h 0 k := fun k hk => by
-    have h1' : my (aInH P base + k) = m4 (aInH P base + k) :=
-      (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-          ((hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))
-            (Or.inl (by edcs_addr))).trans
-            (fm5 _ (by edcs_addr) (by edcs_addr) (fun _ _ => by edcs_addr) (fun _ _ => by edcs_addr)
-              (fun _ _ => by edcs_addr) (fun _ _ => by edcs_addr))))
-    rw [h1', fm4 _ (by edcs_addr), m2]
+    rw [hkeep4 _ (by wram_omega), fm4 _ (by wram_omega), m2]
     by_cases hkh : k = h <;> simp [hkh]
   have hnumH_y : my (base + sNumH) = mx (base + sNumH) - 1 :=
-    (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-      ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans
-        ((hf65 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))
-          (Or.inl (by edcs_addr))).trans
-          ((fm5 _ (by edcs_addr) (by edcs_addr) (fun _ _ => by edcs_addr) (fun _ _ => by edcs_addr)
-            (fun _ _ => by edcs_addr) (fun _ _ => by edcs_addr)).trans mnum4)))
+    (hkeep4 _ (Or.inl rfl)).trans mnum4
   refine ⟨hinH_y, hnumH_y, ?_⟩
   rw [hnumH_y, hs.numH_eq]
   have hset : (Finset.univ.filter fun k : Fin P.maxEdges => my (aInH P base + k.val) = 1) =
       (Finset.univ.filter fun k : Fin P.maxEdges => mx (aInH P base + k.val) = 1).erase ⟨h,
         hh_lt⟩ := by
-    ext k; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase,
+    ext k
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase,
       ne_eq, Fin.ext_iff, hinH_y k.val k.isLt]
     by_cases hkh : k.val = h <;> simp [hkh]
   rw [hset, Finset.card_erase_of_mem (by simp [hin1])]
@@ -2718,143 +2439,110 @@ private theorem exec_removeFromH_step14 {P : Params} {w base h u v : ℕ}
       (∀ a, a ≠ base + sActRCnt → a ≠ aDegHR P base + v →
         (a < aPosHR P base ∨ aInM P base ≤ a) → (a < aAdjHR P base ∨ aHK P base ≤ a) →
         (a < aActR P base ∨ aMatchR P base ≤ a) → x6.mem a = x5.mem a) := by
-  have hfit := edcs_fit_all hw
+  have hfk := fits_aHK hw
+  have hbeta := P.hBeta
   have hal := hs.inH_alive ⟨h, hh_lt⟩ hin1
   have hu_lt : u < P.nL := hu_eq ▸ (hp.ends_lt ⟨h, hh_lt⟩ hal).1
   have hv_lt : v < P.nR := hv_eq ▸ (hp.ends_lt ⟨h, hh_lt⟩ hal).2
   have hnumH_le_m : x.mem (base + sNumH) ≤ P.maxEdges := by
-    rw [hs.numH_eq]; exact (Finset.card_le_univ _).trans_eq (by simp)
+    rw [hs.numH_eq]
+    exact (Finset.card_le_univ _).trans_eq (by simp)
   -- Steps 1-2: inH[h] ← 0; sNumH ← sNumH - 1
-  obtain ⟨x4, he14, b4, hmf4, hhdr4, hrr4, _, mnum4, hfm14, hfm4_ite⟩ :=
-    exec_updateInH_numH_step false hw hb h0 h1 hh_reg hhdr hh_lt
-      (by simp only [Bool.false_eq_true, ↓reduceIte]
-          exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega))
-  -- Step 3: adjHRemSideCode Left
-  have hadjL4 := (hs.adjLeft hp).of_eq
-    (fun t ht => hfm14 _ (by edcs_addr) (by edcs_addr))
-    (fun k hk => hfm14 _ (by edcs_addr) (by edcs_addr))
-    (fun u' hu' => hfm14 _ (by edcs_addr) (by edcs_addr))
-    (fun u' hu' => hfm14 _ (by edcs_addr) (by edcs_addr)) (fun _ _ => rfl) (fun _ _ => rfl)
-  have hactL4 := hs.actLeft.of_eq (hfm14 _ (by edcs_addr) (by edcs_addr))
-    (fun i hi => hfm14 _ (by edcs_addr) (by edcs_addr))
-    (fun u' hu' => hfm14 _ (by edcs_addr) (by edcs_addr))
-    (fun u' hu' => hfm14 _ (by edcs_addr) (by edcs_addr))
+  obtain ⟨x4, he14, b4, hmf4, hhdr4, hrr4, _, mnum4, hfm14, hfm4_ite, hfm14_arr⟩ :=
+    exec_updateInH_numH_step false hw hb h0 h1 hh_reg hhdr hh_lt (by
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      wram_omega)
+  -- Steps 3-4: adjHRemSideCode Left and Right
+  have hrem_side (isLeft : Bool) {s : Data 48} (bs : s.regs rBase = base)
+      (hrrs : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
+        i ≠ rTmp1 → s.regs i = x.regs i)
+      (hhdrs : HdrInv P base s.mem)
+      (hadj_s : AdjSideInv (if isLeft then P.nL else P.nR) P.maxEdges P.betaScan
+        (fun t => s.mem ((if isLeft then aAdjHL P base else aAdjHR P base) + t))
+        (fun k => s.mem ((if isLeft then aPosHL P base else aPosHR P base) + k))
+        (fun u' => s.mem ((if isLeft then aDegHL P base else aDegHR P base) + u'))
+        (fun u' => s.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + u'))
+        (fun k => x.mem ((if isLeft then aUEnd P base else aVEnd P base) + k))
+        (fun k => x.mem (aInH P base + k)))
+      (hact_s : ActInv (if isLeft then P.nL else P.nR)
+        (s.mem (base + if isLeft then sActLCnt else sActRCnt))
+        (fun i => s.mem ((if isLeft then aActL P base else aActR P base) + i))
+        (fun u' => s.mem ((if isLeft then aActLPos P base else aActRPos P base) + u'))
+        (fun u' => s.mem ((if isLeft then aDegHL P base else aDegHR P base) + u'))) :=
+    let hdisj := edcs_adj_disj isLeft hhdrs
+    exec_adjHRemSideCode (w := w) (v := if isLeft then u else v)
+      (vReg := if isLeft then rU else rV)
+      (by cases isLeft <;> decide) bs
+      ((hrrs rZero (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans h0)
+      ((hrrs rOne (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans h1)
+      (by
+        cases isLeft
+        · exact (hrrs rV (by decide) (by decide) (by decide) (by decide) (by decide)
+            (by decide)).trans hv_reg
+        · exact (hrrs rU (by decide) (by decide) (by decide) (by decide) (by decide)
+            (by decide)).trans hu_reg)
+      ((hrrs rH (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans hh_reg)
+      ((hrrs rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans hbs_reg)
+      (by cases isLeft <;> assumption) hh_lt (by cases isLeft <;> assumption) hin1
+      ⟨hdisj.1.1, hdisj.1.2.1, hdisj.1.2.2.1, hdisj.1.2.2.2.1, hdisj.1.2.2.2.2.1⟩
+      (fun t ht => hdisj.2.1 t (by
+        simp only [Finset.mem_insert, Finset.mem_singleton] at ht ⊢
+        tauto))
+      (fun t ht => hdisj.2.2.1 t (by
+        simp only [Finset.mem_insert, Finset.mem_singleton] at ht ⊢
+        tauto))
+      hdisj.2.2.2 hadj_s hact_s
+      (fun t ht => fits_hdr hw (by
+        cases isLeft <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, Finset.mem_insert,
+            Finset.mem_singleton] at ht <;> wram_omega))
+      (by
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+          exact ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega, by wram_omega,
+            by wram_omega, by wram_omega⟩)
+  have hadjL4 := (hs.adjLeft hp).of_eq (fun _ _ => hfm14_arr _ (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega)) (fun _ _ => hfm14_arr _ (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega)) (fun _ _ => rfl) (fun _ _ => rfl)
+  have hactL4 := hs.actLeft.of_eq (hfm14 _ (by wram_omega) (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega)) (fun _ _ => hfm14_arr _ (by wram_omega))
+    (fun _ _ => hfm14_arr _ (by wram_omega))
   obtain ⟨x5, e5, b5, rr5, hadjL5, hactL5, hdu_pos5, hdu5, hdL_oth5, hadjL_pre5, fm5⟩ :=
-    exec_adjHRemSideCode (w := w) (base := base) (degPtr := pDegHL) (posPtr := pPosHL)
-      (adjPtr := pAdjHL) (actPtr := pActL) (actPosPtr := pActLPos) (actCntSlot := sActLCnt)
-      (cap := P.nL) (maxE := P.maxEdges) (betaScan := P.betaScan)
-      (v := u) (h := h) (dB := aDegHL P base) (pB := aPosHL P base) (adjB := aAdjHL P base)
-      (aB := aActL P base) (apB := aActLPos P base) (scB := aScanDegL P base) (vReg := rU)
-      (by decide) b4 ((hrr4 rZero (by decide) (by decide)).trans h0)
-      ((hrr4 rOne (by decide) (by decide)).trans h1)
-      ((hrr4 rU (by decide) (by decide)).trans hu_reg)
-      ((hrr4 rH (by decide) (by decide)).trans hh_reg)
-      ((hrr4 rBetaScan (by decide) (by decide)).trans hbs_reg) hu_lt hh_lt hu_eq hin1
-      ⟨hhdr4.ptr_eq (by decide) (by decide) rfl, hhdr4.ptr_eq (by decide) (by decide) rfl,
-       hhdr4.ptr_eq (by decide) (by decide) rfl, hhdr4.ptr_eq (by decide) (by decide) rfl,
-       hhdr4.ptr_eq (by decide) (by decide) rfl⟩
-      (fun s hs' =>
-        (edcs_adjL_disj P base).1 s
-          (by simp only [Finset.mem_insert, Finset.mem_singleton] at hs' ⊢; tauto))
-      (fun s hs' =>
-        (edcs_adjL_disj P base).2.1 s
-          (by simp only [Finset.mem_insert, Finset.mem_singleton] at hs' ⊢; tauto))
-      (edcs_adjL_disj P base).2.2
-      hadjL4 hactL4
-      (fun s hs' => by
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-        rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl <;> exact hfit.1 _ (by decide))
-      ⟨hfit.2.1, hfit.2.2.1, hfit.2.2.2.1, hfit.2.2.2.2.1, hfit.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
-  have hmf5 : MaintFrame P base x.mem x5.mem := hmf4.trans (fun a ha =>
-    fm5 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))
-      (by intro k hk; rintro rfl; exact ha (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (by intro t ht; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by
-        edcs_addr, by edcs_addr⟩)))))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩)))))
-      (by intro u' hu'; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩))))))
+    hrem_side true b4 (fun i h1' h2' _ _ _ _ => hrr4 i h1' h2') hhdr4 hadjL4 hactL4
+  simp only [↓reduceIte] at hdu_pos5 hdu5 hdL_oth5 hadjL_pre5 fm5
+  have hmf5 : MaintFrame P base x.mem x5.mem := hmf4.trans fun a ha =>
+    fm5 a (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
+      (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
   have hhdr5 : HdrInv P base x5.mem := hmf5.hdr hhdr
+  have hrr5 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
+      i ≠ rTmp1 → x5.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' =>
+    (rr5 i h1' h2' h3' h4' h5' h6').trans (hrr4 i h1' h2')
   have hfm_to5 : ∀ a, a ≠ base + sActLCnt → a ≠ aDegHL P base + u →
       (a < aPosHL P base ∨ aPosHR P base ≤ a) → (a < aAdjHL P base ∨ aAdjHR P base ≤ a) →
       (a < aActL P base ∨ aMatchL P base ≤ a) → a ≠ aInH P base + h → a ≠ base + sNumH →
       x5.mem a = x.mem a := fun a h1' h2' h3' h4' h5' h6' h7' =>
-    (fm5 a h1' h2' (fun k hk => ne_of_out h3' (by edcs_addr) (by edcs_addr))
-      (fun t ht => ne_of_out h4' (by edcs_addr) (by edcs_addr))
-      (fun i hi => ne_of_out h5' (by edcs_addr) (by edcs_addr))
-      (fun u' hu' => ne_of_out h5' (by edcs_addr) (by edcs_addr))).trans (hfm14 a h6' h7')
-  have hrr5 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
-      i ≠ rTmp1 → x5.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' =>
-    (rr5 i h1' h2' h3' h4' h5' h6').trans (hrr4 i h1' h2')
-  -- Step 4: adjHRemSideCode Right
-  have hadjR5 := (hs.adjRight hp).of_eq
-    (fun t ht => hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-      (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))
-    (fun k hk => hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-      (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' => hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-      (Or.inl (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' => hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-      (Or.inl (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))
-    (fun _ _ => rfl) (fun _ _ => rfl)
-  have hactR5 := hs.actRight.of_eq
-    (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))
-      (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (by edcs_addr) (by edcs_addr))
-    (fun i hi => hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-      (Or.inl (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' => hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-      (Or.inl (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))
-    (fun v' hv' => hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-      (Or.inl (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr))
+    (fm5 a h1' h2' (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
+      (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)).trans (hfm14 a h6' h7')
+  have hfm_R5 : ∀ a, (base + sActRCnt = a ∨ (aPosHR P base ≤ a ∧ a < aInM P base) ∨
+      (aDegHR P base ≤ a ∧ a < aMatchR P base) ∨ (aAdjHR P base ≤ a ∧ a < aHK P base)) →
+      x5.mem a = x.mem a := fun a ha =>
+    hfm_to5 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+      (by wram_omega) (by wram_omega) (by wram_omega)
+  have hadjR5 := (hs.adjRight hp).of_eq (fun _ _ => hfm_R5 _ (by wram_omega))
+    (fun _ _ => hfm_R5 _ (by wram_omega)) (fun _ _ => hfm_R5 _ (by wram_omega))
+    (fun _ _ => hfm_R5 _ (by wram_omega)) (fun _ _ => rfl) (fun _ _ => rfl)
+  have hactR5 := hs.actRight.of_eq (hfm_R5 _ (Or.inl rfl))
+    (fun _ _ => hfm_R5 _ (by wram_omega)) (fun _ _ => hfm_R5 _ (by wram_omega))
+    (fun _ _ => hfm_R5 _ (by wram_omega))
   obtain ⟨x6, e6, b6, rr6, hadjR6, hactR6, hdv_pos6, hdv6, hdR_oth6, hadjR_pre6, fm6⟩ :=
-    exec_adjHRemSideCode (w := w) (base := base) (degPtr := pDegHR) (posPtr := pPosHR)
-      (adjPtr := pAdjHR) (actPtr := pActR) (actPosPtr := pActRPos) (actCntSlot := sActRCnt)
-      (cap := P.nR) (maxE := P.maxEdges) (betaScan := P.betaScan)
-      (v := v) (h := h) (dB := aDegHR P base) (pB := aPosHR P base) (adjB := aAdjHR P base)
-      (aB := aActR P base) (apB := aActRPos P base) (scB := aScanDegR P base) (vReg := rV)
-      (by decide) b5 ((hrr5 rZero
-        (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0)
-      ((hrr5 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1)
-      ((hrr5 rV
-        (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hv_reg)
-      ((hrr5 rH
-        (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hh_reg)
-      ((hrr5 rBetaScan
-        (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hbs_reg)
-      hv_lt hh_lt hv_eq hin1
-      ⟨hhdr5.ptr_eq (by decide) (by decide) rfl, hhdr5.ptr_eq (by decide) (by decide) rfl,
-       hhdr5.ptr_eq (by decide) (by decide) rfl, hhdr5.ptr_eq (by decide) (by decide) rfl,
-       hhdr5.ptr_eq (by decide) (by decide) rfl⟩
-      (fun s hs' =>
-        (edcs_adjR_disj P base).1 s
-          (by simp only [Finset.mem_insert, Finset.mem_singleton] at hs' ⊢; tauto))
-      (fun s hs' =>
-        (edcs_adjR_disj P base).2.1 s
-          (by simp only [Finset.mem_insert, Finset.mem_singleton] at hs' ⊢; tauto))
-      (edcs_adjR_disj P base).2.2
-      hadjR5 hactR5
-      (fun s hs' => by
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hs'
-        rcases hs' with rfl|rfl|rfl|rfl|rfl|rfl <;> exact hfit.1 _ (by decide))
-      ⟨hfit.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-       hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
-  have hmf6 : MaintFrame P base x.mem x6.mem := hmf5.trans (fun a ha =>
-    fm6 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
-      (by intro k hk; rintro rfl; exact ha (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (by intro t ht; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by
-        edcs_addr, by edcs_addr⟩)))))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by
-        edcs_addr, by edcs_addr⟩)))))))
-      (by intro v' hv'; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by
-        edcs_addr, by edcs_addr⟩))))))))
+    hrem_side false b5 hrr5 hhdr5 hadjR5 hactR5
+  simp only [Bool.false_eq_true, ↓reduceIte] at hdv_pos6 hdv6 hdR_oth6 hadjR_pre6 fm6
+  have hmf6 : MaintFrame P base x.mem x6.mem := hmf5.trans fun a ha =>
+    fm6 a (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
+      (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
   have hrr6 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
       i ≠ rTmp1 → x6.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' =>
     (rr6 i h1' h2' h3' h4' h5' h6').trans (hrr5 i h1' h2' h3' h4' h5' h6')
@@ -2862,12 +2550,9 @@ private theorem exec_removeFromH_step14 {P : Params} {w base h u v : ℕ}
       (a < aPosHR P base ∨ aInM P base ≤ a) → (a < aAdjHR P base ∨ aHK P base ≤ a) →
       (a < aActR P base ∨ aMatchR P base ≤ a) → x6.mem a = x5.mem a :=
     fun a h1' h2' h3' h4' h5' => fm6 a h1' h2'
-      (fun k hk => ne_of_out h3' (by edcs_addr) (by edcs_addr))
-      (fun t ht => ne_of_out h4' (by edcs_addr) (by edcs_addr))
-      (fun i hi => ne_of_out h5' (by edcs_addr) (by edcs_addr))
-      (fun v' hv' => ne_of_out h5' (by edcs_addr) (by edcs_addr))
-  exact ⟨x4, x5, x6, fun cTail y T htail =>
-    (he14 (e5.seq (e6.seq htail))).mono (by omega),
+      (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
+      (fun _ _ => by wram_omega) (fun _ _ => by wram_omega)
+  exact ⟨x4, x5, x6, fun cTail y T htail => (he14 (e5.seq (e6.seq htail))).mono (by omega),
     b6, hrr6, hmf6, hadjL5, hactL5, hadjR6, hactR6, hdu_pos5, hdu5, hdL_oth5, hadjL_pre5,
     hdv_pos6, hdv6, hdR_oth6, hadjR_pre6, mnum4, hfm14, hfm4_ite, fm5, hfm_to5, hf65⟩
 
@@ -2918,7 +2603,8 @@ theorem exec_removeFromHCode {P : Params} {w base h u v : ℕ}
       (∀ q < x.mem (aPosHR P base + h),
         y.mem (aAdjHR P base + (v * P.betaScan + q)) =
           x.mem (aAdjHR P base + (v * P.betaScan + q))) := by
-  have hfit := edcs_fit_all hw
+  have hfk := fits_aHK hw
+  have hbeta := P.hBeta
   have hal := hs.inH_alive ⟨h, hh_lt⟩ hin1
   have hu_lt : u < P.nL := hu_eq ▸ (hp.ends_lt ⟨h, hh_lt⟩ hal).1
   have hv_lt : v < P.nR := hv_eq ▸ (hp.ends_lt ⟨h, hh_lt⟩ hal).2
@@ -2928,7 +2614,8 @@ theorem exec_removeFromHCode {P : Params} {w base h u v : ℕ}
   have hnumH_le_g : x.mem (base + sNumH) ≤ x.mem (base + sNumG) := by
     rw [hs.numH_eq, hp.numG_eq]
     exact Finset.card_le_card fun k hk => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢; exact hs.inH_alive k hk
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
+      exact hs.inH_alive k hk
   obtain ⟨x4, x5, x6, e16, b6, hrr6, hmf6, hadjL5, hactL5, hadjR6, hactR6,
     hdu_pos5, hdu5, hdL_oth5, hadjL_pre5, hdv_pos6, hdv6, hdR_oth6, hadjR_pre6,
     mnum4, hfm14, hfm4_ite, fm5, hfm_to5, hf65⟩ :=
@@ -2938,199 +2625,202 @@ theorem exec_removeFromHCode {P : Params} {w base h u v : ℕ}
   -- Step 5: maybePushScCode Left
   obtain ⟨h6_scLL, h6_scRL, h6_scSL, h6_inSL, h6_scSR, h6_inSR, h6_scDL, h6_scDR⟩ :=
     edcs_rem_sc_frame hh_lt hu_lt hv_lt hf65 hfm_to5
-  have hscL6 := hs.scLStack.of_eq h6_scLL h6_scSL h6_inSL
+  have hscL6 := hs.scLStack.of_eq h6_scLL
+    (fun i hi => h6_scSL i (lt_of_lt_of_le hi hs.scLLen_le)) h6_inSL
   have hfit_diffL : Fits w (x6.mem (aScanDegL P base + u) - x6.mem (aDegHL P base + u)) := by
     have hle : x.mem (aScanDegL P base + u) ≤ P.betaScan := hs.scanDegL_le ⟨u, hu_lt⟩
-    rw [h6_scDL]; exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.of_le (by omega)
-  obtain ⟨x7, e7, b7, rr7, hscL7, hinScL_u7, hinScL_m7, hscLLen7,
-    fm7⟩ := exec_maybePushScCode (w := w)
-    (base := base) (scanPtr := pScanDegL) (degPtr := pDegHL) (flagPtr := pInScL)
-    (stackPtr := pScStackL) (lenSlot := sScLLen) (cap := P.nL) (v := u) (gamma := P.gamma)
-    (scB := aScanDegL P base) (dB := aDegHL P base) (fB := aInScL P base) (sB := aScStackL P base)
-    (vReg := rU) (by decide) b6
-    ((hrr6 rZero (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0)
-    ((hrr6 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1)
-    ((hrr6 rU (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hu_reg)
-    ((hrr6 rGamma
-      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hg_reg)
-    hu_lt ⟨hhdr6.ptr_eq (by decide) (by decide) rfl, hhdr6.ptr_eq (by decide) (by decide) rfl,
-      hhdr6.ptr_eq (by decide) (by decide) rfl, hhdr6.ptr_eq (by decide) (by decide) rfl⟩
-    (edcs_scStack_disj P base).1.1 (edcs_scStack_disj P base).1.2.1 (edcs_scStack_disj P base).1.2.2
-    hscL6 ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide),
-      hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-    ⟨hfit.2.2.2.2.2.2.1, hfit.2.1, hfit.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.1⟩ hfit_diffL
-  have hmf7 : MaintFrame P base x.mem x7.mem := hmf6.trans (fun a ha =>
-    fm7 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩))))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
+    rw [h6_scDL]
+    wram_omega
+  obtain ⟨x7, e7, b7, rr7, hscL7, hinScL_u7, hinScL_m7, hscLLen7, fm7⟩ :=
+    exec_maybePushScCode (w := w) (base := base) (scanPtr := pScanDegL) (degPtr := pDegHL)
+      (flagPtr := pInScL) (stackPtr := pScStackL) (lenSlot := sScLLen) (cap := P.nL) (v := u)
+      (gamma := P.gamma) (scB := aScanDegL P base) (dB := aDegHL P base) (fB := aInScL P base)
+      (sB := aScStackL P base) (vReg := rU) (by decide) b6
+      ((hrr6 rZero (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans h0)
+      ((hrr6 rOne (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans h1)
+      ((hrr6 rU (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans hu_reg)
+      ((hrr6 rGamma (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans hg_reg)
+      hu_lt ⟨hhdr6.ptr_eq (by decide) (by decide) rfl, hhdr6.ptr_eq (by decide) (by decide) rfl,
+        hhdr6.ptr_eq (by decide) (by decide) rfl, hhdr6.ptr_eq (by decide) (by decide) rfl⟩
+      (edcs_workStack_disj P base).2.1.1 (edcs_workStack_disj P base).2.1.2.1
+      (edcs_workStack_disj P base).2.1.2.2 hscL6
+      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide),
+       fits_hdr hw (by decide), fits_hdr hw (by decide)⟩
+      ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩ hfit_diffL
+  have hmf7 : MaintFrame P base x.mem x7.mem := hmf6.trans fun a ha =>
+    fm7 a (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega)
   have hhdr7 : HdrInv P base x7.mem := hmf7.hdr hhdr
   have hrr7 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
       i ≠ rTmp1 → x7.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' =>
     (rr7 i h1' h2' h3').trans (hrr6 i h1' h2' h3' h4' h5' h6')
   have hf76 : ∀ a, a ≠ base + sScLLen → a ≠ aInScL P base + u →
       (a < aScStackL P base ∨ aInScL P base ≤ a) → x7.mem a = x6.mem a :=
-    fun a h1' h2' h3' => fm7 a h1' h2' (fun i hi => ne_of_out h3' (by edcs_addr) (by edcs_addr))
+    fun a h1' h2' h3' => fm7 a h1' h2' (fun _ _ => by wram_omega)
+  have hf76_out : ∀ a, (a < base + sScLLen ∨ (base + sScRLen ≤ a ∧ a < aScStackL P base) ∨
+      aRightBase P base ≤ a) → x7.mem a = x6.mem a := fun a ha =>
+    hf76 a (by wram_omega) (by wram_omega) (by wram_omega)
   -- Step 6: maybePushScCode Right
-  have hscR7 := hs.scRStack.of_eq
-    ((hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans h6_scRL)
-    (fun i hi =>
-      (hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans (h6_scSR i hi))
-    (fun v' hv' =>
-      (hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans (h6_inSR v' hv'))
+  have _ := hs.scRLen_le
+  have hscR7 := hs.scRStack.of_eq ((hf76_out _ (by wram_omega)).trans h6_scRL)
+    (fun i hi => (hf76_out _ (by wram_omega)).trans (h6_scSR i (lt_of_lt_of_le hi hs.scRLen_le)))
+    (fun v' hv' => (hf76_out _ (by wram_omega)).trans (h6_inSR v' hv'))
   have hfit_diffR : Fits w (x7.mem (aScanDegR P base + v) - x7.mem (aDegHR P base + v)) := by
     have h1' : x7.mem (aScanDegR P base + v) = x.mem (aScanDegR P base + v) :=
-      (hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))).trans h6_scDR
+      (hf76_out _ (by wram_omega)).trans h6_scDR
     have hle : x.mem (aScanDegR P base + v) ≤ P.betaScan := hs.scanDegR_le ⟨v, hv_lt⟩
-    rw [h1']; exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.of_le (by omega)
-  obtain ⟨y, e8, by_, rry, hscRy, hinScR_vy, hinScR_my, hscRLeny,
-    fmy⟩ := exec_maybePushScCode (w := w)
-    (base := base) (scanPtr := pScanDegR) (degPtr := pDegHR) (flagPtr := pInScR)
-    (stackPtr := pScStackR) (lenSlot := sScRLen) (cap := P.nR) (v := v) (gamma := P.gamma)
-    (scB := aScanDegR P base) (dB := aDegHR P base) (fB := aInScR P base) (sB := aScStackR P base)
-    (vReg := rV) (by decide) b7
-    ((hrr7 rZero (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0)
-    ((hrr7 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1)
-    ((hrr7 rV (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hv_reg)
-    ((hrr7 rGamma
-      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hg_reg)
-    hv_lt ⟨hhdr7.ptr_eq (by decide) (by decide) rfl, hhdr7.ptr_eq (by decide) (by decide) rfl,
-      hhdr7.ptr_eq (by decide) (by decide) rfl, hhdr7.ptr_eq (by decide) (by decide) rfl⟩
-    (edcs_scStack_disj P base).2.1 (edcs_scStack_disj P base).2.2.1 (edcs_scStack_disj P base).2.2.2
-    hscR7 ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide),
-      hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-    ⟨hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.1,
-     hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-     hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩ hfit_diffR
+    rw [h1']
+    wram_omega
+  obtain ⟨y, e8, by_, rry, hscRy, hinScR_vy, hinScR_my, hscRLeny, fmy⟩ :=
+    exec_maybePushScCode (w := w) (base := base) (scanPtr := pScanDegR) (degPtr := pDegHR)
+      (flagPtr := pInScR) (stackPtr := pScStackR) (lenSlot := sScRLen) (cap := P.nR) (v := v)
+      (gamma := P.gamma) (scB := aScanDegR P base) (dB := aDegHR P base) (fB := aInScR P base)
+      (sB := aScStackR P base) (vReg := rV) (by decide) b7
+      ((hrr7 rZero (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans h0)
+      ((hrr7 rOne (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans h1)
+      ((hrr7 rV (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans hv_reg)
+      ((hrr7 rGamma (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans hg_reg)
+      hv_lt ⟨hhdr7.ptr_eq (by decide) (by decide) rfl, hhdr7.ptr_eq (by decide) (by decide) rfl,
+        hhdr7.ptr_eq (by decide) (by decide) rfl, hhdr7.ptr_eq (by decide) (by decide) rfl⟩
+      (edcs_workStack_disj P base).2.2.1 (edcs_workStack_disj P base).2.2.2.1
+      (edcs_workStack_disj P base).2.2.2.2 hscR7
+      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide),
+       fits_hdr hw (by decide), fits_hdr hw (by decide)⟩
+      ⟨by wram_omega, by wram_omega, by wram_omega, by wram_omega⟩ hfit_diffR
   have he_exec : ExecWithin w removeFromHCode x y 255 :=
     (e16 _ y _ (e7.seq e8)).mono (by omega)
-  clear e16 e7 e8
-  have hmfy : MaintFrame P base x.mem y.mem := hmf7.trans (fun a ha =>
-    fmy a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-      (by rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by
-        edcs_addr⟩)))))))
-      (by intro i hi; rintro rfl; exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨by
-        edcs_addr, by edcs_addr⟩))))))))
+  have hmfy : MaintFrame P base x.mem y.mem := hmf7.trans fun a ha =>
+    fmy a (by wram_omega) (by wram_omega) (fun _ _ => by wram_omega)
   have hfy7 : ∀ a, a ≠ base + sScRLen → a ≠ aInScR P base + v →
       (a < aScStackR P base ∨ aInScR P base ≤ a) → y.mem a = x7.mem a :=
-    fun a h1' h2' h3' => fmy a h1' h2' (fun i hi => ne_of_out h3' (by edcs_addr) (by edcs_addr))
+    fun a h1' h2' h3' => fmy a h1' h2' (fun _ _ => by wram_omega)
+  clear e16 e7 e8 hw hfk hbeta hb h0 h1 hh_reg hu_reg hv_reg hbs_reg hg_reg hhdr hp
+    b6 b7 hrr6 rr7 hfit_diffL hfit_diffR hhdr6 hhdr7 hmf6 hmf7 hscL6 fmy fm7 hal
+  have hfy7_out : ∀ a, (a < base + sScRLen ∨ (base + 18 ≤ a ∧ a < aScStackR P base) ∨
+      aAdjHL P base ≤ a) → y.mem a = x7.mem a := fun a ha =>
+    hfy7 a (by wram_omega) (by wram_omega) (by wram_omega)
   -- Summary equations
   obtain ⟨hinH_y, hnumH_y, hnumH_card⟩ := edcs_rem_inH_numH hh_lt hu_lt hv_lt hs hin1
     hfy7 hf76 hf65 fm5 hfm4_ite rfl mnum4
   obtain ⟨hL_y5, hR_y6, hov_eq⟩ := removeFromH_region_frame hh_lt hu_lt hv_lt hfy7 hf76 hf65 hfm_to5
+  have _ := hs.ovLLen_le
+  have _ := hs.ovRLen_le
+  have _ := hscL7.len_le
   have hsub_y : SubgraphInv P base y.mem := edcs_sub_from_steps hs hh_lt hinH_y (Or.inl rfl)
     (fun hc => by omega) hnumH_card hmfy hL_y5 hR_y6 hadjL5 hadjR6 hactL5 hactR6
     (hs.ovLStack.of_eq (hov_eq _ (Or.inl rfl))
-      (fun i hi => hov_eq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun u' hu' => hov_eq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))
+      (fun _ _ => hov_eq _ (by wram_omega)) (fun _ _ => hov_eq _ (by wram_omega)))
     (hs.ovRStack.of_eq (hov_eq _ (Or.inr (Or.inl rfl)))
-      (fun i hi => hov_eq _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun v' hv' => hov_eq _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩)))))
-    (hscL7.of_eq (hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)))
-      (fun i hi => hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)))
-      (fun u' hu' => hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))))
+      (fun _ _ => hov_eq _ (by wram_omega)) (fun _ _ => hov_eq _ (by wram_omega)))
+    (hscL7.of_eq (hfy7_out _ (by wram_omega))
+      (fun _ _ => hfy7_out _ (by wram_omega)) (fun _ _ => hfy7_out _ (by wram_omega)))
     hscRy
-  have hdu_pos : 1 ≤ x.mem (aDegHL P base + u) := by
-    rwa [hfm14 _ (by edcs_addr) (by edcs_addr)] at hdu_pos5
-  have hdv_pos : 1 ≤ x.mem (aDegHR P base + v) := by
-    rwa [hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))
-      (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr)] at hdv_pos6
+  clear hadjL5 hactL5 hadjR6 hactR6 hscL7 hscRy hnumH_card h6_scSL fm5 hfm4_ite mnum4
+  have hfm_R5 : ∀ a, (aPosHR P base ≤ a ∧ a < aInM P base) ∨
+      (aScanDegL P base ≤ a ∧ a < aActL P base) ∨
+      (aDegHR P base ≤ a ∧ a < aMatchR P base) ∨ (aAdjHR P base ≤ a ∧ a < aHK P base) →
+      x5.mem a = x.mem a := fun a ha =>
+    hfm_to5 a (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+      (by wram_omega) (by wram_omega) (by wram_omega)
+  have hfm14_arr : ∀ a, aPosHL P base ≤ a → x4.mem a = x.mem a := fun a _ =>
+    hfm14 a (by wram_omega) (by wram_omega)
+  have hdegL_y5 : ∀ u' < P.nL, y.mem (aDegHL P base + u') = x5.mem (aDegHL P base + u') :=
+    fun _ _ => hL_y5 _ (by wram_omega)
+  have hdegR_y6 : ∀ v' < P.nR, y.mem (aDegHR P base + v') = x6.mem (aDegHR P base + v') :=
+    fun _ _ => hR_y6 _ (by wram_omega)
+  have hdegL_4 : ∀ u' < P.nL, x4.mem (aDegHL P base + u') = x.mem (aDegHL P base + u') :=
+    fun _ _ => hfm14_arr _ (by wram_omega)
+  have hdegR_5 : ∀ v' < P.nR, x5.mem (aDegHR P base + v') = x.mem (aDegHR P base + v') :=
+    fun _ _ => hfm_R5 _ (by wram_omega)
+  have hdu_pos : 1 ≤ x.mem (aDegHL P base + u) := hdegL_4 u hu_lt ▸ hdu_pos5
+  have hdv_pos : 1 ≤ x.mem (aDegHR P base + v) := hdegR_5 v hv_lt ▸ hdv_pos6
   have hdu_y : y.mem (aDegHL P base + u) = x.mem (aDegHL P base + u) - 1 := by
-    rw [hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hdu5,
-      hfm14 _ (by edcs_addr) (by edcs_addr)]
+    rw [hdegL_y5 u hu_lt, hdu5, hdegL_4 u hu_lt]
   have hdv_y : y.mem (aDegHR P base + v) = x.mem (aDegHR P base + v) - 1 := by
-    rw [hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hdv6,
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))
-        (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr)]
+    rw [hdegR_y6 v hv_lt, hdv6, hdegR_5 v hv_lt]
   have hdL_oth : ∀ u' < P.nL, u' ≠ u → y.mem (aDegHL P base + u') = x.mem (aDegHL P base + u') :=
-    fun u' hu' hne => by
-      rw [hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hdL_oth5 u' hu' hne,
-        hfm14 _ (by edcs_addr) (by edcs_addr)]
+    fun u' hu' hne => by rw [hdegL_y5 u' hu', hdL_oth5 u' hu' hne, hdegL_4 u' hu']
   have hdR_oth : ∀ v' < P.nR, v' ≠ v → y.mem (aDegHR P base + v') = x.mem (aDegHR P base + v') :=
-    fun v' hv' hne => by
-      rw [hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))), hdR_oth6 v' hv' hne,
-        hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))
-          (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr)]
+    fun v' hv' hne => by rw [hdegR_y6 v' hv', hdR_oth6 v' hv' hne, hdegR_5 v' hv']
   have hscL_eq : ∀ u' < P.nL, y.mem (aScanDegL P base + u') = x.mem (aScanDegL P base + u') :=
-    fun u' hu' => (hL_y5 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))).trans
-      (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))
-        (Or.inl (by edcs_addr)) (by edcs_addr) (by edcs_addr))
+    fun _ _ => (hL_y5 _ (by wram_omega)).trans (hfm_R5 _ (by wram_omega))
   have hscR_eq : ∀ v' < P.nR, y.mem (aScanDegR P base + v') = x.mem (aScanDegR P base + v') :=
-    fun v' hv' => (hR_y6 _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))).trans
-      ((hf65 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))
-        (Or.inl (by edcs_addr))).trans
-        (hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))
-          (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr)))
+    fun _ _ => (hR_y6 _ (by wram_omega)).trans
+      ((hf65 _ (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+        (by wram_omega)).trans (hfm_R5 _ (by wram_omega)))
+  have hy6_L : ∀ a, aDegHL P base ≤ a ∧ a < aActL P base → y.mem a = x6.mem a :=
+    fun a _ => (hfy7_out a (by wram_omega)).trans (hf76_out a (by wram_omega))
   have hinScL_u : P.gamma < y.mem (aScanDegL P base + u) - y.mem (aDegHL P base + u) →
       y.mem (aInScL P base + u) = 1 := fun hgt => by
-    rw [hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))]
+    rw [hfy7_out _ (by wram_omega)]
     refine hinScL_u7 ?_
-    rwa [← hf76 (aScanDegL P base + u) (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)),
-      ← hfy7 (aScanDegL P base + u) (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)),
-      ← hf76 (aDegHL P base + u) (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)),
-      ← hfy7 (aDegHL P base + u) (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))]
+    rwa [← hy6_L (aScanDegL P base + u) (by wram_omega),
+      ← hy6_L (aDegHL P base + u) (by wram_omega)]
   have hinScR_v : P.gamma < y.mem (aScanDegR P base + v) - y.mem (aDegHR P base + v) →
       y.mem (aInScR P base + v) = 1 := fun hgt =>
     hinScR_vy (by
-      rwa [← hfy7 (aScanDegR P base + v) (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr)),
-        ← hfy7 (aDegHR P base + v) (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))])
+      rwa [← hfy7_out (aScanDegR P base + v) (by wram_omega),
+        ← hfy7_out (aDegHR P base + v) (by wram_omega)])
   have hinScL_mono : ∀ u' < P.nL, x.mem (aInScL P base + u') = 1 → y.mem (aInScL P base + u') = 1 :=
     fun u' hu' h1' => by
       have h6 : x6.mem (aInScL P base + u') = 1 := (h6_inSL u' hu').trans h1'
-      rw [hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))]
+      rw [hfy7_out _ (by wram_omega)]
       by_cases h' : u' = u
-      · subst h'; exact hinScL_m7 h6
-      · rw [hf76 _ (by edcs_addr) (by omega) (Or.inr (by edcs_addr))]; exact h6
+      · subst h'
+        exact hinScL_m7 h6
+      · rw [hf76 _ (by wram_omega) (by omega) (by wram_omega)]
+        exact h6
   have hscLLen_le : y.mem (base + sScLLen) ≤ x.mem (base + sScLLen) + 1 := by
-    rw [hfy7 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))]; omega
+    rw [hfy7_out _ (by wram_omega)]
+    omega
   have hscRLen_le : y.mem (base + sScRLen) ≤ x.mem (base + sScRLen) + 1 := by
     have h7 : x7.mem (base + sScRLen) = x.mem (base + sScRLen) :=
-      (hf76 _ (by edcs_addr) (by edcs_addr) (Or.inl (by edcs_addr))).trans h6_scRL
+      (hf76_out _ (by wram_omega)).trans h6_scRL
     omega
-  have hpot_pair := potMaint_removeFromH hu_lt hv_lt (hmfy _ (by unfold MaintMod; edcs_addr))
+  have hpot_pair := potMaint_removeFromH hu_lt hv_lt (hmfy _ (by wram_omega))
     hnumH_y hnumH_pos hnumH_le_g hdu_pos hdv_pos hdu_y hdv_y hdL_oth hdR_oth hscL_eq hscR_eq
     (hs.scanDegL_ge ⟨u, hu_lt⟩) (hs.scanDegR_ge ⟨v, hv_lt⟩)
     (hov_eq _ (Or.inl rfl)) (hov_eq _ (Or.inr (Or.inl rfl))) hscLLen_le hscRLen_le
+  clear h6_scLL h6_scDL h6_scDR h6_scRL h6_scSR h6_inSL hscLLen7 hscRLeny hscLLen_le hscRLen_le
+    hfm_to5 hf65 hfm14 hdu_pos5 hdv_pos6 hdu5 hdv6 hdL_oth5 hdR_oth6 hinScL_u7 hinScL_m7
+    hdegL_y5 hdegR_y6 hdegL_4 hdegR_5 hy6_L hf76 hfy7_out hnumH_le_g
   refine ⟨y, he_exec, by_,
     fun i h1' h2' h3' h4' h5' h6' => (rry i h1' h2' h3').trans (hrr7 i h1' h2' h3' h4' h5' h6'),
-    hmfy, hsub_y, by rw [hinH_y h hh_lt]; simp, fun k hk hne => by rw [hinH_y k hk]; simp [hne],
+    hmfy, hsub_y, by simp [hinH_y h hh_lt], fun k hk hne => by simp [hinH_y k hk, hne],
     hdu_pos, hdv_pos, hdu_y, hdv_y, hdL_oth, hdR_oth, hscL_eq, hscR_eq,
-    fun u' hu' => hov_eq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))),
-    fun v' hv' => hov_eq _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))),
+    fun _ _ => hov_eq _ (by wram_omega), fun _ _ => hov_eq _ (by wram_omega),
     hinScL_u, hinScR_v, hinScL_mono, ?_, hpot_pair.1, hpot_pair.2, ⟨hnumH_y, hnumH_pos⟩, ?_, ?_⟩
   · intro v' hv' h1'
     have h7 : x7.mem (aInScR P base + v') = 1 :=
-      (hf76 _ (by edcs_addr) (by edcs_addr) (Or.inr
-        (by edcs_addr))).trans ((h6_inSR v' hv').trans h1')
+      (hf76_out _ (by wram_omega)).trans ((h6_inSR v' hv').trans h1')
     by_cases h' : v' = v
-    · subst h'; exact hinScR_my h7
-    · rw [hfy7 _ (by edcs_addr) (by omega) (Or.inr (by edcs_addr))]; exact h7
+    · subst h'
+      exact hinScR_my h7
+    · rw [hfy7 _ (by wram_omega) (by omega) (by wram_omega)]
+      exact h7
   · intro q hq
-    have hq_lt : u * P.betaScan + q < P.nL * P.betaScan := by
-      have hp_lt : x.mem (aPosHL P base + h) < x.mem (aDegHL P base + u) := by
-        have := hs.posHL_valid ⟨h, hh_lt⟩ hin1; rw [hu_eq] at this; exact this.1
-      have hq_le := lt_of_lt_of_le (lt_trans hq hp_lt) (hs.degHL_le ⟨u, hu_lt⟩)
-      have hmul := Nat.mul_le_mul_right P.betaScan (Nat.succ_le_of_lt hu_lt)
-      have hadd := Nat.succ_mul u P.betaScan; omega
+    have hp_lt : x.mem (aPosHL P base + h) < x.mem (aDegHL P base + u) :=
+      hu_eq ▸ (hs.posHL_valid ⟨h, hh_lt⟩ hin1).1
+    have hdeg_le := hs.degHL_le ⟨u, hu_lt⟩
+    have hq_lt : u * P.betaScan + q < P.nL * P.betaScan := by stride_omega
     have hq4 : q < x4.mem (aPosHL P base + h) := by
-      rwa [hfm14 _ (by edcs_addr) (by edcs_addr)]
-    rw [hL_y5 _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))),
-      hadjL_pre5 q hq4, hfm14 _ (by edcs_addr) (by edcs_addr)]
+      rwa [hfm14_arr _ (by wram_omega)]
+    rw [hL_y5 _ (by wram_omega), hadjL_pre5 q hq4, hfm14_arr _ (by wram_omega)]
   · intro q hq
-    have hq_lt : v * P.betaScan + q < P.nR * P.betaScan := by
-      have hp_lt : x.mem (aPosHR P base + h) < x.mem (aDegHR P base + v) := by
-        have := hs.posHR_valid ⟨h, hh_lt⟩ hin1; rw [hv_eq] at this; exact this.1
-      have hq_le := lt_of_lt_of_le (lt_trans hq hp_lt) (hs.degHR_le ⟨v, hv_lt⟩)
-      have hmul := Nat.mul_le_mul_right P.betaScan (Nat.succ_le_of_lt hv_lt)
-      have hadd := Nat.succ_mul v P.betaScan; omega
+    have hp_lt : x.mem (aPosHR P base + h) < x.mem (aDegHR P base + v) :=
+      hv_eq ▸ (hs.posHR_valid ⟨h, hh_lt⟩ hin1).1
+    have hdeg_le := hs.degHR_le ⟨v, hv_lt⟩
+    have hq_lt : v * P.betaScan + q < P.nR * P.betaScan := by stride_omega
     have hq5 : q < x5.mem (aPosHR P base + h) := by
-      rwa [hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-        (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)) (by edcs_addr) (by edcs_addr)]
-    rw [hR_y6 _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))),
-      hadjR_pre6 q hq5,
-      hfm_to5 _ (by edcs_addr) (by edcs_addr) (Or.inr (by edcs_addr))
-        (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)) (by edcs_addr) (by edcs_addr)]
+      rwa [hfm_R5 _ (by wram_omega)]
+    rw [hR_y6 _ (by wram_omega), hadjR_pre6 q hq5, hfm_R5 _ (by wram_omega)]
 
 /-- Inner loop body of `overfullScanSideCode`: inspects `adjH[rTmp2 * betaScan + rIdx]`. -/
 private def overfullScanBody (adjPtr : ℕ) : Code .standard 48 :=
@@ -3195,8 +2885,8 @@ private theorem exec_loadDegSum_step {P : Params} {w base h : ℕ}
         x.mem (aDegHR P base + x.mem (aVEnd P base + h)) ∧
       (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rU → i ≠ rV →
         x'.regs i = x.regs i) := by
-  have hfit := edcs_fit_all hw
-  have hfit_2b : Fits w (2 * P.betaScan) := hw.of_le (by have := P.hBeta; edcs_addr)
+  have hfk := fits_aHK hw
+  have hbeta := P.hBeta
   set u := x.mem (aUEnd P base + h)
   set v := x.mem (aVEnd P base + h)
   have hu_lt : u < P.nL := (hp.ends_lt ⟨h, hh_lt⟩ hal).1
@@ -3205,13 +2895,12 @@ private theorem exec_loadDegSum_step {P : Params} {w base h : ℕ}
   have hpV : x.mem (base + pVEnd) = aVEnd P base := hhdr.ptr_eq (by decide) (by decide) rfl
   obtain ⟨x4, e4, m4, b4, rv4, rr4⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := pUEnd) (idxVal := h) (dst := rU) (idx := rH) (x := x)
-    (by decide) (by decide) hb hh (hfit.1 _ (by decide))
-    (by rw [hpU]; exact hw.of_le (by edcs_addr))
+    (by decide) (by decide) hb hh (by wram_omega) (hpU.symm ▸ by wram_omega)
   rw [hpU] at rv4
   obtain ⟨x5, e5, m5, b5, rv5, rr5⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := pVEnd) (idxVal := h) (dst := rV) (idx := rH) (x := x4)
     (by decide) (by decide) b4 ((rr4 rH (by decide) (by decide)).trans hh)
-    (hfit.1 _ (by decide)) (by rw [m4, hpV]; exact hw.of_le (by edcs_addr))
+    (by wram_omega) ((m4 ▸ hpV).symm ▸ by wram_omega)
   rw [m4, hpV] at rv5
   have hm5 : x5.mem = x.mem := m5.trans m4
   have hpDL5 : x5.mem (base + pDegHL) = aDegHL P base :=
@@ -3221,35 +2910,36 @@ private theorem exec_loadDegSum_step {P : Params} {w base h : ℕ}
   obtain ⟨x6, e6, m6, b6, rv6, rr6⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := pDegHL) (idxVal := u) (dst := rVal) (idx := rU) (x := x5)
     (by decide) (by decide) b5 ((rr5 rU (by decide) (by decide)).trans rv4)
-    (hfit.1 _ (by decide)) (by rw [hpDL5]; exact hfit.2.1.of_le (by omega))
+    (by wram_omega) (hpDL5.symm ▸ by wram_omega)
   rw [hpDL5, hm5] at rv6
   obtain ⟨x7, e7, m7, b7, rv7, rr7⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := pDegHR) (idxVal := v) (dst := rVal2) (idx := rV) (x := x6)
     (by decide) (by decide) b6 ((rr6 rV (by decide) (by decide)).trans rv5)
-    (hfit.1 _ (by decide))
-    (by rw [m6, hpDR5]; exact hfit.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega))
+    (by wram_omega) ((m6 ▸ hpDR5).symm ▸ by wram_omega)
   rw [m6, hpDR5, hm5] at rv7
   have hrv6_7 : x7.regs rVal = x.mem (aDegHL P base + u) :=
     (rr7 rVal (by decide) (by decide)).trans rv6
-  have e8 : ExecWithin w (ram[ rVal ← rVal + rVal2 ] : Code .standard 48) x7
-      (x7.set rVal (x.mem (aDegHL P base + u) + x.mem (aDegHR P base + v))) 1 := by
-    refine WP.execWithin ?_
-    have hf : Fits w (x.mem (aDegHL P base + u) + x.mem (aDegHR P base + v)) := by
-      have h1' : x.mem (aDegHL P base + u) ≤ P.betaScan := hs.degHL_le ⟨u, hu_lt⟩
-      have h2' : x.mem (aDegHR P base + v) ≤ P.betaScan := hs.degHR_le ⟨v, hv_lt⟩
-      exact hfit_2b.of_le (by omega)
-    wram_exec [hrv6_7, rv7, hf]; rfl
   let x8 := x7.set rVal (x.mem (aDegHL P base + u) + x.mem (aDegHR P base + v))
+  have e8 : ExecWithin w (ram[ rVal ← rVal + rVal2 ] : Code .standard 48) x7 x8 1 := by
+    refine WP.execWithin ?_
+    have h1' : x.mem (aDegHL P base + u) ≤ P.betaScan := hs.degHL_le ⟨u, hu_lt⟩
+    have h2' : x.mem (aDegHR P base + v) ≤ P.betaScan := hs.degHR_le ⟨v, hv_lt⟩
+    have hf : Fits w (x.mem (aDegHL P base + u) + x.mem (aDegHR P base + v)) := by wram_omega
+    wram_exec [hrv6_7, rv7, hf]
+    rfl
   refine ⟨x8, fun hbr => (e4.seq (e5.seq (e6.seq (e7.seq (e8.seq hbr))))).mono (by omega),
     m7.trans (m6.trans hm5), by wram_simp [x8, b7], ?_, ?_, by wram_simp [x8], ?_⟩
-  · dsimp only [x8]; simp only [Data.set, Function.update_of_ne (show rU ≠ rVal by decide)]
-    rw [rr7 rU (by decide) (by decide), rr6 rU (by decide) (by decide),
-      rr5 rU (by decide) (by decide)]; exact rv4
-  · dsimp only [x8]; simp only [Data.set, Function.update_of_ne (show rV ≠ rVal by decide)]
-    rw [rr7 rV (by decide) (by decide), rr6 rV (by decide) (by decide)]; exact rv5
+  · dsimp only [x8, Data.set]
+    rw [Function.update_of_ne (by decide), rr7 rU (by decide) (by decide),
+      rr6 rU (by decide) (by decide), rr5 rU (by decide) (by decide)]
+    exact rv4
+  · dsimp only [x8, Data.set]
+    rw [Function.update_of_ne (by decide), rr7 rV (by decide) (by decide),
+      rr6 rV (by decide) (by decide)]
+    exact rv5
   · intro i h1' h2' h3' h4' h5'
-    dsimp only [x8]; simp only [Data.set, Function.update_of_ne h2']
-    rw [rr7 i h1' h3', rr6 i h1' h2', rr5 i h1' h5', rr4 i h1' h4']
+    dsimp only [x8, Data.set]
+    rw [Function.update_of_ne h2', rr7 i h1' h3', rr6 i h1' h2', rr5 i h1' h5', rr4 i h1' h4']
 
 private def stackLenSlot (isOv isLeft : Bool) : ℕ :=
   match isOv, isLeft with
@@ -3272,136 +2962,174 @@ private theorem memPotMaint_stackPop {P : Params} {base v : ℕ} (isOv isLeft : 
     (fm : ∀ a, a ≠ base + stackLenSlot isOv isLeft → a ≠ stackFlagBase P base isOv isLeft + v →
       m1 a = m2 a) :
     memPotMaint P base m1 + (if isOv then P.cOv else 80) = memPotMaint P base m2 := by
-  have hneq_len : ∀ s, s ∈ ({sNumG, sNumH} : Finset ℕ) →
-      m1 (base + s) = m2 (base + s) := fun s hs => by
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hs
-    exact fm _ (by cases isOv <;> cases isLeft <;> rcases hs with rfl | rfl <;>
-      dsimp only [stackLenSlot] <;> edcs_addr)
-      (by cases isOv <;> cases isLeft <;> rcases hs with rfl | rfl <;>
-        dsimp only [stackFlagBase] <;> edcs_addr)
-  have hDL : ∀ u : Fin P.nL, m1 (aDegHL P base + u.val) = m2 (aDegHL P base + u.val) := fun u =>
-    fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := u.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)
-  have hDR : ∀ u : Fin P.nR, m1 (aDegHR P base + u.val) = m2 (aDegHR P base + u.val) := fun u =>
-    fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := u.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)
-  have hSL : ∀ u : Fin P.nL, m1 (aScanDegL P base + u.val) = m2 (aScanDegL P base + u.val) :=
-    fun u => fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := u.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)
-  have hSR : ∀ u : Fin P.nR, m1 (aScanDegR P base + u.val) = m2 (aScanDegR P base + u.val) :=
-    fun u => fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := u.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)
+  have hkeep : ∀ a, (a = base + sNumG ∨ a = base + sNumH ∨
+      (aDegHL P base ≤ a ∧ a < aActL P base) ∨ (aDegHR P base ≤ a ∧ a < aActR P base)) →
+      m1 a = m2 a := fun a ha =>
+    fm a (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> wram_omega)
+      (by
+        cases isOv <;> cases isLeft <;>
+          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> wram_omega)
   unfold memPotMaint
-  have hs1 : (∑ u : Fin P.nL, (m1 (aDegHL P base + u.val)) ^ 2) =
-      ∑ u : Fin P.nL, (m2 (aDegHL P base + u.val)) ^ 2 :=
-    Finset.sum_congr rfl fun u _ => by rw [hDL u]
-  have hs2 : (∑ u : Fin P.nR, (m1 (aDegHR P base + u.val)) ^ 2) =
-      ∑ u : Fin P.nR, (m2 (aDegHR P base + u.val)) ^ 2 :=
-    Finset.sum_congr rfl fun u _ => by rw [hDR u]
-  have hs3 : (∑ u : Fin P.nL, (m1 (aScanDegL P base + u.val) - m1 (aDegHL P base + u.val))) =
-      ∑ u : Fin P.nL, (m2 (aScanDegL P base + u.val) - m2 (aDegHL P base + u.val)) :=
-    Finset.sum_congr rfl fun u _ => by rw [hSL u, hDL u]
-  have hs4 : (∑ u : Fin P.nR, (m1 (aScanDegR P base + u.val) - m1 (aDegHR P base + u.val))) =
-      ∑ u : Fin P.nR, (m2 (aScanDegR P base + u.val) - m2 (aDegHR P base + u.val)) :=
-    Finset.sum_congr rfl fun u _ => by rw [hSR u, hDR u]
-  rw [hneq_len sNumG (by simp), hneq_len sNumH (by simp), hs1, hs2, hs3, hs4]
+  rw [hkeep (base + sNumG) (by wram_omega), hkeep (base + sNumH) (by wram_omega)]
+  have hEq (arr cap : ℕ)
+      (hrng : aDegHL P base ≤ arr ∧ arr + cap ≤ aActL P base ∨
+        aDegHR P base ≤ arr ∧ arr + cap ≤ aActR P base) (i : Fin cap) :
+      m1 (arr + i.val) = m2 (arr + i.val) :=
+    hkeep (arr + i.val) (by
+      have := i.isLt
+      wram_omega)
+  simp only [hEq (aDegHL P base) P.nL (by wram_omega), hEq (aDegHR P base) P.nR (by wram_omega),
+    hEq (aScanDegL P base) P.nL (by wram_omega), hEq (aScanDegR P base) P.nR (by wram_omega)]
   cases isOv <;> cases isLeft <;>
     simp only [stackLenSlot, stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv hpos hlen fm ⊢
-  · rw [fm (base + sOvLLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sOvRLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sScLLen) (by edcs_addr) (by edcs_addr), hlen]; omega
-  · rw [fm (base + sOvLLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sOvRLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sScRLen) (by edcs_addr) (by edcs_addr), hlen]; omega
-  · rw [fm (base + sOvLLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sScLLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sScRLen) (by edcs_addr) (by edcs_addr), hlen]
+  · rw [fm (base + sOvLLen) (by wram_omega) (by wram_omega),
+      fm (base + sOvRLen) (by wram_omega) (by wram_omega),
+      fm (base + sScLLen) (by wram_omega) (by wram_omega), hlen]
+    omega
+  · rw [fm (base + sOvLLen) (by wram_omega) (by wram_omega),
+      fm (base + sOvRLen) (by wram_omega) (by wram_omega),
+      fm (base + sScRLen) (by wram_omega) (by wram_omega), hlen]
+    omega
+  · rw [fm (base + sOvLLen) (by wram_omega) (by wram_omega),
+      fm (base + sScLLen) (by wram_omega) (by wram_omega),
+      fm (base + sScRLen) (by wram_omega) (by wram_omega), hlen]
     have hmul : P.cOv * (m2 (base + sOvLLen) + (m2 (base + sOvRLen) - 1)) + P.cOv =
         P.cOv * (m2 (base + sOvLLen) + m2 (base + sOvRLen)) := by
-      calc P.cOv * (m2 (base + sOvLLen) + (m2 (base + sOvRLen) - 1)) + P.cOv
-          = P.cOv * ((m2 (base + sOvLLen) + (m2 (base + sOvRLen) - 1)) + 1) := by ring
-        _ = P.cOv * (m2 (base + sOvLLen) + m2 (base + sOvRLen)) := by congr 1; omega
+      have : (m2 (base + sOvLLen) + (m2 (base + sOvRLen) - 1)) + 1 =
+          m2 (base + sOvLLen) + m2 (base + sOvRLen) := by omega
+      rw [← Nat.mul_add_one, this]
     omega
-  · rw [fm (base + sOvRLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sScLLen) (by edcs_addr) (by edcs_addr),
-      fm (base + sScRLen) (by edcs_addr) (by edcs_addr), hlen]
+  · rw [fm (base + sOvRLen) (by wram_omega) (by wram_omega),
+      fm (base + sScLLen) (by wram_omega) (by wram_omega),
+      fm (base + sScRLen) (by wram_omega) (by wram_omega), hlen]
     have hmul : P.cOv * ((m2 (base + sOvLLen) - 1) + m2 (base + sOvRLen)) + P.cOv =
         P.cOv * (m2 (base + sOvLLen) + m2 (base + sOvRLen)) := by
-      calc P.cOv * ((m2 (base + sOvLLen) - 1) + m2 (base + sOvRLen)) + P.cOv
-          = P.cOv * (((m2 (base + sOvLLen) - 1) + m2 (base + sOvRLen)) + 1) := by ring
-        _ = P.cOv * (m2 (base + sOvLLen) + m2 (base + sOvRLen)) := by congr 1; omega
+      have : ((m2 (base + sOvLLen) - 1) + m2 (base + sOvRLen)) + 1 =
+          m2 (base + sOvLLen) + m2 (base + sOvRLen) := by omega
+      rw [← Nat.mul_add_one, this]
     omega
+
+private theorem subgraphInv_edge_eq {P : Params} {base : ℕ} {m1 m2 : ℕ → ℕ}
+    (hs : SubgraphInv P base m2)
+    (hnum : m1 (base + sNumH) = m2 (base + sNumH))
+    (halive : ∀ k < P.maxEdges, m1 (aAlive P base + k) = m2 (aAlive P base + k))
+    (hinH : ∀ k < P.maxEdges, m1 (aInH P base + k) = m2 (aInH P base + k)) :
+    (∀ k : Fin P.maxEdges, m1 (aInH P base + k.val) = 0 ∨ m1 (aInH P base + k.val) = 1) ∧
+      (∀ k : Fin P.maxEdges, m1 (aInH P base + k.val) = 1 → m1 (aAlive P base + k.val) = 1) ∧
+      m1 (base + sNumH) = (Finset.univ.filter fun k : Fin P.maxEdges =>
+        m1 (aInH P base + k.val) = 1).card := by
+  refine ⟨fun k => ?_, fun k hk => ?_, ?_⟩
+  · rw [hinH k.val k.isLt]
+    exact hs.inH_bool k
+  · rw [hinH k.val k.isLt] at hk
+    rw [halive k.val k.isLt]
+    exact hs.inH_alive k hk
+  · rw [hnum, hs.numH_eq]
+    exact congrArg Finset.card (Finset.filter_congr fun k _ => by rw [hinH k.val k.isLt])
 
 private theorem subgraphInv_stackPop {P : Params} {base v : ℕ} (isOv isLeft : Bool)
     {m1 m2 : ℕ → ℕ} (hp : PoolInv P base m2) (hs : SubgraphInv P base m2)
     (hv : v < if isLeft then P.nL else P.nR)
     (fm : ∀ a, a ≠ base + stackLenSlot isOv isLeft → a ≠ stackFlagBase P base isOv isLeft + v →
       m1 a = m2 a)
-    (hovL : StackInv P.nL (m1 (base + sOvLLen)) (fun i => m1 (aOvStackL P base + i))
-      (fun u => m1 (aInOvL P base + u)))
-    (hovR : StackInv P.nR (m1 (base + sOvRLen)) (fun i => m1 (aOvStackR P base + i))
-      (fun u => m1 (aInOvR P base + u)))
-    (hscL : StackInv P.nL (m1 (base + sScLLen)) (fun i => m1 (aScStackL P base + i))
-      (fun u => m1 (aInScL P base + u)))
-    (hscR : StackInv P.nR (m1 (base + sScRLen)) (fun i => m1 (aScStackR P base + i))
-      (fun u => m1 (aInScR P base + u))) :
+    (hst : StackInv (if isLeft then P.nL else P.nR) (m1 (base + stackLenSlot isOv isLeft))
+      (fun i => m1 ((if isOv then (if isLeft then aOvStackL P base else aOvStackR P base)
+        else (if isLeft then aScStackL P base else aScStackR P base)) + i))
+      (fun u => m1 (stackFlagBase P base isOv isLeft + u))) :
     SubgraphInv P base m1 := by
-  have hneq : ∀ a, (a < base + sOvLLen ∨ (aInH P base ≤ a ∧ a < aOvStackL P base) ∨
+  have hneq : ∀ a, (a < base + sOvLLen ∨ (aUEnd P base ≤ a ∧ a < aOvStackL P base) ∨
       (aRightBase P base ≤ a ∧ a < aOvStackR P base) ∨
       (aAdjHL P base ≤ a ∧ a < aHK P base)) → m1 a = m2 a := fun a ha =>
-    fm a (by cases isOv <;> cases isLeft <;>
-        rcases ha with h | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
-        simp only [stackLenSlot, Bool.false_eq_true, ↓reduceIte, sOvLLen, sOvRLen, sScLLen, sScRLen,
-          aInH, aOvStackL, aRightBase, aOvStackR, aAdjHL, aHK, aAdjHR, aLeftBase] at * <;> omega)
-      (by cases isOv <;> cases isLeft <;>
-        rcases ha with h | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte, sOvLLen, aInOvL, aInOvR, aInScL,
-          aInScR, aInH, aOvStackL, aRightBase, aOvStackR, aAdjHL, aHK, aAdjHR, aLeftBase] at * <;>
-        omega)
-  exact SubgraphInv.of_parts
-    (fun k => by
-      rw [hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by have := k.isLt; edcs_addr⟩))]
-      exact hs.inH_bool k)
-    (fun k hk => by
-      rw [hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by have := k.isLt; edcs_addr⟩))] at hk
-      rw [fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-        (by
-          have := k.isLt
-          cases isOv <;> cases isLeft <;> dsimp only [stackFlagBase] <;> edcs_addr)]
-      exact hs.inH_alive k hk)
+    fm a (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> wram_omega)
+      (by
+        cases isOv <;> cases isLeft <;>
+          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> wram_omega)
+  obtain ⟨hinB, hinA, hnumE⟩ := subgraphInv_edge_eq hs (hneq _ (by wram_omega))
+    (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+  refine SubgraphInv.of_parts hinB hinA hnumE
+    ((hs.adjLeft hp).of_eq (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
+    ((hs.adjRight hp).of_eq (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
+    (hs.actLeft.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
+    (hs.actRight.of_eq (hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega))
+      (fun _ _ => hneq _ (by wram_omega)) (fun _ _ => hneq _ (by wram_omega)))
+    ?_ ?_ ?_ ?_
+  all_goals
+    have _ := hs.ovLLen_le
+    have _ := hs.ovRLen_le
+    have _ := hs.scLLen_le
+    have _ := hs.scRLen_le
+    cases isOv <;> cases isLeft <;>
+      simp only [stackLenSlot, stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv fm hst ⊢
+    all_goals first
+      | exact hst
+      | exact StackInv.of_eq
+          (by first | exact hs.ovLStack | exact hs.ovRStack | exact hs.scLStack | exact hs.scRStack)
+          (fm _ (by wram_omega) (by wram_omega))
+          (fun _ _ => fm _ (by wram_omega) (by wram_omega))
+          (fun _ _ => fm _ (by wram_omega) (by wram_omega))
+
+private theorem edcs_stackPop_setup (isOv isLeft : Bool) {P : Params} {w base : ℕ}
+    (hw : Fits w (P.wordBound base)) {m : ℕ → ℕ}
+    (hhdr : HdrInv P base m) (hs : SubgraphInv P base m) :
+    let flagPtr := if isOv then (if isLeft then pInOvL else pInOvR)
+      else (if isLeft then pInScL else pInScR)
+    let stackPtr := if isOv then (if isLeft then pOvStackL else pOvStackR)
+      else (if isLeft then pScStackL else pScStackR)
+    let lenSlot := if isOv then (if isLeft then sOvLLen else sOvRLen)
+      else (if isLeft then sScLLen else sScRLen)
+    let cap := if isLeft then P.nL else P.nR
+    let sB := if isOv then (if isLeft then aOvStackL P base else aOvStackR P base)
+      else (if isLeft then aScStackL P base else aScStackR P base)
+    let fB := if isOv then (if isLeft then aInOvL P base else aInOvR P base)
+      else (if isLeft then aInScL P base else aInScR P base)
+    m (base + stackPtr) = sB ∧ m (base + flagPtr) = fB ∧
+    (∀ a b, a < cap → b < cap → sB + a ≠ fB + b) ∧
+    (∀ a < cap, base + lenSlot ≠ sB + a ∧ base + lenSlot ≠ fB + a) ∧
+    (∀ a < cap, base + flagPtr ≠ sB + a ∧ base + flagPtr ≠ fB + a ∧
+      base + lenSlot ≠ base + flagPtr ∧ base + lenSlot ≠ base + stackPtr) ∧
+    StackInv cap (m (base + lenSlot)) (fun i => m (sB + i)) (fun u => m (fB + u)) ∧
+    (Fits w (base + flagPtr) ∧ Fits w (base + stackPtr) ∧ Fits w (base + lenSlot)) ∧
+    (Fits w (fB + cap) ∧ Fits w (sB + cap)) := by
+  have hd := edcs_workStack_disj P base
+  have hfk := fits_aHK hw
+  cases isOv <;> cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte]
+  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
+      hd.2.2.1, hd.2.2.2.1, fun a ha => ⟨(hd.2.2.2.2 a ha).2.2.1, (hd.2.2.2.2 a ha).1,
+        (hd.2.2.2.2 a ha).2.2.2.2.1, (hd.2.2.2.2 a ha).2.2.2.2.2⟩, hs.scRStack,
+      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
+      ⟨by wram_omega, by wram_omega⟩⟩
+  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
+      hd.2.1.1, hd.2.1.2.1, fun a ha => ⟨(hd.2.1.2.2 a ha).2.2.1, (hd.2.1.2.2 a ha).1,
+        (hd.2.1.2.2 a ha).2.2.2.2.1, (hd.2.1.2.2 a ha).2.2.2.2.2⟩, hs.scLStack,
+      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
+      ⟨by wram_omega, by wram_omega⟩⟩
+  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
+      hd.1.2.1, hd.1.2.2.1, fun a ha => ⟨(hd.1.2.2.2 a ha).2.2.1, (hd.1.2.2.2 a ha).1,
+        (hd.1.2.2.2 a ha).2.2.2.2.1, (hd.1.2.2.2 a ha).2.2.2.2.2⟩, hs.ovRStack,
+      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
+      ⟨by wram_omega, by wram_omega⟩⟩
+  · exact ⟨hhdr.ptr_eq (by decide) (by decide) rfl, hhdr.ptr_eq (by decide) (by decide) rfl,
+      hd.1.1.1, hd.1.1.2.1, fun a ha => ⟨(hd.1.1.2.2 a ha).2.2.1, (hd.1.1.2.2 a ha).1,
+        (hd.1.1.2.2 a ha).2.2.2.2.1, (hd.1.1.2.2 a ha).2.2.2.2.2⟩, hs.ovLStack,
+      ⟨fits_hdr hw (by decide), fits_hdr hw (by decide), fits_hdr hw (by decide)⟩,
+      ⟨by wram_omega, by wram_omega⟩⟩
+
+private theorem stackPop_keep_edge {P : Params} {base v : ℕ} (isOv isLeft : Bool)
+    {m1 m2 : ℕ → ℕ} (hv : v < if isLeft then P.nL else P.nR)
+    (fm : ∀ a, a ≠ base + stackLenSlot isOv isLeft → a ≠ stackFlagBase P base isOv isLeft + v →
+      m1 a = m2 a)
+    {a : ℕ} (ha : (aUEnd P base ≤ a ∧ a < aPrevL P base) ∨
+      (aDegHL P base ≤ a ∧ a < aActL P base) ∨ (aDegHR P base ≤ a ∧ a < aActR P base)) :
+    m1 a = m2 a :=
+  fm a (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> wram_omega)
     (by
-      rw [hneq _ (Or.inl (by edcs_addr)), hs.numH_eq]
-      exact congrArg Finset.card (Finset.filter_congr fun k _ => by
-        rw [hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by have := k.isLt; edcs_addr⟩))]))
-    ((hs.adjLeft hp).of_eq
-      (fun _ _ => hneq _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-      (fun _ _ => fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-        (by cases isOv <;> cases isLeft <;> dsimp only [stackFlagBase] <;> edcs_addr))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    ((hs.adjRight hp).of_eq
-      (fun _ _ => hneq _ (Or.inr (Or.inr (Or.inr ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-      (fun _ _ => hneq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun _ _ => hneq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun _ _ => fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-        (by cases isOv <;> cases isLeft <;> dsimp only [stackFlagBase] <;> edcs_addr))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (hs.actLeft.of_eq (hneq _ (Or.inl (by edcs_addr)))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))
-      (fun _ _ => hneq _ (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-    (hs.actRight.of_eq (hneq _ (Or.inl (by edcs_addr)))
-      (fun _ _ => hneq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun _ _ => hneq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))
-      (fun _ _ => hneq _ (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩)))))
-    hovL hovR hscL hscR
+      cases isOv <;> cases isLeft <;>
+        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> wram_omega)
 
 private theorem edcs_l2_scan_stackPop {P : Params} {base v : ℕ} (isOv isLeft : Bool)
     {m1 m2 : ℕ → ℕ} (hp : PoolInv P base m2) (hmaint : EDCSMaintInv P base m2)
@@ -3412,34 +3140,14 @@ private theorem edcs_l2_scan_stackPop {P : Params} {base v : ℕ} (isOv isLeft :
       P.betaScan ≤ m1 (aScanDegL P base + m1 (aUEnd P base + h.val)) +
         m1 (aScanDegR P base + m1 (aVEnd P base + h.val)) := by
   intro h hal hin
-  have hal' : m2 (aAlive P base + h.val) = 1 := by
-    rwa [fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by
-        have := h.isLt
-        cases isOv <;> cases isLeft <;> dsimp only [stackFlagBase] <;> edcs_addr)] at hal
-  have hin' : m2 (aInH P base + h.val) = 0 := by
-    rwa [fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by
-        have := h.isLt
-        cases isOv <;> cases isLeft <;> dsimp only [stackFlagBase] <;> edcs_addr)] at hin
-  have hu' : m1 (aUEnd P base + h.val) = m2 (aUEnd P base + h.val) :=
-    fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := h.isLt; cases isOv <;> cases isLeft <;> dsimp only [stackFlagBase] <;> edcs_addr)
-  have hv' : m1 (aVEnd P base + h.val) = m2 (aVEnd P base + h.val) :=
-    fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := h.isLt; cases isOv <;> cases isLeft <;> dsimp only [stackFlagBase] <;> edcs_addr)
-  set u0 := m2 (aUEnd P base + h.val); set v0 := m2 (aVEnd P base + h.val)
-  have hu0 : u0 < P.nL := (hp.ends_lt h hal').1
-  have hv0 : v0 < P.nR := (hp.ends_lt h hal').2
-  rw [hu', hv',
-    fm (aScanDegL P base + u0)
-      (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr),
-    fm (aScanDegR P base + v0)
-      (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)]
+  have hkeep := fun a ha => stackPop_keep_edge isOv isLeft hv fm (a := a) ha
+  have hh := h.isLt
+  have hal' : m2 (aAlive P base + h.val) = 1 := by rwa [hkeep _ (by wram_omega)] at hal
+  have hin' : m2 (aInH P base + h.val) = 0 := by rwa [hkeep _ (by wram_omega)] at hin
+  have hu0 : m2 (aUEnd P base + h.val) < P.nL := (hp.ends_lt h hal').1
+  have hv0 : m2 (aVEnd P base + h.val) < P.nR := (hp.ends_lt h hal').2
+  rw [hkeep (aUEnd P base + h.val) (by wram_omega), hkeep (aVEnd P base + h.val) (by wram_omega),
+    hkeep (aScanDegL P base + _) (by wram_omega), hkeep (aScanDegR P base + _) (by wram_omega)]
   exact hmaint.l2_scan h hal' hin'
 
 private theorem edcs_p1_prep_stackPop {P : Params} {base v : ℕ} (isOv isLeft : Bool)
@@ -3457,173 +3165,67 @@ private theorem edcs_p1_prep_stackPop {P : Params} {base v : ℕ} (isOv isLeft :
     m2 (aVEnd P base + h.val) < P.nR ∧
     (m2 (aInOvL P base + m2 (aUEnd P base + h.val)) = 1 ∨
       m2 (aInOvR P base + m2 (aVEnd P base + h.val)) = 1) := by
-  have hal' : m2 (aAlive P base + h.val) = 1 := by
-    rwa [fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := h.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)] at hal
-  have hin' : m2 (aInH P base + h.val) = 1 := by
-    rwa [fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := h.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)] at hin
-  have hu' : m1 (aUEnd P base + h.val) = m2 (aUEnd P base + h.val) :=
-    fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := h.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)
-  have hv' : m1 (aVEnd P base + h.val) = m2 (aVEnd P base + h.val) :=
-    fm _ (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by have := h.isLt; cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)
-  set u0 := m2 (aUEnd P base + h.val); set v0 := m2 (aVEnd P base + h.val)
-  have hu0 : u0 < P.nL := (hp.ends_lt h hal').1
-  have hv0 : v0 < P.nR := (hp.ends_lt h hal').2
-  rw [hu', hv',
-    fm (aDegHL P base + u0)
-      (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr),
-    fm (aDegHR P base + v0)
-      (by cases isOv <;> cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by cases isOv <;> cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)] at hgt
+  have hkeep := fun a ha => stackPop_keep_edge isOv isLeft hv fm (a := a) ha
+  have hh := h.isLt
+  have hal' : m2 (aAlive P base + h.val) = 1 := by rwa [hkeep _ (by wram_omega)] at hal
+  have hin' : m2 (aInH P base + h.val) = 1 := by rwa [hkeep _ (by wram_omega)] at hin
+  have hu' : m1 (aUEnd P base + h.val) = m2 (aUEnd P base + h.val) := hkeep _ (by wram_omega)
+  have hv' : m1 (aVEnd P base + h.val) = m2 (aVEnd P base + h.val) := hkeep _ (by wram_omega)
+  have hu0 : m2 (aUEnd P base + h.val) < P.nL := (hp.ends_lt h hal').1
+  have hv0 : m2 (aVEnd P base + h.val) < P.nR := (hp.ends_lt h hal').2
+  rw [hu', hv', hkeep (aDegHL P base + _) (by wram_omega),
+    hkeep (aDegHR P base + _) (by wram_omega)] at hgt
   exact ⟨hu', hv', hu0, hv0, hmaint.p1_queued h hal' hin' hgt⟩
 
-private theorem edcs_p1_queued_scPop {P : Params} {base v : ℕ} (isLeft : Bool)
-    {m1 m2 : ℕ → ℕ} (hp : PoolInv P base m2) (hmaint : EDCSMaintInv P base m2)
-    (hv : v < if isLeft then P.nL else P.nR)
-    (fm : ∀ a, a ≠ base + stackLenSlot false isLeft → a ≠ stackFlagBase P base false isLeft + v →
-      m1 a = m2 a) :
-    ∀ h : Fin P.maxEdges, m1 (aAlive P base + h.val) = 1 → m1 (aInH P base + h.val) = 1 →
-      P.beta < m1 (aDegHL P base + m1 (aUEnd P base + h.val)) +
-        m1 (aDegHR P base + m1 (aVEnd P base + h.val)) →
-      m1 (aInOvL P base + m1 (aUEnd P base + h.val)) = 1 ∨
-        m1 (aInOvR P base + m1 (aVEnd P base + h.val)) = 1 := by
-  intro h hal hin hgt
-  obtain ⟨hu', hv', hu0, hv0, hp1⟩ :=
-    edcs_p1_prep_stackPop false isLeft hp hmaint hv fm h hal hin hgt
-  set u0 := m2 (aUEnd P base + h.val)
-  set v0 := m2 (aVEnd P base + h.val)
-  rw [hu', hv',
-    fm (aInOvL P base + u0) (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr),
-    fm (aInOvR P base + v0) (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-      (by cases isLeft <;>
-        simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)]
-  exact hp1
-
-private theorem overfullLoopInv_stackPop {P : Params} {base v : ℕ} (isLeft : Bool)
-    {m1 m2 : ℕ → ℕ} (hp : PoolInv P base m2) (hmaint : EDCSMaintInv P base m2)
-    (hv : v < if isLeft then P.nL else P.nR)
-    (fm : ∀ a, a ≠ base + stackLenSlot true isLeft → a ≠ stackFlagBase P base true isLeft + v →
-      m1 a = m2 a) :
-    overfullLoopInv isLeft P base v 0 m1 := by
-  refine ⟨fun _ hq => by omega, fun h hal hin hgt => ?_,
-    fun u hu => by
-      rw [fm _ (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-          (by have := u.isLt; cases isLeft <;>
-            simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr),
-        fm _ (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-          (by have := u.isLt; cases isLeft <;>
-            simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)] at hu
-      rw [fm _ (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-        (by have := u.isLt; cases isLeft <;>
-          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)]
-      exact hmaint.l1_queuedL u hu,
-    fun w hw' => by
-      rw [fm _ (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-          (by have := w.isLt; cases isLeft <;>
-            simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr),
-        fm _ (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-          (by have := w.isLt; cases isLeft <;>
-            simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)] at hw'
-      rw [fm _ (by cases isLeft <;> dsimp only [stackLenSlot] <;> edcs_addr)
-        (by have := w.isLt; cases isLeft <;>
-          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv ⊢ <;> edcs_addr)]
-      exact hmaint.l1_queuedR w hw',
-    edcs_l2_scan_stackPop true isLeft hp hmaint hv fm⟩
-  obtain ⟨hu', hv', hu0, hv0, hp1⟩ :=
-    edcs_p1_prep_stackPop true isLeft hp hmaint hv fm h hal hin hgt
-  set u0 := m2 (aUEnd P base + h.val)
-  set v0 := m2 (aVEnd P base + h.val)
-  cases isLeft <;>
-    simp only [stackLenSlot, stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv fm ⊢
-  · rw [hu', hv']
-    rcases hp1 with hL | hR
-    · left; rw [fm (aInOvL P base + u0) (by edcs_addr) (by edcs_addr)]; exact hL
-    · by_cases heq : v0 = v
-      · right; right; exact ⟨heq, Nat.zero_le _⟩
-      · right; left; rw [fm (aInOvR P base + v0) (by edcs_addr) (by omega)]; exact hR
-  · rw [hu', hv']
-    rcases hp1 with hL | hR
-    · by_cases heq : u0 = v
-      · right; right; exact ⟨heq, Nat.zero_le _⟩
-      · left; rw [fm (aInOvL P base + u0) (by edcs_addr) (by omega)]; exact hL
-    · right; left; rw [fm (aInOvR P base + v0) (by edcs_addr) (by edcs_addr)]; exact hR
-
 private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : ℕ}
-    (hw : Fits w (P.wordBound base)) (hxV_lt : xV < if isLeft then P.nL else P.nR) :
-    ∀ n (x : Data 48),
-      x.regs rBase = base → x.regs rZero = 0 → x.regs rOne = 1 →
-      x.regs rBeta = P.beta → x.regs rBetaScan = P.betaScan → x.regs rGamma = P.gamma →
-      x.regs rTmp2 = xV →
-      x.regs rLim = x.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) →
-      x.regs rIdx ≤ x.regs rLim → x.regs rLim - x.regs rIdx = n →
-      HdrInv P base x.mem → PoolInv P base x.mem → SubgraphInv P base x.mem →
-      overfullLoopInv isLeft P base xV (x.regs rIdx) x.mem →
-      ∃ y T, ExecWithin w
-          (.loop (.lt rIdx rLim) (overfullScanBody (if isLeft then pAdjHL else pAdjHR))) x y T ∧
-        y.regs rBase = base ∧ y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
-        y.regs rBeta = P.beta ∧ y.regs rBetaScan = P.betaScan ∧ y.regs rGamma = P.gamma ∧
-        MaintFrame P base x.mem y.mem ∧ SubgraphInv P base y.mem ∧
-        EDCSMaintInv P base y.mem ∧
-        T + memPotMaint P base y.mem ≤ 35 * n + 2 + memPotMaint P base x.mem := by
-  have hfit := edcs_fit_all hw
-  have hfit_2b : Fits w (2 * P.betaScan) :=
-    hw.of_le (by have := P.hBeta; edcs_addr)
-  intro n; induction n with
-  | zero =>
-    intro x hb h0 h1 hbt hbs hg hxV hlim hle hdiff hhdr hp hs hinv
-    have hnc : ¬(Cond.lt rIdx rLim).Holds x := by rw [Cond.holds_lt]; omega
-    have hidx_eq : x.regs rIdx = x.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) :=
-      by
+    (hw : Fits w (P.wordBound base)) (hxV_lt : xV < if isLeft then P.nL else P.nR)
+    {x₀ : Data 48}
+    (hb₀ : x₀.regs rBase = base) (h0₀ : x₀.regs rZero = 0) (h1₀ : x₀.regs rOne = 1)
+    (hbt₀ : x₀.regs rBeta = P.beta) (hbs₀ : x₀.regs rBetaScan = P.betaScan)
+    (hg₀ : x₀.regs rGamma = P.gamma) (hxV₀ : x₀.regs rTmp2 = xV)
+    (hlim₀ : x₀.regs rLim = x₀.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV))
+    (hle₀ : x₀.regs rIdx ≤ x₀.regs rLim)
+    (hhdr₀ : HdrInv P base x₀.mem) (hp₀ : PoolInv P base x₀.mem) (hs₀ : SubgraphInv P base x₀.mem)
+    (hinv₀ : overfullLoopInv isLeft P base xV (x₀.regs rIdx) x₀.mem) :
+    ∃ y T, ExecWithin w
+        (.loop (.lt rIdx rLim) (overfullScanBody (if isLeft then pAdjHL else pAdjHR))) x₀ y T ∧
+      y.regs rBase = base ∧ y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
+      y.regs rBeta = P.beta ∧ y.regs rBetaScan = P.betaScan ∧ y.regs rGamma = P.gamma ∧
+      MaintFrame P base x₀.mem y.mem ∧ SubgraphInv P base y.mem ∧
+      EDCSMaintInv P base y.mem ∧
+      T + memPotMaint P base y.mem ≤
+        35 * (x₀.regs rLim - x₀.regs rIdx) + 2 + memPotMaint P base x₀.mem := by
+  have hfk := fits_aHK hw
+  have hbeta := P.hBeta
+  let I : Data 48 → Prop := fun s =>
+    s.regs rBase = base ∧ s.regs rZero = 0 ∧ s.regs rOne = 1 ∧
+    s.regs rBeta = P.beta ∧ s.regs rBetaScan = P.betaScan ∧ s.regs rGamma = P.gamma ∧
+    s.regs rTmp2 = xV ∧
+    s.regs rLim = s.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) ∧
+    s.regs rIdx ≤ s.regs rLim ∧
+    MaintFrame P base x₀.mem s.mem ∧ SubgraphInv P base s.mem ∧
+    overfullLoopInv isLeft P base xV (s.regs rIdx) s.mem
+  let Φ : Data 48 → ℕ := fun s => 35 * (s.regs rLim - s.regs rIdx) + memPotMaint P base s.mem
+  have hbody : ∀ x, I x → (Cond.lt rIdx rLim).Holds x →
+      ∃ y T, ExecWithin w (overfullScanBody (if isLeft then pAdjHL else pAdjHR)) x y T ∧
+        I y ∧ T + 2 + Φ y ≤ Φ x := by
+    intro x ⟨hb, h0, h1, hbt, hbs, hg, hxV, hlim, hle, hmf₀, hs, hinv⟩ hc_loop
+    have hhdr : HdrInv P base x.mem := hmf₀.hdr hhdr₀
+    have hp : PoolInv P base x.mem := hmf₀.pool hp₀
+    rw [Cond.holds_lt] at hc_loop
+    have hlt_deg :
+        x.regs rIdx < x.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) := by
       omega
-    refine ⟨x, 2, ExecWithin.loop_exit hnc, hb, h0, h1, hbt, hbs, hg, MaintFrame.refl, hs,
-      ⟨?_, hinv.2.2.1, hinv.2.2.2.1, hinv.2.2.2.2⟩, by omega⟩
-    intro h hal hin hgt
-    rcases hinv.2.1 h hal hin hgt with hL | hR | ⟨hend, hpos⟩
-    · exact Or.inl hL
-    · exact Or.inr hR
-    · exfalso
-      cases isLeft
-      · have hpv := hs.posHR_valid h hin
-        simp only [Bool.false_eq_true, ↓reduceIte] at hend hpos hidx_eq
-        rw [hend] at hpv; omega
-      · have hpv := hs.posHL_valid h hin; simp only [↓reduceIte] at hend hpos hidx_eq
-        rw [hend] at hpv; omega
-  | succ n ih =>
-    intro x hb h0 h1 hbt hbs hg hxV hlim hle hdiff hhdr hp hs hinv
-    have hlt_deg : x.regs rIdx < x.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) :=
-      by
-      omega
-    have hc_loop : (Cond.lt rIdx rLim).Holds x := by rw [Cond.holds_lt]; omega
     set idx := x.regs rIdx with hidx_def
     have hdeg_le : x.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) ≤ P.betaScan := by
       cases isLeft
       · exact hs.degHR_le ⟨xV, hxV_lt⟩
       · exact hs.degHL_le ⟨xV, hxV_lt⟩
     have hslot_lt : xV * P.betaScan + idx < (if isLeft then P.nL else P.nR) * P.betaScan := by
-      have h1' : (xV + 1) * P.betaScan ≤ (if isLeft then P.nL else P.nR) * P.betaScan :=
-        Nat.mul_le_mul_right P.betaScan hxV_lt
-      have h2' : (xV + 1) * P.betaScan = xV * P.betaScan + P.betaScan :=
-        Nat.add_one_mul xV P.betaScan
-      omega
-    have hslot_fit : Fits w ((if isLeft then aAdjHL P base else aAdjHR P base)
-      + (xV * P.betaScan + idx)) := by
-      cases isLeft
-      · simp only [Bool.false_eq_true, ↓reduceIte] at hslot_lt ⊢
-        exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega)
-      · simp only [↓reduceIte] at hslot_lt ⊢
-        exact hfit.2.2.2.1.of_le (by omega)
+      cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hxV_lt ⊢ <;> stride_omega
+    have hslot_fit : Fits w ((if isLeft then aAdjHL P base else aAdjHR P base) +
+        (xV * P.betaScan + idx)) := by
+      cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hslot_lt ⊢ <;> wram_omega
     obtain ⟨hEdge, hadj_eq, hin_h, hend_h, hpos_h⟩ :
         ∃ h : Fin P.maxEdges,
           x.mem ((if isLeft then aAdjHL P base else aAdjHR P base) + (xV * P.betaScan + idx))
@@ -3646,33 +3248,25 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
     have hu_lt : u < P.nL := (hp.ends_lt hEdge hal_h).1
     have hv_lt : v < P.nR := (hp.ends_lt hEdge hal_h).2
     -- Execute prefix of overfullScanBody (29 insts)
-    have e1 : ExecWithin w (ram[ rVal ← rTmp2 * rBetaScan; rVal ← rVal + rIdx ] : Code .standard 48)
-        x ((x.set rVal (xV * P.betaScan)).set rVal (xV * P.betaScan + idx)) 2 := by
-      refine WP.execWithin ?_
-      have hf1 : Fits w (xV * P.betaScan) := hslot_fit.of_le (by omega)
-      have hf2 : Fits w (xV * P.betaScan + idx) := hslot_fit.of_le (by omega)
-      wram_exec [hxV, hbs, ← hidx_def, hf1, hf2]; rfl
     let x1 := (x.set rVal (xV * P.betaScan)).set rVal (xV * P.betaScan + idx)
+    have e1 : ExecWithin w (ram[ rVal ← rTmp2 * rBetaScan; rVal ← rVal + rIdx ] : Code .standard 48)
+        x x1 2 := exec_mulAdd_step hxV hbs hidx_def.symm (by decide) (by fits) (by fits)
     have hpadj : x1.mem (base + (if isLeft then pAdjHL else pAdjHR)) =
         (if isLeft then aAdjHL P base else aAdjHR P base) := by
-      cases isLeft
-      · exact hhdr.ptr_eq (by decide) (by decide) rfl
-      · exact hhdr.ptr_eq (by decide) (by decide) rfl
+      cases isLeft <;> exact hhdr.ptr_eq (by decide) (by decide) rfl
     obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadArr_step (w := w) (base := base)
       (ptrSlot := if isLeft then pAdjHL else pAdjHR) (idxVal := xV * P.betaScan + idx)
       (dst := rH) (idx := rVal) (x := x1) (by decide) (by decide) (by wram_simp [x1, hb])
-      (by wram_simp [x1]) (by cases isLeft <;> exact hfit.1 _ (by decide))
-      (by rw [hpadj]; exact hslot_fit)
-    rw [hpadj] at rv2; change x2.regs rH = _ at rv2
+      (by wram_simp [x1]) (fits_hdr hw (by cases isLeft <;> decide)) (hpadj.symm ▸ hslot_fit)
+    rw [hpadj] at rv2
+    change x2.regs rH = _ at rv2
     have hrv2 : x2.regs rH = hEdge.val + 1 := rv2.trans hadj_eq
     have h1_2 : x2.regs rOne = 1 := (rr2 rOne (by decide) (by decide)).trans (by wram_simp [x1, h1])
-    have e3 : ExecWithin w (ram[ rH ← rH - rOne ] : Code .standard 48) x2
-        (x2.set rH hEdge.val) 1 := by
-      refine WP.execWithin ?_
-      have hf : Fits w hEdge.val :=
-        hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega)
-      wram_exec [hrv2, h1_2, hf]; simp
     let x3 := x2.set rH hEdge.val
+    have e3 : ExecWithin w (ram[ rH ← rH - rOne ] : Code .standard 48) x2 x3 1 :=
+      exec_subOne_step hrv2 h1_2 (by
+        have hh := hEdge.isLt
+        wram_omega)
     have hm3 : x3.mem = x.mem := m2
     obtain ⟨x8, he_lds, hm8', b8, hu8, hv8, hrVal8, hrr8'⟩ :=
       exec_loadDegSum_step hw (x := x3) (by wram_simp [x3, b2]) (by wram_simp [x3])
@@ -3684,8 +3278,11 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
     have hrr8 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rH → i ≠ rU → i ≠ rV →
         x8.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' => by
       rw [hrr8' i h1' h2' h3' h5' h6']
-      dsimp only [x3]; simp only [Data.set, Function.update_of_ne h4']
-      rw [rr2 i h1' h4']; dsimp only [x1]; simp only [Data.set, Function.update_of_ne h2']
+      dsimp only [x3, Data.set]
+      update_simp
+      rw [rr2 i h1' h4']
+      dsimp only [x1, Data.set]
+      update_simp
     have he_wrap : ∀ {z : Data 48} {Tb : ℕ},
         ExecWithin w (.branch (.lt rBeta rVal)
           (.seq removeFromHCode (ram[ rLim ← rLim - rOne ]))
@@ -3700,7 +3297,8 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
           hrVal8]
         exact hgt
       have hh8 : x8.regs rH = hEdge.val := by
-        rw [hrr8' rH (by decide) (by decide) (by decide) (by decide) (by decide)]; wram_simp [x3]
+        rw [hrr8' rH (by decide) (by decide) (by decide) (by decide) (by decide)]
+        wram_simp [x3]
       obtain ⟨x9, e9, b9, rr9, hmf9, hs9, hin0_9, hinOth9, hduP, hdvP, hdu9, hdv9, hdLO9, hdRO9,
           hscL9, hscR9, hovL9, hovR9, hscLu9, hscRv9, hscLm9, hscRm9, hpot9, _, _,
           hadjLpre9, hadjRpre9⟩ :=
@@ -3717,54 +3315,67 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
           (hm8 ▸ hhdr) (hm8 ▸ hp) (hm8 ▸ hs) hEdge.isLt (hm8 ▸ hin_h) (hm8 ▸ rfl) (hm8 ▸ rfl)
       rw [hm8] at hmf9 hinOth9 hduP hdvP hdu9 hdv9 hdLO9 hdRO9 hscL9 hscR9 hovL9 hovR9
       rw [hm8] at hscLm9 hscRm9 hpot9 hadjLpre9 hadjRpre9
+      have hrr9 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
+          i ≠ rTmp1 → i ≠ rH → i ≠ rU → i ≠ rV → x9.regs i = x.regs i :=
+        fun i h1' h2' h3' h4' h5' h6' h7' h8' h9' =>
+          (rr9 i h1' h2' h3' h4' h5' h6').trans (hrr8 i h1' h2' h3' h7' h8' h9')
       have hlim9 : x9.regs rLim = x.regs rLim :=
-        (rr9 rLim (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-          (hrr8 rLim (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
+        hrr9 rLim (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide) (by decide)
       have h1_9 : x9.regs rOne = 1 :=
-        (rr9 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-          ((hrr8 rOne
-            (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1)
-      have e10 : ExecWithin w (ram[ rLim ← rLim - rOne ] : Code .standard 48) x9
-          (x9.set rLim (x.regs rLim - 1)) 1 := by
-        refine WP.execWithin ?_
-        have hf : Fits w (x.regs rLim - 1) :=
-          hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.of_le (by omega)
-        wram_exec [hlim9, h1_9, hf]; rfl
+        (hrr9 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide) (by decide)).trans h1
       let x10 := x9.set rLim (x.regs rLim - 1)
-      have hdeg_le9 : ∀ u' < P.nL,
-        x9.mem (aDegHL P base + u') ≤ x.mem (aDegHL P base + u') := fun u' hu' => by
-        by_cases h' : u' = u
-        · subst h'; omega
-        · rw [hdLO9 u' hu' h']
-      have hdegR_le9 : ∀ v' < P.nR,
-        x9.mem (aDegHR P base + v') ≤ x.mem (aDegHR P base + v') := fun v' hv' => by
-        by_cases h' : v' = v
-        · subst h'; omega
-        · rw [hdRO9 v' hv' h']
-      have hlim10 : x10.regs rLim = x10.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV)
-        := by
+      have e10 : ExecWithin w (ram[ rLim ← rLim - rOne ] : Code .standard 48) x9 x10 1 :=
+        exec_subOne_step hlim9 h1_9 (by wram_omega)
+      have hrr10 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
+          i ≠ rTmp1 → i ≠ rH → i ≠ rU → i ≠ rV → i ≠ rLim → x10.regs i = x.regs i :=
+        fun i h1' h2' h3' h4' h5' h6' h7' h8' h9' h10' => by
+          dsimp only [x10, Data.set]
+          rw [Function.update_of_ne h10']
+          exact hrr9 i h1' h2' h3' h4' h5' h6' h7' h8' h9'
+      have hdeg_le9 : ∀ u' < P.nL, x9.mem (aDegHL P base + u') ≤ x.mem (aDegHL P base + u') :=
+        fun u' hu' => by
+          by_cases h' : u' = u
+          · subst h'
+            omega
+          · rw [hdLO9 u' hu' h']
+      have hdegR_le9 : ∀ v' < P.nR, x9.mem (aDegHR P base + v') ≤ x.mem (aDegHR P base + v') :=
+        fun v' hv' => by
+          by_cases h' : v' = v
+          · subst h'
+            omega
+          · rw [hdRO9 v' hv' h']
+      have hlim10 : x10.regs rLim =
+          x10.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) := by
         have h1' : x10.regs rLim = x.regs rLim - 1 := by wram_simp [x10]
-        rw [h1', hlim]; cases isLeft
+        rw [h1', hlim]
+        cases isLeft
         · simp only [Bool.false_eq_true, ↓reduceIte] at hend_h ⊢
-          have : v = xV := hend_h; subst this; exact hdv9.symm
+          have : v = xV := hend_h
+          subst this
+          exact hdv9.symm
         · simp only [↓reduceIte] at hend_h ⊢
-          have : u = xV := hend_h; subst this; exact hdu9.symm
-      have hidx10 : x10.regs rIdx = idx := by
-        dsimp only [x10]; simp only [Data.set, Function.update_of_ne (show rIdx ≠ rLim by decide)]
-        exact (rr9 rIdx
-          (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-          (hrr8 rIdx (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
+          have : u = xV := hend_h
+          subst this
+          exact hdu9.symm
+      have hidx10 : x10.regs rIdx = idx :=
+        hrr10 rIdx (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide) (by decide) (by decide)
       have hinv10 : overfullLoopInv isLeft P base xV (x10.regs rIdx) x9.mem := by
         rw [hidx10]
         have hq_eq : ∀ q < idx,
             x9.mem ((if isLeft then aAdjHL P base else aAdjHR P base) + xV * P.betaScan + q) =
               x.mem ((if isLeft then aAdjHL P base else aAdjHR P base) + xV * P.betaScan + q) := by
-          intro q hq; cases isLeft
+          intro q hq
+          cases isLeft
           · simp only [Bool.false_eq_true, ↓reduceIte] at hend_h hpos_h ⊢
-            have : v = xV := hend_h; subst this
+            have : v = xV := hend_h
+            subst this
             simpa only [Nat.add_assoc] using hadjRpre9 q (by omega)
           · simp only [↓reduceIte] at hend_h hpos_h ⊢
-            have : u = xV := hend_h; subst this
+            have : u = xV := hend_h
+            subst this
             simpa only [Nat.add_assoc] using hadjLpre9 q (by omega)
         have hclause1 : ∀ q < idx, ∀ k : Fin P.maxEdges,
             x9.mem ((if isLeft then aAdjHL P base else aAdjHR P base) + xV * P.betaScan + q)
@@ -3777,72 +3388,88 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
             cases isLeft
             · simp only [Bool.false_eq_true, ↓reduceIte] at hk hlt_deg
               obtain ⟨k', h1', h2', _, _⟩ := hs.adjHR_valid ⟨xV, hxV_lt⟩ q (lt_trans hq hlt_deg)
-              have : k = k' := Fin.ext (by rw [h1'] at hk; omega)
-              rw [this]; exact hs.inH_alive k' h2'
+              have hk_eq : k = k' := Fin.ext (by
+                rw [h1'] at hk
+                omega)
+              rw [hk_eq]
+              exact hs.inH_alive k' h2'
             · simp only [↓reduceIte] at hk hlt_deg
               obtain ⟨k', h1', h2', _, _⟩ := hs.adjHL_valid ⟨xV, hxV_lt⟩ q (lt_trans hq hlt_deg)
-              have : k = k' := Fin.ext (by rw [h1'] at hk; omega)
-              rw [this]; exact hs.inH_alive k' h2'
-          have hku : x9.mem (aUEnd P base + k.val) = x.mem (aUEnd P base + k.val) :=
-            hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-          have hkv : x9.mem (aVEnd P base + k.val) = x.mem (aVEnd P base + k.val) :=
-            hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-          rw [hku, hkv]
+              have hk_eq : k = k' := Fin.ext (by
+                rw [h1'] at hk
+                omega)
+              rw [hk_eq]
+              exact hs.inH_alive k' h2'
+          have hk_lt := k.isLt
+          rw [hmf9 (aUEnd P base + k.val) (by wram_omega),
+            hmf9 (aVEnd P base + k.val) (by wram_omega)]
           exact le_trans (Nat.add_le_add (hdeg_le9 _ (hp.ends_lt k hal_k).1)
             (hdegR_le9 _ (hp.ends_lt k hal_k).2)) (hinv.1 q hq k hk)
+        have hkeep9 : ∀ k : Fin P.maxEdges, x9.mem (aAlive P base + k.val) = 1 →
+            x9.mem (aUEnd P base + k.val) = x.mem (aUEnd P base + k.val) ∧
+            x9.mem (aVEnd P base + k.val) = x.mem (aVEnd P base + k.val) ∧
+            x.mem (aAlive P base + k.val) = 1 := by
+          intro k hal_k
+          have := k.isLt
+          exact ⟨hmf9 _ (by wram_omega), hmf9 _ (by wram_omega),
+            (hmf9 _ (by wram_omega)).symm.trans hal_k⟩
         refine ⟨hclause1, ?_, ?_, ?_, ?_⟩
         · intro k hal_k hin_k hgt_k
-          have hku : x9.mem (aUEnd P base + k.val) = x.mem (aUEnd P base + k.val) :=
-            hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-          have hkv : x9.mem (aVEnd P base + k.val) = x.mem (aVEnd P base + k.val) :=
-            hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-          have hal_old : x.mem (aAlive P base + k.val) = 1 := by
-            rwa [hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)] at hal_k
-          have hne_h : k.val ≠ hEdge.val := fun heq => by rw [heq, hin0_9] at hin_k; omega
+          obtain ⟨hku, hkv, hal_old⟩ := hkeep9 k hal_k
+          have hne_h : k.val ≠ hEdge.val := fun heq => by
+            rw [heq, hin0_9] at hin_k
+            omega
           have hin_old : x.mem (aInH P base + k.val) = 1 := by
             rwa [hinOth9 k.val k.isLt hne_h] at hin_k
           have hgt_old : P.beta < x.mem (aDegHL P base + x.mem (aUEnd P base + k.val)) +
               x.mem (aDegHR P base + x.mem (aVEnd P base + k.val)) := by
             rw [hku, hkv] at hgt_k
             have := hdeg_le9 _ (hp.ends_lt k hal_old).1
-            have := hdegR_le9 _ (hp.ends_lt k hal_old).2; omega
+            have := hdegR_le9 _ (hp.ends_lt k hal_old).2
+            omega
           rcases hinv.2.1 k hal_old hin_old hgt_old with hL | hR | ⟨hend_k, _⟩
-          · left; rw [hku, hovL9 _ (hp.ends_lt k hal_old).1]; exact hL
-          · right; left; rw [hkv, hovR9 _ (hp.ends_lt k hal_old).2]; exact hR
-          · right; right
+          · left
+            rw [hku, hovL9 _ (hp.ends_lt k hal_old).1]
+            exact hL
+          · right
+            left
+            rw [hkv, hovR9 _ (hp.ends_lt k hal_old).2]
+            exact hR
+          · right
+            right
             refine ⟨by cases isLeft <;> simpa [hku, hkv] using hend_k, ?_⟩
             by_contra hlt_p
             have hp_lt : x9.mem ((if isLeft then aPosHL P base else aPosHR P base) + k.val) < idx :=
-              by
-              omega
+              by omega
             have hadj_k : x9.mem ((if isLeft then aAdjHL P base else aAdjHR P base) +
-                xV * P.betaScan + x9.mem ((if isLeft then aPosHL P base else aPosHR P base)
-                  + k.val)) =
+                xV * P.betaScan +
+                x9.mem ((if isLeft then aPosHL P base else aPosHR P base) + k.val)) =
                 k.val + 1 := by
               cases isLeft
               · have hpv := hs9.posHR_valid k hin_k
                 simp only [Bool.false_eq_true, ↓reduceIte] at hend_k ⊢
-                rw [hkv, hend_k] at hpv; exact hpv.2
-              · have hpv := hs9.posHL_valid k hin_k; simp only [↓reduceIte] at hend_k ⊢
-                rw [hku, hend_k] at hpv; exact hpv.2
-            have := hclause1 _ hp_lt k hadj_k; omega
+                rw [hkv, hend_k] at hpv
+                exact hpv.2
+              · have hpv := hs9.posHL_valid k hin_k
+                simp only [↓reduceIte] at hend_k ⊢
+                rw [hku, hend_k] at hpv
+                exact hpv.2
+            have := hclause1 _ hp_lt k hadj_k
+            omega
         · intro u' hgt'
           by_cases h' : u'.val = u
-          · rw [h']; exact hscLu9 (by rwa [← h'])
+          · rw [h']
+            exact hscLu9 (by rwa [← h'])
           · rw [hscL9 u'.val u'.isLt, hdLO9 u'.val u'.isLt h'] at hgt'
             exact hscLm9 u'.val u'.isLt (hinv.2.2.1 u' hgt')
         · intro v' hgt'
           by_cases h' : v'.val = v
-          · rw [h']; exact hscRv9 (by rwa [← h'])
+          · rw [h']
+            exact hscRv9 (by rwa [← h'])
           · rw [hscR9 v'.val v'.isLt, hdRO9 v'.val v'.isLt h'] at hgt'
             exact hscRm9 v'.val v'.isLt (hinv.2.2.2.1 v' hgt')
         · intro k hal_k hin0_k
-          have hku : x9.mem (aUEnd P base + k.val) = x.mem (aUEnd P base + k.val) :=
-            hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-          have hkv : x9.mem (aVEnd P base + k.val) = x.mem (aVEnd P base + k.val) :=
-            hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-          have hal_old : x.mem (aAlive P base + k.val) = 1 := by
-            rwa [hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)] at hal_k
+          obtain ⟨hku, hkv, hal_old⟩ := hkeep9 k hal_k
           rw [hku, hkv, hscL9 _ (hp.ends_lt k hal_old).1, hscR9 _ (hp.ends_lt k hal_old).2]
           by_cases hkh : k.val = hEdge.val
           · rw [hkh, ← hu_def, ← hv_def]
@@ -3850,60 +3477,34 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
               hs.scanDegL_ge ⟨u, hu_lt⟩
             have h2' : x.mem (aDegHR P base + v) ≤ x.mem (aScanDegR P base + v) :=
               hs.scanDegR_ge ⟨v, hv_lt⟩
-            have := P.hBeta; omega
+            omega
           · have hin0_old : x.mem (aInH P base + k.val) = 0 := by
               rwa [hinOth9 k.val k.isLt hkh] at hin0_k
             exact hinv.2.2.2.2 k hal_old hin0_old
-      obtain ⟨y, T, he_rest, by_, h0y, h1y, hbty, hbsy, hgy, hmfy, hsy, hmy, hpoty⟩ :=
-        ih x10 (by wram_simp [x10, b9])
-          (by dsimp only [x10]; simp only [Data.set, Function.update_of_ne (show rZero ≠ rLim by
-            decide)]
-              exact (rr9 rZero
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr8 rZero
-                  (by decide) (by decide) (by decide) (by decide) (by decide)
-                    (by decide)).trans h0))
-          (by dsimp only [x10]; simp only [Data.set, Function.update_of_ne (show rOne ≠ rLim by
-            decide)]; exact h1_9)
-          (by dsimp only [x10]; simp only [Data.set, Function.update_of_ne (show rBeta ≠ rLim by
-            decide)]
-              exact (rr9 rBeta
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr8 rBeta
-                  (by decide) (by decide) (by decide) (by decide) (by decide)
-                    (by decide)).trans hbt))
-          (by dsimp only [x10]; simp only [Data.set, Function.update_of_ne (show rBetaScan ≠ rLim by
-            decide)]
-              exact (rr9 rBetaScan
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr8 rBetaScan
-                  (by decide) (by decide) (by decide) (by decide) (by decide)
-                    (by decide)).trans hbs))
-          (by dsimp only [x10]; simp only [Data.set, Function.update_of_ne (show rGamma ≠ rLim by
-            decide)]
-              exact (rr9 rGamma
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr8 rGamma
-                  (by decide) (by decide) (by decide) (by decide) (by decide)
-                    (by decide)).trans hg))
-          (by dsimp only [x10]; simp only [Data.set, Function.update_of_ne (show rTmp2 ≠ rLim by
-            decide)]
-              exact (rr9 rTmp2
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr8 rTmp2
-                  (by decide) (by decide) (by decide) (by decide) (by decide)
-                    (by decide)).trans hxV))
-          hlim10 (by rw [hidx10]; change idx ≤ x.regs rLim - 1; omega)
-          (by rw [hidx10]; change (x.regs rLim - 1) - idx = n; omega)
-          (hmf9.hdr hhdr) (hmf9.pool hp) hs9 hinv10
-      have he_body : ExecWithin w (overfullScanBody (if isLeft then pAdjHL else pAdjHR))
-        x x10 286 :=
-        (he_wrap ((e9.seq e10).branch_pos hc_br)).mono (by omega)
-      refine ⟨y, 286 + T + 2, ExecWithin.loop_iter hc_loop he_body he_rest, by_, h0y, h1y, hbty,
-        hbsy, hgy,
-        hmf9.trans hmfy, hsy, hmy, ?_⟩
-      have := hpot9 hgt
-      change T + memPotMaint P base y.mem ≤ 35 * n + 2 + memPotMaint P base x9.mem at hpoty; omega
+      have hpot_drop := hpot9 hgt
+      have hlim10_val : x10.regs rLim = x.regs rLim - 1 := by wram_simp [x10]
+      have hidx10_val : x10.regs rIdx = idx :=
+        hrr10 rIdx (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide) (by decide) (by decide)
+      refine ⟨x10, 286, (he_wrap ((e9.seq e10).branch_pos hc_br)).mono (by omega),
+        ⟨by wram_simp [x10, b9],
+         (hrr10 rZero (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide) (by decide) (by decide) (by decide)).trans h0,
+         (hrr10 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide) (by decide) (by decide) (by decide)).trans h1,
+         (hrr10 rBeta (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide) (by decide) (by decide) (by decide)).trans hbt,
+         (hrr10 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide) (by decide) (by decide) (by decide)).trans hbs,
+         (hrr10 rGamma (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide) (by decide) (by decide) (by decide)).trans hg,
+         (hrr10 rTmp2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide) (by decide) (by decide) (by decide)).trans hxV,
+         hlim10, by omega, hmf₀.trans hmf9, hs9, hinv10⟩,
+        by
+          dsimp only [Φ, x10, Data.set_mem]
+          rw [hlim10_val, hidx10_val]
+          omega⟩
     · have hnc_br : ¬(Cond.lt rBeta rVal).Holds x8 := by
         rw [Cond.holds_lt,
           hrr8 rBeta (by decide) (by decide) (by decide) (by decide) (by decide) (by decide), hbt,
@@ -3913,14 +3514,14 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
         hrr8 rIdx (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       have h1_8 : x8.regs rOne = 1 :=
         (hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1
-      have e9 : ExecWithin w (ram[ rIdx ← rIdx + rOne ] : Code .standard 48) x8
-          (x8.set rIdx (idx + 1)) 1 := by
-        refine WP.execWithin ?_
-        have hf : Fits w (idx + 1) :=
-          hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.of_le (by omega)
-        wram_exec [hidx8, h1_8, hf]; rfl
       let x9 := x8.set rIdx (idx + 1)
-      have hm9 : x9.mem = x.mem := hm8
+      have e9 : ExecWithin w (ram[ rIdx ← rIdx + rOne ] : Code .standard 48) x8 x9 1 :=
+        exec_addOne_step hidx8 h1_8 (by wram_omega)
+      have hrr9 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rH → i ≠ rU → i ≠ rV →
+          i ≠ rIdx → x9.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' h7' => by
+        dsimp only [x9, Data.set]
+        rw [Function.update_of_ne h7']
+        exact hrr8 i h1' h2' h3' h4' h5' h6'
       have hinv9 : overfullLoopInv isLeft P base xV (idx + 1) x.mem := by
         refine ⟨fun q hq k hk => ?_, fun k hal_k hin_k hgt_k => ?_,
           hinv.2.2.1, hinv.2.2.2.1, hinv.2.2.2.2⟩
@@ -3931,13 +3532,17 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
             have hk_eq : k = hEdge := Fin.ext (by
               have : x.mem ((if isLeft then aAdjHL P base else aAdjHR P base) +
                   xV * P.betaScan + idx) = hEdge.val + 1 := by
-                    simpa only [Nat.add_assoc] using hadj_eq
+                simpa only [Nat.add_assoc] using hadj_eq
               omega)
-            subst hk_eq; rw [← hu_def, ← hv_def]; omega
+            subst hk_eq
+            rw [← hu_def, ← hv_def]
+            omega
         · rcases hinv.2.1 k hal_k hin_k hgt_k with hL | hR | ⟨hend_k, hpos_k⟩
           · exact Or.inl hL
           · exact Or.inr (Or.inl hR)
-          · right; right; refine ⟨hend_k, ?_⟩
+          · right
+            right
+            refine ⟨hend_k, ?_⟩
             by_contra hlt_p
             have hpe : x.mem ((if isLeft then aPosHL P base else aPosHR P base) + k.val) = idx := by
               omega
@@ -3946,67 +3551,77 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
               cases isLeft
               · have hpv := hs.posHR_valid k hin_k
                 simp only [Bool.false_eq_true, ↓reduceIte] at hend_k hpe ⊢
-                rw [hend_k, hpe] at hpv; simpa only [Nat.add_assoc] using hpv.2
-              · have hpv := hs.posHL_valid k hin_k; simp only [↓reduceIte] at hend_k hpe ⊢
-                rw [hend_k, hpe] at hpv; simpa only [Nat.add_assoc] using hpv.2
+                rw [hend_k, hpe] at hpv
+                simpa only [Nat.add_assoc] using hpv.2
+              · have hpv := hs.posHL_valid k hin_k
+                simp only [↓reduceIte] at hend_k hpe ⊢
+                rw [hend_k, hpe] at hpv
+                simpa only [Nat.add_assoc] using hpv.2
             have hk_eq : k = hEdge := Fin.ext (by omega)
-            subst hk_eq; rw [← hu_def, ← hv_def] at hgt_k; omega
-      obtain ⟨y, T, he_rest, by_, h0y, h1y, hbty, hbsy, hgy, hmfy, hsy, hmy, hpoty⟩ :=
-        ih x9 (by wram_simp [x9, b8])
-          (by dsimp only [x9]; simp only [Data.set, Function.update_of_ne (show rZero ≠ rIdx by
-            decide)]
-              exact (hrr8 rZero
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0)
-          (by dsimp only [x9]; simp only [Data.set, Function.update_of_ne (show rOne ≠ rIdx by
-            decide)]; exact h1_8)
-          (by dsimp only [x9]; simp only [Data.set, Function.update_of_ne (show rBeta ≠ rIdx by
-            decide)]
-              exact (hrr8 rBeta
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hbt)
-          (by dsimp only [x9]; simp only [Data.set, Function.update_of_ne (show rBetaScan ≠ rIdx by
-            decide)]
-              exact (hrr8 rBetaScan
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hbs)
-          (by dsimp only [x9]; simp only [Data.set, Function.update_of_ne (show rGamma ≠ rIdx by
-            decide)]
-              exact (hrr8 rGamma
-                (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hg)
-          (by
-            dsimp only [x9]
-            simp only [Data.set, Function.update_of_ne (show rTmp2 ≠ rIdx by decide)]
-            exact (hrr8 rTmp2
-              (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hxV)
-          (by
-            rw [hm9]
-            dsimp only [x9]
-            simp only [Data.set, Function.update_of_ne (show rLim ≠ rIdx by decide)]
-            exact (hrr8 rLim
-              (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hlim)
-          (by
-            dsimp only [x9]
-            simp only [Data.set, Function.update_self,
-              Function.update_of_ne (show rLim ≠ rIdx by decide)]
-            rw [hrr8 rLim (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
-            omega)
-          (by
-            dsimp only [x9]
-            simp only [Data.set, Function.update_self,
-              Function.update_of_ne (show rLim ≠ rIdx by decide)]
-            rw [hrr8 rLim (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
-            omega)
-          (hm9 ▸ hhdr) (hm9 ▸ hp) (hm9 ▸ hs) (by rw [hm9]; simpa [x9] using hinv9)
-      rw [hm9] at hmfy hpoty
-      have he_body : ExecWithin w (overfullScanBody (if isLeft then pAdjHL else pAdjHR)) x x9 32 :=
-        (he_wrap (e9.branch_neg hnc_br)).mono (by omega)
-      exact ⟨y, 32 + T + 2, ExecWithin.loop_iter hc_loop he_body he_rest, by_, h0y, h1y, hbty, hbsy,
-        hgy,
-        hmfy, hsy, hmy, by omega⟩
+            subst hk_eq
+            rw [← hu_def, ← hv_def] at hgt_k
+            omega
+      have hlim9 : x9.regs rLim = x.regs rLim :=
+        hrr9 rLim (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide) (by decide)
+      have hidx9 : x9.regs rIdx = idx + 1 := by wram_simp [x9]
+      refine ⟨x9, 32, (he_wrap (e9.branch_neg hnc_br)).mono (by omega),
+        ⟨by wram_simp [x9, b8],
+         (hrr9 rZero (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide)).trans h0,
+         (hrr9 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide)).trans h1,
+         (hrr9 rBeta (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide)).trans hbt,
+         (hrr9 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide)).trans hbs,
+         (hrr9 rGamma (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide)).trans hg,
+         (hrr9 rTmp2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+           (by decide)).trans hxV,
+         by rw [show x9.mem = x.mem from hm8, hlim9, hlim], by omega,
+         (show x9.mem = x.mem from hm8).symm ▸ hmf₀,
+         (show x9.mem = x.mem from hm8) ▸ hs,
+         by
+           rw [hidx9, show x9.mem = x.mem from hm8]
+           exact hinv9⟩,
+        by
+          dsimp only [Φ, x9, Data.set_mem]
+          rw [hm8, hlim9, hidx9]
+          omega⟩
+  obtain ⟨y, T, he_loop, ⟨hyb, hy0, hy1, hybt, hybs, hyg, _, hylim, hyle, hymf, hys, hyinv⟩,
+      hnc, hΦ⟩ := ExecWithin.loop_potential_retain I Φ hbody
+    ⟨hb₀, h0₀, h1₀, hbt₀, hbs₀, hg₀, hxV₀, hlim₀, hle₀, MaintFrame.refl, hs₀, hinv₀⟩
+  rw [Cond.holds_lt] at hnc
+  have hidx_eq : y.regs rIdx = y.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV) := by
+    omega
+  refine ⟨y, T, he_loop, hyb, hy0, hy1, hybt, hybs, hyg, hymf, hys,
+    { p1_queued := fun h hal hin hgt => by
+        rcases hyinv.2.1 h hal hin hgt with hL | hR | ⟨hend, hpos⟩
+        · exact Or.inl hL
+        · exact Or.inr hR
+        · exfalso
+          cases isLeft
+          · have hpv := hys.posHR_valid h hin
+            simp only [Bool.false_eq_true, ↓reduceIte] at hend hpos hidx_eq
+            rw [hend] at hpv
+            omega
+          · have hpv := hys.posHL_valid h hin
+            simp only [↓reduceIte] at hend hpos hidx_eq
+            rw [hend] at hpv
+            omega
+      l1_queuedL := hyinv.2.2.1
+      l1_queuedR := hyinv.2.2.2.1
+      l2_scan := hyinv.2.2.2.2 },
+    by
+      dsimp only [Φ] at hΦ
+      omega⟩
 
 private theorem exec_overfullScanSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
     (hw : Fits w (P.wordBound base)) {x : Data 48}
     (hb : x.regs rBase = base) (h0 : x.regs rZero = 0) (h1 : x.regs rOne = 1)
     (hbt : x.regs rBeta = P.beta) (hbs : x.regs rBetaScan = P.betaScan)
-      (hg : x.regs rGamma = P.gamma)
+    (hg : x.regs rGamma = P.gamma)
     (hhdr : HdrInv P base x.mem) (hp : PoolInv P base x.mem) (hs : SubgraphInv P base x.mem)
     (hmaint : EDCSMaintInv P base x.mem)
     (hpos : 0 < x.mem (base + if isLeft then sOvLLen else sOvRLen)) :
@@ -4015,119 +3630,106 @@ private theorem exec_overfullScanSideCode {isLeft : Bool} {P : Params} {w base :
       y.regs rBeta = P.beta ∧ y.regs rBetaScan = P.betaScan ∧ y.regs rGamma = P.gamma ∧
       MaintFrame P base x.mem y.mem ∧ SubgraphInv P base y.mem ∧ EDCSMaintInv P base y.mem ∧
       T + 35 + memPotMaint P base y.mem ≤ memPotMaint P base x.mem := by
-  have hfit := edcs_fit_all hw
-  have hpop : ∃ x1 : Data 48,
-      ExecWithin w (popStackCode (if isLeft then pInOvL else pInOvR)
-        (if isLeft then pOvStackL else pOvStackR)
-          (if isLeft then sOvLLen else sOvRLen) rTmp2) x x1 18 ∧
-      x1.regs rBase = base ∧
-      (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rTmp2 → x1.regs i = x.regs i) ∧
-      x1.regs rTmp2 < (if isLeft then P.nL else P.nR) ∧
-      MaintFrame P base x.mem x1.mem ∧ SubgraphInv P base x1.mem ∧
-      overfullLoopInv isLeft P base (x1.regs rTmp2) 0 x1.mem ∧
-      memPotMaint P base x1.mem + P.cOv = memPotMaint P base x.mem := by
-    cases isLeft
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hpos ⊢
-      obtain ⟨x1, e1, b1, rr1, _, hv_lt, hlen1, hst1, hfl0, fm1⟩ := exec_popStackCode (w := w)
-        (base := base) (flagPtr := pInOvR) (stackPtr := pOvStackR) (lenSlot := sOvRLen)
-        (cap := P.nR) (sB := aOvStackR P base) (fB := aInOvR P base) (dst := rTmp2)
-        (by decide) hb h0 h1 hpos (hhdr.ptr_eq (by decide) (by decide) rfl)
-        (hhdr.ptr_eq (by decide) (by decide) rfl) (fun _ _ _ _ => by edcs_addr)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr⟩)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩) hs.ovRStack
-        ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-        ⟨hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
-      have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha =>
-        fm1 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-          (by
-            rintro rfl
-            exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-              ⟨by edcs_addr, by edcs_addr⟩)))))))
-      have hsub1 : SubgraphInv P base x1.mem := subgraphInv_stackPop true false hp hs hv_lt fm1
-        (hs.ovLStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))) hst1
-        (hs.scLStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-        (hs.scRStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-      have hinv1 := overfullLoopInv_stackPop false hp hmaint hv_lt fm1
-      have hpot1 := memPotMaint_stackPop true false hv_lt hpos hlen1 fm1
-      exact ⟨x1, e1, b1, rr1, hv_lt, hmf1, hsub1, hinv1, hpot1⟩
-    · simp only [↓reduceIte] at hpos ⊢
-      obtain ⟨x1, e1, b1, rr1, _, hv_lt, hlen1, hst1, hfl0, fm1⟩ := exec_popStackCode (w := w)
-        (base := base) (flagPtr := pInOvL) (stackPtr := pOvStackL) (lenSlot := sOvLLen)
-        (cap := P.nL) (sB := aOvStackL P base) (fB := aInOvL P base) (dst := rTmp2)
-        (by decide) hb h0 h1 hpos (hhdr.ptr_eq (by decide) (by decide) rfl)
-        (hhdr.ptr_eq (by decide) (by decide) rfl) (fun _ _ _ _ => by edcs_addr)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr⟩)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩) hs.ovLStack
-        ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-        ⟨hfit.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.1⟩
-      have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha =>
-        fm1 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-          (by
-            rintro rfl
-            exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))))
-      have hsub1 : SubgraphInv P base x1.mem := subgraphInv_stackPop true true hp hs hv_lt fm1 hst1
-        (hs.ovRStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-        (hs.scLStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-        (hs.scRStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-      have hinv1 := overfullLoopInv_stackPop true hp hmaint hv_lt fm1
-      have hpot1 := memPotMaint_stackPop true true hv_lt hpos hlen1 fm1
-      exact ⟨x1, e1, b1, rr1, hv_lt, hmf1, hsub1, hinv1, hpot1⟩
-  obtain ⟨x1, e1, b1, rr1, hv_lt, hmf1, hsub1, hinv1, hpot1⟩ := hpop
-  have h0_1 : x1.regs rZero = 0 := (rr1 rZero (by decide) (by decide) (by decide)).trans h0
-  have e2 : ExecWithin w (ram[ rIdx ← rZero ] : Code .standard 48) x1 (x1.set rIdx 0) 1 := by
-    refine WP.execWithin ?_; wram_exec [h0_1]; rfl
+  have hfk := fits_aHK hw
+  obtain ⟨hsB, hfB, hsf, hlen_d, hptrs, hst0, hf1, hf2⟩ :=
+    edcs_stackPop_setup true isLeft hw hhdr hs
+  obtain ⟨x1, e1, b1, rr1, _, hv_lt, hlen1, hst1, _, fm1'⟩ := exec_popStackCode (w := w)
+    (base := base) (flagPtr := if isLeft then pInOvL else pInOvR)
+    (stackPtr := if isLeft then pOvStackL else pOvStackR)
+    (lenSlot := if isLeft then sOvLLen else sOvRLen) (cap := if isLeft then P.nL else P.nR)
+    (sB := if isLeft then aOvStackL P base else aOvStackR P base)
+    (fB := if isLeft then aInOvL P base else aInOvR P base) (dst := rTmp2)
+    (by decide) hb h0 h1 hpos hsB hfB hsf hlen_d hptrs hst0 hf1 hf2
+  have hlen_eq : stackLenSlot true isLeft = if isLeft then sOvLLen else sOvRLen := by
+    cases isLeft <;> rfl
+  have hflag_eq : stackFlagBase P base true isLeft =
+      if isLeft then aInOvL P base else aInOvR P base := by cases isLeft <;> rfl
+  have fm1 : ∀ a, a ≠ base + stackLenSlot true isLeft →
+      a ≠ stackFlagBase P base true isLeft + x1.regs rTmp2 → x1.mem a = x.mem a := by
+    rw [hlen_eq, hflag_eq]
+    exact fm1'
+  have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha =>
+    fm1' a (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> wram_omega)
+      (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
+  have hsub1 : SubgraphInv P base x1.mem :=
+    subgraphInv_stackPop true isLeft hp hs hv_lt fm1 (hlen_eq.symm ▸ hflag_eq.symm ▸ hst1)
+  have hpot1 : memPotMaint P base x1.mem + P.cOv = memPotMaint P base x.mem :=
+    memPotMaint_stackPop true isLeft hv_lt (hlen_eq.symm ▸ hpos) (hlen_eq.symm ▸ hlen1) fm1
+  have hr1 (i : Fin 48) (h1' : i ≠ rPtr := by decide) (h2' : i ≠ rVal := by decide)
+      (h3' : i ≠ rTmp2 := by decide) : x1.regs i = x.regs i := rr1 i h1' h2' h3'
+  have hinv1 : overfullLoopInv isLeft P base (x1.regs rTmp2) 0 x1.mem := by
+    have hkeep_sc : ∀ a, ((aDegHL P base ≤ a ∧ a < aActL P base) ∨
+        (aScStackL P base ≤ a ∧ a < aRightBase P base) ∨
+        (aDegHR P base ≤ a ∧ a < aActR P base) ∨
+        (aScStackR P base ≤ a ∧ a < aAdjHL P base)) → x1.mem a = x.mem a := fun a ha =>
+      fm1 a (by cases isLeft <;> dsimp only [stackLenSlot] <;> wram_omega)
+        (by
+          cases isLeft <;>
+            simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
+    refine ⟨fun _ hq => by omega, fun h hal hin hgt => ?_,
+      fun u hu => by
+        have := u.isLt
+        rw [hkeep_sc (aScanDegL P base + u.val) (by wram_omega),
+          hkeep_sc (aDegHL P base + u.val) (by wram_omega)] at hu
+        exact (hkeep_sc (aInScL P base + u.val) (by wram_omega)).symm ▸ hmaint.l1_queuedL u hu,
+      fun w' hw' => by
+        have := w'.isLt
+        rw [hkeep_sc (aScanDegR P base + w'.val) (by wram_omega),
+          hkeep_sc (aDegHR P base + w'.val) (by wram_omega)] at hw'
+        exact (hkeep_sc (aInScR P base + w'.val) (by wram_omega)).symm ▸ hmaint.l1_queuedR w' hw',
+      edcs_l2_scan_stackPop true isLeft hp hmaint hv_lt fm1⟩
+    obtain ⟨hu', hv', hu0, hv0, hp1⟩ :=
+      edcs_p1_prep_stackPop true isLeft hp hmaint hv_lt fm1 h hal hin hgt
+    set u0 := x.mem (aUEnd P base + h.val)
+    set v0 := x.mem (aVEnd P base + h.val)
+    cases isLeft <;>
+      simp only [stackLenSlot, stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv_lt fm1 ⊢
+    · rw [hu', hv']
+      rcases hp1 with hL | hR
+      · exact Or.inl ((fm1 (aInOvL P base + u0) (by wram_omega) (by wram_omega)).symm ▸ hL)
+      · exact if heq : v0 = x1.regs rTmp2 then Or.inr (Or.inr ⟨heq, Nat.zero_le _⟩)
+          else Or.inr (Or.inl ((fm1 (aInOvR P base + v0) (by wram_omega) (by omega)).symm ▸ hR))
+    · rw [hu', hv']
+      rcases hp1 with hL | hR
+      · exact if heq : u0 = x1.regs rTmp2 then Or.inr (Or.inr ⟨heq, Nat.zero_le _⟩)
+          else Or.inl ((fm1 (aInOvL P base + u0) (by wram_omega) (by omega)).symm ▸ hL)
+      · exact Or.inr (Or.inl ((fm1 (aInOvR P base + v0) (by wram_omega) (by wram_omega)).symm ▸ hR))
+  have h0_1 : x1.regs rZero = 0 := (hr1 rZero).trans h0
   let x2 := x1.set rIdx 0
+  have e2 : ExecWithin w (ram[ rIdx ← rZero ] : Code .standard 48) x1 x2 1 := by
+    refine WP.execWithin ?_
+    wram_exec [h0_1]
+    rfl
   have hhdr1 : HdrInv P base x1.mem := hmf1.hdr hhdr
   have hpdeg : x2.mem (base + if isLeft then pDegHL else pDegHR) =
       if isLeft then aDegHL P base else aDegHR P base := by
-    cases isLeft
-    · exact hhdr1.ptr_eq (by decide) (by decide) rfl
-    · exact hhdr1.ptr_eq (by decide) (by decide) rfl
+    cases isLeft <;> exact hhdr1.ptr_eq (by decide) (by decide) rfl
   obtain ⟨x3, e3, m3, b3, rv3, rr3⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := if isLeft then pDegHL else pDegHR) (idxVal := x1.regs rTmp2)
     (dst := rLim) (idx := rTmp2) (x := x2) (by decide) (by decide) (by wram_simp [x2, b1])
-    (by wram_simp [x2]) (by cases isLeft <;> exact hfit.1 _ (by decide))
-    (by
+    (by wram_simp [x2]) (fits_hdr hw (by cases isLeft <;> decide)) (by
       rw [hpdeg]
-      cases isLeft
-      { simp only [Bool.false_eq_true,
-        ↓reduceIte] at hv_lt ⊢; exact hfit.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega) }
-      { simp only [↓reduceIte] at hv_lt ⊢; exact hfit.2.1.of_le (by omega) })
+      cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
   rw [hpdeg] at rv3
   have hdeg_le : x3.regs rLim ≤ P.betaScan := by
-    rw [rv3]; cases isLeft
+    rw [rv3]
+    cases isLeft
     · exact hsub1.degHR_le ⟨x1.regs rTmp2, hv_lt⟩
     · exact hsub1.degHL_le ⟨x1.regs rTmp2, hv_lt⟩
+  have hr3 (i : Fin 48) (h1' : i ≠ rPtr := by decide) (h2' : i ≠ rLim := by decide)
+      (h3' : i ≠ rIdx := by decide) : x3.regs i = x1.regs i := by
+    rw [rr3 i h1' h2']
+    dsimp only [x2, Data.set]
+    exact Function.update_of_ne h3' _ _
+  have hidx3 : x3.regs rIdx = 0 := (rr3 rIdx (by decide) (by decide)).trans (by wram_simp [x2])
   obtain ⟨y, T, e4, by_, h0y, h1y, hbty, hbsy, hgy, hmf4, hsy, hmy, hpot4⟩ :=
     exec_overfullScanLoop (isLeft := isLeft) (P := P) (w := w) (base := base) (xV := x1.regs rTmp2)
-      hw hv_lt (x3.regs rLim) x3 b3
-      ((rr3 rZero (by decide) (by decide)).trans (by wram_simp [x2, h0_1]))
-      ((rr3 rOne (by decide) (by decide)).trans
-        (by wram_simp [x2, (rr1 rOne (by decide) (by decide) (by decide)).trans h1]))
-      ((rr3 rBeta (by decide) (by decide)).trans
-        (by wram_simp [x2, (rr1 rBeta (by decide) (by decide) (by decide)).trans hbt]))
-      ((rr3 rBetaScan (by decide) (by decide)).trans
-        (by wram_simp [x2, (rr1 rBetaScan (by decide) (by decide) (by decide)).trans hbs]))
-      ((rr3 rGamma (by decide) (by decide)).trans
-        (by wram_simp [x2, (rr1 rGamma (by decide) (by decide) (by decide)).trans hg]))
-      ((rr3 rTmp2 (by decide) (by decide)).trans (by wram_simp [x2]))
-      (by rw [m3]; exact rv3)
-        (by rw [rr3 rIdx (by decide) (by decide)]; wram_simp [x2]; exact Nat.zero_le _)
-      (by rw [rr3 rIdx (by decide) (by decide)]; wram_simp [x2])
-      (m3 ▸ hhdr1) (m3 ▸ hmf1.pool hp) (m3 ▸ hsub1)
-      (by rw [rr3 rIdx (by decide) (by decide), m3]; simpa [x2] using hinv1)
+      hw hv_lt b3 ((hr3 rZero).trans h0_1) ((hr3 rOne).trans ((hr1 rOne).trans h1))
+      ((hr3 rBeta).trans ((hr1 rBeta).trans hbt))
+      ((hr3 rBetaScan).trans ((hr1 rBetaScan).trans hbs))
+      ((hr3 rGamma).trans ((hr1 rGamma).trans hg)) (hr3 rTmp2)
+      (m3.symm ▸ rv3) (hidx3.symm ▸ Nat.zero_le _)
+      (m3 ▸ hhdr1) (m3 ▸ hmf1.pool hp) (m3 ▸ hsub1) (hidx3.symm ▸ m3 ▸ hinv1)
   rw [m3] at hmf4 hpot4
   dsimp only [x2, Data.set_mem] at hmf4 hpot4
   have hcOv : P.cOv = 80 * P.betaScan + 90 := rfl
@@ -4185,83 +3787,110 @@ private def scanLoopInv (P : Params) (base : ℕ) (suf : List ℕ) (mem : ℕ �
       mem (aScanDegR P base + mem (aVEnd P base + h.val)))
 
 private theorem exec_scanGEdgesLoop {isLeft : Bool} {P : Params} {w base : ℕ}
-    (hw : Fits w (P.wordBound base)) :
-    ∀ (suf : List ℕ) (x : Data 48),
-      suf.Nodup →
-      (∀ h ∈ suf, h < P.maxEdges ∧ x.mem (aAlive P base + h) = 1) →
-      x.regs rEdge = optSucc suf.head? →
-      (∀ i (hi : i < suf.length),
-        x.mem ((if isLeft then aNextL P base else aNextR P base) + suf[i]) =
-          optSucc suf[i + 1]?) →
-      x.regs rBase = base → x.regs rZero = 0 → x.regs rOne = 1 →
-      x.regs rBeta = P.beta → x.regs rBetaScan = P.betaScan → x.regs rGamma = P.gamma →
-      HdrInv P base x.mem → PoolInv P base x.mem → SubgraphInv P base x.mem →
-      scanLoopInv P base suf x.mem →
-      ∃ y T, ExecWithin w
-          (.loop (.lt rZero rEdge) (scanGEdgesBody (if isLeft then pNextL else pNextR))) x y T ∧
-        y.regs rBase = base ∧ y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
-        y.regs rBeta = P.beta ∧ y.regs rBetaScan = P.betaScan ∧ y.regs rGamma = P.gamma ∧
-        MaintFrame P base x.mem y.mem ∧ SubgraphInv P base y.mem ∧ EDCSMaintInv P base y.mem ∧
-        T + memPotMaint P base y.mem ≤ 40 * suf.length + 2 + memPotMaint P base x.mem := by
-  have hfit := edcs_fit_all hw
-  have hfit_2b : Fits w (2 * P.betaScan) := hw.of_le (by have := P.hBeta; edcs_addr)
-  intro suf; induction suf with
-  | nil =>
-    intro x _ _ hedge _ hb h0 h1 hbt hbs hg _ _ hs hinv
-    have hnc : ¬(Cond.lt rZero rEdge).Holds x := by rw [Cond.holds_lt, h0, hedge]; simp [optSucc]
-    exact ⟨x, 2, ExecWithin.loop_exit hnc, hb, h0, h1, hbt, hbs, hg, MaintFrame.refl, hs,
-      ⟨hinv.1, hinv.2.1, hinv.2.2.1, fun h hal hin => hinv.2.2.2 h hal hin (by simp)⟩, by simp⟩
-  | cons h rest ih =>
-    intro x hnd hmem hedge hnext hb h0 h1 hbt hbs hg hhdr hp hs hinv
-    have hh_lt : h < P.maxEdges := (hmem h (by simp)).1
-    have hal_h : x.mem (aAlive P base + h) = 1 := (hmem h (by simp)).2
-    have hnot_rest : h ∉ rest := (List.nodup_cons.mp hnd).1
-    have hnd_rest : rest.Nodup := (List.nodup_cons.mp hnd).2
+    (hw : Fits w (P.wordBound base))
+    (suf₀ : List ℕ) {x₀ : Data 48}
+    (hnd₀ : suf₀.Nodup)
+    (hmem₀ : ∀ h ∈ suf₀, h < P.maxEdges ∧ x₀.mem (aAlive P base + h) = 1)
+    (hedge₀ : x₀.regs rEdge = optSucc suf₀.head?)
+    (hnext₀ : ∀ i (hi : i < suf₀.length),
+      x₀.mem ((if isLeft then aNextL P base else aNextR P base) + suf₀[i]) =
+        optSucc suf₀[i + 1]?)
+    (hb₀ : x₀.regs rBase = base) (h0₀ : x₀.regs rZero = 0) (h1₀ : x₀.regs rOne = 1)
+    (hbt₀ : x₀.regs rBeta = P.beta) (hbs₀ : x₀.regs rBetaScan = P.betaScan)
+    (hg₀ : x₀.regs rGamma = P.gamma)
+    (hhdr₀ : HdrInv P base x₀.mem) (hp₀ : PoolInv P base x₀.mem) (hs₀ : SubgraphInv P base x₀.mem)
+    (hinv₀ : scanLoopInv P base suf₀ x₀.mem) :
+    ∃ y T, ExecWithin w
+        (.loop (.lt rZero rEdge) (scanGEdgesBody (if isLeft then pNextL else pNextR))) x₀ y T ∧
+      y.regs rBase = base ∧ y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
+      y.regs rBeta = P.beta ∧ y.regs rBetaScan = P.betaScan ∧ y.regs rGamma = P.gamma ∧
+      MaintFrame P base x₀.mem y.mem ∧ SubgraphInv P base y.mem ∧ EDCSMaintInv P base y.mem ∧
+      T + memPotMaint P base y.mem ≤ 40 * suf₀.length + 2 + memPotMaint P base x₀.mem := by
+  have hfk := fits_aHK hw
+  let I : Data 48 → Prop := fun s =>
+    ∃ k ≤ suf₀.length,
+      s.regs rEdge = optSucc (suf₀.drop k).head? ∧
+      s.regs rBase = base ∧ s.regs rZero = 0 ∧ s.regs rOne = 1 ∧
+      s.regs rBeta = P.beta ∧ s.regs rBetaScan = P.betaScan ∧ s.regs rGamma = P.gamma ∧
+      MaintFrame P base x₀.mem s.mem ∧ SubgraphInv P base s.mem ∧
+      scanLoopInv P base (suf₀.drop k) s.mem
+  let Φ : Data 48 → ℕ := fun s =>
+    40 * (if s.regs rEdge = 0 then 0 else suf₀.length - suf₀.idxOf (s.regs rEdge - 1)) +
+      memPotMaint P base s.mem
+  have hΦ_eq : ∀ s k (hk : k ≤ suf₀.length), s.regs rEdge = optSucc (suf₀.drop k).head? →
+      Φ s = 40 * (suf₀.length - k) + memPotMaint P base s.mem := by
+    intro s k hk he
+    dsimp only [Φ]
+    by_cases hlt : k < suf₀.length
+    · rw [List.drop_eq_getElem_cons hlt, List.head?_cons, optSucc] at he
+      simp only [show s.regs rEdge ≠ 0 by omega, ↓reduceIte]
+      rw [show s.regs rEdge - 1 = suf₀[k] by omega, hnd₀.idxOf_getElem k hlt]
+    · have heq : k = suf₀.length := by omega
+      subst heq
+      rw [List.drop_length, List.head?_nil, optSucc] at he
+      simp only [he, ↓reduceIte, Nat.sub_self]
+  have hdrop_zero : ∀ k ≤ suf₀.length, optSucc (suf₀.drop k).head? = 0 ↔ k = suf₀.length := by
+    intro k hk
+    by_cases hlt : k < suf₀.length
+    · rw [List.drop_eq_getElem_cons hlt, List.head?_cons, optSucc]
+      omega
+    · have heq : k = suf₀.length := by omega
+      subst heq
+      simp [optSucc]
+  have hbody : ∀ x, I x → (Cond.lt rZero rEdge).Holds x →
+      ∃ y T, ExecWithin w (scanGEdgesBody (if isLeft then pNextL else pNextR)) x y T ∧
+        I y ∧ T + 2 + Φ y ≤ Φ x := by
+    intro x ⟨k, hk_le, hedge, hb, h0, h1, hbt, hbs, hg, hmf₀, hs, hinv⟩ hc_loop
+    have hhdr : HdrInv P base x.mem := hmf₀.hdr hhdr₀
+    have hp : PoolInv P base x.mem := hmf₀.pool hp₀
+    rw [Cond.holds_lt, h0] at hc_loop
+    have hk_lt : k < suf₀.length := lt_of_le_of_ne hk_le fun heq => by
+      have := (hdrop_zero k hk_le).mpr heq
+      omega
+    set h := suf₀[k]
+    set rest := suf₀.drop (k + 1)
+    have hdrop : suf₀.drop k = h :: rest := List.drop_eq_getElem_cons hk_lt
+    rw [hdrop] at hedge hinv
+    have hh_lt : h < P.maxEdges := (hmem₀ h (List.getElem_mem hk_lt)).1
+    have hal_h : x.mem (aAlive P base + h) = 1 :=
+      (hmf₀ _ (by wram_omega)).trans (hmem₀ h (List.getElem_mem hk_lt)).2
     have hnext_h : x.mem ((if isLeft then aNextL P base else aNextR P base) + h) =
         optSucc rest.head? := by
-      have := hnext 0 (by simp)
-      cases rest <;> simpa using this
-    have hc_loop : (Cond.lt rZero rEdge).Holds x := by
-      rw [Cond.holds_lt, h0, hedge]; simp [optSucc]
-    -- Step 1: rH ← rEdge - rOne
+      rw [hmf₀ _ (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> wram_omega),
+        hnext₀ k hk_lt, List.head?_drop]
     have hedge' : x.regs rEdge = h + 1 := by simpa [optSucc] using hedge
-    have e1 : ExecWithin w (ram[ rH ← rEdge - rOne ] : Code .standard 48) x (x.set rH h) 1 := by
-      refine WP.execWithin ?_
-      have hf : Fits w h := hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega)
-      wram_exec [hedge', h1, hf]; simp
     let x1 := x.set rH h
+    have e1 : ExecWithin w (ram[ rH ← rEdge - rOne ] : Code .standard 48) x x1 1 :=
+      exec_subOne_step hedge' h1 (by wram_omega)
     have hpN : x1.mem (base + if isLeft then pNextL else pNextR) =
         if isLeft then aNextL P base else aNextR P base := by
-      cases isLeft
-      · exact hhdr.ptr_eq (by decide) (by decide) rfl
-      · exact hhdr.ptr_eq (by decide) (by decide) rfl
-    have hfitN : Fits w ((if isLeft then aNextL P base else aNextR P base) + h) := by
-      cases isLeft
-      · simp only [Bool.false_eq_true, ↓reduceIte]; exact hw.of_le (by edcs_addr)
-      · simp only [↓reduceIte]; exact hw.of_le (by edcs_addr)
+      cases isLeft <;> exact hhdr.ptr_eq (by decide) (by decide) rfl
     obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadArr_step (w := w) (base := base)
       (ptrSlot := if isLeft then pNextL else pNextR) (idxVal := h) (dst := rNext) (idx := rH)
       (x := x1) (by decide) (by decide) (by wram_simp [x1, hb]) (by wram_simp [x1])
-      (by cases isLeft <;> exact hfit.1 _ (by decide)) (by rw [hpN]; exact hfitN)
-    rw [hpN] at rv2; dsimp only [x1, Data.set_mem] at rv2; rw [hnext_h] at rv2
+      (fits_hdr hw (by cases isLeft <;> decide)) (by
+        rw [hpN]
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> wram_omega)
+    rw [hpN] at rv2
+    dsimp only [x1, Data.set_mem] at rv2
+    rw [hnext_h] at rv2
     have hpinH2 : x2.mem (base + pInH) = aInH P base := m2 ▸ hhdr.ptr_eq (by decide) (by decide) rfl
     obtain ⟨x3, e3, m3, b3, rv3, rr3⟩ := exec_loadArr_step (w := w) (base := base)
       (ptrSlot := pInH) (idxVal := h) (dst := rVal) (idx := rH) (x := x2)
       (by decide) (by decide) b2 ((rr2 rH (by decide) (by decide)).trans (by wram_simp [x1]))
-      (hfit.1 _
-        (by decide))
-          (by rw [hpinH2]; exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega))
-    rw [hpinH2, m2] at rv3; dsimp only [x1, Data.set_mem] at rv3
+      (fits_hdr hw (by decide)) (hpinH2.symm ▸ by wram_omega)
+    rw [hpinH2, m2] at rv3
+    dsimp only [x1, Data.set_mem] at rv3
     have hm3 : x3.mem = x.mem := m3.trans m2
     have hrr3 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rH → i ≠ rNext → x3.regs i = x.regs i :=
       fun i h1' h2' h3' h4' => by
         rw [rr3 i h1' h2', rr2 i h1' h4']
-        dsimp only [x1]; simp only [Data.set, Function.update_of_ne h3']
+        dsimp only [x1, Data.set]
+        rw [Function.update_of_ne h3']
     have hrNext3 : x3.regs rNext = optSucc rest.head? :=
       (rr3 rNext (by decide) (by decide)).trans rv2
     have h0_3 : x3.regs rZero = 0 :=
       (hrr3 rZero (by decide) (by decide) (by decide) (by decide)).trans h0
-    -- Branch on inH[h] = 0
     have hstep : ∃ x4 T4, ExecWithin w
         (.branch (.eq rVal rZero)
           (.seq (loadArr rU pUEnd rH) (.seq (loadArr rV pVEnd rH)
@@ -4269,9 +3898,8 @@ private theorem exec_scanGEdgesLoop {isLeft : Bool} {P : Params} {w base : ℕ}
               (.seq (ram[ rVal ← rVal + rVal2 ])
                 (.branch (.lt rVal rBetaScan) addToHCode (ram[ rVal ← rVal ])))))))
           (ram[ rVal ← rVal ])) x3 x4 T4 ∧
-        x4.regs rBase = base ∧ x4.regs rZero = 0 ∧ x4.regs rOne = 1 ∧
-        x4.regs rBeta = P.beta ∧ x4.regs rBetaScan = P.betaScan ∧ x4.regs rGamma = P.gamma ∧
-        x4.regs rNext = optSucc rest.head? ∧
+        (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 →
+          i ≠ rU → i ≠ rV → x4.regs i = x3.regs i) ∧
         MaintFrame P base x.mem x4.mem ∧ SubgraphInv P base x4.mem ∧
         scanLoopInv P base rest x4.mem ∧
         T4 + memPotMaint P base x4.mem ≤ 26 + memPotMaint P base x.mem := by
@@ -4292,169 +3920,149 @@ private theorem exec_scanGEdgesLoop {isLeft : Bool} {P : Params} {w base : ℕ}
         rw [hm3] at hu8 hv8 hrVal8
         change x8.regs rU = u at hu8
         change x8.regs rV = v at hv8
+        have hbs8 : x8.regs rBetaScan = P.betaScan :=
+          (hrr8 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide)).trans
+            ((hrr3 rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs)
         by_cases hlt : x.mem (aDegHL P base + u) + x.mem (aDegHR P base + v) < P.betaScan
         · have hc_lt : (Cond.lt rVal rBetaScan).Holds x8 := by
-            rw [Cond.holds_lt,
-              hrr8 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide),
-              hrr3 rBetaScan (by decide) (by decide) (by decide) (by decide), hbs, hrVal8]
+            rw [Cond.holds_lt, hbs8, hrVal8]
             exact hlt
-          obtain ⟨x9, e9, b9, rr9, hmf9, hs9, hin1_9, hinOth9, hdu9, hdv9, hdLO9, hdRO9,
+          obtain ⟨x9, e9, _, rr9, hmf9, hs9, hin1_9, hinOth9, hdu9, hdv9, hdLO9, hdRO9,
               hscL9, hscR9, hovLu9, hovRv9, hovLm9, hovRm9, hscLm9, hscRm9, hpot9⟩ :=
             exec_addToHCode hw (x := x8) b8
               ((hrr8 rZero (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0_3)
               ((hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide)).trans
                 ((hrr3 rOne (by decide) (by decide) (by decide) (by decide)).trans h1))
               ((hrr8 rH (by decide) (by decide) (by decide) (by decide) (by decide)).trans hh3)
-              hu8 hv8
-              ((hrr8 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr3 rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs))
+              hu8 hv8 hbs8
               (hm8 ▸ hhdr) (hm8 ▸ hp) (hm8 ▸ hs) hh_lt (hm8 ▸ hal_h) (hm8 ▸ hin0)
-              (hm8 ▸ rfl) (hm8 ▸ rfl) (by rw [hm8]; omega) (by rw [hm8]; omega)
+              (hm8 ▸ rfl) (hm8 ▸ rfl) (hm8 ▸ by omega) (hm8 ▸ by omega)
           rw [hm8] at hmf9 hinOth9 hdu9 hdv9 hdLO9 hdRO9 hscL9 hscR9 hovLm9 hovRm9
           rw [hm8] at hscLm9 hscRm9 hpot9
+          have hkeep9 : ∀ q : Fin P.maxEdges, x9.mem (aAlive P base + q.val) = 1 →
+              x9.mem (aUEnd P base + q.val) = x.mem (aUEnd P base + q.val) ∧
+              x9.mem (aVEnd P base + q.val) = x.mem (aVEnd P base + q.val) ∧
+              x.mem (aAlive P base + q.val) = 1 := fun q hal_q =>
+            have := q.isLt
+            ⟨hmf9 _ (by wram_omega), hmf9 _ (by wram_omega),
+              (hmf9 _ (by wram_omega)).symm.trans hal_q⟩
           have hinv9 : scanLoopInv P base rest x9.mem := by
-            refine ⟨fun k hal_k hin_k hgt_k => ?_, fun u' hu' => ?_, fun v' hv' => ?_,
-              fun k hal_k hin0_k hnot => ?_⟩
-            · have hku : x9.mem (aUEnd P base + k.val) = x.mem (aUEnd P base + k.val) :=
-                hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-              have hkv : x9.mem (aVEnd P base + k.val) = x.mem (aVEnd P base + k.val) :=
-                hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-              have hal_old : x.mem (aAlive P base + k.val) = 1 := by
-                rwa [hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)] at hal_k
-              rw [hku, hkv] at hgt_k ⊢
-              by_cases hku_eq : x.mem (aUEnd P base + k.val) = u
-              · left; rw [hku_eq]; exact hovLu9
-              · by_cases hkv_eq : x.mem (aVEnd P base + k.val) = v
-                · right; rw [hkv_eq]; exact hovRv9
-                · have hkh : k.val ≠ h := fun heq => hku_eq (by rw [heq])
-                  have hin_old : x.mem (aInH P base + k.val) = 1 := by
-                    rwa [hinOth9 k.val k.isLt hkh] at hin_k
-                  rw [hdLO9 _ (hp.ends_lt k hal_old).1 hku_eq,
-                    hdRO9 _ (hp.ends_lt k hal_old).2 hkv_eq] at hgt_k
-                  rcases hinv.1 k hal_old hin_old hgt_k with hL | hR
-                  · exact Or.inl (hovLm9 _ (hp.ends_lt k hal_old).1 hL)
-                  · exact Or.inr (hovRm9 _ (hp.ends_lt k hal_old).2 hR)
+            refine ⟨fun q hal_q hin_q hgt_q => ?_, fun u' hu' => ?_, fun v' hv' => ?_,
+              fun q hal_q hin0_q hnot => ?_⟩
+            · obtain ⟨hku, hkv, hal_old⟩ := hkeep9 q hal_q
+              rw [hku, hkv] at hgt_q ⊢
+              by_cases hku_eq : x.mem (aUEnd P base + q.val) = u
+              · exact Or.inl (hku_eq ▸ hovLu9)
+              · by_cases hkv_eq : x.mem (aVEnd P base + q.val) = v
+                · exact Or.inr (hkv_eq ▸ hovRv9)
+                · have hkh : q.val ≠ h := fun heq => hku_eq (by rw [heq])
+                  have hin_old : x.mem (aInH P base + q.val) = 1 := by
+                    rwa [hinOth9 q.val q.isLt hkh] at hin_q
+                  rw [hdLO9 _ (hp.ends_lt q hal_old).1 hku_eq,
+                    hdRO9 _ (hp.ends_lt q hal_old).2 hkv_eq] at hgt_q
+                  rcases hinv.1 q hal_old hin_old hgt_q with hL | hR
+                  · exact Or.inl (hovLm9 _ (hp.ends_lt q hal_old).1 hL)
+                  · exact Or.inr (hovRm9 _ (hp.ends_lt q hal_old).2 hR)
             · rw [hscLm9 u'.val u'.isLt]
               exact hinv.2.1 u' (lt_of_lt_of_le hu' (hscL9 u'.val u'.isLt).2)
             · rw [hscRm9 v'.val v'.isLt]
               exact hinv.2.2.1 v' (lt_of_lt_of_le hv' (hscR9 v'.val v'.isLt).2)
-            · have hkh : k.val ≠ h := fun heq => by rw [heq, hin1_9] at hin0_k; omega
-              have hku : x9.mem (aUEnd P base + k.val) = x.mem (aUEnd P base + k.val) :=
-                hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-              have hkv : x9.mem (aVEnd P base + k.val) = x.mem (aVEnd P base + k.val) :=
-                hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)
-              have hal_old : x.mem (aAlive P base + k.val) = 1 := by
-                rwa [hmf9 _ (by unfold MaintMod; have := k.isLt; edcs_addr)] at hal_k
-              have hin0_old : x.mem (aInH P base + k.val) = 0 := by
-                rwa [hinOth9 k.val k.isLt hkh] at hin0_k
+            · obtain ⟨hku, hkv, hal_old⟩ := hkeep9 q hal_q
+              have hkh : q.val ≠ h := fun heq => by
+                rw [heq, hin1_9] at hin0_q
+                omega
+              have hin0_old : x.mem (aInH P base + q.val) = 0 := by
+                rwa [hinOth9 q.val q.isLt hkh] at hin0_q
               rw [hku, hkv]
-              exact le_trans (hinv.2.2.2 k hal_old hin0_old (by simp [hkh, hnot]))
-                (Nat.add_le_add (hscL9 _ (hp.ends_lt k hal_old).1).1
-                  (hscR9 _ (hp.ends_lt k hal_old).2).1)
+              exact le_trans (hinv.2.2.2 q hal_old hin0_old (by simp [hkh, hnot]))
+                (Nat.add_le_add (hscL9 _ (hp.ends_lt q hal_old).1).1
+                  (hscR9 _ (hp.ends_lt q hal_old).2).1)
           have hpot9' := hpot9 hlt
-          exact ⟨x9, 223, ((he_wrap (e9.branch_pos hc_lt)).branch_pos hc_eq).mono (by omega), b9,
-            (rr9 rZero (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr8 rZero (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0_3),
-            (rr9 rOne (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr3 rOne (by decide) (by decide) (by decide) (by decide)).trans h1)),
-            (rr9 rBeta (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr8 rBeta (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr3 rBeta (by decide) (by decide) (by decide) (by decide)).trans hbt)),
-            (rr9 rBetaScan (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr8 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr3 rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs)),
-            (rr9 rGamma (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr8 rGamma (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-                ((hrr3 rGamma (by decide) (by decide) (by decide) (by decide)).trans hg)),
-            (rr9 rNext (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr8 rNext
-                (by decide) (by decide) (by decide) (by decide) (by decide)).trans hrNext3),
+          exact ⟨x9, 223, ((he_wrap (e9.branch_pos hc_lt)).branch_pos hc_eq).mono (by omega),
+            fun i h1' h2' h3' h4' h5' h6' =>
+              (rr9 i h1' h2' h3' h4').trans (hrr8 i h1' h2' h3' h5' h6'),
             hmf9, hs9, hinv9, by omega⟩
         · have hnc_lt : ¬(Cond.lt rVal rBetaScan).Holds x8 := by
-            rw [Cond.holds_lt,
-              hrr8 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide),
-              hrr3 rBetaScan (by decide) (by decide) (by decide) (by decide), hbs, hrVal8]
+            rw [Cond.holds_lt, hbs8, hrVal8]
             exact hlt
-          have e9 := exec_noop_reg (w := w) rVal x8
-          have hinv8 : scanLoopInv P base rest x.mem := by
-            refine ⟨hinv.1, hinv.2.1, hinv.2.2.1, fun k hal_k hin0_k hnot => ?_⟩
-            by_cases hkh : k.val = h
-            · rw [hkh, ← hu_def, ← hv_def]
-              have h1' : x.mem (aDegHL P base + u) ≤ x.mem (aScanDegL P base + u) :=
-                hs.scanDegL_ge ⟨u, hu_lt⟩
-              have h2' : x.mem (aDegHR P base + v) ≤ x.mem (aScanDegR P base + v) :=
-                hs.scanDegR_ge ⟨v, hv_lt⟩
-              omega
-            · exact hinv.2.2.2 k hal_k hin0_k (by simp [hkh, hnot])
-          exact ⟨x8, 25, ((he_wrap (e9.branch_neg hnc_lt)).branch_pos hc_eq).mono (by omega), b8,
-            (hrr8 rZero (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0_3,
-            (hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr3 rOne (by decide) (by decide) (by decide) (by decide)).trans h1),
-            (hrr8 rBeta (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr3 rBeta (by decide) (by decide) (by decide) (by decide)).trans hbt),
-            (hrr8 rBetaScan (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr3 rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs),
-            (hrr8 rGamma (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-              ((hrr3 rGamma (by decide) (by decide) (by decide) (by decide)).trans hg),
-            (hrr8 rNext (by decide) (by decide) (by decide) (by decide) (by decide)).trans hrNext3,
-            hm8.symm ▸ MaintFrame.refl, hm8 ▸ hs, hm8 ▸ hinv8, by rw [hm8]; omega⟩
+          have hinv8 : scanLoopInv P base rest x.mem :=
+            ⟨hinv.1, hinv.2.1, hinv.2.2.1, fun q hal_q hin0_q hnot => by
+              by_cases hkh : q.val = h
+              · rw [hkh, ← hu_def, ← hv_def]
+                have hL := hs.scanDegL_ge ⟨u, hu_lt⟩
+                have hR := hs.scanDegR_ge ⟨v, hv_lt⟩
+                dsimp only at hL hR
+                omega
+              · exact hinv.2.2.2 q hal_q hin0_q (by simp [hkh, hnot])⟩
+          exact ⟨x8, 25,
+            ((he_wrap ((exec_nop_step (w := w) rVal x8).branch_neg hnc_lt)).branch_pos hc_eq).mono
+              (by omega),
+            fun i h1' h2' h3' _ h5' h6' => hrr8 i h1' h2' h3' h5' h6',
+            hm8.symm ▸ MaintFrame.refl, hm8 ▸ hs, hm8 ▸ hinv8, hm8 ▸ by omega⟩
       · dsimp only at hin1
         have hnc_eq : ¬(Cond.eq rVal rZero).Holds x3 := by
-          rw [Cond.holds_eq, rv3, hin1, h0_3]; omega
-        have e4 := exec_noop_reg (w := w) rVal x3
+          rw [Cond.holds_eq, rv3, hin1, h0_3]
+          omega
         have hinv3 : scanLoopInv P base rest x.mem :=
-          ⟨hinv.1, hinv.2.1, hinv.2.2.1, fun k hal_k hin0_k hnot => by
-            have hkh : k.val ≠ h := fun heq => by rw [heq, hin1] at hin0_k; omega
-            exact hinv.2.2.2 k hal_k hin0_k (by simp [hkh, hnot])⟩
-        exact ⟨x3, 3, (e4.branch_neg hnc_eq).mono (by omega), b3, h0_3,
-          (hrr3 rOne (by decide) (by decide) (by decide) (by decide)).trans h1,
-          (hrr3 rBeta (by decide) (by decide) (by decide) (by decide)).trans hbt,
-          (hrr3 rBetaScan (by decide) (by decide) (by decide) (by decide)).trans hbs,
-          (hrr3 rGamma (by decide) (by decide) (by decide) (by decide)).trans hg, hrNext3,
-          hm3.symm ▸ MaintFrame.refl, hm3 ▸ hs, hm3 ▸ hinv3, by rw [hm3]; omega⟩
-    obtain ⟨x4, T4, e4, b4, h0_4, h1_4, hbt4, hbs4, hg4, hrNext4, hmf4, hs4, hinv4, hpot4⟩ := hstep
-    have e5 : ExecWithin w (ram[ rEdge ← rNext ] : Code .standard 48) x4
-        (x4.set rEdge (optSucc rest.head?)) 1 := by
-      refine WP.execWithin ?_; wram_exec [hrNext4]; rfl
+          ⟨hinv.1, hinv.2.1, hinv.2.2.1, fun q hal_q hin0_q hnot =>
+            hinv.2.2.2 q hal_q hin0_q (by
+              simp only [List.mem_cons, not_or]
+              refine ⟨fun heq => ?_, hnot⟩
+              rw [heq, hin1] at hin0_q
+              omega)⟩
+        exact ⟨x3, 3, ((exec_nop_step (w := w) rVal x3).branch_neg hnc_eq).mono (by omega),
+          fun _ _ _ _ _ _ _ => rfl, hm3.symm ▸ MaintFrame.refl, hm3 ▸ hs, hm3 ▸ hinv3,
+          hm3 ▸ by omega⟩
+    obtain ⟨x4, T4, e4, hrr4, hmf4, hs4, hinv4, hpot4⟩ := hstep
+    have hrNext4 : x4.regs rNext = optSucc rest.head? :=
+      (hrr4 rNext (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
+        hrNext3
     let x5 := x4.set rEdge (optSucc rest.head?)
-    have hmem_rest : ∀ k ∈ rest, k < P.maxEdges ∧ x5.mem (aAlive P base + k) = 1 := fun k hk => by
-      have hm := hmem k (by simp [hk])
-      exact ⟨hm.1, (hmf4 _ (by unfold MaintMod; have := hm.1; edcs_addr)).trans hm.2⟩
-    have hnext_rest : ∀ i (hi : i < rest.length),
-        x5.mem ((if isLeft then aNextL P base else aNextR P base) + rest[i])
-          = optSucc rest[i + 1]? := by
-      intro i hi
-      have hk := (hmem_rest rest[i] (List.getElem_mem hi)).1
-      have h1' : x5.mem ((if isLeft then aNextL P base else aNextR P base) + rest[i]) =
-          x.mem ((if isLeft then aNextL P base else aNextR P base) + rest[i]) :=
-        hmf4 _
-          (by
-            unfold MaintMod
-            cases isLeft
-            { simp only [Bool.false_eq_true, ↓reduceIte]; edcs_addr }
-            { simp only [↓reduceIte]; edcs_addr })
-      rw [h1']
-      have hn1 := hnext (i + 1) (by simp only [List.length_cons]; omega)
-      simpa only [List.getElem_cons_succ, List.getElem?_cons_succ] using hn1
-    obtain ⟨y, T, he_rest, by_, h0y, h1y, hbty, hbsy, hgy, hmfy, hsy, hmy, hpoty⟩ :=
-      ih x5 hnd_rest hmem_rest (by wram_simp [x5]) hnext_rest
-        (by wram_simp [x5, b4]) (by wram_simp [x5, h0_4]) (by wram_simp [x5, h1_4])
-        (by wram_simp [x5, hbt4]) (by wram_simp [x5, hbs4]) (by wram_simp [x5, hg4])
-        (hmf4.hdr hhdr) (hmf4.pool hp) hs4 hinv4
-    dsimp only [x5, Data.set_mem] at hmfy hpoty
-    have he_body : ExecWithin w (scanGEdgesBody (if isLeft then pNextL else pNextR)) x x5 (12 + T4)
-      :=
-      (e1.seq (e2.seq (e3.seq (e4.seq e5)))).mono (by omega)
-    exact ⟨y, (12 + T4) + T + 2, ExecWithin.loop_iter hc_loop he_body he_rest, by_, h0y, h1y, hbty,
-      hbsy, hgy,
-      hmf4.trans hmfy, hsy, hmy, by simp only [List.length_cons]; omega⟩
+    have e5 : ExecWithin w (ram[ rEdge ← rNext ] : Code .standard 48) x4 x5 1 := by
+      refine WP.execWithin ?_
+      wram_exec [hrNext4]
+      rfl
+    have hr5 (i : Fin 48) (h1' : i ≠ rPtr := by decide) (h2' : i ≠ rVal := by decide)
+        (h3' : i ≠ rVal2 := by decide) (h4' : i ≠ rVal3 := by decide)
+        (h5' : i ≠ rU := by decide) (h6' : i ≠ rV := by decide) (h7' : i ≠ rH := by decide)
+        (h8' : i ≠ rNext := by decide) (h9' : i ≠ rEdge := by decide) :
+        x5.regs i = x.regs i := by
+      dsimp only [x5, Data.set]
+      rw [Function.update_of_ne h9', hrr4 i h1' h2' h3' h4' h5' h6', hrr3 i h1' h2' h7' h8']
+    have hedge5 : x5.regs rEdge = optSucc (suf₀.drop (k + 1)).head? := by wram_simp [x5, rest]
+    have hΦx := hΦ_eq x k hk_le (hdrop.symm ▸ hedge)
+    have hΦ5 := hΦ_eq x5 (k + 1) hk_lt hedge5
+    exact ⟨x5, 12 + T4, (e1.seq (e2.seq (e3.seq (e4.seq e5)))).mono (by omega),
+      ⟨k + 1, hk_lt, hedge5, (hr5 rBase).trans hb, (hr5 rZero).trans h0, (hr5 rOne).trans h1,
+       (hr5 rBeta).trans hbt, (hr5 rBetaScan).trans hbs, (hr5 rGamma).trans hg,
+       hmf₀.trans hmf4, hs4, hinv4⟩,
+      by
+        have hm5 : x5.mem = x4.mem := rfl
+        rw [hm5] at hΦ5
+        omega⟩
+  obtain ⟨y, T, he_loop, ⟨k, hk_le, hyedge, hyb, hy0, hy1, hybt, hybs, hyg, hymf, hys, hyinv⟩,
+      hnc, hΦ⟩ := ExecWithin.loop_potential_retain I Φ hbody
+    ⟨0, Nat.zero_le _, by simpa using hedge₀, hb₀, h0₀, h1₀, hbt₀, hbs₀, hg₀,
+      MaintFrame.refl, hs₀, by simpa using hinv₀⟩
+  rw [Cond.holds_lt, hy0] at hnc
+  have hk_eq : k = suf₀.length := (hdrop_zero k hk_le).mp (by omega)
+  subst hk_eq
+  have hΦ₀ : Φ x₀ = 40 * suf₀.length + memPotMaint P base x₀.mem := by
+    simpa using hΦ_eq x₀ 0 (Nat.zero_le _) (by simpa using hedge₀)
+  have hΦy : Φ y = memPotMaint P base y.mem := by
+    simpa using hΦ_eq y suf₀.length (le_refl _) hyedge
+  exact ⟨y, T, he_loop, hyb, hy0, hy1, hybt, hybs, hyg, hymf, hys,
+    { p1_queued := hyinv.1
+      l1_queuedL := hyinv.2.1
+      l1_queuedR := hyinv.2.2.1
+      l2_scan := fun h hal hin => hyinv.2.2.2 h hal hin (List.drop_length ▸ List.not_mem_nil) },
+    by omega⟩
 
 private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : ℕ}
     (hw : Fits w (P.wordBound base)) {x : Data 48}
     (hb : x.regs rBase = base) (h0 : x.regs rZero = 0) (h1 : x.regs rOne = 1)
     (hbt : x.regs rBeta = P.beta) (hbs : x.regs rBetaScan = P.betaScan)
-      (hg : x.regs rGamma = P.gamma)
+    (hg : x.regs rGamma = P.gamma)
     (hhdr : HdrInv P base x.mem) (hp : PoolInv P base x.mem) (hs : SubgraphInv P base x.mem)
     (hmaint : EDCSMaintInv P base x.mem)
     (hpos : 0 < x.mem (base + if isLeft then sScLLen else sScRLen)) :
@@ -4463,116 +4071,81 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
       y.regs rBeta = P.beta ∧ y.regs rBetaScan = P.betaScan ∧ y.regs rGamma = P.gamma ∧
       MaintFrame P base x.mem y.mem ∧ SubgraphInv P base y.mem ∧ EDCSMaintInv P base y.mem ∧
       T + 35 + memPotMaint P base y.mem ≤ memPotMaint P base x.mem := by
-  have hfit := edcs_fit_all hw
-  -- Step 1: pop from scStackL/R
-  have hpop : ∃ x1 : Data 48,
-      ExecWithin w (popStackCode (if isLeft then pInScL else pInScR)
-        (if isLeft then pScStackL else pScStackR)
-          (if isLeft then sScLLen else sScRLen) rTmp2) x x1 18 ∧
-      x1.regs rBase = base ∧
-      (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rTmp2 → x1.regs i = x.regs i) ∧
-      x1.regs rTmp2 < (if isLeft then P.nL else P.nR) ∧
-      MaintFrame P base x.mem x1.mem ∧ SubgraphInv P base x1.mem ∧
-      (∀ u : Fin P.nL, (isLeft = true → u.val ≠ x1.regs rTmp2) →
-        P.gamma < x1.mem (aScanDegL P base + u.val) - x1.mem (aDegHL P base + u.val) →
-        x1.mem (aInScL P base + u.val) = 1) ∧
-      (∀ v : Fin P.nR, (isLeft = false → v.val ≠ x1.regs rTmp2) →
-        P.gamma < x1.mem (aScanDegR P base + v.val) - x1.mem (aDegHR P base + v.val) →
-        x1.mem (aInScR P base + v.val) = 1) ∧
-      (∀ h : Fin P.maxEdges, x1.mem (aAlive P base + h.val) = 1 → x1.mem (aInH P base + h.val) = 1 →
-        P.beta < x1.mem (aDegHL P base + x1.mem (aUEnd P base + h.val)) +
-          x1.mem (aDegHR P base + x1.mem (aVEnd P base + h.val)) →
-        x1.mem (aInOvL P base + x1.mem (aUEnd P base + h.val)) = 1 ∨
-          x1.mem (aInOvR P base + x1.mem (aVEnd P base + h.val)) = 1) ∧
-      (∀ h : Fin P.maxEdges, x1.mem (aAlive P base + h.val) = 1 → x1.mem (aInH P base + h.val) = 0 →
-        P.betaScan ≤ x1.mem (aScanDegL P base + x1.mem (aUEnd P base + h.val)) +
-          x1.mem (aScanDegR P base + x1.mem (aVEnd P base + h.val))) ∧
-      memPotMaint P base x1.mem + 80 = memPotMaint P base x.mem := by
-    cases isLeft
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hpos ⊢
-      obtain ⟨x1, e1, b1, rr1, _, hv_lt, hlen1, hst1, _, fm1⟩ := exec_popStackCode (w := w)
-        (base := base) (flagPtr := pInScR) (stackPtr := pScStackR) (lenSlot := sScRLen)
-        (cap := P.nR) (sB := aScStackR P base) (fB := aInScR P base) (dst := rTmp2)
-        (by decide) hb h0 h1 hpos (hhdr.ptr_eq (by decide) (by decide) rfl)
-        (hhdr.ptr_eq (by decide) (by decide) rfl) (fun _ _ _ _ => by edcs_addr)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr⟩)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩) hs.scRStack
-        ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-        ⟨hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
-      have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha =>
-        fm1 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-          (by
-            rintro rfl
-            exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-              ⟨by edcs_addr, by edcs_addr⟩)))))))
-      have hsub1 : SubgraphInv P base x1.mem := subgraphInv_stackPop false false hp hs hv_lt fm1
-        (hs.ovLStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-        (hs.ovRStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-        (hs.scLStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))) hst1
-      have hpot1 := memPotMaint_stackPop false false hv_lt hpos hlen1 fm1
-      refine ⟨x1, e1, b1, rr1, hv_lt, hmf1, hsub1,
-        fun u _ hu => by
-          rw [fm1 (aScanDegL P base + u.val) (by edcs_addr) (by have := u.isLt; edcs_addr),
-            fm1 (aDegHL P base + u.val) (by edcs_addr) (by have := u.isLt; edcs_addr)] at hu
-          rw [fm1 (aInScL P base + u.val) (by edcs_addr) (by have := u.isLt; edcs_addr)]
-          exact hmaint.l1_queuedL u hu,
-        fun v hne hv => by
-          rw [fm1 (aScanDegR P base + v.val) (by edcs_addr) (by have := v.isLt; edcs_addr),
-            fm1 (aDegHR P base + v.val) (by edcs_addr) (by have := v.isLt; edcs_addr)] at hv
-          rw [fm1 (aInScR P base + v.val) (by edcs_addr) (fun hc =>
-            hne trivial (Nat.add_left_cancel hc))]
-          exact hmaint.l1_queuedR v hv,
-        edcs_p1_queued_scPop false hp hmaint hv_lt fm1,
-        edcs_l2_scan_stackPop false false hp hmaint hv_lt fm1, hpot1⟩
-    · simp only [↓reduceIte] at hpos ⊢
-      obtain ⟨x1, e1, b1, rr1, _, hv_lt, hlen1, hst1, _, fm1⟩ := exec_popStackCode (w := w)
-        (base := base) (flagPtr := pInScL) (stackPtr := pScStackL) (lenSlot := sScLLen)
-        (cap := P.nL) (sB := aScStackL P base) (fB := aInScL P base) (dst := rTmp2)
-        (by decide) hb h0 h1 hpos (hhdr.ptr_eq (by decide) (by decide) rfl)
-        (hhdr.ptr_eq (by decide) (by decide) rfl) (fun _ _ _ _ => by edcs_addr)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr⟩)
-        (fun _ _ => ⟨by edcs_addr, by edcs_addr, by edcs_addr, by edcs_addr⟩) hs.scLStack
-        ⟨hfit.1 _ (by decide), hfit.1 _ (by decide), hfit.1 _ (by decide)⟩
-        ⟨hfit.2.2.2.2.2.2.2.2.2.2.1, hfit.2.2.2.2.2.2.2.2.2.1⟩
-      have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha =>
-        fm1 a (by rintro rfl; exact ha (Or.inl ⟨by edcs_addr, by edcs_addr⟩))
-          (by
-            rintro rfl
-            exact ha (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))))
-      have hsub1 : SubgraphInv P base x1.mem := subgraphInv_stackPop false true hp hs hv_lt fm1
-        (hs.ovLStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-        (hs.ovRStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))) hst1
-        (hs.scRStack.of_eq (fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr))
-          (fun _ _ => fm1 _ (by edcs_addr) (by edcs_addr)))
-      have hpot1 := memPotMaint_stackPop false true hv_lt hpos hlen1 fm1
-      refine ⟨x1, e1, b1, rr1, hv_lt, hmf1, hsub1,
-        fun u hne hu => by
-          rw [fm1 (aScanDegL P base + u.val) (by edcs_addr) (by have := u.isLt; edcs_addr),
-            fm1 (aDegHL P base + u.val) (by edcs_addr) (by have := u.isLt; edcs_addr)] at hu
-          rw [fm1 (aInScL P base + u.val) (by edcs_addr) (fun hc =>
-            hne trivial (Nat.add_left_cancel hc))]
-          exact hmaint.l1_queuedL u hu,
-        fun v _ hv => by
-          rw [fm1 (aScanDegR P base + v.val) (by edcs_addr) (by have := v.isLt; edcs_addr),
-            fm1 (aDegHR P base + v.val) (by edcs_addr) (by have := v.isLt; edcs_addr)] at hv
-          rw [fm1 (aInScR P base + v.val) (by edcs_addr) (by have := v.isLt; edcs_addr)]
-          exact hmaint.l1_queuedR v hv,
-        edcs_p1_queued_scPop true hp hmaint hv_lt fm1,
-        edcs_l2_scan_stackPop false true hp hmaint hv_lt fm1, hpot1⟩
-  obtain ⟨x1, e1, b1, rr1, hv_lt, hmf1, hsub1, hl1L, hl1R, hp1, hl2, hpot1⟩ := hpop
+  have hfk := fits_aHK hw
+  have hbeta := P.hBeta
+  obtain ⟨hsB, hfB, hsf, hlen_d, hptrs, hst0, hf1, hf2⟩ :=
+    edcs_stackPop_setup false isLeft hw hhdr hs
+  obtain ⟨x1, e1, b1, rr1, _, hv_lt, hlen1, hst1, _, fm1'⟩ := exec_popStackCode (w := w)
+    (base := base) (flagPtr := if isLeft then pInScL else pInScR)
+    (stackPtr := if isLeft then pScStackL else pScStackR)
+    (lenSlot := if isLeft then sScLLen else sScRLen) (cap := if isLeft then P.nL else P.nR)
+    (sB := if isLeft then aScStackL P base else aScStackR P base)
+    (fB := if isLeft then aInScL P base else aInScR P base) (dst := rTmp2)
+    (by decide) hb h0 h1 hpos hsB hfB hsf hlen_d hptrs hst0 hf1 hf2
+  have hlen_eq : stackLenSlot false isLeft = if isLeft then sScLLen else sScRLen := by
+    cases isLeft <;> rfl
+  have hflag_eq : stackFlagBase P base false isLeft =
+      if isLeft then aInScL P base else aInScR P base := by cases isLeft <;> rfl
+  have fm1 : ∀ a, a ≠ base + stackLenSlot false isLeft →
+      a ≠ stackFlagBase P base false isLeft + x1.regs rTmp2 → x1.mem a = x.mem a := by
+    rw [hlen_eq, hflag_eq]
+    exact fm1'
+  have hmf1 : MaintFrame P base x.mem x1.mem := fun a ha =>
+    fm1' a (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> wram_omega)
+      (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
+  have hsub1 : SubgraphInv P base x1.mem :=
+    subgraphInv_stackPop false isLeft hp hs hv_lt fm1 (hlen_eq.symm ▸ hflag_eq.symm ▸ hst1)
+  have hpot1 : memPotMaint P base x1.mem + 80 = memPotMaint P base x.mem :=
+    memPotMaint_stackPop false isLeft hv_lt (hlen_eq.symm ▸ hpos) (hlen_eq.symm ▸ hlen1) fm1
   set xV := x1.regs rTmp2 with hxV_def
+  have hkeep1 : ∀ a, ((aDegHL P base ≤ a ∧ a < aOvStackL P base) ∨
+      (aInOvL P base ≤ a ∧ a < aScStackL P base) ∨
+      (aDegHR P base ≤ a ∧ a < aOvStackR P base) ∨
+      (aInOvR P base ≤ a ∧ a < aScStackR P base)) → x1.mem a = x.mem a := fun a ha =>
+    fm1 a (by cases isLeft <;> dsimp only [stackLenSlot] <;> wram_omega)
+      (by
+        cases isLeft <;>
+          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
+  have hl1_side (sideLeft : Bool) (u : Fin (if sideLeft then P.nL else P.nR))
+      (hne : isLeft = sideLeft → u.val ≠ xV)
+      (hu : P.gamma < x1.mem ((if sideLeft then aScanDegL P base else aScanDegR P base) + u.val) -
+        x1.mem ((if sideLeft then aDegHL P base else aDegHR P base) + u.val)) :
+      x1.mem ((if sideLeft then aInScL P base else aInScR P base) + u.val) = 1 := by
+    have hu_lt := u.isLt
+    rw [hkeep1 _ (by
+        cases sideLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hu_lt ⊢ <;> wram_omega),
+      hkeep1 _ (by
+        cases sideLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hu_lt ⊢ <;> wram_omega)]
+      at hu
+    rw [fm1 _
+      (by
+        cases isLeft <;> cases sideLeft <;>
+          simp only [stackLenSlot, Bool.false_eq_true, ↓reduceIte] at hu_lt ⊢ <;> wram_omega)
+      (by
+        cases isLeft <;> cases sideLeft <;>
+          simp only [stackFlagBase, Bool.false_eq_true, ↓reduceIte] at hv_lt hu_lt ⊢
+        · exact fun hc => hne rfl (Nat.add_left_cancel hc)
+        · wram_omega
+        · wram_omega
+        · exact fun hc => hne rfl (Nat.add_left_cancel hc))]
+    cases sideLeft
+    · exact hmaint.l1_queuedR u hu
+    · exact hmaint.l1_queuedL u hu
+  have hl1L := hl1_side true
+  have hl1R := hl1_side false
+  have hp1 : ∀ h : Fin P.maxEdges, x1.mem (aAlive P base + h.val) = 1 →
+      x1.mem (aInH P base + h.val) = 1 →
+      P.beta < x1.mem (aDegHL P base + x1.mem (aUEnd P base + h.val)) +
+        x1.mem (aDegHR P base + x1.mem (aVEnd P base + h.val)) →
+      x1.mem (aInOvL P base + x1.mem (aUEnd P base + h.val)) = 1 ∨
+        x1.mem (aInOvR P base + x1.mem (aVEnd P base + h.val)) = 1 := by
+    intro h hal hin hgt
+    obtain ⟨hu', hv', hu0, hv0, hdisj⟩ :=
+      edcs_p1_prep_stackPop false isLeft hp hmaint hv_lt fm1 h hal hin hgt
+    rw [hu', hv', hkeep1 (aInOvL P base + _) (by wram_omega),
+      hkeep1 (aInOvR P base + _) (by wram_omega)]
+    exact hdisj
+  have hl2 := edcs_l2_scan_stackPop false isLeft hp hmaint hv_lt fm1
   have hhdr1 : HdrInv P base x1.mem := hmf1.hdr hhdr
   have hp1_pool : PoolInv P base x1.mem := hmf1.pool hp
   have hpsc1 : x1.mem (base + if isLeft then pScanDegL else pScanDegR) =
@@ -4583,78 +4156,64 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
     cases isLeft <;> exact hhdr1.ptr_eq (by decide) (by decide) rfl
   obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := if isLeft then pScanDegL else pScanDegR) (idxVal := xV) (dst := rVal) (idx := rTmp2)
-    (x := x1) (by decide) (by decide) b1 rfl (by cases isLeft <;> exact hfit.1 _ (by decide))
-    (by
+    (x := x1) (by decide) (by decide) b1 rfl (fits_hdr hw (by cases isLeft <;> decide)) (by
       rw [hpsc1]
-      cases isLeft
-      { simp only [Bool.false_eq_true,
-        ↓reduceIte] at hv_lt ⊢; exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega) }
-      { simp only [↓reduceIte] at hv_lt ⊢; exact hfit.2.2.2.2.2.2.1.of_le (by omega) })
+      cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
   rw [hpsc1] at rv2
   obtain ⟨x3, e3, m3, b3, rv3, rr3⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := if isLeft then pDegHL else pDegHR) (idxVal := xV) (dst := rVal2) (idx := rTmp2)
     (x := x2) (by decide) (by decide) b2 ((rr2 rTmp2 (by decide) (by decide)).trans rfl)
-    (by cases isLeft <;> exact hfit.1 _ (by decide))
-    (by
+    (fits_hdr hw (by cases isLeft <;> decide)) (by
       rw [m2, hpd1]
-      cases isLeft
-      { simp only [Bool.false_eq_true,
-        ↓reduceIte] at hv_lt ⊢; exact hfit.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega) }
-      { simp only [↓reduceIte] at hv_lt ⊢; exact hfit.2.1.of_le (by omega) })
+      cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
   rw [m2, hpd1] at rv3
   have hm3 : x3.mem = x1.mem := m3.trans m2
-  have hrv2_3 : x3.regs rVal = x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV)
-    :=
+  have hrv2_3 :
+      x3.regs rVal = x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV) :=
     (rr3 rVal (by decide) (by decide)).trans rv2
-  have hsc_le : x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV)
-    ≤ P.betaScan := by
+  have hsc_le :
+      x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV) ≤ P.betaScan := by
     cases isLeft
     · exact hsub1.scanDegR_le ⟨xV, hv_lt⟩
     · exact hsub1.scanDegL_le ⟨xV, hv_lt⟩
-  have e4 : ExecWithin w (ram[ rVal ← rVal - rVal2 ] : Code .standard 48) x3
-      (x3.set rVal (x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV) -
-        x1.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV))) 1 := by
-    refine WP.execWithin ?_
-    have hf : Fits w (x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV) -
-        x1.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV)) :=
-      hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.of_le (by omega)
-    wram_exec [hrv2_3, rv3, hf]; rfl
   let x4 := x3.set rVal (x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV) -
     x1.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV))
+  have e4 : ExecWithin w (ram[ rVal ← rVal - rVal2 ] : Code .standard 48) x3 x4 1 := by
+    refine WP.execWithin ?_
+    have hf : Fits w (x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV) -
+        x1.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV)) := by wram_omega
+    wram_exec [hrv2_3, rv3, hf]
+    rfl
   have hrr4 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → x4.regs i = x1.regs i :=
     fun i h1' h2' h3' => by
-      dsimp only [x4]; simp only [Data.set, Function.update_of_ne h2']
+      dsimp only [x4, Data.set]
+      rw [Function.update_of_ne h2']
       exact (rr3 i h1' h3').trans (rr2 i h1' h2')
   have hg4 : x4.regs rGamma = P.gamma :=
     (hrr4 rGamma (by decide) (by decide) (by decide)).trans
       ((rr1 rGamma (by decide) (by decide) (by decide)).trans hg)
   by_cases hgt : P.gamma < x1.mem ((if isLeft then aScanDegL P base else aScanDegR P base) + xV) -
       x1.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV)
-  · have hc_gt : (Cond.lt rGamma rVal).Holds x4 := by rw [Cond.holds_lt, hg4]; simpa [x4] using hgt
+  · have hc_gt : (Cond.lt rGamma rVal).Holds x4 := by
+      rw [Cond.holds_lt, hg4]
+      simpa [x4] using hgt
     obtain ⟨x5, e5, b5, rr5, msc5, fm5⟩ := exec_storeArr_step (w := w) (base := base)
       (ptrSlot := if isLeft then pScanDegL else pScanDegR) (idxVal := xV)
       (val := x1.mem ((if isLeft then aDegHL P base else aDegHR P base) + xV))
       (idx := rTmp2) (src := rVal2) (x := x4) (by decide) (by decide) (by wram_simp [x4, b3])
       ((hrr4 rTmp2 (by decide) (by decide) (by decide)).trans rfl)
-      (by dsimp only [x4]; simp only [Data.set, Function.update_of_ne (show rVal2 ≠ rVal by
-        decide)]; exact rv3)
-      (by cases isLeft <;> exact hfit.1 _ (by decide))
+      (by
+        dsimp only [x4, Data.set]
+        rw [Function.update_of_ne (show rVal2 ≠ rVal by decide)]
+        exact rv3)
+      (fits_hdr hw (by cases isLeft <;> decide))
       (by
         rw [show x4.mem = x1.mem from hm3, hpsc1]
-        cases isLeft
-        { simp only [Bool.false_eq_true,
-          ↓reduceIte] at hv_lt ⊢; exact hfit.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.of_le (by omega) }
-        { simp only [↓reduceIte] at hv_lt ⊢; exact hfit.2.2.2.2.2.2.1.of_le (by omega) })
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
     rw [show x4.mem = x1.mem from hm3, hpsc1] at msc5 fm5
     have hmf5 : MaintFrame P base x1.mem x5.mem := fun a ha =>
-      fm5 a
-        (by rintro rfl; exact ha (by
-          cases isLeft
-          { simp only [Bool.false_eq_true,
-            ↓reduceIte] at hv_lt ⊢
-            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨by edcs_addr, by edcs_addr⟩))))) }
-          { simp only [↓reduceIte] at hv_lt ⊢; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨by
-            edcs_addr, by edcs_addr⟩))) }))
+      fm5 a (by
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
     have hhdr5 := hmf5.hdr hhdr1
     have hphead5 : x5.mem (base + if isLeft then pHeadL else pHeadR) =
         if isLeft then aHeadL P base else aHeadR P base := by
@@ -4663,15 +4222,11 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
       (ptrSlot := if isLeft then pHeadL else pHeadR) (idxVal := xV) (dst := rEdge) (idx := rTmp2)
       (x := x5) (by decide) (by decide) b5
       ((rr5 rTmp2 (by decide)).trans ((hrr4 rTmp2 (by decide) (by decide) (by decide)).trans rfl))
-      (by cases isLeft <;> exact hfit.1 _ (by decide))
-      (by
+      (fits_hdr hw (by cases isLeft <;> decide)) (by
         rw [hphead5]
-        cases isLeft
-        { simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢; exact hw.of_le (by edcs_addr) }
-        { simp only [↓reduceIte] at hv_lt ⊢; exact hw.of_le (by edcs_addr) })
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
     rw [hphead5] at rv6
     have hm6 : x6.mem = x5.mem := m6
-    -- Obtain DLChain for xV
     obtain ⟨xs, hch, hmem_xs, hlen_xs⟩ : ∃ xs : List ℕ,
         DLChain (x5.mem ((if isLeft then aHeadL P base else aHeadR P base) + xV))
           (fun k => x5.mem ((if isLeft then aPrevL P base else aPrevR P base) + k))
@@ -4684,7 +4239,8 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
       · obtain ⟨xs, hch, hm⟩ := hp5.listR ⟨xV, hv_lt⟩
         have hlen := hch.length_le_of_inj (cap := P.nL) (f := fun k => x5.mem (aUEnd P base + k))
           (fun k hk => by
-            obtain ⟨h, rfl, hal, _⟩ := (hm k).mp hk; exact (hp5.ends_lt h hal).1)
+            obtain ⟨h, rfl, hal, _⟩ := (hm k).mp hk
+            exact (hp5.ends_lt h hal).1)
           (fun a ha b hb heq => by
             obtain ⟨ha', rfl, hala, hva⟩ := (hm a).mp ha
             obtain ⟨hb', rfl, halb, hvb⟩ := (hm b).mp hb
@@ -4693,289 +4249,224 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
       · obtain ⟨xs, hch, hm⟩ := hp5.listL ⟨xV, hv_lt⟩
         have hlen := hch.length_le_of_inj (cap := P.nR) (f := fun k => x5.mem (aVEnd P base + k))
           (fun k hk => by
-            obtain ⟨h, rfl, hal, _⟩ := (hm k).mp hk; exact (hp5.ends_lt h hal).2)
+            obtain ⟨h, rfl, hal, _⟩ := (hm k).mp hk
+            exact (hp5.ends_lt h hal).2)
           (fun a ha b hb heq => by
             obtain ⟨ha', rfl, hala, hua⟩ := (hm a).mp ha
             obtain ⟨hb', rfl, halb, hub⟩ := (hm b).mp hb
             exact congrArg Fin.val (hp5.simple ha' hb' hala halb (hua.trans hub.symm) heq))
         exact ⟨xs, hch, hm, le_trans hlen (le_max_right _ _)⟩
-    have hfm5_out : ∀ a, (a < aScanDegL P base ∨ aActL P base ≤ a) →
-        (a < aScanDegR P base ∨ aActR P base ≤ a) → x5.mem a = x1.mem a := fun a hL hR =>
-      fm5 a
-        (by
-          cases isLeft
-          { simp only [Bool.false_eq_true,
-            ↓reduceIte] at hv_lt ⊢; exact ne_of_out hR (by edcs_addr) (by edcs_addr) }
-          { simp only [↓reduceIte] at hv_lt ⊢; exact ne_of_out hL (by edcs_addr) (by edcs_addr) })
+    have hfm5_out : ∀ a, (a < aScanDegL P base ∨ (aActL P base ≤ a ∧ a < aScanDegR P base) ∨
+        aActR P base ≤ a) → x5.mem a = x1.mem a := fun a ha =>
+      fm5 a (by
+        cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv_lt ⊢ <;> wram_omega)
+    have adj_reset_scan : ∀ {cap : ℕ} {aj p d sc sc' e ih : ℕ → ℕ},
+        AdjSideInv cap P.maxEdges P.betaScan aj p d sc e ih →
+        sc' xV = d xV → (∀ u < cap, u ≠ xV → sc' u = sc u) →
+        AdjSideInv cap P.maxEdges P.betaScan aj p d sc' e ih := fun hA hmsc hne =>
+      { deg_le := hA.deg_le
+        scan_ge := fun u hu => by
+          by_cases h' : u = xV
+          · subst h'
+            rw [hmsc]
+          · rw [hne u hu h']
+            exact hA.scan_ge u hu
+        scan_le := fun u hu => by
+          by_cases h' : u = xV
+          · subst h'
+            rw [hmsc]
+            exact hA.deg_le xV hu
+          · rw [hne u hu h']
+            exact hA.scan_le u hu
+        adj_valid := hA.adj_valid
+        pos_valid := hA.pos_valid }
+    have _ := hsub1.ovLLen_le
+    have _ := hsub1.ovRLen_le
+    have _ := hsub1.scLLen_le
+    have _ := hsub1.scRLen_le
     have hsub5 : SubgraphInv P base x5.mem := by
-      refine SubgraphInv.of_parts
-        (fun k =>
-          by
-            rw [hfm5_out _ (Or.inl (by have := k.isLt; edcs_addr)) (Or.inl
-              (by have := k.isLt; edcs_addr))]
-            exact hsub1.inH_bool k)
-        (fun k hk =>
-          by
-            rw [hfm5_out _ (Or.inl (by have := k.isLt; edcs_addr)) (Or.inl
-              (by have := k.isLt; edcs_addr))] at hk
-            rw [hfm5_out _ (Or.inl (by have := k.isLt; edcs_addr)) (Or.inl
-              (by have := k.isLt; edcs_addr))]
-            exact hsub1.inH_alive k hk)
-        (by
-          rw [hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)), hsub1.numH_eq]
-          exact congrArg Finset.card (Finset.filter_congr fun k _ => by
-            rw [hfm5_out _ (Or.inl (by have := k.isLt; edcs_addr))
-              (Or.inl (by have := k.isLt; edcs_addr))]))
+      obtain ⟨hinB, hinA, hnumE⟩ := subgraphInv_edge_eq hsub1 (hfm5_out _ (by wram_omega))
+        (fun _ _ => hfm5_out _ (by wram_omega)) (fun _ _ => hfm5_out _ (by wram_omega))
+      refine SubgraphInv.of_parts hinB hinA hnumE
         ?_ ?_
-        (hsub1.actLeft.of_eq (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))))
-        (hsub1.actRight.of_eq (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))))
-        (hsub1.ovLStack.of_eq (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))))
-        (hsub1.ovRStack.of_eq (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr))))
-        (hsub1.scLStack.of_eq (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))))
-        (hsub1.scRStack.of_eq (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)))
-          (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr))))
-      · have hL := hsub1.adjLeft hp1_pool
+        (hsub1.actLeft.of_eq (hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)))
+        (hsub1.actRight.of_eq (hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)))
+        (hsub1.ovLStack.of_eq (hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega)))
+        (hsub1.ovRStack.of_eq (hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega)))
+        (hsub1.scLStack.of_eq (hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega)))
+        (hsub1.scRStack.of_eq (hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega)))
+      · have hL := (hsub1.adjLeft hp1_pool).of_eq (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ _ => rfl) (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega))
         cases isLeft
         · simp only [Bool.false_eq_true, ↓reduceIte] at fm5 hv_lt
-          exact hL.of_eq (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)))
-            (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-            (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-            (fun _ _ => fm5 _ (by edcs_addr))
-            (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-            (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
+          exact hL.of_eq (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+            (fun u hu => fm5 (aScanDegL P base + u) (by wram_omega))
+            (fun _ _ => rfl) (fun _ _ => rfl)
         · simp only [↓reduceIte] at fm5 msc5 hv_lt
-          refine ⟨fun u hu =>
-            by
-              rw [hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))]; exact hL.deg_le u hu,
-            fun u hu => by
-              rw [hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))]
-              by_cases h' : u = xV
-              · subst h'; rw [msc5]
-              · rw [fm5 _ (by omega)]; exact hL.scan_ge u hu,
-            fun u hu => by
-              by_cases h' : u = xV
-              · subst h'; rw [msc5]; exact hL.deg_le xV hu
-              · rw [fm5 _ (by omega)]; exact hL.scan_le u hu,
-            fun u hu q hq => by
-              rw [hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))] at hq
-              obtain ⟨k, hk, h1', h2', h3', h4'⟩ := hL.adj_valid u hu q hq
-              exact ⟨k, hk,
-                (hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr))).trans h1',
-                (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))).trans h2',
-                (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))).trans h3',
-                (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))).trans h4'⟩,
-            fun k hk hin => by
-              rw [hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))] at hin
-              obtain ⟨he1, he2, he3⟩ := hL.pos_valid k hk hin
-              set u0 := x1.mem (aUEnd P base + k)
-              rw [hfm5_out (aUEnd P base + k) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-                hfm5_out (aPosHL P base + k) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-                hfm5_out (aDegHL P base + u0) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-                hfm5_out (aAdjHL P base + _) (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr))]
-              exact ⟨he1, he2, he3⟩⟩
-      · have hR := hsub1.adjRight hp1_pool
+          exact adj_reset_scan hL
+            (msc5.trans (hfm5_out (aDegHL P base + xV) (by wram_omega)).symm)
+            (fun u _ hne => fm5 (aScanDegL P base + u) (by omega))
+      · have hR := (hsub1.adjRight hp1_pool).of_eq (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega)) (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ _ => rfl) (fun _ hi => hfm5_out _ (by wram_omega))
+          (fun _ hi => hfm5_out _ (by wram_omega))
         cases isLeft
         · simp only [Bool.false_eq_true, ↓reduceIte] at fm5 msc5 hv_lt
-          refine ⟨fun v hv =>
-            by
-              rw [hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))]; exact hR.deg_le v hv,
-            fun v hv => by
-              rw [hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))]
-              by_cases h' : v = xV
-              · subst h'; rw [msc5]
-              · rw [fm5 _ (by omega)]; exact hR.scan_ge v hv,
-            fun v hv => by
-              by_cases h' : v = xV
-              · subst h'; rw [msc5]; exact hR.deg_le xV hv
-              · rw [fm5 _ (by omega)]; exact hR.scan_le v hv,
-            fun v hv q hq => by
-              rw [hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))] at hq
-              obtain ⟨k, hk, h1', h2', h3', h4'⟩ := hR.adj_valid v hv q hq
-              exact ⟨k, hk,
-                (hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr))).trans h1',
-                (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))).trans h2',
-                (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))).trans h3',
-                (hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))).trans h4'⟩,
-            fun k hk hin => by
-              rw [hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))] at hin
-              obtain ⟨he1, he2, he3⟩ := hR.pos_valid k hk hin
-              set v0 := x1.mem (aVEnd P base + k)
-              rw [hfm5_out (aVEnd P base + k) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-                hfm5_out (aPosHR P base + k) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-                hfm5_out (aDegHR P base + v0) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)),
-                hfm5_out (aAdjHR P base + _) (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr))]
-              exact ⟨he1, he2, he3⟩⟩
+          exact adj_reset_scan hR
+            (msc5.trans (hfm5_out (aDegHR P base + xV) (by wram_omega)).symm)
+            (fun v _ hne => fm5 (aScanDegR P base + v) (by omega))
         · simp only [↓reduceIte] at fm5 hv_lt
-          exact hR.of_eq (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr)))
-            (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-            (fun _ _ => hfm5_out _ (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)))
-            (fun _ _ => fm5 _ (by edcs_addr))
-            (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
-            (fun _ _ => hfm5_out _ (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)))
+          exact hR.of_eq (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+            (fun v hv => fm5 (aScanDegR P base + v) (by wram_omega))
+            (fun _ _ => rfl) (fun _ _ => rfl)
     have hinv5 : scanLoopInv P base xs x5.mem := by
+      have hkeep_edge : ∀ h : Fin P.maxEdges, x5.mem (aAlive P base + h.val) = 1 →
+          x1.mem (aAlive P base + h.val) = 1 ∧
+          x5.mem (aUEnd P base + h.val) = x1.mem (aUEnd P base + h.val) ∧
+          x5.mem (aVEnd P base + h.val) = x1.mem (aVEnd P base + h.val) ∧
+          x1.mem (aUEnd P base + h.val) < P.nL ∧ x1.mem (aVEnd P base + h.val) < P.nR := by
+        intro h hal
+        have := h.isLt
+        have hal' : x1.mem (aAlive P base + h.val) = 1 :=
+          (hfm5_out _ (by wram_omega)).symm.trans hal
+        exact ⟨hal', hfm5_out _ (by wram_omega), hfm5_out _ (by wram_omega),
+          (hp1_pool.ends_lt h hal').1, (hp1_pool.ends_lt h hal').2⟩
       refine ⟨fun h hal hin hgt => ?_, fun u hu => ?_, fun v hv => ?_, fun h hal hin hnot => ?_⟩
-      · have hal' : x1.mem (aAlive P base + h.val) = 1 := by
-          rwa [hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl
-            (by have := h.isLt; edcs_addr))] at hal
-        have hin' : x1.mem (aInH P base + h.val) = 1 := by
-          rwa [hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl
-            (by have := h.isLt; edcs_addr))] at hin
-        have hu' : x5.mem (aUEnd P base + h.val) = x1.mem (aUEnd P base + h.val) :=
-          hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl (by have := h.isLt; edcs_addr))
-        have hv' : x5.mem (aVEnd P base + h.val) = x1.mem (aVEnd P base + h.val) :=
-          hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl (by have := h.isLt; edcs_addr))
-        set u0 := x1.mem (aUEnd P base + h.val); set v0 := x1.mem (aVEnd P base + h.val)
-        have hu0 : u0 < P.nL := (hp1_pool.ends_lt h hal').1
-        have hv0 : v0 < P.nR := (hp1_pool.ends_lt h hal').2
-        rw [hu', hv', hfm5_out (aDegHL P base + u0) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-          hfm5_out (aDegHR P base + v0) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr))] at hgt
-        rw [hu', hv', hfm5_out (aInOvL P base + u0) (Or.inr (by edcs_addr)) (Or.inl (by edcs_addr)),
-          hfm5_out (aInOvR P base + v0) (Or.inr (by edcs_addr)) (Or.inr (by edcs_addr))]
+      · have := h.isLt
+        obtain ⟨hal', hu', hv', hu0, hv0⟩ := hkeep_edge h hal
+        have hin' : x1.mem (aInH P base + h.val) = 1 := by rwa [hfm5_out _ (by wram_omega)] at hin
+        rw [hu', hv', hfm5_out (aDegHL P base + _) (by wram_omega),
+          hfm5_out (aDegHR P base + _) (by wram_omega)] at hgt
+        rw [hu', hv', hfm5_out (aInOvL P base + _) (by wram_omega),
+          hfm5_out (aInOvR P base + _) (by wram_omega)]
         exact hp1 h hal' hin' hgt
-      · rw [hfm5_out (aDegHL P base + u.val) (Or.inl (by have := u.isLt; edcs_addr)) (Or.inl
-          (by have := u.isLt; edcs_addr))] at hu
-        rw [hfm5_out (aInScL P base + u.val) (Or.inr (by have := u.isLt; edcs_addr)) (Or.inl
-          (by have := u.isLt; edcs_addr))]
+      · have := u.isLt
+        rw [hfm5_out (aDegHL P base + u.val) (by wram_omega)] at hu
+        rw [hfm5_out (aInScL P base + u.val) (by wram_omega)]
         cases isLeft
         · simp only [Bool.false_eq_true, ↓reduceIte] at fm5 hv_lt
-          rw [fm5 (aScanDegL P base + u.val) (by have := u.isLt; edcs_addr)] at hu
+          rw [fm5 (aScanDegL P base + u.val) (by wram_omega)] at hu
           exact hl1L u (by simp) hu
         · simp only [↓reduceIte] at fm5 msc5 hv_lt
           by_cases h' : u.val = xV
-          · rw [h', msc5] at hu; omega
-          · rw [fm5 (aScanDegL P base + u.val) (by omega)] at hu; exact hl1L u (fun _ => h') hu
-      · rw [hfm5_out (aDegHR P base + v.val) (Or.inr (by have := v.isLt; edcs_addr)) (Or.inl
-          (by have := v.isLt; edcs_addr))] at hv
-        rw [hfm5_out (aInScR P base + v.val) (Or.inr (by have := v.isLt; edcs_addr)) (Or.inr
-          (by have := v.isLt; edcs_addr))]
+          · rw [h', msc5] at hu
+            omega
+          · rw [fm5 (aScanDegL P base + u.val) (by omega)] at hu
+            exact hl1L u (fun _ => h') hu
+      · have := v.isLt
+        rw [hfm5_out (aDegHR P base + v.val) (by wram_omega)] at hv
+        rw [hfm5_out (aInScR P base + v.val) (by wram_omega)]
         cases isLeft
         · simp only [Bool.false_eq_true, ↓reduceIte] at fm5 msc5 hv_lt
           by_cases h' : v.val = xV
-          · rw [h', msc5] at hv; omega
-          · rw [fm5 (aScanDegR P base + v.val) (by omega)] at hv; exact hl1R v (fun _ => h') hv
+          · rw [h', msc5] at hv
+            omega
+          · rw [fm5 (aScanDegR P base + v.val) (by omega)] at hv
+            exact hl1R v (fun _ => h') hv
         · simp only [↓reduceIte] at fm5 hv_lt
-          rw [fm5 (aScanDegR P base + v.val) (by have := v.isLt; edcs_addr)] at hv
+          rw [fm5 (aScanDegR P base + v.val) (by wram_omega)] at hv
           exact hl1R v (by simp) hv
-      · have hne_end : x5.mem ((if isLeft then aUEnd P base else aVEnd P base) + h.val) ≠ xV :=
+      · have := h.isLt
+        have hne_end : x5.mem ((if isLeft then aUEnd P base else aVEnd P base) + h.val) ≠ xV :=
           fun heq => hnot ((hmem_xs h.val).mpr ⟨h, rfl, hal, heq⟩)
-        have hal' : x1.mem (aAlive P base + h.val) = 1 := by
-          rwa [hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl
-            (by have := h.isLt; edcs_addr))] at hal
-        have hin' : x1.mem (aInH P base + h.val) = 0 := by
-          rwa [hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl
-            (by have := h.isLt; edcs_addr))] at hin
-        have hu' : x5.mem (aUEnd P base + h.val) = x1.mem (aUEnd P base + h.val) :=
-          hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl (by have := h.isLt; edcs_addr))
-        have hv' : x5.mem (aVEnd P base + h.val) = x1.mem (aVEnd P base + h.val) :=
-          hfm5_out _ (Or.inl (by have := h.isLt; edcs_addr)) (Or.inl (by have := h.isLt; edcs_addr))
-        set u0 := x1.mem (aUEnd P base + h.val); set v0 := x1.mem (aVEnd P base + h.val)
-        have hu0 : u0 < P.nL := (hp1_pool.ends_lt h hal').1
-        have hv0 : v0 < P.nR := (hp1_pool.ends_lt h hal').2
+        obtain ⟨hal', hu', hv', hu0, hv0⟩ := hkeep_edge h hal
+        have hin' : x1.mem (aInH P base + h.val) = 0 := by rwa [hfm5_out _ (by wram_omega)] at hin
         rw [hu', hv']
         cases isLeft
-        · simp only [Bool.false_eq_true, ↓reduceIte] at hne_end fm5 hv_lt; rw [hv'] at hne_end
-          rw [fm5 (aScanDegL P base + u0) (by edcs_addr), fm5 (aScanDegR P base + v0) (by omega)]
+        · simp only [Bool.false_eq_true, ↓reduceIte] at hne_end fm5 hv_lt
+          rw [hv'] at hne_end
+          rw [fm5 (aScanDegL P base + _) (by wram_omega), fm5 (aScanDegR P base + _) (by omega)]
           exact hl2 h hal' hin'
-        · simp only [↓reduceIte] at hne_end fm5 hv_lt; rw [hu'] at hne_end
-          rw [fm5 (aScanDegL P base + u0) (by omega), fm5 (aScanDegR P base + v0) (by edcs_addr)]
+        · simp only [↓reduceIte] at hne_end fm5 hv_lt
+          rw [hu'] at hne_end
+          rw [fm5 (aScanDegL P base + _) (by omega), fm5 (aScanDegR P base + _) (by wram_omega)]
           exact hl2 h hal' hin'
     have hpot5 : memPotMaint P base x5.mem + P.cSc * (P.gamma + 1) ≤ memPotMaint P base x1.mem := by
       unfold memPotMaint
-      rw [hfm5_out (base + sNumG) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-        hfm5_out (base + sNumH) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-        hfm5_out (base + sOvLLen) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-        hfm5_out (base + sOvRLen) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-        hfm5_out (base + sScLLen) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr)),
-        hfm5_out (base + sScRLen) (Or.inl (by edcs_addr)) (Or.inl (by edcs_addr))]
-      have hs1 : (∑ u : Fin P.nL, (x5.mem (aDegHL P base + u.val)) ^ 2) = ∑ u : Fin P.nL,
-        (x1.mem (aDegHL P base + u.val)) ^ 2 :=
-        Finset.sum_congr rfl fun u _ =>
-          by rw [hfm5_out _ (Or.inl (by have := u.isLt; edcs_addr)) (Or.inl (by
-            have := u.isLt; edcs_addr))]
-      have hs2 : (∑ v : Fin P.nR, (x5.mem (aDegHR P base + v.val)) ^ 2) = ∑ v : Fin P.nR,
-        (x1.mem (aDegHR P base + v.val)) ^ 2 :=
-        Finset.sum_congr rfl fun v _ =>
-          by rw [hfm5_out _ (Or.inr (by have := v.isLt; edcs_addr)) (Or.inl (by
-            have := v.isLt; edcs_addr))]
+      rw [hfm5_out (base + sNumG) (by wram_omega), hfm5_out (base + sNumH) (by wram_omega),
+        hfm5_out (base + sOvLLen) (by wram_omega), hfm5_out (base + sOvRLen) (by wram_omega),
+        hfm5_out (base + sScLLen) (by wram_omega), hfm5_out (base + sScRLen) (by wram_omega)]
+      have hs1 : (∑ u : Fin P.nL, (x5.mem (aDegHL P base + u.val)) ^ 2) =
+          ∑ u : Fin P.nL, (x1.mem (aDegHL P base + u.val)) ^ 2 :=
+        Finset.sum_congr rfl fun u _ => by
+          have := u.isLt
+          rw [hfm5_out _ (by wram_omega)]
+      have hs2 : (∑ v : Fin P.nR, (x5.mem (aDegHR P base + v.val)) ^ 2) =
+          ∑ v : Fin P.nR, (x1.mem (aDegHR P base + v.val)) ^ 2 :=
+        Finset.sum_congr rfl fun v _ => by
+          have := v.isLt
+          rw [hfm5_out _ (by wram_omega)]
       rw [hs1, hs2]
+      have hsum_reset : ∀ {cap degB scanB : ℕ} (hxV : xV < cap),
+          (∀ u < cap, x5.mem (degB + u) = x1.mem (degB + u)) →
+          x5.mem (scanB + xV) = x1.mem (degB + xV) →
+          (∀ u < cap, u ≠ xV → x5.mem (scanB + u) = x1.mem (scanB + u)) →
+          (∑ u : Fin cap, (x5.mem (scanB + u.val) - x5.mem (degB + u.val))) +
+              (x1.mem (scanB + xV) - x1.mem (degB + xV)) =
+            ∑ u : Fin cap, (x1.mem (scanB + u.val) - x1.mem (degB + u.val)) := by
+        intro cap degB scanB hxV hdeg hmsc hsc_ne
+        have heq : (∑ u : Fin cap, (x5.mem (scanB + u.val) - x5.mem (degB + u.val))) =
+            ∑ u : Fin cap,
+              (if u = ⟨xV, hxV⟩ then 0 else x1.mem (scanB + u.val) - x1.mem (degB + u.val)) :=
+          Finset.sum_congr rfl fun u _ => by
+            by_cases h' : u = ⟨xV, hxV⟩
+            · subst h'
+              simp only [↓reduceIte, hmsc, hdeg xV hxV, Nat.sub_self]
+            · simp only [h', ↓reduceIte, hsc_ne u.val u.isLt (fun hc => h' (Fin.ext hc)),
+                hdeg u.val u.isLt]
+        have hsat := sum_update_at (fun u : Fin cap =>
+          x1.mem (scanB + u.val) - x1.mem (degB + u.val)) ⟨xV, hxV⟩ 0
+        dsimp only at hsat
+        omega
+      have hsum_same {cap degB scanB : ℕ}
+          (hdeg : ∀ u < cap, x5.mem (degB + u) = x1.mem (degB + u))
+          (hsc : ∀ u < cap, x5.mem (scanB + u) = x1.mem (scanB + u)) :
+          (∑ u : Fin cap, (x5.mem (scanB + u.val) - x5.mem (degB + u.val))) =
+            ∑ u : Fin cap, (x1.mem (scanB + u.val) - x1.mem (degB + u.val)) :=
+        Finset.sum_congr rfl fun u _ => by rw [hsc u.val u.isLt, hdeg u.val u.isLt]
       have hsc_drop : ((∑ u : Fin P.nL,
-        (x5.mem (aScanDegL P base + u.val) - x5.mem (aDegHL P base + u.val))) +
+            (x5.mem (aScanDegL P base + u.val) - x5.mem (aDegHL P base + u.val))) +
           (∑ v : Fin P.nR,
-            (x5.mem (aScanDegR P base + v.val) - x5.mem (aDegHR P base + v.val)))) + (P.gamma + 1) ≤
+            (x5.mem (aScanDegR P base + v.val) - x5.mem (aDegHR P base + v.val)))) +
+            (P.gamma + 1) ≤
           (∑ u : Fin P.nL, (x1.mem (aScanDegL P base + u.val) - x1.mem (aDegHL P base + u.val))) +
           (∑ v : Fin P.nR,
             (x1.mem (aScanDegR P base + v.val) - x1.mem (aDegHR P base + v.val))) := by
         cases isLeft
         · simp only [Bool.false_eq_true, ↓reduceIte] at fm5 msc5 hv_lt hgt
-          have hL : (∑ u : Fin P.nL,
-            (x5.mem (aScanDegL P base + u.val) - x5.mem (aDegHL P base + u.val))) =
-              ∑ u : Fin P.nL,
-                (x1.mem (aScanDegL P base + u.val) - x1.mem (aDegHL P base + u.val)) :=
-            Finset.sum_congr rfl fun u _ =>
-              by rw [fm5 _ (by have := u.isLt; edcs_addr), fm5 _ (by have := u.isLt; edcs_addr)]
-          have heq : (∑ v : Fin P.nR,
-            (x5.mem (aScanDegR P base + v.val) - x5.mem (aDegHR P base + v.val))) =
-              ∑ v : Fin P.nR,
-                (if v = ⟨xV,
-                  hv_lt⟩ then 0 else x1.mem (aScanDegR P base + v.val)
-                    - x1.mem (aDegHR P base + v.val)) :=
-            Finset.sum_congr rfl fun v _ => by
-              by_cases h' : v = ⟨xV, hv_lt⟩
-              · subst h'
-                simp only [↓reduceIte, msc5, fm5 (aDegHR P base + xV) (by edcs_addr), Nat.sub_self]
-              · simp only [h', ↓reduceIte,
-                  fm5 (aScanDegR P base + v.val) (fun hc => h' (Fin.ext (Nat.add_left_cancel hc))),
-                  fm5 (aDegHR P base + v.val) (by have := v.isLt; edcs_addr)]
-          have hsat := sum_update_at (fun v : Fin P.nR =>
-            x1.mem (aScanDegR P base + v.val) - x1.mem (aDegHR P base + v.val)) ⟨xV, hv_lt⟩ 0
-          dsimp only at hsat; omega
+          have hL := hsum_same (cap := P.nL) (degB := aDegHL P base) (scanB := aScanDegL P base)
+            (fun _ _ => fm5 _ (by wram_omega)) (fun _ _ => fm5 _ (by wram_omega))
+          have hR := hsum_reset hv_lt (fun _ _ => fm5 _ (by wram_omega)) msc5
+            (fun _ _ hne => fm5 _ (by omega))
+          omega
         · simp only [↓reduceIte] at fm5 msc5 hv_lt hgt
-          have hR : (∑ v : Fin P.nR,
-            (x5.mem (aScanDegR P base + v.val) - x5.mem (aDegHR P base + v.val))) =
-              ∑ v : Fin P.nR,
-                (x1.mem (aScanDegR P base + v.val) - x1.mem (aDegHR P base + v.val)) :=
-            Finset.sum_congr rfl fun v _ =>
-              by rw [fm5 _ (by have := v.isLt; edcs_addr), fm5 _ (by have := v.isLt; edcs_addr)]
-          have heq : (∑ u : Fin P.nL,
-            (x5.mem (aScanDegL P base + u.val) - x5.mem (aDegHL P base + u.val))) =
-              ∑ u : Fin P.nL,
-                (if u = ⟨xV,
-                  hv_lt⟩ then 0 else x1.mem (aScanDegL P base + u.val)
-                    - x1.mem (aDegHL P base + u.val)) :=
-            Finset.sum_congr rfl fun u _ => by
-              by_cases h' : u = ⟨xV, hv_lt⟩
-              · subst h'
-                simp only [↓reduceIte, msc5, fm5 (aDegHL P base + xV) (by edcs_addr), Nat.sub_self]
-              · simp only [h', ↓reduceIte,
-                  fm5 (aScanDegL P base + u.val) (fun hc => h' (Fin.ext (Nat.add_left_cancel hc))),
-                  fm5 (aDegHL P base + u.val) (by have := u.isLt; edcs_addr)]
-          have hsat := sum_update_at (fun u : Fin P.nL =>
-            x1.mem (aScanDegL P base + u.val) - x1.mem (aDegHL P base + u.val)) ⟨xV, hv_lt⟩ 0
-          dsimp only at hsat; omega
-      have hmul := Nat.mul_le_mul_left P.cSc hsc_drop; rw [Nat.mul_add] at hmul; omega
+          have hR := hsum_same (cap := P.nR) (degB := aDegHR P base) (scanB := aScanDegR P base)
+            (fun _ _ => fm5 _ (by wram_omega)) (fun _ _ => fm5 _ (by wram_omega))
+          have hL := hsum_reset hv_lt (fun _ _ => fm5 _ (by wram_omega)) msc5
+            (fun _ _ hne => fm5 _ (by omega))
+          omega
+      nlinarith only [hsc_drop]
     obtain ⟨y, T, e7, by_, h0y, h1y, hbty, hbsy, hgy, hmf7, hsy, hmy, hpot7⟩ :=
-      exec_scanGEdgesLoop (isLeft := isLeft) hw xs x6 hch.nodup
-        (fun k hk =>
-          by obtain ⟨h, rfl, hal, _⟩ := (hmem_xs k).mp hk; exact ⟨h.isLt, by rw [hm6]; exact hal⟩)
-        (by rw [rv6, hch.head_eq]; cases xs <;> rfl)
+      exec_scanGEdgesLoop (isLeft := isLeft) hw xs hch.nodup
+        (fun k hk => by
+          obtain ⟨h, rfl, hal, _⟩ := (hmem_xs k).mp hk
+          exact ⟨h.isLt, hm6 ▸ hal⟩)
+        (by
+          rw [rv6, hch.head_eq]
+          cases xs <;> rfl)
         (fun i hi => by
           rw [hm6, hch.next_eq i hi]
-          by_cases hlt : i + 1 < xs.length
-          · simp [hlt, optSucc]
-          · simp [hlt, optSucc])
+          by_cases hlt : i + 1 < xs.length <;> simp [hlt, optSucc])
         b6 ((rr6 rZero (by decide) (by decide)).trans ((rr5 rZero (by decide)).trans
           ((hrr4 rZero (by decide) (by decide) (by decide)).trans ((rr1 rZero
             (by decide) (by decide) (by decide)).trans h0))))
@@ -4988,7 +4479,7 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
         ((rr6 rBetaScan (by decide) (by decide)).trans ((rr5 rBetaScan (by decide)).trans
           ((hrr4 rBetaScan (by decide) (by decide) (by decide)).trans ((rr1 rBetaScan
             (by decide) (by decide) (by decide)).trans hbs))))
-        ((rr6 rGamma (by decide) (by decide)).trans ((rr5 rGamma (by decide)).trans (hg4)))
+        ((rr6 rGamma (by decide) (by decide)).trans ((rr5 rGamma (by decide)).trans hg4))
         (hm6 ▸ hhdr5) (hm6 ▸ hmf5.pool hp1_pool) (hm6 ▸ hsub5) (hm6 ▸ hinv5)
     rw [hm6] at hmf7 hpot7
     have hcSc := cSc_mul_gamma_succ_ge P
@@ -4997,22 +4488,27 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
       hmf1.trans (hmf5.trans hmf7), hsy, hmy, by omega⟩
     cases isLeft <;> exact e1.seq (e2.seq (e3.seq (e4.seq ((e5.seq (e6.seq e7)).branch_pos hc_gt))))
   · have hnc_gt : ¬(Cond.lt rGamma rVal).Holds x4 := by
-      rw [Cond.holds_lt, hg4]; simpa [x4] using hgt
-    have e5 := exec_noop_reg (w := w) rVal x4
-    have hm_x1 : EDCSMaintInv P base x1.mem := by
-      refine ⟨hp1, fun u hu => ?_, fun v hv => ?_, hl2⟩
-      · cases isLeft
-        · exact hl1L u (by simp) hu
-        · simp only [↓reduceIte] at hgt
-          by_cases h' : u.val = xV
-          · rw [h'] at hu; omega
-          · exact hl1L u (fun _ => h') hu
-      · cases isLeft
-        · simp only [Bool.false_eq_true, ↓reduceIte] at hgt
-          by_cases h' : v.val = xV
-          · rw [h'] at hv; omega
-          · exact hl1R v (fun _ => h') hv
-        · exact hl1R v (by simp) hv
+      rw [Cond.holds_lt, hg4]
+      simpa [x4] using hgt
+    have hm_x1 : EDCSMaintInv P base x1.mem :=
+      { p1_queued := hp1
+        l1_queuedL := fun u hu => by
+          cases isLeft
+          · exact hl1L u (by simp) hu
+          · simp only [↓reduceIte] at hgt
+            by_cases h' : u.val = xV
+            · rw [h'] at hu
+              omega
+            · exact hl1L u (fun _ => h') hu
+        l1_queuedR := fun v hv => by
+          cases isLeft
+          · simp only [Bool.false_eq_true, ↓reduceIte] at hgt
+            by_cases h' : v.val = xV
+            · rw [h'] at hv
+              omega
+            · exact hl1R v (fun _ => h') hv
+          · exact hl1R v (by simp) hv
+        l2_scan := hl2 }
     refine ⟨x4, 18 + (5 + (5 + (1 + (1 + 2)))), ?_, by wram_simp [x4, b3],
       (hrr4 rZero (by decide) (by decide) (by decide)).trans ((rr1 rZero
         (by decide) (by decide) (by decide)).trans h0),
@@ -5023,8 +4519,11 @@ private theorem exec_scanGEdgesSideCode {isLeft : Bool} {P : Params} {w base : �
       (hrr4 rBetaScan (by decide) (by decide) (by decide)).trans ((rr1 rBetaScan
         (by decide) (by decide) (by decide)).trans hbs),
       hg4, hm3.symm ▸ hmf1, hm3 ▸ hsub1, hm3 ▸ hm_x1, by
-        dsimp only [x4, Data.set_mem]; rw [hm3]; omega⟩
-    cases isLeft <;> exact e1.seq (e2.seq (e3.seq (e4.seq (e5.branch_neg hnc_gt))))
+        dsimp only [x4, Data.set_mem]
+        rw [hm3]
+        omega⟩
+    cases isLeft <;>
+      exact e1.seq (e2.seq (e3.seq (e4.seq ((exec_nop_step (w := w) rVal x4).branch_neg hnc_gt))))
 
 /-- Compute `rWork := ovLLen + ovRLen + scLLen + scRLen` (`15` insts). -/
 private def calcWorkCode : Code .standard 48 :=
@@ -5060,183 +4559,171 @@ private theorem exec_calcWorkCode {P : Params} {w base : ℕ} (hw : Fits w (P.wo
       y.regs rWork = x.mem (base + sOvLLen) + x.mem (base + sOvRLen) +
         x.mem (base + sScLLen) + x.mem (base + sScRLen) ∧
       (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rWork → y.regs i = x.regs i) := by
-  have hfit := edcs_fit_all hw
-  have hsum_fit : Fits w (x.mem (base + sOvLLen) + x.mem (base + sOvRLen) +
-      x.mem (base + sScLLen) + x.mem (base + sScRLen)) := by
-    have h1 := hs.ovLLen_le
-    have h2 := hs.ovRLen_le; have h3 := hs.scLLen_le; have h4 := hs.scRLen_le
-    dsimp only [sOvLLen, sOvRLen, sScLLen, sScRLen] at h1 h2 h3 h4
-    exact hw.of_le (by edcs_addr)
-  obtain ⟨x1, e1, m1, b1, rv1,
-    rr1⟩ := exec_loadHdr_step (w := w) (base := base) (slot := sOvLLen) (dst :=
-      rWork) (by decide) hb (hfit.1 _ (by decide))
-  obtain ⟨x2, e2, m2, b2, rv2,
-    rr2⟩ := exec_loadHdr_step (w := w) (base := base) (slot := sOvRLen) (dst :=
-      rVal) (by decide) b1 (hfit.1 _ (by decide))
-  rw [m1] at rv2
-  have e3 : ExecWithin w (ram[ rWork ← rWork + rVal ] : Code .standard 48) x2
-      (x2.set rWork (x.mem (base + sOvLLen) + x.mem (base + sOvRLen))) 1 := by
-    refine WP.execWithin ?_
-    have hrw : x2.regs rWork = x.mem (base + sOvLLen) :=
-      (rr2 rWork (by decide) (by decide)).trans rv1
-    have hf : Fits w (x.mem (base + sOvLLen) + x.mem (base + sOvRLen)) := hsum_fit.of_le (by omega)
-    wram_exec [hrw, rv2, hf]; rfl
-  let x3 := x2.set rWork (x.mem (base + sOvLLen) + x.mem (base + sOvRLen))
-  obtain ⟨x4, e4, m4, b4, rv4,
-    rr4⟩ := exec_loadHdr_step (w := w) (base := base) (slot := sScLLen) (dst := rVal) (x :=
-      x3) (by decide) (by wram_simp [x3, b2]) (hfit.1 _ (by decide))
-  rw [show x3.mem = x.mem from m2.trans m1] at rv4
-  have e5 : ExecWithin w (ram[ rWork ← rWork + rVal ] : Code .standard 48) x4
-      (x4.set rWork (x.mem (base + sOvLLen) + x.mem (base + sOvRLen) + x.mem (base + sScLLen))) 1 :=
-        by
-    refine WP.execWithin ?_
-    have hrw : x4.regs rWork = x.mem (base + sOvLLen) + x.mem (base + sOvRLen) :=
-      (rr4 rWork (by decide) (by decide)).trans (by wram_simp [x3])
-    have hf : Fits w (x.mem (base + sOvLLen) + x.mem (base + sOvRLen) + x.mem (base + sScLLen)) :=
-      hsum_fit.of_le (by omega)
-    wram_exec [hrw, rv4, hf]; rfl
-  let x5 := x4.set rWork (x.mem (base + sOvLLen) + x.mem (base + sOvRLen) + x.mem (base + sScLLen))
-  obtain ⟨x6, e6, m6, b6, rv6,
-    rr6⟩ := exec_loadHdr_step (w := w) (base := base) (slot := sScRLen) (dst := rVal) (x :=
-      x5) (by decide) (by wram_simp [x5, b4]) (hfit.1 _ (by decide))
-  rw [show x5.mem = x.mem from m4.trans (m2.trans m1)] at rv6
-  have e7 : ExecWithin w (ram[ rWork ← rWork + rVal ] : Code .standard 48) x6
-      (x6.set rWork (x.mem (base + sOvLLen) + x.mem (base + sOvRLen) + x.mem (base + sScLLen)
-        + x.mem (base + sScRLen))) 1 := by
-    refine WP.execWithin ?_
-    have hrw : x6.regs rWork = x.mem (base + sOvLLen) + x.mem (base + sOvRLen)
-      + x.mem (base + sScLLen) :=
-      (rr6 rWork (by decide) (by decide)).trans (by wram_simp [x5])
-    wram_exec [hrw, rv6, hsum_fit]; rfl
-  refine ⟨_, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq (e6.seq e7)))))).mono (by omega),
-    m6.trans (m4.trans (m2.trans m1)), by wram_simp [b6], by wram_simp, fun i h1' h2' h3' => by
-      simp only [Data.set, Function.update_of_ne h3']; rw [rr6 i h1' h2']
-      dsimp only [x5]; simp only [Data.set, Function.update_of_ne h3']; rw [rr4 i h1' h2']
-      dsimp only [x3]; simp only [Data.set, Function.update_of_ne h3']
-      exact (rr2 i h1' h2').trans (rr1 i h1' h3')⟩
+  have h1 := hs.ovLLen_le
+  have h2 := hs.ovRLen_le
+  have h3 := hs.scLLen_le
+  have h4 := hs.scRLen_le
+  have hfk := fits_aHK hw
+  have hfit_sum : Fits w (x.mem (base + sOvLLen) + x.mem (base + sOvRLen) +
+      x.mem (base + sScLLen) + x.mem (base + sScRLen)) := by wram_omega
+  have hadd (slot acc : ℕ) (s : Data 48) (hsb : s.regs rBase = base) (hsw : s.regs rWork = acc)
+      (hsm : s.mem = x.mem) (hslot : slot < 64)
+      (hfit_acc : Fits w (acc + x.mem (base + slot))) :
+      ∃ s1 s2, ExecWithin w (loadHdr rVal slot) s s1 3 ∧
+        ExecWithin w (ram[ rWork ← rWork + rVal ] : Code .standard 48) s1 s2 1 ∧
+        s2.mem = x.mem ∧ s2.regs rBase = base ∧ s2.regs rWork = acc + x.mem (base + slot) ∧
+        (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rWork → s2.regs i = s.regs i) := by
+    obtain ⟨s1, e1, m1, b1, rv1, rr1⟩ :=
+      exec_loadHdr_step (dst := rVal) (slot := slot) (by decide) hsb (fits_hdr hw hslot)
+    rw [hsm] at rv1
+    have e2 : ExecWithin w (ram[ rWork ← rWork + rVal ] : Code .standard 48) s1
+        (s1.set rWork (acc + x.mem (base + slot))) 1 := by
+      refine WP.execWithin ?_
+      have hrw : s1.regs rWork = acc := (rr1 rWork (by decide) (by decide)).trans hsw
+      wram_exec [hrw, rv1, hfit_acc]
+      rfl
+    refine ⟨s1, _, e1, e2, m1.trans hsm, by wram_simp [b1], by wram_simp, fun i h1' h2' h3' => ?_⟩
+    simp only [Data.set]
+    update_simp
+    exact rr1 i h1' h2'
+  obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ :=
+    exec_loadHdr_step (dst := rWork) (slot := sOvLLen) (by decide) hb (fits_hdr hw (by decide))
+  obtain ⟨x2, x3, e2, e3, m3, b3, rw3, rr3⟩ :=
+    hadd sOvRLen _ x1 b1 rv1 m1 (by decide) (by fits)
+  obtain ⟨x4, x5, e4, e5, m5, b5, rw5, rr5⟩ :=
+    hadd sScLLen _ x3 b3 rw3 m3 (by decide) (by fits)
+  obtain ⟨x6, x7, e6, e7, m7, b7, rw7, rr7⟩ := hadd sScRLen _ x5 b5 rw5 m5 (by decide) hfit_sum
+  exact ⟨x7, e1.seq (e2.seq (e3.seq (e4.seq (e5.seq (e6.seq e7))))), m7, b7, rw7,
+    fun i h1' h2' h3' =>
+      (rr7 i h1' h2' h3').trans ((rr5 i h1' h2' h3').trans
+        ((rr3 i h1' h2' h3').trans (rr1 i h1' h3')))⟩
 
-private theorem exec_maintainLoop {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base)) :
-    ∀ Φ (x : Data 48), memPotMaint P base x.mem ≤ Φ →
-      x.regs rBase = base → x.regs rZero = 0 → x.regs rOne = 1 →
-      x.regs rBeta = P.beta → x.regs rBetaScan = P.betaScan → x.regs rGamma = P.gamma →
-      x.regs rWork = x.mem (base + sOvLLen) + x.mem (base + sOvRLen) +
-        x.mem (base + sScLLen) + x.mem (base + sScRLen) →
-      HdrInv P base x.mem → PoolInv P base x.mem → SubgraphInv P base x.mem →
-      EDCSMaintInv P base x.mem →
-      ∃ y T, ExecWithin w (.loop (.lt rZero rWork) maintainBody) x y T ∧
-        y.regs rBase = base ∧ y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
-        MaintFrame P base x.mem y.mem ∧ SubgraphInv P base y.mem ∧ EDCSMaintInv P base y.mem ∧
-        y.mem (base + sOvLLen) = 0 ∧ y.mem (base + sOvRLen) = 0 ∧
-        y.mem (base + sScLLen) = 0 ∧ y.mem (base + sScRLen) = 0 ∧
-        T + memPotMaint P base y.mem ≤ memPotMaint P base x.mem + 2 := by
-  have hfit := edcs_fit_all hw
-  intro Φ; induction Φ using Nat.strong_induction_on with
-  | ind Φ ih =>
-    intro x hΦ hb h0 h1 hbt hbs hg hwk hhdr hp hs hm
-    by_cases hpos : 0 < x.regs rWork
-    · have hc_loop : (Cond.lt rZero rWork).Holds x := by rw [Cond.holds_lt, h0]; exact hpos
-      obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadHdr_step (w := w) (base := base)
-        (slot := sOvLLen) (dst := rVal) (by decide) hb (hfit.1 _ (by decide))
-      have h0_1 : x1.regs rZero = 0 := (rr1 rZero (by decide) (by decide)).trans h0
-      have hdisp : ∃ x2 T2, ExecWithin w
-          (.branch (.lt rZero rVal) (overfullScanSideCode true)
-            (.seq (loadHdr rVal sOvRLen)
-              (.branch (.lt rZero rVal) (overfullScanSideCode false)
-                (.seq (loadHdr rVal sScLLen)
-                  (.branch (.lt rZero rVal) (scanGEdgesSideCode true)
-                    (scanGEdgesSideCode false)))))) x1 x2 T2 ∧
-          x2.regs rBase = base ∧ x2.regs rZero = 0 ∧ x2.regs rOne = 1 ∧
-          x2.regs rBeta = P.beta ∧ x2.regs rBetaScan = P.betaScan ∧ x2.regs rGamma = P.gamma ∧
-          MaintFrame P base x.mem x2.mem ∧ SubgraphInv P base x2.mem ∧ EDCSMaintInv P base x2.mem ∧
-          T2 + 20 + memPotMaint P base x2.mem ≤ memPotMaint P base x.mem := by
-        by_cases h1p : 0 < x.mem (base + sOvLLen)
-        · have hc : (Cond.lt rZero rVal).Holds x1 := by rw [Cond.holds_lt, h0_1, rv1]; exact h1p
-          obtain ⟨x2, T2, e2, b2, h02, h12, hbt2, hbs2, hg2, hmf2, hs2, hm2, hpot2⟩ :=
-            exec_overfullScanSideCode (isLeft := true) hw b1 h0_1
-              ((rr1 rOne (by decide) (by decide)).trans h1) ((rr1 rBeta
-                (by decide) (by decide)).trans hbt)
-              ((rr1 rBetaScan (by decide) (by decide)).trans hbs) ((rr1 rGamma
-                (by decide) (by decide)).trans hg)
-              (m1 ▸ hhdr) (m1 ▸ hp) (m1 ▸ hs) (m1 ▸ hm) (m1 ▸ h1p)
-          rw [m1] at hmf2 hpot2
-          exact ⟨x2, T2 + 1, e2.branch_pos hc, b2, h02, h12, hbt2, hbs2, hg2, hmf2, hs2, hm2,
-            by omega⟩
-        · have hnc : ¬(Cond.lt rZero rVal).Holds x1 := by rw [Cond.holds_lt, h0_1, rv1]; exact h1p
-          obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadHdr_step (w := w) (base := base)
-            (slot := sOvRLen) (dst := rVal) (x := x1) (by decide) b1 (hfit.1 _ (by decide))
-          rw [m1] at rv2; have hm2 : x2.mem = x.mem := m2.trans m1
-          have h0_2 : x2.regs rZero = 0 := (rr2 rZero (by decide) (by decide)).trans h0_1
-          by_cases h2p : 0 < x.mem (base + sOvRLen)
-          · have hc2 : (Cond.lt rZero rVal).Holds x2 := by rw [Cond.holds_lt, h0_2, rv2]; exact h2p
-            obtain ⟨x3, T3, e3, b3, h03, h13, hbt3, hbs3, hg3, hmf3, hs3, hm3, hpot3⟩ :=
-              exec_overfullScanSideCode (isLeft := false) hw b2 h0_2
-                ((rr2 rOne (by decide) (by decide)).trans ((rr1 rOne
-                  (by decide) (by decide)).trans h1))
-                ((rr2 rBeta (by decide) (by decide)).trans ((rr1 rBeta
-                  (by decide) (by decide)).trans hbt))
-                ((rr2 rBetaScan (by decide) (by decide)).trans ((rr1 rBetaScan
-                  (by decide) (by decide)).trans hbs))
-                ((rr2 rGamma (by decide) (by decide)).trans ((rr1 rGamma
-                  (by decide) (by decide)).trans hg))
-                (hm2 ▸ hhdr) (hm2 ▸ hp) (hm2 ▸ hs) (hm2 ▸ hm) (hm2 ▸ h2p)
-            rw [hm2] at hmf3 hpot3
-            exact ⟨x3, 3 + (T3 + 1) + 2, (e2.seq (e3.branch_pos hc2)).branch_neg hnc,
-              b3, h03, h13, hbt3, hbs3, hg3, hmf3, hs3, hm3, by omega⟩
-          · have hnc2 : ¬(Cond.lt rZero rVal).Holds x2 := by
-              rw [Cond.holds_lt, h0_2, rv2]; exact h2p
-            obtain ⟨x3, e3, m3, b3, rv3, rr3⟩ := exec_loadHdr_step (w := w) (base := base)
-              (slot := sScLLen) (dst := rVal) (x := x2) (by decide) b2 (hfit.1 _ (by decide))
-            rw [hm2] at rv3; have hm3 : x3.mem = x.mem := m3.trans hm2
-            have h0_3 : x3.regs rZero = 0 := (rr3 rZero (by decide) (by decide)).trans h0_2
-            have h1_3 : x3.regs rOne = 1 :=
-              (rr3 rOne (by decide) (by decide)).trans ((rr2 rOne
-                (by decide) (by decide)).trans ((rr1 rOne (by decide) (by decide)).trans h1))
-            have hbt_3 : x3.regs rBeta = P.beta :=
-              (rr3 rBeta (by decide) (by decide)).trans ((rr2 rBeta
-                (by decide) (by decide)).trans ((rr1 rBeta (by decide) (by decide)).trans hbt))
-            have hbs_3 : x3.regs rBetaScan = P.betaScan :=
-              (rr3 rBetaScan (by decide) (by decide)).trans ((rr2 rBetaScan
-                (by decide) (by decide)).trans ((rr1 rBetaScan (by decide) (by decide)).trans hbs))
-            have hg_3 : x3.regs rGamma = P.gamma :=
-              (rr3 rGamma (by decide) (by decide)).trans ((rr2 rGamma
-                (by decide) (by decide)).trans ((rr1 rGamma (by decide) (by decide)).trans hg))
-            by_cases h3p : 0 < x.mem (base + sScLLen)
-            · have hc3 : (Cond.lt rZero rVal).Holds x3 := by
-                rw [Cond.holds_lt, h0_3, rv3]; exact h3p
-              obtain ⟨x4, T4, e4, b4, h04, h14, hbt4, hbs4, hg4, hmf4, hs4, hm4, hpot4⟩ :=
-                exec_scanGEdgesSideCode (isLeft := true) hw b3 h0_3 h1_3 hbt_3 hbs_3 hg_3
-                  (hm3 ▸ hhdr) (hm3 ▸ hp) (hm3 ▸ hs) (hm3 ▸ hm) (hm3 ▸ h3p)
-              rw [hm3] at hmf4 hpot4
-              exact ⟨x4, 3 + (3 + (T4 + 1) + 2) + 2,
-                (e2.seq ((e3.seq (e4.branch_pos hc3)).branch_neg hnc2)).branch_neg hnc,
-                b4, h04, h14, hbt4, hbs4, hg4, hmf4, hs4, hm4, by omega⟩
-            · have hnc3 : ¬(Cond.lt rZero rVal).Holds x3 := by
-                rw [Cond.holds_lt, h0_3, rv3]; exact h3p
-              have h4p : 0 < x.mem (base + sScRLen) := by omega
-              obtain ⟨x4, T4, e4, b4, h04, h14, hbt4, hbs4, hg4, hmf4, hs4, hm4, hpot4⟩ :=
-                exec_scanGEdgesSideCode (isLeft := false) hw b3 h0_3 h1_3 hbt_3 hbs_3 hg_3
-                  (hm3 ▸ hhdr) (hm3 ▸ hp) (hm3 ▸ hs) (hm3 ▸ hm) (hm3 ▸ h4p)
-              rw [hm3] at hmf4 hpot4
-              exact ⟨x4, 3 + (3 + (T4 + 2) + 2) + 2,
-                (e2.seq ((e3.seq (e4.branch_neg hnc3)).branch_neg hnc2)).branch_neg hnc,
-                b4, h04, h14, hbt4, hbs4, hg4, hmf4, hs4, hm4, by omega⟩
-      obtain ⟨x2, T2, e2, b2, h02, h12, hbt2, hbs2, hg2, hmf2, hs2, hm2, hpot2⟩ := hdisp
-      obtain ⟨x3, e3, m3, b3, hwk3, rr3⟩ := exec_calcWorkCode hw b2 hs2
-      have hlt_pot : memPotMaint P base x3.mem < Φ := by rw [m3]; omega
-      obtain ⟨y, T, he_rest, by_, h0y, h1y, hmfy, hsy, hmy, he1, he2, he3, he4, hpoty⟩ :=
-        ih (memPotMaint P base x3.mem) hlt_pot x3 (le_refl _) b3
-          ((rr3 rZero (by decide) (by decide) (by decide)).trans h02)
-          ((rr3 rOne (by decide) (by decide) (by decide)).trans h12)
-          ((rr3 rBeta (by decide) (by decide) (by decide)).trans hbt2)
-          ((rr3 rBetaScan (by decide) (by decide) (by decide)).trans hbs2)
-          ((rr3 rGamma (by decide) (by decide) (by decide)).trans hg2) (by rw [m3]; exact hwk3)
-          (m3 ▸ hmf2.hdr hhdr) (m3 ▸ hmf2.pool hp) (m3 ▸ hs2) (m3 ▸ hm2)
-      rw [m3] at hmfy hpoty
-      exact ⟨y, (3 + (T2 + 15)) + T + 2, ExecWithin.loop_iter hc_loop (e1.seq (e2.seq e3)) he_rest,
-        by_, h0y, h1y, hmf2.trans hmfy, hsy, hmy, he1, he2, he3, he4, by omega⟩
-    · have hnc : ¬(Cond.lt rZero rWork).Holds x := by rw [Cond.holds_lt, h0]; exact hpos
-      exact ⟨x, 2, ExecWithin.loop_exit hnc, hb, h0, h1, MaintFrame.refl, hs, hm,
-        by omega, by omega, by omega, by omega, by omega⟩
+private theorem exec_maintainLoop {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base))
+    {x₀ : Data 48}
+    (hb₀ : x₀.regs rBase = base) (h0₀ : x₀.regs rZero = 0) (h1₀ : x₀.regs rOne = 1)
+    (hbt₀ : x₀.regs rBeta = P.beta) (hbs₀ : x₀.regs rBetaScan = P.betaScan)
+    (hg₀ : x₀.regs rGamma = P.gamma)
+    (hwk₀ : x₀.regs rWork = x₀.mem (base + sOvLLen) + x₀.mem (base + sOvRLen) +
+      x₀.mem (base + sScLLen) + x₀.mem (base + sScRLen))
+    (hhdr₀ : HdrInv P base x₀.mem) (hp₀ : PoolInv P base x₀.mem) (hs₀ : SubgraphInv P base x₀.mem)
+    (hm₀ : EDCSMaintInv P base x₀.mem) :
+    ∃ y T, ExecWithin w (.loop (.lt rZero rWork) maintainBody) x₀ y T ∧
+      y.regs rBase = base ∧ y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
+      MaintFrame P base x₀.mem y.mem ∧ SubgraphInv P base y.mem ∧ EDCSMaintInv P base y.mem ∧
+      y.mem (base + sOvLLen) = 0 ∧ y.mem (base + sOvRLen) = 0 ∧
+      y.mem (base + sScLLen) = 0 ∧ y.mem (base + sScRLen) = 0 ∧
+      T + memPotMaint P base y.mem ≤ memPotMaint P base x₀.mem + 2 := by
+  let I : Data 48 → Prop := fun s =>
+    s.regs rBase = base ∧ s.regs rZero = 0 ∧ s.regs rOne = 1 ∧
+    s.regs rBeta = P.beta ∧ s.regs rBetaScan = P.betaScan ∧ s.regs rGamma = P.gamma ∧
+    s.regs rWork = s.mem (base + sOvLLen) + s.mem (base + sOvRLen) +
+      s.mem (base + sScLLen) + s.mem (base + sScRLen) ∧
+    MaintFrame P base x₀.mem s.mem ∧ SubgraphInv P base s.mem ∧ EDCSMaintInv P base s.mem
+  let Φ : Data 48 → ℕ := fun s => memPotMaint P base s.mem
+  have hbody : ∀ x, I x → (Cond.lt rZero rWork).Holds x →
+      ∃ y T, ExecWithin w maintainBody x y T ∧ I y ∧ T + 2 + Φ y ≤ Φ x := by
+    intro x ⟨hb, h0, h1, hbt, hbs, hg, hwk, hmf₀, hs, hm⟩ hc_loop
+    have hhdr : HdrInv P base x.mem := hmf₀.hdr hhdr₀
+    have hp : PoolInv P base x.mem := hmf₀.pool hp₀
+    rw [Cond.holds_lt, h0] at hc_loop
+    have hload_slot : ∀ (slot : ℕ), slot < 64 → ∀ {s : Data 48},
+        s.mem = x.mem → s.regs rBase = base →
+        (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → s.regs i = x.regs i) →
+        ∃ s', ExecWithin w (loadHdr rVal slot) s s' 3 ∧ s'.mem = x.mem ∧ s'.regs rBase = base ∧
+          s'.regs rVal = x.mem (base + slot) ∧ s'.regs rZero = 0 ∧
+          (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → s'.regs i = x.regs i) := by
+      intro slot hsl s hms hbs' hrrs
+      obtain ⟨s', es, ms, bs, rvs, rrs⟩ := exec_loadHdr_step (w := w) (base := base)
+        (slot := slot) (dst := rVal) (x := s) (by decide) hbs' (fits_hdr hw hsl)
+      have hrrs' : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → s'.regs i = x.regs i :=
+        fun i h1' h2' => (rrs i h1' h2').trans (hrrs i h1' h2')
+      exact ⟨s', es, ms.trans hms, bs, hms ▸ rvs, (hrrs' rZero (by decide) (by decide)).trans h0,
+        hrrs'⟩
+    obtain ⟨x1, e1, m1, b1, rv1, h0_1, rr1⟩ :=
+      hload_slot sOvLLen (by decide) rfl hb (fun _ _ _ => rfl)
+    let Post : Data 48 → Prop := fun z =>
+      z.regs rBase = base ∧ z.regs rZero = 0 ∧ z.regs rOne = 1 ∧
+      z.regs rBeta = P.beta ∧ z.regs rBetaScan = P.betaScan ∧ z.regs rGamma = P.gamma ∧
+      MaintFrame P base x.mem z.mem ∧ SubgraphInv P base z.mem ∧ EDCSMaintInv P base z.mem
+    have hdisp_call : ∀ (isOv isLeft : Bool) {s : Data 48},
+        s.mem = x.mem → s.regs rBase = base →
+        (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → s.regs i = x.regs i) →
+        0 < x.mem (base + stackLenSlot isOv isLeft) →
+        ∃ z Tz, ExecWithin w
+            (if isOv then overfullScanSideCode isLeft else scanGEdgesSideCode isLeft) s z Tz ∧
+          Post z ∧ Tz + 35 + memPotMaint P base z.mem ≤ memPotMaint P base x.mem := by
+      intro isOv isLeft s hms hbs' hrrs hpos
+      have h0s : s.regs rZero = 0 := (hrrs rZero (by decide) (by decide)).trans h0
+      have h1s : s.regs rOne = 1 := (hrrs rOne (by decide) (by decide)).trans h1
+      have hbts : s.regs rBeta = P.beta := (hrrs rBeta (by decide) (by decide)).trans hbt
+      have hbss : s.regs rBetaScan = P.betaScan :=
+        (hrrs rBetaScan (by decide) (by decide)).trans hbs
+      have hgs : s.regs rGamma = P.gamma := (hrrs rGamma (by decide) (by decide)).trans hg
+      cases isOv
+      · obtain ⟨z, Tz, ez, bz, h0z, h1z, hbtz, hbsz, hgz, hmfz, hsz, hmz, hpotz⟩ :=
+          exec_scanGEdgesSideCode (isLeft := isLeft) hw hbs' h0s h1s hbts hbss hgs
+            (hms ▸ hhdr) (hms ▸ hp) (hms ▸ hs) (hms ▸ hm)
+            (hms ▸ by cases isLeft <;> simpa [stackLenSlot] using hpos)
+        exact ⟨z, Tz, ez, ⟨bz, h0z, h1z, hbtz, hbsz, hgz, hms ▸ hmfz, hsz, hmz⟩, hms ▸ hpotz⟩
+      · obtain ⟨z, Tz, ez, bz, h0z, h1z, hbtz, hbsz, hgz, hmfz, hsz, hmz, hpotz⟩ :=
+          exec_overfullScanSideCode (isLeft := isLeft) hw hbs' h0s h1s hbts hbss hgs
+            (hms ▸ hhdr) (hms ▸ hp) (hms ▸ hs) (hms ▸ hm)
+            (hms ▸ by cases isLeft <;> simpa [stackLenSlot] using hpos)
+        exact ⟨z, Tz, ez, ⟨bz, h0z, h1z, hbtz, hbsz, hgz, hms ▸ hmfz, hsz, hmz⟩, hms ▸ hpotz⟩
+    have htry_disp (isOv isLeft : Bool) (b : ℕ) (hb_le : b + 2 ≤ 35)
+        {s : Data 48} {cElse : Code .standard 48}
+        (hms : s.mem = x.mem) (hbs' : s.regs rBase = base)
+        (hrv : s.regs rVal = x.mem (base + stackLenSlot isOv isLeft)) (h0s : s.regs rZero = 0)
+        (hrrs : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → s.regs i = x.regs i)
+        (helse : ¬0 < x.mem (base + stackLenSlot isOv isLeft) →
+          ∃ z Tz, ExecWithin w cElse s z Tz ∧ Post z ∧
+            Tz + (b + 2) + memPotMaint P base z.mem ≤ memPotMaint P base x.mem) :
+        ∃ z Tz, ExecWithin w (.branch (.lt rZero rVal)
+            (if isOv then overfullScanSideCode isLeft else scanGEdgesSideCode isLeft) cElse)
+            s z Tz ∧
+          Post z ∧ Tz + b + memPotMaint P base z.mem ≤ memPotMaint P base x.mem := by
+      by_cases hp' : 0 < x.mem (base + stackLenSlot isOv isLeft)
+      · obtain ⟨z, Tz, ez, hpz, hpotz⟩ := hdisp_call isOv isLeft hms hbs' hrrs hp'
+        exact ⟨z, Tz + 1, ez.branch_pos ((Cond.holds_lt ..).mpr (h0s.symm ▸ hrv.symm ▸ hp')),
+          hpz, by omega⟩
+      · obtain ⟨z, Tz, ez, hpz, hpotz⟩ := helse hp'
+        exact ⟨z, Tz + 2, ez.branch_neg (mt (Cond.holds_lt ..).mp (h0s.symm ▸ hrv.symm ▸ hp')),
+          hpz, by omega⟩
+    have hdisp := htry_disp true true 20 (by omega) m1 b1 rv1 h0_1 rr1 fun h1p => by
+      obtain ⟨x2, e2, hm2, b2, rv2, h0_2, hrr2⟩ := hload_slot sOvRLen (by decide) m1 b1 rr1
+      obtain ⟨z, Tz, ez, hpz, hpotz⟩ :=
+        htry_disp true false 25 (by omega) hm2 b2 rv2 h0_2 hrr2 fun h2p => by
+          obtain ⟨x3, e3, hm3, b3, rv3, h0_3, hrr3⟩ := hload_slot sScLLen (by decide) hm2 b2 hrr2
+          obtain ⟨z, Tz, ez, hpz, hpotz⟩ :=
+            htry_disp false true 30 (by omega) hm3 b3 rv3 h0_3 hrr3 fun h3p => by
+              obtain ⟨z, Tz, ez, hpz, hpotz⟩ := hdisp_call false false hm3 b3 hrr3 (by
+                dsimp only [stackLenSlot] at h1p h2p h3p ⊢
+                rw [hwk] at hc_loop
+                omega)
+              exact ⟨z, Tz, ez, hpz, by omega⟩
+          exact ⟨z, 3 + Tz, e3.seq ez, hpz, by omega⟩
+      exact ⟨z, 3 + Tz, e2.seq ez, hpz, by omega⟩
+    obtain ⟨x2, T2, e2, ⟨b2, h02, h12, hbt2, hbs2, hg2, hmf2, hs2, hm2⟩, hpot2⟩ := hdisp
+    obtain ⟨x3, e3, m3, b3, hwk3, rr3⟩ := exec_calcWorkCode hw b2 hs2
+    exact ⟨x3, 3 + (T2 + 15), e1.seq (e2.seq e3),
+      ⟨b3, (rr3 rZero (by decide) (by decide) (by decide)).trans h02,
+       (rr3 rOne (by decide) (by decide) (by decide)).trans h12,
+       (rr3 rBeta (by decide) (by decide) (by decide)).trans hbt2,
+       (rr3 rBetaScan (by decide) (by decide) (by decide)).trans hbs2,
+       (rr3 rGamma (by decide) (by decide) (by decide)).trans hg2,
+       m3.symm ▸ hwk3, m3.symm ▸ hmf₀.trans hmf2, m3 ▸ hs2, m3 ▸ hm2⟩,
+      by
+        dsimp only [Φ]
+        rw [m3]
+        omega⟩
+  obtain ⟨y, T, he_loop, ⟨hyb, hy0, hy1, _, _, _, hywk, hymf, hys, hym⟩, hnc, hΦ⟩ :=
+    ExecWithin.loop_potential_retain I Φ hbody
+      ⟨hb₀, h0₀, h1₀, hbt₀, hbs₀, hg₀, hwk₀, MaintFrame.refl, hs₀, hm₀⟩
+  rw [Cond.holds_lt, hy0] at hnc
+  exact ⟨y, T, he_loop, hyb, hy0, hy1, hymf, hys, hym,
+    by omega, by omega, by omega, by omega, by
+      dsimp only [Φ] at hΦ
+      omega⟩
 
 /-- Execution certificate for `maintainCode`: terminates and drains all four lazy-scan maintenance
 work stacks (`ovStackL/R`, `scStackL/R`) while preserving `MaintFrame`, `SubgraphInv`, and
@@ -5252,24 +4739,20 @@ theorem exec_maintainCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound 
       y.mem (base + sOvLLen) = 0 ∧ y.mem (base + sOvRLen) = 0 ∧
       y.mem (base + sScLLen) = 0 ∧ y.mem (base + sScRLen) = 0 ∧
       T + memPotMaint P base y.mem ≤ memPotMaint P base x.mem + 26 := by
-  have hfit := edcs_fit_all hw
-  obtain ⟨x1, e1, m1, b1, rv1,
-    rr1⟩ := exec_loadHdr_step (w := w) (base := base) (slot := sBeta) (dst :=
-      rBeta) (by decide) hb (hfit.1 _ (by decide))
+  obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadHdr_step (w := w) (base := base)
+    (slot := sBeta) (dst := rBeta) (by decide) hb (fits_hdr hw (by decide))
   rw [hhdr.hBeta] at rv1
-  obtain ⟨x2, e2, m2, b2, rv2,
-    rr2⟩ := exec_loadHdr_step (w := w) (base := base) (slot := sBetaScan) (dst :=
-      rBetaScan) (by decide) b1 (hfit.1 _ (by decide))
+  obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadHdr_step (w := w) (base := base)
+    (slot := sBetaScan) (dst := rBetaScan) (by decide) b1 (fits_hdr hw (by decide))
   rw [m1, hhdr.hBetaScan] at rv2
-  obtain ⟨x3, e3, m3, b3, rv3,
-    rr3⟩ := exec_loadHdr_step (w := w) (base := base) (slot := sGamma) (dst :=
-      rGamma) (by decide) b2 (hfit.1 _ (by decide))
+  obtain ⟨x3, e3, m3, b3, rv3, rr3⟩ := exec_loadHdr_step (w := w) (base := base)
+    (slot := sGamma) (dst := rGamma) (by decide) b2 (fits_hdr hw (by decide))
   rw [m2, m1, hhdr.hGamma] at rv3
   have hm3 : x3.mem = x.mem := m3.trans (m2.trans m1)
   obtain ⟨x4, e4, m4, b4, hwk4, rr4⟩ := exec_calcWorkCode hw b3 (hm3 ▸ hs)
   have hm4 : x4.mem = x.mem := m4.trans hm3
   obtain ⟨y, T, e5, by_, h0y, h1y, hmfy, hsy, hmy, he1, he2, he3, he4, hpoty⟩ :=
-    exec_maintainLoop hw (memPotMaint P base x.mem) x4 (by rw [hm4]) b4
+    exec_maintainLoop hw b4
       ((rr4 rZero (by decide) (by decide) (by decide)).trans ((rr3 rZero
         (by decide) (by decide)).trans ((rr2 rZero (by decide) (by decide)).trans ((rr1 rZero
           (by decide) (by decide)).trans h0))))
@@ -5280,7 +4763,7 @@ theorem exec_maintainCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound 
         (by decide) (by decide)).trans ((rr2 rBeta (by decide) (by decide)).trans rv1)))
       ((rr4 rBetaScan (by decide) (by decide) (by decide)).trans ((rr3 rBetaScan
         (by decide) (by decide)).trans rv2))
-      ((rr4 rGamma (by decide) (by decide) (by decide)).trans rv3) (by rw [m4]; exact hwk4)
+      ((rr4 rGamma (by decide) (by decide) (by decide)).trans rv3) (m4.symm ▸ hwk4)
       (hm4 ▸ hhdr) (hm4 ▸ hp) (hm4 ▸ hs) (hm4 ▸ hm)
   rw [hm4] at hmfy hpoty
   exact ⟨y, 3 + (3 + (3 + (15 + T))), e1.seq (e2.seq (e3.seq (e4.seq e5))),

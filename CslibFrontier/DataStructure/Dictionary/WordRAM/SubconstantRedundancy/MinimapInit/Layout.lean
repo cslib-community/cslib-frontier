@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Shared `Minimap` Initialization Layout, Representation, and Validity
@@ -37,6 +38,12 @@ initialization stages.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.Valid`: parameter,
   bit-width, and slice-disjointness validity predicate extending `MinimapTablesCtx.Valid`, with
   `MinimapInitEnv.Valid.chooseUn_lt_pow_w`.
+
+## Main results
+
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ChooseTabRep.subBits_pos`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ChooseTabRep.congr`: positivity
+  of `l.subBits` and bit-interval congruence for `ChooseTabRep`.
 
 ## References
 
@@ -65,6 +72,31 @@ structure ChooseTabRep (e : MinimapEnv) (l : MinimapReplaceLayout) (chooseOff : 
   choose_eq : ∀ m ≤ e.uLeaf, ∀ j ≤ e.nLeaf,
     readBitsAt e.streamBase (chooseOff + (m * (e.nLeaf + 1) + j) * l.subBits) l.subBits e.w mem =
       m.choose j
+
+/-- Sub-index width `l.subBits` is positive whenever `ChooseTabRep` holds. -/
+theorem ChooseTabRep.subBits_pos {e : MinimapEnv} {l : MinimapReplaceLayout} {chooseOff : ℕ}
+    {mem : ℕ → ℕ} (hch : ChooseTabRep e l chooseOff mem) : 1 ≤ l.subBits := by
+  refine Nat.pos_of_ne_zero fun hb0 => ?_
+  have h0 := hch.choose_eq 0 (Nat.zero_le _) 0 (Nat.zero_le _)
+  have hlt := readBitsAt_lt e.streamBase
+    (chooseOff + (0 * (e.nLeaf + 1) + 0) * l.subBits) l.subBits e.w mem
+  rw [h0, Nat.choose_zero_right, hb0, pow_zero] at hlt
+  omega
+
+/-- `ChooseTabRep` depends only on bits inside
+`[chooseOff, chooseOff + (e.uLeaf + 1) * (e.nLeaf + 1) * l.subBits)`. -/
+theorem ChooseTabRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout} {chooseOff : ℕ}
+    {mem mem' : ℕ → ℕ} (h : ChooseTabRep e l chooseOff mem)
+    (heq : ∀ off width, chooseOff ≤ off →
+      off + width ≤ chooseOff + (e.uLeaf + 1) * (e.nLeaf + 1) * l.subBits →
+      readBitsAt e.streamBase off width e.w mem' = readBitsAt e.streamBase off width e.w mem) :
+    ChooseTabRep e l chooseOff mem' :=
+  ⟨fun m hm j hj => by
+    have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := e.nLeaf + 1)
+      (by omega : m < e.uLeaf + 1)
+    have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := l.subBits)
+      (by omega : m * (e.nLeaf + 1) + j < (e.uLeaf + 1) * (e.nLeaf + 1))
+    exact (heq _ _ (Nat.le_add_right _ _) (by omega)).trans (h.choose_eq m hm j hj)⟩
 
 /-- Runtime descriptor for shared leaf minimap table initialization (`powK` and persistent
 `chooseTab`). -/
