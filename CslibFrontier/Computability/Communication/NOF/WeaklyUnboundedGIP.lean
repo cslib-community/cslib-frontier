@@ -191,7 +191,7 @@ private theorem card_evenSubset {k : ℕ} (hk : 1 ≤ k) :
         have h := x.prop
         rw [Nat.even_iff]
         simpa [parity, parityOn] using h⟩
-      left_inv := fun ⟨S, _⟩ => Subtype.ext (by ext i; simp)
+      left_inv := fun ⟨S, _⟩ => Subtype.ext (Finset.ext fun i => by simp)
       right_inv := fun ⟨x, _⟩ => Subtype.ext (funext fun i => by simp) }
   rw [Fintype.card_congr e, Fintype.card_subtype, card_filter_parity_eq_false hk]
 
