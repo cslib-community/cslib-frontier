@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.SimulationTrace
-public import CslibFrontier.Computability.Communication.Lifting.DensityOracle
 public import CslibFrontier.Computability.Communication.Protocol.Alternating
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import Mathlib.Data.Finset.Piecewise
@@ -23,7 +22,7 @@ simulation. These local hypotheses can be proved from single-block discrepancy. 
 ownership ensures that the next speaker has density `σ` and the next listener has density `τ`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 

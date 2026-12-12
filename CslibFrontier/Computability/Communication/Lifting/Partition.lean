@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Lifting.Density
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -61,7 +57,7 @@ can be fixed on the blocks of `I` at the cost of a factor `2 ^ (m #I)`.
   BPP*][GoosPitassiWatson2017]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 

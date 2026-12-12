@@ -2165,6 +2165,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.RankPre
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Compartment
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.ErrorSets
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveReb
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.MonotoneExtraction
@@ -5202,7 +5203,6 @@ public import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankCutoffs
 public import CslibFrontier.Foundations.Data.BiTape.OfCells
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Init
-public import CslibFrontier.Computability.Communication.Lifting.DensityOracle
 public import CslibFrontier.Computability.Circuit.Parallel
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel
 public import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
@@ -12384,7 +12384,6 @@ public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 public import CslibFrontier.Computability.Circuit.Rational.Rectangular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Proc
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixOR
-public import CslibFrontier.Computability.Communication.Lifting.ExponentLifting
 public import CslibFrontier.Logics.SecondOrder.Grounding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetwork
 public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.ErrorBound
@@ -14902,7 +14901,6 @@ public import CslibFrontier.Computability.PCP.RegularConstraintGraph
 public import CslibFrontier.Computability.CellProbe.OfWordRAM
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Birthday
 public import CslibFrontier.Foundations.MeasureTheory.Integral.ConvolutionWindow
-public import CslibFrontier.Computability.Communication.Lifting.ExponentParameters
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Horn
 public import CslibFrontier.Algorithms.Lean.Karger.MinCutCount
 public import CslibFrontier.Probability.PMF.UniformSubset

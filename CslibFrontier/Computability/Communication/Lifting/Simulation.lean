@@ -8,15 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.Partition
-public import CslibFrontier.Computability.Communication.Lifting.Volume
 public import CslibFrontier.Foundations.Data.Finset.BigHalf
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -71,7 +67,7 @@ are polynomial in `n`, as in the statement of Göös, Pitassi and Watson.
 * [R. Raz and P. McKenzie, *Separation of the monotone NC hierarchy*][RazMcKenzie1999]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -355,6 +351,12 @@ section Invariants
 
 variable {τ : ℝ} {c : ℕ} {R : (Fin n → Bool) → O → Prop}
 
+/-- The Bob step: following the larger half of `Y` keeps the invariants. -/
+private theorem SimState.Good.afterBob {st : SimState n m} {send : (Fin n → Fin m → Bool) → Bool}
+    {p₀ p₁ : Protocol _ _ O} (h : st.Good τ c R (.bob send p₀ p₁)) (hτ : 0 < τ) :
+    (st.afterBob send).Good τ c R (cond (bigHalf st.Y send) p₁ p₀) :=
+  h.bob hτ _ (card_le_two_mul_card_filter_bigHalf _ _)
+
 /-- The Alice step: the state after the query keeps the invariants. -/
 theorem SimState.Good.afterAlice {st : SimState n m} {send : (Fin n → Fin m) → Bool}
     {p₀ p₁ : Protocol _ _ O} (h : st.Good τ c R (.alice send p₀ p₁)) (hτ : 0 < τ)
@@ -399,11 +401,10 @@ theorem eval_sim (hτ4 : 4 ≤ τ) (hτm : τ ^ 2 ≤ m) (hτc : 64 * n * (5 * c
   | output o => intro st h z hz; exact h.output hτ4 hτm hτc z hz
   | bob send p₀ p₁ ih₀ ih₁ =>
     intro st h z hz
-    have hb : (st.afterBob send).Good τ c R (cond (bigHalf st.Y send) p₁ p₀) :=
-      h.bob hτ _ (card_le_two_mul_card_filter_bigHalf _ _)
     rw [sim]
-    cases h' : bigHalf st.Y send <;> simp only [h', Bool.cond_false, Bool.cond_true] at hb ⊢
-    exacts [ih₀ _ hb z hz, ih₁ _ hb z hz]
+    cases h' : bigHalf st.Y send
+    · exact ih₀ _ (by simpa only [h', Bool.cond_false] using h.afterBob hτ) z hz
+    · exact ih₁ _ (by simpa only [h', Bool.cond_true] using h.afterBob hτ) z hz
   | alice send p₀ p₁ ih₀ ih₁ =>
     intro st h z hz
     have hq := h.exists_goodPiece hτ4 hτm hτc
@@ -471,12 +472,12 @@ theorem pow_depth_sim (hτ4 : 4 ≤ τ) (hτm : τ ^ 2 ≤ m) (hτc : 64 * n * (
     simpa [sim, Protocol.depth] using h.pow_le
   | bob send p₀ p₁ ih₀ ih₁ =>
     intro st h
-    have hb : (st.afterBob send).Good τ c R (cond (bigHalf st.Y send) p₁ p₀) :=
-      h.bob hτ _ (card_le_two_mul_card_filter_bigHalf _ _)
     rw [sim]
-    cases h' : bigHalf st.Y send <;> simp only [h', Bool.cond_false, Bool.cond_true] at hb ⊢
-    exacts [(ih₀ _ hb).trans (four_pow_succ_add_le (by simp)),
-      (ih₁ _ hb).trans (four_pow_succ_add_le (by simp))]
+    cases h' : bigHalf st.Y send
+    · exact (ih₀ (st.afterBob send) (by simpa only [h', Bool.cond_false] using h.afterBob hτ)).trans
+        (four_pow_succ_add_le (by simp [Protocol.depth]))
+    · exact (ih₁ (st.afterBob send) (by simpa only [h', Bool.cond_true] using h.afterBob hτ)).trans
+        (four_pow_succ_add_le (by simp [Protocol.depth]))
   | alice send p₀ p₁ ih₀ ih₁ =>
     exact pow_depth_sim_alice hτ4 hτm hτc ih₀ ih₁
 

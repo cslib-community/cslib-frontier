@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -24,7 +23,7 @@ alphabet value on each chosen coordinate. Assignments have domain precisely the 
 coordinates: there is no multiplicity from arbitrary values outside that domain.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -53,10 +52,10 @@ noncomputable def ConditioningAssignment.equivSigma {α : Type*} (U : Finset α)
     left_inv := fun a => by cases a; rfl
     right_inv := fun a => by rcases a with ⟨⟨J, hJ⟩, a⟩; rfl }
 
+open scoped Classical in
 noncomputable instance {α : Type*} (U : Finset α) (m k : ℕ) :
-    Fintype (ConditioningAssignment U m k) := by
-  classical
-  exact Fintype.ofEquiv _ (ConditioningAssignment.equivSigma U m k).symm
+    Fintype (ConditioningAssignment U m k) :=
+  Fintype.ofEquiv _ (ConditioningAssignment.equivSigma U m k).symm
 
 /-- The exact number of partial conditioning assignments, including thresholds above `U.card`. -/
 theorem card_conditioningAssignment {α : Type*} (U : Finset α) (m k : ℕ) :
