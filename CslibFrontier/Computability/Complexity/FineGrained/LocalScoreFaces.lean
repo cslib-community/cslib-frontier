@@ -46,7 +46,7 @@ theorem exists_sum_sq_eq_sum_faces {R : Type*} [Ring R] [LinearOrder R] [IsOrder
     (A : ∀ e, J e → (∀ i, X i) → R) (scope : ∀ e, J e → Set ι)
     (hA : ∀ e j, DependsOn (A e j) (scope e j))
     (hmiss : ∀ e j k, ∃ i, i ∉ scope e j ∪ scope e k) :
-    ∃ B : ∀ i : ι, (∀ t : {t // t ≠ i}, X t) → R, ∀ x : ∀ i, X i,
+    ∃ B : ∀ i : ι, (∀ t : ↑({i}ᶜ : Set ι), X t) → R, ∀ x : ∀ i, X i,
       (∑ e, (∑ j, A e j x) ^ 2) = ∑ i, B i (fun t => x t) ∧
       ∀ i, |B i (fun t => x t)| ≤ ∑ e, (∑ j, |A e j x|) ^ 2 := by
   classical
@@ -79,7 +79,8 @@ theorem exists_sum_sq_eq_sum_faces {R : Type*} [Ring R] [LinearOrder R] [IsOrder
     rw [← abs_mul]
     split
     · exact le_rfl
-    · simp
+    · rw [abs_zero]
+      exact abs_nonneg _
 
 /-- The same face tables count common zeros on every finite set of assignments. In score
 `e`, a summand may inspect all coordinates outside `P e` and strictly fewer than half inside.
@@ -91,7 +92,7 @@ theorem exists_count_zeros_eq_sum_face_products [DecidableEq ι]
     (hlocal : ∀ e j, ∃ s : Finset ι, 2 * #s < #(P e) ∧
       DependsOn (A e j) ((s : Set ι) ∪ (P e : Set ι)ᶜ))
     (M : ℤ) (hM : ∀ x, (∑ e, (∑ j, |A e j x|) ^ 2) ≤ M) :
-    ∃ B : ∀ i : ι, (∀ t : {t // t ≠ i}, X t) → ℤ, ∀ D : Finset (∀ i, X i),
+    ∃ B : ∀ i : ι, (∀ t : ↑({i}ᶜ : Set ι), X t) → ℤ, ∀ D : Finset (∀ i, X i),
       #{x ∈ D | ∀ e, ∑ j, A e j x = 0} =
         ∑ v ∈ Fintype.piFinset (fun _ : ι => Icc (-M) M) with ∑ i, v i = 0,
           ∑ x ∈ D, ∏ i, if B i (fun t => x t) = v i then 1 else 0 := by
@@ -114,8 +115,9 @@ theorem exists_count_zeros_eq_sum_face_products [DecidableEq ι]
   have hz : (∑ i, b i) = 0 ↔ ∀ e, ∑ j, A e j x = 0 := by
     rw [show ∑ i, b i = _ from (hB x).1.symm]
     simp [sum_sq_eq_zero_iff]
-  have hp (v : ι → ℤ) : (∏ i, if b i = v i then (1 : ℕ) else 0) = if b = v then 1 else 0 := by
-    simp [Fintype.prod_boole, funext_iff]
+  have hp (v : ι → ℤ) : (∏ i, if B i (fun t => x t) = v i then (1 : ℕ) else 0) =
+      if b = v then 1 else 0 := by
+    simp [Fintype.prod_boole, funext_iff, b]
   simp only [hp, sum_ite_eq, mem_filter, hb, true_and, hz]
 
 end Cslib.Complexity
