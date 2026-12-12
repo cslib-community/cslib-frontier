@@ -213,8 +213,7 @@ private lemma dyVrfCore_unif_advantage_le (P : PairingGroupFamily) (B : ℕ → 
   · refine (Game.advantage_bind_uniformOfFintype_of_notMem_le {0} _ _ ?_).trans ?_
     · intro δ hδ
       simp only [Finset.mem_singleton] at hδ
-      congr 1
-      funext s
+      peel_binds s
       dsimp only [dyVrfCoreGame, dyVrfCoreUnif]
       simp [hBq, hδ]
     · simp only [Finset.card_singleton, Nat.cast_one, ZMod.card]

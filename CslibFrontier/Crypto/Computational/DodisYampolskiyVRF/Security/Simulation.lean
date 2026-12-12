@@ -40,7 +40,6 @@ its simulated oracle view and challenge match the uniformized VRF experiment up 
 ## Main results
 
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrfToQDBDHIDistinguisher_isPPT`
-- `Cslib.Crypto.DodisYampolskiyVRF.eval_dyVrfToQDBDHIDistinguisher`
 - `Cslib.Crypto.DodisYampolskiyVRF.qDbdhiSlice_advantage_le`
 
 ## Implementation notes
