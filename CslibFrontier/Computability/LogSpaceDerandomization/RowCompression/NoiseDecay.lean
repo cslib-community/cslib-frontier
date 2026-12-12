@@ -59,8 +59,8 @@ theorem sum_propagation_mul_dyadic_decay_le {C q : ℝ}
     ∑ i ∈ range m, C ^ (m - i) * q ^ dyadicSlack m i ≤ C * q / (1 - C * q) := by
   calc
     _ ≤ ∑ i ∈ range m, (C * q) ^ (m - i) := by
-      refine sum_le_sum fun i hi => ?_
-      have hrem : m - i ≤ dyadicSlack m i := sub_le_dyadicSlack (mem_range.mp hi)
+      refine sum_le_sum fun i _ => ?_
+      have hrem : m - i ≤ dyadicSlack m i := sub_le_dyadicSlack m i
       rw [mul_pow]
       exact mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one hq hq1 hrem)
         (pow_nonneg hC _)

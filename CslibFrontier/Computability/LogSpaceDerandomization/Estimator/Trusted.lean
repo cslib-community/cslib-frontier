@@ -479,19 +479,46 @@ theorem abs_detectorWeight_comp_sub_le {f : ℝ → ℝ} {L : ℝ}
 open Classical in
 /-- Error of any function Lipschitz in the maximum of the stage-`l` source detectors. -/
 theorem vertexNormPow_sourceDetector_max_le {Cb : ℝ} {e₀ : ZMod P → ℝ} {E : Estimates P HP}
-    {l u M m : ℕ} (hCb : 0 ≤ Cb) (hb : copyBase P HP ≠ 0) (hr : p.roof ≤ Hz.maxExponent)
-    (hf : B.Fits Hz l) (hl : l ≤ u) (hu : 8 * u + M ≤ 8 * p.roof) (hm : m ≤ M)
+    {l u m : ℕ} (hb : copyBase P HP ≠ 0) (hr : p.roof ≤ Hz.maxExponent)
+    (hf : B.Fits Hz l) (hl : l ≤ u) (hu : 8 * l + m ≤ 8 * p.roof)
     (hE : Trusted p B e₀ Hz Cb m E) (F : RowFrame P 3) {w : Environment P 3 → ZMod P → ℝ}
-    {Lf : ℝ} (hLf : 0 ≤ Lf)
+    {Lf : ℝ}
     (hw : ∀ σ x, |w σ x| ≤ Lf * |B.detMax P l HP.k x -
       maxVec (fun i' => E.vec (sourceDetector F l i')) HP.k σ x|) :
     vertexNormPow 4 P (rate u) (retainedMask F.source (side P u) (copyBase P HP) F.ss) w ≤
       (Lf * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((u : ℝ) - l) *
         (Cb * allowance p.A m ((sourceDetector F l i').rank HP.k) l l)) ^ 4 := by
-  have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
-  exact vertexNormPow_max_le (mul_nonneg hP.le (rate_pos u).le) hLf hw
-    (fun i' _ => mul_nonneg (by positivity) (mul_nonneg hCb (allowance_pos _ _ _ _ _).le))
-    fun i' hi' => detector_error hb hr hf hl hu hm hE F.source F.ss hi'
+  by_cases hLf : 0 ≤ Lf
+  · have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
+    have hCb4 (x : ℝ) : (Cb * x) ^ 4 = (|Cb| * x) ^ 4 := by
+      rcases le_or_gt 0 Cb with h | h
+      · rw [abs_of_nonneg h]
+      · rw [abs_of_neg h]; ring
+    have hsum : (Lf * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((u : ℝ) - l) *
+        (|Cb| * allowance p.A m ((sourceDetector F l i').rank HP.k) l l)) ^ 4 =
+        (Lf * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((u : ℝ) - l) *
+          (Cb * allowance p.A m ((sourceDetector F l i').rank HP.k) l l)) ^ 4 := by
+      rcases le_or_gt 0 Cb with h | h
+      · rw [abs_of_nonneg h]
+      · rw [abs_of_neg h]
+        simp only [neg_mul, mul_neg, sum_neg_distrib]
+        ring
+    refine (vertexNormPow_max_le (mul_nonneg hP.le (rate_pos u).le) hLf hw
+      (fun i' _ => mul_nonneg (by positivity) (mul_nonneg (abs_nonneg Cb)
+        (allowance_pos _ _ _ _ _).le))
+      fun i' hi' => vertexNormPow_change hP
+        (X' := retainedMask F.source (side P l) (copyBase P HP) F.ss)
+        (fun _ _ hx => retainedMask_mono hl hx) _ <| by
+          have hdet := hE.vec ⟨F.source, l, F.ss, l, .detector i'⟩
+            (ready_detector hb hr hf le_rfl hu le_rfl hi')
+          rwa [hCb4] at hdet).trans_eq hsum
+  · have hw0 : w = 0 := funext₂ fun σ x => abs_eq_zero.1 <|
+      le_antisymm ((hw σ x).trans
+        (mul_nonpos_of_nonpos_of_nonneg (not_le.1 hLf).le (abs_nonneg _))) (abs_nonneg _)
+    rw [hw0]
+    simp only [vertexNormPow, Pi.zero_apply, abs_zero, zero_pow (by decide : 4 ≠ 0),
+      sum_const_zero, expect_const_zero, mul_zero]
+    positivity
 
 omit [Fact P.Prime] in
 /-- Payment for the sum of stage-`l` source detector errors. -/

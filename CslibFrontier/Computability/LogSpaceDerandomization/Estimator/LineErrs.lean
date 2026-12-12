@@ -276,9 +276,9 @@ private theorem linePaid_copy {Lκ : NNReal} (hκ : LipschitzWith Lκ fun t => H
   rw [sub_self, Real.rpow_zero, one_mul]
   refine ⟨by positivity, ?_⟩
   let v (i' : ℕ) := (E m).vec (sourceDetector (τ.copyFrame k i j) l i')
-  have hmax := vertexNormPow_sourceDetector_max_le (HP := HP) (Hz := Hz) hCb0 hg.base_ne hg.roof_le
-    (hg.fits.mono (Nat.sub_le _ _)) hlu hready.u_le hm.le (hyp.trusted m (hm.lt hyp.pos))
-    (τ.copyFrame k i j) hLκ (w := fun σ x =>
+  have hmax := vertexNormPow_sourceDetector_max_le (HP := HP) (Hz := Hz) hg.base_ne hg.roof_le
+    (hg.fits.mono (Nat.sub_le _ _)) hlu (by have := hready.u_le; have := hm.le; omega)
+    (hyp.trusted m (hm.lt hyp.pos)) (τ.copyFrame k i j) (w := fun σ x =>
       detectorWeight HP.κ (B.detMax P l HP.k) i x ^ (4⁻¹ : ℝ) -
         detectorWeight HP.κ (maxVec v HP.k σ) i x ^ (4⁻¹ : ℝ))
     (fun σ x => abs_detectorWeight_comp_sub_le (f := fun t => t ^ (4⁻¹ : ℝ))

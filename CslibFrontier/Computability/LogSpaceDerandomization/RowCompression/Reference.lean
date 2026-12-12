@@ -77,11 +77,22 @@ theorem kthLargest_le_firstRank : kthLargest K s (fun y => w y 0) ≤ firstRank 
 
 /-- The padded first-coordinate rank is 1-Lipschitz in the default and row entries. -/
 theorem abs_firstRank_sub_firstRank_le {z' δ : ℝ} {w' : ι → Fin 2 → ℝ}
-    (hK : 0 < K) (hδ : 0 ≤ δ) (hz : |z - z'| ≤ δ)
-    (hw : ∀ y ∈ s, |w y 0 - w' y 0| ≤ δ) :
-    |firstRank s K z w - firstRank s K z' w'| ≤ δ :=
-  (abs_max_sub_max_le_max _ _ _ _).trans
-    (max_le hz (abs_kthLargest_sub_kthLargest_le hK hδ hw))
+    (hz : |z - z'| ≤ δ) (hw : ∀ y ∈ s, |w y 0 - w' y 0| ≤ δ) :
+    |firstRank s K z w - firstRank s K z' w'| ≤ δ := by
+  have hδ : 0 ≤ δ := (abs_nonneg _).trans hz
+  rcases Nat.eq_zero_or_pos K with rfl | hK
+  · have h01 (f : ι → ℝ) : kthLargest 0 s f = kthLargest 1 s f := by
+      have hflt : (s.filter fun x => 0 ≤ #{w ∈ s | f x ≤ f w}) =
+          s.filter fun x => 1 ≤ #{w ∈ s | f x ≤ f w} := by
+        refine filter_congr fun x hx => ?_
+        have h1 : 1 ≤ #{w ∈ s | f x ≤ f w} :=
+          Nat.succ_le_of_lt (card_pos.mpr ⟨x, mem_filter.mpr ⟨hx, le_rfl⟩⟩)
+        simp [h1]
+      simp only [kthLargest, hflt]
+    simpa only [firstRank, h01] using (abs_max_sub_max_le_max _ _ _ _).trans
+      (max_le hz (abs_kthLargest_sub_kthLargest_le Nat.one_pos hδ hw))
+  · exact (abs_max_sub_max_le_max _ _ _ _).trans
+      (max_le hz (abs_kthLargest_sub_kthLargest_le hK hδ hw))
 
 /-- With small negative first coordinates and small second coordinates, size ranks cannot
 exceed the first-coordinate rank or `η`, whichever is larger. -/

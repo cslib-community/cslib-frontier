@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Preloss
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Reference
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -139,7 +137,7 @@ theorem stationaryState_defaultValue_le_dyadic (hη : 0 ≤ η)
 its output through any initial segment of the remaining schedule when the true second coordinates
 and flat rank region live at the larger scale `scale`. -/
 theorem stationaryContinuation_output_eq_dyadic_of_le {K : ℕ} {H : ℝ → ℝ → ℝ → ℝ}
-    {scale g e : ℝ} (hη : 0 ≤ η) (hηs : η ≤ scale) (hK : 0 < K) (m j r : ℕ) (hr : j + r ≤ m)
+    {scale g e : ℝ} (hηs : η ≤ scale) (hK : 0 < K) (m j r : ℕ) (hr : j + r ≤ m)
     (hno : ∀ i < j,
       stepThreshold s n (fun _ => K) (dyadicFloor η m) Δ a i ≤ dyadicFloor η m i)
     (hfirst : ∀ y ∈ s, 0 ≤ truth y 0) (hsecond : ∀ y ∈ s, |truth y 1| ≤ scale / 2)
@@ -152,15 +150,29 @@ theorem stationaryContinuation_output_eq_dyadic_of_le {K : ℕ} {H : ℝ → ℝ
     let c := stationaryContinuation s n K (dyadicFloor η m) Δ a truth j r
     H (c.row y 0) (c.row y 1) (firstRank s K c.defaultValue c.row) =
       H (b.row y 0) (b.row y 1) (firstRank s K b.defaultValue b.row) := by
-  have hb (y : ι) (ν : Fin 2) := abs_stationaryState_row_sub_le_dyadic (truth := truth)
-    hη m j ((Nat.le_add_right j r).trans hr) hno y ν
-  exact reference_iterate_output_eq (hη.trans hηs) hK
+  have hscale : 0 ≤ scale := by linarith [(abs_nonneg (truth y 1)).trans (hsecond y hy)]
+  have hb (y : ι) (ν : Fin 2) :
+      |(stationaryState s n (fun _ => K) (dyadicFloor η m) Δ a truth j).row y ν - truth y ν| ≤
+        scale / 100 := by
+    rcases Nat.eq_zero_or_pos j with rfl | hj
+    · simp only [stationaryState_row_sub, iterate_zero, uncompressedRow_zero, sub_self, abs_zero]
+      linarith
+    · have hη0 : 0 ≤ η := nonneg_of_mul_nonneg_left
+        ((stepThreshold_nonneg 0).trans (hno 0 hj))
+        (by positivity : (0 : ℝ) < (1 / 1024) ^ dyadicSlack m 0)
+      exact (abs_stationaryState_row_sub_le_dyadic (truth := truth) hη0 m j
+        ((Nat.le_add_right j r).trans hr) hno y ν).trans (by linarith)
+  have hfloor (k : ℕ) : dyadicFloor η m k ≤ scale := by
+    rcases le_total 0 η with hη | hη
+    · linarith [dyadicFloor_le_scale_div hη m k]
+    · exact (mul_nonpos_of_nonpos_of_nonneg hη (by positivity)).trans hscale
+  exact reference_iterate_output_eq hscale hK
     (fun y hy => by linarith [(abs_le.mp (hb y 0)).1, hfirst y hy])
     (fun y hy => abs_le.mpr ⟨by linarith [(abs_le.mp (hb y 1)).1, (abs_le.mp (hsecond y hy)).1],
       by linarith [(abs_le.mp (hb y 1)).2, (abs_le.mp (hsecond y hy)).2]⟩)
     hsg hge hentry hgate hflat r
     (fun i hi => hn (j + i) (Nat.le_add_right _ _) (by omega))
-    (fun i _ => by linarith [dyadicFloor_le_scale_div hη m (j + i)]) y hy
+    (fun i _ => hfloor (j + i)) y hy
 
 /-- The stationary reference constructed from actual preloss preserves its output through
 any initial segment of the remaining schedule. Only earlier groups must avoid overflow. -/
@@ -178,8 +190,7 @@ theorem stationaryContinuation_output_eq_dyadic {K : ℕ} {H : ℝ → ℝ → �
     let c := stationaryContinuation s n K (dyadicFloor η m) Δ a truth j r
     H (c.row y 0) (c.row y 1) (firstRank s K c.defaultValue c.row) =
       H (b.row y 0) (b.row y 1) (firstRank s K b.defaultValue b.row) :=
-  stationaryContinuation_output_eq_dyadic_of_le
-    (by linarith [(abs_nonneg _).trans (hsecond y hy)]) le_rfl hK m j r hr hno hfirst hsecond hn
+  stationaryContinuation_output_eq_dyadic_of_le le_rfl hK m j r hr hno hfirst hsecond hn
     hηg hge hentry hgate hflat y hy
 
 /-! ## Weighted discrepancy from the true output -/

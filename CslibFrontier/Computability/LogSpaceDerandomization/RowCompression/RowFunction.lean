@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.PreloadedIteration
-import CslibFrontier.Foundations.Data.Finset.KthLargest
 
 /-!
 # Sharp comparison for a general row function
@@ -238,7 +237,7 @@ private theorem stationary_bound {scale : ℝ} (hs : 0 < scale) (hmargin : scale
 private theorem continuation_preserved {ι : Type*} (s : Finset ι) (n : ℕ → ℕ)
     (Δ : ℕ → ι → Fin 2 → ℝ) (raw truth : ι → Fin 2 → ℝ)
     {scale δ : ℝ} (hmargin : scale ≤ η₀)
-    (hδ : 0 < δ) (hδs : δ ≤ scale) (m j r : ℕ) (hr : j + r ≤ m)
+    (hδs : δ ≤ scale) (m j r : ℕ) (hr : j + r ≤ m)
     (hno : ∀ i < j, stepThreshold s n (fun _ => K) (dyadicFloor δ m) Δ ⟨0, raw⟩ i ≤
       dyadicFloor δ m i)
     (hfirst : ∀ y ∈ s, 0 ≤ truth y 0) (hsecond : ∀ y ∈ s, |truth y 1| ≤ scale / 2)
@@ -247,7 +246,7 @@ private theorem continuation_preserved {ι : Type*} (s : Finset ι) (n : ℕ →
     let c := stationaryContinuation s n K (dyadicFloor δ m) Δ ⟨0, raw⟩ truth j r
     H (c.row y 0) (c.row y 1) (firstRank s K c.defaultValue c.row) =
       H (b.row y 0) (b.row y 1) (firstRank s K b.defaultValue b.row) :=
-  stationaryContinuation_output_eq_dyadic_of_le (H := H) hδ.le hδs hK m j r hr hno hfirst hsecond hn
+  stationaryContinuation_output_eq_dyadic_of_le (H := H) hδs hK m j r hr hno hfirst hsecond hn
     (hmargin.trans_lt h.flat_lt) h.margin (fun _ _ _ hx => h.entry_zero hx)
     (fun _ _ _ hq => h.gate_zero hq)
     (fun _ _ _ _ hq hq' => h.gate_flat (hq.2.trans hmargin) (hq'.2.trans hmargin)) y hy
@@ -448,7 +447,7 @@ private theorem firstOverflow_truth_bound {scale : ℝ} (hs : 0 < scale) (hmargi
   have hp := hpre s n Δ raw truth m j hj.le hover.1 ε (fun i hi => hε i (hi.trans hj)) herrpre y hy
   have href : stateRootError H s K c ⟨0, truth⟩ y =
       stateRootError H s K b ⟨0, truth⟩ y :=
-    congrArg (· ^ (4⁻¹ : ℝ) - _) (h.continuation_preserved hK s n Δ raw truth hmargin hδ hδs m j
+    congrArg (· ^ (4⁻¹ : ℝ) - _) (h.continuation_preserved hK s n Δ raw truth hmargin hδs m j
       (m - j) (by omega) hover.1 hfirst hsecond hn y hy)
   calc
     _ ≤ |stateRootError H s K a c y| + |stateRootError H s K c

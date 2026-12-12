@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorInduction
-import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -422,9 +421,9 @@ private theorem rewardLine_error {Lκ : NNReal}
       (retainedMask v.role (side P v.u) (copyBase P HP) ((i.val : ZMod P) :: v.ss))
       (fun σ x => detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x -
         detectorWeight HP.κ (Û σ) i x) ≤ weightErr p Cb Lκ v i m ^ 4 :=
-    vertexNormPow_sourceDetector_max_le (HP := HP) (Hz := Hz) hCb hready.base_ne hready.roof_le
-      (hready.fits.mono (Nat.sub_le _ _)) ((Nat.sub_le _ _).trans hready.stage_le_u) hready.u_le hm
-      hE (v.corrFrame i) (by positivity : (0 : ℝ) ≤ 4 * Lκ) (fun σ x =>
+    vertexNormPow_sourceDetector_max_le (HP := HP) (Hz := Hz) hready.base_ne hready.roof_le
+      (hready.fits.mono (Nat.sub_le _ _)) ((Nat.sub_le _ _).trans hready.stage_le_u)
+      (by have := hready.u_le; have := hready.stage_le_u; omega) hE (v.corrFrame i) (fun σ x =>
         abs_detectorWeight_comp_sub_le (f := id)
           (abs_sub_le_four_mul_root_lipschitz (fun t => ⟨HP.κ_nonneg t, HP.κ_le_one t⟩) hκ)
           (B.detMax P (v.stage - 1) HP.k) (Û σ) i x)

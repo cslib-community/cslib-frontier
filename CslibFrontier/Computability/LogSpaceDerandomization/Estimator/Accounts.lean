@@ -553,17 +553,6 @@ theorem tail_mem_lineSet (τ : RowTask P HP) : LineIx.tail ∈ lineSet n d τ :=
   all_goals simp [lineSet, hk]
 
 omit [Fact P.Prime] in
-/-- Only `copyBin` tasks include the negative line. -/
-theorem exists_copyBin_of_neg_mem_lineSet {τ : RowTask P HP} (h : LineIx.neg ∈ lineSet n d τ) :
-    ∃ j, τ.kind = .copyBin j := by
-  rcases hk : τ.kind with _ | j | i | i | i
-  · rcases hs : τ.stage with _ | l <;> simp [lineSet, hk, hs] at h
-  · exact ⟨j, rfl⟩
-  all_goals
-    simp only [lineSet, hk] at h
-    split_ifs at h <;> simp at h
-
-omit [Fact P.Prime] in
 /-- Case decomposition of membership in `lineSet`. -/
 theorem mem_lineSet_cases {τ : RowTask P HP} {ix : LineIx (Fin (HP.m + 1))}
     (h : ix ∈ lineSet n d τ) :
@@ -607,5 +596,12 @@ theorem mem_lineSet_cases {τ : RowTask P HP} {ix : LineIx (Fin (HP.m + 1))}
       · exact .inl rfl
       · exact .inr (.inr (.inr (.inr (.inl ⟨k, hkk, rfl, by simp⟩))))
       · exact .inr (.inr (.inr (.inr (.inr ⟨k, hkk, κ, rfl, by simp, rfl⟩))))
+
+omit [Fact P.Prime] in
+/-- Only `copyBin` tasks include the negative line. -/
+theorem exists_copyBin_of_neg_mem_lineSet {τ : RowTask P HP} (h : LineIx.neg ∈ lineSet n d τ) :
+    ∃ j, τ.kind = .copyBin j := by
+  rcases mem_lineSet_cases h with h | ⟨_, _, h, _⟩ | ⟨_, _, _, _, h, _⟩ | ⟨j, -, hj⟩ |
+    ⟨_, _, h, _⟩ | ⟨_, _, _, h, _⟩ <;> first | exact ⟨j, hj⟩ | cases h
 
 end Matrix.HierarchyParams.H4RankEnvironment

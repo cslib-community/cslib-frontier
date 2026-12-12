@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
-import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
-import CslibFrontier.Foundations.Analysis.RootError
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Entry functions of compressed rows
@@ -280,7 +278,6 @@ theorem boundedRoutedBinCutoff_rowEntry {χ route : ℝ → ℝ} {b : ℕ → �
     fun d => rpow_quarter_le_one_add (hmem d).1 (hmem d).2, fun d d' => ?_⟩
   rw [hH, hH]
   have hB0 : 0 ≤ B := by linarith
-  have hbi := (hb i).le
   refine (entry_root_dist (B := B) (by linarith) hw0 hw1 (fun _ => hr0 _) (fun _ => hr1 _) hlow
     hw hroute _ _ (hhigh d) (hhigh d')).trans (mul_le_mul_of_nonneg_left (hc d d') (by positivity))
 

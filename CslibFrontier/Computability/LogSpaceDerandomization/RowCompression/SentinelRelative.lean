@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelIteration
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Perturbation
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -191,9 +189,10 @@ private theorem sentinel_reference_bounds {s : Finset ι} {K : ℕ} {η L₀ z :
   exact (not_le.mpr hcount) (hcard.trans (card_le_card hsub))
 
 private theorem abs_sentinelFirst_sub_le {marked : Finset ι} {L L' d e : ℝ}
-    {w₁ w₂ : ι → Fin 2 → ℝ} {y : ι} (hL : 0 ≤ L) (he : 0 ≤ e) (hoff : y ∉ marked → d ≤ L)
+    {w₁ w₂ : ι → Fin 2 → ℝ} {y : ι} (hL : 0 ≤ L) (hoff : y ∉ marked → d ≤ L)
     (h0 : |w₁ y 0 - w₂ y 0| ≤ (1 + d) * e) (h1 : |w₁ y 1 - w₂ y 1| ≤ e) (ν : Fin 2) :
     |sentinelFirst marked L' w₁ y ν - sentinelFirst marked L' w₂ y ν| ≤ (1 + L) * e := by
+  have he : 0 ≤ e := (abs_nonneg _).trans h1
   have hc1 : 1 ≤ 1 + L := le_add_of_nonneg_right hL
   rcases (show ν = 0 ∨ ν = 1 by fin_cases ν <;> simp) with rfl | rfl
   · by_cases hm : y ∈ marked
@@ -239,7 +238,7 @@ theorem iterate_sentinelState_stability_of_clippedError_le {s : Finset ι} {n : 
     have hr := abs_sub_le_of_clippedError_le (hfirst y hy) (hεlt 0 (Nat.zero_le m))
       (herr 0 (Nat.zero_le m) y hy)
     simp only [uncompressedRow_zero] at hr
-    exact abs_sentinelFirst_sub_le hL (hε 0 (Nat.zero_le m)) (hoff y hy)
+    exact abs_sentinelFirst_sub_le hL (hoff y hy)
       (by simpa only [a, b, Pi.add_apply, add_sub_add_right_eq_sub] using hr.1)
       (by simpa only [a, b, Pi.add_apply, add_sub_add_right_eq_sub] using hr.2) ν
   have hΔ' (i : ℕ) (hi : i < m) (y : ι) (hy : y ∈ s) (ν : Fin 2) :
@@ -247,8 +246,7 @@ theorem iterate_sentinelState_stability_of_clippedError_le {s : Finset ι} {n : 
     have hincr := abs_increment_le_of_clippedError_le (truth := truth y) (hfirst y hy)
       (hεlt i hi.le) (hεlt (i + 1) hi) (herr i hi.le y hy) (herr (i + 1) hi y hy)
     simpa only [sentinelFirst_zero_zero, Pi.zero_apply, sub_zero] using
-      abs_sentinelFirst_sub_le (L' := 0) (w₁ := Δ i) (w₂ := 0) hL
-        (add_nonneg (hε i hi.le) (hε (i + 1) hi)) (hoff y hy)
+      abs_sentinelFirst_sub_le (L' := 0) (w₁ := Δ i) (w₂ := 0) hL (hoff y hy)
         (by simpa only [Pi.zero_apply, sub_zero] using hincr.1)
         (by simpa only [Pi.zero_apply, sub_zero] using hincr.2) ν
   have hstates (i : ℕ) (hi : i ≤ m) :
@@ -355,7 +353,7 @@ theorem iterate_sentinelState_of_clippedError_le {s : Finset ι} {n : ℕ → �
     have hqdiff : |firstRank s K (modified i).defaultValue
         (inputRow s n (fun _ => K) ρ Δ' a' i) -
           firstRank s K (B i).defaultValue (B i).row| ≤ D :=
-      abs_firstRank_sub_firstRank_le hK hD0 hzD (fun y hy => hwD y hy 0)
+      abs_firstRank_sub_firstRank_le hzD (fun y hy => hwD y hy 0)
     have hudiff := abs_threshold_sub_threshold_le (ρ := ρ i) (hK.trans_le (hKn i hi))
       hD0 hzD hwD
     exact ⟨by dsimp only [R]; linarith [(abs_le.1 hqdiff).2],

@@ -56,7 +56,7 @@ lemma mean_tail_growth {ε : ℝ} (hε : 0 ≤ ε) (m j : ℕ) (hj : j < m)
     (e : ℕ → ℝ) (he : ∀ i, j ≤ i → i < m → e i ≤ ε * 2 ^ dyadicSlack m i) :
     ∑ i ∈ Ico j m, (28 : ℝ) ^ (m - i) * e i ≤ ε * 128 ^ dyadicSlack m j := by
   let d := dyadicSlack m j
-  have hrem : m - j ≤ d := sub_le_dyadicSlack hj
+  have hrem : m - j ≤ d := sub_le_dyadicSlack m j
   have hd : (m - j : ℕ) ≤ 2 ^ d := hrem.trans Nat.lt_two_pow_self.le
   have ht (i : ℕ) (hi : i ∈ Ico j m) : (28 : ℝ) ^ (m - i) * e i ≤ ε * 64 ^ d := by
     obtain ⟨hji, him⟩ := mem_Ico.mp hi

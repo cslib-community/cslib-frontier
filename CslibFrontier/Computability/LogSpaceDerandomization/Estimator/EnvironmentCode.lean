@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Codes of environments

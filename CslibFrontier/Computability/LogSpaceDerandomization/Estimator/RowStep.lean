@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineError
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ScheduledMoment
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
-import CslibFrontier.Probability.PairwiseIndependentHash.ComponentGap
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

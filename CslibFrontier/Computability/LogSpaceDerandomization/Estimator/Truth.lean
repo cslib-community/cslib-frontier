@@ -242,7 +242,7 @@ theorem pair_count (F : RowFrame P J) {D : ZMod P} (hD : D ≠ 0) {Hz : Horizon 
 
 /-- What a dense task needs for its mean: the threshold of the rank gate and the bounds of the
 rows of the matrix. -/
-structure DenseLaw (K : ℕ) (φ h ρ : ℝ → ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ) (Mass : ℝ) :
+structure DenseLaw {V : Type*} [Fintype V] (K : ℕ) (φ h ρ : ℝ → ℝ) (G : Matrix V V ℝ) (Mass : ℝ) :
     Prop where
   φh : ∀ d, φ d ≠ 0 → h d = 1
   ρ0 : ∀ r, 0 ≤ ρ r
