@@ -826,8 +826,8 @@ theorem compileCodeRand_execRCodeDist {isExact : Bool} {C a r base S w₁ w₂ :
 /-- Tight frontier-bounded compositional `ExecCodeDistBounded` lifting for `compileCodeRand` at
 address limit `L = base + packedWords S w₁ w₂`, preserving memory outside `[base, L)`.
 Temporarily retains its legacy `ExecRandBounded` signature for fixed-memory data-structure wrapper
-compatibility until `DataStructure/WordRAM/WordSizeRand.lean` migrates to `ExecCodeDistBounded`
-(`#13297`). -/
+compatibility until `CslibFrontier.DataStructure.WordRAM.WordSizeRand` migrates to
+`ExecCodeDistBounded` (`#13297`). -/
 theorem compileCodeRand_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
     {c : Code (wordBasis isExact) r} (_hlf : w₂ < w₁ → IsLoopUntilFree c) {src : Data r}
