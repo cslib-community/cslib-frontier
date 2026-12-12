@@ -224,12 +224,13 @@ private theorem MinimapTablesRep.valBound_pos {Q V : ℕ}
   rw [mul_zero, Spillover.spillUniv_of_le (Nat.zero_le _)] at hpos
   omega
 
-/-- Mixed-radix leaf header `sp + K ^ n' * sub` fits in `e.hdrBits` bits. -/
-theorem MinimapTablesRep.header_add_mul_lt_pow (htab : MinimapTablesRep e X scheme mem)
-    {sp sub : ℕ} (hsp : sp < (Spillover.spillUniv X e.nLeaf) ^ e.nLeaf)
-    (hsub : sub < e.uLeaf.choose e.nLeaf) :
-    sp + (Spillover.spillUniv X e.nLeaf) ^ e.nLeaf * sub < 2 ^ e.hdrBits :=
-  (Nat.add_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hsub hsp).trans_le htab.hdrUniv_le_pow
+/-- Mixed-radix leaf header `sp + K ^ n' * sub` fits in `hdrBits` bits. -/
+theorem header_add_mul_lt_pow {uLeaf nLeaf X hdrBits sp sub : ℕ}
+    (hhdr : Minimap.headerUniv uLeaf nLeaf X nLeaf ≤ 2 ^ hdrBits)
+    (hsp : sp < (Spillover.spillUniv X nLeaf) ^ nLeaf)
+    (hsub : sub < uLeaf.choose nLeaf) :
+    sp + (Spillover.spillUniv X nLeaf) ^ nLeaf * sub < 2 ^ hdrBits :=
+  (Nat.add_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hsub hsp).trans_le hhdr
 
 private theorem minimap_hdr_update_spec (htab : MinimapTablesRep e X scheme mem)
     (hdr : Fin (Minimap.headerUniv e.uLeaf e.nLeaf X e.nLeaf))
@@ -251,7 +252,7 @@ private theorem minimap_hdr_update_spec (htab : MinimapTablesRep e X scheme mem)
     omega
   refine ⟨by omega, heq, ?_⟩
   rw [heq, Minimap.val_headerEquiv]
-  exact htab.header_add_mul_lt_pow (finFunctionFinEquiv _).isLt
+  exact header_add_mul_lt_pow htab.hdrUniv_le_pow (finFunctionFinEquiv _).isLt
     (Cslib.BitString.subsetEquiv _ _ dec.1).isLt
 
 end
@@ -928,7 +929,8 @@ private theorem minimapOverwrite_leafRep (hc : LeafCtxValid w totalBits Q V ctx 
       exact hc.env_w ▸ hc.leaf_rep.slots_eq b
 
 /-- `Memory.FramedTriple` specification for `minimapOverwriteGenProg`, proving cost `≤ 22`,
-bitstream-confined frame, exact `Minimap.overwrite` refinement, and disjoint-bit preservation. -/
+bitstream-confined frame, `Memory.WellFormed` preservation, exact `Minimap.overwrite` refinement,
+and disjoint-bit preservation. -/
 theorem minimapOverwrite_framedTriple (hc : LeafCtxValid w totalBits Q V ctx scheme enc s)
     (hdisj_hdr : ctx.loc.hdrBitOff + ctx.env.hdrBits ≤ ctx.loc.slotsBitOff ∨
       ctx.loc.slotsBitOff + ctx.env.nLeaf * ctx.spill.memBits ≤ ctx.loc.hdrBitOff)
@@ -938,7 +940,7 @@ theorem minimapOverwrite_framedTriple (hc : LeafCtxValid w totalBits Q V ctx sch
       Nat.mul_comm q.val V ▸ Nat.mul_add_lt_mul_of_lt_of_lt q.isLt v.isLt
     Memory.FramedTriple w s (minimapOverwriteGenProg (ctx, ⟨u.val, q.val, v.val⟩)) 22
       (Set.Ico ctx.env.streamBase (ctx.env.streamBase + packedWords totalBits 1 w)) fun _ t =>
-      t.frontier = s.frontier ∧
+      t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
       LeafMinimapRep ctx.env ctx.spill.memBits (Q * V) scheme ctx.loc
         (Minimap.overwrite le_rfl scheme enc u (q.val * V + v.val) hv) t.mem ∧
       (∀ off width,
@@ -993,13 +995,17 @@ theorem minimapOverwrite_framedTriple (hc : LeafCtxValid w totalBits Q V ctx sch
     (mHi := sw.mHi) (s := s) hc.env_w hc.memBits_lt.le (hc.slot_bd bU) hwf_s
     hc.frontier_le).call (c₂ := 4) subset_rfl fun _ t₅ ht₅ _ => ?_
   rw [ht₅]
+  let hwf₅ : Memory.WellFormed w
+      ⟨writeLeafSlot ctx.env.streamBase slOff ctx.spill.memBits w s.mem sw.mLo sw.mHi,
+        s.frontier⟩ :=
+    ⟨hwf_s.frontier_fits, writeLeafSlot_lt_two_pow hc.memBits_lt.le hwf_s.mem_fits⟩
   refine (writeBitsAtGenProg_framedTriple (w := w) (totalBits := totalBits)
     (a := ⟨ctx.env.streamBase, ctx.loc.hdrBitOff, ctx.env.hdrBits, ctx.env.w⟩)
     (val := (enc.header.val - (dec.2 rU).val * K ^ rU.val) + sw.spill * K ^ rU.val)
     (s := ⟨writeLeafSlot ctx.env.streamBase slOff ctx.spill.memBits w s.mem sw.mLo sw.mHi,
       s.frontier⟩) hc.env_w (hc.env_w ▸ hc.tables_rep.hdrBits_le_w) hhdr_lt
-    ⟨hwf_s.frontier_fits, writeLeafSlot_lt_two_pow hc.memBits_lt.le hwf_s.mem_fits⟩
-    hc.frontier_le).mono le_rfl fun _ t₆ ht₆ => ht₆ ▸ ⟨rfl,
+    hwf₅ hc.frontier_le).mono le_rfl fun _ t₆ ht₆ => ht₆ ▸ ⟨rfl,
+      Memory.WellFormed.writeBitsAt hwf₅ (hc.env_w ▸ hc.tables_rep.hdrBits_le_w) _,
       minimapOverwrite_leafRep hc hdisj_hdr hu hv hsp_eq hm_eq hmlo hmhi,
       fun off width hdh hds => ?_⟩
   rw [readBitsAt_writeBitsAt_of_disjoint hw_pos hdh.symm]

@@ -8,8 +8,8 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Data/List/Palindrome.lean`)
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.List.Factors
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.List.Infix
 public import Mathlib.Data.List.Palindrome
 
 /-!
@@ -118,11 +118,11 @@ variable [DecidableEq α]
 
 /-- The distinct palindromic factors of a finite word, including the empty word. -/
 @[expose] def palindromicFactors (w : List α) : Finset (List α) :=
-  (w.tails.flatMap inits).toFinset.filter Palindrome
+  w.factors.filter Palindrome
 
 @[simp] theorem mem_palindromicFactors {p w : List α} :
     p ∈ w.palindromicFactors ↔ p <:+: w ∧ p.Palindrome := by
-  simp [palindromicFactors, mem_tails, mem_inits, infix_iff_prefix_suffix, and_comm]
+  simp [palindromicFactors]
 
 /-- Prepending a letter introduces at most one distinct palindrome. Any new factor is a prefix.
 If two palindromic prefixes have different lengths, reflection in the longer one places the
@@ -155,7 +155,7 @@ theorem card_palindromicFactors_le (w : List α) :
     w.palindromicFactors.card ≤ w.length + 1 := by
   induction w with
   | nil =>
-    simpa [palindromicFactors, tails, inits] using
+    simpa [palindromicFactors, factors, factorList, tails, inits] using
       Finset.card_filter_le ({[]} : Finset (List α)) Palindrome
   | cons a w ih =>
     have h := Finset.card_le_card_sdiff_add_card (s := (a :: w).palindromicFactors)
