@@ -36,6 +36,8 @@ the distinguishing advantage of two experiments bounds one success probability b
   equality from a cross-added `ℝ≥0∞` probability identity on games.
 * `Cslib.Crypto.Game.sq_sub_mul_le_bind`: pointwise quadratic bounds
   `ε(a) ^ 2 - κ * ε(a) ≤ ε'(a)` survive averaging over `a ← ν` by Jensen's inequality.
+* `Cslib.Crypto.Game.succProbability_bind_le_add_of_support`: pointwise additive bounds on
+  supported samples transfer to mixture games `μ.bind g₁` and `μ.bind g₂`.
 * `Cslib.Crypto.Game.succProbability_bind_le_of_imp`,
   `Cslib.Crypto.Game.succProbability_bind_eq_one_of_forall`,
   `Cslib.Crypto.Game.succProbability_bind_ite_pure_true_le`: pointwise implication, exact
@@ -192,5 +194,30 @@ theorem succProbability_bind_ite_pure_true_le {α : Type*} (p : PMF α) (hit : �
   exact ENNReal.coe_le_coe.mp <| by
     simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_add]
       using hle
+
+/-- Pointwise additive bounds `succProbability (g₁ x) ≤ succProbability (g₂ x) + err` on the
+support of `μ` transfer to the mixture games `μ.bind g₁` and `μ.bind g₂`. -/
+theorem succProbability_bind_le_add_of_support {α : Type} (μ : PMF α)
+    (g₁ g₂ : α → Game) (err : ℝ≥0)
+    (h : ∀ x ∈ μ.support, succProbability (g₁ x) ≤ succProbability (g₂ x) + err) :
+    succProbability (μ.bind g₁) ≤ succProbability (μ.bind g₂) + err := by
+  have hle : (μ.bind g₁) true ≤ (μ.bind g₂) true + (err : ℝ≥0∞) := by
+    rw [PMF.bind_apply, PMF.bind_apply]
+    have hpt : ∀ x, μ x * g₁ x true ≤ μ x * (g₂ x true + (err : ℝ≥0∞)) := by
+      intro x
+      by_cases hx : x ∈ μ.support
+      · have hcoe : g₁ x true ≤ g₂ x true + (err : ℝ≥0∞) := by
+          have hx' := h x hx
+          rwa [← ENNReal.coe_le_coe, ENNReal.coe_add,
+            ENNReal.coe_toNNReal ((g₁ x).apply_ne_top true),
+            ENNReal.coe_toNNReal ((g₂ x).apply_ne_top true)] at hx'
+        exact mul_le_mul_of_nonneg_left hcoe zero_le
+      · have hz : μ x = 0 := (PMF.mem_support_iff μ x).not.mp hx |> not_not.mp
+        simp [hz]
+    refine (tsum_le_tsum hpt).trans_eq ?_
+    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  rwa [← ENNReal.coe_toNNReal ((μ.bind g₁).apply_ne_top true),
+    ← ENNReal.coe_toNNReal ((μ.bind g₂).apply_ne_top true), ← ENNReal.coe_add,
+    ENNReal.coe_le_coe] at hle
 
 end Cslib.Crypto.Game

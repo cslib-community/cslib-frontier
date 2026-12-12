@@ -4832,6 +4832,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Planariz
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 public import CslibFrontier.DataStructure.Paging.FIFO
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Optimality
+public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Security
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTHazard
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
 public import CslibFrontier.Computability.DecisionTree.Cost
@@ -8146,6 +8147,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Vertices
 public import CslibFrontier.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1Pure
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedGeometry
+public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Word
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff
 public import CslibFrontier.Crypto.Computational.StrongRSA
 public import CslibFrontier.Computability.WordRAM.Copy

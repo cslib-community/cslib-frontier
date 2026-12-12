@@ -177,4 +177,26 @@ theorem closeTo_run_of_isQueryBounded {Query β : Type} {spec : Query → Type}
   simpa only [ProbOracleComp.eval_run, OracleComp.evalWith_eq_interpret, ENNReal.coe_natCast] using
     hLip
 
+/-- Replacing a stateful oracle `h₁` by an `ε`-close stateful oracle `h₂` moves the joint
+output-and-state distribution of any `Q`-query `ProbOracleComp` program by at most `Q * ε`. -/
+theorem closeTo_runWith_of_isQueryBounded {Query State β : Type} {spec : Query → Type}
+    (h₁ h₂ : (q : Query) → StateT State PMF (spec q))
+    {ε : ℝ≥0∞} (hstep : ∀ q s, CloseTo (h₁ q s) (h₂ q s) ε)
+    {Q : ℕ} {prog : ProbOracleComp spec β} (hQ : prog.IsQueryBounded Q) (s : State) :
+    CloseTo (runWith h₁ prog s) (runWith h₂ prog s) ((Q : ℝ≥0∞) * ε) := by
+  have hsim := OracleComp.closeTo_run_interpret_simulation
+    (Sum.elim (fun _ => 0) (fun _ => 1))
+    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) h₁)
+    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) h₂)
+    PMF.pure ε (fun q s => by
+      rcases q with k | q
+      · simp only [Sum.elim_inl, Nat.cast_zero, zero_mul, PMF.map, Function.comp_def,
+          PMF.pure_bind, Prod.mk.eta, PMF.bind_pure]
+        exact (CloseTo.refl _).mono (le_refl 0)
+      · simp only [Sum.elim_inr, Nat.cast_one, one_mul, PMF.map,
+          Function.comp_def, PMF.pure_bind, Prod.mk.eta, PMF.bind_pure]
+        exact hstep q s) prog hQ s
+  simpa only [runWith_eq_run_interpret, PMF.map, Function.comp_def, PMF.pure_bind,
+    Prod.mk.eta, PMF.bind_pure] using hsim
+
 end Cslib.ProbOracleComp
