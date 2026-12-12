@@ -60,6 +60,7 @@ Lemma 15, §5, p. 12], which depends on the size convention.
 * `Cslib.Circuits.Arithmetic.SPCircuit.productDepth`,
   `Cslib.Circuits.Arithmetic.SPCircuit.polynomial`: product-depth and the computed polynomial.
 * `Cslib.Circuits.Arithmetic.SPCircuit.toSPFormula`: the unfolded formula.
+* `Cslib.Circuits.Arithmetic.SPCircuit.mapScalars`: circuit scalar-ring change.
 
 ## Main results
 
@@ -71,6 +72,8 @@ Lemma 15, §5, p. 12], which depends on the size convention.
 * `Cslib.Circuits.Arithmetic.SPCircuit.isSimple_toCircuit`: conversely, the circuit of a simple
   formula is simple, computes its polynomial (`SPCircuit.polynomial_toCircuit`) and is no deeper
   in products (`SPCircuit.productDepth_toCircuit_le`).
+* `Cslib.Circuits.Arithmetic.SPCircuit.polynomial_mapScalars` and its `size`, `depth`,
+  `productDepth`, `wireCount`, and `wireSize` preservation lemmas.
 
 ## References
 
@@ -234,7 +237,7 @@ computed polynomial. -/
 @[simp] theorem polynomial_mapScalars {K L : Type*} [CommSemiring K] [CommSemiring L] {N : ℕ}
     (φ : K →+* L) (C : SPCircuit K N) :
     (C.mapScalars φ).polynomial = MvPolynomial.map φ C.polynomial := by
-  have := sigmaPiMapOp_preserves (n := N) φ
+  have := sigmaPiMapOp_preserves (φ : K → L) (MvPolynomial.C : L → MvPolynomial (Fin N) L)
   rw [mapScalars, polynomial,
     Circuit.eval_mapOp (I := sigmaPiInterpretationWith K (MvPolynomial.C ∘ φ)), polynomial]
   exact ((congrFun (C.map_eval (sigmaPiMapHomomorphism φ) X) 0).trans

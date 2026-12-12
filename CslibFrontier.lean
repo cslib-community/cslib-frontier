@@ -2464,6 +2464,7 @@ public import CslibFrontier.DataStructure.HashFamily.Memory
 public import CslibFrontier.Computability.Complexity.Problems.RationalIntegerProgramming
 public import CslibFrontier.Computability.Circuit.SlpStep
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Source
+public import CslibFrontier.Foundations.Data.MvPolynomial.MapLinear
 public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ChoiceTable
 public import CslibFrontier.Computability.Circuit.Fusion.SimulationContext

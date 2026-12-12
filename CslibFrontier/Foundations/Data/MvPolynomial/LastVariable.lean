@@ -27,12 +27,17 @@ and then the outer variable.
 
 * `MvPolynomial.lastVariableEquiv` isolates the last variable.
 * `MvPolynomial.specializeLast` assigns a scalar to the last variable.
+* `MvPolynomial.bivarLastCoeff` extracts the coefficient of `t ^ a * y ^ b` in the last two
+  variables.
 
 ## Main results
 
 * `MvPolynomial.eval_lastVariableEquiv` identifies evaluation with substitution.
 * `MvPolynomial.natDegree_lastVariableEquiv` computes the resulting univariate degree.
 * `MvPolynomial.degreeOf_castSucc_le_iff` characterizes bounds on the prefix variables.
+* `MvPolynomial.lastVariableEquiv_rename_castSucc`, `MvPolynomial.coeff_bivarLastCoeff`, and
+  `MvPolynomial.bivar_decomp_lastTwo`: prefix renaming and bivariate last-two-variable
+  decomposition.
 -/
 
 public section
@@ -244,6 +249,32 @@ theorem totalDegree_coeff_lastVariableEquiv_le (p : MvPolynomial (Fin (m + 1)) R
 
 /-! ### Bivariate extraction of the last two variables -/
 
+/-- Lifting a prefix polynomial along `Fin.castSucc` makes it constant in the last variable. -/
+@[simp] theorem lastVariableEquiv_rename_castSucc (p : MvPolynomial (Fin m) R) :
+    lastVariableEquiv R m (rename Fin.castSucc p) = Polynomial.C p := by
+  have h : (lastVariableEquiv R m).toRingHom.comp
+      (rename Fin.castSucc : MvPolynomial (Fin m) R →ₐ[R] _).toRingHom = Polynomial.C :=
+    ringHom_ext (fun _ => by simp) (fun _ => by simp)
+  exact RingHom.congr_fun h p
+
+private theorem coeff_coeff_lastVariableEquiv {k : ℕ} (P : MvPolynomial (Fin (k + 1)) R)
+    (r : ℕ) (t : Fin k →₀ ℕ) :
+    ((lastVariableEquiv R k P).coeff r).coeff t =
+      P.coeff (Finsupp.equivFunOnFinite.symm (Fin.lastCases r fun i => t i)) := by
+  rw [lastVariableEquiv, AlgEquiv.trans_apply, renameEquiv_apply, optionEquivLeft_coeff_coeff]
+  have heq : (Finsupp.equivFunOnFinite.symm (Fin.lastCases r fun i => t i)).mapDomain
+      finSuccEquivLast = t.optionElim r := by
+    ext j
+    cases j with
+    | none =>
+      rw [← finSuccEquivLast_last, Finsupp.mapDomain_apply_of_injective finSuccEquivLast.injective]
+      simp
+    | some i =>
+      rw [← finSuccEquivLast_castSucc i,
+        Finsupp.mapDomain_apply_of_injective finSuccEquivLast.injective]
+      simp
+  rw [← heq, coeff_rename_mapDomain _ finSuccEquivLast.injective]
+
 /-- Extract the coefficient of `t ^ a * y ^ b` (`t = X (Fin.last m).castSucc`,
 `y = X (Fin.last (m + 1))`) from `H : MvPolynomial (Fin (m + 2)) R`. -/
 noncomputable def bivarLastCoeff (a b : ℕ) (H : MvPolynomial (Fin (m + 2)) R) :
@@ -255,115 +286,36 @@ theorem coeff_bivarLastCoeff (a b : ℕ) (H : MvPolynomial (Fin (m + 2)) R) (s :
     (bivarLastCoeff a b H).coeff s =
       H.coeff (Finsupp.equivFunOnFinite.symm
         (Fin.lastCases b (Fin.lastCases a fun i => s i))) := by
-  have hlv {k : ℕ} (P : MvPolynomial (Fin (k + 1)) R) (r : ℕ) (t : Fin k →₀ ℕ) :
-      ((lastVariableEquiv R k P).coeff r).coeff t =
-        P.coeff (Finsupp.equivFunOnFinite.symm (Fin.lastCases r fun i => t i)) := by
-    classical
-    let e : Fin (k + 1) →₀ ℕ := Finsupp.equivFunOnFinite.symm (Fin.lastCases r fun i => t i)
-    have he_last : e (Fin.last k) = r := by simp [e]
-    have he_cast (i : Fin k) : e i.castSucc = t i := by simp [e]
-    have hren (q : MvPolynomial (Fin k) R) :
-        lastVariableEquiv R k (rename Fin.castSucc q) = Polynomial.C q := by
-      have hhom : (lastVariableEquiv R k).toRingHom.comp
-          (rename Fin.castSucc : MvPolynomial (Fin k) R →ₐ[R] _).toRingHom = Polynomial.C :=
-        ringHom_ext (fun c => by simp [lastVariableEquiv_C])
-          (fun i => by simp [lastVariableEquiv_X_castSucc])
-      exact RingHom.congr_fun hhom q
-    have hmon (d : Fin (k + 1) →₀ ℕ) (c : R) :
-        lastVariableEquiv R k (monomial d c) =
-          Polynomial.C (monomial (Finsupp.equivFunOnFinite.symm fun i : Fin k => d i.castSucc) c) *
-            Polynomial.X ^ (d (Fin.last k)) := by
-      have hdecomp : monomial d c =
-          rename Fin.castSucc
-            (monomial (Finsupp.equivFunOnFinite.symm fun i : Fin k => d i.castSucc) c) *
-            X (Fin.last k) ^ (d (Fin.last k)) := by
-        rw [rename_monomial, X_pow_eq_monomial, monomial_mul_monomial, mul_one]
-        refine congrArg (fun u => monomial u c) ?_
-        ext j
-        refine Fin.lastCases ?_ (fun i => ?_) j
-        · rw [Finsupp.add_apply, Finsupp.single_eq_same, Finsupp.mapDomain_of_notMem_range,
-            zero_add]
-          rintro ⟨i, hi⟩
-          exact Fin.castSucc_ne_last i hi
-        · rw [Finsupp.add_apply, Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective k),
-            Finsupp.single_eq_of_ne (Fin.castSucc_ne_last i), add_zero]
-          simp
-      rw [hdecomp, map_mul, map_pow, hren, lastVariableEquiv_X_last]
-    have hterm (d : Fin (k + 1) →₀ ℕ) :
-        ((lastVariableEquiv R k (monomial d (P.coeff d))).coeff r).coeff t =
-          if d = e then P.coeff e else 0 := by
-      rw [hmon, Polynomial.coeff_C_mul_X_pow]
-      rcases eq_or_ne d e with rfl | hde
-      · rw [ite_eq_left he_last.symm, coeff_monomial, ite_eq_left, ite_eq_left rfl]
-        ext i
-        simp [he_cast]
-      · rw [ite_eq_right hde]
-        split_ifs with hdk
-        · rw [coeff_monomial, ite_eq_right]
-          intro hs
-          apply hde
-          ext j
-          refine Fin.lastCases (hdk.symm.trans he_last.symm) (fun i => ?_) j
-          have hi := DFunLike.congr_fun hs i
-          simpa [he_cast] using hi
-        · simp
-    conv_lhs => rw [P.as_sum, map_sum, Polynomial.finsetSum_coeff, coeff_sum]
-    simp_rw [hterm, Finset.sum_ite_eq', mem_support_iff]
-    split_ifs with hne
-    · rfl
-    · exact (not_not.mp hne).symm
-  rw [bivarLastCoeff, hlv, hlv]
+  rw [bivarLastCoeff, coeff_coeff_lastVariableEquiv, coeff_coeff_lastVariableEquiv]
   refine congrArg H.coeff ?_
   ext k
   refine Fin.lastCases ?_ (Fin.lastCases ?_ fun i => ?_) k <;> simp
 
 /-- Decomposition of a polynomial `H : MvPolynomial (Fin (m + 2)) R` into its `bivarLastCoeff`
-coefficients in the last two variables, with upper bounds at least `r`. -/
-theorem bivar_decomp_lastTwo (H : MvPolynomial (Fin (m + 2)) R) (r : ℕ) :
-    ∃ A B : ℕ, r ≤ A ∧ r ≤ B ∧ H = ∑ b ∈ range (B + 1), ∑ a ∈ range (A + 1),
+coefficients in the last two variables, for any upper bounds `A, B` on their degrees. -/
+theorem bivar_decomp_lastTwo (H : MvPolynomial (Fin (m + 2)) R) {A B : ℕ}
+    (hA : H.degreeOf (Fin.last m).castSucc ≤ A) (hB : H.degreeOf (Fin.last (m + 1)) ≤ B) :
+    H = ∑ b ∈ range (B + 1), ∑ a ∈ range (A + 1),
       rename (Fin.castSucc ∘ Fin.castSucc) (bivarLastCoeff a b H) *
         X (Fin.last m).castSucc ^ a * X (Fin.last (m + 1)) ^ b := by
-  set Q := lastVariableEquiv R (m + 1) H
-  let B := max Q.natDegree r
-  let A := max ((range (B + 1)).sup fun b => (lastVariableEquiv R m (Q.coeff b)).natDegree) r
-  refine ⟨A, B, le_max_right _ r, le_max_right _ r, ?_⟩
   apply (lastVariableEquiv R (m + 1)).injective
+  have hB' : (lastVariableEquiv R (m + 1) H).natDegree < B + 1 :=
+    Nat.lt_succ_of_le ((natDegree_lastVariableEquiv H).le.trans hB)
+  conv_lhs => rw [Polynomial.as_sum_range_C_mul_X_pow' (lastVariableEquiv R (m + 1) H) hB']
   rw [map_sum]
-  have hQdeg : Q.natDegree < B + 1 := Nat.lt_succ_of_le (le_max_left _ r)
-  have hQ : Q = ∑ b ∈ range (B + 1), Polynomial.C (Q.coeff b) * Polynomial.X ^ b :=
-    Polynomial.as_sum_range_C_mul_X_pow' Q hQdeg
-  conv_lhs => rw [show lastVariableEquiv R (m + 1) H = Q from rfl, hQ]
-  refine sum_congr rfl fun b hb => ?_
-  rw [map_sum]
-  have hQb : Q.coeff b = ∑ a ∈ range (A + 1),
+  refine sum_congr rfl fun b _ => ?_
+  have hAb : (lastVariableEquiv R m ((lastVariableEquiv R (m + 1) H).coeff b)).natDegree < A + 1 :=
+    Nat.lt_succ_of_le ((natDegree_lastVariableEquiv _).le.trans
+      ((degreeOf_castSucc_le_iff (Fin.last m) H A).mp hA b))
+  have hQb : (lastVariableEquiv R (m + 1) H).coeff b = ∑ a ∈ range (A + 1),
       rename Fin.castSucc (bivarLastCoeff a b H) * X (Fin.last m) ^ a := by
     apply (lastVariableEquiv R m).injective
-    rw [map_sum]
-    have hdeg : (lastVariableEquiv R m (Q.coeff b)).natDegree < A + 1 :=
-      Nat.lt_succ_of_le ((Finset.le_sup (f := fun b =>
-        (lastVariableEquiv R m (Q.coeff b)).natDegree) hb).trans (le_max_left _ r))
-    have hp := Polynomial.as_sum_range_C_mul_X_pow' (lastVariableEquiv R m (Q.coeff b)) hdeg
-    rw [hp]
+    rw [Polynomial.as_sum_range_C_mul_X_pow' _ hAb, map_sum]
     refine sum_congr rfl fun a _ => ?_
-    have hren : lastVariableEquiv R m (rename Fin.castSucc (bivarLastCoeff a b H)) =
-        Polynomial.C (bivarLastCoeff a b H) := by
-      have hhom : (lastVariableEquiv R m).toRingHom.comp
-          (rename Fin.castSucc : MvPolynomial (Fin m) R →ₐ[R] _).toRingHom = Polynomial.C :=
-        ringHom_ext (fun c => by simp) (fun k => by simp [lastVariableEquiv_X_castSucc])
-      exact RingHom.congr_fun hhom (bivarLastCoeff a b H)
-    rw [map_mul, map_pow, hren, lastVariableEquiv_X_last]
-    rfl
-  rw [hQb, map_sum, sum_mul]
+    simp [bivarLastCoeff]
+  rw [hQb, map_sum, sum_mul, map_sum]
   refine sum_congr rfl fun a _ => ?_
-  have hren2 : lastVariableEquiv R (m + 1)
-      (rename (Fin.castSucc ∘ Fin.castSucc) (bivarLastCoeff a b H)) =
-      Polynomial.C (rename Fin.castSucc (bivarLastCoeff a b H)) := by
-    have hhom : (lastVariableEquiv R (m + 1)).toRingHom.comp
-        (rename (Fin.castSucc ∘ Fin.castSucc) : MvPolynomial (Fin m) R →ₐ[R] _).toRingHom =
-        Polynomial.C.comp (rename Fin.castSucc : MvPolynomial (Fin m) R →ₐ[R] _).toRingHom :=
-      ringHom_ext (fun c => by simp)
-        (fun k => by simp [Function.comp_apply, lastVariableEquiv_X_castSucc])
-    exact RingHom.congr_fun hhom (bivarLastCoeff a b H)
-  simp [map_mul, map_pow, hren2, lastVariableEquiv_X_castSucc, lastVariableEquiv_X_last, mul_assoc]
+  simp only [← rename_rename, map_mul, map_pow, lastVariableEquiv_rename_castSucc,
+    lastVariableEquiv_X_castSucc, lastVariableEquiv_X_last]
 
 end MvPolynomial

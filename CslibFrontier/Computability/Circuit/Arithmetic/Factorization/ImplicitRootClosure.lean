@@ -8,13 +8,14 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
-public import CslibFrontier.Foundations.Algebra.LargeChar
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateImplicitRoot
 public import Mathlib.RingTheory.PowerSeries.Substitution
 
 import CslibFrontier.Computability.Circuit.Arithmetic.FormulaInterpolation
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.LinearAlgebra.Lagrange
+import Mathlib.FieldTheory.Finite.Basic -- shake: keep
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure -- shake: keep
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -22,8 +23,17 @@ import Mathlib.Tactic.Ring
 # Border Interpolation and Constant-Depth Closure for Implicit Power-Series Roots
 
 This module formalizes univariate and bivariate border interpolation and constant-depth
-polynomial-size closure for degree-truncated implicit power-series roots in zero, large, and
-positive characteristic inside `namespace Cslib.Circuits.Arithmetic`.
+polynomial-size closure for degree-truncated implicit power-series roots over arbitrary fields
+with sufficiently many elements (and over infinite positive-characteristic extensions for roots
+with multiplicity) inside `namespace Cslib.Circuits.Arithmetic`.
+
+### Scope note
+
+These results are original explicit-bound building blocks supporting the border-complexity and
+constant-depth polynomial factorization closure milestones tracked in `#14351`; they do not claim
+to formalize the full factorization theorems of [Bürgisser][Burgisser2004] or
+[Chou, Kumar, and Solomon][ChouKumarSolomon2019], and primary-source locators in those references
+are not verified here.
 
 ## Main definitions
 
@@ -41,7 +51,8 @@ positive characteristic inside `namespace Cslib.Circuits.Arithmetic`.
   interpolation.
 * `Cslib.Circuits.Arithmetic.exists_spFormula_implicit_root`,
   `Cslib.Circuits.Arithmetic.exists_spCircuit_implicit_root`: constant-depth closure of
-  truncated implicit power-series roots in zero or large characteristic.
+  truncated simple implicit power-series roots over any field admitting sufficiently many distinct
+  evaluation nodes.
 * `Cslib.Circuits.Arithmetic.exists_spFormula_implicit_root_charP`,
   `Cslib.Circuits.Arithmetic.exists_spCircuit_implicit_root_charP`: positive-characteristic
   constant-depth closure of $\varphi^{p^\ell}$ over any infinite field extension (such as
@@ -76,18 +87,12 @@ theorem sum_borderInterpWeight_mul_pow {F : Type*} [Field F] {d : ℕ}
     (nodes : Fin (d + 1) ↪ F) {k : ℕ} (hk : k ≤ d) :
     ∑ j : Fin (d + 1), borderInterpWeight nodes j * nodes j ^ k =
       if k = d then 1 else 0 := by
-  have hdeg : (Polynomial.X ^ k : Polynomial F).degree < #(univ : Finset (Fin (d + 1))) := by
-    rw [card_univ, Fintype.card_fin]
-    exact (Polynomial.degree_X_pow_le k).trans_lt (WithBot.coe_lt_coe.mpr (Nat.lt_succ_of_le hk))
-  have hlag := congrArg (Polynomial.lcoeff F d)
-    (Lagrange.eq_interpolate nodes.injective.injOn hdeg)
-  rw [Polynomial.lcoeff_apply, Polynomial.coeff_X_pow, Lagrange.interpolate_apply, map_sum] at hlag
-  symm
-  refine (if_congr eq_comm rfl rfl).trans (hlag.trans ?_)
-  refine sum_congr rfl fun j _ => ?_
-  rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul, Polynomial.eval_pow, Polynomial.eval_X,
-    mul_comm]
-  rfl
+  have hdeg : (Polynomial.X ^ k : Polynomial F).natDegree < #(univ : Finset (Fin (d + 1))) := by
+    simp only [Polynomial.natDegree_X_pow, card_univ, Fintype.card_fin]
+    omega
+  have h := Lagrange.coeff_eq_sum_coeff_basis_smul_eval (K := F) (R := F)
+    (s := univ) (v := nodes) nodes.injective.injOn hdeg d
+  simpa [borderInterpWeight, Polynomial.coeff_X_pow, eq_comm] using h.symm
 
 private theorem coeff_subst_C_mul_X {R : Type*} [CommRing R] (c : R) (f : R⟦X⟧) (k : ℕ) :
     PowerSeries.coeff k (f.subst (PowerSeries.C c * PowerSeries.X)) =
@@ -181,36 +186,16 @@ theorem evalLaurentLastTwo_rename_mul_pow {K : Type*} [CommRing K] {n : ℕ}
       MvPolynomial.map HahnSeries.C p := by
   have hren : evalLaurentLastTwo α β (MvPolynomial.rename (Fin.castSucc ∘ Fin.castSucc) p) =
       MvPolynomial.map HahnSeries.C p := by
-    induction p using MvPolynomial.induction_on with
-    | C c => simp [evalLaurentLastTwo]
-    | add p₁ p₂ ih₁ ih₂ => simp [map_add, ih₁, ih₂]
-    | mul_X p₁ k ih =>
-      rw [map_mul, map_mul, ih]
-      simp [evalLaurentLastTwo, Function.comp_apply]
-  have hpow_single (z : K) (m : ℕ) :
-      (HahnSeries.single (1 : ℤ) z) ^ m = HahnSeries.single (m : ℤ) (z ^ m) := by
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [pow_succ, pow_succ, ih, HahnSeries.single_mul_single]
-      exact congrArg (fun k => HahnSeries.single k (z ^ m * z)) (by
-        push_cast
-        ring)
-  rw [map_mul, map_mul, hren, map_pow, map_pow]
-  have ht : evalLaurentLastTwo α β (MvPolynomial.X (Fin.last n).castSucc) =
-      MvPolynomial.C (HahnSeries.single 1 α) := by
-    simp [evalLaurentLastTwo]
-  have hy : evalLaurentLastTwo α β (MvPolynomial.X (Fin.last (n + 1))) =
-      MvPolynomial.C (HahnSeries.single 1 β) := by
-    simp [evalLaurentLastTwo]
-  rw [ht, hy, ← C_pow, ← C_pow, hpow_single α a, hpow_single β b]
-  rw [show MvPolynomial.map HahnSeries.C p *
-        MvPolynomial.C (HahnSeries.single (a : ℤ) (α ^ a)) *
-        MvPolynomial.C (HahnSeries.single (b : ℤ) (β ^ b)) =
-      (MvPolynomial.C (HahnSeries.single (a : ℤ) (α ^ a)) *
-        MvPolynomial.C (HahnSeries.single (b : ℤ) (β ^ b))) *
-        MvPolynomial.map HahnSeries.C p by ring]
-  rw [← map_mul, HahnSeries.single_mul_single]
+    have h : (evalLaurentLastTwo (K := K) (n := n) α β).comp
+        (MvPolynomial.rename (Fin.castSucc ∘ Fin.castSucc) :
+          MvPolynomial (Fin n) K →ₐ[K] MvPolynomial (Fin (n + 2)) K).toRingHom =
+        MvPolynomial.map HahnSeries.C :=
+      ringHom_ext (fun _ => by simp) (fun _ => by simp [Function.comp_apply])
+    exact RingHom.congr_fun h p
+  rw [map_mul, map_mul, hren, map_pow, map_pow, evalLaurentLastTwo_X_castSucc_last,
+    evalLaurentLastTwo_X_last, ← C_pow, ← C_pow, HahnSeries.single_pow, HahnSeries.single_pow,
+    nsmul_eq_mul, nsmul_eq_mul, mul_one, mul_one, mul_assoc, ← map_mul,
+    HahnSeries.single_mul_single, mul_comm]
 
 /-- Bivariate border interpolation (`Approximates`).
 Evaluating `H(x, t, y)` at `(t, y) = (ε * nodes₁ i, ε * nodes₂ j)` and taking the weighted double
@@ -224,19 +209,14 @@ theorem approximates_bivarBorderInterp {K : Type*} [Field K] {n r : ℕ}
           (borderInterpWeight nodes₁ ij.1 * borderInterpWeight nodes₂ ij.2)) *
         evalLaurentLastTwo (nodes₁ ij.1) (nodes₂ ij.2) H)
       (bivarLastCoeff r r H) := by
-  obtain ⟨A', B', hrA, hrB, hH'⟩ := bivar_decomp_lastTwo H r
+  let A' := max (H.degreeOf (Fin.last n).castSucc) r
+  let B' := max (H.degreeOf (Fin.last (n + 1))) r
+  have hH' := bivar_decomp_lastTwo H (A := A') (B := B') (le_max_left _ r) (le_max_left _ r)
   intro d i_ord hi_ord
   conv_lhs => rw [hH']
   simp_rw [map_sum, Finset.mul_sum, evalLaurentLastTwo_rename_mul_pow]
   rw [Finset.sum_comm]
   simp_rw [Finset.sum_comm (s := univ) (t := range (A' + 1))]
-  have hsingle_sum (m : ℤ) (g : Fin (r + 1) × Fin (r + 1) → K) :
-      (∑ x : Fin (r + 1) × Fin (r + 1), HahnSeries.single m (g x)) =
-        HahnSeries.single m (∑ x : Fin (r + 1) × Fin (r + 1), g x) := by
-    ext k
-    rw [HahnSeries.coeff_sum, HahnSeries.coeff_single]
-    simp_rw [HahnSeries.coeff_single]
-    split_ifs <;> simp
   have hsingle_ab (b a : ℕ) :
       ((∑ x : Fin (r + 1) × Fin (r + 1),
         (MvPolynomial.C (HahnSeries.single (-(2 * r : ℤ))
@@ -251,32 +231,22 @@ theorem approximates_bivarBorderInterp {K : Type*} [Field K] {n r : ℕ}
           (MvPolynomial.C (HahnSeries.single ((a : ℤ) + (b : ℤ))
               (nodes₁ x.1 ^ a * nodes₂ x.2 ^ b)) *
             MvPolynomial.map HahnSeries.C (bivarLastCoeff a b H))).coeff d =
-        HahnSeries.single ((a : ℤ) + (b : ℤ) - 2 * r)
+        HahnSeries.single.addMonoidHom ((a : ℤ) + (b : ℤ) - 2 * r)
           ((borderInterpWeight nodes₁ x.1 * nodes₁ x.1 ^ a) *
             (borderInterpWeight nodes₂ x.2 * nodes₂ x.2 ^ b) *
             (bivarLastCoeff a b H).coeff d) := by
       rw [← mul_assoc, ← map_mul, HahnSeries.single_mul_single, MvPolynomial.coeff_C_mul,
         MvPolynomial.coeff_map, HahnSeries.C_apply, HahnSeries.single_mul_single]
-      congr 2
-      · ring
-      · ring
+      change HahnSeries.single _ _ = HahnSeries.single _ _
+      rw [show -(2 * (r : ℤ)) + ((a : ℤ) + (b : ℤ)) + 0 = (a : ℤ) + (b : ℤ) - 2 * r by ring]
+      congr 1
+      ring
     rw [MvPolynomial.coeff_sum]
     simp_rw [hsimp]
-    rw [hsingle_sum]
-    have hprod_sum :
-        (∑ x : Fin (r + 1) × Fin (r + 1),
-          (borderInterpWeight nodes₁ x.1 * nodes₁ x.1 ^ a) *
-            (borderInterpWeight nodes₂ x.2 * nodes₂ x.2 ^ b) *
-            (bivarLastCoeff a b H).coeff d) =
-        (∑ i : Fin (r + 1), borderInterpWeight nodes₁ i * nodes₁ i ^ a) *
-          (∑ j : Fin (r + 1), borderInterpWeight nodes₂ j * nodes₂ j ^ b) *
-          (bivarLastCoeff a b H).coeff d := by
-      rw [← Finset.sum_mul, Fintype.sum_prod_type]
-      congr 1
-      rw [Finset.sum_mul]
-      refine sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-    rw [hprod_sum]
+    rw [← map_sum, ← Finset.sum_mul, Fintype.sum_prod_type]
+    dsimp only
+    rw [← Finset.sum_mul_sum]
+    change (HahnSeries.single ((a : ℤ) + (b : ℤ) - 2 * r) _).coeff i_ord = _
     by_cases ha_lt : a < r
     · rw [sum_borderInterpWeight_mul_pow nodes₁ ha_lt.le, ite_eq_right ha_lt.ne,
         zero_mul, zero_mul, HahnSeries.coeff_single]
@@ -297,15 +267,14 @@ theorem approximates_bivarBorderInterp {K : Type*} [Field K] {n r : ℕ}
   · rw [MvPolynomial.coeff_sum, HahnSeries.coeff_sum, Finset.sum_eq_single r]
     · rw [hsingle_ab r r, ite_eq_left ⟨rfl, rfl⟩]
     · intro a _ har
-      rw [hsingle_ab r a, ite_eq_right (fun h => har h.2)]
+      rw [hsingle_ab r a, ite_eq_right fun h => har h.2]
     · intro hrA'
-      exact False.elim (hrA' (mem_range_succ_iff.mpr hrA))
+      exact False.elim (hrA' (mem_range_succ_iff.mpr (le_max_right _ r)))
   · intro b _ hbr
     rw [MvPolynomial.coeff_sum, HahnSeries.coeff_sum]
-    refine Finset.sum_eq_zero fun a _ => ?_
-    rw [hsingle_ab b a, ite_eq_right (fun h => hbr h.1)]
+    exact Finset.sum_eq_zero fun a _ => by rw [hsingle_ab b a, ite_eq_right fun h => hbr h.1]
   · intro hrB'
-    exact False.elim (hrB' (mem_range_succ_iff.mpr hrB))
+    exact False.elim (hrB' (mem_range_succ_iff.mpr (le_max_right _ r)))
 
 end BorderInterpolation
 
@@ -319,10 +288,43 @@ private theorem le_nodes_bound (D q e M_max : ℕ) :
     Nat.le_mul_of_pos_right _ (Nat.succ_pos M_max)
   omega
 
-private theorem totalDegree_shiftPow_sub_le {K : Type*} [CommRing K] {n D q e : ℕ} (α : K)
-    {p : MvPolynomial (Fin (n + 1)) K} (hD : p.totalDegree ≤ D) :
-    (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - p).totalDegree ≤ D + q * e := by
-  total_degree
+private theorem totalDegree_implicitTerm_le {K : Type*} [CommRing K] {n D q e M_max m : ℕ}
+    (α : K) {p : MvPolynomial (Fin (n + 1)) K} (hD : p.totalDegree ≤ D) (hm : m ≤ M_max) :
+    (polyHasseDerivLast q p *
+        (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - p) ^ m).totalDegree ≤
+      (D + q * e + 1) * (M_max + 1) := by
+  have hDy : (polyHasseDerivLast q p).totalDegree ≤ D :=
+    ((totalDegree_polyHasseDerivLast_le q p).trans (Nat.sub_le _ _)).trans hD
+  have hA : (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - p).totalDegree ≤
+      D + q * e := by total_degree
+  have hpow : ((MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - p) ^ m).totalDegree ≤
+      M_max * (D + q * e) :=
+    (totalDegree_pow _ _).trans ((Nat.mul_le_mul_left m hA).trans (Nat.mul_le_mul_right _ hm))
+  refine (totalDegree_mul _ _).trans ?_
+  have : (D + q * e + 1) * (M_max + 1) = M_max * (D + q * e) + M_max + D + q * e + 1 := by ring
+  omega
+
+private theorem subsetDegree_implicitRawSum_le {K : Type*} [CommRing K] {n D q e M_max : ℕ}
+    (c : ℕ → K) (α : K) {p : MvPolynomial (Fin (n + 1)) K} (hD : p.totalDegree ≤ D) :
+    ∀ s ∈ (∑ m ∈ range (M_max + 1),
+      let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
+      if z < 0 then 0
+      else MvPolynomial.C (c m) *
+        (lastVariableEquiv K n
+          (polyHasseDerivLast q p *
+            (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - p) ^ m)).coeff
+          z.toNat).support,
+      subsetDegree univ s ≤ (D + q * e + 1) * (M_max + 1) := by
+  intro s hs
+  rw [subsetDegree_univ]
+  refine (le_totalDegree hs).trans (totalDegree_finsetSum_le fun m hm => ?_)
+  dsimp only
+  split_ifs
+  · simp
+  · refine (totalDegree_mul _ _).trans ?_
+    rw [totalDegree_C, zero_add]
+    exact (totalDegree_coeff_lastVariableEquiv_le _ _).trans
+      (totalDegree_implicitTerm_le α hD (mem_range_succ_iff.mp hm))
 
 /-- Unified `SPFormula` realizing the truncated Hasse implicit-root sum using a supplied
 embedding of `(D + q * e + 1) * (M_max + 1) + 1` evaluation nodes in `K`. -/
@@ -380,101 +382,44 @@ theorem polynomial_implicitSeriesNodesFormula {K : Type*} [Field K] {n : ℕ}
             (polyHasseDerivLast q F_in.polynomial *
               (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) -
                 F_in.polynomial) ^ m)).coeff z.toNat) := by
-  set nodesD : Fin (D + 1) ↪ K :=
-    (Fin.castLEEmb (le_nodes_bound D q e M_max)).trans nodes
-  set Dy : SPFormula K (n + 1) := SPFormula.hasseDerivLastNodes nodesD q F_in
-  set yPow : SPFormula K (n + 1) :=
-    SPFormula.prodOn (range (q * e)) fun _ => .input (Fin.last n)
-  set A : SPFormula K (n + 1) := SPFormula.add ![α, -1] ![yPow, F_in]
-  have hDy_poly : Dy.polynomial = polyHasseDerivLast q F_in.polynomial := by
-    apply (lastVariableEquiv K n).injective
-    rw [SPFormula.lastVariableEquiv_hasseDerivLastNodes nodesD q
-        ((degreeOf_le_totalDegree _ _).trans hD),
-      lastVariableEquiv_polyHasseDerivLast]
-  have hyPow_poly : yPow.polynomial = MvPolynomial.X (Fin.last n) ^ (q * e) := by
-    simp [yPow, SPFormula.polynomial_prodOn]
-  have hA_poly : A.polynomial =
+  set nodesD : Fin (D + 1) ↪ K := (Fin.castLEEmb (le_nodes_bound D q e M_max)).trans nodes
+  set Dy := SPFormula.hasseDerivLastNodes nodesD q F_in
+  set A := SPFormula.add ![α, -1]
+    ![SPFormula.prodOn (range (q * e)) fun _ => .input (Fin.last n), F_in]
+  have hDy : Dy.polynomial = polyHasseDerivLast q F_in.polynomial :=
+    (lastVariableEquiv K n).injective <| by
+      rw [SPFormula.lastVariableEquiv_hasseDerivLastNodes nodesD q
+          ((degreeOf_le_totalDegree _ _).trans hD), lastVariableEquiv_polyHasseDerivLast]
+  have hA : A.polynomial =
       MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - F_in.polynomial := by
-    simp [A, hyPow_poly, Fin.sum_univ_two, sub_eq_add_neg]
-  have hA_deg : A.polynomial.totalDegree ≤ D + q * e := by
-    rw [hA_poly]
-    exact totalDegree_shiftPow_sub_le α hD
-  have hDy_deg : Dy.polynomial.totalDegree ≤ D := by
-    rw [hDy_poly]
-    exact ((totalDegree_polyHasseDerivLast_le q F_in.polynomial).trans (Nat.sub_le _ _)).trans hD
-  have hterm_poly (m : ℕ) (hm : m ∈ range (M_max + 1)) :
-      (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
-        if z < 0 then (SPFormula.zero : SPFormula K n)
-        else SPFormula.coeffLastNodes nodes z.toNat
-          (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A])).polynomial =
-      (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
-        if z < 0 then 0
-        else (lastVariableEquiv K n
-          (polyHasseDerivLast q F_in.polynomial *
-            (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) -
-              F_in.polynomial) ^ m)).coeff z.toNat) := by
-    have hm_le : m ≤ M_max := mem_range_succ_iff.mp hm
-    dsimp only
-    split_ifs with hz
-    · simp
-    · have hprod_poly : (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A]).polynomial =
-          Dy.polynomial * A.polynomial ^ m := by
-        simp [Fin.prod_univ_two, SPFormula.polynomial_prodOn]
-      have hprod_deg :
-          (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A]).polynomial.totalDegree ≤
-          (D + q * e + 1) * (M_max + 1) := by
-        rw [hprod_poly]
-        refine (totalDegree_mul _ _).trans ?_
-        have hpow_deg : (A.polynomial ^ m).totalDegree ≤ m * (D + q * e) :=
-          (totalDegree_pow _ _).trans (Nat.mul_le_mul_left m hA_deg)
-        have hmul_le : m * (D + q * e) ≤ M_max * (D + q * e) :=
-          Nat.mul_le_mul_right _ hm_le
-        calc Dy.polynomial.totalDegree + (A.polynomial ^ m).totalDegree
-            ≤ D + M_max * (D + q * e) := Nat.add_le_add hDy_deg (hpow_deg.trans hmul_le)
-          _ ≤ (D + q * e + 1) * (M_max + 1) := by
-              have : (D + q * e + 1) * (M_max + 1) =
-                  M_max * (D + q * e) + M_max + D + q * e + 1 := by ring
-              omega
-      rw [SPFormula.polynomial_coeffLastNodes nodes
-        ((degreeOf_le_totalDegree _ _).trans hprod_deg), hprod_poly, hDy_poly, hA_poly]
-  have hraw_deg : ∀ s ∈ (SPFormula.sumOn (range (M_max + 1)) c fun m =>
+    simp [A, SPFormula.polynomial_prodOn, Fin.sum_univ_two, sub_eq_add_neg]
+  have hraw : (SPFormula.sumOn (range (M_max + 1)) c fun m =>
       let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
       if z < 0 then SPFormula.zero
       else SPFormula.coeffLastNodes nodes z.toNat
-        (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A])).polynomial.support,
-      subsetDegree univ s ≤ (D + q * e + 1) * (M_max + 1) := by
-    intro s hs
-    rw [subsetDegree_univ]
-    refine (le_totalDegree hs).trans ?_
+        (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A])).polynomial =
+      ∑ m ∈ range (M_max + 1),
+        let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
+        if z < 0 then 0
+        else MvPolynomial.C (c m) *
+          (lastVariableEquiv K n
+            (polyHasseDerivLast q F_in.polynomial *
+              (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) -
+                F_in.polynomial) ^ m)).coeff z.toNat := by
     rw [SPFormula.polynomial_sumOn]
-    refine totalDegree_finsetSum_le fun m hm => ?_
-    refine (totalDegree_mul _ _).trans ?_
-    rw [totalDegree_C, zero_add, hterm_poly m hm]
+    refine sum_congr rfl fun m hm => ?_
     dsimp only
-    split_ifs with hz
+    split_ifs
     · simp
-    · refine (totalDegree_coeff_lastVariableEquiv_le _ _).trans ?_
-      rw [← hDy_poly, ← hA_poly]
-      refine (totalDegree_mul _ _).trans ?_
-      have hpow_deg : (A.polynomial ^ m).totalDegree ≤ m * (D + q * e) :=
-        (totalDegree_pow _ _).trans (Nat.mul_le_mul_left m hA_deg)
-      have hm_le : m ≤ M_max := mem_range_succ_iff.mp hm
-      have hmul_le : m * (D + q * e) ≤ M_max * (D + q * e) :=
-        Nat.mul_le_mul_right _ hm_le
-      calc Dy.polynomial.totalDegree + (A.polynomial ^ m).totalDegree
-          ≤ D + M_max * (D + q * e) := Nat.add_le_add hDy_deg (hpow_deg.trans hmul_le)
-        _ ≤ (D + q * e + 1) * (M_max + 1) := by
-            have : (D + q * e + 1) * (M_max + 1) =
-                M_max * (D + q * e) + M_max + D + q * e + 1 := by ring
-            omega
+    · have hprod : (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A]).polynomial =
+          polyHasseDerivLast q F_in.polynomial *
+            (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - F_in.polynomial) ^ m := by
+        simp [Fin.prod_univ_two, SPFormula.polynomial_prodOn, hDy, hA]
+      rw [SPFormula.polynomial_coeffLastNodes nodes ((degreeOf_le_totalDegree _ _).trans
+        (hprod ▸ totalDegree_implicitTerm_le α hD (mem_range_succ_iff.mp hm))), hprod]
   unfold implicitSeriesNodesFormula
-  rw [SPFormula.polynomial_subsetLowPartNodes nodes univ hraw_deg d, subsetLowPart_univ]
-  congr 1
-  rw [SPFormula.polynomial_sumOn]
-  refine sum_congr rfl fun m hm => ?_
-  rw [hterm_poly m hm]
-  dsimp only
-  split_ifs <;> simp
+  rw [SPFormula.polynomial_subsetLowPartNodes nodes univ
+    (hraw.symm ▸ subsetDegree_implicitRawSum_le c α hD) d, subsetLowPart_univ, hraw]
 
 /-- Correctness of `implicitSeriesNodesCircuit`. -/
 theorem polynomial_implicitSeriesNodesCircuit {K : Type*} [Field K] {n : ℕ}
@@ -490,101 +435,44 @@ theorem polynomial_implicitSeriesNodesCircuit {K : Type*} [Field K] {n : ℕ}
             (polyHasseDerivLast q C_in.polynomial *
               (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) -
                 C_in.polynomial) ^ m)).coeff z.toNat) := by
-  set nodesD : Fin (D + 1) ↪ K :=
-    (Fin.castLEEmb (le_nodes_bound D q e M_max)).trans nodes
-  set Dy : SPCircuit K (n + 1) := SPCircuit.hasseDerivLastNodes nodesD q C_in
-  set yPow : SPCircuit K (n + 1) :=
-    SPCircuit.prodOn (range (q * e)) fun _ => SPCircuit.input (Fin.last n)
-  set A : SPCircuit K (n + 1) := SPCircuit.add ![α, -1] ![yPow, C_in]
-  have hDy_poly : Dy.polynomial = polyHasseDerivLast q C_in.polynomial := by
-    apply (lastVariableEquiv K n).injective
-    rw [SPCircuit.lastVariableEquiv_hasseDerivLastNodes nodesD q
-        ((degreeOf_le_totalDegree _ _).trans hD),
-      lastVariableEquiv_polyHasseDerivLast]
-  have hyPow_poly : yPow.polynomial = MvPolynomial.X (Fin.last n) ^ (q * e) := by
-    simp [yPow, SPCircuit.polynomial_prodOn]
-  have hA_poly : A.polynomial =
+  set nodesD : Fin (D + 1) ↪ K := (Fin.castLEEmb (le_nodes_bound D q e M_max)).trans nodes
+  set Dy := SPCircuit.hasseDerivLastNodes nodesD q C_in
+  set A := SPCircuit.add ![α, -1]
+    ![SPCircuit.prodOn (range (q * e)) fun _ => SPCircuit.input (Fin.last n), C_in]
+  have hDy : Dy.polynomial = polyHasseDerivLast q C_in.polynomial :=
+    (lastVariableEquiv K n).injective <| by
+      rw [SPCircuit.lastVariableEquiv_hasseDerivLastNodes nodesD q
+          ((degreeOf_le_totalDegree _ _).trans hD), lastVariableEquiv_polyHasseDerivLast]
+  have hA : A.polynomial =
       MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - C_in.polynomial := by
-    simp [A, hyPow_poly, Fin.sum_univ_two, sub_eq_add_neg]
-  have hA_deg : A.polynomial.totalDegree ≤ D + q * e := by
-    rw [hA_poly]
-    exact totalDegree_shiftPow_sub_le α hD
-  have hDy_deg : Dy.polynomial.totalDegree ≤ D := by
-    rw [hDy_poly]
-    exact ((totalDegree_polyHasseDerivLast_le q C_in.polynomial).trans (Nat.sub_le _ _)).trans hD
-  have hterm_poly (m : ℕ) (hm : m ∈ range (M_max + 1)) :
-      (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
-        if z < 0 then (SPCircuit.const 0 : SPCircuit K n)
-        else SPCircuit.coeffLastNodes nodes z.toNat
-          (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A])).polynomial =
-      (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
-        if z < 0 then 0
-        else (lastVariableEquiv K n
-          (polyHasseDerivLast q C_in.polynomial *
-            (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) -
-              C_in.polynomial) ^ m)).coeff z.toNat) := by
-    have hm_le : m ≤ M_max := mem_range_succ_iff.mp hm
-    dsimp only
-    split_ifs with hz
-    · simp
-    · have hprod_poly : (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A]).polynomial =
-          Dy.polynomial * A.polynomial ^ m := by
-        simp [Fin.prod_univ_two, SPCircuit.polynomial_prodOn]
-      have hprod_deg :
-          (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A]).polynomial.totalDegree ≤
-          (D + q * e + 1) * (M_max + 1) := by
-        rw [hprod_poly]
-        refine (totalDegree_mul _ _).trans ?_
-        have hpow_deg : (A.polynomial ^ m).totalDegree ≤ m * (D + q * e) :=
-          (totalDegree_pow _ _).trans (Nat.mul_le_mul_left m hA_deg)
-        have hmul_le : m * (D + q * e) ≤ M_max * (D + q * e) :=
-          Nat.mul_le_mul_right _ hm_le
-        calc Dy.polynomial.totalDegree + (A.polynomial ^ m).totalDegree
-            ≤ D + M_max * (D + q * e) := Nat.add_le_add hDy_deg (hpow_deg.trans hmul_le)
-          _ ≤ (D + q * e + 1) * (M_max + 1) := by
-              have : (D + q * e + 1) * (M_max + 1) =
-                  M_max * (D + q * e) + M_max + D + q * e + 1 := by ring
-              omega
-      rw [SPCircuit.polynomial_coeffLastNodes nodes
-        ((degreeOf_le_totalDegree _ _).trans hprod_deg), hprod_poly, hDy_poly, hA_poly]
-  have hraw_deg : ∀ s ∈ (SPCircuit.sumOn (range (M_max + 1)) c fun m =>
+    simp [A, SPCircuit.polynomial_prodOn, Fin.sum_univ_two, sub_eq_add_neg]
+  have hraw : (SPCircuit.sumOn (range (M_max + 1)) c fun m =>
       let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
       if z < 0 then SPCircuit.const 0
       else SPCircuit.coeffLastNodes nodes z.toNat
-        (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A])).polynomial.support,
-      subsetDegree univ s ≤ (D + q * e + 1) * (M_max + 1) := by
-    intro s hs
-    rw [subsetDegree_univ]
-    refine (le_totalDegree hs).trans ?_
+        (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A])).polynomial =
+      ∑ m ∈ range (M_max + 1),
+        let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
+        if z < 0 then 0
+        else MvPolynomial.C (c m) *
+          (lastVariableEquiv K n
+            (polyHasseDerivLast q C_in.polynomial *
+              (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) -
+                C_in.polynomial) ^ m)).coeff z.toNat := by
     rw [SPCircuit.polynomial_sumOn]
-    refine totalDegree_finsetSum_le fun m hm => ?_
-    refine (totalDegree_mul _ _).trans ?_
-    rw [totalDegree_C, zero_add, hterm_poly m hm]
+    refine sum_congr rfl fun m hm => ?_
     dsimp only
-    split_ifs with hz
+    split_ifs
     · simp
-    · refine (totalDegree_coeff_lastVariableEquiv_le _ _).trans ?_
-      rw [← hDy_poly, ← hA_poly]
-      refine (totalDegree_mul _ _).trans ?_
-      have hpow_deg : (A.polynomial ^ m).totalDegree ≤ m * (D + q * e) :=
-        (totalDegree_pow _ _).trans (Nat.mul_le_mul_left m hA_deg)
-      have hm_le : m ≤ M_max := mem_range_succ_iff.mp hm
-      have hmul_le : m * (D + q * e) ≤ M_max * (D + q * e) :=
-        Nat.mul_le_mul_right _ hm_le
-      calc Dy.polynomial.totalDegree + (A.polynomial ^ m).totalDegree
-          ≤ D + M_max * (D + q * e) := Nat.add_le_add hDy_deg (hpow_deg.trans hmul_le)
-        _ ≤ (D + q * e + 1) * (M_max + 1) := by
-            have : (D + q * e + 1) * (M_max + 1) =
-                M_max * (D + q * e) + M_max + D + q * e + 1 := by ring
-            omega
+    · have hprod : (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A]).polynomial =
+          polyHasseDerivLast q C_in.polynomial *
+            (MvPolynomial.C α * MvPolynomial.X (Fin.last n) ^ (q * e) - C_in.polynomial) ^ m := by
+        simp [Fin.prod_univ_two, SPCircuit.polynomial_prodOn, hDy, hA]
+      rw [SPCircuit.polynomial_coeffLastNodes nodes ((degreeOf_le_totalDegree _ _).trans
+        (hprod ▸ totalDegree_implicitTerm_le α hD (mem_range_succ_iff.mp hm))), hprod]
   unfold implicitSeriesNodesCircuit
-  rw [SPCircuit.polynomial_subsetLowPartNodes nodes univ hraw_deg d, subsetLowPart_univ]
-  congr 1
-  rw [SPCircuit.polynomial_sumOn]
-  refine sum_congr rfl fun m hm => ?_
-  rw [hterm_poly m hm]
-  dsimp only
-  split_ifs <;> simp
+  rw [SPCircuit.polynomial_subsetLowPartNodes nodes univ
+    (hraw.symm ▸ subsetDegree_implicitRawSum_le c α hD) d, subsetLowPart_univ, hraw]
 
 /-- Product-depth bound for `implicitSeriesNodesFormula`. -/
 theorem productDepth_implicitSeriesNodesFormula_le {K : Type*} [Field K] {n : ℕ}
@@ -627,32 +515,22 @@ theorem nodeCount_implicitSeriesNodesFormula_le {K : Type*} [Field K] {n : ℕ}
     Nat.le_mul_of_pos_left _ (by omega)
   let R0 := (D + q * e + 1) * (M_max + 1) + 2
   have hF1 : 1 ≤ F_in.nodeCount := Formula.nodeCount_pos F_in
-  have hDR : D + 2 ≤ R0 := by omega
-  have hqeR : q * e + 1 ≤ R0 := by omega
-  have hMR : M_max + 1 ≤ R0 := by omega
-  have hnodes_le : (D + q * e + 1) * (M_max + 1) + 1 ≤ R0 := by omega
-  have hR3 : 3 ≤ R0 := by omega
+  have hR_bds : D + 2 ≤ R0 ∧ q * e + 1 ≤ R0 ∧ M_max + 1 ≤ R0 ∧
+      (D + q * e + 1) * (M_max + 1) + 1 ≤ R0 ∧ 3 ≤ R0 := by omega
   change (implicitSeriesNodesFormula q e M_max d D c α nodes F_in).nodeCount ≤
     24 * R0 ^ 5 * F_in.nodeCount
-  generalize (R0 : ℕ) = R at hDR hqeR hMR hnodes_le hR3 ⊢
+  generalize (R0 : ℕ) = R at hR_bds ⊢
+  obtain ⟨hDR, hqeR, hMR, hnodes_le, hR3⟩ := hR_bds
   let nodesD : Fin (D + 1) ↪ K := (Fin.castLEEmb (le_nodes_bound D q e M_max)).trans nodes
   let Dy := SPFormula.hasseDerivLastNodes nodesD q F_in
   let yPow := SPFormula.prodOn (range (q * e)) fun _ => (Formula.input (Fin.last n) : SPFormula K _)
   let A := SPFormula.add ![α, -1] ![yPow, F_in]
-  have hDy : Dy.nodeCount ≤ 3 * R * F_in.nodeCount := by
-    refine (SPFormula.nodeCount_hasseDerivLastNodes_le nodesD q F_in).trans ?_
-    calc 3 * (D + 1) * F_in.nodeCount + 1
-        ≤ 3 * (D + 1) * F_in.nodeCount + F_in.nodeCount := Nat.add_le_add_left hF1 _
-      _ = (3 * (D + 1) + 1) * F_in.nodeCount := by ring
-      _ ≤ (3 * R) * F_in.nodeCount := Nat.mul_le_mul_right _ (by omega)
-  have hyPow : yPow.nodeCount ≤ R := by
-    simp only [yPow, SPFormula.nodeCount_prodOn, Formula.nodeCount_input, sum_const,
-      card_range, smul_eq_mul, mul_one]
-    omega
+  have hDy : Dy.nodeCount ≤ 3 * R * F_in.nodeCount :=
+    (SPFormula.nodeCount_hasseDerivLastNodes_le nodesD q F_in).trans (by nlinarith)
   have hA : A.nodeCount ≤ 2 * R * F_in.nodeCount := by
-    have ha_eq : A.nodeCount = yPow.nodeCount + F_in.nodeCount + 1 := by
-      simp [A, SPFormula.add, Formula.nodeCount_gate, Fin.sum_univ_two]
-    rw [ha_eq]
+    have ha_eq : A.nodeCount = q * e + 1 + F_in.nodeCount + 1 := by
+      simp [A, yPow, SPFormula.add, Formula.nodeCount_gate, Fin.sum_univ_two,
+        SPFormula.nodeCount_prodOn]
     nlinarith
   have hterm : ∀ m ∈ range (M_max + 1),
       (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
@@ -661,8 +539,7 @@ theorem nodeCount_implicitSeriesNodesFormula_le {K : Type*} [Field K] {n : ℕ}
           (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A])).nodeCount ≤
       6 * R ^ 3 * F_in.nodeCount := by
     intro m hm
-    have hm_le : m ≤ M_max := mem_range_succ_iff.mp hm
-    have hmR : m ≤ R := by omega
+    have hmR : m ≤ R := (mem_range_succ_iff.mp hm).trans (by omega)
     dsimp only
     split_ifs
     · simp only [SPFormula.zero, Formula.nodeCount_gate, univ_eq_empty, sum_empty, zero_add]
@@ -673,43 +550,27 @@ theorem nodeCount_implicitSeriesNodesFormula_le {K : Type*} [Field K] {n : ℕ}
         rw [SPFormula.mul, Formula.nodeCount_gate, Fin.sum_univ_two]
         dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one]
         rw [SPFormula.nodeCount_prodOn, sum_const, card_range, smul_eq_mul]
-        have h1 : m * A.nodeCount ≤ R * (2 * R * F_in.nodeCount) := Nat.mul_le_mul hmR hA
-        nlinarith
-      refine (Nat.add_le_add (Nat.mul_le_mul hnodes_le hmul_nc) ?_).trans_eq
-        (show R * (5 * R ^ 2 * F_in.nodeCount) + R ^ 3 * F_in.nodeCount =
-          6 * R ^ 3 * F_in.nodeCount by ring)
-      nlinarith [Nat.one_le_pow 3 R (by omega)]
+        nlinarith [Nat.mul_le_mul hmR hA]
+      nlinarith [Nat.mul_le_mul hnodes_le hmul_nc, Nat.one_le_pow 3 R (by omega)]
   unfold implicitSeriesNodesFormula
   refine (SPFormula.nodeCount_subsetLowPartNodes_le _ _ _ _).trans ?_
   rw [SPFormula.nodeCount_sumOn]
+  have hs : (∑ m ∈ range (M_max + 1),
+      (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
+        if z < 0 then (SPFormula.zero : SPFormula K n)
+        else SPFormula.coeffLastNodes nodes z.toNat
+          (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A])).nodeCount) ≤
+      6 * R ^ 4 * F_in.nodeCount :=
+    ((sum_le_sum hterm).trans_eq (by rw [sum_const, card_range, smul_eq_mul])).trans
+      ((Nat.mul_le_mul_right _ hMR).trans_eq (by ring))
   have hsum : (∑ m ∈ range (M_max + 1),
       (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
         if z < 0 then (SPFormula.zero : SPFormula K n)
         else SPFormula.coeffLastNodes nodes z.toNat
           (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A])).nodeCount) + 1 ≤
       7 * R ^ 4 * F_in.nodeCount := by
-    have hs1 : ∑ m ∈ range (M_max + 1),
-        (let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
-          if z < 0 then (SPFormula.zero : SPFormula K n)
-          else SPFormula.coeffLastNodes nodes z.toNat
-            (SPFormula.mul ![Dy, SPFormula.prodOn (range m) fun _ => A])).nodeCount ≤
-        (M_max + 1) * (6 * R ^ 3 * F_in.nodeCount) := by
-      calc _ ≤ ∑ _m ∈ range (M_max + 1), (6 * R ^ 3 * F_in.nodeCount) := sum_le_sum hterm
-        _ = (M_max + 1) * (6 * R ^ 3 * F_in.nodeCount) := by
-          rw [sum_const, card_range, smul_eq_mul]
-    have hs2 : (M_max + 1) * (6 * R ^ 3 * F_in.nodeCount) ≤ 6 * R ^ 4 * F_in.nodeCount := by
-      calc (M_max + 1) * (6 * R ^ 3 * F_in.nodeCount)
-          ≤ R * (6 * R ^ 3 * F_in.nodeCount) := Nat.mul_le_mul_right _ hMR
-        _ = 6 * R ^ 4 * F_in.nodeCount := by ring
-    exact (Nat.add_le_add (hs1.trans hs2)
-      (by nlinarith [Nat.one_le_pow 4 R (by omega)] : 1 ≤ R ^ 4 * F_in.nodeCount)).trans_eq
-      (by ring)
-  have h3R : 3 * ((D + q * e + 1) * (M_max + 1) + 1) ≤ 3 * R :=
-    Nat.mul_le_mul_left 3 hnodes_le
-  refine (Nat.add_le_add (Nat.mul_le_mul h3R hsum) ?_).trans_eq
-    (show (3 * R) * (7 * R ^ 4 * F_in.nodeCount) + 3 * R ^ 5 * F_in.nodeCount =
-      24 * R ^ 5 * F_in.nodeCount by ring)
-  nlinarith [Nat.one_le_pow 5 R (by omega)]
+    nlinarith [Nat.one_le_pow 4 R (by omega)]
+  nlinarith [Nat.mul_le_mul (Nat.mul_le_mul_left 3 hnodes_le) hsum, Nat.one_le_pow 5 R (by omega)]
 
 /-- Product-depth bound for `implicitSeriesNodesCircuit`. -/
 theorem productDepth_implicitSeriesNodesCircuit_le {K : Type*} [Field K] {n : ℕ}
@@ -800,11 +661,9 @@ theorem wireSize_implicitSeriesNodesCircuit_le {K : Type*} [Field K] {n : ℕ}
   have hDy : Dy.wireSize ≤ 8 * R ^ 3 * C_in.wireSize := by
     have h1 := SPCircuit.wireSize_hasseDerivLastNodes_le
       ((Fin.castLEEmb (le_nodes_bound D q e M_max)).trans nodes) q C_in
-    have hn2 : 6 * (n + 2) ^ 2 ≤ 6 * R ^ 2 := Nat.mul_le_mul_left 6 (Nat.pow_le_pow_left hnR 2)
     have hstep : C_in.wireSize + 6 * (n + 2) ^ 2 ≤ 7 * R ^ 2 * C_in.wireSize := by
-      nlinarith [Nat.one_le_pow 2 R (by omega)]
-    have hmul := Nat.mul_le_mul hDR hstep
-    nlinarith [hR_pow 3 (by omega)]
+      nlinarith [Nat.pow_le_pow_left hnR 2, Nat.one_le_pow 2 R (by omega)]
+    nlinarith [Nat.mul_le_mul hDR hstep, hR_pow 3 (by omega)]
   have hA : A.wireSize ≤ 4 * R ^ 2 * C_in.wireSize := by
     have hyPow : yPow.wireSize ≤ 2 * R ^ 2 := by
       have h1 := SPCircuit.wireSize_prodOn_le (range (q * e))
@@ -835,27 +694,24 @@ theorem wireSize_implicitSeriesNodesCircuit_le {K : Type*} [Field K] {n : ℕ}
             ((Nat.mul_le_mul_right _ hmR).trans_eq (by ring))
         rw [card_range]
         linarith [hR_pow 3 (by omega)]
-      have hmulC : (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A]).wireSize ≤
-          14 * R ^ 3 * C_in.wireSize := by
-        have h1 := SPCircuit.wireSize_mul_le ![Dy, SPCircuit.prodOn (range m) fun _ => A]
-        simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one] at h1
-        linarith [hR_pow 3 (by omega)]
+      have hmulC := SPCircuit.wireSize_mul_le ![Dy, SPCircuit.prodOn (range m) fun _ => A]
+      simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one] at hmulC
       have hinner : (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A]).wireSize +
           (n + 1) ^ 2 + n ≤ 15 * R ^ 3 * C_in.wireSize := by
-        have h1 : (n + 1) ^ 2 ≤ R ^ 2 := Nat.pow_le_pow_left (by omega) 2
-        have h2 : (n + 1) ^ 2 + n ≤ R ^ 3 * C_in.wireSize :=
-          ((by nlinarith : (n + 1) ^ 2 + n ≤ 2 * R ^ 2).trans
-            ((Nat.mul_le_mul_right _ (by omega : 2 ≤ R)).trans_eq (by ring))).trans
-            (Nat.mul_le_mul_left _ hW1)
-        linarith
+        have h2 : (n + 1) ^ 2 + n ≤ R ^ 3 * C_in.wireSize := by
+          have : (n + 1) ^ 2 + n ≤ 2 * R ^ 2 := by
+            nlinarith [Nat.pow_le_pow_left (by omega : n + 1 ≤ R) 2]
+          nlinarith [Nat.mul_le_mul_right (R ^ 2) (by omega : 2 ≤ R),
+            Nat.mul_le_mul_left (R ^ 3) hW1]
+        linarith [hR_pow 3 (by omega)]
       nlinarith [Nat.mul_le_mul hnodes_le hinner, hR_pow 4 (by omega)]
   refine (SPCircuit.wireSize_subsetLowPartNodes_le _ _ _ _).trans ?_
-  set RS := SPCircuit.sumOn (range (M_max + 1)) c fun m =>
+  have hraw : (SPCircuit.sumOn (range (M_max + 1)) c fun m =>
       let z : ℤ := (q : ℤ) * ((e : ℤ) * ((m : ℤ) + 1) - 2)
       if z < 0 then SPCircuit.const 0
       else SPCircuit.coeffLastNodes nodes z.toNat
-        (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A])
-  have hraw : RS.wireSize ≤ 17 * R ^ 5 * C_in.wireSize := by
+        (SPCircuit.mul ![Dy, SPCircuit.prodOn (range m) fun _ => A])).wireSize ≤
+      17 * R ^ 5 * C_in.wireSize := by
     refine (SPCircuit.wireSize_sumOn_le _ _ _).trans ?_
     have hs : ∑ m ∈ range (M_max + 1), _ ≤ 16 * R ^ 5 * C_in.wireSize :=
       ((sum_le_sum hterm).trans_eq (by rw [sum_const, card_range, smul_eq_mul])).trans
@@ -866,9 +722,9 @@ theorem wireSize_implicitSeriesNodesCircuit_le {K : Type*} [Field K] {n : ℕ}
     ((Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (by omega) 2)).trans
       (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_right (by omega) (by omega)))).trans
       ((mul_one _).symm.le.trans (Nat.mul_le_mul_left _ hW1))
-  have hmul_out := Nat.mul_le_mul hnodes_le (show RS.wireSize + 4 * (n + 1) ^ 2 ≤
-    21 * R ^ 5 * C_in.wireSize by linarith)
-  nlinarith [hR_pow 6 (by omega)]
+  have hmul_out := Nat.mul_le_mul hnodes_le
+    (show _ + 4 * (n + 1) ^ 2 ≤ 21 * R ^ 5 * C_in.wireSize by linarith)
+  nlinarith [hmul_out, hR_pow 6 (by omega)]
 
 private theorem sum_implicit_root_simple_eq {F : Type*} [Field F] {n : ℕ} (d : ℕ)
     (P : MvPolynomial (Fin (n + 1)) F) (α : F) :
@@ -895,55 +751,55 @@ private theorem sum_implicit_root_simple_eq {F : Type*} [Field F] {n : ℕ} (d :
   have hz_nat : (((1 : ℕ) : ℤ) * (((1 : ℕ) : ℤ) * ((m : ℤ) + 1) - 2)).toNat = m - 1 := by omega
   rw [ite_eq_right hz_nn, hz_nat, mul_one, pow_one]
 
-/-- Constant-depth `SPFormula` closure for simple implicit power-series roots in zero or large
-characteristic. -/
+/-- Constant-depth `SPFormula` closure for simple implicit power-series roots over any field
+admitting `(D + 2) * (2 * d + 1) + 1` distinct evaluation nodes. -/
 theorem exists_spFormula_implicit_root {F : Type*} [Field F] {n d D : ℕ}
-    (hchar : CharZeroOrGt F ((D + 2) * (2 * d + 1)))
+    (nodes : Fin ((D + 2) * (2 * d + 1) + 1) ↪ F)
     (F_in : SPFormula F (n + 1)) (hD : F_in.polynomial.totalDegree ≤ D)
-    {φ : MvPowerSeries (Fin n) F} {α : F}
+    {φ : MvPowerSeries (Fin n) F}
     (hφ0 : MvPowerSeries.constantCoeff φ = 0)
     (hroot : MvPolynomial.aeval (Fin.lastCases φ MvPowerSeries.X) F_in.polynomial = 0)
-    (hα_eq : MvPolynomial.constantCoeff (MvPolynomial.pderiv (Fin.last n) F_in.polynomial) = α)
-    (hα : α ≠ 0) :
+    (hα : MvPolynomial.constantCoeff (MvPolynomial.pderiv (Fin.last n) F_in.polynomial) ≠ 0) :
     ∃ F_out : SPFormula F n,
       F_out.polynomial = MvPowerSeries.truncTotal (d + 1) φ ∧
       F_out.productDepth ≤ F_in.productDepth + 3 ∧
       F_out.nodeCount ≤ 24 * ((D + 2) * (2 * d + 1) + 2) ^ 5 * F_in.nodeCount := by
-  have nodes : Fin ((D + 1 * 1 + 1) * (2 * d + 1) + 1) ↪ F :=
-    hchar.natNodes (by simp)
+  let α : F := MvPolynomial.constantCoeff (MvPolynomial.pderiv (Fin.last n) F_in.polynomial)
+  let nodes' : Fin ((D + 1 * 1 + 1) * (2 * d + 1) + 1) ↪ F :=
+    (Fin.castLEEmb (by simp only [mul_one]; exact le_rfl)).trans nodes
   let c : ℕ → F := fun m => (α ^ (m + 1))⁻¹
-  refine ⟨implicitSeriesNodesFormula 1 1 (2 * d) d D c α nodes F_in, ?_,
-    productDepth_implicitSeriesNodesFormula_le 1 1 (2 * d) d D c α nodes F_in,
-    by simpa using nodeCount_implicitSeriesNodesFormula_le 1 1 (2 * d) d D c α nodes F_in⟩
-  rw [polynomial_implicitSeriesNodesFormula 1 1 (2 * d) d D c α nodes hD,
-    truncTotal_implicit_root_eq_sum hφ0 hroot hα_eq hα (d := d) (N := 2 * d) le_rfl,
+  refine ⟨implicitSeriesNodesFormula 1 1 (2 * d) d D c α nodes' F_in, ?_,
+    productDepth_implicitSeriesNodesFormula_le 1 1 (2 * d) d D c α nodes' F_in,
+    by simpa using nodeCount_implicitSeriesNodesFormula_le 1 1 (2 * d) d D c α nodes' F_in⟩
+  rw [polynomial_implicitSeriesNodesFormula 1 1 (2 * d) d D c α nodes' hD,
+    truncTotal_implicit_root_eq_sum hφ0 hroot rfl hα (d := d) (N := 2 * d) le_rfl,
     polyHasseDerivLast_one]
   exact congrArg (truncateTotalDegree d) (sum_implicit_root_simple_eq d F_in.polynomial α)
 
-/-- Constant-depth `SPCircuit` closure for simple implicit power-series roots in zero or large
-characteristic. -/
+/-- Constant-depth `SPCircuit` closure for simple implicit power-series roots over any field
+admitting `(D + 2) * (2 * d + 1) + 1` distinct evaluation nodes. -/
 theorem exists_spCircuit_implicit_root {F : Type*} [Field F] {n d D : ℕ}
-    (hchar : CharZeroOrGt F ((D + 2) * (2 * d + 1)))
+    (nodes : Fin ((D + 2) * (2 * d + 1) + 1) ↪ F)
     (C_in : SPCircuit F (n + 1)) (hD : C_in.polynomial.totalDegree ≤ D)
-    {φ : MvPowerSeries (Fin n) F} {α : F}
+    {φ : MvPowerSeries (Fin n) F}
     (hφ0 : MvPowerSeries.constantCoeff φ = 0)
     (hroot : MvPolynomial.aeval (Fin.lastCases φ MvPowerSeries.X) C_in.polynomial = 0)
-    (hα_eq : MvPolynomial.constantCoeff (MvPolynomial.pderiv (Fin.last n) C_in.polynomial) = α)
-    (hα : α ≠ 0) :
+    (hα : MvPolynomial.constantCoeff (MvPolynomial.pderiv (Fin.last n) C_in.polynomial) ≠ 0) :
     ∃ C_out : SPCircuit F n,
       C_out.polynomial = MvPowerSeries.truncTotal (d + 1) φ ∧
       C_out.productDepth ≤ C_in.productDepth + 3 ∧
       C_out.depth ≤ C_in.depth + 11 ∧
       C_out.wireSize ≤ 24 * ((D + 2) * (2 * d + 1) + n + 3) ^ 6 * C_in.wireSize := by
-  have nodes : Fin ((D + 1 * 1 + 1) * (2 * d + 1) + 1) ↪ F :=
-    hchar.natNodes (by simp)
+  let α : F := MvPolynomial.constantCoeff (MvPolynomial.pderiv (Fin.last n) C_in.polynomial)
+  let nodes' : Fin ((D + 1 * 1 + 1) * (2 * d + 1) + 1) ↪ F :=
+    (Fin.castLEEmb (by simp only [mul_one]; exact le_rfl)).trans nodes
   let c : ℕ → F := fun m => (α ^ (m + 1))⁻¹
-  refine ⟨implicitSeriesNodesCircuit 1 1 (2 * d) d D c α nodes C_in, ?_,
-    productDepth_implicitSeriesNodesCircuit_le 1 1 (2 * d) d D c α nodes C_in,
-    depth_implicitSeriesNodesCircuit_le 1 1 (2 * d) d D c α nodes C_in,
-    by simpa using wireSize_implicitSeriesNodesCircuit_le 1 1 (2 * d) d D c α nodes C_in⟩
-  rw [polynomial_implicitSeriesNodesCircuit 1 1 (2 * d) d D c α nodes hD,
-    truncTotal_implicit_root_eq_sum hφ0 hroot hα_eq hα (d := d) (N := 2 * d) le_rfl,
+  refine ⟨implicitSeriesNodesCircuit 1 1 (2 * d) d D c α nodes' C_in, ?_,
+    productDepth_implicitSeriesNodesCircuit_le 1 1 (2 * d) d D c α nodes' C_in,
+    depth_implicitSeriesNodesCircuit_le 1 1 (2 * d) d D c α nodes' C_in,
+    by simpa using wireSize_implicitSeriesNodesCircuit_le 1 1 (2 * d) d D c α nodes' C_in⟩
+  rw [polynomial_implicitSeriesNodesCircuit 1 1 (2 * d) d D c α nodes' hD,
+    truncTotal_implicit_root_eq_sum hφ0 hroot rfl hα (d := d) (N := 2 * d) le_rfl,
     polyHasseDerivLast_one]
   exact congrArg (truncateTotalDegree d) (sum_implicit_root_simple_eq d C_in.polynomial α)
 
@@ -953,9 +809,9 @@ theorem exists_spFormula_implicit_root_charP {F L : Type*} [Field F] {p : ℕ} [
     (hp : 0 < p) [Field L] [Infinite L] [Algebra F L] {n d D ℓ e : ℕ}
     (hpe : Nat.Coprime p e)
     (F_in : SPFormula F (n + 1)) (hD : F_in.polynomial.totalDegree ≤ D)
-    {Q : MvPowerSeries (Fin (n + 1)) L} {φ : MvPowerSeries (Fin n) L} {α : L}
+    {Q : MvPowerSeries (Fin (n + 1)) L} {φ : MvPowerSeries (Fin n) L}
     (hφ0 : MvPowerSeries.constantCoeff φ = 0)
-    (hQ0 : MvPowerSeries.constantCoeff Q = α) (hα : α ≠ 0)
+    (hQ0 : MvPowerSeries.constantCoeff Q ≠ 0)
     (hfac : ((MvPolynomial.map (algebraMap F L) F_in.polynomial) : MvPowerSeries (Fin (n + 1)) L) =
       (MvPowerSeries.X (Fin.last n) - MvPowerSeries.rename Fin.castSucc φ) ^ (p ^ ℓ * e) * Q) :
     ∃ F_out : SPFormula L n,
@@ -966,6 +822,7 @@ theorem exists_spFormula_implicit_root_charP {F L : Type*} [Field F] {p : ℕ} [
   have : CharP L p := charP_of_injective_algebraMap (algebraMap F L).injective p
   have hFL_deg : (F_in.mapScalars (algebraMap F L)).polynomial.totalDegree ≤ D :=
     SPFormula.polynomial_mapScalars (algebraMap F L) F_in ▸ (totalDegree_map_le _ _).trans hD
+  let α : L := MvPowerSeries.constantCoeff Q
   refine ⟨implicitSeriesNodesFormula (p ^ ℓ) e (2 * e * (d + p ^ ℓ)) d D
       (fun m => (e : L)⁻¹ * (α ^ (m + 1))⁻¹) α (Fin.valEmbedding.trans (Infinite.natEmbedding L))
       (F_in.mapScalars (algebraMap F L)),
@@ -974,7 +831,7 @@ theorem exists_spFormula_implicit_root_charP {F L : Type*} [Field F] {p : ℕ} [
     (nodeCount_implicitSeriesNodesFormula_le _ _ _ _ _ _ _ _ _).trans (by simp)⟩
   rw [polynomial_implicitSeriesNodesFormula (p ^ ℓ) e (2 * e * (d + p ^ ℓ)) d D _ α _ hFL_deg,
     SPFormula.polynomial_mapScalars]
-  exact (truncTotal_implicit_root_charP_eq_sum hp hpe hφ0 hQ0 hα hfac
+  exact (truncTotal_implicit_root_charP_eq_sum hp hpe hφ0 rfl hQ0 hfac
     (d := d) (N := 2 * e * (d + p ^ ℓ)) le_rfl).symm
 
 /-- Positive-characteristic constant-depth `SPCircuit` closure for implicit roots with
@@ -983,9 +840,9 @@ theorem exists_spCircuit_implicit_root_charP {F L : Type*} [Field F] {p : ℕ} [
     (hp : 0 < p) [Field L] [Infinite L] [Algebra F L] {n d D ℓ e : ℕ}
     (hpe : Nat.Coprime p e)
     (C_in : SPCircuit F (n + 1)) (hD : C_in.polynomial.totalDegree ≤ D)
-    {Q : MvPowerSeries (Fin (n + 1)) L} {φ : MvPowerSeries (Fin n) L} {α : L}
+    {Q : MvPowerSeries (Fin (n + 1)) L} {φ : MvPowerSeries (Fin n) L}
     (hφ0 : MvPowerSeries.constantCoeff φ = 0)
-    (hQ0 : MvPowerSeries.constantCoeff Q = α) (hα : α ≠ 0)
+    (hQ0 : MvPowerSeries.constantCoeff Q ≠ 0)
     (hfac : ((MvPolynomial.map (algebraMap F L) C_in.polynomial) : MvPowerSeries (Fin (n + 1)) L) =
       (MvPowerSeries.X (Fin.last n) - MvPowerSeries.rename Fin.castSucc φ) ^ (p ^ ℓ * e) * Q) :
     ∃ C_out : SPCircuit L n,
@@ -997,6 +854,7 @@ theorem exists_spCircuit_implicit_root_charP {F L : Type*} [Field F] {p : ℕ} [
   have : CharP L p := charP_of_injective_algebraMap (algebraMap F L).injective p
   have hCL_deg : (C_in.mapScalars (algebraMap F L)).polynomial.totalDegree ≤ D :=
     SPCircuit.polynomial_mapScalars (algebraMap F L) C_in ▸ (totalDegree_map_le _ _).trans hD
+  let α : L := MvPowerSeries.constantCoeff Q
   refine ⟨implicitSeriesNodesCircuit (p ^ ℓ) e (2 * e * (d + p ^ ℓ)) d D
       (fun m => (e : L)⁻¹ * (α ^ (m + 1))⁻¹) α (Fin.valEmbedding.trans (Infinite.natEmbedding L))
       (C_in.mapScalars (algebraMap F L)),
@@ -1006,21 +864,23 @@ theorem exists_spCircuit_implicit_root_charP {F L : Type*} [Field F] {p : ℕ} [
     (wireSize_implicitSeriesNodesCircuit_le _ _ _ _ _ _ _ _ _).trans (by simp)⟩
   rw [polynomial_implicitSeriesNodesCircuit (p ^ ℓ) e (2 * e * (d + p ^ ℓ)) d D _ α _ hCL_deg,
     SPCircuit.polynomial_mapScalars]
-  exact (truncTotal_implicit_root_charP_eq_sum hp hpe hφ0 hQ0 hα hfac
+  exact (truncTotal_implicit_root_charP_eq_sum hp hpe hφ0 rfl hQ0 hfac
     (d := d) (N := 2 * e * (d + p ^ ℓ)) le_rfl).symm
 
 end ImplicitRootCircuits
 
 section SanityChecks
 
-private example (nodes : Fin 3 ↪ ℚ) (H : MvPolynomial (Fin 4) ℚ) :
+private example :
+    let nodes : Fin 3 ↪ ℚ := ⟨fun i => (i : ℚ), fun _ _ h => Fin.ext (Nat.cast_injective h)⟩
+    let H : MvPolynomial (Fin 3) ℚ := X 0 * X 1 ^ 2 * X 2 ^ 2
     Approximates
       (∑ ij : Fin 3 × Fin 3,
         MvPolynomial.C (HahnSeries.single (-(2 * 2 : ℤ))
           (borderInterpWeight nodes ij.1 * borderInterpWeight nodes ij.2)) *
         evalLaurentLastTwo (nodes ij.1) (nodes ij.2) H)
       (bivarLastCoeff 2 2 H) :=
-  approximates_bivarBorderInterp nodes nodes H
+  approximates_bivarBorderInterp _ _ _
 
 private example (d : ℕ) :
     let F_in : SPFormula ℚ 2 := SPFormula.add ![1, -1] ![.input 1, .input 0]
@@ -1032,44 +892,84 @@ private example (d : ℕ) :
       C_out.polynomial = MvPowerSeries.truncTotal (d + 1) (MvPowerSeries.X (0 : Fin 1)) ∧
       C_out.productDepth ≤ C_in.productDepth + 3) := by
   intro F_in C_in
+  let nodes : Fin ((1 + 2) * (2 * d + 1) + 1) ↪ ℚ :=
+    ⟨fun i => (i : ℚ), fun _ _ h => Fin.ext (Nat.cast_injective h)⟩
   have hpoly : F_in.polynomial = MvPolynomial.X (1 : Fin 2) - MvPolynomial.X (0 : Fin 2) := by
     simp [F_in, SPFormula.polynomial_add, Fin.sum_univ_two, sub_eq_add_neg]
   have hD : F_in.polynomial.totalDegree ≤ 1 := by
     rw [hpoly]
-    exact (MvPolynomial.totalDegree_sub _ _).trans
-      (max_le (MvPolynomial.totalDegree_X _).le (MvPolynomial.totalDegree_X _).le)
+    total_degree
   have hφ0 : MvPowerSeries.constantCoeff (MvPowerSeries.X (0 : Fin 1) : MvPowerSeries (Fin 1) ℚ) =
       0 := MvPowerSeries.constantCoeff_X 0
   have hroot : MvPolynomial.aeval
       (Fin.lastCases (MvPowerSeries.X (0 : Fin 1) : MvPowerSeries (Fin 1) ℚ) MvPowerSeries.X)
       F_in.polynomial = 0 := by
     rw [hpoly, map_sub, MvPolynomial.aeval_X, MvPolynomial.aeval_X]
-    change MvPowerSeries.X (0 : Fin 1) - MvPowerSeries.X (0 : Fin 1) = 0
     exact sub_self _
-  have hα_eq : MvPolynomial.constantCoeff
-      (MvPolynomial.pderiv (Fin.last 1) F_in.polynomial) = (1 : ℚ) := by
-    rw [hpoly, map_sub]
-    have h1 : MvPolynomial.pderiv (Fin.last 1) (MvPolynomial.X (1 : Fin 2) : MvPolynomial (Fin 2) ℚ)
-        = 1 := MvPolynomial.pderiv_X_self _
-    have h0 : MvPolynomial.pderiv (Fin.last 1) (MvPolynomial.X (0 : Fin 2) : MvPolynomial (Fin 2) ℚ)
-        = 0 := MvPolynomial.pderiv_X_of_ne (by decide)
-    rw [h1, h0, sub_zero, map_one]
+  have hα : MvPolynomial.constantCoeff (MvPolynomial.pderiv (Fin.last 1) F_in.polynomial) ≠ 0 := by
+    rw [hpoly, map_sub, show (1 : Fin 2) = Fin.last 1 from rfl, MvPolynomial.pderiv_X_self,
+      MvPolynomial.pderiv_X_of_ne (by decide : (0 : Fin 2) ≠ Fin.last 1), sub_zero, map_one]
+    exact one_ne_zero
   refine ⟨?_, ?_⟩
-  · obtain ⟨F_out, hp, hd, _⟩ := exists_spFormula_implicit_root
-      (CharZeroOrGt.of_charZero ℚ _) F_in hD hφ0 hroot hα_eq one_ne_zero
+  · obtain ⟨F_out, hp, hd, _⟩ := exists_spFormula_implicit_root nodes F_in hD hφ0 hroot hα
     exact ⟨F_out, hp, hd⟩
-  · have hDC : C_in.polynomial.totalDegree ≤ 1 := by
-      simpa [C_in, SPCircuit.polynomial_toCircuit] using hD
-    have hrootC : MvPolynomial.aeval
-        (Fin.lastCases (MvPowerSeries.X (0 : Fin 1) : MvPowerSeries (Fin 1) ℚ) MvPowerSeries.X)
-        C_in.polynomial = 0 := by
-      simpa [C_in, SPCircuit.polynomial_toCircuit] using hroot
-    have hαC : MvPolynomial.constantCoeff
-        (MvPolynomial.pderiv (Fin.last 1) C_in.polynomial) = (1 : ℚ) := by
-      simpa [C_in, SPCircuit.polynomial_toCircuit] using hα_eq
-    obtain ⟨C_out, hp, hd, _, _⟩ := exists_spCircuit_implicit_root
-      (CharZeroOrGt.of_charZero ℚ _) C_in hDC hφ0 hrootC hαC one_ne_zero
+  · obtain ⟨C_out, hp, hd, _, _⟩ := exists_spCircuit_implicit_root nodes C_in
+      (by simpa [C_in, SPCircuit.polynomial_toCircuit] using hD) hφ0
+      (by simpa [C_in, SPCircuit.polynomial_toCircuit] using hroot)
+      (by simpa [C_in, SPCircuit.polynomial_toCircuit] using hα)
     exact ⟨C_out, hp, hd⟩
+
+private example (d : ℕ) :
+    letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    let F_in : SPFormula (ZMod 2) 2 :=
+      SPFormula.add ![1, 1] ![SPFormula.mul ![.input 1, .input 1],
+        SPFormula.mul ![.input 0, .input 0]]
+    let C_in : SPCircuit (ZMod 2) 2 := F_in.toCircuit
+    (∃ F_out : SPFormula (AlgebraicClosure (ZMod 2)) 1,
+      F_out.polynomial =
+        MvPowerSeries.truncTotal (d + 1) ((MvPowerSeries.X (0 : Fin 1)) ^ 2) ∧
+      F_out.productDepth ≤ F_in.productDepth + 3) ∧
+    (∃ C_out : SPCircuit (AlgebraicClosure (ZMod 2)) 1,
+      C_out.polynomial =
+        MvPowerSeries.truncTotal (d + 1) ((MvPowerSeries.X (0 : Fin 1)) ^ 2) ∧
+      C_out.productDepth ≤ C_in.productDepth + 3) := by
+  intro F_in C_in
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  let L := AlgebraicClosure (ZMod 2)
+  have hpoly : F_in.polynomial =
+      MvPolynomial.X (1 : Fin 2) ^ 2 + MvPolynomial.X (0 : Fin 2) ^ 2 := by
+    simp [F_in, SPFormula.polynomial_add, SPFormula.polynomial_mul, Fin.sum_univ_two,
+      Fin.prod_univ_two, pow_two]
+  have hD : F_in.polynomial.totalDegree ≤ 2 := by
+    rw [hpoly]
+    total_degree
+  have hfac : ((MvPolynomial.map (algebraMap (ZMod 2) L) F_in.polynomial) :
+        MvPowerSeries (Fin 2) L) =
+      (MvPowerSeries.X (Fin.last 1) -
+        MvPowerSeries.rename Fin.castSucc (MvPowerSeries.X (0 : Fin 1))) ^ (2 ^ 1 * 1) * 1 := by
+    have h2L : (2 : MvPowerSeries (Fin 2) L) = 0 := by
+      have hchar : CharP L 2 := charP_of_injective_algebraMap (algebraMap (ZMod 2) L).injective 2
+      simpa only [map_natCast, Nat.cast_ofNat, map_ofNat, map_zero] using
+        congrArg (MvPowerSeries.C (σ := Fin 2)) (CharP.cast_eq_zero L 2)
+    rw [hpoly, map_add, map_pow, map_pow, MvPolynomial.map_X, MvPolynomial.map_X,
+      MvPolynomial.coe_add, MvPolynomial.coe_pow, MvPolynomial.coe_pow, MvPolynomial.coe_X,
+      MvPolynomial.coe_X, MvPowerSeries.rename_X, mul_one, pow_one, mul_one]
+    change MvPowerSeries.X (Fin.last 1) ^ 2 + MvPowerSeries.X (0 : Fin 2) ^ 2 =
+      (MvPowerSeries.X (Fin.last 1) - MvPowerSeries.X (0 : Fin 2)) ^ 2
+    linear_combination MvPowerSeries.X (Fin.last 1) * MvPowerSeries.X (0 : Fin 2) * h2L
+  have hφ0 : MvPowerSeries.constantCoeff (MvPowerSeries.X (0 : Fin 1) : MvPowerSeries (Fin 1) L) =
+      0 := MvPowerSeries.constantCoeff_X 0
+  have hQ0 : MvPowerSeries.constantCoeff (1 : MvPowerSeries (Fin 2) L) ≠ 0 := by
+    simp
+  refine ⟨?_, ?_⟩
+  · obtain ⟨F_out, hp, hd, _⟩ := exists_spFormula_implicit_root_charP (p := 2) (ℓ := 1) (e := 1)
+      (by omega) (by decide) F_in hD hφ0 hQ0 hfac
+    exact ⟨F_out, by simpa using hp, hd⟩
+  · obtain ⟨C_out, hp, hd, _, _⟩ := exists_spCircuit_implicit_root_charP (p := 2) (ℓ := 1) (e := 1)
+      (by omega) (by decide) C_in
+      (by simpa [C_in, SPCircuit.polynomial_toCircuit] using hD) hφ0 hQ0
+      (by simpa [C_in, SPCircuit.polynomial_toCircuit] using hfac)
+    exact ⟨C_out, by simpa using hp, hd⟩
 
 end SanityChecks
 

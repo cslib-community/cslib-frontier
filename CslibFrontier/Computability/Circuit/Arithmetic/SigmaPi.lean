@@ -75,6 +75,8 @@ The encoding of the source's model, with edge constants on the sum gates and siz
   root-to-leaf path.
 * `Cslib.Circuits.Arithmetic.SPFormula.polynomial`: the polynomial computed formally.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSetMultilinear`: syntactically set-multilinear formulas.
+* `Cslib.Circuits.Arithmetic.sigmaPiMapOp`, `Cslib.Circuits.Arithmetic.sigmaPiMapHomomorphism`,
+  `Cslib.Circuits.Arithmetic.SPFormula.mapScalars`: signature and formula scalar-ring change.
 
 ## Main results
 
@@ -89,6 +91,8 @@ The encoding of the source's model, with edge constants on the sum gates and siz
   the set-multilinearity predicate.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSetMultilinear.isHomogeneous` (original): a
   set-multilinear formula on `S` computes a homogeneous polynomial of degree `#S`.
+* `Cslib.Circuits.Arithmetic.SPFormula.polynomial_mapScalars` and its `nodeCount`, `productDepth`,
+  and `depth` preservation lemmas.
 
 ## References
 
@@ -389,13 +393,13 @@ def sigmaPiMapOp {K L : Type*} (f : K → L) :
     | .const a => .const (f a)
   arity_eq op := by cases op <;> rfl
 
-/-- `sigmaPiMapOp φ` preserves the formal polynomial interpretation along a ring homomorphism
-`φ`. -/
-theorem sigmaPiMapOp_preserves {K L : Type*} [CommSemiring K] [CommSemiring L] {n : ℕ}
-    (φ : K →+* L) :
-    (sigmaPiMapOp φ).Preserves
-      (sigmaPiInterpretationWith K (MvPolynomial.C ∘ φ : K → MvPolynomial (Fin n) L))
-      (sigmaPiInterpretationWith L (MvPolynomial.C : L → MvPolynomial (Fin n) L)) :=
+/-- `sigmaPiMapOp f` preserves the `sigmaPiInterpretationWith` interpretation along any scalar map
+`f : K → L` and constant interpretation `constant : L → R`. -/
+theorem sigmaPiMapOp_preserves {K L R : Type*} [CommSemiring R]
+    (f : K → L) (constant : L → R) :
+    (sigmaPiMapOp f).Preserves
+      (sigmaPiInterpretationWith K (constant ∘ f))
+      (sigmaPiInterpretationWith L constant) :=
   ⟨fun op _ => by cases op <;> rfl⟩
 
 /-- `MvPolynomial.map φ` is an interpretation homomorphism for `sigmaPiInterpretationWith`. -/
@@ -418,7 +422,7 @@ computed polynomial. -/
 @[simp] theorem polynomial_mapScalars {K L : Type*} [CommSemiring K] [CommSemiring L] {n : ℕ}
     (φ : K →+* L) (F : SPFormula K n) :
     (F.mapScalars φ).polynomial = MvPolynomial.map φ F.polynomial := by
-  have := sigmaPiMapOp_preserves (n := n) φ
+  have := sigmaPiMapOp_preserves (φ : K → L) (MvPolynomial.C : L → MvPolynomial (Fin n) L)
   rw [mapScalars, polynomial,
     Formula.eval_mapOp (I := sigmaPiInterpretationWith K (MvPolynomial.C ∘ φ)), polynomial]
   exact ((F.map_eval (sigmaPiMapHomomorphism φ) X).trans
@@ -441,13 +445,8 @@ computed polynomial. -/
 /-- Scalar mapping preserves `depth`. -/
 @[simp] theorem depth_mapScalars {K L : Type*} {n : ℕ} (f : K → L) (F : SPFormula K n) :
     (F.mapScalars f).depth = F.depth := by
-  induction F with
-  | input _ => rfl
-  | gate op args ih =>
-    simp only [mapScalars] at ih ⊢
-    rw [Formula.mapOp_gate, Formula.depth_gate, Formula.depth_gate]
-    simp only [ih]
-    cases op <;> rfl
+  rw [← Formula.depthWith_one, mapScalars, Formula.depthWith_mapOp]
+  exact Formula.depthWith_one F
 
 end SPFormula
 
