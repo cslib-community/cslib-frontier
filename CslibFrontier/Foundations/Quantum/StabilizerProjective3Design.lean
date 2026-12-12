@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.Quantum.ClassicalShadows
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -237,44 +237,34 @@ private lemma card_submodules_step {n : ℕ} {I W : Submodule (ZMod 2) (PauliVec
     Nat.card { J : Submodule (ZMod 2) (PauliVec n) //
       I ≤ J ∧ J ≤ W ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 } =
       2 ^ (Module.finrank (ZMod 2) W - Module.finrank (ZMod 2) I) - 1 := by
-  let _ : Fintype { J : Submodule (ZMod 2) (PauliVec n) //
-    I ≤ J ∧ J ≤ W ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 } :=
-    Fintype.ofFinite _
+  let S := { J : Submodule (ZMod 2) (PauliVec n) //
+    I ≤ J ∧ J ≤ W ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 }
+  let _ : Fintype S := Fintype.ofFinite _
   let V : Finset (PauliVec n) := Finset.univ.filter fun v => v ∈ W ∧ v ∉ I
-  let g : { v : PauliVec n // v ∈ V } →
-      { J : Submodule (ZMod 2) (PauliVec n) //
-        I ≤ J ∧ J ≤ W ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 } :=
-    fun v =>
-      have hv : v.val ∈ W ∧ v.val ∉ I := by
-        simpa only [V, Finset.mem_filter, Finset.mem_univ, true_and] using v.property
-      ⟨I ⊔ Submodule.span (ZMod 2) ({v.val} : Set (PauliVec n)), le_sup_left,
-        sup_le hIW (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hv.1)),
-        finrank_sup_span_singleton I hv.2⟩
-  have hsum : V.card = Fintype.card { J : Submodule (ZMod 2) (PauliVec n) //
-      I ≤ J ∧ J ≤ W ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 } *
-      2 ^ Module.finrank (ZMod 2) I := by
-    have hV : V.card = (Finset.univ : Finset { v : PauliVec n // v ∈ V }).card := by
-      rw [Finset.card_univ, Fintype.card_coe]
-    rw [hV, Finset.card_eq_sum_card_fiberwise (f := g) fun _ _ => Finset.mem_univ _]
-    have hterm : ∀ J, (Finset.univ.filter fun v : { v : PauliVec n // v ∈ V } => g v = J).card =
-        2 ^ Module.finrank (ZMod 2) I := fun J => by
-      rw [← card_submodules_step_fiber J.property.1 J.property.2.1 J.property.2.2]
-      refine Finset.card_bij (fun v _ => v.val) ?_ (fun _ _ _ _ h => Subtype.ext h) ?_
-      · intro v hv
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
-        exact ⟨by simpa only [V, Finset.mem_filter, Finset.mem_univ, true_and] using v.property,
-          congrArg Subtype.val hv⟩
-      · intro v hv
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv
-        exact ⟨⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv.1⟩⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, Subtype.ext hv.2⟩, rfl⟩
-    simp_rw [hterm, Finset.sum_const, Finset.card_univ, smul_eq_mul]
-  have hle : Module.finrank (ZMod 2) I ≤ Module.finrank (ZMod 2) W := Submodule.finrank_mono hIW
+  let T : Finset (Submodule (ZMod 2) (PauliVec n)) :=
+    (Finset.univ : Finset S).map ⟨Subtype.val, Subtype.val_injective⟩
+  have hmaps : ∀ v ∈ V, I ⊔ Submodule.span (ZMod 2) ({v} : Set (PauliVec n)) ∈ T := by
+    intro v hv
+    obtain ⟨hvW, hvI⟩ := (Finset.mem_filter.mp hv).2
+    exact Finset.mem_map.mpr
+      ⟨⟨_, le_sup_left, sup_le hIW (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hvW)),
+        finrank_sup_span_singleton I hvI⟩, Finset.mem_univ _, rfl⟩
+  have hsum : V.card = T.card * 2 ^ Module.finrank (ZMod 2) I := by
+    rw [Finset.card_eq_sum_card_fiberwise hmaps]
+    have hterm : ∀ J ∈ T,
+        (V.filter fun v => I ⊔ Submodule.span (ZMod 2) ({v} : Set (PauliVec n)) = J).card =
+          2 ^ Module.finrank (ZMod 2) I := by
+      intro J hJ
+      obtain ⟨⟨_, hIJ, hJW, hdim⟩, _, rfl⟩ := Finset.mem_map.mp hJ
+      exact card_submodules_step_fiber hIJ hJW hdim
+    rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul]
   have hfact : 2 ^ Module.finrank (ZMod 2) W - 2 ^ Module.finrank (ZMod 2) I =
       (2 ^ (Module.finrank (ZMod 2) W - Module.finrank (ZMod 2) I) - 1) *
         2 ^ Module.finrank (ZMod 2) I := by
-    rw [Nat.sub_mul, one_mul, ← pow_add, Nat.sub_add_cancel hle]
-  rw [Nat.card_eq_fintype_card]
+    rw [Nat.sub_mul, one_mul, ← pow_add, Nat.sub_add_cancel (Submodule.finrank_mono hIW)]
+  have hTcard : T.card = Nat.card S := by
+    rw [Finset.card_map, Finset.card_univ, Nat.card_eq_fintype_card]
+  rw [hTcard] at hsum
   exact Nat.eq_of_mul_eq_mul_right (by positivity)
     (hsum.symm.trans ((card_sdiff_submodules hIW).trans hfact))
 
@@ -283,21 +273,18 @@ private lemma isIsotropic_of_le_sympOrth_of_finrank_succ {n : ℕ}
     (hIJ : I ≤ J) (hJW : J ≤ sympOrth I)
     (hdim : Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1) :
     IsIsotropic J := by
-  have hne : ¬ J ≤ I := fun hJI => by
-    have := Submodule.finrank_mono hJI; omega
   obtain ⟨v, hvJ, hvI⟩ : ∃ v ∈ J, v ∉ I := by
-    by_contra hall; push Not at hall; exact hne hall
-  have hJeq : I ⊔ Submodule.span (ZMod 2) ({v} : Set (PauliVec n)) = J :=
-    sup_span_singleton_eq_of_mem hIJ hdim hvJ hvI
-  rw [← hJeq, isIsotropic_iff]
+    by_contra hall; push Not at hall
+    have := Submodule.finrank_mono (show J ≤ I from hall); omega
+  rw [← sup_span_singleton_eq_of_mem hIJ hdim hvJ hvI, isIsotropic_iff]
   intro p hp q hq
-  rcases Submodule.mem_sup.mp hp with ⟨p₁, hp₁, p₂, hp₂, rfl⟩
-  rcases Submodule.mem_sup.mp hq with ⟨q₁, hq₁, q₂, hq₂, rfl⟩
+  rcases Submodule.mem_sup.mp hp with ⟨p₁, hp₁, _, hp₂, rfl⟩
+  rcases Submodule.mem_sup.mp hq with ⟨q₁, hq₁, _, hq₂, rfl⟩
   rcases Submodule.mem_span_singleton.mp hp₂ with ⟨cp, rfl⟩
   rcases Submodule.mem_span_singleton.mp hq₂ with ⟨cq, rfl⟩
-  rw [pauliSymp_add_left, pauliSymp_add_right, pauliSymp_add_right,
-    pauliSymp_smul_left, pauliSymp_smul_right, pauliSymp_smul_right, pauliSymp_smul_left,
-    hI hp₁ q₁ hq₁, pauliSymp_comm p₁ v, hJW hvJ p₁ hp₁, hJW hvJ q₁ hq₁, pauliSymp_self]
+  rw [pauliSymp_add_left, pauliSymp_add_right, pauliSymp_add_right, pauliSymp_smul_left,
+    pauliSymp_smul_right, pauliSymp_smul_right, pauliSymp_smul_left, hI hp₁ q₁ hq₁,
+    pauliSymp_comm p₁ v, hJW hvJ p₁ hp₁, hJW hvJ q₁ hq₁, pauliSymp_self]
   ring
 
 open scoped Classical in
@@ -307,21 +294,15 @@ private lemma card_lagrangian_step_in_lagrangian {n m : ℕ}
     Nat.card { J : { J : Submodule (ZMod 2) (PauliVec n) //
         I ≤ J ∧ J ≤ sympOrth I ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 } //
         J.val ≤ L.val.carrier } = 2 ^ (m + 1) - 1 := by
-  let A := { J : Submodule (ZMod 2) (PauliVec n) //
-    I ≤ J ∧ J ≤ sympOrth I ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 }
-  let C := { J : Submodule (ZMod 2) (PauliVec n) //
-    I ≤ J ∧ J ≤ L.val.carrier ∧ Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1 }
   have hC := card_submodules_step L.property
   rw [L.val.isLagrangian.2, show n - Module.finrank (ZMod 2) I = m + 1 by omega] at hC
-  rw [← hC]
-  refine Nat.card_congr
+  refine (Nat.card_congr
     { toFun := fun J => ⟨J.val.val, J.val.property.1, J.property, J.val.property.2.2⟩
-      invFun := fun J =>
-        have hJorth : J.val ≤ sympOrth I :=
-          J.property.2.1.trans (L.val.isLagrangian.1.trans (sympOrth_antitone L.property))
-        ⟨⟨J.val, J.property.1, hJorth, J.property.2.2⟩, J.property.2.1⟩
+      invFun := fun J => ⟨⟨J.val, J.property.1,
+        J.property.2.1.trans (L.val.isLagrangian.1.trans (sympOrth_antitone L.property)),
+        J.property.2.2⟩, J.property.2.1⟩
       left_inv := fun _ => Subtype.ext (Subtype.ext rfl)
-      right_inv := fun _ => Subtype.ext rfl }
+      right_inv := fun _ => Subtype.ext rfl }).trans hC
 
 open scoped Classical in
 private lemma card_isotropic_step_above {n m : ℕ} {I : Submodule (ZMod 2) (PauliVec n)}
@@ -347,7 +328,7 @@ private lemma card_lagrangian_containing_aux {n : ℕ} :
   induction d with
   | zero =>
     intro I hI hdim
-    have huniq : Unique { L : LagrangianSubspace n // I ≤ L.carrier } :=
+    have : Unique { L : LagrangianSubspace n // I ≤ L.carrier } :=
       { default := ⟨⟨I, ⟨hI, by omega⟩⟩, le_refl I⟩
         uniq := fun ⟨L, hIL⟩ => Subtype.ext <| LagrangianSubspace.ext <|
           (Submodule.eq_of_le_of_finrank_eq hIL (by rw [L.isLagrangian.2]; omega)).symm }
@@ -359,39 +340,29 @@ private lemma card_lagrangian_containing_aux {n : ℕ} :
     let B := { L : LagrangianSubspace n // I ≤ L.carrier }
     let _ : Fintype A := Fintype.ofFinite _
     let _ : Fintype B := Fintype.ofFinite _
-    have hpair1 : (∑ L : B, (Finset.univ.filter fun J : A => J.val ≤ L.val.carrier).card) =
-        Fintype.card B * (2 ^ (m + 1) - 1) := by
-      have hterm (L : B) : (Finset.univ.filter fun J : A => J.val ≤ L.val.carrier).card =
-          2 ^ (m + 1) - 1 := by
-        rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card]
-        exact card_lagrangian_step_in_lagrangian hdim L
-      simp_rw [hterm, Finset.sum_const, Finset.card_univ, smul_eq_mul]
-    have hpair2 : (∑ J : A, (Finset.univ.filter fun L : B => J.val ≤ L.val.carrier).card) =
-        Fintype.card A * lagrangianCount m := by
-      have hterm (J : A) : (Finset.univ.filter fun L : B => J.val ≤ L.val.carrier).card =
-          lagrangianCount m := by
+    let r : A → B → Prop := fun J L => J.val ≤ L.val.carrier
+    have hcount := Finset.card_mul_eq_card_mul r (s := Finset.univ) (t := Finset.univ)
+      (m := lagrangianCount m) (n := 2 ^ (m + 1) - 1)
+      (fun J _ => by
         have hih := ih J.val
           (isIsotropic_of_le_sympOrth_of_finrank_succ hI J.property.1 J.property.2.1 J.property.2.2)
           (by rw [J.property.2.2]; omega)
-        rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card, ← hih]
+        rw [Finset.bipartiteAbove, ← Fintype.card_subtype, ← Nat.card_eq_fintype_card, ← hih]
         exact Nat.card_congr
           { toFun := fun L => ⟨L.val.val, L.property⟩
             invFun := fun L => ⟨⟨L.val, J.property.1.trans L.property⟩, L.property⟩
             left_inv := fun _ => Subtype.ext (Subtype.ext rfl)
-            right_inv := fun _ => Subtype.ext rfl }
-      simp_rw [hterm, Finset.sum_const, Finset.card_univ, smul_eq_mul]
-    have hdouble : (∑ L : B, (Finset.univ.filter fun J : A => J.val ≤ L.val.carrier).card) =
-        ∑ J : A, (Finset.univ.filter fun L : B => J.val ≤ L.val.carrier).card := by
-      simp_rw [Finset.card_filter]; exact Finset.sum_comm
+            right_inv := fun _ => Subtype.ext rfl })
+      (fun L _ => by
+        rw [Finset.bipartiteBelow, ← Fintype.card_subtype, ← Nat.card_eq_fintype_card]
+        exact card_lagrangian_step_in_lagrangian hdim L)
     have hA : Fintype.card A = (2 ^ (m + 1) - 1) * (2 ^ (m + 1) + 1) :=
       (Nat.card_eq_fintype_card (α := A)).symm.trans (card_isotropic_step_above hI hdim)
-    have hpos : 0 < 2 ^ (m + 1) - 1 := by
-      have : 2 ≤ 2 ^ (m + 1) :=
-        (by norm_num : 2 = 2 ^ 1).le.trans (Nat.pow_le_pow_right (by omega) (by omega))
-      omega
+    have hpos : 0 < 2 ^ (m + 1) - 1 :=
+      Nat.sub_pos_of_lt (Nat.one_lt_pow (Nat.succ_ne_zero m) (by omega))
+    simp only [Finset.card_univ, hA] at hcount
     rw [Nat.card_eq_fintype_card]
-    exact Nat.eq_of_mul_eq_mul_right hpos
-      (by rw [← hpair1, hdouble, hpair2, hA, lagrangianCount_succ]; ring)
+    exact Nat.eq_of_mul_eq_mul_right hpos (by rw [← hcount, lagrangianCount_succ]; ring)
 
 /-- **Lagrangian Subspace Counting Above an Isotropic Subspace:** every `k`-dimensional isotropic
 subspace `I ≤ PauliVec n` is contained in exactly `∏_{j=0}^{n-k-1} (2^{j+1} + 1)` Lagrangian
@@ -406,21 +377,10 @@ theorem card_lagrangian_containing {n : ℕ} (I : Submodule (ZMod 2) (PauliVec n
 /-- Total number of Lagrangian subspaces of `PauliVec n` equals `∏_{j=0}^{n-1} (2^{j+1} + 1)`. -/
 theorem card_lagrangianSubspace (n : ℕ) :
     Fintype.card (LagrangianSubspace n) = lagrangianCount n := by
-  have hbot : IsIsotropic (⊥ : Submodule (ZMod 2) (PauliVec n)) := bot_le
-  have h := card_lagrangian_containing (⊥ : Submodule (ZMod 2) (PauliVec n)) hbot
-  rw [finrank_bot, Nat.sub_zero] at h
-  let _ : Fintype { L : LagrangianSubspace n //
-      (⊥ : Submodule (ZMod 2) (PauliVec n)) ≤ L.carrier } := Fintype.ofFinite _
-  have heq : Fintype.card (LagrangianSubspace n) =
-      Nat.card { L : LagrangianSubspace n //
-        (⊥ : Submodule (ZMod 2) (PauliVec n)) ≤ L.carrier } := by
-    rw [Nat.card_eq_fintype_card]
-    exact Fintype.card_congr
-      { toFun := fun L => ⟨L, bot_le⟩
-        invFun := Subtype.val
-        left_inv := fun _ => rfl
-        right_inv := fun _ => Subtype.ext rfl }
-  exact heq.trans h
+  have h := card_lagrangian_containing (⊥ : Submodule (ZMod 2) (PauliVec n)) bot_le
+  rw [finrank_bot, Nat.sub_zero, Nat.card_congr (Equiv.subtypeUnivEquiv fun _ => bot_le),
+    Nat.card_eq_fintype_card] at h
+  exact h
 
 private lemma isIsotropic_span_pair {n : ℕ} {a b : PauliVec n} (hcomm : pauliSymp a b = 0) :
     IsIsotropic (Submodule.span (ZMod 2) ({a, b} : Set (PauliVec n))) := by
@@ -459,10 +419,8 @@ private lemma finrank_span_pair_cases {n : ℕ} (a b : PauliVec n) :
       Module.finrank (ZMod 2) (Submodule.span (ZMod 2) ({a, b} : Set (PauliVec n))) = 2) := by
   refine ⟨?_, ?_, ?_⟩
   · rintro ⟨rfl, rfl⟩
-    rw [show ({0, 0} : Set (PauliVec n)) = {0} from Set.pair_eq_singleton 0,
-      Submodule.span_singleton_eq_bot.mpr rfl, finrank_bot]
-  · intro h
-    rcases h with ⟨ha, rfl⟩ | ⟨rfl, hb⟩ | ⟨ha, rfl⟩
+    rw [Set.pair_eq_singleton, Submodule.span_singleton_eq_bot.mpr rfl, finrank_bot]
+  · rintro (⟨ha, rfl⟩ | ⟨rfl, hb⟩ | ⟨ha, rfl⟩)
     · rw [Set.pair_comm, Submodule.span_insert_zero, finrank_span_singleton ha]
     · rw [Submodule.span_insert_zero, finrank_span_singleton hb]
     · rw [Set.pair_eq_singleton, finrank_span_singleton ha]
@@ -471,13 +429,10 @@ private lemma finrank_span_pair_cases {n : ℕ} (a b : PauliVec n) :
       intro hmem
       rcases Submodule.mem_span_singleton.mp hmem with ⟨c, hc⟩
       rcases zmod2_cases c with rfl | rfl
-      · rw [zero_smul] at hc; exact hb hc.symm
-      · rw [one_smul] at hc; exact hab hc
-    have hpair : Submodule.span (ZMod 2) ({a, b} : Set (PauliVec n)) =
-        Submodule.span (ZMod 2) ({a} : Set (PauliVec n)) ⊔
-          Submodule.span (ZMod 2) ({b} : Set (PauliVec n)) := by
-      rw [Set.pair_comm, Submodule.span_insert, sup_comm]
-    rw [hpair, finrank_sup_span_singleton _ hnotmem, finrank_span_singleton ha]
+      · exact hb (by simpa only [zero_smul] using hc.symm)
+      · exact hab (by simpa only [one_smul] using hc)
+    rw [Set.pair_comm, Submodule.span_insert, sup_comm, finrank_sup_span_singleton _ hnotmem,
+      finrank_span_singleton ha]
 
 /-! ### Section 2: Compatible sign maps and character orthogonality -/
 
@@ -598,8 +553,7 @@ theorem exists_compatibleSign {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)}
   linear_combination (signVal (s p) : ℂ) * (signVal (s q) : ℂ) * (-hβ2) +
     pauliMulPhase p.val q.val * hsc
 
-/-- Twisting a compatible sign map by a `ZMod 2`-linear functional `φ : S →ₗ[ZMod 2] ZMod 2`. -/
-@[expose] def CompatibleSign.twist {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)}
+private def CompatibleSign.twist {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)}
     (φ : Module.Dual (ZMod 2) S) (χ : CompatibleSign S) : CompatibleSign S where
   bit p := xor (decide (φ p ≠ 0)) (χ.bit p)
   mul_compat p q := by
@@ -616,32 +570,26 @@ private lemma compatibleSign_ratio_add {n : ℕ} {S : Submodule (ZMod 2) (PauliV
     (if xor (χ.bit (p + q)) (χ₀.bit (p + q)) then (1 : ZMod 2) else 0) =
       (if xor (χ.bit p) (χ₀.bit p) then 1 else 0) +
         (if xor (χ.bit q) (χ₀.bit q) then 1 else 0) := by
-  have h1 := χ.mul_compat p q
-  have h0 := χ₀.mul_compat p q
-  have hβne : pauliMulPhase p.val q.val ≠ 0 := by
-    intro h0'
-    have hne : (signVal (χ₀.bit p) : ℂ) * (signVal (χ₀.bit q) : ℂ) ≠ 0 := by
-      cases χ₀.bit p <;> cases χ₀.bit q <;> norm_num
-    rw [h0', zero_mul] at h0; exact hne h0
-  have hsq : ∀ b : Bool, (signVal b : ℂ) * (signVal b : ℂ) = 1 := fun b => by
-    exact_mod_cast signVal_mul_self b
-  have hratio : ((signVal (χ.bit p) : ℂ) * (signVal (χ₀.bit p) : ℂ)) *
-      ((signVal (χ.bit q) : ℂ) * (signVal (χ₀.bit q) : ℂ)) =
-      (signVal (χ.bit (p + q)) : ℂ) * (signVal (χ₀.bit (p + q)) : ℂ) := by
-    apply mul_left_cancel₀ hβne
-    have hp0 := hsq (χ₀.bit p); have hq0 := hsq (χ₀.bit q); have hpq0 := hsq (χ₀.bit (p + q))
+  have hsq (b : Bool) : (signVal b : ℂ) * signVal b = 1 := by exact_mod_cast signVal_mul_self b
+  have heq : (signVal (xor (xor (χ.bit p) (χ₀.bit p)) (xor (χ.bit q) (χ₀.bit q))) : ℂ) =
+      signVal (xor (χ.bit (p + q)) (χ₀.bit (p + q))) := by
+    push_cast [signVal_xor]
     linear_combination
-      (signVal (χ₀.bit p) : ℂ) * (signVal (χ₀.bit q) : ℂ) * (signVal (χ₀.bit (p + q)) : ℂ) *
-        (pauliMulPhase p.val q.val * (signVal (χ₀.bit (p + q)) : ℂ) * h1 -
-         pauliMulPhase p.val q.val * (signVal (χ.bit (p + q)) : ℂ) * h0) -
-      pauliMulPhase p.val q.val * (signVal (χ.bit p) : ℂ) * (signVal (χ.bit q) : ℂ) *
-        (signVal (χ₀.bit p) : ℂ) * (signVal (χ₀.bit q) : ℂ) * hpq0 +
-      pauliMulPhase p.val q.val * (signVal (χ.bit (p + q)) : ℂ) *
-        (signVal (χ₀.bit (p + q)) : ℂ) * ((signVal (χ₀.bit p) : ℂ) ^ 2 * hq0 + hp0)
-  revert hratio
-  cases χ.bit p <;> cases χ₀.bit p <;> cases χ.bit q <;> cases χ₀.bit q <;>
-    cases χ.bit (p + q) <;> cases χ₀.bit (p + q) <;>
-    intro h <;> first | decide | (exfalso; norm_num at h)
+      (signVal (χ₀.bit p) : ℂ) * signVal (χ₀.bit q) * signVal (χ₀.bit (p + q)) *
+        ((signVal (χ₀.bit (p + q)) : ℂ) * χ.mul_compat p q -
+         (signVal (χ.bit (p + q)) : ℂ) * χ₀.mul_compat p q) -
+      (signVal (χ.bit p) : ℂ) * signVal (χ.bit q) * signVal (χ₀.bit p) * signVal (χ₀.bit q) *
+        hsq (χ₀.bit (p + q)) +
+      (signVal (χ.bit (p + q)) : ℂ) * signVal (χ₀.bit (p + q)) *
+        ((signVal (χ₀.bit p) : ℂ) ^ 2 * hsq (χ₀.bit q) + hsq (χ₀.bit p))
+  have hbool : xor (χ.bit (p + q)) (χ₀.bit (p + q)) =
+      xor (xor (χ.bit p) (χ₀.bit p)) (xor (χ.bit q) (χ₀.bit q)) := by
+    cases ha : xor (xor (χ.bit p) (χ₀.bit p)) (xor (χ.bit q) (χ₀.bit q)) <;>
+      cases hb : xor (χ.bit (p + q)) (χ₀.bit (p + q)) <;>
+      simp only [ha, hb, signVal_false, signVal_true, Complex.ofReal_one,
+        Complex.ofReal_neg] at heq <;> first | rfl | norm_num at heq
+  rw [hbool]
+  cases xor (χ.bit p) (χ₀.bit p) <;> cases xor (χ.bit q) (χ₀.bit q) <;> decide
 
 private noncomputable def dual_equiv_compatibleSign {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)}
     (χ₀ : CompatibleSign S) :
@@ -769,12 +717,8 @@ private def unitStabilizerLabelEquivSigma (n : ℕ) :
 /-- `UnitStabilizerLabel n` is finite for every `n : ℕ`. -/
 noncomputable instance instFintypeUnitStabilizerLabel (n : ℕ) :
     Fintype (UnitStabilizerLabel n) :=
-  have : Finite (UnitStabilizerLabel n) :=
-    Finite.of_injective
-      (fun s : UnitStabilizerLabel n =>
-        (⟨s.lagrangian, s.sign⟩ : Σ L : LagrangianSubspace n, CompatibleSign L.carrier))
-      (fun a b h => by cases a; cases b; cases h; rfl)
-  Fintype.ofFinite _
+  Fintype.ofEquiv (Σ L : LagrangianSubspace n, CompatibleSign L.carrier)
+    ⟨fun p => ⟨p.1, p.2⟩, fun s => ⟨s.lagrangian, s.sign⟩, fun _ => rfl, fun _ => rfl⟩
 
 /-- **Exact Stabilizer State Count** ([KuengGross2015], arXiv:1510.02767v1, Proposition 2,
 Eq. (25), p. 9, for `d = 2`): there are `2^n ∏_{j=0}^{n-1} (2^{j+1} + 1)` stabilizer labels
@@ -892,16 +836,10 @@ theorem stabilizerProjector_isHermitian {n : ℕ} (L : UnitStabilizerLabel n) :
 /-- Every `stabilizerProjector L` has trace `1`. -/
 theorem trace_stabilizerProjector {n : ℕ} (L : UnitStabilizerLabel n) :
     (stabilizerProjector L).trace = 1 := by
-  rw [stabilizerProjector, Matrix.trace_smul, Matrix.trace_sum, smul_eq_mul]
-  have hsum : (∑ p : PauliVec n, (stabilizerCoeff L p • hermPauliOp p).trace) = (2 ^ n : ℂ) := by
-    rw [Finset.sum_eq_single (0 : PauliVec n)]
-    · rw [Matrix.trace_smul, trace_hermPauliOp, ite_eq_left rfl,
-        stabilizerCoeff_of_mem L L.lagrangian.carrier.zero_mem]
-      change (signVal (L.sign.bit 0) : ℂ) * (2 ^ n : ℂ) = (2 ^ n : ℂ)
-      rw [CompatibleSign.bit_zero, signVal_false, Complex.ofReal_one, one_mul]
-    · intro p _ hp; rw [Matrix.trace_smul, trace_hermPauliOp, ite_eq_right hp, smul_zero]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  rw [hsum, inv_mul_cancel₀ (by positivity)]
+  have h := trace_stabilizerProjector_mul_hermPauliOp L 0
+  rw [hermPauliOp_zero, Matrix.mul_one, stabilizerCoeff_of_mem L L.lagrangian.carrier.zero_mem] at h
+  simpa only [show (⟨0, L.lagrangian.carrier.zero_mem⟩ : L.lagrangian.carrier) = 0 from rfl,
+    CompatibleSign.bit_zero, signVal_false, Complex.ofReal_one] using h
 
 open scoped Classical in
 private lemma stabilizerCoeff_mul_phase {n : ℕ} (L : UnitStabilizerLabel n) (p q : PauliVec n) :
@@ -921,54 +859,6 @@ private lemma stabilizerCoeff_mul_phase {n : ℕ} (L : UnitStabilizerLabel n) (p
         rwa [← add_assoc, pauliVec_add_self, zero_add] at this)
       rw [stabilizerCoeff_of_notMem L hq, stabilizerCoeff_of_notMem L hpq, zero_mul, mul_zero]
   · rw [ite_eq_right hp, stabilizerCoeff_of_notMem L hp, zero_mul]
-
-open scoped Classical in
-/-- Every `stabilizerProjector L` is idempotent: `P_L * P_L = P_L`. -/
-theorem stabilizerProjector_mul_self {n : ℕ} (L : UnitStabilizerLabel n) :
-    stabilizerProjector L * stabilizerProjector L = stabilizerProjector L := by
-  let S := L.lagrangian.carrier
-  have hcardS : ((Finset.univ.filter fun p : PauliVec n => p ∈ S).card : ℂ) = (2 ^ n : ℂ) := by
-    have h1 := natCard_eq_two_pow_finrank S
-    rw [L.lagrangian.isLagrangian.2, Nat.card_eq_fintype_card, Fintype.card_subtype] at h1
-    exact_mod_cast h1
-  rw [stabilizerProjector, Matrix.smul_mul, Matrix.mul_smul, smul_smul, Matrix.sum_mul]
-  have hmul : (∑ p : PauliVec n, (stabilizerCoeff L p • hermPauliOp p) *
-        ∑ q : PauliVec n, stabilizerCoeff L q • hermPauliOp q) =
-      (2 ^ n : ℂ) • ∑ r : PauliVec n, stabilizerCoeff L r • hermPauliOp r := by
-    simp_rw [Matrix.mul_sum, Matrix.smul_mul, Matrix.mul_smul, hermPauliOp_mul, smul_smul,
-      stabilizerCoeff_mul_phase]
-    have hreidx : ∀ p : PauliVec n,
-        (∑ q : PauliVec n,
-          (if p ∈ L.lagrangian.carrier then stabilizerCoeff L (p + q) else 0) •
-            hermPauliOp (p + q)) =
-          ∑ r : PauliVec n,
-            (if p ∈ L.lagrangian.carrier then stabilizerCoeff L r else 0) • hermPauliOp r :=
-      fun p => Fintype.sum_equiv (Equiv.addLeft p) _ _ fun _ => rfl
-    simp_rw [hreidx]
-    rw [Finset.sum_comm, Finset.smul_sum]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [← Finset.sum_smul, smul_smul]
-    congr 1
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcardS]
-  rw [hmul, smul_smul]
-  have h2ne : (2 ^ n : ℂ) ≠ 0 := by positivity
-  congr 1
-  field_simp [h2ne]
-
-private lemma diag_re_eq_sum_norm_sq {ι : Type*} [Fintype ι] {P : Matrix ι ι ℂ}
-    (hH : P.IsHermitian) (hidem : P * P = P) (x : ι) :
-    (P x x).re = ∑ y : ι, ‖P y x‖ ^ 2 := by
-  have hxx : P x x = ∑ y : ι, (‖P y x‖ ^ 2 : ℂ) := by
-    calc P x x = (P * P) x x := by rw [hidem]
-      _ = ∑ y : ι, P x y * P y x := Matrix.mul_apply
-      _ = ∑ y : ι, star (P y x) * P y x := Finset.sum_congr rfl fun y _ => by
-            have := congrFun (congrFun hH.eq x) y
-            rw [Matrix.conjTranspose_apply] at this; rw [← this]
-      _ = ∑ y : ι, (‖P y x‖ ^ 2 : ℂ) := Finset.sum_congr rfl fun y _ => by
-            rw [Complex.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
-            push_cast; rfl
-  rw [hxx, Complex.re_sum]
-  exact Finset.sum_congr rfl fun y _ => by rw [← Complex.ofReal_pow, Complex.ofReal_re]
 
 /-- Eigen-equation on the stabilizer projector:
 `hermPauliOp p * P_L = (-1)^{χ(p)} • P_L` for all `p ∈ L.lagrangian.carrier`
@@ -994,6 +884,44 @@ theorem hermPauliOp_mul_stabilizerProjector {n : ℕ} (L : UnitStabilizerLabel n
   exact Fintype.sum_equiv (Equiv.addLeft p)
     (fun q => stabilizerCoeff L (p + q) • hermPauliOp (p + q))
     (fun q => stabilizerCoeff L q • hermPauliOp q) fun _ => rfl
+
+open scoped Classical in
+/-- Every `stabilizerProjector L` is idempotent: `P_L * P_L = P_L`. -/
+theorem stabilizerProjector_mul_self {n : ℕ} (L : UnitStabilizerLabel n) :
+    stabilizerProjector L * stabilizerProjector L = stabilizerProjector L := by
+  have hcardS : ((Finset.univ.filter fun p : PauliVec n => p ∈ L.lagrangian.carrier).card : ℂ) =
+      (2 ^ n : ℂ) := by
+    have h1 := natCard_eq_two_pow_finrank L.lagrangian.carrier
+    rw [L.lagrangian.isLagrangian.2, Nat.card_eq_fintype_card, Fintype.card_subtype] at h1
+    exact_mod_cast h1
+  nth_rw 1 [stabilizerProjector]
+  rw [Matrix.smul_mul, Matrix.sum_mul]
+  have hterm (p : PauliVec n) :
+      (stabilizerCoeff L p • hermPauliOp p) * stabilizerProjector L =
+        if p ∈ L.lagrangian.carrier then stabilizerProjector L else 0 := by
+    by_cases hp : p ∈ L.lagrangian.carrier
+    · rw [ite_eq_left hp, Matrix.smul_mul, hermPauliOp_mul_stabilizerProjector L hp, smul_smul,
+        stabilizerCoeff_of_mem L hp, show (signVal (L.sign.bit ⟨p, hp⟩) : ℂ) *
+          signVal (L.sign.bit ⟨p, hp⟩) = 1 by exact_mod_cast signVal_mul_self _, one_smul]
+    · rw [ite_eq_right hp, stabilizerCoeff_of_notMem L hp, zero_smul, Matrix.zero_mul]
+  simp_rw [hterm]
+  rw [← Finset.sum_filter, Finset.sum_const, ← Nat.cast_smul_eq_nsmul ℂ, hcardS, smul_smul,
+    inv_mul_cancel₀ (by positivity : (2 ^ n : ℂ) ≠ 0), one_smul]
+
+private lemma diag_re_eq_sum_norm_sq {ι : Type*} [Fintype ι] {P : Matrix ι ι ℂ}
+    (hH : P.IsHermitian) (hidem : P * P = P) (x : ι) :
+    (P x x).re = ∑ y : ι, ‖P y x‖ ^ 2 := by
+  have hxx : P x x = ∑ y : ι, (‖P y x‖ ^ 2 : ℂ) := by
+    calc P x x = (P * P) x x := by rw [hidem]
+      _ = ∑ y : ι, P x y * P y x := Matrix.mul_apply
+      _ = ∑ y : ι, star (P y x) * P y x := Finset.sum_congr rfl fun y _ => by
+            have := congrFun (congrFun hH.eq x) y
+            rw [Matrix.conjTranspose_apply] at this; rw [← this]
+      _ = ∑ y : ι, (‖P y x‖ ^ 2 : ℂ) := Finset.sum_congr rfl fun y _ => by
+            rw [Complex.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
+            push_cast; rfl
+  rw [hxx, Complex.re_sum]
+  exact Finset.sum_congr rfl fun y _ => by rw [← Complex.ofReal_pow, Complex.ofReal_re]
 
 private theorem exists_stabilizerProjector_diag_pos {n : ℕ} (L : UnitStabilizerLabel n) :
     ∃ x : Fin n → Bool, 0 < (stabilizerProjector L x x).re := by
@@ -1167,127 +1095,101 @@ private lemma forall_fin3 {P : Fin 3 → Prop} :
   ⟨fun h => ⟨h 0, h 1, h 2⟩, fun ⟨h0, h1, h2⟩ r =>
     match r with | ⟨0, _⟩ => h0 | ⟨1, _⟩ => h1 | ⟨2, _⟩ => h2⟩
 
-private lemma I_pow_yCount_mul_self {n : ℕ} (p : PauliVec n) :
-    Complex.I ^ yCount p * Complex.I ^ yCount p =
-      (signVal ((toZModSpace (Fin n)).symm p.fst ⬝ᵥ (toZModSpace (Fin n)).symm p.snd) : ℂ) := by
-  have h1 := pauliMulPhase_self p
-  rw [pauliMulPhase, pauliVec_add_self] at h1
-  have hy0 : yCount (0 : PauliVec n) = 0 := by
-    unfold yCount
-    exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun _ _ => by simp)
-  rw [hy0, pow_zero, mul_one] at h1
-  have hsq : (signVal ((toZModSpace (Fin n)).symm p.fst ⬝ᵥ
-        (toZModSpace (Fin n)).symm p.snd) : ℂ) *
-      (signVal ((toZModSpace (Fin n)).symm p.fst ⬝ᵥ
-        (toZModSpace (Fin n)).symm p.snd) : ℂ) = 1 := by
-    exact_mod_cast signVal_mul_self _
-  linear_combination (signVal ((toZModSpace (Fin n)).symm p.fst ⬝ᵥ
-      (toZModSpace (Fin n)).symm p.snd) : ℂ) * h1 -
-    (Complex.I ^ yCount p * Complex.I ^ yCount p) * hsq
-
 private lemma hermPauliOp_mul_entry_eq {n : ℕ} (p : PauliVec n) (x y u v : Fin n → Bool) :
     hermPauliOp p x y * hermPauliOp p u v =
       if y = x + (toZModSpace (Fin n)).symm p.fst ∧ v = u + (toZModSpace (Fin n)).symm p.fst then
         (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ x) : ℂ) *
           (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ v) : ℂ)
       else 0 := by
-  rw [hermPauliOp, ← pauliString, Matrix.smul_apply, Matrix.smul_apply, pauliString_apply,
-    pauliString_apply, smul_eq_mul, smul_eq_mul]
-  by_cases hy : y = x + (toZModSpace (Fin n)).symm p.fst
-  · by_cases hv : v = u + (toZModSpace (Fin n)).symm p.fst
-    · rw [ite_eq_left hy, ite_eq_left hv, ite_eq_left ⟨hy, hv⟩]
-      have hdot : (toZModSpace (Fin n)).symm p.fst ⬝ᵥ (toZModSpace (Fin n)).symm p.snd =
-          xor ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ x)
-            ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y) := by
-        rw [show (toZModSpace (Fin n)).symm p.fst = x + y by
-          rw [hy, ← add_assoc, BitString.add_self, zero_add], dotProduct_comm, dotProduct_add]; rfl
-      have hsq : (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y) : ℂ) *
-          (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y) : ℂ) = 1 := by
-        exact_mod_cast signVal_mul_self ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y)
-      calc Complex.I ^ yCount p * (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y) : ℂ) *
-              (Complex.I ^ yCount p * (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ v) : ℂ))
-          = (Complex.I ^ yCount p * Complex.I ^ yCount p) *
-              ((signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y) : ℂ) *
-                (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ v) : ℂ)) := by ring
-        _ = (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ x) : ℂ) *
-              (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ v) : ℂ) *
-              ((signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y) : ℂ) *
-                (signVal ((toZModSpace (Fin n)).symm p.snd ⬝ᵥ y) : ℂ)) := by
-              rw [I_pow_yCount_mul_self, hdot]; push_cast [signVal_xor]; ring
-        _ = _ := by rw [hsq, mul_one]
-    · simp only [hv, and_false, ↓reduceIte, mul_zero]
-  · simp only [hy, false_and, ↓reduceIte, mul_zero, zero_mul]
+  have hxy : x = y + (toZModSpace (Fin n)).symm p.fst ↔
+      y = x + (toZModSpace (Fin n)).symm p.fst := by
+    constructor <;> rintro rfl <;> rw [add_assoc, BitString.add_self, add_zero]
+  have hI : (-Complex.I) ^ yCount p * Complex.I ^ yCount p = 1 := by
+    rw [← mul_pow]; simp only [neg_mul, Complex.I_mul_I, neg_neg, one_pow]
+  rw [congrFun (congrFun (hermPauliOp_isHermitian p).eq.symm x) y, hermPauliOp, ← pauliString,
+    Matrix.conjTranspose_smul, Matrix.smul_apply, Matrix.smul_apply,
+    conjTranspose_pauliString_apply, pauliString_apply, smul_eq_mul, smul_eq_mul, star_pow,
+    Complex.star_def, Complex.conj_I]
+  simp only [hxy]
+  by_cases hy : y = x + (toZModSpace (Fin n)).symm p.fst <;>
+    by_cases hv : v = u + (toZModSpace (Fin n)).symm p.fst <;>
+    simp only [hy, hv, and_self, and_false, false_and, ↓reduceIte, mul_zero, zero_mul]
+  rw [mul_mul_mul_comm, hI, one_mul]
 
 private lemma sum_hermPauliOp_mul_entry {n : ℕ} (x y u v : Fin n → Bool) :
     (∑ p : PauliVec n, hermPauliOp p x y * hermPauliOp p u v) =
       if x = v ∧ y = u then (2 ^ n : ℂ) else 0 := by
-  let e : PauliVec n ≃ (Fin n → Bool) × (Fin n → Bool) :=
-    (toZModSpace (Fin n)).symm.toEquiv.prodCongr (toZModSpace (Fin n)).symm.toEquiv
+  let e : (Fin n → Bool) × (Fin n → Bool) ≃ PauliVec n :=
+    (toZModSpace (Fin n)).toEquiv.prodCongr (toZModSpace (Fin n)).toEquiv
+  have horth : (∑ b : Fin n → Bool, (signVal (b ⬝ᵥ x) : ℂ) * signVal (b ⬝ᵥ v)) =
+      if x = v then (2 ^ n : ℂ) else 0 := by
+    have h := congrArg Complex.ofReal (sum_signVal_dotProduct_mul_signVal_dotProduct x v)
+    simpa only [dotProduct_comm x, dotProduct_comm v, Fintype.card_fin, Complex.ofReal_sum,
+      Complex.ofReal_mul, apply_ite Complex.ofReal, Complex.ofReal_pow, Complex.ofReal_ofNat,
+      Complex.ofReal_zero] using h
+  have hxa (a : Fin n → Bool) : y = x + a ↔ a = x + y := by
+    constructor <;> rintro rfl <;> rw [← add_assoc, BitString.add_self, zero_add]
+  have hcond : (v = u + (x + y) ∧ x = v) ↔ (x = v ∧ y = u) := by
+    constructor
+    · rintro ⟨hvu, rfl⟩
+      refine ⟨rfl, ?_⟩
+      have := congrArg (· + (x + y)) hvu
+      rwa [← add_assoc x, BitString.add_self, zero_add, add_assoc u, BitString.add_self,
+        add_zero] at this
+    · rintro ⟨rfl, rfl⟩
+      exact ⟨by rw [add_comm x y, ← add_assoc, BitString.add_self, zero_add], rfl⟩
   simp_rw [hermPauliOp_mul_entry_eq]
-  rw [Fintype.sum_equiv e
-        (fun p : PauliVec n =>
-          if y = x + (toZModSpace (Fin n)).symm p.1 ∧ v = u + (toZModSpace (Fin n)).symm p.1 then
-            (signVal ((toZModSpace (Fin n)).symm p.2 ⬝ᵥ x) : ℂ) *
-              (signVal ((toZModSpace (Fin n)).symm p.2 ⬝ᵥ v) : ℂ)
-          else 0)
-        (fun q : (Fin n → Bool) × (Fin n → Bool) =>
-          if y = x + q.1 ∧ v = u + q.1 then
-            (signVal (q.2 ⬝ᵥ x) : ℂ) * (signVal (q.2 ⬝ᵥ v) : ℂ) else 0)
-        (fun _ => rfl),
-    Fintype.sum_prod_type, Finset.sum_eq_single (x + y)]
-  · by_cases hvu : v = u + (x + y)
-    · have hcond : y = x + (x + y) ∧ v = u + (x + y) :=
-        ⟨by rw [← add_assoc, BitString.add_self, zero_add], hvu⟩
-      simp_rw [ite_eq_left hcond]
-      have horth : (∑ b : Fin n → Bool, (signVal (b ⬝ᵥ x) : ℂ) * (signVal (b ⬝ᵥ v) : ℂ)) =
-          if x = v then (2 ^ n : ℂ) else 0 := by
-        have h := sum_signVal_dotProduct_mul_signVal_dotProduct x v
-        simp only [dotProduct_comm x, dotProduct_comm v, Fintype.card_fin] at h
-        have hC : ((∑ b : Fin n → Bool, signVal (b ⬝ᵥ x) * signVal (b ⬝ᵥ v) : ℝ) : ℂ) =
-            if x = v then (2 ^ n : ℂ) else 0 := by rw [h]; split_ifs <;> simp
-        simpa only [Complex.ofReal_sum, Complex.ofReal_mul] using hC
-      rw [horth]
-      by_cases hxv : x = v
-      · have hyu : y = u := by
-          have := congrArg (· + (x + y)) hvu
-          rwa [add_assoc, BitString.add_self, add_zero, ← hxv, add_comm x y,
-            add_comm y x, ← add_assoc, BitString.add_self, zero_add] at this
-        rw [ite_eq_left hxv, ite_eq_left ⟨hxv, hyu⟩]
-      · rw [ite_eq_right hxv, ite_eq_right fun h => hxv h.1]
-    · simp_rw [ite_eq_right fun h : y = x + (x + y) ∧ v = u + (x + y) => hvu h.2,
-        Finset.sum_const_zero]
-      rw [ite_eq_right]
-      rintro ⟨rfl, rfl⟩
-      exact hvu (by rw [add_comm x y, ← add_assoc, BitString.add_self, zero_add])
-  · intro a _ hne
-    exact Finset.sum_eq_zero fun _ _ => ite_eq_right fun h => hne <| by
-      rw [h.1, ← add_assoc, BitString.add_self, zero_add]
-  · intro h; exact absurd (Finset.mem_univ _) h
-
-private lemma univ_perm_fin3 :
-    (Finset.univ : Finset (Equiv.Perm (Fin 3))) =
-      {1, Equiv.swap 0 1, Equiv.swap 0 2, Equiv.swap 1 2,
-       Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2} := by
-  decide
+  rw [← e.sum_comp, Fintype.sum_prod_type]
+  simp only [e, Equiv.prodCongr_apply, Prod.map_apply, LinearEquiv.coe_toEquiv,
+    LinearEquiv.symm_apply_apply, hxa, Finset.sum_ite_irrel, Finset.sum_const_zero, horth, ite_and,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp only [← ite_and, hcond]
 
 private lemma sum_perm_fin3' {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin 3) → M) :
     ∑ π : Equiv.Perm (Fin 3), f π =
       f 1 + f (Equiv.swap 0 1) + f (Equiv.swap 0 2) + f (Equiv.swap 1 2) +
         f (Equiv.swap 0 1 * Equiv.swap 1 2) + f (Equiv.swap 0 2 * Equiv.swap 1 2) := by
-  rw [univ_perm_fin3]
-  have h1 : (1 : Equiv.Perm (Fin 3)) ∉ ({Equiv.swap 0 1, Equiv.swap 0 2, Equiv.swap 1 2,
-      Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2} : Finset _) := by decide
-  have h2 : (Equiv.swap (0 : Fin 3) 1) ∉ ({Equiv.swap 0 2, Equiv.swap 1 2,
-      Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2} : Finset _) := by decide
-  have h3 : (Equiv.swap (0 : Fin 3) 2) ∉ ({Equiv.swap 1 2,
-      Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2} : Finset _) := by decide
-  have h4 : (Equiv.swap (1 : Fin 3) 2) ∉
-      ({Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2} : Finset _) := by decide
-  have h5 : (Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2) ≠
-      Equiv.swap 0 2 * Equiv.swap 1 2 := by decide
-  rw [Finset.sum_insert h1, Finset.sum_insert h2, Finset.sum_insert h3,
-    Finset.sum_insert h4, Finset.sum_pair h5]
+  let l : List (Equiv.Perm (Fin 3)) :=
+    [1, Equiv.swap 0 1, Equiv.swap 0 2, Equiv.swap 1 2,
+      Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2]
+  have huniv : (Finset.univ : Finset (Equiv.Perm (Fin 3))) = l.toFinset := by decide
+  have hnd : l.Nodup := by decide
+  rw [huniv, List.sum_toFinset f hnd]
+  simp only [l, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
   abel
+
+private lemma permOperator_mul {ι : Type*} [Fintype ι] [DecidableEq ι] (t : ℕ)
+    (π σ : Equiv.Perm (Fin t)) :
+    permOperator (ι := ι) t π * permOperator (ι := ι) t σ =
+      permOperator (ι := ι) t (σ * π) := by
+  ext i j
+  rw [Matrix.mul_apply, Finset.sum_eq_single (fun r => i (π.symm r))]
+  · simp only [permOperator_apply, Equiv.symm_apply_apply, implies_true, ↓reduceIte, one_mul,
+      Equiv.Perm.mul_apply]
+    exact if_congr ⟨fun h r => by simpa only [Equiv.symm_apply_apply] using h (π r),
+      fun h r => by simpa only [Equiv.apply_symm_apply] using h (π.symm r)⟩ rfl rfl
+  · intro k _ hk
+    have hne : ¬ ∀ r, i r = k (π r) := fun h => hk (funext fun r => by
+      simpa only [Equiv.apply_symm_apply] using (h (π.symm r)).symm)
+    simp only [permOperator_apply, hne, ↓reduceIte, zero_mul]
+  · intro h; exact absurd (Finset.mem_univ _) h
+
+private lemma tensor3_mul {ι : Type*} [Fintype ι] (A₁ B₁ C₁ A₂ B₂ C₂ : Matrix ι ι ℂ) :
+    tensor3 A₁ B₁ C₁ * tensor3 A₂ B₂ C₂ = tensor3 (A₁ * A₂) (B₁ * B₂) (C₁ * C₂) := by
+  let e : (ι × ι × ι) ≃ (Fin 3 → ι) :=
+    { toFun := fun ⟨x, y, z⟩ r => match r with | ⟨0, _⟩ => x | ⟨1, _⟩ => y | ⟨2, _⟩ => z
+      invFun := fun f => (f 0, f 1, f 2)
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun f => funext fun r =>
+        match r with | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl | ⟨2, _⟩ => rfl }
+  ext i j
+  rw [Matrix.mul_apply, ← e.sum_comp, Fintype.sum_prod_type]
+  simp only [e, Equiv.coe_fn_mk, tensor3, Matrix.of_apply, Matrix.mul_apply, Fintype.sum_prod_type]
+  have h (x y z : ι) :
+      A₁ (i 0) x * B₁ (i 1) y * C₁ (i 2) z * (A₂ x (j 0) * B₂ y (j 1) * C₂ z (j 2)) =
+        (A₁ (i 0) x * A₂ x (j 0)) * ((B₁ (i 1) y * B₂ y (j 1)) * (C₁ (i 2) z * C₂ z (j 2))) := by
+    ring
+  simp_rw [h, ← Finset.mul_sum, ← Finset.sum_mul]; ring
 
 private lemma permOperator_one_eq_tensor3 (n : ℕ) :
     permOperator (ι := Fin n → Bool) 3 1 =
@@ -1309,119 +1211,48 @@ private lemma permOperator_swaps_eq_pauli (n : ℕ) :
         ((2 ^ n : ℂ)⁻¹) •
           ∑ p : PauliVec n, tensor3 (hermPauliOp 0) (hermPauliOp p) (hermPauliOp p) := by
   have h2ne : (2 ^ n : ℂ) ≠ 0 := by positivity
-  have hswap (x₀ y₀ x₁ y₁ x₂ y₂ : Fin n → Bool) :
-      ((2 ^ n : ℂ)⁻¹) * ∑ p : PauliVec n,
-          (hermPauliOp p x₀ y₀ * hermPauliOp p x₁ y₁) * (if x₂ = y₂ then (1 : ℂ) else 0) =
-        if x₀ = y₁ ∧ x₁ = y₀ ∧ x₂ = y₂ then 1 else 0 := by
-    rw [← Finset.sum_mul, sum_hermPauliOp_mul_entry]
-    by_cases h0 : x₀ = y₁ <;> by_cases h1 : x₁ = y₀ <;> by_cases h2 : x₂ = y₂ <;>
-      simp only [h0, h1, h2, eq_comm (a := y₀) (b := x₁), and_self, and_false, false_and,
+  have hswap (σ : Equiv.Perm (Fin 3)) (a b c : Fin 3)
+      (hσ : σ a = b ∧ σ b = a ∧ σ c = c ∧ ∀ r : Fin 3, r = a ∨ r = b ∨ r = c)
+      (M : PauliVec n → Matrix (Fin 3 → Fin n → Bool) (Fin 3 → Fin n → Bool) ℂ)
+      (hM : ∀ p i j, M p i j = hermPauliOp p (i a) (j a) * hermPauliOp p (i b) (j b) *
+        (if i c = j c then (1 : ℂ) else 0)) :
+      permOperator (ι := Fin n → Bool) 3 σ = ((2 ^ n : ℂ)⁻¹) • ∑ p : PauliVec n, M p := by
+    ext i j
+    have hiff : (∀ r : Fin 3, i r = j (σ r)) ↔ i a = j b ∧ i b = j a ∧ i c = j c :=
+      ⟨fun h => ⟨by simpa only [hσ.1] using h a, by simpa only [hσ.2.1] using h b,
+          by simpa only [hσ.2.2.1] using h c⟩,
+        fun ⟨ha, hb, hc⟩ r => by
+          rcases hσ.2.2.2 r with rfl | rfl | rfl <;>
+            simp only [hσ.1, hσ.2.1, hσ.2.2.1, ha, hb, hc]⟩
+    simp only [permOperator_apply, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul, hiff, hM,
+      ← Finset.sum_mul, sum_hermPauliOp_mul_entry]
+    by_cases h0 : i a = j b <;> by_cases h1 : i b = j a <;> by_cases h2 : i c = j c <;>
+      simp only [h0, h1, h2, eq_comm (a := j a) (b := i b), and_self, and_false, false_and,
         ↓reduceIte, mul_one, mul_zero, inv_mul_cancel₀ h2ne]
-  refine ⟨?_, ?_, ?_⟩
-  · ext i j
-    simp only [permOperator_apply, Matrix.smul_apply, Matrix.sum_apply, tensor3, Matrix.of_apply,
-      hermPauliOp_zero, Matrix.one_apply, smul_eq_mul, forall_fin3,
-      Equiv.swap_apply_left, Equiv.swap_apply_right,
-      show Equiv.swap (0 : Fin 3) 1 2 = 2 by decide, hswap]
-  · ext i j
-    simp only [permOperator_apply, Matrix.smul_apply, Matrix.sum_apply, tensor3, Matrix.of_apply,
-      hermPauliOp_zero, Matrix.one_apply, smul_eq_mul, forall_fin3,
-      Equiv.swap_apply_left, Equiv.swap_apply_right,
-      show Equiv.swap (0 : Fin 3) 2 1 = 1 by decide]
-    rw [Finset.sum_congr rfl fun p _ => (by ring :
-        hermPauliOp p (i 0) (j 0) * (if i 1 = j 1 then (1 : ℂ) else 0) * hermPauliOp p (i 2) (j 2) =
-          (hermPauliOp p (i 0) (j 0) * hermPauliOp p (i 2) (j 2)) *
-            (if i 1 = j 1 then (1 : ℂ) else 0)),
-      hswap]
-    exact if_congr (by tauto) rfl rfl
-  · ext i j
-    simp only [permOperator_apply, Matrix.smul_apply, Matrix.sum_apply, tensor3, Matrix.of_apply,
-      hermPauliOp_zero, Matrix.one_apply, smul_eq_mul, forall_fin3,
-      Equiv.swap_apply_left, Equiv.swap_apply_right,
-      show Equiv.swap (1 : Fin 3) 2 0 = 0 by decide]
-    rw [Finset.sum_congr rfl fun p _ => (by ring :
-        (if i 0 = j 0 then (1 : ℂ) else 0) * hermPauliOp p (i 1) (j 1) * hermPauliOp p (i 2) (j 2) =
-          (hermPauliOp p (i 1) (j 1) * hermPauliOp p (i 2) (j 2)) *
-            (if i 0 = j 0 then (1 : ℂ) else 0)),
-      hswap]
-    exact if_congr (by tauto) rfl rfl
-
-private lemma sum_pauli_tensor3_mul_entry {n : ℕ} (x₀ y₀ x₁ y₁ x₂ y₂ : Fin n → Bool) :
-    (∑ a : PauliVec n, ∑ b : PauliVec n,
-        hermPauliOp a x₀ y₀ * hermPauliOp b x₁ y₁ * (hermPauliOp a * hermPauliOp b) x₂ y₂) =
-      if x₀ = y₁ ∧ x₁ = y₂ ∧ x₂ = y₀ then (2 ^ (2 * n) : ℂ) else 0 := by
-  have hsum : (∑ a : PauliVec n, ∑ b : PauliVec n,
-      hermPauliOp a x₀ y₀ * hermPauliOp b x₁ y₁ *
-        ∑ k : Fin n → Bool, hermPauliOp a x₂ k * hermPauliOp b k y₂) =
-      ∑ k : Fin n → Bool,
-        (∑ a : PauliVec n, hermPauliOp a x₀ y₀ * hermPauliOp a x₂ k) *
-        (∑ b : PauliVec n, hermPauliOp b x₁ y₁ * hermPauliOp b k y₂) := by
-    calc (∑ a : PauliVec n, ∑ b : PauliVec n,
-            hermPauliOp a x₀ y₀ * hermPauliOp b x₁ y₁ *
-              ∑ k : Fin n → Bool, hermPauliOp a x₂ k * hermPauliOp b k y₂)
-        = ∑ a : PauliVec n, ∑ k : Fin n → Bool, ∑ b : PauliVec n,
-            (hermPauliOp a x₀ y₀ * hermPauliOp a x₂ k) *
-              (hermPauliOp b x₁ y₁ * hermPauliOp b k y₂) := by
-          refine Finset.sum_congr rfl fun a _ => ?_
-          simp_rw [Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-      _ = ∑ k : Fin n → Bool, ∑ a : PauliVec n, ∑ b : PauliVec n,
-            (hermPauliOp a x₀ y₀ * hermPauliOp a x₂ k) *
-              (hermPauliOp b x₁ y₁ * hermPauliOp b k y₂) := Finset.sum_comm
-      _ = _ := Finset.sum_congr rfl fun _ _ => (Finset.sum_mul_sum ..).symm
-  simp only [Matrix.mul_apply]
-  rw [hsum]
-  simp_rw [sum_hermPauliOp_mul_entry]
-  rw [Finset.sum_eq_single x₀]
-  · rw [two_mul, pow_add]
-    by_cases h0 : x₀ = y₁ <;> by_cases h1 : x₁ = y₂ <;> by_cases h2 : x₂ = y₀ <;>
-      simp only [h0, h1, h2, eq_comm (a := y₀) (b := x₂), eq_comm (a := y₁) (b := x₀),
-        and_self, and_false, false_and, ↓reduceIte, mul_zero, zero_mul]
-  · intro k _ hk; simp only [hk.symm, false_and, ↓reduceIte, zero_mul]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  refine ⟨hswap _ 0 1 2 (by decide) _ fun p i j => by
+            simp only [tensor3, Matrix.of_apply, hermPauliOp_zero, Matrix.one_apply],
+          hswap _ 0 2 1 (by decide) _ fun p i j => by
+            simp only [tensor3, Matrix.of_apply, hermPauliOp_zero, Matrix.one_apply]; ring,
+          hswap _ 1 2 0 (by decide) _ fun p i j => by
+            simp only [tensor3, Matrix.of_apply, hermPauliOp_zero, Matrix.one_apply]; ring⟩
 
 private lemma permOperator_cycle012_eq_pauli (n : ℕ) :
     permOperator (ι := Fin n → Bool) 3 (Equiv.swap 0 1 * Equiv.swap 1 2) =
       ((2 ^ (2 * n) : ℂ)⁻¹) • ∑ a : PauliVec n, ∑ b : PauliVec n,
         tensor3 (hermPauliOp a) (hermPauliOp b) (hermPauliOp a * hermPauliOp b) := by
-  have h2ne : (2 ^ (2 * n) : ℂ) ≠ 0 := by positivity
-  ext i j
-  simp only [permOperator_apply, Matrix.smul_apply, Matrix.sum_apply, tensor3, Matrix.of_apply,
-    smul_eq_mul, forall_fin3,
-    show ((Equiv.swap 0 1 * Equiv.swap 1 2 : Equiv.Perm (Fin 3)) 0) = 1 by decide,
-    show ((Equiv.swap 0 1 * Equiv.swap 1 2 : Equiv.Perm (Fin 3)) 1) = 2 by decide,
-    show ((Equiv.swap 0 1 * Equiv.swap 1 2 : Equiv.Perm (Fin 3)) 2) = 0 by decide]
-  rw [sum_pauli_tensor3_mul_entry]
-  by_cases h : i 0 = j 1 ∧ i 1 = j 2 ∧ i 2 = j 0
-  · rw [ite_eq_left h, ite_eq_left h, inv_mul_cancel₀ h2ne]
-  · rw [ite_eq_right h, ite_eq_right h, mul_zero]
+  rw [show Equiv.swap (0 : Fin 3) 1 * Equiv.swap 1 2 = Equiv.swap 1 2 * Equiv.swap 0 2 by decide,
+    ← permOperator_mul, (permOperator_swaps_eq_pauli n).2.1, (permOperator_swaps_eq_pauli n).2.2,
+    Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← mul_inv, ← pow_add, ← two_mul, Matrix.sum_mul]
+  simp_rw [Matrix.mul_sum, tensor3_mul, hermPauliOp_zero, Matrix.mul_one, Matrix.one_mul]
 
 private lemma permOperator_cycle021_eq_pauli (n : ℕ) :
     permOperator (ι := Fin n → Bool) 3 (Equiv.swap 0 2 * Equiv.swap 1 2) =
       ((2 ^ (2 * n) : ℂ)⁻¹) • ∑ a : PauliVec n, ∑ b : PauliVec n,
         tensor3 (hermPauliOp a) (hermPauliOp b) (hermPauliOp b * hermPauliOp a) := by
-  have h2ne : (2 ^ (2 * n) : ℂ) ≠ 0 := by positivity
-  ext i j
-  simp only [permOperator_apply, Matrix.smul_apply, Matrix.sum_apply, tensor3, Matrix.of_apply,
-    smul_eq_mul, forall_fin3,
-    show ((Equiv.swap 0 2 * Equiv.swap 1 2 : Equiv.Perm (Fin 3)) 0) = 2 by decide,
-    show ((Equiv.swap 0 2 * Equiv.swap 1 2 : Equiv.Perm (Fin 3)) 1) = 0 by decide,
-    show ((Equiv.swap 0 2 * Equiv.swap 1 2 : Equiv.Perm (Fin 3)) 2) = 1 by decide]
-  have hsw : (∑ a : PauliVec n, ∑ b : PauliVec n,
-      hermPauliOp a (i 0) (j 0) * hermPauliOp b (i 1) (j 1) *
-        (hermPauliOp b * hermPauliOp a) (i 2) (j 2)) =
-      ∑ b : PauliVec n, ∑ a : PauliVec n,
-        hermPauliOp b (i 1) (j 1) * hermPauliOp a (i 0) (j 0) *
-          (hermPauliOp b * hermPauliOp a) (i 2) (j 2) := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-  rw [hsw, sum_pauli_tensor3_mul_entry]
-  have hiff : (i 0 = j 2 ∧ i 1 = j 0 ∧ i 2 = j 1) ↔ (i 1 = j 0 ∧ i 0 = j 2 ∧ i 2 = j 1) := by
-    tauto
-  by_cases h : i 1 = j 0 ∧ i 0 = j 2 ∧ i 2 = j 1
-  · rw [ite_eq_left (hiff.mpr h), ite_eq_left h, inv_mul_cancel₀ h2ne]
-  · rw [ite_eq_right (mt hiff.mp h), ite_eq_right h, mul_zero]
+  rw [← permOperator_mul, (permOperator_swaps_eq_pauli n).2.2, (permOperator_swaps_eq_pauli n).2.1,
+    Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← mul_inv, ← pow_add, ← two_mul, Matrix.sum_mul,
+    Finset.sum_comm]
+  simp_rw [Matrix.mul_sum, tensor3_mul, hermPauliOp_zero, Matrix.mul_one, Matrix.one_mul]
 
 private lemma permOperator_cycles_sum_eq_pauli (n : ℕ) :
     permOperator (ι := Fin n → Bool) 3 (Equiv.swap 0 1 * Equiv.swap 1 2) +
@@ -1435,10 +1266,9 @@ private lemma permOperator_cycles_sum_eq_pauli (n : ℕ) :
   rw [← Finset.sum_add_distrib, Finset.smul_sum]
   refine Finset.sum_congr rfl fun b _ => ?_
   ext i j
-  simp only [Matrix.smul_apply, Matrix.add_apply, tensor3, Matrix.of_apply, smul_eq_mul]
-  rw [hermPauliOp_mul a b, hermPauliOp_mul b a, add_comm b a, pauliMulPhase_comm b a,
+  simp only [Matrix.smul_apply, Matrix.add_apply, tensor3, Matrix.of_apply, smul_eq_mul,
+    hermPauliOp_mul a b, hermPauliOp_mul b a, add_comm b a, pauliMulPhase_comm b a,
     pauliSymp_comm b a]
-  simp only [Matrix.smul_apply, smul_eq_mul]
   by_cases hc : pauliSymp a b = 0 <;> simp only [hc, ↓reduceIte] <;> ring
 
 private lemma permOperator_one_and_swaps_doubleSum (n : ℕ) :
@@ -1473,21 +1303,13 @@ private lemma sum_permOperator_three_eq_pauli (n : ℕ) :
   simp_rw [← Finset.sum_add_distrib, ← add_smul]
   refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => congrArg (· • _) ?_
   by_cases hc : pauliSymp a b = 0
-  · rw [ite_eq_left hc, ite_eq_left hc]
-    have hite {P : Prop} [Decidable P] (v : ℂ) (hP : P → pauliMulPhase a b = 1) :
-        (if P then v else 0) * pauliMulPhase a b = if P then v else 0 := by
-      split_ifs with h
-      · rw [hP h, mul_one]
-      · exact zero_mul _
-    have h00 := hite 1 fun h : a = 0 ∧ b = 0 => by rw [h.1, pauliMulPhase_zero_left]
-    have hab := hite ((2 ^ n : ℂ)⁻¹) fun h : a = b => by rw [h, pauliMulPhase_self]
-    have hb0 := hite ((2 ^ n : ℂ)⁻¹) fun h : b = 0 => by rw [h, pauliMulPhase_zero_right]
-    have ha0 := hite ((2 ^ n : ℂ)⁻¹) fun h : a = 0 => by rw [h, pauliMulPhase_zero_left]
-    linear_combination -(h00 + hab + hb0 + ha0)
-  · have ha0 : a ≠ 0 := fun h => hc (h ▸ pauliSymp_zero_left b)
-    have hb0 : b ≠ 0 := fun h => hc (h ▸ pauliSymp_zero_right a)
-    have hab : a ≠ b := fun h => hc (h ▸ pauliSymp_self a)
-    simp only [hc, ha0, hb0, hab, false_and, ↓reduceIte, add_zero]
+  · rw [ite_eq_left hc, ite_eq_left hc, add_mul, add_mul, add_mul, add_mul]
+    by_cases ha : a = 0 <;> by_cases hb : b = 0 <;> by_cases hab : a = b <;>
+      simp only [ha, hb, hab, and_self, and_false, false_and, ↓reduceIte, pauliMulPhase_zero_left,
+        pauliMulPhase_zero_right, pauliMulPhase_self, mul_one, zero_mul]
+  · simp only [hc, show a ≠ 0 from fun h => hc (h ▸ pauliSymp_zero_left b),
+      show b ≠ 0 from fun h => hc (h ▸ pauliSymp_zero_right a),
+      show a ≠ b from fun h => hc (h ▸ pauliSymp_self a), false_and, ↓reduceIte, add_zero]
 
 private lemma stabilizerProjector_tensorPow_three {n : ℕ} (L : UnitStabilizerLabel n) :
     matrixTensorPow 3 (stabilizerProjector L) =
@@ -1517,36 +1339,34 @@ private lemma sum_sign_stabilizerCoeff_triple {n : ℕ} (S : LagrangianSubspace 
     ∑ a : PauliVec n, ∑ b : PauliVec n,
       (if a ∈ S.carrier ∧ b ∈ S.carrier then (2 ^ n : ℂ) * pauliMulPhase a b else 0) •
         tensor3 (hermPauliOp a) (hermPauliOp b) (hermPauliOp (a + b)) := by
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  rw [Finset.sum_comm]
-  by_cases hab : a ∈ S.carrier ∧ b ∈ S.carrier
-  · have hsum_c (c : PauliVec n) : (∑ χ : CompatibleSign S.carrier,
+  have hinner (a b c : PauliVec n) : (∑ χ : CompatibleSign S.carrier,
         stabilizerCoeff ⟨S, χ⟩ a * stabilizerCoeff ⟨S, χ⟩ b * stabilizerCoeff ⟨S, χ⟩ c) =
-        if c = a + b then (2 ^ n : ℂ) * pauliMulPhase a b else 0 := by
-      by_cases hcS : c ∈ S.carrier
-      · have h := sum_compatibleSign_triple S.isLagrangian.1 ⟨a, hab.1⟩ ⟨b, hab.2⟩ ⟨c, hcS⟩
-        rw [S.isLagrangian.2] at h
-        simp only [stabilizerCoeff_of_mem ⟨S, _⟩ hab.1, stabilizerCoeff_of_mem ⟨S, _⟩ hab.2,
-          stabilizerCoeff_of_mem ⟨S, _⟩ hcS, h]
-        exact if_congr Subtype.ext_iff rfl rfl
-      · have hne : c ≠ a + b := fun h => hcS (h ▸ S.carrier.add_mem hab.1 hab.2)
-        rw [ite_eq_right hne]
-        exact Finset.sum_eq_zero fun χ _ => by rw [stabilizerCoeff_of_notMem ⟨S, χ⟩ hcS, mul_zero]
-    simp only [← Finset.sum_smul, hsum_c, hab, and_self, ite_smul, zero_smul, Finset.sum_ite_eq',
-      Finset.mem_univ, ↓reduceIte]
-  · rw [ite_eq_right hab, zero_smul]
-    refine Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun χ _ => ?_
+        if c = a + b then
+          if a ∈ S.carrier ∧ b ∈ S.carrier then (2 ^ n : ℂ) * pauliMulPhase a b else 0
+        else 0 := by
     by_cases ha : a ∈ S.carrier
-    · rw [stabilizerCoeff_of_notMem ⟨S, χ⟩ fun hb => hab ⟨ha, hb⟩, mul_zero, zero_mul, zero_smul]
-    · rw [stabilizerCoeff_of_notMem ⟨S, χ⟩ ha, zero_mul, zero_mul, zero_smul]
+    · by_cases hb : b ∈ S.carrier
+      · by_cases hc : c ∈ S.carrier
+        · have h := sum_compatibleSign_triple S.isLagrangian.1 ⟨a, ha⟩ ⟨b, hb⟩ ⟨c, hc⟩
+          rw [S.isLagrangian.2] at h
+          simpa only [stabilizerCoeff_of_mem ⟨S, _⟩ ha, stabilizerCoeff_of_mem ⟨S, _⟩ hb,
+            stabilizerCoeff_of_mem ⟨S, _⟩ hc, ha, hb, and_self, ↓reduceIte, Subtype.ext_iff,
+            Submodule.coe_add] using h
+        · have hne : c ≠ a + b := fun h => hc (h ▸ S.carrier.add_mem ha hb)
+          simp only [stabilizerCoeff_of_notMem ⟨S, _⟩ hc, mul_zero, Finset.sum_const_zero, hne,
+            ↓reduceIte]
+      · simp only [stabilizerCoeff_of_notMem ⟨S, _⟩ hb, mul_zero, zero_mul, Finset.sum_const_zero,
+          hb, and_false, ↓reduceIte, ite_self]
+    · simp only [stabilizerCoeff_of_notMem ⟨S, _⟩ ha, zero_mul, Finset.sum_const_zero, ha,
+        false_and, ↓reduceIte, ite_self]
+  simp_rw [Finset.sum_comm (s := (Finset.univ : Finset (CompatibleSign S.carrier))),
+    ← Finset.sum_smul, hinner]
+  simp only [ite_smul, zero_smul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 open scoped Classical in
 private lemma stabilizer_thirdMoment_pauli_expansion (n : ℕ) :
     (∑ L : UnitStabilizerLabel n,
-        (((Fintype.card (UnitStabilizerLabel n) : ℝ)⁻¹ : ℝ) : ℂ) •
+        ((Fintype.card (UnitStabilizerLabel n) : ℂ))⁻¹ •
           matrixTensorPow 3 (stabilizerProjector L)) =
       ∑ a : PauliVec n, ∑ b : PauliVec n,
         (((2 ^ (3 * n) : ℂ)⁻¹) *
@@ -1554,21 +1374,12 @@ private lemma stabilizer_thirdMoment_pauli_expansion (n : ℕ) :
               a ∈ S.carrier ∧ b ∈ S.carrier).card : ℂ) /
             (lagrangianCount n : ℂ)) * pauliMulPhase a b) •
           tensor3 (hermPauliOp a) (hermPauliOp b) (hermPauliOp (a + b)) := by
-  have hcardU : (((Fintype.card (UnitStabilizerLabel n) : ℝ)⁻¹ : ℝ) : ℂ) =
+  have hcardU : ((Fintype.card (UnitStabilizerLabel n) : ℂ))⁻¹ =
       ((2 ^ n : ℂ)⁻¹) * ((lagrangianCount n : ℂ)⁻¹) := by
     rw [stabilizerStates_card, ← lagrangianCount]; push_cast; rw [mul_inv]
   simp_rw [stabilizerProjector_tensorPow_three, smul_smul, ← Finset.smul_sum]
-  rw [Fintype.sum_equiv (unitStabilizerLabelEquivSigma n)
-        (fun L => ∑ a : PauliVec n, ∑ b : PauliVec n, ∑ c : PauliVec n,
-          (stabilizerCoeff L a * stabilizerCoeff L b * stabilizerCoeff L c) •
-            tensor3 (hermPauliOp a) (hermPauliOp b) (hermPauliOp c))
-        (fun p => ∑ a : PauliVec n, ∑ b : PauliVec n, ∑ c : PauliVec n,
-          (stabilizerCoeff ⟨p.1, p.2⟩ a * stabilizerCoeff ⟨p.1, p.2⟩ b *
-            stabilizerCoeff ⟨p.1, p.2⟩ c) •
-            tensor3 (hermPauliOp a) (hermPauliOp b) (hermPauliOp c))
-        (fun _ => rfl),
-    Fintype.sum_sigma]
-  simp_rw [sum_sign_stabilizerCoeff_triple]
+  rw [← (unitStabilizerLabelEquivSigma n).symm.sum_comp, Fintype.sum_sigma]
+  simp_rw [unitStabilizerLabelEquivSigma, Equiv.coe_fn_symm_mk, sum_sign_stabilizerCoeff_triple]
   rw [Finset.sum_comm, Finset.smul_sum]
   refine Finset.sum_congr rfl fun a _ => ?_
   rw [Finset.sum_comm, Finset.smul_sum]
@@ -1590,26 +1401,17 @@ private lemma lagrangianCount_ratio_one {n : ℕ} (hn : 1 ≤ n) :
 private lemma lagrangianCount_ratio_two {n : ℕ} (hn : 2 ≤ n) :
     (lagrangianCount (n - 2) : ℂ) / (lagrangianCount n : ℂ) =
       2 / (((2 ^ n : ℂ) + 1) * ((2 ^ n : ℂ) + 2)) := by
-  have hlag1 : (lagrangianCount (n - 1) : ℂ) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (ne_of_gt (lagrangianCount_pos (n - 1)))
-  have hmul : (lagrangianCount (n - 2) : ℂ) / (lagrangianCount n : ℂ) =
-      ((lagrangianCount ((n - 1) - 1) : ℂ) / (lagrangianCount (n - 1) : ℂ)) *
-        ((lagrangianCount (n - 1) : ℂ) / (lagrangianCount n : ℂ)) := by
-    rw [Nat.sub_sub]; field_simp [hlag1]
-  have h2pow : (2 : ℂ) * (2 ^ (n - 1) : ℂ) = (2 ^ n : ℂ) := by
-    conv_rhs => rw [show n = (n - 1) + 1 by omega, pow_succ]
-    ring
-  have h21 : (2 ^ n : ℂ) + 1 ≠ 0 := by positivity
-  have h22 : (2 ^ n : ℂ) + 2 ≠ 0 := by positivity
-  have h21' : (2 ^ (n - 1) : ℂ) + 1 ≠ 0 := by positivity
-  rw [hmul, lagrangianCount_ratio_one (by omega), lagrangianCount_ratio_one (by omega)]
-  field_simp [h21, h22, h21']; rw [← h2pow]; ring
-
-private lemma pos_of_pauliVec_ne_zero {n : ℕ} {v : PauliVec n} (hv : v ≠ 0) : 1 ≤ n := by
-  by_contra hlt
-  have hn0 : n = 0 := by omega
-  subst hn0
-  exact hv (Prod.ext (funext fun i => i.elim0) (funext fun i => i.elim0))
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
+  rw [Nat.add_sub_cancel, lagrangianCount_succ (m + 1), lagrangianCount_succ m]
+  have hm : (lagrangianCount m : ℂ) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (ne_of_gt (lagrangianCount_pos m))
+  push_cast
+  have h1 : (2 : ℂ) ^ (m + 1) + 1 ≠ 0 := by positivity
+  have h2 : (2 : ℂ) ^ (m + 2) + 1 ≠ 0 := by positivity
+  have h3 : (2 : ℂ) ^ (m + 2) + 2 ≠ 0 := by positivity
+  field_simp [hm, h1, h2, h3]
+  rw [pow_succ _ (m + 1)]
+  ring
 
 open scoped Classical in
 private lemma lagrangian_coeff_eq_perm_coeff (n : ℕ) (a b : PauliVec n) :
@@ -1617,7 +1419,7 @@ private lemma lagrangian_coeff_eq_perm_coeff (n : ℕ) (a b : PauliVec n) :
       (((Finset.univ.filter fun S : LagrangianSubspace n =>
           a ∈ S.carrier ∧ b ∈ S.carrier).card : ℂ) /
         (lagrangianCount n : ℂ)) * pauliMulPhase a b) =
-      (((Nat.ascFactorial (Fintype.card (Fin n → Bool)) 3 : ℕ) : ℂ))⁻¹ *
+      ((Nat.ascFactorial (Fintype.card (Fin n → Bool)) 3 : ℂ))⁻¹ *
         (if pauliSymp a b = 0 then
           ((if a = 0 ∧ b = 0 then (1 : ℂ) else 0) +
            (if a = b then ((2 ^ n : ℂ)⁻¹) else 0) +
@@ -1635,41 +1437,25 @@ private lemma lagrangian_coeff_eq_perm_coeff (n : ℕ) (a b : PauliVec n) :
   by_cases hc : pauliSymp a b = 0
   · rw [ite_eq_left hc, card_lagrangian_containing_pair a b hc]
     have hcases := finrank_span_pair_cases a b
+    have hle := isotropic_finrank_le _ (isIsotropic_span_pair hc)
     have h2ne : (2 ^ n : ℂ) ≠ 0 := by positivity
     have h21 : (2 ^ n : ℂ) + 1 ≠ 0 := by positivity
     have h22 : (2 ^ n : ℂ) + 2 ≠ 0 := by positivity
-    have h22n : (2 ^ (2 * n) : ℂ) = (2 ^ n : ℂ) ^ 2 := by rw [two_mul, pow_add, sq]
-    have h23n : (2 ^ (3 * n) : ℂ) = (2 ^ n : ℂ) ^ 3 := by
-      rw [show 3 * n = n + n + n by omega, pow_add, pow_add]; ring
     by_cases h0 : a = 0 ∧ b = 0
     · rw [hcases.1 h0, Nat.sub_zero,
         div_self (Nat.cast_ne_zero.mpr (ne_of_gt (lagrangianCount_pos n))), mul_one]
-      simp only [h0.1, h0.2, and_self, ↓reduceIte, h22n, h23n]
+      simp only [h0.1, h0.2, and_self, ↓reduceIte, pow_mul']
       field_simp [h2ne, h21, h22]; ring
     · by_cases h1 : (a ≠ 0 ∧ b = 0) ∨ (a = 0 ∧ b ≠ 0) ∨ (a ≠ 0 ∧ b = a)
-      · have hn1 : 1 ≤ n := by
-          rcases h1 with ⟨ha, _⟩ | ⟨_, hb⟩ | ⟨ha, _⟩
-          · exact pos_of_pauliVec_ne_zero ha
-          · exact pos_of_pauliVec_ne_zero hb
-          · exact pos_of_pauliVec_ne_zero ha
-        have hs : (if a = 0 ∧ b = 0 then (1 : ℂ) else 0) + (if a = b then ((2 ^ n : ℂ)⁻¹) else 0) +
-            (if b = 0 then ((2 ^ n : ℂ)⁻¹) else 0) + (if a = 0 then ((2 ^ n : ℂ)⁻¹) else 0) =
-            (2 ^ n : ℂ)⁻¹ := by
-          rcases h1 with ⟨ha, rfl⟩ | ⟨rfl, hb⟩ | ⟨ha, rfl⟩
-          · simp only [ha, false_and, ↓reduceIte, zero_add, add_zero]
-          · simp only [hb, hb.symm, and_false, ↓reduceIte, zero_add, add_zero]
-          · simp only [ha, false_and, ↓reduceIte, zero_add, add_zero]
-        rw [hcases.2.1 h1, lagrangianCount_ratio_one hn1, hs, h22n, h23n]
-        field_simp [h2ne, h21, h22]
-      · have h2 : a ≠ 0 ∧ b ≠ 0 ∧ a ≠ b := by
-          refine ⟨fun ha => h1 (Or.inr (Or.inl ⟨ha, fun hb => h0 ⟨ha, hb⟩⟩)),
-            fun hb => h1 (Or.inl ⟨fun ha => h0 ⟨ha, hb⟩, hb⟩),
-            fun hab => h1 (Or.inr (Or.inr ⟨fun ha => h0 ⟨ha, hab.symm.trans ha⟩, hab.symm⟩))⟩
-        have hn2 : 2 ≤ n := by
-          have := isotropic_finrank_le _ (isIsotropic_span_pair hc)
-          rwa [hcases.2.2 h2] at this
-        rw [hcases.2.2 h2, lagrangianCount_ratio_two hn2]
-        simp only [h2.1, h2.2.1, h2.2.2, false_and, ↓reduceIte, zero_add, h22n, h23n]
+      · have hfr := hcases.2.1 h1
+        rw [hfr, lagrangianCount_ratio_one (hfr ▸ hle), pow_mul', pow_mul']
+        rcases h1 with ⟨ha, rfl⟩ | ⟨rfl, hb⟩ | ⟨ha, rfl⟩ <;>
+          simp only [*, eq_comm, false_and, and_false, ↓reduceIte, zero_add, add_zero] <;>
+          field_simp [h2ne, h21, h22]
+      · have h2 : a ≠ 0 ∧ b ≠ 0 ∧ a ≠ b := by tauto
+        have hfr := hcases.2.2 h2
+        rw [hfr, lagrangianCount_ratio_two (hfr ▸ hle)]
+        simp only [h2.1, h2.2.1, h2.2.2, false_and, ↓reduceIte, zero_add, pow_mul']
         field_simp [h2ne, h21, h22]
   · have hempty : (Finset.univ.filter fun S : LagrangianSubspace n =>
         a ∈ S.carrier ∧ b ∈ S.carrier) = ∅ :=
@@ -1685,9 +1471,9 @@ frame-potential Welch bound characterization in Definition 1, Theorem 1, and The
 (pp. 2, 9–10). -/
 theorem stabilizerStates_thirdMoment (n : ℕ) :
     (∑ L : UnitStabilizerLabel n,
-        (((Fintype.card (UnitStabilizerLabel n) : ℝ)⁻¹ : ℝ) : ℂ) •
+        ((Fintype.card (UnitStabilizerLabel n) : ℂ))⁻¹ •
           matrixTensorPow 3 (pureState (stabilizerVec L))) =
-      (((Nat.ascFactorial (Fintype.card (Fin n → Bool)) 3 : ℕ) : ℂ))⁻¹ •
+      ((Nat.ascFactorial (Fintype.card (Fin n → Bool)) 3 : ℂ))⁻¹ •
         ∑ π : Equiv.Perm (Fin 3), permOperator (ι := Fin n → Bool) 3 π := by
   simp_rw [pureState_stabilizerVec]
   rw [stabilizer_thirdMoment_pauli_expansion, sum_permOperator_three_eq_pauli, Finset.smul_sum]
@@ -1709,7 +1495,8 @@ arXiv:1510.02767v1, Corollary 1(2) for `d = 2`, p. 2): the uniform ensemble over
     rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       mul_inv_cancel₀ (Nat.cast_ne_zero.mpr (ne_of_gt (stabilizerStates_card_pos n)))]
   norm_state := norm_stabilizerVec
-  thirdMoment := stabilizerStates_thirdMoment n
+  thirdMoment := by
+    simpa only [Complex.ofReal_inv, Complex.ofReal_natCast] using stabilizerStates_thirdMoment n
 
 /-- Uniform weight formula for `stabilizerStatesProjective3Design`. -/
 @[simp] theorem stabilizerStatesProjective3Design_weight (n : ℕ) (L : UnitStabilizerLabel n) :

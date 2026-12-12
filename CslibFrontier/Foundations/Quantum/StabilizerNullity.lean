@@ -37,9 +37,10 @@ Hamiltonian), and the sharp contrast with the energy non-robustness of the stabi
 entropy `M₂` ([LeoneOlivieroHamma2022]):
 
 1. **Symplectic Pauli algebra & stabilizer nullity (`PauliVec`, `pauliSymp`, `hermPauliOp`,
-   `stabilizerSubspace`, `stabilizerNullity`):**
+   `pauliMulPhase`, `pauliListProd`, `stabilizerSubspace`, `stabilizerNullity`):**
    Hermitian unsigned `N`-qubit Pauli operators indexed by `PauliVec N = (Fin N → ZMod 2)²`
-   with the standard symplectic form `pauliSymp`. For any nonzero pure state `ψ`,
+   with the standard symplectic form `pauliSymp`, exact multiplication phase `pauliMulPhase`,
+   and masked ordered generator products `pauliListProd`. For any nonzero pure state `ψ`,
    `stabilizerSubspace ψ` is an isotropic `ZMod 2`-subspace of dimension at most `N`, defining
    `stabilizerNullity ψ = N - finrank (stabilizerSubspace ψ)`.
 2. **Isotropic centralizer dimension bound (`isotropic_centralizer_dim_le`):**
@@ -69,8 +70,10 @@ entropy `M₂` ([LeoneOlivieroHamma2022]):
 
 ## Main definitions
 
-* `Cslib.Quantum.PauliVec`, `Cslib.Quantum.pauliSymp`, `Cslib.Quantum.hermPauliOp`:
-  symplectic `N`-qubit Pauli vectors, symplectic form, and Hermitian Pauli operators.
+* `Cslib.Quantum.PauliVec`, `Cslib.Quantum.pauliSymp`, `Cslib.Quantum.hermPauliOp`,
+  `Cslib.Quantum.pauliMulPhase`, `Cslib.Quantum.pauliListProd`:
+  symplectic `N`-qubit Pauli vectors, symplectic form, Hermitian Pauli operators, exact
+  multiplication phase, and masked ordered products.
 * `Cslib.Quantum.stabilizerSubspace`, `Cslib.Quantum.stabilizerNullity`:
   unsigned stabilizer subspace and stabilizer nullity of a pure state.
 * `Cslib.Quantum.IsCliffordUnitary`, `Cslib.Quantum.AdaptiveCliffordT`:
@@ -168,6 +171,15 @@ theorem pauliSymp_smul_right {N : ℕ} (c : ZMod 2) (p q : PauliVec N) :
 @[simp] theorem pauliSymp_zero_right {N : ℕ} (p : PauliVec N) : pauliSymp p 0 = 0 := by
   rw [pauliSymp_comm, pauliSymp_zero_left]
 
+/-- Left-linearity of `pauliSymp` over finite sums. -/
+theorem pauliSymp_sum_left {N : ℕ} {ι : Type*} (s : Finset ι) (f : ι → PauliVec N)
+    (q : PauliVec N) : pauliSymp (∑ i ∈ s, f i) q = ∑ i ∈ s, pauliSymp (f i) q := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => rw [Finset.sum_empty, Finset.sum_empty, pauliSymp_zero_left]
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, Finset.sum_insert ha, pauliSymp_add_left, ih]
+
 /-- Nondegeneracy of the symplectic form `pauliSymp`: if `pauliSymp p q = 0` for all `q`, then
 `p = 0`. -/
 theorem pauliSymp_nondeg {N : ℕ} {p : PauliVec N}
@@ -249,15 +261,6 @@ private lemma yCount_eq_zero {N : ℕ} {p : PauliVec N} (h : ∀ i, p.1 i = 0 �
 @[simp] theorem hermPauliOp_zero {N : ℕ} : hermPauliOp (0 : PauliVec N) = 1 := by
   rw [hermPauliOp, yCount_eq_zero (fun _ => Or.inl rfl), pow_zero, one_smul, Prod.fst_zero,
     Prod.snd_zero, map_zero, pauliXPow_zero, pauliZPow_zero, Matrix.mul_one]
-
-/-- Left-linearity of `pauliSymp` over finite sums. -/
-theorem pauliSymp_sum_left {N : ℕ} {ι : Type*} (s : Finset ι) (f : ι → PauliVec N)
-    (q : PauliVec N) : pauliSymp (∑ i ∈ s, f i) q = ∑ i ∈ s, pauliSymp (f i) q := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => rw [Finset.sum_empty, Finset.sum_empty, pauliSymp_zero_left]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha, pauliSymp_add_left, ih]
 
 theorem hermPauliOp_isHermitian {N : ℕ} (p : PauliVec N) : (hermPauliOp p).IsHermitian := by
   rw [IsHermitian, hermPauliOp, conjTranspose_smul, conjTranspose_mul,
@@ -489,61 +492,51 @@ theorem hermPauliOp_mul_exists_phase {N : ℕ} (p q : PauliVec N) :
       hermPauliOp p * hermPauliOp q = c • hermPauliOp (p + q) :=
   ⟨pauliMulPhase p q, pauliMulPhase_mem p q, pauliMulPhase_eq_one_or_neg_one, hermPauliOp_mul p q⟩
 
-/-- Ordered product `∏_{i ∈ l} (if a i then M i else 1)` of `N`-qubit matrices selected by a
-Boolean mask `a : ι → Bool`. -/
-@[expose] def pauliListProd {N : ℕ} {ι : Type*}
-    (M : ι → Matrix (Fin N → Bool) (Fin N → Bool) ℂ) (a : ι → Bool) :
-    List ι → Matrix (Fin N → Bool) (Fin N → Bool) ℂ
+/-- Ordered product `∏_{i ∈ l} (if a i then M i else 1)` in any monoid, selected by a Boolean mask
+`a : ι → Bool`. -/
+@[expose] def pauliListProd {α : Type*} [Monoid α] {ι : Type*} (M : ι → α) (a : ι → Bool) :
+    List ι → α
   | [] => 1
   | i :: is => (if a i then M i else 1) * pauliListProd M a is
 
 /-- If `K` commutes with `M i` for all `i ∈ l`, then `K` commutes with `pauliListProd M a l`. -/
-theorem pauliListProd_comm {N : ℕ} {ι : Type*}
-    {M : ι → Matrix (Fin N → Bool) (Fin N → Bool) ℂ}
-    {K : Matrix (Fin N → Bool) (Fin N → Bool) ℂ} (a : ι → Bool) (l : List ι)
-    (hcomm : ∀ i ∈ l, K * M i = M i * K) :
+theorem pauliListProd_comm {α : Type*} [Monoid α] {ι : Type*} {M : ι → α} {K : α}
+    (a : ι → Bool) (l : List ι) (hcomm : ∀ i ∈ l, K * M i = M i * K) :
     K * pauliListProd M a l = pauliListProd M a l * K := by
   induction l with
-  | nil => simp only [pauliListProd, Matrix.mul_one, Matrix.one_mul]
+  | nil => simp only [pauliListProd, mul_one, one_mul]
   | cons i is ih =>
     simp only [pauliListProd]
     have hi : K * (if a i then M i else 1) = (if a i then M i else 1) * K := by
       cases a i
-      · simp only [Bool.false_eq_true, ↓reduceIte, Matrix.mul_one, Matrix.one_mul]
+      · simp only [Bool.false_eq_true, ↓reduceIte, mul_one, one_mul]
       · simp only [↓reduceIte]; exact hcomm i List.mem_cons_self
-    rw [← Matrix.mul_assoc, hi, Matrix.mul_assoc,
-      ih fun j hj => hcomm j (List.mem_cons_of_mem i hj), ← Matrix.mul_assoc]
+    rw [← mul_assoc, hi, mul_assoc,
+      ih fun j hj => hcomm j (List.mem_cons_of_mem i hj), ← mul_assoc]
 
 /-- Product law for commuting involutory generators:
 `pauliListProd M a l * pauliListProd M b l = pauliListProd M (fun i => xor (a i) (b i)) l`. -/
-theorem pauliListProd_mul {N : ℕ} {ι : Type*}
-    {M : ι → Matrix (Fin N → Bool) (Fin N → Bool) ℂ}
+theorem pauliListProd_mul {α : Type*} [Monoid α] {ι : Type*} {M : ι → α}
     (hC : ∀ i j, M i * M j = M j * M i) (hsq : ∀ i, M i * M i = 1)
     (a b : ι → Bool) (l : List ι) :
     pauliListProd M a l * pauliListProd M b l =
       pauliListProd M (fun i => xor (a i) (b i)) l := by
   induction l with
-  | nil => simp only [pauliListProd, Matrix.mul_one]
+  | nil => simp only [pauliListProd, mul_one]
   | cons i is ih =>
     simp only [pauliListProd]
     have hsw : pauliListProd M a is * (if b i then M i else 1) =
         (if b i then M i else 1) * pauliListProd M a is :=
       (pauliListProd_comm a is fun j _ => by
         cases b i
-        · simp only [Bool.false_eq_true, ↓reduceIte, Matrix.one_mul, Matrix.mul_one]
+        · simp only [Bool.false_eq_true, ↓reduceIte, one_mul, mul_one]
         · simp only [↓reduceIte]; exact hC i j).symm
     have hstep : (if a i then M i else 1) * (if b i then M i else 1) =
         if xor (a i) (b i) then M i else 1 := by
       cases a i <;> cases b i <;>
         simp only [Bool.false_eq_true, Bool.xor_false, Bool.xor_true, Bool.not_true,
-          Bool.not_false, ↓reduceIte, Matrix.one_mul, Matrix.mul_one, hsq i]
-    calc (if a i then M i else 1) * pauliListProd M a is *
-          ((if b i then M i else 1) * pauliListProd M b is)
-        = (if a i then M i else 1) * (pauliListProd M a is * (if b i then M i else 1)) *
-          pauliListProd M b is := by noncomm_ring
-      _ = ((if a i then M i else 1) * (if b i then M i else 1)) *
-          (pauliListProd M a is * pauliListProd M b is) := by rw [hsw]; noncomm_ring
-      _ = _ := by rw [hstep, ih]
+          Bool.not_false, ↓reduceIte, one_mul, mul_one, hsq i]
+    rw [mul_assoc, ← mul_assoc (pauliListProd M a is), hsw, mul_assoc, ← mul_assoc, hstep, ih]
 
 private lemma hermPauliOp_eq_smul_iff {N : ℕ} {p q : PauliVec N} {c : ℂ}
     (h : hermPauliOp p = c • hermPauliOp q) : p = q := by
