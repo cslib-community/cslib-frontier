@@ -18,9 +18,9 @@ import Mathlib.Tactic.Linarith
 
 Defines smooth and regular market-clearing mechanisms (`IsSmoothMarketClearing`,
 `IsRegularMarketClearing`), market-clearing price (`clearingPrice`), allocation, payoff, competitive
-and Nash equilibria (`IsMarketCompetitiveEquilibrium`, `IsMarketNashEquilibrium`), worst-case
-efficiency ratio, and `elasticityEfficiencyBound`, together with the First Welfare Theorem
-for competitive equilibria ([Johari2007], §21.3, Definitions 21.5–21.8 and Theorem 21.10(i)).
+and Nash equilibria (`IsMarketCompetitiveEquilibrium`, `IsMarketNashEquilibrium`), and
+`elasticityEfficiencyBound`, together with the First Welfare Theorem for competitive equilibria
+([Johari2007], §21.3, Definitions 21.5–21.8 and Theorem 21.10(i)).
 -/
 
 public section

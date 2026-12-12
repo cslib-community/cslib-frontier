@@ -23,7 +23,7 @@ import Mathlib.Tactic.Ring
 # Separable functional form of regular market-clearing mechanisms
 
 Proves Steps 1–5 of [Johari2007], Theorem 21.10 ([JohariTsitsiklis2009]): every regular smooth
-market-clearing mechanism `D ∈ 𝒟` induces concave price-taking payoffs (`concaveOn_priceTaking`),
+market-clearing mechanism `D ∈ 𝒟` induces concave price-taking payoffs on `[0, ∞)`,
 has linear demand in bid (`D p θ = θ / priceScale D p`), admits a concave, strictly increasing,
 differentiable bijection `priceScale D : (0, ∞) → (0, ∞)` and convex inverse `invPriceScale D`,
 allocates proportionally to bids (`IsRegularMarketClearing.marketAllocation_eq_kellyAllocation`),
@@ -267,7 +267,6 @@ theorem IsRegularMarketClearing.clearingPrice_eq_iff_priceScale {ι : Type*} [Fi
     {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D) (hcard : 2 ≤ Fintype.card ι)
     {C : ℝ} (hC : 0 < C) {θ : ι → ℝ} (hθ : ∀ i, 0 ≤ θ i) (hne : ∃ i, θ i ≠ 0) {p : ℝ} :
     clearingPrice D C θ = p ↔ 0 < p ∧ priceScale D p = (∑ i, θ i) / C := by
-  have hW_pos := sum_pos_of_nonneg_exists_ne_zero hθ hne
   rw [hD.smooth.clearingPrice_eq_iff hcard hC hθ hne]
   refine and_congr_right fun hp => ?_
   have hsum_eq : ∑ i, D p (θ i) = (∑ i, θ i) / priceScale D p := by
