@@ -787,8 +787,16 @@ private lemma case2_probT_rhs (hC : CleanlyComputesFanout n a C)
     Finset.sum_congr rfl fun zExt _ => hterm zR zExt).trans ?_
   rw [Finset.sum_comm]
   simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
-  rw [prod_norm_sq_unit' (fun q : {q // q ∉ Dc} => rhsAlpha C y b q.val)
-    fun q => rhsAlpha_unit C y b q.val, one_mul]
+  have hsum_ext : ∑ zExt : {q // q ∉ Dc} → Bool,
+      ‖∏ q : {q // q ∉ Dc}, rhsAlpha C y b q.val (zExt q)‖ ^ 2 = 1 := by
+    let e : {q // q ∉ Dc} ≃ {q // q ∈ Dcᶜ} :=
+      Equiv.subtypeEquivRight fun _ => Finset.mem_compl.symm
+    rw [← (Equiv.arrowCongr e (Equiv.refl Bool)).symm.sum_comp]
+    refine (Finset.sum_congr rfl fun u _ => ?_).trans
+      (prod_norm_sq_unit Dcᶜ (rhsAlpha C y b) fun q _ => rhsAlpha_unit C y b q)
+    congr 2
+    exact e.prod_comp fun q => rhsAlpha C y b q.val (u q)
+  rw [hsum_ext, one_mul]
 
 private lemma case2_probT_bStar_eq (hC : CleanlyComputesFanout n a C)
     (hallDc : ∀ i : Fin n, inWire (a := a) i ∈ ctrlBlock2 C)

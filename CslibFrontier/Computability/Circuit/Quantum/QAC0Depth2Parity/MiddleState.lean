@@ -454,7 +454,7 @@ lemma sum_prod_bool_eq_prod_sum {R : Type*} [CommSemiring R]
   simp_rw [Fintype.sum_bool, add_comm]
   exact Finset.prod_coe_sort S fun q => f q false + f q true
 
-lemma prod_norm_sq_unit' {ι : Type*} [Fintype ι] [DecidableEq ι] (α : ι → Bool → ℂ)
+private lemma prod_norm_sq_unit' {ι : Type*} [Fintype ι] [DecidableEq ι] (α : ι → Bool → ℂ)
     (hunit : ∀ q : ι, ‖α q false‖ ^ 2 + ‖α q true‖ ^ 2 = 1) :
     ∑ u : ι → Bool, ‖∏ q : ι, α q (u q)‖ ^ 2 = 1 := by
   simp_rw [norm_prod, ← Finset.prod_pow]
