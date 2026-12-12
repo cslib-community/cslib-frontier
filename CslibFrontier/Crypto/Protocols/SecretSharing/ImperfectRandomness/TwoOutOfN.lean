@@ -1,0 +1,427 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
+public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
+public import Mathlib.FieldTheory.Finite.GaloisField
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.SingletonView
+import CslibFrontier.Probability.PMF.Map
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+
+/-!
+# Two-out-of-n sharing from imperfect randomness
+
+The actual construction in STOC submission 886, [Aggarwal2026STOC], Section 4, equations (5)–(6),
+PDF pp. 8–9. There are `n - 1` central branches and `n` side branches. Only the owner of a
+side branch receives a tagged index. Sources are exactly `OddSources.source`, with all central
+branches chosen at indices in `T` and all side branches elsewhere.
+
+The algebra uses subtraction over a general field; in `GaloisField 2 b` subtraction is addition,
+so these are the paper's formulas. Fixed noncomputable bijections provide literal bit encodings;
+no bit-operation running time is asserted.
+
+## Main results
+
+* `reconstruct_share`, `authorized_correctness`: every authorized coalition reconstructs
+  on every ambient key.
+* `share_expect`, `unauthorized_privacy`: exact single-share multiplicities and joint privacy.
+* `binary_theorem4_1`: existence with the four guarantees of Theorem 4.1, including literal
+  message and share bits and tight extraction error.
+* `binary_index_parameters`: the actual binary-field hypotheses
+  for applying the generic odd-branch extraction lower bound and tight upper bound.
+
+## References
+
+* [Aggarwal2026STOC], Theorem 4.1 and Lemmas 4.2–4.3.
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
+
+open Finset Cslib.Probability
+open scoped Cslib.Probability.PMF
+
+/-- The distinct central and side branches of equation (5). -/
+abbrev Branch (n : ℕ) := Fin (n - 1) ⊕ Fin n
+
+/-- A branch together with its field index. -/
+abbrev Key (n : ℕ) (V : Type*) := OddSources.Key (Branch n) V
+
+/-- All central branches, preserving their multiplicity as distinct keys. -/
+@[expose] def central (n : ℕ) : Finset (Branch n) := univ.map ⟨Sum.inl, Sum.inl_injective⟩
+
+/-- Membership in the central class distinguishes the two branch constructors. -/
+@[simp] theorem mem_central {n : ℕ} (c : Branch n) : c ∈ central n ↔ c.isLeft := by
+  cases c <;> simp [central]
+
+/-- Exactly `n - 1` central branches. -/
+@[simp] theorem card_central (n : ℕ) : (central n).card = n - 1 := by
+  simp [central]
+
+/-- The branch universe has the odd cardinality in Theorem 4.1. -/
+theorem card_branch {n : ℕ} (hn : 2 ≤ n) : Fintype.card (Branch n) = 2 * n - 1 := by
+  simp only [Branch, Fintype.card_sum, Fintype.card_fin]
+  omega
+
+/-- There are `n` side branches. -/
+theorem card_side (n : ℕ) : (univ \ central n).card = n := by
+  rw [card_sdiff_of_subset (subset_univ _), card_univ, card_central]
+  simp only [Branch, Fintype.card_sum, Fintype.card_fin]
+  omega
+
+/-- The central choice is nonempty at every permitted threshold. -/
+theorem central_nonempty {n : ℕ} (hn : 2 ≤ n) : (central n).Nonempty := by
+  rw [← card_pos, card_central]
+  omega
+
+/-- The side choice is nonempty at every permitted threshold. -/
+theorem side_nonempty {n : ℕ} (hn : 2 ≤ n) : (univ \ central n).Nonempty := by
+  rw [← card_pos, card_side]
+  omega
+
+/-- The actual source law of equation (6), using the common source family. -/
+@[expose] noncomputable def source {n : ℕ} (hn : 2 ≤ n) {V : Type*}
+    [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset V) : PMF (Key n V) :=
+  OddSources.source (central n) (central_nonempty hn) (side_nonempty hn) T
+
+/-- A central key gives every party an ordinary share; a side key tags only its owner. -/
+@[expose] def share {n : ℕ} {V : Type*} [Field V] (α : Fin n → V)
+    (j : Fin n) (m : V) : Key n V → Share V :=
+  OddSources.taggedAffine (.inr j) (α j) m
+
+/-- Reconstruction from two shares. The both-tagged case never occurs for distinct parties. -/
+@[expose] def reconstruct {V : Type*} [Field V] (a b : V) : Share V → Share V → V
+  | .inl x, .inl y => x - a * ((x - y) / (a - b))
+  | .inr i, .inl y => y - b * i
+  | .inl x, .inr i => x - a * i
+  | .inr _, .inr _ => 0
+
+/-- Lemma 4.2: every pair of distinct parties reconstructs, even outside the chosen source. -/
+theorem reconstruct_share {n : ℕ} {V : Type*} [Field V] {α : Fin n → V}
+    (hα : Function.Injective α) {j l : Fin n} (hjl : j ≠ l) (m : V) (k : Key n V) :
+    reconstruct (α j) (α l) (share α j m k) (share α l m k) = m := by
+  have hd : α j - α l ≠ 0 := sub_ne_zero.mpr (fun h => hjl (hα h))
+  have hi (i : V) : (α j * i + m - (α l * i + m)) / (α j - α l) = i := by
+    apply (div_eq_iff hd).mpr
+    ring
+  rcases k with ⟨c | p, i⟩
+  · simp only [share, OddSources.taggedAffine, reduceCtorEq, ite_false, reconstruct, hi]
+    ring
+  · by_cases hj : j = p
+    · have hl : l ≠ p := by intro h; exact hjl (hj.trans h.symm)
+      simp only [share, OddSources.taggedAffine, Sum.inr.injEq, hj, hl,
+        ite_true, ite_false, reconstruct]
+      ring
+    · by_cases hl : l = p
+      · simp only [share, OddSources.taggedAffine, Sum.inr.injEq, hj, hl,
+          ite_true, ite_false, reconstruct]
+        ring
+      · simp only [share, OddSources.taggedAffine, Sum.inr.injEq, hj, hl,
+          ite_false, reconstruct, hi]
+        ring
+
+/-- Every permitted finite field has enough distinct nonzero slopes: there is no additional
+slope-existence hypothesis in the binary construction. -/
+theorem exists_slopes {n : ℕ} {V : Type*} [Field V] [Fintype V]
+    (h : n < Fintype.card V) : ∃ α : Fin n → V, Function.Injective α ∧ ∀ j, α j ≠ 0 := by
+  classical
+  have hc : Fintype.card {x : V // x ≠ 0} = Fintype.card V - 1 := by
+    simp [Fintype.card_subtype_compl]
+  have hle : Fintype.card (Fin n) ≤ Fintype.card {x : V // x ≠ 0} := by
+    rw [Fintype.card_fin, hc]
+    omega
+  obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hle
+  exact ⟨fun j => (e j).val, fun _ _ h => e.injective (Subtype.ext h), fun j => (e j).property⟩
+
+
+/-- Exact support size in equation (6). -/
+theorem card_keys {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Fintype V] [DecidableEq V]
+    (T : Finset V) : (OddSources.keys (central n) T).card = n * Fintype.card V - T.card := by
+  rw [OddSources.card_keys, card_central]
+  have hs : Fintype.card (Branch n) - (n - 1) = n := by
+    simp only [Branch, Fintype.card_sum, Fintype.card_fin]
+    omega
+  rw [hs]
+  have ht := card_le_univ T
+  have hsub : Fintype.card V - T.card + T.card = Fintype.card V := Nat.sub_add_cancel ht
+  have he : (n - 1) * T.card + n * (Fintype.card V - T.card) + T.card =
+      n * Fintype.card V := by
+    have hn1 : n - 1 + 1 = n := by omega
+    nlinarith
+  omega
+
+/-- Lower and upper support bounds of Theorem 4.1, item 2. -/
+theorem card_keys_bounds {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Fintype V]
+    [DecidableEq V] (T : Finset V) :
+    (n - 1) * Fintype.card V ≤ (OddSources.keys (central n) T).card ∧
+      (OddSources.keys (central n) T).card ≤ n * Fintype.card V := by
+  rw [card_keys hn]
+  have ht := card_le_univ T
+  have he : n * Fintype.card V = (n - 1) * Fintype.card V + Fintype.card V := by
+    conv_lhs => rw [show n = (n - 1) + 1 by omega]
+    ring
+  omega
+
+/-- Exact key-space cardinality, counting distinct central keys separately. -/
+theorem card_key {n : ℕ} (hn : 2 ≤ n) (V : Type*) [Fintype V] :
+    Fintype.card (Key n V) = (2 * n - 1) * Fintype.card V := by
+  rw [OddSources.card_key, card_branch hn]
+
+private theorem side_mem {n : ℕ} (j : Fin n) : Sum.inr j ∈ univ \ central n := by
+  simp
+
+private theorem card_side_erase {n : ℕ} (j : Fin n) :
+    ((univ \ central n).erase (.inr j)).card = (central n).card := by
+  rw [card_erase_of_mem (side_mem j), card_side, card_central]
+
+/-- The exact single-share mass formula of Lemma 4.3, expressed as normalized scores.
+In particular, untagged values have multiplicity `n - 1`; tagged indices outside `T` have one. -/
+theorem share_expect {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]
+    [DecidableEq V] (α : Fin n → V) (hα : ∀ j, α j ≠ 0) (j : Fin n)
+    (T : Finset V) (m : V) (score : Share V → ℝ) :
+    (∑ k, (source hn T k).toReal * score (share α j m k)) =
+      ((n - 1 : ℕ) * (∑ x : V, score (.inl x)) +
+        ∑ i ∈ univ \ T, score (.inr i)) / (OddSources.keys (central n) T).card := by
+  simpa only [source, share, card_central] using
+    OddSources.taggedAffine_expect (central n) (central_nonempty hn) (side_mem j)
+      (card_side_erase j) T (hα j) m score
+
+/-- Lemma 4.3: each party's actual share law is independent of the message, for every source. -/
+theorem singleton_privacy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]
+    [DecidableEq V] (α : Fin n → V) (hα : ∀ j, α j ≠ 0) (j : Fin n)
+    (T : Finset V) (m m' : V) :
+    (source hn T).map (share α j m) = (source hn T).map (share α j m') :=
+  OddSources.taggedAffine_privacy (central n) (central_nonempty hn) (side_mem j)
+    (card_side_erase j) T (hα j) m m'
+
+/-- The complete joint view of a coalition; party identities remain part of its coordinates. -/
+@[expose] def view {n : ℕ} {V : Type*} [Field V] (α : Fin n → V)
+    (J : Finset (Fin n)) (m : V) (k : Key n V) : J → Share V :=
+  fun j => share α j.val m k
+
+/-- Perfect correctness for every authorized coalition, not just pairs. -/
+theorem authorized_correctness {n : ℕ} {V : Type*} [Field V] {α : Fin n → V}
+    (hα : Function.Injective α) (J : Finset (Fin n)) (hJ : 2 ≤ J.card) :
+    ∃ rec : (J → Share V) → V, ∀ m k, rec (view α J m k) = m := by
+  obtain ⟨j, hj, l, hl, hjl⟩ := Finset.one_lt_card.mp (by omega : 1 < J.card)
+  refine ⟨fun z => reconstruct (α j) (α l) (z ⟨j, hj⟩) (z ⟨l, hl⟩), ?_⟩
+  intro m k
+  exact reconstruct_share hα hjl m k
+
+/-- Perfect joint privacy for every unauthorized coalition, including the empty coalition. -/
+theorem unauthorized_privacy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]
+    [DecidableEq V] (α : Fin n → V) (hα : ∀ j, α j ≠ 0)
+    (J : Finset (Fin n)) (hJ : J.card < 2) (T : Finset V) (m m' : V) :
+    (source hn T).map (view α J m) = (source hn T).map (view α J m') := by
+  classical
+  apply AccessStructure.viewDistOf_eq_of_card_le_one
+    (source hn T) (fun k s j => share α j s k) J (by omega)
+  exact fun j _ => singleton_privacy hn α hα j T m m'
+
+/-- Every ordinary share value has exactly the probability asserted in Lemma 4.3. -/
+theorem share_apply_inl {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]
+    [DecidableEq V] (α : Fin n → V) (hα : ∀ j, α j ≠ 0) (j : Fin n)
+    (T : Finset V) (m x : V) :
+    (((source hn T).map (share α j m)) (.inl x)).toReal =
+      (n - 1 : ℕ) / (OddSources.keys (central n) T).card := by
+  classical
+  have h := share_expect hn α hα j T m (fun z => if z = .inl x then 1 else 0)
+  rw [PMF.map_apply_toReal]
+  simpa only [mul_ite, mul_one, mul_zero, Sum.inl.injEq, reduceCtorEq,
+    ite_false, sum_const_zero, add_zero, sum_ite_eq', sum_ite_eq, mem_univ, ite_true,
+    eq_comm] using h
+
+/-- A tagged index has mass `1/Z_T` outside `T`, and zero inside `T`. -/
+theorem share_apply_inr {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]
+    [DecidableEq V] (α : Fin n → V) (hα : ∀ j, α j ≠ 0) (j : Fin n)
+    (T : Finset V) (m i : V) :
+    (((source hn T).map (share α j m)) (.inr i)).toReal =
+      (if i ∈ T then 0 else 1) / (OddSources.keys (central n) T).card := by
+  classical
+  have h := share_expect hn α hα j T m (fun z => if z = .inr i then 1 else 0)
+  rw [PMF.map_apply_toReal]
+  simpa only [mul_ite, mul_one, mul_zero, Sum.inr.injEq, reduceCtorEq,
+    ite_false, sum_const_zero, mul_zero, zero_add, sum_ite_eq', sum_ite_eq, mem_sdiff,
+    mem_univ, true_and, ite_not, eq_comm] using h
+
+/-- The min-entropy bound before substituting binary field cardinality. -/
+theorem source_minEntropy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Fintype V]
+    [DecidableEq V] [Nonempty V] (T : Finset V) :
+    Real.logb 2 (((n - 1) * Fintype.card V : ℕ) : ℝ) ≤ PMF.minEntropy (source hn T) := by
+  rw [source, OddSources.minEntropy_source]
+  apply Real.logb_le_logb_of_le (by norm_num)
+  · exact_mod_cast Nat.mul_pos (by omega : 0 < n - 1) (Fintype.card_pos (α := V))
+  · exact_mod_cast (card_keys_bounds hn T).1
+
+private theorem odd_card_branch {n : ℕ} (hn : 2 ≤ n) : Odd (Fintype.card (Branch n)) := by
+  rw [card_branch hn]
+  exact ⟨n - 1, by omega⟩
+
+/-- Binary fields have the even index cardinality needed for a balanced extractor. -/
+theorem binary_index_parameters (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
+    let : Fintype (GaloisField 2 b) := Fintype.ofFinite _
+    Fintype.card (GaloisField 2 b) = 2 ^ b ∧ Even (Fintype.card (GaloisField 2 b)) ∧
+      ∃ α : Fin n → GaloisField 2 b, Function.Injective α ∧ ∀ j, α j ≠ 0 := by
+  classical
+  let : Fintype (GaloisField 2 b) := Fintype.ofFinite _
+  have hb0 : b ≠ 0 := by intro h; simp [h] at hb; omega
+  have hc : Fintype.card (GaloisField 2 b) = 2 ^ b := by
+    rw [← Nat.card_eq_fintype_card, GaloisField.card 2 b hb0]
+  refine ⟨hc, ?_, exists_slopes (hc ▸ hb)⟩
+  rw [hc]
+  refine ⟨2 ^ (b - 1), ?_⟩
+  rw [← Nat.mul_two, ← pow_succ]
+  congr 1
+  omega
+
+
+private noncomputable def fieldScheme {n : ℕ} (hn : 2 ≤ n) {V : Type*}
+    [Field V] [Fintype V] [DecidableEq V] (α : Fin n → V)
+    (hα : Function.Injective α) (hα0 : ∀ j, α j ≠ 0) :
+    AccessScheme V (Key n V) (Fin n) (fun _ => Share V) where
+  access := AccessStructure.threshold (Fin n) 2
+  sources := Set.range (source (V := V) hn)
+  share k m j := share α j m k
+  reconstruct J := if hJ : 2 ≤ J.card then
+    (authorized_correctness hα J hJ).choose else fun _ => 0
+  correct k m J hJ := by
+    have hcard := (AccessStructure.threshold_authorized_iff (Fin n) 2 J).mp hJ
+    rw [dite_eq_left hcard]
+    exact (authorized_correctness hα J hcard).choose_spec m k
+  view_indist P hP J hJ m m' := by
+    obtain ⟨T, rfl⟩ := hP
+    have hcard : J.card < 2 :=
+      Nat.lt_of_not_ge (hJ ∘ (AccessStructure.threshold_authorized_iff (Fin n) 2 J).mpr)
+    exact unauthorized_privacy hn α hα0 J hcard T m m'
+
+open scoped Classical in
+/-- Existence with the alphabet and source bounds of Theorem 4.1 at every permitted `n,b`.
+The source laws are unchanged by message/share encoding. Extraction items 3–4 are separate
+from this intermediate theorem; `binary_theorem4_1` includes all four items. The generic
+complementary-branch hypotheses are discharged by the branch counts, and
+`binary_index_parameters`. -/
+private theorem binary_construction (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
+    let V := GaloisField 2 b
+    let : Fintype V := Fintype.ofFinite _
+    ∃ scheme : AccessScheme (Fin b → Bool) (Key n V) (Fin n)
+        (fun _ => Fin (b + 1) → Bool),
+      scheme.access = AccessStructure.threshold (Fin n) 2 ∧
+      scheme.sources = Set.range (source hn) ∧
+      Fintype.card (Key n V) = (2 * n - 1) * 2 ^ b ∧
+      (∀ T : Finset V, (n - 1) * 2 ^ b ≤ (OddSources.keys (central n) T).card ∧
+        (OddSources.keys (central n) T).card ≤ n * 2 ^ b) ∧
+      (∀ T : Finset V, (b : ℝ) + Real.logb 2 (n - 1 : ℕ) ≤
+        PMF.minEntropy (source hn T)) := by
+  classical
+  let V := GaloisField 2 b
+  let : Fintype V := Fintype.ofFinite _
+  obtain ⟨hc, _, α, hα, hα0⟩ := binary_index_parameters n b hn hb
+  change Fintype.card V = 2 ^ b at hc
+  let em : V ≃ (Fin b → Bool) := Fintype.equivOfCardEq (by simpa using hc)
+  let es : Share V ≃ (Fin (b + 1) → Bool) := Fintype.equivOfCardEq (by
+    simp only [Share, Fintype.card_sum, hc, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, pow_succ]
+    omega)
+  let scheme := fieldScheme hn α hα hα0
+  let bits := (scheme.restrictSecret em.symm em em.apply_symm_apply).mapShare fun _ => es
+  refine ⟨bits, rfl, rfl, ?_, ?_, ?_⟩
+  · rw [card_key hn, hc]
+  · intro T
+    have hk := card_keys_bounds (V := V) hn T
+    rw [hc] at hk
+    exact hk
+  · intro T
+    have he := source_minEntropy hn T
+    rw [Nat.cast_mul, hc, Nat.cast_pow, Nat.cast_ofNat,
+      Real.logb_mul (by exact_mod_cast (by omega : n - 1 ≠ 0)) (by positivity),
+      Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at he
+    simpa only [add_comm] using he
+
+
+
+/-- The generic odd-branch constant is exactly the constant in Theorem 4.1. -/
+private theorem extraction_constant {n : ℕ} (hn : 2 ≤ n) :
+    (1 : ℝ) / (2 * Fintype.card (Branch n)) = 1 / (4 * (n : ℝ) - 2) := by
+  rw [card_branch hn, Nat.cast_sub (by omega), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+  congr 1
+  ring
+
+/-- Theorem 4.1, item 3: every extractor of every positive output length fails on an actual
+allowed source, without computational restrictions on the extractor. -/
+theorem no_string_extractor {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Fintype V]
+    [DecidableEq V] [Nonempty V] (ℓ : ℕ) (hℓ : 0 < ℓ)
+    (ext : Key n V → (Fin ℓ → Bool)) :
+    ∃ T : Finset V, (1 : ℝ) / (4 * (n : ℝ) - 2) ≤
+      dist ((source hn T).map ext) (PMF.uniformOfFintype (Fin ℓ → Bool)) := by
+  have h := OddSources.no_string_extractor (central n) (central_nonempty hn)
+    (side_nonempty hn) (odd_card_branch hn) ℓ hℓ ext
+  simpa only [source, extraction_constant hn] using h
+
+/-- Theorem 4.1, item 4: a balanced function of the actual index achieves the optimal bound
+on all sources, with equality on one source. There is no assumed balancing witness. -/
+theorem exists_tight_index_extractor {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Fintype V]
+    [DecidableEq V] [Nonempty V] (heven : Even (Fintype.card V)) :
+    ∃ g : V → Bool,
+      (univ.filter fun i => g i = true).card = (univ.filter fun i => g i = false).card ∧
+      (∀ T, dist ((source hn T).map (fun k => g k.index))
+        (PMF.uniformOfFintype Bool) ≤ (1 : ℝ) / (4 * (n : ℝ) - 2)) ∧
+      (∃ T, dist ((source hn T).map (fun k => g k.index))
+        (PMF.uniformOfFintype Bool) = (1 : ℝ) / (4 * (n : ℝ) - 2)) := by
+  have hclasses : (central n).card = n - 1 ∧ (univ \ central n).card = (n - 1) + 1 := by
+    rw [card_central, card_side]
+    omega
+  have h := OddSources.exists_tight_index_extractor (central n) (central_nonempty hn)
+    (side_nonempty hn) (n - 1) (Or.inl hclasses) heven
+  simpa only [source, extraction_constant hn] using h
+
+open scoped Classical in
+/-- Existence with the four guarantees of Theorem 4.1 of STOC submission 886.
+The concrete field maps satisfy `authorized_correctness` and `unauthorized_privacy`.
+A single fixed scheme on literal message/share bits has perfect authorized correctness and
+joint unauthorized privacy for the entire actual source class. All four numbered items are
+included: exact key/share alphabets, flat supports and entropy, failure of every positive-length
+extractor, and an index-only bit extractor attaining the bound. No unproved linking premise is
+assumed. Fixed encoding bijections carry no bit-level runtime claim. -/
+theorem binary_theorem4_1 (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
+    let V := GaloisField 2 b
+    let : Fintype V := Fintype.ofFinite _
+    ∃ scheme : AccessScheme (Fin b → Bool) (Key n V) (Fin n)
+        (fun _ => Fin (b + 1) → Bool),
+      scheme.access = AccessStructure.threshold (Fin n) 2 ∧
+      scheme.sources = Set.range (source hn) ∧
+      Fintype.card (Key n V) = (2 * n - 1) * 2 ^ b ∧
+      (∀ T : Finset V, source hn T = PMF.uniformOfFinset (OddSources.keys (central n) T)
+          (OddSources.keys_nonempty _ (central_nonempty hn) (side_nonempty hn) T) ∧
+        (n - 1) * 2 ^ b ≤ (OddSources.keys (central n) T).card ∧
+        (OddSources.keys (central n) T).card ≤ n * 2 ^ b) ∧
+      (∀ T : Finset V, (b : ℝ) + Real.logb 2 (n - 1 : ℕ) ≤
+        PMF.minEntropy (source hn T)) ∧
+      (∀ ℓ : ℕ, 0 < ℓ → ∀ ext : Key n V → (Fin ℓ → Bool),
+        ∃ T, (1 : ℝ) / (4 * (n : ℝ) - 2) ≤
+          dist ((source hn T).map ext) (PMF.uniformOfFintype (Fin ℓ → Bool))) ∧
+      (∃ g : V → Bool,
+        (∀ T, dist ((source hn T).map (fun k => g k.index))
+          (PMF.uniformOfFintype Bool) ≤ (1 : ℝ) / (4 * (n : ℝ) - 2)) ∧
+        (∃ T, dist ((source hn T).map (fun k => g k.index))
+          (PMF.uniformOfFintype Bool) = (1 : ℝ) / (4 * (n : ℝ) - 2))) := by
+  classical
+  let V := GaloisField 2 b
+  let : Fintype V := Fintype.ofFinite _
+  obtain ⟨scheme, haccess, hsources, hk, hs, he⟩ := binary_construction n b hn hb
+  obtain ⟨_, hev, _⟩ := binary_index_parameters n b hn hb
+  obtain ⟨g, _, hu, ht⟩ := exists_tight_index_extractor hn hev
+  exact ⟨scheme, haccess, hsources, hk,
+    fun T => ⟨rfl, (hs T).1, (hs T).2⟩, he,
+    fun ℓ hℓ ext => no_string_extractor hn ℓ hℓ ext, g, hu, ht⟩
+
+end Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Balanced
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 public import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
@@ -18,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.GetD
@@ -75,8 +77,13 @@ polynomially bounded size is logspace-uniform (`LinearSpaceCode.computableInLogS
   `Cslib.Circuits.Circuit.LinearSpaceCodeOn.stepChain`,
   `Cslib.Circuits.Circuit.LinearSpaceCodeOn.balanced`: compositional linear-space certificates.
 * `Cslib.Circuits.Circuit.LinearSpaceCode.computableInLogSpace`,
-  `Cslib.Circuits.Circuit.computableInLogSpace_encCircuit_of_chunks`: logspace uniformity bridges
-  to `Circuit.encCircuit`.
+  `Cslib.Circuits.Circuit.computableInLogSpace_encCircuit_of_chunks`,
+  `Cslib.Circuits.Circuit.unaryOpSlotChunk`,
+  `Cslib.Circuits.Circuit.unaryOpSlotChunk_inSpace`,
+  `Cslib.Circuits.Circuit.flatten_unaryOpSlotChunk`,
+  `Cslib.Circuits.Circuit.flatten_unaryOpSlotChunks`,
+  `Cslib.Circuits.Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots`: logspace uniformity
+  bridges to `Circuit.encCircuit`.
 -/
 
 public section
@@ -1683,6 +1690,206 @@ theorem LinearSpaceCode.computableInLogSpace {σ : Signature} {encOp : σ.Op ↪
     (fun n => o (n, 0)) hcode hchunks
     (hpoly.mono_of_le fun n => le_of_eq (hseq n trivial))
     hs hchunk (LinearSpaceCodeOn.comp_pair_zero ho)
+
+private theorem flatten_map_range_mul {α : Type*} (N M : ℕ) (f : ℕ → List α) :
+    ((List.range (N * M)).map f).flatten =
+      ((List.range N).map fun i =>
+        ((List.range M).map fun s => f (i * M + s)).flatten).flatten := by
+  simp only [← List.flatMap_def, ← List.flatMap_range_mul, List.flatMap_assoc, List.flatMap_map]
+
+private theorem flatten_map_range_add {α : Type*} (a b : ℕ) (f : ℕ → List α) :
+    ((List.range (a + b)).map f).flatten =
+      ((List.range a).map f).flatten ++ ((List.range b).map fun j => f (a + j)).flatten := by
+  rw [List.range_add, List.map_append, List.flatten_append, List.map_map]
+  rfl
+
+/-- Single slot chunk for serializing a gate whose operation is encoded in unary as
+`encUnary opNum`, followed by `arity` binary wire indices `wireAt 0, …, wireAt (arity - 1)`,
+inside `doubled (Cslib.Encoding.delimit (encGate encOp _))`. -/
+@[expose] def unaryOpSlotChunk (opNum arity : ℕ) (wireAt : ℕ → ℕ) (slot : ℕ) : List Bool :=
+  if slot < opNum then doubled (doubled [true, true])
+  else if slot = opNum then doubled (doubled [false])
+  else if slot < opNum + 1 + arity then
+    doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt (slot - (opNum + 1))))))
+  else if slot = opNum + 1 + arity then doubled [false]
+  else []
+
+/-- Computing `unaryOpSlotChunk` stays in any workspace budget `Bs` given certificates for the
+operation code, arity, slot index, and the evaluated wire index at `slot - (opNum + 1)`. -/
+theorem unaryOpSlotChunk_inSpace {α : Type} {enc : α ↪ List Bool} {Bs : α → ℕ}
+    {opNum arity slot : α → ℕ} {wireAt : α → ℕ → ℕ}
+    (hopNum : ComputableInSpace opNum enc encNat Bs)
+    (harity : ComputableInSpace arity enc encNat Bs)
+    (hslot : ComputableInSpace slot enc encNat Bs)
+    (hwire : ComputableInSpace (fun a => wireAt a (slot a - (opNum a + 1))) enc encNat Bs) :
+    ComputableInSpace (fun a => unaryOpSlotChunk (opNum a) (arity a) (wireAt a) (slot a))
+      enc encBits Bs := by
+  have hwireBits : ComputableInSpace
+      (fun a =>
+        doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt a (slot a - (opNum a + 1)))))))
+      enc encBits Bs :=
+    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+      (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+        (budget_comp_linear (ComputableInSpace.delimit encNat) hwire))).of_enc_eq fun _ => rfl
+  space [unaryOpSlotChunk]
+
+/-- Concatenating `maxSlot` chunks of `unaryOpSlotChunk` reproduces the doubly-framed encoding
+of a gate with unary operation code `opNum` and binary wire list `(List.range arity).map wireAt`. -/
+theorem flatten_unaryOpSlotChunk {σ : Signature} (encOp : σ.Op ↪ List Bool)
+    (op : σ.Op) (opNum arity maxSlot : ℕ) (wireAt : ℕ → ℕ)
+    (hop : encOp op = encUnary opNum) (hslot : opNum + arity + 2 ≤ maxSlot) :
+    ((List.range maxSlot).map (unaryOpSlotChunk opNum arity wireAt)).flatten =
+      doubled (Cslib.Encoding.delimit (encGate encOp (op, (List.range arity).map wireAt))) := by
+  have hmax : maxSlot = opNum + 1 + arity + 1 + (maxSlot - (opNum + arity + 2)) := by omega
+  rw [hmax, flatten_map_range_add, flatten_map_range_add, flatten_map_range_add,
+    flatten_map_range_add]
+  have h1 : ((List.range opNum).map (unaryOpSlotChunk opNum arity wireAt)).flatten =
+      doubled^[3] (List.replicate opNum true) := by
+    rw [doubled_iter_replicate 3 opNum true]
+    congr 1
+    exact List.ext_getElem (by simp) fun j hj _ => by
+      simp only [List.length_map, List.length_range] at hj
+      simp [unaryOpSlotChunk, hj, Function.iterate_succ_apply']
+  have h2 : ((List.range 1).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + j)).flatten =
+      doubled (doubled [false]) := by
+    simp [unaryOpSlotChunk]
+  have h3 : ((List.range arity).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + 1 + j)).flatten =
+      doubled (doubled (encList encNat ((List.range arity).map wireAt))) := by
+    rw [show encList encNat ((List.range arity).map wireAt) =
+        (((List.range arity).map wireAt).map fun w => Cslib.Encoding.delimit (encNat w)).flatten
+        from List.flatMap_def .., doubled_flatten, doubled_flatten, List.map_map,
+      List.map_map, List.map_map]
+    congr 1
+    refine List.map_congr_left fun j hj => ?_
+    have hj_lt : j < arity := List.mem_range.mp hj
+    dsimp only [Function.comp_def, unaryOpSlotChunk]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+      Nat.add_sub_cancel_left]
+  have h4 : ((List.range 1).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + 1 + arity + j)).flatten =
+      doubled [false] := by
+    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
+      unaryOpSlotChunk]
+    split_ifs <;> first | omega | rfl
+  have h5 : ((List.range (maxSlot - (opNum + arity + 2))).map fun j =>
+        unaryOpSlotChunk opNum arity wireAt (opNum + 1 + arity + 1 + j)).flatten = [] := by
+    rw [List.flatten_eq_nil_iff]
+    intro l hl
+    rcases List.mem_map.mp hl with ⟨j, _, rfl⟩
+    dsimp only [unaryOpSlotChunk]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_right (by omega)]
+  rw [h1, h2, h3, h4, h5, List.append_nil]
+  simp only [encGate, encProd_apply, hop, encUnary_apply, delimit_eq_doubled,
+    Function.iterate_succ_apply', Function.iterate_zero, id_eq, doubled_append,
+    List.append_assoc]
+
+/-- Concatenating all `gs.length * maxSlot` slot chunks reproduces the doubly-framed
+gate-list encoding for any gate list whose operations are encoded in unary. -/
+theorem flatten_unaryOpSlotChunks {σ : Signature} (encOp : σ.Op ↪ List Bool)
+    (gs : List (σ.Op × List ℕ)) (maxSlot : ℕ)
+    (opNum arity : ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ)
+    (hgate : ∀ (i : ℕ) (hi : i < gs.length),
+      encOp gs[i].1 = encUnary (opNum i) ∧
+      gs[i].2 = (List.range (arity i)).map (wireAt i) ∧
+      opNum i + arity i + 2 ≤ maxSlot) :
+    ((List.range (gs.length * maxSlot)).map fun idx =>
+        unaryOpSlotChunk (opNum (idx / maxSlot)) (arity (idx / maxSlot))
+          (wireAt (idx / maxSlot)) (idx % maxSlot)).flatten =
+      (gs.map fun g => doubled (Cslib.Encoding.delimit (encGate encOp g))).flatten := by
+  rw [flatten_map_range_mul]
+  congr 1
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  have hi' : i < gs.length := by simpa using hi
+  obtain ⟨hop, hwires, hslot⟩ := hgate i hi'
+  simp only [List.getElem_map, List.getElem_range]
+  have hinner : ((List.range maxSlot).map fun s =>
+      unaryOpSlotChunk (opNum ((i * maxSlot + s) / maxSlot))
+        (arity ((i * maxSlot + s) / maxSlot))
+        (wireAt ((i * maxSlot + s) / maxSlot))
+        ((i * maxSlot + s) % maxSlot)) =
+      (List.range maxSlot).map (unaryOpSlotChunk (opNum i) (arity i) (wireAt i)) := by
+    refine List.map_congr_left fun s hs => ?_
+    have hs_lt : s < maxSlot := List.mem_range.mp hs
+    have hdiv : (i * maxSlot + s) / maxSlot = i := by
+      rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt hs_lt, Nat.zero_add]
+    have hmod : (i * maxSlot + s) % maxSlot = s := by
+      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
+    rw [hdiv, hmod]
+  rw [hinner, flatten_unaryOpSlotChunk encOp gs[i].1 _ _ _ _ hop hslot, ← hwires]
+
+/-- **Signature-polymorphic logspace uniformity from unary-op slot accessors**: if every gate
+of `C n` has unary operation encoding `encOp op = encUnary (opNum n g)`, arity `arity n g`,
+and indexed wires `wireAt n g j`, all computable in linear binary space alongside `numG n`,
+`maxSlot n ≥ opNum n g + arity n g + 2`, and `outW n`, then `1^n ↦ ⟨n, C n⟩` is computable
+in deterministic logarithmic space (`encUnary → Circuit.encCircuit encOp 1`). -/
+theorem computableInLogSpace_encCircuit_of_unaryOp_slots {σ : Signature}
+    (encOp : σ.Op ↪ List Bool) (C : ∀ n, Circuit σ n 1)
+    (numG maxSlot outW : ℕ → ℕ)
+    (opNum arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
+    (hpolyG : PolynomiallyBounded numG) (hpolyS : PolynomiallyBounded maxSlot)
+    (hsize : ∀ n, (C n).size = numG n)
+    (hout : ∀ n, ((C n).outputs 0).toNat = outW n)
+    (hop : ∀ n (g : Fin (C n).size),
+      encOp ((C n).program.lines g).op = encUnary (opNum n g.val))
+    (har : ∀ n (g : Fin (C n).size),
+      σ.Arity ((C n).program.lines g).op = arity n g.val)
+    (hwire : ∀ n (g : Fin (C n).size) (j : Fin (σ.Arity ((C n).program.lines g).op)),
+      (((C n).program.lines g).wires j).toNat = wireAt n g.val j.val)
+    (hslot : ∀ n, ∀ g < numG n, opNum n g + arity n g + 2 ≤ maxSlot n)
+    (hnumG : ComputableInSpace numG encNat encNat fun n => (encNat n).length)
+    (hmaxSlot : ComputableInSpace maxSlot encNat encNat fun n => (encNat n).length)
+    (houtW : ComputableInSpace outW encNat encNat fun n => (encNat n).length)
+    (hopNum : ComputableInSpace (fun p : ℕ × ℕ => opNum p.1 p.2) (encProd encNat encNat) encNat
+      fun p => (encProd encNat encNat p).length)
+    (harity : ComputableInSpace (fun p : ℕ × ℕ => arity p.1 p.2) (encProd encNat encNat) encNat
+      fun p => (encProd encNat encNat p).length)
+    (hwireAt : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => wireAt p.1.1 p.1.2 p.2)
+      (encProd (encProd encNat encNat) encNat) encNat
+      fun p => (encProd (encProd encNat encNat) encNat p).length) :
+    ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit σ n 1))
+      encUnary (encCircuit encOp 1) := by
+  have hcode (n : ℕ) : (C n).code = ((C n).code.1, [outW n]) := by
+    refine Prod.ext rfl ?_
+    simp [Circuit.code, List.ofFn_succ, List.ofFn_zero, hout n]
+  have hchunks (n : ℕ) :
+      ((List.range (numG n * maxSlot n)).map fun idx =>
+        unaryOpSlotChunk (opNum n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+          (wireAt n (idx / maxSlot n)) (idx % maxSlot n)).flatten ++ [false] =
+      Cslib.Encoding.delimit (encList (encGate encOp) (C n).code.1) := by
+    have hlen : (C n).code.1.length = numG n := (Program.length_code _).trans (hsize n)
+    rw [← hlen, flatten_unaryOpSlotChunks encOp (C n).code.1 (maxSlot n) (opNum n) (arity n)
+        (wireAt n) fun i hi => ?_]
+    · rw [delimit_eq_doubled, show encList (encGate encOp) (C n).code.1 =
+          ((C n).code.1.map fun g => Cslib.Encoding.delimit (encGate encOp g)).flatten from
+          List.flatMap_def .., doubled_flatten, List.map_map]
+      rfl
+    · have hi' : i < (C n).size := by simpa [Circuit.code, Program.length_code] using hi
+      have hget : (C n).code.1[i] = ((C n).program.lines ⟨i, hi'⟩).code := by
+        simp [Circuit.code, Program.code_eq_ofFn_lines]
+      refine ⟨by simpa [hget, Line.code] using hop n ⟨i, hi'⟩, ?_, hslot n i (hsize n ▸ hi')⟩
+      rw [hget]
+      refine List.ext_getElem (by simp [Line.code, har n ⟨i, hi'⟩]) fun j hj _ => ?_
+      have hj' : j < σ.Arity ((C n).program.lines ⟨i, hi'⟩).op := by simpa [Line.code] using hj
+      simpa [Line.code] using hwire n ⟨i, hi'⟩ ⟨j, hj'⟩
+  have hchunk : ComputableInSpace
+      (fun p : ℕ × ℕ =>
+        unaryOpSlotChunk (opNum p.1 (p.2 / maxSlot p.1)) (arity p.1 (p.2 / maxSlot p.1))
+          (wireAt p.1 (p.2 / maxSlot p.1)) (p.2 % maxSlot p.1))
+      (encProd encNat encNat) encBits fun p => (encProd encNat encNat p).length :=
+    unaryOpSlotChunk_inSpace (by space) (by space) (by space)
+      (budget_comp_linear hwireAt (by space : ComputableInSpace
+        (fun p : ℕ × ℕ => ((p.1, p.2 / maxSlot p.1),
+          p.2 % maxSlot p.1 - (opNum p.1 (p.2 / maxSlot p.1) + 1)))
+        (encProd encNat encNat) (encProd (encProd encNat encNat) encNat)
+        fun p => (encProd encNat encNat p).length))
+  exact computableInLogSpace_encCircuit_of_chunks encOp C (fun n => (C n).code.1)
+    (fun n => numG n * maxSlot n)
+    (fun n idx => unaryOpSlotChunk (opNum n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+      (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
+    outW hcode hchunks (hpolyG.mul hpolyS) (by space) hchunk houtW
 
 end WriterBridge
 

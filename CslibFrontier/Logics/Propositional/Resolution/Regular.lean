@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -70,8 +71,10 @@ falsified-clause search problem `Search(φ)`, and establishes the strict superpo
   `Cslib.Logic.PL.DecisionDAG.IsReadOnce`, `Cslib.Logic.PL.DecisionDAG.FindsFalsifiedClause`:
   decision DAGs and read-once search DAGs solving `Search(φ)`.
 * `Cslib.Logic.PL.XorDagVertex`, `Cslib.Logic.PL.xorPreds`, `Cslib.Logic.PL.xorSink`,
-  `Cslib.Logic.PL.stoneBits`, `Cslib.Logic.PL.StoneVar`,
-  `Cslib.Logic.PL.binaryStoneCNF`: the XOR-grid-tree DAG and its binary Stone CNF formula family.
+  `Cslib.Logic.PL.stoneBits`, `Cslib.Logic.PL.StoneVar`, `Cslib.Logic.PL.stoneNeq`,
+  `Cslib.Logic.PL.stoneSourceClause`, `Cslib.Logic.PL.stoneInternalClause`,
+  `Cslib.Logic.PL.stoneSinkClause`, `Cslib.Logic.PL.binaryStoneCNF`: the XOR-grid-tree DAG and
+  its binary Stone CNF formula family.
 
 ## Main results
 
@@ -85,8 +88,11 @@ falsified-clause search problem `Search(φ)`, and establishes the strict superpo
 * `Cslib.Logic.PL.treeLike_ssubset_regular`: strict superpolynomial separation
   `Tree-Like ⊊ Regular` via XOR-pebbling formulas on pyramids (quantitative `2 ^ ((h - 5) / 4)`
   lower bound in `two_pow_le_size_add_one_xorPebbling_pyramid`).
-* `Cslib.Logic.PL.refutableInSize_binaryStoneCNF_xorDag`: `8 * V ^ 4` General Resolution upper
-  bound on `binaryStoneCNF`.
+* `Cslib.Logic.PL.mem_binaryStoneCNF_iff`, `Cslib.Logic.PL.binaryStoneCNF_length_le`,
+  `Cslib.Logic.PL.length_le_of_mem_binaryStoneCNF`,
+  `Cslib.Logic.PL.refutableInSize_binaryStoneCNF_of_height`,
+  `Cslib.Logic.PL.refutableInSize_binaryStoneCNF_xorDag`: membership, clause-count/width bounds,
+  and `8 * V ^ 4` General Resolution upper bound on `binaryStoneCNF`.
 * `Cslib.Logic.PL.two_pow_le_size_decisionDAG_binaryStoneCNF`,
   `Cslib.Logic.PL.two_pow_le_regularRefutableInSize_binaryStoneCNF`: `2 ^ 2 ^ (r - 7)` Regular
   Resolution lower bound on `binaryStoneCNF`.
@@ -2411,28 +2417,28 @@ abbrev StoneVar (V : Type*) (q : ℕ) : Type _ :=
   (V × Fin q) ⊕ Fin (2 ^ q)
 
 /-- Disjunction forcing the stone on `v` not to equal `s`. -/
-private def stoneNeq {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) : Clause (StoneVar V q) :=
+@[expose] def stoneNeq {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) : Clause (StoneVar V q) :=
   List.ofFn fun j : Fin q => (.inl (v, j), !(s.val.testBit j.val))
 
 /-- Source clause `b_v = s → r_s`. -/
-private def stoneSourceClause {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
+@[expose] def stoneSourceClause {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q v s ++ [(.inr s, true)]
 
 /-- Internal propagation clause
 `b_v = s₃ ∧ b_{u₁} = s₁ ∧ b_{u₂} = s₂ ∧ r_{s₁} ∧ r_{s₂} → r_{s₃}`. -/
-private def stoneInternalClause {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
+@[expose] def stoneInternalClause {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q v s₃ ++ stoneNeq q u₁ s₁ ++ stoneNeq q u₂ s₂ ++
     [(.inr s₁, false), (.inr s₂, false), (.inr s₃, true)]
 
 /-- Sink clause `b_t = s → ¬ r_s`. -/
-private def stoneSinkClause {V : Type*} (q : ℕ) (t : V) (s : Fin (2 ^ q)) :
+@[expose] def stoneSinkClause {V : Type*} (q : ℕ) (t : V) (s : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q t s ++ [(.inr s, false)]
 
 /-- The binary Stone CNF formula for a DAG `(preds, sink)` with `2 ^ q` stones. -/
-noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
+@[expose] noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
     (preds : V → Option (V × V)) (sink : V) (q : ℕ) : CNF (StoneVar V q) :=
   let verts := (Finset.univ : Finset V).toList
   let stones := List.finRange (2 ^ q)
@@ -2450,7 +2456,8 @@ noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
   let sinkClauses := stones.map fun s => stoneSinkClause q sink s
   sourceClauses ++ internalClauses ++ sinkClauses
 
-private theorem stoneSourceClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
+/-- Every source vertex yields `stoneSourceClause q v s` in `binaryStoneCNF`. -/
+theorem stoneSourceClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
     {preds : V → Option (V × V)} {sink : V} {q : ℕ} {v : V} (hv : preds v = none)
     (s : Fin (2 ^ q)) : stoneSourceClause q v s ∈ binaryStoneCNF preds sink q := by
   simp only [binaryStoneCNF, List.mem_append, List.mem_flatMap, List.mem_filter, List.mem_map,
@@ -2458,7 +2465,8 @@ private theorem stoneSourceClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
   left; left
   exact ⟨v, hv ▸ rfl, s, rfl⟩
 
-private theorem stoneInternalClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
+/-- Every internal vertex yields `stoneInternalClause q v u₁ u₂ s₃ s₁ s₂` in `binaryStoneCNF`. -/
+theorem stoneInternalClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
     {preds : V → Option (V × V)} {sink : V} {q : ℕ} {v u₁ u₂ : V}
     (hv : preds v = some (u₁, u₂)) (s₃ s₁ s₂ : Fin (2 ^ q)) :
     stoneInternalClause q v u₁ u₂ s₃ s₁ s₂ ∈ binaryStoneCNF preds sink q := by
@@ -2470,14 +2478,76 @@ private theorem stoneInternalClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
   simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and]
   exact ⟨s₃, s₁, s₂, rfl⟩
 
-private theorem stoneSinkClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
+/-- Every stone yields `stoneSinkClause q sink s` in `binaryStoneCNF`. -/
+theorem stoneSinkClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
     (preds : V → Option (V × V)) (sink : V) (q : ℕ) (s : Fin (2 ^ q)) :
     stoneSinkClause q sink s ∈ binaryStoneCNF preds sink q := by
   simp only [binaryStoneCNF, List.mem_append, List.mem_map, List.mem_finRange, true_and]
   right
   exact ⟨s, rfl⟩
 
-private theorem stoneNeq_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin (2 ^ q)}
+/-- Complete clause-membership characterization for `binaryStoneCNF`. -/
+theorem mem_binaryStoneCNF_iff {V : Type*} [Fintype V] {preds : V → Option (V × V)}
+    {sink : V} {q : ℕ} {c : Clause (StoneVar V q)} :
+    c ∈ binaryStoneCNF preds sink q ↔
+      (∃ v, preds v = none ∧ ∃ s : Fin (2 ^ q), c = stoneSourceClause q v s) ∨
+      (∃ v u₁ u₂, preds v = some (u₁, u₂) ∧
+        ∃ s₃ s₁ s₂ : Fin (2 ^ q), c = stoneInternalClause q v u₁ u₂ s₃ s₁ s₂) ∨
+      (∃ s : Fin (2 ^ q), c = stoneSinkClause q sink s) := by
+  simp only [binaryStoneCNF, List.mem_append, List.mem_flatMap, List.mem_filter, List.mem_map,
+    Finset.mem_toList, Finset.mem_univ, List.mem_finRange, true_and]
+  constructor
+  · rintro ((⟨v, hv, s, rfl⟩ | ⟨v, hv⟩) | ⟨s, rfl⟩)
+    · exact Or.inl ⟨v, by simpa using hv, s, rfl⟩
+    · cases hpv : preds v with
+      | none => simp [hpv] at hv
+      | some p =>
+        rcases p with ⟨u₁, u₂⟩
+        simp only [hpv, List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hv
+        rcases hv with ⟨s₃, s₁, s₂, rfl⟩
+        exact Or.inr (Or.inl ⟨v, u₁, u₂, hpv, s₃, s₁, s₂, rfl⟩)
+    · exact Or.inr (Or.inr ⟨s, rfl⟩)
+  · rintro (⟨v, hv, s, rfl⟩ | ⟨v, u₁, u₂, hpv, s₃, s₁, s₂, rfl⟩ | ⟨s, rfl⟩)
+    · exact Or.inl (Or.inl ⟨v, by simp [hv], s, rfl⟩)
+    · exact Or.inl (Or.inr ⟨v, by simp [hpv]⟩)
+    · exact Or.inr ⟨s, rfl⟩
+
+/-- Every clause of `binaryStoneCNF preds sink q` has length (and hence width) at most
+`3 * q + 3`. -/
+theorem length_le_of_mem_binaryStoneCNF {V : Type*} [Fintype V]
+    {preds : V → Option (V × V)} {sink : V} {q : ℕ} {c : Clause (StoneVar V q)}
+    (hc : c ∈ binaryStoneCNF preds sink q) : c.length ≤ 3 * q + 3 := by
+  rcases mem_binaryStoneCNF_iff.1 hc with
+    ⟨v, _, s, rfl⟩ | ⟨v, u₁, u₂, _, s₃, s₁, s₂, rfl⟩ | ⟨s, rfl⟩
+  · simp [stoneSourceClause, stoneNeq]; omega
+  · simp [stoneInternalClause, stoneNeq]; omega
+  · simp [stoneSinkClause, stoneNeq]; omega
+
+/-- Polynomial clause-count upper bound on `binaryStoneCNF`: at most
+`#V * 2 ^ q + #V * (2 ^ q) ^ 3 + 2 ^ q` clauses. -/
+theorem binaryStoneCNF_length_le {V : Type*} [Fintype V]
+    (preds : V → Option (V × V)) (sink : V) (q : ℕ) :
+    (binaryStoneCNF preds sink q).length ≤
+      Fintype.card V * 2 ^ q + Fintype.card V * (2 ^ q) ^ 3 + 2 ^ q := by
+  unfold binaryStoneCNF
+  simp only [List.length_append]
+  have hverts : ((Finset.univ : Finset V).toList).length = Fintype.card V :=
+    Finset.length_toList _
+  refine Nat.add_le_add (Nat.add_le_add ?_ ?_) (by simp)
+  · refine (List.length_flatMap_le (k := 2 ^ q) fun _ _ => by simp).trans ?_
+    exact (Nat.mul_le_mul_right _ (List.length_filter_le _ _)).trans_eq (by rw [hverts])
+  · refine (List.length_flatMap_le (k := (2 ^ q) ^ 3) fun v _ => ?_).trans (by rw [hverts])
+    cases hpv : preds v with
+    | none => simp
+    | some p =>
+      rcases p with ⟨u₁, u₂⟩
+      refine (List.length_flatMap_le (k := (2 ^ q) ^ 2) fun _ _ => ?_).trans ?_
+      · exact (List.length_flatMap_le (k := 2 ^ q) fun _ _ => by simp).trans (by simp [sq])
+      · simp only [List.length_finRange]; ring_nf; exact le_rfl
+
+/-- The stone-assignment negation clause `stoneNeq q v s` is falsified iff `v` carries stone `s`
+in binary. -/
+theorem stoneNeq_eval_false_iff {V : Type*} {q : ℕ} {v : V} {s : Fin (2 ^ q)}
     {σ : StoneVar V q → Bool} :
     (stoneNeq q v s).eval σ = false ↔ ∀ j : Fin q, σ (.inl (v, j)) = s.val.testBit j.val := by
   rw [Clause.eval_eq_false_iff]
@@ -2908,7 +2978,9 @@ private theorem strip_sink_stones
           fun l hl => (hcb l hl).elim id (fun h => absurd (h ▸ hl) hmem)⟩
       · exact hcov₁ s' hs'
 
-private theorem refutableInSize_binaryStoneCNF_of_height
+/-- A DAG of height-bounded predecessors has a polynomial-size General Resolution refutation
+of `binaryStoneCNF preds sink q` of size at most `8 * #V * (2 ^ q) ^ 3`. -/
+theorem refutableInSize_binaryStoneCNF_of_height
     {V : Type*} [Fintype V] [DecidableEq V]
     (preds : V → Option (V × V)) (height : V → ℕ) (sink : V) (q : ℕ)
     (hheight : ∀ {v u₁ u₂}, preds v = some (u₁, u₂) →

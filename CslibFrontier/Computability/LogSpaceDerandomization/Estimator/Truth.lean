@@ -240,16 +240,26 @@ theorem pair_count (F : RowFrame P J) {D : ZMod P} (hD : D ≠ 0) {Hz : Horizon 
   convert frame_pair_density Hz hk (side P k) (side_le P k)
     ((CopyPadding.identifier_injective hD F.st).ne hwy) using 5 <;> exact Iff.rfl
 
+/-- What a dense task needs for its mean: the threshold of the rank gate and the bounds of the
+rows of the matrix. -/
+structure DenseLaw {V : Type*} [Fintype V] (K : ℕ) (φ h ρ : ℝ → ℝ) (G : Matrix V V ℝ) (Mass : ℝ) :
+    Prop where
+  φh : ∀ d, φ d ≠ 0 → h d = 1
+  ρ0 : ∀ r, 0 ≤ ρ r
+  ρ1 : ∀ r, ρ r ≤ 1
+  gate : ∃ η > 0, (∀ r, r ≤ η → ρ r = 1) ∧ 2 * (1 + 32 * Mass / η) ≤ K
+  nonneg : ∀ x y, 0 ≤ G x y
+  mass : ∀ x, ∑ y, G x y ≤ Mass
+
 open Classical in
 /-- **The true account of a dense line.** The child of exponent `F.a` is read in a row of exponent
 `a`, on the narrower of both terminal masks. -/
 theorem lineScale_mul_mean_mainTruth (F : RowFrame P J) {D : ZMod P} (hD : D ≠ 0) (Hz : Horizon P)
     (hk : F.a ≤ Hz.maxExponent) {a K : ℕ} (hat : F.t = max a F.a) {φ h ρ : ℝ → ℝ}
-    (hφh : ∀ d, φ d ≠ 0 → h d = 1) (hρ0 : ∀ r, 0 ≤ ρ r) (hρ1 : ∀ r, ρ r ≤ 1) {η : ℝ} (hη : 0 < η)
-    (hρη : ∀ r, r ≤ η → ρ r = 1) {G : Matrix (ZMod P) (ZMod P) ℝ} (hG : ∀ x y, 0 ≤ G x y)
-    {Mass : ℝ} (hMass : ∀ x, ∑ y, G x y ≤ Mass) (hK : 2 * (1 + 32 * Mass / η) ≤ K) (x y : ZMod P) :
+    {G : Matrix (ZMod P) (ZMod P) ℝ} {Mass : ℝ} (H : DenseLaw K φ h ρ G Mass) (x y : ZMod P) :
     lineScale P a F.a * conditionalTableMean (F.X D) (F.Y D a) (mainTruth F D K φ h ρ G) x y =
       rate F.a / rate a * φ (G x y / rate F.a) := by
+  obtain ⟨η, hη, hρη, hK⟩ := H.gate
   have hmean : conditionalTableMean (F.X D) (F.Y D a) (mainTruth F D K φ h ρ G) x y =
       𝔼 A ∈ ({A | F.mask D a A y} : Finset (FrameChannel P 4 1)),
         denseAtom (F.mask D F.a) (F.mask D F.t) φ h ρ K (rate F.a) G A x y := by
@@ -258,11 +268,10 @@ theorem lineScale_mul_mean_mainTruth (F : RowFrame P J) {D : ZMod P} (hD : D ≠
   have hatom := expect_denseAtom_change_usage (Y := F.mask D F.a) (Ya := F.mask D a)
     (Yt := F.mask D F.t) (k := φ) (h := h) (ρ := ρ) (K := K) (b := rate F.a) (G := G) (x := x)
     (y := y) (fun A hA => mem_retentionBox.2 fun i => (mem_retentionBox.1 hA i).trans_le
-      (side_anti (hat ▸ le_max_left _ _))) (F.mask_nonempty D F.t y) hφh hρ0 hρ1 hη hρη (rate_pos _)
-    (hG x) (hMass x) (by norm_num) hK fun w hwy => pair_count F hD hk F.t hwy
+      (side_anti (hat ▸ le_max_left _ _))) (F.mask_nonempty D F.t y) H.φh H.ρ0 H.ρ1 hη hρη
+    (rate_pos _) (H.nonneg x) (H.mass x) (by norm_num) hK fun w hwy => pair_count F hD hk F.t hwy
   rw [hmean, lineScale, ← hat]
   rw [dens_mask, dens_mask, ← mul_expect] at hatom
-  have ha := (rate_pos a).ne'
   calc _ = (rate a)⁻¹ * (rate F.a * (gridMass P a / gridMass P F.t) *
         𝔼 A ∈ ({A | F.mask D a A y} : Finset (FrameChannel P 4 1)),
           denseAtom (F.mask D F.a) (F.mask D F.t) φ h ρ K (rate F.a) G A x y) := by
