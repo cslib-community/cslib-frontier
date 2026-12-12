@@ -13470,6 +13470,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 public import CslibFrontier.Foundations.Data.List.ToChunks
+public import CslibFrontier.Foundations.Combinatorics.Additive.KelleyMekaRoth
 public import CslibFrontier.Foundations.Combinatorics.Expander.Contraction
 public import CslibFrontier.Logics.Propositional.CSP.Permanent
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
