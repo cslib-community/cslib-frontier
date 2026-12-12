@@ -1966,6 +1966,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Succinct
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransEmit
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Tail
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable
 public import CslibFrontier.Computability.Distributed.RingElection.Peterson.Execution
 public import CslibFrontier.Foundations.Quantum.Algebra.TensorState
