@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputa
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.POVM.OutcomeVector
 
@@ -600,12 +601,6 @@ private def frob4D (l : List GaussNat) (N d q r : ℕ) : ℕ :=
     gNormSq (gSub (if i = j then gOfNat (15 * q * q) else gZero)
       (gScaleNat 16 (gram4D l N d r i j)))) d) d
 
-private lemma mul_add_div_right (a b d : ℕ) (hb : b < d) : (a * d + b) / d = a := by
-  rw [mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hb), Nat.div_eq_of_lt hb, add_zero]
-
-private lemma mul_add_mod_right (a b d : ℕ) (hb : b < d) : (a * d + b) % d = b := by
-  rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
-
 private lemma div_lt_of_lt_mul_right {a b c : ℕ} (h : a < b * c) : a / c < b :=
   Nat.div_lt_of_lt_mul (by rwa [mul_comm])
 
@@ -649,9 +644,9 @@ private lemma entry4D_pack4D {N d : ℕ} (f : Fin N → Fin N → Fin d → Fin 
       _ ≤ N * N * d * d := Nat.mul_le_mul_right d ht1_lt
   simp only [entry4D, pack4D, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hidx, ↓reduceDIte,
     Option.getD_some, hne]
-  simp only [mul_add_div_right _ _ _ j.isLt, mul_add_mod_right _ _ _ j.isLt,
-    mul_add_div_right _ _ _ i.isLt, mul_add_mod_right _ _ _ i.isLt,
-    mul_add_div_right _ _ _ u.isLt, mul_add_mod_right _ _ _ u.isLt, Fin.eta]
+  simp only [Nat.mul_add_div_of_lt _ j.isLt, Nat.mul_add_mod_of_lt j.isLt,
+    Nat.mul_add_div_of_lt _ i.isLt, Nat.mul_add_mod_of_lt i.isLt,
+    Nat.mul_add_div_of_lt _ u.isLt, Nat.mul_add_mod_of_lt u.isLt, Fin.eta]
 
 private lemma frob4D_eq_complex (l : List GaussNat) (N d q r : ℕ) (hq : 0 < q) :
     (frob4D l N d q r : ℝ) = (16 * (q : ℝ) ^ 2) ^ 2 *
@@ -756,7 +751,7 @@ private lemma getD_pack2D {n m : ℕ} (f : Fin n → Fin m → GaussNat) (i : Fi
       _ ≤ n * m := Nat.mul_le_mul_right m i.isLt
   simp only [pack2D, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hidx, ↓reduceDIte,
     Option.getD_some, hm0]
-  simp only [mul_add_div_right _ _ _ j.isLt, mul_add_mod_right _ _ _ j.isLt, Fin.eta]
+  simp only [Nat.mul_add_div_of_lt _ j.isLt, Nat.mul_add_mod_of_lt j.isLt, Fin.eta]
 
 private def rawPairEntry (N : ℕ) (W : StrategyWitness) (ra rb u v k l : ℕ) : ℕ :=
   gNormSq (sumGauss (fun i => sumGauss (fun j =>
