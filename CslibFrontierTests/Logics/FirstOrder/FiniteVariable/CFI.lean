@@ -238,12 +238,16 @@ theorem cfi_two_separates_two_wl_and_realizes_triangle :
     let b₀ : CFIVertex 8 (Pi.single 0 1) := .apex s(0, 1) he
     ¬ Nonempty (cfiEven 2 ≃g cfiOdd 2) ∧
       (∀ n, (cfiEven 2).wlHistogram 2 n = (cfiOdd 2).wlHistogram 2 n) ∧
-      ∃ φ : FiniteVariable.Formula Language.graph 3,
-        φ.freeVars = ∅ ∧ φ.quantifierRank = 3 ∧
-          (letI := (cfiEven 2).structure;
-            φ.toCounting.Realize fun _ => zeroGadget 2) ∧
-          (letI := (cfiOdd 2).structure;
-            φ.toCounting.Realize fun _ => b₀) := by
+      (∀ φ : FiniteVariable.CountingFormula Language.graph 3,
+        φ.freeVars = ∅ →
+          ∀ (a : Fin 3 → CFIVertex 8 0) (b : Fin 3 → CFIVertex 8 (Pi.single 0 1)),
+            ((letI := (cfiEven 2).structure; φ.Realize a) ↔
+              (letI := (cfiOdd 2).structure; φ.Realize b))) ∧
+      triangle.freeVars = ∅ ∧ triangle.quantifierRank = 3 ∧
+        (letI := (cfiEven 2).structure;
+          triangle.toCounting.Realize fun _ => zeroGadget 2) ∧
+        (letI := (cfiOdd 2).structure;
+          triangle.toCounting.Realize fun _ => b₀) := by
   intro he b₀
   have htri_even : (letI := (cfiEven 2).structure;
       triangle.toCounting.Realize fun _ => zeroGadget 2) := by
@@ -259,7 +263,8 @@ theorem cfi_two_separates_two_wl_and_realizes_triangle :
       (by rw [FiniteVariable.Formula.freeVars_toCounting, freeVars_triangle])
       (fun _ => zeroGadget 2) (fun _ => b₀)).1 htri_even
   exact ⟨not_nonempty_iso_cfiEven_cfiOdd 2, wlHistogram_cfiEven_eq_cfiOdd 2,
-    triangle, freeVars_triangle, quantifierRank_triangle, htri_even, htri_odd⟩
+    fun _ hφ a b => realize_countingFormula_cfiEven_iff_cfiOdd hφ a b,
+    freeVars_triangle, quantifierRank_triangle, htri_even, htri_odd⟩
 
 end Cslib.Tests.CFI
 end
@@ -338,14 +343,21 @@ example :
   obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 7) (d := 2) (by omega)
   exact ⟨G, G', hnoniso, hwl, hC⟩
 
-/-- Instantiating the linear-width theorem at `n = 1000`. -/
+/-- Instantiating the linear-width theorem at `n ≥ 1000` with nontrivial WL dimension
+`1 ≤ ⌊c * N⌋₊`. -/
 example :
     ∃ c : ℝ, 0 < c ∧ ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
-      1000 ≤ N ∧ IsEmpty (G ≃g H) ∧
+      1000 ≤ N ∧ 1 ≤ ⌊c * (N : ℝ)⌋₊ ∧ IsEmpty (G ≃g H) ∧
         (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) := by
   obtain ⟨c, hc, hlin⟩ := exists_nonisomorphic_linear_width
-  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin 1000
-  exact ⟨c, hc, N, G, H, hN, hnoniso, hwl⟩
+  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin (max 1000 ⌈1 / c⌉₊)
+  have hN1000 : 1000 ≤ N := (le_max_left 1000 ⌈1 / c⌉₊).trans hN
+  have hceil : ⌈1 / c⌉₊ ≤ N := (le_max_right 1000 ⌈1 / c⌉₊).trans hN
+  have h1 : (1 : ℝ) ≤ c * (N : ℝ) := by
+    have hinv : 1 / c ≤ (N : ℝ) := (Nat.le_ceil (1 / c)).trans (Nat.cast_le.mpr hceil)
+    exact ((div_le_iff₀ hc).mp hinv).trans_eq (mul_comm _ _)
+  exact ⟨c, hc, N, G, H, hN1000, Nat.le_floor (by simpa only [Nat.cast_one] using h1),
+    hnoniso, hwl⟩
 
 end CslibFrontierTests.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 end
