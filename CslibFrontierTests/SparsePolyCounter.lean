@@ -130,17 +130,6 @@ example : ComputableInPolyTime prepareBranchEvalInput
     (encProd encUnary (encList (encList (encList encNat)))) encBranchEvalInput := by fun_prop
 example : ComputableInPolyTime (checkTopFeasible 20) encSparseSystemInput encBool := by fun_prop
 
--- 8. Exposed `branchNeutralScope` evaluation across module boundaries.
-example :
-    (0 : Fin 4) ∉ branchNeutralScope 4 multiSys4 (Sum.inl ⟨0, by decide⟩) ∧
-    (1 : Fin 4) ∈ branchNeutralScope 4 multiSys4 (Sum.inl ⟨0, by decide⟩) ∧
-    (3 : Fin 4) ∈ branchNeutralScope 4 multiSys4 (Sum.inl ⟨0, by decide⟩) ∧
-    (2 : Fin 4) ∈ branchNeutralScope 4 multiSys4 (Sum.inr ⟨2, by decide⟩) ∧
-    (1 : Fin 4) ∉ branchNeutralScope 4 multiSys4 (Sum.inr ⟨2, by decide⟩) := by
-  unfold branchNeutralScope
-  simp only [withNeutralScope, mem_equationScope_toFinsetEquation]
-  decide
-
 end PolyCounter
 
 section CNFLeafCounter

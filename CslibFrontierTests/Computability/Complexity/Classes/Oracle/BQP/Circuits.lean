@@ -156,13 +156,13 @@ namespace CslibFrontierTests.OracleBQPPathSum
 open Cslib.Quantum
 
 -- Realification maps `.query` to `none` and `PhaseGateCode`s to `some` real `GateCode`s.
-example : OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, (true, 0, []))] =
-    [none, some (true, 0, [])] := rfl
+example : OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, ⟨true, 0, []⟩)] =
+    [none, some ⟨true, 0, []⟩] := rfl
 
-example : oracleHadamardCount [none, some (true, 0, []), some (false, 1, [0])] = 1 := rfl
+example : oracleHadamardCount [none, some ⟨true, 0, []⟩, some ⟨false, 1, [0]⟩] = 1 := rfl
 
 -- Realification preserves well-formedness on one extra encoding qubit.
-example : ∀ inst ∈ OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, (true, 0, []))],
+example : ∀ inst ∈ OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, ⟨true, 0, []⟩)],
     RealOracleWellFormed 1 1 3 inst := by
   refine OracleCircuit.wellFormed_toRealOracleCodes (a := 1) (b := 1) (m := 2) fun c hc => ?_
   rcases List.mem_cons.mp hc with rfl | hc
@@ -171,7 +171,7 @@ example : ∀ inst ∈ OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, 
 
 /-- Concrete realified circuit applying Hadamard on qubit `0` followed by a `.query`. -/
 def hadamardQueryCodes : List (Option GateCode) :=
-  [some (true, 0, []), none]
+  [some ⟨true, 0, []⟩, none]
 
 -- Concrete path run and acceptance probability for `H_0` followed by a `(1, 1)`-query to `{[]}`.
 theorem oraclePathRun_hadamardQueryCodes_true :
@@ -229,7 +229,7 @@ open Cslib.Quantum GateCode
 
 -- `moveInputCodes` moves bits `1 .. ℓ` to `xBase .. xBase + ℓ - 1` and zeroes `1 .. ℓ`.
 example : moveInputCodes 3 2 =
-    [(false, 3, [1]), (false, 4, [2]), (false, 1, [3]), (false, 2, [4])] := rfl
+    [⟨false, 3, [1]⟩, ⟨false, 4, [2]⟩, ⟨false, 1, [3]⟩, ⟨false, 2, [4]⟩] := rfl
 
 example : readBit (classicalRun (moveInputCodes 3 2) (inputState 5 [false, true, false])) 3 =
     true := by
@@ -243,13 +243,13 @@ example : readBit (classicalRun (moveInputCodes 3 2) (inputState 5 [false, true,
 
 -- `classicalRun_moveBit` transfers a bit between distinct zeroed wires and clears the source.
 example :
-    classicalRun [(false, 3, [1]), (false, 1, [3])]
+    classicalRun [⟨false, 3, [1]⟩, ⟨false, 1, [3]⟩]
       (Function.update (fun _ : Fin 4 => false) ⟨1, by omega⟩ true) =
     Function.update (fun _ : Fin 4 => false) ⟨3, by omega⟩ true :=
   classicalRun_moveBit (by omega) (by omega) (by omega) rfl rfl true
 
 -- `copyQueryCodes` XORs selected output wires into `0 .. Q - 1`.
-example : copyQueryCodes 3 2 2 [1, 0] = [(false, 0, [4]), (false, 1, [3])] := rfl
+example : copyQueryCodes 3 2 2 [1, 0] = [⟨false, 0, [4]⟩, ⟨false, 1, [3]⟩] := rfl
 
 example : readBit (classicalRun (copyQueryCodes 3 2 2 [1, 0])
     (fun i : Fin 6 => decide (i.val = 4))) 0 = true := by
