@@ -139,30 +139,17 @@ example (n : ℕ) :
       decide)
     (fun _ _ _ => isQueryBounded_singleQueryDistinguisher n _)
 
-/-- Concrete finite quantitative lazy-sampling DDH reduction bound on `d23` (`Q = 1`, `inLen = 2`)
-for `singleQueryDistinguisher`. -/
+/-- The fair-coin Naor–Reingold real game is within `(2 + 1) / 2 ^ n` of the exact-uniform word
+game at `d23` with 2-bit inputs. -/
 example (n : ℕ) :
     Game.advantage
-      (schnorrGroups.naorReingoldWordRealGame (fun _ => PMF.pure d23) (fun _ => 2)
+      (schnorrGroups.naorReingoldProbRealGame (fun _ => PMF.pure d23) (fun _ => 2)
         singleQueryDistinguisher n)
-      (schnorrGroups.naorReingoldWordIdealGame (fun _ => PMF.pure d23) (fun _ => 2)
+      (schnorrGroups.naorReingoldWordRealGame (fun _ => PMF.pure d23) (fun _ => 2)
         singleQueryDistinguisher n) ≤
-      (dyadicSize 2 : ℝ≥0) *
-        (Game.advantage
-          (schnorrGroups.ddhRealGame (fun _ => PMF.pure d23)
-            (schnorrGroups.naorReingoldToDDHDistinguisher (fun _ => 2) singleQueryDistinguisher) n)
-          (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
-            (schnorrGroups.naorReingoldToDDHDistinguisher (fun _ => 2) singleQueryDistinguisher) n)
-          + 2 * (4 / (2 : ℝ≥0) ^ n) +
-          (∑' d, (PMF.pure d23 : PMF schnorrGroups.Desc) d *
-            (schnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal) :=
-  schnorrGroups.advantage_naorReingoldWordGame_le_ideal
-    (fun _ => PMF.pure d23) (fun _ => 2) singleQueryDistinguisher n (fun _ => 1)
-    (fun _ _ => isQueryBounded_singleQueryDistinguisher n _)
-    (fun d _ => by
-      change (4 : ℝ≥0) / (2 : ℝ≥0) ^ (n + (schnorrGroups.encDesc d).length) ≤ 4 / (2 : ℝ≥0) ^ n
-      exact div_le_div_of_nonneg_left (by positivity) (by positivity)
-        (pow_le_pow_right₀ (by norm_num) (Nat.le_add_right _ _)))
+      ((2 + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n :=
+  schnorrGroups.advantage_naorReingoldProbRealGame_wordRealGame_le
+    (fun _ => PMF.pure d23) (fun _ => 2) singleQueryDistinguisher n
 
 /-- External `module` clients can unfold all six remaining Naor–Reingold sampler, cache-encoding,
 frontier-oracle, and DDH-reduction definitions in `NaorReingold/Security.lean` directly by
