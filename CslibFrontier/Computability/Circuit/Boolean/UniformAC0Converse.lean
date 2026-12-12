@@ -6990,7 +6990,8 @@ private theorem eval_kind_dcl {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
       ⟨false, 1, .tapeG, a, .const0, cont⟩
       ts rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
       (fun _ => rfl) rfl rfl ⟨rfl, rfl⟩ ha' trivial
-    simpa only [ArgSrc.eval, hev, Fin.val_one] using hrun
+    rw [hev] at hrun
+    simpa only [ArgSrc.eval, Fin.val_one] using hrun
   have h2lt : 2 < 2 ^ W :=
     lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) hW)
   fin_cases k
@@ -7205,8 +7206,7 @@ private theorem eval_input_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
       rw [hbe]
       rfl
     rw [hsub_if] at hdr
-    refine DetRun.finish_halt hdr (by omega)
-      (Or.inr (by dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]; rfl)) ?_
+    refine DetRun.finish_halt hdr (by omega) (Or.inr rfl) ?_
     dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]
     have hne : w[i.val] ≠ !neg := fun h => by simp [h] at hbe
     simp only [Program.trace_input]
@@ -7216,12 +7216,10 @@ private theorem eval_input_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
       rw [hbe]
       rfl
     rw [hsub_if] at hdr
-    refine DetRun.finish_halt hdr (by omega)
-      (Or.inl (by dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]; rfl)) ?_
+    refine DetRun.finish_halt hdr (by omega) (Or.inl rfl) ?_
     dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]
     have heq : w[i.val] = !neg := beq_iff_eq.mp hbe
     simp only [Program.trace_input, heq]
-    exact ⟨fun _ => rfl, fun _ => rfl⟩
 
 private theorem le_Tlevel (W D r : ℕ) : 3 * W + 5 ≤ (r + 1) * (14 * W + 17 + 4 * D) := by
   nlinarith
@@ -7661,11 +7659,17 @@ private theorem ac0Machine_decides {L : Set (List Bool)} (hL : L ∈ DLOGTIMEUni
       have hcomp := congrFun ((hC w.length).1 (fun i => w[i.val])) 0
       simp only [Circuit.eval, Function.comp_apply, single_apply] at hcomp
       have hslice :
-          w ∈ (L : Language Bool) ↔
+          w ∈ L ↔
             Language.slice (L : Language Bool) w.length (fun i : Fin w.length => w[i.val]) =
               true :=
-        ⟨fun hw => Language.slice_eq_true_iff.mpr (by simpa only [hof] using hw),
-          fun hs => by simpa only [hof] using Language.slice_eq_true_iff.mp hs⟩
+        ⟨fun hw => Language.slice_eq_true_iff.mpr (by
+            have hw' : List.ofFn (fun i : Fin w.length => w[i.val]) ∈ L := by
+              rwa [hof]
+            exact hw'),
+          fun hs => by
+            have hm : List.ofFn (fun i : Fin w.length => w[i.val]) ∈ L :=
+              Language.slice_eq_true_iff.mp hs
+            rwa [hof] at hm⟩
       rw [hcomp]
       exact hslice
 
