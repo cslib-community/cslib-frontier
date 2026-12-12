@@ -21,10 +21,11 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Mediated games and `k`-resilient correlated equilibria
+# Mediated games and strong uniform `k`-resilient correlated equilibria
 
-This module formalizes mediated Bayesian games and interim versus ex-ante `k`-resilient correlated
-equilibria following [DodisRabin2007], Sections 8.2 and 8.4.1 (pp. 187–189, 191–192):
+This module formalizes mediated Bayesian games and strong uniform (`∀ i ∈ C`) interim versus
+ex-ante `k`-resilient correlated equilibria (compare [DodisRabin2007], Sections 8.2 and 8.4.1,
+pp. 187–189, 191–192, and [AbrahamDolevGonenHalpern2006]):
 
 * **Mediated games** ([DodisRabin2007], Section 8.2, p. 188): a mediator
   `f : Mediator ι T S := (∀ i, Option (T i)) → PMF (∀ i, S i)` receives reported types in
@@ -52,8 +53,8 @@ equilibria following [DodisRabin2007], Sections 8.2 and 8.4.1 (pp. 187–189, 19
     shared randomness adds no power to either notion (`IsInterimKResilientCE.forall_randomized_le`,
     `IsExAnteKResilientCE.forall_randomized_le`; shared randomness can still matter under
     strict-all-gain or Pareto-strong `k`-resilience).
-* **Sharp `2`-resilient ex-ante vs. interim separation (strong uniform sense)**
-  ([DodisRabin2007], Section 8.4.1, p. 192):
+* **Sharp strong uniform `2`-resilient ex-ante vs. interim separation**
+  (compare [DodisRabin2007], Section 8.4.1, p. 192):
   - In the 3-player Boolean parity-anticoordination game `parityAntiCoordGame`, the uniform
     even-parity distribution `evenParityUniform` is a strong uniform `2`-resilient ex-ante CE with
     payoff `3 / 2` for every player (`evenParityUniform_isExAnte2ResilientCE`), whereas **no**
@@ -93,8 +94,6 @@ equilibria following [DodisRabin2007], Sections 8.2 and 8.4.1 (pp. 187–189, 19
 * `Cslib.GameTheory.Bayesian.Game.ofPayoffGame_isInterimKResilientCE_one_iff`,
   `Cslib.GameTheory.Bayesian.Game.ofPayoffGame_isExAnteKResilientCE_one_iff`: exact equivalence
   with `CostGame.IsCorrelatedEquilibrium` on complete-information games at `k = 1`.
-* `Cslib.GameTheory.Bayesian.sum_evenParityUniform_mul`: expectation formula under
-  `evenParityUniform`.
 * `Cslib.GameTheory.Bayesian.evenParityUniform_isExAnte2ResilientCE`,
   `Cslib.GameTheory.Bayesian.not_exists_isInterim2ResilientCE_parityAntiCoordGame`: existence of a
   strong uniform `2`-resilient ex-ante CE in a game with no strong uniform `2`-resilient interim
@@ -248,12 +247,12 @@ theorem IsInterimKResilientCE.toExAnte {G : Game ι T S} {k : ℕ} {f : Mediator
     (h : G.IsInterimKResilientCE k f) : G.IsExAnteKResilientCE k f :=
   fun C hC dev i hi => h C hC dev.toInterim i hi
 
-/-- Interim `k`-resilient correlated equilibrium is antitone in `k`. -/
+/-- Strong uniform interim `k`-resilient correlated equilibrium is antitone in `k`. -/
 theorem IsInterimKResilientCE.anti {G : Game ι T S} {k₁ k₂ : ℕ} {f : Mediator ι T S}
     (h : G.IsInterimKResilientCE k₂ f) (hk : k₁ ≤ k₂) : G.IsInterimKResilientCE k₁ f :=
   fun C hC dev i hi => h C (hC.trans hk) dev i hi
 
-/-- Ex-ante `k`-resilient correlated equilibrium is antitone in `k`. -/
+/-- Strong uniform ex-ante `k`-resilient correlated equilibrium is antitone in `k`. -/
 theorem IsExAnteKResilientCE.anti {G : Game ι T S} {k₁ k₂ : ℕ} {f : Mediator ι T S}
     (h : G.IsExAnteKResilientCE k₂ f) (hk : k₁ ≤ k₂) : G.IsExAnteKResilientCE k₁ f :=
   fun C hC dev i hi => h C (hC.trans hk) dev i hi
@@ -462,14 +461,15 @@ end MediatedEquilibria
 
 end Game
 
-/-! ### `2`-resilient ex-ante vs. interim CE separation (§8.4.1, p. 192) -/
+/-! ### Strong uniform `2`-resilient ex-ante vs. interim CE separation (compare §8.4.1, p. 192) -/
 
 section Separation
 
-/-- **3-player Boolean parity-anticoordination game** witnessing the separation between
-`2`-resilient ex-ante and `2`-resilient interim correlated equilibria ([DodisRabin2007],
-Section 8.4.1, p. 192): each player `i : Fin 3` plays a bit `a i : Bool` and receives `1` if the
-global XOR is `false` (`a 0 ^^ a 1 ^^ a 2 = false`) plus `1` if `a i ≠ a (i + 1)`. -/
+/-- **3-player Boolean parity-anticoordination game** witnessing the separation between strong
+uniform (`∀ i ∈ C`) `2`-resilient ex-ante and `2`-resilient interim correlated equilibria (compare
+[DodisRabin2007], Section 8.4.1, p. 192): each player `i : Fin 3` plays a bit `a i : Bool` and
+receives `1` if the global XOR is `false` (`a 0 ^^ a 1 ^^ a 2 = false`) plus `1` if
+`a i ≠ a (i + 1)`. -/
 @[expose] def parityAntiCoordGame : PayoffGame (Fin 3) (fun _ => Bool) where
   payoff i a :=
     (if (a 0 ^^ a 1 ^^ a 2) = false then (1 : ℝ) else 0) +
@@ -713,10 +713,10 @@ theorem not_exists_isInterim2ResilientCE_parityAntiCoordGame :
   simpa [h] using σ.sum_toReal
 
 /-- **3-player safe parity-anticoordination game** (`Option Bool` actions) witnessing that a
-`2`-resilient ex-ante CE can strictly Pareto-dominate every `2`-resilient interim CE in a game
-where `2`-resilient interim CEs exist ([DodisRabin2007], Section 8.4.1, p. 192): if every player
-chooses `some b_j`, payoffs match `parityAntiCoordGame`; if any player opts out with `none`,
-every player receives `0`. -/
+strong uniform (`∀ i ∈ C`) `2`-resilient ex-ante CE can strictly Pareto-dominate every strong
+uniform `2`-resilient interim CE in a game where strong uniform `2`-resilient interim CEs exist
+(compare [DodisRabin2007], Section 8.4.1, p. 192): if every player chooses `some b_j`, payoffs
+match `parityAntiCoordGame`; if any player opts out with `none`, every player receives `0`. -/
 @[expose] def safeParityAntiCoordGame : PayoffGame (Fin 3) (fun _ => Option Bool) where
   payoff i a :=
     match a 0, a 1, a 2 with
@@ -736,8 +736,8 @@ private theorem safeParity_payoff_of_none {s : Fin 3 → Option Bool} (i j : Fin
     (hj : s j = none) : safeParityAntiCoordGame.payoff i s = 0 := by
   fin_cases j <;> norm_num at hj <;> simp [safeParityAntiCoordGame, hj]
 
-/-- All-`none` is a `2`-resilient interim correlated equilibrium of `safeParityAntiCoordGame`
-(with payoff `0` for every player). -/
+/-- All-`none` is a strong uniform (`∀ i ∈ C`) `2`-resilient interim correlated equilibrium of
+`safeParityAntiCoordGame` (with payoff `0` for every player). -/
 theorem none_isInterim2ResilientCE_safeParityAntiCoordGame :
     (Game.ofPayoffGame safeParityAntiCoordGame).IsInterimKResilientCE 2
       (Mediator.ofDist (PMF.pure fun _ => none)) := by

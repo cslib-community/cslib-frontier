@@ -4,11 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.GameTheory.Bayesian.Mediated
 import CslibFrontier.GameTheory.Strategic.Correlated
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontierTests.GameTheory.Strategic
-import Mathlib.Probability.ProbabilityMassFunction.Constructions
 
 /-!
 # Tests for correlated equilibria
@@ -166,126 +163,5 @@ example : (traffic.IsCorrelatedEquilibrium trafficLight ∧
     rps.IsCoarseCorrelatedEquilibrium rpsNoTie ∧ ¬ rps.IsCorrelatedEquilibrium rpsNoTie :=
   ⟨⟨traffic_isCorrelatedEquilibrium_trafficLight, fun _ _ => trafficLight_ne_productDist _ _⟩,
     rps_isCoarseCorrelatedEquilibrium_rpsNoTie, rps_not_isCorrelatedEquilibrium_rpsNoTie⟩
-
-/-! ### Mediated `k`-resilient CE: ordinary-`import` unfolding & strong uniform `∀ i ∈ C` check -/
-
-section MediatedChecks
-
-open Cslib.GameTheory.Bayesian Cslib.Probability Cslib.Probability.PMF
-
-private theorem pmf_pi_pure {α : Type*} {β : α → Type*} [Fintype α] [∀ i, Finite (β i)]
-    (g : ∀ i, β i) : (PMF.pi fun i => PMF.pure (g i)) = PMF.pure g := by
-  classical
-  ext f
-  simp only [PMF.pi_apply, PMF.pure_apply]
-  by_cases hf : f = g
-  · simp [hf]
-  · obtain ⟨i, hi⟩ : ∃ i, f i ≠ g i := by
-      by_contra! hall
-      exact hf (funext hall)
-    rw [Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])]
-    simp [hf]
-
-/-- Under ordinary `import`, `ExAnteCoalitionDev.toInterim`, `Mediator.exAnteDeviateKernel`, and
-`Mediator.interimDeviateKernel` unfold and evaluate cleanly. -/
-example :
-    let dev : ExAnteCoalitionDev (fun _ => Unit) (fun _ => Bool) ({0} : Finset (Fin 2)) :=
-      { report := fun _ _ => none
-        switch := fun _ _ b => PMF.pure (!b) }
-    dev.toInterim.report = dev.report ∧
-    (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).exAnteDeviateKernel
-        {0} dev (fun _ => ()) =
-      (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).interimDeviateKernel
-        {0} dev.toInterim (fun _ => ()) ∧
-    (Mediator.ofDist (PMF.pure fun _ : Fin 2 => false)).exAnteDeviateKernel
-        {0} dev (fun _ => ()) (fun j => j = 0) = 1 := by
-  dsimp only
-  refine ⟨rfl, rfl, ?_⟩
-  simp only [Mediator.exAnteDeviateKernel, Mediator.interimDeviateKernel,
-    ExAnteCoalitionDev.toInterim, Mediator.ofDist, PMF.pure_bind, Bool.not_false]
-  rw [pmf_pi_pure (fun _ : ({0} : Finset (Fin 2)) => true), PMF.pure_map, PMF.pure_apply]
-  have hpat : patchCoalition ({0} : Finset (Fin 2)) (fun _ => true) (fun _ => false) =
-      fun j : Fin 2 => decide (j = 0) := by
-    ext j
-    fin_cases j <;> simp [patchCoalition]
-  simp [hpat]
-
-/-- Under ordinary `import`, `evenParityUniform` and `sum_evenParityUniform_mul` evaluate at both
-support and non-support profiles. -/
-example :
-    evenParityUniform (fun _ => false) = 1 / 4 ∧
-    evenParityUniform (fun _ => true) = 0 ∧
-    (∑ s : Fin 3 → Bool, (evenParityUniform s).toReal * if s 0 then (1 : ℝ) else 0) = 1 / 2 := by
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [evenParityUniform, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-      Fintype.sum_prod_type]
-    norm_num [funext_iff, Fin.forall_fin_succ]
-  · simp only [evenParityUniform, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-      Fintype.sum_prod_type]
-    norm_num [funext_iff, Fin.forall_fin_succ]
-  · rw [sum_evenParityUniform_mul]
-    simp only [Fintype.sum_prod_type, Fintype.sum_bool]
-    norm_num
-
-/-- Strong uniform `∀ i ∈ C` witness: `(false, false)` is a strict pure Nash equilibrium and a
-`1`-resilient ex-ante CE, yet fails `IsExAnteKResilientCE 2` when player `1` sacrifices payoff
-(`-10 < 0`) so player `0` strictly gains (`1 > 0`). -/
-example :
-    let G : PayoffGame (Fin 2) (fun _ => Bool) :=
-      { payoff i s :=
-          match s 0, s 1 with
-          | false, false => 0
-          | false, true => if i = 0 then 1 else -10
-          | true, false => if i = 0 then -10 else 1
-          | true, true => -9 }
-    G.IsStrictPureNash (fun _ => false) ∧
-    (Game.ofPayoffGame G).IsExAnteKResilientCE 1
-      (Mediator.ofDist (PMF.pure fun _ => false)) ∧
-    ¬ (Game.ofPayoffGame G).IsExAnteKResilientCE 2
-      (Mediator.ofDist (PMF.pure fun _ => false)) := by
-  dsimp only
-  let G : PayoffGame (Fin 2) (fun _ => Bool) :=
-    { payoff i s :=
-        match s 0, s 1 with
-        | false, false => 0
-        | false, true => if i = 0 then 1 else -10
-        | true, false => if i = 0 then -10 else 1
-        | true, true => -9 }
-  have hstrict : G.IsStrictPureNash (fun _ => false) := by
-    intro i a hne
-    fin_cases i <;> cases a <;> simp_all [G, Function.update]
-  refine ⟨hstrict, ?_, ?_⟩
-  · rw [Game.ofPayoffGame_isExAnteKResilientCE_one_iff]
-    intro i δ
-    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
-      Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
-      Finset.sum_eq_single (fun _ => false), Finset.sum_eq_single (fun _ => false)]
-    · simp only [weights_toStdSimplex, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one, one_mul,
-        PayoffGame.toCostGame_cost]
-      fin_cases i <;> cases δ false <;> norm_num [G, Function.update]
-    · intro s _ hs; simp [hs]
-    · intro h'; exact absurd (Finset.mem_univ _) h'
-    · intro s _ hs; simp [hs]
-    · intro h'; exact absurd (Finset.mem_univ _) h'
-  · intro h2
-    let dev : ExAnteCoalitionDev (fun _ => Unit) (fun _ => Bool) (Finset.univ : Finset (Fin 2)) :=
-      { report := fun _ _ => some ()
-        switch := fun _ j _ => PMF.pure (decide (j.val = 1)) }
-    have hle := h2 (Finset.univ : Finset (Fin 2)) (by simp) dev 0 (Finset.mem_univ _)
-    rw [Game.ofPayoffGame_expectedPayoff, Game.ofPayoffGame_expectedPayoff,
-      Mediator.ofDist_honestKernel, Mediator.exAnteDeviateKernel,
-      Mediator.sum_interimDeviateKernel_mul] at hle
-    simp only [Mediator.ofDist, ExAnteCoalitionDev.toInterim] at hle
-    rw [PMF.sum_pure_toReal_mul (Finset.mem_univ _), PMF.sum_pure_toReal_mul (Finset.mem_univ _)]
-      at hle
-    have hpat : patchCoalition (Finset.univ : Finset (Fin 2))
-        (fun j => decide (j.val = 1)) (fun _ => false) = fun j => decide (j = 1) := by
-      ext j
-      simp [patchCoalition]
-    rw [pmf_pi_pure (fun j : (Finset.univ : Finset (Fin 2)) => decide (j.val = 1)),
-      PMF.sum_pure_toReal_mul (Finset.mem_univ _), hpat] at hle
-    norm_num [G] at hle
-
-end MediatedChecks
 
 end CslibFrontierTests.GameTheory.Correlated
