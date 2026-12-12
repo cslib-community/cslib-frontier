@@ -529,30 +529,30 @@ example :
       y.mem ≠ x.mem ∧ y ≠ x ∧ y.mem 80 = 42 := by
   intro S₀ hxn newSub newRankX row inp out sx
   have hrow_eq : row = 5 := by decide
-  have hrel := emitMem0_reloc5 hxn
   have hft := transEmitRowProg_ft (X := 2) (env := testBaseEnv)
     (args := ⟨0, 1, row, newSub, newRankX⟩) (scheme := testScheme) (rOld := ⟨1, by decide⟩)
     (xNew := ⟨1, by decide⟩) (s := ⟨emitMem0, 90⟩) testBaseValid emitMem0_wf (by decide) rfl
-    (by decide) emitMem0_elem emitMem0_tables hxn (Fin.isLt _) (Fin.isLt _) hrel
+    (by decide) emitMem0_elem emitMem0_tables hxn (Fin.isLt _) (Fin.isLt _) (emitMem0_reloc5 hxn)
   have hinp : ∀ i, Fits testBaseEnv.mm.w (WordEncoding.encode inp i) := fits_prod testBaseEnv_fits
     fun i => by fin_cases i <;> first | decide | exact (Fin.isLt _).trans (by decide)
   obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_transEmitRow
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w inp ⟨emitMem0, 90⟩ hinp
     emitMem0_wf ⟨2, testScheme, by decide, by decide, ⟨1, by decide⟩, testBaseValid, rfl,
-      by decide, Fin.isLt _, emitMem0_elem, emitMem0_tables, hxn, hrel⟩ hft.validHistory
+      by decide, Fin.isLt _, emitMem0_elem, emitMem0_tables, hxn, emitMem0_reloc5 hxn⟩
+    hft.validHistory
   rw [(rfl : testBaseEnv.mm.w = 64)] at hex
   have hmy : y.mem = ((Memory.spec 64).clientState ⟨emitMem0, 90⟩ (transEmitRowProg inp)).mem :=
     congrArg Memory.State.mem hm
   obtain ⟨_, _, hts, htm, hcd_p, _⟩ := hft.post
-  rw [← hmy] at hts htm hcd_p
+  rw [← hmy, hrow_eq] at hts htm hcd_p
   dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm, testInitRep,
     MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hts htm hcd_p
-  rw [hrow_eq] at hts htm hcd_p
   have hout_eq : ∀ {S : { S : Finset (Fin 4) // S.card = 2 }} {rOld' : Fin 2} {xNew' : Fin 4}
       {hxn' : xNew' ∉ S.val.erase (S.val.orderEmbOfFin S.property rOld')},
       S = S₀ → rOld' = ⟨1, by decide⟩ → xNew' = ⟨1, by decide⟩ →
       emitRelocPure 2 (relocTargetPure testScheme S rOld' hxn') = out := by
-    rintro _ _ _ _ rfl rfl rfl; rfl
+    rintro _ _ _ _ rfl rfl rfl
+    rfl
   rw [hout_eq (congrArg (Cslib.BitString.subsetEquiv 4 2).symm (Fin.ext rfl)) (Fin.ext rfl)
     (Fin.ext rfl)] at htm hcd_p
   have hcd : ∀ t < out.1, readBitsAt 5 (1408 + t * 10) 10 64 y.mem = out.2 t := fun t ht =>
@@ -568,12 +568,12 @@ example :
       from by omega) ▸ hcd t ht
   have hrep_upd : RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩
       hxn (writeBitsAt 5 4800 64 64 y.mem 99) := by
-    refine hrep.congr ⟨?_, ?_, fun t ht => ?_⟩
+    refine hrep.congr ⟨?_, ?_, fun t (ht : t < 4) => ?_⟩
     all_goals
       dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm, testInitRep,
         MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, transRow]
       exact readBitsAt_writeBitsAt_of_disjoint (by decide)
-        (Or.inr (by first | decide | (have ht4 : t < 4 := ht; omega))) y.mem 99
+        (Or.inr (by first | decide | omega)) y.mem 99
   have hns_nz : newSub ≠ 0 := fun h0 => by
     have hsp : sPrime1 = S₀ := (Cslib.BitString.subsetEquiv 4 2).injective (Fin.ext (h0.trans
       (congrArg Fin.val ((Cslib.BitString.subsetEquiv 4 2).apply_symm_apply ⟨0, by decide⟩)).symm))
