@@ -259,8 +259,12 @@ private theorem intervalIntegral_sqrt_log_div_le {α R C : ℝ} (hα : 0 < α) (
         rw [intervalIntegral.integral_div,
           intervalIntegral.integral_add intervalIntegrable_const (hint_log.div_const t),
           intervalIntegral.integral_div, intervalIntegral.integral_const, smul_eq_mul]
-    _ ≤ (R * t + R * t ^ 2 / t) / 2 := by gcongr; linarith
-    _ = R * t := by field_simp; ring
+    _ ≤ (R * t + R * t ^ 2 / t) / 2 := by
+        gcongr
+        linarith
+    _ = R * t := by
+        field_simp
+        ring
 
 /-! ### Dudley's continuous entropy integral -/
 
@@ -295,7 +299,9 @@ private theorem exists_dyadic_net_of_totallyBounded {ι : Type*} [Nonempty ι] {
       simp [empiricalL2Vec, hsqrtm_pos.ne']
     have hbound := (sq_le_sq₀ dist_nonneg (by positivity)).2 hdu
     rw [← hu, dist_sq_empiricalL2Vec hm, div_le_iff₀ hm_pos] at hbound
-    exact hbound.trans_eq (by rw [div_pow, div_pow, mul_pow, Real.sq_sqrt hm_pos.le]; ring)
+    refine hbound.trans_eq ?_
+    rw [div_pow, div_pow, mul_pow, Real.sq_sqrt hm_pos.le]
+    ring
   refine ⟨T, by simp [T],
     fun n => (hT_cov n (Classical.arbitrary ι)).elim fun u hu => ⟨u, hu.1⟩,
     hT_cov, fun n => ?_⟩
@@ -306,7 +312,7 @@ private theorem exists_dyadic_net_of_totallyBounded {ι : Type*} [Nonempty ι] {
   · simp only [T, hn.ne', ↓reduceIte]
     exact card_image_le.trans_eq (by rw [← hC_card n, ENat.toNat_natCast])
 
-private theorem chaining_term_le_covering {m : ℕ} (hm_pos : 0 < (m : ℝ)) {R : ℝ} (hR : 0 < R)
+private theorem chaining_term_le_covering {m : ℕ} {R : ℝ} (hR : 0 < R)
     {A : Set (EuclideanSpace ℝ (Fin m))} (hcov_lt : ∀ n : ℕ, coveringNumber A (R / 2 ^ n) < ⊤)
     {T : ℕ → Finset (Fin m → ℝ)} (hT_ne : ∀ n, (T n).Nonempty)
     (hT_card : ∀ n, (T n).card ≤ (coveringNumber A (R / 2 ^ n)).toNat) (n : ℕ) :
@@ -374,7 +380,7 @@ theorem rademacherAverage_le_dudley_integral_zero_center {ι : Type*} {m : ℕ} 
           Real.sqrt (2 * Real.log ((T (n + 1)).card * (T n).card))) ≤
         4 * Real.sqrt m * (4 * ∫ ε in (R / 2 ^ (K + 1))..(R / 2), g ε) := by
       refine (sum_le_sum fun n _ =>
-        chaining_term_le_covering hm_pos hR hcov_lt hT_ne hT_card n).trans ?_
+        chaining_term_le_covering hR hcov_lt hT_ne hT_card n).trans ?_
       rw [← mul_sum]
       gcongr
       exact sum_dyadic_le_intervalIntegral hR hg_anti K

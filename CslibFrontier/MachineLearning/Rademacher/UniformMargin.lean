@@ -175,7 +175,6 @@ private theorem uniform_margin_bound_of_fixed {α : Type*} [Finite α] (D : PMF 
         k * √(Real.log (Real.logb 2 (2 * r / ρ)) / m) +
         k * √(Real.log (2 * c / δ) / (2 * m)) <
         (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}).toReal ≤ δ := by
-  have := Fintype.ofFinite α
   let ρn : ℕ → ℝ := fun n => r / 2 ^ (n + 1)
   let δn : ℕ → ℝ := fun n => δ / ((n + 1 : ℕ) * (n + 2 : ℕ))
   let E : ℕ → Set (Fin m → α × Bool) := fun n =>
