@@ -9,15 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.EncodedHistory
-public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen
+public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Code
 public import CslibFrontier.Computability.Complexity.Classes.PNPRounds
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
-import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Finset.Card
-import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Completeness
+import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Compression
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Tactic.Ring
 
 /-!
@@ -34,9 +31,9 @@ construct the Ren–Williams iterative win-win tower in downstream modules:
    individual degree at most `4 * h`.
 2. **Non-range circuit hardness, proof input widths, and GGM size arithmetic**
    (`rwSliceOfBits`, `complexity_rwSliceOfBits_gt`, `rwProofInputBits`,
-   `rwProofInputBits_termination`, `rwGGM_circuit_size_le`, `rwGenCircuitDouble`,
-   `rwGGMActiveCoord`): any string outside `Range(rwGenCircuit n)` yields a truth table of circuit
-   complexity `> 2^n / (5 * (n + 1))`, and the GGM compression circuit size stays within
+   `rwProofInputBits_termination`, `rwGGM_circuit_size_le`, `rwGenCircuitDouble`): any string
+   outside `Range(rwGenCircuit n)` yields a truth table of circuit complexity
+   `> 2^n / (5 * (n + 1))`, and the GGM compression circuit size stays within
    `(rwFull n₀ (r + 1)) ^ 7`.
 3. **Canonical lex-first non-range base string and abstract win-win termination**
    (`exists_nonrange_rwGenCircuit`, `rwBaseNonRangeNat`, `rwBaseNonRangeNat_spec`,
@@ -64,91 +61,17 @@ theorem eval_eq_of_restrictDegree_eq_grid {F : Type*} [Field F] {h m : ℕ} (hh 
     (hgrid : ∀ k : Fin m → Fin h,
       MvPolynomial.eval (fun i => ι (k i)) P₁ = MvPolynomial.eval (fun i => ι (k i)) P₂) :
     ∀ x : Fin m → F, MvPolynomial.eval x P₁ = MvPolynomial.eval x P₂ := by
-  classical
-  induction m with
-  | zero =>
-    intro x
-    have hx : x = fun i => ι (Fin.elim0 i) := funext fun i => i.elim0
-    rw [hx]
-    exact hgrid Fin.elim0
-  | succ m ih =>
-    let sliceP (t : F) (P : MvPolynomial (Fin (m + 1)) F) : MvPolynomial (Fin m) F :=
-      MvPolynomial.eval₂ MvPolynomial.C
-        (Fin.cases (MvPolynomial.C t) (fun i => MvPolynomial.X i)) P
-    have hslice_eval (t : F) (P : MvPolynomial (Fin (m + 1)) F) (y : Fin m → F) :
-        MvPolynomial.eval y (sliceP t P) = MvPolynomial.eval (Fin.cons t y) P := by
-      dsimp only [sliceP]
-      rw [MvPolynomial.eval_eval₂]
-      have hcomp : (MvPolynomial.eval y).comp MvPolynomial.C = RingHom.id F := by
-        ext c; simp
-      rw [hcomp]
-      change MvPolynomial.eval _ P = MvPolynomial.eval (Fin.cons t y) P
-      refine congrArg (fun f => MvPolynomial.eval f P) (funext fun i => ?_)
-      refine Fin.cases (by simp) (fun j => by simp) i
-    have hslice_deg (t : F) {P : MvPolynomial (Fin (m + 1)) F}
-        (hP : P ∈ MvPolynomial.restrictDegree (Fin (m + 1)) F (h - 1)) :
-        sliceP t P ∈ MvPolynomial.restrictDegree (Fin m) F (h - 1) := by
-      rw [MvPolynomial.mem_restrictDegree] at hP ⊢
-      intro s hs j
-      have hle : s j ≤ (sliceP t P).degreeOf j := MvPolynomial.le_degreeOf_of_mem_support j hs
-      refine hle.trans ?_
-      dsimp only [sliceP]
-      rw [MvPolynomial.eval₂_eq']
-      refine (MvPolynomial.degreeOf_sum_le j _ _).trans (Finset.sup_le fun mon hmon => ?_)
-      refine (MvPolynomial.degreeOf_C_mul_le _ j _).trans
-        ((MvPolynomial.degreeOf_prod_le j _ _).trans ?_)
-      have hmon_le : mon j.succ ≤ h - 1 := hP mon hmon j.succ
-      let fsub : Fin (m + 1) → MvPolynomial (Fin m) F :=
-        Fin.cases (MvPolynomial.C t) (fun r => MvPolynomial.X r)
-      calc ∑ i : Fin (m + 1), (fsub i ^ mon i).degreeOf j
-          ≤ ∑ i : Fin (m + 1), if i = j.succ then mon j.succ else 0 := by
-            refine Finset.sum_le_sum fun i _ => ?_
-            refine Fin.cases ?_ (fun r => ?_) i
-            · have hne : (0 : Fin (m + 1)) ≠ j.succ := (Fin.succ_ne_zero j).symm
-              simp only [fsub, Fin.cases_zero, hne, ↓reduceIte, ← map_pow,
-                MvPolynomial.degreeOf_C, le_refl]
-            · simp only [fsub, Fin.cases_succ, Fin.succ_inj]
-              refine (MvPolynomial.degreeOf_pow_le j _ _).trans ?_
-              rw [MvPolynomial.degreeOf_X]
-              by_cases hrj : r = j
-              · subst hrj; simp
-              · have hne : j ≠ r := Ne.symm hrj
-                simp [hrj, hne]
-        _ = mon j.succ := by simp
-        _ ≤ h - 1 := hmon_le
-    have hslice_eq (d : Fin h) (y : Fin m → F) :
-        MvPolynomial.eval (Fin.cons (ι d) y) P₁ = MvPolynomial.eval (Fin.cons (ι d) y) P₂ := by
-      rw [← hslice_eval, ← hslice_eval]
-      refine ih (hslice_deg (ι d) hP₁) (hslice_deg (ι d) hP₂) (fun k => ?_) y
-      rw [hslice_eval, hslice_eval]
-      let dk : Fin (m + 1) → Fin h := Fin.cons d k
-      have hcons : Fin.cons (ι d) (fun i => ι (k i)) = fun i => ι (dk i) := by
-        funext i; refine Fin.cases (by simp [dk]) (fun _ => by simp [dk]) i
-      rw [hcons]
-      exact hgrid dk
-    intro x
-    obtain ⟨Q₁, hQ₁deg, hQ₁ev⟩ := isIndividualDeg_eval_of_mem_restrictDegree hP₁ x 0
-    obtain ⟨Q₂, hQ₂deg, hQ₂ev⟩ := isIndividualDeg_eval_of_mem_restrictDegree hP₂ x 0
-    have hdiff_deg : (Q₁ - Q₂).natDegree < (univ.image ι).card := by
-      rw [card_image_of_injective _ ι.injective, card_univ, Fintype.card_fin]
-      exact ((Polynomial.natDegree_sub_le Q₁ Q₂).trans (max_le hQ₁deg hQ₂deg)).trans_lt (by omega)
-    have hdiff_zero : ∀ t ∈ univ.image ι, (Q₁ - Q₂).eval t = 0 := by
-      intro t ht
-      obtain ⟨d, _, rfl⟩ := mem_image.mp ht
-      rw [Polynomial.eval_sub, hQ₁ev, hQ₂ev]
-      simp only [lineRestrict]
-      have hupd : Function.update x 0 (ι d) = Fin.cons (ι d) (Fin.tail x) := by
-        funext i; refine Fin.cases (by simp) (fun j => by simp [Fin.tail]) i
-      rw [hupd, hslice_eq d (Fin.tail x), sub_self]
-    have hQeq : Q₁ = Q₂ := sub_eq_zero.mp
-      (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' (Q₁ - Q₂) (univ.image ι)
-        hdiff_zero hdiff_deg)
-    have hupd0 : Function.update x 0 (x 0) = x := Function.update_eq_self 0 x
-    have hev1 : MvPolynomial.eval x P₁ = Q₁.eval (x 0) := by
-      rw [hQ₁ev]; simp only [lineRestrict, hupd0]
-    have hev2 : MvPolynomial.eval x P₂ = Q₂.eval (x 0) := by
-      rw [hQ₂ev]; simp only [lineRestrict, hupd0]
-    rw [hev1, hev2, hQeq]
+  have : Nonempty (Fin h) := ⟨⟨0, hh⟩⟩
+  have hdeg (P : MvPolynomial (Fin m) F)
+      (hP : P ∈ MvPolynomial.restrictDegree (Fin m) F (h - 1)) (i : Fin m) :
+      P.degreeOf i ≤ Fintype.card (Fin h) - 1 := by
+    rw [Fintype.card_fin]
+    exact MvPolynomial.degreeOf_le_iff.mpr fun s hs =>
+      (MvPolynomial.mem_restrictDegree _ _ _).mp hP s hs i
+  intro x
+  rw [eval_eq_lowDegreeExtension ι (hdeg P₁ hP₁) x, eval_eq_lowDegreeExtension ι (hdeg P₂ hP₂) x]
+  congr 1
+  exact funext hgrid
 
 /-- Canonical `2 * m`-variate polynomial extending `f : (Fin m → Fin h) → ZMod p` on the first `m`
 coordinates (individual degree `≤ h - 1`) and constant (degree `0`) in the last `m` coordinates. -/
@@ -174,53 +97,34 @@ theorem rwGridExtPoly_spec {h m p : ℕ} (hp : h ≤ p) [Fact p.Prime]
   let L : Fin h → Polynomial (ZMod p) := fun a => Lagrange.basis univ ι a
   have hLdeg (a : Fin h) : (L a).natDegree ≤ h - 1 := by
     rw [Lagrange.natDegree_basis ι.injective.injOn (mem_univ a), card_univ, Fintype.card_fin]
-  have hconv (q : Polynomial (ZMod p)) (v w : Fin (2 * m)) :
-      (q.toMvPolynomial v).degreeOf w ≤ if w = v then q.natDegree else 0 := by
-    conv_lhs => rw [q.as_sum_range_C_mul_X_pow]
-    rw [map_sum]
-    refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun k hk => ?_)
-    rw [map_mul, map_pow, Polynomial.toMvPolynomial_C, Polynomial.toMvPolynomial_X]
-    refine (MvPolynomial.degreeOf_C_mul_le _ w _).trans
-      ((MvPolynomial.degreeOf_pow_le w _ k).trans ?_)
-    rw [MvPolynomial.degreeOf_X]
-    split_ifs
-    · simpa using Nat.lt_succ_iff.1 (mem_range.1 hk)
-    · simp
   have heval (x : Fin (2 * m) → ZMod p) :
       MvPolynomial.eval x (rwGridExtPoly hp f) =
         lowDegreeExtension ι f (fun i : Fin m => x ⟨i.val, by omega⟩) := by
     simp only [rwGridExtPoly, lowDegreeExtension, map_sum, map_mul, MvPolynomial.eval_C,
       map_prod, MvPolynomial.eval_toMvPolynomial, ι]
   refine ⟨fun w => ?_, fun k pad => ?_, heval⟩
-  · have hdeg_abs (L' : Fin h → Polynomial (ZMod p)) (hL' : ∀ a, (L' a).natDegree ≤ h - 1) :
-        (∑ u : Fin m → Fin h, MvPolynomial.C (f u) * ∏ i : Fin m,
-          (L' (u i)).toMvPolynomial (⟨i.val, by omega⟩ : Fin (2 * m))).degreeOf w ≤
-        if w.val < m then h - 1 else 0 := by
-      refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun u _ => ?_)
-      refine (MvPolynomial.degreeOf_C_mul_le _ w _).trans
-        ((MvPolynomial.degreeOf_prod_le w _ _).trans ?_)
-      refine (Finset.sum_le_sum (g := fun i : Fin m => if w = ⟨i.val, by omega⟩ then h - 1 else 0)
-        fun i _ => (hconv (L' (u i)) ⟨i.val, by omega⟩ w).trans (by
-          split_ifs
-          · exact hL' (u i)
-          · exact le_rfl)).trans ?_
-      by_cases hw : w.val < m
-      · rw [ite_eq_left hw, Finset.sum_eq_single (⟨w.val, hw⟩ : Fin m)]
-        · simp
-        · intro i _ hi
-          have hne : w ≠ ⟨i.val, by omega⟩ := fun h => hi (Fin.ext (congrArg Fin.val h).symm)
-          simp [hne]
-        · exact fun h => absurd (mem_univ _) h
-      · rw [ite_eq_right hw]
-        refine (Finset.sum_eq_zero fun i _ => ?_).le
-        have hne : w ≠ ⟨i.val, by omega⟩ := fun h => hw (by rw [h]; exact i.isLt)
-        simp [hne]
-    exact hdeg_abs L hLdeg
+  · refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun u _ => ?_)
+    refine (MvPolynomial.degreeOf_C_mul_le _ w _).trans
+      ((MvPolynomial.degreeOf_prod_le w _ _).trans ?_)
+    have hw_lt := w.isLt
+    let j₀ : Fin m := ⟨w.val % m, Nat.mod_lt _ (by omega)⟩
+    refine (Finset.sum_le_sum
+      (g := fun i : Fin m => if i = j₀ then (if w.val < m then h - 1 else 0) else 0)
+      fun i _ => (MvPolynomial.degreeOf_toMvPolynomial_le (L (u i)) ⟨i.val, by omega⟩ w).trans
+        ?_).trans (by simp)
+    split_ifs with heq hij hlt
+    · exact hLdeg (u i)
+    · exact absurd (heq ▸ i.isLt) hlt
+    · exact absurd (Fin.ext (by simp [j₀, heq, Nat.mod_eq_of_lt i.isLt])) hij
+    · exact Nat.zero_le _
+    · exact Nat.zero_le _
+    · exact le_rfl
   · rw [heval]
     have harg : (fun i : Fin m =>
         if hj : i.val < m then ι (k ⟨i.val, hj⟩) else pad ⟨i.val - m, by omega⟩) =
         fun i => ι (k i) := by
-      funext i; rw [dite_eq_left i.isLt]
+      funext i
+      rw [dite_eq_left i.isLt]
     rw [harg]
     exact lowDegreeExtension_apply_embed ι f k
 
@@ -254,7 +158,8 @@ theorem rwZeroCheckPoly_eval {h m p : ℕ} (hp : h ≤ p) [Fact p.Prime]
     MvPolynomial.eval_eval₂, MvPolynomial.eval_eval₂]
   have hid : (MvPolynomial.eval x).comp
       (algebraMap (ZMod p) (MvPolynomial (Fin (2 * m)) (ZMod p))) = RingHom.id (ZMod p) := by
-    ext c; simp
+    ext c
+    simp
   rw [hid]
   have hk : (fun j : Fin m =>
       MvPolynomial.eval x (if hj : j.val < i.val then MvPolynomial.X ⟨m + j.val, by omega⟩
@@ -262,7 +167,8 @@ theorem rwZeroCheckPoly_eval {h m p : ℕ} (hp : h ≤ p) [Fact p.Prime]
       fun j : Fin m =>
         if hj : j.val < i.val then x ⟨m + j.val, by omega⟩
         else finEmbedZMod hp (suf ⟨j.val - i.val, by omega⟩) := by
-    funext j; split_ifs <;> simp
+    funext j
+    split_ifs <;> simp
   have hsum : (fun v => MvPolynomial.eval x
       (Sum.elim (fun j : Fin m => MvPolynomial.X ⟨j.val, by omega⟩)
         (fun j : Fin m => if hj : j.val < i.val then MvPolynomial.X ⟨m + j.val, by omega⟩
@@ -270,9 +176,12 @@ theorem rwZeroCheckPoly_eval {h m p : ℕ} (hp : h ≤ p) [Fact p.Prime]
       Sum.elim (fun j : Fin m => x ⟨j.val, by omega⟩)
         (fun j : Fin m => if hj : j.val < i.val then x ⟨m + j.val, by omega⟩
           else finEmbedZMod hp (suf ⟨j.val - i.val, by omega⟩)) := by
-    funext s; cases s with
+    funext s
+    cases s with
     | inl j => simp
-    | inr j => simp only [Sum.elim_inr]; split_ifs <;> simp
+    | inr j =>
+      simp only [Sum.elim_inr]
+      split_ifs <;> simp
   change MvPolynomial.eval _ (eqHPoly h m p hp) * MvPolynomial.eval _ E = _
   rw [hsum, hk]
 
@@ -281,151 +190,89 @@ theorem rwZeroCheckPoly_mem_restrictDegree {h m p : ℕ} (hp : h ≤ p) [Fact p.
     (hE : E ∈ MvPolynomial.restrictDegree (Fin m) (ZMod p) (3 * h)) (i : Fin (m + 1)) :
     rwZeroCheckPoly hp E i ∈ MvPolynomial.restrictDegree (Fin (2 * m)) (ZMod p) (4 * h) := by
   classical
-  have hq : 4 * h < Fintype.card (ZMod p) ∨ 4 * h ≥ p := by rw [ZMod.card]; omega
-  -- Direct degree bound via `degreeOf`:
   rw [MvPolynomial.mem_restrictDegree]
   intro mon hmon w
-  have hle : mon w ≤ (rwZeroCheckPoly hp E i).degreeOf w :=
-    MvPolynomial.le_degreeOf_of_mem_support w hmon
-  refine hle.trans ?_
+  refine (MvPolynomial.le_degreeOf_of_mem_support w hmon).trans ?_
   unfold rwZeroCheckPoly
   refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun suf _ => ?_)
   set kPoly : Fin m → MvPolynomial (Fin (2 * m)) (ZMod p) := fun j =>
     if hj : j.val < i.val then MvPolynomial.X ⟨m + j.val, by omega⟩
     else MvPolynomial.C (finEmbedZMod hp (suf ⟨j.val - i.val, by omega⟩))
+  have hw_lt := w.isLt
+  let j₀ : Fin m := ⟨w.val % m, Nat.mod_lt _ (by omega)⟩
+  have hmod_lt (j : Fin m) : w.val = j.val ↔ w.val < m ∧ j = j₀ := by
+    refine ⟨fun h => ⟨h ▸ j.isLt, Fin.ext ?_⟩, fun ⟨hlt, hj⟩ => ?_⟩
+    · simp [j₀, h, Nat.mod_eq_of_lt j.isLt]
+    · simp [hj, j₀, Nat.mod_eq_of_lt hlt]
+  have hmod_ge (j : Fin m) : w.val = m + j.val ↔ m ≤ w.val ∧ j = j₀ := by
+    refine ⟨fun h => ⟨by omega, Fin.ext ?_⟩, fun ⟨hge, hj⟩ => ?_⟩
+    · simp [j₀, h, Nat.add_mod_left, Nat.mod_eq_of_lt j.isLt]
+    · have hmod : w.val % m = w.val - m := by
+        conv_lhs => rw [show w.val = m + (w.val - m) by omega]
+        rw [Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
+      have : j.val = w.val - m := by simpa [j₀, hmod] using congrArg Fin.val hj
+      omega
+  have hkDeg (j : Fin m) : (kPoly j).degreeOf w ≤ if m ≤ w.val ∧ j = j₀ then 1 else 0 := by
+    dsimp only [kPoly]
+    split_ifs with hj hwm
+    · rw [MvPolynomial.degreeOf_X, ite_eq_left (Fin.ext ((hmod_ge j).2 hwm))]
+    · rw [MvPolynomial.degreeOf_X, ite_eq_right fun e => hwm ((hmod_ge j).1 (congrArg Fin.val e))]
+    · rw [MvPolynomial.degreeOf_C]
+      exact Nat.zero_le _
+    · rw [MvPolynomial.degreeOf_C]
   refine (MvPolynomial.degreeOf_mul_le w _ _).trans ?_
-  -- Bound degree of `aeval kPoly E` in variable `w`:
   have hdegE : (MvPolynomial.aeval kPoly E).degreeOf w ≤ if m ≤ w.val then 3 * h else 0 := by
-    rw [MvPolynomial.aeval_def, MvPolynomial.eval₂_eq']
-    refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun s hs => ?_)
-    refine (MvPolynomial.degreeOf_C_mul_le _ w _).trans
-      ((MvPolynomial.degreeOf_prod_le w _ _).trans ?_)
-    calc ∑ j : Fin m, (kPoly j ^ s j).degreeOf w
-        ≤ ∑ j : Fin m, if w.val = m + j.val then s j else 0 := by
-          refine Finset.sum_le_sum fun j _ => ?_
-          dsimp only [kPoly]
-          split_ifs with hj hwm
-          · refine (MvPolynomial.degreeOf_pow_le w _ _).trans ?_
-            rw [MvPolynomial.degreeOf_X]
-            have : (⟨m + j.val, by omega⟩ : Fin (2 * m)) = w := Fin.ext hwm.symm
-            simp [this]
-          · refine (MvPolynomial.degreeOf_pow_le w _ _).trans ?_
-            rw [MvPolynomial.degreeOf_X]
-            have hne : w ≠ (⟨m + j.val, by omega⟩ : Fin (2 * m)) :=
-              fun h => hwm (congrArg Fin.val h)
-            rw [ite_eq_right hne, mul_zero]
-          · rw [← map_pow, MvPolynomial.degreeOf_C]
-            exact Nat.zero_le _
-          · rw [← map_pow, MvPolynomial.degreeOf_C]
+    refine MvPolynomial.degreeOf_aeval_le_of_support fun s hs => ?_
+    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
+    calc ∑ j : Fin m, s j * (kPoly j).degreeOf w
+        ≤ ∑ j : Fin m, if j = j₀ then (if m ≤ w.val then s j else 0) else 0 :=
+          Finset.sum_le_sum fun j _ => by
+            have hkj := hkDeg j
+            by_cases hmw : m ≤ w.val ∧ j = j₀
+            · rw [ite_eq_left hmw, hmw.2] at hkj
+              simp only [hmw.1, hmw.2, ↓reduceIte]
+              exact (Nat.mul_le_mul_left _ hkj).trans_eq (mul_one _)
+            · rw [ite_eq_right hmw] at hkj
+              rw [Nat.le_zero.mp hkj, mul_zero]
+              exact Nat.zero_le _
+      _ = if m ≤ w.val then s j₀ else 0 := by simp
       _ ≤ if m ≤ w.val then 3 * h else 0 := by
-          by_cases hmw : m ≤ w.val
-          · rw [ite_eq_left hmw, Finset.sum_eq_single (⟨w.val - m, by omega⟩ : Fin m)]
-            · simp only [Nat.add_sub_cancel' hmw, ↓reduceIte]
-              exact (MvPolynomial.mem_restrictDegree (Fin m) E (3 * h)).mp hE s hs _
-            · intro j _ hj
-              have hne : w.val ≠ m + j.val := fun h => hj (Fin.ext (by dsimp only; omega))
-              simp [hne]
-            · exact fun h => absurd (mem_univ _) h
-          · rw [ite_eq_right hmw]
-            exact (Finset.sum_eq_zero fun j _ => by simp [show w.val ≠ m + j.val by omega]).le
-  -- Bound degree of `aeval (Sum.elim X kPoly) (eqHPoly ...)` in variable `w`:
+          split_ifs
+          · exact (MvPolynomial.mem_restrictDegree (Fin m) E (3 * h)).mp hE s hs j₀
+          · exact le_rfl
   have hdegEq : (MvPolynomial.aeval
       (Sum.elim (fun j : Fin m => MvPolynomial.X ⟨j.val, by omega⟩) kPoly)
       (eqHPoly h m p hp)).degreeOf w ≤ h - 1 := by
-    let ι := finEmbedZMod hp
-    let L : Fin h → Polynomial (ZMod p) := fun a => Lagrange.basis univ ι a
-    have hLdeg (a : Fin h) : (L a).natDegree ≤ h - 1 := by
-      rw [Lagrange.natDegree_basis ι.injective.injOn (mem_univ a), card_univ, Fintype.card_fin]
-    have hpoly_deg (q : Polynomial (ZMod p)) (v : MvPolynomial (Fin (2 * m)) (ZMod p)) :
-        (Polynomial.aeval v q).degreeOf w ≤ q.natDegree * v.degreeOf w := by
-      conv_lhs => rw [q.as_sum_range_C_mul_X_pow]
-      rw [map_sum]
-      refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun k hk => ?_)
-      rw [map_mul, map_pow, Polynomial.aeval_C, Polynomial.aeval_X]
-      refine (MvPolynomial.degreeOf_C_mul_le _ w _).trans
-        ((MvPolynomial.degreeOf_pow_le w _ k).trans ?_)
-      exact Nat.mul_le_mul_right _ (Nat.lt_succ_iff.1 (mem_range.1 hk))
-    have hdeg_abs (L' : Fin h → Polynomial (ZMod p)) (hL' : ∀ a, (L' a).natDegree ≤ h - 1) :
-        (MvPolynomial.aeval (Sum.elim (fun r : Fin m => MvPolynomial.X ⟨r.val, by omega⟩) kPoly)
-          (∏ j : Fin m, ∑ u : Fin h,
-            (L' u).toMvPolynomial (Sum.inl j) * (L' u).toMvPolynomial (Sum.inr j))).degreeOf w ≤
-        h - 1 := by
-      rw [map_prod]
-      refine (MvPolynomial.degreeOf_prod_le w _ _).trans ?_
-      refine (Finset.sum_le_sum (g := fun j : Fin m =>
-          if w.val = j.val ∨ w.val = m + j.val then h - 1 else 0) fun j _ => ?_).trans ?_
-      · rw [map_sum]
-        refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun u _ => ?_)
-        rw [map_mul]
-        refine (MvPolynomial.degreeOf_mul_le w _ _).trans ?_
-        have h1 : (MvPolynomial.aeval
-            (Sum.elim (fun r : Fin m => MvPolynomial.X ⟨r.val, by omega⟩) kPoly)
-            ((L' u).toMvPolynomial (Sum.inl j))).degreeOf w ≤
-            if w.val = j.val then h - 1 else 0 := by
-          have heq1 : MvPolynomial.aeval
-              (Sum.elim (fun r : Fin m => MvPolynomial.X ⟨r.val, by omega⟩) kPoly)
-              ((L' u).toMvPolynomial (Sum.inl j)) =
-              Polynomial.aeval (MvPolynomial.X ⟨j.val, by omega⟩) (L' u) := by
-            conv_lhs => rw [(L' u).as_sum_range_C_mul_X_pow]
-            conv_rhs => rw [(L' u).as_sum_range_C_mul_X_pow]
-            simp [map_sum, map_mul, map_pow, Polynomial.toMvPolynomial_C,
-              Polynomial.toMvPolynomial_X]
-          rw [heq1]
-          have hX : (MvPolynomial.X (R := ZMod p) (⟨j.val, by omega⟩ : Fin (2 * m))).degreeOf w =
-              if w.val = j.val then 1 else 0 := by
-            rw [MvPolynomial.degreeOf_X]
-            by_cases h : w.val = j.val
-            · rw [ite_eq_left (Fin.ext h), ite_eq_left h]
-            · rw [ite_eq_right (fun e => h (congrArg Fin.val e)), ite_eq_right h]
-          refine (hpoly_deg (L' u) _).trans ?_
-          rw [hX]; split_ifs
-          · simpa using hL' u
-          · simp
-        have h2 : (MvPolynomial.aeval
-            (Sum.elim (fun r : Fin m => MvPolynomial.X ⟨r.val, by omega⟩) kPoly)
-            ((L' u).toMvPolynomial (Sum.inr j))).degreeOf w ≤
-            if w.val = m + j.val then h - 1 else 0 := by
-          have heq2 : MvPolynomial.aeval
-              (Sum.elim (fun r : Fin m => MvPolynomial.X ⟨r.val, by omega⟩) kPoly)
-              ((L' u).toMvPolynomial (Sum.inr j)) =
-              Polynomial.aeval (kPoly j) (L' u) := by
-            conv_lhs => rw [(L' u).as_sum_range_C_mul_X_pow]
-            conv_rhs => rw [(L' u).as_sum_range_C_mul_X_pow]
-            simp [map_sum, map_mul, map_pow, Polynomial.toMvPolynomial_C,
-              Polynomial.toMvPolynomial_X]
-          rw [heq2]
-          have hK : (kPoly j).degreeOf w ≤ if w.val = m + j.val then 1 else 0 := by
-            dsimp only [kPoly]
-            split_ifs with hj hwm
-            · rw [MvPolynomial.degreeOf_X, ite_eq_left (Fin.ext hwm)]
-            · rw [MvPolynomial.degreeOf_X, ite_eq_right (fun e => hwm (congrArg Fin.val e))]
-            · rw [MvPolynomial.degreeOf_C]; exact Nat.zero_le _
-            · rw [MvPolynomial.degreeOf_C]
-          refine (hpoly_deg (L' u) _).trans ?_
-          split_ifs at hK ⊢
-          · exact (Nat.mul_le_mul_left _ hK).trans (by simpa using hL' u)
-          · rw [Nat.le_zero.mp hK, mul_zero]
-        split_ifs at h1 h2 ⊢ <;> omega
-      · by_cases hmw : w.val < m
-        · rw [Finset.sum_eq_single (⟨w.val, hmw⟩ : Fin m)]
-          · simp
-          · intro j _ hj
-            have : ¬ (w.val = j.val ∨ w.val = m + j.val) := by
-              rintro (h | h)
-              · exact hj (Fin.ext h.symm)
-              · omega
-            simp [this]
-          · exact fun h => absurd (mem_univ _) h
-        · rw [Finset.sum_eq_single (⟨w.val - m, by omega⟩ : Fin m)]
-          · split_ifs <;> omega
-          · intro j _ hj
-            have : ¬ (w.val = j.val ∨ w.val = m + j.val) := by
-              rintro (h | h)
-              · omega
-              · exact hj (Fin.ext (by dsimp only; omega))
-            simp [this]
-          · exact fun h => absurd (mem_univ _) h
-    exact hdeg_abs L hLdeg
+    unfold eqHPoly
+    rw [map_prod]
+    refine (MvPolynomial.degreeOf_prod_le w _ _).trans ?_
+    refine (Finset.sum_le_sum (g := fun j : Fin m => if j = j₀ then h - 1 else 0)
+      fun j _ => ?_).trans (by simp)
+    rw [map_sum]
+    refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun u _ => ?_)
+    have hLdeg : (Lagrange.basis univ (finEmbedZMod hp) u).natDegree ≤ h - 1 := by
+      rw [Lagrange.natDegree_basis (finEmbedZMod hp).injective.injOn (mem_univ u), card_univ,
+        Fintype.card_fin]
+    have hstep {v : MvPolynomial (Fin (2 * m)) (ZMod p)} {P : Prop} [Decidable P]
+        (hv : v.degreeOf w ≤ if P then 1 else 0) :
+        (Polynomial.aeval v (Lagrange.basis univ (finEmbedZMod hp) u)).degreeOf w ≤
+          if P then h - 1 else 0 := by
+      refine (MvPolynomial.degreeOf_polynomial_aeval_le _ _ w).trans ?_
+      split_ifs at hv ⊢
+      · exact (Nat.mul_le_mul_left _ hv).trans (by simpa using hLdeg)
+      · rw [Nat.le_zero.mp hv, mul_zero]
+    rw [map_mul, MvPolynomial.aeval_toMvPolynomial, MvPolynomial.aeval_toMvPolynomial]
+    simp only [Sum.elim_inl, Sum.elim_inr]
+    have h1 := hstep (v := MvPolynomial.X ⟨j.val, by omega⟩) (P := w.val < m ∧ j = j₀) (by
+      rw [MvPolynomial.degreeOf_X]
+      split_ifs with heq hlt
+      · exact le_rfl
+      · exact absurd ((hmod_lt j).1 (congrArg Fin.val heq)) hlt
+      · exact Nat.zero_le _
+      · exact le_rfl)
+    have h2 := hstep (hkDeg j)
+    refine (MvPolynomial.degreeOf_mul_le w _ _).trans ?_
+    split_ifs at h1 h2 ⊢ <;> omega
   split_ifs at hdegE <;> omega
 
 /-! ### 2. Canonical level-`0` and inductive Korten-GGM tower objects -/
@@ -464,70 +311,40 @@ of level `r + 1`'s coordinate-wise GGM tree. -/
 `4 * 2 ^ (rwProofInputBits n₀ n₀) + 2 ≤ (rwFull n₀ (n₀ + 1)) ^ 7`. -/
 theorem rwProofInputBits_termination {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
     4 * 2 ^ rwProofInputBits n₀ n₀ + 2 ≤ (rwFull n₀ (n₀ + 1)) ^ 7 := by
-  have h0 := rwGridParams_invariants hn₀ n₀ le_rfl
-  obtain ⟨hn0, -, hp0, -, -, he0_hi, -, -, hw0, hmw0⟩ := h0
+  obtain ⟨hn0, -, -, -, -, he0_hi, -, -, hw0, hmw0⟩ := rwGridParams_invariants hn₀ n₀ le_rfl
   set prev := rwGridParams n₀ n₀
   set n1 := rwLen n₀ (n₀ + 1)
   set gp1 := rwGridParams n₀ (n₀ + 1)
-  have hn1_eq : n1 = 128 * 128 ^ n₀ * n₀ := by
-    dsimp only [n1, rwLen, rwBeta]; rw [pow_succ']
-  have hw0_pos : 1 ≤ prev.w := by
-    have hpw : ∀ k, (rwGridParams n₀ k).w = (rwGridParams n₀ k).p.size := by
-      intro k; cases k <;> rfl
-    rw [show prev.w = prev.p.size from hpw n₀]; exact Nat.size_pos.2 hp0.pos
-  have hw0_eq : max prev.w 1 = prev.w := Nat.max_eq_left hw0_pos
-  have he1_le : gp1.e ≤ 2 * n1 := by
-    have hdiv : ((n1 + max prev.w 1 - 1) / max prev.w 1) * max prev.w 1 ≤ n1 + max prev.w 1 - 1 :=
-      Nat.div_mul_le_self _ _
-    have hprev_ge : 16 ≤ prev.n := by
-      rw [hn0, rwLen]; have : 1 ≤ rwBeta ^ n₀ := Nat.one_le_pow _ _ (by decide)
-      exact (by omega : 16 ≤ 1 * n₀).trans (Nat.mul_le_mul_right n₀ this)
-    have hprev_w : prev.w ≤ 19 * prev.n := by omega
-    have hn1_128 : n1 = 128 * prev.n := by
-      dsimp only [n1, rwLen, rwBeta] at hn0 ⊢; rw [hn0, pow_succ']; ring
-    change ((n1 + max prev.w 1 - 1) / max prev.w 1) * max prev.w 1 ≤ 2 * n1
-    omega
+  have hprev_ge : 16 ≤ prev.n := hn0 ▸ hn₀.trans (rwLen_ge_self n₀ n₀)
+  have hn1_128 : n1 = 128 * prev.n := hn0.symm ▸ rwLen_succ n₀ n₀
+  have hw0_eq : max prev.w 1 = prev.w := Nat.max_eq_left (rwGridParams_w_pos n₀ n₀)
+  have he1_le : gp1.e ≤ 2 * n1 := rwNextGridParams_e_le prev (by omega)
   have hem1_le : gp1.e * gp1.m ≤ 2 * prev.m * prev.w + 2 * gp1.e := by
-    set qS := (n1 + max prev.w 1 - 1) / max prev.w 1
-    have hdiv : ((2 * prev.m + qS - 1) / qS) * qS ≤ 2 * prev.m + qS - 1 := Nat.div_mul_le_self _ qS
-    have hm1 : (1 + (2 * prev.m + qS - 1) / qS) * qS ≤ 2 * prev.m + 2 * qS := by
-      rw [Nat.add_mul, Nat.one_mul]; omega
-    have hmul := Nat.mul_le_mul_right (max prev.w 1) hm1
-    have h1 : (qS * max prev.w 1) * (1 + (2 * prev.m + qS - 1) / qS) =
-        ((1 + (2 * prev.m + qS - 1) / qS) * qS) * max prev.w 1 := by ring
-    change (qS * max prev.w 1) * (1 + (2 * prev.m + qS - 1) / qS) ≤ _
-    rw [h1]
-    calc ((1 + (2 * prev.m + qS - 1) / qS) * qS) * max prev.w 1
-        ≤ (2 * prev.m + 2 * qS) * max prev.w 1 := hmul
-      _ = 2 * prev.m * prev.w + 2 * (qS * max prev.w 1) := by rw [hw0_eq]; ring
-  have h24_48 : 24 ^ (n₀ + 1) * 2 ^ n₀ ≤ 24 * 48 ^ n₀ := by
-    rw [pow_succ', mul_assoc, ← mul_pow]; norm_num
-  have h48_128 : 48 ^ n₀ ≤ 128 ^ n₀ := Nat.pow_le_pow_left (by decide) n₀
-  have hmw_le : 2 * prev.m * prev.w ≤ 144 * 128 ^ n₀ * n₀ := by
-    have h2 : 24 * 48 ^ n₀ ≤ 24 * (128 ^ n₀ * n₀) :=
-      Nat.mul_le_mul_left 24 (h48_128.trans (Nat.le_mul_of_pos_right _ (by omega)))
-    have h3 : 120 * rwBeta ^ n₀ * n₀ = 120 * 128 ^ n₀ * n₀ := rfl
-    linarith
-  have hbits : rwProofInputBits n₀ n₀ + 3 ≤ 896 * 128 ^ n₀ * n₀ := by
+    rw [Nat.mul_comm]
+    dsimp only [gp1, rwGridParams]
+    exact hw0_eq ▸ rwNextGridParams_m_mul_e_le prev n1 (rwHalf n₀ (n₀ + 1))
+  have hmw_le : 2 * prev.m * prev.w ≤ 144 * rwLen n₀ n₀ := rwGridParams_top_mw_le hn₀
+  have hbits : rwProofInputBits n₀ n₀ + 3 ≤ 896 * rwLen n₀ n₀ := by
     unfold rwProofInputBits
-    have hpos : 1 ≤ 128 ^ n₀ * n₀ := Nat.mul_pos (Nat.one_le_pow n₀ 128 (by decide)) (by omega)
-    change (n1 - 1) + gp1.e * gp1.m + 3 ≤ 896 * 128 ^ n₀ * n₀
-    have h1 : n1 ≤ 128 * (128 ^ n₀ * n₀) := by rw [hn1_eq]; ring_nf; exact le_rfl
-    have h2 : 2 * gp1.e ≤ 512 * (128 ^ n₀ * n₀) := by omega
-    have h3 : 2 * prev.m * prev.w ≤ 144 * (128 ^ n₀ * n₀) := by
-      have : 144 * 128 ^ n₀ * n₀ = 144 * (128 ^ n₀ * n₀) := by ring
-      omega
-    have h4 : 896 * 128 ^ n₀ * n₀ = 896 * (128 ^ n₀ * n₀) := by ring
+    have hn1_eq : n1 = 128 * rwLen n₀ n₀ := rwLen_succ n₀ n₀
+    have hpos : 1 ≤ rwLen n₀ n₀ := (by omega : 1 ≤ n₀).trans (rwLen_ge_self n₀ n₀)
+    have hsub : n1 - 1 ≤ n1 := Nat.sub_le n1 1
+    change (n1 - 1) + gp1.e * gp1.m + 3 ≤ 896 * rwLen n₀ n₀
     omega
-  have hrhs : (rwFull n₀ (n₀ + 1)) ^ 7 = 2 ^ (896 * 128 ^ n₀ * n₀) := by
-    unfold rwFull rwLen rwBeta
-    rw [← pow_mul, pow_succ']; congr 1; ring
+  have hrhs : (rwFull n₀ (n₀ + 1)) ^ 7 = 2 ^ (896 * rwLen n₀ n₀) := by
+    unfold rwFull
+    rw [← pow_mul, rwLen_succ]
+    congr 1
+    ring
   rw [hrhs]
   calc 4 * 2 ^ rwProofInputBits n₀ n₀ + 2
       ≤ 8 * 2 ^ rwProofInputBits n₀ n₀ := by
-        have := Nat.one_le_two_pow (n := rwProofInputBits n₀ n₀); omega
-    _ = 2 ^ (rwProofInputBits n₀ n₀ + 3) := by rw [pow_add]; ring
-    _ ≤ 2 ^ (896 * 128 ^ n₀ * n₀) := Nat.pow_le_pow_right two_pos hbits
+        have := Nat.one_le_two_pow (n := rwProofInputBits n₀ n₀)
+        omega
+    _ = 2 ^ (rwProofInputBits n₀ n₀ + 3) := by
+      rw [pow_add]
+      ring
+    _ ≤ 2 ^ (896 * rwLen n₀ n₀) := Nat.pow_le_pow_right two_pos hbits
 
 /-- **GGM circuit-size upper bound at level `r + 1`** (`r < n₀`): if all `e_{r+1} * m_{r+1}`
 coordinate-wise GGM layers compress `Π_r` under `rwGenCircuit n_{r+1}`, the resulting circuit has
@@ -539,27 +356,27 @@ theorem rwGGM_circuit_size_le {n₀ r : ℕ} (hn₀ : 16 ≤ n₀) (hr : r < n�
   intro gp M
   have hinv := rwGridParams_invariants hn₀ (r + 1) (by omega)
   obtain ⟨hn, hN, -, -, he_lo, he_hi, -, hm_le, -, -⟩ := hinv
-  have hM_ge : 2 ^ 16 ≤ M := by
-    dsimp only [M, rwFull, rwLen]
-    have : 16 ≤ rwBeta ^ (r + 1) * n₀ := by
-      have : 1 ≤ rwBeta ^ (r + 1) := Nat.one_le_pow _ _ (by decide)
-      exact (by omega : 16 ≤ 1 * n₀).trans (Nat.mul_le_mul_right n₀ this)
-    exact Nat.pow_le_pow_right two_pos this
+  have hM_ge : 2 ^ 16 ≤ M := Nat.pow_le_pow_right two_pos (hn₀.trans (rwLen_ge_self n₀ (r + 1)))
   have h2N : 2 * gp.N = M := by
-    rw [hN]; dsimp only [M, rwFull, rwHalf]
+    rw [hN]
+    dsimp only [M, rwFull, rwHalf]
     rw [← pow_succ', Nat.sub_add_cancel (by
-      unfold rwLen; have : 1 ≤ rwBeta ^ (r + 1) := Nat.one_le_pow _ _ (by decide)
-      have := Nat.mul_le_mul_right n₀ this; omega)]
+      have := hn₀.trans (rwLen_ge_self n₀ (r + 1))
+      omega)]
   have hN_le : gp.N ≤ M := by omega
   have he_le_M : gp.e ≤ 2 * M := by
-    have h1 : gp.n ≤ M := by rw [hn]; exact Nat.lt_two_pow_self.le
+    have h1 : gp.n ≤ M := by
+      rw [hn]
+      exact Nat.lt_two_pow_self.le
     dsimp only [gp] at he_hi h1 ⊢
     omega
   have hm_le_M2 : gp.m ≤ M ^ 2 := by
     calc gp.m ≤ 2 ^ gp.e := hm_le
       _ ≤ 2 ^ (2 * gp.n) := Nat.pow_le_pow_right two_pos he_hi
       _ = (2 ^ gp.n) ^ 2 := by rw [pow_mul']
-      _ = M ^ 2 := by rw [hn]; rfl
+      _ = M ^ 2 := by
+        rw [hn]
+        rfl
   have hem_le : gp.e * gp.m ≤ 2 * M ^ 3 := by
     calc gp.e * gp.m ≤ (2 * M) * M ^ 2 := Nat.mul_le_mul he_le_M hm_le_M2
       _ = 2 * M ^ 3 := by ring
@@ -606,18 +423,6 @@ theorem eval_rwGenCircuitDouble {n : ℕ} (hn : 6 ≤ n) (w : BitString (2 ^ (n 
   rw [Circuit.eval_comp, Circuit.eval_wiring]
   rfl
 
-/-- Active grid-index bijection `rwGGMActiveCoord e m ℓ idx` mapping `idx < 2 ^ (e * m - ℓ)` to
-the corresponding active coordinate tuple at GGM layer `ℓ` (`0 ≤ ℓ ≤ e * m`). -/
-@[expose] def rwGGMActiveCoord (e m ℓ idx : ℕ) : Fin m → Fin (2 ^ e) := fun i =>
-  let q := ℓ / e
-  let s := ℓ % e
-  if i.val < q then ⟨0, Nat.two_pow_pos e⟩
-  else if i.val = q then
-    ⟨idx % 2 ^ (e - s),
-      (Nat.mod_lt _ (Nat.two_pow_pos _)).trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le e s))⟩
-  else
-    ⟨(idx / 2 ^ (e - s)) / (2 ^ e) ^ (i.val - q - 1) % 2 ^ e, Nat.mod_lt _ (Nat.two_pow_pos e)⟩
-
 /-- **Base non-range existence (`r = 0`)**: since `2 ^ (n - 1) < 2 ^ n`, there exists a
 lexicographically smallest `y₀ : BitString (2 ^ n)` outside the range of `rwGenCircuit n hn`. -/
 theorem exists_nonrange_rwGenCircuit {n : ℕ} (hn : 6 ≤ n) :
@@ -634,7 +439,7 @@ theorem exists_nonrange_rwGenCircuit {n : ℕ} (hn : 6 ≤ n) :
   have hle := Fintype.card_le_of_surjective _ hsurj
   exact absurd hle (not_le_of_gt hcard_lt)
 
-theorem exists_nonrange_nat (n : ℕ) (hn : 6 ≤ n) :
+private theorem exists_nonrange_nat (n : ℕ) (hn : 6 ≤ n) :
     ∃ u : ℕ, ∃ hu : u < 2 ^ (2 ^ n),
       ∀ w : BitString (2 ^ (n - 1)),
         (rwGenCircuit n hn).eval interpretation w ≠ (BitString.equivFin (2 ^ n)).symm ⟨u, hu⟩ := by
@@ -644,7 +449,7 @@ theorem exists_nonrange_nat (n : ℕ) (hn : 6 ≤ n) :
 
 /-- Canonical lexicographically smallest natural number `y₀ < 2 ^ (2 ^ n)` whose `2 ^ n`-bit
 vector lies outside the range of `rwGenCircuit n hn`. -/
-@[expose] noncomputable def rwBaseNonRangeNat (n : ℕ) (hn : 6 ≤ n) : ℕ :=
+noncomputable def rwBaseNonRangeNat (n : ℕ) (hn : 6 ≤ n) : ℕ :=
   @Nat.find (fun u : ℕ =>
     ∃ hu : u < 2 ^ (2 ^ n),
       ∀ w : BitString (2 ^ (n - 1)),
@@ -685,20 +490,13 @@ theorem exists_minimal_winning_level {n₀ : ℕ} (hn₀ : 16 ≤ n₀)
       complexity interpretation (single (P j)) ≤ (rwFull n₀ (j + 1)) ^ 7 ∧
       ∀ r < j, (rwFull n₀ (r + 1)) ^ 7 < complexity interpretation (single (P r)) := by
   classical
-  have hex : ∃ j, complexity interpretation (single (P j)) ≤ (rwFull n₀ (j + 1)) ^ 7 := by
-    obtain ⟨C, hCsz, hCev⟩ := exists_circuit_trivial_of_truthTable (P n₀)
-    have hcomp : complexity interpretation (single (P n₀)) ≤ C.size :=
-      complexity_le_of_computes C (Circuit.computes_single_iff.2 hCev)
-    exact ⟨n₀, hcomp.trans (hCsz.trans (rwProofInputBits_termination hn₀))⟩
-  let j := Nat.find hex
-  have hj_spec : complexity interpretation (single (P j)) ≤ (rwFull n₀ (j + 1)) ^ 7 :=
-    Nat.find_spec hex
-  have hj_le : j ≤ n₀ := by
-    refine Nat.find_min' hex ?_
+  have hn₀_win : complexity interpretation (single (P n₀)) ≤ (rwFull n₀ (n₀ + 1)) ^ 7 := by
     obtain ⟨C, hCsz, hCev⟩ := exists_circuit_trivial_of_truthTable (P n₀)
     exact (complexity_le_of_computes C (Circuit.computes_single_iff.2 hCev)).trans
       (hCsz.trans (rwProofInputBits_termination hn₀))
-  refine ⟨j, hj_le, hj_spec, fun r hr => ?_⟩
+  have hex : ∃ j, complexity interpretation (single (P j)) ≤ (rwFull n₀ (j + 1)) ^ 7 :=
+    ⟨n₀, hn₀_win⟩
+  refine ⟨Nat.find hex, Nat.find_min' hex hn₀_win, Nat.find_spec hex, fun r hr => ?_⟩
   have hnot := Nat.find_min hex hr
   omega
 

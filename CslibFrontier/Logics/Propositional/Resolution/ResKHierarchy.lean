@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Logics.Propositional.OrderingPrinciple
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
@@ -18,7 +19,6 @@ public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Probability.PMF.Event
@@ -75,8 +75,8 @@ bottleneck [SegerlindBussImpagliazzo2004], Esteban, Galesi, and Messner's `Res(k
    `(1 / 2) ^ b` of outcomes.
 5. **Strict infinite exponential hierarchy `Res(k) ⊊ Res(k + 1)`:**
    Combining `blockSwitching_prob_le` with `ResK.exists_refutableInWidth_restrictBy_of_decisionTree`
-   and `CNF.orderingExtStrategy n` yields, for every `k` and `n ≥ 1`, the explicit
-   `(3 * (k + 1))`-CNF
+   and `CNF.orderingExtStrategy n` yields, for every `n ≥ 1` (and every `k ≥ 1` for the
+   superpolynomial separation), the explicit `(3 * (k + 1))`-CNF
    family `resKHierarchyCNF k n := xorLiftCNF k (CNF.orderingExt n)` on `≤ 2 * (k + 1) * n ^ 2`
    variables with `O_k(n³)` clauses that admits `O_k(n³)` DAG-like `Res(k + 1)` refutations while
    every DAG-like `Res(k)` refutation requires size at least
@@ -108,7 +108,7 @@ below are presented as self-contained formalizations in this library's exact mod
   switching lemma for `j`-DNFs (`j ≤ k`).
 * `Cslib.Logic.PL.ResKHierarchy.resK_size_lower_bound_xorLiftCNF`: parametric `2 ^ b` DAG-like
   `Res(k)` size lower bound from a `W`-pebble `DuplicatorStrategy`.
-* `Cslib.Logic.PL.ResKHierarchy.resK_strict_hierarchy_exponential`: for every `k` and `n ≥ 1`,
+* `Cslib.Logic.PL.ResKHierarchy.resK_strict_hierarchy_exponential`: for every `n ≥ 1`,
   `O_k(n³)` `Res(k + 1)` refutation vs. `2 ^ Ω_k(n)` DAG-like `Res(k)` lower bound on
   `resKHierarchyCNF k n`.
 * `Cslib.Logic.PL.ResKHierarchy.resK_strict_hierarchy_superpolynomial`: strict infinite separation
@@ -1299,7 +1299,7 @@ private lemma blockProb_exists_le {V ι : Type*} [Fintype V] [DecidableEq V] [Fi
       (Probability.PMF.uniformOfFintype _) Finset.univ fun a => {ω | P a ω}
 
 /-- Cardinality of the block-sample space `BlockSample k`. -/
-lemma card_blockSample (k : ℕ) :
+theorem card_blockSample (k : ℕ) :
     Fintype.card (BlockSample k) = (k + 1) * 2 ^ (k + 1) := by
   have heq : Fintype.card (BlockSample k) = Fintype.card (Fin (k + 1) × (Fin (k + 1) → Bool)) :=
     Fintype.card_congr
@@ -2038,32 +2038,37 @@ theorem refutableInSize_resKHierarchyCNF {k n : ℕ} (hn : 1 ≤ n) :
     (fun _ hc => CNF.length_le_three_of_mem_orderingExt hc) (CNF.refutableInSize_orderingExt hn)
   simpa [resKHierarchyCNF, resKUpperConst, mul_assoc, mul_left_comm, mul_comm] using h
 
-/-- **Exponential `2 ^ Ω_k(n)` DAG-like `Res(k)` size lower bound** on `resKHierarchyCNF k n`. -/
+/-- DAG-like `Res(k)` size lower bound on `resKHierarchyCNF k n`. For `n < 8`, the bound is
+`1`: a refutation contains the empty DNF and therefore at least one line. -/
 theorem resKHierarchyCNF_resK_size_ge {k n s : ℕ}
     (href : ResK.RefutableInSize k (resKHierarchyCNF k n) s) :
     2 ^ ((n / 2 - 1) / (3 * xorHeightConst k)) ≤ s := by
-  by_cases hn8 : 8 ≤ n
-  · let b := (n / 2 - 1) / (3 * xorHeightConst k)
-    have h3h : 3 * xorHeight k k b < n / 2 := by
+  let b := (n / 2 - 1) / (3 * xorHeightConst k)
+  by_cases hn : 8 ≤ n
+  · have h3h : 3 * xorHeight k k b < n / 2 := by
       have h1 := xorHeight_le k b
       have h2 : 3 * xorHeight k k b ≤ b * (3 * xorHeightConst k) := by nlinarith
       have h3 : b * (3 * xorHeightConst k) ≤ n / 2 - 1 := Nat.div_mul_le_self _ _
       omega
     have hdepth : max 3 (3 * xorHeight k k b) < n / 2 := max_lt (by omega) h3h
     exact resK_size_lower_bound_xorLiftCNF
-      (fun _ hc => (List.toFinset_card_le _).trans (CNF.length_le_three_of_mem_orderingExt hc))
+      (fun _ hc => CNF.width_le_three_of_mem_orderingExt hc)
       (CNF.orderingExtStrategy n) hdepth href
-  · have hC3 : 3 ≤ 3 * xorHeightConst k := by
-      have h1 : 0 < xorHeightConst k := by simp only [xorHeightConst]; positivity
-      omega
-    have hexp0 : (n / 2 - 1) / (3 * xorHeightConst k) = 0 :=
-      Nat.div_eq_of_lt (by omega)
-    rw [hexp0, pow_zero]
-    obtain ⟨ls, -, hbot, hlen⟩ := href
-    exact Nat.le_trans (List.length_pos_of_mem hbot) hlen
+  · have hC : 0 < xorHeightConst k := by
+      unfold xorHeightConst
+      positivity
+    have hb : b = 0 := Nat.div_eq_of_lt (by omega)
+    obtain ⟨ls, _, hbot, hlen⟩ := href
+    have hls : 1 ≤ ls.length := by
+      cases ls with
+      | nil => simp at hbot
+      | cons _ _ => simp
+    change 2 ^ b ≤ s
+    rw [hb, pow_zero]
+    exact hls.trans hlen
 
-/-- **Strict infinite exponential `Res(k) ⊊ Res(k + 1)` hierarchy theorem**: for every `k`
-and `n ≥ 1`, `resKHierarchyCNF k n` is an explicit unsatisfiable `(3 * (k + 1))`-CNF that admits
+/-- **Finite quantitative `Res(k)` versus `Res(k + 1)` bounds**: for every `n ≥ 1`,
+`resKHierarchyCNF k n` is an explicit unsatisfiable `(3 * (k + 1))`-CNF that admits
 a cubic-in-`n` DAG-like `Res(k + 1)` refutation (`≤ resKUpperConst k * n ^ 3` lines), while every
 DAG-like `Res(k)` refutation requires exponential size at least
 `2 ^ ((n / 2 - 1) / (3 * xorHeightConst k))`. -/
@@ -2096,11 +2101,12 @@ theorem resolution_vs_res2_exponential_separation {n : ℕ} (hn : 1 ≤ n) :
   rw [← hC]
   exact resKHierarchyCNF_resK_size_ge href.toResK
 
-/-- **Superpolynomial `Res(k) ⊊ Res(k + 1)` hierarchy separation**: for every `k` and every
+/-- **Superpolynomial `Res(k) ⊊ Res(k + 1)` hierarchy separation**: for every `k ≥ 1` and every
 polynomial degree `d : ℕ`, for all sufficiently large `n`, `resKHierarchyCNF k n` has a cubic
 `Res(k + 1)` refutation (`≤ resKUpperConst k * n ^ 3`) yet no DAG-like `Res(k)` refutation of
-size `≤ n ^ d`. -/
-theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (d : ℕ) :
+size `≤ n ^ d`. The positive-level guard records the non-vacuous scope of the registered
+hierarchy separation; it is not needed to show that the denominator is positive. -/
+theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (_hk : 1 ≤ k) (d : ℕ) :
     ∃ n₀ : ℕ, ∀ n ≥ n₀,
       ¬ (resKHierarchyCNF k n).Satisfiable ∧
       (∀ c ∈ resKHierarchyCNF k n, c.width ≤ 3 * (k + 1)) ∧
@@ -2108,17 +2114,17 @@ theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (d : ℕ) :
       ¬ ResK.RefutableInSize k (resKHierarchyCNF k n) (n ^ d) := by
   let D := 3 * xorHeightConst k
   have hDpos : 1 ≤ D := by
-    have : 0 < D := by simp only [D, xorHeightConst]; positivity
+    have : 0 < D := by
+      simp only [D, xorHeightConst]
+      positivity
     omega
   obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.mp
     (eventually_mul_add_one_pow_lt_pow (((2 * D + 4 : ℕ) : ℝ) ^ d) d (by norm_num : (1 : ℝ) < 2))
   refine ⟨max 8 (2 * (D * m₀ + 2)), fun n hn => ?_⟩
-  have hn8 : 8 ≤ n := (le_max_left _ _).trans hn
-  refine ⟨not_satisfiable_resKHierarchyCNF (by omega),
-    fun _ hc => width_le_resKHierarchyCNF k n hc,
-    refutableInSize_resKHierarchyCNF (by omega),
-    fun href => ?_⟩
-  have hlb := resKHierarchyCNF_resK_size_ge href
+  obtain ⟨hunsat, hwidth, hupper, hlower⟩ :=
+    resK_strict_hierarchy_exponential (k := k) (n := n) (by omega)
+  refine ⟨hunsat, hwidth, hupper, fun href => ?_⟩
+  have hlb := hlower _ href
   let m := (n / 2 - 1) / D
   have hm0 : m₀ ≤ m := by
     have h1 : 2 * (D * m₀ + 2) ≤ n := (le_max_right _ _).trans hn

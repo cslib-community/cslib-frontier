@@ -83,28 +83,28 @@ variable {m : ℕ}
 sign. A Hadamard gate on `t` writes the next path bit `c` into `t`, flipping the sign when the old
 and new bits are both one; a classical gate flips `t` when all its controls are one. -/
 def pathStep : List Bool × List Bool × Bool → GateCode → List Bool × List Bool × Bool
-  | (s, π, σ), (true, t, _) =>
+  | (s, π, σ), ⟨true, t, _⟩ =>
     (s.set t (π.headD false), π.tail, σ ^^ (s.getD t false && π.headD false))
-  | (s, π, σ), (false, t, cs) =>
+  | (s, π, σ), ⟨false, t, cs⟩ =>
     (s.set t (s.getD t false ^^ cs.all fun c => s.getD c false), π, σ)
 
 /-- The number of Hadamard gates in a list of gate codes. -/
 def hadamardCount : List GateCode → ℕ
   | [] => 0
-  | (true, _, _) :: gs => hadamardCount gs + 1
-  | (false, _, _) :: gs => hadamardCount gs
+  | ⟨true, _, _⟩ :: gs => hadamardCount gs + 1
+  | ⟨false, _, _⟩ :: gs => hadamardCount gs
 
 @[simp] theorem hadamardCount_nil : hadamardCount [] = 0 := rfl
 
 @[simp] theorem hadamardCount_cons_true (t : ℕ) (cs : List ℕ) (gs : List GateCode) :
-    hadamardCount ((true, t, cs) :: gs) = hadamardCount gs + 1 := rfl
+    hadamardCount (⟨true, t, cs⟩ :: gs) = hadamardCount gs + 1 := rfl
 
 @[simp] theorem hadamardCount_cons_false (t : ℕ) (cs : List ℕ) (gs : List GateCode) :
-    hadamardCount ((false, t, cs) :: gs) = hadamardCount gs := rfl
+    hadamardCount (⟨false, t, cs⟩ :: gs) = hadamardCount gs := rfl
 
 /-- The Hadamard gates are the codes flagged `true`. -/
 theorem hadamardCount_eq_countP (gs : List GateCode) :
-    hadamardCount gs = gs.countP fun g => g.1 := by
+    hadamardCount gs = gs.countP fun g => g.isHadamard := by
   induction gs with
   | nil => rfl
   | cons g gs ih =>
@@ -193,7 +193,7 @@ theorem acceptGap_nil (x : List Bool) : acceptGap [] x = if x.headD false then 1
 
 /-- Number of Hadamard gates in a classified instruction list. -/
 def instHadamardCount {Inst : Type} (asGate : Inst → Option GateCode) (gs : List Inst) : ℕ :=
-  gs.countP fun inst => (asGate inst).elim false fun g => g.1
+  gs.countP fun inst => (asGate inst).elim false fun g => g.isHadamard
 
 /-- One step of the signed path simulation: elementary real gates (`asGate inst = some g`) step via
 `pathStep`, while oracle queries (`asGate inst = none`) apply the monomial action `qAction inst`. -/

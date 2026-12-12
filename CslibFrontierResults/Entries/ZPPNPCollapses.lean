@@ -53,7 +53,8 @@ register_result "zpp-oracle-lowness" where
   review := .recorded
   scope := "For every bit-string oracle O ∈ ZPP encBits and every instance encoding enc, \
     RPWithOracle O enc = RP enc, coRPWithOracle O enc = coRP enc, ZPPWithOracle O enc = ZPP enc, \
-    and PWithOracle O enc ⊆ ZPP enc, with exact iff characterizations on encBits."
+    and PWithOracle O enc ⊆ ZPP enc, with exact iff characterizations for RP, ZPP, and P on \
+    encBits."
 
 register_result "sat-corp-self-reduction-collapse" where
   title := "SAT ∈ coRP (and promise-coRP reductions) collapse NP and coNP to ZPP"
@@ -145,14 +146,12 @@ register_result "ceqp-pp-nonuniform-quantum-collapses" where
     Cslib.Complexity.PH_eq_MA_of_PP_subset_PPolyOn,
     Cslib.Complexity.PWithPPOracle_eq_MA_of_PP_subset_PPolyOn,
     Cslib.Complexity.QMA_eq_MA_of_PP_subset_PPolyOn,
-    Cslib.Complexity.PH_eq_ZPPNP_of_NP_subset_PPoly
-  ]
-  corollaries := [
+    Cslib.Complexity.PH_eq_ZPPNP_of_NP_subset_PPoly,
     Cslib.Complexity.SharpSATExact_mem_PPolyOn_iff_PP_subset_PPolyOn
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
-    opened definitions (NQP, CeqP, PP, MA, QMA, ZPPNP), all 9 primary theorems, and corollary \
+    opened definitions (NQP, CeqP, PP, MA, QMA, ZPPNP), all 10 registered theorems including \
     SharpSATExact_mem_PPolyOn_iff_PP_subset_PPolyOn in CeqP/QuantumCollapse.lean against \
     open-access KoeblerWatanabe1998 author manuscript (\
     https://www.informatik.hu-berlin.de/forschung/gebiete/algorithmenII/Publikationen/Papers/collapse.ps.gz, \
@@ -162,8 +161,9 @@ register_result "ceqp-pp-nonuniform-quantum-collapses" where
     proof §3 pp. 8–11) lives in BQP/Nondeterministic.lean; paywalled/unreachable \
     Vinodchandran2005 (ECCC TR04-056) and Cai2007 (ECCC TR01-030) are omitted from sources; \
     agent review is not human review."
-  scope := "Five-way non-uniform equivalence (C=P, coC=P, NQP, P^PP, SharpSATExact ⊆ P/poly ↔ \
-    PP ⊆ P/poly, using imported NQP = coC=P from FennerGreenHomerPruim1999), collapses \
+  scope := "Five-way non-uniform equivalence (C=P, coC=P, NQP, P^PP ⊆ P/poly, and \
+    SharpSATExact ∈ P/poly ↔ PP ⊆ P/poly, using imported NQP = coC=P from \
+    FennerGreenHomerPruim1999), collapses \
     PP = PH = P^PP = QMA = MA under PP ⊆ P/poly for arbitrary encodings (extending \
     KoeblerWatanabe1998 §4 Thm. 4.8's PP ⊆ MA via MA ⊆ PP), and the P/poly specialization \
     NP ⊆ P/poly → PH = ZPP^NP of KoeblerWatanabe1998 §4 Cor. 4.1 (proved via Cai's S₂P ⊆ ZPP^NP; \
