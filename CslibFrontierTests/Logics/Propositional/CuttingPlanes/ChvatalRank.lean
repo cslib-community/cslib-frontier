@@ -100,17 +100,21 @@ example :
   exact h3.relabel fun i : Fin 3 => (i, (0 : Fin 2))
 
 example :
-    InCGRound (edgeCliqueSys 5) 2 (cliqueIneq 5) ∧
+    InCGRound (edgeCliqueSys 0) 0 (cliqueIneq 0) ∧
+      InCGRound (edgeCliqueSys 5) 2 (cliqueIneq 5) ∧
       ¬ InCGRound (edgeCliqueSys 5) 1 (cliqueIneq 5) ∧
       InCGRound (edgeCliqueSys 6) 3 (cliqueIneq 6) ∧
       ¬ InCGRound (edgeCliqueSys 6) 2 (cliqueIneq 6) := by
-  obtain ⟨h5u, h5l⟩ := inCGRound_cliqueIneq_clog (n := 5) (by decide)
-  obtain ⟨h6u, h6l⟩ := inCGRound_cliqueIneq_clog (n := 6) (by decide)
+  have h0u := (inCGRound_cliqueIneq_clog (n := 0)).1
+  obtain ⟨h5u, h5l⟩ := inCGRound_cliqueIneq_clog (n := 5)
+  obtain ⟨h6u, h6l⟩ := inCGRound_cliqueIneq_clog (n := 6)
+  have hc0 : Nat.clog 2 (0 - 1) = 0 := by decide
   have hc5 : Nat.clog 2 (5 - 1) = 2 := by decide
   have hc6 : Nat.clog 2 (6 - 1) = 3 := by decide
+  rw [hc0] at h0u
   rw [hc5] at h5u h5l
   rw [hc6] at h6u h6l
-  exact ⟨h5u, h5l 1 (by decide), h6u, h6l 2 (by decide)⟩
+  exact ⟨h0u, h5u, h5l 1 (by decide), h6u, h6l 2 (by decide)⟩
 
 example :
     InCGRound (CNF.pigeonhole 5 4).toIneqs 2 Ineq.contra ∧
