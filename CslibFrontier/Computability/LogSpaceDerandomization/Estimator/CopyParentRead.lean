@@ -390,10 +390,11 @@ noncomputable def withHostStack_forwarding : P.Forwarding (installed) := by
       rw [show state.map id = state by cases state <;> rfl]
       cases (P.proc k).again (P.par ((q, projection waiting), a)) state answer <;> rfl
 
-/-- Installing the reserved entry leaves the host request alphabet unchanged. -/
-theorem withHostStack_forwarding_request (q : Q) :
+/-- Installing the reserved entry preserves the request and empty local state
+of a fresh host frame. -/
+theorem withHostStack_forwarding_empty (q : Q) :
     (withHostStack_forwarding P entry entrySpace fallback route
-      decode decodeSpace encode encodeSpace).request q = q := by
+      decode decodeSpace encode encodeSpace).frame (q, none) = (q, none) := by
   unfold withHostStack_forwarding
   rfl
 

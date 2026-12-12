@@ -3820,6 +3820,7 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
   ForwardTerminal ForwardTerminal.ContributionStack in
 -- The combined scheduler installs both roots and the restoring parent controller.
 -- An older primary arithmetic frame does not hide the weighted copy's owner.
+-- The local movements see the operand under the suspended parent frame.
 example :
     let descriptor := copyActionDescriptor.toNat 2 2
     let ctx : Context 3 := ⟨11, copyActionParams.roof,
@@ -3864,12 +3865,13 @@ example :
     let action a := lift (RowOutputStack.ValueOperand.copyAction a)
     let operand := lift (.inl (.inl (.inr (.inr (operandRoute 9 true 7)))))
     let openParent := sys.body (((((copyEntry, none), none), [(operand, none)]), 5), ())
+    let parentSaved := openParent.1.elim Prod.fst (fun _ => (copyEntry, none))
     let enter := sys.body (((((action .enter, none), none),
-      [(copyEntry, none), (operand, none)]), 5), ())
+      [parentSaved, (operand, none)]), 5), ())
     let read := sys.body (((((action .read, none), none),
-      [(copyEntry, none), (operand, none)]), 1), ())
+      [parentSaved, (operand, none)]), 1), ())
     let restore := sys.body (((((action .restore, none), none),
-      [(copyEntry, none), (operand, none)]), 1), ())
+      [parentSaved, (operand, none)]), 1), ())
     let waiting : List sys.Frame :=
       [(action .read, none), (copyEntry, none), (.inl (.inr none), none), (operand, none)]
     (sys.kind primary).isSome = true ∧ (sys.kind weighted).isSome = true ∧
