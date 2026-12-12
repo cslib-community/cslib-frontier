@@ -327,7 +327,7 @@ private theorem growOnly_exec {B : Basis} {r_phys w L_peak : ℕ} (dst : Fin r_p
 private theorem initPrologue_exec {B : Basis} {r_ds k_init k_in k_out w L_peak base : ℕ}
     (φ : exactAdditive.Simulates B) (P : SubroutineCode B r_ds k_init)
     (params : Fin k_init → ℕ) {x₀ : RData (resPhysRegs k_init k_in k_out)}
-    (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
+    (hfr₀ : x₀.frontier = base) (hzero : ∀ a, base ≤ a → x₀.mem a = 0)
     (hpar : ∀ j, x₀.regs (resInitParam j) = params j)
     (hL : base + (r_ds + 1) ≤ L_peak) (hfit : Fits w (base + (r_ds + 1))) :
     RDemonicExec w L_peak (initPrologueRCode φ P k_in k_out) x₀ (resInitOverhead r_ds)
@@ -433,7 +433,7 @@ private theorem initPrologue_exec {B : Basis} {r_ds k_init k_in k_out w L_peak b
       by_cases hlt : v < base
       · rw [shiftAddr_lt hlt, hm₃_lt v (by omega)]
         exact (Function.update_of_ne (by omega : v ≠ base) _ _).trans (hm₁_lt v hlt)
-      · rw [shiftAddr_ge (by omega), hm₃_zero _ (by omega), hx₀.zero_above (by omega)]
+      · rw [shiftAddr_ge (by omega), hm₃_zero _ (by omega), hzero _ (by omega)]
 
 private theorem parkArgs_exec {B : Basis} {r_ds k_init w base L_peak : ℕ}
     (φ : exactAdditive.Simulates B) (inRegs outRegs : List (Fin r_ds))
@@ -505,7 +505,7 @@ execution of `P.initCode` on `initVirtRData` into an `RDemonicExec` producing `l
 and returns the resting frontier bounds on `y`. -/
 theorem reduceResizableSubroutineCode_initCode_demonic {bound initTime : ℕ}
     {params : Fin k_init → ℕ} {x₀ : RData (resPhysRegs k_init inRegs.length outRegs.length)}
-    {y : RData r_ds} (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
+    {y : RData r_ds} (hfr₀ : x₀.frontier = base) (hzero : ∀ a, base ≤ a → x₀.mem a = 0)
     (hpar : ∀ j, x₀.regs (resInitParam j) = params j)
     (hfit : Fits w (base + (bound + (r_ds + 1))))
     (hy_exec : RDemonicExecAbove w base (base + bound) P.initCode
@@ -517,7 +517,7 @@ theorem reduceResizableSubroutineCode_initCode_demonic {bound initTime : ℕ}
   let xV := initVirtRData P base params x₀.mem
   let rInit := Function.update x₀.regs (resBase (k_init := k_init) (k_in := inRegs.length)
     (k_out := outRegs.length)) base
-  have hpre := initPrologue_exec φ P params hx₀ hfr₀ hpar
+  have hpre := initPrologue_exec (w := w) φ P params hfr₀ hzero hpar
     (L_peak := base + (bound + (r_ds + 1))) (by omega) (by fits)
   have hfit' : Fits w (base + bound + (r_ds + 1)) := by
     simpa only [Nat.add_assoc] using hfit
@@ -546,7 +546,7 @@ returns the resting frontier bounds across `μ.support`. -/
 theorem reduceResizableSubroutineCode_initCode_dist {bound : ℕ}
     {params : Fin k_init → ℕ} {μ : PMF (RData r_ds)} {T_init : ℝ≥0∞}
     {x₀ : RData (resPhysRegs k_init inRegs.length outRegs.length)}
-    (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
+    (hfr₀ : x₀.frontier = base) (hzero : ∀ a, base ≤ a → x₀.mem a = 0)
     (hpar : ∀ j, x₀.regs (resInitParam j) = params j)
     (hfit : Fits w (base + (bound + (r_ds + 1))))
     (hmu_ex : ExecRCodeDistAbove w base P.initCode (initVirtRData P base params x₀.mem)
@@ -555,14 +555,14 @@ theorem reduceResizableSubroutineCode_initCode_dist {bound : ℕ}
       (μ.map (liftInitRData base x₀.regs))
       ((resInitOverhead r_ds : ℝ≥0∞) + (dilation : ℝ≥0∞) * T_init)
       (base + (bound + (r_ds + 1))) ∧
-    ∀ y ∈ μ.support, base ≤ y.frontier ∧ y.frontier ≤ base + bound := by
+      ∀ y ∈ μ.support, base ≤ y.frontier ∧ y.frontier ≤ base + bound := by
   let rInit := Function.update x₀.regs (resBase (k_init := k_init) (k_in := inRegs.length)
     (k_out := outRegs.length)) base
   let xV := initVirtRData P base params x₀.mem
   have hpre : ExecRCodeDist w (initPrologueRCode φ P inRegs.length outRegs.length) x₀
       (PMF.pure (liftInitRData base x₀.regs xV)) (resInitOverhead r_ds : ℝ≥0∞)
       (base + (bound + (r_ds + 1))) :=
-    ExecRCodeDist.of_demonicExec (initPrologue_exec φ P params hx₀ hfr₀ hpar
+    ExecRCodeDist.of_demonicExec (initPrologue_exec φ P params hfr₀ hzero hpar
       (L_peak := base + (bound + (r_ds + 1))) (by omega) (by fits))
   have hfit' : Fits w (base + bound + (r_ds + 1)) := by
     simpa only [Nat.add_assoc] using hfit

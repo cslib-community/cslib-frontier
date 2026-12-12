@@ -219,13 +219,11 @@ theorem frontier_le {bound : ℕ} (hr : ResRep base r_ds pBase w z)
 /-- `ResRep` is preserved across any bounded state `z'` agreeing with `z` on `pBase`, `frontier`,
 and live memory `[base, z.frontier)`. -/
 theorem of_agree (hr : ResRep base r_ds pBase w z)
-    (hlo : base ≤ (decodeRPhys base r_ds z).frontier)
+    (hlt : base < z.frontier)
     (hreg : z'.regs pBase = z.regs pBase) (hfr : z'.frontier = z.frontier)
     (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a) (hb' : z'.Bounded w) :
-    ResRep base r_ds pBase w z' := by
-  have hge := hr.base_add_slots_le hlo
-  exact ⟨hb', hreg.trans hr.base_eq, (hmem base le_rfl (by omega)).trans hr.door_eq,
-    hfr ▸ hr.frontier_ge⟩
+    ResRep base r_ds pBase w z' :=
+  ⟨hb', hreg.trans hr.base_eq, (hmem base le_rfl hlt).trans hr.door_eq, hfr ▸ hr.frontier_ge⟩
 
 end
 
@@ -257,22 +255,18 @@ theorem initVirtRData_params {B : Basis} {r_ds k_init : ℕ}
     (j : Fin k_init) : (initVirtRData P base params mem).regs (P.initParams j) = params j := by
   simp only [initVirtRData, find?_initParams]
 
-/-- `initVirtRData` is `w`-bounded whenever the physical initial state `x₀` is `w`-bounded with
-frontier `base` and matching parameter registers. -/
-theorem initVirtRData_bounded {B : Basis} {r_ds k_init k_in k_out w base : ℕ}
-    (P : SubroutineCode B r_ds k_init) (params : Fin k_init → ℕ)
-    {x₀ : RData (resPhysRegs k_init k_in k_out)} (hx₀ : x₀.Bounded w) (hfr₀ : x₀.frontier = base)
-    (hpar : ∀ j, x₀.regs (resInitParam j) = params j) :
-    (initVirtRData P base params x₀.mem).Bounded w := by
-  refine ⟨⟨fun v => ?_, fun a => hx₀.mem_fits a⟩, hfr₀ ▸ hx₀.frontier_fits,
-    fun a ha => hx₀.zero_above (hfr₀ ▸ ha)⟩
+/-- `initVirtRData` is `w`-bounded whenever every parameter fits in `w` bits, `base` fits in `w`
+bits, and `mem` fits in `w` bits and vanishes from `base` upward. -/
+theorem initVirtRData_bounded {B : Basis} {r_ds k_init w base : ℕ}
+    (P : SubroutineCode B r_ds k_init) {params : Fin k_init → ℕ} {mem : ℕ → ℕ}
+    (hpar : ∀ j, Fits w (params j)) (hmem : ∀ a, Fits w (mem a)) (hfb : Fits w base)
+    (hzero : ∀ a, base ≤ a → mem a = 0) :
+    (initVirtRData P base params mem).Bounded w := by
+  refine ⟨⟨fun v => ?_, hmem⟩, hfb, hzero⟩
   dsimp only [initVirtRData, RData.toData_regs]
   cases (List.finRange k_init).find? (fun j => decide (P.initParams j = v)) with
   | none => exact fits_zero w
-  | some j =>
-    dsimp only
-    rw [← hpar j]
-    exact hx₀.regs_fits _
+  | some j => exact hpar j
 
 /-- Physical state obtained after running the compiled initialization routine from initial
 registers `initRegs` and virtual post-initialization state `y`. -/

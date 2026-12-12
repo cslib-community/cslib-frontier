@@ -281,10 +281,12 @@ private theorem obliv_init_exec (φ : exactAdditive.Simulates B)
       ((∀ t' ∈ ν₀'.support, ResRep base r_ds resBase w t'.data) ∧
         C.initInv (ν₀'.map fun t' => ⟨t'.latent, decodeRPhys base r_ds t'.data⟩)) ∧
       ∀ t' ∈ ν₀'.support, ∀ addr < base, t'.data.mem addr = x₀.mem addr := by
-  obtain ⟨ν₀, hnu_ex, hinv, hcal⟩ := hinit_above (initVirtRData_bounded P params hx₀ hfr₀ hpar)
-    rfl (initVirtRData_params P base params x₀.mem) (by fits)
+  have hzero : ∀ a, base ≤ a → x₀.mem a = 0 := fun a ha => hx₀.zero_above (hfr₀ ▸ ha)
+  obtain ⟨ν₀, hnu_ex, hinv, hcal⟩ := hinit_above
+    (initVirtRData_bounded P (fun j => hpar j ▸ hx₀.regs_fits _) hx₀.mem_fits
+      (hfr₀ ▸ hx₀.frontier_fits) hzero) rfl (initVirtRData_params P base params x₀.mem) (by fits)
   obtain ⟨hex, hfr_supp⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
-    hx₀ hfr₀ hpar hfit hnu_ex
+    hfr₀ hzero hpar hfit hnu_ex
   refine ⟨ν₀.map fun t => ⟨t.latent, liftInitRData base x₀.regs t.data⟩,
     by simpa only [PMF.map_comp, Function.comp_def] using hex, ⟨fun t' ht' => ?_, ?_⟩,
     fun t' ht' addr hlt => ?_⟩
