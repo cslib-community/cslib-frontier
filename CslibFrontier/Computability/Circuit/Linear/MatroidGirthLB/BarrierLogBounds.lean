@@ -43,7 +43,7 @@ the doubly-exponential depth-3 scale sequence.
   `geomLen_pow_gt_pred`) and binomial tail bound (`sum_choose_le_256e_pow`).
 * Depth-3 analytic/combinatorial helpers (`d3_nat_le_two_pow`, `d3_exp_ten_thirds_lt`,
   `d3_exp_ten_thirds_gt_ten`, `d3_log_eR_le`, `d3_log_10000_gt_nine`, `d3_log_nine_gt_two`,
-  `d3_log_five_fourths_ge`, `d3_choose_mono_half`).
+  `d3_log_five_fourths_ge`).
 
 ## References
 
@@ -463,30 +463,6 @@ theorem d3_log_five_fourths_ge : (1 / 5 : ℝ) ≤ Real.log (5 / 4 : ℝ) := by
   have h1 : Real.log (4 / 5 : ℝ) ≤ 4 / 5 - 1 := Real.log_le_sub_one_of_pos (by norm_num)
   have h2 : Real.log (4 / 5 : ℝ) = -Real.log (5 / 4 : ℝ) := by real_log
   linarith
-
-/-- Monotonicity of binomial coefficients `C(n, a) ≤ C(n, b)` for `a ≤ b ≤ n / 2`. -/
-theorem d3_choose_mono_half {n a b : ℕ} (hab : a ≤ b) (hb : b ≤ n / 2) :
-    Nat.choose n a ≤ Nat.choose n b := by
-  induction b with
-  | zero =>
-    have ha0 : a = 0 := by omega
-    subst ha0
-    exact le_rfl
-  | succ b ih =>
-    by_cases hEq : a = b + 1
-    · subst hEq
-      exact le_rfl
-    · have hab' : a ≤ b := by omega
-      have h1 : Nat.choose n a ≤ Nat.choose n b := ih hab' (by omega)
-      have hstep : Nat.choose n b ≤ Nat.choose n (b + 1) := by
-        have hmul := Nat.choose_succ_right_eq n b
-        have hbn : b + 1 ≤ n - b := by omega
-        have hle : Nat.choose n b * (b + 1) ≤ Nat.choose n b * (n - b) :=
-          Nat.mul_le_mul_left _ hbn
-        have hle2 : Nat.choose n b * (b + 1) ≤ Nat.choose n (b + 1) * (b + 1) := by
-          linarith
-        exact Nat.le_of_mul_le_mul_right hle2 (Nat.succ_pos b)
-      exact le_trans h1 hstep
 
 end Cslib.Circuits.Linear.MatroidGirthLB
 
