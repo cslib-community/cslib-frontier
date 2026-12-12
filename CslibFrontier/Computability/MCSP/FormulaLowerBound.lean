@@ -110,44 +110,45 @@ theorem card_free_le_formulaSize_add_description (s : ℕ → ℕ) (m : ℕ)
 accepts the zero completion. Consequently the restricted formula has at least one leaf for each
 free position except for the loss accounted for by the circuit description bound. -/
 private theorem card_free_polynomialRestrictions_le_formulaSize_add_description
-    (s : ℕ → ℕ) {m d : ℕ} (hm : m ≠ 0) (b : Fin m) (cs : List (Fin d → BinaryField m))
+    (s : ℕ → ℕ) {m d : ℕ} (b : Fin m) (cs : List (Fin d → BinaryField m))
     (hcutoff : 1 + cs.length * (2 * (m + d * (13 * m ^ 2 + 8 * m)) + 4 * b.val + 6) ≤ s m) :
-    #(polynomialRestrictions hm b cs).free ≤
-      formulaSize ((GapMCSP.yesSet s).slice (2 ^ m) ∘ (polynomialRestrictions hm b cs).fill) +
+    #(polynomialRestrictions b.pos.ne' b cs).free ≤
+      formulaSize ((GapMCSP.yesSet s).slice (2 ^ m) ∘
+        (polynomialRestrictions b.pos.ne' b cs).fill) +
         computableFunctionsLogBound m (s m) := by
   apply card_free_le_formulaSize_add_description s m _ (PartialAssignment.agrees_fill _ _)
   exact GapMCSP.slice_yesSet_eq_true_iff.mpr
-    ((complexity_polynomialRestrictions_fill_false_le hm b cs).trans hcutoff)
+    ((complexity_polynomialRestrictions_fill_false_le b.pos.ne' b cs).trans hcutoff)
 
 /-- For independent seed vectors, the expected formula size after restriction, plus the
 description bound, is at least the expected number of surviving coordinates. -/
 theorem expect_card_free_le_formulaSize_add_description
-    (s : ℕ → ℕ) {m d : ℕ} (hm : m ≠ 0) (hd : 1 ≤ d) (b : Fin m) (r : ℕ)
+    (s : ℕ → ℕ) {m d : ℕ} (hd : 1 ≤ d) (b : Fin m) (r : ℕ)
     (hcutoff : 1 + r * (2 * (m + d * (13 * m ^ 2 + 8 * m)) + 4 * b.val + 6) ≤ s m) :
     (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ b.val)⁻¹) ^ r ≤
       (𝔼 cs : Fin r → Fin d → BinaryField m,
         (formulaSize ((GapMCSP.yesSet s).slice (2 ^ m) ∘
-          (polynomialRestrictions hm b (List.ofFn cs)).fill) : ℚ≥0)) +
+          (polynomialRestrictions b.pos.ne' b (List.ofFn cs)).fill) : ℚ≥0)) +
       computableFunctionsLogBound m (s m) := by
   classical
-  rw [← expect_card_free_polynomialRestrictions_eq hm hd b r,
+  rw [← expect_card_free_polynomialRestrictions_eq b.pos.ne' hd b r,
     ← Fintype.expect_const (ι := Fin r → Fin d → BinaryField m)
       (computableFunctionsLogBound m (s m) : ℚ≥0),
     ← Finset.expect_add_distrib]
   refine Finset.expect_le_expect fun cs _ => ?_
   exact_mod_cast card_free_polynomialRestrictions_le_formulaSize_add_description
-    s hm b (List.ofFn cs) (by simpa using hcutoff)
+    s b (List.ofFn cs) (by simpa using hcutoff)
 
 /-- Iterate a uniform one-round formula-size estimate over independent polynomial seeds. -/
 private theorem expect_formulaSize_polynomialRestrictions_le_of_round
-    {m d : ℕ} (hm : m ≠ 0) (b : Fin m) (a c : ℚ≥0)
+    {m d : ℕ} (b : Fin m) (a c : ℚ≥0)
     (hround : ∀ g : BooleanFunction (2 ^ m),
       (𝔼 k : Fin d → BinaryField m,
-        (formulaSize (g ∘ (polynomialRestriction hm k b).fill) : ℚ≥0)) ≤
+        (formulaSize (g ∘ (polynomialRestriction b.pos.ne' k b).fill) : ℚ≥0)) ≤
         a * formulaSize g + c)
     (r : ℕ) (g : BooleanFunction (2 ^ m)) :
     (𝔼 ks : Fin r → Fin d → BinaryField m,
-      (formulaSize (g ∘ (polynomialRestrictions hm b (List.ofFn ks)).fill) : ℚ≥0)) ≤
+      (formulaSize (g ∘ (polynomialRestrictions b.pos.ne' b (List.ofFn ks)).fill) : ℚ≥0)) ≤
       a ^ r * formulaSize g + c * ∑ j ∈ Finset.range r, a ^ j := by
   induction r generalizing g with
   | zero =>
@@ -155,18 +156,18 @@ private theorem expect_formulaSize_polynomialRestrictions_le_of_round
   | succ r ih =>
     rw [Fin.expect_univ_cons]
     have hsplit (k : Fin d → BinaryField m) (ks : Fin r → Fin d → BinaryField m) :
-        g ∘ (polynomialRestrictions hm b (List.ofFn (Fin.cons k ks))).fill =
-          (g ∘ (polynomialRestriction hm k b).fill) ∘
-            (polynomialRestrictions hm b (List.ofFn ks)).fill := by
+        g ∘ (polynomialRestrictions b.pos.ne' b (List.ofFn (Fin.cons k ks))).fill =
+          (g ∘ (polynomialRestriction b.pos.ne' k b).fill) ∘
+            (polynomialRestrictions b.pos.ne' b (List.ofFn ks)).fill := by
       funext x
       simp only [Function.comp_apply, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ,
         fill_polynomialRestrictions, List.foldr_cons]
     simp_rw [hsplit]
     calc
       _ ≤ 𝔼 k : Fin d → BinaryField m,
-          (a ^ r * formulaSize (g ∘ (polynomialRestriction hm k b).fill) +
+          (a ^ r * formulaSize (g ∘ (polynomialRestriction b.pos.ne' k b).fill) +
             c * ∑ j ∈ Finset.range r, a ^ j) :=
-        Finset.expect_le_expect fun k _ => ih (g ∘ (polynomialRestriction hm k b).fill)
+        Finset.expect_le_expect fun k _ => ih (g ∘ (polynomialRestriction b.pos.ne' k b).fill)
       _ ≤ a ^ r * (a * formulaSize g + c) + c * ∑ j ∈ Finset.range r, a ^ j := by
         rw [Finset.expect_add_distrib, ← Finset.mul_expect, Fintype.expect_const]
         gcongr
@@ -189,19 +190,19 @@ private theorem sum_range_pow_le_two (a : ℚ≥0) (ha : a ≤ 1 / 2) (r : ℕ) 
 
 /-- Shrinkage-agnostic round-iteration lower bound for exact MCSP. -/
 theorem formulaSize_slice_lower_bound_of_round
-    (s : ℕ → ℕ) {m d : ℕ} (hm : m ≠ 0) (hd : 1 ≤ d) (b : Fin m)
+    (s : ℕ → ℕ) {m d : ℕ} (hd : 1 ≤ d) (b : Fin m)
     (a c : ℚ≥0) (ha : a ≤ 1 / 2)
     (hround : ∀ g : BooleanFunction (2 ^ m),
       (𝔼 k : Fin d → BinaryField m,
-        (formulaSize (g ∘ (polynomialRestriction hm k b).fill) : ℚ≥0)) ≤
+        (formulaSize (g ∘ (polynomialRestriction b.pos.ne' k b).fill) : ℚ≥0)) ≤
         a * formulaSize g + c)
     (r : ℕ)
     (hcutoff : 1 + r * (2 * (m + d * (13 * m ^ 2 + 8 * m)) + 4 * b.val + 6) ≤ s m) :
     (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ b.val)⁻¹) ^ r ≤
       a ^ r * formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) +
         (computableFunctionsLogBound m (s m) : ℚ≥0) + 2 * c := by
-  have hlo := expect_card_free_le_formulaSize_add_description s hm hd b r hcutoff
-  have hup := expect_formulaSize_polynomialRestrictions_le_of_round hm b a c hround r
+  have hlo := expect_card_free_le_formulaSize_add_description s hd b r hcutoff
+  have hup := expect_formulaSize_polynomialRestrictions_le_of_round b a c hround r
     ((GapMCSP.yesSet s).slice (2 ^ m))
   have hsum : c * (∑ j ∈ Finset.range r, a ^ j) ≤ 2 * c :=
     (mul_le_mul_of_nonneg_left (sum_range_pow_le_two a ha r) (by positivity)).trans_eq
@@ -213,7 +214,7 @@ theorem formulaSize_slice_lower_bound_of_round
 `decodeRestrictionWord` marginal probabilities, `d`-wise independence of polynomial restriction
 words, and `num / den ≤ 1 / 2` from `2 * num ≤ den`. -/
 theorem formulaSize_slice_lower_bound_of_hash_round
-    (s : ℕ → ℕ) {m d : ℕ} (hm0 : m ≠ 0) (hd1 : 1 ≤ d) (b : Fin m)
+    (s : ℕ → ℕ) {m d : ℕ} (hd1 : 1 ≤ d) (b : Fin m)
     {num den : ℚ≥0} (hshrink : 2 * num ≤ den) (c : ℚ≥0)
     (hround : ∀ (q : ℚ≥0),
       (𝔼 w : Cslib.BitString m,
@@ -222,12 +223,12 @@ theorem formulaSize_slice_lower_bound_of_hash_round
         if decodeRestrictionWord b w = some v then (1 : ℚ≥0) else 0) = q) →
       Probability.IsKWiseIndependentHash d
         (fun j : Fin d → BinaryField m => fun i : Fin (2 ^ m) =>
-          polynomialHashWord hm0 j ((Cslib.BitString.equivFin m).symm i)) →
+          polynomialHashWord b.pos.ne' j ((Cslib.BitString.equivFin m).symm i)) →
       ∀ f : BooleanFunction (2 ^ m),
         (𝔼 j : Fin d → BinaryField m,
           (formulaSize (f ∘ Cslib.BitString.PartialAssignment.fill
             (fun i => decodeRestrictionWord b
-              (polynomialHashWord hm0 j ((Cslib.BitString.equivFin m).symm i)))) : ℚ≥0)) ≤
+              (polynomialHashWord b.pos.ne' j ((Cslib.BitString.equivFin m).symm i)))) : ℚ≥0)) ≤
           (num / den) * formulaSize f + c)
     (r : ℕ) (hcutoff : 1 + r * (2 * (m + d * (13 * m ^ 2 + 8 * m)) + 4 * (b : ℕ) + 6) ≤ s m) :
     (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ (b : ℕ))⁻¹) ^ r ≤
@@ -240,10 +241,10 @@ theorem formulaSize_slice_lower_bound_of_hash_round
       calc num = (2 * num) * (1 / 2) := by ring
         _ ≤ den * (1 / 2) := by gcongr
         _ = (1 / 2 : ℚ≥0) * den := by ring
-  exact formulaSize_slice_lower_bound_of_round s hm0 hd1 b (num / den) c ha
+  exact formulaSize_slice_lower_bound_of_round s hd1 b (num / den) c ha
     (fun f => hround _ (expect_decodeRestrictionWord_none b)
       (expect_decodeRestrictionWord_some_eq b)
-      (isKWiseIndependentHash_polynomialRestriction_words (d := d) hm0) f)
+      (isKWiseIndependentHash_polynomialRestriction_words (d := d) b.pos.ne') f)
     r hcutoff
 
 /-- Finite formula lower bound for the exact threshold slice. The budget permits each
@@ -268,12 +269,12 @@ theorem formulaSize_slice_lower_bound
     (by norm_num : (2 : ℚ≥0) * 19 ≤ 2 ^ 6).trans
       (pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) (by omega))
   simpa only [show (2 : ℚ≥0) * 4 = 8 by norm_num] using
-    formulaSize_slice_lower_bound_of_hash_round s (d := 2 ^ (3 * k)) (by omega)
+    formulaSize_slice_lower_bound_of_hash_round s (d := 2 ^ (3 * k))
       (Nat.one_le_pow _ 2 (by decide)) ⟨2 * k, hm⟩ hshrink 4
       (fun _ hfree hfixed hhash f => by
         simpa only [hPow3] using expect_formulaSize_comp_hashFill_le hhash
-          (decodeRestrictionWord ⟨2 * k, hm⟩) hP hn (by rw [hPow3]; norm_cast)
-          (by simpa only [hPow2] using hfree) hfixed f)
+          (decodeRestrictionWord ⟨2 * k, hm⟩) (lt_of_lt_of_le (by decide) hP) hn
+          (by rw [hPow3]; norm_cast) (by simpa only [hPow2] using hfree) hfixed f)
       r hcutoff
 
 /-- A cubic cutoff that admits zero completions of up to `m` polynomial restriction rounds
@@ -361,7 +362,7 @@ theorem formulaSize_ge_pow_of_round_bound {m b r u c : ℕ} {a : ℚ≥0} {s : �
 stated cubic cutoff needs at least `2^((3*k-4)*r-1)` De Morgan formula leaves for all
 sufficiently large `m`. For fixed `k ≥ 6` the exponent in the truth-table length is
 superlinear and tends to `3/2` as `k` increases. -/
-theorem eventually_formulaSize_slice_ge_exponential (k : ℕ) (hk : 6 ≤ k) :
+theorem eventually_formulaSize_slice_ge_exponential (k : ℕ) (hk : 2 ≤ k) :
     ∀ᶠ m in atTop, 2 ^ ((3 * k - 4) * (m / (2 * k + 1)) - 1) ≤
       formulaSize ((GapMCSP.yesSet (polynomialRestrictionCutoff k)).slice (2 ^ m)) := by
   have hrdiv : Tendsto (fun m : ℕ => m / (2 * k + 1)) atTop atTop :=
@@ -381,7 +382,7 @@ theorem eventually_formulaSize_slice_ge_exponential (k : ℕ) (hk : 6 ≤ k) :
       4 * (2 * k) + 6) ≤ s m := by
     simp only [s, polynomialRestrictionCutoff, show 4 * (2 * k) = 8 * k by omega]
     gcongr
-  have hlo := formulaSize_slice_lower_bound s (m := m) (k := k) (by omega) hm r hcut
+  have hlo := formulaSize_slice_lower_bound s (m := m) (k := k) hk hm r hcut
   have ha : (19 : ℚ≥0) / (2 : ℚ≥0) ^ (3 * k) ≤ ((2 : ℚ≥0) ^ (3 * k - 5))⁻¹ := by
     have he : (3 * k - 5) + 5 = 3 * k := by omega
     rw [← he, pow_add]

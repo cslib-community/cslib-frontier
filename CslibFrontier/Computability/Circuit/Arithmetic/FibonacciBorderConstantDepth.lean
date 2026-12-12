@@ -910,74 +910,27 @@ theorem fibQ_le_of_ceil_rpow_le {m d k : ℕ} (hm : 2 ≤ m)
       _ = (d : ℝ) ^ (((Nat.fib (m + 1) - 1 : ℕ) : ℝ) / (E : ℝ)) := by ring_nf
   exact (Nat.le_ceil _ |>.trans' hq |> fun h => Nat.cast_le.mp (h.trans (by exact_mod_cast hk)))
 
-private def SPFormula.mapRingHom {K K' : Type*} [CommSemiring K] [CommSemiring K']
-    (φ : K →+* K') {N : ℕ} : SPFormula K N → SPFormula K' N
-  | .input i => .input i
-  | .gate (.add m c) args =>
-    .gate (.add m (fun j => φ (c j))) (fun j => SPFormula.mapRingHom φ (args j))
-  | .gate (.mul m) args =>
-    .gate (.mul m) (fun j => SPFormula.mapRingHom φ (args j))
-  | .gate (.const a) _ => .gate (.const (φ a)) Fin.elim0
-
-private theorem SPFormula.polynomial_mapRingHom {K K' : Type*} [CommSemiring K] [CommSemiring K']
-    (φ : K →+* K') {N : ℕ} (F : SPFormula K N) :
-    (F.mapRingHom φ).polynomial = MvPolynomial.map φ F.polynomial := by
-  induction F with
-  | input i => simp [SPFormula.mapRingHom]
-  | gate op args ih =>
-    cases op with
-    | add m c =>
-      simp only [SPFormula.mapRingHom, SPFormula.polynomial_add, map_sum, map_mul, map_C, ih]
-    | mul m =>
-      simp only [SPFormula.mapRingHom, SPFormula.polynomial_mul, map_prod, ih]
-    | const a =>
-      simp only [SPFormula.mapRingHom, SPFormula.polynomial, Formula.eval_gate,
-        sigmaPiInterpretationWith_const, map_C]
-
-private theorem SPFormula.nodeCount_mapRingHom {K K' : Type*} [CommSemiring K] [CommSemiring K']
-    (φ : K →+* K') {N : ℕ} (F : SPFormula K N) :
-    (F.mapRingHom φ).nodeCount = F.nodeCount := by
-  induction F with
-  | input i => rfl
-  | gate op args ih =>
-    cases op with
-    | add m c => simp only [SPFormula.mapRingHom, Formula.nodeCount_gate, ih]
-    | mul m => simp only [SPFormula.mapRingHom, Formula.nodeCount_gate, ih]
-    | const a => simp only [SPFormula.mapRingHom, Formula.nodeCount_gate, Finset.univ_eq_empty,
-        Finset.sum_empty]
-
-private theorem SPFormula.productDepth_mapRingHom {K K' : Type*} [CommSemiring K]
-    [CommSemiring K'] (φ : K →+* K') {N : ℕ} (F : SPFormula K N) :
-    (F.mapRingHom φ).productDepth = F.productDepth := by
-  induction F with
-  | input i => rfl
-  | gate op args ih =>
-    cases op with
-    | add m c => simp only [SPFormula.mapRingHom, SPFormula.productDepth_add, ih]
-    | mul m => simp only [SPFormula.mapRingHom, SPFormula.productDepth_mul, ih]
-    | const a => simp only [SPFormula.mapRingHom, SPFormula.productDepth, Formula.depthWith_gate,
-        SigmaPiOp.mulCost_const, Finset.univ_eq_empty, Finset.sup_empty]
-
-private theorem SPFormula.IsSemSetMultilinear.mapRingHom {K K' : Type*} [CommRing K] [CommRing K']
+private theorem SPFormula.IsSemSetMultilinear.mapScalars {K K' : Type*} [CommRing K] [CommRing K']
     (φ : K →+* K') {N d : ℕ} {blk : Fin N → Fin d} {F : SPFormula K N}
     (hF : F.IsSemSetMultilinear blk) :
-    (F.mapRingHom φ).IsSemSetMultilinear blk := by
+    (F.mapScalars φ).IsSemSetMultilinear blk := by
   induction F with
   | input i => trivial
   | gate op args ih =>
     rcases hF with ⟨⟨S, hS⟩, hargs⟩
     have hpoly : MvPolynomial.IsSetMultilinear blk S
-        (SPFormula.mapRingHom φ (Formula.gate op args)).polynomial := by
-      rw [SPFormula.polynomial_mapRingHom]
+        (SPFormula.mapScalars (Formula.gate op args) φ).polynomial := by
+      rw [SPFormula.polynomial_mapScalars]
       intro m hm
       have hm' : m ∈ (SPFormula.polynomial (Formula.gate op args)).support := by
         rw [mem_support_iff, coeff_map] at hm
         exact mem_support_iff.mpr fun h0 => hm (by rw [h0, map_zero])
       exact hS m hm'
+    refine ⟨⟨S, hpoly⟩, fun j => ?_⟩
     cases op with
-    | add m c => exact ⟨⟨S, hpoly⟩, fun j => ih j (hargs j)⟩
-    | mul m => exact ⟨⟨S, hpoly⟩, fun j => ih j (hargs j)⟩
-    | const a => exact ⟨⟨S, hpoly⟩, fun j => Fin.elim0 j⟩
+    | add m c => exact ih j (hargs j)
+    | mul m => exact ih j (hargs j)
+    | const a => exact Fin.elim0 j
 
 /-- **All-field unrestricted-pole border syntactically set-multilinear lower bound with Fibonacci
 exponent `1 / (Nat.fib (Δ + 2) - 1)`** (`Δ ≥ 2`, sublinear width `k ≥ fibQ t Δ`). -/
@@ -1060,12 +1013,12 @@ theorem SPFormula.IsSemSetMultilinear.two_rpow_fib_le_nodeCount_of_imm
     (2 : ℝ) ^ ((k : ℝ) *
       ((d : ℝ) ^ (1 / ((Nat.fib (Δ + 2) - 1 : ℕ) : ℝ)) / 128 - 1 / 2)) ≤ F.nodeCount := by
   have happrox : Approximates
-      (rename e (F.mapRingHom (HahnSeries.C : K →+* K⸨X⸩)).polynomial) (imm K n d) := by
-    rw [SPFormula.polynomial_mapRingHom, ← map_rename, hFP]
+      (rename e (F.mapScalars (HahnSeries.C : K →+* K⸨X⸩)).polynomial) (imm K n d) := by
+    rw [SPFormula.polynomial_mapScalars, ← map_rename, hFP]
     exact approximates_map_C _
-  simpa only [SPFormula.nodeCount_mapRingHom] using
-    (hF.mapRingHom (HahnSeries.C : K →+* K⸨X⸩)).two_rpow_fib_le_nodeCount_of_approximates_imm
-      e hΔ hd hk hn (by rwa [SPFormula.productDepth_mapRingHom]) happrox
+  simpa only [SPFormula.nodeCount_mapScalars] using
+    (hF.mapScalars (HahnSeries.C : K →+* K⸨X⸩)).two_rpow_fib_le_nodeCount_of_approximates_imm
+      e hΔ hd hk hn (by rwa [SPFormula.productDepth_mapScalars]) happrox
 
 /-- **All-field unrestricted-pole nonhomogeneous border formula lower bound with Fibonacci exponent
 `1 / (Nat.fib (2 * Δ + 2) - 1)`** (`Δ ≥ 1`; strictly improves on `BorderConstantDepthLowerBound`
@@ -1102,12 +1055,12 @@ theorem SPFormula.two_rpow_fib_le_of_imm
       ((d : ℝ) ^ (1 / ((Nat.fib (2 * Δ + 2) - 1 : ℕ) : ℝ)) / 128 - 1 / 2)) ≤
       SPFormula.smCost d ^ Δ * F.nodeCount := by
   have happrox : Approximates
-      (rename e (F.mapRingHom (HahnSeries.C : K →+* K⸨X⸩)).polynomial) (imm K n d) := by
-    rw [SPFormula.polynomial_mapRingHom, ← map_rename, hFP]
+      (rename e (F.mapScalars (HahnSeries.C : K →+* K⸨X⸩)).polynomial) (imm K n d) := by
+    rw [SPFormula.polynomial_mapScalars, ← map_rename, hFP]
     exact approximates_map_C _
-  simpa only [SPFormula.nodeCount_mapRingHom] using
+  simpa only [SPFormula.nodeCount_mapScalars] using
     SPFormula.two_rpow_fib_le_of_approximates_imm e hΔ hd hk hn
-      (by rwa [SPFormula.productDepth_mapRingHom]) happrox
+      (by rwa [SPFormula.productDepth_mapScalars]) happrox
 
 /-- **All-field unrestricted-pole nonhomogeneous border simple-circuit lower bound** (`Δ ≥ 1`,
 exponent `1 / (Nat.fib (2 * Δ + 2) - 1)`). -/
