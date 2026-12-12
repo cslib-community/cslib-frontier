@@ -8,16 +8,18 @@ module
 -- upstream: local-only (tests)
 
 import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.MPC.BarIlanBeaver.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Beaver.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.BGW.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
+import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 
 /-!
-# Concrete-Security Tests for SPDZ, BGW, Beaver, and Replicated 3PC
+# Concrete-Security Tests for SPDZ, BGW, Beaver, Replicated 3PC, and Bar-Ilan–Beaver
 
 Exercises concrete numerical parameters, `t + 1` threshold breaks, boundary leakage witnesses,
-and exact non-vacuity refutations across:
+cost thresholds, and exact non-vacuity refutations across:
 
 1. `SPDZ.Concrete` (concrete `p = 7, T = 3` `< 1 / 7` non-vacuity refutation directly on
    `macCheckSoundnessAdvGame`),
@@ -25,9 +27,13 @@ and exact non-vacuity refutations across:
    arbitrary-simulator `< 1 / 2` refutations),
 3. `Beaver.Concrete` (`m = 4, p = 7`, concrete `0`-error privacy in `beaverTripleWorld`, private
    zero-triple world boundary leak, and arbitrary-simulator `< 1 / 2` refutation via
-   `Game.IndistinguishableWithin.not_of_agreeing_ideal_lt`), and
+   `Game.IndistinguishableWithin.not_of_agreeing_ideal_lt`),
 4. `Replicated3PC.Concrete` (`ZMod (2 ^ 32)` composite-ring `2`-of-`3` secret reconstruction and
-   private zero-mask boundary leakage refutation).
+   private zero-mask boundary leakage refutation), and
+5. `BarIlanBeaver` and `BarIlanBeaver.Concrete` (`ZMod 7` and `ZMod 2`, `invWorld` /
+   `ProbComp.uniform` / `Protocol.run` unit-query thresholds, and
+   `Game.IndistinguishableWithin.not_of_lt` witnesses for zero-sum, zero-denominator, and
+   `I = Finset.univ` failures of `invSim` and `divSim`).
 -/
 
 set_option linter.privateModule false
@@ -371,5 +377,186 @@ example (S : ∀ _ : ℕ, SetupSimulator (Replicated3PC.rss3MulSchedule (ZMod (2
       simp [Replicated3PC.rss3MulLocal, Replicated3PC.rss3MulLocalOfHold, Replicated3PC.partyHold]
     rw [hx0, hx1]
     norm_num [Game.advantage, Game.succProbability]
+
+/-! ### 5. Bar-Ilan–Beaver query budgets and simulator-failure witnesses -/
+
+section BarIlanBeaver
+
+open Cslib.Crypto.Protocols.MPC.BarIlanBeaver
+
+example :
+    let cost : ℕ → ℕ := fun k => k + 1
+    OracleComp.IsCostBounded cost
+        (ProbComp.uniform (ZMod 7)ˣ >>= fun r => ProbComp.sampleAdditiveShares 3 (r : ZMod 7))
+        55 ∧
+      (invWorld (ZMod 7) 3 .sampleMask (fun _ => ())).IsQueryBounded 2 ∧
+      ¬ (invWorld (ZMod 7) 3 .sampleMask (fun _ => ())).IsQueryBounded 1 ∧
+      (invWorld (ZMod 7) 3 .sharedMul (fun _ => (1, 2))).IsQueryBounded 1 ∧
+      ¬ (invWorld (ZMod 7) 3 .sharedMul (fun _ => (1, 2))).IsQueryBounded 0 ∧
+      (ProbOracleComp.run ((divProtocol (ZMod 7) 3).run ![(1, 2), (3, 4), (5, 6)])
+        fun r => invWorld (ZMod 7) 3 r.1 r.2).IsQueryBounded 4 := by
+  intro cost
+  have hcard : Fintype.card (ZMod 7)ˣ = 6 := by
+    rw [ZMod.card_units_eq_totient]
+    decide
+  refine ⟨?_,
+    (isQueryBounded_invWorld_iff (ZMod 7) 3 .sampleMask _ 2).mpr (by decide), ?_,
+    (isQueryBounded_invWorld_iff (ZMod 7) 3 .sharedMul _ 1).mpr (by decide), ?_,
+    isQueryBounded_run_divProtocol_invWorld (ZMod 7) 3 _⟩
+  · exact (ProbComp.isCostBounded_uniform_bind_iff cost (ZMod 7)ˣ
+      (fun r => ProbComp.sampleAdditiveShares 3 (r : ZMod 7)) 55).mpr
+      ⟨by simp [cost, hcard], fun r =>
+        (ProbComp.isCostBounded_sampleAdditiveShares_iff cost 3 (r : ZMod 7) _).mpr
+          (by simp [cost, hcard, ZMod.card])⟩
+  · rw [isQueryBounded_invWorld_iff]
+    decide
+  · rw [isQueryBounded_invWorld_iff]
+    decide
+
+example :
+    let sc : Schedule 2 (invHybridSpec (ZMod 7) 2) :=
+      [.oracle .sharedMul (Function.Embedding.refl (Fin 2))]
+    let proto : Protocol 2 (invHybridSpec (ZMod 7) 2) sc
+        (fun _ => ZMod 7 × ZMod 7) (fun _ => Bool) (fun _ => ZMod 7) :=
+      { sampleCoins := fun _ => ProbComp.uniform Bool
+        steps := Steps.oracle (m := 2) (spec := invHybridSpec (ZMod 7) 2)
+          (op := .sharedMul) (parties := Function.Embedding.refl (Fin 2)) (sc := [])
+          (fun _ ((xy_i, _)) => xy_i) (Steps.done fun i (_, recv) => recv i rfl) }
+    OracleComp.IsCostBounded (fun _ => 1)
+        (Composition.sampleSlotCoins (Function.Embedding.refl (Fin 2))
+          (fun _ => ProbComp.uniform Bool) 0) 1 ∧
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 1) fun _ => 1)
+        (proto.run fun _ => (0, 0)) 3 := by
+  intro sc proto
+  refine ⟨?_, ?_⟩
+  · exact Composition.isCostBounded_sampleSlotCoins
+      (Function.Embedding.refl (Fin 2)) (fun _ => ProbComp.uniform Bool) (fun _ => 1)
+      (fun _ => (ProbComp.isCostBounded_uniform_iff (fun _ => 1) Bool 1).mpr le_rfl) 0
+  · exact proto.isCostBounded_run (fun _ => 1)
+      (fun _ => (ProbComp.isCostBounded_uniform_iff (fun _ => 1) Bool 1).mpr le_rfl)
+      (fun _ => (0, 0)) (fun _ => 1)
+
+example :
+    let D0 : ∀ _ : ℕ, JointDistinguisher (invSchedule (ZMod 7) 3) (fun _ => ZMod 7)
+        (fun _ => Unit) (fun _ => ZMod 7) {0} :=
+      fun _ => invZeroOpenDistinguisher (ZMod 7) 3 {0} ⟨0, by simp⟩
+    let Within : ℕ → ℕ → (∀ _, JointDistinguisher (invSchedule (ZMod 7) 3) (fun _ => ZMod 7)
+        (fun _ => Unit) (fun _ => ZMod 7) {0}) → Prop :=
+      fun _ q D => ∀ k v, (D k v).IsQueryBounded q
+    Within 0 0 D0 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun D n => jointIdealGame (invFunctionality (ZMod 7) 3) {0} (invSim (ZMod 7) 3 {0})
+          ![1, 2, 4] (D n) n)
+        (fun D n => jointRealGame (invProtocol (ZMod 7) 3) (invWorld (ZMod 7) 3) {0}
+          ![1, 2, 4] (D n) n)
+        Within (fun _ _ => 1 / 2) := by
+  intro D0 Within
+  have hD : ∀ k v, (D0 k v).IsQueryBounded 0 := fun _ _ => OracleComp.IsCostBounded.pure _ 0
+  have hz : ∑ i : Fin 3, (![1, 2, 4] : Fin 3 → ZMod 7) i = 0 := by decide
+  refine ⟨hD, Game.IndistinguishableWithin.not_of_lt 0 0 D0 hD ?_⟩
+  rw [advantage_invProtocol_zero_sum_eq_one ⟨0, by simp⟩ ![1, 2, 4] hz]
+  norm_num
+
+example :
+    let D0 : ∀ _ : ℕ, JointDistinguisher (divSchedule (ZMod 7) 2) (fun _ => ZMod 7 × ZMod 7)
+        (divCoins 2) (fun _ => ZMod 7) {0} :=
+      fun _ => divZeroDenomDistinguisher (ZMod 7) 2 {0} ⟨0, by simp⟩
+    let Within : ℕ → ℕ → (∀ _, JointDistinguisher (divSchedule (ZMod 7) 2)
+        (fun _ => ZMod 7 × ZMod 7) (divCoins 2) (fun _ => ZMod 7) {0}) → Prop :=
+      fun _ q D => ∀ k v, (D k v).IsQueryBounded q
+    Within 0 0 D0 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun D n => jointIdealGame (divFunctionality (ZMod 7) 2) {0} (divSim (ZMod 7) 2 {0})
+          ![(2, 3), (1, 4)] (D n) n)
+        (fun D n => jointRealGame (divProtocol (ZMod 7) 2) (invWorld (ZMod 7) 2) {0}
+          ![(2, 3), (1, 4)] (D n) n)
+        Within (fun _ _ => 1 / 2) := by
+  intro D0 Within
+  have hD : ∀ k v, (D0 k v).IsQueryBounded 0 := fun _ _ => OracleComp.IsCostBounded.pure _ 0
+  have hb : ∑ i : Fin 2, ((![(2, 3), (1, 4)] : Fin 2 → ZMod 7 × ZMod 7) i).2 = 0 := by
+    simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+    decide
+  refine ⟨hD, Game.IndistinguishableWithin.not_of_lt 0 0 D0 hD ?_⟩
+  rw [advantage_divProtocol_zero_denom_eq_one ⟨0, by simp⟩ ![(2, 3), (1, 4)] hb]
+  norm_num
+
+private theorem divProtocol_univ_witness (p : ℕ) [Fact p.Prime] {m : ℕ} (hm : 0 < m)
+    (ab : Fin m → ZMod p × ZMod p) (adv err : ℝ≥0) (hadv_eq : 1 - (p : ℝ≥0)⁻¹ = adv)
+    (herr : err < adv) :
+    let D : ∀ _ : ℕ, JointDistinguisher (divSchedule (ZMod p) m) (fun _ => ZMod p × ZMod p)
+        (divCoins m) (fun _ => ZMod p) Finset.univ :=
+      fun _ => divUnivInvSumDistinguisher (ZMod p) m
+    let Within : ℕ → ℕ → (∀ _, JointDistinguisher (divSchedule (ZMod p) m)
+        (fun _ => ZMod p × ZMod p) (divCoins m) (fun _ => ZMod p) Finset.univ) → Prop :=
+      fun _ q D' => ∀ k v, (D' k v).IsQueryBounded q
+    Game.advantage
+        (jointIdealGame (divFunctionality (ZMod p) m) Finset.univ
+          (divSim (ZMod p) m Finset.univ) ab (D 0) 0)
+        (jointRealGame (divProtocol (ZMod p) m) (invWorld (ZMod p) m) Finset.univ ab
+          (D 0) 0) = adv ∧
+      ¬ Game.IndistinguishableWithin
+        (fun D' n => jointIdealGame (divFunctionality (ZMod p) m) Finset.univ
+          (divSim (ZMod p) m Finset.univ) ab (D' n) n)
+        (fun D' n => jointRealGame (divProtocol (ZMod p) m) (invWorld (ZMod p) m) Finset.univ ab
+          (D' n) n)
+        Within (fun _ _ => err) := by
+  intro D Within
+  have hD : ∀ k v, (D k v).IsQueryBounded 0 := fun _ _ => OracleComp.IsCostBounded.pure _ 0
+  have hadv :
+      Game.advantage
+        (jointIdealGame (divFunctionality (ZMod p) m) Finset.univ
+          (divSim (ZMod p) m Finset.univ) ab (D 0) 0)
+        (jointRealGame (divProtocol (ZMod p) m) (invWorld (ZMod p) m) Finset.univ ab
+          (D 0) 0) = adv := by
+    rw [advantage_divProtocol_univ_eq hm ab, ZMod.card, hadv_eq]
+  refine ⟨hadv, Game.IndistinguishableWithin.not_of_lt 0 0 D hD ?_⟩
+  rwa [hadv]
+
+example :
+    let D2 : ∀ _ : ℕ, JointDistinguisher (divSchedule (ZMod 2) 2) (fun _ => ZMod 2 × ZMod 2)
+        (divCoins 2) (fun _ => ZMod 2) Finset.univ :=
+      fun _ => divUnivInvSumDistinguisher (ZMod 2) 2
+    let Within2 : ℕ → ℕ → (∀ _, JointDistinguisher (divSchedule (ZMod 2) 2)
+        (fun _ => ZMod 2 × ZMod 2) (divCoins 2) (fun _ => ZMod 2) Finset.univ) → Prop :=
+      fun _ q D => ∀ k v, (D k v).IsQueryBounded q
+    Game.advantage
+        (jointIdealGame (divFunctionality (ZMod 2) 2) Finset.univ (divSim (ZMod 2) 2 Finset.univ)
+          ![(1, 1), (0, 0)] (D2 0) 0)
+        (jointRealGame (divProtocol (ZMod 2) 2) (invWorld (ZMod 2) 2) Finset.univ
+          ![(1, 1), (0, 0)] (D2 0) 0) = (1 / 2 : ℝ≥0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun D n => jointIdealGame (divFunctionality (ZMod 2) 2) Finset.univ
+          (divSim (ZMod 2) 2 Finset.univ) ![(1, 1), (0, 0)] (D n) n)
+        (fun D n => jointRealGame (divProtocol (ZMod 2) 2) (invWorld (ZMod 2) 2) Finset.univ
+          ![(1, 1), (0, 0)] (D n) n)
+        Within2 (fun _ _ => 1 / 3) := by
+  have : Fact (Nat.Prime 2) := ⟨by decide⟩
+  exact divProtocol_univ_witness 2 (by decide) ![(1, 1), (0, 0)] (1 / 2) (1 / 3)
+    (by rw [← NNReal.coe_inj, NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]; norm_num)
+    (by norm_num)
+
+example :
+    let D7 : ∀ _ : ℕ, JointDistinguisher (divSchedule (ZMod 7) 3) (fun _ => ZMod 7 × ZMod 7)
+        (divCoins 3) (fun _ => ZMod 7) Finset.univ :=
+      fun _ => divUnivInvSumDistinguisher (ZMod 7) 3
+    let Within7 : ℕ → ℕ → (∀ _, JointDistinguisher (divSchedule (ZMod 7) 3)
+        (fun _ => ZMod 7 × ZMod 7) (divCoins 3) (fun _ => ZMod 7) Finset.univ) → Prop :=
+      fun _ q D => ∀ k v, (D k v).IsQueryBounded q
+    Game.advantage
+        (jointIdealGame (divFunctionality (ZMod 7) 3) Finset.univ (divSim (ZMod 7) 3 Finset.univ)
+          ![(2, 1), (1, 1), (0, 1)] (D7 0) 0)
+        (jointRealGame (divProtocol (ZMod 7) 3) (invWorld (ZMod 7) 3) Finset.univ
+          ![(2, 1), (1, 1), (0, 1)] (D7 0) 0) = (6 / 7 : ℝ≥0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun D n => jointIdealGame (divFunctionality (ZMod 7) 3) Finset.univ
+          (divSim (ZMod 7) 3 Finset.univ) ![(2, 1), (1, 1), (0, 1)] (D n) n)
+        (fun D n => jointRealGame (divProtocol (ZMod 7) 3) (invWorld (ZMod 7) 3) Finset.univ
+          ![(2, 1), (1, 1), (0, 1)] (D n) n)
+        Within7 (fun _ _ => 5 / 6) :=
+  divProtocol_univ_witness 7 (by decide) ![(2, 1), (1, 1), (0, 1)] (6 / 7) (5 / 6)
+    (by rw [← NNReal.coe_inj, NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]; norm_num)
+    (by norm_num)
+
+end BarIlanBeaver
 
 end CslibFrontierTests.Crypto.MPCArithConcrete

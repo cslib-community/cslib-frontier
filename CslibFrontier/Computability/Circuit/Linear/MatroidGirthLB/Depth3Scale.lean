@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BarrierLogBounds
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BarrierLogBounds
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -107,8 +106,11 @@ theorem d3_scaleExpr_ge_six_mul {n s : ℕ} (hn : 10 ^ 8 ≤ n) (hs1 : 1 ≤ s) 
   have hs_pos : (0 : ℝ) < s := Nat.cast_pos.mpr (by omega)
   have hR_ge : (10000 : ℝ) ≤ (n : ℝ) / (s : ℝ) := ratio_ge_10000 hs1 hsc
   have h6 : (6 : ℝ) ≤ ((n : ℝ) / (s : ℝ)) ^ (1 / 5 : ℝ) := by
+    have hpow : (6 : ℝ) ^ 5 ≤ (n : ℝ) / (s : ℝ) := by
+      norm_num
+      linarith
     simpa only [Nat.cast_ofNat] using
-      le_rpow_inv_nat (k := 5) (a := 6) (by norm_num) (by norm_num) (by norm_num; linarith)
+      le_rpow_inv_nat (k := 5) (a := 6) (by norm_num) (by norm_num) hpow
   calc
     6 * (s : ℝ) = (s : ℝ) * 6 := by ring
     _ ≤ (s : ℝ) * ((n : ℝ) / (s : ℝ)) ^ (1 / 5 : ℝ) := mul_le_mul_of_nonneg_left h6 hs_pos.le
@@ -126,7 +128,9 @@ theorem d3_scale_bounds {n : ℕ} (hn : 10 ^ 8 ≤ n) (t : ℕ) :
     refine ⟨le_min (by omega) ?_, min_le_left _ _⟩
     have h6 := d3_scaleExpr_ge_six_mul hn ih.1 ih.2
     have hs1 : (1 : ℝ) ≤ (d3Scale n t : ℝ) := by exact_mod_cast ih.1
-    exact Nat.le_floor (by push_cast; linarith)
+    exact Nat.le_floor (by
+      push_cast
+      linarith)
 
 /-- Stepwise six-fold growth `min (n / 10000) (6 * s_t) ≤ s_{t+1}`. -/
 theorem d3_scale_succ_ge_min {n : ℕ} (hn : 10 ^ 8 ≤ n) (t : ℕ) :
@@ -220,8 +224,11 @@ theorem d3_scale_one_ge {n : ℕ} (hn : 10 ^ 8 ≤ n) :
     simp only [d3Scale]
     exact le_min (Nat.floor_le_of_le hcap_ge) (Nat.floor_mono hexpr)
   have h39_rpow : (39 : ℝ) ≤ (n : ℝ) ^ (1 / 5 : ℝ) := by
+    have hpow : (39 : ℝ) ^ 5 ≤ (n : ℝ) := by
+      norm_num at hnR ⊢
+      linarith
     simpa only [Nat.cast_ofNat] using
-      le_rpow_inv_nat (k := 5) (a := 39) (by norm_num) (by norm_num) (by norm_num at *; linarith)
+      le_rpow_inv_nat (k := 5) (a := 39) (by norm_num) (by norm_num) hpow
   refine ⟨le_trans (Nat.le_floor h39_rpow) hfloor_le_s1, ?_⟩
   have hsub := Nat.sub_one_lt_floor ((n : ℝ) ^ (1 / 5 : ℝ))
   have hcast : (Nat.floor ((n : ℝ) ^ (1 / 5 : ℝ)) : ℝ) ≤ (d3Scale n 1 : ℝ) :=
@@ -247,7 +254,8 @@ theorem d3_scale_ratio_rpow {n : ℕ} (hn : 10 ^ 8 ≤ n) {t : ℕ} (ht : t < d3
     have hnext_eq : d3Scale n (t + 1) = Nat.floor (d3ScaleExpr n (d3Scale n t)) := by
       simp only [d3Scale] at hnext_lt ⊢
       exact min_eq_right (by
-        by_contra hnot; push Not at hnot
+        by_contra hnot
+        push Not at hnot
         rw [min_eq_left hnot.le] at hnext_lt
         omega)
     set y : ℝ := d3ScaleExpr n (d3Scale n t) with hy_def
@@ -281,7 +289,9 @@ theorem d3_scaleLen_le {n : ℕ} (hn : 10 ^ 8 ≤ n) :
   have hm_lt : m < d3ScaleLen hn := by omega
   have hsm_lt : d3Scale n m < n / 10000 := d3_scale_lt_cap hn hm_lt
   have hsm_pos : (0 : ℝ) < d3Scale n m :=
-    Nat.cast_pos.mpr (by have := (d3_scale_bounds hn m).1; omega)
+    Nat.cast_pos.mpr (by
+      have := (d3_scale_bounds hn m).1
+      omega)
   have h10000_lt : (10000 : ℝ) < (n : ℝ) ^ ((4 / 5 : ℝ) ^ m) := by
     have h1 : (10000 : ℝ) < (n : ℝ) / (d3Scale n m : ℝ) := by
       rw [lt_div_iff₀ hsm_pos]
@@ -307,7 +317,8 @@ theorem d3_scaleLen_le {n : ℕ} (hn : 10 ^ 8 ≤ n) :
     have hll_le : Real.log (Real.log (n : ℝ)) ≤ Real.log (n : ℝ) := by
       linarith [Real.log_le_sub_one_of_pos (by linarith : (0 : ℝ) < Real.log (n : ℝ))]
     have hlog_eq : Real.log (n : ℝ) = 5 * Real.log ((n : ℝ) ^ (1 / 5 : ℝ)) := by
-      rw [Real.log_rpow hn_pos]; ring
+      rw [Real.log_rpow hn_pos]
+      ring
     have hlog5_le : Real.log ((n : ℝ) ^ (1 / 5 : ℝ)) ≤ (n : ℝ) ^ (1 / 5 : ℝ) - 1 :=
       Real.log_le_sub_one_of_pos (Real.rpow_pos_of_pos hn_pos _)
     have hs1_ge := (d3_scale_one_ge hn).2
@@ -337,7 +348,9 @@ theorem d3_scale_wire_ratio_le {n : ℕ} (hn : 10 ^ 8 ≤ n) (t : ℕ) :
   have hshi_le_expr : (s_hi : ℝ) ≤ d3ScaleExpr n s_lo := by
     have h1 : s_hi ≤ Nat.floor (d3ScaleExpr n s_lo) := min_le_right _ _
     have h2 : (Nat.floor (d3ScaleExpr n s_lo) : ℝ) ≤ d3ScaleExpr n s_lo :=
-      Nat.floor_le (by unfold d3ScaleExpr; positivity)
+      Nat.floor_le (by
+        unfold d3ScaleExpr
+        positivity)
     exact le_trans (Nat.cast_le.mpr h1) h2
   have hlog_hi_pos : 0 < Real.log (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) := by
     rw [mul_div_assoc]
