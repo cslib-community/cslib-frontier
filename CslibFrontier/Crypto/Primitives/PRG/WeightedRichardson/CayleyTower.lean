@@ -144,9 +144,7 @@ private theorem sum_abs_finMatProd_le {n : ℕ} (F : Fin n → Matrix S S ℝ) (
     ∑ t, |finMatProd F s t| ≤ ∏ i : Fin n, α i := by
   induction n generalizing s with
   | zero =>
-    rw [finMatProd_zero, Fintype.prod_empty]
-    simp only [Matrix.one_apply, apply_ite abs, abs_one, abs_zero]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, le_refl]
+    rw [finMatProd_zero, Fintype.prod_empty, sum_abs_one_apply]
   | succ n ih =>
     rw [finMatProd_succ, Fin.prod_univ_castSucc]
     exact sum_abs_mul_le (hα (Fin.last n))

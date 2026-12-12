@@ -282,6 +282,18 @@ private noncomputable def baseBlock {S : Type*} [DecidableEq S]
     (a b : Fin (L + 1)) : Matrix S S ℝ :=
   blockUpperBlock (L := L) (fun x y => base.intervalMatrix P x.val y.val) a b
 
+private theorem baseBlock_self {S : Type*} [DecidableEq S]
+    (base : WeightedPRG (BitString s₀) Bool L) (P : ReadOnceProgram L S Bool)
+    (a : Fin (L + 1)) :
+    baseBlock base P a a = 1 := by
+  simp only [baseBlock, blockUpperBlock, ↓reduceIte]
+
+private theorem baseBlock_of_lt {S : Type*} [DecidableEq S]
+    (base : WeightedPRG (BitString s₀) Bool L) (P : ReadOnceProgram L S Bool)
+    {a b : Fin (L + 1)} (hab : a < b) :
+    baseBlock base P a b = base.intervalMatrix P a.val b.val := by
+  simp only [baseBlock, blockUpperBlock, ite_eq_right (Fin.ne_of_lt hab), ite_eq_left hab]
+
 /-- Right-residual `(a, b)` block `M_a * B_{a + 1, b} - B_{a, b}` for `a < b`, and `0`
 otherwise. -/
 private noncomputable def residualBlock {S : Type*} [Fintype S] [DecidableEq S]
@@ -341,16 +353,10 @@ private theorem expect_richardsonBlockMatrix_base {S : Type*} [DecidableEq S]
   refine (Finset.expect_congr rfl fun _ _ => Fintype.expect_const _).trans ?_
   rcases Nat.eq_or_lt_of_le hab with heq | hlt
   · obtain rfl : a = b := Fin.ext heq
-    have hblk : baseBlock base P a a = 1 := by
-      dsimp only [baseBlock, blockUpperBlock]
-      rw [ite_eq_left rfl]
-    rw [hblk]
+    rw [baseBlock_self]
     simp only [↓reduceIte, one_mul, runInterval_self, Fintype.expect_const]
     rfl
-  · have hblk : baseBlock base P a b = base.intervalMatrix P a.val b.val := by
-      dsimp only [baseBlock, blockUpperBlock]
-      rw [ite_eq_right (Fin.ne_of_lt hlt), ite_eq_left (Fin.lt_def.mpr hlt)]
-    rw [hblk]
+  · rw [baseBlock_of_lt base P (Fin.lt_def.mpr hlt)]
     simp only [ite_eq_right (ne_of_lt hlt)]
     rfl
 
@@ -367,7 +373,7 @@ private theorem expect_richardsonBlockMatrix_residual_pos {S : Type*} [Fintype S
         baseBlock base P ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩ b) s t := by
   have haL : a.val < L := lt_of_lt_of_le hab (Nat.lt_succ_iff.mp b.isLt)
   have hbL : b.val ≤ L := Nat.lt_succ_iff.mp b.isLt
-  let a1 : Fin (L + 1) := ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩
+  set a1 : Fin (L + 1) := ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩
   have hrun (y : BitString s₀) (c : Bool) :
       runInterval P a.val b.val s (fun i => if i.val = a.val then c else base.gen y i) =
         runInterval P (a.val + 1) b.val (P.step ⟨a.val, haL⟩ s c) (base.gen y) := by
@@ -379,16 +385,11 @@ private theorem expect_richardsonBlockMatrix_residual_pos {S : Type*} [Fintype S
   simp_rw [hrun]
   rw [Finset.expect_comm]
   by_cases heq : a.val + 1 = b.val
-  · have hblk1 : baseBlock base P a1 b = 1 := by
-      simp only [baseBlock, blockUpperBlock, ite_eq_left (Fin.ext heq : a1 = b)]
-    rw [hblk1, mul_one]
+  · rw [show a1 = b from Fin.ext heq, baseBlock_self, mul_one]
     simp_rw [ite_eq_left heq, one_mul, heq, runInterval_self, Fintype.expect_const]
     rfl
   · have ha1_lt : a1 < b := Nat.lt_of_le_of_ne (Nat.succ_le_of_lt hab) heq
-    have hblk1 : baseBlock base P a1 b = base.intervalMatrix P (a.val + 1) b.val := by
-      simp only [baseBlock, blockUpperBlock, ite_eq_right (Fin.ne_of_lt ha1_lt), ite_eq_left ha1_lt]
-      rfl
-    rw [hblk1, Matrix.mul_apply]
+    rw [baseBlock_of_lt base P ha1_lt, Matrix.mul_apply]
     simp only [ite_eq_right heq]
     have hstep (c : Bool) :
         (𝔼 y : BitString s₀, base.weight y *
@@ -435,8 +436,7 @@ private theorem expect_richardsonBlockMatrix_residual {S : Type*} [Fintype S] [D
   simp_rw [havg, Finset.expect_sub_distrib, Fintype.expect_const]
   -- Step 2: Identify the positive and negative branches with `M_a * B_{a + 1, b}` and `B_{a, b}`.
   have hneg_blk : (𝔼 y : BitString s₀, negVal y) = baseBlock base P a b s t := by
-    simp only [baseBlock, blockUpperBlock, ite_eq_right (Fin.ne_of_lt hab),
-      ite_eq_left (Fin.lt_def.mpr hab)]
+    rw [baseBlock_of_lt base P (Fin.lt_def.mpr hab)]
     rfl
   rw [expect_richardsonBlockMatrix_residual_pos base P hab s t, hneg_blk]
   dsimp only [residualBlock]
@@ -690,8 +690,7 @@ private theorem sum_abs_richardsonSlotMatrix_sub_le {S : Type*} [Fintype S] [Dec
       simpa only [hpos, decide_true, ↓reduceIte] using
         abs_richardsonBlockWeight_le base hWinf1 hbaseW true _ _ z
     · omega
-    · simp only [Matrix.one_apply, apply_ite abs, abs_one, abs_zero]
-      simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, le_refl]
+    · rw [sum_abs_one_apply]
   -- Step 2: Bound `∏ q, α q` by `2 ^ (k - 1) * Winf ^ k`.
   have hprod_le : ∏ q : Fin (2 ^ d), α q ≤ (2 : ℝ) ^ (k - 1) * Winf ^ k := by
     let α' : Fin (2 ^ d) → ℝ := fun q =>
@@ -728,6 +727,9 @@ private theorem sum_abs_richardsonSlotMatrix_sub_le {S : Type*} [Fintype S] [Dec
   have hcoeff_nn : 0 ≤ ((2 : ℝ) ^ d - 1) * lam * √(Fintype.card S) := by positivity
   simpa only [mul_assoc] using mul_le_mul_of_nonneg_left hprod_le hcoeff_nn
 
+private theorem nonempty_cutConfig {L k : ℕ} (hk1 : 1 ≤ k) : Nonempty (CutConfig L k) :=
+  ⟨⟨⟨0, hk1⟩, ⟨Fin.elim0, fun i => i.elim0⟩⟩⟩
+
 /-- Decomposing the `[0, L)` interval matrix of `base.richardsonINW hk T` as a sum over
 cutpoint configurations of Cayley-tower-averaged slot-matrix products. -/
 private theorem intervalMatrix_richardsonINW_eq_sum {S : Type*} [Fintype S] [DecidableEq S]
@@ -739,7 +741,7 @@ private theorem intervalMatrix_richardsonINW_eq_sum {S : Type*} [Fintype S] [Dec
         finMatProd (fun q : Fin (2 ^ d) =>
           richardsonSlotMatrix base P cfg q (cayleyTowerEval T v q)) s t := by
   have hcard_pos : (0 : ℝ) < Fintype.card (CutConfig L k) := by
-    have : Nonempty (CutConfig L k) := ⟨⟨⟨0, hk1⟩, ⟨Fin.elim0, fun i => i.elim0⟩⟩⟩
+    have : Nonempty (CutConfig L k) := nonempty_cutConfig hk1
     exact Nat.cast_pos.mpr Fintype.card_pos
   change 𝔼 p : CutConfig L k × BitString (s₀ + 2 + 2 * m * d),
       richardsonCombinedWeight hk base p.fst (cayleyTowerEval T p.snd) *
@@ -886,8 +888,8 @@ theorem WeightedPRG.l1Weight_richardsonINW_le (hk1 : 1 ≤ k) (hk : k ≤ 2 ^ d)
     {Winf : ℝ} (hWinf1 : 1 ≤ Winf) (hbaseW : ∀ y, |base.weight y| ≤ Winf) :
     (base.richardsonINW hk T).l1Weight ≤
       (Fintype.card (CutConfig L k) : ℝ) * (2 : ℝ) ^ (k - 1) * Winf ^ k := by
-  have hne : Nonempty (CutConfig L k × BitString (s₀ + 2 + 2 * m * d)) :=
-    ⟨⟨⟨⟨0, hk1⟩, ⟨Fin.elim0, fun i => i.elim0⟩⟩, fun _ => false⟩⟩
+  have : Nonempty (CutConfig L k) := nonempty_cutConfig hk1
+  have hne : Nonempty (CutConfig L k × BitString (s₀ + 2 + 2 * m * d)) := inferInstance
   have hpt : ∀ p : CutConfig L k × BitString (s₀ + 2 + 2 * m * d),
       |(base.richardsonINW hk T).weight p| ≤
         (Fintype.card (CutConfig L k) : ℝ) * (2 : ℝ) ^ (k - 1) * Winf ^ k := by
