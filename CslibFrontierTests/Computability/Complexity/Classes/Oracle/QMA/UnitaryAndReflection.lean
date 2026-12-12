@@ -183,76 +183,29 @@ example :
       QMAWithUnitaryOracle oneQubitReflectionOracle encBits :=
   unitaryMarkedLanguage_mem_QMAWithUnitaryOracle isReflectionOracle_oneQubit
 
--- Ordinary-import checks for exposed `markedStateVerifier` definitions (`rfl`) and public width,
--- witness-length, arity-indexed query-count, forward-only, and evaluation-bridge specifications.
+-- Ordinary-import client witness (#14272): casts a concrete `ψ : Qubits 2` via
+-- `markedStateVerifier_witnessLength 2` to supply to `markedStateVerifier_acceptProb_no_of_one`,
+-- alongside boundary `width`/`queryCountAt` (`ℓ = 0`, `ℓ = 2`) and forward-only checks.
 example :
     (markedStateVerifier.description 0).width = 1 ∧
     (markedStateVerifier.description 2).width = 9 ∧
-    (markedStateVerifier.description 0).witnessLength = 0 ∧
-    (markedStateVerifier.description 2).witnessLength = 2 ∧
-    (markedStateVerifier.description 0).instructions = [] ∧
-    (markedStateVerifier.description 2).instructions = markedVerifierInstructions 2 ∧
-    witnessWireList 2 = [2, 3] ∧
-    finishCheckCodes 2 =
-      ⟨false, 8, [6, 7]⟩ :: GateCode.swapWireCodes 0 8 :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-example :
-    (markedStateVerifier.description 2).instructions =
-      (GateCode.checkAllTrueCodes 4 2).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
-        hadamardTestCodes 7 [2, 3] ++
-        (⟨false, 8, [6, 7]⟩ :: GateCode.swapWireCodes 0 8).map
-          (fun g => UnitaryOracleGateCode.gate (false, g)) ∧
+    (markedStateVerifier.description 0).instructions.queryCountAt 0 = 0 ∧
     (markedStateVerifier.description 2).instructions.queryCountAt 2 = 1 ∧
     (markedStateVerifier.description 2).instructions.queryCountAt 1 = 0 ∧
-    (markedStateVerifier.description 0).instructions.queryCountAt 0 = 0 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · unfold markedStateVerifier markedVerifierDesc markedVerifierInstructions finishCheckCodes
-      witnessWireList
-    rfl
-  · simp [markedStateVerifier_queryCountAt]
-  · simp [markedStateVerifier_queryCountAt]
-  · simp [markedStateVerifier_queryCountAt]
-
-example (ℓ : ℕ) :
-    (markedStateVerifier.description 0).width = 1 ∧
-    (markedStateVerifier.description (ℓ + 1)).width =
-      3 * (markedStateVerifier.description (ℓ + 1)).witnessLength + 3 := by
-  refine ⟨?_, ?_⟩
-  · simp [markedStateVerifier_width]
-  · rw [markedStateVerifier_width, markedStateVerifier_witnessLength, ite_eq_right (by omega)]
-
-example {ℓ : ℕ} {q : UnitaryOracleQueryCode}
-    (hq : UnitaryOracleGateCode.query q ∈ (markedStateVerifier.description ℓ).instructions) :
-    q.inv = false ∧ 1 ≤ (markedStateVerifier.description ℓ).width := by
-  refine ⟨markedStateVerifier_query_inv hq, ?_⟩
-  rw [markedStateVerifier_width]
-  split_ifs <;> omega
-
-example (U : UnitaryOracle) (x : List Bool) (hx : 1 ≤ x.length)
-    (w : Qubits (markedStateVerifier.description x.length).witnessLength) :
-    let n := x.length
-    let W := 3 * n + 3
-    let e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
-    let ψ : Qubits n :=
-      WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength x.length))
-    let s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (2 * n) n) (inputState W x)
-    measureProb
-        ((UnitaryOracleCircuit.toCircuit W U (markedVerifierInstructions n)).eval
-          (embedState e (inputState W x) ψ))
-        (accepting W) =
-      measureProb
-        ((Circuit.ofCodes W (finishCheckCodes n)).eval
-          ((UnitaryOracleCircuit.toCircuit W U
-              (hadamardTestCodes (3 * n + 1) (witnessWireList n))).eval
-            (embedState e s₁ ψ)))
-        (accepting W) := by
-  dsimp only
-  rw [← markedStateVerifier_acceptProb_eq_of_pos U x hx w,
-    markedStateVerifier_acceptProb_pos_eq U x hx w]
-
-example (ℓ : ℕ) : (markedVerifierDesc ℓ).WellFormed ℓ :=
-  markedVerifierDesc_wellFormed ℓ
+    (∀ q, UnitaryOracleGateCode.query q ∈ (markedStateVerifier.description 2).instructions →
+      q.inv = false) ∧
+    (let ψ : Qubits 2 := phaseState fun _ => false
+    let w : Qubits (markedStateVerifier.description 2).witnessLength :=
+      WithLp.toLp 2 fun z => ψ.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength 2).symm)
+    markedStateVerifier.acceptProb oneQubitReflectionOracle [true, true] w = 0) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, fun _ hq => markedStateVerifier_query_inv hq, ?_⟩
+  · simp only [markedStateVerifier_width]; decide
+  · simp only [markedStateVerifier_width]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · exact markedStateVerifier_acceptProb_no_of_one [true, true]
+      (plantReflection_ne _ _ _ (by decide)) _
 
 end CslibFrontierTests.OracleQMAMarkedVerifier
 

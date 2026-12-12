@@ -39,28 +39,23 @@ unit witness state.
 
 ## Main definitions
 
-* `Cslib.Quantum.finishCheckCodes`, `Cslib.Quantum.witnessWireList`,
-  `Cslib.Quantum.markedVerifierInstructions`, `Cslib.Quantum.markedVerifierDesc`: circuit building
-  blocks for the 1-query Hadamard-test marked-state verifier.
 * `Cslib.Quantum.markedStateVerifier`: the polynomial-time uniform 1-query `QMA^U` verifier family.
 
 ## Main results
 
-* `Cslib.Quantum.markedVerifierDesc_wellFormed`: well-formedness of `markedVerifierDesc ℓ`.
-* `Cslib.Quantum.markedStateVerifier_width`,
-  `Cslib.Quantum.markedStateVerifier_witnessLength`: register width and witness-length
-  specifications for `markedStateVerifier`.
 * `Cslib.Quantum.markedStateVerifier_query_inv`,
   `Cslib.Quantum.markedStateVerifier_queryCount`,
-  `Cslib.Quantum.markedStateVerifier_queryCountAt`: forward-only (`q.inv = false`) query-arity
-  specification (`1` query for `ℓ ≥ 1`, `0` queries for `ℓ = 0`).
-* `Cslib.Quantum.markedStateVerifier_acceptProb_eq_of_pos`,
-  `Cslib.Quantum.markedStateVerifier_acceptProb_pos_eq`,
-  `Cslib.Quantum.markedStateVerifier_acceptProb_yes`,
-  `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_one`,
-  `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_not_all_true`,
-  `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_not_mem`: circuit evaluation bridges,
-  exact completeness `1`, and exact soundness `0`.
+  `Cslib.Quantum.markedStateVerifier_queryCountAt`: forward-only (`q.inv = false`), total (`1` for
+  `ℓ ≥ 1`, `0` for `ℓ = 0`), and arity-`m` (`1` when `ℓ ≠ 0 ∧ m = ℓ`, `0` otherwise) query
+  specifications.
+* `Cslib.Quantum.markedStateVerifier_acceptProb_yes`: exact completeness `1` on `1^n` when
+  `U n = reflectGate ψ hψ`.
+* `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_one`: exact soundness `0` on any input `x`
+  when `U x.length = 1`.
+* `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_not_all_true`: exact soundness `0` on any
+  input not of the form `1^n` (`n ≥ 1`).
+* `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_not_mem`: exact soundness `0` on every
+  non-member `x ∉ unitaryMarkedLanguage U`.
 * `Cslib.Complexity.unitaryMarkedLanguage_mem_QMAWithUnitaryOracle`:
   `IsReflectionOracle U → unitaryMarkedLanguage U ∈ QMAWithUnitaryOracle U encBits`.
 
@@ -80,22 +75,22 @@ open Finset Matrix Turing.MultiTapeTM
 
 /-- Classical suffix gates XORing `qubit (3 * n) ∧ qubit (3 * n + 1)` into ancilla `3 * n + 2`
 (computing AND when `3 * n + 2` starts in `false`) and swapping into output qubit `0`. -/
-@[expose] def finishCheckCodes (n : ℕ) : List GateCode :=
+private def finishCheckCodes (n : ℕ) : List GateCode :=
   ⟨false, 3 * n + 2, [3 * n, 3 * n + 1]⟩ :: GateCode.swapWireCodes 0 (3 * n + 2)
 
 /-- Ordered list of `n` witness qubit indices `[n, …, 2 * n - 1]` (or `[]` when `n = 0`). -/
-@[expose] def witnessWireList (n : ℕ) : List ℕ :=
+private def witnessWireList (n : ℕ) : List ℕ :=
   (List.range n).map (· + n)
 
 /-- Full 1-query Hadamard-test unitary-oracle instruction list for input length `n` (used by
 `markedVerifierDesc` for `n ≥ 1`; `n = 0` uses `[]`). -/
-@[expose] def markedVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
+private def markedVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
   (GateCode.checkAllTrueCodes (2 * n) n).map (fun g => .gate (false, g)) ++
     hadamardTestCodes (3 * n + 1) (witnessWireList n) ++
     (finishCheckCodes n).map (fun g => .gate (false, g))
 
 /-- Circuit description for `markedStateVerifier` at input length `ℓ`. -/
-@[expose] def markedVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
+private def markedVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
   if ℓ = 0 then
     { width := 1, witnessLength := 0, instructions := [] }
   else
@@ -126,8 +121,7 @@ private theorem witnessWireList_wellFormed (n : ℕ) :
     rw [List.mem_range] at hi
     omega
 
-/-- Well-formedness of `markedVerifierDesc ℓ` on `ℓ` input qubits. -/
-theorem markedVerifierDesc_wellFormed (ℓ : ℕ) : (markedVerifierDesc ℓ).WellFormed ℓ := by
+private theorem markedVerifierDesc_wellFormed (ℓ : ℕ) : (markedVerifierDesc ℓ).WellFormed ℓ := by
   unfold markedVerifierDesc
   split_ifs with h0
   · subst h0
@@ -145,7 +139,7 @@ theorem markedVerifierDesc_wellFormed (ℓ : ℕ) : (markedVerifierDesc ℓ).Wel
 
 /-- **The 1-query polynomial-time uniform `QMA^U` verifier family** for
 `unitaryMarkedLanguage U` [Aaronson and Kuperberg][AaronsonKuperberg2007], Section 3. -/
-@[expose] def markedStateVerifier : UniformUnitaryOracleVerifierFamily where
+def markedStateVerifier : UniformUnitaryOracleVerifierFamily where
   description := markedVerifierDesc
   computableInPolyTime_description := by
     open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
@@ -182,13 +176,17 @@ theorem markedVerifierDesc_wellFormed (ℓ : ℕ) : (markedVerifierDesc ℓ).Wel
     exact ComputableInPolyTime.ite_decide hcond (.const _) (by fun_prop)
   wellFormed := markedVerifierDesc_wellFormed
 
-private theorem countP_map_gate_eq_zero (p : UnitaryOracleGateCode → Bool)
-    (hp : ∀ c, p (.gate c) = false) (l : List GateCode) :
-    (l.map fun g => UnitaryOracleGateCode.gate (false, g)).countP p = 0 := by
-  rw [List.countP_eq_zero]
-  intro g hg
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg
-  exact Bool.eq_false_iff.mp (hp _)
+private theorem countP_markedVerifierInstructions (n : ℕ) (p : UnitaryOracleGateCode → Bool)
+    (hp : ∀ c, p (.gate c) = false) :
+    (markedVerifierInstructions n).countP p =
+      if p (.query ⟨false, some (3 * n + 1), witnessWireList n⟩) then 1 else 0 := by
+  unfold markedVerifierInstructions hadamardTestCodes
+  rw [List.countP_append, List.countP_append,
+    UnitaryOracleCircuit.countP_map_gateCode_eq_zero p hp,
+    UnitaryOracleCircuit.countP_map_gateCode_eq_zero p hp,
+    zero_add, add_zero,
+    List.countP_cons, List.countP_cons, List.countP_cons, List.countP_nil]
+  simp [hp]
 
 /-- Register width of `markedStateVerifier` at input length `ℓ`: `1` for `ℓ = 0`, and `3 * ℓ + 3`
 for `ℓ ≠ 0`. -/
@@ -213,9 +211,6 @@ theorem markedStateVerifier_query_inv {ℓ : ℕ} {q : UnitaryOracleQueryCode}
     (hq : UnitaryOracleGateCode.query q ∈ (markedStateVerifier.description ℓ).instructions) :
     q.inv = false := by
   change UnitaryOracleGateCode.query q ∈ (markedVerifierDesc ℓ).instructions at hq
-  have hnot_gate : ∀ l : List GateCode,
-      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate (false, g)) :=
-    fun l h => by obtain ⟨_, _, heq⟩ := List.mem_map.mp h; cases heq
   unfold markedVerifierDesc at hq
   split_ifs at hq with h0
   · cases hq
@@ -223,13 +218,13 @@ theorem markedStateVerifier_query_inv {ℓ : ℕ} {q : UnitaryOracleQueryCode}
     unfold markedVerifierInstructions hadamardTestCodes at hq
     rcases List.mem_append.mp hq with h1 | h2
     · rcases List.mem_append.mp h1 with h1a | h1b
-      · exact absurd h1a (hnot_gate _)
+      · exact absurd h1a (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at h1b
         rcases h1b with hq1 | hq2 | hq3
         · cases hq1
         · cases hq2; rfl
         · cases hq3
-    · exact absurd h2 (hnot_gate _)
+    · exact absurd h2 (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
 
 /-- `markedStateVerifier` makes `0` queries on empty inputs and `1` query on every input of
 length `ℓ ≥ 1`. -/
@@ -239,12 +234,8 @@ theorem markedStateVerifier_queryCount (ℓ : ℕ) :
   unfold markedVerifierDesc
   split_ifs with h0
   · rfl
-  · dsimp only
-    unfold markedVerifierInstructions hadamardTestCodes UnitaryOracleCircuit.queryCount
-    rw [List.countP_append, List.countP_append,
-      countP_map_gate_eq_zero _ (fun _ => rfl),
-      countP_map_gate_eq_zero _ (fun _ => rfl)]
-    rfl
+  · simpa [UnitaryOracleCircuit.queryCount, UnitaryOracleGateCode.isQuery] using
+      countP_markedVerifierInstructions ℓ UnitaryOracleGateCode.isQuery fun _ => rfl
 
 /-- Number of arity-`m` oracle queries made by `markedStateVerifier` at input length `ℓ`: `1`
 when `ℓ ≠ 0 ∧ m = ℓ`, and `0` otherwise. -/
@@ -256,17 +247,9 @@ theorem markedStateVerifier_queryCountAt (ℓ m : ℕ) :
   by_cases h0 : ℓ = 0
   · subst h0; rfl
   · simp only [h0, ↓reduceIte, ne_eq, not_false_eq_true, true_and]
-    rw [markedVerifierInstructions, hadamardTestCodes, UnitaryOracleCircuit.queryCountAt,
-      List.countP_append, List.countP_append,
-      countP_map_gate_eq_zero (UnitaryOracleGateCode.isQueryAt m) (fun _ => rfl),
-      countP_map_gate_eq_zero (UnitaryOracleGateCode.isQueryAt m) (fun _ => rfl),
-      zero_add, add_zero,
-      List.countP_cons, List.countP_cons, List.countP_cons, List.countP_nil]
-    simp only [UnitaryOracleGateCode.isQueryAt, witnessWireList, List.length_map,
-      List.length_range, Nat.zero_add, Nat.add_zero, Bool.false_eq_true, ↓reduceIte]
-    by_cases hm : m = ℓ
-    · subst hm; simp only [decide_true, ↓reduceIte]
-    · simp only [hm, Ne.symm hm, decide_false, Bool.false_eq_true, ↓reduceIte]
+    rw [UnitaryOracleCircuit.queryCountAt,
+      countP_markedVerifierInstructions ℓ (UnitaryOracleGateCode.isQueryAt m) fun _ => rfl]
+    simp [UnitaryOracleGateCode.isQueryAt, witnessWireList, eq_comm]
 
 /-! ### Exact classical prefix and suffix semantics -/
 
@@ -398,9 +381,7 @@ private theorem eval_markedHadamardTest {n : ℕ} (U : UnitaryOracle)
     (fun i => by simp [e, witnessWireList]) s₁ hs₁k ψ ψ'
     (by rw [eval_place_embedState, hU])
 
-/-- Circuit-level evaluation bridge for `markedStateVerifier` on nonempty inputs `x` in terms of
-`markedVerifierInstructions`. -/
-theorem markedStateVerifier_acceptProb_eq_of_pos (U : UnitaryOracle)
+private theorem markedStateVerifier_acceptProb_eq_of_pos (U : UnitaryOracle)
     (x : List Bool) (hx : 1 ≤ x.length)
     (w : Qubits (markedStateVerifier.description x.length).witnessLength) :
     let n := x.length
@@ -499,9 +480,7 @@ theorem markedStateVerifier_acceptProb_yes {n : ℕ} (hn : 1 ≤ n) {U : Unitary
       Function.update_of_ne (Fin.ne_of_val_ne (by dsimp [k]; omega)),
       ← readBit_of_lt s₁ (by omega), h3n2]
 
-/-- Stage-decomposed evaluation bridge for `markedStateVerifier` on nonempty inputs `x`, separating
-classical prefix, `hadamardTestCodes`, and `finishCheckCodes`. -/
-theorem markedStateVerifier_acceptProb_pos_eq (U : UnitaryOracle) (x : List Bool)
+private theorem markedStateVerifier_acceptProb_pos_eq (U : UnitaryOracle) (x : List Bool)
     (hx : 1 ≤ x.length)
     (w : Qubits (markedStateVerifier.description x.length).witnessLength) :
     let n := x.length
