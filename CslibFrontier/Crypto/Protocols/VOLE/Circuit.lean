@@ -350,11 +350,11 @@ theorem circuitCheck_complete :
       (do
         let c ← voleIdealDist F (((p + k) + C.size) + 1)
         let r ← PMF.uniformOfFintype (CircuitMulGate C → F)
-        return (((voleCommitWitness (circuitTrace C x w) (Fin.init c.u),
+        return ⟨((voleCommitWitness (circuitTrace C x w) (Fin.init c.u),
           circuitLinearCoeffs C *ᵥ Fin.init c.v),
           (r, (maskedMulCheckReply (fun i => circuitMulInput C i 0)
             (fun i => circuitMulInput C i 1) (circuitMulOutput C)
-            (circuitTrace C x w) c.u c.v r, ()))), some (), ((), ()))) := by
+            (circuitTrace C x w) c.u c.v r, ()))), some (), ((), ())⟩) := by
     simp only [World.eval, Reduction.run, Verifier.execute, circuitCheck_output]
     simp only [interp_norm, pmf_norm, circuitCheck, liftProver, runStrategy, circuitCheckSpec,
       threeMoveSpec, voleWorld, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
@@ -418,9 +418,9 @@ theorem circuitCheck_eval_execute (C : Circuit (arithSignature F) (p + k) m)
         let response ← senderLaw (next r)
         let (reply, result) ← senderLaw response
         let delta ← PMF.uniformOfFintype F
-        return ((first, (r, (reply, ()))),
+        return ⟨(first, (r, (reply, ()))),
           (if circuitVerify C statement (voleSample u v delta).receiverView first r reply
-            then some () else none), result)) := by
+            then some () else none), result⟩) := by
   rw [voleWorld_eval]
   simp only [voleIdealDist, pmf_norm]
   congr 1 with u : 1
@@ -750,7 +750,7 @@ accepts (`verOut = some ()`). -/
     (adv : VOLECircuitAdv F C α) : Game :=
   ((voleWorld F (((p + k) + C.size) + 1)).eval
     ((circuitCheck C).verifier.execute adv.statement adv.prover)).map
-      fun (_, verOut, _) => decide (verOut = some ())
+      fun r => decide (r.output = some ())
 
 /-- Exact mixture bound `1 / |F| + (1 - 1 / |F|) * (2 / |F|)` for `voleCircuitCheckGame` on any
 unsatisfiable circuit statement. -/
@@ -765,8 +765,8 @@ theorem succProbability_voleCircuitCheckGame_le_mixture {F : Type} [Field F] [Fi
   have hle : (voleCircuitCheckGame C adv) true ≤
       (Fintype.card F : ℝ≥0∞)⁻¹ + (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (2 / Fintype.card F) := by
     rw [voleCircuitCheckGame, Cslib.Probability.PMF.map_decide_apply_true]
-    exact (MeasureTheory.measure_mono fun ⟨_, verOut, _⟩ hr => ⟨(), Set.mem_univ (), hr⟩).trans
-      (circuitCheck_sound C adv.statement hfalse α adv.prover)
+    refine (MeasureTheory.measure_mono ?_).trans (circuitCheck_sound C _ hfalse α adv.prover)
+    exact fun _ hr => ⟨(), Set.mem_univ (), hr⟩
   ennreal_to_nnreal [Game.succProbability, ENNReal.toNNReal_sub] using hle
 
 /-- Simpler `3 / |F|` circuit soundness bound independent of `C.size`. -/

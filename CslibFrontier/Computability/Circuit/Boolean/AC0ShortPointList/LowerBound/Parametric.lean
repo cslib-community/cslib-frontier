@@ -122,8 +122,6 @@ structure LowerBoundParams (n d s b D₀ t : ℕ) (p : ℝ) : Prop where
   width_le : b ≤ s
   /-- Difference-multiplicity threshold `D₀ ≥ 1`. -/
   diffMult_pos : 1 ≤ D₀
-  /-- Moment order `t ≥ 1` for the Toeplitz kernel bound. -/
-  moment_pos : 1 ≤ t
   /-- Stage-1 switching condition ensuring `s` free coordinates remain after `d - 3` rounds. -/
   stage1_cond : s * (16 * s + 1) ^ (d - 3) ≤ (2 * (n / 4)) / 17
   /-- Positive Stage-2 survival probability `p > 0`. -/
@@ -843,7 +841,7 @@ private theorem exists_good_triple_of_four_bounds {a : ℕ}
 `z`-strings of fraction `≤ 1 / 100` outside which every width-`b` CNF has correlation
 `≤ 2 ^ (-r / 30)`. -/
 private theorem exists_badZ_of_goodGeom {a b D₀ t r : ℕ} {m : ℝ}
-    (ht : 1 ≤ t) (hm_ge : 20000 ≤ m) (hr_ge : 1250 ≤ r) (hr_le : (r : ℝ) ≤ m / 4)
+    (hm_ge : 20000 ≤ m) (hr_le : (r : ℝ) ≤ m / 4)
     (hr_gt : m / 4 - 1 < (r : ℝ)) (ht4 : 4 * t ≤ r) (htD : t * (2 * D₀) ≤ r)
     (hbad_z : (2 : ℝ) ^ (6 * r * pointListBound b (6 * r)) * ((t : ℝ) + 1) *
       (2 : ℝ) ^ (-((t : ℝ) * (r : ℝ)) / 8) ≤ 1 / 100)
@@ -866,7 +864,7 @@ private theorem exists_badZ_of_goodGeom {a b D₀ t r : ℕ} {m : ℝ}
     exact_mod_cast (show ((#(freeX ρ) + #(freeY ρ) : ℕ) : ℝ) ≤ ((6 * r : ℕ) : ℝ) by
       cast_linarith)
   obtain ⟨Bad, hBad_card, hBad_corr⟩ :=
-    exists_bad_z_widthCNF_le ht hrx hry (by omega) hmfree ht4 (htD.trans hry) hG.diffMult_le
+    exists_bad_z_widthCNF_le hrx hry hmfree ht4 (htD.trans hry) hG.diffMult_le
   refine ⟨Bad, hBad_card.trans (le_trans ?_ hbad_z), hBad_corr⟩
   have hL_le : pointListBound b #ρ.free ≤ pointListBound b (6 * r) :=
     Nat.mul_le_mul_left _ (Nat.add_le_add_right
@@ -1101,11 +1099,11 @@ theorem size_ge_of_computes_goldreichTal_params {n d s b D₀ t : ℕ} {p : ℝ}
       (if ¬ GoodGeom m D₀ (mergePA ρ₁ ρ₂) then μ_tot z ρ₁ ρ₂ else 0) ≤ 1 / 100 :=
     sum_prodMeasure_le_of_forall_z W hWpos (fun _ ρ₁ ρ₂ => ¬ GoodGeom m D₀ (mergePA ρ₁ ρ₂))
       fun _ => (div_le_iff₀ hWpos).1
-        (joint_prob_not_goodGeom_le ha (by omega) hN_le
+        (joint_prob_not_goodGeom_le ha hN_le
           hp.diffMult_pos hp0.le hp1 hp.expectedFree_ge hp.diffMult_sq hp.diffMult_pow)
   -- Event 3: good geometry holds, but `z` lies in the bad-correlation set `BadZ` (`≤ 1 / 100`).
   have hGood_bad (ρ : PartialAssignment (Fin (2 * a))) (hG : GoodGeom m D₀ ρ) :=
-    exists_badZ_of_goodGeom hp.moment_pos hp.expectedFree_ge hr_ge (Nat.floor_le (by positivity))
+    exists_badZ_of_goodGeom hp.expectedFree_ge (Nat.floor_le (by positivity))
       (by linarith [Nat.lt_floor_add_one (m / 4)]) hp.four_mul_moment_le
       hp.moment_mul_diffMult_le hp.badZ_tail hG
   let BadZ (ρ : PartialAssignment (Fin (2 * a))) : Finset (BitString (2 * a)) :=

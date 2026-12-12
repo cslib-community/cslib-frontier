@@ -176,4 +176,11 @@ example : List.ofFn (fun _ : Fin (edgeCount 3) => false) ∉ largeCliqueWords fu
   obtain ⟨u, hu, v, hv, huv⟩ := Finset.one_lt_card.1 (show 1 < T.card by omega)
   exact h hu hv huv
 
+/-- Ordinary-`import` unfolding and `mem_largeCliqueWords_iff` off triangular word lengths (`2`). -/
+example (k : ℕ → ℕ) :
+    ([false, false] ∈ largeCliqueWords k ↔ [true, true] ∈ edgeWords k) ∧
+    (largeCliqueWords k = {w | w.map (!·) ∈ edgeWords k}) := by
+  refine ⟨?_, rfl⟩
+  simp [mem_largeCliqueWords_iff]
+
 end CslibFrontierTests.LocalityUpperBounds

@@ -125,43 +125,6 @@ private theorem exists_hard_formula {d m : ℕ} (hm : 0 < m)
   rw [← Bool.not_eq_true]
   exact fun hsat => hnoW ⟨e, he, hunsat, W, hWd, hWl, (hiff x e hunsat _).2 hsat⟩
 
-/-- **The code length of a witness fits below `2 ^ Nat.nthRoot r n`**: for `0 < r`, if a variable
-count is at most a polynomial in `n` and a size is at most `c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n`,
-then a quasi-polynomial of degree `k₀` in their sum is eventually at most `2 ^ Nat.nthRoot r n`. -/
-private theorem eventually_two_pow_log_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r)
-    (c₀ k₀ a c k : ℕ) :
-    ∀ᶠ n : ℕ in atTop, ∀ V S : ℕ, V ≤ a * (n + 1) ^ k →
-      S ≤ c * 2 ^ Nat.nthRoot ((k₀ + 1) * r) n →
-      2 ^ (c₀ * (Nat.log 2 (V + S) + 1) ^ k₀) ≤ 2 ^ Nat.nthRoot r n := by
-  have hR : 0 < (k₀ + 1) * r := Nat.mul_pos (Nat.succ_pos _) hr
-  filter_upwards [Nat.eventually_mul_pow_le_two_pow_nthRoot hR 1 k,
-    eventually_ge_atTop ((a + c + 1 + c₀ * 2 ^ k₀) ^ ((k₀ + 1) * r))] with n hpoly hn V S hV hS
-  have htn : Nat.nthRoot ((k₀ + 1) * r) n ^ ((k₀ + 1) * r) ≤ n :=
-    Nat.pow_nthRoot_le_iff.2 (Or.inl hR.ne')
-  have hMt : a + c + 1 + c₀ * 2 ^ k₀ ≤ Nat.nthRoot ((k₀ + 1) * r) n :=
-    (Nat.le_nthRoot_iff hR.ne').2 hn
-  generalize Nat.nthRoot ((k₀ + 1) * r) n = t at hpoly hS htn hMt
-  have hsum : V + S ≤ 2 ^ (a + c + t) := by
-    rw [pow_add]
-    calc V + S ≤ a * 2 ^ t + c * 2 ^ t :=
-          Nat.add_le_add (hV.trans (Nat.mul_le_mul_left _ (by simpa using hpoly))) hS
-      _ = (a + c) * 2 ^ t := (Nat.add_mul _ _ _).symm
-      _ ≤ 2 ^ (a + c) * 2 ^ t := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-  have hlog : Nat.log 2 (V + S) + 1 ≤ 2 * t := by
-    have := (Nat.log_mono_right (b := 2) hsum).trans (Nat.log_pow (by norm_num) _).le
-    omega
-  have hexp : c₀ * (Nat.log 2 (V + S) + 1) ^ k₀ ≤ t ^ (k₀ + 1) :=
-    calc c₀ * (Nat.log 2 (V + S) + 1) ^ k₀ ≤ c₀ * (2 * t) ^ k₀ :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog _)
-      _ = c₀ * 2 ^ k₀ * t ^ k₀ := by rw [mul_pow, mul_assoc]
-      _ ≤ t * t ^ k₀ := Nat.mul_le_mul_right _ (by omega)
-      _ = t ^ (k₀ + 1) := (pow_succ' _ _).symm
-  refine Nat.pow_le_pow_right (by norm_num) ((Nat.le_nthRoot_iff hr.ne').2 ?_)
-  calc (c₀ * (Nat.log 2 (V + S) + 1) ^ k₀) ^ r
-      ≤ (t ^ (k₀ + 1)) ^ r := Nat.pow_le_pow_left hexp r
-    _ = t ^ ((k₀ + 1) * r) := (pow_mul _ _ _).symm
-    _ ≤ n := htn
-
 /-- **A hard language with hard formulas for De Morgan witnesses** ([Williams2014], proof of
 Theorems 1.1 and 1.2): if `circuitEvalLanguage` has `AC⁰[m]` circuits of depth `d` and
 quasi-polynomial size, then for some `r > 0` there is a language `H` in `NTIME (2 ^ n)` with a
@@ -207,7 +170,7 @@ public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 0 < m) {s : ℕ �
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
   refine ⟨(k₀ + 1) * r_w, H, R, Nat.mul_pos (Nat.succ_pos _) hrw, hH, fun c N₀ => ?_⟩
   obtain ⟨N₁, hN₁⟩ := eventually_atTop.1
-    (eventually_two_pow_log_pow_le_two_pow_nthRoot hrw c₀ k₀ cr c kr)
+    (Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot hrw c₀ k₀ cr c kr)
   obtain ⟨x, hxH, hx, hno⟩ := hhard (max N₀ N₁)
   refine ⟨x, hxH, (le_max_left _ _).trans hx, fun C hCs => ?_⟩
   obtain ⟨W, hWc, hWd, hWl⟩ := hW C

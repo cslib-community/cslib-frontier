@@ -11,8 +11,6 @@ public import CslibFrontier.Logics.FirstOrder.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 public import CslibFrontier.Logics.FirstOrder.Reduction.Nontrivial
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.SetTheory.Cardinal.NatCard
-import Mathlib.Tactic.FinCases
 
 /-!
 # The order-free first-order interpretation from SAT to independent set
@@ -69,9 +67,9 @@ classes remain a separate development; definability of the target classes is pro
 * [N. Immerman, *Descriptive Complexity*][Immerman1999]
 -/
 
-@[expose] public section
+public section
 
-universe u v w
+universe w
 
 open FirstOrder Language Structure CategoryTheory
 
@@ -148,8 +146,6 @@ independent-set yes-instance. -/
 theorem not_reduces_SAT_IndependentSet : ¬Reduces SAT.{w} sizedGraph.IndependentSet.{w} := by
   rintro ⟨ι, _, I, hI⟩
   let : cnf.Structure PUnit.{w + 1} := { RelMap := fun _ _ => False }
-  have : Subsingleton (I.Model PUnit.{w + 1}) :=
-    ⟨fun x y => Interpretation.Model.ext (Subsingleton.elim _ _)⟩
   have : Finite (Bundled.of (c := cnf.Structure) PUnit.{w + 1}) :=
     inferInstanceAs (Finite PUnit.{w + 1})
   have hsat := (hI (Bundled.of PUnit.{w + 1})).2
@@ -168,12 +164,17 @@ inductive OccurrenceTag : Type
   | sizeV
   deriving DecidableEq
 
-/-- There are finitely many vertex tags in `OccurrenceTag`. -/
-instance : Finite OccurrenceTag := by
-  refine Finite.of_injective (β := Option Bool)
-    (fun | .occ b => some b | .sizeV => none) ?_
+private def OccurrenceTag.toOption : OccurrenceTag → Option Bool
+  | .occ b => some b
+  | .sizeV => none
+
+private theorem OccurrenceTag.toOption_injective : Function.Injective OccurrenceTag.toOption := by
   intro a b h
-  cases a <;> cases b <;> simp_all
+  cases a <;> cases b <;> simp_all [OccurrenceTag.toOption]
+
+/-- There are finitely many vertex tags in `OccurrenceTag`. -/
+instance : Finite OccurrenceTag :=
+  Finite.of_injective OccurrenceTag.toOption OccurrenceTag.toOption_injective
 
 /-- The coordinates of the vertices: the clause and the variable of an occurrence, and the clause
 of a size vertex. -/
@@ -256,23 +257,38 @@ private def vertexClause : independentSetInterpretation.Model M → M
   | ⟨.occ _, d, _⟩ => d 0
   | ⟨.sizeV, d, _⟩ => d 0
 
+/-- Every `sizeV` vertex equals `sizeVertex` of its clause coordinate. -/
+private theorem sizeV_eq_sizeVertex (d : Fin 1 → M) (hd) :
+    (⟨.sizeV, d, hd⟩ : independentSetInterpretation.Model M) = sizeVertex (d 0) :=
+  Model.ext_toSigma (Sigma.ext rfl (heq_of_eq (funext fun (i : Fin 1) => by
+    obtain rfl : i = 0 := Subsingleton.elim _ _
+    rfl)))
+
 /-- Two occurrences in the same clause are adjacent. -/
 private theorem occEdge_of_clause_eq {b b' : Bool} {d d' : Fin 2 → M} {hd hd'} (h : d 0 = d' 0) :
     OccEdge (⟨.occ b, d, hd⟩ : independentSetInterpretation.Model M) ⟨.occ b', d', hd'⟩ := by
+  have hcomp : ∀ j i : Fin 2, (![some 0, none] : Fin 2 → Option (Fin 2)) j = some i → d' j = d i :=
+    fun j i hj => by
+      rcases j with ⟨_ | _ | _, hj'⟩
+      · exact Option.some.inj hj ▸ h.symm
+      · exact nomatch hj
+      · omega
   by_cases hb : b' = b
   · subst hb
-    exact ⟨_, List.mem_cons_self, formula_realize_top, d', rfl, fun j i hj => by
-      fin_cases j <;> cases hj; exact h.symm⟩
+    exact ⟨_, List.mem_cons_self, formula_realize_top, d', rfl, hcomp⟩
   · have hb' : b' = !b := by cases b <;> cases b' <;> simp_all
     subst hb'
-    exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, d', rfl,
-      fun j i hj => by fin_cases j <;> cases hj; exact h.symm⟩
+    exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, formula_realize_top, d', rfl, hcomp⟩
 
 /-- Occurrences of complementary literals are adjacent. -/
 private theorem occEdge_of_complementary {b : Bool} {d d' : Fin 2 → M} {hd hd'} (h : d 1 = d' 1) :
     OccEdge (⟨.occ b, d, hd⟩ : independentSetInterpretation.Model M) ⟨.occ (!b), d', hd'⟩ :=
   ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self),
-    formula_realize_top, d', rfl, fun j i hj => by fin_cases j <;> cases hj; exact h.symm⟩
+    formula_realize_top, d', rfl, fun j i hj => by
+      rcases j with ⟨_ | _ | _, hj'⟩
+      · exact nomatch hj
+      · exact Option.some.inj hj ▸ h.symm
+      · omega⟩
 
 /-- The edges between occurrences join occurrences in the same clause or of complementary
 literals. -/
@@ -296,9 +312,7 @@ private theorem ncard_size :
       right_inv := fun _ => rfl }
   have ht : t = .sizeV := (relMap_size_iff _).1 hx
   subst ht
-  refine Subtype.ext (Model.ext_toSigma (Sigma.ext rfl (heq_of_eq (funext fun (i : Fin 1) => ?_))))
-  obtain rfl : i = 0 := Subsingleton.elim _ _
-  rfl
+  exact Subtype.ext (sizeV_eq_sizeVertex d hd).symm
 
 /-- **Correctness of the occurrence graph**: on a CNF structure with two distinct elements, the
 occurrence graph has an independent set of the target size exactly when the structure is
@@ -318,10 +332,7 @@ theorem mem_independentSet_iff_satisfiable [Finite M] [Nontrivial M] :
       rintro ⟨t, d, hd⟩ ha (rfl : t = _)
       have h2 : 1 < s.ncard := hs ▸ Finite.one_lt_card
       obtain ⟨a', ha', hne⟩ := Set.exists_ne_of_one_lt_ncard h2 ⟨.sizeV, d, hd⟩
-      have hsv : (⟨.sizeV, d, hd⟩ : independentSetInterpretation.Model M) = sizeVertex (d 0) :=
-        Model.ext_toSigma (Sigma.ext rfl (heq_of_eq (funext fun (i : Fin 1) => by
-          obtain rfl : i = 0 := Subsingleton.elim _ _; rfl)))
-      exact hind ha ha' hne.symm (hsv ▸ occEdge_sizeVertex (d 0) a')
+      exact hind ha ha' hne.symm (sizeV_eq_sizeVertex d hd ▸ occEdge_sizeVertex (d 0) a')
     -- each clause has exactly one vertex in `s`
     have hinj : Function.Injective fun a : s => vertexClause a.val := by
       rintro ⟨⟨t, d, hd⟩, ha⟩ ⟨⟨t', d', hd'⟩, ha'⟩ h
