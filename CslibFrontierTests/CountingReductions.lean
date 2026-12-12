@@ -340,31 +340,16 @@ example :
       ((edgeGraph.coloringCNFEquiv 3).symm C).val ⟨0, by decide⟩ = false ∧
       ((edgeGraph.coloringCNFEquiv 3).symm C).val ⟨5, by decide⟩ = true) := by
   intro σ C
-  have hdv : edgeGraph.distinctVertices = [0, 1] := by decide
   refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_⟩
   · simp only [Graph.coloringCNFEquiv_apply_eq_iff, σ]
     decide
   · simp only [Graph.coloringCNFEquiv_apply_eq_iff, σ]
     decide
-  · simp [C, hdv]
-    rfl
   · simp only [Graph.coloringCNFEquiv_symm_apply_val]
     decide
-  · simp [C, hdv]
-    rfl
-
-/-- External `module` `@[expose]` unfolding check for `Graph.coloringDomainEquiv` and
-`Graph.indepSetCNFEquiv`. -/
-example :
-    (Graph.coloringDomainEquiv 3 edgeGraph ⟨(0, 1), by decide⟩).val = 1 ∧
-    ((Graph.coloringDomainEquiv 3 edgeGraph).symm ⟨4, by decide⟩).val = (1, 1) ∧
-    Graph.indepSetCNFEquiv path3 =
-      CNF.indepSetCNFEquiv (G := path3.induced)
-        (fun _ _ => Graph.induced_adj.trans Graph.toSimpleGraph_adj) := by
-  refine ⟨?_, ?_, rfl⟩
-  · dsimp only [Graph.coloringDomainEquiv]
+  · simp only [Graph.coloringCNFEquiv_symm_apply_val]
     decide
-  · dsimp only [Graph.coloringDomainEquiv]
+  · simp only [Graph.coloringCNFEquiv_symm_apply_val]
     decide
 
 /-- Non-tautological external `module` checks for `Graph.perfectMatchingCNFEquiv` on `cycle4`:

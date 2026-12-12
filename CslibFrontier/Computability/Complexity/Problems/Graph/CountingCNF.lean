@@ -13,10 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatch
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Logics.Propositional.CNF.GraphCountingEncodings
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
-import CslibFrontier.Computability.Circuit.Boolean.Encoding
-import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Logics.Propositional.CSP.Vars
@@ -98,7 +95,7 @@ theorem numVars_toIndepSetCNF_le_enc (G : Graph) :
 
 /-- Explicit bijection between satisfying assignments of `G.toIndepSetCNF` on `G.1.toFinset`
 and independent sets of `G.induced`. -/
-@[expose] def indepSetCNFEquiv (G : Graph) :
+def indepSetCNFEquiv (G : Graph) :
     {σ : G.vertices.toFinset → Bool //
       G.toIndepSetCNF.eval (fun v => if hv : v ∈ G.vertices.toFinset then σ ⟨v, hv⟩ else false) =
         true} ≃
@@ -253,7 +250,7 @@ theorem coloringDomain_pos_and_div_lt {q : ℕ} {G : Graph}
   exact ⟨hq, (Nat.div_lt_iff_lt_mul hq).mpr (by simpa only [Nat.mul_comm] using hk)⟩
 
 /-- `coloringVar q G p` lies in `Finset.range (q * G.distinctVertices.length)`. -/
-theorem coloringDomainEquiv_toFun_mem {q : ℕ} {G : Graph}
+theorem coloringVar_mem_range {q : ℕ} {G : Graph}
     (p : ↥(G.vertices.toFinset ×ˢ Finset.range q)) :
     coloringVar q G p.val ∈ Finset.range (q * G.distinctVertices.length) := by
   have hp := Finset.mem_product.mp p.property
@@ -269,7 +266,7 @@ theorem coloringDomainEquiv_toFun_mem {q : ℕ} {G : Graph}
 
 /-- Decoding a dense variable index `k < q * |V|` yields a vertex-colour pair in
 `G.vertices.toFinset ×ˢ Finset.range q`. -/
-theorem coloringDomainEquiv_invFun_mem {q : ℕ} {G : Graph}
+private theorem coloringDomainEquiv_invFun_mem {q : ℕ} {G : Graph}
     (k : ↥(Finset.range (q * G.distinctVertices.length))) :
     (G.distinctVertices[k.val / q]'(coloringDomain_pos_and_div_lt k).2, k.val % q) ∈
       G.vertices.toFinset ×ˢ Finset.range q := by
@@ -279,12 +276,12 @@ theorem coloringDomainEquiv_invFun_mem {q : ℕ} {G : Graph}
       Finset.mem_range.mpr (Nat.mod_lt k.val hq)⟩
 
 /-- Left-inverse identity for `coloringDomainEquiv`. -/
-theorem coloringDomainEquiv_left_inv {q : ℕ} {G : Graph}
+private theorem coloringDomainEquiv_left_inv {q : ℕ} {G : Graph}
     (p : ↥(G.vertices.toFinset ×ˢ Finset.range q)) :
     (⟨(G.distinctVertices[coloringVar q G p.val / q]'(coloringDomain_pos_and_div_lt
-        ⟨coloringVar q G p.val, coloringDomainEquiv_toFun_mem p⟩).2,
+        ⟨coloringVar q G p.val, coloringVar_mem_range p⟩).2,
         coloringVar q G p.val % q),
-      coloringDomainEquiv_invFun_mem ⟨coloringVar q G p.val, coloringDomainEquiv_toFun_mem p⟩⟩ :
+      coloringDomainEquiv_invFun_mem ⟨coloringVar q G p.val, coloringVar_mem_range p⟩⟩ :
       ↥(G.vertices.toFinset ×ˢ Finset.range q)) = p := by
   have hp := Finset.mem_product.mp p.property
   have hvG : p.val.1 ∈ G.vertices := List.mem_toFinset.mp hp.1
@@ -300,7 +297,7 @@ theorem coloringDomainEquiv_left_inv {q : ℕ} {G : Graph}
   exact List.getElem_idxOf (List.idxOf_lt_length_iff.mpr (Graph.mem_distinctVertices.mpr hvG))
 
 /-- Right-inverse identity for `coloringDomainEquiv`. -/
-theorem coloringDomainEquiv_right_inv {q : ℕ} {G : Graph}
+private theorem coloringDomainEquiv_right_inv {q : ℕ} {G : Graph}
     (k : ↥(Finset.range (q * G.distinctVertices.length))) :
     coloringVar q G
         (G.distinctVertices[k.val / q]'(coloringDomain_pos_and_div_lt k).2, k.val % q) = k.val := by
@@ -311,9 +308,9 @@ theorem coloringDomainEquiv_right_inv {q : ℕ} {G : Graph}
   omega
 
 /-- Variable-domain bijection `G.vertices.toFinset ×ˢ Finset.range q ≃ Finset.range (q * |V|)`. -/
-@[expose] def coloringDomainEquiv (q : ℕ) (G : Graph) :
+private def coloringDomainEquiv (q : ℕ) (G : Graph) :
     ↥(G.vertices.toFinset ×ˢ Finset.range q) ≃ ↥(Finset.range (q * G.distinctVertices.length)) where
-  toFun p := ⟨coloringVar q G p.val, coloringDomainEquiv_toFun_mem p⟩
+  toFun p := ⟨coloringVar q G p.val, coloringVar_mem_range p⟩
   invFun k :=
     ⟨(G.distinctVertices[k.val / q]'(coloringDomain_pos_and_div_lt k).2, k.val % q),
       coloringDomainEquiv_invFun_mem k⟩
@@ -322,7 +319,7 @@ theorem coloringDomainEquiv_right_inv {q : ℕ} {G : Graph}
 
 /-- Explicit bijection between satisfying assignments of `G.toColoringCNF q` on
 `Finset.range (q * |V|)` and proper `q`-colourings of `G.induced`. -/
-@[expose] noncomputable def coloringCNFEquiv (q : ℕ) (G : Graph) :
+noncomputable def coloringCNFEquiv (q : ℕ) (G : Graph) :
     {σ : Finset.range (q * G.distinctVertices.length) → Bool //
       (G.toColoringCNF q).eval
         (fun k => if hk : k ∈ Finset.range (q * G.distinctVertices.length) then σ ⟨k, hk⟩
@@ -378,7 +375,7 @@ theorem coloringCNFEquiv_apply_eq_iff {q : ℕ} (G : Graph)
     (u : {v : ℕ // v ∈ G.vertices}) (c : Fin q) :
     G.coloringCNFEquiv q σ u = c ↔
       σ.val ⟨coloringVar q G (u.val, c.val),
-        coloringDomainEquiv_toFun_mem
+        coloringVar_mem_range
           ⟨(u.val, c.val),
             Finset.mem_product.mpr
               ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr c.isLt⟩⟩⟩ =
@@ -512,7 +509,7 @@ theorem length_edgeList_le (G : Graph) : G.edgeList.length ≤ G.edges.length :=
   List.eraseDupsBy_sublist.length_le.trans List.filter_sublist.length_le
 
 /-- Every wire index in `G.perfectMatchingWires` is strictly below `G.edgeList.length`. -/
-theorem mem_perfectMatchingWires_lt (G : Graph) :
+private theorem mem_perfectMatchingWires_lt (G : Graph) :
     ∀ ws ∈ G.perfectMatchingWires, ∀ w ∈ ws, w < G.edgeList.length := by
   intro ws hws w hw
   simp only [perfectMatchingWires, List.mem_map] at hws
@@ -592,7 +589,7 @@ theorem numVars_toPerfectMatchingCNF_le_enc (G : Graph) :
 
 /-- Any input assignment accepted by `G.perfectMatchingCircuit` induces a valid exact-one edge
 position subset of `G.edgeList`. -/
-theorem perfectMatchingCircuit_to_positions (G : Graph)
+private theorem perfectMatchingCircuit_to_positions (G : Graph)
     (x : Fin G.edgeList.length → Bool)
     (hx : evalOutput (List.ofFn x) G.perfectMatchingCircuit.gates
       G.perfectMatchingCircuit.outWire = true) :
@@ -630,7 +627,7 @@ theorem perfectMatchingCircuit_to_positions (G : Graph)
 
 /-- Any exact-one edge-position subset induces an accepting bitstring for
 `G.perfectMatchingCircuit`. -/
-theorem perfectMatchingCircuit_of_positions (G : Graph) (S : Finset ℕ)
+private theorem perfectMatchingCircuit_of_positions (G : Graph) (S : Finset ℕ)
     (hS : ∀ v ∈ G.vertices, ∃! i, i < G.edgeList.length ∧
       Graph.incident (G.edgeList.getD i (0, 0)) v = true ∧ i ∈ S) :
     evalOutput (List.ofFn fun i : Fin G.edgeList.length => decide (i.val ∈ S))
@@ -656,7 +653,7 @@ theorem perfectMatchingCircuit_of_positions (G : Graph) (S : Finset ℕ)
 
 /-- Explicit bijection between declared-range models of `G.toPerfectMatchingCNF` and perfect
 matchings of `G.induced`. -/
-@[expose] noncomputable def perfectMatchingCNFEquiv (G : Graph) :
+noncomputable def perfectMatchingCNFEquiv (G : Graph) :
     {σ : Finset.range (G.edgeList.length + G.perfectMatchingCircuit.gates.length) → Bool //
       G.toPerfectMatchingCNF.eval
         (fun w =>
