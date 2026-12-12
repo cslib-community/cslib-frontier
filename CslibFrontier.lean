@@ -5435,6 +5435,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHier
 public import CslibFrontier.Foundations.BooleanAnalysis.Anticoncentration
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunSum
 public import CslibFrontier.Languages.Electrical.Mismatch
+public import CslibFrontier.Computability.Complexity.Classes.QuasiP
 public import CslibFrontier.Foundations.Data.Nat.Morton
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Reduction
 public import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
