@@ -343,21 +343,21 @@ example :
   obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 7) (d := 2) (by omega)
   exact ⟨G, G', hnoniso, hwl, hC⟩
 
-/-- Instantiating the linear-width theorem at `n ≥ 1000` with nontrivial WL dimension
-`1 ≤ ⌊c * N⌋₊`. -/
+/-- Instantiating the linear-width theorem with a single constant `c > 0`, forcing arbitrarily
+large graph size `max 1000 k ≤ N` and arbitrarily large WL dimension `k ≤ ⌊c * N⌋₊`. -/
 example :
-    ∃ c : ℝ, 0 < c ∧ ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
-      1000 ≤ N ∧ 1 ≤ ⌊c * (N : ℝ)⌋₊ ∧ IsEmpty (G ≃g H) ∧
+    ∃ c : ℝ, 0 < c ∧ ∀ k : ℕ, ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
+      max 1000 k ≤ N ∧ k ≤ ⌊c * (N : ℝ)⌋₊ ∧ IsEmpty (G ≃g H) ∧
         (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) := by
   obtain ⟨c, hc, hlin⟩ := exists_nonisomorphic_linear_width
-  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin (max 1000 ⌈1 / c⌉₊)
-  have hN1000 : 1000 ≤ N := (le_max_left 1000 ⌈1 / c⌉₊).trans hN
-  have hceil : ⌈1 / c⌉₊ ≤ N := (le_max_right 1000 ⌈1 / c⌉₊).trans hN
-  have h1 : (1 : ℝ) ≤ c * (N : ℝ) := by
-    have hinv : 1 / c ≤ (N : ℝ) := (Nat.le_ceil (1 / c)).trans (Nat.cast_le.mpr hceil)
+  refine ⟨c, hc, fun k => ?_⟩
+  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin (max (max 1000 k) ⌈(k : ℝ) / c⌉₊)
+  have hNmax : max 1000 k ≤ N := (le_max_left _ _).trans hN
+  have hceil : ⌈(k : ℝ) / c⌉₊ ≤ N := (le_max_right _ _).trans hN
+  have hk : (k : ℝ) ≤ c * (N : ℝ) := by
+    have hinv : (k : ℝ) / c ≤ (N : ℝ) := (Nat.le_ceil _).trans (Nat.cast_le.mpr hceil)
     exact ((div_le_iff₀ hc).mp hinv).trans_eq (mul_comm _ _)
-  exact ⟨c, hc, N, G, H, hN1000, Nat.le_floor (by simpa only [Nat.cast_one] using h1),
-    hnoniso, hwl⟩
+  exact ⟨N, G, H, hNmax, Nat.le_floor hk, hnoniso, hwl⟩
 
 end CslibFrontierTests.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 end
