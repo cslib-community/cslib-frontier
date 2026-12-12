@@ -430,14 +430,13 @@ private theorem buildInitCode_execWithin {w w₀ n inBase outBase : ℕ}
   have hM_le : min w₀ (Nat.clog 2 (2 * n)) ≤ 4 * n + 1 :=
     Nat.lt_two_pow_self.le.trans (two_pow_topBits_le w₀ n)
   have htop_le : topBits w₀ n ≤ w₀ := topBits_le w₀ n
-  have hfit_4n : Fits w (2 * (2 * n)) := by wram_omega
   refine WP.exists_execWithin ?_
   wram_exec [buildInitCode, hin, hn, hw0, hbase, Nat.shiftLeft_eq, one_mul,
     show 2 * n + n + (2 * n + n) + n + (2 * n + n + (2 * n + n) + n) +
       (2 * n + n + (2 * n + n) + n + (2 * n + n + (2 * n + n) + n)) + 6 =
       spaceBound n by wram_omega,
     show n + n = 2 * n by omega]
-  wram_call (clog2CapCode_execWithin (target := 2 * n) hw₀ hw (Or.inr hfit_4n))
+  wram_call (clog2CapCode_execWithin (target := 2 * n))
     with u ⟨h2m, h2w, h2mem, h2reg⟩
   wram_exec * [h2m, h2w, show min w₀ (Nat.clog 2 (2 * n)) = topBits w₀ n from rfl]
   refine ⟨by omega, by regs_frame, by regs_frame,
@@ -1233,7 +1232,6 @@ private theorem buildOneBucket_nonempty_prep {w w₀ inBase outBase : ℕ}
   have hfit_b1 : Fits w (bj - 1) := by wram_omega
   have hfit_mul : Fits w (bj * (bj - 1)) := by wram_omega
   have hfit_2m : Fits w (2 * bj * (bj - 1)) := by rw [Nat.mul_assoc]; wram_omega
-  have hfit_4m : Fits w (2 * (2 * bj * (bj - 1))) := by rw [Nat.mul_assoc]; wram_omega
   have hMj_le : secBits w₀ bj ≤ w₀ := secBits_le w₀ bj
   have hMj_lt : min w₀ (Nat.clog 2 (2 * bj * (bj - 1))) ≤ 2 ^ secBits w₀ bj :=
     Nat.lt_two_pow_self.le
@@ -1247,7 +1245,7 @@ private theorem buildOneBucket_nonempty_prep {w w₀ inBase outBase : ℕ}
       (topBucketList keys topSeed (u.regs bJ)).length *
       ((topBucketList keys topSeed (u.regs bJ)).length - 1) = 2 * bj * (bj - 1) by
       dsimp only [bj]; ring]
-  wram_call (clog2CapCode_execWithin (target := 2 * bj * (bj - 1)) hw₀ hw (Or.inr hfit_4m))
+  wram_call (clog2CapCode_execWithin (target := 2 * bj * (bj - 1)))
     with u₂ ⟨h2m, h2w, h2mem, h2reg⟩
   wram_exec * [h2m, h2w,
     show min w₀ (Nat.clog 2 (2 * bj * (bj - 1))) = secBits w₀ bj from rfl]

@@ -276,7 +276,7 @@ private theorem card_walkSplitCount_eq_le
     _ = #((F.image P).image f) := by rw [image_image]
     _ ≤ (#(outputBottomGates c 0)).choose D * (2 ^ Fintype.card (Fin b) - 1) ^ D *
           (2 ^ Fintype.card (Fin b) + 1) :=
-        card_image_eval_embedUpdate_le c hd 0 (andreevLiveVar_injective b m v) _ D fun w hw => by
+        card_image_eval_embedUpdate_le c hd 0 (andreevLiveVar b m v) _ D fun w hw => by
           obtain ⟨x, hx, rfl⟩ := mem_image.mp hw
           exact (mem_filter.mp hx).2
     _ = _ := by rw [Fintype.card_fin]
@@ -806,21 +806,24 @@ private theorem exists_two_runs_of_signRank_le_two {X : Type*} (f : X → Fin (m
 /-- **Sign-rank-two extension with exceptions.** Suppose the signs of the aggregated weights
 in each block admit a sign-rank-at-most-two completion outside the exceptional set `E`. A true bit
 of `f` denotes a nonpositive weight. Zero weights, rows outside the bottom gates and rows in `E`
-can be completed freely. For block length `M = m + 1` and `e = #(outputBottomGates c 0 ∩ E)`
+can be completed freely. For block length `m` and `e = #(outputBottomGates c 0 ∩ E)`
 exceptional bottom gates (with `G - e = #(outputBottomGates c 0 \ E)` remaining), we have
-`M D₀ ≤ e M + (G - e) 2 b`. -/
+`m D₀ ≤ e m + (G - e) 2 b`. -/
 theorem mul_andreevCubeSplitBound_le_of_signRank_le_two
-    (c : Circuit signature (2 ^ b + b * (m + 1)) 1)
-    (hd : c.depth ≤ 2) (hcomp : c.Computes interpretation (single (andreev b (m + 1))))
+    (c : Circuit signature (2 ^ b + b * m) 1)
+    (hd : c.depth ≤ 2) (hcomp : c.Computes interpretation (single (andreev b m)))
     (E : Finset (Fin c.size))
-    (f : Fin b → Fin c.size → Fin (m + 1) → Bool)
+    (f : Fin b → Fin c.size → Fin m → Bool)
     (hr : ∀ j, signRank (f j) ≤ 2)
     (hf : ∀ k ∈ outputBottomGates c 0, k ∉ E → ∀ j t, if f j k t then
-      inputWeight c.program k (andreevBlockVar b (m + 1) j t) ≤ 0
-      else 0 ≤ inputWeight c.program k (andreevBlockVar b (m + 1) j t)) :
-    ((m + 1 : ℕ) : ℝ) * andreevCubeSplitBound b #(outputBottomGates c 0) ≤
-      ((#(outputBottomGates c 0 ∩ E) * (m + 1) +
+      inputWeight c.program k (andreevBlockVar b m j t) ≤ 0
+      else 0 ≤ inputWeight c.program k (andreevBlockVar b m j t)) :
+    (m : ℝ) * andreevCubeSplitBound b #(outputBottomGates c 0) ≤
+      ((#(outputBottomGates c 0 ∩ E) * m +
         #(outputBottomGates c 0 \ E) * (2 * b) : ℕ) : ℝ) := by
+  rcases m with _ | m
+  · simp only [Nat.cast_zero, zero_mul]
+    positivity
   choose σ μ s hsign hruns using fun j => exists_two_runs_of_signRank_le_two (f j) (hr j)
   let w k j t := inputWeight c.program k (andreevBlockVar b (m + 1) j (σ j t))
   let S k j t := if k ∈ E then (if w k j t ≤ 0 then μ j t else !(μ j t)) else s j k t
@@ -844,27 +847,27 @@ theorem mul_andreevCubeSplitBound_le_of_signRank_le_two
 
 /-- **Explicit sign-rank-two bound.** With no exceptions, sign-rank at most two per block
 loses a factor of two in the explicit sign-coherent gate bound. In particular at balance
-`b M = N = 2 ^ b` the lower bound is `N (N - 3 b - 1) / (6 b ^ 3)`. -/
+`b m = N = 2 ^ b` the lower bound is `N (N - 3 b - 1) / (6 b ^ 3)`. -/
 theorem min_le_card_outputBottomGates_of_signRank_le_two
-    (c : Circuit signature (2 ^ b + b * (m + 1)) 1)
-    (hd : c.depth ≤ 2) (hcomp : c.Computes interpretation (single (andreev b (m + 1))))
-    (f : Fin b → Fin c.size → Fin (m + 1) → Bool)
+    (c : Circuit signature (2 ^ b + b * m) 1)
+    (hd : c.depth ≤ 2) (hcomp : c.Computes interpretation (single (andreev b m)))
+    (f : Fin b → Fin c.size → Fin m → Bool)
     (hr : ∀ j, signRank (f j) ≤ 2)
     (hf : ∀ k ∈ outputBottomGates c 0, ∀ j t, if f j k t then
-      inputWeight c.program k (andreevBlockVar b (m + 1) j t) ≤ 0
-      else 0 ≤ inputWeight c.program k (andreevBlockVar b (m + 1) j t)) :
-    min (((2 : ℝ) ^ b) ^ 2) (((m + 1 : ℕ) : ℝ) * ((2 : ℝ) ^ b - 3 * b - 1) /
+      inputWeight c.program k (andreevBlockVar b m j t) ≤ 0
+      else 0 ≤ inputWeight c.program k (andreevBlockVar b m j t)) :
+    min (((2 : ℝ) ^ b) ^ 2) ((m : ℝ) * ((2 : ℝ) ^ b - 3 * b - 1) /
       (6 * (b : ℝ) ^ 2)) ≤ #(outputBottomGates c 0) := by
   have h := mul_andreevCubeSplitBound_le_of_signRank_le_two c hd hcomp ∅ f hr
     (fun k hk _ => hf k hk)
-  have h' : ((m + 1 : ℕ) : ℝ) * andreevCubeSplitBound b #(outputBottomGates c 0) ≤
+  have h' : (m : ℝ) * andreevCubeSplitBound b #(outputBottomGates c 0) ≤
       (2 : ℝ) * b * #(outputBottomGates c 0) := by
     simpa only [inter_empty, card_empty, zero_mul, zero_add, sdiff_empty, Nat.cast_mul,
-      Nat.cast_ofNat, mul_comm] using h
+      Nat.cast_ofNat, mul_comm (#(outputBottomGates c 0) : ℝ)] using h
   simpa only [show (3 : ℝ) * 2 = 6 by norm_num] using
     min_le_of_mul_andreevCubeSplitBound_le (by norm_num : (0 : ℝ) < 2) h'
 
--- At b = 16 and M = 4096, the bound forces at least 174632 bottom gates.
+-- At b = 16 and m = 4096, the bound forces at least 174632 bottom gates.
 private example : min (((2 : ℝ) ^ 16) ^ 2) ((4096 : ℝ) * (2 ^ 16 - 3 * 16 - 1) /
     (6 * 16 ^ 2)) = 174632 := by norm_num
 

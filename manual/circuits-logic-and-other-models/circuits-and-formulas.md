@@ -112,7 +112,7 @@ The mixed-sign extension in [AndreevSignCoherent.lean](../../CslibFrontier/Compu
 Write `m ≥ 1` for the block length and `r(k,j)` for the number of sign runs of gate `k`'s score increments in block `j`, choosing either sign at zeros.
 The [split-cube bound](../../CslibFrontier/Foundations/Combinatorics/CubeSplitting.lean) injects the interior vertices with matching adjacent signs into unsplit cubes.
 This gives `m^b D₀ ≤ ∑ₖ (m^b - ∏ⱼ (m - r(k,j)))` and `m D₀ ≤ ∑ₖ min(m, ∑ⱼ r(k,j))` (`pow_mul_andreevCubeSplitBound_le_of_signRuns`, `mul_andreevCubeSplitBound_le_of_signRuns`).
-Suppose the aggregated signs in each block, excluding `e` exceptional bottom gates, admit a completion of [sign-rank](../../CslibFrontier/Computability/Communication/SignRank.lean) at most two. Sorting the slopes of the planar factors after a shear gives at most two runs per remaining gate and block.
+For arbitrary `m`, suppose the aggregated signs in each block, excluding `e` exceptional bottom gates, admit a completion of [sign-rank](../../CslibFrontier/Computability/Communication/SignRank.lean) at most two. Sorting the slopes of the planar factors after a shear gives at most two runs per remaining gate and block.
 Thus `m D₀ ≤ e m + 2 b (G - e)` (`mul_andreevCubeSplitBound_le_of_signRank_le_two`).
 With no exceptions and `b m = N = 2^b`, `min_le_card_outputBottomGates_of_signRank_le_two` implies `G ≥ N (N - 3 b - 1) / (6 b³)`, or at least 174632 bottom gates when `b = 16` and `m = 4096`.
 
