@@ -14,7 +14,6 @@ public import CslibFrontier.Logics.Propositional.Frege.PHPSwitching
 public import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import Mathlib.Data.Finset.Prod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -593,34 +592,6 @@ open Cslib.Logic.PL.Frege.Formula
 
 attribute [local simp] Formula.size_var Formula.size_bot Formula.size_neg subst_atom subst_falsum
 
-private def DerivesIn {V : Type*} (Γ : List (Formula V)) (φ : Formula V) (s : ℕ) : Prop :=
-  ∃ M, IsProof Γ M ∧ φ ∈ M ∧ proofSize M ≤ s
-
-private theorem DerivesIn.mono {V : Type*} {Γ : List (Formula V)} {φ : Formula V} {s t : ℕ}
-    (h : DerivesIn Γ φ s) (hst : s ≤ t) : DerivesIn Γ φ t :=
-  let ⟨M, hM, hφ, hs⟩ := h
-  ⟨M, hM, hφ, hs.trans hst⟩
-
-private theorem DerivesIn.dHyp {V : Type*} {Γ : List (Formula V)} {φ : Formula V} (h : φ ∈ Γ) :
-    DerivesIn Γ φ φ.size :=
-  ⟨[φ], IsProof.nil.hyp h, List.mem_cons_self, by simp⟩
-
-private theorem DerivesIn.dMp {V : Type*} {Γ : List (Formula V)} {φ ψ : Formula V} {s₁ s₂ : ℕ}
-    (h₁ : DerivesIn Γ (imp φ ψ) s₁) (h₂ : DerivesIn Γ φ s₂) :
-    DerivesIn Γ ψ (ψ.size + s₁ + s₂) := by
-  obtain ⟨M₁, hM₁, h1, hs₁⟩ := h₁
-  obtain ⟨M₂, hM₂, h2, hs₂⟩ := h₂
-  refine ⟨ψ :: (M₂ ++ M₁), (hM₁.append hM₂).mp (List.mem_append_left _ h2)
-    (List.mem_append_right _ h1), List.mem_cons_self, ?_⟩
-  simp only [proofSize_cons, proofSize_append]
-  omega
-
-private theorem derivesIn_of_derivableInSizeAndWidth {V : Type*} {Γ : List (Formula V)}
-    {φ : Formula V} {n w : ℕ} (h : DerivableInSizeAndWidth Γ φ n w) :
-    DerivesIn Γ φ (n * w) :=
-  let ⟨L, hL, hφ, _, hps⟩ := h.exists_proofSize_le
-  ⟨L, hL, hφ, hps⟩
-
 private abbrev v0 : Formula (Fin 4) := var 0
 private abbrev v1 : Formula (Fin 4) := var 1
 private abbrev v2 : Formula (Fin 4) := var 2
@@ -637,7 +608,7 @@ private theorem derives_taut4 {V : Type*} {Γ : List (Formula V)} (ψ : Formula 
     {target : Formula V} (ht : Proposition.subst ![A, B, C, D] ψ = target := by rfl) :
     DerivesIn Γ target (countTautC * (M + 1)) := by
   subst ht
-  refine (derivesIn_of_derivableInSizeAndWidth (tpl_valid ψ hbd hψ A B C D hA hB hC hD)).mono ?_
+  refine (tpl_valid ψ hbd hψ A B C D hA hB hC hD).derivesIn.mono ?_
   rw [show 35000000 * (700000 * (M + 1)) = 24500000000000 * (M + 1) by ring]
   exact Nat.mul_le_mul_right (M + 1) (by decide : 24500000000000 ≤ countTautC)
 
@@ -1265,7 +1236,7 @@ private theorem derives_maskedXor_false_bot {E : Type*} {Γ : List (Formula E)} 
     (hnd : es.Nodup) :
     DerivesIn Γ (Formula.iff (maskedXor (fun _ => false) es) ⊥)
       (600000000000000 * (es.length + 1) ^ 4) :=
-  (derivesIn_of_derivableInSizeAndWidth (maskedXor_false_iff_bot (Γ := Γ) es hnd)).mono
+  (maskedXor_false_iff_bot (Γ := Γ) es hnd).derivesIn.mono
     (treeNodes_mul_cubic_le _ _ _ _ _ (by decide))
 
 private theorem derives_maskedXor_xor_comb {E : Type*} {Γ : List (Formula E)}
@@ -1274,7 +1245,7 @@ private theorem derives_maskedXor_xor_comb {E : Type*} {Γ : List (Formula E)}
       (Formula.iff (xor (maskedXor p₁ es) (maskedXor p₂ es))
         (maskedXor (fun e => p₁ e ^^ p₂ e) es))
       (40000000000000000 * (es.length + 1) ^ 4) :=
-  (derivesIn_of_derivableInSizeAndWidth (maskedXor_xor_iff (Γ := Γ) p₁ p₂ es)).mono
+  (maskedXor_xor_iff (Γ := Γ) p₁ p₂ es).derivesIn.mono
     (treeNodes_mul_cubic_le _ _ _ _ _ (by decide))
 
 private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formula E)}
@@ -1313,9 +1284,8 @@ private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formu
       have hA : (maskedXor p_vs es).size ≤ 10 * (m + 1) ^ 3 := size_maskedXor_le p_vs es
       have hB : (maskedXor pc.1 es).size ≤ 10 * (m + 1) ^ 3 := size_maskedXor_le pc.1 es
       have hD : (maskedXor p_next es).size ≤ 10 * (m + 1) ^ 3 := size_maskedXor_le p_next es
-      have hsc := derivesIn_of_derivableInSizeAndWidth
-        (tpl_stepConst (Γ := Γ) c_vs pc.2 (maskedXor p_vs es) (maskedXor pc.1 es)
-          (maskedXor p_next es) hA hB hD)
+      have hsc := (tpl_stepConst (Γ := Γ) c_vs pc.2 (maskedXor p_vs es) (maskedXor pc.1 es)
+          (maskedXor p_next es) hA hB hD).derivesIn
       have hstep := ((hsc.dMp ih').dMp hpc).dMp hcomb
       have hch_eq : (c_vs ^^ pc.2) = (vs ++ [pc]).foldl (fun acc q => acc ^^ q.2) false := by
         simp [c_vs]
@@ -1334,8 +1304,7 @@ private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formu
       (600000000000000 * (m + 1) ^ 4) :=
     derives_maskedXor_false_bot (Γ := Γ) es hnd
   have hFsz : (maskedXor (fun _ => false) es).size ≤ 10 * (m + 1) ^ 3 := size_maskedXor_le _ es
-  have hcontra := derivesIn_of_derivableInSizeAndWidth
-    (tpl_contra (Γ := Γ) (maskedXor (fun _ => false) es) hFsz)
+  have hcontra := (tpl_contra (Γ := Γ) (maskedXor (fun _ => false) es) hFsz).derivesIn
   refine ((hcontra.dMp htop).dMp hfalse).mono ?_
   have hitemB : items.length * B ≤ (items.length + 1) * B :=
     Nat.mul_le_mul_right B (Nat.le_succ _)

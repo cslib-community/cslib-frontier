@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.Combinators
 public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace.Iteration
-import Mathlib.Data.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.Nat.Size
 
@@ -26,9 +25,11 @@ This is an enumeration building block for the local-assignment and measurement l
 Boolean vectors or mixed-radix tuples. A callback may retain captured inputs in its accumulator;
 its certificate must cover the full index/accumulator encoding. Arbitrary callbacks need not
 have small outputs: the reachable-prefix size bound is an explicit hypothesis of the resource
-bounds below (`computableInO`, `certificate_factorTimePolySpace`, and
-`certificate_factorTimePolySpace_of_polyBounded`). No polynomial-time claim is made for an
-exponentially long whole loop.
+bounds below (`computableInO`, `computableInO_snd_indexFold`,
+`computableInO_snd_indexFold_polyOverhead`, `certificate_factorTimePolySpace`,
+and `certificate_factorTimePolySpace_of_polyBounded`), paired with the workspace predicate
+`HasPolySpace` and `exists_cert_of_polySpace` on `NativeCertificate`. No polynomial-time claim is
+made for an exponentially long whole loop.
 -/
 
 @[expose] public section
@@ -258,4 +259,97 @@ theorem certificate_factorTimePolySpace_of_polyBounded {encIn : α ↪ List Bool
     (hcount.add (.const 1))
 
 end Cslib.GenericRAM.IndexFold
+
+namespace Cslib.GenericRAM
+
+open Turing.MultiTapeTM
+
+/-- A native certificate `c` has polynomially bounded workspace in the encoded input length. -/
+@[expose] def HasPolySpace {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
+    {f : α → β} (c : NativeCertificate f ei eo) : Prop :=
+  PolyBounded (fun a => (ei a).length) c.space
+
+/-- Convert a plain `ComputableInPolySpace` proof into a `NativeCertificate` with `HasPolySpace`. -/
+theorem exists_cert_of_polySpace {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
+    {f : α → β} (h : ComputableInPolySpace f ei eo) :
+    ∃ c : NativeCertificate f ei eo, HasPolySpace c := by
+  obtain ⟨t, s, hs, hc, hl⟩ := h
+  exact ⟨⟨t, fun a => s (ei a).length, 1,
+    hc.mono (fun _ => by omega) (fun _ => by dsimp only; omega),
+    fun a => (hl a).trans (by dsimp only; omega)⟩,
+    .of_polynomiallyBounded (fun a => (ei a).length) hs⟩
+
+/-- Composing two native certificates with polynomial workspace preserves polynomial workspace. -/
+theorem hasPolySpace_comp {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
+    {eo : γ ↪ List Bool} {f : α → β} {g : β → γ} {d : NativeCertificate g em eo}
+    {c : NativeCertificate f ei em} (hd : HasPolySpace d) (hc : HasPolySpace c) :
+    HasPolySpace (d.comp c) :=
+  hc.add (hd.comp (NativeCertificate.polyBounded_length_of_space hc))
+
+/-- Pairing two native certificates with polynomial workspace preserves polynomial workspace. -/
+theorem hasPolySpace_prod {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
+    {eo : γ ↪ List Bool} {f : α → β} {g : α → γ} {c : NativeCertificate f ei em}
+    {d : NativeCertificate g ei eo} (hc : HasPolySpace c) (hd : HasPolySpace d) :
+    HasPolySpace (c.prod d) := hc.add hd
+
+/-- Extract an explicit `ComputableInO` time `O((count + 1) * (R + P))` and polynomial-space `O(P)`
+bound for the accumulator component `(IndexFold.run body (count x) (initial x)).2`, given
+polynomial `count` and `initial`, a polynomial-space callback `cb`, a polynomial prefix-length
+bound `B`, and a per-step time bound `R + P_cb`. -/
+theorem computableInO_snd_indexFold {ι β : Type} {encIn : ι ↪ List Bool}
+    {encB : β ↪ List Bool} {count : ι → ℕ} {initial : ι → β} {body : ℕ × β → β}
+    (cn : NativeCertificate count encIn encNat) (ci : NativeCertificate initial encIn encB)
+    (cb : NativeCertificate body (encProd encNat encB) encB)
+    (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial) (hcb : HasPolySpace cb)
+    {B : ι → ℕ} (hB_pb : PolyBounded (fun x => (encIn x).length) B)
+    (hB : ∀ x j, j ≤ count x → (encB (IndexFold.run body j (initial x)).2).length ≤ B x)
+    (R P_cb : ι → ℕ) (hP_cb : PolyBounded (fun x => (encIn x).length) P_cb)
+    (hR : ∀ x j, j ≤ count x →
+      (encProd encNat encB (IndexFold.run body j (initial x))).length ≤
+        2 * (encNat (count x)).length + 1 + B x →
+      cb.time (IndexFold.run body j (initial x)) ≤ R x + P_cb x) :
+    ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
+      ComputableInO (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
+        (fun x => (count x + 1) * (R x + P x)) P := by
+  let S_st : ι → ℕ := fun x => 2 * (encNat (count x)).length + 1 + B x
+  obtain ⟨cs, ds, hcs⟩ := hcb.exists_le
+  let Q : ι → ℕ := fun x => cs * (S_st x + 1) ^ ds
+  have hloop := IndexFold.computableInO cn ci cb (fun x => R x + P_cb x) Q B
+    (fun x j hj => hR x j hj (IndexFold.length_run_le body (initial x) hj (hB x j hj)))
+    (fun x j hj => (hcs _).trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left
+      (Nat.add_le_add_right (IndexFold.length_run_le body (initial x) hj (hB x j hj)) 1) ds))) hB
+  let cLoop : NativeCertificate (fun x => IndexFold.run body (count x) (initial x))
+      encIn (encProd encNat encB) := ⟨_, _, hloop⟩
+  let P : ι → ℕ := fun x => cn.time x + cn.space x + (encIn x).length + ci.time x + ci.space x +
+    2 * S_st x + 2 * (1 * ((encNat (count x)).length + 1) ^ 2) + P_cb x + Q x +
+    2 * (encNat (count x)).length + 1
+  refine ⟨P, by growth_poly, cLoop.snd.computes.mono_le (fun x => ?_) (fun x => ?_)⟩
+  · refine (Nat.add_le_add (Nat.le_mul_of_pos_left _ (Nat.succ_pos (count x))) le_rfl).trans ?_
+    rw [← Nat.mul_add]
+    exact Nat.mul_le_mul_left (count x + 1) (by dsimp only [S_st, P]; omega)
+  · dsimp only [NativeCertificate.snd_space, cLoop, S_st, P]; omega
+
+/-- Variant of `computableInO_snd_indexFold` when the callback time is bounded by an external
+per-step cost `R x` plus a polynomial overhead `c * (|state| + 1) ^ d` in the encoded loop state. -/
+theorem computableInO_snd_indexFold_polyOverhead {ι β : Type} {encIn : ι ↪ List Bool}
+    {encB : β ↪ List Bool} {count : ι → ℕ} {initial : ι → β} {body : ℕ × β → β}
+    (cn : NativeCertificate count encIn encNat) (ci : NativeCertificate initial encIn encB)
+    (cb : NativeCertificate body (encProd encNat encB) encB)
+    (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial) (hcb : HasPolySpace cb)
+    {B : ι → ℕ} (hB_pb : PolyBounded (fun x => (encIn x).length) B)
+    (hB : ∀ x j, j ≤ count x → (encB (IndexFold.run body j (initial x)).2).length ≤ B x)
+    (R : ι → ℕ) (c d : ℕ)
+    (hR : ∀ x j, j ≤ count x →
+      cb.time (IndexFold.run body j (initial x)) ≤
+        R x + c * ((encProd encNat encB (IndexFold.run body j (initial x))).length + 1) ^ d) :
+    ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
+      ComputableInO (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
+        (fun x => (count x + 1) * (R x + P x)) P := by
+  let S_st : ι → ℕ := fun x => 2 * (encNat (count x)).length + 1 + B x
+  exact computableInO_snd_indexFold cn ci cb hcn hci hcb hB_pb hB R
+    (fun x => c * (S_st x + 1) ^ d) (by growth_poly) fun x j hj hst_len =>
+      (hR x j hj).trans (Nat.add_le_add_left
+        (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hst_len 1) d)) _)
+
+end Cslib.GenericRAM
 end
