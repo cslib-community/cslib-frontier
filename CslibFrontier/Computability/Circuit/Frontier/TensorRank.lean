@@ -25,13 +25,14 @@ Rather than sweeping a circuit graph along a `1`D layout into a read-once branch
 matrix rank), this module cuts `Compiler.graph c` once into three vertex parts `V = V₀ ⊔ V₁ ⊔ V₂`
 using `exists_balanced_threeWayCut`:
 
-1. **`3`-way network splicing into square matrix multiplication.** Given a coloring
+1. **`3`-way network splicing into rectangular matrix multiplication.** Given a coloring
    `col : Compiler.Vertex c → Fin 3` compatible with an input tripartition `p : Fin n → Fin 3`
    (`Compiler.site c i = some v → p i = col v`), the unique satisfying edge assignment of
    `Compiler.network c I Acc` decomposes into three local validity predicates on `V₀, V₁, V₂`
    communicating solely across the three pairwise cuts `E(V₀, V₁)`, `E(V₁, V₂)`, `E(V₂, V₀)`. Over
    any commutative semiring `K`, `partitionThreeTensor K p S` is therefore a tensor restriction of
-   `Tensor.mm D D D` with `D = |U| ^ max(|E₀₁|, |E₁₂|, |E₂₀|)`.
+   `Tensor.mm (|U| ^ |E₂₀|) (|U| ^ |E₀₁|) (|U| ^ |E₁₂|)`. The square bound uses a common
+   upper bound on the three cut sizes.
 2. **Degree-`≤ 1` input rebalancing and unread-input rank shortcut.** Every input vertex
    `.signal ⟨.input i, hi⟩` in `Compiler.graph c` has degree at most `1`, so greedy single-input
    moves convert the `o(|V|)`-balanced `3`-way cut into an *exact* `BalancedTripartition` (`≥ ⌊n/3⌋`
@@ -58,6 +59,10 @@ using `exists_balanced_threeWayCut`:
   `BalancedTripartition n p`.
 
 ## Main results
+
+* `Cslib.Circuits.Frontier.TensorRank.isRestriction_partitionThreeTensor_mm_rectangular` and
+  `Cslib.Circuits.Frontier.TensorRank.exists_balanced_rank_of_rectangular_mm`: original
+  rectangular splicing and rank transfer with simultaneous input rebalancing.
 
 * `Cslib.Circuits.Frontier.TensorRank.isRestriction_partitionThreeTensor_mm`: `3`-way network
   splicing of a circuit into `Tensor.mm D D D`.
@@ -304,31 +309,31 @@ private theorem exists_threeTensorHard_eventually (K : Type*) [Field K] {U : Typ
       _ = 1 / 2 * (q : ℝ) ^ n := by field_simp; ring
   linarith
 
-/-! ### `3`-way network splicing into `Tensor.mm D D D` -/
+/-! ### `3`-way network splicing into matrix multiplication -/
 
 private abbrev crossCut {V E : Type*} (G : Multigraph V E) (col : V → Fin 3) (k : Fin 3) : Set E :=
   G.edgeCut {v | col v = k} ∩ G.edgeCut {v | col v = k + 1}
 
 section Splicing
 
-/-- **`3`-way circuit splicing into square matrix multiplication.** Let `c : Circuit σ n 1` be a
+/-- **`3`-way splicing into rectangular matrix multiplication.** Let `c : Circuit σ n 1` be a
 circuit over a finite nonempty alphabet `U`, `col : Compiler.Vertex c → Fin 3` a vertex
 `3`-coloring, and `p : Fin n → Fin 3` an input `3`-coloring compatible with `Compiler.site c`
 (`site c i = some v → p i = col v`). If every pairwise edge cut
-`G.edgeCut {v | col v = k} ∩ G.edgeCut {v | col v = k + 1}` has size at most `B`, then over *any*
+`G.edgeCut {v | col v = k} ∩ G.edgeCut {v | col v = k + 1}` has size at most `B k`, then over *any*
 commutative semiring `K`, `partitionThreeTensor K p {x | c.eval I x 0 ∈ Acc 0}` is a restriction of
-`Tensor.mm (|U| ^ B) (|U| ^ B) (|U| ^ B)`. -/
-theorem isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
+`Tensor.mm (|U| ^ B 2) (|U| ^ B 0) (|U| ^ B 1)`. -/
+theorem isRestriction_partitionThreeTensor_mm_rectangular (K : Type*) [CommSemiring K]
     {σ : Signature} {n : ℕ} {U : Type*} [Fintype U] [Nonempty U]
     (c : Circuit σ n 1) (I : Interpretation σ U) (Acc : Fin 1 → Set U)
     (col : Compiler.Vertex c → Fin 3) (p : Fin n → Fin 3)
-    (hcompat : ∀ i v, Compiler.site c i = some v → p i = col v) {B : ℕ}
+    (hcompat : ∀ i v, Compiler.site c i = some v → p i = col v) {B : Fin 3 → ℕ}
     (hcut : ∀ k : Fin 3,
       ((Compiler.graph c).edgeCut {v | col v = k} ∩
-        (Compiler.graph c).edgeCut {v | col v = k + 1}).ncard ≤ B) :
+        (Compiler.graph c).edgeCut {v | col v = k + 1}).ncard ≤ B k) :
     Tensor.IsRestriction
       (partitionThreeTensor K p {x | c.eval I x 0 ∈ Acc 0})
-      (Tensor.mm (Fintype.card U ^ B) (Fintype.card U ^ B) (Fintype.card U ^ B) :
+      (Tensor.mm (Fintype.card U ^ B 2) (Fintype.card U ^ B 0) (Fintype.card U ^ B 1) :
         Tensor K _ _ _) := by
   classical
   set G := Compiler.graph c
@@ -392,14 +397,15 @@ theorem isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
           (fun i hi => by simp [extendInput, (hcompat i v hi).trans hv]) (fun _ _ => rfl)
           (Compiler.satisfies_trace (fun o => Subsingleton.elim (0 : Fin 1) o ▸ hx) v),
         fun e => (ha _ e).symm, fun e => (ha _ e).symm⟩
-  -- Embed each `CutE k → U` injectively into `Fin (Fintype.card U ^ B)`.
-  set D := Fintype.card U ^ B
-  have emb (k : Fin 3) : (CutE k → U) ↪ Fin D := Classical.choice <|
+  -- Each cut has its own alphabet of boundary assignments.
+  let D (k : Fin 3) := Fintype.card U ^ B k
+  have emb (k : Fin 3) : (CutE k → U) ↪ Fin (D k) := Classical.choice <|
     Function.Embedding.nonempty_of_card_le <| by
       rw [Fintype.card_fun, Fintype.card_fin, ← Nat.card_eq_fintype_card (α := CutE k),
         Nat.card_coe_set_eq]
       exact Nat.pow_le_pow_right Fintype.card_pos (hcut k)
-  let enc (k : Fin 3) (xk : {i : Fin n // p i = k} → U) (i_prev i_curr : Fin D) : K :=
+  let enc (k : Fin 3) (xk : {i : Fin n // p i = k} → U)
+      (i_prev : Fin (D (k + 2))) (i_curr : Fin (D k)) : K :=
     if ∃ a_prev a_curr, emb (k + 2) a_prev = i_prev ∧ emb k a_curr = i_curr ∧
       Valid k xk a_prev a_curr then 1 else 0
   refine ⟨Matrix.of fun ij x₀ => enc 0 x₀ ij.1 ij.2,
@@ -410,7 +416,7 @@ theorem isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
   have hmerge : mergeTripartition p (fun i => x i.val) (fun i => x i.val) (fun i => x i.val) = x :=
     (mergeTripartitionEquiv p).right_inv x
   let tr (k : Fin 3) : CutE k → U := fun e => c.program.trace I x e.val.signal.val
-  have hall_iff (i₂ i₀ i₁ : Fin D) :
+  have hall_iff (i₂ : Fin (D 2)) (i₀ : Fin (D 0)) (i₁ : Fin (D 1)) :
       ((∃ a₂ a₀, emb 2 a₂ = i₂ ∧ emb 0 a₀ = i₀ ∧ Valid 0 (fun i => x i.val) a₂ a₀) ∧
         (∃ a₀ a₁, emb 0 a₀ = i₀ ∧ emb 1 a₁ = i₁ ∧ Valid 1 (fun i => x i.val) a₀ a₁) ∧
         (∃ a₁ a₂, emb 1 a₁ = i₁ ∧ emb 2 a₂ = i₂ ∧ Valid 2 (fun i => x i.val) a₁ a₂)) ↔
@@ -435,6 +441,28 @@ theorem isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
   by_cases hx : x ∈ S_acc
   · simp [hx, ite_and]
   · simp [hx]
+
+/-- **`3`-way circuit splicing into square matrix multiplication.** Let `c : Circuit σ n 1` be a
+circuit over a finite nonempty alphabet `U`, `col : Compiler.Vertex c → Fin 3` a vertex
+`3`-coloring, and `p : Fin n → Fin 3` an input `3`-coloring compatible with `Compiler.site c`
+(`site c i = some v → p i = col v`). If every pairwise edge cut
+`G.edgeCut {v | col v = k} ∩ G.edgeCut {v | col v = k + 1}` has size at most `B`, then over *any*
+commutative semiring `K`, `partitionThreeTensor K p {x | c.eval I x 0 ∈ Acc 0}` is a restriction of
+`Tensor.mm (|U| ^ B) (|U| ^ B) (|U| ^ B)`. -/
+theorem isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
+    {σ : Signature} {n : ℕ} {U : Type*} [Fintype U] [Nonempty U]
+    (c : Circuit σ n 1) (I : Interpretation σ U) (Acc : Fin 1 → Set U)
+    (col : Compiler.Vertex c → Fin 3) (p : Fin n → Fin 3)
+    (hcompat : ∀ i v, Compiler.site c i = some v → p i = col v) {B : ℕ}
+    (hcut : ∀ k : Fin 3,
+      ((Compiler.graph c).edgeCut {v | col v = k} ∩
+        (Compiler.graph c).edgeCut {v | col v = k + 1}).ncard ≤ B) :
+    Tensor.IsRestriction
+      (partitionThreeTensor K p {x | c.eval I x 0 ∈ Acc 0})
+      (Tensor.mm (Fintype.card U ^ B) (Fintype.card U ^ B) (Fintype.card U ^ B) :
+        Tensor K _ _ _) :=
+  isRestriction_partitionThreeTensor_mm_rectangular K c I Acc col p hcompat
+    (B := fun _ => B) hcut
 
 end Splicing
 
@@ -547,6 +575,31 @@ private theorem exists_rebalanced_coloring {σ : Signature} {n : ℕ} (c : Circu
         obtain ⟨p', col', hbal', hcompat', hcut'⟩ :=
           exists_rebalanced_coloring c fuel p₁ col₁ hcompat₁ (by omega)
         exact ⟨p', col', hbal', hcompat', fun k => (hcut' k).trans (by have := hcut_step k; omega)⟩
+
+/-- Transfer a rectangular multiplication rank bound to a balanced tripartition. Each of
+the three supplied cut budgets is increased by the total input deficit. The multiplication
+dimensions follow the cyclic order `20, 01, 12`, since the first factor sees cuts `20` and `01`.
+Already balanced input legs incur no increase. -/
+theorem exists_balanced_rank_of_rectangular_mm (K : Type*) [CommSemiring K]
+    {σ : Signature} {n : ℕ} {U : Type*} [Fintype U] [Nonempty U]
+    (c : Circuit σ n 1) (I : Interpretation σ U) (Acc : Fin 1 → Set U)
+    (col : Compiler.Vertex c → Fin 3) (p : Fin n → Fin 3)
+    (hcompat : ∀ i v, Compiler.site c i = some v → p i = col v) {B : Fin 3 → ℕ}
+    (hcut : ∀ k : Fin 3,
+      ((Compiler.graph c).edgeCut {v | col v = k} ∩
+        (Compiler.graph c).edgeCut {v | col v = k + 1}).ncard ≤ B k) (r : ℕ) :
+    let deficit := ∑ k : Fin 3, (n / 3 - {i : Fin n | p i = k}.ncard)
+    let D := fun k => Fintype.card U ^ (B k + deficit)
+    Tensor.Rank r (Tensor.mm (D 2) (D 0) (D 1) : Tensor K _ _ _) →
+      ∃ p' : Fin n → Fin 3, BalancedTripartition n p' ∧
+        Tensor.Rank r (partitionThreeTensor K p' {x | c.eval I x 0 ∈ Acc 0}) := by
+  intro deficit D hmm
+  obtain ⟨p', col', hbal, hcompat', hcuts⟩ :=
+    exists_rebalanced_coloring c deficit p col hcompat le_rfl
+  refine ⟨p', hbal, Tensor.Rank.of_isRestriction
+    (isRestriction_partitionThreeTensor_mm_rectangular K c I Acc col' p' hcompat'
+      (B := fun k => B k + deficit) ?_) hmm⟩
+  exact fun k => (hcuts k).trans (Nat.add_le_add_right (hcut k) _)
 
 /-- **Low-read-count rank shortcut.** If a circuit `c : Circuit σ n 1` reads only `m` of its `n`
 inputs, there exists a `BalancedTripartition n p` under which
