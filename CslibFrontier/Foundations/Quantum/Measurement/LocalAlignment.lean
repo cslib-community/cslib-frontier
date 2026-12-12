@@ -7,9 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
+public import Mathlib.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.Matrix.Order
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 
@@ -52,10 +54,7 @@ private theorem norm_left_tensor_le_of_gram_le {A M : Matrix ι ι ℂ} {c : ℝ
     (h : (c • (Mᴴ * M) - Aᴴ * A).PosSemidef) (ψ : EuclideanSpace ℂ (ι × κ)) :
     ‖act (A ⊗ₖ (1 : Matrix κ κ ℂ)) ψ‖ ≤
       Real.sqrt c * ‖act (M ⊗ₖ (1 : Matrix κ κ ℂ)) ψ‖ := by
-  have hone : (1 : Matrix κ κ ℂ).PosSemidef := by
-    simpa only [conjTranspose_one, one_mul] using
-      posSemidef_conjTranspose_mul_self (1 : Matrix κ κ ℂ)
-  have hpos := h.kronecker hone
+  have hpos := h.kronecker (Matrix.PosSemidef.one (n := κ) (R := ℂ))
   have he : (c • (Mᴴ * M) - Aᴴ * A) ⊗ₖ (1 : Matrix κ κ ℂ) =
       c • ((Mᴴ * M) ⊗ₖ (1 : Matrix κ κ ℂ)) - (Aᴴ * A) ⊗ₖ (1 : Matrix κ κ ℂ) := by
     ext ⟨i, a⟩ ⟨j, b⟩
@@ -72,9 +71,10 @@ private theorem norm_tensor_unitary_sub {A : Matrix ι ι ℂ} {B : Matrix κ κ
   exact (mem_unitaryGroup_iff_forall_norm_toEuclideanCLM _).mp
     (kronecker_mem_unitary hA hB) _
 
-/-- Two local unitaries align the joint branch. The first two errors compare the ordinary
-branches with one filter fixed, and the third compares the noisy branches on Bob's system.
-The two Gram bounds control how much the noisy error can grow on the ordinary branches. -/
+/-- Local actions `(U, V)` align the joint branch, with `U` and the auxiliary right action `W`
+unitary (`V` is arbitrary). The first two errors compare the ordinary branches with one filter
+fixed, and the third compares the noisy branches on Bob's system. The two Gram bounds control how
+much the noisy error can grow on the ordinary branches. -/
 theorem norm_sub_joint_alignment_le (A₀ A₁ M U : Matrix ι ι ℂ)
     (B₀ B₁ V W : Matrix κ κ ℂ) (ψ : EuclideanSpace ℂ (ι × κ))
     (hU : U ∈ unitaryGroup ι ℂ)
@@ -92,8 +92,6 @@ theorem norm_sub_joint_alignment_le (A₀ A₁ M U : Matrix ι ι ℂ)
       act (A ⊗ₖ (1 : Matrix κ κ ℂ)) z =
         act ((1 : Matrix ι ι ℂ) ⊗ₖ W) (act (A ⊗ₖ B₁) ψ) - act (A ⊗ₖ B₀) ψ := by
     simp only [z, map_sub, act_tensor_comp, one_mul, mul_one]
-  have ht (a b c : EuclideanSpace ℂ (ι × κ)) : ‖a - c‖ ≤ ‖a - b‖ + ‖b - c‖ := by
-    simpa only [dist_eq_norm] using dist_triangle a b c
   let φ (A : Matrix ι ι ℂ) (B : Matrix κ κ ℂ) := act (A ⊗ₖ B) ψ
   let left := act (U ⊗ₖ (1 : Matrix κ κ ℂ))
   let right := act ((1 : Matrix ι ι ℂ) ⊗ₖ W)
@@ -104,8 +102,10 @@ theorem norm_sub_joint_alignment_le (A₀ A₁ M U : Matrix ι ι ℂ)
         (Real.sqrt c₀ + Real.sqrt c₁) * ‖right (φ M B₁) - φ M B₀‖ := by
     rw [← norm_tensor_unitary_sub (one_mem (unitaryGroup ι ℂ)) hW, show
       act ((1 : Matrix ι ι ℂ) ⊗ₖ W) = right from rfl, hcomm]
-    have htri₀ := ht (left (right (φ A₀ B₁))) (left (φ A₀ B₀)) (right (φ A₁ B₁))
-    have htri₁ := ht (left (φ A₀ B₀)) (φ A₁ B₀) (right (φ A₁ B₁))
+    have htri₀ := norm_sub_le_norm_sub_add_norm_sub
+      (left (right (φ A₀ B₁))) (left (φ A₀ B₀)) (right (φ A₁ B₁))
+    have htri₁ := norm_sub_le_norm_sub_add_norm_sub
+      (left (φ A₀ B₀)) (φ A₁ B₀) (right (φ A₁ B₁))
     change ‖act (U ⊗ₖ (1 : Matrix κ κ ℂ)) _ -
       act (U ⊗ₖ (1 : Matrix κ κ ℂ)) _‖ + _ ≥ _ at htri₀
     rw [norm_tensor_unitary_sub hU (one_mem _)] at htri₀
@@ -120,7 +120,8 @@ theorem norm_sub_joint_alignment_le (A₀ A₁ M U : Matrix ι ι ℂ)
   have hsplit (v : EuclideanSpace ℂ (ι × κ)) : act (U ⊗ₖ V) v = left (bob v) := by
     simp only [left, bob, act_tensor_comp, mul_one, one_mul]
   rw [hsplit]
-  refine (ht (left (bob (φ A₀ B₀))) (left (φ A₀ B₁)) (φ A₁ B₁)).trans ?_
+  refine (norm_sub_le_norm_sub_add_norm_sub
+    (left (bob (φ A₀ B₀))) (left (φ A₀ B₁)) (φ A₁ B₁)).trans ?_
   have hleft := norm_tensor_unitary_sub hU (one_mem (unitaryGroup κ ℂ))
     (bob (φ A₀ B₀)) (φ A₀ B₁)
   change ‖left (bob (φ A₀ B₀)) - left (φ A₀ B₁)‖ = _ at hleft

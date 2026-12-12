@@ -24,6 +24,14 @@ the filtered laws to an absolute difference of the original kernel masses.
 ## Main results
 
 * `Cslib.Probability.PMF.mul_filter_bind_pair_apply_toReal`: the restricted joint mass identity.
+* `Cslib.Probability.PMF.mul_kernelEventProbability_eq`: the filtered first-coordinate mass
+  records the kernel's event probability.
+* `Cslib.Probability.PMF.weighted_abs_kernelEventProbability_sub_le`: bound a slice's event
+  probability deviation by the filtered first-coordinate marginal distance.
+* `Cslib.Probability.PMF.mul_conditionalSnd_filteredKernel_apply_toReal`: slice mass of a
+  filtered second-coordinate kernel.
+* `Cslib.Probability.PMF.conditionalSnd_filteredKernel_eq_filter`: conditioning a filtered
+  joint kernel on a supported first coordinate gives the filtered kernel.
 * `Cslib.Probability.PMF.restrictedKernelL1_le`: recover the absolute difference on the
   original event from filtered joint and marginal distances.
 -/
@@ -58,10 +66,8 @@ theorem mul_filter_bind_pair_apply_toReal (μ : PMF U) (K : U → PMF R) (E : Se
   · have hmem : (q, r) ∉ Prod.snd ⁻¹' E := hr
     simp only [hmem, hr, ite_false, mul_zero]
 
-variable [Finite R]
-
 /-- The filtered first-coordinate mass records the kernel's event probability. -/
-theorem mul_kernelEventProbability_eq (μ : PMF U) (K : U → PMF R) (E : Set R)
+theorem mul_kernelEventProbability_eq [Finite R] (μ : PMF U) (K : U → PMF R) (E : Set R)
     (J : PMF (U × R))
     (hJ : J = μ.bind fun q => (K q).map (q, ·))
     (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) :
@@ -81,7 +87,7 @@ theorem mul_kernelEventProbability_eq (μ : PMF U) (K : U → PMF R) (E : Set R)
 
 /-- Multiplying the filtered conditional mass by the slice event probability
 recovers the restricted kernel, provided the prior slice has positive mass. -/
-theorem mul_conditionalSnd_filteredKernel_apply_toReal (μ : PMF U) (K : U → PMF R)
+theorem mul_conditionalSnd_filteredKernel_apply_toReal [Finite R] (μ : PMF U) (K : U → PMF R)
     (E : Set R) [DecidablePred (· ∈ E)] (J : PMF (U × R))
     (hJ : J = μ.bind fun q => (K q).map (q, ·))
     (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) (ha : (μ a).toReal ≠ 0) (r : R) :
@@ -102,7 +108,7 @@ theorem mul_conditionalSnd_filteredKernel_apply_toReal (μ : PMF U) (K : U → P
 
 /-- Conditioning the filtered law on a supported prior slice gives the kernel restricted
 to the event, whenever the event has positive probability in that slice. -/
-theorem conditionalSnd_filteredKernel_eq_filter (μ : PMF U) (K : U → PMF R)
+theorem conditionalSnd_filteredKernel_eq_filter [Finite R] (μ : PMF U) (K : U → PMF R)
     (E : Set R) (J : PMF (U × R)) (hJ : J = μ.bind fun q => (K q).map (q, ·))
     (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) (ha : (μ a).toReal ≠ 0)
     (hEa : ∃ r ∈ E, r ∈ (K a).support) :
@@ -124,7 +130,7 @@ variable [Fintype U]
 
 /-- The deviation of a slice's event probability costs at most the distance of the filtered
 first-coordinate marginal from its prior, with the appropriate prior and event weights. -/
-theorem weighted_abs_kernelEventProbability_sub_le (μ : PMF U) (K : U → PMF R)
+theorem weighted_abs_kernelEventProbability_sub_le [Finite R] (μ : PMF U) (K : U → PMF R)
     (E : Set R) (J : PMF (U × R))
     (hJ : J = μ.bind fun q => (K q).map (q, ·))
     (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) :

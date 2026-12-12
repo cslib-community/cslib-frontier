@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 public import CslibFrontier.Computability.PCP.TwoProverGame.CheckedAnswerInformation
+import CslibFrontier.Probability.Conditioning.Map
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Filter
@@ -625,16 +626,11 @@ theorem exists_bob_anchored_coordinateInformation_le_after_wins
     have hmass' : (Ps.map Prod.fst) (f t) = (P.map Prod.fst) t := by
       rw [hmarg, map_equiv_apply, Equiv.symm_apply_apply]
     rw [hmass']
-    by_cases ht : t ∈ (P.map Prod.fst).support
-    · have hc := conditionalSnd_map_prodCongr P f (Equiv.refl _) t
-      simp only [Equiv.coe_refl, PMF.map_id] at hc
-      rw [← hPs] at hc
-      rw [hc]
-      rfl
-    · have hz := (PMF.apply_eq_zero_iff _ _).mpr ht
-      change (↑((P.map Prod.fst) t).toReal : WithTop ℝ) * _ =
-        (↑((P.map Prod.fst) t).toReal : WithTop ℝ) * _
-      rw [hz, ENNReal.toReal_zero, WithTop.coe_zero, zero_mul, zero_mul]
+    have hc := conditionalSnd_map_prodCongr P f (Equiv.refl _) t
+    simp only [Equiv.coe_refl, PMF.map_id] at hc
+    rw [← hPs] at hc
+    rw [hc]
+    rfl
 
 private theorem aliceTranscriptProjection_swap_transport
     (S : RepeatedStrategy) (e : Fin m ≃ Free)

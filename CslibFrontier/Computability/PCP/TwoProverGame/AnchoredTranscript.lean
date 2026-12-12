@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 public import CslibFrontier.Computability.PCP.TwoProverGame.PlayerSwap
+import CslibFrontier.Probability.Conditioning.Map
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product.Resample
@@ -243,29 +244,6 @@ private theorem pairGiven_swap (i : Free) (t : Info) :
   exact conditionalSnd_map_prodCongr (law G.questions α)
     (Equiv.sumComm _ _) (Equiv.prodComm _ _) (t.halves i)
 
-omit [Fintype A] [Fintype B] in
-/-- Completing a remaining transcript commutes with exchanging the players. -/
-theorem questionsGivenRest_swap (j : Free) (t : Info) (q : PairQ) :
-    questionsGivenRest G.swap α C j (omitMessage C j (swapInfo C t)) q.swap =
-      (questionsGivenRest G α C j (omitMessage C j t) q).map (fun u => Prod.swap ∘ u) := by
-  rw [questionsGivenRest_omit, questionsGivenRest_omit, PMF.map_comp]
-  let p := Function.update (fun i => pairGiven G α C i t) j (PMF.pure q)
-  let p' := Function.update (fun i => pairGiven G.swap α C i (swapInfo C t)) j (PMF.pure q.swap)
-  change (pi p').map (swapInfo C t).combine = (pi p).map _
-  have hp : (fun i => (p i).map Prod.swap) = p' := by
-    funext i
-    by_cases hi : i = j
-    · subst i
-      simp [p, p']
-    · simpa only [p, p', Function.update_of_ne hi] using (pairGiven_swap G α C i t).symm
-  have hpi := pi_map p (fun _ => Prod.swap)
-  rw [hp] at hpi
-  rw [hpi, PMF.map_comp]
-  congr 1
-  funext u i
-  by_cases hi : i ∈ C <;>
-    simp [Function.comp_def, Revealed.combine, Equiv.piEquivPiSubtypeProd_symm_apply, hi, swapInfo]
-
 /-- Reassemble the checked and free parts of a full question tuple. -/
 @[expose] def appendQuestions {Q : Type*} (checked : C → Q) (free : Free → Q) : Fin n → Q :=
   (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Q).symm (checked, free)
@@ -305,6 +283,16 @@ theorem map_pi_update_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ �
     funext i
     rw [Function.apply_update (fun _ => PMF.map f), PMF.pure_map]
   rw [hu]
+
+omit [Fintype A] [Fintype B] in
+/-- Completing a remaining transcript commutes with exchanging the players. -/
+theorem questionsGivenRest_swap (j : Free) (t : Info) (q : PairQ) :
+    questionsGivenRest G.swap α C j (omitMessage C j (swapInfo C t)) q.swap =
+      (questionsGivenRest G α C j (omitMessage C j t) q).map (fun u => Prod.swap ∘ u) := by
+  rw [questionsGivenRest_omit, questionsGivenRest_omit,
+    map_pi_update_combine C Prod.swap t (fun i => pairGiven G α C i t) j q]
+  simp only [pairGiven_swap]
+  rfl
 
 omit [Fintype A] [Fintype B] in
 /-- Each retained message in a supported observation is itself possible under the prior. -/

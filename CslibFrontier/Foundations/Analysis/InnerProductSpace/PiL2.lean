@@ -22,6 +22,8 @@ with `1 - Mᴴ M` positive semidefinite, does not increase norms
 ## Main results
 
 * `EuclideanSpace.star_dotProduct_self_eq_norm_sq`: `ψ† ψ = ‖ψ‖²`.
+* `Matrix.norm_toLp_mulVec_le_of_gram_le`: a Gram-matrix bound `Mᴴ M ≤ c • Nᴴ N` bounds
+  `‖M ψ‖ ≤ √c * ‖N ψ‖`.
 * `Matrix.norm_toLp_mulVec_le_of_posSemidef`: a matrix `M` with `Mᴴ M ≤ 1` does not increase
   norms.
 * `Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self`: an isometry, `Kᴴ K = 1`, preserves norms.

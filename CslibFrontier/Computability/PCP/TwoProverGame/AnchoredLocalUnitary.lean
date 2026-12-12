@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
+public import Mathlib.Analysis.Normed.Module.Normalize
 import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
-public import CslibFrontier.Foundations.Analysis.Normed.Normalize
+import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
 
 /-!
 # Local-unitary alignment under the tagged redraw

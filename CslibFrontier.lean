@@ -6660,6 +6660,7 @@ public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Controller
 public import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
+public import CslibFrontier.Probability.Conditioning.Map
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigningPrefix
 public import CslibFrontier.Crypto.Protocols.Plonk
@@ -11449,6 +11450,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PermutationInde
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 public import CslibFrontier.Probability.BitString.UniformSplit
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
+public import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
 public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
@@ -12049,7 +12051,6 @@ public import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneI
 public import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.EvalSpace
 public import CslibFrontier.Algorithms.LatticeReduction.RationalGramSchmidt
-public import CslibFrontier.Foundations.Analysis.Normed.Normalize
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.LovaszTheta
 public import CslibFrontier.GameTheory.Congestion.AtomicSplittable
 public import CslibFrontier.Foundations.Data.Finset.OffDiag
