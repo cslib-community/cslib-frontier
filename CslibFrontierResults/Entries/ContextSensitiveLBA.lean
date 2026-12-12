@@ -44,8 +44,8 @@ register_result "handbook-1-4-csg-lba-equivalence" where
     edition, DOI https://doi.org/10.1007/978-3-642-59136-5_4), verifying the statements and \
     definitions (not the full proof referred to by the chapter)."
   scope := "Proves both translations over finite alphabets between context-sensitive (equivalently \
-    noncontracting / length-increasing) grammars under the S → ε convention with S absent from \
-    all right-hand sides (§2.1, Definitions 2.1–2.2 and Theorem 2.1, pp. 186–187; using \
+    noncontracting / length-increasing) grammars with the optional rule S → ε permitted only when \
+    S occurs on no right-hand side (§2.1, Definitions 2.1–2.2 and Theorem 2.1, pp. 186–187; using \
     Cslib.Language.PhraseStructureGrammar and Cslib.PostCorrespondence.Rewrites) and \
     linear-bounded automata (§2.4, Definition 2.6 and Theorem 2.8, p. 193) specialized from \
     Turing.MultiTapeNTM 1 with finite control and alphabet, a read-only input framed by explicit \
