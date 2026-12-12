@@ -228,7 +228,7 @@ inputs `bits : BitString k`. -/
 
 /-- Ideal 2-party functionality for bit-vector multiplication over `ZMod q`: samples uniform
 additive shares of `a * (BitString.equivFin k bits : ℕ)`. -/
-noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
     Functionality 2 (OTMultBitsIn k q) (fun _ => ZMod q) :=
   fun x =>
     let a : ZMod q := x 0
@@ -237,11 +237,11 @@ noncomputable def otMul2BitsFunctionality (k q : ℕ) [NeZero q] :
 
 /-- Package Party `0`'s mask vector `r : Fin k → ZMod q` and Party `1`'s coin `()` into the
 2-party coin tuple. -/
-private def otMul2Coins {k q : ℕ} (r : Fin k → ZMod q) (i : Fin 2) : OTMultCoins k q i :=
+@[expose] def otMul2Coins {k q : ℕ} (r : Fin k → ZMod q) (i : Fin 2) : OTMultCoins k q i :=
   Fin.cases r (fun _ => ()) i
 
 /-- Oracle query function for `otMul2BitsProtocol`. -/
-private def otMul2BitsQuery {k q : ℕ}
+@[expose] def otMul2BitsQuery {k q : ℕ}
     (s : Fin ((batchOTSpec k (ZMod q)).arity ()))
     (st : OTMultBitsIn k q (Function.Embedding.refl (Fin 2) s) ×
       OTMultCoins k q (Function.Embedding.refl (Fin 2) s)) :
@@ -261,7 +261,7 @@ private def otMul2BitsQuery {k q : ℕ}
     s st
 
 /-- Output extraction function for `otMul2BitsProtocol`. -/
-private def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
+@[expose] def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
     (st : (OTMultBitsIn k q i × OTMultCoins k q i) ×
       (Round.oracle (spec := batchOTSpec k (ZMod q)) ()
         (Function.Embedding.refl (Fin 2))).Received i) : ZMod q :=
@@ -279,7 +279,7 @@ private def otMul2BitsOutput {k q : ℕ} (i : Fin 2)
 
 /-- Gilboa-style 2-party bit-vector multiplication protocol in the `batchOTSpec k (ZMod q)`-hybrid
 model. -/
-noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec k (ZMod q)) (otMul2Schedule k q)
       (OTMultBitsIn k q) (OTMultCoins k q) (fun _ => ZMod q) where
   sampleCoins i :=
@@ -289,7 +289,7 @@ noncomputable def otMul2BitsProtocol (k q : ℕ) [NeZero q] :
 
 /-- Construct Party `i`'s `PartyView` in `otMul2BitsProtocol` from its input `xi`, Party `0`'s
 coins `r`, and Party `1`'s received OT answer vector `t`. -/
-private def otMul2BitsView {k q : ℕ} (i : Fin 2) (xi : OTMultBitsIn k q i)
+@[expose] def otMul2BitsView {k q : ℕ} (i : Fin 2) (xi : OTMultBitsIn k q i)
     (r t : Fin k → ZMod q) :
     PartyView (OTMultBitsIn k q) (OTMultCoins k q) (otMul2Schedule k q) i where
   input := xi
@@ -314,7 +314,7 @@ private theorem otMul2BitsView_zero_congr {k q : ℕ} (x₀ : ZMod q)
 
 /-- Coalition simulator for `otMul2BitsProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def otMul2BitsSim (k q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def otMul2BitsSim (k q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (otMul2Schedule k q) (OTMultBitsIn k q) (OTMultCoins k q)
       (fun _ => ZMod q) I :=
   fun xI yI =>
@@ -434,13 +434,13 @@ theorem perfectSemiHonestPrivate_otMul2Bits (k q : ℕ) [NeZero q] [NeZero k] :
 
 /-- Ideal 2-party multiplication functionality over `ZMod q`: given `(a, b) : ZMod q × ZMod q`,
 samples uniform additive shares of `a * b`. -/
-noncomputable def otMul2Functionality (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Functionality (q : ℕ) [NeZero q] :
     Functionality 2 (fun _ => ZMod q) (fun _ => ZMod q) :=
   fun x => ProbComp.sampleAdditiveShares 2 (x 0 * x 1)
 
 /-- Embed `fun _ => ZMod q` into `OTMultBitsIn (otBitWidth q) q` by decomposing Party `1`'s input
 with `zmodToBits`. -/
-private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
+@[expose] def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
     OTMultBitsIn (otBitWidth q) q i :=
   Fin.cases (motive := fun i => ZMod q → OTMultBitsIn (otBitWidth q) q i)
     (fun a => a)
@@ -452,13 +452,13 @@ private def otMul2EmbedIn {q : ℕ} (i : Fin 2) (xi : ZMod q) :
 /-- Gilboa-style 2-party multiplication protocol over `ZMod q` in
 `batchOTWorld (otBitWidth q) (ZMod q)`: Party `1` decomposes its input `b : ZMod q` via
 `zmodToBits b` and executes `otMul2BitsProtocol`. -/
-noncomputable def otMul2Protocol (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Protocol (q : ℕ) [NeZero q] :
     Protocol 2 (batchOTSpec (otBitWidth q) (ZMod q)) (otMul2Schedule (otBitWidth q) q)
       (fun _ => ZMod q) (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) :=
   (otMul2BitsProtocol (otBitWidth q) q).mapInput otMul2EmbedIn
 
 /-- Coalition simulator for `otMul2Protocol`. -/
-noncomputable def otMul2Sim (q : ℕ) [NeZero q] :
+@[expose] noncomputable def otMul2Sim (q : ℕ) [NeZero q] :
     (I : Finset (Fin 2)) →
       CoalitionSimulator (otMul2Schedule (otBitWidth q) q) (fun _ => ZMod q)
         (OTMultCoins (otBitWidth q) q) (fun _ => ZMod q) I :=
@@ -604,7 +604,7 @@ over `batchOTSpec (otBitWidth q) (ZMod q)`. -/
 
 /-- Construct Party `i`'s `PartyView` in `shareMulFromOTProtocol` from its input `xyi`, its own
 coins `ri`, and its received OT answer vector `ti`. -/
-private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
+@[expose] def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
     (ri ti : Fin (otBitWidth q) → ZMod q) :
     PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
       (shareMulFromOTSchedule q) i where
@@ -630,7 +630,7 @@ private def shareMulFromOTView {q : ℕ} (i : Fin 2) (xyi : ZMod q × ZMod q)
 
 /-- Coalition simulator for `shareMulFromOTProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def shareMulFromOTSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (shareMulFromOTSchedule q) (fun _ => ZMod q × ZMod q)
       (fun _ => Fin (otBitWidth q) → ZMod q) (fun _ => ZMod q) I :=
   fun xI yI =>
@@ -872,7 +872,7 @@ over `batchOTSpec (otBitWidth q) (ZMod q)`. -/
 
 /-- Coalition simulator for `tripleFromOTMulProtocol` against every static coalition
 `I : Finset (Fin 2)`. -/
-noncomputable def tripleFromOTMulSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
+@[expose] noncomputable def tripleFromOTMulSim (q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
     CoalitionSimulator (shareMulFromOTSchedule q) (fun _ => Unit) (fun _ => TripleFromOTMulCoins q)
       (fun _ => Beaver.TripleShare (ZMod q)) I :=
   fun _ tI => do
