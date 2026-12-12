@@ -86,7 +86,7 @@ abbrev WithinDiscreteLogControl (n : ℕ) (B : ControlProfile)
 
 /-- Recover asymptotic `PrimeOrderGroupFamily.DiscreteLog` from finite-control
 `WithinDiscreteLogControl` bounds that are negligible for every polynomially bounded step
-profile (`#5285`). -/
+profile. -/
 theorem discreteLog_of_controlWithin {setup : ℕ → PMF F.Desc}
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε)
@@ -96,7 +96,7 @@ theorem discreteLog_of_controlWithin {setup : ℕ → PMF F.Desc}
   obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
   exact negligible_of_le (hneg b hb) fun n => hdlog n b adv (hw n)
 
--- Checked `#11067` input-reading non-vacuity witness for `WithinDiscreteLogControl`: doubling the
+-- Checked input-reading non-vacuity witness for `WithinDiscreteLogControl`: doubling the
 -- encoded group element `w` under group parameters `d` reads both `d` and `w` across all `n`.
 private example :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧

@@ -24,12 +24,12 @@ import CslibFrontier.Tactic.RealizePPT
 
 Provides concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` bounds, finite-control
 `ControlProfile` reductions to `PrimeOrderGroupFamily.discreteLogGame`, and boundary-separation
-counterexamples on top of `CslibFrontier.Crypto.Primitives.ChameleonHash` (`#10770`, `#4088`).
+counterexamples on top of `CslibFrontier.Crypto.Primitives.ChameleonHash`.
 
 Every word-level key and randomness game here samples ideally via exact mathematical
 `PMF.uniformOfFintype` / `dlValidKeyDist` rather than bounded fair-coin `ProbComp` samplers.
 Bounded fair-coin key/randomness generation and the downstream chameleon-signature consumer remain
-open in `#10770`. Among the two collision games, `dlChameleonValidCollisionGameIdeal` draws
+open in #10770. Among the two collision games, `dlChameleonValidCollisionGameIdeal` draws
 strictly nonzero trapdoor keys from `dlValidKeyDist` (matching `dlWordTrapdoorRealGameIdeal` so
 every key satisfies `ValidKey`), whereas `dlChameleonCollisionGameIdeal` draws arbitrary exponents
 `α : ZMod (F.order d)` (including `α = 0`, where `pk = 0` fails `ValidKey` and
@@ -40,7 +40,8 @@ advantage `1`) as an intermediate `loss = 1` step.
 
 * `Cslib.Crypto.ChameleonHash.trapdoorRealGame`, `Cslib.Crypto.ChameleonHash.trapdoorIdealGame`:
   generic two-stage trapdoor indistinguishability games over `TwoStage` and `MessagePair`.
-* `Cslib.Crypto.ChameleonHash.trapdoorCollider`: computable trapdoor collision finder for any
+* `Cslib.Crypto.ChameleonHash.collisionGame`, `Cslib.Crypto.ChameleonHash.trapdoorCollider`:
+  generic chameleon-hash collision-finding game and computable trapdoor collision finder for any
   `ChameleonHash` instance.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlValidKeyDist`: uniform distribution over valid nonzero
   `(pk, sk)` key pairs for `dlChameleonHash`.
@@ -55,8 +56,9 @@ advantage `1`) as an intermediate `loss = 1` step.
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionGameIdeal`: fixed-key and
   ideal-sampling word-level collision games over uniform `ZMod (F.order d)` exponents and
   nonzero `dlValidKeyDist` trapdoor keys.
-* `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonToDLAdversary`: computable word-level reduction
-  from `dlChameleonHash` collision finding to `discreteLogGame`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dlExtractCollisionWord`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonToDLAdversary`: computable word-level extraction
+  and reduction from `dlChameleonHash` collision finding to `discreteLogGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.WithinChameleonCollisionControl`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonToDLSteps`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonToDLControlProfile`: finite-control concrete
@@ -81,10 +83,10 @@ advantage `1`) as an intermediate `loss = 1` step.
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionResistant_ideal_of_discreteLog`:
   concrete finite-control collision-to-DLOG transfers (`loss = 1` and `loss = 2`) and ideal-sampling
   asymptotic steps from `DiscreteLog`.
-* `ChameleonHash.succProbability_collisionGame_trapdoorCollider_eq_one`,
+* `Cslib.Crypto.ChameleonHash.succProbability_collisionGame_trapdoorCollider_eq_one`,
   `PrimeOrderGroupFamily.succProbability_dlWordKeyCollisionGame_trapdoorCollider_eq_one`,
-  `PrimeOrderGroupFamily.isPPTOn_dlWordTrapdoorCollider`,
-  `PrimeOrderGroupFamily.advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one`:
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dlWordTrapdoorCollider`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one`:
   probability-`1` trapdoor collision breaks and `ValidKey` boundary separations.
 -/
 
@@ -104,7 +106,7 @@ variable {Key Trapdoor Msg Rand Out State : Type}
 /-- Real trapdoor game: sample `(pk, sk) ← keygen n`, let `TwoStage` adversary `adv n` choose
 `(msgPair, st)`, sample uniform `r : Rand`, and feed
 `(ch.hash pk msgPair.msg₀ r, ch.forge sk msgPair.msg₀ r msgPair.msg₁)` to `(adv n).guess`. -/
-noncomputable def trapdoorRealGame [Fintype Rand] [Nonempty Rand]
+@[expose] noncomputable def trapdoorRealGame [Fintype Rand] [Nonempty Rand]
     (ch : ChameleonHash Key Trapdoor Msg Rand Out)
     (keygen : ℕ → PMF (Key × Trapdoor))
     (adv : ℕ → TwoStage Key (MessagePair Msg) (Out × Rand) Bool State) (n : ℕ) : Game := do
@@ -117,7 +119,7 @@ noncomputable def trapdoorRealGame [Fintype Rand] [Nonempty Rand]
 /-- Ideal trapdoor game: sample `(pk, _) ← keygen n`, let `TwoStage` adversary `adv n` choose
 `(msgPair, st)`, sample uniform `r' : Rand`, and feed `(ch.hash pk msgPair.msg₁ r', r')` to
 `(adv n).guess`. -/
-noncomputable def trapdoorIdealGame [Fintype Rand] [Nonempty Rand]
+@[expose] noncomputable def trapdoorIdealGame [Fintype Rand] [Nonempty Rand]
     (ch : ChameleonHash Key Trapdoor Msg Rand Out)
     (keygen : ℕ → PMF (Key × Trapdoor))
     (adv : ℕ → TwoStage Key (MessagePair Msg) (Out × Rand) Bool State) (n : ℕ) : Game := do
@@ -176,7 +178,7 @@ variable {Key Trapdoor Msg Rand Out : Type}
 /-- Generic chameleon-hash collision-finding game: draw `pk ← keyDist n`, run `adv n pk` to
 obtain two pairs `((m₀, r₀), (m₁, r₁))`, and accept iff `(m₀, r₀) ≠ (m₁, r₁)` and their hashes
 under `pk` coincide. -/
-noncomputable def collisionGame
+@[expose] noncomputable def collisionGame
     (ch : ChameleonHash Key Trapdoor Msg Rand Out)
     [DecidableEq Msg] [DecidableEq Rand] [DecidableEq Out]
     (keyDist : ℕ → PMF Key)
@@ -214,20 +216,24 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Uniform distribution over valid `(pk, sk)` pairs for `F.dlChameleonHash d`, drawing nonzero
 `sk : ZMod (F.order d)` uniformly and setting `pk := sk • F.generator d`. -/
-noncomputable def dlValidKeyDist (d : F.Desc) :
+@[expose] noncomputable def dlValidKeyDist (d : F.Desc) :
     PMF (F.Carrier d × ZMod (F.order d)) :=
-  have : Nontrivial (ZMod (F.order d)) := ZMod.nontrivial_iff.mpr (F.prime_order d).ne_one
+  letI : Nontrivial (ZMod (F.order d)) := ZMod.nontrivial_iff.mpr (F.prime_order d).ne_one
   have : Nonempty {sk : ZMod (F.order d) // sk ≠ 0} := ⟨⟨1, one_ne_zero⟩⟩
   (PMF.uniformOfFintype {sk : ZMod (F.order d) // sk ≠ 0}).map fun sk =>
     (sk.val • F.generator d, sk.val)
+
+private theorem nonempty_nonzero_zmod (d : F.Desc) :
+    Nonempty {sk : ZMod (F.order d) // sk ≠ 0} :=
+  letI : Nontrivial (ZMod (F.order d)) := ZMod.nontrivial_iff.mpr (F.prime_order d).ne_one
+  ⟨⟨1, one_ne_zero⟩⟩
 
 /-- Exact support characterization of `dlValidKeyDist d`: a pair `(pk, sk)` lies in
 `(F.dlValidKeyDist d).support` iff `(F.dlChameleonHash d).ValidKey pk sk`. -/
 theorem mem_support_dlValidKeyDist_iff {d : F.Desc}
     {pk : F.Carrier d} {sk : ZMod (F.order d)} :
     (pk, sk) ∈ (F.dlValidKeyDist d).support ↔ (F.dlChameleonHash d).ValidKey pk sk := by
-  have : Nontrivial (ZMod (F.order d)) := ZMod.nontrivial_iff.mpr (F.prime_order d).ne_one
-  have : Nonempty {sk : ZMod (F.order d) // sk ≠ 0} := ⟨⟨1, one_ne_zero⟩⟩
+  have := F.nonempty_nonzero_zmod d
   constructor
   · intro hmem
     rcases (PMF.mem_support_map_iff _ _ _).mp hmem with ⟨⟨s, hs⟩, -, hpair⟩
@@ -242,9 +248,9 @@ theorem mem_support_dlValidKeyDist_iff {d : F.Desc}
 
 /-- Ideal-sampling word-level real trapdoor indistinguishability game for `dlChameleonHash` (not a
 fair-coin `ProbComp` sampler): draws `d ← setup n`, `(pk, sk) ← F.dlValidKeyDist d`, and uniform
-`r ← PMF.uniformOfFintype (ZMod (F.order d))`, giving the `TwoStage` adversary the encoded
-`(d, F.encode d pk)` and receiving `(F.encode d h, r'.val.bits)`. -/
-noncomputable def dlWordTrapdoorRealGameIdeal (setup : ℕ → PMF F.Desc)
+`r ← PMF.uniformOfFintype (ZMod (F.order d))`, giving `(d, F.encode d pk)` to `(adv n).choose`
+and `(F.encode d h, r'.val.bits)` to `(adv n).guess`. -/
+@[expose] noncomputable def dlWordTrapdoorRealGameIdeal (setup : ℕ → PMF F.Desc)
     (adv : ℕ → TwoStage (List Bool) (MessagePair (List Bool)) (List Bool × List Bool)
       Bool (List Bool))
     (n : ℕ) : Game := do
@@ -259,7 +265,7 @@ noncomputable def dlWordTrapdoorRealGameIdeal (setup : ℕ → PMF F.Desc)
 /-- Ideal-sampling word-level ideal trapdoor indistinguishability game matching
 `dlWordTrapdoorRealGameIdeal` (sampling `(pk, _) ← F.dlValidKeyDist d` and fresh
 `r' ← PMF.uniformOfFintype (ZMod (F.order d))`). -/
-noncomputable def dlWordTrapdoorIdealGameIdeal (setup : ℕ → PMF F.Desc)
+@[expose] noncomputable def dlWordTrapdoorIdealGameIdeal (setup : ℕ → PMF F.Desc)
     (adv : ℕ → TwoStage (List Bool) (MessagePair (List Bool)) (List Bool × List Bool)
       Bool (List Bool))
     (n : ℕ) : Game := do
@@ -291,7 +297,7 @@ theorem dlWordTrapdoorRealGame_ideal_eq (setup : ℕ → PMF F.Desc)
 /-- **Concrete zero-error ideal-sampling word-level trapdoor indistinguishability**: across any
 group setup `setup` under exact `PMF.uniformOfFintype` / `dlValidKeyDist` sampling,
 `dlWordTrapdoorRealGameIdeal` and `dlWordTrapdoorIdealGameIdeal` have distinguishing advantage
-`0` for any `Resource` and `Within` (fair-coin sampling remains open in `#10770`). -/
+`0` for any `Resource` and `Within` (fair-coin sampling remains open in #10770). -/
 theorem dlWordTrapdoorIndistinguishableWithin_zero_ideal (setup : ℕ → PMF F.Desc)
     {Resource : Type*}
     (Within : ℕ → Resource →
@@ -389,7 +395,7 @@ theorem isWordDLChameleonCollision_encode_iff (d : F.Desc) (pk : F.Carrier d)
   tauto
 
 /-- Word-level collision game at fixed group parameters `d` and fixed public key `pk`. -/
-noncomputable def dlWordKeyCollisionGame (d : F.Desc) (pk : F.Carrier d)
+@[expose] noncomputable def dlWordKeyCollisionGame (d : F.Desc) (pk : F.Carrier d)
     (adversary : ℕ → List Bool → ProbComp WordDLCollision) (n : ℕ) : Game := do
   let out ← ProbComp.eval (adversary n (encProd F.encDesc encBits (d, F.encode d pk)))
   return F.isWordDLChameleonCollision d (F.encode d pk) out
@@ -398,7 +404,7 @@ noncomputable def dlWordKeyCollisionGame (d : F.Desc) (pk : F.Carrier d)
 uniform exponent `α ← PMF.uniformOfFintype (ZMod (F.order d))` (including `α = 0`, where `pk = 0`
 fails `ValidKey`; used as the `loss = 1` intermediate game toward
 `dlChameleonValidCollisionGameIdeal`). -/
-noncomputable def dlChameleonCollisionGameIdeal (setup : ℕ → PMF F.Desc)
+@[expose] noncomputable def dlChameleonCollisionGameIdeal (setup : ℕ → PMF F.Desc)
     (adversary : ℕ → List Bool → ProbComp WordDLCollision) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -406,12 +412,36 @@ noncomputable def dlChameleonCollisionGameIdeal (setup : ℕ → PMF F.Desc)
 
 /-- Ideal-sampling setup-parameterized word-level collision game for `dlChameleonHash` drawing valid
 nonzero trapdoor keys `(pk, _) ← F.dlValidKeyDist d` (matching `dlWordTrapdoorRealGameIdeal`;
-fair-coin key generation remains open in `#10770`). -/
-noncomputable def dlChameleonValidCollisionGameIdeal (setup : ℕ → PMF F.Desc)
+fair-coin key generation remains open in #10770). -/
+@[expose] noncomputable def dlChameleonValidCollisionGameIdeal (setup : ℕ → PMF F.Desc)
     (adversary : ℕ → List Bool → ProbComp WordDLCollision) (n : ℕ) : Game := do
   let d ← setup n
   let (pk, _) ← F.dlValidKeyDist d
   F.dlWordKeyCollisionGame d pk adversary n
+
+/-- Word-level extraction step for `dlChameleonToDLAdversary`: returns the canonical binary
+encoding of the recovered secret exponent when `out` is a valid word collision under `(d, encPk)`,
+and `[]` otherwise. -/
+@[expose] def dlExtractCollisionWord (d : F.Desc) (encPk : List Bool)
+    (out : WordDLCollision) : List Bool :=
+  if F.isWordDLChameleonCollision d encPk out then
+    (extractNat (F.order d) (ofBits out.rand₁) (ofBits out.msg₀) (ofBits out.rand₀)
+      (ofBits out.msg₁)).bits
+  else []
+
+/-- `dlExtractCollisionWord` on computed group parameters, encoded keys, and collision outputs
+is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_dlExtractCollisionWord {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {encPk : α → List Bool} {out : α → WordDLCollision}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hpk : ComputableInPolyTime encPk enc encBits)
+    (hout : ComputableInPolyTime out enc encWordDLCollision) :
+    ComputableInPolyTime (fun a => F.dlExtractCollisionWord (d a) (encPk a) (out a))
+      enc encBits := by
+  have horder := F.computableInPolyTime_order
+  unfold dlExtractCollisionWord
+  realize_ppt
 
 /-- Computable word-level reduction from a `dlChameleonHash` collision finder to a `discreteLogGame`
 solver: on valid word collisions, recovers `α` via `extractNat` in canonical binary. -/
@@ -419,11 +449,7 @@ solver: on valid word collisions, recovers `α` via `extractNat` in canonical bi
     (adversary : ℕ → List Bool → ProbComp WordDLCollision)
     (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
   let out ← adversary n (encProd F.encDesc encBits input)
-  let (d, encPk) := input
-  return if F.isWordDLChameleonCollision d encPk out then
-    (extractNat (F.order d) (ofBits out.rand₁) (ofBits out.msg₀) (ofBits out.rand₀)
-      (ofBits out.msg₁)).bits
-  else []
+  return F.dlExtractCollisionWord input.1 input.2 out
 
 /-- `dlChameleonToDLAdversary` preserves uniform strict PPT. -/
 theorem isPPTOn_dlChameleonToDLAdversary
@@ -432,7 +458,6 @@ theorem isPPTOn_dlChameleonToDLAdversary
       (fun input => adversary input.1 input.2)) :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun input => F.dlChameleonToDLAdversary adversary input.1 input.2) := by
-  have horder := F.computableInPolyTime_order
   unfold dlChameleonToDLAdversary
   realize_ppt
 
@@ -445,7 +470,7 @@ theorem succProbability_dlChameleonCollisionGame_ideal_le_discreteLogGame (setup
       Game.succProbability
         (F.discreteLogGame setup (F.dlChameleonToDLAdversary adversary) n) := by
   simp only [Game.succProbability, dlChameleonCollisionGameIdeal, dlWordKeyCollisionGame,
-    discreteLogGame, dlChameleonToDLAdversary, pmf_norm]
+    discreteLogGame, dlChameleonToDLAdversary, dlExtractCollisionWord, pmf_norm]
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   refine PMF.bind_apply_mono_on_support _ true fun d _ => ?_
   refine PMF.bind_apply_mono_on_support _ true fun α _ => ?_
@@ -460,13 +485,14 @@ theorem succProbability_dlChameleonCollisionGame_ideal_le_discreteLogGame (setup
 
 open Probability.ControlTime in
 /-- A word-level `dlChameleonHash` collision adversary runs within finite-control profile `B` on
-`(encProd encUnary encBits)`. -/
+`(encProd encUnary encBits)` (retaining `_F` for dot-notation parity with
+`WithinDiscreteLogControl`). -/
 abbrev WithinChameleonCollisionControl (_F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfile)
     (adversary : ℕ → List Bool → ProbComp WordDLCollision) : Prop :=
   WithinControlProfile (encProd encUnary encBits) encWordDLCollision n B
     fun p => adversary p.1 p.2
 
--- Checked `#11067` input-reading non-vacuity witness for `WithinChameleonCollisionControl`: the
+-- Checked input-reading non-vacuity witness for `WithinChameleonCollisionControl`: the
 -- adversary depends non-trivially on both `k` and its encoded group/key input `encPk`.
 open Probability.ControlTime in
 private example :
@@ -505,22 +531,6 @@ theorem polynomiallyBounded_dlChameleonToDLSteps {c d : ℕ} {t : ℕ → ℕ}
       ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
   exact polynomiallyBounded_seqTime hs1 hg
 
-private def dlExtractCollisionWord (d : F.Desc) (encPk : List Bool)
-    (out : WordDLCollision) : List Bool :=
-  if F.isWordDLChameleonCollision d encPk out then
-    (extractNat (F.order d) (ofBits out.rand₁) (ofBits out.msg₀) (ofBits out.rand₀)
-      (ofBits out.msg₁)).bits
-  else []
-
-private theorem computableInPolyTime_dlExtractCollisionWord :
-    ComputableInPolyTime
-      (fun p : (ℕ × F.Desc × List Bool) × WordDLCollision =>
-        F.dlExtractCollisionWord p.1.2.1 p.1.2.2 p.2)
-      (encProd F.encDiscreteLogInput encWordDLCollision) encBits := by
-  have horder := F.computableInPolyTime_order
-  unfold dlExtractCollisionWord
-  realize_ppt
-
 open Probability.ControlTime in
 /-- Explicit finite-control bound for `F.dlChameleonToDLAdversary`: fixed reduction overheads
 `(kGlue, sGlue, c, d)` independent of the adversary and `n` lift any
@@ -536,12 +546,15 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
       (fun p : ℕ × F.Desc × List Bool => (p.1, encProd F.encDesc encBits p.2))
       F.encDiscreteLogInput (encProd encUnary encBits) := by
     realize_ppt
+  have hextract : ComputableInPolyTime
+      (fun ((_, d, encPk), out) => F.dlExtractCollisionWord d encPk out)
+      (encProd F.encDiscreteLogInput encWordDLCollision) encBits := by
+    fun_prop
   obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hp⟩ := exists_prepare_controlTime hprep
   obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, hk⟩ :=
     exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id)
       (encIn := F.encDiscreteLogInput) fun _ => rfl)
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, hpure⟩ :=
-    exists_pure_controlTime F.computableInPolyTime_dlExtractCollisionWord
+  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, hpure⟩ := exists_pure_controlTime hextract
   let c := c₁ + c₂ + c₃
   let d := d₁ + d₂ + d₃
   refine ⟨t₃ + t₂ + t₁ + 4, s₁ + s₂ + s₃ + compOverheadStates + compOverheadStates,
@@ -561,7 +574,7 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
     omega
   have hsecond : ComputesInControlTimeOn (encProd F.encDiscreteLogInput encWordDLCollision) encBits
       t₃ s₃ (fun p => gluePoly c d (encProd F.encDiscreteLogInput encWordDLCollision p).length)
-      (fun p => pure (F.dlExtractCollisionWord p.1.2.1 p.1.2.2 p.2)) :=
+      (fun ((_, d, encPk), out) => pure (F.dlExtractCollisionWord d encPk out)) :=
     hpure.mono le_rfl le_rfl fun p =>
       gluePoly_mono (show c₃ ≤ c by omega) (show d₃ ≤ d by omega) le_rfl
   have hcomb := hfirst.bind_seqTime
@@ -570,7 +583,7 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
   refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
   · dsimp only [dlChameleonToDLControlProfile]; omega
   · dsimp only [dlChameleonToDLControlProfile]; omega
-  simp only [dlChameleonToDLAdversary, dlExtractCollisionWord, ProbComp.eval_bind,
+  simp only [dlChameleonToDLAdversary, ProbComp.eval_bind,
     ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
 
 open Probability.ControlTime in
@@ -596,7 +609,7 @@ theorem dlChameleonCollisionGame_ideal_controlWithin {setup : ℕ → PMF F.Desc
 `advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one` breaks trapdoor indistinguishability with
 advantage `1`). Under `DiscreteLog`, every uniform strict PPT adversary succeeds only negligibly.
 See `dlChameleonValidCollisionResistant_ideal_of_discreteLog` for the valid-key game matching
-`dlWordTrapdoorRealGameIdeal`; fair-coin key generation remains open (`#10770`). -/
+`dlWordTrapdoorRealGameIdeal`; fair-coin key generation remains open (#10770). -/
 theorem dlChameleonCollisionGame_ideal_negligible_of_discreteLog {setup : ℕ → PMF F.Desc}
     (hdlog : F.DiscreteLog setup) :
     ∀ adversary : ℕ → List Bool → ProbComp WordDLCollision,
@@ -612,13 +625,12 @@ theorem dlChameleonCollisionGame_ideal_negligible_of_discreteLog {setup : ℕ �
 
 /-- Fixed-group comparison between nonzero `dlValidKeyDist` and uniform `ZMod (F.order d)`: for
 every group `d`, conditioning away `sk = 0` incurs at most factor `2` (since `F.order d ≥ 2`). -/
-private theorem dlValidKeyDist_bind_true_le_two_mul (d : F.Desc)
+theorem dlValidKeyDist_bind_true_le_two_mul (d : F.Desc)
     (p : F.Carrier d → PMF Bool) :
     ((F.dlValidKeyDist d).bind fun kv => p kv.1) true ≤
       2 * ((PMF.uniformOfFintype (ZMod (F.order d))).bind
         fun α => p (α • F.generator d)) true := by
-  have : Nontrivial (ZMod (F.order d)) := ZMod.nontrivial_iff.mpr (F.prime_order d).ne_one
-  have : Nonempty {sk : ZMod (F.order d) // sk ≠ 0} := ⟨⟨1, one_ne_zero⟩⟩
+  have := F.nonempty_nonzero_zmod d
   have hge2 : 2 ≤ F.order d := (F.prime_order d).two_le
   have hmul : (F.order d : ENNReal) ≤ 2 * ((F.order d - 1 : ℕ) : ENNReal) := by
     exact_mod_cast (by omega : F.order d ≤ 2 * (F.order d - 1))
@@ -711,7 +723,7 @@ endpoint with fair-coin key generation): `dlChameleonValidCollisionGameIdeal` sa
 nonzero trapdoor keys from `F.dlValidKeyDist` via exact mathematical `PMF.uniformOfFintype`
 (matching `dlWordTrapdoorRealGameIdeal`, so every sampled key satisfies `ValidKey`) rather than
 bounded fair-coin `ProbComp` samplers. Fair-coin key generation and the downstream chameleon-
-signature consumer remain open (`#10770`). -/
+signature consumer remain open (#10770). -/
 theorem dlChameleonValidCollisionResistant_ideal_of_discreteLog {setup : ℕ → PMF F.Desc}
     (hdlog : F.DiscreteLog setup) :
     ∀ adversary : ℕ → List Bool → ProbComp WordDLCollision,
@@ -794,7 +806,9 @@ private theorem dl_hash_zero_ne_forge_one (d : F.Desc) {pk : F.Carrier d}
       simpa [dlChameleonHash, dlChameleonForge, pedersenCommit, sub_eq_add_neg] using heq.symm
     have hdiff : (F.generator d - sk⁻¹ • pk) + r • pk = 0 + r • pk := by
       calc (F.generator d - sk⁻¹ • pk) + r • pk
-          = F.generator d + (r + -sk⁻¹) • pk := by rw [add_smul, neg_smul]; abel
+          = F.generator d + (r + -sk⁻¹) • pk := by
+              rw [add_smul, neg_smul]
+              abel
         _ = r • pk := hmul
         _ = 0 + r • pk := (zero_add _).symm
     have hinv : sk⁻¹ • pk = F.generator d := (sub_eq_zero.mp (add_right_cancel hdiff)).symm
