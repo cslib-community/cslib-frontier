@@ -15,8 +15,6 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.InformationTheory.Coding.PrefixFree
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
 
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Set.Card
 import Mathlib.Tactic.FinCases
 
@@ -25,8 +23,8 @@ import Mathlib.Tactic.FinCases
 
 This module formalizes the algebraic theory of free submonoids of a free monoid, the **Defect
 Theorem** and rank hierarchy of [ChoffrutKarhumaki1997] (*Handbook of Formal Languages*, Vol. 1,
-Ch. 6, §4, Theorem 4.1, pp. 354–358), and the characterization and injectivity of **elementary
-word morphisms** ([EhrenfeuchtRozenberg1978]; [HarjuKarhumaki1997], Vol. 1, Ch. 7).
+Ch. 6), and the characterization and injectivity of **elementary word morphisms**
+([EhrenfeuchtRozenberg1978]; [HarjuKarhumaki1997], Vol. 1, Ch. 7).
 
 Reusing Mathlib's `Language.kstar` (`KStar.kstar`), `InformationTheory.IsUniquelyDecodable`,
 `InformationTheory.IsPrefixFree`, and CSLib's `Language.Hom`, we establish:
@@ -39,7 +37,7 @@ Reusing Mathlib's `Language.kstar` (`KStar.kstar`), `InformationTheory.IsUniquel
 2. **Free and prefix hulls:** since stability and right unitarity are closed under arbitrary
    intersections, every set of words `X` admits a least free submonoid `freeHull X` and a least
    right-unitary word submonoid `prefixHull X`, with `freeHull X ⊆ prefixHull X`.
-3. **The Defect Theorem and rank hierarchy ([ChoffrutKarhumaki1997], §4, Theorem 4.1):** for every
+3. **The Defect Theorem and rank hierarchy ([ChoffrutKarhumaki1997]):** for every
    finite set of words `X : Finset (List α)`, the combinatorial rank `combinatorialRank X`,
    prefix rank `prefixRank X`, and free rank `freeRank X` satisfy
    `combinatorialRank X ≤ prefixRank X ≤ freeRank X ≤ X.card`, and the last inequality is strict
@@ -50,7 +48,7 @@ Reusing Mathlib's `Language.kstar` (`KStar.kstar`), `InformationTheory.IsUniquel
    [HarjuKarhumaki1997]):** from the two-word defect theorem we deduce that `u ++ v = v ++ u` iff
    `u` and `v` are powers of a common word. For word morphisms `h : Language.Hom α β` on a finite
    alphabet `α`, `IsElementary h` (non-factorability through any smaller alphabet `Fin n`) holds
-   iff `a ↦ h [a]` is injective and `combinatorialRank (univ.image (fun a => h [a])) = card α`;
+   iff `combinatorialRank (Finset.univ.image (fun a => h [a])) = Fintype.card α`;
    consequently every elementary morphism is injective (`IsElementary.injective`) and non-erasing.
 
 ## Main definitions
@@ -74,7 +72,7 @@ Reusing Mathlib's `Language.kstar` (`KStar.kstar`), `InformationTheory.IsUniquel
   `Cslib.Combinatorics.Words.prefixRank_le_freeRank`,
   `Cslib.Combinatorics.Words.freeRank_le_card`,
   `Cslib.Combinatorics.Words.freeRank_lt_card_iff_not_isUniquelyDecodable`:
-  **Defect Theorem and rank hierarchy** ([ChoffrutKarhumaki1997], Vol. 1, Ch. 6, §4, Theorem 4.1).
+  **Defect Theorem and rank hierarchy** ([ChoffrutKarhumaki1997]).
 * `Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root`: two words commute iff
   they are powers of a common word.
 * `Cslib.Combinatorics.Words.isElementary_iff_combinatorialRank_eq_card` and
@@ -84,8 +82,8 @@ Reusing Mathlib's `Language.kstar` (`KStar.kstar`), `InformationTheory.IsUniquel
 ## References
 
 * [ChoffrutKarhumaki1997] Christian Choffrut and Juhani Karhumäki, *Combinatorics of Words*,
-  *Handbook of Formal Languages, Volume 1: Word, Language, Grammar*, Chapter 6, §4, Theorem 4.1,
-  pp. 354–358, Springer, 1997.
+  *Handbook of Formal Languages, Volume 1: Word, Language, Grammar*, Chapter 6, pp. 329–438,
+  Springer, 1997.
 * [HarjuKarhumaki1997] Tero Harju and Juhani Karhumäki, *Morphisms*, *Handbook of Formal
   Languages, Volume 1: Word, Language, Grammar*, Chapter 7, pp. 439–510, Springer, 1997.
 * [EhrenfeuchtRozenberg1978] Andrzej Ehrenfeucht and Grzegorz Rozenberg, *Elementary homomorphisms
@@ -116,13 +114,6 @@ concatenation `(++)`. -/
 be written as the concatenation of two nonempty words in `M`. -/
 @[expose] def submonoidBase (M : Set (List α)) : Set (List α) :=
   {w ∈ M | w ≠ [] ∧ ∀ u ∈ M, ∀ v ∈ M, u ≠ [] → v ≠ [] → u ++ v ≠ w}
-
-/-- Every element of `X` belongs to `KStar.kstar (α := Language α) X`. -/
-private theorem mem_kstar_of_mem {X : Set (List α)} {x : List α} (hx : x ∈ X) :
-    x ∈ (KStar.kstar (α := Language α) X : Set (List α)) :=
-  ⟨[x], by simp, fun y hy => by
-    rcases List.mem_singleton.mp hy with rfl
-    exact hx⟩
 
 /-- Every Kleene star `KStar.kstar (α := Language α) X` is a word submonoid. -/
 theorem isWordSubmonoid_kstar (X : Set (List α)) :
@@ -156,7 +147,7 @@ theorem isWordSubmonoid_iff_kstar_eq {M : Set (List α)} :
     IsWordSubmonoid M ↔ (KStar.kstar (α := Language α) M : Set (List α)) = M := by
   constructor
   · intro hM
-    exact Set.Subset.antisymm (hM.kstar_subset Set.Subset.rfl) (fun _ hw => mem_kstar_of_mem hw)
+    exact Set.Subset.antisymm (hM.kstar_subset Set.Subset.rfl) (le_kstar (α := Language α))
   · intro h
     rw [← h]
     exact isWordSubmonoid_kstar M
@@ -180,7 +171,7 @@ theorem IsWordSubmonoid.kstar_submonoidBase {M : Set (List α)} (hM : IsWordSubm
     · subst hnil
       exact ⟨[], rfl, fun _ h => by cases h⟩
     · by_cases hbase : w ∈ submonoidBase M
-      · exact mem_kstar_of_mem hbase
+      · exact Set.mem_of_subset_of_mem (le_kstar (α := Language α)) hbase
       · have hdecomp : ∃ u ∈ M, ∃ v ∈ M, u ≠ [] ∧ v ≠ [] ∧ u ++ v = w := by
           by_contra hno
           apply hbase
@@ -203,7 +194,7 @@ theorem submonoidBase_subset_of_kstar_eq {M X : Set (List α)}
   intro w hw
   have hXM : X ⊆ M := by
     rw [← h]
-    exact fun _ hx => mem_kstar_of_mem hx
+    exact le_kstar (α := Language α)
   have hwX : w ∈ KStar.kstar (α := Language α) X := h.symm ▸ hw.1
   rcases Language.mem_kstar_iff_exists_nonempty.mp hwX with ⟨L, rfl, hL⟩
   cases L with
@@ -231,7 +222,8 @@ theorem submonoidBase_kstar_eq_of_isUniquelyDecodable {X : Set (List α)}
     (hX : IsUniquelyDecodable X) :
     submonoidBase (KStar.kstar (α := Language α) X) = X := by
   refine Set.Subset.antisymm (submonoidBase_subset_of_kstar_eq rfl) (fun x hx => ?_)
-  refine ⟨mem_kstar_of_mem hx, fun hnil => hX.epsilon_notMem (hnil ▸ hx), ?_⟩
+  refine ⟨Set.mem_of_subset_of_mem (le_kstar (α := Language α)) hx,
+    fun hnil => hX.epsilon_notMem (hnil ▸ hx), ?_⟩
   intro u hu v hv hu0 hv0 huv
   rcases hu with ⟨L₁, rfl, hL₁⟩
   rcases hv with ⟨L₂, rfl, hL₂⟩
@@ -443,13 +435,21 @@ theorem isRightUnitary_iff_isPrefixFree_submonoidBase {M : Set (List α)} (hM : 
       exact List.append_cancel_left hL₂_eq
     exact ⟨L₃, hv_eq, fun y hy => hL₂ y (List.mem_append_right _ hy)⟩
 
-/-- Every prefix-free code without `[]` generates a right-unitary word submonoid. -/
-theorem isRightUnitary_kstar_of_isPrefixFree {B : Set (List α)}
-    (hB : IsPrefixFree B) (hε : [] ∉ B) :
+/-- Every prefix-free set of words generates a right-unitary word submonoid. -/
+theorem isRightUnitary_kstar_of_isPrefixFree {B : Set (List α)} (hB : IsPrefixFree B) :
     IsRightUnitary (KStar.kstar (α := Language α) B) := by
-  rw [isRightUnitary_iff_isPrefixFree_submonoidBase (isWordSubmonoid_kstar B),
-    submonoidBase_kstar_eq_of_isUniquelyDecodable (hB.isUniquelyDecodable hε)]
-  exact hB
+  by_cases hε : [] ∈ B
+  · rw [hB.eq_singleton_empty_of_empty_mem hε]
+    intro u v _ huv
+    rcases huv with ⟨L, hL_eq, hL⟩
+    have hnil : u ++ v = [] := by
+      rw [hL_eq, List.flatten_eq_nil_iff]
+      exact fun y hy => Set.mem_singleton_iff.mp (hL y hy)
+    rw [(List.append_eq_nil_iff.mp hnil).2]
+    exact (isWordSubmonoid_kstar _).1
+  · rw [isRightUnitary_iff_isPrefixFree_submonoidBase (isWordSubmonoid_kstar B),
+      submonoidBase_kstar_eq_of_isUniquelyDecodable (hB.isUniquelyDecodable hε)]
+    exact hB
 
 end StabilityAndRightUnitary
 
@@ -500,7 +500,7 @@ theorem freeHull_eq_kstar_of_isUniquelyDecodable {X : Set (List α)}
   refine Set.Subset.antisymm ?_ ((isFreeSubmonoid_freeHull X).1.kstar_subset (subset_freeHull X))
   exact freeHull_subset
     (isFreeSubmonoid_iff_exists_isUniquelyDecodable.mpr ⟨X, hX, rfl⟩)
-    (fun _ hx => mem_kstar_of_mem hx)
+    (le_kstar (α := Language α))
 
 /-- Adding or removing `[]` does not change `freeHull`. -/
 theorem freeHull_diff_nil (X : Set (List α)) : freeHull (X \ {[]}) = freeHull X := by
@@ -529,14 +529,13 @@ theorem prefixHull_subset {X M : Set (List α)} (hM : IsWordSubmonoid M)
     (hR : IsRightUnitary M) (hXM : X ⊆ M) : prefixHull X ⊆ M :=
   fun _ hw => hw M ⟨hM, hR, hXM⟩
 
-/-- For a prefix-free code `X` with `[] ∉ X`, `prefixHull X = X∗`. -/
-theorem prefixHull_eq_kstar_of_isPrefixFree {X : Set (List α)}
-    (hX : IsPrefixFree X) (hε : [] ∉ X) :
+/-- For a prefix-free set `X`, `prefixHull X = X∗`. -/
+theorem prefixHull_eq_kstar_of_isPrefixFree {X : Set (List α)} (hX : IsPrefixFree X) :
     prefixHull X = (KStar.kstar (α := Language α) X : Set (List α)) := by
   refine Set.Subset.antisymm ?_
     ((isWordSubmonoid_prefixHull X).kstar_subset (subset_prefixHull X))
-  exact prefixHull_subset (isWordSubmonoid_kstar X) (isRightUnitary_kstar_of_isPrefixFree hX hε)
-    (fun _ hx => mem_kstar_of_mem hx)
+  exact prefixHull_subset (isWordSubmonoid_kstar X) (isRightUnitary_kstar_of_isPrefixFree hX)
+    (le_kstar (α := Language α))
 
 /-- Adding or removing `[]` does not change `prefixHull`. -/
 theorem prefixHull_diff_nil (X : Set (List α)) : prefixHull (X \ {[]}) = prefixHull X := by
@@ -722,7 +721,7 @@ private theorem finite_and_card_submonoidBase_prefixHull_le {Y : Finset (List α
     by_cases hpf : IsPrefixFree (Y : Set (List α))
     · have hεY : [] ∉ (Y : Set (List α)) := by simpa using hε
       have hbeq : submonoidBase (prefixHull (Y : Set (List α))) = (Y : Set (List α)) := by
-        rw [prefixHull_eq_kstar_of_isPrefixFree hpf hεY]
+        rw [prefixHull_eq_kstar_of_isPrefixFree hpf]
         exact submonoidBase_kstar_eq_of_isUniquelyDecodable (hpf.isUniquelyDecodable hεY)
       rw [hbeq]
       exact ⟨Y.finite_toSet, by rw [Set.ncard_coe_finset]⟩
@@ -774,7 +773,7 @@ private theorem finite_and_card_submonoidBase_prefixHull_le {Y : Finset (List α
 private theorem exists_finset_subset_kstar (X : Finset (List α)) :
     ∃ k : ℕ, ∃ F : Finset (List α),
       F.card = k ∧ (X : Set (List α)) ⊆ KStar.kstar (α := Language α) (F : Set (List α)) :=
-  ⟨X.card, X, rfl, fun _ hx => mem_kstar_of_mem hx⟩
+  ⟨X.card, X, rfl, le_kstar (α := Language α)⟩
 
 /-- The *combinatorial rank* `c(X)` of a finite set of words `X`: the minimum cardinality of a
 finite set `F` of words such that `X ⊆ F∗`. -/
@@ -817,10 +816,6 @@ private theorem freeHull_erase_nil [DecidableEq (List α)] (X : Finset (List α)
     freeHull ((X.erase [] : Finset (List α)) : Set (List α)) = freeHull (X : Set (List α)) := by
   rw [Finset.coe_erase, freeHull_diff_nil]
 
-private theorem prefixHull_erase_nil [DecidableEq (List α)] (X : Finset (List α)) :
-    prefixHull ((X.erase [] : Finset (List α)) : Set (List α)) = prefixHull (X : Set (List α)) := by
-  rw [Finset.coe_erase, prefixHull_diff_nil]
-
 /-- For every finite set of words `X`, the base of `freeHull X` is finite. -/
 theorem finite_submonoidBase_freeHull (X : Finset (List α)) :
     (submonoidBase (freeHull (X : Set (List α)))).Finite := by
@@ -846,7 +841,7 @@ theorem freeRank_eq_card {X B : Finset (List α)}
 theorem finite_submonoidBase_prefixHull (X : Finset (List α)) :
     (submonoidBase (prefixHull (X : Set (List α)))).Finite := by
   classical
-  rw [← prefixHull_erase_nil X]
+  rw [← prefixHull_diff_nil, ← Finset.coe_erase]
   exact (finite_and_card_submonoidBase_prefixHull_le (Finset.notMem_erase [] X)).1
 
 /-- The base of `prefixHull X` can be materialized as a `Finset` of cardinality `prefixRank X`. -/
@@ -864,7 +859,7 @@ theorem prefixRank_eq_card {X B : Finset (List α)}
     prefixRank X = B.card := by
   rw [prefixRank, ← hB, Set.ncard_coe_finset]
 
-/-- **Rank inequality `c(X) ≤ p(X)`** ([ChoffrutKarhumaki1997], Vol. 1, Ch. 6, §4, Theorem 4.1). -/
+/-- **Rank inequality `c(X) ≤ p(X)`** ([ChoffrutKarhumaki1997]). -/
 theorem combinatorialRank_le_prefixRank (X : Finset (List α)) :
     combinatorialRank X ≤ prefixRank X := by
   rcases exists_finset_eq_submonoidBase_prefixHull X with ⟨P, hP, hcard⟩
@@ -873,7 +868,7 @@ theorem combinatorialRank_le_prefixRank (X : Finset (List α)) :
   rw [hP, (isWordSubmonoid_prefixHull _).kstar_submonoidBase]
   exact subset_prefixHull _
 
-/-- **Rank inequality `p(X) ≤ f(X)`** ([ChoffrutKarhumaki1997], Vol. 1, Ch. 6, §4, Theorem 4.1). -/
+/-- **Rank inequality `p(X) ≤ f(X)`** ([ChoffrutKarhumaki1997]). -/
 theorem prefixRank_le_freeRank (X : Finset (List α)) :
     prefixRank X ≤ freeRank X := by
   rcases exists_finset_eq_submonoidBase_freeHull X with ⟨B, hB, hcard⟩
@@ -885,15 +880,15 @@ theorem prefixRank_le_freeRank (X : Finset (List α)) :
   rw [prefixRank, ← hph, ← hcard]
   exact (finite_and_card_submonoidBase_prefixHull_le hεB).2
 
-/-- **Rank inequality `f(X) ≤ |X|`** ([ChoffrutKarhumaki1997], Vol. 1, Ch. 6, §4, Theorem 4.1). -/
+/-- **Rank inequality `f(X) ≤ |X|`** ([ChoffrutKarhumaki1997]). -/
 theorem freeRank_le_card (X : Finset (List α)) : freeRank X ≤ X.card := by
   classical
   rw [freeRank, ← freeHull_erase_nil X]
   exact (finite_and_defect_of_not_nil (Finset.notMem_erase [] X)).2.1.trans Finset.card_erase_le
 
-/-- **The Defect Theorem** ([ChoffrutKarhumaki1997], Vol. 1, Ch. 6, §4, Theorem 4.1): for any
-finite set of words `X`, the free rank is strictly smaller than `X.card` if and only if `X` is not
-uniquely decodable (satisfies a nontrivial relation). -/
+/-- **The Defect Theorem** ([ChoffrutKarhumaki1997]): for any finite set of words `X`, the free rank
+is strictly smaller than `X.card` if and only if `X` is not uniquely decodable (satisfies a
+nontrivial relation). -/
 theorem freeRank_lt_card_iff_not_isUniquelyDecodable (X : Finset (List α)) :
     freeRank X < X.card ↔ ¬ IsUniquelyDecodable (X : Set (List α)) := by
   classical
@@ -927,7 +922,7 @@ theorem prefixRank_eq_card_of_isPrefixFree {X : Finset (List α)}
     (hX : IsPrefixFree (X : Set (List α))) (hε : [] ∉ X) : prefixRank X = X.card := by
   have hε' : [] ∉ (X : Set (List α)) := by simpa using hε
   apply prefixRank_eq_card
-  rw [prefixHull_eq_kstar_of_isPrefixFree hX hε',
+  rw [prefixHull_eq_kstar_of_isPrefixFree hX,
     submonoidBase_kstar_eq_of_isUniquelyDecodable (hX.isUniquelyDecodable hε')]
 
 end DefectTheorem
@@ -1016,13 +1011,6 @@ section Morphisms
 
 variable {α : Type u} {β : Type v}
 
-/-- Applying a `Language.Hom` equals flattening the image of each letter. -/
-private theorem hom_eq_map_flatten (h : Language.Hom α β) (w : List α) :
-    h w = (w.map (fun a => h [a])).flatten := by
-  induction w with
-  | nil => simp
-  | cons a w ih => rw [Language.Hom.map_cons, ih, List.map_cons, List.flatten_cons]
-
 /-- A word morphism `h : Language.Hom α β` is injective if and only if it is injective on single
 letters and its letter-image alphabet `Set.range (fun a => h [a])` is uniquely decodable. -/
 theorem injective_hom_iff_isUniquelyDecodable (h : Language.Hom α β) :
@@ -1044,10 +1032,13 @@ theorem injective_hom_iff_isUniquelyDecodable (h : Language.Hom α β) :
     rcases liftList L₁ hL₁ with ⟨u₁, hu₁⟩
     rcases liftList L₂ hL₂ with ⟨u₂, hu₂⟩
     have hhu : h u₁ = h u₂ := by
-      rw [hom_eq_map_flatten, hom_eq_map_flatten, hu₁, hu₂, hflat]
+      rw [← Language.Hom.lift.apply_symm_apply h, Language.Hom.lift_eq_flatMap,
+        List.flatMap_def, List.flatMap_def]
+      exact (congrArg List.flatten hu₁).trans (hflat.trans (congrArg List.flatten hu₂).symm)
     rw [← hu₁, ← hu₂, hinj hhu]
   · rintro ⟨hlet, hcode⟩ u₁ u₂ hhu
-    rw [hom_eq_map_flatten, hom_eq_map_flatten] at hhu
+    rw [← Language.Hom.lift.apply_symm_apply h, Language.Hom.lift_eq_flatMap,
+      List.flatMap_def, List.flatMap_def] at hhu
     have hmap : u₁.map (fun a => h [a]) = u₂.map (fun a => h [a]) := by
       apply hcode _ _
       · intro y hy
@@ -1069,13 +1060,12 @@ theorem injective_hom_iff_isUniquelyDecodable (h : Language.Hom α β) :
       ∃ w : List α, h w ≠ g (f w)
 
 /-- **Characterization of elementary morphisms via combinatorial rank:** a word morphism
-`h : Language.Hom α β` on a finite alphabet `α` is elementary if and only if `a ↦ h [a]` is
-injective and the combinatorial rank of `{h [a] | a ∈ α}` equals `Fintype.card α`. -/
+`h : Language.Hom α β` on a finite alphabet `α` is elementary if and only if the combinatorial
+rank of `{h [a] | a ∈ α}` equals `Fintype.card α`. -/
 theorem isElementary_iff_combinatorialRank_eq_card [Fintype α] [DecidableEq β]
     (h : Language.Hom α β) :
     IsElementary h ↔
-      Function.Injective (fun a : α => h [a]) ∧
-        combinatorialRank (Finset.univ.image (fun a : α => h [a])) = Fintype.card α := by
+      combinatorialRank (Finset.univ.image (fun a : α => h [a])) = Fintype.card α := by
   set X : Finset (List β) := Finset.univ.image (fun a : α => h [a])
   have hXle : X.card ≤ Fintype.card α := Finset.card_image_le.trans_eq Finset.card_univ
   have hcX : combinatorialRank X ≤ X.card :=
@@ -1083,44 +1073,35 @@ theorem isElementary_iff_combinatorialRank_eq_card [Fintype α] [DecidableEq β]
       ((prefixRank_le_freeRank X).trans (freeRank_le_card X))
   constructor
   · intro helm
-    have hceq : combinatorialRank X = Fintype.card α := by
-      by_contra hne
-      have hlt : combinatorialRank X < Fintype.card α := lt_of_le_of_ne (hcX.trans hXle) hne
-      rcases combinatorialRank_spec X with ⟨F, hFcard, hXF⟩
-      let e : Fin (combinatorialRank X) ≃ F :=
-        (Equiv.cast (congrArg Fin (by simp [hFcard]))).trans (Fintype.equivFin F).symm
-      let g : Language.Hom (Fin (combinatorialRank X)) β := Language.Hom.lift (fun i => (e i).val)
-      have hlift : ∀ a : α, ∃ u : List (Fin (combinatorialRank X)), g u = h [a] := fun a => by
-        rcases (hXF (Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨a, Finset.mem_univ a, rfl⟩)) :
-          h [a] ∈ (KStar.kstar (α := Language β) (F : Set (List β)) : Set (List β))) with
-          ⟨L, hL_eq, hL⟩
-        refine ⟨L.attach.map fun y => e.symm ⟨y.val, Finset.mem_coe.mp (hL y.val y.prop)⟩, ?_⟩
-        rw [hom_eq_map_flatten, List.map_map, hL_eq]
-        congr 1
-        refine List.ext_getElem (by simp) fun k hk₁ hk₂ => ?_
-        simp only [List.getElem_map, Function.comp_apply, List.getElem_attach]
-        change List.flatMap (fun j => (e j).val) [e.symm _] = _
-        simp
-      let f : Language.Hom α (Fin (combinatorialRank X)) :=
-        Language.Hom.lift (fun a => Classical.choose (hlift a))
-      rcases helm (combinatorialRank X) hlt f g with ⟨w, hw⟩
-      have hall : ∀ u : List α, h u = g (f u) := fun u => by
-        induction u with
-        | nil => simp
-        | cons a u ih =>
-          rw [Language.Hom.map_cons h, Language.Hom.map_cons f, Language.Hom.map_append g, ih]
-          have hfa : g (f [a]) = h [a] := by
-            change g (List.flatMap (fun b => Classical.choose (hlift b)) [a]) = h [a]
-            simpa using Classical.choose_spec (hlift a)
-          rw [hfa]
-      exact hw (hall w)
-    have hcard_eq :
-        (Finset.univ.image (fun a : α => h [a])).card = (Finset.univ : Finset α).card := by
-      have : X.card = Fintype.card α := by omega
-      simpa [X] using this
-    exact ⟨fun a b hab =>
-      (Finset.injOn_of_card_image_eq hcard_eq) (Finset.mem_univ a) (Finset.mem_univ b) hab, hceq⟩
-  · rintro ⟨_, hceq⟩ n hlt f g
+    by_contra hne
+    have hlt : combinatorialRank X < Fintype.card α := lt_of_le_of_ne (hcX.trans hXle) hne
+    rcases combinatorialRank_spec X with ⟨F, hFcard, hXF⟩
+    let e : Fin (combinatorialRank X) ≃ F :=
+      (Equiv.cast (congrArg Fin (by simp [hFcard]))).trans (Fintype.equivFin F).symm
+    let g : Language.Hom (Fin (combinatorialRank X)) β := Language.Hom.lift (fun i => (e i).val)
+    have hlift : ∀ a : α, ∃ u : List (Fin (combinatorialRank X)), g u = h [a] := fun a => by
+      rcases (hXF (Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨a, Finset.mem_univ a, rfl⟩)) :
+        h [a] ∈ (KStar.kstar (α := Language β) (F : Set (List β)) : Set (List β))) with
+        ⟨L, hL_eq, hL⟩
+      refine ⟨L.attach.map fun y => e.symm ⟨y.val, Finset.mem_coe.mp (hL y.val y.prop)⟩, ?_⟩
+      rw [Language.Hom.lift_eq_flatMap, List.flatMap_def, List.map_map, hL_eq]
+      congr 1
+      refine List.ext_getElem (by simp) fun k hk₁ hk₂ => ?_
+      simp
+    let f : Language.Hom α (Fin (combinatorialRank X)) :=
+      Language.Hom.lift (fun a => Classical.choose (hlift a))
+    rcases helm (combinatorialRank X) hlt f g with ⟨w, hw⟩
+    have hall : ∀ u : List α, h u = g (f u) := fun u => by
+      induction u with
+      | nil => simp
+      | cons a u ih =>
+        rw [Language.Hom.map_cons h, Language.Hom.map_cons f, Language.Hom.map_append g, ih]
+        have hfa : g (f [a]) = h [a] := by
+          change g (List.flatMap (fun b => Classical.choose (hlift b)) [a]) = h [a]
+          simpa using Classical.choose_spec (hlift a)
+        rw [hfa]
+    exact hw (hall w)
+  · intro hceq n hlt f g
     by_contra hall
     have hall' : ∀ w : List α, h w = g (f w) :=
       fun w => Classical.byContradiction fun hne => hall ⟨w, hne⟩
@@ -1128,7 +1109,8 @@ theorem isElementary_iff_combinatorialRank_eq_card [Fintype α] [DecidableEq β]
     have hXF : (X : Set (List β)) ⊆ KStar.kstar (α := Language β) (F : Set (List β)) := by
       intro y hy
       rcases Finset.mem_image.mp (Finset.mem_coe.mp hy) with ⟨a, _, rfl⟩
-      rw [hall' [a], hom_eq_map_flatten]
+      rw [hall' [a], ← Language.Hom.lift.apply_symm_apply g, Language.Hom.lift_eq_flatMap,
+        List.flatMap_def]
       refine ⟨(f [a]).map (fun i => g [i]), rfl, fun z hz => ?_⟩
       rcases List.mem_map.mp hz with ⟨i, _, rfl⟩
       exact Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨i, Finset.mem_univ i, rfl⟩)
@@ -1141,15 +1123,17 @@ finite alphabet is injective (i.e., defines a uniquely decodable code). -/
 theorem IsElementary.injective [Fintype α] {h : Language.Hom α β} (helm : IsElementary h) :
     Function.Injective h := by
   classical
-  rcases (isElementary_iff_combinatorialRank_eq_card h).mp helm with ⟨hlet, hceq⟩
+  have hceq := (isElementary_iff_combinatorialRank_eq_card h).mp helm
   set X : Finset (List β) := Finset.univ.image (fun a : α => h [a])
-  have hXeq : X.card = Fintype.card α := by
-    rw [Finset.card_image_of_injective _ hlet, Finset.card_univ]
-  have hfeq : freeRank X = X.card := by
-    have h1 := combinatorialRank_le_prefixRank X
-    have h2 := prefixRank_le_freeRank X
-    have h3 := freeRank_le_card X
-    omega
+  have hXle : X.card ≤ Fintype.card α := Finset.card_image_le.trans_eq Finset.card_univ
+  have h1 := combinatorialRank_le_prefixRank X
+  have h2 := prefixRank_le_freeRank X
+  have h3 := freeRank_le_card X
+  have hXeq : X.card = Fintype.card α := by omega
+  have hlet : Function.Injective (fun a : α => h [a]) := fun a b hab =>
+    (Finset.injOn_of_card_image_eq (hXeq.trans Finset.card_univ.symm))
+      (Finset.mem_univ a) (Finset.mem_univ b) hab
+  have hfeq : freeRank X = X.card := by omega
   have hcodeX : IsUniquelyDecodable (X : Set (List β)) := by
     by_contra hnot
     have hlt := (freeRank_lt_card_iff_not_isUniquelyDecodable X).mpr hnot
@@ -1277,7 +1261,7 @@ private example :
         (KStar.kstar (α := Language Bool) (P : Set (List Bool)) : Set (List Bool)) := by
       refine Set.Subset.antisymm ?_ ?_
       · refine prefixHull_subset (isWordSubmonoid_kstar _)
-          (isRightUnitary_kstar_of_isPrefixFree hPpf (by decide)) ?_
+          (isRightUnitary_kstar_of_isPrefixFree hPpf) ?_
         intro w hw
         simp only [Finset.mem_coe, X, Finset.mem_insert, Finset.mem_singleton] at hw
         rcases hw with rfl | rfl | rfl
@@ -1383,7 +1367,8 @@ private example : IsElementary (Language.Hom.lift (fun b : Bool => [b])) := by
     have hmem : ∀ b : Bool,
         g (f [b]) ∈ (KStar.kstar (α := Language Bool) (F : Set (List Bool)) : Set (List Bool)) :=
       fun b => by
-        rw [hom_eq_map_flatten]
+        rw [← Language.Hom.lift.apply_symm_apply g, Language.Hom.lift_eq_flatMap,
+          List.flatMap_def]
         refine ⟨(f [b]).map (fun i => g [i]), rfl, fun z hz => ?_⟩
         rcases List.mem_map.mp hz with ⟨i, _, rfl⟩
         exact Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨i, Finset.mem_univ i, rfl⟩)

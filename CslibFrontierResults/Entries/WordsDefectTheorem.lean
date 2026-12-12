@@ -17,8 +17,7 @@ register_result "defect-theorem-word-ranks" where
   title := "Defect Theorem and rank hierarchy for finite sets of words"
   topic := "combinatorics on words"
   sources := [
-    { paper := ChoffrutKarhumaki1997, theorem := "Theorem 4.1",
-      locator := "Volume 1, Chapter 6, §4, pp. 354–358" }
+    { paper := ChoffrutKarhumaki1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Combinatorics.Words.combinatorialRank_le_prefixRank,
@@ -36,7 +35,9 @@ register_result "defect-theorem-word-ranks" where
     the minimal generating sets of the free hull and prefix hull of any `X : Finset (List α)`, \
     the rank chain `combinatorialRank X ≤ prefixRank X ≤ freeRank X ≤ X.card`, and strictness \
     `freeRank X < X.card ↔ ¬ InformationTheory.IsUniquelyDecodable (X : Set (List α))`. Holds for \
-    all finite `X : Finset (List α)` without requiring `[] ∉ X` (specializing to `X ⊆ A⁺`)."
+    all finite `X : Finset (List α)` without requiring `[] ∉ X` (specializing to `X ⊆ A⁺`). \
+    The primary full text of ChoffrutKarhumaki1997 was not locally inspected, so its internal \
+    theorem number and page range remain unverified."
 
 register_result "elementary-word-morphisms-injective" where
   title := "Elementary word morphisms are injective (morphic Defect Theorem)"
@@ -56,6 +57,7 @@ register_result "elementary-word-morphisms-injective" where
   scope := "Over any finite domain alphabet `α` and arbitrary codomain alphabet `β`, defines \
     elementary morphisms `Cslib.Combinatorics.Words.IsElementary` on `Language.Hom α β` as \
     non-factorability through `Fin n` for `n < Fintype.card α`, characterizes elementarity by \
-    letter-injectivity plus `combinatorialRank = Fintype.card α`, and deduces injectivity and \
-    non-erasingness via the Defect Theorem. Internal theorem numbers in EhrenfeuchtRozenberg1978 \
-    and HarjuKarhumaki1997 were not locally inspected, so those locators remain unverified."
+    `combinatorialRank (Finset.univ.image fun a => h [a]) = Fintype.card α`, and deduces \
+    injectivity and non-erasingness via the Defect Theorem. Internal theorem numbers in \
+    EhrenfeuchtRozenberg1978 and HarjuKarhumaki1997 were not locally inspected, so those locators \
+    remain unverified."
