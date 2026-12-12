@@ -7,10 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.Labrador.RingLs18
 public import CslibFrontier.Crypto.Protocols.Labrador.RingParams
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Crypto.Protocols.Labrador.RingLs18
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
