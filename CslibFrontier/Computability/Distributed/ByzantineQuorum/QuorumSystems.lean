@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Finset.UniqueElem
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Powerset
@@ -516,12 +517,7 @@ surviving candidate `e` attains the maximum timestamp across all surviving candi
     (b : ℕ) (Q_r : Finset P) (resp : P → TimestampedVal T V) : Option V :=
   let cands := maskingCandidates b Q_r resp
   let top := cands.filter fun e => ∀ e' ∈ cands, e'.ts ≤ e.ts
-  if h : top.card = 1 then
-    some (top.choose (fun _ => True) (by
-      obtain ⟨x, hx⟩ := Finset.card_eq_one.mp h
-      exact ⟨x, ⟨by rw [hx]; exact Finset.mem_singleton_self x, trivial⟩,
-        fun y hy => by rw [hx, Finset.mem_singleton] at hy; exact hy.1⟩)).val
-  else none
+  top.uniqueElem?.map TimestampedVal.val
 
 private lemma applyWrites_eq_latest {T V : Type*} [LinearOrder T]
     {init latest : TimestampedVal T V} {delivered : List (TimestampedVal T V)}
@@ -595,11 +591,8 @@ theorem threshold_maskingRead_eq_some_latest_write {P T V : Type*} [DecidableEq 
     refine ⟨fun ⟨he, hm⟩ => huniq e he hm, fun h => h ▸ ⟨hmem, fun e' he' => ?_⟩⟩
     obtain ⟨u, _, huF, rfl⟩ := maskingCandidates_sound hF he'
     exact hresp u huF ▸ (applyWrites_eq_latest hinit (hbound u huF)).1
-  simp only [maskingRead]
-  split_ifs with hcard'
-  · generalize_proofs hp
-    exact congrArg (some ∘ TimestampedVal.val)
-      (Finset.mem_singleton.mp (htop_eq ▸ (Finset.choose_spec (fun _ => True) _ hp).1))
-  · exact absurd (htop_eq ▸ Finset.card_singleton latest) hcard'
+  change (cands.filter fun e => ∀ e' ∈ cands, e'.ts ≤ e.ts).uniqueElem?.map TimestampedVal.val =
+    some latest.val
+  rw [htop_eq, Finset.uniqueElem?_singleton, Option.map_some]
 
 end Cslib.Distributed.ByzantineQuorum

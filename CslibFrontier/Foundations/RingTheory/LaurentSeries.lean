@@ -17,15 +17,18 @@ public import Mathlib.RingTheory.LaurentSeries
 A Laurent polynomial in `T` is read as a Laurent series in `X` with the same coefficients over any
 semiring (`Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial`), every Laurent series agrees with a
 Laurent polynomial below any given power
-(`Cslib.RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt`), and any ring homomorphism
-lifts coefficientwise to formal Laurent series while preserving injectivity
-(`Cslib.RingTheory.LaurentSeries.mapHom`, `Cslib.RingTheory.LaurentSeries.mapHom_injective`).
+(`Cslib.RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt`), any ring homomorphism lifts
+coefficientwise to formal Laurent series while preserving injectivity
+(`Cslib.RingTheory.LaurentSeries.mapHom`, `Cslib.RingTheory.LaurentSeries.mapHom_injective`), and
+any `R`-linear map lifts coefficientwise to an `R`-linear map on formal Laurent series
+(`Cslib.RingTheory.LaurentSeries.mapLinear`).
 
 ## Main definitions
 
 * `Cslib.RingTheory.LaurentSeries.ofLaurentPolynomial`: the canonical ring homomorphism
   `R[T;T⁻¹] →+* R⸨X⸩` over any semiring.
 * `Cslib.RingTheory.LaurentSeries.mapHom`: the coefficientwise ring homomorphism `K⸨X⸩ →+* L⸨X⸩`.
+* `Cslib.RingTheory.LaurentSeries.mapLinear`: the coefficientwise `R`-linear map `A⸨X⸩ →ₗ[R] B⸨X⸩`.
 
 ## Main results
 
@@ -34,7 +37,8 @@ lifts coefficientwise to formal Laurent series while preserving injectivity
 * `Cslib.RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt`: truncation of a Laurent
   series below any integer cutoff.
 * `Cslib.RingTheory.LaurentSeries.coeff_mapHom`,
-  `Cslib.RingTheory.LaurentSeries.mapHom_injective`.
+  `Cslib.RingTheory.LaurentSeries.mapHom_injective`,
+  `Cslib.RingTheory.LaurentSeries.coeff_mapLinear`.
 -/
 
 public section
@@ -102,5 +106,27 @@ theorem mapHom_injective {K L : Type*} [Semiring K] [Semiring L]
     {φ : K →+* L} (hφ : Function.Injective φ) :
     Function.Injective (mapHom φ) := fun _ _ h =>
   HahnSeries.ext <| funext fun i => hφ <| congrArg (fun f : L⸨X⸩ => f.coeff i) h
+
+/-- The `R`-linear map `A⸨X⸩ →ₗ[R] B⸨X⸩` induced by applying an `R`-linear map `f : A →ₗ[R] B`
+coefficientwise. -/
+@[expose] noncomputable def mapLinear {R A B : Type*} [Semiring R] [AddCommMonoid A]
+    [AddCommMonoid B] [Module R A] [Module R B] (f : A →ₗ[R] B) : A⸨X⸩ →ₗ[R] B⸨X⸩ where
+  toFun s := s.map (f : ZeroHom A B)
+  map_add' _ _ := HahnSeries.map_add (f : A →+ B)
+  map_smul' _ _ := HahnSeries.map_smul f
+
+/-- The `i`-th coefficient of `mapLinear f s` equals `f (s.coeff i)`. -/
+@[simp] theorem coeff_mapLinear {R A B : Type*} [Semiring R] [AddCommMonoid A] [AddCommMonoid B]
+    [Module R A] [Module R B] (f : A →ₗ[R] B) (s : A⸨X⸩) (i : ℤ) :
+    (mapLinear f s).coeff i = f (s.coeff i) :=
+  rfl
+
+/-- Applying `mapLinear f` to `1` yields the constant Laurent series `HahnSeries.C (f 1)`. -/
+@[simp] theorem mapLinear_one {R A B : Type*} [Semiring R] [Semiring A] [Semiring B]
+    [Module R A] [Module R B] (f : A →ₗ[R] B) :
+    mapLinear f (1 : A⸨X⸩) = HahnSeries.C (f 1) := by
+  ext i
+  rw [coeff_mapLinear, HahnSeries.coeff_one, HahnSeries.C_apply, HahnSeries.coeff_single]
+  split_ifs <;> simp
 
 end Cslib.RingTheory.LaurentSeries

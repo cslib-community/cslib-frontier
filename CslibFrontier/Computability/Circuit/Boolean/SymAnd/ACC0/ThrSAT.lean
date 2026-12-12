@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT.Expand
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
@@ -121,7 +122,8 @@ private theorem polyTime_accThrGuard (d q_root : ℕ) :
     ComputableInPolyTime (accThrGuard d q_root) (encAccThrCircuit 1) encBool := by
   have _ : ComputableInPolyTime (fun c : Σ n, AccThrCircuit n 1 => c.2.topDepth)
       (encAccThrCircuit 1) encUnary :=
-    computableInPolyTime_extCircuit_depth.comp polyTime_accThr_topCircuit
+    (Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).comp polyTime_accThr_topCircuit
   have _ := polyTime_accThr_n
   have _ : ComputableInPolyTime
       (fun c : Σ n, AccThrCircuit n 1 => ((encAccThrCircuit 1 c).length - 1).size)
@@ -504,8 +506,11 @@ private theorem sat_stage_eventually_le (d : ℕ) {m : ℕ} (hm : 0 < m) (C_sat 
   obtain ⟨N_reg, hN_reg⟩ := regime_of_large_n d m
   have hp_pos : 0 < p_root := lt_trans Nat.zero_lt_one (thrRootP_gt_one d m)
   have hr_pos : 0 < 2 * p_root := by omega
+  have hr_lt : 2 * p_root < q_root := by
+    dsimp only [p_root, q_root, thrRootQ]
+    omega
   obtain ⟨N_ev, hN_ev⟩ := Filter.eventually_atTop.mp
-    (Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot hr_pos
+    (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hr_pos hr_lt
       C_fac (K_comp * (C_sat + 1)) (C_sat + 1))
   refine ⟨max N_reg (max N_ev (2 ^ (2 * p_root))), ?_⟩
   intro c hguard hn thr
@@ -558,9 +563,8 @@ private theorem sat_stage_eventually_le (d : ℕ) {m : ℕ} (hm : 0 < m) (C_sat 
     rw [htn]
     have := Nat.one_le_two_pow (n := c.1 - ℓ)
     omega
-  have h2r_eq : 2 * (2 * p_root) = q_root := by dsimp only [p_root, q_root]; unfold thrRootQ; ring
-  have hev_c : C_fac * (c.1 + 1) ^ (K_comp * (C_sat + 1)) * 2 ^ ((C_sat + 1) * b) ≤ 2 ^ a := by
-    simpa only [h2r_eq] using hN_ev c.1 (((le_max_left _ _).trans (le_max_right _ _)).trans hn)
+  have hev_c : C_fac * (c.1 + 1) ^ (K_comp * (C_sat + 1)) * 2 ^ ((C_sat + 1) * b) ≤ 2 ^ a :=
+    hN_ev c.1 (((le_max_left _ _).trans (le_max_right _ _)).trans hn)
   have ha_le : a ≤ ℓ / 2 := by
     have ha2 : 2 ≤ a :=
       (Nat.le_nthRoot_iff hr_pos.ne').mpr (((le_max_right _ _).trans (le_max_right _ _)).trans hn)
