@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Languages.LSystem.Basic
+public import CslibFrontier.Computability.Languages.LanguageHom
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.ThueMorse
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
@@ -15,6 +17,7 @@ public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FibonacciPalindromesAndBalance
 import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.MorseHedlund
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Finset.Range
@@ -26,35 +29,39 @@ import Mathlib.Tactic.Ring
 # Morphic Factor Complexity Bounds
 
 Strictly zero-`Real`, zero-`Complex`, and completely computable factor-complexity upper bounds for
-iterated morphisms (D0L systems and uniform fixed points), complementing the Morse–Hedlund
-lower-bound dichotomy in `MorseHedlund.lean` (`[ChoffrutKarhumaki1997]`, Vol. 1, Ch. 6;
-`[EhrenfeuchtLeeRozenberg1975]`; `[Pansiot1984]`).
+iterated word endomorphisms (`Language.Hom α α`, `Cslib.Language.D0LSystem`) and uniform fixed
+points, complementing the Morse–Hedlund lower-bound dichotomy in `MorseHedlund.lean`
+(`[ChoffrutKarhumaki1997]`, Vol. 1, Ch. 6; `[EhrenfeuchtLeeRozenberg1975]`; `[Pansiot1984]`).
 
 ## Main definitions
 
-* `Cslib.Combinatorics.Words.morphIter`: `m`-fold iteration of a word morphism `h : α → List α`
-  on a finite word.
-* `Cslib.Combinatorics.Words.IsUniformMorphism`: every letter image `h a` has fixed length `k`.
+* `Cslib.Combinatorics.Words.IsUniformMorphism`: every letter image `h [a]` of a word endomorphism
+  `h : Language.Hom α α` has fixed length `k`.
 * `Cslib.Combinatorics.Words.IsUniformFixedPoint`: infinite word `w : ℕ → α` fixed under a
-  `k`-uniform morphism (`wordSlice w (k * i) k = h (w i)`).
-* `Cslib.Combinatorics.Words.IsGrowingMorphism`: every letter image has length at least `2`.
-* `Cslib.Combinatorics.Words.IsMorphicLanguageFactor`: factor occurring in some iterate
-  `morphIter h m [a₀]` of the D0L language generated from `a₀`.
+  `k`-uniform morphism (`wordSlice w (k * i) k = h [w i]`).
+* `Cslib.Combinatorics.Words.IsGrowingMorphism`: uniform one-step expansion
+  `∀ a, 2 ≤ (h [a]).length` of a word endomorphism `h : Language.Hom α α` (the growing D0L / GD0L
+  condition of `[EhrenfeuchtLeeRozenberg1975]`, strictly stronger than `[Pansiot1984]`'s asymptotic
+  growing condition `lim |h^[n] [a]| = ∞`).
+* `Cslib.Combinatorics.Words.thueMorseMorph`: the `2`-uniform Thue–Morse word endomorphism
+  `false ↦ [false, true]`, `true ↦ [true, false]` as a `Language.Hom Bool Bool`.
 
 ## Main results
 
 * `Cslib.Combinatorics.Words.uniform_morphic_factor_complexity_le`: every fixed point `w` of a
   `k`-uniform morphism (`k ≥ 2`) over a finite alphabet `α` has at most linear factor complexity
   `≤ k * (Fintype.card α) ^ 2 * n` for every `1 ≤ n` (`[EhrenfeuchtLeeRozenberg1975]`).
-* `Cslib.Combinatorics.Words.growing_d0l_factor_complexity_le`: for any growing morphism `h`
-  (`∀ a, 2 ≤ (h a).length ≤ L`) over a finite alphabet `α` and any axiom letter `a₀`, all
-  length-`n` factors (`1 ≤ n`) of the D0L language `{morphIter h m [a₀] | m : ℕ}` lie in a finite
+* `Cslib.Combinatorics.Words.growing_d0l_factor_complexity_le`: for any one-step growing morphism
+  `h : Language.Hom α α` (`∀ a, 2 ≤ (h [a]).length ≤ L`) over a finite alphabet `α` and
+  single-letter axiom `[a₀]`, all length-`n` factors (`1 ≤ n`) of the D0L language
+  `({ morphism := h, axiomWord := [a₀] } : Cslib.Language.D0LSystem α).language` lie in a finite
   set of cardinality at most `2 * L * (Fintype.card α) ^ 2 * (Nat.log 2 n + 1) * n`
-  (`O(n log n)`, `[Pansiot1984]`).
+  (`O(n log n)`, `[EhrenfeuchtLeeRozenberg1975]`, `[Pansiot1984]`).
 * `Cslib.Combinatorics.Words.thueMorse_isUniformFixedPoint` and
   `Cslib.Combinatorics.Words.thueMorse_factor_complexity_bounds`: concrete instantiation on
-  `thueMorse`, combining `uniform_morphic_factor_complexity_le` with Morse–Hedlund to bracket
-  its length-`n` factor complexity between `n + 1` and `8 * n` for every `1 ≤ n`.
+  `thueMorse`, combining `uniform_morphic_factor_complexity_le` with Morse–Hedlund to obtain for
+  every `1 ≤ n` the exact `Finset` `S` of all length-`n` factors of `thueMorse`
+  (`∀ u, u ∈ S ↔ ∃ i, wordSlice thueMorse i n = u`) with `n + 1 ≤ S.card` and `S.card ≤ 8 * n`.
 
 ## References
 
@@ -79,96 +86,40 @@ section MorphismDefs
 
 variable {α : Type u}
 
-/-- `m`-fold iteration of a word morphism `h : α → List α` applied to a finite word. -/
-@[expose] def morphIter (h : α → List α) : ℕ → List α → List α
-  | 0, w => w
-  | m + 1, w => (morphIter h m w).flatMap h
-
-/-- A morphism `h : α → List α` is `k`-uniform if every letter maps to a word of length `k`. -/
-@[expose] def IsUniformMorphism (h : α → List α) (k : ℕ) : Prop :=
-  ∀ a : α, (h a).length = k
+/-- A word endomorphism `h : Language.Hom α α` is `k`-uniform if every letter image `h [a]` has
+length `k`. -/
+@[expose] def IsUniformMorphism (h : _root_.Language.Hom α α) (k : ℕ) : Prop :=
+  ∀ a : α, (h [a]).length = k
 
 /-- An infinite word `w : ℕ → α` is a fixed point of a `k`-uniform morphism `h` if every
-length-`k` block `wordSlice w (k * i) k` equals `h (w i)`. -/
-@[expose] def IsUniformFixedPoint (h : α → List α) (k : ℕ) (w : ℕ → α) : Prop :=
-  IsUniformMorphism h k ∧ ∀ i : ℕ, wordSlice w (k * i) k = h (w i)
+length-`k` block `wordSlice w (k * i) k` equals `h [w i]`. -/
+@[expose] def IsUniformFixedPoint (h : _root_.Language.Hom α α) (k : ℕ) (w : ℕ → α) : Prop :=
+  IsUniformMorphism h k ∧ ∀ i : ℕ, wordSlice w (k * i) k = h [w i]
 
-/-- A morphism `h : α → List α` is growing (length-increasing) if every letter maps to a word of
-length at least `2`. -/
-@[expose] def IsGrowingMorphism (h : α → List α) : Prop :=
-  ∀ a : α, 2 ≤ (h a).length
+/-- A word endomorphism `h : Language.Hom α α` satisfies uniform one-step expansion (the growing
+D0L / GD0L condition of `[EhrenfeuchtLeeRozenberg1975]`) if every letter maps to a word of length
+at least `2` (`∀ a, 2 ≤ (h [a]).length`). This is strictly stronger than `[Pansiot1984]`'s
+asymptotic growing condition `lim_{n → ∞} (h^[n] [a]).length = ∞`, which is satisfied for example
+by the Fibonacci morphism `false ↦ [false, true]`, `true ↦ [false]`. -/
+@[expose] def IsGrowingMorphism (h : _root_.Language.Hom α α) : Prop :=
+  ∀ a : α, 2 ≤ (h [a]).length
 
-/-- A word `u` is a factor of the D0L language generated by `h` from `a₀` if `u` occurs as a
-contiguous factor of `morphIter h m [a₀]` for some `m : ℕ`. -/
-@[expose] def IsMorphicLanguageFactor (h : α → List α) (a₀ : α) (u : List α) : Prop :=
-  ∃ m : ℕ, u <:+: morphIter h m [a₀]
-
-@[simp]
-theorem morphIter_zero (h : α → List α) (w : List α) : morphIter h 0 w = w := rfl
-
-theorem morphIter_append (h : α → List α) (m : ℕ) (u v : List α) :
-    morphIter h m (u ++ v) = morphIter h m u ++ morphIter h m v := by
+private theorem two_pow_le_length_iterate_of_growing {h : _root_.Language.Hom α α}
+    (hgrow : IsGrowingMorphism h) (m : ℕ) (a : α) :
+    2 ^ m ≤ (h^[m] [a]).length := by
+  have hstep : ∀ w : List α, 2 * w.length ≤ (h w).length := by
+    intro w
+    induction w with
+    | nil => simp
+    | cons c w ih =>
+      have := hgrow c
+      rw [h.map_cons, List.length_append, List.length_cons]
+      omega
   induction m with
-  | zero => rfl
-  | succ m ih => simp only [morphIter, ih, List.flatMap_append]
-
-theorem morphIter_flatMap (h : α → List α) (m : ℕ) (w : List α) :
-    morphIter h m (w.flatMap h) = morphIter h (m + 1) w := by
-  induction m with
-  | zero => rfl
-  | succ m ih => simp only [morphIter, ih]
-
-theorem morphIter_eq_flatMap (h : α → List α) (m : ℕ) (w : List α) :
-    morphIter h m w = w.flatMap fun a => morphIter h m [a] := by
-  induction w with
-  | nil =>
-    induction m with
-    | zero => rfl
-    | succ m ih => simp only [morphIter, ih, List.flatMap_nil]
-  | cons a rest ih =>
-    have hsplit : a :: rest = [a] ++ rest := rfl
-    rw [hsplit, morphIter_append, ih]
-    simp
-
-theorem length_morphIter_of_uniform {h : α → List α} {k : ℕ} (hunif : IsUniformMorphism h k)
-    (m : ℕ) (w : List α) :
-    (morphIter h m w).length = w.length * k ^ m := by
-  induction m with
-  | zero => simp [morphIter]
+  | zero => simp
   | succ m ih =>
-    have hflat : ∀ l : List α, (l.flatMap h).length = l.length * k := by
-      intro l
-      induction l with
-      | nil => simp
-      | cons a l ihl =>
-        simp only [List.flatMap_cons, List.length_append, List.length_cons, hunif a, ihl]
-        ring
-    simp only [morphIter, hflat, ih, pow_succ]
-    ring
-
-theorem two_pow_le_length_morphIter_of_growing {h : α → List α} (hgrow : IsGrowingMorphism h)
-    (m : ℕ) (a : α) :
-    2 ^ m ≤ (morphIter h m [a]).length := by
-  induction m generalizing a with
-  | zero => simp [morphIter]
-  | succ m ih =>
-    have hflat : ∀ l : List α,
-        2 ^ m * l.length ≤ (l.flatMap fun c => morphIter h m [c]).length := by
-      intro l
-      induction l with
-      | nil => simp
-      | cons c l ihl =>
-        simp only [List.flatMap_cons, List.length_append, List.length_cons]
-        have hc := ih c
-        have hmul : 2 ^ m * (l.length + 1) = 2 ^ m * l.length + 2 ^ m := by ring
-        omega
-    rw [← morphIter_flatMap, morphIter_eq_flatMap]
-    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    have h1 := hflat (h a)
-    have h2 : 2 ≤ (h a).length := hgrow a
-    have h3 : 2 ^ (m + 1) = 2 ^ m * 2 := by ring
-    have h4 : 2 ^ m * 2 ≤ 2 ^ m * (h a).length := Nat.mul_le_mul_left (2 ^ m) h2
-    omega
+    rw [Function.iterate_succ_apply', pow_succ']
+    exact (Nat.mul_le_mul_left 2 ih).trans (hstep _)
 
 end MorphismDefs
 
@@ -187,45 +138,38 @@ private theorem wordSlice_append (w : ℕ → α) (start len₁ len₂ : ℕ) :
   by_cases hlt : j < len₁
   · rw [List.getElem_append_left (by rw [wordSlice_length]; exact hlt),
       wordSlice_getElem w start len₁ j hlt]
-  · have hge : len₁ ≤ j := Nat.le_of_not_lt hlt
-    have hge' : (wordSlice w start len₁).length ≤ j := by rw [wordSlice_length]; exact hge
-    rw [List.getElem_append_right hge']
-    have hsub : j - (wordSlice w start len₁).length = j - len₁ := by rw [wordSlice_length]
-    simp only [hsub]
-    rw [wordSlice_getElem w (start + len₁) len₂ (j - len₁) (by omega)]
+  · rw [List.getElem_append_right (by rw [wordSlice_length]; omega)]
+    simp only [wordSlice_length, wordSlice_getElem w (start + len₁) len₂ (j - len₁) (by omega)]
     congr 1
     omega
 
-private theorem wordSlice_flatMap_of_uniform {h : α → List α} {k : ℕ} {w : ℕ → α}
+private theorem wordSlice_apply_of_uniform {h : _root_.Language.Hom α α} {k : ℕ} {w : ℕ → α}
     (hfix : IsUniformFixedPoint h k w) (start len : ℕ) :
-    (wordSlice w start len).flatMap h = wordSlice w (k * start) (k * len) := by
+    h (wordSlice w start len) = wordSlice w (k * start) (k * len) := by
   induction len with
   | zero => simp [wordSlice]
   | succ len ih =>
-    rw [wordSlice_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      ih, ← hfix.2 (start + len)]
-    have h1 : k * (start + len) = k * start + k * len := by ring
-    have h2 : k * (len + 1) = k * len + k := by ring
-    rw [h1, h2, wordSlice_append]
+    rw [wordSlice_succ, h.map_append, ih, ← hfix.2 (start + len),
+      show k * (start + len) = k * start + k * len by ring,
+      show k * (len + 1) = k * len + k by ring, wordSlice_append]
 
-private theorem wordSlice_pow_of_uniform {h : α → List α} {k : ℕ} {w : ℕ → α}
+private theorem wordSlice_pow_of_uniform {h : _root_.Language.Hom α α} {k : ℕ} {w : ℕ → α}
     (hfix : IsUniformFixedPoint h k w) (m i : ℕ) :
-    wordSlice w (k ^ m * i) (k ^ m) = morphIter h m [w i] := by
+    wordSlice w (k ^ m * i) (k ^ m) = h^[m] [w i] := by
   induction m with
-  | zero => simp [wordSlice, morphIter]
+  | zero => simp [wordSlice]
   | succ m ih =>
-    simp only [morphIter, ← ih, wordSlice_flatMap_of_uniform hfix]
-    have h1 : k * (k ^ m * i) = k ^ (m + 1) * i := by ring
-    have h2 : k * k ^ m = k ^ (m + 1) := by ring
-    rw [h1, h2]
+    rw [Function.iterate_succ_apply', ← ih, wordSlice_apply_of_uniform hfix,
+      show k * (k ^ m * i) = k ^ (m + 1) * i by ring,
+      show k * k ^ m = k ^ (m + 1) by ring]
 
 /-- **Linear factor complexity of `k`-uniform morphic words (`[EhrenfeuchtLeeRozenberg1975]`,
-`[ChoffrutKarhumaki1997]`):** if `w : ℕ → α` is a fixed point of a `k`-uniform morphism
-(`2 ≤ k`) over a finite alphabet `α`, then for every `1 ≤ n`, all length-`n` factors of `w` lie in
-a finite set of cardinality at most `k * (Fintype.card α) ^ 2 * n`. -/
+`[ChoffrutKarhumaki1997]`):** if `w : ℕ → α` is a fixed point of a `k`-uniform word endomorphism
+`h : Language.Hom α α` (`2 ≤ k`) over a finite alphabet `α`, then for every `1 ≤ n`, all length-`n`
+factors of `w` lie in a finite set of cardinality at most `k * (Fintype.card α) ^ 2 * n`. -/
 theorem uniform_morphic_factor_complexity_le [Fintype α]
-    {h : α → List α} {k : ℕ} {w : ℕ → α} (hk : 2 ≤ k) (hfix : IsUniformFixedPoint h k w)
-    {n : ℕ} (hn : 1 ≤ n) :
+    {h : _root_.Language.Hom α α} {k : ℕ} {w : ℕ → α} (hk : 2 ≤ k)
+    (hfix : IsUniformFixedPoint h k w) {n : ℕ} (hn : 1 ≤ n) :
     ∃ S : Finset (List α), S.card ≤ k * (Fintype.card α) ^ 2 * n ∧
       ∀ i : ℕ, wordSlice w i n ∈ S := by
   classical
@@ -249,7 +193,7 @@ theorem uniform_morphic_factor_complexity_le [Fintype α]
       exact (Nat.mul_le_mul_left k hle).trans (Nat.mul_le_mul_left k (Nat.sub_le n 1))
   let S : Finset (List α) :=
     ((Finset.univ : Finset α) ×ˢ (Finset.univ : Finset α) ×ˢ Finset.range (k ^ m)).image
-      fun ⟨a, b, r⟩ => ((morphIter h m [a, b]).drop r).take n
+      fun ⟨a, b, r⟩ => ((h^[m] [a, b]).drop r).take n
   refine ⟨S, ?_, fun i => ?_⟩
   · have hcard : S.card ≤ (Fintype.card α) ^ 2 * k ^ m := by
       refine Finset.card_image_le.trans ?_
@@ -266,8 +210,8 @@ theorem uniform_morphic_factor_complexity_le [Fintype α]
       Finset.mem_product.mpr ⟨Finset.mem_univ _,
         Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_range.mpr hrlt⟩⟩,
       ?_⟩
-    have hpair : morphIter h m [w q, w (q + 1)] = wordSlice w (k ^ m * q) (2 * k ^ m) := by
-      rw [show ([w q, w (q + 1)] : List α) = [w q] ++ [w (q + 1)] from rfl, morphIter_append,
+    have hpair : h^[m] [w q, w (q + 1)] = wordSlice w (k ^ m * q) (2 * k ^ m) := by
+      rw [show ([w q, w (q + 1)] : List α) = [w q] ++ [w (q + 1)] from rfl, h.iterate_append,
         ← wordSlice_pow_of_uniform hfix m q, ← wordSlice_pow_of_uniform hfix m (q + 1),
         show k ^ m * (q + 1) = k ^ m * q + k ^ m by ring,
         show 2 * k ^ m = k ^ m + k ^ m by ring, wordSlice_append]
@@ -283,205 +227,134 @@ section GrowingComplexity
 
 variable {α : Type u}
 
-private theorem flatMap_take_succ (f : α → List α) (xs : List α) {p : ℕ} (hp : p < xs.length) :
-    ((xs.take (p + 1)).flatMap f) = (xs.take p).flatMap f ++ f (xs[p]'hp) := by
-  rw [List.take_succ_eq_append_getElem hp, List.flatMap_append, List.flatMap_cons,
-    List.flatMap_nil, List.append_nil]
+private theorem flatMap_take_succ {β : Type*} (f : α → List β) (xs : List α) {p : ℕ}
+    (hp : p < xs.length) :
+    (xs.take (p + 1)).flatMap f = (xs.take p).flatMap f ++ f (xs[p]'hp) := by
+  rw [List.take_succ_eq_append_getElem hp, List.flatMap_append, List.flatMap_singleton]
 
-private theorem infix_of_slice_within {w a b c u : List α} (hw : w = a ++ b ++ c)
+private theorem length_flatMap_take_succ {β : Type*} (f : α → List β) (xs : List α) {p : ℕ}
+    (hp : p < xs.length) :
+    ((xs.take (p + 1)).flatMap f).length =
+      ((xs.take p).flatMap f).length + (f (xs[p]'hp)).length := by
+  rw [flatMap_take_succ f xs hp, List.length_append]
+
+private theorem infix_of_slice_within {β : Type*} {w a b c u : List β} (hw : w = a ++ b ++ c)
     {s : ℕ} (hs_lo : a.length ≤ s) (hs_hi : s + u.length ≤ a.length + b.length)
     (hu : (w.drop s).take u.length = u) :
     u <:+: b := by
-  have h1 : (w.drop s).take u.length = (b.drop (s - a.length)).take u.length := by
-    rw [hw, List.append_assoc, List.drop_append, List.drop_eq_nil_of_le hs_lo, List.nil_append,
-      List.drop_append, Nat.sub_eq_zero_of_le (by omega : s - a.length ≤ b.length),
-      List.drop_zero, List.take_append_of_le_length (by rw [List.length_drop]; omega)]
-  rw [← hu, h1]
+  rw [← hu, hw, List.append_assoc, List.drop_append, List.drop_eq_nil_of_le hs_lo,
+    List.nil_append, List.drop_append, Nat.sub_eq_zero_of_le (by omega : s - a.length ≤ b.length),
+    List.drop_zero, List.take_append_of_le_length (by rw [List.length_drop]; omega)]
   exact (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
 
 /-- Any nonempty factor `u` of `xs.flatMap f` either lies inside a single block `f xs[p]`, lies
 inside two adjacent blocks `f xs[p] ++ f xs[p + 1]`, or straddles at least three consecutive
-blocks, covering `f xs[p + 1]` strictly inside `u` and starting `1 ≤ t < u.length` letters before
+blocks, covering `f xs[p + 1]` strictly inside `u` and starting `t < u.length` letters before
 the end of block `p`. -/
-theorem infix_flatMap_trichotomy (f : α → List α) (xs u : List α)
+private theorem infix_flatMap_trichotomy {β : Type*} (f : α → List β) (xs : List α) (u : List β)
     (hu : 0 < u.length) (hinf : u <:+: xs.flatMap f) :
     (∃ (p : ℕ) (hp : p < xs.length), u <:+: f (xs[p]'hp)) ∨
       (∃ (p : ℕ) (hp : p + 1 < xs.length),
         u <:+: f (xs[p]'(by omega)) ++ f (xs[p + 1]'hp)) ∨
       (∃ (p : ℕ) (hp : p + 2 < xs.length) (t : ℕ),
-        1 ≤ t ∧ t < u.length ∧
-          (f (xs[p + 1]'(by omega))).length + 2 ≤ u.length ∧
+        t < u.length ∧ (f (xs[p + 1]'(by omega))).length < u.length ∧
           u = ((xs.flatMap f).drop (((xs.take (p + 1)).flatMap f).length - t)).take u.length) := by
   rcases hinf with ⟨s, t₀, hst⟩
   have hslen : s.length + u.length ≤ (xs.flatMap f).length := by
-    have := congrArg List.length hst
-    simp only [List.length_append] at this
-    omega
+    simpa only [← hst, List.length_append] using Nat.le_add_right (s.length + u.length) t₀.length
   have hu_slice : ((xs.flatMap f).drop s.length).take u.length = u := by
     rw [← hst, List.append_assoc, List.drop_left, List.take_left]
-  let B : ℕ → ℕ := fun k => ((xs.take k).flatMap f).length
-  have hB_step : ∀ k, (hk : k < xs.length) → B (k + 1) = B k + (f (xs[k]'hk)).length :=
-    fun k hk => by simp only [B, flatMap_take_succ f xs hk, List.length_append]
-  have hlt_of_B : ∀ k, B k < (xs.flatMap f).length → k < xs.length := fun k hk => by
-    by_contra hge
-    have hBk : B k = (xs.flatMap f).length := by
-      simp only [B, List.take_of_length_le (Nat.le_of_not_lt hge)]
-    omega
-  have hex : ∃ k, s.length < B (k + 1) := by
-    have hB0 : B 0 = 0 := by simp [B]
-    have hxs_pos : 0 < xs.length := hlt_of_B 0 (by omega)
-    refine ⟨xs.length - 1, ?_⟩
-    simp only [B, show xs.length - 1 + 1 = xs.length by omega, List.take_length]
-    omega
-  classical
-  set p := Nat.find hex
-  have hp_gt : s.length < B (p + 1) := Nat.find_spec hex
-  have hp_le : B p ≤ s.length := by
-    cases hp0 : p with
-    | zero => simp [B]
-    | succ q =>
-      have := Nat.find_min hex (show q < p by omega)
-      omega
-  have hp_lt : p < xs.length := hlt_of_B p (by omega)
-  by_cases h1 : s.length + u.length ≤ B (p + 1)
-  · have hdecomp : xs.flatMap f =
-        (xs.take p).flatMap f ++ f (xs[p]'hp_lt) ++ (xs.drop (p + 1)).flatMap f := by
-      conv_lhs => rw [← List.take_append_drop (p + 1) xs, List.flatMap_append,
-        flatMap_take_succ f xs hp_lt]
-    exact Or.inl ⟨p, hp_lt, infix_of_slice_within hdecomp hp_le
-      (hB_step p hp_lt ▸ h1) hu_slice⟩
-  · have hp1_lt : p + 1 < xs.length := hlt_of_B (p + 1) (by omega)
-    by_cases h2 : s.length + u.length ≤ B (p + 2)
-    · have hdecomp : xs.flatMap f =
-          (xs.take p).flatMap f ++ (f (xs[p]'hp_lt) ++ f (xs[p + 1]'hp1_lt)) ++
-            (xs.drop (p + 2)).flatMap f := by
-        conv_lhs => rw [← List.take_append_drop (p + 2) xs, List.flatMap_append,
-          flatMap_take_succ f xs hp1_lt, flatMap_take_succ f xs hp_lt]
-        simp only [List.append_assoc]
-      have hlen2 : B p + (f (xs[p]'hp_lt) ++ f (xs[p + 1]'hp1_lt)).length = B (p + 2) := by
-        rw [List.length_append, hB_step (p + 1) hp1_lt, hB_step p hp_lt, Nat.add_assoc]
-      exact Or.inr (Or.inl ⟨p, hp1_lt, infix_of_slice_within hdecomp hp_le (hlen2.symm ▸ h2)
-        hu_slice⟩)
-    · have hp2_lt : p + 2 < xs.length := hlt_of_B (p + 2) (by omega)
-      have hstep2 : B (p + 2) = B (p + 1) + (f (xs[p + 1]'hp1_lt)).length :=
-        hB_step (p + 1) hp1_lt
-      set t := B (p + 1) - s.length
-      exact Or.inr (Or.inr ⟨p, hp2_lt, t, by omega, by omega, by omega, by
-        rw [show B (p + 1) - t = s.length by omega, hu_slice]⟩)
+  obtain ⟨p, hp, j, hj, hs_eq⟩ := List.exists_flatMap_prefix_add (index := s.length) xs f (by omega)
+  have hlt {k} (hk : ((xs.take k).flatMap f).length < (xs.flatMap f).length) : k < xs.length :=
+    Nat.lt_of_not_le fun hge => Nat.lt_irrefl _ (List.take_of_length_le hge ▸ hk)
+  have hp_step := length_flatMap_take_succ f xs hp
+  by_cases h1 : s.length + u.length ≤ ((xs.take (p + 1)).flatMap f).length
+  · exact Or.inl ⟨p, hp, infix_of_slice_within (a := (xs.take p).flatMap f)
+      (by rw [← flatMap_take_succ f xs hp, ← List.flatMap_append, List.take_append_drop])
+      (by omega) (hp_step ▸ h1) hu_slice⟩
+  · have hp1 : p + 1 < xs.length := hlt (by omega)
+    have hp1_step := length_flatMap_take_succ f xs hp1
+    by_cases h2 : s.length + u.length ≤ ((xs.take (p + 1 + 1)).flatMap f).length
+    · exact Or.inr (Or.inl ⟨p, hp1, infix_of_slice_within (a := (xs.take p).flatMap f) (by
+        rw [← List.append_assoc (xs.take p |>.flatMap f), ← flatMap_take_succ f xs hp,
+          ← flatMap_take_succ f xs hp1, ← List.flatMap_append, List.take_append_drop])
+        (by omega) (List.length_append.symm ▸ by omega) hu_slice⟩)
+    · exact Or.inr (Or.inr ⟨p, hlt (k := p + 1 + 1) (by omega), ((xs.take (p + 1)).flatMap f).length
+        - s.length, by omega, by omega, by rw [Nat.sub_sub_self (by omega), hu_slice]⟩)
 
-/-- Minimal-ancestor straddling lemma for growing D0L languages (`[Pansiot1984]`,
-`[EhrenfeuchtLeeRozenberg1975]`): every factor `u` of length `≥ 3` occurring in some iterate
-`morphIter h m [a₀]` of a growing morphism (`∀ a, 2 ≤ (h a).length ≤ L`) is a length-`u.length`
-window of `morphIter h (r + 1) [x, y]` anchored within `t < u.length` letters of block boundary
-`p < 2 * L` at depth `r < Nat.log 2 u.length + 1`. -/
-theorem exists_straddling_pair_of_growing_d0l_factor {h : α → List α} {L : ℕ}
-    (hgrow : IsGrowingMorphism h) (hL : ∀ a : α, (h a).length ≤ L) {a₀ : α} {u : List α}
-    (hu3 : 3 ≤ u.length) (hfac : IsMorphicLanguageFactor h a₀ u) :
+/-- Minimal-ancestor straddling lemma for growing D0L languages (`[EhrenfeuchtLeeRozenberg1975]`,
+`[Pansiot1984]`): every factor `u` of length `≥ 3` occurring in the D0L language generated by a
+one-step growing morphism `h` (`∀ a, 2 ≤ (h [a]).length ≤ L`) from `[a₀]` is a length-`u.length`
+window of `h^[r + 1] [x, y]` anchored within `t < u.length` letters of block boundary `p < 2 * L`
+at depth `r < Nat.log 2 u.length + 1`. -/
+private theorem exists_straddling_pair_of_growing_d0l_factor {h : _root_.Language.Hom α α}
+    {L : ℕ} (hgrow : IsGrowingMorphism h) (hL : ∀ a : α, (h [a]).length ≤ L) {a₀ : α}
+    {u : List α} (hu3 : 3 ≤ u.length)
+    (hfac : ∃ w ∈ ({ morphism := h, axiomWord := [a₀] } : Cslib.Language.D0LSystem α).language,
+      u <:+: w) :
     ∃ (x y : α) (r p t : ℕ),
       r < Nat.log 2 u.length + 1 ∧ p < 2 * L ∧ t < u.length ∧
-      let xs := [x, y].flatMap h
-      let B := ((xs.take (p + 1)).flatMap fun c => morphIter h r [c]).length
-      ((morphIter h (r + 1) [x, y]).drop (B - t)).take u.length = u := by
+      let B := (((h [x, y]).take (p + 1)).flatMap fun c => h^[r] [c]).length
+      ((h^[r + 1] [x, y]).drop (B - t)).take u.length = u := by
   classical
-  rcases hfac with ⟨m, hm⟩
-  have hex : ∃ R : ℕ, ∃ x y : α, u <:+: morphIter h R [x, y] :=
-    ⟨m, a₀, a₀, hm.trans (by
-      rw [show ([a₀, a₀] : List α) = [a₀] ++ [a₀] from rfl, morphIter_append]
-      exact (List.prefix_append _ _).isInfix)⟩
-  set R := Nat.find hex
+  rcases hfac with ⟨_, ⟨m, rfl⟩, hm⟩
+  have hpair : ∀ k (a : α), h^[k] [a] <:+: h^[k] [a, a] := fun k a =>
+    (h.iterate_append k [a] [a]) ▸ (List.prefix_append _ _).isInfix
+  have hex : ∃ R : ℕ, ∃ x y : α, u <:+: h^[R] [x, y] := ⟨m, a₀, a₀, hm.trans (hpair m a₀)⟩
   obtain ⟨x, y, hR⟩ := Nat.find_spec hex
-  have hRpos : 0 < R := by
-    by_contra h0
-    have hR0 : u <:+: morphIter h 0 [x, y] := (show R = 0 by omega) ▸ hR
-    have := hR0.length_le
-    simp [morphIter_zero] at this
-    omega
-  set r := R - 1
-  set xs := [x, y].flatMap h
-  have hxs_len : xs.length ≤ 2 * L := by
-    simp only [xs, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.length_append]
-    have := hL x
-    have := hL y
-    omega
-  have hflat : morphIter h (r + 1) [x, y] = xs.flatMap fun c => morphIter h r [c] := by
-    rw [← morphIter_flatMap, morphIter_eq_flatMap]
-  have hR' : u <:+: xs.flatMap fun c => morphIter h r [c] :=
-    hflat ▸ (show R = r + 1 by omega) ▸ hR
-  rcases infix_flatMap_trichotomy (fun c => morphIter h r [c]) xs u (by omega) hR' with
-    ⟨p, hp, h1⟩ | ⟨p, hp, h2⟩ | ⟨p, hp, t, _, htlt, hmid, hueq⟩
-  · refine (Nat.find_min hex (by omega : r < R) ⟨xs[p]'hp, xs[p]'hp, h1.trans ?_⟩).elim
-    rw [show ([xs[p]'hp, xs[p]'hp] : List α) = [xs[p]'hp] ++ [xs[p]'hp] from rfl,
-      morphIter_append]
-    exact (List.prefix_append _ _).isInfix
-  · refine (Nat.find_min hex (by omega : r < R) ⟨xs[p]'(by omega), xs[p + 1]'hp, ?_⟩).elim
-    rw [show ([xs[p]'(by omega), xs[p + 1]'hp] : List α) =
-      [xs[p]'(by omega)] ++ [xs[p + 1]'hp] from rfl, morphIter_append]
-    exact h2
-  · have h2r : 2 ^ r < u.length := by
-      have := two_pow_le_length_morphIter_of_growing hgrow r (xs[p + 1]'(by omega))
-      omega
-    exact ⟨x, y, r, p, t, Nat.lt_succ_of_le (Nat.le_log_of_pow_le (by decide : 1 < 2) h2r.le),
-      by omega, htlt, by
-        dsimp only
-        rw [hflat, ← hueq]⟩
+  have hRpos : 0 < Nat.find hex := Nat.pos_of_ne_zero fun h0 =>
+    absurd (h0 ▸ hR).length_le (by simp; omega)
+  set r := Nat.find hex - 1
+  have hflat : h^[r + 1] [x, y] = (h [x, y]).flatMap fun c => h^[r] [c] :=
+    (Function.iterate_succ_apply h r [x, y]).trans (h.iterate_eq_flatMap r (h [x, y]))
+  rcases infix_flatMap_trichotomy (fun c => h^[r] [c]) (h [x, y]) u (by omega)
+      (hflat ▸ (show Nat.find hex = r + 1 by omega) ▸ hR) with
+    ⟨p, hp, h1⟩ | ⟨p, hp, h2⟩ | ⟨p, hp, t, htlt, hmid, hueq⟩
+  · exact (Nat.find_min hex (by omega) ⟨_, _, h1.trans (hpair r _)⟩).elim
+  · exact (Nat.find_min hex (by omega) ⟨_, _, (h.iterate_append r [_] [_]).symm ▸ h2⟩).elim
+  · exact ⟨x, y, r, p, t, Nat.lt_succ_of_le (Nat.le_log_of_pow_le (by decide)
+      ((two_pow_le_length_iterate_of_growing hgrow r _).trans hmid.le)),
+      lt_of_lt_of_le (by omega) (h.length_apply_le_mul hL [x, y]), htlt, hflat.symm ▸ hueq.symm⟩
 
-/-- **Growing D0L `O(n log n)` factor complexity (`[Pansiot1984]`, `[EhrenfeuchtLeeRozenberg1975]`,
-`[ChoffrutKarhumaki1997]`):** for every growing morphism `h : α → List α`
-(`∀ a, 2 ≤ (h a).length ≤ L`) over a finite alphabet `α`, every start letter `a₀ : α`, and every
-`1 ≤ n`, all length-`n` factors occurring across the entire D0L sequence `{morphIter h m [a₀]}` lie
-in a finite set of cardinality at most `2 * L * (Fintype.card α) ^ 2 * (Nat.log 2 n + 1) * n`. -/
+/-- **Growing D0L `O(n log n)` factor complexity (`[EhrenfeuchtLeeRozenberg1975]`, `[Pansiot1984]`,
+`[ChoffrutKarhumaki1997]`):** for every word endomorphism `h : Language.Hom α α` satisfying uniform
+one-step expansion (`IsGrowingMorphism h`, i.e. `∀ a, 2 ≤ (h [a]).length`) with upper bound
+`∀ a, (h [a]).length ≤ L` over a finite alphabet `α`, every single-letter axiom `a₀ : α`, and every
+`1 ≤ n`, all length-`n` factors occurring across the D0L language
+`({ morphism := h, axiomWord := [a₀] } : Cslib.Language.D0LSystem α).language` lie in a finite set
+of cardinality at most `2 * L * (Fintype.card α) ^ 2 * (Nat.log 2 n + 1) * n`.
+
+Note that `IsGrowingMorphism` is the uniform one-step growing D0L (GD0L) hypothesis of
+`[EhrenfeuchtLeeRozenberg1975]` specialized to a single-letter axiom `[a₀]`, which is strictly
+stronger than `[Pansiot1984]`'s asymptotic growing hypothesis `lim_{n → ∞} (h^[n] [a]).length = ∞`
+(satisfied e.g. by the Fibonacci morphism `false ↦ [false, true]`, `true ↦ [false]`). -/
 theorem growing_d0l_factor_complexity_le [Fintype α]
-    {h : α → List α} {L : ℕ} (hgrow : IsGrowingMorphism h) (hL : ∀ a : α, (h a).length ≤ L)
-    (a₀ : α) {n : ℕ} (hn : 1 ≤ n) :
+    {h : _root_.Language.Hom α α} {L : ℕ} (hgrow : IsGrowingMorphism h)
+    (hL : ∀ a : α, (h [a]).length ≤ L) (a₀ : α) {n : ℕ} (hn : 1 ≤ n) :
     ∃ S : Finset (List α),
       S.card ≤ 2 * L * (Fintype.card α) ^ 2 * (Nat.log 2 n + 1) * n ∧
-      ∀ u : List α, u.length = n → IsMorphicLanguageFactor h a₀ u → u ∈ S := by
+      ∀ u : List α, u.length = n →
+        (∃ w ∈ ({ morphism := h, axiomWord := [a₀] } : Cslib.Language.D0LSystem α).language,
+          u <:+: w) → u ∈ S := by
   classical
-  have hL_ge2 : 2 ≤ L := (hgrow a₀).trans (hL a₀)
   by_cases hn2 : n ≤ 2
-  · let S₀ : Finset (List α) :=
-      ((Finset.univ : Finset α) ×ˢ (Finset.univ : Finset α)).image
-        fun ⟨a, b⟩ => if n = 1 then [a] else [a, b]
-    refine ⟨S₀, ?_, fun u hulen _ => ?_⟩
-    · have hcard : S₀.card ≤ (Fintype.card α) ^ 2 :=
-        Finset.card_image_le.trans (by simp [sq])
-      have hlog : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
-      have hm1 : 1 ≤ 2 * L * (Nat.log 2 n + 1) := by nlinarith
-      have hm : 1 ≤ 2 * L * (Nat.log 2 n + 1) * n := by nlinarith
-      nlinarith
-    · match u with
-      | [a] =>
-        have hn1 : n = 1 := by
-          simp only [List.length_cons, List.length_nil] at hulen
-          omega
-        exact Finset.mem_image.mpr ⟨(a, a), Finset.mem_product.mpr ⟨Finset.mem_univ _,
-          Finset.mem_univ _⟩, by simp [hn1]⟩
-      | [a, b] =>
-        have hn2' : n = 2 := by
-          simp only [List.length_cons, List.length_nil] at hulen
-          omega
-        exact Finset.mem_image.mpr ⟨(a, b), Finset.mem_product.mpr ⟨Finset.mem_univ _,
-          Finset.mem_univ _⟩, by simp [hn2']⟩
-      | [] | _ :: _ :: _ :: _ =>
-        simp only [List.length_nil, List.length_cons] at hulen
-        omega
-  · let S : Finset (List α) :=
-      ((Finset.univ : Finset α) ×ˢ (Finset.univ : Finset α) ×ˢ Finset.range (Nat.log 2 n + 1) ×ˢ
+  · refine ⟨((Finset.univ : Finset α) ×ˢ Finset.univ).image fun ⟨a, b⟩ => [a, b].take n,
+      Finset.card_image_le.trans (by
+        have : 0 < 2 * L * (Nat.log 2 n + 1) := by nlinarith [hgrow a₀, hL a₀]
+        simp only [Finset.card_product, Finset.card_univ]; nlinarith [Nat.mul_pos this hn]),
+      fun u hulen _ => match u with
+      | [a] => Finset.mem_image.mpr ⟨(a, a), by simp, by simp [← hulen]⟩
+      | [a, b] => Finset.mem_image.mpr ⟨(a, b), by simp, by simp [← hulen]⟩
+      | [] | _ :: _ :: _ :: _ => absurd hulen (by simp; omega)⟩
+  · refine ⟨((Finset.univ : Finset α) ×ˢ Finset.univ ×ˢ Finset.range (Nat.log 2 n + 1) ×ˢ
         Finset.range (2 * L) ×ˢ Finset.range n).image fun ⟨x, y, r, p, t⟩ =>
-          let xs := [x, y].flatMap h
-          let B := ((xs.take (p + 1)).flatMap fun c => morphIter h r [c]).length
-          ((morphIter h (r + 1) [x, y]).drop (B - t)).take n
-    refine ⟨S, ?_, fun u hulen hfac => ?_⟩
-    · refine Finset.card_image_le.trans ?_
-      simp only [Finset.card_product, Finset.card_univ, Finset.card_range]
-      exact le_of_eq (by ring)
-    · obtain ⟨x, y, r, p, t, hr_lt, hp_lt, ht_lt, hueq⟩ :=
-        exists_straddling_pair_of_growing_d0l_factor hgrow hL (by omega) hfac
-      rw [hulen] at hr_lt ht_lt hueq
-      exact Finset.mem_image.mpr ⟨(x, y, r, p, t), Finset.mem_product.mpr ⟨Finset.mem_univ _,
-        Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_product.mpr
-          ⟨Finset.mem_range.mpr hr_lt, Finset.mem_product.mpr
-            ⟨Finset.mem_range.mpr hp_lt, Finset.mem_range.mpr ht_lt⟩⟩⟩⟩, hueq⟩
+          ((h^[r + 1] [x, y]).drop
+            ((((h [x, y]).take (p + 1)).flatMap fun c => h^[r] [c]).length - t)).take n,
+      Finset.card_image_le.trans_eq (by simp; ring),
+      fun u hulen hfac => ?_⟩
+    obtain ⟨x, y, r, p, t, hr, hp, ht, hueq⟩ :=
+      exists_straddling_pair_of_growing_d0l_factor hgrow hL (by omega) hfac
+    exact Finset.mem_image.mpr ⟨(x, y, r, p, t), by simp [← hulen, hr, hp, ht], hulen ▸ hueq⟩
 
 end GrowingComplexity
 
@@ -489,9 +362,10 @@ end GrowingComplexity
 
 section ThueMorseComplexity
 
-/-- The Thue–Morse `2`-uniform morphism `false ↦ [false, true]`, `true ↦ [true, false]`. -/
-@[expose] def thueMorseMorph (b : Bool) : List Bool :=
-  [b, !b]
+/-- The Thue–Morse `2`-uniform word endomorphism `false ↦ [false, true]`,
+`true ↦ [true, false]`. -/
+@[expose] def thueMorseMorph : _root_.Language.Hom Bool Bool :=
+  _root_.Language.Hom.lift fun b => [b, !b]
 
 /-- `thueMorse` is a fixed point of the `2`-uniform morphism `thueMorseMorph`. -/
 theorem thueMorse_isUniformFixedPoint : IsUniformFixedPoint thueMorseMorph 2 thueMorse := by
@@ -499,43 +373,50 @@ theorem thueMorse_isUniformFixedPoint : IsUniformFixedPoint thueMorseMorph 2 thu
   rw [wordSlice_two, thueMorse_recurrence.2.1 i, thueMorse_recurrence.2.2.1 i]
   rfl
 
-/-- **Factor-complexity bracket for `thueMorse`:** combining `uniform_morphic_factor_complexity_le`
-with Morse–Hedlund (`morse_hedlund_eventuallyPeriodic_iff`) and the aperiodicity of `thueMorse`
-(`fibWord_not_eventuallyPeriodic_and_balanced`), every length `1 ≤ n` admits a factor cover `S`
-of all length-`n` factors of `thueMorse` satisfying `n + 1 ≤ S.card ≤ 8 * n`. -/
+/-- **Exact length-`n` factor-complexity bracket for `thueMorse`:** combining
+`uniform_morphic_factor_complexity_le` with Morse–Hedlund (`morse_hedlund_eventuallyPeriodic_iff`)
+and the aperiodicity of `thueMorse` (`fibWord_not_eventuallyPeriodic_and_balanced`), for every
+`1 ≤ n` the exact `Finset` `S` of all length-`n` factors of `thueMorse`
+(`∀ u, u ∈ S ↔ ∃ i, wordSlice thueMorse i n = u`) satisfies `n + 1 ≤ S.card` and
+`S.card ≤ 8 * n`. -/
 theorem thueMorse_factor_complexity_bounds {n : ℕ} (hn : 1 ≤ n) :
     ∃ S : Finset (List Bool),
-      n + 1 ≤ S.card ∧ S.card ≤ 8 * n ∧ ∀ i : ℕ, wordSlice thueMorse i n ∈ S := by
-  obtain ⟨S, hScard, hSmem⟩ :=
+      (∀ u, u ∈ S ↔ ∃ i : ℕ, wordSlice thueMorse i n = u) ∧
+      n + 1 ≤ S.card ∧ S.card ≤ 8 * n := by
+  classical
+  obtain ⟨S₀, hS₀card, hS₀mem⟩ :=
     uniform_morphic_factor_complexity_le (by decide : 2 ≤ 2) thueMorse_isUniformFixedPoint hn
+  let S : Finset (List Bool) := S₀.filter fun u => ∃ i : ℕ, wordSlice thueMorse i n = u
+  have hmem : ∀ u, u ∈ S ↔ ∃ i : ℕ, wordSlice thueMorse i n = u := fun u => by
+    simp only [S, Finset.mem_filter]
+    exact ⟨fun h => h.2, fun ⟨i, hi⟩ => ⟨hi ▸ hS₀mem i, i, hi⟩⟩
   have hlow : n + 1 ≤ S.card :=
     (morse_hedlund_eventuallyPeriodic_iff thueMorse).2
-      fibWord_not_eventuallyPeriodic_and_balanced.2.1 n S hSmem
-  refine ⟨S, hlow, ?_, hSmem⟩
-  simpa [Fintype.card_bool] using hScard
+      fibWord_not_eventuallyPeriodic_and_balanced.2.1 n S fun i => (hmem _).2 ⟨i, rfl⟩
+  have hhi : S.card ≤ 8 * n := by
+    rw [Fintype.card_bool] at hS₀card
+    exact (Finset.card_filter_le _ _).trans (by omega)
+  exact ⟨S, hmem, hlow, hhi⟩
 
 end ThueMorseComplexity
 
 /-! ## Non-uniform growing D0L boundary witness -/
 
 -- Non-uniform growing morphism (`false ↦ [false, true]`, `true ↦ [true, false, false]`, `L = 3`):
--- verifies `IsGrowingMorphism`, `IsMorphicLanguageFactor`, and a concrete finite factor cover from
--- `growing_d0l_factor_complexity_le` at `n = 3`.
+-- verifies `IsGrowingMorphism`, membership in `Cslib.Language.D0LSystem.language`, and a concrete
+-- finite factor cover from `growing_d0l_factor_complexity_le` at `n = 3`.
 private example :
-    let h : Bool → List Bool := fun b => if b then [true, false, false] else [false, true]
+    let h : _root_.Language.Hom Bool Bool :=
+      _root_.Language.Hom.lift fun b => if b then [true, false, false] else [false, true]
+    let G : Cslib.Language.D0LSystem Bool := { morphism := h, axiomWord := [false] }
     IsGrowingMorphism h ∧
-      (∀ b, (h b).length ≤ 3) ∧
-      IsMorphicLanguageFactor h false [true, false, false] ∧
+      (∀ b, (h [b]).length ≤ 3) ∧
+      (∃ w ∈ G.language, [true, false, false] <:+: w) ∧
       ∃ S : Finset (List Bool), S.card ≤ 144 ∧ [true, false, false] ∈ S := by
-  intro h
-  have hgrow : IsGrowingMorphism h := by
-    intro b
-    cases b <;> decide
-  have hL : ∀ b, (h b).length ≤ 3 := by
-    intro b
-    cases b <;> decide
-  have hfac : IsMorphicLanguageFactor h false [true, false, false] :=
-    ⟨2, by decide⟩
+  intro h G
+  have hgrow : IsGrowingMorphism h := fun b => by cases b <;> decide
+  have hL : ∀ b, (h [b]).length ≤ 3 := fun b => by cases b <;> decide
+  have hfac : ∃ w ∈ G.language, [true, false, false] <:+: w := ⟨G.word 2, ⟨2, rfl⟩, by decide⟩
   obtain ⟨S, hScard, hSmem⟩ := growing_d0l_factor_complexity_le hgrow hL false (by decide : 1 ≤ 3)
   have hbound : 2 * 3 * (Fintype.card Bool) ^ 2 * (Nat.log 2 3 + 1) * 3 = 144 := by decide
   exact ⟨hgrow, hL, hfac, S, hbound ▸ hScard, hSmem [true, false, false] rfl hfac⟩
