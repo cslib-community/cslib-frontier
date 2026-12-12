@@ -928,60 +928,50 @@ example (κ : ℕ) :
       PMF.pure true := by
     let P := vssP κ {2}
     let s₀ : P.State := ({}, VSSNetState.init 3 0 Q23 G23 params23.threshold κ {2})
-    have hinit : P.init.eval = PMF.pure s₀ := ProbComp.eval_pure s₀
-    dsimp only [ucDummyGame, ucGame, test]
-    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval P _, hinit, PMF.pure_bind]
-    dsimp only [honestE2EProg, qParty, qHyb]
+    rw [ucDummyGame, ucGame, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval P _,
+      show P.init.eval = PMF.pure s₀ from ProbComp.eval_pure s₀, PMF.pure_bind]
+    dsimp only [test, honestE2EProg, qParty, qHyb]
     let st₁ : P.State := onHybP (fun stH stN => ({ stH with dealerInput := some 5 }, stN)) s₀
     let st₂ : P.State := onHybP (fun stH stN =>
       (stH, List.foldl (fun s q => (s.stepRouted 0 codec23 {2} q).2) stN
         [.inr (.shareB 0 .arm), .inr (.shareB 1 .arm)])) st₁
-    have hdeal : Machine.closeEval ((P.handle (.inl (0, .deal 5))).run s₀) =
-        PMF.pure (none, st₁) :=
-      (closeEval_real_party 0 params23 g23 codec23 κ {2} 0 (.deal 5) s₀.1 s₀.2).trans
-        (by simp [st₁, s₀]; rfl)
+    have hdeal : Machine.closeEval ((P.handle (.inl (0, .deal 5))).run s₀) = PMF.pure (none, st₁) :=
+      (closeEval_real_party 0 params23 g23 codec23 κ {2} 0 (.deal 5) s₀.1 s₀.2).trans (by
+        simp [st₁, s₀]
+        rfl)
     rw [Machine.closeEval_runFrom_query_pure P _ s₀ _ _ _ hdeal, closeEval_runFrom_runSub,
       Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
     have hstep : Machine.closeEval ((P.handle (.inr (.inr (.inl .stepDealer)))).run st₂) =
         (ProbComp.uniform (Shamir.Randomness params23)).eval.map fun r =>
           (.inr (.inl .ack), onHybP (stepDealerWithRand 0 params23 g23 codec23 r 5) st₂) :=
       (closeEval_real_stepDealer 0 params23 g23 codec23 κ {2} st₂.1 st₂.2).trans (by
-        simp [st₂, st₁, onHybP]; rfl)
-    rw [hstep, PMF.bind_map, ProbComp.eval_uniform]
+        simp [st₂, st₁, onHybP]
+        rfl)
+    rw [hstep, PMF.bind_map, ProbComp.eval_uniform, PMF.map_bind]
     simp only [Function.comp_def]
-    rw [PMF.map_bind]
     refine (congrArg (PMF.bind _) (funext fun r => ?_)).trans (PMF.bind_const _ _)
-    rw [closeEval_runFrom_runSub,
-      closeEval_runFrom_check κ {2} (by decide : (0 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_check κ {2} (by decide : (1 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_runSub,
-      closeEval_runFrom_finishDeal κ {2} (by decide : (0 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_finishDeal κ {2} (by decide : (1 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_poll κ {2} (by decide : (1 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_openReq κ {2} (by decide : (0 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_openReq κ {2} (by decide : (1 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_open κ {2} (by decide : (0 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_open κ {2} (by decide : (1 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_runSub,
-      closeEval_runFrom_finishOpen κ {2} (by decide : (1 : Fin 3) ∉ ({2} : Finset (Fin 3))),
-      closeEval_runFrom_poll κ {2} (by decide : (1 : Fin 3) ∉ ({2} : Finset (Fin 3))),
+    have h01 : (0 : Fin 3) ∉ ({2} : Finset _) ∧ (1 : Fin 3) ∉ ({2} : Finset _) := by decide
+    rw [closeEval_runFrom_runSub, closeEval_runFrom_check κ {2} h01.1,
+      closeEval_runFrom_check κ {2} h01.2, closeEval_runFrom_runSub,
+      closeEval_runFrom_finishDeal κ {2} h01.1, closeEval_runFrom_finishDeal κ {2} h01.2,
+      closeEval_runFrom_poll κ {2} h01.2, closeEval_runFrom_openReq κ {2} h01.1,
+      closeEval_runFrom_openReq κ {2} h01.2, closeEval_runFrom_open κ {2} h01.1,
+      closeEval_runFrom_open κ {2} h01.2, closeEval_runFrom_runSub,
+      closeEval_runFrom_finishOpen κ {2} h01.2, closeEval_runFrom_poll κ {2} h01.2,
       Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     congr 1
-    dsimp only [st₂, st₁, s₀, onHybP]
-    simp only [stepDealerWithRand, sendSharesNet,
-      show (List.finRange 3) = [0, 1, 2] from rfl, List.foldl,
-      VSSNetState.stepRouted, routedPure_inl, routedPure_inr, VSSNetState.init,
-      VSSNetState.onInput, VSSNetState.onBackdoor, BroadcastState.onInput,
-      BroadcastState.onBackdoor, SmtState.input, SmtState.backdoor, stepPartyCheckPure,
-      Shamir.Feldman.verifyShare_commit, stepFinishDealPure, stepOpenPure,
-      stepFinishOpenPure, VSSHybridState.partyView, pollComplainMap, hasComplaint,
-      Fin.forall_fin_succ, Fin.forall_fin_zero, shareDom, codec23.dec_enc,
-      Function.update_apply, Finset.mem_insert, Finset.mem_singleton, Finset.notMem_empty,
-      Fin.isValue, Fin.reduceEq, Fin.succ_zero_eq_one, Fin.succ_one_eq_two, ↓reduceIte,
-      decide_true, decide_false, true_and, or_true, or_false, Bool.false_eq_true,
-      Option.isSome_some, Option.isSome_none, Option.isNone_none, Option.map_some,
-      Option.getD_some, Option.some_beq_some, beq_true, Bool.not_false, Bool.not_true,
-      Bool.and_true, Bool.or_false, List.any_cons, List.any_nil]
+    simp only [st₂, st₁, s₀, onHybP, stepDealerWithRand, sendSharesNet, List.foldl,
+      show (List.finRange 3) = [0, 1, 2] from rfl, VSSNetState.stepRouted, routedPure_inl,
+      routedPure_inr, VSSNetState.init, VSSNetState.onInput, VSSNetState.onBackdoor,
+      BroadcastState.onInput, BroadcastState.onBackdoor, SmtState.input, SmtState.backdoor,
+      stepPartyCheckPure, Shamir.Feldman.verifyShare_commit, stepFinishDealPure, stepOpenPure,
+      stepFinishOpenPure, VSSHybridState.partyView, pollComplainMap, hasComplaint, shareDom,
+      Fin.forall_fin_succ, Fin.forall_fin_zero, codec23.dec_enc, Function.update_apply,
+      Finset.mem_insert, Finset.mem_singleton, Finset.notMem_empty, Fin.isValue, Fin.reduceEq,
+      Fin.succ_zero_eq_one, Fin.succ_one_eq_two, ↓reduceIte, decide_true, decide_false, true_and,
+      or_true, or_false, Bool.false_eq_true, Option.isSome_some, beq_true, Option.isNone_none,
+      Option.isSome_none, Option.map_some, Option.getD_some, Option.some_beq_some, Bool.not_false,
+      Bool.not_true, Bool.and_true, Bool.or_false, List.any_cons, List.any_nil]
     rw [reconstructFromOpens_pair23_ext r 5 (by decide : (0 : Fin 3) ≠ 1)
       fun k => by fin_cases k <;> simp [pollOpenMap]]
     simp

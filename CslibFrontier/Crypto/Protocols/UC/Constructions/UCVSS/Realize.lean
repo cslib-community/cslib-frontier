@@ -1376,34 +1376,29 @@ private theorem invCorrupt_step_finishDeal {n : ℕ} (dealer : Fin n) {F G : Typ
         (by simp [vssSim, simStepFinishDeal, StateT.run, hskip])) inv
     by_cases hi : i ∈ C
     · simp only [vssProj, hi, ↓reduceIte]
-    · simp [vssProj, hi, stepFinishDealPure, show (st.hybrid.dealOut i).isSome = true from by
-        simpa [hi] using hskip]
+    · have hdo : (st.hybrid.dealOut i).isSome = true := by simpa [hi] using hskip
+      simp only [vssProj, hi, ↓reduceIte, stepFinishDealPure, hdo]
   have hi : i ∉ C := fun h => by simp [h] at hskip
   have hdn : st.hybrid.dealOut i = none := by simpa [hi, Option.isSome_iff_ne_none] using hskip
   let p := stepFinishDealPure dealer params g codec i st.hybrid st.net
   have hp2 : p.2 = st.net := stepFinishDealPure_snd dealer params g codec i st.hybrid st.net
-  have hp2' : (stepFinishDealPure dealer params g codec i st.hybrid st.net).2 = st.net := hp2
   obtain ⟨h1, h2, h3, h4, hchk, hor, -, hoo, hoth, hps⟩ :=
     stepFinishDealPure_fields dealer params g codec i st.hybrid st.net
   have hc : ∀ j ∉ C, HonestComplainBcastInv params g j p.1 st.net := fun j hj =>
     honestComplainBcastInv_of_unchanged (inv.complainHonest j hj) (congrFun hchk j)
-      (fun ho => by
-        rcases eq_or_ne j i with rfl | hji
-        · exact not_not.mp fun hne => ho (hps hne)
-        · exact (hoth j hji).2.2) rfl (fun _ => id)
+      (fun ho => (eq_or_ne j i).elim (fun h => by subst h; exact not_not.mp fun hne => ho (hps hne))
+        fun hji => (hoth j hji).2.2) rfl (fun _ => id)
   cases hp : p.1.dealOut i with
   | none =>
     refine step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
       (closeEval_real_stepFinishDeal dealer params g codec κ C i _ _)
-      (by simp [vssProj, hi, p, stepFinishDealPure_openReq, hor, hp2'])
+      (by simp [vssProj, hi, p, stepFinishDealPure_openReq, hor, hp2])
       (closeEval_exec_ideal_pure (by
         simp [vssSim, simStepFinishDeal, StateT.run, hskip, p, hp, hp2]))
       (invCorrupt_of_netStep inv (netOutcomeMono_refl st.net) hc
-        ⟨h1, h2, h3, h4, hoo, funext fun j => ?_⟩ fun j _ hj => ?_)
-    · rcases eq_or_ne j i with rfl | hji
-      · exact hp.trans hdn.symm
-      · exact (hoth j hji).1
-    · exact (hoth j fun h => by simp [h, hdn] at hj).2.1
+        ⟨h1, h2, h3, h4, hoo, funext fun j => (eq_or_ne j i).elim (fun h => h ▸ hp.trans hdn.symm)
+          fun hji => (hoth j hji).1⟩
+        fun j _ hj => (hoth j fun h => by simp [h, hdn] at hj).2.1)
   | some b =>
     have hstF (w : Option F) :
         ((stF.onBackdoor dealer (fun s => s • g) (.corruptDeal w)).2.onBackdoor dealer
@@ -1420,22 +1415,17 @@ private theorem invCorrupt_step_finishDeal {n : ℕ} (dealer : Fin n) {F G : Typ
       cases b <;> simp [vssSim, simStepFinishDeal, StateT.run, hskip, hd, p, hp, hp2]
     refine step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
       (closeEval_real_stepFinishDeal dealer params g codec κ C i _ _)
-      (by simp [vssProj, hi, p, stepFinishDealPure_openReq, hor, hp2'])
+      (by simp [vssProj, hi, p, stepFinishDealPure_openReq, hor, hp2])
       ((closeEval_exec_ideal_two_backdoor dealer params g codec κ C _ st stF _ _ _ hS).trans
         (congrArg (fun x => PMF.pure (Sum.inr (Sum.inl VSSHybridNetR.ack),
           ({ st with hybrid := p.1 }, x))) (hstF _))) ?_
+    obtain ⟨hbf, hbt⟩ :=
+      stepFinishDealPure_some dealer params g codec hSum inv.complainHonest hdn hp
     cases b
-    · exact invCorrupt_of_deliverDeal inv hc ⟨h1, h2, h3, h4, hoo⟩ hoth hp
-        (extractCorruptSecret dealer params codec C i st.hybrid st.net)
-        (fun hb => hp2 ▸ (stepFinishDealPure_some dealer params g codec hSum
-          inv.complainHonest hdn hp).1 hb)
-        nofun
-    · exact invCorrupt_of_deliverDeal inv hc ⟨h1, h2, h3, h4, hoo⟩ hoth hp
-        (extractCorruptSecret dealer params codec C i st.hybrid st.net) nofun
-        (fun hb => by
-          obtain ⟨Cv, hdc, hnc, hval⟩ := (stepFinishDealPure_some dealer params g codec hSum
-            inv.complainHonest hdn hp).2 hb
-          exact ⟨Cv, hdc, hp2 ▸ hnc, hval⟩)
+    · exact invCorrupt_of_deliverDeal inv hc ⟨h1, h2, h3, h4, hoo⟩ hoth hp _
+        (fun hb => hp2 ▸ hbf hb) nofun
+    · exact invCorrupt_of_deliverDeal inv hc ⟨h1, h2, h3, h4, hoo⟩ hoth hp _ nofun fun hb =>
+        let ⟨Cv, hdc, hnc, hval⟩ := hbt hb; ⟨Cv, hdc, hp2 ▸ hnc, hval⟩
 
 private theorem invCorrupt_step_open {n : ℕ} (dealer : Fin n) {F G : Type} [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
@@ -1506,80 +1496,66 @@ private theorem invCorrupt_step_finishOpen {n : ℕ} (dealer : Fin n) {F G : Typ
     (hg : g ≠ 0) :
     VSSStepRel dealer params g codec κ C (InvCorrupt params g C) (vssProj params C)
       st stF (.inr (.inr (.inl (.stepFinishOpen i)))) := by
-  by_cases hskip : (decide (i ∈ C) || (st.hybrid.openOut i).isSome) = true
-  · refine step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
-      (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _) ?_
+  by_cases hi : i ∈ C
+  · exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
+      (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _) (by simp [vssProj, hi])
       (closeEval_exec_ideal_pure (r := .inr (.inl .ack))
-        (by simp [vssSim, simStepFinishOpen, StateT.run, hskip])) inv
-    by_cases hi : i ∈ C
-    · simp [vssProj, hi]
-    · simp [vssProj, hi, stepFinishOpenPure, show (st.hybrid.openOut i).isSome = true from by
-        simpa [hi] using hskip]
-  · have hi : i ∉ C := fun h => by simp [h] at hskip
-    have hs := Bool.eq_false_iff.mpr hskip
-    have hon : (st.hybrid.openOut i).isSome = false := by simpa [hi] using hskip
-    by_cases hdo : st.hybrid.dealOut i = some true
-    · obtain ⟨Cv, v, hdc, hv, _, hvCv⟩ := inv.dealOk.2 i hi hdo
-      let k := simFinishOpenCont params g i Cv st
-      have hS : ((vssSim n dealer F G params g codec κ C).handle
-          (.inr (.inl (.stepFinishOpen i)))).run st = ProbOracleComp.query (.inr .poll) >>= k := by
-        simp [vssSim, simStepFinishOpen, StateT.run, hs, hdo, hdc, k]
-      by_cases hmem : i ∈ stF.openReqs
-      · cases hrec : reconstructFromOpens params g Cv (pollOpenMap i st.net) with
-        | none =>
-          exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
-            (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
-            (by simp [vssProj, hi, stepFinishOpenPure, hmem, hon, hdo, hdc, hrec])
-            (closeEval_exec_ideal_poll_ret dealer params g codec κ C (.stepFinishOpen i)
-              st stF k (.inr (.inl .ack), st) hS (by
-                simp [k, simFinishOpenCont, VSSState.status, hrec])) inv
-        | some w =>
-          have hstF : (stF.onBackdoor dealer (fun s => s • g) (.deliverOpen i)).2 =
-              { stF with openDelivered := insert i stF.openDelivered } := by
-            simp [VSSState.onBackdoor, hv, inv.openReqHonest ⟨i, hi, hmem⟩,
-              not_not.mp ((inv.dealNone i hi).not.mp (by simp [hdo])), hmem]
-          let st' : VSSSimState n F G params := { st with
-            hybrid := { st.hybrid with openOut := Function.update st.hybrid.openOut i (some w) } }
-          refine step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
-            (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
-            (by simp [vssProj, hi, stepFinishOpenPure, hmem, hon, hdo, hdc, hrec, st'])
-            ((closeEval_exec_ideal_poll_backdoor dealer params g codec κ C (.stepFinishOpen i) st
-              stF (.deliverOpen i) k (.inr (.inl .ack), st') hS
-              (by simp [k, simFinishOpenCont, VSSState.status, hmem, hrec, st'])).trans
-              (congrArg (fun x => PMF.pure (Sum.inr (Sum.inl VSSHybridNetR.ack), (st', x)))
-                hstF)) ?_
-          have hwg : w = v :=
-            (smul_left_inj hg).mp
-              ((reconstructFromOpens_smul_eq params g Cv _ hrec).trans hvCv.symm)
-          exact
-            { inv with
-              complainHonest := fun j hj => honestComplainBcastInv_of_unchanged
-                (inv.complainHonest j hj) rfl (fun _ => rfl) rfl (fun _ => id)
-              openOutSync := openOutSync_deliverOpen C st.hybrid.openOut stF hwg hv
-                inv.openOutSync }
-      · exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
+        (by simp [vssSim, simStepFinishOpen, StateT.run, hi])) inv
+  · by_cases hon : (st.hybrid.openOut i).isSome = true
+    · exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
+        (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
+        (by simp [vssProj, hi, stepFinishOpenPure, hon])
+        (closeEval_exec_ideal_pure (r := .inr (.inl .ack))
+          (by simp [vssSim, simStepFinishOpen, StateT.run, hi, hon])) inv
+    · have hon' : (st.hybrid.openOut i).isSome = false := Bool.eq_false_iff.mpr hon
+      have hs : (decide (i ∈ C) || (st.hybrid.openOut i).isSome) = false := by simp [hi, hon']
+      by_cases hdo : st.hybrid.dealOut i = some true
+      · obtain ⟨Cv, v, hdc, hv, _, hvCv⟩ := inv.dealOk.2 i hi hdo
+        let k := simFinishOpenCont params g i Cv st
+        have hS : ((vssSim n dealer F G params g codec κ C).handle
+            (.inr (.inl (.stepFinishOpen i)))).run st = ProbOracleComp.query (.inr .poll) >>= k :=
+          by simp [vssSim, simStepFinishOpen, StateT.run, hs, hdo, hdc, k]
+        by_cases hmem : i ∈ stF.openReqs
+        · cases hrec : reconstructFromOpens params g Cv (pollOpenMap i st.net) with
+          | none =>
+            exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
+              (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
+              (by simp [vssProj, hi, stepFinishOpenPure, hmem, hon, hdo, hdc, hrec])
+              (closeEval_exec_ideal_poll_ret dealer params g codec κ C (.stepFinishOpen i) st stF
+                k (.inr (.inl .ack), st) hS (by simp [k, simFinishOpenCont, VSSState.status, hrec]))
+              inv
+          | some w =>
+            let st' : VSSSimState n F G params := ⟨{ st.hybrid with
+              openOut := (Function.update st.hybrid.openOut i (some w)) }, st.net, st.simTShares⟩
+            exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
+              (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
+              (by simp [vssProj, hi, stepFinishOpenPure, hmem, hon, hdo, hdc, hrec, st'])
+              ((closeEval_exec_ideal_poll_backdoor dealer params g codec κ C (.stepFinishOpen i) st
+                stF (.deliverOpen i) k (.inr (.inl .ack), st') hS
+                (by simp [k, simFinishOpenCont, VSSState.status, hmem, hrec, st'])).trans
+                (congrArg (fun x => PMF.pure (Sum.inr (Sum.inl VSSHybridNetR.ack), (st', x)))
+                  (show (stF.onBackdoor dealer (fun s => s • g) (.deliverOpen i)).2 =
+                      { stF with openDelivered := insert i stF.openDelivered } by
+                    simp [VSSState.onBackdoor, hv, inv.openReqHonest ⟨i, hi, hmem⟩,
+                      not_not.mp ((inv.dealNone i hi).not.mp (by simp [hdo])), hmem])))
+              { inv with
+                complainHonest := fun j hj => honestComplainBcastInv_of_unchanged
+                  (inv.complainHonest j hj) rfl (fun _ => rfl) rfl (fun _ => id)
+                openOutSync := openOutSync_deliverOpen C st.hybrid.openOut stF (show w = v from
+                  (smul_left_inj hg).mp ((reconstructFromOpens_smul_eq params g Cv _ hrec).trans
+                    hvCv.symm)) hv inv.openOutSync }
+        · exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack)) (closeEval_real_stepFinishOpen
+            dealer params g codec κ C i _ _) (by simp [vssProj, hi, stepFinishOpenPure, hmem, hon])
+            (closeEval_exec_ideal_poll_ret dealer params g codec κ C (.stepFinishOpen i) st stF k
+              (.inr (.inl .ack), st) hS (by simp [k, simFinishOpenCont, VSSState.status, hmem])) inv
+      · have hno : i ∉ stF.openReqs := fun hm =>
+          hdo ((invCorrupt_openReq_iff inv hi).mpr (inv.openReqDealt i hm))
+        exact step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
           (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
-          (by simp [vssProj, hi, stepFinishOpenPure, hmem, hon])
-          (closeEval_exec_ideal_poll_ret dealer params g codec κ C (.stepFinishOpen i) st stF k
-            (.inr (.inl .ack), st) hS (by simp [k, simFinishOpenCont, VSSState.status, hmem])) inv
-    · have hne : st.hybrid.dealOut i ≠ some true := hdo
-      have hno : i ∉ stF.openReqs := fun hm =>
-        hne ((invCorrupt_openReq_iff inv hi).mpr (inv.openReqDealt i hm))
-      refine step_of_pure_eq (vssProj params C) (.inr (.inl .ack))
-        (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _) ?_
-        (closeEval_exec_ideal_pure (r := .inr (.inl .ack)) (by
-          simp only [vssSim, simStepFinishOpen, StateT.run, hs, Bool.false_eq_true, ↓reduceIte]
-          cases hdo' : st.hybrid.dealOut i with
-          | none => rfl
-          | some b => cases b with
-            | false => rfl
-            | true => exact False.elim (hne hdo'))) inv
-      simp only [vssProj, hi, ↓reduceIte, stepFinishOpenPure, hon, hno]
-      cases hdo' : st.hybrid.dealOut i with
-      | none => rfl
-      | some b => cases b with
-        | false => rfl
-        | true => exact False.elim (hne hdo')
+          (by simp [vssProj, hi, stepFinishOpenPure, hon', hno]) (closeEval_exec_ideal_pure (by
+            cases hdo' : st.hybrid.dealOut i with
+            | none => simp [vssSim, simStepFinishOpen, StateT.run, hs, hdo']
+            | some b => cases b <;> simp_all [vssSim, simStepFinishOpen, StateT.run])) inv
 
 private theorem invCorrupt_step_subNet {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
     [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n))
@@ -2285,6 +2261,27 @@ private theorem invHonest_of_dealerSent {n : ℕ} {dealer : Fin n} {F G : Type} 
     dealTrue := fun j hj hdt => by cases (hpar j hj).2.1.symm.trans hdt
     complainHonest := fun j hj => hfields.2.1 ▸ inv.complainHonest j hj }
 
+private theorem invHonest_step_dealer_sent {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
+    [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n))
+    (g : G) (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) (hd : dealer ∉ C)
+    {hT : (vssSimT params C).card = params.threshold} {st : VSSSimState n F G params}
+    {stF : VSSState n F} (inv : InvHonest dealer params g codec C hT st stF)
+    (hds : st.hybrid.dealerSent = true) :
+    VSSStepRel dealer params g codec κ C (InvHonest dealer params g codec C hT)
+      (honestProj params codec C hT) st stF (.inr (.inr (.inl .stepDealer))) := by
+  obtain ⟨s, σT, hsub, hsim, -, hmsg⟩ := inv.sentOk hds
+  have hfl := flushSharesNet_overrideSharesNet dealer params codec C (rSimOf params C hT s σT) s
+    (List.finRange n) st.net (fun j => by simp [hmsg j])
+  obtain ⟨hfc, hfco, hfr, -, hfm⟩ := flushSharesNet_fields dealer codec (List.finRange n) st.net
+  have hnetR := overrideSharesNet_eq_honestNetOf params codec C hT (st := ⟨st.hybrid,
+    flushSharesNet dealer codec (List.finRange n) st.net, st.simTShares⟩) hds hsub hsim
+  exact step_of_pure_eq (honestProj params codec C hT) (.inr (.inl .ack))
+    (closeEval_real_stepDealer dealer params g codec κ C _ _) (by
+      simp only [honestProj, hd, ↓reduceIte, honestHybridOf, hds]
+      rw [overrideSharesNet_eq_honestNetOf params codec C hT hds hsub hsim, hfl, ← hnetR])
+    (closeEval_exec_ideal_pure (by simp [vssSim, simStepDealer, hd, hds, StateT.run]))
+    (inv.of_shareChan hfc hfco hfr hfm fun hn => absurd hds hn)
+
 private theorem invHonest_step_dealer {n : ℕ} (dealer : Fin n) {F G : Type} [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
     (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) (hd : dealer ∉ C)
@@ -2294,84 +2291,58 @@ private theorem invHonest_step_dealer {n : ℕ} (dealer : Fin n) {F G : Type} [F
     VSSStepRel dealer params g codec κ C (InvHonest dealer params g codec C hT)
       (honestProj params codec C hT) st stF (.inr (.inr (.inl .stepDealer))) := by
   by_cases hds : st.hybrid.dealerSent = true
-  · obtain ⟨s, σT, hsub, hsim, -, hmsg⟩ := inv.sentOk hds
-    have hfl := flushSharesNet_overrideSharesNet dealer params codec C (rSimOf params C hT s σT) s
-      (List.finRange n) st.net (fun j => by simp [hmsg j])
-    obtain ⟨hfc, hfco, hfr, -, hfm⟩ := flushSharesNet_fields dealer codec (List.finRange n) st.net
-    exact step_of_pure_eq (honestProj params codec C hT) (.inr (.inl .ack))
-      (closeEval_real_stepDealer dealer params g codec κ C _ _)
-      (by simp only [honestProj, hd, ↓reduceIte, honestHybridOf, hds]
-          have hnetR := overrideSharesNet_eq_honestNetOf params codec C hT (st := { st with
-            net := flushSharesNet dealer codec (List.finRange n) st.net }) hds hsub hsim
-          rw [overrideSharesNet_eq_honestNetOf params codec C hT hds hsub hsim, hfl, ← hnetR])
-      (closeEval_exec_ideal_pure (q := .inr (.inl .stepDealer))
-        (by simp [vssSim, simStepDealer, hd, hds, StateT.run]))
-      (inv.of_shareChan hfc hfco hfr hfm fun hn => absurd hds hn)
+  · exact invHonest_step_dealer_sent dealer params g codec κ C hd inv hds
   · have hns : st.hybrid.dealerSent = false := Bool.eq_false_iff.mpr hds
-    have hS : ((vssSim n dealer F G params g codec κ C).handle (.inr (.inl .stepDealer))).run
-        st = ProbOracleComp.query (.inr .poll) >>=
-          simStepDealerCont dealer params g codec C st := by
-      simp [vssSim, simStepDealer, hd, StateT.run, hns]
+    have hS : ((vssSim n dealer F G params g codec κ C).handle (.inr (.inl .stepDealer))).run st =
+        ProbOracleComp.query (.inr .poll) >>= simStepDealerCont dealer params g codec C st :=
+      by simp [vssSim, simStepDealer, hd, StateT.run, hns]
     cases hsub : stF.submitted with
     | none =>
       exact step_of_pure_eq (honestProj params codec C hT) (.inr (.inl .ack))
         (closeEval_real_stepDealer dealer params g codec κ C _ _)
         (by simp [honestProj, honestHybridOf, honestNetOf, hd, hns, hsub])
-        (closeEval_exec_ideal_poll_ret dealer params g codec κ C .stepDealer st stF
-          (simStepDealerCont dealer params g codec C st) (.inr (.inl .ack), st) hS (by
-            simp [simStepDealerCont, VSSState.status, hsub])) inv
+        (closeEval_exec_ideal_poll_ret dealer params g codec κ C .stepDealer st stF _
+          (.inr (.inl .ack), st) hS (by simp [simStepDealerCont, VSSState.status, hsub])) inv
     | some s =>
       obtain ⟨-, hdo0, -, hpar, -, -, hch⟩ := inv.notSent hds
-      let gSim : (↥(vssSimT params C) → F) →
-          RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold) ×
-            (VSSSimState n F G params × VSSState n F) := fun σT =>
-        (.inr (.inl .ack), ({
-          hybrid := { st.hybrid with dealerSent := true }
-          net := sendSharesNet dealer codec
-            (fun j => if hj : j ∈ vssSimT params C then σT ⟨j, hj⟩ else 0) (List.finRange n)
-            (st.net.onInput dealer codec dealer (.sendCommit
-              (Shamir.Feldman.commitVecOfC0 params g (vssSimT params C) (s • g) σT))).2
-          simTShares := some fun j =>
-            if hj : j ∈ vssSimT params C then σT ⟨j, hj⟩ else 0 }, stF))
+      let gSim : (↥(vssSimT params C) → F) → RoutedNetR (VSSOutput F)
+          (VSSFullNetR n F G params.threshold) × (VSSSimState n F G params × VSSState n F) :=
+        fun σT => let σ : Fin n → F := fun j => if hj : j ∈ vssSimT params C then σT ⟨j, hj⟩ else 0
+        (.inr (.inl .ack), (⟨{ st.hybrid with dealerSent := true }, sendSharesNet dealer codec σ
+          (List.finRange n) (st.net.onInput dealer codec dealer (.sendCommit
+            (Shamir.Feldman.commitVecOfC0 params g _ (s • g) σT))).2, some σ⟩, stF))
       have hR : Machine.closeEval (((execMachine (fvssCommitted n dealer F G g).toProtocol
           (vssSim n dealer F G params g codec) κ C).handle
             (.inr (.inr (.inl .stepDealer)))).run (st, stF)) =
           (ProbComp.uniform (↥(vssSimT params C) → F)).eval.map gSim :=
-        closeEval_exec_ideal_poll_sample dealer params g codec κ C .stepDealer st stF
-          (simStepDealerCont dealer params g codec C st) _ hS (by
-            simp [simStepDealerCont, VSSState.status, hsub, hdo0]; rfl)
+        closeEval_exec_ideal_poll_sample dealer params g codec κ C .stepDealer st stF _ _ hS (by
+          simp only [simStepDealerCont, VSSState.status, hsub, hdo0, bind_pure_comp, Functor.map]
+          rfl)
       refine ⟨?_, fun y hy => ?_⟩
-      · have hMid :
-            (if dealer ∈ C then PMF.pure (.inr (.inl .ack), honestProj params codec C hT (st, stF))
-              else if (honestHybridOf params C hT st stF).dealerSent then
-                PMF.pure (.inr (.inl .ack), (honestHybridOf params C hT st stF,
-                  flushSharesNet dealer codec (List.finRange n)
-                    (honestNetOf params codec C hT st stF)))
-              else match (honestHybridOf params C hT st stF).dealerInput with
-                | none => PMF.pure (.inr (.inl .ack), honestProj params codec C hT (st, stF))
-                | some s => (ProbComp.uniform (Shamir.Randomness params)).eval.map fun r =>
-                    (.inr (.inl .ack), stepDealerWithRand dealer params g codec r s
-                      (honestHybridOf params C hT st stF)
-                      (honestNetOf params codec C hT st stF))) =
-              ((ProbComp.uniform (↥(vssSimT params C) → F)).eval.map gSim).bind fun y =>
-                (PMF.pure (honestProj params codec C hT y.2)).map fun s₁ => (y.1, s₁) := by
-          simp only [hd, ↓reduceIte, honestHybridOf, honestNetOf, hns, Bool.false_eq_true, hsub,
+      · refine (PMF.pure_bind _ _).trans ((closeEval_real_stepDealer dealer params g codec κ C
+          (honestHybridOf params C hT st stF) (honestNetOf params codec C hT st stF)).trans ?_)
+        rw [ite_eq_right hd, ite_eq_right (by simp [honestHybridOf, hns]), show
+          (honestHybridOf params C hT st stF).dealerInput = some s by simp [honestHybridOf, hsub]]
+        have hMid : ((ProbComp.uniform (Shamir.Randomness params)).eval.map fun r => (Sum.inr
+            (Sum.inl VSSHybridNetR.ack), stepDealerWithRand dealer params g codec r s
+              (honestHybridOf params C hT st stF) (honestNetOf params codec C hT st stF))) =
+            ((ProbComp.uniform (↥(vssSimT params C) → F)).eval.map gSim).bind fun y =>
+              (PMF.pure (honestProj params codec C hT y.2)).map (y.1, ·) := by
+          simp only [honestHybridOf, honestNetOf, hns, hsub, Bool.false_eq_true, ↓reduceIte,
             ProbComp.eval_uniform, ← Shamir.uniformOfFintype_map_interpCoeffs params hT s,
             PMF.map_comp, gSim]
-          rw [PMF.bind_map]; simp only [Function.comp_def, PMF.pure_map]
+          rw [PMF.bind_map]
+          simp only [Function.comp_def, PMF.pure_map]
           refine congrArg (PMF.map · _) (funext fun σT => ?_)
           obtain ⟨hr_eq, hc_eq, hsend, -⟩ :=
             sendDummy_facts dealer params g codec hC hT s σT st.net fun j => (hch j).1
-          rw [hr_eq, stepDealerWithRand, ← hc_eq]; dsimp only; rw [hsend]
-          have hch0 : ∀ j, st.hybrid.checked j = false := fun j =>
-            if hj : j ∈ C then inv.notSentChecked hds j hj else (hpar j hj).1
-          exact congrArg (fun x => (Sum.inr (Sum.inl VSSHybridNetR.ack), x))
-            (Prod.ext (by simp [honestProj, honestHybridOf, hsub, hch0])
-              (by simp [honestProj, honestNetOf, overrideSharesNet, hsub]))
-        exact (PMF.pure_bind _ _).trans ((closeEval_real_stepDealer dealer params g codec κ C
-          (honestHybridOf params C hT st stF) (honestNetOf params codec C hT st stF)).trans
-          (hMid.trans (congrArg (fun p => p.bind fun y =>
-            (PMF.pure (honestProj params codec C hT y.2)).map fun s₁ => (y.1, s₁)) hR.symm)))
+          simp only [hr_eq, stepDealerWithRand, ← hc_eq, hsend]
+          exact congrArg (Sum.inr (Sum.inl VSSHybridNetR.ack), ·) (Prod.ext
+            (by simp [honestProj, honestHybridOf, hsub,
+              fun j => if hj : j ∈ C then inv.notSentChecked hds j hj else (hpar j hj).1])
+            (by simp [honestProj, honestNetOf, overrideSharesNet, hsub]))
+        exact hMid.trans (congrArg (fun p => p.bind fun y =>
+          (PMF.pure (honestProj params codec C hT y.2)).map (y.1, ·)) hR.symm)
       · obtain ⟨σT, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hR ▸ hy)
         exact invHonest_of_dealerSent hC inv hds hsub σT
 
@@ -2525,6 +2496,14 @@ private theorem invHonest_step_partyCheck_noop {n : ℕ} (dealer : Fin n) {F G :
     · simp only [hp]; cases (st.net.onInput dealer codec i .recvShare).1 <;> rfl
     · exact absurd (inv.sent_of_commit (hpc1 hp)) hds
 
+private theorem broadcast_onInput_submitted {n : ℕ} (j : Fin n) (s : BroadcastState n Bool)
+    (h : s.submitted = none ∨ s.submitted = some false)
+    (ho : s.submitted = none → s.outcome = none) :
+    (BroadcastState.onInput j j (.broadcast false) s).2.submitted = some false := by
+  rcases h with hno | hsf
+  · simp [BroadcastState.onInput, hno, ho hno]
+  · simp [BroadcastState.onInput, hsf]
+
 private theorem invHonest_step_partyCheck_complain {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
     [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n))
     (g : G) (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) (hd : dealer ∉ C)
@@ -2538,79 +2517,63 @@ private theorem invHonest_step_partyCheck_complain {n : ℕ} (dealer : Fin n) {F
     VSSStepRel dealer params g codec κ C (InvHonest dealer params g codec C hT)
       (honestProj params codec C hT) st stF (.inr (.inr (.inl (.stepPartyCheck i)))) := by
   obtain ⟨s, σT, hsub, hsim, hcb, hmsg⟩ := inv.sentOk hds
-  obtain ⟨hpc1, -⟩ := honestBcast_poll_eq
-    (dealer := dealer) (codec := codec) (i := i) inv.commitHonest inv.resolveHonest
-  have hCeq : C_vec = Shamir.Feldman.commit params g (rSimOf params C hT s σT) s :=
-    Option.some.inj ((hpc1 hCvec).symm.trans hcb)
+  obtain ⟨hpc1, -⟩ := honestBcast_poll_eq inv.commitHonest inv.resolveHonest
+  let r := rSimOf params C hT s σT
+  have hCeq := Option.some.inj ((hpc1 hCvec).symm.trans hcb)
   have hpc2 : (st.net.onInput dealer codec i .pollCommit).2 = st.net := by
-    simp [VSSNetState.onInput, BroadcastState.onInput]
-  have hpr2 : (st.net.onInput dealer codec i .pollResolve).2 = st.net := by
     simp [VSSNetState.onInput, BroadcastState.onInput]
   let r2 := (st.net.onInput dealer codec i .recvShare).2
   let r3 := (r2.onInput dealer codec i (.sendComplain false)).2
-  have hp1 := overrideSharesNet_nonShare dealer params codec C (rSimOf params C hT s σT) s
-    i .pollCommit trivial st.net
-  have hp2 := overrideSharesNet_recvShare dealer params codec C (rSimOf params C hT s σT) s
+  have hp1 := overrideSharesNet_nonShare dealer params codec C r s i .pollCommit trivial st.net
+  have hp2 := overrideSharesNet_recvShare dealer params codec C r s
     (σ := fun j => if j ∈ vssSimT params C then σT j else 0) hi st.net (hmsg i)
-  have hp3 := overrideSharesNet_nonShare dealer params codec C (rSimOf params C hT s σT) s
-    i (.sendComplain false) trivial r2
+  have hp3 :=
+    overrideSharesNet_nonShare dealer params codec C r s i (.sendComplain false) trivial r2
   have hInv2 := invHonest_recvShare i inv
-  let st' : VSSSimState n F G params :=
-    { hybrid := { st.hybrid with checked := Function.update st.hybrid.checked i true }
-      net := r3, simTShares := st.simTShares }
+  let st' : VSSSimState n F G params := ⟨{ st.hybrid with
+    checked := (Function.update st.hybrid.checked i true) }, r3, st.simTShares⟩
   have hInv' : InvHonest dealer params g codec C hT st' stF :=
     { hInv2 with
       notSent := fun hn => False.elim (hn hds), notSentChecked := fun hn => False.elim (hn hds)
-      resolveSubmitted := fun rm hr => by
-        obtain ⟨s', σ', hs', hsim', compl, hck, hhas, hrm⟩ := hInv2.resolveSubmitted rm hr
-        refine ⟨s', σ', hs', hsim', compl, fun k => ?_, hhas, hrm⟩
-        have heq : (r3.complainBcast k).outcome = (r2.complainBcast k).outcome := by
-          simp only [r3, VSSNetState.onInput]
-          rcases eq_or_ne k i with rfl | hki <;>
-            [simp only [Function.update_self, BroadcastState.onInput];
-              simp only [Function.update_of_ne hki]]
-          split_ifs <;> rfl
-        exact heq ▸ hck k
+      resolveSubmitted := fun rm hr =>
+        let ⟨s', σ', hs', hsim', compl, hck, hhas, hrm⟩ := hInv2.resolveSubmitted rm hr
+        ⟨s', σ', hs', hsim', compl, fun k => (by
+          rcases eq_or_ne k i with rfl | hki
+          · simp only [r3, VSSNetState.onInput, Function.update_self, BroadcastState.onInput]
+            split_ifs <;> rfl
+          · simp only [r3, VSSNetState.onInput, Function.update_of_ne hki] :
+            (r3.complainBcast k).outcome = (r2.complainBcast k).outcome) ▸ hck k, hhas, hrm⟩
       complainHonest := fun j hj => by
-        simp only [st', r3, VSSNetState.onInput]; rcases eq_or_ne j i with rfl | hji
+        simp only [st', r3, VSSNetState.onInput]
+        rcases eq_or_ne j i with rfl | hji
         · rw [Function.update_self, Function.update_self]
-          have hsubf : ((BroadcastState.onInput j j (.broadcast false)
-              (r2.complainBcast j)).2).submitted = some false := by
-            rcases (hInv2.complainHonest j hj).2.1 with hno | hsf
-            · have ho := (hInv2.complainHonest j hj).1.2.elim id fun ⟨_, hm, _⟩ => by
-                rw [hno] at hm; cases hm
-              dsimp only [r2] at hno ho ⊢
-              simp [BroadcastState.onInput, hno, ho]
-            · dsimp only [r2] at hsf ⊢
-              simp [BroadcastState.onInput, hsf]
-          refine ⟨?_, Or.inr hsubf, by simp [hsubf]⟩
-          exact honestBcast_onInput (by simpa [r2] using (hInv2.complainHonest j hj).1) (Or.inr rfl)
+          have hsubf := broadcast_onInput_submitted j (r2.complainBcast j)
+            (hInv2.complainHonest j hj).2.1 fun hno => (hInv2.complainHonest j hj).1.2.elim id
+              fun ⟨_, hm, _⟩ => by cases (show (r2.complainBcast j).submitted = none from hno) ▸ hm
+          exact ⟨honestBcast_onInput (by simpa [r2] using (hInv2.complainHonest j hj).1) (.inr rfl),
+            .inr hsubf, by simp [hsubf]⟩
         · simpa [Function.update_of_ne hji] using hInv2.complainHonest j hj
       dealTrue := fun j hj hdt =>
-        ⟨by rcases eq_or_ne j i with rfl | hji <;>
-              [simp [st']; simpa [st', hji] using (hInv2.dealTrue j hj hdt).1],
-          (hInv2.dealTrue j hj hdt).2⟩ }
+        ⟨(eq_or_ne j i).elim (fun h => by simp [st', h]) fun hji => by
+          simpa [st', hji] using (hInv2.dealTrue j hj hdt).1, (hInv2.dealTrue j hj hdt).2⟩ }
   refine step_of_pure_eq (honestProj params codec C hT) (.inr (.inl .ack))
-    (closeEval_real_stepPartyCheck dealer params g codec κ C i _ _) ?_
-    (closeEval_exec_ideal_pure (r := .inr (.inl .ack)) (st' := st') (by
-      simp [vssSim, simStepPartyCheck, hi, hchk, hd, hpc2, hCvec, hp2.2.2, hdel, r2, r3, st',
-        StateT.run])) hInv'
-  have hnetR : overrideSharesNet params codec C (rSimOf params C hT s σT) s r3 =
-      honestNetOf params codec C hT { hybrid := st'.hybrid, net := r3, simTShares := some σT }
-        stF := by simp [st', honestNetOf, hds, hsub]; rfl
+    (closeEval_real_stepPartyCheck dealer params g codec κ C i _ _) ?_ (closeEval_exec_ideal_pure
+      (r := .inr (.inl .ack)) (st' := st') (by simp [vssSim, simStepPartyCheck, hi, hchk, hd,
+        hpc2, hCvec, hp2.2.2, hdel, r2, r3, st', StateT.run])) hInv'
+  have hnetR := (overrideSharesNet_eq_honestNetOf params codec C hT
+    (st := ⟨st'.hybrid, r3, some σT⟩) hds hsub rfl).symm
   have hps : Function.update (fun j => if st.hybrid.checked j = true then
-        some (Shamir.share params (rSimOf params C hT s σT) s j) else none) i
-      (some (Shamir.share params (rSimOf params C hT s σT) s i)) = fun j =>
-      if Function.update st.hybrid.checked i true j = true then
-        some (Shamir.share params (rSimOf params C hT s σT) s j) else none := funext fun j => by
-    rcases eq_or_ne j i with rfl | hji <;> simp [Function.update, *]
-  dsimp only [honestProj, stepPartyCheckPure]
+        some (Shamir.share params r s j) else none) i (some (Shamir.share params r s i)) =
+      fun j => if Function.update st.hybrid.checked i true j = true then
+        some (Shamir.share params r s j) else none := funext fun j =>
+    (eq_or_ne j i).elim (fun h => by simp [h]) fun hji => by simp [hji]
+  dsimp only [honestProj, stepPartyCheckPure, r, r2, r3] at hp3 hnetR hps ⊢
   rw [overrideSharesNet_eq_honestNetOf params codec C hT hds hsub hsim]
-  dsimp only [r2, r3] at hp3 hnetR
-  simp only [hi, ↓reduceIte, honestHybridOf, hds, hchk, Bool.false_eq_true, hsub, hsim,
-    hp1.1, hp1.2, hpc2, hCvec, hp2.1, hp2.2.1, hdel, codec.dec_enc, hCeq,
+  simp only [r, hi, ↓reduceIte, honestHybridOf, hds, hchk, Bool.false_eq_true, hsub, hsim, hp1.1,
+    hp1.2, hpc2, hCvec, hp2.1, hp2.2.1, hdel, codec.dec_enc, hCeq,
     Shamir.Feldman.verifyShare_commit, hp3.2, hnetR]
-  congr 1; simp only [st', hds, hsim, r3, r2, ↓reduceIte, hps]
+  congr 1
+  simp only [st', hds, hsim, r3, r2, ↓reduceIte, hps]
 
 private theorem invHonest_step_partyCheck {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
     [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n))
@@ -2686,9 +2649,10 @@ private theorem invHonest_step_dealerResolve_active {n : ℕ} (dealer : Fin n) {
   have hres_eq : (fun j => if compl j == some true then some (Shamir.share params r s j)
       else none) = resMap := funext fun j => by
     by_cases hj : compl j = some true
-    · simp [resMap, hj, share_rSimOf params C hT s σT
-        (vssSimT_subset hC (pollComplainMap_true_mem_corrupt inv hpc hj)), r]
-    · simp [resMap, hj]
+    · have hs_eq := share_rSimOf params C hT s σT
+        (vssSimT_subset hC (pollComplainMap_true_mem_corrupt inv hpc hj))
+      simp only [resMap, hj, r, hs_eq, beq_self_eq_true, ↓reduceIte]
+    · simp only [resMap, hj, beq_iff_eq, ↓reduceIte]
   let st' : VSSSimState n F G params :=
     { st with hybrid := { st.hybrid with dealerResolved := true }, net := r' }
   have hsub0 := inv.notResolved hdrF
@@ -3120,21 +3084,24 @@ private theorem invHonest_step_finishOpen {n : ℕ} (dealer : Fin n) {F G : Type
     · simp [honestProj, hi]
     · by_cases hi : i ∈ C <;> simp [honestProj, hi, stepFinishOpenPure, honestHybridOf, hoo]
   · push Not at hskip; obtain ⟨hi, hoo⟩ := hskip
-    cases hdo : st.hybrid.dealOut i with
-    | none =>
-      refine step_of_pure_eq (honestProj params codec C hT) (.inr (.inl .ack))
+    by_cases hdo : st.hybrid.dealOut i = some true
+    · exact invHonest_step_finishOpen_true dealer params hg codec κ C hT i hi inv hoo hdo
+    · have hstep : ((vssSim n dealer F G params g codec κ C).handle
+          (.inr (.inl (.stepFinishOpen i)))).run st = pure (.inr (.inl .ack), st) ∧
+          stepFinishOpenPure params g i (honestHybridOf params C hT st stF)
+            (honestNetOf params codec C hT st stF) =
+            (honestHybridOf params C hT st stF, honestNetOf params codec C hT st stF) := by
+        cases hdo' : st.hybrid.dealOut i with
+        | none =>
+          simp [vssSim, simStepFinishOpen, hi, hoo, hdo', StateT.run, stepFinishOpenPure,
+            honestHybridOf]
+        | some b =>
+          cases b <;> simp_all [vssSim, simStepFinishOpen, StateT.run, stepFinishOpenPure,
+            honestHybridOf]
+      exact step_of_pure_eq (honestProj params codec C hT) (.inr (.inl .ack))
         (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
-        (by simp [honestProj, hi, stepFinishOpenPure, honestHybridOf, hoo, hdo])
-        (closeEval_exec_ideal_pure (r := .inr (.inl .ack)) (by
-          simp [vssSim, simStepFinishOpen, hi, hoo, hdo, StateT.run])) inv
-    | some b => cases b with
-      | false =>
-        refine step_of_pure_eq (honestProj params codec C hT) (.inr (.inl .ack))
-          (closeEval_real_stepFinishOpen dealer params g codec κ C i _ _)
-          (by simp [honestProj, hi, stepFinishOpenPure, honestHybridOf, hoo, hdo])
-          (closeEval_exec_ideal_pure (r := .inr (.inl .ack)) (by
-            simp [vssSim, simStepFinishOpen, hi, hoo, hdo, StateT.run])) inv
-      | true => exact invHonest_step_finishOpen_true dealer params hg codec κ C hT i hi inv hoo hdo
+        (by simp [honestProj, hi, hstep.2])
+        (closeEval_exec_ideal_pure (r := .inr (.inl .ack)) hstep.1) inv
 
 private theorem eval_exec_vssProtocol_eq_ideal_honest {n : ℕ} (dealer : Fin n) {F G : Type}
     [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
