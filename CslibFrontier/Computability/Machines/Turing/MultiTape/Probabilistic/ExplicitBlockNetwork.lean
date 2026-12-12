@@ -113,10 +113,16 @@ variable [NeZero b]
 then the head offsets as `k + 1` digits in base `b`, then the output track. -/
 @[expose] def controlEquiv (e : State ≃ Fin s) :
     BlockControl k State b ≃ Fin ((s + 1) * (b ^ (k + 1) * 3)) :=
-  (Equiv.prodCongr ((Equiv.optionCongr e).trans (finSuccEquiv s).symm)
+  let toProd : BlockControl k State b ≃
+      Option State × (Option (Fin k) → ZMod b) × OutputSummary :=
+    { toFun := fun c => (c.state, c.offsets, c.track)
+      invFun := fun (state, offsets, track) => ⟨state, offsets, track⟩
+      left_inv := fun _ => rfl
+      right_inv := fun (_, _, _) => rfl }
+  (toProd.trans (Equiv.prodCongr ((Equiv.optionCongr e).trans (finSuccEquiv s).symm)
     ((Equiv.prodCongr
       ((Equiv.arrowCongr (finSuccEquiv k).symm (zmodEquiv b)).trans finFunctionFinEquiv)
-      OutputSummary.equivFin).trans finProdFinEquiv)).trans finProdFinEquiv
+      OutputSummary.equivFin).trans finProdFinEquiv))).trans finProdFinEquiv
 
 /-- The block contents numbered as `b` digits in base `3`. -/
 @[expose] def contentsEquiv (b : ℕ) [NeZero b] : (ZMod b → Option Bool) ≃ Fin (3 ^ b) :=
