@@ -736,7 +736,7 @@ private theorem testBit_top_of_pos {v : ℕ} (hv : 0 < v) :
       (v.testBit (Nat.size v - 1)).toNat * 2 ^ (Nat.size v - 1) := by
     have heq := @Nat.mod_pow_succ v 2 (Nat.size v - 1)
     rw [Nat.sub_add_cancel hpos, Nat.mod_eq_of_lt hlt, ← Nat.toNat_testBit,
-      Nat.mul_comm (2 ^ (Nat.size v - 1)), Nat.add_comm] at heq
+      Nat.mul_comm (2 ^ (Nat.size v - 1))] at heq
     exact heq
   by_contra hf
   have hf' : v.testBit (Nat.size v - 1) = false := Bool.eq_false_iff.mpr hf
@@ -2535,7 +2535,8 @@ private theorem findMax_copy_and_erase {kTM : ℕ} {StateTM : Type}
   intro M L st0
   have hs1 : DetExRun M w 1
       (({ idxT := tapeBits L (w.length - 1), idxP := -1 } : TapeState kTM).toCfg (.inl .bsSet) st0)
-      (({ idxT := tapeBits L (w.length - 1) } : TapeState kTM).toCfg (.inl .copyOut) (st0 + 1)) :=
+      (({ idxT := tapeBits L (w.length - 1), tSc := tapeBits 0 (w.length - 1) } :
+        TapeState kTM).toCfg (.inl .copyOut) (st0 + 1)) :=
     DetExRun.single M w rfl fun b => by
       have hnext := next_toCfg_of_action M w b
         ({ idxT := tapeBits L (w.length - 1), idxP := -1 } : TapeState kTM) (.inl .bsSet) st0
@@ -2544,7 +2545,8 @@ private theorem findMax_copy_and_erase {kTM : ℕ} {StateTM : Type}
             tapeBits_none (by omega : ¬ (0 ≤ (-1 : ℤ) ∧ (-1 : ℤ) < L))])
       rw [hnext]
       simp only [TapeState.applyAct, updTape, SignType.coe_one, SignType.coe_zero, add_zero,
-        neg_add_cancel, tapeBits_zero]
+        neg_add_cancel]
+      rw [tapeBits_zero]
   have hs2 : DetExRun M w 1
       (({ idxT := tapeBits L (w.length - 1), idxP := (L : ℤ),
           tSc := tapeBits L (w.length - 1), pSc := (L : ℤ) } : TapeState kTM).toCfg
