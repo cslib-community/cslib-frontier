@@ -92,11 +92,26 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
   topic := "circuit complexity"
   sources := [
     { paper := Jukna2012,
-      theorem := "Section 1.7–1.7.2, Lemma 1.32 (Magnification Lemma), Section 11.1 Lemma 11.1, \
-        Section 11.6 Proposition 11.16 & Eq. (11.6), and Section 13.6 Example 13.24 (Norm graphs)",
+      theorem := "Section 1.7–1.7.2 Lemma 1.32 (Magnification Lemma), Section 11.1 Lemma 11.1 \
+        (Valiant depth-3 reduction), and Section 11.6 Proposition 11.16 & Eq. (11.6)",
       locator := "bool-V7.pdf (SHA-256 c8eef126), §1.7–1.7.2 printed pp. 40–44 (PDF pp. 47–51), \
         §11.1 printed pp. 298–299 (PDF pp. 305–306), §11.6 printed pp. 307–308 (PDF \
-        pp. 314–315), §13.6 printed p. 380 (PDF p. 387)" }
+        pp. 314–315)" },
+    { paper := Jukna2006,
+      theorem := "Section 1 Lemma 1.1 (Magnification Lemma), Valiant Σ₃ reduction & counting \
+        bound, Section 4 Lemma 4.2 (biclique-covering-number bound cc(G) ≤ s 2^r / r^s via \
+        co-biclique atom partition), and Section 5 Proposition 5.1",
+      locator := "author PDF graph.pdf (SHA-256 acdcb900), §1 pp. 2–4, §4 Lemma 4.2 p. 11, \
+        §5 Prop. 5.1 & counting proof p. 12" },
+    { paper := PudlakRodlSavicky1988,
+      theorem := "Section 3 bipartite representation and Proposition 3.1 \
+        (Boolean-function-to-bipartite-graph lower-bound transfer)",
+      locator := "author PDF graph-complexity.pdf (Acta Informatica 25(5):515–535, SHA-256 \
+        5e32a56b), §3 printed pp. 523–524 (PDF pp. 9–10)" },
+    { paper := AlonRonyaiSzabo1999,
+      theorem := "Section 4 Lemma 4 & Theorem 5 (projective norm graph H(q, t) is \
+        K_{t, (t-1)!+1}-free, prime-field case q = p)",
+      locator := "author PDF norm7.pdf (SHA-256 d338bc51), §4 pp. 6–7" }
   ]
   theorems := [
     Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg,
@@ -110,20 +125,35 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_starCoverCost_lb,
     Cslib.Circuits.Boolean.depthThreeStronglyExpForP_of_starCoverCost_exp_lb
   ]
-  review := .recorded
-  scope := "Proves degree-aware K_{s,t}-free biclique and co-biclique cover lower bounds, counting \
-    existence of N × N matrices with bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4), unconditional \
-    non-monotone DNF and bounded-middle-fan-in depth-3 AltFormula lower bounds instantiated on \
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-wave2b on 2026-12-11 at \
+    commit 8af21ca6d5a (not human review). Checked all 10 theorems and opened definitions \
+    (bicliqueCoverNumber, bipartiteStarCoverCost, DepthThreeStronglyExpForP) in \
+    BicliqueCoverAndProjectiveDim.lean against Jukna2012 \
+    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef126, §1.7 pp. 40–44, \
+    §11.1 pp. 298–299, §11.6 pp. 307–308), Jukna2006 \
+    (https://web.vu.lt/mif/s.jukna/ftp/graph.pdf, 22 pp., SHA-256 acdcb900, §1 pp. 2–4, §4 \
+    Lemma 4.2 p. 11, §5 Prop. 5.1 & 2^{2nt²} counting bound p. 12), PudlakRodlSavicky1988 \
+    (https://users.math.cas.cz/~pudlak/graph-complexity.pdf, 21 pp., SHA-256 5e32a56b, §3 \
+    bipartite representation p. 523 & Prop. 3.1 p. 524 / PDF pp. 9–10), and AlonRonyaiSzabo1999 \
+    (https://web.math.princeton.edu/~nalon/PDFS/norm7.pdf, 10 pp., SHA-256 d338bc51, §4 \
+    pp. 6–7). Paywalled KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are \
+    credited in scope."
+  scope := "Proves elementary degree-aware K_{s,t}-free biclique and co-biclique atom-partition \
+    cover bounds (library degree-aware 3^d refinement paired with a 2^d global-cardinality \
+    co-biclique atom-partition Zarankiewicz edge-weight bound related to Jukna2006 Lemma 4.2's \
+    monotone Σ₃ biclique-covering bound cc(G) ≤ s 2^r / r^s), counting existence of N × N \
+    matrices with \
+    bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4, matching the sum-cost counterpart of Jukna2006 \
+    §5 p. 12's cov(G) = Ω(√N) counting bound), unconditional non-monotone DNF and \
+    bounded-middle-fan-in depth-3 AltFormula lower bounds instantiated on Alon–Rónyai–Szabó \
     projective norm graphs NormVertex p s (size p^s (p - 1), K_{s+1, s!+1}-free, via Bertrand \
-    primes — contrasting with Jukna2012 §13.6 Example 13.24's affine norm graphs over GF(q^t), \
-    which are K_{t, t!+1}-free), and conditional reductions from bipartiteStarCoverCost lower \
-    bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and DepthThreeStronglyExpForP. Kept at \
-    .recorded because four theorems (boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg, \
-    boolMatrixWeight_le_min_pow_cobiclique_of_bipartiteFree, \
-    exists_bipartiteGraph_starCoverCost_ge, depthThreeStronglyExpForP_of_starCoverCost_exp_lb) \
-    are not proved in the cited Jukna2012 passages, and historical originals \
-    PudlakRodlSavicky1988, Jukna2006, KollarRonyaiSzabo1996, Valiant1977, and \
-    PaturiSaksZane2000 are paywalled/uninspected locally."
+    primes — contrasting with Jukna2012 §13.6 Example 13.24's affine norm graphs over GF(q^t)), \
+    and conditional reductions from bipartiteStarCoverCost lower bounds to \
+    SIZE-DEPTH(O(n), O(log n)) over B₂ and DepthThreeStronglyExpForP (Magnification Lemma + \
+    Valiant depth-3 reduction). Historical credits (paywalled/uninspected): \
+    Kollár–Rónyai–Szabó (1996), Valiant (1977), and Paturi–Saks–Zane (2000; noted in Jukna2012 \
+    §11.1 p. 299 and Jukna2006 §1 p. 4)."
 
 register_result "pudlak-rodl-projective-dimension-branching-programs" where
   title := "Pudlák–Rödl projective-dimension branching-program lower bound, counting bound, and \
@@ -268,24 +298,34 @@ register_result "harnik-raz-triangle-dag-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := HrubesPudlak2018,
-      theorem := "Section 3 Definition and Theorem 5",
-      locator := "ECCC TR17-048 (SHA-256 37984830), §3 pp. 4–6" },
-    { paper := HrubesPudlak2017,
-      theorem := "Section 3.2 Theorems 7–8",
-      locator := "ECCC TR17-042 (SHA-256 2abc8194), §3.2 pp. 8–9" },
+      theorem := "Section 3 Definition (real protocol of degree 2 / Triangle-DAG) and Theorem 5 \
+        (graph-preserving equivalence with monotone real circuits)",
+      locator := "Author preprint mr3.pdf (March 14, 2017), Section 3, pp. 4–6" },
     { paper := CavalarKumarRossman2022,
-      theorem := "Section 2, Theorem 2.19",
-      locator := "arXiv:2012.03883 (SHA-256 6fef00db), §2.7 p. 12" }
+      theorem := "Section 2, Theorem 2.19 (2^{Ω(√n / log n)} monotone circuit lower bound for \
+        the Harnik–Raz function)",
+      locator := "arXiv:2012.03883, Section 2.2 pp. 5–6 and Section 2.7 Theorem 2.19 p. 12" }
   ]
   theorems := [
     Cslib.Circuits.Monotone.RealWPluck.harnikRaz_triangleDAG_size_lb,
     Cslib.Circuits.Monotone.RealWPluck.harnikRaz_triangleDAG_asymptotic_lb
   ]
   review := .recorded
+  reviewNote := "Repaired attribution (removed misattributed HrubesPudlak2017) and migrated \
+    minTriangleDAGSize to ENat; primary open-access PDFs inspected by author: HrubesPudlak2018 \
+    author preprint mr3.pdf (https://users.math.cas.cz/~pudlak/mr3.pdf, March 14, 2017, SHA-256 \
+    15bf4e72, §3 Definition pp. 4–5 & Theorem 5 pp. 5–6) and CavalarKumarRossman2022 \
+    arXiv:2012.03883 (https://arxiv.org/pdf/2012.03883.pdf, SHA-256 6fef00db, §2.2 pp. 5–6 & \
+    §2.7 Theorem 2.19 p. 12). IPL 2018 and Algorithmica 2022 journal paginations were not \
+    inspected; awaits independent non-author PR review of the updated ENat statement and pinned \
+    PDF locators."
   scope := "Combines the fan-in-2 Harnik–Raz monotone real circuit lower bound with the \
-    Hrubeš–Pudlák monotone real circuit ↔ Triangle-DAG equivalence (TriangleDAG.lean) and a \
-    self-contained monotone DNF witness to prove that every Triangle-DAG separating \
-    (hrYesSet ℓ, hrNoSet ℓ) at ℓ = hrEll 2 N has size ≥ (1 - q_2(ℓ)^{-2ℓ}) · 4^ℓ and \
-    asymptotically log₂(minTriangleDAGSize) ≥ (1 / (4√3) - ε) √N / log₂ N. Historical original \
-    HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and uninspected locally; awaits \
-    independent statement-to-source check."
+    Hrubeš–Pudlák monotone real circuit ↔ Triangle-DAG equivalence (TriangleDAG.lean, counting \
+    internal binary nodes S rather than total vertices including input sinks as in \
+    HrubesPudlak2018 §3) and finiteness witness minTriangleDAGSize_ne_top_of_not_subset to prove \
+    that every Triangle-DAG separating (hrYesSet ℓ, hrNoSet ℓ) at ℓ = hrEll 2 N has size \
+    ≥ (1 - q_2(ℓ)^{-2ℓ}) · 4^ℓ and asymptotically minTriangleDAGSize ≠ ⊤ in ℕ∞ with \
+    log₂((minTriangleDAGSize ...).toNat) ≥ (1 / (4√3) - ε) √N / log₂ N. Uses padded bipartite \
+    polynomial graphs (hrGraph 2 ℓ P, uniform size hrCol 2 ℓ) for monotone real circuits rather \
+    than the monotone Boolean circuit f_HR minterm truncation of CavalarKumarRossman2022 §2.2. \
+    Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled."

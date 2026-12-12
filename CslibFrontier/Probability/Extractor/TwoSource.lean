@@ -1,13 +1,14 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Extractor.Basic
+import CslibFrontier.Probability.StatisticalDistance.BoolBias
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Matrix.Mul
@@ -56,8 +57,6 @@ uniform samples of the two is constant (`exists_minEntropy_bind_dotProduct_eq_pu
 
 * `Cslib.Probability.IsStrongTwoSourceExtractor.isTwoSourceExtractor`: strong two-source
   extractors are two-source extractors.
-* `Cslib.Probability.dist_map_uniformOfFintype_bool`: distance of a bit from uniform is half its
-  bias.
 * `Cslib.Probability.sum_mul_abs_bias_dotProduct_le`: the Chor–Goldreich bias bound.
 * `Cslib.Probability.isStrongTwoSourceExtractor_dotProduct`,
   `Cslib.Probability.isTwoSourceExtractor_dotProduct`: the Chor–Goldreich theorem.
@@ -121,24 +120,6 @@ theorem IsStrongTwoSourceExtractor.isTwoSourceExtractor [Fintype Y]
       PMF.bind_comm q p (fun y x => PMF.pure (ext x y))
   rw [← hleft, ← map_snd_bind_pair_const q (PMF.uniformOfFintype Output)]
   exact (dist_map_le _ _ Prod.snd).trans (h p q hp hq)
-
-/-! ### The bias of a bit -/
-
-open BitString in
-/-- **Statistical distance of a bit from uniform is half its bias**: for a bit `f a` computed from
-a sample `a` of `p`, the distance from a uniform bit is `|𝔼 (-1)^{f a}| / 2`. -/
-theorem dist_map_uniformOfFintype_bool {α : Type*} [Fintype α] (p : PMF α) (f : α → Bool) :
-    dist (p.map f) (PMF.uniformOfFintype Bool) = |∑ a, (p a).toReal * signVal (f a)| / 2 := by
-  rw [dist_uniformOfFintype_bool, map_apply_toReal]
-  have hsign : ∑ a, (p a).toReal * signVal (f a) =
-      1 - 2 * ∑ a, if true = f a then (p a).toReal else 0 := by
-    rw [mul_sum, ← sum_toReal p, ← sum_sub_distrib]
-    refine sum_congr rfl fun a _ => ?_
-    cases f a <;> simp [signVal]
-    ring
-  rw [hsign, show (1 : ℝ) - 2 * ∑ a, (if true = f a then (p a).toReal else 0) =
-    -(2 * ((∑ a, if true = f a then (p a).toReal else 0) - 1 / 2)) by ring, abs_neg, abs_mul,
-    abs_two, mul_div_cancel_left₀ _ two_ne_zero]
 
 /-! ### The Chor–Goldreich theorem -/
 

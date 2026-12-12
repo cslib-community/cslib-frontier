@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
-public import CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+public import CslibFrontier.Computability.PCP.ReedSolomonFunctionOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -30,7 +30,7 @@ import Mathlib.Data.List.GetD
 /-!
 # Reading an encoded Reed–Solomon leaf query plan
 
-A supplied plan lists the word-oracle requests for one leaf and routes a reply to each
+A supplied plan lists the function-oracle requests for one leaf and routes a reply to each
 evaluation point. Several points can refer to the same reply. The program reads only
 the requested prefix of each reply and fills missing bits with zeros. Its strict oracle
 PPT certificate covers reading the plan and assembling the leaf word. The plan compiler
@@ -147,7 +147,8 @@ private def assemble (p : ReedSolomonLeafRequestPlan) (replies : List (List Bool
 /-- Issue each listed request once and return the point/value pairs in row order, using at most
 the first `width` bits of each reply. Short replies are padded with zeros. An index of zero
 or past the last reply supplies an all-zero word. -/
-def read (p : ReedSolomonLeafRequestPlan) : WordOracleComp Bool (List (List Bool × List Bool)) :=
+def read (p : ReedSolomonLeafRequestPlan) : FunctionOracleComp Bool
+    (List (List Bool × List Bool)) :=
   p.assemble <$> p.requests.mapM fun request =>
     List.take p.width <$> ProbOracleComp.query request
 

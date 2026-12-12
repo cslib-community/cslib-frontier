@@ -28,7 +28,7 @@ private noncomputable def prover : Prover Unit where
   init := false
   respond _ seen := PMF.pure (if seen then [false, true] else [true], true)
 
-private def verifier : WordOracleComp Request Bool := do
+private def verifier : FunctionOracleComp Request Bool := do
   let premature ← ProbOracleComp.query (.read, encAddress { round := 0, pos := 0 })
   let first ← ProbOracleComp.query (.challenge, [])
   let second ← ProbOracleComp.query (.challenge, [])

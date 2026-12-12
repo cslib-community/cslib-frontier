@@ -722,7 +722,7 @@ theorem staticScheme_pigeonhole_space_lb {D Q A : Type} [Fintype D] [DecidableEq
     _ = (2 ^ w) ^ S := by rw [Finset.card_univ, card_mem]
 
 /-- When `f : D → Q → A` is injective, pigeonhole gives `Fintype.card D ≤ (2 ^ w) ^ S`
-(equivalently `Nat.clog (2 ^ w) (Fintype.card D) ≤ S`). -/
+(equivalently `Nat.clog (2 ^ w) (Fintype.card D) ≤ S` for `w ≥ 1`). -/
 theorem staticScheme_pigeonhole_of_injective {D Q A : Type} [Fintype D] {S w : ℕ}
     (P : StaticScheme D Q A S w) {f : D → Q → A} (hsol : P.Solves f)
     (hinj : Function.Injective f) :
@@ -1034,7 +1034,8 @@ private def edgeEnds {D : Type} {N S : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (q : Fin N) : Finset (Fin S) :=
   {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩}
 
-/-- Degree of cell `v` in edge multiset `E` (counting incident non-loop edges). -/
+/-- Number of edges in `E` incident to `v` (callers pass loop-free edge sets, where this is the
+multigraph degree of `v`). -/
 private def cellDeg {D : Type} {N S : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (E : Finset (Fin N)) (v : Fin S) : ℕ :=
   (E.filter fun q => v ∈ edgeEnds P q).card
@@ -1136,7 +1137,8 @@ private def inducedEdges
     (E' : Finset (Fin N)) (B : Finset (Fin S)) : Finset (Fin N) :=
   E'.filter fun q => edgeEnds P q ⊆ B
 
-/-- Boundary edges leaving `B`: `∂(B) = {q ∈ E' | (edgeEnds P q ∩ B).card = 1}`. -/
+/-- Boundary edges leaving `B` (for loop-free `E'`,
+`∂(B) = {q ∈ E' | (edgeEnds P q ∩ B).card = 1}`). -/
 private def boundaryEdges
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2)
     (E' : Finset (Fin N)) (B : Finset (Fin S)) : Finset (Fin N) :=

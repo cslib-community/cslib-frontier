@@ -14,15 +14,17 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTran
 /-!
 # Sides of tree edges
 
-For an edge `uv` of a graph `T` on a finite vertex type, `SimpleGraph.edgeSide T u v` is the set of
-vertices reachable from `u` once the edge `uv` is deleted. In a tree, the two sides of an edge
-partition the vertices, a path crosses each of its edges from one side to the other, and a set that
-no other tree edge crosses is a side. These are the fundamental cuts of a tree, used by Gomory–Hu
-trees (`CslibFrontier.Algorithms.Lean.GomoryHu.Basic`).
+For an edge `uv` of a graph `T` on a finite vertex type,
+`Cslib.ForMathlib.SimpleGraph.edgeSide T u v` is the set of vertices reachable from `u` once the
+edge `uv` is deleted. In a tree, the two sides of an edge partition the vertices, a path crosses
+each of its edges from one side to the other, and a set that no other tree edge crosses is a side.
+These are the fundamental cuts of a tree, used by Gomory–Hu trees
+(`CslibFrontier.Algorithms.Lean.GomoryHu.Basic`).
 
 ## Main definitions
 
-* `SimpleGraph.edgeSide`: the vertices reachable from `u` in `T` after deleting the edge `uv`.
+* `Cslib.ForMathlib.SimpleGraph.edgeSide`: the vertices reachable from `u` in `T` after deleting
+  the edge `uv`.
 
 ## Main results
 
@@ -30,13 +32,15 @@ trees (`CslibFrontier.Algorithms.Lean.GomoryHu.Basic`).
   edge are complementary.
 * `SimpleGraph.mem_edgeSide_of_mem_darts`: along a path in a forest, the start and the end of the
   path lie on opposite sides of each edge of the path.
-* `SimpleGraph.edgeSide_eq_of_forall_adj`: a set containing `u`, missing `v` and crossed by no
-  other tree edge is the side of `uv` containing `u`.
+* `Cslib.ForMathlib.SimpleGraph.edgeSide_eq_of_forall_adj`: a set containing `u`, missing `v` and
+  crossed by no other tree edge is the side of `uv` containing `u`.
 -/
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} [Fintype V]
 
@@ -52,6 +56,14 @@ variable {T : SimpleGraph V}
 theorem mem_edgeSide {u v x : V} :
     x ∈ edgeSide T u v ↔ (T.deleteEdges {s(u, v)}).Reachable u x := by
   simp [edgeSide]
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} [Fintype V] {T : SimpleGraph V}
 
 theorem mem_edgeSide_self (u v : V) : u ∈ edgeSide T u v :=
   mem_edgeSide.mpr (Reachable.refl u)
@@ -107,6 +119,12 @@ theorem mem_edgeSide_of_mem_darts (hT : T.IsAcyclic) {s t : V} {p : T.Walk s t}
   obtain ⟨h1, h2⟩ := key s t p hp d hd
   exact ⟨mem_edgeSide.mpr h1, fun h => hbr ((mem_edgeSide.mp h).trans h2.symm)⟩
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} [Fintype V] {T : SimpleGraph V}
+
 /-- A criterion for the side of a tree edge: if `S` contains `u`, misses `v`, and no other edge of
 the tree `T` crosses `S`, then `S` is the side of `uv` containing `u`. -/
 theorem edgeSide_eq_of_forall_adj (hT : T.IsTree) {u v : V} (huv : T.Adj u v) {S : Finset V}
@@ -126,4 +144,4 @@ theorem edgeSide_eq_of_forall_adj (hT : T.IsTree) {u v : V} (huv : T.Adj u v) {S
     rw [mem_edgeSide, Sym2.eq_swap] at h
     exact hv ((h.iff_of_adj hstep).mpr hx)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
