@@ -18978,6 +18978,19 @@ private theorem root_space (rounds depth : ℕ) :
 
 end RankTallyParams
 
+private theorem detectorScore_environment (plan : VecGroupDigitPlan)
+    (vector : VecCallData) (modulus i : ℕ) (hprime : modulus.Prime)
+    (hvec : ∃ σ : Environment modulus 3, vector.environment = ofEnv σ) :
+    ∃ σ : Environment modulus 3,
+      ((plan.target vector modulus).request.context.scoreCall (m := m) i 0).environment =
+        ofEnv σ := by
+  let _ : Fact modulus.Prime := ⟨hprime⟩
+  obtain ⟨σ, env⟩ := hvec
+  change ∃ moved : Environment modulus 3,
+    vector.task.frame.move modulus 0 plan.digit.walk.word vector.environment = ofEnv moved
+  rw [env, RowFrameData.move_ofEnv]
+  exact ⟨_, rfl⟩
+
 /-- The native tally's guarded replay admits the detector's exact planned score row.
 Its environment is the canonical encoding of the walk's moved field environment. -/
 theorem RankTallyParams.detector_root (walk scale precisionRoof exponentRoof rounds depth : ℕ)
@@ -18998,14 +19011,61 @@ theorem RankTallyParams.detector_root (walk scale precisionRoof exponentRoof rou
     exact VecKind.detector.inj (hkind.symm.trans detectorKind)
   subst j
   refine replayRoot_of_call rounds depth
-    (call := (plan.target vector modulus).request.context.scoreCall i 0) rfl hprime ?_ ?_
-  · let _ : Fact modulus.Prime := ⟨hprime⟩
-    obtain ⟨σ, env⟩ := hvec
-    change ∃ moved : Environment modulus 3,
-      vector.task.frame.move modulus 0 plan.digit.walk.word vector.environment = ofEnv moved
-    rw [env, RowFrameData.move_ofEnv]
-    exact ⟨_, rfl⟩
-  · exact hdepth
+    (call := (plan.target vector modulus).request.context.scoreCall i 0) rfl hprime
+    (detectorScore_environment plan vector modulus i hprime hvec) hdepth
+
+/-- A source or terminal detector walk enters the addressed score row in the
+enclosing context. The saved group's positive slack pays for the clock drop.
+The score frame keeps only the corresponding endpoint suffix. -/
+theorem RankTallyParams.enterDetector_of_walk (walk scale rounds precisionRoof : ℕ)
+    (terminal : Bool) {parent : Context m} {r : Row m}
+    {waiting : VectorPrefixContext} {i : ℕ} {address : DetectorRankCall m}
+    (hr : parent.row = some r) (hprime : parent.modulus.Prime) (hi : i ≤ rounds)
+    (henv : ∃ σ : Environment parent.modulus 3, r.environment = ofEnv σ) :
+    let owner : RowCallData m := ⟨r.task, r.query.budget, r.environment, r.query.ordinal⟩
+    let vector := if terminal then owner.terminalDetectorCall i else owner.sourceDetectorCall i
+    waiting.clock ≤ vector.clock →
+    waiting.detectorRankAddress walk scale vector parent.modulus = some address →
+    RankTallyParams.enterDetector rounds precisionRoof parent address =
+      some ⟨precisionRoof, address.place,
+        {parent with row := some (Row.ofCall address.score)}⟩ := by
+  intro owner vector hwaiting haddress
+  have hvector_clock : vector.clock ≤ r.query.budget := by
+    cases terminal
+    · exact le_rfl
+    · exact Nat.sub_le _ _
+  have hclock := VectorPrefixContext.detectorRankAddress_clock_add_slack_le walk scale haddress
+  have hslack := waiting.slack_pos
+  have hdrop : address.score.clock < r.query.budget := by omega
+  obtain ⟨_, plan, _, rank⟩ :=
+    (VectorPrefixContext.detectorRankAddress_eq_some_iff walk scale).mp haddress
+  obtain ⟨j, detectorKind, _, _, rfl⟩ := DetectorRankCall.ofLine_eq_some_iff.mp rank
+  have hkind : vector.task.kind = .detector i := by cases terminal <;> rfl
+  have hj : i = j := VecKind.detector.inj (hkind.symm.trans detectorKind)
+  subst j
+  let score := (plan.target vector parent.modulus).request.context.scoreCall (m := m) i 0
+  have hvector_stage : vector.task.stage = r.task.stage := by cases terminal <;> rfl
+  have hexp : score.task.maxExponent ≤ r.task.maxExponent := by
+    change max vector.task.stage (max vector.task.stage
+      (max vector.task.stage vector.task.stage)) ≤ r.task.maxExponent
+    rw [hvector_stage]
+    simp only [max_self, RowTaskData.maxExponent]
+    exact le_max_left ..
+  have hframe : score.task.frameCost ≤ r.task.frameCost := by
+    apply RowTaskData.frameCost_mono hexp
+    change (encList encNat []).length + (encList encNat vector.task.ss).length ≤ _
+    rw [encList_nil, List.length_nil, Nat.zero_add]
+    cases terminal
+    · exact Nat.le_add_right _ _
+    · exact Nat.le_add_left _ _
+  have hvec : ∃ σ : Environment parent.modulus 3, vector.environment = ofEnv σ := by
+    cases terminal <;> exact henv
+  have hadmit := enterScopedRow_of_call rounds (call := score) hr hdrop rfl hprime
+    (detectorScore_environment plan vector parent.modulus i hprime hvec)
+    (show 10 + 6 * i ≤ 20 + 8 * rounds by omega) hexp hframe
+  unfold RankTallyParams.enterDetector
+  rw [hadmit]
+  rfl
 
 /-- Instantiate the native source tally with the replayed row and the capped rank
 precision. The cap for the count is the requested order statistic. -/

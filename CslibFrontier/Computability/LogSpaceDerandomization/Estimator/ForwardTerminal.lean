@@ -12494,14 +12494,13 @@ theorem replayRoot_of_valid (rounds depth : ℕ) {root : Context m}
     replayRoot rounds depth root = root :=
   ite_eq_left ((replayReady_iff rounds depth root).mpr ⟨env, group, kind⟩)
 
-/-- The guarded terminal root admits a replayed call with a canonical environment and
-bounded task kind. Installing the last producing group supplies the group invariant. -/
-theorem replayRoot_of_call (rounds depth : ℕ) {c : Context m} {call : RowCallData m}
+private theorem call_valid (rounds depth : ℕ) {c : Context m} {call : RowCallData m}
     (hrow : c.row = some (Row.ofCall call)) (hprime : c.modulus.Prime)
     (henv : ∃ σ : Environment c.modulus 3, call.environment = ofEnv σ)
-    (hkind : call.task.kind.depth rounds ≤ depth) : replayRoot rounds depth c = c := by
-  apply replayRoot_of_valid rounds depth
-  · refine ⟨hprime, fun r hr => ?_⟩
+    (hkind : call.task.kind.depth rounds ≤ depth) :
+    c.ValidEnvironment ∧ c.ValidGroup ∧ c.KindBound rounds depth := by
+  refine ⟨⟨hprime, ?_⟩, ?_, ?_⟩
+  · intro r hr
     rw [hrow, Option.mem_some_iff] at hr
     subst r
     exact henv
@@ -12512,6 +12511,15 @@ theorem replayRoot_of_call (rounds depth : ℕ) {c : Context m} {call : RowCallD
     rw [hrow, Option.mem_some_iff] at hr
     subst r
     exact hkind
+
+/-- The guarded terminal root admits a replayed call with a canonical environment and
+bounded task kind. Installing the last producing group supplies the group invariant. -/
+theorem replayRoot_of_call (rounds depth : ℕ) {c : Context m} {call : RowCallData m}
+    (hrow : c.row = some (Row.ofCall call)) (hprime : c.modulus.Prime)
+    (henv : ∃ σ : Environment c.modulus 3, call.environment = ofEnv σ)
+    (hkind : call.task.kind.depth rounds ≤ depth) : replayRoot rounds depth c = c :=
+  let ⟨env, group, kind⟩ := call_valid rounds depth hrow hprime henv hkind
+  replayRoot_of_valid rounds depth env group kind
 
 /-- Frame the enclosing row before the addressed call, whose clock is binary. -/
 abbrev encScopedRowInput (m : ℕ) :=
@@ -12563,6 +12571,28 @@ theorem enterScopedRow_eq_some_iff (rounds : ℕ) {c next : Context m} {call : R
   · simp only [enterScopedRow, scopedRowCall, ite_eq_right h, Option.isSome_none, Bool.false_and,
       Bool.false_eq_true, ite_false, reduceCtorEq, false_iff]
     exact fun ⟨_, hclock, hport, _⟩ => h ⟨hclock, hport⟩
+
+/-- A canonical lower call at port zero fits when its task exponents and encoded frame
+cost do not grow. The lower clock also reduces both register allowances. -/
+theorem enterScopedRow_of_call (rounds : ℕ) {c : Context m} {r : Row m}
+    {call : RowCallData m} (hr : c.row = some r)
+    (hclock : call.clock < r.query.budget) (hport : call.port = 0)
+    (hprime : c.modulus.Prime)
+    (henv : ∃ σ : Environment c.modulus 3, call.environment = ofEnv σ)
+    (hkind : call.task.kind.depth rounds ≤ 20 + 8 * rounds)
+    (hexp : call.task.maxExponent ≤ r.task.maxExponent)
+    (hframe : call.task.frameCost ≤ r.task.frameCost) :
+    enterScopedRow rounds c call = some {c with row := some (Row.ofCall call)} := by
+  obtain ⟨env, group, kind⟩ := call_valid rounds (20 + 8 * rounds)
+    (c := {c with row := some (Row.ofCall call)}) rfl hprime henv hkind
+  apply (enterScopedRow_eq_some_iff rounds).mpr
+  refine ⟨rfl, ?_, hport, env, group, kind, ?_, ?_⟩
+  · simpa only [Context.rowBudget, hr, Option.map_some, Option.getD_some] using hclock
+  · simpa only [Context.exponentAllowance, hr, Option.map_some, Option.getD_some, Row.ofCall]
+      using Nat.add_le_add hexp hclock.le
+  · simpa only [Context.frameAllowance, hr, Option.map_some, Option.getD_some,
+      Row.frameAllowance, Row.ofCall] using
+      Nat.add_le_add hframe (Nat.mul_le_mul_left (RowTaskData.frameRate m) hclock.le)
 
 private theorem scopedCandidate_space :
     ComputableInSpace (fun x : Context m × RowCallData m => scopedCandidate x.1 x.2)

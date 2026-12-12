@@ -1673,6 +1673,30 @@ example :
   · norm_num
   · decide
 
+open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail Cslib.Probability in
+-- Both endpoint detectors admit the addressed earlier row, with the original field and roof.
+example :
+    let frame : Frame 11 4 1 := Classical.choice (Frame.nonempty (by decide))
+    let σ : Environment 11 3 := fun _ => (0, frame)
+    let owner : RowCallData 3 := ⟨⟨⟨0, 1, 1, 1, 1, [1], [2, 3]⟩,
+      1, .score 0, false⟩, 9, ofEnv σ, 0⟩
+    let parent : Context 3 := ⟨11, 27, some (Row.ofCall owner)⟩
+    let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
+    ∀ terminal : Bool,
+      let vector := if terminal then owner.terminalDetectorCall 2 else owner.sourceDetectorCall 2
+      ∃ address, ctx.detectorRankAddress 1 2 vector parent.modulus = some address ∧
+        RankTallyParams.enterDetector 3 3 parent address =
+          some ⟨3, address.place, {parent with row := some (Row.ofCall address.score)}⟩ := by
+  intro frame σ owner parent ctx terminal vector
+  have present : (ctx.detectorRankAddress (m := 3) 1 2 vector parent.modulus).isSome = true := by
+    cases terminal <;> decide +kernel
+  obtain ⟨address, found⟩ := Option.isSome_iff_exists.mp present
+  refine ⟨address, found, RankTallyParams.enterDetector_of_walk 1 2 3 3 terminal
+    (r := Row.ofCall owner) (waiting := ctx) (i := 2) rfl (by norm_num) (by decide)
+    ⟨σ, rfl⟩ ?_ ?_⟩
+  · cases terminal <;> decide +kernel
+  · exact found
+
 open Cslib.SignedDigitStream Cslib.StreamArithmetic in
 -- A rejected row makes no read, and a wide output reads only the row at the requested place.
 example :

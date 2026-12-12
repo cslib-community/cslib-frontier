@@ -491,6 +491,14 @@ exponents, and the total encoded length of its two suffixes. -/
 noncomputable def RowTaskData.frameCost (τ : RowTaskData m) : ℕ :=
   (encNat τ.maxExponent).length + τ.suffixWidth
 
+/-- Frame cost is monotone in the largest exponent and the combined encoded suffix length. -/
+theorem RowTaskData.frameCost_mono {parent child : RowTaskData m}
+    (hexp : child.maxExponent ≤ parent.maxExponent)
+    (hs : (encList encNat child.frame.ss).length + (encList encNat child.frame.st).length ≤
+      (encList encNat parent.frame.ss).length + (encList encNat parent.frame.st).length) :
+    child.frameCost ≤ parent.frameCost :=
+  Nat.add_le_add (length_encNat_mono hexp) hs
+
 /-- Compute the largest exponent without expanding any of its binary registers. -/
 theorem RowTaskData.budget_maxExponent {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {task : α → RowTaskData m} (ht : ComputableInSpace task enc encRowTaskData S) :

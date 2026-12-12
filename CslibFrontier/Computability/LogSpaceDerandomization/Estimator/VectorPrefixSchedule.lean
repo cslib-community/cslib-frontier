@@ -112,6 +112,10 @@ abbrev call (p : VectorPrefixContext) : VectorPrefixCall := p.request.call
 /-- The current group is the last one in the partial sum. -/
 def slack (p : VectorPrefixContext) : ℕ := dyadicSlack (groups p.clock) (p.count - 1)
 
+/-- The current group always contributes positive clock slack. -/
+theorem slack_pos (p : VectorPrefixContext) : 0 < p.slack :=
+  dyadicSlack_pos _ _
+
 private def stepCall (lines : ℕ) (tag : VectorPrefixCall) (p : VectorPrefixContext)
     (q : Option IndexedDigitOffset) : VectorPrefixContext :=
   match tag with
@@ -1167,7 +1171,7 @@ noncomputable def meaning {α σ : Type} (encA : α ↪ List Bool) (encS : σ �
     · rw [VectorPrefixContext.step_request]
       exact (Nat.le_add_left _ _).trans (hcharge.trans hlarge)
     · omega
-    · have hpositive : 0 < p.slack := dyadicSlack_pos _ _
+    · have hpositive := p.slack_pos
       have hd : C * (p.slack + 1) ≤ 2 * (C * p.slack) := by
         rw [← Nat.mul_assoc, Nat.mul_comm 2 C, Nat.mul_assoc]
         exact Nat.mul_le_mul_left _ (by omega)
