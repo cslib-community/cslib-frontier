@@ -10,14 +10,17 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Concrete
-public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoAvailability
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
@@ -46,7 +49,7 @@ with a uniform computational pseudorandom function `PseudorandomFunctionOver inL
    `isCorrectFrom_pianoPRFScheme_of_canAnswerSeq`). Decoding `BitString.uniformList` recovers
    `uniformPianoTable` identically (`eval_decodePianoWord_uniformList`).
 2. **Computational adaptive privacy (Theorems 3.2 and C.1, pp. 8–9 & 24–26):** against any
-   uniform strict oracle-PPT adaptive malicious server (`IsOraclePPT encBool`), the real stateful
+   uniform strict oracle-PPT adaptive server (`IsOraclePPT encBool`), the real stateful
    `pianoPRFScheme` adaptive query game (`pianoPRFAdaptiveGame`) is computationally
    indistinguishable from the stateless uniform-reply simulator (`pianoSimAdaptiveGame`) for every
    database family `db` (`pianoPRF_adaptivePrivate`, `pianoPRF_adaptivePrivate_canonical`), proved
@@ -59,10 +62,8 @@ with a uniform computational pseudorandom function `PseudorandomFunctionOver inL
 In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
 
 * `pianoTableBlocks`, `decodePianoWord`, `pianoCoordPoints`, `pianoPRFTable`, `pianoPRFScheme`
-* `encodePianoQuery`, `decodePianoQuery`, `encodePianoServerQuery`, `encodeTableState`,
-  `pianoSchemeOracle`, `pianoPRFAdaptiveGame`, `pianoSimOracle`, `pianoSimAdaptiveGame`
-* `replaceChunkWord`, `findHintWord`, `pianoWordStepDet`, `pianoWordStep`,
-  `pianoPrivacyDistinguisher`
+* `encodePianoQuery`, `decodePianoQuery`, `encodePianoServerQuery`, `pianoSchemeOracle`,
+  `pianoPRFAdaptiveGame`, `pianoSimOracle`, `pianoSimAdaptiveGame`, `pianoPrivacyDistinguisher`
 
 ## Main results
 
@@ -71,9 +72,7 @@ In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
 * `eval_decodePianoWord_uniformList`, `computableInPolyTime_pianoCoordPoints`
 * `valid_of_mem_support_preprocess_pianoWithTables`,
   `isCorrectFrom_pianoWithTables_of_canAnswerSeq`, `isCorrectFrom_pianoPRFScheme_of_canAnswerSeq`
-* `encodePianoServerQuery_replaceInChunk`, `findHintWord_eq_findHint`,
-  `encodeTableState_streamPreprocess`, `encodeBackupSet_eq_listRow`,
-  `length_encTableState_pianoWordStepDet_le`, `computableInPolyTime_pianoWordStepDet`
+* `decodePianoQuery_encodePianoQuery`
 * `isPPT_pianoPrivacyDistinguisher`, `eval_pianoPRFAdaptiveGame_eq_distinguishingGame`,
   `eval_pianoUniformAdaptiveGame_eq_sim`, `pianoPRF_adaptivePrivate`,
   `pianoPRF_adaptivePrivate_canonical`
@@ -82,6 +81,16 @@ In namespace `Cslib.Crypto.Protocols.PIR.Preprocessing.Piano`:
 
 * All hardness results assume only the standard `PseudorandomFunctionOver inLen ℓ family`
   predicate (`manual/programs-crypto-and-probability/assumptions.md`).
+* **Oracle-channel model boundary:** `pianoSchemeOracle` models a single-round-per-query oracle
+  channel (`FunctionOracleComp Unit Bool`) that feeds the honest server answer `P.answer db q`
+  into `P.refresh` rather than taking an adversary-chosen answer bit after observing `q` (as
+  `Scheme.realAdaptiveStep` in `Basic.lean` does), and does not place `db` on `adv`'s input tape.
+  For `pianoPRFScheme` specifically, `query` never reads `primaryParities` and `refresh` updates
+  only `primaryParities` from the reconstructed bit `β` while leaving `primarySets`,
+  `replOffsets`, `backupSets`, and `used` unchanged for every `β : Bool`; thus feeding
+  `P.answer db q` induces the exact same distribution of server queries as arbitrary malicious
+  server replies (and `eval_pianoPRFAdaptiveGame_eq_distinguishingGame` shows the game is
+  independent of `db`).
 * PRF-instantiated correctness failure transfer (Theorem 3.3), the Appendix A compacted-query
   `O(√n)` Word-RAM server algorithm, and Theorem 3.4 compressed client storage remain open in the
   subsequent layers under #6041.
@@ -98,7 +107,6 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Preprocessing.Piano
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
 
 section PRFTable
 
@@ -133,10 +141,11 @@ private def pianoTableSumTripleEquiv (c ℓ M₁ M₂ : ℕ) :
     (fun i j => f (Sum.inl (i, j)),
      fun j k => f (Sum.inr (Sum.inl (j, k))),
      fun j k j' => f (Sum.inr (Sum.inr ((j, k), j'))))
-  invFun t
-    | Sum.inl (i, j) => t.1 i j
-    | Sum.inr (Sum.inl (j, k)) => t.2.1 j k
-    | Sum.inr (Sum.inr ((j, k), j')) => t.2.2 j k j'
+  invFun
+    | (primary, repl, bak) => fun
+      | Sum.inl (i, j) => primary i j
+      | Sum.inr (Sum.inl (j, k)) => repl j k
+      | Sum.inr (Sum.inr ((j, k), j')) => bak j k j'
   left_inv f := by
     funext x
     rcases x with ⟨i, j⟩ | ⟨j, k⟩ | ⟨⟨j, k⟩, j'⟩ <;> rfl
@@ -149,7 +158,7 @@ theorem eval_decodePianoWord_uniformList (c ℓ M₁ M₂ : ℕ) :
       ProbComp.eval (uniformPianoTable M₁ M₂ (Fin c) (BitString ℓ)) := by
   let toTable : ((Fin M₁ → Fin c → BitString ℓ) × (Fin c → Fin M₂ → BitString ℓ) ×
       (Fin c → Fin M₂ → Fin c → BitString ℓ)) → PianoTable M₁ M₂ (Fin c) (BitString ℓ) :=
-    fun t => ⟨t.1, t.2.1, t.2.2⟩
+    fun (primary, repl, bak) => ⟨primary, repl, bak⟩
   have hcomp :
       decodePianoWord c ℓ M₁ M₂ =
         toTable ∘ (pianoTableSumTripleEquiv c ℓ M₁ M₂) ∘
@@ -373,20 +382,16 @@ private theorem getElem_encodePianoServerQuery {c ℓ : ℕ} (f : Fin c → BitS
     Option.getD_some] at hget
   exact hget
 
-private theorem list_set_ofFn {m : ℕ} {α : Type} (f : Fin m → α) (i : Fin m) (v : α) :
-    (List.ofFn f).set i.val v = List.ofFn (Function.update f i v) := by
-  apply List.ext_getElem (by simp)
-  intro t ht _
-  simp only [List.length_set, List.length_ofFn] at ht
-  by_cases hti : t = i.val
-  · subst hti
-    simp [Function.update_self]
-  · have hne : (⟨t, ht⟩ : Fin m) ≠ i := fun h => hti (congrArg Fin.val h)
-    simp [List.getElem_set_ne (Ne.symm hti), Function.update_of_ne hne]
-
 /-- Stateful word-channel oracle driven directly by a Piano `Preprocessing.Scheme` `P` and
-database `db`: valid queries run `P.query`, `P.answer`, `P.reconstruct`, and `P.refresh`,
-returning `encodePianoServerQuery q`; malformed queries return `[]` without mutating state. -/
+database `db`: valid queries run `P.query`, feed the honest server reply `P.answer db q` into
+`P.reconstruct` and `P.refresh`, and return `encodePianoServerQuery q`; malformed queries return
+`[]` without mutating state.
+
+For a general `Scheme P`, this feeds honest `P.answer db q` rather than an adversary-chosen answer
+bit (unlike `Scheme.realAdaptiveStep` in `Basic.lean`). For `pianoWithTables` and `pianoPRFScheme`
+specifically, `query` never reads `primaryParities` and `refresh` updates only `primaryParities`
+from `β`, so feeding `P.answer db q` produces the exact same query-view distribution as arbitrary
+malicious server answers. -/
 @[expose] noncomputable def pianoSchemeOracle (c ℓ M₁ M₂ : ℕ)
     (P : Scheme (Fin c × BitString ℓ) (HintTable M₁ M₂ (Fin c) (BitString ℓ))
       (PianoQueryRecord M₁ (Fin c) (BitString ℓ)) (Fin c → BitString ℓ) Bool)
@@ -401,7 +406,7 @@ returning `encodePianoServerQuery q`; malformed queries return `[]` without muta
     | none => pure ([], h)
 
 /-- Real word-channel adaptive privacy experiment for `pianoPRFScheme` on database family `db`
-against a uniform oracle adversary `adv`. -/
+against a uniform oracle adversary `adv` interacting with `pianoSchemeOracle`. -/
 @[expose] noncomputable def pianoPRFAdaptiveGame
     (family : List Bool → List Bool → List Bool) (c ℓ M₁ M₂ inLen : ℕ → ℕ)
     (pts : ∀ n, Fin (pianoTableBlocks (c n) (M₁ n) (M₂ n)) ↪ BitString (inLen n))
@@ -426,22 +431,13 @@ against a uniform oracle adversary `adv`. -/
     (n : ℕ) : Game :=
   ProbComp.eval ((adv n []).run (pianoSimOracle (c n) (ℓ n)))
 
-/-- Replace chunk `j` (of bit-width `ℓ`) inside a flat `c * ℓ`-bit chunked-set word `s` with
-`r`. -/
-@[expose] def replaceChunkWord (ℓ : ℕ) (s : List Bool) (j : ℕ) (r : List Bool) : List Bool :=
-  s.take (j * ℓ) ++ r ++ s.drop ((j + 1) * ℓ)
-
-/-- Scan the primary word list for the first row whose `j`-th `ℓ`-bit block equals `δ`. -/
-@[expose] def findHintWord (ℓ : ℕ) (primary : List (List Bool)) (j : ℕ) (δ : List Bool) :
+private def findHintWord (ℓ : ℕ) (primary : List (List Bool)) (j : ℕ) (δ : List Bool) :
     Option ℕ :=
   (primary.zipIdx.find? fun p => decide (BitString.listRow ℓ j p.1 = δ)).map Prod.snd
 
-/-- Deterministic flat-word Piano step when `k < M₂`: returns `(matched, serverQuery, primary',
-used')` directly from the flat table word `w`, queried chunk `j`, offset bits `δ`, and current
-mutable state `(primary, used)`. -/
-@[expose] def pianoWordStepDet (c ℓ M₁ M₂ : ℕ) (w : List Bool) (j : ℕ) (δ : List Bool)
+private def pianoWordStepDet (c ℓ M₁ M₂ : ℕ) (w : List Bool) (j : ℕ) (δ : List Bool)
     (primary : List (List Bool)) (used : List ℕ) :
-    Bool × List Bool × List (List Bool) × List ℕ :=
+    List Bool × (List (List Bool) × List ℕ) :=
   let k := used.getD j 0
   let repl := BitString.listRow ℓ (M₁ * c + j * M₂ + k) w
   let bak := BitString.listRow (c * ℓ) (M₁ + M₂ + j * M₂ + k) w
@@ -449,14 +445,13 @@ mutable state `(primary, used)`. -/
   match findHintWord ℓ primary j δ with
   | some i =>
     let row := primary.getD i []
-    let q := replaceChunkWord ℓ row j repl
-    let promoted := replaceChunkWord ℓ bak j δ
-    (true, q, primary.set i promoted, used')
+    let q := BitString.replaceRow ℓ c j repl row
+    let promoted := BitString.replaceRow ℓ c j δ bak
+    (q, (primary.set i promoted, used'))
   | none =>
-    (false, replaceChunkWord ℓ bak j repl, primary, used')
+    (BitString.replaceRow ℓ c j repl bak, (primary, used'))
 
-/-- Executable word-channel stateful Piano client handler used by `pianoPrivacyDistinguisher`. -/
-@[expose] noncomputable def pianoWordStep (c ℓ M₁ M₂ : ℕ) (w : List Bool)
+private noncomputable def pianoWordStep (c ℓ M₁ M₂ : ℕ) (w : List Bool)
     (req : Unit × List Bool) (st : List (List Bool) × List ℕ) :
     ProbComp (List Bool × (List (List Bool) × List ℕ)) :=
   let (_, reqWord) := req
@@ -466,8 +461,7 @@ mutable state `(primary, used)`. -/
     let δ := reqWord.take ℓ
     let k := used.getD j 0
     if k < M₂ then
-      let (_, q, primary', used') := pianoWordStepDet c ℓ M₁ M₂ w j δ primary used
-      pure (q, (primary', used'))
+      pure (pianoWordStepDet c ℓ M₁ M₂ w j δ primary used)
     else do
       let q ← BitString.sampleList (c * ℓ)
       pure (q, (primary, used))
@@ -476,61 +470,48 @@ mutable state `(primary, used)`. -/
 
 /-- Closed word distinguisher reducing adaptive Piano privacy against `adv` to distinguishing
 `prgFromPRF` output words from `BitString.uniformList`. -/
-@[expose] noncomputable def pianoPrivacyDistinguisher (c ℓ M₁ M₂ : ℕ → ℕ)
+noncomputable def pianoPrivacyDistinguisher (c ℓ M₁ M₂ : ℕ → ℕ)
     (adv : OracleDistinguisher) : Distinguisher :=
   fun n w =>
     Prod.fst <$>
       ((adv n []).runState (pianoWordStep (c n) (ℓ n) (M₁ n) (M₂ n) w)).run
         (BitString.listRows (M₁ n) (c n * ℓ n) w, List.replicate (c n) 0)
 
-private theorem length_replaceChunkWord_le (ℓ : ℕ) (s : List Bool) (j : ℕ) (r : List Bool) :
-    (replaceChunkWord ℓ s j r).length ≤ s.length + r.length := by
-  have hle : j * ℓ ≤ (j + 1) * ℓ := Nat.mul_le_mul_right ℓ (Nat.le_succ j)
-  simp only [replaceChunkWord, List.length_append, List.length_take, List.length_drop]
-  omega
-
 private theorem length_encList_set_unary_succ_le (l : List ℕ) (j : ℕ) :
     (encList encUnary (l.set j (l.getD j 0 + 1))).length ≤ (encList encUnary l).length + 2 := by
-  induction l generalizing j with
-  | nil => simp
-  | cons a t ih =>
-    cases j with
-    | zero =>
-      simp only [List.set_cons_zero, List.getD_cons_zero, length_encList, List.map_cons,
-        List.sum_cons, encUnary_apply, List.length_replicate]
-      omega
-    | succ j =>
-      have h := ih j
-      simp only [List.set_cons_succ, List.getD_cons_succ, length_encList, List.map_cons,
-        List.sum_cons] at h ⊢
-      omega
+  rcases h : l[j]? with _ | a
+  · rw [List.set_eq_of_length_le (List.getElem?_eq_none_iff.mp h)]
+    exact Nat.le_add_right _ _
+  · have hget : l.getD j 0 = a := by simp [List.getD_eq_getElem?_getD, h]
+    rw [hget]
+    have heq := Turing.MultiTapeTM.length_encList_set_eq encUnary l j a (a + 1) h
+    have h1 : (encUnary a).length = a := by enc_len
+    have h2 : (encUnary (a + 1)).length = a + 1 := by enc_len
+    omega
 
-/-- One step of `pianoWordStepDet` increases the encoded `(primary, used)` state size by at most
-`4 * (c * ℓ + δ.length) + 6`. -/
-theorem length_encTableState_pianoWordStepDet_le (c ℓ M₁ M₂ : ℕ) (w : List Bool)
-    (j : ℕ) (δ : List Bool) (primary : List (List Bool)) (used : List ℕ) :
-    let (_, _, primary', used') := pianoWordStepDet c ℓ M₁ M₂ w j δ primary used
+private theorem length_encTableState_pianoWordStepDet_le (c ℓ M₁ M₂ : ℕ) (w : List Bool)
+    (j : ℕ) {δ : List Bool} (hδ : δ.length = ℓ) (primary : List (List Bool)) (used : List ℕ) :
+    let (_, primary', used') := pianoWordStepDet c ℓ M₁ M₂ w j δ primary used
     (encProd (encList encBits) (encList encUnary) (primary', used')).length ≤
       (encProd (encList encBits) (encList encUnary) (primary, used)).length +
-        4 * (c * ℓ + δ.length) + 6 := by
+        4 * (c * ℓ) + 6 := by
   dsimp only [pianoWordStepDet]
   split
   · rename_i i _
-    have hprom : (replaceChunkWord ℓ (BitString.listRow (c * ℓ)
-        (M₁ + M₂ + j * M₂ + used.getD j 0) w) j δ).length ≤ c * ℓ + δ.length := by
-      refine (length_replaceChunkWord_le _ _ _ _).trans ?_
-      simp only [BitString.length_listRow]
-      omega
+    have hprom : (BitString.replaceRow ℓ c j δ
+        (BitString.listRow (c * ℓ) (M₁ + M₂ + j * M₂ + used.getD j 0) w)).length = c * ℓ :=
+      BitString.length_replaceRow hδ _
     have hp := Turing.MultiTapeTM.length_encList_set_le encBits primary i
-      (replaceChunkWord ℓ (BitString.listRow (c * ℓ) (M₁ + M₂ + j * M₂ + used.getD j 0) w) j δ)
+      (BitString.replaceRow ℓ c j δ
+        (BitString.listRow (c * ℓ) (M₁ + M₂ + j * M₂ + used.getD j 0) w))
     have hu := length_encList_set_unary_succ_le used j
     simp only [encBits_apply] at hp
     enc_len [hp, hu, hprom]
   · have hu := length_encList_set_unary_succ_le used j
     enc_len [hu]
 
-/-- `pianoWordStepDet` is polynomial-time computable in all of its arguments. -/
-theorem computableInPolyTime_pianoWordStepDet {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_pianoWordStepDet {γ : Type} {encIn : γ ↪ List Bool}
     {c ℓ M₁ M₂ j : γ → ℕ} {w δ : γ → List Bool} {primary : γ → List (List Bool)}
     {used : γ → List ℕ}
     (hc : ComputableInPolyTime c encIn encUnary)
@@ -545,30 +526,29 @@ theorem computableInPolyTime_pianoWordStepDet {γ : Type} {encIn : γ ↪ List B
     ComputableInPolyTime
       (fun a => pianoWordStepDet (c a) (ℓ a) (M₁ a) (M₂ a) (w a) (j a) (δ a)
         (primary a) (used a))
-      encIn (encProd encBool (encProd encBits (encProd (encList encBits) (encList encUnary)))) := by
-  let encOut := encProd encBool (encProd encBits (encProd (encList encBits) (encList encUnary)))
+      encIn (encProd encBits (encProd (encList encBits) (encList encUnary))) := by
+  let encOut := encProd encBits (encProd (encList encBits) (encList encUnary))
   have hfind : ComputableInPolyTime (fun a => findHintWord (ℓ a) (primary a) (j a) (δ a))
       encIn (encSilentOption encUnary) := by realize_ppt [findHintWord]
   have hmiss : ComputableInPolyTime
-      (fun a => (false,
-        replaceChunkWord (ℓ a)
-          (BitString.listRow (c a * ℓ a) (M₁ a + M₂ a + j a * M₂ a + (used a).getD (j a) 0) (w a))
-          (j a)
-          (BitString.listRow (ℓ a) (M₁ a * c a + j a * M₂ a + (used a).getD (j a) 0) (w a)),
-        primary a, (used a).set (j a) ((used a).getD (j a) 0 + 1)))
-      encIn encOut := by realize_ppt [replaceChunkWord]
-  let hitBody : γ → ℕ → Bool × List Bool × List (List Bool) × List ℕ := fun a i =>
-    (true,
-      replaceChunkWord (ℓ a) ((primary a).getD i []) (j a)
-        (BitString.listRow (ℓ a) (M₁ a * c a + j a * M₂ a + (used a).getD (j a) 0) (w a)),
-      (primary a).set i
-        (replaceChunkWord (ℓ a)
+      (fun a =>
+        (BitString.replaceRow (ℓ a) (c a) (j a)
+          (BitString.listRow (ℓ a) (M₁ a * c a + j a * M₂ a + (used a).getD (j a) 0) (w a))
           (BitString.listRow (c a * ℓ a)
-            (M₁ a + M₂ a + j a * M₂ a + (used a).getD (j a) 0) (w a))
-          (j a) (δ a)),
-      (used a).set (j a) ((used a).getD (j a) 0 + 1))
+            (M₁ a + M₂ a + j a * M₂ a + (used a).getD (j a) 0) (w a)),
+        (primary a, (used a).set (j a) ((used a).getD (j a) 0 + 1))))
+      encIn encOut := by realize_ppt
+  let hitBody : γ → ℕ → List Bool × (List (List Bool) × List ℕ) := fun a i =>
+    (BitString.replaceRow (ℓ a) (c a) (j a)
+      (BitString.listRow (ℓ a) (M₁ a * c a + j a * M₂ a + (used a).getD (j a) 0) (w a))
+      ((primary a).getD i []),
+    ((primary a).set i
+      (BitString.replaceRow (ℓ a) (c a) (j a) (δ a)
+        (BitString.listRow (c a * ℓ a)
+          (M₁ a + M₂ a + j a * M₂ a + (used a).getD (j a) 0) (w a))),
+      (used a).set (j a) ((used a).getD (j a) 0 + 1)))
   have hhit : ComputableInPolyTime (fun p : γ × ℕ => hitBody p.1 p.2)
-      (encProd encIn encUnary) encOut := by realize_ppt [hitBody, replaceChunkWord]
+      (encProd encIn encUnary) encOut := by realize_ppt [hitBody]
   exact (hfind.optionElimWithInput (body := hitBody) hmiss hhit).of_enc_eq fun a => by
     unfold pianoWordStepDet
     cases findHintWord (ℓ a) (primary a) (j a) (δ a) <;> rfl
@@ -591,18 +571,6 @@ theorem isPPT_pianoPrivacyDistinguisher {c ℓ M₁ M₂ : ℕ → ℕ} {adv : O
   have hhandler : IsPPTOn (encHandlerCall (encProd encUnary encBits) encUnit encSt)
       (encProd encBits encSt) (fun ⟨caller, req, st⟩ => handler caller req st) := by
     dsimp only [handler, pianoWordStep]
-    have hdet := computableInPolyTime_pianoWordStepDet
-      (encIn := encHandlerCall (encProd encUnary encBits) encUnit encSt)
-      (c := fun x => c x.1.1) (ℓ := fun x => ℓ x.1.1)
-      (M₁ := fun x => M₁ x.1.1) (M₂ := fun x => M₂ x.1.1)
-      (w := fun x => x.1.2) (j := fun x => x.2.1.2.length - ℓ x.1.1)
-      (δ := fun x => x.2.1.2.take (ℓ x.1.1))
-      (primary := fun x => x.2.2.1) (used := fun x => x.2.2.2)
-      (by realize_ppt [encHandlerCall]) (by realize_ppt [encHandlerCall])
-      (by realize_ppt [encHandlerCall]) (by realize_ppt [encHandlerCall])
-      (by realize_ppt [encHandlerCall]) (by realize_ppt [encHandlerCall])
-      (by realize_ppt [encHandlerCall]) (by realize_ppt [encHandlerCall])
-      (by realize_ppt [encHandlerCall])
     realize_ppt [encHandlerCall]
   have hinit : ComputableInPolyTime
       (fun p : ℕ × List Bool => (BitString.listRows (M₁ p.1) (c p.1 * ℓ p.1) p.2,
@@ -612,82 +580,39 @@ theorem isPPT_pianoPrivacyDistinguisher {c ℓ M₁ M₂ : ℕ → ℕ} {adv : O
     (input := encProd encUnary encBits) (operationEncoding := encUnit) (stateEncoding := encSt)
     (handler := handler) (prepare := fun p : ℕ × List Bool => (p.1, [])) (by realize_ppt)
     hhandler hinit (fun _ _ => True) (fun _ => trivial)
-    (growth := fun caller _ => 4 * (c caller.1 * ℓ caller.1 + ℓ caller.1) + 6)
+    (growth := fun caller _ => 4 * (c caller.1 * ℓ caller.1) + 6)
     (by growth_poly)
     fun ⟨n, w⟩ ⟨⟨⟩, reqWord⟩ ⟨primary, used⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
       simp only [handler, pianoWordStep] at hres
       split_ifs at hres with hvalid hk
       · supp_cases hres
-        have hstep := length_encTableState_pianoWordStepDet_le (c n) (ℓ n) (M₁ n) (M₂ n) w
-          (reqWord.length - ℓ n) (reqWord.take (ℓ n)) primary used
-        have htake : (reqWord.take (ℓ n)).length ≤ ℓ n := List.length_take_le _ _
-        dsimp only [encSt]
-        exact hstep.trans (by omega)
+        exact length_encTableState_pianoWordStepDet_le (c n) (ℓ n) (M₁ n) (M₂ n) w
+          (reqWord.length - ℓ n) (List.length_take_of_le hvalid.1) primary used
       · supp_cases hres
         exact Nat.le_add_right _ _
       · supp_cases hres
         exact Nat.le_add_right _ _
   exact (hrun.map (by realize_ppt)).isPPT
 
-/-- Replacing chunk `j` inside `encodePianoServerQuery S` via `replaceChunkWord` matches
-`encodePianoServerQuery (replaceInChunk S j r)`. -/
-theorem encodePianoServerQuery_replaceInChunk {c ℓ : ℕ} (S : Fin c → BitString ℓ)
+private theorem encodePianoServerQuery_replaceInChunk {c ℓ : ℕ} (S : Fin c → BitString ℓ)
     (j : Fin c) (r : BitString ℓ) :
-    replaceChunkWord ℓ (encodePianoServerQuery S) j.val (List.ofFn r) =
+    BitString.replaceRow ℓ c j.val (List.ofFn r) (encodePianoServerQuery S) =
       encodePianoServerQuery (replaceInChunk S j r) := by
-  have h1 : (j.val + 1) * ℓ ≤ c * ℓ := Nat.mul_le_mul_right ℓ (Nat.succ_le_of_lt j.isLt)
-  have h2 : j.val * ℓ ≤ c * ℓ := Nat.mul_le_mul_right ℓ j.isLt.le
-  have hlen :
-      (replaceChunkWord ℓ (encodePianoServerQuery S) j.val (List.ofFn r)).length = c * ℓ := by
-    simp only [replaceChunkWord, List.length_append, List.length_take, List.length_drop,
-      length_encodePianoServerQuery, List.length_ofFn, Nat.min_eq_left h2]
-    have hstep : (j.val + 1) * ℓ = j.val * ℓ + ℓ := by ring
-    omega
-  apply List.ext_getElem (by rw [hlen, length_encodePianoServerQuery])
-  intro idx hidx _
-  rw [hlen] at hidx
-  have hℓpos : 0 < ℓ := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hidx
-  let j' : Fin c := ⟨idx / ℓ, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
-  let b : Fin ℓ := ⟨idx % ℓ, Nat.mod_lt idx hℓpos⟩
-  have hidx_eq : idx = j'.val * ℓ + b.val := by
-    change idx = (idx / ℓ) * ℓ + idx % ℓ
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  have htake : ((encodePianoServerQuery S).take (j.val * ℓ)).length = j.val * ℓ := by
-    rw [List.length_take, length_encodePianoServerQuery, Nat.min_eq_left h2]
-  have hstep : (j.val + 1) * ℓ = j.val * ℓ + ℓ := by ring
-  have happ : ((encodePianoServerQuery S).take (j.val * ℓ) ++ List.ofFn r).length =
-      (j.val + 1) * ℓ := by
-    rw [List.length_append, htake, List.length_ofFn, hstep]
-  rw [getElem_encodePianoServerQuery _ hidx]
-  simp only [replaceChunkWord, replaceInChunk]
-  by_cases hj : j' = j
-  · subst hj
-    have hb_lt : b.val < ℓ := b.isLt
-    rw [List.getElem_append_left (by omega), List.getElem_append_right (by omega)]
-    simp only [htake, List.getElem_ofFn]
-    change r ⟨idx - j'.val * ℓ, _⟩ = Function.update S j' r j' b
-    rw [Function.update_self]
-    exact congrArg r (Fin.ext (Nat.sub_eq_of_eq_add' hidx_eq))
-  · rw [Function.update_of_ne hj]
-    rcases lt_or_gt_of_ne (fun h : j'.val = j.val => hj (Fin.ext h)) with hlt | hgt
-    · have hidx_lt : idx < j.val * ℓ := by
-        calc idx = j'.val * ℓ + b.val := hidx_eq
-          _ < (j'.val + 1) * ℓ := Nat.add_lt_add_left b.isLt _ |>.trans_eq (by ring)
-          _ ≤ j.val * ℓ := Nat.mul_le_mul_right ℓ (Nat.succ_le_of_lt hlt)
-      rw [List.getElem_append_left (by omega), List.getElem_append_left (by omega),
-        List.getElem_take]
-      exact getElem_encodePianoServerQuery S hidx
-    · have hidx_ge : (j.val + 1) * ℓ ≤ idx :=
-        (Nat.mul_le_mul_right ℓ (Nat.succ_le_of_lt hgt)).trans (by omega)
-      rw [List.getElem_append_right (by omega), List.getElem_drop]
-      have heq_idx : (j.val + 1) * ℓ +
-          (idx - ((encodePianoServerQuery S).take (j.val * ℓ) ++ List.ofFn r).length) = idx := by
-        omega
-      simpa only [heq_idx] using getElem_encodePianoServerQuery S hidx
+  rw [← BitString.flatten_listRows_of_length (BitString.length_replaceRow List.length_ofFn _)]
+  unfold BitString.listRows encodePianoServerQuery replaceInChunk
+  rw [List.map_range_eq_ofFn]
+  apply congrArg List.flatten
+  apply congrArg List.ofFn
+  funext i
+  rw [BitString.listRow_replaceRow List.length_ofFn _ i.isLt,
+    BitString.listRow_flatten_ofFn (fun k => List.ofFn (S k)) (fun _ => List.length_ofFn) i]
+  by_cases hi : i = j
+  · subst hi
+    simp
+  · simp [hi, mt Fin.ext hi]
 
-/-- Scanning encoded primary words via `findHintWord` matches `findHint`. -/
-theorem findHintWord_eq_findHint {c ℓ M₁ : ℕ}
+private theorem findHintWord_eq_findHint {c ℓ M₁ : ℕ}
     (T : Fin M₁ → Fin c → BitString ℓ) (x : Fin c × BitString ℓ) :
     findHintWord ℓ (List.ofFn fun i : Fin M₁ => encodePianoServerQuery (T i)) x.1.val
         (List.ofFn x.2) =
@@ -711,8 +636,7 @@ theorem findHintWord_eq_findHint {c ℓ M₁ : ℕ}
   rw [hpred]
   rfl
 
-/-- Flat-word representation `(primaryWords, usedCounts)` of a `HintTable`'s mutable state. -/
-@[expose] def encodeTableState {c ℓ M₁ M₂ : ℕ}
+private def encodeTableState {c ℓ M₁ M₂ : ℕ}
     (h : HintTable M₁ M₂ (Fin c) (BitString ℓ)) : List (List Bool) × List ℕ :=
   (List.ofFn fun i => encodePianoServerQuery (h.primarySets i), List.ofFn fun j => h.used j)
 
@@ -735,9 +659,7 @@ private theorem encodeRow_eq_listRow {c ℓ : ℕ} (w : List Bool) (row : ℕ) :
       = row * (c * ℓ) + (idx / ℓ * ℓ + idx % ℓ) := by ring
     _ = row * (c * ℓ) + idx := by rw [hdiv]
 
-/-- Encoding the initial `streamPreprocess` table decoded from `w` yields `listRows M₁ (c * ℓ) w`
-and all-zero `used` counts. -/
-theorem encodeTableState_streamPreprocess {c ℓ M₁ M₂ : ℕ}
+private theorem encodeTableState_streamPreprocess {c ℓ M₁ M₂ : ℕ}
     (db : Fin c × BitString ℓ → Bool) (w : List Bool) :
     let tbl := decodePianoWord c ℓ M₁ M₂ w
     encodeTableState (streamPreprocess db tbl.primarySets tbl.replOffsets tbl.backupSets) =
@@ -752,9 +674,8 @@ theorem encodeTableState_streamPreprocess {c ℓ M₁ M₂ : ℕ}
     intro j hj _
     simp
 
-/-- Each decoded backup set `(j, k)` encodes directly to row `M₁ + M₂ + j * M₂ + k` of width
-`c * ℓ` inside `w`. -/
-theorem encodeBackupSet_eq_listRow {c ℓ M₁ M₂ : ℕ} (w : List Bool) (j : Fin c) (k : Fin M₂) :
+private theorem encodeBackupSet_eq_listRow {c ℓ M₁ M₂ : ℕ}
+    (w : List Bool) (j : Fin c) (k : Fin M₂) :
     encodePianoServerQuery ((decodePianoWord c ℓ M₁ M₂ w).backupSets j k) =
       BitString.listRow (c * ℓ) (M₁ + M₂ + j.val * M₂ + k.val) w := by
   have heq : (decodePianoWord c ℓ M₁ M₂ w).backupSets j k =
@@ -817,8 +738,8 @@ private theorem eval_pianoSchemeOracle_map_encodeTableState {c ℓ M₁ M₂ : �
     have hδ : List.ofFn δ = reqWord.take ℓ :=
       BitString.ofFn_ofList (List.length_take.trans (Nat.min_eq_left h1))
     have hk_eq :
-        (List.ofFn fun j' : Fin c => h.used j').getD (reqWord.length - ℓ) 0 = h.used j := by
-      simp [List.getD_eq_getElem?_getD, j, h2]
+        (List.ofFn fun j' : Fin c => h.used j').getD (reqWord.length - ℓ) 0 = h.used j :=
+      List.getD_ofFn_of_lt (fun j' : Fin c => h.used j') h2 0
     by_cases hk : h.used j < M₂
     · have hrepl_w : BitString.listRow ℓ (M₁ * c + (reqWord.length - ℓ) * M₂ + h.used j) w =
           List.ofFn (h.replOffsets j ⟨h.used j, hk⟩) := by
@@ -834,10 +755,10 @@ private theorem eval_pianoSchemeOracle_map_encodeTableState {c ℓ M₁ M₂ : �
       cases hfh : findHint h.primarySets (j, δ) with
       | some i =>
         have hget : (List.ofFn fun i' : Fin M₁ => encodePianoServerQuery (h.primarySets i')).getD
-            i.val [] = encodePianoServerQuery (h.primarySets i) := by
-          simp [List.getD_eq_getElem?_getD, i.isLt]
+            i.val [] = encodePianoServerQuery (h.primarySets i) :=
+          List.getD_ofFn (fun i' : Fin M₁ => encodePianoServerQuery (h.primarySets i')) i []
         simp only [Option.map_some, hget, ← hδ, hjv, encodePianoServerQuery_replaceInChunk,
-          pmf_norm, PMF.pure_map, ProbComp.eval_pure, list_set_ofFn]
+          pmf_norm, PMF.pure_map, ProbComp.eval_pure, List.set_ofFn]
         apply congrArg PMF.pure
         refine Prod.ext rfl (Prod.ext ?_ rfl)
         apply congrArg List.ofFn
@@ -848,7 +769,7 @@ private theorem eval_pianoSchemeOracle_map_encodeTableState {c ℓ M₁ M₂ : �
         · simp [hi]
       | none =>
         simp only [Option.map_none, hjv, encodePianoServerQuery_replaceInChunk, pmf_norm,
-          PMF.pure_map, ProbComp.eval_pure, list_set_ofFn]
+          PMF.pure_map, ProbComp.eval_pure, List.set_ofFn]
     · simp only [hk_eq, hk, ↓reduceDIte, ↓reduceIte, pmf_norm, ProbComp.eval_uniform,
         BitString.eval_sampleList, ← eval_encodePianoServerQuery_uniform, PMF.map_bind,
         PMF.pure_map]
@@ -989,21 +910,15 @@ private theorem uniform_runProjectedOracle_eq_sim {c ℓ M₁ M₂ : ℕ}
         set u' : Fin c → ℕ := Function.update u x.1 (u x.1 + 1)
         simp only [PMF.pure_bind, BitString.eval_sampleList,
           ← eval_encodePianoServerQuery_uniform]
-        change ((PMF.uniformOfFintype (Fin M₁ → Fin c → BitString ℓ)).bind fun T =>
-          (PMF.uniformOfFintype (Fin c → Fin M₂ → BitString ℓ)).bind fun repl =>
-            (PMF.uniformOfFintype (Fin c → Fin M₂ → Fin c → BitString ℓ)).bind fun bak =>
-              runProjectedOracle repl bak
-                (cont (encodePianoServerQuery
-                  (pianoStepSets x (T, replaceInChunk (bak x.1 idx) x.1 (repl x.1 idx))).2))
-                (pianoStepSets x (T, replaceInChunk (bak x.1 idx) x.1 (repl x.1 idx))).1 u') = _
-        rw [uniform_bind_pianoStepSets_entry (M₁ := M₁) x idx
+        have hstep := uniform_bind_pianoStepSets_entry (M₁ := M₁) x idx
           (fun tq repl bak => runProjectedOracle repl bak (cont (encodePianoServerQuery tq.2))
             tq.1 u')
           (fun tq repl bak a => runProjectedOracle_congr _ tq.1 u'
             (update_entry_eq_of_le repl u x.1 hk a) (fun _ _ _ => rfl))
           (fun tq repl bak a => runProjectedOracle_congr _ tq.1 u'
-            (fun _ _ _ => rfl) (update_entry_eq_of_le bak u x.1 hk a))]
-        rw [PMF.bind_map]
+            (fun _ _ _ => rfl) (update_entry_eq_of_le bak u x.1 hk a))
+        dsimp only [runProjectedOracle] at hstep
+        rw [hstep, PMF.bind_map]
         pmf_swap with q
         dsimp only [Function.comp_apply]
         rw [← ih (encodePianoServerQuery q) u']
@@ -1088,7 +1003,12 @@ under `PseudorandomFunctionOver inLen ℓ family`, for any unary polynomial-time
 `(c, ℓ, M₁, M₂)` and distinct PRF query-point schedule `pts`, and for every database family `db`,
 the adaptive server view in `pianoPRFAdaptiveGame` is computationally indistinguishable from the
 stateless uniform simulator `pianoSimAdaptiveGame` against every uniform strict oracle-PPT
-malicious server (`IsOraclePPT encBool`). -/
+server (`IsOraclePPT encBool`).
+
+`pianoPRFAdaptiveGame` interacts through `pianoSchemeOracle`, which feeds honest `P.answer db q`
+into `P.refresh` without placing `db` on `adv`'s input tape; for `pianoPRFScheme` specifically,
+`query`, `primarySets`, `replOffsets`, `backupSets`, and `used` never read `primaryParities`, so
+this query-view distribution is identical to arbitrary malicious server answers. -/
 theorem pianoPRF_adaptivePrivate
     {family : List Bool → List Bool → List Bool} {c ℓ M₁ M₂ inLen : ℕ → ℕ}
     (hfamily : PseudorandomFunctionOver inLen ℓ family)
@@ -1125,12 +1045,12 @@ theorem pianoPRF_adaptivePrivate
   simpa only [heq] using hind
 
 /-- Canonical-coordinate specialization of `pianoPRF_adaptivePrivate` using `pianoCoordPoints`
-whenever `pianoTableBlocks (c n) (M₁ n) (M₂ n) ≤ 2 ^ inLen n`. -/
+whenever `pianoTableBlocks (c n) (M₁ n) (M₂ n) ≤ 2 ^ inLen n` (deriving `ComputableInPolyTime ℓ`
+automatically via `hfamily.outLen_polyTime hinLen`). -/
 theorem pianoPRF_adaptivePrivate_canonical
     {family : List Bool → List Bool → List Bool} {c ℓ M₁ M₂ inLen : ℕ → ℕ}
     (hfamily : PseudorandomFunctionOver inLen ℓ family)
     (hc : ComputableInPolyTime c encUnary encUnary)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hM₁ : ComputableInPolyTime M₁ encUnary encUnary)
     (hM₂ : ComputableInPolyTime M₂ encUnary encUnary)
     (hinLen : ComputableInPolyTime inLen encUnary encUnary)
@@ -1140,7 +1060,8 @@ theorem pianoPRF_adaptivePrivate_canonical
       (pianoPRFAdaptiveGame family c ℓ M₁ M₂ inLen (pianoCoordPoints c M₁ M₂ inLen hcap) db)
       (pianoSimAdaptiveGame c ℓ)
       (IsOraclePPT encBool) :=
-  pianoPRF_adaptivePrivate hfamily (pianoCoordPoints c M₁ M₂ inLen hcap) hc hℓ hM₁ hM₂
+  pianoPRF_adaptivePrivate hfamily (pianoCoordPoints c M₁ M₂ inLen hcap) hc
+    (hfamily.outLen_polyTime hinLen) hM₁ hM₂
     (computableInPolyTime_pianoCoordPoints hc hM₁ hM₂ hinLen hcap) db
 
 end AdaptivePrivacy

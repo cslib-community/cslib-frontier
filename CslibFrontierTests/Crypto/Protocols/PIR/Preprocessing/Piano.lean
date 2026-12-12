@@ -477,7 +477,7 @@ example (family : List Bool → List Bool → List Bool)
   have hc : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := by realize_ppt
   have hin : ComputableInPolyTime (fun n : ℕ => n + 4) encUnary encUnary := by realize_ppt
   refine ⟨isPPT_pianoPrivacyDistinguisher hc hc hc hc isOraclePPT_twoQueryPianoServer, ?_⟩
-  exact pianoPRF_adaptivePrivate_canonical hfamily hc hc hc hc hin pianoTableBlocks_222_le db
+  exact pianoPRF_adaptivePrivate_canonical hfamily hc hc hc hin pianoTableBlocks_222_le db
     twoQueryPianoServer isOraclePPT_twoQueryPianoServer
 
 end PianoPRF

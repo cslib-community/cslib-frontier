@@ -237,9 +237,10 @@ structure PianoTable (M₁ M₂ : ℕ) (Chunk Offset : Type) : Type where
 
 /-- Variant of `pianoIdealScheme` whose preprocessing tables `(primarySets, replOffsets,
 backupSets)` are drawn from an arbitrary table distribution `tableDist` (such as a PRF-keyed
-expansion). Only adaptive privacy is proved here;
-`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` does not apply to `pianoWithTables`
-directly and remains open alongside `Piano.lean` unification under `#6041`. -/
+expansion). Information-theoretic adaptive privacy is proved below; availability-conditioned
+correctness (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`) and uniform computational PRF
+instantiation (`pianoPRFScheme`, `pianoPRF_adaptivePrivate`) are proved in
+`CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF`. -/
 @[expose] noncomputable def pianoWithTables (M₁ M₂ : ℕ) (Chunk Offset : Type) [Fintype Chunk]
     [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
     (tableDist : ProbComp (PianoTable M₁ M₂ Chunk Offset)) :
