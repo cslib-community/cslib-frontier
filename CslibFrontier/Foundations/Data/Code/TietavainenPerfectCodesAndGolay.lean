@@ -49,7 +49,7 @@ Umbrella module re-exporting a self-contained, purely algebraic, kernel-checked 
 
 * `Basic`: `codeWordWeight`, `codeWordDist`, `IsPerfectCode`, `IsSteinerSystem`, `lloydPoly`,
   sphere-packing identity, finite-field linear-code puncturing (`IsLinearPerfectCode`), and
-  shared `ZMod 2`/`ZMod 3` weight helpers.
+  shared `ZMod 2` weight helpers.
 * `BinaryGolay`: `extCyclicHamming8`, Turyn's `extBinaryGolay24`, `exists_binaryGolay23_perfect`,
   `exists_steinerSystem_5_8_24`, and `extBinaryGolay24_properties`.
 * `TernaryGolay`: `paley5Entry`, Pless's `extTernaryGolay12`, `exists_ternaryGolay11_perfect`,
@@ -107,9 +107,9 @@ Umbrella module re-exporting a self-contained, purely algebraic, kernel-checked 
 
 ## Implementation notes
 
-* All submodules live in the `Cslib.Code.TietavainenGolay` namespace and re-export every original
-  public declaration under the identical name and signature while remaining `Real`-free and
-  kernel-checked.
+* All submodules live in the `Cslib.Code.TietavainenGolay` namespace; this umbrella re-exports
+  the public definitions, Golay/Steiner constructions, Lloyd's theorem, and prime-power
+  classification while remaining `Real`-free and kernel-checked.
 
 ## References
 

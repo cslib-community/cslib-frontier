@@ -23,6 +23,7 @@ import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Rat.Cast.Order
+import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -236,11 +237,11 @@ private lemma primeToPart2_double_fac (m : ℕ) :
       (mul_ne_zero (by omega) (Nat.factorial_ne_zero _))).left,
       (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero _)).left, ih]
     have hodd : primeToPartAux 2 (2 * m + 1) = 2 * m + 1 :=
-      (primeToPart_and_padicVal_unique (v := 0) Nat.prime_two
+      (primeToPart_and_padicVal_unique (v := 0) le_rfl
         (fun ⟨t, ht⟩ => by omega) (by ring)).left
     have h2m2 : 2 * m + 2 = 2 * (m + 1) := by omega
     have hpt2 : primeToPartAux 2 2 = 1 := by
-      simpa using (padicVal_pow_self (k := 1) Nat.prime_two).left
+      simpa using (padicVal_pow_self (k := 1) le_rfl).left
     have heven : primeToPartAux 2 (2 * m + 2) = primeToPartAux 2 (m + 1) := by
       rw [h2m2, (padicVal_mul Nat.prime_two (by decide) (by omega)).left, hpt2, one_mul]
     rw [hodd, heven, Finset.prod_range_succ, Nat.factorial_succ,
@@ -355,7 +356,7 @@ private lemma oddProd_le_div3_odd {m : ℕ} (hm : 6 ≤ m) :
 private lemma primeToPart2_fac_lt_of_factor {k a v B : ℕ}
     (hfac : k.factorial = a * 2 ^ v) (hodd : ¬ 2 ∣ a) (hlt : a < B) :
     primeToPartAux 2 k.factorial < B := by
-  have huniq := (primeToPart_and_padicVal_unique Nat.prime_two hodd hfac.symm).left
+  have huniq := (primeToPart_and_padicVal_unique le_rfl hodd hfac.symm).left
   omega
 
 private lemma primeToPart2_fac_lt_div3 {e : ℕ} (he : 8 ≤ e) :
@@ -395,7 +396,7 @@ private lemma primeToPart2_fac_lt_div3 {e : ℕ} (he : 8 ≤ e) :
           (padicVal_mul Nat.prime_two (by omega) (Nat.factorial_ne_zero _)).left,
           primeToPart2_double_fac m]
         have hodd : primeToPartAux 2 (2 * m + 1) = 2 * m + 1 :=
-          (primeToPart_and_padicVal_unique (v := 0) Nat.prime_two
+          (primeToPart_and_padicVal_unique (v := 0) le_rfl
             (fun ⟨t, ht⟩ => by omega) (by ring)).left
         rw [hodd]
         have h2m1 : 2 * m + 1 = m + (m + 1) := by omega
@@ -418,11 +419,11 @@ private lemma binary_e3_eq_23 {n : ℕ} (hn8 : 8 ≤ n) (hn23 : n ≤ 23) (hdvd 
     (hpt1 : primeToPartAux 2 (sphereVol 2 n 3) = 1) : n = 23 := by
   interval_cases n
   all_goals try omega
-  · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_two (a := 29) (v := 3)
+  · exact absurd hpt1 (primeToPart_ne_one_of_factor le_rfl (a := 29) (v := 3)
       (by decide) (by decide) (by decide))
-  · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_two (a := 9) (v := 6)
+  · exact absurd hpt1 (primeToPart_ne_one_of_factor le_rfl (a := 9) (v := 6)
       (by decide) (by decide) (by decide))
-  · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_two (a := 145) (v := 3)
+  · exact absurd hpt1 (primeToPart_ne_one_of_factor le_rfl (a := 145) (v := 3)
       (by decide) (by decide) (by decide))
 
 private lemma binary_e4_to_7_impossible {n e : ℕ} (he4 : 4 ≤ e) (he7 : e ≤ 7)
@@ -432,7 +433,7 @@ private lemma binary_e4_to_7_impossible {n e : ℕ} (he4 : 4 ≤ e) (he7 : e ≤
   have hkill : ∀ {n₀ e₀ a v : ℕ}, n = n₀ → e = e₀ → sphereVol 2 n₀ e₀ = a * 2 ^ v →
       ¬ 2 ∣ a → 2 ≤ a → False := by
     rintro n₀ e₀ a v rfl rfl hfac hodd ha2
-    exact primeToPart_ne_one_of_factor Nat.prime_two hfac hodd ha2 hpt1
+    exact primeToPart_ne_one_of_factor le_rfl hfac hodd ha2 hpt1
   zify [show 1 ≤ e by omega, show e ≤ n + 1 by omega] at hquad hn_ge
   interval_cases e
   · norm_num at hquad hn_ge
@@ -550,7 +551,7 @@ lemma binary_perfectCode_classification {α : Type u} [Fintype α] [DecidableEq 
   have hpt1 : primeToPartAux 2 (sphereVol 2 n e) = 1 := by
     rw [pow_one] at hvol
     rw [hvol]
-    exact (padicVal_pow_self Nat.prime_two).left
+    exact (padicVal_pow_self le_rfl).left
   -- Dispatch by radius `e = 2`, `e = 3`, `4 ≤ e ≤ 7`, and `e ≥ 8`.
   by_cases he2 : e = 2
   · exfalso

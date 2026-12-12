@@ -21,7 +21,6 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
-public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.FinsetCard
@@ -456,10 +455,6 @@ lemma card_of_isSteinerSystem_eq {t k v b : ℕ} {ℬ : Finset (Finset (Fin v))}
 
 section SmallPrimeFields
 
-/-- Every element of `ZMod 2` is self-inverse under addition. -/
-lemma zmod2_add_self_elem (x : ZMod 2) : x + x = 0 := by
-  rcases ZMod.eq_zero_or_one x with rfl | rfl <;> decide
-
 /-- Weight identity for the sum of two binary words in terms of their common support. -/
 lemma codeWordWeight_add_zmod2 {m : ℕ} (x y : Fin m → ZMod 2) :
     codeWordWeight (x + y) +
@@ -696,12 +691,11 @@ lemma card_filter_succAbove_mem {m : ℕ} (p : Fin (m + 1)) (T : Finset (Fin (m 
 /-- Given a word `z` of weight `> e` in a punctured `e`-perfect code, extract a nonzero extended
 codeword `c ∈ C` whose puncture is within distance `e` of `z`. -/
 lemma exists_puncture_closest_codeword {F : Type u} [Semiring F] [Fintype F] [DecidableEq F]
-    {m d e : ℕ} (C : Submodule F (Fin (m + 1) → F)) (p : Fin (m + 1))
+    {m e : ℕ} (C : Submodule F (Fin (m + 1) → F)) (p : Fin (m + 1))
     [DecidablePred (· ∈ C.map (punctureLin F p))]
     (hperf : IsPerfectCode e (univ.filter fun x : Fin m → F => x ∈ C.map (punctureLin F p)))
-    {z : Fin m → F} (he : e < codeWordWeight z)
-    (hmin : ∀ c ∈ C, c ≠ 0 → d ≤ codeWordWeight c) :
-    ∃ c ∈ C, codeWordDist z (punctureLin F p c) ≤ e ∧ c ≠ 0 ∧ d ≤ codeWordWeight c ∧
+    {z : Fin m → F} (he : e < codeWordWeight z) :
+    ∃ c ∈ C, codeWordDist z (punctureLin F p c) ≤ e ∧ c ≠ 0 ∧
       codeWordWeight (punctureLin F p c) ≤ codeWordWeight z + e ∧
       codeWordWeight c =
         codeWordWeight (punctureLin F p c) + (if c p ≠ 0 then 1 else 0) := by
@@ -715,20 +709,20 @@ lemma exists_puncture_closest_codeword {F : Type u} [Semiring F] [Fintype F] [De
     have htri := codeWordDist_triangle (punctureLin F p c) z 0
     rw [codeWordDist_zero, codeWordDist_zero, codeWordDist_comm _ z] at htri
     omega
-  exact ⟨c, hcC, hdist, hc_ne, hmin c hcC hc_ne, hfc_le, codeWordWeight_puncture_add_one p c⟩
+  exact ⟨c, hcC, hdist, hc_ne, hfc_le, codeWordWeight_puncture_add_one p c⟩
 
 /-- Supports of weight-`k` codewords in `C` form a Steiner system `S(t, k, v)` whenever every
 `t`-subset lies in the support of a weight-`k` codeword with unique support. -/
-lemma isSteinerSystem_codeword_supports {F : Type u} [Semiring F] [Fintype F]
-    [DecidableEq F] {t k v : ℕ} (C : Submodule F (Fin v → F)) [DecidablePred (· ∈ C)]
+lemma isSteinerSystem_codeword_supports {α : Type u} {S : Type*} [Zero α] [Fintype α]
+    [DecidableEq α] {t k v : ℕ} [SetLike S (Fin v → α)] (C : S) [DecidablePred (· ∈ C)]
     (hex : ∀ T : Finset (Fin v), T.card = t →
       ∃ c ∈ C, codeWordWeight c = k ∧ T ⊆ univ.filter fun i => c i ≠ 0)
-    (huniq : ∀ T : Finset (Fin v), T.card = t → ∀ c₁ c₂ : Fin v → F,
+    (huniq : ∀ T : Finset (Fin v), T.card = t → ∀ c₁ c₂ : Fin v → α,
       c₁ ∈ C → codeWordWeight c₁ = k → c₂ ∈ C → codeWordWeight c₂ = k →
       T ⊆ (univ.filter fun i => c₁ i ≠ 0) → T ⊆ (univ.filter fun i => c₂ i ≠ 0) →
       (univ.filter fun i => c₁ i ≠ 0) = (univ.filter fun i => c₂ i ≠ 0)) :
     IsSteinerSystem t k v
-      ((univ.filter fun c : Fin v → F => c ∈ C ∧ codeWordWeight c = k).image
+      ((univ.filter fun c : Fin v → α => c ∈ C ∧ codeWordWeight c = k).image
         fun c => univ.filter fun i : Fin v => c i ≠ 0) := by
   refine ⟨?_, ?_⟩
   · intro B hB
@@ -763,33 +757,28 @@ lemma card_submodule_weight_zero {F : Type u} [Semiring F] [Fintype F] [Decidabl
   simp only [mem_filter, mem_univ, true_and, mem_singleton, codeWordWeight_eq_zero]
   exact ⟨fun h => h.right, fun h => ⟨h ▸ C.zero_mem, h⟩⟩
 
-/-- Partition of a linear code's cardinality and total weight sum by its allowed weights `ws`. -/
-lemma submodule_card_and_weightSum_eq {F : Type u} [Semiring F] [Fintype F]
-    [DecidableEq F] {m : ℕ} (C : Submodule F (Fin m → F)) [DecidablePred (· ∈ C)]
+/-- Partition of the cardinality of a code `C` by its allowed Hamming weights `ws`. -/
+lemma card_filter_mem_eq_sum_weightCount {α : Type u} {S : Type*} [Zero α] [Fintype α]
+    [DecidableEq α] {m : ℕ} [SetLike S (Fin m → α)] (C : S) [DecidablePred (· ∈ C)]
     (ws : Finset ℕ) (hws : ∀ c ∈ C, codeWordWeight c ∈ ws) :
-    (univ.filter fun c : Fin m → F => c ∈ C).card =
-      ∑ w ∈ ws, (univ.filter fun c : Fin m → F => c ∈ C ∧ codeWordWeight c = w).card ∧
-    ∑ c ∈ univ.filter (fun c : Fin m → F => c ∈ C), codeWordWeight c =
-      ∑ w ∈ ws, (univ.filter fun c : Fin m → F => c ∈ C ∧ codeWordWeight c = w).card * w := by
-  have hfilt : ∀ w, (univ.filter fun c : Fin m → F => c ∈ C ∧ codeWordWeight c = w) =
-      (univ.filter fun c : Fin m → F => c ∈ C).filter fun c => codeWordWeight c = w := by
-    intro w
-    ext c
-    simp
-  have hpart : (univ.filter fun c : Fin m → F => c ∈ C) =
-      ws.biUnion fun w =>
-        (univ.filter fun c : Fin m → F => c ∈ C).filter fun c => codeWordWeight c = w := by
-    ext c
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion]
-    exact ⟨fun hc => ⟨codeWordWeight c, hws c hc, hc, rfl⟩, fun ⟨_, _, hc, _⟩ => hc⟩
-  have hdisj := pairwiseDisjoint_filter_eq (univ.filter fun c : Fin m → F => c ∈ C) ws
-    codeWordWeight
-  simp_rw [hfilt]
-  refine ⟨by conv_lhs => rw [hpart, Finset.card_biUnion hdisj], ?_⟩
-  conv_lhs => rw [hpart, Finset.sum_biUnion hdisj]
+    (univ.filter fun c : Fin m → α => c ∈ C).card =
+      ∑ w ∈ ws, (univ.filter fun c : Fin m → α => c ∈ C ∧ codeWordWeight c = w).card := by
+  rw [Finset.card_eq_sum_card_fiberwise (f := codeWordWeight) (t := ws)
+    fun c hc => hws c (Finset.mem_filter.mp hc).right]
+  refine Finset.sum_congr rfl fun w _ => ?_
+  rw [Finset.filter_filter]
+
+/-- Partition of the total Hamming weight sum of a code `C` by its allowed weights `ws`. -/
+lemma sum_codeWordWeight_eq_sum_mul_weightCount {α : Type u} {S : Type*} [Zero α] [Fintype α]
+    [DecidableEq α] {m : ℕ} [SetLike S (Fin m → α)] (C : S) [DecidablePred (· ∈ C)]
+    (ws : Finset ℕ) (hws : ∀ c ∈ C, codeWordWeight c ∈ ws) :
+    ∑ c ∈ univ.filter (fun c : Fin m → α => c ∈ C), codeWordWeight c =
+      ∑ w ∈ ws, (univ.filter fun c : Fin m → α => c ∈ C ∧ codeWordWeight c = w).card * w := by
+  rw [← Finset.sum_fiberwise_of_maps_to (g := codeWordWeight) (t := ws)
+    fun c hc => hws c (Finset.mem_filter.mp hc).right]
   refine Finset.sum_congr rfl fun w _ => ?_
   rw [Finset.sum_congr rfl fun c hc => (Finset.mem_filter.mp hc).right,
-    Finset.sum_const, smul_eq_mul]
+    Finset.sum_const, smul_eq_mul, Finset.filter_filter]
 
 end LinearCodes
 

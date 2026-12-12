@@ -16,7 +16,6 @@ public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Prime.Defs
-public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -606,7 +605,7 @@ private lemma primeToPart2_fac_lt_doubleFac {e : ℕ} (he : 2 ≤ e) :
       have h2pow : (2 : ℕ) = 2 ^ 1 := rfl
       have h1 : primeToPartAux 2 (2 : ℕ).factorial = 1 := by
         rw [Nat.factorial_two, h2pow]
-        exact (padicVal_pow_self Nat.prime_two).left
+        exact (padicVal_pow_self le_rfl).left
       rw [h1, Finset.prod_range_succ, Finset.prod_range_one]
       norm_num
     · have he' : 2 ≤ e := by omega
@@ -628,7 +627,7 @@ private lemma primeToPart3_fac_lt_prod {e : ℕ} (he : 3 ≤ e) :
     · subst he3
       have h1 : primeToPartAux 3 (3 : ℕ).factorial = 2 := by
         have h6 : (3 : ℕ).factorial = 2 * 3 ^ 1 := by decide
-        exact (primeToPart_and_padicVal_unique Nat.prime_three (by decide) h6.symm).left
+        exact (primeToPart_and_padicVal_unique (Nat.le_succ 2) (by decide) h6.symm).left
       have h2 : ∏ i ∈ range 3, (3 * (i / 2) + (i % 2) + 1) = 8 := by decide
       rw [h1, h2]
       decide

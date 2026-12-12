@@ -266,7 +266,7 @@ private lemma quad_linear_step_succ_le {a q c e : ℕ} (hc : 3 ≤ c) (he : 2 �
   simpa [Nat.add_sub_cancel, mul_assoc, mul_left_comm, mul_comm] using h
 
 private lemma exp_bound_p2_f2 {e : ℕ} (he : 2 ≤ e) :
-    8 * e * (e - 1) ≤ 3 * (2 ^ (e + 2) + 1 - e) ∧ e ≤ 2 ^ (e + 2) + 1 := by
+    8 * e * (e - 1) ≤ 3 * (2 ^ (e + 2) + 1 - e) := by
   have hpow : ∀ k : ℕ, 2 ≤ k → 3 * k * (k - 1) + k ≤ 2 ^ (k + 2) := by
     intro k hk
     induction k with
@@ -291,8 +291,6 @@ private lemma exp_bound_p2_f2 {e : ℕ} (he : 2 ≤ e) :
               hk_quad (by omega)
           exact hstep.trans (Nat.mul_le_mul_right 2 hih)
   have hp := hpow e he
-  have hle_e : e ≤ 2 ^ (e + 2) := (Nat.le_add_left e _).trans hp
-  refine ⟨?_, by omega⟩
   have h1 : 3 * e * (e - 1) ≤ 2 ^ (e + 2) + 1 - e := Nat.le_sub_of_add_le (hp.trans (Nat.le_succ _))
   have h2 : 8 * e * (e - 1) ≤ 3 * (3 * e * (e - 1)) := by
     calc 8 * e * (e - 1) = 8 * (e * (e - 1)) := by ring
@@ -348,7 +346,7 @@ private lemma exp_bound_p3_fge2 {f e : ℕ} (hf : 2 ≤ f) (he : 2 ≤ e) :
       exact (quad_linear_step_succ_le le_rfl he').trans ((Nat.mul_le_mul_right 3 hih).trans hpow)
 
 private lemma exp_bound_p3_f1_ge5 {e : ℕ} (he : 5 ≤ e) :
-    9 * e * (e - 1) ≤ 4 * (3 ^ (e - (e - 2) / 2) + 1 - e) ∧ e ≤ 3 ^ (e - (e - 2) / 2) + 1 := by
+    9 * e * (e - 1) ≤ 4 * (3 ^ (e - (e - 2) / 2) + 1 - e) := by
   have hmain : ∀ k : ℕ, 5 ≤ k → 9 * k * (k - 1) + 4 * k ≤ 4 * 3 ^ (k - (k - 2) / 2) := by
     intro k hk
     induction k using Nat.strong_induction_on with
@@ -454,7 +452,7 @@ private lemma ternary_e2_eq_11 {α : Type u} [Fintype α] [DecidableEq α]
   have hpt1 : primeToPartAux 3 (sphereVol 3 n 2) = 1 := by
     rw [pow_one] at hvol
     rw [hvol]
-    exact (padicVal_pow_self Nat.prime_three).left
+    exact (padicVal_pow_self (Nat.le_succ 2)).left
   have hvol_f : sphereVol 3 n 2 = 2 * n ^ 2 + 1 := by
     unfold sphereVol
     rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
@@ -470,18 +468,18 @@ private lemma ternary_e2_eq_11 {α : Type u} [Fintype α] [DecidableEq α]
   have hn11 : n = 11 := by
     rw [hvol_f] at hpt1
     interval_cases n
-    · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_three (a := 67) (v := 1)
+    · exact absurd hpt1 (primeToPart_ne_one_of_factor (Nat.le_succ 2) (a := 67) (v := 1)
         (by decide) (by decide) (by decide))
     · rfl
-    · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_three (a := 289) (v := 0)
+    · exact absurd hpt1 (primeToPart_ne_one_of_factor (Nat.le_succ 2) (a := 289) (v := 0)
         (by decide) (by decide) (by decide))
-    · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_three (a := 113) (v := 1)
+    · exact absurd hpt1 (primeToPart_ne_one_of_factor (Nat.le_succ 2) (a := 113) (v := 1)
         (by decide) (by decide) (by decide))
-    · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_three (a := 131) (v := 1)
+    · exact absurd hpt1 (primeToPart_ne_one_of_factor (Nat.le_succ 2) (a := 131) (v := 1)
         (by decide) (by decide) (by decide))
-    · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_three (a := 451) (v := 0)
+    · exact absurd hpt1 (primeToPart_ne_one_of_factor (Nat.le_succ 2) (a := 451) (v := 0)
         (by decide) (by decide) (by decide))
-    · exact absurd hpt1 (primeToPart_ne_one_of_factor Nat.prime_three (a := 19) (v := 3)
+    · exact absurd hpt1 (primeToPart_ne_one_of_factor (Nat.le_succ 2) (a := 19) (v := 3)
         (by decide) (by decide) (by decide))
   subst hn11
   exact ⟨rfl, card_of_perfectCode_sphereVol_pow (q := 3) (s := 5) (k := 6)
@@ -516,7 +514,7 @@ private lemma elim_p2_f_ge2 {f n e : ℕ} (hf2 : 2 ≤ f) (he : 2 ≤ e) (hn : 2
       have hq3 : q - 1 = 3 := by norm_num [q]
       rw [hq3]
       linarith
-    have h8 : 8 * e * (e - 1) ≤ (n - e) * (q - 1) := (exp_bound_p2_f2 he).left.trans hA_ge
+    have h8 : 8 * e * (e - 1) ≤ (n - e) * (q - 1) := (exp_bound_p2_f2 he).trans hA_ge
     have hS2 : 2 ^ 2 * e * (e - 1) * q ≤ 6 * (2 - 1) ^ 2 * ((n - e) * (q - 1)) := by
       have hq4 : q = 4 := rfl
       rw [hq4]
@@ -576,7 +574,7 @@ private lemma elim_p3_f1_e_ge3 {n e : ℕ} (he3 : 3 ≤ e) (hn : 2 * e + 1 ≤ n
       have hn_lb : 3 ^ (e - (e - 2) / 2) + 1 ≤ n := by simpa using hn_raw
       have hA_ge : 2 * (3 ^ (e - (e - 2) / 2) + 1 - e) ≤ A := by omega
       have h9 : 9 * e * (e - 1) ≤ 2 * A := by
-        have heb := (exp_bound_p3_f1_ge5 he5).left
+        have heb := exp_bound_p3_f1_ge5 he5
         omega
       have hS1 : 2 * 3 ^ 2 * e * (e - 1) ≤ (3 - 1) ^ 2 * A := by
         calc 2 * 3 ^ 2 * e * (e - 1) = 2 * (9 * e * (e - 1)) := by ring
@@ -606,7 +604,7 @@ lemma primePow_q_ge3_e_ge2_classification {α : Type u} [Fintype α] [DecidableE
   obtain ⟨x, hx_mono, _, _, hsplit⟩ := lloyd_theorem (by omega) (by omega) (by omega) hC
   rw [hq] at hsplit
   have hprod := primePow_lloyd_prod_primeToPart hp hq hC hsplit
-  have hlen := primePow_lloyd_length_lb hp he hn hsplit
+  have hlen := primePow_lloyd_length_lb hp (by omega) (by omega) hsplit
   have hrat := root_ratio_primePow hp he hx_mono hprod
   -- Dispatch by characteristic `p = 2`, `p = 3`, or `p ≥ 5`.
   by_cases hp2 : p = 2

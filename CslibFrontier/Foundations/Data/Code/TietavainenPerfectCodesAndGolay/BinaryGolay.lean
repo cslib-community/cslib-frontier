@@ -19,6 +19,7 @@ public import Mathlib.LinearAlgebra.Matrix.DotProduct
 
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -78,7 +79,7 @@ open Finset
 
 private lemma zmod2_add_self {m : ℕ} (a : Fin m → ZMod 2) : a + a = 0 := by
   funext i
-  exact zmod2_add_self_elem (a i)
+  exact CharTwo.add_self_eq_zero (a i)
 
 private lemma zmod2_dotProduct_eq_zero_iff {m : ℕ} (x y : Fin m → ZMod 2) :
     dotProduct x y = 0 ↔ 2 ∣ (univ.filter fun i : Fin m => x i ≠ 0 ∧ y i ≠ 0).card := by
@@ -123,52 +124,32 @@ private def IsTurynGolayWord (w : Fin 24 → ZMod 2) : Prop :=
   let z : Fin 8 → ZMod 2 := fun i => w ⟨16 + i.val, by omega⟩
   v + z ∈ H₁ ∧ u + z ∈ H₁ ∧ u + v + z ∈ H₂
 
-private theorem extBinaryGolay24_zero_mem : IsTurynGolayWord 0 := by
-  refine ⟨?_, ?_, ?_⟩
-  · convert (extCyclicHamming8 (fun j => if j.val = 2 then 0 else 1)).zero_mem using 1
-    funext i
-    simp
-  · convert (extCyclicHamming8 (fun j => if j.val = 2 then 0 else 1)).zero_mem using 1
-    funext i
-    simp
-  · convert (extCyclicHamming8 (fun j => if j.val = 1 then 0 else 1)).zero_mem using 1
-    funext i
-    simp
+private lemma mem_of_funext {H : Submodule (ZMod 2) (Fin 8 → ZMod 2)}
+    {x y : Fin 8 → ZMod 2} (hx : x ∈ H) (hxy : ∀ i, y i = x i) : y ∈ H := by
+  have heq : y = x := funext hxy
+  exact heq ▸ hx
+
+private theorem extBinaryGolay24_zero_mem : IsTurynGolayWord 0 :=
+  ⟨mem_of_funext (Submodule.zero_mem _) (fun _ => by simp),
+   mem_of_funext (Submodule.zero_mem _) (fun _ => by simp),
+   mem_of_funext (Submodule.zero_mem _) (fun _ => by simp)⟩
 
 private theorem extBinaryGolay24_add_mem {w₁ w₂ : Fin 24 → ZMod 2}
-    (h₁ : IsTurynGolayWord w₁) (h₂ : IsTurynGolayWord w₂) : IsTurynGolayWord (w₁ + w₂) := by
-  rcases h₁ with ⟨h₁a, h₁b, h₁c⟩
-  rcases h₂ with ⟨h₂a, h₂b, h₂c⟩
-  refine ⟨?_, ?_, ?_⟩
-  · convert (extCyclicHamming8 (fun j => if j.val = 2 then 0 else 1)).add_mem h₁a h₂a using 1
-    funext i
-    dsimp
-    ring
-  · convert (extCyclicHamming8 (fun j => if j.val = 2 then 0 else 1)).add_mem h₁b h₂b using 1
-    funext i
-    dsimp
-    ring
-  · convert (extCyclicHamming8 (fun j => if j.val = 1 then 0 else 1)).add_mem h₁c h₂c using 1
-    funext i
-    dsimp
-    ring
+    (h₁ : IsTurynGolayWord w₁) (h₂ : IsTurynGolayWord w₂) : IsTurynGolayWord (w₁ + w₂) :=
+  ⟨mem_of_funext (Submodule.add_mem _ h₁.left h₂.left) fun _ => add_add_add_comm _ _ _ _,
+   mem_of_funext (Submodule.add_mem _ h₁.right.left h₂.right.left) fun _ =>
+     add_add_add_comm _ _ _ _,
+   mem_of_funext (Submodule.add_mem _ h₁.right.right h₂.right.right) fun _ => by
+     simp only [Pi.add_apply]
+     ring⟩
 
 private theorem extBinaryGolay24_smul_mem (r : ZMod 2) {w : Fin 24 → ZMod 2}
-    (hw : IsTurynGolayWord w) : IsTurynGolayWord (r • w) := by
-  rcases hw with ⟨ha, hb, hc⟩
-  refine ⟨?_, ?_, ?_⟩
-  · convert (extCyclicHamming8 (fun j => if j.val = 2 then 0 else 1)).smul_mem r ha using 1
-    funext i
-    dsimp
-    ring
-  · convert (extCyclicHamming8 (fun j => if j.val = 2 then 0 else 1)).smul_mem r hb using 1
-    funext i
-    dsimp
-    ring
-  · convert (extCyclicHamming8 (fun j => if j.val = 1 then 0 else 1)).smul_mem r hc using 1
-    funext i
-    dsimp
-    ring
+    (hw : IsTurynGolayWord w) : IsTurynGolayWord (r • w) :=
+  ⟨mem_of_funext (Submodule.smul_mem _ r hw.left) fun _ => (mul_add r _ _).symm,
+   mem_of_funext (Submodule.smul_mem _ r hw.right.left) fun _ => (mul_add r _ _).symm,
+   mem_of_funext (Submodule.smul_mem _ r hw.right.right) fun _ => by
+     simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+     ring⟩
 
 /-- Turyn's extended binary Golay `[24, 12, 8]_2` code constructed from complementary extended
 cyclic `[8, 4, 4]_2` Hamming codes `H₁(1 + X + X^3)` and `H₂(1 + X^2 + X^3)`. -/
@@ -341,21 +322,22 @@ private lemma span_zmod2_orth_and_wt4 {m : ℕ} {ι : Type*} (v : ι → Fin m �
     · simp [codeWordWeight]
     · simpa using hwa
 
-private lemma extCyclicHamming8_g1_props : IsDoublyEvenCode8 (extCyclicHamming8 g1Bin) := by
+private lemma extCyclicHamming8_props {g : Fin 4 → ZMod 2} (hg0 : g 0 = 1)
+    (horth : ∀ s t : Fin 4, dotProduct (hamGen g s) (hamGen g t) = 0)
+    (hwt : ∀ s : Fin 4, 4 ∣ codeWordWeight (hamGen g s)) :
+    IsDoublyEvenCode8 (extCyclicHamming8 g) := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have hfr : Module.finrank (ZMod 2) (extCyclicHamming8 g1Bin) = 4 := by
-    rw [← range_hamMap, LinearMap.finrank_range_of_inj (hamMap_injective g1Bin rfl),
+  have hfr : Module.finrank (ZMod 2) (extCyclicHamming8 g) = 4 := by
+    rw [← range_hamMap, LinearMap.finrank_range_of_inj (hamMap_injective g hg0),
       Module.finrank_fin_fun]
-  have hspan := span_zmod2_orth_and_wt4 (hamGen g1Bin) hamGen_g1_orth hamGen_g1_wt4
+  have hspan := span_zmod2_orth_and_wt4 (hamGen g) horth hwt
   exact ⟨hfr, hspan.left, hspan.right⟩
 
-private lemma extCyclicHamming8_g2_props : IsDoublyEvenCode8 (extCyclicHamming8 g2Bin) := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have hfr : Module.finrank (ZMod 2) (extCyclicHamming8 g2Bin) = 4 := by
-    rw [← range_hamMap, LinearMap.finrank_range_of_inj (hamMap_injective g2Bin rfl),
-      Module.finrank_fin_fun]
-  have hspan := span_zmod2_orth_and_wt4 (hamGen g2Bin) hamGen_g2_orth hamGen_g2_wt4
-  exact ⟨hfr, hspan.left, hspan.right⟩
+private lemma extCyclicHamming8_g1_props : IsDoublyEvenCode8 (extCyclicHamming8 g1Bin) :=
+  extCyclicHamming8_props rfl hamGen_g1_orth hamGen_g1_wt4
+
+private lemma extCyclicHamming8_g2_props : IsDoublyEvenCode8 (extCyclicHamming8 g2Bin) :=
+  extCyclicHamming8_props rfl hamGen_g2_orth hamGen_g2_wt4
 
 private lemma allOnes8_mem_g2 : (fun _ : Fin 8 => (1 : ZMod 2)) ∈ extCyclicHamming8 g2Bin := by
   rw [← range_hamMap]
@@ -388,10 +370,10 @@ private lemma hamming8_inter {w : Fin 8 → ZMod 2}
   have h6 : a 3 = b 3 := by
     simpa [hamMap, hamGen, g1Bin, g2Bin, Fin.sum_univ_four] using hc 6
   -- Solve the `ZMod 2` linear system for `(a 1, a 2, a 3)` in terms of `a 0`.
-  have h0a : a 0 + a 0 = 0 := zmod2_add_self_elem (a 0)
-  have h1a : a 1 + a 1 = 0 := zmod2_add_self_elem (a 1)
-  have h2a : a 2 + a 2 = 0 := zmod2_add_self_elem (a 2)
-  have h3a : a 3 + a 3 = 0 := zmod2_add_self_elem (a 3)
+  have h0a : a 0 + a 0 = 0 := CharTwo.add_self_eq_zero (a 0)
+  have h1a : a 1 + a 1 = 0 := CharTwo.add_self_eq_zero (a 1)
+  have h2a : a 2 + a 2 = 0 := CharTwo.add_self_eq_zero (a 2)
+  have h3a : a 3 + a 3 = 0 := CharTwo.add_self_eq_zero (a 3)
   have hb2 : b 2 = a 2 + a 3 := by
     calc b 2 = b 2 + (a 3 + a 3) := by rw [h3a, add_zero]
       _ = (b 2 + a 3) + a 3 := (add_assoc _ _ _).symm
@@ -571,20 +553,20 @@ private lemma zmod2_turyn_inv1 (u v z : Fin 8 → ZMod 2) : (v + z) + (u + v + z
   funext i
   simp only [Pi.add_apply]
   calc (v i + z i) + (u i + v i + z i) = u i + (v i + v i) + (z i + z i) := by ring
-    _ = u i := by simp [zmod2_add_self_elem]
+    _ = u i := by simp [CharTwo.add_self_eq_zero]
 
 private lemma zmod2_turyn_inv2 (u v z : Fin 8 → ZMod 2) : (u + z) + (u + v + z) = v := by
   funext i
   simp only [Pi.add_apply]
   calc (u i + z i) + (u i + v i + z i) = v i + (u i + u i) + (z i + z i) := by ring
-    _ = v i := by simp [zmod2_add_self_elem]
+    _ = v i := by simp [CharTwo.add_self_eq_zero]
 
 private lemma zmod2_turyn_inv3 (u v z : Fin 8 → ZMod 2) : (u + z) + (v + z) + (u + v + z) = z := by
   funext i
   simp only [Pi.add_apply]
   calc (u i + z i) + (v i + z i) + (u i + v i + z i)
       = z i + (u i + u i) + (v i + v i) + (z i + z i) := by ring
-    _ = z i := by simp [zmod2_add_self_elem]
+    _ = z i := by simp [CharTwo.add_self_eq_zero]
 
 private lemma turynMap_injective : Function.Injective turynMap := by
   intro t₁ t₂ h
@@ -956,9 +938,9 @@ private lemma octads_isSteinerSystem [DecidablePred (· ∈ extBinaryGolay24)] :
         change (univ.filter fun i : Fin 23 => z i ≠ 0).card = 4
         rw [hfilt, card_filter_succAbove_mem p (T.erase p) (Finset.notMem_erase p T),
           Finset.card_erase_of_mem hpT, hTcard]
-      obtain ⟨c, hcG, hdist, _, hc_ge8, hfc_le7, hwp⟩ := exists_puncture_closest_codeword
+      obtain ⟨c, hcG, hdist, hc_ne, hfc_le7, hwp⟩ := exists_puncture_closest_codeword
         extBinaryGolay24 p (binaryGolay23_at p).isPerfectCode (by omega : 3 < codeWordWeight z)
-        hcore.minWeight_ge
+      have hc_ge8 : 8 ≤ codeWordWeight c := hcore.minWeight_ge c hcG hc_ne
       set f := punctureLin (ZMod 2) p
       have hcp : c p ≠ 0 := by
         intro h0
@@ -1119,7 +1101,7 @@ theorem extBinaryGolay24_properties [DecidablePred (· ∈ extBinaryGolay24)] :
       rw [hwt_add_ones] at hge8'
       simp only [mem_insert, mem_singleton]
       omega
-    have hcard_eq := (submodule_card_and_weightSum_eq extBinaryGolay24 {0, 8, 12, 16, 24} hws).left
+    have hcard_eq := card_filter_mem_eq_sum_weightCount extBinaryGolay24 {0, 8, 12, 16, 24} hws
     have hsum5 : ∀ f : ℕ → ℕ,
         ∑ w ∈ ({0, 8, 12, 16, 24} : Finset ℕ), f w = f 0 + f 8 + f 12 + f 16 + f 24 :=
       fun _ => by simp [add_assoc]

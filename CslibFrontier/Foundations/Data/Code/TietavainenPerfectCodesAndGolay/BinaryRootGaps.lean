@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
 public import Mathlib.Algebra.Field.Rat
 public import Mathlib.Algebra.Polynomial.Basic
-public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Factorial.Basic
@@ -21,10 +20,13 @@ import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.LloydRoots
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Polynomial.Derivative
+import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Rat.Cast.Order
+import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -50,7 +52,7 @@ This module proves the structural root-geometry bounds for nontrivial binary `e`
 ## Main results
 
 * `Cslib.Code.TietavainenGolay.binary_perfectCode_succ_dvd_succ`: `e + 1 ∣ n + 1` for every
-  binary `e`-perfect code with `n ≥ 2e + 2`.
+  binary `e`-perfect code with `n ≥ e`.
 * `Cslib.Code.TietavainenGolay.binary_lloyd_roots_symm`: symmetry `x₀ + x_{e-1} = n + 1`.
 * `Cslib.Code.TietavainenGolay.binary_roots_gaps_and_n_ge`: `6e + 5 ≤ n` for `e ≥ 4`.
 * `Cslib.Code.TietavainenGolay.binary_root_centered_bound`: sharp centered upper bound on the
@@ -92,13 +94,13 @@ lemma binary_perfectCode_succ_dvd_succ {α : Type u} [Fintype α] [DecidableEq �
   have h0_mem : (0 : Fin n → ZMod 2) ∈ C0 := by
     refine Finset.mem_image.mpr ⟨c₀, hc₀C2, ?_⟩
     funext i
-    exact zmod2_add_self_elem (c₀ i)
+    exact CharTwo.add_self_eq_zero (c₀ i)
   have hC0_perf : IsPerfectCode e C0 := by
     have hinv : ∀ x : Fin n → ZMod 2, (x + c₀) + c₀ = x := fun x => by
       funext i
       simp only [Pi.add_apply]
       calc x i + c₀ i + c₀ i = x i + (c₀ i + c₀ i) := add_assoc _ _ _
-        _ = x i := by rw [zmod2_add_self_elem, add_zero]
+        _ = x i := by rw [CharTwo.add_self_eq_zero, add_zero]
     have hdist_add : ∀ x y : Fin n → ZMod 2, codeWordDist (x + c₀) (y + c₀) = codeWordDist x y := by
       intro x y
       unfold codeWordDist
@@ -753,9 +755,6 @@ private lemma binary_krawtchouk_gap3_card_le_two {m e : ℕ} (he : 4 ≤ e) (hm 
     have hy1 := hy_le ⟨k.val + 1, by omega⟩
     exact binary_krawtchouk_gap3_quad (by omega) (by omega)
       (hKe_root ⟨k.val, by omega⟩) (ha3 ▸ hKe_root ⟨k.val + 1, by omega⟩)
-  set a₁ := x ⟨k₁.val, by omega⟩ - 1
-  set a₂ := x ⟨k₂.val, by omega⟩ - 1
-  set a₃ := x ⟨k₃.val, by omega⟩ - 1
   have hsum_pair : ∀ {u v : ℕ}, u ≠ v → u + 1 ≤ m → v + 1 ≤ m →
       (m - (u + 1)) * (u + 2) = (m - (v + 1)) * (v + 2) → u + v + 3 = m := by
     intro u v huv hum hvm heq
@@ -844,8 +843,8 @@ private lemma sum_consec_diffs_eq {e : ℕ} {x : Fin e → ℕ} (hx_mono : Stric
     simp only [mem_filter, mem_univ, true_and, hd_eq]
   rw [hseg_eq, h, hj_eq]
 
-/-- For every binary `e`-perfect code with `e ≥ 4` and `n ≥ 2e + 2`, root-gap spacing forces
-`6e + 5 ≤ n`. -/
+/-- For every split binary Lloyd polynomial `lloydPoly 2 n e` with `e ≥ 4` and `n ≥ 2e + 2`,
+root-gap spacing forces `6e + 5 ≤ n`. -/
 lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ n)
     {x : Fin e → ℕ} (hx_mono : StrictMono x)
     (hsplit : Polynomial.C ((-1 : ℚ) ^ e * (e.factorial : ℚ)) * lloydPoly 2 n e =
@@ -878,7 +877,8 @@ lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ 
   have hy_ge1 : ∀ i : Fin e, 1 ≤ x i - 1 := fun i => by
     by_contra hlt
     have hr := hKe_root i
-    rw [show x i - 1 = 0 by omega, Nat.cast_zero, Polynomial.eval_krawtchoukPoly_zero] at hr
+    have hx0 : x i - 1 = 0 := by omega
+    rw [hx0, Nat.cast_zero, Polynomial.eval_krawtchoukPoly_zero] at hr
     have hpos : 0 < m.choose e := Nat.choose_pos (by omega)
     exact (by positivity : ((m.choose e : ℚ) * ((2 : ℚ) - 1) ^ e) ≠ 0) hr
   have hy_le : ∀ i : Fin e, x i - 1 ≤ m - 1 := fun i => by
@@ -1000,10 +1000,9 @@ lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ 
         e ^ 2 * (e - 1) * (10 * e + 7) := Nat.mul_le_mul_left _ (by omega)
     have hcontra : (e - 1) * (16 * e ^ 3 + 60) ≤
         e ^ 2 * (e - 1) * (10 * e + 7) + (e - 1) * (16 * e ^ 2 + 8 * e) := by omega
-    obtain ⟨k, rfl⟩ : ∃ k, e = k + 4 := ⟨e - 4, by omega⟩
-    rw [show k + 4 - 1 = k + 3 by omega] at hcontra
-    zify at hcontra
-    nlinarith [sq_nonneg (k : ℤ), mul_nonneg (Nat.cast_nonneg k : (0 : ℤ) ≤ k) (sq_nonneg (k : ℤ))]
+    zify [show 1 ≤ e by omega] at he hcontra
+    nlinarith [sq_nonneg ((e : ℤ) - 4),
+      mul_nonneg (show (0 : ℤ) ≤ (e : ℤ) - 4 by omega) (sq_nonneg ((e : ℤ) - 4))]
 
 /-- Centered bound on the largest binary Lloyd root:
 `(x_{e-1} - (n + 1)/2)^2 < (e - 1)(n + 1 - e)`. -/

@@ -35,8 +35,8 @@ This module provides a self-contained, `Real`-free `p`-adic arithmetic layer for
 and applies it to the Lloyd polynomial factorization of a prime-power `e`-perfect code:
 
 1. **Elementary `p`-adic valuation and prime-to-`p` part:** `padicValAux` and `primeToPartAux`
-   with uniqueness, multiplicativity, Legendre's factorial bound, and a valuation-spacing lemma on
-   `e` consecutive integers (`padicVal_descendingProd_sub_max_le`).
+   with uniqueness, multiplicativity, Legendre's factorial bound, and a valuation-spacing bound on
+   `e` consecutive integers.
 2. **Prime-power Lloyd root product and length lower bound:** evaluating the split Lloyd polynomial
    at `0` and `1` yields `(∏ i, primeToPartAux p (x i)) = primeToPartAux p e!`
    (`primePow_lloyd_prod_primeToPart`) and `p ^ (e * f - (e - 2) / (p - 1)) + 1 ≤ n`
@@ -53,8 +53,9 @@ and applies it to the Lloyd polynomial factorization of a prime-power `e`-perfec
 
 ## Implementation notes
 
-* `padicValAux` and `primeToPartAux` are defined directly via `WellFounded.fix` on `ℕ` so the
-  arithmetic layer stays completely elementary without importing `padicValNat` machinery.
+* `padicValAux` and `primeToPartAux` are kept as lightweight `WellFounded.fix` definitions on `ℕ`
+  to keep this structural split minimal and avoid pulling in `Nat.factorization` / `padicValNat`
+  imports; they can be migrated to Mathlib's `padicValNat` and `Nat.factorization` in a follow-up.
 * `primePow_lloyd_length_lb` concentrates `v_p(∏_{j < e} (m - j)) ≥ e * f` onto the maximizing
   factor `m - j₀`, bounding the other `e - 1` factors against `v_p((e - 1)!) ≤ (e - 2)/(p - 1)`.
 -/
@@ -155,26 +156,26 @@ lemma primeToPart_le (p m : ℕ) : primeToPartAux p m ≤ m := by
         _ ≤ primeToPartAux p (k + 1) * p ^ padicValAux p (k + 1) := Nat.mul_le_mul_left _ hpow
         _ = k + 1 := h
 
-/-- Uniqueness of the decomposition `m = a * p ^ v` with `¬ p ∣ a`. -/
-lemma primeToPart_and_padicVal_unique {p m a v : ℕ} (hp : Nat.Prime p)
+/-- Uniqueness of the decomposition `m = a * p ^ v` with `¬ p ∣ a` for any `p ≥ 2`. -/
+lemma primeToPart_and_padicVal_unique {p m a v : ℕ} (hp2 : 2 ≤ p)
     (hndvd : ¬ p ∣ a) (heq : a * p ^ v = m) :
     primeToPartAux p m = a ∧ padicValAux p m = v := by
   have ha0 : a ≠ 0 := fun h0 => hndvd (h0 ▸ dvd_zero p)
-  have hm0 : m ≠ 0 := heq ▸ mul_ne_zero ha0 (pow_ne_zero v hp.ne_zero)
+  have hm0 : m ≠ 0 := heq ▸ mul_ne_zero ha0 (pow_ne_zero v (by omega))
   have hfac := primeToPart_mul_pow_padicVal p m
-  have hnd2 := not_dvd_primeToPart hp.two_le hm0
+  have hnd2 := not_dvd_primeToPart hp2 hm0
   have hv_eq : padicValAux p m = v := by
     by_contra hne
     rcases lt_or_gt_of_ne hne with hlt | hgt
     · have hcancel : primeToPartAux p m = a * p ^ (v - padicValAux p m) := by
-        have hpos : 0 < p ^ padicValAux p m := Nat.pow_pos hp.pos
+        have hpos : 0 < p ^ padicValAux p m := Nat.pow_pos (by omega)
         apply Nat.eq_of_mul_eq_mul_right hpos
         rw [hfac, mul_assoc, ← pow_add, Nat.sub_add_cancel hlt.le, heq]
       apply hnd2
       rw [hcancel]
       exact dvd_mul_of_dvd_right (dvd_pow_self p (by omega)) a
     · have hcancel : a = primeToPartAux p m * p ^ (padicValAux p m - v) := by
-        have hpos : 0 < p ^ v := Nat.pow_pos hp.pos
+        have hpos : 0 < p ^ v := Nat.pow_pos (by omega)
         apply Nat.eq_of_mul_eq_mul_right hpos
         rw [heq, mul_assoc, ← pow_add, Nat.sub_add_cancel hgt.le, hfac]
       apply hndvd
@@ -182,13 +183,13 @@ lemma primeToPart_and_padicVal_unique {p m a v : ℕ} (hp : Nat.Prime p)
       exact dvd_mul_of_dvd_right (dvd_pow_self p (by omega)) _
   refine ⟨?_, hv_eq⟩
   rw [hv_eq] at hfac
-  exact Nat.eq_of_mul_eq_mul_right (Nat.pow_pos hp.pos) (hfac.trans heq.symm)
+  exact Nat.eq_of_mul_eq_mul_right (Nat.pow_pos (by omega)) (hfac.trans heq.symm)
 
 /-- Multiplicativity of `primeToPartAux` and additivity of `padicValAux` for prime `p`. -/
 lemma padicVal_mul {p a b : ℕ} (hp : Nat.Prime p) (ha : a ≠ 0) (hb : b ≠ 0) :
     primeToPartAux p (a * b) = primeToPartAux p a * primeToPartAux p b ∧
     padicValAux p (a * b) = padicValAux p a + padicValAux p b := by
-  apply primeToPart_and_padicVal_unique hp
+  apply primeToPart_and_padicVal_unique hp.two_le
   · intro hdvd
     rcases hp.dvd_mul.mp hdvd with h | h
     · exact not_dvd_primeToPart hp.two_le ha h
@@ -208,7 +209,7 @@ private lemma primeToPart_prod {ι : Type*} (s : Finset ι) {p : ℕ} (hp : Nat.
   induction s using Finset.induction_on with
   | empty =>
     simp only [Finset.prod_empty, Finset.sum_empty]
-    exact primeToPart_and_padicVal_unique hp hp.not_dvd_one (by simp)
+    exact primeToPart_and_padicVal_unique hp.two_le hp.not_dvd_one (by simp)
   | @insert a s ha ih =>
     rw [Finset.prod_insert ha, Finset.prod_insert ha, Finset.sum_insert ha]
     have ha0 : f a ≠ 0 := hf a (Finset.mem_insert_self a s)
@@ -218,16 +219,17 @@ private lemma primeToPart_prod {ι : Type*} (s : Finset ι) {p : ℕ} (hp : Nat.
     have hih := ih fun i hi => hf i (Finset.mem_insert_of_mem hi)
     exact ⟨hmul.left.trans (by rw [hih.left]), hmul.right.trans (by rw [hih.right])⟩
 
-/-- Prime-to-`p` part and `p`-adic valuation of `p ^ k`. -/
-lemma padicVal_pow_self {p k : ℕ} (hp : Nat.Prime p) :
+/-- Prime-to-`p` part and `p`-adic valuation of `p ^ k` for any `p ≥ 2`. -/
+lemma padicVal_pow_self {p k : ℕ} (hp2 : 2 ≤ p) :
     primeToPartAux p (p ^ k) = 1 ∧ padicValAux p (p ^ k) = k :=
-  primeToPart_and_padicVal_unique hp hp.not_dvd_one (one_mul _)
+  primeToPart_and_padicVal_unique hp2
+    (Nat.not_dvd_of_pos_of_lt Nat.zero_lt_one (by omega)) (one_mul _)
 
 /-- Witness that `m = a * p ^ v` with `a ≥ 2` and `¬ p ∣ a` cannot have `primeToPartAux p m = 1`. -/
-lemma primeToPart_ne_one_of_factor {p m a v : ℕ} (hp : Nat.Prime p)
+lemma primeToPart_ne_one_of_factor {p m a v : ℕ} (hp2 : 2 ≤ p)
     (hfac : m = a * p ^ v) (hpnd : ¬ p ∣ a) (ha2 : 2 ≤ a)
     (hp1 : primeToPartAux p m = 1) : False := by
-  have huniq := (primeToPart_and_padicVal_unique hp hpnd hfac.symm).left
+  have huniq := (primeToPart_and_padicVal_unique hp2 hpnd hfac.symm).left
   omega
 
 /-- Divisibility `p ^ k ∣ m` is equivalent to `k ≤ padicValAux p m`. -/
@@ -237,7 +239,7 @@ private lemma pow_dvd_iff_le_padicVal {p m k : ℕ} (hp : Nat.Prime p) (hm0 : m 
   · rintro ⟨c, rfl⟩
     have hc0 : c ≠ 0 := fun h0 => hm0 (by rw [h0, mul_zero])
     have hmul := padicVal_mul hp (pow_ne_zero k hp.ne_zero) hc0
-    rw [hmul.right, (padicVal_pow_self hp).right]
+    rw [hmul.right, (padicVal_pow_self hp.two_le).right]
     omega
   · intro hle
     refine ⟨primeToPartAux p m * p ^ (padicValAux p m - k), ?_⟩
@@ -275,7 +277,7 @@ private lemma padicVal_factorial_rec {p : ℕ} (hp : Nat.Prime p) (m : ℕ) :
           omega
         rw [hlt, Nat.mul_add_div hp.pos, Nat.div_eq_of_lt hp_lt, add_zero]
       have hp_val : padicValAux p p = 1 := by
-        simpa using (padicVal_pow_self (k := 1) hp).right
+        simpa using (padicVal_pow_self (k := 1) hp.two_le).right
       have hvp : padicValAux p (m + 1) = padicValAux p k + 1 := by
         rw [hk, (padicVal_mul hp hp.ne_zero (by omega)).right, hp_val]
         omega
@@ -304,7 +306,7 @@ private lemma padicVal_factorial_rec {p : ℕ} (hp : Nat.Prime p) (m : ℕ) :
         omega
       rw [hvp0, hdiv_eq, zero_add]
 
-private lemma legendre_padicVal_factorial_le {p m : ℕ} (hp : Nat.Prime p) (hm : 1 ≤ m) :
+private lemma legendre_padicVal_factorial_le {p m : ℕ} (hp : Nat.Prime p) :
     (p - 1) * padicValAux p m.factorial ≤ m - 1 := by
   induction m using Nat.strong_induction_on with
   | ind m ih =>
@@ -312,14 +314,14 @@ private lemma legendre_padicVal_factorial_le {p m : ℕ} (hp : Nat.Prime p) (hm 
     by_cases hmp : m < p
     · have h0 : m / p = 0 := Nat.div_eq_of_lt hmp
       have h1_val : padicValAux p 1 = 0 := by
-        simpa using (padicVal_pow_self (k := 0) hp).right
+        simpa using (padicVal_pow_self (k := 0) hp.two_le).right
       rw [h0, Nat.factorial_zero, h1_val]
       omega
-    · have hdiv_pos : 1 ≤ m / p := Nat.div_pos (by omega) hp.pos
+    · have hp1 : 1 ≤ p := hp.pos
+      have hdiv_pos : 1 ≤ m / p := Nat.div_pos (by omega) hp.pos
       have hdiv_lt : m / p < m := Nat.div_lt_self (by omega) hp.one_lt
-      have hih := ih (m / p) hdiv_lt hdiv_pos
+      have hih := ih (m / p) hdiv_lt
       have hdm : p * (m / p) ≤ m := Nat.mul_div_le m p
-      have hp1 : 1 ≤ p := hp.pos
       calc
         (p - 1) * (m / p + padicValAux p (m / p).factorial)
             = (p - 1) * (m / p) + (p - 1) * padicValAux p (m / p).factorial := Nat.mul_add _ _ _
@@ -400,7 +402,7 @@ private lemma prod_erase_abs_sub_eq_factorial {e j₀ : ℕ} (hj₀ : j₀ ∈ r
 positive integers `m, m - 1, …, m - e + 1`, then the sum of `v_p(m - j)` over all remaining
 indices `j ≠ j₀` is bounded above by `v_p((e - 1)!)`. -/
 private lemma padicVal_descendingProd_sub_max_le {p m e j₀ : ℕ} (hp : Nat.Prime p)
-    (he : 2 ≤ e) (hem : e ≤ m) (hj₀ : j₀ ∈ range e)
+    (hem : e ≤ m) (hj₀ : j₀ ∈ range e)
     (hmax : ∀ j ∈ range e, padicValAux p (m - j) ≤ padicValAux p (m - j₀)) :
     ∑ j ∈ (range e).erase j₀, padicValAux p (m - j) ≤ padicValAux p (e - 1).factorial := by
   have hj₀e : j₀ < e := Finset.mem_range.mp hj₀
@@ -498,14 +500,14 @@ lemma primePow_lloyd_prod_primeToPart {α : Type u} [Fintype α] [DecidableEq α
   have hl := (padicVal_mul hp (pow_ne_zero e (pow_ne_zero f hp.ne_zero)) hprod_ne).left
   have hr := (padicVal_mul hp (Nat.factorial_ne_zero e) (pow_ne_zero s hp.ne_zero)).left
   rw [← pow_mul] at hl h1
-  rw [hl, hr, (padicVal_pow_self hp).left, (padicVal_pow_self hp).left,
+  rw [hl, hr, (padicVal_pow_self hp.two_le).left, (padicVal_pow_self hp.two_le).left,
     one_mul, mul_one, (primeToPart_prod univ hp x hx_ne).left] at h1
   exact h1
 
 /-- Evaluating the split Lloyd polynomial at `1` and concentrating the `p`-adic valuation onto the
 maximizing factor of `∏_{j < e} (n - 1 - j)` yields `p ^ (e * f - (e - 2) / (p - 1)) + 1 ≤ n`. -/
 lemma primePow_lloyd_length_lb {p f n e : ℕ} (hp : Nat.Prime p)
-    (he : 2 ≤ e) (hn : 2 * e + 1 ≤ n)
+    (he : 1 ≤ e) (hn : e + 1 ≤ n)
     {x : Fin e → ℕ}
     (hsplit : Polynomial.C ((-1 : ℚ) ^ e * (e.factorial : ℚ)) * lloydPoly (p ^ f) n e =
       Polynomial.C (((p ^ f : ℕ) : ℚ) ^ e) *
@@ -591,11 +593,11 @@ lemma primePow_lloyd_length_lb {p f n e : ℕ} (hp : Nat.Prime p)
   obtain ⟨j₀, hj₀, hmax⟩ := Finset.exists_max_image (range e) (fun j => padicValAux p (m - j))
     (Finset.nonempty_range_iff.mpr (by omega))
   have hj₀e : j₀ < e := Finset.mem_range.mp hj₀
-  have hother_sum_le := padicVal_descendingProd_sub_max_le hp he (by omega) hj₀ hmax
+  have hother_sum_le := padicVal_descendingProd_sub_max_le hp (by omega) hj₀ hmax
   have hsplit_sum : ∑ j ∈ range e, padicValAux p (m - j) =
       padicValAux p (m - j₀) + ∑ j ∈ (range e).erase j₀, padicValAux p (m - j) :=
     (Finset.add_sum_erase _ _ hj₀).symm
-  have hleg := legendre_padicVal_factorial_le hp (show 1 ≤ e - 1 by omega)
+  have hleg := legendre_padicVal_factorial_le hp (m := e - 1)
   have hleg_div : padicValAux p (e - 1).factorial ≤ (e - 2) / (p - 1) := by
     have hp1 : 0 < p - 1 := by
       have hp2 := hp.two_le

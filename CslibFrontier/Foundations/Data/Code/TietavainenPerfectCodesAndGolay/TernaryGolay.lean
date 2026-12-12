@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
-public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
@@ -698,9 +697,9 @@ private lemma ternaryGolay12_exists5
       exact (Finset.mem_filter.mp hzZ).right i
     change (univ.filter fun i : Fin 11 => z i ≠ 0).card = 4
     rw [hfilt, card_filter_succAbove_mem p T' (Finset.notMem_erase p T), hT'card]
-  obtain ⟨c, hcG, hdist, _, hc_ge6, hfc_le6, hwp⟩ := exists_puncture_closest_codeword
+  obtain ⟨c, hcG, hdist, hc_ne, hfc_le6, hwp⟩ := exists_puncture_closest_codeword
     extTernaryGolay12 p (ternaryGolay11_at p).isPerfectCode (by omega : 2 < codeWordWeight z)
-    hcore.minWeight_ge
+  have hc_ge6 : 6 ≤ codeWordWeight c := hcore.minWeight_ge c hcG hc_ne
   set f := punctureLin (ZMod 3) p
   have h3 := hcore.dvd_three_weight c hcG
   have hwc6 : codeWordWeight c = 6 := by
@@ -965,7 +964,8 @@ theorem extTernaryGolay12_properties [DecidablePred (· ∈ extTernaryGolay12)] 
     have hge6 := weight_zero_or_ge_of_minWeight (hcore.minWeight_ge c hcG)
     simp only [mem_insert, mem_singleton]
     omega
-  obtain ⟨hcard_eq, hwt_eq⟩ := submodule_card_and_weightSum_eq extTernaryGolay12 {0, 6, 9, 12} hws
+  have hcard_eq := card_filter_mem_eq_sum_weightCount extTernaryGolay12 {0, 6, 9, 12} hws
+  have hwt_eq := sum_codeWordWeight_eq_sum_mul_weightCount extTernaryGolay12 {0, 6, 9, 12} hws
   change Gfin.card = _ at hcard_eq
   change ∑ c ∈ Gfin, codeWordWeight c = _ at hwt_eq
   rw [hGcard, sum_four_weights] at hcard_eq

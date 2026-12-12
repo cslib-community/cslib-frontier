@@ -65,7 +65,7 @@ section PrimePowClassification
 variable {α : Type u} [Fintype α] [DecidableEq α]
 
 /-- Exact code-cardinality refinement of the prime-power perfect-code classification, including
-the trivial whole-space case `n ≤ e ∧ C.card = 1`. -/
+the trivial single-codeword case `n ≤ e ∧ C.card = 1`. -/
 theorem isPerfectCode_primePow_classification
     {p f n e : ℕ} (hp : Nat.Prime p) (hf : 1 ≤ f) (hq : Fintype.card α = p ^ f)
     (hn : 1 ≤ n) (he : 1 ≤ e) {C : Finset (Fin n → α)} (hC : IsPerfectCode e C) :
