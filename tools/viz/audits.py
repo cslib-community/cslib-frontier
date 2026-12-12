@@ -79,6 +79,14 @@ BOOKS: tuple[Book, ...] = (
         edition="v0.6 (2023)",
     ),
     Book(
+        key="handbook-formal-languages",
+        path="results/rozenberg-salomaa-1997.md",
+        title="Handbook of Formal Languages (1997), selected results",
+        short_title="Handbook (selected)",
+        authors="Rozenberg and Salomaa (eds.)",
+        edition="1997 (Springer), volumes I–III, selected results",
+    ),
+    Book(
         key="libkin",
         path="results/libkin-2004.md",
         title="Libkin (2004), Elements of Finite Model Theory",
