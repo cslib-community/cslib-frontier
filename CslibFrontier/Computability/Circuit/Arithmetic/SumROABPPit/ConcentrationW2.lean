@@ -486,6 +486,39 @@ private theorem aeval_eq_C_eval {K : Type*} [Field K] {n : ℕ}
   | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
   | mul_X p i hp => rw [map_mul, map_mul, map_mul, aeval_X, eval_X, hp]
 
+/-- A singular layer whose shifted value at zero is nonzero has a usable pivot.
+Keep both nonvanishing facts with the division-free outer product identity. -/
+private theorem exists_shifted_pivot {K : Type*} [Field K] {n d : ℕ}
+    (P : UnknownOrderROABP K n d 2) (a : Fin n → K) (F₀ : Finset (Fin n)) (t : Fin n)
+    (hr : genericRank (P.intervalProd t.val (t.val + 1)) = 1)
+    (he : (shiftedFrozenInterval P a F₀ t.val (t.val + 1)).map (MvPolynomial.eval 0) ≠ 0) :
+    let M := shiftedFrozenInterval P a F₀ t.val (t.val + 1)
+    ∃ i j, MvPolynomial.eval 0 (M i j) ≠ 0 ∧ M i j ≠ 0 ∧
+      M i j • M = Matrix.of fun r s => M r j * M i s := by
+  intro M
+  obtain ⟨i, j, h⟩ : ∃ i j, MvPolynomial.eval 0 (M i j) ≠ 0 := by
+    by_contra hall
+    push Not at hall
+    exact he (Matrix.ext fun i j => hall i j)
+  refine ⟨i, j, h, fun hz => h (by rw [hz, map_zero]), smul_eq_outer_of_det_zero M ?_ i j⟩
+  change ((P.intervalProd t.val (t.val + 1)).map (shiftFreeze a F₀).toRingHom).det = 0
+  rw [det_map_hom, ((genericRank_one_iff_two_by_two _).mp hr).right, map_zero]
+
+/-- A substitution fixing the unfrozen variables of an interval fixes its entries. -/
+private theorem aeval_fixed_interval {K : Type*} [Field K] {n d w : ℕ}
+    (P : UnknownOrderROABP K n d w) (a : Fin n → K) (F₀ : Finset (Fin n))
+    (p q : ℕ) (σ : Fin n → MvPolynomial (Fin n) K)
+    (hσ : ∀ v, v ∉ F₀ → p ≤ (P.order.symm v).val → (P.order.symm v).val < q → σ v = X v)
+    (i j : Fin w) :
+    MvPolynomial.aeval σ (shiftedFrozenInterval P a F₀ p q i j) =
+      shiftedFrozenInterval P a F₀ p q i j := by
+  refine (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨m, hm, hv⟩ => ?_).trans
+    (MvPolynomial.aeval_X_left_apply _)
+  have h : ¬(v ∈ F₀ ∨ (P.order.symm v).val < p ∨ q ≤ (P.order.symm v).val) :=
+    fun hout => hv (shiftedFrozenInterval_coeff_zero_outside P a F₀ p q hout i j m hm)
+  push Not at h
+  exact hσ v h.1 h.2.1 h.2.2
+
 /-! ### §3. Sharp Width-2 Interval Strong `4`-Concentration -/
 private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Field K] [Infinite K]
     {n d : ℕ} (P : UnknownOrderROABP K n d 2) (a : Fin n → K) (F₀ : Finset (Fin n))
@@ -581,24 +614,20 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
   have hinvR : ∀ t : Fin n, tMax.val + 1 ≤ t.val → t.val < q₀ →
       IsUnit ((P.layer t).map (Polynomial.eval (a (P.order t)))) := fun t h1 h2 =>
     hinv_not_R1 t (by omega) h2 fun hm => not_le.mpr h1 (Finset.le_max' R1 t hm)
-  -- Pick nonzero-at-`0` pivot of `ML` (and `MR`).
-  have hpivot : ∀ (t : Fin n), p₀ ≤ t.val → t.val < q₀ →
-      genericRank (P.intervalProd t.val (t.val + 1)) = 1 →
-      ∃ i₀ j₀ : Fin 2, MvPolynomial.eval 0 (shiftedFrozenInterval P a F₀ t.val (t.val + 1) i₀ j₀) ≠
-        0 := fun t h1 h2 hr => by
-    by_contra hall; push Not at hall
-    have hne := ((rank_one_iff_two_by_two _).mp
-      ((hpres t.val (t.val + 1) h1 (Nat.le_succ _) h2).trans hr)).left
-    rw [← eval_zero_shiftedFrozenInterval P a F₀] at hne
-    exact hne (Matrix.ext fun i j => hall i j)
-  obtain ⟨iL, jL, hL0⟩ := hpivot tMin htMin_ge htMin_lt htMin_r1
+  have hpivot (t : Fin n) (h1 : p₀ ≤ t.val) (h2 : t.val < q₀)
+      (hr : genericRank (P.intervalProd t.val (t.val + 1)) = 1) :=
+    exists_shifted_pivot P a F₀ t hr (by
+      rw [eval_zero_shiftedFrozenInterval]
+      exact ((rank_one_iff_two_by_two _).mp
+        ((hpres t.val (t.val + 1) h1 (Nat.le_succ _) h2).trans hr)).left)
+  obtain ⟨iL, jL, hL0, hL_ne, hML_fac⟩ := hpivot tMin htMin_ge htMin_lt htMin_r1
   set Mfull := shiftedFrozenInterval P a F₀ p₀ q₀
   set UL := shiftedFrozenInterval P a F₀ p₀ tMin.val
   set ML := shiftedFrozenInterval P a F₀ tMin.val (tMin.val + 1)
   set UR := shiftedFrozenInterval P a F₀ (tMax.val + 1) q₀
-  have hML_fac := smul_eq_outer_of_det_zero ML (by
-    change ((P.intervalProd tMin.val (tMin.val + 1)).map (shiftFreeze a F₀).toRingHom).det = 0
-    rw [det_map_hom, ((genericRank_one_iff_two_by_two _).mp htMin_r1).right, map_zero]) iL jL
+  set hL := ML iL jL
+  set pL : Matrix (Fin 2) (Fin 1) (MvPolynomial (Fin n) K) := Matrix.of fun i _ => ML i jL
+  set qL : Matrix (Fin 1) (Fin 2) (MvPolynomial (Fin n) K) := Matrix.of fun _ j => ML iL j
   set x₁ := P.order tMin
   set x₂ := P.order tMax; rw [IsStronglyConcentratedMat, isStronglyConcentrated_iff_dual]
   intro Λ hΛ m; by_contra hΛm
@@ -662,33 +691,20 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
   have hzMid_fix : ∀ p q, (q ≤ tMin.val ∨ tMax.val + 1 ≤ p ∨
       (p = tMin.val ∧ q = tMin.val + 1) ∨ (p = tMax.val ∧ q = tMax.val + 1)) →
       ∀ i j, MvPolynomial.aeval zMid (shiftedFrozenInterval P a F₀ p q i j) =
-        shiftedFrozenInterval P a F₀ p q i j := fun p q hcase i j => by
-    refine (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => ?_).trans
-      (MvPolynomial.aeval_X_left_apply _)
-    have hnF : v ∉ F₀ := fun hF =>
-      hdv (shiftedFrozenInterval_coeff_zero_outside P a F₀ p q (Or.inl hF) i j d hd)
-    have hge : p ≤ (P.order.symm v).val := by_contra fun h =>
-      hdv (shiftedFrozenInterval_coeff_zero_outside P a F₀ p q (Or.inr (Or.inl (not_le.mp h)))
-        i j d hd)
-    have hlt : (P.order.symm v).val < q := by_contra fun h =>
-      hdv (shiftedFrozenInterval_coeff_zero_outside P a F₀ p q (Or.inr (Or.inr (not_lt.mp h)))
-        i j d hd)
-    dsimp only [zMid]
-    rcases hcase with h1 | h2 | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · split_ifs with ha hb
-      · rfl
-      · rfl
-      · exact absurd ⟨hnF, Or.inl (by omega)⟩ hb
-    · split_ifs with ha hb
-      · rfl
-      · rfl
-      · exact absurd ⟨hnF, Or.inr (by omega)⟩ hb
-    · exact ite_eq_left (Or.inl (by
-        rw [show x₁ = P.order (P.order.symm v) from congrArg P.order (Fin.ext (by omega)),
-          Equiv.apply_symm_apply]))
-    · exact ite_eq_left (Or.inr (by
-        rw [show x₂ = P.order (P.order.symm v) from congrArg P.order (Fin.ext (by omega)),
-          Equiv.apply_symm_apply]))
+        shiftedFrozenInterval P a F₀ p q i j := fun p q hcase =>
+    aeval_fixed_interval P a F₀ p q zMid fun v hnF hge hlt => by
+      dsimp only [zMid]
+      rcases hcase with h1 | h2 | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · have hv : (P.order.symm v).val < tMin.val := by omega
+        simp [hnF, hv]
+      · have hv : tMax.val < (P.order.symm v).val := by omega
+        simp [hnF, hv]
+      · exact ite_eq_left (Or.inl (by
+          rw [show x₁ = P.order (P.order.symm v) from congrArg P.order (Fin.ext (by omega)),
+            Equiv.apply_symm_apply]))
+      · exact ite_eq_left (Or.inr (by
+          rw [show x₂ = P.order (P.order.symm v) from congrArg P.order (Fin.ext (by omega)),
+            Equiv.apply_symm_apply]))
   have hsingle_only : ∀ (t : Fin n) i j d,
       (shiftedFrozenInterval P a F₀ t.val (t.val + 1) i j).coeff d ≠ 0 →
       ∀ v, d v ≠ 0 → v = P.order t := fun t i j d hd v hdv => by_contra fun hne =>
@@ -696,11 +712,23 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
         have : (P.order.symm v).val ≠ t.val := fun he =>
           hne (by rw [← Equiv.apply_symm_apply P.order v, Fin.ext he])
         omega)) i j d hd)
+  -- The pivot substitutions leave both exterior products alone, even for a single pivot.
+  have hfix_outer (σ : Fin n → MvPolynomial (Fin n) K)
+      (hσ : ∀ v, v ≠ x₁ → v ≠ x₂ → σ v = X v) :
+      (∀ i j, MvPolynomial.aeval σ (UL i j) = UL i j) ∧
+      (∀ i j, MvPolynomial.aeval σ (UR i j) = UR i j) := by
+    have hfix (p q : ℕ) (hcase : q ≤ tMin.val ∨ tMax.val + 1 ≤ p) :=
+      aeval_fixed_interval P a F₀ p q σ fun v _ hge hlt => by
+        refine hσ v ?_ ?_
+        · rintro rfl
+          simp only [x₁, Equiv.symm_apply_apply] at hge hlt
+          omega
+        · rintro rfl
+          simp only [x₂, Equiv.symm_apply_apply] at hge hlt
+          omega
+    exact ⟨hfix _ _ (Or.inl le_rfl), hfix _ _ (Or.inr le_rfl)⟩
   by_cases hsame : tMin = tMax
-  · set hL := ML iL jL
-    set pL : Matrix (Fin 2) (Fin 1) (MvPolynomial (Fin n) K) := Matrix.of fun i _ => ML i jL
-    set qL : Matrix (Fin 1) (Fin 2) (MvPolynomial (Fin n) K) := Matrix.of fun _ j => ML iL j
-    have hfac : hL • Mfull = Matrix.of fun i j => (UL * pL) i 0 * (qL * UR) 0 j := by
+  · have hfac : hL • Mfull = Matrix.of fun i j => (UL * pL) i 0 * (qL * UR) 0 j := by
       have hm : Mfull = UL * ML * UR := by
         dsimp only [Mfull, UL, ML, UR]
         rw [← hsame, shiftedFrozenInterval_mul P a F₀ htMin_ge (Nat.le_succ _),
@@ -711,7 +739,6 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
     have hdual : hL * applyDualMat Λ Mfull =
         applyDualMat Λ (Matrix.of fun i j => (UL * pL) i 0 * (qL * UR) 0 j) := by
       rw [← applyDualMat_smul, hfac]
-    have hL_ne : hL ≠ 0 := fun h => hL0 (by rw [h, map_zero])
     have hout_ne : applyDualMat Λ (Matrix.of fun i j => (UL * pL) i 0 * (qL * UR) 0 j) ≠ 0 :=
       hdual ▸ mul_ne_zero hL_ne hΛ_ne
     obtain ⟨b₁, hb1_hL, _, hb1_out⟩ := exists_eval_one_var_three_ne_zero x₁ hL_ne hL_ne hout_ne
@@ -720,20 +747,7 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
     have hML_c : ∀ i j, MvPolynomial.aeval upd (ML i j) = C (MvPolynomial.eval pt (ML i j)) :=
       fun i j => aeval_eq_C_eval pt fun v ⟨d, hd, hdv⟩ => by
         rw [hsingle_only tMin i j d hd v hdv]; simp [upd, pt, x₁]
-    have hUL_u : ∀ i j, MvPolynomial.aeval upd (UL i j) = UL i j := fun i j =>
-      (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-        refine Function.update_of_ne (fun h : v = x₁ => hdv (by
-          subst h
-          exact shiftedFrozenInterval_coeff_zero_outside P a F₀ p₀ tMin.val
-            (Or.inr (Or.inr (by simp [x₁]))) i j d hd)) _ _).trans
-        (MvPolynomial.aeval_X_left_apply _)
-    have hUR_u : ∀ i j, MvPolynomial.aeval upd (UR i j) = UR i j := fun i j =>
-      (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-        refine Function.update_of_ne (fun h : v = x₁ => hdv (by
-          subst h
-          exact shiftedFrozenInterval_coeff_zero_outside P a F₀ (tMax.val + 1) q₀
-            (Or.inr (Or.inl (by simp [x₁, hsame]))) i j d hd)) _ _).trans
-        (MvPolynomial.aeval_X_left_apply _)
+    obtain ⟨hUL_u, hUR_u⟩ := hfix_outer upd fun _ h _ => Function.update_of_ne h _ _
     have hout_u : MvPolynomial.aeval upd
         (applyDualMat Λ (Matrix.of fun i j => (UL * pL) i 0 * (qL * UR) 0 j)) =
         applyDualMat Λ (Matrix.of fun i j =>
@@ -776,15 +790,10 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
   · -- `tMin < tMax`
     have hlt : tMin.val < tMax.val := lt_of_le_of_ne hmm fun h => hsame (Fin.ext h)
     have hx₁₂ : x₁ ≠ x₂ := fun h => hsame (P.order.injective h)
-    obtain ⟨iR, jR, hR0⟩ := hpivot tMax htMax_ge htMax_lt htMax_r1
+    obtain ⟨iR, jR, hR0, hR_ne, hMR_fac⟩ := hpivot tMax htMax_ge htMax_lt htMax_r1
     set MR := shiftedFrozenInterval P a F₀ tMax.val (tMax.val + 1)
     set Mmid := shiftedFrozenInterval P a F₀ (tMin.val + 1) tMax.val
-    have hMR_fac := smul_eq_outer_of_det_zero MR (by
-      change ((P.intervalProd tMax.val (tMax.val + 1)).map (shiftFreeze a F₀).toRingHom).det = 0
-      rw [det_map_hom, ((genericRank_one_iff_two_by_two _).mp htMax_r1).right, map_zero]) iR jR
-    set hL := ML iL jL; set hR := MR iR jR
-    set pL : Matrix (Fin 2) (Fin 1) (MvPolynomial (Fin n) K) := Matrix.of fun i _ => ML i jL
-    set qL : Matrix (Fin 1) (Fin 2) (MvPolynomial (Fin n) K) := Matrix.of fun _ j => ML iL j
+    set hR := MR iR jR
     set pR : Matrix (Fin 2) (Fin 1) (MvPolynomial (Fin n) K) := Matrix.of fun i _ => MR i jR
     set qR : Matrix (Fin 1) (Fin 2) (MvPolynomial (Fin n) K) := Matrix.of fun _ j => MR iR j
     set μ := (qL * Mmid * pR) 0 0
@@ -804,8 +813,6 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
     set outP := applyDualMat Λ (Matrix.of fun i j => (UL * pL) i 0 * (qR * UR) 0 j)
     have hdual : (hL * hR) * applyDualMat Λ Mfull = μ * outP := by
       rw [← applyDualMat_smul, hfac, applyDualMat_smul]
-    have hL_ne : hL ≠ 0 := fun h => hL0 (by rw [h, map_zero])
-    have hR_ne : hR ≠ 0 := fun h => hR0 (by rw [h, map_zero])
     have hout_ne : outP ≠ 0 := fun h => by
       rw [h, mul_zero] at hdual; exact mul_ne_zero (mul_ne_zero hL_ne hR_ne) hΛ_ne hdual
     set μ0 := MvPolynomial.aeval zMid μ
@@ -901,22 +908,10 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
       rcases hv with rfl | rfl
       · simp [pt, Function.update_of_ne hx₁₂]
       · simp [pt, hx₁₂.symm]
-    have hUL_u : ∀ i j, u12 (UL i j) = UL i j := fun i j => by
+    have houter : (∀ i j, u12 (UL i j) = UL i j) ∧ (∀ i j, u12 (UR i j) = UR i j) := by
       rw [hu12_eq]
-      exact (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-        have h1 : v ≠ x₁ := fun h => hdv (h ▸ shiftedFrozenInterval_coeff_zero_outside
-          P a F₀ p₀ tMin.val (Or.inr (Or.inr (by simp [x₁]))) i j d hd)
-        have h2 : v ≠ x₂ := fun h => hdv (h ▸ shiftedFrozenInterval_coeff_zero_outside
-          P a F₀ p₀ tMin.val (Or.inr (Or.inr (by simp [x₂]; omega))) i j d hd)
-        simp [h1, h2]).trans (MvPolynomial.aeval_X_left_apply _)
-    have hUR_u : ∀ i j, u12 (UR i j) = UR i j := fun i j => by
-      rw [hu12_eq]
-      exact (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-        have h1 : v ≠ x₁ := fun h => hdv (h ▸ shiftedFrozenInterval_coeff_zero_outside
-          P a F₀ (tMax.val + 1) q₀ (Or.inr (Or.inl (by simp [x₁]; omega))) i j d hd)
-        have h2 : v ≠ x₂ := fun h => hdv (h ▸ shiftedFrozenInterval_coeff_zero_outside
-          P a F₀ (tMax.val + 1) q₀ (Or.inr (Or.inl (by simp [x₂]))) i j d hd)
-        simp [h1, h2]).trans (MvPolynomial.aeval_X_left_apply _)
+      exact hfix_outer _ fun v h1 h2 => by simp [h1, h2]
+    obtain ⟨hUL_u, hUR_u⟩ := houter
     have hLv_ne : MvPolynomial.eval pt hL ≠ 0 := fun hz => by
       have h1 : MvPolynomial.aeval upd₁ hL = C (MvPolynomial.eval pt hL) :=
         aeval_eq_C_eval pt fun v ⟨d, hd, hdv⟩ => by
@@ -1095,11 +1090,7 @@ private theorem strong_two_concentration_prefix_w2_infinite {K : Type*} [Field K
       have hp := hpres (tMax.val + 1) (tMax.val + 1) le_rfl (by omega)
       rw [P.paddedIntervalProd_eq_intervalProd (by omega), htMax_r1] at hp
       exact ((rank_one_iff_two_by_two _).mp hp).left
-    obtain ⟨iR, jR, hR0⟩ : ∃ iR jR : Fin 2, MvPolynomial.eval 0 (MR iR jR) ≠ 0 := by
-      by_contra hall; push Not at hall; exact hMR_ev (Matrix.ext fun i j => hall i j)
-    have hMR_fac := smul_eq_outer_of_det_zero MR (by
-      change ((P.intervalProd tMax.val (tMax.val + 1)).map (shiftFreeze a F₀).toRingHom).det = 0
-      rw [det_map_hom, ((genericRank_one_iff_two_by_two _).mp htMax_r1).right, map_zero]) iR jR
+    obtain ⟨iR, jR, hR0, hR_ne, hMR_fac⟩ := exists_shifted_pivot P a F₀ tMax htMax_r1 hMR_ev
     set hR := MR iR jR
     set uRow : Matrix (Fin 1) (Fin 2) (MvPolynomial (Fin n) K) :=
       Matrix.of fun _ j => C (P.leftVec j)
@@ -1150,31 +1141,21 @@ private theorem strong_two_concentration_prefix_w2_infinite {K : Type*} [Field K
     have hΛ_ne : applyDualMat Λ prefMat ≠ 0 := fun h => hΛm (by rw [← coeff_applyDualMat, h]; rfl)
     have hdual : hR * applyDualMat Λ prefMat = μ₀ * applyDualMat Λ (qR * UR) := by
       rw [← applyDualMat_smul, houter, applyDualMat_smul]
-    have hR_ne : hR ≠ 0 := fun h => hR0 (by rw [h, map_zero])
     have hqU_ne : applyDualMat Λ (qR * UR) ≠ 0 := fun h => by
       rw [h, mul_zero] at hdual; exact mul_ne_zero hR_ne hΛ_ne hdual
     set x₂ := P.order tMax
     let zL : Fin n → MvPolynomial (Fin n) K := fun i =>
       if i = x₂ then X i else if i ∉ F₀ ∧ tMax.val < (P.order.symm i).val then X i else 0
-    have hMR_z : ∀ i j, MvPolynomial.aeval zL (MR i j) = MR i j := fun i j =>
-      (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-        have hv : v = x₂ := by_contra fun h => hdv (shiftedFrozenInterval_coeff_zero_outside
-          P a F₀ tMax.val (tMax.val + 1) (Or.inr (by
-            have : (P.order.symm v).val ≠ tMax.val := fun he =>
-              h (by rw [← Equiv.apply_symm_apply P.order v, Fin.ext he])
-            omega)) i j d hd)
-        simp [zL, hv]).trans (MvPolynomial.aeval_X_left_apply _)
-    have hUR_z : ∀ i j, MvPolynomial.aeval zL (UR i j) = UR i j := fun i j =>
-      (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-        have hnF : v ∉ F₀ := fun hF =>
-          hdv (shiftedFrozenInterval_coeff_zero_outside P a F₀ (tMax.val + 1) b (Or.inl hF) i j d
-            hd)
-        have hgt : tMax.val < (P.order.symm v).val := by_contra fun h =>
-          hdv (shiftedFrozenInterval_coeff_zero_outside P a F₀ (tMax.val + 1) b
-            (Or.inr (Or.inl (by omega))) i j d hd)
-        have hne : v ≠ x₂ := fun h => by subst h; simp [x₂] at hgt
-        dsimp only [zL]; rw [ite_eq_right hne, ite_eq_left ⟨hnF, hgt⟩]).trans
-        (MvPolynomial.aeval_X_left_apply _)
+    have hMR_z : ∀ i j, MvPolynomial.aeval zL (MR i j) = MR i j :=
+      aeval_fixed_interval P a F₀ tMax.val (tMax.val + 1) zL fun v _ hge hlt => by
+        have hv : v = x₂ := by
+          rw [← Equiv.apply_symm_apply P.order v,
+            show P.order.symm v = tMax from Fin.ext (by omega)]
+        simp [zL, hv]
+    have hUR_z : ∀ i j, MvPolynomial.aeval zL (UR i j) = UR i j :=
+      aeval_fixed_interval P a F₀ (tMax.val + 1) b zL fun v hv hgt _ => by
+        dsimp only [zL]
+        rw [ite_eq_left (show v ∉ F₀ ∧ tMax.val < (P.order.symm v).val from ⟨hv, hgt⟩), ite_self]
     set μz := MvPolynomial.aeval zL μ₀
     have hμz_ne : μz ≠ 0 := fun hz => hμ0_ev0 (by
       have hcomp : ∀ f : MvPolynomial (Fin n) K,
@@ -1234,13 +1215,11 @@ private theorem strong_two_concentration_prefix_w2_infinite {K : Type*} [Field K
           ((MvPolynomial.mem_vars_iff_mem_support v).mpr
             ⟨d, mem_support_iff.mpr hd, Finsupp.mem_support_iff.mpr hdv⟩))
         simp [upd₂, pt, hv]
-    have hUR_u : ∀ i j, MvPolynomial.aeval upd₂ (UR i j) = UR i j := fun i j =>
-      (aeval_congr_of_coeff_zero (σ₂ := X) fun v ⟨d, hd, hdv⟩ => by
-        refine Function.update_of_ne (fun h : v = x₂ => hdv (by
+    have hUR_u : ∀ i j, MvPolynomial.aeval upd₂ (UR i j) = UR i j :=
+      aeval_fixed_interval P a F₀ (tMax.val + 1) b upd₂ fun v _ hgt _ =>
+        Function.update_of_ne (fun h : v = x₂ => by
           subst h
-          exact shiftedFrozenInterval_coeff_zero_outside P a F₀ (tMax.val + 1) b
-            (Or.inr (Or.inl (by simp [x₂]))) i j d hd)) _ _).trans
-        (MvPolynomial.aeval_X_left_apply _)
+          simp [x₂] at hgt) _ _
     set qV : Fin 2 → K := fun j => MvPolynomial.eval pt (MR iR j)
     have hout_u : MvPolynomial.aeval upd₂ (applyDualMat Λ (qR * UR)) =
         applyDualMat Λ ((Matrix.of fun (_ : Fin 1) j => C (qV j)) * UR) := by
