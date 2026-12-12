@@ -120,7 +120,8 @@ theorem calleeSpace_chunk_mono (N block σ i m stride : ℕ) {a b : ℕ} (hab : 
     Interpolation.calleeSpace k s Q (⟨N, block, σ, i, m, a, stride⟩ : Interpolation.Context) ≤
       Interpolation.calleeSpace k s Q (⟨N, block, σ, i, m, b, stride⟩ : Interpolation.Context) := by
   have h := length_encNat_mono hab
-  enc_len [Interpolation.calleeSpace, SupplierChunk.encContext]
+  enc_len [Interpolation.calleeSpace, SupplierChunk.encContext_apply,
+    SupplierChunk.encContextFields]
 
 /-- The complete selected-field vector is returned with a bound at every physical clock. -/
 theorem exists_runFrom_gateExtension_bounded {p q r m : ℕ} [Fact p.Prime]

@@ -125,7 +125,7 @@ structure LoggedState (σ : Type) where
 first bit of prover `0`'s reply; the `j`-th query is also sent to prover `1`, and a disagreement
 of its first bit is recorded. The state counts the queries and records a disagreement. -/
 noncomputable def handler (j : ℕ) (q : Unit × List Bool) (st : CheckState) :
-    WordOracleComp (Fin 2) (List Bool × CheckState) := do
+    FunctionOracleComp (Fin 2) (List Bool × CheckState) := do
   let r₀ ← ProbOracleComp.query ((0 : Fin 2), q.2)
   if st.count = j then do
     let r₁ ← ProbOracleComp.query ((1 : Fin 2), q.2)
@@ -133,8 +133,8 @@ noncomputable def handler (j : ℕ) (q : Unit × List Bool) (st : CheckState) :
   else pure ([r₀.headD false], ⟨st.count + 1, st.disagreed⟩)
 
 /-- The proof verifier run through `handler j`, from no queries and no disagreement. -/
-noncomputable def checked (V : WordOracleComp Unit Bool) (j : ℕ) :
-    WordOracleComp (Fin 2) (Bool × CheckState) :=
+noncomputable def checked (V : FunctionOracleComp Unit Bool) (j : ℕ) :
+    FunctionOracleComp (Fin 2) (Bool × CheckState) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
       (handler j)) V).run ⟨0, false⟩
@@ -142,7 +142,8 @@ noncomputable def checked (V : WordOracleComp Unit Bool) (j : ℕ) :
 /-- **The oracularized round**: draw `j ≤ T` uniformly, run the proof verifier against prover `0`
 with its `j`-th query checked against prover `1`, and accept when the verifier accepts and no
 disagreement was found. -/
-noncomputable def round (V : WordOracleComp Unit Bool) (T : ℕ) : WordOracleComp (Fin 2) Bool := do
+noncomputable def round (V : FunctionOracleComp Unit Bool) (T : ℕ) :
+    FunctionOracleComp (Fin 2) Bool := do
   let j ← ProbOracleComp.sample (ProbComp.unifFin T)
   let r ← checked V j
   pure (r.1 && !r.2.disagreed)
@@ -157,7 +158,7 @@ noncomputable abbrev composite (j : ℕ) (P : Fin 2 → Prover Unit) : Prover Un
       fun ⟨⟨reply, check⟩, provers⟩ => (reply, CompositeState.mk check provers)
 
 /-- **The checked run is a run against the composite prover.** -/
-private theorem run_checked (V : WordOracleComp Unit Bool) (j : ℕ) (P : Fin 2 → Prover Unit)
+private theorem run_checked (V : FunctionOracleComp Unit Bool) (j : ℕ) (P : Fin 2 → Prover Unit)
     (s : (Prover.independent P).State) :
     (Prover.independent P).run (checked V j) s =
       ((composite j P).run V ⟨⟨0, false⟩, s⟩).map fun x => ((x.1, x.2.check), x.2.provers) := by
@@ -204,7 +205,8 @@ private noncomputable def flagged (π : List Bool → Bool) : Prover Unit where
   respond q b := PMF.pure ([π q.2], b)
 
 /-- The composite of the honest provers simulates the flagged proof oracle, through the flag. -/
-private theorem run_composite_honest (π : List Bool → Bool) (j : ℕ) (V : WordOracleComp Unit Bool) :
+private theorem run_composite_honest (π : List Bool → Bool) (j : ℕ)
+    (V : FunctionOracleComp Unit Bool) :
     ((composite j fun _ => Prover.ofProof π).run V
         (composite j fun _ => Prover.ofProof π).init).map
         (Prod.map id fun st => st.check.disagreed) =
@@ -233,7 +235,7 @@ private theorem run_composite_honest (π : List Bool → Bool) (j : ℕ) (V : Wo
 
 /-- **Completeness of the oracularized round**: two copies of a proof are accepted with the
 probability that the proof verifier accepts the proof. -/
-theorem acceptProb_round_honest (V : WordOracleComp Unit Bool) (T : ℕ) (π : List Bool → Bool) :
+theorem acceptProb_round_honest (V : FunctionOracleComp Unit Bool) (T : ℕ) (π : List Bool → Bool) :
     acceptProb (round V T) (Prover.independent fun _ : Fin 2 => Prover.ofProof π) =
       acceptProb V (Prover.ofProof π) := by
   rw [round, acceptProb_sample_bind]
@@ -293,7 +295,7 @@ instance (π : List Bool → Bool) (log : List (List Bool × Bool)) :
 log consistent with `π` and result `true` have at most the probability that the program accepts
 the proof `π`. -/
 theorem tsum_logged_consistent_le (π : List Bool → Bool) (P : Prover Unit)
-    (W : WordOracleComp Unit Bool) (s : (logged P).State) :
+    (W : FunctionOracleComp Unit Bool) (s : (logged P).State) :
     ∑' x, (logged P).run W s x * (if x.1 = true ∧ Consistent π x.2.history then 1 else 0) ≤
       if Consistent π s.history then ((Prover.ofProof π).run W ()).map Prod.fst true else 0 := by
   induction W using PFunctor.FreeM.induction generalizing s with
@@ -332,7 +334,7 @@ theorem tsum_logged_consistent_le (π : List Bool → Bool) (P : Prover Unit)
 
 /-- **Logs only grow**: every final log of a run against the logged prover extends the initial
 log by the queries of the run. -/
-private theorem exists_log_eq_append (P : Prover Unit) {β : Type} (W : WordOracleComp Unit β)
+private theorem exists_log_eq_append (P : Prover Unit) {β : Type} (W : FunctionOracleComp Unit β)
     (s : (logged P).State) (x : β × (logged P).State) (hx : x ∈ ((logged P).run W s).support) :
     ∃ ext, x.2.history = ext ++ s.history := by
   induction W using PFunctor.FreeM.induction generalizing s with
@@ -358,7 +360,7 @@ private theorem exists_log_eq_append (P : Prover Unit) {β : Type} (W : WordOrac
 
 /-- **Query budgets bound the log**: a run of a program making at most `T` external queries adds
 at most `T` entries to the log. -/
-private theorem length_log_le (P : Prover Unit) {β : Type} {W : WordOracleComp Unit β} {T : ℕ}
+private theorem length_log_le (P : Prover Unit) {β : Type} {W : FunctionOracleComp Unit β} {T : ℕ}
     (hW : W.IsQueryBounded T) (s : (logged P).State) (x : β × (logged P).State)
     (hx : x ∈ ((logged P).run W s).support) : x.2.history.length ≤ s.history.length + T := by
   induction hW generalizing s with
@@ -416,7 +418,8 @@ private theorem run_handler_self (P : Fin 2 → Prover Unit) (q : Unit × List B
 /-- **After the check**: once the checked query has passed, the composite prover is the logged
 prover `0`, with the disagreement flag fixed. -/
 private theorem run_composite_after (j : ℕ) (P : Fin 2 → Prover Unit) (bad : Bool)
-    (ps : (Prover.independent P).State) (W : WordOracleComp Unit Bool) (s : (logged (P 0)).State)
+    (ps : (Prover.independent P).State) (W : FunctionOracleComp Unit Bool)
+    (s : (logged (P 0)).State)
     (hs : j < s.history.length) :
     ((logged (P 0)).run W s).map (Prod.map id fun st : (logged (P 0)).State =>
         (⟨⟨st.history.length, bad⟩, Function.update ps 0 st.prover⟩ : (composite j P).State)) =
@@ -467,7 +470,7 @@ private theorem weight_append_cons (P : Prover Unit) (ext log : List (List Bool 
 accepted without a disagreement is the expected weight of the final log of the logged prover `0`
 on its accepting runs. -/
 theorem tsum_composite_before (j : ℕ) (P : Fin 2 → Prover Unit) (ps : (Prover.independent P).State)
-    (hps : ps 1 = (P 1).init) (W : WordOracleComp Unit Bool) (s : (logged (P 0)).State)
+    (hps : ps 1 = (P 1).init) (W : FunctionOracleComp Unit Bool) (s : (logged (P 0)).State)
     (hs : s.history.length ≤ j) :
     ∑' x, (composite j P).run W
         (CompositeState.mk ⟨s.history.length, false⟩ (Function.update ps 0 s.prover)) x *
@@ -640,7 +643,7 @@ private theorem sum_weight_le (P : Prover Unit) {T : ℕ} {log : List (List Bool
 /-- **The checked run, through deferred sampling**: the probability that the checked run accepts
 without a disagreement is the expected weight, at index `j`, of the final log of the logged prover
 `0` on its accepting runs. -/
-theorem acceptProb_checked (V : WordOracleComp Unit Bool) (j : ℕ) (P : Fin 2 → Prover Unit) :
+theorem acceptProb_checked (V : FunctionOracleComp Unit Bool) (j : ℕ) (P : Fin 2 → Prover Unit) :
     acceptProb (do let r ← checked V j; pure (r.1 && !r.2.disagreed)) (Prover.independent P) =
       ∑' y, (logged (P 0)).run V ⟨(P 0).init, []⟩ y *
         ((if y.1 = true then 1 else 0) * weight (P 1) j y.2.history) := by
@@ -659,7 +662,7 @@ theorem acceptProb_checked (V : WordOracleComp Unit Bool) (j : ℕ) (P : Fin 2 �
 /-- **Soundness of the oracularized round**: if the proof verifier makes at most `T` queries and
 accepts every proof with probability at most `1 / 2`, every pair of non-communicating provers is
 accepted by the round with probability at most `1 - 1 / (4 (T + 1))`. -/
-theorem acceptProb_round_le (V : WordOracleComp Unit Bool) (T : ℕ) (hT : V.IsQueryBounded T)
+theorem acceptProb_round_le (V : FunctionOracleComp Unit Bool) (T : ℕ) (hT : V.IsQueryBounded T)
     (hs : ∀ π, acceptProb V (Prover.ofProof π) ≤ 1 / 2) (P : Fin 2 → Prover Unit) :
     acceptProb (round V T) (Prover.independent P) ≤
       ENNReal.ofReal (1 - 1 / (4 * ((T : ℝ) + 1))) := by
@@ -769,15 +772,15 @@ private theorem pow_round_le (T : ℕ) :
 
 /-- **The oracularized round with a coin-sampled check index**: the index is the value of `m`
 fair bits. -/
-noncomputable def roundBits (V : WordOracleComp Unit Bool) (m : ℕ) :
-    WordOracleComp (Fin 2) Bool := do
+noncomputable def roundBits (V : FunctionOracleComp Unit Bool) (m : ℕ) :
+    FunctionOracleComp (Fin 2) Bool := do
   let l ← ProbOracleComp.sample (BitString.sampleList m)
   let r ← checked V (ofBits l)
   pure (r.1 && !r.2.disagreed)
 
 /-- The coin-sampled round accepts every prover family with the probability of the round with
 `T = 2 ^ m - 1`. -/
-theorem acceptProb_roundBits (V : WordOracleComp Unit Bool) (m : ℕ) (P : Prover (Fin 2)) :
+theorem acceptProb_roundBits (V : FunctionOracleComp Unit Bool) (m : ℕ) (P : Prover (Fin 2)) :
     acceptProb (roundBits V m) P = acceptProb (round V (2 ^ m - 1)) P := by
   have hm : 2 ^ m - 1 + 1 = 2 ^ m := Nat.sub_add_cancel Nat.one_le_two_pow
   rw [roundBits, round, acceptProb_sample_bind, acceptProb_sample_bind, BitString.eval_sampleList,
@@ -791,7 +794,7 @@ theorem acceptProb_roundBits (V : WordOracleComp Unit Bool) (m : ℕ) (P : Prove
 
 /-- The handler reading only the first bit of every reply. -/
 private noncomputable def handlerT (j : ℕ) (q : Unit × List Bool) (st : CheckState) :
-    WordOracleComp (Fin 2) (List Bool × CheckState) := do
+    FunctionOracleComp (Fin 2) (List Bool × CheckState) := do
   let r₀ ← List.take 1 <$> ProbOracleComp.query ((0 : Fin 2), q.2)
   if decide (st.count = j) then do
     let r₁ ← List.take 1 <$> ProbOracleComp.query ((1 : Fin 2), q.2)
@@ -819,7 +822,7 @@ private theorem isOraclePPTOn_handlerT :
 
 /-- **The coin-sampled oracularized round is strict oracle PPT** when the proof verifier is and
 the number of index bits is computed in polynomial time. -/
-theorem isOraclePPTOn_roundBits {V : α → WordOracleComp Unit Bool}
+theorem isOraclePPTOn_roundBits {V : α → FunctionOracleComp Unit Bool}
     (hV : IsOraclePPTOn enc encBool V) {m : α → ℕ} (hm : ComputableInPolyTime m enc encUnary) :
     IsOraclePPTOn enc encBool (fun a => roundBits (V a) (m a)) := by
   -- the checked run, with the index given as a binary natural

@@ -68,7 +68,7 @@ theorem pi_pure {m : ℕ} {ι : Type*} {spec : OracleSpec ι} {α : Fin m → Ty
   | zero => exact congrArg pure (funext fun i => i.elim0)
   | succ m ih =>
     rw [OracleComp.pi_succ, pure_bind, ih (fun i => a i.succ), map_pure]
-    exact congrArg pure (funext fun i => by cases i using Fin.cases <;> rfl)
+    exact congrArg pure (Fin.cons_self_tail a)
 
 /-- Heterogeneous budgets add along `OracleComp.pi`: if coordinate program `i` costs at most
 `c i`, the tuple costs at most `∑ i, c i`. -/

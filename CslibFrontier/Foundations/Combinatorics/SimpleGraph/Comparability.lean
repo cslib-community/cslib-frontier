@@ -17,10 +17,10 @@ import CslibFrontier.Foundations.Order.Mirsky
 /-!
 # Perfect graphs and comparability graphs
 
-A simple graph `G` is *perfect* (`SimpleGraph.IsPerfect`) when every finite induced subgraph `G[S]`
-has chromatic number equal to its clique number: `χ(G[S]) = ω(G[S])`. Since `ω ≤ χ` holds for every
-graph, perfection is equivalent to every finite induced subgraph being `ω(G[S])`-colorable
-(`SimpleGraph.isPerfect_iff_forall_colorable`).
+A simple graph `G` is *perfect* (`Cslib.ForMathlib.SimpleGraph.IsPerfect`) when every finite
+induced subgraph `G[S]` has chromatic number equal to its clique number: `χ(G[S]) = ω(G[S])`. Since
+`ω ≤ χ` holds for every graph, perfection is equivalent to every finite induced subgraph being
+`ω(G[S])`-colorable (`Cslib.ForMathlib.SimpleGraph.isPerfect_iff_forall_colorable`).
 
 The *comparability graph* (`SimpleGraph.comparabilityGraph α`) of a partial order `α` joins
 distinct comparable elements (`a < b ∨ b < a`). Its cliques are the chains of `α`
@@ -37,15 +37,17 @@ graph `(comparabilityGraph α)ᶜ` is perfect, via Dilworth's theorem—lives in
 
 ## Main definitions
 
-* `SimpleGraph.IsPerfect`: every finite induced subgraph has `χ(G[S]) = ω(G[S])`.
+* `Cslib.ForMathlib.SimpleGraph.IsPerfect`: every finite induced subgraph has
+  `χ(G[S]) = ω(G[S])`.
 * `SimpleGraph.comparabilityGraph`: the comparability graph of a partial order.
 
 ## Main results
 
-* `SimpleGraph.isPerfect_iff_forall_colorable`: perfection via `ω(G[S])`-colorability of finite
-  induced subgraphs.
-* `SimpleGraph.IsPerfect.chromaticNumber_eq_cliqueNum`, `SimpleGraph.IsPerfect.induce`: global
-  `χ = ω` on finite perfect graphs and hereditary closure under induced subgraphs.
+* `Cslib.ForMathlib.SimpleGraph.isPerfect_iff_forall_colorable`: perfection via
+  `ω(G[S])`-colorability of finite induced subgraphs.
+* `Cslib.ForMathlib.SimpleGraph.IsPerfect.chromaticNumber_eq_cliqueNum`,
+  `Cslib.ForMathlib.SimpleGraph.IsPerfect.induce`: global `χ = ω` on finite perfect graphs and
+  hereditary closure under induced subgraphs.
 * `SimpleGraph.isClique_comparabilityGraph_iff`, `SimpleGraph.isIndepSet_comparabilityGraph_iff`:
   cliques are chains and independent sets are antichains.
 * `SimpleGraph.colorable_comparabilityGraph_iff`,
@@ -63,7 +65,9 @@ graph `(comparabilityGraph α)ᶜ` is perfect, via Dilworth's theorem—lives in
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 section Perfect
 
@@ -74,21 +78,16 @@ equal to its clique number: `χ(G[S]) = ω(G[S])`. -/
 def IsPerfect (G : SimpleGraph V) : Prop :=
   ∀ S : Finset V, (G.induce (S : Set V)).chromaticNumber = (G.induce (S : Set V)).cliqueNum
 
-theorem isPerfect_iff :
-    G.IsPerfect ↔
-      ∀ S : Finset V, (G.induce (S : Set V)).chromaticNumber = (G.induce (S : Set V)).cliqueNum :=
-  by rfl
-
 /-- A graph is perfect iff every finite induced subgraph is `ω(G[S])`-colorable. -/
 theorem isPerfect_iff_forall_colorable :
-    G.IsPerfect ↔
+    IsPerfect G ↔
       ∀ S : Finset V, (G.induce (S : Set V)).Colorable (G.induce (S : Set V)).cliqueNum :=
   forall_congr' fun _ =>
     ⟨fun h => chromaticNumber_le_iff_colorable.mp h.le,
       fun h => le_antisymm (chromaticNumber_le_iff_colorable.mpr h) cliqueNum_le_chromaticNumber⟩
 
 /-- A finite perfect graph has `χ(G) = ω(G)`. -/
-theorem IsPerfect.chromaticNumber_eq_cliqueNum [Finite V] (hG : G.IsPerfect) :
+theorem IsPerfect.chromaticNumber_eq_cliqueNum [Finite V] (hG : IsPerfect G) :
     G.chromaticNumber = G.cliqueNum := by
   have := Fintype.ofFinite V
   let e : G.induce ((Finset.univ : Finset V) : Set V) ≃g G :=
@@ -101,7 +100,7 @@ theorem IsPerfect.chromaticNumber_eq_cliqueNum [Finite V] (hG : G.IsPerfect) :
   exact hG Finset.univ
 
 /-- Perfection is hereditary: every induced subgraph of a perfect graph is perfect. -/
-theorem IsPerfect.induce (hG : G.IsPerfect) (s : Set V) : (G.induce s).IsPerfect := by
+theorem IsPerfect.induce (hG : IsPerfect G) (s : Set V) : IsPerfect (G.induce s) := by
   intro T
   let S : Finset V := T.map ⟨Subtype.val, Subtype.val_injective⟩
   let f : ↑(T : Set s) → ↑(S : Set V) :=
@@ -116,6 +115,23 @@ theorem IsPerfect.induce (hG : G.IsPerfect) (s : Set V) : (G.induce s).IsPerfect
       map_rel_iff' := Iff.rfl }
   rw [chromaticNumber_congr e, e.cliqueNum_eq]
   exact hG S
+
+end Perfect
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+section Perfect
+
+variable {V : Type*} {G : SimpleGraph V}
+
+theorem isPerfect_iff :
+    IsPerfect G ↔
+      ∀ S : Finset V, (G.induce (S : Set V)).chromaticNumber = (G.induce (S : Set V)).cliqueNum :=
+  by rfl
 
 end Perfect
 
@@ -200,7 +216,7 @@ theorem colorable_compl_comparabilityGraph_iff {k : ℕ} :
 /-- **Perfection of comparability graphs** (via Mirsky's theorem [Mirsky1971]; [Schrijver2003],
 Chapter 65, locator not verified against primary source): the comparability graph of any partial
 order `α` is perfect. -/
-theorem isPerfect_comparabilityGraph : (comparabilityGraph α).IsPerfect := by
+theorem isPerfect_comparabilityGraph : IsPerfect (comparabilityGraph α) := by
   rw [isPerfect_iff_forall_colorable]
   intro S
   rw [induce_comparabilityGraph, colorable_comparabilityGraph_iff, exists_antichain_coloring_iff]

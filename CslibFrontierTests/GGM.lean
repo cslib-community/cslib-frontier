@@ -113,7 +113,7 @@ example : GGM.expansionOracle List.tail (pure []) 1 0 [true]
   simp [GGM.expansionOracle, GGM.selectChild, memoize]
 
 -- A private coin chooses query order; comparing the answers detects correlated child labels.
-private noncomputable def siblings (_ : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
+private noncomputable def siblings (_ : ℕ) (_ : List Bool) : FunctionOracleComp Unit Bool := do
   let coin ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let first ← ProbOracleComp.query ((), [coin])
   let second ← ProbOracleComp.query ((), [!coin])

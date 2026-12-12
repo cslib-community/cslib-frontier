@@ -29,7 +29,7 @@ The public auxiliary-clock contracts are defined in `PPT.AuxClock.Basic`; this m
 primary-input-only budget construction, prefix truncation and exact joint-state proofs together.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability
 
@@ -44,7 +44,7 @@ variable {Operation α β : Type} [DecidableEq Operation]
 /-- Every `IsOraclePPTWithAux` program is a standard `IsOraclePPTOn` program on
 `encProd input encBits`: the machine recovers `(input a).length` by unframing the self-delimiting
 first component `delimit (input a)` without reading `z`. -/
-theorem IsOraclePPTWithAux.isOraclePPTOn {program : α → List Bool → WordOracleComp Operation β}
+theorem IsOraclePPTWithAux.isOraclePPTOn {program : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTWithAux input output program) :
     IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z) := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, h⟩ := h
@@ -100,7 +100,7 @@ theorem IsPPTOn.take_aux {program : α → List Bool → ProbComp β}
 
 /-- Truncating the auxiliary input of a standard `IsOraclePPTOn` program to a polynomial in the
 primary input length preserves `IsOraclePPTOn`. -/
-theorem IsOraclePPTOn.take_aux {program : α → List Bool → WordOracleComp Operation β}
+theorem IsOraclePPTOn.take_aux {program : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
     IsOraclePPTOn (encProd input encBits) output
       (fun (a, z) => program a (z.take (c * ((input a).length + 1) ^ d))) :=
@@ -382,7 +382,7 @@ If `program` is a standard `IsOraclePPTOn` program on `encProd input encBits`, t
 auxiliary input word `z` to a polynomial `c * ((input a).length + 1) ^ d` in the primary input
 length `(input a).length` yields an `IsOraclePPTWithAux` program clocked in `a` alone. -/
 theorem IsOraclePPTOn.isOraclePPTWithAux_take
-    {program : α → List Bool → WordOracleComp Operation β}
+    {program : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
     IsOraclePPTWithAux input output
       (fun a z => program a (z.take (c * ((input a).length + 1) ^ d))) := by
@@ -491,7 +491,7 @@ theorem IsPPTWithAux.length_le {program : α → List Bool → ProbComp β}
 
 /-- Every supported encoded output of an `IsOraclePPTWithAux` program has length bounded by a
 polynomial in `(input a).length`, uniformly over all auxiliary inputs `z` and all oracle replies. -/
-theorem IsOraclePPTWithAux.length_le {program : α → List Bool → WordOracleComp Operation β}
+theorem IsOraclePPTWithAux.length_le {program : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTWithAux input output program) :
     ∃ c d : ℕ, ∀ (a : α) (z : List Bool) (State : Type)
       (oracle : Operation × List Bool → StateT State PMF (List Bool)) (s s' : State) (result : β),
@@ -524,7 +524,7 @@ theorem IsPPTWithAux.exists_eval_take {program : α → List Bool → ProbComp �
 exact same joint distribution of `(result, finalState)` on `(a, z.take m)` as on `(a, z)` under
 every stateful oracle handler whenever `m ≥ c * ((input a).length + 1) ^ d`. -/
 theorem IsOraclePPTWithAux.exists_run_interpret_take
-    {program : α → List Bool → WordOracleComp Operation β}
+    {program : α → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPTWithAux input output program) :
     ∃ c d : ℕ, ∀ (a : α) (z : List Bool) {m : ℕ},
       c * ((input a).length + 1) ^ d ≤ m →
@@ -559,7 +559,7 @@ theorem IsPPTWithAux.preprocess {γ : Type} {middle : β ↪ List Bool} {out : �
 /-- Polynomial-time deterministic preprocessing of the primary input preserves
 `IsOraclePPTWithAux`. -/
 theorem IsOraclePPTWithAux.preprocess {γ : Type} {middle : β ↪ List Bool} {out : γ ↪ List Bool}
-    {program : β → List Bool → WordOracleComp Operation γ} {prepare : α → β}
+    {program : β → List Bool → FunctionOracleComp Operation γ} {prepare : α → β}
     (h : IsOraclePPTWithAux middle out program)
     (hprepare : ComputableInPolyTime prepare input middle) :
     IsOraclePPTWithAux input out (fun a z => program (prepare a) z) := by

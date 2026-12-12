@@ -35,7 +35,7 @@ open Probability Complexity Turing.MultiTapeTM
 
 /-- The real view of a zero-knowledge experiment: the law of the output of `verifier` after it
 interacts with the prover `P` from `P`'s initial state, with `P`'s final state discarded. -/
-noncomputable abbrev zkRealView (P : Prover Unit) (verifier : WordOracleComp Unit (List Bool)) :
+noncomputable abbrev zkRealView (P : Prover Unit) (verifier : FunctionOracleComp Unit (List Bool)) :
     PMF (List Bool) :=
   (P.run verifier P.init).map Prod.fst
 
