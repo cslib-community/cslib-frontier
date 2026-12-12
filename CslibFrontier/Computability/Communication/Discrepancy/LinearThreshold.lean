@@ -173,6 +173,20 @@ private theorem indicator_le_decomp :
       · simp [show ¬ (a % 2 = 1 ∧ b % 2 = 0) by omega, show (b ≤ a ↔ a = b) by omega]
     · simp [hq, show a ≠ b by omega, show (b ≤ a ↔ b / 2 ≤ a / 2) by omega]
 
+/-- Binary-prefix disjoint decomposition of `1_{b < a}` for `a < 2 ^ K` and arbitrary `b : ℕ`. -/
+theorem indicator_lt_decomp {K a b : ℕ} (ha : a < 2 ^ K) :
+    (if b < a then (1 : ℝ) else 0) =
+      ∑ l : Fin K,
+        if (a / 2 ^ l.val) % 2 = 1 ∧ (b / 2 ^ l.val) % 2 = 0 ∧
+            a / 2 ^ (l.val + 1) = b / 2 ^ (l.val + 1) then (1 : ℝ) else 0 := by
+  have h := indicator_le_decomp K a b ha
+  have hsplit : (if b ≤ a then (1 : ℝ) else 0) =
+      (if a = b then (1 : ℝ) else 0) + (if b < a then (1 : ℝ) else 0) := by
+    by_cases hlt : b < a
+    · simp [hlt, hlt.le, hlt.ne']
+    · by_cases heq : a = b <;> simp [hlt, heq, show b ≤ a ↔ a = b by omega]
+  linarith
+
 /-- **Linear-threshold correlation bound via discrepancy**: for finite `X, Y` with `|X| = 2 ^ K`,
 any distribution `ν` on `X × Y`, any `g : X → Y → Bool`, and any separable real linear threshold
 predicate `θ ≤ A x + B y`,

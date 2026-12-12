@@ -200,10 +200,8 @@ theorem lineScale_mul_mean_product (F₁ F₂ : RowFrame P J) {D : ZMod P} (hD :
     (hat : F₂.t = max a F₂.a)
     {K Kc : ℕ} {I : ℝ → ℝ → ℝ} {τ φ h ρ : ℝ → ℝ} {g : ZMod P → ℝ}
     {G : Matrix (ZMod P) (ZMod P) ℝ} {Mass : ℝ} (H : NarrowLaw F₁ K Kc I τ φ h ρ g G Mass)
-    {K' : ℕ} {φ' h' ρ' : ℝ → ℝ} (hφh : ∀ d, φ' d ≠ 0 → h' d = 1) (hρ0 : ∀ r, 0 ≤ ρ' r)
-    (hρ1 : ∀ r, ρ' r ≤ 1) {η : ℝ} (hη : 0 < η) (hρη : ∀ r, r ≤ η → ρ' r = 1)
-    {G' : Matrix (ZMod P) (ZMod P) ℝ} (hG' : ∀ x y, 0 ≤ G' x y) {Mass' : ℝ}
-    (hMass' : ∀ x, ∑ y, G' x y ≤ Mass') (hK' : 2 * (1 + 32 * Mass' / η) ≤ K') (x y : ZMod P) :
+    {K' : ℕ} {φ' h' ρ' : ℝ → ℝ} {G' : Matrix (ZMod P) (ZMod P) ℝ} {Mass' : ℝ}
+    (H' : DenseLaw K' φ' h' ρ' G' Mass') (x y : ZMod P) :
     lineScale P a F₂.a * conditionalTableMean (F₁.X D) (F₂.Y D a)
       (productTable F₁.a (F₁.Y D F₁.a) (narrowTruth F₁ D K Kc I τ φ h ρ g G)
         (mainTruth F₂ D K' φ' h' ρ' G')) x y =
@@ -211,6 +209,7 @@ theorem lineScale_mul_mean_product (F₁ F₂ : RowFrame P J) {D : ZMod P} (hD :
         (rate F₂.a / rate a * φ' (G' z y / rate F₂.a)) := by
   obtain ⟨η₁, hη₁, hρη₁, hK⟩ := H.gate
   obtain ⟨e, τ₀, R, hτ₀, hττ, hI, hR, hKc⟩ := H.column
+  obtain ⟨η, hη, hρη, hK'⟩ := H'.gate
   let F : RowFrame P J := ⟨F₁.source, F₂.terminal, hne, F₁.u, F₂.a, F₂.t, F₂.usage_le, F₁.ss, F₂.st⟩
   have hzero (σ : Environment P J) (x z : ZMod P) (hz : ¬F₁.Y D F₁.a σ z) :
       narrowTruth F₁ D K Kc I τ φ h ρ g G σ x z = 0 := by
@@ -243,11 +242,10 @@ theorem lineScale_mul_mean_product (F₁ F₂ : RowFrame P J) {D : ZMod P} (hD :
       (side_anti (hat ▸ le_max_left _ _))) (F₂.mask_nonempty D F₂.t y) H.φh H.ρ0 H.ρ1 hη₁ hρη₁ H.τ0
     H.τ1 hτ₀ hττ hI (rate_pos _) (H.nonneg x) (H.mass x) (cF := 32) (by norm_num) hK
     (fun z w hw => pair_count F₁ hD ha F₁.t hw) (mul_nonneg (by norm_num) (rate_pos F₁.a).le)
-    (fun w hw => smask_pair_count F₁ hD ha hau hw) hR hKc hφh hρ0 hρ1 hη hρη (rate_pos _) hG'
-    hMass' (cB := 32) (by norm_num) hK' fun w hw => pair_count F₂ hD hk F₂.t hw
+    (fun w hw => smask_pair_count F₁ hD ha hau hw) hR hKc H'.φh H'.ρ0 H'.ρ1 hη hρη (rate_pos _)
+    H'.nonneg H'.mass (cB := 32) (by norm_num) hK' fun w hw => pair_count F₂ hD hk F₂.t hw
   rw [hmean, ← mul_expect]
   rw [dens_mask, dens_mask, ← mul_expect] at hprod
-  have ha' := (rate_pos a).ne'
   calc _ = (rate a)⁻¹ * (rate F₂.a * (gridMass P a / gridMass P F₂.t) *
         (rate F₁.a / gridMass P F₁.a) *
         𝔼 p ∈ (({A | F₁.smask D A x} : Finset (FrameChannel P 4 1)) ×ˢ

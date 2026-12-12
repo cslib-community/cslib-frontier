@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineError
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ScheduledMoment
-import CslibFrontier.Probability.PairwiseIndependentHash.ComponentGap
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -223,11 +222,15 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
     have := Real.rpow_inv_natCast_pow (lineConst_nonneg (C := C₁) hK₀) (n := 4) (by decide)
     simpa using this
   have hκ : 0 ≤ κ := by positivity
+  have hΛκ : 2 * Λ ≤ κ := by
+    have : 0 ≤ 256 * C₁ ^ ((3 : ℝ) / 4) + |ζ| * (256 * C₁ ^ ((3 : ℝ) / 4)) := by positivity
+    linarith
+  have hCκ : 256 * C₁ ^ ((3 : ℝ) / 4) ≤ κ := by
+    have : 0 ≤ |ζ| * (256 * C₁ ^ ((3 : ℝ) / 4)) := by positivity
+    linarith
   have hprepκ {c : ℝ} (hc : c ≤ 256) : |ζ| * (c * C₁ ^ ((3 : ℝ) / 4)) ≤ κ := by
-    refine (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hc (by positivity))
-      (abs_nonneg ζ)).trans ?_
+    have hle : |ζ| * (c * C₁ ^ ((3 : ℝ) / 4)) ≤ |ζ| * (256 * C₁ ^ ((3 : ℝ) / 4)) := by gcongr
     have : 0 ≤ 256 * C₁ ^ ((3 : ℝ) / 4) := by positivity
-    dsimp only [κ]
     linarith
   refine ⟨C * κ ^ 4, by positivity, ?_⟩
   intro H hH P J _ F D hD Hz ha G hG hmass N δ hN hδ l M hl I S ℓ A₀ A E E' hR hsign htruth hest
@@ -235,19 +238,17 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
   have hu := rate_pos F.u
   have hNu : 0 ≤ N * rate F.u := by positivity
   have hG' (x y : ZMod P) : 0 ≤ G x y / rate F.a := div_nonneg (hG x y) (rate_pos F.a).le
-  have hn : 0 < groups M := Nat.succ_pos _
   have hmain := hmom hH P J F.source F.terminal F.ne.symm (side P F.u) (side P F.t) D hD F.ss F.st
     Hz F.a ha (side_anti F.usage_le) G (conditionalTableMean (F.X D) (F.Y D F.t) A₀) hG hmass hq
-    hqzero N (rate F.u) (κ * δ) hNu (by positivity) (groups M) hn
+    hqzero N (rate F.u) (κ * δ) hNu (by positivity) (groups M) (Nat.succ_pos _)
     (compatibleCapacity K (groups M)) (fun j _ => (compatibleCapacity_bounds K _ j).1)
     (fun j _ => (compatibleCapacity_bounds K _ j).2) (F.walk D F.a) (F.walk D F.t)
-    (walkContraction J) 2 l
-    M (walkContraction_nonneg J) (by norm_num) hl (F.walk_le D F.a) (F.walk_le D F.t) S
-    (fun i => lineOffset F.a (ℓ i).k) (fun i m => (ℓ i).table F.a m)
+    (walkContraction J) 2 l M (walkContraction_nonneg J) (by norm_num) hl (F.walk_le D F.a)
+    (F.walk_le D F.t) S (fun i => lineOffset F.a (ℓ i).k) (fun i m => (ℓ i).table F.a m)
     (fun i => (ℓ i).account F D) A ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · refine (le_of_eq ?_).trans (hmain.trans_eq (by ring))
-    rw [rootDistPow_comm, rootDistPow]
-    congr 1
+    rw [rootDistPow_comm]
+    rfl
   · exact fun z => (hR z).trans (by omega)
   · intro z
     have hsub : {i ∈ S | scaleCutoff 2 (lineOffset F.a (ℓ i).k) ≤ z} ⊆
@@ -281,43 +282,27 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
         exact (le_abs_self _).trans h)
     have hpm := (hpay i hi).mean_le hδ d
     have hb := (binNormCost_pos 4 ((lineOffset F.a (ℓ i).k : ℤ) : ℝ)).le
+    have hp1 := hpi.1
+    have hsm := scaleMajorant_nonneg (lineOffset F.a (ℓ i).k)
     calc _ = rowNormPow 4 N (rate F.u) (F.X D) (F.Y D F.a) (fun _ x y => min 1
             (|lineScale P F.a (ℓ i).k * conditionalTableMean (F.X D) (F.Y D F.a)
                 ((ℓ i).est (lastBudget M d 2 (lineOffset F.a (ℓ i).k))) x y -
               lineScale P F.a (ℓ i).k * conditionalTableMean (F.X D) (F.Y D F.a) (ℓ i).truth x y| /
               (1 + G x y / rate F.a))) := by
-          refine congrArg _ ?_
-          funext _ x y
-          have hm : rowSliceMean (F.X D) (F.Y D F.a) ((ℓ i).table F.a
-              (lastBudget M d 2 (lineOffset F.a (ℓ i).k))) x y = (ℓ i).sign * (lineScale P F.a
-                (ℓ i).k * conditionalTableMean (F.X D) (F.Y D F.a)
-                  ((ℓ i).est (lastBudget M d 2 (lineOffset F.a (ℓ i).k))) x y) := by
-            simp only [rowSliceMean, RowLine.table, conditionalTableMean, ← mul_expect]
-          change min 1 (|rowSliceMean (F.X D) (F.Y D F.a) ((ℓ i).table F.a
-            (lastBudget M d 2 (lineOffset F.a (ℓ i).k))) x y - _| / _) = _
-          rw [hm, RowLine.account]
-          rw [← mul_sub, abs_mul, hsign i hi, one_mul]
+          refine congrArg _ (funext fun _ => funext fun x => funext fun y => ?_)
+          change min 1 (|rowSliceMean (F.X D) (F.Y D F.a) ((ℓ i).table F.a _) x y - _| / _) = _
+          simp only [rowSliceMean, RowLine.table, RowLine.account, conditionalTableMean,
+            ← mul_expect, ← mul_sub, abs_mul, hsign i hi, one_mul]
       _ ≤ _ := hmean
-      _ ≤ Λ ^ 4 * binNormCost 4 ((lineOffset F.a (ℓ i).k : ℤ) : ℝ) ^ 4 *
-          E i (lastBudget M d 2 (lineOffset F.a (ℓ i).k)) ^ 4 := by
-          rw [hΛ4]
-          exact mul_le_mul_of_nonneg_left hpi.2
-            (mul_nonneg (lineConst_nonneg hK₀) (by positivity))
-      _ = (Λ * (binNormCost 4 ((lineOffset F.a (ℓ i).k : ℤ) : ℝ) *
-          E i (lastBudget M d 2 (lineOffset F.a (ℓ i).k)))) ^ 4 := by ring
+      _ ≤ (Λ * (binNormCost 4 ((lineOffset F.a (ℓ i).k : ℤ) : ℝ) *
+          E i (lastBudget M d 2 (lineOffset F.a (ℓ i).k)))) ^ 4 := by
+          rw [mul_pow, mul_pow, hΛ4, ← mul_assoc]
+          exact mul_le_mul_of_nonneg_left hpi.2 (mul_nonneg (lineConst_nonneg hK₀) (by positivity))
       _ ≤ (κ * δ * (3 / 2) ^ d * scaleMajorant (lineOffset F.a (ℓ i).k)) ^ 4 := by
-          have hsm := scaleMajorant_nonneg (lineOffset F.a (ℓ i).k)
-          have hp1 := hpi.1
           refine pow_le_pow_left₀ (by positivity) ?_ 4
-          calc _ ≤ Λ * (2 * δ * (3 / 2) ^ d * scaleMajorant (lineOffset F.a (ℓ i).k)) :=
-                mul_le_mul_of_nonneg_left hpm hΛ
+          calc _ ≤ Λ * (2 * δ * (3 / 2) ^ d * scaleMajorant (lineOffset F.a (ℓ i).k)) := by gcongr
             _ = 2 * Λ * (δ * (3 / 2) ^ d * scaleMajorant (lineOffset F.a (ℓ i).k)) := by ring
-            _ ≤ κ * (δ * (3 / 2) ^ d * scaleMajorant (lineOffset F.a (ℓ i).k)) := by
-                refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-                dsimp only [κ]
-                have : 0 ≤ 256 * C₁ ^ ((3 : ℝ) / 4) + |ζ| * (256 * C₁ ^ ((3 : ℝ) / 4)) := by
-                  positivity
-                linarith
+            _ ≤ κ * (δ * (3 / 2) ^ d * scaleMajorant (lineOffset F.a (ℓ i).k)) := by gcongr
             _ = _ := by ring
   · -- the mean of the preparation
     intro j _
@@ -325,27 +310,21 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
     have hpi := hE' (lastBudget M d 2 0) (admits_lastBudget _ _ _)
     have hprep := rowNormPow_preparation_le (s := 4) (N := N) (u := rate F.u) (X := F.X D)
       (Y := F.Y D F.a) (Yt := F.Y D F.t) (by decide) hNu
-      (fun σ y hy => retainedMask_mono F.usage_le hy) ζ (C := C₁) hA₀
-      (hA (lastBudget M d 2 0))
-    have hpm := hpay'.mean_le hδ d
-    have hb0 : binNormCost 4 (((0 : ℤ)) : ℝ) = 1 := by simp [binNormCost]
-    have hs0 : scaleMajorant 0 = 1 := by simp [scaleMajorant]
-    rw [hb0, one_mul, hs0, mul_one] at hpm
-    refine hprep.trans ?_
-    have hc4 : ((4 : ℕ) : ℝ) * C₁ ^ ((((4 : ℕ) : ℝ) - 1) / ((4 : ℕ) : ℝ)) =
-        4 * C₁ ^ ((3 : ℝ) / 4) := by norm_num
-    rw [hc4]
+      (fun σ y hy => retainedMask_mono F.usage_le hy) ζ (C := C₁) hA₀ (hA (lastBudget M d 2 0))
+    have hpm := hpay'.mean_le_zero hδ d
     have hp1 := hpi.1
-    calc _ ≤ (|ζ| * (4 * C₁ ^ ((3 : ℝ) / 4))) ^ 4 * E' (lastBudget M d 2 0) ^ 4 :=
-          mul_le_mul_of_nonneg_left hpi.2 (by positivity)
-      _ = (|ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)) * E' (lastBudget M d 2 0)) ^ 4 := by ring
+    refine hprep.trans ?_
+    rw [show ((4 : ℕ) : ℝ) * C₁ ^ ((((4 : ℕ) : ℝ) - 1) / ((4 : ℕ) : ℝ)) =
+      4 * C₁ ^ ((3 : ℝ) / 4) by norm_num]
+    calc _ ≤ (|ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)) * E' (lastBudget M d 2 0)) ^ 4 := by
+          rw [mul_pow (|ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)))]
+          exact mul_le_mul_of_nonneg_left hpi.2 (by positivity)
       _ ≤ _ := by
           refine pow_le_pow_left₀ (by positivity) ?_ 4
-          calc _ ≤ |ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)) * (2 * δ * (3 / 2) ^ d) :=
-                mul_le_mul_of_nonneg_left hpm (by positivity)
+          have hκ8 := hprepκ (c := 8) (by norm_num)
+          calc _ ≤ |ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)) * (2 * δ * (3 / 2) ^ d) := by gcongr
             _ = |ζ| * (8 * C₁ ^ ((3 : ℝ) / 4)) * (δ * (3 / 2) ^ d) := by ring
-            _ ≤ κ * (δ * (3 / 2) ^ d) := by
-                exact mul_le_mul_of_nonneg_right (hprepκ (by norm_num)) (by positivity)
+            _ ≤ κ * (δ * (3 / 2) ^ d) := by gcongr
             _ = _ := by ring
   · -- the differences of the lines
     intro i hi m hm
@@ -356,6 +335,7 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
       (fun σ x y => (hest i hi m σ x y).1) (fun σ x y => (hest i hi (m + 1) σ x y).1)
       (fun σ x y => (hest i hi m σ x y).2) (fun σ x y => (hest i hi (m + 1) σ x y).2) h₁.2 h₂.2
     have hps := (hpay i hi).sub_le hδ hm
+    have ⟨hp1, hp2⟩ := And.intro h₁.1 h₂.1
     calc _ = rowNormPow 4 N (rate F.u) (F.X D) (F.Y D F.a) (fun σ x y =>
             lineScale P F.a (ℓ i).k * (ℓ i).est (m + 1) σ x y -
               lineScale P F.a (ℓ i).k * (ℓ i).est m σ x y) := by
@@ -363,20 +343,13 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
           rfl
       _ ≤ _ := hsub
       _ ≤ _ := by
-          have hp1 := h₁.1
-          have hp2 := h₂.1
           refine pow_le_pow_left₀ (by positivity) ?_ 4
           calc _ = 16 * (4 * C₁ ^ ((3 : ℝ) / 4)) *
                 ((2 : ℝ) ^ (max ((lineOffset F.a (ℓ i).k : ℤ) : ℝ) 0) *
                   (E i m + E i (m + 1))) := by ring
-            _ ≤ 16 * (4 * C₁ ^ ((3 : ℝ) / 4)) * (4 * δ * 2 ^ (M - (m + 1))) :=
-                mul_le_mul_of_nonneg_left hps (by positivity)
+            _ ≤ 16 * (4 * C₁ ^ ((3 : ℝ) / 4)) * (4 * δ * 2 ^ (M - (m + 1))) := by gcongr
             _ = 256 * C₁ ^ ((3 : ℝ) / 4) * (δ * 2 ^ (M - (m + 1))) := by ring
-            _ ≤ κ * (δ * 2 ^ (M - (m + 1))) := by
-                refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-                dsimp only [κ]
-                have : 0 ≤ |ζ| * (256 * C₁ ^ ((3 : ℝ) / 4)) := by positivity
-                linarith
+            _ ≤ κ * (δ * 2 ^ (M - (m + 1))) := by gcongr
             _ = _ := by ring
   · -- the differences of the preparation
     intro m hm
@@ -384,29 +357,24 @@ theorem rowTable_rootDistPow_le {e g η₀ T R₀ L ζ scale τ Mass : ℝ} {K :
     have h₂ := hE' (m + 1) (.inr hm)
     have hsub := rowNormPow_sub_le_of_rootDistPow hNu hC₁ h₁.1 h₂.1 hA₀ (hA m) (hA (m + 1)) h₁.2
       h₂.2
-    have hps := hpay'.sub_le hδ hm
-    rw [Int.cast_zero, max_self, Real.rpow_zero, one_mul] at hps
+    have hps := hpay'.sub_le_zero hδ hm
     have hlin : rowNormPow 4 N (rate F.u) (F.X D) (F.Y D F.t)
         (fun σ x y => ζ * A (m + 1) σ x y - ζ * A m σ x y) ≤
-        |ζ| ^ 4 * rowNormPow 4 N (rate F.u) (F.X D) (F.Y D F.t)
+        |ζ| ^ 4 * rowNormPow 4 N (rate F.u) (F.X D) (F.Y D F.a)
           (fun σ x y => A (m + 1) σ x y - A m σ x y) :=
-      rowNormPow_le_mul hNu fun σ x y _ _ => by rw [← mul_sub, abs_mul, mul_pow]
-    have hmono : rowNormPow 4 N (rate F.u) (F.X D) (F.Y D F.t)
-        (fun σ x y => A (m + 1) σ x y - A m σ x y) ≤
-        rowNormPow 4 N (rate F.u) (F.X D) (F.Y D F.a)
-          (fun σ x y => A (m + 1) σ x y - A m σ x y) :=
-      rowNormPow_mono_terminal hNu (fun σ y hy => retainedMask_mono F.usage_le hy) _
-    refine hlin.trans ((mul_le_mul_of_nonneg_left (hmono.trans hsub) (by positivity)).trans ?_)
+      (rowNormPow_le_mul hNu fun σ x y _ _ => by rw [← mul_sub, abs_mul, mul_pow]).trans
+        (mul_le_mul_of_nonneg_left
+          (rowNormPow_mono_terminal hNu (fun σ y hy => retainedMask_mono F.usage_le hy) _)
+          (by positivity))
+    have ⟨hp1, hp2⟩ := And.intro h₁.1 h₂.1
+    refine hlin.trans ((mul_le_mul_of_nonneg_left hsub (by positivity)).trans ?_)
     rw [← mul_pow]
-    have hp1 := h₁.1
-    have hp2 := h₂.1
     refine pow_le_pow_left₀ (by positivity) ?_ 4
+    have hκ16 := hprepκ (c := 16) (by norm_num)
     calc _ = |ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)) * (E' m + E' (m + 1)) := by ring
-      _ ≤ |ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)) * (4 * δ * 2 ^ (M - (m + 1))) :=
-          mul_le_mul_of_nonneg_left hps (by positivity)
+      _ ≤ |ζ| * (4 * C₁ ^ ((3 : ℝ) / 4)) * (4 * δ * 2 ^ (M - (m + 1))) := by gcongr
       _ = |ζ| * (16 * C₁ ^ ((3 : ℝ) / 4)) * (δ * 2 ^ (M - (m + 1))) := by ring
-      _ ≤ κ * (δ * 2 ^ (M - (m + 1))) := by
-          exact mul_le_mul_of_nonneg_right (hprepκ (by norm_num)) (by positivity)
+      _ ≤ κ * (δ * 2 ^ (M - (m + 1))) := by gcongr
       _ = _ := by ring
 
 end Matrix.HierarchyParams.H4RankEnvironment

@@ -19,7 +19,7 @@ public import Mathlib.Data.Nat.Fib.Basic
 public import Mathlib.NumberTheory.Real.GoldenRatio
 import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Foundations.Data.BitString.Parity.Weight
+import CslibFrontier.Computability.Circuit.Boolean.Threshold.Parity
 import CslibFrontier.Foundations.Data.BitString.WordOps
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
@@ -856,35 +856,12 @@ private theorem depth_goldenRatioNetOfBlocks_toParityCircuit_le (blockSize : ℕ
   have h := (goldenRatioNetOfBlocks_inv blockSize D m).par_depth.1
   rwa [Nat.max_eq_right hD] at h
 
-/-! ### Layer-0 dual-input circuit -/
-
-/-- Layer-0 dual-rail input preparation `(x, !x)` using `m` negation gates (`depth ≤ 1`,
-`depthWith thresholdCost = 0`, `totalFanIn = m`). -/
-private def dualInputCircuit (m : ℕ) : Circuit signature m (m + m) :=
-  (Circuit.id signature m).append (Circuit.pi fun i : Fin m => Circuit.oneGate .not fun _ => i)
+/-! ### Layer-0 dual-input circuit evaluation -/
 
 private theorem eval_dualInputCircuit (m : ℕ) (x : BitString m) :
     (dualInputCircuit m).eval interpretation x = AltFormula.literals x := by
   rw [dualInputCircuit, Circuit.eval_append, Circuit.eval_pi]
   rfl
-
-private theorem depth_dualInputCircuit_le (m : ℕ) : (dualInputCircuit m).depth ≤ 1 := by
-  circuit_bound [dualInputCircuit, Circuit.id]
-
-private theorem depthWith_dualInputCircuit (m : ℕ) :
-    (dualInputCircuit m).depthWith thresholdCost = 0 := by
-  apply Nat.eq_zero_of_le_zero
-  circuit_bound [dualInputCircuit, Circuit.id, thresholdCost_not]
-
-private theorem totalFanIn_dualInputCircuit (m : ℕ) :
-    (dualInputCircuit m).totalFanIn = m := by
-  unfold Circuit.totalFanIn dualInputCircuit
-  rw [Circuit.cost_program_append (σ := signature), Circuit.cost_program_pi (σ := signature)]
-  change 0 + ∑ _ : Fin m, (0 + 1) = m
-  simp
-
-private theorem size_dualInputCircuit (m : ℕ) : (dualInputCircuit m).size = m := by
-  simp [dualInputCircuit, Circuit.id]
 
 /-! ### Optimal Fibonacci block-size schedule and exact wire recurrence -/
 
@@ -1150,9 +1127,8 @@ theorem exists_goldenRatio_parity_circuit {D m : ℕ} (hD : 2 ≤ D) (hm : 1 ≤
     (Circuit.depthWith_le_depth (σ := signature) thresholdCost_le_one _).trans hnet_d
   have hdual_d := depth_dualInputCircuit_le m
   have hfan : C.totalFanIn = m + net.program.cost Op.arity := by
-    unfold Circuit.totalFanIn C DualParityNet.toParityCircuit
-    rw [Circuit.cost_program_comp (σ := signature)]
-    exact congrArg (· + _) (totalFanIn_dualInputCircuit m)
+    simp only [C, Circuit.totalFanIn_comp, totalFanIn_dualInputCircuit]
+    rfl
   refine ⟨C, ?_, ?_, ?_, ?_, ?_⟩
   · intro x
     funext o

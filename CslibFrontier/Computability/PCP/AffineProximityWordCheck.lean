@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineProximityCheck
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
-public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
+import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 
 /-!
 # Word requests for the affine proximity verifier
@@ -97,8 +97,8 @@ noncomputable def affineProximityWordCheck : FunctionOracleComp
 /-- Replacing typed calls with word requests preserves the fair-bit and external-query
 budget of the shared-tape program on every reply path. -/
 theorem isCostBounded_affineProximityWordCheck {qLabel qQuotient : ℕ}
-    (hlabel : ∀ seed, (checkLabeling seed).IsQueryBounded qLabel)
-    (hquotient : ∀ seed, (checkQuotient seed).IsQueryBounded qQuotient)
+    (hlabel : ∀ seed, seed.length = rLabel → (checkLabeling seed).IsQueryBounded qLabel)
+    (hquotient : ∀ seed, seed.length = rQuotient → (checkQuotient seed).IsQueryBounded qQuotient)
     (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (affineProximityWordCheck B labelCodec quotientCodec labelCap quotientCap
