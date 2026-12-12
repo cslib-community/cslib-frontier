@@ -39,7 +39,7 @@ with a uniform computational pseudorandom function `PseudorandomFunctionOver inL
 1. **PRF-keyed hint tables and correctness transport (`pianoPRFScheme`):** evaluating `family`
    at `pianoTableBlocks (c n) (M₁ n) (M₂ n)` distinct `inLen n`-bit domain points via
    `prgFromPRF` and decoding fixed-width `ℓ n`-bit rows via `decodePianoWord` defines
-   `pianoPRFTable` and `pianoPRFScheme` as an instance of `Concrete.pianoWithTables`. Every
+   `pianoPRFTable` and `pianoPRFScheme` as an instance of `pianoWithTables`. Every
    preprocessed table is `HintTable.Valid` (`valid_of_mem_support_preprocess_pianoWithTables`)
    and satisfies availability-conditioned deterministic correctness
    (`isCorrectFrom_pianoWithTables_of_canAnswerSeq`,
@@ -225,7 +225,7 @@ theorem computableInPolyTime_pianoCoordPoints {c M₁ M₂ inLen : ℕ → ℕ}
       BitString.sampleList n)
 
 /-- PRF-instantiated Piano client-preprocessing PIR scheme at security parameter `n`, packaged as
-an instance of `Concrete.pianoWithTables`. -/
+an instance of `pianoWithTables`. -/
 @[expose] noncomputable def pianoPRFScheme (family : List Bool → List Bool → List Bool)
     (c ℓ M₁ M₂ inLen : ℕ → ℕ)
     (pts : ∀ n, Fin (pianoTableBlocks (c n) (M₁ n) (M₂ n)) ↪ BitString (inLen n)) (n : ℕ) :
