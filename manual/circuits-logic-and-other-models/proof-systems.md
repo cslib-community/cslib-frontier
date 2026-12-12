@@ -974,7 +974,7 @@ these counts alone are not its runtime certificate. The [compiler tests](../../C
 execute SAT/UNSAT NAE examples, long boundaries, nullaries, malformed and toroidal rotations,
 and binary labels/indices up to `2^250`.
 
-The compiler reuses the now-public runtime helpers `orbitBool_polyTime`,
+The compiler reuses the public runtime helpers `Cslib.PermutationTable.orbitBool_polyTime`,
 `faceTable_polyTime` and `argumentNextIndex_polyTime`, preserving their statements,
 proofs and local automation. This implements the supplied numerical-certificate stage of
 Dvořák–Kupec §3, printed pp. 439–440, Lemma 5/Corollary 4/Theorem 2; bounded scans and

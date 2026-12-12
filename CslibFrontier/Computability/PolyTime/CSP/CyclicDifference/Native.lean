@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Parity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.PolyTime.PermutationTable
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -28,6 +29,7 @@ namespace Cslib.Complexity.CSP.CyclicCompiler
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table Turing.MultiTapeTM
 open Graph.RotationCertificate
+open Cslib.PermutationTable (orbitBool orbitBool_polyTime)
 
 variable {Rel : Type}
 

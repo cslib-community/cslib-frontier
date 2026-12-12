@@ -76,7 +76,7 @@ example : verifyRotation ⟨[0, 1], [(0, 1)]⟩ ⟨[0, 1, 2]⟩ = false := by de
 example : verifyRotation ⟨[0, 1], [(0, 1)]⟩ ⟨[0, 0]⟩ = false := by decide
 example : verifyRotation ⟨[0, 1], [(0, 1)]⟩ ⟨[0, 2 ^ 100]⟩ = false := by decide
 example : verifyRotation ⟨[0], [(0, 1)]⟩ ⟨[0, 1]⟩ = false := by decide
-example : walk [2 ^ 100] 3 (2 ^ 100) = 0 := by decide
+example : Cslib.PermutationTable.walk [2 ^ 100] 3 (2 ^ 100) = 0 := by decide
 example : verifyGenusZero ⟨[2 ^ 100, 2 ^ 100 + 1], [(2 ^ 100, 2 ^ 100 + 1)]⟩
     ⟨[0, 1]⟩ = true := by decide
 

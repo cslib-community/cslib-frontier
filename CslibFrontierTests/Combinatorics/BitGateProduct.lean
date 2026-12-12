@@ -14,6 +14,8 @@ import Mathlib.Data.Fin.VecNotation
 /-! Checked clients for single-target bit gates, products of bit gates, and V-shaped
 decompositions. The looping-color scan distinguishes the two cycles of a two-bit exchange. -/
 
+assert_not_exists Cslib.Complexity.Graph.RotationCertificate
+
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Combinatorics.BitGate

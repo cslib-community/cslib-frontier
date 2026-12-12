@@ -10453,6 +10453,7 @@ public import CslibFrontier.DataStructure.CountMin.WordRAM.Randomized
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp
 public import CslibFrontier.Computability.Complexity.Problems.RealArithmetic
 public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
+public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant
 public import CslibFrontier.Computability.Circuit.Fusion.Pullback
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PPADS
@@ -11159,6 +11160,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
 public import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+public import CslibFrontier.Computability.PolyTime.PermutationTable
 public import CslibFrontier.Probability.LampChart.Typical
 public import CslibFrontier.Foundations.Data.MvPolynomial.RestrictedHessianRank
 public import CslibFrontier.Crypto.Protocols.SSP.Concrete

@@ -26,6 +26,7 @@ namespace Cslib.Complexity.CSP.CyclicCompiler
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Table
 open Graph.RotationCertificate Graph.RotationSystem
+open Cslib.PermutationTable (orbitBool)
 
 variable {Rel : Type} {F : CSP Rel ℕ}
 
@@ -107,7 +108,7 @@ theorem orbitBool_white (cert : Graph.RotationCertificate)
     simpa only [polygonGraph, List.length_map] using
       (length_edges_polygonGraph_eq_card F).symm
   simpa only [hcard] using
-    orbitBool_eq_true_iff_of_injective W incidenceEdgeIndex_injective (whiteTable F cert) ht o p
+    PermutationTable.orbitBool_eq_true_iff W incidenceEdgeIndex_injective (whiteTable F cert) ht o p
 
 /-- The white orbit scan is the actual face orbit on backward polygon darts. -/
 theorem sameCycle_white_iff (r : Graph.RotationSystem (incidenceGraph F))

@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.BitGate
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
+import CslibFrontier.Computability.PolyTime.PermutationTable
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -41,7 +41,7 @@ public section
 
 namespace Cslib
 
-open Cslib.Complexity.Graph.RotationCertificate
+open Cslib.PermutationTable
 open Turing.MultiTapeTM
 
 /-- Given an even-step table and two start indices, return whether the first start reaches the
@@ -62,7 +62,7 @@ private theorem bitGateLoopingColor_ne_of_sameCycle {α : Type*} {N : ℕ}
   have hc : Fintype.card α = table.length := (Fintype.card_congr idx).trans (by simp [hlen])
   let visit (a : α) := orbitBool table.length table (idx a).val
   have hvisit (a b : α) : visit a (idx b).val = true ↔ p.SameCycle a b := by
-    simpa only [hc, Function.comp_apply, visit] using orbitBool_eq_true_iff_of_injective p
+    simpa only [hc, Function.comp_apply, visit] using orbitBool_eq_true_iff p
       (Fin.val_injective.comp idx.injective) table ht a b
   have hindex (r : ℕ) (hr : r < table.length) : ∃ a : α, (idx a).val = r :=
     ⟨idx.symm ⟨r, hlen ▸ hr⟩, congrArg Fin.val (idx.apply_symm_apply _)⟩

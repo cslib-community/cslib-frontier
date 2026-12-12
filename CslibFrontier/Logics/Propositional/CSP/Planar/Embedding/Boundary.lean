@@ -55,7 +55,7 @@ have total fallback zero; acceptance is checked separately. -/
     Graph.RotationCertificate :=
   ⟨(List.range darts).map fun i =>
     (((List.range c.successor.length).map fun k =>
-      Graph.RotationCertificate.walk c.successor (k + 1) i).find?
+      PermutationTable.walk c.successor (k + 1) i).find?
         (fun j => decide (j < darts))).getD 0⟩
 
 /-- Every retained successor is below the requested prefix, even on malformed tables.
@@ -65,7 +65,7 @@ theorem entries_restrictPrefix_lt (darts : ℕ) (c : Graph.RotationCertificate) 
   intro v hv
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hv
   cases hfind : ((List.range c.successor.length).map fun k =>
-      Graph.RotationCertificate.walk c.successor (k + 1) i).find? (fun j => decide (j < darts)) with
+      PermutationTable.walk c.successor (k + 1) i).find? (fun j => decide (j < darts)) with
   | none => exact Nat.zero_lt_of_lt (List.mem_range.mp hi)
   | some j => simpa only [Option.getD_some, decide_eq_true_eq] using List.find?_some hfind
 

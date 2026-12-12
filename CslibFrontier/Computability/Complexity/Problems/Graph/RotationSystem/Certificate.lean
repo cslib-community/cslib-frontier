@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -115,13 +116,7 @@ abbrev encGraphRotationCertificate := encProd encGraph encRotationCertificate
 
 namespace RotationCertificate
 
-/-- Total table iteration. Missing entries return zero, even for enormous binary indices. -/
-@[expose] def walk (table : List ℕ) (steps start : ℕ) : ℕ :=
-  (fun i => table.getD i 0)^[steps] start
-
-/-- Orbit test with a clock funded by the actual number of darts. -/
-@[expose] def orbitBool (n : ℕ) (table : List ℕ) (i j : ℕ) : Bool :=
-  (List.range n).any fun k => decide (walk table k i = j)
+open Cslib.PermutationTable (orbitBool)
 
 /-- All declared endpoints, exact table length, permutation, and exact endpoint fibers. -/
 @[expose] def verifyRotation (G : Graph) (c : RotationCertificate) : Bool :=
@@ -171,20 +166,6 @@ private noncomputable def tablePerm (G : Graph) (c : RotationCertificate)
   Equiv.ofBijective (tableMap G c h)
     ⟨tableMap_injective h, Finite.surjective_of_injective (tableMap_injective h)⟩
 
-/-- An injectively indexed finite permutation has the same orbits as its table. The clock is
-the cardinality of the permuted type. -/
-theorem orbitBool_eq_true_iff_of_injective {α : Type*} [Fintype α] (f : Equiv.Perm α)
-    {index : α → ℕ} (hi : Function.Injective index) (table : List ℕ)
-    (ht : ∀ a, table.getD (index a) 0 = index (f a)) (a b : α) :
-    orbitBool (Fintype.card α) table (index a) (index b) = true ↔ f.SameCycle a b := by
-  have hw (k : ℕ) (a : α) : walk table k (index a) = index (f^[k] a) := by
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [walk, Function.iterate_succ_apply', ← walk, ih, ht, Function.iterate_succ_apply']
-  simp only [orbitBool, List.any_eq_true, List.mem_range, decide_eq_true_eq, hw,
-    Equiv.Perm.sameCycle_iff_bounded, hi.eq_iff]
-
 /-- A table scan with one step per dart detects membership in the same cycle of the encoded
 permutation. -/
 theorem orbitBool_eq_true_iff {G : Graph} (f : Equiv.Perm (Dart G)) (table : List ℕ)
@@ -192,7 +173,7 @@ theorem orbitBool_eq_true_iff {G : Graph} (f : Equiv.Perm (Dart G)) (table : Lis
     orbitBool (2 * G.edges.length) table d.index e.index = true ↔ f.SameCycle d e := by
   have hi : Function.Injective (Dart.index (G := G)) := fun _ _ h =>
     (Dart.indexEquiv G).injective (Fin.ext h)
-  simpa only [Dart.card] using orbitBool_eq_true_iff_of_injective f hi table ht d e
+  simpa only [Dart.card] using PermutationTable.orbitBool_eq_true_iff f hi table ht d e
 
 private noncomputable def decodedPerm (G : Graph) (c : RotationCertificate)
     (h : verifyRotation G c = true) : Equiv.Perm (Dart G) :=
@@ -547,7 +528,7 @@ theorem faceRepBool_eq_true_iff {G : Graph} {c : RotationCertificate}
   refine ⟨fun hr e he => ?_, fun hr i hi => ?_⟩
   · simpa only [(orbitBool_eq_true_iff (decode G c h).faceNext _ (getD_faceTable h) d e).mpr he,
       Bool.true_eq_false, false_or] using hr e.index (Dart.indexEquiv G e).isLt
-  · by_cases ho : orbitBool (2 * G.edges.length) (faceTable G c) d.index i = true
+  · by_cases ho : PermutationTable.orbitBool (2 * G.edges.length) (faceTable G c) d.index i = true
     · right
       let e := (Dart.indexEquiv G).symm ⟨i, hi⟩
       have he : e.index = i := Dart.index_indexEquiv_symm ⟨i, hi⟩
