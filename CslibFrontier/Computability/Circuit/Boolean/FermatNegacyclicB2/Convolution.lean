@@ -11,14 +11,15 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.RingArithmetic
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 import CslibFrontier.Foundations.Algebra.DFT
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
 # Negacyclic Convolution over `ZMod (2 ^ m + 1)` and `ZMod (2 ^ (k + 2))`
 
-This module constructs the two negacyclic convolution legs combined by Garner CRT in each
-Schönhage–Strassen recursive stage:
+This module establishes `B₂` `Synthesis` bounds for the two negacyclic convolution legs
+combined by Garner CRT in each Schönhage–Strassen recursive stage:
 
 1. **Fermat-ring negacyclic FFT (`synthesis_b2_fermatNegacyclicMul`):** radix-2 Cooley–Tukey DFT
    and twisted negacyclic convolution in `ZMod (2 ^ m + 1)` using power-of-2 roots of unity and
@@ -38,12 +39,14 @@ Schönhage–Strassen recursive stage:
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_fermatNegacyclicMul`: `B₂` negacyclic
-  convolution over `ZMod (2 ^ m + 1)` via Cooley–Tukey butterflies.
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_fermatNegacyclicMul`: `B₂`
+  `Synthesis` bound for negacyclic convolution over `ZMod (2 ^ m + 1)` via Cooley–Tukey
+  butterflies.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.toNat_packWords`: radix-`2 ^ s` evaluation of
   `packWords`.
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_modPow2NegacyclicMul`: `B₂` negacyclic
-  convolution modulo `2 ^ (k + 2)` via Kronecker substitution and Karatsuba multiplication.
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_modPow2NegacyclicMul`: `B₂`
+  `Synthesis` bound for negacyclic convolution modulo `2 ^ (k + 2)` via Kronecker substitution
+  and Karatsuba multiplication.
 
 ## Implementation notes
 
@@ -468,28 +471,6 @@ private theorem radixSum_lt (s : ℕ) :
       _ = (2 ^ s - 1) * 2 ^ (m * s) + 2 ^ (m * s) := Nat.add_comm _ _
       _ = 2 ^ ((m + 1) * s) := h3
 
-/-- Bit `j` of `a + 2 ^ k * b` when `a < 2 ^ k` splits cleanly at bit position `k`. -/
-private theorem testBit_add_two_pow_mul {a b k : ℕ} (ha : a < 2 ^ k) (j : ℕ) :
-    (a + 2 ^ k * b).testBit j = if j < k then a.testBit j else b.testBit (j - k) := by
-  simp only [Nat.testBit_eq_decide_div_mod_eq]
-  by_cases hjk : j < k
-  · simp only [hjk, ↓reduceIte]
-    have hpow : 2 ^ k = 2 ^ j * 2 ^ (k - j) := by
-      rw [← pow_add, Nat.add_sub_cancel' hjk.le]
-    have hdiv : (a + 2 ^ k * b) / 2 ^ j = a / 2 ^ j + 2 ^ (k - j) * b := by
-      rw [hpow, mul_assoc, Nat.add_mul_div_left _ _ (Nat.two_pow_pos j)]
-    have heven : 2 ∣ 2 ^ (k - j) * b :=
-      dvd_mul_of_dvd_left (dvd_pow_self 2 (by omega)) b
-    rw [hdiv, Nat.add_mod, Nat.dvd_iff_mod_eq_zero.mp heven, add_zero, Nat.mod_mod]
-  · simp only [hjk, ↓reduceIte]
-    have hkj : k ≤ j := by omega
-    have hpow : 2 ^ j = 2 ^ k * 2 ^ (j - k) := by
-      rw [← pow_add, Nat.add_sub_cancel' hkj]
-    have hdiv : (a + 2 ^ k * b) / 2 ^ j = b / 2 ^ (j - k) := by
-      rw [hpow, ← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ (Nat.two_pow_pos k),
-        Nat.div_eq_of_lt ha, zero_add]
-    rw [hdiv]
-
 /-- Bit `j` of a radix-`2 ^ s` sum reads bit `j % s` of slot `j / s`. -/
 private theorem testBit_radixSum {s : ℕ} (hs : 0 < s) :
     ∀ (m : ℕ) (f : Fin m → ℕ), (∀ i, f i < 2 ^ s) → ∀ j (hj : j < m * s),
@@ -504,7 +485,7 @@ private theorem testBit_radixSum {s : ℕ} (hs : 0 < s) :
         (∑ i : Fin m, f i.castSucc * 2 ^ (i.val * s)) +
           2 ^ (m * s) * f (Fin.last m) := by ring
     simp only [Fin.val_last, Fin.val_castSucc]
-    rw [hdiv_eq, testBit_add_two_pow_mul hlow_lt]
+    rw [hdiv_eq, Nat.testBit_add_two_pow_mul hlow_lt]
     by_cases hjm : j < m * s
     · simp only [hjm, ↓reduceIte]
       have hfin : (⟨j / s, (Nat.div_lt_iff_lt_mul hs).mpr hj⟩ : Fin (m + 1)) =

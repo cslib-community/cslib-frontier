@@ -170,14 +170,14 @@ private theorem WListSpec.entry_inj {n : ℕ} {Wset : Finset (Fin n)} {L : ℕ} 
   · exact absurd h.symm (ne_of_lt (hW.entry_strictMono j.val i.val hgt i.isLt))
 
 private theorem copyRange_framed {w n srcB dstB len : ℕ} {s : Memory.State}
-    (hs : MemReady w n s) (hdisj : srcB + len ≤ dstB)
+    (hs : MemReady w n s) (hdisj : srcB + len ≤ dstB ∨ dstB ≤ srcB)
     (hsrc : srcB + len ≤ octWorkspace n) (hdst : dstB + len ≤ octWorkspace n) :
     Memory.FramedTriple w s (copyRange ((srcB, dstB), len)) (2 * len)
       (Set.Ico dstB (dstB + len)) fun _ t =>
       ∀ i < len, t.mem (dstB + i) = s.mem (srcB + i) :=
   framedTriple_iff_realization.mpr
     ⟨validHistory_copyRange hs hsrc hdst, memoryCost_copyRange_le _ s,
-      ⟨Memory.frontier_le_clientState (w := 0) s _, fun _ _ ha =>
+      ⟨(frontier_copyRange _ s).ge, fun _ _ ha =>
         preservesAt_copyRange ((not_and_or.mp ha).imp not_le.mp not_lt.mp) s⟩,
       (copyRange_spec hdisj s).1⟩
 
@@ -260,7 +260,7 @@ theorem buildWProg_spec {w n m : ℕ} (hm : m < n) {s : Memory.State}
   dsimp only
   refine (oct_call hs (c₂ := 2 * n + 1)
     (copyRange_framed hs (srcB := sepBase n) (dstB := wBase n) (len := n)
-      (by wram_omega) (by wram_omega) (by wram_omega)) (by region_omega)
+      (.inl (by wram_omega)) (by wram_omega) (by wram_omega)) (by region_omega)
     fun _ s1 hs1 hcopy_eq _ => ?_).mono (by omega) fun _ _ => id
   refine Memory.FramedTriple.write_bind_of_mem (c := 2 * n) (by have := hs1.2; wram_omega)
     (by wram_omega) (by region_omega) ?_

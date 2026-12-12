@@ -70,8 +70,8 @@ register_result "bounded-depth-frege-count-two" where
     non-simulation AC⁰-Frege <_{exp} Frege. Paywalled/print-only sources remain unverified."
 
 register_result "bounded-depth-frege-grid-tseitin" where
-  title := "Ben-Sasson exponential AC⁰-Frege lower bounds and Frege separation on 3-CNF and 4-CNF \
-    grid Tseitin"
+  title := "Ben-Sasson stretched-exponential AC⁰-Frege lower bounds and superpolynomial Frege \
+    separation on 3-CNF and 4-CNF grid Tseitin"
   topic := "proof complexity"
   sources := [
     { paper := BenSasson2002, theorem := unverified, locator := unverified },
@@ -83,6 +83,8 @@ register_result "bounded-depth-frege-grid-tseitin" where
     Cslib.Logic.PL.Tseitin.two_pow_le_proofSize_of_grid3Tseitin_dmFrege_refutation,
     Cslib.Logic.PL.Frege.exists_two_pow_le_symbolSize_of_gridTseitin_refutation,
     Cslib.Logic.PL.Frege.exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation,
+    Cslib.Logic.PL.Frege.exists_polynomiallyBounded_frege_gridTseitin,
+    Cslib.Logic.PL.Frege.exists_polynomiallyBounded_frege_grid3Tseitin,
     Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_gridTseitin,
     Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_grid3Tseitin
   ]
@@ -91,9 +93,9 @@ register_result "bounded-depth-frege-grid-tseitin" where
     gridTseitinCNF) and its degree-3 vertex-split grid (3-CNF, grid3TseitinCNF): depth-1 \
     diagonal L-routing reduction from Count₂(2n + 1) yields stretched-exponential lower bounds \
     with exponent 1 / (2 * 4^(d + O(1))) in DMFrege and Hilbert Frege, paired with polynomial \
-    ordinary Frege refutations for the 3-CNF and 4-CNF AC⁰-Frege <_{exp} Frege separations. \
-    Håstad's sharper 1/d exponent via multi-switching is not formalized here; paywalled/print-only \
-    sources remain unverified."
+    ordinary Frege refutations for unconditional 3-CNF and 4-CNF non-polynomial-simulation \
+    separations between AC⁰-Frege and ordinary Frege. Håstad's sharper 1/d exponent via \
+    multi-switching is not formalized here; paywalled/print-only sources remain unverified."
 
 register_result "res-lin-tseitin-and-separations" where
   title := "Res(lin_R) simulation of Resolution, polynomial Res(⊕) Tseitin refutations, and \

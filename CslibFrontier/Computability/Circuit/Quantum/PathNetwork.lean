@@ -9,14 +9,13 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ExplicitTables
+public import CslibFrontier.Foundations.Data.List.LastOccurrence
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.SumIndicator
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.OfFn
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -30,10 +29,10 @@ that every qubit of `S` reads `1`; acceptance is the case `S = [0]`. This is the
 contraction algorithm of [OpenAI2026ETH], Theorem D.1, simulates quantum circuits exactly.
 
 **Occurrences.** The *qubits* of a gate code are its target and then its controls
-(`Cslib.Quantum.PathNetwork.qubits`). Listing them gate by gate numbers the *occurrences*
+(`Cslib.Quantum.GateCode.qubits`). Listing them gate by gate numbers the *occurrences*
 `0, …, N - 1` of qubits in gates (`Cslib.Quantum.PathNetwork.occurrences`); gate `i` owns the
 occurrences from `base gs i` on. The last occurrence of qubit `j` before position `p`
-(`Cslib.Quantum.PathNetwork.lastOcc`) is where the value of `j` entering position `p` was written.
+(`List.lastOcc`) is where the value of `j` entering position `p` was written.
 
 **The network.** It has two *copies*, `c = 0` and `c = 1`, of the circuit. In copy `c`, occurrence
 `u` has the *segment* `c N + u`, with an *out* edge `2 (c N + u)` and a *link* edge
@@ -65,8 +64,7 @@ the Hadamard sign, so that over `ℕ` it can carry `2 ^ P - 1`, which is `-1` mo
 
 ## Main definitions
 
-* `Cslib.Quantum.PathNetwork.qubits`, `Cslib.Quantum.PathNetwork.occurrences`,
-  `Cslib.Quantum.PathNetwork.base`, `Cslib.Quantum.PathNetwork.lastOcc`: occurrences of qubits.
+* `Cslib.Quantum.PathNetwork.occurrences`, `Cslib.Quantum.PathNetwork.base`: occurrences of qubits.
 * `Cslib.Quantum.PathNetwork.gateEntry`: the tensor of a gate.
 * `Cslib.Quantum.PathNetwork.inPort`, `Cslib.Quantum.PathNetwork.gatePorts`,
   `Cslib.Quantum.PathNetwork.inBit`, `Cslib.Quantum.PathNetwork.gateVertex`,
@@ -76,8 +74,6 @@ the Hadamard sign, so that over `ℕ` it can carry `2 ^ P - 1`, which is `-1` mo
 
 ## Main results
 
-* `Cslib.Quantum.PathNetwork.lastOcc_succ`, `Cslib.Quantum.PathNetwork.lastOcc_eq_some`,
-  `Cslib.Quantum.PathNetwork.lastOcc_eq_none`: last occurrences.
 * `Cslib.Quantum.PathNetwork.contraction_network`: with the Hadamard sign `-1`, the contraction
   is the projected gap.
 * `Cslib.Quantum.PathNetwork.network_mapTables`,
@@ -105,22 +101,16 @@ public section
 namespace Cslib.Quantum.PathNetwork
 
 open Cslib.Circuits.Frontier ExplicitTensorNetwork
+open GateCode (qubits)
+open List (lastOcc lastOcc_succ lastOcc_eq_some lastOcc_eq_none lastOcc_eq_some_of)
 
 /-! ### Occurrences -/
-
-/-- The qubits of a gate code: its target, then its controls. -/
-@[expose] def qubits : GateCode → List ℕ
-  | (_, target, controls) => target :: controls
 
 /-- The occurrences of qubits in a list of gate codes, gate by gate. -/
 @[expose] def occurrences (gs : List GateCode) : List ℕ := gs.flatMap qubits
 
 /-- The number of the first occurrence of gate `i`. -/
 @[expose] def base (gs : List GateCode) (i : ℕ) : ℕ := (occurrences (gs.take i)).length
-
-/-- The last occurrence of the qubit `j` before position `p` in the occurrence list `qs`. -/
-@[expose] def lastOcc (qs : List ℕ) (j p : ℕ) : Option ℕ :=
-  (List.range p).reverse.find? fun w => decide (qs.getD w 0 = j)
 
 /-! ### Tensors and vertices -/
 
@@ -132,7 +122,7 @@ variable {R : Type*} [Zero R] [One R]
 the Hadamard gate it is `neg` when the target enters and leaves as one, and `1` otherwise; for a
 classical gate it is `1` when the outputs are the gate applied to the inputs, and `0` otherwise. -/
 @[expose] def gateEntry (neg : R) (g : GateCode) (ins outs : List Bool) : R :=
-  if g.1 then (if ins.headD false && outs.headD false then neg else 1)
+  if g.isHadamard then (if ins.headD false && outs.headD false then neg else 1)
   else if outs = (ins.headD false ^^ ins.tail.all id) :: ins.tail then 1 else 0
 
 /-- The port at which a gate with first occurrence `b` reads the qubit `j` in copy `c`: the link
@@ -285,73 +275,42 @@ private theorem sgn_mul_sum_trajWeight {R : Type*} [CommRing R] (gs : List GateC
       have ht := hlt t List.mem_cons_self
       set b := s.getD t false ^^ cs.all fun c => s.getD c false
       have hentry (ys : List Bool) :
-          gateEntry (-1 : R) (false, t, cs) ((qubits (false, t, cs)).map fun j => s.getD j false)
+          gateEntry (-1 : R) ⟨false, t, cs⟩ ((qubits ⟨false, t, cs⟩).map fun j => s.getD j false)
               ys = if ys = b :: cs.map (fun j => s.getD j false) then 1 else 0 := by
         simp [gateEntry, qubits, List.all_map, b]
-      have hset : setQubits (fun j => s.getD j false) (qubits (false, t, cs))
+      have hset : setQubits (fun j => s.getD j false) (qubits ⟨false, t, cs⟩)
           (b :: cs.map fun j => s.getD j false) = fun j => (s.set t b).getD j false := by
         rw [qubits, setQubits_controls _ _ _ _ (List.nodup_cons.mp hnd).1, getD_set_eq_update s ht]
       simp only [hentry, ite_mul, one_mul, zero_mul]
       rw [Finset.sum_comm, Finset.mul_sum]
-      have hlen' : (qubits (false, t, cs)).length =
+      have hlen' : (qubits ⟨false, t, cs⟩).length =
           (b :: cs.map fun j => s.getD j false).length := by simp [qubits]
       simp_rw [fun zs => sum_ofFn_ite_eq (b :: cs.map fun j => s.getD j false) hlen'.symm
         (fun ys => trajWeight (-1 : R) gs (setQubits (fun j => s.getD j false)
-          (qubits (false, t, cs)) ys) (List.ofFn zs) Φ), hset]
+          (qubits ⟨false, t, cs⟩) ys) (List.ofFn zs) Φ), hset]
       rw [← Finset.mul_sum]
       exact ih (s.set t b) (by simpa using hgs') σ
     · obtain ⟨ht, rfl⟩ := hwf
-      have hsum1 (f : List Bool → R) : ∑ ys : Fin (qubits (true, t, [])).length → Bool,
+      have hsum1 (f : List Bool → R) : ∑ ys : Fin (qubits ⟨true, t, []⟩).length → Bool,
           f (List.ofFn ys) = ∑ c : Bool, f [c] := by
         change ∑ ys : Fin 1 → Bool, f (List.ofFn ys) = _
         rw [← (Equiv.funUnique (Fin 1) Bool).symm.sum_comp]
         rfl
       rw [hsum1 fun ys => ∑ zs : Fin (occurrences gs).length → Bool,
-        gateEntry (-1 : R) (true, t, []) ((qubits (true, t, [])).map fun j => s.getD j false) ys *
-          trajWeight (-1) gs (setQubits (fun j => s.getD j false) (qubits (true, t, [])) ys)
+        gateEntry (-1 : R) ⟨true, t, []⟩ ((qubits ⟨true, t, []⟩).map fun j => s.getD j false) ys *
+          trajWeight (-1) gs (setQubits (fun j => s.getD j false) (qubits ⟨true, t, []⟩) ys)
             (List.ofFn zs) Φ, Finset.mul_sum,
         hadamardCount_cons_true, ← (Fin.consEquiv fun _ => Bool).sum_comp, Fintype.sum_prod_type]
       refine Finset.sum_congr rfl fun c _ => ?_
       simp only [Fin.consEquiv_apply, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ,
         List.foldl_cons, pathStep, List.headD_cons, List.tail_cons]
-      have hentry : gateEntry (-1 : R) (true, t, [])
-          ((qubits (true, t, [])).map fun j => s.getD j false) [c] = sgn (s.getD t false && c) := by
+      have hentry : gateEntry (-1 : R) ⟨true, t, []⟩
+          ((qubits ⟨true, t, []⟩).map fun j => s.getD j false) [c] = sgn (s.getD t false && c) := by
         simp [gateEntry, qubits, sgn]
-      have hset : setQubits (fun j => s.getD j false) (qubits (true, t, [])) [c] =
+      have hset : setQubits (fun j => s.getD j false) (qubits ⟨true, t, []⟩) [c] =
           fun j => (s.set t c).getD j false := (getD_set_eq_update s ht c).symm
       rw [← Finset.mul_sum, hentry, hset, ← mul_assoc, ← sgn_xor]
       exact ih (s.set t c) (by simpa using hgs') (σ ^^ (s.getD t false && c))
-
-/-! ### Last occurrences -/
-
-theorem lastOcc_zero (qs : List ℕ) (j : ℕ) : lastOcc qs j 0 = none := rfl
-
-theorem lastOcc_succ (qs : List ℕ) (j p : ℕ) :
-    lastOcc qs j (p + 1) = if qs.getD p 0 = j then some p else lastOcc qs j p := by
-  unfold lastOcc
-  rw [List.range_succ, List.reverse_append, List.reverse_singleton, List.singleton_append,
-    List.find?_cons]
-  by_cases h : qs.getD p 0 = j <;> simp only [h, decide_true, decide_false, ↓reduceIte]
-
-/-- The last occurrence of `j` before `p` is an occurrence of `j` before `p`, and no later
-occurrence before `p` is one of `j`. -/
-theorem lastOcc_eq_some {qs : List ℕ} {j p w : ℕ} (h : lastOcc qs j p = some w) :
-    w < p ∧ qs.getD w 0 = j ∧ ∀ w', w < w' → w' < p → qs.getD w' 0 ≠ j := by
-  induction p with
-  | zero => simp [lastOcc_zero] at h
-  | succ p ih =>
-    rw [lastOcc_succ] at h
-    split_ifs at h with hp
-    · exact Option.some.inj h ▸ ⟨Nat.lt_succ_self _, hp, fun _ _ _ => by omega⟩
-    · obtain ⟨h1, h2, h3⟩ := ih h
-      refine ⟨by omega, h2, fun w' hw1 hw2 => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hw2 with hw | rfl <;> [exact h3 w' hw1 hw; exact hp]
-
-/-- There is no occurrence of `j` before `p` exactly when no position before `p` holds `j`. -/
-theorem lastOcc_eq_none {qs : List ℕ} {j p : ℕ} :
-    lastOcc qs j p = none ↔ ∀ w < p, qs.getD w 0 ≠ j := by
-  unfold lastOcc
-  simp [List.find?_eq_none]
 
 /-! ### Occurrences of gates -/
 
@@ -630,13 +589,6 @@ private theorem map_pairFun_right {N : ℕ} (a b : Fin N → Bool) :
     have hu : u < N := by simpa using h₁
     simp [pairFun, show N + u < 2 * N by omega]
 
-/-- A well-formed gate code has at most three qubits. -/
-theorem length_qubits_le_three {m : ℕ} {g : GateCode} (h : g.WellFormed m) :
-    (qubits g).length ≤ 3 := by
-  obtain ⟨_ | _, t, cs⟩ := g
-  · simpa [qubits] using Nat.succ_le_succ h.1
-  · simp [qubits, h.2]
-
 /-- The product of the row vertex entries of `network` when edge `e` carries `Z (e / 2)`. -/
 private theorem prod_rowVertices_network {R : Type*} [CommRing R] (S : List ℕ) (X : List Bool)
     (gs : List GateCode) (hgs : ∀ g ∈ gs, (qubits g).length ≤ 3) (Z : ℕ → Bool) :
@@ -700,7 +652,7 @@ theorem contraction_network {R : Type*} [CommRing R] (S : List ℕ) (X : List Bo
       (List.range (occurrences gs).length).map (glueVertex S gs) ++
       [scalarVertex S X gs]).map
     fun v : List ℕ × List R => entry v.2 (v.1.map fun e => Z (e / 2))).prod).trans ?_
-  simp only [prod_rowVertices_network S X gs (fun g hg => length_qubits_le_three (hgs g hg))]
+  simp only [prod_rowVertices_network S X gs (fun g hg => (hgs g hg).length_qubits_le)]
   set N := (occurrences gs).length
   set Xf : ℕ → Bool := fun j => X.getD j false
   have hstep (a b : Fin N → Bool) :
@@ -800,7 +752,7 @@ theorem length_occurrences_le {m : ℕ} {gs : List GateCode} (hgs : ∀ g ∈ gs
   | nil => simp [occurrences]
   | cons g gs ih =>
     rw [occurrences_cons, List.length_append, List.length_cons, Nat.mul_succ, Nat.add_comm _ 3]
-    exact add_le_add (length_qubits_le_three (hgs g List.mem_cons_self))
+    exact add_le_add ((hgs g List.mem_cons_self).length_qubits_le)
       (ih fun _ hg => hgs _ (List.mem_cons_of_mem _ hg))
 
 variable {R : Type*} [Zero R] [One R]
@@ -862,18 +814,6 @@ theorem length_table_network (neg : R) (S : List ℕ) (X : List Bool) {gs : List
   all_goals rfl
 
 /-! ### The bipartition -/
-
-/-- The converse of `lastOcc_eq_some`. -/
-theorem lastOcc_eq_some_of {qs : List ℕ} {j p w : ℕ} (hw : w < p) (hwj : qs.getD w 0 = j)
-    (hnext : ∀ w', w < w' → w' < p → qs.getD w' 0 ≠ j) : lastOcc qs j p = some w := by
-  induction p with
-  | zero => omega
-  | succ p ih =>
-    rw [lastOcc_succ]
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hw with hw' | rfl
-    · rw [ite_eq_right (hnext p hw' (by omega))]
-      exact ih hw' fun w' h1 h2 => hnext w' h1 (by omega)
-    · rw [ite_eq_left hwj]
 
 theorem base_mono (gs : List GateCode) {i i' : ℕ} (h : i ≤ i') : base gs i ≤ base gs i' := by
   unfold base

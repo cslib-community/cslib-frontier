@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.VeriPB
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Completeness
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -125,11 +125,11 @@ noncomputable section
 /-! ### Constraints as inequalities -/
 
 /-- The inequality of a term `a ℓ`: `a` times the literal axiom `ℓ ≥ 0`. -/
-@[expose] def PBConstr.termIneq (t : ℕ × Literal ℕ) : Ineq ℕ := t.1 • t.2.toIneq
+def PBConstr.termIneq (t : ℕ × Literal ℕ) : Ineq ℕ := t.1 • t.2.toIneq
 
 /-- A constraint `∑ aᵢ ℓᵢ ≥ d` as the inequality `∑ aᵢ ℓᵢ ≥ d`, with `ℓᵢ` read as `xᵥ` or
 `1 - xᵥ`. -/
-@[expose] def PBConstr.toIneq (c : PBConstr) : Ineq ℕ := (c.terms.map termIneq).sum + ⟨0, c.degree⟩
+def PBConstr.toIneq (c : PBConstr) : Ineq ℕ := (c.terms.map termIneq).sum + ⟨0, c.degree⟩
 
 theorem PBConstr.coeff_termIneq (t : ℕ × Literal ℕ) :
     (termIneq t).coeff = Finsupp.single (termVar t) (termCoeff t) := by
@@ -235,10 +235,10 @@ theorem PBConstr.exists_derivableInSize_toIneq_iff {F : List PBConstr} {d : PBCo
 namespace PBConstr
 
 /-- The coefficients of a list of terms. -/
-@[expose] def cf (ts : List (ℕ × Literal ℕ)) : ℕ →₀ ℤ :=
+def cf (ts : List (ℕ × Literal ℕ)) : ℕ →₀ ℤ :=
   (ts.map fun t => Finsupp.single (termVar t) (termCoeff t)).sum
 
-@[simp] theorem cf_nil : cf [] = 0 := rfl
+@[simp] theorem cf_nil : cf [] = 0 := by simp [cf]
 
 @[simp] theorem cf_cons (t : ℕ × Literal ℕ) (ts : List (ℕ × Literal ℕ)) :
     cf (t :: ts) = Finsupp.single (termVar t) (termCoeff t) + cf ts := by
@@ -339,13 +339,18 @@ theorem cf_fromLinear (L : List (ℕ × ℤ)) (D : ℤ) :
     obtain ⟨v, c⟩ := e
     rw [List.filterMap_cons]
     rcases entryTerm_cases v c with ⟨h, he⟩ | ⟨h, he⟩ | ⟨rfl, he⟩
-    · rw [he]; simp only [cf_cons, ih, termCoeff, termVar_mk, termPos_mk, List.map_cons,
+    · rw [he]
+      simp only [cf_cons, ih, termCoeff, termVar_mk, termPos_mk, List.map_cons,
         List.sum_cons, ↓reduceIte]
-      congr 2; omega
-    · rw [he]; simp only [cf_cons, ih, termCoeff, termVar_mk, termPos_mk, List.map_cons,
+      congr 2
+      omega
+    · rw [he]
+      simp only [cf_cons, ih, termCoeff, termVar_mk, termPos_mk, List.map_cons,
         List.sum_cons, Bool.false_eq_true, ↓reduceIte]
-      congr 2; omega
-    · rw [he]; simp only [ih, List.map_cons, List.sum_cons, Finsupp.single_zero, zero_add]
+      congr 2
+      omega
+    · rw [he]
+      simp only [ih, List.map_cons, List.sum_cons, Finsupp.single_zero, zero_add]
 
 theorem negSum_fromLinear (L : List (ℕ × ℤ)) (D : ℤ) :
     negSum (fromLinear L D).terms = negMass L := by
@@ -357,9 +362,13 @@ theorem negSum_fromLinear (L : List (ℕ × ℤ)) (D : ℤ) :
     simp only [negMass, List.map_cons, List.sum_cons] at ih ⊢
     rw [List.filterMap_cons]
     rcases entryTerm_cases v c with ⟨h, he⟩ | ⟨h, he⟩ | ⟨rfl, he⟩
-    · rw [he]; simp only [negSum_cons, ih, termPos_mk, ↓reduceIte]; omega
-    · rw [he]; simp only [negSum_cons, ih, termPos_mk, Bool.false_eq_true, ↓reduceIte]
-    · rw [he]; simp only [ih, neg_zero, Int.toNat_zero, zero_add]
+    · rw [he]
+      simp only [negSum_cons, ih, termPos_mk, ↓reduceIte]
+      omega
+    · rw [he]
+      simp only [negSum_cons, ih, termPos_mk, Bool.false_eq_true, ↓reduceIte]
+    · rw [he]
+      simp only [ih, neg_zero, Int.toNat_zero, zero_add]
 
 /-- Normalization keeps the coefficients. -/
 theorem cf_normalize (c : PBConstr) : cf c.normalize.terms = cf c.terms := by
@@ -380,7 +389,10 @@ inequalities. -/
 theorem toIneq_append (c d : PBConstr) :
     (⟨c.terms ++ d.terms, c.degree + d.degree⟩ : PBConstr).toIneq = c.toIneq + d.toIneq := by
   rw [toIneq_eq, toIneq_eq, toIneq_eq]
-  ext <;> simp only [coeff_add, cf_append, bound_add, Nat.cast_add, negSum_append]; ring
+  ext
+  · simp only [coeff_add, cf_append]
+  · simp only [bound_add, Nat.cast_add, negSum_append]
+    ring
 
 /-! ### Coefficients of terms on distinct variables -/
 
@@ -403,7 +415,7 @@ theorem cf_apply_of_nodup {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar)
     rw [List.map_cons, List.nodup_cons] at h
     rcases List.mem_cons.1 ht with rfl | ht
     · simp [cf_cons, cf_apply_of_notMem h.1]
-    · have hne : termVar t' ≠ termVar t := fun he => h.1 (by rw [he]; exact List.mem_map_of_mem ht)
+    · have hne : termVar t' ≠ termVar t := fun he => h.1 (he ▸ List.mem_map_of_mem ht)
       simp [cf_cons, hne, ih h.2 ht]
 
 /-! ### Multiplying the terms of a constraint -/
@@ -463,7 +475,8 @@ theorem ceilDiv_zero_right (a : ℕ) : ceilDiv a 0 = 0 := by
 theorem mul_ceilDiv_lt (a : ℕ) {k : ℕ} (hk : 0 < k) : k * ceilDiv a k < a + k := by
   unfold ceilDiv
   have := Nat.div_mul_le_self (a + k - 1) k
-  rw [Nat.mul_comm]; omega
+  rw [Nat.mul_comm]
+  omega
 
 theorem cf_add_cf_round (k : ℕ) (hk : 0 < k) (ts : List (ℕ × Literal ℕ)) :
     cf ts + cf (ts.map fun t => (k * ceilDiv t.1 k - t.1, t.2)) =
@@ -479,9 +492,15 @@ theorem cf_add_cf_round (k : ℕ) (hk : 0 < k) (ts : List (ℕ × Literal ℕ)) 
         Finsupp.single v ((k : ℤ) • termCoeff (ceilDiv a k, v, b)) := by
       rw [← Finsupp.single_add]
       congr 1
-      cases b <;> simp only [termCoeff, termPos_mk, Bool.false_eq_true, ↓reduceIte, smul_eq_mul] <;>
-        (push_cast [hle]; ring)
-    rw [← this]; abel
+      cases b
+      · simp only [termCoeff, termPos_mk, Bool.false_eq_true, ↓reduceIte, smul_eq_mul]
+        push_cast [hle]
+        ring
+      · simp only [termCoeff, termPos_mk, ↓reduceIte, smul_eq_mul]
+        push_cast [hle]
+        ring
+    rw [← this]
+    abel
 
 theorem negSum_add_negSum_round (k : ℕ) (hk : 0 < k) (ts : List (ℕ × Literal ℕ)) :
     negSum ts + negSum (ts.map fun t => (k * ceilDiv t.1 k - t.1, t.2)) =
@@ -493,12 +512,15 @@ theorem negSum_add_negSum_round (k : ℕ) (hk : 0 < k) (ts : List (ℕ × Litera
     have hle := le_mul_ceilDiv a hk
     simp only [List.map_cons, negSum_cons]
     cases b
-    · simp only [termPos_mk, Bool.false_eq_true, ↓reduceIte, Nat.mul_add, ← ih]; omega
+    · simp only [termPos_mk, Bool.false_eq_true, ↓reduceIte, Nat.mul_add, ← ih]
+      omega
     · simpa only [termPos_mk, ↓reduceIte, zero_add, Nat.mul_add, mul_zero] using ih
 
 theorem filter_not_bne (v : ℕ) (ts : List (ℕ × Literal ℕ)) :
     (ts.filter fun t => !(termVar t != v)) = ts.filter (termVar · == v) := by
-  congr 1; funext t; simp only [bne, Bool.not_not]
+  congr 1
+  funext t
+  simp only [bne, Bool.not_not]
 
 namespace Reach
 
@@ -519,7 +541,9 @@ private theorem bind (h : Reach Γ ls k p)
 /-- New lines on top of `ls`. -/
 private theorem append (new : List (Ineq ℕ)) (h : IsProof Γ (new ++ ls)) (hk : new.length ≤ k)
     (hp : p (new ++ ls)) : Reach Γ ls k p :=
-  ⟨_, h, List.suffix_append new ls, by rw [List.length_append]; omega, hp⟩
+  ⟨_, h, List.suffix_append new ls, by
+    rw [List.length_append]
+    omega, hp⟩
 
 private theorem of_eq (h : Reach Γ ls k (I ∈ ·)) (hIJ : I = J) : Reach Γ ls k (J ∈ ·) := hIJ ▸ h
 
@@ -547,9 +571,11 @@ private theorem negContra (h : IsProof Γ ls) : Reach Γ ls 3 (-Ineq.contra ∈ 
   exact append [_, _, _] h' le_rfl List.mem_cons_self
 
 private theorem div_neg_contra_two : (-Ineq.contra : Ineq ℕ).div 2 = 0 :=
-  Ineq.div_eq_of Nat.zero_lt_two
+  Ineq.div_eq_of
     (by simp only [coeff_neg, coeff_contra, coeff_zero, smul_zero, neg_zero])
-    (by simp only [bound_neg, bound_contra, bound_zero]; decide) (by decide)
+    (by
+      simp only [bound_neg, bound_contra, bound_zero]
+      decide) (by decide)
 
 /-- `0 ≥ 0`, in four lines. -/
 private theorem zero (h : IsProof Γ ls) : Reach Γ ls 4 ((0 : Ineq ℕ) ∈ ·) := by
@@ -596,7 +622,9 @@ private theorem degreeZero (h : IsProof Γ ls) :
         Nat.cast_zero])
   | t :: ts => by
     refine (((degreeZero h ts).bind fun ls₁ h₁ _ hd => (term h₁ t).bind fun ls₂ h₂ hs₂ ht =>
-      (add h₂ ht (hs₂.subset hd)).of_eq ?_).le (by simp only [List.length_cons]; omega))
+      (add h₂ ht (hs₂.subset hd)).of_eq ?_).le (by
+        simp only [List.length_cons]
+        omega))
     simp only [PBConstr.toIneq, List.map_cons, List.sum_cons, add_assoc]
 
 /-- **Normalization**, in at most five lines per term of the normal form, plus five. -/
@@ -656,13 +684,21 @@ private theorem pbDiv (h : IsProof Γ ls) {c : PBConstr} (hc : c.toIneq ∈ ls) 
       (d : ℤ) - k * negSum u := by
     simp only [toIneq_eq, bound_add]
     have : ((negSum ts : ℕ) : ℤ) + negSum E = k * negSum u := mod_cast hns
-    push_cast; linarith
+    push_cast
+    linarith
   have hdiv : ((⟨ts, d⟩ : PBConstr).toIneq + (⟨E, 0⟩ : PBConstr).toIneq).div k =
       (⟨u, ceilDiv d k⟩ : PBConstr).toIneq := by
     have h1 : (d : ℤ) ≤ k * ceilDiv d k := by exact_mod_cast le_mul_ceilDiv d hk
     have h2 : (k : ℤ) * ceilDiv d k < d + k := by exact_mod_cast mul_ceilDiv_lt d hk
-    refine Ineq.div_eq_of hk hcoeff ?_ ?_ <;>
-      (rw [hbound, toIneq_eq]; dsimp only; simp only [mul_sub, mul_one]; linarith)
+    refine Ineq.div_eq_of hcoeff ?_ ?_
+    · rw [hbound, toIneq_eq]
+      dsimp only
+      simp only [mul_sub]
+      linarith
+    · rw [hbound, toIneq_eq]
+      dsimp only
+      simp only [mul_sub]
+      linarith
   have hlen : E.length = ts.length := List.length_map _
   refine ((degreeZero h₁ E).bind fun ls₂ h₂ hs₂ hE => (add h₂ (hs₂.subset hn) hE).bind
     fun ls₃ h₃ _ hsum => (div h₃ hk (fun v => ?_) hsum).bind fun ls₄ h₄ _ hq =>
@@ -694,10 +730,13 @@ private theorem pbWeaken (h : IsProof Γ ls) {c : PBConstr} (hc : c.toIneq ∈ l
   by_cases hd : coeffSum rem ≤ d
   · refine ((degreeZero h₁ (rem.map fun t => (t.1, Std.Sat.Literal.negate t.2))).bind
       fun ls₂ h₂ hs₂ hE => (add h₂ (hs₂.subset hn) hE).of_eq ?_).le
-      (by simp only [List.length_map]; omega)
+      (by
+        simp only [List.length_map]
+        omega)
     rw [toIneq_eq, toIneq_eq, toIneq_eq]
     refine Ineq.ext ?_ ?_
-    · simp only [coeff_add, cf_map_negate, ← hcf, rem, rest]; abel
+    · simp only [coeff_add, cf_map_negate, ← hcf, rem, rest]
+      abel
     · simp only [bound_add, rem, rest] at hneg hd ⊢
       omega
   · rw [Nat.sub_eq_zero_of_le (le_of_not_ge hd)]
@@ -711,7 +750,9 @@ private theorem contra (h : IsProof Γ ls) {c : PBConstr} (hc : c.toIneq ∈ ls)
   unfold IsContradiction at hcon
   refine ((degreeZero h (c.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2))).bind
     fun ls₁ h₁ hs₁ hE => (add h₁ (hs₁.subset hc) hE).bind fun ls₂ h₂ _ hs =>
-      lower h₂ hs ?_ ?_).le (by simp only [List.length_map]; omega)
+      lower h₂ hs ?_ ?_).le (by
+        simp only [List.length_map]
+        omega)
   · rw [toIneq_eq, toIneq_eq]
     simp only [coeff_add, cf_map_negate, add_neg_cancel, coeff_contra]
   · rw [toIneq_eq, toIneq_eq]
@@ -816,7 +857,9 @@ private theorem polEval_reach {S : Finset ℕ} {db : List (ℕ × PBConstr)} :
         have hf : Fits S (c₁.add c₂) := fits_normalize fun t ht => by
           rcases List.mem_append.1 ht with ht | ht
           exacts [hst.2.1.2.1 t ht, hst.1.2.1 t ht]
-        exact step (by have := hf.2; omega) (Reach.pbAdd hls hst.2.1.1 hst.1.1) hf hst.2.2 h
+        exact step (by
+          have := hf.2
+          omega) (Reach.pbAdd hls hst.2.1.1 hst.1.1) hf hst.2.2 h
     | mul k =>
       match k, st, h with
       | k + 1, c :: st, h =>
@@ -824,8 +867,9 @@ private theorem polEval_reach {S : Finset ℕ} {db : List (ℕ × PBConstr)} :
         have hf : Fits S (c.mul (k + 1)) := fits_normalize fun t ht => by
           obtain ⟨t', ht', rfl⟩ := List.mem_map.1 ht
           exact hst.1.2.1 t' ht'
-        exact step (by have := hf.2; omega) (Reach.pbMul hls hst.1.1 (by omega : 0 < k + 1)) hf
-          hst.2 h
+        exact step (by
+          have := hf.2
+          omega) (Reach.pbMul hls hst.1.1 (by omega : 0 < k + 1)) hf hst.2 h
     | div k =>
       match k, st, h with
       | k + 1, c :: st, h =>
@@ -834,8 +878,10 @@ private theorem polEval_reach {S : Finset ℕ} {db : List (ℕ × PBConstr)} :
         have hf : Fits S (c.div (k + 1)) := fits_normalize fun t ht => by
           obtain ⟨t', ht', rfl⟩ := List.mem_map.1 ht
           exact hn.1 t' ht'
-        exact step (by have := hf.2; have := hn.2; omega)
-          (Reach.pbDiv hls hst.1.1 (by omega : 0 < k + 1)) hf hst.2 h
+        exact step (by
+          have := hf.2
+          have := hn.2
+          omega) (Reach.pbDiv hls hst.1.1 (by omega : 0 < k + 1)) hf hst.2 h
     | weaken v =>
       match st, h with
       | c :: st, h =>
@@ -843,7 +889,10 @@ private theorem polEval_reach {S : Finset ℕ} {db : List (ℕ × PBConstr)} :
         have hn := hfits hst.1.2
         have hf : Fits S (c.weaken v) :=
           fits_normalize fun t ht => hn.1 t (List.mem_of_mem_filter ht)
-        exact step (by have := hf.2; have := hn.2; omega) (Reach.pbWeaken hls hst.1.1 v) hf hst.2 h
+        exact step (by
+          have := hf.2
+          have := hn.2
+          omega) (Reach.pbWeaken hls hst.1.1 v) hf hst.2 h
 
 /-- **The steps derive the database**, in at most `16 (|S| + 1)` lines per operation. -/
 private theorem runSteps_reach {S : Finset ℕ} :
@@ -897,7 +946,9 @@ private theorem reach_normalize_hyps {S : Finset ℕ} :
   | c :: F, hΓ, hS, ls, hls => by
     have hf := fits_normalize (hS c List.mem_cons_self)
     refine (((Reach.hyp hls (hΓ c List.mem_cons_self)).bind fun ls₁ h₁ _ hc₁ =>
-      ((Reach.normalize h₁ hc₁).le (k' := 5 * S.card + 5) (by have := hf.2; omega)).bind
+      ((Reach.normalize h₁ hc₁).le (k' := 5 * S.card + 5) (by
+        have := hf.2
+        omega)).bind
         fun ls₂ h₂ _ hc₂ =>
           (reach_normalize_hyps F (fun d hd => hΓ d (List.mem_cons_of_mem _ hd))
             (fun d hd => hS d (List.mem_cons_of_mem _ hd)) h₂).bind (k' := 0)
@@ -933,7 +984,9 @@ theorem refutableInSize_of_check {F : List PBConstr} {P : Proof} {S : Finset ℕ
           obtain ⟨⟨c, i⟩, hci, rfl⟩ := List.mem_map.mp he
           exact hF₁ c (List.fst_mem_of_mem_zipIdx hci)) hrun).bind (k' := 5 * S.card + 10)
           fun ls₂ h₂ _ hdb => (Reach.contra h₂ (hdb e he').1 (of_decide_eq_true hcon)).le
-            (by have := (hdb e he').2.2; omega)
+            (by
+              have := (hdb e he').2.2
+              omega)
     refine ⟨ls, hls, hcontra, hlen.trans ?_⟩
     generalize hB : 16 * (S.card + 1) = B at *
     have h1 : (5 * S.card + 6) * F.length ≤ B * F.length := Nat.mul_le_mul_right _ (by omega)

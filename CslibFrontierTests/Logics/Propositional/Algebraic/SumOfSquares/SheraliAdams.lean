@@ -142,16 +142,63 @@ example :
         · simp only [hz, ↓reduceIte]
           refine Finset.sum_eq_zero fun y hy => ite_eq_right fun h => hz <| funext fun u => ?_
           rw [← (Finset.mem_filter.1 hy).2 u, h]
-      term_nonneg := fun pos neg _ factor hf _ => by
+      ineq_nonneg := fun pos neg _ f hf _ => by
         rw [hmap, AlgHom.toLinearMap_apply, map_mul, SheraliAdams.juntaPoly_def, map_mul,
           map_prod, map_prod]
         refine mul_nonneg (mul_nonneg (Finset.prod_nonneg fun _ _ => by simp)
           (Finset.prod_nonneg fun _ _ => by simp)) ?_
-        cases factor with
-        | none => simp
-        | some f =>
-          rcases SOS.Psatz.mem_boxIneqs.mp (hf f rfl) with ⟨v, rfl⟩ | ⟨v, rfl⟩ <;> simp }
+        rcases SOS.Psatz.mem_boxIneqs.mp hf with ⟨v, rfl⟩ | ⟨v, rfl⟩ <;> simp }
   exact ⟨μ, μ.toPseudoExpectation.map_one, μ.toPseudoExpectation.not_refutableInDegree⟩
+
+/-- Uniform `0/1` distribution on `Fin 2` over `ℚ` with empty constraint set `I = ∅` needs only
+`prob_nonneg`, `sum_prob_eq_one`, and `consistent` (`ineq_nonneg` is vacuous); its
+`multilinearMomentMap` matches `μ.prob` on non-trivial mixed juntas. -/
+example :
+    ∃ μ : SheraliAdams.LocalDistribution (∅ : Set (MvPolynomial (Fin 2) ℚ)) 2,
+      μ.toPseudoExpectation.toLinearMap (SheraliAdams.juntaPoly {0} {1}) = (1 / 4 : ℚ) ∧
+      ¬ SheraliAdams.RefutableInDegree (∅ : Set (MvPolynomial (Fin 2) ℚ))
+        (SOS.Psatz.booleanAxioms (Fin 2) ℚ) 2 := by
+  let prob : ∀ U : Finset (Fin 2), #U ≤ 2 → (↥U → Bool) → ℚ :=
+    fun U _ _ => (2 ^ #U : ℚ)⁻¹
+  let μ : SheraliAdams.LocalDistribution (∅ : Set (MvPolynomial (Fin 2) ℚ)) 2 :=
+    { prob := prob
+      prob_nonneg := fun _ _ _ => by dsimp only [prob]; positivity
+      sum_prob_eq_one := fun U _ => by
+        dsimp only [prob]
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_coe,
+          Fintype.card_bool, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, mul_inv_cancel₀]
+        positivity
+      consistent := fun {U V} _ _ hUV z => by
+        dsimp only [prob]
+        have hsub : U.card ≤ V.card := Finset.card_le_card hUV
+        have hfib : (Finset.univ.filter fun y : ↥V → Bool =>
+              ∀ u : ↥U, y ⟨u.val, hUV u.property⟩ = z u).card =
+            2 ^ (V.card - U.card) := by
+          let e : ↥(Finset.univ.filter fun y : ↥V → Bool =>
+                ∀ u : ↥U, y ⟨u.val, hUV u.property⟩ = z u) ≃
+              (↥(V \ U) → Bool) :=
+            { toFun := fun y v => y.val ⟨v.val, Finset.sdiff_subset v.property⟩
+              invFun := fun g =>
+                ⟨fun v => if hv : v.val ∈ U then z ⟨v.val, hv⟩ else
+                    g ⟨v.val, Finset.mem_sdiff.2 ⟨v.property, hv⟩⟩,
+                  Finset.mem_filter.2 ⟨Finset.mem_univ _, fun u => by simp [u.property]⟩⟩
+              left_inv := fun y => Subtype.ext (funext fun v => by
+                by_cases hv : v.val ∈ U
+                · simpa [hv] using ((Finset.mem_filter.1 y.property).2 ⟨v.val, hv⟩).symm
+                · simp [hv])
+              right_inv := fun g => funext fun v => by
+                simp [(Finset.mem_sdiff.1 v.property).2] }
+          rw [← Fintype.card_coe, Fintype.card_congr e, Fintype.card_fun, Fintype.card_coe,
+            Fintype.card_bool, Finset.card_sdiff_of_subset hUV]
+        rw [Finset.sum_const, hfib, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
+        field_simp
+        rw [← pow_add, Nat.sub_add_cancel hsub]
+      ineq_nonneg := fun _ _ _ _ hf => False.elim hf }
+  refine ⟨μ, ?_, μ.toPseudoExpectation.not_refutableInDegree⟩
+  rw [μ.toPseudoExpectation_toLinearMap,
+    μ.multilinearMomentMap_juntaPoly (by decide) (by decide)]
+  have hcard2 : #({0} ∪ {1} : Finset (Fin 2)) = 2 := by decide
+  norm_num [μ, prob, hcard2]
 
 /-! ### CNF resolution width simulation, `SA ≤ Psatz`, and completeness -/
 
@@ -650,13 +697,15 @@ example :
       (xorCNF H b).length = 4 * (2 ^ 48 + 1) ∧
       ¬ (xorCNF H b).Satisfiable ∧
       (¬ ∃ a : Fin (2 ^ 48) → Bool, (xorParitySystem H b).Holds a) ∧
-      NS.RefutableInDegree
-        ((xorCNF H b).toBoolPolys (ZMod 2) ++ boolAxioms (Fin (2 ^ 48)) (ZMod 2)) 3 ∧
-      NS.RefutableInSize
-        ((xorCNF H b).toBoolPolys (ZMod 2) ++ boolAxioms (Fin (2 ^ 48)) (ZMod 2))
-        (32 * (2 ^ 48 + 1)) ∧
-      PC.RefutableInDegree
-        ((xorCNF H b).toBoolPolys (ZMod 2) ++ boolAxioms (Fin (2 ^ 48)) (ZMod 2)) 3 ∧
+      (∃ P,
+        NS.IsProof ((xorCNF H b).toBoolPolys (ZMod 2) ++ boolAxioms (Fin (2 ^ 48)) (ZMod 2)) P 1 ∧
+        NS.degree ((xorCNF H b).toBoolPolys (ZMod 2) ++ boolAxioms (Fin (2 ^ 48)) (ZMod 2)) P ≤ 3 ∧
+        NS.size ((xorCNF H b).toBoolPolys (ZMod 2) ++ boolAxioms (Fin (2 ^ 48)) (ZMod 2)) P ≤
+          32 * (2 ^ 48 + 1)) ∧
+      (∃ ls,
+        PC.IsProof ((xorCNF H b).toBoolPolys (ZMod 2) ++ boolAxioms (Fin (2 ^ 48)) (ZMod 2)) ls ∧
+        1 ∈ ls ∧ PC.degree ls ≤ 3 ∧
+        PC.size ls ≤ (32 * (2 ^ 48 + 1)) ^ 2 + 4 * (32 * (2 ^ 48 + 1))) ∧
       ¬ SOS.RefutableInDegree ((xorParitySystem H b).toPolys ℝ) 4 ∧
       ¬ SOS.Psatz.RefutableInDegree
           (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin (2 ^ 48)) ℚ))
@@ -665,8 +714,10 @@ example :
     exists_unsat_rhs_of_lt (by decide : 3 < 4) (fun _ : Fin 4 => ({0, 1, 2} : Finset (Fin 3)))
   obtain ⟨H, b, hk, hlen, -, hφ_unsat, hP_unsat, hns, hpc, hsos, hpsatz⟩ :=
     exists_threeXOR_ns_pc_vs_sos_separation (2 ^ 48) le_rfl
-  exact ⟨⟨b₀, hunsat₀⟩, H, b, hk, hlen, hφ_unsat, hP_unsat, (hns (ZMod 2)).1, (hns (ZMod 2)).2,
-    (hpc (ZMod 2)).1, hsos ℝ, hpsatz ℚ⟩
+  obtain ⟨Q, hQ, hQdeg, hQsz⟩ := hns (ZMod 2)
+  obtain ⟨ls, hls, h1, hls_deg, hls_sz⟩ := hpc (ZMod 2)
+  exact ⟨⟨b₀, hunsat₀⟩, H, b, hk, hlen, hφ_unsat, hP_unsat,
+    ⟨Q, hQ, hQdeg, hQsz⟩, ⟨ls, hls, h1, hls_deg, hls_sz⟩, hsos ℝ, hpsatz ℚ⟩
 
 end CslibFrontierTests.ThreeXORSeparation
 end

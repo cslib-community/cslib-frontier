@@ -217,6 +217,13 @@ theorem not_readsWidth_inEpochOpCode : ¬inEpochOpCode.ReadsWidth := by
   simp [inEpochOpCode, RCode.ReadsWidth, Op.ReadsWidth, not_readsWidth_inEpochQueryCode,
     not_readsWidth_inEpochInsertCode, not_readsWidth_inEpochDeleteCode]
 
+/-- `inEpochOpCode` contains no `RCode.rand` instructions. -/
+theorem isRandFree_inEpochOpCode : inEpochOpCode.IsRandFree := by
+  simp [inEpochOpCode, inEpochQueryCode, inEpochInsertCode, inEpochInsertMissTailCode,
+    inEpochDeleteCode, inEpochDeleteHitTailCode, RCode.IsRandFree, isRandFree_loadAtOffCode,
+    isRandFree_storeAtOffCode, isRandFree_loadActiveCtxCode, isRandFree_evalKeyHashCode,
+    growZeroCode_isRandFree, shrinkCode_isRandFree]
+
 
 /-! ## Section 3: Shared Active-Epoch Register, Witness, and Header-Update Helpers -/
 
@@ -518,7 +525,7 @@ private def ActiveOpPost {U : ℕ} (V w N n_init base L_peak : ℕ)
     steps + inEpochPotential U w N base y ≤
       inEpochPotential U w N base x + (inEpochBaseCharge - 10) +
         (12 * inEpochFactor) *
-          probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2
+          probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
             (Dictionary.dom s_abs) (opKey o)
 
 
@@ -1189,7 +1196,7 @@ theorem inEpochOpCode_active_demonicExec {U V w N n n_init base : ℕ}
       steps + inEpochPotential U w N base y ≤
         inEpochPotential U w N base x + inEpochBaseCharge +
           (12 * inEpochFactor) *
-            probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2
+            probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
               (Dictionary.dom s_abs) (opKey o) := by
   intro s_abs' n'
   have hL : x.frontier ≤ base + inEpochPeakWords V w N n s_abs o := by
@@ -1382,7 +1389,7 @@ theorem inEpochOpCode_expected_amortized {U V w N n n_init base : ℕ}
         ((stepsOf θ + inEpochPotential U w N base (yOf θ) : ℕ) : ℝ≥0∞) ≤
           (inEpochPotential U w N base (xOf θ) : ℝ≥0∞) +
             ((12 * inEpochFactor : ℝ≥0∞) *
-              (probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2
+              (probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
                 (Dictionary.dom s_abs) (opKey o) : ℝ≥0∞) +
               (inEpochBaseCharge : ℝ≥0∞)) := fun θ _ => by
       obtain ⟨_, _, _, _, _, _, _, hle⟩ := hspec θ
@@ -1393,13 +1400,13 @@ theorem inEpochOpCode_expected_amortized {U V w N n n_init base : ℕ}
     calc (∑' θ, μ θ * ((stepsOf θ + inEpochPotential U w N base (yOf θ) : ℕ) : ℝ≥0∞))
         ≤ ∑' θ, μ θ * ((inEpochPotential U w N base (xOf θ) : ℝ≥0∞) +
             ((12 * inEpochFactor : ℝ≥0∞) *
-              (probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2
+              (probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
                 (Dictionary.dom s_abs) (opKey o) : ℝ≥0∞) +
               (inEpochBaseCharge : ℝ≥0∞))) :=
           Cslib.Probability.PMF.tsum_mul_mono_support μ hpt
       _ = (∑' θ, μ θ * (inEpochPotential U w N base (xOf θ) : ℝ≥0∞)) +
             ((12 * inEpochFactor : ℝ≥0∞) *
-              (∑' θ, μ θ * (probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2
+              (∑' θ, μ θ * (probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
                 (Dictionary.dom s_abs) (opKey o) : ℝ≥0∞)) +
               (inEpochBaseCharge : ℝ≥0∞)) := by
           simp only [mul_add _ (inEpochPotential U w N base (xOf _) : ℝ≥0∞),

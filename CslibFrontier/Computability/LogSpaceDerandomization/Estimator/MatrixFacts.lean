@@ -245,7 +245,7 @@ theorem narrowLaw {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Val
         HP.R / rate τ.stage := (Nat.cast_le.2 hsub).trans hc
     calc _ ≤ 32 * rate τ.stage * (HP.R / rate τ.stage) :=
           mul_le_mul_of_nonneg_left hsub' (by positivity)
-      _ = 32 * HP.R := by field_simp
+      _ = 32 * HP.R := by rw [mul_assoc, mul_div_cancel₀ _ hf.ne']
 
 /-- **The value of a narrow task**: it is the next correction. -/
 theorem narrow_value {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Valid HP.k) {n : ℕ}
@@ -267,5 +267,15 @@ theorem narrow_value {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.
   | bin => simp [RowTask.detectors] at hn
   | copyBin j => simp [RowTask.detectors] at hn
   | score i => simp [RowTask.detectors] at hn
+
+/-- The value of the final correction task is the final correction `B.corrE P τ.stage HP.k`. -/
+theorem narrow_value_corr_last {τ : RowTask P HP} (h : B.Fits Hz τ.stage)
+    (hk : τ.kind = .corr (HP.k - 1)) (x z : ZMod P) :
+    rate τ.stage * HP.toHierarchyParams.atomCutoff (τ.matrix B x z / rate τ.stage) *
+      HP.γ (B.detMax P τ.stage HP.k z) = B.corrE P τ.stage HP.k x z := by
+  have hv : τ.kind.Valid HP.k := hk ▸ Nat.sub_lt HP.k_pos one_pos
+  have hm : τ.detectors = some HP.k := by simp [RowTask.detectors, hk]
+  refine (narrow_value h hv hm x z).trans ?_
+  simp only [hk, RowKind.leftMatrix, Nat.sub_add_cancel HP.k_pos]
 
 end Matrix.HierarchyParams.H4RankEnvironment

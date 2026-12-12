@@ -111,7 +111,7 @@ private theorem tables_transport {d lo hi pre : ℕ} {m m' : ℕ → ℕ} {K : �
     (h : ∀ k, K k → ∃ fn, HoldsTrie m lo d (m (pre + k)) fn ∧ Q k fn) :
     ∀ k, K k → ∃ fn, HoldsTrie m' hi d (m' (pre + k)) fn ∧ Q k fn := fun k hk => by
   obtain ⟨fn, htr, hq⟩ := h k hk
-  exact ⟨fn, by rw [hm _ (hK k hk)]; exact (htr.congr_below hm).mono_bound hhi, hq⟩
+  exact ⟨fn, by rw [hm _ (hK k hk)]; exact (htr.congr_below fun _ _ => hm _).mono_bound hhi, hq⟩
 
 theorem exec_runTransformTriple {w d domPtr free rootF rootG preFs preGs preHs cutoff W : ℕ}
     {dom : List (Finset (Fin d))} {P_low : Finset (Fin d) → Prop}
@@ -221,7 +221,7 @@ theorem exec_runTransformTriple {w d domPtr free rootF rootG preFs preGs preHs c
         (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
         (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by omega)
         hnd (hdom_of below₂) (by omega) hdom_closed
-        ((htrieG.congr_below below₂).mono_bound (by omega)) (fun X _ => hg_eq X)
+        ((htrieG.congr_below fun _ _ => below₂ _).mono_bound (by omega)) (fun X _ => hg_eq X)
         (fun hpos => by
           obtain ⟨-, hpg, -, -, hfbG, -⟩ := hfb_valid hpos
           exact ⟨by omega, tables_transport below₂ (by omega) (fun k hk => by omega) hfbG⟩)
