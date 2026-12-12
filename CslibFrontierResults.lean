@@ -320,7 +320,6 @@ import CslibFrontierResults.Entries.AGMIntegral
 import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.SelfReducibilityAmplification
 import CslibFrontierResults.Entries.CaiParityCorrelation
-import CslibFrontierResults.Entries.OmegaLanguages
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.AC0ShortPointList
 import CslibFrontierResults.Entries.ProtocolBalancing
