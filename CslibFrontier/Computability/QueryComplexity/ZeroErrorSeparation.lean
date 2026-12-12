@@ -10,10 +10,16 @@ module
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Randomized
 public import CslibFrontier.Computability.QueryComplexity.PointerFunction
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
+import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
+import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Probability.UniformOrder
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Fintype.CardEmbedding
+import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -27,23 +33,28 @@ Building on the direct-pointer (fan-out) `m × (m + 1)` pointer function `pointe
 `D(pointerFn m) ≥ m * (m + 3) / 2` and `C(pointerFn m) ≤ 2 * (m + 1) * cellBits m`), this module
 constructs explicit bounded-error (one-sided) and zero-error randomized decision trees and proves:
 
-1. **Near-linear one-sided bounded-error randomized upper bound (`R_{1/3} ≤ R_{1/4}`):**
+1. **Near-linear one-sided bounded-error randomized upper bound (`R_ε` for `ε ≥ 1 / 4`):**
    Maintaining an active column set `A` of size `k = r + 2`, the Monte Carlo algorithm
    (`mcPointerAlg`) samples `⌈m / (r + 1)⌉ * (⌊log₂ (m + 1)⌋ + 3)` uniformly random rows of the
    minimum active column `a = min A`. Whenever `a` is the unique valid column `j*`, each probe hits
    `A \ {j*}` with probability `(r + 1) / m` and eliminates a non-valid column; otherwise no valid
    column can ever be eliminated. After `m` elimination rounds, a single deterministic verification
    checks the surviving column, giving zero false positives
-   (`Cslib.QueryComplexity.mcPointerAlg_errorProb_eq_zero_of_false`) and worst-case error at most
-   `m * 2 ^ (-(⌊log₂ (m + 1)⌋ + 3)) ≤ 1 / 4` (`Cslib.QueryComplexity.mcPointerAlg_computes`,
-   `Cslib.QueryComplexity.randomizedComplexity_pointerFn_le`).
-2. **Near-quadratic `D = Ω̃(R_{1/3}²)` separation**
+   (`Cslib.QueryComplexity.mcPointerAlg_errorProb_eq_zero_of_false`), worst-case error at most
+   `m * 2 ^ (-(⌊log₂ (m + 1)⌋ + 3)) ≤ 1 / 4` (`Cslib.QueryComplexity.mcPointerAlg_computes`),
+   depth `O(m log³ m)` (`Cslib.QueryComplexity.depth_mcPointerAlg_le`), and the corresponding upper
+   bound on `R_ε(pointerFn m)` for every `ε ≥ 1 / 4`
+   (`Cslib.QueryComplexity.randomizedComplexity_pointerFn_le`).
+2. **Near-quadratic one-sided `R₁ = Õ(√D)` and `D = Ω̃(R_ε²)` separation**
    [MukhopadhyaySanyal2015] [GoosPitassiWatson2018] [AmbainisBalodisBelovsLeeSanthaSmotrovs2017]:
    For every exponent `α > 1 / 2`, eventually (`∀ᶠ m in Filter.atTop`)
-   `(R_{1/3}(pointerFn m) : ℝ) < (D(pointerFn m) : ℝ) ^ α`
+   `((mcPointerAlg m).depth : ℝ) < (D(pointerFn m) : ℝ) ^ α`
+   (`Cslib.QueryComplexity.eventually_depth_mcPointerAlg_lt_complexity_rpow`), and hence
+   `(R_ε(pointerFn m) : ℝ) < (D(pointerFn m) : ℝ) ^ α` for every `ε ≥ 1 / 4`
    (`Cslib.QueryComplexity.eventually_randomizedComplexity_lt_complexity_rpow`). Because
-   `mcPointerAlg` has zero false positives, this achieves the same `R₁ = Õ(√D)` bound as
-   [MukhopadhyaySanyal2015] on the fan-out pointer function `pointerFn m`.
+   `mcPointerAlg m` has zero false positives and error at most `1 / 4`, this formally witnesses the
+   one-sided `R₁ = Õ(√D)` separation of [MukhopadhyaySanyal2015] on the fan-out pointer function
+   `pointerFn m`.
 3. **Zero-error Las Vegas upper bound (`R₀(pointerFn m) = O(m^{3/2} log m) = Õ(D^{3/4})`):**
    Working on the direct-pointer (fan-out) `m × (m + 1)` variant `pointerFn m` (rather than the
    sequential pointer-chain variant of [MukhopadhyaySanyal2015]), in each elimination round
@@ -59,16 +70,14 @@ constructs explicit bounded-error (one-sided) and zero-error randomized decision
 4. **Formal refutation of the Saks–Wigderson (1986) conjecture**
    [SaksWigderson1986] [MukhopadhyaySanyal2015] [AmbainisBalodisBelovsLeeSanthaSmotrovs2017]:
    Since `3 / 4 = 0.75 < log₂ ((1 + √33) / 4) ≈ 0.7537`
-   (`Cslib.QueryComplexity.three_quarters_lt_logb_directionalRate`), `pointerFn m` eventually beats
-   the Saks–Wigderson NAND-tree exponent `Real.logb 2 NandTree.directionalRate` by any constant
-   factor `c > 0`
-   (`Cslib.QueryComplexity.eventually_zeroErrorComplexity_lt_mul_rpow_directionalRate`,
-   `Cslib.QueryComplexity.not_saksWigderson_conjecture`).
+   (`Cslib.QueryComplexity.NandTree.three_quarters_lt_logb_directionalRate`), `pointerFn m`
+   eventually beats the Saks–Wigderson NAND-tree exponent `Real.logb 2 NandTree.directionalRate` by
+   any constant factor `c > 0`, yielding `Cslib.QueryComplexity.not_saksWigderson_conjecture`.
 
 ## Main definitions
 
 * `Cslib.QueryComplexity.mcPointerAlg`: one-sided bounded-error Monte Carlo randomized decision
-  tree for `pointerFn m` (`m ≥ 1`).
+  tree for `pointerFn m`.
 * `Cslib.QueryComplexity.lvPointerAlg`: zero-error Las Vegas randomized decision tree for the
   direct-pointer (fan-out) grid function `pointerFn m`.
 
@@ -77,12 +86,14 @@ constructs explicit bounded-error (one-sided) and zero-error randomized decision
 * `Cslib.QueryComplexity.mcPointerAlg_errorProb_eq_zero_of_false`,
   `Cslib.QueryComplexity.mcPointerAlg_computes`,
   `Cslib.QueryComplexity.depth_mcPointerAlg_le`:
-  `mcPointerAlg m hm` has zero false positives, computes `pointerFn m` with error at most `1 / 4`,
+  `mcPointerAlg m` has zero false positives, computes `pointerFn m` with error at most `1 / 4`,
   and has depth `O(m log³ m)`.
 * `Cslib.QueryComplexity.randomizedComplexity_pointerFn_le`:
-  explicit `O(m log³ m)` upper bound on `R_{1/3}(pointerFn m)`.
-* `Cslib.QueryComplexity.eventually_randomizedComplexity_lt_complexity_rpow`:
-  near-quadratic separation `∀ α > 1 / 2, ∀ᶠ m, (R_{1/3}(pointerFn m) : ℝ) < D(pointerFn m) ^ α`.
+  explicit `O(m log³ m)` upper bound on `R_ε(pointerFn m)` for `ε ≥ 1 / 4`.
+* `Cslib.QueryComplexity.eventually_depth_mcPointerAlg_lt_complexity_rpow`,
+  `Cslib.QueryComplexity.eventually_randomizedComplexity_lt_complexity_rpow`:
+  near-quadratic one-sided and bounded-error separations `∀ α > 1 / 2, ∀ᶠ m, (mcPointerAlg m).depth
+  < D(pointerFn m) ^ α` and `(R_ε(pointerFn m) : ℝ) < D(pointerFn m) ^ α` (`ε ≥ 1 / 4`).
 * `Cslib.QueryComplexity.lvPointerAlg_computes`,
   `Cslib.QueryComplexity.expectedCost_lvPointerAlg_le`:
   `lvPointerAlg m` computes `pointerFn m` with zero error (`Computes 0`) and expected query cost
@@ -91,10 +102,7 @@ constructs explicit bounded-error (one-sided) and zero-error randomized decision
   explicit `O(m^{3/2} log m)` upper bound on `R₀(pointerFn m)`.
 * `Cslib.QueryComplexity.eventually_zeroErrorComplexity_lt_mul_complexity_rpow`:
   `∀ α > 3 / 4, ∀ c > 0, ∀ᶠ m, R₀(pointerFn m) < c * D(pointerFn m) ^ α`.
-* `Cslib.QueryComplexity.three_quarters_lt_logb_directionalRate`:
-  `3 / 4 < Real.logb 2 NandTree.directionalRate`.
-* `Cslib.QueryComplexity.eventually_zeroErrorComplexity_lt_mul_rpow_directionalRate`,
-  `Cslib.QueryComplexity.not_saksWigderson_conjecture`:
+* `Cslib.QueryComplexity.not_saksWigderson_conjecture`:
   formal refutation of the Saks–Wigderson (1986) conjecture.
 
 ## References
@@ -114,7 +122,7 @@ public section
 namespace Cslib.QueryComplexity
 
 open Finset BitString DecisionTree RandomizedDecisionTree
-open scoped BigOperators NNReal
+open scoped BigOperators Nat NNReal
 
 /-! ### Shared cell-reading, column-verification, and row-probing decision trees -/
 
@@ -346,7 +354,7 @@ private theorem probeRowTree_isInl_of_stop {m : ℕ} {A seen : Finset (Fin (m + 
 
 end CellPrimitives
 
-/-! ### Part A: Bounded-error Monte Carlo algorithm (`R_{1/3} = O(m log³ m)`, `D = Ω̃(R_{1/3}²)`) -/
+/-! ### Part A: Bounded-error Monte Carlo algorithm (`R_ε = O(m log³ m)`, `D = Ω̃(R_ε²)`) -/
 
 section MonteCarlo
 
@@ -381,15 +389,17 @@ private instance instFintypeMCCoins (m : ℕ) : (r : ℕ) → Fintype (MCCoins m
     letI := instFintypeMCCoins m r
     inferInstanceAs (Fintype ((Fin (mcSamples m r) → Fin m) × MCCoins m r))
 
-private instance instNonemptyMCCoins (m : ℕ) [NeZero m] : (r : ℕ) → Nonempty (MCCoins m r)
+private instance instNonemptyMCCoins (m : ℕ) : (r : ℕ) → Nonempty (MCCoins m r)
   | 0 => ⟨()⟩
   | r + 1 =>
-    letI := instNonemptyMCCoins m r
-    inferInstanceAs (Nonempty ((Fin (mcSamples m r) → Fin m) × MCCoins m r))
-
-private def mcCoinsEquiv (m r : ℕ) :
-    MCCoins m (r + 1) ≃ (Fin (mcSamples m r) → Fin m) × MCCoins m r :=
-  Equiv.refl _
+    let ⟨tail⟩ := instNonemptyMCCoins m r
+    if hm : m = 0 then
+      have hs : mcSamples m r = 0 := by
+        simp [mcSamples, hm, Nat.div_eq_of_lt (Nat.lt_succ_self r)]
+      ⟨(fun t => absurd (by omega : t.val < 0) (Nat.not_lt_zero _), tail)⟩
+    else
+      haveI : NeZero m := ⟨hm⟩
+      ⟨(fun _ => 0, tail)⟩
 
 /-- Probe `s` sampled rows of `a ∈ A` in order; stop at the first elimination, or eliminate `a`
 if all `s` probes miss `A`. -/
@@ -540,214 +550,129 @@ private theorem eval_mcRun_eq_false {m : ℕ} {x : BitString (pointerBits m)}
     · rfl
 
 /-- Single-round fraction of bad row samples when `a` is valid and `|A| = r + 2`. -/
-private theorem card_bad_mcRows_le {m r : ℕ} (hm : 0 < m) {A : Finset (Fin (m + 1))}
+private theorem card_bad_mcRows_le {m r : ℕ} {A : Finset (Fin (m + 1))}
     {a : Fin (m + 1)} {x : BitString (pointerBits m)}
     (hv : IsValidCol x a) (ha : a ∈ A) (hcard : A.card = r + 2) :
-    ((Finset.univ.filter fun rows : Fin (mcSamples m r) → Fin m =>
-        a ∉ (mcProbeSeq m A a rows).eval x).card : ℝ) /
-      (Fintype.card (Fin (mcSamples m r) → Fin m) : ℝ) ≤
+    (dens (Finset.univ.filter fun rows : Fin (mcSamples m r) → Fin m =>
+        a ∉ (mcProbeSeq m A a rows).eval x) : ℝ) ≤
       (1 / 2 : ℝ) ^ mcReps m := by
-  let miss : Finset (Fin m) :=
-    Finset.univ.filter fun i : Fin m => cellColPtr x i a ∉ A.erase a
-  let hit : Finset (Fin m) :=
-    Finset.univ.filter fun i : Fin m => cellColPtr x i a ∈ A.erase a
-  have hhit_img : hit.image (fun i : Fin m => cellColPtr x i a) = A.erase a := by
-    ext c
-    simp only [hit, mem_image, mem_filter, mem_univ, true_and]
-    constructor
-    · rintro ⟨i, hi, rfl⟩
-      exact hi
-    · intro hc
-      have hc_univ : c ∈ Finset.univ.erase a :=
-        mem_erase.2 ⟨(mem_erase.1 hc).1, mem_univ _⟩
-      rw [← hv.image_cellColPtr_eq_erase, mem_image] at hc_univ
-      obtain ⟨i, -, rfl⟩ := hc_univ
+  let miss : Finset (Fin m) := Finset.univ.filter fun i => cellColPtr x i a ∉ A.erase a
+  have hhit_card : (Finset.univ.filter fun i : Fin m => cellColPtr x i a ∈ A.erase a).card =
+      r + 1 := by
+    have himg : (Finset.univ.filter fun i : Fin m => cellColPtr x i a ∈ A.erase a).image
+        (fun i => cellColPtr x i a) = A.erase a := by
+      ext c
+      simp only [mem_image, mem_filter, mem_univ, true_and]
+      refine ⟨fun ⟨_, hi, h⟩ => h ▸ hi, fun hc => ?_⟩
+      obtain ⟨i, -, rfl⟩ := mem_image.1
+        (hv.image_cellColPtr_eq_erase ▸ mem_erase.2 ⟨(mem_erase.1 hc).1, mem_univ _⟩)
       exact ⟨i, hc, rfl⟩
-  have hhit_card : hit.card = r + 1 := by
-    have h1 := Finset.card_image_of_injective hit hv.colPtr_inj
-    rw [hhit_img, card_erase_of_mem ha, hcard] at h1
+    rw [← Finset.card_image_of_injective _ hv.colPtr_inj, himg, card_erase_of_mem ha, hcard]
     omega
   have hmiss_card : miss.card = m - (r + 1) := by
-    have hdisj : Disjoint miss hit := Finset.disjoint_filter.2 fun _ _ h1 h2 => h1 h2
-    have hunion : miss ∪ hit = Finset.univ := by
-      ext i
-      simp only [miss, hit, mem_union, mem_filter, mem_univ, true_and, iff_true]
-      exact (em (cellColPtr x i a ∈ A.erase a)).symm
-    have hsum : miss.card + hit.card = m := by
-      rw [← card_union_of_disjoint hdisj, hunion, card_univ, Fintype.card_fin]
+    have hsum := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin m)))
+      (p := fun i => cellColPtr x i a ∈ A.erase a)
+    change _ + miss.card = _ at hsum
+    rw [card_univ, Fintype.card_fin] at hsum
     omega
   have hrm : r + 1 ≤ m := by
     have : A.card ≤ m + 1 := (card_le_univ A).trans_eq (Fintype.card_fin (m + 1))
     omega
-  -- Every bad `rows` maps `Fin (mcSamples m r)` into `miss`.
-  have hsub : (Finset.univ.filter fun rows : Fin (mcSamples m r) → Fin m =>
-        a ∉ (mcProbeSeq m A a rows).eval x) ⊆
-      Fintype.piFinset (fun _ : Fin (mcSamples m r) => miss) := by
-    intro rows hrows
-    rw [Fintype.mem_piFinset]
-    intro t
-    exact mem_filter.2 ⟨mem_univ _,
-      valid_not_mem_eval_mcProbeSeq_imp hv ha rows (mem_filter.1 hrows).2 t⟩
   have hcard_le : (Finset.univ.filter fun rows : Fin (mcSamples m r) → Fin m =>
-        a ∉ (mcProbeSeq m A a rows).eval x).card ≤ miss.card ^ mcSamples m r := by
-    calc _ ≤ (Fintype.piFinset (fun _ : Fin (mcSamples m r) => miss)).card :=
-          card_le_card hsub
-      _ = miss.card ^ mcSamples m r := by simp [Fintype.card_piFinset]
-  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  have htot : (Fintype.card (Fin (mcSamples m r) → Fin m) : ℝ) = (m : ℝ) ^ mcSamples m r := by
-    simp
-  rw [htot]
-  have hfrac : ((miss.card : ℝ) / (m : ℝ)) = 1 - ((r + 1 : ℝ) / (m : ℝ)) := by
+        a ∉ (mcProbeSeq m A a rows).eval x).card ≤ miss.card ^ mcSamples m r :=
+    (card_le_card (t := Fintype.piFinset fun _ : Fin (mcSamples m r) => miss) fun rows hrows =>
+      Fintype.mem_piFinset.2 fun t => mem_filter.2 ⟨mem_univ _,
+        valid_not_mem_eval_mcProbeSeq_imp hv ha rows (mem_filter.1 hrows).2 t⟩).trans_eq
+      (by simp [Fintype.card_piFinset])
+  have hm_pos : (0 : ℝ) < m := by cast_linarith
+  have hfrac : (miss.card : ℝ) / (m : ℝ) = 1 - (r + 1 : ℝ) / (m : ℝ) := by
     rw [hmiss_card, Nat.cast_sub hrm]
     push_cast
     field_simp
-  have h1 : ((Finset.univ.filter fun rows : Fin (mcSamples m r) → Fin m =>
-        a ∉ (mcProbeSeq m A a rows).eval x).card : ℝ) / (m : ℝ) ^ mcSamples m r ≤
-      (1 - ((r + 1 : ℝ) / (m : ℝ))) ^ mcSamples m r := by
-    rw [← hfrac, div_pow]
-    exact div_le_div_of_nonneg_right (by exact_mod_cast hcard_le) (by positivity)
-  have hbase_nonneg : 0 ≤ 1 - ((r + 1 : ℝ) / (m : ℝ)) := by
-    rw [sub_nonneg, div_le_one hm_pos]
-    exact_mod_cast hrm
-  have hbase_exp : 1 - ((r + 1 : ℝ) / (m : ℝ)) ≤ Real.exp (-((r + 1 : ℝ) / (m : ℝ))) := by
-    linarith [Real.add_one_le_exp (-((r + 1 : ℝ) / (m : ℝ)))]
-  have hexp_pow : (1 - ((r + 1 : ℝ) / (m : ℝ))) ^ mcSamples m r ≤
-      Real.exp (-((mcSamples m r : ℝ) * ((r + 1 : ℝ) / (m : ℝ)))) := by
-    calc (1 - ((r + 1 : ℝ) / (m : ℝ))) ^ mcSamples m r
-        ≤ (Real.exp (-((r + 1 : ℝ) / (m : ℝ)))) ^ mcSamples m r :=
-          pow_le_pow_left₀ hbase_nonneg hbase_exp _
-      _ = Real.exp ((mcSamples m r : ℝ) * (-((r + 1 : ℝ) / (m : ℝ)))) := by
-          rw [← Real.exp_natCast_mul]
-      _ = Real.exp (-((mcSamples m r : ℝ) * ((r + 1 : ℝ) / (m : ℝ)))) := by ring_nf
   have hmul_ge : (mcReps m : ℝ) ≤ (mcSamples m r : ℝ) * ((r + 1 : ℝ) / (m : ℝ)) := by
     rw [mul_div_assoc', le_div_iff₀ hm_pos]
-    have hnat : mcReps m * m ≤ mcSamples m r * (r + 1) := by
-      rw [Nat.mul_comm]
-      exact mcSamples_mul_ge m r
-    exact_mod_cast hnat
-  have hexp_le : Real.exp (-((mcSamples m r : ℝ) * ((r + 1 : ℝ) / (m : ℝ)))) ≤
-      Real.exp (-(mcReps m : ℝ)) :=
-    Real.exp_le_exp.2 (neg_le_neg hmul_ge)
-  have hexp_half : Real.exp (-(mcReps m : ℝ)) ≤ (1 / 2 : ℝ) ^ mcReps m := by
-    rw [Real.exp_neg, show (mcReps m : ℝ) = (mcReps m : ℕ) * (1 : ℝ) by ring,
-      Real.exp_natCast_mul, ← inv_pow]
-    have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-    have hinv : (Real.exp 1)⁻¹ ≤ 1 / 2 := by
-      rw [one_div]
-      exact inv_anti₀ (by positivity) h2e
-    exact pow_le_pow_left₀ (by positivity) hinv _
-  exact h1.trans (hexp_pow.trans (hexp_le.trans hexp_half))
+    exact_mod_cast (Nat.mul_comm (mcReps m) m ▸ mcSamples_mul_ge m r)
+  rw [nnratCast_dens, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, Nat.cast_pow]
+  calc ((Finset.univ.filter fun rows : Fin (mcSamples m r) → Fin m =>
+          a ∉ (mcProbeSeq m A a rows).eval x).card : ℝ) / (m : ℝ) ^ mcSamples m r
+      ≤ (1 - (r + 1 : ℝ) / (m : ℝ)) ^ mcSamples m r := by
+        rw [← hfrac, div_pow]
+        exact div_le_div_of_nonneg_right (by exact_mod_cast hcard_le) (by positivity)
+    _ ≤ Real.exp (-((r + 1 : ℝ) / (m : ℝ))) ^ mcSamples m r :=
+        pow_le_pow_left₀ (sub_nonneg.2 ((div_le_one hm_pos).2 (by exact_mod_cast hrm)))
+          (by linarith [Real.add_one_le_exp (-((r + 1 : ℝ) / (m : ℝ)))]) _
+    _ = Real.exp (-((mcSamples m r : ℝ) * ((r + 1 : ℝ) / (m : ℝ)))) := by
+        rw [← Real.exp_natCast_mul]
+        ring_nf
+    _ ≤ Real.exp (-(mcReps m : ℝ)) := Real.exp_le_exp.2 (neg_le_neg hmul_ge)
+    _ = (Real.exp 1)⁻¹ ^ mcReps m := by
+        rw [Real.exp_neg, ← mul_one (mcReps m : ℝ), Real.exp_natCast_mul, inv_pow]
+    _ ≤ (1 / 2 : ℝ) ^ mcReps m := pow_le_pow_left₀ (by positivity)
+        (one_div (2 : ℝ) ▸ inv_anti₀ (by positivity) (by linarith [Real.exp_one_gt_d9])) _
 
 /-- Union bound over `r` Monte Carlo rounds: if `j*` is valid and `j* ∈ A` with `|A| = r + 1`,
 then `mcRun m r A coins` errs with probability at most `r * (1 / 2) ^ mcReps m`. -/
-private theorem error_mcRun_le {m : ℕ} (hm : 0 < m) {x : BitString (pointerBits m)}
+private theorem error_mcRun_le {m : ℕ} {x : BitString (pointerBits m)}
     {jstar : Fin (m + 1)} (hv : IsValidCol x jstar) :
     ∀ (r : ℕ) (A : Finset (Fin (m + 1))), jstar ∈ A → A.card = r + 1 →
       𝔼 (coins : MCCoins m r), (if (mcRun m r A coins).eval x = true then (0 : ℝ) else 1) ≤
         (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m
   | 0, A, hjA, hcard => by
-    have : NeZero m := ⟨Nat.ne_of_gt hm⟩
     have hA : A.Nonempty := ⟨jstar, hjA⟩
     have heq : A.min' hA = jstar := by
       obtain ⟨c, hc⟩ := Finset.card_eq_one.1 hcard
-      have h1 : jstar = c := mem_singleton.1 (hc ▸ hjA)
-      have h2 : A.min' hA = c := mem_singleton.1 (hc ▸ min'_mem A hA)
-      exact h2.trans h1.symm
-    have h0 : ∀ coins : MCCoins m 0,
-        (if (mcRun m 0 A coins).eval x = true then (0 : ℝ) else 1) = 0 := by
-      intro coins
-      simp only [mcRun, hA, ↓reduceDIte, heq, eval_verifyColTree, hv, decide_true, ↓reduceIte]
-    simp_rw [h0]
-    rw [Fintype.expect_const]
-    simp
+      exact (mem_singleton.1 (hc ▸ min'_mem A hA)).trans (mem_singleton.1 (hc ▸ hjA)).symm
+    simp [mcRun, hA, heq, eval_verifyColTree, hv]
   | r + 1, A, hjA, hcard => by
-    have : NeZero m := ⟨Nat.ne_of_gt hm⟩
     have hA : A.Nonempty := ⟨jstar, hjA⟩
-    have hprod : 𝔼 (coins : MCCoins m (r + 1)),
-        (if (mcRun m (r + 1) A coins).eval x = true then (0 : ℝ) else 1) =
-        𝔼 (rows : Fin (mcSamples m r) → Fin m),
-          𝔼 (tail : MCCoins m r),
-            (if (mcRun m r ((mcProbeSeq m A (A.min' hA) rows).eval x) tail).eval x = true
-              then (0 : ℝ) else 1) := by
-      rw [Fintype.expect_equiv (mcCoinsEquiv m r) _
-        (fun p => if (mcRun m (r + 1) A ((mcCoinsEquiv m r).symm p)).eval x = true
-          then (0 : ℝ) else 1)
-        (fun c => by rw [Equiv.symm_apply_apply]), ← univ_product_univ, expect_product]
-      refine Finset.expect_congr rfl fun rows _ => Finset.expect_congr rfl fun tail _ => ?_
-      change (if (mcRun m (r + 1) A (rows, tail)).eval x = true then (0 : ℝ) else 1) = _
-      simp only [mcRun, hA, ↓reduceDIte, eval_bind]
-    rw [hprod]
-    have hstep : ∀ rows : Fin (mcSamples m r) → Fin m,
-        𝔼 (tail : MCCoins m r),
-          (if (mcRun m r ((mcProbeSeq m A (A.min' hA) rows).eval x) tail).eval x = true
-            then (0 : ℝ) else 1) ≤
-          (if jstar ∉ (mcProbeSeq m A (A.min' hA) rows).eval x then (1 : ℝ) else 0) +
-            (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by
-      intro rows
-      by_cases hmem : jstar ∈ (mcProbeSeq m A (A.min' hA) rows).eval x
+    have : NeZero m := ⟨by
+      have : A.card ≤ m + 1 := (card_le_univ A).trans_eq (Fintype.card_fin (m + 1))
+      omega⟩
+    let A' : (Fin (mcSamples m r) → Fin m) → Finset (Fin (m + 1)) := fun rows =>
+      (mcProbeSeq m A (A.min' hA) rows).eval x
+    let err : Finset (Fin (m + 1)) → ℝ := fun S =>
+      𝔼 (tail : MCCoins m r), (if (mcRun m r S tail).eval x = true then (0 : ℝ) else 1)
+    have hstep (rows : Fin (mcSamples m r) → Fin m) :
+        err (A' rows) ≤ (if jstar ∉ A' rows then (1 : ℝ) else 0) +
+          (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by
+      by_cases hmem : jstar ∈ A' rows
       · simp only [hmem, not_true_eq_false, ↓reduceIte, zero_add]
-        have hcard' : ((mcProbeSeq m A (A.min' hA) rows).eval x).card = r + 1 := by
+        have hcard' : (A' rows).card = r + 1 := by
           rw [card_eval_mcProbeSeq (min'_mem A hA) x rows, hcard]
           omega
-        exact error_mcRun_le hm hv r _ hmem hcard'
+        exact error_mcRun_le hv r (A' rows) hmem hcard'
       · simp only [hmem, not_false_eq_true, ↓reduceIte]
-        have hle1 : 𝔼 (tail : MCCoins m r),
-            (if (mcRun m r ((mcProbeSeq m A (A.min' hA) rows).eval x) tail).eval x = true
-              then (0 : ℝ) else 1) ≤ 1 := by
-          calc _ ≤ 𝔼 (_ : MCCoins m r), (1 : ℝ) :=
-                Finset.expect_le_expect fun _ _ => by split_ifs <;> norm_num
-            _ = 1 := Fintype.expect_const _
-        have hnonneg : (0 : ℝ) ≤ (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by positivity
-        linarith
-    have hexp_le : 𝔼 (rows : Fin (mcSamples m r) → Fin m),
-        𝔼 (tail : MCCoins m r),
-          (if (mcRun m r ((mcProbeSeq m A (A.min' hA) rows).eval x) tail).eval x = true
-            then (0 : ℝ) else 1) ≤
-        (𝔼 (rows : Fin (mcSamples m r) → Fin m),
-          if jstar ∉ (mcProbeSeq m A (A.min' hA) rows).eval x then (1 : ℝ) else 0) +
-        (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by
-      calc _ ≤ 𝔼 (rows : Fin (mcSamples m r) → Fin m),
-            ((if jstar ∉ (mcProbeSeq m A (A.min' hA) rows).eval x then (1 : ℝ) else 0) +
-              (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m) :=
-            Finset.expect_le_expect fun rows _ => hstep rows
-        _ = _ := by rw [expect_add_distrib, Fintype.expect_const]
+        have hle1 : err (A' rows) ≤ 1 :=
+          (Finset.expect_le_expect fun _ _ => by split_ifs <;> norm_num).trans_eq
+            (Fintype.expect_const _)
+        linarith [show (0 : ℝ) ≤ (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m by positivity]
     have hbad : (𝔼 (rows : Fin (mcSamples m r) → Fin m),
-          if jstar ∉ (mcProbeSeq m A (A.min' hA) rows).eval x then (1 : ℝ) else 0) ≤
-        (1 / 2 : ℝ) ^ mcReps m := by
+          if jstar ∉ A' rows then (1 : ℝ) else 0) ≤ (1 / 2 : ℝ) ^ mcReps m := by
       by_cases hmin : A.min' hA = jstar
-      · rw [hmin, Fintype.expect_eq_sum_div_card]
-        have hsum : (∑ rows : Fin (mcSamples m r) → Fin m,
-            if jstar ∉ (mcProbeSeq m A jstar rows).eval x then (1 : ℝ) else 0) =
-            ((Finset.univ.filter fun rows : Fin (mcSamples m r) → Fin m =>
-              jstar ∉ (mcProbeSeq m A jstar rows).eval x).card : ℝ) := by
-          rw [Finset.sum_boole]
-        rw [hsum]
-        exact card_bad_mcRows_le hm hv hjA hcard
-      · have hzero : ∀ rows : Fin (mcSamples m r) → Fin m,
-            (if jstar ∉ (mcProbeSeq m A (A.min' hA) rows).eval x then (1 : ℝ) else 0) = 0 := by
-          intro rows
-          simp [valid_mem_eval_mcProbeSeq_of_ne hv hjA hmin rows]
-        simp_rw [hzero]
-        rw [Fintype.expect_const]
+      · simpa only [Fintype.expect_boole, A', hmin] using card_bad_mcRows_le hv hjA hcard
+      · simp only [A', valid_mem_eval_mcProbeSeq_of_ne hv hjA hmin, not_true_eq_false, ↓reduceIte,
+          Fintype.expect_const]
         positivity
-    calc _ ≤ (1 / 2 : ℝ) ^ mcReps m + (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by linarith
-      _ = ((r + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by
-          push_cast
-          ring
+    calc _ = 𝔼 rows, err (A' rows) := by
+          change 𝔼 (coins : (Fin (mcSamples m r) → Fin m) × MCCoins m r), _ = _
+          rw [Fintype.expect_prod_type]
+          simp only [mcRun, hA, ↓reduceDIte, eval_bind, err, A']
+      _ ≤ 𝔼 rows, ((if jstar ∉ A' rows then (1 : ℝ) else 0) +
+            (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m) := Finset.expect_le_expect fun rows _ => hstep rows
+      _ = (𝔼 rows, if jstar ∉ A' rows then (1 : ℝ) else 0) +
+            (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by rw [expect_add_distrib, Fintype.expect_const]
+      _ ≤ ((r + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by cast_linarith
 
-/-- The one-sided bounded-error Monte Carlo randomized decision tree for `pointerFn m` (`m ≥ 1`).
--/
-noncomputable def mcPointerAlg (m : ℕ) (hm : 0 < m) :
+/-- The one-sided bounded-error Monte Carlo randomized decision tree for `pointerFn m`. -/
+noncomputable def mcPointerAlg (m : ℕ) :
     RandomizedDecisionTree (Fin (pointerBits m)) Bool :=
-  haveI : NeZero m := ⟨Nat.ne_of_gt hm⟩
   uniformMixture (mcTree m)
 
 /-- **One-sided error (zero false positives):** on every `0`-input of `pointerFn m`,
-`mcPointerAlg m hm` errs with probability `0`. -/
-theorem mcPointerAlg_errorProb_eq_zero_of_false (m : ℕ) (hm : 0 < m)
+`mcPointerAlg m` errs with probability `0`. -/
+theorem mcPointerAlg_errorProb_eq_zero_of_false (m : ℕ)
     {x : BitString (pointerBits m)} (hx : pointerFn m x = false) :
-    (mcPointerAlg m hm).errorProb (pointerFn m) x = 0 := by
-  have : NeZero m := ⟨Nat.ne_of_gt hm⟩
+    (mcPointerAlg m).errorProb (pointerFn m) x = 0 := by
   unfold mcPointerAlg
   rw [errorProb_uniformMixture, hx]
   have hempty : (Finset.univ.filter fun c : MCCoins m m => (mcTree m c).eval x ≠ false) = ∅ := by
@@ -755,15 +680,14 @@ theorem mcPointerAlg_errorProb_eq_zero_of_false (m : ℕ) (hm : 0 < m)
     simp [mcTree, eval_mcRun_eq_false hx]
   rw [hempty, card_empty, Nat.cast_zero, zero_div]
 
-/-- `mcPointerAlg m hm` computes `pointerFn m` with one-sided error at most `1 / 4` (and zero false
+/-- `mcPointerAlg m` computes `pointerFn m` with one-sided error at most `1 / 4` (and zero false
 positives by `mcPointerAlg_errorProb_eq_zero_of_false`). -/
-theorem mcPointerAlg_computes (m : ℕ) (hm : 0 < m) :
-    (mcPointerAlg m hm).Computes (1 / 4 : ℝ) (pointerFn m) := by
-  have : NeZero m := ⟨Nat.ne_of_gt hm⟩
+theorem mcPointerAlg_computes (m : ℕ) :
+    (mcPointerAlg m).Computes (1 / 4 : ℝ) (pointerFn m) := by
   intro x
   cases hx : pointerFn m x with
   | false =>
-    rw [mcPointerAlg_errorProb_eq_zero_of_false m hm hx]
+    rw [mcPointerAlg_errorProb_eq_zero_of_false m hx]
     norm_num
   | true =>
     unfold mcPointerAlg
@@ -772,16 +696,13 @@ theorem mcPointerAlg_computes (m : ℕ) (hm : 0 < m) :
     have hrew : ((Finset.univ.filter fun c : MCCoins m m => (mcTree m c).eval x ≠ true).card : ℝ) /
         (Fintype.card (MCCoins m m) : ℝ) =
         𝔼 (c : MCCoins m m), (if (mcTree m c).eval x = true then (0 : ℝ) else 1) := by
-      rw [Fintype.expect_eq_sum_div_card]
-      congr 1
-      rw [Finset.card_filter, Nat.cast_sum]
-      refine Finset.sum_congr rfl fun c _ => ?_
+      rw [← nnratCast_dens, ← Fintype.expect_boole]
+      refine Finset.expect_congr rfl fun c _ => ?_
       by_cases h : (mcTree m c).eval x = true <;> simp [h]
     rw [hrew]
-    have hcard : (Finset.univ : Finset (Fin (m + 1))).card = m + 1 := by simp
     have hbd : 𝔼 (c : MCCoins m m), (if (mcTree m c).eval x = true then (0 : ℝ) else 1) ≤
         (m : ℝ) * (1 / 2 : ℝ) ^ mcReps m :=
-      error_mcRun_le hm hv m Finset.univ (mem_univ jstar) hcard
+      error_mcRun_le hv m Finset.univ (mem_univ jstar) (by simp)
     have hpow_ge : (m + 1 : ℝ) < (2 : ℝ) ^ (Nat.log 2 (m + 1) + 1) := by
       exact_mod_cast Nat.lt_pow_succ_log_self (by omega : 1 < 2) (m + 1)
     have h2reps : (4 : ℝ) * (m : ℝ) ≤ (2 : ℝ) ^ mcReps m := by
@@ -796,37 +717,12 @@ theorem mcPointerAlg_computes (m : ℕ) (hm : 0 < m) :
       linarith
     linarith
 
-/-- Harmonic-series upper bound `∑_{k=0}^{m-1} 1 / (k + 1) ≤ 1 + Real.log m` for `m ≥ 1`. -/
-private theorem sum_inv_succ_le_one_add_log :
-    ∀ {m : ℕ}, 0 < m →
-      ∑ k ∈ Finset.range m, (1 : ℝ) / ((k : ℝ) + 1) ≤ 1 + Real.log (m : ℝ)
-  | 0, hm => absurd hm (lt_irrefl 0)
-  | 1, _ => by simp
-  | m + 2, _ => by
-    rw [Finset.sum_range_succ]
-    have ih := sum_inv_succ_le_one_add_log (m := m + 1) (Nat.succ_pos m)
-    have hm1_pos : (0 : ℝ) < (m : ℝ) + 1 := by positivity
-    have hm2_pos : (0 : ℝ) < (m : ℝ) + 2 := by positivity
-    have hstep : (1 : ℝ) / ((m : ℝ) + 2) ≤ Real.log ((m : ℝ) + 2) - Real.log ((m : ℝ) + 1) := by
-      have hdiv_pos : (0 : ℝ) < ((m : ℝ) + 2) / ((m : ℝ) + 1) := by positivity
-      have hlog := Real.one_sub_inv_le_log_of_pos hdiv_pos
-      rw [Real.log_div hm2_pos.ne' hm1_pos.ne', inv_div] at hlog
-      have hsub : 1 - ((m : ℝ) + 1) / ((m : ℝ) + 2) = 1 / ((m : ℝ) + 2) := by
-        field_simp
-        ring
-      linarith
-    push_cast at ih ⊢
-    have h12 : (m : ℝ) + 1 + 1 = (m : ℝ) + 2 := by ring
-    rw [h12]
-    linarith
-
-/-- Explicit `O(m log³ m)` worst-case depth upper bound on `mcPointerAlg m hm`. -/
-theorem depth_mcPointerAlg_le {m : ℕ} (hm : 0 < m) :
-    ((mcPointerAlg m hm).depth : ℝ) ≤
+/-- Explicit `O(m log³ m)` worst-case depth upper bound on `mcPointerAlg m`. -/
+theorem depth_mcPointerAlg_le (m : ℕ) :
+    ((mcPointerAlg m).depth : ℝ) ≤
       ((m : ℝ) * (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) + (m : ℝ)) *
         ((cellBits m + 1 : ℕ) : ℝ) := by
-  have : NeZero m := ⟨Nat.ne_of_gt hm⟩
-  have hdepth : (mcPointerAlg m hm).depth ≤
+  have hdepth : (mcPointerAlg m).depth ≤
       (m + ∑ k ∈ Finset.range m, mcSamples m k) * (cellBits m + 1) := by
     rw [RandomizedDecisionTree.depth_le_iff]
     intro t ht
@@ -849,44 +745,37 @@ theorem depth_mcPointerAlg_le {m : ℕ} (hm : 0 < m) :
         field_simp
         linarith
       exact hdiv.trans halg
+    have hharm : ∑ k ∈ Finset.range m, (1 : ℝ) / ((k : ℝ) + 1) ≤ 1 + Real.log (m : ℝ) := by
+      simpa only [cast_harmonic (K := ℝ), one_div] using harmonic_le_one_add_log m
     calc (∑ k ∈ Finset.range m, (mcSamples m k : ℝ))
         ≤ ∑ k ∈ Finset.range m, ((m : ℝ) / ((k : ℝ) + 1) + 1) * (mcReps m : ℝ) :=
           Finset.sum_le_sum hterm
-      _ = (∑ k ∈ Finset.range m, ((m : ℝ) / ((k : ℝ) + 1) + 1)) * (mcReps m : ℝ) := by
-          rw [Finset.sum_mul]
       _ = ((m : ℝ) * (∑ k ∈ Finset.range m, (1 : ℝ) / ((k : ℝ) + 1)) + (m : ℝ)) *
             (mcReps m : ℝ) := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, card_range, nsmul_eq_mul, mul_one,
-            Finset.mul_sum]
+          rw [← Finset.sum_mul, Finset.sum_add_distrib, Finset.sum_const, card_range, nsmul_eq_mul,
+            mul_one, Finset.mul_sum]
           congr 2
-          refine Finset.sum_congr rfl fun k _ => by ring
-      _ ≤ ((m : ℝ) * (1 + Real.log (m : ℝ)) + (m : ℝ)) * (mcReps m : ℝ) := by
-          have hharm := sum_inv_succ_le_one_add_log hm
-          have h1 : (m : ℝ) * (∑ k ∈ Finset.range m, (1 : ℝ) / ((k : ℝ) + 1)) ≤
-              (m : ℝ) * (1 + Real.log (m : ℝ)) :=
-            mul_le_mul_of_nonneg_left hharm (Nat.cast_nonneg m)
-          exact mul_le_mul_of_nonneg_right (by linarith) (Nat.cast_nonneg _)
+          exact Finset.sum_congr rfl fun k _ => by ring
+      _ ≤ ((m : ℝ) * (1 + Real.log (m : ℝ)) + (m : ℝ)) * (mcReps m : ℝ) :=
+          mul_le_mul_of_nonneg_right
+            (by linarith [mul_le_mul_of_nonneg_left hharm (Nat.cast_nonneg m)]) (Nat.cast_nonneg _)
       _ = (m : ℝ) * (2 + Real.log (m : ℝ)) * (mcReps m : ℝ) := by ring
-  have hreal : ((mcPointerAlg m hm).depth : ℝ) ≤
+  have hreal : ((mcPointerAlg m).depth : ℝ) ≤
       ((m : ℝ) + ∑ k ∈ Finset.range m, (mcSamples m k : ℝ)) * ((cellBits m + 1 : ℕ) : ℝ) := by
     exact_mod_cast hdepth
   refine hreal.trans ?_
-  have hcb_nonneg : (0 : ℝ) ≤ ((cellBits m + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-  exact mul_le_mul_of_nonneg_right (by unfold mcReps at hsum_samples; linarith) hcb_nonneg
+  exact mul_le_mul_of_nonneg_right (by unfold mcReps at hsum_samples; linarith) (Nat.cast_nonneg _)
 
-/-- **Near-linear bounded-error randomized query upper bound** on `pointerFn m`:
-`R_{1/3}(pointerFn m) ≤ (m * (2 + Real.log m) * (Nat.log 2 (m + 1) + 3) + m) * (cellBits m + 1)`
-for every `m ≥ 1`. -/
-theorem randomizedComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
-    (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
+/-- **Near-linear bounded-error randomized query upper bound** on `pointerFn m`: for every error
+budget `ε ≥ 1 / 4`,
+`R_ε(pointerFn m) ≤ (m * (2 + Real.log m) * (Nat.log 2 (m + 1) + 3) + m) * (cellBits m + 1)`. -/
+theorem randomizedComplexity_pointerFn_le {ε : ℝ≥0} (hε : (1 / 4 : ℝ≥0) ≤ ε) (m : ℕ) :
+    (randomizedComplexity ε (pointerFn m) : ℝ) ≤
       ((m : ℝ) * (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) + (m : ℝ)) *
         ((cellBits m + 1 : ℕ) : ℝ) := by
-  have hcomp : (mcPointerAlg m hm).Computes (1 / 3 : ℝ≥0) (pointerFn m) := fun x =>
-    (mcPointerAlg_computes m hm x).trans (by norm_num)
-  have hle : (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
-      ((mcPointerAlg m hm).depth : ℝ) :=
-    Nat.cast_le.2 (randomizedComplexity_le_depth hcomp)
-  exact hle.trans (depth_mcPointerAlg_le hm)
+  have hcomp : (mcPointerAlg m).Computes ε (pointerFn m) :=
+    (mcPointerAlg_computes m).mono (by exact_mod_cast hε)
+  exact (Nat.cast_le.2 (randomizedComplexity_le_depth hcomp)).trans (depth_mcPointerAlg_le m)
 
 end MonteCarlo
 
@@ -894,217 +783,54 @@ end MonteCarlo
 
 section LasVegasCombinatorics
 
-/-- Uniformity of `π ↦ (fun i => π.symm (f i))` over `Equiv.Perm (Fin m)` for any `k`-element
-embedding `f : Fin k ↪ Fin m`: every embedding `g : Fin k ↪ Fin m` is attained by the exact same
-number of permutations. -/
-private theorem card_perm_symm_comp_eq {m k : ℕ} (f g₁ g₂ : Fin k ↪ Fin m) :
-    (Finset.univ.filter fun π : Equiv.Perm (Fin m) => ∀ i : Fin k, π.symm (f i) = g₁ i).card =
-      (Finset.univ.filter fun π : Equiv.Perm (Fin m) => ∀ i : Fin k, π.symm (f i) = g₂ i).card := by
-  classical
-  -- Extend `g₁ i ↦ g₂ i` to a permutation `σ : Equiv.Perm (Fin m)`.
-  let R₁ : Finset (Fin m) := Finset.univ.image g₁
-  let R₂ : Finset (Fin m) := Finset.univ.image g₂
-  have hR₁ : R₁.card = k := by
-    rw [Finset.card_image_of_injective _ g₁.injective, card_univ, Fintype.card_fin]
-  have hR₂ : R₂.card = k := by
-    rw [Finset.card_image_of_injective _ g₂.injective, card_univ, Fintype.card_fin]
-  have hcomp_card : Fintype.card {x : Fin m // x ∉ R₁} = Fintype.card {x : Fin m // x ∉ R₂} := by
-    simp only [Fintype.card_subtype_compl, Fintype.card_coe, hR₁, hR₂]
-  let eComp : {x : Fin m // x ∉ R₁} ≃ {x : Fin m // x ∉ R₂} := Fintype.equivOfCardEq hcomp_card
-  let eImg : {x : Fin m // x ∈ R₁} ≃ {x : Fin m // x ∈ R₂} :=
-    { toFun := fun x =>
-        ⟨g₂ (Classical.choose (mem_image.1 x.property)),
-          mem_image.2 ⟨_, mem_univ _, rfl⟩⟩
-      invFun := fun y =>
-        ⟨g₁ (Classical.choose (mem_image.1 y.property)),
-          mem_image.2 ⟨_, mem_univ _, rfl⟩⟩
-      left_inv := fun ⟨x, hx⟩ => by
-        apply Subtype.ext
-        set i := Classical.choose (mem_image.1 hx)
-        have hi : g₁ i = x := (Classical.choose_spec (mem_image.1 hx)).2
-        set j := Classical.choose (mem_image.1 (mem_image.2 ⟨i, mem_univ i, rfl⟩ : g₂ i ∈ R₂))
-        have hj : g₂ j = g₂ i :=
-          (Classical.choose_spec (mem_image.1 (mem_image.2 ⟨i, mem_univ i, rfl⟩ : g₂ i ∈ R₂))).2
-        have hji : j = i := g₂.injective hj
-        exact (congrArg g₁ hji).trans hi
-      right_inv := fun ⟨y, hy⟩ => by
-        apply Subtype.ext
-        set j := Classical.choose (mem_image.1 hy)
-        have hj : g₂ j = y := (Classical.choose_spec (mem_image.1 hy)).2
-        set i := Classical.choose (mem_image.1 (mem_image.2 ⟨j, mem_univ j, rfl⟩ : g₁ j ∈ R₁))
-        have hi : g₁ i = g₁ j :=
-          (Classical.choose_spec (mem_image.1 (mem_image.2 ⟨j, mem_univ j, rfl⟩ : g₁ j ∈ R₁))).2
-        have hij : i = j := g₁.injective hi
-        exact (congrArg g₂ hij).trans hj }
-  let σ : Equiv.Perm (Fin m) :=
-    (Equiv.sumCompl (fun x : Fin m => x ∈ R₁)).symm.trans
-      ((eImg.sumCongr eComp).trans (Equiv.sumCompl (fun x : Fin m => x ∈ R₂)))
-  have hσ_map : ∀ i : Fin k, σ (g₁ i) = g₂ i := by
-    intro i
-    have hmem : g₁ i ∈ R₁ := mem_image.2 ⟨i, mem_univ i, rfl⟩
-    simp only [σ, Equiv.trans_apply, Equiv.sumCompl_symm_apply_of_pos hmem, Equiv.sumCongr_apply,
-      Sum.map_inl, Equiv.sumCompl_apply_inl, eImg, Equiv.coe_fn_mk]
-    congr 1
-    exact g₁.injective (Classical.choose_spec (mem_image.1 hmem)).2
-  refine Finset.card_bij (fun π _ => π * σ.symm) ?_ ?_ ?_
-  · intro π hπ
-    rw [mem_filter] at hπ ⊢
-    refine ⟨mem_univ _, fun i => ?_⟩
-    have hsymm : (π * σ.symm).symm (f i) = σ (π.symm (f i)) := by
-      simp [Equiv.Perm.mul_def]
-    rw [hsymm, hπ.2 i, hσ_map i]
-  · intro π₁ _ π₂ _ h
-    exact mul_right_cancel h
-  · intro τ hτ
-    rw [mem_filter] at hτ
-    refine ⟨τ * σ, mem_filter.2 ⟨mem_univ _, fun i => ?_⟩, ?_⟩
-    · have hsymm : (τ * σ).symm (f i) = σ.symm (τ.symm (f i)) := by
-        simp [Equiv.Perm.mul_def]
-      rw [hsymm, hτ.2 i, ← hσ_map i, Equiv.symm_apply_apply]
-    · ext x
-      simp [Equiv.Perm.mul_def]
-
-/-- Probability that `π.symm` maps a `k`-element embedding `f : Fin k ↪ Fin m` into `< t`:
-`(t.descFactorial k : ℝ) / (m.descFactorial k : ℝ)`. -/
-private theorem expect_perm_emb_lt {m k t : ℕ} (ht : t ≤ m) (hkm : k ≤ m) (f : Fin k ↪ Fin m) :
-    𝔼 (π : Equiv.Perm (Fin m)),
-      (if ∀ i : Fin k, (π.symm (f i)).val < t then (1 : ℝ) else 0) =
-      (t.descFactorial k : ℝ) / (m.descFactorial k : ℝ) := by
-  classical
-  let φ : Equiv.Perm (Fin m) → (Fin k ↪ Fin m) := fun π => f.trans π.symm.toEmbedding
-  let T : Finset (Fin k ↪ Fin m) := Finset.univ.filter fun g => ∀ i : Fin k, (g i).val < t
-  -- Every fiber of `φ` has the exact same size `c`.
-  have hne_emb : Nonempty (Fin k ↪ Fin m) :=
-    ⟨⟨fun i => ⟨i.val, lt_of_lt_of_le i.isLt hkm⟩, fun _ _ h => Fin.ext (Fin.mk.inj h)⟩⟩
-  obtain ⟨g₀⟩ := hne_emb
-  let c : ℕ := (Finset.univ.filter fun π : Equiv.Perm (Fin m) => φ π = g₀).card
-  have hfiber : ∀ g : Fin k ↪ Fin m,
-      (Finset.univ.filter fun π : Equiv.Perm (Fin m) => φ π = g).card = c := by
-    intro g
-    have h1 : (Finset.univ.filter fun π : Equiv.Perm (Fin m) => φ π = g) =
-        Finset.univ.filter fun π : Equiv.Perm (Fin m) => ∀ i : Fin k, π.symm (f i) = g i := by
-      ext π; simp [φ, Function.Embedding.ext_iff]
-    have h2 : (Finset.univ.filter fun π : Equiv.Perm (Fin m) => φ π = g₀) =
-        Finset.univ.filter fun π : Equiv.Perm (Fin m) => ∀ i : Fin k, π.symm (f i) = g₀ i := by
-      ext π; simp [φ, Function.Embedding.ext_iff]
-    rw [h1, card_perm_symm_comp_eq f g g₀, ← h2]
-  have htot : Fintype.card (Equiv.Perm (Fin m)) = Fintype.card (Fin k ↪ Fin m) * c := by
-    have hfib_sum := Finset.sum_card_fiberwise_eq_card_filter
-      (s := (Finset.univ : Finset (Equiv.Perm (Fin m))))
-      (t := (Finset.univ : Finset (Fin k ↪ Fin m))) (g := φ)
-    simp only [mem_univ, filter_true, card_univ] at hfib_sum
-    rw [← hfib_sum]
-    calc (∑ g : Fin k ↪ Fin m, (Finset.univ.filter fun π => φ π = g).card)
-        = ∑ _g : Fin k ↪ Fin m, c := Finset.sum_congr rfl fun g _ => hfiber g
-      _ = Fintype.card (Fin k ↪ Fin m) * c := by simp
-  have hhit : (Finset.univ.filter fun π : Equiv.Perm (Fin m) =>
-      ∀ i : Fin k, (π.symm (f i)).val < t).card = T.card * c := by
-    have hfilt : (Finset.univ.filter fun π : Equiv.Perm (Fin m) =>
-        ∀ i : Fin k, (π.symm (f i)).val < t) =
-        Finset.univ.filter fun π : Equiv.Perm (Fin m) => φ π ∈ T := by
-      ext π; simp [φ, T]
-    rw [hfilt, ← Finset.sum_card_fiberwise_eq_card_filter (s := Finset.univ) (t := T) (g := φ)]
-    calc (∑ g ∈ T, (Finset.univ.filter fun π => φ π = g).card)
-        = ∑ _g ∈ T, c := Finset.sum_congr rfl fun g _ => hfiber g
-      _ = T.card * c := by simp
-  have hTcard : T.card = t.descFactorial k := by
-    have heq : T.card = Fintype.card (Fin k ↪ Fin t) := by
-      rw [← card_univ]
-      refine Finset.card_bij (fun g hg =>
-          ⟨fun i => ⟨(g i).val, (mem_filter.1 hg).2 i⟩,
-            fun i₁ i₂ h => g.injective (Fin.ext (Fin.mk.inj h))⟩) ?_ ?_ ?_
-      · intro _ _; exact mem_univ _
-      · intro g₁ _ g₂ _ h
-        ext i
-        have := congrArg (fun e : Fin k ↪ Fin t => (e i).val) h
-        exact this
-      · intro e _
-        refine ⟨⟨fun i => ⟨(e i).val, lt_of_lt_of_le (e i).isLt ht⟩,
-          fun i₁ i₂ h => e.injective (Fin.ext (Fin.mk.inj h))⟩, ?_, ?_⟩
-        · exact mem_filter.2 ⟨mem_univ _, fun i => (e i).isLt⟩
-        · ext i; rfl
-    rw [heq, Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin]
-  have hMcard : Fintype.card (Fin k ↪ Fin m) = m.descFactorial k := by
-    rw [Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin]
-  have hc_pos : (0 : ℝ) < (c : ℝ) := by
-    have hperm_pos : 0 < Fintype.card (Equiv.Perm (Fin m)) := Fintype.card_pos
-    rw [htot] at hperm_pos
-    exact Nat.cast_pos.2 (Nat.pos_of_mul_pos_left hperm_pos)
-  rw [Fintype.expect_eq_sum_div_card]
-  have hsum : (∑ π : Equiv.Perm (Fin m),
-      if ∀ i : Fin k, (π.symm (f i)).val < t then (1 : ℝ) else 0) =
-      ((Finset.univ.filter fun π : Equiv.Perm (Fin m) =>
-        ∀ i : Fin k, (π.symm (f i)).val < t).card : ℝ) := by
-    rw [Finset.sum_boole]
-  rw [hsum, hhit, htot, hTcard, hMcard]
+/-- Probability that `π.symm` maps every element of `S : Finset (Fin m)` into `< t`:
+`(t.descFactorial S.card : ℝ) / (m.descFactorial S.card : ℝ)`. -/
+private theorem expect_perm_subset_lt {m t : ℕ} (ht : t ≤ m) (S : Finset (Fin m)) :
+    𝔼 (π : Equiv.Perm (Fin m)), (if ∀ i ∈ S, (π.symm i).val < t then (1 : ℝ) else 0) =
+      (t.descFactorial S.card : ℝ) / (m.descFactorial S.card : ℝ) := by
+  let B : Finset (Fin m) := (Finset.univ : Finset (Fin t)).map (Fin.castLEEmb ht)
+  have hBcard : B.card = t := by simp [B]
+  have hmemB (x : Fin m) : x ∈ B ↔ x.val < t := by
+    simp only [B, mem_map, mem_univ, true_and, Fin.castLEEmb_apply]
+    exact ⟨fun ⟨j, hj⟩ => hj ▸ j.isLt, fun h => ⟨⟨x.val, h⟩, Fin.ext rfl⟩⟩
+  have hcard : #{π : Equiv.Perm (Fin m) | ∀ i ∈ S, (π.symm i).val < t} =
+      t.descFactorial S.card * (m - S.card)! := by
+    have heq : #{π : Equiv.Perm (Fin m) | ∀ i ∈ S, (π.symm i).val < t} =
+        #{σ : Equiv.Perm (Fin m) | ∀ i ∈ S, σ i ∈ B} :=
+      Finset.card_equiv (Equiv.symmEquiv (Fin m) (Fin m)) fun π => by
+        simp only [mem_filter, mem_univ, true_and, hmemB]
+        rfl
+    have h1 := Equiv.Perm.card_filter_forall_mem_eq S B
+    rw [hBcard, Fintype.card_fin] at h1
+    rw [heq]
+    convert h1
+  have hS_le : S.card ≤ m := (card_le_univ S).trans_eq (Fintype.card_fin m)
+  have htot : m ! = (m - S.card)! * m.descFactorial S.card :=
+    (Nat.factorial_mul_descFactorial hS_le).symm
+  rw [Fintype.expect_boole, nnratCast_dens, hcard, Fintype.card_perm, Fintype.card_fin, htot,
+    mul_comm (m - S.card)!]
   push_cast
-  rw [mul_div_mul_right _ _ hc_pos.ne']
+  exact mul_div_mul_right _ _ (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _))
 
 /-- First-hit symmetry in a uniformly random permutation: for `g ∉ B`, the probability that `g`
 appears before every element of `B` is `1 / (B.card + 1)`. -/
 private theorem expect_perm_before_set {m : ℕ} {B : Finset (Fin m)} {g : Fin m} (hg : g ∉ B) :
-    𝔼 (π : Equiv.Perm (Fin m)),
-      (if ∀ b ∈ B, π.symm g < π.symm b then (1 : ℝ) else 0) =
+    𝔼 (π : Equiv.Perm (Fin m)), (if ∀ b ∈ B, π.symm g < π.symm b then (1 : ℝ) else 0) =
       1 / ((B.card : ℝ) + 1) := by
-  let S : Finset (Fin m) := insert g B
-  let minSet : Fin m → Finset (Equiv.Perm (Fin m)) := fun s =>
-    Finset.univ.filter fun π : Equiv.Perm (Fin m) => ∀ y ∈ S, π.symm s ≤ π.symm y
-  have hpart : ∀ s ∈ S, (minSet s).card = (minSet g).card := by
-    intro s hs
-    have hswap_mem : ∀ y ∈ S, Equiv.swap g s y ∈ S := by
-      intro y hy
-      by_cases hyg : y = g
-      · rw [hyg, Equiv.swap_apply_left]
-        exact hs
-      · by_cases hys : y = s
-        · rw [hys, Equiv.swap_apply_right]
-          exact mem_insert_self g B
-        · rw [Equiv.swap_apply_of_ne_of_ne hyg hys]
-          exact hy
-    refine Finset.card_bij (fun π _ => Equiv.swap g s * π) ?_
-      (fun _ _ _ _ h => mul_left_cancel h) ?_
-    · intro π hπ
-      refine mem_filter.2 ⟨mem_univ _, fun y hy => ?_⟩
-      simpa [Equiv.Perm.mul_def] using (mem_filter.1 hπ).2 (Equiv.swap g s y) (hswap_mem y hy)
-    · intro τ hτ
-      refine ⟨Equiv.swap g s * τ, mem_filter.2 ⟨mem_univ _, fun y hy => ?_⟩,
-        by rw [← mul_assoc, Equiv.swap_mul_self, one_mul]⟩
-      simpa [Equiv.Perm.mul_def] using (mem_filter.1 hτ).2 (Equiv.swap g s y) (hswap_mem y hy)
-  have htot : Fintype.card (Equiv.Perm (Fin m)) = S.card * (minSet g).card := by
-    have hdisj : Set.PairwiseDisjoint (S : Set (Fin m)) minSet := by
-      intro s₁ hs₁ s₂ hs₂ hne
-      rw [Function.onFun, Finset.disjoint_left]
-      intro π h1 h2
-      exact hne (π.symm.injective (le_antisymm ((mem_filter.1 h1).2 s₂ hs₂)
-        ((mem_filter.1 h2).2 s₁ hs₁)))
-    have hunion : S.biUnion minSet = Finset.univ := by
-      ext π
-      simp only [mem_biUnion, minSet, mem_filter, mem_univ, true_and, iff_true]
-      exact S.exists_min_image (fun y => π.symm y) ⟨g, mem_insert_self g B⟩
-    calc Fintype.card (Equiv.Perm (Fin m))
-        = (S.biUnion minSet).card := by rw [hunion, card_univ]
-      _ = ∑ s ∈ S, (minSet s).card := card_biUnion hdisj
-      _ = ∑ _s ∈ S, (minSet g).card := Finset.sum_congr rfl hpart
-      _ = S.card * (minSet g).card := by rw [Finset.sum_const, smul_eq_mul]
-  have hfilt_eq : (Finset.univ.filter fun π : Equiv.Perm (Fin m) =>
-      ∀ b ∈ B, π.symm g < π.symm b) = minSet g := by
-    ext π
-    simp only [minSet, S, mem_filter, mem_univ, true_and, mem_insert]
-    constructor
-    · intro h y hy
-      rcases hy with rfl | hyB
-      · exact le_rfl
-      · exact (h y hyB).le
-    · intro h b hb
-      exact lt_of_le_of_ne (h b (Or.inr hb))
-        (fun heq => hg (π.symm.injective heq ▸ hb))
-  have hc_pos : (0 : ℝ) < ((minSet g).card : ℝ) := by
-    have hp : 0 < S.card * (minSet g).card := htot ▸ Fintype.card_pos
-    exact Nat.cast_pos.2 (Nat.pos_of_mul_pos_left hp)
-  rw [Fintype.expect_eq_sum_div_card, Finset.sum_boole, hfilt_eq, htot,
-    card_insert_of_notMem hg]
-  push_cast
-  field_simp
+  have hcard : #{π : Equiv.Perm (Fin m) | ∀ b ∈ B, π.symm g < π.symm b} * (B.card + 1) = m ! := by
+    have heq : #{π : Equiv.Perm (Fin m) | ∀ b ∈ B, π.symm g < π.symm b} =
+        #{σ : Equiv.Perm (Fin m) | ∀ w ∈ insert g B, w ≠ g → σ g < σ w} :=
+      Finset.card_equiv (Equiv.symmEquiv (Fin m) (Fin m)) fun π => by
+        simp only [mem_filter, mem_univ, true_and, mem_insert]
+        exact ⟨fun h w hw hne => h w (hw.resolve_left hne),
+          fun h b hb => h b (Or.inr hb) (fun heq => hg (heq ▸ hb))⟩
+    have h1 := Cslib.Probability.card_filter_perm_least_mul_card (mem_insert_self g B)
+    rw [card_insert_of_notMem hg, Fintype.card_fin] at h1
+    rw [heq]
+    convert h1
+  rw [Fintype.expect_boole, nnratCast_dens, Fintype.card_perm, Fintype.card_fin,
+    div_eq_div_iff (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero m)) (by positivity)]
+  exact_mod_cast hcard.trans (one_mul _).symm
 
 /-- Extract at least `(G.card - Y.card) / 2` pairwise disjoint colliding pairs from any map
 `f : Fin m → α` sending `G` into `Y`. -/
@@ -1137,10 +863,17 @@ private theorem exists_disjoint_colliding_pairs {m : ℕ} {α : Type*}
       have hG'card : G'.card + 2 = G.card := by
         dsimp only [G']
         finset_card
-      have hG'sub : ∀ g ∈ G', g ∈ G := fun g hg =>
-        (mem_erase.1 (mem_erase.1 hg).2).2
+      have hG'sub : ∀ g ∈ G', g ∈ G := fun g hg => (mem_erase.1 (mem_erase.1 hg).2).2
       obtain ⟨M, p, hM, hinj, hspec⟩ := ih G' (by omega) (fun g hg => hfG g (hG'sub g hg))
       let head : Fin 2 → Fin m := fun k => if k = 0 then a else b
+      have hhead_ne (k₁ k₂ : Fin 2) (r' : Fin M) : head k₁ ≠ p r' k₂ := fun heq => by
+        have hmem : p r' k₂ ∈ G' := by
+          fin_cases k₂
+          · exact (hspec r').1
+          · exact (hspec r').2.1
+        fin_cases k₁
+        · exact (mem_erase.1 (mem_erase.1 (heq ▸ hmem)).2).1 rfl
+        · exact (mem_erase.1 (heq ▸ hmem)).1 rfl
       refine ⟨M + 1, Fin.cons head p, by omega, ?_, ?_⟩
       · rintro ⟨r₁, k₁⟩ ⟨r₂, k₂⟩
         refine Fin.cases ?_ (fun r₁' => ?_) r₁ <;> refine Fin.cases ?_ (fun r₂' => ?_) r₂
@@ -1152,25 +885,10 @@ private theorem exists_disjoint_colliding_pairs {m : ℕ} {α : Type*}
           · exact absurd heq.symm hab
           · rfl
         · intro heq
-          simp only [Fin.cons_zero, Fin.cons_succ, head] at heq
-          have hmem : p r₂' k₂ ∈ G' := by
-            fin_cases k₂
-            · exact (hspec r₂').1
-            · exact (hspec r₂').2.1
-          fin_cases k₁
-          · exact absurd (heq ▸ hmem) fun h => (mem_erase.1 (mem_erase.1 h).2).1 rfl
-          · exact absurd (heq ▸ hmem) fun h => (mem_erase.1 h).1 rfl
+          exact absurd heq (hhead_ne k₁ k₂ r₂')
         · intro heq
-          simp only [Fin.cons_zero, Fin.cons_succ, head] at heq
-          have hmem : p r₁' k₁ ∈ G' := by
-            fin_cases k₁
-            · exact (hspec r₁').1
-            · exact (hspec r₁').2.1
-          fin_cases k₂
-          · exact absurd (heq.symm ▸ hmem) fun h => (mem_erase.1 (mem_erase.1 h).2).1 rfl
-          · exact absurd (heq.symm ▸ hmem) fun h => (mem_erase.1 h).1 rfl
+          exact absurd heq.symm (hhead_ne k₂ k₁ r₁')
         · intro heq
-          simp only [Fin.cons_succ] at heq
           obtain ⟨hr, hk⟩ := Prod.mk.inj (hinj (a₁ := (r₁', k₁)) (a₂ := (r₂', k₂)) heq)
           exact Prod.ext (congrArg Fin.succ hr) hk
       · intro r
@@ -1214,88 +932,72 @@ private theorem prob_birthday_miss_le {m M t : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
   have hM_pos : (0 : ℝ) < (M : ℝ) := Nat.cast_pos.2 hM
   have hq_pos : 0 < q := div_pos (Nat.cast_pos.2 (Nat.descFactorial_pos.2 ht2))
     (Nat.cast_pos.2 (Nat.descFactorial_pos.2 hm))
-  have hind_exp (r : Fin M) : 𝔼 (π : Equiv.Perm (Fin m)), ind r π = q := by
-    let emb : Fin 2 ↪ Fin m := ⟨fun b => p r b, fun b₁ b₂ h =>
-      congrArg Prod.snd (hp (a₁ := (r, b₁)) (a₂ := (r, b₂)) h)⟩
-    have hrew (π : Equiv.Perm (Fin m)) :
-        ind r π = if ∀ i : Fin 2, (π.symm (emb i)).val < t then (1 : ℝ) else 0 := by
-      simp only [ind]
-      exact ite_congr
-        (propext (Fin.forall_fin_two (p := fun i => (π.symm (emb i)).val < t)).symm)
-        (fun _ => rfl) (fun _ => rfl)
-    simpa only [hrew] using expect_perm_emb_lt htm hm emb
-  have hcross (r₁ r₂ : Fin M) (hne : r₁ ≠ r₂) :
-      𝔼 (π : Equiv.Perm (Fin m)), ind r₁ π * ind r₂ π ≤ q ^ 2 := by
-    have h2M : M * 2 ≤ m := by simpa using Fintype.card_le_of_injective _ hp
-    have hM2 : 1 < M := by simpa using Fintype.one_lt_card_iff.2 ⟨r₁, r₂, hne⟩
-    let pairAt : Fin 4 → Fin M × Fin 2 := fun i => match i.val with
-      | 0 => (r₁, 0) | 1 => (r₁, 1) | 2 => (r₂, 0) | _ => (r₂, 1)
-    let emb4 : Fin 4 ↪ Fin m :=
-      ⟨fun i => p (pairAt i).1 (pairAt i).2, fun i₁ i₂ h => by
-        have hpair : pairAt i₁ = pairAt i₂ := hp h
-        fin_cases i₁ <;> fin_cases i₂ <;> simp only [pairAt, Prod.mk.injEq] at hpair ⊢
-        all_goals first
-          | exact absurd hpair.1 hne
-          | exact absurd hpair.1.symm hne
-          | exact absurd hpair.2 (by decide)⟩
+  have hp_ne {r₁ r₂ : Fin M} {b₁ b₂ : Fin 2} (h : (r₁, b₁) ≠ (r₂, b₂)) :
+      p r₁ b₁ ≠ p r₂ b₂ := fun heq => h (hp heq)
+  have hind_exp (r : Fin M) : 𝔼 π, ind r π = q := by
+    have h2 : ({p r 0, p r 1} : Finset (Fin m)).card = 2 := card_pair (hp_ne (by simp))
+    simpa only [ind, mem_insert, mem_singleton, forall_eq_or_imp, forall_eq, h2] using
+      expect_perm_subset_lt htm {p r 0, p r 1}
+  have hcross (r₁ r₂ : Fin M) (hne : r₁ ≠ r₂) : 𝔼 π, ind r₁ π * ind r₂ π ≤ q ^ 2 := by
+    let S : Finset (Fin m) := {p r₁ 0, p r₁ 1, p r₂ 0, p r₂ 1}
+    have hS4 : S.card = 4 := by
+      rw [card_insert_of_notMem (by simp [hp_ne, hne]),
+        card_insert_of_notMem (by simp [hp_ne, hne]), card_pair (hp_ne (by simp))]
+    have hm4 : 4 ≤ m := hS4 ▸ (card_le_univ S).trans_eq (Fintype.card_fin m)
     have hrew (π : Equiv.Perm (Fin m)) : ind r₁ π * ind r₂ π =
-        if ∀ i : Fin 4, (π.symm (emb4 i)).val < t then (1 : ℝ) else 0 := by
-      have hiff : ((π.symm (p r₁ 0)).val < t ∧ (π.symm (p r₁ 1)).val < t) ∧
-          ((π.symm (p r₂ 0)).val < t ∧ (π.symm (p r₂ 1)).val < t) ↔
-          ∀ i : Fin 4, (π.symm (emb4 i)).val < t :=
-        ⟨fun ⟨⟨h0, h1⟩, ⟨h2, h3⟩⟩ i => by fin_cases i <;> assumption,
-          fun h => ⟨⟨h 0, h 1⟩, ⟨h 2, h 3⟩⟩⟩
-      simp only [ind, ← hiff]
+        if ∀ i ∈ S, (π.symm i).val < t then (1 : ℝ) else 0 := by
+      simp only [ind, S, mem_insert, mem_singleton, forall_eq_or_imp, forall_eq]
       split_ifs <;> simp_all
     simp_rw [hrew]
-    rw [expect_perm_emb_lt htm (by omega : 4 ≤ m) emb4, div_pow,
-      div_le_div_iff₀ (Nat.cast_pos.2 (Nat.descFactorial_pos.2 (by omega)))
+    rw [expect_perm_subset_lt htm S, hS4, div_pow,
+      div_le_div_iff₀ (Nat.cast_pos.2 (Nat.descFactorial_pos.2 hm4))
         (pow_pos (Nat.cast_pos.2 (Nat.descFactorial_pos.2 hm)) 2)]
     exact_mod_cast descFactorial_four_mul_sq_le ht2 htm
-  have hEX : 𝔼 (π : Equiv.Perm (Fin m)), X π = (M : ℝ) * q := by
-    simp only [X, Finset.expect_sum_comm, hind_exp, Finset.sum_const, card_univ, Fintype.card_fin,
-      nsmul_eq_mul]
-  have hEX2 : 𝔼 (π : Equiv.Perm (Fin m)), (X π) ^ 2 ≤ (M : ℝ) * q + ((M : ℝ) * q) ^ 2 := by
-    have hexp (π : Equiv.Perm (Fin m)) :
-        (X π) ^ 2 = ∑ r₁ : Fin M, ∑ r₂ : Fin M, ind r₁ π * ind r₂ π := by
+  have hEX : 𝔼 π, X π = (M : ℝ) * q := by simp [X, Finset.expect_sum_comm, hind_exp]
+  have hEX2 : 𝔼 π, (X π) ^ 2 ≤ (M : ℝ) * q + ((M : ℝ) * q) ^ 2 := by
+    have hexp (π : Equiv.Perm (Fin m)) : (X π) ^ 2 = ∑ r₁, ∑ r₂, ind r₁ π * ind r₂ π := by
       simp only [X, sq, Finset.sum_mul, Finset.mul_sum]
       exact Finset.sum_comm
     simp_rw [hexp, Finset.expect_sum_comm]
-    calc ∑ r₁ : Fin M, ∑ r₂ : Fin M, 𝔼 (π : Equiv.Perm (Fin m)), ind r₁ π * ind r₂ π
+    calc ∑ r₁ : Fin M, ∑ r₂ : Fin M, 𝔼 π, ind r₁ π * ind r₂ π
         ≤ ∑ _r₁ : Fin M, (q + ((M : ℝ) - 1) * q ^ 2) := Finset.sum_le_sum fun r₁ _ => by
           rw [← Finset.add_sum_erase _ _ (mem_univ r₁)]
-          have hdiag : 𝔼 (π : Equiv.Perm (Fin m)), ind r₁ π * ind r₁ π = q := by
+          have hdiag : 𝔼 π, ind r₁ π * ind r₁ π = q := by
             rw [← hind_exp r₁]
-            exact Finset.expect_congr rfl fun π _ => by
-              simp only [ind]
-              split_ifs <;> ring
-          have hoff : ∑ r₂ ∈ Finset.univ.erase r₁,
-              𝔼 (π : Equiv.Perm (Fin m)), ind r₁ π * ind r₂ π ≤ ((M : ℝ) - 1) * q ^ 2 :=
+            refine Finset.expect_congr rfl fun π _ => ?_
+            simp only [ind]
+            split_ifs <;> ring
+          have hoff : ∑ r₂ ∈ Finset.univ.erase r₁, 𝔼 π, ind r₁ π * ind r₂ π ≤
+              ((M : ℝ) - 1) * q ^ 2 :=
             (Finset.sum_le_sum fun r₂ hr₂ => hcross r₁ r₂ (mem_erase.1 hr₂).1.symm).trans_eq
-              (by rw [Finset.sum_const, nsmul_eq_mul, card_erase_of_mem (mem_univ r₁),
-                card_univ, Fintype.card_fin, Nat.cast_sub (by omega : 1 ≤ M), Nat.cast_one])
+              (by simp [card_erase_of_mem, Nat.cast_sub (by omega : 1 ≤ M)])
           linarith
       _ ≤ (M : ℝ) * q + ((M : ℝ) * q) ^ 2 := by
-          rw [Finset.sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+          simp only [Finset.sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
           nlinarith [sq_nonneg q]
-  have hcheb : ((M : ℝ) * q) ^ 2 *
-      (𝔼 (π : Equiv.Perm (Fin m)), (if t < steps π then (1 : ℝ) else 0)) ≤ (M : ℝ) * q := by
-    rw [Finset.mul_expect]
-    refine (Finset.expect_le_expect (g := fun π => (X π - (M : ℝ) * q) ^ 2)
-      fun π _ => ?_).trans ?_
-    · by_cases hgt : t < steps π
-      · have hX0 : X π = 0 := Finset.sum_eq_zero fun r _ => by
-          simp only [ind]
-          exact ite_eq_right_iff.2 fun h => absurd (hsteps_hit π t ⟨r, h⟩) (not_le_of_gt hgt)
-        simp only [hgt, ↓reduceIte, mul_one, hX0]
-        nlinarith
-      · simp only [hgt, ↓reduceIte, mul_zero]
-        exact sq_nonneg _
-    · simp_rw [sub_sq, expect_add_distrib, expect_sub_distrib, Fintype.expect_const,
-        mul_assoc, ← Finset.mul_expect, ← Finset.expect_mul, hEX]
-      linarith
-  refine ((le_div_iff₀ (b := (1 : ℝ)) (mul_pos hM_pos hq_pos)).2
-    (by nlinarith [mul_pos hM_pos hq_pos])).trans ?_
+  have hcheb : 𝔼 π, (if t < steps π then (1 : ℝ) else 0) ≤ 1 / ((M : ℝ) * q) := by
+    classical
+    let E : Finset (Equiv.Perm (Fin m)) :=
+      Finset.univ.filter fun π => (M : ℝ) * q ≤ |X π - 𝔼 σ, X σ|
+    have hsub : (Finset.univ.filter fun π : Equiv.Perm (Fin m) => t < steps π) ⊆ E := fun π hπ => by
+      have hX0 : X π = 0 := Finset.sum_eq_zero fun r _ => by
+        simp only [ind]
+        exact ite_eq_right_iff.2 fun h =>
+          absurd (hsteps_hit π t ⟨r, h⟩) (not_le_of_gt (mem_filter.1 hπ).2)
+      simp only [E, mem_filter, mem_univ, true_and, hX0, hEX, zero_sub, abs_neg,
+        abs_of_pos (mul_pos hM_pos hq_pos), le_rfl]
+    calc 𝔼 π, (if t < steps π then (1 : ℝ) else 0)
+        = (dens (Finset.univ.filter fun π : Equiv.Perm (Fin m) => t < steps π) : ℝ) :=
+            Fintype.expect_boole _
+      _ ≤ (dens E : ℝ) := by exact_mod_cast dens_le_dens hsub
+      _ ≤ (𝔼 π, (X π - 𝔼 σ, X σ) ^ 2) / ((M : ℝ) * q) ^ 2 :=
+          Fintype.dens_le_abs_le_expect_sq_div_sq _ (mul_pos hM_pos hq_pos)
+      _ = (𝔼 π, X π ^ 2 - ((M : ℝ) * q) ^ 2) / ((M : ℝ) * q) ^ 2 := by
+          rw [Fintype.expect_sub_expect_sq, hEX]
+      _ ≤ ((M : ℝ) * q) / ((M : ℝ) * q) ^ 2 :=
+          div_le_div_of_nonneg_right (by linarith) (by positivity)
+      _ = 1 / ((M : ℝ) * q) := by field_simp
+  refine hcheb.trans ?_
   have ht1_pos : (0 : ℝ) < (t : ℝ) - 1 := by cast_linarith
   have hm1_pos : (0 : ℝ) < (m : ℝ) - 1 := by cast_linarith
   simp only [q, Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.sub_zero, Nat.mul_one,
@@ -1317,15 +1019,16 @@ private theorem expect_birthday_hit_le {m M : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
         steps π ≤ t) :
     𝔼 (π : Equiv.Perm (Fin m)), (steps π : ℝ) ≤
       2 * (m : ℝ) / Real.sqrt (M : ℝ) + 3 := by
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by positivity
-  have hM_pos : (0 : ℝ) < (M : ℝ) := Nat.cast_pos.2 hM
+  have hm_pos : (0 : ℝ) < m := by positivity
+  have hM_pos : (0 : ℝ) < M := Nat.cast_pos.2 hM
+  let tail : ℕ → ℝ := fun t => 𝔼 π, (if t < steps π then (1 : ℝ) else 0)
   have htail_sum (π : Equiv.Perm (Fin m)) :
       (steps π : ℝ) = ∑ t ∈ Finset.range m, if t < steps π then (1 : ℝ) else 0 := by
     rw [Finset.sum_boole]
     have hfilt : (Finset.range m).filter (fun t => t < steps π) = Finset.range (steps π) := by
       ext t
       simp only [mem_filter, mem_range]
-      exact ⟨fun h => h.2, fun h => ⟨lt_of_lt_of_le h (hsteps_le π), h⟩⟩
+      exact ⟨And.right, fun h => ⟨lt_of_lt_of_le h (hsteps_le π), h⟩⟩
     rw [hfilt, card_range]
   simp_rw [htail_sum]
   rw [Finset.expect_sum_comm]
@@ -1333,83 +1036,55 @@ private theorem expect_birthday_hit_le {m M : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
   have hT_ge2 : 2 ≤ T := le_max_left _ _
   have hT_le : (T : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ) + 3 := by
     have hceil := Nat.ceil_lt_add_one (by positivity : (0 : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ))
-    have hT_cases : (T : ℝ) = max (2 : ℝ) ((Nat.ceil ((m : ℝ) / Real.sqrt (M : ℝ)) : ℝ) + 1) := by
-      unfold T
-      push_cast
-      rfl
-    rw [hT_cases]
     have hq_nn : (0 : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ) := by positivity
-    exact max_le (by linarith) (by linarith)
-  have hsum_le_card (S : Finset ℕ) :
-      ∑ t ∈ S, 𝔼 (π : Equiv.Perm (Fin m)), (if t < steps π then (1 : ℝ) else 0) ≤ (S.card : ℝ) := by
-    calc _ ≤ ∑ _t ∈ S, (1 : ℝ) := Finset.sum_le_sum fun _ _ =>
-          (Finset.expect_le_expect fun _ _ => by split_ifs <;> norm_num).trans_eq
-            (Fintype.expect_const _)
-      _ = (S.card : ℝ) := by simp
+    simpa only [T, Nat.cast_max, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] using
+      max_le (by linarith : (2 : ℝ) ≤ _) (by linarith)
+  have hsum_range (N : ℕ) : ∑ t ∈ Finset.range N, tail t ≤ (N : ℝ) :=
+    (Finset.sum_le_sum fun _ _ =>
+      (Finset.expect_le_expect (g := fun _ => (1 : ℝ)) fun _ _ => by
+        split_ifs <;> norm_num).trans_eq (Fintype.expect_const _)).trans_eq (by simp)
+  change ∑ t ∈ Finset.range m, tail t ≤ _
   by_cases hTm : m ≤ T
-  · have h1 : ∑ t ∈ Finset.range m,
-        𝔼 (π : Equiv.Perm (Fin m)), (if t < steps π then (1 : ℝ) else 0) ≤ (m : ℝ) :=
-      (hsum_le_card (Finset.range m)).trans_eq (by simp)
-    have hq_nn : (0 : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ) := by positivity
+  · have h1 := hsum_range m
+    have : (0 : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ) := by positivity
     cast_linarith [hTm,
       show 2 * (m : ℝ) / Real.sqrt (M : ℝ) = 2 * ((m : ℝ) / Real.sqrt (M : ℝ)) by ring]
   · push Not at hTm
-    have hsplit : Finset.range m = Finset.range T ∪ Finset.Ico T m := by
-      ext t
-      simp only [mem_range, mem_union, mem_Ico]
-      omega
-    have hdisj : Disjoint (Finset.range T) (Finset.Ico T m) :=
-      Finset.disjoint_left.2 fun t ht1 ht2 => by
-        rw [mem_range] at ht1
-        rw [mem_Ico] at ht2
-        omega
-    rw [hsplit, Finset.sum_union hdisj]
-    have hhead : ∑ t ∈ Finset.range T,
-        𝔼 (π : Equiv.Perm (Fin m)), (if t < steps π then (1 : ℝ) else 0) ≤ (T : ℝ) :=
-      (hsum_le_card (Finset.range T)).trans_eq (by simp)
-    have htele_sum : ∀ k : ℕ,
-        ∑ t ∈ Finset.Ico T (T + k), (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) =
-          1 / ((T : ℝ) - 1) - 1 / (((T + k : ℕ) : ℝ) - 1) := by
-      intro k
-      induction k with
-      | zero => simp
-      | succ k ih =>
-        rw [show T + (k + 1) = (T + k) + 1 by omega, Finset.sum_Ico_succ_top (by omega), ih]
-        push_cast
-        ring
-    have htail_Ico : ∑ t ∈ Finset.Ico T m,
-        𝔼 (π : Equiv.Perm (Fin m)), (if t < steps π then (1 : ℝ) else 0) ≤
+    rw [← Finset.sum_range_add_sum_Ico tail hTm.le]
+    have hhead := hsum_range T
+    have htele : ∑ t ∈ Finset.Ico T m, (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) =
+        1 / ((T : ℝ) - 1) - 1 / ((m : ℝ) - 1) := by
+      have hsub := Finset.sum_Ico_sub (fun i : ℕ => -(1 / ((i : ℝ) - 1))) hTm.le
+      simp only [Nat.cast_add, Nat.cast_one, add_sub_cancel_right, sub_neg_eq_add,
+        neg_add_eq_sub] at hsub
+      exact hsub
+    have htail_Ico : ∑ t ∈ Finset.Ico T m, tail t ≤
         ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1)) := by
       calc _ ≤ ∑ t ∈ Finset.Ico T m,
             ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) :=
             Finset.sum_le_sum fun t ht =>
-              prob_birthday_miss_le hm hM (le_trans hT_ge2 (mem_Ico.1 ht).1) (mem_Ico.1 ht).2.le
-                p hp steps hsteps_hit
-        _ = ((m : ℝ) ^ 2 / (M : ℝ)) *
-            ∑ t ∈ Finset.Ico T m, (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) := (Finset.mul_sum ..).symm
+              prob_birthday_miss_le hm hM (le_trans hT_ge2 (mem_Ico.1 ht).1)
+                (mem_Ico.1 ht).2.le p hp steps hsteps_hit
+        _ = ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1) - 1 / ((m : ℝ) - 1)) := by
+            rw [← Finset.mul_sum, htele]
         _ ≤ ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1)) := by
             refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-            rw [show m = T + (m - T) by omega, htele_sum (m - T)]
-            have hpos_end : (0 : ℝ) < (((T + (m - T) : ℕ) : ℝ) - 1) := by cast_linarith
-            have : (0 : ℝ) ≤ 1 / (((T + (m - T) : ℕ) : ℝ) - 1) := by positivity
-            linarith
+            have : (0 : ℝ) < (m : ℝ) - 1 := by cast_linarith
+            linarith [show (0 : ℝ) ≤ 1 / ((m : ℝ) - 1) by positivity]
     have hTsub : (m : ℝ) / Real.sqrt (M : ℝ) ≤ (T : ℝ) - 1 := by
       have hle : Nat.ceil ((m : ℝ) / Real.sqrt (M : ℝ)) + 1 ≤ T := le_max_right _ _
       cast_linarith [hle, Nat.le_ceil ((m : ℝ) / Real.sqrt (M : ℝ))]
-    have hTsub_pos : (0 : ℝ) < (T : ℝ) - 1 := by cast_linarith
     have htail_bd : ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1)) ≤
         (m : ℝ) / Real.sqrt (M : ℝ) := by
-      have hinv : 1 / ((T : ℝ) - 1) ≤ Real.sqrt (M : ℝ) / (m : ℝ) := by
-        rw [div_le_div_iff₀ hTsub_pos hm_pos]
-        linarith [(div_le_iff₀ (Real.sqrt_pos.2 hM_pos)).1 hTsub]
-      calc ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1))
-          ≤ ((m : ℝ) ^ 2 / (M : ℝ)) * (Real.sqrt (M : ℝ) / (m : ℝ)) :=
+      have hTsub_pos : (0 : ℝ) < (T : ℝ) - 1 := by cast_linarith
+      have hinv : 1 / ((T : ℝ) - 1) ≤ Real.sqrt (M : ℝ) / (m : ℝ) :=
+        (div_le_div_iff₀ hTsub_pos hm_pos).2
+          (by linarith [(div_le_iff₀ (Real.sqrt_pos.2 hM_pos)).1 hTsub])
+      calc _ ≤ ((m : ℝ) ^ 2 / (M : ℝ)) * (Real.sqrt (M : ℝ) / (m : ℝ)) :=
             mul_le_mul_of_nonneg_left hinv (by positivity)
         _ = (m : ℝ) / Real.sqrt (M : ℝ) := by
-            have hsq : Real.sqrt (M : ℝ) * Real.sqrt (M : ℝ) = (M : ℝ) :=
-              Real.mul_self_sqrt hM_pos.le
-            have hs_ne : Real.sqrt (M : ℝ) ≠ 0 := (Real.sqrt_pos.2 hM_pos).ne'
-            field_simp [hs_ne, hm_pos.ne', hM_pos.ne']
+            have hsq := Real.mul_self_sqrt hM_pos.le
+            field_simp [(Real.sqrt_pos.2 hM_pos).ne', hm_pos.ne', hM_pos.ne']
             nlinarith
     linarith [show 2 * (m : ℝ) / Real.sqrt (M : ℝ) = 2 * ((m : ℝ) / Real.sqrt (M : ℝ)) by ring]
 
@@ -1434,10 +1109,6 @@ private instance instNonemptyLVCoins (m : ℕ) : (r : ℕ) → Nonempty (LVCoins
   | r + 1 =>
     letI := instNonemptyLVCoins m r
     inferInstanceAs (Nonempty (Equiv.Perm (Fin m) × LVCoins m r))
-
-private def lvCoinsEquiv (m r : ℕ) :
-    LVCoins m (r + 1) ≃ Equiv.Perm (Fin m) × LVCoins m r :=
-  Equiv.refl _
 
 /-- Scan rows `π 0, π 1, ..., π (m - 1)` of column `a ∈ A` starting from step `step`, maintaining
 the set `seen` of already observed target columns outside `A`, stopping at the first zero-error
@@ -1615,10 +1286,25 @@ private theorem lvScanSteps_le_of_collision {m : ℕ} {A : Finset (Fin (m + 1))}
           (by omega)
         omega
 
+/-- Unordered collision bound: if two distinct positions `t₁ ≠ t₂` both lie below `t` and share
+the same column pointer, then `lvScanSteps` stops within `t` steps. -/
+private theorem lvScanSteps_le_of_collision_ne {m : ℕ} {A : Finset (Fin (m + 1))}
+    {a : Fin (m + 1)} {π : Equiv.Perm (Fin m)} {x : BitString (pointerBits m)}
+    {t₁ t₂ : Fin m} {t : ℕ} (hne : t₁ ≠ t₂) (h1 : t₁.val < t) (h2 : t₂.val < t)
+    (hcol : cellColPtr x (π t₁) a = cellColPtr x (π t₂) a) :
+    lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ ≤ t := by
+  rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with hlt | hlt
+  · have := lvScanSteps_le_of_collision (A := A) (a := a) (π := π) (x := x) m 0
+      (Nat.zero_add m) ∅ t₁ t₂ hlt hcol (fun h => absurd h (Nat.not_lt_zero _)) (Nat.zero_le _)
+    omega
+  · have := lvScanSteps_le_of_collision (A := A) (a := a) (π := π) (x := x) m 0
+      (Nat.zero_add m) ∅ t₂ t₁ hlt hcol.symm (fun h => absurd h (Nat.not_lt_zero _)) (Nat.zero_le _)
+    omega
+
 /-- **Per-round expected probe bound**: for any active set `A` with `|A| = k ≥ 5`, the expected
 number of `probeRowTree` calls in a random-permutation scan of `a` is at most
 `4 * (m + 1) / √k + 3`. -/
-private theorem expect_lvScanSteps_le {m : ℕ} (hm : 0 < m)
+private theorem expect_lvScanSteps_le {m : ℕ}
     (A : Finset (Fin (m + 1))) (a : Fin (m + 1)) (x : BitString (pointerBits m))
     (hA5 : 5 ≤ A.card) :
     𝔼 (π : Equiv.Perm (Fin m)), (lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ : ℝ) ≤
@@ -1627,8 +1313,8 @@ private theorem expect_lvScanSteps_le {m : ℕ} (hm : 0 < m)
     cellVal x i a = false ∨ cellColPtr x i a ∈ A
   let G : Finset (Fin m) := Finset.univ \ B
   have hBG : B.card + G.card = m := by
-    rw [← card_union_of_disjoint disjoint_sdiff, union_sdiff_of_subset (subset_univ B),
-      card_univ, Fintype.card_fin]
+    dsimp only [G]
+    finset_card
   have hm4 : 4 ≤ m := by
     have : A.card ≤ m + 1 := (card_le_univ A).trans_eq (Fintype.card_fin (m + 1))
     omega
@@ -1654,34 +1340,31 @@ private theorem expect_lvScanSteps_le {m : ℕ} (hm : 0 < m)
       rw [Finset.sum_boole]
       exact_mod_cast (show lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ ≤
         1 + (G.filter fun g => ∀ b ∈ B, π.symm g < π.symm b).card by omega)
-    calc 𝔼 (π : Equiv.Perm (Fin m)), (lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ : ℝ)
-        ≤ 𝔼 (π : Equiv.Perm (Fin m)),
-            (1 + ∑ g ∈ G, if ∀ b ∈ B, π.symm g < π.symm b then (1 : ℝ) else 0) :=
+    calc 𝔼 π, (lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ : ℝ)
+        ≤ 𝔼 π, (1 + ∑ g ∈ G, if ∀ b ∈ B, π.symm g < π.symm b then (1 : ℝ) else 0) :=
           Finset.expect_le_expect fun π _ => hstep_le π
       _ = 1 + ∑ g ∈ G, 𝔼 (π : Equiv.Perm (Fin m)),
             (if ∀ b ∈ B, π.symm g < π.symm b then (1 : ℝ) else 0) := by
           rw [expect_add_distrib, Fintype.expect_const, Finset.expect_sum_comm]
-      _ = 1 + ∑ _g ∈ G, (1 / ((B.card : ℝ) + 1)) :=
-          congrArg (1 + ·) (Finset.sum_congr rfl fun g hg =>
-            expect_perm_before_set (mem_sdiff.1 hg).2)
       _ = ((m : ℝ) + 1) / ((B.card : ℝ) + 1) := by
+          rw [Finset.sum_congr rfl fun g hg => expect_perm_before_set (mem_sdiff.1 hg).2]
           simp only [Finset.sum_const, nsmul_eq_mul]
-          have hden : (0 : ℝ) < (B.card : ℝ) + 1 := by positivity
+          have : (0 : ℝ) < (B.card : ℝ) + 1 := by positivity
           field_simp
           cast_linarith [hBG]
       _ ≤ 4 * ((m : ℝ) + 1) / (k : ℝ) := by
           rw [div_le_div_iff₀ (by positivity) hk_pos]
           cast_nlinarith [hB]
       _ ≤ 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) + 3 := by
-          have hsq : Real.sqrt (k : ℝ) ≤ (k : ℝ) := by
-            have hk1 : (1 : ℝ) ≤ (k : ℝ) := by cast_linarith [hA5]
-            exact (Real.sqrt_le_sqrt (by nlinarith)).trans_eq (Real.sqrt_sq hk_pos.le)
+          have hsq : Real.sqrt (k : ℝ) ≤ (k : ℝ) :=
+            Real.sqrt_le_iff.2 ⟨hk_pos.le, by cast_nlinarith [hA5]⟩
           linarith [div_le_div_of_nonneg_left (by positivity : (0 : ℝ) ≤ 4 * ((m : ℝ) + 1))
             (Real.sqrt_pos.2 hk_pos) hsq]
   · push Not at hB
     let Y : Finset (Fin (m + 1)) := Finset.univ \ A
     have hYcard : Y.card = m + 1 - k := by
-      rw [card_sdiff_of_subset (subset_univ A), card_univ, Fintype.card_fin]
+      dsimp only [Y, k]
+      finset_card
     have hfY : ∀ g ∈ G, cellColPtr x g a ∈ Y := fun g hg => by
       have hnotB := (mem_sdiff.1 hg).2
       simp only [B, mem_filter, mem_univ, true_and, not_or] at hnotB
@@ -1694,28 +1377,16 @@ private theorem expect_lvScanSteps_le {m : ℕ} (hm : 0 < m)
     have hbd := expect_birthday_hit_le (m := m) (M := M) (by omega) (by omega) p hp_inj
       (fun π => lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅)
       (fun π => lvScanSteps_le_rem m A a π x m 0 (Nat.zero_add m) ∅)
-      (fun π t ⟨r, h0, h1⟩ => by
-        have hhit (b₁ b₂ : Fin 2) (hlt : (π.symm (p r b₁)).val < (π.symm (p r b₂)).val)
-            (hbt : (π.symm (p r b₂)).val < t)
-            (heq : cellColPtr x (p r b₁) a = cellColPtr x (p r b₂) a) :
-            lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ ≤ t := by
-          have := lvScanSteps_le_of_collision (A := A) (a := a) (π := π) (x := x)
-            m 0 (Nat.zero_add m) ∅ (π.symm (p r b₁)) (π.symm (p r b₂)) hlt
-            (by simpa only [Equiv.apply_symm_apply] using heq)
-            (fun h => absurd h (Nat.not_lt_zero _)) (Nat.zero_le _)
-          omega
-        have hneq : p r 0 ≠ p r 1 := fun h => by
-          have h01 : (0 : Fin 2) = 1 :=
-            congrArg Prod.snd (hp_inj (a₁ := (r, 0)) (a₂ := (r, 1)) h)
-          exact absurd h01 (by decide)
-        rcases lt_or_gt_of_ne (Fin.val_ne_of_ne fun h => hneq (π.symm.injective h)) with h | h
-        · exact hhit 0 1 h h1 (hp_spec r).2.2
-        · exact hhit 1 0 h h0 (hp_spec r).2.2.symm)
+      (fun π t ⟨r, h0, h1⟩ =>
+        lvScanSteps_le_of_collision_ne
+          (fun h => by
+            have := congrArg Prod.snd (hp_inj (a₁ := (r, 0)) (a₂ := (r, 1)) (π.symm.injective h))
+            simp at this)
+          h0 h1 (by simpa only [Equiv.apply_symm_apply] using (hp_spec r).2.2))
     have hsqrt_le : Real.sqrt (k : ℝ) / 2 ≤ Real.sqrt (M : ℝ) := by
-      have h2 : (2 : ℝ) = Real.sqrt 4 := by
-        rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-      rw [h2, ← Real.sqrt_div hk_pos.le]
-      exact Real.sqrt_le_sqrt (by cast_linarith [h4M])
+      refine Real.le_sqrt_of_sq_le ?_
+      rw [div_pow, Real.sq_sqrt hk_pos.le]
+      cast_linarith [h4M]
     have hdiv1 := div_le_div_of_nonneg_left (by positivity : (0 : ℝ) ≤ 2 * (m : ℝ))
       (by positivity) hsqrt_le
     have hdiv2 : 4 * (m : ℝ) / Real.sqrt (k : ℝ) ≤ 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) :=
@@ -1776,117 +1447,54 @@ private theorem eval_lvRun_eq {m : ℕ} (x : BitString (pointerBits m)) :
 private noncomputable def lvRoundBound (m k : ℕ) : ℝ :=
   if 5 ≤ k then 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) + 3 else (m : ℝ)
 
-private theorem expect_cost_lvRun_le {m : ℕ} (hm : 0 < m) (x : BitString (pointerBits m)) :
+private theorem expect_cost_lvRun_le {m : ℕ} (x : BitString (pointerBits m)) :
     ∀ (r : ℕ) (A : Finset (Fin (m + 1))), A.card = r + 1 →
       𝔼 (coins : LVCoins m r), ((lvRun m r A coins).cost x : ℝ) ≤
         ((m : ℝ) + ∑ j ∈ Finset.range r, lvRoundBound m (j + 2)) *
           ((cellBits m + 1 : ℕ) : ℝ)
   | 0, A, hcard => by
     have hA : A.Nonempty := Finset.card_pos.1 (by omega)
-    have hconst : ∀ coins : LVCoins m 0,
-        ((lvRun m 0 A coins).cost x : ℝ) = ((verifyColTree m (A.min' hA)).cost x : ℝ) := by
-      intro coins
-      simp only [lvRun, hA, ↓reduceDIte]
-    simp_rw [hconst]
-    rw [Fintype.expect_const]
-    simp only [range_zero, sum_empty, add_zero]
+    simp only [lvRun, hA, ↓reduceDIte, Fintype.expect_const, range_zero, sum_empty, add_zero]
     exact_mod_cast cost_verifyColTree_le m (A.min' hA) x
   | r + 1, A, hcard => by
     have hA : A.Nonempty := Finset.card_pos.1 (by omega)
+    let scan : Equiv.Perm (Fin m) → DecisionTree (Fin (pointerBits m)) (Finset (Fin (m + 1))) :=
+      fun π => lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅
     have hprod : 𝔼 (coins : LVCoins m (r + 1)), ((lvRun m (r + 1) A coins).cost x : ℝ) =
-        𝔼 (π : Equiv.Perm (Fin m)),
-          ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).cost x : ℝ) +
-        𝔼 (π : Equiv.Perm (Fin m)),
-          𝔼 (tail : LVCoins m r),
-            ((lvRun m r ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).eval x)
-              tail).cost x : ℝ) := by
-      rw [Fintype.expect_equiv (lvCoinsEquiv m r) _
-        (fun p => ((lvRun m (r + 1) A ((lvCoinsEquiv m r).symm p)).cost x : ℝ))
-        (fun c => by rw [Equiv.symm_apply_apply]), ← univ_product_univ, expect_product]
-      have hsplit : ∀ π : Equiv.Perm (Fin m),
-          𝔼 (tail : LVCoins m r),
-              ((lvRun m (r + 1) A ((lvCoinsEquiv m r).symm (π, tail))).cost x : ℝ) =
-            ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).cost x : ℝ) +
-            𝔼 (tail : LVCoins m r),
-              ((lvRun m r ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).eval x)
-                tail).cost x : ℝ) := by
-        intro π
-        have hrew : ∀ tail : LVCoins m r,
-            ((lvRun m (r + 1) A ((lvCoinsEquiv m r).symm (π, tail))).cost x : ℝ) =
-              ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).cost x : ℝ) +
-              ((lvRun m r ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).eval x)
-                tail).cost x : ℝ) := by
-          intro tail
-          change ((lvRun m (r + 1) A (π, tail)).cost x : ℝ) = _
-          simp only [lvRun, hA, ↓reduceDIte, DecisionTree.cost, weightedCost_bind, Nat.cast_add]
-        simp_rw [hrew]
-        rw [expect_add_distrib, Fintype.expect_const]
-      simp_rw [hsplit]
-      rw [expect_add_distrib]
-    rw [hprod]
-    have hhead : 𝔼 (π : Equiv.Perm (Fin m)),
-        ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).cost x : ℝ) ≤
+        (𝔼 π, ((scan π).cost x : ℝ)) +
+          𝔼 π, 𝔼 (tail : LVCoins m r), ((lvRun m r ((scan π).eval x) tail).cost x : ℝ) := by
+      change 𝔼 (coins : Equiv.Perm (Fin m) × LVCoins m r), _ = _
+      rw [Fintype.expect_prod_type]
+      simp only [lvRun, hA, ↓reduceDIte, DecisionTree.cost, weightedCost_bind, Nat.cast_add, scan,
+        expect_add_distrib, Fintype.expect_const]
+    have hhead : 𝔼 π, ((scan π).cost x : ℝ) ≤
         lvRoundBound m (r + 2) * ((cellBits m + 1 : ℕ) : ℝ) := by
-      calc _ ≤ 𝔼 (π : Equiv.Perm (Fin m)),
-            ((lvScanSteps m A (A.min' hA) π x m 0 (Nat.zero_add m) ∅ : ℝ) *
+      calc _ ≤ 𝔼 π, ((lvScanSteps m A (A.min' hA) π x m 0 (Nat.zero_add m) ∅ : ℝ) *
               ((cellBits m + 1 : ℕ) : ℝ)) :=
             Finset.expect_le_expect fun π _ => by
               exact_mod_cast cost_lvScanRows_le m A (A.min' hA) π x m 0 (Nat.zero_add m) ∅
-        _ = (𝔼 (π : Equiv.Perm (Fin m)),
-              (lvScanSteps m A (A.min' hA) π x m 0 (Nat.zero_add m) ∅ : ℝ)) *
-              ((cellBits m + 1 : ℕ) : ℝ) := by
-            rw [← Finset.expect_mul]
+        _ = (𝔼 π, (lvScanSteps m A (A.min' hA) π x m 0 (Nat.zero_add m) ∅ : ℝ)) *
+              ((cellBits m + 1 : ℕ) : ℝ) := (Finset.expect_mul ..).symm
         _ ≤ lvRoundBound m (r + 2) * ((cellBits m + 1 : ℕ) : ℝ) := by
             refine mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg _)
             unfold lvRoundBound
             split_ifs with h5
-            · have hbd := expect_lvScanSteps_le hm A (A.min' hA) x (by omega)
+            · have hbd := expect_lvScanSteps_le A (A.min' hA) x (by omega)
               have hcardR : (A.card : ℝ) = ((r + 2 : ℕ) : ℝ) := by exact_mod_cast hcard
               rwa [hcardR] at hbd
-            · calc _ ≤ 𝔼 (_ : Equiv.Perm (Fin m)), (m : ℝ) :=
-                    Finset.expect_le_expect fun π _ => by
-                      exact_mod_cast lvScanSteps_le_rem m A (A.min' hA) π x m 0 (Nat.zero_add m) ∅
-                _ = (m : ℝ) := Fintype.expect_const _
-    have htail : 𝔼 (π : Equiv.Perm (Fin m)),
-        𝔼 (tail : LVCoins m r),
-          ((lvRun m r ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).eval x)
-            tail).cost x : ℝ) ≤
+            · exact (Finset.expect_le_expect fun π _ => by
+                exact_mod_cast lvScanSteps_le_rem m A (A.min' hA) π x m 0
+                  (Nat.zero_add m) ∅).trans_eq (Fintype.expect_const _)
+    have htail : 𝔼 π, 𝔼 (tail : LVCoins m r),
+        ((lvRun m r ((scan π).eval x) tail).cost x : ℝ) ≤
         ((m : ℝ) + ∑ j ∈ Finset.range r, lvRoundBound m (j + 2)) *
           ((cellBits m + 1 : ℕ) : ℝ) := by
-      calc _ ≤ 𝔼 (_ : Equiv.Perm (Fin m)),
-            (((m : ℝ) + ∑ j ∈ Finset.range r, lvRoundBound m (j + 2)) *
-              ((cellBits m + 1 : ℕ) : ℝ)) := by
-            refine Finset.expect_le_expect fun π _ => ?_
-            have hcard' : ((lvScanRows m A (A.min' hA) π m 0 (Nat.zero_add m) ∅).eval x).card =
-                r + 1 := by
-              rw [card_eval_lvScanRows (min'_mem A hA) π x, hcard]
-              omega
-            exact expect_cost_lvRun_le hm x r _ hcard'
-        _ = _ := Fintype.expect_const _
-    rw [Finset.sum_range_succ]
-    linarith
-
-/-- Telescoping bound `∑_{k=1}^N 1 / √k ≤ 2 * √N`. -/
-private theorem sum_inv_sqrt_le (N : ℕ) :
-    ∑ k ∈ Finset.range N, (1 : ℝ) / Real.sqrt ((k + 1 : ℕ) : ℝ) ≤ 2 * Real.sqrt (N : ℝ) := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [Finset.sum_range_succ]
-    have hstep : (1 : ℝ) / Real.sqrt ((N + 1 : ℕ) : ℝ) ≤
-        2 * Real.sqrt ((N + 1 : ℕ) : ℝ) - 2 * Real.sqrt (N : ℝ) := by
-      have hpos : (0 : ℝ) < Real.sqrt ((N + 1 : ℕ) : ℝ) :=
-        Real.sqrt_pos.2 (Nat.cast_pos.2 (Nat.succ_pos N))
-      have hle : Real.sqrt (N : ℝ) ≤ Real.sqrt ((N + 1 : ℕ) : ℝ) :=
-        Real.sqrt_le_sqrt (by exact_mod_cast Nat.le_succ N)
-      have hdiff : (Real.sqrt ((N + 1 : ℕ) : ℝ) - Real.sqrt (N : ℝ)) *
-          (Real.sqrt ((N + 1 : ℕ) : ℝ) + Real.sqrt (N : ℝ)) = 1 := by
-        have h1 : Real.sqrt ((N + 1 : ℕ) : ℝ) ^ 2 = ((N + 1 : ℕ) : ℝ) :=
-          Real.sq_sqrt (Nat.cast_nonneg _)
-        have h2 : Real.sqrt (N : ℝ) ^ 2 = (N : ℝ) := Real.sq_sqrt (Nat.cast_nonneg _)
-        cast_nlinarith [h1, h2]
-      rw [div_le_iff₀ hpos]
-      nlinarith
+      refine (Finset.expect_le_expect fun π _ => ?_).trans_eq (Fintype.expect_const _)
+      have hcard' : ((scan π).eval x).card = r + 1 := by
+        rw [card_eval_lvScanRows (min'_mem A hA) π x, hcard]
+        omega
+      exact expect_cost_lvRun_le x r _ hcard'
+    rw [hprod, Finset.sum_range_succ]
     linarith
 
 /-- The zero-error Las Vegas randomized decision tree for the direct-pointer (fan-out) `m × (m + 1)`
@@ -1903,17 +1511,15 @@ theorem lvPointerAlg_computes (m : ℕ) :
   exact eval_lvRun_eq x m Finset.univ coins (by simp) (fun _ _ => mem_univ _)
 
 /-- Explicit `O(m^{3/2} log m)` expected query-cost upper bound on `lvPointerAlg m` for every
-input `x` (`m ≥ 1`). -/
-theorem expectedCost_lvPointerAlg_le {m : ℕ} (hm : 0 < m) (x : BitString (pointerBits m)) :
+input `x`. -/
+theorem expectedCost_lvPointerAlg_le (m : ℕ) (x : BitString (pointerBits m)) :
     (lvPointerAlg m).expectedCost x ≤
       (8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ)) *
         ((cellBits m + 1 : ℕ) : ℝ) := by
   unfold lvPointerAlg
   rw [expectedCost_uniformMixture]
-  have hbd := expect_cost_lvRun_le hm x m Finset.univ (by simp)
-  refine hbd.trans ?_
+  refine (expect_cost_lvRun_le x m Finset.univ (by simp)).trans ?_
   refine mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg _)
-  -- Bound `∑_{j=0}^{m-1} lvRoundBound m (j + 2)`.
   have hsum_le : ∑ j ∈ Finset.range m, lvRoundBound m (j + 2) ≤
       (∑ j ∈ Finset.range m, (if j < 3 then (m : ℝ) else 0)) +
       (∑ j ∈ Finset.range m, (4 * ((m : ℝ) + 1) / Real.sqrt ((j + 2 : ℕ) : ℝ) + 3)) := by
@@ -1928,24 +1534,23 @@ theorem expectedCost_lvPointerAlg_le {m : ℕ} (hm : 0 < m) (x : BitString (poin
     · have h5 : 5 ≤ j + 2 := by omega
       simp only [h5, hj, ↓reduceIte, zero_add, le_rfl]
   have hfirst3 : ∑ j ∈ Finset.range m, (if j < 3 then (m : ℝ) else 0) ≤ 3 * (m : ℝ) := by
-    have hsub : (Finset.range m).filter (fun j => j < 3) ⊆ Finset.range 3 := fun j hj =>
-      mem_range.2 (mem_filter.1 hj).2
     have hcard : ((Finset.range m).filter (fun j => j < 3)).card ≤ 3 :=
-      (card_le_card hsub).trans_eq (card_range 3)
-    have hrew : ∑ j ∈ Finset.range m, (if j < 3 then (m : ℝ) else 0) =
-        (((Finset.range m).filter (fun j => j < 3)).card : ℝ) * (m : ℝ) := by
-      rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul]
-    rw [hrew]
+      (card_le_card fun j hj => mem_range.2 (mem_filter.1 hj).2).trans_eq (card_range 3)
+    rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul]
     exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (Nat.cast_nonneg m)
   have hinv_sqrt : ∑ j ∈ Finset.range m, (1 : ℝ) / Real.sqrt ((j + 2 : ℕ) : ℝ) ≤
       2 * Real.sqrt ((m : ℝ) + 1) := by
-    have hle : ∑ j ∈ Finset.range m, (1 : ℝ) / Real.sqrt ((j + 2 : ℕ) : ℝ) ≤
-        ∑ k ∈ Finset.range (m + 1), (1 : ℝ) / Real.sqrt ((k + 1 : ℕ) : ℝ) := by
-      rw [Finset.sum_range_succ']
-      have hnonneg : (0 : ℝ) ≤ (1 : ℝ) / Real.sqrt ((0 + 1 : ℕ) : ℝ) := by positivity
-      linarith
-    refine hle.trans ?_
-    simpa [Nat.cast_add, Nat.cast_one] using sum_inv_sqrt_le (m + 1)
+    have hsum := Finset.sum_range_one_div_sqrt_succ_le m
+    rw [Finset.sum_range_succ'] at hsum
+    simp only [Nat.cast_zero, zero_add, Real.sqrt_one, div_one] at hsum
+    have hrew : ∑ j ∈ Finset.range m, (1 : ℝ) / Real.sqrt ((j + 2 : ℕ) : ℝ) =
+        ∑ j ∈ Finset.range m, 1 / Real.sqrt (((j + 1 : ℕ) : ℝ) + 1) :=
+      Finset.sum_congr rfl fun j _ => by
+        congr 2
+        push_cast
+        ring
+    rw [hrew]
+    linarith
   have hmain : ∑ j ∈ Finset.range m,
       (4 * ((m : ℝ) + 1) / Real.sqrt ((j + 2 : ℕ) : ℝ) + 3) ≤
       8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 3 * (m : ℝ) := by
@@ -1953,20 +1558,18 @@ theorem expectedCost_lvPointerAlg_le {m : ℕ} (hm : 0 < m) (x : BitString (poin
     have hmul : ∑ j ∈ Finset.range m, 4 * ((m : ℝ) + 1) / Real.sqrt ((j + 2 : ℕ) : ℝ) =
         4 * ((m : ℝ) + 1) * ∑ j ∈ Finset.range m, (1 : ℝ) / Real.sqrt ((j + 2 : ℕ) : ℝ) := by
       rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => by ring
+      exact Finset.sum_congr rfl fun j _ => by ring
     rw [hmul]
-    have hprod := mul_le_mul_of_nonneg_left hinv_sqrt (by positivity : (0 : ℝ) ≤ 4 * ((m : ℝ) + 1))
-    linarith
+    linarith [mul_le_mul_of_nonneg_left hinv_sqrt (by positivity : (0 : ℝ) ≤ 4 * ((m : ℝ) + 1))]
   linarith
 
 /-- **Zero-error Las Vegas query upper bound** on the direct-pointer (fan-out) grid function
-`pointerFn m`: `R₀(pointerFn m) ≤ (8 * (m + 1) * √(m + 1) + 7 * m) * (cellBits m + 1)` for every
-`m ≥ 1`. -/
-theorem zeroErrorComplexity_pointerFn_le {m : ℕ} (hm : 0 < m) :
+`pointerFn m`: `R₀(pointerFn m) ≤ (8 * (m + 1) * √(m + 1) + 7 * m) * (cellBits m + 1)`. -/
+theorem zeroErrorComplexity_pointerFn_le (m : ℕ) :
     zeroErrorComplexity (pointerFn m) ≤
       (8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ)) *
         ((cellBits m + 1 : ℕ) : ℝ) :=
-  zeroErrorComplexity_le (lvPointerAlg_computes m) (expectedCost_lvPointerAlg_le hm)
+  zeroErrorComplexity_le (lvPointerAlg_computes m) (expectedCost_lvPointerAlg_le m)
 
 end LasVegasAlgorithm
 
@@ -2056,12 +1659,12 @@ private theorem eventually_ge_16_and_log_div_rpow_lt {δ η : ℝ} (hδ : 0 < δ
     ⟨(le_max_left ..).trans hm,
       hM m ((Nat.le_ceil M).trans (by exact_mod_cast (le_max_right ..).trans hm))⟩⟩
 
-/-- **Near-quadratic separation between deterministic and bounded-error randomized query
-complexity** [MukhopadhyaySanyal2015] [GoosPitassiWatson2018]
-[AmbainisBalodisBelovsLeeSanthaSmotrovs2017]: for every exponent `α > 1 / 2`, eventually
-`(R_{1/3}(pointerFn m) : ℝ) < (D(pointerFn m) : ℝ) ^ α`. -/
-theorem eventually_randomizedComplexity_lt_complexity_rpow {α : ℝ} (hα : 1 / 2 < α) :
-    ∀ᶠ m in Filter.atTop, (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) <
+/-- **Near-quadratic one-sided randomized separation `R₁ = Õ(√D)`** [MukhopadhyaySanyal2015]
+[GoosPitassiWatson2018] [AmbainisBalodisBelovsLeeSanthaSmotrovs2017]: for every exponent
+`α > 1 / 2`, eventually `((mcPointerAlg m).depth : ℝ) < (D(pointerFn m) : ℝ) ^ α` (where
+`mcPointerAlg m` has zero false positives and worst-case error at most `1 / 4`). -/
+theorem eventually_depth_mcPointerAlg_lt_complexity_rpow {α : ℝ} (hα : 1 / 2 < α) :
+    ∀ᶠ m in Filter.atTop, ((mcPointerAlg m).depth : ℝ) <
       (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := by
   set α₀ : ℝ := min α 1
   have hα₀_gt : 1 / 2 < α₀ := lt_min hα (by norm_num)
@@ -2086,9 +1689,8 @@ theorem eventually_randomizedComplexity_lt_complexity_rpow {α : ℝ} (hα : 1 /
       ring
     linarith [show (10 * Real.log (m : ℝ)) ^ 3 = 1000 * (Real.log (m : ℝ)) ^ 3 by ring]
   obtain ⟨hlog_ge1, hlog2_le, hcb⟩ := log_bounds_of_ge_16 hm16
-  have hR_bd := randomizedComplexity_pointerFn_le (m := m) (by omega)
-  have hR_real : (randomizedComplexity (1 / 3 : ℝ≥0) (pointerFn m) : ℝ) ≤
-      264 * (m : ℝ) * (Real.log (m : ℝ)) ^ 3 := by
+  have hR_bd := depth_mcPointerAlg_le m
+  have hR_real : ((mcPointerAlg m).depth : ℝ) ≤ 264 * (m : ℝ) * (Real.log (m : ℝ)) ^ 3 := by
     have hlog2_plus : ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) ≤ 7 * Real.log (m : ℝ) := by
       cast_linarith [hlog2_le, hlog_ge1]
     have h2log : 2 + Real.log (m : ℝ) ≤ 3 * Real.log (m : ℝ) := by linarith
@@ -2113,6 +1715,19 @@ theorem eventually_randomizedComplexity_lt_complexity_rpow {α : ℝ} (hα : 1 /
   rw [hm2α] at hlow
   nlinarith
 
+/-- **Near-quadratic separation between deterministic and bounded-error randomized query
+complexity** [MukhopadhyaySanyal2015] [GoosPitassiWatson2018]
+[AmbainisBalodisBelovsLeeSanthaSmotrovs2017]: for every error budget `ε ≥ 1 / 4` and every
+exponent `α > 1 / 2`, eventually `(R_ε(pointerFn m) : ℝ) < (D(pointerFn m) : ℝ) ^ α`. -/
+theorem eventually_randomizedComplexity_lt_complexity_rpow {ε : ℝ≥0} (hε : (1 / 4 : ℝ≥0) ≤ ε)
+    {α : ℝ} (hα : 1 / 2 < α) :
+    ∀ᶠ m in Filter.atTop, (randomizedComplexity ε (pointerFn m) : ℝ) <
+      (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := by
+  filter_upwards [eventually_depth_mcPointerAlg_lt_complexity_rpow hα] with m hm
+  have hcomp : (mcPointerAlg m).Computes ε (pointerFn m) :=
+    (mcPointerAlg_computes m).mono (by exact_mod_cast hε)
+  exact (Nat.cast_le.2 (randomizedComplexity_le_depth hcomp)).trans_lt hm
+
 /-- **Zero-error separation `R₀ = Õ(D^{3/4})`** on the direct-pointer (fan-out) `m × (m + 1)` grid
 function `pointerFn m` (achieving the same exponent as [MukhopadhyaySanyal2015]): for every
 exponent `α > 3 / 4` and every constant `c > 0`, eventually
@@ -2134,7 +1749,7 @@ theorem eventually_zeroErrorComplexity_lt_mul_complexity_rpow {α c : ℝ} (hα 
     rw [div_lt_iff₀ hpow_pos] at hlog_bd
     linarith
   obtain ⟨-, -, hcb⟩ := log_bounds_of_ge_16 hm16
-  have hR0_bd := zeroErrorComplexity_pointerFn_le (m := m) (by omega)
+  have hR0_bd := zeroErrorComplexity_pointerFn_le m
   have hsqrt_le : Real.sqrt ((m : ℝ) + 1) ≤ 2 * Real.sqrt (m : ℝ) := by
     have hsqrt4 : Real.sqrt (4 : ℝ) = 2 := by
       rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
@@ -2175,46 +1790,19 @@ theorem eventually_zeroErrorComplexity_lt_mul_complexity_rpow {α c : ℝ} (hα 
     mul_le_mul_of_nonneg_left hlow hc.le
   nlinarith
 
-/-- The pointer-function zero-error exponent `3 / 4 = 0.75` is strictly smaller than the
-Saks–Wigderson NAND-tree exponent `log₂ ((1 + √33) / 4) ≈ 0.75373`. -/
-theorem three_quarters_lt_logb_directionalRate :
-    (3 / 4 : ℝ) < Real.logb 2 NandTree.directionalRate := by
-  have h2 := NandTree.two_mul_directionalRate_sq
-  have h32 := NandTree.three_halves_lt_directionalRate
-  have hα_gt : (28 : ℝ) / 17 < NandTree.directionalRate := by nlinarith
-  have hα4 : (8 : ℝ) < NandTree.directionalRate ^ 4 := by
-    have h4 : 8 * NandTree.directionalRate ^ 4 = 17 * NandTree.directionalRate + 36 := by
-      have hsq : (2 * NandTree.directionalRate ^ 2) ^ 2 = (NandTree.directionalRate + 4) ^ 2 := by
-        rw [h2]
-      nlinarith
-    linarith
-  have hlog : Real.logb 2 (8 : ℝ) < Real.logb 2 (NandTree.directionalRate ^ 4) :=
-    Real.logb_lt_logb (by norm_num) (by norm_num) hα4
-  have hlog8 : Real.logb 2 (8 : ℝ) = 3 := by
-    rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_pow,
-      Real.logb_self_eq_one (by norm_num)]
-    norm_num
-  rw [hlog8, Real.logb_pow] at hlog
-  cast_linarith [hlog]
-
 /-- **Refutation of the Saks–Wigderson (1986) conjecture** [SaksWigderson1986]
-[MukhopadhyaySanyal2015] [AmbainisBalodisBelovsLeeSanthaSmotrovs2017]: for every constant `c > 0`,
-eventually `R₀(pointerFn m) < c * D(pointerFn m) ^ (log₂ directionalRate)`. -/
-theorem eventually_zeroErrorComplexity_lt_mul_rpow_directionalRate {c : ℝ} (hc : 0 < c) :
-    ∀ᶠ m in Filter.atTop, zeroErrorComplexity (pointerFn m) <
-      c * (DecisionTree.complexity (pointerFn m) : ℝ) ^
-        Real.logb 2 NandTree.directionalRate :=
-  eventually_zeroErrorComplexity_lt_mul_complexity_rpow three_quarters_lt_logb_directionalRate hc
-
-/-- Direct negation of the Saks–Wigderson (1986) conjecture: no positive constant `c > 0` satisfies
-`c * D(f) ^ (log₂ ((1 + √33) / 4)) ≤ R₀(f)` for all total Boolean functions `f`. -/
+[MukhopadhyaySanyal2015] [AmbainisBalodisBelovsLeeSanthaSmotrovs2017]: no positive constant
+`c > 0` satisfies `c * D(f) ^ (log₂ ((1 + √33) / 4)) ≤ R₀(f)` for all total Boolean functions
+`f`. -/
 theorem not_saksWigderson_conjecture :
     ¬ ∃ c : ℝ, 0 < c ∧
       ∀ (n : ℕ) (f : BooleanFunction n),
         c * (DecisionTree.complexity f : ℝ) ^ Real.logb 2 NandTree.directionalRate ≤
           zeroErrorComplexity f := by
   rintro ⟨c, hc, hbound⟩
-  obtain ⟨m, hm⟩ := (eventually_zeroErrorComplexity_lt_mul_rpow_directionalRate hc).exists
+  obtain ⟨m, hm⟩ :=
+    (eventually_zeroErrorComplexity_lt_mul_complexity_rpow
+      NandTree.three_quarters_lt_logb_directionalRate hc).exists
   exact not_le_of_gt hm (hbound (pointerBits m) (pointerFn m))
 
 end AsymptoticSeparations
