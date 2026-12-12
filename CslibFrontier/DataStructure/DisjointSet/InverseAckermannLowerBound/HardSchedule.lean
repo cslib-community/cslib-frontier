@@ -409,14 +409,8 @@ private theorem hardSchedule_level_one_core {V : ℕ} (d r₀ : ℕ)
 
 section BlockComposition
 
-private theorem blockJoin_lt {K S : ℕ} (B : Fin K) (x : Fin S) :
-    B.val * S + x.val < K * S := by
-  have hle : (B.val + 1) * S ≤ K * S := Nat.mul_le_mul_right S (Nat.succ_le_of_lt B.isLt)
-  rw [Nat.add_mul, Nat.one_mul] at hle
-  omega
-
 private def blockJoin {K S : ℕ} (B : Fin K) (x : Fin S) : Fin (K * S) :=
-  ⟨B.val * S + x.val, blockJoin_lt B x⟩
+  ⟨B.val * S + x.val, Nat.mul_comm S B.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt B.isLt x.isLt⟩
 
 @[simp] private theorem blockJoin_div {K S : ℕ} (B : Fin K) (x : Fin S) :
     (blockJoin B x).val / S = B.val := by
