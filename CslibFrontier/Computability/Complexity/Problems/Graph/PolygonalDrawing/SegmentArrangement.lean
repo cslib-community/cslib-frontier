@@ -77,7 +77,7 @@ theorem IsEmbedding.segment_endpoint_contact {G : Graph} {D : PolygonalDrawing G
 theorem segment_endpoint_eq_eval {G : Graph} (D : PolygonalDrawing G)
     (s : D.SegmentIndex) (tag : Bool) :
     rayEndpoint D.segmentStart D.segmentFinish (s, tag) =
-      (D.route s.1).eval s.2 (if tag then 1 else 0) := by
+      (D.route s.edge).eval s.segment (if tag then 1 else 0) := by
   rcases s with ⟨e, i⟩
   cases tag <;> simp [rayEndpoint, segmentStart, segmentFinish, Route.eval]
 
@@ -86,10 +86,11 @@ private theorem endpoint_parameters_mem_Icc : ({0, 1} : Set ℝ) ⊆ Set.Icc 0 1
 
 private theorem segment_ends_at_bend_of_contacts {G : Graph} {D : PolygonalDrawing G}
     (hsimple : ∀ e, (D.route e).IsSimple)
-    (hcontact : ∀ (a b : D.SegmentIndex), a.1 ≠ b.1 → ∀ {t u : ℝ},
+    (hcontact : ∀ (a b : D.SegmentIndex), a.edge ≠ b.edge → ∀ {t u : ℝ},
       t ∈ ({0, 1} : Set ℝ) → u ∈ ({0, 1} : Set ℝ) →
-      (D.route a.1).eval a.2 t = (D.route b.1).eval b.2 u →
-      ∃ side, (D.route a.1).AtEnd a.2 t side) (e : Fin G.edges.length) (i : Fin (D.route e).bends)
+      (D.route a.edge).eval a.segment t = (D.route b.edge).eval b.segment u →
+      ∃ side, (D.route a.edge).AtEnd a.segment t side)
+    (e : Fin G.edges.length) (i : Fin (D.route e).bends)
     (k : D.SegmentIndex × Bool)
     (hp : rayEndpoint D.segmentStart D.segmentFinish k =
       (D.route e).point i.castSucc.succ) :
@@ -129,7 +130,7 @@ theorem IsEmbedding.segment_ends_at_bend {G : Graph} {D : PolygonalDrawing G}
       (D.route e).point i.castSucc.succ) :
     k = (⟨e, i.castSucc⟩, true) ∨ k = (⟨e, i.succ⟩, false) :=
   segment_ends_at_bend_of_contacts hD.simple (fun a b hab _ _ ht hu h =>
-    let ⟨side, _, hend, _, _⟩ := hD.edge_contacts a.1 b.1 hab a.2 b.2 _ _
+    let ⟨side, _, hend, _, _⟩ := hD.edge_contacts a.edge b.edge hab a.segment b.segment _ _
       (endpoint_parameters_mem_Icc ht) (endpoint_parameters_mem_Icc hu) h
     ⟨side, hend⟩) e i k hp
 
@@ -143,7 +144,7 @@ theorem HasRegularContacts.segment_ends_at_bend {G : Graph} {D : PolygonalDrawin
     k = (⟨e, i.castSucc⟩, true) ∨ k = (⟨e, i.succ⟩, false) :=
   segment_ends_at_bend_of_contacts hsimple (fun a b hab _ _ ht hu h =>
     let ⟨v, hv, he⟩ := hD.shared_ends_are_vertices a b hab ht hu h
-    let ⟨side, hend, _⟩ := hD.vertex_contacts a.1 a.2 _
+    let ⟨side, hend, _⟩ := hD.vertex_contacts a.edge a.segment _
       (endpoint_parameters_mem_Icc ht) v hv he.symm
     ⟨side, hend⟩) e i k hp
 
@@ -214,7 +215,7 @@ theorem IsEmbedding.hasRegularContacts {G : Graph} {D : PolygonalDrawing G}
     rintro ⟨t, ht, he⟩
     by_cases hij : i = j
     · subst i
-      have ht' := ((hD.simple j.1).index_time_eq_of_eval_eq_of_mem_Ioo j.2 j.2 ht
+      have ht' := ((hD.simple j.edge).index_time_eq_of_eval_eq_of_mem_Ioo j.segment j.segment ht
         (by cases b <;> simp) (he.trans (D.segment_endpoint_eq_eval j b))).2
       cases b
       · exact ht.1.ne' ht'
@@ -234,9 +235,9 @@ theorem IsEmbedding.hasRegularContacts {G : Graph} {D : PolygonalDrawing G}
       (fun he => (by decide : (0 : Fin 3) ≠ 1) (f.injective he)) z (h 0) (h 1),
     fun i j hij s t hs ht he => ?_⟩
   have hs' := endpoint_parameters_mem_Icc hs
-  obtain ⟨b, _, hb, _, _⟩ :=
-    hD.edge_contacts i.1 j.1 hij i.2 j.2 s t hs' (endpoint_parameters_mem_Icc ht) he
-  exact ⟨Dart.vertex (G := G) (i.1, b), hG (i.1, b), (D.endpoint_eq i.1 b).symm.trans
-    ((D.route i.1).at_eq_endpoint i.2 hs' b hb).symm⟩
+  obtain ⟨b, _, hb, _, _⟩ := hD.edge_contacts i.edge j.edge hij i.segment j.segment s t hs'
+    (endpoint_parameters_mem_Icc ht) he
+  exact ⟨Dart.vertex (G := G) (i.edge, b), hG (i.edge, b), (D.endpoint_eq i.edge b).symm.trans
+    ((D.route i.edge).at_eq_endpoint i.segment hs' b hb).symm⟩
 
 end Cslib.Complexity.Graph.PolygonalDrawing
