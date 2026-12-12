@@ -260,7 +260,7 @@ open Classical in
 /-- The guarded column tour counts distinct sources in a positive score bucket.
 The exposure uses the clamped row and padded rank. Retained-list agreement covers both
 present and absent ordinals. Accepted marks agree with the source digits through `t + 4`.
-The outer exposure test must preserve every eligible start.
+The outer exposure test agrees with eligibility at starts that reach the target.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
 theorem marks_retained_scoreBucket
     (back : RowCallData concreteParams.m → Fin K → ℕ → Option ℕ)
@@ -303,18 +303,20 @@ theorem marks_retained_scoreBucket
         concreteParams.θ / 10000) →
     (∀ x ∈ sources, streamVal (fun j => (read x j).val) ≠ 0 →
       classify.Admits concreteParams.θ (entry x y) (rank x)) →
-    (∀ s k, ¬eligible s k → scoreWord (readPort k s) t = 0) →
-    (∀ x ∈ sources, ∀ k, eligible x.val k →
-      ∀ j ≤ t + 4, readPort k x.val j = read x j) →
-    (∀ s k, eligible s k → exposed (s, k) = true) →
+    (∀ s k, (s, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
+      (exposed (s, k) = true ↔ eligible s k)) →
+    (∀ x ∈ sources, ∀ k,
+      (x.val, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
+      eligible x.val k → ∀ j ≤ t + 4, readPort k x.val j = read x j) →
     ((ScoreTerminalTour.tour (g.guardMarks exposed) t readPort).marks true
       (height + (2 * (t + 5) + 2)) ((word, y.val), .motion (.motion (.complete [])))).length =
       (sources.filter fun x => scoreWord (read x) t = word).card := by
   intro call owner root n cap X pos address selects sources eligible ordinal g height
-    state terminals hstable htests hpositions he hr hread hzero hdigit hexposed
+    state terminals hstable htests hpositions he hr hread hexposed hdigit
   let sink := SourceTour.Node.motion (K := K) (TerminalTour.Node.complete [])
+  let guarded := g.guardMarks exposed
   let start (x : ZMod P) (i : Fin cap) (k : SourceTour.Node K) :=
-    (x.val, k) ∈ g.marks true height (y.val, sink) ∧ selects x i k
+    (x.val, k) ∈ guarded.marks true height (y.val, sink) ∧ selects x i k
   have hsound := SourceTour.retainedGraph_sound p concreteParams.k N root
     left back F a inverse ordinal
   have hbelow := SourceTour.retainedGraph_complete_below p concreteParams.k N root
@@ -324,26 +326,28 @@ theorem marks_retained_scoreBucket
         root := Context.withOrdinal_ofCall P p.roof (call i) 0
   have htarget : SourceTour.Legal p concreteParams.k N F.dIn root sink :=
     SourceTour.legal_complete_nil p concreteParams.k N F.dIn root
-  have keeps (s : ℕ) (k : SourceTour.Node K)
-      (_ : (s, k) ∈ g.marks true height (y.val, sink)) (hw : scoreWord (readPort k s) t = word) :
-      exposed (s, k) = true := by
-    apply hexposed
-    by_contra absent
-    exact hword.ne' (hw.symm.trans (hzero s k absent))
-  rw [ScoreTerminalTour.marks_motion_length_guardMarks g t readPort hsound htarget trivial
-    hbelow exposed true
-    (SourceTour.retainedGraph_mark_complete p concreteParams.k N root left back F a ordinal [])
-    keeps]
+  have guardSound : guarded.Sound (SourceTour.Legal p concreteParams.k N F.dIn root)
+      (fun _ => True) := hsound.guardSteps g _
+  have guardBelow : guarded.Below height (y.val, sink) := hbelow.guardSteps g _
+  have rootUnmarked : g.mark sink = false :=
+    SourceTour.retainedGraph_mark_complete p concreteParams.k N root left back F a ordinal []
+  have filtered (s : ℕ) (k : SourceTour.Node K) :
+      (s, k) ∈ guarded.marks true height (y.val, sink) ↔
+        (s, k) ∈ g.marks true height (y.val, sink) ∧ eligible s k := by
+    change (s, k) ∈ (g.guardMarks exposed).marks true height (y.val, sink) ↔ _
+    rw [g.marks_guardMarks exposed true height (y.val, sink) (by simp [rootUnmarked]),
+      List.mem_filter]
+    exact and_congr_right (hexposed s k)
   let cursor : ZMod P ↪ ℕ := ⟨ZMod.val, ZMod.val_injective P⟩
   refine marks_taskClamped_scoreBucket Q p τ (fun {m} hm => hcover m (hm.trans_le hM)) σ y
     (fun x => keep root x.val) b (fun x hx => htests x (mem_filter.mpr ⟨mem_univ _, hx⟩))
-    g hsound cursor start sink htarget trivial hbelow read readPort eligible t hword
-    classify entry rank he hr hread ?_ hzero ?_ (fun x k hx hk =>
-      scoreWord_congr (hdigit x hx k hk))
+    guarded guardSound cursor start sink htarget trivial guardBelow read readPort
+    t hword classify entry rank he hr hread ?_ ?_ ?_
   · intro s k
     constructor
-    · rintro ⟨hlegal, _, hmark, hreach, x, hx, rfl, hadmit, i, f, hf, hk⟩
-      have hm := hsound.mem_marks_of_reach (b := true) hlegal trivial hmark hreach hbelow
+    · rintro ⟨hlegal, _, hmark, hreach⟩
+      have hg := guardSound.mem_marks_of_reach (b := true) hlegal trivial hmark hreach guardBelow
+      obtain ⟨hm, x, hx, rfl, hadmit, i, f, hf, hk⟩ := (filtered s k).mp hg
       have hs := hstable x hx i
       have htest' : ∀ j < groups M,
           (descriptorCandidateRow Q p τ M (fun {v} hv => hcover v (hv.trans_le hM)) σ x
@@ -360,16 +364,16 @@ theorem marks_retained_scoreBucket
       have hresult := retainedLookup_eq_of_complete_mark Q hP hbase p b bound hcover keep lookup
         left hleft hlookup hrows back inverse τ σ M i.val hM x y.val 0 true k f htest' hpos' hf' hk
         (by
+          dsimp only [g, height] at hm
           rw [← hroot i.val] at hm
           exact hm)
       have hy : pos x i.val = some y :=
         (Option.map_injective (ZMod.val_injective P)) ((hpositions x hx i).symm.trans hresult)
       exact ⟨x, hx, rfl, i, RowAccessClass.position_eq_some_iff.mpr ⟨hy, hadmit⟩,
-        hm, f, hf, hk⟩
-    · rintro ⟨x, hx, rfl, i, hi, hm, ha⟩
-      obtain ⟨hmark, hlegal, hc, hreach⟩ := hsound.mem_marks htarget trivial hm
-      exact ⟨hlegal, hc, hmark, hreach, x, hx, rfl,
-        (RowAccessClass.position_eq_some_iff.mp hi).2, i, ha⟩
+        hg, f, hf, hk⟩
+    · rintro ⟨x, _, rfl, i, _, hm, _⟩
+      obtain ⟨hmark, hlegal, hc, hreach⟩ := guardSound.mem_marks htarget trivial hm
+      exact ⟨hlegal, hc, hmark, hreach⟩
   · intro x i hx hi
     have hxpos : pos x i.val = some y := (RowAccessClass.position_eq_some_iff.mp hi).1
     have hget : lookup (call i.val) x.val = some y.val := by
@@ -385,10 +389,16 @@ theorem marks_retained_scoreBucket
     have haddress : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
         (keep (owner i.val) x.val) (groups M - 1) i.val = some f := by
       simpa only [hstable x hx i] using hf
-    refine ⟨k, ⟨hm, f, hf, hk.trans haddress⟩, ?_⟩
+    have sel : selects x i k := ⟨f, hf, hk.trans haddress⟩
+    have hg := (filtered x.val k).mpr
+      ⟨hm, x, hx, rfl, (RowAccessClass.position_eq_some_iff.mp hi).2, i, sel⟩
+    refine ⟨k, ⟨hg, sel⟩, ?_⟩
     rintro l ⟨hl, f', hf', ha⟩
     obtain rfl := Option.some.inj (hf'.symm.trans hf)
-    exact hunique l ⟨hl, ha.trans haddress.symm⟩
+    exact hunique l ⟨((filtered x.val l).mp hl).1, ha.trans haddress.symm⟩
+  · rintro x i k hx _ ⟨hg, _⟩
+    obtain ⟨hm, hpass⟩ := (filtered x.val k).mp hg
+    exact scoreWord_congr (hdigit x hx k hm hpass)
 
 end RetainedLookup
 

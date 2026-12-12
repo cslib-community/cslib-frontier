@@ -322,6 +322,20 @@ selected entry's digit in the same clamped row when the test succeeds. -/
       x.rowOutputDigits e pos capacity count (some y) place
   else zeroDig
 
+open Cslib.LogSpaceEstimation NormalizedMoments in
+/-- A passing score reader returns the scheduled digit at its resolved endpoint. -/
+theorem scoreRowDigit_of_exposure {ι : Type} (e : NumExpr RowOutputInput)
+    (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
+    (q : KeptVisitInput) (node : SourceTour.Node K) (place : ℕ) (keep : ℕ → ℕ → Bool)
+    (x : RetentionInputDigits ι) (pos : ℕ → Option ι) {i : ℕ} {y : ι}
+    (pass : SourceTour.retainedExposure m walk capacity N q node c θ b precision keep x pos =
+      true)
+    (ordinal : SourceTour.retainedOrdinal m walk capacity N q node keep = some i)
+    (endpoint : pos i = some y) :
+    scoreRowDigit e m walk capacity N K c θ b precision q node place keep x pos =
+      x.rowOutputDigits e pos capacity (compatibleCapacity capacity 1 0) (some y) place := by
+  simp only [scoreRowDigit, pass, ite_true, ordinal, Option.bind_some, endpoint, Option.elim_some]
+
 open Classical Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
 /-- A retained score uses the row output at its selected ordinal and digit place.
 The ordinal and access checks use the same clamped row and padded rank as the
@@ -359,14 +373,15 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
   convert run using 2
   have equal : digit = (if SourceTour.retainedExposure m walk capacity N q node c θ b precision
         keep x pos then resolved.elim zeroDig output else zeroDig) := by
-    dsimp only [digit, scoreRowDigit]
-    split
-    · rename_i h
-      obtain ⟨i, y, hi, hy⟩ := SourceTour.retainedExposure_endpoint m walk capacity N q node
+    by_cases h : SourceTour.retainedExposure m walk capacity N q node
+        c θ b precision keep x pos = true
+    · obtain ⟨i, y, hi, hy⟩ := SourceTour.retainedExposure_endpoint m walk capacity N q node
         c hθ b precision keep x pos h
       have hr : resolved = some i := hi
-      simp only [hr, hi, Option.bind_some, hy, Option.elim_some, output, count]
-    · rfl
+      simp only [h, ite_true, hr, Option.elim_some, output, hy, count]
+      exact scoreRowDigit_of_exposure e m walk capacity N K c θ b precision q node place
+        keep x pos h hi hy
+    · simp only [digit, scoreRowDigit, h, Bool.false_eq_true, ite_false]
   rw [equal]
   dsimp only [resolved]
   unfold SourceTour.retainedExposure

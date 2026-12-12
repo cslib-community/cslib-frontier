@@ -266,7 +266,7 @@ theorem marks_taskClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16 32
     (target : κ) (htarget : LegalMotion target) (hy : LegalCursor (cursor y)) {h : ℕ}
     (hb : motion.Below h (cursor y, target))
     (read : ZMod P → ℕ → Dig) (readPort : κ → S → ℕ → Dig)
-    (eligible : S → κ → Prop) (t : ℕ) {q : ℕ}
+    (t : ℕ) {q : ℕ}
     (hq : 0 < q) (classify : RowAccessClass)
     (entry : ZMod P → ZMod P → ℝ) (rank : ZMod P → ℝ) :
     let a (x : ZMod P) := taskClampedState p B E M b τ σ x
@@ -282,24 +282,20 @@ theorem marks_taskClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16 32
     (∀ x ∈ sources, streamVal (fun j => (read x j).val) ≠ 0 →
       classify.Admits HP.θ (entry x y) (rank x)) →
     (∀ s a, LegalMotion a ∧ LegalCursor s ∧ motion.mark a = true ∧
-      motion.Reach (s, a) (cursor y, target) ∧ eligible s a ↔
+      motion.Reach (s, a) (cursor y, target) ↔
         ∃ x ∈ sources, s = cursor x ∧ ∃ i, port x i = some y ∧ start x i a) →
-    (∀ s a, ¬eligible s a → scoreWord (readPort a s) t = 0) →
     (∀ x i, x ∈ sources → port x i = some y → ∃! a, start x i a) →
-    (∀ x a, x ∈ sources → eligible (cursor x) a →
+    (∀ x i a, x ∈ sources → port x i = some y → start x i a →
       scoreWord (readPort a (cursor x)) t = scoreWord (read x) t) →
     ((ScoreTerminalTour.tour motion t readPort).marks true
       (h + (2 * (t + 5) + 2)) ((q, cursor y), .motion target)).length =
       #{x ∈ sources | scoreWord (read x) t = q} := by
-  intro a terminals port sources he hr hadmits hreach hzero hstart hreadPort
+  intro a terminals port sources he hr hadmits hreach hstart hreadPort
   apply ScoreTerminalTour.marks_sourceBucket_length_of_starts motion t readPort hs htarget hy hb
-    sources (fun x a => ∃ i, port x i = some y ∧ start x i a) cursor read eligible
-    hreach ?_ ?_ ?_ true
-  · intro s a hw
-    by_contra hn
-    exact hq.ne' (hw.symm.trans (hzero s a hn))
-  · intro x a hx ha
-    exact hreadPort x a hx ((hreach (cursor x) a).mpr ⟨x, hx, rfl, ha⟩).2.2.2.2
+    sources (fun x a => ∃ i, port x i = some y ∧ start x i a) cursor read (fun _ _ => True)
+    (fun s a => by simpa only [and_true] using hreach s a) (fun _ _ _ => trivial) ?_ ?_ true
+  · rintro x a hx ⟨i, hi, ha⟩
+    exact hreadPort x i a hx hi ha
   · intro x hx hw
     have hn : streamVal (fun j => (read x j).val) ≠ 0 := by
       intro hz
