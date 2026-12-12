@@ -104,14 +104,6 @@ private lemma filter_prod_eq {α₁ α₂ β₁ β₂ : Type*} [Fintype α₁] [
   ext ⟨e₁, e₂⟩
   simp [Prod.ext_iff]
 
-/-- Pointwise choice of a maximizer attaining `univ.sup' univ_nonempty (f i)` for each `i`. -/
-theorem exists_fun_eq_sup' {ι α : Type*} [Fintype α] [Nonempty α] (f : ι → α → ℝ) :
-    ∃ σ : ι → α, ∀ i, univ.sup' univ_nonempty (f i) = f i (σ i) := by
-  have h : ∀ i, ∃ a : α, univ.sup' univ_nonempty (f i) = f i a := fun i =>
-    let ⟨a, _, ha⟩ := exists_mem_eq_sup' univ_nonempty (f i)
-    ⟨a, ha⟩
-  exact Classical.axiomOfChoice h
-
 section CoreDefs
 
 variable {U V E A B : Type*} [Fintype E] [DecidableEq U] [DecidableEq V]
@@ -312,30 +304,38 @@ private lemma opT_smul (G : BiRegularProjGame U V E A B) (c : ℝ) (g : V × B �
     G.opT (fun x => c * g x) u a = c * G.opT g u a := by
   simp only [opT, ← mul_sum, mul_div_assoc]
 
-private lemma opT_le_avgB_rowNorm (G : BiRegularProjGame U V E A B) [Fintype B]
+private lemma abs_opT_le_avgB_rowNorm (G : BiRegularProjGame U V E A B) [Fintype B]
     (g : V × B → ℝ) (u : U) (a : A) :
-    G.opT g u a ≤ G.avgB (fun v => Real.sqrt (∑ b : B, g (v, b) ^ 2)) u := by
-  refine div_le_div_of_nonneg_right (sum_le_sum fun e _ => ?_) (Nat.cast_nonneg _)
-  exact Real.le_sqrt_of_sq_le
-    (single_le_sum (fun b _ => sq_nonneg (g (G.dst e, b))) (mem_univ (G.π e a)))
+    |G.opT g u a| ≤ G.avgB (fun v => Real.sqrt (∑ b : B, g (v, b) ^ 2)) u := by
+  rw [opT, avgB, abs_div, abs_of_nonneg (a := (G.dL : ℝ)) (Nat.cast_nonneg G.dL)]
+  refine div_le_div_of_nonneg_right ((abs_sum_le_sum_abs _ _).trans (sum_le_sum fun e _ => ?_))
+    (Nat.cast_nonneg _)
+  exact Real.le_sqrt_of_sq_le <| by
+    rw [sq_abs]
+    exact single_le_sum (fun b _ => sq_nonneg (g (G.dst e, b))) (mem_univ (G.π e a))
 
 /-- Bounding `norm2InfSq (G.opT g)` by the normalized `L₂` squared norm of `G.avgB` applied to the
 row `L₂` norms of `g`. -/
 theorem norm2InfSq_opT_le_avgB_sq (G : BiRegularProjGame U V E A B) [Fintype U]
-    [Fintype A] [Nonempty A] [Fintype B] {g : V × B → ℝ} (hg : ∀ x, 0 ≤ g x) :
+    [Fintype A] [Nonempty A] [Fintype B] (g : V × B → ℝ) :
     norm2InfSq (G.opT g) ≤
-      (∑ u : U, (G.avgB (fun v => Real.sqrt (∑ b : B, g (v, b) ^ 2)) u) ^ 2) / Fintype.card U :=
-  div_le_div_of_nonneg_right (sum_le_sum fun u _ =>
-    pow_le_pow_left₀ ((G.opT_nonneg hg u (Classical.arbitrary A)).trans
-      (le_sup' (G.opT g u) (mem_univ _)))
-      (sup'_le univ_nonempty _ fun a _ => G.opT_le_avgB_rowNorm g u a) 2) (Nat.cast_nonneg _)
+      (∑ u : U, (G.avgB (fun v => Real.sqrt (∑ b : B, g (v, b) ^ 2)) u) ^ 2) / Fintype.card U := by
+  refine div_le_div_of_nonneg_right (sum_le_sum fun u _ => ?_) (Nat.cast_nonneg _)
+  have habs : |univ.sup' univ_nonempty (G.opT g u)| ≤
+      G.avgB (fun v => Real.sqrt (∑ b : B, g (v, b) ^ 2)) u :=
+    abs_le.mpr
+      ⟨(abs_le.mp (G.abs_opT_le_avgB_rowNorm g u (Classical.arbitrary A))).1.trans
+          (le_sup' (G.opT g u) (mem_univ _)),
+       sup'_le univ_nonempty _ fun a _ => (le_abs_self _).trans (G.abs_opT_le_avgB_rowNorm g u a)⟩
+  rw [← sq_abs]
+  exact pow_le_pow_left₀ (abs_nonneg _) habs 2
 
 private lemma norm2InfSq_opT_le_norm22Sq (G : BiRegularProjGame U V E A B) [Fintype U] [Nonempty U]
-    [Fintype V] [Fintype A] [Nonempty A] [Fintype B] {g : V × B → ℝ}
-    (hg : ∀ x, 0 ≤ g x) : norm2InfSq (G.opT g) ≤ norm22Sq g := by
+    [Fintype V] [Fintype A] [Nonempty A] [Fintype B] (g : V × B → ℝ) :
+    norm2InfSq (G.opT g) ≤ norm22Sq g := by
   let w : V → ℝ := fun v => Real.sqrt (∑ b : B, g (v, b) ^ 2)
   calc norm2InfSq (G.opT g)
-      ≤ (∑ u : U, (G.avgB w u) ^ 2) / Fintype.card U := G.norm2InfSq_opT_le_avgB_sq hg
+      ≤ (∑ u : U, (G.avgB w u) ^ 2) / Fintype.card U := G.norm2InfSq_opT_le_avgB_sq g
     _ ≤ (∑ v : V, (w v) ^ 2) / Fintype.card V := G.avgB_contraction w
     _ = norm22Sq g := by
         simp only [norm22Sq, w]
@@ -358,8 +358,8 @@ theorem opNormSet_nonempty (G : BiRegularProjGame U V E A B) [Fintype U] [Nonemp
 theorem bddAbove_opNormSet (G : BiRegularProjGame U V E A B) [Fintype U] [Nonempty U]
     [Fintype V] [Fintype A] [Nonempty A] [Fintype B] : BddAbove G.opNormSet := by
   refine ⟨1, ?_⟩
-  rintro _ ⟨g, hg, hn, rfl⟩
-  exact (G.norm2InfSq_opT_le_norm22Sq hg).trans_eq hn
+  rintro _ ⟨g, _, hn, rfl⟩
+  exact (G.norm2InfSq_opT_le_norm22Sq g).trans_eq hn
 
 private lemma opNormSq_nonneg (G : BiRegularProjGame U V E A B) [Fintype U] [Nonempty U]
     [Fintype V] [Fintype A] [Nonempty A] [Fintype B] : 0 ≤ G.opNormSq := by
@@ -368,8 +368,8 @@ private lemma opNormSq_nonneg (G : BiRegularProjGame U V E A B) [Fintype U] [Non
 
 private lemma opNormSq_le_one (G : BiRegularProjGame U V E A B) [Fintype U] [Nonempty U]
     [Fintype V] [Fintype A] [Nonempty A] [Fintype B] : G.opNormSq ≤ 1 :=
-  csSup_le G.opNormSet_nonempty fun _ ⟨_, hg, hn, hr⟩ =>
-    hr ▸ (G.norm2InfSq_opT_le_norm22Sq hg).trans_eq hn
+  csSup_le G.opNormSet_nonempty fun _ ⟨g, _, hn, hr⟩ =>
+    hr ▸ (G.norm2InfSq_opT_le_norm22Sq g).trans_eq hn
 
 /-- `0 ≤ G.opNorm`. -/
 theorem opNorm_nonneg (G : BiRegularProjGame U V E A B) [Fintype U] [Fintype V] [Fintype A]

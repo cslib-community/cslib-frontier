@@ -35,7 +35,8 @@ register_result "kplayer-xor-commuting-embedding-step" where
   review := .agentReviewed
   reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
     opened definitions (GeneralizedXORGame, CommutingEmbedding, OrderedContradiction, blr) and \
-    all 3 registered theorems in KPlayerXOR/CommutingEmbedding.lean against open-access \
+    all 3 registered theorems across KPlayerXOR/CommutingEmbedding.lean and \
+    KPlayerXOR/CommutingEmbedding/{OrderedContradiction,BLR}.lean against open-access \
     BravermanMinzer2026 arXiv:2610.30455v1 (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
     a4654cf7f8396906, pp. 7–10 & 14); accepted algebraic generalization from Hilbert-space \
     unitaries (Def. 1.6) to invertible complex linear operators; agent review is not human review."
@@ -69,8 +70,9 @@ register_result "kplayer-xor-gluing-decay-step" where
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
-    opened definitions (GeneralizedXORGame, glue, tensorBias, OrderedContradiction), both primary \
-    theorems, and both corollaries in KPlayerXOR/Gluing.lean against open-access \
+    opened definitions (GeneralizedXORGame, glue, tensorBias, OrderedContradiction) and all 4 \
+    registered theorems across KPlayerXOR/Gluing.lean and KPlayerXOR/Gluing/Operation.lean (with \
+    KPlayerXOR/Gluing/ReadingSequence.lean used internally) against open-access \
     BravermanMinzer2026 arXiv:2610.30455v1 (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
     a4654cf7f8396906, §3.1 pp. 10–11 & §3.3 p. 13; §3.2 Def. 3.2 & Lems. 3.3–3.4 pp. 11–13 \
     used internally); agent review is not human review."

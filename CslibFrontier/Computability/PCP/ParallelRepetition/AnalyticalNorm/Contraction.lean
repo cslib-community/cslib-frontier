@@ -99,7 +99,7 @@ private lemma rounding_pointwise {V B : Type*} [Fintype B] [Nonempty B] [Decidab
     ∃ bStar : V → B, ∀ v : V, ∀ b : B,
       p (v, b) ≤ 1 / Real.sqrt 2 +
         (1 - 1 / Real.sqrt 2) * (if b = bStar v then (1 : ℝ) else 0) := by
-  obtain ⟨bStar, hbStar⟩ := exists_fun_eq_sup' (fun v b => p (v, b))
+  choose bStar _ hbStar using fun v : V => exists_mem_eq_sup' univ_nonempty (fun b : B => p (v, b))
   refine ⟨bStar, fun v b => ?_⟩
   have hθ_pos : (0 : ℝ) < 1 / Real.sqrt 2 := div_pos one_pos (Real.sqrt_pos.mpr (by norm_num))
   have hθ_sq : (1 / Real.sqrt 2) ^ 2 = 1 / 2 := by
@@ -164,7 +164,7 @@ private lemma rowNorm_l2Sq_eq_one {V B : Type*} [Fintype V] [Fintype B] {g : V �
 private lemma case_small_mean (G : BiRegularProjGame U V E A B) [Fintype U] [Nonempty U]
     [Fintype V] [Fintype A] [Nonempty A] [Fintype B] {δ lam : ℝ}
     (hlam0 : 0 ≤ lam) (hlam1 : lam < 1)
-    (hspec : G.Sigma2Le lam) {g : V × B → ℝ} (hg : ∀ x, 0 ≤ g x) (hn : norm22Sq g = 1)
+    (hspec : G.Sigma2Le lam) {g : V × B → ℝ} (hn : norm22Sq g = 1)
     (hμ : (∑ v : V, Real.sqrt (∑ b : B, g (v, b) ^ 2)) / Fintype.card V ≤ 1 - δ ^ 2 / 128) :
     Real.sqrt (norm2InfSq (G.opT g)) ≤ 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by
   have : Nonempty V := G.nonempty_right
@@ -186,7 +186,7 @@ private lemma case_small_mean (G : BiRegularProjGame U V E A B) [Fintype U] [Non
   have hd0 : 0 ≤ δ ^ 2 / 128 := by positivity
   have hd1 : δ ^ 2 / 128 ≤ 1 := by linarith only [hμ0, hμ_le]
   have hnorm_le : norm2InfSq (G.opT g) ≤ 1 - (1 - lam ^ 2) * (δ ^ 2 / 128) := by
-    have h1 := G.norm2InfSq_opT_le_avgB_sq hg
+    have h1 := G.norm2InfSq_opT_le_avgB_sq g
     have hpyth := G.avgB_pythagoras w
     have h2 := hspec (fun v => w v - μ) hsum_perp
     rw [hperp2] at h2
@@ -256,7 +256,7 @@ private lemma norm2InfSq_rounding_le (G : BiRegularProjGame U V E A B) [Fintype 
   obtain ⟨bStar, hp_bound⟩ := rounding_pointwise hp0 hp1
   let indOp : U → A → ℝ := G.opT (fun x => if x.2 = bStar x.1 then (1 : ℝ) else 0)
   let X : U → ℝ := fun u => univ.sup' univ_nonempty (indOp u)
-  obtain ⟨aStar, haStar⟩ := exists_fun_eq_sup' indOp
+  choose aStar _ haStar using fun u : U => exists_mem_eq_sup' univ_nonempty (indOp u)
   have havgX : (∑ u : U, X u) / Fintype.card U ≤ 1 - δ := by
     rw [show (∑ u : U, X u) / Fintype.card U =
         (#(univ.filter fun e => G.π e (aStar (G.src e)) = bStar (G.dst e)) : ℝ) / Fintype.card E
@@ -396,7 +396,7 @@ theorem opNorm_le_of_unsatVal_sigma2 (G : BiRegularProjGame U V E A B) [Fintype 
     rintro _ ⟨g, hg, hn, rfl⟩
     have hsqrt : Real.sqrt (norm2InfSq (G.opT g)) ≤ 1 - (1 - lam ^ 2) * δ ^ 2 / 256 := by
       by_cases hμ : (∑ v : V, Real.sqrt (∑ b : B, g (v, b) ^ 2)) / Fintype.card V ≤ 1 - δ ^ 2 / 128
-      · simpa only [sq_abs] using G.case_small_mean (abs_nonneg lam) hlamlt hspec' hg hn hμ
+      · simpa only [sq_abs] using G.case_small_mean (abs_nonneg lam) hlamlt hspec' hn hμ
       · exact G.case_large_mean hδpos hδ1 hval hg hn (lt_of_not_ge hμ)
     calc norm2InfSq (G.opT g)
         = (Real.sqrt (norm2InfSq (G.opT g))) ^ 2 := (Real.sq_sqrt (norm2InfSq_nonneg _)).symm

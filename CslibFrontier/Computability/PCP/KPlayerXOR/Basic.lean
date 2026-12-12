@@ -252,6 +252,15 @@ weights `a : α → ZMod p` and `1`-bounded complex player strategies `F`. -/
       (∏ r : α, ZMod.stdAddChar (-(a r * (q r).snd))) *
       (∏ i : P, F i (fun r => (q r).fst i))
 
+private theorem stdAddChar_indicator {p : ℕ} [NeZero p] (x : ZMod p) :
+    (if x = 0 then (1 : ℂ) else 0) = ((p : ℂ))⁻¹ * ∑ a : ZMod p, ZMod.stdAddChar (a * x) := by
+  have hp : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne p)
+  rw [AddChar.sum_mulShift x (ZMod.isPrimitive_stdAddChar p), ZMod.card, Nat.cast_ite,
+    Nat.cast_zero]
+  split_ifs
+  · exact (inv_mul_cancel₀ hp).symm
+  · simp only [mul_zero]
+
 theorem powWinProb_eq_sum_tensorBias [Fintype P] [DecidableEq P] [∀ i, Fintype (Q i)]
     [NeZero p] (Φ : GeneralizedXORGame p P Q) (n : ℕ)
     (f : ∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) :
@@ -287,7 +296,7 @@ theorem powWinProb_eq_sum_tensorBias [Fintype P] [DecidableEq P] [∀ i, Fintype
         refine Finset.prod_eq_zero (Finset.mem_univ r) ?_
         rw [ite_eq_right (sub_ne_zero.mpr hr)]
     rw [← hprod_ite]
-    refine Finset.prod_congr rfl fun r _ => Cslib.ForMathlib.AddChar.stdAddChar_indicator _
+    refine Finset.prod_congr rfl fun r _ => stdAddChar_indicator _
   have hweight : ((if ∀ r : Fin n, ∑ i : P, f i (fun s => (q s).fst i) r = (q r).snd then
       ∏ r : Fin n, (Φ.dist (q r)).toReal else 0 : ℝ) : ℂ) =
       ((∏ r : Fin n, (Φ.dist (q r)).toReal : ℝ) : ℂ) *

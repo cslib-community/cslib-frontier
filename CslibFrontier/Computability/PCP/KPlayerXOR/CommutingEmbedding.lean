@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding.OrderedContradiction
 public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding.BLR
-import CslibFrontier.Foundations.Algebra.Group.AddChar
+import CslibFrontier.Foundations.Analysis.Fourier.Product
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -298,7 +298,13 @@ theorem no_commutingEmbedding_blr_of_value_lt_one {p : ℕ} [Fact p.Prime]
     have hterm (a : Idx → ZMod p) :
         (∑ f : Idx → ZMod p, ZMod.stdAddChar (- ∑ u : Idx, a u * f u) • Op a E.state) =
           if a = 0 then ((p : ℂ) ^ Fintype.card Idx) • E.state else 0 := by
-      rw [← Finset.sum_smul, Cslib.ForMathlib.AddChar.sum_stdAddChar_neg_dotProduct a]
+      rw [← Finset.sum_smul]
+      have hchar : (∑ f : Idx → ZMod p, ZMod.stdAddChar (- ∑ u : Idx, a u * f u)) =
+          if a = 0 then (p : ℂ) ^ Fintype.card Idx else 0 := by
+        simpa only [Cslib.Fourier.zmodPiChar_apply, Pi.neg_apply, neg_mul,
+          Finset.sum_neg_distrib, neg_eq_zero, Fintype.card_fun, ZMod.card, Nat.cast_pow] using
+          Cslib.Fourier.sum_zmodPiChar (-a)
+      rw [hchar]
       split_ifs with ha
       · subst ha
         rw [show Op 0 E.state = E.state from blrOpList_zero E idxList]

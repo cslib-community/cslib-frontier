@@ -116,6 +116,10 @@ variable (G : TwoProverGame X Y A B)
 noncomputable def revealLaw : PMF (X ⊕ Y) :=
   (uniformOfFintype Bool).bind fun d => G.questions.map (reveal d)
 
+theorem revealLaw_eq :
+    revealLaw G = (uniformOfFintype Bool).bind fun d => G.questions.map (reveal d) := by
+  rw [revealLaw]
+
 /-- The law of the question pair of `G` given its revealed half: given Alice's question `x`, Bob's
 question is drawn from `P_{Y | X = x}`; given Bob's question `y`, Alice's is drawn from
 `P_{X | Y = y}`. -/

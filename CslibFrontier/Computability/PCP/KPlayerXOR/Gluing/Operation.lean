@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.KPlayerXOR.Basic
-import CslibFrontier.Foundations.Algebra.Group.AddChar
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Tactic.FieldSimp
 
 /-!
 # The Gluing Operation, Tensorized Cauchy–Schwarz, and Empty-Player Base Case
@@ -44,7 +45,6 @@ public section
 namespace Cslib.PCP.GeneralizedXORGame
 
 open Finset Real
-open Cslib.ForMathlib.AddChar
 
 universe u v
 
@@ -405,7 +405,8 @@ private theorem sum_inv_marg_mul_norm_sq_glueFiberSum (Φ : GeneralizedXORGame p
         (∏ r : α, starRingEnd ℂ (ZMod.stdAddChar (-(a r * t₂ r)))) =
         ∏ r : α, ZMod.stdAddChar (-(a r * (t₁ r - t₂ r))) := by
       rw [← Finset.prod_mul_distrib]
-      exact Finset.prod_congr rfl fun r _ => by rw [← stdAddChar_sub_eq_mul_conj]; congr 1; ring
+      exact Finset.prod_congr rfl fun r _ => by
+        rw [← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul]; congr 1; ring
     dsimp only [glueFiberSum]
     simp_rw [map_sum, Finset.sum_mul, Finset.mul_sum]
     refine Finset.sum_congr rfl fun eJ₁ _ => Finset.sum_congr rfl fun t₁ _ =>
@@ -521,6 +522,49 @@ end GluingOp
 
 section EmptyPlayerBase
 
+private theorem cos_two_pi_div_lt_one {p : ℕ} (hp : 2 ≤ p) :
+    Real.cos (2 * Real.pi / (p : ℝ)) < 1 := by
+  have hp2 : (2 : ℝ) ≤ p := by exact_mod_cast hp
+  have hpi : 0 < Real.pi := Real.pi_pos
+  have hpos : 0 < 2 * Real.pi / (p : ℝ) := by positivity
+  have hle : 2 * Real.pi / (p : ℝ) ≤ Real.pi := by
+    rw [div_le_iff₀ (by positivity)]
+    nlinarith
+  simpa only [Real.cos_zero] using
+    Real.strictAntiOn_cos ⟨le_rfl, hpi.le⟩ ⟨hpos.le, hle⟩ hpos
+
+private theorem re_stdAddChar_le_cos {p : ℕ} [NeZero p] {x : ZMod p} (hx : x ≠ 0) :
+    (ZMod.stdAddChar x).re ≤ Real.cos (2 * Real.pi / (p : ℝ)) := by
+  have hre : (ZMod.stdAddChar x).re = Real.cos (2 * Real.pi * (x.val : ℝ) / (p : ℝ)) := by
+    rw [ZMod.stdAddChar_apply, ZMod.toCircle_eq_circleExp, Circle.coe_exp,
+      Complex.exp_ofReal_mul_I_re, mul_div_assoc]
+  rw [hre]
+  have hx_pos : 1 ≤ x.val := Nat.pos_of_ne_zero fun h0 =>
+    hx (by rw [← ZMod.natCast_zmod_val x, h0, Nat.cast_zero])
+  have hp2 : 2 ≤ p := Nat.succ_le_of_lt (hx_pos.trans_lt x.val_lt)
+  have hp : (0 : ℝ) < p := by exact_mod_cast (by omega : 0 < p)
+  have hpi : 0 < Real.pi := Real.pi_pos
+  have hbase : 2 * Real.pi / (p : ℝ) ∈ Set.Icc 0 Real.pi :=
+    ⟨by positivity, by rw [div_le_iff₀ hp]; cast_nlinarith [hp2, hpi]⟩
+  by_cases hhalf : 2 * (x.val : ℝ) ≤ p
+  · refine Real.strictAntiOn_cos.antitoneOn hbase
+      ⟨by positivity, by rw [div_le_iff₀ hp]; nlinarith⟩
+      (div_le_div_of_nonneg_right (by cast_nlinarith [hx_pos, hpi]) hp.le)
+  · push Not at hhalf
+    have hθ : Real.cos (2 * Real.pi * (x.val : ℝ) / (p : ℝ)) =
+        Real.cos (2 * Real.pi * ((p : ℝ) - x.val) / (p : ℝ)) := by
+      have heq : 2 * Real.pi * (x.val : ℝ) / (p : ℝ) =
+          2 * Real.pi - 2 * Real.pi * ((p : ℝ) - x.val) / (p : ℝ) := by
+        field_simp [hp.ne']
+        ring
+      rw [heq, Real.cos_two_pi_sub]
+    rw [hθ]
+    have hsub1 : (1 : ℝ) ≤ (p : ℝ) - x.val := by
+      cast_linarith [x.val_lt]
+    refine Real.strictAntiOn_cos.antitoneOn hbase
+      ⟨by positivity, by rw [div_le_iff₀ hp]; nlinarith⟩
+      (div_le_div_of_nonneg_right (by nlinarith) hp.le)
+
 private theorem norm_two_point_stdAddChar_le {p : ℕ} [Fact p.Prime] {w₁ w₂ : ℝ}
     (hw₁ : 0 ≤ w₁) (hw₂ : 0 ≤ w₂) (hw₁₂ : w₁ + w₂ ≤ 1)
     {a t₁ t₂ : ZMod p} (ha : a ≠ 0) (hne : t₁ ≠ t₂) :
@@ -535,13 +579,13 @@ private theorem norm_two_point_stdAddChar_le {p : ℕ} [Fact p.Prime] {w₁ w₂
     exact mul_ne_zero ha (sub_ne_zero.mpr hne)
   have hz12 : z₁ * starRingEnd ℂ z₂ = ZMod.stdAddChar (-(a * (t₁ - t₂))) := by
     dsimp only [z₁, z₂]
-    rw [← stdAddChar_sub_eq_mul_conj]
+    rw [← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul]
     congr 1
     ring
   have hre_le : (z₁ * starRingEnd ℂ z₂).re ≤ 1 - δ := by
     rw [hz12]
     dsimp only [δ]
-    linarith [re_stdAddChar_le_cos (Fact.out : p.Prime).two_le hdiff_ne]
+    linarith [re_stdAddChar_le_cos hdiff_ne]
   have hsq_eq : ‖(w₁ : ℂ) * z₁ + (w₂ : ℂ) * z₂‖ ^ 2 =
       w₁ ^ 2 + w₂ ^ 2 + 2 * w₁ * w₂ * (z₁ * starRingEnd ℂ z₂).re := by
     have h1 : ((‖(w₁ : ℂ) * z₁ + (w₂ : ℂ) * z₂‖ ^ 2 : ℝ) : ℂ) =
@@ -560,7 +604,10 @@ private theorem norm_two_point_stdAddChar_le {p : ℕ} [Fact p.Prime] {w₁ w₂
         ((w₁ : ℂ) ^ 2) * (z₁ * starRingEnd ℂ z₁) + ((w₂ : ℂ) ^ 2) * (z₂ * starRingEnd ℂ z₂) +
           ((w₁ * w₂ : ℝ) : ℂ) * (z₁ * starRingEnd ℂ z₂ + z₂ * starRingEnd ℂ z₁) := by
       push_cast; ring
-    rw [hexp, stdAddChar_mul_conj_self, stdAddChar_mul_conj_self, mul_one, mul_one]
+    have hz_conj (x : ZMod p) : ZMod.stdAddChar x * starRingEnd ℂ (ZMod.stdAddChar x) = 1 := by
+      rw [← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul, add_neg_cancel,
+        AddChar.map_zero_eq_one]
+    rw [hexp, hz_conj, hz_conj, mul_one, mul_one]
     simp only [Complex.add_re, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
       sq, mul_zero, zero_mul, sub_zero, hconj_sym]
     ring

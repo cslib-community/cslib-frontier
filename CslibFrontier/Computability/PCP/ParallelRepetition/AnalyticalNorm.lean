@@ -125,7 +125,7 @@ private lemma opNormSq_le_sup_eigenvalue (G : BiRegularProjGame U V E A B) [Fint
   have hVpos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.mpr Fintype.card_pos
   refine csSup_le G.opNormSet_nonempty ?_
   rintro _ ⟨g, _, hn, rfl⟩
-  obtain ⟨σ, hσ⟩ := exists_fun_eq_sup' (G.opT g)
+  choose σ _ hσ using fun u : U => exists_mem_eq_sup' univ_nonempty (G.opT g u)
   have hsumg : ∑ vb : V × B, g vb ^ 2 = Fintype.card V := by
     rw [Fintype.sum_prod_type]
     rw [norm22Sq, div_eq_iff hVpos.ne', one_mul] at hn
