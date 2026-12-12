@@ -11,7 +11,6 @@ import CslibFrontier.Computability.WordRAM.FourRussians.AlgoReduce
 import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
 import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildPrefix
 import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
 /-!
 # Four-Russians Compilation, Backend, and Whole-Algorithm Reduction Tests
