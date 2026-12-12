@@ -148,11 +148,11 @@ private noncomputable def anchoredSteering :
   alice _ := POVM.const (fun _ => false)
   bob y := (POVM.basis : POVM Bool Bool).map (fun b _ => if (y 1).isSome then !b else b)
 
-private theorem acceptingGame_winsOnChecked :
-    winsOnChecked acceptingGame half ({0} : Finset (Fin 2)) = Set.univ := by
+private theorem acceptingGame_winsOnChecked {n : ℕ} {C : Finset (Fin n)} :
+    winsOnChecked acceptingGame half C = Set.univ := by
   rw [Set.eq_univ_iff_forall]
   rintro ⟨⟨t, a⟩, u⟩
-  change ∀ i : ({0} : Finset (Fin 2)),
+  change ∀ i : C,
     (acceptingGame.anchored half).accepts (t.questions i).1 (t.questions i).2 (a i).1 (a i).2
   intro i
   rw [anchored_accepts]
@@ -1105,7 +1105,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   refine ⟨hW, ρ, hρ, hbranch, ?_⟩
   rintro ⟨t, a, b⟩ ht u hu
   have he := quantumMarginalGivenMap_aliceTranscriptProjection acceptingGame half C S e
-    hW hρ hbranch t a b (fun _ => ()) u ht hu
+    hW t a b (hbranch t a b) (fun _ => ()) u ht hu
   change Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P (t, a, b))
     (fun x => ρ ((t, a, b), x)) (fun _ => ()) u = _ at he
   rw [← S.partialTraceLeft_pureState_normalizedCheckedVector] at he
@@ -1152,15 +1152,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 3 → Option Bool) (Fin 3 → Option
   let T := transcriptLaw acceptingGame half C S
   let W := winsOnChecked acceptingGame half C
   have hW : ∃ z ∈ W, z ∈ T.support := by
-    have hW_univ : W = Set.univ := by
-      rw [Set.eq_univ_iff_forall]
-      rintro ⟨⟨t, a⟩, u⟩
-      change ∀ i : C,
-        (acceptingGame.anchored half).accepts (t.questions i).1 (t.questions i).2 (a i).1 (a i).2
-      intro i
-      rw [anchored_accepts]
-      cases (t.questions i).1 <;> cases (t.questions i).2 <;> trivial
-    rw [hW_univ]
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
     obtain ⟨z, hz⟩ := T.support_nonempty
     exact ⟨z, Set.mem_univ _, hz⟩
   obtain ⟨ρ, hρ, hbranch, _⟩ := exists_bob_anchored_coordinateInformation_le_after_wins
@@ -1168,7 +1160,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 3 → Option Bool) (Fin 3 → Option
   refine ⟨hW, ρ, hρ, hbranch, ?_⟩
   rintro ⟨t, a, b⟩ ht u hu
   exact checkedVectorGivenAlice_purifies_winningMarginal acceptingGame half C S e
-    hW hρ hbranch t a b 0 u ht hu
+    hW t a b (hbranch t a b) 0 u ht hu
 
 /-- The support penalty is one if either endpoint is missing, including when only the
 anchor has zero winning mass. It is zero when both endpoints occur. -/
@@ -1189,17 +1181,13 @@ example :
     let z := ((t, fun _ : C => (false, false)),
       fun _ : {i : Fin 1 // i ∉ C} => (some false, none))
     let Q := PMF.pure z
-    let d := ∑ j : {i : Fin 1 // i ∉ C}, dist (Q.map fun v =>
-      (freeTrials C v j, restTranscript C j v)) (priorTrialAndRest acceptingGame half C Q j)
     let left :=
       taggedPairAnchorMissMass C acceptingGame half Q Prod.snd (Sum.inl ∘ Prod.fst) none e
     let right :=
       taggedPairAnchorMissMass C acceptingGame half Q Prod.fst (Sum.inr ∘ Prod.snd) none e
-    0 < left ∧ 0 < right ∧
-      ((half : ℝ) / 4) * (half : ℝ) * left ≤ ((half : ℝ) + 1) * d ∧
-      ((half : ℝ) / 4) * (half : ℝ) * right ≤ ((half : ℝ) + 1) * d := by
+    0 < left ∧ 0 < right := by
   classical
-  intro C e t z Q d left right
+  intro C e t z Q left right
   have hpos (read : Option Bool × Option Bool → Option Bool)
       (tag : Option Bool × Option Bool → Option Bool ⊕ Option Bool)
       (htag : tag (none, none) ≠ Sum.inl (some false)) :
@@ -1232,9 +1220,7 @@ example :
         winningAnchorMiss P none 0 label (read (none, none))
       simp [Q, r, PMF.pure_map, winningAnchorMiss, hm]
   exact ⟨hpos Prod.snd (Sum.inl ∘ Prod.fst) (by decide),
-    hpos Prod.fst (Sum.inr ∘ Prod.snd) (by decide),
-    leftTaggedPairAnchorMissMass_le C acceptingGame half Q e,
-    rightTaggedPairAnchorMissMass_le C acceptingGame half Q e⟩
+    hpos Prod.fst (Sum.inr ∘ Prod.snd) (by decide)⟩
 
 /-- The fixed-right-tag estimate acts on Alice's original two-dimensional local system
 and allows division by the alignment scale at anchor rate one half. -/

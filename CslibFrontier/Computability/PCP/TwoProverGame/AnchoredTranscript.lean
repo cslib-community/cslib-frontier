@@ -58,11 +58,14 @@ local notation "Rest" => Shared (Option X) (Option Y) A B C
 local notation "Transcript" => ((Info × (C → A × B)) × (Free → PairQ))
 
 /-- Exchange the players in the checked questions and noisy messages. -/
-@[expose] def swapInfo : Revealed X Y C ≃ Revealed Y X C := by
-  refine ⟨fun t => ⟨Prod.swap ∘ t.questions, Sum.swap ∘ t.halves⟩,
-    fun t => ⟨Prod.swap ∘ t.questions, Sum.swap ∘ t.halves⟩, ?_, ?_⟩
-  all_goals
-    rintro ⟨qs, ms⟩
+@[expose] def swapInfo : Revealed X Y C ≃ Revealed Y X C where
+  toFun t := ⟨Prod.swap ∘ t.questions, Sum.swap ∘ t.halves⟩
+  invFun t := ⟨Prod.swap ∘ t.questions, Sum.swap ∘ t.halves⟩
+  left_inv t := by
+    rcases t with ⟨qs, ms⟩
+    exact congrArg (Revealed.mk qs) (funext fun i => Sum.swap_swap (ms i))
+  right_inv t := by
+    rcases t with ⟨qs, ms⟩
     exact congrArg (Revealed.mk qs) (funext fun i => Sum.swap_swap (ms i))
 
 /-- Keep the checked questions and answers and the messages at all other unchecked trials. -/
@@ -243,13 +246,11 @@ theorem map_pi_update_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ �
       (pi (Function.update (fun i => (p i).map f) j (PMF.pure (f z)))).map
         (appendQuestions C (f ∘ t.questions)) := by
   rw [map_pi_combine]
-  apply congrArg (fun q : PMF (Free → U) => q.map (appendQuestions C (f ∘ t.questions)))
-  apply congrArg pi
-  funext i
-  by_cases hi : i = j
-  · subst i
-    simp only [Function.update_self, PMF.pure_map]
-  · simp only [Function.update_of_ne hi]
+  have hu : (fun i => (Function.update p j (PMF.pure z) i).map f) =
+      Function.update (fun i => (p i).map f) j (PMF.pure (f z)) := by
+    funext i
+    rw [Function.apply_update (fun _ => PMF.map f), PMF.pure_map]
+  rw [hu]
 
 omit [Fintype A] [Fintype B] in
 /-- Each retained message in a supported observation is itself possible under the prior. -/
