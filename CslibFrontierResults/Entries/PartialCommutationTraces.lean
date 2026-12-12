@@ -75,6 +75,7 @@ register_result "recognizable-trace-languages-product-and-cyclic-star" where
     Cslib.Language.Trace.isRecognizable_iff_isRegular_wordLanguage,
     Cslib.Language.Trace.IsRecognizable.mul,
     Cslib.Language.Trace.isStarFree_lexNFLanguage,
+    Cslib.Language.Trace.isStarFree_foataNFLanguage,
     Cslib.Language.Trace.isRegular_foataNFLanguage,
     Cslib.Language.Trace.isRecognizable_powers_iff
   ]
@@ -91,8 +92,8 @@ register_result "recognizable-trace-languages-product-and-cyclic-star" where
     (`isRecognizable_iff_isRegular_wordLanguage`) and diamond-commuting finite deterministic \
     automata (`isRecognizable_iff_exists_commuting_da`), proves concatenation closure over finite \
     alphabets via Levi's lemma (`IsRecognizable.mul`, with infinite-alphabet counterexample \
-    `exists_not_isRecognizable_mul_infinite`), proves star-freeness of `lexNFLanguage` and \
-    regularity of `foataNFLanguage` (over `Trace.Step I`) and normal-form languages of \
-    recognizable trace sets over finite alphabets, and proves Métivier's exact characterization \
-    that `Set.range (t ^ ·)` is recognizable iff `t = 1` or `t` is connected in `Iᶜ` over \
-    arbitrary alphabets."
+    `exists_not_isRecognizable_mul_infinite`), proves star-freeness (hence regularity) of \
+    `lexNFLanguage` and `foataNFLanguage` (over `Trace.Step I`) and regularity of normal-form \
+    languages of recognizable trace sets over finite alphabets, and proves Métivier's exact \
+    characterization that `Set.range (t ^ ·)` is recognizable iff `t = 1` or `t` is connected in \
+    `Iᶜ` over arbitrary alphabets."

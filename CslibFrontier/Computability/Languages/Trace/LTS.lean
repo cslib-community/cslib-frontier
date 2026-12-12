@@ -120,7 +120,7 @@ theorem LTSCommutesOn.mTr_iff_of_ofList_eq {lts : Cslib.LTS State Label} {I : Si
   exact ⟨hdir heq, hdir heq.symm⟩
 
 /-- Every state of an `I`-commuting `LTS` has an `I`-trace-closed sequential trace language. -/
-theorem LTSCommutesOn.isTraceClosed_traces {Label : Type} {lts : Cslib.LTS State Label}
+theorem LTSCommutesOn.isTraceClosed_traces {lts : Cslib.LTS State Label}
     {I : SimpleGraph Label} (hcomm : LTSCommutesOn lts I) (s : State) :
     IsTraceClosed I (lts.traces s) := by
   intro u v huv ⟨t, hmtr⟩
@@ -249,7 +249,7 @@ theorem FLTSCommutesOn.traceMtr_mul {flts : Cslib.FLTS State Label} {I : SimpleG
 [DiekertMetivier1997]: a trace language `T` is recognizable if and only if its word language is
 accepted by a finite-state `Cslib.Automata.DA.FinAcc` whose transition system satisfies
 `FLTSCommutesOn _ I`. -/
-theorem isRecognizable_iff_exists_commuting_da {α : Type} (I : SimpleGraph α)
+theorem isRecognizable_iff_exists_commuting_da {α : Type u} (I : SimpleGraph α)
     (T : Set (Trace I)) :
     IsRecognizable I T ↔
       ∃ (State : Type) (_ : Finite State) (da : Cslib.Automata.DA.FinAcc State α),

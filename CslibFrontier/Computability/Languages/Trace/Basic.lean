@@ -921,4 +921,15 @@ private example :
     have hf := Trace.ofList_eq_iff_filter_pair.mp h 0 2 hdep
     simp at hf
 
+private example :
+    let I : SimpleGraph (Fin 3) :=
+      { Adj := fun x y => (x = 0 ∧ y = 1) ∨ (x = 1 ∧ y = 0)
+        symm := ⟨by rintro x y (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> simp⟩
+        loopless := ⟨by rintro x (⟨h1, h2⟩ | ⟨h1, h2⟩) <;> omega⟩ }
+    Trace.ofList I [0, 1, 2, 0] = Trace.ofList I [1, 0, 2, 0] ∧
+      Trace.ofList I [0, 2] ≠ Trace.ofList I [2, 0] := by
+  intro I
+  let _ : DecidableRel I.Adj := fun x y => by unfold I; infer_instance
+  exact ⟨by decide, by decide⟩
+
 end Cslib.Language

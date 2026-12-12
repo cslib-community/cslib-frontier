@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Trace.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Data.List.Lex
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Lexicographic normal form and Ochmański's cycle-connectivity lemma
@@ -173,9 +174,10 @@ theorem connected_of_isLexNormalForm_append_self {I : SimpleGraph α} [LinearOrd
     (hne : u ≠ []) (hlex : IsLexNormalForm I (u ++ u)) :
     (Iᶜ.induce {a | a ∈ u}).Connected := by
   classical
-  have hnonempty : Nonempty {a | a ∈ u} := by
-    obtain ⟨a, u', rfl⟩ := List.exists_cons_of_ne_nil hne
-    exact ⟨⟨a, List.mem_cons_self⟩⟩
+  obtain ⟨a₀, _, rfl⟩ := List.exists_cons_of_ne_nil hne
+  rename_i u₀
+  let u := a₀ :: u₀
+  have hnonempty : Nonempty {a | a ∈ u} := ⟨⟨a₀, List.mem_cons_self⟩⟩
   refine ⟨fun x y => ?_⟩
   by_contra hnot
   let P : α → Prop := fun a => ∃ ha : a ∈ u, (Iᶜ.induce {a | a ∈ u}).Reachable x ⟨a, ha⟩
@@ -183,17 +185,14 @@ theorem connected_of_isLexNormalForm_append_self {I : SimpleGraph α} [LinearOrd
     intro a ha b hb ⟨_, hreach⟩ hnb
     by_contra hdep
     have hab : a ≠ b := fun heq => hnb (heq ▸ ⟨ha, hreach⟩)
-    exact hnb ⟨hb, hreach.trans (SimpleGraph.Adj.reachable (show (Iᶜ.induce _).Adj ⟨a, ha⟩ ⟨b, hb⟩
-      from ⟨hab, hdep⟩))⟩
-  have hne_fin : u.toFinset.Nonempty := by
-    obtain ⟨a, _, rfl⟩ := List.exists_cons_of_ne_nil hne
-    exact ⟨a, List.mem_toFinset.mpr List.mem_cons_self⟩
+    exact hnb ⟨hb, hreach.trans (SimpleGraph.Adj.reachable
+      (show (Iᶜ.induce _).Adj ⟨a, ha⟩ ⟨b, hb⟩ from ⟨hab, hdep⟩))⟩
+  have hne_fin : u.toFinset.Nonempty := ⟨a₀, List.mem_toFinset.mpr List.mem_cons_self⟩
   let M : α := u.toFinset.max' hne_fin
   have hM_mem : M ∈ u := List.mem_toFinset.mp (Finset.max'_mem _ hne_fin)
   have hM_max : ∀ z ∈ u, z ≤ M := fun z hz => Finset.le_max' _ z (List.mem_toFinset.mpr hz)
   let Q : α → Prop := if P M then P else fun a => ¬ P a
-  have hQM : Q M := by
-    by_cases hPM : P M <;> simp only [Q, hPM, ↓reduceIte, not_false_eq_true]
+  have hQM : Q M := by by_cases hPM : P M <;> simp [Q, hPM]
   have hQ_neg : ∃ z ∈ u, ¬ Q z := by
     by_cases hPM : P M
     · exact ⟨y.val, y.prop, by simp only [Q, hPM, ↓reduceIte]; exact fun ⟨_, hr⟩ => hnot hr⟩
@@ -207,62 +206,25 @@ theorem connected_of_isLexNormalForm_append_self {I : SimpleGraph α} [LinearOrd
       exact hsplit a ha b hb hQa hnb
     · simp only [Q, hPM, ↓reduceIte, not_not] at hQa hnb
       exact (hsplit b hb a ha hnb hQa).symm
-  obtain ⟨i, hi_u, hi_eq⟩ := List.mem_iff_getElem.mp hM_mem
+  obtain ⟨p, u₂, hu⟩ := List.append_of_mem hM_mem
   obtain ⟨z, hz_u, hz_nQ⟩ := hQ_neg
-  obtain ⟨k, hk_u, hk_eq⟩ := List.mem_iff_getElem.mp hz_u
-  let w := u ++ u
-  have hw_len : w.length = u.length + u.length := List.length_append
-  have hex : ∃ j, i < j ∧ ∃ hj : j < w.length, ¬ Q (w[j]'hj) := by
-    refine ⟨u.length + k, by omega, by omega, ?_⟩
-    have hget : w[u.length + k]'(by omega) = u[k] := by
-      simp only [w, List.getElem_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
-    rw [hget, hk_eq]
-    exact hz_nQ
-  let j := Nat.find hex
-  obtain ⟨hij, hj_w, hj_nQ⟩ := Nat.find_spec hex
-  have hwi : w[i]'(by omega) = M := by
-    simp only [w, List.getElem_append_left hi_u, hi_eq]
-  have hwj_u : w[j]'hj_w ∈ u := by
-    have hm : w[j]'hj_w ∈ w := List.getElem_mem hj_w
-    simpa only [w, List.mem_append, or_self] using hm
-  have hlt_ji : w[j]'hj_w < M :=
-    lt_of_le_of_ne (hM_max _ hwj_u) fun heq => hj_nQ (heq ▸ hQM)
-  have hadj_ji : I.Adj (w[j]'hj_w) M := (hQ_split M hM_mem _ hwj_u hQM hj_nQ).symm
-  let p := w.take i
-  let y_mid := (w.drop (i + 1)).take (j - i - 1)
-  let q := w.drop (j + 1)
-  have hw_eq : w = p ++ M :: y_mid ++ (w[j]'hj_w) :: q := by
-    have h1 : w = w.take j ++ (w[j]'hj_w) :: q := by
-      rw [← List.drop_eq_getElem_cons hj_w, List.take_append_drop]
-    have hij' : i < (w.take j).length := by rw [List.length_take]; omega
-    have h2 : w.take j = p ++ M :: y_mid := by
-      have hti : (w.take j).take i = p := by
-        rw [List.take_take, Nat.min_eq_left (Nat.le_of_lt (show i < j from hij))]
-      have hgi : (w.take j)[i]'hij' = M := by rw [List.getElem_take, hwi]
-      have hdi : (w.take j).drop (i + 1) = y_mid := by
-        rw [List.drop_take]
-        change (w.drop (i + 1)).take (j - (i + 1)) = (w.drop (i + 1)).take (j - i - 1)
-        rw [Nat.sub_add_eq]
-      rw [← hti, ← hgi, ← hdi, ← List.drop_eq_getElem_cons hij', List.take_append_drop]
-    rw [← h2, ← h1]
-  have hy_indep : ∀ c ∈ y_mid, I.Adj (w[j]'hj_w) c := by
-    intro c hc
-    obtain ⟨t, ht, rfl⟩ := List.mem_iff_getElem.mp hc
-    have ht_lt : t < j - i - 1 := by
-      simp only [y_mid, List.length_take, List.length_drop] at ht
-      omega
-    have hkt : i + 1 + t < w.length := by omega
-    have hget : y_mid[t]'ht = w[i + 1 + t]'hkt := by
-      simp only [y_mid, List.getElem_take, List.getElem_drop]
-    rw [hget]
-    have hc_u : w[i + 1 + t]'hkt ∈ u := by
-      have hm : w[i + 1 + t]'hkt ∈ w := List.getElem_mem hkt
-      simpa only [w, List.mem_append, or_self] using hm
-    have hc_Q : Q (w[i + 1 + t]'hkt) := by
-      by_contra hnQ
-      exact Nat.find_min hex (show i + 1 + t < j by omega) ⟨by omega, hkt, hnQ⟩
-    exact (hQ_split _ hc_u _ hwj_u hc_Q hj_nQ).symm
-  exact hlex p y_mid q (w[j]'hj_w) M hw_eq hlt_ji hadj_ji hy_indep
+  obtain ⟨y_mid, a, q, hrest, ha_nQ, hy_Q⟩ := List.exists_eq_append_cons_of_exists_mem
+    (p := fun c => ¬ Q c) ⟨z, List.mem_append_right u₂ hz_u, hz_nQ⟩
+  have hsub_u : ∀ x ∈ u₂ ++ u, x ∈ u := fun x hx =>
+    (List.mem_append.mp hx).elim
+      (fun h => hu ▸ List.mem_append_right p (List.mem_cons_of_mem M h)) id
+  have ha_u : a ∈ u := hsub_u a (hrest ▸ List.mem_append_right y_mid List.mem_cons_self)
+  have hy_u : ∀ c ∈ y_mid, c ∈ u := fun c hc => hsub_u c (hrest ▸ List.mem_append_left _ hc)
+  have hw_eq : u ++ u = p ++ M :: y_mid ++ a :: q := by
+    calc
+      u ++ u = (p ++ M :: u₂) ++ u := by rw [← hu]
+      _ = p ++ M :: (u₂ ++ u) := by simp only [List.append_assoc, List.cons_append]
+      _ = p ++ M :: (y_mid ++ a :: q) := by rw [hrest]
+      _ = p ++ M :: y_mid ++ a :: q := by simp only [List.append_assoc, List.cons_append]
+  exact hlex p y_mid q a M hw_eq
+    (lt_of_le_of_ne (hM_max a ha_u) fun heq => ha_nQ (heq ▸ hQM))
+    (hQ_split M hM_mem a ha_u hQM ha_nQ).symm
+    (fun c hc => (hQ_split c (hy_u c hc) a ha_u (not_not.mp (hy_Q c hc)) ha_nQ).symm)
 
 /-! ### Concrete non-vacuity witness -/
 
