@@ -7,15 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Computability.Circuit.Depth
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -72,134 +74,109 @@ gate receives `1` plus the maximum depth of its listed input wires. -/
 @[expose] def rawDepthCode {σ : Signature} (n : ℕ) (code : List (σ.Op × List ℕ) × List ℕ) : ℕ :=
   code.2.foldl (fun acc w => max acc ((rawDepthTable n code.1).getD w 0)) 0
 
+private theorem rawDepthTable_append_singleton {σ : Signature} (n : ℕ)
+    (gates : List (σ.Op × List ℕ)) (g : σ.Op × List ℕ) :
+    rawDepthTable n (gates ++ [g]) =
+      rawDepthTable n gates ++
+        [g.2.foldl (fun acc w => max acc ((rawDepthTable n gates).getD w 0)) 0 + 1] := by
+  simp only [rawDepthTable, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+private theorem prefix_rawDepthTable_append {σ : Signature} (n : ℕ)
+    (gates rest : List (σ.Op × List ℕ)) :
+    rawDepthTable n gates <+: rawDepthTable n (gates ++ rest) := by
+  induction rest using List.reverseRecOn with
+  | nil => simp
+  | append_singleton rest g ih =>
+    rw [← List.append_assoc, rawDepthTable_append_singleton]
+    exact ih.trans (List.prefix_append _ _)
+
 /-- The wire-depth table has length `n + gates.length`. -/
-theorem length_rawDepthTable {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ)) :
+@[simp] theorem length_rawDepthTable {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ)) :
     (rawDepthTable n gates).length = n + gates.length := by
-  unfold rawDepthTable
-  suffices ∀ init : List ℕ,
-      (gates.foldl (fun table g =>
-        table ++ [g.2.foldl (fun acc w => max acc (table.getD w 0)) 0 + 1]) init).length =
-        init.length + gates.length by
-    simpa only [List.length_replicate] using this (List.replicate n 0)
-  induction gates with
-  | nil => intro init; simp only [List.foldl_nil, List.length_nil, add_zero]
-  | cons g rest ih =>
-    intro init
-    rw [List.foldl_cons, ih, List.length_append, List.length_singleton, List.length_cons]
-    omega
+  induction gates using List.reverseRecOn with
+  | nil => simp [rawDepthTable]
+  | append_singleton gates g ih =>
+    simp [rawDepthTable_append_singleton, ih, Nat.add_assoc]
 
 /-- Every entry of `rawDepthTable n gates` is bounded by `gates.length`. -/
 theorem le_of_mem_rawDepthTable {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ)) :
     ∀ v ∈ rawDepthTable n gates, v ≤ gates.length := by
-  unfold rawDepthTable
-  suffices ∀ (init : List ℕ) (b : ℕ), (∀ v ∈ init, v ≤ b) →
-      ∀ v ∈ gates.foldl (fun table g =>
-        table ++ [g.2.foldl (fun acc w => max acc (table.getD w 0)) 0 + 1]) init,
-        v ≤ b + gates.length by
-    simpa only [zero_add] using this (List.replicate n 0) 0 fun v hv => by
-      rw [List.eq_of_mem_replicate hv]
-  induction gates with
-  | nil =>
-    intro init b hb v hv
-    simpa only [List.foldl_nil, List.length_nil, add_zero] using hb v hv
-  | cons g rest ih =>
-    intro init b hb
-    have hfold : ∀ (ws : List ℕ) (acc : ℕ), acc ≤ b →
-        ws.foldl (fun a w => max a (init.getD w 0)) acc ≤ b := by
-      intro ws
-      induction ws with
-      | nil => intro acc hacc; exact hacc
-      | cons w ws ihw =>
-        intro acc hacc
-        refine ihw _ (max_le hacc ?_)
-        rw [List.getD_eq_getElem?_getD]
-        cases h : init[w]? with
-        | none => exact Nat.zero_le b
-        | some u => exact hb u (List.mem_of_getElem? h)
-    refine fun v hv => (ih _ (b + 1) (fun u hu => ?_) v hv).trans_eq
-      (by rw [List.length_cons]; omega)
-    rcases List.mem_append.mp hu with hu | hu
-    · exact (hb u hu).trans (Nat.le_succ b)
-    · rw [List.mem_singleton.mp hu]
-      exact Nat.succ_le_succ (hfold g.2 0 (Nat.zero_le b))
+  induction gates using List.reverseRecOn with
+  | nil => simp [rawDepthTable]
+  | append_singleton gates g ih =>
+    intro v hv
+    rw [rawDepthTable_append_singleton, List.mem_append, List.mem_singleton] at hv
+    rcases hv with hv | rfl
+    · exact (ih v hv).trans (by simp)
+    · rw [List.length_append, List.length_singleton, ← List.foldl_map]
+      exact Nat.add_le_add_right (List.foldl_max_le (Nat.zero_le _)
+        (List.forall_mem_map.mpr fun w _ => List.getD_le_of_forall_le ih w)) 1
 
-private theorem getD_rawDepthTable_le {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ))
-    (w : ℕ) : (rawDepthTable n gates).getD w 0 ≤ gates.length := by
-  rw [List.getD_eq_getElem?_getD]
-  cases h : (rawDepthTable n gates)[w]? with
-  | none => exact Nat.zero_le _
-  | some v => exact le_of_mem_rawDepthTable n gates v (List.mem_of_getElem? h)
+private theorem getD_rawDepthTable_gate {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ))
+    {g : ℕ} (hg : g < gates.length) :
+    (rawDepthTable n gates).getD (n + g) 0 =
+      gates[g].2.foldl
+        (fun acc w => max acc ((rawDepthTable n (gates.take g)).getD w 0)) 0 + 1 := by
+  have hsplit : gates.take g ++ [gates[g]] ++ gates.drop (g + 1) = gates := by
+    rw [List.append_assoc, List.singleton_append, ← List.drop_eq_getElem_cons hg,
+      List.take_append_drop]
+  have hpre := prefix_rawDepthTable_append n (gates.take g ++ [gates[g]]) (gates.drop (g + 1))
+  rw [hsplit, rawDepthTable_append_singleton] at hpre
+  obtain ⟨rest, hrest⟩ := hpre
+  have hlen : (rawDepthTable n (gates.take g)).length = n + g := by
+    simp [Nat.min_eq_left hg.le]
+  rw [← hrest, List.append_assoc, List.singleton_append, ← hlen]
+  exact List.getD_append_cons_length _ _ _ _
 
-private theorem fin_foldl_congr {β : Type} {m n : ℕ} (h : m = n) (f : β → ℕ → β) (init : β) :
-    Fin.foldl m (fun a i => f a i.val) init = Fin.foldl n (fun a i => f a i.val) init := by
-  subst h; rfl
+/-- Every input wire `u < n` has depth `0` in `rawDepthTable n gates`. -/
+theorem getD_rawDepthTable_input {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ)) {u : ℕ}
+    (hu : u < n) : (rawDepthTable n gates).getD u 0 = 0 := by
+  obtain ⟨t, ht⟩ := prefix_rawDepthTable_append n [] gates
+  rw [List.nil_append] at ht
+  rw [← ht, List.getD_eq_getElem?_getD, List.getElem?_append_left (by simp [rawDepthTable, hu])]
+  simp [rawDepthTable, hu]
 
-private theorem fin_foldl_getD_eq_list_foldl {β : Type} (f : β → ℕ → β) :
-    ∀ (ws : List ℕ) (init : β),
-      Fin.foldl ws.length (fun acc k => f acc (ws.getD k.val 0)) init = ws.foldl f init
-  | [], init => rfl
-  | w :: ws, init => by
-    change Fin.foldl (ws.length + 1) (fun acc k => f acc ((w :: ws).getD k.val 0)) init =
-      ws.foldl f (f init w)
-    rw [Fin.foldl_succ]
-    exact fin_foldl_getD_eq_list_foldl f ws (f init w)
+/-- Every gate wire `n + g` (`g < gates.length`) has depth at least `1` in
+`rawDepthTable n gates`. -/
+theorem one_le_getD_rawDepthTable_gate {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ))
+    {g : ℕ} (hg : g < gates.length) : 1 ≤ (rawDepthTable n gates).getD (n + g) 0 := by
+  rw [getD_rawDepthTable_gate n gates hg]
+  exact Nat.le_add_left _ _
 
-private theorem rawDepthTable_eq_evalCode {σ : Signature} (n : ℕ) :
-    ∀ (gates : List (σ.Op × List ℕ)) (k : ℕ) (init : List ℕ),
-      init.length = n + k → Program.IsCodeFrom σ n k gates →
-      gates.foldl (fun table g =>
-        table ++ [g.2.foldl (fun acc w => max acc (table.getD w 0)) 0 + 1]) init =
-        evalCode (depthInterpretation (σ := σ) 1) 0 init gates
-  | [], _, _, _, _ => rfl
-  | g :: rest, k, init, hlen, ⟨⟨har, _⟩, hrest⟩ => by
-    have hval : g.2.foldl (fun acc w => max acc (init.getD w 0)) 0 + 1 =
-        depthInterpretation (σ := σ) 1 g.1
-          (fun a => g.2[a.val]?.elim 0 fun x => init.getD x 0) := by
-      simp only [depthInterpretation, Pi.one_apply]
-      congr 1
-      rw [fin_foldl_congr har.symm (fun acc i => max acc (g.2[i]?.elim 0 fun x => init.getD x 0)) 0,
-        ← fin_foldl_getD_eq_list_foldl (fun acc w => max acc (init.getD w 0)) g.2 0]
-      congr 1
-      funext acc a
-      rw [List.getElem?_eq_getElem a.isLt, Option.elim_some]
-      have hgd : g.2.getD a.val 0 = g.2[a.val] := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem a.isLt, Option.getD_some]
-      rw [← hgd, List.getD_eq_getElem?_getD]
-    rw [List.foldl_cons, evalCode, List.foldl_cons, ← evalCode]
-    dsimp only [evalCodeStep]
-    rw [hval]
-    exact rawDepthTable_eq_evalCode n rest (k + 1)
-      (init ++ [depthInterpretation (σ := σ) 1 g.1
-        fun a => g.2[a.val]?.elim 0 fun x => init.getD x 0])
-      (by rw [List.length_append, List.length_singleton, hlen]; omega) hrest
+/-- Every backward-referencing wire `u < n + g` feeding gate `g` has depth strictly smaller than
+gate `n + g` in `rawDepthTable n gates`. -/
+theorem getD_rawDepthTable_wire_lt {σ : Signature} (n : ℕ) (gates : List (σ.Op × List ℕ))
+    {g : ℕ} (hg : g < gates.length) {u : ℕ} (hu : u ∈ gates[g].2) (hu_lt : u < n + g) :
+    (rawDepthTable n gates).getD u 0 + 1 ≤ (rawDepthTable n gates).getD (n + g) 0 := by
+  rw [getD_rawDepthTable_gate n gates hg, ← List.foldl_map]
+  have hpre := prefix_rawDepthTable_append n (gates.take g) (gates.drop g)
+  rw [List.take_append_drop] at hpre
+  obtain ⟨rest, hrest⟩ := hpre
+  have hget : (rawDepthTable n gates).getD u 0 = (rawDepthTable n (gates.take g)).getD u 0 := by
+    rw [← hrest, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+      List.getElem?_append_left (by simp [Nat.min_eq_left hg.le, hu_lt])]
+  rw [hget]
+  refine Nat.add_le_add_right (List.mem_le_foldl_max ?_) 1
+  exact List.mem_map_of_mem hu
 
-/-- Every input wire `u < n` has depth `0` in `rawDepthTable n c.code.1`. -/
-theorem getD_rawDepthTable_input {σ : Signature} {n m : ℕ} (c : Circuit σ n m) {u : ℕ}
-    (hu : u < n) : (rawDepthTable n c.code.1).getD u 0 = 0 := by
-  rw [rawDepthTable,
-    rawDepthTable_eq_evalCode n c.code.1 0 (List.replicate n 0)
-      (by rw [List.length_replicate, add_zero]) c.isCodeFrom_code,
-    getD_evalCode_of_lt _ _ _ _ (by rw [List.length_replicate]; exact hu)]
-  simp [List.getD_eq_getElem?_getD, hu]
-
-/-- Every gate wire `n + g` (`g < c.code.1.length`) has depth at least `1` in
-`rawDepthTable n c.code.1`. -/
-theorem one_le_getD_rawDepthTable_gate {σ : Signature} {n m : ℕ} (c : Circuit σ n m) {g : ℕ}
-    (hg : g < c.code.1.length) : 1 ≤ (rawDepthTable n c.code.1).getD (n + g) 0 := by
-  rw [rawDepthTable,
-    rawDepthTable_eq_evalCode n c.code.1 0 (List.replicate n 0)
-      (by rw [List.length_replicate, add_zero]) c.isCodeFrom_code]
-  exact cost_le_getD_evalCode_depth (1 : σ.Op → ℕ) c.isCodeFrom_code (List.getElem?_eq_getElem hg)
-
-/-- Every wire `u` feeding gate `g` has depth strictly smaller than gate `n + g` in
-`rawDepthTable n c.code.1`. -/
-theorem getD_rawDepthTable_wire_lt {σ : Signature} {n m : ℕ} (c : Circuit σ n m) {g : ℕ}
-    (hg : g < c.code.1.length) {u : ℕ} (hu : u ∈ c.code.1[g].2) :
-    (rawDepthTable n c.code.1).getD u 0 + 1 ≤ (rawDepthTable n c.code.1).getD (n + g) 0 := by
-  rw [rawDepthTable,
-    rawDepthTable_eq_evalCode n c.code.1 0 (List.replicate n 0)
-      (by rw [List.length_replicate, add_zero]) c.isCodeFrom_code]
-  exact getD_evalCode_depth_le (1 : σ.Op → ℕ) c.isCodeFrom_code (List.getElem?_eq_getElem hg) hu
+private theorem rawDepthTable_eq_evalCode {σ : Signature} (n : ℕ)
+    (gates : List (σ.Op × List ℕ)) (h : ∀ g ∈ gates, g.2.length = σ.Arity g.1) :
+    rawDepthTable n gates =
+      evalCode (depthInterpretation (σ := σ) 1) 0 (List.replicate n 0) gates := by
+  induction gates using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton gates g ih =>
+    rw [rawDepthTable_append_singleton, evalCode_append_singleton,
+      ih fun g' hg' => h g' (List.mem_append_left _ hg')]
+    set t := evalCode (depthInterpretation (σ := σ) 1) 0 (List.replicate n 0) gates
+    have har : g.2.length = σ.Arity g.1 :=
+      h g (List.mem_append_right _ (List.mem_singleton_self g))
+    have hmap : (List.finRange (σ.Arity g.1)).map (fun a => g.2[a.val]?.elim 0 (t.getD · 0)) =
+        g.2.map (t.getD · 0) :=
+      List.ext_getElem (by simp [har]) fun _ _ hi' => by
+        simp [List.getElem?_eq_getElem (by simpa using hi')]
+    simp only [depthInterpretation, Pi.one_apply, Fin.foldl_eq_finRange_foldl, ← List.foldl_map,
+      hmap]
 
 /-- Taking the maximum over the designated output wires of `rawDepthTable n c.code.1` computes
 `c.depth` for any output arity `m`. -/
@@ -209,52 +186,28 @@ theorem rawDepthCode_code_eq_depth {σ : Signature} {n m : ℕ} (c : Circuit σ 
       (rawDepthTable n c.program.code).getD (c.outputs j).toNat 0 =
         c.program.wireDepths (c.outputs j) := by
     change (rawDepthTable n c.code.1).getD (c.outputs j).toNat 0 = _
-    rw [rawDepthTable,
-      rawDepthTable_eq_evalCode n c.code.1 0 (List.replicate n 0)
-        (by rw [List.length_replicate, add_zero]) c.isCodeFrom_code,
+    rw [rawDepthTable_eq_evalCode n c.code.1 fun g hg => by
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hg
+          exact (c.isCodeFrom_code.getElem j hj).1,
       c.getD_evalCode_depthInterpretation 1 j, Program.wireDepthsWith_one]
-  simp only [rawDepthCode, Circuit.code, ← List.foldl_map, List.map_ofFn, Function.comp_def, hout]
+  simp only [rawDepthCode, Circuit.code, List.ofFn_eq_map, List.foldl_map, hout]
   rw [Circuit.depth, Fin.foldl_eq_finRange_foldl]
-  rw [show List.ofFn (fun i => c.program.wireDepths (c.outputs i)) =
-      (List.finRange m).map c.outputDepths from by
-        simp [List.finRange, Circuit.outputDepths, Function.comp_def]]
-  simp only [List.foldl_map]
+  rfl
 
 private theorem computableInPolyTime_rawDepthStep {σ : Signature} (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime
       (fun p : List ℕ × (σ.Op × List ℕ) =>
         p.1 ++ [p.2.2.foldl (fun acc w => max acc (p.1.getD w 0)) 0 + 1])
       (encProd (encList encUnary) (Circuit.encGate encOp)) (encList encUnary) := by
-  let encG := Circuit.encGate encOp
-  let encStep := encProd (encList encUnary) encG
-  have hbound : PolyBounded (fun p : List ℕ × (σ.Op × List ℕ) => (encStep p).length)
-      (fun p => (encList encUnary p.1).length) :=
-    PolyBounded.of_forall_le 1 1 fun p => by
-      simp only [one_mul, pow_one]
-      enc_len [encStep]
-  have _ := listGetD_binary (encA := encUnary) 0
-    (fst (encProd (encList encUnary) encUnary) encNat).fst' (snd _ _)
-  have hmax : ComputableInPolyTime
-      (fun p : List ℕ × (σ.Op × List ℕ) => p.2.2.foldl (fun acc w => max acc (p.1.getD w 0)) 0)
-      encStep encUnary :=
-    foldlWith_of_bounded_growth (encA := encNat) (encB := encUnary)
-      (step := fun (table : List ℕ) (acc w : ℕ) => max acc (table.getD w 0))
-      (by polytime) (by polytime) (by polytime) (by polytime) hbound
-      (fun p acc w _ => by
-        simp only [encUnary_apply, List.length_replicate]
-        refine max_le (Nat.le_add_right _ _) (le_trans ?_ (Nat.le_add_left _ _))
-        rw [List.getD_eq_getElem?_getD]
-        cases h : p.1[w]? with
-        | none => exact Nat.zero_le _
-        | some u =>
-          dsimp only [Option.getD]
-          rw [length_encList]
-          have hle : 2 * u + 1 ≤ (p.1.map fun x => 2 * (encUnary x).length + 1).sum := by
-            refine List.single_le_sum (fun _ _ => Nat.zero_le _) (2 * u + 1) ?_
-            simpa only [encUnary_apply, List.length_replicate] using
-              List.mem_map_of_mem (f := fun x => 2 * (encUnary x).length + 1)
-                (List.mem_of_getElem? h)
-          omega)
+  have hvals := mapWithInput (f := fun p w => p.1.getD w 0)
+    (by polytime : ComputableInPolyTime (fun p : List ℕ × (σ.Op × List ℕ) => p.2.2)
+      (encProd (encList encUnary) (Circuit.encGate encOp)) (encList encNat))
+    (listGetD_binary (encA := encUnary) (encL := encList encUnary) 0 (by polytime) (by polytime))
+  have _ : ComputableInPolyTime
+      (fun p : List ℕ × (σ.Op × List ℕ) =>
+        p.2.2.foldl (fun acc w => max acc (p.1.getD w 0)) 0)
+      (encProd (encList encUnary) (Circuit.encGate encOp)) encUnary := by
+    simpa only [Function.comp_def, List.foldl_map] using (unary_foldl_max 0).comp hvals
   polytime
 
 /-- **Signature-parametric polynomial-time wire-depth table:** for any signature `σ` and operation
@@ -264,8 +217,7 @@ theorem computableInPolyTime_rawDepthTable {σ : Signature} (encOp : σ.Op ↪ L
     ComputableInPolyTime (fun p : ℕ × List (σ.Op × List ℕ) => rawDepthTable p.1 p.2)
       (encProd encUnary (encList (Circuit.encGate encOp))) (encList encUnary) := by
   let encG := Circuit.encGate encOp
-  have hcount : ComputableInPolyTime
-      (fun p : ℕ × List (σ.Op × List ℕ) => p.2.length)
+  have _ : ComputableInPolyTime (fun p : ℕ × List (σ.Op × List ℕ) => p.2.length)
       (encProd encUnary (encList encG)) encUnary := by polytime
   have _ : ComputableInPolyTime (fun p : ℕ × List (σ.Op × List ℕ) => p.1)
       (encProd encUnary (encList encG)) encUnary := by polytime
@@ -273,31 +225,22 @@ theorem computableInPolyTime_rawDepthTable {σ : Signature} (encOp : σ.Op ↪ L
     (B := fun p => (p.1 + p.2.length) * (2 * p.2.length + 1)) (by growth_poly)
     fun p i hi => ?_
   change (encList encUnary (rawDepthTable p.1 (p.2.take i))).length ≤ _
-  refine (length_encList_le encUnary _ (b := p.2.length) fun v hv => ?_).trans ?_
-  · simpa only [encUnary_apply, List.length_replicate] using
-      (le_of_mem_rawDepthTable _ _ v hv).trans ((List.length_take_le _ _).trans hi)
-  · rw [length_rawDepthTable]
-    exact Nat.mul_le_mul_right _ (Nat.add_le_add_left ((List.length_take_le _ _).trans hi) _)
+  exact length_encList_unary_le
+    (by rw [length_rawDepthTable]; exact Nat.add_le_add_left ((List.length_take_le _ _).trans hi) _)
+    fun v hv => (le_of_mem_rawDepthTable _ _ v hv).trans ((List.length_take_le _ _).trans hi)
 
 /-- **Signature-parametric polynomial-time code depth:** for any signature `σ` and operation
 encoding `encOp : σ.Op ↪ List Bool`, computing `rawDepthCode n code` runs in polynomial time. -/
 theorem computableInPolyTime_rawDepthCode {σ : Signature} (encOp : σ.Op ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × (List (σ.Op × List ℕ) × List ℕ) => rawDepthCode p.1 p.2)
       (encProd encUnary (Circuit.encCode encOp)) encUnary := by
-  have _ : ComputableInPolyTime
-      (fun p : ℕ × (List (σ.Op × List ℕ) × List ℕ) => p.2.1.length)
-      (encProd encUnary (Circuit.encCode encOp)) encUnary := by polytime
   have _ := computableInPolyTime_rawDepthTable encOp
-  have _ := listGetD_binary (encA := encUnary) 0
-    (fst (encProd (encList encUnary) encUnary) encNat).fst' (snd _ _)
-  exact foldlWith_of_bounded_growth (encA := encNat) (encB := encUnary) (encP := encList encUnary)
-    (par := fun p : ℕ × (List (σ.Op × List ℕ) × List ℕ) => rawDepthTable p.1 p.2.1)
-    (step := fun table depth i => max depth (table.getD i 0))
-    (growth := fun p => p.2.1.length)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by growth_poly)
-    fun p acc w _ => by
-      have h := getD_rawDepthTable_le p.1 p.2.1 w
-      enc_len
+  have hvals := mapWithInput (f := fun p w => (rawDepthTable p.1 p.2.1).getD w 0)
+    (by polytime : ComputableInPolyTime
+      (fun p : ℕ × (List (σ.Op × List ℕ) × List ℕ) => p.2.2)
+      (encProd encUnary (Circuit.encCode encOp)) (encList encNat))
+    (listGetD_binary (encA := encUnary) (encL := encList encUnary) 0 (by polytime) (by polytime))
+  simpa only [rawDepthCode, Function.comp_def, List.foldl_map] using (unary_foldl_max 0).comp hvals
 
 /-- **Signature-parametric polynomial-time circuit depth:** for any signature `σ`, operation
 encoding `encOp : σ.Op ↪ List Bool`, and output arity `m`, computing `c.2.depth` from

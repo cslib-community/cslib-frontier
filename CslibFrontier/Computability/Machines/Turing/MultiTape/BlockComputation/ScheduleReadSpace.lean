@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -28,8 +29,10 @@ namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
-/-- The unread suffix and binary count use their actual storage. -/
-@[expose] noncomputable def encState : State ↪ List Bool := encProd encNat encNat
+/-- Binary encoding of `(suffix, count)`: framed unread schedule suffix (`encNat`) followed by
+the binary digit counter (`encNat`). -/
+enc_structure encState : State where
+  suffix : encNat, count : encNat
 
 /-- One fixed-head digit-count step uses native space linear in its stored state. -/
 theorem step_inSpace (k c δ : ℕ) :
@@ -39,17 +42,17 @@ theorem step_inSpace (k c δ : ℕ) :
 /-- Counting a fixed schedule digit uses space linear in the binary schedule and interval
 count, including when the schedule is zero and the interval count is very large. -/
 theorem read_inSpace (k c δ : ℕ) :
-    ComputableInSpace (read k c δ) encState encNat (fun a => (encState a).length) := by
-  have hinit : ComputableInSpace (fun a : ℕ × ℕ => (a.1, 0)) encState encState
-      fun a => (encState a).length := by space
+    ComputableInSpace (read k c δ) (encProd encNat encNat) encNat
+      (fun a => (encProd encNat encNat a).length) := by
+  have hinit := encState_mk_budget (fst encNat encNat) (budget_const (encB := encNat) 0)
   have hstates (a : ℕ × ℕ) (j : ℕ) (hj : j ≤ a.2) :
-      (encState ((step k c δ)^[j] (a.1, 0))).length ≤ (encState a).length := by
-    have hs := length_encNat_mono (iterate_fst_le k c δ a.1 j)
-    have hn := length_encNat_mono ((iterate_snd_le k c δ a.1 j).trans hj)
-    enc_len [encState]
+      (encState ((step k c δ)^[j] ⟨a.1, 0⟩)).length ≤ (encProd encNat encNat a).length := by
+    have hs := length_encNat_mono (iterate_suffix_le k c δ a.1 j)
+    have hn := length_encNat_mono ((iterate_count_le k c δ a.1 j).trans hj)
+    enc_len [encState_apply, encStateFields]
   have hrun := budget_iterate (snd encNat encNat) hinit (step_inSpace k c δ)
     hstates (.refl _)
-  exact (snd' hrun).of_enc_eq fun _ => rfl
+  exact encState_count_budget hrun
 
 /-- Positive and negative movement counts give the signed block origin without storing
 an integer whose magnitude is charged separately. -/
@@ -58,7 +61,8 @@ an integer whose magnitude is charged separately. -/
 
 /-- Native signed-origin preparation keeps both binary counts within the input budget. -/
 theorem origin_inSpace (k c : ℕ) :
-    ComputableInSpace (origin k c) encState encState (fun a => (encState a).length) :=
+    ComputableInSpace (origin k c) (encProd encNat encNat) (encProd encNat encNat)
+      (fun a => (encProd encNat encNat a).length) :=
   budget_prod (read_inSpace k c 2) (read_inSpace k c 0)
 
 /-- The two prepared counters represent the functional schedule's exact block origin. -/

@@ -1302,8 +1302,8 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
       Bool.not_eq_false'] at hbad
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
   refine ⟨2 * r_W, H, R, Nat.mul_pos (by decide) hrW_pos, hH_mem, fun c N₀ => ?_⟩
-  obtain ⟨N_W, hNW⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot
-    hrW_pos (62 * (c + 1) * (cr + c + 2)) kr 2)
+  obtain ⟨N_W, hNW⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le
+    hrW_pos (by omega : r_W < 2 * r_W) (62 * (c + 1) * (cr + c + 2)) kr 2)
   obtain ⟨N_G, hNG⟩ := eventually_atTop.1
     (Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot hrG_pos cG' kG' 1 1 1)
   obtain ⟨x, hxlen, hne⟩ := hH_ne L_check hL_ntime (max N₀ (max N_G N_W))
