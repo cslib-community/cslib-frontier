@@ -35,7 +35,12 @@ register_result "nisan-free-constants-formula-abp-lower-bound" where
   topic := "algebraic complexity"
   sources := [
     { paper := Nisan1991NonCommutative, theorem := unverified, locator := unverified },
-    { paper := Saptharishi2026Survey, theorem := unverified, locator := unverified }
+    { paper := Saptharishi2026Survey,
+      theorem := "Chapter chap:evalDim (The Partial Derivative Matrix), Theorem \
+        thm:nis-noncomm-abp and unnumbered theorem for Doub_d / Pal_d (homogeneous ABP rank \
+        lower bound only; does not cover det/perm weak equivalence or free-constants formula \
+        compilation)",
+      locator := "GitHub rev af95c539, chap_PDM.tex (SHA-256 ea707ee0), L35–L40 & L70–L81" }
   ]
   theorems := [
     Cslib.Circuits.Formula.exists_labelledBP_of_leafSize,
@@ -55,7 +60,10 @@ register_result "nisan-free-constants-formula-abp-lower-bound" where
     2^n ≤ F.leafSize + 1 for every formula weakly equivalent to noncommPermanent K n or \
     cayleyDeterminant K n, and n^m + 1 ≤ F.leafSize for palindrome K (Fin n) m and doubled K \
     (Fin n) m (n, m ≥ 1). Complements nisan-noncommutative-formula-abp and \
-    nisan-noncommutative-determinant-permanent (which count constant leaves as well)."
+    nisan-noncommutative-determinant-permanent (which count constant leaves as well). Kept at \
+    .recorded because Saptharishi2026Survey chap_PDM.tex only covers the homogeneous ABP rank \
+    bound for Doub_d / Pal_d, while Nisan1991NonCommutative (covering det/perm weak equivalence \
+    and formula compilation) is paywalled/uninspected."
 
 register_result "finite-variable-fo-dag-circuit-compilation" where
   title := "Variable-count-aware DAG compilation of FO^v and FO^v[arb] into constant-depth \
@@ -465,8 +473,10 @@ register_result "all-field-equality-lifting-monotone-span-program-gen" where
     { paper := Gal2001, theorem := unverified, locator := unverified },
     { paper := Bennett1989, theorem := unverified, locator := unverified },
     { paper := Cook1974, theorem := unverified, locator := unverified },
-    { paper := Nordstrom2015Survey, theorem := "Theorem 4.8",
-      locator := "manuscript version of 25 March 2015, Theorem 4.8 (pyramids)" }
+    { paper := Nordstrom2015Survey,
+      theorem := "Section 4.3 Theorem 4.8 (Cook pyramid black-pebbling lower bound ingredient \
+        only; does not cover span programs or equality lifting)",
+      locator := "PebblingSurveyTMP.pdf (25 Mar 2015, SHA-256 9fe79725), §4.3 p. 17" }
   ]
   theorems := [
     Cslib.Circuits.MonotoneSpanProgram.rank_eqLiftMatrix_ge,
@@ -486,4 +496,7 @@ register_result "all-field-equality-lifting-monotone-span-program-gen" where
     Nullstellensatz dual on the height-h pyramid (using Cook's pyramid lower bound, Nordström \
     Theorem 4.8) and Gál's Hadamard-rank criterion to prove \
     2^((1/2) * n^(1/4)) ≤ P.size for every monotone span program separating GenReachable n at \
-    every n ≥ 6561."
+    every n ≥ 6561. Kept at .recorded because Nordstrom2015Survey only covers the pyramid \
+    pebbling ingredient (Theorem 4.8, p. 17), while the core all-field Nullstellensatz-to-MSP \
+    lifting framework (Robere–Pitassi–Rossman–Cook 2016, Pitassi–Robere 2018) and paywalled \
+    Gal2001 / Bennett1989 / Cook1974 were not inspected."

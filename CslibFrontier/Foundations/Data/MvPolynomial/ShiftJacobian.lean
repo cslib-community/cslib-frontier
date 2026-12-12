@@ -71,7 +71,7 @@ private theorem prod_mulVec_pow_sub_one {A : Type*} [CommRing A] (φ : K →+* A
       prod_pow]
   · have hw : φ.mapMatrix t.toMatrix *ᵥ x = Function.update x t.i (x t.i + φ t.c * x t.j) := by
       rw [← Matrix.SpecialLinearGroup.transvection_mulVec t.hij,
-        ← Matrix.SpecialLinearGroup.map_transvection φ t.hij]
+        ← Cslib.ForMathlib.Matrix.SpecialLinearGroup.map_transvection φ t.hij]
       rfl
     have hj : t.j ∈ univ \ {t.i} := by simpa using t.hij.symm
     have hp : x t.j ^ (p - 1 + 1) = 0 := by rw [Nat.sub_add_cancel (expChar_pos A p), hx]

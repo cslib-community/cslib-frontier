@@ -631,7 +631,7 @@ theorem test_native_minimap_overwrite_shared_code :
     obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 24 0 (testMmCtx, ⟨0, 0, 6⟩) testState0
       (by decide) (fun i => by fin_cases i <;> decide) testState0_wf (hpre 0 (by decide))
       hft.validHistory
-    obtain ⟨_, hleaf', hbits'⟩ := hft.post
+    obtain ⟨_, _, hleaf', hbits'⟩ := hft.post
     have hmeq : y.mem = ((Memory.spec 24).clientState testState0
         (minimapOverwriteGenProg (testMmCtx, ⟨0, 0, 6⟩))).mem := congrArg Memory.State.mem hm
     have htab' : MinimapTablesRep testMmEnv (2 * 7) testScheme y.mem :=
@@ -674,5 +674,31 @@ theorem test_native_minimap_overwrite_shared_code :
     exact ⟨x, y, hsrc, hms, hex, hmy, mem24_of_eq hmy⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantLeafMinimap
+
+section Regression14568
+
+open Cslib.DataStructure Cslib.DataStructure.Memory Cslib.DataStructure.Dictionary
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
+
+example {uLeaf nLeaf X hdrBits sp sub : ℕ}
+    (hhdr : Minimap.headerUniv uLeaf nLeaf X nLeaf ≤ 2 ^ hdrBits)
+    (hsp : sp < (Spillover.spillUniv X nLeaf) ^ nLeaf)
+    (hsub : sub < uLeaf.choose nLeaf) :
+    sp + (Spillover.spillUniv X nLeaf) ^ nLeaf * sub < 2 ^ hdrBits :=
+  header_add_mul_lt_pow hhdr hsp hsub
+
+example {w totalBits Q V : ℕ} {ctx : MinimapLeafCtx}
+    {scheme : DynamicMatching.Scheme ctx.env.uLeaf ctx.env.nLeaf}
+    {enc : Minimap.FixedEncoded ctx.env.uLeaf ctx.env.nLeaf (Q * V)} {s : Memory.State}
+    (hc : LeafCtxValid w totalBits Q V ctx scheme enc s)
+    (hdisj_hdr : ctx.loc.hdrBitOff + ctx.env.hdrBits ≤ ctx.loc.slotsBitOff ∨
+      ctx.loc.slotsBitOff + ctx.env.nLeaf * ctx.spill.memBits ≤ ctx.loc.hdrBitOff)
+    (hwf_s : Memory.WellFormed w s)
+    (u : Fin ctx.env.uLeaf) (hu : u ∈ Minimap.activeSet enc) (q : Fin Q) (v : Fin V) :
+    Memory.WellFormed w
+      ((Memory.spec w).clientState s (minimapOverwriteGenProg (ctx, ⟨u.val, q.val, v.val⟩))) :=
+  (minimapOverwrite_framedTriple hc hdisj_hdr hwf_s u hu q v).post.2.1
+
+end Regression14568
 
 end

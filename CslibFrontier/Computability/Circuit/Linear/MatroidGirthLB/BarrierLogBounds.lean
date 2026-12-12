@@ -134,7 +134,9 @@ theorem r_gt_25_of_X_ge_5888 {X : ℝ} (hX : 5888 ≤ X) :
   have hlog5888 : Real.log 5888 < 9 :=
     log_lt_nat_of_lt_pow_lower (k := 9) (by norm_num) (by norm_num)
   have htan := log_le_tangent (a := 5888) (by norm_num) (by linarith : 0 < X)
-  have hdiv : (625 : ℝ) < X / Real.log X := by rw [lt_div_iff₀ hlog_pos]; linarith
+  have hdiv : (625 : ℝ) < X / Real.log X := by
+    rw [lt_div_iff₀ hlog_pos]
+    linarith
   real_log [hdiv]
 
 /-- Iterated log bound `log (log X) ≤ (1 / 3) * log X` for `5888 ≤ X`. -/
@@ -173,10 +175,12 @@ theorem log_le_two_fifths_of_ge_25 {r : ℝ} (hr : 25 ≤ r) :
     Real.log r ≤ (2 / 5 : ℝ) * r := by
   have hrpos : 0 < r := by linarith
   have h1 : Real.log r = 2 * Real.log (Real.sqrt r) := by
-    rw [Real.log_sqrt hrpos.le]; ring
+    rw [Real.log_sqrt hrpos.le]
+    ring
   have h2 := Real.log_le_sub_one_of_pos (Real.sqrt_pos.mpr hrpos)
   have hsq5 : (5 : ℝ) ≤ Real.sqrt r := by
-    rw [Real.le_sqrt (by norm_num) hrpos.le]; linarith
+    rw [Real.le_sqrt (by norm_num) hrpos.le]
+    linarith
   have hsq_le : Real.sqrt r ≤ r / 5 := by
     have hmul : 5 * Real.sqrt r ≤ Real.sqrt r * Real.sqrt r := by nlinarith
     rw [Real.mul_self_sqrt hrpos.le] at hmul
@@ -310,7 +314,8 @@ theorem geomScale_ratio_le {r : ℝ} (hr : 1 < r) {d_top t : ℕ} (ht : t < geom
     (geomScale r d_top (t + 1) : ℝ) ≤ 2 * r * (geomScale r d_top t : ℝ) := by
   have hlt := geomScale_lt_last hr ht
   have hst_ge : r ^ t ≤ (geomScale r d_top t : ℝ) := by
-    rw [hlt.2.1]; exact Nat.le_ceil _
+    rw [hlt.2.1]
+    exact Nat.le_ceil _
   have hst1_lt : (geomScale r d_top (t + 1) : ℝ) < r ^ (t + 1) + 1 :=
     geomScale_lt_pow_add_one (by linarith) d_top (t + 1)
   have hrt_ge1 : (1 : ℝ) ≤ r ^ t := one_le_pow₀ hr.le
@@ -337,7 +342,8 @@ theorem geomScale_sum_le {r : ℝ} (hr25 : 25 ≤ r) {d_top : ℕ} (hd : 2 ≤ d
   rw [hsum_split]
   have hprefix : ∑ j ∈ Finset.range m, (geomScale r d_top (j + 1) : ℝ) ≤ 2 * (d_top : ℝ) := by
     by_cases hm0 : m = 0
-    · rw [hm0, Finset.sum_range_zero]; positivity
+    · rw [hm0, Finset.sum_range_zero]
+      positivity
     · have hm_lt : m < L := by omega
       have hrm_lt : r ^ m < (d_top : ℝ) := (geomScale_lt_last hr hm_lt).2.2
       have hterm : ∀ j ∈ Finset.range m,
@@ -357,12 +363,15 @@ theorem geomScale_sum_le {r : ℝ} (hr25 : 25 ≤ r) {d_top : ℕ} (hd : 2 ≤ d
           have hg := geom_sum_mul r m
           nlinarith
         have hle : (∑ j ∈ Finset.range m, r ^ (j + 1)) * (r - 1) ≤ r * r ^ m := by
-          rw [hmul]; nlinarith
+          rw [hmul]
+          nlinarith
         have hr1 : 0 < r - 1 := by linarith
         have hrfrac : r / (r - 1) ≤ 25 / 24 := by
-          rw [div_le_iff₀ hr1]; linarith
+          rw [div_le_iff₀ hr1]
+          linarith
         have hdiv : ∑ j ∈ Finset.range m, r ^ (j + 1) ≤ (r / (r - 1)) * r ^ m := by
-          rw [div_mul_eq_mul_div, le_div_iff₀ hr1]; exact hle
+          rw [div_mul_eq_mul_div, le_div_iff₀ hr1]
+          exact hle
         exact le_trans hdiv (mul_le_mul_of_nonneg_right hrfrac (pow_nonneg (by linarith) _))
       calc
         ∑ j ∈ Finset.range m, (geomScale r d_top (j + 1) : ℝ)
@@ -401,10 +410,10 @@ theorem sum_choose_le_256e_pow {n : ℕ} :
       _ ≤ ∑ s ∈ Finset.range (n + 1), (Nat.choose n s : ℝ) * (1 / 256 : ℝ) ^ s := by
             apply Finset.sum_le_sum_of_subset_of_nonneg
             · exact Finset.range_mono (by omega)
-            · intro _ _ _; positivity
+            · intro _ _ _
+              positivity
       _ = (1 + (1 / 256 : ℝ)) ^ n := by
-            rw [show (1 + (1 / 256 : ℝ)) = (1 / 256 : ℝ) + 1 by ring, add_pow]
-            apply Finset.sum_congr rfl; intro _ _; simp only [one_pow]; ring
+            simpa [add_comm, mul_comm] using (add_pow (1 / 256 : ℝ) 1 n).symm
       _ ≤ Real.exp ((n : ℝ) / 256) := by
             have h1e : (1 : ℝ) + 1 / 256 ≤ Real.exp (1 / 256) := by
               linarith [Real.add_one_le_exp (1 / 256 : ℝ)]
@@ -421,12 +430,7 @@ theorem sum_choose_le_256e_pow {n : ℕ} :
 
 /-- Elementary bound `(m : ℝ) ≤ 2 ^ m` for every `m : ℕ`. -/
 theorem d3_nat_le_two_pow (m : ℕ) : (m : ℝ) ≤ (2 : ℝ) ^ m := by
-  induction m with
-  | zero => norm_num
-  | succ m ih =>
-    rw [Nat.cast_succ, pow_succ]
-    have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ m := one_le_pow₀ (by norm_num)
-    linarith
+  exact_mod_cast m.lt_two_pow_self.le
 
 /-- Upper bound `e^(10 / 3) < 28.1`. -/
 theorem d3_exp_ten_thirds_lt : Real.exp (10 / 3 : ℝ) < 28.1 := by
@@ -466,10 +470,12 @@ theorem d3_choose_mono_half {n a b : ℕ} (hab : a ≤ b) (hb : b ≤ n / 2) :
   induction b with
   | zero =>
     have ha0 : a = 0 := by omega
-    subst ha0; exact le_rfl
+    subst ha0
+    exact le_rfl
   | succ b ih =>
     by_cases hEq : a = b + 1
-    · subst hEq; exact le_rfl
+    · subst hEq
+      exact le_rfl
     · have hab' : a ≤ b := by omega
       have h1 : Nat.choose n a ≤ Nat.choose n b := ih hab' (by omega)
       have hstep : Nat.choose n b ≤ Nat.choose n (b + 1) := by

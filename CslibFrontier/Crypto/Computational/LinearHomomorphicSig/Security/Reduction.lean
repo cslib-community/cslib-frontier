@@ -466,6 +466,12 @@ private structure LHSSimStepBound (P : DecodablePairingGroupFamily) (tagDim idLe
   state_le : (encLHSSimState out.2).length ≤
     (encLHSSimState st).length + lhsSimRes P tagDim idLen c₀ k₀ c reqB
 
+private theorem LHSSimStepBound.refl {P : DecodablePairingGroupFamily} {tagDim idLen : ℕ → ℕ}
+    {c₀ k₀ : ℕ} {c : LHSSimCaller P} {reqB : List Bool} {st : LHSSimState}
+    (hinv : ∀ e ∈ st.hashTable, e.elemWord.length ≤ encBound₀Fn P c₀ k₀ c.desc) :
+    LHSSimStepBound P tagDim idLen c₀ k₀ c reqB st ([], st) :=
+  ⟨hinv, Nat.zero_le _, Nat.le_add_right _ _⟩
+
 private theorem lhsSimSignEntries_spec (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
     (fid : List Bool) (basis : List (List ℕ)) (μs : List ℕ) (c₀ k₀ : ℕ)
     (hlen : ∀ x : P.G₀.Carrier c.desc, (P.G₀.encode c.desc x).length ≤ encBound₀Fn P c₀ k₀ c.desc)
@@ -592,35 +598,33 @@ private theorem lhsSimOracle_preserves_hash (P : DecodablePairingGroupFamily)
     (tagDim idLen : ℕ → ℕ) (c₀ k₀ : ℕ)
     (hlen : ∀ (d : P.G₀.Desc) (x : P.G₀.Carrier d),
       (P.G₀.encode d x).length ≤ encBound₀Fn P c₀ k₀ d)
-    (c : LHSSimCaller P) (reqB : List Bool) (st : LHSSimState)
+    (c : LHSSimCaller P) (reqB : List Bool) (st : LHSSimState) (hc : st.collided = false)
     (hinv : ∀ e ∈ st.hashTable, e.elemWord.length ≤ encBound₀Fn P c₀ k₀ c.desc)
     (r1 r2 : ℕ) (fid : List Bool) (μs : List ℕ) :
     LHSSimStepBound P tagDim idLen c₀ k₀ c reqB st
       (lhsSimStep tagDim P c (true, reqB) st r1 r2 fid μs) := by
   dsimp only [lhsSimStep, lhsSimGenStep]
-  rcases st with ⟨ht, stbl, seen, _ | _⟩
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hdec : lhsHashReqDecoder.decode reqB with
-    | none => exact ⟨hinv, Nat.zero_le _, Nat.le_add_right _ _⟩
-    | some p =>
-      simp only [Option.elim_some]
-      by_cases hlt : p.2 < tagDim c.secParam
-      · simp only [hlt, ↓reduceIte]
-        by_cases hEmpty : (lhsLookupSimHash ht p.1 p.2).isEmpty = true
-        · simp only [hEmpty, ↓reduceIte]
-          exact lhsSimOracle_preserves_hash_miss P tagDim idLen c₀ k₀ hlen c reqB
-            ⟨ht, stbl, seen, false⟩ p hinv r1 r2 hdec
-        · simp only [hEmpty, Bool.false_eq_true, ↓reduceIte]
-          have hmem : (lhsLookupSimHash ht p.1 p.2).headD ⟨[], 0, 0, 0, []⟩ ∈ ht :=
-            (List.mem_filter.mp (mem_headD_of_ne_nil
-              (List.isEmpty_eq_false_iff.mp (Bool.eq_false_iff.mpr hEmpty)))).1
-          exact ⟨hinv, (hinv _ hmem).trans (by
-            dsimp only [lhsSimRes]
-            nlinarith only []), Nat.le_add_right _ _⟩
-      · simp only [hlt, ↓reduceIte]
-        exact ⟨hinv, Nat.zero_le _, Nat.le_add_right _ _⟩
-  · simp only [↓reduceIte]
-    exact ⟨hinv, Nat.zero_le _, Nat.le_add_right _ _⟩
+  simp only [hc, Bool.false_eq_true, ↓reduceIte]
+  cases hdec : lhsHashReqDecoder.decode reqB with
+  | none => exact LHSSimStepBound.refl hinv
+  | some p =>
+    simp only [Option.elim_some]
+    by_cases hlt : p.2 < tagDim c.secParam
+    · simp only [hlt, ↓reduceIte]
+      by_cases hEmpty : (lhsLookupSimHash st.hashTable p.1 p.2).isEmpty = true
+      · simp only [hEmpty, ↓reduceIte]
+        simpa only [hc] using lhsSimOracle_preserves_hash_miss P tagDim idLen c₀ k₀ hlen c reqB st
+          p hinv r1 r2 hdec
+      · simp only [hEmpty, Bool.false_eq_true, ↓reduceIte]
+        have hmem : (lhsLookupSimHash st.hashTable p.1 p.2).headD ⟨[], 0, 0, 0, []⟩ ∈
+            st.hashTable :=
+          (List.mem_filter.mp (mem_headD_of_ne_nil
+            (List.isEmpty_eq_false_iff.mp (Bool.eq_false_iff.mpr hEmpty)))).1
+        exact ⟨hinv, (hinv _ hmem).trans (by
+          dsimp only [lhsSimRes]
+          nlinarith only []), Nat.le_add_right _ _⟩
+    · simp only [hlt, ↓reduceIte]
+      exact LHSSimStepBound.refl hinv
 
 private theorem lhsSimSignEntries_enc_len_le (P : DecodablePairingGroupFamily)
     (tagDim : ℕ → ℕ) (c₀ k₀ : ℕ)
@@ -708,34 +712,31 @@ private theorem lhsSimOracle_preserves_sign (P : DecodablePairingGroupFamily)
     (tagDim idLen : ℕ → ℕ) (c₀ k₀ : ℕ)
     (hlen : ∀ (d : P.G₀.Desc) (x : P.G₀.Carrier d),
       (P.G₀.encode d x).length ≤ encBound₀Fn P c₀ k₀ d)
-    (c : LHSSimCaller P) (reqB : List Bool) (st : LHSSimState)
+    (c : LHSSimCaller P) (reqB : List Bool) (st : LHSSimState) (hc : st.collided = false)
     (hinv : ∀ e ∈ st.hashTable, e.elemWord.length ≤ encBound₀Fn P c₀ k₀ c.desc)
     (r1 r2 : ℕ) (fid : List Bool) (μs : List ℕ)
     (hfid : fid.length = idLen c.secParam) (hμs : μs.length = tagDim c.secParam) :
     LHSSimStepBound P tagDim idLen c₀ k₀ c reqB st
       (lhsSimStep tagDim P c (false, reqB) st r1 r2 fid μs) := by
   dsimp only [lhsSimStep, lhsSimGenStep]
-  rcases st with ⟨ht, stbl, seen, _ | _⟩
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hdec : lhsSignReqDecoder.decode reqB with
-    | none => exact ⟨hinv, Nat.zero_le _, Nat.le_add_right _ _⟩
-    | some basis =>
-      simp only [Option.elim_some]
-      by_cases hval : isValidBasis c.gensEnc.length (tagDim c.secParam) basis = true
-      · simp only [hval, ↓reduceIte]
-        by_cases hseen : seen.any (· == fid) = true
-        · simp only [hseen, ↓reduceIte]
-          have hstLen := length_encLHSSimState_mono (ht₁ := ht) (ht₂ := ht)
-            (st₁ := stbl) (st₂ := stbl) (si₁ := seen) (si₂ := seen)
-            (c₁ := true) (c₂ := false) 0 0 0 le_rfl le_rfl le_rfl
-          exact ⟨hinv, Nat.zero_le _, hstLen.trans (Nat.le_add_right _ _)⟩
-        · simp only [hseen, Bool.false_eq_true, ↓reduceIte]
-          exact lhsSimOracle_preserves_sign_ok P tagDim idLen c₀ k₀ hlen c reqB
-            ⟨ht, stbl, seen, false⟩ hinv fid μs basis hfid hμs hdec hval
-      · simp only [hval, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨hinv, Nat.zero_le _, Nat.le_add_right _ _⟩
-  · simp only [↓reduceIte]
-    exact ⟨hinv, Nat.zero_le _, Nat.le_add_right _ _⟩
+  simp only [hc, Bool.false_eq_true, ↓reduceIte]
+  cases hdec : lhsSignReqDecoder.decode reqB with
+  | none => exact LHSSimStepBound.refl hinv
+  | some basis =>
+    simp only [Option.elim_some]
+    by_cases hval : isValidBasis c.gensEnc.length (tagDim c.secParam) basis = true
+    · simp only [hval, ↓reduceIte]
+      by_cases hseen : st.seenIds.any (· == fid) = true
+      · simp only [hseen, ↓reduceIte]
+        have hstLen := length_encLHSSimState_mono (ht₁ := st.hashTable) (ht₂ := st.hashTable)
+          (st₁ := st.signedTable) (st₂ := st.signedTable) (si₁ := st.seenIds) (si₂ := st.seenIds)
+          (c₁ := true) (c₂ := st.collided) 0 0 0 le_rfl le_rfl le_rfl
+        exact ⟨hinv, Nat.zero_le _, hstLen.trans (Nat.le_add_right _ _)⟩
+      · simp only [hseen, Bool.false_eq_true, ↓reduceIte]
+        simpa only [hc] using lhsSimOracle_preserves_sign_ok P tagDim idLen c₀ k₀ hlen c reqB st
+          hinv fid μs basis hfid hμs hdec hval
+    · simp only [hval, Bool.false_eq_true, ↓reduceIte]
+      exact LHSSimStepBound.refl hinv
 
 /-! ### Extraction postprocessor and uniform strict-PPT `CoCDHAdversary` reduction -/
 
@@ -1017,13 +1018,16 @@ private theorem isPPTOn_lhsSimCallerRun (P : DecodablePairingGroupFamily) {tagDi
     intro c req st hst result hmem
     supp_cases hmem [lhsSimOracle] with ⟨r, hr, rfl⟩
     obtain ⟨hfid, hμs⟩ := mem_support_lhsSimSample hr
-    rcases req with ⟨_ | _, reqB⟩
-    · have hb := lhsSimOracle_preserves_sign P tagDim idLen c₀ k₀ hlen₀ c reqB st hst
-        r.r1 r.r2 r.fid r.mus hfid hμs
-      exact ⟨hb.inv, hb.out_le, hb.state_le⟩
-    · have hb := lhsSimOracle_preserves_hash P tagDim idLen c₀ k₀ hlen₀ c reqB st hst
-        r.r1 r.r2 r.fid r.mus
-      exact ⟨hb.inv, hb.out_le, hb.state_le⟩
+    rcases hc : st.collided with _ | _
+    · rcases req with ⟨_ | _, reqB⟩
+      · have hb := lhsSimOracle_preserves_sign P tagDim idLen c₀ k₀ hlen₀ c reqB st hc hst
+          r.r1 r.r2 r.fid r.mus hfid hμs
+        exact ⟨hb.inv, hb.out_le, hb.state_le⟩
+      · have hb := lhsSimOracle_preserves_hash P tagDim idLen c₀ k₀ hlen₀ c reqB st hc hst
+          r.r1 r.r2 r.fid r.mus
+        exact ⟨hb.inv, hb.out_le, hb.state_le⟩
+    · simp only [lhsSimStep, lhsSimGenStep, hc, ↓reduceIte]
+      exact ⟨hst, Nat.zero_le _, Nat.le_add_right _ _⟩
   have hrun := IsOraclePPT.isPPTOn_runState hadv hprep
     (isPPTOn_lhsSimOracle P tagDim idLen hm hidLen)
     (.const (⟨[], [], [], false⟩ : LHSSimState)) inv (fun _ _ h => by cases h)

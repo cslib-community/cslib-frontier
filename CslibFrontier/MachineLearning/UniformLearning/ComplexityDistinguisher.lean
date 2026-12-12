@@ -16,7 +16,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.RandomFunction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
@@ -26,6 +25,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -429,7 +429,9 @@ private theorem card_filter_exists_agree_le (T : ℕ) {t : ℝ} (ht : 0 ≤ t)
         (#{g : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}} : ℝ) := by
         exact_mod_cast hunion
     _ ≤ ∑ _w ∈ BitString.shortWords T, 2 ^ 2 ^ n * Real.exp (-(2 * t ^ 2 / 2 ^ n)) :=
-        sum_le_sum fun w _ => card_filter_add_le_card_agree_le (H w) ht
+        sum_le_sum fun w _ => by
+          simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+            Nat.cast_pow, Nat.cast_ofNat] using BitString.card_filter_add_le_card_agree_le (H w) ht
     _ ≤ 2 ^ (T + 1) * (2 ^ 2 ^ n * Real.exp (-(2 * t ^ 2 / 2 ^ n))) := by
         rw [sum_const, nsmul_eq_mul]
         gcongr

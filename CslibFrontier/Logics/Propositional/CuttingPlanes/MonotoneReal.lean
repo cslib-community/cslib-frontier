@@ -61,6 +61,8 @@ Clique vs. Coloring via Erdős–Rado sunflower step-function approximation (aft
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.binCount`,
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.evalWire`,
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.eval`: polymorphic monotone ordered-value circuits.
+* `Cslib.Logic.PL.CuttingPlanes.MonRealPrefix`: growing circuits, including the empty prefix,
+  with stable wire evaluation and an incremental binary-gate count.
 * `Cslib.Logic.PL.CuttingPlanes.rpR`, `Cslib.Logic.PL.CuttingPlanes.rpK`,
   `Cslib.Logic.PL.CuttingPlanes.rpN`, `Cslib.Logic.PL.CuttingPlanes.rpT`: explicit sunflower
   Clique–Coloring parameter family and all-`n` index map.
@@ -202,6 +204,156 @@ public theorem MonRealDAG.evalWire_bin {n : ℕ} {V : Type*} [Preorder V]
 @[expose] public def MonRealDAG.eval {n : ℕ} {V : Type*} [Preorder V] (D : MonRealDAG n V)
     (x : Fin n → Bool) : V :=
   D.evalWire x ⟨D.size - 1, Nat.sub_lt D.hPos Nat.zero_lt_one⟩
+
+/-! ### Building monotone circuits one gate at a time -/
+
+/-- A possibly empty sequence of gates, with no designated output yet. -/
+public structure MonRealPrefix (n : ℕ) (V : Type*) [Preorder V] where
+  /-- Number of gates already emitted. -/
+  size : ℕ
+  /-- Each gate reads only earlier wires. -/
+  gates : (t : Fin size) → MonRealGate n V t.val
+
+/-- Append one gate reading from the prefix. -/
+@[expose] public def MonRealPrefix.snoc {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (g : MonRealGate n V P.size) :
+    MonRealPrefix n V where
+  size := P.size + 1
+  gates t :=
+    if ht : t.val < P.size then P.gates ⟨t.val, ht⟩
+    else
+      have hEq : P.size = t.val := by
+        have := t.isLt
+        omega
+      hEq ▸ g
+
+/-- Evaluate a previously emitted wire using the same evaluator as the final DAG. -/
+public def MonRealPrefix.evalWire {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (x : Fin n → Bool) (t : ℕ) (ht : t < P.size) : V :=
+  evalGatesAux P.gates x t ht
+
+/-- Appending a gate preserves every earlier wire. -/
+public theorem MonRealPrefix.evalWire_snoc_lt {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (g : MonRealGate n V P.size)
+    (x : Fin n → Bool) (t : ℕ) (ht : t < P.size) :
+    (P.snoc g).evalWire x t (Nat.lt_succ_of_lt ht) = P.evalWire x t ht := by
+  induction t using Nat.strongRecOn with
+  | ind t ih =>
+    have ht' : t < (P.snoc g).size := Nat.lt_succ_of_lt ht
+    change (P.snoc g).evalWire x t ht' = P.evalWire x t ht
+    conv_lhs => rw [MonRealPrefix.evalWire, evalGatesAux]
+    conv_rhs => rw [MonRealPrefix.evalWire, evalGatesAux]
+    have hgate : (P.snoc g).gates ⟨t, ht'⟩ = P.gates ⟨t, ht⟩ := dite_eq_left ht
+    rw [hgate]
+    cases P.gates ⟨t, ht⟩ with
+    | const c => rfl
+    | var e v₀ v₁ hle => rfl
+    | unary i f hm => exact congrArg f (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
+    | bin i j op hm =>
+      exact congrArg₂ op (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
+        (ih j.val j.isLt (Nat.lt_trans j.isLt ht))
+
+/-- The appended gate reads its operands in the original prefix. -/
+public theorem MonRealPrefix.evalWire_snoc_last {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (g : MonRealGate n V P.size)
+    (x : Fin n → Bool) :
+    (P.snoc g).evalWire x P.size (Nat.lt_succ_self P.size) =
+      match g with
+      | .const c => c
+      | .var e v₀ v₁ _ => if x e then v₁ else v₀
+      | .unary i f _ => f (P.evalWire x i.val i.isLt)
+      | .bin i j op _ => op (P.evalWire x i.val i.isLt) (P.evalWire x j.val j.isLt) := by
+  have hsz : P.size < (P.snoc g).size := Nat.lt_succ_self P.size
+  change (P.snoc g).evalWire x P.size hsz = _
+  conv_lhs => rw [MonRealPrefix.evalWire, evalGatesAux]
+  have hgate : (P.snoc g).gates ⟨P.size, hsz⟩ = g := dite_eq_right (Nat.lt_irrefl P.size)
+  rw [hgate]
+  cases g with
+  | const c => rfl
+  | var e v₀ v₁ hle => rfl
+  | unary i f hm => exact congrArg f (P.evalWire_snoc_lt _ x i.val i.isLt)
+  | bin i j op hm =>
+    exact congrArg₂ op (P.evalWire_snoc_lt _ x i.val i.isLt)
+      (P.evalWire_snoc_lt _ x j.val j.isLt)
+
+/-- Truncate the prefix immediately after the selected output. -/
+@[expose] public def MonRealPrefix.toDAG {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) :
+    MonRealDAG n V where
+  size := out + 1
+  hPos := Nat.zero_lt_succ out
+  gates t := P.gates ⟨t.val, Nat.lt_of_lt_of_le t.isLt hout⟩
+
+/-- The resulting circuit computes the chosen wire. -/
+public theorem MonRealPrefix.eval_toDAG {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) (x : Fin n → Bool) :
+    (P.toDAG out hout).eval x = P.evalWire x out hout := by
+  have hwire : ∀ (t : ℕ) (ht : t < out + 1),
+      (P.toDAG out hout).evalWire x ⟨t, ht⟩ = P.evalWire x t (Nat.lt_of_lt_of_le ht hout) := by
+    intro t
+    induction t using Nat.strongRecOn with
+    | ind t ih =>
+      intro ht
+      have htP : t < P.size := Nat.lt_of_lt_of_le ht hout
+      conv_rhs => rw [MonRealPrefix.evalWire, evalGatesAux]
+      cases hg : P.gates ⟨t, htP⟩ with
+      | const c => exact (P.toDAG out hout).evalWire_const x ⟨t, ht⟩ c hg
+      | var e v₀ v₁ hle => exact (P.toDAG out hout).evalWire_var x ⟨t, ht⟩ e v₀ v₁ hle hg
+      | unary i f hm =>
+        rw [(P.toDAG out hout).evalWire_unary x ⟨t, ht⟩ i f hm hg]
+        exact congrArg f (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
+      | bin i j g hm =>
+        rw [(P.toDAG out hout).evalWire_bin x ⟨t, ht⟩ i j g hm hg]
+        exact congrArg₂ g (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
+          (ih j.val j.isLt (Nat.lt_trans j.isLt ht))
+  exact hwire out (Nat.lt_succ_self out)
+
+/-- Count only binary gates in the prefix. -/
+@[expose] public def MonRealPrefix.binCount {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) : ℕ :=
+  (List.finRange P.size).countP fun t => (P.gates t).isBin
+
+private theorem countP_finRange_succ (n : ℕ) (f : Fin (n + 1) → Bool) :
+    (List.finRange (n + 1)).countP f =
+      (List.finRange n).countP (fun i => f i.castSucc) + cond (f (Fin.last n)) 1 0 := by
+  rw [List.finRange_succ_last, List.countP_append, List.countP_map, List.countP_singleton]
+  have hfn : (f ∘ Fin.castSucc) = (fun i => f i.castSucc) := rfl
+  rw [hfn]
+  cases f (Fin.last n) <;> simp
+
+/-- Appending a binary gate costs one. Every other append is free. -/
+public theorem MonRealPrefix.binCount_snoc {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (g : MonRealGate n V P.size) :
+    MonRealPrefix.binCount (P.snoc g) = MonRealPrefix.binCount P + cond g.isBin 1 0 := by
+  unfold MonRealPrefix.binCount
+  have h1 := countP_finRange_succ P.size (fun t => ((P.snoc g).gates t).isBin)
+  change MonRealPrefix.binCount (P.snoc g) = _ at h1
+  unfold MonRealPrefix.binCount at h1
+  rw [h1]
+  congr 1
+  · refine List.countP_congr fun t _ => ?_
+    cases t with
+    | mk tv htv =>
+      dsimp only [MonRealPrefix.snoc, Fin.castSucc_mk]
+      rw [dite_eq_left htv]
+  · dsimp only [MonRealPrefix.snoc, Fin.last]
+    rw [dite_eq_right (Nat.lt_irrefl P.size)]
+
+/-- Truncating a prefix does not increase its binary-gate count. -/
+public theorem MonRealPrefix.binCount_toDAG_le {n : ℕ} {V : Type*} [Preorder V]
+    (P : MonRealPrefix n V) (out : ℕ) (hout : out < P.size) :
+    (P.toDAG out hout).binCount ≤ P.binCount := by
+  have hmono : ∀ {k m : ℕ} (hkm : k ≤ m) (f : Fin m → Bool),
+      (List.finRange k).countP (fun i => f (Fin.castLE hkm i)) ≤
+        (List.finRange m).countP f := by
+    intro k m hkm
+    induction hkm with
+    | refl => exact fun _ => le_rfl
+    | @step m hkm ih =>
+      intro f
+      rw [countP_finRange_succ]
+      exact (ih fun i => f i.castSucc).trans (Nat.le_add_right _ _)
+  exact hmono hout fun t => (P.gates t).isBin
 
 /-- Every `MonRealDAG` computes a monotone function with respect to the coordinatewise order on
 `Fin n → Bool`. -/

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceWrites
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.ScanLoopInv
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceInv
-import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.StepFacts
 
 /-!
 # Internal transition-kind specializations of `TraceInv`
@@ -31,11 +30,27 @@ public section
 
 namespace Cslib.Distributed.SetAgreement
 
-open Finset
-
 namespace SnapshotTrace
 
 variable {P Data : Type*} [Fintype P] [DecidableEq P] {ord : ScanOrder P} {dInit : Data}
+
+/-- For an unchanged pending history record belonging to actor `i`, `TraceInv τ t` yields its
+caller, invocation step, strict bound, and active operation witness at step `t`. -/
+private theorem unchanged_pending_inv {τ : SnapshotTrace ord dInit} {t : ℕ}
+    (inv : TraceInv τ t) {i : P} {modId id : ℕ}
+    {hId₁ : id < (τ.stateAt (t + 1)).history.length}
+    {hId₀ : id < (τ.stateAt t).history.length}
+    (hne : id ≠ modId)
+    (hrec_eq : (τ.stateAt (t + 1)).history[id]'hId₁ = (τ.stateAt t).history[id]'hId₀)
+    (hcase : id = modId ∨ ((τ.stateAt (t + 1)).history[id]'hId₁).caller = i)
+    (hpend : ((τ.stateAt (t + 1)).history[id]'hId₁).status = .pending) :
+    ((τ.stateAt t).history[id]'hId₀).caller = i ∧
+      ((τ.stateAt t).history[id]'hId₀).invStep = τ.lastIdleStep i t ∧
+      ((τ.stateAt t).history[id]'hId₀).invStep < t ∧
+      HasActiveOpId ((τ.stateAt t).proc i) id := by
+  have hci : ((τ.stateAt t).history[id]'hId₀).caller = i := hrec_eq ▸ hcase.resolve_left hne
+  obtain ⟨hinv, hlt₀, hact⟩ := inv.hist_pending id hId₀ (hrec_eq ▸ hpend)
+  exact ⟨hci, hinv.trans (congrArg (τ.lastIdleStep · t) hci), hlt₀, hci ▸ hact⟩
 
 /-- Specialization of `TraceInv.of_actor_step` for `.invokeScan i` and `.invokeUpdate i val`. -/
 theorem TraceInv.of_invoke {τ : SnapshotTrace ord dInit} {t : ℕ}
@@ -53,23 +68,20 @@ theorem TraceInv.of_invoke {τ : SnapshotTrace ord dInit} {t : ℕ}
          stepCount := (τ.stateAt t).stepCount + 1 } : SnapshotState P Data) =
         τ.stateAt (t + 1)) :
     TraceInv τ (t + 1) := by
-  let kind : SnapshotOpKind Data := match mode with | .external => .scan | .embedded v => .update v
-  let dummy := fun _ : P => SnapshotReg.init (P := P) dInit
-  let st_new : ActiveScan P Data :=
-    ⟨mode, (τ.stateAt t).history.length, ∅, .collectA, ord.elems, dummy, dummy⟩
+  extract_lets opId dummy st_new kind at hs₁
   have hlast_i : τ.lastIdleStep i (t + 1) = t := by
     rw [τ.lastIdleStep_eq_of_step_not_idle i (by simp [← hs₁]),
       (ProcSnapshotState.isIdle_eq_true _).mpr hpi]
     rfl
   have hhist_eq : (τ.stateAt (t + 1)).history =
       (τ.stateAt t).history ++ [⟨i, kind, t, .pending⟩] := by
-    rw [← hs₁, inv.stepCount_eq]; cases mode <;> rfl
-  have hlen1 : (τ.stateAt (t + 1)).history.length = (τ.stateAt t).history.length + 1 := by
-    simp [hhist_eq]
-  have hget_new (hId : (τ.stateAt t).history.length < (τ.stateAt (t + 1)).history.length) :
-      (τ.stateAt (t + 1)).history[(τ.stateAt t).history.length]'hId = ⟨i, kind, t, .pending⟩ := by
-    simp [List.getElem_of_eq hhist_eq hId]
-  refine inv.of_actor_step i (τ.stateAt t).history.length
+    rw [← hs₁, inv.stepCount_eq]
+  have hlen1 : (τ.stateAt (t + 1)).history.length = opId + 1 := by
+    simp [hhist_eq, opId]
+  have hget_new (hId : opId < (τ.stateAt (t + 1)).history.length) :
+      (τ.stateAt (t + 1)).history[opId]'hId = ⟨i, kind, t, .pending⟩ := by
+    simp [List.getElem_of_eq hhist_eq hId, opId]
+  refine inv.of_actor_step i opId
     (by rw [← hs₁, inv.stepCount_eq])
     (fun p hp => by rw [← hs₁]; exact Function.update_of_ne hp _ _)
     (by omega)
@@ -87,22 +99,20 @@ theorem TraceInv.of_invoke {τ : SnapshotTrace ord dInit} {t : ℕ}
     simp only [Function.update_self, ProcSnapshotState.scanning.injEq] at hp
     subst hp
     dsimp only [st_new]
-    refine ⟨by omega, ?_, by omega, t + 1, by omega, le_rfl, fun k hk => absurd hk (notMem_empty k),
+    refine ⟨by omega, ?_, by omega, t + 1, by omega, le_rfl,
+      fun k hk => absurd hk (Finset.notMem_empty k),
       fun _ k hk => absurd (ord.complete k) hk, nofun⟩
     have hnew := hget_new (by omega)
     cases mode <;> simp [hnew, hlast_i, kind]
   · intro id hId hcase hpend
-    by_cases hid : id = (τ.stateAt t).history.length
+    by_cases hid : id = opId
     · subst hid
       simp only [hget_new hId, hlast_i, Nat.lt_succ_self, true_and]
       exact Or.inl ⟨st_new, by rw [← hs₁]; exact Function.update_self _ _ _, rfl⟩
     · have hId₀ : id < (τ.stateAt t).history.length := by omega
-      have hrec_eq : (τ.stateAt (t + 1)).history[id]'hId = (τ.stateAt t).history[id]'hId₀ := by
-        rw [List.getElem_of_eq hhist_eq hId, List.getElem_append_left hId₀]
-      have hci : ((τ.stateAt t).history[id]'hId₀).caller = i := hrec_eq ▸ hcase.resolve_left hid
-      rw [hrec_eq] at hpend
-      obtain ⟨-, -, hact_old⟩ := inv.hist_pending id hId₀ hpend
-      rcases hact_old with ⟨_, hp, -⟩ | ⟨_, _, hp⟩ <;> rw [hci, hpi] at hp <;> cases hp
+      obtain ⟨-, -, -, hact_old⟩ := unchanged_pending_inv inv hid
+        ((List.getElem_of_eq hhist_eq hId).trans (List.getElem_append_left hId₀)) hcase hpend
+      rcases hact_old with ⟨_, hp, -⟩ | ⟨_, _, hp⟩ <;> rw [hpi] at hp <;> cases hp
 
 /-- Specialization of `TraceInv.of_actor_step` when active scan `st` of `i` transitions to a
 non-idle local state `ps_new` without modifying `reg` or `history`. -/
@@ -154,14 +164,11 @@ theorem TraceInv.of_local_active {τ : SnapshotTrace ord dInit} {t : ℕ}
   have hId₀ : id < (τ.stateAt t).history.length := hhist_eq ▸ hId₁
   have hrec_eq : (τ.stateAt (t + 1)).history[id]'hId₁ = (τ.stateAt t).history[id]'hId₀ :=
     List.getElem_of_eq hhist_eq hId₁
-  have hci : ((τ.stateAt t).history[id]'hId₀).caller = i :=
-    hrec_eq ▸ hcase.resolve_left (Nat.ne_of_lt hId₀)
-  rw [hrec_eq] at hpend ⊢
-  obtain ⟨hinv, hlt₀, hact_old⟩ := inv.hist_pending id hId₀ hpend
-  obtain rfl : id = st.opId :=
-    active_opId_unique (hci ▸ hact_old) (Or.inl ⟨st, hpi, rfl⟩)
-  rw [hci, hkeep, hpi_new]
-  exact ⟨hinv.trans (congrArg (τ.lastIdleStep · t) hci), by omega, hact_new⟩
+  obtain ⟨hci, hinv, hlt₀, hact_old⟩ :=
+    unchanged_pending_inv inv (Nat.ne_of_lt hId₀) hrec_eq hcase hpend
+  obtain rfl : id = st.opId := active_opId_unique hact_old (Or.inl ⟨st, hpi, rfl⟩)
+  rw [hrec_eq, hci, hkeep, hpi_new]
+  exact ⟨hinv, by omega, hact_new⟩
 
 /-- Specialization of `TraceInv.of_actor_step` when active operation `activeId` of `i` completes
 (`newSt ≠ .pending`) and `proc i` returns to `.idle`. -/
@@ -217,12 +224,9 @@ theorem TraceInv.of_complete {τ : SnapshotTrace ord dInit} {t : ℕ}
   intro id hId₁ hcase hpend
   by_cases hid : id = activeId
   · subst hid; rw [hnew_at hId₁] at hpend; exact absurd hpend hnew_ne
-  · have hId₀ : id < (τ.stateAt t).history.length := hlen_eq ▸ hId₁
-    have hrec_eq := hunch id hId₁ hId₀ hid
-    have hci : ((τ.stateAt t).history[id]'hId₀).caller = i := hrec_eq ▸ hcase.resolve_left hid
-    rw [hrec_eq] at hpend
-    obtain ⟨-, -, hact_old⟩ := inv.hist_pending id hId₀ hpend
-    exact absurd (active_opId_unique (hci ▸ hact_old) hact_i) hid
+  · obtain ⟨-, -, -, hact_old⟩ :=
+      unchanged_pending_inv inv hid (hunch id hId₁ (hlen_eq ▸ hId₁) hid) hcase hpend
+    exact absurd (active_opId_unique hact_old hact_i) hid
 
 end SnapshotTrace
 

@@ -40,7 +40,7 @@ the scalar is a separate physical word. All four reserved registers may change.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Shift
 
@@ -49,7 +49,7 @@ open Workspace
 variable {r : ℕ}
 
 /-- One division digit. `base` is the radix, `zero` the divisor, and `total` the shift. -/
-def cell (a d : Fin (r + 4)) : Code .standard (r + 4) := ram[
+@[expose] def cell (a d : Fin (r + 4)) : Code .standard (r + 4) := ram[
   carry ← carry * base;
   carry ← carry + a;
   d ← carry >>> total;
@@ -75,7 +75,8 @@ private theorem exec_cell {w : ℕ} (x : Data (r + 4))
   refine WP.Exact.exists_exec ?_
   wram_exec [cell, hb, hz]
   refine ⟨?_, ?_, ?_, by wram_simp, ⟨rfl, fun i hi _ hic => by
-    simp only [List.mem_singleton] at hi; wram_simp⟩⟩
+    simp only [List.mem_singleton] at hi
+    wram_simp⟩⟩
   · wram_simp [Nat.shiftRight_eq_div_pow]
     exact (Nat.div_lt_iff_lt_mul hp).mpr hlt
   · wram_simp
@@ -85,7 +86,7 @@ private theorem exec_cell {w : ℕ} (x : Data (r + 4))
     exact Nat.mod_add_div _ _
 
 /-- Divide from high to low, padding the high output digits with zeros. -/
-def digits : List (Fin (r + 4)) → List (Fin (r + 4)) → Code .standard (r + 4)
+@[expose] def digits : List (Fin (r + 4)) → List (Fin (r + 4)) → Code .standard (r + 4)
   | a :: as, d :: ds => .seq (digits as ds) (cell a d)
   | [], d :: ds => .seq (digits [] ds) (.op (.const d 0))
   | _, [] => .op (.const carry 0)
@@ -99,8 +100,9 @@ theorem size_digits (as ds : List (Fin (r + 4))) (hlen : as.length ≤ ds.length
     cases as with
     | nil => simp only [digits, Program.Code.size, ih [] (by simp), List.length_nil,
         List.length_cons]
-    | cons a as => simp only [digits, Program.Code.size, cell,
-        ih as (by simpa using hlen), List.length_cons]; omega
+    | cons a as =>
+      simp only [digits, Program.Code.size, cell, ih as (by simpa using hlen), List.length_cons]
+      omega
 
 private theorem exec_digits {w : ℕ} (hw : 2 ≤ w)
     (as ds : List (Fin (r + 4))) (hlen : as.length ≤ ds.length)
@@ -164,7 +166,7 @@ private theorem exec_digits {w : ℕ} (hw : 2 ≤ w)
       nlinarith [congrArg (radix w * ·) hzv]
 
 /-- Set up the residual power-of-two divisor and divide the remaining digits. -/
-def finish (as ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
+@[expose] def finish (as ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
   .seq (ram[ zero ← #1; zero ← zero <<< total ]) (digits as ds)
 
 private theorem exec_finish {w : ℕ} (hw : 2 ≤ w)
@@ -201,13 +203,13 @@ private theorem exec_finish {w : ℕ} (hw : 2 ≤ w)
   exact (Nat.div_eq_of_lt_le (by omega) (by nlinarith)).symm
 
 /-- Branch through the possible whole-digit shifts. Exhausting the input clears the output. -/
-def dispatch : List (Fin (r + 4)) → List (Fin (r + 4)) → Code .standard (r + 4)
+@[expose] def dispatch : List (Fin (r + 4)) → List (Fin (r + 4)) → Code .standard (r + 4)
   | [], ds => .seq (.op (.const total 0)) (finish [] ds)
   | a :: as, ds => .branch (.lt total zero) (finish (a :: as) ds)
       (.seq (.op (.bin .sub total total zero)) (dispatch as ds))
 
 /-- Exact instruction-list size before the three-instruction initialization. -/
-def codeSize : ℕ → ℕ → ℕ
+@[expose] def codeSize : ℕ → ℕ → ℕ
   | 0, n => n + 4
   | m + 1, n => codeSize m n + n + 3 * (m + 1) + 6
 
@@ -215,10 +217,14 @@ def codeSize : ℕ → ℕ → ℕ
 theorem size_dispatch (as ds : List (Fin (r + 4))) (hlen : as.length ≤ ds.length) :
     (dispatch as ds).size = codeSize as.length ds.length := by
   induction as with
-  | nil => simp only [dispatch, Program.Code.size, finish, size_digits [] ds (by simp),
-      List.length_nil, codeSize]; omega
+  | nil =>
+    simp only [dispatch, Program.Code.size, finish, size_digits [] ds (by simp),
+      List.length_nil, codeSize]
+    omega
   | cons a as ih =>
-    have hlen' : as.length ≤ ds.length := by simp only [List.length_cons] at hlen; omega
+    have hlen' : as.length ≤ ds.length := by
+      simp only [List.length_cons] at hlen
+      omega
     simp only [dispatch, Program.Code.size, finish, size_digits _ _ hlen,
       ih hlen', List.length_cons, codeSize]
     omega
@@ -275,7 +281,7 @@ private theorem exec_dispatch {w : ℕ} (hw : 2 ≤ w)
       exact hyv
 
 /-- Initialize the radix, half width and scalar shift, then execute checked division. -/
-def program (w : ℕ) (as ds : List (Fin (r + 4))) (s : Fin (r + 4)) :
+@[expose] def program (w : ℕ) (as ds : List (Fin (r + 4))) (s : Fin (r + 4)) :
     Code .standard (r + 4) :=
   .seq (ram[ base ← #(radix w); zero ← #(w / 2); total ← s ]) (dispatch as ds)
 
@@ -304,7 +310,8 @@ theorem exec {w : ℕ} (hw : 2 ≤ w)
   refine WP.name fun z hzx => ?_
   have hzi (i : Fin (r + 4)) (hi : IsDigit i) : z.regs i = x.regs i := by
     obtain ⟨ht, _, hb, hz⟩ := digit_ne hi
-    rw [hzx]; wram_simp
+    rw [hzx]
+    wram_simp
   wram_call (exec_dispatch hw as ds hlen hin hout hnd hdis z (by rw [hzx]; wram_simp)
     (by rw [hzx]; wram_simp) (by rw [hzx]; wram_simp [hs])
     (fun i hi => by rw [hzi i (hin i hi)]; exact ha i hi)) with y ⟨hyb, hyv, hyf⟩
@@ -314,24 +321,17 @@ theorem exec {w : ℕ} (hw : 2 ≤ w)
       (frame_trans (frame_set_mem (d := zero) _ (w / 2)) (frame_set_total _ _ _))
   have hf := frame_trans hzf hyf
   refine ⟨by omega, hyb, ?_, hf, hf.2 s (by simp [hsb, hsz, hsout]) hst hsc⟩
-  have hzt : z.regs total = x.regs s := by rw [hzx]; wram_simp
+  have hzt : z.regs total = x.regs s := by
+    rw [hzx]
+    wram_simp
   rwa [hzt, value_congr fun i hi => hzi i (hin i hi)] at hyv
-
-/-- Extract the outside-output register guarantee from the complete four-register frame. -/
-private theorem regs_eq_of_frame {x y : Data (r + 4)} {ds : List (Fin (r + 4))}
-    (hf : Frame x y (base :: zero :: ds)) {i : Fin (r + 4)}
-    (hi : IsDigit i) (hnot : i ∉ ds) : y.regs i = x.regs i := by
-  obtain ⟨ht, hc, hb, hz⟩ := digit_ne hi
-  exact hf.2 i (by simp only [List.mem_cons, not_or]; exact ⟨hb, hz, hnot⟩) ht hc
 
 /-- A shift beyond the full digit capacity is zero. Combined with `exec`, this also describes
 the runtime's large-shift branch, without requiring its scalar to fit the digit radix. -/
-theorem shiftRight_eq_zero {w s : ℕ} (hw : 2 ≤ w) (x : Data (r + 4))
+theorem shiftRight_eq_zero {w s : ℕ} (x : Data (r + 4))
     (as : List (Fin (r + 4))) (ha : Bounded (radix w) x as)
     (hs : (w / 2) * as.length ≤ s) : value (radix w) x as >>> s = 0 := by
-  have hv : value (radix w) x as < radix w ^ as.length := by
-    simpa only [value, List.length_map] using
-      Nat.ofDigits_lt_base_pow_length (one_lt_radix hw) (List.forall_mem_map.mpr ha)
+  have hv := value_lt_pow ha
   rw [radix, ← pow_mul] at hv
   rw [Nat.shiftRight_eq_div_pow]
   exact Nat.div_eq_of_lt (hv.trans_le (Nat.pow_le_pow_right (by decide) hs))
@@ -340,7 +340,9 @@ theorem shiftRight_eq_zero {w s : ℕ} (hw : 2 ≤ w) (x : Data (r + 4))
 theorem codeSize_le (m n : ℕ) : codeSize m n ≤ (m + 1) * (n + 3 * m + 6) := by
   induction m with
   | zero => simp [codeSize]
-  | succ m ih => simp only [codeSize]; nlinarith
+  | succ m ih =>
+    simp only [codeSize]
+    nlinarith
 
 /-- Eighteen input and output digits have exactly 970 compiled instructions. -/
 theorem size_program_eighteen (w : ℕ) (as ds : List (Fin (r + 4))) (s : Fin (r + 4))
@@ -365,7 +367,7 @@ theorem exec_eighteen {w : ℕ} (hw : 2 ≤ w)
   obtain ⟨y, he, hyb, hyv, hyf, _⟩ := exec hw as ds s (by omega) hin hout hsdigit
     hnd hdis hsout x ha hs
   exact ⟨y, by simpa only [has, hds] using he, hyb, hyv, hyf,
-    fun _ hi hnot => regs_eq_of_frame hyf hi hnot⟩
+    fun _ hi hnot => hyf.digit_regs_of_base_zero hi hnot⟩
 
 end Cslib.WordRAM.Multiword.Shift
 
