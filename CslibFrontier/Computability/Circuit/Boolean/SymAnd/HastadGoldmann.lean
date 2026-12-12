@@ -740,14 +740,6 @@ theorem one_le_mul_discrepancy_majOfAnyOn_approx {k : ℕ} {X : Fin k → Type u
     (by norm_num) hE
   simpa only [MajOfAnyGateOn.topWeightL1, Nat.cast_one, mul_one] using h
 
-/-- **Exact discrepancy lower bound for `MAJ ∘ ANY_{k-1}` on any finite product domain**. -/
-theorem one_le_mul_discrepancy_majOfAnyOn {k : ℕ} {X : Fin k → Type u}
-    [∀ i, Fintype (X i)] [∀ i, Nonempty (X i)] (f : (∀ i : Fin k, X i) → Bool)
-    (C : MajOfAnyGateOn X) (h : ∀ x : ∀ i : Fin k, X i, C.eval x = f x) :
-    (1 : ℝ) ≤ (16 * (C.topWeightL1 : ℝ) + 8) *
-      NOF.discrepancy (PMF.uniformOfFintype (∀ i : Fin k, X i)) f :=
-  one_le_mul_discrepancy_majOfAnyOn_approx f C (card_disagree_mul_le_of_eq h C.topWeightL1)
-
 /-- **High-agreement discrepancy lower bound for `MAJ ∘ SYM ∘ ANY_{k-1}` on any finite product
 domain**: any `MajOfSymAnyGateOn X` with middle gate counts at most `S_mid` disagreeing
 with `f` on at most a `1 / (4 * (C.topWeightL1 + 1))` fraction of inputs satisfies
@@ -773,16 +765,6 @@ theorem one_le_mul_discrepancy_majOfSymAnyOn_approx {k S_mid : ℕ} {X : Fin k �
       exact mul_le_mul_of_nonneg_right hpow ViewProtocol.discrepancy_nonneg)
     (by norm_num) hE
   simpa only [MajOfSymAnyGateOn.topWeightL1, Nat.cast_pow] using h
-
-/-- **Exact discrepancy lower bound for `MAJ ∘ SYM ∘ ANY_{k-1}` on any finite product domain**. -/
-theorem one_le_mul_discrepancy_majOfSymAnyOn {k : ℕ} {X : Fin k → Type u}
-    [∀ i, Fintype (X i)] [∀ i, Nonempty (X i)] (f : (∀ i : Fin k, X i) → Bool)
-    (C : MajOfSymAnyGateOn X) (h : ∀ x : ∀ i : Fin k, X i, C.eval x = f x) :
-    (1 : ℝ) ≤ (16 * (C.topWeightL1 : ℝ) * ((C.maxMidGateCount + 1 : ℕ) : ℝ) ^ (k - 1) + 8) *
-      NOF.discrepancy (PMF.uniformOfFintype (∀ i : Fin k, X i)) f :=
-  one_le_mul_discrepancy_majOfSymAnyOn_approx f C
-    (fun j => Finset.le_sup (f := fun j => (C.midGate j).gateCount) (mem_univ j))
-    (card_disagree_mul_le_of_eq h C.topWeightL1)
 
 /-! ### 5. Håstad–Goldmann lower bounds on `NOF.gip` (`4 ^ k` exponent) -/
 

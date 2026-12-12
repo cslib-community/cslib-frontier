@@ -48,11 +48,11 @@ scaled-shift prime-pair Bézout-CRT construction (following the prime-modulus ap
    `Unbounded.extInterpretation majority` of majority-gate depth at most `d + 1` (via
    `exists_majorityCircuit_of_thresholdCircuit` in `TC0`).
 4. **Class inclusions and `TC⁰` equalities (`THR^d ⊆ MAJ^{d+1}`, `TC⁰ = THR⁰`):**
-   * `RealThrDepth d ⊆ MajDepth (d + 1)` for every `d : ℕ` (in particular at `d = 2`,
-     `THR ∘ THR ⊆ MAJ ∘ MAJ ∘ MAJ`).
-   * `ConstDepth WeightedThreshold.interpretation = TC0`, `(⋃ d, RealThrDepth d) = TC0`, and
-     `(⋃ d, MajDepth d) = TC0` — showing that constant-depth arbitrary real-weight threshold
-     circuits and polynomial-wire unweighted threshold circuits coincide with `TC⁰`.
+   * `ConstDepthAt WeightedThreshold.interpretation d ⊆ MajDepth (d + 1)` for every `d : ℕ`
+     (in particular at `d = 2`, `THR ∘ THR ⊆ MAJ ∘ MAJ ∘ MAJ`).
+   * `ConstDepth WeightedThreshold.interpretation = TC0` and `(⋃ d, MajDepth d) = TC0` — showing
+     that constant-depth arbitrary real-weight threshold circuits and polynomial-wire unweighted
+     threshold circuits coincide with `TC⁰`.
 
 ## Proof outline
 
@@ -85,9 +85,8 @@ with `+1` top weights. Choosing `t = ghrCollisionBound k + 1` gives `THR ⊆ MAJ
 * `Cslib.Circuits.Boolean.WeightedThreshold.ghrDepthSize`,
   `Cslib.Circuits.Boolean.WeightedThreshold.ghrDepthWire`: explicit depth-`d` polynomial gate-count
   and wire-count bounds for `THR^d ⊆ MAJ^{d+1}`.
-* `Cslib.Circuits.Boolean.WeightedThreshold.RealThrDepth`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.MajDepth`: constant-depth real-weight threshold and
-  polynomial-wire unweighted threshold/majority language classes.
+* `Cslib.Circuits.Boolean.WeightedThreshold.MajDepth`: depth-`d` polynomial-wire unweighted
+  threshold/majority language class.
 
 ## Main results
 
@@ -106,10 +105,9 @@ with `+1` top weights. Choosing `t = ghrCollisionBound k + 1` gives `THR ⊆ MAJ
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_majorityCircuit_of_weightedThreshold`:
   depth-`d` real-weight `WeightedThreshold` circuits compile to majority-depth-`(d + 1)`
   polynomial-size, polynomial-wire `Unbounded.extSignature` majority circuits.
-* `Cslib.Circuits.Boolean.WeightedThreshold.realThrDepth_subset_majDepth_succ`:
-  `RealThrDepth d ⊆ MajDepth (d + 1)`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.constDepthAt_weightedThreshold_subset_majDepth_succ`:
+  `ConstDepthAt WeightedThreshold.interpretation d ⊆ MajDepth (d + 1)`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.constDepth_weightedThreshold_eq_TC0`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.iUnion_realThrDepth_eq_TC0`,
   `Cslib.Circuits.Boolean.WeightedThreshold.iUnion_majDepth_eq_TC0`: exact non-uniform `TC⁰`
   class equalities across real weights and polynomial-wire unweighted threshold circuits.
 
@@ -1370,15 +1368,6 @@ theorem exists_majorityCircuit_of_weightedThreshold {n d : ℕ}
 
 /-! ### 8. Depth-`d` classes and `TC⁰` equalities -/
 
-/-- Non-uniform depth-`d` real-weight threshold class (`THR^d`): languages decided by
-polynomial-size `WeightedThreshold` circuits of depth at most `d`. -/
-@[expose]
-def RealThrDepth (d : ℕ) : Set (Language Bool) :=
-  {L | ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ n,
-    ∃ C : Circuit WeightedThreshold.signature n 1,
-      C.Computes WeightedThreshold.interpretation (single (L.slice n)) ∧
-      C.depth ≤ d ∧ C.size ≤ s n}
-
 /-- Non-uniform depth-`d` polynomial-wire unweighted threshold/majority class (`MAJ^d`):
 languages decided by `Threshold.signature` circuits of threshold depth at most `d`, raw depth
 at most `d + 1` (at most one negation layer along any path), polynomially bounded gate count, and
@@ -1393,9 +1382,11 @@ def MajDepth (d : ℕ) : Set (Language Bool) :=
       C.size ≤ s n ∧
       C.totalFanIn ≤ s n}
 
-/-- **`THR^d ⊆ MAJ^{d+1}`** ([GoldmannHastadRazborov1992]): every language in `RealThrDepth d`
-lies in the polynomial-wire unweighted threshold class `MajDepth (d + 1)`. -/
-theorem realThrDepth_subset_majDepth_succ (d : ℕ) : RealThrDepth d ⊆ MajDepth (d + 1) := by
+/-- **`THR^d ⊆ MAJ^{d+1}`** ([GoldmannHastadRazborov1992]): every language in
+`ConstDepthAt WeightedThreshold.interpretation d` lies in the polynomial-wire unweighted threshold
+class `MajDepth (d + 1)`. -/
+theorem constDepthAt_weightedThreshold_subset_majDepth_succ (d : ℕ) :
+    ConstDepthAt WeightedThreshold.interpretation d ⊆ MajDepth (d + 1) := by
   rintro L ⟨s, hs, hL⟩
   let s' (n : ℕ) : ℕ := max (ghrDepthSize d (n + s n) 1) (ghrDepthWire d (n + s n) 1)
   have hns : PolynomiallyBounded (fun n => n + s n) := PolynomiallyBounded.id.add hs
@@ -1422,17 +1413,10 @@ theorem constDepth_weightedThreshold_eq_TC0 :
   rw [TC0_eq_constDepth_threshold]
   intro L hL
   obtain ⟨d, s, hs, hC⟩ := ConstDepth.mem_iff.mp hL
-  obtain ⟨s', hs', hD⟩ := realThrDepth_subset_majDepth_succ d ⟨s, hs, hC⟩
+  obtain ⟨s', hs', hD⟩ := constDepthAt_weightedThreshold_subset_majDepth_succ d ⟨s, hs, hC⟩
   refine ConstDepth.mem_iff.mpr ⟨d + 2, s', hs', fun n => ?_⟩
   obtain ⟨D, hDc, -, hDd, hDs, -⟩ := hD n
   exact ⟨D, hDc, hDd, hDs⟩
-
-/-- **`⋃ d, RealThrDepth d = TC0`**: the union of depth-`d` real-weight threshold classes is
-exactly `TC⁰`. -/
-theorem iUnion_realThrDepth_eq_TC0 : (⋃ d, RealThrDepth d) = TC0 := by
-  rw [← constDepth_weightedThreshold_eq_TC0]
-  ext L
-  simp only [Set.mem_iUnion, RealThrDepth, Set.mem_ofPred_eq, ConstDepth.mem_iff]
 
 /-- **`⋃ d, MajDepth d = TC0`**: the union of depth-`d` polynomial-wire unweighted threshold classes
 is exactly `TC⁰`. -/
@@ -1444,8 +1428,8 @@ theorem iUnion_majDepth_eq_TC0 : (⋃ d, MajDepth d) = TC0 := by
     refine ConstDepth.mem_iff.mpr ⟨d + 1, s, hs, fun n => ?_⟩
     obtain ⟨C, hCc, -, hCd, hCs, -⟩ := hC n
     exact ⟨C, hCc, hCd, hCs⟩
-  · rw [← iUnion_realThrDepth_eq_TC0] at hL
+  · rw [← constDepth_weightedThreshold_eq_TC0, ← iUnion_constDepthAt] at hL
     obtain ⟨d, hd⟩ := Set.mem_iUnion.mp hL
-    exact Set.mem_iUnion.mpr ⟨d + 1, realThrDepth_subset_majDepth_succ d hd⟩
+    exact Set.mem_iUnion.mpr ⟨d + 1, constDepthAt_weightedThreshold_subset_majDepth_succ d hd⟩
 
 end Cslib.Circuits.Boolean.WeightedThreshold

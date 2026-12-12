@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Majo
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -35,7 +34,7 @@ module):
    for every halfspace decision list computing a function whose monochromatic rectangles have area
    at most `R` (`min_card_lt_of_halfspaceDecisionList_rect_bound`), yielding `2 ^ (m / 2) ≤ L + 2`
    for all `m` on `IP₂`, and the same `2 ^ (m / 2) ≤ s + 2` gate bound for every `THR ∘ GT` (hence
-   `THR ∘ THR`) circuit with superincreasing top weights (`∀ r, ∑_{j > r} |c_j| < |c_r|`).
+   `THR ∘ THR`) circuit with superincreasing top weights (`∀ r, ∑_{j > r} |c_j| ≤ |c_r|`).
 
 ## Main definitions
 
@@ -313,62 +312,65 @@ theorem two_pow_div_two_le_halfspaceDecisionList_dotProduct {m : ℕ}
   have hcard : Fintype.card (BitString m) = 2 ^ m := by
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
   rw [hcard, min_self] at hbound
-  by_cases hm : m = 0
-  · subst hm; omega
-  · have hmul : (2 ^ (m / 2)) * (Nat.sqrt (2 ^ m) + 1) ≤ 2 ^ m + 2 ^ (m / 2) := by
-      have hsq : Nat.sqrt (2 ^ m) * Nat.sqrt (2 ^ m) ≤ 2 ^ m := Nat.sqrt_le (2 ^ m)
-      have hle_sqrt : 2 ^ (m / 2) ≤ Nat.sqrt (2 ^ m) := by
-        rw [Nat.le_sqrt, ← pow_add]
-        exact Nat.pow_le_pow_right (by decide) (by omega)
-      have h1 : 2 ^ (m / 2) * Nat.sqrt (2 ^ m) ≤ 2 ^ m := by
-        have hsq_le : (2 ^ (m / 2) * Nat.sqrt (2 ^ m)) ^ 2 ≤ (2 ^ m) ^ 2 := by
-          calc (2 ^ (m / 2) * Nat.sqrt (2 ^ m)) ^ 2
-              = (2 ^ (m / 2) * 2 ^ (m / 2)) * (Nat.sqrt (2 ^ m) * Nat.sqrt (2 ^ m)) := by ring
-            _ ≤ 2 ^ m * 2 ^ m := by
-                refine Nat.mul_le_mul ?_ hsq
-                rw [← pow_add]
-                exact Nat.pow_le_pow_right (by decide) (by omega)
-            _ = (2 ^ m) ^ 2 := by ring
-        nlinarith
+  have hle_sqrt : 2 ^ (m / 2) ≤ Nat.sqrt (2 ^ m) := by
+    rw [Nat.le_sqrt, ← pow_add]
+    exact Nat.pow_le_pow_right (by decide) (by omega)
+  have hmul : 2 ^ (m / 2) * (Nat.sqrt (2 ^ m) + 1) ≤ 2 ^ m + 2 ^ (m / 2) := by
+    have hsq : Nat.sqrt (2 ^ m) * Nat.sqrt (2 ^ m) ≤ 2 ^ m := Nat.sqrt_le (2 ^ m)
+    have h1 : 2 ^ (m / 2) * Nat.sqrt (2 ^ m) ≤ 2 ^ m := by
+      have hsq_le : (2 ^ (m / 2) * Nat.sqrt (2 ^ m)) ^ 2 ≤ (2 ^ m) ^ 2 := by
+        calc (2 ^ (m / 2) * Nat.sqrt (2 ^ m)) ^ 2
+            = (2 ^ (m / 2) * 2 ^ (m / 2)) * (Nat.sqrt (2 ^ m) * Nat.sqrt (2 ^ m)) := by ring
+          _ ≤ 2 ^ m * 2 ^ m := by
+              refine Nat.mul_le_mul ?_ hsq
+              rw [← pow_add]
+              exact Nat.pow_le_pow_right (by decide) (by omega)
+          _ = (2 ^ m) ^ 2 := by ring
       nlinarith
-    have hlt2 : 2 ^ (m / 2) < (D.length + 2) * 1 := by
-      have hpos : 0 < Nat.sqrt (2 ^ m) + 1 := Nat.succ_pos _
-      have hle_sqrt : 2 ^ (m / 2) ≤ Nat.sqrt (2 ^ m) := by
-        rw [Nat.le_sqrt, ← pow_add]
-        exact Nat.pow_le_pow_right (by decide) (by omega)
-      nlinarith
-    omega
+    nlinarith
+  have hlt2 : 2 ^ (m / 2) < (D.length + 2) * 1 := by
+    have hpos : 0 < Nat.sqrt (2 ^ m) + 1 := Nat.succ_pos _
+    nlinarith
+  omega
 
-/-- Negate a comparison gate `0 ≤ u x + v y` on finite `X × Y` into another comparison gate
-`0 ≤ (-u x) + (-v y - δ)` using the smallest strictly positive slack `δ > 0`. -/
-private theorem exists_neg_gt_gate {X Y : Type*} [Finite X] [Finite Y] (u : X → ℝ) (v : Y → ℝ) :
+/-- Negate a comparison gate `0 ≤ u x + v y` on `X × Y` with `[Finite X]` into another comparison
+gate `0 ≤ (-u x) + v' y` by taking `v' y` to be the maximum of `u x` over negative points
+`{x | u x + v y < 0}` (or `min_x u x - 1` when no point is negative). -/
+private theorem exists_neg_gt_gate {X Y : Type*} [Finite X] (u : X → ℝ) (v : Y → ℝ) :
     ∃ (u' : X → ℝ) (v' : Y → ℝ),
       ∀ x y, decide (0 ≤ u' x + v' y) = !decide (0 ≤ u x + v y) := by
   classical
   have := Fintype.ofFinite X
-  have := Fintype.ofFinite Y
-  let negPairs : Finset (X × Y) := univ.filter fun p : X × Y => u p.1 + v p.2 < 0
-  by_cases hne : negPairs.Nonempty
-  · obtain ⟨p₀, hp₀, hmax⟩ := Finset.exists_max_image negPairs (fun p => u p.1 + v p.2) hne
-    have hlt0 : u p₀.1 + v p₀.2 < 0 := (mem_filter.mp hp₀).2
-    refine ⟨fun x => -u x, fun y => -v y + (u p₀.1 + v p₀.2), fun x y => ?_⟩
-    by_cases h : 0 ≤ u x + v y
-    · simp only [h, decide_true, Bool.not_true, decide_eq_false_iff_not]; linarith
-    · have hmem : (x, y) ∈ negPairs := mem_filter.mpr ⟨mem_univ _, not_le.mp h⟩
-      have hle := hmax (x, y) hmem
-      simp only [h, decide_false, Bool.not_false, decide_eq_true_iff]; linarith
-  · refine ⟨fun _ => -1, fun _ => 0, fun x y => ?_⟩
-    have hge : 0 ≤ u x + v y := by
-      by_contra hlt
-      exact hne ⟨(x, y), mem_filter.mpr ⟨mem_univ _, not_le.mp hlt⟩⟩
-    simp only [hge, decide_true, Bool.not_true]; norm_num
+  by_cases hX : Nonempty X
+  · have := hX
+    let S (y : Y) : Finset X := univ.filter fun x : X => u x + v y < 0
+    refine ⟨fun x => -u x, fun y =>
+      if h : (S y).Nonempty then (S y).sup' h u else univ.inf' univ_nonempty u - 1, fun x y => ?_⟩
+    dsimp only
+    split_ifs with h
+    · by_cases hxy : 0 ≤ u x + v y
+      · have hlt : (S y).sup' h u < u x := (sup'_lt_iff h).mpr fun x' hx' => by
+          have := (mem_filter.mp hx').2
+          linarith
+        simp only [hxy, decide_true, Bool.not_true, decide_eq_false_iff_not]
+        linarith
+      · have hxS : x ∈ S y := mem_filter.mpr ⟨mem_univ x, not_le.mp hxy⟩
+        have hle : u x ≤ (S y).sup' h u := le_sup' u hxS
+        simp only [hxy, decide_false, Bool.not_false, decide_eq_true_iff]
+        linarith
+    · have hxy : 0 ≤ u x + v y := by
+        by_contra hlt
+        exact h ⟨x, mem_filter.mpr ⟨mem_univ x, not_le.mp hlt⟩⟩
+      have hinf : univ.inf' univ_nonempty u ≤ u x := inf'_le u (mem_univ x)
+      simp only [hxy, decide_true, Bool.not_true, decide_eq_false_iff_not]
+      linarith
+  · exact ⟨fun _ => 0, fun _ => 0, fun x => (hX ⟨x⟩).elim⟩
 
-/-- Every `THR_∞ ∘ GT` circuit with strictly superincreasing top weights
-(`∀ r, ∑_{j > r} |c_j| < |c_r|`) converts gate-for-gate into a `HalfspaceDecisionList` of length at
-most `C.gateCount`. -/
-theorem exists_halfspaceDecisionList_of_superincreasing {X Y : Type*} [Finite X] [Finite Y] :
+/-- Every `THR_∞ ∘ GT` circuit with superincreasing top weights (`∀ r, ∑_{j > r} |c_j| ≤ |c_r|`)
+converts gate-for-gate into a `HalfspaceDecisionList` of length at most `C.gateCount`. -/
+theorem exists_halfspaceDecisionList_of_superincreasing {X Y : Type*} [Finite X] :
     ∀ (s : ℕ) (w : Fin s → ℝ) (θ : ℝ) (u : Fin s → X → ℝ) (v : Fin s → Y → ℝ),
-      (∀ r : Fin s, (∑ j : Fin s with r < j, |w j|) < |w r|) →
+      (∀ r : Fin s, (∑ j : Fin s with r < j, |w j|) ≤ |w r|) →
       ∃ D : HalfspaceDecisionList X Y, D.length ≤ s ∧
         ∀ x y, D.eval x y =
           ltfEval w θ fun j => decide (0 ≤ u j x + v j y)
@@ -378,19 +380,19 @@ theorem exists_halfspaceDecisionList_of_superincreasing {X Y : Type*} [Finite X]
     simp only [Nat.not_lt_zero, dite_false, ltfEval, univ_eq_empty, sum_empty]
   | s + 1, w, θ, u, v, hsup => by
     have htail_sup : ∀ r : Fin s,
-        (∑ j : Fin s with r < j, |w j.succ|) < |w r.succ| := fun r => by
+        (∑ j : Fin s with r < j, |w j.succ|) ≤ |w r.succ| := fun r => by
       have hr := hsup r.succ
       rw [Finset.sum_filter, Fin.sum_univ_succ] at hr
       simpa only [Fin.not_lt_zero, ite_false, zero_add, Fin.succ_lt_succ_iff,
         ← Finset.sum_filter] using hr
     have hlead :
         ∃ (c0 : ℝ) (θ0 : ℝ) (u0 : X → ℝ) (v0 : Y → ℝ),
-          (∑ j : Fin s, |w j.succ|) < c0 ∧
+          (∑ j : Fin s, |w j.succ|) ≤ c0 ∧
           ∀ x y,
             (θ ≤ ∑ j : Fin (s + 1), w j * ((decide (0 ≤ u j x + v j y)).toNat : ℝ)) ↔
               (θ0 ≤ c0 * ((decide (0 ≤ u0 x + v0 y)).toNat : ℝ) +
                 ∑ j : Fin s, w j.succ * ((decide (0 ≤ u j.succ x + v j.succ y)).toNat : ℝ)) := by
-      have h0 : (∑ j : Fin s, |w j.succ|) < |w 0| := by
+      have h0 : (∑ j : Fin s, |w j.succ|) ≤ |w 0| := by
         have hr := hsup 0
         rw [Finset.sum_filter, Fin.sum_univ_succ] at hr
         simpa only [lt_irrefl, ite_false, zero_add, Fin.succ_pos, ite_true] using hr
@@ -455,11 +457,11 @@ theorem exists_halfspaceDecisionList_of_superincreasing {X Y : Type*} [Finite X]
 
 /-- **Exponential `2 ^ (m / 2) - 2` gate lower bound for superincreasing `THR_∞ ∘ GT` (and
 `THR ∘ THR`) on `IP₂(m)`**: any `ThrOfGtGate` whose top weights satisfy
-`∀ r, ∑_{j > r} |w_j| < |w_r|` computing `x ⬝ᵥ y` requires `2 ^ (m / 2) ≤ C.gateCount + 2`
+`∀ r, ∑_{j > r} |w_j| ≤ |w_r|` computing `x ⬝ᵥ y` requires `2 ^ (m / 2) ≤ C.gateCount + 2`
 gates. -/
 theorem two_pow_div_two_le_superincreasing_thrOfGt_dotProduct {m : ℕ}
     (C : ThrOfGtGate (BitString m) (BitString m))
-    (hsup : ∀ r : Fin C.gateCount, (∑ j : Fin C.gateCount with r < j, |C.topWeight j|) <
+    (hsup : ∀ r : Fin C.gateCount, (∑ j : Fin C.gateCount with r < j, |C.topWeight j|) ≤
       |C.topWeight r|)
     (h : ∀ x y : BitString m, C.eval x y = x ⬝ᵥ y) :
     2 ^ (m / 2) ≤ C.gateCount + 2 := by

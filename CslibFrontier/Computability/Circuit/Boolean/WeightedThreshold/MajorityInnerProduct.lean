@@ -41,10 +41,10 @@ three classical depth-two threshold circuit classes:
 1. **`MAJ ∘ MAJ_W` (Hajnal–Maass–Pudlák–Szegedy–Turán 1993 [HMPST1993]):** Combining the
    unconditional signed-top discriminator lemma
    (`Cslib.sub_le_sum_sum_natAbs_mul_of_intThreshold_disagree`) with a fiber-wise Lindsey bound
-   over `2 W_X + 1` integer partial-sum fibers gives exact (`m ≥ 1`) and
+   over `2 W + 1` integer partial-sum fibers gives exact (`m ≥ 1`) and
    `(1 - 1 / (4 (W_top + 1)))`-agreement (`m ≥ 2`) lower bounds
-   `W_top ≥ √(2 ^ m) / (4 √(2 m + 1))` and `W_top ≥ √(2 ^ m) / (8 √(2 m + 1))` for unit-weight
-   bottom gates (`W ≤ m`).
+   `W_top ≥ √(2 ^ m) / (4 √(2 W + 1))` and `W_top ≥ √(2 ^ m) / (8 √(2 W + 1))` for any bottom
+   left `ℓ₁`-weight bound `W : ℕ`.
 2. **`MAJ ∘ THR` with unrestricted bottom real weights and gate count (Goldmann–Håstad–Razborov
    1992 [GoldmannHastadRazborov1992] / Forster 2002 [Forster2002]):** Sorting `X` via `Tuple.sort`
    turns every two-party comparison predicate `0 ≤ u x + v y` into `rk x < cut y`; reusing
@@ -510,76 +510,68 @@ theorem majOfMaj_dotProduct_disagree_ineq {m W : ℕ}
       ((2 : ℝ) ^ m + 2 * (2 : ℝ) ^ m * √(((2 * W + 1 : ℕ) : ℝ) * (2 : ℝ) ^ m)) at hdisc
   linarith
 
-private theorem majOfMaj_topWeightL1_of_scaled_bound {m W : ℕ} {c : ℝ} (hc : 1 ≤ c)
+private theorem majOfMaj_topWeightL1_of_scaled_bound {m W_top B : ℕ} {c : ℝ} (hc : 1 ≤ c)
     (h2m : 2 * c ≤ (2 : ℝ) ^ m)
     (hineq : (2 : ℝ) ^ (2 * m) / c ≤
-      (2 * (W : ℝ) + 1) * (2 : ℝ) ^ m +
-        2 * (W : ℝ) * (2 : ℝ) ^ m * √(((2 * m + 1 : ℕ) : ℝ) * (2 : ℝ) ^ m)) :
-    √((2 : ℝ) ^ m) / (4 * c * √((2 * m + 1 : ℕ) : ℝ)) ≤ (W : ℝ) := by
+      (2 * (W_top : ℝ) + 1) * (2 : ℝ) ^ m +
+        2 * (W_top : ℝ) * (2 : ℝ) ^ m * √(((2 * B + 1 : ℕ) : ℝ) * (2 : ℝ) ^ m)) :
+    √((2 : ℝ) ^ m) / (4 * c * √((2 * B + 1 : ℕ) : ℝ)) ≤ (W_top : ℝ) := by
   have hc_pos : 0 < c := by linarith
   have h2m2 : (2 : ℝ) ^ (2 * m) = (2 : ℝ) ^ m * (2 : ℝ) ^ m := by rw [two_mul, pow_add]
   have hsq2m : √((2 : ℝ) ^ m) ^ 2 = (2 : ℝ) ^ m := Real.sq_sqrt (by positivity)
+  have hsqB1 : (1 : ℝ) ≤ √((2 * B + 1 : ℕ) : ℝ) :=
+    Real.le_sqrt_of_sq_le (by exact_mod_cast (by omega : 1 ≤ 2 * B + 1))
   by_cases h4c : 4 * c ≤ (2 : ℝ) ^ m
-  · have hm2 : 2 ≤ m := by
-      have h4 : (4 : ℝ) ≤ (2 : ℝ) ^ m := by linarith
-      have h4n : 4 ≤ 2 ^ m := by exact_mod_cast h4
-      by_contra hlt
-      have hm01 : m = 0 ∨ m = 1 := by omega
-      rcases hm01 with rfl | rfl <;> norm_num at h4n
-    have hsq2m_ge : (2 : ℝ) ≤ √((2 : ℝ) ^ m) := Real.le_sqrt_of_sq_le (by linarith)
-    have hsqm_ge : (2 : ℝ) ≤ √((2 * m + 1 : ℕ) : ℝ) :=
-      Real.le_sqrt_of_sq_le (by exact_mod_cast (by omega : 4 ≤ 2 * m + 1))
+  · have hsq2m_ge : (2 : ℝ) ≤ √((2 : ℝ) ^ m) := Real.le_sqrt_of_sq_le (by linarith)
     rw [Real.sqrt_mul (by positivity)] at hineq
     rw [div_le_iff₀ (by positivity)]
     by_contra hlt; push Not at hlt
-    have hterm1 : (W : ℝ) * √((2 * m + 1 : ℕ) : ℝ) * √((2 : ℝ) ^ m) < (2 : ℝ) ^ m / (4 * c) := by
+    have hterm1 :
+        (W_top : ℝ) * √((2 * B + 1 : ℕ) : ℝ) * √((2 : ℝ) ^ m) < (2 : ℝ) ^ m / (4 * c) := by
       have := mul_lt_mul_of_pos_right hlt (by positivity : (0 : ℝ) < √((2 : ℝ) ^ m))
       rw [← sq, hsq2m] at this; rw [lt_div_iff₀ (by positivity)]; linarith
-    have hterm2 : 2 * (W : ℝ) < (2 : ℝ) ^ m / (8 * c) := by
-      have hmul_sq := mul_le_mul_of_nonneg_left hsqm_ge
-        (by positivity : (0 : ℝ) ≤ (W : ℝ) * (4 * c))
-      have h8c : 8 * c * (W : ℝ) < √((2 : ℝ) ^ m) := by linarith
-      have hmul2 := mul_lt_mul_of_pos_right h8c (by positivity : (0 : ℝ) < √((2 : ℝ) ^ m))
+    have hterm2 : 2 * (W_top : ℝ) < (2 : ℝ) ^ m / (4 * c) := by
+      have hmul_sq := mul_le_mul_of_nonneg_left hsqB1
+        (by positivity : (0 : ℝ) ≤ (W_top : ℝ) * (4 * c))
+      have h4cW : 4 * c * (W_top : ℝ) < √((2 : ℝ) ^ m) := by linarith
+      have hmul2 := mul_lt_mul_of_pos_right h4cW (by positivity : (0 : ℝ) < √((2 : ℝ) ^ m))
       rw [← sq, hsq2m] at hmul2
       rw [lt_div_iff₀ (by positivity)]
       have hmul_2m := mul_le_mul_of_nonneg_left hsq2m_ge
-        (by positivity : (0 : ℝ) ≤ 8 * c * (W : ℝ))
+        (by positivity : (0 : ℝ) ≤ 4 * c * (W_top : ℝ))
       linarith
     have h1c : (1 : ℝ) ≤ (2 : ℝ) ^ m / (4 * c) := (one_le_div (by positivity)).mpr h4c
-    have hpos_rhs : (0 : ℝ) < (2 : ℝ) ^ m * (2 : ℝ) ^ m / c := by positivity
     have hlt_self : (2 : ℝ) ^ m * (2 : ℝ) ^ m / c < (2 : ℝ) ^ m * (2 : ℝ) ^ m / c := calc
       (2 : ℝ) ^ m * (2 : ℝ) ^ m / c = (2 : ℝ) ^ (2 * m) / c := by rw [h2m2]
-      _ ≤ (2 * (W : ℝ) + 1) * (2 : ℝ) ^ m +
-            2 * ((W : ℝ) * √((2 * m + 1 : ℕ) : ℝ) * √((2 : ℝ) ^ m)) * (2 : ℝ) ^ m := by linarith
-      _ < ((2 : ℝ) ^ m / (8 * c) + (2 : ℝ) ^ m / (4 * c)) * (2 : ℝ) ^ m +
+      _ ≤ (2 * (W_top : ℝ) + 1) * (2 : ℝ) ^ m +
+            2 * ((W_top : ℝ) * √((2 * B + 1 : ℕ) : ℝ) * √((2 : ℝ) ^ m)) * (2 : ℝ) ^ m := by
+          linarith
+      _ < ((2 : ℝ) ^ m / (4 * c) + (2 : ℝ) ^ m / (4 * c)) * (2 : ℝ) ^ m +
             2 * ((2 : ℝ) ^ m / (4 * c)) * (2 : ℝ) ^ m := by nlinarith
-      _ = (7 / 8 : ℝ) * ((2 : ℝ) ^ m * (2 : ℝ) ^ m / c) := by field_simp [hc_pos.ne']; ring
-      _ < (2 : ℝ) ^ m * (2 : ℝ) ^ m / c := by linarith
+      _ = (2 : ℝ) ^ m * (2 : ℝ) ^ m / c := by field_simp [hc_pos.ne']; ring
     exact lt_irrefl _ hlt_self
-  · have hWpos : 1 ≤ W := by
+  · have hWpos : 1 ≤ W_top := by
       by_contra h0
-      have hW0 : W = 0 := by omega
+      have hW0 : W_top = 0 := by omega
       rw [hW0, Nat.cast_zero, h2m2] at hineq
       have hge2 : (2 : ℝ) * (2 : ℝ) ^ m ≤ (2 : ℝ) ^ m * (2 : ℝ) ^ m / c := by
         rw [le_div_iff₀ hc_pos]; nlinarith [show (0 : ℝ) < (2 : ℝ) ^ m by positivity]
       nlinarith [show (0 : ℝ) < (2 : ℝ) ^ m by positivity]
-    have h1 : (1 : ℝ) ≤ (W : ℝ) := by exact_mod_cast hWpos
+    have h1 : (1 : ℝ) ≤ (W_top : ℝ) := by exact_mod_cast hWpos
     refine le_trans ((div_le_one (by positivity)).mpr ?_) h1
-    have hsqm1 : (1 : ℝ) ≤ √((2 * m + 1 : ℕ) : ℝ) :=
-      Real.le_sqrt_of_sq_le (by exact_mod_cast (by omega : 1 ≤ 2 * m + 1))
     exact le_of_sq_le_sq (by
       rw [hsq2m, mul_pow, mul_pow, Real.sq_sqrt (by positivity)]
-      nlinarith [show (1 : ℝ) ≤ ((2 * m + 1 : ℕ) : ℝ) by exact_mod_cast (by omega : 1 ≤ 2 * m + 1)])
+      nlinarith [show (1 : ℝ) ≤ ((2 * B + 1 : ℕ) : ℝ) by exact_mod_cast (by omega : 1 ≤ 2 * B + 1)])
       (by positivity)
 
-/-- **Exact HMPST 1993 lower bound for `MAJ ∘ MAJ`** [HMPST1993]: for all `m ≥ 1`, any
-`MajOfMajGate (m + m)` with left bottom `ℓ₁`-weights `≤ m` computing `x ⬝ᵥ y` satisfies
-`√(2 ^ m) / (4 √(2 m + 1)) ≤ C.topWeightL1`. -/
-theorem majOfMaj_dotProduct_topWeightL1_ge {m : ℕ} (hm : 1 ≤ m)
+/-- **Exact HMPST 1993 lower bound for `MAJ ∘ MAJ_W`** [HMPST1993]: for all `m ≥ 1` and `W : ℕ`,
+any `MajOfMajGate (m + m)` with left bottom `ℓ₁`-weights `≤ W` computing `x ⬝ᵥ y` satisfies
+`√(2 ^ m) / (4 √(2 W + 1)) ≤ C.topWeightL1`. -/
+theorem majOfMaj_dotProduct_topWeightL1_ge {m W : ℕ} (hm : 1 ≤ m)
     (C : MajOfMajGate (m + m))
-    (hW : ∀ j, ∑ a : Fin m, (C.bottomWeight j (Fin.castAdd m a)).natAbs ≤ m)
+    (hW : ∀ j, ∑ a : Fin m, (C.bottomWeight j (Fin.castAdd m a)).natAbs ≤ W)
     (h : ∀ x y : BitString m, C.eval (Fin.append x y) = x ⬝ᵥ y) :
-    √((2 : ℝ) ^ m) / (4 * √((2 * m + 1 : ℕ) : ℝ)) ≤ (C.topWeightL1 : ℝ) := by
+    √((2 : ℝ) ^ m) / (4 * √((2 * W + 1 : ℕ) : ℝ)) ≤ (C.topWeightL1 : ℝ) := by
   have hE0 : #(univ.filter fun p : BitString m × BitString m =>
       C.eval (Fin.append p.1 p.2) ≠ p.1 ⬝ᵥ p.2) = 0 := by
     simp only [h, ne_eq, not_true_eq_false, filter_false, card_empty]
@@ -589,17 +581,19 @@ theorem majOfMaj_dotProduct_topWeightL1_ge {m : ℕ} (hm : 1 ≤ m)
     have : 2 ≤ 2 ^ m := (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right (by decide) hm
     cast_linarith [this]
   simpa only [mul_one] using
-    majOfMaj_topWeightL1_of_scaled_bound (c := 1) le_rfl h2m (by rwa [div_one])
+    majOfMaj_topWeightL1_of_scaled_bound (W_top := C.topWeightL1) (B := W) (c := 1) le_rfl h2m
+      (by rwa [div_one])
 
-/-- **High-agreement HMPST 1993 lower bound for `MAJ ∘ MAJ`** [HMPST1993]: for all `m ≥ 2`, any
-`MajOfMajGate (m + m)` with left bottom `ℓ₁`-weights `≤ m` disagreeing with `x ⬝ᵥ y` on at most
-`2 ^ (2 * m) / (4 * (W_top + 1))` inputs satisfies `√(2 ^ m) / (8 √(2 m + 1)) ≤ C.topWeightL1`. -/
-theorem majOfMaj_dotProduct_approx_topWeightL1_ge {m : ℕ} (hm : 2 ≤ m)
+/-- **High-agreement HMPST 1993 lower bound for `MAJ ∘ MAJ_W`** [HMPST1993]: for all `m ≥ 2` and
+`W : ℕ`, any `MajOfMajGate (m + m)` with left bottom `ℓ₁`-weights `≤ W` disagreeing with `x ⬝ᵥ y`
+on at most `2 ^ (2 * m) / (4 * (W_top + 1))` inputs satisfies
+`√(2 ^ m) / (8 √(2 W + 1)) ≤ C.topWeightL1`. -/
+theorem majOfMaj_dotProduct_approx_topWeightL1_ge {m W : ℕ} (hm : 2 ≤ m)
     (C : MajOfMajGate (m + m))
-    (hW : ∀ j, ∑ a : Fin m, (C.bottomWeight j (Fin.castAdd m a)).natAbs ≤ m)
+    (hW : ∀ j, ∑ a : Fin m, (C.bottomWeight j (Fin.castAdd m a)).natAbs ≤ W)
     (hE : #(univ.filter fun p : BitString m × BitString m =>
         C.eval (Fin.append p.1 p.2) ≠ p.1 ⬝ᵥ p.2) * (4 * (C.topWeightL1 + 1)) ≤ 2 ^ (2 * m)) :
-    √((2 : ℝ) ^ m) / (8 * √((2 * m + 1 : ℕ) : ℝ)) ≤ (C.topWeightL1 : ℝ) := by
+    √((2 : ℝ) ^ m) / (8 * √((2 * W + 1 : ℕ) : ℝ)) ≤ (C.topWeightL1 : ℝ) := by
   have hineq := majOfMaj_dotProduct_disagree_ineq C hW
   have hE_real : 2 * ((C.topWeightL1 : ℝ) + 1) *
       (#(univ.filter fun p : BitString m × BitString m =>
@@ -609,8 +603,8 @@ theorem majOfMaj_dotProduct_approx_topWeightL1_ge {m : ℕ} (hm : 2 ≤ m)
     have : 4 ≤ 2 ^ m := (by decide : 4 = 2 ^ 2) ▸ Nat.pow_le_pow_right (by decide) hm
     cast_linarith [this]
   simpa only [show (4 : ℝ) * 2 = 8 by norm_num] using
-    majOfMaj_topWeightL1_of_scaled_bound (W := C.topWeightL1) (c := 2) (by norm_num) h2m
-      (by linarith)
+    majOfMaj_topWeightL1_of_scaled_bound (W_top := C.topWeightL1) (B := W) (c := 2) (by norm_num)
+      h2m (by linarith)
 
 /-! ### 4. Dyadic-prefix Lindsey and exponential `MAJ ∘ THR` lower bounds -/
 
