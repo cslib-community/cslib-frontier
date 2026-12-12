@@ -31,8 +31,8 @@ For a weighted partial MAX-SAT instance `φ : Cslib.Logic.PL.MaxSAT V` over a fi
 weight `0` to falsified hard clauses and weight `b ^ w` (vs. `1`) to satisfied (vs. falsified)
 soft clauses of weight `w` packs the entire feasible score distribution into one natural partition
 sum: digit `q` in base `b` equals the number of feasible assignments of satisfied soft weight `q`
-(`packedWeightOn_div_pow_mod`). Decoding a single digit `packedDigit n q z` takes polynomial time
-with unary `n`, binary `q`, and binary `z` (`packedDigit_polyTime`).
+(`packedWeightOn_div_pow_mod`). For `b = 2 ^ (S.card + 1)`, each digit is extracted in polynomial
+time by bit-shifting and masking.
 
 Translating non-empty hard and soft clauses of `φ : Cslib.Logic.PL.MaxSAT ℕ` to a weighted Boolean
 CSP and invoking `Cslib.Complexity.BinaryWeightedCounting.certificate` once computes, in
@@ -61,8 +61,8 @@ radix digit packing with `BinaryWeightedCounting`.
 * `MaxSAT.Weighted.DeclaredInstance`, `MaxSAT.Weighted.encDeclaredInstance`: weighted partial
   MAX-SAT paired with a unary declared variable count.
 * `MaxSAT.Weighted.nonEmptySoftWeight`: total weight of non-empty soft clauses.
-* `MaxSAT.Weighted.exactCountOn`, `MaxSAT.Weighted.packedWeightOn`, `MaxSAT.Weighted.packedDigit`:
-  feasible score counts, radix-packed partition sums, and digit extraction.
+* `MaxSAT.Weighted.exactCountOn`, `MaxSAT.Weighted.packedWeightOn`:
+  feasible score counts and radix-packed partition sums.
 * `MaxSAT.Weighted.occHistogram`, `MaxSAT.Weighted.declaredHistogram`: occurring-variable and
   declared-variable weighted score histograms.
 
@@ -70,8 +70,6 @@ radix digit packing with `BinaryWeightedCounting`.
 
 * `MaxSAT.Weighted.packedWeightOn_div_pow_mod`: radix-`b` digit `q` of `packedWeightOn S b φ`
   equals `exactCountOn S φ q` for every `b > 2 ^ S.card` and every `q : ℕ`.
-* `MaxSAT.Weighted.packedDigit_polyTime`: polynomial-time digit extraction for unary `n`, binary
-  `q`, and binary `z`.
 * `MaxSAT.Weighted.exactCountOn_of_subset`: enlarging the variable set scales counts by
   `2 ^ (T \ S).card`.
 * `MaxSAT.Weighted.exists_occHistogram_algorithm`,
@@ -113,11 +111,6 @@ enc_structure encDeclaredInstance : DeclaredInstance where
 
 open scoped Cslib.Complexity.MaxSAT.Weighted
 
-/-- Extend an assignment on a finite variable set `S` by `false` outside `S`. -/
-@[expose] def extAssign {V : Type*} [DecidableEq V] (S : Finset V) (σ : S → Bool) (v : V) :
-    Bool :=
-  if h : v ∈ S then σ ⟨v, h⟩ else false
-
 /-- Total weight of all non-empty soft clauses of `φ`. Because empty soft clauses are always
 falsified, every assignment's satisfied weight is at most `nonEmptySoftWeight φ`. -/
 @[expose] def nonEmptySoftWeight {V : Type*} (φ : Cslib.Logic.PL.MaxSAT V) : ℕ :=
@@ -128,7 +121,8 @@ satisfied soft weight `q`. -/
 @[expose] def exactCountOn {V : Type*} [DecidableEq V] (S : Finset V)
     (φ : Cslib.Logic.PL.MaxSAT V) (q : ℕ) : ℕ :=
   (Finset.univ.filter fun σ : S → Bool =>
-    φ.hard.eval (extAssign S σ) = true ∧ φ.satisfiedWeight (extAssign S σ) = q).card
+    φ.hard.eval (fun v => if h : v ∈ S then σ ⟨v, h⟩ else false) = true ∧
+    φ.satisfiedWeight (fun v => if h : v ∈ S then σ ⟨v, h⟩ else false) = q).card
 
 /-- Radix-`b` partition sum of `φ` over assignments on `S → Bool`: feasible assignments contribute
 the product of `b ^ w` over satisfied soft clauses of weight `w` (and `1` for falsified ones),
@@ -136,13 +130,10 @@ while infeasible assignments contribute `0`. -/
 @[expose] def packedWeightOn {V : Type*} [DecidableEq V] (S : Finset V) (b : ℕ)
     (φ : Cslib.Logic.PL.MaxSAT V) : ℕ :=
   ∑ σ : S → Bool,
-    if φ.hard.eval (extAssign S σ) = true then
-      (φ.soft.map fun cw => if cw.1.eval (extAssign S σ) then b ^ cw.2 else 1).prod
+    if φ.hard.eval (fun v => if h : v ∈ S then σ ⟨v, h⟩ else false) = true then
+      (φ.soft.map fun cw =>
+        if cw.1.eval (fun v => if h : v ∈ S then σ ⟨v, h⟩ else false) then b ^ cw.2 else 1).prod
     else 0
-
-/-- Extract digit `q` in radix `2 ^ (n + 1)` from a packed partition sum `z`. -/
-@[expose] def packedDigit (n q z : ℕ) : ℕ :=
-  z / (2 ^ (n + 1)) ^ q % 2 ^ (n + 1)
 
 /-- Score histogram over occurring variables `φ.vars.toFinset`, for scores
 `0, …, nonEmptySoftWeight φ`. -/
@@ -155,7 +146,7 @@ while infeasible assignments contribute `0`. -/
   (List.range (nonEmptySoftWeight F.formula + 1)).map
     (exactCountOn (Finset.range F.numVars) F.formula)
 
-/-! ### Packing, digit extraction, and free-variable scaling -/
+/-! ### Packing and free-variable scaling -/
 
 private theorem satisfiedWeight_eq_filter_nonEmpty {V : Type*} (φ : Cslib.Logic.PL.MaxSAT V)
     (σ : V → Bool) :
@@ -209,20 +200,21 @@ private theorem packedWeightOn_eq_packRadix {V : Type*} [DecidableEq V] (S : Fin
     packedWeightOn S b φ =
       Cslib.BitString.packRadix b (nonEmptySoftWeight φ + 1) (exactCountOn S φ) := by
   unfold packedWeightOn Cslib.BitString.packRadix
+  let ext (σ : S → Bool) (v : V) : Bool := if h : v ∈ S then σ ⟨v, h⟩ else false
   have h1 : ∀ σ : S → Bool,
-      (if φ.hard.eval (extAssign S σ) = true then
-        (φ.soft.map fun cw => if cw.1.eval (extAssign S σ) then b ^ cw.2 else 1).prod
+      (if φ.hard.eval (ext σ) = true then
+        (φ.soft.map fun cw => if cw.1.eval (ext σ) then b ^ cw.2 else 1).prod
       else 0) =
-      if φ.hard.eval (extAssign S σ) = true then
-        b ^ φ.satisfiedWeight (extAssign S σ)
-      else 0 := fun σ => by
+      if φ.hard.eval (ext σ) = true then b ^ φ.satisfiedWeight (ext σ) else 0 := fun σ => by
     split_ifs
-    · exact prod_soft_pow b φ.soft (extAssign S σ)
+    · exact prod_soft_pow b φ.soft (ext σ)
     · rfl
+  change ∑ σ : S → Bool, (if φ.hard.eval (ext σ) = true then
+    (φ.soft.map fun cw => if cw.1.eval (ext σ) then b ^ cw.2 else 1).prod else 0) = _
   simp_rw [h1]
   rw [← Finset.sum_filter,
     ← Finset.sum_fiberwise_of_maps_to
-      (g := fun σ : S → Bool => φ.satisfiedWeight (extAssign S σ))
+      (g := fun σ : S → Bool => φ.satisfiedWeight (ext σ))
       (t := Finset.range (nonEmptySoftWeight φ + 1))
       (fun σ _ => Finset.mem_range.mpr
         (Nat.lt_succ_of_le (satisfiedWeight_le_nonEmptySoftWeight φ _)))]
@@ -243,7 +235,8 @@ theorem packedWeightOn_div_pow_mod {V : Type*} [DecidableEq V] (S : Finset V) {b
   · have hzero : exactCountOn S φ q = 0 := by
       rw [exactCountOn, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
       intro σ _ h
-      have := satisfiedWeight_le_nonEmptySoftWeight φ (extAssign S σ)
+      have := satisfiedWeight_le_nonEmptySoftWeight φ
+        (fun v => if h : v ∈ S then σ ⟨v, h⟩ else false)
       omega
     have hpack : Cslib.BitString.packRadix b (nonEmptySoftWeight φ + 1) (exactCountOn S φ) <
         b ^ q := by
@@ -251,52 +244,37 @@ theorem packedWeightOn_div_pow_mod {V : Type*} [DecidableEq V] (S : Finset V) {b
       exact Nat.pow_le_pow_right (by have := Nat.two_pow_pos S.card; omega) (by omega)
     rw [hzero, Nat.div_eq_of_lt hpack, Nat.zero_mod]
 
-/-- Digit extraction runs in polynomial time given unary `n`, binary score index `q`, and binary
-packed sum `z`. -/
-@[fun_prop]
-theorem packedDigit_polyTime {α : Type} {enc : α ↪ List Bool} {n q z : α → ℕ}
-    (hn : ComputableInPolyTime n enc encUnary) (hq : ComputableInPolyTime q enc encNat)
-    (hz : ComputableInPolyTime z enc encNat) :
-    ComputableInPolyTime (fun a => packedDigit (n a) (q a) (z a)) enc encNat := by
-  have heq : (fun a => packedDigit (n a) (q a) (z a)) =
-      fun a => (z a >>> ((n a + 1) * q a)) % 2 ^ (n a + 1) := by
-    funext a
-    simp only [packedDigit, Nat.shiftRight_eq_div_pow, pow_mul]
-  rw [heq]
-  have _ := binary_shiftRight' (input := enc) hz
-    (binary_mul' (unary_to_binary.comp (unary_add' hn (const 1))) hq)
-  polytime
-
 /-- Enlarging the variable set from `S` to `T` multiplies every score count by `2 ^ (T \ S).card`
 whenever every occurring variable of `φ` already lies in `S`. -/
 theorem exactCountOn_of_subset {V : Type*} [DecidableEq V] {S T : Finset V}
     {φ : Cslib.Logic.PL.MaxSAT V} (hvars : φ.vars.toFinset ⊆ S) (hST : S ⊆ T) (q : ℕ) :
     exactCountOn T φ q = 2 ^ (T \ S).card * exactCountOn S φ q := by
   let eSplit := CSP.sdiffPiEquiv (D := Bool) hST
+  let ext {U : Finset V} (σ : U → Bool) (v : V) : Bool := if h : v ∈ U then σ ⟨v, h⟩ else false
   have hagree : ∀ (σ : T → Bool),
-      ∀ v ∈ φ.vars, extAssign T σ v = extAssign S (eSplit σ).1 v := fun σ v hv => by
+      ∀ v ∈ φ.vars, ext σ v = ext (eSplit σ).1 v := fun σ v hv => by
     have hvS : v ∈ S := hvars (List.mem_toFinset.mpr hv)
     have hvT : v ∈ T := hST hvS
     have hsymm := CSP.sdiffPiEquiv_symm_apply_left hST (eSplit σ) hvS hvT
     rw [Equiv.symm_apply_apply] at hsymm
-    simp only [extAssign, hvS, hvT, dite_true, hsymm]
+    simp only [ext, hvS, hvT, dite_true, hsymm]
   have hpred : ∀ σ : T → Bool,
-      (φ.hard.eval (extAssign T σ) = true ∧ φ.satisfiedWeight (extAssign T σ) = q) ↔
-      (φ.hard.eval (extAssign S (eSplit σ).1) = true ∧
-        φ.satisfiedWeight (extAssign S (eSplit σ).1) = q) := fun σ => by
-    have hf : φ.feasible (extAssign T σ) ↔ φ.feasible (extAssign S (eSplit σ).1) :=
+      (φ.hard.eval (ext σ) = true ∧ φ.satisfiedWeight (ext σ) = q) ↔
+      (φ.hard.eval (ext (eSplit σ).1) = true ∧
+        φ.satisfiedWeight (ext (eSplit σ).1) = q) := fun σ => by
+    have hf : φ.feasible (ext σ) ↔ φ.feasible (ext (eSplit σ).1) :=
       Cslib.Logic.PL.MaxSAT.feasible_congr (hagree σ)
-    have hw : φ.satisfiedWeight (extAssign T σ) = φ.satisfiedWeight (extAssign S (eSplit σ).1) :=
+    have hw : φ.satisfiedWeight (ext σ) = φ.satisfiedWeight (ext (eSplit σ).1) :=
       Cslib.Logic.PL.MaxSAT.satisfiedWeight_congr (hagree σ)
     simp only [Cslib.Logic.PL.MaxSAT.feasible] at hf
     rw [hf, hw]
   unfold exactCountOn
   rw [Finset.card_filter, Finset.card_filter,
-    Fintype.sum_equiv eSplit _ (fun p => if φ.hard.eval (extAssign S p.1) = true ∧
-      φ.satisfiedWeight (extAssign S p.1) = q then (1 : ℕ) else 0) (fun σ => by
-        simp only [hpred σ]),
+    Fintype.sum_equiv eSplit _ (fun p => if φ.hard.eval (ext p.1) = true ∧
+      φ.satisfiedWeight (ext p.1) = q then (1 : ℕ) else 0) (fun σ => by
+        exact if_congr (hpred σ) rfl rfl),
     Fintype.sum_prod_type_right]
-  simp [Finset.sum_const]
+  simp [Finset.sum_const, ext]
 
 /-! ### Compiling weighted partial MAX-SAT to a weighted Boolean CSP -/
 
@@ -380,38 +358,32 @@ private theorem size_packedRelWeight_toPackedCSP (d : ℕ) (φ : Cslib.Logic.PL.
     ∀ c ∈ toPackedCSP d φ, ∀ w : List Bool, w.length = c.scope.length →
       (packedRelWeight c.rel w).size ≤ ((toPackedCSP d φ).vars.length + 1) ^ (d + 2) := by
   intro c hc w _
+  have hlen : c.scope.length ≤ φ.vars.length := by
+    rw [← vars_toPackedCSP d φ, CSP.vars, List.length_flatMap]
+    exact List.le_sum_of_mem (List.mem_map_of_mem hc)
   rw [vars_toPackedCSP]
   set N := φ.vars.length
   have h1 : 1 ≤ (N + 1) ^ (d + 2) := Nat.one_le_pow _ _ (by omega)
   simp only [toPackedCSP, List.mem_append, List.mem_map, List.mem_filter] at hc
-  rcases hc with ⟨cl, _, rfl⟩ | ⟨cw, ⟨hmem, hne⟩, rfl⟩
+  rcases hc with ⟨cl, _, rfl⟩ | ⟨cw, ⟨_, hne⟩, rfl⟩
   · simp only [packedRelWeight, Bool.false_eq_true, ↓reduceIte]
     split_ifs <;> simp [h1]
   · simp only [packedRelWeight, ↓reduceIte]
     split_ifs
     · have hNpos : 1 ≤ N := by
-        obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil cw.1
+        have : 0 < cw.1.length := List.length_pos_iff.mpr
           (List.isEmpty_eq_false_iff.mp (by simpa using hne))
-        have hlmem : l.1 ∈ φ.vars := List.mem_append_right _ <|
-          List.mem_map.mpr ⟨l, List.mem_flatten.mpr ⟨cw.1, List.mem_map.mpr ⟨cw, hmem, rfl⟩,
-            hl⟩, rfl⟩
-        exact List.length_pos_iff.mpr (List.ne_nil_of_mem hlmem)
-      have hnum : maxSATNumVars φ ≤ N := by
-        rw [maxSATNumVars_eq]
-        exact List.toFinset_card_le φ.vars
+        simp only [List.length_map] at hlen
+        omega
+      have hnum : maxSATNumVars φ ≤ N := maxSATNumVars_eq φ ▸ List.toFinset_card_le φ.vars
       have hshift : (maxSATNumVars φ + 1) * min ((N + 1) ^ d) cw.2 ≤ (N + 1) ^ (d + 1) := by
-        calc (maxSATNumVars φ + 1) * min ((N + 1) ^ d) cw.2
-            ≤ (N + 1) * (N + 1) ^ d := Nat.mul_le_mul (by omega) (Nat.min_le_left _ _)
-          _ = (N + 1) ^ (d + 1) := by rw [pow_succ']
-      have hsize : (2 ^ ((maxSATNumVars φ + 1) * min ((N + 1) ^ d) cw.2)).size ≤
-          (maxSATNumVars φ + 1) * min ((N + 1) ^ d) cw.2 + 1 :=
-        Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
+        rw [pow_succ']
+        exact Nat.mul_le_mul (by omega) (Nat.min_le_left _ _)
+      have hsize := Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide : 1 < 2)
+        (Nat.lt_succ_self ((maxSATNumVars φ + 1) * min ((N + 1) ^ d) cw.2)))
       have hpow : 1 ≤ (N + 1) ^ (d + 1) := Nat.one_le_pow _ _ (by omega)
-      have hmul : 2 * (N + 1) ^ (d + 1) ≤ (N + 1) * (N + 1) ^ (d + 1) :=
-        Nat.mul_le_mul_right _ (by omega)
-      change (2 ^ ((maxSATNumVars φ + 1) * min ((N + 1) ^ d) cw.2)).size ≤ (N + 1) ^ (d + 2)
       rw [pow_succ']
-      omega
+      nlinarith
     · simpa only [Nat.size_one] using h1
 
 private theorem partitionFunction_toPackedCSP {d : ℕ} {φ : Cslib.Logic.PL.MaxSAT ℕ}
@@ -420,22 +392,22 @@ private theorem partitionFunction_toPackedCSP {d : ℕ} {φ : Cslib.Logic.PL.Max
     (toPackedCSP d φ).partitionFunction packedRelWeight =
       packedWeightOn φ.vars.toFinset (2 ^ (maxSATNumVars φ + 1)) φ := by
   have hhardFilter : φ.hard.filter (fun c => !c.isEmpty) = φ.hard :=
-    List.filter_eq_self.mpr fun c hc => by
-      simp [List.any_eq_false.mp hneHard c hc]
+    List.filter_eq_self.mpr fun c hc => by simp [List.any_eq_false.mp hneHard c hc]
   have hwt : ∀ σ : ℕ → Bool,
       (toPackedCSP d φ).weight packedRelWeight σ =
         if φ.hard.eval σ = true then
           (φ.soft.map fun cw => if cw.1.eval σ then (2 ^ (maxSATNumVars φ + 1)) ^ cw.2 else 1).prod
         else 0 := fun σ => by
     rw [toPackedCSP, CSP.weight_append, hhardFilter]
+    have hcl (c : Clause ℕ) :
+        MaxCSP.clauseSem (c.map Prod.snd) ((c.map Prod.fst).map σ) = c.eval σ :=
+      Constraint.eval_ofClause σ c
     have hhard : CSP.weight packedRelWeight
         (φ.hard.map fun c => Constraint.mk (⟨false, c.map Prod.snd, 0⟩ : PackedRel)
           (c.map Prod.fst)) σ = if φ.hard.eval σ = true then 1 else 0 := by
       rw [CSP.weight, List.map_map,
         List.map_congr_left (g := fun c : Clause ℕ => if c.eval σ = true then 1 else 0)
           fun c _ => by
-            have hcl : MaxCSP.clauseSem (c.map Prod.snd) ((c.map Prod.fst).map σ) = c.eval σ :=
-              Constraint.eval_ofClause σ c
             simp only [Function.comp_apply, packedRelWeight, Bool.false_eq_true, ↓reduceIte, hcl],
         List.prod_map_boole]
       exact if_congr (by simp [CNF.eval, List.all_eq_true]) rfl rfl
@@ -454,27 +426,12 @@ private theorem partitionFunction_toPackedCSP {d : ℕ} {φ : Cslib.Logic.PL.Max
       obtain ⟨hmem, hne⟩ := List.mem_filter.mp hcw
       have hmin : min ((φ.vars.length + 1) ^ d) cw.2 = cw.2 :=
         Nat.min_eq_right (hw cw hmem (List.isEmpty_eq_false_iff.mp (by simpa using hne)))
-      have hcl : MaxCSP.clauseSem (cw.1.map Prod.snd) ((cw.1.map Prod.fst).map σ) = cw.1.eval σ :=
-        Constraint.eval_ofClause σ cw.1
       simp only [Function.comp_apply, packedRelWeight, ↓reduceIte, hcl, hmin, pow_mul]
     rw [hhard, hsoft]
     split_ifs <;> simp
-  rw [CSP.partitionFunction, packedWeightOn]
-  have hv : (toPackedCSP d φ).vars.toFinset = φ.vars.toFinset :=
-    congrArg List.toFinset (vars_toPackedCSP d φ)
-  let eDom : ((toPackedCSP d φ).vars.toFinset → Bool) ≃ (φ.vars.toFinset → Bool) :=
-    Equiv.piCongrLeft' (fun _ => Bool) (Equiv.subtypeEquivRight fun v => by rw [hv])
-  refine Fintype.sum_equiv eDom _ _ fun σ => ?_
-  have heq : (fun v => if h : v ∈ (toPackedCSP d φ).vars.toFinset then σ ⟨v, h⟩ else default) =
-      extAssign φ.vars.toFinset (eDom σ) := funext fun v => by
-    by_cases h : v ∈ φ.vars.toFinset
-    · have h' : v ∈ (toPackedCSP d φ).vars.toFinset := hv.symm ▸ h
-      simp only [extAssign, eDom, h, h', ↓reduceDIte, Equiv.piCongrLeft'_apply]
-      rfl
-    · have h' : v ∉ (toPackedCSP d φ).vars.toFinset := hv.symm ▸ h
-      simp only [extAssign, h, h', ↓reduceDIte]
-      rfl
-  rw [hwt, heq]
+  rw [CSP.partitionFunction_eq_partitionFunctionOn, vars_toPackedCSP, CSP.partitionFunctionOn,
+    packedWeightOn]
+  exact Finset.sum_congr rfl fun σ _ => hwt _
 
 /-! ### Polynomial-time compilation and decoding -/
 
@@ -489,6 +446,9 @@ private theorem clampedSoftWeight_eq {d : ℕ} {φ : Cslib.Logic.PL.MaxSAT ℕ}
   refine List.map_congr_left fun cw hcw => ?_
   obtain ⟨hmem, hne⟩ := List.mem_filter.mp hcw
   exact Nat.min_eq_right (hw cw hmem (List.isEmpty_eq_false_iff.mp (by simpa using hne)))
+
+private def packedDigit (n q z : ℕ) : ℕ :=
+  z / (2 ^ (n + 1)) ^ q % 2 ^ (n + 1)
 
 private def decodeOccHistogram (d : ℕ) (φ : Cslib.Logic.PL.MaxSAT ℕ) (z : ℕ) : List ℕ :=
   let z' := if φ.hard.any List.isEmpty then 0 else z
@@ -551,11 +511,12 @@ private theorem maxPosIdx_occHistogram_eq (φ : Cslib.Logic.PL.MaxSAT ℕ) :
     constructor
     · rintro ⟨σ, hσ⟩
       obtain ⟨_, hfeas, hwt⟩ := Finset.mem_filter.mp hσ
-      exact ⟨extAssign φ.vars.toFinset σ, hfeas, hwt⟩
+      exact ⟨fun v => if h : v ∈ φ.vars.toFinset then σ ⟨v, h⟩ else false, hfeas, hwt⟩
     · rintro ⟨σ, hfeas, hwt⟩
       let τ : φ.vars.toFinset → Bool := fun v => σ v.val
-      have hagree : ∀ v ∈ φ.vars, extAssign φ.vars.toFinset τ v = σ v := fun v hv => by
-        simp [extAssign, τ, List.mem_toFinset.mpr hv]
+      have hagree : ∀ v ∈ φ.vars,
+          (fun v => if h : v ∈ φ.vars.toFinset then τ ⟨v, h⟩ else false) v = σ v := fun v hv => by
+        simp [τ, List.mem_toFinset.mpr hv]
       exact ⟨τ, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
         (Cslib.Logic.PL.MaxSAT.feasible_congr hagree).mpr hfeas,
         (Cslib.Logic.PL.MaxSAT.satisfiedWeight_congr hagree).trans hwt⟩⟩
@@ -650,6 +611,20 @@ private theorem clampedSoftWeight_polyTime (d : ℕ) :
   have _ := unary_sum
   polytime [clampedSoftWeight]
 
+@[local fun_prop]
+private theorem packedDigit_polyTime {α : Type} {enc : α ↪ List Bool} {n q z : α → ℕ}
+    (hn : ComputableInPolyTime n enc encUnary) (hq : ComputableInPolyTime q enc encNat)
+    (hz : ComputableInPolyTime z enc encNat) :
+    ComputableInPolyTime (fun a => packedDigit (n a) (q a) (z a)) enc encNat := by
+  have heq : (fun a => packedDigit (n a) (q a) (z a)) =
+      fun a => (z a >>> ((n a + 1) * q a)) % 2 ^ (n a + 1) := by
+    funext a
+    simp only [packedDigit, Nat.shiftRight_eq_div_pow, pow_mul]
+  rw [heq]
+  have _ := binary_shiftRight' (input := enc) hz
+    (binary_mul' (unary_to_binary.comp (unary_add' hn (const 1))) hq)
+  polytime
+
 private theorem decodeOccHistogram_polyTime (d : ℕ) :
     ComputableInPolyTime (fun p : Cslib.Logic.PL.MaxSAT ℕ × ℕ => decodeOccHistogram d p.1 p.2)
       (encProd encWeightedMaxSAT encNat) (encList encNat) := by
@@ -703,7 +678,7 @@ private theorem decodeOccHistogram_rawPacked_eq {k d : ℕ} {φ : Cslib.Logic.PL
     have hnil : c = [] := List.isEmpty_iff.mp hcEmpty
     rw [eq_comm, exactCountOn, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro σ _ h
-    have hfalse := (CNF.eval_eq_true_iff (extAssign φ.vars.toFinset σ) φ.hard).mp h.1 c hc
+    have hfalse := (CNF.eval_eq_true_iff _ φ.hard).mp h.1 c hc
     rw [hnil, Clause.eval_nil] at hfalse
     exact Bool.noConfusion hfalse
   · have hneHard : φ.hard.any List.isEmpty = false := Bool.eq_false_iff.mpr hempty
