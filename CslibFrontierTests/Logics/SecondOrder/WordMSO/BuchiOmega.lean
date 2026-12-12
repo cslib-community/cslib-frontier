@@ -243,7 +243,7 @@ theorem witness_kernel_emptiness :
     ⟨noAcceptLoopNBA, h2, h2_bot⟩,
     ⟨infOftenTrueNBA, eventuallyAlwaysFalseNBA, h1, h3a, h3, h3_bot⟩⟩
 
-/-! ### 3. Kernel-evaluated computable `S1S` satisfiability and validity tests -/
+/-! ### 3. Kernel-evaluated `S1S` tests and completeness validity check -/
 
 /-- Kernel-evaluated (`decide`) `S1S` satisfiability and validity checks exercising
 `FinBuchi.compl`, `FinBuchi.inter`, `FinBuchi.projVar`, and `FinBuchi.unext`, together with
@@ -259,11 +259,13 @@ theorem witness_s1s_decision :
   exact (s1sSatTest_eq_true_iff
     (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool)).1 (by decide)
 
+/-! #### Completeness cross-check for `S1S` validity -/
+
 /-- Completeness check of `s1sValidTest` against the semantic tautology `⊥ → ⊥`.
-Nested `FinBuchi.compl` calls in `s1sValidTest (.imp .falsum .falsum)` construct profile-class
-products of size `2 ^ (4 * N ^ 2)`, so this validity check is established via
-`s1sValidTest_eq_true_iff` rather than kernel `decide`. -/
-theorem witness_s1s_valid_top :
+Nested `FinBuchi.compl` calls in `s1sValidTest (.imp .falsum .falsum)` generate profile-class
+products exponential in `N ^ 2`, exceeding Lean kernel `decide` recursion depth, so this validity
+check is established via `s1sValidTest_eq_true_iff` rather than `decide`. -/
+private theorem witness_s1s_valid_top :
     s1sValidTest (Formula.imp .falsum .falsum : Sentence Bool) = true := by
   exact (s1sValidTest_eq_true_iff (Formula.imp .falsum .falsum : Sentence Bool)).2 (by
     apply ωLanguage.mem_ext
