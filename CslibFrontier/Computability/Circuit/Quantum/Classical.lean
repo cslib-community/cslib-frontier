@@ -71,22 +71,18 @@ theorem readBit_of_le (x : Fin m → Bool) {c : ℕ} (h : m ≤ c) : readBit x c
 @[simp] theorem readBit_fin (x : Fin m → Bool) (i : Fin m) : readBit x i = x i :=
   readBit_of_lt x i.isLt
 
+/-- Updating qubit `q` to `b` changes only bit `q`. -/
+theorem readBit_update (x : Fin m → Bool) (q : Fin m) (b : Bool) (p : ℕ) :
+    readBit (Function.update x q b) p = if p = q.val then b else readBit x p := by
+  by_cases hp : p < m
+  · rw [readBit_of_lt _ hp, readBit_of_lt _ hp, Function.update_apply]
+    exact if_congr Fin.ext_iff rfl rfl
+  · rw [readBit_of_le _ (not_lt.mp hp), readBit_of_le _ (not_lt.mp hp),
+      ite_eq_right (by have := q.isLt; omega)]
+
 /-- Basis strings are equal when they have the same bits. -/
 theorem funext_readBit {x y : Fin m → Bool} (h : ∀ c, readBit x c = readBit y c) : x = y :=
   funext fun i => by simpa using h i
-
-/-- Reading bit `q` after updating wire `a` returns the new value at `a` and leaves other bits
-unchanged. -/
-theorem readBit_update {a : Fin m} (x : Fin m → Bool) (b : Bool) (q : ℕ) :
-    readBit (Function.update x a b) q = if q = a.val then b else readBit x q := by
-  by_cases hqm : q < m
-  · rw [readBit_of_lt _ hqm, Function.update_apply]
-    by_cases hqa : q = a.val
-    · subst hqa
-      simp
-    · simp [Fin.ext_iff, hqa, readBit_of_lt _ hqm]
-  · rw [readBit_of_le _ (not_lt.mp hqm), ite_eq_right (by omega),
-      readBit_of_le _ (not_lt.mp hqm)]
 
 /-- Reading a wire outside `{a, b}` is unchanged by swapping wires `a` and `b`. -/
 theorem readBit_comp_swap_of_ne {a b : Fin m} {p : ℕ} (hpa : p ≠ a.val) (hpb : p ≠ b.val)
@@ -351,6 +347,47 @@ theorem foldl_xor_range (T i₀ : ℕ) (f : ℕ → Bool) (b : Bool) (hf : ∀ i
     · simp
     · by_cases hlt : i₀ < T <;>
         simp [hf T (by omega) hT, hlt, show (i₀ < T + 1) ↔ i₀ < T by omega]
+
+/-- A sequence of `k` CNOTs `⟨false, dst i, [src i]⟩` on valid distinct wire pairs is classical. -/
+theorem isClassical_cnotCopy {k : ℕ} (dst src : ℕ → ℕ)
+    (hdst_lt : ∀ i < k, dst i < m) (hsrc_lt : ∀ i < k, src i < m)
+    (hdisj : ∀ i < k, dst i ≠ src i) :
+    IsClassical m ((List.range k).map fun i => ⟨false, dst i, [src i]⟩) := by
+  intro g hg
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+  have hi' := List.mem_range.mp hi
+  exact ⟨rfl, wellFormed_cnot (hdst_lt i hi') (hsrc_lt i hi') (hdisj i hi')⟩
+
+/-- **CNOT copy array**: a sequence of `k` CNOTs `⟨false, dst i, [src i]⟩` with pairwise distinct
+targets below `m` disjoint from all sources XORs `readBit x (src i)` into each `dst i` and leaves
+all other bits unchanged. -/
+theorem readBit_classicalRun_cnotCopy {k : ℕ} (dst src : ℕ → ℕ)
+    (hdst_lt : ∀ i < k, dst i < m)
+    (hdst_inj : ∀ i < k, ∀ j < k, dst i = dst j → i = j)
+    (hdisj : ∀ i < k, ∀ j < k, dst i ≠ src j) (x : Fin m → Bool) :
+    let gs : List GateCode := (List.range k).map fun i => ⟨false, dst i, [src i]⟩
+    (∀ i < k, readBit (classicalRun gs x) (dst i) = (readBit x (dst i) ^^ readBit x (src i))) ∧
+    (∀ p, (∀ i < k, p ≠ dst i) → readBit (classicalRun gs x) p = readBit x p) := by
+  intro gs
+  have hread : ∀ g ∈ gs, ∀ g' ∈ gs, target g ∉ controls g' := by
+    intro g hg g' hg' hmem
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg'
+    exact hdisj i (List.mem_range.mp hi) j (List.mem_range.mp hj) (List.mem_singleton.mp hmem)
+  refine ⟨fun i hi => ?_, fun p hp => ?_⟩
+  · have hmem : (⟨false, dst i, [src i]⟩ : GateCode) ∈ gs :=
+      List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩
+    have hnd : (gs.map target).Nodup := by
+      rw [List.map_map]
+      refine List.nodup_range.map_on fun a ha b hb hab =>
+        hdst_inj a (List.mem_range.mp ha) b (List.mem_range.mp hb) hab
+    have h := readBit_classicalRun_of_mem (fun g hg => by
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
+      exact hdst_lt j (List.mem_range.mp hj)) hnd hread x hmem
+    simpa [target, controls] using h
+  · refine readBit_classicalRun_of_forall_ne (fun g hg => ?_) x
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    exact (hp i (List.mem_range.mp hi)).symm
 
 /-- A well-formed classical code denotes a gate that maps `|x⟩` to `|classicalStep g x⟩`. -/
 theorem exists_toPlacedGate?_eval_ket {g : GateCode} (h₁ : g.isHadamard = false)

@@ -80,8 +80,6 @@ for the upper-bound bootstrapping theorems, the input hypothesis assumes unweigh
   separation `TC0Wires ⊂ NC 1` from `Ω(n ^ (1 + γ ^ (-D)))` unweighted `Threshold.signature` wire
   lower bounds on `s5WordLanguage` at infinitely many depths `D` (unweighted-`TC0Wires` form of
   [ChenTell2019] Corollary 3).
-* `Cslib.Circuits.Boolean.Threshold.totalFanIn_parityCircuit_le`: `O(n ^ 2)` wire count bound for
-  `Threshold.parityCircuit`.
 * `Cslib.Circuits.Boolean.Threshold.exists_parity_depth_wire_tradeoff`: unconditional
   `O(d * n ^ (1 + 1 / (2 ^ d - 1)))` wire upper bound for depth-`O(d)` unweighted threshold
   circuits computing `parity`.
@@ -156,11 +154,7 @@ private theorem depth_thrConst {n : ℕ} (b : Bool) : (thrConst (n := n) b).dept
 
 private theorem totalFanIn_thrConst {n : ℕ} (b : Bool) :
     (thrConst (n := n) b).totalFanIn = 0 := by
-  cases b
-  · exact Circuit.cost_program_oneGate (σ := Threshold.signature) (.threshold 0 1) Fin.elim0
-      Threshold.signature.Arity
-  · exact Circuit.cost_program_oneGate (σ := Threshold.signature) (.threshold 0 0) Fin.elim0
-      Threshold.signature.Arity
+  cases b <;> exact Circuit.totalFanIn_oneGate _ _
 
 /-- Unbounded-fan-in `OR` gate (`Th^m_1`) in `Threshold.signature`: depth `1`, `m` wires. -/
 private def thrOr (m : ℕ) : Circuit Threshold.signature m 1 :=
@@ -175,8 +169,7 @@ private theorem depth_thrOr (m : ℕ) : (thrOr m).depth = 1 :=
   Circuit.depth_oneGate _ _
 
 private theorem totalFanIn_thrOr (m : ℕ) : (thrOr m).totalFanIn = m :=
-  Circuit.cost_program_oneGate (σ := Threshold.signature) (.threshold m 1) id
-    Threshold.signature.Arity
+  Circuit.totalFanIn_oneGate (σ := Threshold.signature) (.threshold m 1) id
 
 /-- Depth-`≤ 2` threshold circuit testing equality of a `w`-bit block with a fixed `target`, using
 at most `2 * w` wires. -/
@@ -210,22 +203,14 @@ private theorem depth_eqBlockCircuit_le {w : ℕ} (target : BitString w) :
 
 private theorem totalFanIn_eqBlockCircuit_le {w : ℕ} (target : BitString w) :
     (eqBlockCircuit target).totalFanIn ≤ 2 * w := by
-  let matchBit : Fin w → Circuit Threshold.signature w 1 := fun j =>
-    if target j then Circuit.wiring Threshold.signature fun _ => j
-    else Circuit.oneGate (σ := Threshold.signature) .not fun _ => j
-  have hsum : ∑ j : Fin w, (matchBit j).program.cost Threshold.signature.Arity ≤ w := by
+  rw [eqBlockCircuit, Circuit.totalFanIn_comp, Circuit.totalFanIn_oneGate, Circuit.totalFanIn_pi]
+  have hsum : ∑ j : Fin w,
+      (if target j then Circuit.wiring Threshold.signature fun _ => j
+       else Circuit.oneGate (σ := Threshold.signature) .not fun _ => j).totalFanIn ≤ w := by
     refine (sum_le_sum (g := fun _ => 1) fun j _ => ?_).trans_eq
       (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one])
-    dsimp only [matchBit]
-    by_cases htj : target j = true
-    · rw [ite_eq_left htj, Circuit.cost_program_wiring]
-      exact zero_le_one
-    · rw [ite_eq_right htj, Circuit.cost_program_oneGate]
-  change ((Circuit.oneGate (σ := Threshold.signature) (.threshold w w) id).comp
-    (Circuit.pi matchBit)).program.cost Threshold.signature.Arity ≤ 2 * w
-  rw [Circuit.cost_program_comp, Circuit.cost_program_oneGate, Circuit.cost_program_pi]
-  change (∑ j : Fin w, (matchBit j).program.cost Threshold.signature.Arity) + w ≤ 2 * w
-  omega
+    split_ifs <;> simp [Threshold.signature]
+  exact (Nat.add_le_add_right hsum w).trans_eq (by omega)
 
 end ThresholdGadgets
 
@@ -276,10 +261,8 @@ private theorem depth_decodeGroupBitGate_le {G : Type*} [Fintype G] {w R : ℕ}
 private theorem totalFanIn_decodeGroupBitGate_le {G : Type*} [Fintype G] {w R : ℕ}
     (enc : G ↪ BitString w) (r : Fin R) (t : Fin w) :
     (decodeGroupBitGate enc r t).totalFanIn ≤ Fintype.card G := by
-  dsimp only [decodeGroupBitGate, Circuit.totalFanIn]
-  rw [Circuit.cost_program_comp, Circuit.cost_program_wiring, zero_add]
-  change (thrOr _).totalFanIn ≤ Fintype.card G
-  rw [totalFanIn_thrOr]
+  simp only [decodeGroupBitGate, Circuit.totalFanIn_comp, Circuit.totalFanIn_wiring, zero_add,
+    totalFanIn_thrOr]
   exact (List.length_filter_le _ _).trans_eq List.length_finRange
 
 /-- Appends shared `false` and `true` constant wires to `N * w` input bits. -/
@@ -547,41 +530,22 @@ private theorem totalFanIn_contractLevelCircuit_le {G : Type*} [Group G] [Fintyp
     (D : Circuit Threshold.signature ((m + 1) * w) 1) :
     (contractLevelCircuit hw enc N D).totalFanIn ≤
       (N ⌈/⌉ m) * (Fintype.card G * D.totalFanIn + w * Fintype.card G) := by
-  have hwc : (levelWithConsts N w).program.cost Threshold.signature.Arity = 0 := by
-    dsimp only [levelWithConsts]
-    rw [Circuit.cost_program_append, Circuit.cost_program_append, Circuit.cost_program_wiring]
-    have h0f : (thrConst (n := N * w) false).program.cost Threshold.signature.Arity = 0 :=
-      totalFanIn_thrConst false
-    have h0t : (thrConst (n := N * w) true).program.cost Threshold.signature.Arity = 0 :=
-      totalFanIn_thrConst true
-    rw [h0f, h0t]
-  have hInd : (levelAllInd hw enc N D).program.cost Threshold.signature.Arity =
+  have hwc : (levelWithConsts N w).totalFanIn = 0 := by
+    simp only [levelWithConsts, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring,
+      totalFanIn_thrConst]
+  have hInd : (levelAllInd hw enc N D).totalFanIn =
       (N ⌈/⌉ m) * Fintype.card G * D.totalFanIn := by
-    dsimp only [levelAllInd]
-    rw [Circuit.cost_program_pi]
-    have hterm : ∀ p : Fin ((N ⌈/⌉ m) * Fintype.card G),
-        (D.comp (Circuit.wiring Threshold.signature
-          (levelBlockQueryArgs hw enc N m (finProdFinEquiv.symm p).1
-            (finProdFinEquiv.symm p).2))).program.cost Threshold.signature.Arity =
-          D.totalFanIn := fun _ => by
-      rw [Circuit.cost_program_comp, Circuit.cost_program_wiring, zero_add]
-      rfl
-    rw [sum_congr rfl fun p _ => hterm p, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  have hBits : (levelAllBits hw enc (N ⌈/⌉ m)).program.cost Threshold.signature.Arity ≤
+    simp only [levelAllInd, Circuit.totalFanIn_pi, Circuit.totalFanIn_comp,
+      Circuit.totalFanIn_wiring, zero_add, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+  have hBits : (levelAllBits hw enc (N ⌈/⌉ m)).totalFanIn ≤
       (N ⌈/⌉ m) * w * Fintype.card G := by
-    dsimp only [levelAllBits]
-    rw [Circuit.cost_program_pi]
-    refine (sum_le_sum (g := fun _ => Fintype.card G) fun p _ => ?_).trans_eq
+    rw [levelAllBits, Circuit.totalFanIn_pi]
+    exact (sum_le_sum (g := fun _ => Fintype.card G) fun _ _ =>
+      totalFanIn_decodeGroupBitGate_le enc _ _).trans_eq
       (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
-    exact totalFanIn_decodeGroupBitGate_le enc _ _
-  change (((levelAllBits hw enc (N ⌈/⌉ m)).comp (levelAllInd hw enc N D)).comp
-      (levelWithConsts N w)).program.cost Threshold.signature.Arity ≤
-    (N ⌈/⌉ m) * (Fintype.card G * D.totalFanIn + w * Fintype.card G)
-  rw [Circuit.cost_program_comp, Circuit.cost_program_comp, hwc, hInd]
-  calc 0 + ((N ⌈/⌉ m) * Fintype.card G * D.totalFanIn +
-        (levelAllBits hw enc (N ⌈/⌉ m)).program.cost Threshold.signature.Arity)
-      ≤ (N ⌈/⌉ m) * Fintype.card G * D.totalFanIn + (N ⌈/⌉ m) * w * Fintype.card G := by
-        omega
+  simp only [contractLevelCircuit, Circuit.totalFanIn_comp, hwc, hInd, zero_add]
+  calc (N ⌈/⌉ m) * Fintype.card G * D.totalFanIn + (levelAllBits hw enc (N ⌈/⌉ m)).totalFanIn
+      ≤ (N ⌈/⌉ m) * Fintype.card G * D.totalFanIn + (N ⌈/⌉ m) * w * Fintype.card G := by omega
     _ = (N ⌈/⌉ m) * (Fintype.card G * D.totalFanIn + w * Fintype.card G) := by ring
 
 end BlockContractionLevel
@@ -712,20 +676,13 @@ private theorem totalFanIn_iteratedContractCircuit_le {G : Type*} [Group G] [Fin
   intro i
   induction i with
   | zero =>
-    change (Circuit.wiring Threshold.signature
-      (id : Fin (N₀ * w) → Fin (N₀ * w))).program.cost Threshold.signature.Arity ≤
-      ∑ j ∈ range 0, _
-    rw [Circuit.cost_program_wiring, range_zero, sum_empty]
+    simp only [iteratedContractCircuit, levelBlocks, Circuit.totalFanIn_wiring, range_zero,
+      sum_empty, le_refl]
   | succ i ih =>
     rw [sum_range_succ]
-    dsimp only [iteratedContractCircuit]
-    change ((contractLevelCircuit hw enc (levelBlocks N₀ m i) (D i)).comp
-      (iteratedContractCircuit hw enc N₀ m D i)).program.cost Threshold.signature.Arity ≤ _
-    rw [Circuit.cost_program_comp]
-    have hstep := totalFanIn_contractLevelCircuit_le hw enc (levelBlocks N₀ m i) (D i)
-    change (iteratedContractCircuit hw enc N₀ m D i).totalFanIn +
-      (contractLevelCircuit hw enc (levelBlocks N₀ m i) (D i)).totalFanIn ≤ _
-    exact Nat.add_le_add ih hstep
+    dsimp only [iteratedContractCircuit, levelBlocks]
+    rw [Circuit.totalFanIn_comp]
+    exact Nat.add_le_add ih (totalFanIn_contractLevelCircuit_le hw enc (levelBlocks N₀ m i) (D i))
 
 private theorem totalFanIn_wrap_eqBlock_le {n N₀ w M : ℕ}
     (truncWire : Fin (N₀ * w) → Fin n)
@@ -735,14 +692,8 @@ private theorem totalFanIn_wrap_eqBlock_le {n N₀ w M : ℕ}
     (((eqBlockCircuit target).comp (Circuit.wiring Threshold.signature castOut)).comp
       (core.comp (Circuit.wiring Threshold.signature truncWire))).totalFanIn ≤
       core.totalFanIn + 2 * w := by
-  change (((eqBlockCircuit target).comp (Circuit.wiring Threshold.signature castOut)).comp
-      (core.comp (Circuit.wiring Threshold.signature truncWire))).program.cost
-      Threshold.signature.Arity ≤
-    core.program.cost Threshold.signature.Arity + 2 * w
-  rw [Circuit.cost_program_comp, Circuit.cost_program_comp, Circuit.cost_program_comp,
-    Circuit.cost_program_wiring, Circuit.cost_program_wiring]
-  have heq : (eqBlockCircuit target).program.cost Threshold.signature.Arity ≤ 2 * w :=
-    totalFanIn_eqBlockCircuit_le target
+  simp only [Circuit.totalFanIn_comp, Circuit.totalFanIn_wiring, zero_add]
+  have heq := totalFanIn_eqBlockCircuit_le target
   omega
 
 private theorem wrap_iteratedContractCircuit_computes {G : Type*} [Group G] [Fintype G]
@@ -1262,34 +1213,6 @@ theorem TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound
 
 section ParityInstantiation
 
-/-- `Threshold.parityCircuit n` uses at most `n ^ 2 + 2 * n` wires. -/
-theorem Threshold.totalFanIn_parityCircuit_le (n : ℕ) :
-    (Threshold.parityCircuit n).totalFanIn ≤ n ^ 2 + 2 * n := by
-  dsimp only [Threshold.parityCircuit, Circuit.totalFanIn]
-  rw [Circuit.cost_program_comp, Circuit.cost_program_oneGate, Circuit.cost_program_pi]
-  have hterm (j : Fin n) :
-      (Threshold.signedLayerGate n j).program.cost Threshold.signature.Arity ≤ n + 1 := by
-    dsimp only [Threshold.signedLayerGate]
-    rw [Circuit.cost_program_comp, Circuit.cost_program_oneGate]
-    have hneg : (Threshold.negIf (decide (j.val % 2 = 1))).program.cost
-        Threshold.signature.Arity ≤ 1 := by
-      cases decide (j.val % 2 = 1)
-      · change (Circuit.id Threshold.signature 1).program.cost Threshold.signature.Arity ≤ 1
-        simp only [Circuit.id, Circuit.cost_program_wiring, zero_le_one]
-      · change (Circuit.oneGate (σ := Threshold.signature) .not id).program.cost
-            Threshold.signature.Arity ≤ 1
-        rw [Circuit.cost_program_oneGate]
-    change n + (Threshold.negIf (decide (j.val % 2 = 1))).program.cost
-        Threshold.signature.Arity ≤ n + 1
-    omega
-  have hsum : ∑ j : Fin n,
-      (Threshold.signedLayerGate n j).program.cost Threshold.signature.Arity ≤ n * (n + 1) := by
-    refine (sum_le_sum (g := fun _ => n + 1) fun j _ => hterm j).trans_eq ?_
-    rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  change (∑ j : Fin n,
-      (Threshold.signedLayerGate n j).program.cost Threshold.signature.Arity) + n ≤ n ^ 2 + 2 * n
-  nlinarith
-
 private theorem exists_zModTwo_quad_threshold_circuit :
     ∀ᶠ m in atTop, ∃ D : Circuit Threshold.signature m 1,
       D.Computes Threshold.interpretation (single ((groupWordLanguage encZModTwo).slice m)) ∧
@@ -1304,13 +1227,9 @@ private theorem exists_zModTwo_quad_threshold_circuit :
   · have := Threshold.depth_parityCircuit_le (n := m)
     circuit_bound [notG]
   · have hw1 : (notG.comp (Threshold.parityCircuit m)).totalFanIn ≤ 4 * m ^ 2 := by
-      dsimp only [Circuit.totalFanIn]
-      rw [Circuit.cost_program_comp]
-      have hnot : notG.program.cost Threshold.signature.Arity = 1 :=
-        Circuit.cost_program_oneGate (σ := Threshold.signature) .not id Threshold.signature.Arity
+      simp only [Circuit.totalFanIn_comp, notG, Circuit.totalFanIn_oneGate, Threshold.signature,
+        Threshold.Op.arity]
       have hp := Threshold.totalFanIn_parityCircuit_le m
-      change (Threshold.parityCircuit m).totalFanIn + _ ≤ _
-      rw [hnot]
       nlinarith
     exact_mod_cast hw1
 
@@ -1338,11 +1257,8 @@ theorem Threshold.exists_parity_depth_wire_tradeoff :
     rw [congrFun (hDc x) 0, single_apply, slice_groupWordLanguage_encZModTwo, Bool.not_not]
   · circuit_bound [notG]
   · have hnot : (notG.comp D).totalFanIn = D.totalFanIn + 1 := by
-      dsimp only [Circuit.totalFanIn]
-      rw [Circuit.cost_program_comp]
-      have : notG.program.cost Threshold.signature.Arity = 1 :=
-        Circuit.cost_program_oneGate (σ := Threshold.signature) .not id Threshold.signature.Arity
-      rw [this]
+      simp only [Circuit.totalFanIn_comp, notG, Circuit.totalFanIn_oneGate, Threshold.signature,
+        Threshold.Op.arity]
     have h1_le_exp : (1 : ℝ) ≤ (d : ℝ) * (n : ℝ) ^ (1 + 1 / ((2 : ℝ) ^ d - 1)) := by
       have hdR : (1 : ℝ) ≤ d := by exact_mod_cast hd
       have hnR : (1 : ℝ) ≤ n := by exact_mod_cast hn1

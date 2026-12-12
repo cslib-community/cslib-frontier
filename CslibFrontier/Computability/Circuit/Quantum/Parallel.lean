@@ -40,7 +40,8 @@ of qubits `o, …, o + m - 1` (`Cslib.Quantum.GateCode.toPlacedGate?_relabel`,
 * `Cslib.Quantum.Circuit.matrix_mapWires`: the entries of a circuit on part of a register.
 * `Cslib.Quantum.Circuit.matrix_append_mapWires_of_disjoint`: circuits on disjoint parts act
   independently.
-* `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: copies on disjoint parts act independently.
+* `Cslib.Quantum.Circuit.matrix_flatMap_mapWires_indexed`,
+  `Cslib.Quantum.Circuit.matrix_flatMap_mapWires`: copies on disjoint parts act independently.
 * `Cslib.Quantum.PlacedGate.matrix_comm_of_disjoint`,
   `Cslib.Quantum.Circuit.matrix_comm_of_disjoint`: placed gates and circuits on disjoint wires
   commute.
@@ -107,6 +108,24 @@ theorem glue_comp_of_agreeOff {e : ι ↪ Fin N} {y x : Fin N → Bool} (h : Agr
   · obtain ⟨_, rfl⟩ := hj
     simp
   · rw [glue_of_not e _ x (forall_not_of_not_exists hj), h j (forall_not_of_not_exists hj)]
+
+@[simp] theorem glue_self (e : ι ↪ Fin N) (x : Fin N → Bool) :
+    glue e (x ∘ e) x = x :=
+  glue_comp_of_agreeOff (.refl e x)
+
+theorem glue_update_of_not (e : ι ↪ Fin N) (z : ι → Bool) (x : Fin N → Bool) {q : Fin N}
+    (hq : ∀ i, e i ≠ q) (b : Bool) :
+    Function.update (glue e z x) q b = glue e z (Function.update x q b) := by
+  funext j
+  by_cases hj : ∃ i, e i = j
+  · obtain ⟨i, rfl⟩ := hj
+    rw [Function.update_of_ne (hq i), glue_apply_emb, glue_apply_emb]
+  · have hnot := forall_not_of_not_exists hj
+    rw [glue_of_not e _ _ hnot]
+    by_cases hq' : j = q
+    · subst hq'
+      simp
+    · rw [Function.update_of_ne hq', Function.update_of_ne hq', glue_of_not e _ _ hnot]
 
 /-- **Summing over the basis strings that agree with `x` off `e`** is summing over their bits on
 `e`. -/
@@ -211,6 +230,53 @@ theorem Circuit.matrix_mapWires (e : Fin m ↪ Fin N) (C : Circuit m) (y x : Fin
     · refine sum_eq_zero fun z _ => ?_
       split_ifs with h₁ h₂ <;> first | rfl | exact absurd (h₂.trans h₁) hyx
 
+/-- **Circuits on disjoint parts of a register act independently**: placing circuits `C a` on
+pairwise disjoint embeddings `e a` yields the product of their matrix entries when the basis
+strings agree off all parts. -/
+theorem Circuit.matrix_flatMap_mapWires_indexed {α : Type*} (L : List α)
+    (e : α → Fin m ↪ Fin N) (C : α → Circuit m)
+    (hL : L.Pairwise fun a b => ∀ i j, e a i ≠ e b j) (y x : Fin N → Bool) :
+    (Circuit.matrix (L.flatMap fun a => Circuit.mapWires (e a) (C a)) : Matrix _ _ ℂ) y x =
+      if ∀ j, (∀ a ∈ L, ∀ i, e a i ≠ j) → y j = x j then
+        (L.map fun a => (Circuit.matrix (C a) : Matrix _ _ ℂ) (y ∘ e a) (x ∘ e a)).prod
+      else 0 := by
+  induction L generalizing y x with
+  | nil =>
+    simp [OneMemClass.coe_one, Matrix.one_apply, funext_iff]
+  | cons a L ih =>
+    obtain ⟨ha, hL⟩ := List.pairwise_cons.mp hL
+    rw [List.flatMap_cons, matrix_append, Submonoid.coe_mul, Matrix.mul_apply]
+    simp only [ih hL, matrix_mapWires, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
+    -- the only intermediate basis string is `y` on `e a` and `x` elsewhere
+    let z₀ (j : Fin N) : Bool := if ∃ i, e a i = j then y j else x j
+    have hdisj (b : α) (hb : b ∈ L) (i i' : Fin m) : e b i ≠ e a i' :=
+      fun h => ha b hb i' i h.symm
+    rw [sum_eq_single z₀]
+    · have hz₀e : z₀ ∘ e a = y ∘ e a := funext fun i => ite_eq_left ⟨i, rfl⟩
+      have hz₀x : AgreeOff (e a) z₀ x := fun j hj => ite_eq_right (by simpa using hj)
+      have hcond : (∀ j, (∀ b ∈ L, ∀ i, e b i ≠ j) → y j = z₀ j) ↔
+          ∀ j, (∀ b ∈ a :: L, ∀ i, e b i ≠ j) → y j = x j :=
+        ⟨fun h j hj => (h j fun b hb => hj b (List.mem_cons_of_mem _ hb)).trans
+            (ite_eq_right fun ⟨i, hi⟩ => hj a List.mem_cons_self i hi),
+          fun h j hj => by
+            by_cases hj' : ∃ i, e a i = j
+            · exact (ite_eq_left hj').symm
+            · exact (h j (List.forall_mem_cons.mpr ⟨forall_not_of_not_exists hj', hj⟩)).trans
+                (ite_eq_right hj').symm⟩
+      simp only [hz₀x, true_and, hcond, hz₀e, List.map_cons, List.prod_cons]
+      split_ifs
+      · have hz₀L (b : α) (hb : b ∈ L) : z₀ ∘ e b = x ∘ e b :=
+          funext fun i => ite_eq_right fun ⟨i', hi'⟩ => hdisj b hb i i' hi'.symm
+        rw [List.map_congr_left fun b hb => by rw [hz₀L b hb], mul_comm]
+      · rfl
+    · intro z _ hz
+      refine ite_eq_right fun ⟨h₁, h₂⟩ => hz (funext fun j => ?_)
+      by_cases hj : ∃ i, e a i = j
+      · obtain ⟨i, rfl⟩ := hj
+        exact (h₂ (e a i) fun b hb i' => hdisj b hb i' i).symm.trans (ite_eq_left ⟨i, rfl⟩).symm
+      · exact (h₁ j (forall_not_of_not_exists hj)).trans (ite_eq_right hj).symm
+    · exact fun h => absurd (mem_univ _) h
+
 /-- **Copies of a circuit on disjoint parts of a register act independently**: an entry of the
 whole is the product of the entries of the copies, when the basis strings agree off all parts. -/
 theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin N))
@@ -218,43 +284,8 @@ theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin
     (Circuit.matrix (L.flatMap (Circuit.mapWires · C)) : Matrix _ _ ℂ) y x =
       if ∀ j, (∀ e ∈ L, ∀ i, e i ≠ j) → y j = x j then
         (L.map fun e : Fin m ↪ Fin N => (Circuit.matrix C : Matrix _ _ ℂ) (y ∘ ⇑e) (x ∘ ⇑e)).prod
-      else 0 := by
-  induction L generalizing y x with
-  | nil =>
-    simp [OneMemClass.coe_one, Matrix.one_apply, funext_iff]
-  | cons e L ih =>
-    obtain ⟨he, hL⟩ := List.pairwise_cons.mp hL
-    rw [List.flatMap_cons, matrix_append, Submonoid.coe_mul, Matrix.mul_apply]
-    simp only [ih hL, matrix_mapWires, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
-    -- the only intermediate basis string is `y` on `e` and `x` elsewhere
-    let z₀ (j : Fin N) : Bool := if ∃ i, e i = j then y j else x j
-    have hdisj (e' : Fin m ↪ Fin N) (he' : e' ∈ L) (i i' : Fin m) : e' i ≠ e i' :=
-      fun h => he e' he' i' i h.symm
-    rw [sum_eq_single z₀]
-    · have hz₀e : z₀ ∘ e = y ∘ e := funext fun i => ite_eq_left ⟨i, rfl⟩
-      have hz₀x : AgreeOff e z₀ x := fun j hj => ite_eq_right (by simpa using hj)
-      have hcond : (∀ j, (∀ e' ∈ L, ∀ i, e' i ≠ j) → y j = z₀ j) ↔
-          ∀ j, (∀ e' ∈ e :: L, ∀ i, e' i ≠ j) → y j = x j :=
-        ⟨fun h j hj => (h j fun e' he' => hj e' (List.mem_cons_of_mem _ he')).trans
-            (ite_eq_right fun ⟨i, hi⟩ => hj e List.mem_cons_self i hi),
-          fun h j hj => by
-            by_cases hj' : ∃ i, e i = j
-            · exact (ite_eq_left hj').symm
-            · exact (h j (List.forall_mem_cons.mpr ⟨forall_not_of_not_exists hj', hj⟩)).trans
-                (ite_eq_right hj').symm⟩
-      simp only [hz₀x, true_and, hcond, hz₀e, List.map_cons, List.prod_cons]
-      split_ifs
-      · have hz₀L (e' : Fin m ↪ Fin N) (he' : e' ∈ L) : z₀ ∘ e' = x ∘ e' :=
-          funext fun i => ite_eq_right fun ⟨i', hi'⟩ => hdisj e' he' i i' hi'.symm
-        rw [List.map_congr_left fun e' he' => by rw [hz₀L e' he'], mul_comm]
-      · rfl
-    · intro z _ hz
-      refine ite_eq_right fun ⟨h₁, h₂⟩ => hz (funext fun j => ?_)
-      by_cases hj : ∃ i, e i = j
-      · obtain ⟨i, rfl⟩ := hj
-        exact (h₂ (e i) fun e' he' i' => hdisj e' he' i' i).symm.trans (ite_eq_left ⟨i, rfl⟩).symm
-      · exact (h₁ j (forall_not_of_not_exists hj)).trans (ite_eq_right hj).symm
-    · exact fun h => absurd (mem_univ _) h
+      else 0 :=
+  by convert Circuit.matrix_flatMap_mapWires_indexed L (fun e => e) (fun _ => C) hL y x
 
 /-- **Circuits on disjoint parts of a register act independently**: an entry of
 `Circuit.mapWires e₁ C₁ ++ Circuit.mapWires e₂ C₂` is the product of the entries of `C₁` on `e₁`
@@ -398,6 +429,15 @@ def GateCode.shift (o : ℕ) (g : GateCode) : GateCode := g.relabel (· + o)
   rcases g with ⟨h, t, cs⟩
   simp [GateCode.shift, GateCode.relabel]
 
+@[simp] theorem GateCode.qubits_relabel (ρ : ℕ → ℕ) (g : GateCode) :
+    (g.relabel ρ).qubits = g.qubits.map ρ := by
+  rcases g with ⟨_, _, _⟩
+  rfl
+
+@[simp] theorem GateCode.qubits_shift (o : ℕ) (g : GateCode) :
+    (g.shift o).qubits = g.qubits.map (· + o) :=
+  GateCode.qubits_relabel (· + o) g
+
 /-- The block of qubits `o, …, o + m - 1` of an `N`-qubit register. -/
 def blockEmb (o : ℕ) (h : o + m ≤ N) : Fin m ↪ Fin N :=
   ⟨fun i => ⟨i + o, by omega⟩, fun i j hij => Fin.ext (by simpa using congrArg Fin.val hij)⟩
@@ -496,25 +536,30 @@ theorem GateCode.toPlacedGate?_shift {o : ℕ} (h : o + m ≤ N) {g : GateCode}
     toPlacedGate? N (g.shift o) = (toPlacedGate? m g).map (PlacedGate.mapWires (blockEmb o h)) :=
   toPlacedGate?_relabel (blockEmb o h) (· + o) (fun _ => rfl) hg
 
+/-- Relabelling a well-formed gate code by a function that maps its wires injectively into
+`0, …, N - 1` produces a well-formed gate code on `N` qubits. -/
+theorem GateCode.WellFormed.relabel {ρ : ℕ → ℕ} {g : GateCode} (hg : WellFormed m g)
+    (hρ_lt : ∀ q ∈ g.qubits, ρ q < N)
+    (hρ_inj : ∀ q₁ ∈ g.qubits, ∀ q₂ ∈ g.qubits, ρ q₁ = ρ q₂ → q₁ = q₂) :
+    WellFormed N (g.relabel ρ) := by
+  obtain ⟨_ | _, t, cs⟩ := g
+  · obtain ⟨hlen, hnd, _⟩ := hg
+    refine ⟨by simpa [GateCode.relabel] using hlen,
+      by simpa [GateCode.relabel, GateCode.qubits, List.map_cons] using hnd.map_on hρ_inj, ?_⟩
+    intro i hi
+    simp only [List.mem_cons, List.mem_map] at hi
+    rcases hi with rfl | ⟨q, hq, rfl⟩
+    · exact hρ_lt t List.mem_cons_self
+    · exact hρ_lt q (List.mem_cons_of_mem _ hq)
+  · obtain ⟨_, rfl⟩ := hg
+    exact ⟨hρ_lt t List.mem_cons_self, rfl⟩
+
 /-- A well-formed gate code, shifted by `o`, is well formed on a register of at least `o + m`
 qubits. -/
 theorem GateCode.WellFormed.shift {o : ℕ} (h : o + m ≤ N) {g : GateCode} (hg : WellFormed m g) :
-    WellFormed N (g.shift o) := by
-  obtain ⟨_ | _, t, cs⟩ := g
-  · obtain ⟨hlen, hnd, hlt⟩ := hg
-    refine ⟨by simpa [GateCode.shift, GateCode.relabel] using hlen,
-      by simpa [GateCode.shift, GateCode.relabel, List.map_cons] using
-        hnd.map (f := (· + o)) fun _ _ hab => Nat.add_right_cancel hab, ?_⟩
-    dsimp only [GateCode.shift, GateCode.relabel]
-    intro i hi
-    rcases List.mem_cons.mp hi with rfl | hmem
-    · have := hlt t (List.mem_cons_self ..)
-      omega
-    · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hmem
-      have := hlt c (List.mem_cons_of_mem _ hc)
-      omega
-  · obtain ⟨ht, rfl⟩ := hg
-    exact ⟨show t + o < N by omega, rfl⟩
+    WellFormed N (g.shift o) :=
+  hg.relabel (fun _ hq => by have := hg.lt_of_mem_qubits hq; omega)
+    (fun _ _ _ _ hab => Nat.add_right_cancel hab)
 
 /-- **Shifted gate codes denote the circuit on a block**: shifting a well-formed circuit's qubit
 numbers by `o` runs it on the qubits `o, …, o + m - 1`. -/

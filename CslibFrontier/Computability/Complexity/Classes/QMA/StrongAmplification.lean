@@ -1445,12 +1445,6 @@ open QMAStrongAmplify
 
 variable (V : UniformVerifierFamily)
 
-private theorem wellFormed_mono {m W : ℕ} (hmW : m ≤ W) {g : GateCode} (hg : WellFormed m g) :
-    WellFormed W g := by
-  rcases g with ⟨_ | _, t, cs⟩
-  · exact ⟨hg.1, hg.2.1, fun i hi => lt_of_lt_of_le (hg.2.2 i hi) hmW⟩
-  · exact ⟨lt_of_lt_of_le hg.1 hmW, hg.2⟩
-
 /-- **The Marriott–Watrous witness-preserving amplified verifier family**
 ([Marriott, Watrous][MarriottWatrous2005], Theorem 3.3 at the gap `(2 / 3, 1 / 3)`;
 [Watrous][Watrous2008], Section V.3): keeps the **exact same witness length** `V.witnessLength n`
@@ -1479,12 +1473,10 @@ def strongAmplify (r : ℕ → ℕ) (hr : ComputableInPolyTime r encUnary encUna
       · unfold oddStepCodes at hodd
         simp only [List.mem_append, List.mem_singleton, List.mem_reverse] at hodd
         rcases hodd with (hg1 | rfl) | hg2
-        · exact wellFormed_mono (by unfold totalWidth ctrBase recStart; omega)
-            (V.wellFormed n g hg1)
+        · exact (V.wellFormed n g hg1).mono (by unfold totalWidth ctrBase recStart; omega)
         · simp [WellFormed, recStart, totalWidth, ctrBase]
           omega
-        · exact wellFormed_mono (by unfold totalWidth ctrBase recStart; omega)
-            (V.wellFormed n g hg2)
+        · exact (V.wellFormed n g hg2).mono (by unfold totalWidth ctrBase recStart; omega)
       · exact (isClassical_evenStepCodes (by unfold scrStart recStart; omega)
           (by unfold totalWidth ctrBase recStart; omega) g hev).2
     · exact (isClassical_parityCodes (by unfold totalWidth ctrBase recStart; omega) g hpar).2
