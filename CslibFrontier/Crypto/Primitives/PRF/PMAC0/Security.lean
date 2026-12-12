@@ -68,7 +68,7 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
 * `Cslib.Crypto.PRF.pmac0TaggedWordValid`: the domain test for the inner wrapper.
 * `Cslib.Crypto.PRF.pmac0DigestReductionAt`: inner-table simulation at supplied parameters.
 * `Cslib.Crypto.PRF.pmac0DigestReduction`: the security-level specialization.
-* `Cslib.Crypto.PRF.pmac0OuterReductionOn`: outer simulation with an explicit input.
+* `Cslib.Crypto.PRF.pmac0OuterReductionAt`: outer simulation at supplied parameters.
 * `Cslib.Crypto.PRF.pmac0OuterReduction`: the security-level specialization.
 * `Cslib.Crypto.PRF.pmac0RealWordGame`: the real flat-word experiment with three private keys.
 * `Cslib.Crypto.PRF.pmac0ResidueWordValid`: the inner PRF domain of encoded residues.
@@ -93,7 +93,7 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   `Cslib.Crypto.PRF.runState_pmac0DigestReduction`: simulation with shared inner oracle state.
 * `Cslib.Crypto.PRF.run_pmac0OuterReduction`: a shared lazy inner table and capped outer
   replies.
-* `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReductionOn` and
+* `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReductionAt` and
   `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReduction`: at most one outer call per request.
 * `Cslib.Crypto.PRF.isOraclePPTOn_pmac0OuterReductionOn` and
   `Cslib.Crypto.PRF.isOraclePPT_pmac0OuterReduction`: strict oracle PPT with unary width
@@ -112,7 +112,7 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   samples independent uniform inner and outer tables.
 * `Cslib.Crypto.PRF.advantage_prfIdealGame_pmac0OuterReduction_le`: the adaptive collision
   bound when switching to a uniform function on valid messages.
-* `Cslib.Crypto.PRF.advantage_withSetup_prfIdealGame_pmac0OuterReductionOn_le`:
+* `Cslib.Crypto.PRF.advantage_withSetup_prfIdealGame_pmac0OuterReductionAt_le`:
   the expected digest collision bound over sampled public parameters.
 * `Cslib.Crypto.PRF.pmac0Mask_multiQueryGame_le`: the mask collision bound with one sampling
   error.
@@ -521,21 +521,19 @@ private noncomputable def pmac0OuterHandler (p ℓ width digestWidth outWidth : 
     else
       pure ([], cache)
 
-/-- Simulate PMAC0 against the outer challenger using the parameters in the test input.
+/-- Simulate PMAC0 against the outer challenger at the supplied parameters.
 One private cache supplies the lazy inner table. A valid message sends one digest and
 reads the declared prefix of the reply. An invalid message receives the empty word. -/
-noncomputable def pmac0OuterReductionOn {α : Type} (p ℓ width digestWidth outWidth : α → ℕ)
-    (A : α → FunctionOracleComp Unit Bool) (input : α) : FunctionOracleComp Unit Bool :=
+noncomputable def pmac0OuterReductionAt (p ℓ width digestWidth outWidth : ℕ)
+    (A : FunctionOracleComp Unit Bool) : FunctionOracleComp Unit Bool :=
   Prod.fst <$> (OracleComp.interpret (OracleComp.sumHandler
     (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-    (pmac0OuterHandler (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)))
-    (A input)).run []
+    (pmac0OuterHandler p ℓ width digestWidth outWidth)) A).run []
 
 /-- Specialize the PMAC0 outer simulation to parameters scheduled by security level. -/
 noncomputable def pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
     (A : OracleDistinguisher) : OracleDistinguisher :=
-  fun n aux => pmac0OuterReductionOn (fun x => p x.1) (fun x => ℓ x.1) (fun x => width x.1)
-    (fun x => digestWidth x.1) (fun x => outWidth x.1) (fun x => A x.1 x.2) (n, aux)
+  fun n aux => pmac0OuterReductionAt (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) (A n aux)
 
 /-- Run the outer reduction against an oracle on digest words. The adversary's valid
 messages share one lazy table of uniform tagged replies. A valid message sends its
@@ -557,7 +555,7 @@ theorem run_pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
       (fun {_} program => program.run oracle) :=
     .mk' (fun a => ProbOracleComp.run_pure a oracle)
       (fun program next => ProbOracleComp.run_bind program next oracle)
-  simp only [pmac0OuterReduction, pmac0OuterReductionOn, ProbOracleComp.run_map]
+  simp only [pmac0OuterReduction, pmac0OuterReductionAt, ProbOracleComp.run_map]
   apply congrArg (Functor.map Prod.fst)
   rw [OracleComp.map_run_interpret hrun, ProbOracleComp.runState]
   congr 2 with q cache
@@ -681,7 +679,9 @@ theorem isOraclePPTOn_pmac0OuterReductionOn {α : Type} {enc : α ↪ List Bool}
     (hdigest : ComputableInPolyTime digestWidth enc encUnary)
     (hout : ComputableInPolyTime outWidth enc encUnary)
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
-    IsOraclePPTOn enc encBool (pmac0OuterReductionOn p ℓ width digestWidth outWidth A) := by
+    IsOraclePPTOn enc encBool (fun input =>
+      pmac0OuterReductionAt (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
+        (A input)) := by
   have hrun := hA.run_interpret_preprocess_open_of_bounded_growth
     (operationEncoding := encFinEnum Unit)
     (handler := fun x req cache => (pmac0OuterHandler (p x) (ℓ x) (width x)
@@ -707,10 +707,9 @@ theorem isOraclePPT_pmac0OuterReduction {p ℓ width digestWidth outWidth : ℕ 
 
 /-- A valid message sends one digest to the outer challenger. Private table draws
 and malformed messages consume no outer calls. -/
-theorem isQueryBounded_pmac0OuterReductionOn {α : Type} (p ℓ width digestWidth outWidth : α → ℕ)
-    {A : α → FunctionOracleComp Unit Bool} {input : α} {Q : ℕ}
-    (hQ : (A input).IsQueryBounded Q) :
-    (pmac0OuterReductionOn p ℓ width digestWidth outWidth A input).IsQueryBounded Q := by
+theorem isQueryBounded_pmac0OuterReductionAt (p ℓ width digestWidth outWidth : ℕ)
+    {A : FunctionOracleComp Unit Bool} {Q : ℕ} (hQ : A.IsQueryBounded Q) :
+    (pmac0OuterReductionAt p ℓ width digestWidth outWidth A).IsQueryBounded Q := by
   refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun req cache => ?_) hQ []
   simp only [pmac0OuterHandler, StateT.run]
   split_ifs
@@ -724,9 +723,7 @@ theorem isQueryBounded_pmac0OuterReduction (p ℓ width digestWidth outWidth : �
     {A : OracleDistinguisher} {n Q : ℕ} {aux : List Bool}
     (hQ : (A n aux).IsQueryBounded Q) :
     (pmac0OuterReduction p ℓ width digestWidth outWidth A n aux).IsQueryBounded Q :=
-  isQueryBounded_pmac0OuterReductionOn (fun x : ℕ × List Bool => p x.1)
-    (fun x => ℓ x.1) (fun x => width x.1) (fun x => digestWidth x.1) (fun x => outWidth x.1)
-    (A := fun x => A x.1 x.2) (input := (n, aux)) hQ
+  isQueryBounded_pmac0OuterReductionAt (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) hQ
 
 end
 
@@ -1001,11 +998,12 @@ theorem withSetup_idealInner_eq_realOuter {α : Type}
         (n, [])) =
     Game.withSetup setup (fun input =>
       prfRealGame (fun _ => digestWidth input) outer
-        (fun _ _ => pmac0OuterReductionOn p ℓ width digestWidth outWidth A input) n) := by
+        (fun _ _ => pmac0OuterReductionAt (p input) (ℓ input) (width input) (digestWidth input)
+          (outWidth input) (A input)) n) := by
   unfold Game.withSetup
   refine PMF.bind_congr_on_support _ _ _ fun input _ => ?_
   simpa only [ProbComp.eval_map, hashThenPRFWordIdealRun, prfRealGame, pmac0DigestReduction,
-    pmac0OuterReduction, pmac0OuterReductionOn] using
+    pmac0OuterReduction] using
     (eval_prfRealGame_pmac0OuterReduction (fun _ => p input) (fun _ => ℓ input)
       (fun _ => width input) (fun _ => digestWidth input) (fun _ => outWidth input)
       outer (fun _ _ => A input) n).symm
@@ -1086,14 +1084,15 @@ theorem advantage_prfIdealGame_pmac0OuterReduction_le (p ℓ width digestWidth o
 the descriptor's unordered-pair term divided by its digest range size. Both games
 pass the same sampled descriptor to the test. The query bound may depend on that
 descriptor and is required on the support of the setup law. -/
-theorem advantage_withSetup_prfIdealGame_pmac0OuterReductionOn_le {α : Type}
+theorem advantage_withSetup_prfIdealGame_pmac0OuterReductionAt_le {α : Type}
     (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth Q : α → ℕ)
     (A : α → FunctionOracleComp Unit Bool)
     (hQ : ∀ input ∈ setup.support, (A input).IsQueryBounded (Q input)) :
     (Game.advantage
       (Game.withSetup setup (fun input =>
         prfIdealGame (fun _ => digestWidth input) (fun _ => outWidth input)
-          (fun _ _ => pmac0OuterReductionOn p ℓ width digestWidth outWidth A input) n))
+          (fun _ _ => pmac0OuterReductionAt (p input) (ℓ input) (width input) (digestWidth input)
+            (outWidth input) (A input)) n))
       (Game.withSetup setup (fun input =>
         Prod.fst <$> hashThenPRFWordIdealRun (fun _ => outWidth input)
           (fun _ => pmac0MessageWordValid (p input) (ℓ input) (width input))
@@ -1103,7 +1102,7 @@ theorem advantage_withSetup_prfIdealGame_pmac0OuterReductionOn_le {α : Type}
   unfold Game.withSetup
   refine (Game.coe_advantage_bind_le_tsum setup _ _).trans ?_
   refine Probability.PMF.tsum_mul_mono_support setup fun input hinput => ?_
-  simpa only [ProbComp.eval_map, prfIdealGame, pmac0OuterReduction, pmac0OuterReductionOn] using
+  simpa only [ProbComp.eval_map, prfIdealGame, pmac0OuterReduction] using
     advantage_prfIdealGame_pmac0OuterReduction_le (fun _ => p input) (fun _ => ℓ input)
       (fun _ => width input) (fun _ => digestWidth input) (fun _ => outWidth input)
       (fun _ _ => A input) n (Q input) (hQ input hinput)
