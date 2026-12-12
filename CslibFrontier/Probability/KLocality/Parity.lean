@@ -7,20 +7,20 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.Exposure
 public import CslibFrontier.Foundations.Data.BitString.Parity
+public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.KLocality.Energy
-import Mathlib.Algebra.BigOperators.Pi
+import CslibFrontier.Probability.KLocality.Exposure
 
 /-!
 # Sharp localization budgets for parity and Hamming thresholds
 
 A proper support containing an entire parity class forces a nonzero Fourier
-coefficient in any nonnegative polynomial exposing it. For an even order
-`k = 2q > 0`, the resulting bound is attained for two different uniform laws.
+coefficient in any nonnegative polynomial exposing it. For every even order
+`k = 2q`, the resulting bound is attained for two different uniform laws.
 
 * Translate the desired parity class to odd Hamming weights. A hidden string
   names a block of `q` odd layers. A product of `q` squares selects the block.
@@ -33,12 +33,20 @@ so the uniform law on the zeros projects to the required uniform law.
 
 ## Main results
 
-* `localizationComplexity_parity_lower` also applies to nonuniform laws with extra atoms.
-* `localizationComplexity_uniform_parity_le_iff` gives the exact budget for either parity.
-* `localizationComplexity_uniform_threshold_le_iff` covers clauses and majority.
+* `Cslib.BitString.localizationComplexity_parity_lower` also applies to nonuniform laws with
+  extra atoms.
+* `Cslib.BitString.localizationComplexity_uniform_parity_le_iff` gives the exact budget for
+  either parity.
+* `Cslib.BitString.localizationComplexity_uniform_threshold_le_iff` covers clauses and majority.
 
-See the parity bounds of [Schlesinger and Grochow][SchlesingerGrochow2026].
-Translating to odd layers avoids an extra layer when the number of bits is even.
+## References
+
+* [Schlesinger and Grochow][SchlesingerGrochow2026], Proposition `prop:parity`
+  (lines 3299–3386 of `main.tex` at revision `692eb639f66fabe12b3fac5b697db8b930d4a225`),
+  parity localization complexity bounds (exact at order `2`, two-sided at general even order).
+  Translating to odd layers here sharpens the general even-`2q` parity bound to an exact
+  characterization; the subcube lower bound and Hamming threshold theorem are original
+  extensions beyond `prop:parity`.
 -/
 
 public section
@@ -208,13 +216,21 @@ private theorem block_upper (hA : A.Nonempty) (s : Finset ι) (y : ι → Bool)
   rw [hw, hz, ha]
   rfl
 
-/-- **Sharp parity budget.** A uniform parity constraint on a nonempty set `s` of
+/-- **Sharp parity budget.** A uniform parity constraint on a set `s` of
 visible coordinates admits an order-`2q` lift with at most `m` hidden bits exactly
 when the `2 ^ m` hidden strings can cover its `s.card` coordinates at rate `2q`. -/
 theorem localizationComplexity_uniform_parity_le_iff (hA : A.Nonempty)
-    (hs : s.Nonempty) (ha : ∀ x, x ∈ A ↔ parityOn s x = b) (hq : 0 < q) :
+    (ha : ∀ x, x ∈ A ↔ parityOn s x = b) :
     localizationComplexity (2 * q) (uniformOfFinset A hA) ≤ m ↔ s.card ≤ 2 * q * 2 ^ m := by
   classical
+  rcases s.eq_empty_or_nonempty with rfl | hs
+  · have hb : b = false :=
+      ((parityOn_empty _).symm.trans ((ha hA.choose).mp hA.choose_spec)).symm
+    subst hb
+    have hloc : IsKLocal (2 * q) (uniformOfFinset A hA) :=
+      isKLocal_uniformOfFinset_of_energy A hA (Submodule.zero_mem _) (fun _ => le_rfl) fun x => by
+        simp [ha]
+    simp [localizationComplexity_eq_zero_iff.mpr hloc]
   let a := hA.choose
   have ha' : a ∈ A := hA.choose_spec
   obtain ⟨i, hi⟩ := hs
@@ -230,6 +246,10 @@ theorem localizationComplexity_uniform_parity_le_iff (hA : A.Nonempty)
     rw [hy] at he
     simp at he
   intro hcap
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · have := Finset.card_pos.mpr ⟨i, hi⟩
+    rw [Nat.mul_zero, Nat.zero_mul] at hcap
+    omega
   apply block_upper hA s y hq 0 0 (by decide) hcap
   intro x
   have he : mismatchCount s y x % 2 = 1 ↔ parityOn s x = b := by
@@ -246,14 +266,13 @@ at `t = 0` and strict majority at `t = s.card / 2`. The cost depends only on the
 number `s.card - t` of accepted layers, even with additional free visible bits. -/
 theorem localizationComplexity_uniform_threshold_le_iff (hA : A.Nonempty)
     (s : Finset ι) (y : ι → Bool) (t : ℕ)
-    (ha : ∀ x, x ∈ A ↔ t < (s.filter fun i => x i ≠ y i).card) (hq : 0 < q) :
+    (ha : ∀ x, x ∈ A ↔ t < (s.filter fun i => x i ≠ y i).card) :
     localizationComplexity (2 * q) (uniformOfFinset A hA) ≤ m ↔ s.card - t ≤ 2 * q * 2 ^ m := by
   classical
+  have hts : t < s.card :=
+    ((ha hA.choose).mp hA.choose_spec).trans_le (Finset.card_filter_le _ _)
   constructor
-  · let z := hA.choose
-    have hz : z ∈ A := hA.choose_spec
-    obtain ⟨T, hT, ht⟩ := Finset.exists_subset_card_eq
-      (((ha z).mp hz).le.trans (Finset.card_filter_le _ _))
+  · obtain ⟨T, hT, ht⟩ := Finset.exists_subset_card_eq hts.le
     let a (i) := if i ∈ T then !(y i) else y i
     rw [← ht, ← Finset.card_sdiff_of_subset hT]
     apply localizationComplexity_parity_lower (b := !(parityOn (s \ T) y)) (a := a)
@@ -285,6 +304,9 @@ theorem localizationComplexity_uniform_threshold_le_iff (hA : A.Nonempty)
     rw [heq] at hp
     simp at hp
   intro hcap
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · rw [Nat.mul_zero, Nat.zero_mul] at hcap
+    omega
   apply block_upper hA s y hq t 1 le_rfl hcap
   intro x
   have hbit (u v : Bool) : u + v = true ↔ u ≠ v := by cases u <;> cases v <;> decide
