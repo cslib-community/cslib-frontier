@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
 public import Mathlib.NumberTheory.LSeries.DirichletContinuation
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.MeasureTheory.Function.Floor
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
@@ -591,13 +592,6 @@ end EulerMaclaurinContinuation
 
 section StripBounds
 
-/-- For every `y ≥ 3`, `1 < Real.log y`. -/
-public theorem one_lt_log_of_three_le {y : ℝ} (hy : 3 ≤ y) : 1 < Real.log y := by
-  have h3 := Real.log_lt_log (Real.exp_pos 1)
-    (lt_trans Real.exp_one_lt_d9 (by norm_num : _ < (3 : ℝ)))
-  rw [Real.log_exp] at h3
-  exact lt_of_lt_of_le h3 (Real.log_le_log (by norm_num) hy)
-
 private lemma exp_half_le_two : Real.exp (1 / 2 : ℝ) ≤ 2 := by
   have hsq : Real.exp (1 / 2 : ℝ) ^ 2 ≤ 2 ^ 2 := by
     rw [← Real.exp_natCast_mul]
@@ -610,7 +604,7 @@ private lemma rpow_one_sub_re_le_two {N : ℕ} (hN : 1 ≤ N) {t σ : ℝ}
     (N : ℝ) ^ (1 - σ) ≤ 2 := by
   have hN1 : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
   have hN0 : (0 : ℝ) < (N : ℝ) := lt_of_lt_of_le zero_lt_one hN1
-  have hlogt : 1 < Real.log |t| := one_lt_log_of_three_le ht
+  have hlogt : 1 < Real.log |t| := Cslib.ForMathlib.Real.one_lt_log_of_three_le ht
   rw [Real.rpow_def_of_pos hN0]
   refine le_trans (Real.exp_le_exp.mpr ?_) exp_half_le_two
   by_cases h1 : σ ≤ 1
@@ -631,7 +625,7 @@ private structure StripGeomBounds (s : ℂ) : Prop where
 private lemma strip_geom_bounds {s : ℂ} (ht : 3 ≤ |s.im|)
     (hlo : 1 - 1 / (2 * Real.log |s.im|) ≤ s.re) (hhi : s.re ≤ 2) :
     StripGeomBounds s := by
-  have hlogt : 1 < Real.log |s.im| := one_lt_log_of_three_le ht
+  have hlogt : 1 < Real.log |s.im| := Cslib.ForMathlib.Real.one_lt_log_of_three_le ht
   have hdiv : 1 / (2 * Real.log |s.im|) < 1 / 2 :=
     (div_lt_div_iff₀ (by linarith) (by norm_num)).mpr (by linarith)
   have hσ_half : (1 / 2 : ℝ) < s.re := by linarith

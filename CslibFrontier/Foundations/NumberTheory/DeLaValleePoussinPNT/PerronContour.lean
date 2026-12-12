@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
 public import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.EulerMaclaurin
 import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.ZeroFreeRegion
 import Mathlib.NumberTheory.LSeries.Nonvanishing
@@ -649,7 +650,7 @@ private lemma log_max_three_pow_le {y T η : ℝ} (hη0 : 0 < η) (hT : 3 ≤ T)
     (Real.log (max 3 |y|)) ^ 9 ≤ (Real.log T) ^ 9 ∧
       η / (Real.log T) ^ 9 ≤ η / (Real.log (max 3 |y|)) ^ 9 := by
   have hlog_pos : 0 < Real.log (max 3 |y|) :=
-    lt_trans zero_lt_one (one_lt_log_of_three_le (le_max_left 3 |y|))
+    lt_trans zero_lt_one (Cslib.ForMathlib.Real.one_lt_log_of_three_le (le_max_left 3 |y|))
   have hpow_le : (Real.log (max 3 |y|)) ^ 9 ≤ (Real.log T) ^ 9 :=
     pow_le_pow_left₀ (le_of_lt hlog_pos)
       (Real.log_le_log (by positivity) (max_le hT hy)) 9
@@ -712,7 +713,8 @@ private lemma differentiableOn_perronIntegrand {x σ c T : ℝ} (hx : 0 < x)
     DifferentiableOn ℂ (perronIntegrand x) (Set.uIcc σ c ×ℂ Set.uIcc (-T) T) := by
   have hη0 := hB.eta_pos
   have hη_half := hB.eta_le_half
-  have hlogT_pow : 1 ≤ (Real.log T) ^ 9 := one_le_pow₀ (le_of_lt (one_lt_log_of_three_le hT))
+  have hlogT_pow : 1 ≤ (Real.log T) ^ 9 :=
+    one_le_pow₀ (le_of_lt (Cslib.ForMathlib.Real.one_lt_log_of_three_le hT))
   have hσ_ge_half : (1 / 2 : ℝ) ≤ σ :=
     hσ.symm ▸ by linarith [div_le_self (le_of_lt hη0) hlogT_pow]
   have hxc : (x : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (ne_of_gt hx)

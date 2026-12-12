@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
 public import Mathlib.NumberTheory.LSeries.DirichletContinuation
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.EulerMaclaurin
 import Mathlib.NumberTheory.LSeries.Nonvanishing
 
@@ -110,7 +111,7 @@ private lemma norm_riemannZeta_add_delta_ge {s : ℂ} (ht : 3 ≤ |s.im|) {δ : 
     (810 : ℝ) ^ (-(1 / 4 : ℝ)) * δ ^ ((3 : ℝ) / 4) * (Real.log |s.im|) ^ (-(1 : ℝ) / 4) ≤
       ‖riemannZeta (1 + (δ : ℂ) + (s.im : ℂ) * I)‖ := by
   set L : ℝ := Real.log |s.im|
-  have hL0 : 0 < L := lt_trans zero_lt_one (one_lt_log_of_three_le ht)
+  have hL0 : 0 < L := lt_trans zero_lt_one (Cslib.ForMathlib.Real.one_lt_log_of_three_le ht)
   set s₁ : ℂ := 1 + (δ : ℂ) + (s.im : ℂ) * I
   have h341 := norm_riemannZeta_three_four_one hδ0 s.im
   have hbd1 : ‖riemannZeta (1 + δ)‖ ≤ 3 / δ := norm_riemannZeta_one_add_le hδ0 (by linarith)
@@ -124,7 +125,7 @@ private lemma norm_riemannZeta_add_delta_ge {s : ℂ} (ht : 3 ≤ |s.im|) {δ : 
       change |2 * s.im| = 2 * |s.im|
       rw [abs_mul, abs_of_pos two_pos]
     have hwt : 3 ≤ |w.im| := hw_im.symm ▸ (by linarith)
-    have hlogw : 1 < Real.log |w.im| := one_lt_log_of_three_le hwt
+    have hlogw : 1 < Real.log |w.im| := Cslib.ForMathlib.Real.one_lt_log_of_three_le hwt
     have hzeta := norm_riemannZeta_le_of_re_ge hwt
       (by
         change 1 - 1 / (2 * Real.log |w.im|) ≤ 1 + δ
@@ -211,7 +212,7 @@ public theorem riemannZeta_ne_zero_of_log_pow_nine_region {s : ℂ} (ht : 3 ≤ 
         (1 / 2) * (810 : ℝ) ^ (-(1 / 4 : ℝ)) * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) /
           (Real.log |s.im|) ^ 7 ≤ ‖riemannZeta s‖) := by
   set L : ℝ := Real.log |s.im|
-  have hL1 : 1 < L := one_lt_log_of_three_le ht
+  have hL1 : 1 < L := Cslib.ForMathlib.Real.one_lt_log_of_three_le ht
   have hL0 : 0 < L := lt_trans zero_lt_one hL1
   set c₁ : ℝ := (810 : ℝ) ^ (-(1 / 4 : ℝ))
   set δ : ℝ := logPowNineZeroFreeConst / L ^ 9
@@ -324,7 +325,7 @@ private lemma exists_compact_box_logDeriv_zetaOne_bound :
   set η : ℝ := min (r / 2) (min (1 / 2) (logPowNineZeroFreeConst / (Real.log 3) ^ 9))
   have hη0 : 0 < η := lt_min (half_pos hr0) (lt_min (by norm_num)
     (div_pos logPowNineZeroFreeConst_pos
-      (pow_pos (lt_trans zero_lt_one (one_lt_log_of_three_le le_rfl)) 9)))
+      (pow_pos (lt_trans zero_lt_one (Cslib.ForMathlib.Real.one_lt_log_of_three_le le_rfl)) 9)))
   have hnz : ∀ s : ℂ, 1 - η ≤ s.re → s.re ≤ 2 → |s.im| ≤ 3 → LFunctionTrivChar₁ 1 s ≠ 0 := by
     intro s hlo _ him
     by_cases h1 : 1 ≤ s.re
@@ -429,7 +430,7 @@ public theorem norm_neg_logDeriv_riemannZeta_le_of_log_pow_nine :
   set C : ℝ := max (68 / c₃) (1 / logPowNineZeroFreeConst + M₀)
   refine ⟨C, lt_of_lt_of_le (div_pos (by norm_num) hc₃) (le_max_left _ _), fun s ht hlo hhi => ?_⟩
   set L : ℝ := Real.log |s.im|
-  have hL1 : 1 < L := one_lt_log_of_three_le ht
+  have hL1 : 1 < L := Cslib.ForMathlib.Real.one_lt_log_of_three_le ht
   have hL0 : 0 < L := lt_trans zero_lt_one hL1
   set δ : ℝ := logPowNineZeroFreeConst / L ^ 9
   by_cases hstrip : s.re ≤ 1 + δ
@@ -503,7 +504,7 @@ public theorem exists_zetaOneLogDerivBound : ∃ η C : ℝ, ZetaOneLogDerivBoun
   obtain ⟨η, M₀, hBox⟩ := exists_compact_box_logDeriv_zetaOne_bound
   obtain ⟨C₁, _, hbd₁⟩ := norm_neg_logDeriv_riemannZeta_le_of_log_pow_nine
   have hlog3_pow : (1 : ℝ) ≤ (Real.log 3) ^ 9 :=
-    one_le_pow₀ (le_of_lt (one_lt_log_of_three_le le_rfl))
+    one_le_pow₀ (le_of_lt (Cslib.ForMathlib.Real.one_lt_log_of_three_le le_rfl))
   have hη_zf : η ≤ logPowNineZeroFreeConst :=
     le_trans (le_trans hBox.eta_le (min_le_right _ _))
       (div_le_self (le_of_lt logPowNineZeroFreeConst_pos) hlog3_pow)
@@ -514,7 +515,7 @@ public theorem exists_zetaOneLogDerivBound : ∃ η C : ℝ, ZetaOneLogDerivBoun
       s ≠ 1 ∧ 1 - logPowNineZeroFreeConst / (Real.log |s.im|) ^ 9 ≤ s.re ∧ 1 < Real.log |s.im| := by
     intro s him hlo
     rw [max_eq_right (le_of_lt him)] at hlo
-    have hL1 : 1 < Real.log |s.im| := one_lt_log_of_three_le (le_of_lt him)
+    have hL1 : 1 < Real.log |s.im| := Cslib.ForMathlib.Real.one_lt_log_of_three_le (le_of_lt him)
     refine ⟨?_, ?_, hL1⟩
     · intro h
       rw [h, Complex.one_im, abs_zero] at him
