@@ -483,6 +483,11 @@ theorem executes_iff_demonicHalts {w v b outVal : ℕ} {p : WordRAM.Program B r}
 @[expose] def ofRData (w : ℕ) (x : Resizable.RData r) : Data Unit r :=
   ⟨x.regs, fun _ => ⟨w, x.frontier, x.mem⟩⟩
 
+/-- Transport `Resizable.RData.Bounded w` across the single-address-space embedding `ofRData`. -/
+theorem ofRData_bounded {w : ℕ} {x : Resizable.RData r} (hx : x.Bounded w) :
+    (ofRData w x).Bounded w :=
+  ⟨hx.regs_fits, fun () => ⟨fun a _ => hx.mem_fits a, fun _ => hx.zero_above⟩⟩
+
 /-- Project `Data Unit r` back to `Cslib.WordRAM.Resizable.RData r`, dropping the address space
 width. -/
 @[expose] def toRData (x : Data Unit r) : Resizable.RData r :=
@@ -508,6 +513,17 @@ width. -/
 @[simp]
 theorem size_liftRCode (c : Resizable.RCode B r) : (liftRCode c).size = c.size := by
   induction c <;> simp_all [liftRCode, Cslib.Program.Code.size]
+
+/-- Translating a structured resizable program preserves whether it reads the CPU register width. -/
+@[simp]
+theorem readsWidth_liftRCode (c : Resizable.RCode B r) :
+    (liftRCode c).ReadsWidth ↔ c.ReadsWidth := by
+  induction c with
+  | op o =>
+    cases o <;> simp [liftRCode, liftResizableOp, liftSingleOp, Code.ReadsWidth, Atom.ReadsWidth,
+      Op.ReadsWidth, Resizable.RCode.ReadsWidth, WordRAM.Op.ReadsWidth]
+  | _ => simp_all [liftRCode, Code.ReadsWidth, Atom.ReadsWidth, Op.ReadsWidth,
+      Resizable.RCode.ReadsWidth, or_and_right, exists_or]
 
 private theorem ofRData_setAddressSpace (w : ℕ) (x : Resizable.RData r) (f : ℕ) (m : ℕ → ℕ) :
     (ofRData w x).setAddressSpace () ⟨w, f, m⟩ = ofRData w ⟨x.regs, m, f⟩ :=

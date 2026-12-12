@@ -143,14 +143,15 @@ theorem sacrificeTau_eq_zero_iff {q : ℕ} [Fact (Nat.Prime q)] {a b c f g h : Z
 
 /-- Single-challenge sacrificing soundness game: samples a uniform challenge `t ← $ᵗ ZMod q` and
 returns `decide (τ = 0)`. -/
-noncomputable def sacrificeCheckGame (q : ℕ) [NeZero q] (a b c f g h : ZMod q) : ProbComp Bool := do
+@[expose] noncomputable def sacrificeCheckGame (q : ℕ) [NeZero q] (a b c f g h : ZMod q) :
+    ProbComp Bool := do
   let t ← $ᵗ ZMod q
   return decide (tau t a b c f g h = 0)
 
 /-- `k`-fold parallel sacrificing game: samples `k` independent uniform challenges
 `t ← $ᵗ (Fin k → ZMod q)` against `k` auxiliary triples `(f j, g j, h j)` and accepts if and
 only if every check passes. -/
-noncomputable def sacrificeBatchCheckGame (q k : ℕ) [NeZero q]
+@[expose] noncomputable def sacrificeBatchCheckGame (q k : ℕ) [NeZero q]
     (a b c : ZMod q) (f g h : Fin k → ZMod q) : ProbComp Bool := do
   let t ← $ᵗ (Fin k → ZMod q)
   return decide (∀ j : Fin k, tau (t j) a b c (f j) (g j) (h j) = 0)
@@ -225,14 +226,14 @@ theorem probability_sacrificeBatchCheckGame_of_invalid {q k : ℕ} [Fact (Nat.Pr
 
 /-- Opened masked pair `(ρ, σ)` produced by sacrificing a uniform pair `(f, g)` against `(a, b)`
 under fixed challenge `t : ZMod q`. -/
-noncomputable def sacrificeOpeningGame (q : ℕ) [NeZero q] (a b t : ZMod q) :
+@[expose] noncomputable def sacrificeOpeningGame (q : ℕ) [NeZero q] (a b t : ZMod q) :
     ProbComp (ZMod q × ZMod q) := do
   let fg ← $ᵗ (ZMod q × ZMod q)
   return (rho t a fg.fst, b - fg.snd)
 
 /-- Full public sacrificing transcript `((ρ, σ), τ)` when `(f, g)` is sampled uniformly from
 `ZMod q × ZMod q` and `h = f * g`. -/
-noncomputable def sacrificeTranscriptGame (q : ℕ) [NeZero q] (a b c t : ZMod q) :
+@[expose] noncomputable def sacrificeTranscriptGame (q : ℕ) [NeZero q] (a b c t : ZMod q) :
     ProbComp ((ZMod q × ZMod q) × ZMod q) := do
   let fg ← $ᵗ (ZMod q × ZMod q)
   let h := fg.fst * fg.snd
@@ -240,7 +241,7 @@ noncomputable def sacrificeTranscriptGame (q : ℕ) [NeZero q] (a b c t : ZMod q
 
 /-- Input-independent simulator for the public sacrificing transcript: samples `(ρ, σ)` uniformly
 from `ZMod q × ZMod q` and outputs `((ρ, σ), 0)` without reading `(a, b, c)` or `t`. -/
-noncomputable def sacrificeTranscriptSim (q : ℕ) [NeZero q] :
+@[expose] noncomputable def sacrificeTranscriptSim (q : ℕ) [NeZero q] :
     ProbComp ((ZMod q × ZMod q) × ZMod q) := do
   let rs ← $ᵗ (ZMod q × ZMod q)
   return (rs, 0)

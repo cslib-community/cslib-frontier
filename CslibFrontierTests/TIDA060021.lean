@@ -94,7 +94,7 @@ sets and the composition are milestone 3 of #9374.
   `1.2–1.5 MHz`.
 
 The bands are checked in rad/s on rational bands slightly wider than the hertz bands
-(`GainBand.toFreqBand`, with `3.1415 < π < 3.1416`), and stated in hertz.
+(`GainBand.toFreqBand`, with `3.1415 < π < 3.142`), and stated in hertz.
 
 Numerically (untrusted; a floating-point sweep, not part of the proof): each bound is within
 0.03 % of the gain's extremum on its widened rad/s band, and within 0.07 % on its hertz band
@@ -232,13 +232,13 @@ Shared with `CslibFrontierTests.TIDA060021Board` and `CslibFrontierTests.TIDA060
 
 /-- An upper decibel level from a squared bound: if `y² ≤ s` and `s / g₀² ≤ 10 ^ (L / 10)`
 (`dbLe`), then `y ≤ 10 ^ (L / 20) g₀`. -/
-theorem le_db_of_sq_le {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : y ^ 2 ≤ s) (hg : 0 < g₀)
+theorem le_db_of_sq_le {y : ℝ} {s g₀ L : ℚ} (hs : y ^ 2 ≤ s) (hg : 0 < g₀)
     (h : dbLe (s / g₀ ^ 2) L = true) : y ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
   have h2 := (dbLe_eq_true_iff.1 h).2
   have hg' : (0 : ℝ) < g₀ := by exact_mod_cast hg
   push_cast at h2
   rw [div_le_iff₀ (by positivity)] at h2
-  refine (pow_le_pow_iff_left₀ hy (by positivity) two_ne_zero).1 ?_
+  refine le_of_sq_le_sq ?_ (by positivity)
   rw [mul_pow, sq_ten_rpow]
   linarith
 
@@ -254,27 +254,24 @@ theorem db_le_of_le_sq {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : (s : ℝ)
   rw [mul_pow, sq_ten_rpow]
   linarith
 
-/-- **An upper decibel level from bands**: if `0 ≤ y f ≤ hi` on every band of a section and every
+/-- **An upper decibel level from bands**: if `y f ≤ hi` on every band of a section and every
 band has `hi² / g₀² ≤ 10 ^ (L / 10)`, then `y ≤ 10 ^ (L / 20) g₀` on the section. The bands need
 not be checked for `y` itself: the cascade client composes them from its stages. -/
-theorem le_db_of_bands {T : List GainBand} {y : ℝ → ℝ} {g₀ L : ℚ} (hy : ∀ f, 0 ≤ y f)
+theorem le_db_of_bands {T : List GainBand} {y : ℝ → ℝ} {g₀ L : ℚ}
     (hT : ∀ b ∈ T, ∀ f, b.Mem f → y f ≤ b.hi) (hc : ∀ b ∈ T, dbLe (b.hi ^ 2 / g₀ ^ 2) L = true)
     (hg : 0 < g₀) {f : ℝ} (hf : ∃ b ∈ T, b.Mem f) : y f ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
   obtain ⟨b, hb, hm⟩ := hf
-  refine le_db_of_sq_le (hy f) ?_ hg (hc b hb)
-  push_cast
-  exact pow_le_pow_left₀ (hy f) (hT b hb f hm) 2
+  exact (hT b hb f hm).trans (le_db_of_sq_le (by push_cast; rfl) hg (hc b hb))
 
 /-- **A lower decibel level from bands**: if `0 ≤ lo ≤ y f` on every band of a section and every
 band has `10 ^ (L / 10) ≤ lo² / g₀²`, then `10 ^ (L / 20) g₀ ≤ y` on the section. -/
-theorem db_le_of_bands {T : List GainBand} {y : ℝ → ℝ} {g₀ L : ℚ} (hy : ∀ f, 0 ≤ y f)
+theorem db_le_of_bands {T : List GainBand} {y : ℝ → ℝ} {g₀ L : ℚ}
     (hT : ∀ b ∈ T, ∀ f, b.Mem f → b.lo ≤ y f) (hlo : ∀ b ∈ T, 0 ≤ b.lo)
     (hc : ∀ b ∈ T, dbGe (b.lo ^ 2 / g₀ ^ 2) L = true) (hg : 0 < g₀) {f : ℝ}
     (hf : ∃ b ∈ T, b.Mem f) : (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ y f := by
   obtain ⟨b, hb, hm⟩ := hf
-  refine db_le_of_le_sq (hy f) ?_ hg (hc b hb)
-  push_cast
-  exact pow_le_pow_left₀ (by exact_mod_cast hlo b hb) (hT b hb f hm) 2
+  exact (db_le_of_le_sq (by exact_mod_cast hlo b hb) (by push_cast; rfl) hg (hc b hb)).trans
+    (hT b hb f hm)
 
 end
 

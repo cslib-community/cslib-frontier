@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
+public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import Mathlib.Data.List.GetD
@@ -43,6 +44,8 @@ gate before converting it, so it runs in polynomial time
 * `Cslib.Quantum.Reversible.isClassical_codes`: the compiled circuit is classical.
 * `Cslib.Quantum.Reversible.readBit_classicalRun_codes`: it computes the wire values of the gate
   list.
+* `Cslib.Quantum.Reversible.readBit_shiftedCodes_outQubit`: shifted reversible evaluation of a
+  typed Boolean circuit preserves outside wires and places each output on its shifted `outQubit`.
 * `Cslib.Quantum.Reversible.computableInPolyTime_codes`: it is compiled in polynomial time.
 -/
 
@@ -65,15 +68,15 @@ def argQubit (z t : ℕ) (args : List ℕ) (i : ℕ) : ℕ :=
 not yet computed arguments from the zero qubit `z`. -/
 def gateCodes (z t : ℕ) (g : Op × List ℕ) : List GateCode :=
   match g.1 with
-  | .const b => if b then [(false, t, [])] else []
-  | .not => [(false, t, [argQubit z t g.2 0]), (false, t, [])]
+  | .const b => if b then [⟨false, t, []⟩] else []
+  | .not => [⟨false, t, [argQubit z t g.2 0]⟩, ⟨false, t, []⟩]
   | .and =>
-    if argQubit z t g.2 0 = argQubit z t g.2 1 then [(false, t, [argQubit z t g.2 0])]
-    else [(false, t, [argQubit z t g.2 0, argQubit z t g.2 1])]
+    if argQubit z t g.2 0 = argQubit z t g.2 1 then [⟨false, t, [argQubit z t g.2 0]⟩]
+    else [⟨false, t, [argQubit z t g.2 0, argQubit z t g.2 1]⟩]
   | .or =>
-    if argQubit z t g.2 0 = argQubit z t g.2 1 then [(false, t, [argQubit z t g.2 0])]
-    else [(false, t, [argQubit z t g.2 0]), (false, t, [argQubit z t g.2 1]),
-      (false, t, [argQubit z t g.2 0, argQubit z t g.2 1])]
+    if argQubit z t g.2 0 = argQubit z t g.2 1 then [⟨false, t, [argQubit z t g.2 0]⟩]
+    else [⟨false, t, [argQubit z t g.2 0]⟩, ⟨false, t, [argQubit z t g.2 1]⟩,
+      ⟨false, t, [argQubit z t g.2 0, argQubit z t g.2 1]⟩]
 
 /-- **The reversible compilation** of a De Morgan gate list on `n` inputs: gate `j` is computed
 onto qubit `n + j`, with `z` the zero qubit. -/
@@ -121,9 +124,9 @@ theorem readBit_argQubit {z t : ℕ} (hz : t ≤ z) {Y : Fin W → Bool} {vals :
 /-- Every gate code of `g` writes qubit `t`: it is a NOT, a CNOT controlled by an argument qubit,
 or a Toffoli gate controlled by two distinct argument qubits. -/
 private theorem forall_mem_gateCodes {z t : ℕ} {g : Op × List ℕ} {P : GateCode → Prop}
-    (hnot : P (false, t, [])) (hcnot : ∀ i, P (false, t, [argQubit z t g.2 i]))
+    (hnot : P ⟨false, t, []⟩) (hcnot : ∀ i, P ⟨false, t, [argQubit z t g.2 i]⟩)
     (htof : argQubit z t g.2 0 ≠ argQubit z t g.2 1 →
-      P (false, t, [argQubit z t g.2 0, argQubit z t g.2 1])) :
+      P ⟨false, t, [argQubit z t g.2 0, argQubit z t g.2 1]⟩) :
     ∀ c ∈ gateCodes z t g, P c := by
   intro c hc
   obtain ⟨op, args⟩ := g
@@ -137,12 +140,12 @@ theorem isClassical_gateCodes {z t : ℕ} (htz : t < z) (hz : z < W) (g : Op × 
   have ht : t < W := htz.trans hz
   have hlt (i : ℕ) : argQubit z t g.2 i < W := by rcases ha i with h | h <;> omega
   have hne (i : ℕ) : t ≠ argQubit z t g.2 i := by rcases ha i with h | h <;> omega
-  have hnot : WellFormed W ((false, t, []) : GateCode) := ⟨by simp, by simp, by simpa using ht⟩
-  have hcnot (i : ℕ) : WellFormed W ((false, t, [argQubit z t g.2 i]) : GateCode) :=
-    ⟨by simp, by simpa using hne i, by simpa [ht] using hlt i⟩
+  have hnot : WellFormed W (⟨false, t, []⟩ : GateCode) := ⟨by simp, by simp, by simpa using ht⟩
+  have hcnot (i : ℕ) : WellFormed W (⟨false, t, [argQubit z t g.2 i]⟩ : GateCode) :=
+    wellFormed_cnot ht (hlt i) (hne i)
   have htof (h : argQubit z t g.2 0 ≠ argQubit z t g.2 1) :
-      WellFormed W ((false, t, [argQubit z t g.2 0, argQubit z t g.2 1]) : GateCode) :=
-    ⟨by simp, by simp [hne 0, hne 1, h], by simp [ht, hlt 0, hlt 1]⟩
+      WellFormed W (⟨false, t, [argQubit z t g.2 0, argQubit z t g.2 1]⟩ : GateCode) :=
+    wellFormed_toffoli ht (hlt 0) (hlt 1) (hne 0) (hne 1) h
   exact forall_mem_gateCodes ⟨rfl, hnot⟩ (fun i => ⟨rfl, hcnot i⟩) fun h => ⟨rfl, htof h⟩
 
 /-- **One compiled gate appends its value**: if the qubits hold the wire values `vals` computed
@@ -154,8 +157,8 @@ theorem readBit_classicalRun_gateCodes {z t : ℕ} (htz : t < z) (hz : z < W)
       (vals ++ [interpretation g.1 fun a => g.2[a.val]?.elim false (vals.getD · false)]).getD p
         false := by
   -- Every code writes `t`, which is not a control of any code since that code is well formed.
-  have hread : ∀ c ∈ gateCodes z t g, ∀ c' ∈ gateCodes z t g, c.2.1 ∉ c'.2.2 := by
-    have ht : ∀ c ∈ gateCodes z t g, c.2.1 = t :=
+  have hread : ∀ c ∈ gateCodes z t g, ∀ c' ∈ gateCodes z t g, c.target ∉ c'.controls := by
+    have ht : ∀ c ∈ gateCodes z t g, c.target = t :=
       forall_mem_gateCodes rfl (fun _ => rfl) fun _ => rfl
     intro c hc c' hc'
     have h := isClassical_gateCodes htz hz g c' hc'
@@ -196,7 +199,7 @@ theorem readBit_classicalRun_gateCodes {z t : ℕ} (htz : t < z) (hz : z < W)
       simp only [gateCodes]
       split_ifs with h
       · simp [interpretation, ← h]
-      · simp only [List.foldl_cons, List.foldl_nil, GateCode.target_mk, GateCode.controls_mk,
+      · simp only [List.foldl_cons, List.foldl_nil,
           List.all_cons, List.all_nil, decide_true, Bool.true_and, Bool.and_true, Bool.false_xor,
           interpretation, Fin.val_zero, Fin.val_one]
         cases readBit Y (argQubit z t args 0) <;> cases readBit Y (argQubit z t args 1) <;> rfl
@@ -223,6 +226,61 @@ theorem readBit_classicalRun_codes {n z : ℕ} {gates : List (Op × List ℕ)}
     rw [codes_append_singleton, classicalRun_append, evalCode_append_singleton]
     exact readBit_classicalRun_gateCodes (by omega) hW (by simp [hxs]) (ih (by omega)) g p
 
+/-- **Shifted reversible evaluation of a typed Boolean circuit**: when `Y₀` holds `w` (padded with
+zeros) on `xB .. xB + inW + C.code.1.length`, running `Reversible.codes` shifted by `xB` preserves
+all wires outside that block and places each Boolean output `j` on
+`xB + Reversible.outQubit (inW + C.code.1.length) (C.code.2.getD j.val 0)`. -/
+theorem readBit_shiftedCodes_outQubit {W xB inW outW : ℕ}
+    (C : Circuits.Circuit Circuits.Boolean.signature inW outW)
+    (hz_le : xB + (inW + C.code.1.length + 1) ≤ W)
+    {w : List Bool} (hw : w.length = inW)
+    {Y₀ : Fin W → Bool}
+    (hblk : ∀ p, xB ≤ p → p < xB + (inW + C.code.1.length + 1) →
+      readBit Y₀ p = w.getD (p - xB) false) :
+    let z := inW + C.code.1.length
+    let Y₁ := classicalRun ((codes inW z C.code.1).map (GateCode.shift xB)) Y₀
+    (∀ p, p < xB ∨ xB + z < p → readBit Y₁ p = readBit Y₀ p) ∧
+      ∀ j : Fin outW,
+        readBit Y₁ (xB + outQubit z (C.code.2.getD j.val 0)) =
+          C.eval Circuits.Boolean.interpretation (fun i => w[i.val]'(by omega)) j := by
+  dsimp only
+  set z := inW + C.code.1.length
+  have hY₁_eq : classicalRun ((codes inW z C.code.1).map (GateCode.shift xB)) Y₀ =
+      glue (blockEmb xB hz_le)
+        (classicalRun (codes inW z C.code.1) (Y₀ ∘ blockEmb xB hz_le)) Y₀ :=
+    classicalRun_map_shift hz_le (isClassical_codes le_rfl (Nat.lt_succ_self z)) Y₀
+  have hY₀_blk (p : ℕ) : readBit (Y₀ ∘ blockEmb xB hz_le) p = w.getD p false := by
+    by_cases hp : p < z + 1
+    · rw [readBit_of_lt _ hp, Function.comp_apply,
+        ← readBit_fin Y₀ (blockEmb xB hz_le ⟨p, hp⟩), blockEmb_apply_val,
+        hblk (p + xB) (by omega) (by omega), Nat.add_sub_cancel_right]
+    · rw [readBit_of_le _ (not_lt.mp hp), List.getD_eq_default w false (by omega)]
+  refine ⟨fun p hp => ?_, fun j => ?_⟩
+  · by_cases hpW : p < W
+    · rw [hY₁_eq, readBit_of_lt _ hpW, glue_blockEmb_apply hz_le]
+      dsimp only
+      rw [dite_eq_right (by omega), ← readBit_of_lt Y₀ hpW]
+    · rw [readBit_of_le _ (not_lt.mp hpW), readBit_of_le _ (not_lt.mp hpW)]
+  · have hout_le : outQubit z (C.code.2.getD j.val 0) ≤ z := Nat.min_le_left _ _
+    rw [hY₁_eq, readBit_of_lt _ (by omega), glue_blockEmb_apply hz_le]
+    dsimp only
+    rw [dite_eq_left (by omega),
+      show (⟨xB + outQubit z (C.code.2.getD j.val 0) - xB, by omega⟩ : Fin (z + 1)) =
+        ⟨outQubit z (C.code.2.getD j.val 0), by omega⟩ from Fin.ext (Nat.add_sub_cancel_left _ _),
+      ← readBit_fin (classicalRun (codes inW z C.code.1) (Y₀ ∘ blockEmb xB hz_le)),
+      readBit_classicalRun_codes le_rfl (Nat.lt_succ_self z) hw hY₀_blk,
+      Circuits.Circuit.eval_eq_evalOutput,
+      show (List.ofFn fun i : Fin inW => w[i.val]'(by omega)) = w from
+        List.ext_getElem (by simp [hw]) fun _ _ _ => by simp]
+    have hj_c2 : C.code.2.getD j.val 0 = (C.outputs j).toNat := by
+      simp [Circuits.Circuit.code, List.getD_eq_getElem?_getD, j.isLt]
+    have hout_z : (C.outputs j).toNat ≤ z := by
+      dsimp only [z]
+      rw [Circuits.Circuit.length_code_fst]
+      exact (C.outputs j).toNat_lt.le
+    dsimp only
+    rw [hj_c2, outQubit, min_eq_right hout_z, Circuits.Boolean.evalOutput]
+
 /-! ### Polynomial time -/
 
 variable {γ : Type} {enc : γ ↪ List Bool}
@@ -230,15 +288,15 @@ variable {γ : Type} {enc : γ ↪ List Bool}
 /-- One gate written with decisions on its operation, for polynomial-time compilation. -/
 private theorem gateCodes_eq (z t : ℕ) (g : Op × List ℕ) :
     gateCodes z t g =
-      if g.1 = .const true then [(false, t, [])]
-      else if g.1 = .not then [(false, t, [argQubit z t g.2 0]), (false, t, [])]
+      if g.1 = .const true then [⟨false, t, []⟩]
+      else if g.1 = .not then [⟨false, t, [argQubit z t g.2 0]⟩, ⟨false, t, []⟩]
       else if g.1 = .and then
-        (if argQubit z t g.2 0 = argQubit z t g.2 1 then [(false, t, [argQubit z t g.2 0])]
-        else [(false, t, [argQubit z t g.2 0, argQubit z t g.2 1])])
+        (if argQubit z t g.2 0 = argQubit z t g.2 1 then [⟨false, t, [argQubit z t g.2 0]⟩]
+        else [⟨false, t, [argQubit z t g.2 0, argQubit z t g.2 1]⟩])
       else if g.1 = .or then
-        (if argQubit z t g.2 0 = argQubit z t g.2 1 then [(false, t, [argQubit z t g.2 0])]
-        else [(false, t, [argQubit z t g.2 0]), (false, t, [argQubit z t g.2 1]),
-          (false, t, [argQubit z t g.2 0, argQubit z t g.2 1])])
+        (if argQubit z t g.2 0 = argQubit z t g.2 1 then [⟨false, t, [argQubit z t g.2 0]⟩]
+        else [⟨false, t, [argQubit z t g.2 0]⟩, ⟨false, t, [argQubit z t g.2 1]⟩,
+          ⟨false, t, [argQubit z t g.2 0, argQubit z t g.2 1]⟩])
       else [] := by
   obtain ⟨op, args⟩ := g
   cases op <;> simp [gateCodes]

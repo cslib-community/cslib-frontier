@@ -78,6 +78,16 @@ theorem aeval_mem_of_mem_supported (hp : p ∈ supported R s) (S : Subalgebra R 
   | add p q hp hq => rw [map_add]; exact S.add_mem hp hq
   | mul_X p i hp => rw [map_mul, aeval_X]; exact S.mul_mem hp (hg _ i.property)
 
+end Supported
+
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+variable {σ R : Type*} [CommSemiring R] {s : Set σ} {p : MvPolynomial σ R}
+
 /-- A partial derivative of a polynomial in the variables of `s` is a polynomial in the variables
 of `s`. -/
 theorem pderiv_mem_supported (hp : p ∈ supported R s) (i : σ) : pderiv i p ∈ supported R s := by
@@ -96,6 +106,18 @@ theorem pderiv_mem_supported (hp : p ∈ supported R s) (i : σ) : pderiv i p �
 theorem pderiv_eq_zero_of_mem_supported {s : Set σ} {p : MvPolynomial σ R}
     (hp : p ∈ supported R s) {v : σ} (hv : v ∉ s) : pderiv v p = 0 :=
   pderiv_eq_zero_of_notMem_vars fun h => hv (mem_supported.1 hp (Finset.mem_coe.2 h))
+
+end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+open Cslib.ForMathlib.MvPolynomial
+
+variable {σ R : Type*} [CommSemiring R]
+
+section Supported
+
+variable {A : Type*} [CommSemiring A] [Algebra R A] {s : Set σ} {p : MvPolynomial σ R}
 
 /-- An iterated partial derivative of a polynomial in the variables of `s` is a polynomial in the
 variables of `s`. -/

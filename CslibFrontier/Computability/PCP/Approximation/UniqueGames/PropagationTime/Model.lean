@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
+public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Defs
 public import CslibFrontier.Computability.WordRAM.ListOutput
+import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Scan
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
@@ -84,21 +85,21 @@ theorem buckets_spec (n : ℕ) (l : List (Edge (α → α))) (hl : ∀ e ∈ l, 
     have ⟨hs, hd⟩ := hl e List.mem_cons_self
     have hset {bs : List (List (Edge (α → α)))} {i u : ℕ} {x} (hi : i < bs.length) :
         (bs.set i x).getD u [] = if u = i then x else bs.getD u [] := by
-      rw [List.getD_eq_getElem?_getD]
       split_ifs with h
-      · rw [h, List.getElem?_set_self hi, Option.getD_some]
-      · rw [List.getElem?_set_ne (Ne.symm h), ← List.getD_eq_getElem?_getD]
+      · rw [h]
+        exact List.getD_set_self hi
+      · exact List.getD_set_ne (Ne.symm h)
     change (insertEdge (buckets n l) e).length = n ∧
       ∀ u, (insertEdge (buckets n l) e).getD u [] = (e :: l).filter (incident u)
     unfold insertEdge
     split_ifs with hsd
     · refine ⟨by rw [List.length_set, hlen], fun u => ?_⟩
-      rw [hset (by rwa [hlen]), hget, hget, List.filter_cons]
+      rw [hset (hlen.symm ▸ hs), hget, hget, List.filter_cons]
       by_cases hu : u = e.src
       · simp [hu, incident]
       · simp [hu, Ne.symm hu, ← hsd, incident]
     · refine ⟨by rw [List.length_set, List.length_set, hlen], fun u => ?_⟩
-      rw [hset (by rwa [List.length_set, hlen]), hset (by rwa [hlen]),
+      rw [hset ((List.length_set.trans hlen).symm ▸ hd), hset (hlen.symm ▸ hs),
         hget, hget, hget, List.filter_cons]
       by_cases hu : u = e.dst
       · simp [hu, incident]
@@ -149,16 +150,6 @@ recorded array length to `0` (`default : Fin L`). -/
   | 1 :: vals => some fun v =>
       if h : vals.getD v 0 < L then ⟨vals.getD v 0, h⟩ else default
   | _ => none
-
-private theorem length_run_table {α : Type} [DecidableEq α] [Inhabited α] (labels : List α)
-    (g : Graph (α → α)) : (run labels g).table.length = slots g := by
-  suffices ∀ (es : List (Edge (α → α))) (S : State α), S.table.length = slots g →
-      (es.foldl (step labels g) S).table.length = slots g from
-    this g.edges (init g) List.length_replicate
-  intro es
-  induction es with
-  | nil => exact fun _ h => h
-  | cons e _ ih => exact fun S hS => ih _ ((length_step labels g S e).trans hS)
 
 /-- `decodeSolution L` recovers `solve (List.finRange L) g` identically on every `v : ℕ`. -/
 theorem decodeSolution_encodeSolution {L : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) :
