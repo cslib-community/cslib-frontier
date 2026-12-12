@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.HandlePool
+public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invariants
+
+import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.HandlePool
 
 /-!
 # Graph-Adjacency Unlinking and Handle Recycling for Dynamic EDCS
@@ -31,10 +33,12 @@ monotonicity, and memory-frame certificate (`exec_unlinkAndFreeGCode`).
 
 ## Implementation notes
 
-The proof reuses the shared edge-operation frame infrastructure (`EdgeFrameRegions`,
-`EdgeOpPreserved`, `exec_storeEdgeArr_step`, `edcs_dl_addrs_ok`) from `EDCS.Core.HandlePool` and
-factors the `PoolInv` and post-invariant assembly into `poolInv_of_unlinkAndFreeG` and
-`unlinkAndFreeG_post_invs`.
+The proof privately imports the shared edge-operation frame infrastructure (`EdgeFrameRegions`,
+`EdgeOpPreserved`, `exec_storeEdgeArr_step`, `edcs_dl_addrs_ok`) from `EDCS.Core.HandlePool`,
+factors the raw Word-RAM trace and list-erasure preservation into private helpers
+(`exec_dlUnlink_edcs`, `pool_list_erase_preserve`, `exec_unlinkAndFreeG_raw`), and assembles
+`PoolInv`, `SubgraphInv`, `MatchInv`, and potential monotonicity inline in
+`exec_unlinkAndFreeGCode`.
 -/
 
 public section
@@ -75,7 +79,7 @@ private def unlinkGCode : Code .standard 48 :=
           (.seq (ram[ rVal ← rVal - rOne ]) (storeHdr sNumG rVal)))))
 
 /-- Unlink edge `rH` (`inH = 0, inM = 0`) from `G`, recycle `rH` onto `freeStack`, and decrement
-`numG` (`≤ 110` insts), preserving `HdrInv`, `PoolInv`, `SubgraphInv`, `MatchInv`, and updating
+`numG` (`≤ 105` steps), preserving `HdrInv`, `PoolInv`, `SubgraphInv`, `MatchInv`, and updating
 `memHandleEdge`, `memGraph`, and `numG` (`- 1`). -/
 def unlinkAndFreeGCode : Code .standard 48 :=
   .seq unlinkGCode freeHandleCode
@@ -106,7 +110,7 @@ private theorem exec_dlUnlink_edcs {P : Params}
       (∀ a, a ≠ hBase + v → (∀ k ∈ pre, a ≠ nBase + k) → (∀ k ∈ suf, a ≠ pBase + k) →
         y.mem a = x.mem a) ∧
       (∀ a, a ≠ hBase + v → ¬(pBase ≤ a ∧ a < nBase + P.maxEdges) → y.mem a = x.mem a) := by
-  obtain ⟨hmem, _⟩ := edcs_dl_addrs_ok hhdr hw hp1_lo hp1_hi hp1_val hp2_lo hp2_hi hp2_val
+  have hmem := edcs_dl_addrs_ok hhdr hw hp1_lo hp1_hi hp1_val hp2_lo hp2_hi hp2_val
     hp3_lo hp3_hi hp3_val hp_lo hpn_le hnh_le hh_hi
   obtain ⟨y, e, by_, rry, hdl', fm⟩ := exec_dlUnlinkCode hv_ne hb h0 h1 hv_reg
     hh_reg hv_lt hmem hxs_lt hdl
@@ -209,7 +213,7 @@ private theorem exec_unlinkAndFreeG_raw {P : Params} {w base : ℕ} (hw : Fits w
     (hdlR : DLChain (x.mem (aHeadR P base + v.val))
       (fun k => x.mem (aPrevR P base + k)) (fun k => x.mem (aNextR P base + k))
       (preR ++ h.val :: sufR))
-    (hng_pos : 1 ≤ x.mem (base + sNumG)) (hng_le : x.mem (base + sNumG) ≤ P.maxEdges)
+    (hng_le : x.mem (base + sNumG) ≤ P.maxEdges)
     (hft_lt : x.mem (base + sFreeTop) < P.maxEdges) :
     ∃ y : Data 48, ExecWithin w unlinkAndFreeGCode x y 105 ∧
       (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → y.regs i = x.regs i) ∧
@@ -388,8 +392,6 @@ theorem exec_unlinkAndFreeGCode {P : Params} {w base : ℕ} (hw : Fits w (P.word
     lt_of_injOn_range_not_mem hh_lt_bump hp.freeStack_lt hp.freeStack_nodup hnot_fs
   have hft_lt : x.mem (base + sFreeTop) < P.maxEdges := lt_of_lt_of_le hft_lt_bump hp.bump_le
   have hft_lt9 : x.mem (base + 9) < P.maxEdges := hft_lt
-  have hng_pos : 1 ≤ x.mem (base + sNumG) :=
-    hp.numG_eq ▸ Finset.card_pos.mpr ⟨h, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hal_h⟩⟩
   have hng_le : x.mem (base + sNumG) ≤ P.maxEdges := by
     rw [hp.numG_eq]
     simpa using Finset.card_le_univ
@@ -409,7 +411,7 @@ theorem exec_unlinkAndFreeGCode {P : Params} {w base : ℕ} (hw : Fits w (P.word
   -- Phase 2: Execute `unlinkAndFreeGCode` and build the memory frame decomposition.
   obtain ⟨y, he_exec, hrry, hy_al0, hy_ng, hy_fs, hy_ft, hdlL_y, hdlR_y, fmy⟩ :=
     exec_unlinkAndFreeG_raw hw hb h0 h1 rh hu hv hhdr hxsL_lt (hxsL_eq ▸ hdlL)
-      hxsR_lt (hxsR_eq ▸ hdlR) hng_pos hng_le hft_lt
+      hxsR_lt (hxsR_eq ▸ hdlR) hng_le hft_lt
   have hframe_all : ∀ a, a ≠ base + sFreeTop → a ≠ base + sNumG → a ≠ aAlive P base + h.val →
       a ≠ aFreeStack P base + x.mem (base + sFreeTop) →
       ¬(aPrevL P base ≤ a ∧ a < aPosHL P base) →

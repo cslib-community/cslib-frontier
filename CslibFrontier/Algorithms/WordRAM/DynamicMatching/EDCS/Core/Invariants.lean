@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.MaxFlow.EDCS
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Spec
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Layout
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Primitives

@@ -38,14 +38,16 @@ with two reusable Word-RAM data-structure primitives shared by `EDCS.Core` and `
   bound for duplicate-free bounded arrays omitting an element.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.sum_update_inc_sq`, `sum_update_dec_sq`,
   `sum_update_at`: exact finite-sum update identities used in potential accounting.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.ActInv.cnt_lt_of_pos_zero`: strict capacity bound
+  for an inactive vertex in an `ActInv` list.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_pushStackCode`, `exec_actAddCode`,
   `exec_actRemCode`: `Basis.standard` Word-RAM execution and invariant-preservation certificates.
 
 ## Implementation notes
 
-Pure invariant-preservation steps (`StackInv.push`, `ActInv.append`, `ActInv.swapRemove`) are
-factored out as private helpers so the Word-RAM execution certificates separate instruction
-threading from combinatorial set/bijection maintenance.
+The capacity-bound helper `StackInv.len_lt_of_flag_zero` stays private to this module, while
+`exec_pushStackCode`, `exec_actAddCode`, and `exec_actRemCode` thread the Word-RAM micro-steps from
+`EDCS.Core.Layout` and re-establish `StackInv` and `ActInv` inline.
 -/
 
 public section
@@ -466,21 +468,15 @@ theorem exec_actRemCode {w base actPtr posPtr cntSlot cap v aBase pBase : ℕ}
         y.mem a = x.mem a) := by
   obtain ⟨hact_fit, hpos_fit, hcnt_fit⟩ := hfit_slots
   obtain ⟨ha_fit, hp_fit⟩ := hfit_arr
-  have hv_ptr : vReg ≠ rPtr := match hv_ne with | ⟨h, _⟩ => h
-  have hv_val : vReg ≠ rVal := match hv_ne with | ⟨_, h, _⟩ => h
-  have hv_val2 : vReg ≠ rVal2 := match hv_ne with | ⟨_, _, h, _⟩ => h
-  have hv_val3 : vReg ≠ rVal3 := match hv_ne with | ⟨_, _, _, h, _⟩ => h
+  obtain ⟨hv_ptr, hv_val, hv_val2, hv_val3, -, -, -⟩ := hv_ne
   obtain ⟨posV, hposV_lt, hposV_eq, hactV_eq⟩ := (ha_old.pos_valid v hv_lt).2 (by simp)
   have hcnt_pos : 1 ≤ x.mem (base + cntSlot) := by omega
   have hcnt_le : x.mem (base + cntSlot) ≤ cap := ha_old.cnt_le
   set lastIdx := x.mem (base + cntSlot) - 1 with hlastIdx_def
   have hlastIdx_lt : lastIdx < cap := by omega
-  have hlast_valid := ha_old.act_valid lastIdx (by omega)
+  obtain ⟨hlastV_lt, hlastV_pos, hlastV_deg⟩ := ha_old.act_valid lastIdx (by omega)
   set lastV := x.mem (aBase + lastIdx) with hlastV_def
-  have hlastV_lt : lastV < cap := match hlast_valid with | ⟨h, _⟩ => h
-  have hlastV_pos : x.mem (pBase + lastV) = lastIdx + 1 := match hlast_valid with | ⟨_, h, _⟩ => h
-  have hlastV_deg : 0 < (if lastV = v then 1 else deg lastV) :=
-    match hlast_valid with | ⟨_, _, h⟩ => h
+  obtain ⟨-, -, -, -, hcnt_act_ne, hcnt_pos_ne⟩ := hdisj_ptrs lastIdx hlastIdx_lt
   -- Phase 1: Decrement `cnt`, read `lastV = act[cnt - 1]` and `posV + 1 = pos[v]`.
   obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadHdr_step (w := w) (base := base)
     (slot := cntSlot) (dst := rVal) (by decide) hb hcnt_fit
@@ -489,8 +485,7 @@ theorem exec_actRemCode {w base actPtr posPtr cntSlot cap v aBase pBase : ℕ}
     (base := base) (slot := cntSlot) (v := x.mem (base + cntSlot)) (dst := rVal) (src := rVal)
     (by decide) (by decide) b1 rv1 h1_1 (ha_fit.of_le (by omega)) hcnt_fit
   have hab3 : x3.mem (base + actPtr) = aBase :=
-    (fm3 _ (match hdisj_ptrs lastIdx hlastIdx_lt with | ⟨_, _, _, _, h, _⟩ => h.symm)).trans
-      ((congrFun m1 _).trans hact_base)
+    (fm3 _ hcnt_act_ne.symm).trans ((congrFun m1 _).trans hact_base)
   obtain ⟨x4, e4, m4, b4, rv4, rr4⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := actPtr) (idxVal := lastIdx) (dst := rVal2) (idx := rVal)
     (by decide) (by decide) b3 hrv3 hact_fit (by rw [hab3]; exact ha_fit.of_le (by omega))
@@ -499,9 +494,7 @@ theorem exec_actRemCode {w base actPtr posPtr cntSlot cap v aBase pBase : ℕ}
     (rr4 vReg hv_ptr hv_val2).trans
       ((rr23 vReg hv_ptr hv_val).trans ((rr1 vReg hv_ptr hv_val).trans hv_reg))
   have hpb4 : x4.mem (base + posPtr) = pBase :=
-    (congrFun m4 _).trans
-      ((fm3 _ (match hdisj_ptrs lastIdx hlastIdx_lt with | ⟨_, _, _, _, _, h⟩ => h.symm)).trans
-        ((congrFun m1 _).trans hpos_base))
+    (congrFun m4 _).trans ((fm3 _ hcnt_pos_ne.symm).trans ((congrFun m1 _).trans hpos_base))
   obtain ⟨x5, e5, m5, b5, rv5, rr5⟩ := exec_loadArr_step (w := w) (base := base)
     (ptrSlot := posPtr) (idxVal := v) (dst := rVal3) (idx := vReg)
     (by decide) hv_ptr b4 hv4 hpos_fit (by rw [hpb4]; exact hp_fit.of_le (by omega))
@@ -523,9 +516,9 @@ theorem exec_actRemCode {w base actPtr posPtr cntSlot cap v aBase pBase : ℕ}
   have hrv2_8 : (x7.set rVal3 (posV + 1)).regs rVal2 = lastV := by
     simp only [Data.set, Function.update_of_ne (show rVal2 ≠ rVal3 by decide)]
     exact (rr67 rVal2 (by decide) (by decide)).trans hrv2_5
+  obtain ⟨-, hpos_act_posV, -, -, -, -⟩ := hdisj_ptrs posV (by omega)
   have hpb8 : (x7.set rVal3 (posV + 1)).mem (base + posPtr) = pBase :=
-    (fm7 _ (match hdisj_ptrs posV (by omega) with | ⟨_, h, _⟩ => h)).trans
-      ((congrFun m5 _).trans hpb4)
+    (fm7 _ hpos_act_posV).trans ((congrFun m5 _).trans hpb4)
   obtain ⟨x9, e9, b9, rr9, mp9, fm9⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := posPtr) (idxVal := lastV) (val := posV + 1) (idx := rVal2) (src := rVal3)
     (x := x7.set rVal3 (posV + 1)) (by decide) (by decide)
@@ -543,8 +536,8 @@ theorem exec_actRemCode {w base actPtr posPtr cntSlot cap v aBase pBase : ℕ}
     exact (rr67 rZero (by decide) (by decide)).trans ((rr5 rZero (by decide) (by decide)).trans
       ((rr4 rZero (by decide) (by decide)).trans ((rr23 rZero (by decide) (by decide)).trans
         ((rr1 rZero (by decide) (by decide)).trans h0))))
-  have hpb9 : x9.mem (base + posPtr) = pBase :=
-    (fm9 _ (match hdisj_ptrs lastV hlastV_lt with | ⟨_, _, _, h, _⟩ => h)).trans hpb8
+  obtain ⟨-, -, -, hpos_pos_lastV, -, -⟩ := hdisj_ptrs lastV hlastV_lt
+  have hpb9 : x9.mem (base + posPtr) = pBase := (fm9 _ hpos_pos_lastV).trans hpb8
   obtain ⟨x10, e10, b10, rr10, mp10, fm10⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := posPtr) (idxVal := v) (val := 0) (idx := vReg) (src := rZero)
     hv_ptr (by decide) b9 hv9 h0_9 hpos_fit (by rw [hpb9]; exact hp_fit.of_le (by omega))

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
-public import CslibFrontier.Algorithms.Lean.MaxFlow.EDCS
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 
 import Mathlib.Tactic.Linarith
@@ -53,7 +52,6 @@ address arithmetic (`omega`) and potential accounting.
 
 * [J. E. Hopcroft and R. M. Karp, *An n^{5/2} Algorithm for Maximum Matchings in Bipartite
   Graphs*][HopcroftKarp1973]
-* [D. König, *Gráfok és mátrixok*][Koenig1931]
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to Algorithms*,
   Chapter 17 & Problem 26-6][CLRS2009]
 -/
@@ -64,7 +62,6 @@ namespace Cslib.Algorithms.WordRAM.DynamicMatching.EDCS
 
 open Cslib.WordRAM
 open Cslib.Algorithms.Lean.MaxFlow
-open Cslib.Algorithms.Lean.MaxFlow.EDCS
 open Cslib.DataStructure
 
 /-! ## Parameters and Derived Quantities -/

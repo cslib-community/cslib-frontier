@@ -39,10 +39,9 @@ proves that `initSetupCode` establishes `Rep P w base (initState P) y` with zero
 
 ## Implementation notes
 
-The pointer-table initialization loop (`initPtrRunCode`) uses a named `PtrRunInv` structure instead
-of a flat conjunction, and the zero-memory quiescence proof is factored per invariant
-(`poolInv_of_zero`, `subgraphInv_of_zero`, `matchInv_of_zero`, `zero_mem_quiescent`) so each piece
-can be audited independently.
+The pointer-table initialization loop (`initPtrRunCode`) uses a private `PtrRunInv` structure
+instead of a flat conjunction, and the zero-memory quiescence certificate is factored into private
+`zero_mem_quiescent` separately from the Word-RAM header-setup trace (`exec_initSetup_raw`).
 -/
 
 public section

@@ -37,7 +37,7 @@ execution, invariant-preservation, potential-change, and memory-frame certificat
 
 Multi-conjunct internal postconditions and frame decompositions are structured as named `Prop`
 records (`AllocHandlePost`, `EdgeFrameRegions`, `EdgeOpPreserved`, `AllocAndLinkPost`), and the
-`PoolInv` preservation proof is factored into `poolInv_of_allocAndLinkG`.
+post-insertion invariant and potential assembly is factored into private `allocAndLinkG_post_invs`.
 -/
 
 public section
@@ -266,7 +266,7 @@ theorem exec_storeEdgeArr_step {P : Params} {w base ptrSlot aBase val : ℕ}
     fmy a (by rw [haddr_eq]; rcases ha with ⟨_, _⟩ | ⟨_, _⟩ <;> omega)
   exact ⟨y, e, by_, rry, hhdr', my, fmy⟩
 
-/-- Instantiate `DLMemSpec` and `Fits w (P.maxEdges + 1)` from `HdrInv` and layout ordering. -/
+/-- Instantiate `DLMemSpec` from `HdrInv` and layout ordering. -/
 theorem edcs_dl_addrs_ok {P : Params}
     {w base headPtr prevPtr nextPtr cap hBase pBase nBase : ℕ} {mem : ℕ → ℕ}
     (hhdr : HdrInv P base mem) (hw : Fits w (P.wordBound base))
@@ -275,14 +275,13 @@ theorem edcs_dl_addrs_ok {P : Params}
     (h3_lo : 21 ≤ nextPtr) (h3_hi : nextPtr ≤ 57) (h3_val : ptrSlotVal P base nextPtr = nBase)
     (hp_lo : base + 64 ≤ pBase) (hpn_le : pBase + P.maxEdges ≤ nBase)
     (hnh_le : nBase + P.maxEdges ≤ hBase) (hh_hi : hBase + cap ≤ base + P.space) :
-    DLMemSpec w base headPtr prevPtr nextPtr cap P.maxEdges hBase pBase nBase mem ∧
-      Fits w (P.maxEdges + 1) := by
+    DLMemSpec w base headPtr prevPtr nextPtr cap P.maxEdges hBase pBase nBase mem := by
   have hfit_sp : Fits w (base + P.space) := hw.of_le (by edcs_addr)
-  refine ⟨⟨hhdr.ptr_eq h1_lo h1_hi h1_val, hhdr.ptr_eq h2_lo h2_hi h2_val,
+  refine ⟨hhdr.ptr_eq h1_lo h1_hi h1_val, hhdr.ptr_eq h2_lo h2_hi h2_val,
     hhdr.ptr_eq h3_lo h3_hi h3_val, fun _ _ _ _ => by omega, fun _ _ _ _ => by omega,
     fun _ _ _ _ => by omega, ?_, hfit_sp.of_le (by edcs_addr), hfit_sp.of_le (by edcs_addr),
     hfit_sp.of_le (by edcs_addr), hfit_sp.of_le (by omega), hfit_sp.of_le (by omega),
-    hfit_sp.of_le (by omega)⟩, hfit_sp.of_le (by edcs_addr)⟩
+    hfit_sp.of_le (by omega)⟩
   intro s hs
   simp only [Finset.mem_insert, Finset.mem_singleton] at hs
   rcases hs with rfl | rfl | rfl <;>
@@ -309,7 +308,7 @@ private def linkGCode : Code .standard 48 :=
                 (.seq (loadHdr rVal sNumG)
                   (.seq (ram[ rVal ← rVal + rOne ]) (storeHdr sNumG rVal)))))))))
 
-/-- Allocate a free handle into `rH` and link edge `(rU, rV)` into `G` (`≤ 120` insts), preserving
+/-- Allocate a free handle into `rH` and link edge `(rU, rV)` into `G` (`≤ 125` steps), preserving
 `HdrInv`, `PoolInv`, `SubgraphInv`, `MatchInv`, and updating `memHandleEdge`, `memGraph`, and
 `numG` (`+ 1`). -/
 def allocAndLinkGCode : Code .standard 48 :=
@@ -504,10 +503,10 @@ private theorem exec_dlInsert_edcs {P : Params}
       (∀ a, a ≠ hBase + v → a ≠ pBase + h.val → a ≠ nBase + h.val →
         (∀ y₀ ys, xs = y₀ :: ys → a ≠ pBase + y₀) → y.mem a = x.mem a) ∧
       (∀ a, a ≠ hBase + v → ¬(pBase ≤ a ∧ a < nBase + P.maxEdges) → y.mem a = x.mem a) := by
-  obtain ⟨hmem, hfit_m1⟩ := edcs_dl_addrs_ok hhdr hw hp1_lo hp1_hi hp1_val hp2_lo hp2_hi hp2_val
+  have hmem := edcs_dl_addrs_ok hhdr hw hp1_lo hp1_hi hp1_val hp2_lo hp2_hi hp2_val
     hp3_lo hp3_hi hp3_val hp_lo hpn_le hnh_le hh_hi
   obtain ⟨y, e, by_, rry, hdl', fm⟩ := exec_dlInsertCode hv_ne hb h0 h1 hv_reg
-    hh_reg hv_lt h.isLt hmem hfit_m1 hxs_lt hnot hdl
+    hh_reg hv_lt h.isLt hmem hxs_lt hnot hdl
   have hfm_out : ∀ a, a ≠ hBase + v → ¬(pBase ≤ a ∧ a < nBase + P.maxEdges) →
       y.mem a = x.mem a := fun a ha1 ha2 =>
     fm a ha1 (by have := h.isLt; omega) (by have := h.isLt; omega)

@@ -16,7 +16,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 # Doubly-Linked List Chains and Word-RAM Insert/Unlink Subroutines
 
 This module formalizes 1-based doubly-linked adjacency lists (`DLChain`, `optSucc`), their
-list-surgery invariants (`cons_of_notMem`, `of_mem_eq`, `erase_at`, `length_le_of_inj`), and
+congruence and cardinality lemmas (`DLChain.of_mem_eq`, `DLChain.length_le_of_inj`), and
 `Basis.standard` Word-RAM prepend (`dlInsertCode`) and unlink (`dlUnlinkCode`) subroutines.
 
 ## Main definitions
@@ -32,17 +32,18 @@ list-surgery invariants (`cons_of_notMem`, `of_mem_eq`, `erase_at`, `length_le_o
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.DLChain.cons_of_notMem`, `DLChain.erase_at`,
-  `DLChain.length_le_of_inj`: structural invariant lemmas for doubly-linked chains.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.DLChain.of_mem_eq`, `DLChain.length_le_of_inj`:
+  congruence and cardinality lemmas for doubly-linked chains.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_dlInsertCode`, `exec_dlUnlinkCode`:
   Word-RAM execution, chain-update, and memory-frame certificates.
 
 ## Implementation notes
 
 `optSucc` is marked `@[expose]` because downstream maintenance scans unfold it directly in `simp`.
-The unlinking proof factors pointer reads (`DLChain.prev_at_split`, `DLChain.next_at_split`) and
-the two conditional splice branches (`exec_dlUnlink_branch_prev`, `exec_dlUnlink_branch_next`) into
-separate private lemmas so `exec_dlUnlinkCode` remains concise and readable.
+List-update and pointer-lookup lemmas (`DLChain.cons_of_notMem`, `DLChain.erase_at`,
+`DLChain.prev_at_split`, `DLChain.next_at_split`) stay private to this module, while the
+conditional splice branches in `exec_dlInsertCode` and `exec_dlUnlinkCode` reuse
+`exec_branch_eqZero_neg_subOne_storeArr` inline.
 -/
 
 public section
@@ -366,7 +367,6 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
     (hv_reg : x.regs vReg = v) (hh_reg : x.regs rH = h)
     (hv_lt : v < cap) (hh_lt : h < maxE)
     (hmem : DLMemSpec w base headPtr prevPtr nextPtr cap maxE hBase pBase nBase x.mem)
-    (hfit_m1 : Fits w (maxE + 1))
     {xs : List ℕ} (hxs_lt : ∀ k ∈ xs, k < maxE) (hnot : h ∉ xs)
     (hc : DLChain (x.mem (hBase + v)) (fun k => x.mem (pBase + k))
       (fun k => x.mem (nBase + k)) xs) :
@@ -407,7 +407,7 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   have h1_3 : x3.regs rOne = 1 :=
     (rr3 rOne (by decide)).trans ((rr2 rOne (by decide)).trans
       ((rr1 rOne (by decide) (by decide)).trans h1))
-  have e4 := exec_addOne_step (w := w) (dst := rVal2) hh3 h1_3 (hfit_m1.of_le (by omega))
+  have e4 := exec_addOne_step (w := w) (dst := rVal2) hh3 h1_3 (hmem.fit_prevArr.of_le (by omega))
   have hv4 : (x3.set rVal2 (h + 1)).regs vReg = v := by
     simp only [Data.set, Function.update_of_ne hv_val2]
     exact (rr3 vReg hv_ptr).trans ((rr2 vReg hv_ptr).trans ((rr1 vReg hv_ptr hv_val).trans hv_reg))
