@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Dynamic-round AM/IP and oracle-PPT IP concrete checks
 
-Exercises `GameShape.mergeProver`, `GameShape.evalRat_insert_zero`, a one-query `WordOracleComp`
+Exercises `GameShape.mergeProver`, `GameShape.evalRat_insert_zero`, a one-query `FunctionOracleComp`
 budget, and `headBitLang` membership in `AMPolyRounds`.
 -/
 
@@ -34,7 +34,7 @@ example :
     ProbOracleComp.IsQueryBounded
       ((do
         let y ← ProbOracleComp.query ((), [true])
-        pure (y.headD false)) : WordOracleComp Unit Bool) 1 := by
+        pure (y.headD false)) : FunctionOracleComp Unit Bool) 1 := by
   dsimp only [ProbOracleComp.IsQueryBounded]
   exact (OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query ((), [true]))
     fun _ => .pure _ 0).mono (le_of_eq (Nat.add_zero 1))

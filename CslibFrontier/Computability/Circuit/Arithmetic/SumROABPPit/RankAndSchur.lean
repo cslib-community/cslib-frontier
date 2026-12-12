@@ -187,7 +187,7 @@ theorem pred_le_rank_of_adjugate_ne_zero {K : Type*} [Field K] {w : ℕ}
         split_ifs <;> simp
     rw [hD]
     exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_le_width _)
-  have hBrk : B.rank ≤ A.rank + D.rank := hdecomp ▸ Matrix.rank_add_le A D
+  have hBrk : B.rank ≤ A.rank + D.rank := hdecomp ▸ Cslib.ForMathlib.Matrix.rank_add_le A D
   by_contra hd
   have hfull : B.rank = w := (rank_eq_full_iff_det_ne_zero B).mpr hd
   omega

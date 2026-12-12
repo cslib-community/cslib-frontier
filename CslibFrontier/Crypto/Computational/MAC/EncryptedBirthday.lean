@@ -106,7 +106,7 @@ private theorem ppt_sampleScanWords :
   IsPPTOn.replicate (isPPTOn_sampleList.preprocess (by realize_ppt)) (by realize_ppt)
 
 private def askScanWords (limit : ℕ) (messages : List Word) :
-    WordOracleComp Unit (List Word) :=
+    FunctionOracleComp Unit (List Word) :=
   messages.mapM fun msg => List.take limit <$> ProbOracleComp.query ((), msg)
 
 private theorem oraclePPT_askScanWords :
@@ -115,7 +115,7 @@ private theorem oraclePPT_askScanWords :
   IsOraclePPTOn.mapM_query_take () (by realize_ppt) (by realize_ppt)
 
 private noncomputable def clockedBirthdayScan (p : EncryptedMACBirthdayInput) :
-    WordOracleComp Unit (Option (Word × Word)) := do
+    FunctionOracleComp Unit (Option (Word × Word)) := do
   let messages ← ProbOracleComp.sample (sampleScanWords p)
   let batch := messages.take p.sampleCount
   (fun replies => collisionFromTrace (batch, replies)) <$> askScanWords p.replyLimit batch
@@ -153,7 +153,7 @@ private theorem clockedBirthdayScan_queryBound (p : EncryptedMACBirthdayInput) :
             (List.length_take_le _ _))
 
 private def finishClocked (p : EncryptedMACBirthdayInput) (hit : Option (Word × Word)) :
-    WordOracleComp Unit (Word × Word) :=
+    FunctionOracleComp Unit (Word × Word) :=
   if hit.isSome then
     let pair := hit.getD ([], [])
     let suffix := List.replicate p.blockWidth false
@@ -173,7 +173,7 @@ private theorem oraclePPT_finishClocked :
 /-- Query uniformly sampled two-block words. If distinct words receive equal tags, query the
 first word extended by a zero block and return that tag with the other extended word. -/
 noncomputable def encryptedMACBirthdayForger (p : EncryptedMACBirthdayInput) :
-    WordOracleComp Unit (List Bool × List Bool) :=
+    FunctionOracleComp Unit (List Bool × List Bool) :=
   clockedBirthdayScan p >>= finishClocked p
 
 /-- The forger is strict oracle PPT in the unary sample count, block width, and reply limit. -/

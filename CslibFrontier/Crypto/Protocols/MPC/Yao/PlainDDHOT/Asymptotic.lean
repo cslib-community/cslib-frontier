@@ -146,12 +146,12 @@ theorem negligible_advantage_kdfDDHProbFamily_garbler
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
     (hk : PolynomiallyBounded fun n => (c n).evaluatorLen) :
     Negligible fun n => Game.advantage
-      ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n)
-      ((kdfDDHProbFamily Gs F H c).idealGame setup {0}
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n)
+      ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0}
         (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n) := by
   have hle : ∀ᶠ n in Filter.atTop, Game.advantage
-      ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n)
-      ((kdfDDHProbFamily Gs F H c).idealGame setup {0}
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n)
+      ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0}
         (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n) ≤
       ((c n).evaluatorLen : ℝ≥0) * (2 / (2 : ℝ≥0) ^ n) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
@@ -317,12 +317,14 @@ theorem kdfDDHProbFamily_semiHonestSecure_empty
       (H (d, F.encode d r)).length = msgLen n)
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
     (E : (kdfDDHProbFamily Gs F H c).Encoding) :
-    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup ∅ E := by
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) setup ∅ E := by
   refine ProtocolFamily.SemiHonestSecure.empty_of_forall_negligible
     (I := ∅) (S := SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) (fun Z => ?_) E
-  have hzero : ∀ᶠ n in Filter.atTop, ((kdfDDHProbFamily Gs F H c).realGame setup ∅ Z n).advantage
-      ((kdfDDHProbFamily Gs F H c).idealGame setup ∅
-        (SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) Z n) ≤ (0 : ℝ≥0) := by
+  have hzero : ∀ᶠ n in Filter.atTop,
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup ∅ Z n).advantage
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup ∅
+          (SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) Z n) ≤ (0 : ℝ≥0) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
     simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, pmf_norm]
     peel_binds d ch
@@ -400,7 +402,8 @@ theorem kdfDDHProbFamily_semiHonestSecure_garbler
     (hH : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
       (H (d, F.encode d r)).length = msgLen n)
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n)) :
-    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup {0} (kdfDDHProbEncoding Gs F H c) :=
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) setup {0} (kdfDDHProbEncoding Gs F H c) :=
   ⟨kdfDDHProbSim F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F) {0},
     isPPT_kdfDDHProbSim_garbler F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F)
       hc hinLen hcoins

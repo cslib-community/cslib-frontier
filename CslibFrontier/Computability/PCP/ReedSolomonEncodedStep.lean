@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
-public import CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+public import CslibFrontier.Computability.PCP.ReedSolomonFunctionOracle
 public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
