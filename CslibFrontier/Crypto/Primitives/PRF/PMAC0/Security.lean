@@ -1594,7 +1594,7 @@ theorem advantage_withSetup_pmac0RealWordGame_le {α : Type}
 envelope. It suffices that the query and block caps are polynomially bounded and that the
 modulus and digest space have lower bounds with negligible reciprocals on the setup support.
 The descriptor type and the size of the setup support may vary with the security level. -/
-theorem exists_negligible_pmac0SetupError_bound {α : ℕ → Type}
+private theorem exists_negligible_pmac0SetupError_bound {α : ℕ → Type}
     (setup : (n : ℕ) → PMF (α n)) (p ℓ digestWidth : (n : ℕ) → α n → ℕ)
     (Q L modulusFloor digestFloor : ℕ → ℕ)
     (hQ : PolynomiallyBounded Q) (hL : PolynomiallyBounded L)
@@ -1631,7 +1631,7 @@ theorem exists_negligible_pmac0SetupError_bound {α : ℕ → Type}
 /-- A strict setup sampler and strict oracle test give polynomial bounds on the query and block
 caps shared by all supported descriptors at each level. Support-wise lower bounds on the
 modulus and digest space then give a negligible statistical loss. -/
-theorem exists_negligible_pmac0SetupError_bound_of_isPPTOn {α : Type} {enc : α ↪ List Bool}
+private theorem exists_negligible_pmac0SetupError_bound_of_isPPTOn {α : Type} {enc : α ↪ List Bool}
     {setup : ℕ → ProbComp α} (hsetup : IsPPTOn encUnary enc setup)
     {A : ℕ × α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn (encProd encUnary enc) encBool A)
     {p ℓ digestWidth : ℕ × α → ℕ}
