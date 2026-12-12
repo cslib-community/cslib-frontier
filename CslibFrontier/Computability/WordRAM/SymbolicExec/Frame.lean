@@ -941,25 +941,25 @@ private meta def reduceHavocRegs? (B r c x v m i : Expr) : MetaM (Option (Expr �
 private meta def reduceSetWriteRegs? (r s j : Expr) : MetaM (Option (Expr × Expr)) := do
   match_expr s with
   | Data.write r' x a v =>
-    unless r' == r do return none
-    return some (mkApp3 (mkConst ``Data.regs) r x j,
-      mkAppN (mkConst ``Data.write_regs_apply) #[r, x, a, v, j])
+    unless r' == r || (← isDefEq r' r) do return none
+    return some (mkApp3 (mkConst ``Data.regs) r' x j,
+      mkAppN (mkConst ``Data.write_regs_apply) #[r', x, a, v, j])
   | Data.set r' x i v =>
-    unless r' == r do return none
-    if let (some iv, some jv) := (← fastRegValue? r i, ← fastRegValue? r j) then
-      let finR := mkApp (mkConst ``Fin) r
+    unless r' == r || (← isDefEq r' r) do return none
+    if let (some iv, some jv) := (← fastRegValue? r' i, ← fastRegValue? r j) then
+      let finR := mkApp (mkConst ``Fin) r'
       if iv == jv then
         let eqP := mkApp3 (mkConst ``Eq [.succ .zero]) finR j i
-        let h := mkOfDecideEqTrue eqP (mkApp3 (mkConst ``instDecidableEqFin) r j i)
-        return some (v, mkAppN (mkConst ``Data.set_regs_of_eq) #[r, x, i, j, h, v])
+        let h := mkOfDecideEqTrue eqP (mkApp3 (mkConst ``instDecidableEqFin) r' j i)
+        return some (v, mkAppN (mkConst ``Data.set_regs_of_eq) #[r', x, i, j, h, v])
       else
-        let h := mkFinNeProof r finR j i
-        return some (mkApp3 (mkConst ``Data.regs) r x j,
-          mkAppN (mkConst ``Data.set_regs_of_ne) #[r, x, i, j, h, v])
+        let h := mkFinNeProof r' finR j i
+        return some (mkApp3 (mkConst ``Data.regs) r' x j,
+          mkAppN (mkConst ``Data.set_regs_of_ne) #[r', x, i, j, h, v])
     let i ← instantiateMVars i
     let j ← instantiateMVars j
     if i == j then
-      return some (v, mkAppN (mkConst ``Data.set_regs_of_eq) #[r, x, i, j, ← mkEqRefl i, v])
+      return some (v, mkAppN (mkConst ``Data.set_regs_of_eq) #[r', x, i, j, ← mkEqRefl i, v])
     return none
   | _ => return none
 
@@ -1073,24 +1073,36 @@ private meta def frameStep (F : Facts) (hasFinFn : Bool) (stuck? : Option (IO.Re
   let isReg := (read? e).isSome
   let isFinFn ← if isReg || !hasFinFn then pure false else pure (← finFnRead? e).isSome
   unless isReg || isFinFn do return .continue
-  match ← followRead F stuck? cache? e with
-  | none =>
-    if isReg then
-      if let .visit res ← WP.Exec.reduceRegsStep e then
-        return .visit res
-    return .continue
-  | some (cur, proof?) =>
+  let mut cur := e
+  let mut proof? : Option Expr := none
+  let mut changed := false
+  let mut visited : Std.HashSet Expr := {}
+  let push (proof? : Option Expr) (h : Expr) : MetaM (Option Expr) := do
+    match proof? with
+    | none => return some h
+    | some p => return some (← mkEqTrans p h)
+  repeat
+    match ← followRead F stuck? cache? cur with
+    | some (next, p?) =>
+      if let some p := p? then
+        proof? ← push proof? p
+      cur := next
+      changed := true
+    | none => pure ()
     if let some (_, s', _) := read? cur then
-      if s'.isAppOf ``Data.set || s'.isAppOf ``Data.write then
+      if (s'.isAppOf ``Data.set || s'.isAppOf ``Data.write) && !visited.contains s' then
+        visited := visited.insert s'
         if let .visit stepRes ← WP.Exec.reduceRegsStep cur then
-          let p' ← match proof? with
-            | none => pure (some (← stepRes.getProof))
-            | some p => pure (some (← mkEqTrans p (← stepRes.getProof)))
-          return .visit { expr := stepRes.expr, proof? := p' }
-    let res : Simp.Result := { expr := cur, proof? }
-    -- A value may itself read registers, as in `y.regs a = x.regs a + 1`.
-    return if (read? cur).isSome || (cur.find? (read? · |>.isSome)).isSome == false then .done res
-      else .visit res
+          proof? ← push proof? (← stepRes.getProof)
+          cur := stepRes.expr
+          changed := true
+          continue
+    break
+  unless changed do return .continue
+  let res : Simp.Result := { expr := cur, proof? }
+  -- A value may itself read registers, as in `y.regs a = x.regs a + 1`.
+  return if (read? cur).isSome || (cur.find? (read? · |>.isSome)).isSome == false then .done res
+    else .visit res
 
 private meta def frameSimpWithCtx (F : Facts) (ctx : Simp.Context) (stuck : IO.Ref Stuck)
     (cache? : Option (IO.Ref EvalCache)) (e : Expr) : MetaM Simp.Result := do
@@ -1141,20 +1153,22 @@ private meta def closeGoalLazy (F : Facts) (ctxRef : IO.Ref (Option Simp.Context
         (lhsSimple || (lhs.find? (read? · |>.isSome)).isNone) &&
         (rhsSimple || (rhs.find? (read? · |>.isSome)).isNone) then
       let (lhs', pL?) ← if lhsSimple then
-          match ← followRead F (some stuck) cache? lhs with
+          match ← followRead F none cache? lhs with
           | some r => pure r
           | none => pure (lhs, none)
         else pure (lhs, none)
       let (rhs', pR?) ← if rhsSimple then
-          match ← followRead F (some stuck) cache? rhs with
+          match ← followRead F none cache? rhs with
           | some r => pure r
           | none => pure (rhs, none)
         else pure (rhs, none)
       let lhsStoppedAtUpdate := match read? lhs' with
-        | some (_, s', _) => s'.isAppOf ``Data.set || s'.isAppOf ``Data.write
+        | some (_, s', _) =>
+          s'.isAppOf ``Data.set || s'.isAppOf ``Data.write || s'.isAppOf ``Data.mk
         | none => false
       let rhsStoppedAtUpdate := match read? rhs' with
-        | some (_, s', _) => s'.isAppOf ``Data.set || s'.isAppOf ``Data.write
+        | some (_, s', _) =>
+          s'.isAppOf ``Data.set || s'.isAppOf ``Data.write || s'.isAppOf ``Data.mk
         | none => false
       let hasUnresolvedRead (e : Expr) : Bool :=
         if (read? e).isSome then !isSimpleRead e
@@ -1180,7 +1194,6 @@ private meta def closeGoalLazy (F : Facts) (ctxRef : IO.Ref (Option Simp.Context
               | none, none => pure h
             g.assign pf
             return none
-        return some tgt'
   let ctx ← getOrMkSimpCtx ctxRef
   let res ← frameSimpWithCtx F ctx stuck cache? tgt
   let g' ← applySimpResultToTarget g tgt res
