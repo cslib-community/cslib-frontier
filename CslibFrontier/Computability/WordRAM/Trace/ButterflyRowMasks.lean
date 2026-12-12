@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
 import CslibFrontier.Algorithms.Lean.Sort.Bitonic.XorLayer
-import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 
 /-!
 # XOR masks for the two inter-row contacts of the trace
@@ -29,14 +29,11 @@ public section
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly
 
-open Cslib.Algorithms.Lean.Simplex in
 /-- Adjacent row numbers differ by a low-bit suffix mask of length at most the row width. -/
 theorem successor_mask {row h : ℕ} (hr : row + 1 < 2 ^ h) :
     ∃ j : Fin h, row ^^^ (row + 1) = 2 ^ (j.val + 1) - 1 := by
-  obtain ⟨j, hj, hz, hlow⟩ := KleeMinty.exists_lowest_zero (N := row) (n := h) (by omega)
-  refine ⟨⟨j, hj⟩, ?_⟩
-  rw [← AvisChvatal.toggle_of_lowest_zero hz hlow]
-  simp [AvisChvatal.toggle, ← Nat.xor_assoc]
+  obtain ⟨j, hj, hz, hlow⟩ := Nat.exists_lowest_zero (N := row) (n := h) (by omega)
+  exact ⟨⟨j, hj⟩, Nat.xor_succ_of_lowest_zero hz hlow⟩
 
 /-- One type for each comparator bit and one for each chronological carry length. -/
 @[expose] def rowMask {h : ℕ} : Fin h ⊕ Fin h → ℕ
@@ -44,16 +41,16 @@ theorem successor_mask {row h : ℕ} (hr : row + 1 < 2 ^ h) :
   | .inr i => 2 ^ (i.val + 1) - 1
 
 /-- Each scheduled mask fits in the complete row address. -/
-theorem rowMask_lt {width : ℕ} (i : Fin width ⊕ Fin width) : rowMask i < 2 ^ width := by
+theorem rowMask_lt {h : ℕ} (i : Fin h ⊕ Fin h) : rowMask i < 2 ^ h := by
   rcases i with j | j
   · exact Nat.pow_lt_pow_right Nat.one_lt_two j.isLt
-  · change 2 ^ (j.val + 1) - 1 < 2 ^ width
-    have h₁ := Nat.pow_le_pow_right (by decide : 0 < 2) (show j.val + 1 ≤ width from j.isLt)
+  · change 2 ^ (j.val + 1) - 1 < 2 ^ h
+    have h₁ := Nat.pow_le_pow_right (by decide : 0 < 2) (show j.val + 1 ≤ h from j.isLt)
     have h₂ := Nat.two_pow_pos (j.val + 1)
     omega
 
 /-- Every contact of either kind has a schedule index independent of the carried data. -/
-theorem trace_contact_mask {h row dest : ℕ} (hd : dest < 2 ^ h)
+private theorem trace_contact_mask {h row dest : ℕ} (hd : dest < 2 ^ h)
     (hlink : (∃ i : Fin h, dest = BitonicSort.partner i.val row) ∨ dest = row + 1) :
     ∃ i : Fin h ⊕ Fin h, dest = row ^^^ rowMask i := by
   rcases hlink with ⟨i, rfl⟩ | rfl
