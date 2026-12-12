@@ -182,7 +182,7 @@ theorem expect_formulaSize_comp_hashFill_hastad_le {n : ℕ} {ι Y : Type*} [Fin
     · exact ⟨y⟩
   have h1d : 1 ≤ d := (Nat.one_le_pow _ 2 (by decide)).trans hd
   have hind := expect_formulaSize_comp_hashFill_le_of_independent (n := n) h1d hh decode
-    (by positivity) (expect_formulaSize_comp_independent_hastad_le hk decode hp hq) f
+    (expect_formulaSize_comp_independent_hastad_le hk decode hp hq) f
   have hdiv : 8 / (d : ℝ) ≤ 8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k) := by
     have h8k : (8 : ℝ) ≤ 8 * (k : ℝ) ^ 2 := by cast_nlinarith [hk]
     have h2pow_le : (2 : ℝ) ^ (2 * k) ≤ (d : ℝ) := by exact_mod_cast hd
