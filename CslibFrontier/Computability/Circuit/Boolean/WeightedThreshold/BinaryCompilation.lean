@@ -62,11 +62,13 @@ and `evalSym` (indexed by a finite Hamming-weight table `Fin (k + 1) → Bool`) 
 sum `∑ i, if y i then w i else 0` matching `evalMod`/`evalModRange` here rather than reusing
 `Cslib.Circuits.Boolean.IntLTF.eval` (`CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold`,
 which bundles parameters into a structure and carries heavier Turing-machine encoding public
-imports), `WeightedThreshold.intLtfEval` (`WeightedThreshold/Muroga.lean`, which uses the
+imports), `WeightedThreshold.intLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga`, which uses the
 extensionally equal `.toNat`-product form `∑ i, w i * (x i).toNat` mirroring `ltfEval` and carries
 heavier `Matrix`/`Span` public imports that stay private to this module), `exactIntLtfEval`
-(`HardnessAmplification/ApproxSum/Discriminators.lean`, `.toNat`-product form for algebraic
-discriminator expansions), `Cslib.Circuits.Boolean.IntThreshold.interpretation`
+(`CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.ApproxSum.Discriminators`,
+`.toNat`-product form for algebraic discriminator expansions),
+`Cslib.Circuits.Boolean.IntThreshold.interpretation`
 (`CslibFrontier.Computability.Circuit.Boolean.IntThreshold`, which uses strict inequality
 `bias < ∑`), or `CslibFrontier.Computability.Circuit.Boolean.SymmetricNC1` (which indexes symmetric
 functions by `ℕ → Bool`).
@@ -147,7 +149,8 @@ def evalSym {k : ℕ} (h : Fin (k + 1) → Bool) (y : BitString k) : Bool :=
   h ⟨BitString.weight y, Nat.lt_succ_of_le (BitString.weight_le_length y)⟩
 
 /-- Integer-weight linear threshold gate `y ↦ decide (θ ≤ ∑ i, if y i then w i else 0)`.
-Extensionally equal to `WeightedThreshold.intLtfEval` (`WeightedThreshold/Muroga.lean`, which uses
+Extensionally equal to `WeightedThreshold.intLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga`, which uses
 `w i * (x i).toNat`); kept in `if`-sum form to match `evalMod`/`evalModRange` and keep `Muroga`
 as a private import. -/
 @[expose]
@@ -155,7 +158,8 @@ def evalLTF {f : ℕ} (w : Fin f → ℤ) (θ : ℤ) (y : BitString f) : Bool :=
   decide (θ ≤ ∑ i : Fin f, if y i then w i else 0)
 
 /-- Integer-weight exact threshold gate `y ↦ decide ((∑ i, if y i then w i else 0) = θ)`.
-Extensionally equal to `exactIntLtfEval` (`HardnessAmplification/ApproxSum/Discriminators.lean`,
+Extensionally equal to `exactIntLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.ApproxSum.Discriminators`,
 which uses `c j * (v j).toNat`); kept in `if`-sum form to match `evalLTF`/`evalMod`. -/
 @[expose]
 def evalETHR {f : ℕ} (w : Fin f → ℤ) (θ : ℤ) (y : BitString f) : Bool :=

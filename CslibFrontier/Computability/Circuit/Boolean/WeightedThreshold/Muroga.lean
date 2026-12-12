@@ -50,7 +50,9 @@ margin on `{0, 1}^{k'}` to `≥ 1`, descends to a vertex via `Matrix.exists_tigh
 
 * `Cslib.Circuits.Boolean.WeightedThreshold.intLtfEval`: computable integer-weight linear
   threshold evaluation on `BitString k` with ties accepted (`.toNat`-product form matching
-  `ltfEval`; see `BinaryCompilation.evalLTF` for the `if`-sum form).
+  `ltfEval`; see `WeightedThreshold.evalLTF` in
+  `CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.BinaryCompilation` for the
+  `if`-sum form).
 
 ## Main results
 

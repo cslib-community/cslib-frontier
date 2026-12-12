@@ -441,18 +441,20 @@ private theorem detHessenberg_canonicalOne {k : ℕ} (hk : 1 ≤ k) :
         simp [A, hessenbergOfUpper, canonicalHessenbergOne, hne]
       simp [h0]
 
+private lemma randAct_injective {k : ℕ} (u : UpperIdx k → Bool) :
+    Function.Injective (fun r : RandPair k => randAct r u) := by
+  intro r₁ r₂ h
+  apply randActMat_injective (isHessenberg_hessenbergOfUpper u)
+  have h1 := congrArg hessenbergOfUpper h
+  simpa only [randAct, hessenbergOfUpper_upperOfMatrix
+    (isHessenberg_randActMat _ (isHessenberg_hessenbergOfUpper u))] using h1
+
 /-- **Exact `CMD` determinant fiber cardinality** ([ChenRen2020], full version ECCC TR20-010,
 Appendix B.2, proof of Theorem 2.19, pp. 52–53; following [IshaiKushilevitz2002]): for every
 `k ≥ 1`, exactly half of all `2 ^ (k * (k + 1) / 2)` upper-Hessenberg unit-subdiagonal binary
 matrices have determinant `0` and half have determinant `1`. -/
 theorem card_detHessenberg_eq {k : ℕ} (hk : 1 ≤ k) (b : Bool) :
     #{v : UpperIdx k → Bool | detHessenberg v = b} = Fintype.card (RandPair k) := by
-  have hinj (u : UpperIdx k → Bool) : Function.Injective (fun r : RandPair k => randAct r u) := by
-    intro r₁ r₂ h
-    apply randActMat_injective (isHessenberg_hessenbergOfUpper u)
-    have h1 := congrArg hessenbergOfUpper h
-    simpa only [randAct, hessenbergOfUpper_upperOfMatrix
-      (isHessenberg_randActMat _ (isHessenberg_hessenbergOfUpper u))] using h1
   have hge (b' : Bool) :
       Fintype.card (RandPair k) ≤ #{v : UpperIdx k → Bool | detHessenberg v = b'} := by
     let u₀ : UpperIdx k → Bool :=
@@ -468,7 +470,7 @@ theorem card_detHessenberg_eq {k : ℕ} (hk : 1 ≤ k) (b : Bool) :
       rw [Finset.mem_filter]
       exact ⟨Finset.mem_univ _, (detHessenberg_randAct r u₀).trans hu₀⟩
     calc Fintype.card (RandPair k) = (Finset.univ.image fun r : RandPair k => randAct r u₀).card :=
-          (Finset.card_image_of_injective Finset.univ (hinj u₀)).symm
+          (Finset.card_image_of_injective Finset.univ (randAct_injective u₀)).symm
       _ ≤ _ := Finset.card_le_card hsub
   have hsum : #{v : UpperIdx k → Bool | detHessenberg v = true} +
       #{v : UpperIdx k → Bool | detHessenberg v = false} = 2 * Fintype.card (RandPair k) := by
@@ -491,12 +493,8 @@ theorem randAct_bijective_fiber {k : ℕ} (hk : 1 ≤ k) (u : UpperIdx k → Boo
         {v : UpperIdx k → Bool // detHessenberg v = detHessenberg u})) := by
   have hinj : Function.Injective
       (fun r : RandPair k => (⟨randAct r u, detHessenberg_randAct r u⟩ :
-        {v : UpperIdx k → Bool // detHessenberg v = detHessenberg u})) := by
-    intro r₁ r₂ h
-    apply randActMat_injective (isHessenberg_hessenbergOfUpper u)
-    have h1 := congrArg (fun x => hessenbergOfUpper x.val) h
-    simpa only [randAct, hessenbergOfUpper_upperOfMatrix
-      (isHessenberg_randActMat _ (isHessenberg_hessenbergOfUpper u))] using h1
+        {v : UpperIdx k → Bool // detHessenberg v = detHessenberg u})) :=
+    fun _ _ h => randAct_injective u (congrArg Subtype.val h)
   have hcard : Fintype.card (RandPair k) =
       Fintype.card {v : UpperIdx k → Bool // detHessenberg v = detHessenberg u} := by
     rw [Fintype.card_subtype]
