@@ -387,37 +387,6 @@ private noncomputable def publicDrawData (s : Level) (pair : MLDSA.PublicKey s.p
       Option (List Byte))) :=
   (publicDraw s pair H).map (Option.map fun t => (t.point, t.digest, t.reply))
 
-private theorem publicDrawData_support_finite (s : Level) (pair : MLDSA.PublicKey s.params)
-    (H : Xofs) : (publicDrawData s pair H).support.Finite := by
-  classical
-  have : NeZero s.params.q := ⟨by cases s <;> decide⟩
-  unfold publicDrawData publicDraw draw
-  simp only [PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind]
-  rw [PMF.support_map, PMF.support_bind]
-  apply Set.Finite.image
-  refine (Set.toFinite _).biUnion fun d _ => ?_
-  split
-  · rw [PMF.support_bind]
-    exact (Set.toFinite _).biUnion fun y _ => by simp
-  · next c _ =>
-      rw [PMF.support_bind]
-      exact (simulateFreshSigningAttempt_support_finite s.params 13 (hintLimit s)
-        (by cases s <;> decide) pair c).biUnion fun _ _ => by simp
-
-private theorem findSomeM_publicDrawData_support_finite (s : Level)
-    (pair : MLDSA.PublicKey s.params) (H : Xofs) (xs : List ℕ) :
-    (xs.findSomeM? (fun _ => publicDrawData s pair H)).support.Finite := by
-  induction xs with
-  | nil => simp [List.findSomeM?_nil, PMF.monad_pure_eq_pure]
-  | cons _ _ ih =>
-    rw [List.findSomeM?_cons]
-    simp only [PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind]
-    rw [PMF.support_bind]
-    refine (publicDrawData_support_finite s pair H).biUnion fun o _ => ?_
-    cases o with
-    | none => exact ih
-    | some _ => simp
-
 private theorem publicDrawData_withDigestRegister (s : Level) (pair : MLDSA.PublicKey s.params)
     (H : Xofs) (D : DigestMap s) :
     publicDrawData s pair (H.withDigestRegister s D) = publicDrawData s pair H := by
@@ -449,7 +418,8 @@ private theorem publicRequest_readout (C : QuantumSigningForger) (s : Level) (H 
   by_cases big : 255 < q.context.length
   · simpa only [publicRequest, big, ↓reduceIte] using test D none
   · simp only [publicRequest, big, ↓reduceIte]
-    refine pmf_bind_readout _ (findSomeM_publicDrawData_support_finite s pair H _) _ ?_
+    refine pmf_bind_readout _ (PMF.support_findSomeM_finite _ ((PMF.support_map _
+      (publicDraw s pair H)).symm ▸ (publicDraw_support_finite s pair H).image _) _) _ ?_
     rintro (_ | ⟨_, _, r⟩)
     · exact test D none
     · exact test _ r
@@ -502,7 +472,6 @@ private theorem publicRequest_gap (s : Level) (H : Xofs) (pair : MLDSA.PublicKey
     let W y := Function.update D (maskCommitmentAddress s pair.A m y) (rep y)
     PMF.meanAbsDiffAt μ true (fun y => publicRequest s H pair tr (W y) q done)
       (fun _ => publicRequest s H pair tr D q done) ≤ δ + B := by
-  classical
   let μ := signingMaskLaw s.params (by cases s <;> decide)
   let call := (List.range 814).findSomeM? (fun _ => publicDrawData s pair H)
   let run (p : BitString 512) T := call.bind fun
@@ -516,23 +485,19 @@ private theorem publicRequest_gap (s : Level) (H : Xofs) (pair : MLDSA.PublicKey
     (fun h T => by simp only [publicRequest, h, ↓reduceIte, run, call]) ?_
   let pt := BitString.ofList 512
     (OracleComp.evalPure D (representativeQuery H s tr (formatMessage q.message q.context))).toList
-  refine meanAbsDiffAt_bind_finite μ call
-    (findSomeM_publicDrawData_support_finite s pair H (List.range 814)) true _ _ ?_
+  refine meanAbsDiffAt_bind_finite μ call (PMF.support_findSomeM_finite _
+      ((PMF.support_map _ (publicDraw s pair H)).symm ▸
+        (publicDraw_support_finite s pair H).image _)
+      (List.range 814)) true _ _ ?_
   rintro (_ | ⟨w, d, r⟩)
   · exact tail D rep none
-  · let i := BitString.ofList s.commitmentInputBits (commitmentInput s w (List.ofFn pt))
-    let v := (Keccak.fixedBytesEquivBitsLE (digestBytes s)) d
-    have heq : (fun y => done (Function.update (Function.update D
-          (maskCommitmentAddress s pair.A m y) (rep y)) i v) r) =
-        (fun y => done (Function.update (Function.update D i v)
-          (maskCommitmentAddress s pair.A m y)
-          (if maskCommitmentAddress s pair.A m y = i then v else rep y)) r) :=
-      funext fun y => congrArg (fun T => done T r) <| by
-        by_cases h : maskCommitmentAddress s pair.A m y = i
-        · simp only [h, ↓reduceIte, Function.update_idem]
-        · simp only [h, ↓reduceIte, Function.update_comm h]
-    exact heq ▸ tail (Function.update D i v)
-      (fun y => if maskCommitmentAddress s pair.A m y = i then v else rep y) r
+  · dsimp only
+    conv_lhs =>
+      arg 3
+      ext y
+      arg 1
+      rw [update_then_write]
+    exact tail _ _ r
 
 /-- A fresh mask chooses one commitment in the initial SHAKE table. Even when every subsequent
 signing request uses the public-pair simulator and updates that same table, replacing this digest
