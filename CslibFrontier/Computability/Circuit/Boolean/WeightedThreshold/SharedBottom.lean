@@ -174,7 +174,7 @@ theorem card_circuitBottomWeights_le {κ : Type*} [Fintype κ] (c : Circuit sign
 
 /-- The number of bottom gates whose linear threshold function is not forced to a constant outside
 `B` by `w`. -/
-noncomputable def circuitBottomUnforcedConstCount (c : Circuit signature n t)
+@[expose] noncomputable def circuitBottomUnforcedConstCount (c : Circuit signature n t)
     (B : Finset (Fin n)) (w : Fin n → Bool) : ℕ :=
   #{k ∈ circuitBottomGates c |
     ¬ ForcedToConst (ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold) B w}

@@ -12,13 +12,13 @@ import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric
 /-! # Paturi's tight characterization of approximate degree for symmetric Boolean functions -/
 
 register_result "paturi-symmetric-approximate-degree" where
-  title := "Paturi's tight Θ(√(n · Γ)) characterization of approximate degree for symmetric \
-    Boolean functions"
+  title := "Paturi's tight Θ(√(n(n - Γ(f)))) characterization of approximate degree for \
+    symmetric Boolean functions"
   topic := "query complexity"
   sources := [
     { paper := Paturi1992,
       theorem := "Theorem 1, Theorem 3, and Theorem 4",
-      locator := "§1 p. 469, §2 p. 470, §3.3 p. 472 (STOC 1992, pp. 468–474)" }
+      locator := "§1 p. 469, §2 p. 470, §3.3 p. 472 (STOC 1992 author PDF pp. 2, 3, 5)" }
   ]
   theorems := [
     Cslib.QueryComplexity.PaturiSymmetric.exists_univariate_approx_of_isSymmetric,
@@ -30,9 +30,11 @@ register_result "paturi-symmetric-approximate-degree" where
     Cslib.QueryComplexity.PaturiSymmetric.approxDegree_threshold_tight,
     Cslib.QueryComplexity.PaturiSymmetric.approxDegree_majority_tight
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review against Paturi 1992 (STOC 1992 \
-    author PDF); not human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against rendered pages of Paturi1992 STOC author PDF (SHA-256 4e66b869, \
+    §1 Thm. 1 p. 469 / PDF p. 2, §2 Thm. 3 p. 470 / PDF p. 3, §3.3 Thm. 4 p. 472 / PDF p. 5) \
+    and all 8 Lean declarations."
   scope := "Formalizes Minsky–Papert symmetrization for approximate degree and Paturi's \
     matching lower and upper bounds approxDegree ε f = Θ_ε(√(n · transitionParam n a)) for \
     every symmetric Boolean function f : BitString n → Bool with profile a and every \

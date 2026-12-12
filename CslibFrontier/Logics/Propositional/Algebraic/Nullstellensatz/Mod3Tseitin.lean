@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
+public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
-import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MonoidAlgebra.Basic
 import Mathlib.Algebra.MonoidAlgebra.Support
@@ -55,6 +55,9 @@ variables per clause) whose Nullstellensatz refutation degree is `Ω(m)` simulta
 
 ## Main results
 
+* `Cslib.Logic.PL.CNF.mem_mod3TseitinFormula`,
+  `Cslib.Logic.PL.CNF.eval_mod3TseitinFormula_eq_true_iff`: exact clause membership and Boolean
+  evaluation semantics for `CNF.mod3TseitinFormula`.
 * `Cslib.Logic.PL.CNF.not_satisfiable_mod3TseitinFormula`: unsatisfiability when `∑ v, χ v ≠ 0`.
 * `Cslib.Logic.PL.CNF.length_le_of_mem_mod3TseitinFormula`,
   `Cslib.Logic.PL.CNF.nodup_vars_of_mem_mod3TseitinFormula`,
@@ -238,23 +241,40 @@ private def mod3Assign {E : Type*} (b : E → ZMod 3) (p : E × Fin 2) : Bool :=
 private noncomputable def edgeExclClause {E : Type*} [DecidableEq E] (e : E) : Clause (E × Fin 2) :=
   Clause.exclude ({(e, 0), (e, 1)} : Finset (E × Fin 2)) (fun _ => true)
 
-private noncomputable def vertexMod3Clauses {V E : Type*} [DecidableEq V] [Fintype E]
-    [DecidableEq E] (ends : E → Sym2 V) (v : V) (c : ZMod 3) : CNF (E × Fin 2) :=
-  let inc := Multigraph.incidence ends v
-  let bad : Finset (inc → ZMod 3) :=
-    univ.filter fun b => ∑ e : inc, modQIncSign 3 ends v e.val * b e ≠ c
-  bad.toList.map fun b =>
-    Clause.exclude (inc ×ˢ (univ : Finset (Fin 2)))
-      (mod3Assign fun e => if h : e ∈ inc then b ⟨e, h⟩ else 0)
-
 /-- The **2-bit `Mod₃`-Tseitin CNF** of a finite multigraph `ends : E → Sym2 V` with vertex
 charges `χ : V → ZMod 3`: two Boolean variables `(e, 0), (e, 1)` per edge with exclusivity
 2-clauses forbidding `(1, 1)`, and at each vertex `v` an exclusion clause for every `ZMod 3`
 assignment to `Multigraph.incidence ends v` whose oriented sum differs from `χ v`. -/
-noncomputable def CNF.mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
+@[expose] noncomputable def CNF.mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
     [Fintype E] [DecidableEq E] (ends : E → Sym2 V) (χ : V → ZMod 3) : CNF (E × Fin 2) :=
-  ((univ : Finset E).toList.map edgeExclClause) ++
-    ((univ : Finset V).toList.flatMap fun v => vertexMod3Clauses ends v (χ v))
+  ((univ : Finset E).toList.map fun e =>
+    Clause.exclude ({(e, 0), (e, 1)} : Finset (E × Fin 2)) (fun _ => true)) ++
+  ((univ : Finset V).toList.flatMap fun v =>
+    let inc := Multigraph.incidence ends v
+    let bad : Finset (inc → ZMod 3) :=
+      univ.filter fun b => ∑ e : inc, modQIncSign 3 ends v e.val * b e ≠ χ v
+    bad.toList.map fun b =>
+      Clause.exclude (inc ×ˢ (univ : Finset (Fin 2))) fun p =>
+        if p.2 = 0 then decide ((if h : p.1 ∈ inc then b ⟨p.1, h⟩ else 0) = 1)
+        else decide ((if h : p.1 ∈ inc then b ⟨p.1, h⟩ else 0) = 2))
+
+/-- A clause belongs to `CNF.mod3TseitinFormula ends χ` iff it is either the exclusivity 2-clause
+forbidding `(true, true)` on some edge `e` or an exclusion clause at some vertex `v` for a `ZMod 3`
+assignment to `Multigraph.incidence ends v` whose oriented sum differs from `χ v`. -/
+theorem CNF.mem_mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
+    [Fintype E] [DecidableEq E] {ends : E → Sym2 V} {χ : V → ZMod 3}
+    {cl : Clause (E × Fin 2)} :
+    cl ∈ CNF.mod3TseitinFormula ends χ ↔
+      (∃ e : E, cl = Clause.exclude ({(e, 0), (e, 1)} : Finset (E × Fin 2)) (fun _ => true)) ∨
+      ∃ (v : V) (b : Multigraph.incidence ends v → ZMod 3),
+        ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e ≠ χ v ∧
+        cl = Clause.exclude (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2))) fun p =>
+          if p.2 = 0 then
+            decide ((if h : p.1 ∈ Multigraph.incidence ends v then b ⟨p.1, h⟩ else 0) = 1)
+          else
+            decide ((if h : p.1 ∈ Multigraph.incidence ends v then b ⟨p.1, h⟩ else 0) = 2) := by
+  simp only [CNF.mod3TseitinFormula, List.mem_append, List.mem_map, List.mem_flatMap,
+    mem_toList, mem_univ, true_and, mem_filter, eq_comm]
 
 private theorem nodup_vars_exclude {ι : Type*} (B : Finset ι) (y : ι → Bool) :
     ((Clause.exclude B y).map Prod.fst).Nodup := by
@@ -268,12 +288,7 @@ theorem CNF.nodup_vars_of_mem_mod3TseitinFormula {V E : Type*} [Fintype V] [Deci
     [Fintype E] [DecidableEq E] {ends : E → Sym2 V} {χ : V → ZMod 3}
     {cl : Clause (E × Fin 2)} (hcl : cl ∈ CNF.mod3TseitinFormula ends χ) :
     (cl.map Prod.fst).Nodup := by
-  rw [CNF.mod3TseitinFormula, List.mem_append] at hcl
-  rcases hcl with he | hv
-  · obtain ⟨e, -, rfl⟩ := List.mem_map.1 he
-    exact nodup_vars_exclude _ _
-  · obtain ⟨v, -, hclv⟩ := List.mem_flatMap.1 hv
-    obtain ⟨b, -, rfl⟩ := List.mem_map.1 hclv
+  rcases CNF.mem_mod3TseitinFormula.1 hcl with ⟨e, rfl⟩ | ⟨v, b, -, rfl⟩ <;>
     exact nodup_vars_exclude _ _
 
 private theorem edgePair_ne {E : Type*} (e : E) : ((e, 0) : E × Fin 2) ≠ (e, 1) :=
@@ -286,14 +301,10 @@ theorem CNF.length_le_of_mem_mod3TseitinFormula {V E : Type*} [Fintype V] [Decid
     (hk1 : 1 ≤ k) (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k)
     {cl : Clause (E × Fin 2)} (hcl : cl ∈ CNF.mod3TseitinFormula ends χ) :
     cl.length ≤ 2 * k := by
-  rw [CNF.mod3TseitinFormula, List.mem_append] at hcl
-  rcases hcl with he | hv
-  · obtain ⟨e, -, rfl⟩ := List.mem_map.1 he
-    rw [edgeExclClause, Clause.length_exclude, card_pair (edgePair_ne e)]
+  rcases CNF.mem_mod3TseitinFormula.1 hcl with ⟨e, rfl⟩ | ⟨v, b, -, rfl⟩
+  · rw [Clause.length_exclude, card_pair (edgePair_ne e)]
     omega
-  · obtain ⟨v, -, hclv⟩ := List.mem_flatMap.1 hv
-    obtain ⟨b, -, rfl⟩ := List.mem_map.1 hclv
-    rw [Clause.length_exclude, card_product, card_univ, Fintype.card_fin]
+  · rw [Clause.length_exclude, card_product, card_univ, Fintype.card_fin]
     have := hk v
     omega
 
@@ -306,7 +317,8 @@ theorem CNF.length_mod3TseitinFormula_le {V E : Type*} [Fintype V] [DecidableEq 
   refine Nat.add_le_add_left ?_ _
   rw [List.length_flatMap, ← card_univ, ← length_toList]
   refine List.sum_map_le_length_mul fun v _ => ?_
-  rw [vertexMod3Clauses, List.length_map, length_toList]
+  dsimp only
+  rw [List.length_map, length_toList]
   calc
     #(univ.filter fun b : Multigraph.incidence ends v → ZMod 3 =>
         ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e ≠ χ v)
@@ -329,9 +341,7 @@ theorem CNF.exists_local_falsified_clause_mod3TseitinFormula
   classical
   by_cases hbad : ∃ e ∈ Multigraph.incidence ends v, σ (e, 0) = true ∧ σ (e, 1) = true
   · obtain ⟨e, he, h0, h1⟩ := hbad
-    refine ⟨edgeExclClause e, ?_, ?_, ?_⟩
-    · rw [CNF.mod3TseitinFormula, List.mem_append]
-      exact Or.inl (List.mem_map.mpr ⟨e, mem_toList.mpr (mem_univ e), rfl⟩)
+    refine ⟨edgeExclClause e, CNF.mem_mod3TseitinFormula.2 (Or.inl ⟨e, rfl⟩), ?_, ?_⟩
     · intro e' j pol hl
       simp only [edgeExclClause, Clause.exclude, List.mem_map, mem_toList, mem_insert,
         mem_singleton] at hl
@@ -358,10 +368,7 @@ theorem CNF.exists_local_falsified_clause_mod3TseitinFormula
       exact hne
     let c := Clause.exclude (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
       (mod3Assign fun e => if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0)
-    refine ⟨c, ?_, ?_, ?_⟩
-    · rw [CNF.mod3TseitinFormula, List.mem_append]
-      refine Or.inr (List.mem_flatMap.mpr ⟨v, mem_toList.mpr (mem_univ v), ?_⟩)
-      exact List.mem_map.mpr ⟨b, mem_toList.mpr (mem_filter.mpr ⟨mem_univ b, hsum_ne⟩), rfl⟩
+    refine ⟨c, CNF.mem_mod3TseitinFormula.2 (Or.inr ⟨v, b, hsum_ne, rfl⟩), ?_, ?_⟩
     · intro e' j pol hl
       simp only [c, Clause.exclude, List.mem_map, mem_toList, mem_product] at hl
       obtain ⟨p, hp, hpeq⟩ := hl
@@ -385,18 +392,61 @@ theorem CNF.exists_local_falsified_clause_mod3TseitinFormula
           simp only [he, ↓reduceDIte, b, hbits.2] at hneq
           exact hneq rfl
 
+/-- An assignment satisfies `CNF.mod3TseitinFormula ends χ` if and only if no edge is assigned
+`(true, true)` and at every vertex `v` the oriented `ZMod 3` sum of the decoded incident edges
+equals `χ v`. -/
+theorem CNF.eval_mod3TseitinFormula_eq_true_iff
+    {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
+    {ends : E → Sym2 V} {χ : V → ZMod 3} (σ : E × Fin 2 → Bool) :
+    (CNF.mod3TseitinFormula ends χ).eval σ = true ↔
+      (∀ e : E, ¬(σ (e, 0) = true ∧ σ (e, 1) = true)) ∧
+      ∀ v : V, ∑ e ∈ Multigraph.incidence ends v,
+        modQIncSign 3 ends v e *
+          (if σ (e, 0) then (1 : ZMod 3) else if σ (e, 1) then 2 else 0) = χ v := by
+  rw [CNF.eval_eq_true_iff]
+  constructor
+  · intro hσ
+    refine ⟨fun e ⟨h0, h1⟩ => ?_, fun v => by_contra fun hne => ?_⟩
+    · have hev := hσ _ (CNF.mem_mod3TseitinFormula.2 (Or.inl ⟨e, rfl⟩))
+      obtain ⟨p, hp, hneq⟩ := (Clause.eval_exclude_eq_true_iff _ _ σ).1 hev
+      simp only [mem_insert, mem_singleton] at hp
+      rcases hp with rfl | rfl
+      · exact hneq h0
+      · exact hneq h1
+    · obtain ⟨c, hc, -, hfalse⟩ := CNF.exists_local_falsified_clause_mod3TseitinFormula σ v hne
+      exact absurd (hσ c hc) (by rw [hfalse]; decide)
+  · rintro ⟨hexcl, hv⟩ cl hcl
+    rcases CNF.mem_mod3TseitinFormula.1 hcl with ⟨e, rfl⟩ | ⟨v, b, hne, rfl⟩
+    · rw [Clause.eval_exclude_eq_true_iff]
+      by_cases h0 : σ (e, 0) = true
+      · exact ⟨(e, 1), by simp, fun h1 => hexcl e ⟨h0, h1⟩⟩
+      · exact ⟨(e, 0), by simp, h0⟩
+    · rw [Clause.eval_exclude_eq_true_iff]
+      by_contra hall
+      push Not at hall
+      have hdec : ∀ t : ZMod 3,
+          (if decide (t = 1) then (1 : ZMod 3) else if decide (t = 2) then 2 else 0) = t := by
+        decide
+      have hbeq : ∀ e : Multigraph.incidence ends v,
+          (if σ (e.val, 0) then (1 : ZMod 3) else if σ (e.val, 1) then 2 else 0) = b e := by
+        intro e
+        have h0 := hall (e.val, 0) (mem_product.2 ⟨e.property, mem_univ _⟩)
+        have h1 := hall (e.val, 1) (mem_product.2 ⟨e.property, mem_univ _⟩)
+        simp only [e.property, ↓reduceDIte, ↓reduceIte, Fin.one_eq_zero_iff,
+          OfNat.ofNat_ne_one] at h0 h1
+        rw [h0, h1, hdec]
+      have hsum : ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e = χ v := by
+        rw [← hv v, ← Finset.sum_coe_sort (Multigraph.incidence ends v)]
+        exact sum_congr rfl fun e _ => by rw [hbeq e]
+      exact hne hsum
+
 /-- **`Mod₃`-Tseitin formulas with nonzero total charge are unsatisfiable.** -/
 theorem CNF.not_satisfiable_mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
     [Fintype E] [DecidableEq E] {ends : E → Sym2 V} {χ : V → ZMod 3}
     (hχ : ∑ v : V, χ v ≠ 0) : ¬ (CNF.mod3TseitinFormula ends χ).Satisfiable := by
   rintro ⟨σ, hσ⟩
-  rw [CNF.eval_eq_true_iff] at hσ
+  have hv_eq := ((CNF.eval_mod3TseitinFormula_eq_true_iff σ).1 hσ).2
   let val : E → ZMod 3 := fun e => if σ (e, 0) then (1 : ZMod 3) else if σ (e, 1) then 2 else 0
-  have hv_eq : ∀ v : V,
-      ∑ e ∈ Multigraph.incidence ends v, modQIncSign 3 ends v e * val e = χ v := fun v => by
-    by_contra hne
-    obtain ⟨c, hc, -, hfalse⟩ := CNF.exists_local_falsified_clause_mod3TseitinFormula σ v hne
-    exact absurd (hσ c hc) (by rw [hfalse]; decide)
   have hsum : ∑ v : V, χ v = 0 := by
     calc
       ∑ v : V, χ v = ∑ v : V, ∑ e ∈ Multigraph.incidence ends v, modQIncSign 3 ends v e * val e :=
@@ -1294,14 +1344,9 @@ theorem Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree
       rcases hmem with hcl_mem | hbool_mem
       · obtain ⟨cl, hcl, hcl_eq⟩ := List.mem_map.1 hcl_mem
         rw [← hcl_eq] at hdi ⊢
-        rw [CNF.mod3TseitinFormula, List.mem_append] at hcl
-        rcases hcl with hedge | hvert
-        · obtain ⟨e, -, rfl⟩ := List.mem_map.1 hedge
-          rw [map_mul, mod3AlgHom_edgeExclClause hω e, zero_mul, map_zero]
-        · obtain ⟨v, -, hclv⟩ := List.mem_flatMap.1 hvert
-          obtain ⟨b, hb_mem, rfl⟩ := List.mem_map.1 hclv
-          exact mod3LinForm_vertexClause_mul_eq_zero hG hV2 hω h3L
-            (mem_filter.1 (mem_toList.1 hb_mem)).2 hd_lt hdi
+        rcases CNF.mem_mod3TseitinFormula.1 hcl with ⟨e, rfl⟩ | ⟨v, b, hb, rfl⟩
+        · rw [map_mul, ← edgeExclClause, mod3AlgHom_edgeExclClause hω e, zero_mul, map_zero]
+        · exact mod3LinForm_vertexClause_mul_eq_zero hG hV2 hω h3L hb hd_lt hdi
       · obtain ⟨⟨e, j⟩, hbeq⟩ := mem_boolAxioms.1 hbool_mem
         rw [← hbeq, map_mul, mod3AlgHom_boolAxiom hω h3L e j, zero_mul, map_zero]
   exact zero_ne_one (h0.symm.trans h1)

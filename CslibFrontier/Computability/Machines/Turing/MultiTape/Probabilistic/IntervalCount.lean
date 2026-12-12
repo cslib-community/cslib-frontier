@@ -72,8 +72,8 @@ abbrev ControlData.offsets (c : ControlData k State) : Option (Fin k) → ℕ :=
 abbrev ControlData.track (c : ControlData k State) : OutputSummary := c.2.2
 
 /-- A control record as plain data: its offsets by their values. -/
-@[expose] def controlData {b : ℕ} : BlockControl k State b → ControlData k State
-  | (state, offsets, track) => (state, fun head => (offsets head).val, track)
+@[expose] def controlData {b : ℕ} (c : BlockControl k State b) : ControlData k State :=
+  (c.state, fun head => (c.offsets head).val, c.track)
 
 /-- The finite storage of the configuration embedded at block indices `J` with the control
 record `cIn` and the window cells `wIn` (the `3 b` cells of each window, left to right): each
@@ -131,13 +131,12 @@ theorem blockControl_eq_and_blockIndex_iff (l : LocalCfg k State) (c : BlockCont
     (l.blockControl b = c ∧ ∀ head, l.blockIndex b head = J head) ↔
       l.state = c.state ∧ l.track = c.track ∧
         ∀ head, l.headCoord head = b * J head + (c.offsets head).val := by
-  obtain ⟨s, off, tr⟩ := c
   have hcoord (head : Option (Fin k)) :
-      ((l.blockControl b).offsets head = off head ∧ l.blockIndex b head = J head) ↔
-        l.headCoord head = b * J head + (off head).val := by
+      ((l.blockControl b).offsets head = c.offsets head ∧ l.blockIndex b head = J head) ↔
+        l.headCoord head = b * J head + (c.offsets head).val := by
     rw [← intCast_eq_and_ediv_eq_iff]
     cases head <;> rfl
-  simp only [LocalCfg.blockControl, Prod.mk.injEq] at hcoord ⊢
+  rw [BlockControl.ext_iff]
   exact ⟨fun ⟨⟨hs, hoff, htr⟩, hJ⟩ =>
       ⟨hs, htr, fun head => (hcoord head).mp ⟨congrFun hoff head, hJ head⟩⟩,
     fun ⟨hs, htr, hJ⟩ => ⟨⟨hs, funext fun head => ((hcoord head).mpr (hJ head)).1, htr⟩,

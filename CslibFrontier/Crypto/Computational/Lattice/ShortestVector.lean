@@ -87,21 +87,21 @@ structure SVP.IsSolution (γ : ℝ) (L : Submodule ℤ E) (v : E) : Prop where
   norm_le : ‖v‖ ≤ γ * minimum L
 
 /-- A YES instance `(L, d)` of `GapSVP_γ`: `λ₁(L) ≤ d`. -/
-def GapSVP.IsYes (L : Submodule ℤ E) (d : ℝ) : Prop :=
+@[expose] def GapSVP.IsYes (L : Submodule ℤ E) (d : ℝ) : Prop :=
   minimum L ≤ d
 
 /-- A NO instance `(L, d)` of `GapSVP_γ`: `γ · d < λ₁(L)`. -/
-def GapSVP.IsNo (γ : ℝ) (L : Submodule ℤ E) (d : ℝ) : Prop :=
+@[expose] def GapSVP.IsNo (γ : ℝ) (L : Submodule ℤ E) (d : ℝ) : Prop :=
   γ * d < minimum L
 
 /-- The answer `b` is correct for `GapSVP_γ` on `(L, d)`: it accepts YES instances and rejects
 NO instances. Any answer is correct outside the promise. -/
-def GapSVP.IsCorrect (γ : ℝ) (L : Submodule ℤ E) (d : ℝ) (b : Bool) : Prop :=
+@[expose] def GapSVP.IsCorrect (γ : ℝ) (L : Submodule ℤ E) (d : ℝ) (b : Bool) : Prop :=
   (GapSVP.IsYes L d → b = true) ∧ (GapSVP.IsNo γ L d → b = false)
 
 /-- The decision rule of the reduction from `GapSVP_γ` to `SVP_γ`: accept `(L, d)` when the
 vector `v` returned for `L` has norm at most `γ · d`. -/
-noncomputable def GapSVP.decideOfSVP (γ d : ℝ) (v : E) : Bool :=
+@[expose] noncomputable def GapSVP.decideOfSVP (γ d : ℝ) (v : E) : Bool :=
   decide (‖v‖ ≤ γ * d)
 
 theorem SVP.IsSolution.mono {γ γ' : ℝ} {L : Submodule ℤ E} {v : E} (hv : SVP.IsSolution γ L v)

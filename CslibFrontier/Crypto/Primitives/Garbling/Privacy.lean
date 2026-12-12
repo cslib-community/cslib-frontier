@@ -85,6 +85,9 @@ cost bounds for garbling, evaluation, the simulator or the reductions.
 * `Cslib.Crypto.Garbling.View.run_simulateWith`: simulated views decode to the output.
 * `Cslib.Crypto.Garbling.isQueryBounded_reduction`,
   `Cslib.Crypto.Garbling.isQueryBounded_reductionWithOut`: at most one query per slot.
+* `Cslib.Crypto.Garbling.eval_run_reduction`,
+  `Cslib.Crypto.Garbling.eval_run_reductionWithOut`: evaluation law of the reductions against a
+  fixed oracle table.
 * `Cslib.Crypto.Garbling.eval_realExperiment_reduction`,
   `Cslib.Crypto.Garbling.eval_idealExperiment_reduction`: reduction `j` plays hybrid `j` against
   the keyed function and hybrid `j + 1` against a random function.
@@ -349,31 +352,71 @@ noncomputable def hybridGame (C : Circuit σ n m) (I : Interpretation σ Bool)
     let R ← ProbComp.uniform (Row C.topology → K × Bool)
     D (hybridView C I F tw x j key perm R (realOracle C F tw key))
 
-/-- The PRF adversary for hybrid step `j`: sample keys, permutation bits and filler rows, query
-the oracle at the tweak of every argument slot, build hybrid view `j` with the answers in place
-of the mask terms on the inactive colour of wire `j`, and run `D` on it. -/
-noncomputable def reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+private noncomputable def hybridReduction (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
-    (D : View C.topology K → ProbComp Bool) (j : ℕ) :
-    ProbOracleComp (fun _ : T => K × Bool) Bool := do
+    (G : View C.topology K → (Wire n C.size × Bool → K) → (Wire n C.size → Bool) → ProbComp Bool)
+    (j : ℕ) : ProbOracleComp (fun _ : T => K × Bool) Bool := do
   let key ← ProbOracleComp.sample (ProbComp.uniform (Wire n C.size × Bool → K))
   let perm ← ProbOracleComp.sample (ProbComp.uniform (Wire n C.size → Bool))
   let R ← ProbOracleComp.sample (ProbComp.uniform (Row C.topology → K × Bool))
   let O ← ProbOracleComp.tabulate tw (Finset.univ : Finset (Slot C.topology)).toList
-  ProbOracleComp.sample (D (hybridView C I F tw x j key perm R O))
+  ProbOracleComp.sample (G (hybridView C I F tw x j key perm R O) key perm)
 
-/-- Each reduction makes at most one oracle query per argument slot of the garbled table. -/
-theorem isQueryBounded_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+private theorem isQueryBounded_hybridReduction (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
-    (D : View C.topology K → ProbComp Bool) (j : ℕ) :
-    (reduction C I F tw x D j).IsQueryBounded (Fintype.card (Slot C.topology)) := by
+    (G : View C.topology K → (Wire n C.size × Bool → K) → (Wire n C.size → Bool) → ProbComp Bool)
+    (j : ℕ) :
+    (hybridReduction C I F tw x G j).IsQueryBounded (Fintype.card (Slot C.topology)) := by
   refine ProbOracleComp.isCostBounded_sample_bind fun key =>
     ProbOracleComp.isCostBounded_sample_bind fun perm =>
       ProbOracleComp.isCostBounded_sample_bind fun R => ?_
   simpa only [Finset.length_toList, Finset.card_univ] using
     (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool) tw
       (Finset.univ : Finset (Slot C.topology)).toList).bind_zero_right fun O =>
-      ProbOracleComp.IsQueryBounded.sample (D (hybridView C I F tw x j key perm R O))
+      ProbOracleComp.IsQueryBounded.sample (G (hybridView C I F tw x j key perm R O) key perm)
+
+private theorem eval_run_hybridReduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+    (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
+    (G : View C.topology K → (Wire n C.size × Bool → K) → (Wire n C.size → Bool) → ProbComp Bool)
+    (j : ℕ) (f : T → K × Bool) :
+    ProbComp.eval ((hybridReduction C I F tw x G j).run fun t => pure (f t)) =
+      (PMF.uniformOfFintype (Wire n C.size × Bool → K)).bind fun key =>
+        (PMF.uniformOfFintype (Wire n C.size → Bool)).bind fun perm =>
+          (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
+            ProbComp.eval (G (hybridView C I F tw x j key perm R fun p => f (tw p)) key perm) := by
+  simp only [ProbOracleComp.run, hybridReduction, interp_norm, ProbOracleComp.interpret_tabulate,
+    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, Finset.mem_toList, Finset.mem_univ,
+    ite_true]
+
+omit [Fintype K] [Nonempty K] in
+private theorem hybridView_zero (C : Circuit σ n m) (I : Interpretation σ Bool)
+    (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
+    (key : Wire n C.size × Bool → K) (perm : Wire n C.size → Bool)
+    (R : Row C.topology → K × Bool) :
+    hybridView C I F tw x 0 key perm R (realOracle C F tw key) =
+      (garbleWith C I F tw key perm).view x := by
+  ext1
+  · funext r
+    rw [hybridView_realOracle_table, ite_eq_right fun ⟨_, _, hk⟩ => Nat.not_lt_zero _ hk]
+    rfl
+  · rfl
+  · rfl
+
+/-- The PRF adversary for hybrid step `j`: sample keys, permutation bits and filler rows, query
+the oracle at the tweak of every argument slot, build hybrid view `j` with the answers in place
+of the mask terms on the inactive colour of wire `j`, and run `D` on it. -/
+noncomputable def reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+    (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
+    (D : View C.topology K → ProbComp Bool) (j : ℕ) :
+    ProbOracleComp (fun _ : T => K × Bool) Bool :=
+  hybridReduction C I F tw x (fun V _ _ => D V) j
+
+/-- Each reduction makes at most one oracle query per argument slot of the garbled table. -/
+theorem isQueryBounded_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+    (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
+    (D : View C.topology K → ProbComp Bool) (j : ℕ) :
+    (reduction C I F tw x D j).IsQueryBounded (Fintype.card (Slot C.topology)) :=
+  isQueryBounded_hybridReduction C I F tw x (fun V _ _ => D V) j
 
 /-- Against a table `f`, the reduction samples hybrid view `j` with the table at the slots' tweaks
 in place of the target mask terms. -/
@@ -384,28 +427,16 @@ theorem eval_run_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
       (PMF.uniformOfFintype (Wire n C.size × Bool → K)).bind fun key =>
         (PMF.uniformOfFintype (Wire n C.size → Bool)).bind fun perm =>
           (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
-            ProbComp.eval (D (hybridView C I F tw x j key perm R fun p => f (tw p))) := by
-  simp only [ProbOracleComp.run, reduction, interp_norm, ProbOracleComp.interpret_tabulate,
-    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, Finset.mem_toList, Finset.mem_univ,
-    ite_true]
+            ProbComp.eval (D (hybridView C I F tw x j key perm R fun p => f (tw p))) :=
+  eval_run_hybridReduction C I F tw x (fun V _ _ => D V) j f
 
 /-- Hybrid `0` is the real experiment. -/
 theorem hybridGame_zero (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → ProbComp Bool) :
     hybridGame C I F tw x D 0 = realGame C I F tw x D := by
-  have hv : ∀ key perm R, hybridView C I F tw x 0 key perm R (realOracle C F tw key) =
-      (garbleWith C I F tw key perm).view x := by
-    intro key perm R
-    ext1
-    · funext r
-      rw [hybridView_realOracle_table, ite_eq_right]
-      · rfl
-      · exact fun ⟨_, _, hk⟩ => Nat.not_lt_zero _ hk
-    · rfl
-    · rfl
-  simp only [hybridGame, realGame, garble, hv, bind_assoc, pure_bind, ProbComp.eval_bind,
-    ProbComp.eval_uniform, PMF.bind_const]
+  simp only [hybridGame, realGame, garble, hybridView_zero, bind_assoc, pure_bind,
+    ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_const]
 
 omit [Fintype K] [Nonempty K] in
 private theorem hybridView_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
@@ -483,6 +514,28 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
     ProbComp.eval_uniform]
   relabel_uniform (wireKeysPermEquiv C I x) with p
 
+private theorem eval_realExperiment_hybridReduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+    (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
+    (G : View C.topology K → (Wire n C.size × Bool → K) → (Wire n C.size → Bool) → ProbComp Bool)
+    {j : ℕ} (hj : j < n + C.size)
+    (hG : ∀ V key perm a, G V (Function.update key
+        (Wire.ofNat j hj, !activeColour C I x perm (Wire.ofNat j hj)) a) perm = G V key perm) :
+    ProbComp.eval (PRF.realExperiment F (hybridReduction C I F tw x G j)) =
+      ProbComp.eval (do
+        let key ← ProbComp.uniform (Wire n C.size × Bool → K)
+        let perm ← ProbComp.uniform (Wire n C.size → Bool)
+        let R ← ProbComp.uniform (Row C.topology → K × Bool)
+        G (hybridView C I F tw x j key perm R (realOracle C F tw key)) key perm) := by
+  simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+    eval_run_hybridReduction, hybridView_update C I F tw x j (Wire.ofNat j hj)
+      (Wire.toNat_ofNat j hj)]
+  pmf_hoist (PMF.uniformOfFintype (Wire n C.size → Bool))
+  congr 1 with perm : 1
+  conv_rhs =>
+    rw [← Cslib.Probability.PMF.uniformOfFintype_update
+      (Wire.ofNat j hj, !activeColour C I x perm (Wire.ofNat j hj)) (γ := K)]
+  simp only [pmf_norm, hG]
+
 /-- Against the keyed oracle, reduction `j` plays hybrid `j`. -/
 theorem eval_realExperiment_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
@@ -490,21 +543,12 @@ theorem eval_realExperiment_reduction (C : Circuit σ n m) (I : Interpretation �
     ProbComp.eval (PRF.realExperiment F (reduction C I F tw x D j)) =
       hybridGame C I F tw x D j := by
   by_cases hj : j < n + C.size
-  swap
+  · exact eval_realExperiment_hybridReduction C I F tw x (fun V _ _ => D V) hj fun _ _ _ _ => rfl
   · simp only [PRF.realExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
       eval_run_reduction,
       fun a key perm R => hybridView_eq_of_le C I F tw x (Nat.le_of_not_lt hj) key perm R
         (fun p => F a (tw p)) (realOracle C F tw key),
       PMF.bind_const]
-  let w : Wire n C.size := Wire.ofNat j hj
-  have hw : w.toNat = j := Wire.toNat_ofNat j hj
-  simp only [PRF.realExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction, hybridView_update C I F tw x j w hw]
-  pmf_hoist (PMF.uniformOfFintype (Wire n C.size → Bool))
-  congr 1 with perm : 1
-  conv_rhs =>
-    rw [← Cslib.Probability.PMF.uniformOfFintype_update (w, !activeColour C I x perm w) (γ := K)]
-  simp only [pmf_norm]
 
 section IdealStep
 
@@ -603,18 +647,31 @@ private theorem eval_table_ideal_eq_next (C : Circuit σ n m) (I : Interpretatio
       (table_ideal_shiftL C I F tw htw x j key perm),
     uniformOfFintype_map_eq_of_shift (IsHidden a (j + 1)) z Tr houtR hshiftR]
 
+private theorem eval_idealExperiment_hybridReduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+    (F : K → T → K × Bool) (tw : Slot C.topology → T) (htw : Function.Injective tw)
+    (x : Fin n → Bool)
+    (G : View C.topology K → (Wire n C.size × Bool → K) → (Wire n C.size → Bool) → ProbComp Bool)
+    (j : ℕ) :
+    ProbComp.eval (PRF.idealExperiment (hybridReduction C I F tw x G j)) =
+      ProbComp.eval (do
+        let key ← ProbComp.uniform (Wire n C.size × Bool → K)
+        let perm ← ProbComp.uniform (Wire n C.size → Bool)
+        let R ← ProbComp.uniform (Row C.topology → K × Bool)
+        G (hybridView C I F tw x (j + 1) key perm R (realOracle C F tw key)) key perm) := by
+  simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+    eval_run_hybridReduction]
+  pmf_swap with key perm
+  exact eval_table_ideal_eq_next C I F tw htw x j key perm fun tab =>
+    ProbComp.eval (G ⟨tab, encode (inputEncoding key perm) x, outputDecoding C perm⟩ key perm)
+
 /-- Against a random function, reduction `j` plays hybrid `j + 1`, when distinct slots have
 distinct tweaks. -/
 theorem eval_idealExperiment_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (htw : Function.Injective tw)
     (x : Fin n → Bool) (D : View C.topology K → ProbComp Bool) (j : ℕ) :
     ProbComp.eval (PRF.idealExperiment (reduction C I F tw x D j)) =
-      hybridGame C I F tw x D (j + 1) := by
-  simp only [PRF.idealExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction]
-  pmf_swap with key perm
-  exact eval_table_ideal_eq_next C I F tw htw x j key perm fun tab =>
-    ProbComp.eval (D ⟨tab, encode (inputEncoding key perm) x, outputDecoding C perm⟩)
+      hybridGame C I F tw x D (j + 1) :=
+  eval_idealExperiment_hybridReduction C I F tw htw x (fun V _ _ => D V) j
 
 /-- **The per-instance hybrid bound**: a step, not the `prv.sim` theorem of
 [BellareHoangRogaway2012], since the circuit, input and distinguisher are fixed and nothing is
@@ -689,28 +746,19 @@ with `outputKeys C key perm`. -/
 noncomputable def reductionWithOut (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → (Fin m → Bool → K) → ProbComp Bool) (j : ℕ) :
-    ProbOracleComp (fun _ : T => K × Bool) Bool := do
-  let key ← ProbOracleComp.sample (ProbComp.uniform (Wire n C.size × Bool → K))
-  let perm ← ProbOracleComp.sample (ProbComp.uniform (Wire n C.size → Bool))
-  let R ← ProbOracleComp.sample (ProbComp.uniform (Row C.topology → K × Bool))
-  let O ← ProbOracleComp.tabulate tw (Finset.univ : Finset (Slot C.topology)).toList
-  ProbOracleComp.sample (D (hybridView C I F tw x j key perm R O) (outputKeys C key perm))
+    ProbOracleComp (fun _ : T => K × Bool) Bool :=
+  hybridReduction C I F tw x (fun V key perm => D V (outputKeys C key perm)) j
 
 /-- Each output-key-aware reduction makes at most one oracle query per argument slot. -/
 theorem isQueryBounded_reductionWithOut (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → (Fin m → Bool → K) → ProbComp Bool) (j : ℕ) :
-    (reductionWithOut C I F tw x D j).IsQueryBounded (Fintype.card (Slot C.topology)) := by
-  refine ProbOracleComp.isCostBounded_sample_bind fun key =>
-    ProbOracleComp.isCostBounded_sample_bind fun perm =>
-      ProbOracleComp.isCostBounded_sample_bind fun R => ?_
-  simpa only [Finset.length_toList, Finset.card_univ] using
-    (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool) tw
-      (Finset.univ : Finset (Slot C.topology)).toList).bind_zero_right fun O =>
-      ProbOracleComp.IsQueryBounded.sample
-        (D (hybridView C I F tw x j key perm R O) (outputKeys C key perm))
+    (reductionWithOut C I F tw x D j).IsQueryBounded (Fintype.card (Slot C.topology)) :=
+  isQueryBounded_hybridReduction C I F tw x (fun V key perm => D V (outputKeys C key perm)) j
 
-private theorem eval_run_reductionWithOut (C : Circuit σ n m) (I : Interpretation σ Bool)
+/-- Against a table `f`, the output-key-aware reduction samples hybrid view `j` together with
+`outputKeys C key perm`, placing the table at the slots' tweaks in the target mask terms. -/
+theorem eval_run_reductionWithOut (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → (Fin m → Bool → K) → ProbComp Bool) (j : ℕ) (f : T → K × Bool) :
     ProbComp.eval ((reductionWithOut C I F tw x D j).run fun t => pure (f t)) =
@@ -718,25 +766,8 @@ private theorem eval_run_reductionWithOut (C : Circuit σ n m) (I : Interpretati
         (PMF.uniformOfFintype (Wire n C.size → Bool)).bind fun perm =>
           (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
             ProbComp.eval (D (hybridView C I F tw x j key perm R fun p => f (tw p))
-              (outputKeys C key perm)) := by
-  simp only [ProbOracleComp.run, reductionWithOut, interp_norm, ProbOracleComp.interpret_tabulate,
-    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, Finset.mem_toList, Finset.mem_univ,
-    ite_true]
-
-private theorem hybridShareGame_zero (C : Circuit σ n m) (I : Interpretation σ Bool)
-    (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
-    (D : View C.topology K → (Fin m → Bool → K) → ProbComp Bool) :
-    hybridShareGame C I F tw x D 0 = realShareGame C I F tw x D := by
-  have hv : ∀ key perm R, hybridView C I F tw x 0 key perm R (realOracle C F tw key) =
-      (garbleWith C I F tw key perm).view x := fun key perm R => by
-    ext1
-    · funext r
-      rw [hybridView_realOracle_table, ite_eq_right fun ⟨_, _, hk⟩ => Nat.not_lt_zero _ hk]
-      rfl
-    · rfl
-    · rfl
-  simp only [hybridShareGame, realShareGame, hv, ProbComp.eval_bind, ProbComp.eval_uniform,
-    PMF.bind_const]
+              (outputKeys C key perm)) :=
+  eval_run_hybridReduction C I F tw x (fun V key perm => D V (outputKeys C key perm)) j f
 
 private theorem hybridShareGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
@@ -773,40 +804,7 @@ private theorem hybridShareGame_of_le (C : Circuit σ n m) (I : Interpretation �
     ProbComp.eval_uniform]
   relabel_uniform (wireKeysPermEquiv C I x) with p
 
-private theorem eval_realExperiment_reductionWithOut (C : Circuit σ n m) (I : Interpretation σ Bool)
-    (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
-    (D : View C.topology K → (Fin m → Bool → K) → ProbComp Bool) {j : ℕ} (hj : j < n + C.size)
-    (hnotOut : ∀ o, (C.outputs o).toNat ≠ j) :
-    ProbComp.eval (PRF.realExperiment F (reductionWithOut C I F tw x D j)) =
-      hybridShareGame C I F tw x D j := by
-  have hok (key : Wire n C.size × Bool → K) (perm : Wire n C.size → Bool) (a : K) :
-      outputKeys C (Function.update key (Wire.ofNat j hj,
-        !activeColour C I x perm (Wire.ofNat j hj)) a) perm = outputKeys C key perm :=
-    funext fun o => funext fun b => Function.update_of_ne (fun heq => hnotOut o
-      ((congrArg Wire.toNat (Prod.mk.inj heq).1).trans (Wire.toNat_ofNat j hj))) _ _
-  simp only [PRF.realExperiment, hybridShareGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reductionWithOut,
-    hybridView_update C I F tw x j (Wire.ofNat j hj) (Wire.toNat_ofNat j hj)]
-  pmf_hoist (PMF.uniformOfFintype (Wire n C.size → Bool))
-  congr 1 with perm : 1
-  conv_rhs => rw [← Cslib.Probability.PMF.uniformOfFintype_update
-    (Wire.ofNat j hj, !activeColour C I x perm (Wire.ofNat j hj)) (γ := K)]
-  simp only [pmf_norm, hok]
-
 variable [Fintype T] [DecidableEq T]
-
-private theorem eval_idealExperiment_reductionWithOut (C : Circuit σ n m)
-    (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T)
-    (htw : Function.Injective tw) (x : Fin n → Bool)
-    (D : View C.topology K → (Fin m → Bool → K) → ProbComp Bool) (j : ℕ) :
-    ProbComp.eval (PRF.idealExperiment (reductionWithOut C I F tw x D j)) =
-      hybridShareGame C I F tw x D (j + 1) := by
-  simp only [PRF.idealExperiment, hybridShareGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reductionWithOut]
-  pmf_swap with key perm
-  exact eval_table_ideal_eq_next C I F tw htw x j key perm fun tab =>
-    ProbComp.eval (D ⟨tab, encode (inputEncoding key perm) x, outputDecoding C perm⟩
-      (outputKeys C key perm))
 
 /-- **Output-key-aware per-instance hybrid bound**: when `C`'s output wires are pairwise distinct
 (`hOutInj`) and terminal (`hOutTerm`, never read by any gate), the distinguishing advantage between
@@ -820,32 +818,34 @@ theorem advantage_realShareGame_simShareGame_le (C : Circuit σ n m) (I : Interp
     (x : Fin n → Bool) (D : View C.topology K → (Fin m → Bool → K) → ProbComp Bool) :
     Game.advantage (realShareGame C I F tw x D) (simShareGame C I F tw x D) ≤
       ∑ j ∈ Finset.range (n + C.size), PRF.advantage F (reductionWithOut C I F tw x D j) := by
-  rw [← hybridShareGame_zero, ← hybridShareGame_of_le C I F tw x hOutInj D le_rfl]
+  have hzero : hybridShareGame C I F tw x D 0 = realShareGame C I F tw x D := by
+    simp only [hybridShareGame, realShareGame, hybridView_zero, ProbComp.eval_bind,
+      ProbComp.eval_uniform, PMF.bind_const]
+  rw [← hzero, ← hybridShareGame_of_le C I F tw x hOutInj D le_rfl]
   refine (Game.advantage_hybrid_le_sum _ _).trans (Finset.sum_le_sum fun j hj => ?_)
   have hjlt : j < n + C.size := Finset.mem_range.mp hj
   by_cases hout : ∃ o, (C.outputs o).toNat = j
   · obtain ⟨o, ho⟩ := hout
-    have hstep : hybridShareGame C I F tw x D (j + 1) = hybridShareGame C I F tw x D j := by
-      have hhid : ∀ perm r, IsHidden (activeColour C I x perm) (j + 1) r ↔
-          IsHidden (activeColour C I x perm) j r := fun perm r =>
-        exists_congr fun k => and_congr_right fun _ => by
-          have hne : (C.topology.wires r.1 k).toNat ≠ j := fun heq =>
-            hOutTerm r.1 k o (Wire.toNat_injective (heq.trans ho.symm))
-          omega
-      simp only [hybridShareGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-      refine congrArg (PMF.bind _) (funext fun key => congrArg (PMF.bind _) (funext fun perm =>
-        congrArg (PMF.bind _) (funext fun R =>
-          congrArg ProbComp.eval (congrArg (fun v => D v _) ?_))))
-      ext1
-      · funext r
-        simp only [hybridView_realOracle_table, hhid]
-      · rfl
-      · rfl
-    rw [hstep, Game.advantage_self]
-    exact zero_le
+    have hhid (perm : Wire n C.size → Bool) (r : Row C.topology) :
+        IsHidden (activeColour C I x perm) (j + 1) r ↔ IsHidden (activeColour C I x perm) j r :=
+      exists_congr fun k => and_congr_right fun _ => by
+        have hne : (C.topology.wires r.1 k).toNat ≠ j := fun heq =>
+          hOutTerm r.1 k o (Wire.toNat_injective (heq.trans ho.symm))
+        omega
+    have hv (key perm R) :
+        hybridView C I F tw x (j + 1) key perm R (realOracle C F tw key) =
+          hybridView C I F tw x j key perm R (realOracle C F tw key) :=
+      View.ext (funext fun r => by simp only [hybridView_realOracle_table, hhid]) rfl rfl
+    simp only [hybridShareGame, hv, Game.advantage_self, zero_le]
   · push Not at hout
-    rw [PRF.advantage, eval_realExperiment_reductionWithOut C I F tw x D hjlt hout,
-      eval_idealExperiment_reductionWithOut C I F tw htw]
+    rw [PRF.advantage, reductionWithOut,
+      eval_realExperiment_hybridReduction C I F tw x (fun V key perm => D V (outputKeys C key perm))
+        hjlt (fun V key perm a => congrArg (D V) (funext fun o => funext fun b =>
+          Function.update_of_ne (fun heq => hout o
+            ((congrArg Wire.toNat (Prod.mk.inj heq).1).trans (Wire.toNat_ofNat j hjlt))) _ _)),
+      eval_idealExperiment_hybridReduction C I F tw htw x
+        (fun V key perm => D V (outputKeys C key perm)) j]
+    exact le_rfl
 
 end OutputKeys
 

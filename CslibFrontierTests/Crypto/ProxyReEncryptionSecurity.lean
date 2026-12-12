@@ -7,13 +7,10 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.ProxyReEncryption
 import CslibFrontier.Crypto.Computational.ProxyReEncryption.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontierTests.Crypto.Pairing
-import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Algebra.Algebra.Bilinear
 
 /-!
 # Proxy re-encryption concrete instances, word-level checks, and `InvDBDH` nonvacuity
@@ -205,5 +202,52 @@ private theorem not_invDBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
   fun h => not_negligible_const
     (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
     h.negligible_inv_order
+
+/-- External-`module` definitional unfolding witnesses confirming that all seven word-level `BBS`
+and `AFGH` key-generation and encryption definitions in `ProxyReEncryption/Scheme.lean` are
+`@[expose]`d to downstream modules. -/
+example (F : PrimeOrderGroupFamily) (dF : ℕ → F.Desc)
+    (P : PairingGroupFamily) (dP : ℕ → P.G₀.Desc) (n : ℕ) (pk m : List Bool) :
+    (BBS.bbsKeyGen F dF n = do
+        let a ← F.sampleNonzeroExp n (dF n)
+        let pk' := encProd F.encDesc encBits
+          (dF n, F.smul (dF n, a, F.encode (dF n) (F.generator (dF n))))
+        return (pk', encNat a)) ∧
+      (BBS.bbsEncryptEncoded F dF n pk m = do
+        let r ← F.sampleExp n (dF n)
+        let u := dropDelimited pk
+        let c₁ := F.smul (dF n, r, u)
+        let c₂ := F.add (dF n, m, F.smul (dF n, r, F.encode (dF n) (F.generator (dF n))))
+        return encProd encBits encBits (c₁, c₂)) ∧
+      (BBS.bbsPreKeyGen F dF n = do
+        let keysA ← BBS.bbsKeyGen F dF n
+        let keysB ← BBS.bbsKeyGen F dF n
+        let rkAB := BBS.bbsReKeyGen F dF n keysA.2 keysB.2
+        return (encPreTriple (keysA.1, keysB.1, rkAB),
+          encProd encBits encBits (keysA.2, keysB.2))) ∧
+      (AFGH.afghEncrypt₁Encoded P dP n pk m =
+        BBS.bbsEncryptEncoded P.GT.toFamily dP n
+          (encProd P.G₀.encDesc encBits
+            (dP n, P.pairEncoded
+              (dP n, dropDelimited pk, P.G₀.encode (dP n) (P.G₀.generator (dP n))))) m) ∧
+      (AFGH.afghEncrypt₂Encoded P dP n pk m = do
+        let r ← P.G₀.sampleExp n (dP n)
+        let c₁ := P.G₀.smul (dP n, r, dropDelimited pk)
+        let c₂ := P.GT.toFamily.add
+          (dP n, m, P.GT.toFamily.smul
+            (dP n, r, P.GT.toFamily.encode (dP n) (P.GT.generator (dP n))))
+        return encProd encBits encBits (c₁, c₂)) ∧
+      (AFGH.afghLevel1PreKeyGen P dP n = do
+        let keysB ← AFGH.afghKeyGen P dP n
+        let keysC ← AFGH.afghKeyGen P dP n
+        let rkCB := AFGH.afghReKeyGen P dP n keysC.2 keysB.2
+        return (encPreQuad (keysB.1, keysC.2, keysC.1, rkCB), keysB.2)) ∧
+      (AFGH.afghLevel2PreKeyGen P dP n = do
+        let keysA ← AFGH.afghKeyGen P dP n
+        let keysB ← AFGH.afghKeyGen P dP n
+        let rkAB := AFGH.afghReKeyGen P dP n keysA.2 keysB.2
+        return (encPreTriple (keysA.1, keysB.1, rkAB),
+          encProd encBits encBits (keysA.2, keysB.2))) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.ProxyReEncryptionSecurity

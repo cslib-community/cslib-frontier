@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigits
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedContraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
 # Computing binary-digit tensor entries in polynomial time
@@ -28,6 +29,7 @@ supplies the input and output maps for exact natural counting through truncated 
 * `ExplicitTensorNetwork.size_le_binaryTableBound`: every stored entry satisfies that bound.
 * `ExplicitTensorNetwork.binaryTableBound_polyTime`: computing the bound in unary.
 * `ExplicitTensorNetwork.binaryTableBound_le`: bounding it from table and entry lengths.
+* `ExplicitTensorNetwork.localPrecision_polyTime`: computing the local popcount precision in unary.
 -/
 
 public section
@@ -85,6 +87,28 @@ theorem binaryTableBound_polyTime :
     ComputableInPolyTime binaryTableBound (DescribedNetwork.encDescribed (encList encNat))
       encUnary := by
   polytime [binaryTableBound]
+
+/-- The local popcount precision is computable in unary in polynomial time. -/
+theorem localPrecision_polyTime :
+    ComputableInPolyTime localPrecision (DescribedNetwork.encDescribed (encList encNat))
+      encUnary := by
+  have hpop : ComputableInPolyTime (fun n : ℕ => n.bits.count true) encNat encUnary :=
+    ComputableInPolyTime.bitsCountWithInput (ComputableInPolyTime.of_eq fun _ => rfl)
+      (ComputableInPolyTime.const true)
+  have htable : ComputableInPolyTime tablePopcount (encList encNat) encUnary :=
+    (ComputableInPolyTime.unary_foldl_max 0).comp (ComputableInPolyTime.map hpop)
+  have hclog : ComputableInPolyTime (fun table : List ℕ => Nat.clog 2 (tablePopcount table))
+      (encList encNat) encUnary :=
+    (ComputableInPolyTime.unary_clog_const 2).comp htable
+  have hsum : ComputableInPolyTime
+      (fun G : ExplicitTensorNetwork ℕ =>
+        (G.vertices.map fun v => Nat.clog 2 (tablePopcount v.2)).sum)
+      (DescribedNetwork.encDescribed (encList encNat)) encUnary :=
+    ComputableInPolyTime.unary_sum.comp
+      ((ComputableInPolyTime.map
+        (hclog.comp (ComputableInPolyTime.snd (encList encNat) (encList encNat)))).comp
+        DescribedNetwork.vertices_polyTime)
+  polytime [localPrecision]
 
 /-- Using the automatic bit bound makes the exact recovery statement unconditional. -/
 theorem evalCoeffList_truncContraction_binaryTableBound (G : ExplicitTensorNetwork ℕ) :
