@@ -15,12 +15,10 @@ public import CslibFrontier.Probability.SmallBias.Powering
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.BigOperators.Expect
-import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -121,7 +119,8 @@ theorem map_sum_uniformOfFintype_eq_xorDist {Seed : Type*} [Fintype Seed] [Nonem
     split_ifs with hx <;> simp [hx]
   | d + 1, g => by
     have ih := map_sum_uniformOfFintype_eq_xorDist (d := d) (fun i => g i.succ)
-    rw [Cslib.Probability.PMF.uniformOfFintype_fin_succ d, PMF.map_bind, xorDist_succ, PMF.bind_map]
+    rw [Cslib.Probability.PMF.uniformOfFintype_fin_succ d, PMF.map_bind, xorDist_succ,
+      PMF.bind_map]
     refine congrArg ((PMF.uniformOfFintype Seed).bind ·) ?_
     ext s₀ w
     dsimp only [Function.comp_apply]
