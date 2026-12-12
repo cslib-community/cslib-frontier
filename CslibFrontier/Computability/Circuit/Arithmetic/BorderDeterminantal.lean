@@ -238,7 +238,7 @@ theorem totalDegree_le_of_hasBorderDeterminantalRepresentation {f : MvPolynomial
     (h : HasBorderDeterminantalRepresentation f m) : f.totalDegree ≤ m := by
   obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 h
   exact (totalDegree_le_of_approximates hQ).trans
-    ((totalDegree_det_le A 1 hA).trans_eq (by simp))
+    ((Cslib.ForMathlib.MvPolynomial.totalDegree_det_le A 1 hA).trans_eq (by simp))
 
 /-- **Degree lower bound**: `f.totalDegree ≤ borderDeterminantalComplexity f`. -/
 theorem totalDegree_le_borderDeterminantalComplexity (f : MvPolynomial σ K) :
@@ -343,7 +343,7 @@ polynomial over Laurent polynomials `K[T;T⁻¹]` whose degree does not increase
 private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T : ℤ) :
     ∃ u' : MvPolynomial σ K[T;T⁻¹],
       u'.totalDegree ≤ u.totalDegree ∧
-      OrdGe T (MvPolynomial.map LaurentPolynomial.toLaurentSeries u' - u) := by
+      OrdGe T (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial u' - u) := by
   classical
   let u' : MvPolynomial σ K[T;T⁻¹] := ∑ d ∈ u.support, monomial d (truncate T (u.coeff d))
   refine ⟨u', ?_, ?_⟩
@@ -391,7 +391,7 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
     HasBorderDeterminantalRepresentation f m ↔
       ∃ A : Matrix (Fin m) (Fin m) (MvPolynomial σ K[T;T⁻¹]),
         (∀ i j, (A i j).totalDegree ≤ 1) ∧
-          Approximates (MvPolynomial.map LaurentPolynomial.toLaurentSeries A.det) f := by
+          Approximates (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial A.det) f := by
   constructor
   · intro h
     obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 h
@@ -408,9 +408,10 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
     choose A' hA'deg hA'diff using fun i j => exists_laurentPolynomial_trunc (A i j) (M * m + 1)
     let A'M : Matrix (Fin m) (Fin m) (MvPolynomial σ K[T;T⁻¹]) := Matrix.of A'
     let Ã : Matrix (Fin m) (Fin m) (MvPolynomial σ K⸨X⸩) :=
-      A'M.map (MvPolynomial.map LaurentPolynomial.toLaurentSeries)
+      A'M.map (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial)
     refine ⟨A'M, fun i j => (hA'deg i j).trans (hA i j), fun d i hi => ?_⟩
-    have hÃdet : MvPolynomial.map LaurentPolynomial.toLaurentSeries A'M.det = Ã.det := by
+    have hÃdet :
+        MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial A'M.det = Ã.det := by
       rw [RingHom.map_det]
       rfl
     have h0 := ordGe_det_sub (A' := Ã) hM0 le_rfl hAM hA'diff d i (by omega)
@@ -418,10 +419,10 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
     rw [hÃdet, h0, hQ d i hi]
   · rintro ⟨A, hA, hQ⟩
     refine hasBorderDeterminantalRepresentation_iff_exists_matrix.2
-      ⟨A.map (MvPolynomial.map LaurentPolynomial.toLaurentSeries),
+      ⟨A.map (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial),
         fun i j => (totalDegree_map_le _ _).trans (hA i j), ?_⟩
-    have hmap : (A.map (MvPolynomial.map LaurentPolynomial.toLaurentSeries)).det =
-        MvPolynomial.map LaurentPolynomial.toLaurentSeries A.det := by
+    have hmap : (A.map (MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial)).det =
+        MvPolynomial.map RingTheory.LaurentSeries.ofLaurentPolynomial A.det := by
       rw [RingHom.map_det]
       rfl
     rwa [hmap]

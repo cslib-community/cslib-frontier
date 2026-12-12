@@ -25,6 +25,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.DartPathColors
 
 open Cslib.Complexity Cslib.Complexity.Graph
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
 
 private abbrev G : Graph := ⟨[0, 1, 2], [(0, 2), (2, 1), (0, 1), (0, 1)]⟩
 
@@ -194,7 +195,7 @@ private abbrev armComponent := awayPair.connectedComponentMk two
 private theorem two_connected_of_three_pairwise_adjacent (J : Graph)
     (hsize : J.vertices.toFinset.card = 3)
     (hadj : ∀ u v : {w // w ∈ J.vertices}, u ≠ v → J.induced.Adj u v) :
-    J.induced.IsVertexConnected 2 := by
+    IsVertexConnected J.induced 2 := by
   have complete : J.induced = SimpleGraph.completeGraph {w // w ∈ J.vertices} := by
     ext u v
     exact ⟨fun h => h.ne, hadj u v⟩
@@ -210,7 +211,7 @@ private theorem two_connected_of_three_pairwise_adjacent (J : Graph)
   rw [SimpleGraph.induce_top]
   exact ⟨SimpleGraph.preconnected_top⟩
 
-private theorem two_connected : G.induced.IsVertexConnected 2 :=
+private theorem two_connected : IsVertexConnected G.induced 2 :=
   two_connected_of_three_pairwise_adjacent G (by decide) (by decide +kernel)
 
 -- The subdivided arm also forms an interval at terminal 1, cut at a direct edge.
@@ -278,7 +279,7 @@ example :
   obtain ⟨D, hD, hR⟩ := parallelSideRotation.exists_polygonalDrawing hG hplanar
   have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
   have heven : D.EvenCrossings (· = 1) := fun _ _ hne _ => crossingParity_of_embedding hD hne
-  have hconn : parallelSideGraph.induced.IsVertexConnected 2 :=
+  have hconn : IsVertexConnected parallelSideGraph.induced 2 :=
     two_connected_of_three_pairwise_adjacent parallelSideGraph (by decide) (by decide +kernel)
   let S := parallelSideGraph.separatorComponentVertices 0 1 C
   have hzero : (0 : ℕ) ∉ S := by
@@ -454,7 +455,7 @@ private theorem wheel_short_paths :
       wheelShortPath T u v := by
   decide +kernel
 
-private theorem wheel_connected : wheel.induced.IsVertexConnected 3 := by
+private theorem wheel_connected : IsVertexConnected wheel.induced 3 := by
   apply SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator.mpr
   refine ⟨?_, fun u v _ T hT => ?_⟩
   · rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype,
