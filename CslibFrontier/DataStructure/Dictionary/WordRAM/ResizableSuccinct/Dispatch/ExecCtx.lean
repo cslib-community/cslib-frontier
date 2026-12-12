@@ -65,47 +65,6 @@ attribute [local wram_arith] offScratch offHashParams offCompParams
 
 /-! ## Section 1: Retained `RealizesBounded` Witnesses, Register Layout, and Exchange Factor -/
 
-private theorem execBoundedExact_stripRandCode {B : Basis} {r w L n : ℕ} {c : Code B r}
-    {x y : Data r} (h : ExecBoundedExact w L c x y n) :
-    ExecBoundedExact w L (Realization.stripRandCode c) x y n := by
-  induction h with
-  | skip => exact .skip
-  | op hb ho => exact .op hb ho
-  | seq _ _ ih₁ ih₂ => exact ih₁.seq ih₂
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc => exact .loop_exit hc
-  | loop_iter hc _ _ ihb ihl => exact ihb.loop_iter hc ihl
-  | loopUntil_exit hc => exact .loopUntil_exit hc
-  | loopUntil_iter hc _ _ ihb ihl => exact ihb.loopUntil_iter hc ihl
-
-/-- Wrap a `RealizesBounded` certificate via `Realization.stripRandCode` so its emitted `Code` is
-syntactically `Code.IsRandFree` while preserving `¬ReadsWidth` and every `ExecBounded` run. -/
-noncomputable def randFreeWitness {B : Basis} {δ α : Type} {k l : ℕ}
-    {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
-    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
-    (h : RealizesBounded B p input output safe work) :
-    RealizesBounded.Witness B p input output safe work :=
-  let W := RealizesBounded.Witness.ofRealizesBounded h
-  { scratchSize := W.scratchSize
-    factor := W.factor
-    code := fun fr src tmp => Realization.stripRandCode (W.code fr src tmp)
-    code_spec := fun fr src tmp hi hd hf hs =>
-      let ⟨hnrw, hrun⟩ := W.code_spec fr src tmp hi hd hf hs
-      ⟨Realization.not_readsWidth_stripRandCode hnrw, fun w d x hx hin hsafe hv =>
-        let ⟨y, ⟨n, hn, hex⟩, hm, hout, hframe⟩ := hrun w d x hx hin hsafe hv
-        ⟨y, ⟨n, hn, execBoundedExact_stripRandCode hex⟩, hm, hout, hframe⟩⟩ }
-
-/-- Every program emitted by `randFreeWitness` is syntactically `Code.IsRandFree`. -/
-@[simp] theorem isRandFree_randFreeWitness {B : Basis} {δ α : Type} {k l : ℕ}
-    {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
-    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
-    (h : RealizesBounded B p input output safe work) {r : ℕ}
-    (fr : Fin r) (src : Fin k → Fin r)
-    (tmp : Fin (l + (randFreeWitness h).scratchSize + 1) → Fin r) :
-    ((randFreeWitness h).code fr src tmp).IsRandFree :=
-  Realization.isRandFree_stripRandCode _
-
 /-- `RealizesBounded` witness for computing compacted item word count `compItemWordsGenProg`. -/
 noncomputable def wItemWords := randFreeWitness realizesBounded_compItemWordsGen
 private noncomputable def wExtractQuot := randFreeWitness realizesBounded_compExtractQuotGen

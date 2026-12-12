@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.StreamStep
+import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 
 /-!
 # Retained `RealizesBounded` Witnesses and Scratch Budget for Epoch Migration

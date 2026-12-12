@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
+public import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StateTransition
 import CslibFrontier.Probability.PMF.Expect
@@ -58,6 +59,11 @@ independent of `StateTransitionSpec`.
 
 ## Main results
 
+* `Cslib.DataStructure.WordRAM.AddressSpace.statePort_inj`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.embedStore_callStore`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.embedStore_state_eq`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.embedPeak_state`: single-port `.state` embedding
+  lemmas for lifting single-address-space programs onto `callStore` and `threeAddressSpacePeak`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.of_codeExecPeak`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.mono_peak`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.CodeExecStore.mapSimulates`,
@@ -83,6 +89,58 @@ independent of `StateTransitionSpec`.
 public section
 
 open scoped ENNReal
+
+namespace Cslib.DataStructure.WordRAM.AddressSpace
+
+open Cslib.WordRAM Cslib.WordRAM.AddressSpace
+
+/-- Embedding `Unit` onto the persistent `.state` port of `ThreeAddressSpacePort` is injective. -/
+theorem statePort_inj : Function.Injective (fun () => ThreeAddressSpacePort.state) :=
+  fun () () _ => rfl
+
+private theorem not_mem_stateRange_input :
+    ThreeAddressSpacePort.input ∉ Set.range (fun () => ThreeAddressSpacePort.state) :=
+  fun ⟨_, h⟩ => nomatch h
+
+private theorem not_mem_stateRange_output :
+    ThreeAddressSpacePort.output ∉ Set.range (fun () => ThreeAddressSpacePort.state) :=
+  fun ⟨_, h⟩ => nomatch h
+
+/-- Extending `callStore stBank inp w outLen` along `.state` with `st'` replaces the `.state` bank
+with `st'` while preserving `.input` and `.output`. -/
+theorem embedStore_callStore (st' stBank inp : WordRAM.AddressSpace) (w outLen : ℕ) :
+    Function.extend (fun () => ThreeAddressSpacePort.state)
+      (fun _ => st') (callStore stBank inp w outLen) =
+      callStore st' inp w outLen := by
+  funext p
+  rcases p with ⟨⟩ | ⟨⟩ | ⟨⟩
+  · exact statePort_inj.extend_apply _ _ ()
+  · exact Function.extend_apply' _ _ _ not_mem_stateRange_input
+  · exact Function.extend_apply' _ _ _ not_mem_stateRange_output
+
+/-- Extending `callStore stBank inp w outLen` along `.state` with `⟨w, stBank.frontier, stBank.mem⟩`
+leaves the three-address-space store unchanged when `stBank.width = w`. -/
+theorem embedStore_state_eq {stBank inp : WordRAM.AddressSpace} {w outLen : ℕ}
+    (hw : stBank.width = w) :
+    Function.extend (fun () => ThreeAddressSpacePort.state)
+      (fun _ => ⟨w, stBank.frontier, stBank.mem⟩) (callStore stBank inp w outLen) =
+      callStore stBank inp w outLen := by
+  cases stBank
+  cases hw
+  exact embedStore_callStore ..
+
+/-- Embedding a single-port peak bound `L_peak` onto `.state` of `callStore stBank inp w outLen`
+yields `threeAddressSpacePeak L_peak inp.frontier outLen`. -/
+theorem embedPeak_state (stBank inp : WordRAM.AddressSpace) (w L_peak outLen : ℕ) :
+    embedPeak (fun () => ThreeAddressSpacePort.state) (callStore stBank inp w outLen)
+      (fun _ => L_peak) = threeAddressSpacePeak L_peak inp.frontier outLen := by
+  funext p
+  rcases p with ⟨⟩ | ⟨⟩ | ⟨⟩
+  · exact embedPeak_apply_self statePort_inj _ _ ()
+  · exact embedPeak_apply_not_mem _ _ _ not_mem_stateRange_input
+  · exact embedPeak_apply_not_mem _ _ _ not_mem_stateRange_output
+
+end Cslib.DataStructure.WordRAM.AddressSpace
 
 namespace Cslib.DataStructure.WordRAM.AddressSpace.Randomized
 

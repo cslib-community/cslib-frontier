@@ -147,7 +147,7 @@ boundedness, width `64`, resting `1 · OPT` space, `O(1)` amortized instruction 
 query outputs (`some (2 ^ 64 - 1)`, `some 500`, `none`, `none`). -/
 theorem test_seq_expected_amortized_lifecycle :
     let C := obliviousImpl (U := 64) (V := 2 ^ 64) (w := 64)
-      (by decide) (by decide) (by decide) (by decide) le_rfl
+      (by decide) (by decide) (by decide) le_rfl
     ∃ (ν₀ : PMF (LatentState (LatentSeed 64) (AddressSpaceStore ThreeAddressSpacePort)))
       (ν_final : PMF (SeqOutcome (LatentSeed 64) (Dynamic.Op.Result (U := 64))
         (AddressSpaceStore ThreeAddressSpacePort)))
@@ -224,7 +224,7 @@ theorem test_standard_and_program_lifecycle :
          (ν₀.map SeqOutcome.ofLatentState) ν_final T_prog) := by
   intro S
   let C_std := obliviousImplStandard (U := 64) (V := 2 ^ 64) (w := 64)
-    (by decide) (by decide) (by decide) (by decide) le_rfl
+    (by decide) (by decide) (by decide) le_rfl
   have hv_seq : S.ValidOpSeq lifecycleOps :=
     ((Dynamic.spec 64 (2 ^ 64) 64).validOpSeq_iff_validHistory (Dictionary.empty 64)
       lifecycleOps).mpr validHistory_lifecycleOps

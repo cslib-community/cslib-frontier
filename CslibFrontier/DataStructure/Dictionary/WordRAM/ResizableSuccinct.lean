@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
+import CslibFrontier.Computability.WordRAM.AddressSpace.BridgeRand
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 
@@ -141,7 +142,7 @@ open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.Probability
 open scoped ENNReal
 
-/-! ## Section 1: Empty-Dictionary Initializer (`initCode`) and `SubroutineCode` -/
+/-! ## Section 1: Empty-Dictionary Initializer (`initCode`) and `DSCode` -/
 
 /-- Exact instruction budget (`68` steps) for `initCode U V w`. -/
 @[expose]
@@ -312,7 +313,7 @@ theorem not_readsWidth_subroutineCodeStandard (U V w : ℕ) :
 
 /-- **`1 · OPT` Resting Word-Footprint Bound (`epochSpaceBound_le_succinctWords`):**
 After any admissible prefix `prefOps` reaching `n_t = #(Dictionary.dom s_t)` keys, the resting
-hardware frontier above `base` uses at most `Dynamic.succinctWords 1355 441 U V w n_t` words. -/
+`.state` frontier uses at most `Dynamic.succinctWords 1355 441 U V w n_t` words. -/
 theorem epochSpaceBound_le_succinctWords {U V w : ℕ}
     (hw : 0 < w) (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V)
     {prefOps : List (Dynamic.Op U)}
@@ -506,7 +507,6 @@ private theorem obliviousImpl_init_exec {U V w : ℕ}
     hrep_y.withRegs (zeroRegsRData_bounded hrep_y.compacted_rep.bounded) rfl
 
 private theorem obliviousImpl_steps_exec {U V w : ℕ}
-    (hw2 : Fits w 2) (hU_pos : 0 < U) (hU : Fits w U) (hV : V ≤ 2 ^ w)
     (ops : List (Dynamic.Op U))
     (ν₀ : PMF (LatentState (LatentSeed U) (AddressSpaceStore ThreeAddressSpacePort)))
     (hv_seq : ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U)).ValidOpSeq ops)
@@ -540,7 +540,7 @@ private theorem obliviousImpl_steps_exec {U V w : ℕ}
       exact absurd hpos (Nat.not_lt_zero 0)
   obtain ⟨ν_final, T_ops, hex_steps, hinv_fin, hcost_fin⟩ :=
     resizableAddressSpaceOpCode_steps_expected_amortized (subroutineCode U V w) rfl [] ops ν_seq₀
-      hw2 hU_pos hU hV hvh hr_fit (epochAnchorInv_empty U) hseq_inv₀
+      hvh hr_fit (epochAnchorInv_empty U) hseq_inv₀
   have hpot₀ : (∑' t, ν_seq₀ t *
       (resizablePotential U w (EpochState.run V (EpochState.empty U) []).cap
         (Dictionary.dom (EpochState.run V (EpochState.empty U) []).dict).card
@@ -567,7 +567,7 @@ charge `resizableCharge + 9`, resting space `epochSpaceBound`, peak space `epoch
 -/
 @[expose]
 noncomputable def obliviousImpl {U V w : ℕ}
-    (hw2 : Fits w 2) (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V) (hV : V ≤ 2 ^ w) :
+    (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V) (hV : V ≤ 2 ^ w) :
     ObliviousSequenceImpl (subroutineCode U V w)
       ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U)) w w where
   Latent := LatentSeed U
@@ -592,15 +592,15 @@ noncomputable def obliviousImpl {U V w : ℕ}
   frontier_le hinv _ ht := by exact obliviousImpl_frontier_le hinv ht
   init_exec hfit₀ := by exact obliviousImpl_init_exec hU_pos hU hV_pos hV hfit₀
   steps_exec ops ν₀ hv_seq hfit_ops hinv₀ := by
-    exact obliviousImpl_steps_exec hw2 hU_pos hU hV ops ν₀ hv_seq hfit_ops hinv₀
+    exact obliviousImpl_steps_exec ops ν₀ hv_seq hfit_ops hinv₀
 
 /-- Standard-basis (`Basis.standard`) `ObliviousSequenceImpl` certificate obtained via basis
 simulation (`ObliviousSequenceImpl.toStandard`). -/
 noncomputable abbrev obliviousImplStandard {U V w : ℕ}
-    (hw2 : Fits w 2) (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V) (hV : V ≤ 2 ^ w) :
+    (hU_pos : 0 < U) (hU : Fits w U) (hV_pos : 0 < V) (hV : V ≤ 2 ^ w) :
     ObliviousSequenceImpl (subroutineCodeStandard U V w)
       ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U)) w w :=
-  (obliviousImpl hw2 hU_pos hU hV_pos hV).toStandard
+  (obliviousImpl hU_pos hU hV_pos hV).toStandard
 
 /-- **End-to-End Expected-Amortized Resizable Succinct Dictionary (`seq_expected_amortized`):**
 For any key universe `0 < U < 2 ^ w`, value range `0 < V ≤ 2 ^ w`, word width `w` with `Fits w 8`,
@@ -617,7 +617,7 @@ theorem seq_expected_amortized {U V w : ℕ} (ops : List (Dynamic.Op U))
     (hvh : (Dynamic.spec U V U).ValidHistory (Dictionary.empty U) ops)
     (hfit_ops : PeakFitsOpSeq (D := Dynamic.spec U V U) w (stepSuccinctPeakWords V w)
       (Dictionary.empty U) ops) :
-    let C := obliviousImpl (by fits) hU_pos hU hV_pos hV
+    let C := obliviousImpl hU_pos hU hV_pos hV
     let n_fin := (Dictionary.dom ((Dynamic.spec U V U).run (Dictionary.empty U) ops).1).card
     ∃ (ν₀ : PMF (LatentState (LatentSeed U) (AddressSpaceStore ThreeAddressSpacePort)))
       (ν_final : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U))
@@ -665,7 +665,7 @@ theorem seq_expected_amortized_standard {U V w : ℕ} (ops : List (Dynamic.Op U)
     (hvh : (Dynamic.spec U V U).ValidHistory (Dictionary.empty U) ops)
     (hfit_ops : PeakFitsOpSeq (D := Dynamic.spec U V U) w (stepSuccinctPeakWords V w)
       (Dictionary.empty U) ops) :
-    let C := obliviousImplStandard (by fits) hU_pos hU hV_pos hV
+    let C := obliviousImplStandard hU_pos hU hV_pos hV
     let n_fin := (Dictionary.dom ((Dynamic.spec U V U).run (Dictionary.empty U) ops).1).card
     ∃ (ν₀ : PMF (LatentState (LatentSeed U) (AddressSpaceStore ThreeAddressSpacePort)))
       (ν_final : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U))

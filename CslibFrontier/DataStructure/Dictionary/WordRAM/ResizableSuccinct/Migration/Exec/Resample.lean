@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Computability.WordRAM.AddressSpace.BridgeRand
 
 /-!
 # Hash-Seed Resampling Wrapper and Post-Resample Metadata Initialization
@@ -26,8 +27,8 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
-open Cslib.WordRAM.AddressSpace (CodeExecDist execRCodeDist_to_codeExecDist
-  liftRCode ofRData ofRData_bounded rDemonicExec_to_codeExecDist toRData)
+open Cslib.WordRAM.AddressSpace (CodeExecDist codeExecDist_seq_of_extractSeed
+  execRCodeDist_to_codeExecDist liftRCode ofRData ofRData_bounded rDemonicExec_to_codeExecDist)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -214,32 +215,6 @@ theorem exec_postResample_initMeta {U V w N metaBase peakF : ℕ}
     hz₂_mem_eq ▸ hrep_im, hz₂_mem_eq ▸ htot_im, hz₂_mem_eq ▸ hpot_im,
     h_empty_im.imp (fun _ ⟨hi₀, hc₀⟩ => ⟨hi₀, (hz₂f ▸ hs₂_eq) ▸ hc₀⟩),
     hf_2', hz₂_not_im⟩
-
-/-- Sequence a randomized resizable step whose intermediate distribution projects onto `μ_θ` via
-`ext` with a deterministic continuation indexed solely by the extracted key `ext y`. -/
-theorem codeExecDist_seq_of_extractSeed {α : Type*} {B : Basis} {w r peakF : ℕ}
-    {c₁ c₂ : RCode B r} {x : RData r} {T₁ : ℝ≥0∞}
-    {μ_mid : PMF (RData r)} {μ_θ : PMF α} (ext : RData r → α) (zOf : α → RData r) (T₂ : α → ℝ≥0∞)
-    (hex₁ : CodeExecDist w (liftRCode c₁) (ofRData w x) (fun _ => peakF) T₁
-      (μ_mid.map (ofRData w)))
-    (hmap : μ_mid.map ext = μ_θ)
-    (hstep : ∀ y ∈ μ_mid.support,
-      CodeExecDist w (liftRCode c₂) (ofRData w y) (fun _ => peakF) (T₂ (ext y))
-        (PMF.pure (ofRData w (zOf (ext y))))) :
-    CodeExecDist w (liftRCode (.seq c₁ c₂)) (ofRData w x) (fun _ => peakF)
-      (T₁ + ∑' θ, μ_θ θ * T₂ θ) ((μ_θ.map zOf).map (ofRData w)) := by
-  have hseq := hex₁.seq
-    (μ₂ := fun u => PMF.pure (ofRData w (zOf (ext (toRData u)))))
-    (T₂ := fun u => T₂ (ext (toRData u))) fun u hu => by
-      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
-      exact hstep y hy
-  refine hseq.congr_dist ?_ (le_of_eq ?_)
-  · rw [PMF.bind_map, PMF.map_comp]
-    change μ_mid.map ((ofRData w ∘ zOf) ∘ ext) = _
-    rw [← PMF.map_comp, hmap]
-  · rw [Cslib.Probability.PMF.tsum_map_mul]
-    exact congrArg (T₁ + ·)
-      ((Cslib.Probability.PMF.tsum_map_mul μ_mid ext T₂).symm.trans (by rw [hmap]))
 
 theorem exec_setup_resample_finish
     {U w N_new metaBase base peakF steps_set finBound : ℕ}
