@@ -85,8 +85,7 @@ theorem witness_vbp24_L2_d2_delta2 :
       ((psiOutputDist fm R S).toOuterMeasure {out | out ≠ inter}).toReal ≤ (4 : ℝ) / 17 :=
     (fuzzyPSI_of_fuzzyMapping_correct fm (boxBall 2 2) (IsSeparatedBox 2 2)
       (le_refl 0) (le_refl 0) hcorr hout hsep S).trans_eq (by rw [ZMod.card]; norm_num)
-  have hS_inj : Function.Injective S := fun i j hij ↦ by
-    fin_cases i <;> fin_cases j <;> first | rfl | exact absurd (congrFun hij 0) (by decide)
+  have hS_inj : Function.Injective S := by decide
   have hmatch : ∀ i, i ∈ inter → S i ∈ boxBall 2 2 (R (matchIdx i)) := by
     intro i hi
     rw [hinter, Finset.mem_singleton] at hi
@@ -96,8 +95,9 @@ theorem witness_vbp24_L2_d2_delta2 :
   have hpsi_sim :
       dist (psiRealReceiverJoint fm R S) (psiIdealReceiverJoint fm R inter matchIdx) ≤
         (4 : ℝ) / 17 :=
-    (fuzzyPSI_of_fuzzyMapping_sender_private fm (boxBall 2 2) (IsSeparatedBox 2 2)
-      (le_refl 0) hcorr hout hsep hS_inj matchIdx hmatch).trans_eq (by rw [ZMod.card]; norm_num)
+    (fuzzyPSI_of_fuzzyMapping_sender_private_of_matchIdx fm (boxBall 2 2) (IsSeparatedBox 2 2)
+      (le_refl 0) (le_refl 0) hcorr hout hsep hS_inj matchIdx hmatch).trans_eq
+      (by rw [ZMod.card]; norm_num)
   have hwrap : ∃ x y : Fin 2 → ℤ, (∀ i : Fin 2, (x i - y i).natAbs ≤ 6) ∧
       x ∉ ballLp 2 2 y ∧ (distLpPowMod 72 2 x y).val ≤ 2 ^ 2 := by
     rcases lp_wraparound_false_match (d := 2) (p := 2) (maxDiff := 6) (δ := 2) (by norm_num) with

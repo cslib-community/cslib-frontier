@@ -12,16 +12,20 @@ public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.SpatialHashing
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.EventCalculus
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Integer `L_p` Hyperball Metric and Additive-Share Threshold `FuzzyMapping`
 
-Concrete general-`L_p` threshold instantiation of `Cslib.Crypto.Protocols.FuzzyPSI.FuzzyMapping`
-([vanBaarsenPu2024]), reusing the `L_1`/`L_∞` ball predicates from
+Original formalization of an integer `L_p` hyperball metric and additive-share modular threshold
+instantiation of `Cslib.Crypto.Protocols.FuzzyPSI.FuzzyMapping` motivated by van Baarsen and Pu
+([vanBaarsenPu2024]), tracked under `#14000`, reusing the `L_1`/`L_∞` ball predicates from
 `Cslib.Crypto.Protocols.StructureAwarePSI`:
 
 1. **Exact integer `L_p` Minkowski metric (`distLpPow`, `ballLp`, `IsSeparatedLp`)**: links `L_p`
@@ -210,8 +214,7 @@ theorem disjoint_ballLp_of_separated {d n p δ : ℕ} (hp : 1 ≤ p) (X : Fin n 
   have h2 := hbound x (X j) hxj
   have htri : (distLpPow p (X i) (X j) : ℝ) ^ (1 / (p : ℝ)) ≤ ((2 * δ : ℕ) : ℝ) := by
     have hm := distLp_minkowski hp (X i) x (X j)
-    push_cast
-    linarith
+    cast_linarith [hm, h1, h2]
   have hpow := pow_le_pow_left₀ (Real.rpow_nonneg (Nat.cast_nonneg _) _) htri p
   rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _),
     one_div_mul_cancel hp_pos.ne', Real.rpow_one, ← Nat.cast_pow] at hpow
@@ -425,22 +428,19 @@ theorem vbp24LpFuzzyMapping_consistent {nR d B M p δ : ℕ} {Y : Type}
   intro R hR j x hx
   have hdisj := disjoint_ballLp_of_separated hp (toIntVec ∘ R) hR
   have hzero : ((vbp24LpFuzzyMapping nR d B M p δ Y).exec R).toOuterMeasure
-      {t | match t with
-        | (st, _, k, m2) =>
-          (vbp24LpFuzzyMapping nR d B M p δ Y).fmSenderMap k x ≠
-            (vbp24LpFuzzyMapping nR d B M p δ Y).fmReceiverDerive st m2 j} = 0 := by
+      {t | (vbp24LpFuzzyMapping nR d B M p δ Y).fmSenderMap t.key x ≠
+          (vbp24LpFuzzyMapping nR d B M p δ Y).fmReceiverDerive t.st t.msg2 j} = 0 := by
     refine Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
       fun t ht ↦ ?_
-    simp only [FuzzyMapping.exec, vbp24LpFuzzyMapping, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at ht
-    rcases ht with ⟨_, ⟨s, _, rfl⟩, _, ⟨⟨tag, outKey⟩, _, rfl⟩, rfl⟩
+    simp only [FuzzyMapping.exec, vbp24LpFuzzyMapping] at ht
+    supp_cases ht
     simp only [Set.mem_ofPred_eq, not_not, vbp24LpFuzzyMapping, vbp24Eval]
     split_ifs with h
-    · exact congrArg tag (by
+    · exact congrArg _ (by
         by_contra hne
         exact Set.disjoint_left.mp (hdisj hne)
-          ((vbp24_threshold_check_iff hM R s _ x).mp (Fin.find_spec h)) hx)
-    · exact absurd ⟨j, (vbp24_threshold_check_iff hM R s j x).mpr hx⟩ h
+          ((vbp24_threshold_check_iff hM R _ _ x).mp (Fin.find_spec h)) hx)
+    · exact absurd ⟨j, (vbp24_threshold_check_iff hM R _ j x).mpr hx⟩ h
   simp [hzero]
 
 /-- Exact multi-query out-of-ball uniformity (`ε_out = 0`) of `vbp24LpFuzzyMapping` under the
@@ -453,46 +453,40 @@ theorem vbp24LpFuzzyMapping_outOfBallUniform {nR d B M p δ : ℕ} {Y : Type}
   have heq : (vbp24LpFuzzyMapping nR d B M p δ Y).outOfBallReal R qs x =
       (vbp24LpFuzzyMapping nR d B M p δ Y).outOfBallIdeal R qs := by
     simp only [FuzzyMapping.outOfBallReal, FuzzyMapping.outOfBallIdeal, FuzzyMapping.exec,
-      vbp24LpFuzzyMapping, PMF.bind_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def]
+      vbp24LpFuzzyMapping, pmf_norm]
     refine congrArg (uniformOfFintype (Fin nR → Fin d → ZMod M)).bind (funext fun s ↦ ?_)
     let m1 : Vbp24Msg1 nR d B M :=
       (fun j i t ↦ (((t : ℤ) - (R j i : ℤ)).natAbs ^ p : ℕ) + s j i, receiverMaskSum s)
-    rw [← PMF.bind_pure_comp]
-    simp only [Function.comp_def]
-    rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv
-          (Equiv.refl ((Fin nR → Y) × ((Fin d → Fin B) → Y))),
-        ← Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv
-          (Equiv.refl ((Fin nR → Y) × ((Fin d → Fin B) → Y)))]
-    simp only [Equiv.refl_apply]
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
+    simp_rw [pmf_norm]
     refine congrArg (uniformOfFintype (Fin nR → Y)).bind (funext fun tag ↦ ?_)
     have hres : ∀ (outKey : (Fin d → Fin B) → Y) (u : Y),
-        ((s, tag), (fun i ↦ vbp24Eval (δ := δ) m1 tag (Function.update outKey x u) p (qs i)),
-          vbp24Eval (δ := δ) m1 tag (Function.update outKey x u) p x) =
-        ((s, tag), (fun i ↦ vbp24Eval (δ := δ) m1 tag outKey p (qs i)), u) :=
+        (⟨s, m1, tag, (fun i ↦ vbp24Eval (δ := δ) m1 tag (Function.update outKey x u) p (qs i)),
+          vbp24Eval (δ := δ) m1 tag (Function.update outKey x u) p x⟩ :
+            OutOfBallSample Y (Vbp24Msg1 nR d B M) (Fin nR → Y) (Fin nR → Fin d → ZMod M) q) =
+        ⟨s, m1, tag, (fun i ↦ vbp24Eval (δ := δ) m1 tag outKey p (qs i)), u⟩ :=
       fun outKey u ↦ by
-        refine Prod.ext rfl (Prod.ext (funext fun i ↦ ?_) ?_)
+        refine OutOfBallSample.ext rfl rfl rfl (funext fun i ↦ ?_) ?_
         · dsimp only [vbp24Eval]
           split_ifs
           · rfl
-          · exact Function.update_of_ne (hqs i) u outKey
+          · update_simp [hqs i]
         · have hnot : ¬ ∃ j : Fin nR, ((∑ i : Fin d, m1.1 j i (x i)) - m1.2 j).val ≤ δ ^ p := by
             rintro ⟨j, hj⟩
             exact hx j ((vbp24_threshold_check_iff hM R s j x).mp hj)
-          simp [vbp24Eval, hnot]
+          simp only [vbp24Eval, hnot, ↓reduceDIte]
+          update_simp
     have hadapt := Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
       (fun (_ : (Fin d → Fin B) → Y) ↦ x) (fun _ _ ↦ rfl)
-      (fun outKey ↦ PMF.pure ((s, tag),
+      (fun outKey ↦ PMF.pure (⟨s, m1, tag,
         (fun i ↦ vbp24Eval (δ := δ) m1 tag outKey p (qs i)),
-        vbp24Eval (δ := δ) m1 tag outKey p x))
-    change (uniformOfFintype ((Fin d → Fin B) → Y)).bind (fun outKey ↦ PMF.pure ((s, tag),
-        (fun i ↦ vbp24Eval (δ := δ) m1 tag outKey p (qs i)),
-        vbp24Eval (δ := δ) m1 tag outKey p x)) =
-      (uniformOfFintype ((Fin d → Fin B) → Y)).bind fun outKey ↦
-        (uniformOfFintype Y).map fun u ↦ ((s, tag),
-          (fun i ↦ vbp24Eval (δ := δ) m1 tag outKey p (qs i)), u)
+        vbp24Eval (δ := δ) m1 tag outKey p x⟩ :
+          OutOfBallSample Y (Vbp24Msg1 nR d B M) (Fin nR → Y) (Fin nR → Fin d → ZMod M) q))
+    rw [← PMF.bind_pure_comp]
+    dsimp only [Function.comp_def]
     rw [← hadapt]
-    simp_rw [← PMF.bind_pure_comp, Function.comp_def, hres]
+    simp_rw [hres, ← PMF.bind_pure_comp, Function.comp_def]
+    dsimp only [m1]
   rw [heq, dist_self]
 
 end AdditiveShareLp
