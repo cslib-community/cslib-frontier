@@ -129,4 +129,34 @@ theorem orderOf_root_f : orderOf (root f) = 15 := by
 theorem minimalPeriod_seq : Function.minimalPeriod shift cert.seq = 15 := by
   rw [← galoisSeq_one_eq, minimalPeriod_shift_galoisSeq_one, orderOf_root_f]
 
+section Regression14498
+
+example {K : Type*} [Field K] (u : ℕ → K) (hu : minpoly u = 0) :
+    linearComplexity (u + 0) = 0 := by
+  have h1 : minpoly (0 : ℕ → K) = 1 := minpoly_eq_one_iff.2 rfl
+  rw [linearComplexity_add_of_isCoprime (h1 ▸ isCoprime_one_right)]
+  simp [linearComplexity, hu, h1]
+
+example {K : Type*} [Field K] (u : ℕ → K) (hu : minpoly u = 0) :
+    linearComplexity (∑ i : Fin 2, if i = 0 then u else 0) = 0 := by
+  have h1 : minpoly (0 : ℕ → K) = 1 := minpoly_eq_one_iff.2 rfl
+  have hpair : (Set.univ : Set (Fin 2)).Pairwise fun i j =>
+      IsCoprime (minpoly (if i = 0 then u else 0))
+        (minpoly (if j = 0 then u else 0)) := by
+    intro i _ j _ hij
+    rcases i with ⟨i, hi⟩
+    rcases j with ⟨j, hj⟩
+    have hi01 : i = 0 ∨ i = 1 := by omega
+    have hj01 : j = 0 ∨ j = 1 := by omega
+    rcases hi01 with rfl | rfl <;> rcases hj01 with rfl | rfl
+    · exact absurd rfl hij
+    · simpa [h1] using isCoprime_one_right
+    · simpa [h1] using isCoprime_one_left
+    · exact absurd rfl hij
+  rw [linearComplexity_sum_of_pairwise_isCoprime Finset.univ
+    (fun i => if i = 0 then u else 0) (by simpa using hpair)]
+  simp [linearComplexity, hu, h1]
+
+end Regression14498
+
 end CslibFrontierTests.LinearRecurringModule
