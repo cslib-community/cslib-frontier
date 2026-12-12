@@ -47,10 +47,13 @@ Configuration representations and machine restriction come from
 
 * `Cslib.PostCorrespondence.OfTM0.Letter`: the letters of configuration words.
 * `Cslib.PostCorrespondence.OfTM0.Rule`: the rewriting rules simulating a machine.
+* `Cslib.PostCorrespondence.OfTM0.initWord`: the initial configuration word of an input.
 * `Cslib.PostCorrespondence.OfTM0.mInstance`: the MPCP instance of a machine and an input.
 
 ## Main results
 
+* `Cslib.PostCorrespondence.OfTM0.eval_dom_iff_reflTransGen`: `M` halts on `l` iff `Rule M`
+  rewrites `initWord l` to `[]`.
 * `Cslib.PostCorrespondence.OfTM0.eval_dom_iff_solvable`: `M` halts on `l` iff `mInstance M l` is
   solvable.
 * `Cslib.PostCorrespondence.OfTM0.primrec_mInstance`: the instance depends primitive recursively
@@ -249,10 +252,14 @@ theorem mem_dominoes [Fintype Γ] [Fintype Λ] {M : TM0.Machine Γ Λ} {d : Domi
     Set.mem_ofPred_eq, List.mem_map, Finset.mem_univ, true_and]
   exact or_congr_right (exists_congr fun _ => eq_comm)
 
+/-- The initial configuration word `⊢ ⟨q₀, l.headI⟩ l.tail ⊣` for an input tape `l`. -/
+@[expose] def initWord (l : List Γ) : List (Letter Γ Λ) :=
+  lb :: cell default l.headI :: (l.tail.map sym ++ [rb])
+
 /-- The MPCP instance simulating `M` on input `l`: the start domino is `⟨[], ⊢ q₀ l ⊣⟩`. -/
 noncomputable def mInstance [Fintype Γ] [Fintype Λ] (M : TM0.Machine Γ Λ) (l : List Γ) :
     MInstance (Letter Γ Λ) :=
-  ⟨⟨[], word (cell default l.headI) [] l.tail⟩, dominoes M⟩
+  ⟨⟨[], initWord l⟩, dominoes M⟩
 
 /-! ### Soundness: the words reachable from the initial word -/
 
@@ -388,15 +395,24 @@ private theorem reflTransGen_of_reaches {M : TM0.Machine Γ Λ} {c c' : TM0.Cfg 
 
 /-! ### The reduction -/
 
-/-- A `TM0` machine halts on input `l` iff the MPCP instance `mInstance M l` is solvable. -/
-theorem eval_dom_iff_solvable [Fintype Γ] [Fintype Λ] (M : TM0.Machine Γ Λ) (l : List Γ) :
-    (TM0.eval M l).Dom ↔ (mInstance M l).Solvable := by
+/-- A `TM0` machine halts on input `l` iff `Rule M` rewrites `initWord l` to the empty word. -/
+theorem eval_dom_iff_reflTransGen (M : TM0.Machine Γ Λ) (l : List Γ) :
+    (TM0.eval M l).Dom ↔ ReflTransGen (Rewrites (Rule M)) (initWord l) [] := by
   rw [eval_dom_iff]
   constructor
   · rintro ⟨c, hr, hc⟩
+    exact reflTransGen_of_reaches hr hc _ _ _ _ (init_eq l)
+  · intro hrt
+    exact ((good_of_reflTransGen hrt).resolve_left fun ⟨_, _, _, _, _, h⟩ => by simp [word] at h).1
+
+/-- A `TM0` machine halts on input `l` iff the MPCP instance `mInstance M l` is solvable. -/
+theorem eval_dom_iff_solvable [Fintype Γ] [Fintype Λ] (M : TM0.Machine Γ Λ) (l : List Γ) :
+    (TM0.eval M l).Dom ↔ (mInstance M l).Solvable := by
+  rw [eval_dom_iff_reflTransGen]
+  constructor
+  · intro hrt
     exact mSolvable_of_reflTransGen (fun d hd => mem_dominoes.mpr (Or.inl hd))
-      (fun x => mem_dominoes.mpr (Or.inr ⟨x, rfl⟩))
-      (reflTransGen_of_reaches hr hc _ _ _ _ (init_eq l))
+      (fun x => mem_dominoes.mpr (Or.inr ⟨x, rfl⟩)) hrt
   · intro h
     have hD (d : Domino (Letter Γ Λ)) (hd : d ∈ dominoes M) : Rule M d ∨ d.top = d.bottom :=
       (mem_dominoes.mp hd).imp_right fun ⟨_, hx⟩ => hx ▸ rfl
@@ -405,9 +421,7 @@ theorem eval_dom_iff_solvable [Fintype Γ] [Fintype Λ] (M : TM0.Machine Γ Λ) 
       rcases mem_dominoes.mp hd with hd | ⟨x, rfl⟩
       · exact rb_mem_top hd hrb
       · exact ⟨[], List.mem_singleton.mp hrb ▸ rfl, List.not_mem_nil⟩
-    have hrt := reflTransGen_of_mSolvable hD he
-      (fun u hu => good_ends (good_of_reflTransGen hu)) h
-    exact ((good_of_reflTransGen hrt).resolve_left fun ⟨_, _, _, _, _, h⟩ => by simp [word] at h).1
+    exact reflTransGen_of_mSolvable hD he (fun u hu => good_ends (good_of_reflTransGen hu)) h
 
 theorem primrec_mInstance [Fintype Γ] [Fintype Λ] [Primcodable Γ] [Primcodable Λ]
     (M : TM0.Machine Γ Λ) : Primrec (mInstance M) := by
