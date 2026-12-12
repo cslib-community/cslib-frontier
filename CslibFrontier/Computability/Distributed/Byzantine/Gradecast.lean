@@ -580,12 +580,9 @@ private theorem boundedRound2Sent_length_le {P : Type*} [DecidableEq P] (k : ℕ
 private theorem mem_image_of_uniqueAboveOn_eq_some {P V : Type*} [DecidableEq V] {dom : Finset P}
     {k : ℕ} {f : P → V} {v : V} (h : uniqueAboveOn dom k f = some v) :
     ∃ p ∈ dom, f p = v := by
-  dsimp only [uniqueAboveOn] at h
-  split_ifs at h with hcard
-  simp only [Option.some.injEq] at h
-  generalize_proofs hp at h
-  have hv := (Finset.choose_spec (fun _ => True) _ hp).1
-  rw [h] at hv
+  have hv : v ∈ (dom.image f).filter (fun v => k ≤ (dom.filter (fun p => f p = v)).card) := by
+    rw [Finset.uniqueElem?_eq_some_iff.mp h]
+    exact Finset.mem_singleton_self v
   exact Finset.mem_image.mp (Finset.mem_filter.mp hv).1
 
 private theorem boundedRound3HonestVote_length_le {P : Type*} [Fintype P] [DecidableEq P] (k : ℕ)

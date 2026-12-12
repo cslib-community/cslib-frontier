@@ -7,6 +7,7 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 
@@ -36,6 +37,8 @@ inductive-counting construction for logarithmic space.
 
 ## Main results
 
+* `Cslib.Complexity.DSPACE_subset_NSPACE`: deterministic space is contained in nondeterministic
+  space.
 * `Cslib.Complexity.NSPACE_mono_of_le_mul_add`: `NSPACE` absorbs constant factors.
 * `Cslib.Complexity.NSPACE_mono`, `Cslib.Complexity.NSPACE_mono_of_eventually_le`: monotonicity;
   only the eventual values of the bound matter.
@@ -71,6 +74,14 @@ def coNSPACE (enc : α ↪ List Bool) (s : ℕ → ℕ) : Set (Set α) := {A | A
 
 /-- A problem belongs to `coNSPACE` exactly when its complement belongs to `NSPACE`. -/
 theorem mem_coNSPACE : A ∈ coNSPACE enc s ↔ Aᶜ ∈ NSPACE enc s := Iff.rfl
+
+/-- Deterministic space is contained in nondeterministic space for every encoding and bound. -/
+theorem DSPACE_subset_NSPACE : DSPACE enc s ⊆ NSPACE enc s := by
+  rintro A ⟨c₁, c₂, t, hA⟩
+  obtain ⟨k, State, hfin, ntm, hntm⟩ :=
+    MultiTapeTM.ComputableInTimeAndSpace.exists_decidesInSpace (A := A) hA
+      (fun a => by simp [MultiTapeTM.indicator])
+  exact ⟨k, State, hfin, ntm, c₁, c₂, hntm⟩
 
 /-- `NSPACE` absorbs constant factors: a bound `s₁ n ≤ C * s₂ n + C` puts `NSPACE enc s₁` inside
 `NSPACE enc s₂`. -/

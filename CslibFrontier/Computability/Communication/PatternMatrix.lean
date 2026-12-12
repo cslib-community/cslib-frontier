@@ -19,18 +19,10 @@ public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Convex.Basic
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Topology.Algebra.Group.Pointwise
 
 /-!
 # Sherstov's pattern matrix method
@@ -82,10 +74,12 @@ orthogonal to all degree-`≤ d` characters, with `∑ z, |ψ z| = 1` and correl
 
 `(ε₀ - 2 * ε) * √(k ^ (d + 1)) ≤ 2 ^ c`.
 
-For smooth dual polynomials with pointwise margin `δ / 2 ^ n ≤ signVal (f z) * ψ z`, combining the
-exact spectral norm of `patternMatrix n k ψ` with Forster's theorem (`Forster.lean`) and the
-Paturi–Simon theorem (`PaturiSimon.lean`) lifts to sign-rank and unbounded-error (`UPP`) complexity
-(`signRank_patternFun_ge_of_smooth_dual`, `uppComplexityFun_patternFun_ge_of_smooth_dual`).
+For smooth dual polynomials, combining the exact spectral norm of `patternMatrix n k ψ` with
+Forster's theorem (`Forster.lean`) and the Paturi–Simon theorem (`PaturiSimon.lean`) lifts to
+sign-rank and unbounded-error (`UPP`) complexity — both in the robust margin-deficit form
+(`signRank_patternFun_robust`, following [RazborovSherstov2010]) and in the uniform-margin
+specialization `δ / 2 ^ n ≤ signVal (f z) * ψ z` (`signRank_patternFun_ge_of_smooth_dual`,
+`uppComplexityFun_patternFun_ge_of_smooth_dual`).
 
 ## Explicit separations
 
@@ -132,9 +126,10 @@ Paturi–Simon theorem (`PaturiSimon.lean`) lifts to sign-rank and unbounded-err
   `Cslib.Communication.PublicCoin.patternFun_ecomplexity_lower_bound_of_not_isApproxByDegree`,
   `Cslib.Communication.PrivateCoin.patternFun_ecomplexity_lower_bound_of_not_isApproxByDegree`:
   Sherstov's pattern-matrix randomized communication lower bounds.
-* `Cslib.Communication.signRank_patternFun_ge_of_smooth_dual`,
-  `Cslib.Communication.uppComplexityFun_patternFun_ge_of_smooth_dual`: smooth-dual lifting to
-  sign-rank and unbounded-error communication complexity.
+* `Cslib.Communication.signRank_patternFun_robust`,
+  `Cslib.Communication.signRank_patternFun_ge_of_smooth_dual`,
+  `Cslib.Communication.uppComplexityFun_patternFun_ge_of_smooth_dual`: robust and smooth-dual
+  lifting to sign-rank and unbounded-error communication complexity.
 * `Cslib.Communication.patternFun_tribes_publicCoin_lower_bound`,
   `Cslib.Communication.patternFun_tribes_privateCoin_lower_bound`,
   `Cslib.Communication.patternFun_parity_publicCoin_lower_bound`,
@@ -148,6 +143,7 @@ Paturi–Simon theorem (`PaturiSimon.lean`) lifts to sign-rank and unbounded-err
 * [M. Minsky and S. Papert, *Perceptrons*][MinskyPapert1969]
 * [J. Forster, *A linear lower bound on the unbounded error probabilistic communication
   complexity*][Forster2002]
+* [A. A. Razborov and A. A. Sherstov, *The sign-rank of AC⁰*][RazborovSherstov2010]
 * [R. Paturi and J. Simon, *Probabilistic communication complexity*][PaturiSimon1986]
 -/
 
@@ -1185,6 +1181,73 @@ theorem PrivateCoin.patternFun_ecomplexity_lower_bound_of_not_isApproxByDegree
 
 /-! ### Smooth-dual lifting to sign-rank and unbounded-error communication -/
 
+/-- **Robust smooth-dual pattern-matrix sign-rank lower bound** [Sherstov2011PatternMatrix]
+[RazborovSherstov2010]: for any `f : (Fin n → Bool) → Bool`, any `ψ : (Fin n → Bool) → ℝ` with
+vanishing Fourier coefficients on sets of size `< d`, any `k ≥ 1`, and any margin `μ : ℝ`:
+`μ ≤ ((𝔼 |ψ|) / √(k ^ d) + 𝔼 max 0 (μ - (-1)^{f z} ψ z)) · signRank (patternFun n k f)`. -/
+theorem signRank_patternFun_robust {n k d : ℕ} (hk : 1 ≤ k)
+    (f : (Fin n → Bool) → Bool) (ψ : (Fin n → Bool) → ℝ) (μ : ℝ)
+    (hdeg : ∀ S : Finset (Fin n), #S < d → fourierCoeff ψ S = 0) :
+    μ ≤ ((𝔼 z : Fin n → Bool, |ψ z|) / √((k : ℝ) ^ d) +
+        𝔼 z : Fin n → Bool, max 0 (μ - signVal (f z) * ψ z)) *
+      signRank (patternFun n k f) := by
+  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.2 (by omega)
+  let X := Fin n → Fin k → Bool
+  let Y := (Fin n → Fin k) × (Fin n → Bool)
+  let M := patternMatrix n k ψ
+  let B : ℝ := (𝔼 z : Fin n → Bool, |ψ z|) / √((k : ℝ) ^ d)
+  set N : ℝ := √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) with hN_def
+  have hN_pos : 0 < N := Real.sqrt_pos.2 (by positivity)
+  have hspec_max : patternSpectralMax n k ψ ≤ B :=
+    patternSpectralMax_le_of_pure_high_degree (d := d) hk ψ hdeg
+  have hforster := mul_card_mul_card_le_add_mul_signRank (patternFun n k f) M (μ := μ)
+    (lam := N * B)
+    (fun p q => by
+      have hbil := abs_sum_mul_patternMatrix_le hk ψ p q
+      refine hbil.trans ?_
+      have h1 : N * patternSpectralMax n k ψ ≤ N * B :=
+        mul_le_mul_of_nonneg_left hspec_max hN_pos.le
+      exact mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right h1 (Real.sqrt_nonneg _)) (Real.sqrt_nonneg _))
+  have hcardX : (Fintype.card X : ℝ) = (2 : ℝ) ^ (n * k) := by
+    simp only [X, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+      Nat.cast_ofNat]
+    rw [← pow_mul, mul_comm k n]
+  have hcardY : (Fintype.card Y : ℝ) = (2 * (k : ℝ)) ^ n := by
+    simp only [Y, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    rw [mul_comm, ← mul_pow]
+  have hXY : (Fintype.card X : ℝ) * Fintype.card Y = (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n := by
+    rw [hcardX, hcardY]
+  have hXY_pos : (0 : ℝ) < (2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n := by positivity
+  have hsqrtXY : √((Fintype.card X : ℝ) * Fintype.card Y) = N := by rw [hXY]
+  have hdef : ∑ x : Fin n → Fin k → Bool, ∑ y : (Fin n → Fin k) × (Fin n → Bool),
+        max 0 (μ - signMatrix ℝ (patternFun n k f) x y * M x y) =
+      ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
+        𝔼 z : Fin n → Bool, max 0 (μ - signVal (f z) * ψ z) := by
+    have hcongr : (∑ x : Fin n → Fin k → Bool, ∑ y : (Fin n → Fin k) × (Fin n → Bool),
+          max 0 (μ - signMatrix ℝ (patternFun n k f) x y * M x y)) =
+        ∑ x : Fin n → Fin k → Bool, ∑ y : (Fin n → Fin k) × (Fin n → Bool),
+          (fun z => max 0 (μ - signVal (f z) * ψ z)) (patternProj x y) :=
+      sum_congr rfl fun x _ => sum_congr rfl fun y _ => by
+        dsimp only [M]
+        rw [signMatrix_apply_eq_signVal, patternFun, patternMatrix, Matrix.of_apply]
+    rw [hcongr, sum_patternProj (n := n) (k := k)
+        (fun z => max 0 (μ - signVal (f z) * ψ z)),
+      expect_eq_sum_div_card, card_univ, Fintype.card_fun,
+      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, mul_pow]
+    have h2n : (2 : ℝ) ^ n ≠ 0 := by positivity
+    field_simp
+  have hNN : N * B * N = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * B := by
+    rw [mul_right_comm, Real.mul_self_sqrt hXY_pos.le]
+  rw [hsqrtXY, hdef, hNN, mul_assoc μ, hXY] at hforster
+  have hforster' : ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * μ ≤
+      ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
+        ((B + 𝔼 z : Fin n → Bool, max 0 (μ - signVal (f z) * ψ z)) *
+          signRank (patternFun n k f)) := by
+    linarith
+  exact le_of_mul_le_mul_left hforster' hXY_pos
+
 /-- **Smooth-dual pattern-matrix sign-rank lifting** via Forster's theorem (`Forster.lean`):
 if `ψ` is orthogonal to degree `< d`, `ℓ¹`-normalized (`∑ z, |ψ z| = 1`), and agrees in sign
 with `f` with pointwise margin `δ / 2 ^ n ≤ signVal (f z) * ψ z`, then
@@ -1196,48 +1259,24 @@ theorem signRank_patternFun_ge_of_smooth_dual {n k d : ℕ} (hk : 1 ≤ k) {δ :
     (hmargin : ∀ z, δ / (2 : ℝ) ^ n ≤ signVal (f z) * ψ z) :
     δ * √((k : ℝ) ^ d) ≤ (signRank (patternFun n k f) : ℝ) := by
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
-  let M := patternMatrix n k ψ
-  have hspec_max : patternSpectralMax n k ψ ≤ (1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d) :=
-    patternSpectralMax_le_of_l1_eq_one hk horth hl1
-  set N : ℝ := √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n)
-  have hN_pos : 0 < N := Real.sqrt_pos.mpr (by positivity)
-  have hforster := mul_sqrt_card_mul_card_le_mul_signRank (patternFun n k f) M
-    (μ := δ / (2 : ℝ) ^ n)
-    (lam := N * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)))
-    (fun x y => by
-      simpa only [signMatrix_apply_eq_signVal, patternFun, M, patternMatrix, Matrix.of_apply] using
-        hmargin (patternProj x y))
-    (fun p q => by
-      have hbil := abs_sum_mul_patternMatrix_le hk ψ p q
-      refine hbil.trans ?_
-      have h1 : N * patternSpectralMax n k ψ ≤ N * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) :=
-        mul_le_mul_of_nonneg_left hspec_max hN_pos.le
-      exact mul_le_mul_of_nonneg_right
-        (mul_le_mul_of_nonneg_right h1 (Real.sqrt_nonneg _)) (Real.sqrt_nonneg _))
-  have hcard :
-      √((Fintype.card (Fin n → Fin k → Bool) : ℝ) *
-          Fintype.card ((Fin n → Fin k) × (Fin n → Bool))) = N := by
-    have hX : (Fintype.card (Fin n → Fin k → Bool) : ℝ) = (2 : ℝ) ^ (n * k) := by
-      simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-        Nat.cast_ofNat]
-      rw [← pow_mul, mul_comm k n]
-    have hY : (Fintype.card ((Fin n → Fin k) × (Fin n → Bool)) : ℝ) = (2 * (k : ℝ)) ^ n := by
-      simp [Fintype.card_prod, mul_pow, mul_comm]
-    rw [hX, hY]
-  rw [hcard] at hforster
-  have hfac_pos : 0 < N / (2 : ℝ) ^ n := by positivity
-  have hsqrt_pos : 0 < √((k : ℝ) ^ d) := Real.sqrt_pos.mpr (by positivity)
-  have hmul : (δ * √((k : ℝ) ^ d)) * (N / (2 : ℝ) ^ n) ≤
-      (signRank (patternFun n k f) : ℝ) * (N / (2 : ℝ) ^ n) := by
-    have hstep := mul_le_mul_of_nonneg_right hforster hsqrt_pos.le
-    have hlhs : δ / (2 : ℝ) ^ n * N * √((k : ℝ) ^ d) =
-        (δ * √((k : ℝ) ^ d)) * (N / (2 : ℝ) ^ n) := by
-      ring
-    have hrhs : N * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) * (signRank (patternFun n k f) : ℝ) *
-        √((k : ℝ) ^ d) = (signRank (patternFun n k f) : ℝ) * (N / (2 : ℝ) ^ n) := by
-      field_simp
-    linarith
-  exact le_of_mul_le_mul_right hmul hfac_pos
+  have hrob := signRank_patternFun_robust hk f ψ (δ / (2 : ℝ) ^ n) horth
+  have hexp_abs : (𝔼 z : Fin n → Bool, |ψ z|) = 1 / (2 : ℝ) ^ n := by
+    rw [expect_eq_sum_div_card, hl1, card_univ, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  have hexp_def :
+      (𝔼 z : Fin n → Bool, max 0 (δ / (2 : ℝ) ^ n - signVal (f z) * ψ z)) = 0 := by
+    rw [expect_eq_sum_div_card, sum_eq_zero fun z _ =>
+      max_eq_left (sub_nonpos.2 (hmargin z)), zero_div]
+  rw [hexp_abs, hexp_def, add_zero] at hrob
+  have h2n : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+  have hsqrt : (0 : ℝ) < √((k : ℝ) ^ d) := Real.sqrt_pos.mpr (by positivity)
+  have hmul := mul_le_mul_of_nonneg_right hrob (mul_pos h2n hsqrt).le
+  have hlhs : δ / (2 : ℝ) ^ n * ((2 : ℝ) ^ n * √((k : ℝ) ^ d)) = δ * √((k : ℝ) ^ d) := by
+    field_simp
+  have hrhs : 1 / (2 : ℝ) ^ n / √((k : ℝ) ^ d) * (signRank (patternFun n k f) : ℝ) *
+      ((2 : ℝ) ^ n * √((k : ℝ) ^ d)) = (signRank (patternFun n k f) : ℝ) := by
+    field_simp
+  linarith
 
 /-- **Smooth-dual pattern-matrix unbounded-error (`UPP`) lower bound** via Forster + Paturi–Simon:
 if `f` admits a `δ`-smooth dual of pure high degree `≥ d` and `(r : ℝ) ≤ δ * √(k ^ d)`, then

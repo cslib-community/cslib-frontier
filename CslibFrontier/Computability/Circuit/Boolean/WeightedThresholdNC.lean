@@ -176,15 +176,9 @@ theorem eval_dedupLine (line : Line signature n g) (x : Fin n → Bool) (gates :
       obtain ⟨i, hi⟩ := List.mem_iff_get.mp hmem
       exact hnot (mem_image.mpr ⟨i, mem_univ i, hi⟩)
     rw [hzero, zero_mul]
-  have hfiber :
-      (∑ wire : Wire n g, lineWeight line wire * (Wire.elim x gates wire).toNat) =
-        ∑ a : Fin line.op.arity, line.op.weight a * (Wire.elim x gates (line.wires a)).toNat := by
-    rw [← sum_fiberwise univ line.wires
-      (fun a => line.op.weight a * ((Wire.elim x gates (line.wires a)).toNat : ℝ))]
-    refine sum_congr rfl fun wire _ => ?_
-    rw [lineWeight, sum_mul]
-    exact sum_congr rfl fun a ha => by rw [(mem_filter.mp ha).2]
-  exact hsum_range.trans hfiber
+  exact hsum_range.trans
+    (sum_mul_comp_eq_sum_fiberwise line.op.weight line.wires
+      (fun wire => ((Wire.elim x gates wire).toNat : ℝ))).symm
 
 /-- `dedupLine` does not increase gate depth. -/
 theorem depth_dedupLine_le (line : Line signature n g) (depths : Wire n g → ℕ) :
