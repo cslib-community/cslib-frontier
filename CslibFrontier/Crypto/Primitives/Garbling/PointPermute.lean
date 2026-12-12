@@ -15,8 +15,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Projective
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Foundations.Data.List.Fold
 
@@ -777,19 +775,19 @@ theorem scheme_isValid : (scheme family).IsValid :=
 /-! ### Shared prefix-rank and ranked-block coin-index bijection -/
 
 /-- One more position adds `(flags[g] == b).toNat` to the prefix count `(flags.take g).count b`. -/
-theorem count_take_succ (flags : List Bool) (b : Bool) {g : ℕ} (hg : g < flags.length) :
+private theorem count_take_succ (flags : List Bool) (b : Bool) {g : ℕ} (hg : g < flags.length) :
     (flags.take (g + 1)).count b = (flags.take g).count b + (flags[g] == b).toNat := by
   rw [List.take_add_one, List.count_append, List.getElem?_eq_getElem hg]
   cases flags[g] <;> cases b <;> simp
 
 /-- Prefix counts `(flags.take g).count b` are monotone in `g`. -/
-theorem count_take_mono (flags : List Bool) (b : Bool) {g g' : ℕ} (h : g ≤ g') :
+private theorem count_take_mono (flags : List Bool) (b : Bool) {g g' : ℕ} (h : g ≤ g') :
     (flags.take g).count b ≤ (flags.take g').count b :=
   (List.take_sublist_take_left h).count_le _
 
 /-- A position `g` carrying `b` strictly precedes every later prefix count. -/
-theorem count_take_lt_of_eq (flags : List Bool) (b : Bool) {g g' : ℕ} (hg : g < flags.length)
-    (hf : flags[g] = b) (h : g < g') :
+private theorem count_take_lt_of_eq (flags : List Bool) (b : Bool) {g g' : ℕ}
+    (hg : g < flags.length) (hf : flags[g] = b) (h : g < g') :
     (flags.take g).count b < (flags.take g').count b := by
   have hsucc := count_take_succ flags b hg
   rw [hf, beq_self_eq_true, Bool.toNat_true] at hsucc
@@ -797,7 +795,7 @@ theorem count_take_lt_of_eq (flags : List Bool) (b : Bool) {g g' : ℕ} (hg : g 
   omega
 
 /-- Total count of `b` in `flags` equals the cardinality of matching `Fin flags.length` indices. -/
-theorem count_eq_card_subtype (flags : List Bool) (b : Bool) :
+private theorem count_eq_card_subtype (flags : List Bool) (b : Bool) :
     flags.count b = Fintype.card {g : Fin flags.length // flags[g] = b} := by
   rw [Fintype.card_subtype, Finset.card_filter]
   induction flags with
@@ -872,14 +870,14 @@ private theorem rankedCoinMap_bijective {W R : Type*} [Finite W] [Finite R]
 /-- Bijection between `W ⊕ R` (wire labels and ranked-gate block slots) and
 `Fin (off + width * flags.count b)`, mapping `.inl w` to `[0, off)` via `eW` and `.inr r` to
 `off + width * (flags.take (eR r).fst.val.val).count b + (eR r).snd.val`. -/
-noncomputable def rankedCoinEquiv {W R : Type*} [Fintype W] [Fintype R]
+private noncomputable def rankedCoinEquiv {W R : Type*} [Fintype W] [Fintype R]
     (flags : List Bool) (b : Bool) (off width : ℕ)
     (eW : W ≃ Fin off) (eR : R ≃ {g : Fin flags.length // flags[g] = b} × Fin width) :
     W ⊕ R ≃ Fin (off + width * flags.count b) :=
   Equiv.ofBijective _ (rankedCoinMap_bijective flags b off width eW eR)
 
 /-- Uniform `(off + width * flags.count b) * (k + 2)` coins map to uniform independent `W` and `R`
-`(k + 2)`-bit labels along `eW` and `rankedCoinEquiv`. -/
+`(k + 2)`-bit labels along `eW` and `eR`-indexed ranked gate blocks. -/
 theorem uniformList_map_rankedCoins {W R : Type*} [Fintype W] [Fintype R]
     [DecidableEq W] [DecidableEq R]
     (flags : List Bool) (b : Bool) (off width k : ℕ)

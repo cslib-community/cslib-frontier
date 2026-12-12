@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Crypto.Game.Hybrid
