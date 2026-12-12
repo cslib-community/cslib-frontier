@@ -253,8 +253,8 @@ theorem card_mul_finrank_quotient_le_of_pencil_rank_le {F V W : Type*} [Field F]
   let Au : U →ₗ[F] W := A.domRestrict U
   let AU : Submodule F W := U.map A
   have hdimAU : Module.finrank F AU + Module.finrank F (LinearMap.range P) = r₀ + s := by
-    have h1 := LinearMap.finrank_map_add_finrank_inf_ker A U
-    have h2 := LinearMap.finrank_map_add_finrank_inf_ker P (LinearMap.ker A)
+    have h1 := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker A U
+    have h2 := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker P (LinearMap.ker A)
     have hmapP : (LinearMap.ker A).map P = LinearMap.range Btilde := by
       ext z
       simp [P, Btilde, Submodule.mem_map, LinearMap.mem_range]
@@ -277,7 +277,7 @@ theorem card_mul_finrank_quotient_le_of_pencil_rank_le {F V W : Type*} [Field F]
       simp only [Submodule.mem_inf, LinearMap.mem_range, LinearMap.mem_ker, Submodule.mem_map, U]
       exact ⟨fun ⟨⟨v, hv⟩, hqw⟩ => ⟨v, by simpa [← hqLt, hv] using hqw, hv⟩,
         fun ⟨v, hvU, hv⟩ => ⟨⟨v, hv⟩, by simpa [← hqLt, hv] using hvU⟩⟩
-    have hrn := LinearMap.finrank_map_add_finrank_inf_ker qA (LinearMap.range Lt)
+    have hrn := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker qA (LinearMap.range Lt)
     rw [← LinearMap.range_comp, hqLt, hinf] at hrn
     have hpen : Module.finrank F (LinearMap.range Lt) ≤ r₀ := hpencil t
     change Module.finrank F (U.map Lt) + s ≤ Module.finrank F AU

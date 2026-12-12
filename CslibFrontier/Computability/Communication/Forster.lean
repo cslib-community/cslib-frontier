@@ -15,9 +15,6 @@ import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Topology.Algebra.Module.FiniteDimension
 
 /-!
 # Forster's sign-rank lower bound
@@ -54,6 +51,9 @@ source argument.
 
 ## Main results
 
+* `Cslib.Communication.mul_card_mul_card_le_add_mul_signRank`: robust bilinear Forster bound
+  allowing entrywise margin deficits (subsuming Razborov–Sherstov's exceptional-entries bound
+  [Razborov and Sherstov, Theorem 5.1][RazborovSherstov2010]).
 * `Cslib.Communication.mul_sqrt_card_mul_card_le_mul_signRank`: Forster's bound, bilinear form.
 * `Cslib.Communication.mul_sqrt_card_mul_card_le_l2_opNorm_mul_signRank`: the bound for real
   matrices without zero entries [Sherstov and Wu, Theorem A.2][SherstovWu2019].
@@ -71,6 +71,7 @@ source argument.
 * [N. Alon, S. Moran and A. Yehudayoff, *Sign rank versus VC dimension*][AlonMoranYehudayoff2016]
 * [J. Forster, *A linear lower bound on the unbounded error probabilistic communication
   complexity*][Forster2002]
+* [A. A. Razborov and A. A. Sherstov, *The sign-rank of AC⁰*][RazborovSherstov2010]
 * [A. A. Sherstov and P. Wu, *Near-optimal lower bounds on the threshold degree and sign-rank of
   AC⁰*][SherstovWu2019]
 -/
@@ -83,21 +84,27 @@ namespace Cslib.Communication
 
 variable {X Y : Type*} [Fintype X] [Fintype Y]
 
-/-- The double-counting step of Forster's argument: unit vectors `aₓ, bᵧ` correlated with `M`
-(`μ ⟨aₓ, bᵧ⟩² ≤ Mₓᵧ ⟨aₓ, bᵧ⟩`) and spread out (`∑ₓ ⟨aₓ, bᵧ⟩² ≥ c`) force
-`|Y| μ c ≤ λ √|X| √|Y|`. -/
+/-- The double-counting step of Forster's argument, with entrywise deficits `Δ`: unit vectors
+`aₓ, bᵧ` correlated with `M` (`μ ⟨aₓ, bᵧ⟩² - Δ x y ≤ Mₓᵧ ⟨aₓ, bᵧ⟩`) and spread out
+(`∑ₓ ⟨aₓ, bᵧ⟩² ≥ c`) force `|Y| μ c - ∑ₓᵧ Δ x y ≤ λ √|X| √|Y|`. -/
 private theorem card_mul_le_of_unit_vectors {K : Type*} [Fintype K] (M : Matrix X Y ℝ)
-    {lam μ c : ℝ}
+    (Δ : X → Y → ℝ) {lam μ c : ℝ}
     (hspec : ∀ (p : X → ℝ) (q : Y → ℝ),
       |∑ x, ∑ y, p x * M x y * q y| ≤ lam * √(∑ x, p x ^ 2) * √(∑ y, q y ^ 2))
     (a : X → K → ℝ) (b : Y → K → ℝ) (ha : ∀ x, a x ⬝ᵥ a x = 1) (hb : ∀ y, b y ⬝ᵥ b y = 1)
-    (hM : ∀ x y, μ * (a x ⬝ᵥ b y) ^ 2 ≤ M x y * (a x ⬝ᵥ b y)) (hμ : 0 ≤ μ)
+    (hM : ∀ x y, μ * (a x ⬝ᵥ b y) ^ 2 - Δ x y ≤ M x y * (a x ⬝ᵥ b y)) (hμ : 0 ≤ μ)
     (hc : ∀ y, c ≤ ∑ x, (a x ⬝ᵥ b y) ^ 2) (hlam : 0 ≤ lam) :
-    Fintype.card Y * (μ * c) ≤ lam * √(Fintype.card X) * √(Fintype.card Y) := by
-  calc (Fintype.card Y : ℝ) * (μ * c) = ∑ _y : Y, μ * c := by
-        rw [sum_const, card_univ, nsmul_eq_mul]
-    _ ≤ ∑ y, ∑ x, μ * (a x ⬝ᵥ b y) ^ 2 := sum_le_sum fun y _ => by
-        rw [← mul_sum]; exact mul_le_mul_of_nonneg_left (hc y) hμ
+    Fintype.card Y * (μ * c) - ∑ x, ∑ y, Δ x y ≤
+      lam * √(Fintype.card X) * √(Fintype.card Y) := by
+  calc (Fintype.card Y : ℝ) * (μ * c) - ∑ x, ∑ y, Δ x y
+      = (∑ _y : Y, μ * c) - ∑ y, ∑ x, Δ x y := by
+        rw [sum_const, card_univ, nsmul_eq_mul, sum_comm]
+    _ ≤ (∑ y, ∑ x, μ * (a x ⬝ᵥ b y) ^ 2) - ∑ y, ∑ x, Δ x y :=
+        sub_le_sub_right (sum_le_sum fun y _ => by
+          rw [← mul_sum]
+          exact mul_le_mul_of_nonneg_left (hc y) hμ) _
+    _ = ∑ y, ∑ x, (μ * (a x ⬝ᵥ b y) ^ 2 - Δ x y) := by
+        simp only [← sum_sub_distrib]
     _ ≤ ∑ y, ∑ x, M x y * (a x ⬝ᵥ b y) := sum_le_sum fun y _ => sum_le_sum fun x _ => hM x y
     _ = ∑ k, ∑ x, ∑ y, a x k * M x y * b y k := by sum_ring [dotProduct]
     _ ≤ ∑ k, lam * √(∑ x, a x k ^ 2) * √(∑ y, b y k ^ 2) :=
@@ -136,18 +143,23 @@ private theorem exists_generalPosition_of_mul [Finite X] [Finite Y] {d : ℕ}
   obtain ⟨ε, hε1, hε2⟩ := (hdet.and (hsign.filter_mono nhdsWithin_le_nhds)).exists
   exact ⟨U + ε • W, hε1, hε2⟩
 
-/-- **Forster's sign-rank bound, bilinear form.** Let `M` be a real `X × Y` matrix with
-`μ ≤ (-1)^{f x y} M x y` for all `x, y` (so for `μ > 0`, `M` sign-represents `f` with margin `μ`)
-and `|∑ₓᵧ pₓ Mₓᵧ qᵧ| ≤ λ ‖p‖₂ ‖q‖₂` for all real vectors `p, q`. Then
-`μ √(|X| |Y|) ≤ λ · signRank f` [Sherstov and Wu, Theorem A.2][SherstovWu2019]; the proof follows
-[Alon, Moran and Yehudayoff, proof of Theorem 23][AlonMoranYehudayoff2016], with an approximate
-isotropic position (`Matrix.exists_isotropic_weights`) in place of Forster's exact one. -/
-theorem mul_sqrt_card_mul_card_le_mul_signRank (f : X → Y → Bool) (M : Matrix X Y ℝ) {μ lam : ℝ}
-    (hμ : ∀ x y, μ ≤ signMatrix ℝ f x y * M x y)
+/-- **Robust Forster sign-rank bound, bilinear form with margin deficits.** Let `M` be a real
+`X × Y` matrix with `|∑ₓᵧ pₓ Mₓᵧ qᵧ| ≤ λ ‖p‖₂ ‖q‖₂` for all real vectors `p, q`, and let `μ : ℝ`.
+Measuring entrywise shortfalls below margin `μ` by `Δ x y = max 0 (μ - (-1)^{f x y} M x y)`, we
+have `μ |X| |Y| ≤ (λ √(|X| |Y|) + ∑ₓᵧ Δ x y) · signRank f`. This subsumes both the uniform-margin
+bound (`mul_sqrt_card_mul_card_le_mul_signRank`, when `Δ = 0`) and Razborov–Sherstov's
+exceptional-entries bound [Razborov and Sherstov, Theorem 5.1][RazborovSherstov2010]. -/
+theorem mul_card_mul_card_le_add_mul_signRank (f : X → Y → Bool) (M : Matrix X Y ℝ) {μ lam : ℝ}
     (hspec : ∀ (p : X → ℝ) (q : Y → ℝ),
       |∑ x, ∑ y, p x * M x y * q y| ≤ lam * √(∑ x, p x ^ 2) * √(∑ y, q y ^ 2)) :
-    μ * √(Fintype.card X * Fintype.card Y) ≤ lam * signRank f := by
+    μ * (Fintype.card X : ℝ) * Fintype.card Y ≤
+      (lam * √(Fintype.card X * Fintype.card Y) +
+        ∑ x, ∑ y, max 0 (μ - signMatrix ℝ f x y * M x y)) * signRank f := by
   classical
+  set Δ : X → Y → ℝ := fun x y => max 0 (μ - signMatrix ℝ f x y * M x y) with hΔ
+  have hΔ_nonneg : ∀ x y, 0 ≤ Δ x y := fun x y => le_max_left _ _
+  have hΔ_sum_nonneg : 0 ≤ ∑ x, ∑ y, Δ x y :=
+    sum_nonneg fun x _ => sum_nonneg fun y _ => hΔ_nonneg x y
   rcases isEmpty_or_nonempty X with hX | ⟨⟨x₀⟩⟩
   · simp [Nat.le_zero.1 ((signRank_le_card_left f).trans_eq Fintype.card_eq_zero)]
   rcases isEmpty_or_nonempty Y with hY | ⟨⟨y₀⟩⟩
@@ -161,15 +173,16 @@ theorem mul_sqrt_card_mul_card_le_mul_signRank (f : X → Y → Bool) (M : Matri
     simp only [one_pow, sum_const, card_univ, nsmul_eq_mul, mul_one] at h
     nlinarith [mul_pos hm' hn']
   rcases le_or_gt μ 0 with hμ0 | hμ0
-  · nlinarith [Real.sqrt_nonneg (Fintype.card X * Fintype.card Y : ℝ),
-      mul_nonneg hlam (Nat.cast_nonneg (α := ℝ) (signRank f))]
+  · have hK : 0 ≤ lam * √(Fintype.card X * Fintype.card Y) + ∑ x, ∑ y, Δ x y := by positivity
+    nlinarith [mul_nonneg hm.le hn.le, mul_nonneg hK (Nat.cast_nonneg (α := ℝ) (signRank f))]
   have hdm : signRank f ≤ Fintype.card X := signRank_le_card_left f
   obtain ⟨U, V, hUV⟩ := exists_mul_signRepresents f
   obtain ⟨U', hgen, hU'V⟩ := exists_generalPosition_of_mul U V (signMatrix ℝ f) hUV
-  -- For every `ε > 0`: `|Y| μ ≤ (d / |X| + ε) λ √|X| √|Y|`.
+  set K : ℝ := lam * √(Fintype.card X : ℝ) * √(Fintype.card Y : ℝ) + ∑ x, ∑ y, Δ x y with hK
+  have hK0 : 0 ≤ K := by positivity
+  -- For every `ε > 0`: `|Y| μ ≤ (d / |X| + ε) K`.
   have key : ∀ ε > 0, (Fintype.card Y : ℝ) * μ ≤
-      ((signRank f : ℝ) / Fintype.card X + ε) *
-        (lam * √(Fintype.card X : ℝ) * √(Fintype.card Y : ℝ)) := by
+      ((signRank f : ℝ) / Fintype.card X + ε) * K := by
     intro ε hε
     obtain ⟨p, hp, hApd, hlev⟩ := Matrix.exists_isotropic_weights U' hgen hdm hε
     set R : ℝ := (signRank f : ℝ) / Fintype.card X + ε with hR
@@ -231,11 +244,13 @@ theorem mul_sqrt_card_mul_card_le_mul_signRank (f : X → Y → Bool) (M : Matri
             rw [← sum_div, hsum]
             field_simp
         _ ≤ ∑ x, (a x ⬝ᵥ b y) ^ 2 := sum_le_sum fun x _ => hterm x
-    have hMab : ∀ x y, μ * (a x ⬝ᵥ b y) ^ 2 ≤ M x y * (a x ⬝ᵥ b y) := by
+    have hMab : ∀ x y, μ * (a x ⬝ᵥ b y) ^ 2 - Δ x y ≤ M x y * (a x ⬝ᵥ b y) := by
       intro x y
       set w := a x ⬝ᵥ b y with hw
       set s := signMatrix ℝ f x y with hs
-      have hs2 : s * s = 1 := by rw [hs, signMatrix_apply]; split_ifs <;> norm_num
+      have hs2 : s * s = 1 := by
+        rw [hs, signMatrix_apply]
+        split_ifs <;> norm_num
       have hsw : 0 < s * w := by
         rw [hw, hab, mul_div_assoc']
         exact div_pos (hU'V x y)
@@ -246,14 +261,17 @@ theorem mul_sqrt_card_mul_card_le_mul_signRank (f : X → Y → Bool) (M : Matri
       have e : (s * w) ^ 2 = w ^ 2 := by linear_combination w ^ 2 * hs2
       have e' : (s * M x y) * (s * w) = M x y * w := by linear_combination M x y * w * hs2
       have hsw1 : s * w ≤ 1 := by nlinarith
-      nlinarith [hμ x y, mul_le_mul_of_nonneg_left hsw1 (mul_nonneg hμ0.le hsw.le),
-        mul_le_mul_of_nonneg_right (hμ x y) hsw.le]
-    have hcore := card_mul_le_of_unit_vectors (K := X) M hspec a b haa hbb hMab hμ0.le hc hlam
-    rw [mul_one_div, ← mul_div_assoc, div_le_iff₀ hR0] at hcore
+      have hΔ1 : μ - s * M x y ≤ Δ x y := le_max_right _ _
+      nlinarith [mul_le_mul_of_nonneg_left hsw1 (mul_nonneg hμ0.le hsw.le),
+        mul_le_mul_of_nonneg_left hsw1 (hΔ_nonneg x y),
+        mul_le_mul_of_nonneg_right hΔ1 hsw.le]
+    have hcore := card_mul_le_of_unit_vectors (K := X) M Δ hspec a b haa hbb hMab hμ0.le hc hlam
+    have hcore' : (Fintype.card Y : ℝ) * μ / R ≤ K := by
+      have : (Fintype.card Y : ℝ) * (μ * (1 / R)) = (Fintype.card Y : ℝ) * μ / R := by ring
+      linarith
+    rw [div_le_iff₀ hR0] at hcore'
     linarith
   -- Let `ε → 0`.
-  set K := lam * √(Fintype.card X : ℝ) * √(Fintype.card Y : ℝ) with hK
-  have hK0 : 0 ≤ K := by positivity
   have hlim : (Fintype.card Y : ℝ) * μ ≤ (signRank f : ℝ) / Fintype.card X * K := by
     refine le_of_forall_pos_le_add fun ε hε => ?_
     have h0 := key (ε / (K + 1)) (by positivity)
@@ -263,12 +281,41 @@ theorem mul_sqrt_card_mul_card_le_mul_signRank (f : X → Y → Bool) (M : Matri
     nlinarith [h0, h1]
   rw [div_mul_eq_mul_div, le_div_iff₀ hm] at hlim
   rw [Real.sqrt_mul hm.le]
-  refine le_of_mul_le_mul_right ?_ (mul_pos hm' hn')
-  calc _ = Fintype.card Y * μ * Fintype.card X := by
-        rw [mul_assoc, mul_mul_mul_comm, Real.mul_self_sqrt hm.le, Real.mul_self_sqrt hn.le]
-        ring
+  calc μ * (Fintype.card X : ℝ) * Fintype.card Y
+      = (Fintype.card Y : ℝ) * μ * Fintype.card X := by ring
     _ ≤ signRank f * K := hlim
-    _ = _ := by rw [hK]; ring
+    _ = _ := by
+        rw [hK]
+        ring
+
+/-- **Forster's sign-rank bound, bilinear form.** Let `M` be a real `X × Y` matrix with
+`μ ≤ (-1)^{f x y} M x y` for all `x, y` (so for `μ > 0`, `M` sign-represents `f` with margin `μ`)
+and `|∑ₓᵧ pₓ Mₓᵧ qᵧ| ≤ λ ‖p‖₂ ‖q‖₂` for all real vectors `p, q`. Then
+`μ √(|X| |Y|) ≤ λ · signRank f` [Sherstov and Wu, Theorem A.2][SherstovWu2019]; the proof follows
+[Alon, Moran and Yehudayoff, proof of Theorem 23][AlonMoranYehudayoff2016], with an approximate
+isotropic position (`Matrix.exists_isotropic_weights`) in place of Forster's exact one. -/
+theorem mul_sqrt_card_mul_card_le_mul_signRank (f : X → Y → Bool) (M : Matrix X Y ℝ) {μ lam : ℝ}
+    (hμ : ∀ x y, μ ≤ signMatrix ℝ f x y * M x y)
+    (hspec : ∀ (p : X → ℝ) (q : Y → ℝ),
+      |∑ x, ∑ y, p x * M x y * q y| ≤ lam * √(∑ x, p x ^ 2) * √(∑ y, q y ^ 2)) :
+    μ * √(Fintype.card X * Fintype.card Y) ≤ lam * signRank f := by
+  rcases isEmpty_or_nonempty X with hX | ⟨⟨x₀⟩⟩
+  · simp [Nat.le_zero.1 ((signRank_le_card_left f).trans_eq Fintype.card_eq_zero)]
+  rcases isEmpty_or_nonempty Y with hY | ⟨⟨y₀⟩⟩
+  · simp [Nat.le_zero.1 ((signRank_le_card_right f).trans_eq Fintype.card_eq_zero)]
+  have h := mul_card_mul_card_le_add_mul_signRank f M (μ := μ) hspec
+  have hzero : ∑ x, ∑ y, max 0 (μ - signMatrix ℝ f x y * M x y) = 0 :=
+    sum_eq_zero fun x _ => sum_eq_zero fun y _ => max_eq_left (sub_nonpos.2 (hμ x y))
+  rw [hzero, add_zero] at h
+  have hXY : (0 : ℝ) < Fintype.card X * Fintype.card Y := by
+    exact_mod_cast Nat.mul_pos (Fintype.card_pos_iff.2 ⟨x₀⟩) (Fintype.card_pos_iff.2 ⟨y₀⟩)
+  have hspos : 0 < √(Fintype.card X * Fintype.card Y : ℝ) := Real.sqrt_pos.2 hXY
+  refine le_of_mul_le_mul_right ?_ hspos
+  calc μ * √(Fintype.card X * Fintype.card Y) * √(Fintype.card X * Fintype.card Y)
+      = μ * (Fintype.card X : ℝ) * Fintype.card Y := by
+        rw [mul_assoc, Real.mul_self_sqrt hXY.le, mul_assoc]
+    _ ≤ lam * √(Fintype.card X * Fintype.card Y) * signRank f := h
+    _ = lam * signRank f * √(Fintype.card X * Fintype.card Y) := by ring
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Forster's bound for matrices without zero entries** [Sherstov and Wu, Theorem A.2]

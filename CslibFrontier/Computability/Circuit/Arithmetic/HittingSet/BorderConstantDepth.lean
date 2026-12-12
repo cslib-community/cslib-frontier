@@ -148,23 +148,6 @@ private theorem map_shift_ringHom {R S σ : Type*} [CommSemiring R] [CommSemirin
     ringHom_ext (fun r => by simp [shift]) fun i => by simp [shift_X]
   exact RingHom.congr_fun h p
 
-private theorem map_truncateTotalDegree {R S σ : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (D : ℕ) (p : MvPolynomial σ R) :
-    MvPolynomial.map φ (truncateTotalDegree D p) =
-      truncateTotalDegree D (MvPolynomial.map φ p) := by
-  ext m
-  simp only [coeff_map, coeff_truncateTotalDegree, apply_ite φ, map_zero]
-
-private theorem map_lastVariableEquiv {R S : Type*} [CommSemiring R] [CommSemiring S]
-    (φ : R →+* S) (N : ℕ) (p : MvPolynomial (Fin (N + 1)) R) :
-    (lastVariableEquiv R N p).map (MvPolynomial.map φ) =
-      lastVariableEquiv S N (MvPolynomial.map φ p) := by
-  have h : (Polynomial.mapRingHom (MvPolynomial.map φ)).comp (lastVariableEquiv R N).toRingHom =
-      (lastVariableEquiv S N).toRingHom.comp (MvPolynomial.map φ) :=
-    ringHom_ext (fun r => by simp) fun i => by
-      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp
-  exact RingHom.congr_fun h p
-
 private theorem map_iterate_derivative {A B : Type*} [CommSemiring A] [CommSemiring B]
     (φ : A →+* B) (j : ℕ) (p : Polynomial A) :
     (Polynomial.derivative^[j] p).map φ = Polynomial.derivative^[j] (p.map φ) := by

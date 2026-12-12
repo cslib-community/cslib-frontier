@@ -15,16 +15,6 @@ import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.FDeriv.Add
-import Mathlib.Analysis.Calculus.FDeriv.Comp
-import Mathlib.Analysis.Calculus.FDeriv.Mul
-import Mathlib.Analysis.Calculus.FDeriv.Pi
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.FieldSimp
@@ -276,7 +266,7 @@ theorem IsEisenbergKKT.mem_demandSet [Fintype G] [DecidableEq G] {M : FisherMark
   have hei : 0 < M.budget i := hbudget i
   rw [FisherMarket.mem_demandSet, Market.mem_demandSet]
   refine ⟨⟨hkkt.pos_alloc.1.1 i, hexp.le⟩, fun y hy => ?_⟩
-  have htan := (hconc i).neg.add_le_of_hasFDerivWithinAt
+  have htan := Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt (hconc i).neg
     (hkkt.pos_alloc.1.1 i) hy.1 (hkkt.hasFDeriv i).neg
   simp only [Pi.neg_apply, neg_apply] at htan
   have hdiff_le : M.utility i y - M.utility i (x i) ≤ L i (y - x i) := by linarith
