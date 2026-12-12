@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTver
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fintype.Prod
 
-import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart.LaplaceDeletionContraction
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Algebra.GCDMonoid.Nat
@@ -182,7 +181,6 @@ theorem minorGcd_pair_fin2 {m : ℕ} (V : Fin m → Fin 2 → ℤ) {a b : Fin m}
     rw [hcard]
     simp
   rw [dite_eq_left hu]
-  let e : Fin ({a, b} : Finset (Fin m)).card ≃ Fin 2 := finCongr hcard
   have hab_emb : ∀ r : Fin 2, ({a, b} : Finset (Fin m)).orderEmbOfFin hcard r = ![a, b] r := by
     have hstrict : StrictMono (![a, b] : Fin 2 → Fin m) := by
       intro i j hij
@@ -196,17 +194,17 @@ theorem minorGcd_pair_fin2 {m : ℕ} (V : Fin m → Fin 2 → ℤ) {a b : Fin m}
   have hu_emb : ∀ c : Fin 2, (univ : Finset (Fin 2)).orderEmbOfFin hu2 c = c := by
     have heq := Finset.orderEmbOfFin_unique hu2 (fun c : Fin 2 => Finset.mem_univ c) strictMono_id
     exact fun c => (congrFun heq c).symm
-  have hdet : (Matrix.of fun (r c : Fin ({a, b} : Finset (Fin m)).card) =>
-      V (({a, b} : Finset (Fin m)).orderEmbOfFin rfl r)
-        ((univ : Finset (Fin 2)).orderEmbOfFin hu c)).det =
-      V a 0 * V b 1 - V a 1 * V b 0 := by
-    rw [← Matrix.det_reindex_self e, Matrix.det_fin_two]
-    simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply]
-    rw [orderEmbOfFin_finCongr rfl hcard 0, orderEmbOfFin_finCongr rfl hcard 1,
-      orderEmbOfFin_finCongr hu hu2 0, orderEmbOfFin_finCongr hu hu2 1,
-      hab_emb 0, hab_emb 1, hu_emb 0, hu_emb 1]
+  have hdet : ∀ (n : ℕ) (hn : ({a, b} : Finset (Fin m)).card = n)
+      (hu' : (univ : Finset (Fin 2)).card = n), n = 2 →
+      (Matrix.of fun (r c : Fin n) =>
+        V (({a, b} : Finset (Fin m)).orderEmbOfFin hn r)
+          ((univ : Finset (Fin 2)).orderEmbOfFin hu' c)).det =
+        V a 0 * V b 1 - V a 1 * V b 0 := by
+    rintro _ hn hu' rfl
+    rw [Matrix.det_fin_two]
+    simp only [Matrix.of_apply, hab_emb, hu_emb]
     simp
-  rw [hdet]
+  rw [hdet _ rfl hu hcard]
 
 /-- Quadratic evaluation formula for the Ehrhart polynomial of a 2D zonogon:
 `L_{Z(V)}(x) = 1 + zonogonPerim V · x + zonogonArea V · x²`. -/

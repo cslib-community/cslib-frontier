@@ -47,8 +47,6 @@ vector:
 
 ## Main results
 
-* `Cslib.Combinatorics.OrderedFieldConvexity.orderEmbOfFin_finCongr`: invariance of
-  `Finset.orderEmbOfFin` under cardinality reindexing.
 * `Cslib.Combinatorics.OrderedFieldConvexity.zonotopeEhrhartPoly_snoc_zero`,
   `Cslib.Combinatorics.OrderedFieldConvexity.zonotopeEhrhartPoly_snoc_last_basis`: deletion and
   deletion–contraction identities for `zonotopeEhrhartPoly`.
@@ -84,17 +82,10 @@ open Finset
 
 section OrderEmbHelpers
 
-/-- Reindexing `Finset.orderEmbOfFin` along two proofs of the cardinality of `s`. -/
-theorem orderEmbOfFin_finCongr {α : Type*} [LinearOrder α] {s : Finset α} {k₁ k₂ : ℕ}
+private theorem orderEmbOfFin_finCongr {α : Type*} [LinearOrder α] {s : Finset α} {k₁ k₂ : ℕ}
     (h₁ : s.card = k₁) (h₂ : s.card = k₂) (r : Fin k₂) :
     s.orderEmbOfFin h₁ ((finCongr (h₁.symm.trans h₂)).symm r) = s.orderEmbOfFin h₂ r := by
   obtain rfl := h₁.symm.trans h₂
-  rfl
-
-private theorem orderEmbOfFin_congr {α : Type*} [LinearOrder α] {s t : Finset α} {k : ℕ}
-    (hst : s = t) (hs : s.card = k) (ht : t.card = k) (r : Fin k) :
-    s.orderEmbOfFin hs r = t.orderEmbOfFin ht r := by
-  subst hst
   rfl
 
 private theorem orderEmbOfFin_map_castSucc {n k : ℕ} (J : Finset (Fin n)) (hJ : J.card = k)
@@ -278,12 +269,13 @@ private theorem det_insert_last_basis_abs {m d' : ℕ} (V : Fin (m + 1) → Fin 
         rw [hC_eq, Finset.card_insert_of_notMem (by simp [Fin.castSucc_ne_last]), Finset.card_map]
       omega
     rw [dite_eq_left hC'card]
-    have hCemb_aux := orderEmbOfFin_insert_last C' hC'card (by rwa [← hC_eq])
-    have hCemb_cast : ∀ c : Fin J.card,
-        C.orderEmbOfFin hCsucc c.castSucc = (C'.orderEmbOfFin hC'card c).castSucc := fun c => by
-      rw [orderEmbOfFin_congr hC_eq hCsucc (by rwa [← hC_eq]) c.castSucc, hCemb_aux.left c]
-    have hCemb_last : C.orderEmbOfFin hCsucc (Fin.last J.card) = Fin.last d' := by
-      rw [orderEmbOfFin_congr hC_eq hCsucc (by rwa [← hC_eq]) (Fin.last J.card), hCemb_aux.right]
+    obtain ⟨hCemb_cast, hCemb_last⟩ : (∀ c : Fin J.card,
+        C.orderEmbOfFin hCsucc c.castSucc = (C'.orderEmbOfFin hC'card c).castSucc) ∧
+        C.orderEmbOfFin hCsucc (Fin.last J.card) = Fin.last d' := by
+      clear hdet_reindex
+      revert hCsucc
+      rw [hC_eq]
+      exact fun h => orderEmbOfFin_insert_last C' hC'card h
     let A : Matrix (Fin (J.card + 1)) (Fin (J.card + 1)) ℤ :=
       Matrix.of fun r c => V (I.orderEmbOfFin hIcard r) (C.orderEmbOfFin hCsucc c)
     have hdet_A : A.det = (g : ℤ) * (Matrix.of fun (r c : Fin J.card) =>
