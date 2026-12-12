@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceInitialization
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataRuns
-import CslibFrontier.Computability.PolyTime.CSP.Atom
-import CslibFrontier.Computability.PolyTime.CSP.Vars
+import CslibFrontier.Computability.PolyTime.CSP.BoundaryAppend
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.PolyTime
@@ -35,6 +33,10 @@ namespace Cslib.Complexity.CSP.CrossInsertion
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP OrderedBoundary Graph Turing.MultiTapeTM Cslib.BitString
 open Cslib.AdjacentSortTrace
+
+private theorem computableInPolyTime_atomBoundaryCertificate :
+    ComputableInPolyTime atomBoundaryCertificate encUnary encRotationCertificate := by
+  polytime [atomBoundaryCertificate, atomBoundaryEntry]
 
 variable {Rel : Type}
 
@@ -94,11 +96,8 @@ theorem computableInPolyTime_initializeOccurrences (encRel : Rel ↪ List Bool) 
       input (encList encNat) := by
     simp only [List.range'_eq_map_range]
     polytime
-  have hM : ComputableInPolyTime
-      (fun p : State Rel × Constraint Rel ℕ => p.1.body.occurrences.length) input encUnary := by
-    simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp
-        (encState_body_polyTime encRel (ComputableInPolyTime.fst _ _))
+  have hM := encState_body_occurrences_length_polyTime encRel
+    (ComputableInPolyTime.fst (encState encRel) (encConstraint encRel encNat))
   have htable := computableInPolyTime_appendRawCertificate hM hm hn hn
     (encState_rotation_polyTime encRel (ComputableInPolyTime.fst _ _))
     (computableInPolyTime_atomBoundaryCertificate.comp hn)
