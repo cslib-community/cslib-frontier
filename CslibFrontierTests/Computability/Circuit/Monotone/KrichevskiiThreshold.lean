@@ -46,10 +46,14 @@ example :
     eformulaSize (threshold 1 2) = 0 ∧
     eformulaSize (threshold 3 2) = 5 ∧
     eformulaSize (threshold 16 2) = 64 := by
-  simp only [eformulaSize_threshold_two, krichevskiiBound_zero, krichevskiiBound_one,
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 3),
-    krichevskiiBound_of_two_le (by decide : 2 ≤ 16)]
+  simp only [eformulaSize_threshold_two, krichevskiiBound_zero,
+    krichevskiiBound_of_one_le (by decide : 1 ≤ 1),
+    krichevskiiBound_of_one_le (by decide : 1 ≤ 3),
+    krichevskiiBound_of_one_le (by decide : 1 ≤ 16)]
   norm_cast
+
+-- The closed-form bound reduces on a non-power-of-two input from another module.
+example : krichevskiiBound 5 = 12 := by decide
 
 /-- Non-monotone boundary check: negation has `eformulaSize = ⊤` (not `0`). -/
 example : eformulaSize (fun x : BitString 1 => !(x 0)) = ⊤ := by
@@ -65,7 +69,7 @@ example :
     (th2Formula 3).eval interpretation ![false, true, false] = false ∧
     (th2Formula 3).eval interpretation ![true, false, true] = true := by
   refine ⟨?_, ?_, ?_⟩
-  · rw [leafSize_th2Formula, krichevskiiBound_of_two_le (by decide)]
+  · rw [leafSize_th2Formula, krichevskiiBound_of_one_le (by decide : 1 ≤ 3)]
     decide
   · rw [th2Formula_computes 3]
     decide
@@ -124,7 +128,7 @@ example (F : Formula signature 5) (hF : F.Computes interpretation (threshold 5 3
   refine ⟨?_, ?_⟩
   · have h := leafSize_threshold_ge (by decide : 2 ≤ 3) (by decide : 3 ≤ 5) hF
     have hk4 : krichevskiiBound 4 = 8 := by
-      rw [krichevskiiBound_of_two_le (by decide)]
+      rw [krichevskiiBound_of_one_le (by decide : 1 ≤ 4)]
       decide
     simpa [hk4] using h
   · simpa using n_mul_logb_le_leafSize_threshold (by decide : 2 ≤ 3) (by decide : 3 ≤ 5) hF
