@@ -171,6 +171,7 @@ import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
 import CslibFrontierResults.Entries.ReedMullerBoosting
 import CslibFrontierResults.Entries.PolynomialFoolingHSG
 import CslibFrontierResults.Entries.ConstantDepthAllFields
+import CslibFrontierResults.Entries.BrzozowskiDerivatives
 import CslibFrontierResults.Entries.NonShannonInformation
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut
@@ -183,12 +184,14 @@ import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.TensorFlattening
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
+import CslibFrontierResults.Entries.RecognizableTreeYield
 import CslibFrontierResults.Entries.PaturiSaksParity
 import CslibFrontierResults.Entries.WordRAMQuantumTimeSpace
 import CslibFrontierResults.Entries.PMAC0
 import CslibFrontierResults.Entries.TilesUPB
 import CslibFrontierResults.Entries.BlockPebblingTimeSpaceUB
 import CslibFrontierResults.Entries.PaturiSymmetricApproxDegree
+import CslibFrontierResults.Entries.EzraGarbuzMaximinShare
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.Nepomnjascii
 import CslibFrontierResults.Entries.OracleQMAAdvice
@@ -442,6 +445,7 @@ import CslibFrontierResults.Entries.GapMKtPLocality
 import CslibFrontierResults.Entries.CheckedAnswerInformation
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.SubsetQRAC
+import CslibFrontierResults.Entries.KriegerEmbedding
 import CslibFrontierResults.Entries.InvertingOntoFunctions
 import CslibFrontierResults.Entries.DescartesWronskianSPS
 import CslibFrontierResults.Entries.BernoulliSubset

@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
@@ -285,29 +284,17 @@ private theorem real_map_cache (real : Bool) (s₀ : State Block) :
     (ProbOracleComp.runWith (realHandler L) (game c T A real s₀) ChainState.init).map
         (fun x => (x.1, x.2.1.cache)) =
       ProbOracleComp.runWith (lazyHandler L) (game c T A real s₀) fun _ => [] := by
-  refine ProbOracleComp.runWith_map_state_of_invariant (realHandler L) (lazyHandler L)
-    (fun s => s.1.cache) (fun s => ∀ k, IsPartialBijection (s.1.cache k)) ?_ ?_ _ _
-    (fun _ => isPartialBijection_nil)
-  · rintro (q | r | q) ⟨st, b⟩ hst a st' hmem
-    · supp_cases hmem [realHandler, gameHandler, chainStep] with ⟨⟨a₀, c₀, b₀⟩, hx, rfl, rfl⟩
-      intro k
-      rcases eq_or_ne k q.key with rfl | hk
-      · simpa using RandomPermutation.exactWithBad_preserve_isPartialBijection _
-          (st.cache q.key, _) (hst q.key) a₀ (c₀, b₀) hx
-      · simpa [Function.update_of_ne hk] using hst k
-    · obtain rfl : st' = (st, b) := Cslib.Probability.PMF.snd_eq_of_mem_support_lift hmem
-      exact hst
-    · supp_cases hmem [realHandler, gameHandler, advStep] with ⟨⟨a₀, c₀⟩, hx, rfl, rfl⟩
-      exact IdealCipher.answer_preserve_isPartialBijection q st.cache hst a₀ c₀ hx
-  · rintro (q | r | q) ⟨st, b⟩ hst
-    · simp only [realHandler, lazyHandler, gameHandler, sumHandler, chainStep, IdealCipher.answer]
-      rw [← RandomPermutation.exactWithBad_map_fst (.forward q.input) (st.cache q.key, _)
-        (hst q.key), PMF.map_comp, PMF.map_comp]
-      rfl
-    · simp [realHandler, lazyHandler, gameHandler, StateT.lift, PMF.map]
-    · simp only [realHandler, lazyHandler, gameHandler, sumHandler, advStep, PMF.map_comp,
-        Function.comp_def]
-      exact PMF.map_id _
+  refine ProbOracleComp.runWith_map_state (realHandler L) (lazyHandler L)
+    (fun s => s.1.cache) ?_ _ _
+  rintro (q | r | q) ⟨st, b⟩
+  · simp only [realHandler, lazyHandler, gameHandler, sumHandler, chainStep, IdealCipher.answer]
+    rw [← RandomPermutation.exactWithBad_map_fst (.forward q.input) (st.cache q.key, _),
+      PMF.map_comp, PMF.map_comp]
+    rfl
+  · simp [realHandler, lazyHandler, gameHandler, StateT.lift, PMF.map]
+  · simp only [realHandler, lazyHandler, gameHandler, sumHandler, advStep, PMF.map_comp,
+      Function.comp_def]
+    exact PMF.map_id _
 
 /-! ### The hop -/
 
