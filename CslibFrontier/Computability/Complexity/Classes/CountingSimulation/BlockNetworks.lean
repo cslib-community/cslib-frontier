@@ -162,7 +162,7 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
     unfold paddedTime at this
     omega
   obtain ⟨h1, h2, h3⟩ := machine.admissible_explicitBlockNetwork x (blockLength t)
-    (MultiTapePTM.scheduleOfNat k (numBlocks t) σ) e hb hqb
+    (MultiTapePTM.scheduleOfNat k (numBlocks t) σ) e hb (hqb.trans (by omega))
   have htq := le_paddedTime t
   unfold paddedTime at htq
   refine ⟨h1, h2, h3, ?_, fun v hv => machine.length_table_explicitBlockNetwork x _ _ e hv, ?_⟩
