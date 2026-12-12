@@ -12,12 +12,11 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import Mathlib.Algebra.MvPolynomial.Variables
 public import Mathlib.Data.Finsupp.Weight
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.SubPow
-import Mathlib.Algebra.MvPolynomial.CommRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -34,9 +33,8 @@ size–degree tradeoff (`SumOfSquares.SizeDegree`):
   embedding into `SOS.Psatz.cone I E d` (`eqIdeal_le_cone`).
 * **Single-variable Boolean restriction:** `restrictPoly v b` substituting `0` or `1` for `X v`,
   built over `Foundations.Data.MvPolynomial.SubstituteOne`, with degree bounds, variable-support
-  contraction (`vars_restrictPoly_subset`), affine restriction identities
-  (`affine_sub_restrict_false`, `affine_sub_restrict_true`), and `(1 - X v)` restriction
-  cancellation modulo `boolAxiomsOn` (`one_sub_X_mul_sub_restrictPoly_false_mem_eqIdeal`).
+  contraction (`vars_restrictPoly_subset`), and affine restriction identities
+  (`affine_sub_restrict_false`, `affine_sub_restrict_true`).
 * **Multilinear normal form modulo `X v ^ 2 - X v`:** `mlMonom` and `mlPoly` (defined over any
   commutative semiring `R`, preserving total degree `totalDegree_mlPoly_le`, variables
   `vars_mlPoly_subset`, and Boolean evaluation `eval_mlPoly_bitVal`), commuting with `restrictPoly`,
@@ -63,8 +61,6 @@ size–degree tradeoff (`SumOfSquares.SizeDegree`):
 
 * `Cslib.Logic.PL.SOS.Psatz.eqIdeal_le_cone`: bounded-degree equation-ideal combinations lie in
   `SOS.Psatz.cone`.
-* `Cslib.Logic.PL.SOS.Psatz.one_sub_X_mul_sub_restrictPoly_false_mem_eqIdeal`:
-  `(1 - X v) * (p - p|_{X v = 0})` lies in `eqIdeal (boolAxiomsOn S R) (p.totalDegree + 1)`.
 * `Cslib.Logic.PL.SOS.Psatz.sub_mlPoly_mem_eqIdeal`,
   `Cslib.Logic.PL.SOS.Psatz.mem_eqIdeal_of_mlPoly_eq_zero`: bounded-degree reduction to `mlPoly`
   modulo active Boolean axioms.
@@ -117,12 +113,6 @@ theorem boolAxiomsOn_univ [Fintype V] :
   rw [mem_booleanAxioms]
   simp only [boolAxiomsOn, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
   exact ⟨fun ⟨u, hu⟩ => ⟨u, hu.symm⟩, fun ⟨u, hu⟩ => ⟨u, hu.symm⟩⟩
-
-theorem totalDegree_boxIneqsOn_le {S : Finset V} {f : MvPolynomial V R}
-    (hf : f ∈ boxIneqsOn S R) : f.totalDegree ≤ 1 := by
-  obtain ⟨u, _, rfl | rfl⟩ := hf
-  · exact totalDegree_X_le u
-  · exact totalDegree_one_sub_X_le u
 
 theorem vars_subset_of_mem_boxIneqsOn {S : Finset V} {f : MvPolynomial V R}
     (hf : f ∈ boxIneqsOn S R) : f.vars ⊆ S := by
@@ -377,13 +367,6 @@ private theorem degree_erase_le (v : V) (m : V →₀ ℕ) : (m.erase v).degree 
   exact (Finset.sum_congr rfl fun u hu => Finsupp.erase_ne (Finset.mem_erase.mp hu).1).trans_le
     (Finset.sum_le_sum_of_subset (Finset.erase_subset v m.support))
 
-private theorem degree_tsub_single_one {m : V →₀ ℕ} {v : V} (hv : v ∈ m.support) :
-    (m - Finsupp.single v 1).degree + 1 = m.degree := by
-  have h1 : Finsupp.single v 1 ≤ m :=
-    Finsupp.single_le_iff.2 (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hv))
-  conv_rhs => rw [← tsub_add_cancel_of_le h1]
-  rw [map_add, Finsupp.degree_single]
-
 /-- Multilinear normal form modulo `X v ^ 2 - X v`. -/
 @[expose] noncomputable def mlPoly (p : MvPolynomial V R) : MvPolynomial V R :=
   ∑ m ∈ p.support, monomial (mlMonom m) (p.coeff m)
@@ -534,108 +517,55 @@ theorem mlPoly_mul_mlPoly_sq (a b c : MvPolynomial V R) :
     _ = mlPoly (b * (a * b * c)) := mlPoly_mul_mlPoly_left _ _
     _ = mlPoly (a * b ^ 2 * c) := by ring_nf
 
-/-- Multiplying `p - restrictPoly v false p` by `1 - X v` lies in the degree-`(p.totalDegree + 1)`
-equation ideal of `boolAxiomsOn S R`. -/
-theorem one_sub_X_mul_sub_restrictPoly_false_mem_eqIdeal [DecidableEq V] {S : Finset V}
-    {v : V} (hv : v ∈ S) (p : MvPolynomial V R) :
-    (1 - X v) * (p - restrictPoly v false p) ∈ eqIdeal (boolAxiomsOn S R) (p.totalDegree + 1) := by
-  have hdiff : (1 - X v) * (p - restrictPoly v false p) =
-      ∑ m ∈ p.support.filter (fun m => v ∈ m.support),
-        (-monomial (m - Finsupp.single v 1) (p.coeff m)) * (X v ^ 2 - X v) := by
-    have hsub : p - restrictPoly v false p =
-        ∑ m ∈ p.support.filter (fun m => v ∈ m.support), monomial m (p.coeff m) := by
-      conv_lhs => arg 1; rw [p.as_sum]
-      rw [restrictPoly_false_eq_sum, ← Finset.sum_sub_distrib, Finset.sum_filter]
-      exact Finset.sum_congr rfl fun m _ => by split_ifs <;> simp
-    rw [hsub, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun m hm => ?_
-    have hv1 : Finsupp.single v 1 ≤ m :=
-      Finsupp.single_le_iff.2 (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp
-        (Finset.mem_filter.mp hm).2))
-    have hmul : X v * monomial (m - Finsupp.single v 1) (p.coeff m) = monomial m (p.coeff m) := by
-      rw [X, monomial_mul_monomial, one_mul, add_tsub_cancel_of_le hv1]
-    linear_combination -(1 - X v) * hmul
-  rw [hdiff]
-  refine sum_mem fun m hm => mul_mem_eqIdeal_of_mem ⟨v, hv, rfl⟩ ?_
-  have hts := degree_tsub_single_one (Finset.mem_filter.mp hm).2
-  have h1 : (-monomial (m - Finsupp.single v 1) (p.coeff m)).totalDegree ≤
-      (m - Finsupp.single v 1).degree := by
-    rw [totalDegree_neg]; exact totalDegree_monomial_le _ _
-  have h2 := totalDegree_X_sq_sub_X_le (R := R) v
-  have h3 : m.degree ≤ p.totalDegree := le_totalDegree (Finset.mem_filter.mp hm).1
-  exact (totalDegree_mul _ _).trans (by omega)
-
 /-- Reducing a single monomial to its squarefree core modulo `boolAxiomsOn S R` within its own
 degree. -/
 private theorem monomial_sub_mlMonom_mem_eqIdeal {S : Finset V} (m : V →₀ ℕ)
     (hmS : m.support ⊆ S) (a : R) :
     monomial m a - monomial (mlMonom m) a ∈ eqIdeal (boolAxiomsOn S R) m.degree := by
   classical
-  suffices ∀ n (m : V →₀ ℕ), m.degree ≤ n → m.support ⊆ S →
-      monomial m a - monomial (mlMonom m) a ∈ eqIdeal (boolAxiomsOn S R) m.degree from
-    this m.degree m le_rfl hmS
-  intro n
-  induction n with
-  | zero =>
-    intro m hm _
-    have hm0 : m = 0 := Finsupp.support_eq_empty.1
-      (Finset.eq_empty_iff_forall_notMem.2 fun u hu => by
-        have : 1 ≤ m u := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hu)
-        have : m u ≤ m.degree := Finset.single_le_sum (fun _ _ => Nat.zero_le _) hu
-        omega)
-    subst hm0
-    have hml0 : mlMonom (0 : V →₀ ℕ) = 0 := by simp [mlMonom]
-    rw [hml0, sub_self]
-    exact zero_mem _
-  | succ n ih =>
-    intro m hm hms
-    by_cases hex : ∃ v ∈ m.support, 2 ≤ m v
-    · obtain ⟨v, hv, hv2⟩ := hex
-      let m' : V →₀ ℕ := m - Finsupp.single v 1
-      have hdeg' : m'.degree + 1 = m.degree := degree_tsub_single_one hv
-      have hsupp' : m'.support = m.support := by
-        ext u
-        simp only [m', Finsupp.mem_support_iff, Finsupp.tsub_apply, Finsupp.single_apply]
-        split_ifs with huv <;> [subst huv; skip] <;> omega
-      have hml' : mlMonom m' = mlMonom m := by
-        ext u
-        simp [mlMonom_apply, hsupp']
-      let m'' : V →₀ ℕ := m' - Finsupp.single v 1
-      have hdeg'' : m''.degree + 1 = m'.degree := degree_tsub_single_one (hsupp'.symm ▸ hv)
-      have hm_eq : m'' + Finsupp.single v 2 = m := by
-        ext u
-        simp only [m'', m', Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
-        split_ifs with huv <;> [subst huv; skip] <;> omega
-      have hm'_eq : m'' + Finsupp.single v 1 = m' := by
-        ext u
-        simp only [m'', m', Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
-        split_ifs with huv <;> [subst huv; skip] <;> omega
-      have hstep : monomial m a - monomial m' a = monomial m'' a * (X v ^ 2 - X v) := by
-        rw [mul_sub, X_pow_eq_monomial, X, monomial_mul_monomial, monomial_mul_monomial,
-          mul_one, hm_eq, hm'_eq]
-      have hstep_mem : monomial m a - monomial m' a ∈ eqIdeal (boolAxiomsOn S R) m.degree := by
-        rw [hstep]
-        refine mul_mem_eqIdeal_of_mem ⟨v, hms hv, rfl⟩ ?_
-        have h1 : (monomial m'' a : MvPolynomial V R).totalDegree ≤ m''.degree :=
-          totalDegree_monomial_le _ _
-        have h2 := totalDegree_X_sq_sub_X_le (R := R) v
-        exact (totalDegree_mul _ _).trans (by omega)
-      have hih := eqIdeal_mono Set.Subset.rfl (by omega : m'.degree ≤ m.degree)
-        (ih m' (by omega) (hsupp' ▸ hms))
-      rw [← hml', show monomial m a - monomial (mlMonom m') a =
-        (monomial m a - monomial m' a) + (monomial m' a - monomial (mlMonom m') a) by ring]
-      exact add_mem hstep_mem hih
-    · push Not at hex
-      have hml_eq : mlMonom m = m := by
-        ext u
-        rw [mlMonom_apply]
-        split_ifs with hu
-        · have := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hu)
-          have := hex u hu
-          omega
-        · exact (Finsupp.notMem_support_iff.mp hu).symm
-      rw [hml_eq, sub_self]
-      exact zero_mem _
+  have hpow {u : V} (hu : u ∈ S) {k : ℕ} (hk : 1 ≤ k) :
+      (X u : MvPolynomial V R) ^ k - X u ∈ eqIdeal (boolAxiomsOn S R) k := by
+    rcases eq_or_lt_of_le hk with rfl | hk2
+    · simp [zero_mem]
+    have hid : (X u : MvPolynomial V R) ^ k - X u =
+        (∑ i ∈ Finset.range (k - 1), X u ^ i) * (X u ^ 2 - X u) := by
+      have h1 : (X u : MvPolynomial V R) * X u ^ (k - 1) = X u ^ k := by
+        rw [← pow_succ', Nat.sub_add_cancel hk]
+      linear_combination -h1 - X u * geom_sum_mul (X u : MvPolynomial V R) (k - 1)
+    rw [hid]
+    refine mul_mem_eqIdeal_of_mem ⟨u, hu, rfl⟩ ?_
+    have hsum : (∑ i ∈ Finset.range (k - 1), (X u : MvPolynomial V R) ^ i).totalDegree ≤ k - 2 :=
+      totalDegree_finsetSum_le fun i hi => by
+        have := Finset.mem_range.1 hi
+        total_degree
+    total_degree [hsum]
+  have hprod : ∀ T : Finset V, T ⊆ m.support →
+      (∏ u ∈ T, (X u : MvPolynomial V R) ^ m u) - ∏ u ∈ T, X u ∈
+        eqIdeal (boolAxiomsOn S R) (∑ u ∈ T, m u) := fun T => by
+    induction T using Finset.induction_on with
+    | empty => intro _; simp [zero_mem]
+    | insert u T hu ih =>
+      intro hTm
+      have hmu : 1 ≤ m u :=
+        Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 (hTm (mem_insert_self u T)))
+      rw [prod_insert hu, prod_insert hu, sum_insert hu,
+        show (X u : MvPolynomial V R) ^ m u * (∏ w ∈ T, X w ^ m w) - X u * ∏ w ∈ T, X w =
+          (∏ w ∈ T, X w ^ m w) * (X u ^ m u - X u) +
+            X u * ((∏ w ∈ T, X w ^ m w) - ∏ w ∈ T, X w) by ring]
+      have hb : (∏ w ∈ T, (X w : MvPolynomial V R) ^ m w).totalDegree ≤ ∑ w ∈ T, m w :=
+        totalDegree_finsetProd_le fun w _ => by total_degree
+      exact add_mem
+        (eqIdeal_mono Set.Subset.rfl (by omega)
+          (mul_mem_eqIdeal _ (hpow (hmS (hTm (mem_insert_self u T))) hmu)))
+        (eqIdeal_mono Set.Subset.rfl (by have := totalDegree_X_le (R := R) u; omega)
+          (mul_mem_eqIdeal _ (ih ((subset_insert u T).trans hTm))))
+  have hml : monomial (mlMonom m) a = C a * ∏ u ∈ m.support, (X u : MvPolynomial V R) := by
+    rw [monomial_eq, Finsupp.prod, support_mlMonom]
+    exact congrArg (C a * ·)
+      (prod_congr rfl fun u hu => by rw [mlMonom_apply, ite_eq_left hu, pow_one])
+  rw [monomial_eq, Finsupp.prod, hml, ← mul_sub]
+  exact eqIdeal_mono Set.Subset.rfl (by rw [totalDegree_C, zero_add]; rfl)
+    (mul_mem_eqIdeal (C a) (hprod m.support Subset.rfl))
 
 /-- Every polynomial `p` with variables in `S` differs from `mlPoly p` by an element of
 `eqIdeal (boolAxiomsOn S R) p.totalDegree`. -/
@@ -708,30 +638,24 @@ private theorem exists_var_in_many_wide [DecidableEq V] {S : Finset V} {M : Fins
     (hMne : M.Nonempty) (hMsub : ∀ m ∈ M, m.support ⊆ S)
     (hMd : ∀ m ∈ M, d < m.support.card) :
     ∃ v ∈ S, d * M.card < (M.filter fun m => v ∈ m.support).card * S.card := by
-  by_contra! h
-  have hdouble : ∑ v ∈ S, (M.filter fun m => v ∈ m.support).card = ∑ m ∈ M, m.support.card := by
-    calc ∑ v ∈ S, (M.filter fun m => v ∈ m.support).card
-        = ∑ v ∈ S, ∑ m ∈ M, if v ∈ m.support then 1 else 0 :=
-          Finset.sum_congr rfl fun _ _ => Finset.card_filter _ _
-      _ = ∑ m ∈ M, ∑ v ∈ S, if v ∈ m.support then 1 else 0 := Finset.sum_comm
-      _ = ∑ m ∈ M, m.support.card := Finset.sum_congr rfl fun m hm => by
-          rw [← Finset.card_filter]
-          congr 1; ext v; simp only [Finset.mem_filter]
-          exact ⟨fun h => h.2, fun hv => ⟨hMsub m hm hv, hv⟩⟩
-  have hle : (∑ m ∈ M, m.support.card) * S.card ≤ S.card * (d * M.card) := by
-    rw [← hdouble, Finset.sum_mul]
-    exact (Finset.sum_le_sum h).trans (by simp)
-  have hge : M.card * (d + 1) ≤ ∑ m ∈ M, m.support.card :=
-    (by simp : M.card * (d + 1) = ∑ _ ∈ M, (d + 1)).trans_le
-      (Finset.sum_le_sum fun m hm => hMd m hm)
-  obtain ⟨m₀, hm₀⟩ := hMne
-  have hSpos : 0 < S.card :=
-    lt_of_lt_of_le (lt_of_le_of_lt (Nat.zero_le d) (hMd m₀ hm₀))
-      (Finset.card_le_card (hMsub m₀ hm₀))
-  have hMpos : 0 < M.card := Finset.card_pos.mpr ⟨m₀, hm₀⟩
-  have := (Nat.mul_le_mul_right S.card hge).trans hle
-  have := Nat.mul_pos hMpos hSpos
-  nlinarith
+  have hS : S.Nonempty := by
+    obtain ⟨m₀, hm₀⟩ := hMne
+    exact (card_pos.1 (Nat.zero_lt_of_lt (hMd m₀ hm₀))).mono (hMsub m₀ hm₀)
+  have hsum : M.card * (d + 1) ≤ ∑ v ∈ S, (M.filter fun m => v ∈ m.support).card := by
+    calc M.card * (d + 1) = ∑ _m ∈ M, (d + 1) := (sum_const_nat fun _ _ => rfl).symm
+      _ ≤ ∑ m ∈ M, #{v ∈ S | v ∈ m.support} := sum_le_sum fun m hm => by
+          rw [filter_mem_eq_inter, inter_eq_right.2 (hMsub m hm)]; exact hMd m hm
+      _ = ∑ m ∈ M, ∑ v ∈ S, if v ∈ m.support then 1 else 0 := by simp_rw [card_filter]
+      _ = ∑ v ∈ S, ∑ m ∈ M, if v ∈ m.support then 1 else 0 := sum_comm
+      _ = ∑ v ∈ S, (M.filter fun m => v ∈ m.support).card := by simp_rw [card_filter]
+  have hbound :
+      ∑ _v ∈ S, (d + 1) * M.card ≤ ∑ v ∈ S, S.card * (M.filter fun m => v ∈ m.support).card := by
+    rw [sum_const, smul_eq_mul, ← mul_sum, Nat.mul_comm (d + 1)]
+    exact Nat.mul_le_mul_left _ hsum
+  obtain ⟨v, hvS, hv⟩ := exists_le_of_sum_le hS hbound
+  have hMpos : 0 < M.card := card_pos.2 hMne
+  have hSpos : 0 < S.card := card_pos.2 hS
+  exact ⟨v, hvS, by nlinarith⟩
 
 /-- **Greedy pigeonhole hit-tree induction on wide multilinear monomials** (after [Impagliazzo,
 Pudlák and Sgall, Theorem 5.2 in ECCC TR97-042 / Theorem 6.2 in the journal
