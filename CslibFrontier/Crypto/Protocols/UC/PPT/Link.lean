@@ -398,7 +398,7 @@ theorem RepliesFitOn.of_global
     (fun q st x _ hx => ⟨bound q st x hx, trivial⟩) oracle prog s0 trivial s
 
 /-- Lowering a closed program (`OracleSpec.empty`) through `WordInterface.empty` and running it
-against any stateful word oracle leaves the oracle state untouched and agrees with
+against any stateful function oracle leaves the oracle state untouched and agrees with
 `Machine.closeEval`. -/
 theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))

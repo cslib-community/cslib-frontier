@@ -112,8 +112,8 @@ abbrev encHashChainStateIn : (ℕ × VerifierState (List Bool)) ↪ List Bool :=
   encProd encUnary encVerifierState
 
 /-- An adaptive S/KEY hash-chain forger: given `(n, anchor)`, it adaptively queries token steps
-via its word oracle and outputs `(skip, tok)`. -/
-abbrev HashChainForger := ℕ → List Bool → WordOracleComp Unit (ℕ × List Bool)
+via its function oracle and outputs `(skip, tok)`. -/
+abbrev HashChainForger := ℕ → List Bool → FunctionOracleComp Unit (ℕ × List Bool)
 
 /-- A non-oracle S/KEY forger attacking a given `VerifierState`. -/
 abbrev HashChainStateForger := ℕ → VerifierState (List Bool) → ProbComp (ℕ × List Bool)

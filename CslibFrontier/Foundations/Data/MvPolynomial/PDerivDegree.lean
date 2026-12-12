@@ -22,7 +22,9 @@ Ported from `LeanCanny.Algebra.PartialDerivativeDegree` at lean-canny commit
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {ι R : Type*} [CommSemiring R]
 
@@ -40,4 +42,4 @@ theorem totalDegree_pderiv_le (p : MvPolynomial ι R) (i : ι) :
   omega
 
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

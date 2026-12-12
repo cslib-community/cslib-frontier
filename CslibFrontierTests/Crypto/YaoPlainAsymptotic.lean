@@ -93,7 +93,9 @@ example (family : List Bool → List Bool → List Bool) (F : PrimeOrderGroupFam
     let H : F.Desc × List Bool → List Bool := fun (d', _) =>
       List.replicate (Function.invFun d d' + 2) false
     (Yao.kdfDDHProbFamily (PointPermute.scheme family) F H (fun _ => andParams family))
-      |>.SemiHonestSecure (fun n => PMF.pure (d n)) ∅
+      |>.SemiHonestSecure (fun _ _ => noOracleWorld)
+        (fun _ _ => Yao.functionality (PointPermute.scheme family) (andParams family))
+        (fun n => PMF.pure (d n)) ∅
         (Yao.kdfDDHProbEncoding (PointPermute.scheme family) F H (fun _ => andParams family)) := by
   refine Yao.kdfDDHProbFamily_semiHonestSecure_empty rfl
     (PointPermute.scheme_isValid family).correct F (fun n => PMF.pure (d n))
@@ -115,7 +117,9 @@ example (family : List Bool → List Bool → List Bool)
     let H : F.Desc × List Bool → List Bool := fun (d', _) =>
       List.replicate (Function.invFun d d' + 2) false
     (Yao.kdfDDHProbFamily (PointPermute.scheme family) F H (fun _ => andParams family))
-      |>.SemiHonestSecure (fun n => PMF.pure (d n)) {0}
+      |>.SemiHonestSecure (fun _ _ => noOracleWorld)
+        (fun _ _ => Yao.functionality (PointPermute.scheme family) (andParams family))
+        (fun n => PMF.pure (d n)) {0}
         (Yao.kdfDDHProbEncoding (PointPermute.scheme family) F H (fun _ => andParams family)) := by
   have heff := PointPermute.scheme_isEfficient hf
   refine Yao.kdfDDHProbFamily_semiHonestSecure_garbler (encFn := encValidCircuit) rfl

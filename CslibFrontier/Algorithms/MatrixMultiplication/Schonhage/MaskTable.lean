@@ -159,7 +159,8 @@ def selectedMask {L m : ℕ} (gh : Fin (K0 L m) × Fin (K0 L m)) : Fin (2 ^ L) :
 theorem prefixCount_selectedMask {L m : ℕ} (gh : Fin (K0 L m) × Fin (K0 L m)) :
     prefixCount L m (selectedMask gh).val = (pairRank gh).val := by
   rw [prefixCount_eq_bounded _ _ _ (selectedMask gh).isLt.le]
-  exact card_filter_lt_orderEmbOfFin (validMasks L m) (card_validMasks L m) (pairRank gh)
+  exact Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin
+    (validMasks L m) (card_validMasks L m) (pairRank gh)
 
 /-- The dense inverse-table word: zero for an unselected mask, otherwise rank plus one. -/
 def lookup (L m a : ℕ) : ℕ :=
@@ -198,7 +199,8 @@ theorem exists_selectedMask_of_lookup {L m a : ℕ} (h : lookup L m a ≠ 0) :
       (((validMasks L m).orderIsoOfFin (card_validMasks L m)).apply_symm_apply _)
   have hjrank : j.val = prefixCount L m a := by
     rw [prefixCount_eq_bounded L m a ha.le]
-    simpa only [hj, Fin.lt_def] using (card_filter_lt_orderEmbOfFin _ (card_validMasks L m) j).symm
+    simpa only [hj, Fin.lt_def] using
+      (Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin _ (card_validMasks L m) j).symm
   let gh := (@finProdFinEquiv (K0 L m) (K0 L m)).symm ⟨prefixCount L m a, hr⟩
   have hpr : pairRank gh = j := Fin.ext <|
     (congrArg Fin.val ((@finProdFinEquiv (K0 L m) (K0 L m)).apply_symm_apply _)).trans hjrank.symm
