@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -28,40 +27,30 @@ import CslibFrontier.Tactic.PolyTime
 # Polynomial-time FRD matrix evaluation and inversion over `ZMod (2 ^ w)`
 
 This module implements deterministic polynomial-time binary-word evaluation and inversion for the
-full-rank-difference (FRD) tag matrices `Cslib.Crypto.LWE.Trapdoor.frdMatrix` over `ZMod (2 ^ w)`.
+full-rank-difference (FRD) tag matrices `Cslib.Crypto.LWE.Trapdoor.frdMatrix` over `ZMod (2 ^ w)`,
+using the shared row-major binary matrix operations `Cslib.Matrix.buildBinary`,
+`Cslib.Matrix.addBinary`, and `Cslib.Matrix.mulBinary`.
 
-Every `rows × cols` matrix over `ZMod (2 ^ w)` is represented by its fixed-width row-major binary
-word `Cslib.Matrix.toBinary` of exact length `rows * cols * w` (`buildMatrixWord`). Evaluating
-`frdMatrix` accumulates powers of the lifted companion matrix (`frdMatrixWord`) in `n` fixed-length
-matrix multiplications. Inverting any distinct-tag difference `H = H_u - H_v` (`frdInvWord`) avoids
-Gaussian elimination completely: it reduces `H` modulo `2`, computes Fermat's inverse
-`A ^ (2 ^ n - 2)` in `n - 1` binary matrix squarings and multiplications, lifts back to
+Evaluating `frdMatrix` accumulates powers of the lifted companion matrix (`frdMatrixWord`) in `n`
+fixed-length matrix multiplications. Inverting any distinct-tag difference `H = H_u - H_v`
+(`frdInvWord`) avoids Gaussian elimination completely: it reduces `H` modulo `2`, computes Fermat's
+inverse `A ^ (2 ^ n - 2)` in `n - 1` binary matrix squarings and multiplications, lifts back to
 `ZMod (2 ^ w)`, and runs `w` quadratic Hensel-lifting steps `Y ↦ Y * (2 - H * Y)`. Because every
 intermediate matrix has exact bit length `n * n * w`, both `frdMatrixWord` and `frdInvWord` admit
 uniform `ComputableInPolyTime` certificates via `foldlWith_inv` and `iterateWith`.
 
 ## Main definitions
 
-* `Cslib.Crypto.LWE.Trapdoor.buildMatrixWord`: build a row-major fixed-width binary matrix word.
-* `Cslib.Crypto.LWE.Trapdoor.matAddWord`, `Cslib.Crypto.LWE.Trapdoor.matMulWord`: rectangular
-  matrix addition and multiplication on binary words modulo `2 ^ w`.
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrixWord`: executable FRD tag-matrix evaluation.
 * `Cslib.Crypto.LWE.Trapdoor.frdInvWord`: executable Fermat + Hensel FRD matrix inversion over
   `ZMod (2 ^ w)`.
 
 ## Main results
 
-* `Cslib.Crypto.LWE.Trapdoor.ofBinary_buildMatrixWord`,
-  `Cslib.Crypto.LWE.Trapdoor.length_buildMatrixWord`: exact matrix semantics and bit length.
-* `Cslib.Crypto.LWE.Trapdoor.ofBinary_matAddWord`,
-  `Cslib.Crypto.LWE.Trapdoor.ofBinary_matMulWord`: exact matrix semantics for word arithmetic.
 * `Cslib.Crypto.LWE.Trapdoor.ofBinary_frdMatrixWord`: `frdMatrixWord` decodes to `frdMatrix`.
 * `Cslib.Crypto.LWE.Trapdoor.ofBinary_frdInvWord_eq_inv`: `frdInvWord` computes the exact inverse
   `H⁻¹` for every distinct-tag FRD difference `H = H_u - H_v` (`f` irreducible of degree `n`).
-* `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_buildMatrixWord`,
-  `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_matAddWord`,
-  `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_matMulWord`,
-  `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_frdMatrixWord`,
+* `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_frdMatrixWord`,
   `Cslib.Crypto.LWE.Trapdoor.computableInPolyTime_frdInvWord`: uniform polynomial-time Turing
   machine certificates.
 -/
@@ -73,74 +62,20 @@ namespace Cslib.Crypto.LWE.Trapdoor
 open Cslib Cslib.BitString Turing.MultiTapeTM Polynomial
 open scoped _root_.Matrix
 
-/-! ### Fixed-width binary matrix builder and arithmetic -/
-
-/-- Build the `rows × cols` row-major binary word modulo `2 ^ w` from an entry function
-`entry : ℕ → ℕ → ℕ`. -/
-@[expose] def buildMatrixWord (rows cols w : ℕ) (entry : ℕ → ℕ → ℕ) : List Bool :=
-  (List.range rows).flatMap fun i => (List.range cols).flatMap fun j => lowBits w (entry i j)
-
-/-- A built matrix word has exact bit length `rows * cols * w`. -/
-@[simp] theorem length_buildMatrixWord (rows cols w : ℕ) (entry : ℕ → ℕ → ℕ) :
-    (buildMatrixWord rows cols w entry).length = rows * cols * w := by
-  simp [buildMatrixWord, List.length_flatMap, Nat.mul_assoc]
-
-/-- Decoding a built matrix word recovers the modular residues `(entry i j : ZMod (2 ^ w))`. -/
-@[simp] theorem ofBinary_buildMatrixWord (rows cols w : ℕ) (entry : ℕ → ℕ → ℕ) :
-    Cslib.Matrix.ofBinary rows cols w (buildMatrixWord rows cols w entry) =
-      _root_.Matrix.of fun i j => (entry i.val j.val : ZMod (2 ^ w)) := by
-  have hto : buildMatrixWord rows cols w entry =
-      Cslib.Matrix.toBinary (_root_.Matrix.of fun (i : Fin rows) (j : Fin cols) =>
-        (entry i.val j.val : ZMod (2 ^ w))) := by
-    rw [Cslib.Matrix.toBinary_eq]
-    simp only [buildMatrixWord, List.flatMap_def, List.map_range_eq_ofFn, _root_.Matrix.of_apply,
-      lowBits_eq_ofFn_val]
-  rw [hto, Cslib.Matrix.ofBinary_toBinary]
-
-/-- Binary word of the sum of two `rows × cols` matrices over `ZMod (2 ^ w)`. -/
-@[expose] def matAddWord (rows cols w : ℕ) (A B : List Bool) : List Bool :=
-  buildMatrixWord rows cols w fun i j =>
-    Cslib.Matrix.binaryEntry cols w A i j + Cslib.Matrix.binaryEntry cols w B i j
-
-/-- Binary word of the product of a `rows × mid` matrix and a `mid × cols` matrix over
-`ZMod (2 ^ w)`. -/
-@[expose] def matMulWord (rows mid cols w : ℕ) (A B : List Bool) : List Bool :=
-  buildMatrixWord rows cols w fun i j =>
-    ((List.range mid).map fun k =>
-      Cslib.Matrix.binaryEntry mid w A i k * Cslib.Matrix.binaryEntry cols w B k j).sum
-
-/-- Decoding `matAddWord` equals matrix addition modulo `2 ^ w`. -/
-@[simp] theorem ofBinary_matAddWord (rows cols w : ℕ) (A B : List Bool) :
-    Cslib.Matrix.ofBinary rows cols w (matAddWord rows cols w A B) =
-      Cslib.Matrix.ofBinary rows cols w A + Cslib.Matrix.ofBinary rows cols w B := by
-  ext i j
-  rw [matAddWord, ofBinary_buildMatrixWord]
-  simp [Cslib.Matrix.ofBinary_apply]
-
-/-- Decoding `matMulWord` equals matrix multiplication modulo `2 ^ w`. -/
-@[simp] theorem ofBinary_matMulWord (rows mid cols w : ℕ) (A B : List Bool) :
-    Cslib.Matrix.ofBinary rows cols w (matMulWord rows mid cols w A B) =
-      Cslib.Matrix.ofBinary rows mid w A * Cslib.Matrix.ofBinary mid cols w B := by
-  ext i j
-  rw [matMulWord, ofBinary_buildMatrixWord, _root_.Matrix.of_apply, _root_.Matrix.mul_apply,
-    List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simp [Cslib.Matrix.ofBinary_apply]
-
 private def matIdWord (n w : ℕ) : List Bool :=
-  buildMatrixWord n n w fun i j => if i == j then 1 else 0
+  Cslib.Matrix.buildBinary n n w fun i j => if i == j then 1 else 0
 
 private def matMod2Word (n w : ℕ) (A : List Bool) : List Bool :=
-  buildMatrixWord n n 1 fun i j => Cslib.Matrix.binaryEntry n w A i j
+  Cslib.Matrix.buildBinary n n 1 fun i j => Cslib.Matrix.binaryEntry n w A i j
 
 private def matLiftMod2Word (n w : ℕ) (A : List Bool) : List Bool :=
-  buildMatrixWord n n w fun i j => Cslib.Matrix.binaryEntry n 1 A i j
+  Cslib.Matrix.buildBinary n n w fun i j => Cslib.Matrix.binaryEntry n 1 A i j
 
 private theorem ofBinary_matIdWord (n w : ℕ) :
     Cslib.Matrix.ofBinary n n w (matIdWord n w) =
       (1 : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) := by
   ext i j
-  rw [matIdWord, ofBinary_buildMatrixWord]
+  rw [matIdWord, Cslib.Matrix.ofBinary_buildBinary]
   by_cases hij : i = j
   · subst hij
     simp
@@ -152,7 +87,7 @@ private theorem ofBinary_matMod2Word {n w : ℕ} (hw : 1 ≤ w) (A : List Bool) 
       (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)).mapMatrix
         (Cslib.Matrix.ofBinary n n w A) := by
   ext i j
-  rw [matMod2Word, ofBinary_buildMatrixWord]
+  rw [matMod2Word, Cslib.Matrix.ofBinary_buildBinary]
   simp [Cslib.Matrix.ofBinary_apply]
 
 private theorem ofBinary_matLiftMod2Word {n w : ℕ} (hw : 1 ≤ w) (A : List Bool) :
@@ -160,33 +95,35 @@ private theorem ofBinary_matLiftMod2Word {n w : ℕ} (hw : 1 ≤ w) (A : List Bo
         (Cslib.Matrix.ofBinary n n w (matLiftMod2Word n w A)) =
       Cslib.Matrix.ofBinary n n 1 A := by
   ext i j
-  rw [matLiftMod2Word, ofBinary_buildMatrixWord]
+  rw [matLiftMod2Word, Cslib.Matrix.ofBinary_buildBinary]
   simp [Cslib.Matrix.ofBinary_apply]
 
 /-! ### Executable FRD tag-matrix evaluation -/
 
 private def companionWord (n w : ℕ) (polyBits : List Bool) : List Bool :=
-  buildMatrixWord n n w fun i j =>
+  Cslib.Matrix.buildBinary n n w fun i j =>
     if j + 1 == i then 1 else if j + 1 == n then (polyBits.getD i false).toNat else 0
 
 private def frdStep (n w : ℕ) (C : List Bool) (st : List Bool × List Bool) (bit : Bool) :
     List Bool × List Bool :=
-  (matMulWord n n n w st.1 C, if bit then matAddWord n n w st.2 st.1 else st.2)
+  (Cslib.Matrix.mulBinary n n n w st.1 C,
+    if bit then Cslib.Matrix.addBinary n n w st.2 st.1 else st.2)
 
 /-- Executable FRD matrix word evaluating `∑ i < n, tag[i] • C ^ i` modulo `2 ^ w`. -/
 @[expose] def frdMatrixWord (n w : ℕ) (polyBits tag : List Bool) : List Bool :=
-  let C := buildMatrixWord n n w fun i j =>
+  let C := Cslib.Matrix.buildBinary n n w fun i j =>
     if j + 1 == i then 1 else if j + 1 == n then (polyBits.getD i false).toNat else 0
-  let idW := buildMatrixWord n n w fun i j => if i == j then 1 else 0
+  let idW := Cslib.Matrix.buildBinary n n w fun i j => if i == j then 1 else 0
   let bits := (List.range n).map fun i => tag.getD i false
   (bits.foldl (fun st bit =>
-    (matMulWord n n n w st.1 C, if bit then matAddWord n n w st.2 st.1 else st.2))
+    (Cslib.Matrix.mulBinary n n n w st.1 C,
+      if bit then Cslib.Matrix.addBinary n n w st.2 st.1 else st.2))
     (idW, List.replicate (n * n * w) false)).2
 
 private theorem length_frdStep (n w : ℕ) (C : List Bool) (st : List Bool × List Bool)
     (hst : st.2.length = n * n * w) (bit : Bool) :
     (frdStep n w C st bit).1.length = n * n * w ∧ (frdStep n w C st bit).2.length = n * n * w := by
-  cases bit <;> simp [frdStep, matMulWord, matAddWord, hst]
+  cases bit <;> simp [frdStep, Cslib.Matrix.mulBinary, Cslib.Matrix.addBinary, hst]
 
 private theorem ofBinary_frdStep_fold (n w : ℕ) (C : List Bool) (l : List Bool)
     (st : List Bool × List Bool) :
@@ -225,8 +162,8 @@ private theorem ofBinary_replicate_false (rows cols w m : ℕ) :
   simp [Cslib.Matrix.binaryEntry, hrow, Nat.foldr_bit_replicate_false]
 
 /-- Decoding `frdMatrixWord n w polyBits tag` equals `frdMatrix w f` on the decoded tag whenever
-`f` is monic of degree `n` and `polyBits` stores the low `n` coefficients of `f`. -/
-theorem ofBinary_frdMatrixWord {n w : ℕ} {f : (ZMod 2)[X]} (hf : f.Monic) (hn : f.natDegree = n)
+`f.natDegree = n` and `polyBits` stores the low `n` coefficients of `f`. -/
+theorem ofBinary_frdMatrixWord {n w : ℕ} {f : (ZMod 2)[X]} (hn : f.natDegree = n)
     {polyBits : List Bool}
     (hpoly : ∀ i : Fin n, ((polyBits.getD i.val false).toNat : ZMod 2) = f.coeff i.val)
     (tag : List Bool) :
@@ -235,8 +172,8 @@ theorem ofBinary_frdMatrixWord {n w : ℕ} {f : (ZMod 2)[X]} (hf : f.Monic) (hn 
   have hcomp : Cslib.Matrix.ofBinary n n w (companionWord n w polyBits) =
       (companionMatrix f n).map fun x => (x.val : ZMod (2 ^ w)) := by
     ext i j
-    rw [companionWord, ofBinary_buildMatrixWord, _root_.Matrix.of_apply, _root_.Matrix.map_apply,
-      companionMatrix]
+    rw [companionWord, Cslib.Matrix.ofBinary_buildBinary, _root_.Matrix.of_apply,
+      _root_.Matrix.map_apply, companionMatrix]
     by_cases hij : j.val + 1 = i.val
     · simp [hij, ZMod.val_one]
     · by_cases hjn : j.val + 1 = n
@@ -249,7 +186,7 @@ theorem ofBinary_frdMatrixWord {n w : ℕ} {f : (ZMod 2)[X]} (hf : f.Monic) (hn 
         (frdStep n w (companionWord n w polyBits))
         (matIdWord n w, List.replicate (n * n * w) false)).2 := rfl
   rw [hfrd, (ofBinary_frdStep_fold n w _ _ _).2, ofBinary_replicate_false, zero_add,
-    ofBinary_matIdWord, hcomp, frdMatrix_eq_sum_companionMatrix hf hn]
+    ofBinary_matIdWord, hcomp, frdMatrix_eq_sum_companionMatrix hn]
   have hlen : ((List.range n).map fun i => tag.getD i false).length = n := by simp
   rw [← Equiv.sum_comp (finCongr hlen.symm)]
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -261,40 +198,31 @@ theorem ofBinary_frdMatrixWord {n w : ℕ} {f : (ZMod 2)[X]} (hf : f.Monic) (hn 
 /-! ### Executable Fermat + Hensel FRD matrix inversion -/
 
 private def powTwoSubTwoStep (n : ℕ) (st : List Bool × List Bool) : List Bool × List Bool :=
-  let sq' := matMulWord n n n 1 st.1 st.1
-  (sq', matMulWord n n n 1 st.2 sq')
-
-private def matPowTwoSubTwoMod2Word (n : ℕ) (A : List Bool) : List Bool :=
-  ((powTwoSubTwoStep n)^[n - 1] (matMod2Word n 1 A, matIdWord n 1)).2
+  let sq' := Cslib.Matrix.mulBinary n n n 1 st.1 st.1
+  (sq', Cslib.Matrix.mulBinary n n n 1 st.2 sq')
 
 private theorem length_powTwoSubTwoStep (n : ℕ) (st : List Bool × List Bool) :
     (powTwoSubTwoStep n st).1.length = n * n ∧ (powTwoSubTwoStep n st).2.length = n * n := by
-  simp [powTwoSubTwoStep, matMulWord]
+  simp [powTwoSubTwoStep, Cslib.Matrix.mulBinary]
 
 private theorem ofBinary_powTwoSubTwoStep_iterate (n : ℕ) (A : List Bool) (k : ℕ) :
-    Cslib.Matrix.ofBinary n n 1
-        ((powTwoSubTwoStep n)^[k] (matMod2Word n 1 A, matIdWord n 1)).1 =
+    Cslib.Matrix.ofBinary n n 1 ((powTwoSubTwoStep n)^[k] (A, matIdWord n 1)).1 =
       (Cslib.Matrix.ofBinary n n 1 A) ^ (2 ^ k) ∧
-    Cslib.Matrix.ofBinary n n 1
-        ((powTwoSubTwoStep n)^[k] (matMod2Word n 1 A, matIdWord n 1)).2 =
+    Cslib.Matrix.ofBinary n n 1 ((powTwoSubTwoStep n)^[k] (A, matIdWord n 1)).2 =
       (Cslib.Matrix.ofBinary n n 1 A) ^ (2 ^ (k + 1) - 2) := by
   induction k with
-  | zero =>
-    have hA : Cslib.Matrix.ofBinary n n 1 (matMod2Word n 1 A) = Cslib.Matrix.ofBinary n n 1 A := by
-      ext i j
-      rw [matMod2Word, ofBinary_buildMatrixWord]
-      simp [Cslib.Matrix.ofBinary_apply]
-    simp [hA, ofBinary_matIdWord]
+  | zero => simp [ofBinary_matIdWord]
   | succ k ih =>
     rw [Function.iterate_succ_apply']
     have h1 : Cslib.Matrix.ofBinary n n 1
-        (powTwoSubTwoStep n ((powTwoSubTwoStep n)^[k] (matMod2Word n 1 A, matIdWord n 1))).1 =
+        (powTwoSubTwoStep n ((powTwoSubTwoStep n)^[k] (A, matIdWord n 1))).1 =
         (Cslib.Matrix.ofBinary n n 1 A) ^ (2 ^ (k + 1)) := by
-      simp only [powTwoSubTwoStep, ofBinary_matMulWord, ih.1, ← pow_add, pow_succ, mul_two]
+      simp only [powTwoSubTwoStep, Cslib.Matrix.ofBinary_mulBinary, ih.1, ← pow_add, pow_succ,
+        mul_two]
     have h2 : Cslib.Matrix.ofBinary n n 1
-        (powTwoSubTwoStep n ((powTwoSubTwoStep n)^[k] (matMod2Word n 1 A, matIdWord n 1))).2 =
+        (powTwoSubTwoStep n ((powTwoSubTwoStep n)^[k] (A, matIdWord n 1))).2 =
         (Cslib.Matrix.ofBinary n n 1 A) ^ (2 ^ (k + 2) - 2) := by
-      simp only [powTwoSubTwoStep, ofBinary_matMulWord, ih.1, ih.2, ← pow_add]
+      simp only [powTwoSubTwoStep, Cslib.Matrix.ofBinary_mulBinary, ih.1, ih.2, ← pow_add]
       congr 1
       have hge : 2 ≤ 2 ^ (k + 1) := by
         calc 2 = 2 ^ 1 := (pow_one 2).symm
@@ -304,20 +232,20 @@ private theorem ofBinary_powTwoSubTwoStep_iterate (n : ℕ) (A : List Bool) (k :
     exact ⟨h1, h2⟩
 
 private def matHenselStepWord (n w : ℕ) (H Y : List Bool) : List Bool :=
-  let HY := matMulWord n n n w H Y
-  let D := buildMatrixWord n n w fun i j =>
+  let HY := Cslib.Matrix.mulBinary n n n w H Y
+  let D := Cslib.Matrix.buildBinary n n w fun i j =>
     (if i == j then 2 else 0) + (2 ^ w - Cslib.Matrix.binaryEntry n w HY i j)
-  matMulWord n n n w Y D
+  Cslib.Matrix.mulBinary n n n w Y D
 
 private theorem ofBinary_matHenselStepWord (n w : ℕ) (H Y : List Bool) :
     Cslib.Matrix.ofBinary n n w (matHenselStepWord n w H Y) =
       henselStep (Cslib.Matrix.ofBinary n n w H) (Cslib.Matrix.ofBinary n n w Y) := by
-  rw [matHenselStepWord, ofBinary_matMulWord, henselStep]
+  rw [matHenselStepWord, Cslib.Matrix.ofBinary_mulBinary, henselStep]
   congr 1
   ext i j
-  rw [ofBinary_buildMatrixWord, _root_.Matrix.of_apply, _root_.Matrix.sub_apply,
-    ← ofBinary_matMulWord, Cslib.Matrix.ofBinary_apply]
-  have hlt := Cslib.Matrix.binaryEntry_lt n w (matMulWord n n n w H Y) i.val j.val
+  rw [Cslib.Matrix.ofBinary_buildBinary, _root_.Matrix.of_apply, _root_.Matrix.sub_apply,
+    ← Cslib.Matrix.ofBinary_mulBinary, Cslib.Matrix.ofBinary_apply]
+  have hlt := Cslib.Matrix.binaryEntry_lt n w (Cslib.Matrix.mulBinary n n n w H Y) i.val j.val
   have h0 : ((2 ^ w : ℕ) : ZMod (2 ^ w)) = 0 := CharP.cast_eq_zero (ZMod (2 ^ w)) (2 ^ w)
   have htwo : ((if i.val == j.val then 2 else 0 : ℕ) : ZMod (2 ^ w)) =
       (2 : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) i j := by
@@ -334,17 +262,17 @@ private theorem ofBinary_matHenselStepWord (n w : ℕ) (H Y : List Bool) :
 `A ^ (2 ^ n - 2)` in `n - 1` binary matrix steps, lifts to `ZMod (2 ^ w)`, and runs `w` Hensel
 lifting steps `Y ↦ Y * (2 - H * Y)`. -/
 @[expose] def frdInvWord (n w : ℕ) (Hword : List Bool) : List Bool :=
-  let Hmod2 := buildMatrixWord n n 1 fun i j => Cslib.Matrix.binaryEntry n w Hword i j
-  let idMod2 := buildMatrixWord n n 1 fun i j => if i == j then 1 else 0
+  let Hmod2 := Cslib.Matrix.buildBinary n n 1 fun i j => Cslib.Matrix.binaryEntry n w Hword i j
+  let idMod2 := Cslib.Matrix.buildBinary n n 1 fun i j => if i == j then 1 else 0
   let Ymod2 := ((fun st : List Bool × List Bool =>
-    let sq := matMulWord n n n 1 st.1 st.1
-    (sq, matMulWord n n n 1 st.2 sq))^[n - 1] (Hmod2, idMod2)).2
-  let Y0 := buildMatrixWord n n w fun i j => Cslib.Matrix.binaryEntry n 1 Ymod2 i j
+    let sq := Cslib.Matrix.mulBinary n n n 1 st.1 st.1
+    (sq, Cslib.Matrix.mulBinary n n n 1 st.2 sq))^[n - 1] (Hmod2, idMod2)).2
+  let Y0 := Cslib.Matrix.buildBinary n n w fun i j => Cslib.Matrix.binaryEntry n 1 Ymod2 i j
   (fun Y =>
-    let HY := matMulWord n n n w Hword Y
-    let D := buildMatrixWord n n w fun i j =>
+    let HY := Cslib.Matrix.mulBinary n n n w Hword Y
+    let D := Cslib.Matrix.buildBinary n n w fun i j =>
       (if i == j then 2 else 0) + (2 ^ w - Cslib.Matrix.binaryEntry n w HY i j)
-    matMulWord n n n w Y D)^[w] Y0
+    Cslib.Matrix.mulBinary n n n w Y D)^[w] Y0
 
 private theorem ofBinary_matHenselStepWord_iterate (n w : ℕ) (H Y₀ : List Bool) (k : ℕ) :
     Cslib.Matrix.ofBinary n n w ((matHenselStepWord n w H)^[k] Y₀) =
@@ -361,39 +289,15 @@ private theorem ofBinary_frdInvWord_mul_eq_one {n w : ℕ} {f : (ZMod 2)[X]}
     Cslib.Matrix.ofBinary n n w Hword * Cslib.Matrix.ofBinary n n w (frdInvWord n w Hword) = 1 := by
   have hinv : frdInvWord n w Hword =
       (matHenselStepWord n w Hword)^[w]
-        (matLiftMod2Word n w (matPowTwoSubTwoMod2Word n (matMod2Word n w Hword))) := by
-    have hmod2 : matMod2Word n 1 (matMod2Word n w Hword) = matMod2Word n w Hword := by
-      dsimp only [matMod2Word]
-      conv_lhs =>
-        rw [← Cslib.Matrix.toBinary_ofBinary (rows := n) (cols := n) (w := 1)
-          (length_buildMatrixWord _ _ _ _)]
-      conv_rhs =>
-        rw [← Cslib.Matrix.toBinary_ofBinary (rows := n) (cols := n) (w := 1)
-          (length_buildMatrixWord _ _ _ _)]
-      congr 1
-      ext i j
-      rw [ofBinary_buildMatrixWord, ofBinary_buildMatrixWord, _root_.Matrix.of_apply,
-        _root_.Matrix.of_apply, ← Cslib.Matrix.ofBinary_apply n n 1, ofBinary_buildMatrixWord,
-        _root_.Matrix.of_apply]
-    change (matHenselStepWord n w Hword)^[w]
-        (matLiftMod2Word n w ((powTwoSubTwoStep n)^[n - 1]
-          (matMod2Word n w Hword, matIdWord n 1)).2) = _
-    rw [matPowTwoSubTwoMod2Word, hmod2]
-  have hnpos : 0 < n := by
-    by_contra h0
-    obtain ⟨c, rfl⟩ := Polynomial.natDegree_eq_zero.mp (by omega : f.natDegree = 0)
-    rcases eq_or_ne c 0 with rfl | hc
-    · exact hirr.ne_zero (map_zero C)
-    · have h1 : c = 1 := (by decide : ∀ x : ZMod 2, x ≠ 0 → x = 1) c hc
-      have hu : IsUnit (C c) := by
-        rw [h1, map_one]
-        exact isUnit_one
-      exact hirr.not_isUnit hu
+        (matLiftMod2Word n w
+          ((powTwoSubTwoStep n)^[n - 1] (matMod2Word n w Hword, matIdWord n 1)).2) := rfl
+  have hnpos : 0 < n := Nat.pos_of_ne_zero fun h => huv <| by
+    subst h
+    exact Subsingleton.elim _ _
   rw [hinv, ofBinary_matHenselStepWord_iterate]
   refine mul_henselStep_iterate_eq_one _ _ fun hw => ?_
-  rw [map_mul, ofBinary_matLiftMod2Word hw, matPowTwoSubTwoMod2Word,
-    (ofBinary_powTwoSubTwoStep_iterate n _ (n - 1)).2, ofBinary_matMod2Word hw,
-    Nat.sub_add_cancel hnpos, hH]
+  rw [map_mul, ofBinary_matLiftMod2Word hw, (ofBinary_powTwoSubTwoStep_iterate n _ (n - 1)).2,
+    ofBinary_matMod2Word hw, Nat.sub_add_cancel hnpos, hH]
   exact frdMatrix_sub_mul_pow_two_sub_two_mod2 hirr hn hw huv
 
 /-- `frdInvWord` computes the exact Mathlib matrix inverse `H⁻¹` on any distinct-tag FRD difference
@@ -411,75 +315,28 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
-/-- Building a `rows × cols` binary matrix word of width `w` is computable in polynomial time
-whenever dimensions and width are unary polynomial-time and the entry callback is binary
-polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_buildMatrixWord {rows cols w : α → ℕ} {entry : α → ℕ → ℕ → ℕ}
-    (hrows : ComputableInPolyTime rows input encUnary)
-    (hcols : ComputableInPolyTime cols input encUnary)
-    (hw : ComputableInPolyTime w input encUnary)
-    (hentry : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
-      (encProd (encProd input encUnary) encUnary) encNat) :
-    ComputableInPolyTime (fun a => buildMatrixWord (rows a) (cols a) (w a) (entry a))
-      input encBits := by
-  unfold buildMatrixWord
-  exact ComputableInPolyTime.flatMapToBitsWithInput
-    (ComputableInPolyTime.unary_range' hrows)
-    (ComputableInPolyTime.flatMapToBitsWithInput
-      (ComputableInPolyTime.unary_range' (by polytime))
-      (ComputableInPolyTime.bitsLow (by polytime) hentry))
-
-/-- `matAddWord` is computable in polynomial time for unary dimensions and word inputs. -/
-@[fun_prop]
-theorem computableInPolyTime_matAddWord {rows cols w : α → ℕ} {A B : α → List Bool}
-    (hrows : ComputableInPolyTime rows input encUnary)
-    (hcols : ComputableInPolyTime cols input encUnary)
-    (hw : ComputableInPolyTime w input encUnary)
-    (hA : ComputableInPolyTime A input encBits) (hB : ComputableInPolyTime B input encBits) :
-    ComputableInPolyTime (fun a => matAddWord (rows a) (cols a) (w a) (A a) (B a))
-      input encBits :=
-  computableInPolyTime_buildMatrixWord hrows hcols hw (by polytime)
-
-/-- `matMulWord` is computable in polynomial time for unary dimensions and word inputs. -/
-@[fun_prop]
-theorem computableInPolyTime_matMulWord {rows mid cols w : α → ℕ} {A B : α → List Bool}
-    (hrows : ComputableInPolyTime rows input encUnary)
-    (hmid : ComputableInPolyTime mid input encUnary)
-    (hcols : ComputableInPolyTime cols input encUnary)
-    (hw : ComputableInPolyTime w input encUnary)
-    (hA : ComputableInPolyTime A input encBits) (hB : ComputableInPolyTime B input encBits) :
-    ComputableInPolyTime (fun a => matMulWord (rows a) (mid a) (cols a) (w a) (A a) (B a))
-      input encBits :=
-  computableInPolyTime_buildMatrixWord hrows hcols hw <|
-    ComputableInPolyTime.binary_sum.comp <|
-      ComputableInPolyTime.mapWithInput (encA := encUnary) (encB := encNat)
-        (ComputableInPolyTime.unary_range'
-          (hmid.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))))
-        (by polytime)
-
 private theorem computableInPolyTime_matIdWord {n w : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) (hw : ComputableInPolyTime w input encUnary) :
     ComputableInPolyTime (fun a => matIdWord (n a) (w a)) input encBits :=
-  computableInPolyTime_buildMatrixWord hn hn hw (by polytime)
+  ComputableInPolyTime.matrixBuildBinary hn hn hw (by polytime)
 
 private theorem computableInPolyTime_matMod2Word {n w : α → ℕ} {A : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hw : ComputableInPolyTime w input encUnary)
     (hA : ComputableInPolyTime A input encBits) :
     ComputableInPolyTime (fun a => matMod2Word (n a) (w a) (A a)) input encBits :=
-  computableInPolyTime_buildMatrixWord hn hn (ComputableInPolyTime.const 1) (by polytime)
+  ComputableInPolyTime.matrixBuildBinary hn hn (ComputableInPolyTime.const 1) (by polytime)
 
 private theorem computableInPolyTime_matLiftMod2Word {n w : α → ℕ} {A : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hw : ComputableInPolyTime w input encUnary)
     (hA : ComputableInPolyTime A input encBits) :
     ComputableInPolyTime (fun a => matLiftMod2Word (n a) (w a) (A a)) input encBits :=
-  computableInPolyTime_buildMatrixWord hn hn hw (by polytime)
+  ComputableInPolyTime.matrixBuildBinary hn hn hw (by polytime)
 
 private theorem computableInPolyTime_companionWord {n w : α → ℕ} {polyBits : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hw : ComputableInPolyTime w input encUnary)
     (hpoly : ComputableInPolyTime polyBits input encBits) :
     ComputableInPolyTime (fun a => companionWord (n a) (w a) (polyBits a)) input encBits :=
-  computableInPolyTime_buildMatrixWord hn hn hw (by polytime)
+  ComputableInPolyTime.matrixBuildBinary hn hn hw (by polytime)
 
 /-- `frdMatrixWord` is computable in polynomial time for unary `(n, w)` and bit-string
 `(polyBits, tag)`. -/
@@ -523,7 +380,7 @@ theorem computableInPolyTime_frdMatrixWord {n w : α → ℕ} {polyBits tag : α
     (step := fun p st b => frdStep p.1.1 p.1.2 p.2 st b)
     hpar hbits hinit hstep
     (fun a st => st.1.length = n a * n a * w a ∧ st.2.length = n a * n a * w a)
-    (fun a => ⟨length_buildMatrixWord _ _ _ _, List.length_replicate⟩)
+    (fun a => ⟨Cslib.Matrix.length_buildBinary _ _ _ _, List.length_replicate⟩)
     (fun a st b _ hst => length_frdStep (n a) (w a) _ st hst.2 b)
     hsize
     (fun a st hst => by enc_len [encSt, hst.1, hst.2])
@@ -535,13 +392,13 @@ private theorem computableInPolyTime_matHenselStepWord {n w : α → ℕ} {H Y :
     ComputableInPolyTime (fun a => matHenselStepWord (n a) (w a) (H a) (Y a)) input encBits := by
   unfold matHenselStepWord
   have hD : ComputableInPolyTime
-      (fun a => buildMatrixWord (n a) (n a) (w a) fun i j =>
+      (fun a => Cslib.Matrix.buildBinary (n a) (n a) (w a) fun i j =>
         (if i == j then 2 else 0) +
           (2 ^ w a - Cslib.Matrix.binaryEntry (n a) (w a)
-            (matMulWord (n a) (n a) (n a) (w a) (H a) (Y a)) i j))
+            (Cslib.Matrix.mulBinary (n a) (n a) (n a) (w a) (H a) (Y a)) i j))
       input encBits :=
-    computableInPolyTime_buildMatrixWord hn hn hw (by polytime)
-  exact computableInPolyTime_matMulWord hn hn hn hw hY hD
+    ComputableInPolyTime.matrixBuildBinary hn hn hw (by polytime)
+  exact ComputableInPolyTime.matrixMulBinary hn hn hn hw hY hD
 
 private theorem computableInPolyTime_powTwoSubTwoMod2 {n w : α → ℕ} {Hword : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hw : ComputableInPolyTime w input encUnary)
@@ -554,13 +411,7 @@ private theorem computableInPolyTime_powTwoSubTwoMod2 {n w : α → ℕ} {Hword 
       (fun p : ℕ × (List Bool × List Bool) => powTwoSubTwoStep p.1 p.2)
       (encProd encUnary encSt) encSt := by
     unfold powTwoSubTwoStep
-    refine ComputableInPolyTime.prod ?_ ?_
-    · exact computableInPolyTime_matMulWord (by fun_prop) (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.const 1) (by fun_prop) (by fun_prop)
-    · exact computableInPolyTime_matMulWord (by fun_prop) (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.const 1) (by fun_prop)
-        (computableInPolyTime_matMulWord (by fun_prop) (by fun_prop) (by fun_prop)
-          (ComputableInPolyTime.const 1) (by fun_prop) (by fun_prop))
+    exact ComputableInPolyTime.prod (by fun_prop) (by fun_prop)
   have hinit1 : ComputableInPolyTime
       (fun a => (matMod2Word (n a) (w a) (Hword a), matIdWord (n a) 1)) input encSt :=
     (computableInPolyTime_matMod2Word hn hw hH).prod
@@ -577,7 +428,7 @@ private theorem computableInPolyTime_powTwoSubTwoMod2 {n w : α → ℕ} {Hword 
         cases i with
         | zero =>
           enc_len [encSt, Function.iterate_zero, id_eq, matMod2Word, matIdWord,
-            length_buildMatrixWord, Nat.mul_one]
+            Cslib.Matrix.length_buildBinary, Nat.mul_one]
         | succ i =>
           rw [Function.iterate_succ_apply']
           have hlen := length_powTwoSubTwoStep (n a)
@@ -617,10 +468,11 @@ theorem computableInPolyTime_frdInvWord {n w : α → ℕ} {Hword : α → List 
       cases i with
       | zero =>
         simp only [Function.iterate_zero, id_eq, encBits_apply, matLiftMod2Word,
-          length_buildMatrixWord, le_refl]
+          Cslib.Matrix.length_buildBinary, le_refl]
       | succ i =>
         rw [Function.iterate_succ_apply']
-        simp only [encBits_apply, matHenselStepWord, matMulWord, length_buildMatrixWord, le_refl])
+        simp only [encBits_apply, matHenselStepWord, Cslib.Matrix.mulBinary,
+          Cslib.Matrix.length_buildBinary, le_refl])
 
 end PolyTime
 

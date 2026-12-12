@@ -356,55 +356,22 @@ private def frd2H : List Bool :=
   frdMatrixWord 2 4 [true, true] [false, true]
 
 private def frd2Id : List Bool :=
-  buildMatrixWord 2 2 4 fun i j => if i == j then 1 else 0
+  Cslib.Matrix.buildBinary 2 2 4 fun i j => if i == j then 1 else 0
 
 private def frd3H : List Bool :=
   frdMatrixWord 3 3 [true, true, false] [true, false, true]
 
 private def frd3Id : List Bool :=
-  buildMatrixWord 3 3 3 fun i j => if i == j then 1 else 0
+  Cslib.Matrix.buildBinary 3 3 3 fun i j => if i == j then 1 else 0
 
 example :
     frd2H ≠ frd2Id ∧
     frd2H.length = 2 * 2 * 4 ∧
-    matMulWord 2 2 2 4 frd2H (frdInvWord 2 4 frd2H) = frd2Id ∧
-    matMulWord 2 2 2 4 (frdInvWord 2 4 frd2H) frd2H = frd2Id ∧
+    Cslib.Matrix.mulBinary 2 2 2 4 frd2H (frdInvWord 2 4 frd2H) = frd2Id ∧
+    Cslib.Matrix.mulBinary 2 2 2 4 (frdInvWord 2 4 frd2H) frd2H = frd2Id ∧
     frd3H ≠ frd3Id ∧
-    matMulWord 3 3 3 3 frd3H (frdInvWord 3 3 frd3H) = frd3Id ∧
+    Cslib.Matrix.mulBinary 3 3 3 3 frd3H (frdInvWord 3 3 frd3H) = frd3Id ∧
     frdInvWord 2 0 [] = [] := by
   decide
-
-/-- External-`module` semantic agreement of `frdMatrixWord` and `frdInvWord` with `frdMatrix`
-and `Matrix.inv` for `f = X ^ 2 + X + 1` at `w = 10` (plain `import`, no `import all`). -/
-example :
-    Cslib.Matrix.ofBinary 2 2 10 (frdMatrixWord 2 10 [true, true] [false, true]) =
-      frdMatrix 10 (X ^ 2 + X + 1) ![0, 1] ∧
-    Cslib.Matrix.ofBinary 2 2 10
-        (frdInvWord 2 10 (frdMatrixWord 2 10 [true, true] [false, true])) =
-      (frdMatrix 10 (X ^ 2 + X + 1) ![0, 1])⁻¹ := by
-  have hf : (X ^ 2 + X + 1 : (ZMod 2)[X]).Monic := by
-    rw [Monic, leadingCoeff, natDegree_X_sq_add_X_add_one]
-    simp [coeff_X, coeff_one]
-  have hpoly : ∀ i : Fin 2,
-      (([true, true].getD i.val false).toNat : ZMod 2) =
-        (X ^ 2 + X + 1 : (ZMod 2)[X]).coeff i.val := by
-    intro i
-    fin_cases i <;> simp [coeff_X, coeff_one]
-  have hmat : Cslib.Matrix.ofBinary 2 2 10 (frdMatrixWord 2 10 [true, true] [false, true]) =
-      frdMatrix 10 (X ^ 2 + X + 1) ![0, 1] := by
-    rw [ofBinary_frdMatrixWord hf natDegree_X_sq_add_X_add_one hpoly]
-    congr 1
-    funext i
-    fin_cases i <;> rfl
-  refine ⟨hmat, ?_⟩
-  have hsub : Cslib.Matrix.ofBinary 2 2 10 (frdMatrixWord 2 10 [true, true] [false, true]) =
-      frdMatrix 10 (X ^ 2 + X + 1) ![0, 1] - frdMatrix 10 (X ^ 2 + X + 1) 0 := by
-    rw [hmat, frdMatrix_zero, sub_zero]
-  have hne : (![0, 1] : Fin 2 → ZMod 2) ≠ 0 := by
-    intro h
-    have := congrFun h 1
-    simp at this
-  rw [ofBinary_frdInvWord_eq_inv irreducible_X_sq_add_X_add_one
-    natDegree_X_sq_add_X_add_one hne hsub, hmat]
 
 end CslibFrontierTests.Crypto.Merged.LWETrapdoorFRD

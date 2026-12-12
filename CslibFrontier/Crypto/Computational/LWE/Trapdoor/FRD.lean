@@ -54,7 +54,7 @@ iff its determinant reduces to a unit modulo `2`.
 
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_zero`: the zero tag maps to the zero matrix.
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_eq_sum_companionMatrix`: explicit formula for `frdMatrix`
-  in terms of `companionMatrix` when `f` is monic of degree `n`.
+  in terms of `companionMatrix` when `f.natDegree = n`.
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_sub_isUnit`: distinct tags map to matrices with invertible
   difference over `ZMod (2 ^ w)` (`f` irreducible of degree `n`).
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_isUnit`: nonzero tags map to invertible matrices.
@@ -153,6 +153,15 @@ private theorem map_frdMatrix (hw : 1 ≤ w) (u : Fin n → ZMod 2) :
   rw [RingHom.mapMatrix_apply, Matrix.map_smul' _ _ _ (map_mul φ), ← RingHom.mapMatrix_apply,
     map_pow, hC, castHom_liftMod2 hw]
 
+private theorem map_frdMatrix_sub_eq_companionHom {f : (ZMod 2)[X]} (hf : f.Monic)
+    (hw : 1 ≤ w) (u v : Fin f.natDegree → ZMod 2) :
+    (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)).mapMatrix
+        (frdMatrix w f u - frdMatrix w f v) =
+      companionHom hf rfl (∑ i, (u - v) i • AdjoinRoot.root f ^ (i : ℕ)) := by
+  rw [map_sub, map_frdMatrix hw, map_frdMatrix hw, ← Finset.sum_sub_distrib, map_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [map_smul, map_pow, ← companionMod2_eq hf rfl, Pi.sub_apply, sub_smul]
+
 /-- Unit-difference (FRD) property ([MicciancioPeikert2012], Sections 6.1 and 6.3, pp. 30 and 35
 in IACR ePrint 2011/501, specialized to `q = 2 ^ w`): distinct tags `u ≠ v` have encodings with
 invertible difference over `ZMod (2 ^ w)` whenever `f` is irreducible over `ZMod 2` of degree `n`.
@@ -169,15 +178,9 @@ theorem frdMatrix_sub_isUnit (hirr : Irreducible f) (hn : f.natDegree = n)
     (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (Polynomial.leadingCoeff_ne_zero.2 hirr.ne_zero)
   subst hn
   have := Fact.mk hirr
-  set φ := ZMod.castHom (dvd_pow_self 2 hw0) (ZMod 2)
-  have himg : φ.mapMatrix (frdMatrix w f u - frdMatrix w f v) =
-      companionHom hf rfl (∑ i, (u - v) i • AdjoinRoot.root f ^ (i : ℕ)) := by
-    rw [map_sub, map_frdMatrix hw, map_frdMatrix hw, ← Finset.sum_sub_distrib, map_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [map_smul, map_pow, ← companionMod2_eq hf rfl, Pi.sub_apply, sub_smul]
   rw [Matrix.isUnit_iff_isUnit_det]
   apply isUnit_of_isUnit_castHom hw
-  rw [RingHom.map_det, ← Matrix.isUnit_iff_isUnit_det, himg]
+  rw [RingHom.map_det, ← Matrix.isUnit_iff_isUnit_det, map_frdMatrix_sub_eq_companionHom hf hw]
   exact (isUnit_iff_ne_zero.mpr (sum_smul_root_pow_ne_zero hf (sub_ne_zero.mpr huv))).map _
 
 /-- A nonzero tag `u ≠ 0` has an invertible FRD encoding over `ZMod (2 ^ w)`. -/
@@ -241,13 +244,18 @@ private theorem companionMod2_eq_companionMatrix (hf : f.Monic) (hn : f.natDegre
   by_contra hne
   exact sum_smul_root_pow_ne_zero hf (fun h => hne (sub_eq_zero.mp (congrFun h i))) hdiff
 
-/-- Explicit computable formula for `frdMatrix` in terms of `companionMatrix` whenever `f` is monic
-of degree `n`. -/
-theorem frdMatrix_eq_sum_companionMatrix (hf : f.Monic) (hn : f.natDegree = n)
-    (u : Fin n → ZMod 2) :
+/-- Explicit computable formula for `frdMatrix` in terms of `companionMatrix` whenever
+`f.natDegree = n`. -/
+theorem frdMatrix_eq_sum_companionMatrix (hn : f.natDegree = n) (u : Fin n → ZMod 2) :
     frdMatrix w f u =
       ∑ i : Fin n, ((u i).val : ZMod (2 ^ w)) •
         ((companionMatrix f n).map fun x => (x.val : ZMod (2 ^ w))) ^ (i : ℕ) := by
+  by_cases hn0 : n = 0
+  · subst hn0
+    exact Subsingleton.elim _ _
+  have hf0 : f ≠ 0 := fun h => hn0 (by rw [← hn, h, natDegree_zero])
+  have hf : f.Monic :=
+    (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (Polynomial.leadingCoeff_ne_zero.2 hf0)
   simp only [frdMatrix, companionLift, liftMod2, companionMod2_eq_companionMatrix hf hn]
   rfl
 
@@ -265,13 +273,8 @@ theorem frdMatrix_sub_mul_pow_two_sub_two_mod2 (hirr : Irreducible f) (hn : f.na
   let _ : Fintype (AdjoinRoot f) :=
     Fintype.ofEquiv (Fin f.natDegree → ZMod 2)
       (AdjoinRoot.powerBasis' hf).basis.equivFun.symm.toEquiv
-  set φ := ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)
   set x : AdjoinRoot f := ∑ i, (u - v) i • AdjoinRoot.root f ^ (i : ℕ)
   have hx : x ≠ 0 := sum_smul_root_pow_ne_zero hf (sub_ne_zero.mpr huv)
-  have himg : φ.mapMatrix (frdMatrix w f u - frdMatrix w f v) = companionHom hf rfl x := by
-    rw [map_sub, map_frdMatrix hw, map_frdMatrix hw, ← Finset.sum_sub_distrib, map_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [map_smul, map_pow, ← companionMod2_eq hf rfl, Pi.sub_apply, sub_smul]
   have hcard : Fintype.card (AdjoinRoot f) = 2 ^ f.natDegree := by
     let e := (AdjoinRoot.powerBasis' hf).basis.equivFun
     rw [Fintype.card_congr e.toEquiv, Fintype.card_fun, ZMod.card, Fintype.card_fin,
@@ -286,7 +289,7 @@ theorem frdMatrix_sub_mul_pow_two_sub_two_mod2 (hirr : Irreducible f) (hn : f.na
   have hmul : x * x ^ (2 ^ f.natDegree - 2) = 1 := by
     rw [← pow_succ', show (2 ^ f.natDegree - 2) + 1 = 2 ^ f.natDegree - 1 by omega, hfermat]
   dsimp only
-  rw [himg, ← map_pow, ← map_mul, hmul, map_one]
+  rw [map_frdMatrix_sub_eq_companionHom hf hw, ← map_pow, ← map_mul, hmul, map_one]
 
 /-- One quadratic Newton–Hensel matrix inversion step `Y ↦ Y * (2 - H * Y)` over `ZMod (2 ^ w)`. -/
 @[expose] def henselStep (H Y : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
