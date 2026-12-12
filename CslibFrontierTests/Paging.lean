@@ -171,7 +171,8 @@ example {b : ℝ≥0∞} (hb : b ≠ ⊤) :
   rw [hH3, h95]
   exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
 
--- Generalized hypotheses: `S.card > k + 1`, `s₀ ⊄ S`, `M ⊄ S`, omitted `0 < k`, and `k = 0`.
+-- Generalized hypotheses: `S.card > k + 1`, `s₀ ⊄ S`, `M ⊄ S`, omitted `0 < k`, `k = 0`, and
+-- omitted `ValidCache` on `[]`.
 example (B : BehavioralStrategy (problem (Fin 4) 1)) {b : ℝ≥0∞} (hb : b ≠ ⊤) :
     ¬ B.IsCompetitive 0 b ∧
       (∃ reqs offStates,
@@ -182,13 +183,15 @@ example (B : BehavioralStrategy (problem (Fin 4) 1)) {b : ℝ≥0∞} (hb : b �
         (∀ x ∈ mid, x ∈ ({2} : Finset (Fin 4))) ∧
         (((({0, 1} : Finset (Fin 4)) \ ({2} : Finset (Fin 4))).card : ℝ)⁻¹ ≤
           (B.expectedCost ∅ ([] ++ (mid ++ [j]))).toReal - (B.expectedCost ∅ []).toReal)) ∧
-      cleanCount 0 (initTracker (∅ : Finset (Fin 4))) [] ≤
-        (problem (Fin 4) 0).scheduleCost ∅ [] [] := by
+      cleanCount 0 (initTracker ({0} : Finset (Fin 4))) [] ≤
+        (problem (Fin 4) 0).scheduleCost {0} [] [] ∧
+      (markingStrategy 1 (by omega)).expectedCost ({0, 1} : Finset (Fin 4)) [] ≤
+        ENNReal.ofReal (harmonic 1) * (problem (Fin 4) 1).scheduleCost {0, 1} [] [] := by
   have hS : 1 + 1 ≤ ({1, 2, 3} : Finset (Fin 4)).card := by decide
   have h0lt : (0 : ℝ≥0∞) < ENNReal.ofReal (harmonic 1) := by
     simp only [harmonic_succ, harmonic_zero, zero_add, Nat.cast_one, inv_one, Rat.cast_one,
       ENNReal.ofReal_one, zero_lt_one]
-  refine ⟨not_isCompetitive_behavioral_of_lt B hS h0lt hb, ?_, ?_, ?_⟩
+  refine ⟨not_isCompetitive_behavioral_of_lt B hS h0lt hb, ?_, ?_, ?_, ?_⟩
   · simpa only [Nat.cast_one, one_mul] using
       exists_witness_behavioral_of_card_eq (by omega) B (s₀ := {0}) (S := {1, 2, 3})
         (by decide) hS 1
@@ -196,7 +199,9 @@ example (B : BehavioralStrategy (problem (Fin 4) 1)) {b : ℝ≥0∞} (hb : b �
       (obliviousPagingCost_behavioral B (validCache_empty 1) (S := {0, 1}) (by decide))
       (M := {2}) (by decide) []
   · exact cleanCount_le_scheduleCost_of_subset (U := ({0} : Finset (Fin 4))) (by decide)
-      (validCache_empty 0) (Finset.empty_subset _) (reqs := []) (fun _ h => nomatch h)
+      (Finset.Subset.refl _) (reqs := []) (fun _ h => nomatch h) (offStates := []) trivial
+  · exact markingStrategy_expectedCost_le_of_subset (by omega) (U := ({0, 1} : Finset (Fin 4)))
+      (by decide) (Finset.Subset.refl _) (reqs := []) (fun _ h => nomatch h)
       (offStates := []) trivial
 
 end CslibFrontierTests.Paging

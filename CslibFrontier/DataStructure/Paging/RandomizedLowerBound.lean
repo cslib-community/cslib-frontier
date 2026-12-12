@@ -190,13 +190,9 @@ theorem exists_subphase {S M : Finset α} {cost : List α → ℝ}
     ∃ mid : List α, ∃ j ∈ S \ M,
       (∀ x ∈ mid, x ∈ M) ∧
       (((S \ M).card : ℝ)⁻¹ ≤ cost (σ ++ (mid ++ [j])) - cost σ) := by
-  set M' := M ∩ S
-  have hM'S : M' ⊆ S := Finset.inter_subset_right
-  have hdiff : S \ M' = S \ M := by
-    ext x
-    simp only [M', Finset.mem_sdiff, Finset.mem_inter]
-    exact ⟨fun ⟨hxS, h⟩ => ⟨hxS, fun hxM => h ⟨hxM, hxS⟩⟩,
-      fun ⟨hxS, hxM⟩ => ⟨hxS, fun h => hxM h.1⟩⟩
+  set M' := S ∩ M
+  have hM'S : M' ⊆ S := Finset.inter_subset_left
+  have hdiff : S \ M' = S \ M := Finset.sdiff_inter_self_left S M
   by_cases hP0 : ∑ x ∈ M', (cost (σ ++ [x]) - cost σ) ≤ 0
   · have htot := hcost.one_le_sum_step σ
     have hsplit : ∑ x ∈ S, (cost (σ ++ [x]) - cost σ) =
@@ -223,7 +219,7 @@ theorem exists_subphase {S M : Finset α} {cost : List α → ℝ}
     obtain ⟨mid, j, hj, hmid, hgain⟩ := subphase_loop hcost hM'S hM'_ne hU'_ne hε σ fuel [i₀]
       (fun x hx => by rw [List.mem_singleton.mp hx]; exact hi₀) hfuel' le_rfl
     rw [hdiff] at hj hgain
-    exact ⟨mid, j, hj, fun x hx => Finset.mem_of_mem_inter_left (hmid x hx), hgain⟩
+    exact ⟨mid, j, hj, fun x hx => Finset.mem_of_mem_inter_right (hmid x hx), hgain⟩
 
 omit [DecidableEq α] in
 private theorem exists_growPhase {k : ℕ} {S : Finset α} {cost : List α → ℝ}
@@ -912,48 +908,39 @@ private theorem cleanCount_warmup_card_le {k : ℕ} (hk : 0 < k) {U : Finset α}
 and all requested pages lie in a set `U` of size at most `k + 1`, `cleanCount` never exceeds the
 fault cost of any valid offline schedule from `s₀` (factor `1` instead of `2`). -/
 theorem cleanCount_le_scheduleCost_of_subset {k : ℕ} {U s₀ : Finset α}
-    (hU : U.card ≤ k + 1) (hs₀ : ValidCache k s₀) (hs₀U : s₀ ⊆ U)
+    (hU : U.card ≤ k + 1) (hs₀U : s₀ ⊆ U)
     {reqs : List α} (hreqs : ∀ p ∈ reqs, p ∈ U) {offStates : List (Finset α)}
     (hv : (problem α k).ValidSchedule s₀ reqs offStates) :
     cleanCount k (initTracker s₀) reqs ≤ (problem α k).scheduleCost s₀ reqs offStates := by
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · cases reqs with
-    | nil => exact Nat.zero_le _
-    | cons p rs =>
-      cases offStates with
-      | nil => exact nomatch hv
-      | cons s' ss =>
-        have hpos : 0 < s'.card := Finset.card_pos.mpr ⟨p, hv.1.2.2.1⟩
-        have hle : s'.card ≤ 0 := hv.1.2.1
-        omega
-  · exact cleanCount_warmup_card_le hk hU hs₀ hs₀U (Finset.Subset.refl s₀) hreqs hv
+  rcases reqs with _ | ⟨p, rs⟩
+  · exact Nat.zero_le _
+  · rcases offStates with _ | ⟨s', ss⟩
+    · exact nomatch hv
+    · have hk : 0 < k := lt_of_lt_of_le (Finset.card_pos.mpr ⟨p, hv.1.2.2.1⟩) hv.1.2.1
+      exact cleanCount_warmup_card_le hk hU hv.1.1 hs₀U (Finset.Subset.refl s₀) hreqs hv
 
 /-- Expected-cost bound of `markingStrategy` when `s₀` and `reqs` lie in `U` with `U.card ≤ k + 1`:
 `E[MARK] ≤ H_k · OPT`. -/
 theorem markingStrategy_expectedCost_le_of_subset {k : ℕ} (hk : 0 < k) {U s₀ : Finset α}
-    (hU : U.card ≤ k + 1) (hs₀ : ValidCache k s₀) (hs₀U : s₀ ⊆ U)
+    (hU : U.card ≤ k + 1) (hs₀U : s₀ ⊆ U)
     {reqs : List α} (hreqs : ∀ p ∈ reqs, p ∈ U) {offStates : List (Finset α)}
     (hv : (problem α k).ValidSchedule s₀ reqs offStates) :
     (markingStrategy k hk).expectedCost s₀ reqs ≤
       ENNReal.ofReal (harmonic k) * (problem α k).scheduleCost s₀ reqs offStates := by
-  rw [expectedCost_markingStrategy_eq hk hs₀]
-  have h1 := trackerExpectedCost_le_harmonic_mul_cleanCount hk hs₀ reqs
-  have h2 : (cleanCount k (initTracker s₀) reqs : ℚ) ≤
-      ((problem α k).scheduleCost s₀ reqs offStates : ℚ) := by
-    exact_mod_cast cleanCount_le_scheduleCost_of_subset hU hs₀ hs₀U hreqs hv
-  have hrat : trackerExpectedCost k (initTracker s₀) reqs ≤
-      harmonic k * ((problem α k).scheduleCost s₀ reqs offStates : ℚ) :=
-    h1.trans (mul_le_mul_of_nonneg_left h2 (harmonic_nonneg k))
-  have hreal : (trackerExpectedCost k (initTracker s₀) reqs : ℝ) ≤
-      (harmonic k : ℝ) * ((problem α k).scheduleCost s₀ reqs offStates : ℝ) := by
-    simpa only [Rat.cast_mul, Rat.cast_natCast] using (Rat.cast_le (K := ℝ)).mpr hrat
-  have hhk : (0 : ℝ) ≤ (harmonic k : ℝ) := by exact_mod_cast harmonic_nonneg k
-  calc ENNReal.ofReal (trackerExpectedCost k (initTracker s₀) reqs)
-      ≤ ENNReal.ofReal
-          ((harmonic k : ℝ) * ((problem α k).scheduleCost s₀ reqs offStates : ℝ)) :=
-        ENNReal.ofReal_le_ofReal hreal
-    _ = ENNReal.ofReal (harmonic k) * (problem α k).scheduleCost s₀ reqs offStates := by
-        rw [ENNReal.ofReal_mul hhk, ENNReal.ofReal_natCast]
+  rcases reqs with _ | ⟨p, rs⟩
+  · exact zero_le
+  · rcases offStates with _ | ⟨s', ss⟩
+    · exact nomatch hv
+    · rw [expectedCost_markingStrategy_eq hk hv.1.1]
+      have hrat : trackerExpectedCost k (initTracker s₀) (p :: rs) ≤
+          harmonic k * ((problem α k).scheduleCost s₀ (p :: rs) (s' :: ss) : ℚ) :=
+        (trackerExpectedCost_le_harmonic_mul_cleanCount hk hv.1.1 _).trans <|
+          mul_le_mul_of_nonneg_left
+            (by exact_mod_cast cleanCount_le_scheduleCost_of_subset hU hs₀U hreqs hv)
+            (harmonic_nonneg k)
+      rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by exact_mod_cast harmonic_nonneg k)]
+      exact ENNReal.ofReal_le_ofReal (by
+        simpa only [Rat.cast_mul, Rat.cast_natCast] using (Rat.cast_le (K := ℝ)).mpr hrat)
 
 /-- **FKLMSY Theorem 2 (`markingthm2`)** [FiatKarpLubyMcGeochSleatorYoung1991]: on any page
 universe of size at most `k + 1` (`0 < k`), `markingStrategy` is `(H_k, 0)`-competitive against an
@@ -961,10 +948,10 @@ oblivious adversary. -/
 theorem markingStrategy_isCompetitive_of_card_le [Fintype α] {k : ℕ} (hk : 0 < k)
     (hcard : Fintype.card α ≤ k + 1) :
     (markingStrategy (α := α) k hk).IsCompetitive (ENNReal.ofReal (harmonic k)) 0 := by
-  intro s₀ hs₀ reqs offStates hv
+  intro s₀ _ reqs offStates hv
   rw [add_zero]
   exact markingStrategy_expectedCost_le_of_subset hk (U := Finset.univ)
-    (by simpa only [Finset.card_univ] using hcard) hs₀ (Finset.subset_univ _)
+    (by simpa only [Finset.card_univ] using hcard) (Finset.subset_univ _)
     (fun _ _ => Finset.mem_univ _) hv
 
 /-- **Exact `H_k` randomized minimax value on `Fin (k + 1)`** (combining FKLMSY Theorem 2 and
