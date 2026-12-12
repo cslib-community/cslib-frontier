@@ -99,7 +99,7 @@ certificate-level forms are in `CslibFrontier.Algorithms.LinearAlgebra.CascadeIn
 
 ## Main results
 
-* `Matrix.spectrum_fromBlocks_zero₁₂`, `Matrix.spectrum_fromBlocks_zero₂₁`,
+* `Matrix.spectrum_fromBlocks_zero₁₂`, `Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₂₁`,
   `Matrix.BlockTriangular.mem_spectrum_iff`, `Matrix.spectrum_submatrix_equiv`: the spectrum of a
   block triangular or relabelled matrix, and `LTISystem.mem_spectrum_series_A_iff`.
 * `Matrix.isHurwitz_fromBlocks_zero₁₂_iff`, `Matrix.isHurwitz_fromBlocks_zero₂₁_iff`,
@@ -138,6 +138,14 @@ theorem spectrum_fromBlocks_zero₁₂ (A : Matrix m m K) (C : Matrix n m K) (D 
   simp only [Set.mem_union, mem_spectrum_iff_isRoot_charpoly, charpoly_fromBlocks_zero₁₂,
     Polynomial.root_mul]
 
+end Spectrum
+
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+variable {K : Type*} [Field K] {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n]
+
 /-- The spectrum of a block upper triangular matrix is the union of the spectra of its diagonal
 blocks. -/
 theorem spectrum_fromBlocks_zero₂₁ (A : Matrix m m K) (B : Matrix m n K) (D : Matrix n n K) :
@@ -145,6 +153,15 @@ theorem spectrum_fromBlocks_zero₂₁ (A : Matrix m m K) (B : Matrix m n K) (D 
   ext μ
   simp only [Set.mem_union, mem_spectrum_iff_isRoot_charpoly, charpoly_fromBlocks_zero₂₁,
     Polynomial.root_mul]
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+section Spectrum
+
+variable {K : Type*} [Field K] {m n ι α : Type*} [Fintype m] [DecidableEq m] [Fintype n]
+  [DecidableEq n] [Fintype ι] [DecidableEq ι]
 
 /-- **The spectrum of a block triangular matrix** is the union of the spectra of its diagonal
 blocks `A.toSquareBlock b a`. -/
@@ -189,7 +206,8 @@ private theorem mem_spectrum_map_fromBlocks_zero₂₁_iff (A : Matrix m m ℝ) 
     (D : Matrix n n ℝ) {μ : ℂ} :
     μ ∈ spectrum ℂ ((fromBlocks A B 0 D).map (algebraMap ℝ ℂ)) ↔
       μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (D.map (algebraMap ℝ ℂ)) := by
-  rw [fromBlocks_map, Matrix.map_zero _ (map_zero _), spectrum_fromBlocks_zero₂₁, Set.mem_union]
+  rw [fromBlocks_map, Matrix.map_zero _ (map_zero _),
+    Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₂₁, Set.mem_union]
 
 /-- **A block lower triangular matrix is Hurwitz iff its diagonal blocks are**, whatever the
 off-diagonal block. -/

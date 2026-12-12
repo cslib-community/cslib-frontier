@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Communication.Rank
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 import Mathlib.Tactic.FinCases

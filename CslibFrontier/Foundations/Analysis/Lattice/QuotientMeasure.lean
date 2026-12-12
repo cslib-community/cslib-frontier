@@ -19,8 +19,8 @@ The reference measure is the canonical quotient pushforward of Haar measure rest
 an actual fundamental domain, divided by the positive covolume. No new measure is defined;
 these are consequences of Mathlib's fundamental-domain and quotient Haar measure APIs.
 Fundamental domains are taken for the opposite subgroup action, following Mathlib's canonical
-quotient conventions; `MeasureTheory.isAddFundamentalDomain_op_iff` converts them to fundamental
-domains for the lattice itself, as the covolume API expects.
+quotient conventions; `Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff` converts them
+to fundamental domains for the lattice itself, as the covolume API expects.
 
 ## Main results
 
@@ -53,7 +53,8 @@ local instance : Countable L.toAddSubgroup := inferInstanceAs (Countable L)
 theorem measure_eq_ofReal_covolume_of_op {F : Set E}
     (hF : IsAddFundamentalDomain L.toAddSubgroup.op F μ) :
     μ F = ENNReal.ofReal (covolume L μ) := by
-  have h : IsAddFundamentalDomain L F μ := isAddFundamentalDomain_op_iff.mp hF
+  have h : IsAddFundamentalDomain L F μ :=
+    Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff.mp hF
   have : VAddInvariantMeasure L E μ :=
     inferInstanceAs (VAddInvariantMeasure L.toAddSubgroup E μ)
   have hfin : μ F ≠ ∞ := by

@@ -337,8 +337,11 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
       ((4 * (2 * Nat.sqrt n + 1) + 6 : ℕ) : ℝ) +
       (w_r + c_edge * (2 * A * w_r + w_r * |C_lay|))) =o[atTop] fun n => (n : ℝ) :=
     (isLittleO_sqrt_defic.const_mul_left _).add (isLittleO_const_id_atTop _).natCast_atTop
-  filter_upwards [herr_o.eventually_le_mul (show (0 : ℝ) < w_r * c_edge * A * ε₀ / 4 by positivity),
-    isLittleO_sqrt_defic.eventually_le_mul (by norm_num : (0 : ℝ) < 1 / 16),
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr_o
+      (show (0 : ℝ) < w_r * c_edge * A * ε₀ / 4 by positivity),
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul isLittleO_sqrt_defic
+      (by norm_num : (0 : ℝ) < 1 / 16),
     eventually_ge_atTop 24] with n herrn hdef_n hn24
   have hn24_r : (24 : ℝ) ≤ n := mod_cast hn24
   refine ⟨hn24, fun {_ _ _ C} net leaf hsize_orig hcr_bound hρ_comp => ?_⟩
