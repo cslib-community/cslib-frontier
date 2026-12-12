@@ -7638,6 +7638,7 @@ public import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg.IntraNR
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.PreloadedIteration
+public import CslibFrontier.Computability.Complexity.Classes.BPP.PermanentCollapse
 public import CslibFrontier.Foundations.BooleanAnalysis.Bribery
 public import CslibFrontier.Foundations.Algebra.Group.StraightLineProgram
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.SpreadNecessity
@@ -8305,6 +8306,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.DirectedCycl
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Foundations.Combinatorics.Additive.ShelahHalesJewettAndRadoColumns
 public import CslibFrontier.Foundations.Data.Fin.Embedding
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Internal.OracleSim
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.InputTrie
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BridgeMath
@@ -13676,6 +13678,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 public import CslibFrontier.Computability.Circuit.KernelVector
 public import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Exp
 public import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 public import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 public import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
