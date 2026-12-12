@@ -195,7 +195,7 @@ private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : X
       positivity
     · simp only [scanned, preparedPrefix, registerRequest, big, ↓reduceIte, List.findSome?_nil,
         resumeRetries, installedAttempt_eq, next, simulatedAfter, done]
-      apply eraseRetries_le _ _ _ _ _ (by positivity)
+      apply eraseRetries_le
       intro T value r
       exact (C.simulated_gap s H A sk keys.publicKey _ (k r)
         (cut_cost_after (hash _) i possible r) (cut_cost_after (calls _) i possible r)

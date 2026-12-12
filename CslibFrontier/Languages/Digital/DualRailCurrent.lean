@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Languages.Digital.DualRailLeakage
 public import Mathlib.Topology.Algebra.Ring.Real
-import Mathlib.Algebra.Order.Floor.Semiring
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -73,22 +70,26 @@ pulse is not continuous.
   FPGA Implementation*, §4][TiriVerbauwhede2004]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Digital
 
 open Finset
 
+-- `@[expose]` only on the definitions that downstream callers unfold: `switchingCharge`,
+-- `pulseTrain` and `Netlist.supplyCurrent` are unfolded by
+-- `CslibFrontier.Languages.Digital.DualRailDeclared` (`toDeclared`, `abs_current_add_sub_le_sum`).
+
 /-- **The capacitive charge model** (declared): the charge drawn from the supply at voltage `V`
 when the first `n` wires go from the values `before` to the values `after`, with load capacitance
 `C w` on wire `w`: `C w * V` for every rising wire. -/
-def switchingCharge {K : Type*} [CommRing K] (C : ℕ → K) (V : K) (n : ℕ)
+@[expose] def switchingCharge {K : Type*} [CommRing K] (C : ℕ → K) (V : K) (n : ℕ)
     (before after : List Bool) : K :=
   ∑ w ∈ risingWires n before after, C w * V
 
 /-- **The pulse train**: the charges `Q k` of the cycles `k < K` of period `T`, each drawn with the
 pulse shape `p`, as a current `∑ k < K, Q k * p (t - k T)` at time `t`. -/
-def pulseTrain (Q : ℕ → ℝ) (p : ℝ → ℝ) (T : ℝ) (K : ℕ) (t : ℝ) : ℝ :=
+@[expose] def pulseTrain (Q : ℕ → ℝ) (p : ℝ → ℝ) (T : ℝ) (K : ℕ) (t : ℝ) : ℝ :=
   ∑ k ∈ range K, Q k * p (t - k * T)
 
 /-- A pulse train with a continuous pulse shape is continuous. -/
@@ -112,12 +113,16 @@ theorem abs_pulseTrain_sub_le {K : ℕ} {Q₀ Q₁ : ℕ → ℝ} {q : ℝ} (hq 
     _ ≤ q * P := by rw [← mul_sum]; exact mul_le_mul_of_nonneg_left hP hq
 
 /-- **A pulse within one cycle does not overlap.** If the pulse shape `p` vanishes outside
-`[0, T)`, `T > 0`, and `|p| ≤ P`, then at every time at most one cycle's pulse is nonzero, so the
-overlap sum `∑ k < K, |p (t - k T)|` is at most `P`. -/
-theorem sum_abs_comp_sub_mul_le_of_support {p : ℝ → ℝ} {T P : ℝ} (hT : 0 < T)
+`[0, T)` and `|p| ≤ P`, then at every time at most one cycle's pulse is nonzero, so the overlap
+sum `∑ k < K, |p (t - k T)|` is at most `P`. For `T ≤ 0` the interval is empty and `p` is `0`. -/
+theorem sum_abs_comp_sub_mul_le_of_support {p : ℝ → ℝ} {T P : ℝ}
     (hp : ∀ s, s < 0 ∨ T ≤ s → p s = 0) (hP : ∀ s, |p s| ≤ P) (K : ℕ) (t : ℝ) :
     ∑ k ∈ range K, |p (t - k * T)| ≤ P := by
   have hP0 : 0 ≤ P := (abs_nonneg _).trans (hP 0)
+  rcases le_or_gt T 0 with hT | hT
+  · rw [sum_eq_zero fun k _ => by
+      rw [hp _ ((lt_or_ge (t - k * T) 0).imp_right hT.trans), abs_zero]]
+    exact hP0
   -- only the cycle `⌊t / T⌋` can contribute
   have hone : ∀ k ∈ range K, |p (t - k * T)| ≠ 0 → k = ⌊t / T⌋₊ := by
     intro k _ hk
@@ -145,10 +150,22 @@ namespace Netlist
 inputs `us` from the state `x`, for `K` cycles of period `T`; in cycle `k` the wires that rise
 from the precharge phase to the evaluation phase draw the charge `C w * V` each, with the pulse
 shape `p`. -/
-noncomputable def supplyCurrent (N : Netlist) (C : ℕ → ℝ) (V : ℝ) (p : ℝ → ℝ) (T : ℝ) (K : ℕ)
-    (us : ℕ → BitString N.inputs) (x : BitString N.regs) : ℝ → ℝ :=
+@[expose] noncomputable def supplyCurrent (N : Netlist) (C : ℕ → ℝ) (V : ℝ) (p : ℝ → ℝ) (T : ℝ)
+    (K : ℕ) (us : ℕ → BitString N.inputs) (x : BitString N.regs) : ℝ → ℝ :=
   pulseTrain (fun k => switchingCharge C V N.signalCount N.precharge
     (N.signals (us k) (N.run us x k))) p T K
+
+/-- With a continuous pulse shape, the supply current is continuous. -/
+theorem continuous_supplyCurrent (N : Netlist) (C : ℕ → ℝ) (V : ℝ) {p : ℝ → ℝ}
+    (hp : Continuous p) (T : ℝ) (K : ℕ) (us : ℕ → BitString N.inputs) (x : BitString N.regs) :
+    Continuous (N.supplyCurrent C V p T K us x) :=
+  continuous_pulseTrain _ hp T K
+
+/-- Over no cycles the supply current is `0`. -/
+@[simp] theorem supplyCurrent_zero (N : Netlist) (C : ℕ → ℝ) (V : ℝ) (p : ℝ → ℝ) (T : ℝ)
+    (us : ℕ → BitString N.inputs) (x : BitString N.regs) : N.supplyCurrent C V p T 0 us x = 0 := by
+  funext t
+  simp [supplyCurrent, pulseTrain]
 
 end Netlist
 
@@ -156,20 +173,22 @@ namespace DualRailNetlist
 
 variable {D : DualRailNetlist}
 
-/-- **Every state of a run of a WDDL netlist is valid**, when the inputs of every cycle and the
-first state are valid dual-rail values. -/
+/-- **Every state of a run of a WDDL netlist is valid**: the state of cycle `k` is a valid
+dual-rail value when the first state and the inputs of the cycles before `k` are. -/
 theorem stateValid_run (h : D.isWDDL = true) {us : ℕ → BitString D.netlist.inputs}
-    (hu : ∀ k, D.InputsValid (us k)) {x : BitString D.netlist.regs} (hx : D.StateValid x) :
-    ∀ k, D.StateValid (D.netlist.run us x k)
-  | 0 => hx
-  | k + 1 => stateValid_step h (hu k) (stateValid_run h hu hx k)
+    {x : BitString D.netlist.regs} (hx : D.StateValid x) :
+    ∀ k, (∀ j < k, D.InputsValid (us j)) → D.StateValid (D.netlist.run us x k)
+  | 0, _ => hx
+  | k + 1, hu => stateValid_step h (hu k k.lt_succ_self)
+      (stateValid_run h hx k fun j hj => hu j (hj.trans k.lt_succ_self))
 
 /-- **The data-dependent charge of a WDDL netlist, pair by pair**: between two valid dual-rail
 data values, the charge drawn in the evaluation phase changes by at most `|C p.t - C p.f| * V`
-summed over the pairs. -/
-theorem abs_sub_switchingCharge_le_sum (h : D.isWDDL = true) {u u' : BitString D.netlist.inputs}
+summed over the pairs, in any ordered ring. -/
+theorem abs_sub_switchingCharge_le_sum {R : Type*} [CommRing R] [LinearOrder R]
+    [IsStrictOrderedRing R] (h : D.isWDDL = true) {u u' : BitString D.netlist.inputs}
     {x x' : BitString D.netlist.regs} (hu : D.InputsValid u) (hx : D.StateValid x)
-    (hu' : D.InputsValid u') (hx' : D.StateValid x') (C : ℕ → ℝ) {V : ℝ} (hV : 0 ≤ V) :
+    (hu' : D.InputsValid u') (hx' : D.StateValid x') (C : ℕ → R) {V : R} (hV : 0 ≤ V) :
     |switchingCharge C V D.netlist.signalCount D.netlist.precharge (D.netlist.signals u x) -
         switchingCharge C V D.netlist.signalCount D.netlist.precharge
           (D.netlist.signals u' x')| ≤
@@ -183,48 +202,41 @@ theorem abs_sub_switchingCharge_le_sum (h : D.isWDDL = true) {u u' : BitString D
   rw [one_pow, mul_one, ← sub_mul, abs_mul, abs_of_nonneg hV]
 
 /-- **The data-dependent supply current of a WDDL netlist, pair by pair.** Two runs of a WDDL
-netlist over `K` cycles, from valid dual-rail inputs and initial states, draw supply currents
+netlist over `K` cycles, from valid dual-rail initial states and inputs valid in the cycles
+`k < K` (the only ones the currents read), draw supply currents
 (`Cslib.Digital.Netlist.supplyCurrent`) that differ at time `t` by at most
 `(∑ pairs |C p.t - C p.f| * V) * P`, where `P` bounds the overlap sum
 `∑ k < K, |p (t - k T)|` of the pulse shape. -/
 theorem abs_sub_supplyCurrent_le_sum (h : D.isWDDL = true)
     {us us' : ℕ → BitString D.netlist.inputs} {x x' : BitString D.netlist.regs}
-    (hu : ∀ k, D.InputsValid (us k)) (hx : D.StateValid x) (hu' : ∀ k, D.InputsValid (us' k))
-    (hx' : D.StateValid x') (C : ℕ → ℝ) {V : ℝ} (hV : 0 ≤ V) {p : ℝ → ℝ} {T t P : ℝ} {K : ℕ}
-    (hP : ∑ k ∈ range K, |p (t - k * T)| ≤ P) :
+    {K : ℕ} (hu : ∀ k < K, D.InputsValid (us k)) (hx : D.StateValid x)
+    (hu' : ∀ k < K, D.InputsValid (us' k)) (hx' : D.StateValid x') (C : ℕ → ℝ) {V : ℝ}
+    (hV : 0 ≤ V) {p : ℝ → ℝ} {T t P : ℝ} (hP : ∑ k ∈ range K, |p (t - k * T)| ≤ P) :
     |D.netlist.supplyCurrent C V p T K us x t - D.netlist.supplyCurrent C V p T K us' x' t| ≤
       (D.pairs.map fun p => |C p.t - C p.f| * V).sum * P :=
   abs_pulseTrain_sub_le (List.sum_nonneg fun _ hc => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.1 hc
       positivity)
-    (fun k _ => abs_sub_switchingCharge_le_sum h (hu k) (stateValid_run h hu hx k) (hu' k)
-      (stateValid_run h hu' hx' k) C hV) hP
+    (fun k hk => abs_sub_switchingCharge_le_sum h (hu k hk)
+      (stateValid_run h hx k fun j hj => hu j (hj.trans hk)) (hu' k hk)
+      (stateValid_run h hx' k fun j hj => hu' j (hj.trans hk)) C hV) hP
 
 /-- **The data-dependent supply current of a WDDL netlist.** With every load capacitance in the
-declared box `[Cmin, Cmax]`, two runs of a WDDL netlist from valid dual-rail inputs and initial
-states draw supply currents that differ at time `t` by at most
+declared box `[Cmin, Cmax]`, two runs of a WDDL netlist from valid dual-rail initial states and
+inputs valid in the cycles `k < K` draw supply currents that differ at time `t` by at most
 `(number of pairs) * (Cmax - Cmin) * V * P`, where `P` bounds the overlap sum of the pulse
 shape. -/
 theorem abs_sub_supplyCurrent_le (h : D.isWDDL = true)
     {us us' : ℕ → BitString D.netlist.inputs} {x x' : BitString D.netlist.regs}
-    (hu : ∀ k, D.InputsValid (us k)) (hx : D.StateValid x) (hu' : ∀ k, D.InputsValid (us' k))
-    (hx' : D.StateValid x') {C : ℕ → ℝ} {Cmin Cmax : ℝ}
+    {K : ℕ} (hu : ∀ k < K, D.InputsValid (us k)) (hx : D.StateValid x)
+    (hu' : ∀ k < K, D.InputsValid (us' k)) (hx' : D.StateValid x') {C : ℕ → ℝ} {Cmin Cmax : ℝ}
     (hC : ∀ w < D.netlist.signalCount, Cmin ≤ C w ∧ C w ≤ Cmax) {V : ℝ} (hV : 0 ≤ V)
-    {p : ℝ → ℝ} {T t P : ℝ} {K : ℕ} (hP : ∑ k ∈ range K, |p (t - k * T)| ≤ P) :
+    {p : ℝ → ℝ} {T t P : ℝ} (hP : ∑ k ∈ range K, |p (t - k * T)| ≤ P) :
     |D.netlist.supplyCurrent C V p T K us x t - D.netlist.supplyCurrent C V p T K us' x' t| ≤
       D.pairs.length * (Cmax - Cmin) * V * P := by
   have hP0 : 0 ≤ P := (sum_nonneg fun _ _ => abs_nonneg _).trans hP
-  refine (abs_sub_supplyCurrent_le_sum h hu hx hu' hx' C hV hP).trans
-    (mul_le_mul_of_nonneg_right ?_ hP0)
-  have hle : ∀ p ∈ D.pairs, |C p.t - C p.f| * V ≤ (Cmax - Cmin) * V := by
-    intro p hp
-    obtain ⟨ht, hf⟩ := lt_signalCount h hp
-    refine mul_le_mul_of_nonneg_right (abs_sub_le_iff.2 ⟨?_, ?_⟩) hV <;>
-      linarith [hC _ ht, hC _ hf]
-  calc (D.pairs.map fun p => |C p.t - C p.f| * V).sum
-      ≤ (D.pairs.map fun _ => (Cmax - Cmin) * V).sum := List.sum_le_sum hle
-    _ = D.pairs.length * (Cmax - Cmin) * V := by
-      rw [List.map_const', List.sum_replicate, nsmul_eq_mul, mul_assoc]
+  exact (abs_sub_supplyCurrent_le_sum h hu hx hu' hx' C hV hP).trans
+    (mul_le_mul_of_nonneg_right (sum_abs_sub_mul_le_of_box h hC hV) hP0)
 
 end DualRailNetlist
 

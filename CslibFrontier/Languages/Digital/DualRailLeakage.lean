@@ -46,6 +46,8 @@ they hold is a measurement question.
   most the sum of `|C p.t - C p.f| * V ^ 2` over the pairs.
 * `Cslib.Digital.DualRailNetlist.abs_sub_switchingEnergy_le`: with capacitances in `[Cmin, Cmax]`,
   it is at most `(number of pairs) * (Cmax - Cmin) * V ^ 2`.
+* `Cslib.Digital.DualRailNetlist.sum_abs_sub_mul_le_of_box`: the capacitance box, pair by pair,
+  at any nonnegative scale.
 
 ## References
 
@@ -95,6 +97,21 @@ theorem abs_sub_switchingEnergy_le_sum (h : D.isWDDL = true) {u u' : BitString D
     | (rw [← sub_mul, abs_mul, abs_of_nonneg hV]; done)
     | rw [← sub_mul, abs_mul, abs_of_nonneg hV, abs_sub_comm]
 
+/-- **The capacitance box, pair by pair**: with every load capacitance of a WDDL netlist in
+`[Cmin, Cmax]`, the mismatches `|C p.t - C p.f|` of the pairs, scaled by `s ≥ 0`, sum to at most
+`(number of pairs) * (Cmax - Cmin) * s`. The energy bound below takes `s = V ^ 2`; the bound on
+the charge, and so on the supply current, takes `s = V`. -/
+theorem sum_abs_sub_mul_le_of_box (h : D.isWDDL = true) {C : ℕ → K} {Cmin Cmax : K}
+    (hC : ∀ w < D.netlist.signalCount, Cmin ≤ C w ∧ C w ≤ Cmax) {s : K} (hs : 0 ≤ s) :
+    (D.pairs.map fun p => |C p.t - C p.f| * s).sum ≤ D.pairs.length * (Cmax - Cmin) * s := by
+  calc (D.pairs.map fun p => |C p.t - C p.f| * s).sum
+      ≤ (D.pairs.map fun _ => (Cmax - Cmin) * s).sum := List.sum_le_sum fun p hp => by
+        obtain ⟨ht, hf⟩ := lt_signalCount h hp
+        refine mul_le_mul_of_nonneg_right (abs_sub_le_iff.2 ⟨?_, ?_⟩) hs <;>
+          linarith [hC _ ht, hC _ hf]
+    _ = D.pairs.length * (Cmax - Cmin) * s := by
+      rw [List.map_const', List.sum_replicate, nsmul_eq_mul, mul_assoc]
+
 /-- **The data-dependent energy of a WDDL netlist**: with every load capacitance in the declared
 box `[Cmin, Cmax]`, the energy of the evaluation phase changes by at most
 `(number of pairs) * (Cmax - Cmin) * V ^ 2` between any two valid dual-rail data values. -/
@@ -105,17 +122,9 @@ theorem abs_sub_switchingEnergy_le (h : D.isWDDL = true) {u u' : BitString D.net
     |switchingEnergy C V D.netlist.signalCount D.netlist.precharge (D.netlist.signals u x) -
         switchingEnergy C V D.netlist.signalCount D.netlist.precharge
           (D.netlist.signals u' x')| ≤
-      D.pairs.length * (Cmax - Cmin) * V ^ 2 := by
-  refine (abs_sub_switchingEnergy_le_sum h hu hx hu' hx' C V).trans ?_
-  have hle : ∀ p ∈ D.pairs, |C p.t - C p.f| * V ^ 2 ≤ (Cmax - Cmin) * V ^ 2 := by
-    intro p hp
-    obtain ⟨ht, hf⟩ := lt_signalCount h hp
-    refine mul_le_mul_of_nonneg_right (abs_sub_le_iff.2 ⟨?_, ?_⟩) (sq_nonneg V) <;>
-      linarith [hC _ ht, hC _ hf]
-  calc (D.pairs.map fun p => |C p.t - C p.f| * V ^ 2).sum
-      ≤ (D.pairs.map fun _ => (Cmax - Cmin) * V ^ 2).sum := List.sum_le_sum hle
-    _ = D.pairs.length * (Cmax - Cmin) * V ^ 2 := by
-      rw [List.map_const', List.sum_replicate, nsmul_eq_mul, mul_assoc]
+      D.pairs.length * (Cmax - Cmin) * V ^ 2 :=
+  (abs_sub_switchingEnergy_le_sum h hu hx hu' hx' C V).trans
+    (sum_abs_sub_mul_le_of_box h hC (sq_nonneg V))
 
 end DualRailNetlist
 
