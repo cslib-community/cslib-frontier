@@ -482,10 +482,16 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         readers = [step for step in self.steps
                    if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
         self.assertEqual([step.get("id") for step in readers],
-                         ["ancestor-handoff", "pr-handoff", "main-handoff"])
+                         ["ancestor-handoff", "pr-handoff", "main-handoff", "pr-publication"])
         for step in readers:
-            self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
             self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
+            if step["id"] == "pr-publication":  # Uses gh only, never the ranged build downloader.
+                self.assertIn("steps.remote-cache.outputs.miss == 'true'", step["if"])
+                self.assertIn("runner.environment == 'github-hosted'", step["if"])
+                self.assertIn("github.base_ref == 'main'", step["if"])
+                self.assertNotIn("continue-on-error", step)
+            else:
+                self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that
