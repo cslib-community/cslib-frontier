@@ -12,8 +12,9 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.NthRoot.Defs
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FinCases
@@ -89,8 +90,8 @@ fast rectangular matrix multiplication in circuit-SAT pipelines ([Williams][Will
   pp. 16–17; originally due to [Schönhage][Schonhage1981]).
 * `Cslib.Tensor.isRestriction_dsum_mm_tpow_rectMMBaseTensor`: restriction of the `(10 * k)`-th
   tensor power to `(10 * k).choose k` copies of `mm (3 ^ (9 * k)) (4 ^ k) (3 ^ (9 * k))`.
-* `Cslib.Tensor.rank_mm_rectMMBlockSize_of_inj`, `Cslib.Tensor.rank_mm_rectMMBlockSize_of_card_gt`:
-  bilinear rank bounds at block sizes `rectMMBlockSize k`.
+* `Cslib.Tensor.rank_mm_rectMMBlockSize_of_inj`: bilinear rank bound at block size
+  `rectMMBlockSize k`.
 * `Cslib.Tensor.rank_mm_rect_of_inj`, `Cslib.Tensor.rank_mm_rect_of_card_gt`,
   `Cslib.Tensor.rank_mm_rect`: uniform `O(N ^ 2 * (Nat.log 2 N + 1) ^ 2)` rank bounds for
   `Tensor.mm N (Nat.nthRoot 9 N + 1) N` for all `N : ℕ`.
@@ -302,10 +303,12 @@ private theorem restrict_base_eq {R : Type*} [CommRing R] :
         _ = Polynomial.X ^ 2 * C (if a = b then (1 : R) else 0) := by rw [sum_uCoeff_mul_vCoeff]
 
 /-- **Exact 10-term border-rank identity** ([Bläser][Blaser2013], Section 7, Lemma 7.1(3),
-pp. 29–30; [Alman and Vassilevska Williams][AlmanWilliams2026], Section 2.2, Lemma 6 and
-Footnote 6, pp. 16–17; originally due to [Schönhage][Schonhage1981], paywalled original not
-inspected firsthand): over every commutative ring `R`, `rectMMBaseTensor R`
-(`⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩`) is an order-`2` degeneration of `unit 10`. -/
+pp. 29–30, which states the general `⟨k, 1, n⟩ ⊕ ⟨1, (k - 1)(n - 1), 1⟩` border-rank bound and
+proves the `k = n = 3` specialization formalized here; [Alman and Vassilevska
+Williams][AlmanWilliams2026], Section 2.2, Lemma 6 and Footnote 6, pp. 16–17; originally due to
+[Schönhage][Schonhage1981], paywalled original not inspected firsthand): over every commutative
+ring `R`, `rectMMBaseTensor R` (`⟨3, 1, 3⟩ ⊕ ⟨1, 4, 1⟩`) is an order-`2` degeneration of
+`unit 10`. -/
 theorem isDegen_rectMMBaseTensor (R : Type*) [CommRing R] :
     IsDegen 2 (rectMMBaseTensor R) (unit 10) :=
   ⟨baseLeft R, baseRight R, baseOut R, baseError R, restrict_base_eq⟩
@@ -431,100 +434,21 @@ section Arithmetic
 @[simp] theorem rectMMBlockSize_zero : rectMMBlockSize 0 = 1 := by
   simp [rectMMBlockSize]
 
-private theorem one_le_sqrt_choose (k : ℕ) : 1 ≤ Nat.sqrt ((10 * k).choose k) :=
-  Nat.sqrt_pos.mpr (Nat.choose_pos (by omega))
-
 private theorem rectMMBlockSize_sq (k : ℕ) :
     (rectMMBlockSize k) ^ 2 = (Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k) := by
   rw [rectMMBlockSize, mul_pow, ← pow_mul, show 9 * k * 2 = 2 * (9 * k) by ring, pow_mul]
   norm_num
 
-private theorem binomial_term_step (k j : ℕ) (hj : j < 10 * k) :
-    9 * (j + 1) * ((10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1))) =
-      (10 * k - j) * ((10 * k).choose j * 9 ^ (10 * k - j)) := by
-  have hsub : 10 * k - j = (10 * k - (j + 1)) + 1 := by omega
-  have hch : (10 * k).choose (j + 1) * (j + 1) = (10 * k).choose j * (10 * k - j) := by
-    simpa [mul_comm] using Nat.choose_succ_right_eq (10 * k) j
-  calc 9 * (j + 1) * ((10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)))
-      = 9 * ((10 * k).choose (j + 1) * (j + 1)) * 9 ^ (10 * k - (j + 1)) := by ring
-    _ = (10 * k - j) * ((10 * k).choose j * (9 ^ (10 * k - (j + 1)) * 9)) := by rw [hch]; ring
-    _ = (10 * k - j) * ((10 * k).choose j * 9 ^ (10 * k - j)) := by rw [hsub, pow_succ]
-
-private theorem binomial_term_le_succ (k j : ℕ) (hj : j < k) :
-    (10 * k).choose j * 9 ^ (10 * k - j) ≤
-      (10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)) := by
-  refine Nat.le_of_mul_le_mul_left ?_ (show 0 < 9 * (j + 1) by omega)
-  rw [binomial_term_step k j (by omega)]
-  exact Nat.mul_le_mul_right _ (by omega)
-
-private theorem binomial_term_succ_le (k j : ℕ) (hk : k ≤ j) (hj : j < 10 * k) :
-    (10 * k).choose (j + 1) * 9 ^ (10 * k - (j + 1)) ≤
-      (10 * k).choose j * 9 ^ (10 * k - j) := by
-  refine Nat.le_of_mul_le_mul_left ?_ (show 0 < 10 * k - j by omega)
-  rw [← binomial_term_step k j hj]
-  exact Nat.mul_le_mul_right _ (by omega)
-
-private theorem binomial_term_le_peak (k j : ℕ) (hj : j ≤ 10 * k) :
-    (10 * k).choose j * 9 ^ (10 * k - j) ≤ (10 * k).choose k * 9 ^ (9 * k) := by
-  rw [show 9 * k = 10 * k - k by omega]
-  rcases le_total j k with hjk | hkj
-  · rcases Nat.exists_eq_add_of_le hjk with ⟨d, rfl⟩
-    have hgo : ∀ m : ℕ, j + m ≤ j + d →
-        (10 * (j + d)).choose j * 9 ^ (10 * (j + d) - j) ≤
-          (10 * (j + d)).choose (j + m) * 9 ^ (10 * (j + d) - (j + m)) := by
-      intro m hm
-      induction m with
-      | zero => simp
-      | succ m ih =>
-          have hstep :
-              (10 * (j + d)).choose (j + m) * 9 ^ (10 * (j + d) - (j + m)) ≤
-                (10 * (j + d)).choose (j + (m + 1)) * 9 ^ (10 * (j + d) - (j + (m + 1))) := by
-            simpa only [Nat.add_assoc] using binomial_term_le_succ (j + d) (j + m) (by omega)
-          exact (ih (by omega)).trans hstep
-    exact hgo d le_rfl
-  · rcases Nat.exists_eq_add_of_le hkj with ⟨d, rfl⟩
-    induction d with
-    | zero => simp
-    | succ d ih =>
-        have hstep :
-            (10 * k).choose (k + (d + 1)) * 9 ^ (10 * k - (k + (d + 1))) ≤
-              (10 * k).choose (k + d) * 9 ^ (10 * k - (k + d)) := by
-          simpa only [Nat.add_assoc] using binomial_term_succ_le k (k + d) (by omega) (by omega)
-        exact hstep.trans (ih (by omega) (by omega))
-
-private theorem ten_pow_eq_sum_choose (n : ℕ) :
-    10 ^ n = ∑ j ∈ Finset.range (n + 1), n.choose j * 9 ^ (n - j) := by
-  simpa only [one_pow, one_mul, Nat.cast_id, mul_comm (9 ^ _)] using
-    (show (1 + 9 : ℕ) ^ n = _ from add_pow (1 : ℕ) 9 n)
-
-private theorem ten_pow_le_choose_peak (k : ℕ) :
-    10 ^ (10 * k) ≤ (10 * k + 1) * ((10 * k).choose k * 9 ^ (9 * k)) := by
-  rw [ten_pow_eq_sum_choose (10 * k)]
-  calc ∑ j ∈ Finset.range (10 * k + 1), (10 * k).choose j * 9 ^ (10 * k - j)
-      ≤ ∑ _j ∈ Finset.range (10 * k + 1), (10 * k).choose k * 9 ^ (9 * k) :=
-        Finset.sum_le_sum fun j hj => binomial_term_le_peak k j (Nat.lt_succ_iff.mp
-          (Finset.mem_range.mp hj))
-    _ = (10 * k + 1) * ((10 * k).choose k * 9 ^ (9 * k)) := by simp
-
-private theorem choose_peak_le_ten_pow (k : ℕ) :
-    (10 * k).choose k * 9 ^ (9 * k) ≤ 10 ^ (10 * k) := by
-  rw [ten_pow_eq_sum_choose (10 * k)]
-  have hmem : k ∈ Finset.range (10 * k + 1) := Finset.mem_range.mpr (by omega)
-  simpa [show 10 * k - k = 9 * k by omega] using
-    Finset.single_le_sum (f := fun j => (10 * k).choose j * 9 ^ (10 * k - j))
-      (fun _ _ => Nat.zero_le _) hmem
-
 private theorem choose_le_four_mul_sqrt_sq (k : ℕ) :
     (10 * k).choose k ≤ 4 * (Nat.sqrt ((10 * k).choose k)) ^ 2 := by
-  set s := Nat.sqrt ((10 * k).choose k)
-  have hs1 : 1 ≤ s := one_le_sqrt_choose k
-  have hlt : (10 * k).choose k < (s + 1) * (s + 1) := Nat.lt_succ_sqrt _
+  have hs1 : 1 ≤ Nat.sqrt ((10 * k).choose k) := Nat.sqrt_pos.mpr (Nat.choose_pos (by omega))
+  have hlt : (10 * k).choose k < (Nat.sqrt ((10 * k).choose k) + 1) ^ 2 := Nat.lt_succ_sqrt' _
   nlinarith
 
 /-- Lower bound relating `10 ^ (10 * k)` to `(rectMMBlockSize k) ^ 2`. -/
 theorem ten_pow_le_rectMMBlockSize_sq (k : ℕ) :
     10 ^ (10 * k) ≤ (40 * k + 4) * (rectMMBlockSize k) ^ 2 := by
-  have h1 := ten_pow_le_choose_peak k
+  have h1 := Cslib.add_one_pow_le_mul_choose_mul_pow 9 k
   have h2 := choose_le_four_mul_sqrt_sq k
   calc 10 ^ (10 * k)
       ≤ (10 * k + 1) * ((10 * k).choose k * 9 ^ (9 * k)) := h1
@@ -540,7 +464,9 @@ theorem rectMMBlockSize_le_ten_pow (k : ℕ) : rectMMBlockSize k ≤ 10 ^ (5 * k
   calc (rectMMBlockSize k) ^ 2
       = (Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k) := rectMMBlockSize_sq k
     _ ≤ (10 * k).choose k * 9 ^ (9 * k) := Nat.mul_le_mul_right _ hs
-    _ ≤ 10 ^ (10 * k) := choose_peak_le_ten_pow k
+    _ ≤ 10 ^ (10 * k) := by
+          simpa only [show 10 * k - k = 9 * k by omega] using
+            Cslib.choose_mul_pow_le_add_one_pow 9 (10 * k) k
     _ = (10 ^ (5 * k)) ^ 2 := by rw [← pow_mul, show 5 * k * 2 = 10 * k by ring]
 
 private theorem rectMMBlockSize_lt_four_pow {k : ℕ} (hk : 1 ≤ k) :
@@ -569,12 +495,15 @@ private theorem choose_succ_mul_nine_pow_le (k : ℕ) :
           = ((10 * k).choose (k + 1 - j) * 9 ^ (10 * k - (k + 1 - j))) *
               (Nat.choose 10 j * 9 ^ (10 - j)) := by ring
         _ ≤ ((10 * k).choose k * 9 ^ (9 * k)) * (Nat.choose 10 j * 9 ^ (10 - j)) :=
-            Nat.mul_le_mul_right _ (binomial_term_le_peak k _ h.2)
+            Nat.mul_le_mul_right _ (Cslib.choose_mul_pow_le_peak 9 k (k + 1 - j))
     · rcases not_and_or.mp h with h10 | hk10
       · simp [Nat.choose_eq_zero_of_lt (show 10 < j by omega)]
       · simp [Nat.choose_eq_zero_of_lt (show 10 * k < k + 1 - j by omega)]
+  have h10 : 10 ^ 10 = ∑ j ∈ Finset.range 11, Nat.choose 10 j * 9 ^ (10 - j) := by
+    simpa only [one_pow, one_mul, Nat.cast_id, mul_comm (9 ^ _)] using
+      (show (1 + 9 : ℕ) ^ 10 = _ from add_pow (1 : ℕ) 9 10)
   refine (Finset.sum_le_sum hterm).trans ?_
-  rw [← Finset.mul_sum, ten_pow_eq_sum_choose 10]
+  rw [← Finset.mul_sum, h10]
   refine Nat.mul_le_mul_left _ ?_
   calc ∑ j ∈ Finset.range (k + 2), Nat.choose 10 j * 9 ^ (10 - j)
       = ∑ j ∈ Finset.range (k + 2) ∩ Finset.range 11, Nat.choose 10 j * 9 ^ (10 - j) := by
@@ -661,14 +590,17 @@ private theorem one_le_rectLevelFor {n : ℕ} (hn : 2 ≤ n) : 1 ≤ rectLevelFo
   omega
 
 /-- Consecutive-level padding bound: `rectMMBlockSize (rectLevelFor n) ≤ 2 * 10 ^ 5 * n`
-whenever `2 ≤ n`. -/
-theorem rectMMBlockSize_rectLevelFor_le {n : ℕ} (hn : 2 ≤ n) :
+whenever `1 ≤ n`. -/
+theorem rectMMBlockSize_rectLevelFor_le {n : ℕ} (hn : 1 ≤ n) :
     rectMMBlockSize (rectLevelFor n) ≤ 2 * 10 ^ 5 * n := by
-  have hpos := one_le_rectLevelFor hn
-  have hpred := rectMMBlockSize_lt_of_lt_rectLevelFor
-    (show rectLevelFor n - 1 < rectLevelFor n by omega)
-  rw [show rectLevelFor n = (rectLevelFor n - 1) + 1 by omega]
-  exact (rectMMBlockSize_succ_le _).trans (Nat.mul_le_mul_left _ hpred.le)
+  by_cases hn1 : n ≤ 1
+  · rw [rectLevelFor_eq_zero_of_le_one hn1, rectMMBlockSize_zero]
+    omega
+  · have hpos := one_le_rectLevelFor (show 2 ≤ n by omega)
+    have hpred := rectMMBlockSize_lt_of_lt_rectLevelFor
+      (show rectLevelFor n - 1 < rectLevelFor n by omega)
+    rw [show rectLevelFor n = (rectLevelFor n - 1) + 1 by omega]
+    exact (rectMMBlockSize_succ_le _).trans (Nat.mul_le_mul_left _ hpred.le)
 
 /-- Logarithmic upper bound `rectLevelFor n ≤ Nat.log 2 n / 13 + 1` for all `n : ℕ`. -/
 theorem rectLevelFor_le_log (n : ℕ) : rectLevelFor n ≤ Nat.log 2 n / 13 + 1 := by
@@ -730,16 +662,6 @@ theorem rank_mm_rectMMBlockSize_of_inj (k : ℕ) (pts : Fin (40 * k + 1) → K)
           (isRestriction_dsum_mm_tpow_rectMMBaseTensor k)
   exact hpow'.of_isRestriction hpack
 
-/-- Block-size bilinear rank bound over any finite field `K` with `40 * k < Fintype.card K`. -/
-theorem rank_mm_rectMMBlockSize_of_card_gt [Fintype K] (k : ℕ) (hK : 40 * k < Fintype.card K) :
-    Rank ((40 * k + 1) * 10 ^ (10 * k))
-      (mm (R := K) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k)) := by
-  have hle : Fintype.card (Fin (40 * k + 1)) ≤ Fintype.card K := by
-    rw [Fintype.card_fin]
-    exact hK
-  exact (Function.Embedding.nonempty_of_card_le hle).elim fun e =>
-    rank_mm_rectMMBlockSize_of_inj k e e.injective
-
 /-- **Field-uniform rectangular matrix multiplication rank bound (explicit evaluation points):**
 for every `N : ℕ` and every field `K` with `40 * (Nat.log 2 N / 13 + 1) + 1` distinct elements,
 `Tensor.mm N (Nat.nthRoot 9 N + 1) N` has bilinear rank at most
@@ -771,7 +693,7 @@ theorem rank_mm_rect_of_inj (N : ℕ)
     have hf1 : 40 * k + 1 ≤ 41 * (Nat.log 2 N + 1) := by omega
     have hf2 : 40 * k + 4 ≤ 44 * (Nat.log 2 N + 1) := by omega
     have hMsq : (rectMMBlockSize k) ^ 2 ≤ (2 * 10 ^ 5 * N) ^ 2 :=
-      Nat.pow_le_pow_left (rectMMBlockSize_rectLevelFor_le hN2) 2
+      Nat.pow_le_pow_left (rectMMBlockSize_rectLevelFor_le (by omega)) 2
     calc (40 * k + 1) * 10 ^ (10 * k)
         ≤ (40 * k + 1) * ((40 * k + 4) * (rectMMBlockSize k) ^ 2) :=
           Nat.mul_le_mul_left _ (ten_pow_le_rectMMBlockSize_sq k)
@@ -811,46 +733,16 @@ infinite field `K` and every `ε > 0`, for all sufficiently large `N`,
 theorem eventually_rank_mm_rect_le_rpow [Infinite K] {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ N : ℕ in Filter.atTop,
       ∃ r : ℕ, Rank r (mm (R := K) N (Nat.nthRoot 9 N + 1) N) ∧ (r : ℝ) ≤ (N : ℝ) ^ (2 + ε) := by
-  have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hconst_pos : (0 : ℝ) < rectMMConst := by rw [rectMMConst]; positivity
-  set C : ℝ := Real.sqrt (rectMMConst : ℝ) * (2 / Real.log 2)
-  have hC_pos : 0 < C := by positivity
-  have hev_log : ∀ᶠ N : ℕ in Filter.atTop, ‖Real.log (N : ℝ)‖ ≤ (1 / C) * ‖(N : ℝ) ^ (ε / 2)‖ :=
-    ((isLittleO_log_rpow_atTop (show 0 < ε / 2 by linarith)).comp_tendsto
-      tendsto_natCast_atTop_atTop).bound (by positivity)
-  filter_upwards [hev_log, Filter.eventually_ge_atTop 2] with N hlog hN2
+  filter_upwards [Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 2 hconst_pos hε,
+    Filter.eventually_ge_atTop 1] with N hlog hN1
   refine ⟨rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2, rank_mm_rect N, ?_⟩
   have hNpos : (0 : ℝ) < N := by exact_mod_cast (show 0 < N by omega)
-  have h2leN : (2 : ℝ) ≤ N := by exact_mod_cast hN2
-  have hlog2_le_logN : Real.log 2 ≤ Real.log (N : ℝ) := Real.log_le_log (by norm_num) h2leN
-  have hlog_nat : ((Nat.log 2 N : ℕ) : ℝ) + 1 ≤ (2 / Real.log 2) * Real.log (N : ℝ) := by
-    have h2 : (2 : ℝ) ^ (Nat.log 2 N) ≤ (N : ℝ) := by
-      exact_mod_cast Nat.pow_log_le_self 2 (by omega)
-    have hlog2 : ((Nat.log 2 N : ℕ) : ℝ) ≤ Real.log (N : ℝ) / Real.log 2 := by
-      rw [le_div_iff₀ hlog2_pos, ← Real.log_pow]
-      exact Real.log_le_log (by positivity) h2
-    have h1 : (1 : ℝ) ≤ Real.log (N : ℝ) / Real.log 2 := (one_le_div hlog2_pos).mpr hlog2_le_logN
-    have hmul : (2 / Real.log 2) * Real.log (N : ℝ) = 2 * (Real.log (N : ℝ) / Real.log 2) := by
-      ring
-    linarith
-  rw [Real.norm_of_nonneg (hlog2_pos.le.trans hlog2_le_logN),
-    Real.norm_of_nonneg (Real.rpow_nonneg hNpos.le _)] at hlog
-  have hprod : Real.sqrt (rectMMConst : ℝ) * (((Nat.log 2 N : ℕ) : ℝ) + 1) ≤
-      (N : ℝ) ^ (ε / 2) := by
-    calc Real.sqrt (rectMMConst : ℝ) * (((Nat.log 2 N : ℕ) : ℝ) + 1)
-        ≤ Real.sqrt (rectMMConst : ℝ) * ((2 / Real.log 2) * Real.log (N : ℝ)) :=
-          mul_le_mul_of_nonneg_left hlog_nat (Real.sqrt_nonneg _)
-      _ = C * Real.log (N : ℝ) := by dsimp only [C]; ring
-      _ ≤ C * ((1 / C) * (N : ℝ) ^ (ε / 2)) := mul_le_mul_of_nonneg_left hlog hC_pos.le
-      _ = (N : ℝ) ^ (ε / 2) := by field_simp
-  have hsq : (rectMMConst : ℝ) * (((Nat.log 2 N : ℕ) : ℝ) + 1) ^ 2 ≤ (N : ℝ) ^ ε := by
-    have h := pow_le_pow_left₀ (by positivity) hprod 2
-    rw [mul_pow, Real.sq_sqrt (by positivity), ← Real.rpow_mul_natCast hNpos.le] at h
-    simpa [show ε / 2 * (2 : ℕ) = ε by norm_num] using h
+  simp only [Nat.add_zero, Nat.cast_one] at hlog
   calc ((rectMMConst * N ^ 2 * (Nat.log 2 N + 1) ^ 2 : ℕ) : ℝ)
-      = (N : ℝ) ^ (2 : ℕ) * ((rectMMConst : ℝ) * (((Nat.log 2 N : ℕ) : ℝ) + 1) ^ 2) := by
+      = (N : ℝ) ^ (2 : ℕ) * ((rectMMConst : ℝ) * ((Nat.log 2 N : ℝ) + 1) ^ 2) := by
           push_cast; ring
-    _ ≤ (N : ℝ) ^ (2 : ℕ) * (N : ℝ) ^ ε := mul_le_mul_of_nonneg_left hsq (by positivity)
+    _ ≤ (N : ℝ) ^ (2 : ℕ) * (N : ℝ) ^ ε := mul_le_mul_of_nonneg_left hlog (by positivity)
     _ = (N : ℝ) ^ (2 + ε) := by rw [← Real.rpow_natCast, ← Real.rpow_add hNpos]; norm_num
 
 end RankBounds
