@@ -9,8 +9,8 @@ module
 
 public import Cslib.Computability.Automata.Transducers.Transducer
 public import Cslib.Computability.Languages.LanguageHom
-public import Cslib.Computability.Languages.RegularLanguage
 public import Mathlib.Basic.Finite.Prod
+public import Mathlib.Computability.DFA
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Sigma
 
@@ -166,8 +166,8 @@ reading exactly `u` and emitting exactly `v`. -/
 abbrev Run : T.State → T.State → List α → List β → Prop :=
   MovesRun T.moves
 
-theorem Run.to_idSteps {T : RationalTransducer α β} {s s' : T.State} {u u' : List α} {v v₀ : List β}
-    (h : T.Run s s' u v) : T.IDSteps ⟨s, u ++ u', v₀⟩ ⟨s', u', v₀ ++ v⟩ := by
+private theorem Run.to_idSteps {T : RationalTransducer α β} {s s' : T.State} {u u' : List α}
+    {v v₀ : List β} (h : T.Run s s' u v) : T.IDSteps ⟨s, u ++ u', v₀⟩ ⟨s', u', v₀ ++ v⟩ := by
   induction h generalizing v₀ with
   | refl => simpa using ReflTransGen.refl
   | @step s₁ s₂ m u₁ v₁ hm _ hs ih =>

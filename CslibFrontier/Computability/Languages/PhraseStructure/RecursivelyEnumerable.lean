@@ -7,10 +7,11 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Languages.LanguageHom
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
-public import Cslib.Computability.Languages.RegularLanguage
-public import Cslib.Computability.Languages.LanguageHom
+public import Mathlib.Computability.DFA
 public import Mathlib.Computability.RE
+import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
 import CslibFrontier.Computability.PostCorrespondence.OfTM0
 import CslibFrontier.Foundations.Computability.ComputablePred
@@ -37,10 +38,6 @@ languages, together with closure and non-closure properties [MateescuSalomaa1997
   alphabets except for `[Finite T']` on inverse morphisms).
 * **Non-closure under complementation** (`Language.exists_isType0_not_compl`): deduced from the
   halting problem (`ComputablePred.halting_problem_not_re`).
-
-## Main definitions
-
-* `Language.subst`: language substitution along a map `T → Language T'`.
 
 ## Main results
 
@@ -837,12 +834,6 @@ theorem IsRegular.isType0 {T : Type*} [Finite T] {R : Language T} (h : R.IsRegul
 
 /-! ### Closure properties of type-0 languages -/
 
-/-- Language substitution: `v ∈ L.subst σ` when `v` is obtained from some `w ∈ L` by replacing each
-letter `a` of `w` with a word in `σ a` [MateescuSalomaa1997]. -/
-@[expose] def subst {T T' : Type*} (σ : T → Language T') (L : Language T) : Language T' :=
-  {v | ∃ w ∈ L, ∃ vs : List (List T'),
-    List.Forall₂ (fun a u => u ∈ σ a) w vs ∧ vs.flatten = v}
-
 section Type0Closure
 
 variable {T T' : Type*}
@@ -1218,7 +1209,7 @@ theorem IsType0.preimage [Finite T'] (f : Language.Hom T' T) {L : Language T} (h
 
 /-- Type-0 languages are closed under substitution by type-0 languages [MateescuSalomaa1997]. -/
 theorem IsType0.subst {σ : T → Language T'} {L : Language T}
-    (hL : L.IsType0) (hσ : ∀ a, (σ a).IsType0) : (L.subst σ).IsType0 := by
+    (hL : L.IsType0) (hσ : ∀ a, (σ a).IsType0) : (Language.subst σ L).IsType0 := by
   classical
   obtain ⟨G, rfl⟩ := hL
   let Gσ : T → PhraseStructureGrammar T' := fun a => (hσ a).choose
@@ -1235,7 +1226,7 @@ theorem IsType0.subst {σ : T → Language T'} {L : Language T}
     rw [show σS x = (Gσ x.val).language.preimage (subtypeHom S') by rw [hGσ]]
     exact isType0_restrict_finset (G := Gσ x.val) (S := S')
       (Finset.subset_biUnion_of_mem (fun a => (Gσ a).usedTerminals) x.property)
-  have hsubstS : (LS.subst σS).IsType0 := by
+  have hsubstS : (Language.subst σS LS).IsType0 := by
     have hpair : REPred fun au : {a : T // a ∈ S} × List {b : T' // b ∈ S'} => au.2 ∈ σS au.1 := by
       refine (rePred_fin_or (p := fun a au => au.1 = a ∧ au.2 ∈ σS a) fun a => ?_).of_eq ?_
       · exact rePred_and (Primrec.eq.comp Primrec.fst (Primrec.const a)).computablePred.to_re
@@ -1257,6 +1248,7 @@ theorem IsType0.subst {σ : T → Language T'} {L : Language T}
         Primrec.fst).computablePred.to_re
     refine isType0_iff_rePred.mpr
       ((rePred_exists (rePred_and (rePred_and h1 h2) h3)).of_eq fun v => ?_)
+    simp only [Language.mem_subst, Language.mem_substWord_iff]
     constructor
     · rintro ⟨pairs, ⟨hmemL, hall⟩, hflat⟩
       refine ⟨pairs.map Prod.fst, hmemL, pairs.map Prod.snd, ?_, hflat⟩
@@ -1277,41 +1269,35 @@ theorem IsType0.subst {σ : T → Language T'} {L : Language T}
             (List.mem_cons.mp hp).elim (· ▸ hab) (hall p)⟩
       obtain ⟨pairs, h1, h2, hall⟩ := hex
       exact ⟨pairs, ⟨h1 ▸ hwL, hall⟩, h2 ▸ hflat⟩
-  have heq : (LS.subst σS).image (subtypeHom S') = G.language.subst σ := by
-    ext v
+  have hσS_img (x : {a : T // a ∈ S}) : (σS x).image (subtypeHom S') = σ x.val := by
+    ext y
     constructor
-    · rintro ⟨_, ⟨u, hu, vs, hfor, rfl⟩, rfl⟩
-      refine ⟨subtypeHom S u, hu, vs.map (subtypeHom S'), ?_, (subtypeHom_flatten S' vs).symm⟩
-      rw [subtypeHom_apply]
-      clear hu
-      induction hfor with
-      | nil => exact .nil
-      | cons hab _ ih => exact .cons hab ih
-    · rintro ⟨w, hw, vs, hfor, rfl⟩
-      have hwS : ∀ a ∈ w, a ∈ S := fun a ha =>
+    · rintro ⟨y', hy', rfl⟩
+      exact hy'
+    · intro hy
+      obtain ⟨y', hy'⟩ := lift_word_of_mem_finset fun b hb =>
+        show b ∈ S' from Finset.mem_biUnion.mpr ⟨x.val, x.property,
+          (Gσ x.val).derives_usedTerminals ((hGσ x.val).symm ▸ hy) b (List.mem_map_of_mem hb)⟩
+      exact ⟨y', mem_preimage_subtypeHom_of_eq hy' hy, hy'⟩
+  have hsw (u : List {a : T // a ∈ S}) :
+      Language.substWord (fun x => σ x.val) u = Language.substWord σ (subtypeHom S u) := by
+    induction u with
+    | nil => simp
+    | cons x u ih =>
+      rw [Language.substWord_cons, ih, subtypeHom_apply, subtypeHom_apply, List.map_cons,
+        Language.substWord_cons]
+  have heq : (Language.subst σS LS).image (subtypeHom S') = Language.subst σ G.language := by
+    rw [← Language.subst_singleton_hom, ← RingHom.comp_apply, Language.subst_comp]
+    simp only [Language.subst_singleton_hom, hσS_img]
+    ext v
+    simp only [Language.mem_subst]
+    constructor
+    · rintro ⟨u, hu, hv⟩
+      exact ⟨subtypeHom S u, hu, hsw u ▸ hv⟩
+    · rintro ⟨w, hw, hv⟩
+      obtain ⟨u, hu⟩ := lift_word_of_mem_finset fun a ha =>
         G.derives_usedTerminals hw a (List.mem_map_of_mem ha)
-      have hlift : ∀ {w : List T} {vs : List (List T')},
-          (∀ a ∈ w, a ∈ S) → List.Forall₂ (fun a u => u ∈ σ a) w vs →
-          ∃ (u : List {a : T // a ∈ S}) (vs' : List (List {b : T' // b ∈ S'})),
-            subtypeHom S u = w ∧ List.Forall₂ (fun x y => y ∈ σS x) u vs' ∧
-              subtypeHom S' vs'.flatten = vs.flatten := by
-        intro w vs hwS hfor
-        induction hfor with
-        | nil => exact ⟨[], [], by simp, .nil, by simp⟩
-        | @cons a y w' vs' hay _ ih =>
-          have haS : a ∈ S := hwS a List.mem_cons_self
-          have hayG : y ∈ (Gσ a).language := (hGσ a).symm ▸ hay
-          obtain ⟨y', hy'⟩ := lift_word_of_mem_finset fun b hb =>
-            show b ∈ S' from Finset.mem_biUnion.mpr ⟨a, haS,
-              (Gσ a).derives_usedTerminals hayG b (List.mem_map_of_mem hb)⟩
-          obtain ⟨u, vs'', hu, hfor', hflat'⟩ :=
-            ih fun a' ha' => hwS a' (List.mem_cons_of_mem _ ha')
-          refine ⟨⟨a, haS⟩ :: u, y' :: vs'',
-            by rw [subtypeHom_apply, List.map_cons, ← subtypeHom_apply, hu],
-            .cons (mem_preimage_subtypeHom_of_eq hy' hay) hfor',
-            by rw [List.flatten_cons, Language.Hom.map_append, hy', hflat']; rfl⟩
-      obtain ⟨u, vs', hu, hfor', hflat'⟩ := hlift hwS hfor
-      exact ⟨vs'.flatten, ⟨u, mem_preimage_subtypeHom_of_eq hu hw, vs', hfor', rfl⟩, hflat'⟩
+      exact ⟨u, mem_preimage_subtypeHom_of_eq hu hw, by rw [hsw, hu]; exact hv⟩
   exact heq ▸ isType0_image_subtype S' hsubstS
 
 end Type0Closure
