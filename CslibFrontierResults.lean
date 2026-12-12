@@ -156,7 +156,6 @@ import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.QMAStrongAmplification
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.GapHammingCompletions
-import CslibFrontierResults.Entries.BruckRyserChowla
 import CslibFrontierResults.Entries.ChenTellBootstrapping
 import CslibFrontierResults.Entries.IngletonConeFour
 import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
