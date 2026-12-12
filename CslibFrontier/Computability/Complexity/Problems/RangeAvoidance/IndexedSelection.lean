@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IndexedAction
 public import CslibFrontier.Foundations.Data.BitString.AvoidBalls
 public import Cslib.Computability.Circuit.Boolean.Counting
 import CslibFrontier.Foundations.Data.BitString.ThreeProbeCover
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import Mathlib.Tactic.Ring
 
@@ -150,20 +151,6 @@ private theorem gateCount (d s u g : ℕ) (hu : s + 1 ≤ 2 ^ u) (hd : d + s ≤
   rw [pow_add, pow_add, pow_mul]
   ring
 
-private theorem volumeWeight (n r b : ℕ) (hb : 0 < b) :
-    BitString.ballSize n r * b ^ n ≤ (b + 1) ^ n * b ^ r := by
-  induction n generalizing r with
-  | zero => simpa using Nat.succ_le_of_lt (Nat.pow_pos (n := r) hb)
-  | succ n ih =>
-    cases r with
-    | zero => simpa using Nat.pow_le_pow_left (Nat.le_succ b) (n + 1)
-    | succ r =>
-      rw [BitString.ballSize_succ_succ, add_mul, pow_succ b n, ← mul_assoc, ← mul_assoc]
-      refine (Nat.add_le_add (Nat.mul_le_mul_right b (ih (r + 1)))
-        (Nat.mul_le_mul_right b (ih r))).trans_eq ?_
-      rw [pow_succ b r, pow_succ (b + 1) n]
-      ring
-
 -- Choose b = 2^k. Each group of h factors (1 + 1/b) costs at most one bit.
 private theorem volumeBound (n r k h u : ℕ) (hn : n ≤ h * u)
     (hg : (2 ^ k + 1) ^ h ≤ 2 * (2 ^ k) ^ h) :
@@ -177,7 +164,8 @@ private theorem volumeBound (n r k h u : ℕ) (hn : n ≤ h * u)
     rw [← pow_add, ← hv, pow_mul, pow_mul]
     simpa only [mul_pow] using Nat.pow_le_pow_left hg u
   apply Nat.le_of_mul_le_mul_right _ (Nat.pow_pos (n := n) hb)
-  refine (volumeWeight n r _ hb).trans ((Nat.mul_le_mul_right _ hp).trans_eq ?_)
+  refine (Cslib.sum_range_choose_mul_pow_le (2 ^ k) n r hb).trans
+    ((Nat.mul_le_mul_left _ hp).trans_eq ?_)
   rw [pow_add, pow_mul]
   ring
 
