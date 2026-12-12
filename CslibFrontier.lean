@@ -3346,6 +3346,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Conc
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentFactorization
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+public import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Nonuniform
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.MinimalAnd
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SubclassBarrier
