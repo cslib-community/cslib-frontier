@@ -74,9 +74,10 @@ private def toffoliCode (t c0 c1 : ℕ) : PhaseGateCode :=
 private def swapCodes (a b : ℕ) : List PhaseGateCode :=
   (GateCode.swapWireCodes b a).map (false, ·)
 
-/-- A 3-gate controlled-SWAP (Fredkin) gadget exchanging `a` and `b` when control `c` is `1`. -/
+/-- A 3-gate controlled-SWAP (Fredkin) gadget exchanging `a` and `b` when control `c` is `1`,
+reusing `GateCode.fredkinCodes`. -/
 private def cswapCodes (c a b : ℕ) : List PhaseGateCode :=
-  [cnotCode b a, toffoliCode a c b, cnotCode b a]
+  (GateCode.fredkinCodes c a b).map (false, ·)
 
 /-- Replace the `1` to `3` wires of a `PhaseGateCode` with fresh ancillas `a0, a1, a2`, keeping
 the gate kind, phase-inversion flag, and arity unchanged. -/
@@ -255,11 +256,8 @@ private theorem wellFormed_cswapCodes {n c a b : ℕ} (hc : c < n) (ha : a < n) 
     (hca : c ≠ a) (hcb : c ≠ b) (hab : a ≠ b) :
     ∀ g ∈ cswapCodes c a b, g.WellFormed n := by
   intro g hg
-  simp only [cswapCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
-  rcases hg with rfl | rfl | rfl
-  · exact wellFormed_cnotCode hb ha hab.symm
-  · exact wellFormed_toffoliCode ha hc hb hca.symm hab hcb
-  · exact wellFormed_cnotCode hb ha hab.symm
+  obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
+  exact (GateCode.isClassical_fredkinCodes hc ha hb hca hcb hab g' hg').2
 
 private theorem wellFormed_replaceWires {w n a0 a1 a2 : ℕ} {g : PhaseGateCode}
     (hg : g.WellFormed w) (h0 : a0 < n) (h1 : a1 < n) (h2 : a2 < n)
@@ -1162,29 +1160,6 @@ private theorem permOfPairs_apply_snd {n : ℕ} {ps : List (Fin n × Fin n)}
       simp only [permOfPairs, Equiv.Perm.mul_apply, ih hnd.2.2 hp,
         Equiv.swap_apply_of_ne_of_ne hne1 hne2]
 
-private theorem classicalRun_cswapRaw {n : ℕ} {c a b : Fin n}
-    (hcb : c ≠ b) (hab : a ≠ b) (z : Fin n → Bool) :
-    GateCode.classicalRun (GateCode.fredkinCodes c.val a.val b.val) z =
-      if z c then z ∘ Equiv.swap a b else z := by
-  refine funext_readBit fun q => ?_
-  rw [GateCode.readBit_classicalRun_fredkinCodes a.isLt b.isLt (Fin.val_ne_of_ne hcb)
-    (Fin.val_ne_of_ne hab), readBit_fin]
-  by_cases hqn : q < n
-  · rw [readBit_of_lt _ hqn]
-    by_cases hqa : q = a.val
-    · subst hqa
-      cases z c <;> simp [readBit_fin, Equiv.swap_apply_left]
-    · by_cases hqb : q = b.val
-      · subst hqb
-        cases z c <;> simp [hqa, readBit_fin, Equiv.swap_apply_right]
-      · have hqa_f : (⟨q, hqn⟩ : Fin n) ≠ a := fun h => hqa (congrArg Fin.val h)
-        have hqb_f : (⟨q, hqn⟩ : Fin n) ≠ b := fun h => hqb (congrArg Fin.val h)
-        cases z c <;>
-          simp [hqa, hqb, readBit_of_lt _ hqn, Equiv.swap_apply_of_ne_of_ne hqa_f hqb_f]
-  · have hqa : q ≠ a.val := by omega
-    have hqb : q ≠ b.val := by omega
-    simp [hqa, hqb, readBit_of_le _ (not_lt.mp hqn)]
-
 private theorem isClassical_cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin n × Fin n))
     (hnd : (c :: pairElems ps).Nodup) : GateCode.IsClassical n (cswapRawList c ps) := by
   refine GateCode.IsClassical.flatMap fun p hp => ?_
@@ -1223,7 +1198,7 @@ private theorem classicalRun_cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin 
       List.nodup_cons.mpr ⟨hnd.1.2.2, hnd.2.2.2⟩
     rw [show cswapRawList c (p :: ps) =
         GateCode.fredkinCodes c.val p.1.val p.2.val ++ cswapRawList c ps from rfl,
-      GateCode.classicalRun_append, classicalRun_cswapRaw hcb hab, ih hnd']
+      GateCode.classicalRun_append, GateCode.classicalRun_fredkinCodes hcb hab, ih hnd']
     cases hzc : z c with
     | true =>
       have hsc : Equiv.swap p.1 p.2 c = c := Equiv.swap_apply_of_ne_of_ne hca hcb
@@ -1581,7 +1556,7 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
         (Fin.ne_of_val_ne (show t ≠ c by omega))
         (permOfPairs_apply_snd (p := (tf, a0f)) hndp List.mem_cons_self) y x)
       (by simp [deferOp, replaceWires, ps, cswapRawList, GateCode.fredkinCodes, cswapCodes,
-        cnotCode, toffoliCode, cf, tf, a0f])
+        cnotCode, cf, tf, a0f])
   · simp only [deferOp] at ha
     have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
     have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
@@ -1622,7 +1597,7 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
          permOfPairs_apply_snd (p := (c0f, a1f)) hndp (List.mem_cons_of_mem _ List.mem_cons_self)⟩
         y x)
       (by simp [deferOp, replaceWires, ps, cswapRawList, GateCode.fredkinCodes, cswapCodes,
-        cnotCode, toffoliCode, cf, tf, c0f, a0f, a1f])
+        cnotCode, cf, tf, c0f, a0f, a1f])
   · simp only [deferOp] at ha
     have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
     have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
@@ -1671,7 +1646,7 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
          permOfPairs_apply_snd (p := (c1f, a2f)) hndp
            (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))⟩ y x)
       (by simp [deferOp, replaceWires, ps, cswapRawList, GateCode.fredkinCodes, cswapCodes,
-        cnotCode, toffoliCode, cf, tf, c0f, c1f, a0f, a1f, a2f])
+        cnotCode, cf, tf, c0f, c1f, a0f, a1f, a2f])
   · cases isP with
     | false =>
       cases inv with
