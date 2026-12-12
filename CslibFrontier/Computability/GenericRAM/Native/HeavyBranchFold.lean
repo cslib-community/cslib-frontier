@@ -15,7 +15,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
@@ -55,7 +55,8 @@ False*][OpenAI2026ETH] over `SparsePolyCompile`, bridged to `SparseEquations` an
   `prepareBranch_reduced_varDegree_le`, `length_enc_reduced_le_parent`, `length_enc_reduced_le`.
 * `branchRootCount_prepareBranch`, `sum_branch_count_eq_rootCount`, `streamBranches_correct`,
   `countByBranching_eq_rootCount`, `runPrefix_sum_le_two_pow`, `computableInPolyTime_prepareBranch`,
-  `streamBranches_computableInO`, `countByBranching_computableInO`, `polyBounded_branchWorkspace`.
+  `streamBranches_computableInO`, `countByBranching_computableInO`, `polyBounded_branchWorkspace`,
+  `encBranchOutcome_eq`, `branchCountCertificate_bounds`, `branchBodyCertificate_eq`.
 * `le_maxReducedCost`, `maxReducedCost_le`: bounds on the maximum branch cost.
 
 ## References
@@ -300,11 +301,11 @@ theorem BranchOutcome.toOption_injective : Function.Injective BranchOutcome.toOp
 /-- Native binary encoding of `BranchOutcome` (`n'` in unary, `sys'` as framed nested lists). -/
 @[irreducible] def encBranchOutcome : BranchOutcome ↪ List Bool :=
   (⟨BranchOutcome.toOption, BranchOutcome.toOption_injective⟩ : BranchOutcome ↪ _).trans
-    (encSilentOption (encProd encUnary (encSilentOption (encList (encList (encList encNat))))))
+    (encSilentOption (encProd encUnary (encSilentOption encSparseSystem)))
 
 /-- Explicit encoded representation of `BranchOutcome`. -/
 theorem encBranchOutcome_eq (o : BranchOutcome) : encBranchOutcome o =
-    encSilentOption (encProd encUnary (encSilentOption (encList (encList (encList encNat)))))
+    encSilentOption (encProd encUnary (encSilentOption encSparseSystem))
       o.toOption := by
   unfold encBranchOutcome; rfl
 
@@ -1001,7 +1002,7 @@ via `BooleanFold.clock` in linear time and space. -/
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
       (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (branchCountOracle solver) encBranchOutcome encNat :=
-  let encSys := encList (encList (encList encNat))
+  let encSys := encSparseSystem
   let encInner := encProd encUnary (encSilentOption encSys)
   let cpair : NativeCertificate
       (fun (((n, _), sys) :
@@ -1026,7 +1027,7 @@ via `BooleanFold.clock` in linear time and space. -/
 linear encoding overhead plus `reducedCost csolver.time o` / `reducedCost csolver.space o`. -/
 theorem branchCountCertificate_bounds {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encProd encUnary (encList (encList (encList encNat)))) encNat) (o : BranchOutcome) :
+      (encProd encUnary encSparseSystem) encNat) (o : BranchOutcome) :
     (branchCountCertificate csolver).time o ≤
         20 * (encBranchOutcome o).length + 5 + reducedCost csolver.time o ∧
       (branchCountCertificate csolver).space o ≤
@@ -1052,19 +1053,38 @@ theorem computableInPolyTime_prepareStep :
         prepareBranch acc.input.numVars acc.input.vars vals acc.input.system)
       (BooleanFold.encCallbackInput encBranchAcc) encBranchOutcome := by
   fun_prop
-/-- Extracting the branching variable count `inp.vars.length` from `BranchInput` is
-polynomial-time. -/
-theorem computableInPolyTime_dim :
+private theorem computableInPolyTime_dim :
     ComputableInPolyTime (fun inp : BranchInput => inp.vars.length) encBranchInput encUnary := by
   fun_prop
 /-- Native polynomial-time certificate for preparing one `BranchOutcome` callback step. -/
-@[expose] noncomputable def prepareStepCert :=
+noncomputable def prepareStepCert :
+    NativeCertificate
+      (fun (((_, vals), acc) : (ℕ × List Bool) × BranchAcc) =>
+        prepareBranch acc.input.numVars acc.input.vars vals acc.input.system)
+      (BooleanFold.encCallbackInput encBranchAcc) encBranchOutcome :=
   NativeCertificate.ofPolyTime computableInPolyTime_prepareStep
+
+/-- Both resource bounds of `prepareStepCert` are polynomial in the encoded callback input. -/
+theorem prepareStepCert_isPolynomial : prepareStepCert.IsPolynomial :=
+  NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_prepareStep
+
 /-- Native polynomial-time certificate for binary natural-number addition. -/
-@[expose] noncomputable def binaryAddCert :=
+noncomputable def binaryAddCert :
+    NativeCertificate (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat :=
   NativeCertificate.ofPolyTime ComputableInPolyTime.binary_add
+
+/-- Both resource bounds of `binaryAddCert` are polynomial in the encoded operand pair. -/
+theorem binaryAddCert_isPolynomial : binaryAddCert.IsPolynomial :=
+  NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_add
+
 /-- Native polynomial-time certificate for extracting the branching dimension `inp.vars.length`. -/
-@[expose] noncomputable def dimCert := NativeCertificate.ofPolyTime computableInPolyTime_dim
+noncomputable def dimCert :
+    NativeCertificate (fun inp : BranchInput => inp.vars.length) encBranchInput encUnary :=
+  NativeCertificate.ofPolyTime computableInPolyTime_dim
+
+/-- Both resource bounds of `dimCert` are polynomial in the encoded branching input. -/
+theorem dimCert_isPolynomial : dimCert.IsPolynomial :=
+  NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_dim
 /-- Native certificate initializing the streaming branch accumulator `⟨inp, 0⟩`. -/
 @[expose] noncomputable def initAccCert :
     NativeCertificate (fun inp : BranchInput => BranchAcc.mk inp 0)
@@ -1198,7 +1218,7 @@ noncomputable def stepOverhead (L : ℕ) : ℕ :=
 /-- Exact per-step time and workspace decomposition for `branchBodyCertificate csolver`. -/
 theorem branchBodyCertificate_eq {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encProd encUnary (encList (encList (encList encNat)))) encNat)
+      (encProd encUnary encSparseSystem) encNat)
     (w : ℕ) (vals : List Bool) (acc : BranchAcc) :
     let q : (ℕ × List Bool) × BranchAcc := ((w, vals), acc)
     let o := prepareBranch acc.input.numVars acc.input.vars vals acc.input.system
@@ -1216,7 +1236,7 @@ theorem branchBodyCertificate_eq {solver : ℕ → List (List (List ℕ)) → �
 
 private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-      (encProd encUnary (encList (encList (encList encNat)))) encNat)
+      (encProd encUnary encSparseSystem) encNat)
     {R_solver Q_solver : BranchInput → ℕ}
     (hbound : ∀ (inp : BranchInput) idx, idx < 2 ^ inp.vars.length → ∀ n' sys',
       prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx) inp.system =

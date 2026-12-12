@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Anton Kovsharov
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for heavy-variable branching and streaming common-zero accumulation
@@ -14,6 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 Kernel-checked (`decide`, `fun_prop`, and `ComputableInO`) regression tests for
 `Cslib.GenericRAM.HeavyBranchFold` (§5.5 of [OpenAI2026ETH]).
 -/
+
+set_option linter.privateModule false
 
 namespace Cslib.GenericRAM.HeavyBranchFold.Tests
 
@@ -127,36 +133,59 @@ example (width : ℕ) (vals : List Bool) (acc : BranchAcc) :
       BooleanFold.encCallbackInput (encProd encBranchInput encNat)
         ((width, vals), (acc.input, acc.totalCount)) := rfl
 
-/-- External `module` verification of the exposed `reducedCost`, `branchCountCertificate`,
-`branchBodyCertificate`, `certificate`, and `countCertificate` interface and bounds. -/
-example (f : ℕ × List (List (List ℕ)) → ℕ) :
+-- External `module` verification of the exposed `reducedCost`, `branchCountCertificate`,
+-- `initAccCert`, `branchBodyCertificate`, `certificate`, and `countCertificate` interface,
+-- `@[simp]` equations, resource bounds, and polynomial leaf certificates.
+example (f : ℕ × List (List (List ℕ)) → ℕ) (n' : ℕ) (sys' : List (List (List ℕ))) :
     reducedCost f .contradiction = 0 ∧
-      reducedCost f (.tautology 3) = 0 ∧
-      reducedCost f (.reduced 2 [[[]]]) = f (2, [[[]]]) :=
-  ⟨reducedCost_contradiction f, reducedCost_tautology f 3, reducedCost_reduced f 2 [[[]]]⟩
+      reducedCost f (.tautology n') = 0 ∧
+      reducedCost f (.reduced n' sys') = f (n', sys') :=
+  ⟨rfl, rfl, rfl⟩
+
+example (f : ℕ × List (List (List ℕ)) → ℕ) (n' : ℕ) (sys' : List (List (List ℕ))) :
+    reducedCost f .contradiction = 0 ∧
+      reducedCost f (.tautology n') = 0 ∧
+      reducedCost f (.reduced n' sys') = f (n', sys') := by
+  simp
 
 example {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
       (encProd encUnary encSparseSystem) encNat)
     (o : BranchOutcome) (w : ℕ) (vals : List Bool) (acc : BranchAcc) (inp : BranchInput) :
-    ((branchCountCertificate csolver).time o ≤
-        20 * (encBranchOutcome o).length + 5 + reducedCost csolver.time o ∧
-      (branchCountCertificate csolver).space o ≤
-        20 * (encBranchOutcome o).length + 5 + reducedCost csolver.space o) ∧
-      ((branchBodyCertificate csolver).time ((w, vals), acc) =
+    encBranchOutcome o =
+        encSilentOption (encProd encUnary (encSilentOption encSparseSystem)) o.toOption ∧
+      ((branchCountCertificate csolver).time o ≤
+          20 * (encBranchOutcome o).length + 5 + reducedCost csolver.time o ∧
+        (branchCountCertificate csolver).space o ≤
+          20 * (encBranchOutcome o).length + 5 + reducedCost csolver.space o) ∧
+      (branchBodyCertificate csolver).time ((w, vals), acc) =
         2 * (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
           prepareStepCert.time ((w, vals), acc) +
           (branchCountCertificate csolver).time
             (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system) +
           binaryAddCert.time
             (acc.totalCount, branchCountOracle solver
-              (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) ∧
+              (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system)) ∧
+      (branchBodyCertificate csolver).space ((w, vals), acc) =
+        2 * (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
+          prepareStepCert.space ((w, vals), acc) +
+          (branchCountCertificate csolver).space
+            (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system) +
+          binaryAddCert.space
+            (acc.totalCount, branchCountOracle solver
+              (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system)) ∧
       (countCertificate csolver).time inp = (certificate csolver).time inp ∧
       (countCertificate csolver).space inp = (certificate csolver).space inp :=
-  ⟨branchCountCertificate_bounds csolver o,
+  ⟨encBranchOutcome_eq o,
+    branchCountCertificate_bounds csolver o,
     (branchBodyCertificate_eq csolver w vals acc).1,
+    (branchBodyCertificate_eq csolver w vals acc).2,
     congrFun (countCertificate_time csolver) inp,
     congrFun (countCertificate_space csolver) inp⟩
+
+example :
+    prepareStepCert.IsPolynomial ∧ binaryAddCert.IsPolynomial ∧ dimCert.IsPolynomial :=
+  ⟨prepareStepCert_isPolynomial, binaryAddCert_isPolynomial, dimCert_isPolynomial⟩
 
 example {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
@@ -168,18 +197,49 @@ example {solver : ℕ → List (List (List ℕ)) → ℕ}
         (countCertificate csolver).time (countCertificate csolver).space :=
   ⟨(certificate csolver).computes, (countCertificate csolver).computes⟩
 
-example :
-    let solver : ℕ → List (List (List ℕ)) → ℕ := fun _ _ => 0
-    let c0 : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
-        (encProd encUnary encSparseSystem) encNat := NativeCertificate.const 0
-    certificate c0 = BooleanFold.certificate dimCert initAccCert (branchBodyCertificate c0) ∧
-      (countCertificate c0).time ⟨4, [1, 3], sys4⟩ =
-        (BooleanFold.certificate dimCert initAccCert (branchBodyCertificate c0)).time
-          ⟨4, [1, 3], sys4⟩ ∧
-      (countCertificate c0).space ⟨4, [1, 3], sys4⟩ =
-        (BooleanFold.certificate dimCert initAccCert (branchBodyCertificate c0)).space
-          ⟨4, [1, 3], sys4⟩ := by
-  intro solver c0
-  exact ⟨rfl, rfl, rfl⟩
+-- Cross-`module` definitional unfolding (`rfl`) for `branchCountCertificate`, `initAccCert`,
+-- `branchBodyCertificate`, `certificate`, and `countCertificate`, plus `@[simp]` firing.
+example {solver : ℕ → List (List (List ℕ)) → ℕ}
+    (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
+      (encProd encUnary encSparseSystem) encNat)
+    (w : ℕ) (vals : List Bool) (acc : BranchAcc) (inp : BranchInput) :
+    (branchCountCertificate csolver).time .contradiction =
+        2 * (encBranchOutcome .contradiction).length + (encBranchOutcome .contradiction).length +
+          (encBranchOutcome .contradiction).length ∧
+      (branchCountCertificate csolver).space .contradiction =
+        2 * (encBranchOutcome .contradiction).length + (encBranchOutcome .contradiction).length +
+          (encBranchOutcome .contradiction).length ∧
+      initAccCert.time inp = (encBranchInput inp).length + (encBranchInput inp).length ∧
+      initAccCert.space inp = (encBranchInput inp).length + (encBranchInput inp).length ∧
+      (branchBodyCertificate csolver).time ((w, vals), acc) =
+        (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
+          (((BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
+            (prepareStepCert.time ((w, vals), acc) +
+              (branchCountCertificate csolver).time
+                (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) +
+            binaryAddCert.time
+              (acc.totalCount, branchCountOracle solver
+                (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) ∧
+      (branchBodyCertificate csolver).space ((w, vals), acc) =
+        (BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
+          (((BooleanFold.encCallbackInput encBranchAcc ((w, vals), acc)).length +
+            (prepareStepCert.space ((w, vals), acc) +
+              (branchCountCertificate csolver).space
+                (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) +
+            binaryAddCert.space
+              (acc.totalCount, branchCountOracle solver
+                (prepareBranch acc.input.numVars acc.input.vars vals acc.input.system))) ∧
+      certificate csolver =
+        BooleanFold.certificate dimCert initAccCert (branchBodyCertificate csolver) ∧
+      (countCertificate csolver).time inp = (certificate csolver).time inp ∧
+      (countCertificate csolver).space inp = (certificate csolver).space inp :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example {solver : ℕ → List (List (List ℕ)) → ℕ}
+    (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
+      (encProd encUnary encSparseSystem) encNat) (inp : BranchInput) :
+    (countCertificate csolver).time inp = (certificate csolver).time inp ∧
+      (countCertificate csolver).space inp = (certificate csolver).space inp := by
+  simp
 
 end Cslib.GenericRAM.HeavyBranchFold.Tests
