@@ -50,6 +50,9 @@ descriptor, which needs only that the lower ports are retained candidate positio
 * `ActiveTrail.terminalRecursivePairedRowMotion_left_eq_capPos`: at one budget, the recursive
   motion returns the capped port, if below that budget it agrees with the port system at
   correction tasks and the port positions are retained candidate positions.
+* `ActiveTrail.terminalRecursivePairedRowMotion_correctionReadAgrees`: below a bound, the
+  recursive motion agrees at every correction row with a port system whose correction rows are
+  capped and whose other rows hold retained candidate positions.
 -/
 
 public section
@@ -456,10 +459,11 @@ budget, every port position must be a retained candidate position of its row, as
 capped view of a correction row. Let the outer exposure test be the finite correction test of
 `SourceTour.retainedExposure`. Then the starts marked at the sink of a target `y` are the
 ports of the row that reach `y` and pass `PortSystem.Exposed` with the same finite
-approximations, provided the row's ports are its final candidate positions, cut at the
-capacity and at the source mask. -/
+approximations, provided the row's ports in `Q'` are its final candidate positions, cut at the
+capacity and at the source mask. Only that row of `Q'` is read, so `Q'` may differ from `Q`,
+for example where `Q` holds the capped view of the row. -/
 theorem mem_terminalGraph_marks_iff
-    (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (Q Q' : PortSystem (F.hierarchyBase concreteParams a) E N)
     (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
     (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
     (p : EstimatorParams) (read : DescriptorRead concreteParams.m) {ζBits ηBits c margin : ℕ}
@@ -505,15 +509,15 @@ theorem mem_terminalGraph_marks_iff
     (∀ (x : ZMod P) k, exposed (x.val, k) = SourceTour.retainedExposure concreteParams.m
       p.walk concreteParams.K N (Row.ofCall call).query k .correction concreteParams.θ bits
       precision (keep root x.val) (streams x) (pos x)) →
-    (∀ x i, Q.pos τ M σ x i =
+    (∀ x i, Q'.pos τ M σ x i =
       if τ.frame.X (copyBase P concreteParams) σ x ∧ i.val < cap then pos x i.val else none) →
     (∀ t s, s ∈ g.marks true (clock + clock + 4) (t, .complete []) ↔
       ∃ (x : ZMod P) (i : Fin cap) (y : ZMod P), t = y.val ∧
         s = (x.val, .select (.start (Fin.castLE hcapK i))) ∧
-        Q.pos τ M σ x (Fin.castLE hcapN i) = some y ∧
+        Q'.pos τ M σ x (Fin.castLE hcapN i) = some y ∧
           PortSystem.Exposed τ σ entry rank x y) ∧
       ∀ y, (g.marks true (clock + clock + 4) (y.val, .complete [])).length =
-        Q.inCount τ M σ entry rank y := by
+        Q'.inCount τ M σ entry rank y := by
   intro keep resolve call root n cap pos U entry rank accept g clock hexposed hports
   have hK : 0 < K := lt_of_lt_of_le (by unfold compatibleCapacity; positivity) hcapK
   have owner (i : ℕ) : root.withOrdinal i =
@@ -573,7 +577,7 @@ theorem mem_terminalGraph_marks_iff
       s ∈ g.marks true (clock + clock + 4) (t, .complete []) ↔
       ∃ (x : ZMod P) (i : Fin cap) (y : ZMod P), t = y.val ∧
         s = (x.val, .select (.start (Fin.castLE hcapK i))) ∧
-        Q.pos τ M σ x (Fin.castLE hcapN i) = some y ∧
+        Q'.pos τ M σ x (Fin.castLE hcapN i) = some y ∧
           PortSystem.Exposed τ σ entry rank x y := by
     constructor
     · intro marked
@@ -646,7 +650,7 @@ theorem mem_terminalGraph_marks_iff
   have below : g.Below (clock + clock + 4) (y.val, .complete []) :=
     terminalGraph_complete_below p concreteParams.k N root resolve accept motion F a y.val []
   -- Count the marks by their ports.
-  have inRange (x : ZMod P) (i : Fin N) (h : Q.pos τ M σ x i = some y) : i.val < cap := by
+  have inRange (x : ZMod P) (i : Fin N) (h : Q'.pos τ M σ x i = some y) : i.val < cap := by
     by_contra outside
     rw [hports, ite_eq_right fun h => outside h.2] at h
     cases h
@@ -677,15 +681,13 @@ Take the recursive terminal motion with retention bits `digitStreamKeep` and the
 correction test of `SourceTour.retainedExposure` at the outer source. Suppose that below the
 budget `M > 0` its lookups agree with the port system at correction tasks and every port position
 is a retained candidate position of its row, and that the row's ports at `M` are its final
-candidate positions cut at the capacity and the source mask. Then a lookup at a canonical call
-returns exactly the capped port of `PortSystem.capPos`, with the motion's capacity `K` as column
-cap.
+candidate positions cut at the capacity and the source mask, in a port system `Q'` of which only
+that row is read. Then a lookup at a canonical call returns exactly the capped port of
+`PortSystem.capPos` of `Q'`, with the motion's capacity `K` as column cap.
 
-This is the inductive step of the motion agreement. Its premises below `M` hold for a port
-system whose correction ports are the capped ones and whose other ports are the candidate
-positions. -/
+This is the inductive step of `terminalRecursivePairedRowMotion_correctionReadAgrees`. -/
 theorem terminalRecursivePairedRowMotion_left_eq_capPos
-    (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (Q Q' : PortSystem (F.hierarchyBase concreteParams a) E N)
     (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
     (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
     (p : EstimatorParams) (read : DescriptorRead concreteParams.m) {ζBits ηBits c margin : ℕ}
@@ -729,14 +731,14 @@ theorem terminalRecursivePairedRowMotion_left_eq_capPos
     (∀ (x : ZMod P) k, exposed root (x.val, k) = SourceTour.retainedExposure
       concreteParams.m p.walk concreteParams.K N (Row.ofCall call).query k .correction
       concreteParams.θ bits precision (keep root x.val) (streams x) (pos x)) →
-    (∀ x i, Q.pos τ M σ x i =
+    (∀ x i, Q'.pos τ M σ x i =
       if τ.frame.X (copyBase P concreteParams) σ x ∧ i.val < cap then pos x i.val else none) →
     (motion.left call x.val).map Prod.snd =
-      (Q.capPos τ M σ entry rank K x port).map ZMod.val := by
+      (Q'.capPos τ M σ entry rank K x port).map ZMod.val := by
   intro keep resolve accept motion call root n cap pos U entry rank hcorr hsub hexposed hports
   have hroom : ((20 + 8 * concreteParams.k : ℕ) : ℕ∞) ≤ (depth : ℕ∞) :=
     Nat.cast_le.mpr hdepth
-  obtain ⟨members, count⟩ := mem_terminalGraph_marks_iff Q hP hbase p read hc hline hb hζ hη
+  obtain ⟨members, count⟩ := mem_terminalGraph_marks_iff Q Q' hP hbase p read hc hline hb hζ hη
     hE τ hτ M port.val σ hcover hread motion hroom (Nat.cast_le.mpr hkind) hcorr
     (fun τ' σ' M' q z w hM' hd hw => hsub τ' σ' M' q z w hM' (Nat.cast_le.mp hd) hw) streams bits
     precision (exposed root) hcapK hcapN hexposed hports
@@ -793,6 +795,162 @@ theorem terminalRecursivePairedRowMotion_left_eq_capPos
     exact ⟨Fin.castLE hcapK ⟨port.val, hi⟩, (outgoing _).mpr rfl,
       (sound.mem_marks (terminalLegal_complete_nil p concreteParams.k N root F.dIn) trivial
         marked).2.2.2, (count w).symm ▸ hfew⟩
+
+/-- A row at budget zero has no candidate positions: no descriptor is admissible, since its
+lower call would need a clock below zero. -/
+private theorem descriptorCandidateRow_pos_budget_zero
+    (Q : PortSystem (F.hierarchyBase concreteParams a) E N) (p : EstimatorParams)
+    (τ : RowTask P concreteParams) (hcover : ∀ {k}, k < 0 → Q.CoversRowsAt k)
+    (σ : Environment P 3) (x : ZMod P) (keep : ℕ → ℕ → Bool) (n : ℕ → ℕ) (j o : ℕ) :
+    (descriptorCandidateRow Q p τ 0 hcover σ x keep).pos n j o = none := by
+  classical
+  let X := descriptorCandidateRow Q p τ 0 hcover σ x keep
+  have hterm (j c : ℕ) : X.term j c = none := by
+    simp only [X, descriptorCandidateRow, descPos, Desc.pos]
+    refine ite_eq_right fun h => ?_
+    revert h
+    rintro ⟨hadm, -⟩
+    have := hadm.budget_add_slack_le
+    have := dyadicSlack_pos (groups 0) j
+    omega
+  change X.pos n j o = none
+  induction j generalizing o with
+  | zero => rfl
+  | succ j ih =>
+    have hrep (c : ℕ) : X.repPos n j c = none := by
+      simp only [CandidateRow.repPos, CandidateRow.cand, candPos]
+      split_ifs <;> simp [ih, hterm]
+    rw [CandidateRow.pos_succ]
+    cases nthCand (X.count n j) (fun c => X.keep j c = true) o <;> simp [hrep]
+
+open Classical in
+/-- **The recursive motion agrees with a capped port system at its correction rows**, at every
+budget below `bound` and every task within the motion's depth bound. The motion has retention
+bits `digitStreamKeep` and the finite correction test of `SourceTour.retainedExposure` at the
+outer source of each correction row, read from the input streams `streams τ M σ` of that row.
+
+The port system must have the shape that the machine realises below `bound`: the ports of a
+row of other kind are among its final candidate positions, and the ports of a correction row are
+the capped view `PortSystem.capPos` of its final candidate positions, cut at the capacity and
+the source mask, with the approximations that the exposure test reads. The proof is a strong
+induction on the budget through `terminalRecursivePairedRowMotion_left_eq_capPos`. At budget
+zero the motion rejects, and the row has no candidate positions. -/
+theorem terminalRecursivePairedRowMotion_correctionReadAgrees
+    (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
+    (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
+    (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
+    (p : EstimatorParams) (read : DescriptorRead concreteParams.m) {ζBits ηBits c margin : ℕ}
+    (hc : 3 ≤ c) (hline : lineCap concreteParams ≤ (2 : ℝ) ^ c)
+    (hb : 32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (c + 4 + margin))
+    (hζ : p.ζ = ((2 : ℝ) ^ ζBits)⁻¹) (hη : p.η = ((2 : ℝ) ^ ηBits)⁻¹)
+    (hE : ∀ m, (E m).Shaped) (bound : ℕ) (hcover : ∀ {k}, k < bound → Q.CoversRowsAt k)
+    (hread : ∀ M < bound, ∀ j < groups M, read.Agrees Q c M (dyadicSlack (groups M) j))
+    (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * concreteParams.k ≤ depth)
+    (exposed : Context concreteParams.m → ℕ × Node K → Bool)
+    (streams : RowTask P concreteParams → ℕ → Environment P 3 → ZMod P →
+      RetentionInputDigits (ZMod P)) (bits precision : ℕ)
+    (hcapK : compatibleCapacity concreteParams.K 1 0 ≤ K)
+    (hcapN : compatibleCapacity concreteParams.K 1 0 ≤ N) :
+    let keep := digitStreamKeep Q p read ζBits ηBits c margin
+    let resolve := keptSelect p.walk concreteParams.K N keep
+    let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k N root
+      (scopedKeptOrdinal p.walk concreteParams.K N keep) (exposed root)
+    let motion := terminalRecursivePairedRowMotion p concreteParams.k N depth F a resolve accept
+      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let cap := compatibleCapacity concreteParams.K 1 0
+    let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
+        Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
+    let pos (τ : RowTask P concreteParams) (M : ℕ) (hM : M < bound) (σ : Environment P 3)
+        (x : ZMod P) :=
+      (descriptorCandidateRow Q p τ M (fun hk => hcover (hk.trans hM)) σ x
+        (keep (root τ M σ 0) x.val)).pos (compatibleCapacity concreteParams.K (groups M))
+        (groups M)
+    let U : ℝ := 2 ^ (bits + 3)
+    let entry (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (x z : ZMod P) :=
+      U * streamPrefix (fun j => ((streams τ M σ x).entry z 0 j).val) precision
+    let rank (τ : RowTask P concreteParams) (M : ℕ) (hM : M < bound) (σ : Environment P 3)
+        (x : ZMod P) := U * streamPrefix (fun j =>
+      ((streams τ M σ x).finalRankDigits (pos τ M hM σ x) concreteParams.K cap j).val) precision
+    (∀ τ σ M (hM : M < bound) (q : Fin N) (z w : ZMod P), τ.kind.isCorrection = false →
+      τ.kind.depth concreteParams.k ≤ depth → Q.pos τ M σ z q = some w →
+        pos τ M hM σ z q.val = some w) →
+    (∀ τ σ M (hM : M < bound), τ.kind.isCorrection = true →
+      τ.kind.depth concreteParams.k ≤ depth →
+      ∃ Q' : PortSystem (F.hierarchyBase concreteParams a) E N,
+        (∀ x i, Q'.pos τ M σ x i = if τ.frame.X (copyBase P concreteParams) σ x ∧ i.val < cap
+          then pos τ M hM σ x i.val else none) ∧
+        Q.pos τ M σ = Q'.capPos τ M σ (entry τ M σ) (rank τ M hM σ) K) →
+    (∀ τ σ M (hM : M < bound) (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
+      τ.kind.depth concreteParams.k ≤ depth →
+      exposed (root τ M σ port) (x.val, k) = SourceTour.retainedExposure concreteParams.m
+        p.walk concreteParams.K N (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query k
+        .correction concreteParams.θ bits precision (keep (root τ M σ 0) x.val)
+        (streams τ M σ x) (pos τ M hM σ x)) →
+    Q.CorrectionReadAgrees bound depth fun row s => (motion.left row s).map Prod.snd := by
+  intro keep resolve accept motion cap root pos U entry rank hother hcapped hexposed
+  have hkeep (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
+      digitStreamKeep Q p read ζBits ηBits c margin
+          ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩ =
+        digitStreamKeep Q p read ζBits ηBits c margin
+          ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, 0⟩)⟩ := by
+    have h := digitStreamKeep_withOrdinal Q p read ζBits ηBits c margin (root τ M σ 0) port
+    rwa [Context.withOrdinal_ofCall] at h
+  -- Every port position below the bound is a retained candidate position of its row.
+  have hsub (τ : RowTask P concreteParams) (σ : Environment P 3) (M : ℕ) (hM : M < bound)
+      (q : Fin N) (z w : ZMod P) (hd : τ.kind.depth concreteParams.k ≤ depth)
+      (hq : Q.pos τ M σ z q = some w) : pos τ M hM σ z q.val = some w := by
+    cases hk : τ.kind.isCorrection
+    · exact hother τ σ M hM q z w hk hd hq
+    · obtain ⟨Q', hports, hcap⟩ := hcapped τ σ M hM hk hd
+      rw [hcap] at hq
+      have hq' := (PortSystem.capPos_eq_some_iff.mp hq).1
+      rw [hports] at hq'
+      split_ifs at hq'
+      exact hq'
+  suffices h : ∀ M ≤ bound,
+      Q.CorrectionReadAgrees M depth fun row s => (motion.left row s).map Prod.snd from
+    h bound le_rfl
+  intro M
+  induction M with
+  | zero => exact fun _ _ _ _ _ _ _ _ h => absurd h (Nat.not_lt_zero _)
+  | succ M ih =>
+    intro hM τ clock σ port z hk hd hclock
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hclock with hlt | rfl
+    · exact ih (Nat.le_of_succ_le hM) τ clock σ port z hk hd hlt
+    have hb' : clock < bound := hM
+    have hd' : τ.kind.depth concreteParams.k ≤ depth := Nat.cast_le.mp hd
+    obtain ⟨Q', hports, hcap⟩ := hcapped τ σ clock hb' hk hd'
+    rw [hcap]
+    by_cases h0 : clock = 0
+    · -- A zero-clock row rejects, and has no candidate positions.
+      subst h0
+      have hzero := terminalRecursivePairedRowMotion_zero p concreteParams.k N depth F a resolve
+        accept hN hdepth (fun row => ⟨P, p.roof, some (Row.ofCall row)⟩)
+        ⟨.ofTask τ, 0, ofEnv σ, port.val⟩ rfl
+      change ((outgoingPort _).bind fun i => motion.move _ true i z.val).map Prod.snd = _
+      rw [show motion.move _ = _ from hzero]
+      cases hcp : Q'.capPos τ 0 σ (entry τ 0 σ) (rank τ 0 hb' σ) K z port with
+      | none => cases outgoingPort (⟨.ofTask τ, 0, ofEnv σ, port.val⟩ :
+          RowCallData concreteParams.m) <;> rfl
+      | some w =>
+        have hq := (PortSystem.capPos_eq_some_iff.mp hcp).1
+        rw [hports] at hq
+        split_ifs at hq
+        simp [pos, descriptorCandidateRow_pos_budget_zero] at hq
+    · have hτ : ¬ (τ.kind = .bin ∧ τ.stage = 0) := fun h => by
+        rw [h.1] at hk
+        cases hk
+      have step := terminalRecursivePairedRowMotion_left_eq_capPos Q Q' hP hbase p read hc hline
+        hb hζ hη hE τ hτ clock (Nat.pos_of_ne_zero h0) σ (fun hk => hcover (hk.trans hb'))
+        (fun M' hM' j hj => hread M' (lt_of_le_of_lt hM' hb') j hj) depth hN hdepth hd'
+        exposed (streams τ clock σ) bits precision hcapK hcapN z port
+      simp only [hkeep τ clock σ port.val] at step
+      exact step (ih (Nat.le_of_succ_le hM))
+        (fun τ' σ' M' q z' w hM' hd'' hw => by
+          rw [hkeep τ' M' σ' q.val]
+          exact hsub τ' σ' M' (hM'.trans hb') q z' w hd'' hw)
+        (fun x k => hexposed τ σ clock hb' port.val x k hk hd')
+        hports
 
 end CorrectionMarks
 
