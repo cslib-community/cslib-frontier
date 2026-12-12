@@ -78,6 +78,7 @@ import CslibFrontierResults.Entries.QuantumLLL
 import CslibFrontierResults.Entries.DirectSum
 import CslibFrontierResults.Entries.ChapmanWilliamsNaturalProofs
 import CslibFrontierResults.Entries.PointerFunction
+import CslibFrontierResults.Entries.ChomskySchutzenberger
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.MarkovCoverTime
 import CslibFrontierResults.Entries.NashWilliamsAndRadoTransversal
@@ -109,6 +110,7 @@ import CslibFrontierResults.Entries.Crown
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
 import CslibFrontierResults.Entries.HasseBound
+import CslibFrontierResults.Entries.TopologicalDepthLB
 import CslibFrontierResults.Entries.SubLogLogSpaceGap
 import CslibFrontierResults.Entries.SardinasPatterson
 import CslibFrontierResults.Entries.ResKLowerBounds
@@ -150,6 +152,7 @@ import CslibFrontierResults.Entries.MACVerificationQueries
 import CslibFrontierResults.Entries.CBDH
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
 import CslibFrontierResults.Entries.ValiantDepthReduction
+import CslibFrontierResults.Entries.PeakElimination
 import CslibFrontierResults.Entries.AlmostEntropicCone
 import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
@@ -193,6 +196,7 @@ import CslibFrontierResults.Entries.OracleQMAAdvice
 import CslibFrontierResults.Entries.AsymmetricCommunication
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.NoncommutativeDeterminant
+import CslibFrontierResults.Entries.AndreevThreshold
 import CslibFrontierResults.Entries.CutRankSubmodularity
 import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.SmallDomainPPRF
@@ -227,6 +231,7 @@ import CslibFrontierResults.Entries.CircuitLowerBoundsAndPIT
 import CslibFrontierResults.Entries.SanthanamWilliams
 import CslibFrontierResults.Entries.HastadInapproximability
 import CslibFrontierResults.Entries.RandomOracleKDF
+import CslibFrontierResults.Entries.ContextFreePushdown
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.ProjectiveNormGraphRectifier
@@ -280,6 +285,7 @@ import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.MinCCHardness
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
+import CslibFrontierResults.Entries.WilliamsNaturalProofs
 import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.LexBFS
@@ -340,6 +346,7 @@ import CslibFrontierResults.Entries.LoRCPAFromSingle
 import CslibFrontierResults.Entries.KoiranSequence
 import CslibFrontierResults.Entries.PGV64
 import CslibFrontierResults.Entries.MonotoneMatrixMult
+import CslibFrontierResults.Entries.EarleyParsing
 import CslibFrontierResults.Entries.NoncommutativeABP
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ExplicitPolynomialNWDesign

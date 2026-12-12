@@ -8,6 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Automata.DPDA.Basic
+public import Mathlib.Computability.ContextFreeGrammar
+import CslibFrontier.Computability.Automata.DPDA.ToPDA
+import CslibFrontier.Computability.Automata.PDA.ContextFree
 
 /-!
 # Deterministic context-free languages
@@ -30,5 +33,13 @@ open Automata
   Finite Symbol ∧
     ∃ (State Γ : Type) (_ : Finite State) (_ : Finite Γ) (M : DPDA State Symbol Γ),
       Acceptor.language M = L
+
+/-- Every deterministic context-free language is context-free
+([AutebertBerstelBoasson1997, Section 5.2]; [Hopcroft2006, Section 6.4]). -/
+theorem IsDeterministicContextFree.isContextFree {Symbol : Type*} {L : Language Symbol}
+    (h : IsDeterministicContextFree L) : L.IsContextFree := by
+  obtain ⟨hSym, State, Γ, hS, hΓ, M, rfl⟩ := h
+  rw [← M.language_toPDA]
+  exact M.toPDA.isContextFree_language M.toPDA_finiteTransitions
 
 end Cslib.Language

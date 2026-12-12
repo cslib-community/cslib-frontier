@@ -1515,6 +1515,14 @@ Section 2.1.5, Algorithm 7, printed p. 14 tries at most 256 separately derived r
 The formalization records only the algebraic whipped-map/linearization core and the deterministic abstract solver contract, shift correctness and ordered bounded-retry behavior.
 It does not formalize `GF(16)` encoding, concrete MDS matrices `Z`/`E_{ij}`, key expansion, the source's uniform-sampling statement, rank probability, signing or verification algorithms, correctness or security reductions.
 
+<a id="beullensseiler2023"></a>
+## beullensseiler2023
+
+Ward Beullens and Gregor Seiler.
+"LaBRADOR: Compact Proofs for R1CS from Module-SIS."
+*Advances in Cryptology — CRYPTO 2023, Part V*, LNCS 14085, 518–548, Springer, 2023 (bibliography key `BeullensSeiler2023`). https://doi.org/10.1007/978-3-031-38554-4_17 . Bibliographic metadata only (`references.bib`); the raw paper text was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [RingParams.lean](../CslibFrontier/Crypto/Protocols/Labrador/RingParams.lean) and [RingNtt.lean](../CslibFrontier/Crypto/Protocols/Labrador/RingNtt.lean) as background motivation for the example 31-bit splitting primes, CRT ring decompositions, and 2-layer degree-64 partial NTT (exact concrete parameter choices in the paper were not verified locally).
+
 <a id="beverlandcampbellhowardkliuchnikov2020"></a>
 ## beverlandcampbellhowardkliuchnikov2020
 
@@ -3635,6 +3643,14 @@ Cynthia Dwork and Aaron Roth.
 *The Algorithmic Foundations of Differential Privacy*.
 Foundations and Trends in Theoretical Computer Science 9(3–4), 211–407, 2014. https://doi.org/10.1561/0400000042 . Definition 2.4, Proposition 2.1, Theorem 2.2 and its footnote, §2.3, Claim 3.5, Theorem 3.16, Definition 3.7, Theorem 3.20, Corollary 3.21, Theorem B.1 and Corollary B.2 were checked against the published PDF on 2026-11-07.
 Theorem 8.2 (pp. 161–162), Lemma 8.3 and the proof of Theorem 8.2 (pp. 162–163), Lemma 8.4 and Corollary 8.5 (p. 165), Theorem 8.7 (p. 166), Theorem 8.8 with its proof and Claim 8.9 (pp. 167–169), and the bibliographic notes of §8.3, which credit Theorem 8.2 to Dwork, McSherry and Talwar (p. 170) and Theorem 8.8 to De (p. 171), were checked on 2026-11-08 against the authors' open version (https://www.cis.upenn.edu/~aaroth/Papers/privacybook.pdf), whose page numbers these are.
+
+<a id="earley1970"></a>
+## earley1970
+
+Jay Earley.
+"An Efficient Context-Free Parsing Algorithm."
+*Communications of the ACM* 13(2), 94–102, 1970 (bibliography key `Earley1970`). https://doi.org/10.1145/362007.362035 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for Earley's context-free chart recognizer and item invariant.
 
 <a id="edel2004"></a>
 ## edel2004
@@ -7451,6 +7467,14 @@ Vadim Lyubashevsky, Chris Peikert, and Oded Regev.
 Journal of the ACM 60(6), Article 43, 1–35, 2013 (bibliography key `LyubashevskyPeikertRegev2013`), https://doi.org/10.1145/2535925 . Bibliographic metadata was confirmed from DOI/OpenAlex records (`W2071825329`, checked 2026-12-10 UTC); the primary PDF was not opened locally, so internal section and theorem locators are not claimed here.
 Cited as background alongside `LyubashevskyPeikertRegev2010` by [RLWE/CRT.lean](../CslibFrontier/Crypto/Computational/RLWE/CRT.lean) and [RLWE/SearchToDecision.lean](../CslibFrontier/Crypto/Computational/RLWE/SearchToDecision.lean) for the power-of-two CRT isomorphism and idealized concrete search-to-decision reduction over `Negacyclic (ZMod q) (2 ^ m)`.
 
+<a id="lyubashevskyseiler2018"></a>
+## lyubashevskyseiler2018
+
+Vadim Lyubashevsky and Gregor Seiler.
+"Short, Invertible Elements in Partially Splitting Cyclotomic Rings and Applications to Lattice-Based Zero-Knowledge Proofs."
+*Advances in Cryptology — EUROCRYPT 2018, Part I*, LNCS, 204–224, Springer, 2018 (bibliography key `LyubashevskySeiler2018`). https://doi.org/10.1007/978-3-319-78381-9_8 . Bibliographic metadata only (`references.bib`); the raw paper text was not inspected locally and no internal theorem numbers or page locators are attributed here.
+Cited in [RingNtt.lean](../CslibFrontier/Crypto/Protocols/Labrador/RingNtt.lean) as background motivation for partially splitting `R[X]/(X^64 + 1)` into four degree-16 twisted cyclic factors.
+
 <a id="ma94"></a>
 ## ma94
 
@@ -7760,6 +7784,15 @@ Karl Menger.
 "Zur allgemeinen Kurventheorie."
 *Fundamenta Mathematicae* 10, 96–115, 1927.
 Cited for attribution only: the paper was not consulted, and the formal statements follow [schrijver17](#schrijver17) and [diestel25](#diestel25).
+
+<a id="mengwangzhouliang2026"></a>
+## mengwangzhouliang2026
+
+Shengzhe Meng, Xiaodong Wang, Xv Zhou, and Bei Liang.
+"Unbalanced Fuzzy Private Set Intersection for L_∞ Distance: Achieving Sublinear Communication with Large Set Size."
+*35th USENIX Security Symposium (USENIX Security 26)*, USENIX Association, 2026 (bibliography key `MengWangZhouLiang2026`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
+Motivated the original spatial-hash partitioned database and padded batch PIR schedule formalization in [UnbalancedFuzzyPSI/Schedule.lean](../CslibFrontier/Crypto/Protocols/UnbalancedFuzzyPSI/Schedule.lean) (`UFPSIParams`, `spatialPartitionDB`, `clientKeys`, `keysOfColor`, `scheduleIdx`, `scheduleIdx_eq_dummy`, `exists_slotKey_of_mem`).
 
 <a id="metcalfburton2011"></a>
 ## metcalfburton2011
@@ -10522,6 +10555,22 @@ T. Siegenthaler.
 Bibliographic metadata checked against Crossref on 2026-12-03 UTC; the paper itself was not read.
 Its correlation-immunity definition and `𝔽₂`-degree bound are cited through [odonnell14](#odonnell14), §6.1, p. 147 (Definition 6.15) and §6.2, pp. 150–151 (Proposition 6.24 and Siegenthaler's Theorem with its proof), formalized in [CorrelationImmunity](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean).
 
+<a id="sikkel1997"></a>
+## sikkel1997
+
+Klaas Sikkel.
+*Parsing Schemata: A Framework for Specification and Analysis of Parsing Algorithms*.
+Texts in Theoretical Computer Science, Springer, 1997 (bibliography key `Sikkel1997`). https://doi.org/10.1007/978-3-642-60541-3 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [Parsing/Schema.lean](../CslibFrontier/Algorithms/Lean/Parsing/Schema.lean), [Parsing/CYK.lean](../CslibFrontier/Algorithms/Lean/Parsing/CYK.lean), and [Parsing/Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for deductive parsing systems, parsing schemata, filtering, and refinement.
+
+<a id="sikkelnijholt1997"></a>
+## sikkelnijholt1997
+
+Klaas Sikkel and Anton Nijholt.
+"Parsing of Context-Free Languages."
+In Grzegorz Rozenberg and Arto Salomaa (eds.), *Handbook of Formal Languages, Volume 2: Linear Modeling: Background and Application*, pp. 61–100, Springer, 1997 (bibliography key `SikkelNijholt1997`). https://doi.org/10.1007/978-3-662-07675-0_2 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [Parsing/Schema.lean](../CslibFrontier/Algorithms/Lean/Parsing/Schema.lean), [Parsing/CYK.lean](../CslibFrontier/Algorithms/Lean/Parsing/CYK.lean), and [Parsing/Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for the parsing-schema framework, the CYK compatibility schema, and the derivation of Earley from CYK via bottom-up Earley and top-down filtering.
+
 <a id="simpson05"></a>
 ## simpson05
 
@@ -11566,7 +11615,7 @@ Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Com
 Tal Yankovitz.
 "Hitting Set Generators for Low-Degree F₂-Polynomials with Almost Optimal Density."
 *Electronic Colloquium on Computational Complexity (ECCC)*, TR26-267, October 2026 (bibliography key `Yankovitz2026`). https://eccc.weizmann.ac.il/report/2026/267/ . Bibliographic metadata and the public ECCC abstract only; the full report PDF was not inspected locally in this pass.
-Cited in [F2HSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/F2HSG.lean) (`exists_f2_lowDegree_hsg`, `linearCombGen_density_ge`) and [LargeFieldHSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/LargeFieldHSG.lean) (`exists_largeField_lowDegree_hsg`, `largeFieldLinearGen_density_ge`) for low-degree polynomial hitting set generators via directional derivatives and linear-combination generators.
+Cited in [F2HSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/F2HSG.lean) (`f2LowDegreeHSG`, `f2LowDegreeHSG_density_ge`, `linearCombGen_density_ge`) and [LargeFieldHSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/LargeFieldHSG.lean) (`exists_largeField_lowDegree_hsg`, `largeFieldLinearGen_density_ge`) for low-degree polynomial hitting set generators via directional derivatives and linear-combination generators.
 
 <a id="yannakakis91"></a>
 ## yannakakis91
