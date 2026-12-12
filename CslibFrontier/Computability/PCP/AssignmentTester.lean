@@ -408,12 +408,15 @@ abbrev EqnRand : Type _ :=
 rather than found on the function types they unfold to, so that the instances on the products of
 the tester stay below the size limit of instance synthesis. -/
 
+/-- Finite enumeration instance for linear-test query positions. -/
 scoped instance instFintypeLinPos : Fintype (LinPos α) :=
   inferInstanceAs (Fintype (Fin 2 × α → Bool))
 
+/-- Finite enumeration instance for quadratic-test query positions. -/
 scoped instance instFintypeQuadPos : Fintype (QuadPos α) :=
   inferInstanceAs (Fintype ((Fin 2 × α) × (Fin 2 × α) → Bool))
 
+/-- Finite enumeration instance for Hadamard equation-test random strings. -/
 scoped instance instFintypeEqnRand : Fintype (EqnRand α) :=
   inferInstanceAs (Fintype ((Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2 → Bool))
 

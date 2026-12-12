@@ -281,7 +281,7 @@ theorem avgOp_add (B : BipartiteFamily U V) (ψ₁ ψ₂ : V → ℝ) (u : U) :
   unfold avgOp
   rw [Finset.sum_add_distrib, add_div]
 
-theorem normInner_avgOp_eq_avgAdj [Fintype V] [Nonempty U] [Nonempty V] (B : BipartiteFamily U V)
+theorem normInner_avgOp_eq_avgAdj [Fintype V] (B : BipartiteFamily U V)
     (φ : U → ℝ) (ψ : V → ℝ) :
     normInner φ (B.avgOp ψ) = normInner (B.avgAdj φ) ψ := by
   unfold normInner avgOp avgAdj
@@ -303,7 +303,7 @@ theorem normInner_avgOp_eq_avgAdj [Fintype V] [Nonempty U] [Nonempty V] (B : Bip
     hdc, Finset.sum_comm]
 
 /-- Contraction: `‖B ψ‖²_{L₂(U)} ≤ ‖ψ‖²_{L₂(V)}`. -/
-theorem normL2Sq_avgOp_le [Fintype V] [Nonempty U] [Nonempty V] (B : BipartiteFamily U V)
+theorem normL2Sq_avgOp_le [Fintype V] (B : BipartiteFamily U V)
     (ψ : V → ℝ) :
     normL2Sq (B.avgOp ψ) ≤ normL2Sq ψ := by
   have hpt : ∀ u : U, B.avgOp ψ u ^ 2 ≤ B.avgOp (fun v => ψ v ^ 2) u := by
@@ -346,8 +346,7 @@ theorem secondSingularValue_set_nonempty [Fintype V] (B : BipartiteFamily U V) :
       normInner ψ (fun _ => 1) = 0 ∧ normL2 ψ ≤ 1 ∧ r = normL2 (B.avgOp ψ)}.Nonempty :=
   ⟨0, B.zero_mem_secondSingularValue_set⟩
 
-theorem secondSingularValue_set_bddAbove [Fintype V] [Nonempty U] [Nonempty V]
-    (B : BipartiteFamily U V) :
+theorem secondSingularValue_set_bddAbove [Fintype V] (B : BipartiteFamily U V) :
     BddAbove {r : ℝ | ∃ ψ : V → ℝ,
       normInner ψ (fun _ => 1) = 0 ∧ normL2 ψ ≤ 1 ∧ r = normL2 (B.avgOp ψ)} := by
   refine ⟨1, ?_⟩
@@ -355,13 +354,13 @@ theorem secondSingularValue_set_bddAbove [Fintype V] [Nonempty U] [Nonempty V]
   have hsq : normL2 (B.avgOp ψ) ≤ normL2 ψ := Real.sqrt_le_sqrt (B.normL2Sq_avgOp_le ψ)
   exact hsq.trans hψ
 
-theorem secondSingularValue_nonneg [Fintype V] [Nonempty U] [Nonempty V] (B : BipartiteFamily U V) :
+theorem secondSingularValue_nonneg [Fintype V] (B : BipartiteFamily U V) :
     0 ≤ B.secondSingularValue := by
   refine le_csSup B.secondSingularValue_set_bddAbove ?_
   exact B.zero_mem_secondSingularValue_set
 
-theorem normL2_avgOp_le_secondSingularValue [Fintype V] [Nonempty U] [Nonempty V]
-    (B : BipartiteFamily U V) (ψ : V → ℝ) (horth : normInner ψ (fun _ => 1) = 0) :
+theorem normL2_avgOp_le_secondSingularValue [Fintype V] (B : BipartiteFamily U V) (ψ : V → ℝ)
+    (horth : normInner ψ (fun _ => 1) = 0) :
     normL2 (B.avgOp ψ) ≤ B.secondSingularValue * normL2 ψ :=
   normL2_op_le_of_orth_bound B.avgOp (fun c f => funext fun u => B.avgOp_smul c f u)
     (fun f hf0 => by
@@ -370,7 +369,7 @@ theorem normL2_avgOp_le_secondSingularValue [Fintype V] [Nonempty U] [Nonempty V
     (fun f hfo hfn => le_csSup B.secondSingularValue_set_bddAbove ⟨f, hfo, hfn.le, rfl⟩)
     ψ horth
 
-theorem normL2Sq_avgOp_le_mul [Fintype V] [Nonempty U] [Nonempty V] (B : BipartiteFamily U V)
+theorem normL2Sq_avgOp_le_mul [Fintype V] (B : BipartiteFamily U V)
     {lam : ℝ} (hlam : B.secondSingularValue ≤ lam)
     (ψ : V → ℝ) (horth : normInner ψ (fun _ => 1) = 0) :
     normL2Sq (B.avgOp ψ) ≤ lam ^ 2 * normL2Sq ψ := by
@@ -381,7 +380,7 @@ theorem normL2Sq_avgOp_le_mul [Fintype V] [Nonempty U] [Nonempty V] (B : Biparti
   rw [normL2_sq, mul_pow, normL2_sq] at hsq
   exact hsq
 
-theorem secondSingularValue_le_iff [Fintype V] [Nonempty U] [Nonempty V] (B : BipartiteFamily U V)
+theorem secondSingularValue_le_iff [Fintype V] (B : BipartiteFamily U V)
     {lam : ℝ} (hlam0 : 0 ≤ lam) :
     B.secondSingularValue ≤ lam ↔
       ∀ ψ : V → ℝ, normInner ψ (fun _ => 1) = 0 →

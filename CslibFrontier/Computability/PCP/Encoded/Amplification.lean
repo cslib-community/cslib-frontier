@@ -76,7 +76,6 @@ theorem isPolyTime_amplify {Input : Type} {input : Input ↪ List Bool}
     fallback T q _ (output := encPi (encPi encBool)))
 
 /-- The output vertex count is linear in the number of original edges. -/
-@[simp]
 theorem vertices_amplify (eval : C → α → α → Bool) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q] (g : Graph C) :
     (g.amplify eval fallback rotate T q).vertices =
