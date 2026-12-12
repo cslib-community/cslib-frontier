@@ -272,6 +272,11 @@ example :
     let gateParams := let (tally, owner, input) := digitParams parent
       (tally, {owner with row := owner.row.map fun row =>
         {row with task := {row.task with kind := .bin}}}, input)
+    let selectedReader := ScoreStack.isDigitKind (tourScope := ScoreStack.TourScope.keep _ _)
+      tallyFixture rowFixture 0 1 .auxiliary 1 8 10 id id
+      (budget_id (.refl _)) (budget_id (.refl _))
+    let selectedFixture := ScoreStack.withUnitScore scoreFixture selectedReader scoreNode id
+      (budget_id (.refl _))
     route parent = expected ∧ route stepParent = expected ∧
       ScoreStack.unitScoreAsk scoreFixture reader scoreNode id (.inr (.inl ()))
         (gateParams, request) = request ∧
@@ -285,8 +290,13 @@ example :
         (.inl (.inr (.inl false)), (1, false)) ∧
       scoreFixture.leaf ((((.inr (.inr row), [parent]), (1, false)), ())) =
         (.inr (.inl false), (1, true)) ∧
-      (∃ W, Calls scoreFixture.body scoreFixture.encFrame (encPair encNat encBool) () W
-        [parent] (((.inr (.inr row), none), none), (1, false)) 0 (.inr (.inl false), (1, true))) ∧
+      (∃ W,
+        Calls scoreFixture.body scoreFixture.encFrame (encPair encNat encBool) () W
+          [parent] (((.inr (.inr row), none), none), (1, false)) 0
+          (.inr (.inl false), (1, true)) ∧
+        Calls selectedFixture.body selectedFixture.encFrame (encPair encNat encBool) () W
+          [parent] (((.inr (.inr row), none), none), (1, false)) 0
+          (.inr (.inl false), (1, true))) ∧
       native.leaf (((guard, [nativeParent]), (0, false)), ()) =
         (.inl (.inr (.inl true)), (0, false)) ∧
       native.leaf (((guard, [nativeParent]), (1, false)), ()) =
@@ -299,6 +309,7 @@ example :
     retarget scopedFixture testProc raw other
     otherSpace native source q parent input row nativeParent guard rowPar selected
     step stepParent forwardInput reader request expected digitParams route gateParams
+    selectedReader selectedFixture
   have selectedNode (frame : scoreFixture.Frame) : route frame = expected := by
     exact ScoreStack.unitScoreAsk_of_score scoreFixture reader scoreNode id rfl rfl rfl _
   have ordinary : ScoreStack.unitScoreAsk scoreFixture reader scoreNode id (.inr (.inr ()))
@@ -330,17 +341,23 @@ example :
   have forwardRead : forwardInput = some ((⟨7, 0, 2⟩, source), 95) := by
     change RowOutputStack.replayedScoreInput scoreScope 95 step = _
     exact RowOutputStack.replayedScoreInput_of_offset rfl forwardOffset
-  have hrow : ∃ W, Calls scoreFixture.body scoreFixture.encFrame (encPair encNat encBool) () W
-      [parent] (((.inr (.inr row), none), none), (1, false)) 0 (.inr (.inl false), (1, true)) := by
+  have hrow : ∃ W,
+      Calls scoreFixture.body scoreFixture.encFrame (encPair encNat encBool) () W
+        [parent] (((.inr (.inr row), none), none), (1, false)) 0 (.inr (.inl false), (1, true)) ∧
+      Calls selectedFixture.body selectedFixture.encFrame (encPair encNat encBool) () W
+        [parent] (((.inr (.inr row), none), none), (1, false)) 0
+        (.inr (.inl false), (1, true)) := by
     let B := (rowFixture.encFrame (row, none)).length + (encBool false).length
     let W := (2 * Nat.card scoreFixture.κ + 5) * (B + 1) + 2 * (encNat 1).length + 1
     have hr : Calls rowFixture.body rowFixture.encFrame encBool () B []
         (((row, none), none), false) 0 (.inl false, true) := by
       exact rowFixture.calls_leaf rfl (Nat.le_add_right ..) (Nat.le_add_left ..)
-    exact ⟨W, ScoreStack.system_row_calls (tourScope := ScoreStack.TourScope.keep _ _)
-      tallyFixture rowFixture 0 1 .auxiliary 1 8 10 id id
-      (budget_id (.refl _)) (budget_id (.refl _)) () (fun _ _ => rfl) (fun _ _ _ => rfl)
-      row [parent] rfl 1 le_rfl hr⟩
+    let translate (node : Option scoreExpr.ScheduledNode) :=
+      ScoreStack.system_row_calls (tourScope := ScoreStack.TourScope.keep _ _)
+        tallyFixture rowFixture 0 1 .auxiliary 1 8 10 id id
+        (budget_id (.refl _)) (budget_id (.refl _)) () (fun _ _ => rfl) (fun _ _ _ => rfl)
+        row [parent] rfl 1 (W' := W) le_rfl hr node
+    exact ⟨W, translate none, translate (some scoreNode)⟩
   refine ⟨RowOutputStack.replayedScoreInput_of_offset rfl
       (ScoreTerminalTour.digitOffset_of_inverseProbeOffset 95 hoff), inputOf q, forwardRead,
     rfl, rfl, hrow,
