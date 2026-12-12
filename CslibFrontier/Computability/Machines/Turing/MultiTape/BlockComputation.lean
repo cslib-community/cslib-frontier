@@ -86,7 +86,7 @@ variable (machine : MultiTapePTM k Bool State) (input : List Bool) (b : ℕ) [Ne
 
 /-- The source value contains the initial control and blank work tapes. -/
 @[expose] def initialView : View k State b :=
-  ((some machine.initial, 0, .empty), fun _ _ _ => none)
+  (⟨some machine.initial, 0, .empty⟩, fun _ _ _ => none)
 
 /-- A window block is obtained from its last provider; a block never seen before is blank. -/
 @[expose] def enteringWindow (i : Fin q) (providers : Fin k → Fin 3 → Option (View k State b)) :

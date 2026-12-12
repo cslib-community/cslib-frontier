@@ -94,7 +94,9 @@ private theorem head_information_add_tail_divergence_le
     exact mutualInformation_classicalQuantumState_partialTraceRight_le μ hA
   have htail : partialTraceRight (classicalQuantumState μ A) =
       classicalQuantumMarginal p ρ Prod.snd := trace_conditional_tail p ρ
-  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p hρ q (fun _ => r) (fun _ => hσ)]
+  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p
+    (fun z => (hρ z).posSemidef.isHermitian) q
+    (fun _ => r) (fun _ => hσ.posSemidef)]
   change _ ≤ relativeEntropy (classicalQuantumState μ A) (classicalQuantumState q (fun _ => B))
   have h := mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const
     μ q hA (isDensityMatrix_classicalQuantumState r (fun _ => hσ))

@@ -96,7 +96,7 @@ noncomputable def controlEquiv : Unit ≃ Fin 1 := Fintype.equivFin Unit
 
 /-- The window contains blanks, written zeros and written ones. -/
 def view : View 1 Unit 2 :=
-  ((some (), fun _ => 1, .accept), fun _ port residue =>
+  (⟨some (), fun _ => 1, .accept⟩, fun _ port residue =>
     if port = 0 then none else if residue = 0 then some false else some true)
 
 example : Encoding.width 1 1 2 = 21 := by

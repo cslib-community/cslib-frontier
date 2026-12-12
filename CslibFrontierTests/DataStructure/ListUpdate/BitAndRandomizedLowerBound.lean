@@ -30,7 +30,7 @@ open scoped BigOperators ENNReal
 example :
     (bitBehavioral (Fin 2)).expectedCost [0, 1] [1, 0, 1] =
       RandStrategy.expectedCost (bit (Fin 2)) [0, 1] [1, 0, 1] :=
-  expectedCost_bitBehavioral_eq ⟨by decide, fun x => by fin_cases x <;> simp⟩ [1, 0, 1]
+  expectedCost_bitBehavioral_eq [1, 0, 1]
 
 example :
     RandStrategy.IsCompetitive (bit (Fin 3)) (7 / 4) 0 ∧

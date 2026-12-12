@@ -130,16 +130,14 @@ register_result "kerenidis-de-wolf-two-query-ldc-exponential" where
   topic := "coding theory"
   sources := [
     { paper := KerenidisDeWolf2004,
-      theorem := "Theorems 2, 3, and 4; Section 3.3 Remark (1)",
-      locator := "§3.2–3.3, pp. 7–9 (arXiv:quant-ph/0208062v2, PDF pp. 8–10; published JCSS \
-        pagination unverified)" },
+      theorem := "Theorem 2, Theorem 4 (exponential form), and Section 3.3 Remark (1)",
+      locator := "§3.2 p. 7 (PDF p. 8) and §3.3 p. 9 (PDF p. 10) (arXiv:quant-ph/0208062v2)" },
     { paper := Yekhanin2012,
       theorem := "Theorems 5.5 and 5.6",
-      locator := "§5.3, pp. 63–65 (author draft LDC_now.pdf, PDF pp. 67–69; published monograph \
-        pagination unverified)" },
+      locator := "§5.3, p. 64 (author draft LDC_now.pdf, PDF p. 68)" },
     { paper := Nayak1999,
       theorem := "Theorem 2.3",
-      locator := "§2, p. 2 (arXiv:quant-ph/9904093v3; published FOCS pagination unverified)" }
+      locator := "§2, p. 2 (arXiv:quant-ph/9904093v3)" }
   ]
   theorems := [
     Cslib.Code.nayak_qrac_sum_le_logb_card,
@@ -150,9 +148,13 @@ register_result "kerenidis-de-wolf-two-query-ldc-exponential" where
     Cslib.Code.IsLocallyDecodable.exp_le_card,
     Cslib.Code.hadamard_nayak_qrac_eq
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review against arXiv:quant-ph/0208062v2, \
-    Yekhanin LDC_now.pdf, and arXiv:quant-ph/9904093v3; not human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against Kerenidis–de Wolf arXiv:quant-ph/0208062v2 (SHA-256 9aa21894, \
+    §3.2 Thm. 2 p. 7, §3.3 Thm. 4 & Remark (1) p. 9), Yekhanin LDC_now.pdf (SHA-256 96609f6b, \
+    §5.3 Thms. 5.5–5.6 p. 64 / PDF p. 68), Nayak arXiv:quant-ph/9904093v3 (SHA-256 fc9bf1cc, \
+    §2 Thm. 2.3 p. 2; published JCSS, Foundations and Trends, and FOCS pagination not inspected), \
+    and all 7 Lean declarations; dropped unformalized KDW Theorem 3."
   scope := "Proves an unconditional exponential length lower bound for binary-alphabet (Γ = Bool) \
     2-query locally decodable codes and smooth codes via the one-query quantum superposition \
     codeword state, signed-matching POVMs, Parseval elimination of degree-1 terms, and the \

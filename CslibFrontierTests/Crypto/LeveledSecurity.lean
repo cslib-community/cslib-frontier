@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Machine
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 import CslibFrontier.Tactic.PPT
 

@@ -221,6 +221,27 @@ example (D : ((i : ({2} : Finset (Fin 3))) →
   (perfectSemiHonestPrivateLe_bgwSum params3).semiHonestAdvantage_eq_zero
     (by decide) sampleInputs3 D
 
+/-- `bgwSumFunctionality` requires only `[AddCommMonoid F]` (here `ℕ`, not a field), and the
+exposed BGW definitions unfold from an external `module` without `import all`, including off-domain
+inputs (`I = Finset.univ` with `I.card > params3.threshold`). -/
+example :
+    bgwSumFunctionality (F := ℕ) 3 ![1, 2, 3] = pure (fun _ => 6) ∧
+    bgwDegreeReduceShare params3 (fun _ _ => (0 : ZMod 5)) 0 = 0 ∧
+    bgwSumSim params3 Finset.univ (fun _ => (0 : ZMod 5)) (fun _ => 0) =
+      pure (fun i : (Finset.univ : Finset (Fin 3)) => bgwSumViewOf params3 i.val 0 0 0 0) ∧
+    (∀ v ∈ (ProbComp.eval
+        (bgwDegreeReductionViewSim params3 Finset.univ (fun _ => (1, 2)))).support,
+      (v ⟨0, Finset.mem_univ 0⟩).input = (1, 2)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [bgwSumFunctionality, Functionality.ofDeterministic, Fin.sum_univ_three]
+  · simp [bgwDegreeReduceShare, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero]
+  · simp [bgwSumSim]
+  · intro v hv
+    simp only [bgwDegreeReductionViewSim, bind_pure_comp, ProbComp.eval_map,
+      PMF.mem_support_map_iff] at hv
+    obtain ⟨_, _, rfl⟩ := hv
+    rfl
+
 end CslibFrontierTests.Crypto.BGW
 
 end BGWSection

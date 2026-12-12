@@ -86,7 +86,7 @@ private theorem extractPageUnperm_writeSideMeta {L : PageArenaLayout} (hvL : L.V
     have h0 := hno i₀ (by cases side <;> decide)
     dsimp only [m']
     update_simp
-  have hne : ∀ k < 14, k < 3 ∨ 8 < k → m' (L.hdrBase + k) = mem (L.hdrBase + k) :=
+  have hne : ∀ k < 13, k < 3 ∨ 8 < k → m' (L.hdrBase + k) = mem (L.hdrBase + k) :=
     fun k _ hk => by
     have hno : ∀ idx, (idx = 3 ∨ idx = 4 ∨ idx = 5 ∨ idx = 6 ∨ idx = 7 ∨ idx = 8) →
         L.hdrBase + k ≠ L.hdrBase + idx := fun _ _ => by omega
@@ -677,11 +677,12 @@ private theorem pageTickDemoteSwapProg_step_framed {L : PageArenaLayout} {s : Me
   obtain ⟨hrp34, _, _⟩ := hdrReadPairs hfr
   have hrpo := pageReadPageOfProg_framedTriple hvL hfr side
     (vp := (extractPagePair L s.mem).fullPages side - 1)
-    (by
-      have := hc1.2.2.1
-      cases side <;> omega)
   obtain ⟨_, t₁, _, ht1, hsp, _, _, hwft1, _⟩ :=
-    (pageSwapPhysProg_framedTriple hwf hvL hfr hp1_lt hp2_lt Set.subset_union_right).exists_eq
+    (pageSwapPhysProg_framedTriple
+      (p₁ := (extractPagePair L s.mem).pageOf side ((extractPagePair L s.mem).fullPages side - 1) *
+        L.pgB + jc)
+      (p₂ := ((extractPagePair L s.mem).totalPages - 1) * L.pgB + jc)
+      hwf hvL hfr Set.subset_union_right).exists_eq
   have hfrt1 : t₁.frontier = s.frontier := ht1 ▸
     (rwConfined_pageSwapPhysProg (hvL.hwEq ▸ hw) Set.Subset.rfl Set.Subset.rfl).frontier_eq
   obtain ⟨_, t₂, _, _, hwj, hmod2, ⟨hr2, hft2, hut2⟩, hwft2⟩ :=
@@ -743,9 +744,6 @@ private theorem pageTickDemoteSwapProg_commit_framed {L : PageArenaLayout} {s : 
   obtain ⟨hrp34, _, _⟩ := hdrReadPairs hfr
   have hrpo := pageReadPageOfProg_framedTriple hvL hfr side
     (vp := (extractPagePair L s.mem).fullPages side - 1)
-    (by
-      have := hc1.2.2.1
-      cases side <;> omega)
   obtain ⟨_, t₁, _, _, hspd, _, _, hwft1, hfrt1, hut1⟩ :=
     (pageSwapPhysPagesDirProg_framedTriple hwf hvL hfr hpdem (by omega) hv1 hv2).exists_eq
   obtain ⟨_, t₂, _, _, hwj, _, ⟨hr2, hft2, hut2⟩, hwft2⟩ :=

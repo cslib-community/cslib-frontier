@@ -32,8 +32,8 @@ recoding (`neimanSolomonResultRecoding`), and worst-case `O(1)` query certificat
 
 ## Main results
 
-* `Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug`: Berge
-  length-5 augmenting-path `(3/2)`-approximation theorem [Berge1957].
+* `Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug`:
+  short-augmenting-path `(3/2)`-approximation theorem ([NeimanSolomon2016] §2, [HopcroftKarp1973]).
 * `Cslib.DataStructure.DynamicGraph.neimanSolomonResultRecoding_ready`: preserves the two opcode
   tag registers across `neimanSolomonSubroutine.toStandard.code`.
 * `Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase`: exact `5 ≤ 10`-instruction
@@ -1144,7 +1144,7 @@ theorem neimanSolomon_matchingSize_worstCase {n mCap w base : ℕ}
       change neimanSolomonDecode (mCap := mCap) .matchingSize y.regs = _
       simp [neimanSolomonDecode, hout]⟩
 
-/-! ### Berge Length-5 Augmenting-Path `(3/2)`-Approximation Theorem -/
+/-! ### Short-Augmenting-Path `(3/2)`-Approximation Theorem -/
 
 private def bergeEdgeCharge {n : ℕ} (s : DynamicMatchingState n) (e : UndirectedEdge n)
     (u : Fin n) : ℕ :=
@@ -1358,10 +1358,10 @@ private theorem DynamicMatchingState.card_matched_even {n : ℕ} (s : DynamicMat
   change 2 * (matched.card / 2) = matched.card
   omega
 
-/-- **Berge Length-5 Augmenting-Path Theorem (`(3/2)`-Approximation):**
+/-- **Short-Augmenting-Path `(3/2)`-Approximation Theorem:**
 Any matching `M` satisfying `no_len1_aug` and `no_len3_aug` satisfies
 `2 * M_opt.card ≤ 3 * matchCard s` against every valid matching `M_opt ⊆ s.edgeSet`
-(cf. [Berge1957]). -/
+([NeimanSolomon2016] §2, citing [HopcroftKarp1973]). -/
 theorem two_mul_opt_le_three_mul_card_of_no_len3_aug {n : ℕ} (s : DynamicMatchingState n)
     (M_opt : Finset (UndirectedEdge n)) (hSub : M_opt ⊆ s.edgeSet)
     (hDisj : ∀ e₁ ∈ M_opt, ∀ e₂ ∈ M_opt, e₁ ≠ e₂ →

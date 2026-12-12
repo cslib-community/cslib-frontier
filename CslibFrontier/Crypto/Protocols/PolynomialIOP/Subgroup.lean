@@ -31,12 +31,18 @@ Plookup):
    identity `Lagrange.nodal Finset.univ (subgroupNodes n ω) = X ^ n - 1` for a primitive `n`-th
    root of unity `ω`, divisibility by `X ^ n - 1`, and unconditional degree bounds `≤ n - 1` for
    `subgroupInterp` and `Lagrange.basis` without any `IsPrimitiveRoot` hypothesis.
+3. **Verifier challenge record (`GrandProdChallenges`, `GrandProdChallenges.equivProd`)**: the
+   challenges `(β, γ, α, ζ)` of a grand-product subgroup Polynomial IOP, with `Fintype` and
+   `Nonempty` instances and the splitting into the rounds `(β, γ)` and `(α, ζ)`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.PolynomialIOP.subgroupNodes`: subgroup nodes `i ↦ ω ^ i.val` on `Fin n`.
 * `Cslib.Crypto.Protocols.PolynomialIOP.subgroupInterp`: Lagrange interpolant of `f : Fin n → F`
   on `subgroupNodes n ω`.
+* `Cslib.Crypto.Protocols.PolynomialIOP.GrandProdChallenges`,
+  `Cslib.Crypto.Protocols.PolynomialIOP.GrandProdChallenges.equivProd`: verifier challenge record
+  `(β, γ, α, ζ)` and its splitting into the rounds `(β, γ)` and `(α, ζ)`.
 
 ## Main results
 
@@ -228,5 +234,38 @@ theorem natDegree_subgroupBasis_le {F : Type*} [Field F] {n : ℕ} (ω : F) (j :
   simpa [Finset.card_erase_of_mem (Finset.mem_univ j)] using h
 
 end SubgroupDomain
+
+section Challenges
+
+/-- Verifier challenges of a grand-product subgroup Polynomial IOP (such as PLONK and Plookup), in
+the order they are sent: the grand-product challenges `(β, γ)`, the constraint-aggregation
+challenge `α` and the evaluation point `ζ`. -/
+structure GrandProdChallenges (F : Type*) where
+  /-- First grand-product challenge `β`. -/
+  β : F
+  /-- Second grand-product challenge `γ`. -/
+  γ : F
+  /-- Constraint-aggregation challenge `α`. -/
+  α : F
+  /-- Evaluation point challenge `ζ`. -/
+  ζ : F
+
+/-- `GrandProdChallenges F` as the product of the grand-product round `(β, γ)` and the later
+rounds `(α, ζ)`, for conditioning a uniform challenge on its first round. -/
+@[expose] def GrandProdChallenges.equivProd (F : Type*) :
+    GrandProdChallenges F ≃ (F × F) × (F × F) where
+  toFun ch := ((ch.β, ch.γ), (ch.α, ch.ζ))
+  invFun
+    | ((β, γ), (α, ζ)) => ⟨β, γ, α, ζ⟩
+  left_inv := fun ⟨_, _, _, _⟩ => rfl
+  right_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
+
+instance {F : Type*} [Nonempty F] : Nonempty (GrandProdChallenges F) :=
+  (GrandProdChallenges.equivProd F).nonempty
+
+instance {F : Type*} [Fintype F] : Fintype (GrandProdChallenges F) :=
+  Fintype.ofEquiv _ (GrandProdChallenges.equivProd F).symm
+
+end Challenges
 
 end Cslib.Crypto.Protocols.PolynomialIOP

@@ -244,7 +244,7 @@ variable {b : ℕ}
 /-- The control record of a letter, or a default for block contents. -/
 @[expose] def BlockLetter.control : BlockLetter k State b → BlockControl k State b
   | .inl c => c
-  | .inr _ => (none, 0, .empty)
+  | .inr _ => ⟨none, 0, .empty⟩
 
 /-- The block contents of a letter, or blank for a control record. -/
 @[expose] def BlockLetter.contents : BlockLetter k State b → ZMod b → Option Bool
@@ -253,7 +253,7 @@ variable {b : ℕ}
 
 /-- The weight of the last control record: one when its output track is `accept`. -/
 @[expose] def acceptWeight : BlockLetter k State b → ℕ
-  | .inl (_, _, track) => if track = .accept then 1 else 0
+  | .inl c => if c.track = .accept then 1 else 0
   | .inr _ => 0
 
 variable (machine : MultiTapePTM k Bool State) (input : List Bool) (b : ℕ) [NeZero b]
@@ -263,7 +263,7 @@ variable (machine : MultiTapePTM k Bool State) (input : List Bool) (b : ℕ) [Ne
 letter on the control edge leaving interval `i - 1`. -/
 @[expose] def inControl (i : Fin q) (x : BlockEdge k q → BlockLetter k State b) :
     BlockControl k State b :=
-  if hi : i.val = 0 then (some machine.initial, 0, .empty)
+  if hi : i.val = 0 then ⟨some machine.initial, 0, .empty⟩
   else (x (.inl ⟨i - 1, by omega⟩)).control
 
 variable {b} in

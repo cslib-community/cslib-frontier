@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.RuntimeMachine
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
 
 /-!
 # Zero-entropy full-game clocks with nonempty outputs
