@@ -71,26 +71,25 @@ section BatchDefinitions
 
 variable {q m inCount outCount : ℕ}
 
-private abbrev CircuitOpenIdx (C : Circuit (arithSignature (ZMod q)) inCount outCount) : Type :=
+/-- Index type of all opened values audited by batch `MACCheck` for circuit `C`: both Beaver mask
+openings `(d_g, e_g)` per multiplication gate and every circuit output wire. -/
+abbrev CircuitOpenIdx
+    (C : Circuit (arithSignature (ZMod q)) inCount outCount) : Type :=
   (ProgramMulGate C.program × Bool) ⊕ Fin outCount
 
-private noncomputable instance instFintypeCircuitOpenIdx
-    (C : Circuit (arithSignature (ZMod q)) inCount outCount) :
-    Fintype (CircuitOpenIdx C) :=
-  inferInstance
-
 /-- Total number of opened values audited by batch `MACCheck` for circuit `C`. -/
-noncomputable def circuitBatchLen
+@[expose] noncomputable def circuitBatchLen
     (C : Circuit (arithSignature (ZMod q)) inCount outCount) : ℕ :=
   Fintype.card (CircuitOpenIdx C)
 
-private noncomputable def circuitOpenEquiv
+/-- Canonical equivalence enumerating `CircuitOpenIdx C` as `Fin (circuitBatchLen C)`. -/
+@[expose] noncomputable def circuitOpenEquiv
     (C : Circuit (arithSignature (ZMod q)) inCount outCount) :
     CircuitOpenIdx C ≃ Fin (circuitBatchLen C) :=
   Fintype.equivFin (CircuitOpenIdx C)
 
 /-- Authenticated share vector for every opened mask and output in `res`. -/
-noncomputable def circuitBatchShares
+@[expose] noncomputable def circuitBatchShares
     {C : Circuit (arithSignature (ZMod q)) inCount outCount}
     (res : AuthCircuitResult C m) : Fin (circuitBatchLen C) → AuthShare q m :=
   fun l => match (circuitOpenEquiv C).symm l with
@@ -99,7 +98,7 @@ noncomputable def circuitBatchShares
     | .inr j => res.outputShares j
 
 /-- Publicly opened `(value, delta)` vector for every opened mask and output in `res`. -/
-noncomputable def circuitBatchOpened
+@[expose] noncomputable def circuitBatchOpened
     {C : Circuit (arithSignature (ZMod q)) inCount outCount}
     (res : AuthCircuitResult C m) : Fin (circuitBatchLen C) → OpenedValue q :=
   fun l => match (circuitOpenEquiv C).symm l with
@@ -108,7 +107,7 @@ noncomputable def circuitBatchOpened
     | .inr j => ⟨res.openedOutputs j, (res.outputShares j).delta⟩
 
 /-- Batch opening error vector `err l = (opened l).value - (shares l).secret`. -/
-noncomputable def circuitBatchError
+@[expose] noncomputable def circuitBatchError
     {C : Circuit (arithSignature (ZMod q)) inCount outCount}
     (res : AuthCircuitResult C m) : Fin (circuitBatchLen C) → ZMod q :=
   fun l => (circuitBatchOpened res l).value - (circuitBatchShares res l).secret
@@ -123,7 +122,7 @@ theorem circuitBatchError_apply
 
 /-- Construct the `m`-party `PartyCheckInput` batch for `SPDZ.macCheckProtocol` from a circuit
 evaluation result `res`, key shares `keyShares`, and public weights `weights`. -/
-noncomputable def circuitPartyCheckInput
+@[expose] noncomputable def circuitPartyCheckInput
     {C : Circuit (arithSignature (ZMod q)) inCount outCount}
     (res : AuthCircuitResult C m)
     (keyShares : Fin m → ZMod q)

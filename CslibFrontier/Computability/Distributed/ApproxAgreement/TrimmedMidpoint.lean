@@ -11,11 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Order.Ring.Abs
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.List.Sort
 public import CslibFrontier.Foundations.Data.List.Sort
 import CslibFrontier.Foundations.Data.List.OrderStatistic
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Multiset.Filter
 import Mathlib.Tactic.Linarith
 
 /-!

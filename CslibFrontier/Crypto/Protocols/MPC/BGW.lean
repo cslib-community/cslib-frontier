@@ -53,14 +53,19 @@ unauthorized-coalition marginal uniformity in
    - For every coalition $I$ with $|I| \le t$, the marginal distribution of $I$'s views equals
      `bgwDegreeReductionViewSim` (`map_restrict_evalWith_bgwDegreeReductionProtocol`,
      following [AsharovLindell2017], Section 3.2, Claims 3.2 and 3.4), depending only on $I$'s own
-     input share pairs and independent of honest parties' inputs.
+     input share pairs and independent of honest parties' inputs. This is an information-theoretic
+     `ProbComp.eval` view-only step with no polynomial-time simulator certificate or joint
+     view-and-honest-output simulation (#5293).
 3. **2-Round Synchronous BGW Sum Protocol (`bgwSumProtocol`):**
    - Formalizes the 2-round $m$-party BGW input-sharing, local addition, and output-reconstruction
      protocol over `noOracleSpec` ([AsharovLindell2017], Section 4.2, Protocol 4.1 and Claim 4.3,
-     specialized to addition gates).
+     specialized to addition gates only; general arithmetic-circuit composition with multiplication
+     gates remains open in #5293).
    - Proves exact output correctness (`output_bgwSumProtocol`) and full joint view-and-output
      $t$-privacy `PerfectSemiHonestPrivateLe` (`perfectSemiHonestPrivateLe_bgwSum`,
-     [AsharovLindell2017], Section 2.1, Definition 2.1) for all coalitions $I$ with $|I| \le t$.
+     [AsharovLindell2017], Section 2.1, Definition 2.1) for all coalitions $I$ with $|I| \le t$,
+     at the information-theoretic `ProbComp.eval` level with no polynomial-time simulator
+     certificate (#5293).
 
 ## Main definitions
 
@@ -126,7 +131,7 @@ variable {F Party : Type*} [Field F] [Fintype Party]
 /-- Local BGW degree-$2t$ zero-randomized multiplication step ([AsharovLindell2017], Section 4.3,
 Protocol 4.5, steps 1–2): party `i` multiplies its degree-$t$ shares of `a` and `b` and adds a
 degree-$2t$ Shamir share of `0` with randomness `r_z : Fin (2 * params.threshold) → F`. -/
-noncomputable def bgwMulStep (params : Params F Party)
+@[expose] noncomputable def bgwMulStep (params : Params F Party)
     (r₁ : Randomness params) (a : F) (r₂ : Randomness params) (b : F)
     (r_z : Fin (2 * params.threshold) → F) (i : Party) : F :=
   share params r₁ a i * share params r₂ b i +
@@ -168,14 +173,14 @@ theorem reconstruct_bgwMulStep_eq_mul (params : Params F Party)
 /-- Combined degree-$t$ Shamir randomness resulting from Lagrange recombination of per-party
 resharing polynomials `r_sub : Party → Randomness params` ([GennaroRabinRabin1998];
 [AsharovLindell2017], Section 6.1). -/
-noncomputable def bgwReducedRandomness (params : Params F Party)
+@[expose] noncomputable def bgwReducedRandomness (params : Params F Party)
     (r_sub : Party → Randomness params) : Randomness params :=
   ∑ j : Party, Polynomial.lagrangeWeightAtZero params.point j • r_sub j
 
 /-- BGW degree-reduction recombination step ([GennaroRabinRabin1998]; [AsharovLindell2017],
 Section 6.1): party `i` applies Lagrange reconstruction at zero (`Polynomial.reconstruct
 params.point`) to the column `j ↦ subShares j i` of sub-shares sent to `i`. -/
-noncomputable def bgwDegreeReduceShare (params : Params F Party)
+@[expose] noncomputable def bgwDegreeReduceShare (params : Params F Party)
     (subShares : Party → Party → F) (i : Party) : F :=
   Polynomial.reconstruct params.point (fun j => subShares j i)
 
@@ -247,6 +252,8 @@ theorem reconstruct_bgwDegreeReduceShare_mul_eq_mul (params : Params F Party)
 end DegreeReductionAlgebra
 
 /-! ### 2. Synchronous $m$-party BGW gate protocols and $t$-privacy -/
+
+section Protocols
 
 variable {F : Type} [Field F]
 
@@ -426,7 +433,7 @@ Section 3.2, Claims 3.2 and 3.4): given only the coalition's input share pairs
 `uvI : (i : I) → F × F`, samples uniform coins `rI` for `i ∈ I` and independent uniform sub-share
 vectors `hCompl : Iᶜ → I → F` from honest senders `s ∉ I`, and assembles each corrupted party's
 inbox. -/
-noncomputable def bgwDegreeReductionViewSim {m : ℕ} (params : Params F (Fin m))
+@[expose] noncomputable def bgwDegreeReductionViewSim {m : ℕ} (params : Params F (Fin m))
     (I : Finset (Fin m)) (uvI : (i : I) → F × F) :
     ProbComp ((i : I) → PartyView (fun _ => F × F) (fun _ => Randomness params)
       (allToAllSchedule m (spec := noOracleSpec) F) i) := do
@@ -440,12 +447,13 @@ noncomputable def bgwDegreeReductionViewSim {m : ℕ} (params : Params F (Fin m)
       else
         hCompl ⟨s, Finset.mem_compl.mpr hs⟩ i
 
-/-- **$t$-Privacy of BGW Degree-Reduction Views** ([AsharovLindell2017], Section 3.2, Claims 3.2
-and 3.4): for every coalition `I` with `I.card ≤ params.threshold` and every input tuple
-`uv : Fin m → F × F`, the marginal distribution of `I`'s views in
-`bgwDegreeReductionProtocol params` equals `ProbComp.eval (bgwDegreeReductionViewSim params I
-(I.restrict uv))`, which depends only on `I.restrict uv` and is independent of all honest parties'
-input share pairs. -/
+/-- **$t$-Privacy of BGW Degree-Reduction Views** (information-theoretic view-only step after
+[AsharovLindell2017], Section 3.2, Claims 3.2 and 3.4; no polynomial-time simulator certificate or
+joint view-and-honest-output simulation, #5293): for every coalition `I` with
+`I.card ≤ params.threshold` and every input tuple `uv : Fin m → F × F`, the marginal distribution
+of `I`'s views in `bgwDegreeReductionProtocol params` equals
+`ProbComp.eval (bgwDegreeReductionViewSim params I (I.restrict uv))`, which depends only on
+`I.restrict uv` and is independent of all honest parties' input share pairs. -/
 theorem map_restrict_evalWith_bgwDegreeReductionProtocol {m : ℕ} (params : Params F (Fin m))
     (I : Finset (Fin m)) (hI : I.card ≤ params.threshold) (uv : Fin m → F × F) :
     ((bgwDegreeReductionProtocol params).evalWith noOracleWorld uv).map (fun r => I.restrict r.1) =
@@ -480,14 +488,21 @@ theorem map_restrict_evalWith_bgwDegreeReductionProtocol {m : ℕ} (params : Par
 
 /-! ### 3. 2-round synchronous $m$-party BGW sum protocol and full joint $t$-privacy -/
 
+end Protocols
+
 /-- Schedule for `bgwSumProtocol params`: one all-to-all point-to-point Shamir input-sharing phase
 followed by one all-to-all broadcast of summed shares. -/
 @[expose, reducible] def bgwSumSchedule (m : ℕ) (F : Type) : Schedule m noOracleSpec :=
   allToAllSchedule m (spec := noOracleSpec) F ++ allToAllSchedule m (spec := noOracleSpec) F
 
 /-- Deterministic $m$-party functionality returning the sum `∑ j : Fin m, x j` to every party. -/
-@[expose] def bgwSumFunctionality (m : ℕ) : Functionality m (fun _ => F) (fun _ => F) :=
+@[expose] def bgwSumFunctionality {F : Type} [AddCommMonoid F] (m : ℕ) :
+    Functionality m (fun _ => F) (fun _ => F) :=
   Functionality.ofDeterministic (fun x _ => ∑ j : Fin m, x j)
+
+section SumProtocol
+
+variable {F : Type} [Field F] [Fintype F]
 
 /-- 2-round synchronous $m$-party BGW sum protocol over `noOracleSpec`
 ([AsharovLindell2017], Section 4.2, Protocol 4.1, for a circuit of addition gates):
@@ -574,7 +589,7 @@ theorem output_bgwSumProtocol {m : ℕ} (params : Params F (Fin m)) (x : Fin m �
 3. Computes the Round 2 broadcast vector `Y k = share params R_tot y k` from the ideal output `y`
    and sets the pivot honest party `j₀`'s Round 1 share to `i ∈ I` so that the column of shares
    received by `i` sums to `Y i`. -/
-noncomputable def bgwSumSim {m : ℕ} (params : Params F (Fin m)) (I : Finset (Fin m)) :
+@[expose] noncomputable def bgwSumSim {m : ℕ} (params : Params F (Fin m)) (I : Finset (Fin m)) :
     CoalitionSimulator (bgwSumSchedule m F)
       (fun _ => F) (fun _ => Randomness params) (fun _ => F) I :=
   fun xI yI =>
@@ -607,10 +622,12 @@ noncomputable def bgwSumSim {m : ℕ} (params : Params F (Fin m)) (I : Finset (F
     else
       pure (fun i => bgwSumViewOf params i.val (xI i) 0 0 0)
 
-/-- **Full Joint View-and-Output $t$-Privacy of `bgwSumProtocol`**
-(cf. [AsharovLindell2017], Section 4.2, Protocol 4.1 and Claim 4.3, for addition gates only):
-for every static coalition `I` with `I.card ≤ params.threshold`, `bgwSumProtocol params` privately
-computes `bgwSumFunctionality m` in `noOracleWorld` with simulator `bgwSumSim params`. -/
+/-- **Full Joint View-and-Output $t$-Privacy of `bgwSumProtocol`** (information-theoretic
+`ProbComp.eval` step after [AsharovLindell2017], Section 4.2, Protocol 4.1 and Claim 4.3, for
+addition gates only; no polynomial-time simulator certificate or full arithmetic-circuit
+composition, #5293): for every static coalition `I` with `I.card ≤ params.threshold`,
+`bgwSumProtocol params` privately computes `bgwSumFunctionality m` in `noOracleWorld` with simulator
+`bgwSumSim params`. -/
 theorem perfectSemiHonestPrivateLe_bgwSum {m : ℕ} (params : Params F (Fin m)) :
     PerfectSemiHonestPrivateLe params.threshold (bgwSumProtocol params) noOracleWorld
       (bgwSumFunctionality m) (bgwSumSim params) := by
@@ -693,5 +710,7 @@ theorem perfectSemiHonestPrivateLe_bgwSum {m : ℕ} (params : Params F (Fin m)) 
           Function.const _ (fun i : I => (hne ⟨i.val, i.property⟩).elim) :=
       funext fun _ => funext fun i => (hne ⟨i.val, i.property⟩).elim
     rw [hconst, PMF.map_const]
+
+end SumProtocol
 
 end Cslib.Crypto.Protocols.MPC.BGW

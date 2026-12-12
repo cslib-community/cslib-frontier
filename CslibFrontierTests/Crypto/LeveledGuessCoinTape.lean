@@ -11,10 +11,9 @@ import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GuessCoinTape
 import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Support
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List

@@ -32,7 +32,7 @@ graph distance `SimpleGraph.setEdist G X Y : ℕ∞` between two finite vertex s
 * `SimpleGraph.le_setEdist_iff`, `SimpleGraph.lt_setEdist_iff`, `SimpleGraph.setEdist_comm`,
   `SimpleGraph.setEdist_le_of_mem`: characterizations and symmetry of `setEdist`.
 * `SimpleGraph.le_setEdist_of_not_subset_graphBall`: sets of diameter at most `r` escaping
-  `G.graphBall X ℓ` lie at distance at least `ℓ - r` from `X`.
+  `G.graphBall X ℓ` lie at distance at least `ℓ + 1 - r` from `X`.
 * `SimpleGraph.disjoint_graphBall_of_lt_setEdist`: balls of radii `a` and `b` around sets at
   distance strictly exceeding `a + b` are disjoint.
 * `SimpleGraph.card_graphBall_le`: in a graph of maximum degree at most `Δ`,
@@ -131,24 +131,22 @@ theorem setEdist_le_of_mem (G : SimpleGraph V) {X Y : Finset V} {u v : V}
   (le_setEdist_iff G X Y (G.setEdist X Y)).mp le_rfl u hu v hv
 
 /-- If a vertex set `Y` of diameter at most `r` is not contained in the closed `ℓ`-ball around `X`,
-then every point of `Y` is at extended graph distance at least `ℓ - r` from `X`. -/
+then every point of `Y` is at extended graph distance at least `ℓ + 1 - r` from `X`. -/
 theorem le_setEdist_of_not_subset_graphBall [Fintype V] (G : SimpleGraph V) {X Y : Finset V}
     {ℓ r : ℕ} (hnot : ¬ Y ⊆ G.graphBall X ℓ) (hdiam : ∀ u ∈ Y, ∀ v ∈ Y, G.edist u v ≤ r) :
-    ((ℓ - r : ℕ) : ℕ∞) ≤ G.setEdist X Y := by
+    ((ℓ + 1 - r : ℕ) : ℕ∞) ≤ G.setEdist X Y := by
   obtain ⟨v_out, hv_mem, hv_notB⟩ := Finset.not_subset.mp hnot
   refine (le_setEdist_iff G X Y _).mpr fun x hx w hw => ?_
-  rcases lt_or_ge ℓ r with hrℓ | hrℓ
-  · simp [Nat.sub_eq_zero_of_le hrℓ.le]
-  · have hgt : (ℓ : ℕ∞) < G.edist x v_out := lt_of_not_ge fun hle =>
-      hv_notB ((mem_graphBall_iff G X ℓ v_out).mpr ⟨x, hx, hle⟩)
-    have hlt' := hgt.trans_le <|
-      G.edist_triangle.trans (add_le_add le_rfl (hdiam w hw v_out hv_mem))
-    cases hxw : G.edist x w with
-    | top => exact le_top
-    | coe m =>
-      rw [hxw] at hlt'
-      have hm : ℓ < m + r := by exact_mod_cast hlt'
-      exact_mod_cast (by omega : ℓ - r ≤ m)
+  have hgt : (ℓ : ℕ∞) < G.edist x v_out := lt_of_not_ge fun hle =>
+    hv_notB ((mem_graphBall_iff G X ℓ v_out).mpr ⟨x, hx, hle⟩)
+  have hlt' := hgt.trans_le <|
+    G.edist_triangle.trans (add_le_add le_rfl (hdiam w hw v_out hv_mem))
+  cases hxw : G.edist x w with
+  | top => exact le_top
+  | coe m =>
+    rw [hxw] at hlt'
+    have hm : ℓ < m + r := by exact_mod_cast hlt'
+    exact_mod_cast (by omega : ℓ + 1 - r ≤ m)
 
 theorem setEdist_eq_zero_of_not_disjoint (G : SimpleGraph V) {X Y : Finset V}
     (h : ¬ Disjoint X Y) :

@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Complexity.Classes.Time.AcceptCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount.PolyTime
@@ -11,6 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Inter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalTensor
 
 /-! Time intervals, tape blocks and schedules of a concrete choice-string run. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.HPVBlocks
 
@@ -291,13 +296,13 @@ private def walk : MultiTapePTM 1 Bool Bool where
 private def J₀ : Option (Fin 1) → ℤ := fun _ => 0
 
 /-- The start record: state `false`, offsets `0`, nothing emitted. -/
-private def c₀ : BlockControl 1 Bool 2 := (some false, fun _ => 0, .empty)
+private def c₀ : BlockControl 1 Bool 2 := ⟨some false, fun _ => 0, .empty⟩
 
 /-- After the coins `true, false`: state `true`; the input head at coordinate `1` (clamped at the
 right end cell of the one-symbol input), offset `1`; the work head at `2`, offset `0` in block
 `1`; and the emitted word `[true]`. -/
 private def c₁ : BlockControl 1 Bool 2 :=
-  (some true, fun head => match head with | none => 1 | some _ => 0, .accept)
+  ⟨some true, fun head => match head with | none => 1 | some _ => 0, .accept⟩
 
 /-- The work tape after the coins `true, false`: the middle block holds them. -/
 private def w₁ : Fin 1 → Fin 3 → ZMod 2 → Option Bool := fun _ d r =>
@@ -312,7 +317,11 @@ example : walk.LocalIntervalStep 2 [true] J₀ δ₁ c₀ (fun _ _ _ => none) [t
 
 -- A different leaving record (output track `other`) fails.
 example : ¬ walk.LocalIntervalStep 2 [true] J₀ δ₁ c₀ (fun _ _ _ => none) [true, false]
-    (some true, fun head => match head with | none => 1 | some _ => 0, .other) w₁ := by
+    ⟨some true, fun head => match head with | none => 1 | some _ => 0, .other⟩ w₁ := by
+  decide
+
+-- `BlockControl` has computable exposed `DecidableEq` and `Fintype`.
+example : c₀ ≠ c₁ ∧ Fintype.card (BlockControl 1 Bool 2) = 36 := by
   decide
 
 -- So the semantic interval step on the integer-indexed tapes holds.
@@ -444,12 +453,12 @@ private def J₀ : Option (Fin 1) → ℤ := fun _ => 0
 private def δ₁ : Option (Fin 1) → SignType := fun head => match head with | none => 0 | some _ => 1
 
 /-- The start record: state `false`, offsets `0`, nothing emitted. -/
-private def c₀ : BlockControl 1 Bool 2 := (some false, fun _ => 0, .empty)
+private def c₀ : BlockControl 1 Bool 2 := ⟨some false, fun _ => 0, .empty⟩
 
 /-- After the coins `true, false`: state `true`, the input head at offset `1`, the work head at
 offset `0` of block `1`, and output track `accept`. -/
 private def c₁ : BlockControl 1 Bool 2 :=
-  (some true, fun head => match head with | none => 1 | some _ => 0, .accept)
+  ⟨some true, fun head => match head with | none => 1 | some _ => 0, .accept⟩
 
 /-- The work tape after the coins `true, false`: the middle block holds them. -/
 private def w₁ : Fin 1 → Fin 3 → ZMod 2 → Option Bool := fun _ d r =>

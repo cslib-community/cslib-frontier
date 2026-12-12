@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Automata.Acceptors.Acceptor
 public import Cslib.Foundations.Semantics.LTS.Basic
+import Mathlib.Basic.Finite.Sum
+import Mathlib.Basic.Finite.Prod
 
 /-! # Multistack pushdown automata
 
@@ -33,7 +35,10 @@ The paper has a single initial state; we allow a set of initial states, as `NA` 
 - `MPDA.OpKind`, `MPDA.Op.kind`: the kind of a stack operation, forgetting the stack symbol.
 - `MPDA`: multistack pushdown automata.
 - `MPDA.Config`: configurations, consisting of a control state and the contents of all stacks.
-- `MPDA.configLTS`: the transition system on configurations.
+- `MPDA.configLTS`: the transition system on configurations, keeping stack operations.
+- `MPDA.inputLTS`: the transition system on configurations, projecting to input labels.
+- `MPDA.Transition`, `MPDA.FiniteTransitions`: transitions and finiteness of the transition
+  relation.
 - An `Acceptor` instance for acceptance by final state and empty stacks.
 - `MPDA.IsVisibly`: every transition on a letter performs the operation kind of that letter.
 
@@ -102,6 +107,40 @@ theorem Op.apply_push {i : Fin n} {γ : Γ} {σ σ' : Stacks n Γ} :
 @[simp]
 theorem Op.apply_pop {i : Fin n} {γ : Γ} {σ σ' : Stacks n Γ} :
     (Op.pop i γ).Apply σ σ' ↔ σ = Function.update σ' i (γ :: σ' i) := Iff.rfl
+
+/-! ### One stack -/
+
+/-- One stack with contents `s`. -/
+@[expose] def Stacks.single (s : List Γ) : Stacks 1 Γ := fun _ => s
+
+/-- A one-stack map equals `Stacks.single s` iff its stack `0` equals `s`. -/
+theorem Stacks.eq_single_iff {σ : Stacks 1 Γ} {s : List Γ} :
+    σ = Stacks.single s ↔ σ 0 = s :=
+  ⟨fun h => h ▸ rfl, fun h => funext fun i => by rw [Subsingleton.elim i 0]; exact h⟩
+
+/-- The empty one-stack map equals `Stacks.single []`. -/
+theorem Stacks.empty_eq_single : (Stacks.empty : Stacks 1 Γ) = Stacks.single [] :=
+  Stacks.eq_single_iff.mpr rfl
+
+/-- Pushing `γ` onto a one-stack map `Stacks.single s` yields `Stacks.single (γ :: s)`. -/
+theorem Op.apply_push_single {i : Fin 1} {γ : Γ} {s : List Γ} {σ : Stacks 1 Γ} :
+    (Op.push i γ).Apply (Stacks.single s) σ ↔ σ = Stacks.single (γ :: s) := by
+  obtain rfl : i = 0 := Subsingleton.elim i 0
+  rw [Op.apply_push, show Function.update (Stacks.single s) 0 (γ :: Stacks.single s 0) =
+    Stacks.single (γ :: s) from Stacks.eq_single_iff.mpr rfl]
+
+/-- Popping `γ` from a one-stack map `Stacks.single s` succeeds iff `s = γ :: t`, yielding
+`Stacks.single t`. -/
+theorem Op.apply_pop_single {i : Fin 1} {γ : Γ} {s : List Γ} {σ : Stacks 1 Γ} :
+    (Op.pop i γ).Apply (Stacks.single s) σ ↔ ∃ t, s = γ :: t ∧ σ = Stacks.single t := by
+  obtain rfl : i = 0 := Subsingleton.elim i 0
+  rw [Op.apply_pop]
+  constructor
+  · intro h
+    exact ⟨σ 0, congrFun h 0, Stacks.eq_single_iff.mpr rfl⟩
+  · rintro ⟨t, rfl, rfl⟩
+    exact ((Stacks.eq_single_iff (σ := Function.update (Stacks.single t) 0
+      (γ :: Stacks.single t 0))).mpr rfl).symm
 
 /-! ### Two stacks -/
 
@@ -188,6 +227,12 @@ theorem configLTS_tr {M : MPDA n State Symbol Γ} {c c' : Config n State Γ}
     M.configLTS.Tr c μ c' ↔ M.Tr c.state μ c'.state ∧ μ.2.Apply c.contents c'.contents :=
   Iff.rfl
 
+/-- Two MPDAs with the same underlying control `LTS` induce the same configuration `LTS`. -/
+theorem configLTS_eq_of_toLTS_eq {M₁ M₂ : MPDA n State Symbol Γ} (h : M₁.toLTS = M₂.toLTS) :
+    M₁.configLTS = M₂.configLTS := by
+  ext c μ c'
+  simp [configLTS_tr, h]
+
 /-- Every run on configurations projects to a run of the control. -/
 theorem configLTS_mTr_state {M : MPDA n State Symbol Γ} {c c' : Config n State Γ}
     {μs : List (Symbol × Op n Γ)} (h : M.configLTS.MTr c μs c') :
@@ -195,6 +240,80 @@ theorem configLTS_mTr_state {M : MPDA n State Symbol Γ} {c c' : Config n State 
   induction h with
   | refl => exact .refl
   | stepL htr _ ih => exact .stepL (configLTS_tr.mp htr).1 ih
+
+/-- The input-labelled transition system on configurations, forgetting the stack operation of each
+step. -/
+def inputLTS (M : MPDA n State Symbol Γ) : LTS (Config n State Γ) Symbol where
+  Tr c a c' := ∃ op, M.configLTS.Tr c (a, op) c'
+
+@[simp]
+theorem inputLTS_tr {M : MPDA n State Symbol Γ} {c c' : Config n State Γ} {a : Symbol} :
+    M.inputLTS.Tr c a c' ↔ ∃ op, M.configLTS.Tr c (a, op) c' :=
+  Iff.rfl
+
+/-- A multistep run of `M.inputLTS` along `xs` is a configuration run whose input projections are
+`xs`. -/
+theorem inputLTS_mTr_iff {M : MPDA n State Symbol Γ} {c c' : Config n State Γ}
+    {xs : List Symbol} :
+    M.inputLTS.MTr c xs c' ↔ ∃ μs : List (Symbol × Op n Γ),
+      μs.map Prod.fst = xs ∧ M.configLTS.MTr c μs c' := by
+  constructor
+  · intro h
+    induction h with
+    | refl => exact ⟨[], rfl, .refl⟩
+    | stepL htr _ ih =>
+      obtain ⟨op, htr⟩ := inputLTS_tr.mp htr
+      obtain ⟨μs, rfl, hrun⟩ := ih
+      exact ⟨(_, op) :: μs, rfl, .stepL htr hrun⟩
+  · rintro ⟨μs, rfl, hrun⟩
+    induction hrun with
+    | refl => exact .refl
+    | stepL htr _ ih => exact .stepL (inputLTS_tr.mpr ⟨_, htr⟩) ih
+
+/-- A single transition of an MPDA: source state, input symbol, stack operation and destination
+state. -/
+@[ext]
+structure Transition (n : ℕ) (State Symbol Γ : Type*) where
+  /-- The source control state. -/
+  src : State
+  /-- The input symbol label. -/
+  symbol : Symbol
+  /-- The stack operation performed. -/
+  op : Op n Γ
+  /-- The destination control state. -/
+  dst : State
+  deriving DecidableEq
+
+/-- An MPDA has finitely many transitions. This holds automatically when `State`, `Symbol` and `Γ`
+are finite, and still permits infinite alphabets when only finitely many transitions exist. -/
+@[expose] def FiniteTransitions (M : MPDA n State Symbol Γ) : Prop :=
+  Set.Finite {t : Transition n State Symbol Γ | M.Tr t.src (t.symbol, t.op) t.dst}
+
+/-- Finiteness of `MPDA.Op` when the stack alphabet is finite. -/
+instance [Finite Γ] : Finite (Op n Γ) := by
+  let f : Op n Γ → Unit ⊕ (Fin n × Γ) ⊕ (Fin n × Γ)
+    | .nop => .inl ()
+    | .push i γ => .inr (.inl (i, γ))
+    | .pop i γ => .inr (.inr (i, γ))
+  refine Finite.of_injective f fun x y h => ?_
+  cases x <;> cases y <;> simp [f] at h <;> simp [h]
+
+/-- Finiteness of `MPDA.Transition` when control states, symbols and stack symbols are finite. -/
+instance [Finite State] [Finite Symbol] [Finite Γ] : Finite (Transition n State Symbol Γ) := by
+  let f : Transition n State Symbol Γ → (State × Symbol) × (Op n Γ × State) :=
+    fun t => ((t.src, t.symbol), (t.op, t.dst))
+  refine Finite.of_injective f fun x y h => ?_
+  cases x
+  cases y
+  simp only [f, Prod.mk.injEq] at h
+  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := h
+  rfl
+
+/-- Every MPDA over finite control states, input alphabet and stack alphabet has finitely many
+transitions. -/
+theorem FiniteTransitions.of_finite [Finite State] [Finite Symbol] [Finite Γ]
+    (M : MPDA n State Symbol Γ) : M.FiniteTransitions :=
+  Set.toFinite _
 
 /-! ### Repeating a transition -/
 
@@ -305,6 +424,12 @@ with all stacks empty and ends in an accepting state with all stacks empty. -/
 instance : Acceptor (MPDA n State Symbol Γ) Symbol where
   Accepts M xs := ∃ s ∈ M.start, ∃ s' ∈ M.accept, ∃ μs : List (Symbol × Op n Γ),
     μs.map Prod.fst = xs ∧ M.configLTS.MTr ⟨s, Stacks.empty⟩ μs ⟨s', Stacks.empty⟩
+
+/-- Acceptance of an MPDA expressed directly as a multistep run of `M.inputLTS`. -/
+theorem accepts_iff_inputLTS {M : MPDA n State Symbol Γ} {xs : List Symbol} :
+    Acceptor.Accepts M xs ↔ ∃ s ∈ M.start, ∃ s' ∈ M.accept,
+      M.inputLTS.MTr ⟨s, Stacks.empty⟩ xs ⟨s', Stacks.empty⟩ := by
+  simp only [Acceptor.Accepts, inputLTS_mTr_iff]
 
 end MPDA
 

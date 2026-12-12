@@ -171,10 +171,12 @@ variable (b : ℕ) [NeZero b]
 
 /-- The control record of finite storage: its control, the offset of every head in its block,
 and its output track. -/
-@[expose] def LocalCfg.blockControl (l : LocalCfg k State) : BlockControl k State b :=
-  (l.state, fun head => match head with
+@[expose] def LocalCfg.blockControl (l : LocalCfg k State) : BlockControl k State b where
+  state := l.state
+  offsets
     | none => (((l.inputPos : ℤ) - 1 : ℤ) : ZMod b)
-    | some h => ((l.workTapePos h : ℤ) : ZMod b), l.track)
+    | some h => ((l.workTapePos h : ℤ) : ZMod b)
+  track := l.track
 
 /-- The block index of every head of finite storage. -/
 @[expose] def LocalCfg.blockIndex (l : LocalCfg k State) : Option (Fin k) → ℤ
@@ -191,10 +193,8 @@ variable {b} {input : List Bool} {l : LocalCfg k State} {c : Cfg k Bool State in
 omit [NeZero b] in
 theorem LocalCfg.Represents.blockControl (h : l.Represents c) :
     l.blockControl b = c.blockControl b := by
-  simp only [LocalCfg.blockControl, Cfg.blockControl, h.state, h.track, h.inputPos,
-    h.workTapePos]
-  congr 2 with head : 1
-  cases head <;> simp
+  refine BlockControl.ext h.state (funext fun head => ?_) h.track
+  cases head <;> simp [LocalCfg.blockControl, Cfg.blockControl, h.inputPos, h.workTapePos]
 
 omit [NeZero b] in
 theorem LocalCfg.Represents.blockIndex (h : l.Represents c) :

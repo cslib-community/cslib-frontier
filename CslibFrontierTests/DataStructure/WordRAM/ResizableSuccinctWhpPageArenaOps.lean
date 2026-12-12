@@ -302,7 +302,7 @@ private theorem extractPagePair_twoTailMem :
         job := .idle } := by
   let m1 := writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
     twoTailHeaderMem (4 * 32 * 1 + 1) 1
-  have hhdr : ∀ k < 14, twoTailMetaMem (testPgL.hdrBase + k) =
+  have hhdr : ∀ k < 13, twoTailMetaMem (testPgL.hdrBase + k) =
       twoTailHeaderMem (testPgL.hdrBase + k) := fun k hk =>
     twoTailMetaMem_eq_header (Or.inl ⟨Nat.le_add_right _ _, by omega⟩)
   have hm_eq : extractPagePair testPgL twoTailMem = extractPagePair testPgL twoTailMetaMem :=

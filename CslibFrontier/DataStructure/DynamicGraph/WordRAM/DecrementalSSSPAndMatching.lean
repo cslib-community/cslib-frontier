@@ -18,7 +18,7 @@ This umbrella module re-exports two deterministic dynamic graph data structures 
 `StateTransitionImpl.toStandard`):
 
 1. **Weighted Decremental Bounded-Distance SSSP (`evenShiloachImpl`):**
-   Following Even and Shiloach [EvenShiloach1981], maintains exact truncated shortest-path distances
+   Following Shiloach and Even [EvenShiloach1981], maintains exact truncated shortest-path distances
    `min (dist_G(source, v)) (capD + 1)` on a directed positively-weighted multigraph under
    initial edge loading (`loadEdge`, `finalize`) followed by arbitrary online `deleteEdge`,
    `increaseWeight`, and `queryDist` operations. Incoming and outgoing adjacency lists are stored
@@ -32,9 +32,9 @@ This umbrella module re-exports two deterministic dynamic graph data structures 
    * Space: `evenShiloachSpace n mCap = 13 * n + 6 * mCap + 1` words (independent of `capD`).
 
 2. **Fully Dynamic `(3/2)`-Approximate Matching (`neimanSolomonImpl`):**
-   Following Neiman and Solomon [NeimanSolomon2016] and Claude Berge's augmenting-path
-   characterization [Berge1957], maintains a valid matching `M` with no length-1 or length-3
-   augmenting paths (`2 * |M*| ≤ 3 * |M|` for every matching `M*` in `G`) under online
+   Following Neiman and Solomon [NeimanSolomon2016] and the Hopcroft–Karp short-augmenting-path
+   approximation bound [HopcroftKarp1973], maintains a valid matching `M` with no length-1 or
+   length-3 augmenting paths (`2 * |M*| ≤ 3 * |M|` for every matching `M*` in `G`) under online
    handle-addressed `insertEdge` and `deleteEdge` updates. Uses bounded free-vertex degree
    (`deg(f) ≤ 2 * Δ`) via pigeonhole surrogate swaps, reciprocal `freeNbrs` doubly-linked lists,
    and `[M_epoch / 2, 2 * M_epoch]` epoch rebuilding scanning the compact `activeEdges` array
@@ -63,8 +63,8 @@ This umbrella module re-exports two deterministic dynamic graph data structures 
   fixed-point uniqueness for exact truncated shortest-path distances.
 * `Cslib.DataStructure.DynamicGraph.evenShiloach_queryDist_worstCase`: worst-case `O(1)`
   (`≤ 12` instructions), memory-preserving, zero-potential-change query certificate.
-* `Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug`: Berge
-  length-5 augmenting-path `(3/2)`-approximation theorem.
+* `Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug`:
+  short-augmenting-path `(3/2)`-approximation theorem ([NeimanSolomon2016] §2, [HopcroftKarp1973]).
 * `Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase`,
   `Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase`: worst-case `O(1)`
   read-only query certificates for dynamic matching.
@@ -82,17 +82,18 @@ The implementation is factored into submodules under `DecrementalSSSPAndMatching
 * `NeimanSolomon/{Spec, Program, InitAndQueries, FreeToggleAndEpoch, SettleLow,
   SurrogateAndRebuild, InsertEdge, DeleteAndAssemble}`: dynamic matching public specification,
   Word-RAM program, DLL primitives, free-list toggling, epoch thresholds, low-degree settling,
-  surrogate swaps, shrink-rebuild, `insertEdge`, `deleteEdge`, Berge `(3/2)`-approximation
-  theorem, and assembled `neimanSolomonImpl` / native result recoding / worst-case query
-  certificates.
+  surrogate swaps, shrink-rebuild, `insertEdge`, `deleteEdge`, short-augmenting-path
+  `(3/2)`-approximation theorem, and assembled `neimanSolomonImpl` / native result recoding /
+  worst-case query certificates.
 
 ## References
 
-* [C. Berge, *Two theorems in graph theory*][Berge1957]
 * [E. W. Dijkstra, *A note on two problems in connexion with graphs*][Dijkstra1959]
-* [S. Even and Y. Shiloach, *An On-Line Edge-Deletion Problem*][EvenShiloach1981]
+* [Y. Shiloach and S. Even, *An On-Line Edge-Deletion Problem*][EvenShiloach1981]
 * [M. L. Fredman and R. E. Tarjan, *Fibonacci heaps and their uses in improved network
   optimization algorithms*][FredmanTarjan1987]
+* [J. E. Hopcroft and R. M. Karp, *An `n^{5/2}` Algorithm for Maximum Matchings in Bipartite
+  Graphs*][HopcroftKarp1973]
 * [O. Neiman and S. Solomon, *Simple Deterministic Algorithms for Fully Dynamic Maximal
   Matching*][NeimanSolomon2016]
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to Algorithms*][CLRS2009]

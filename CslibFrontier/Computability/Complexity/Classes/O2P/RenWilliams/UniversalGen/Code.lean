@@ -55,8 +55,7 @@ generator for Ren–Williams, proves its cubic size bound and well-formedness
 
 Well-formedness (`Program.IsCodeFrom`) is proved compositionally block by block using
 `Program.isCodeFrom_append` and constant-length `flatMap` induction (`isCodeFrom_flatMap_range`),
-keeping the indexed lookup lemmas private and shared with `UniversalGen.Completeness` via
-`import all`.
+exposing the indexed gate-lookup lemmas needed by `UniversalGen.Completeness`.
 -/
 
 public section
@@ -233,9 +232,8 @@ section Lengths
 
 variable (n N : ℕ)
 
-private theorem rwSlotBitBase_zero : rwSlotBitBase n 0 = 0 := rfl
-
-private theorem rwSlotBitBase_left (t : ℕ) :
+/-- Bit offset of the left-argument wire-pointer slot for simulated gate `t`. -/
+theorem rwSlotBitBase_left (t : ℕ) :
     rwSlotBitBase n (1 + 2 * t) = n + t * (3 + 2 * n) + 3 := by
   unfold rwSlotBitBase
   have hne : 1 + 2 * t ≠ 0 := by omega
@@ -245,7 +243,8 @@ private theorem rwSlotBitBase_left (t : ℕ) :
   dsimp only
   rw [ite_eq_left hmod, hdiv]
 
-private theorem rwSlotBitBase_right (t : ℕ) :
+/-- Bit offset of the right-argument wire-pointer slot for simulated gate `t`. -/
+theorem rwSlotBitBase_right (t : ℕ) :
     rwSlotBitBase n (2 + 2 * t) = n + t * (3 + 2 * n) + 3 + n := by
   unfold rwSlotBitBase
   have hne : 2 + 2 * t ≠ 0 := by omega
@@ -262,9 +261,6 @@ private theorem length_rwEqGates (start base u : ℕ) :
 private theorem length_rwSelectGates (idx slot limit start : ℕ) :
     (rwSelectGates n N idx slot limit start).length = 2 * rwNumWires n N := by
   simp [rwSelectGates, List.length_flatMap, List.map_const', List.sum_replicate, Nat.mul_comm]
-
-private theorem length_rwMuxGates (start sel lo hi : ℕ) :
-    (rwMuxGates start sel lo hi).length = 4 := rfl
 
 private theorem length_rwOpGates (start op0 op1 op2 valA valB : ℕ) :
     (rwOpGates start op0 op1 op2 valA valB).length = 15 := rfl
@@ -351,15 +347,18 @@ section Lookup
 
 variable (n N : ℕ)
 
-private theorem rwGenCode_getElem?_const0 :
+/-- Gate `0` of `rwGenCode` is the constant-`false` gate. -/
+theorem rwGenCode_getElem?_const0 :
     (rwGenCode n N).1[0]? = some (Op.const false, []) := by
   simp [rwGenCode, rwConstBlock]
 
-private theorem rwGenCode_getElem?_const1 :
+/-- Gate `1` of `rwGenCode` is the constant-`true` gate. -/
+theorem rwGenCode_getElem?_const1 :
     (rwGenCode n N).1[1]? = some (Op.const true, []) := by
   simp [rwGenCode, rwConstBlock]
 
-private theorem rwGenCode_getElem?_neg (i : ℕ) (hi : i < N) :
+/-- Gate `2 + i` (`i < N`) of `rwGenCode` negates input wire `i`. -/
+theorem rwGenCode_getElem?_neg (i : ℕ) (hi : i < N) :
     (rwGenCode n N).1[2 + i]? = some (Op.not, [i]) := by
   unfold rwGenCode
   have h1 : 2 + i < (rwConstBlock ++ rwNegBlock N ++ rwEqBlock n N).length := by
@@ -372,7 +371,8 @@ private theorem rwGenCode_getElem?_neg (i : ℕ) (hi : i < N) :
     List.getElem?_append_right (by simp [rwConstBlock])]
   simp [rwConstBlock, rwNegBlock, hi]
 
-private theorem rwGenCode_getElem?_eq (slot u r : ℕ)
+/-- Gate lookup inside the equality-comparator block `rwEqBlock` of `rwGenCode`. -/
+theorem rwGenCode_getElem?_eq (slot u r : ℕ)
     (hslot : slot < rwNumEqSlots n N) (hu : u < rwNumWires n N) (hr : r < n) :
     (rwGenCode n N).1[2 + N + (slot * rwNumWires n N + u) * n + r]? =
       some (Op.and, [if r = 0 then rwConstTrue N
@@ -446,7 +446,8 @@ private theorem rwGenCode_getElem?_eval (idx rem : ℕ)
     (fun _ _ => length_rwIdxGates n N _) (by simpa using hidx) hrem]
   simp
 
-private theorem rwSelectGates_getElem?_even (idx slot limit start u : ℕ)
+/-- Even gate lookup in the one-hot wire selector `rwSelectGates`. -/
+theorem rwSelectGates_getElem?_even (idx slot limit start u : ℕ)
     (hu : u < rwNumWires n N) :
     (rwSelectGates n N idx slot limit start)[2 * u]? =
       some (Op.and, [rwEqWire n N slot u,
@@ -457,7 +458,8 @@ private theorem rwSelectGates_getElem?_even (idx slot limit start u : ℕ)
     (by simpa using hu) (by omega)]
   simp
 
-private theorem rwSelectGates_getElem?_odd (idx slot limit start u : ℕ)
+/-- Odd gate lookup in the one-hot wire selector `rwSelectGates`. -/
+theorem rwSelectGates_getElem?_odd (idx slot limit start u : ℕ)
     (hu : u < rwNumWires n N) :
     (rwSelectGates n N idx slot limit start)[2 * u + 1]? =
       some (Op.or, [if u = 0 then rwConstFalse N else start + 2 * (u - 1) + 1,
@@ -468,7 +470,8 @@ private theorem rwSelectGates_getElem?_odd (idx slot limit start u : ℕ)
     (by simpa using hu) (by omega)]
   simp
 
-private theorem rwGenCode_getElem?_idxInput (idx u : ℕ) (hidx : idx < 2 * N) (hu : u < n) :
+/-- Input-bit constant gate lookup in `rwGenCode` for input assignment `idx` and bit `u < n`. -/
+theorem rwGenCode_getElem?_idxInput (idx u : ℕ) (hidx : idx < 2 * N) (hu : u < n) :
     (rwGenCode n N).1[rwIdxStart n N idx - N + u]? = some (Op.const (idx.testBit u), []) := by
   have hrem : u < rwIdxBlockLen n N := by
     unfold rwIdxBlockLen
@@ -485,7 +488,8 @@ private theorem rwGenCode_getElem?_idxInput (idx u : ℕ) (hidx : idx < 2 * N) (
   rw [List.getElem?_append_left hlt1, List.getElem?_append_left (hlen_i.symm ▸ hu)]
   simp [hu]
 
-private theorem rwGenCode_getElem?_simGate (idx t off : ℕ) (hidx : idx < 2 * N)
+/-- Gate lookup inside simulated gate block `t` of `rwGenCode` for input assignment `idx`. -/
+theorem rwGenCode_getElem?_simGate (idx t off : ℕ) (hidx : idx < 2 * N)
     (ht : t < rwGateBudget n N) (hoff : off < rwGateBlockLen n N) :
     (rwGenCode n N).1[rwIdxStart n N idx + n + t * rwGateBlockLen n N - N + off]? =
       (rwSimGateGates n N idx t)[off]? := by
@@ -523,7 +527,8 @@ private theorem rwGenCode_getElem?_simGate (idx t off : ℕ) (hidx : idx < 2 * N
       (fun _ _ => length_rwSimGateGates n N idx _) (by simpa using ht) hoff]
   simp
 
-private theorem rwGenCode_getElem?_outSelect (idx off : ℕ) (hidx : idx < 2 * N)
+/-- Gate lookup inside the output-wire selector block of `rwGenCode`. -/
+theorem rwGenCode_getElem?_outSelect (idx off : ℕ) (hidx : idx < 2 * N)
     (hoff : off < 2 * rwNumWires n N) :
     (rwGenCode n N).1[
         rwIdxStart n N idx + n + rwGateBudget n N * rwGateBlockLen n N - N + off]? =
@@ -555,7 +560,8 @@ private theorem rwGenCode_getElem?_outSelect (idx off : ℕ) (hidx : idx < 2 * N
     omega
   rw [List.getElem?_append_right hge_is, List.length_append, hlen_i, hlen_s, hsub]
 
-private theorem rwSimGateGates_getElem?_selA (idx t off : ℕ) (hoff : off < 2 * rwNumWires n N) :
+/-- Gate lookup inside the first argument selector of `rwSimGateGates`. -/
+theorem rwSimGateGates_getElem?_selA (idx t off : ℕ) (hoff : off < 2 * rwNumWires n N) :
     (rwSimGateGates n N idx t)[off]? =
       (rwSelectGates n N idx (1 + 2 * t) (n + t)
         (rwIdxStart n N idx + n + t * rwGateBlockLen n N))[off]? := by
@@ -569,7 +575,8 @@ private theorem rwSimGateGates_getElem?_selA (idx t off : ℕ) (hoff : off < 2 *
   rw [List.getElem?_append_left h12,
     List.getElem?_append_left ((length_rwSelectGates n N idx (1 + 2 * t) (n + t) st).symm ▸ hoff)]
 
-private theorem rwSimGateGates_getElem?_selB (idx t off : ℕ) (hoff : off < 2 * rwNumWires n N) :
+/-- Gate lookup inside the second argument selector of `rwSimGateGates`. -/
+theorem rwSimGateGates_getElem?_selB (idx t off : ℕ) (hoff : off < 2 * rwNumWires n N) :
     (rwSimGateGates n N idx t)[2 * rwNumWires n N + off]? =
       (rwSelectGates n N idx (2 + 2 * t) (n + t)
         (rwIdxStart n N idx + n + t * rwGateBlockLen n N + 2 * rwNumWires n N))[off]? := by
@@ -586,7 +593,8 @@ private theorem rwSimGateGates_getElem?_selB (idx t off : ℕ) (hoff : off < 2 *
   have hsub : 2 * rwNumWires n N + off - 2 * rwNumWires n N = off := by omega
   rw [List.getElem?_append_left h12, List.getElem?_append_right hge1, length_rwSelectGates, hsub]
 
-private theorem rwSimGateGates_getElem?_op (idx t k : ℕ) :
+/-- Gate lookup inside the opcode evaluator of `rwSimGateGates`. -/
+theorem rwSimGateGates_getElem?_op (idx t k : ℕ) :
     (rwSimGateGates n N idx t)[4 * rwNumWires n N + k]? =
       (rwOpGates (rwIdxStart n N idx + n + t * rwGateBlockLen n N + 4 * rwNumWires n N)
         (n + t * (3 + 2 * n)) (n + t * (3 + 2 * n) + 1) (n + t * (3 + 2 * n) + 2)
@@ -612,7 +620,8 @@ end Lookup
 
 /-! ### 3. Compositional well-formedness (`isSome_ofCode_rwGenCode`) and `rwGenCircuit` -/
 
-private theorem rwSlotBitBase_add_le {n : ℕ} (hn : 6 ≤ n) {slot : ℕ}
+/-- Every equality-comparator pointer slot lies inside the `2 ^ (n - 1)` input bits. -/
+theorem rwSlotBitBase_add_le {n : ℕ} (hn : 6 ≤ n) {slot : ℕ}
     (hslot : slot < rwNumEqSlots n (2 ^ (n - 1))) :
     rwSlotBitBase n slot + n ≤ 2 ^ (n - 1) := by
   have hbud := rwCompactBudgetLe hn
@@ -759,7 +768,7 @@ private theorem isCodeFrom_rwOpGates {N k start op0 op1 op2 valA valB : ℕ}
         (isCodeFrom_cons_bin rfl (by omega) (by omega) (Program.isCodeFrom_nil _)))
   refine ⟨⟨⟨hhead, ?_⟩, ?_⟩, ?_⟩ <;>
     · refine isCodeFrom_rwMuxGates ?_ (by omega) (by omega) (by omega)
-      simp only [List.length_append, List.length_cons, List.length_nil, length_rwMuxGates]
+      simp only [rwMuxGates, List.length_append, List.length_cons, List.length_nil]
       omega
 
 private theorem isCodeFrom_rwSimGateGates {n : ℕ} (hn : 6 ≤ n) (idx t k : ℕ)

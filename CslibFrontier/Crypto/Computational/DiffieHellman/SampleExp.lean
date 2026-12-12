@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -35,6 +36,8 @@ nested binds, the shape their clients use.
   draws, with loss at most `3 / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_iid_sampleExp_le`: the same for `m` draws,
   as a tuple `PMF.iid`, with loss at most `m / 2 ^ n`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_replicate_sampleExp`: sampling `t` exponents via
+  `F.sampleExp (n + t) d` is within statistical distance `1 / 2 ^ n` of uniform canonical residues.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_of_eq_of_ne`: two `ZMod q`-indexed
   game families agreeing off a single bad point have advantage at most `q⁻¹ + 1 / 2 ^ n` under
   `sampleExp`.
@@ -140,6 +143,19 @@ theorem advantage_bind_iid_sampleExp_le (n : ℕ) (d : F.Desc) (m : ℕ)
   rw [PMF.piFin_const, PMF.piFin_const, PMF.iid_map, PMF.bind_map, ← ENNReal.coe_natCast,
     ← ENNReal.coe_mul, mul_one_div] at h
   exact ENNReal.coe_le_coe.1 h
+
+/-- Sampling `t` independent exponents via `F.sampleExp (n + t) d` is within statistical distance
+`1 / 2 ^ n` of the canonical representatives of a uniform vector in `Fin t → ZMod (F.order d)`. -/
+theorem closeTo_replicate_sampleExp (n t : ℕ) (d : F.Desc) :
+    CloseTo
+      (ProbComp.eval (OracleComp.replicate t (F.sampleExp (n + t) d)))
+      ((PMF.uniformOfFintype (Fin t → ZMod (F.order d))).map fun σ =>
+        List.ofFn fun j => (σ j).val)
+      (1 / 2 ^ n : ℝ≥0) := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  simpa only [sampleExp, Turing.MultiTapeTM.encNat_apply, Nat.size_eq_bits_len,
+    ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
+    ENNReal.coe_ofNat] using (ProbComp.closeTo_replicate_sampleModNat_add_size t n (F.order d)).symm
 
 /-- Two `ZMod (F.order d)`-indexed game families that agree outside a single point `x₀` have
 `Game.advantage` at most `(F.order d)⁻¹ + 1 / 2 ^ n` under `F.sampleExp n d`. -/
