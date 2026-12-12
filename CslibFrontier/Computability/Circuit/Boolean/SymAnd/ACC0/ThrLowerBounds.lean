@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Conditional `ACC⁰ ∘ THR` circuit lower-bound transfers from `HasFastAccThrSAT`
@@ -34,22 +33,26 @@ faster-than-brute-force satisfiability algorithm `∀ m ≥ 2, ∀ d, HasFastAcc
 `CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold` and
 `CslibFrontier.Computability.Circuit.Boolean.ACC0.ThresholdClass`.
 
-These are intermediate conditional steps toward [Williams2014Thr], Theorems 1.2–1.3 and
-[MurrayWilliams2018], Theorem 1.3 (open under #13025 and #889): the unconditional deterministic
+These are intermediate conditional steps toward [Williams2014Thr], Theorem 1.3 and
+[MurrayWilliams2018], Theorem 1.3, plus a conditional quasipolynomial-size `E ^ NP` transfer after
+[Williams2014], Section 5 (open under #13025 and #889): the unconditional deterministic
 `ACC⁰[m] ∘ THR`-SAT algorithm discharging `HasFastAccThrSAT` remains open under #13025.
 
-1. **Root-exponential and `NEXP` transfers
-   (`not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT`,
-   `not_forall_NEXP_mem_ACC0Thr_of_accThrSAT`)**: combining the unconditional polynomial padding
-   transfer `NEXP_subset_ACC0Thr_of_NTIME_two_pow_nthRoot_subset_ACC0Thr`, `ACC0Thr ⊆ P/poly`,
+1. **`NEXP` and root-exponential `NTIME` transfers
+   (`not_forall_NEXP_mem_ACC0Thr_of_accThrSAT`,
+   `not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT`)**: combining `ACC0Thr ⊆ P/poly`,
    the Impagliazzo–Kabanets–Wigderson easy-witness lemma
    (`EasyWitness.succinctWitness_of_NEXP_subset_PPoly`), and the non-composing hard-formula
-   transfer `exists_hard_formula_deMorgan_of_accThrSAT` yields
-   `NTIME(2 ^ Nat.nthRoot t n) ⊄ ACC⁰ ∘ THR` for every `t ≥ 1` and `NEXP ⊄ ACC⁰ ∘ THR`.
+   transfer `exists_hard_formula_deMorgan_of_accThrSAT` yields `NEXP ⊄ ACC⁰ ∘ THR`, and applying
+   the unconditional polynomial padding transfer
+   `NEXP_subset_ACC0Thr_of_NTIME_two_pow_nthRoot_subset_ACC0Thr` immediately yields
+   `NTIME(2 ^ Nat.nthRoot t n) ⊄ ACC⁰ ∘ THR` for every `t ≥ 1`. Note that [Williams2014Thr],
+   Theorem 1.3 rules out quasipolynomial-size `ACC⁰ ∘ THR` circuits for `NEXP`, whereas these two
+   theorems prove polynomial-size (`ACC0Thr`) conditional steps.
 2. **`NQuasiP` quasipolynomial transfer (`not_forall_NQuasiP_quasiPoly_ACC0Thr_of_accThrSAT`,
    `not_forall_NQuasiP_mem_ACC0Thr_of_accThrSAT`)**: simulating real-weight `ACC⁰[m] ∘ THR`
    circuits of size `2 ^ (c (log₂ n + 1) ^ κ)` by De Morgan circuits of size
-   `2 ^ ((3 c + 2 m + 31) (log₂ n + 1) ^ (κ + 1))` via
+   `2 ^ ((3 c + 2 m + 18) (log₂ n + 1) ^ (κ + 1))` via
    `RealAccThrCircuit.exists_deMorgan_simulation` plugs directly into
    `EasyWitness.QuasiPoly.subexpWitness_of_NQuasiP_subset_SIZE`, mirroring
    `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0` (conditional step
@@ -59,13 +62,13 @@ These are intermediate conditional steps toward [Williams2014Thr], Theorems 1.2�
    `R.witnessLanguage ∈ E ^ NP` via `RealAccThrCircuit.substitute` and simulating via
    `RealAccThrCircuit.exists_deMorgan_simulation` produces a quasipolynomial-size De Morgan
    witness for `R.formula x`, contradicting `exists_hard_formula_deMorgan_of_accThrSAT`
-   (conditional quasipolynomial-size step toward [Williams2014Thr], Theorems 1.2–1.3; does not
-   state the fixed-`(d, m)` exponential `2 ^ (n ^ ε)` size-depth tradeoff of Theorem 1.2).
+   (conditional quasipolynomial-size `E ^ NP` transfer after [Williams2014], Section 5 and
+   [Williams2014Thr], Theorem 1.3; open under #13025).
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.SymAnd.not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT`
 * `Cslib.Circuits.Boolean.SymAnd.not_forall_NEXP_mem_ACC0Thr_of_accThrSAT`
+* `Cslib.Circuits.Boolean.SymAnd.not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT`
 * `Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_quasiPoly_ACC0Thr_of_accThrSAT`
 * `Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_mem_ACC0Thr_of_accThrSAT`
 * `Cslib.Circuits.Boolean.SymAnd.not_forall_ENP_mem_QuasiACC0Thr_of_accThrSAT`
@@ -73,9 +76,11 @@ These are intermediate conditional steps toward [Williams2014Thr], Theorems 1.2�
 ## References
 
 * [R. R. Williams, *New Algorithms and Lower Bounds for Circuits With Linear Threshold Gates*,
-  Theorems 1.2 and 1.3][Williams2014Thr]
+  Theorem 1.3][Williams2014Thr]
 * [C. D. Murray, R. R. Williams, *Circuit lower bounds for nondeterministic quasi-polytime: an
   easy witness lemma for NP and NQP*, Theorem 1.3][MurrayWilliams2018]
+* [R. Williams, *Nonuniform ACC Circuit Lower Bounds*, July 31, 2012 version, Section 5]
+  [Williams2014]
 * [R. Impagliazzo, V. Kabanets, A. Wigderson, *In search of an easy witness: exponential time vs.
   probabilistic polynomial time*][ImpagliazzoKabanetsWigderson2002]
 -/
@@ -87,7 +92,7 @@ namespace Cslib.Circuits.Boolean.SymAnd
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInPolyTime
   Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL Filter
 
-/-! ### 1. Root-exponential `NTIME` and `NEXP` lower-bound transfers -/
+/-! ### 1. `NEXP` and root-exponential `NTIME` lower-bound transfers -/
 
 /-- Convert `C.eval m x 0 = f x` to `C.eval m x = single f x`. -/
 private theorem eval_eq_single_of_zero {n m : ℕ} {C : RealAccThrCircuit n 1}
@@ -95,16 +100,14 @@ private theorem eval_eq_single_of_zero {n m : ℕ} {C : RealAccThrCircuit n 1}
     ∀ x : BitString n, C.eval m x = single f x := fun x => funext fun o => by
   rw [Subsingleton.elim o 0, h x, single_apply]
 
-/-- **Conditional root-exponential `NTIME` lower-bound transfer against `ACC⁰ ∘ THR`**
-(conditional step toward [Williams2014Thr], Theorem 1.3; open under #13025): assuming
-`HasFastAccThrSAT m d` for all `m ≥ 2` and `d`, for every `t ≥ 1` some language in
-`NTIME(2 ^ Nat.nthRoot t n)` is not in polynomial-size `ACC⁰ ∘ THR`. -/
-theorem not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT
-    (hSAT : ∀ m ≥ 2, ∀ d, HasFastAccThrSAT m d) {t : ℕ} (ht : 1 ≤ t) :
-    ¬ ∀ L : Language Bool,
-      (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ ACC0Thr := by
-  intro hall'
-  have hall := NEXP_subset_ACC0Thr_of_NTIME_two_pow_nthRoot_subset_ACC0Thr ht hall'
+/-- **Conditional `NEXP ⊄ ACC⁰ ∘ THR` transfer** (polynomial-size conditional step toward
+[Williams2014Thr], Theorem 1.3, which rules out quasipolynomial-size `ACC⁰ ∘ THR` circuits for
+`NEXP`; open under #13025): assuming `HasFastAccThrSAT m d` for all `m ≥ 2` and `d`, some language
+in `NEXP` is not in polynomial-size `ACC⁰ ∘ THR`. -/
+theorem not_forall_NEXP_mem_ACC0Thr_of_accThrSAT
+    (hSAT : ∀ m ≥ 2, ∀ d, HasFastAccThrSAT m d) :
+    ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ ACC0Thr := by
+  intro hall
   obtain ⟨m, hm, d, sE, hsE, hEval⟩ := mem_ACC0Thr_iff.1
     (hall circuitEvalLanguage (EXP_subset_NEXP (P_subset_EXP circuitEvalLanguage_mem_P)))
   obtain ⟨r, H, R, hr, -, hhard⟩ := exists_hard_formula_deMorgan_of_accThrSAT (hSAT m hm (d + 3))
@@ -119,90 +122,58 @@ theorem not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT
   have hfalse := hno C (by rw [one_mul]; exact hCs.trans (hN₀ _ hx))
   exact Bool.noConfusion (hCsat.symm.trans hfalse)
 
-/-- **Conditional `NEXP ⊄ ACC⁰ ∘ THR` transfer** (conditional step toward [Williams2014Thr],
-Theorem 1.3; open under #13025): assuming `HasFastAccThrSAT m d` for all `m ≥ 2` and `d`, some
-language in `NEXP` is not in polynomial-size `ACC⁰ ∘ THR`. -/
-theorem not_forall_NEXP_mem_ACC0Thr_of_accThrSAT
-    (hSAT : ∀ m ≥ 2, ∀ d, HasFastAccThrSAT m d) :
-    ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ ACC0Thr := by
-  have hroot1 : (fun n : ℕ => Nat.nthRoot 1 n) = id := funext fun n => by
-    have h1 := Nat.pow_nthRoot_le (n := 1) (a := n) (Or.inl one_ne_zero)
-    have h2 := Nat.lt_pow_nthRoot_add_one one_ne_zero n
-    simp only [pow_one, id_eq] at h1 h2 ⊢
-    omega
-  intro h
-  refine not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT hSAT le_rfl fun L hL => ?_
-  have hL' : (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ n) := by
-    simpa only [show (fun n => 2 ^ Nat.nthRoot 1 n) = (fun n => 2 ^ n) from
-      funext fun n => by rw [congrFun hroot1 n, id_eq]] using hL
-  exact h L (NTIME_two_pow_subset_NEXP (h := fun n => n) (by fun_prop) hL')
+/-- **Conditional root-exponential `NTIME` lower-bound transfer against `ACC⁰ ∘ THR`**
+(polynomial-size conditional step toward [Williams2014Thr], Theorem 1.3, which rules out
+quasipolynomial-size `ACC⁰ ∘ THR` circuits for `NEXP`; open under #13025): assuming
+`HasFastAccThrSAT m d` for all `m ≥ 2` and `d`, for every `t ≥ 1` some language in
+`NTIME(2 ^ Nat.nthRoot t n)` is not in polynomial-size `ACC⁰ ∘ THR`. -/
+theorem not_forall_NTIME_two_pow_nthRoot_mem_ACC0Thr_of_accThrSAT
+    (hSAT : ∀ m ≥ 2, ∀ d, HasFastAccThrSAT m d) {t : ℕ} (ht : 1 ≤ t) :
+    ¬ ∀ L : Language Bool,
+      (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ Nat.nthRoot t n) → L ∈ ACC0Thr :=
+  fun hall => not_forall_NEXP_mem_ACC0Thr_of_accThrSAT hSAT
+    (NEXP_subset_ACC0Thr_of_NTIME_two_pow_nthRoot_subset_ACC0Thr ht hall)
 
 /-! ### 2. `NQuasiP` quasipolynomial lower-bound transfer -/
 
 /-- The size of the De Morgan simulation of a `RealAccThrCircuit` of size at most
-`2 ^ (c (log₂ n + 1) ^ κ)` is at most `2 ^ ((3 c + 2 m + 31) (log₂ n + 1) ^ (κ + 1))`. -/
+`2 ^ (c (log₂ n + 1) ^ κ)` is at most `2 ^ ((3 c + 2 m + 18) (log₂ n + 1) ^ (κ + 1))`. -/
 private theorem realAccThr_deMorgan_size_le {n S c κ m : ℕ}
     (hS : S ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ κ)) :
     S * (3430 * (n + 1) ^ 3 * (Nat.log 2 (n + 2) + 1) ^ 2) +
       S * (70 * (max m 1 * S + 1) ^ 2) ≤
-      2 ^ ((3 * c + 2 * m + 31) * (Nat.log 2 n + 1) ^ (κ + 1)) := by
-  have hu : 1 ≤ Nat.log 2 n + 1 := Nat.le_add_left 1 _
-  have hn1 : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by norm_num) n
-  have hlog : Nat.log 2 (n + 2) + 1 ≤ 2 ^ (Nat.log 2 n + 1) :=
-    (Nat.add_le_add_right (log_add_two_le n) 1).trans
-      ((Nat.succ_le_of_lt (Nat.lt_two_pow_self (n := Nat.log 2 n + 1))).trans (by omega))
-  have h1 : Nat.log 2 n + 1 ≤ (Nat.log 2 n + 1) ^ (κ + 1) := Nat.le_self_pow (by omega) _
-  have h2 : (Nat.log 2 n + 1) ^ κ ≤ (Nat.log 2 n + 1) ^ (κ + 1) :=
-    Nat.pow_le_pow_right hu (Nat.le_succ _)
-  have h3 : 1 ≤ (Nat.log 2 n + 1) ^ (κ + 1) := Nat.one_le_pow _ _ hu
-  generalize Nat.log 2 n + 1 = u at hS hn1 hlog h1 h2 h3 ⊢
-  have hm : max m 1 ≤ 2 ^ m := max_le Nat.lt_two_pow_self.le Nat.one_le_two_pow
-  have hterm1 : S * (3430 * (n + 1) ^ 3 * (Nat.log 2 (n + 2) + 1) ^ 2) ≤
-      2 ^ (c * u ^ κ + 5 * u + 12) := by
-    calc S * (3430 * (n + 1) ^ 3 * (Nat.log 2 (n + 2) + 1) ^ 2)
-        ≤ 2 ^ (c * u ^ κ) * (2 ^ 12 * (2 ^ u) ^ 3 * (2 ^ u) ^ 2) :=
-          Nat.mul_le_mul hS (Nat.mul_le_mul (Nat.mul_le_mul (by norm_num)
-            (Nat.pow_le_pow_left hn1 3)) (Nat.pow_le_pow_left hlog 2))
-      _ = 2 ^ (c * u ^ κ + 5 * u + 12) := by
-          simp only [← pow_mul, ← pow_add]
-          congr 1
-          ring
+      2 ^ ((3 * c + 2 * m + 18) * (Nat.log 2 n + 1) ^ (κ + 1)) := by
+  set u := Nat.log 2 n + 1
+  have hu : 1 ≤ u := Nat.le_add_left 1 _
+  have hn1 : n + 1 ≤ 2 ^ u := Nat.lt_pow_succ_log_self (by norm_num) n
+  have hlog : Nat.log 2 (n + 2) + 1 ≤ 2 ^ u :=
+    (Nat.add_le_add_right (log_add_two_le n) 1).trans Nat.lt_two_pow_self
+  have h1 : u ≤ u ^ (κ + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) u
+  have h2 : u ^ κ ≤ u ^ (κ + 1) := Nat.pow_le_pow_right hu (Nat.le_succ _)
+  have h3 : 1 ≤ u ^ (κ + 1) := Nat.one_le_pow _ _ hu
   have hbase : max m 1 * S + 1 ≤ 2 ^ (m + c * u ^ κ + 1) := by
-    have h := Nat.mul_le_mul hm hS
-    rw [← pow_add] at h
-    rw [pow_succ]
+    have hm : max m 1 ≤ 2 ^ m := max_le Nat.lt_two_pow_self.le Nat.one_le_two_pow
+    have := (Nat.mul_le_mul hm hS).trans_eq (pow_add 2 _ _).symm
     have := Nat.one_le_two_pow (n := m + c * u ^ κ)
+    rw [pow_succ]
     omega
-  have hterm2 : S * (70 * (max m 1 * S + 1) ^ 2) ≤ 2 ^ (3 * c * u ^ κ + 2 * m + 9) := by
-    calc S * (70 * (max m 1 * S + 1) ^ 2)
-        ≤ 2 ^ (c * u ^ κ) * (2 ^ 7 * (2 ^ (m + c * u ^ κ + 1)) ^ 2) :=
-          Nat.mul_le_mul hS (Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left hbase 2))
-      _ = 2 ^ (3 * c * u ^ κ + 2 * m + 9) := by
-          simp only [← pow_mul, ← pow_add]
-          congr 1
-          ring
-  have hE1 : c * u ^ κ + 5 * u + 12 + 1 ≤ (3 * c + 2 * m + 31) * u ^ (κ + 1) := by
-    have := Nat.mul_le_mul_left c h2
-    have e : (3 * c + 2 * m + 31) * u ^ (κ + 1) =
-        3 * (c * u ^ (κ + 1)) + 2 * (m * u ^ (κ + 1)) + 31 * u ^ (κ + 1) := by ring
-    omega
-  have hE2 : 3 * c * u ^ κ + 2 * m + 9 + 1 ≤ (3 * c + 2 * m + 31) * u ^ (κ + 1) := by
-    have := Nat.mul_le_mul_left c h2
-    have hm' := Nat.mul_le_mul_left m h3
-    rw [Nat.mul_one] at hm'
-    have hmul : 3 * c * u ^ κ = 3 * (c * u ^ κ) := by ring
-    have e : (3 * c + 2 * m + 31) * u ^ (κ + 1) =
-        3 * (c * u ^ (κ + 1)) + 2 * (m * u ^ (κ + 1)) + 31 * u ^ (κ + 1) := by ring
-    omega
-  set E := (3 * c + 2 * m + 31) * u ^ (κ + 1)
-  have hE_pos : 1 ≤ E := by omega
-  have h1' : S * (3430 * (n + 1) ^ 3 * (Nat.log 2 (n + 2) + 1) ^ 2) ≤ 2 ^ (E - 1) :=
-    hterm1.trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-  have h2' : S * (70 * (max m 1 * S + 1) ^ 2) ≤ 2 ^ (E - 1) :=
-    hterm2.trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-  have hpow : 2 ^ (E - 1) + 2 ^ (E - 1) = 2 ^ E := by
-    rw [← two_mul, ← pow_succ', Nat.sub_add_cancel hE_pos]
-  omega
+  have ht1 : S * (3430 * (n + 1) ^ 3 * (Nat.log 2 (n + 2) + 1) ^ 2) ≤
+      2 ^ ((3 * c + 2 * m + 17) * u ^ (κ + 1)) :=
+    calc _ ≤ 2 ^ (c * u ^ κ) * (2 ^ 12 * (2 ^ u) ^ 3 * (2 ^ u) ^ 2) := by
+            gcongr
+            norm_num
+      _ = 2 ^ (c * u ^ κ + (12 + u * 3 + u * 2)) := by simp only [← pow_mul, ← pow_add]
+      _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+  have ht2 : S * (70 * (max m 1 * S + 1) ^ 2) ≤ 2 ^ ((3 * c + 2 * m + 17) * u ^ (κ + 1)) :=
+    calc _ ≤ 2 ^ (c * u ^ κ) * (2 ^ 7 * (2 ^ (m + c * u ^ κ + 1)) ^ 2) := by
+            gcongr
+            norm_num
+      _ = 2 ^ (c * u ^ κ + (7 + (m + c * u ^ κ + 1) * 2)) := by simp only [← pow_mul, ← pow_add]
+      _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+  calc _ ≤ 2 ^ ((3 * c + 2 * m + 17) * u ^ (κ + 1)) + 2 ^ ((3 * c + 2 * m + 17) * u ^ (κ + 1)) :=
+        Nat.add_le_add ht1 ht2
+    _ = 2 ^ ((3 * c + 2 * m + 17) * u ^ (κ + 1) + 1) := by rw [← two_mul, ← pow_succ']
+    _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
 
 /-- **Conditional `NQuasiP` quasipolynomial lower-bound transfer against `ACC⁰ ∘ THR`**
 (conditional step toward [MurrayWilliams2018], Theorem 1.3; open under #889, #13025): assuming
@@ -226,7 +197,7 @@ theorem not_forall_NQuasiP_quasiPoly_ACC0Thr_of_accThrSAT
   obtain ⟨c', hc⟩ := EasyWitness.QuasiPoly.subexpWitness_of_NQuasiP_subset_SIZE (κ := κ + 1)
     (fun L hL => by
       obtain ⟨m, d, c, -, h⟩ := hall L hL
-      refine ⟨3 * c + 2 * m + 31, fun n => ?_⟩
+      refine ⟨3 * c + 2 * m + 18, fun n => ?_⟩
       obtain ⟨C, hC, -, hsize⟩ := h n
       obtain ⟨D, hD, hDsize, -⟩ := C.exists_deMorgan_simulation m
       have hDC : D.Computes interpretation (single (L.slice n)) := fun v =>
@@ -243,7 +214,7 @@ theorem not_forall_NQuasiP_quasiPoly_ACC0Thr_of_accThrSAT
 
 /-- **Conditional `NQuasiP ⊄ ACC⁰ ∘ THR` transfer** (polynomial-size case of
 `not_forall_NQuasiP_quasiPoly_ACC0Thr_of_accThrSAT`; conditional step toward [MurrayWilliams2018],
-Theorem 1.3). -/
+Theorem 1.3; open under #889, #13025). -/
 theorem not_forall_NQuasiP_mem_ACC0Thr_of_accThrSAT
     (hSAT : ∀ m ≥ 2, ∀ d, HasFastAccThrSAT m d) :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NQuasiP encBits → L ∈ ACC0Thr := by
@@ -261,12 +232,10 @@ theorem not_forall_NQuasiP_mem_ACC0Thr_of_accThrSAT
 
 /-! ### 3. `E ^ NP` quasipolynomial lower-bound transfer -/
 
-/-- **Conditional `E ^ NP ⊄ QuasiACC⁰ ∘ THR` transfer** (conditional quasipolynomial-size step
-toward [Williams2014Thr], Theorems 1.2–1.3; open under #13025): assuming `HasFastAccThrSAT m d`
-for all `m ≥ 2` and `d`, some language in `E ^ NP` has no quasipolynomial-size, constant-top-depth
-`ACC⁰ ∘ THR` circuits. Note that this rules out quasipolynomial size across all `(m, d)`, rather
-than the fixed-`(d, m)` exponential `2 ^ (n ^ ε)` size-depth tradeoff of [Williams2014Thr],
-Theorem 1.2. -/
+/-- **Conditional `E ^ NP ⊄ QuasiACC⁰ ∘ THR` transfer** (conditional quasipolynomial-size
+`E ^ NP` transfer after [Williams2014], Section 5 and [Williams2014Thr], Theorem 1.3; open under
+#13025): assuming `HasFastAccThrSAT m d` for all `m ≥ 2` and `d`, some language in `E ^ NP` has no
+quasipolynomial-size, constant-top-depth `ACC⁰ ∘ THR` circuits across all `(m, d)`. -/
 theorem not_forall_ENP_mem_QuasiACC0Thr_of_accThrSAT
     (hSAT : ∀ m ≥ 2, ∀ d, HasFastAccThrSAT m d) :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits → L ∈ QuasiACC0Thr := by
