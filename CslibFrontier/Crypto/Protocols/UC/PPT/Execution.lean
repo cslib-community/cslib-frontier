@@ -210,7 +210,7 @@ theorem Environment.IsPPT.absorbHybrid
 
 /-- Library infrastructure toward #6043: the subroutine's environment is strict PPT when the
 outer caller has a polynomial-time computable cap on the wrapped parent's replies along all
-supported executions, for every stateful imported word oracle. As in `absorbHybrid`, efficient
+supported executions, for every stateful imported function oracle. As in `absorbHybrid`, efficient
 corruption routing requires `hparty` (polynomial-time party-index extraction from encoded party
 requests, discharged for `WordPort.party input` by `WordPort.computable_partyIndex` in
 `CslibFrontier.Crypto.Protocols.UC.WordInterface`). -/

@@ -31,7 +31,7 @@ open Cslib Cslib.Probability Turing Turing.MultiTapeTM Turing.MultiTapePTM
 private noncomputable def bumpOracle : Unit × List Bool → StateT ℕ PMF (List Bool) :=
   fun _ s => PMF.pure ([true], s + 1)
 
-private noncomputable def queryBoolYes (_ : Bool) : WordOracleComp Unit Bool :=
+private noncomputable def queryBoolYes (_ : Bool) : FunctionOracleComp Unit Bool :=
   (fun w : List Bool => w == [true]) <$>
     (List.take 1 <$> ProbOracleComp.query
       (spec := fun _ : Unit × List Bool => List Bool) ((), [true]))

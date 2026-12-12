@@ -26,7 +26,7 @@ public section
 
 namespace Cslib.PCP.AnchoredDependency
 
-open Quantum Matrix
+open Quantum
 open ParallelRepetition (Revealed)
 open scoped unitInterval
 

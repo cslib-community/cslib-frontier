@@ -315,7 +315,7 @@ private def twoChannelValid : ℕ → List Bool → Bool :=
   fun n msg => msg.length == n
 
 private def twoChannelClient :
-    ℕ → List Bool → WordOracleComp Bool (List (List Bool)) :=
+    ℕ → List Bool → FunctionOracleComp Bool (List (List Bool)) :=
   fun n _ => do
     let t0 ← List.take n <$> ProbOracleComp.query (false, List.replicate n true)
     let bad ← List.take n <$> ProbOracleComp.query (true, [false])
@@ -328,7 +328,8 @@ private def twoChannelOracle : Bool × List Bool → List Bool :=
 private theorem isQueryBounded_twoChannelClient (n : ℕ) (aux : List Bool) :
     (twoChannelClient n aux).IsQueryBounded 3 := by
   have hq (req : Bool × List Bool) :
-      ((List.take n <$> ProbOracleComp.query req : WordOracleComp Bool (List Bool))).IsQueryBounded
+      ((List.take n <$> ProbOracleComp.query req : FunctionOracleComp Bool
+          (List Bool))).IsQueryBounded
         1 :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query req)
   unfold twoChannelClient
@@ -351,7 +352,7 @@ theorem isQueryBounded_run_twoChannelRejected :
       (OracleComp.sumHandler
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
         (macChannelLogHandlerOn twoChannelValid id id 2))
-      (ProbOracleComp.query (true, [false]) : WordOracleComp Bool (List Bool))).run
+      (ProbOracleComp.query (true, [false]) : FunctionOracleComp Bool (List Bool))).run
       []).IsQueryBounded 0 := by
   simp only [ProbOracleComp.interpret_query, StateT.run, macChannelLogHandlerOn, twoChannelValid]
   exact OracleComp.IsCostBounded.pure _ 0
@@ -364,11 +365,12 @@ theorem isQueryBounded_run_twoChannelClient_two :
       (twoChannelClient 2 [])).run []).IsQueryBounded 2 := by
   have h1 : ∀ req s,
       ((macChannelLogHandlerOn twoChannelValid id id 2 req).run s :
-        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 1 :=
+        FunctionOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 1 :=
     isQueryBounded_macChannelLogHandlerOn twoChannelValid id id 2
   have hrej : ∀ s,
       ((macChannelLogHandlerOn twoChannelValid id id 2 (true, [false])).run s :
-        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 0 := fun s => by
+        FunctionOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 0 :=
+            fun s => by
     dsimp only [StateT.run, macChannelLogHandlerOn]
     rw [ite_eq_right (by decide : twoChannelValid 2 [false] ≠ true)]
     exact OracleComp.IsCostBounded.pure _ 0

@@ -1049,11 +1049,22 @@ class HandoffTests(unittest.TestCase):
         download.assert_not_called()
 
     def test_limits_hold_a_measured_full_build(self):
-        # Full build measured on 2026-11-21 (`merge_group` handoff); limits must keep headroom.
-        files, unpacked, packed = 172_812, 7_531_960_728, 2_637_860_662
+        # Run 48884876956 stopped before compression. Packed size is from run 48075972995.
+        files, unpacked, packed = 325_690, 23_509_446_583, 6_097_680_084
         self.assertGreaterEqual(handoff.MAX_FILES, 2 * files)
         self.assertGreaterEqual(handoff.MAX_BYTES, 2 * unpacked)
         self.assertGreaterEqual(handoff.MAX_ARCHIVE_BYTES, 2 * packed)
+
+    def test_insufficient_staging_space_keeps_the_existing_build(self):
+        self.pack()
+        old = self.build / "lib/lean/Example.olean"
+        old.write_bytes(b"old")
+        with patch.object(shutil, "disk_usage") as usage:
+            usage.return_value.free = 0
+            with self.assertRaisesRegex(handoff.Rejected, "Insufficient handoff space"):
+                self.restore()
+        self.assertEqual(old.read_bytes(), b"old")
+        self.assertEqual(list(self.build.parent.iterdir()), [self.build])
 
     def test_cross_image_version_on_same_os_shares_handoff(self):
         self.pack()
