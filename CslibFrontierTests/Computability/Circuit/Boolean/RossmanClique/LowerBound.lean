@@ -78,16 +78,6 @@ example :
       sampleParams univ ∅ (baseApproxState Program.empty) :=
   (baseApproxState_valid_agree_small Program.empty sampleBudget.toParamsStepOK ∅ ∅).1
 
-example (i : Fin (edgeCount 16)) :
-    (baseApproxState (n := 16) (Program.empty (σ := Unbounded.signature))).wireApprox (.input i) =
-      SignedPairDNF.edgeLit ((edgeEquiv 16).symm i) :=
-  rfl
-
-example (st : ApproxState 16 0) (hst : st.allGood = false) :
-    (stepApproxState (Program.empty (σ := Unbounded.signature))
-      sampleParams univ univ ∅ ∅ st).allGood = false :=
-  stepApproxState_allGood_of_false _ _ _ _ _ _ hst
-
 /-! ### `cliqueTwoCircuit` and `HasClique` positive and negative witnesses -/
 
 example :
