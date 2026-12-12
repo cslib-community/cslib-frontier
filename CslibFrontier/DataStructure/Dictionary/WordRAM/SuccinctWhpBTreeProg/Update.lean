@@ -35,8 +35,9 @@ certificates for `btreeUpdate`.
   `framedTriple_btreeUpdateLayout`, `realizesBounded_btreeUpdateLayout`: layout-level exact
   refinement, `memoryCost ≤ 274`, confinement, and `RealizesBounded .exact`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateGenProg_spec`,
-  `realizes_btreeUpdateGen`: backward-compatible static `SuccinctWhp` specification and
-  realization certificates.
+  `btreeUpdateGenProg_eq`, `realizesBounded_btreeUpdateGen`,
+  `realizes_btreeUpdateGen`: backward-compatible static `SuccinctWhp` specification,
+  unfolding equation, and realization certificates.
 -/
 
 public section
@@ -253,11 +254,19 @@ theorem realizesBounded_btreeUpdateLayout :
     | exact ⟨B, hv, hleaf_lt.trans_le hrep.1⟩
 
 /-- Parameter-free `btreeUpdate` (`d = ((((cp, base), sIdx), q), newVal)`). -/
-@[irreducible] def btreeUpdateGenProg :
+@[expose, irreducible] def btreeUpdateGenProg :
     (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | ((((cp, base), sIdx), q), newVal) => do
     let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
     btreeUpdateLayoutProg ((r, q), newVal)
+
+theorem btreeUpdateGenProg_eq (cp : WhpCoreParams) (base sIdx q newVal : ℕ) :
+    btreeUpdateGenProg ((((cp, base), sIdx), q), newVal) =
+      (do
+        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
+        btreeUpdateLayoutProg ((r, q), newVal)) := by
+  unfold btreeUpdateGenProg
+  rfl
 
 theorem btreeUpdateGenProg_spec {c U V w n_max base sIdx insCount q newVal : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
@@ -310,7 +319,7 @@ private theorem BTreeModGenPre.toGenAndUpdateLayout {w base sIdx q val : ℕ} {c
   obtain ⟨h1, h2, h3⟩ := h.toLayoutUpdate
   exact ⟨⟨h1, h2⟩, h3⟩
 
-private theorem realizesBounded_btreeUpdateGen :
+theorem realizesBounded_btreeUpdateGen :
     RealizesBounded .exact btreeUpdateGenProg
       (encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
       (encode (α := Unit))

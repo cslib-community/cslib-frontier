@@ -463,4 +463,33 @@ theorem two_slice_insert_concrete :
 
 end ConcreteTwoSliceInsert
 
+section Regression14497
+
+open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
+
+example :
+    RealizesBounded .exact btreeUpdateGenProg
+      (encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
+      (encode (α := Unit))
+      BTreeModGenPre
+      (fun _ _ => 0) :=
+  realizesBounded_btreeUpdateGen
+
+example (cp : WhpCoreParams) (base sIdx q newVal : ℕ) :
+    btreeUpdateGenProg ((((cp, base), sIdx), q), newVal) =
+      (do
+        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
+        btreeUpdateLayoutProg ((r, q), newVal)) :=
+  btreeUpdateGenProg_eq cp base sIdx q newVal
+
+example (cp : WhpCoreParams) (base sIdx q newVal : ℕ) :
+    btreeUpdateGenProg ((((cp, base), sIdx), q), newVal) =
+      (do
+        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
+        btreeUpdateLayoutProg ((r, q), newVal)) := by
+  unfold btreeUpdateGenProg
+  rfl
+
+end Regression14497
+
 end CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBTreeProg
