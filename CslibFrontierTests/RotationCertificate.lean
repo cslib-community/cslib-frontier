@@ -7,10 +7,8 @@ Authors: Erik Demaine, OpenAI
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 import CslibFrontier.Computability.PolyTime.CSP.BoundaryAppend
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Boundary
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Symbols
 

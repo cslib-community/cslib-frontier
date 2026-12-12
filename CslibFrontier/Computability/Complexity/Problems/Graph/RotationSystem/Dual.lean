@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
-import Mathlib.Data.Finset.Max
 import Mathlib.Data.List.GetD
 
 /-!

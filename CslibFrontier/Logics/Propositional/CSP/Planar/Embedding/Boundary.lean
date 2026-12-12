@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive
-import Mathlib.Data.List.Find
 
 /-!
 # Checked ordered boundaries of actual CSP bodies
