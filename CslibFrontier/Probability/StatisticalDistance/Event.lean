@@ -22,8 +22,6 @@ distributions by the same injective map preserves it (`dist_map_of_injective`).
 
 ## Main results
 
-* `Cslib.Probability.PMF.abs_sum_mul_sub_le_of_nonneg`: expectation bounds for nonnegative
-  bounded scores.
 * `Cslib.Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist`: event probabilities move by at
   most the statistical distance.
 * `Cslib.Probability.PMF.abs_bind_apply_toReal_sub_le_dist`: the advantage of a randomized
@@ -39,21 +37,6 @@ public section
 namespace Cslib.Probability.PMF
 
 variable {α β : Type*}
-
-/-- A score taking values in `[0, bound]` changes in expectation by at most
-`bound` times the statistical distance. -/
-theorem abs_sum_mul_sub_le_of_nonneg [Fintype α] (p q : PMF α) (score : α → ℝ)
-    {bound : ℝ} (hzero : ∀ a, 0 ≤ score a) (hbound : ∀ a, score a ≤ bound) :
-    |(∑ a, (p a).toReal * score a) - ∑ a, (q a).toReal * score a| ≤ bound * dist p q := by
-  have hhalf (a : α) : |score a - bound / 2| ≤ bound / 2 := abs_le.mpr ⟨by
-    rw [← zero_sub (bound / 2)]
-    exact sub_le_sub_right (hzero a) _, by
-    calc
-      _ ≤ bound - bound / 2 := sub_le_sub_right (hbound a) _
-      _ = _ := by ring⟩
-  have h := abs_sum_mul_sub_le p q _ hhalf
-  simpa only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, sum_toReal, one_mul,
-    sub_sub_sub_cancel_right, mul_div_cancel₀ _ (by norm_num : (2 : ℝ) ≠ 0)] using h
 
 /-- Statistical distance bounds the change in the probability of every event. -/
 theorem abs_toOuterMeasure_toReal_sub_le_dist [Fintype α] (p q : PMF α) (event : Set α) :
