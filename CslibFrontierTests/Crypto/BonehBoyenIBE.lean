@@ -7,12 +7,9 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.BonehBoyenIBE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency
+import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Concrete
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -36,7 +33,8 @@ namespace CslibFrontierTests.Crypto.BonehBoyenIBE
 
 open Cslib.Crypto.BonehBoyenIBE
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
 
 /-! ### A pairing group of order `11` -/
 
@@ -196,5 +194,198 @@ private theorem exists_bb1WordIBE_admissible :
   obtain ⟨⟨⟩, a, b, δ, rfl, -⟩ := bb1WordIBE_correct P11 gen11 n keys hkeys
   simp only [bb1Valid, bb1MPKWord, Function.partialInv_left (encBB1MPK P11).injective]
   decide
+
+/-! ### Concrete `< 1` bounds and `0`-query sharpness / refutation witnesses -/
+
+/-- Concrete `< 1` sampling-slack check: at `q₁ = q₂ = 1, n = 5`, `bb1ConcreteSlack 1 1 5 < 1`. -/
+example : bb1ConcreteSlack 1 1 5 < 1 :=
+  bb1ConcreteSlack_lt_one (by norm_num)
+
+/-- Concrete positive slack check: `0 < bb1ConcreteSlack 1 1 5`. -/
+example : 0 < bb1ConcreteSlack 1 1 5 :=
+  bb1ConcreteSlack_pos 1 1 5
+
+/-- Polynomial-time MPK decoder for `P11` (using `encUnit () = [] = encBits []`). -/
+private def decodeMPK11 (mpk : List Bool) : Unit × List Bool × List Bool × List Bool :=
+  ((), ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode mpk).2)
+
+private theorem decodeMPK11_polyTime :
+    ComputableInPolyTime decodeMPK11 encBits
+      (encProd P11.G₀.encDesc (encProd encBits (encProd encBits encBits))) := by
+  have hp : ComputableInPolyTime
+      (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode
+      encBits (encProd encBits (encProd encBits (encProd encBits encBits))) :=
+    (Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).computableInPolyTime
+  exact ((ComputableInPolyTime.const ()).prod hp.snd').of_enc_eq fun _ => rfl
+
+private theorem decodeMPK11_eq (d : Unit) (u₁ h₁ T : List Bool) :
+    decodeMPK11 (encBB1MPK P11 (d, u₁, h₁, T)) = (d, u₁, h₁, T) := by
+  cases d
+  change ((), ((Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode
+    (encProd encBits (encProd encBits (encProd encBits encBits)) ([], u₁, h₁, T))).2) =
+    ((), u₁, h₁, T)
+  rw [(Decoder.bits.pair (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).decode_enc]
+
+private theorem decodeG1Exp11_polyTime :
+    ComputableInPolyTime (fun p : Unit × List Bool => ofBits p.2)
+      (encProd P11.G₀.encDesc encBits) encNat := by
+  have hp := ComputableInPolyTime.id' (encIn := encProd P11.G₀.encDesc encBits)
+  exact (Decoder.nat.computableInPolyTime.comp hp.snd').of_enc_eq fun p => by
+    simp [Decoder.nat]
+
+private noncomputable def bb1Break11 : Encryption.SelectiveIBEAdversaryOf (List Bool) :=
+  bb1ZeroQueryDLogAdversary P11 decodeMPK11 (fun _ => encNat 0) (fun _ => encNat 1)
+    (fun p => ofBits p.2)
+
+private theorem bb1Break11_isPPT : bb1Break11.IsPPT encBits :=
+  isPPT_bb1ZeroQueryDLogAdversary P11 decodeMPK11_polyTime
+    (ComputableInPolyTime.const (encNat 0)) (ComputableInPolyTime.const (encNat 1))
+    decodeG1Exp11_polyTime
+
+/-- `0`-query uniform strict-PPT selective break over `P11`: achieves exact advantage `1`, refuting
+any `IndistinguishableWithin` claim below `1` and refuting `P11.DecisionBDH`. Also checks concrete
+`WithinDBDHControl` and `ComputesInTimeOn` reduction extraction on `bb1Break11`. -/
+example (n : ℕ) :
+    bb1Break11.IsPPT encBits ∧
+      (∀ st mpk ct, (bb1Break11.choose n st mpk).IsQueryBounded 0 ∧
+        (bb1Break11.guess n st ct).IsQueryBounded 0) ∧
+      Game.advantage
+        (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11) (bb1WordIBE P11 gen11)
+          bb1Break11.toAdaptive.toPrivate false n))
+        (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11) (bb1WordIBE P11 gen11)
+          bb1Break11.toAdaptive.toPrivate true n)) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) k =>
+          ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11)
+            (bb1WordIBE P11 gen11) A.toAdaptive.toPrivate false k))
+        (fun (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) k =>
+          ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P11 isElem11)
+            (bb1WordIBE P11 gen11) A.toAdaptive.toPrivate true k))
+        (fun _ (_ : Unit) (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) =>
+          A.IsPPT encBits)
+        (fun _ (_ : Unit) => (9 / 16 : ℝ≥0)) ∧
+      ¬ P11.DecisionBDH (fun k => ProbComp.eval (gen11 k)) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ k bit, WithinDBDHControl P11 k B (bb1SelectiveToDBDH P11 isElem11 bb1Break11 bit)) ∧
+      (∃ c d : ℕ, ∀ bit : Bool,
+        ComputesInTimeOn P11.encDBDHInput encBool
+          (fun x => c * ((P11.encDBDHInput x).length + 1) ^ d)
+          (fun x => bb1SelectiveToDBDH P11 isElem11 bb1Break11 bit x.secParam
+            x.groupParameters x.leftZero x.leftOne x.rightZero x.thirdOne
+            x.candidateTarget)) := by
+  have hExp : ∀ d (s : ZMod (P11.G₀.order d)),
+      (ofBits (P11.G₁.encode d (s • P11.G₁.generator d)) : ZMod (P11.G₀.order d)) = s := by
+    intro d s
+    change (ofBits (encNat (s • (1 : ZMod 11)).val) : ZMod 11) = s
+    simp
+  have hmV : ∀ k, ∀ d ∈ (ProbComp.eval (gen11 k)).support,
+      isElem11 (d, encNat 0) = true ∧ isElem11 (d, encNat 1) = true := by
+    intro _ _ _
+    simp only [isElem11]
+    exact ⟨by decide, by decide⟩
+  have hmG : ∀ k, ∀ d ∈ (ProbComp.eval (gen11 k)).support,
+      ∃ x₀ x₁ : P11.GT.Carrier d, x₀ ≠ x₁ ∧
+        encNat 0 = P11.GT.encode d x₀ ∧ encNat 1 = P11.GT.encode d x₁ :=
+    fun _ _ _ => ⟨(0 : ZMod 11), (1 : ZMod 11), (by decide : (0 : ZMod 11) ≠ 1), rfl, rfl⟩
+  refine ⟨bb1Break11_isPPT, fun st mpk ct =>
+      isQueryBounded_bb1ZeroQueryDLogAdversary P11 decodeMPK11 _ _ _ n st mpk ct,
+    advantage_bb1ZeroQueryDLogAdversary_eq_one P11 gen11 decodeMPK11_eq hExp n (hmV n) (hmG n),
+    not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog P11 gen11 decodeMPK11_eq hExp (r := ())
+      bb1Break11_isPPT (hmV n) (hmG n) (by norm_num),
+    not_decisionBDH_of_zeroQueryDLog P11 gen11_isPPT isElem11_polyTime isElem11_sound
+      decodeMPK11_polyTime decodeMPK11_eq (ComputableInPolyTime.const _)
+      (ComputableInPolyTime.const _) decodeG1Exp11_polyTime hExp hmV hmG,
+    exists_withinDBDHControl_bb1SelectiveToDBDH P11 isElem11_polyTime bb1Break11_isPPT,
+    exists_computesInTimeOn_bb1SelectiveToDBDH P11 isElem11_polyTime bb1Break11_isPPT⟩
+
+/-- Conditional instantiation check for finite-control transfer (`WithinBB1ControlResources`),
+`dbdh_of_controlWithin`, and asymptotic recovery (`ibeSelectiveOn_bb1WordIBE_of_controlWithin`). -/
+example (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
+    (hgen : IsPPTOn encUnary P.G₀.encDesc gen)
+    (isElemT : P.G₀.Desc × List Bool → Bool)
+    (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
+    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
+    (εDBDH : ℕ → ControlProfile → ℝ≥0)
+    (hDBDH_conc : Game.IndistinguishableWithin
+      (P.dbdhRealGame fun n => ProbComp.eval (gen n))
+      (P.dbdhRandomGame fun n => ProbComp.eval (gen n)) (WithinDBDHControl P) εDBDH)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun n => εDBDH n B) :
+    Game.IndistinguishableWithin
+        (fun A n => ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT)
+          (bb1WordIBE P gen) A.toAdaptive.toPrivate false n))
+        (fun A n => ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT)
+          (bb1WordIBE P gen) A.toAdaptive.toPrivate true n))
+        (WithinBB1ControlResources P gen isElemT) (bb1ConcreteError εDBDH) ∧
+      P.DecisionBDH (fun n => ProbComp.eval (gen n)) ∧
+      Encryption.IBESelectiveOn (bb1Valid P isElemT) encBits (bb1WordIBE P gen) :=
+  ⟨bb1WordIBE_indistinguishableWithin_of_control P hTsound hDBDH_conc,
+    dbdh_of_controlWithin hDBDH_conc hneg,
+    ibeSelectiveOn_bb1WordIBE_of_controlWithin P hgen hDBDH_conc hneg hT hTsound⟩
+
+/-- Conditional compile-time check for the native `(t, q)` and `(t)` concrete advantage bounds
+(`advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn`,
+`advantage_bb1WordIBE_le_of_computesOracleInTimeOn`). -/
+example (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
+    (isElemT : P.G₀.Desc × List Bool → Bool)
+    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
+    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n : ℕ)
+    (LT LD LE₁ LET : ℕ) (tTarget t₁ q₁ t₂ q₂ : ℕ → ℕ)
+    (hTargetT : ComputesInTimeOn encUnary (encProd encBits encBits)
+      (fun k => tTarget (encUnary k).length) A.target)
+    (hTarget : ∀ t ∈ (ProbComp.eval (A.target n)).support, t.2.length ≤ LT)
+    (hGroup : ∀ d ∈ (ProbComp.eval (gen n)).support,
+      (P.G₀.encDesc d).length ≤ LD ∧
+        (∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ LE₁) ∧
+        (∀ x : P.GT.Carrier d, (P.GT.encode d x).length ≤ LET))
+    (hChoose : ComputesOracleInTimeAndQueriesOn (encProd encUnary (encProd encBits encBits))
+      (Encryption.encChoiceOut encBits)
+      (fun x => t₁ (encProd encUnary (encProd encBits encBits) x).length)
+      (fun x => q₁ (encProd encUnary (encProd encBits encBits) x).length)
+      (fun ⟨n, st, mpk⟩ => A.choose n st mpk))
+    (hGuess : ComputesOracleInTimeAndQueriesOn Encryption.encGuessInput encBool
+      (fun x => t₂ (Encryption.encGuessInput x).length)
+      (fun x => q₂ (Encryption.encGuessInput x).length)
+      (fun ⟨n, st, ct⟩ => A.guess n st ct)) :
+    (Game.advantage
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+        A.toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+        A.toAdaptive.toPrivate true n)) ≤
+      Game.advantage
+          (P.dbdhRealGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A false) n)
+          (P.dbdhRandomGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A false) n) +
+        Game.advantage
+          (P.dbdhRealGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A true) n)
+          (P.dbdhRandomGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A true) n) +
+        bb1ConcreteSlack (stepEnvelope q₁ (bb1ChooseInputLen n LT LD LE₁ LET))
+          (stepEnvelope q₂ (bb1GuessInputLen n
+            (stepEnvelope t₁ (bb1ChooseInputLen n LT LD LE₁ LET)) LE₁ LET)) n) ∧
+    (Game.advantage
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+        A.toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+        A.toAdaptive.toPrivate true n)) ≤
+      Game.advantage
+          (P.dbdhRealGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A false) n)
+          (P.dbdhRandomGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A false) n) +
+        Game.advantage
+          (P.dbdhRealGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A true) n)
+          (P.dbdhRandomGame (fun k => ProbComp.eval (gen k))
+            (bb1SelectiveToDBDH P isElemT A true) n) +
+        bb1ConcreteSlack (stepEnvelope t₁ (bb1ChooseInputLen n (tTarget n) LD LE₁ LET))
+          (stepEnvelope t₂ (bb1GuessInputLen n
+            (stepEnvelope t₁ (bb1ChooseInputLen n (tTarget n) LD LE₁ LET)) LE₁ LET)) n) :=
+  ⟨advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn P hTsound A n hTarget hGroup
+      hChoose hGuess,
+    advantage_bb1WordIBE_le_of_computesOracleInTimeOn P hTsound A n hTargetT hGroup hChoose.1
+      hGuess.1⟩
 
 end CslibFrontierTests.Crypto.BonehBoyenIBE
