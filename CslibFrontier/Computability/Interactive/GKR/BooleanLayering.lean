@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
@@ -168,6 +169,44 @@ private structure GateWiring where
   left : ℕ
   right : ℕ
 
+/-- Main-gate wiring specification for slot `idx` (`3 + n ≤ idx < 3 + n + s`) at sub-layer
+`layer % 3`, given the decoded Boolean gate `(op, args)`. -/
+private def mainGateWiring (n s layer idx : ℕ) (op : Boolean.Op) (args : List ℕ) : GateWiring :=
+  let u := 3 + args.headD 0
+  let v := 3 + args.getD 1 0
+  match layer % 3 with
+  | 0 =>
+    match op with
+    | .const false => ⟨.add, 0, 0⟩
+    | .const true => ⟨.add, 1, 0⟩
+    | .not => ⟨.mul, 2, u⟩
+    | .and => ⟨.mul, u, v⟩
+    | .or => ⟨.add, u, v⟩
+  | 1 =>
+    match op with
+    | .not => ⟨.add, 1, idx⟩
+    | _ => ⟨.add, idx, 0⟩
+  | _ =>
+    match op with
+    | .or => ⟨.add, idx, 3 + n + s + (idx - (3 + n))⟩
+    | _ => ⟨.add, idx, 0⟩
+
+/-- Scratch-slot wiring specification for slot `idx` (`3 + n + s ≤ idx < 3 + n + 2 * s`) at
+sub-layer `layer % 3`, given the decoded Boolean gate `(op, args)`. -/
+private def scratchGateWiring (layer idx : ℕ) (op : Boolean.Op) (args : List ℕ) : GateWiring :=
+  let u := 3 + args.headD 0
+  let v := 3 + args.getD 1 0
+  match layer % 3 with
+  | 0 =>
+    match op with
+    | .or => ⟨.mul, u, v⟩
+    | _ => ⟨.add, 0, 0⟩
+  | 1 =>
+    match op with
+    | .or => ⟨.mul, 2, idx⟩
+    | _ => ⟨.add, 0, 0⟩
+  | _ => ⟨.add, 0, 0⟩
+
 /-- Wiring of gate slot `idx` at layer `layer` (transitioning from `layer` to `layer + 1`) for a
 De Morgan circuit with `n` inputs, serialized code `code`, and `D` macro-layers. -/
 private def wiringSpec (n : ℕ) (code : List (Boolean.Op × List ℕ) × List ℕ) (D : ℕ)
@@ -179,41 +218,11 @@ private def wiringSpec (n : ℕ) (code : List (Boolean.Op × List ℕ) × List �
   else if idx < 3 + n then
     ⟨.add, idx, 0⟩
   else if idx < 3 + n + s then
-    let j := idx - (3 + n)
-    let (op, args) := gates.getD j (.const false, [])
-    let u := 3 + args.headD 0
-    let v := 3 + args.getD 1 0
-    match layer % 3 with
-    | 0 =>
-      match op with
-      | .const false => ⟨.add, 0, 0⟩
-      | .const true => ⟨.add, 1, 0⟩
-      | .not => ⟨.mul, 2, u⟩
-      | .and => ⟨.mul, u, v⟩
-      | .or => ⟨.add, u, v⟩
-    | 1 =>
-      match op with
-      | .not => ⟨.add, 1, idx⟩
-      | _ => ⟨.add, idx, 0⟩
-    | _ =>
-      match op with
-      | .or => ⟨.add, idx, 3 + n + s + j⟩
-      | _ => ⟨.add, idx, 0⟩
+    let (op, args) := gates.getD (idx - (3 + n)) (.const false, [])
+    mainGateWiring n s layer idx op args
   else if idx < 3 + n + 2 * s then
-    let j := idx - (3 + n + s)
-    let (op, args) := gates.getD j (.const false, [])
-    let u := 3 + args.headD 0
-    let v := 3 + args.getD 1 0
-    match layer % 3 with
-    | 0 =>
-      match op with
-      | .or => ⟨.mul, u, v⟩
-      | _ => ⟨.add, 0, 0⟩
-    | 1 =>
-      match op with
-      | .or => ⟨.mul, 2, idx⟩
-      | _ => ⟨.add, 0, 0⟩
-    | _ => ⟨.add, 0, 0⟩
+    let (op, args) := gates.getD (idx - (3 + n + s)) (.const false, [])
+    scratchGateWiring layer idx op args
   else
     ⟨.add, 0, 0⟩
 
@@ -287,7 +296,7 @@ private theorem wiringSpec_lt {n : ℕ} (c : Circuit Boolean.signature n 1) (D l
     have hargs := wire_args_lt c j
     rcases hget : c.code.1.getD j.val (.const false, []) with ⟨op, args⟩
     rw [hget] at hargs
-    dsimp only
+    dsimp only [mainGateWiring]
     have hmatch : layer % 3 = 0 ∨ layer % 3 = 1 ∨ layer % 3 = 2 := by omega
     rcases hmatch with hr | hr | hr <;> rw [hr] <;> cases op with
     | const b => cases b <;> exact gateWiring_lt (by omega) (by omega)
@@ -304,7 +313,7 @@ private theorem wiringSpec_lt {n : ℕ} (c : Circuit Boolean.signature n 1) (D l
     have hargs := wire_args_lt c j
     rcases hget : c.code.1.getD j.val (.const false, []) with ⟨op, args⟩
     rw [hget] at hargs
-    dsimp only
+    dsimp only [scratchGateWiring]
     have hmatch : layer % 3 = 0 ∨ layer % 3 = 1 ∨ layer % 3 = 2 := by omega
     rcases hmatch with hr | hr | hr <;> rw [hr] <;> cases op with
     | const _ => exact gateWiring_lt (by omega) (by omega)
@@ -335,6 +344,26 @@ private theorem preserve_low_slots {R : Type*} [CommRing R] {n : ℕ}
   rw [step_ofBooleanCircuit_natToBits c D layer W (by omega)]
   simp [wiringSpec, hl, hidx, h0]
 
+private theorem preserve_low_slots_macro {R : Type*} [CommRing R] {n : ℕ}
+    (c : Circuit Boolean.signature n 1) {D k m : ℕ} (hk : 3 + n + 2 * c.size ≤ 2 ^ k)
+    (hm : m < D) (W : (Fin k → Bool) → R) (h0 : W (natToBits k 0) = 0) :
+    let L := ofBooleanCircuit c D k
+    let W1 := L.step (3 * m) W
+    let W2 := L.step (3 * m + 1) W1
+    let W3 := L.step (3 * m + 2) W2
+    (∀ idx < 3 + n, W1 (natToBits k idx) = W (natToBits k idx)) ∧
+    (∀ idx < 3 + n, W2 (natToBits k idx) = W (natToBits k idx)) ∧
+    (∀ idx < 3 + n, W3 (natToBits k idx) = W (natToBits k idx)) := by
+  intro L W1 W2 W3
+  have h1 : ∀ idx < 3 + n, W1 (natToBits k idx) = W (natToBits k idx) :=
+    fun _ hidx => preserve_low_slots c hk W h0 (by omega) hidx
+  have h1_0 : W1 (natToBits k 0) = 0 := (h1 0 (by omega)).trans h0
+  have h2 : ∀ idx < 3 + n, W2 (natToBits k idx) = W (natToBits k idx) :=
+    fun idx hidx => (preserve_low_slots c hk W1 h1_0 (by omega) hidx).trans (h1 idx hidx)
+  have h2_0 : W2 (natToBits k 0) = 0 := (h2 0 (by omega)).trans h0
+  exact ⟨h1, h2, fun idx hidx =>
+    (preserve_low_slots c hk W2 h2_0 (by omega) hidx).trans (h2 idx hidx)⟩
+
 private theorem arith_not {R : Type*} [CommRing R] (a : Bool) :
     (1 : R) + -1 * (a.toNat : R) = ((!a).toNat : R) := by
   cases a <;> simp
@@ -360,62 +389,60 @@ private theorem macro_step_gate {R : Type*} [CommRing R] {n : ℕ}
     L.step (3 * m + 2) (L.step (3 * m + 1) (L.step (3 * m) W)) (natToBits k (3 + n + j.val)) =
       ((c.program.eval Boolean.interpretation x j).toNat : R) := by
   intro L
-  set W1 : (Fin k → Bool) → R := L.step (3 * m) W
-  set W2 : (Fin k → Bool) → R := L.step (3 * m + 1) W1
-  have ⟨hl0, hl1, hl2⟩ : 3 * m ≠ 3 * D ∧ 3 * m + 1 ≠ 3 * D ∧ 3 * m + 2 ≠ 3 * D := by omega
-  have h1_0 : W1 (natToBits k 0) = 0 := (preserve_low_slots c hk W h0 hl0 (by omega)).trans h0
-  have h1_1 : W1 (natToBits k 1) = 1 := (preserve_low_slots c hk W h0 hl0 (by omega)).trans h1
-  have h1_2 : W1 (natToBits k 2) = -1 := (preserve_low_slots c hk W h0 hl0 (by omega)).trans h2
-  have h2_0 : W2 (natToBits k 0) = 0 :=
-    (preserve_low_slots c hk W1 h1_0 hl1 (by omega)).trans h1_0
+  dsimp only [L]
+  let W1 : (Fin k → Bool) → R := (ofBooleanCircuit c D k).step (3 * m) W
+  let W2 : (Fin k → Bool) → R := (ofBooleanCircuit c D k).step (3 * m + 1) W1
+  obtain ⟨hP1, hP2, _⟩ := preserve_low_slots_macro c hk hm W h0
+  have h1_0 : W1 (natToBits k 0) = 0 := (hP1 0 (by omega)).trans h0
+  have h1_1 : W1 (natToBits k 1) = 1 := (hP1 1 (by omega)).trans h1
+  have h1_2 : W1 (natToBits k 2) = -1 := (hP1 2 (by omega)).trans h2
+  have h2_0 : W2 (natToBits k 0) = 0 := (hP2 0 (by omega)).trans h0
   have hlen : c.code.1.length = c.size := Circuit.length_code_fst c
   have hcode : c.code.1.getD j.val (.const false, []) = (c.program.lines j).code :=
     Program.getD_code c.program j _
-  rw [(Program.lines_eval c.program Boolean.interpretation x j).symm, Line.eval]
-  have hM3 : (ofBooleanCircuit c D k).step (3 * m + 2) W2 (natToBits k (3 + n + j.val)) = _ :=
-    step_ofBooleanCircuit_natToBits c D _ W2 (by omega)
-  have hM2 : W2 (natToBits k (3 + n + j.val)) = _ :=
-    step_ofBooleanCircuit_natToBits c D _ W1 (by omega)
-  have hM1 : W1 (natToBits k (3 + n + j.val)) = _ :=
-    step_ofBooleanCircuit_natToBits c D _ W (by omega)
-  have hr : (3 * m) % 3 = 0 ∧ (3 * m + 1) % 3 = 1 ∧ (3 * m + 2) % 3 = 2 := by omega
-  have hj : 3 + n + j.val - (3 + n) = j.val ∧
-      3 + n + c.size + j.val - (3 + n + c.size) = j.val := by omega
-  have hltM : ¬ 3 + n + j.val < 3 + n ∧ 3 + n + j.val < 3 + n + c.size := by omega
+  have hM2 := step_ofBooleanCircuit_natToBits c D (3 * m + 2) W2 (idx := 3 + n + j.val) (by omega)
+  have hM1 : W2 (natToBits k (3 + n + j.val)) = _ :=
+    step_ofBooleanCircuit_natToBits c D (3 * m + 1) W1 (idx := 3 + n + j.val) (by omega)
+  have hM0 : W1 (natToBits k (3 + n + j.val)) = _ :=
+    step_ofBooleanCircuit_natToBits c D (3 * m) W (idx := 3 + n + j.val) (by omega)
+  have hr : 3 * m ≠ 3 * D ∧ 3 * m + 1 ≠ 3 * D ∧ 3 * m + 2 ≠ 3 * D ∧ (3 * m) % 3 = 0 ∧
+      (3 * m + 1) % 3 = 1 ∧ (3 * m + 2) % 3 = 2 ∧ 3 + n + j.val - (3 + n) = j.val ∧
+      3 + n + c.size + j.val - (3 + n + c.size) = j.val ∧ ¬ 3 + n + j.val < 3 + n ∧
+      3 + n + j.val < 3 + n + c.size ∧ ¬ 3 + n + c.size + j.val < 3 + n ∧
+      ¬ 3 + n + c.size + j.val < 3 + n + c.size ∧
+      3 + n + c.size + j.val < 3 + n + 2 * c.size := by omega
   change (ofBooleanCircuit c D k).step (3 * m + 2) W2 (natToBits k (3 + n + j.val)) = _
+  rw [(Program.lines_eval c.program Boolean.interpretation x j).symm, Line.eval]
   generalize hline : c.program.lines j = line at hcode hargs ⊢
   rcases line with ⟨op, wires⟩
   cases op with
   | const b =>
     cases b <;>
-      simp only [hM3, wiringSpec, hlen, hl0, hl1, hl2, hr, hj, hcode, Line.code_fst, hltM,
-        ↓reduceIte, hM2, hM1, h0, h1, h1_0, h2_0, add_zero, Boolean.interpretation,
+      simp only [hM2, hM1, hM0, wiringSpec, mainGateWiring, hlen, hr, hcode,
+        Line.code_fst, ↓reduceIte, h0, h1, h1_0, h2_0, add_zero, Boolean.interpretation,
         Bool.toNat_false, Bool.toNat_true, Nat.cast_zero, Nat.cast_one]
   | not =>
     have hhd := line_code_headD (⟨.not, wires⟩ : Line Boolean.signature n c.size) Nat.zero_lt_one
-    simp only [hM3, wiringSpec, hlen, hl0, hl1, hl2, hr, hj, hcode, Line.code_fst, hltM,
-      ↓reduceIte, hM2, hM1, hhd, h2, h1_1, h2_0, add_zero]
-    rw [hargs ⟨0, Nat.zero_lt_one⟩]
+    simp only [hM2, hM1, hM0, wiringSpec, mainGateWiring, hlen, hr, hcode,
+      Line.code_fst, ↓reduceIte, hhd, h2, h1_1, h2_0, add_zero, hargs ⟨0, Nat.zero_lt_one⟩]
     exact arith_not _
   | and =>
     have hhd := line_code_headD (⟨.and, wires⟩ : Line Boolean.signature n c.size) Nat.zero_lt_two
     have hg1 := line_code_getD_one (⟨.and, wires⟩ : Line Boolean.signature n c.size) Nat.one_lt_two
-    simp only [hM3, wiringSpec, hlen, hl0, hl1, hl2, hr, hj, hcode, Line.code_fst, hltM,
-      ↓reduceIte, hM2, hM1, hhd, hg1, h1_0, h2_0, add_zero]
-    rw [hargs ⟨0, Nat.zero_lt_two⟩, hargs ⟨1, Nat.one_lt_two⟩]
+    simp only [hM2, hM1, hM0, wiringSpec, mainGateWiring, hlen, hr, hcode,
+      Line.code_fst, ↓reduceIte, hhd, hg1, h1_0, h2_0, add_zero,
+      hargs ⟨0, Nat.zero_lt_two⟩, hargs ⟨1, Nat.one_lt_two⟩]
     exact arith_and _ _
   | or =>
-    have hS2 : W2 (natToBits k (3 + n + c.size + j.val)) = _ :=
-      step_ofBooleanCircuit_natToBits c D _ W1 (by omega)
-    have hS1 : W1 (natToBits k (3 + n + c.size + j.val)) = _ :=
-      step_ofBooleanCircuit_natToBits c D _ W (by omega)
+    have hS1 : W2 (natToBits k (3 + n + c.size + j.val)) = _ :=
+      step_ofBooleanCircuit_natToBits c D (3 * m + 1) W1 (idx := 3 + n + c.size + j.val) (by omega)
+    have hS0 : W1 (natToBits k (3 + n + c.size + j.val)) = _ :=
+      step_ofBooleanCircuit_natToBits c D (3 * m) W (idx := 3 + n + c.size + j.val) (by omega)
     have hhd := line_code_headD (⟨.or, wires⟩ : Line Boolean.signature n c.size) Nat.zero_lt_two
     have hg1 := line_code_getD_one (⟨.or, wires⟩ : Line Boolean.signature n c.size) Nat.one_lt_two
-    have hltS : ¬ 3 + n + c.size + j.val < 3 + n ∧ ¬ 3 + n + c.size + j.val < 3 + n + c.size ∧
-        3 + n + c.size + j.val < 3 + n + 2 * c.size := by omega
-    simp only [hM3, wiringSpec, hlen, hl0, hl1, hl2, hr, hj, hcode, Line.code_fst, hltM, hltS,
-      ↓reduceIte, hM2, hM1, hS2, hS1, hhd, hg1, h1_0, h1_2, add_zero]
-    rw [hargs ⟨0, Nat.zero_lt_two⟩, hargs ⟨1, Nat.one_lt_two⟩]
+    simp only [hM2, hM1, hM0, hS1, hS0, wiringSpec, mainGateWiring, scratchGateWiring,
+      hlen, hr, hcode, Line.code_fst, ↓reduceIte, hhd, hg1, h1_0, h1_2,
+      add_zero, hargs ⟨0, Nat.zero_lt_two⟩, hargs ⟨1, Nat.one_lt_two⟩]
     exact arith_or _ _
 
 private theorem macro_layer_invariant {R : Type*} [CommRing R] {n : ℕ}
@@ -437,50 +464,23 @@ private theorem macro_layer_invariant {R : Type*} [CommRing R] {n : ℕ}
     cases w with
     | input i => exact hx i
     | gate j =>
-      have hpos : 0 < c.program.depths j := Program.depths_pos c.program j
-      have : c.program.wireDepths (.gate j) = c.program.depths j := rfl
-      omega
+      have := Program.depths_pos c.program j
+      exact absurd hw (by change ¬ c.program.depths j ≤ 0; omega)
   | succ m ih =>
     obtain ⟨hm0, hm1, hm2, hmx, hmw⟩ := ih (by omega)
-    set L := ofBooleanCircuit c D k
-    set W0 : (Fin k → Bool) → R := L.value inp (3 * m)
-    set W1 : (Fin k → Bool) → R := L.step (3 * m) W0
-    set W2 : (Fin k → Bool) → R := L.step (3 * m + 1) W1
-    set W3 : (Fin k → Bool) → R := L.step (3 * m + 2) W2
-    have hW3 : L.value inp (3 * (m + 1)) = W3 := rfl
-    have hl0 : 3 * m ≠ 3 * D := by omega
-    have hl1 : 3 * m + 1 ≠ 3 * D := by omega
-    have hl2 : 3 * m + 2 ≠ 3 * D := by omega
-    have hlow : ∀ idx < 3 + n, W3 (natToBits k idx) = W0 (natToBits k idx) := fun idx hidx => by
-      have h1_0 : W1 (natToBits k 0) = 0 := by
-        simpa [W1, hm0] using preserve_low_slots c hk W0 hm0 hl0 (idx := 0) (by omega)
-      have h2_0 : W2 (natToBits k 0) = 0 := by
-        simpa [W2, h1_0] using preserve_low_slots c hk W1 h1_0 hl1 (idx := 0) (by omega)
-      rw [show W3 (natToBits k idx) = W2 (natToBits k idx) from
-          preserve_low_slots c hk W2 h2_0 hl2 hidx,
-        show W2 (natToBits k idx) = W1 (natToBits k idx) from
-          preserve_low_slots c hk W1 h1_0 hl1 hidx,
-        show W1 (natToBits k idx) = W0 (natToBits k idx) from
-          preserve_low_slots c hk W0 hm0 hl0 hidx]
-    change W3 (natToBits k 0) = 0 ∧ W3 (natToBits k 1) = 1 ∧ W3 (natToBits k 2) = -1 ∧
-      (∀ i : Fin n, W3 (natToBits k (3 + i.val)) = ((x i).toNat : R)) ∧
-      ∀ w : Wire n c.size, c.program.wireDepths w ≤ m + 1 →
-        W3 (natToBits k (3 + w.toNat)) = ((c.program.trace Boolean.interpretation x w).toNat : R)
+    set W0 : (Fin k → Bool) → R := (ofBooleanCircuit c D k).value inp (3 * m)
+    obtain ⟨_, _, hlow⟩ := preserve_low_slots_macro c hk (by omega : m < D) W0 hm0
     refine ⟨(hlow 0 (by omega)).trans hm0, (hlow 1 (by omega)).trans hm1,
       (hlow 2 (by omega)).trans hm2, fun i => (hlow (3 + i.val) (by omega)).trans (hmx i),
       fun w hw => ?_⟩
     cases w with
     | input i => exact (hlow (3 + i.val) (by omega)).trans (hmx i)
     | gate j =>
-      have hargs : ∀ a : Fin (Boolean.signature.Arity (c.program.lines j).op),
-          W0 (natToBits k (3 + ((c.program.lines j).wires a).toNat)) =
-            ((c.program.trace Boolean.interpretation x ((c.program.lines j).wires a)).toNat : R) :=
-        fun a => hmw _ (by
-          have hlt := Program.wireDepths_lines_lt c.program j a
-          have : c.program.wireDepths (.gate j) = c.program.depths j := rfl
-          omega)
-      simpa only [W3, W2, W1, L, Wire.toNat_gate, Nat.add_assoc, Program.trace, Wire.elim] using
-        macro_step_gate c hk W0 (by omega : m < D) hm0 hm1 hm2 x j hargs
+      rw [Wire.toNat_gate, ← Nat.add_assoc]
+      exact macro_step_gate c hk W0 (by omega : m < D) hm0 hm1 hm2 x j fun a => hmw _ (by
+        have hlt := Program.wireDepths_lines_lt c.program j a
+        change c.program.depths j ≤ m + 1 at hw
+        omega)
 
 /-- **Exact evaluation over any commutative ring `R`**: if the input table places `0, 1, -1` at
 indices `0, 1, 2` and `(x i).toNat` at index `3 + i`, then `ofBooleanCircuit c D k` outputs
@@ -693,18 +693,9 @@ theorem computableInPolyTime_paddedWidth (cS dS : ℕ) :
   have _ := ComputableInPolyTime.binary_size
   polytime
 
-/-- `paddedWidth cS dS` is computable in logarithmic space from unary `n` (`encUnary`) to unary
-(`encUnary`). -/
-theorem computableInLogSpace_paddedWidth (cS dS : ℕ) :
-    ComputableInLogSpace (paddedWidth cS dS) encUnary encUnary := by
-  unfold paddedWidth
-  open ComputableInLogSpace in
-  exact (unaryAdd (unaryMulConst (max dS 1) (unarySize .id))
-    (const (4 + 2 * cS).size)).congr_fun fun n => by rw [Nat.mul_comm]
-
 /-- A unary-to-binary function computable in `O(n.size)` work space on binary `encNat` is
 computable in logarithmic space from unary `encUnary` to binary `encNat`. -/
-theorem computableInLogSpace_unary_of_binaryInSpace {D : ℕ → ℕ}
+private theorem computableInLogSpace_unary_of_binaryInSpace {D : ℕ → ℕ}
     (hD : ComputableInSpace D encNat encNat (fun n => (encNat n).length)) :
     ComputableInLogSpace D encUnary encNat :=
   comp_logSpace_of_length_log (ComputableInLogSpace.unaryToBinary .id)
@@ -826,14 +817,26 @@ private theorem computableInLogSpace_mod3_eq (rem : ℕ) :
 
 /-! ### Logspace Boolean wiring recognizer -/
 
-/-- Decider for `LayeredCircuit.isWiring` on `encWiringQuery ℕ encUnary encNat` for the compiled
-family `fun n => LayeredCircuit.ofBooleanCircuit (C n) (D n) (k n)`. -/
+private theorem wiringSpec_min_eq (n : ℕ) (code : List (Boolean.Op × List ℕ) × List ℕ)
+    (D layer idx : ℕ) :
+    wiringSpec n code D layer (min (3 + n + 2 * code.1.length) idx) =
+      wiringSpec n code D layer idx := by
+  by_cases h : idx < 3 + n + 2 * code.1.length
+  · rw [Nat.min_eq_right h.le]
+  · rw [Nat.min_eq_left (by omega)]
+    unfold wiringSpec
+    dsimp only
+    split_ifs <;> first | rfl | omega
+
+/-- Width-independent decider for `LayeredCircuit.isWiring` on `encWiringQuery ℕ encUnary encNat`
+for `fun n => LayeredCircuit.ofBooleanCircuit (C n) (D n) (k n)`, clamping decoded gate indices at
+`3 + q.index + 2 * (C q.index).code.1.length`. -/
 private def decideCompiledWiring (C : (n : ℕ) → Circuit Boolean.signature n 1)
-    (D k : ℕ → ℕ) (q : WiringQuery ℕ) : Bool :=
-  let kn := k q.index
-  let aVal := binaryValue (q.outGate.take kn)
-  let bVal := binaryValue (q.leftGate.take kn)
-  let cVal := binaryValue (q.rightGate.take kn)
+    (D : ℕ → ℕ) (q : WiringQuery ℕ) : Bool :=
+  let M := 3 + q.index + 2 * (C q.index).code.1.length
+  let aVal := min M (binaryValue q.outGate)
+  let bVal := min M (binaryValue q.leftGate)
+  let cVal := min M (binaryValue q.rightGate)
   let sp := wiringSpec q.index (C q.index).code (D q.index) q.layer aVal
   decide (sp.gate = q.gate) && decide (sp.left = bVal) && decide (sp.right = cVal)
 
@@ -841,17 +844,20 @@ private theorem decideCompiledWiring_eq_isWiring
     (C : (n : ℕ) → Circuit Boolean.signature n 1) (D k : ℕ → ℕ)
     (hk : ∀ n, 3 + n + 2 * (C n).size ≤ 2 ^ k n) (n : ℕ) (g : Gate) (i : ℕ)
     (a b c : Fin (k n) → Bool) :
-    decideCompiledWiring C D k ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
+    decideCompiledWiring C D ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ =
       (LayeredCircuit.ofBooleanCircuit (C n) (D n) (k n)).isWiring g i a b c := by
+  have hM : 3 + n + 2 * (C n).code.1.length = 3 + n + 2 * (C n).size := by
+    rw [Circuit.length_code_fst]
   have hlt := LayeredCircuit.wiringSpec_lt (C n) (D n) i (binaryValue (List.ofFn a))
   have hL : (wiringSpec n (C n).code (D n) i (binaryValue (List.ofFn a))).left < 2 ^ k n :=
     lt_of_lt_of_le hlt.1 (hk n)
   have hR : (wiringSpec n (C n).code (D n) i (binaryValue (List.ofFn a))).right < 2 ^ k n :=
     lt_of_lt_of_le hlt.2 (hk n)
-  have htake (u : Fin (k n) → Bool) : (List.ofFn u).take (k n) = List.ofFn u :=
-    List.take_of_length_le (by simp)
-  simp only [decideCompiledWiring, htake, LayeredCircuit.isWiring, LayeredCircuit.ofBooleanCircuit,
-    natToBits_eq_iff hL, natToBits_eq_iff hR, eq_comm (a := binaryValue _)]
+  have hmin_eq {x y : ℕ} (hx : x < 3 + n + 2 * (C n).code.1.length) :
+      (x = min (3 + n + 2 * (C n).code.1.length) y) ↔ x = y := by omega
+  simp only [decideCompiledWiring, wiringSpec_min_eq, LayeredCircuit.isWiring,
+    LayeredCircuit.ofBooleanCircuit, natToBits_eq_iff hL, natToBits_eq_iff hR,
+    hmin_eq (hM ▸ hlt.1), hmin_eq (hM ▸ hlt.2), eq_comm (a := binaryValue _)]
   simp only [Bool.decide_and, Bool.and_assoc]
 
 private theorem wiringQuery_index_le_length (q : WiringQuery ℕ) :
@@ -905,13 +911,13 @@ private theorem computableInLogSpace_circuitCode
     (f := fun c : Σ n, Circuit Boolean.signature n 1 => c.2.code)
     fun c => by simp [Boolean.encCircuit_apply, encProd_apply]).comp' hCirc
 
-private theorem wire_le_poly_of_isLogspaceUniform
+private theorem size_le_poly_of_isLogspaceUniform
     {C : (n : ℕ) → Circuit Boolean.signature n 1}
     (hU : Circuit.IsLogspaceUniform Boolean.encOp C) :
-    ∃ A d, ∀ (q : WiringQuery ℕ) (w : ℕ), w < q.index + (C q.index).size →
-      w ≤ A * ((encWiringQuery ℕ encUnary encNat q).length + 1) ^ d := by
+    ∃ A d, ∀ (q : WiringQuery ℕ),
+      q.index + (C q.index).size ≤ A * ((encWiringQuery ℕ encUnary encNat q).length + 1) ^ d := by
   obtain ⟨A, d, hS⟩ := Cslib.polynomiallyBounded_iff_le.mp hU.polynomiallyBounded_size
-  refine ⟨A + 1, max d 1, fun q w hlt => ?_⟩
+  refine ⟨A + 1, max d 1, fun q => ?_⟩
   have hIdxLe := wiringQuery_index_le_length q
   have hpow : (q.index + 1) ^ d ≤ ((encWiringQuery ℕ encUnary encNat q).length + 1) ^ max d 1 :=
     (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d 1)).trans
@@ -923,48 +929,115 @@ private theorem wire_le_poly_of_isLogspaceUniform
     (hS q.index).trans (Nat.mul_le_mul_left A hpow)
   nlinarith
 
-/-- Converting a truncated `k q.index`-bit gate label to its unary numeric value in logarithmic
-space when `2 ^ k n` is polynomially bounded in `n`. -/
-private theorem computableInLogSpace_gateVal_unary {k : ℕ → ℕ}
-    (hk_log : ComputableInLogSpace k encUnary encUnary)
-    (hk_poly : Cslib.PolynomiallyBounded fun n => 2 ^ k n)
+private theorem binaryValue_append (u v : List Bool) :
+    binaryValue (u ++ v) = binaryValue u * 2 ^ v.length + binaryValue v := by
+  induction v using List.reverseRecOn with
+  | nil => simp [binaryValue]
+  | append_singleton v b ih =>
+    rw [← List.append_assoc, binaryValue_snoc, binaryValue_snoc, ih, List.length_append,
+      List.length_singleton, pow_succ]
+    ring
+
+private theorem binaryValue_eq_zero_iff (u : List Bool) :
+    binaryValue u = 0 ↔ u.count true = 0 := by
+  induction u using List.reverseRecOn with
+  | nil => simp [binaryValue]
+  | append_singleton u b ih =>
+    rw [binaryValue_snoc, List.count_append, List.count_singleton]
+    cases b <;> simp [ih]
+
+private theorem min_binaryValue_eq_split (M : ℕ) (w : List Bool) :
+    min M (binaryValue w) =
+      if (w.take (w.length - M.size)).count true = 0 then
+        min M (binaryValue (w.drop (w.length - M.size)))
+      else M := by
+  set p := w.length - M.size
+  have hsplit : binaryValue w =
+      binaryValue (w.take p) * 2 ^ (w.drop p).length + binaryValue (w.drop p) := by
+    conv_lhs => rw [← List.take_append_drop p w]
+    exact binaryValue_append _ _
+  split_ifs with hc
+  · rw [hsplit, (binaryValue_eq_zero_iff _).2 hc, zero_mul, zero_add]
+  · have hpos : 1 ≤ binaryValue (w.take p) :=
+      Nat.pos_of_ne_zero (mt (binaryValue_eq_zero_iff _).1 hc)
+    have hp_pos : 0 < p := by
+      by_contra hp0
+      have hpz : p = 0 := by omega
+      simp [hpz] at hc
+    have hdrop : (w.drop p).length = M.size := by
+      simp only [List.length_drop, p]
+      omega
+    have hlt : M < 2 ^ M.size := Nat.lt_size_self M
+    have hge : M ≤ binaryValue w := by
+      rw [hsplit, hdrop]
+      have : 1 * 2 ^ M.size ≤ binaryValue (w.take p) * 2 ^ M.size :=
+        Nat.mul_le_mul_right _ hpos
+      omega
+    exact Nat.min_eq_left hge
+
+/-- Computing `min (M q) (binaryValue (sel q))` in unary in logarithmic space whenever `M` is
+logspace-computable in unary and polynomially bounded in the query encoding length. -/
+private theorem computableInLogSpace_clampedGateVal
+    {M : WiringQuery ℕ → ℕ}
+    (hM : ComputableInLogSpace M (encWiringQuery ℕ encUnary encNat) encUnary)
+    (hM_poly : ∃ A d, ∀ q, M q ≤ A * ((encWiringQuery ℕ encUnary encNat q).length + 1) ^ d)
     {sel : WiringQuery ℕ → List Bool}
     (hsel : ComputableInLogSpace sel (encWiringQuery ℕ encUnary encNat) encBits) :
-    ComputableInLogSpace (fun q : WiringQuery ℕ => binaryValue ((sel q).take (k q.index)))
+    ComputableInLogSpace (fun q : WiringQuery ℕ => min (M q) (binaryValue (sel q)))
       (encWiringQuery ℕ encUnary encNat) encUnary := by
-  have hTake : ComputableInLogSpace (fun q : WiringQuery ℕ => (sel q).take (k q.index))
-      (encWiringQuery ℕ encUnary encNat) encBits :=
-    ComputableInLogSpace.bitsTake' hsel (hk_log.comp' computableInLogSpace_wqIndex)
-  obtain ⟨A, d, hAd⟩ := Cslib.polynomiallyBounded_iff_le.mp hk_poly
-  have hTakeLen : ∃ C, ∀ q : WiringQuery ℕ,
-      (encBits ((sel q).take (k q.index))).length ≤
-        C * (Nat.log2 (encWiringQuery ℕ encUnary encNat q).length + 1) := by
-    refine ⟨Nat.size A + 2 * d + 2, fun q => ?_⟩
-    have hIdxLe := wiringQuery_index_le_length q
-    have hpow : 2 ^ k q.index ≤ A * ((encWiringQuery ℕ encUnary encNat q).length + 1) ^ d :=
-      (hAd q.index).trans (Nat.mul_le_mul_left A (Nat.pow_le_pow_left (by omega) d))
-    have hlog := length_encNat_le_of_le_mul_pow hpow
-    have hsz : k q.index ≤ (encNat (2 ^ k q.index)).length := by
-      rw [length_encNat_eq_size]
-      exact Nat.le_of_lt
-        ((Nat.pow_lt_pow_iff_right one_lt_two).mp (Nat.lt_size_self (2 ^ k q.index)))
-    have htl : ((sel q).take (k q.index)).length ≤ k q.index := List.length_take_le _ _
-    simp only [encBits_apply]
-    have : Nat.size A + 2 * d + 1 ≤ Nat.size A + 2 * d + 2 := by omega
-    nlinarith
+  let enc := encWiringQuery ℕ encUnary encNat
+  obtain ⟨A, d, hAd⟩ := hM_poly
+  have hMsz : ComputableInLogSpace (fun q => (M q).size) enc encUnary :=
+    ComputableInLogSpace.unarySize hM
+  have hP : ComputableInLogSpace (fun q => (sel q).length - (M q).size) enc encUnary := by
+    logspace
+  have hLow : ComputableInLogSpace (fun q => (sel q).drop ((sel q).length - (M q).size))
+      enc encBits := ComputableInLogSpace.bitsDrop' hsel hP
+  have hLowLen : ∃ C, ∀ q,
+      (encBits ((sel q).drop ((sel q).length - (M q).size))).length ≤
+        C * (Nat.log2 (enc q).length + 1) := by
+    refine ⟨Nat.size A + 2 * d + 1, fun q => ?_⟩
+    have hlog := length_encNat_le_of_le_mul_pow (hAd q)
+    rw [length_encNat_eq_size] at hlog
+    have hdl : ((sel q).drop ((sel q).length - (M q).size)).length ≤ (M q).size := by
+      simp only [List.length_drop]
+      omega
+    simpa only [encBits_apply] using hdl.trans hlog
   have hBin : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => binaryValue ((sel q).take (k q.index)))
-      (encWiringQuery ℕ encUnary encNat) encNat :=
-    comp_logSpace_of_length_log hTake hTakeLen
+      (fun q => binaryValue ((sel q).drop ((sel q).length - (M q).size))) enc encNat :=
+    comp_logSpace_of_length_log hLow hLowLen
       (ComputableInSpace.of_inO ComputableInDegree.binaryValue.inO_one)
-  refine hBin.toUnary_of_polyBounded (.of_forall_le A d fun q => ?_)
-  have hIdxLe := wiringQuery_index_le_length q
-  calc binaryValue ((sel q).take (k q.index))
-      ≤ 2 ^ ((sel q).take (k q.index)).length := (binaryValue_lt_two_pow _).le
-    _ ≤ 2 ^ k q.index := Nat.pow_le_pow_right two_pos (List.length_take_le _ _)
-    _ ≤ A * (q.index + 1) ^ d := hAd q.index
-    _ ≤ A * ((encWiringQuery ℕ encUnary encNat q).length + 1) ^ d :=
-        Nat.mul_le_mul_left A (Nat.pow_le_pow_left (by omega) d)
+  have hLowUnary : ComputableInLogSpace
+      (fun q => binaryValue ((sel q).drop ((sel q).length - (M q).size))) enc encUnary := by
+    refine hBin.toUnary_of_polyBounded (.of_forall_le (2 * A + 1) d fun q => ?_)
+    have hdl : ((sel q).drop ((sel q).length - (M q).size)).length ≤ (M q).size := by
+      simp only [List.length_drop]
+      omega
+    have h2 : 2 ^ (M q).size ≤ 2 * M q + 1 := by
+      rcases Nat.eq_zero_or_pos (M q) with h0 | hpos
+      · simp [h0]
+      · have hpos' := Nat.size_pos.2 hpos
+        have hle : 2 ^ ((M q).size - 1) ≤ M q := Nat.lt_size.1 (by omega)
+        rw [show (M q).size = (M q).size - 1 + 1 by omega, pow_succ]
+        omega
+    have hpow1 : 1 ≤ ((enc q).length + 1) ^ d := Nat.one_le_pow d _ (Nat.succ_pos _)
+    have hlt := binaryValue_lt_two_pow ((sel q).drop ((sel q).length - (M q).size))
+    have hle2 := Nat.pow_le_pow_right two_pos hdl
+    have hMq := hAd q
+    nlinarith
+  have hHighZero : ComputableInLogSpace
+      (fun q => decide (((sel q).take ((sel q).length - (M q).size)).count true = 0))
+      enc encBool := by
+    have hTake : ComputableInLogSpace
+        (fun q => (sel q).take ((sel q).length - (M q).size)) enc encBits :=
+      ComputableInLogSpace.bitsTake' hsel hP
+    have hCnt : ComputableInLogSpace
+        (fun q => ((sel q).take ((sel q).length - (M q).size)).count true) enc encUnary :=
+      (ComputableInLogSpace.bitsCount true).comp' hTake
+    logspace
+  have hRes := ComputableInLogSpace.ite_decide hHighZero
+    (ComputableInLogSpace.unaryMin hM hLowUnary) hM
+  exact hRes.congr_fun fun q => min_binaryValue_eq_split (M q) (sel q)
 
 /-- Extract the operation, first argument wire, and second argument wire (both in unary) of gate
 `j q` from a logspace-uniform De Morgan circuit family. -/
@@ -1002,7 +1075,7 @@ private theorem computableInLogSpace_gateData
         (fun q : WiringQuery ℕ => (((C q.index).code.1.getD (j q) (.const false, [])).2[1]?).getD 0)
         enc encNat := by logspace
     exact hget.congr_fun fun q => by simp [List.getD_eq_getElem?_getD]
-  obtain ⟨A, d, hWPoly⟩ := wire_le_poly_of_isLogspaceUniform hU
+  obtain ⟨A, d, hWPoly⟩ := size_le_poly_of_isLogspaceUniform hU
   have hMemLt : ∀ (q : WiringQuery ℕ) (w : ℕ),
       w ∈ ((C q.index).code.1.getD (j q) (.const false, [])).2 →
         w < q.index + (C q.index).size := by
@@ -1020,11 +1093,11 @@ private theorem computableInLogSpace_gateData
   · cases hl : ((C q.index).code.1.getD (j q) (.const false, [])).2 with
     | nil => simp
     | cons w ws =>
-      exact hWPoly q w (hMemLt q w (hl ▸ List.mem_cons_self))
+      exact (le_of_lt (hMemLt q w (hl ▸ List.mem_cons_self))).trans (hWPoly q)
   · rw [List.getD_eq_getElem?_getD]
     cases hl : ((C q.index).code.1.getD (j q) (.const false, [])).2[1]? with
     | none => simp
-    | some w => exact hWPoly q w (hMemLt q w (List.mem_of_getElem? hl))
+    | some w => exact (le_of_lt (hMemLt q w (List.mem_of_getElem? hl))).trans (hWPoly q)
 
 /-- Case distinction on a `Boolean.Op` computed in logarithmic space. -/
 private theorem ite_booleanOp {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
@@ -1052,8 +1125,21 @@ private theorem ite_booleanOp {α β : Type} {encIn : α ↪ List Bool} {encOut 
     | and => rfl
     | or => rfl
 
-/-- `ComputableInLogSpace` certificate for checking `(wiringSpec ...).gate = q.gate`,
-`.left = bVal`, and `.right = cVal` in the main-gate region. -/
+private theorem ite_mod3 {f0 f1 f2 : WiringQuery ℕ → Bool}
+    (h0 : ComputableInLogSpace f0 (encWiringQuery ℕ encUnary encNat) encBool)
+    (h1 : ComputableInLogSpace f1 (encWiringQuery ℕ encUnary encNat) encBool)
+    (h2 : ComputableInLogSpace f2 (encWiringQuery ℕ encUnary encNat) encBool) :
+    ComputableInLogSpace
+      (fun q => match q.layer % 3 with | 0 => f0 q | 1 => f1 q | _ => f2 q)
+      (encWiringQuery ℕ encUnary encNat) encBool := by
+  have hL := computableInLogSpace_wqLayer
+  have hRes := ComputableInLogSpace.ite_decide ((computableInLogSpace_mod3_eq 0).comp' hL) h0
+    (ComputableInLogSpace.ite_decide ((computableInLogSpace_mod3_eq 1).comp' hL) h1 h2)
+  refine hRes.congr_fun fun q => ?_
+  have hrem : q.layer % 3 = 0 ∨ q.layer % 3 = 1 ∨ q.layer % 3 = 2 := by omega
+  rcases hrem with hr | hr | hr <;> simp [hr]
+
+/-- `ComputableInLogSpace` certificate for checking `mainGateWiring` in the main-gate region. -/
 private theorem computableInLogSpace_mainGateBranch
     {C : (n : ℕ) → Circuit Boolean.signature n 1}
     (hU : Circuit.IsLogspaceUniform Boolean.encOp C)
@@ -1064,71 +1150,35 @@ private theorem computableInLogSpace_mainGateBranch
     (hsize : ComputableInLogSpace size (encWiringQuery ℕ encUnary encNat) encUnary) :
     let enc := encWiringQuery ℕ encUnary encNat
     let check (q : WiringQuery ℕ) : Bool :=
-      let j := aVal q - (3 + q.index)
-      let (op, args) := (C q.index).code.1.getD j (.const false, [])
-      let u := 3 + args.headD 0
-      let v := 3 + args.getD 1 0
-      let sp : GateWiring :=
-        match q.layer % 3 with
-        | 0 =>
-          match op with
-          | .const false => ⟨.add, 0, 0⟩
-          | .const true => ⟨.add, 1, 0⟩
-          | .not => ⟨.mul, 2, u⟩
-          | .and => ⟨.mul, u, v⟩
-          | .or => ⟨.add, u, v⟩
-        | 1 =>
-          match op with
-          | .not => ⟨.add, 1, aVal q⟩
-          | _ => ⟨.add, aVal q, 0⟩
-        | _ =>
-          match op with
-          | .or => ⟨.add, aVal q, 3 + q.index + size q + j⟩
-          | _ => ⟨.add, aVal q, 0⟩
+      let (op, args) := (C q.index).code.1.getD (aVal q - (3 + q.index)) (.const false, [])
+      let sp := mainGateWiring q.index (size q) q.layer (aVal q) op args
       decide (sp.gate = q.gate) && decide (sp.left = bVal q) && decide (sp.right = cVal q)
     ComputableInLogSpace check enc encBool := by
   let enc := encWiringQuery ℕ encUnary encNat
+  let e (q : WiringQuery ℕ) := (C q.index).code.1.getD (aVal q - (3 + q.index)) (.const false, [])
   have hIdx := computableInLogSpace_wqIndex
-  have hL := computableInLogSpace_wqLayer
-  have hJ : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => aVal q - (3 + q.index)) enc encUnary := by logspace
+  have hJ : ComputableInLogSpace (fun q => aVal q - (3 + q.index)) enc encUnary := by logspace
   obtain ⟨hOp, hArg0, hArg1⟩ := computableInLogSpace_gateData hU hJ
-  have hU0 : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => 3 + ((C q.index).code.1.getD (aVal q - (3 + q.index))
-        (.const false, [])).2.headD 0) enc encUnary := by logspace
-  have hV0 : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => 3 + ((C q.index).code.1.getD (aVal q - (3 + q.index))
-        (.const false, [])).2.getD 1 0) enc encUnary := by logspace
+  have hU0 : ComputableInLogSpace (fun q => 3 + (e q).2.headD 0) enc encUnary := by logspace
+  have hV0 : ComputableInLogSpace (fun q => 3 + (e q).2.getD 1 0) enc encUnary := by logspace
   have hScr : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => 3 + q.index + size q + (aVal q - (3 + q.index))) enc encUnary := by
-    logspace
-  have hMatch (g : Gate) {l r : WiringQuery ℕ → ℕ}
-      (hl : ComputableInLogSpace l enc encUnary) (hr : ComputableInLogSpace r enc encUnary) :=
-    computableInLogSpace_matchGate g hb hc hl hr
-  have hR0 := ite_booleanOp hOp
-    (hMatch .add (.const 0) (.const 0)) (hMatch .add (.const 1) (.const 0))
-    (hMatch .mul (.const 2) hU0) (hMatch .mul hU0 hV0) (hMatch .add hU0 hV0)
-  have hR1 := ite_booleanOp hOp (hMatch .add ha (.const 0)) (hMatch .add ha (.const 0))
-    (hMatch .add (.const 1) ha) (hMatch .add ha (.const 0)) (hMatch .add ha (.const 0))
-  have hR2 := ite_booleanOp hOp (hMatch .add ha (.const 0)) (hMatch .add ha (.const 0))
-    (hMatch .add ha (.const 0)) (hMatch .add ha (.const 0)) (hMatch .add ha hScr)
-  have hMod0 : ComputableInLogSpace (fun q : WiringQuery ℕ => decide (q.layer % 3 = 0))
-      enc encBool := (computableInLogSpace_mod3_eq 0).comp' hL
-  have hMod1 : ComputableInLogSpace (fun q : WiringQuery ℕ => decide (q.layer % 3 = 1))
-      enc encBool := (computableInLogSpace_mod3_eq 1).comp' hL
-  have hRes : ComputableInLogSpace
-      (fun q => if q.layer % 3 = 0 then _ else if q.layer % 3 = 1 then _ else _) enc encBool :=
-    ComputableInLogSpace.ite_decide hMod0 hR0 (ComputableInLogSpace.ite_decide hMod1 hR1 hR2)
-  refine hRes.congr_fun fun q => ?_
-  have hrem : q.layer % 3 = 0 ∨ q.layer % 3 = 1 ∨ q.layer % 3 = 2 := by omega
-  rcases hrem with hr | hr | hr <;>
-    (simp only [hr, ↓reduceIte, Nat.one_ne_zero,
-      show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide]
-     cases ((C q.index).code.1.getD (aVal q - (3 + q.index)) (.const false, [])).1 with
+      (fun q => 3 + q.index + size q + (aVal q - (3 + q.index))) enc encUnary := by logspace
+  have hM (g : Gate) {l r} (hl : ComputableInLogSpace l enc encUnary)
+      (hr : ComputableInLogSpace r enc encUnary) := computableInLogSpace_matchGate g hb hc hl hr
+  have hHold := hM .add ha (.const 0)
+  have hR0 := ite_booleanOp hOp (hM .add (.const 0) (.const 0)) (hM .add (.const 1) (.const 0))
+    (hM .mul (.const 2) hU0) (hM .mul hU0 hV0) (hM .add hU0 hV0)
+  have hR1 := ite_booleanOp hOp hHold hHold (hM .add (.const 1) ha) hHold hHold
+  have hR2 := ite_booleanOp hOp hHold hHold hHold hHold (hM .add ha hScr)
+  refine (ite_mod3 hR0 hR1 hR2).congr_fun fun q => ?_
+  dsimp only [mainGateWiring, e]
+  rcases (by omega : q.layer % 3 = 0 ∨ q.layer % 3 = 1 ∨ q.layer % 3 = 2) with hr | hr | hr <;>
+    (rw [hr]
+     cases (e q).1 with
      | const b => cases b <;> rfl
      | _ => rfl)
 
-/-- `ComputableInLogSpace` certificate for checking `(wiringSpec ...)` in the scratch-slot
+/-- `ComputableInLogSpace` certificate for checking `scratchGateWiring` in the scratch-slot
 region. -/
 private theorem computableInLogSpace_scratchGateBranch
     {C : (n : ℕ) → Circuit Boolean.signature n 1}
@@ -1140,62 +1190,44 @@ private theorem computableInLogSpace_scratchGateBranch
     (hsize : ComputableInLogSpace size (encWiringQuery ℕ encUnary encNat) encUnary) :
     let enc := encWiringQuery ℕ encUnary encNat
     let check (q : WiringQuery ℕ) : Bool :=
-      let j := aVal q - (3 + q.index + size q)
-      let (op, args) := (C q.index).code.1.getD j (.const false, [])
-      let u := 3 + args.headD 0
-      let v := 3 + args.getD 1 0
-      let sp : GateWiring :=
-        match q.layer % 3 with
-        | 0 => match op with | .or => ⟨.mul, u, v⟩ | _ => ⟨.add, 0, 0⟩
-        | 1 => match op with | .or => ⟨.mul, 2, aVal q⟩ | _ => ⟨.add, 0, 0⟩
-        | _ => ⟨.add, 0, 0⟩
+      let (op, args) := (C q.index).code.1.getD (aVal q - (3 + q.index + size q)) (.const false, [])
+      let sp := scratchGateWiring q.layer (aVal q) op args
       decide (sp.gate = q.gate) && decide (sp.left = bVal q) && decide (sp.right = cVal q)
     ComputableInLogSpace check enc encBool := by
   let enc := encWiringQuery ℕ encUnary encNat
+  let e (q : WiringQuery ℕ) :=
+    (C q.index).code.1.getD (aVal q - (3 + q.index + size q)) (.const false, [])
   have hIdx := computableInLogSpace_wqIndex
-  have hL := computableInLogSpace_wqLayer
-  have hJ : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => aVal q - (3 + q.index + size q)) enc encUnary := by logspace
+  have hJ : ComputableInLogSpace (fun q => aVal q - (3 + q.index + size q)) enc encUnary := by
+    logspace
   obtain ⟨hOp, hArg0, hArg1⟩ := computableInLogSpace_gateData hU hJ
-  have hU0 : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => 3 + ((C q.index).code.1.getD (aVal q - (3 + q.index + size q))
-        (.const false, [])).2.headD 0) enc encUnary := by logspace
-  have hV0 : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => 3 + ((C q.index).code.1.getD (aVal q - (3 + q.index + size q))
-        (.const false, [])).2.getD 1 0) enc encUnary := by logspace
+  have hU0 : ComputableInLogSpace (fun q => 3 + (e q).2.headD 0) enc encUnary := by logspace
+  have hV0 : ComputableInLogSpace (fun q => 3 + (e q).2.getD 1 0) enc encUnary := by logspace
   have hZero := computableInLogSpace_matchGate .add hb hc (.const 0) (.const 0)
   have hR0 := ite_booleanOp hOp hZero hZero hZero hZero
     (computableInLogSpace_matchGate .mul hb hc hU0 hV0)
   have hR1 := ite_booleanOp hOp hZero hZero hZero hZero
     (computableInLogSpace_matchGate .mul hb hc (.const 2) ha)
-  have hRes := ComputableInLogSpace.ite_decide ((computableInLogSpace_mod3_eq 0).comp' hL) hR0
-    (ComputableInLogSpace.ite_decide ((computableInLogSpace_mod3_eq 1).comp' hL) hR1 hZero)
-  refine hRes.congr_fun fun q => ?_
-  have hrem : q.layer % 3 = 0 ∨ q.layer % 3 = 1 ∨ q.layer % 3 = 2 := by omega
-  rcases hrem with hr | hr | hr
-  · simp only [hr, ↓reduceIte]
-    cases ((C q.index).code.1.getD (aVal q - (3 + q.index + size q)) (.const false, [])).1 with
-    | const b => cases b <;> rfl
-    | _ => rfl
-  · simp only [hr, ↓reduceIte, Nat.one_ne_zero]
-    cases ((C q.index).code.1.getD (aVal q - (3 + q.index + size q)) (.const false, [])).1 with
-    | const b => cases b <;> rfl
-    | _ => rfl
-  · simp only [hr, ↓reduceIte, show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide]
+  refine (ite_mod3 hR0 hR1 hZero).congr_fun fun q => ?_
+  dsimp only [scratchGateWiring, e]
+  rcases (by omega : q.layer % 3 = 0 ∨ q.layer % 3 = 1 ∨ q.layer % 3 = 2) with hr | hr | hr <;>
+    (rw [hr]
+     cases (e q).1 with
+     | const b => cases b <;> rfl
+     | _ => rfl)
 
 /-- **Logspace Boolean wiring recognizer from `Circuit.IsLogspaceUniform`**: given a
 logspace-uniform De Morgan circuit family `C`, a macro-depth bound `D` computable in logspace from
-unary `n` to binary `encNat`, and a uniform width `k` fitting all active wire slots with `2 ^ k n`
-polynomially bounded, the compiled family `fun n => LayeredCircuit.ofBooleanCircuit (C n) (D n)
-(k n)` admits a `ComputableInLogSpace` wiring recognizer on `encWiringQuery ℕ encUnary encNat`. -/
+unary `n` to binary `encNat`, and any uniform width `k` fitting all active wire slots
+(`3 + n + 2 * (C n).size ≤ 2 ^ k n`), the compiled family
+`fun n => LayeredCircuit.ofBooleanCircuit (C n) (D n) (k n)` admits a `ComputableInLogSpace` wiring
+recognizer on `encWiringQuery ℕ encUnary encNat`. -/
 theorem exists_computableInLogSpace_wiring_ofBooleanCircuit
     (C : (n : ℕ) → Circuit Boolean.signature n 1)
     (hU : Circuit.IsLogspaceUniform Boolean.encOp C)
     (D k : ℕ → ℕ)
     (hD : ComputableInLogSpace D encUnary encNat)
-    (hk_log : ComputableInLogSpace k encUnary encUnary)
-    (hk_fit : ∀ n, 3 + n + 2 * (C n).size ≤ 2 ^ k n)
-    (hk_poly : Cslib.PolynomiallyBounded fun n => 2 ^ k n) :
+    (hk_fit : ∀ n, 3 + n + 2 * (C n).size ≤ 2 ^ k n) :
     let L (n : ℕ) := LayeredCircuit.ofBooleanCircuit (C n) (D n) (k n)
     ∃ wiring : WiringQuery ℕ → Bool,
       ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool ∧
@@ -1203,55 +1235,59 @@ theorem exists_computableInLogSpace_wiring_ofBooleanCircuit
         ∀ (a : Fin ((L n).width (i + 1)) → Bool) (b c : Fin ((L n).width i) → Bool),
           wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (L n).isWiring g i a b c := by
   let enc := encWiringQuery ℕ encUnary encNat
-  refine ⟨decideCompiledWiring C D k, ?_, fun n g i _ a b c =>
+  let M (q : WiringQuery ℕ) := 3 + q.index + 2 * (C q.index).code.1.length
+  let aVal (q : WiringQuery ℕ) := min (M q) (binaryValue q.outGate)
+  let bVal (q : WiringQuery ℕ) := min (M q) (binaryValue q.leftGate)
+  let cVal (q : WiringQuery ℕ) := min (M q) (binaryValue q.rightGate)
+  refine ⟨decideCompiledWiring C D, ?_, fun n g i _ a b c =>
     decideCompiledWiring_eq_isWiring C D k hk_fit n g i a b c⟩
   have hIdx := computableInLogSpace_wqIndex
-  have hL := computableInLogSpace_wqLayer
-  have hRest3 := ComputableInLogSpace.snd'
-    (ComputableInLogSpace.snd' (ComputableInLogSpace.snd' computableInLogSpace_wqFields))
-  have hRest4 := ComputableInLogSpace.snd' hRest3
-  have ha := computableInLogSpace_gateVal_unary hk_log hk_poly (ComputableInLogSpace.fst' hRest3)
-  have hb := computableInLogSpace_gateVal_unary hk_log hk_poly (ComputableInLogSpace.fst' hRest4)
-  have hc := computableInLogSpace_gateVal_unary hk_log hk_poly (ComputableInLogSpace.snd' hRest4)
   have hCode := computableInLogSpace_circuitCode hU
-  have hSize : ComputableInLogSpace (fun q : WiringQuery ℕ => (C q.index).code.1.length) enc
-      encUnary := ComputableInLogSpace.listLength.comp' (ComputableInLogSpace.fst' hCode)
-  obtain ⟨A, d, hWPoly⟩ := wire_le_poly_of_isLogspaceUniform hU
-  have hOutW : ComputableInLogSpace (fun q : WiringQuery ℕ => (C q.index).code.2.headD 0) enc
-      encUnary := by
-    have hOutBin : ComputableInLogSpace (fun q : WiringQuery ℕ => (C q.index).code.2.headD 0) enc
-        encNat := (ComputableInLogSpace.listHeadD 0).comp' (ComputableInLogSpace.snd' hCode)
-    refine hOutBin.toUnary_of_polyBounded (.of_forall_le A d fun q => ?_)
-    have hlt : (C q.index).code.2.headD 0 < q.index + (C q.index).size := by
-      have : (C q.index).code.2.headD 0 = ((C q.index).outputs 0).toNat := by simp [Circuit.code]
-      rw [this]
-      exact Wire.toNat_lt _
-    exact hWPoly q _ hlt
+  have hSize : ComputableInLogSpace (fun q => (C q.index).code.1.length) enc encUnary :=
+    ComputableInLogSpace.listLength.comp' (ComputableInLogSpace.fst' hCode)
+  have h2Size : ComputableInLogSpace M enc encUnary := by logspace
+  obtain ⟨A, d, hWPoly⟩ := size_le_poly_of_isLogspaceUniform hU
+  have hMPoly : ∃ A' d', ∀ q, M q ≤ A' * ((enc q).length + 1) ^ d' :=
+    ⟨2 * A + 3, d, fun q => by
+      have h1 : q.index + (C q.index).code.1.length ≤ A * ((enc q).length + 1) ^ d :=
+        (Circuit.length_code_fst (C q.index)).symm ▸ hWPoly q
+      have h2 := Nat.one_le_pow d ((enc q).length + 1) (Nat.succ_pos _)
+      dsimp only [M]
+      nlinarith⟩
+  have hRest3 := computableInLogSpace_wqFields.snd'.snd'.snd'
+  have hRest4 := hRest3.snd'
+  have ha : ComputableInLogSpace aVal enc encUnary :=
+    computableInLogSpace_clampedGateVal h2Size hMPoly (ComputableInLogSpace.fst' hRest3)
+  have hb : ComputableInLogSpace bVal enc encUnary :=
+    computableInLogSpace_clampedGateVal h2Size hMPoly (ComputableInLogSpace.fst' hRest4)
+  have hc : ComputableInLogSpace cVal enc encUnary :=
+    computableInLogSpace_clampedGateVal h2Size hMPoly (ComputableInLogSpace.snd' hRest4)
+  have hOutW : ComputableInLogSpace (fun q => (C q.index).code.2.headD 0) enc encUnary :=
+    ((ComputableInLogSpace.listHeadD 0).comp' (ComputableInLogSpace.snd' hCode)
+      |>.toUnary_of_polyBounded (.of_forall_le A d fun q =>
+        (le_of_lt (by simpa [Circuit.code] using Wire.toNat_lt ((C q.index).outputs 0))).trans
+          (hWPoly q)))
+  have hOut3 : ComputableInLogSpace (fun q => 3 + (C q.index).code.2.headD 0) enc encUnary := by
+    logspace
   have hZero := computableInLogSpace_matchGate .add hb hc (.const 0) (.const 0)
-  have hFinal := ComputableInLogSpace.ite_decide (ComputableInLogSpace.unaryEq ha (.const 0))
-    (computableInLogSpace_matchGate .add hb hc
-      (ComputableInLogSpace.unaryAdd (.const 3) hOutW) (.const 0)) hZero
+  have hOut := computableInLogSpace_matchGate .add hb hc hOut3 (.const 0)
   have hLow := computableInLogSpace_matchGate .add hb hc ha (.const 0)
   have hMain := computableInLogSpace_mainGateBranch hU ha hb hc hSize
   have hScr := computableInLogSpace_scratchGateBranch hU ha hb hc hSize
-  have h3D : ComputableInLogSpace (fun q : WiringQuery ℕ => 3 * D q.index) enc encNat :=
+  have h3D : ComputableInLogSpace (fun q => 3 * D q.index) enc encNat :=
     computableInLogSpace_mul3_nat.comp' (hD.comp' hIdx)
-  have h3n : ComputableInLogSpace (fun q : WiringQuery ℕ => 3 + q.index) enc encUnary := by
-    logspace
-  have h2Size : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => 3 + q.index + 2 * (C q.index).code.1.length) enc encUnary := by
-    have hmul := ComputableInLogSpace.unaryMulConst 2 hSize
-    exact (by logspace : ComputableInLogSpace
-      (fun q : WiringQuery ℕ => 3 + q.index + (C q.index).code.1.length * 2) enc encUnary).congr_fun
-      fun _ => by omega
-  have hAll := ComputableInLogSpace.ite_decide (ComputableInLogSpace.equal hL h3D) hFinal
+  have h3n : ComputableInLogSpace (fun q => 3 + q.index) enc encUnary := by logspace
+  have h3ns : ComputableInLogSpace (fun q => 3 + q.index + (C q.index).code.1.length) enc
+      encUnary := by logspace
+  have hAll := ComputableInLogSpace.ite_decide
+    (ComputableInLogSpace.equal computableInLogSpace_wqLayer h3D)
+    (ComputableInLogSpace.ite_decide (ComputableInLogSpace.unaryEq ha (.const 0)) hOut hZero)
     (ComputableInLogSpace.ite_decide (ComputableInLogSpace.unaryLt ha h3n) hLow
-      (ComputableInLogSpace.ite_decide
-        (ComputableInLogSpace.unaryLt ha (ComputableInLogSpace.unaryAdd h3n hSize)) hMain
+      (ComputableInLogSpace.ite_decide (ComputableInLogSpace.unaryLt ha h3ns) hMain
         (ComputableInLogSpace.ite_decide (ComputableInLogSpace.unaryLt ha h2Size) hScr hZero)))
   refine hAll.congr_fun fun q => ?_
   unfold decideCompiledWiring wiringSpec
-  dsimp only
+  dsimp only [M, aVal, bVal, cVal]
   split_ifs <;> rfl
 
 /-! ### End-to-end bridges to the padded GKR verifier interface -/
@@ -1291,8 +1327,7 @@ theorem exists_paddedLayeredCircuit_of_isLogspaceUniform
   let L (n : ℕ) := LayeredCircuit.ofBooleanCircuit (C n) (D n) (k n)
   have hfit (n : ℕ) : 3 + n + 2 * (C n).size ≤ 2 ^ k n := slots_le_two_pow_paddedWidth (hS n)
   obtain ⟨wiring, hw_log, hw_corr⟩ := exists_computableInLogSpace_wiring_ofBooleanCircuit C hU D k
-    (computableInLogSpace_unary_of_binaryInSpace hD_space)
-    (computableInLogSpace_paddedWidth cS dS) hfit (polynomiallyBounded_two_pow_paddedWidth cS dS)
+    (computableInLogSpace_unary_of_binaryInSpace hD_space) hfit
   have hD_depth_pt : ComputableInPolyTime (fun n => 3 * D n + 1) encNat encNat := by
     polytime
   have hD_depth_sp : ComputableInSpace (fun n => 3 * D n + 1) encNat encNat
