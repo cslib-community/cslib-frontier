@@ -8914,6 +8914,7 @@ public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Parameters
 public import CslibFrontier.Computability.Circuit.Rational.QuantumMatrices
 public import CslibFrontier.Computability.GenericRAM.SparseMemory.FromList
+public import CslibFrontier.Foundations.Analysis.Lattice.CoarseDichotomy
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.PathTransport
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.WordEquality
 public import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
