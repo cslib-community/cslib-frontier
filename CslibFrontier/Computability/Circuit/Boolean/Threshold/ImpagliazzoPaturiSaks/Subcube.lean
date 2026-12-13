@@ -344,10 +344,6 @@ theorem lift_proj {x : BitString n} (hx : AgreesOff F z x) : lift z F (proj F x)
   · simp [hi, embed]
   · simp [hi, hx i hi]
 
-/-- A lift lies in the subcube. -/
-private theorem agreesOff_lift (γ : BitString F.card) : AgreesOff F z (lift z F γ) :=
-  fun i hi => by simp [lift, hi]
-
 /-- Orientations survive restriction to a subcube: if `f` has orientation `β`, then
 `f ∘ lift z F` has orientation `β ∘ embed F`. -/
 theorem monotone_lift_add {f : BitString n → Bool} {β : BitString n}
