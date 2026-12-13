@@ -148,7 +148,6 @@ def zmodGroupFamily : GroupFamily where
   pairEncoded_encode q u v := by
     have : NeZero (zmodOrder q) := ⟨zmodOrder_ne_zero q⟩
     simp only [zmodPair, ofBits_encNat, LinearMap.mul_apply', ZMod.val_mul]
-  computableInPolyTime_generatorT := zmodCyclicFamily.computableInPolyTime_generator
   computableInPolyTime_addT := zmodCyclicFamily.computableInPolyTime_add
   computableInPolyTime_smulT := zmodCyclicFamily.computableInPolyTime_smul
   computableInPolyTime_pairEncoded := by
@@ -173,7 +172,7 @@ def kd15 : KeyDesc zmodGroupFamily where
   mul_eq := rfl
 
 /-- Constant descriptor generator returning `kd15`. -/
-noncomputable def constGen15 : ℕ → ProbComp (KeyDesc zmodGroupFamily) :=
+def constGen15 : ℕ → ProbComp (KeyDesc zmodGroupFamily) :=
   fun _ => pure kd15
 
 private theorem keyGen_constGen15_kd {n : ℕ} {keys : List Bool × List Bool}
@@ -306,14 +305,10 @@ theorem not_subgroupDecisionHard_const (F : GroupFamily) (kd : KeyDesc F) :
   refine not_negligible_const ?_ hneg
   rw [ne_eq, nnDist_eq_zero]
   intro heq
-  have hq₂ : (2 : ℝ) ≤ kd.q₂ := by exact_mod_cast kd.prime_q₂.two_le
-  have hr : (1 : ℝ) = ((kd.q₂ : ℝ))⁻¹ := by
-    simpa only [NNReal.coe_one, NNReal.coe_inv, NNReal.coe_natCast] using
-      congrArg (fun x : ℝ≥0 => (x : ℝ)) heq
-  have h1 : (kd.q₂ : ℝ) = 1 := by
-    field_simp at hr
-    linarith
-  linarith
+  have hmul := congrArg (fun x : ℝ≥0 => x * kd.q₂) heq
+  have hne : (kd.q₂ : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr kd.prime_q₂.ne_zero
+  rw [one_mul, inv_mul_cancel₀ hne] at hmul
+  exact kd.prime_q₂.ne_one (Nat.cast_injective (hmul.trans Nat.cast_one.symm))
 
 /-- Concrete nonvacuity instance on `zmodGroupFamily` at `kd15`. -/
 theorem not_subgroupDecisionHard_kd15 :

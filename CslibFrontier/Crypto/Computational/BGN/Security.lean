@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.BGN.SubgroupDecision
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
@@ -27,8 +27,9 @@ composite-order pairing group family `F : Cslib.Crypto.BGN.GroupFamily`, proves 
 polynomial-time certificates, establishes support-level correctness and homomorphic evaluation on
 words, and proves an IND-CPA privacy step (`Encryption.INDCPAOf`) by a direct uniform strict-PPT
 reduction to `Cslib.Crypto.BGN.SubgroupDecisionHard` (Part of #5293; completing BGN requires an
-efficient composite-order group generator with `n`-bit prime factors, polynomially bounded `q₂` for
-efficient exhaustive-search decryption, and full 2-DNF circuit evaluation).
+efficient composite-order group generator with at least `n`-bit prime factors `q₁, q₂`,
+plaintext-bounded decryption parameterized by a polynomially bounded message bound `T < q₂`
+rather than exhaustive search over all of `Fin q₂`, and full 2-DNF circuit evaluation).
 
 ## Main definitions
 
@@ -202,7 +203,6 @@ attribute [local fun_prop] isPPTOn_sampleModNat
 theorem isPPTOn_keyGen {F : GroupFamily} {gen : ℕ → ProbComp (KeyDesc F)}
     (hgen : IsPPTOn encUnary (encKeyDesc F) gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen F gen) := by
-  have _ := hgen
   realize_ppt [keyGen, encPK]
 
 /-- `encrypt F` is uniformly strict PPT. -/
@@ -548,9 +548,11 @@ theorem advantage_game_le (F : GroupFamily) (gen : ℕ → ProbComp (KeyDesc F))
 
 Remaining gaps relative to Boneh–Goh–Nissim (TCC 2005): `gen` is an uncertified descriptor
 generator paired with an explicit bit-length hypothesis `hsize` (an efficient composite-order
-bilinear group generator is not fixed), `decrypt` and `decryptT` use exhaustive discrete
-logarithm up to `kd.q₂` (polynomial-time decryption requires `kd.q₂` to be polynomially bounded,
-restricting the decryptable plaintext space), and full 2-DNF homomorphic evaluation is left open. -/
+bilinear group generator is not fixed), `decrypt` and `decryptT` currently use exhaustive
+discrete logarithm over all of `Fin kd.q₂` (exponential in `n` when `n ≤ kd.q₂.size`), whereas
+polynomial-time BGN decryption keeps both primes `q₁, q₂` at least `n` bits and parameterizes
+decryption by a polynomially bounded message bound `T < kd.q₂` (searching discrete logarithms only
+up to `T`), and full 2-DNF homomorphic evaluation is left open. -/
 theorem SubgroupDecisionHard.indcpaOf {F : GroupFamily} {gen : ℕ → ProbComp (KeyDesc F)}
     (hsd : SubgroupDecisionHard F (fun n => ProbComp.eval (gen n)))
     (hsize : ∀ᶠ n in Filter.atTop,

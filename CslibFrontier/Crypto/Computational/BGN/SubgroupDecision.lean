@@ -54,14 +54,14 @@ public section
 namespace Cslib.Crypto.BGN
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
 
 /-! ### Composite-order pairing group family -/
 
 /-- A composite-order pairing group family for Boneh–Goh–Nissim encryption: a `CyclicGroupFamily`
-`G` of nonzero order `n`, a target group `CarrierT` of order `n` with polynomial-time operations,
-a non-degenerate `ZMod n`-bilinear pairing `pair` computable in polynomial time on words, and a
-total polynomial-time decoder for the public group parameters `G.Desc`. -/
+`G` of nonzero order `n`, a target group `CarrierT` that is a `ZMod n`-module whose target
+generator `generatorT d` has order `n` with polynomial-time operations, a non-degenerate
+`ZMod n`-bilinear pairing `pair` computable in polynomial time on words, and a total polynomial-time
+decoder for the public group parameters `G.Desc`. -/
 structure GroupFamily where
   /-- The source cyclic group family of nonzero composite order. -/
   G : CyclicGroupFamily
@@ -101,9 +101,6 @@ structure GroupFamily where
   pairEncoded : G.Desc × List Bool × List Bool → List Bool
   /-- `pairEncoded` computes the encoded pairing. -/
   pairEncoded_encode : ∀ d u v, pairEncoded (d, G.encode d u, G.encode d v) = encodeT d (pair d u v)
-  /-- The encoded target generator is computable in polynomial time. -/
-  computableInPolyTime_generatorT :
-    ComputableInPolyTime (fun d => encodeT d (generatorT d)) G.encDesc encBits
   /-- Target addition is computable in polynomial time. -/
   computableInPolyTime_addT :
     ComputableInPolyTime addT (encDescBitsPair G.encDesc) encBits
@@ -120,7 +117,15 @@ namespace GroupFamily
 
 variable (F : GroupFamily)
 
-instance (d : F.G.Desc) : NeZero (F.G.order d) := ⟨F.G.order_ne_zero d⟩
+/-- The encoded target generator is computable in polynomial time. -/
+theorem computableInPolyTime_generatorT :
+    ComputableInPolyTime (fun d => F.encodeT d (F.generatorT d)) F.G.encDesc encBits := by
+  have h : (fun d => F.encodeT d (F.generatorT d)) = fun d =>
+      F.pairEncoded (d, F.G.encode d (F.G.generator d), F.G.encode d (F.G.generator d)) := by
+    funext d
+    rw [F.pairEncoded_encode, F.pair_generator]
+  rw [h]
+  polytime
 
 /-- Equality of target group elements, decided on their injective encodings. -/
 instance (d : F.G.Desc) : DecidableEq (F.CarrierT d) := fun x y =>
@@ -244,13 +249,14 @@ private theorem computableInPolyTime_toTriple (F : GroupFamily) :
   change ComputableInPolyTime (fun kd : KeyDesc F => kd.toTriple.2.2) (encKeyDesc F) encNat
   polytime
 
-/-- Reconstructing `(pub, q₁, q₂)` from a word `w` encoding a `KeyDesc F` (falling back to the
-default triple on malformed words). -/
+/-- Reconstructing `(pub, q₁, q₂)` from a word `w` encoding a `KeyDesc F` (falling back on
+malformed words to decoded `F.decodeDesc` / `ofBits` components). -/
 @[expose] def decodeKeyTriple (F : GroupFamily) (w : List Bool) : F.G.Desc × ℕ × ℕ :=
   let pub := F.decodeDesc (undelimit w)
   let rest := dropDelimited w
   (pub, ofBits (undelimit rest), ofBits (dropDelimited rest))
 
+/-- Decoding an encoded `KeyDesc F` with `decodeKeyTriple` recovers `(kd.pub, kd.q₁, kd.q₂)`. -/
 theorem decodeKeyTriple_encKeyDesc (F : GroupFamily) (kd : KeyDesc F) :
     decodeKeyTriple F (encKeyDesc F kd) = (kd.pub, kd.q₁, kd.q₂) := by
   change decodeKeyTriple F (encKeyDescTriple F kd.toTriple) = kd.toTriple
