@@ -50,6 +50,9 @@ attains `2^n - 1` with `L = ⊤`, now using images of sets under the letters ins
   complexity at most `2^n` [Yu1997, §5.1.2, p. 102].
 * `Language.exists_stateComplexity_reverse_eq`: over three distinct letters, for every `n ≥ 2`
   some language of state complexity `n` has a reversal of state complexity `2^n`.
+* `NFA.stateComplexity_accepts_le`, `Language.exists_nfa_stateComplexity_eq`: the subset
+  construction bound `2^n` for `n`-state NFA, attained by the reversal of the reversal witness
+  [Yu1997, §5.1.2, p. 102].
 * `DFA.stateComplexity_leftQuotientBy_accepts_le`, `Language.stateComplexity_leftQuotientBy_le`,
   `Language.exists_stateComplexity_leftQuotientBy_eq`: the tight bound `2^n - 1` for left
   quotients by arbitrary languages [Yu1997, §5.1, p. 97].
@@ -653,5 +656,40 @@ theorem exists_stateComplexity_leftQuotientBy_eq {α : Type u} {a b c : α} (hab
     exact ⟨⊤, ⊤, by rw [htop]; rfl, by rw [hq, htop]; rfl⟩
   exact ⟨⊤, (dfa a b h2).accepts, stateComplexity_dfa,
     stateComplexity_leftQuotientBy_dfa hab hca hcb⟩
+
+end Language
+
+/-! ### Determinizing NFA -/
+
+namespace NFA
+
+variable {α : Type u} {σ : Type v}
+
+/-- **Subset construction bound** [Yu1997, §5.1.2, p. 102]: the language of an NFA with `n`
+states has state complexity at most `2^n`. -/
+theorem stateComplexity_accepts_le [Fintype σ] (N : NFA α σ) :
+    N.accepts.stateComplexity ≤ 2 ^ Fintype.card σ := by
+  classical
+  have := Language.stateComplexity_accepts_le_card N.toDFA
+  rwa [NFA.toDFA_correct, ENat.card_eq_coe_fintype_card, Fintype.card_set] at this
+
+end NFA
+
+namespace Language
+
+open DFA.RevWitness in
+/-- **Tightness of the subset construction** [Yu1997, §5.1.2, p. 102]: over an alphabet with
+three distinct letters, for every `n ≥ 2` some NFA with `n` states accepts a language of state
+complexity `2^n`. As Yu remarks, it is the reversal of the reversal witness. -/
+theorem exists_nfa_stateComplexity_eq {α : Type u} {a b c : α} (hab : a ≠ b) (hca : c ≠ a)
+    (hcb : c ≠ b) {n : ℕ} (hn : 2 ≤ n) :
+    ∃ N : NFA α (Fin n), N.accepts.stateComplexity = 2 ^ n := by
+  classical
+  refine ⟨(dfa a b hn).toNFA.reverse, ?_⟩
+  have : (dfa a b hn).toNFA.reverse.accepts = (dfa a b hn).accepts.reverse := by
+    ext x
+    rw [NFA.mem_accepts_reverse, DFA.toNFA_correct]
+    exact Iff.rfl
+  rw [this, stateComplexity_reverse_dfa hab hca hcb]
 
 end Language

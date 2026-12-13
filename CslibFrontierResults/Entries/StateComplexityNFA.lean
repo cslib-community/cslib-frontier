@@ -1,0 +1,33 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.StateComplexity.Reverse
+
+/-! # Collected results: tightness of the subset construction -/
+
+register_result "state-complexity-nfa-determinization" where
+  title := "Determinizing an n-state NFA needs 2^n states in the worst case"
+  topic := "automata theory"
+  sources := [
+    { paper := Yu1997,
+      theorem := "§5.1.2, remark after Theorem 5.5 (reversing the reversal witness gives an \
+        n-state NFA whose equivalent DFA needs exactly 2^n states)",
+      locator := "Vol. 1, Ch. 2, §5.1.2, p. 102" }
+  ]
+  theorems := [
+    NFA.stateComplexity_accepts_le,
+    Language.exists_nfa_stateComplexity_eq
+  ]
+  review := .recorded
+  scope := "Upper bound: the language of a Mathlib NFA with n states has state complexity at \
+    most 2^n (via NFA.toDFA on Set σ). Tightness: over any alphabet with three distinct letters \
+    and for every n ≥ 2, the reversal (Mathlib's NFA.reverse) of the n-state DFA used for the \
+    reversal bound is an n-state NFA whose language has state complexity exactly 2^n. The \
+    chapter remarks this for its own (Leiss-style) reversal witness of Fig. 18; the witness here \
+    is the one of the state-complexity-reversal entry. The case n = 1 is not covered here."
