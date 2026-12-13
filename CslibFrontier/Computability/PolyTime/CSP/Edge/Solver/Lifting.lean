@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Walk
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Contraction
 
 /-!
 # Finite-buffer arbitrary-comparison lifting

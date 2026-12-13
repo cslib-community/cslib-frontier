@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.RegisterReduce
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -290,9 +289,6 @@ inductive RDemonicExecAbove {B : Basis} {r : ℕ} (w base L_peak : ℕ) :
   | shrink {x P} : x.frontier ≤ L_peak → base < x.frontier →
       P ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩ →
       RDemonicExecAbove w base L_peak .shrink x 1 P
-  | rand {dst src x P} : x.frontier ≤ L_peak → Fits w (x.regs src) →
-      (∀ v ≤ x.regs src, P (x.set dst v)) →
-      RDemonicExecAbove w base L_peak (.rand dst src) x 1 P
   | seq {c₁ c₂ x T₁ T₂ Q P} :
       RDemonicExecAbove w base L_peak c₁ x T₁ Q →
       (∀ y, Q y → RDemonicExecAbove w base L_peak c₂ y T₂ P) →
@@ -332,7 +328,6 @@ theorem toRDemonicExec {B : Basis} {r w base L_peak T : ℕ} {c : RCode B r} {x 
   | op hL he hp => exact .op hL he hp
   | grow hL hf hp => exact .grow hL hf hp
   | shrink hL hb hp => exact .shrink hL (by omega) hp
-  | rand hL hf hp => exact .rand hL hf hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -351,7 +346,6 @@ theorem of_base_zero {B : Basis} {r w L_peak T : ℕ} {c : RCode B r} {x : RData
   | op hL he hp => exact .op hL he hp
   | grow hL hf hp => exact .grow hL hf hp
   | shrink hL hk hp => exact .shrink hL (by omega) hp
-  | rand hL hf hp => exact .rand hL hf hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -370,7 +364,6 @@ theorem of_isShrinkFree {B : Basis} {r w base L_peak T : ℕ} {c : RCode B r}
   | op hL he hp => exact .op hL he hp
   | grow hL hf hp => exact .grow hL hf hp
   | shrink => cases hsf
-  | rand hL hf hp => exact .rand hL hf hp
   | seq _ _ ih₁ ih₂ => exact .seq (ih₁ hsf.1) fun y hy => ih₂ y hy hsf.2
   | branch_pos hc _ ih => exact .branch_pos hc (ih hsf.1)
   | branch_neg hc _ ih => exact .branch_neg hc (ih hsf.2)
@@ -389,7 +382,6 @@ theorem mono_peak {B : Basis} {r w base L₁ L₂ T : ℕ} {c : RCode B r} {x : 
   | op hf he hp => exact .op (hf.trans hL) he hp
   | grow hf hfit hp => exact .grow (hf.trans hL) hfit hp
   | shrink hf hb hp => exact .shrink (hf.trans hL) hb hp
-  | rand hf hfit hp => exact .rand (hf.trans hL) hfit hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -761,18 +753,6 @@ private theorem compileRCode_demonic_full {B : Basis} {r w base L_peak off slots
     exact ⟨compileGrow_exec φ hoff hfit _ hbase hL hp, fun _ _ => nofun, fun _ _ => nofun⟩
   | shrink hL hgt hp =>
     exact ⟨compileShrink_exec hL hgt hp, fun _ _ => nofun, fun _ _ => nofun⟩
-  | @rand dst src x P hL hf hp =>
-    have h1 := lift_rand_load (door := door) φ hoff hfit src hbase hL
-    have h2 : RDemonicExec (B := B) w (L_peak + slots) (.rand r0 r0)
-        (embRWith base off slots door (x.regs src) 0 x) 1
-        (fun z => ∃ v ≤ x.regs src, z = embRWith base off slots door v 0 x) :=
-      .rand (by simp only [embRWith_frontier]; omega) hf fun v hv =>
-        ⟨v, hv, RData.ext (funext fun i => by fin_cases i <;> rfl) rfl rfl⟩
-    exact ⟨(h1.seq_eq (h2.seq fun _ ⟨v, hv, hz⟩ => by
-      subst hz
-      exact (lift_storeAndClear φ hoff hfit dst hbase hL v 0).mono le_rfl fun _ hu =>
-        ⟨x.set dst v, hp v hv, hbase, hL, hu⟩)).mono (by simp [dilation]) fun _ h => h,
-      fun _ _ => nofun, fun _ _ => nofun⟩
   | seq _ _ ih₁ ih₂ =>
     exact ⟨((ih₁ hbase).1.seq fun _ ⟨y, hyQ, hby, _, hz⟩ => hz ▸ (ih₂ y hyQ hby).1).mono
       (by rw [Nat.mul_add]) fun _ h => h, fun _ _ => nofun, fun _ _ => nofun⟩
@@ -872,7 +852,7 @@ private theorem dist_wrapLoop {B : Basis} {r w base L_peak L_p off slots door : 
   have hld := ExecRCodeDist.of_demonicExec
     (lift_loadCond (door := door) φ hoff hfit t hb₀ (hL₀.trans hLp))
   obtain ⟨_, _, hcl, hdist, htime⟩ := ExecRCodeDist.lift_bind (B := B) (w := w)
-    (embRCond_injective hoff t) (embR base off slots door) (μ₂ := PMF.pure)
+    (embRCond_injective hoff t).injOn (embR base off slots door) (μ₂ := PMF.pure)
     (T₂ := fun _ => (2 : ℝ≥0∞)) fun y hy => by
       obtain ⟨hby, hLy⟩ := hsup y hy
       simpa only [PMF.pure_map] using
@@ -923,7 +903,7 @@ private theorem dist_loopBody_lift {B : Basis} {r w base L_peak L_p off slots do
   have hcs := ExecRCodeDist.of_demonicExec
     (lift_clearScratch (B := B) (w := w) (off := off) (slots := slots) (door := door)
       t hbase (hL.trans hLp))
-  obtain ⟨_, _, hld, hdist, htime⟩ := ExecRCodeDist.lift_bind (embR_injective hoff)
+  obtain ⟨_, _, hld, hdist, htime⟩ := ExecRCodeDist.lift_bind (embR_injective hoff).injOn
     (embRCond base off slots door t) (μ₂ := PMF.pure) (T₂ := fun _ => (6 : ℝ≥0∞)) fun y hy => by
       obtain ⟨hby, hLy⟩ := hs₁ y hy
       simpa only [PMF.pure_map] using
@@ -970,7 +950,7 @@ private theorem dist_loop_iter_lift {B : Basis} {r w base L_peak L_p off slots d
   let T2f (y : RData r) : ℝ≥0∞ := if hy : y ∈ μ₁.support then (ihl y hy).choose else 0
   have hbody := dist_loopBody_lift φ hoff hfit (t := t) hLp hbase hL hcb hs₁
   obtain ⟨_, _, hstep, hdist, htime⟩ := ExecRCodeDist.lift_bind (c := loopC) (μ₂ := μ₂) (T₂ := T2f)
-    (embRCond_injective (base := base) (door := door) hoff t) eC fun y hy => by
+    (embRCond_injective (base := base) (door := door) hoff t).injOn eC fun y hy => by
       dsimp only [T2f]
       rw [dite_eq_left_of_eq_true (eq_true hy)]
       exact (ihl y hy).choose_spec.2
@@ -1043,7 +1023,7 @@ private theorem compileRCode_dist_full {B : Basis} {r w base L_peak off slots do
         (congrArg (PMF.map · _) (funext fun _ => RData.ext (funext fun i => by fin_cases i <;> rfl)
           rfl rfl)) le_rfl
     obtain ⟨_, _, h3, hdist, htime⟩ := ExecRCodeDist.lift_bind
-      (fun (a b : Fin (x.regs src + 1)) e => Fin.ext (by
+      (fun (a : Fin (x.regs src + 1)) _ b _ e => Fin.ext (by
         simpa [step, embRWith, embWith, r0] using congrArg (fun d => d.regs r0) e)) eR
       (μ₂ := fun k => PMF.pure (x.set dst k.val)) (T₂ := fun _ => (5 : ℝ≥0∞)) fun k _ =>
         (ExecRCodeDist.of_demonicExec (lift_storeAndClear φ hoff hfit dst hbase (hL.trans hLp)
@@ -1063,7 +1043,7 @@ private theorem compileRCode_dist_full {B : Basis} {r w base L_peak off slots do
     exact ⟨⟨ho, fun y hy => ⟨(hs y hy).1, (hs y hy).2.trans hL⟩⟩, hl, hlu⟩
   | @seq _ _ _ _ μ₁ _ _ T₂ _ _ ih₁ ih₂ =>
     obtain ⟨hc₁, hs₁⟩ := (ih₁ hLp hbase).1
-    obtain ⟨_, _, hstep, hdist, htime⟩ := ExecRCodeDist.lift_bind (embR_injective hoff) eR
+    obtain ⟨_, _, hstep, hdist, htime⟩ := ExecRCodeDist.lift_bind (embR_injective hoff).injOn eR
       (T₂ := fun y => (dilation : ℝ≥0∞) * T₂ y) fun y hy => (ih₂ y hy hLp (hs₁ y hy).1).1.1
     exact ⟨⟨(hc₁.seq hstep).congr_dist hdist (le_of_eq (by
       rw [htime, mul_add]
@@ -1098,15 +1078,16 @@ private theorem compileRCode_dist_full {B : Basis} {r w base L_peak off slots do
     have hxL := hx.elim (fun h => (hb x h.2 h.1).toExecRCodeDist.frontier_le)
       (fun h => hfr x h.1 h.2)
     obtain ⟨hin, hsup⟩ := ExecRCodeDist.loop_geometric_map (embRCond base off slots door t)
-      (embRCond_injective hoff t) (fun z => base ≤ z.frontier ∧ z.frontier ≤ L_p) I Q
-      (condOp_holdsR base off slots door t) hp_pos hp_top
+      (fun z => base ≤ z.frontier ∧ z.frontier ≤ L_p) I Q (embRCond_injective hoff t).injOn
+      (fun z _ => condOp_holdsR base off slots door t z) hp_pos hp_top
       (T_body' := fun z => (dilation : ℝ≥0∞) * T_b z + 8)
       (B_body' := (dilation : ℝ≥0∞) * B_b + 8)
       (fun z hIz hcz ⟨hbz, hLz⟩ =>
         let ⟨hcb, hsb⟩ := (ih_b z hIz hcz hLp hbz).1
         dist_loopBody_lift φ hoff hfit hLp hbz hLz hcb hsb)
-      (fun z hIz hcz => add_le_add (mul_le_mul_right (hB z hIz hcz) _) le_rfl)
-      hinv (fun z hI hc hiz => (ih_b z hI hc hLp hiz.1).1.2) hp_ex
+      (fun z hIz hcz _ => add_le_add (mul_le_mul_right (hB z hIz hcz) _) le_rfl)
+      (fun z hI hc _ => hinv z hI hc) (fun z hI hc hiz => (ih_b z hI hc hLp hiz.1).1.2)
+      (fun z hI hc _ => hp_ex z hI hc)
       (fun _ _ _ hiz => Nat.add_le_add_right (hiz.2.trans hLp) slots) hx ⟨hbase, hxL⟩
     exact ⟨⟨dist_wrapLoop φ hoff hfit hLp hbase hxL mul_geom_bound_le hsup hin, hsup⟩,
       of_loop_eq ⟨_, mul_geom_bound_le, hin⟩, fun _ _ => nofun⟩

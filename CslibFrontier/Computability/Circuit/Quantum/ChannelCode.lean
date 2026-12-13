@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # General quantum circuit operations with mid-circuit measurements, resets, and classical control
@@ -52,9 +51,11 @@ original qubits (`Cslib.Quantum.ChannelOpCode.onesProb_toRealSteps`).
 * `Cslib.Quantum.ChannelOpCode.WellFormed`, `Cslib.Quantum.RealChannelStep.WellFormed`:
   wire-validity predicates.
 * `Cslib.Quantum.ChannelOpCode.applyDM`, `Cslib.Quantum.ChannelOpCode.runDM`,
-  `Cslib.Quantum.ChannelOpCode.evalDM`, `Cslib.Quantum.ChannelOpCode.onesProb`,
-  `Cslib.Quantum.ChannelOpCode.acceptProb`: density-matrix channel semantics and measurement
-  probabilities.
+  `Cslib.Quantum.ChannelOpCode.evalDMOn`, `Cslib.Quantum.ChannelOpCode.onesProbOn`,
+  `Cslib.Quantum.ChannelOpCode.acceptProbOn`, `Cslib.Quantum.ChannelOpCode.evalDM`,
+  `Cslib.Quantum.ChannelOpCode.onesProb`, `Cslib.Quantum.ChannelOpCode.acceptProb`:
+  density-matrix channel semantics and measurement probabilities on arbitrary computational-basis
+  inputs and on `|0^w⟩`.
 * `Cslib.Quantum.RealChannelStep.applyDM`, `Cslib.Quantum.RealChannelStep.runDM`,
   `Cslib.Quantum.RealChannelStep.evalDM`, `Cslib.Quantum.RealChannelStep.onesProb`,
   `Cslib.Quantum.RealChannelStep.acceptProb`: real-channel density-matrix semantics.
@@ -63,9 +64,11 @@ original qubits (`Cslib.Quantum.ChannelOpCode.onesProb_toRealSteps`).
 
 ## Main results
 
-* `Cslib.Quantum.ChannelOpCode.isDensityMatrix_evalDM`: well-formed general channel circuits
+* `Cslib.Quantum.ChannelOpCode.isDensityMatrix_evalDMOn`,
+  `Cslib.Quantum.ChannelOpCode.isDensityMatrix_evalDM`: well-formed general channel circuits
   produce valid density matrices.
-* `Cslib.Quantum.ChannelOpCode.onesProb_map_unitary`,
+* `Cslib.Quantum.ChannelOpCode.onesProbOn_map_unitary`,
+  `Cslib.Quantum.ChannelOpCode.onesProb_map_unitary`,
   `Cslib.Quantum.ChannelOpCode.acceptProb_map_unitary`: exact compatibility with
   `PhaseGateCode.onesProb` and `PhaseGateCode.acceptProb`.
 * `Cslib.Quantum.ChannelOpCode.wellFormed_toRealSteps`: real translation preserves well-formedness.
@@ -90,13 +93,9 @@ open scoped ComplexOrder
 
 /-! ### Wire lists for gate codes -/
 
-/-- The list of qubit wires touched by a gate code: its target, then its controls. -/
-@[expose] def GateCode.qubits : GateCode → List ℕ
-  | (_, target, controls) => target :: controls
-
 /-- The list of qubit wires touched by a phase gate code. -/
 @[expose] def PhaseGateCode.qubits (g : PhaseGateCode) : List ℕ :=
-  g.2.qubits
+  g.gate.qubits
 
 /-! ### General channel operations and real channel steps -/
 
@@ -129,7 +128,7 @@ inductive RealChannelStep where
   deriving DecidableEq
 
 /-- Equivalence unpacking `ChannelOpCode` into a nested binary sum for tagged encoding. -/
-private def ChannelOpCode.toSumEquiv :
+@[expose] def ChannelOpCode.toSumEquiv :
     ChannelOpCode ≃ (PhaseGateCode ⊕ ℕ) ⊕ (ℕ ⊕ (ℕ × PhaseGateCode)) where
   toFun
     | .unitary g => .inl (.inl g)
@@ -327,32 +326,9 @@ theorem flipBitMat_mul_self (w t : ℕ) :
 
 private theorem gateCode_disjoint_wires {q c : ℕ} {g : GateCode} {pg : PlacedGate q}
     (hp : GateCode.toPlacedGate? q g = some pg) (hc : c < q) (hnot : c ∉ g.qubits)
-    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ := by
-  match g, hp, hnot with
-  | (true, t, []), hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | (true, _, _ :: _), hp, _ => simp [GateCode.toPlacedGate?] at hp
-  | (false, t, []), hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | (false, t, [c0]), hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | (false, t, [c0, c1]), hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | (false, _, _ :: _ :: _ :: _), hp, _ => simp [GateCode.toPlacedGate?] at hp
+    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ :=
+  fun h => hnot ((show (pg.wires i : ℕ) = c from congrArg Fin.val h) ▸
+    GateCode.mem_qubits_toPlacedGate? hp i)
 
 private theorem commute_projBitMat_of_matrix_zero {w c : ℕ} (hc : c < w)
     (U : Matrix (Fin w → Bool) (Fin w → Bool) ℂ)
@@ -434,10 +410,28 @@ theorem commute_projBitMat_ofPhaseCodes_singleton {w c : ℕ} {g : PhaseGateCode
     (ρ : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) : Matrix (Fin w → Bool) (Fin w → Bool) ℂ :=
   ops.foldl (fun σ op => op.applyDM w σ) ρ
 
+/-- Final density matrix of a general channel circuit on `w` qubits started from the
+computational-basis input state `|x 0^{w - |x|}⟩⟨x 0^{w - |x|}|`. -/
+@[expose] noncomputable def ChannelOpCode.evalDMOn (w : ℕ) (ops : List ChannelOpCode)
+    (x : List Bool) : Matrix (Fin w → Bool) (Fin w → Bool) ℂ :=
+  runDM w ops (pureState (ket (inputState w x)))
+
+/-- Probability that measuring the final density matrix of `ops` on `w` qubits, started from
+`|x 0^{w - |x|}⟩`, finds every qubit in `S` in state `1`. -/
+@[expose] noncomputable def ChannelOpCode.onesProbOn (w : ℕ) (ops : List ChannelOpCode)
+    (S : List ℕ) (x : List Bool) : ℝ :=
+  (∑ y ∈ onesAt w S, evalDMOn w ops x y y).re
+
+/-- Acceptance probability of `ops` on `w` qubits started from `|x 0^{w - |x|}⟩`: probability that
+qubit `0` reads `1` at the end of the computation. -/
+@[expose] noncomputable def ChannelOpCode.acceptProbOn (w : ℕ) (ops : List ChannelOpCode)
+    (x : List Bool) : ℝ :=
+  onesProbOn w ops [0] x
+
 /-- Final density matrix of a general channel circuit started from `|0^w⟩⟨0^w|`. -/
 @[expose] noncomputable def ChannelOpCode.evalDM (w : ℕ) (ops : List ChannelOpCode) :
     Matrix (Fin w → Bool) (Fin w → Bool) ℂ :=
-  runDM w ops (pureState (ket (inputState w [])))
+  evalDMOn w ops []
 
 /-- Probability that measuring the final density matrix of `ops` finds every qubit in `S` in
 state `1`. -/
@@ -449,6 +443,15 @@ state `1`. -/
 the end of the computation. -/
 @[expose] noncomputable def ChannelOpCode.acceptProb (w : ℕ) (ops : List ChannelOpCode) : ℝ :=
   onesProb w ops [0]
+
+@[simp] theorem ChannelOpCode.evalDMOn_nil (w : ℕ) (ops : List ChannelOpCode) :
+    ChannelOpCode.evalDMOn w ops [] = ChannelOpCode.evalDM w ops := rfl
+
+@[simp] theorem ChannelOpCode.onesProbOn_nil (w : ℕ) (ops : List ChannelOpCode) (S : List ℕ) :
+    ChannelOpCode.onesProbOn w ops S [] = ChannelOpCode.onesProb w ops S := rfl
+
+@[simp] theorem ChannelOpCode.acceptProbOn_nil (w : ℕ) (ops : List ChannelOpCode) :
+    ChannelOpCode.acceptProbOn w ops [] = ChannelOpCode.acceptProb w ops := rfl
 
 @[simp] theorem ChannelOpCode.runDM_nil (w : ℕ) (ρ : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) :
     ChannelOpCode.runDM w [] ρ = ρ := rfl
@@ -582,16 +585,64 @@ theorem ChannelOpCode.isDensityMatrix_runDM {w : ℕ} {ops : List ChannelOpCode}
     exact ih (fun op' h => hwf op' (List.mem_cons_of_mem _ h))
       (op.isDensityMatrix_applyDM (hwf op List.mem_cons_self) hρ)
 
+/-- The final state of any well-formed general channel circuit on an arbitrary basis input `x` is
+a valid density matrix. -/
+theorem ChannelOpCode.isDensityMatrix_evalDMOn {w : ℕ} {ops : List ChannelOpCode}
+    (hwf : ∀ op ∈ ops, op.WellFormed w) (x : List Bool) :
+    IsDensityMatrix (ChannelOpCode.evalDMOn w ops x) :=
+  isDensityMatrix_runDM hwf (isDensityMatrix_pureState (norm_ket _))
+
 /-- The final state of any well-formed general channel circuit is a valid density matrix. -/
 theorem ChannelOpCode.isDensityMatrix_evalDM {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) :
     IsDensityMatrix (ChannelOpCode.evalDM w ops) :=
-  isDensityMatrix_runDM hwf (isDensityMatrix_pureState (norm_ket _))
+  isDensityMatrix_evalDMOn hwf []
 
 /-- Diagonal entries of a positive semidefinite matrix have nonnegative real part. -/
 private theorem diag_re_nonneg_of_posSemidef {ι : Type*}
     {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) (y : ι) : 0 ≤ (ρ y y).re :=
   (Complex.nonneg_iff.mp hρ.diag_nonneg).1
+
+/-- Every `ChannelOpCode` preserves positive semidefiniteness unconditionally (each branch is a
+sum of Kraus conjugations `K * ρ * Kᴴ`). -/
+private theorem posSemidef_applyDM {w : ℕ} (op : ChannelOpCode)
+    {ρ : Matrix (Fin w → Bool) (Fin w → Bool) ℂ} (hρ : ρ.PosSemidef) :
+    (op.applyDM w ρ).PosSemidef := by
+  cases op with
+  | unitary g => exact hρ.mul_mul_conjTranspose_same _
+  | measure t | reset t | condGate c g =>
+    exact (hρ.mul_mul_conjTranspose_same _).add (hρ.mul_mul_conjTranspose_same _)
+
+/-- Running any list of `ChannelOpCode`s preserves positive semidefiniteness unconditionally. -/
+private theorem posSemidef_runDM {w : ℕ} (ops : List ChannelOpCode)
+    {ρ : Matrix (Fin w → Bool) (Fin w → Bool) ℂ} (hρ : ρ.PosSemidef) :
+    (ChannelOpCode.runDM w ops ρ).PosSemidef := by
+  induction ops generalizing ρ with
+  | nil => exact hρ
+  | cons op ops ih => exact ih (posSemidef_applyDM op hρ)
+
+/-- Measurement probabilities of general channel circuits on any basis input `x` are
+nonnegative. -/
+theorem ChannelOpCode.onesProbOn_nonneg (w : ℕ) (ops : List ChannelOpCode) (S : List ℕ)
+    (x : List Bool) :
+    0 ≤ ChannelOpCode.onesProbOn w ops S x := by
+  have hpsd : (evalDMOn w ops x).PosSemidef :=
+    posSemidef_runDM ops (isDensityMatrix_pureState (norm_ket _)).posSemidef
+  rw [onesProbOn, Complex.re_sum]
+  exact Finset.sum_nonneg fun y _ => diag_re_nonneg_of_posSemidef hpsd y
+
+/-- Measurement probabilities of well-formed general channel circuits on any basis input `x` are
+at most `1`. -/
+theorem ChannelOpCode.onesProbOn_le_one {w : ℕ} {ops : List ChannelOpCode}
+    (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) (x : List Bool) :
+    ChannelOpCode.onesProbOn w ops S x ≤ 1 := by
+  have hdm := isDensityMatrix_evalDMOn hwf x
+  rw [onesProbOn, Complex.re_sum]
+  have htr : ∑ y : Fin w → Bool, (evalDMOn w ops x y y).re = 1 := by
+    have h := congrArg Complex.re hdm.trace_eq_one
+    simpa only [Matrix.trace, Matrix.diag_apply, Complex.re_sum, Complex.one_re] using h
+  rw [← htr]
+  exact Finset.sum_le_univ_sum_of_nonneg fun y => diag_re_nonneg_of_posSemidef hdm.posSemidef y
 
 /-- Measurement probabilities of well-formed general channel circuits lie in `[0, 1]`. -/
 theorem ChannelOpCode.onesProb_nonneg {w : ℕ} {ops : List ChannelOpCode}
@@ -603,14 +654,8 @@ theorem ChannelOpCode.onesProb_nonneg {w : ℕ} {ops : List ChannelOpCode}
 
 theorem ChannelOpCode.onesProb_le_one {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) :
-    ChannelOpCode.onesProb w ops S ≤ 1 := by
-  have hdm := isDensityMatrix_evalDM hwf
-  rw [onesProb, Complex.re_sum]
-  have htr : ∑ y : Fin w → Bool, (evalDM w ops y y).re = 1 := by
-    have h := congrArg Complex.re hdm.trace_eq_one
-    simpa only [Matrix.trace, Matrix.diag_apply, Complex.re_sum, Complex.one_re] using h
-  rw [← htr]
-  exact Finset.sum_le_univ_sum_of_nonneg fun y => diag_re_nonneg_of_posSemidef hdm.posSemidef y
+    ChannelOpCode.onesProb w ops S ≤ 1 :=
+  onesProbOn_le_one hwf S []
 
 /-! ### Compatibility with purely unitary `PhaseGateCode` circuits -/
 
@@ -637,15 +682,23 @@ private theorem runDM_map_unitary (w : ℕ) (gs : List PhaseGateCode) (ψ : Qubi
       rfl
     rw [hstep, ih]
 
-/-- Purely unitary channel circuits recover `PhaseGateCode.onesProb` identically. -/
-theorem ChannelOpCode.onesProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) (S : List ℕ) :
-    ChannelOpCode.onesProb w (gs.map ChannelOpCode.unitary) S =
-      PhaseGateCode.onesProb w gs S [] := by
-  rw [ChannelOpCode.onesProb, ChannelOpCode.evalDM, runDM_map_unitary,
+/-- Purely unitary channel circuits started from `|x 0^{w - |x|}⟩` recover
+`PhaseGateCode.onesProb` identically. -/
+theorem ChannelOpCode.onesProbOn_map_unitary (w : ℕ) (gs : List PhaseGateCode) (S : List ℕ)
+    (x : List Bool) :
+    ChannelOpCode.onesProbOn w (gs.map ChannelOpCode.unitary) S x =
+      PhaseGateCode.onesProb w gs S x := by
+  rw [ChannelOpCode.onesProbOn, ChannelOpCode.evalDMOn, runDM_map_unitary,
     PhaseGateCode.onesProb_eq, measureProb, Circuit.run, Complex.re_sum]
   refine Finset.sum_congr rfl fun y _ => ?_
   rw [pureState_apply, Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq,
     Complex.ofReal_re]
+
+/-- Purely unitary channel circuits recover `PhaseGateCode.onesProb` identically. -/
+theorem ChannelOpCode.onesProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) (S : List ℕ) :
+    ChannelOpCode.onesProb w (gs.map ChannelOpCode.unitary) S =
+      PhaseGateCode.onesProb w gs S [] :=
+  ChannelOpCode.onesProbOn_map_unitary w gs S []
 
 /-- Purely unitary channel circuits recover `PhaseGateCode.acceptProb` identically. -/
 theorem ChannelOpCode.acceptProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) :
@@ -674,20 +727,20 @@ theorem ChannelOpCode.length_realSteps_le (r : ℕ) (op : ChannelOpCode) :
   cases op with
   | unitary g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
   | measure _ => simp [realSteps]
   | reset _ => simp [realSteps]
   | condGate _ g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
 
 private theorem not_mem_wires_realCodes {w c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hnot : c ∉ g.qubits) :
     ∀ gc ∈ PhaseGateCode.realCodes w g, c ∉ gc.qubits := by
   intro gc hgc
-  rcases g with ⟨isP, inv, t, cs⟩
+  rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
   cases isP with
   | false =>
     simp only [PhaseGateCode.realCodes, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hgc
@@ -1036,7 +1089,7 @@ private theorem complexProjDM_realSteps {w : ℕ} {op : ChannelOpCode} (hwf : op
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
     have hne : PhaseGateCode.realCodes w g ≠ [] := by
-      rcases g with ⟨isP, inv, t, cs⟩
+      rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
       cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
     simp only [ChannelOpCode.realSteps]
     rw [runDM_map_condGate (Nat.lt_succ_of_lt hc) _ (not_mem_wires_realCodes hc hnot) hne,
@@ -1194,7 +1247,7 @@ theorem ChannelOpCode.onesProb_toRealSteps {w : ℕ} {ops : List ChannelOpCode}
       ChannelOpCode.evalDM w ops := by
     rw [RealChannelStep.evalDM, complexProjDM_runDM_toRealSteps hwf,
       inputState_succ (by simp : ([] : List Bool).length ≤ w),
-      complexProjDM_pureState_ket_snoc_false, ChannelOpCode.evalDM]
+      complexProjDM_pureState_ket_snoc_false, ChannelOpCode.evalDM, ChannelOpCode.evalDMOn]
   have hsym := isRealSym_evalDM_realStep (w + 1) (ChannelOpCode.toRealSteps w ops)
   rw [RealChannelStep.onesProb, ChannelOpCode.onesProb, ← heval, onesAt_succ hS,
     Finset.sum_filter, sum_bitString_succ]

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Communication.RoundProtocol
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

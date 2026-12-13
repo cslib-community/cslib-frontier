@@ -15,8 +15,6 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Data.Fintype.Basic
-import Mathlib.Topology.Algebra.InfiniteSum.Order
-import Mathlib.Topology.Algebra.InfiniteSum.Ring
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -55,8 +53,10 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
   * **Entry-fee Reputational-Grim (`entryFeeMDP`, `isOptimalPolicy_entryFee_iff`):** optimal over
     all history-dependent whitewashing policies if and only if `1 / 2 ≤ δ ∧ 1 / δ ≤ f`.
   * **Static-model exclusion flaw (`excludePostInitialMDP`,
-    `isOptimalPolicy_excludePostInitial_iff`, §27.3.1, p. 683):** without exogenous arrivals,
-    permanently defecting against post-initial newcomers sustains full welfare `2` for `1 / 2 ≤ δ`.
+    `isOptimalPolicy_excludePostInitial_iff`, `mdpContPayoff_excludePostInitial`, §27.3.1,
+    p. 683):** without exogenous arrivals, permanently defecting against post-initial newcomers
+    is optimal iff `1 / 2 ≤ δ` and yields continuation payoff `1` on the compliant path
+    (`s = true`, welfare `2`) and `0` once excluded (`s = false`).
   * **Dynamic turnover and execution-noise Pay-Your-Dues (`pydDynamicMDP`,
     `isOptimalPolicy_pydDynamic_iff`, §27.3–27.3.1, pp. 682–683):** with stationary newcomer
     fraction `q ∈ [0, 1)` and accidental-defection probability `ε ∈ [0, 1)`, deriving continuation
@@ -81,9 +81,11 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
     `AnonymousNewcomerNorm.socialWelfare_le_of_isWhitewashIC`,
     `AnonymousNewcomerNorm.socialWelfare_eq_bound_iff`,
     `AnonymousNewcomerNorm.partialPYD_attains_welfare_bound`):** every whitewashing-deterrent
-    1-round stationary anonymous-newcomer norm with newcomer fraction `q ∈ (0, 1)` satisfies
-    `W ≤ 2 - 2 * q * (1 - q) / ((2 - q) * δ)`, with equality iff `(vet, vet)` and `(new, new)`
-    achieve full cooperation `2` and `(new, vet)` puts zero mass on `(D, C)` and `(D, D)`.
+    1-round stationary anonymous-newcomer norm (`IsWhitewashIC q δ`, requiring `0 < δ`) with
+    newcomer fraction `q ∈ (0, 1)` satisfies `W ≤ 2 - 2 * q * (1 - q) / ((2 - q) * δ)`, with
+    equality iff `(vet, vet)` and `(new, new)` achieve full cooperation `2`, `(new, vet)` puts
+    zero mass on `(D, C)` and `(D, D)`, and whitewashing IC binds tightly
+    (`N.vetStagePayoff q - N.newStagePayoff q = 1 / δ`).
   * **Unique optimality of pure Pay-Your-Dues
     (`PureAnonymousNewcomerNorm.socialWelfare_le_pyd_and_eq_iff`):** for `0 < q < 1` and
     `1 / (2 - q) ≤ δ < 1`, pure PYD uniquely maximizes social welfare among all pure 1-round
@@ -108,9 +110,11 @@ Chapter 27 of *Algorithmic Game Theory* [FriedmanResnickSami2007, pp. 680–683,
 * `Cslib.GameTheory.Reputation.isOptimalPolicy_repGrim_iff` and
   `isOptimalPolicy_persGrim_iff`: random-matching Reputational-Grim (`1 / 2 ≤ δ`) and
   Personalized-Grim (`N / (N + 1) ≤ δ`) SPNE characterizations.
-* `Cslib.GameTheory.Reputation.not_isOptimalPolicy_freeWhitewashGrim` and
-  `isOptimalPolicy_entryFee_iff`: free whitewashing breakdown and entry-fee SPNE threshold
-  `1 / 2 ≤ δ ∧ 1 / δ ≤ f`.
+* `Cslib.GameTheory.Reputation.not_isOptimalPolicy_freeWhitewashGrim`,
+  `isOptimalPolicy_entryFee_iff`, `mdpContPayoff_excludePostInitial`, and
+  `isOptimalPolicy_excludePostInitial_iff`: free whitewashing breakdown, entry-fee SPNE threshold
+  `1 / 2 ≤ δ ∧ 1 / δ ≤ f`, and post-initial exclusion continuation payoff `if s then 1 else 0`
+  (`1` on compliant state `true`) with SPNE threshold `1 / 2 ≤ δ`.
 * `Cslib.GameTheory.Reputation.isOptimalPolicy_pydDynamic_iff`: Pay-Your-Dues SPNE threshold
   `1 ≤ δ * (2 - q - 2 * ε + 2 * q * ε)` with turnover `q` and execution noise `ε`.
 * `Cslib.GameTheory.Reputation.pydDynamicMDP_nextNewcomerProb`,
@@ -142,7 +146,7 @@ open Cslib.GameTheory
 [FriedmanResnickSami2007, §27.2, p. 681]. State `0` is the cooperative phase; any defection in
 state `0` triggers `k` rounds of `(D, D)` punishment (`k, k - 1, ..., 1`), after which cooperation
 resumes. -/
-def grimKState (k : ℕ) (h : PDHistory) : ℕ :=
+@[expose] def grimKState (k : ℕ) (h : PDHistory) : ℕ :=
   h.foldl (fun m r =>
     match m with
     | 0 => if r.act₁ = .cooperate ∧ r.act₂ = .cooperate then 0 else k
@@ -150,7 +154,7 @@ def grimKState (k : ℕ) (h : PDHistory) : ℕ :=
 
 /-- **`k`-period punishment strategy** ("less grim" trigger, [FriedmanResnickSami2007, §27.2,
 p. 681]): cooperate in state `0` and defect during the `k` punishment rounds. -/
-def grimK (k : ℕ) : PDStrategy :=
+@[expose] def grimK (k : ℕ) : PDStrategy :=
   fun h => if grimKState k h = 0 then .cooperate else .defect
 
 private theorem grimKState_snoc (k : ℕ) (h : PDHistory) (r : PDRound) :
@@ -326,7 +330,7 @@ partner to an action. -/
 abbrev MDPPolicy (S P A : Type*) := List (S × P) → S → P → A
 
 /-- Lift a stationary Markov decision rule `act : S → P → A` to a history-independent policy. -/
-def stationaryPolicy {S P A : Type*} (act : S → P → A) : MDPPolicy S P A :=
+@[expose] def stationaryPolicy {S P A : Type*} (act : S → P → A) : MDPPolicy S P A :=
   fun _ s p => act s p
 
 namespace StationaryMDP
@@ -334,7 +338,7 @@ namespace StationaryMDP
 variable {S P A : Type*} [Fintype S] [Fintype P] (M : StationaryMDP S P A)
 
 /-- Expected stage payoff `t` rounds after `(h, s)` under policy `π`. -/
-def expectedStagePayoff (π : MDPPolicy S P A) : ℕ → List (S × P) → S → ℝ
+@[expose] def expectedStagePayoff (π : MDPPolicy S P A) : ℕ → List (S × P) → S → ℝ
   | 0, h, s => ∑ p : P, M.partnerDist p * M.stagePayoff s p (π h s p)
   | t + 1, h, s =>
     ∑ p : P, M.partnerDist p *
@@ -350,7 +354,8 @@ theorem abs_expectedStagePayoff_le (π : MDPPolicy S P A) (t : ℕ) (h : List (S
       abs_weighted_sum_le (M.isMixedStrategy_nextDist s p _) fun s' => ih _ s'
 
 /-- Normalized discounted expected continuation payoff from history `h` and state `s`. -/
-noncomputable def mdpContPayoff (δ : ℝ) (π : MDPPolicy S P A) (h : List (S × P)) (s : S) : ℝ :=
+@[expose] noncomputable def mdpContPayoff (δ : ℝ) (π : MDPPolicy S P A)
+    (h : List (S × P)) (s : S) : ℝ :=
   discountedPayoff δ fun t => M.expectedStagePayoff π t h s
 
 theorem abs_mdpContPayoff_le {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (π : MDPPolicy S P A)
@@ -450,13 +455,13 @@ theorem mdpContPayoff_bellman {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (
 /-- A policy `π` is **optimal (subgame-perfect)** against the stationary environment if no
 history-dependent policy `π'` strictly improves continuation payoff after any finite history `h`
 and state `s`. -/
-def IsOptimalPolicy (δ : ℝ) (π : MDPPolicy S P A) : Prop :=
+@[expose] def IsOptimalPolicy (δ : ℝ) (π : MDPPolicy S P A) : Prop :=
   ∀ (h : List (S × P)) (s : S) (π' : MDPPolicy S P A),
     M.mdpContPayoff δ π' h s ≤ M.mdpContPayoff δ π h s
 
 /-- Absence of profitable one-shot deviations at every history `h`, state `s`, and
 positive-probability partner type `p`. -/
-def NoOneShotDevMDP (δ : ℝ) (π : MDPPolicy S P A) : Prop :=
+@[expose] def NoOneShotDevMDP (δ : ℝ) (π : MDPPolicy S P A) : Prop :=
   ∀ (h : List (S × P)) (s : S) (p : P) (a : A), 0 < M.partnerDist p →
     (1 - δ) * M.stagePayoff s p a +
         δ * ∑ s' : S, M.nextDist s p a s' * M.mdpContPayoff δ π (h ++ [(s, p)]) s' ≤
@@ -628,7 +633,7 @@ end StationaryMDP
 ([FriedmanResnickSami2007, §27.2, p. 681]): `s : Bool` records whether the player's public
 reputation is good (`true`) or bad (`false`); partners (all good on the equilibrium path) play `C`
 against good reputations and `D` against bad ones. -/
-def repGrimMDP : StationaryMDP Bool Unit PDAction where
+@[expose] def repGrimMDP : StationaryMDP Bool Unit PDAction where
   partnerDist _ := 1
   isMixedStrategy_partnerDist := isMixedStrategy_iff.mpr ⟨fun _ => zero_le_one, by simp⟩
   stagePayoff s _ a := pdPayoff a (if s then .cooperate else .defect)
@@ -670,7 +675,8 @@ p. 697]): in each round, the focal opponent `j` is matched with probability `1 /
 while another cooperative opponent is matched with probability `(N - 1) / N` (`p = false`).
 State `s : Bool` records whether the private `j`-game is still cooperative (`true`) or in
 permanent punishment (`false`). -/
-noncomputable def persGrimMDP {N : ℕ} (hN : 1 ≤ N) : StationaryMDP Bool Bool PDAction where
+@[expose] noncomputable def persGrimMDP {N : ℕ} (hN : 1 ≤ N) :
+    StationaryMDP Bool Bool PDAction where
   partnerDist
     | true => 1 / (N : ℝ)
     | false => ((N : ℝ) - 1) / (N : ℝ)
@@ -785,7 +791,7 @@ structure WhitewashAction where
 ([FriedmanResnickSami2007, §27.3, p. 682]): an `entering` player pays `f` and faces `C`, a `good`
 player pays `0` and faces `C`, a `bad` player faces `D`, and setting `whitewash = true` transitions
 to `entering` next period. -/
-def entryFeeMDP (f : ℝ) : StationaryMDP EntryStanding Unit WhitewashAction where
+@[expose] def entryFeeMDP (f : ℝ) : StationaryMDP EntryStanding Unit WhitewashAction where
   partnerDist _ := 1
   isMixedStrategy_partnerDist := isMixedStrategy_iff.mpr ⟨fun _ => zero_le_one, by simp⟩
   stagePayoff s _ a :=
@@ -814,7 +820,7 @@ def entryFeeMDP (f : ℝ) : StationaryMDP EntryStanding Unit WhitewashAction whe
 /-- Reputational-Grim policy with optimal bad-standing whitewashing choice under registration fee
 `f` and discount factor `δ`: cooperate without whitewashing at `entering` and `good`; at `bad`,
 defect and whitewash iff re-entry value `1 - (1 - δ) * f` is positive. -/
-noncomputable def entryFeeAct (δ f : ℝ) : EntryStanding → Unit → WhitewashAction
+@[expose] noncomputable def entryFeeAct (δ f : ℝ) : EntryStanding → Unit → WhitewashAction
   | .entering, () => ⟨.cooperate, false⟩
   | .good, () => ⟨.cooperate, false⟩
   | .bad, () => ⟨.defect, decide (0 < 1 - (1 - δ) * f)⟩
@@ -935,7 +941,7 @@ theorem isOptimalPolicy_entryFee_iff {δ f : ℝ} (hδ₀ : 0 < δ) (hδ₁ : δ
 arrivals, any newcomer after period `0` is provably a whitewasher, so permanently defecting
 against post-period-`0` arrivals (`s = false`) while cooperating among original compliant players
 (`s = true`) deters both defection and whitewashing with zero welfare loss. -/
-def excludePostInitialMDP : StationaryMDP Bool Unit WhitewashAction where
+@[expose] def excludePostInitialMDP : StationaryMDP Bool Unit WhitewashAction where
   partnerDist _ := 1
   isMixedStrategy_partnerDist := isMixedStrategy_iff.mpr ⟨fun _ => zero_le_one, by simp⟩
   stagePayoff s _ a := pdPayoff a.act (if s then .cooperate else .defect)
@@ -953,27 +959,39 @@ when original and compliant (`true`), defect when excluded (`false`). -/
   | true, () => ⟨.cooperate, false⟩
   | false, () => ⟨.defect, false⟩
 
+private theorem excludePostInitial_bellman (δ : ℝ) (s : Bool) :
+    (if s then (1 : ℝ) else 0) = ∑ p : Unit, excludePostInitialMDP.partnerDist p *
+      ((1 - δ) * excludePostInitialMDP.stagePayoff s p (excludePostInitialAct s p) +
+        δ * ∑ s' : Bool,
+          excludePostInitialMDP.nextDist s p (excludePostInitialAct s p) s' *
+            (if s' then (1 : ℝ) else 0)) := by
+  cases s <;> simp [excludePostInitialMDP, excludePostInitialAct, pdPayoff]
+
+/-- **Equilibrium payoff under post-initial exclusion** ([FriedmanResnickSami2007, §27.3.1,
+p. 683]): starting from state `s` after any finite history `h`, permanent exclusion yields
+discounted payoff `1` on the compliant path (`s = true`, welfare `2`) and `0` once excluded
+(`s = false`). -/
+theorem mdpContPayoff_excludePostInitial {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
+    (h : List (Bool × Unit)) (s : Bool) :
+    excludePostInitialMDP.mdpContPayoff δ (stationaryPolicy excludePostInitialAct) h s =
+      if s then 1 else 0 :=
+  excludePostInitialMDP.mdpContPayoff_stationary_eq hδ₀ hδ₁ (excludePostInitial_bellman δ) h s
+
 /-- **Static-model flaw** ([FriedmanResnickSami2007, §27.3.1, p. 683]): without exogenous
 newcomers, permanent exclusion of post-initial arrivals is optimal over all history-dependent
-whitewashing policies iff `1 / 2 ≤ δ`, and achieves full cooperative payoff `1` (welfare `2`) on
-the equilibrium path. -/
+whitewashing policies iff `1 / 2 ≤ δ` (with equilibrium payoff proved in
+`mdpContPayoff_excludePostInitial`). -/
 theorem isOptimalPolicy_excludePostInitial_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
     excludePostInitialMDP.IsOptimalPolicy δ (stationaryPolicy excludePostInitialAct) ↔
       1 / 2 ≤ δ := by
-  let V : Bool → ℝ := fun s => if s then 1 else 0
-  have hV : ∀ s : Bool, V s = ∑ p : Unit, excludePostInitialMDP.partnerDist p *
-      ((1 - δ) * excludePostInitialMDP.stagePayoff s p (excludePostInitialAct s p) +
-        δ * ∑ s' : Bool,
-          excludePostInitialMDP.nextDist s p (excludePostInitialAct s p) s' * V s') := by
-    intro s; cases s <;> simp [V, excludePostInitialMDP, excludePostInitialAct, pdPayoff]
-  rw [excludePostInitialMDP.isOptimalPolicy_stationary_iff hδ₀ hδ₁ hV]
+  rw [excludePostInitialMDP.isOptimalPolicy_stationary_iff hδ₀ hδ₁ (excludePostInitial_bellman δ)]
   refine ⟨fun h => ?_, fun hδ s _ ⟨act, w⟩ _ => ?_⟩
   · have hdev := h true () ⟨.defect, true⟩ (by simp [excludePostInitialMDP])
-    simp only [excludePostInitialMDP, excludePostInitialAct, V, pdPayoff, Fintype.sum_bool] at hdev
+    simp only [excludePostInitialMDP, excludePostInitialAct, pdPayoff, Fintype.sum_bool] at hdev
     norm_num at hdev
     linarith
   · cases s <;> cases act <;> cases w <;>
-      simp only [excludePostInitialMDP, excludePostInitialAct, V, pdPayoff, Fintype.sum_bool] <;>
+      simp only [excludePostInitialMDP, excludePostInitialAct, pdPayoff, Fintype.sum_bool] <;>
       norm_num <;> linarith
 
 /-! ### Dynamic turnover & accidental-defection noise Pay-Your-Dues (§27.3–27.3.1, Ex. 27.4) -/
@@ -1003,7 +1021,7 @@ private theorem isMixedStrategy_two {X : Type*} [Fintype X] [DecidableEq X] {a b
 a player meets a newcomer with probability `q ∈ [0, 1)` (`p = true`) and a good veteran with
 probability `1 - q` (`p = false`). Any intended `C` accidentally slips to `D` with probability
 `ε ∈ [0, 1)`, in which case the player enters the next period as a whitewashing newcomer. -/
-def pydDynamicMDP {q ε : ℝ} (hq₀ : 0 ≤ q) (hq₁ : q ≤ 1) (hε₀ : 0 ≤ ε) (hε₁ : ε ≤ 1) :
+@[expose] def pydDynamicMDP {q ε : ℝ} (hq₀ : 0 ≤ q) (hq₁ : q ≤ 1) (hε₀ : 0 ≤ ε) (hε₁ : ε ≤ 1) :
     StationaryMDP ReputationStanding Bool WhitewashAction where
   partnerDist
     | true => q
@@ -1068,13 +1086,13 @@ when `.newcomer` or `.goodVeteran`, and defect + whitewash when `.badVeteran`. -
 
 /-- Exact stationary `goodVeteran` continuation value under dynamic PYD with newcomer fraction `q`
 and accidental-defection probability `ε`. -/
-noncomputable def pydVetValue (δ q ε : ℝ) : ℝ :=
+@[expose] noncomputable def pydVetValue (δ q ε : ℝ) : ℝ :=
   ((1 + q) * (1 - ε) * (1 - δ * ε) + δ * (1 - q) * ε * (2 * q - 1) * (1 - ε)) /
     (1 - δ * q * ε)
 
 /-- Exact stationary `newcomer` continuation value under dynamic PYD with newcomer fraction `q`
 and accidental-defection probability `ε`. -/
-noncomputable def pydNewValue (δ q ε : ℝ) : ℝ :=
+@[expose] noncomputable def pydNewValue (δ q ε : ℝ) : ℝ :=
   ((2 * q - 1) * (1 - ε) * (1 - δ * (1 - (1 - q) * ε)) +
     δ * (1 - ε) * (1 + q) * (1 - ε)) / (1 - δ * q * ε)
 
