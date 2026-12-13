@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
-import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.SessionPath
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
@@ -776,17 +775,14 @@ private def parentWriter :
           return some (ok && r.getD false))
       | .inr _ => pure () }
 
-private abbrev compositeQ := RoutedNetQ 2 Unit (Unit ⊕ RoutedNetQ 2 Unit Unit)
-private abbrev compositeR := RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)
-
 -- The adversary tries to program the session through corrupted party zero's position.
 private def tryWrite :
-    ScopedAdv (held ∪ parent) Position.party Unit Bool compositeQ compositeR Oracle :=
+    ScopedAdv (held ∪ parent) Position.party Unit Bool parentQ parentR Oracle :=
   fun _ C => {
     State := Unit
     init := pure ()
     handle := fun _ => if h : 0 ∈ C then
-      StateT.lift (ProbOracleComp.query (spec := netSpec compositeQ compositeR ⊕ₒ
+      StateT.lift (ProbOracleComp.query (spec := netSpec parentQ parentR ⊕ₒ
         Inside (access (held ∪ parent) Position.party C) Oracle) (.inr
         (⟨.component ⟨false, some 0⟩, Or.inl (by simp [held, controller]), 0, h, rfl⟩,
           .program [⟨0, false⟩])))
@@ -846,6 +842,7 @@ private def reader : GlobalProtocol 2 Unit Bool Unit Unit (Inside unprivileged O
           return some b)
       | .inr _ => pure () }
 
+-- A denied write would force the ideal output to false.
 private def reinstall : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Oracle) :=
   fun _ _ => {
     State := Unit
@@ -854,8 +851,8 @@ private def reinstall : GlobalProtocol 2 Unit Bool Unit Unit (Inside held Oracle
       | .inl _ => StateT.lift (do
           let c : ↥held := ⟨controller false, by simp [held]⟩
           let b ← ProbOracleComp.query (spec := Inside held Oracle) (c, .read false 0)
-          let _ ← ProbOracleComp.query (spec := Inside held Oracle) (c, .program [⟨0, b⟩])
-          return some b)
+          let ok ← ProbOracleComp.query (spec := Inside held Oracle) (c, .program [⟨0, b⟩])
+          return some (ok && b))
       | .inr _ => pure () }
 
 private abbrev realReader := reserve (D := held) false reader
@@ -874,7 +871,7 @@ private theorem same_step (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (s : State
     ProbOracleComp.query (spec := Q) (.component (controller false), .program [⟨0, b⟩])
   change G.runFrom ((ask ⟨false, some 0⟩ >>= fun b => pure (some b)) >>= fun x =>
       pure (x, ())) s =
-    G.runFrom ((ask (controller false) >>= fun b => write b >>= fun _ => pure (some b)) >>=
+    G.runFrom ((ask (controller false) >>= fun b => write b >>= fun ok => pure (some (ok && b))) >>=
       fun x => pure (x, ())) s
   have hw (b : Bool) (r : State Bool Values) :
       G.runFrom (write b) r = pure (true, commit false [⟨0, b⟩] r) := by
@@ -889,7 +886,7 @@ private theorem same_step (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (s : State
   let draw : ProbOracleComp OracleSpec.empty (Bool × State Bool Values) :=
     ProbOracleComp.sample (read false 0 s)
   have post (x : Bool × State Bool Values) :
-      G.runFrom (write x.1 >>= fun _ => pure (some x.1)) x.2 =
+      G.runFrom (write x.1 >>= fun ok => pure (some (ok && x.1))) x.2 =
         pure (some x.1, commit false [⟨0, x.1⟩] x.2) := by
     erw [Machine.runFrom_bind, hw]
     rfl
@@ -903,7 +900,7 @@ private theorem same_step (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (s : State
     | none =>
       simp [ProgrammableRO.read, h, commit, patch, Function.update_idem]
   have step : (draw >>= fun x => pure (some x.1, x.2)) =
-      (draw >>= fun x => G.runFrom (write x.1 >>= fun _ => pure (some x.1)) x.2) := by
+      (draw >>= fun x => G.runFrom (write x.1 >>= fun ok => pure (some (ok && x.1))) x.2) := by
     simp only [post]
     exact eq
   erw [step]
