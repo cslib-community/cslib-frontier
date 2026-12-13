@@ -19,6 +19,8 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedState
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
@@ -12239,6 +12241,41 @@ register_result "anchored-alignment-under-two-anchor-conditioning" where
     https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
     and BVY v2 source check by reviewer-codex-edemaine at \
     https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+
+register_result "anchored-normalized-common-state-pointwise" where
+  title := "Pointwise common-state comparison for anchored repetition"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19, pointwise estimates",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–33, equations (77)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.norm_sub_normalized_checked_common_le]
+  scope := "For finite tensor strategies at positive anchor rate, the state prepared from \
+    the normalized doubly anchored branch by separate local actions `(U, V)` (with `U` and \
+    auxiliary `W` unitary, `V` arbitrary) is compared pointwise to the normalized branch at \
+    the actual question pair. The bound uses the three unnormalized branch errors divided by \
+    the anchor-branch norm `γ` (with separate inverse square root coefficients from the two \
+    noisy mixture weights) plus `|‖φ x y‖ / γ - 1|`, covering singular filters and the \
+    `γ = 0` fallback (`normalize 0 = 0`, `x / 0 = 0`). Averaging the comparison and \
+    constructing the rounded strategy remain separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6693#pullrequestreview-6003026297."
+
+register_result "anchored-mean-prepared-state" where
+  title := "Mean error of the prepared state under two-anchor conditioning"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19 and its averaging step",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–34, equations (74)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_prepared_state_coordinates]
+  scope := "An explicit uniform failure bound selects coordinates where separate local \
+    unitaries give a bounded mean error from the normalized branch at the selected questions. \
+    Each action depends only on the shared transcript and that player's question. The mean \
+    uses independent prior questions and the winning two-anchor remaining-transcript law. \
+    The answer measurements and exponential decay are separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6694#pullrequestreview-6003026392."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
