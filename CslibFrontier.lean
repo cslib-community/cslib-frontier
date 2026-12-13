@@ -13802,6 +13802,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Coupling
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Rotation
 public import CslibFrontier.Crypto.Computational.CramerShoup
+public import CslibFrontier.Computability.PolyTime.FieldOps.Algebra
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SpectralCut
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialBasis
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Converse
