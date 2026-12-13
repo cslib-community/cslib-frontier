@@ -168,12 +168,14 @@ theorem hammingDist_update_update [DecidableEq ι] (x y : ∀ i, β i) (i : ι) 
 /-! ### Translations and disjoint unions -/
 
 /-- Translating two functions by the same function on the left keeps their Hamming distance. -/
-@[simp] theorem hammingDist_add_left [∀ i, AddGroup (β i)] (a x y : ∀ i, β i) :
+@[simp] theorem hammingDist_add_left [∀ i, Add (β i)] [∀ i, IsLeftCancelAdd (β i)]
+    (a x y : ∀ i, β i) :
     hammingDist (a + x) (a + y) = hammingDist x y :=
   hammingDist_comp (fun i b => a i + b) fun i => add_right_injective (a i)
 
 /-- Translating two functions by the same function on the right keeps their Hamming distance. -/
-@[simp] theorem hammingDist_add_right [∀ i, AddGroup (β i)] (x y a : ∀ i, β i) :
+@[simp] theorem hammingDist_add_right [∀ i, Add (β i)] [∀ i, IsRightCancelAdd (β i)]
+    (x y a : ∀ i, β i) :
     hammingDist (x + a) (y + a) = hammingDist x y :=
   hammingDist_comp (fun i b => b + a i) fun i => add_left_injective (a i)
 

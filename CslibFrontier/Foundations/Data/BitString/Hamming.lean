@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Flip
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Foundations.Data.BitString.Parity
-public import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # The Hamming geometry of the Boolean cube
