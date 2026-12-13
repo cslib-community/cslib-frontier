@@ -831,51 +831,29 @@ private abbrev coinSpec : StateTransitionSpec.{0, 0, 0} where
 private def sixRegRandSub (isExact : Bool) : SubroutineCode (wordBasis isExact) 6 0 :=
   { sixRegDetSub isExact with code := .seq (sixRegDetSub isExact).code (.rand 5 5) }
 
-private theorem twoOp_execRand {isExact : Bool} {r w S : ℕ} {o₁ o₂ : Op (wordBasis isExact) r}
-    {x y z : Data r} (hb₁ : o₁.BoundedAccess S x) (hev₁ : o₁.eval w x = some y)
-    (hb₂ : o₂.BoundedAccess S y) (hev₂ : o₂.eval w y = some z) :
-    ExecRandBounded (B := wordBasis isExact) w S (.seq (.op o₁) (.op o₂)) x (pure (z, 2)) := by
-  have h1 : ExecRandBounded (B := wordBasis isExact) w S (.op o₁) x (pure (y, 1)) := .op hb₁ hev₁
-  have h2 : ExecRandBounded (B := wordBasis isExact) w S (.op o₂) y (pure (z, 1)) := .op hb₂ hev₂
-  have hs : ExecRandBounded (B := wordBasis isExact) w S (.seq (.op o₁) (.op o₂)) x
-      (do let z₁ ← (pure (y, 1) : ProbComp _); let z₂ ← (pure (z, 1) : ProbComp _)
-          pure (z₂.1, z₁.2 + z₂.2)) := by
-    refine Cslib.Program.ExecRand.seq (m₂ := fun _ => pure (z, 1)) h1 fun p hp => ?_
-    obtain rfl : p = (y, 1) := by simpa using hp
-    exact h2
-  simpa using hs
+private theorem execDistBounded_rand {B : Basis} {r w S b : ℕ} {dst src : Fin r} {x : Data r}
+    (hb : x.regs src = b) (hfit : Fits w b) :
+    ExecCodeDistBounded (B := B) w S (.rand dst src) x
+      ((ProbComp.unifFin b).eval.map fun k : Fin (b + 1) => x.set dst k.val) 1 := by
+  have hr : ExecRandBounded (B := B) w S (.rand dst src) x
+      (ProbComp.unifFin b >>= fun k : Fin (b + 1) => pure (x.set dst k.val, 1)) := by
+    subst hb
+    exact .rand hfit
+  exact (ExecCodeDistBounded.of_execRandBounded hr).congr_dist
+    (by simp [ProbComp.eval_map]) (by simp [ProbComp.expect_map])
 
 private theorem sixReg_setup_bdd (isExact : Bool) {w₁ : ℕ} (hw₁ : 2 ≤ w₁) (x : Data 6) :
     ExecCodeDistBounded w₁ 2 (sixRegRandSub isExact).initSetup x
-      (PMF.pure ((x.set 5 1).write 1 1)) (2 : ℝ≥0∞) := by
-  have h1f := fits_of_lt_four hw₁ (by decide : 1 < 4)
-  exact (ExecCodeDistBounded.of_execRandBounded <| twoOp_execRand (isExact := isExact)
-    (w := w₁) (S := 2) (o₁ := .const 5 1) (o₂ := .store 5 5) (x := x) (y := x.set 5 1)
-    (z := (x.set 5 1).write 1 1) trivial (by simp [Op.eval, Data.put_of_fits h1f])
-    (by simp [Op.BoundedAccess, Data.set]) (by simp [Op.eval, Data.set])).congr_dist
-    (by simp) (by simp)
+      (PMF.pure ((x.set 5 1).write 1 1)) (2 : ℝ≥0∞) :=
+  ExecCodeDistBounded.of_execBoundedExact (sixReg_setup_exec isExact hw₁ x)
 
 private theorem sixReg_randCode_bdd (isExact : Bool) {w₁ : ℕ} (hw₁ : 2 ≤ w₁) {x : Data 6}
     (hm : x.mem 1 = 1) :
     ExecCodeDistBounded w₁ 2 (sixRegRandSub isExact).code x
-      ((ProbComp.unifFin 1).eval.map fun k => (x.set 5 1).set 5 k.val) (3 : ℝ≥0∞) := by
-  have h1f := fits_of_lt_four hw₁ (by decide : 1 < 4)
-  have hset : (x.set 5 1).set 5 1 = x.set 5 1 := by ext q <;> simp [Data.set]
-  have hm₁ : ExecCodeDistBounded (B := wordBasis isExact) w₁ 2
-      ((Code.op (.const 5 1)).seq (.op (.load 5 5))) x (PMF.pure (x.set 5 1)) 2 :=
-    (ExecCodeDistBounded.of_execRandBounded <| twoOp_execRand (isExact := isExact)
-      (w := w₁) (S := 2) (o₁ := .const 5 1) (o₂ := .load 5 5) (x := x) (y := x.set 5 1)
-      (z := x.set 5 1) trivial (by simp [Op.eval, Data.put_of_fits h1f])
-      (by simp [Op.BoundedAccess, Data.set]) (by simp [Op.eval, hm, hset])).congr_dist
-      (by simp) (by simp)
-  have hr : ExecRandBounded (B := wordBasis isExact) w₁ 2 (.rand 5 5) (x.set 5 1)
-      (ProbComp.unifFin 1 >>= fun k : Fin 2 => pure ((x.set 5 1).set 5 k.val, 1)) :=
-    .rand (by simp [Data.set, h1f])
-  have hr' : ExecCodeDistBounded (B := wordBasis isExact) w₁ 2 (.rand 5 5) (x.set 5 1)
-      ((ProbComp.unifFin 1).eval.map fun k : Fin 2 => (x.set 5 1).set 5 k.val) 1 :=
-    (ExecCodeDistBounded.of_execRandBounded hr).congr_dist (by simp [ProbComp.eval_map])
-      (by simp [ProbComp.expect_map])
-  exact (hm₁.seq_pure hr').mono (by norm_num)
+      ((ProbComp.unifFin 1).eval.map fun k => (x.set 5 1).set 5 k.val) (3 : ℝ≥0∞) :=
+  ((ExecCodeDistBounded.of_execBoundedExact (sixReg_detCode_exec isExact hw₁ hm)).seq_pure
+    (execDistBounded_rand (b := 1) (by simp [Data.set])
+      (fits_of_lt_four hw₁ (by decide : 1 < 4)))).mono (by norm_num)
 
 private theorem unit_unif_seed_le {α β : Type*} (ν : PMF α) (g : α → Fin 2 → β) (θ : PUnit) :
     (PMF.map CoupledState.seed (ν.bind fun t =>
@@ -1114,31 +1092,12 @@ private def sevenRegRandSub : SubroutineCode (wordBasis true) 7 1 :=
 private theorem sevenRegRand_setup_bdd {x₁ : Data 7} (hb : x₁.regs sevenRegRandSub.baseReg = 0)
     (hpar : ∀ j : Fin 1, x₁.regs (sevenRegRandSub.initParams j) = 1) :
     ExecCodeDistBounded 5 1 sevenRegRandSub.initSetup x₁ (PMF.pure (x₁.write 0 1)) (1 : ℝ≥0∞) := by
-  have hb' : x₁.regs 3 = 0 := hb
-  have hp' : x₁.regs 6 = 1 := hpar 0
-  have h0 : ExecRandBounded (B := wordBasis true) 5 1 sevenRegRandSub.initSetup x₁
-      (pure (x₁.write 0 1, 1)) :=
-    .op (by simp [Op.BoundedAccess, hb']) (by simp [Op.eval, hb', hp'])
-  exact (ExecCodeDistBounded.of_execRandBounded h0).congr_dist (by simp) (by simp)
+  simpa [sevenRegRandSub] using ExecCodeDistBounded.of_execBoundedExact (sevenReg_setup_eb hb hpar)
 
 private theorem sevenRegRand_code_bdd {x : Data 7} (h5 : x.regs 5 = 2) :
     ExecCodeDistBounded 5 1 sevenRegRandSub.code x
-      ((ProbComp.unifFin 2).eval.map fun k : Fin 3 => x.set 5 k.val) (1 : ℝ≥0∞) := by
-  have hr : ExecRandBounded (B := wordBasis true) 5 1 (.rand 5 5) x
-      (ProbComp.unifFin (x.regs 5) >>= fun k => pure (x.set 5 k.val, 1)) :=
-    .rand (by rw [h5]; decide)
-  have hmap : ∀ k : ℕ, k = 2 →
-      (Prod.fst <$> (ProbComp.unifFin k >>= fun i : Fin (k + 1) =>
-        pure (x.set 5 i.val, (1 : ℕ)))).eval =
-        (ProbComp.unifFin 2).eval.map fun i : Fin 3 => x.set 5 i.val := by
-    rintro _ rfl
-    simp [ProbComp.eval_map]
-  have hexp : ∀ k : ℕ,
-      (ProbComp.unifFin k >>= fun i : Fin (k + 1) => pure (x.set 5 i.val, (1 : ℕ))).expect
-        (fun z => (z.2 : ℝ≥0∞)) ≤ 1 := fun k => by
-    rw [ProbComp.expect_bind]
-    simp [ProbComp.expect_pure]
-  exact (ExecCodeDistBounded.of_execRandBounded hr).congr_dist (hmap _ h5) (hexp _)
+      ((ProbComp.unifFin 2).eval.map fun k : Fin 3 => x.set 5 k.val) (1 : ℝ≥0∞) :=
+  execDistBounded_rand h5 (by decide)
 
 private noncomputable abbrev sevenRegRandCert :
     Randomized.StateTransitionImpl sevenRegRandSub tritSpec 5 0 (fun _ => 1) .unit where
@@ -1518,11 +1477,11 @@ example :
     (by decide) (by decide) (by decide) (by decide)
     ⟨fun i => by fin_cases i <;> simp [src, h1, fits_zero], fun _ => fits_zero 5⟩
     (fun _ => fits_zero 3)
-  have h0 : ExecRandBounded (B := wordBasis false) 5 1 (.op (.const 0 1)) src
-      (pure (src.set 0 1, 1)) := .op trivial (by simp [Op.eval, Data.put_of_fits h1])
+  have h0 : ExecBoundedExact (B := wordBasis false) 5 1 (.op (.const 0 1)) src (src.set 0 1) 1 :=
+    .op trivial (by simp [Op.eval, Data.put_of_fits h1])
   have hstep : ExecCodeDistBounded (B := wordBasis false) 5 1 (.op (.const 0 1)) src
-      (PMF.pure (src.set 0 1)) 1 :=
-    (ExecCodeDistBounded.of_execRandBounded h0).congr_dist (by simp) (by simp)
+      (PMF.pure (src.set 0 1)) 1 := by
+    simpa using ExecCodeDistBounded.of_execBoundedExact h0
   have hloop : ExecCodeDistBounded (B := wordBasis false) 5 1 c src (PMF.pure (src.set 0 1)) 4 :=
     (ExecCodeDistBounded.loopUntil_iter (μl := fun _ => PMF.pure (src.set 0 1)) (Tl := fun _ => 1)
       (by simp [Cond.Holds, src]) hstep fun y hy => by
@@ -1563,24 +1522,21 @@ private theorem retryRand_code_bdd (isExact : Bool) {w₁ : ℕ} (hw₁ : 2 ≤ 
     ext i
     · fin_cases i <;> rfl
     · rfl
-  have hset0 : s_loop.set 5 0 = s_exit := by ext i <;> simp [s_loop, s_exit, Data.set]
-  have hset1 : s_loop.set 5 1 = s_loop := by ext i <;> simp [s_loop, Data.set]
+  have hset0 : s_loop.set 5 0 = s_exit := Data.set_set ..
+  have hset1 : s_loop.set 5 1 = s_loop := Data.set_set ..
+  have hpre1 : ExecBoundedExact (B := wordBasis isExact) w₁ 2 (.op (.const 5 1)) x (x.set 5 1) 1 :=
+    .op trivial (by simp [Op.eval, Data.put_of_fits h1f])
+  have hpre2 : ExecBoundedExact (B := wordBasis isExact) w₁ 2 (.op (.load 0 5)) (x.set 5 1)
+      s_loop 1 :=
+    .op (by simp [Op.BoundedAccess, Data.set]) (by simp [Op.eval, hm, hpre_eq])
   have hpre : ExecCodeDistBounded (B := wordBasis isExact) w₁ 2
-      ((Code.op (.const 5 1)).seq (.op (.load 0 5))) x (PMF.pure s_loop) 2 :=
-    (ExecCodeDistBounded.of_execRandBounded <| twoOp_execRand (isExact := isExact)
-      (w := w₁) (S := 2) (o₁ := .const 5 1) (o₂ := .load 0 5) (x := x) (y := x.set 5 1)
-      (z := s_loop) trivial (by simp [Op.eval, Data.put_of_fits h1f])
-      (by simp [Op.BoundedAccess, Data.set]) (by simp [Op.eval, hm, hpre_eq])).congr_dist
-      (by simp) (by simp)
+      ((Code.op (.const 5 1)).seq (.op (.load 0 5))) x (PMF.pure s_loop) 2 := by
+    simpa using ExecCodeDistBounded.of_execBoundedExact (hpre1.seq hpre2)
   let μ_body : Data 6 → PMF (Data 6) :=
     fun z => (ProbComp.unifFin 1).eval.map fun k => z.set 5 k.val
-  have hr : ExecRandBounded (B := wordBasis isExact) w₁ 2 (.rand 5 0) s_loop
-      (ProbComp.unifFin 1 >>= fun k : Fin 2 => pure (s_loop.set 5 k.val, 1)) :=
-    .rand (by simp [s_loop, Data.set, h1f])
   have hrand : ExecCodeDistBounded (B := wordBasis isExact) w₁ 2 (.rand 5 0) s_loop
       (μ_body s_loop) 1 :=
-    (ExecCodeDistBounded.of_execRandBounded hr).congr_dist
-      (by simp [μ_body, ProbComp.eval_map]) (by simp [ProbComp.expect_map])
+    execDistBounded_rand (by simp [s_loop, Data.set]) h1f
   have hinv : ∀ z, z = s_loop → Cond.Holds (.eq 5 0) z → ∀ y ∈ (μ_body z).support,
       Probability.PMF.LoopStateInv (Cond.Holds (.eq 5 0)) (· = s_loop) (· = s_exit) y := by
     rintro _ rfl _ y hy
@@ -1618,22 +1574,38 @@ private theorem retryRand_code_bdd (isExact : Bool) {w₁ : ℕ} (hw₁ : 2 ≤ 
       norm_num)
   exact (hpre.seq_pure hloop).mono (by norm_num : (2 : ℝ≥0∞) + 8 ≤ 10)
 
+private theorem retryRand_step_bdd (isExact : Bool)
+    (ν : PMF (CoupledState PUnit PUnit (Data 6)))
+    (hsupp : ∀ t ∈ ν.support, True ∧ (t.data.Bounded 5 ∧ t.data.mem 1 = 1) ∧ True) :
+    let f (t : CoupledState PUnit PUnit (Data 6)) : CoupledState PUnit PUnit (Data 6) :=
+      ⟨.unit, .unit, (t.data.set 0 1).set 5 0⟩
+    ∃ (μ : CoupledState PUnit PUnit (Data 6) → PMF (CoupledState PUnit PUnit (Data 6)))
+      (T : CoupledState PUnit PUnit (Data 6) → ℝ≥0∞),
+      (∀ t ∈ ν.support,
+        ExecCodeDistBounded 5 2 (retryRandSub isExact).code t.data ((μ t).map CoupledState.data)
+          (T t) ∧
+        ∀ q ∈ (μ t).support, q = f t ∧ (q.data.Bounded 5 ∧ q.data.mem 1 = 1)) ∧
+      (∀ θ', ((ν.bind μ).map CoupledState.seed) θ' ≤ 1 * (PMF.pure .unit) θ') ∧
+      (∀ _ : True, ∃ s', ∀ q ∈ (ν.bind μ).support, q.state = s') ∧
+      (∑' t, ν t * (T t + ∑' q, μ t q * ((0 : ℕ) : ℝ≥0∞))) ≤
+        ∑' t, ν t * (((10 : ℕ) : ℝ≥0∞) + ((0 : ℕ) : ℝ≥0∞)) := by
+  let f (t : CoupledState PUnit PUnit (Data 6)) : CoupledState PUnit PUnit (Data 6) :=
+    ⟨.unit, .unit, (t.data.set 0 1).set 5 0⟩
+  exact ⟨fun t => PMF.pure (f t), fun _ => 10, fun t ht =>
+    ⟨by simpa [f] using retryRand_code_bdd isExact (by decide) (hsupp t ht).2.1.2, fun q hq => by
+      obtain rfl := (PMF.mem_support_pure_iff ..).mp hq
+      exact ⟨rfl, ((hsupp t ht).2.1.1.set (by decide)).set (fits_zero 5), (hsupp t ht).2.1.2⟩⟩,
+    fun θ => by cases θ; simp [f, PMF.map_bind], fun _ => ⟨.unit, fun _ _ => rfl⟩, by simp⟩
+
 private noncomputable abbrev retryRandCert (isExact : Bool) :
     Randomized.StateTransitionImpl (retryRandSub isExact) retryZeroSpec 5 0 Fin.elim0 .unit :=
   { sixRegRandCert isExact 5 (by decide) with
     charge := fun _ _ => 10
-    step_exec := fun _ ν _ _ hsupp => by
-      let f (t : CoupledState PUnit PUnit (Data 6)) : CoupledState PUnit PUnit (Data 6) :=
-        ⟨.unit, .unit, (t.data.set 0 1).set 5 0⟩
-      refine ⟨fun t => PMF.pure (f t), fun _ => 10, fun t ht =>
-        ⟨by simpa [f] using
-            (retryRand_code_bdd isExact (by decide) (hsupp t ht).2.1.2).toExecCodeDist,
-         fun q hq => by
-          obtain rfl := (PMF.mem_support_pure_iff ..).mp hq
-          exact ⟨0, rfl, rfl, ⟨((hsupp t ht).2.1.1.set (by decide)).set (fits_zero 5),
-            (hsupp t ht).2.1.2⟩, fun _ _ => rfl⟩⟩,
-        by intro θ; cases θ; simp [f, PMF.map_bind],
-        fun _ => ⟨.unit, fun _ _ => rfl⟩, by simp⟩ }
+    step_exec := fun _ ν _ _ hsupp =>
+      let ⟨μ, T, hst, hs, h1, ha⟩ := retryRand_step_bdd isExact ν hsupp
+      ⟨μ, T, fun t ht => ⟨(hst t ht).1.toExecCodeDist, fun q hq => by
+        obtain ⟨rfl, hr⟩ := (hst t ht).2 q hq
+        exact ⟨0, rfl, rfl, hr, fun _ _ => rfl⟩⟩, hs, fun _ => h1 trivial, ha⟩ }
 
 private theorem retryObliv_steps (isExact : Bool) (decode : PUnit → (Fin 6 → ℕ) → Option ℕ)
     (hdec : ∀ x : Data 6, decode .unit ((x.set 0 1).set 5 0).regs = some 0) (ops : List PUnit)
@@ -1670,19 +1642,31 @@ private theorem retryObliv_steps (isExact : Bool) (decode : PUnit → (Fin 6 →
               fun _ _ => rfl⟩⟩) hrest
     simpa [ENNReal.tsum_mul_right, PMF.tsum_coe, Nat.cast_add] using hcons
 
+private theorem retryObliv_hasSteps (isExact : Bool) (decode : PUnit → (Fin 6 → ℕ) → Option ℕ)
+    (hdec : ∀ x : Data 6, decode .unit ((x.set 0 1).set 5 0).regs = some 0) (ops : List PUnit)
+    (ν₀ : PMF (LatentState PUnit.{1} (Data 6)))
+    (hinv : ∀ t ∈ ν₀.support, t.data.Bounded 5 ∧ t.data.mem 1 = 1) :
+    ∃ (νf : PMF (SeqOutcome PUnit.{1} zeroOblivSpec.Result (Data 6))) (T : ℝ≥0∞),
+      ExecStepsBounded (retryRandSub isExact) zeroOblivSpec PUnit.{1} 5 2 0 2 (fun _ _ => 0)
+        decode ops (ν₀.map SeqOutcome.ofLatentState) νf T ∧
+      zeroOblivSpec.Contract ops (νf.map SeqOutcome.transcript) ∧
+      T ≤ ((0 : ℕ) : ℝ≥0∞) + (((ops.map fun _ => (10 : ℕ)).sum : ℕ) : ℝ≥0∞) := by
+  obtain ⟨νf, hs, htr⟩ := retryObliv_steps isExact decode hdec ops
+    (ν₀.map SeqOutcome.ofLatentState) fun t ht => by
+      obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
+      exact hinv u hu
+  exact ⟨νf, _, hs, by
+    rw [htr, PMF.map_comp, PMF.map_comp]
+    simp [Function.comp_def, SeqOutcome.ofLatentState, PMF.map, PMF.bind_const], by simp⟩
+
 private noncomputable abbrev retryOblivCert (isExact : Bool) :
     Randomized.ObliviousSequenceImpl.{0, 0, 0} (retryRandSub isExact) zeroOblivSpec 5 0 Fin.elim0 :=
   { sixRegOblivCert isExact 5 (by decide) with
     charge := fun _ => 10
-    steps_exec := fun ops ν₀ _ hinv => by
-      obtain ⟨νf, hs, htr⟩ := retryObliv_steps isExact (fun _ r => some (r 5)) (fun _ => rfl) ops
-        (ν₀.map SeqOutcome.ofLatentState) fun t ht => by
-          obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-          exact hinv u hu
-      exact ⟨νf, _, hs.mono_step (fun h => h.toExecCodeDist), by
-        rw [htr, PMF.map_comp, PMF.map_comp]
-        simp [Function.comp_def, SeqOutcome.ofLatentState, PMF.map, PMF.bind_const],
-        by simp⟩ }
+    steps_exec := fun ops ν₀ _ hinv =>
+      let ⟨νf, T, hs, hc, ht⟩ :=
+        retryObliv_hasSteps isExact (fun _ r => some (r 5)) (fun _ => rfl) ops ν₀ hinv
+      ⟨νf, T, hs.mono_step (fun h => h.toExecCodeDist), hc, ht⟩ }
 
 /-- Shrinking-regime (`w₁ = 5 → w₂ = 3`, `C = 2`, `a = 0`, `base = 1`) lifting of an unbounded Las
 Vegas `ExecCodeDistBounded.loop_geometric` retry-loop data structure (no finite worst-case step
@@ -1712,34 +1696,20 @@ example (isExact : Bool) :
     (fun j => j.elim0) (fun _ h => by simp [retryRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [retryRandSub, sixRegDetSub] at h)
     (fun _ _ _ h => by simp [h 5 (by simp)]) hspan (sixReg_rand_hsetup_bdd isExact (by decide))
-    (fun _ ν _ _ hsupp => by
-      let f (t : CoupledState PUnit PUnit (Data 6)) : CoupledState PUnit PUnit (Data 6) :=
-        ⟨.unit, .unit, (t.data.set 0 1).set 5 0⟩
-      refine ⟨fun t => PMF.pure (f t), fun _ => 10, fun t ht =>
-        ⟨by simpa [f] using retryRand_code_bdd isExact (by decide) (hsupp t ht).2.1.2,
-          fun q hq => by
-          obtain rfl := (PMF.mem_support_pure_iff ..).mp hq
-          exact ⟨0, rfl, rfl, ⟨((hsupp t ht).2.1.1.set (by decide)).set (fits_zero 5),
-            (hsupp t ht).2.1.2⟩, fun _ i hi => by
-            obtain rfl : i = 5 := by simpa using hi
-            exact fits_zero 3⟩⟩,
-        by intro θ; cases θ; simp [f, PMF.map_bind],
-        fun _ => ⟨.unit, fun _ _ => rfl⟩, by simp⟩)
+    (fun _ ν _ _ hsupp =>
+      let ⟨μ, T, hst, hs, h1, ha⟩ := retryRand_step_bdd isExact ν hsupp
+      ⟨μ, T, fun t ht => ⟨(hst t ht).1, fun q hq => by
+        obtain ⟨rfl, hr⟩ := (hst t ht).2 q hq
+        exact ⟨0, rfl, rfl, hr, fun _ i hi => by
+          obtain rfl : i = 5 := by simpa using hi
+          exact fits_zero 3⟩⟩, hs, fun _ => h1 trivial, ha⟩)
   let cOb := adjustObliviousSequence (C := 2) (a := 0) (base := 1) (w₂ := 3)
     (retryOblivCert isExact) [] [5] (by decide) (by decide) hfit (fun h => absurd h (by decide))
     (fun j => j.elim0) (fun _ h => by simp [retryRandSub, sixRegDetSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ _ h => by simp [retryRandSub, sixRegDetSub] at h) hspan
-    (sixReg_obliv_hsetup_bdd isExact (by decide)) (fun ops ν₀ _ hinv => by
-      obtain ⟨νf, hs, htr⟩ := retryObliv_steps isExact
-        (saturatingDecode 3 [5] (retryOblivCert isExact).decode)
-        (fun _ => by simp [saturatingDecode, Data.set]) ops (ν₀.map SeqOutcome.ofLatentState)
-        fun t ht => by
-          obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-          exact hinv u hu
-      exact ⟨νf, _, hs, by
-        rw [htr, PMF.map_comp, PMF.map_comp]
-        simp [Function.comp_def, SeqOutcome.ofLatentState, PMF.map, PMF.bind_const],
-        by simp⟩)
+    (sixReg_obliv_hsetup_bdd isExact (by decide)) (fun ops ν₀ _ hinv =>
+      retryObliv_hasSteps isExact (saturatingDecode 3 [5] (retryOblivCert isExact).decode)
+        (fun _ => by simp [saturatingDecode, Data.set]) ops ν₀ hinv)
   obtain ⟨hx₀, hfr₀, hpar₀⟩ := mkInitData1_pre
     (adjustRandSubroutineCode isExact 2 0 (retryRandSub isExact) [] [5])
     (show Fits 3 1 by decide) (show Fits 3 5 by decide)
