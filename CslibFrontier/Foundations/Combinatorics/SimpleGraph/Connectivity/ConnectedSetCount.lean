@@ -268,14 +268,14 @@ theorem card_le_of_forall_connected_induce_mem (hdeg : ∀ x, G.degree x ≤ κ)
     _ = (4 * κ) ^ (j - 1) := by rw [pow_mul, mul_pow]; rfl
 
 /-- **Connected sets**: in a graph on `|V|` vertices of maximum degree at most `κ`, at most
-`|V| (4 κ) ^ (j - 1)` sets of `j ≥ 1` vertices induce a connected subgraph. -/
-theorem card_le_of_forall_connected_induce (hdeg : ∀ x, G.degree x ≤ κ) {j : ℕ} (hj : 1 ≤ j)
+`|V| (4 κ) ^ (j - 1)` sets of `j` vertices induce a connected subgraph. -/
+theorem card_le_of_forall_connected_induce (hdeg : ∀ x, G.degree x ≤ κ) {j : ℕ}
     {𝒮 : Finset (Finset V)} (h𝒮 : ∀ S ∈ 𝒮, #S = j ∧ (G.induce (S : Set V)).Connected) :
     #𝒮 ≤ Fintype.card V * (4 * κ) ^ (j - 1) := by
   classical
   calc #𝒮 ≤ #(univ.biUnion fun r => 𝒮.filter (r ∈ ·)) := by
         refine card_le_card fun S hS => ?_
-        obtain ⟨r, hr⟩ := card_pos.1 ((h𝒮 S hS).1 ▸ hj)
+        obtain ⟨⟨r, hr⟩⟩ := (h𝒮 S hS).2.nonempty
         exact mem_biUnion.2 ⟨r, mem_univ r, mem_filter.2 ⟨hS, hr⟩⟩
     _ ≤ ∑ r, #(𝒮.filter (r ∈ ·)) := card_biUnion_le
     _ ≤ ∑ _r : V, (4 * κ) ^ (j - 1) := sum_le_sum fun r _ =>

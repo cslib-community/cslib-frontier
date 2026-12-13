@@ -275,19 +275,16 @@ omit [Fintype L] [DecidableEq L] in
 the boundary of a nonempty set of at most `s` left vertices that is connected in the left graph.
 A smallest such set is connected: a part with no neighbours in the rest has a smaller boundary,
 inside the boundary of the whole. -/
-theorem exists_connected_of_not_isBoundaryAvoiding [Finite L] {s : ℝ} {A : Finset R}
+theorem exists_connected_of_not_isBoundaryAvoiding {s : ℝ} {A : Finset R}
     (hA : ¬C.IsBoundaryAvoiding s A) :
     ∃ J : Finset L, J.Nonempty ∧ (#J : ℝ) ≤ s ∧ (C.leftGraph.induce (J : Set L)).Connected ∧
       C.boundary J ⊆ A := by
   classical
-  have := Fintype.ofFinite L
-  let 𝒲 : Finset (Finset L) := {J | J.Nonempty ∧ (#J : ℝ) ≤ s ∧ C.boundary J ⊆ A}
-  have h𝒲 : 𝒲.Nonempty := by
+  have hex : ∃ n : ℕ, ∃ J : Finset L, #J = n ∧ J.Nonempty ∧ (#J : ℝ) ≤ s ∧ C.boundary J ⊆ A := by
     simp only [IsBoundaryAvoiding, not_forall, not_not] at hA
     obtain ⟨J, hJ, hJs, hJA⟩ := hA
-    exact ⟨J, mem_filter.2 ⟨mem_univ _, hJ, hJs, hJA⟩⟩
-  obtain ⟨J, hJ, hmin⟩ := 𝒲.exists_min_image card h𝒲
-  obtain ⟨-, hJne, hJs, hJA⟩ := mem_filter.1 hJ
+    exact ⟨#J, J, rfl, hJ, hJs, hJA⟩
+  obtain ⟨J, hJcard, hJne, hJs, hJA⟩ := Nat.find_spec hex
   refine ⟨J, hJne, hJs, ?_, hJA⟩
   refine C.leftGraph.connected_induce_of_forall_exists_adj hJne fun P hPJ hP hPne => ?_
   by_contra! hno
@@ -301,7 +298,8 @@ theorem exists_connected_of_not_isBoundaryAvoiding [Finite L] {s : ℝ} {A : Fin
         adj_iff.1 hw'v⟩) (hno w hwP w' hw' hw'P)
   have hlt : #P < #J := card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hPJ, hPne⟩)
   have hPs : (#P : ℝ) ≤ s := le_trans (by exact_mod_cast card_le_card hPJ) hJs
-  exact absurd (hmin P (mem_filter.2 ⟨mem_univ _, hP, hPs, hsub.trans hJA⟩)) (not_le.2 hlt)
+  exact absurd (lt_of_lt_of_eq hlt hJcard)
+    (not_lt.2 (Nat.find_min' (m := #P) hex ⟨P, rfl, hP, hPs, hsub.trans hJA⟩))
 
 omit [Fintype L] [DecidableEq L] in
 /-- On an `(s, c)`-boundary expander, the boundary of a set `J` of at most `s` left vertices lies in
@@ -365,7 +363,7 @@ theorem card_le_of_forall_not_isBoundaryAvoiding {s c : ℝ} (hexp : C.IsBoundar
     exact C.card_filter_boundary_subset_le hexp hk hkn (mem_filter.1 hJ).2.2.1
   -- the connected sets of each size
   have hfib (i : ℕ) : (#({J ∈ 𝒥 | #J = i + 1} : Finset (Finset L)) : ℝ) ≤ m * (4 * κ) ^ i := by
-    have h := C.leftGraph.card_le_of_forall_connected_induce hκ (Nat.le_add_left 1 i)
+    have h := C.leftGraph.card_le_of_forall_connected_induce hκ
       (𝒮 := {J ∈ 𝒥 | #J = i + 1}) fun J hJ =>
         ⟨(mem_filter.1 hJ).2, (mem_filter.1 (mem_filter.1 hJ).1).2.2.2⟩
     rw [Nat.add_sub_cancel] at h
