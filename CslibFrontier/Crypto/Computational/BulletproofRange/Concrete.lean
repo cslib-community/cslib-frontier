@@ -17,7 +17,6 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security, Finite-Control Reductions, and Refutations for Bulletproofs Range Proofs
@@ -639,8 +638,6 @@ private noncomputable def rangeZeroCoinsTree (d : F.Desc)
     (gens : Fin (2 * 2 ^ 0 + 2) → F.Carrier d) (bit : Bool) (γm1 : ℕ) (h5 : 5 ≤ F.order d) :
     Tree (ZMod (F.order d)) (F.Carrier d) 0 (IPALeaf (ZMod (F.order d)) (F.Carrier d) 0) :=
   let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have h2v : (2 : ZMod (F.order d)).val = 2 := by
-    rw [← Nat.cast_ofNat, ZMod.val_natCast_of_lt (by omega)]
   let pp := F.rangeParamsOfVec d 0 gens
   let z3 := z3Units (F.order d) h5
   let y1 : Fin (2 ^ 0) → (ZMod (F.order d))ˣ := fun _ => z3 0
@@ -763,8 +760,6 @@ private lemma rangeZeroCoinsTree_accepts (d : F.Desc)
       ((if bit then (1 : ZMod (F.order d)) else 0) • F.generator d)
       (F.rangeParamsOfVec d 0 gens).IPALeafAccepts := by
   let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have h2v : (2 : ZMod (F.order d)).val = 2 := by
-    rw [← Nat.cast_ofNat, ZMod.val_natCast_of_lt (by omega)]
   let pp := F.rangeParamsOfVec d 0 gens
   have hA : (F.rangeZeroCoinsTree d gens bit γm1 h5).A =
       ∑ i, (bits (F := ZMod (F.order d)) (2 ^ 0) (if bit then 1 else 0)) i • pp.gVec i +
@@ -829,8 +824,7 @@ private lemma rangeZeroCoinsTree_asOpening (d : F.Desc)
   · simp only [sub_self, mul_zero]
 
 private lemma rangeZeroCoinsTree_clear_facts (d : F.Desc)
-    (gens : Fin (2 * 2 ^ 0 + 2) → F.Carrier d) (bit : Bool) (γm1 : ℕ) (h5 : 5 ≤ F.order d)
-    (hγ : γm1 = 0 ∨ (bit = false ∧ (F.rangeParamsOfVec d 0 gens).h = 0)) :
+    (gens : Fin (2 * 2 ^ 0 + 2) → F.Carrier d) (bit : Bool) (γm1 : ℕ) (h5 : 5 ≤ F.order d) :
     let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
     let t := F.rangeZeroCoinsTree d gens bit γm1 h5
     let vec : Fin (2 ^ 0) → Fin 3 → Fin 3 → IPAWitness (ZMod (F.order d)) (2 ^ 0) :=
@@ -913,13 +907,11 @@ private lemma honestRangeTree_pointwise (d : F.Desc) (bit : Bool) (h5 : 5 ≤ F.
         (γ : ZMod (F.order d)) • (F.rangeParamsOfVec d 0 gens).h ∧
       (F.rangeExtractIPAWord d res.2).opening? = some (v, γ)) := by
   let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have h2v : (2 : ZMod (F.order d)).val = 2 := by
-    rw [← Nat.cast_ofNat, ZMod.val_natCast_of_lt (by omega)]
   intro gw res
   let t := F.rangeZeroCoinsTree d gens bit 0 h5
   have hacc := F.rangeZeroCoinsTree_accepts d gens bit 0 h5 (.inl rfl)
   have hword := F.rangeZeroCoinsTree_toWord d gens bit 0 h5
-  obtain ⟨hleaf, hdisc, hvAt, hγAt⟩ := F.rangeZeroCoinsTree_clear_facts d gens bit 0 h5 (.inl rfl)
+  obtain ⟨hleaf, hdisc, hvAt, hγAt⟩ := F.rangeZeroCoinsTree_clear_facts d gens bit 0 h5
   have hγ0 := fun j m =>
     (hγAt j m).trans (by simp : ((if m = 1 then (0 : ℕ) else 0 : ℕ) : ZMod (F.order d)) = 0)
   have hext : F.rangeExtractIPAWord d (t.toWord F d) = .opening (if bit then 1 else 0) 0 := by
@@ -1043,8 +1035,6 @@ private lemma rangeZeroHCollision_pointwise_win (n : ℕ) (d : F.Desc) (hd5 : 5 
       F.rangeTreeAcceptProp d 0 gens (F.encode d 0) (rangeZeroCoinsTreeWord F d gw false 1) ∧
       (F.rangeExtractIPAWord d (rangeZeroCoinsTreeWord F d gw false 1)).relation?.isSome := by
   let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have h2v : (2 : ZMod (F.order d)).val = 2 := by
-    rw [← Nat.cast_ofNat, ZMod.val_natCast_of_lt (by omega)]
   obtain ⟨gens, rfl⟩ := F.mem_support_vectorSampleGensWord n d (2 * 2 ^ 0 + 2) hgw
   have hh0 : (F.rangeParamsOfVec d 0 gens).h = 0 := by
     apply F.encode_injective d
@@ -1053,7 +1043,7 @@ private lemma rangeZeroHCollision_pointwise_win (n : ℕ) (d : F.Desc) (hd5 : 5 
   have hacc := F.rangeZeroCoinsTree_accepts d gens false 1 hd5 (.inr ⟨rfl, hh0⟩)
   have hword := F.rangeZeroCoinsTree_toWord d gens false 1 hd5
   obtain ⟨hleaf, hdisc, _, hγAt⟩ :=
-    F.rangeZeroCoinsTree_clear_facts d gens false 1 hd5 (.inr ⟨rfl, hh0⟩)
+    F.rangeZeroCoinsTree_clear_facts d gens false 1 hd5
   have hne10 : ((1 : ZMod (F.order d))) ≠ 0 := by
     intro h1
     have hv := congrArg ZMod.val h1
@@ -1081,8 +1071,6 @@ private lemma rangeZeroHCollision_exp_le (d : F.Desc) {n M : ℕ} (hd5 : 5 ≤ F
               (rangeZeroCoinsTreeWord F d gw false 1)).relation?.isSome))) true +
         (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   let : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have h2v : (2 : ZMod (F.order d)).val = 2 := by
-    rw [← Nat.cast_ofNat, ZMod.val_natCast_of_lt (by omega)]
   have hpi : ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))) 0 =
       ((PMF.iid (ProbComp.eval (F.sampleExp n d)) (2 * 2 ^ 0 + 2)).bind fun a =>
         PMF.pure (decide ((a (2 : Fin (2 * 2 ^ 0 + 2)) : ZMod (F.order d)) = 0))) true := by
