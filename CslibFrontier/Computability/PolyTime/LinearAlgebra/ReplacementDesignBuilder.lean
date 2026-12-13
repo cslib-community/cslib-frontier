@@ -537,9 +537,15 @@ indices, each encoded by `encNat`. This is the layout `encList (encList encNat)`
 abbrev encVarSets : List (List ℕ) ↪ List Bool :=
   encList (encList encNat)
 
+/-- Lists of scope-variable incidences `(f, v)` in binary: the concatenation of the framed
+pairs, each pair the framed factor index followed by the variable index. This is the layout
+`encList (encProd encNat encNat)` of `encCopyPlacements`; the name records the role. -/
+abbrev encIncidences : List (ℕ × ℕ) ↪ List Bool :=
+  encList (encProd encNat encNat)
+
 /-- Standard multi-tape Turing machine encoding of `ReplacementDesignTuple`. -/
 private def encReplacementDesignTuple : ReplacementDesignTuple ↪ List Bool :=
-  encProd (encProd (encList encVarSets) (encProd encSchedules (encList (encProd encNat encNat))))
+  encProd (encProd (encList encVarSets) (encProd encSchedules encIncidences))
     (encProd (encProd encNat (encProd encCopyPlacements encIntTable))
       (encProd (encList (encList encIntTable)) (encProd encIntBin (encList encIntTable))))
 
@@ -550,8 +556,7 @@ def encReplacementDesignData : ReplacementDesignData ↪ List Bool :=
 /-- Explicit product-encoding layout for `encReplacementDesignData`. -/
 theorem encReplacementDesignData_apply (d : ReplacementDesignData) :
     encReplacementDesignData d =
-      encProd (encProd (encList encVarSets)
-          (encProd encSchedules (encList (encProd encNat encNat))))
+      encProd (encProd (encList encVarSets) (encProd encSchedules encIncidences))
         (encProd (encProd encNat (encProd encCopyPlacements encIntTable))
           (encProd (encList (encList encIntTable))
             (encProd encIntBin (encList encIntTable))))
@@ -625,7 +630,7 @@ private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → L
     (hn : ComputableInPolyTime n_free encIn encUnary)
     (hscopes : ComputableInPolyTime scopes encIn encVarSets) :
     ComputableInPolyTime (fun x => scopeIncidencesList (n_free x) (scopes x))
-      encIn (encList (encProd encNat encNat)) := by
+      encIn encIncidences := by
   polytime [scopeIncidencesList]
 
 @[local fun_prop]
@@ -698,7 +703,7 @@ private theorem computableInPolyTime_equivTuple_symm :
   exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.fst'
 @[fun_prop] theorem computableInPolyTime_incidences {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
-    ComputableInPolyTime (fun x => (d x).incidences) encIn (encList (encProd encNat encNat)) := by
+    ComputableInPolyTime (fun x => (d x).incidences) encIn encIncidences := by
   exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.snd'
 @[fun_prop] theorem computableInPolyTime_copyCount {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
