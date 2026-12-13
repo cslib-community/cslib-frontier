@@ -6671,26 +6671,6 @@ private theorem pAnyBadB_of_encProd_iff (B : ℕ) {N k : ℕ} (x : BitString N) 
     obtain ⟨i, rfl, rfl⟩ := (hpf s p).mp hfr
     exact Bool.noConfusion (hnot.symm.trans ((pLeB_of_encProd_iff B x a hx i).mpr (hle i)))
 
-private theorem valid_eval {N : ℕ} (x : BitString N) :
-    evalL .valid 21 N x 0 0 0 0 = true ↔
-      ∃ (a : MaxInstance) (k : ℕ), List.ofFn x = encBitQuery encMaxInstance (k, a) := by
-  simp only [evalL, MaxTCQuery.bound?, ↓reduceIte, Bool.and_true]
-  exact ⟨pValidCore_mp x, fun ⟨a, k, hx⟩ => pValidCore_mpr x a k hx⟩
-
-private theorem validB_eval (B : ℕ) {N : ℕ} (x : BitString N) :
-    evalL (.validB B) 21 N x 0 0 0 0 = true ↔
-      ∃ (a : BoundedMaxInstance B) (k : ℕ),
-        List.ofFn x = encBitQuery (encBoundedMaxInstance B) (k, a) := by
-  simp only [evalL, MaxTCQuery.bound?, ↓reduceIte, Bool.and_true, Bool.and_eq_true]
-  constructor
-  · rintro ⟨hv, hb⟩
-    obtain ⟨a, k, hx⟩ := pValidCore_mp x hv
-    exact ⟨⟨a, (pAnyBadB_of_encProd_iff B x a hx).mp hb⟩, k, hx⟩
-  · rintro ⟨a, k, hx⟩
-    have hx' : List.ofFn x = encProd encUnary encMaxInstance (k, a.toMaxInstance) := hx
-    exact ⟨pValidCore_mpr x a.toMaxInstance k hx',
-      (pAnyBadB_of_encProd_iff B x a.toMaxInstance hx').mpr a.le_bound⟩
-
 private theorem shape_eval_aux {N : ℕ} (x : BitString N) (a : MaxInstance) (k : ℕ)
     (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a)) :
     decide (∃ j < N, pShapeQ x j = true) = true ↔ k < a.entries.length := by
