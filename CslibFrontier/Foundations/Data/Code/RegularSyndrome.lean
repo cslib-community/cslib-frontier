@@ -134,8 +134,8 @@ theorem hammingNorm_regularWord {chunks chunkSize : ℕ}
   (isRegular_regularWord positions).hammingNorm_eq
 
 /-- The selected positions in a regular word pick out exactly one column per block. -/
-theorem syndrome_regularWord {m b n : ℕ}
-    (H : Matrix (Fin n) (Fin m × Fin b) Bool) (t : Fin m → Fin b) :
+theorem syndrome_regularWord {κ : Type*} {m b : ℕ}
+    (H : Matrix κ (Fin m × Fin b) Bool) (t : Fin m → Fin b) :
     syndrome H (regularWord t) = ∑ i, H.col (i, t i) := by
   funext j
   rw [syndrome_eq, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Finset.sum_apply]
