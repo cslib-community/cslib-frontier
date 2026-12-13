@@ -181,15 +181,6 @@ end PolyDecoders
 def dvsSigOfWords (q : ℕ) (w : DVSSigWord) : DVSSig q :=
   ⟨ofBits w.c1Word, ofBits w.s1Word, ofBits w.c2Word, ofBits w.s2Word⟩
 
-/-- Encode an algebraic `DVSSig q` canonically as a `DVSSigWord`. -/
-def dvsSigToWords {q : ℕ} (sig : DVSSig q) : DVSSigWord :=
-  ⟨sig.c₁.val.bits, sig.s₁.val.bits, sig.c₂.val.bits, sig.s₂.val.bits⟩
-
-/-- Round-trip between `dvsSigToWords` and `dvsSigOfWords`. -/
-@[simp] theorem dvsSigOfWords_toWords {q : ℕ} [NeZero q] (sig : DVSSig q) :
-    dvsSigOfWords q (dvsSigToWords sig) = sig := by
-  ext <;> simp [dvsSigOfWords, dvsSigToWords, ofBits_bits]
-
 variable (F : PrimeOrderGroupFamily)
 
 /-- Word-level recovery of the commitment pair `(R₁, R₂)` from `(pkSWord, pkVWord)` and
@@ -322,8 +313,8 @@ theorem isPPTOn_dvsNativeKeyGen :
       (fun input => F.dvsNativeKeyGen input.1 input.2) := by
   ppt [dvsNativeKeyGen]
 
-/-- Deterministic word arithmetic for real DVS signing given `(d, sk, msg, rand, roOut)`. -/
-def dvsSignWords (d : F.Desc) (sk : DVSSecretKey) (_msg : List Bool) (rand : Rand (F.order d))
+/-- Deterministic word arithmetic for real DVS signing given `(d, sk, rand, roOut)`. -/
+def dvsSignWords (d : F.Desc) (sk : DVSSecretKey) (rand : Rand (F.order d))
     (roOut : List Bool) : List Bool :=
   let cSim' := F.encScalar d rand.cSim
   let sSim' := F.encScalar d rand.sSim
@@ -332,7 +323,7 @@ def dvsSignWords (d : F.Desc) (sk : DVSSecretKey) (_msg : List Bool) (rand : Ran
   let s1 := F.schnorrRespondBits (d, sk.skSWord, r', c1)
   encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
 
-/-- Word arithmetic for designated-verifier simulation given `(d, skV, pkS, rand, roOut)`. -/
+/-- Word arithmetic for designated-verifier simulation given `(d, skV, rand, roOut)`. -/
 def dvsSimSignWords (d : F.Desc) (skVWord : List Bool) (rand : Rand (F.order d))
     (roOut : List Bool) : List Bool :=
   let cSim' := F.encScalar d rand.cSim
@@ -344,12 +335,12 @@ def dvsSimSignWords (d : F.Desc) (skVWord : List Bool) (rand : Rand (F.order d))
 
 /-- On canonical keys `skS, pkS = skS • g, pkV`, `dvsSignWords` decodes to
 `DesignatedVerifierSig.sign`. -/
-@[simp] theorem dvsSigOfWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
+theorem dvsSigOfWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
     (pkV : F.Carrier d) (msg : List Bool) (rand : Rand (F.order d)) (roOut : List Bool) :
     dvsSigOfWords (F.order d)
         (dvsSigWordDecoder.decode (F.dvsSignWords d
           ⟨F.encScalar d skS, F.encode d (skS • F.generator d), F.encode d pkV⟩
-          msg rand roOut)) =
+          rand roOut)) =
       sign (F.generator d) (fun _ _ _ _ _ => (ofBits roOut : ZMod (F.order d)))
         skS pkV msg rand := by
   have hv : ∀ x : ZMod (F.order d), x.val.bits = F.encScalar d x := fun _ => rfl
@@ -567,11 +558,10 @@ private noncomputable def dvsROMSimSignAux (n : ℕ) (d : F.Desc) (w : ℕ)
 theorem isOraclePPTOn_dvsROMSign :
     IsOraclePPTOn
       (encProd encUnary (encProd F.encDesc (encProd encUnary (encProd encBits encBits)))) encBits
-      (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool =>
-        F.dvsROMSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  have h : (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool =>
-      F.dvsROMSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) =
-      fun p => F.dvsROMSignAux p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2 := rfl
+      (fun (n, d, w, skWord, msg) => F.dvsROMSign n d w skWord msg) := by
+  have h : (fun (n, d, w, skWord, msg) => F.dvsROMSign n d w skWord msg) =
+      fun p => F.dvsROMSignAux p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2 :=
+    funext fun (_, _, _, _, _) => rfl
   rw [h]
   ppt [PrimeOrderGroupFamily.dvsROMSignAux]
 
@@ -580,11 +570,12 @@ theorem isOraclePPTOn_dvsROMSimSign :
     IsOraclePPTOn
       (encProd encUnary (encProd F.encDesc
         (encProd encUnary (encProd encBits (encProd encBits encBits))))) encBits
-      (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool × List Bool =>
-        F.dvsROMSimSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
-  have h : (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool × List Bool =>
-      F.dvsROMSimSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) =
-      fun p => F.dvsROMSimSignAux p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2 := rfl
+      (fun (n, d, w, skVWord, pkWord, msg) =>
+        F.dvsROMSimSign n d w skVWord pkWord msg) := by
+  have h : (fun (n, d, w, skVWord, pkWord, msg) =>
+      F.dvsROMSimSign n d w skVWord pkWord msg) =
+      fun p => F.dvsROMSimSignAux p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2 :=
+    funext fun (_, _, _, _, _, _) => rfl
   rw [h]
   ppt [PrimeOrderGroupFamily.dvsROMSimSignAux]
 
@@ -592,8 +583,7 @@ theorem isOraclePPTOn_dvsROMSimSign :
 theorem isOraclePPTOn_dvsROMVerify :
     IsOraclePPTOn
       (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))) encBool
-      (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool =>
-        F.dvsROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
+      (fun (d, w, pkWord, msg, sigWord) => F.dvsROMVerify d w pkWord msg sigWord) := by
   ppt [PrimeOrderGroupFamily.dvsROMVerify]
 
 /-! ### 4. `ROMSignature.Scheme` realizations, completeness, and non-transferability -/
@@ -654,7 +644,7 @@ noncomputable def dvsEncodedROMScheme (d : F.Desc) (w : ℕ)
     let r1 := F.schnorrCommitBits (d, F.encScalar d rand.r)
     let r2 := F.schnorrRecoverCommitBits (d, sk.pkVWord, F.encScalar d rand.cSim,
       F.encScalar d rand.sSim)
-    (fun c => F.dvsSignWords d sk msg rand (List.ofFn c)) <$>
+    (fun c => F.dvsSignWords d sk rand (List.ofFn c)) <$>
       OracleComp.query (encDVSHashQuery ⟨sk.pkSWord, sk.pkVWord, r1, r2, msg⟩)
   verify pkWord msg sigWord :=
     let pk := dvsPKDecoder.decode pkWord
@@ -803,7 +793,7 @@ theorem dvsNativeROMScheme_correct (n : ℕ) (d : F.Desc) (w : ℕ) :
   supp_cases hverified with ⟨⟨c₂, st₂'⟩, hc₂, rfl, rfl⟩
   have hsig : dvsSigOfWords (F.order d) (dvsSigWordDecoder.decode
       (F.dvsSignWords d ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
-        F.encode d (skV • F.generator d)⟩ msg rand (List.ofFn c₁))) =
+        F.encode d (skV • F.generator d)⟩ rand (List.ofFn c₁))) =
       sign (F.generator d) (fun _ _ _ _ _ => (ofBits (List.ofFn c₁) : ZMod (F.order d)))
         skS (skV • F.generator d) msg rand :=
     F.dvsSigOfWords_dvsSignWords d skS (skV • F.generator d) msg rand (List.ofFn c₁)

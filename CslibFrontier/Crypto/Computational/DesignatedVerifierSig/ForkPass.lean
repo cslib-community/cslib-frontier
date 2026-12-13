@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Scheme
+public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -24,8 +25,9 @@ over `ForkingReduction.program`.
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.DVSWordTranscript`, `DVSForkEntry`, `DVSForkState`,
-  `DVSForkBanks`, `DVSForkPassInput`: `enc_structure`-encoded data structures of one native pass.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DVSWordTranscript`, `DVSForkBanks`, `DVSForkPassInput`:
+  `enc_structure`-encoded transcript, bank, and pass-input structures (reusing
+  `SchnorrForkEntry` and `SchnorrForkState` from `SchnorrSignature.ForkPass`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsForkStep`, `dvsForkRun`, `dvsForkFinish`, `dvsForkPass`:
   the step handler, guarded saved-coin replay run, final check, and combined native pass.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DVSForkTranscript`, `dvsSigner`, `dvsCheck`,
@@ -33,9 +35,8 @@ over `ForkingReduction.program`.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_dvsForkStep`,
-  `isPPTOn_dvsForkRun`, `computableInPolyTime_dvsForkFinish`, `isPPTOn_dvsForkPass`:
-  polynomial-time and uniform strict-PPT certificates for every replay machine.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dvsForkPass`:
+  uniform strict-PPT certificate for one native replay pass.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsRejectsProgrammed`: programmed oracle queries are never
   fresh once their message is logged.
 * `Cslib.Crypto.PrimeOrderGroupFamily.eval_dvsForkPass`: exact agreement between `dvsForkPass` and
@@ -73,34 +74,6 @@ structure DVSWordTranscript where
 enc_structure encDVSWordTranscript : DVSWordTranscript where
   r1Word : encBits, r2Word : encBits, challengeWord : encBits, sigWord : encBits
 
-/-- Table entry in a native DVS forking pass. -/
-structure DVSForkEntry where
-  /-- Encoded `DVSHashQuery` hash point. -/
-  point : List Bool
-  /-- Challenge word at `point`. -/
-  challenge : List Bool
-  /-- `0` when programmed by signing; `i + 1` for the pass's own hash query number `i`. -/
-  tag : ℕ
-
-/-- Encoding of `DVSForkEntry`, with `tag` in unary. -/
-enc_structure encDVSForkEntry : DVSForkEntry where
-  point : encBits, challenge : encBits, tag : encUnary
-
-/-- State of a native DVS forking pass. -/
-structure DVSForkState where
-  /-- Oracle table, newest entry first. -/
-  table : List DVSForkEntry
-  /-- Signed message words, newest first. -/
-  log : List (List Bool)
-  /-- Number of the pass's own hash queries. -/
-  count : ℕ
-  /-- Number of handled calls (and consumed transcripts). -/
-  used : ℕ
-
-/-- Encoding of `DVSForkState`, with counters in unary. -/
-enc_structure encDVSForkState : DVSForkState where
-  table : (encList encDVSForkEntry), log : (encList encBits), count : encUnary, used : encUnary
-
 /-- Presampled values and fixed public-key words of a native DVS pass. -/
 structure DVSForkBanks where
   /-- Encoded signer public key `pkS`. -/
@@ -135,25 +108,18 @@ enc_structure encDVSForkPassInput : DVSForkPassInput where
 /-! ### 2. Native step and strict-PPT run certificate -/
 
 /-- One raw step of the native DVS pass. Signing consumes `transcripts[used]` and programs
-`encDVSHashQuery ⟨pkSWord, pkVWord, r1Word, r2Word, word⟩`; hashing hits `table` or draws the
-next answer from `banks.answers`. -/
-def dvsForkStep (banks : DVSForkBanks) (request : Bool × List Bool) (state : DVSForkState) :
-    List Bool × DVSForkState :=
-  let (hash, word) := request
-  if hash then
-    match state.table.find? (fun entry => entry.point == word) with
-    | some entry => (entry.challenge, { state with used := state.used + 1 })
-    | none =>
-      match banks.answers[state.count]? with
-      | some challenge =>
-        (challenge, ⟨⟨word, challenge, state.count + 1⟩ :: state.table, state.log,
-          state.count + 1, state.used + 1⟩)
-      | none => ([], { state with used := state.used + 1 })
+`encDVSHashQuery ⟨pkSWord, pkVWord, r1Word, r2Word, word⟩`; hash queries delegate to
+`schnorrForkStep` on `SchnorrForkState`. -/
+def dvsForkStep (banks : DVSForkBanks) (request : Bool × List Bool)
+    (state : SchnorrForkState) : List Bool × SchnorrForkState :=
+  if request.1 then
+    schnorrForkStep ⟨[], banks.answers⟩ (true, request.2) state
   else
     let tr := banks.transcripts.getD state.used ⟨[], [], [], []⟩
-    let pt := encDVSHashQuery ⟨banks.pkSWord, banks.pkVWord, tr.r1Word, tr.r2Word, word⟩
+    let pt := encDVSHashQuery ⟨banks.pkSWord, banks.pkVWord, tr.r1Word, tr.r2Word, request.2⟩
     (tr.sigWord,
-      ⟨⟨pt, tr.challengeWord, 0⟩ :: state.table, word :: state.log, state.count, state.used + 1⟩)
+      ⟨⟨pt, tr.challengeWord, 0⟩ :: state.table, request.2 :: state.log, state.count,
+        state.used + 1⟩)
 
 @[fun_prop]
 private theorem computableInPolyTime_encDVSHashQuery {α : Type} {enc : α ↪ List Bool}
@@ -162,37 +128,32 @@ private theorem computableInPolyTime_encDVSHashQuery {α : Type} {enc : α ↪ L
   hf.encoding_comp
 
 /-- `dvsForkStep` is computable in polynomial time. -/
-theorem computableInPolyTime_dvsForkStep :
+private theorem computableInPolyTime_dvsForkStep :
     ComputableInPolyTime (fun (banks, request, state) => dvsForkStep banks request state)
-      (encProd encDVSForkBanks (encProd (encProd encBool encBits) encDVSForkState))
-      (encProd encBits encDVSForkState) := by
-  have hanswer : ComputableInPolyTime
-      (fun x : DVSForkBanks × (Bool × List Bool) × DVSForkState => x.1.answers[x.2.2.count]?)
-      (encProd encDVSForkBanks (encProd (encProd encBool encBits) encDVSForkState))
-      (encOption encBits) :=
-    ComputableInPolyTime.getElem? (by realize_ppt) (by realize_ppt)
-  unfold dvsForkStep
-  realize_ppt
+      (encProd encDVSForkBanks (encProd (encProd encBool encBits) encSchnorrForkState))
+      (encProd encBits encSchnorrForkState) := by
+  have := computableInPolyTime_schnorrForkStep
+  realize_ppt [dvsForkStep]
 
 /-- Run a guarded saved-coin replay of a native forger against `dvsForkStep`. -/
 noncomputable def dvsForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (input : DVSForkPassInput) : ProbComp ((List Bool × List Bool) × DVSForkState) :=
+    (input : DVSForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (fun request state => pure (dvsForkStep input.banks request state)))
     (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD
       (input.secParam, input.publicKey, input.tape))).run ⟨[], [], 0, 0⟩
 
-private def DVSForkInvariant (banks : DVSForkBanks) (state : DVSForkState) : Prop :=
+private def DVSForkInvariant (banks : DVSForkBanks) (state : SchnorrForkState) : Prop :=
   ∀ entry ∈ state.table, entry.challenge.length ≤ (encDVSForkBanks banks).length
 
 private theorem dvsForkStep_invariant_false (banks : DVSForkBanks) (word : List Bool)
-    (state : DVSForkState) (h : DVSForkInvariant banks state) :
+    (state : SchnorrForkState) (h : DVSForkInvariant banks state) :
     DVSForkInvariant banks (dvsForkStep banks (false, word) state).2 ∧
       (dvsForkStep banks (false, word) state).1.length ≤ 128 * (encDVSForkBanks banks).length + 1 ∧
-      (encDVSForkState (dvsForkStep banks (false, word) state).2).length ≤
-        (encDVSForkState state).length +
+      (encSchnorrForkState (dvsForkStep banks (false, word) state).2).length ≤
+        (encSchnorrForkState state).length +
           128 * ((encDVSForkBanks banks).length + word.length + 1) := by
   obtain ⟨pkS, pkV, trs, ans⟩ := banks
   obtain ⟨table, log, count, used⟩ := state
@@ -217,66 +178,56 @@ private theorem dvsForkStep_invariant_false (banks : DVSForkBanks) (word : List 
     · dsimp only; enc_len [encDVSWordTranscript_apply] at hmem hbanks ⊢
     · exact h entry hentry
   · enc_len [encDVSWordTranscript_apply] at hmem hbanks ⊢
-  · enc_len [encDVSForkState_apply, encDVSForkEntry_apply, encDVSHashQuery_apply,
+  · enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply, encDVSHashQuery_apply,
       encDVSWordTranscript_apply] at hmem hbanks ⊢
 
 private theorem dvsForkStep_invariant_true (banks : DVSForkBanks) (word : List Bool)
-    (state : DVSForkState) (h : DVSForkInvariant banks state) :
+    (state : SchnorrForkState) (h : DVSForkInvariant banks state) :
     DVSForkInvariant banks (dvsForkStep banks (true, word) state).2 ∧
       (dvsForkStep banks (true, word) state).1.length ≤ 128 * (encDVSForkBanks banks).length + 1 ∧
-      (encDVSForkState (dvsForkStep banks (true, word) state).2).length ≤
-        (encDVSForkState state).length +
+      (encSchnorrForkState (dvsForkStep banks (true, word) state).2).length ≤
+        (encSchnorrForkState state).length +
           128 * ((encDVSForkBanks banks).length + word.length + 1) := by
   obtain ⟨pkS, pkV, trs, ans⟩ := banks
   obtain ⟨table, log, count, used⟩ := state
-  simp only [dvsForkStep, ite_true]
-  cases hfind : table.find? (fun entry => entry.point == word) with
-  | some entry =>
+  have hbanks : (encList encBits ans).length ≤
+      (encDVSForkBanks ⟨pkS, pkV, trs, ans⟩).length := by
+    enc_len [encDVSForkBanks_apply]
+  simp only [dvsForkStep, schnorrForkStep, ite_true]
+  split
+  · next entry hfind =>
     have hch := h _ (List.mem_of_find?_eq_some hfind)
-    refine ⟨h, by dsimp only at hch ⊢; omega, ?_⟩
-    enc_len [encDVSForkState_apply]
-  | none =>
-    cases hget : ans[count]? with
-    | none => exact ⟨h, by simp, by enc_len [encDVSForkState_apply]⟩
-    | some ch =>
-      have hch := length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
-      simp only [encBits_apply] at hch
-      have hcount : count < ans.length := (List.getElem?_eq_some_iff.mp hget).1
-      have hlen := length_le_length_encList encBits ans
-      have hbanks : (encList encBits ans).length ≤
-          (encDVSForkBanks ⟨pkS, pkV, trs, ans⟩).length := by
-        enc_len [encDVSForkBanks_apply]
-      refine ⟨?_, ?_, ?_⟩
-      · intro entry hentry
-        rcases List.mem_cons.mp hentry with rfl | hentry
-        · dsimp only; omega
-        · exact h entry hentry
-      · dsimp only; omega
-      · enc_len [encDVSForkState_apply, encDVSForkEntry_apply] at hch ⊢
+    exact ⟨h, by dsimp only at hch ⊢; omega, by enc_len [encSchnorrForkState_apply]⟩
+  · next =>
+    split
+    · next ch hget =>
+      have hlen : ch.length ≤ (encList encBits ans).length := by
+        simpa [encBits_apply] using length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
+      have hcount : count ≤ (encList encBits ans).length :=
+        (List.getElem?_eq_some_iff.mp hget).1.le.trans (length_le_length_encList encBits ans)
+      refine ⟨fun entry hentry => ?_, by dsimp only; omega,
+        by enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hlen hcount ⊢⟩
+      rcases List.mem_cons.mp hentry with rfl | hentry
+      · exact hlen.trans hbanks
+      · exact h entry hentry
+    · exact ⟨h, by simp, by enc_len [encSchnorrForkState_apply]⟩
 
 /-- `dvsForkRun` is uniformly strict PPT in `encDVSForkPassInput`. -/
-theorem isPPTOn_dvsForkRun {k : ℕ} {Control : Type} [Finite Control]
+private theorem isPPTOn_dvsForkRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn encDVSForkPassInput (encProd (encProd encBits encBits) encDVSForkState)
+    IsPPTOn encDVSForkPassInput (encProd (encProd encBits encBits) encSchnorrForkState)
       (dvsForkRun machine c e keyC keyD) := by
-  have hhandler : IsPPTOn
-      (encProd encDVSForkPassInput (encProd (encProd encBool encBits) encDVSForkState))
-      (encProd encBits encDVSForkState)
-      (fun (caller, request, state) => pure (dvsForkStep caller.banks request state)) :=
-    (computableInPolyTime_dvsForkStep.comp
-      (show ComputableInPolyTime
-        (fun x : DVSForkPassInput × (Bool × List Bool) × DVSForkState =>
-          (x.1.banks, x.2.1, x.2.2)) _ _ by fun_prop)).isPPTOn
+  have _ := computableInPolyTime_dvsForkStep
   refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
     (input := encDVSForkPassInput) (operationEncoding := encBool)
-    (stateEncoding := encDVSForkState)
+    (stateEncoding := encSchnorrForkState)
     (handler := fun caller request state => pure (dvsForkStep caller.banks request state))
     (prepare := fun caller : DVSForkPassInput =>
       (caller.secParam, caller.publicKey, caller.tape))
-    (initial := fun _ => (⟨[], [], 0, 0⟩ : DVSForkState))
+    (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
     (resources := fun caller word =>
       128 * ((encDVSForkPassInput caller).length + word.length + 1))
-    (by fun_prop) hhandler (ComputableInPolyTime.const _)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun caller state => DVSForkInvariant caller.banks state) (fun _ _ => by simp)
     (by fun_prop) ?_
   intro caller request state hstate result hresult
@@ -303,7 +254,7 @@ variable (F : PrimeOrderGroupFamily)
 `answers[state.count]?`, verifies `dvsVerifyBits`, checks freshness `!state.log.contains msg`,
 and returns `(tagOrZero, challenge, sigWord)`. -/
 def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (List Bool))
-    (out : (List Bool × List Bool) × DVSForkState) : ℕ × List Bool × List Bool :=
+    (out : (List Bool × List Bool) × SchnorrForkState) : ℕ × List Bool × List Bool :=
   let ((msg, sigWord), state) := out
   let pk := dvsPKDecoder.decode pkWord
   let sw := dvsSigWordDecoder.decode sigWord
@@ -317,10 +268,10 @@ def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (List Bool))
   (if won && 0 < tag && tag ≤ answers.length && tag ≤ queries then tag else 0, challenge, sigWord)
 
 /-- `dvsForkFinish` is computable in polynomial time. -/
-theorem computableInPolyTime_dvsForkFinish :
+private theorem computableInPolyTime_dvsForkFinish :
     ComputableInPolyTime (fun ((d, pk, answers), out) => F.dvsForkFinish d pk answers out)
       (encProd (encProd F.encDesc (encProd encBits (encList encBits)))
-        (encProd (encProd encBits encBits) encDVSForkState))
+        (encProd (encProd encBits encBits) encSchnorrForkState))
       (encProd encUnary (encProd encBits encBits)) := by
   unfold dvsForkFinish
   realize_ppt
@@ -431,10 +382,10 @@ private def dvsPosTag : Option ℕ → ℕ
   | none => 0
   | some i => i + 1
 
-private def dvsNativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → DVSForkEntry
+private def dvsNativeEntry {m : ℕ} : List Bool × BitString m × Option ℕ → SchnorrForkEntry
   | (x, c, position) => ⟨x, List.ofFn c, dvsPosTag position⟩
 
-private def dvsNativeState {m : ℕ} (st : DVSTypedState m) (used : ℕ) : DVSForkState :=
+private def dvsNativeState {m : ℕ} (st : DVSTypedState m) (used : ℕ) : SchnorrForkState :=
   ⟨st.table.map dvsNativeEntry, st.log, st.count, used⟩
 
 private noncomputable def dvsTypedRawStep {m : ℕ} (request : Bool × List Bool) :
@@ -480,12 +431,12 @@ private theorem dvsForkStep_nativeState {m : ℕ} (pkS pkV : List Bool)
   obtain ⟨tr, htr⟩ : ∃ tr, trs[used]? = some tr := ⟨trs[used], List.getElem?_eq_getElem hused⟩
   obtain ⟨hpkS, hpkV⟩ := htrsPk tr (List.mem_of_getElem? htr)
   have hhead : st.samples.headD (dvsSigner m).fallback = tr := by
-    rw [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
+    simp only [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
   have htail : st.samples.tail = trs.drop (used + 1) := by rw [hsamples, List.tail_drop]
   obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
     ⟨answers[st.count], List.getElem?_eq_getElem hcount⟩
   have hnext : (answers.drop st.count).headD default = answer := by
-    rw [List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
+    simp only [List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
   obtain ⟨op, word⟩ := request
   cases op with
   | false =>
@@ -509,7 +460,8 @@ private theorem dvsForkStep_nativeState {m : ℕ} (pkS pkV : List Bool)
       rw [hrun, runWithAnswers_pure]
       refine ⟨?_, htail, by simp, by simp⟩
       rw [hlookup] at hfind
-      simp only [dvsForkStep, ite_true, dvsNativeState, hfind, Option.map_some, dvsNativeEntry]
+      simp only [dvsForkStep, schnorrForkStep, ite_true, dvsNativeState, hfind, Option.map_some,
+        dvsNativeEntry]
     | none =>
       have hrun : (ForkingReduction.handler (dvsSigner m) (Sum.inr word)).run st =
           (fun c => (c, ⟨(word, c, some st.count) :: st.table, st.log, st.count + 1,
@@ -520,11 +472,11 @@ private theorem dvsForkStep_nativeState {m : ℕ} (pkS pkV : List Bool)
       rw [hlookup] at hfind
       have hget : (answers.map List.ofFn)[st.count]? = some (List.ofFn answer) := by
         rw [List.getElem?_map, hanswer]; rfl
-      simp only [dvsForkStep, ite_true, dvsNativeState, hfind, Option.map_none, hget,
-        List.map_cons, dvsNativeEntry, dvsPosTag]
+      simp only [dvsForkStep, schnorrForkStep, ite_true, dvsNativeState, hfind, Option.map_none,
+        hget, List.map_cons, dvsNativeEntry, dvsPosTag]
 
 private abbrev dvsNativeHandler (banks : DVSForkBanks) (request : Bool × List Bool) :
-    StateT DVSForkState ProbComp (List Bool) :=
+    StateT SchnorrForkState ProbComp (List Bool) :=
   fun state => pure (dvsForkStep banks request state)
 
 private theorem run_dvsNativeHandler {m : ℕ} (pkS pkV : List Bool)
@@ -589,14 +541,6 @@ private theorem run_interpret_dvsHandler_forge {m k : ℕ} {Control : Type}
   rw [savedWordReplay_eq_interpret, interpret_map, interpret_interpret, StateT.run_map]
   rfl
 
-private theorem dvsPosTag_validIndex (q count j : ℕ) (won : Bool) :
-    dvsPosTag (OracleComp.validIndex q count (if won = true then some j else none)) =
-      if (won && decide (0 < j + 1) && decide (j + 1 ≤ q) && decide (j + 1 ≤ count)) = true
-      then j + 1 else 0 := by
-  cases won
-  · simp [OracleComp.validIndex, dvsPosTag]
-  · by_cases h : j < q ∧ j < count <;> simp [OracleComp.validIndex, dvsPosTag, h]
-
 private theorem dvsForkFinish_nativeState {m : ℕ} (d : F.Desc) (pkWord : List Bool)
     (answers : List (BitString m)) (default : BitString m)
     (msg sig : List Bool) (st : DVSTypedState m) (used : ℕ) (queries : List (List Bool))
@@ -607,7 +551,7 @@ private theorem dvsForkFinish_nativeState {m : ℕ} (d : F.Desc) (pkWord : List 
       (ForkingReduction.finish (F.dvsCheck d m pkWord) ((msg, (r, sig)), st))
       (answers.drop queries.length)
     F.dvsForkFinish d pkWord (answers.map List.ofFn) ((msg, sig), dvsNativeState st used) =
-      (dvsPosTag (OracleComp.validIndex answers.length (queries ++ fin.2).length fin.1.1),
+      (forkIndexCode (OracleComp.validIndex answers.length (queries ++ fin.2).length fin.1.1),
         List.ofFn fin.1.2.challenge, fin.1.2.response) := by
   dsimp only
   let pk := dvsPKDecoder.decode pkWord
@@ -631,9 +575,9 @@ private theorem dvsForkFinish_nativeState {m : ℕ} (d : F.Desc) (pkWord : List 
       OracleComp.runWithAnswers_pure, List.append_nil, ForkingReduction.verdict, dvsCheck,
       beq_self_eq_true, Bool.true_and]
     cases position with
-    | none => simp [dvsPosTag, OracleComp.validIndex]
+    | none => simp [dvsPosTag, forkIndexCode, OracleComp.validIndex]
     | some j =>
-      simp only [List.length_map, ← hcount, dvsPosTag_validIndex]
+      simp only [List.length_map, ← hcount, dvsPosTag, forkIndexCode_validIndex]
       rfl
   | none =>
     rw [hlookup] at hfind
@@ -652,16 +596,7 @@ private theorem dvsForkFinish_nativeState {m : ℕ} (d : F.Desc) (pkWord : List 
     simp only [Option.map_none, Option.elim_none, OracleComp.runWithAnswers_map_query,
       hnext, hget, ForkingReduction.verdict, dvsCheck, beq_self_eq_true, Bool.true_and,
       List.length_map, List.length_append, List.length_singleton, ← hcount,
-      dvsPosTag_validIndex]
-
-/-- Native summary tuple of one run of `OracleComp.forkingAlgorithm` over
-`ForkingReduction.program`: `(tagCode, challengeWord, sigWord)`. -/
-def dvsForkRunWords {q m : ℕ} :
-    Option (Fin q) ×
-      ((Option ℕ × ForkingReduction.Outcome (List Bool) (List Bool × List Bool)
-        (BitString m) (List Bool)) × List (List Bool)) → ℕ × List Bool × List Bool
-  | (index, (_, outcome), _) =>
-    (index.elim 0 fun i => i.val + 1, List.ofFn outcome.challenge, outcome.response)
+      forkIndexCode_validIndex]
 
 /-- **One native DVS pass agrees with `OracleComp.forkingAlgorithm` over
 `ForkingReduction.program`**. -/
@@ -678,7 +613,7 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
     ProbComp.eval (F.dvsForkPass machine c e keyC keyD d
         ⟨n, pkWord, coins, ⟨pk.pkSWord, pk.pkVWord, trs.map DVSForkTranscript.toWord,
           (List.ofFn answers).map List.ofFn⟩⟩) =
-      PMF.pure (dvsForkRunWords (OracleComp.forkingAlgorithm default
+      PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default
         (savedCoinBudget c e keyC keyD n + 1)
         (ForkingReduction.program (dvsSigner m) (F.dvsCheck d m pkWord)
           (F.dvsDecodedForger d (savedCoinForger machine (encBitString m)
@@ -704,7 +639,8 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
       PMF.pure (F.dvsForkFinish d pkWord ((List.ofFn answers).map List.ofFn)
         ((msg, sig), dvsNativeState st used)) := by
     simp only [dvsForkPass, ProbComp.eval_map, dvsForkRun, interpret_sumHandler_savedWordReplay]
-    rw [show (⟨[], [], 0, 0⟩ : DVSForkState) = dvsNativeState st₀ 0 from rfl, heval, PMF.pure_map]
+    rw [show (⟨[], [], 0, 0⟩ : SchnorrForkState) = dvsNativeState st₀ 0 from rfl, heval,
+      PMF.pure_map]
   rw [hnative]
   simp only [OracleComp.forkingAlgorithm, ForkingReduction.program,
     OracleComp.runWithAnswers_bind, run_interpret_dvsHandler_forge, OracleComp.runWithAnswers_map]
@@ -716,8 +652,7 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
   rw [List.length_ofFn] at hfinish
   rw [hfinish]
   simp only [Prod.map, id, OracleComp.forkNamedPosition, OracleComp.runWithAnswersOutput,
-    dvsForkRunWords]
-  cases OracleComp.validIndex (savedCoinBudget c e keyC keyD n + 1) _ _ <;> rfl
+    forkRunWords]
 
 end Agreement
 

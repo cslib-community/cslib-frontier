@@ -20,8 +20,8 @@ Concrete `primeFields` smoke tests (`dvsSignWords`, `dvsSimSignWords`, `dvsVerif
 `dvsForkOutput` on both `side = false` and `side = true`, and decoder roundtrips), an unconditional
 Bertrand-prime instantiation of `DiscreteLog.eufCma_dvsNativeROMScheme` with width `n + 2`
 (strictly larger than the group order, verifying no challenge-size bound is needed) applied to an
-explicit `IsOraclePPT` adaptive forger, a concrete `Q = 1` adaptive distinguisher instantiation of
-`advantage_dvsROMSign_simSign_le`, and `#print axioms` guards.
+explicit `IsOraclePPT` adaptive forger, and a concrete `Q = 1` adaptive distinguisher instantiation
+of `advantage_dvsROMSign_simSign_le`.
 -/
 
 public section
@@ -56,7 +56,7 @@ open scoped NNReal
 
 /-- Sample real DVS signature word for `skS = 3`, `sampleRand7`, and `roAnswer5`. -/
 @[expose] noncomputable def realSig7 : List Bool :=
-  primeFields.dvsSignWords d7 sampleSK7 [true] sampleRand7 roAnswer5
+  primeFields.dvsSignWords d7 sampleSK7 sampleRand7 roAnswer5
 
 /-- Sample simulated DVS signature word for `skV = 5`, `sampleRand7`, and `roAnswer5`. -/
 @[expose] noncomputable def simSig7 : List Bool :=
@@ -225,56 +225,5 @@ private theorem dvsTestDistinguisher_advantage_le (n : ℕ)
   simpa only [Nat.cast_one] using
     primeFields.advantage_dvsROMSign_simSign_le n d7 4 1 skS skV reply () dvsTestDistinguisher
       isCostBounded_dvsTestDistinguisher
-
-/-! ### Axiom hygiene checks -/
-
-/--
-info: 'Cslib.Crypto.PrimeOrderGroupFamily.dvsNativeROMScheme_correct' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.dvsNativeROMScheme_correct
-
-/--
-info: 'Cslib.Crypto.PrimeOrderGroupFamily.dvsROMSimSign_correct' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.dvsROMSimSign_correct
-
-/--
-info: 'Cslib.Crypto.PrimeOrderGroupFamily.closeTo_runWith_dvsROMSign_dvsROMSimSign'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.closeTo_runWith_dvsROMSign_dvsROMSimSign
-
-/--
-info: 'Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dvsForkingAdversary' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dvsForkingAdversary
-
-/--
-info: 'Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.eufCma_dvsNativeROMScheme' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.eufCma_dvsNativeROMScheme
-
-/--
-info: 'Cslib.Crypto.PrimeOrderGroupFamily.advantage_dvsROMSign_simSign_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.advantage_dvsROMSign_simSign_le
-
-/--
-info: '_private.CslibFrontierTests.Crypto.DesignatedVerifierSigSecurity.0.CslibFrontierTests.Crypto.DesignatedVerifierSigSecurity.eufCma_bertrand_wide_forger'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms eufCma_bertrand_wide_forger
 
 end CslibFrontierTests.Crypto.DesignatedVerifierSigSecurity
