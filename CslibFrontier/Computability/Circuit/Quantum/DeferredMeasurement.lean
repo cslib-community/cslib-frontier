@@ -34,6 +34,9 @@ classically controlled unitary gates—compiles into a purely unitary `PhaseGate
 
 ## Main definitions
 
+* `Cslib.Quantum.DeferredMeasurement.deferOpAncillas`,
+  `Cslib.Quantum.DeferredMeasurement.deferOpGates`: per-operation ancilla count and emitted
+  `PhaseGateCode` gates.
 * `Cslib.Quantum.DeferredMeasurement.deferAncillas`, `Cslib.Quantum.DeferredMeasurement.deferOps`:
   deferred-measurement compiler and ancilla count.
 
@@ -47,9 +50,11 @@ classically controlled unitary gates—compiles into a purely unitary `PhaseGate
   unchanged.
 * `Cslib.Quantum.DeferredMeasurement.wellFormed_deferOps`: well-formedness on
   `w + deferAncillas ops` qubits.
-* `Cslib.Quantum.DeferredMeasurement.onesProb_deferOps`,
+* `Cslib.Quantum.DeferredMeasurement.onesProb_deferOps_input`,
+  `Cslib.Quantum.DeferredMeasurement.acceptProb_deferOps_input`,
+  `Cslib.Quantum.DeferredMeasurement.onesProb_deferOps`,
   `Cslib.Quantum.DeferredMeasurement.acceptProb_deferOps`: exact measurement and acceptance
-  probability equivalence.
+  probability equivalence on arbitrary computational-basis inputs and on `|0^w⟩`.
 -/
 
 public section
@@ -202,6 +207,67 @@ theorem deferOps_map_unitary (w : ℕ) (gs : List PhaseGateCode) :
 theorem deferAncillas_map_unitary (gs : List PhaseGateCode) :
     deferAncillas (gs.map ChannelOpCode.unitary) = 0 := by
   simp only [deferAncillas, deferOpsAux_map_unitary]
+
+/-- Number of fresh ancilla qubits consumed by a single `ChannelOpCode` during deferral. -/
+@[expose] def deferOpAncillas : ChannelOpCode → ℕ
+  | .unitary _ => 0
+  | .measure _ => 1
+  | .reset _ => 1
+  | .condGate _ ⟨_, ⟨_, _, []⟩⟩ => 2
+  | .condGate _ ⟨_, ⟨_, _, [_]⟩⟩ => 3
+  | .condGate _ ⟨_, ⟨_, _, [_, _]⟩⟩ => 4
+  | .condGate _ ⟨_, ⟨_, _, _ :: _ :: _ :: _⟩⟩ => 0
+
+/-- Unitary `PhaseGateCode` gates emitted for a single `ChannelOpCode` using fresh ancillas
+starting at `nextAnc`. -/
+@[expose] def deferOpGates (nextAnc : ℕ) : ChannelOpCode → List PhaseGateCode
+  | .unitary g => [g]
+  | .measure t => [⟨false, ⟨false, nextAnc, [t]⟩⟩]
+  | .reset t =>
+    [⟨false, ⟨false, nextAnc, [t]⟩⟩, ⟨false, ⟨false, t, [nextAnc]⟩⟩,
+      ⟨false, ⟨false, nextAnc, [t]⟩⟩]
+  | .condGate c ⟨isP, ⟨inv, t, cs⟩⟩ =>
+    let a0 := nextAnc + 1
+    let a1 := nextAnc + 2
+    let a2 := nextAnc + 3
+    let csw (a b : ℕ) : List PhaseGateCode :=
+      [⟨false, ⟨false, b, [a]⟩⟩, ⟨false, ⟨false, a, [c, b]⟩⟩, ⟨false, ⟨false, b, [a]⟩⟩]
+    match cs with
+    | [] =>
+      [⟨false, ⟨false, nextAnc, [c]⟩⟩] ++ csw t a0 ++ [⟨isP, ⟨inv, a0, []⟩⟩] ++ csw t a0
+    | [c0] =>
+      [⟨false, ⟨false, nextAnc, [c]⟩⟩] ++ csw t a0 ++ csw c0 a1 ++
+        [⟨isP, ⟨inv, a0, [a1]⟩⟩] ++ csw c0 a1 ++ csw t a0
+    | [c0, c1] =>
+      [⟨false, ⟨false, nextAnc, [c]⟩⟩] ++ csw t a0 ++ csw c0 a1 ++ csw c1 a2 ++
+        [⟨isP, ⟨inv, a0, [a1, a2]⟩⟩] ++ csw c1 a2 ++ csw c0 a1 ++ csw t a0
+    | _ :: _ :: _ :: _ => []
+
+private theorem deferOp_eq (a : ℕ) (op : ChannelOpCode) :
+    deferOp a op = (deferOpGates a op, deferOpAncillas op) := by
+  cases op with
+  | unitary _ | measure _ | reset _ => rfl
+  | condGate _ g =>
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
+    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;> rfl
+
+/-- Each operation consumes at most `4` fresh ancillas during deferral. -/
+theorem deferOpAncillas_le (op : ChannelOpCode) : deferOpAncillas op ≤ 4 := by
+  have h := deferOp_snd_le 0 op
+  rwa [deferOp_eq] at h
+
+@[simp] theorem deferAncillas_nil : deferAncillas [] = 0 := by rfl
+
+theorem deferAncillas_cons (op : ChannelOpCode) (ops : List ChannelOpCode) :
+    deferAncillas (op :: ops) = deferOpAncillas op + deferAncillas ops := by
+  simp only [deferAncillas, deferOpsAux, deferOp_eq]
+  rw [deferOpsAux_snd_eq (0 + deferOpAncillas op) 0 ops]
+
+@[simp] theorem deferOps_nil (w : ℕ) : deferOps w [] = [] := by rfl
+
+theorem deferOps_cons (w : ℕ) (op : ChannelOpCode) (ops : List ChannelOpCode) :
+    deferOps w (op :: ops) = deferOpGates w op ++ deferOps (w + deferOpAncillas op) ops := by
+  simp only [deferOps, deferOpsAux, deferOp_eq]
 
 /-! ### Well-formedness of deferred circuits -/
 
@@ -1681,23 +1747,31 @@ private theorem conjCircuit_deferOpsAux {w m a : ℕ} {ops : List ChannelOpCode}
     simp only [deferOpsAux, conjCircuit_append, ChannelOpCode.runDM_cons]
     exact ⟨hrest.1, by rw [hrest.2, hstep.2]⟩
 
-private theorem zeroAbove_initial (w m : ℕ) :
-    ZeroAbove w (pureState (ket (inputState (w + m) []))) := by
-  intro z₁ z₂ ⟨j, _, hbit⟩
+private theorem zeroAbove_initial (w m : ℕ) {x : List Bool} (hx : x.length ≤ w) :
+    ZeroAbove w (pureState (ket (inputState (w + m) x))) := by
+  intro z₁ z₂ ⟨j, hj, hbit⟩
   simp only [pureState_apply, ket_apply]
-  have h0 (z : Fin (w + m) → Bool) (hz : z j = true) : z ≠ inputState (w + m) [] := fun h => by
-    have := congrFun h j; simp only [inputState, List.getD_nil] at this; rw [hz] at this; cases this
+  have h0 (z : Fin (w + m) → Bool) (hz : z j = true) : z ≠ inputState (w + m) x := fun h => by
+    have := congrFun h j
+    simp only [inputState, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_none (by omega : x.length ≤ j.val), Option.getD_none] at this
+    rw [hz] at this
+    cases this
   rcases hbit with h1 | h2
   · simp [h0 z₁ h1]
   · simp [h0 z₂ h2]
 
-private theorem traceAnc_initial (w m : ℕ) :
-    traceAnc w m (pureState (ket (inputState (w + m) []))) =
-      pureState (ket (inputState w [])) := by
+private theorem traceAnc_initial (w m : ℕ) {x : List Bool} (hx : x.length ≤ w) :
+    traceAnc w m (pureState (ket (inputState (w + m) x))) =
+      pureState (ket (inputState w x)) := by
   ext x₁ x₂
   simp only [traceAnc, pureState_apply, ket_apply]
-  have hinput : inputState (w + m) [] = combine (inputState w []) (fun _ => false) := by
-    funext i; by_cases h : i.val < w <;> simp [combine, h, inputState]
+  have hinput : inputState (w + m) x = combine (inputState w x) (fun _ => false) := by
+    funext i
+    by_cases h : i.val < w
+    · simp [combine, h, inputState]
+    · simp only [combine, h, ↓reduceDIte, inputState, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_none (by omega : x.length ≤ i.val), Option.getD_none]
   rw [hinput]
   simp only [combine_eq_iff]
   rw [Finset.sum_eq_single (fun _ : Fin m => false)]
@@ -1705,51 +1779,70 @@ private theorem traceAnc_initial (w m : ℕ) :
   · intro anc _ hanc; simp [hanc]
   · intro h; exact absurd (Finset.mem_univ _) h
 
+/-- **Exact deferred measurement principle on arbitrary computational-basis inputs**: for any input
+word `x` fitting into `w` qubits, deferring all mid-circuit measurements, resets, and classically
+controlled gates in a well-formed `ChannelOpCode` circuit preserves all measurement probabilities
+on the original `w` qubits identically. -/
+theorem onesProb_deferOps_input {w : ℕ} {ops : List ChannelOpCode}
+    (hwf : ∀ op ∈ ops, op.WellFormed w) {S : List ℕ} (hS : ∀ j ∈ S, j < w)
+    {x : List Bool} (hx : x.length ≤ w) :
+    PhaseGateCode.onesProb (w + deferAncillas ops) (deferOps w ops) S x =
+      ChannelOpCode.onesProbOn w ops S x := by
+  set m := deferAncillas ops
+  set gs := deferOps w ops
+  set σ := conjCircuit (w + m) gs (pureState (ket (inputState (w + m) x)))
+  have hinv : traceAnc w m σ = ChannelOpCode.evalDMOn w ops x := by
+    have h := (conjCircuit_deferOpsAux (w := w) (m := m) (a := w) hwf (le_refl w) (le_refl _)
+      (zeroAbove_initial w m hx)).2
+    rwa [traceAnc_initial w m hx] at h
+  have heval : ChannelOpCode.evalDMOn (w + m) (gs.map ChannelOpCode.unitary) x = σ :=
+    runDM_map_unitary_eq_conjCircuit (w + m) gs _
+  rw [← ChannelOpCode.onesProbOn_map_unitary, ChannelOpCode.onesProbOn, ChannelOpCode.onesProbOn,
+    heval, ← hinv]
+  have hones_iff (u : Fin w → Bool) (anc : Fin m → Bool) :
+      combine u anc ∈ onesAt (w + m) S ↔ u ∈ onesAt w S := by
+    simp only [onesAt, Finset.mem_filter, Finset.mem_univ, true_and]
+    refine forall₂_congr fun j hj => ?_
+    have hjw : j < w := hS j hj
+    exact ⟨fun ⟨_, h⟩ => ⟨hjw, by simpa only [combine_lt u anc hjw] using h⟩,
+      fun ⟨_, h⟩ => ⟨by omega, by simpa only [combine_lt u anc hjw] using h⟩⟩
+  have hfiltN : onesAt (w + m) S = Finset.univ.filter (fun y => y ∈ onesAt (w + m) S) := by
+    ext y; simp
+  have hfiltW : Finset.univ.filter (fun u : Fin w → Bool => u ∈ onesAt w S) = onesAt w S := by
+    ext u; simp
+  congr 1
+  rw [hfiltN, Finset.sum_filter, sum_combine]
+  simp_rw [hones_iff]
+  rw [← hfiltW, Finset.sum_filter]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  by_cases hu : u ∈ onesAt w S
+  · simp [hu, traceAnc, σ]
+  · simp [hu]
+
 /-- **Exact deferred measurement principle**: deferring all mid-circuit measurements, resets, and
 classically controlled gates in a well-formed `ChannelOpCode` circuit preserves all measurement
 probabilities on the original `w` qubits identically. -/
 theorem onesProb_deferOps {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) {S : List ℕ} (hS : ∀ j ∈ S, j < w) :
     PhaseGateCode.onesProb (w + deferAncillas ops) (deferOps w ops) S [] =
-      ChannelOpCode.onesProb w ops S := by
-  set m := deferAncillas ops
-  set gs := deferOps w ops
-  set σ := conjCircuit (w + m) gs (pureState (ket (inputState (w + m) [])))
-  have hinv : traceAnc w m σ = ChannelOpCode.evalDM w ops := by
-    have h := (conjCircuit_deferOpsAux (w := w) (m := m) (a := w) hwf (le_refl w) (le_refl _)
-      (zeroAbove_initial w m)).2
-    rwa [traceAnc_initial] at h
-  have heval : ChannelOpCode.evalDM (w + m) (gs.map ChannelOpCode.unitary) = σ :=
-    runDM_map_unitary_eq_conjCircuit (w + m) gs _
-  rw [← ChannelOpCode.onesProb_map_unitary, ChannelOpCode.onesProb, ChannelOpCode.onesProb,
-    heval, ← hinv]
-  have hones_iff (x : Fin w → Bool) (anc : Fin m → Bool) :
-      combine x anc ∈ onesAt (w + m) S ↔ x ∈ onesAt w S := by
-    simp only [onesAt, Finset.mem_filter, Finset.mem_univ, true_and]
-    refine forall₂_congr fun j hj => ?_
-    have hjw : j < w := hS j hj
-    exact ⟨fun ⟨_, h⟩ => ⟨hjw, by simpa only [combine_lt x anc hjw] using h⟩,
-      fun ⟨_, h⟩ => ⟨by omega, by simpa only [combine_lt x anc hjw] using h⟩⟩
-  have hfiltN : onesAt (w + m) S = Finset.univ.filter (fun y => y ∈ onesAt (w + m) S) := by
-    ext y; simp
-  have hfiltW : Finset.univ.filter (fun x : Fin w → Bool => x ∈ onesAt w S) = onesAt w S := by
-    ext x; simp
-  congr 1
-  rw [hfiltN, Finset.sum_filter, sum_combine]
-  simp_rw [hones_iff]
-  rw [← hfiltW, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases hx : x ∈ onesAt w S
-  · simp [hx, traceAnc, σ]
-  · simp [hx]
+      ChannelOpCode.onesProb w ops S :=
+  onesProb_deferOps_input hwf hS (Nat.zero_le w)
+
+/-- **Exact deferred measurement for acceptance probability on arbitrary inputs**: deferring all
+mid-circuit operations preserves the acceptance probability on qubit `0` identically. -/
+theorem acceptProb_deferOps_input {w : ℕ} {ops : List ChannelOpCode}
+    (hwf : ∀ op ∈ ops, op.WellFormed w) (hw : 0 < w) {x : List Bool} (hx : x.length ≤ w) :
+    PhaseGateCode.acceptProb (w + deferAncillas ops) (deferOps w ops) x =
+      ChannelOpCode.acceptProbOn w ops x := by
+  rw [PhaseGateCode.acceptProb_eq_onesProb]
+  exact onesProb_deferOps_input hwf (by simpa using hw) hx
 
 /-- **Exact deferred measurement for acceptance probability**: deferring all mid-circuit operations
 preserves the acceptance probability on qubit `0` identically. -/
 theorem acceptProb_deferOps {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (hw : 0 < w) :
     PhaseGateCode.acceptProb (w + deferAncillas ops) (deferOps w ops) [] =
-      ChannelOpCode.acceptProb w ops := by
-  rw [PhaseGateCode.acceptProb_eq_onesProb]
-  exact onesProb_deferOps hwf (by simpa using hw)
+      ChannelOpCode.acceptProb w ops :=
+  acceptProb_deferOps_input hwf hw (Nat.zero_le w)
 
 end Cslib.Quantum.DeferredMeasurement
