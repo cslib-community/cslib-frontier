@@ -94,7 +94,11 @@ private theorem goodInv_fotSub_setABit {C : Finset (Fin 2)} {cap otCap : ℕ →
       (sim.setABit dir sid.otId (rotIdx κ sid.block sid.idx sid.side) β v).simABits s ot r b =
         sim.simABits s ot r b := fun s ot r b hs =>
     hAB_other s ot r b fun ⟨h1, h2, h3, h4⟩ => by
-      subst h1; subst h2; subst h3; subst h4; simp [hNone] at hs
+      subst h1
+      subst h2
+      subst h3
+      subst h4
+      simp [hNone] at hs
   have hAB_ne : ∀ s ot, s ≠ dir ∨ ot ≠ sid.otId →
       (sim.setABit dir sid.otId (rotIdx κ sid.block sid.idx sid.side) β v).simABits s ot =
         sim.simABits s ot :=
@@ -110,13 +114,15 @@ private theorem goodInv_fotSub_setABit {C : Finset (Fin 2)} {cap otCap : ℕ →
           corruptRecvDeliveredABit := fun d' hd' hC' sid' h1 h2 h3 msgs β' hDel hSM hRC' => by
             have hOld := hInv.fotRel.corruptRecvDeliveredABit d' hd' hC' sid' h1 h2 h3 msgs β' hDel
               hSM hRC'
-            rw [hAB_ext d' sid'.otId _ β' (by simp [hOld])]; exact hOld
+            rw [hAB_ext d' sid'.otId _ β' (by simp [hOld])]
+            exact hOld
           simABitsKnown := fun d' hd' ot' hot' j' hj' k' hk' side' β' hSome => by
             by_cases h1 : d' = dir ∧ ot' = sid.otId ∧
                 rotIdx κ j' k' side' = rotIdx κ sid.block sid.idx sid.side ∧ β' = β
             · rcases h1 with ⟨rfl, rfl, hrot, rfl⟩
               have hdec := congrArg (decodeRot κ) hrot
-              rw [decodeRot_rotIdx hk', decodeRot_rotIdx hk] at hdec; cases hdec
+              rw [decodeRot_rotIdx hk', decodeRot_rotIdx hk] at hdec
+              cases hdec
               exact Or.inl ⟨hCorR, hSMs, hRC⟩
             · rw [hAB_other d' ot' (rotIdx κ j' k' side') β' h1] at hSome
               exact hInv.fotRel.simABitsKnown d' hd' ot' hot' j' hj' k' hk' side' β' hSome }
@@ -152,7 +158,8 @@ private theorem goodInv_fotSub_setABit {C : Finset (Fin 2)} {cap otCap : ℕ →
                     (bSlot (cap κ) κ sid.otId (pIdx / privRep κ) (pIdx % privRep κ)
                       ((track s sid.otId).sCS pIdx ^^ (track s sid.otId).sCR pIdx))).getD false <;>
                     [exact hT.1; exact hT.2.1]
-                rw [hAB_ext _ _ _ _ hbA]; exact hNe
+                rw [hAB_ext _ _ _ _ hbA]
+                exact hNe
               corruptRecvCoinOpenTrack := fun hC pIdx hpIdx => by
                 obtain ⟨h1, h2, h3, h4, h5⟩ := hS0.corruptRecvCoinOpenTrack hC pIdx hpIdx
                 dsimp only [decodePair] at h1 h2 h3 h4 h5 ⊢
@@ -169,17 +176,21 @@ private theorem goodInv_fotSub_setABit {C : Finset (Fin 2)} {cap otCap : ℕ →
                       ((track s sid.otId).sCS pIdx ^^ (track s sid.otId).sCR pIdx))).getD false <;>
                     [exact h1; exact h2]
                 exact ⟨by rw [hAB_ext _ _ _ _ h1]; exact h1, by rw [hAB_ext _ _ _ _ h2]; exact h2,
-                  by rw [hAB_ext _ _ _ _ h3]; exact h3,
-                  fun hnf => by rw [hAB_ext _ _ _ _ hbA]; exact h4 hnf,
-                  fun hgb => by rw [hAB_ext _ _ _ _ h3]; exact h5 hgb⟩
+                  by simpa only [hAB_ext _ _ _ _ h3] using h3,
+                  fun hnf => by simpa only [hAB_ext _ _ _ _ hbA] using h4 hnf,
+                  fun hgb => by
+                    rw [hAB_ext _ _ _ _ h3]
+                    exact h5 hgb⟩
               corruptRecvAudPassed := fun hC pIdx hpIdx hSt => by
                 have hOld := hS0.corruptRecvAudPassed hC pIdx hpIdx hSt
                 dsimp only [decodePair] at hOld ⊢
                 simp only [hHCom]
-                rw [hAB_ext _ _ _ _ (by simp [hOld])]; exact hOld
+                rw [hAB_ext _ _ _ _ (by simp [hOld])]
+                exact hOld
               corruptRecvAlignMatch := fun hC d hd j hj1 hj2 => by
                 change (sim.simSender s sid.otId).data? = some d at hd
-                have hAl := hS0.sOpenedAlignEq; have hC0 := hS0.sOpenedCoinEq
+                have hAl := hS0.sOpenedAlignEq
+                have hC0 := hS0.sOpenedCoinEq
                 have h5 : 5 ≤ (sim.simSender s sid.otId).stage ∧
                     (track s sid.otId).sOpenedCoin = numPairs κ := by
                   cases hph : sim.simSender s sid.otId <;>
@@ -233,30 +244,38 @@ private theorem goodInv_fotSub_setFOT {C : Finset (Fin 2)} {cap otCap : ℕ → 
       dsimp only [ComOTSimState.setFOT]
       exact update₂_of_ne sim.simFOT dir d' sid sid' _ hne
   have hFOT_self : ((sim.setFOT dir sid st').simFOT dir sid).getD {} = st' := by
-    dsimp only [ComOTSimState.setFOT]; rw [Function.update_self, Function.update_self]; rfl
+    dsimp only [ComOTSimState.setFOT]
+    rw [Function.update_self, Function.update_self]
+    rfl
   refine
     { otCapEq := hInv.otCapEq
       bankRel := fun q => (hInv.bankRel q).congr rfl rfl rfl rfl rfl rfl
       fotRel :=
         { delNotAborted := fun d' sid' hDel => by
             by_cases hEq : d' = dir ∧ sid' = sid
-            · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self] at hDel ⊢; exact hDelAb hDel
+            · rcases hEq with ⟨rfl, rfl⟩
+              rw [hFOT_self] at hDel ⊢
+              exact hDelAb hDel
             · rw [hFOT_ne d' sid' (not_and_or.mp hEq)] at hDel ⊢
               exact hInv.fotRel.delNotAborted d' sid' hDel
           delHasBoth := fun d' sid' hDel => by
             by_cases hEq : d' = dir ∧ sid' = sid
-            · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self] at hDel ⊢; exact hDelBoth hDel
+            · rcases hEq with ⟨rfl, rfl⟩
+              rw [hFOT_self] at hDel ⊢
+              exact hDelBoth hDel
             · rw [hFOT_ne d' sid' (not_and_or.mp hEq)] at hDel ⊢
               exact hInv.fotRel.delHasBoth d' sid' hDel
           honestSenderInRange := fun d' hd' sid' h1 h2 h3 hab => by
             by_cases hEq : d' = dir ∧ sid' = sid
-            · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self, (hSM_eq hd').1]
+            · rcases hEq with ⟨rfl, rfl⟩
+              rw [hFOT_self, (hSM_eq hd').1]
               exact hInv.fotRel.honestSenderInRange d' hd' sid' h1 h2 h3 hab
             · rw [hFOT_ne d' sid' (not_and_or.mp hEq)]
               exact hInv.fotRel.honestSenderInRange d' hd' sid' h1 h2 h3 hab
           honestSenderOutOfRange := fun d' hd' sid' hOut => by
             by_cases hEq : d' = dir ∧ sid' = sid
-            · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self, (hSM_eq hd').2]
+            · rcases hEq with ⟨rfl, rfl⟩
+              rw [hFOT_self, (hSM_eq hd').2]
               exact hInv.fotRel.honestSenderOutOfRange d' hd' sid' hOut
             · rw [hFOT_ne d' sid' (not_and_or.mp hEq)]
               exact hInv.fotRel.honestSenderOutOfRange d' hd' sid' hOut
@@ -267,18 +286,21 @@ private theorem goodInv_fotSub_setFOT {C : Finset (Fin 2)} {cap otCap : ℕ → 
               exact ⟨by rw [hFOT_self, hRC_hon hd']; exact hOld.1,
                 fun _ => by
                   dsimp only [ComOTSimState.setFOT]
-                  rw [Function.update_self, Function.update_self]; rfl⟩
+                  rw [Function.update_self, Function.update_self]
+                  rfl⟩
             · rw [hFOT_ne d' sid' (not_and_or.mp hEq)]
               exact hInv.fotRel.honestRecvInRange d' hd' sid' h1 h2 h3 hab
           honestRecvOutOfRange := fun d' hd' sid' hOut => by
             by_cases hEq : d' = dir ∧ sid' = sid
-            · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self, hRC_hon hd']
+            · rcases hEq with ⟨rfl, rfl⟩
+              rw [hFOT_self, hRC_hon hd']
               exact hInv.fotRel.honestRecvOutOfRange d' hd' sid' hOut
             · rw [hFOT_ne d' sid' (not_and_or.mp hEq)]
               exact hInv.fotRel.honestRecvOutOfRange d' hd' sid' hOut
           corruptRecvDeliveredABit := fun d' hd' hC' sid' h1 h2 h3 msgs β hDel hSM hRC => by
             by_cases hEq : d' = dir ∧ sid' = sid
-            · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self] at hDel hSM hRC
+            · rcases hEq with ⟨rfl, rfl⟩
+              rw [hFOT_self] at hDel hSM hRC
               exact hCorDel hd' hC' h1 h2 h3 msgs β hDel hSM hRC
             · rw [hFOT_ne d' sid' (not_and_or.mp hEq)] at hDel hSM hRC
               exact hInv.fotRel.corruptRecvDeliveredABit d' hd' hC' sid' h1 h2 h3 msgs β hDel
@@ -288,11 +310,17 @@ private theorem goodInv_fotSub_setFOT {C : Finset (Fin 2)} {cap otCap : ℕ → 
               ⟨hC', hSM', hRC⟩ | h2
             · refine Or.inl ⟨hC', ?_, ?_⟩
               · by_cases hEq : d' = dir ∧ (⟨ot', j', k', side'⟩ : ComOTSid) = sid
-                · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self, (hSM_eq hd').1]; exact hSM'
-                · rw [hFOT_ne d' _ (not_and_or.mp hEq)]; exact hSM'
+                · rcases hEq with ⟨rfl, rfl⟩
+                  rw [hFOT_self, (hSM_eq hd').1]
+                  exact hSM'
+                · rw [hFOT_ne d' _ (not_and_or.mp hEq)]
+                  exact hSM'
               · by_cases hEq : d' = dir ∧ (⟨ot', j', k', side'⟩ : ComOTSid) = sid
-                · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self, hRC_cor hC' (by simp [hRC])]; exact hRC
-                · rw [hFOT_ne d' _ (not_and_or.mp hEq)]; exact hRC
+                · rcases hEq with ⟨rfl, rfl⟩
+                  rw [hFOT_self, hRC_cor hC' (by simp [hRC])]
+                  exact hRC
+                · rw [hFOT_ne d' _ (not_and_or.mp hEq)]
+                  exact hRC
             · exact Or.inr h2 }
       senderSlot := fun s hs ot hot => by
         have hS0 := hInv.senderSlot s hs ot hot
@@ -301,18 +329,24 @@ private theorem goodInv_fotSub_setFOT {C : Finset (Fin 2)} {cap otCap : ℕ → 
             pivotValid := fun hC j hj k hk => by
               obtain ⟨hkLt, hpLt, hSafe⟩ := hS0.pivotValid hC j hj k hk
               refine ⟨hkLt, hpLt, ?_⟩
-              unfold recvSideSafe at hSafe ⊢; dsimp only at hSafe ⊢
+              unfold recvSideSafe at hSafe ⊢
+              dsimp only at hSafe ⊢
               by_cases hEq : s = dir ∧ (⟨ot, j, k, trSurv κ (track s ot) j k⟩ : ComOTSid) = sid
               · rcases hEq with ⟨rfl, rfl⟩
                 have hRCSome : ((sim.simFOT s ⟨ot, j, k,
                     trSurv κ (track s ot) j k⟩).getD {}).receiverChoice.isSome = true := by
-                  simp only [beq_iff_eq] at hSafe; simp [hSafe]
-                rw [hFOT_self, hRC_cor hC hRCSome]; exact hSafe
-              · rw [hFOT_ne s _ (not_and_or.mp hEq)]; exact hSafe }
+                  simp only [beq_iff_eq] at hSafe
+                  simp [hSafe]
+                rw [hFOT_self, hRC_cor hC hRCSome]
+                exact hSafe
+              · rw [hFOT_ne s _ (not_and_or.mp hEq)]
+                exact hSafe }
       recvSlot := fun s hr ot hot =>
         (hInv.recvSlot s hr ot hot).of_bank_monotone rfl rfl rfl rfl (fun j k side hsm => by
           by_cases hEq : s = dir ∧ (⟨ot, j, k, side⟩ : ComOTSid) = sid
-          · rcases hEq with ⟨rfl, rfl⟩; rw [hFOT_self]; by_cases hsC : s ∈ C
+          · rcases hEq with ⟨rfl, rfl⟩
+            rw [hFOT_self]
+            by_cases hsC : s ∈ C
             · exact hSM_cor hsC hsm
             · exact hSM_hon_both hsC hr
           · rw [hFOT_ne s _ (not_and_or.mp hEq)]) rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
@@ -524,11 +558,11 @@ private theorem midInv_step_sub_aux {R : Type} (cap otCap : ℕ → ℕ) (κ : �
       (fun p => (Sum.inr (f p.1), p.2)) <$> comp)
     (hPres : ∀ x ∈ (ProbOracleComp.runWith (idealPureOracle C) comp ideal).support,
       GoodInv C cap otCap κ x.fst.snd x.snd track)
-    (y : RoutedNetR ComOTOutput ComOTFullNetR × (midMachine cap otCap κ C).State)
-    (hy : y ∈ (Machine.closeEval (((midMachine cap otCap κ C).handle
+    (y : RoutedNetR ComOTOutput ComOTFullNetR × (comOTMidMachine cap otCap κ C).State)
+    (hy : y ∈ (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
       (.inr (.inr (.sub j sq)))).run (MidState.good sim ideal track))).support) :
     midInv cap otCap κ C y.2 := by
-  have hev : Machine.closeEval (((midMachine cap otCap κ C).handle
+  have hev : Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
       (.inr (.inr (.sub j sq)))).run (MidState.good sim ideal track)) =
       (ProbOracleComp.runWith (idealPureOracle C) comp ideal).bind fun x =>
         PMF.pure (Sum.inr (f x.fst.fst), MidState.good x.fst.snd x.snd track) := by
@@ -548,11 +582,11 @@ and all three subroutine channels `fHComAnd`, `dynFotFwd`, `dynFotRev`). -/
 theorem midInv_step_nonOuter (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × ComOTInput) ⊕ RoutedNetQ 2 ComOTInput ComOTFullNetQ)
     (hNonOuter : ∀ nq, q ≠ .inr (.inr (.outer nq)))
-    (s : (midMachine cap otCap κ C).State) (hs : midInv cap otCap κ C s)
+    (s : (comOTMidMachine cap otCap κ C).State) (hs : midInv cap otCap κ C s)
     (y : execSpec 2 ComOTInput ComOTOutput
         (RoutedNetQ 2 ComOTInput ComOTFullNetQ) (RoutedNetR ComOTOutput ComOTFullNetR) q ×
-      (midMachine cap otCap κ C).State)
-    (hy : y ∈ (Machine.closeEval (((midMachine cap otCap κ C).handle q).run s)).support) :
+      (comOTMidMachine cap otCap κ C).State)
+    (hy : y ∈ (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle q).run s)).support) :
     midInv cap otCap κ C y.2 := by
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (nq | ⟨j, sq⟩))
   · exact midInv_step_inl cap otCap κ C i x s hs y hy

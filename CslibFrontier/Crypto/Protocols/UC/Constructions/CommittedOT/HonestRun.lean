@@ -278,12 +278,12 @@ theorem eval_exec_real_eq_ideal_empty (cap otCap : ℕ → ℕ)
     (κ : ℕ) (z : List Bool) :
     (exec (comOTProtocol cap otCap) (dummyAdversary 2 _ _) ∅ Z κ z).eval =
       (exec (fComOT cap otCap).toProtocol (comOTSim cap otCap) ∅ Z κ z).eval := by
-  rw [exec_dummyAdversary, eval_exec_real_eq_mid]
-  have h0 : CloseTo ((midMachine cap otCap κ ∅).run (Z κ z)).eval
+  rw [exec_dummyAdversary, eval_exec_comOTReal_eq_mid]
+  have h0 : CloseTo ((comOTMidMachine cap otCap κ ∅).run (Z κ z)).eval
       ((execMachine (fComOT cap otCap).toProtocol (comOTSim cap otCap) κ ∅).run (Z κ z)).eval
       0 := by
     simpa only [midBudget_init_empty] using closeTo_mid_ideal_budget cap otCap κ ∅ (Z κ z)
-  change ((midMachine cap otCap κ ∅).run (Z κ z)).eval =
+  change ((comOTMidMachine cap otCap κ ∅).run (Z κ z)).eval =
     ((execMachine (fComOT cap otCap).toProtocol (comOTSim cap otCap) κ ∅).run (Z κ z)).eval
   exact PMF.ext fun a =>
     le_antisymm (by simpa using h0 {a}) (by simpa using h0.symm {a})
@@ -1176,13 +1176,22 @@ private theorem honest_rotChoose_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {send
   dsimp only at hF hAbS hAbR hCD0 hCD1 hCDC hOutN hAndI hPh hPrev hFut
   subst hF
   let rc := decodeRot κ idx
-  let j := rc.block; let k := rc.idx; let side := rc.side
+  let j := rc.block
+  let k := rc.idx
+  let side := rc.side
   let sid : ComOTSid := ⟨otId, j, k, side⟩
-  have ha0Ge : ¬(a0Slot (cap κ) κ otId j k side < cap κ) := by unfold a0Slot otBase; omega
-  have ha1Ge : ¬(a1Slot (cap κ) κ otId j k side < cap κ) := by unfold a1Slot otBase; omega
-  have hbGe : ¬(bSlot (cap κ) κ otId j k side < cap κ) := by unfold bSlot otBase; omega
+  have ha0Ge : ¬(a0Slot (cap κ) κ otId j k side < cap κ) := by
+    unfold a0Slot otBase
+    omega
+  have ha1Ge : ¬(a1Slot (cap κ) κ otId j k side < cap κ) := by
+    unfold a1Slot otBase
+    omega
+  have hbGe : ¬(bSlot (cap κ) κ otId j k side < cap κ) := by
+    unfold bSlot otBase
+    omega
   have hNeA : a0Slot (cap κ) κ otId j k side ≠ a1Slot (cap κ) κ otId j k side := by
-    unfold a0Slot a1Slot; omega
+    unfold a0Slot a1Slot
+    omega
   have hNeP : sender ≠ 1 - sender := by omega
   have hSync : ∃ s1, ProbOracleComp.runWith (idealPureOracle ∅)
       (simSyncOT ∅ (otCap κ) sender otId sS) sF = PMF.pure (s1, sF) ∧
@@ -1238,13 +1247,15 @@ private theorem honest_rotChoose_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {send
   simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy1
   rcases hy1 with ⟨⟨_, rfl⟩, rfl⟩
   have hAbCur : ((s1.simFOT sender sid).getD {}).aborted = false := by
-    rw [hF1]; exact hFut idx hidx le_rfl
+    rw [hF1]
+    exact hFut idx hidx le_rfl
   dsimp only [rc, j, k, side, sid, decodeRot] at hNeA hAbCur
   have hSM2 : ∀ st : OTState Bool,
       (let st1 := if st.senderMsgs.isNone then { st with senderMsgs := some ⟨false, false⟩ } else st
        if st1.receiverChoice.isNone then { st1 with receiverChoice := some false }
-         else st1).senderMsgs.isSome = true := by
-    intro st; dsimp only; cases h : st.senderMsgs <;> simp [h] <;> split_ifs <;> simp [h]
+         else st1).senderMsgs.isSome = true := fun st => by
+    dsimp only
+    cases h : st.senderMsgs <;> simp [h] <;> split_ifs <;> simp [h]
   have hRC : ∀ st : OTState Bool,
       (if st.receiverChoice.isNone then { st with receiverChoice := some false }
         else st).receiverChoice.isSome = true :=
@@ -1290,24 +1301,20 @@ private theorem honest_rotChoose_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {send
       sender (a0Slot (cap κ) κ otId j k side)).of_deliverCommit sender
       (a1Slot (cap κ) κ otId j k side)).of_deliverCommit (1 - sender)
       (bSlot (cap κ) κ otId j k side)
-  refine ExecPost.ret ⟨rfl,
-    by simpa [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side] using hS3.sNotAbS,
-    by simpa [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side] using hS3.sNotAbR,
-    by simpa [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side] using hS3.cd0,
-    by simpa [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side] using hS3.cd1,
-    by simpa [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side] using hS3.cdC,
-    by simpa [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side] using hS3.simOutNone,
-    by simpa [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side] using hS3.andIdle,
-    by simp [hS1.annS, hS1.annR, ComOTSimState.setSender, ComOTSimState.setRecv,
-      ComOTSimState.setBank, ComOTSimState.setFOT, ComOTSimState.commitSlot],
-    fun idx' hlt' => ?_, fun idx' hlt' hge' => ?_⟩
+  refine ExecPost.ret
+    ((fun (hS3' : HonestSim cap otCap κ sender otId slot0 slot1 slotC slotOut _) =>
+      ⟨rfl, hS3'.sNotAbS, hS3'.sNotAbR, hS3'.cd0, hS3'.cd1, hS3'.cdC, hS3'.simOutNone,
+        hS3'.andIdle,
+        by simp [hS1.annS, hS1.annR, ComOTSimState.setSender, ComOTSimState.setRecv,
+          ComOTSimState.setBank, ComOTSimState.setFOT, ComOTSimState.commitSlot],
+        fun idx' hlt' => ?_, fun idx' hlt' hge' => ?_⟩)
+    (hS3.congr
+      (by simp [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
+        ComOTSimState.setBank, ComOTSimState.commitSlot, rc, j, k, side])
+      (by simp [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
+        ComOTSimState.setBank, ComOTSimState.commitSlot])
+      (by simp [ComOTSimState.setFOT, ComOTSimState.setSender, ComOTSimState.setRecv,
+        ComOTSimState.setBank, ComOTSimState.commitSlot])))
   · by_cases hEq : idx' = idx
     · subst hEq
       have hNeA' : a0Slot (cap κ) κ otId (decodeRot κ idx').block (decodeRot κ idx').idx
@@ -1316,7 +1323,10 @@ private theorem honest_rotChoose_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {send
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
         (simp only [ComOTSimState.setFOT, ComOTSimState.setBank, ComOTSimState.setRecv,
           ComOTSimState.setSender, ComOTSimState.commitSlot, Function.update_self,
-          Option.getD_some]; try (update_simp; dsimp only; update_simp))
+          Option.getD_some]
+         try (update_simp
+              dsimp only
+              update_simp))
       · exact hAb2 _ (hAb1 _ hAbCur)
       · exact hSM2 _
       · exact hRC _
@@ -1330,7 +1340,7 @@ private theorem honest_rotChoose_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {send
         · by_cases h2 : x = a
           · rw [Function.update_of_ne h1, h2, Function.update_self]
           · simp [Function.update_of_ne h1, Function.update_of_ne h2, hx]
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_⟩
       · simp only [ComOTSimState.setFOT, ComOTSimState.setBank, ComOTSimState.setRecv,
           ComOTSimState.setSender, ComOTSimState.commitSlot,
           Function.update_of_ne hNeP, Function.update_self, hH1]
@@ -1349,16 +1359,7 @@ private theorem honest_rotChoose_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {send
         · simpa [Function.update_of_ne h1, decodeRot] using hP.2.2.1
       · simpa [ComOTSimState.setFOT, ComOTSimState.setBank, ComOTSimState.setRecv,
           ComOTSimState.setSender, ComOTSimState.commitSlot, hF1,
-          Function.update_of_ne hNe, rc, j, k, side, sid, decodeRot] using hP.2.2.2.1
-      · simpa [ComOTSimState.setFOT, ComOTSimState.setBank, ComOTSimState.setRecv,
-          ComOTSimState.setSender, ComOTSimState.commitSlot, hF1,
-          Function.update_of_ne hNe, rc, j, k, side, sid, decodeRot] using hP.2.2.2.2.1
-      · simpa [ComOTSimState.setFOT, ComOTSimState.setBank, ComOTSimState.setRecv,
-          ComOTSimState.setSender, ComOTSimState.commitSlot, hF1,
-          Function.update_of_ne hNe, rc, j, k, side, sid, decodeRot] using hP.2.2.2.2.2.1
-      · simpa [ComOTSimState.setFOT, ComOTSimState.setBank, ComOTSimState.setRecv,
-          ComOTSimState.setSender, ComOTSimState.commitSlot, hF1,
-          Function.update_of_ne hNe, rc, j, k, side, sid, decodeRot] using hP.2.2.2.2.2.2
+          Function.update_of_ne hNe, rc, j, k, side, sid, decodeRot] using hP.2.2.2
   · have hNe := rotSid_ne (otId := otId) (κ := κ) (show idx' ≠ idx by omega)
     dsimp only [decodeRot] at hNe
     simpa [ComOTSimState.setFOT, ComOTSimState.setBank, ComOTSimState.setRecv,
@@ -1596,16 +1597,19 @@ private theorem honest_coinOpen_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sende
     SupportHoare.of_execPost fun sS sF ⟨hF, hS, hPhS, hPhR, hPrev⟩ => ?_
   dsimp only at hF hS hPhS hPhR hPrev
   simp only [hidx, ↓reduceIte] at hPhS hPhR
-  let j := (decodePair κ idx).1; let k := (decodePair κ idx).2
+  let j := (decodePair κ idx).1
+  let k := (decodePair κ idx).2
   have hcsNU : [cSSlot (cap κ) κ otId j k].all (· < cap κ) = false := by
-    simp [cSSlot, otBase]; omega
+    simp [cSSlot, otBase]
+    omega
   have hNeRot : ∀ idx' < idx, ∀ b1 b2,
       rotIdx κ (decodePair κ idx').1 (decodePair κ idx').2 b1 ≠ rotIdx κ j k b2 := by
     intro idx' hlt b1 b2 hEq
     have h1 : pairIdx κ (decodePair κ idx').1 (decodePair κ idx').2 = pairIdx κ j k := by
       unfold rotIdx at hEq
       cases b1 <;> cases b2 <;> simp at hEq <;> omega
-    rw [pairIdx_decodePair κ idx', pairIdx_decodePair κ idx] at h1; omega
+    rw [pairIdx_decodePair κ idx', pairIdx_decodePair κ idx] at h1
+    omega
   refine ExecPost.bind_senderStep fun _ sOut sFOut hy0 => ?_
   unfold simHandleSenderStep at hy0
   have hy1 := mem_support_simSyncOT_bind hy0 hS.annS hS.annR
@@ -1622,41 +1626,54 @@ private theorem honest_coinOpen_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sende
   let cBit := cS ^^ cRBits idx
   have hRotLt := rotIdx_lt (decodePair_lt hidx).1 (decodePair_lt hidx).2 cBit
   have hNe1 : [cSSlot (cap κ) κ otId j k] ≠ [a0Slot (cap κ) κ otId j k cBit] := fun h => by
-    have := (List.cons.inj h).1; unfold cSSlot a0Slot at this; unfold numRots at hRotLt
+    have := (List.cons.inj h).1
+    unfold cSSlot a0Slot at this
+    unfold numRots at hRotLt
     have hEqR : rotIdx κ j k cBit = rotIdx κ (decodePair κ idx).1 (decodePair κ idx).2 cBit := rfl
-    rw [hEqR] at this; omega
+    rw [hEqR] at this
+    omega
   have hNe2 : [cSSlot (cap κ) κ otId j k] ≠ [a1Slot (cap κ) κ otId j k cBit] := fun h => by
-    have := (List.cons.inj h).1; unfold cSSlot a1Slot at this; unfold numRots at hRotLt
+    have := (List.cons.inj h).1
+    unfold cSSlot a1Slot at this
+    unfold numRots at hRotLt
     have hEqR : rotIdx κ j k cBit = rotIdx κ (decodePair κ idx).1 (decodePair κ idx).2 cBit := rfl
-    rw [hEqR] at this; omega
+    rw [hEqR] at this
+    omega
   have hNe3 : [a0Slot (cap κ) κ otId j k cBit] ≠ [a1Slot (cap κ) κ otId j k cBit] := fun h => by
-    have := (List.cons.inj h).1; unfold a0Slot a1Slot at this; omega
+    have := (List.cons.inj h).1
+    unfold a0Slot a1Slot at this
+    omega
   have hNeBY : [bSlot (cap κ) κ otId j k cBit] ≠ [ySlot (cap κ) κ otId j k cBit] := fun h => by
-    have := (List.cons.inj h).1; unfold bSlot ySlot at this; omega
+    have := (List.cons.inj h).1
+    unfold bSlot ySlot at this
+    omega
   have ha0NU : [a0Slot (cap κ) κ otId j k cBit].all (· < cap κ) = false := by
-    simp [a0Slot, otBase]; omega
+    simp [a0Slot, otBase]
+    omega
   have ha1NU : [a1Slot (cap κ) κ otId j k cBit].all (· < cap κ) = false := by
-    simp [a1Slot, otBase]; omega
+    simp [a1Slot, otBase]
+    omega
   have hbNU : [bSlot (cap κ) κ otId j k cBit].all (· < cap κ) = false := by
-    simp [bSlot, otBase]; omega
+    simp [bSlot, otBase]
+    omega
   have hyNU : [ySlot (cap κ) κ otId j k cBit].all (· < cap κ) = false := by
-    simp [ySlot, otBase]; omega
+    simp [ySlot, otBase]
+    omega
   have hS2 : HonestSim cap otCap κ sender otId slot0 slot1 slotC slotOut s2 :=
-    ⟨by rw [hH2, hH1]; exact hS.sNotAbS, by rw [hH2, hH1]; exact hS.sNotAbR,
-     by rw [hH2, hH1]; exact hS.cd0, by rw [hH2, hH1]; exact hS.cd1,
-     by rw [hH2, hH1]; exact hS.cdC, by rw [hH2, hH1]; exact hS.simOutNone,
-     by rw [hAS2, hAS1]; exact hS.annS, by rw [hAR2, hAR1]; exact hS.annR,
-     by rw [hH2, hH1]; exact hS.andIdle⟩
+    hS.congr (hH2.trans hH1) (congrFun (congrFun (hAS2.trans hAS1) sender) otId)
+      (congrFun (congrFun (hAR2.trans hAR1) sender) otId)
   have hS3 := ((hS2.of_openSlot sender [cSSlot (cap κ) κ otId j k] cS).of_openSlot sender
     [a0Slot (cap κ) κ otId j k cBit] a0).of_openSlot sender [a1Slot (cap κ) κ otId j k cBit] a1
   have hNeP : 1 - sender ≠ sender := by omega
   dsimp only [j, k, cBit] at hNe1 hNe2
   refine ExecPost.bind_readOpen_scratch cS hcsNU
     (by simp only [ComOTSimState.setSender, ComOTSimState.openSlot, ComOTSimState.setBank,
-      Function.update_self]; update_simp) ?_
+      Function.update_self]
+        update_simp) ?_
   refine ExecPost.bind_deliverOpen_scratch hcsNU hS3.of_setSender.sNotAbS
     (by simp only [ComOTSimState.setSender, ComOTSimState.openSlot, ComOTSimState.setBank,
-      Function.update_self]; update_simp) fun _ => ?_
+      Function.update_self]
+        update_simp) fun _ => ?_
   refine ExecPost.bind_deliverOpen_scratch ha0NU
     (hS3.of_setSender.of_deliverOpen sender [cSSlot (cap κ) κ otId j k]).sNotAbS
     (by simp [ComOTSimState.setBank, ComOTSimState.setSender, ComOTSimState.openSlot]) fun _ => ?_
@@ -1717,16 +1734,24 @@ private theorem honest_coinOpen_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sende
     have hNR := hNeRot idx' (by omega) (acc idx' ^^ cRBits idx') cBit
     have hNb1 : [bSlot (cap κ) κ otId (decodePair κ idx').1 (decodePair κ idx').2
         (acc idx' ^^ cRBits idx')] ≠ [bSlot (cap κ) κ otId j k cBit] := fun h => by
-      have := (List.cons.inj h).1; unfold bSlot at this; omega
+      have := (List.cons.inj h).1
+      unfold bSlot at this
+      omega
     have hNb2 : [bSlot (cap κ) κ otId (decodePair κ idx').1 (decodePair κ idx').2
         (acc idx' ^^ cRBits idx')] ≠ [ySlot (cap κ) κ otId j k cBit] := fun h => by
-      have := (List.cons.inj h).1; unfold bSlot ySlot at this; omega
+      have := (List.cons.inj h).1
+      unfold bSlot ySlot at this
+      omega
     have hNy1 : [ySlot (cap κ) κ otId (decodePair κ idx').1 (decodePair κ idx').2
         (acc idx' ^^ cRBits idx')] ≠ [bSlot (cap κ) κ otId j k cBit] := fun h => by
-      have := (List.cons.inj h).1; unfold ySlot bSlot at this; omega
+      have := (List.cons.inj h).1
+      unfold ySlot bSlot at this
+      omega
     have hNy2 : [ySlot (cap κ) κ otId (decodePair κ idx').1 (decodePair κ idx').2
         (acc idx' ^^ cRBits idx')] ≠ [ySlot (cap κ) κ otId j k cBit] := fun h => by
-      have := (List.cons.inj h).1; unfold ySlot at this; omega
+      have := (List.cons.inj h).1
+      unfold ySlot at this
+      omega
     refine ⟨
       by simpa [Function.update_of_ne hEq, ComOTSimState.setBank, ComOTSimState.setRecv,
         ComOTSimState.setSender, ComOTSimState.openSlot, hH2, hH1,
@@ -1883,18 +1908,6 @@ private theorem honest_stage1 {cap otCap : ℕ → ℕ} {κ : ℕ} {sender : Fin
       hPhS, dS0],
     by simp [hNumPairsPos, ComOTSimState.setBank, ComOTSimState.setRecv, dR0]⟩ x hx
 
-private theorem alignList_ne_branch (c κ otId : ℕ) (surv delta : ℕ → ℕ → Bool) (j : ℕ) :
-    alignList c κ otId surv delta false j ≠ alignList c κ otId surv delta true j := by
-  intro h
-  have hhd := congrArg List.head? h
-  have hrange : List.range (privRep κ) = 0 :: (List.range (privRep κ - 1)).map Nat.succ := by
-    obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (privRep_pos κ))
-    rw [hn, List.range_succ_eq_map]; simp
-  simp only [alignList, blockASlots, hrange, List.map_cons, List.cons_append, List.head?_cons,
-    Option.some.injEq] at hhd
-  unfold aSlot a0Slot a1Slot at hhd
-  cases hd : delta j 0 <;> simp [hd] at hhd
-
 private theorem alignList_ne_block (c κ otId : ℕ) (surv delta : ℕ → ℕ → Bool)
     {b1 b2 : Bool} {j1 j2 : ℕ} (hne : j1 ≠ j2) :
     alignList c κ otId surv delta b1 j1 ≠ alignList c κ otId surv delta b2 j2 := by
@@ -1949,7 +1962,7 @@ private theorem honest_openAlign_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {send
   have hjLt : t + 1 < majWidth κ := by omega
   simp only [hjLt, ↓reduceIte] at hPhS
   let j := t + 1
-  have hNeBr := alignList_ne_branch (cap κ) κ otId surv delta j
+  have hNeBr := alignList_ne_branch (cap κ) κ otId j surv delta
   have hNU0 := alignList_not_user (cap κ) κ otId surv delta false j
   have hNU1 := alignList_not_user (cap κ) κ otId surv delta true j
   refine ExecPost.bind_senderStep fun _ s1 sF1 hy0 => ?_
@@ -2134,7 +2147,8 @@ private theorem honest_stage2Circ_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sen
     have hDstGe : ¬(majWireSlot (cap κ) κ otId dst < cap κ) :=
       not_lt.mpr (majWireSlot_ge_cap (cap κ) κ otId dst)
     have hDstNeOut : majWireSlot (cap κ) κ otId dst ≠ slotOut := by
-      have := majWireSlot_ge_cap (cap κ) κ otId dst; omega
+      have := majWireSlot_ge_cap (cap κ) κ otId dst
+      omega
     refine ExecPost.bind_recvStep fun _ s1 sF1 hy0 => ?_
     unfold simHandleRecvStep at hy0
     have hy1 := mem_support_simSyncOT_bind hy0 hAS hAR
@@ -2167,13 +2181,17 @@ private theorem honest_stage2Circ_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sen
     rcases hs1 with ⟨⟨_, rfl⟩, rfl⟩
     have hNeP : sender ≠ 1 - sender := by omega
     refine ExecPost.ret ⟨hF,
-      by simp only [ComOTSimState.setSender]; update_simp using hAbS,
+      by simp only [ComOTSimState.setSender]
+         update_simp using hAbS,
       by simp [ComOTSimState.setSender],
-      by simp only [ComOTSimState.setSender]; update_simp using hCD0,
-      by simp only [ComOTSimState.setSender]; update_simp using hCD1,
+      by simp only [ComOTSimState.setSender]
+         update_simp using hCD0,
+      by simp only [ComOTSimState.setSender]
+         update_simp using hCD1,
       by simp only [ComOTSimState.setSender, Function.update_self]
          by_cases hEq : slotC = majWireSlot (cap κ) κ otId dst <;> simp [hEq, hCDC],
-      by simp only [ComOTSimState.setSender, Function.update_self]; update_simp using hOutN,
+      by simp only [ComOTSimState.setSender, Function.update_self]
+         update_simp using hOutN,
       by simp [ComOTSimState.setSender, hAS],
       by simp [ComOTSimState.setSender, hAR],
       fun g' hge hlt => hAndI g' (by omega) hlt,
@@ -2184,12 +2202,16 @@ private theorem honest_stage2Circ_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sen
     have hDstGe : ¬(majWireSlot (cap κ) κ otId dst < cap κ) :=
       not_lt.mpr (majWireSlot_ge_cap (cap κ) κ otId dst)
     have hDstNeOut : majWireSlot (cap κ) κ otId dst ≠ slotOut := by
-      have := majWireSlot_ge_cap (cap κ) κ otId dst; omega
+      have := majWireSlot_ge_cap (cap κ) κ otId dst
+      omega
     have hIdleG : sS.simHCom.andSlots (1 - sender) (majWireSlot (cap κ) κ otId dst) = .idle := by
-      rw [hDstA]; exact hAndI g le_rfl hg
+      rw [hDstA]
+      exact hAndI g le_rfl hg
     have hGateNe : ∀ g', g + 1 ≤ g' →
         majWireSlot (cap κ) κ otId (majWidth κ + g') ≠ majWireSlot (cap κ) κ otId dst := by
-      intro g' hge hEq; have := majWireSlot_inj hEq; omega
+      intro g' hge hEq
+      have := majWireSlot_inj hEq
+      omega
     refine ExecPost.bind_recvStep fun _ s1 sF1 hy0 => ?_
     unfold simHandleRecvStep at hy0
     have hy1 := mem_support_simSyncOT_bind hy0 hAS hAR
@@ -2215,13 +2237,17 @@ private theorem honest_stage2Circ_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sen
     rcases hs1 with ⟨⟨_, rfl⟩, rfl⟩
     have hNeP : sender ≠ 1 - sender := by omega
     refine ExecPost.ret ⟨hF,
-      by simp only [ComOTSimState.setSender]; update_simp using hAbS,
+      by simp only [ComOTSimState.setSender]
+         update_simp using hAbS,
       by simp [ComOTSimState.setSender],
-      by simp only [ComOTSimState.setSender]; update_simp using hCD0,
-      by simp only [ComOTSimState.setSender]; update_simp using hCD1,
+      by simp only [ComOTSimState.setSender]
+         update_simp using hCD0,
+      by simp only [ComOTSimState.setSender]
+         update_simp using hCD1,
       by simp only [ComOTSimState.setSender, Function.update_self]
          by_cases hEq : slotC = majWireSlot (cap κ) κ otId dst <;> simp [hEq, hCDC],
-      by simp only [ComOTSimState.setSender, Function.update_self]; update_simp using hOutN,
+      by simp only [ComOTSimState.setSender, Function.update_self]
+         update_simp using hOutN,
       by simp [ComOTSimState.setSender, hAS],
       by simp [ComOTSimState.setSender, hAR],
       fun g' hge hlt => by
@@ -2232,19 +2258,6 @@ private theorem honest_stage2Circ_loop {cap otCap : ℕ → ℕ} {κ : ℕ} {sen
       by simp [ComOTSimState.setSender]⟩
 
 /-! ### Phase 6: Stage-6 Beaver derandomization, final checks, and output opening -/
-
-private theorem eOpenList_ne_branch (c κ otId slot0 slot1 : ℕ) (surv0 delta0 : ℕ → Bool)
-    (dBit : Bool) :
-    eOpenList c κ otId surv0 delta0 dBit slot0 ≠ eOpenList c κ otId surv0 delta0 (!dBit) slot1 := by
-  intro h
-  have hhd := congrArg List.head? h
-  have hrange : List.range (privRep κ) = 0 :: (List.range (privRep κ - 1)).map Nat.succ := by
-    obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (privRep_pos κ))
-    rw [hn, List.range_succ_eq_map]; simp
-  simp only [eOpenList, blockASlots, hrange, List.map_cons, List.cons_append, List.head?_cons,
-    Option.some.injEq] at hhd
-  unfold aSlot a0Slot a1Slot at hhd
-  cases hd : delta0 0 <;> cases hb : dBit <;> simp [hd, hb] at hhd
 
 private theorem honest_stage6_openDE {cap otCap : ℕ → ℕ} {κ : ℕ} {sender : Fin 2}
     {otId slot0 slot1 slotC slotOut : ℕ} {sF0 : ComOTState}

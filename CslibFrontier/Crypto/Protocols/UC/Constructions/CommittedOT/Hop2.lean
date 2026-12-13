@@ -33,9 +33,9 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Hop 2 (`midMachine` ↔ `fComOT ∘ comOTSim`): Supermartingale Escape Bound
+# Hop 2 (`comOTMidMachine` ↔ `fComOT ∘ comOTSim`): Supermartingale Escape Bound
 
-Bounds the statistical distance between `midMachine cap otCap κ C` and the ideal execution
+Bounds the statistical distance between `comOTMidMachine cap otCap κ C` and the ideal execution
 `execMachine (fComOT cap otCap).toProtocol (comOTSim cap otCap) κ C` by the initial potential
 `midBudget otCap κ C (MidState.init cap otCap κ)` (which is `0` when `C = ∅` and at most
 `3 * otCap κ * 2⁻¹ ^ κ` for every static corruption set `C ⊆ Fin 2`):
@@ -353,6 +353,26 @@ private theorem recv_avg_term_eight (phiB phiJ phiO : ℝ≥0∞) :
         (inv_two_sq_lin_le (a := 3) (b := 4) (c := 2) (by norm_num) (by norm_num) (by norm_num)
           phiB phiJ phiO)
 
+private theorem tsum_unifBool_bne (y : Bool) (g : Bool → ℝ≥0∞) :
+    ∑' a, unifBool.eval a * g (y != a) = (2 : ℝ≥0∞)⁻¹ * (g false + g true) := by
+  rw [tsum_unifBool]
+  cases y <;> simp [add_comm]
+
+private theorem tsum_pmf_avg_one (q : PMF Bool) (f g : Bool → ℝ≥0∞) :
+    (2 : ℝ≥0∞)⁻¹ * ((∑' b, q b * f b) + (∑' b, q b * g b)) =
+      ∑' b, q b * ((2 : ℝ≥0∞)⁻¹ * (f b + g b)) := by
+  rw [← tsum_add, ← ENNReal.tsum_mul_left]
+  refine tsum_congr fun b => by ring
+
+private theorem tsum_pmf_avg_comm (p q : PMF Bool) (f g : Bool → Bool → ℝ≥0∞) :
+    (2 : ℝ≥0∞)⁻¹ * ((∑' a, p a * ∑' b, q b * f a b) + (∑' b, q b * ∑' a, p a * g b a)) =
+      ∑' a, p a * ((2 : ℝ≥0∞)⁻¹ * ((∑' b, q b * f a b) + (∑' b, q b * g b a))) := by
+  have hComm : (∑' b, q b * ∑' a, p a * g b a) = ∑' a, p a * ∑' b, q b * g b a := by
+    simp_rw [← ENNReal.tsum_mul_left]
+    rw [tsum_comm]
+    refine tsum_congr fun a => tsum_congr fun b => by ring
+  rw [hComm, tsum_pmf_avg_one]
+
 private theorem recv_avg_one_unsafe (phiB phiJ phiO : ℝ≥0∞) (pFixed : PMF Bool)
     (yFixed yRand : Bool) :
     let term (audBad survBad safeSurv : Bool) : ℝ≥0∞ :=
@@ -363,26 +383,10 @@ private theorem recv_avg_one_unsafe (phiB phiJ phiO : ℝ≥0∞) (pFixed : PMF 
       (2 : ℝ≥0∞)⁻¹ * (∑' aR, unifBool.eval aR * ∑' aF, pFixed aF *
         term (yRand != aR) (yFixed != aF) true) ≤ phiB + phiJ + phiO := by
   intro term
-  have hSwap : ∀ g : Bool → ℝ≥0∞,
-      ∑' aR, unifBool.eval aR * g (yRand != aR) = (2 : ℝ≥0∞)⁻¹ * (g false + g true) := fun g => by
-    rw [tsum_unifBool]; cases yRand <;> simp [add_comm]
-  have hComm : (∑' aR, unifBool.eval aR * ∑' aF, pFixed aF *
-        term (yRand != aR) (yFixed != aF) true) =
-      ∑' aF, pFixed aF * ∑' aR, unifBool.eval aR *
-        term (yRand != aR) (yFixed != aF) true := by
-    simp_rw [← ENNReal.tsum_mul_left]; rw [tsum_comm]
-    congr 1; funext aF; congr 1; funext aR; ring
-  rw [hComm, ← mul_add, ← tsum_add, ← ENNReal.tsum_mul_left]
-  have hPull : (∑' aF, (2 : ℝ≥0∞)⁻¹ *
-      (pFixed aF * ∑' aR, unifBool.eval aR * term (yFixed != aF) (yRand != aR) false +
-       pFixed aF * ∑' aR, unifBool.eval aR * term (yRand != aR) (yFixed != aF) true)) =
-      ∑' aF, pFixed aF * ((2 : ℝ≥0∞)⁻¹ *
-        ((∑' aR, unifBool.eval aR * term (yFixed != aF) (yRand != aR) false) +
-         (∑' aR, unifBool.eval aR * term (yRand != aR) (yFixed != aF) true))) := by
-    congr 1; funext aF; ring
-  rw [hPull]
+  rw [← mul_add, tsum_pmf_avg_comm]
   refine PMF.tsum_mul_le_of_support pFixed fun aF _ => ?_
-  rw [hSwap (fun b => term (yFixed != aF) b false), hSwap (fun b => term b (yFixed != aF) true)]
+  rw [tsum_unifBool_bne yRand (fun b => term (yFixed != aF) b false),
+    tsum_unifBool_bne yRand (fun b => term b (yFixed != aF) true)]
   exact recv_avg_term_four phiB phiJ phiO (yFixed != aF)
 
 private theorem runWith_ensureABit_val {C : Finset (Fin 2)} (sender : Fin 2) (otId rIdx : ℕ)
@@ -397,6 +401,46 @@ private theorem runWith_ensureABit_val {C : Finset (Fin 2)} (sender : Fin 2) (ot
     simp only [ProbOracleComp.runWith_pure]
     exact PMF.bind_pure_comp _ _
   · simp [ProbOracleComp.runWith_pure]
+
+private theorem tsum_ensureABit_eval_le {C : Finset (Fin 2)} {α : Type}
+    (sender : Fin 2) (otId rIdx : ℕ) (which : Bool) (s0 : ComOTSimState) (ideal : ComOTState)
+    (kComp : Bool × ComOTSimState → ProbOracleComp FComOTRoutedSpec α)
+    (wt : α × ComOTState → ℝ≥0∞) (B : Bool → ℝ≥0∞)
+    (hStep : ∀ v (s1 : ComOTSimState),
+      s1.simABits sender otId rIdx which = some v →
+      (∀ r' w', (r' ≠ rIdx ∨ w' ≠ which) →
+        s1.simABits sender otId r' w' = s0.simABits sender otId r' w') →
+      ∑' x, (ProbOracleComp.runWith (idealPureOracle C) (kComp (v, s1)) ideal) x * wt x ≤ B v) :
+    ∑' x, (ProbOracleComp.runWith (idealPureOracle C)
+      (ensureABit sender otId rIdx which s0 >>= kComp) ideal) x * wt x ≤
+      ∑' v, (match s0.simABits sender otId rIdx which with
+        | some v => PMF.pure v | none => unifBool.eval) v * B v := by
+  rw [ProbOracleComp.runWith_bind, runWith_ensureABit_val]
+  cases h : s0.simABits sender otId rIdx which with
+  | some v =>
+    simp only [PMF.pure_bind, PMF.tsum_pure_mul]
+    exact hStep v s0 h fun _ _ _ => rfl
+  | none =>
+    simp only [PMF.bind_map, PMF.tsum_bind_mul, Function.comp_apply]
+    refine tsum_le_tsum fun v => mul_le_mul_of_nonneg_left
+      (hStep v _ (by simp [ComOTSimState.setABit]) fun r' w' hne => by
+        simp only [ComOTSimState.setABit, Function.update_self]
+        exact update₂_of_ne _ rIdx r' which w' _ hne) zero_le
+
+private theorem tsum_ensureABit_const_le {C : Finset (Fin 2)} {α : Type}
+    (sender : Fin 2) (otId rIdx : ℕ) (which : Bool) (s0 : ComOTSimState) (ideal : ComOTState)
+    (kComp : Bool × ComOTSimState → ProbOracleComp FComOTRoutedSpec α)
+    (wt : α × ComOTState → ℝ≥0∞) (B : ℝ≥0∞)
+    (hStep : ∀ v (s1 : ComOTSimState),
+      s1.simABits sender otId rIdx which = some v →
+      (∀ r' w', (r' ≠ rIdx ∨ w' ≠ which) →
+        s1.simABits sender otId r' w' = s0.simABits sender otId r' w') →
+      ∑' x, (ProbOracleComp.runWith (idealPureOracle C) (kComp (v, s1)) ideal) x * wt x ≤ B) :
+    ∑' x, (ProbOracleComp.runWith (idealPureOracle C)
+      (ensureABit sender otId rIdx which s0 >>= kComp) ideal) x * wt x ≤ B :=
+  le_trans
+    (tsum_ensureABit_eval_le sender otId rIdx which s0 ideal kComp wt (fun _ => B) hStep)
+    (PMF.tsum_mul_le_of_support _ fun _ _ => le_rfl)
 
 private theorem supermartingale_coinOpen_recv {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -463,220 +507,46 @@ private theorem supermartingale_coinOpen_recv {C : Finset (Fin 2)} {cap otCap : 
         rcases hK with ⟨_, _, hRC⟩ | ⟨hlt, _⟩
         · have hS : safe side = true := by
             simp [safe, recvSideSafe, bSide, rBank, r, hRC]
-          rw [hS] at hU; cases hU
-        · rw [hIdxEq, hOpen] at hlt; omega
+          rw [hS] at hU
+          cases hU
+        · rw [hIdxEq, hOpen] at hlt
+          omega
     have hNeRot : ∀ side : Bool, rotIdx κ j k (!side) ≠ rotIdx κ j k side := fun side h => by
       have h1 := congrArg (fun x => (decodeRot κ x).side) h
       rw [decodeRot_rotIdx hdec.2, decodeRot_rotIdx hdec.2] at h1
       cases side <;> cases h1
-    have hNeSideSlots : [cSSlot (cap κ) κ otId j k] ≠ [a0Slot (cap κ) κ otId j k false] ∧
-        [cSSlot (cap κ) κ otId j k] ≠ [a0Slot (cap κ) κ otId j k true] ∧
-        [cSSlot (cap κ) κ otId j k] ≠ [a1Slot (cap κ) κ otId j k false] ∧
-        [cSSlot (cap κ) κ otId j k] ≠ [a1Slot (cap κ) κ otId j k true] := by
-      have hrot : ∀ side, rotIdx κ j k side < 2 * numPairs κ := fun side => by
+    have hNeSideSlots : ∀ side : Bool,
+        [cSSlot (cap κ) κ otId j k] ≠ [a0Slot (cap κ) κ otId j k side] ∧
+        [cSSlot (cap κ) κ otId j k] ≠ [a1Slot (cap κ) κ otId j k side] := fun side => by
+      have hrot : rotIdx κ j k side < 2 * numPairs κ := by
         simpa [numRots] using rotIdx_lt hdec.1 hdec.2 side
-      have hf := hrot false
-      have ht := hrot true
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · intro h; have h1 := (List.cons.inj h).1; unfold cSSlot a0Slot at h1; omega
-      · intro h; have h1 := (List.cons.inj h).1; unfold cSSlot a0Slot at h1; omega
-      · intro h; have h1 := (List.cons.inj h).1; unfold cSSlot a1Slot at h1; omega
-      · intro h; have h1 := (List.cons.inj h).1; unfold cSSlot a1Slot at h1; omega
+      refine ⟨fun h => ?_, fun h => ?_⟩
+      · have h1 := (List.cons.inj h).1
+        unfold cSSlot a0Slot at h1
+        omega
+      · have h1 := (List.cons.inj h).1
+        unfold cSSlot a1Slot at h1
+        omega
     let evalSide : Bool → PMF Bool := fun side =>
       match sim.simABits sender otId (rotIdx κ j k side) (bSide side) with
       | some v => PMF.pure v
       | none => unifBool.eval
-    have hExpBound : ∀ cS : Bool,
-        let cBit := cS ^^ d.cRBits idx
-        ∑' x, (ProbOracleComp.runWith (idealPureOracle C) (do
-          let (a0, s1) ← ensureABit sender otId (rotIdx κ j k cBit) false sim
-          let (a1, s2) ← ensureABit sender otId (rotIdx κ j k cBit) true s1
-          let s3 ← if r ∈ C then
-              (do
-                let bSurv := (rBank.bits (bSlot (cap κ) κ otId j k (!cBit))).getD false
-                let (_, s') ← ensureABit sender otId (rotIdx κ j k (!cBit)) bSurv s2
-                pure s')
-            else pure s2
-          let s4 := ((s3.openSlot sender [cSSlot (cap κ) κ otId j k] cS).openSlot
-            sender [a0Slot (cap κ) κ otId j k cBit] a0).openSlot
-            sender [a1Slot (cap κ) κ otId j k cBit] a1
-          let d' : SimSenderData := { d with cSBits := Function.update d.cSBits idx cS }
-          let next := if idx + 1 < numPairs κ then SimSenderPhase.coinOpen d' (idx + 1)
-            else .auditVerify d' 0
-          return (ComOTNetR.ack, s4.setSender sender otId next)) ideal) x *
-          recvSlotBudget κ
-            (updateTrackSenderStep C (cap κ) κ sender otId sim x.1.2 (track sender otId)) ≤
-        ∑' aAud, evalSide cBit aAud * ∑' aSurv, evalSide (!cBit) aSurv *
-          term (ySide cBit != aAud) (ySide (!cBit) != aSurv) (safe (!cBit)) := by
-      intro cS cBit
-      have hr' : r ∈ C := hr
-      simp only [hr', ↓reduceIte]
-      have hStep1 : ∀ (a0 a1 : Bool) (s2 : ComOTSimState),
-          s2.simABits sender otId (rotIdx κ j k cBit) (bSide cBit) =
-            some (if bSide cBit then a1 else a0) →
-          s2.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) =
-            sim.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) →
-          ∑' x, (ProbOracleComp.runWith (idealPureOracle C) (do
-            let s3 ←
-              (do
-                let bSurv := (rBank.bits (bSlot (cap κ) κ otId j k (!cBit))).getD false
-                let (_, s') ← ensureABit sender otId (rotIdx κ j k (!cBit)) bSurv s2
-                pure s')
-            let s4 := ((s3.openSlot sender [cSSlot (cap κ) κ otId j k] cS).openSlot
-              sender [a0Slot (cap κ) κ otId j k cBit] a0).openSlot
-              sender [a1Slot (cap κ) κ otId j k cBit] a1
-            let d' : SimSenderData := { d with cSBits := Function.update d.cSBits idx cS }
-            let next := if idx + 1 < numPairs κ then SimSenderPhase.coinOpen d' (idx + 1)
-              else .auditVerify d' 0
-            return (ComOTNetR.ack, s4.setSender sender otId next)) ideal) x *
-            recvSlotBudget κ
-              (updateTrackSenderStep C (cap κ) κ sender otId sim x.1.2 (track sender otId)) ≤
-          ∑' aSurv, evalSide (!cBit) aSurv *
-            term (ySide cBit != if bSide cBit then a1 else a0) (ySide (!cBit) != aSurv)
-              (safe (!cBit)) := by
-        intro a0 a1 s2 hAudS2 hSurvS2
-        have hInner : ∀ (aSurv : Bool) (s3 : ComOTSimState),
-            s3.simABits sender otId (rotIdx κ j k cBit) (bSide cBit) =
-              some (if bSide cBit then a1 else a0) →
-            s3.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) = some aSurv →
-            let s4 := ((s3.openSlot sender [cSSlot (cap κ) κ otId j k] cS).openSlot
-              sender [a0Slot (cap κ) κ otId j k cBit] a0).openSlot
-              sender [a1Slot (cap κ) κ otId j k cBit] a1
-            let d' : SimSenderData := { d with cSBits := Function.update d.cSBits idx cS }
-            let next := if idx + 1 < numPairs κ then SimSenderPhase.coinOpen d' (idx + 1)
-              else .auditVerify d' 0
-            recvSlotBudget κ (updateTrackSenderStep C (cap κ) κ sender otId sim
-                (s4.setSender sender otId next) (track sender otId)) ≤
-              term (ySide cBit != if bSide cBit then a1 else a0) (ySide (!cBit) != aSurv)
-                (safe (!cBit)) := by
-          intro aSurv s3 hA3 hS3 s4 d' next
-          have hOpenCS : ((s4.setSender sender otId next).simHCom.hcom.bank sender).opened
-              [cSSlot (cap κ) κ otId j k] = some cS := by
-            have hne1 : [cSSlot (cap κ) κ otId j k] ≠ [a1Slot (cap κ) κ otId j k cBit] := by
-              cases cBit with
-              | false => exact hNeSideSlots.2.2.1
-              | true => exact hNeSideSlots.2.2.2
-            have hne0 : [cSSlot (cap κ) κ otId j k] ≠ [a0Slot (cap κ) κ otId j k cBit] := by
-              cases cBit with
-              | false => exact hNeSideSlots.1
-              | true => exact hNeSideSlots.2.1
-            simp [s4, ComOTSimState.setSender, ComOTSimState.openSlot, ComOTSimState.setBank,
-              Function.update_of_ne hne1, Function.update_of_ne hne0]
-          have hAB4 : (s4.setSender sender otId next).simABits = s3.simABits := rfl
-          have hUpd : updateTrackSenderStep C (cap κ) κ sender otId sim
-              (s4.setSender sender otId next) (track sender otId) =
-              let tr1 : SlotTrack :=
-                { track sender otId with
-                  sCS := Function.update (track sender otId).sCS idx cS, sOpenedCoin := idx + 1 }
-              { tr1 with
-                rFailedAny := tr1.rFailedAny || (ySide cBit != if bSide cBit then a1 else a0)
-                rBadBlock := if ySide (!cBit) != aSurv then Function.update tr1.rBadBlock j true
-                  else tr1.rBadBlock
-                pivot := if (tr1.pivot j).isNone && safe (!cBit) then
-                    Function.update tr1.pivot j (some k)
-                  else tr1.pivot } := by
-            simp only [updateTrackSenderStep, hph, hOpenCS, Option.getD_some, hr, ↓reduceIte,
-              hAB4, hA3, hS3, cBit, bSide, ySide, safe, rBank, r, j, k]
-          rw [hUpd, ← hIdxEq]
-          exact recvSlotBudget_coinOpen_bound hdec.1 hdec.2 (hIdxEq.symm ▸ hOpen) hNF
-            (ySide cBit != if bSide cBit then a1 else a0) (ySide (!cBit) != aSurv) (safe (!cBit)) cS
-        have hSurvS2' : s2.simABits sender otId (rotIdx κ j k (!cBit))
-            ((rBank.bits (bSlot (cap κ) κ otId j k (!cBit))).getD false) =
-            sim.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) := hSurvS2
-        simp only [ProbOracleComp.runWith_bind, runWith_ensureABit_val, hSurvS2']
-        cases hS : sim.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) with
-        | some aSurv =>
-          simp only [evalSide, hS, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.tsum_pure_mul]
-          exact hInner aSurv s2 hAudS2 (hSurvS2.trans hS)
-        | none =>
-          simp only [evalSide, hS, PMF.bind_map, ProbOracleComp.runWith_pure,
-            PMF.tsum_bind_mul, Function.comp_apply, PMF.tsum_pure_mul]
-          refine tsum_le_tsum fun aSurv => mul_le_mul_of_nonneg_left ?_ zero_le
-          exact hInner aSurv
-            (s2.setABit sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) aSurv)
-            (by simp [ComOTSimState.setABit, Function.update_of_ne (hNeRot cBit).symm, hAudS2])
-            (by simp [ComOTSimState.setABit])
-      rw [ProbOracleComp.runWith_bind, runWith_ensureABit_val]
-      have hBoth : ∀ (s1 : ComOTSimState) (a0 : Bool),
-          s1.simABits sender otId (rotIdx κ j k cBit) false = some a0 →
-          s1.simABits sender otId (rotIdx κ j k cBit) true =
-            sim.simABits sender otId (rotIdx κ j k cBit) true →
-          s1.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) =
-            sim.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) →
-          ∑' x, (ProbOracleComp.runWith (idealPureOracle C) (do
-            let (a1, s2) ← ensureABit sender otId (rotIdx κ j k cBit) true s1
-            let s3 ←
-              (do
-                let bSurv := (rBank.bits (bSlot (cap κ) κ otId j k (!cBit))).getD false
-                let (_, s') ← ensureABit sender otId (rotIdx κ j k (!cBit)) bSurv s2
-                pure s')
-            let s4 := ((s3.openSlot sender [cSSlot (cap κ) κ otId j k] cS).openSlot
-              sender [a0Slot (cap κ) κ otId j k cBit] a0).openSlot
-              sender [a1Slot (cap κ) κ otId j k cBit] a1
-            let d' : SimSenderData := { d with cSBits := Function.update d.cSBits idx cS }
-            let next := if idx + 1 < numPairs κ then SimSenderPhase.coinOpen d' (idx + 1)
-              else .auditVerify d' 0
-            return (ComOTNetR.ack, s4.setSender sender otId next)) ideal) x *
-            recvSlotBudget κ
-              (updateTrackSenderStep C (cap κ) κ sender otId sim x.1.2 (track sender otId)) ≤
-          if bSide cBit then
-            ∑' a1, evalSide cBit a1 * ∑' aSurv, evalSide (!cBit) aSurv *
-              term (ySide cBit != a1) (ySide (!cBit) != aSurv) (safe (!cBit))
-          else
-            ∑' aSurv, evalSide (!cBit) aSurv *
-              term (ySide cBit != a0) (ySide (!cBit) != aSurv) (safe (!cBit)) := by
-        intro s1 a0 h0 h1 hSurv1
-        rw [ProbOracleComp.runWith_bind, runWith_ensureABit_val, h1]
-        cases hT : sim.simABits sender otId (rotIdx κ j k cBit) true with
-        | some a1 =>
-          simp only [PMF.pure_bind]
-          have hStep := hStep1 a0 a1 s1 (by cases hb : bSide cBit <;> simp [h0, h1, hT]) hSurv1
-          cases hb : bSide cBit
-          · simp only [hb, Bool.false_eq_true, ↓reduceIte] at hStep ⊢; exact hStep
-          · simp only [hb, ↓reduceIte, evalSide, hT, PMF.tsum_pure_mul] at hStep ⊢; exact hStep
-        | none =>
-          simp only [PMF.bind_map, PMF.tsum_bind_mul]
-          cases hb : bSide cBit
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            refine PMF.tsum_mul_le_of_support _ fun a1 _ => ?_
-            have hStep := hStep1 a0 a1 (s1.setABit sender otId (rotIdx κ j k cBit) true a1)
-              (by simp [hb, ComOTSimState.setABit, h0])
-              (by simp [ComOTSimState.setABit, Function.update_of_ne (hNeRot cBit), hSurv1])
-            simp only [hb, Bool.false_eq_true, ↓reduceIte] at hStep ⊢; exact hStep
-          · simp only [↓reduceIte, evalSide, hb, hT]
-            refine tsum_le_tsum fun a1 => mul_le_mul_of_nonneg_left ?_ zero_le
-            have hStep := hStep1 a0 a1 (s1.setABit sender otId (rotIdx κ j k cBit) true a1)
-              (by simp [hb, ComOTSimState.setABit])
-              (by simp [ComOTSimState.setABit, Function.update_of_ne (hNeRot cBit), hSurv1])
-            simp only [hb, ↓reduceIte] at hStep ⊢; exact hStep
-      cases hF : sim.simABits sender otId (rotIdx κ j k cBit) false with
-      | some a0 =>
-        simp only [PMF.pure_bind]
-        have hB := hBoth sim a0 hF rfl rfl
-        cases hb : bSide cBit
-        · simp only [hb, Bool.false_eq_true, ↓reduceIte, evalSide, hF, PMF.tsum_pure_mul] at hB ⊢
-          exact hB
-        · simp only [hb, ↓reduceIte] at hB ⊢; exact hB
-      | none =>
-        simp only [PMF.bind_map, PMF.tsum_bind_mul]
-        cases hb : bSide cBit
-        · simp only [evalSide, hb, hF]
-          refine tsum_le_tsum fun a0 => mul_le_mul_of_nonneg_left ?_ zero_le
-          have hB := hBoth (sim.setABit sender otId (rotIdx κ j k cBit) false a0) a0
-            (by simp [ComOTSimState.setABit])
-            (by simp [ComOTSimState.setABit])
-            (by simp [ComOTSimState.setABit, Function.update_of_ne (hNeRot cBit)])
-          simp only [hb, Bool.false_eq_true, ↓reduceIte] at hB ⊢; exact hB
-        · refine PMF.tsum_mul_le_of_support _ fun a0 _ => ?_
-          have hB := hBoth (sim.setABit sender otId (rotIdx κ j k cBit) false a0) a0
-            (by simp [ComOTSimState.setABit])
-            (by simp [ComOTSimState.setABit])
-            (by simp [ComOTSimState.setABit, Function.update_of_ne (hNeRot cBit)])
-          simp only [hb, ↓reduceIte] at hB ⊢; exact hB
+    let wt (x : (ComOTNetR × ComOTSimState) × ComOTState) : ℝ≥0∞ :=
+      recvSlotBudget κ (updateTrackSenderStep C (cap κ) κ sender otId sim x.1.2 (track sender otId))
+    let finish (cS a0 a1 : Bool) (s3 : ComOTSimState) : ComOTSimState :=
+      let cBit := cS ^^ d.cRBits idx
+      let s4 := ((s3.openSlot sender [cSSlot (cap κ) κ otId j k] cS).openSlot
+        sender [a0Slot (cap κ) κ otId j k cBit] a0).openSlot
+        sender [a1Slot (cap κ) κ otId j k cBit] a1
+      let d' : SimSenderData := { d with cSBits := Function.update d.cSBits idx cS }
+      let next := if idx + 1 < numPairs κ then SimSenderPhase.coinOpen d' (idx + 1)
+        else .auditVerify d' 0
+      s4.setSender sender otId next
     have hSwapC : ∀ f : Bool → ℝ≥0∞,
         ∑' cS, unifBool.eval cS * f (cS ^^ d.cRBits idx) =
           (2 : ℝ≥0∞)⁻¹ * (f false + f true) := fun f => by
-      rw [tsum_unifBool]; cases d.cRBits idx <;> simp [add_comm]
+      rw [tsum_unifBool]
+      cases d.cRBits idx <;> simp [add_comm]
     rw [recvSlotBudget_decomp hdec.1 hNF]
     simp only [simComp, ProbOracleComp.runWith_sample_bind, PMF.tsum_bind_mul]
     calc ∑' cS, unifBool.eval cS * _
@@ -684,8 +554,76 @@ private theorem supermartingale_coinOpen_recv {C : Finset (Fin 2)} {cap otCap : 
             (∑' aAud, evalSide (cS ^^ d.cRBits idx) aAud *
               ∑' aSurv, evalSide (!(cS ^^ d.cRBits idx)) aSurv *
                 term (ySide (cS ^^ d.cRBits idx) != aAud)
-                  (ySide (!(cS ^^ d.cRBits idx)) != aSurv) (safe (!(cS ^^ d.cRBits idx)))) :=
-          tsum_le_tsum fun cS => mul_le_mul_of_nonneg_left (hExpBound cS) zero_le
+                  (ySide (!(cS ^^ d.cRBits idx)) != aSurv) (safe (!(cS ^^ d.cRBits idx)))) := by
+          refine tsum_le_tsum fun cS => mul_le_mul_of_nonneg_left ?_ zero_le
+          set cBit := cS ^^ d.cRBits idx
+          have hr' : r ∈ C := hr
+          simp only [hr', ↓reduceIte]
+          have hInner : ∀ (a0 a1 aSurv : Bool) (s3 : ComOTSimState),
+              s3.simABits sender otId (rotIdx κ j k cBit) (bSide cBit) =
+                some (if bSide cBit then a1 else a0) →
+              s3.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) = some aSurv →
+              wt ((.ack, finish cS a0 a1 s3), ideal) ≤
+                term (ySide cBit != if bSide cBit then a1 else a0) (ySide (!cBit) != aSurv)
+                  (safe (!cBit)) := fun a0 a1 aSurv s3 hA3 hS3 => by
+            have hOpenCS : ((finish cS a0 a1 s3).simHCom.hcom.bank sender).opened
+                [cSSlot (cap κ) κ otId j k] = some cS := by
+              simp [finish, ComOTSimState.setSender, ComOTSimState.openSlot, ComOTSimState.setBank,
+                Function.update_of_ne (hNeSideSlots (cS ^^ d.cRBits idx)).2,
+                Function.update_of_ne (hNeSideSlots (cS ^^ d.cRBits idx)).1]
+            have hAB4 : (finish cS a0 a1 s3).simABits = s3.simABits := rfl
+            have hUpd : updateTrackSenderStep C (cap κ) κ sender otId sim
+                (finish cS a0 a1 s3) (track sender otId) =
+                let tr1 : SlotTrack :=
+                  { track sender otId with
+                    sCS := Function.update (track sender otId).sCS idx cS, sOpenedCoin := idx + 1 }
+                { tr1 with
+                  rFailedAny := tr1.rFailedAny || (ySide cBit != if bSide cBit then a1 else a0)
+                  rBadBlock := if ySide (!cBit) != aSurv then Function.update tr1.rBadBlock j true
+                    else tr1.rBadBlock
+                  pivot := if (tr1.pivot j).isNone && safe (!cBit) then
+                      Function.update tr1.pivot j (some k)
+                    else tr1.pivot } := by
+              simp only [updateTrackSenderStep, hph, hOpenCS, Option.getD_some, hr, ↓reduceIte,
+                hAB4, hA3, hS3, cBit, bSide, ySide, safe, rBank, r, j, k]
+            dsimp only [wt]
+            rw [hUpd, ← hIdxEq]
+            exact recvSlotBudget_coinOpen_bound hdec.1 hdec.2 (hIdxEq.symm ▸ hOpen) hNF
+              (ySide cBit != if bSide cBit then a1 else a0) (ySide (!cBit) != aSurv)
+              (safe (!cBit)) cS
+          have hSurv : ∀ (a0 a1 : Bool) (s2 : ComOTSimState),
+              s2.simABits sender otId (rotIdx κ j k cBit) (bSide cBit) =
+                some (if bSide cBit then a1 else a0) →
+              s2.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) =
+                sim.simABits sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) →
+              ∑' x, (ProbOracleComp.runWith (idealPureOracle C)
+                (ensureABit sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) s2 >>=
+                  fun p => pure (ComOTNetR.ack, finish cS a0 a1 p.2)) ideal) x * wt x ≤
+                ∑' aSurv, evalSide (!cBit) aSurv *
+                  term (ySide cBit != if bSide cBit then a1 else a0) (ySide (!cBit) != aSurv)
+                    (safe (!cBit)) := fun a0 a1 s2 hA2 hS2 => by
+            simp only [evalSide, ← hS2]
+            refine tsum_ensureABit_eval_le sender otId (rotIdx κ j k (!cBit)) (bSide (!cBit)) s2
+              ideal _ wt _ fun aSurv s3 hS3 hO3 => ?_
+            simp only [ProbOracleComp.runWith_pure, PMF.tsum_pure_mul]
+            exact hInner a0 a1 aSurv s3 (by rw [hO3 _ _ (Or.inl (hNeRot cBit).symm), hA2]) hS3
+          simp only [bind_assoc, pure_bind]
+          cases hb : bSide cBit
+          · simp only [evalSide, hb]
+            refine tsum_ensureABit_eval_le sender otId (rotIdx κ j k cBit) false sim ideal _ wt _
+              fun a0 s1 h0 hO1 =>
+                tsum_ensureABit_const_le sender otId (rotIdx κ j k cBit) true s1 ideal _ wt _
+                  fun a1 s2 _ hO2 => by
+                    simpa only [hb, Bool.false_eq_true, ↓reduceIte] using hSurv a0 a1 s2
+                      (by simp [hb, hO2 _ _ (Or.inr Bool.false_ne_true), h0])
+                      (by rw [hO2 _ _ (Or.inl (hNeRot cBit)), hO1 _ _ (Or.inl (hNeRot cBit))])
+          · refine tsum_ensureABit_const_le sender otId (rotIdx κ j k cBit) false sim ideal _ wt _
+              fun a0 s1 _ hO1 => ?_
+            simp only [evalSide, hb, ← hO1 _ _ (Or.inr Bool.false_ne_true.symm)]
+            refine tsum_ensureABit_eval_le sender otId (rotIdx κ j k cBit) true s1 ideal _ wt _
+              fun a1 s2 h1 hO2 => by
+                simpa only [hb, ↓reduceIte] using hSurv a0 a1 s2 (by simp [hb, h1])
+                  (by rw [hO2 _ _ (Or.inl (hNeRot cBit)), hO1 _ _ (Or.inl (hNeRot cBit))])
       _ = (2 : ℝ≥0∞)⁻¹ *
             ((∑' aF, evalSide false aF * ∑' aT, evalSide true aT *
                 term (ySide false != aF) (ySide true != aT) (safe true)) +
@@ -700,69 +638,34 @@ private theorem supermartingale_coinOpen_recv {C : Finset (Fin 2)} {cap otCap : 
         | true =>
           cases hST : safe true with
           | true =>
-            have hComm : (∑' aT, evalSide true aT * ∑' aF, evalSide false aF *
-                  term (ySide true != aT) (ySide false != aF) true) =
-                ∑' aF, evalSide false aF * ∑' aT, evalSide true aT *
-                  term (ySide true != aT) (ySide false != aF) true := by
-              simp_rw [← ENNReal.tsum_mul_left]; rw [tsum_comm]
-              congr 1; funext aF; congr 1; funext aT; ring
-            rw [hComm, ← tsum_add, ← ENNReal.tsum_mul_left]
-            have hPull : (∑' aF, (2 : ℝ≥0∞)⁻¹ *
-                (evalSide false aF * ∑' aT, evalSide true aT *
-                  term (ySide false != aF) (ySide true != aT) true +
-                 evalSide false aF * ∑' aT, evalSide true aT *
-                  term (ySide true != aT) (ySide false != aF) true)) =
-                ∑' aF, evalSide false aF * ((2 : ℝ≥0∞)⁻¹ *
-                  ((∑' aT, evalSide true aT *
-                    term (ySide false != aF) (ySide true != aT) true) +
-                   (∑' aT, evalSide true aT *
-                    term (ySide true != aT) (ySide false != aF) true))) := by
-              congr 1; funext aF; ring
-            rw [hPull]
+            rw [tsum_pmf_avg_comm]
             refine PMF.tsum_mul_le_of_support (evalSide false) fun aF _ => ?_
-            rw [← tsum_add, ← ENNReal.tsum_mul_left]
-            have hPull2 : (∑' aT, (2 : ℝ≥0∞)⁻¹ *
-                (evalSide true aT * term (ySide false != aF) (ySide true != aT) true +
-                 evalSide true aT * term (ySide true != aT) (ySide false != aF) true)) =
-                ∑' aT, evalSide true aT * ((2 : ℝ≥0∞)⁻¹ *
-                  (term (ySide false != aF) (ySide true != aT) true +
-                   term (ySide true != aT) (ySide false != aF) true)) := by
-              congr 1; funext aT; ring
-            rw [hPull2]
+            rw [tsum_pmf_avg_one]
             refine PMF.tsum_mul_le_of_support (evalSide true) fun aT _ => ?_
             exact recv_avg_term_two phiB phiJ phiO (ySide false != aF) (ySide true != aT)
           | false =>
-            have hET : evalSide true = unifBool.eval := by
-              simp [evalSide, hNoneIfUnsafe true hST]
-            rw [hET]
+            rw [show evalSide true = unifBool.eval by simp [evalSide, hNoneIfUnsafe true hST]]
             simpa only [term, mul_add] using
               recv_avg_one_unsafe phiB phiJ phiO (evalSide false) (ySide false) (ySide true)
         | false =>
           cases hST : safe true with
           | true =>
-            have hEF : evalSide false = unifBool.eval := by
-              simp [evalSide, hNoneIfUnsafe false hSF]
-            rw [hEF, add_comm]
+            rw [show evalSide false = unifBool.eval by simp [evalSide, hNoneIfUnsafe false hSF],
+              add_comm]
             simpa only [term, mul_add] using
               recv_avg_one_unsafe phiB phiJ phiO (evalSide true) (ySide true) (ySide false)
           | false =>
-            have hEF : evalSide false = unifBool.eval := by
-              simp [evalSide, hNoneIfUnsafe false hSF]
-            have hET : evalSide true = unifBool.eval := by
-              simp [evalSide, hNoneIfUnsafe true hST]
-            have hSwapB : ∀ (y : Bool) (g : Bool → ℝ≥0∞),
-                ∑' a, unifBool.eval a * g (y != a) = (2 : ℝ≥0∞)⁻¹ * (g false + g true) := fun y g =>
-                  by
-              rw [tsum_unifBool]; cases y <;> simp [add_comm]
             have hIn : ∀ (y₁ y₂ a : Bool), ∑' b, unifBool.eval b *
                 term (y₁ != a) (y₂ != b) false =
                 (2 : ℝ≥0∞)⁻¹ * (term (y₁ != a) false false + term (y₁ != a) true false) :=
-              fun y₁ y₂ a => hSwapB y₂ (fun b => term (y₁ != a) b false)
-            rw [hEF, hET, mul_add]
+              fun y₁ y₂ a => tsum_unifBool_bne y₂ (fun b => term (y₁ != a) b false)
+            rw [show evalSide false = unifBool.eval by simp [evalSide, hNoneIfUnsafe false hSF],
+              show evalSide true = unifBool.eval by simp [evalSide, hNoneIfUnsafe true hST],
+              mul_add]
             simp_rw [hIn]
-            rw [hSwapB (ySide false) (fun b =>
-              (2 : ℝ≥0∞)⁻¹ * (term b false false + term b true false)),
-              hSwapB (ySide true) (fun b =>
+            rw [tsum_unifBool_bne (ySide false) (fun b =>
+                (2 : ℝ≥0∞)⁻¹ * (term b false false + term b true false)),
+              tsum_unifBool_bne (ySide true) (fun b =>
                 (2 : ℝ≥0∞)⁻¹ * (term b false false + term b true false))]
             exact recv_avg_term_eight phiB phiJ phiO
 
@@ -994,6 +897,16 @@ private theorem midBudget_step_expect_le (cap otCap : ℕ → ℕ) (κ : ℕ) (C
           (.good x.1.2 x.2 (updateTrack C (cap κ) (otCap κ) κ nq sim x.1.2 track)) ≤
         midBudget otCap κ C (.good sim ideal track) := fun hEq =>
     PMF.tsum_mul_le_of_support _ fun x _ => (hEq x).le
+  have hSetEq : ∀ {sender : Fin 2} {otId : ℕ} {s' : ComOTSimState} {id' : ComOTState}
+      {st : SlotTrack}, otId < otCap κ →
+      slotBudget C κ sender st = slotBudget C κ sender (track sender otId) →
+      midBudget otCap κ C (.good s' id' (track.set sender otId st)) =
+        midBudget otCap κ C (.good sim ideal track) := fun {sender otId s' id' st} hot hEq => by
+    rw [midBudget_set_eq hot]
+    have hCur := midBudget_set_eq (C := C) (sim' := sim) (ideal' := ideal) (track := track)
+      (sender := sender) (otId := otId) hot (track sender otId)
+    rw [MidTrack.set_self_eq] at hCur
+    rw [hCur, hEq]
   rcases nq with ⟨i, x⟩ | nq
   · exact hConstTr fun _ => rfl
   · rcases nq with nq | sq
@@ -1026,40 +939,33 @@ private theorem midBudget_step_expect_le (cap otCap : ℕ → ℕ) (κ : ℕ) (C
           | _ =>
             refine PMF.tsum_mul_le_of_support _ fun x _ => le_of_eq ?_
             refine slotBudget_eq_of_fields ?_ ?_ ?_ ?_ ?_ ?_ <;>
-              (simp only [updateTrackSenderStep, hph]; repeat (first | rfl | split))
+              (simp only [updateTrackSenderStep, hph]
+               repeat (first | rfl | split))
         · refine hConstTr fun x => ?_
           by_cases hSO : sender ∉ C ∧ otId < otCap κ
           · have hrNC : (1 - sender) ∉ C := fun h => hActive ⟨hSO.1, h, hSO.2⟩
             simp only [updateTrack, hSO.1, not_false_eq_true, hSO.2, and_self, ↓reduceIte]
-            rw [midBudget_set_eq hSO.2]
-            have hCur := midBudget_set_eq (C := C) (sim' := sim) (ideal' := ideal) (track := track)
-              (sender := sender) (otId := otId) hSO.2 (track sender otId)
-            rw [MidTrack.set_self_eq] at hCur; rw [hCur]
-            congr 1; simp [slotBudget, hSO.1, hrNC]
-          · simp only [updateTrack, hSO, ↓reduceIte]; rfl
+            exact hSetEq hSO.2 (by simp [slotBudget, hSO.1, hrNC])
+          · simp only [updateTrack, hSO, ↓reduceIte]
+            rfl
       | deliverCoinR sender otId bit =>
         refine hConstTr fun x => ?_
         by_cases hSO : sender ∉ C ∧ otId < otCap κ
         · simp only [updateTrack, hSO.1, not_false_eq_true, hSO.2, and_self, ↓reduceIte]
           cases sim.simSender sender otId <;> try rfl
-          dsimp only; split_ifs <;> first
-            | rfl
-            | (rw [midBudget_set_eq hSO.2]
-               have hCur := midBudget_set_eq (C := C) (sim' := sim) (ideal' := ideal)
-                 (track := track) (sender := sender) (otId := otId) hSO.2 (track sender otId)
-               rw [MidTrack.set_self_eq] at hCur; rw [hCur]; rfl)
-        · simp only [updateTrack, hSO, ↓reduceIte]; rfl
+          dsimp only
+          split_ifs <;> first | rfl | exact hSetEq hSO.2 rfl
+        · simp only [updateTrack, hSO, ↓reduceIte]
+          rfl
       | deliverD sender otId slotC =>
         refine hConstTr fun x => ?_
         by_cases hSO : sender ∉ C ∧ otId < otCap κ
         · simp only [updateTrack, hSO.1, not_false_eq_true, hSO.2, and_self, ↓reduceIte]
           cases sim.simSender sender otId <;> try rfl
           cases x.1.2.simSender sender otId <;> try rfl
-          rw [midBudget_set_eq hSO.2]
-          have hCur := midBudget_set_eq (C := C) (sim' := sim) (ideal' := ideal) (track := track)
-            (sender := sender) (otId := otId) hSO.2 (track sender otId)
-          rw [MidTrack.set_self_eq] at hCur; rw [hCur]; rfl
-        · simp only [updateTrack, hSO, ↓reduceIte]; rfl
+          exact hSetEq hSO.2 rfl
+        · simp only [updateTrack, hSO, ↓reduceIte]
+          rfl
       | recvStep sender otId =>
         by_cases hActive : sender ∈ C ∧ (1 - sender) ∉ C ∧ otId < otCap κ
         · rcases hActive with ⟨hs, hr, hot⟩
@@ -1096,12 +1002,9 @@ private theorem midBudget_step_expect_le (cap otCap : ℕ → ℕ) (κ : ℕ) (C
           by_cases hRO : (1 - sender) ∉ C ∧ otId < otCap κ
           · have hsNC : sender ∉ C := fun h => hActive ⟨h, hRO.1, hRO.2⟩
             simp only [updateTrack, hRO.1, not_false_eq_true, hRO.2, and_self, ↓reduceIte]
-            rw [midBudget_set_eq hRO.2]
-            have hCur := midBudget_set_eq (C := C) (sim' := sim) (ideal' := ideal) (track := track)
-              (sender := sender) (otId := otId) hRO.2 (track sender otId)
-            rw [MidTrack.set_self_eq] at hCur; rw [hCur]
-            congr 1; simp [slotBudget, hsNC, hRO.1]
-          · simp only [updateTrack, hRO, ↓reduceIte]; rfl
+            exact hSetEq hRO.2 (by simp [slotBudget, hsNC, hRO.1])
+          · simp only [updateTrack, hRO, ↓reduceIte]
+            rfl
       | recvFinish _ _ _ _ => exact hConstTr fun _ => rfl
     · exact hConstTr fun _ => rfl
 
@@ -1162,23 +1065,24 @@ private theorem one_le_midBudget_of_shouldEscape {C : Finset (Fin 2)} {otCap : �
     · simp [shouldEscape] at hEsc
 
 /-- **Hop 2 (`closeTo_mid_ideal_budget`):** for every static corruption set `C ⊆ Fin 2`, security
-parameter `κ`, and arbitrary environment program `prog`, `midMachine cap otCap κ C` is within
+parameter `κ`, and arbitrary environment program `prog`, `comOTMidMachine cap otCap κ C` is within
 `midBudget otCap κ C (MidState.init cap otCap κ)` statistical distance of the ideal execution
 `fComOT ∘ comOTSim`. -/
 private theorem closeTo_mid_ideal_budget {α : Type} (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (prog : ProbOracleComp
       (execSpec 2 ComOTInput ComOTOutput
         (RoutedNetQ 2 ComOTInput ComOTFullNetQ) (RoutedNetR ComOTOutput ComOTFullNetR)) α) :
-    CloseTo ((midMachine cap otCap κ C).run prog).eval
+    CloseTo ((comOTMidMachine cap otCap κ C).run prog).eval
       ((execMachine (fComOT cap otCap).toProtocol (comOTSim cap otCap) κ C).run prog).eval
       (midBudget otCap κ C (MidState.init cap otCap κ)) := by
-  refine Machine.closeTo_eval_run (midMachine cap otCap κ C)
+  refine Machine.closeTo_eval_run (comOTMidMachine cap otCap κ C)
     (execMachine (fComOT cap otCap).toProtocol (comOTSim cap otCap) κ C)
     (Hop2Rel C cap otCap κ) (midBudget otCap κ C)
     (midBudget otCap κ C (MidState.init cap otCap κ)) prog ?_ ?_
   · intro k₁ k₂ hk
-    have hInit1 : (midMachine cap otCap κ C).init.eval = PMF.pure (MidState.init cap otCap κ) := by
-      simp [midMachine, ProbComp.eval_pure]
+    have hInit1 : (comOTMidMachine cap otCap κ C).init.eval =
+        PMF.pure (MidState.init cap otCap κ) := by
+      simp [comOTMidMachine, ProbComp.eval_pure]
     have hInit2 : (execMachine (fComOT cap otCap).toProtocol (comOTSim cap otCap) κ C).init.eval =
         PMF.pure ({ simHCom := HComAndState.init (comOTExtCap cap otCap κ) },
           ComOTState.init (cap κ) (otCap κ)) := by
@@ -1196,16 +1100,16 @@ private theorem closeTo_mid_ideal_budget {α : Type} (cap otCap : ℕ → ℕ) (
       rcases q with ⟨i, x⟩ | nq
       · erw [closeEval_execMachine_ideal_inl]
         by_cases hi : i ∈ C
-        · simp only [midMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure]
+        · simp only [comOTMidMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure]
           erw [PMF.pure_bind, PMF.pure_bind]
           exact hk none (.good sim ideal track) (sim, ideal) ⟨rfl, rfl, hInv⟩
-        · simp only [midMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure, fComOT,
+        · simp only [comOTMidMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure, fComOT,
             ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, PMF.pure_bind]
           have hInv' : GoodInv C cap otCap κ sim (ideal.stepInput i x).2 track := by
             have hM := midInv_step cap otCap κ C (.inl (i, x)) (.good sim ideal track) hInv
               ((ideal.stepInput i x).1, .good sim (ideal.stepInput i x).2 track)
-              (by simp only [midMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure,
+              (by simp only [comOTMidMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure,
                     PMF.support_pure]; exact Set.mem_singleton _)
             exact hM
           exact hk _ (.good sim (ideal.stepInput i x).2 track) (sim, (ideal.stepInput i x).2)
@@ -1213,7 +1117,7 @@ private theorem closeTo_mid_ideal_budget {α : Type} (cap otCap : ℕ → ℕ) (
       · erw [closeEval_execMachine_ideal_inr]
         rw [idealNetOracle_fComOT]
         erw [PMF.bind_map]
-        have hMid : Machine.closeEval (((midMachine cap otCap κ C).handle (.inr nq)).run
+        have hMid : Machine.closeEval (((comOTMidMachine cap otCap κ C).handle (.inr nq)).run
             (.good sim ideal track)) =
             (ProbOracleComp.runWith (idealPureOracle C)
               (((comOTSim cap otCap κ C).handle nq).run sim) ideal).bind
@@ -1247,7 +1151,7 @@ private theorem closeTo_mid_ideal_budget {α : Type} (cap otCap : ℕ → ℕ) (
           erw [PMF.pure_bind]
           have hMem : (x.1.1, MidState.good x.1.2 x.2
               (updateTrack C (cap κ) (otCap κ) κ nq sim x.1.2 track)) ∈
-              (Machine.closeEval (((midMachine cap otCap κ C).handle (.inr nq)).run
+              (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle (.inr nq)).run
                 (.good sim ideal track))).support := by
             erw [hMid, PMF.mem_support_bind_iff]
             exact ⟨x, hx, by simp [hEsc]⟩
@@ -1255,12 +1159,12 @@ private theorem closeTo_mid_ideal_budget {α : Type} (cap otCap : ℕ → ℕ) (
           exact hk x.1.1 _ (x.1.2, x.2) ⟨rfl, rfl, hInv'⟩
 
 /-- **Hop 2 (`closeTo_mid_ideal`):** unconditional `3 * otCap κ * 2⁻¹ ^ κ` statistical closeness
-between `midMachine` and the ideal execution `fComOT ∘ comOTSim`. -/
+between `comOTMidMachine` and the ideal execution `fComOT ∘ comOTSim`. -/
 theorem closeTo_mid_ideal {α : Type} (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (prog : ProbOracleComp
       (execSpec 2 ComOTInput ComOTOutput
         (RoutedNetQ 2 ComOTInput ComOTFullNetQ) (RoutedNetR ComOTOutput ComOTFullNetR)) α) :
-    CloseTo ((midMachine cap otCap κ C).run prog).eval
+    CloseTo ((comOTMidMachine cap otCap κ C).run prog).eval
       ((execMachine (fComOT cap otCap).toProtocol (comOTSim cap otCap) κ C).run prog).eval
       (3 * (otCap κ : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ κ) :=
   (closeTo_mid_ideal_budget cap otCap κ C prog).mono (midBudget_init_le cap otCap κ C)

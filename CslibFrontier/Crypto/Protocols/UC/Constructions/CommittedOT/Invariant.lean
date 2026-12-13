@@ -20,7 +20,7 @@ import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.MidMachin
 # Shared Invariant `midInv` and Algebraic Soundness Consequences
 
 This internal proof-support module defines the inductive state invariant `midInv` of
-`midMachine cap otCap κ C` (`True` on `.escaped`, factored into `HComRel`, `FotRel`,
+`comOTMidMachine cap otCap κ C` (`True` on `.escaped`, factored into `HComRel`, `FotRel`,
 `SenderSlotInv`, `RecvSlotInv`, and `realOpenedXor` on `.good`), proves `midInv_init`, and
 derives the two core algebraic soundness theorems used by Hop 1 and Hop 2:
 
@@ -672,9 +672,9 @@ private structure GoodInv (C : Finset (Fin 2)) (cap otCap : ℕ → ℕ) (κ : �
     sim.simSenderAnn sender otId = none ∧ sim.simRecvAnn sender otId = none ∧
     ideal.otSlots sender otId = {} ∧ ∀ pIdx, sim.simSentCoinR sender otId pIdx = none
 
-/-- Inductive state invariant of `midMachine cap otCap κ C` (`True` on `.escaped`). -/
+/-- Inductive state invariant of `comOTMidMachine cap otCap κ C` (`True` on `.escaped`). -/
 def midInv (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (midMachine cap otCap κ C).State → Prop
+    (comOTMidMachine cap otCap κ C).State → Prop
   | .good sim ideal track => GoodInv C cap otCap κ sim ideal track
   | .escaped _ => True
 
@@ -1169,7 +1169,9 @@ private theorem recv_finish_goodBlock {C : Finset (Fin 2)} {cap otCap : ℕ → 
       have hne : ((!tr.rAudSide (pairIdx κ j k)) == tr.rAudSide (pairIdx κ j k)) = false := by
         cases tr.rAudSide (pairIdx κ j k) <;> rfl
       have hpOpen : pairIdx κ j k < tr.rOpenedDelta := hOpenDel ▸ hpLt
-      unfold effB; rw [hdec]; dsimp only
+      unfold effB
+      rw [hdec]
+      dsimp only
       simp only [hne, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hpOpen, beq_self_eq_true,
         Bool.and_true, decide_true, delta, hDelEq, u]
     have hslotSome := hSlotAll j hj u k hk
@@ -1183,29 +1185,40 @@ private theorem recv_finish_goodBlock {C : Finset (Fin 2)} {cap otCap : ℕ → 
       simp only [sideConsistent, Bool.and_eq_true, Bool.not_eq_true', sideDisagree,
         bne_eq_false_iff_eq] at hCons2
       obtain ⟨av, hav⟩ := Option.isSome_iff_exists.mp hslotSome
-      simp only [rBankS, realBank, hs, ↓reduceIte, hav]; congr 1
+      simp only [rBankS, realBank, hs, ↓reduceIte, hav]
+      congr 1
       have hdec := decodeRot_rotIdx (κ := κ) (j := j) hk (surv j k)
-      unfold effY; simp only [hs, ↓reduceIte, hBEq]
+      unfold effY
+      simp only [hs, ↓reduceIte, hBEq]
       rw [← hSurvEq,
         show rotIdx κ j k (surv j k) / 2 / privRep κ = j from congrArg RotCoord.block hdec,
         show rotIdx κ j k (surv j k) / 2 % privRep κ = k from congrArg RotCoord.idx hdec,
         show decide (rotIdx κ j k (surv j k) % 2 = 1) = surv j k from congrArg RotCoord.side hdec]
       cases hbr : delta j k ^^ u with
       | false =>
-        have hc0 := hCons2.1; rw [← hSurvEq] at hc0; rw [hbr] at hav
-        rw [hav, Option.getD_some] at hc0; exact hc0.symm
+        have hc0 := hCons2.1
+        rw [← hSurvEq] at hc0
+        rw [hbr] at hav
+        rw [hav, Option.getD_some] at hc0
+        exact hc0.symm
       | true =>
-        have hc1 := hCons2.2; rw [← hSurvEq] at hc1; rw [hbr] at hav
-        rw [hav, Option.getD_some] at hc1; exact hc1.symm
+        have hc1 := hCons2.2
+        rw [← hSurvEq] at hc1
+        rw [hbr] at hav
+        rw [hav, Option.getD_some] at hc1
+        exact hc1.symm
     · have haSlotGe : ¬(aSlot c κ otId j k (surv j k) (delta j k ^^ u) < c) := by
-        unfold aSlot a0Slot a1Slot otBase; split_ifs <;> omega
+        unfold aSlot a0Slot a1Slot otBase
+        split_ifs <;> omega
       simp only [rBankS, realBank, hs, ↓reduceIte, haSlotGe, hslotSome,
         effScratchBit_aSlot C c (otCap κ) κ sim ideal track τ sender hj hk]
-      simp only [effY, hs, ↓reduceIte]; rw [hSurvEq, hBEq]
+      simp only [effY, hs, ↓reduceIte]
+      rw [hSurvEq, hBEq]
   have hAlEq : (if u then tr.rAlign1 j else tr.rAlign0 j) = (aBlock u j ^^ aBlock u 0) := by
     by_cases hj0 : j = 0
     · subst hj0
-      dsimp only [tr]; simp only [hData.2.2.2.2.1, hData.2.2.2.2.2.1, ite_self]
+      dsimp only [tr]
+      simp only [hData.2.2.2.2.1, hData.2.2.2.2.2.1, ite_self]
       cases aBlock u 0 <;> rfl
     · obtain ⟨ha0, ha1⟩ := hData.2.2.2.2.2.2.1 j (by omega) (by simp [hph, SimRecvPhase.stage, hj])
       by_cases hs : sender ∈ C
@@ -1224,8 +1237,10 @@ private theorem recv_finish_goodBlock {C : Finset (Fin 2)} {cap otCap : ℕ → 
           have hb0 := honest_blockA_eq ideal hs hr (by unfold majWidth; omega)
             (fun k hk => ⟨(hM k hk).1, (hM k hk).2.2.1⟩)
             (hSlotAll 0 (by unfold majWidth; omega) br) τ
-          simp only [hj0, ↓reduceIte, hjAl] at hbj; simp only [↓reduceIte] at hb0
-          dsimp only [aBlock, rBankS]; rw [hbj, hb0, hvEq]
+          simp only [hj0, ↓reduceIte, hjAl] at hbj
+          simp only [↓reduceIte] at hb0
+          dsimp only [aBlock, rBankS]
+          rw [hbj, hb0, hvEq]
           cases (if br0 then tr.sAlign1 j else tr.sAlign0 j) <;>
             cases block0Val C κ sender otId sim ideal tr t br0 <;> rfl
         cases u

@@ -23,7 +23,7 @@ import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop1Party
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop1SubHCom
 
 /-!
-# Hop 1 (`comOTProtocol` ↔ `midMachine`): Dynamic `fot Bool` Subroutine & Non-Outer Intertwining
+# Hop 1 (`comOTProtocol` ↔ `comOTMidMachine`): Dynamic `fot Bool` Subroutine Intertwining
 
 Proves exact `0`-error single-step `midKernel` intertwining on dynamic `fot Bool` subroutine queries
 (slots `1` and `2`), and combines all non-outer cases into `midKernel_step_nonOuter`.
@@ -82,8 +82,8 @@ private theorem realOf_setFOT_corruptSend_eq {C : Finset (Fin 2)} {cap otCap : �
           (Function.update (real.fot dir) sid (some { rst with senderMsgs := some msgs })) } := by
   intro st st' real rst
   have hFOT_ne : ∀ d' sid', d' ≠ dir ∨ sid' ≠ sid →
-      (sim.setFOT dir sid st').simFOT d' sid' = sim.simFOT d' sid' := fun d' sid' hne => by
-    dsimp only [ComOTSimState.setFOT]; exact update₂_of_ne sim.simFOT dir d' sid sid' _ hne
+      (sim.setFOT dir sid st').simFOT d' sid' = sim.simFOT d' sid' := fun d' sid' hne =>
+    update₂_of_ne sim.simFOT dir d' sid sid' _ hne
   have hYEq : ∀ s ot r, (1 - s) ∉ C → ot < otCap κ →
       (∀ (h1 : s = dir) (h2 : ot = sid.otId),
         ((sim.simFOT dir ⟨ot, (decodeRot κ r).block, (decodeRot κ r).idx,
@@ -91,133 +91,124 @@ private theorem realOf_setFOT_corruptSend_eq {C : Finset (Fin 2)} {cap otCap : �
       effY C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot) (getSlotTape τ s ot) r =
         effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r := by
     intro s ot r _ _ hSome
-    unfold effY; dsimp only; split_ifs with hsC
+    unfold effY
+    dsimp only
+    split_ifs with hsC
     · by_cases hEq : s = dir ∧
           (⟨ot, (decodeRot κ r).block, (decodeRot κ r).idx, (decodeRot κ r).side⟩ : ComOTSid) = sid
-      · exfalso; rcases hEq with ⟨rfl, hSid⟩
-        have hot : ot = sid.otId := congrArg ComOTSid.otId hSid
-        have hS := hSome rfl hot; rw [hSid, hNone] at hS; cases hS
+      · exfalso
+        rcases hEq with ⟨rfl, hSid⟩
+        have hS := hSome rfl (congrArg ComOTSid.otId hSid)
+        simp [hSid, hNone] at hS
       · rw [hFOT_ne s _ (not_and_or.mp hEq)]
     · rfl
   have hZAll : ∀ s ot, (1 - s) ∉ C → ot < otCap κ →
       (∀ j < majWidth κ, ∀ k < privRep κ, ∀ side,
         ((sim.simFOT s ⟨ot, j, k, side⟩).getD {}).senderMsgs.isSome = true) →
       effZ C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot) (getSlotTape τ s ot) =
-        effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := by
-    intro s ot hr hot hAll
-    funext j; unfold effZ effBlockY; dsimp only
-    by_cases hj : j < majWidth κ
-    · simp only [hj, ↓reduceIte]; congr 1
-      refine xorRange_congr fun k hk => ?_
-      refine hYEq s ot _ hr hot fun h1 _ => ?_
-      subst h1; rw [decodeRot_rotIdx hk]
-      exact hAll j hj k hk _
-    · simp only [hj, ↓reduceIte]
-  have hWireAll : ∀ s ot, (1 - s) ∉ C → ot < otCap κ →
-      (∀ j < majWidth κ, ∀ k < privRep κ, ∀ side,
-        ((sim.simFOT s ⟨ot, j, k, side⟩).getD {}).senderMsgs.isSome = true) →
-      ∀ w, effWire C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
-          (getSlotTape τ s ot) w =
-        effWire C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) w :=
-    fun s ot hr hot hAll w => by unfold effWire; rw [hZAll s ot hr hot hAll]
+        effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := fun s ot hr hot hAll =>
+    funext fun j => by
+      unfold effZ effBlockY
+      dsimp only
+      by_cases hj : j < majWidth κ
+      · simp only [hj, ↓reduceIte]
+        congr 1
+        refine xorRange_congr fun k hk => hYEq s ot _ hr hot fun h1 _ => ?_
+        subst h1
+        rw [decodeRot_rotIdx hk]
+        exact hAll j hj k hk _
+      · simp only [hj, ↓reduceIte]
   dsimp only [real, rst, realOf]
   rw [RealFlatState.mk.injEq]
   refine ⟨?_, ?_, ?_⟩
   · rw [ComOTHybridState.mk.injEq]
     refine ⟨rfl, rfl, rfl, rfl, rfl, funext fun s => funext fun ot => ?_⟩
     have hSR : (sim.setFOT dir sid st').simRecv = sim.simRecv := rfl
-    unfold realRecvPhase; simp only [hSR]; by_cases hr : (1 - s) ∈ C
+    unfold realRecvPhase
+    simp only [hSR]
+    by_cases hr : (1 - s) ∈ C
     · simp [hr]
     · simp only [hr, ↓reduceIte]
       by_cases hot : ot < otCap κ
       · have hR := hInv.recvSlot s hr ot hot
         have hStAll : 3 ≤ (sim.simRecv s ot).stage → sim.simRecv s ot ≠ .aborted →
-            ∀ j < majWidth κ, ∀ k < privRep κ, ∀ side,
-              ((sim.simFOT s ⟨ot, j, k, side⟩).getD {}).senderMsgs.isSome = true :=
-          fun h3 hne j hj k hk side => by
-            refine (hR.afterRotRecv j hj k hk side (Or.inl ?_)).2.2
-            cases hph : sim.simRecv s ot with
-            | rotRecv _ _ => simp [hph, SimRecvPhase.stage] at h3
-            | _ => rw [hph] at h3 hne; exact ⟨h3, hne⟩
+            (∀ r < numRots κ, effY C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
+                (getSlotTape τ s ot) r =
+              effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r) ∧
+            ∀ w, effWire C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
+                (getSlotTape τ s ot) w =
+              effWire C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) w :=
+          fun h3 hne => by
+            have hAll : ∀ j < majWidth κ, ∀ k < privRep κ, ∀ side,
+                ((sim.simFOT s ⟨ot, j, k, side⟩).getD {}).senderMsgs.isSome = true :=
+              fun j hj k hk side => by
+                refine (hR.afterRotRecv j hj k hk side (Or.inl ?_)).2.2
+                cases hph : sim.simRecv s ot with
+                | rotRecv _ _ => simp [hph, SimRecvPhase.stage] at h3
+                | _ =>
+                  rw [hph] at h3 hne
+                  exact ⟨h3, hne⟩
+            refine ⟨fun r hrlt => hYEq s ot r hr hot fun h1 _ => ?_,
+              fun w => by unfold effWire; rw [hZAll s ot hr hot hAll]⟩
+            have hd := decodeRot_lt hrlt
+            exact h1 ▸ hAll _ hd.1 _ hd.2 _
+        have hEqD : ∀ d hu wc, 3 ≤ (sim.simRecv s ot).stage → sim.simRecv s ot ≠ .aborted →
+            realRecvData C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
+              (getSlotTape τ s ot) d (numRots κ) (numRots κ) hu wc =
+            realRecvData C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot)
+              d (numRots κ) (numRots κ) hu wc := fun d hu wc h3 hne => by
+          obtain ⟨hYAll, hW⟩ := hStAll h3 hne
+          unfold realRecvData
+          congr 1
+          · exact funext fun r => by split_ifs with h <;> [exact hYAll r h; rfl]
+          · exact funext fun w => by split_ifs with h <;> [exact hW w; rfl]
         cases hph : sim.simRecv s ot with
         | idle => cases (ideal.otSlots s ot).recvSub <;> rfl
-        | done _ _ _ | aborted => rfl
-        | rotChoose _ _ => rfl
+        | done _ _ _ | aborted | rotChoose _ _ => rfl
         | rotRecv d idx =>
           have hidx : idx < numRots κ := by simpa [hph] using hR.idxBounds
-          simp only [RecvOTPhase.rotRecv.injEq, and_true]; unfold realRecvData
+          simp only [RecvOTPhase.rotRecv.injEq, and_true]
+          unfold realRecvData
           simp only [RecvOTData.mk.injEq, Nat.not_lt_zero, Bool.false_eq_true, ↓reduceIte,
-            true_and, and_true]; funext r; split_ifs with hrlt
+            true_and, and_true]
+          funext r
+          split_ifs with hrlt
           · refine hYEq s ot r hr hot fun h1 _ => ?_
             have hd := decodeRot_lt (lt_trans hrlt hidx)
-            have hrot : rotIdx κ (decodeRot κ r).block (decodeRot κ r).idx
-                (decodeRot κ r).side = r := rotIdx_decodeRot κ r
+            have hrot := rotIdx_decodeRot κ r
             simpa [h1, hph, hrot] using
               (hR.afterRotRecv _ hd.1 _ hd.2 _ (Or.inl (by simpa [hph, hrot] using hrlt))).2.2
           · rfl
-        | waitCoinS d _ | coinSend d _ | auditStep d _ | stage1Init d | stage1Delta d _ =>
-          have hAll := hStAll (by simp [hph, SimRecvPhase.stage]) (by simp [hph])
-          have hYAll : ∀ r < numRots κ,
-              effY C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
-                (getSlotTape τ s ot) r =
-              effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r :=
-            fun r hrlt => hYEq s ot r hr hot fun h1 _ => by
-              have hd := decodeRot_lt hrlt; exact h1 ▸ hAll _ hd.1 _ hd.2 _
-          have hEqD : ∀ hu,
-              realRecvData C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
-                (getSlotTape τ s ot) d (numRots κ) (numRots κ) hu 0 =
-              realRecvData C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot)
-                d (numRots κ) (numRots κ) hu 0 := fun hu => by
-            unfold realRecvData; congr 1; funext r
-            split_ifs with h <;> [exact hYAll r h; rfl]
-          first | exact congrArg (fun x => RecvOTPhase.waitCoinS x _) (hEqD _)
-                | exact congrArg (fun x => RecvOTPhase.coinSend x _) (hEqD _)
-                | exact congrArg (fun x => RecvOTPhase.auditStep x _) (hEqD _)
-                | exact congrArg RecvOTPhase.stage1Init (hEqD _)
-                | exact congrArg (fun x => RecvOTPhase.stage1Delta x _) (hEqD _)
+        | waitCoinS d _ | coinSend d _ | auditStep d _ | stage1Init d | stage1Delta d _
         | stage2Z d _ | stage2Circ d _ | stage6OpenD d | stage6Finish d =>
-          have hAll := hStAll (by simp [hph, SimRecvPhase.stage]) (by simp [hph])
-          have hYAll : ∀ r < numRots κ,
-              effY C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
-                (getSlotTape τ s ot) r =
-              effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r :=
-            fun r hrlt => hYEq s ot r hr hot fun h1 _ => by
-              have hd := decodeRot_lt hrlt; exact h1 ▸ hAll _ hd.1 _ hd.2 _
-          have hW := hWireAll s ot hr hot hAll
-          have hEqD : ∀ wc,
-              realRecvData C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
-                (getSlotTape τ s ot) d (numRots κ) (numRots κ) true wc =
-              realRecvData C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot)
-                d (numRots κ) (numRots κ) true wc := fun wc => by
-            unfold realRecvData; congr 1
-            · funext r; split_ifs with h <;> [exact hYAll r h; rfl]
-            · funext w; split_ifs with h <;> [exact hW w; rfl]
-          first | exact congrArg (fun x => RecvOTPhase.stage2Z x _) (hEqD _)
-                | exact congrArg (fun x => RecvOTPhase.stage2Circ x _) (hEqD _)
-                | exact congrArg RecvOTPhase.stage6OpenD (hEqD _)
-                | exact congrArg RecvOTPhase.stage6Finish (hEqD _)
-      · have ho := hInv.outOfRangeIdle s ot (by omega); simp [ho.2.1, ho.2.2.2.2.1]
+          dsimp only
+          rw [hEqD d _ _ (by simp [hph, SimRecvPhase.stage]) (by simp [hph])]
+      · have ho := hInv.outOfRangeIdle s ot (by omega)
+        simp [ho.2.1, ho.2.2.2.2.1]
   · rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
     refine ⟨funext fun p => ?_, rfl⟩
-    unfold realBank; dsimp only [ComOTSimState.setFOT]; by_cases hpC : p ∈ C
-    · simp [hpC]
-    · simp only [hpC, ↓reduceIte, HComState.mk.injEq, true_and, and_true]
-      funext id; by_cases hid : id < cap κ
-      · simp [hid]
-      · simp only [hid, ↓reduceIte]
-        cases hBit : (sim.simHCom.hcom.bank p).bits id
-        · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-        · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-          have hlt := (hInv.bankRel p).simBitsLt id (by simp [hBit])
-          have hot := slotOTId_lt_of_lt (by omega) hlt
+    by_cases hpC : p ∈ C
+    · simp [realBank, hpC, ComOTSimState.setFOT]
+    · have hBits := realBank_bits_eq_of_scratch (sim₁ := sim) (sim₂ := sim.setFOT dir sid st') hpC
+        (fun _ _ => rfl) (fun _ _ => rfl) fun id hge hs => by
+          have hlt := (hInv.bankRel p).simBitsLt id hs
+          have hot := slotOTId_lt_of_lt hge hlt
           have hpos : 0 < comOTStride κ := by unfold comOTStride; omega
           have hoff : slotOff (cap κ) κ id < comOTStride κ := Nat.mod_lt _ hpos
           have hidEq : id = otBase (cap κ) κ (slotOTId (cap κ) κ id) + slotOff (cap κ) κ id := by
             unfold otBase slotOTId slotOff
             have hdm := Nat.div_add_mod (id - cap κ) (comOTStride κ)
-            rw [Nat.mul_comm] at hdm; omega
+            rw [Nat.mul_comm] at hdm
+            omega
           have hR := hInv.recvSlot (1 - p) (by rwa [fin2_sub_self]) (slotOTId (cap κ) κ id) hot
-          unfold effScratchBit effScratchOff; dsimp only
+          have hAllOf : 9 * numPairs κ < slotOff (cap κ) κ id →
+              ∀ j < majWidth κ, ∀ k < privRep κ, ∀ side,
+                ((sim.simFOT (1 - p) ⟨slotOTId (cap κ) κ id, j, k, side⟩).getD
+                  {}).senderMsgs.isSome = true := fun hgt =>
+            hR.recvScratchHasSender.2 ⟨slotOff (cap κ) κ id, by omega,
+              hoff, by rwa [fin2_sub_self, ← hidEq]⟩
+          unfold effScratchBit effScratchOff
+          dsimp only
           split_ifs with h1 h2 h3 h4 h5 h6
           · rfl
           · rfl
@@ -225,23 +216,25 @@ private theorem realOf_setFOT_corruptSend_eq {C : Finset (Fin 2)} {cap otCap : �
           · refine hYEq (1 - p) (slotOTId (cap κ) κ id) _ (by rwa [fin2_sub_self]) hot fun hDir _ =>
               ?_
             have hrlt : (slotOff (cap κ) κ id - 5 * numPairs κ) / 2 < numRots κ := by
-              unfold numRots; omega
+              unfold numRots
+              omega
             have hdec := decodeRot_lt hrlt
             have hyEq : ySlot (cap κ) κ (slotOTId (cap κ) κ id)
                 (decodeRot κ ((slotOff (cap κ) κ id - 5 * numPairs κ) / 2)).block
                 (decodeRot κ ((slotOff (cap κ) κ id - 5 * numPairs κ) / 2)).idx
                 (decodeRot κ ((slotOff (cap κ) κ id - 5 * numPairs κ) / 2)).side = id := by
-              unfold ySlot; rw [rotIdx_decodeRot]; omega
-            have hS := hR.recvScratchHasSender.1 _ hdec.1 _ hdec.2 _
-              (by rw [fin2_sub_self, hyEq, hBit]; rfl)
+              unfold ySlot
+              rw [rotIdx_decodeRot]
+              omega
+            have hS := hR.recvScratchHasSender.1 _ hdec.1 _ hdec.2 _ (by rwa [fin2_sub_self, hyEq])
             rwa [hDir] at hS
           · rfl
-          · have hAll := hR.recvScratchHasSender.2 ⟨slotOff (cap κ) κ id, by omega, hoff, by
-              rw [fin2_sub_self, ← hidEq, hBit]; rfl⟩
-            exact congrFun (hZAll (1 - p) _ (by rwa [fin2_sub_self]) hot hAll) _
-          · have hAll := hR.recvScratchHasSender.2 ⟨slotOff (cap κ) κ id, by omega, hoff, by
-              rw [fin2_sub_self, ← hidEq, hBit]; rfl⟩
-            exact hWireAll (1 - p) _ (by rwa [fin2_sub_self]) hot hAll _
+          · exact congrFun (hZAll (1 - p) _ (by rwa [fin2_sub_self]) hot (hAllOf (by omega))) _
+          · unfold effWire
+            rw [hZAll (1 - p) _ (by rwa [fin2_sub_self]) hot (hAllOf (by omega))]
+      unfold realBank
+      simp only [hpC, ↓reduceIte, ComOTSimState.setFOT, HComState.mk.injEq, true_and, and_true]
+      simpa only [realBank, hpC, ↓reduceIte, ComOTSimState.setFOT] using hBits
   · funext d' sid'
     by_cases hEq : d' = dir ∧ sid' = sid
     · rcases hEq with ⟨rfl, rfl⟩
@@ -254,19 +247,16 @@ private theorem realOf_setFOT_corruptSend_eq {C : Finset (Fin 2)} {cap otCap : �
       | some old =>
         simp only [Option.map_some, Option.getD_some, hdir, ↓reduceIte]
         split_ifs <;> simp
-    · have hne : d' ≠ dir ∨ sid' ≠ sid := not_and_or.mp hEq
+    · have hne := not_and_or.mp hEq
       have hUpd : Function.update (realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ) dir
           (Function.update (realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir) sid
             (some { rst with senderMsgs := some msgs }))
           d' sid' = realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ d' sid' :=
         update₂_of_ne _ dir d' sid sid' _ hne
       dsimp only [rst, real, realOf] at hUpd
-      have hA : ∀ s ot r b,
-          effA C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot) (getSlotTape τ s ot) r
-            b =
-            effA C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r b :=
-        fun _ _ => effA_congr rfl (fun _ => rfl) (fun _ _ => rfl) rfl
-      rw [hUpd]; unfold realFotEntry; rw [hFOT_ne d' sid' hne]; simp only [hA]
+      rw [hUpd]
+      exact realFotEntry_congr d' sid' (hFOT_ne d' sid' hne)
+        (fun _ _ => effA_congr rfl (fun _ => rfl) (fun _ _ => rfl) rfl) (fun _ _ _ => rfl)
 
 private theorem realOf_setFOT_sameMsgs_eq {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -282,65 +272,57 @@ private theorem realOf_setFOT_sameMsgs_eq {C : Finset (Fin 2)} {cap otCap : ℕ 
               sid)) } := by
   intro real
   have hFOT_ne : ∀ d' sid', d' ≠ dir ∨ sid' ≠ sid →
-      (sim.setFOT dir sid st').simFOT d' sid' = sim.simFOT d' sid' := fun d' sid' hne => by
-    dsimp only [ComOTSimState.setFOT]; exact update₂_of_ne sim.simFOT dir d' sid sid' _ hne
+      (sim.setFOT dir sid st').simFOT d' sid' = sim.simFOT d' sid' := fun d' sid' hne =>
+    update₂_of_ne sim.simFOT dir d' sid sid' _ hne
   have hSM_all : ∀ d' sid', d' ∈ C →
       (((sim.setFOT dir sid st').simFOT d' sid').getD {}).senderMsgs =
         ((sim.simFOT d' sid').getD {}).senderMsgs := fun d' sid' hd' => by
     by_cases hEq : d' = dir ∧ sid' = sid
     · rcases hEq with ⟨rfl, rfl⟩
-      simp only [ComOTSimState.setFOT, Function.update_self, Option.getD_some]; exact hSM hd'
+      simp only [ComOTSimState.setFOT, Function.update_self, Option.getD_some]
+      exact hSM hd'
     · rw [hFOT_ne d' sid' (not_and_or.mp hEq)]
-  have hY : ∀ s ot r, effY C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
-        (getSlotTape τ s ot) r =
-      effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r := fun s ot r => by
-    unfold effY; dsimp only; split_ifs with hsC
-    · rw [hSM_all s _ hsC]
-    · rfl
-  have hZ : ∀ s ot, effZ C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
-        (getSlotTape τ s ot) =
-      effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := fun s ot =>
-    funext fun j => by
-      unfold effZ effBlockY; dsimp only
-      by_cases hj : j < majWidth κ
-      · simp only [hj, ↓reduceIte]
-        rw [xorRange_congr fun k _ => hY s ot _]
-      · simp only [hj, ↓reduceIte]
+  have hYZ : ∀ s ot,
+      (∀ r, effY C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot)
+          (getSlotTape τ s ot) r =
+        effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r) ∧
+      effZ C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot) (getSlotTape τ s ot) =
+        effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := fun s ot =>
+    effYZ_congr (fun _ _ _ => rfl) (fun hsC j k side => hSM_all s ⟨ot, j, k, side⟩ hsC)
+      (fun _ => rfl) rfl
   dsimp only [real, realOf]
   rw [RealFlatState.mk.injEq]
   refine ⟨?_, ?_, ?_⟩
   · rw [ComOTHybridState.mk.injEq]
     refine ⟨rfl, rfl, rfl, rfl, rfl, funext fun s => funext fun ot => ?_⟩
     have hSR : (sim.setFOT dir sid st').simRecv = sim.simRecv := rfl
-    unfold realRecvPhase realRecvData effWire; simp only [hSR, hY, hZ]
+    unfold realRecvPhase realRecvData effWire
+    simp only [hSR, (hYZ s ot).1, (hYZ s ot).2]
   · rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
     refine ⟨funext fun p => ?_, rfl⟩
-    unfold realBank; dsimp only [ComOTSimState.setFOT]; by_cases hpC : p ∈ C
-    · simp [hpC]
-    · simp only [hpC, ↓reduceIte, HComState.mk.injEq, true_and, and_true]
-      funext id; by_cases hid : id < cap κ
-      · simp [hid]
-      · simp only [hid, ↓reduceIte]
-        cases (sim.simHCom.hcom.bank p).bits id
-        · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-        · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-          exact effScratchBit_congr hpC (fun _ _ _ _ => rfl) (fun sid' hs _ => hSM_all _ sid' hs)
+    by_cases hpC : p ∈ C
+    · simp [realBank, hpC, ComOTSimState.setFOT]
+    · have hBits := realBank_bits_eq_of_scratch (c := cap κ) (oc := otCap κ) (κ := κ)
+        (sim₁ := sim) (sim₂ := sim.setFOT dir sid st') (ideal₁ := ideal) (ideal₂ := ideal)
+        (track := track) (τ := τ) hpC (fun _ _ => rfl) (fun _ _ => rfl) fun _ _ _ =>
+          effScratchBit_congr hpC (fun _ _ _ _ => rfl) (fun sid' hs _ => hSM_all _ sid' hs)
             (fun _ => rfl) rfl
+      unfold realBank
+      simp only [hpC, ↓reduceIte, ComOTSimState.setFOT, HComState.mk.injEq, true_and, and_true]
+      simpa only [realBank, hpC, ↓reduceIte, ComOTSimState.setFOT] using hBits
   · funext d' sid'
     by_cases hEq : d' = dir ∧ sid' = sid
-    · rcases hEq with ⟨rfl, rfl⟩; simp
-    · have hne : d' ≠ dir ∨ sid' ≠ sid := not_and_or.mp hEq
+    · rcases hEq with ⟨rfl, rfl⟩
+      simp
+    · have hne := not_and_or.mp hEq
       have hUpd : Function.update (realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ) dir
           (Function.update (realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir) sid
             (realFotEntry C (cap κ) (otCap κ) κ (sim.setFOT dir sid st') ideal track τ dir sid))
           d' sid' = realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ d' sid' :=
         update₂_of_ne _ dir d' sid sid' _ hne
-      have hA : ∀ s ot r b,
-          effA C (cap κ) κ s ot (sim.setFOT dir sid st') ideal (track s ot) (getSlotTape τ s ot) r
-            b =
-            effA C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r b :=
-        fun _ _ => effA_congr rfl (fun _ => rfl) (fun _ _ => rfl) rfl
-      rw [hUpd]; unfold realFotEntry; rw [hFOT_ne d' sid' hne]; simp only [hA]
+      rw [hUpd]
+      exact realFotEntry_congr d' sid' (hFOT_ne d' sid' hne)
+        (fun _ _ => effA_congr rfl (fun _ => rfl) (fun _ _ => rfl) rfl) (fun _ _ _ => rfl)
 
 private theorem realFotEntry_setFOT_eq {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -358,8 +340,8 @@ private theorem realFotEntry_setFOT_eq {C : Finset (Fin 2)} {cap otCap : ℕ →
         aborted := st'.aborted } := by
   intro rst
   have hMapEq : ∀ {α β : Type} (o₁ o₂ : Option α) (f : β), o₁.isSome = o₂.isSome →
-      o₁.map (fun _ => f) = o₂.map (fun _ => f) := by
-    intro _ _ o₁ o₂ f h; cases o₁ <;> cases o₂ <;> simp at h ⊢
+      o₁.map (fun _ => f) = o₂.map (fun _ => f) := fun o₁ o₂ _ h => by
+    cases o₁ <;> cases o₂ <;> simp at h ⊢
   simp only [realFotEntry, ComOTSimState.setFOT, Function.update_self, Option.map_some,
     Option.some.injEq]
   by_cases hRng : (decide (sid.otId < otCap κ) && decide (sid.block < majWidth κ) &&
@@ -376,13 +358,13 @@ private theorem realFotEntry_setFOT_eq {C : Finset (Fin 2)} {cap otCap : ℕ →
         · simp only [hd, ↓reduceIte]
           cases hN : st'.senderMsgs
           · rfl
-          · have := hSM_h hd; rw [hN] at this; cases this
+          · exact absurd (hSM_h hd) (by simp [hN])
       · by_cases hr : (1 - dir) ∈ C
         · simp [hr]
         · simp only [hr, ↓reduceIte]
           cases hN : st'.receiverChoice
           · rfl
-          · have := hRC_h hr; rw [hN] at this; cases this
+          · exact absurd (hRC_h hr) (by simp [hN])
     | some old =>
       simp only [hOld, Option.getD_some] at hSM_c hSM_h hRC_h
       simp only [rst, realFotEntry, hOld, Option.map_some, Option.getD_some, hRng, ↓reduceIte,
@@ -390,14 +372,15 @@ private theorem realFotEntry_setFOT_eq {C : Finset (Fin 2)} {cap otCap : ℕ →
       refine ⟨?_, ?_⟩
       · by_cases hd : dir ∈ C
         · simp [hd, hSM_c hd]
-        · simp only [hd, ↓reduceIte]; exact hMapEq _ _ _ (hSM_h hd)
+        · simp only [hd, ↓reduceIte]
+          exact hMapEq _ _ _ (hSM_h hd)
       · by_cases hr : (1 - dir) ∈ C
         · simp [hr]
-        · simp only [hr, ↓reduceIte]; exact hMapEq _ _ _ (hRC_h hr)
-  · have hRngF : (decide (sid.otId < otCap κ) && decide (sid.block < majWidth κ) &&
-        decide (sid.idx < privRep κ)) = false := Bool.eq_false_iff.mpr hRng
-    have hOut : ¬(sid.otId < otCap κ ∧ sid.block < majWidth κ ∧ sid.idx < privRep κ) := by
-      intro ⟨h1, h2, h3⟩; apply hRng; simp [h1, h2, h3]
+        · simp only [hr, ↓reduceIte]
+          exact hMapEq _ _ _ (hRC_h hr)
+  · have hRngF := Bool.eq_false_iff.mpr hRng
+    have hOut : ¬(sid.otId < otCap κ ∧ sid.block < majWidth κ ∧ sid.idx < privRep κ) :=
+      fun ⟨h1, h2, h3⟩ => hRng (by simp [h1, h2, h3])
     simp only [hRngF, Bool.false_eq_true, ↓reduceIte]
     cases hOld : sim.simFOT dir sid with
     | none =>
@@ -411,13 +394,13 @@ private theorem realFotEntry_setFOT_eq {C : Finset (Fin 2)} {cap otCap : ℕ →
           · exact hSM_c hd
           · cases hN : sm
             · rfl
-            · have := hSM_h hd; simp [hN] at this
+            · exact absurd (hSM_h hd) (by simp [hN])
         · by_cases hr : (1 - dir) ∈ C
           · simp [hr]
           · simp only [hr, ↓reduceIte]
             cases hN : rc
             · rfl
-            · have := hRC_h hr; simp [hN] at this
+            · exact absurd (hRC_h hr) (by simp [hN])
     | some old =>
       simp only [hOld, Option.getD_some] at hSM_c hSM_h hRC_h
       cases st' with
@@ -545,6 +528,107 @@ private theorem midKernel_step_sub_fot_corruptQuery {C : Finset (Fin 2)} {cap ot
             decide (sid.idx < privRep κ)) = false := Bool.eq_false_iff.mpr hRng
         simp only [hRngF, Bool.false_eq_true, ↓reduceIte]
 
+private theorem isNone_eq_of_isSome_eq {α : Type} {o₁ o₂ : Option α}
+    (h : o₁.isSome = o₂.isSome) : o₁.isNone = o₂.isNone := by
+  cases o₁ <;> cases o₂ <;> simp_all
+
+private theorem realOf_fot_if_corrupt_rc {C : Finset (Fin 2)} {c oc κ : ℕ}
+    {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack} {τ : FullTape oc κ}
+    (dir : Fin 2) (sid : ComOTSid) :
+    let st := (sim.simFOT dir sid).getD {}
+    let rst := ((realOf C c oc κ sim ideal track τ).fot dir sid).getD {}
+    (if (1 - dir) ∈ C then st.receiverChoice else rst.receiverChoice) = rst.receiverChoice := by
+  dsimp only [realOf]
+  cases hOld : sim.simFOT dir sid with
+  | none =>
+    simp only [hOld, realFotEntry, Option.map_none, Option.getD_none]
+    split_ifs <;> rfl
+  | some old =>
+    simp only [hOld, realFotEntry, Option.map_some, Option.getD_some]
+    by_cases hR : (1 - dir) ∈ C
+    · simp only [hR, ↓reduceIte]
+      split_ifs <;> rfl
+    · simp [hR]
+
+private theorem realOf_setFOT_flags_eq {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
+    {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
+    (hInv : GoodInv C cap otCap κ sim ideal track) (dir : Fin 2) (sid : ComOTSid)
+    (st' : OTState Bool)
+    (hSM_c : dir ∈ C → st'.senderMsgs = ((sim.simFOT dir sid).getD {}).senderMsgs)
+    (hSM_h : dir ∉ C → st'.senderMsgs.isSome = ((sim.simFOT dir sid).getD {}).senderMsgs.isSome)
+    (hRC : st'.receiverChoice = ((sim.simFOT dir sid).getD {}).receiverChoice)
+    (τ : FullTape (otCap κ) κ) :
+    let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
+    let rst := (real.fot dir sid).getD {}
+    realOf C (cap κ) (otCap κ) κ (sim.setFOT dir sid st') ideal track τ =
+      { real with
+        fot := Function.update real.fot dir
+          (Function.update (real.fot dir) sid
+            (some { rst with delivered := st'.delivered, aborted := st'.aborted })) } := by
+  have hMeta := realOf_setFOT_meta_eq hInv dir sid st' hSM_c hSM_h (fun _ => congrArg _ hRC) τ
+  have hRC_eq := realOf_fot_if_corrupt_rc (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
+    (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid
+  simpa only [hRC, hRC_eq] using hMeta
+
+/-- Deterministic-step wrapper for `midKernel_step_sub_fot_dir` (reused across all non-lazy
+dynamic `fot` cases). -/
+private theorem midKernel_fot_det {cap otCap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {dir : Fin 2}
+    {sq : RoutedNetQ 2 (SubSessionInput ComOTSid (OTInput Bool))
+      (DynNetQ ComOTSid Unit (RoutedNetQ 2 (OTInput Bool) OTBackdoor))}
+    {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
+    (r : RoutedNetR (OTOutput Bool) (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply))
+    (sim' : ComOTSimState)
+    (hRun : ProbOracleComp.runWith (idealPureOracle C)
+        (simHandleFotSub C (otCap κ) κ dir sq sim) ideal = PMF.pure ((r, sim'), ideal))
+    (hPt : ∀ τ,
+      let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
+      let res := dynFotPureNet C dir sq (real.fot dir)
+      res.1 = r ∧ { real with fot := Function.update real.fot dir res.2 } =
+        realOf C (cap κ) (otCap κ) κ sim' ideal track τ) :
+    (PMF.uniformOfFintype (FullTape (otCap κ) κ)).bind (fun τ =>
+      let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
+      let res := dynFotPureNet C dir sq (real.fot dir)
+      PMF.pure (res.1, packReal cap otCap κ C
+        { real with fot := Function.update real.fot dir res.2 })) =
+    (ProbOracleComp.runWith (idealPureOracle C)
+        (simHandleFotSub C (otCap κ) κ dir sq sim) ideal).bind fun ((r, sim'), ideal') =>
+      (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ =>
+        (r, packReal cap otCap κ C (realOf C (cap κ) (otCap κ) κ sim' ideal' track τ)) := by
+  rw [hRun, PMF.pure_bind]
+  erw [PMF.bind_pure_comp]
+  congr 1
+  funext τ
+  obtain ⟨h1, h2⟩ := hPt τ
+  simp [h1, h2]
+
+/-- No-op `setFOT` wrapper for `midKernel_step_sub_fot_dir` (reused across all 9 keep branches). -/
+private theorem midKernel_fot_keep {cap otCap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {dir : Fin 2}
+    {sq : RoutedNetQ 2 (SubSessionInput ComOTSid (OTInput Bool))
+      (DynNetQ ComOTSid Unit (RoutedNetQ 2 (OTInput Bool) OTBackdoor))}
+    {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
+    (hInv : GoodInv C cap otCap κ sim ideal track) (sid : ComOTSid)
+    (r : RoutedNetR (OTOutput Bool) (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply))
+    (hRun : ProbOracleComp.runWith (idealPureOracle C)
+        (simHandleFotSub C (otCap κ) κ dir sq sim) ideal =
+      PMF.pure ((r, sim.setFOT dir sid ((sim.simFOT dir sid).getD {})), ideal))
+    (hPt : ∀ τ,
+      let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
+      dynFotPureNet C dir sq (real.fot dir) =
+        (r, Function.update (real.fot dir) sid (some ((real.fot dir sid).getD {})))) :
+    (PMF.uniformOfFintype (FullTape (otCap κ) κ)).bind (fun τ =>
+      let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
+      let res := dynFotPureNet C dir sq (real.fot dir)
+      PMF.pure (res.1, packReal cap otCap κ C
+        { real with fot := Function.update real.fot dir res.2 })) =
+    (ProbOracleComp.runWith (idealPureOracle C)
+        (simHandleFotSub C (otCap κ) κ dir sq sim) ideal).bind fun ((r, sim'), ideal') =>
+      (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ =>
+        (r, packReal cap otCap κ C (realOf C (cap κ) (otCap κ) κ sim' ideal' track τ)) :=
+  midKernel_fot_det r _ hRun fun τ => by
+    dsimp only
+    rw [hPt τ]
+    exact ⟨rfl, (realOf_setFOT_keep_eq hInv dir sid τ).symm⟩
+
 private theorem midKernel_step_sub_fot_dir (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (dir : Fin 2)
     (sq : RoutedNetQ 2 (SubSessionInput ComOTSid (OTInput Bool))
@@ -560,201 +644,119 @@ private theorem midKernel_step_sub_fot_dir (cap otCap : ℕ → ℕ) (κ : ℕ) 
         (simHandleFotSub C (otCap κ) κ dir sq sim) ideal).bind fun ((r, sim'), ideal') =>
       (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ =>
         (r, packReal cap otCap κ C (realOf C (cap κ) (otCap κ) κ sim' ideal' track τ)) := by
-  have hDet : ∀ (r : _) (sim' : ComOTSimState),
-      ProbOracleComp.runWith (idealPureOracle C)
-          (simHandleFotSub C (otCap κ) κ dir sq sim) ideal = PMF.pure ((r, sim'), ideal) →
-      (∀ τ,
-        let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
-        let res := dynFotPureNet C dir sq (real.fot dir)
-        res.1 = r ∧ { real with fot := Function.update real.fot dir res.2 } =
-          realOf C (cap κ) (otCap κ) κ sim' ideal track τ) →
-      (PMF.uniformOfFintype (FullTape (otCap κ) κ)).bind (fun τ =>
-        let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
-        let res := dynFotPureNet C dir sq (real.fot dir)
-        PMF.pure (res.1, packReal cap otCap κ C
-          { real with fot := Function.update real.fot dir res.2 })) =
-      (ProbOracleComp.runWith (idealPureOracle C)
-          (simHandleFotSub C (otCap κ) κ dir sq sim) ideal).bind fun ((r, sim'), ideal') =>
-        (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ =>
-          (r, packReal cap otCap κ C (realOf C (cap κ) (otCap κ) κ sim' ideal' track τ)) := by
-    intro r sim' hRun hPt
-    rw [hRun, PMF.pure_bind]; erw [PMF.bind_pure_comp]
-    congr 1; funext τ; obtain ⟨h1, h2⟩ := hPt τ; simp [h1, h2]
   rcases sq with ⟨i, x⟩ | ⟨⟩ | ⟨sid, subq⟩
-  · refine hDet (.inl none) sim (by simp [simHandleFotSub, ProbOracleComp.runWith_pure]) fun τ => ?_
-    simp [dynFotPureNet, dynPassPureNet]
-  · refine hDet (.inr (.inl ())) sim
-      (by simp [simHandleFotSub, ProbOracleComp.runWith_pure]) fun τ => ?_
-    simp [dynFotPureNet, dynPassPureNet]
+  · exact midKernel_fot_det (.inl none) sim
+      (by simp [simHandleFotSub, ProbOracleComp.runWith_pure]) fun _ => by
+        simp [dynFotPureNet, dynPassPureNet]
+  · exact midKernel_fot_det (.inr (.inl ())) sim
+      (by simp [simHandleFotSub, ProbOracleComp.runWith_pure]) fun _ => by
+        simp [dynFotPureNet, dynPassPureNet]
   · set st := (sim.simFOT dir sid).getD {}
+    have hM : ∀ τ,
+        let rst := ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD {}
+        rst.senderMsgs.isSome = st.senderMsgs.isSome ∧
+        rst.receiverChoice.isSome = st.receiverChoice.isSome ∧
+        rst.delivered = st.delivered ∧ rst.aborted = st.aborted ∧ rst.status = st.status :=
+      fun τ => realFotEntry_getD_meta dir sid
     rcases subq with ⟨i, x⟩ | bq
     · by_cases hi : i ∈ C
       · by_cases hid : i = dir
         · subst hid
           cases x with
           | send msgs =>
-            have hRN : ∀ τ,
-                (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot i sid).getD
-                  {}).senderMsgs.isNone = st.senderMsgs.isNone := fun τ => by
-              have hSM := (realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-                (sim := sim) (ideal := ideal) (track := track) (τ := τ) i sid).1
-              change ((realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ i sid).getD
-                {}).senderMsgs.isNone = st.senderMsgs.isNone
-              cases h1 : ((realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ i sid).getD
-                {}).senderMsgs <;>
-                cases h2 : st.senderMsgs <;> simp [st, h1, h2] at hSM ⊢
+            have hRN := fun τ => isNone_eq_of_isSome_eq (hM τ).1
             cases hn : st.senderMsgs.isNone with
             | true =>
-              have hNone : st.senderMsgs = none := Option.isNone_iff_eq_none.mp hn
-              refine hDet (.inr (.inr (.inl none)))
+              refine midKernel_fot_det (.inr (.inr (.inl none)))
                 (sim.setFOT i sid { st with senderMsgs := some msgs })
                 (by simp [simHandleFotSub, hi, dirFotStepInput, st, hn,
-                  ProbOracleComp.runWith_pure])
-                fun τ => ?_
-              have hEq := realOf_setFOT_corruptSend_eq hInv hi sid msgs hNone τ
-              exact ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput,
-                hRN τ, hn],
-                by simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput,
-                  hRN τ, hn] using hEq.symm⟩
+                  ProbOracleComp.runWith_pure]) fun τ =>
+                ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput,
+                  hRN τ, hn],
+                 by simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput,
+                   hRN τ, hn] using (realOf_setFOT_corruptSend_eq hInv hi sid msgs
+                     (Option.isNone_iff_eq_none.mp hn) τ).symm⟩
             | false =>
-              refine hDet (.inr (.inr (.inl none))) (sim.setFOT i sid st)
+              exact midKernel_fot_keep hInv sid (.inr (.inr (.inl none)))
                 (by simp [simHandleFotSub, hi, dirFotStepInput, st, hn,
-                  ProbOracleComp.runWith_pure])
-                fun τ => ?_
-              have hKeep := realOf_setFOT_keep_eq hInv i sid τ
-              exact ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput,
-                hRN τ, hn],
-                by simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput,
-                  hRN τ, hn] using hKeep.symm⟩
+                  ProbOracleComp.runWith_pure]) fun τ => by
+                    simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput,
+                      hRN τ, hn]
           | choose _ | query =>
-            refine hDet (.inr (.inr (.inl none))) (sim.setFOT i sid st)
-              (by simp [simHandleFotSub, hi, dirFotStepInput, st, ProbOracleComp.runWith_pure])
-              fun τ => ?_
-            have hKeep := realOf_setFOT_keep_eq hInv i sid τ
-            refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput],
-              ?_⟩
-            simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput] using
-              hKeep.symm
-        · have hiEq : i = 1 - dir := by fin_cases i <;> fin_cases dir <;> simp_all
-          have hCorR : (1 - dir) ∈ C := hiEq ▸ hi
+            exact midKernel_fot_keep hInv sid (.inr (.inr (.inl none)))
+              (by simp [simHandleFotSub, hi, dirFotStepInput, ProbOracleComp.runWith_pure])
+              fun _ => by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, dirFotStepInput]
+        · have hCorR : (1 - dir) ∈ C :=
+            (show i = 1 - dir by fin_cases i <;> fin_cases dir <;> simp_all) ▸ hi
           cases x with
           | choose b =>
-            let st' := if st.receiverChoice.isNone then { st with receiverChoice := some b } else st
-            refine hDet (.inr (.inr (.inl none))) (sim.setFOT dir sid st')
-              (by simp [simHandleFotSub, hi, hid, dirFotStepInput, st, st',
-                ProbOracleComp.runWith_pure]
-                  split_ifs <;> rfl)
-              fun τ => ?_
-            have hRC := (realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-              (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid).2.1
-            have hRN : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                {}).receiverChoice.isNone =
-                st.receiverChoice.isNone := by
-              change ((realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir sid).getD
-                {}).receiverChoice.isNone = _
-              cases h1 : ((realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir sid).getD
-                {}).receiverChoice <;>
-                cases h2 : st.receiverChoice <;> simp [st, h1, h2] at hRC ⊢
+            have hRN := fun τ => isNone_eq_of_isSome_eq (hM τ).2.1
             by_cases hrn : st.receiverChoice.isNone = true
-            · have hst' : st' = { st with receiverChoice := some b } := by simp [st', hrn]
-              have hMeta := realOf_setFOT_meta_eq hInv dir sid st'
-                (fun _ => by rw [hst']) (fun _ => by rw [hst']) (fun hNC => absurd hCorR hNC) τ
-              have hM := realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-                (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid
-              have hD : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                  {}).delivered =
-                  st.delivered := hM.2.2.1
-              have hA : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                  {}).aborted =
-                  st.aborted := hM.2.2.2.1
-              refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid,
-                dirFotStepInput]; split_ifs <;> rfl, ?_⟩
-              simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput,
-                hRN, hrn, hst', hCorR, hD, hA] using hMeta.symm
-            · have hrnF : st.receiverChoice.isNone = false := Bool.eq_false_iff.mpr hrn
-              have hst' : st' = st := by simp [st', hrnF]
-              have hKeep := realOf_setFOT_keep_eq hInv dir sid τ
-              refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid,
-                dirFotStepInput]; split_ifs <;> rfl, ?_⟩
-              simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput,
-                hRN, hrnF, hst'] using hKeep.symm
+            · refine midKernel_fot_det (.inr (.inr (.inl none)))
+                (sim.setFOT dir sid { st with receiverChoice := some b })
+                (by simp [simHandleFotSub, hi, hid, dirFotStepInput, st, hrn,
+                  ProbOracleComp.runWith_pure]) fun τ => ?_
+              have hMeta := realOf_setFOT_meta_eq hInv dir sid { st with receiverChoice := some b }
+                (fun _ => rfl) (fun _ => rfl) (fun hNC => absurd hCorR hNC) τ
+              exact ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid,
+                dirFotStepInput, hRN τ, hrn],
+                by simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput,
+                  hRN τ, hrn, hCorR, (hM τ).2.2.1, (hM τ).2.2.2.1] using hMeta.symm⟩
+            · have hrnF := Bool.eq_false_iff.mpr hrn
+              exact midKernel_fot_keep hInv sid (.inr (.inr (.inl none)))
+                (by simp [simHandleFotSub, hi, hid, dirFotStepInput, st, hrnF,
+                  ProbOracleComp.runWith_pure]) fun τ => by
+                    simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput,
+                      hRN τ, hrnF]
           | query =>
-            refine hDet (.inr (.inr (.inl st.receiverOutput))) (sim.setFOT dir sid st)
+            exact midKernel_fot_keep hInv sid (.inr (.inr (.inl st.receiverOutput)))
               (by simp [simHandleFotSub, hi, hid, dirFotStepInput, st, ProbOracleComp.runWith_pure])
-              fun τ => ?_
-            have hOut : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                {}).receiverOutput =
-                st.receiverOutput := midKernel_step_sub_fot_corruptQuery hInv dir hCorR sid τ
-            have hKeep := realOf_setFOT_keep_eq hInv dir sid τ
-            refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid,
-              dirFotStepInput, hOut], ?_⟩
-            simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput] using
-              hKeep.symm
+              fun τ => by
+                have hQ : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
+                    {}).receiverOutput = st.receiverOutput :=
+                  midKernel_step_sub_fot_corruptQuery hInv dir hCorR sid τ
+                simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput, hQ]
           | send _ =>
-            refine hDet (.inr (.inr (.inl none))) (sim.setFOT dir sid st)
-              (by simp [simHandleFotSub, hi, hid, dirFotStepInput, st, ProbOracleComp.runWith_pure])
-              fun τ => ?_
-            have hKeep := realOf_setFOT_keep_eq hInv dir sid τ
-            refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid,
-              dirFotStepInput], ?_⟩
-            simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput] using
-              hKeep.symm
-      · refine hDet (.inr (.inr (.inl none))) (sim.setFOT dir sid st)
-          (by simp [simHandleFotSub, hi, st, ProbOracleComp.runWith_pure]) fun τ => ?_
-        have hKeep := realOf_setFOT_keep_eq hInv dir sid τ
-        refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi], ?_⟩
-        simpa [dynFotPureNet, dynPassPureNet, routedPure_inl, hi] using hKeep.symm
+            exact midKernel_fot_keep hInv sid (.inr (.inr (.inl none)))
+              (by simp [simHandleFotSub, hi, hid, dirFotStepInput, ProbOracleComp.runWith_pure])
+              fun _ => by
+                simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi, hid, dirFotStepInput]
+      · exact midKernel_fot_keep hInv sid (.inr (.inr (.inl none)))
+          (by simp [simHandleFotSub, hi, ProbOracleComp.runWith_pure]) fun _ => by
+            simp [dynFotPureNet, dynPassPureNet, routedPure_inl, hi]
     · cases bq with
       | query =>
-        refine hDet (.inr (.inr (.inr (.status st.status)))) (sim.setFOT dir sid st)
-          (by simp [simHandleFotSub, fotStepBackdoor, st, ProbOracleComp.runWith_pure]) fun τ => ?_
-        have hSt : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD {}).status =
-            st.status := (realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-          (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid).2.2.2.2
-        have hKeep := realOf_setFOT_keep_eq hInv dir sid τ
-        refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor, hSt], ?_⟩
-        simpa [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor] using hKeep.symm
+        exact midKernel_fot_keep hInv sid (.inr (.inr (.inr (.status st.status))))
+          (by simp [simHandleFotSub, fotStepBackdoor, st, ProbOracleComp.runWith_pure]) fun τ => by
+            simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor, (hM τ).2.2.2.2]
       | abort =>
-        let st' := if !st.delivered then { st with aborted := true } else st
-        refine hDet (.inr (.inr (.inr .ack))) (sim.setFOT dir sid st')
-          (by simp [simHandleFotSub, fotStepBackdoor, st, st', ProbOracleComp.runWith_pure]
-              split_ifs <;> rfl) fun τ => ?_
-        have hM := realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-          (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid
-        have hDelR : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-            {}).delivered =
-            st.delivered := hM.2.2.1
         by_cases hDel : st.delivered = true
-        · have hst' : st' = st := by simp [st', hDel]
-          have hKeep := realOf_setFOT_keep_eq hInv dir sid τ
-          refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-                     split_ifs <;> rfl, ?_⟩
-          simpa [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor,
-            hDelR, hDel, hst'] using hKeep.symm
-        · have hDelF : st.delivered = false := Bool.eq_false_iff.mpr hDel
-          have hst' : st' = { st with aborted := true } := by simp [st', hDelF]
-          have hMeta := realOf_setFOT_meta_eq hInv dir sid st'
-            (fun _ => by rw [hst']) (fun _ => by rw [hst']) (fun _ => by rw [hst']) τ
-          have hRC : (if (1 - dir) ∈ C then st.receiverChoice else
-              (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                {}).receiverChoice) =
-              (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                {}).receiverChoice := by
-            dsimp only [realOf]
-            cases hOld : sim.simFOT dir sid with
-            | none =>
-              simp only [st, hOld, realFotEntry, Option.map_none, Option.getD_none]
-              split_ifs <;> rfl
-            | some old =>
-              simp only [st, hOld, realFotEntry, Option.map_some, Option.getD_some]
-              by_cases hR : (1 - dir) ∈ C
-              · simp [hR]; split_ifs <;> rfl
-              · simp [hR]
-          refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-                     split_ifs <;> rfl, ?_⟩
-          simpa [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor,
-            hDelR, hDelF, hst', hRC] using hMeta.symm
+        · exact midKernel_fot_keep hInv sid (.inr (.inr (.inr .ack)))
+            (by simp [simHandleFotSub, fotStepBackdoor, st, hDel, ProbOracleComp.runWith_pure])
+            fun τ => by
+              simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor,
+                (hM τ).2.2.1, hDel]
+        · have hDelF := Bool.eq_false_iff.mpr hDel
+          refine midKernel_fot_det (.inr (.inr (.inr .ack)))
+            (sim.setFOT dir sid { st with aborted := true })
+            (by simp [simHandleFotSub, fotStepBackdoor, st, hDelF, ProbOracleComp.runWith_pure])
+            fun τ =>
+              ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor,
+                (hM τ).2.2.1, hDelF],
+               by simpa [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor,
+                 (hM τ).2.2.1, hDelF] using (realOf_setFOT_flags_eq hInv dir sid
+                   { st with aborted := true } (fun _ => rfl) (fun _ => rfl) rfl τ).symm⟩
       | deliver =>
+        have hDelStep : ∀ τ,
+            let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
+            let rst := (real.fot dir sid).getD {}
+            dynFotPureNet C dir (.inr (.sub sid (.inr .deliver))) (real.fot dir) =
+              (.inr (.inr (.inr .ack)), Function.update (real.fot dir) sid
+                (some (if st.senderMsgs.isSome && st.receiverChoice.isSome && !st.aborted then
+                  { rst with delivered := true } else rst))) := fun τ => by
+          dsimp only [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
+          rw [(hM τ).1, (hM τ).2.1, (hM τ).2.2.2.1]
+          split_ifs <;> rfl
         by_cases hReady : (st.senderMsgs.isSome && st.receiverChoice.isSome && !st.aborted) = true
         · by_cases hLazy : (!st.delivered && decide (dir ∉ C) && decide ((1 - dir) ∈ C) &&
               decide (sid.otId < otCap κ) && decide (sid.block < majWidth κ) &&
@@ -769,190 +771,78 @@ private theorem midKernel_step_sub_fot_dir (cap otCap : ℕ → ℕ) (κ : ℕ) 
             cases hAB : sim.simABits dir sid.otId rIdx β with
             | some v =>
               let st' := { st with senderMsgs := some (msgs.setBranch β v), delivered := true }
-              refine hDet (.inr (.inr (.inr .ack))) (sim.setFOT dir sid st') (by
-                simp [simHandleFotSub, st, hMsgs, hβ, hAbF, hDelF, hdir, hCorR, hot, hj, hk,
-                  ensureABit, rIdx, hAB, st', ProbOracleComp.runWith_pure]) fun τ => ?_
-              have hM := realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-                (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid
-              have hMeta := realOf_setFOT_meta_eq hInv dir sid st'
-                (fun hC => absurd hC hdir) (fun _ => by simp [st',
-                  ← show st = (sim.simFOT dir sid).getD {} from rfl, hMsgs])
-                (fun hNC => absurd hCorR hNC) τ
-              have hRC : st.receiverChoice =
-                  (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                    {}).receiverChoice := by
-                change st.receiverChoice =
-                  ((realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir sid).getD
-                    {}).receiverChoice
-                cases hOld : sim.simFOT dir sid with
-                | none => simp [st, hOld] at hMsgs
-                | some old =>
-                  simp only [st, hOld, Option.getD_some, realFotEntry, Option.map_some, hCorR,
-                    hot, hj, hk, decide_true, Bool.and_self, ↓reduceIte]
-              have hRC2 : (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                  {}).receiverChoice =
-                  some β := hRC.symm.trans hβ
-              have hFot : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid =
-                  realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir sid := rfl
-              refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-                         split_ifs <;> rfl, ?_⟩
-              dsimp only [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-              rw [hFot, hM.1, hM.2.1, hM.2.2.2.1]
-              simpa [st, hMsgs, hβ, hAbF, st', hCorR, hRC2, ← hFot] using hMeta.symm
+              refine midKernel_fot_det (.inr (.inr (.inr .ack))) (sim.setFOT dir sid st')
+                (by simp [simHandleFotSub, st, hMsgs, hβ, hAbF, hDelF, hdir, hCorR, hot, hj, hk,
+                  ensureABit, rIdx, hAB, st', ProbOracleComp.runWith_pure]) fun τ =>
+                ⟨by rw [hDelStep τ], by
+                  have hD := realOf_setFOT_flags_eq hInv dir sid st' (fun hC => absurd hC hdir)
+                    (fun _ => by simpa [st', st] using hSMs.symm) rfl τ
+                  simpa [hDelStep τ, st', hMsgs, hβ, hAbF, (hM τ).2.2.2.1] using hD.symm⟩
             | none =>
               have hRun : ProbOracleComp.runWith (idealPureOracle C)
                   (simHandleFotSub C (otCap κ) κ dir (.inr (.sub sid (.inr .deliver))) sim) ideal =
                   unifBool.eval.map fun v =>
-                    let s1 := sim.setABit dir sid.otId rIdx β v
-                    let st' : OTState Bool :=
-                      { st with senderMsgs := some (msgs.setBranch β v), delivered := true }
-                    ((.inr (.inr (.inr .ack)), s1.setFOT dir sid st'), ideal) := by
-                have hhd : decide (dir ∉ C) = true := decide_eq_true hdir
+                    ((.inr (.inr (.inr .ack)), (sim.setABit dir sid.otId rIdx β v).setFOT dir sid
+                      { st with senderMsgs := some (msgs.setBranch β v), delivered := true }),
+                      ideal) := by
                 simp only [simHandleFotSub, st, hMsgs, Option.isSome_some, hβ, hAbF, Bool.not_false,
-                  Bool.and_self, ↓reduceIte, hDelF, hhd, hCorR, hot, hj, hk, decide_true,
-                  ensureABit, rIdx, hAB]
+                  Bool.and_self, ↓reduceIte, hDelF, decide_eq_true hdir, hCorR, hot, hj, hk,
+                  decide_true, ensureABit, rIdx, hAB]
                 rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample_bind]
                 simp only [ProbOracleComp.runWith_pure]
-                erw [PMF.bind_pure_comp, PMF.map_comp]; rfl
+                erw [PMF.bind_pure_comp, PMF.map_comp]
+                rfl
               rw [hRun, PMF.bind_map]
               simp only [Function.comp_def]
               let L := lensA (oc := otCap κ) (κ := κ) dir ⟨sid.otId, hot⟩ ⟨rIdx, hrIdx⟩ β
-              have hPt : ∀ v (τ : FullTape (otCap κ) κ),
-                  let s1 := sim.setABit dir sid.otId rIdx β v
-                  let st' := { st with senderMsgs := some (msgs.setBranch β v), delivered := true }
-                  let realL := realOf C (cap κ) (otCap κ) κ sim ideal track (L.set τ v)
-                  let rstL := (realL.fot dir sid).getD {}
-                  realOf C (cap κ) (otCap κ) κ (s1.setFOT dir sid st') ideal track τ =
-                    { realL with
-                      fot := Function.update realL.fot dir
-                        (Function.update (realL.fot dir) sid
-                          (some { rstL with delivered := true })) } := by
-                intro v τ s1 st' realL rstL
-                have hInv1 := goodInv_fotSub_setABit hInv hdir hCorR hot hj hk hSMs hβ hAB v
-                have hMeta := realOf_setFOT_meta_eq hInv1 dir sid st'
-                  (fun hC => absurd hC hdir)
-                  (fun _ => by
-                    simp only [st', ComOTSimState.setABit, Option.isSome_some]
-                    exact hSMs.symm)
-                  (fun hNC => absurd hCorR hNC) τ
-                have hSetAB := realOf_setABit_eq (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-                  (ideal := ideal) (track := track) (τ := τ) (v := v) hot hrIdx hAB
-                have hM1 := realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-                  (sim := s1) (ideal := ideal) (track := track) (τ := τ) dir sid
-                have hRC1 : st.receiverChoice =
-                    ((realFotEntry C (cap κ) (otCap κ) κ s1 ideal track τ dir sid).getD
-                      {}).receiverChoice := by
-                  cases hOld : sim.simFOT dir sid with
-                  | none => simp [st, hOld] at hMsgs
-                  | some old =>
-                    simp only [st, s1, ComOTSimState.setABit, hOld, Option.getD_some, realFotEntry,
-                      Option.map_some, hCorR, hot, hj, hk, decide_true, Bool.and_self, ↓reduceIte]
-                have hAb1 : st.aborted = rstL.aborted := by
-                  have hFotAB := congrFun (congrFun (congrArg RealFlatState.fot hSetAB) dir) sid
-                  dsimp only [rstL]; rw [← hFotAB]; exact hM1.2.2.2.1.symm
-                have hRC2 : st.receiverChoice = rstL.receiverChoice := by
-                  have hFotAB := congrFun (congrFun (congrArg RealFlatState.fot hSetAB) dir) sid
-                  dsimp only [rstL]; rw [← hFotAB]; exact hRC1
-                dsimp only [realL, rstL] at hMeta hSetAB hAb1 hRC2 ⊢
-                rw [hSetAB] at hMeta
-                simpa [st', hCorR, hRC2, hAb1] using hMeta
-              have hRhs : (unifBool.eval.bind fun v =>
-                  (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ =>
-                    ((.inr (.inr (.inr .ack)) : RoutedNetR (OTOutput Bool)
-                        (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)),
-                      packReal cap otCap κ C (realOf C (cap κ) (otCap κ) κ
-                        ((sim.setABit dir sid.otId rIdx β v).setFOT dir sid
-                          { st with senderMsgs := some (msgs.setBranch β v), delivered := true })
-                        ideal track τ))) =
-                  (unifBool.eval.bind fun v =>
-                    (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ =>
-                      let realL := realOf C (cap κ) (otCap κ) κ sim ideal track (L.set τ v)
-                      let rstL := (realL.fot dir sid).getD {}
-                      ((.inr (.inr (.inr .ack)) : RoutedNetR (OTOutput Bool)
-                          (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)),
-                        packReal cap otCap κ C
-                          { realL with
-                            fot := Function.update realL.fot dir
-                              (Function.update (realL.fot dir) sid
-                                (some { rstL with delivered := true })) })) := by
-                congr 1; funext v; congr 1; funext τ; rw [hPt v τ]
-              rw [hRhs]
               let F : FullTape (otCap κ) κ → _ := fun τ =>
                 let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
                 let rst := (real.fot dir sid).getD {}
                 ((.inr (.inr (.inr .ack)) : RoutedNetR (OTOutput Bool)
                     (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)),
-                  packReal cap otCap κ C
-                    { real with
-                      fot := Function.update real.fot dir
-                        (Function.update (real.fot dir) sid
-                          (some { rst with delivered := true })) })
-              have hLHS : (PMF.uniformOfFintype (FullTape (otCap κ) κ)).bind (fun τ =>
-                  let real := realOf C (cap κ) (otCap κ) κ sim ideal track τ
-                  let res := dynFotPureNet C dir (.inr (.sub sid (.inr .deliver))) (real.fot dir)
-                  PMF.pure (res.1, packReal cap otCap κ C
-                    { real with fot := Function.update real.fot dir res.2 })) =
-                  (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map F := by
-                rw [← PMF.bind_pure_comp]; congr 1; funext τ
-                have hM := realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-                  (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid
-                have hFot : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid =
-                    realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir sid := rfl
-                dsimp only [Function.comp_apply, F, dynFotPureNet, dynPassPureNet, routedPure_inr,
-                  fotStepBackdoor]
-                rw [hFot, hM.1, hM.2.1, hM.2.2.2.1]
-                simp [st, hMsgs, hβ, hAbF, ← hFot]
-              rw [hLHS, ← L.uniform_bind_eager F]
+                  packReal cap otCap κ C { real with
+                    fot := Function.update real.fot dir
+                      (Function.update (real.fot dir) sid (some { rst with delivered := true })) })
+              have hPt : ∀ v τ,
+                  ((.inr (.inr (.inr .ack)) : RoutedNetR (OTOutput Bool)
+                      (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)),
+                    packReal cap otCap κ C (realOf C (cap κ) (otCap κ) κ
+                      ((sim.setABit dir sid.otId rIdx β v).setFOT dir sid
+                        { st with senderMsgs := some (msgs.setBranch β v), delivered := true })
+                      ideal track τ)) = F (L.set τ v) := fun v τ => by
+                have hD := realOf_setFOT_flags_eq
+                  (goodInv_fotSub_setABit hInv hdir hCorR hot hj hk hSMs hβ hAB v) dir sid
+                  { st with senderMsgs := some (msgs.setBranch β v), delivered := true }
+                  (fun hC => absurd hC hdir)
+                  (fun _ => by simpa [ComOTSimState.setABit] using hSMs.symm) rfl τ
+                rw [realOf_setABit_eq hot hrIdx hAB] at hD
+                simpa only [F, L, rIdx, (hM (L.set τ v)).2.2.2.1] using
+                  congrArg (Prod.mk _) (congrArg (packReal cap otCap κ C) hD)
+              rw [show (PMF.uniformOfFintype (FullTape (otCap κ) κ)).bind _ =
+                  (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map F by
+                rw [← PMF.bind_pure_comp]
+                exact congrArg _ (funext fun τ => by simp [F, hDelStep τ, hMsgs, hβ, hAbF]),
+                show (unifBool.eval.bind fun v =>
+                  (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ => _) =
+                  unifBool.eval.bind fun v =>
+                    (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ => F (L.set τ v) by
+                exact congrArg (PMF.bind unifBool.eval) (funext fun v =>
+                  congrArg (fun f => PMF.map f _) (funext fun τ => hPt v τ)),
+                ← L.uniform_bind_eager F]
               pmf_swap
-          · have hLazyF : (!st.delivered && decide (dir ∉ C) && decide ((1 - dir) ∈ C) &&
-                decide (sid.otId < otCap κ) && decide (sid.block < majWidth κ) &&
-                decide (sid.idx < privRep κ)) = false := Bool.eq_false_iff.mpr hLazy
-            let st' := { st with delivered := true }
-            refine hDet (.inr (.inr (.inr .ack))) (sim.setFOT dir sid st')
+          · have hLazyF := Bool.eq_false_iff.mpr hLazy
+            refine midKernel_fot_det (.inr (.inr (.inr .ack)))
+              (sim.setFOT dir sid { st with delivered := true })
               (by simp only [simHandleFotSub, st, hReady, ↓reduceIte, hLazyF, Bool.false_eq_true,
-                    st', ProbOracleComp.runWith_pure])
-              fun τ => ?_
-            have hM := realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-              (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid
-            have hMeta := realOf_setFOT_meta_eq hInv dir sid st'
-              (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) τ
-            have hRC : (if (1 - dir) ∈ C then st.receiverChoice else
-                (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                  {}).receiverChoice) =
-                (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid).getD
-                  {}).receiverChoice := by
-              dsimp only [realOf]
-              cases hOld : sim.simFOT dir sid with
-              | none =>
-                simp only [st, hOld, realFotEntry, Option.map_none, Option.getD_none]
-                split_ifs <;> rfl
-              | some old =>
-                simp only [st, hOld, realFotEntry, Option.map_some, Option.getD_some]
-                by_cases hR : (1 - dir) ∈ C
-                · simp [hR]; split_ifs <;> rfl
-                · simp [hR]
-            have hFot : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid =
-                realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir sid := rfl
-            refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-                       split_ifs <;> rfl, ?_⟩
-            dsimp only [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-            rw [hFot, hM.1, hM.2.1, hM.2.2.2.1, hReady]
-            simpa [st', hRC, ← hFot] using hMeta.symm
-        · have hReadyF : (st.senderMsgs.isSome && st.receiverChoice.isSome && !st.aborted) =
-            false :=
-            Bool.eq_false_iff.mpr hReady
-          refine hDet (.inr (.inr (.inr .ack))) (sim.setFOT dir sid st)
-            (by simp [simHandleFotSub, st, hReadyF, ProbOracleComp.runWith_pure]) fun τ => ?_
-          have hM := realFotEntry_getD_meta (C := C) (c := cap κ) (oc := otCap κ) (κ := κ)
-            (sim := sim) (ideal := ideal) (track := track) (τ := τ) dir sid
-          have hFot : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot dir sid =
-              realFotEntry C (cap κ) (otCap κ) κ sim ideal track τ dir sid := rfl
-          have hKeep := realOf_setFOT_keep_eq hInv dir sid τ
-          refine ⟨by simp [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-                     split_ifs <;> rfl, ?_⟩
-          dsimp only [dynFotPureNet, dynPassPureNet, routedPure_inr, fotStepBackdoor]
-          rw [hFot, hM.1, hM.2.1, hM.2.2.2.1, hReadyF]
-          simpa [← hFot] using hKeep.symm
+                ProbOracleComp.runWith_pure]) fun τ =>
+              ⟨by rw [hDelStep τ], by
+                have hD := realOf_setFOT_flags_eq hInv dir sid { st with delivered := true }
+                  (fun _ => rfl) (fun _ => rfl) rfl τ
+                simpa [hDelStep τ, hReady, (hM τ).2.2.2.1] using hD.symm⟩
+        · have hReadyF := Bool.eq_false_iff.mpr hReady
+          exact midKernel_fot_keep hInv sid (.inr (.inr (.inr .ack)))
+            (by simp [simHandleFotSub, st, hReadyF, ProbOracleComp.runWith_pure]) fun τ => by
+              simpa [hReadyF] using hDelStep τ
 
 private theorem midKernel_step_sub_fot_slot (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (j : Fin 3) (dir : Fin 2)
@@ -975,7 +865,7 @@ private theorem midKernel_step_sub_fot_slot (cap otCap : ℕ → ℕ) (κ : ℕ)
     (midKernel cap otCap κ C (.good sim ideal track)).bind
         (fun s₁ => Machine.closeEval (((corruptRouter C
           (comOTProtocol cap otCap κ C)).handle (.inr (.inr (.sub j sq)))).run s₁)) =
-      (Machine.closeEval (((midMachine cap otCap κ C).handle (.inr (.inr (.sub j sq)))).run
+      (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle (.inr (.inr (.sub j sq)))).run
           (.good sim ideal track))).bind
         (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) := by
   rw [midKernel_bind_midHandle_inr]
@@ -1006,7 +896,7 @@ private theorem midKernel_step_sub_fot (cap otCap : ℕ → ℕ) (κ : ℕ) (C :
     (midKernel cap otCap κ C (.good sim ideal track)).bind
         (fun s₁ => Machine.closeEval (((corruptRouter C
           (comOTProtocol cap otCap κ C)).handle (.inr (.inr (.sub j sq)))).run s₁)) =
-      (Machine.closeEval (((midMachine cap otCap κ C).handle (.inr (.inr (.sub j sq)))).run
+      (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle (.inr (.inr (.sub j sq)))).run
           (.good sim ideal track))).bind
         (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) := by
   fin_cases j
@@ -1024,11 +914,11 @@ dynamic `fot Bool` subroutine queries). -/
 theorem midKernel_step_nonOuter (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × ComOTInput) ⊕ RoutedNetQ 2 ComOTInput ComOTFullNetQ)
     (hq : ∀ nq, q ≠ .inr (.inr (.outer nq)))
-    (s : (midMachine cap otCap κ C).State) (hs : midInv cap otCap κ C s) :
+    (s : (comOTMidMachine cap otCap κ C).State) (hs : midInv cap otCap κ C s) :
     (midKernel cap otCap κ C s).bind
         (fun s₁ => Machine.closeEval (((corruptRouter C
           (comOTProtocol cap otCap κ C)).handle q).run s₁)) =
-      (Machine.closeEval (((midMachine cap otCap κ C).handle q).run s)).bind
+      (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle q).run s)).bind
         (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) := by
   cases s with
   | escaped real => exact midKernel_bind_midHandle_escaped cap otCap κ C q real

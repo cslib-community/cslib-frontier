@@ -48,30 +48,43 @@ private theorem bankRel_partyInput_commit {C : Finset (Fin 2)} {c oc κ : ℕ} {
   have hEq : ideal'.hcomAnd.hcom.bank i = b' := by simp [ideal']
   have hExt : ∀ j, ((ideal.hcomAnd.hcom.bank i).bits j).isSome = true →
       (ideal'.hcomAnd.hcom.bank i).bits j = (ideal.hcomAnd.hcom.bank i).bits j := fun j hj => by
-    rw [hEq]; exact Function.update_of_ne (fun h => by subst h; simp [hNone] at hj) _ _
+    rw [hEq]
+    exact Function.update_of_ne (fun h => by subst h; simp [hNone] at hj) _ _
   refine
     { simCap := hbI.simCap, idealCap := by rw [hEq]; exact hbI.idealCap
-      abortedEq := by rw [hEq]; exact hbI.abortedEq
-      comDelUser := fun j hj => by rw [hEq]; exact hbI.comDelUser j hj
-      openDelUser := fun l hl => by rw [hEq]; exact hbI.openDelUser l hl
+      abortedEq := by simpa only [hEq] using hbI.abortedEq
+      comDelUser := fun j hj => by simpa only [hEq] using hbI.comDelUser j hj
+      openDelUser := fun l hl => by simpa only [hEq] using hbI.openDelUser l hl
       simBitsLt := hbI.simBitsLt
       idealBitsLt := fun j hj => by
-        rw [hEq] at hj; dsimp only [b'] at hj
+        rw [hEq] at hj
+        dsimp only [b'] at hj
         by_cases hji : j = id
-        · subst hji; exact hid
-        · rw [Function.update_of_ne hji] at hj; exact hbI.idealBitsLt j hj
+        · subst hji
+          exact hid
+        · rw [Function.update_of_ne hji] at hj
+          exact hbI.idealBitsLt j hj
       comDelBits := hbI.comDelBits, openDelOpened := hbI.openDelOpened
       idealComDelBits := fun j hj => by
-        rw [hEq] at hj; have h1 := hbI.idealComDelBits j hj; rw [hExt j h1]; exact h1
-      idealOpenDelOpened := fun l hl => by rw [hEq] at hl ⊢; exact hbI.idealOpenDelOpened l hl
+        rw [hEq] at hj
+        have h1 := hbI.idealComDelBits j hj
+        rw [hExt j h1]
+        exact h1
+      idealOpenDelOpened := fun l hl => by
+        rw [hEq] at hl ⊢
+        exact hbI.idealOpenDelOpened l hl
       idealOpenedXor := realOpenedXor_of_bits_ext hbI.idealOpenedXor hExt
         (fun l v h => Or.inl (by rw [hEq] at h; exact h))
       corruptBits := fun hC => absurd hC hi, corruptOpened := fun hC => absurd hC hi
       corruptOpenedXor := fun hC => absurd hC hi, corruptAndHolds := fun hC => absurd hC hi
       corruptAndUser := fun hC => absurd hC hi
       honestBitsSub := fun _ j hj hSome => by
-        have h1 := hbI.honestBitsSub hi j hj hSome; rw [hExt j h1]; exact h1
-      honestOpenedSub := fun _ l v hl hv => by rw [hEq]; exact hbI.honestOpenedSub hi l v hl hv
+        have h1 := hbI.honestBitsSub hi j hj hSome
+        rw [hExt j h1]
+        exact h1
+      honestOpenedSub := fun _ l v hl hv => by
+        rw [hEq]
+        exact hbI.honestOpenedSub hi l v hl hv
       honestAndUser := hbI.honestAndUser
       honestScratchBits := hbI.honestScratchBits }
 
@@ -142,33 +155,47 @@ private theorem bankRel_partyInput_openLin {C : Finset (Fin 2)} {c oc κ : ℕ} 
   have hEq : ideal'.hcomAnd.hcom.bank i = b' := by simp [ideal']
   refine
     { simCap := hbI.simCap, idealCap := by rw [hEq]; exact hbI.idealCap
-      abortedEq := by rw [hEq]; exact hbI.abortedEq
-      comDelUser := fun j hj => by rw [hEq]; exact hbI.comDelUser j hj
-      openDelUser := fun l hl => by rw [hEq]; exact hbI.openDelUser l hl
+      abortedEq := by simpa only [hEq] using hbI.abortedEq
+      comDelUser := fun j hj => by simpa only [hEq] using hbI.comDelUser j hj
+      openDelUser := fun l hl => by simpa only [hEq] using hbI.openDelUser l hl
       simBitsLt := hbI.simBitsLt
-      idealBitsLt := fun j hj => by rw [hEq] at hj; exact hbI.idealBitsLt j hj
+      idealBitsLt := fun j hj => by
+        rw [hEq] at hj
+        exact hbI.idealBitsLt j hj
       comDelBits := hbI.comDelBits, openDelOpened := hbI.openDelOpened
-      idealComDelBits := fun j hj => by rw [hEq] at hj ⊢; exact hbI.idealComDelBits j hj
+      idealComDelBits := fun j hj => by
+        rw [hEq] at hj ⊢
+        exact hbI.idealComDelBits j hj
       idealOpenDelOpened := fun l hl => by
-        rw [hEq] at hl ⊢; dsimp only [b'] at hl ⊢
+        rw [hEq] at hl ⊢
+        dsimp only [b'] at hl ⊢
         by_cases hli : l = ids
-        · subst hli; simp
-        · rw [Function.update_of_ne hli]; exact hbI.idealOpenDelOpened l hl
+        · subst hli
+          simp
+        · rw [Function.update_of_ne hli]
+          exact hbI.idealOpenDelOpened l hl
       idealOpenedXor := fun l v hv => by
-        rw [hEq] at hv ⊢; dsimp only [b'] at hv ⊢
+        rw [hEq] at hv ⊢
+        dsimp only [b'] at hv ⊢
         by_cases hli : l = ids
-        · subst hli; simp only [Function.update_self, Option.some.injEq] at hv
-          subst hv; exact ⟨hall, rfl⟩
-        · rw [Function.update_of_ne hli] at hv; exact hbI.idealOpenedXor l v hv
+        · subst hli
+          simp only [Function.update_self, Option.some.injEq] at hv
+          subst hv
+          exact ⟨hall, rfl⟩
+        · rw [Function.update_of_ne hli] at hv
+          exact hbI.idealOpenedXor l v hv
       corruptBits := fun hC => absurd hC hi, corruptOpened := fun hC => absurd hC hi
       corruptOpenedXor := fun hC => absurd hC hi, corruptAndHolds := fun hC => absurd hC hi
       corruptAndUser := fun hC => absurd hC hi
-      honestBitsSub := fun _ j hj h => by rw [hEq]; exact hbI.honestBitsSub hi j hj h
+      honestBitsSub := fun _ j hj h => by simpa only [hEq] using hbI.honestBitsSub hi j hj h
       honestOpenedSub := fun _ l v hl hv => by
-        rw [hEq]; dsimp only [b']
+        rw [hEq]
+        dsimp only [b']
         by_cases hli : l = ids
-        · subst hli; simp [(hbI.idealOpenedXor l v (hbI.honestOpenedSub hi l v hl hv)).2]
-        · rw [Function.update_of_ne hli]; exact hbI.honestOpenedSub hi l v hl hv
+        · subst hli
+          simp [(hbI.idealOpenedXor l v (hbI.honestOpenedSub hi l v hl hv)).2]
+        · rw [Function.update_of_ne hli]
+          exact hbI.honestOpenedSub hi l v hl hv
       honestAndUser := hbI.honestAndUser, honestScratchBits := hbI.honestScratchBits }
 
 private theorem goodInv_partyInput_openLin {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
@@ -284,27 +311,37 @@ private theorem senderSlotInv_partyInput_comOTSend {C : Finset (Fin 2)} {c oc κ
   have hAnnNone : sim.simSenderAnn i otId = none := by
     cases ha : sim.simSenderAnn i otId
     · rfl
-    · have := (hS0.annMatch _ ha).1; rw [hSubNone] at this; cases this
+    · have := (hS0.annMatch _ ha).1
+      rw [hSubNone] at this
+      cases this
   have hIdle0 : sim.simSender i otId = .idle := hS0.idleIff.mpr hAnnNone
   have hDelF : (ideal.otSlots i otId).senderDelivered = false := by
     cases hd : (ideal.otSlots i otId).senderDelivered
     · rfl
-    · exfalso; have := hS0.delHasSub hd; simp [hSubNone] at this
+    · exfalso
+      have := hS0.delHasSub hd
+      simp [hSubNone] at this
   refine
     { annMatch := fun _ h => by rw [hAnnNone] at h; cases h
       idealSubValid := fun sub h => by
         simp only [ideal', ComOTState.setOT, Function.update_self, Option.some.injEq] at h
-        subst h; exact ⟨hs0, hs1, hsOut, hb0, hb1⟩
-      idleIff := hS0.idleIff, dataSub := fun _ h => by rw [hIdle0] at h; cases h
+        subst h
+        exact ⟨hs0, hs1, hsOut, hb0, hb1⟩
+      idleIff := hS0.idleIff, dataSub := fun _ h => by
+        rw [hIdle0] at h
+        cases h
       doneIff := fun _ _ => by simp [hIdle0, ideal', ComOTState.setOT, hDelF]
       delHasSub := fun h => by simp [ideal', ComOTState.setOT, hDelF] at h
       abortedIff := by
-        simp only [ideal', ComOTState.setOT, Function.update_self]; exact hS0.abortedIff
+        simp only [ideal', ComOTState.setOT, Function.update_self]
+        exact hS0.abortedIff
       notBothDoneAborted := fun h => by simp [ideal', ComOTState.setOT, hDelF] at h
       idxBounds := hS0.idxBounds, sOpenedCoinEq := hS0.sOpenedCoinEq
       sOpenedAlignEq := hS0.sOpenedAlignEq, sOpenedEEq := hS0.sOpenedEEq
       sAlignZero := hS0.sAlignZero, trackDataMatch := hS0.trackDataMatch
-      waitFinalMatch := fun _ _ _ _ h => by rw [hIdle0] at h; cases h
+      waitFinalMatch := fun _ _ _ _ h => by
+        rw [hIdle0] at h
+        cases h
       noEscapeRecv := hS0.noEscapeRecv, afterWaitRecvRot := hS0.afterWaitRecvRot
       rFailedAnyWitness := hS0.rFailedAnyWitness
       corruptRecvDeltaOpened := hS0.corruptRecvDeltaOpened, pivotValid := hS0.pivotValid
@@ -318,12 +355,15 @@ private theorem senderSlotInv_partyInput_comOTSend {C : Finset (Fin 2)} {c oc κ
         exact hS0.corruptRecvNoEarlySub hC hSt
       honestAudOpened := hS0.honestAudOpened, honestCSOpenDom := hS0.honestCSOpenDom
       honestCRSync := hS0.honestCRSync, noEarlyEOpen := hS0.noEarlyEOpen
-      honestEOpened := fun _ _ _ _ h => by rw [hIdle0] at h; cases h
+      honestEOpened := fun _ _ _ _ h => by
+        rw [hIdle0] at h
+        cases h
       honestAlignOpenDom := hS0.honestAlignOpenDom
       honestEOpenDom := fun hNC surv0 delta0 br sl hsl v hv => by
         obtain ⟨hE, _⟩ := hS0.honestEOpenDom hNC surv0 delta0 br sl hsl v hv
         have hEF : (track i otId).sOpenedE = false := by simpa [hIdle0] using hS0.sOpenedEEq
-        rw [hEF] at hE; cases hE }
+        rw [hEF] at hE
+        cases hE }
 
 private theorem goodInv_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -360,19 +400,24 @@ private theorem goodInv_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : �
               (fun _ _ _ _ h => h) (fun hC hPast => corruptRecv_uSlot_isSome hInv hs' hC hot1 hPast)
         recvSlot := fun s' hr1 ot1 hot1 => by
           by_cases hEq : s' = i ∧ ot1 = otId
-          · rcases hEq with ⟨rfl, rfl⟩; have hR0 := hInv.recvSlot s' hr1 ot1 hot1
+          · rcases hEq with ⟨rfl, rfl⟩
+            have hR0 := hInv.recvSlot s' hr1 ot1 hot1
             have hRDelF : (ideal.otSlots s' ot1).recvDelivered = false := by
               cases hd : (ideal.otSlots s' ot1).recvDelivered
               · rfl
-              · exfalso; have := (hR0.delHasSub hd).1; simp [hSubNone] at this
+              · exfalso
+                have := (hR0.delHasSub hd).1
+                simp [hSubNone] at this
             exact { hR0 with
               annMatch := fun sub h => by
-                simp only [ComOTState.setOT, Function.update_self]; exact hR0.annMatch sub h
+                simp only [ComOTState.setOT, Function.update_self]
+                exact hR0.annMatch sub h
               idealSubValid := fun sub h => by
                 simp only [ComOTState.setOT, Function.update_self] at h
                 exact hR0.idealSubValid sub h
               dataSub := fun d h => by
-                simp only [ComOTState.setOT, Function.update_self]; exact hR0.dataSub d h
+                simp only [ComOTState.setOT, Function.update_self]
+                exact hR0.dataSub d h
               doneIff := fun s0 s1' sl => by
                 have h0 := hR0.doneIff s0 s1' sl
                 simp only [ComOTState.setOT, Function.update_self, hRDelF, Bool.false_eq_true,
@@ -382,9 +427,11 @@ private theorem goodInv_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : �
                 simp only [ComOTState.setOT, Function.update_self]
                 exact hR0.doneHasOut s0 s1' sl h
               delHasSub := fun h => by
-                simp only [ComOTState.setOT, Function.update_self, hRDelF] at h; cases h
+                simp only [ComOTState.setOT, Function.update_self, hRDelF] at h
+                cases h
               abortedIff := by
-                simp only [ComOTState.setOT, Function.update_self]; exact hR0.abortedIff
+                simp only [ComOTState.setOT, Function.update_self]
+                exact hR0.abortedIff
               notBothDoneAborted := by
                 simp only [ComOTState.setOT, Function.update_self]
                 exact hR0.notBothDoneAborted
@@ -394,8 +441,11 @@ private theorem goodInv_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : �
               (fun _ _ _ ho => ho) (fun _ _ => rfl) (fun _ _ hy => hy)
         corruptSenderIdle := hInv.corruptSenderIdle, corruptRecvIdle := hInv.corruptRecvIdle
         outOfRangeIdle := fun s' ot1 hge => by
-          have ho := hInv.outOfRangeIdle s' ot1 hge; rw [hOTNe _ _ (Or.inr (by omega))]; exact ho }
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; exact hInv
+          have ho := hInv.outOfRangeIdle s' ot1 hge
+          rw [hOTNe _ _ (Or.inr (by omega))]
+          exact ho }
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+    exact hInv
 
 private theorem recvSlotInv_partyInput_comOTRecv {C : Finset (Fin 2)} {c oc κ : ℕ} {i : Fin 2}
     {otId slotC slotOut : ℕ} {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -410,23 +460,33 @@ private theorem recvSlotInv_partyInput_comOTRecv {C : Finset (Fin 2)} {c oc κ :
   have hAnnNone : sim.simRecvAnn (1 - i) otId = none := by
     cases ha : sim.simRecvAnn (1 - i) otId
     · rfl
-    · have := (hR0.annMatch _ ha).1; rw [hSubNone] at this; cases this
+    · have := (hR0.annMatch _ ha).1
+      rw [hSubNone] at this
+      cases this
   have hIdle0 : sim.simRecv (1 - i) otId = .idle := hR0.idleIff.mpr hAnnNone
   have hDelF : (ideal.otSlots (1 - i) otId).recvDelivered = false := by
     cases hd : (ideal.otSlots (1 - i) otId).recvDelivered
     · rfl
-    · exfalso; have := hR0.delHasSub hd; simp [hSubNone] at this
+    · exfalso
+      have := hR0.delHasSub hd
+      simp [hSubNone] at this
   refine
     { annMatch := fun _ h => by rw [hAnnNone] at h; cases h
       idealSubValid := fun sub h => by
         simp only [ideal', ComOTState.setOT, Function.update_self, Option.some.injEq] at h
-        subst h; exact ⟨hsC, hsOut, by rw [fin2_sub_self]; exact hbC⟩
-      idleIff := hR0.idleIff, dataSub := fun _ h => by rw [hIdle0] at h; cases h
+        subst h
+        exact ⟨hsC, hsOut, by rw [fin2_sub_self]; exact hbC⟩
+      idleIff := hR0.idleIff, dataSub := fun _ h => by
+        rw [hIdle0] at h
+        cases h
       doneIff := fun _ _ _ => by simp [hIdle0, ideal', ComOTState.setOT, hDelF]
-      doneHasOut := fun _ _ _ h => by rw [hIdle0] at h; cases h
+      doneHasOut := fun _ _ _ h => by
+        rw [hIdle0] at h
+        cases h
       delHasSub := fun h => by simp [ideal', ComOTState.setOT, hDelF] at h
       abortedIff := by
-        simp only [ideal', ComOTState.setOT, Function.update_self]; exact hR0.abortedIff
+        simp only [ideal', ComOTState.setOT, Function.update_self]
+        exact hR0.abortedIff
       notBothDoneAborted := fun h => by simp [ideal', ComOTState.setOT, hDelF] at h
       idxBounds := hR0.idxBounds, rCoinSentEq := hR0.rCoinSentEq, rAuditedEq := hR0.rAuditedEq
       rOpenedDeltaEq := hR0.rOpenedDeltaEq, rOpenedDEq := hR0.rOpenedDEq
@@ -472,32 +532,40 @@ private theorem goodInv_partyInput_comOTRecv {C : Finset (Fin 2)} {cap otCap : �
         fotRel := hInv.fotRel
         senderSlot := fun s1 hs1 ot1 hot1 => by
           by_cases hEq : s1 = 1 - i ∧ ot1 = otId
-          · rcases hEq with ⟨rfl, rfl⟩; have hS0 := hInv.senderSlot (1 - i) hs1 ot1 hot1
+          · rcases hEq with ⟨rfl, rfl⟩
+            have hS0 := hInv.senderSlot (1 - i) hs1 ot1 hot1
             have hSDelF : (ideal.otSlots (1 - i) ot1).senderDelivered = false := by
               cases hd : (ideal.otSlots (1 - i) ot1).senderDelivered
               · rfl
-              · exfalso; have := (hS0.delHasSub hd).2; simp [hSubNone] at this
+              · exfalso
+                have := (hS0.delHasSub hd).2
+                simp [hSubNone] at this
             have hNotWF : ∀ d sl e0 e1, sim.simSender (1 - i) ot1 ≠ .waitFinal d sl e0 e1 :=
               fun d sl e0 e1 hwf => by
                 have := ((hS0.waitFinalMatch d sl e0 e1 hwf).2.2.2.2 hni).1
-                rw [hSubNone] at this; cases this
+                rw [hSubNone] at this
+                cases this
             exact { hS0 with
               annMatch := fun sub h => by
-                simp only [ComOTState.setOT, Function.update_self]; exact hS0.annMatch sub h
+                simp only [ComOTState.setOT, Function.update_self]
+                exact hS0.annMatch sub h
               idealSubValid := fun sub h => by
                 simp only [ComOTState.setOT, Function.update_self] at h
                 exact hS0.idealSubValid sub h
               dataSub := fun d h => by
-                simp only [ComOTState.setOT, Function.update_self]; exact hS0.dataSub d h
+                simp only [ComOTState.setOT, Function.update_self]
+                exact hS0.dataSub d h
               doneIff := fun sc sl => by
                 have h0 := hS0.doneIff sc sl
                 simp only [ComOTState.setOT, Function.update_self, hSDelF, Bool.false_eq_true,
                   false_and, iff_false] at h0 ⊢
                 exact h0
               delHasSub := fun h => by
-                simp only [ComOTState.setOT, Function.update_self, hSDelF] at h; cases h
+                simp only [ComOTState.setOT, Function.update_self, hSDelF] at h
+                cases h
               abortedIff := by
-                simp only [ComOTState.setOT, Function.update_self]; exact hS0.abortedIff
+                simp only [ComOTState.setOT, Function.update_self]
+                exact hS0.abortedIff
               notBothDoneAborted := by
                 simp only [ComOTState.setOT, Function.update_self]
                 exact hS0.notBothDoneAborted
@@ -519,15 +587,18 @@ private theorem goodInv_partyInput_comOTRecv {C : Finset (Fin 2)} {cap otCap : �
               (fun _ _ _ ho => ho) (fun _ _ => rfl) (fun _ _ hy => hy)
         corruptSenderIdle := hInv.corruptSenderIdle, corruptRecvIdle := hInv.corruptRecvIdle
         outOfRangeIdle := fun s1 ot1 hge => by
-          have ho := hInv.outOfRangeIdle s1 ot1 hge; rw [hOTNe _ _ (Or.inr (by omega))]; exact ho }
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; exact hInv
+          have ho := hInv.outOfRangeIdle s1 ot1 hge
+          rw [hOTNe _ _ (Or.inr (by omega))]
+          exact ho }
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+    exact hInv
 
 /-- `midInv` is preserved under honest party-port inputs `.inl (i, x)`. -/
 theorem midInv_step_inl (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2) (x : ComOTInput) (s : (midMachine cap otCap κ C).State)
+    (i : Fin 2) (x : ComOTInput) (s : (comOTMidMachine cap otCap κ C).State)
     (hs : midInv cap otCap κ C s)
-    (y : Option ComOTOutput × (midMachine cap otCap κ C).State)
-    (hy : y ∈ (Machine.closeEval (((midMachine cap otCap κ C).handle
+    (y : Option ComOTOutput × (comOTMidMachine cap otCap κ C).State)
+    (hy : y ∈ (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
       (.inl (i, x))).run s)).support) :
     midInv cap otCap κ C y.2 := by
   cases s with

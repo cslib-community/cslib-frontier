@@ -21,7 +21,7 @@ import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Invariant
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
-# Hop 1 (`comOTProtocol` ↔ `midMachine`): Shared `realOf` and Sync Frame Lemmas
+# Hop 1 (`comOTProtocol` ↔ `comOTMidMachine`): Shared `realOf` and Sync Frame Lemmas
 
 This internal proof-support module provides the foundational `realOf` extensionality, congruence,
 simulator-sync (`simSyncCommit`, `simSyncOpen`, `simSyncAnd`, `simSyncOT`), and `setABit` tape
@@ -76,17 +76,125 @@ private theorem realOf_ext {C : Finset (Fin 2)} {c oc κ : ℕ}
   unfold realOf
   congr 1
   · congr 1
-    · funext p id; by_cases hp : p ∈ C
+    · funext p id
+      by_cases hp : p ∈ C
       · simp [hp]
       · by_cases hid : id < c <;> simp [hp, hid, hPB p hp]
-    · funext s ot; by_cases hs : s ∈ C <;> simp [hs, hSAnn]
-    · funext s ot; by_cases hr : (1 - s) ∈ C <;> simp [hr, hRAnn]
-    · funext s ot; exact hSPh s ot
-    · funext s ot; exact hRPh s ot
+    · funext s ot
+      by_cases hs : s ∈ C <;> simp [hs, hSAnn]
+    · funext s ot
+      by_cases hr : (1 - s) ∈ C <;> simp [hr, hRAnn]
+    · exact funext fun s => funext fun ot => hSPh s ot
+    · exact funext fun s => funext fun ot => hRPh s ot
   · congr 1
-    · congr 1; funext p; exact hBank p
-    · funext p idD; exact hAnd p idD
-  · funext dir sid; exact hFot dir sid
+    · congr 1
+      exact funext hBank
+    · exact funext fun p => funext fun idD => hAnd p idD
+  · exact funext fun dir => funext fun sid => hFot dir sid
+
+/-- Shared congruence helper for `effY` and `effZ` (used across `Hop1Base` and `Hop1Party`). -/
+private theorem effYZ_congr {C : Finset (Fin 2)} {c κ : ℕ} {s : Fin 2} {ot : ℕ}
+    {sim₁ sim₂ : ComOTSimState} {ideal₁ ideal₂ : ComOTState} {tr : SlotTrack} {t₁ t₂ : SlotTape κ}
+    (hA : s ∉ C → ∀ r b, effA C c κ s ot sim₂ ideal₂ tr t₂ r b =
+      effA C c κ s ot sim₁ ideal₁ tr t₁ r b)
+    (hFOT : s ∈ C → ∀ j k side,
+      ((sim₂.simFOT s ⟨ot, j, k, side⟩).getD {}).senderMsgs =
+        ((sim₁.simFOT s ⟨ot, j, k, side⟩).getD {}).senderMsgs)
+    (hB : ∀ r, effB C κ s ot ideal₂ tr t₂ r = effB C κ s ot ideal₁ tr t₁ r)
+    (hU : effU s ot ideal₂ tr t₂ = effU s ot ideal₁ tr t₁) :
+    (∀ r, effY C c κ s ot sim₂ ideal₂ tr t₂ r = effY C c κ s ot sim₁ ideal₁ tr t₁ r) ∧
+    effZ C c κ s ot sim₂ ideal₂ tr t₂ = effZ C c κ s ot sim₁ ideal₁ tr t₁ := by
+  have hY : ∀ r, effY C c κ s ot sim₂ ideal₂ tr t₂ r =
+      effY C c κ s ot sim₁ ideal₁ tr t₁ r := fun r => by
+    unfold effY
+    dsimp only
+    rw [hB r]
+    split_ifs with hsC
+    · rw [hFOT hsC]
+    · exact hA hsC r _
+  refine ⟨hY, funext fun j => ?_⟩
+  unfold effZ effBlockY
+  dsimp only
+  by_cases hj : j < majWidth κ
+  · simp only [hj, ↓reduceIte]
+    rw [xorRange_congr fun k _ => hY _, hU]
+  · simp only [hj, ↓reduceIte]
+
+/-- Shared congruence helper for `realFotEntry` across `Hop1Base` and `Hop1Party`. -/
+private theorem realFotEntry_congr {C : Finset (Fin 2)} {c oc κ : ℕ}
+    {sim₁ sim₂ : ComOTSimState} {ideal₁ ideal₂ : ComOTState} {track : MidTrack}
+    {τ₁ τ₂ : FullTape oc κ} (dir : Fin 2) (sid : ComOTSid)
+    (hFOT : sim₂.simFOT dir sid = sim₁.simFOT dir sid)
+    (hA : dir ∉ C → sid.otId < oc → ∀ r b,
+      effA C c κ dir sid.otId sim₂ ideal₂ (track dir sid.otId) (getSlotTape τ₂ dir sid.otId) r b =
+        effA C c κ dir sid.otId sim₁ ideal₁ (track dir sid.otId)
+          (getSlotTape τ₁ dir sid.otId) r b)
+    (hB : (1 - dir) ∉ C → sid.otId < oc → ∀ r,
+      effB C κ dir sid.otId ideal₂ (track dir sid.otId) (getSlotTape τ₂ dir sid.otId) r =
+        effB C κ dir sid.otId ideal₁ (track dir sid.otId) (getSlotTape τ₁ dir sid.otId) r) :
+    realFotEntry C c oc κ sim₂ ideal₂ track τ₂ dir sid =
+      realFotEntry C c oc κ sim₁ ideal₁ track τ₁ dir sid := by
+  unfold realFotEntry
+  rw [hFOT]
+  cases sim₁.simFOT dir sid with
+  | none => rfl
+  | some st =>
+    simp only [Option.map_some, Option.some.injEq]
+    by_cases hRng : (decide (sid.otId < oc) && decide (sid.block < majWidth κ) &&
+        decide (sid.idx < privRep κ)) = true
+    · simp only [hRng, ↓reduceIte]
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hRng
+      congr 1
+      · by_cases hd : dir ∈ C
+        · simp [hd]
+        · simp [hd, hA hd hRng.1.1]
+      · by_cases hr : (1 - dir) ∈ C
+        · simp [hr]
+        · simp [hr, hB hr hRng.1.1]
+    · simp only [hRng, Bool.false_eq_true, ↓reduceIte]
+
+/-- Shared congruence helper for `realBank` scratch bits on an honest party `q ∉ C`. -/
+private theorem realBank_bits_eq_of_scratch {C : Finset (Fin 2)} {c oc κ : ℕ}
+    {sim₁ sim₂ : ComOTSimState} {ideal₁ ideal₂ : ComOTState}
+    {track : MidTrack} {τ : FullTape oc κ} {q : Fin 2} (hq : q ∉ C)
+    (hId : ∀ j < c, (ideal₂.hcomAnd.hcom.bank q).bits j = (ideal₁.hcomAnd.hcom.bank q).bits j)
+    (hSim : ∀ j, c ≤ j → ((sim₂.simHCom.hcom.bank q).bits j).isSome =
+      ((sim₁.simHCom.hcom.bank q).bits j).isSome)
+    (hScr : ∀ j, c ≤ j → ((sim₁.simHCom.hcom.bank q).bits j).isSome = true →
+      effScratchBit C c oc κ sim₂ ideal₂ track τ q j =
+        effScratchBit C c oc κ sim₁ ideal₁ track τ q j) :
+    (realBank C c oc κ sim₂ ideal₂ track τ q).bits =
+      (realBank C c oc κ sim₁ ideal₁ track τ q).bits := by
+  funext j
+  simp only [realBank, hq, ↓reduceIte]
+  by_cases hj : j < c
+  · simp [hj, hId j hj]
+  · simp only [hj, ↓reduceIte, hSim j (by omega)]
+    cases hs : (sim₁.simHCom.hcom.bank q).bits j
+    · rfl
+    · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
+      exact hScr j (by omega) (by simp [hs])
+
+/-- Shared congruence helper for `realBank` when both underlying `sim` and `ideal` banks match. -/
+private theorem realBank_eq_of_bank_eq {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
+    {sim₁ sim₂ : ComOTSimState} {ideal₁ ideal₂ : ComOTState}
+    {track : MidTrack} {τ : FullTape (otCap κ) κ} {q : Fin 2}
+    (hInv : GoodInv C cap otCap κ sim₁ ideal₁ track)
+    (hSimB : sim₂.simHCom.hcom.bank q = sim₁.simHCom.hcom.bank q)
+    (hIdB : q ∉ C → ideal₂.hcomAnd.hcom.bank q = ideal₁.hcomAnd.hcom.bank q)
+    (hScr : q ∉ C → ∀ j, cap κ ≤ j → j < cap κ + otCap κ * comOTStride κ →
+      effScratchBit C (cap κ) (otCap κ) κ sim₂ ideal₂ track τ q j =
+        effScratchBit C (cap κ) (otCap κ) κ sim₁ ideal₁ track τ q j) :
+    realBank C (cap κ) (otCap κ) κ sim₂ ideal₂ track τ q =
+      realBank C (cap κ) (otCap κ) κ sim₁ ideal₁ track τ q := by
+  by_cases hqC : q ∈ C
+  · simp [realBank, hqC, hSimB]
+  · have hBits := realBank_bits_eq_of_scratch hqC (fun j _ => by rw [hIdB hqC])
+      (fun j _ => by rw [hSimB])
+      (fun j hge hs => hScr hqC j hge ((hInv.bankRel q).simBitsLt j hs))
+    unfold realBank
+    simp only [hqC, ↓reduceIte, hSimB, hIdB hqC, HComState.mk.injEq, true_and, and_true]
+    simpa only [realBank, hqC, ↓reduceIte, hSimB, hIdB hqC] using hBits
 
 /-- Shared congruence helper: when `(sim₁, ideal₁)` and `(sim₂, ideal₂)` agree on honest user bits,
 OT slots, simulator phases/FOT/ABits, and `uSlot` bits after alignment, then `hyb`, `fot`, and
@@ -171,7 +279,8 @@ private theorem realOf_parts_of_hcom_eq {C : Finset (Fin 2)} {cap otCap : ℕ �
         effScratchBit C (cap κ) (otCap κ) κ sim₁ ideal₁ track τ p id := by
   have hChoice : ∀ s ot, (1 - s) ∉ C → ot < otCap κ →
       idealChoiceBit s ot ideal₂ = idealChoiceBit s ot ideal₁ := fun s ot hr hot => by
-    unfold idealChoiceBit; rw [hOT]
+    unfold idealChoiceBit
+    rw [hOT]
     cases hSub : (ideal₁.otSlots s ot).recvSub with
     | none => rfl
     | some sub =>
@@ -180,7 +289,8 @@ private theorem realOf_parts_of_hcom_eq {C : Finset (Fin 2)} {cap otCap : ℕ �
   have hTarg : ∀ s ot, s ∉ C → ot < otCap κ → ∀ br,
       targetE s ot ideal₂ (track s ot) br = targetE s ot ideal₁ (track s ot) br :=
     fun s ot hs hot br => by
-      unfold targetE; rw [hOT]
+      unfold targetE
+      rw [hOT]
       cases hSub : (ideal₁.otSlots s ot).senderSub with
       | none => rfl
       | some sub =>
@@ -195,15 +305,23 @@ private theorem realOf_parts_of_hcom_eq {C : Finset (Fin 2)} {cap otCap : ℕ �
   have hB : ∀ s, (1 - s) ∉ C → ∀ ot < otCap κ, ∀ r,
       effB C κ s ot ideal₂ (track s ot) (getSlotTape τ s ot) r =
         effB C κ s ot ideal₁ (track s ot) (getSlotTape τ s ot) r := fun s hr ot hot r => by
-    unfold effB effU; dsimp only; rw [hChoice s ot hr hot]
+    unfold effB effU
+    dsimp only
+    rw [hChoice s ot hr hot]
   refine ⟨?_, ?_, ?_⟩
-  · unfold realOf; dsimp only; congr 1
-    · funext p id; by_cases hp : p ∈ C
+  · unfold realOf
+    dsimp only
+    congr 1
+    · funext p id
+      by_cases hp : p ∈ C
       · simp [hp]
       · by_cases hid : id < cap κ <;> simp [hp, hid, hHonIdBits p hp]
-    · funext s ot; simp [hOT]
-    · funext s ot; simp [hOT]
-    · funext s ot; by_cases hs : s ∈ C
+    · funext s ot
+      simp [hOT]
+    · funext s ot
+      simp [hOT]
+    · funext s ot
+      by_cases hs : s ∈ C
       · simp [realSenderPhase, hs]
       · refine realSenderPhase_congr_mk hInv hs (congrFun (congrFun hS s) ot)
           (congrFun (congrFun hOT s) ot) fun d rc cc hSub => ?_
@@ -211,47 +329,23 @@ private theorem realOf_parts_of_hcom_eq {C : Finset (Fin 2)} {cap otCap : ℕ �
         · have hv := (hInv.senderSlot s hs ot hot).idealSubValid _ hSub
           unfold realSenderData
           simp only [hHonIdBits s hs d.slot0 hv.1, hHonIdBits s hs d.slot1 hv.2.1, hA s hs ot hot]
-        · have := (hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1; rw [this] at hSub; cases hSub
-    · funext s ot; by_cases hr : (1 - s) ∈ C
+        · simp [(hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1] at hSub
+    · funext s ot
+      by_cases hr : (1 - s) ∈ C
       · simp [realRecvPhase, hr]
       · refine realRecvPhase_congr_mk hInv hr (congrFun (congrFun hR s) ot)
           (congrFun (congrFun hOT s) ot) fun d bc yc hu wc hSub => ?_
         by_cases hot : ot < otCap κ
-        · have hY : ∀ r, effY C (cap κ) κ s ot sim₂ ideal₂ (track s ot) (getSlotTape τ s ot) r =
-              effY C (cap κ) κ s ot sim₁ ideal₁ (track s ot) (getSlotTape τ s ot) r := fun r => by
-            unfold effY; dsimp only; rw [hB s hr ot hot]; split_ifs with hsC
-            · rw [hFOT]
-            · exact hA s hsC ot hot r _
-          have hZ : effZ C (cap κ) κ s ot sim₂ ideal₂ (track s ot) (getSlotTape τ s ot) =
-              effZ C (cap κ) κ s ot sim₁ ideal₁ (track s ot) (getSlotTape τ s ot) :=
-            funext fun j => by
-              unfold effZ effBlockY effU; dsimp only
-              by_cases hj : j < majWidth κ
-              · simp only [hj, ↓reduceIte]
-                rw [xorRange_congr fun k _ => hY _, hChoice s ot hr hot]
-              · simp only [hj, ↓reduceIte]
+        · obtain ⟨hY, hZ⟩ := effYZ_congr (fun hs => hA s hs ot hot) (fun _ _ _ _ => by rw [hFOT])
+            (hB s hr ot hot) (by unfold effU; rw [hChoice s ot hr hot])
           have hv := (hInv.recvSlot s hr ot hot).idealSubValid _ hSub
           unfold realRecvData effWire effU
           simp only [hHonIdBits (1 - s) hr d.slotC hv.1, hB s hr ot hot, hY,
             hChoice s ot hr hot, hZ]
-        · have := (hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1; rw [this] at hSub; cases hSub
-  · funext dir sid; dsimp only [realOf]; unfold realFotEntry; rw [hFOT]
-    cases sim₁.simFOT dir sid with
-    | none => rfl
-    | some st =>
-      simp only [Option.map_some, Option.some.injEq]
-      by_cases hRng : (decide (sid.otId < otCap κ) && decide (sid.block < majWidth κ) &&
-          decide (sid.idx < privRep κ)) = true
-      · simp only [hRng, ↓reduceIte]
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hRng
-        congr 1
-        · by_cases hd : dir ∈ C
-          · simp [hd]
-          · simp [hd, hA dir hd sid.otId hRng.1.1]
-        · by_cases hr : (1 - dir) ∈ C
-          · simp [hr]
-          · simp [hr, hB dir hr sid.otId hRng.1.1]
-      · simp only [hRng, Bool.false_eq_true, ↓reduceIte]
+        · simp [(hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1] at hSub
+  · exact funext fun dir => funext fun sid => realFotEntry_congr dir sid
+      (congrFun (congrFun hFOT dir) sid) (fun hd hot => hA dir hd sid.otId hot)
+      (fun hr hot => hB dir hr sid.otId hot)
   · intro p hp id hge hlt
     have hot := slotOTId_lt_of_lt hge hlt
     exact effScratchBit_congr hp (fun s' hs' => hA s' hs' _ hot)
@@ -276,15 +370,18 @@ private theorem realOf_hcom_eq_of_parts {C : Finset (Fin 2)} {cap otCap : ℕ �
     | mk hc aS =>
       cases hc with
       | mk bk =>
-        dsimp only [realOf]; congr 1
-        · congr 1; funext q; exact hBank q
-        · funext q d'; exact hAnd q d'
+        dsimp only [realOf]
+        congr 1
+        · congr 1
+          exact funext hBank
+        · exact funext fun q => funext fun d' => hAnd q d'
   cases h1 : realOf C (cap κ) (otCap κ) κ sim₂ ideal₂ track τ
   cases h2 : realOf C (cap κ) (otCap κ) κ sim₁ ideal₁ track τ
   rw [h1, h2] at hHyb hFot
   rw [h1] at hHCom
   dsimp only at hHyb hFot hHCom
-  subst hHyb; subst hFot; subst hHCom; rfl
+  subst hHyb hFot hHCom
+  rfl
 
 private theorem realOf_commitSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -296,38 +393,31 @@ private theorem realOf_commitSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ →
     rfl rfl rfl rfl rfl rfl (fun _ _ _ _ => rfl)
     (fun s _ ot _ _ => by
       by_cases h1 : 1 - s = p
-      · rw [h1]; dsimp only [ComOTSimState.commitSlot, ComOTSimState.setBank]
-        rw [Function.update_self]; dsimp only; unfold uSlot otBase; update_simp
+      · rw [h1]
+        dsimp only [ComOTSimState.commitSlot, ComOTSimState.setBank]
+        rw [Function.update_self]
+        dsimp only
+        unfold uSlot otBase
+        update_simp
       · simp [ComOTSimState.commitSlot, ComOTSimState.setBank, Function.update_of_ne h1]) τ
-  exact realOf_hcom_eq_of_parts hParts.1 hParts.2.1 (fun q => by
-    by_cases hqp : q = p
-    · subst hqp
-      have hEq : (sim.commitSlot q id false).simHCom.hcom.bank q =
-          { sim.simHCom.hcom.bank q with
-            bits := Function.update (sim.simHCom.hcom.bank q).bits id (some false) } := by
-        simp [ComOTSimState.commitSlot, ComOTSimState.setBank]
-      dsimp only [realOf]; unfold realBank
-      simp only [hp, ↓reduceIte, hEq, HComState.mk.injEq, true_and, and_true]
-      funext j; by_cases hj : j < cap κ
-      · simp [hj]
-      · simp only [hj, ↓reduceIte, Function.update_of_ne (show j ≠ id by omega)]
-        cases hs : (sim.simHCom.hcom.bank q).bits j
-        · rfl
-        · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-          exact hParts.2.2 q hp j (by omega) ((hInv.bankRel q).simBitsLt j (by simp [hs]))
-    · have hne : (sim.commitSlot p id false).simHCom.hcom.bank q = sim.simHCom.hcom.bank q := by
-        simp [ComOTSimState.commitSlot, ComOTSimState.setBank, Function.update_of_ne hqp]
-      dsimp only [realOf]; unfold realBank; by_cases hqC : q ∈ C
-      · simp [hqC, hne]
-      · simp only [hqC, ↓reduceIte, hne, HComState.mk.injEq, true_and, and_true]
-        funext j; by_cases hj : j < cap κ
-        · simp [hj]
-        · simp only [hj, ↓reduceIte]
-          cases hs : (sim.simHCom.hcom.bank q).bits j
-          · rfl
-          · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-            exact hParts.2.2 q hqC j (by omega) ((hInv.bankRel q).simBitsLt j (by simp [hs])))
-    (fun _ _ => rfl)
+  refine realOf_hcom_eq_of_parts hParts.1 hParts.2.1 (fun q => ?_) (fun _ _ => rfl)
+  by_cases hqp : q = p
+  · subst hqp
+    have hEq : (sim.commitSlot q id false).simHCom.hcom.bank q =
+        { sim.simHCom.hcom.bank q with
+          bits := Function.update (sim.simHCom.hcom.bank q).bits id (some false) } := by
+      simp [ComOTSimState.commitSlot, ComOTSimState.setBank]
+    have hBits := realBank_bits_eq_of_scratch (sim₂ := sim.commitSlot q id false) hp
+      (fun _ _ => rfl)
+      (fun j hj => by simp only [hEq, Function.update_of_ne (show j ≠ id by omega)])
+      (fun j hge hs => hParts.2.2 q hp j hge ((hInv.bankRel q).simBitsLt j hs))
+    dsimp only [realOf]
+    unfold realBank
+    simp only [hp, ↓reduceIte, hEq, HComState.mk.injEq, true_and, and_true]
+    simpa only [realBank, hp, ↓reduceIte, hEq] using hBits
+  · exact realBank_eq_of_bank_eq hInv
+      (by simp [ComOTSimState.commitSlot, ComOTSimState.setBank, Function.update_of_ne hqp])
+      (fun _ => rfl) (fun hqC => hParts.2.2 q hqC)
 
 private theorem realOf_openSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -340,40 +430,27 @@ private theorem realOf_openSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ → �
     by_cases hqp : q = p <;> simp [ComOTSimState.openSlot, ComOTSimState.setBank, hqp]
   have hParts := realOf_parts_of_hcom_eq (sim₂ := sim.openSlot p ids v) hInv rfl rfl rfl rfl rfl
     rfl (fun _ _ _ _ => rfl) (fun s _ ot _ _ => congrFun (hBits (1 - s)) _) τ
-  exact realOf_hcom_eq_of_parts hParts.1 hParts.2.1 (fun q => by
-    by_cases hqp : q = p
-    · subst hqp
-      have hEq : (sim.openSlot q ids v).simHCom.hcom.bank q =
-          { sim.simHCom.hcom.bank q with
-            opened := Function.update (sim.simHCom.hcom.bank q).opened ids (some v) } := by
-        simp [ComOTSimState.openSlot, ComOTSimState.setBank]
-      dsimp only [realOf]; unfold realBank
-      simp only [hp, ↓reduceIte, hEq, HComState.mk.injEq, true_and, and_true]
-      refine ⟨funext fun j => ?_, funext fun l => ?_⟩
-      · by_cases hj : j < cap κ
-        · simp [hj]
-        · simp only [hj, ↓reduceIte]
-          cases hs : (sim.simHCom.hcom.bank q).bits j
-          · rfl
-          · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-            exact hParts.2.2 q hp j (by omega) ((hInv.bankRel q).simBitsLt j (by simp [hs]))
-      · by_cases hl : l.all (· < cap κ) = true
-        · simp [hl]
-        · simp only [hl]
-          exact Function.update_of_ne (fun h => hl (by subst h; exact hids)) _ _
-    · have hne : (sim.openSlot p ids v).simHCom.hcom.bank q = sim.simHCom.hcom.bank q := by
-        simp [ComOTSimState.openSlot, ComOTSimState.setBank, Function.update_of_ne hqp]
-      dsimp only [realOf]; unfold realBank; by_cases hqC : q ∈ C
-      · simp [hqC, hne]
-      · simp only [hqC, ↓reduceIte, hne, HComState.mk.injEq, true_and, and_true]
-        funext j; by_cases hj : j < cap κ
-        · simp [hj]
-        · simp only [hj, ↓reduceIte]
-          cases hs : (sim.simHCom.hcom.bank q).bits j
-          · rfl
-          · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-            exact hParts.2.2 q hqC j (by omega) ((hInv.bankRel q).simBitsLt j (by simp [hs])))
-    (fun _ _ => rfl)
+  refine realOf_hcom_eq_of_parts hParts.1 hParts.2.1 (fun q => ?_) (fun _ _ => rfl)
+  by_cases hqp : q = p
+  · subst hqp
+    have hEq : (sim.openSlot q ids v).simHCom.hcom.bank q =
+        { sim.simHCom.hcom.bank q with
+          opened := Function.update (sim.simHCom.hcom.bank q).opened ids (some v) } := by
+      simp [ComOTSimState.openSlot, ComOTSimState.setBank]
+    have hBk := realBank_bits_eq_of_scratch (sim₂ := sim.openSlot q ids v) hp (fun _ _ => rfl)
+      (fun j _ => by rw [hBits])
+      (fun j hge hs => hParts.2.2 q hp j hge ((hInv.bankRel q).simBitsLt j hs))
+    dsimp only [realOf]
+    unfold realBank
+    simp only [hp, ↓reduceIte, hEq, HComState.mk.injEq, true_and, and_true]
+    refine ⟨by simpa only [realBank, hp, ↓reduceIte, hEq] using hBk, funext fun l => ?_⟩
+    by_cases hl : l.all (· < cap κ) = true
+    · simp [hl]
+    · simp only [hl]
+      exact Function.update_of_ne (fun h => hl (by subst h; exact hids)) _ _
+  · exact realBank_eq_of_bank_eq hInv
+      (by simp [ComOTSimState.openSlot, ComOTSimState.setBank, Function.update_of_ne hqp])
+      (fun _ => rfl) (fun hqC => hParts.2.2 q hqC)
 
 private theorem realOf_setAnd_user {C : Finset (Fin 2)} {c oc κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack} {τ : FullTape oc κ}
@@ -612,23 +689,56 @@ private theorem runWith_simSyncOT_realOf {C : Finset (Fin 2)} {cap otCap : ℕ �
   have hStep := simSyncOT_pure_step C (otCap κ) sender otId sim ideal hInv.otCapEq
   rw [hRun, pmf_pure_inj, Prod.mk.injEq] at hStep
   have hSimEq := hStep.1
+  let s1 : ComOTSimState :=
+    if (decide (sender ∉ C) && (sim.simSenderAnn sender otId).isNone) = true then
+      match (ideal.otSlots sender otId).senderSub with
+      | some sub =>
+        let s' : ComOTSimState := { sim with
+          simSenderAnn := Function.update sim.simSenderAnn sender
+            (Function.update (sim.simSenderAnn sender) otId (some sub)) }
+        let d : SimSenderData :=
+          { slot0 := sub.slot0, slot1 := sub.slot1, slotOut := sub.slotOut }
+        match s'.simSender sender otId with
+        | .idle => s'.setSender sender otId (.rotSend d 0)
+        | _ => s'
+      | none => sim
+    else sim
+  let s2 : ComOTSimState :=
+    if (decide ((1 - sender) ∉ C) && (sim.simRecvAnn sender otId).isNone) = true then
+      match (ideal.otSlots sender otId).recvSub with
+      | some sub =>
+        let s' : ComOTSimState := { s1 with
+          simRecvAnn := Function.update s1.simRecvAnn sender
+            (Function.update (s1.simRecvAnn sender) otId (some sub)) }
+        let d : SimRecvData := { slotC := sub.slotC, slotOut := sub.slotOut }
+        match s'.simRecv sender otId with
+        | .idle => s'.setRecv sender otId (.rotChoose d 0)
+        | _ => s'
+      | none => s1
+    else s1
+  have hSimEq' : sim' = if otId < otCap κ then s2 else sim := hSimEq
+  have hs1R : s1.simRecv = sim.simRecv ∧ s1.simRecvAnn = sim.simRecvAnn := by
+    dsimp only [s1]
+    split_ifs
+    · cases (ideal.otSlots sender otId).senderSub with
+      | none => exact ⟨rfl, rfl⟩
+      | some _ =>
+        dsimp only
+        cases sim.simSender sender otId <;> exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
+  have hs2SA : s2.simSenderAnn = s1.simSenderAnn := by
+    dsimp only [s2]
+    split_ifs
+    · cases (ideal.otSlots sender otId).recvSub with
+      | none => rfl
+      | some _ =>
+        dsimp only
+        cases s1.simRecv sender otId <;> rfl
+    · rfl
   refine ⟨sim', hRun, hInv', fun τ => ?_, fun hs hot => ?_, fun hr hot => ?_⟩
   · by_cases hot : otId < otCap κ
-    · simp only [hot, ↓reduceIte] at hSimEq; rw [hSimEq]
-      let s1 : ComOTSimState :=
-        if (decide (sender ∉ C) && (sim.simSenderAnn sender otId).isNone) = true then
-          match (ideal.otSlots sender otId).senderSub with
-          | some sub =>
-            let s' : ComOTSimState := { sim with
-              simSenderAnn := Function.update sim.simSenderAnn sender
-                (Function.update (sim.simSenderAnn sender) otId (some sub)) }
-            let d : SimSenderData :=
-              { slot0 := sub.slot0, slot1 := sub.slot1, slotOut := sub.slotOut }
-            match s'.simSender sender otId with
-            | .idle => s'.setSender sender otId (.rotSend d 0)
-            | _ => s'
-          | none => sim
-        else sim
+    · simp only [hot, ↓reduceIte] at hSimEq'
+      rw [hSimEq']
       have hs1Eq : realOf C (cap κ) (otCap κ) κ s1 ideal track τ =
           realOf C (cap κ) (otCap κ) κ sim ideal track τ := by
         dsimp only [s1]
@@ -642,26 +752,7 @@ private theorem runWith_simSyncOT_realOf {C : Finset (Fin 2)} {cap otCap : ℕ �
             simpa [hIdle] using realOf_activateSender (C := C) (c := cap κ) (oc := otCap κ)
               (κ := κ) (track := track) (τ := τ) hIdle hSub
         · simp only [hS, Bool.false_eq_true, ↓reduceIte]
-      have hs1R : s1.simRecv = sim.simRecv := by
-        dsimp only [s1]
-        by_cases hS : (decide (sender ∉ C) && (sim.simSenderAnn sender otId).isNone) = true
-        · simp only [hS, ↓reduceIte]; cases (ideal.otSlots sender otId).senderSub with
-          | none => rfl
-          | some _ => dsimp only; cases sim.simSender sender otId <;> rfl
-        · simp only [hS, Bool.false_eq_true, ↓reduceIte]
-      change realOf C (cap κ) (otCap κ) κ
-          (if (decide ((1 - sender) ∉ C) && (sim.simRecvAnn sender otId).isNone) = true then
-            match (ideal.otSlots sender otId).recvSub with
-            | some sub =>
-              let s' : ComOTSimState := { s1 with
-                simRecvAnn := Function.update s1.simRecvAnn sender
-                  (Function.update (s1.simRecvAnn sender) otId (some sub)) }
-              let d : SimRecvData := { slotC := sub.slotC, slotOut := sub.slotOut }
-              match s'.simRecv sender otId with
-              | .idle => s'.setRecv sender otId (.rotChoose d 0)
-              | _ => s'
-            | none => s1
-          else s1) ideal track τ = realOf C (cap κ) (otCap κ) κ sim ideal track τ
+      dsimp only [s2]
       by_cases hR : (decide ((1 - sender) ∉ C) && (sim.simRecvAnn sender otId).isNone) = true
       · simp only [hR, ↓reduceIte]
         simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at hR
@@ -669,86 +760,48 @@ private theorem runWith_simSyncOT_realOf {C : Finset (Fin 2)} {cap otCap : ℕ �
         | none => exact hs1Eq
         | some sub =>
           have hIdle : s1.simRecv sender otId = .idle := by
-            rw [hs1R]; exact (hInv.recvSlot sender hR.1 otId hot).idleIff.mpr hR.2
+            rw [hs1R.1]
+            exact (hInv.recvSlot sender hR.1 otId hot).idleIff.mpr hR.2
           have hAct := realOf_activateRecv (C := C) (c := cap κ) (oc := otCap κ)
             (κ := κ) (track := track) (τ := τ) hIdle hSub
-          refine Eq.trans ?_ hs1Eq; dsimp only; rw [hIdle]; exact hAct
-      · simp only [hR, Bool.false_eq_true, ↓reduceIte]; exact hs1Eq
-    · simp only [hot, ↓reduceIte] at hSimEq; rw [hSimEq]
-  · simp only [hot, ↓reduceIte] at hSimEq; rw [hSimEq]
-    have hRPres : ∀ s1 : ComOTSimState,
-        (if (decide ((1 - sender) ∉ C) && (sim.simRecvAnn sender otId).isNone) = true then
-          match (ideal.otSlots sender otId).recvSub with
-          | some sub =>
-            let s' : ComOTSimState := { s1 with
-              simRecvAnn := Function.update s1.simRecvAnn sender
-                (Function.update (s1.simRecvAnn sender) otId (some sub)) }
-            let d : SimRecvData := { slotC := sub.slotC, slotOut := sub.slotOut }
-            match s'.simRecv sender otId with
-            | .idle => s'.setRecv sender otId (.rotChoose d 0)
-            | _ => s'
-          | none => s1
-        else s1).simSenderAnn = s1.simSenderAnn := fun s1 => by
-      split_ifs
-      · cases (ideal.otSlots sender otId).recvSub with
-        | none => rfl
-        | some _ => dsimp only; cases s1.simRecv sender otId <;> rfl
-      · rfl
-    rw [hRPres]
+          refine Eq.trans ?_ hs1Eq
+          dsimp only
+          rw [hIdle]
+          exact hAct
+      · simp only [hR, Bool.false_eq_true, ↓reduceIte]
+        exact hs1Eq
+    · simp only [hot, ↓reduceIte] at hSimEq'
+      rw [hSimEq']
+  · simp only [hot, ↓reduceIte] at hSimEq'
+    rw [hSimEq', hs2SA]
+    dsimp only [s1]
     cases hOld : sim.simSenderAnn sender otId with
     | some sub =>
       simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       exact ((hInv.senderSlot sender hs otId hot).annMatch sub hOld).1.symm
     | none =>
-      have hhs : decide (sender ∉ C) = true := decide_eq_true hs
-      simp only [hhs, Option.isNone_none, Bool.and_self, ↓reduceIte]
+      simp only [decide_eq_true hs, Option.isNone_none, Bool.and_self, ↓reduceIte]
       cases hSub : (ideal.otSlots sender otId).senderSub with
       | none => exact hOld
-      | some sub => dsimp only; cases sim.simSender sender otId <;> simp [ComOTSimState.setSender]
-  · simp only [hot, ↓reduceIte] at hSimEq; rw [hSimEq]
-    have hSPres : (if (decide (sender ∉ C) && (sim.simSenderAnn sender otId).isNone) = true then
-        match (ideal.otSlots sender otId).senderSub with
-        | some sub =>
-          let s' : ComOTSimState := { sim with
-            simSenderAnn := Function.update sim.simSenderAnn sender
-              (Function.update (sim.simSenderAnn sender) otId (some sub)) }
-          let d : SimSenderData :=
-            { slot0 := sub.slot0, slot1 := sub.slot1, slotOut := sub.slotOut }
-          match s'.simSender sender otId with
-          | .idle => s'.setSender sender otId (.rotSend d 0)
-          | _ => s'
-        | none => sim
-      else sim).simRecvAnn = sim.simRecvAnn := by
-      split_ifs
-      · cases (ideal.otSlots sender otId).senderSub with
-        | none => rfl
-        | some _ => dsimp only; cases sim.simSender sender otId <;> rfl
-      · rfl
-    cases hOld : sim.simRecvAnn sender otId with
-    | some sub =>
-      simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hSPres]
-      exact ((hInv.recvSlot sender hr otId hot).annMatch sub hOld).1.symm
-    | none =>
-      have hhr : decide ((1 - sender) ∉ C) = true := decide_eq_true hr
-      simp only [hhr, Option.isNone_none, Bool.and_self, ↓reduceIte]
-      cases hSub : (ideal.otSlots sender otId).recvSub with
-      | none => rw [hSPres]; exact hOld
       | some sub =>
         dsimp only
-        generalize (if (decide (sender ∉ C) && (sim.simSenderAnn sender otId).isNone) = true then
-          match (ideal.otSlots sender otId).senderSub with
-          | some sub =>
-            let s' : ComOTSimState := { sim with
-              simSenderAnn := Function.update sim.simSenderAnn sender
-                (Function.update (sim.simSenderAnn sender) otId (some sub)) }
-            let d : SimSenderData :=
-              { slot0 := sub.slot0, slot1 := sub.slot1, slotOut := sub.slotOut }
-            match s'.simSender sender otId with
-            | .idle => s'.setSender sender otId (.rotSend d 0)
-            | _ => s'
-          | none => sim
-        else sim).simRecv sender otId = ph
-        cases ph <;> simp [ComOTSimState.setRecv]
+        cases sim.simSender sender otId <;> simp [ComOTSimState.setSender]
+  · simp only [hot, ↓reduceIte] at hSimEq'
+    rw [hSimEq']
+    dsimp only [s2]
+    cases hOld : sim.simRecvAnn sender otId with
+    | some sub =>
+      simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hs1R.2]
+      exact ((hInv.recvSlot sender hr otId hot).annMatch sub hOld).1.symm
+    | none =>
+      simp only [decide_eq_true hr, Option.isNone_none, Bool.and_self, ↓reduceIte]
+      cases hSub : (ideal.otSlots sender otId).recvSub with
+      | none =>
+        rw [hs1R.2]
+        exact hOld
+      | some sub =>
+        dsimp only
+        cases s1.simRecv sender otId <;> simp [ComOTSimState.setRecv]
 
 private theorem getSlotTape_update_eq {oc κ : ℕ} (τ : FullTape oc κ) {sender : Fin 2}
     {otId : ℕ} (hot : otId < oc) (f : SlotTape κ → SlotTape κ) (s' : Fin 2) (ot' : ℕ) :
@@ -770,37 +823,35 @@ private theorem realOf_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender :
       (getSlotTape τ s' ot').cS = (getSlotTape τ' s' ot').cS ∧
       (getSlotTape τ s' ot').b = (getSlotTape τ' s' ot').b ∧
       (getSlotTape τ s' ot').u = (getSlotTape τ' s' ot').u := fun s' ot' => by
-    dsimp only [τ', lensA]; rw [getSlotTape_update_eq]; split_ifs <;> simp
+    dsimp only [τ', lensA]
+    rw [getSlotTape_update_eq]
+    split_ifs <;> simp
   have hCS : ∀ s' ot' p, effCS κ (track s' ot') (getSlotTape τ s' ot') p =
       effCS κ (track s' ot') (getSlotTape τ' s' ot') p := fun s' ot' p => by
-    unfold effCS; rw [(hSameOther s' ot').1]
+    unfold effCS
+    rw [(hSameOther s' ot').1]
   have hU : ∀ s' ot', effU s' ot' ideal (track s' ot') (getSlotTape τ s' ot') =
       effU s' ot' ideal (track s' ot') (getSlotTape τ' s' ot') := fun s' ot' => by
-    unfold effU; rw [(hSameOther s' ot').2.2]
+    unfold effU
+    rw [(hSameOther s' ot').2.2]
   have hB : ∀ s' ot' r, effB C κ s' ot' ideal (track s' ot') (getSlotTape τ s' ot') r =
       effB C κ s' ot' ideal (track s' ot') (getSlotTape τ' s' ot') r := fun s' ot' r => by
-    unfold effB; dsimp only; rw [hU, (hSameOther s' ot').2.1]
-  have hY : ∀ s' ot' r,
-      effY C c κ s' ot' (sim.setABit sender otId rIdx β v) ideal (track s' ot')
+    unfold effB
+    dsimp only
+    rw [hU, (hSameOther s' ot').2.1]
+  have hYZ : ∀ s' ot',
+      (∀ r, effY C c κ s' ot' (sim.setABit sender otId rIdx β v) ideal (track s' ot')
           (getSlotTape τ s' ot') r =
-        effY C c κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') r := fun s' ot' r => by
-    unfold effY; dsimp only; rw [hB]
-    split_ifs
-    · rfl
-    · exact effA_setABit_eq hot hrIdx hnone r _
-  have hZ : ∀ s' ot',
+        effY C c κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') r) ∧
       effZ C c κ s' ot' (sim.setABit sender otId rIdx β v) ideal (track s' ot')
           (getSlotTape τ s' ot') =
         effZ C c κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') := fun s' ot' =>
-    funext fun j => by
-      unfold effZ effBlockY; dsimp only
-      by_cases hj : j < majWidth κ
-      · simp only [hj, ↓reduceIte]
-        rw [xorRange_congr fun k _ => hY s' ot' _, hU]
-      · simp only [hj, ↓reduceIte]
+    effYZ_congr (fun _ => effA_setABit_eq hot hrIdx hnone) (fun _ _ _ _ => rfl)
+      (hB s' ot') (hU s' ot')
   refine realOf_ext (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) rfl
     (fun s' ot' => by
-      unfold realSenderPhase; by_cases hs' : s' ∈ C
+      unfold realSenderPhase
+      by_cases hs' : s' ∈ C
       · simp [hs']
       · simp only [hs', ↓reduceIte]
         have hD : ∀ d rc cc,
@@ -808,10 +859,14 @@ private theorem realOf_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender :
               (getSlotTape τ s' ot') d rc cc =
             realSenderData C c κ s' ot' sim ideal (track s' ot')
               (getSlotTape τ' s' ot') d rc cc := fun d rc cc => by
-          unfold realSenderData; dsimp only; congr 1
-          · funext r; split_ifs <;> [exact effA_setABit_eq hot hrIdx hnone r false; rfl]
-          · funext r; split_ifs <;> [exact effA_setABit_eq hot hrIdx hnone r true; rfl]
-          · funext p; split_ifs <;> [exact hCS s' ot' p; rfl]
+          unfold realSenderData
+          dsimp only
+          congr 1
+          · exact funext fun r => by
+              split_ifs <;> [exact effA_setABit_eq hot hrIdx hnone r false; rfl]
+          · exact funext fun r => by
+              split_ifs <;> [exact effA_setABit_eq hot hrIdx hnone r true; rfl]
+          · exact funext fun p => by split_ifs <;> [exact hCS s' ot' p; rfl]
         have hSPh : (sim.setABit sender otId rIdx β v).simSender s' ot' = sim.simSender s' ot' :=
             rfl
         rw [hSPh]
@@ -819,7 +874,8 @@ private theorem realOf_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender :
         | idle => cases (ideal.otSlots s' ot').senderSub <;> simp [hD, τ']
         | _ => simp [hD, τ'])
     (fun s' ot' => by
-      unfold realRecvPhase; by_cases hr' : (1 - s') ∈ C
+      unfold realRecvPhase
+      by_cases hr' : (1 - s') ∈ C
       · simp [hr']
       · simp only [hr', ↓reduceIte]
         have hD : ∀ d bc yc hu wc,
@@ -827,7 +883,8 @@ private theorem realOf_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender :
               (getSlotTape τ s' ot') d bc yc hu wc =
             realRecvData C c κ s' ot' sim ideal (track s' ot')
               (getSlotTape τ' s' ot') d bc yc hu wc := fun d bc yc hu wc => by
-          unfold realRecvData effWire; simp only [hB s' ot', hY s' ot', hU s' ot', hZ s' ot']
+          unfold realRecvData effWire
+          simp only [hB s' ot', (hYZ s' ot').1, hU s' ot', (hYZ s' ot').2]
         have hRPh : (sim.setABit sender otId rIdx β v).simRecv s' ot' = sim.simRecv s' ot' := rfl
         rw [hRPh]
         cases sim.simRecv s' ot' with
@@ -835,25 +892,8 @@ private theorem realOf_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender :
         | _ => simp [hD, τ'])
     (fun p => realBank_setABit_eq hot hrIdx hnone p)
     (fun _ _ => rfl)
-    (fun dir sid => by
-      unfold realFotEntry
-      have hF : (sim.setABit sender otId rIdx β v).simFOT dir sid = sim.simFOT dir sid := rfl
-      rw [hF]
-      cases sim.simFOT dir sid with
-      | none => rfl
-      | some st =>
-        simp only [Option.map_some, Option.some.injEq]
-        by_cases hRng : (decide (sid.otId < oc) && decide (sid.block < majWidth κ) &&
-            decide (sid.idx < privRep κ)) = true
-        · simp only [hRng, ↓reduceIte]; congr 1
-          · by_cases hd : dir ∈ C
-            · simp [hd]
-            · simp only [hd, ↓reduceIte, effA_setABit_eq hot hrIdx hnone]
-          · by_cases hr : (1 - dir) ∈ C
-            · simp [hr]
-            · simp only [hr, ↓reduceIte, hB dir sid.otId]
-              rfl
-        · simp only [hRng, Bool.false_eq_true, ↓reduceIte])
+    (fun dir sid => realFotEntry_congr dir sid rfl
+      (fun _ _ => effA_setABit_eq hot hrIdx hnone) (fun _ _ => hB dir sid.otId))
 
 /-- On any corrupt-receiver `fot` branch already chosen by `1 - dir ∈ C`, pivot solving never
 alters `effA` relative to `rawA`. -/

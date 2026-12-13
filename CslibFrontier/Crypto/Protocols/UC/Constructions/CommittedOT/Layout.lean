@@ -551,4 +551,58 @@ theorem finalCheckList_not_user (c κ otId slotOut slotC : ℕ) (e0 e1 : Bool) :
   simp only [finalCheckList, List.all_cons, Bool.and_eq_false_iff, decide_eq_false_iff_not, not_lt]
   right; left; exact majWireSlot_ge_cap c κ otId _
 
+/-- Coin-commit slot `cSSlot` is disjoint from every in-range `a0Slot` of the same OT slot. -/
+theorem cSSlot_ne_a0Slot {c κ otId j k : ℕ} {side : Bool}
+    (hj : j < majWidth κ) (hk : k < privRep κ) :
+    cSSlot c κ otId j k ≠ a0Slot c κ otId j k side := by
+  have hr : rotIdx κ j k side < 2 * numPairs κ := by simpa [numRots] using rotIdx_lt hj hk side
+  unfold cSSlot a0Slot
+  omega
+
+/-- Coin-commit slot `cSSlot` is disjoint from every in-range `a1Slot` of the same OT slot. -/
+theorem cSSlot_ne_a1Slot {c κ otId j k : ℕ} {side : Bool}
+    (hj : j < majWidth κ) (hk : k < privRep κ) :
+    cSSlot c κ otId j k ≠ a1Slot c κ otId j k side := by
+  have hr : rotIdx κ j k side < 2 * numPairs κ := by simpa [numRots] using rotIdx_lt hj hk side
+  unfold cSSlot a1Slot
+  omega
+
+/-- `a0Slot` and `a1Slot` for the same `(otId, j, k, side)` are distinct. -/
+theorem a0Slot_ne_a1Slot (c κ otId j k : ℕ) (side : Bool) :
+    a0Slot c κ otId j k side ≠ a1Slot c κ otId j k side := by
+  unfold a0Slot a1Slot
+  omega
+
+/-- `bSlot` and `ySlot` for the same `(otId, j, k, side)` are distinct. -/
+theorem bSlot_ne_ySlot (c κ otId j k : ℕ) (side : Bool) :
+    bSlot c κ otId j k side ≠ ySlot c κ otId j k side := by
+  unfold bSlot ySlot
+  omega
+
+private theorem blockASlots_head? (c κ otId : ℕ) (surv delta : ℕ → Bool) (branch : Bool) (j : ℕ) :
+    (blockASlots c κ otId surv delta branch j).head? =
+      some (aSlot c κ otId j 0 (surv 0) (delta 0 ^^ branch)) := by
+  cases hR : privRep κ with
+  | zero => exact absurd hR (Nat.ne_of_gt (privRep_pos κ))
+  | succ n => simp [blockASlots, List.range_succ_eq_map]
+
+/-- The two Beaver-derandomization opening lists `eOpenList` for opposite branches are distinct. -/
+theorem eOpenList_ne_branch (c κ otId slot0 slot1 : ℕ) (surv0 delta0 : ℕ → Bool) (dBit : Bool) :
+    eOpenList c κ otId surv0 delta0 dBit slot0 ≠
+      eOpenList c κ otId surv0 delta0 (!dBit) slot1 := fun h => by
+  have hhd := congrArg List.head? h
+  simp only [eOpenList, List.head?_append, blockASlots_head?, Option.some_or,
+    Option.some.injEq] at hhd
+  generalize delta0 0 = db at hhd
+  cases db <;> cases dBit <;> simp [aSlot, a0Slot, a1Slot] at hhd
+
+/-- The two Stage-2 block-alignment opening lists `alignList` for opposite branches are distinct. -/
+theorem alignList_ne_branch (c κ otId j : ℕ) (surv delta : ℕ → ℕ → Bool) :
+    alignList c κ otId surv delta false j ≠ alignList c κ otId surv delta true j := fun h => by
+  have hhd := congrArg List.head? h
+  simp only [alignList, List.head?_append, blockASlots_head?, Option.some_or,
+    Option.some.injEq] at hhd
+  generalize delta j 0 = db at hhd
+  cases db <;> simp [aSlot, a0Slot, a1Slot] at hhd
+
 end Cslib.Crypto.Protocols.UC

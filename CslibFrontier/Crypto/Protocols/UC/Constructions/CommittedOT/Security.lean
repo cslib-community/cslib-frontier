@@ -20,9 +20,9 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop2
 /-!
 # Unconditional Statistical UC Security of Bidirectional Committed OT (`comOTProtocol`)
 
-Combines Hop 1 (`eval_exec_real_eq_mid`, exact `0`-error intertwining via `midKernel`) and Hop 2
-(`closeTo_mid_ideal`, unconditional `3 * otCap κ * 2⁻¹ ^ κ` supermartingale escape bound) with
-`comOTSim_polyBounded` to establish unconditional statistical UC realization of `fComOT cap otCap`
+Combines Hop 1 (`eval_exec_comOTReal_eq_mid`, exact `0`-error intertwining via `midKernel`) and
+Hop 2 (`closeTo_mid_ideal`, unconditional `3 * otCap κ * 2⁻¹ ^ κ` supermartingale escape bound),
+with `comOTSim_polyBounded` to establish unconditional statistical UC realization of `fComOT`
 in the 3-slot `(fHComAnd (comOTExtCap cap otCap), dynFotFwd, dynFotRev)`-hybrid model with zero
 cryptographic assumptions and zero `fcoin` dependency.
 
@@ -64,7 +64,7 @@ theorem advantage_comOT_le (cap otCap : ℕ → ℕ) (C : Finset (Fin 2))
       (exec (comOTProtocol cap otCap) (dummyAdversary 2 _ _) C Z κ z).eval
       (exec (fComOT cap otCap).toProtocol (comOTSim cap otCap) C Z κ z).eval
       ((3 * (otCap κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ : ℝ≥0) : ℝ≥0∞) := by
-    rw [exec_dummyAdversary, eval_exec_real_eq_mid]
+    rw [exec_dummyAdversary, eval_exec_comOTReal_eq_mid]
     have hcast : ((3 * (otCap κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ : ℝ≥0) : ℝ≥0∞) =
         3 * (otCap κ : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ κ := by
       push_cast

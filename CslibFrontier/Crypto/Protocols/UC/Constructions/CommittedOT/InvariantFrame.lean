@@ -184,15 +184,20 @@ private theorem effScratchBit_congr {C : Finset (Fin 2)} {c oc κ : ℕ}
   set ot := slotOTId c κ id
   have hU : effU (1 - p) ot ideal₁ (track₁ (1 - p) ot) (getSlotTape τ (1 - p) ot) =
       effU (1 - p) ot ideal₂ (track₂ (1 - p) ot) (getSlotTape τ (1 - p) ot) := by
-    unfold effU; rw [hTr (1 - p), hId]
+    unfold effU
+    rw [hTr (1 - p), hId]
   have hB : ∀ r, effB C κ (1 - p) ot ideal₁ (track₁ (1 - p) ot) (getSlotTape τ (1 - p) ot) r =
       effB C κ (1 - p) ot ideal₂ (track₂ (1 - p) ot) (getSlotTape τ (1 - p) ot) r := fun r => by
-    unfold effB; dsimp only; rw [hU, hTr (1 - p)]
+    unfold effB
+    dsimp only
+    rw [hU, hTr (1 - p)]
   have hY : ∀ r,
       effY C c κ (1 - p) ot sim₁ ideal₁ (track₁ (1 - p) ot) (getSlotTape τ (1 - p) ot) r =
         effY C c κ (1 - p) ot sim₂ ideal₂ (track₂ (1 - p) ot) (getSlotTape τ (1 - p) ot) r :=
     fun r => by
-      unfold effY; dsimp only; rw [hB r]
+      unfold effY
+      dsimp only
+      rw [hB r]
       split_ifs with hs
       · rw [hFOT _ hs rfl]
       · exact hA (1 - p) hs r _
@@ -200,15 +205,18 @@ private theorem effScratchBit_congr {C : Finset (Fin 2)} {c oc κ : ℕ}
       effZ C c κ (1 - p) ot sim₁ ideal₁ (track₁ (1 - p) ot) (getSlotTape τ (1 - p) ot) j =
         effZ C c κ (1 - p) ot sim₂ ideal₂ (track₂ (1 - p) ot) (getSlotTape τ (1 - p) ot) j :=
     fun j => by
-      unfold effZ effBlockY; dsimp only
+      unfold effZ effBlockY
+      dsimp only
       by_cases hj : j < majWidth κ
       · simp only [hj, ↓reduceIte]
         rw [xorRange_congr fun k _ => hY _, hU, hTr (1 - p)]
       · simp only [hj, ↓reduceIte]
-  unfold effScratchBit effScratchOff; dsimp only
+  unfold effScratchBit effScratchOff
+  dsimp only
   split_ifs
   · exact hA p hp _ _
-  · unfold effCS; rw [hTr p]
+  · unfold effCS
+    rw [hTr p]
   · exact hB _
   · exact hY _
   · exact hU
@@ -271,12 +279,16 @@ private theorem effA_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender s' 
         (getSlotTape ((lensA sender ⟨otId, hot⟩ ⟨rIdx, hrIdx⟩ β).set τ v) s' ot') r b := by
     intro r b
     by_cases h : s' = sender ∧ ot' = otId
-    · rcases h with ⟨rfl, rfl⟩; exact rawA_setABit_eq hot hrIdx hnone r b
+    · rcases h with ⟨rfl, rfl⟩
+      exact rawA_setABit_eq hot hrIdx hnone r b
     · have hne : s' ≠ sender ∨ ot' ≠ otId := by tauto
       have hl : getSlotTape ((lensA sender ⟨otId, hot⟩ ⟨rIdx, hrIdx⟩ β).set τ v) s' ot' =
           getSlotTape τ s' ot' := by
-        dsimp only [lensA]; exact getSlotTape_update_of_ne τ (by simpa using hne) _
-      rw [hl]; unfold rawA ComOTSimState.setABit; dsimp only
+        dsimp only [lensA]
+        exact getSlotTape_update_of_ne τ (by simpa using hne) _
+      rw [hl]
+      unfold rawA ComOTSimState.setABit
+      dsimp only
       rw [update₂_of_ne sim.simABits sender s' otId ot' _ hne]
   have hbo : ∀ j br, blockOthers C κ s' ot' (sim.setABit sender otId rIdx β v) tr
         (getSlotTape τ s' ot') j br =
@@ -287,9 +299,13 @@ private theorem effA_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender s' 
         (getSlotTape τ s' ot') br =
       block0Val C κ s' ot' sim ideal tr
         (getSlotTape ((lensA sender ⟨otId, hot⟩ ⟨rIdx, hrIdx⟩ β).set τ v) s' ot') br := by
-    intro br; unfold block0Val; dsimp only; split_ifs
+    intro br
+    unfold block0Val
+    dsimp only
+    split_ifs
     · rfl
-    · rw [hbo 0 br]; congr 1
+    · rw [hbo 0 br]
+      congr 1
       cases pivOf C s' tr 0 with
       | none => rfl
       | some k0 => exact hraw _ _
@@ -315,21 +331,29 @@ private theorem realBank_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender
       (getSlotTape τ s' ot').u = (getSlotTape τ' s' ot').u := by
     intro s' ot'
     by_cases h : s' = sender ∧ ot' = otId
-    · rcases h with ⟨rfl, rfl⟩; simp [τ', lensA, getSlotTape, hot, updateSlotTape_self]
+    · rcases h with ⟨rfl, rfl⟩
+      simp [τ', lensA, getSlotTape, hot, updateSlotTape_self]
     · have hl : getSlotTape τ' s' ot' = getSlotTape τ s' ot' := by
-        dsimp only [τ', lensA]; exact getSlotTape_update_of_ne τ (by tauto) _
-      rw [hl]; exact ⟨rfl, rfl, rfl⟩
+        dsimp only [τ', lensA]
+        exact getSlotTape_update_of_ne τ (by tauto) _
+      rw [hl]
+      exact ⟨rfl, rfl, rfl⟩
   have hU : ∀ s' ot', effU s' ot' ideal (track s' ot') (getSlotTape τ s' ot') =
       effU s' ot' ideal (track s' ot') (getSlotTape τ' s' ot') := fun s' ot' => by
-    unfold effU; rw [(hSameOther s' ot').2.2]
+    unfold effU
+    rw [(hSameOther s' ot').2.2]
   have hB : ∀ s' ot' r, effB C κ s' ot' ideal (track s' ot') (getSlotTape τ s' ot') r =
       effB C κ s' ot' ideal (track s' ot') (getSlotTape τ' s' ot') r := fun s' ot' r => by
-    unfold effB; dsimp only; rw [hU, (hSameOther s' ot').2.1]
+    unfold effB
+    dsimp only
+    rw [hU, (hSameOther s' ot').2.1]
   have hY : ∀ s' ot' r,
       effY C c κ s' ot' (sim.setABit sender otId rIdx β v) ideal (track s' ot')
           (getSlotTape τ s' ot') r =
         effY C c κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') r := fun s' ot' r => by
-    unfold effY; dsimp only; rw [hB]
+    unfold effY
+    dsimp only
+    rw [hB]
     split_ifs
     · rfl
     · exact effA_setABit_eq hot hrIdx hnone r _
@@ -337,7 +361,8 @@ private theorem realBank_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender
       effZ C c κ s' ot' (sim.setABit sender otId rIdx β v) ideal (track s' ot')
           (getSlotTape τ s' ot') j =
         effZ C c κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') j := fun s' ot' j => by
-    unfold effZ effBlockY; dsimp only
+    unfold effZ effBlockY
+    dsimp only
     by_cases hj : j < majWidth κ
     · simp only [hj, ↓reduceIte]
       rw [xorRange_congr fun k _ => hY s' ot' _, hU]
@@ -347,12 +372,17 @@ private theorem realBank_setABit_eq {C : Finset (Fin 2)} {c oc κ : ℕ} {sender
   · simp [hp, ComOTSimState.setABit]
   · have hbank : (sim.setABit sender otId rIdx β v).simHCom = sim.simHCom := rfl
     simp only [hp, ↓reduceIte, hbank, HComState.mk.injEq, true_and, and_true]
-    funext id; by_cases hlt : id < c
+    funext id
+    by_cases hlt : id < c
     · simp only [hlt, ↓reduceIte]
     · simp only [hlt, ↓reduceIte]
-      congr 2; unfold effScratchBit effScratchOff; dsimp only; split_ifs
+      congr 2
+      unfold effScratchBit effScratchOff
+      dsimp only
+      split_ifs
       · exact effA_setABit_eq hot hrIdx hnone _ _
-      · unfold effCS; rw [(hSameOther _ _).1]
+      · unfold effCS
+        rw [(hSameOther _ _).1]
       · exact hB ..
       · exact hY ..
       · exact hU ..
@@ -377,29 +407,50 @@ private theorem BankRel.congr {C : Finset (Fin 2)} {c oc κ : ℕ} {p : Fin 2}
     (hS : sim₂.simSender p = sim₁.simSender p)
     (hR : sim₂.simRecv (1 - p) = sim₁.simRecv (1 - p)) :
     BankRel C c oc κ p sim₂ ideal₂ where
-  simCap := by rw [hSimB]; exact hb.simCap
-  idealCap := by rw [hIdB]; exact hb.idealCap
-  abortedEq := by rw [hSimB, hIdB]; exact hb.abortedEq
-  comDelUser id hid := by rw [hSimB, hIdB]; exact hb.comDelUser id hid
-  openDelUser ids hids := by rw [hSimB, hIdB]; exact hb.openDelUser ids hids
-  simBitsLt id h := by rw [hSimB] at h; exact hb.simBitsLt id h
-  idealBitsLt id h := by rw [hIdB] at h; exact hb.idealBitsLt id h
-  comDelBits id h := by rw [hSimB] at h ⊢; exact hb.comDelBits id h
-  openDelOpened ids h := by rw [hSimB] at h ⊢; exact hb.openDelOpened ids h
-  idealComDelBits id h := by rw [hIdB] at h ⊢; exact hb.idealComDelBits id h
-  idealOpenDelOpened ids h := by rw [hIdB] at h ⊢; exact hb.idealOpenDelOpened ids h
-  idealOpenedXor ids v h := by rw [hIdB] at h ⊢; exact hb.idealOpenedXor ids v h
-  corruptBits hC id hid := by rw [hSimB, hIdB]; exact hb.corruptBits hC id hid
-  corruptOpened hC ids hids := by rw [hSimB, hIdB]; exact hb.corruptOpened hC ids hids
-  corruptOpenedXor hC ids v h := by rw [hSimB] at h ⊢; exact hb.corruptOpenedXor hC ids v h
+  simCap := by simpa only [hSimB] using hb.simCap
+  idealCap := by simpa only [hIdB] using hb.idealCap
+  abortedEq := by simpa only [hSimB, hIdB] using hb.abortedEq
+  comDelUser id hid := by simpa only [hSimB, hIdB] using hb.comDelUser id hid
+  openDelUser ids hids := by simpa only [hSimB, hIdB] using hb.openDelUser ids hids
+  simBitsLt id h := by
+    rw [hSimB] at h
+    exact hb.simBitsLt id h
+  idealBitsLt id h := by
+    rw [hIdB] at h
+    exact hb.idealBitsLt id h
+  comDelBits id h := by
+    rw [hSimB] at h ⊢
+    exact hb.comDelBits id h
+  openDelOpened ids h := by
+    rw [hSimB] at h ⊢
+    exact hb.openDelOpened ids h
+  idealComDelBits id h := by
+    rw [hIdB] at h ⊢
+    exact hb.idealComDelBits id h
+  idealOpenDelOpened ids h := by
+    rw [hIdB] at h ⊢
+    exact hb.idealOpenDelOpened ids h
+  idealOpenedXor ids v h := by
+    rw [hIdB] at h ⊢
+    exact hb.idealOpenedXor ids v h
+  corruptBits hC id hid := by simpa only [hSimB, hIdB] using hb.corruptBits hC id hid
+  corruptOpened hC ids hids := by simpa only [hSimB, hIdB] using hb.corruptOpened hC ids hids
+  corruptOpenedXor hC ids v h := by
+    rw [hSimB] at h ⊢
+    exact hb.corruptOpenedXor hC ids v h
   corruptAndHolds hC idD idA idB h := by
     rw [hSimA] at h
     simpa only [HComAndState.andHolds, hSimB] using hb.corruptAndHolds hC idD idA idB h
-  corruptAndUser hC idD hid := by rw [hSimA, hIdA]; exact hb.corruptAndUser hC idD hid
-  honestBitsSub hNC id hid h := by rw [hSimB] at h; rw [hIdB]; exact hb.honestBitsSub hNC id hid h
+  corruptAndUser hC idD hid := by simpa only [hSimA, hIdA] using hb.corruptAndUser hC idD hid
+  honestBitsSub hNC id hid h := by
+    rw [hSimB] at h
+    rw [hIdB]
+    exact hb.honestBitsSub hNC id hid h
   honestOpenedSub hNC ids v hids h := by
-    rw [hSimB] at h; rw [hIdB]; exact hb.honestOpenedSub hNC ids v hids h
-  honestAndUser hNC idD hid := by rw [hSimA, hIdA]; exact hb.honestAndUser hNC idD hid
+    rw [hSimB] at h
+    rw [hIdB]
+    exact hb.honestOpenedSub hNC ids v hids h
+  honestAndUser hNC idD hid := by simpa only [hSimA, hIdA] using hb.honestAndUser hNC idD hid
   honestScratchBits hNC id hge hlt exp hexp := by
     rw [hSimB]
     have hS' := congrFun hS (slotOTId c κ id)
@@ -597,7 +648,9 @@ private theorem SenderSlotInv.of_bank_monotone_aux {C : Finset (Fin 2)} {c oc κ
         | .waitRecvRot _ idx => rotIdx κ (decodePair κ pIdx).1 (decodePair κ pIdx).2
             ((track₁ s ot).sCS pIdx ^^ (track₁ s ot).sCR pIdx) < idx
         | ph => 3 ≤ ph.stage ∧ ph ≠ .aborted) ∨ 0 < (track₁ s ot).sOpenedCoin := by
-      left; revert hSt; cases sim₁.simSender s ot <;> simp [SimSenderPhase.stage]
+      left
+      revert hSt
+      cases sim₁.simSender s ot <;> simp [SimSenderPhase.stage]
     have hbA := (hS.afterWaitRecvRot hC _ hdec.1 _ hdec.2
       ((track₁ s ot).sCS pIdx ^^ (track₁ s ot).sCR pIdx) hCond).1
     have hyA := (hS.afterWaitRecvRot hC _ hdec.1 _ hdec.2
@@ -607,7 +660,9 @@ private theorem SenderSlotInv.of_bank_monotone_aux {C : Finset (Fin 2)} {c oc κ
   · have huSome := hUSome hC (Or.inl (by omega))
     have hjLt : j < majWidth κ := lt_of_lt_of_le hj2 (sOpenedAlign_le hS)
     have hSt : 3 ≤ (sim₁.simSender s ot).stage ∧ sim₁.simSender s ot ≠ .aborted := by
-      have hAl := hS.sOpenedAlignEq; revert hAl hd; cases sim₁.simSender s ot <;>
+      have hAl := hS.sOpenedAlignEq
+      revert hAl hd
+      cases sim₁.simSender s ot <;>
         simp [SimSenderPhase.data?, SimSenderPhase.stage] <;> omega
     have hBAj := simBlockABranch_of_bits_ext hS hC hAB hRB_bits d j hjLt (Or.inl hSt)
     have hBA0 := simBlockABranch_of_bits_ext hS hC hAB hRB_bits d 0 (by unfold majWidth; omega)
@@ -621,7 +676,9 @@ private theorem SenderSlotInv.of_bank_monotone_aux {C : Finset (Fin 2)} {c oc κ
       refine hRB_open_cor hC _ _ ?_ hGate
       simp only [circXorList, List.all_cons, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact Or.inl (by have := majWireSlot_ge_cap c κ ot dst; omega)
-    | and dst a b => simp only [hgt] at hGate ⊢; exact hRA_ver hC _ _ _ hGate
+    | and dst a b =>
+      simp only [hgt] at hGate ⊢
+      exact hRA_ver hC _ _ _ hGate
 
 private theorem SenderSlotInv.of_bank_monotone {C : Finset (Fin 2)} {c oc κ : ℕ} {s : Fin 2}
     {ot : ℕ} {sim₁ sim₂ : ComOTSimState} {ideal₁ ideal₂ : ComOTState} {track₁ track₂ : MidTrack}
@@ -657,69 +714,89 @@ private theorem SenderSlotInv.of_bank_monotone {C : Finset (Fin 2)} {c oc κ : �
   have hPair : ∀ x y, c ≤ x → [x, y].all (· < c) = false := fun x y hx => by
     simp only [List.all_cons, Bool.and_eq_false_iff, decide_eq_false_iff_not]
     exact Or.inl (by omega)
+  have hbPair : ∀ j k side, [bSlot c κ ot j k side, uSlot c κ ot].all (· < c) = false :=
+    fun j k side => hPair _ _ (by unfold bSlot otBase; omega)
   refine
     { annMatch := fun sub h => by
-        rw [hAnn] at h; obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hS.annMatch sub h
-        exact ⟨by rw [hIdOT]; exact h1, h2, h3, h4, by rw [hIdSB _ h5]; exact h5,
-          by rw [hIdSB _ h6]; exact h6⟩
+        rw [hAnn] at h
+        obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hS.annMatch sub h
+        exact ⟨hIdOT ▸ h1, h2, h3, h4, by simpa only [hIdSB _ h5] using h5,
+          by simpa only [hIdSB _ h6] using h6⟩
       idealSubValid := fun sub h => by
-        rw [hIdOT] at h; obtain ⟨h1, h2, h3, h4, h5⟩ := hS.idealSubValid sub h
-        exact ⟨h1, h2, h3, by rw [hIdSB _ h4]; exact h4, by rw [hIdSB _ h5]; exact h5⟩
-      idleIff := by rw [hPh, hAnn]; exact hS.idleIff
-      dataSub := fun d h => by rw [hPh] at h; rw [hIdOT]; exact hS.dataSub d h
-      doneIff := fun sc sl => by rw [hPh, hIdOT]; exact hS.doneIff sc sl
-      delHasSub := by rw [hIdOT]; exact hS.delHasSub
-      abortedIff := by rw [hPh, hIdOT]; exact hS.abortedIff
-      notBothDoneAborted := by rw [hIdOT]; exact hS.notBothDoneAborted
-      idxBounds := by rw [hPh]; exact hS.idxBounds
-      sOpenedCoinEq := by rw [hPh, hTr]; exact hS.sOpenedCoinEq
-      sOpenedAlignEq := by rw [hPh, hTr]; exact hS.sOpenedAlignEq
-      sOpenedEEq := by rw [hPh, hTr]; exact hS.sOpenedEEq
-      sAlignZero := by rw [hTr]; exact hS.sAlignZero
+        rw [hIdOT] at h
+        obtain ⟨h1, h2, h3, h4, h5⟩ := hS.idealSubValid sub h
+        exact ⟨h1, h2, h3, by simpa only [hIdSB _ h4] using h4, by simpa only [hIdSB _ h5] using h5⟩
+      idleIff := by simpa only [hPh, hAnn] using hS.idleIff
+      dataSub := fun d h => by
+        rw [hPh] at h
+        rw [hIdOT]
+        exact hS.dataSub d h
+      doneIff := fun sc sl => by simpa only [hPh, hIdOT] using hS.doneIff sc sl
+      delHasSub := by simpa only [hIdOT] using hS.delHasSub
+      abortedIff := by simpa only [hPh, hIdOT] using hS.abortedIff
+      notBothDoneAborted := by simpa only [hIdOT] using hS.notBothDoneAborted
+      idxBounds := by simpa only [hPh] using hS.idxBounds
+      sOpenedCoinEq := by simpa only [hPh, hTr] using hS.sOpenedCoinEq
+      sOpenedAlignEq := by simpa only [hPh, hTr] using hS.sOpenedAlignEq
+      sOpenedEEq := by simpa only [hPh, hTr] using hS.sOpenedEEq
+      sAlignZero := by simpa only [hTr] using hS.sAlignZero
       trackDataMatch := fun d hd => by
-        rw [hPh] at hd ⊢; rw [hTr]
+        rw [hPh] at hd ⊢
+        rw [hTr]
         obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hS.trackDataMatch d hd
         exact ⟨h1, h2, fun pIdx hpIdx => ⟨(h3 pIdx hpIdx).1, by
-          have h3b := (h3 pIdx hpIdx).2; dsimp only [decodePair] at h3b ⊢
+          have h3b := (h3 pIdx hpIdx).2
+          dsimp only [decodePair] at h3b ⊢
           by_cases hC : (1 - s) ∈ C
-          · exact hRB_open_cor hC _ _ (hPair _ _ (by unfold bSlot otBase; omega)) h3b
-          · rw [hRB_open_hon hC _ (hPair _ _ (by unfold bSlot otBase; omega))]; exact h3b⟩,
+          · exact hRB_open_cor hC _ _ (hbPair ..) h3b
+          · rw [hRB_open_hon hC _ (hbPair ..)]
+            exact h3b⟩,
           h4, h5, h6, h7, h8⟩
       waitFinalMatch := fun d sl e0 e1 hph => by
-        rw [hPh] at hph; rw [hTr]
+        rw [hPh] at hph
+        rw [hTr]
         exact hS.of_bank_monotone_wf hAB hIdOT hIdRB hRB_bits hRB_open_cor hRB_open_hon
           d sl e0 e1 hph
-      noEscapeRecv := fun hC => by rw [hTr]; exact hS.noEscapeRecv hC
+      noEscapeRecv := fun hC => by simpa only [hTr] using hS.noEscapeRecv hC
       afterWaitRecvRot := fun hC j hj k hk side hSt => by
-        rw [hPh, hTr] at hSt; obtain ⟨hb, hy⟩ := hS.afterWaitRecvRot hC j hj k hk side hSt
-        exact ⟨by rw [hRB_bits _ hb]; exact hb, by rw [hRB_bits _ hy]; exact hy⟩
+        rw [hPh, hTr] at hSt
+        obtain ⟨hb, hy⟩ := hS.afterWaitRecvRot hC j hj k hk side hSt
+        exact ⟨by simpa only [hRB_bits _ hb] using hb, by simpa only [hRB_bits _ hy] using hy⟩
       rFailedAnyWitness := fun hC hFail => by
         rw [hTr] at hFail ⊢
         exact (hS.of_bank_monotone_aux hAB hRB_bits hRB_open_cor hRA_ver hUSome hC).1 hFail
       corruptRecvDeltaOpened := fun hC hPast pIdx hpIdx => by
         rw [hTr] at hPast ⊢
-        exact hRB_open_cor hC _ _ (hPair _ _ (by unfold bSlot otBase; omega))
+        exact hRB_open_cor hC _ _ (hbPair ..)
           (hS.corruptRecvDeltaOpened hC hPast pIdx hpIdx)
       pivotValid := fun hC j hj k hk => by
-        rw [hTr] at hk ⊢; obtain ⟨hkLt, hpLt, hSafe⟩ := hS.pivotValid hC j hj k hk
+        rw [hTr] at hk ⊢
+        obtain ⟨hkLt, hpLt, hSafe⟩ := hS.pivotValid hC j hj k hk
         have hb := (hS.afterWaitRecvRot hC j hj k hkLt
           (trSurv κ (track₁ s ot) j k) (Or.inr (by omega))).1
         exact ⟨hkLt, hpLt, by simpa only [recvSideSafe, hRB_bits _ hb, hFOT] using hSafe⟩
       corruptRecvCoinOpenTrack := fun hC pIdx hpIdx => by
-        rw [hTr] at hpIdx ⊢; exact hS.of_bank_monotone_corrupt hAB hRB_bits hC pIdx hpIdx
+        rw [hTr] at hpIdx ⊢
+        exact hS.of_bank_monotone_corrupt hAB hRB_bits hC pIdx hpIdx
       corruptRecvAudPassed := fun hC pIdx hpIdx hSt => by
-        rw [hPh] at hSt; rw [hTr]
+        rw [hPh] at hSt
+        rw [hTr]
         exact (hS.of_bank_monotone_aux hAB hRB_bits hRB_open_cor hRA_ver hUSome hC).2.1
           pIdx hpIdx hSt
       corruptRecvNoFailAfterAudit := fun hC hSt hne => by
-        rw [hPh] at hSt hne; rw [hTr]; exact hS.corruptRecvNoFailAfterAudit hC hSt hne
+        rw [hPh] at hSt hne
+        rw [hTr]
+        exact hS.corruptRecvNoFailAfterAudit hC hSt hne
       corruptRecvVerZ := fun hC d hd j hj => by
-        rw [hPh] at hd hj; obtain ⟨hz, hop⟩ := hS.corruptRecvVerZ hC d hd j hj
-        refine ⟨by rw [hRB_bits _ hz]; exact hz, hRB_open_cor hC _ _ ?_ hop⟩
+        rw [hPh] at hd hj
+        obtain ⟨hz, hop⟩ := hS.corruptRecvVerZ hC d hd j hj
+        refine ⟨by simpa only [hRB_bits _ hz] using hz, hRB_open_cor hC _ _ ?_ hop⟩
         simp only [zCheckList, List.all_cons, Bool.and_eq_false_iff, decide_eq_false_iff_not,
-          zSlot, otBase]; exact Or.inl (by omega)
+          zSlot, otBase]
+        exact Or.inl (by omega)
       corruptRecvAlignMatch := fun hC d hd j hj1 hj2 => by
-        rw [hPh] at hd; rw [hTr] at hj2
+        rw [hPh] at hd
+        rw [hTr] at hj2
         exact (hS.of_bank_monotone_aux hAB hRB_bits hRB_open_cor hRA_ver hUSome hC).2.2.1
           d hd j hj1 hj2
       corruptRecvVerCirc := fun hC d hd g hg hgl => by
@@ -727,37 +804,53 @@ private theorem SenderSlotInv.of_bank_monotone {C : Finset (Fin 2)} {c oc κ : �
         exact (hS.of_bank_monotone_aux hAB hRB_bits hRB_open_cor hRA_ver hUSome hC).2.2.2
           d hd g hg hgl
       corruptRecvNoEarlySub := fun hC hSt => by
-        rw [hPh] at hSt; rw [hIdOT]; exact hS.corruptRecvNoEarlySub hC hSt
+        rw [hPh] at hSt
+        rw [hIdOT]
+        exact hS.corruptRecvNoEarlySub hC hSt
       honestAudOpened := fun hNC pIdx hpIdx => by
-        rw [hTr] at hpIdx ⊢; rw [hAB]
+        rw [hTr] at hpIdx ⊢
+        rw [hAB]
         have hcs : c ≤ cSSlot c κ ot (decodePair κ pIdx).1 (decodePair κ pIdx).2 := by
-          unfold cSSlot otBase; omega
+          unfold cSSlot otBase
+          omega
         have ha0 : c ≤ a0Slot c κ ot (decodePair κ pIdx).1 (decodePair κ pIdx).2
-            ((track₁ s ot).sCS pIdx ^^ (track₁ s ot).sCR pIdx) := by unfold a0Slot otBase; omega
+            ((track₁ s ot).sCS pIdx ^^ (track₁ s ot).sCR pIdx) := by
+              unfold a0Slot otBase
+              omega
         have ha1 : c ≤ a1Slot c κ ot (decodePair κ pIdx).1 (decodePair κ pIdx).2
-            ((track₁ s ot).sCS pIdx ^^ (track₁ s ot).sCR pIdx) := by unfold a1Slot otBase; omega
+            ((track₁ s ot).sCS pIdx ^^ (track₁ s ot).sCR pIdx) := by
+              unfold a1Slot otBase
+              omega
         dsimp only [decodePair] at hcs ha0 ha1 ⊢
         simpa only [hSB_open _ (hSgl _ hcs), hSB_open _ (hSgl _ ha0), hSB_open _ (hSgl _ ha1)] using
           hS.honestAudOpened hNC pIdx hpIdx
       honestCSOpenDom := fun pIdx hpIdx v hv => by
         rw [hTr]
         have hcs : c ≤ cSSlot c κ ot (decodePair κ pIdx).1 (decodePair κ pIdx).2 := by
-          unfold cSSlot otBase; omega
+          unfold cSSlot otBase
+          omega
         dsimp only [decodePair] at hcs hv ⊢
-        rw [hSB_open _ (hSgl _ hcs)] at hv; exact hS.honestCSOpenDom pIdx hpIdx v hv
+        rw [hSB_open _ (hSgl _ hcs)] at hv
+        exact hS.honestCSOpenDom pIdx hpIdx v hv
       honestCRSync := fun hNC pIdx hpIdx hSt => by
-        rw [hPh, hTr] at hSt; rw [hCR, hTr]; exact hS.honestCRSync hNC pIdx hpIdx hSt
+        rw [hPh, hTr] at hSt
+        rw [hCR, hTr]
+        exact hS.honestCRSync hNC pIdx hpIdx hSt
       noEarlyEOpen := fun surv0 delta0 br sl hsl hSt => by
-        rw [hPh] at hSt; rw [hSB_open _ (eOpenList_not_user ..)]
+        rw [hPh] at hSt
+        rw [hSB_open _ (eOpenList_not_user ..)]
         exact hS.noEarlyEOpen surv0 delta0 br sl hsl hSt
       honestEOpened := fun d slotC e0 e1 hph => by
-        rw [hPh] at hph; rw [hTr]
+        rw [hPh] at hph
+        rw [hTr]
         simpa only [hSB_open _ (eOpenList_not_user ..)] using hS.honestEOpened d slotC e0 e1 hph
       honestAlignOpenDom := fun hNC surv delta br j hj1 hj2 v hv => by
-        rw [hTr]; rw [hSB_open _ (alignList_not_user ..)] at hv
+        rw [hTr]
+        rw [hSB_open _ (alignList_not_user ..)] at hv
         exact hS.honestAlignOpenDom hNC surv delta br j hj1 hj2 v hv
       honestEOpenDom := fun hNC surv0 delta0 br sl hsl v hv => by
-        rw [hTr, hIdOT]; rw [hSB_open _ (eOpenList_not_user ..)] at hv
+        rw [hTr, hIdOT]
+        rw [hSB_open _ (eOpenList_not_user ..)] at hv
         exact hS.honestEOpenDom hNC surv0 delta0 br sl hsl v hv }
 
 private theorem RecvSlotInv.of_bank_monotone_side {C : Finset (Fin 2)} {c oc κ : ℕ} {s : Fin 2}
@@ -859,88 +952,126 @@ private theorem RecvSlotInv.of_bank_monotone {C : Finset (Fin 2)} {c oc κ : ℕ
     RecvSlotInv C c oc κ s ot sim₂ ideal₂ track₂ := by
   refine
     { annMatch := fun sub h => by
-        rw [hRAnn] at h; obtain ⟨h1, h2, h3, h4⟩ := hR.annMatch sub h
+        rw [hRAnn] at h
+        obtain ⟨h1, h2, h3, h4⟩ := hR.annMatch sub h
         exact ⟨by rw [hIdOT]; exact h1, h2, h3, by rw [hIdRB _ h4]; exact h4⟩
       idealSubValid := fun sub h => by
-        rw [hIdOT] at h; obtain ⟨h1, h2, h3⟩ := hR.idealSubValid sub h
+        rw [hIdOT] at h
+        obtain ⟨h1, h2, h3⟩ := hR.idealSubValid sub h
         exact ⟨h1, h2, by rw [hIdRB _ h3]; exact h3⟩
-      idleIff := by rw [hRPh, hRAnn]; exact hR.idleIff
-      dataSub := fun d h => by rw [hRPh] at h; rw [hIdOT]; exact hR.dataSub d h
-      doneIff := fun s0 s1 sl => by rw [hRPh, hIdOT]; exact hR.doneIff s0 s1 sl
-      doneHasOut := fun s0 s1 sl h => by rw [hRPh] at h; rw [hIdOT]; exact hR.doneHasOut s0 s1 sl h
-      delHasSub := by rw [hIdOT]; exact hR.delHasSub
-      abortedIff := by rw [hRPh, hIdOT]; exact hR.abortedIff
-      notBothDoneAborted := by rw [hIdOT]; exact hR.notBothDoneAborted
-      idxBounds := by rw [hRPh]; exact hR.idxBounds
-      rCoinSentEq := by rw [hRPh, hTr]; exact hR.rCoinSentEq
-      rAuditedEq := fun hNC => by rw [hRPh, hTr]; exact hR.rAuditedEq hNC
-      rOpenedDeltaEq := by rw [hRPh, hTr]; exact hR.rOpenedDeltaEq
-      rOpenedDEq := by rw [hRPh, hTr]; exact hR.rOpenedDEq
-      rAlignZero := by rw [hTr]; exact hR.rAlignZero
-      sentCoinRDom := fun pIdx => by rw [hCR, hTr]; exact hR.sentCoinRDom pIdx
+      idleIff := by simpa only [hRPh, hRAnn] using hR.idleIff
+      dataSub := fun d h => by
+        rw [hRPh] at h
+        rw [hIdOT]
+        exact hR.dataSub d h
+      doneIff := fun s0 s1 sl => by simpa only [hRPh, hIdOT] using hR.doneIff s0 s1 sl
+      doneHasOut := fun s0 s1 sl h => by
+        rw [hRPh] at h
+        rw [hIdOT]
+        exact hR.doneHasOut s0 s1 sl h
+      delHasSub := by simpa only [hIdOT] using hR.delHasSub
+      abortedIff := by simpa only [hRPh, hIdOT] using hR.abortedIff
+      notBothDoneAborted := by simpa only [hIdOT] using hR.notBothDoneAborted
+      idxBounds := by simpa only [hRPh] using hR.idxBounds
+      rCoinSentEq := by simpa only [hRPh, hTr] using hR.rCoinSentEq
+      rAuditedEq := fun hNC => by simpa only [hRPh, hTr] using hR.rAuditedEq hNC
+      rOpenedDeltaEq := by simpa only [hRPh, hTr] using hR.rOpenedDeltaEq
+      rOpenedDEq := by simpa only [hRPh, hTr] using hR.rOpenedDEq
+      rAlignZero := by simpa only [hTr] using hR.rAlignZero
+      sentCoinRDom := fun pIdx => by simpa only [hCR, hTr] using hR.sentCoinRDom pIdx
       trackDataMatch := fun d hd => by
-        rw [hRPh] at hd ⊢; rw [hTr, hCR]
+        rw [hRPh] at hd ⊢
+        rw [hTr, hCR]
         obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hR.trackDataMatch d hd
         refine ⟨h1, fun hC pIdx hpIdx => ?_, h3, h4, h5, h6, fun j hj1 hj2 => ?_, h8⟩
         · have hdec := decodePair_lt (lt_of_lt_of_le hpIdx (rCoinSent_le hR))
           have hcs := hR.afterWaitCoinS hC _ hdec.1 _ hdec.2 (Or.inr (by omega))
-          dsimp only [decodePair] at hcs ⊢; simpa only [hSB_bits _ hcs] using h2 hC pIdx hpIdx
+          dsimp only [decodePair] at hcs ⊢
+          simpa only [hSB_bits _ hcs] using h2 hC pIdx hpIdx
         · obtain ⟨ha0, ha1⟩ := h7 j hj1 hj2
           exact ⟨hSB_open_mono _ _ (alignList_not_user ..) ha0,
             hSB_open_mono _ _ (alignList_not_user ..) ha1⟩
-      noEscapeSend := fun hC => by rw [hTr]; exact hR.noEscapeSend hC
+      noEscapeSend := fun hC => by simpa only [hTr] using hR.noEscapeSend hC
       afterRotRecv := fun j hj k hk side hSt => by
-        rw [hRPh, hTr] at hSt; obtain ⟨ha0, ha1, hsm⟩ := hR.afterRotRecv j hj k hk side hSt
+        rw [hRPh, hTr] at hSt
+        obtain ⟨ha0, ha1, hsm⟩ := hR.afterRotRecv j hj k hk side hSt
         exact ⟨by rw [hSB_bits _ ha0]; exact ha0, by rw [hSB_bits _ ha1]; exact ha1,
-          by rw [hFOT_send j k side hsm]; exact hsm⟩
+          by
+            rw [hFOT_send j k side hsm]
+            exact hsm⟩
       recvScratchHasSender :=
         ⟨fun j hj k hk side hy => by
           have hoff : 5 * numPairs κ + 2 * rotIdx κ j k side + 1 < comOTStride κ := by
-            have := rotIdx_lt hj hk side; unfold numRots at this; unfold comOTStride; omega
+            have := rotIdx_lt hj hk side
+            unfold numRots at this
+            unfold comOTStride
+            omega
           have hy1 : ((sim₁.simHCom.hcom.bank (1 - s)).bits (ySlot c κ ot j k side)).isSome =
               true := by simpa only [ySlot, Nat.add_assoc] using hRB_scratch _ hoff (by
                 simpa only [ySlot, Nat.add_assoc] using hy)
           have hsm := hR.recvScratchHasSender.1 j hj k hk side hy1
-          rw [hFOT_send j k side hsm]; exact hsm,
+          rw [hFOT_send j k side hsm]
+          exact hsm,
          fun ⟨off, h1, h2, h3⟩ j hj k hk side => by
           have hsm := hR.recvScratchHasSender.2 ⟨off, h1, h2, hRB_scratch off h2 h3⟩ j hj k hk side
-          rw [hFOT_send j k side hsm]; exact hsm⟩
+          rw [hFOT_send j k side hsm]
+          exact hsm⟩
       afterWaitCoinS := fun hC j hj k hk hSt => by
-        rw [hRPh, hTr] at hSt; have hcs := hR.afterWaitCoinS hC j hj k hk hSt
-        rw [hSB_bits _ hcs]; exact hcs
+        rw [hRPh, hTr] at hSt
+        have hcs := hR.afterWaitCoinS hC j hj k hk hSt
+        rw [hSB_bits _ hcs]
+        exact hcs
       corruptSendCoinTrack := fun hC pIdx hpIdx => by
-        rw [hTr] at hpIdx ⊢; exact (hR.of_bank_monotone_corrupt hFOT_send hSB_bits hC).1 pIdx hpIdx
+        rw [hTr] at hpIdx ⊢
+        exact (hR.of_bank_monotone_corrupt hFOT_send hSB_bits hC).1 pIdx hpIdx
       sFailedAnyWitness := fun hC hFail => by
-        rw [hTr] at hFail ⊢; exact (hR.of_bank_monotone_corrupt hFOT_send hSB_bits hC).2.1 hFail
+        rw [hTr] at hFail ⊢
+        exact (hR.of_bank_monotone_corrupt hFOT_send hSB_bits hC).2.1 hFail
       corruptSendAudPassed := fun hC pIdx hpIdx hSt => by
-        rw [hRPh] at hSt; rw [hTr]
+        rw [hRPh] at hSt
+        rw [hTr]
         exact (hR.of_bank_monotone_corrupt hFOT_send hSB_bits hC).2.2 pIdx hpIdx hSt
       corruptSendNoFailAfterAudit := fun hC hSt hne => by
-        rw [hRPh] at hSt hne; rw [hTr]; exact hR.corruptSendNoFailAfterAudit hC hSt hne
+        rw [hRPh] at hSt hne
+        rw [hTr]
+        exact hR.corruptSendNoFailAfterAudit hC hSt hne
       corruptSenderNoEarlySub := fun hC hSt => by
-        rw [hRPh] at hSt; rw [hIdOT]; exact hR.corruptSenderNoEarlySub hC hSt
+        rw [hRPh] at hSt
+        rw [hIdOT]
+        exact hR.corruptSenderNoEarlySub hC hSt
       honestPairSync := fun hNC d hd pIdx hpIdx => by
-        rw [hRPh] at hd hpIdx; rw [hSPh, hTr]; exact hR.honestPairSync hNC d hd pIdx hpIdx
+        rw [hRPh] at hd hpIdx
+        rw [hSPh, hTr]
+        exact hR.honestPairSync hNC d hd pIdx hpIdx
       rDeltaOpened := fun pIdx hpIdx => by
         rw [hTr] at hpIdx ⊢
         have hnu : [bSlot c κ ot (decodePair κ pIdx).1 (decodePair κ pIdx).2
             !(track₁ s ot).rAudSide pIdx, uSlot c κ ot].all (· < c) = false := by
           simp only [List.all_cons, Bool.and_eq_false_iff, decide_eq_false_iff_not, bSlot, otBase]
           exact Or.inl (by omega)
-        dsimp only [decodePair] at hnu ⊢; rw [hRB_open _ hnu]; exact hR.rDeltaOpened pIdx hpIdx
+        dsimp only [decodePair] at hnu ⊢
+        rw [hRB_open _ hnu]
+        exact hR.rDeltaOpened pIdx hpIdx
       rDBitOpened := fun hD d hd => by
-        rw [hTr] at hD ⊢; rw [hRPh] at hd
-        rw [hRB_open _ (dOpenList_not_user ..)]; exact hR.rDBitOpened hD d hd
+        rw [hTr] at hD ⊢
+        rw [hRPh] at hd
+        rw [hRB_open _ (dOpenList_not_user ..)]
+        exact hR.rDBitOpened hD d hd
       noEarlyFinalOpen := fun sOut sC e0 e1 hlt hSt => by
-        rw [hRPh, hTr] at hSt; rw [hRB_open _ (finalCheckList_not_user ..)]
+        rw [hRPh, hTr] at hSt
+        rw [hRB_open _ (finalCheckList_not_user ..)]
         exact hR.noEarlyFinalOpen sOut sC e0 e1 hlt hSt
       rDeltaOpenDom := fun j hj k hk side v hv => by
         have hnu : ([bSlot c κ ot j k side, uSlot c κ ot]).all (· < c) = false := by
           simp only [List.all_cons, Bool.and_eq_false_iff, decide_eq_false_iff_not, bSlot, otBase]
           exact Or.inl (by omega)
-        rw [hRB_open _ hnu] at hv; rw [hTr]; exact hR.rDeltaOpenDom j hj k hk side v hv
+        rw [hRB_open _ hnu] at hv
+        rw [hTr]
+        exact hR.rDeltaOpenDom j hj k hk side v hv
       rDOpenDom := fun sc hsc v hv => by
-        rw [hRB_open _ (dOpenList_not_user ..)] at hv; rw [hTr]; exact hR.rDOpenDom sc hsc v hv }
+        rw [hRB_open _ (dOpenList_not_user ..)] at hv
+        rw [hTr]
+        exact hR.rDOpenDom sc hsc v hv }
 
 /-! ### Synchronization preservation (`simSyncCommit`, `simSyncOpen`, `simSyncAnd`, `simSyncOT`) -/
 
@@ -955,35 +1086,47 @@ private theorem bankRel_commitSlot_user {C : Finset (Fin 2)} {c oc κ : ℕ} {p 
     simp [ComOTSimState.commitSlot, ComOTSimState.setBank]
   refine
     { simCap := by rw [hEq]; exact hb.simCap
-      idealCap := hb.idealCap, abortedEq := by rw [hEq]; exact hb.abortedEq
-      comDelUser := fun j hj => by rw [hEq]; exact hb.comDelUser j hj
-      openDelUser := fun l hl => by rw [hEq]; exact hb.openDelUser l hl
+      idealCap := hb.idealCap, abortedEq := by simpa only [hEq] using hb.abortedEq
+      comDelUser := fun j hj => by simpa only [hEq] using hb.comDelUser j hj
+      openDelUser := fun l hl => by simpa only [hEq] using hb.openDelUser l hl
       simBitsLt := fun j hj => by
-        rw [hEq] at hj; dsimp only at hj
+        rw [hEq] at hj
+        dsimp only at hj
         by_cases hji : j = id
-        · subst hji; omega
-        · rw [Function.update_of_ne hji] at hj; exact hb.simBitsLt j hj
+        · subst hji
+          omega
+        · rw [Function.update_of_ne hji] at hj
+          exact hb.simBitsLt j hj
       idealBitsLt := hb.idealBitsLt
       comDelBits := fun j hj => by
-        rw [hEq] at hj ⊢; dsimp only at hj ⊢
+        rw [hEq] at hj ⊢
+        dsimp only at hj ⊢
         by_cases hji : j = id
-        · subst hji; simp
-        · rw [Function.update_of_ne hji]; exact hb.comDelBits j hj
-      openDelOpened := fun l hl => by rw [hEq] at hl ⊢; exact hb.openDelOpened l hl
+        · subst hji
+          simp
+        · rw [Function.update_of_ne hji]
+          exact hb.comDelBits j hj
+      openDelOpened := fun l hl => by
+        rw [hEq] at hl ⊢
+        exact hb.openDelOpened l hl
       idealComDelBits := hb.idealComDelBits, idealOpenDelOpened := hb.idealOpenDelOpened
       idealOpenedXor := hb.idealOpenedXor
       corruptBits := fun hC => absurd hC hp, corruptOpened := fun hC => absurd hC hp
       corruptOpenedXor := fun hC => absurd hC hp, corruptAndHolds := fun hC => absurd hC hp
       corruptAndUser := fun hC => absurd hC hp
       honestBitsSub := fun _ j hj hSome => by
-        rw [hEq] at hSome; dsimp only at hSome
+        rw [hEq] at hSome
+        dsimp only at hSome
         by_cases hji : j = id
-        · subst hji; exact hIdeal
-        · rw [Function.update_of_ne hji] at hSome; exact hb.honestBitsSub hp j hj hSome
-      honestOpenedSub := fun _ => by rw [hEq]; exact hb.honestOpenedSub hp
+        · subst hji
+          exact hIdeal
+        · rw [Function.update_of_ne hji] at hSome
+          exact hb.honestBitsSub hp j hj hSome
+      honestOpenedSub := fun _ => by simpa only [hEq] using hb.honestOpenedSub hp
       honestAndUser := hb.honestAndUser
       honestScratchBits := fun _ j hge hlt exp hexp => by
-        rw [hEq]; dsimp only
+        rw [hEq]
+        dsimp only
         rw [Function.update_of_ne (by omega)]
         exact hb.honestScratchBits hp j hge hlt exp hexp }
 
@@ -1002,18 +1145,23 @@ private theorem goodInv_commitSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ �
   have hbits_ext : ∀ q j, ((sim.simHCom.hcom.bank q).bits j).isSome = true →
       (sim'.simHCom.hcom.bank q).bits j = (sim.simHCom.hcom.bank q).bits j := fun q j hj => by
     by_cases hqp : q = p
-    · subst hqp; rw [heq]; dsimp only
+    · subst hqp
+      rw [heq]
+      dsimp only
       exact Function.update_of_ne (fun h => by subst h; simp [hNone] at hj) _ _
     · rw [hne q hqp]
   have hopen_eq : ∀ q, (sim'.simHCom.hcom.bank q).opened = (sim.simHCom.hcom.bank q).opened := by
-    intro q; by_cases hqp : q = p
-    · subst hqp; rw [heq]
+    intro q
+    by_cases hqp : q = p
+    · subst hqp
+      rw [heq]
     · rw [hne q hqp]
   refine
     { otCapEq := hInv.otCapEq
       bankRel := fun q => by
         by_cases hqp : q = p
-        · subst hqp; exact bankRel_commitSlot_user (hInv.bankRel q) hp hid hIdeal
+        · subst hqp
+          exact bankRel_commitSlot_user (hInv.bankRel q) hp hid hIdeal
         · exact (hInv.bankRel q).congr (hne q hqp) rfl rfl rfl rfl rfl
       fotRel :=
         { hInv.fotRel with
@@ -1022,7 +1170,8 @@ private theorem goodInv_commitSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ �
               h1 | ⟨h2, h3⟩
             · exact Or.inl h1
             · refine Or.inr ⟨h2, h3.imp (fun h => h) fun ⟨hC, hSide, hβ⟩ => ⟨hC, hSide, ?_⟩⟩
-              rw [hne _ (fun h => hp (h ▸ hC))]; exact hβ }
+              rw [hne _ (fun h => hp (h ▸ hC))]
+              exact hβ }
       senderSlot := fun s hs otId hot =>
         (hInv.senderSlot s hs otId hot).of_bank_monotone rfl rfl rfl rfl (fun _ _ _ => rfl) rfl rfl
           (fun _ _ => rfl) (fun _ _ => rfl) (hbits_ext (1 - s))
@@ -1034,10 +1183,12 @@ private theorem goodInv_commitSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ �
           (fun _ _ => rfl) (hbits_ext s) (fun _ _ _ ho => by rw [hopen_eq]; exact ho)
           (fun _ _ => congrFun (hopen_eq _) _) (fun off _ hSome => by
             by_cases hrp : 1 - s = p
-            · rw [hrp, heq] at hSome; dsimp only at hSome
+            · rw [hrp, heq] at hSome
+              dsimp only at hSome
               rw [Function.update_of_ne (by unfold otBase; omega)] at hSome
               simpa only [hrp] using hSome
-            · rw [hne (1 - s) hrp] at hSome; exact hSome)
+            · rw [hne (1 - s) hrp] at hSome
+              exact hSome)
       corruptSenderIdle := hInv.corruptSenderIdle, corruptRecvIdle := hInv.corruptRecvIdle
       outOfRangeIdle := hInv.outOfRangeIdle }
 
@@ -1052,31 +1203,44 @@ private theorem bankRel_openSlot_user {C : Finset (Fin 2)} {c oc κ : ℕ} {p : 
     simp [ComOTSimState.openSlot, ComOTSimState.setBank]
   refine
     { simCap := by rw [hEq]; exact hb.simCap
-      idealCap := hb.idealCap, abortedEq := by rw [hEq]; exact hb.abortedEq
-      comDelUser := fun j hj => by rw [hEq]; exact hb.comDelUser j hj
-      openDelUser := fun l hl => by rw [hEq]; exact hb.openDelUser l hl
-      simBitsLt := fun j hj => by rw [hEq] at hj; exact hb.simBitsLt j hj
+      idealCap := hb.idealCap, abortedEq := by simpa only [hEq] using hb.abortedEq
+      comDelUser := fun j hj => by simpa only [hEq] using hb.comDelUser j hj
+      openDelUser := fun l hl => by simpa only [hEq] using hb.openDelUser l hl
+      simBitsLt := fun j hj => by
+        rw [hEq] at hj
+        exact hb.simBitsLt j hj
       idealBitsLt := hb.idealBitsLt
-      comDelBits := fun j hj => by rw [hEq] at hj ⊢; exact hb.comDelBits j hj
+      comDelBits := fun j hj => by
+        rw [hEq] at hj ⊢
+        exact hb.comDelBits j hj
       openDelOpened := fun l hl => by
-        rw [hEq] at hl ⊢; dsimp only at hl ⊢
+        rw [hEq] at hl ⊢
+        dsimp only at hl ⊢
         by_cases hli : l = ids
-        · subst hli; simp
-        · rw [Function.update_of_ne hli]; exact hb.openDelOpened l hl
+        · subst hli
+          simp
+        · rw [Function.update_of_ne hli]
+          exact hb.openDelOpened l hl
       idealComDelBits := hb.idealComDelBits, idealOpenDelOpened := hb.idealOpenDelOpened
       idealOpenedXor := hb.idealOpenedXor
       corruptBits := fun hC => absurd hC hp, corruptOpened := fun hC => absurd hC hp
       corruptOpenedXor := fun hC => absurd hC hp, corruptAndHolds := fun hC => absurd hC hp
       corruptAndUser := fun hC => absurd hC hp
-      honestBitsSub := fun _ => by rw [hEq]; exact hb.honestBitsSub hp
+      honestBitsSub := fun _ => by simpa only [hEq] using hb.honestBitsSub hp
       honestOpenedSub := fun _ l w hl hw => by
-        rw [hEq] at hw; dsimp only at hw
+        rw [hEq] at hw
+        dsimp only at hw
         by_cases hli : l = ids
-        · subst hli; simp only [Function.update_self, Option.some.injEq] at hw
-          rw [← hw]; exact hIdeal
-        · rw [Function.update_of_ne hli] at hw; exact hb.honestOpenedSub hp l w hl hw
+        · subst hli
+          simp only [Function.update_self, Option.some.injEq] at hw
+          rw [← hw]
+          exact hIdeal
+        · rw [Function.update_of_ne hli] at hw
+          exact hb.honestOpenedSub hp l w hl hw
       honestAndUser := hb.honestAndUser
-      honestScratchBits := fun _ => by rw [hEq]; exact hb.honestScratchBits hp }
+      honestScratchBits := fun _ => by
+        rw [hEq]
+        exact hb.honestScratchBits hp }
 
 private theorem goodInv_openSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
     {sim : ComOTSimState} {ideal : ComOTState} {track : MidTrack}
@@ -1092,20 +1256,24 @@ private theorem goodInv_openSlot_user {C : Finset (Fin 2)} {cap otCap : ℕ → 
     simp [sim', ComOTSimState.openSlot, ComOTSimState.setBank]
   have hbits_eq : ∀ q, ((sim.openSlot p ids v).simHCom.hcom.bank q).bits =
       (sim.simHCom.hcom.bank q).bits := by
-    intro q; by_cases hqp : q = p
-    · subst hqp; rw [heq]
+    intro q
+    by_cases hqp : q = p
+    · subst hqp
+      rw [heq]
     · rw [hne q hqp]
   have hopen_nu : ∀ q l, l.all (· < cap κ) = false →
       (sim'.simHCom.hcom.bank q).opened l = (sim.simHCom.hcom.bank q).opened l := fun q l hnu => by
     by_cases hqp : q = p
-    · subst hqp; rw [heq]
+    · subst hqp
+      rw [heq]
       exact Function.update_of_ne (fun h => by rw [h, hids] at hnu; cases hnu) _ _
     · rw [hne q hqp]
   refine
     { otCapEq := hInv.otCapEq
       bankRel := fun q => by
         by_cases hqp : q = p
-        · subst hqp; exact bankRel_openSlot_user (hInv.bankRel q) hp hIdeal
+        · subst hqp
+          exact bankRel_openSlot_user (hInv.bankRel q) hp hIdeal
         · exact (hInv.bankRel q).congr (hne q hqp) rfl rfl rfl rfl rfl
       fotRel :=
         { hInv.fotRel with
@@ -1705,8 +1873,8 @@ private theorem midInv_escaped_step (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Fi
     (q : (Fin 2 × ComOTInput) ⊕ RoutedNetQ 2 ComOTInput ComOTFullNetQ) (real : RealFlatState)
     (y : execSpec 2 ComOTInput ComOTOutput
         (RoutedNetQ 2 ComOTInput ComOTFullNetQ) (RoutedNetR ComOTOutput ComOTFullNetR) q ×
-      (midMachine cap otCap κ C).State)
-    (hy : y ∈ (Machine.closeEval (((midMachine cap otCap κ C).handle q).run
+      (comOTMidMachine cap otCap κ C).State)
+    (hy : y ∈ (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle q).run
       (MidState.escaped real))).support) :
     midInv cap otCap κ C y.2 := by
   erw [Machine.closeEval_map, PMF.mem_support_map_iff] at hy
@@ -1715,16 +1883,16 @@ private theorem midInv_escaped_step (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Fi
 
 /-- `midInv` is preserved under top-level corrupt party-port queries `.inr (.inl (i, x))`. -/
 theorem midInv_step_inr_inl (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2) (x : ComOTInput) (s : (midMachine cap otCap κ C).State)
+    (i : Fin 2) (x : ComOTInput) (s : (comOTMidMachine cap otCap κ C).State)
     (hs : midInv cap otCap κ C s)
-    (y : RoutedNetR ComOTOutput ComOTFullNetR × (midMachine cap otCap κ C).State)
-    (hy : y ∈ (Machine.closeEval (((midMachine cap otCap κ C).handle
+    (y : RoutedNetR ComOTOutput ComOTFullNetR × (comOTMidMachine cap otCap κ C).State)
+    (hy : y ∈ (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
       (.inr (.inl (i, x)))).run s)).support) :
     midInv cap otCap κ C y.2 := by
   cases s with
   | escaped real => exact midInv_escaped_step cap otCap κ C (.inr (.inl (i, x))) real y hy
   | good sim ideal track =>
-    have hev : Machine.closeEval (((midMachine cap otCap κ C).handle
+    have hev : Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
         (.inr (.inl (i, x)))).run (MidState.good sim ideal track)) =
         PMF.pure (Sum.inl none, MidState.good sim ideal track) := by
       change Machine.closeEval (ProbOracleComp.sample _) = _
@@ -1743,10 +1911,10 @@ theorem midInv_step_inr_inl (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fi
 /-- Unified outer-step invariant dispatcher for `midInv` when `comOTSim` guards `nq` on
 `party ∈ C` and otherwise runs `simBody`. -/
 private theorem midInv_outer_party_step {cap otCap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
-    (nq : ComOTNetQ) (party : Fin 2) (s : (midMachine cap otCap κ C).State)
+    (nq : ComOTNetQ) (party : Fin 2) (s : (comOTMidMachine cap otCap κ C).State)
     (hs : midInv cap otCap κ C s)
-    (y : RoutedNetR ComOTOutput ComOTFullNetR × (midMachine cap otCap κ C).State)
-    (hy : y ∈ (Machine.closeEval (((midMachine cap otCap κ C).handle
+    (y : RoutedNetR ComOTOutput ComOTFullNetR × (comOTMidMachine cap otCap κ C).State)
+    (hy : y ∈ (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
       (.inr (.inr (.outer nq)))).run s)).support)
     (simBody : ComOTSimState → ProbOracleComp FComOTRoutedSpec (ComOTNetR × ComOTSimState))
     (hSim : ∀ st : ComOTSimState, ((comOTSim cap otCap κ C).handle (.inr (.outer nq))).run st =
@@ -1769,7 +1937,7 @@ private theorem midInv_outer_party_step {cap otCap : ℕ → ℕ} {κ : ℕ} {C 
   | escaped real => exact midInv_escaped_step cap otCap κ C (.inr (.inr (.outer nq))) real y hy
   | good sim ideal track =>
     by_cases hC : party ∈ C
-    · have hev : Machine.closeEval (((midMachine cap otCap κ C).handle
+    · have hev : Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
           (.inr (.inr (.outer nq)))).run (.good sim ideal track)) =
           PMF.pure (.inr (.inl .ack), .good sim ideal track) := by
         change Machine.closeEval (ProbOracleComp.sample _) = _
@@ -1777,7 +1945,8 @@ private theorem midInv_outer_party_step {cap otCap : ℕ → ℕ} {κ : ℕ} {C 
         have hr : ProbOracleComp.runWith (idealPureOracle C)
             (((comOTSim cap otCap κ C).handle (.inr (.outer nq))).run sim) ideal =
             PMF.pure ((.inr (.inl .ack), sim), ideal) := by
-          rw [hSim sim]; simp only [hC, ↓reduceIte, map_pure]
+          rw [hSim sim]
+          simp only [hC, ↓reduceIte, map_pure]
           exact ProbOracleComp.runWith_pure _ _ _
         erw [hr, PMF.pure_bind]
         dsimp only
@@ -1785,8 +1954,10 @@ private theorem midInv_outer_party_step {cap otCap : ℕ → ℕ} {κ : ℕ} {C 
         rw [hE, hT]
         simp only [Bool.false_eq_true, ↓reduceIte]
         exact ProbComp.eval_pure _
-      erw [hev, PMF.mem_support_pure_iff] at hy; rw [hy]; exact hs
-    · have hev : Machine.closeEval (((midMachine cap otCap κ C).handle
+      erw [hev, PMF.mem_support_pure_iff] at hy
+      rw [hy]
+      exact hs
+    · have hev : Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
           (.inr (.inr (.outer nq)))).run (.good sim ideal track)) =
           (ProbOracleComp.runWith (idealPureOracle C) (simBody sim) ideal).bind fun x =>
             let tr' := updateTrack C (cap κ) (otCap κ) κ (.inr (.outer nq)) sim x.fst.snd track
@@ -1799,8 +1970,12 @@ private theorem midInv_outer_party_step {cap otCap : ℕ → ℕ} {κ : ℕ} {C 
         erw [Machine.closeEval_sample, ProbComp.eval_bind, eval_runWithIdealPure]
         have hm : (((comOTSim cap otCap κ C).handle (.inr (.outer nq))).run sim) =
             (fun p : ComOTNetR × ComOTSimState => (Sum.inr (Sum.inl p.1), p.2)) <$>
-              simBody sim := by rw [hSim sim]; simp only [hC, ↓reduceIte]; rfl
-        erw [hm, ProbOracleComp.runWith_map, PMF.bind_map]; rfl
+              simBody sim := by
+                rw [hSim sim]
+                simp only [hC, ↓reduceIte]
+                rfl
+        erw [hm, ProbOracleComp.runWith_map, PMF.bind_map]
+        rfl
       erw [hev, PMF.mem_support_bind_iff] at hy
       obtain ⟨⟨⟨rOut, sim'⟩, ideal'⟩, hx, hy2⟩ := hy
       by_cases hEsc : shouldEscape C (otCap κ) κ (.inr (.outer nq)) sim
@@ -1808,10 +1983,13 @@ private theorem midInv_outer_party_step {cap otCap : ℕ → ℕ} {κ : ℕ} {C 
       · simp only [hEsc, ↓reduceIte] at hy2
         erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hy2
         obtain ⟨τ, _, hy3⟩ := hy2
-        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy3; rw [hy3]; trivial
+        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy3
+        rw [hy3]
+        trivial
       · have hEscF := Bool.eq_false_iff.mpr hEsc
         simp only [hEscF, Bool.false_eq_true, ↓reduceIte] at hy2
-        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy2; rw [hy2]
+        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy2
+        rw [hy2]
         exact hHon sim ideal track hs hC rOut sim' ideal' hx hEscF
 
 end Cslib.Crypto.Protocols.UC

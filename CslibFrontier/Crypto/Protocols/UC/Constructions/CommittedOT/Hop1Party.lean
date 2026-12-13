@@ -21,7 +21,7 @@ import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Invariant
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop1Base
 
 /-!
-# Hop 1 (`comOTProtocol` ↔ `midMachine`): Party-Port Queries
+# Hop 1 (`comOTProtocol` ↔ `comOTMidMachine`): Party-Port Queries
 
 This internal proof-support module proves exact `0`-error single-step `midKernel` intertwining
 for honest party-port inputs (`midKernel_step_inl`) and corrupt top-level party-port queries
@@ -41,8 +41,10 @@ private theorem realSubOracle_qHCom {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉
     ProbOracleComp.runWith (realSubOracle C) (qHCom i x) (hcom, fot) =
       let res := hcom.stepInput i x
       PMF.pure (res.1, (res.2, fot)) := by
-  unfold qHCom; erw [ProbOracleComp.runWith_query]
-  simp only [realSubOracle, hi, ↓reduceIte]; rfl
+  unfold qHCom
+  erw [ProbOracleComp.runWith_query]
+  simp only [realSubOracle, hi, ↓reduceIte]
+  rfl
 
 /-! ### Individual honest party-port inputs -/
 
@@ -73,7 +75,8 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
     have hRes : ideal.stepInput i (.commit id b) = (none, ideal') := by
       simp [ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput,
         HCom2State.stepInput, HComState.stepSender, hbI.idealCap, hid, hNone, ideal', b']
-    dsimp only; rw [hRes]
+    dsimp only
+    rw [hRes]
     have hRealCap : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank i).cap =
         cap κ + otCap κ * comOTStride κ := by
       simp [realOf, realBank, hi, hbI.simCap]
@@ -83,12 +86,13 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
     have hIdExt : ∀ q j, ((ideal.hcomAnd.hcom.bank q).bits j).isSome = true →
         (ideal'.hcomAnd.hcom.bank q).bits j = (ideal.hcomAnd.hcom.bank q).bits j := fun q j hj => by
       by_cases hqi : q = i
-      · subst hqi; simp only [ideal', b', Function.update_self]
-        exact Function.update_of_ne (fun h => by subst h; simp [hNone] at hj) _ _
+      · subst hqi
+        simp only [ideal', b', Function.update_self]
+        exact Function.update_of_ne (fun h => by simp [h, hNone] at hj) _ _
       · simp [ideal', Function.update_of_ne hqi]
     have hChoice : ∀ s ot,
-        (1 - s) ∉ C → idealChoiceBit s ot ideal' = idealChoiceBit s ot ideal := by
-      intro s ot hr; unfold idealChoiceBit
+        (1 - s) ∉ C → idealChoiceBit s ot ideal' = idealChoiceBit s ot ideal := fun s ot hr => by
+      unfold idealChoiceBit
       change (match (ideal.otSlots s ot).recvSub with
         | some sub => ((ideal'.hcomAnd.hcom.bank (1 - s)).bits sub.slotC).getD false
         | none => false) = _
@@ -98,11 +102,11 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
         dsimp only
         by_cases hot : ot < otCap κ
         · rw [hIdExt (1 - s) sub.slotC ((hInv.recvSlot s hr ot hot).idealSubValid sub hSub).2.2]
-        · have := (hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1; rw [this] at hSub; cases hSub
+        · simp [(hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1] at hSub
     have hTarg : ∀ s ot, s ∉ C → ∀ br, targetE s ot ideal' (track s ot) br =
-        targetE s ot ideal (track s ot) br := by
-      intro s ot hs br; unfold targetE
-      change (let sBank := ideal'.hcomAnd.hcom.bank s;
+        targetE s ot ideal (track s ot) br := fun s ot hs br => by
+      unfold targetE
+      change (let sBank := ideal'.hcomAnd.hcom.bank s
         let (m0, m1) := match (ideal.otSlots s ot).senderSub with
           | some sub => ((sBank.bits sub.slot0).getD false, (sBank.bits sub.slot1).getD false)
           | none => (false, false)
@@ -114,7 +118,7 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
         by_cases hot : ot < otCap κ
         · have hv := (hInv.senderSlot s hs ot hot).idealSubValid sub hSub
           rw [hIdExt s sub.slot0 hv.2.2.2.1, hIdExt s sub.slot1 hv.2.2.2.2]
-        · have := (hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1; rw [this] at hSub; cases hSub
+        · simp [(hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1] at hSub
     have hA : ∀ s ot, s ∉ C → ∀ r b0,
         effA C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) r b0 =
           effA C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r b0 := fun s ot hs =>
@@ -122,16 +126,28 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
     have hB : ∀ s ot, (1 - s) ∉ C → ∀ r,
         effB C κ s ot ideal' (track s ot) (getSlotTape τ s ot) r =
           effB C κ s ot ideal (track s ot) (getSlotTape τ s ot) r := fun s ot hr r => by
-      unfold effB effU; dsimp only; rw [hChoice s ot hr]
+      unfold effB effU
+      dsimp only
+      rw [hChoice s ot hr]
+    have hScr : ∀ q ∉ C, ∀ j,
+        effScratchBit C (cap κ) (otCap κ) κ sim ideal' track τ q j =
+          effScratchBit C (cap κ) (otCap κ) κ sim ideal track τ q j := fun q hq _ =>
+      effScratchBit_congr hq (fun s' hs' => hA s' _ hs') (fun _ _ _ => rfl) (fun _ => rfl)
+        (hChoice (1 - q) _ (by rwa [fin2_sub_self]))
     have hHyb : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.setBit i id b =
         (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hyb := by
-      dsimp only [realOf, ComOTHybridState.setBit]; congr 1
-      · funext p j; by_cases hp : p = i
-        · subst hp; by_cases hj : j = id
-          · subst hj; simp [hi, hid, ideal', b']
+      dsimp only [realOf, ComOTHybridState.setBit]
+      congr 1
+      · funext p j
+        by_cases hp : p = i
+        · subst hp
+          by_cases hj : j = id
+          · subst hj
+            simp [hi, hid, ideal', b']
           · by_cases hlt : j < cap κ <;> simp [hi, hlt, ideal', b', Function.update_of_ne hj]
         · simp [ideal', Function.update_of_ne hp]
-      · funext s ot; by_cases hs : s ∈ C
+      · funext s ot
+        by_cases hs : s ∈ C
         · simp [realSenderPhase, hs]
         · refine (realSenderPhase_congr_mk (ideal₂ := ideal') hInv hs rfl rfl
             fun d rc cc hSub => ?_).symm
@@ -139,32 +155,23 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
           · have hv := (hInv.senderSlot s hs ot hot).idealSubValid _ hSub
             unfold realSenderData
             simp only [hIdExt s d.slot0 hv.2.2.2.1, hIdExt s d.slot1 hv.2.2.2.2, hA s ot hs]
-          · have := (hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1; rw [this] at hSub; cases hSub
-      · funext s ot; by_cases hr : (1 - s) ∈ C
+          · simp [(hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1] at hSub
+      · funext s ot
+        by_cases hr : (1 - s) ∈ C
         · simp [realRecvPhase, hr]
         · refine (realRecvPhase_congr_mk (ideal₂ := ideal') hInv hr rfl rfl
             fun d bc yc hu wc hSub => ?_).symm
           by_cases hot : ot < otCap κ
-          · have hY : ∀ r, effY C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) r =
-                effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r := fun r => by
-              unfold effY; dsimp only; rw [hB s ot hr]; split_ifs with hsC
-              · rfl
-              · exact hA s ot hsC r _
-            have hZ : effZ C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) =
-                effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) :=
-              funext fun j => by
-                unfold effZ effBlockY effU; dsimp only
-                by_cases hj : j < majWidth κ
-                · simp only [hj, ↓reduceIte]; rw [xorRange_congr fun k _ => hY _, hChoice s ot hr]
-                · simp only [hj, ↓reduceIte]
+          · obtain ⟨hY, hZ⟩ := effYZ_congr (fun hs => hA s ot hs) (fun _ _ _ _ => rfl)
+              (hB s ot hr) (by unfold effU; rw [hChoice s ot hr])
             have hv := (hInv.recvSlot s hr ot hot).idealSubValid _ hSub
             unfold realRecvData effWire effU
             simp only [hIdExt (1 - s) d.slotC hv.2.2, hB s ot hr, hY, hChoice s ot hr, hZ]
-          · have := (hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1; rw [this] at hSub; cases hSub
-    have hHCom : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.stepInput i (.commit id
-        b)).2 =
-        (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom := by
-      unfold HComAndState.stepInput HCom2State.stepInput HComState.stepSender; dsimp only
+          · simp [(hInv.outOfRangeIdle s ot (by omega)).2.2.2.2.1] at hSub
+    have hHCom : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.stepInput i
+        (.commit id b)).2 = (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom := by
+      unfold HComAndState.stepInput HCom2State.stepInput HComState.stepSender
+      dsimp only
       rw [hRealCap, hRealNone]
       simp only [show id < cap κ + otCap κ * comOTStride κ by omega, decide_true,
         Option.isNone_none, Bool.and_self, ↓reduceIte]
@@ -172,57 +179,40 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
       rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
       refine ⟨funext fun q => ?_, rfl⟩
       by_cases hqi : q = i
-      · subst hqi; rw [Function.update_self]; unfold realBank
+      · subst hqi
+        rw [Function.update_self]
+        unfold realBank
         simp only [hi, ↓reduceIte, ideal', b', Function.update_self, HComState.mk.injEq,
           hbI.simCap, true_and, and_true]
-        funext j; by_cases hji : j = id
-        · subst hji; simp [hid]
-        · rw [Function.update_of_ne hji]; by_cases hj : j < cap κ
+        funext j
+        by_cases hji : j = id
+        · subst hji
+          simp [hid]
+        · rw [Function.update_of_ne hji]
+          by_cases hj : j < cap κ
           · simp [hj, Function.update_of_ne hji]
           · simp only [hj, ↓reduceIte]
             cases (sim.simHCom.hcom.bank q).bits j
             · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
             · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-              exact (effScratchBit_congr hi (fun s' hs' => hA s' _ hs') (fun _ _ _ => rfl)
-                (fun _ => rfl) (hChoice (1 - q) _ (by rwa [fin2_sub_self]))).symm
-      · rw [Function.update_of_ne hqi]; unfold realBank; by_cases hqC : q ∈ C
-        · simp [hqC]
-        · simp only [hqC, ↓reduceIte, ideal', Function.update_of_ne hqi, HComState.mk.injEq,
-            true_and, and_true]
-          funext j; by_cases hj : j < cap κ
-          · simp [hj]
-          · simp only [hj, ↓reduceIte]
-            cases (sim.simHCom.hcom.bank q).bits j
-            · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-            · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-              exact (effScratchBit_congr hqC (fun s' hs' => hA s' _ hs') (fun _ _ _ => rfl)
-                (fun _ => rfl) (hChoice (1 - q) _ (by rwa [fin2_sub_self]))).symm
+              exact (hScr q hi j).symm
+      · rw [Function.update_of_ne hqi]
+        exact (realBank_eq_of_bank_eq hInv rfl
+          (fun _ => by simp [ideal', Function.update_of_ne hqi])
+          (fun hqC j _ _ => hScr q hqC j)).symm
     have hFot : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot =
-        (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).fot := funext fun dir => funext fun sid =>
-          by
-      dsimp only [realOf]; unfold realFotEntry
-      cases sim.simFOT dir sid with
-      | none => rfl
-      | some st =>
-        simp only [Option.map_some, Option.some.injEq]
-        by_cases hRng : (decide (sid.otId < otCap κ) && decide (sid.block < majWidth κ) &&
-            decide (sid.idx < privRep κ)) = true
-        · rw [ite_eq_left hRng, ite_eq_left hRng]
-          congr 1
-          · by_cases hd : dir ∈ C
-            · simp [hd]
-            · simp [hd, hA dir sid.otId hd]
-          · by_cases hr : (1 - dir) ∈ C
-            · simp [hr]
-            · simp [hr, hB dir sid.otId hr]
-        · rw [ite_eq_right hRng, ite_eq_right hRng]
+        (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).fot :=
+      (funext fun dir => funext fun sid =>
+        realFotEntry_congr dir sid rfl (fun hd _ => hA dir sid.otId hd)
+          (fun hr _ => hB dir sid.otId hr)).symm
     simp only [handlePartyInput, hPB, hid, hNone, decide_true, Option.isNone_none, Bool.and_self,
       ↓reduceIte, ProbOracleComp.runWith_bind, realSubOracle_qHCom hi, PMF.pure_bind,
       ProbOracleComp.runWith_pure]
     rw [hHyb, hHCom, hFot]
   · have hF : (decide (id < cap κ) &&
         ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.proverBits i id).isNone) = false := by
-      rw [hPB]; by_cases hid : id < cap κ
+      rw [hPB]
+      by_cases hid : id < cap κ
       · simp only [hid, decide_true, Bool.true_and, ↓reduceIte]
         cases h : (ideal.hcomAnd.hcom.bank i).bits id with
         | none => exact absurd ⟨hid, h⟩ hcond
@@ -240,7 +230,8 @@ private theorem runWith_partyInput_commit {C : Finset (Fin 2)} {cap otCap : ℕ 
           | some _ => rfl
         · simp [hid]
       simp [hIdF]
-    dsimp only; rw [hResEq]
+    dsimp only
+    rw [hResEq]
     simp only [handlePartyInput, hF, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
 
 private theorem runWith_partyInput_openLin {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
@@ -260,22 +251,21 @@ private theorem runWith_partyInput_openLin {C : Finset (Fin 2)} {cap otCap : ℕ
   · let ideal' := (ideal.stepInput i (.openLin ids)).2
     have hRes1 : (ideal.stepInput i (.openLin ids)).1 = none := by
       simp only [ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput,
-        HCom2State.stepInput, HComState.stepSender]; split_ifs <;> rfl
+        HCom2State.stepInput, HComState.stepSender]
+      split_ifs <;> rfl
     have hm : ∀ x ∈ ids,
         ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank i).bits x =
           (ideal.hcomAnd.hcom.bank i).bits x := fun x hx => by
       have hlt : x < cap κ := by simpa using List.all_eq_true.mp hids x hx
       simp [realOf, realBank, hi, hlt]
     have hAllEq : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank i).allCommitted
-        ids =
-        (ideal.hcomAnd.hcom.bank i).allCommitted ids := by
+        ids = (ideal.hcomAnd.hcom.bank i).allCommitted ids := by
       simp only [HComState.allCommitted]
       rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-      exact ⟨fun h x hx => by rw [← hm x hx]; exact h x hx,
-             fun h x hx => by rw [hm x hx]; exact h x hx⟩
+      exact ⟨fun h x hx => by simpa only [hm x hx] using h x hx,
+             fun h x hx => by simpa only [← hm x hx] using h x hx⟩
     have hXorEq : xorBits ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank i).bits
-        ids =
-        xorBits (ideal.hcomAnd.hcom.bank i).bits ids := by
+        ids = xorBits (ideal.hcomAnd.hcom.bank i).bits ids := by
       have hfold : ∀ (l : List ℕ) (init : Bool),
           (∀ x ∈ l, ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank i).bits x =
             (ideal.hcomAnd.hcom.bank i).bits x) →
@@ -283,80 +273,62 @@ private theorem runWith_partyInput_openLin {C : Finset (Fin 2)} {cap otCap : ℕ
             (((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank i).bits x).getD false)
               init =
           l.foldl (fun acc x => acc ^^ ((ideal.hcomAnd.hcom.bank i).bits x).getD false) init := by
-        intro l; induction l with
+        intro l
+        induction l with
         | nil => intro _ _; rfl
         | cons a xs ih =>
-          intro init h; simp only [List.foldl_cons, h a (List.mem_cons_self ..)]
+          intro init h
+          simp only [List.foldl_cons, h a (List.mem_cons_self ..)]
           exact ih _ fun y hy => h y (List.mem_cons_of_mem a hy)
       exact hfold ids false hm
     have hIdBits : ∀ q, (ideal'.hcomAnd.hcom.bank q).bits = (ideal.hcomAnd.hcom.bank q).bits := by
-      intro q; by_cases hqi : q = i
-      · subst hqi; simp only [ideal', ComOTState.stepInput, ComOTState.stepHComAnd,
+      intro q
+      by_cases hqi : q = i
+      · subst hqi
+        simp only [ideal', ComOTState.stepInput, ComOTState.stepHComAnd,
           HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender, Function.update_self]
         split_ifs <;> rfl
       · simp only [ideal', ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput,
           HCom2State.stepInput, HComState.stepSender, Function.update_of_ne hqi]
-    have hIdOT : ideal'.otSlots = ideal.otSlots := rfl
     have hParts := realOf_parts_of_hcom_eq (sim₂ := sim) (ideal₂ := ideal') hInv rfl rfl rfl rfl
-      rfl hIdOT (fun p _ j _ => congrFun (hIdBits p) j) (fun _ _ _ _ _ => rfl) τ
-    have hStep : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.stepInput i (.openLin
-        ids)).2 =
-        (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom := by
-      unfold HComAndState.stepInput HCom2State.stepInput HComState.stepSender; dsimp only
-      rw [hAllEq, hXorEq]; dsimp only [realOf]
+      rfl rfl (fun p _ j _ => congrFun (hIdBits p) j) (fun _ _ _ _ _ => rfl) τ
+    have hStep : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.stepInput i
+        (.openLin ids)).2 = (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom := by
+      unfold HComAndState.stepInput HCom2State.stepInput HComState.stepSender
+      dsimp only
+      rw [hAllEq, hXorEq]
+      dsimp only [realOf]
       rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
       refine ⟨funext fun q => ?_, rfl⟩
       by_cases hqi : q = i
-      · subst hqi; rw [Function.update_self]; unfold realBank
+      · subst hqi
+        rw [Function.update_self]
+        have hBk := realBank_bits_eq_of_scratch (sim₁ := sim) (sim₂ := sim) (ideal₁ := ideal)
+          (ideal₂ := ideal') hi (fun j _ => congrFun (hIdBits q) j) (fun _ _ => rfl)
+          (fun j hge hs => hParts.2.2 q hi j hge ((hInv.bankRel q).simBitsLt j hs))
         by_cases hall : (ideal.hcomAnd.hcom.bank q).allCommitted ids = true
         · have hIdQ : ideal'.hcomAnd.hcom.bank q = { ideal.hcomAnd.hcom.bank q with
               opened := Function.update (ideal.hcomAnd.hcom.bank q).opened ids
                 (some (xorBits (ideal.hcomAnd.hcom.bank q).bits ids)) } := by
             simp [ideal', ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput,
               HCom2State.stepInput, HComState.stepSender, hall]
+          unfold realBank
           simp only [hi, ↓reduceIte, hall, hIdQ, HComState.mk.injEq, true_and, and_true]
-          refine ⟨funext fun j => ?_, funext fun l => ?_⟩
-          · by_cases hj : j < cap κ
-            · simp [hj]
-            · simp only [hj, ↓reduceIte]
-              cases hs : (sim.simHCom.hcom.bank q).bits j
-              · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-              · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-                exact (hParts.2.2 q hi j (by omega) ((hInv.bankRel q).simBitsLt j
-                  (by simp [hs]))).symm
-          · by_cases hl : l = ids
-            · subst hl; simp only [Function.update_self, hids, ↓reduceIte]
-            · rw [Function.update_of_ne hl, Function.update_of_ne hl]
-        · have hallF : (ideal.hcomAnd.hcom.bank q).allCommitted ids = false :=
-            Bool.eq_false_iff.mpr hall
+          refine ⟨by simpa only [realBank, hi, ↓reduceIte, hIdQ] using hBk.symm, funext fun l => ?_⟩
+          by_cases hl : l = ids
+          · subst hl
+            simp only [Function.update_self, hids, ↓reduceIte]
+          · rw [Function.update_of_ne hl, Function.update_of_ne hl]
+        · have hallF := Bool.eq_false_iff.mpr hall
           have hIdQ : ideal'.hcomAnd.hcom.bank q = ideal.hcomAnd.hcom.bank q := by
             simp [ideal', ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput,
               HCom2State.stepInput, HComState.stepSender, hallF]
-          simp only [hi, ↓reduceIte, hallF, Bool.false_eq_true, hIdQ, HComState.mk.injEq,
-            true_and, and_true]
-          funext j; by_cases hj : j < cap κ
-          · simp [hj]
-          · simp only [hj, ↓reduceIte]
-            cases hs : (sim.simHCom.hcom.bank q).bits j
-            · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-            · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-              exact (hParts.2.2 q hi j (by omega) ((hInv.bankRel q).simBitsLt j
-                (by simp [hs]))).symm
-      · rw [Function.update_of_ne hqi]; unfold realBank
-        have hIdQ : ideal'.hcomAnd.hcom.bank q = ideal.hcomAnd.hcom.bank q := by
+          simp only [hallF, Bool.false_eq_true, ↓reduceIte]
+          exact (realBank_eq_of_bank_eq hInv rfl (fun _ => hIdQ) (fun hqC => hParts.2.2 q hqC)).symm
+      · rw [Function.update_of_ne hqi]
+        exact (realBank_eq_of_bank_eq hInv rfl (fun _ => by
           simp [ideal', ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput,
-            HCom2State.stepInput, Function.update_of_ne hqi]
-        by_cases hqC : q ∈ C
-        · simp [hqC]
-        · simp only [hqC, ↓reduceIte, hIdQ, HComState.mk.injEq, true_and, and_true]
-          funext j; by_cases hj : j < cap κ
-          · simp [hj]
-          · simp only [hj, ↓reduceIte]
-            cases hs : (sim.simHCom.hcom.bank q).bits j
-            · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-            · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-              exact (hParts.2.2 q hqC j (by omega) ((hInv.bankRel q).simBitsLt j
-                (by simp [hs]))).symm
+            HCom2State.stepInput, Function.update_of_ne hqi]) (fun hqC => hParts.2.2 q hqC)).symm
     dsimp only
     simp only [handlePartyInput, hids, ↓reduceIte, ProbOracleComp.runWith_bind,
       realSubOracle_qHCom hi, PMF.pure_bind, ProbOracleComp.runWith_pure, hRes1]
@@ -364,13 +336,16 @@ private theorem runWith_partyInput_openLin {C : Finset (Fin 2)} {cap otCap : ℕ
   · have hAllF : (ideal.hcomAnd.hcom.bank i).allCommitted ids = false := by
       cases h : (ideal.hcomAnd.hcom.bank i).allCommitted ids
       · rfl
-      · exfalso; apply hids; simp only [List.all_eq_true, decide_eq_true_eq]
+      · exfalso
+        apply hids
+        simp only [List.all_eq_true, decide_eq_true_eq]
         exact fun x hx => hbI.idealBitsLt x ((List.all_eq_true.mp h) x hx)
     have hResEq : ideal.stepInput i (.openLin ids) = (none, ideal) := by
       simp [ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput,
         HCom2State.stepInput, HComState.stepSender, hAllF]
-    have hidsF : ids.all (· < cap κ) = false := Bool.eq_false_iff.mpr hids
-    dsimp only; rw [hResEq]
+    have hidsF := Bool.eq_false_iff.mpr hids
+    dsimp only
+    rw [hResEq]
     simp only [handlePartyInput, hidsF, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
 
 private theorem runWith_partyInput_query {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
@@ -393,74 +368,91 @@ private theorem runWith_partyInput_query {C : Finset (Fin 2)} {cap otCap : ℕ �
     · rfl
     · simp only [ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput]
       cases ideal.hcomAnd.andSlots (1 - i) idD with
-      | verified _ _ => dsimp only; split_ifs <;> rfl
+      | verified _ _ =>
+        dsimp only
+        split_ifs <;> rfl
       | idle | pending _ _ | aborted => split_ifs <;> rfl
-  dsimp only; rw [hRes2]
+  dsimp only
+  rw [hRes2]
   have hbP := hInv.bankRel (1 - i)
   have hRealAb : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank (1 - i)).aborted =
       (ideal.hcomAnd.hcom.bank (1 - i)).aborted := by
-    dsimp only [realOf]; unfold realBank; split_ifs <;> exact hbP.abortedEq
-  have hSentFalse : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank (1 -
-      i)).comDelivered
-      (comOTExtCap cap otCap κ) = false := by
+    dsimp only [realOf]
+    unfold realBank
+    split_ifs <;> exact hbP.abortedEq
+  have hSentFalse : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank
+      (1 - i)).comDelivered (comOTExtCap cap otCap κ) = false := by
     have hSimSent : (sim.simHCom.hcom.bank (1 - i)).comDelivered (comOTExtCap cap otCap κ) =
         false := by
       cases hc : (sim.simHCom.hcom.bank (1 - i)).comDelivered (comOTExtCap cap otCap κ)
       · rfl
-      · exfalso; have hlt := hbP.simBitsLt _ (hbP.comDelBits _ hc); unfold comOTExtCap at hlt; omega
-    dsimp only [realOf]; unfold realBank; split_ifs <;> exact hSimSent
+      · exfalso
+        have hlt := hbP.simBitsLt _ (hbP.comDelBits _ hc)
+        unfold comOTExtCap at hlt
+        omega
+    dsimp only [realOf]
+    unfold realBank
+    split_ifs <;> exact hSimSent
   rcases hx with ⟨id, rfl⟩ | ⟨ids, rfl⟩ | ⟨idA, idB, idD, rfl⟩
   · simp only [handlePartyInput, ProbOracleComp.runWith_bind, realSubOracle_qHCom hi, PMF.pure_bind,
       ProbOracleComp.runWith_pure, HComAndState.stepInput, HCom2State.stepInput,
       HComState.stepReceiver, ComOTState.stepInput, ComOTState.stepHComAnd]
-    congr 1; congr 1; congr 1
+    congr 3
     by_cases hid : id < cap κ
-    · have hDel : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank (1 -
-        i)).comDelivered id =
-          (ideal.hcomAnd.hcom.bank (1 - i)).comDelivered id := by
-        dsimp only [realOf]; unfold realBank; split_ifs <;> exact hbP.comDelUser id hid
+    · have hDel : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank
+          (1 - i)).comDelivered id = (ideal.hcomAnd.hcom.bank (1 - i)).comDelivered id := by
+        dsimp only [realOf]
+        unfold realBank
+        split_ifs <;> exact hbP.comDelUser id hid
       simp only [hid, ↓reduceIte, hDel, hRealAb]
     · have hIdFalse : (ideal.hcomAnd.hcom.bank (1 - i)).comDelivered id = false := by
         cases hc : (ideal.hcomAnd.hcom.bank (1 - i)).comDelivered id
         · rfl
-        · exfalso; exact hid (hbP.idealBitsLt id (hbP.idealComDelBits id hc))
+        · exact absurd (hbP.idealBitsLt id (hbP.idealComDelBits id hc)) hid
       simp only [hid, ↓reduceIte, hSentFalse, hIdFalse, Bool.false_eq_true, hRealAb]
   · simp only [handlePartyInput]
     by_cases hids : ids.all (· < cap κ) = true
     · simp only [hids, ↓reduceIte]
-      erw [ProbOracleComp.runWith_bind]; rw [realSubOracle_qHCom hi, PMF.pure_bind]
+      erw [ProbOracleComp.runWith_bind]
+      rw [realSubOracle_qHCom hi, PMF.pure_bind]
       simp only [ProbOracleComp.runWith_pure, HComAndState.stepInput, HCom2State.stepInput,
         HComState.stepReceiver, ComOTState.stepInput, ComOTState.stepHComAnd]
-      have hDel : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank (1 -
-          i)).openDelivered ids =
-          (ideal.hcomAnd.hcom.bank (1 - i)).openDelivered ids := by
-        dsimp only [realOf]; unfold realBank; split_ifs <;> exact hbP.openDelUser ids hids
+      have hDel : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank
+          (1 - i)).openDelivered ids = (ideal.hcomAnd.hcom.bank (1 - i)).openDelivered ids := by
+        dsimp only [realOf]
+        unfold realBank
+        split_ifs <;> exact hbP.openDelUser ids hids
       have hOp : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.hcom.bank (1 - i)).opened
-          ids =
-          (ideal.hcomAnd.hcom.bank (1 - i)).opened ids := by
-        dsimp only [realOf]; unfold realBank; by_cases hpC : (1 - i) ∈ C
+          ids = (ideal.hcomAnd.hcom.bank (1 - i)).opened ids := by
+        dsimp only [realOf]
+        unfold realBank
+        by_cases hpC : (1 - i) ∈ C
         · simp [hpC, hbP.corruptOpened hpC ids hids]
         · simp only [hpC, hids, ↓reduceIte]
-      congr 1; congr 1; congr 1; rw [hDel, hOp, hRealAb]
-    · have hidsF : ids.all (· < cap κ) = false := Bool.eq_false_iff.mpr hids
+      congr 3
+      rw [hDel, hOp, hRealAb]
+    · have hidsF := Bool.eq_false_iff.mpr hids
       simp only [hidsF, Bool.false_eq_true, ↓reduceIte]
-      erw [ProbOracleComp.runWith_bind]; rw [realSubOracle_qHCom hi, PMF.pure_bind]
+      erw [ProbOracleComp.runWith_bind]
+      rw [realSubOracle_qHCom hi, PMF.pure_bind]
       simp only [ProbOracleComp.runWith_pure, HComAndState.stepInput, HCom2State.stepInput,
         HComState.stepReceiver, ComOTState.stepInput, ComOTState.stepHComAnd]
       have hIdFalse : (ideal.hcomAnd.hcom.bank (1 - i)).openDelivered ids = false := by
         cases hc : (ideal.hcomAnd.hcom.bank (1 - i)).openDelivered ids
         · rfl
-        · exfalso; apply hids
+        · exfalso
+          apply hids
           obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (hbP.idealOpenDelOpened ids hc)
           have hall := (hbP.idealOpenedXor ids v hv).1
           simp only [List.all_eq_true, decide_eq_true_eq]
           exact fun x hx => hbP.idealBitsLt x ((List.all_eq_true.mp hall) x hx)
-      congr 1; congr 1; congr 1
+      congr 3
       simp only [hSentFalse, hIdFalse, Bool.false_eq_true, ↓reduceIte, hRealAb]
   · simp only [handlePartyInput, ComOTState.stepInput, ComOTState.stepHComAnd, hbP.idealCap]
     by_cases hlt : (decide (idA < cap κ) && decide (idB < cap κ) && decide (idD < cap κ)) = true
     · simp only [hlt, ↓reduceIte]
-      erw [ProbOracleComp.runWith_bind]; rw [realSubOracle_qHCom hi, PMF.pure_bind]
+      erw [ProbOracleComp.runWith_bind]
+      rw [realSubOracle_qHCom hi, PMF.pure_bind]
       simp only [ProbOracleComp.runWith_pure]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hlt
       obtain ⟨⟨hA, hB⟩, hD⟩ := hlt
@@ -468,7 +460,9 @@ private theorem runWith_partyInput_query {C : Finset (Fin 2)} {cap otCap : ℕ �
           (.queryAnd idA idB idD)).2 = (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom := by
         simp only [HComAndState.stepInput]
         cases (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.andSlots (1 - i) idD with
-        | verified _ _ => dsimp only; split_ifs <;> rfl
+        | verified _ _ =>
+          dsimp only
+          split_ifs <;> rfl
         | idle | pending _ _ | aborted => rfl
       have hStep1 : Option.map HComAndOutput.toComOT
           ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.stepInput i
@@ -482,7 +476,9 @@ private theorem runWith_partyInput_query {C : Finset (Fin 2)} {cap otCap : ℕ �
           rcases hbP.corruptAndUser hpC idD hD with ⟨hEq, _⟩ | ⟨hIdIdle, a', b', hNotLt, hDisj⟩
           · rw [hRealA, hEq]
             cases ideal.hcomAnd.andSlots (1 - i) idD with
-            | verified _ _ => dsimp only; split_ifs <;> rfl
+            | verified _ _ =>
+              dsimp only
+              split_ifs <;> rfl
             | idle | pending _ _ | aborted => rfl
           · rw [hRealA, hIdIdle]
             rcases hDisj with hP | hV
@@ -490,24 +486,29 @@ private theorem runWith_partyInput_query {C : Finset (Fin 2)} {cap otCap : ℕ �
             · have hNe : (decide (a' = idA) && decide (b' = idB)) = false := by
                 rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
                 by_cases ha' : a' = idA
-                · right; intro hb'; exact hNotLt ⟨ha' ▸ hA, hb' ▸ hB⟩
+                · exact Or.inr fun hb' => hNotLt ⟨ha' ▸ hA, hb' ▸ hB⟩
                 · exact Or.inl ha'
-              rw [hV]; dsimp only; rw [hNe]; simp only [Bool.false_eq_true, ↓reduceIte]
+              rw [hV]
+              dsimp only
+              rw [hNe]
+              simp only [Bool.false_eq_true, ↓reduceIte]
               split_ifs <;> rfl
         · have hRealA : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.andSlots (1 - i) idD =
               ideal.hcomAnd.andSlots (1 - i) idD := by simp [realOf, hpC, hD]
           rw [hRealA]
           cases ideal.hcomAnd.andSlots (1 - i) idD with
-          | verified _ _ => dsimp only; split_ifs <;> rfl
+          | verified _ _ =>
+            dsimp only
+            split_ifs <;> rfl
           | idle | pending _ _ | aborted => rfl
       rw [hStep1, hStep2]
-    · have hltF : (decide (idA < cap κ) && decide (idB < cap κ) && decide (idD < cap κ)) = false :=
-        Bool.eq_false_iff.mpr hlt
+    · have hltF := Bool.eq_false_iff.mpr hlt
       simp only [hltF, Bool.false_eq_true, ↓reduceIte]
-      erw [ProbOracleComp.runWith_bind]; rw [realSubOracle_qHCom hi, PMF.pure_bind]
+      erw [ProbOracleComp.runWith_bind]
+      rw [realSubOracle_qHCom hi, PMF.pure_bind]
       simp only [ProbOracleComp.runWith_pure, HComAndState.stepInput, HCom2State.stepInput,
         HComState.stepReceiver]
-      congr 1; congr 1; congr 1
+      congr 3
       rw [hSentFalse, hRealAb]
       cases (ideal.hcomAnd.hcom.bank (1 - i)).aborted <;> rfl
 
@@ -539,32 +540,36 @@ private theorem runWith_partyInput_proveAnd {C : Finset (Fin 2)} {cap otCap : �
         { ideal with hcomAnd := ideal.hcomAnd.setAnd i idD (.pending idA idB) }
       have hRes : ideal.stepInput i (.proveAnd idA idB idD) = (none, ideal') := by
         simp [ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput, hFire, ideal']
-      dsimp only; rw [hRes]
+      dsimp only
+      rw [hRes]
       have hHCom : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.stepInput i
           (.proveAnd idA idB idD)).2 = (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom := by
-        dsimp only [HComAndState.stepInput]; rw [hSlotEq, hHoldsEq]
+        dsimp only [HComAndState.stepInput]
+        rw [hSlotEq, hHoldsEq]
         simp only [hFire, ↓reduceIte]
         dsimp only [realOf, HComAndState.setAnd]
         rw [HComAndState.mk.injEq]
         refine ⟨rfl, funext fun p => funext fun d' => ?_⟩
         by_cases hpd : p = i ∧ d' = idD
-        · rcases hpd with ⟨rfl, rfl⟩; simp [HComAndState.setAnd, hi, hD, ideal']
-        · have hne : p ≠ i ∨ d' ≠ idD := not_and_or.mp hpd
-          have h1 : ∀ f : Fin 2 → ℕ → AndSlotState,
-              Function.update f i (Function.update (f i) idD (.pending idA idB)) p d' = f p d' := by
-            intro f; exact update₂_of_ne f i p idD d' _ hne
+        · rcases hpd with ⟨rfl, rfl⟩
+          simp [HComAndState.setAnd, hi, hD, ideal']
+        · have h1 : ∀ f : Fin 2 → ℕ → AndSlotState,
+              Function.update f i (Function.update (f i) idD (.pending idA idB)) p d' = f p d' :=
+            fun f => update₂_of_ne f i p idD d' _ (not_and_or.mp hpd)
           simp [HComAndState.setAnd, ideal', h1]
       simp only [handlePartyInput, hlt, ↓reduceIte, ProbOracleComp.runWith_bind,
         realSubOracle_qHCom hi, PMF.pure_bind, ProbOracleComp.runWith_pure]
-      rw [hHCom]; rfl
-    · have hFireF : (decide (ideal.hcomAnd.andSlots i idD = .idle) &&
-          ideal.hcomAnd.andHolds i idA idB idD) = false := Bool.eq_false_iff.mpr hFire
+      rw [hHCom]
+      rfl
+    · have hFireF := Bool.eq_false_iff.mpr hFire
       have hRes : ideal.stepInput i (.proveAnd idA idB idD) = (none, ideal) := by
         simp [ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput, hFireF]
-      dsimp only; rw [hRes]
+      dsimp only
+      rw [hRes]
       have hHCom : ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom.stepInput i
           (.proveAnd idA idB idD)).2 = (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom := by
-        dsimp only [HComAndState.stepInput]; rw [hSlotEq, hHoldsEq]
+        dsimp only [HComAndState.stepInput]
+        rw [hSlotEq, hHoldsEq]
         simp only [hFireF, Bool.false_eq_true, ↓reduceIte]
       simp only [handlePartyInput, hlt, ↓reduceIte, ProbOracleComp.runWith_bind,
         realSubOracle_qHCom hi, PMF.pure_bind, ProbOracleComp.runWith_pure]
@@ -574,14 +579,15 @@ private theorem runWith_partyInput_proveAnd {C : Finset (Fin 2)} {cap otCap : �
       cases h1 : (ideal.hcomAnd.hcom.bank i).bits idA <;>
         cases h2 : (ideal.hcomAnd.hcom.bank i).bits idB <;>
         cases h3 : (ideal.hcomAnd.hcom.bank i).bits idD <;> try rfl
-      exfalso; apply hlt
+      exfalso
+      apply hlt
       simp [hbI.idealBitsLt idA (by simp [h1]), hbI.idealBitsLt idB (by simp [h2]),
         hbI.idealBitsLt idD (by simp [h3])]
     have hResEq : ideal.stepInput i (.proveAnd idA idB idD) = (none, ideal) := by
       simp [ComOTState.stepInput, ComOTState.stepHComAnd, HComAndState.stepInput, hHoldsF]
-    have hltF : (decide (idA < cap κ) && decide (idB < cap κ) && decide (idD < cap κ)) = false :=
-      Bool.eq_false_iff.mpr hlt
-    dsimp only; rw [hResEq]
+    have hltF := Bool.eq_false_iff.mpr hlt
+    dsimp only
+    rw [hResEq]
     simp only [handlePartyInput, hltF, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
 
 private theorem runWith_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
@@ -614,10 +620,9 @@ private theorem runWith_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : �
     · obtain ⟨hSubNone, hb0S, hb1S⟩ := hFire
       obtain ⟨b0, hb0⟩ := Option.isSome_iff_exists.mp hb0S
       obtain ⟨b1, hb1⟩ := Option.isSome_iff_exists.mp hb1S
-      have hAnnNone : sim.simSenderAnn i otId = none :=
-        Option.eq_none_iff_forall_ne_some.mpr fun _ ha => by
-          have := (hS0.annMatch _ ha).1; rw [hSubNone] at this; cases this
-      have hIdle0 : sim.simSender i otId = .idle := hS0.idleIff.mpr hAnnNone
+      have hIdle0 : sim.simSender i otId = .idle :=
+        hS0.idleIff.mpr (Option.eq_none_iff_forall_ne_some.mpr fun _ ha => by
+          simpa [hSubNone] using (hS0.annMatch _ ha).1)
       have hRealPh : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.senderPhase i otId =
           .idle := by simp [realOf, realSenderPhase, hi, hIdle0, hSubNone]
       have hAl1 : (track i otId).sOpenedAlign = 1 := by simpa [hIdle0] using hS0.sOpenedAlignEq
@@ -627,110 +632,41 @@ private theorem runWith_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : �
       have hResEq : ideal.stepInput i (.comOTSend otId slot0 slot1 slotOut) = (none, ideal') := by
         simp [ComOTState.stepInput, ideal', hInv.otCapEq, hbI.idealCap, hot, hs0, hs1, hsOut,
           hSubNone, hb0, hb1]
-      dsimp only; rw [hResEq]
+      dsimp only
+      rw [hResEq]
       have hA : ∀ s ot r b',
           effA C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) r b' =
             effA C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r b' :=
-              fun s ot r b' => by
+          fun s ot r b' => by
         by_cases hEq : s = i ∧ ot = otId
         · rcases hEq with ⟨rfl, rfl⟩
           rw [effA_eq_rawA_of_before_align (by omega) hEF,
             effA_eq_rawA_of_before_align (by omega) hEF]
         · refine effA_congr rfl (fun _ => rfl) (fun _ br => ?_) rfl r b'
-          have hOT : ideal'.otSlots s ot = ideal.otSlots s ot :=
-            setOT_ne ideal i s otId ot _ (not_and_or.mp hEq)
-          unfold targetE; rw [hOT]; rfl
+          have hOT := setOT_ne ideal i s otId ot
+            { ideal.otSlots i otId with senderSub := some ⟨slot0, slot1, slotOut⟩ }
+            (not_and_or.mp hEq)
+          unfold targetE
+          rw [hOT]
+          rfl
       have hOTR : ∀ s ot, (ideal'.otSlots s ot).recvSub = (ideal.otSlots s ot).recvSub ∧
           (ideal'.otSlots s ot).outputBit = (ideal.otSlots s ot).outputBit := fun s ot => by
         by_cases hEq : s = i ∧ ot = otId
-        · rcases hEq with ⟨rfl, rfl⟩; simp [ideal', ComOTState.setOT]
-        · rw [setOT_ne ideal i s otId ot _ (not_and_or.mp hEq)]; exact ⟨rfl, rfl⟩
-      have hChoice : ∀ s ot,
-          idealChoiceBit s ot ideal' = idealChoiceBit s ot ideal := fun s ot => by
-        unfold idealChoiceBit; rw [(hOTR s ot).1]; rfl
-      have hRealEq : realOf C (cap κ) (otCap κ) κ sim ideal' track τ =
-          { realOf C (cap κ) (otCap κ) κ sim ideal track τ with
-            hyb := ({ (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb with
-                senderAnn := Function.update
-                  (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.senderAnn i
-                  (Function.update
-                    ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.senderAnn i) otId
-                    (some ⟨slot0, slot1, slotOut⟩)) }).setSender
-              i otId (.rotSend { slot0, slot1, slotOut, b0, b1 } 0) } := by
-        dsimp only [realOf, ComOTHybridState.setSender]
-        rw [RealFlatState.mk.injEq]
-        refine ⟨?_, ?_, ?_⟩
-        · rw [ComOTHybridState.mk.injEq]
-          refine ⟨rfl, ?_, ?_, rfl, ?_, ?_⟩
-          · funext s ot; by_cases hs' : s = i
-            · subst hs'; by_cases hot' : ot = otId
-              · subst hot'; simp [hi, ideal', ComOTState.setOT]
-              · simp [hi, ideal', ComOTState.setOT, Function.update_of_ne hot']
-            · simp [ideal', ComOTState.setOT, Function.update_of_ne hs']
-          · funext s ot; simp [(hOTR s ot).1]
-          · funext s ot; by_cases hEq : s = i ∧ ot = otId
-            · rcases hEq with ⟨rfl, rfl⟩
-              simp [realSenderPhase, realSenderData, hi, hIdle0, ideal', ComOTState.setOT, hb0, hb1]
-            · have hne : s ≠ i ∨ ot ≠ otId := not_and_or.mp hEq
-              have hUpd : Function.update (fun s ot => realSenderPhase C (cap κ) κ s ot sim ideal
-                    (track s ot) (getSlotTape τ s ot)) i
-                  (Function.update (fun ot => realSenderPhase C (cap κ) κ i ot sim ideal
-                    (track i ot) (getSlotTape τ i ot)) otId
-                    (.rotSend { slot0, slot1, slotOut, b0, b1 } 0)) s ot =
-                  realSenderPhase C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := by
-                exact update₂_of_ne _ i s otId ot _ hne
-              have hOT : ideal'.otSlots s ot = ideal.otSlots s ot :=
-                setOT_ne ideal i s otId ot
-                  { ideal.otSlots i otId with senderSub := some ⟨slot0, slot1, slotOut⟩ } hne
-              have hHCom' : ideal'.hcomAnd = ideal.hcomAnd := rfl
-              rw [hUpd]; unfold realSenderPhase realSenderData; dsimp only
-              simp only [hOT, hHCom', hA]
-          · funext s ot
-            have hU : effU s ot ideal' (track s ot) (getSlotTape τ s ot) =
-                effU s ot ideal (track s ot) (getSlotTape τ s ot) := by
-                  unfold effU; rw [hChoice s ot]
-            have hB : ∀ r, effB C κ s ot ideal' (track s ot) (getSlotTape τ s ot) r =
-                effB C κ s ot ideal (track s ot) (getSlotTape τ s ot) r := fun r => by
-              unfold effB; dsimp only; rw [hU]
-            have hY : ∀ r, effY C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) r =
-                effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r := fun r => by
-              unfold effY; dsimp only; rw [hB]; split_ifs <;> [rfl; exact hA s ot r _]
-            have hZ : effZ C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) =
-                effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := funext fun j =>
-                  by
-              unfold effZ effBlockY; dsimp only
-              by_cases hj : j < majWidth κ
-              · simp only [hj, ↓reduceIte]; rw [xorRange_congr fun k _ => hY _, hU]
-              · simp only [hj, ↓reduceIte]
-            unfold realRecvPhase realRecvData effWire; dsimp only
-            simp only [(hOTR s ot).1, (hOTR s ot).2, hB, hY, hU, hZ]; rfl
-        · rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
-          refine ⟨funext fun p => ?_, rfl⟩
-          have hHCom' : ideal'.hcomAnd = ideal.hcomAnd := rfl
-          unfold realBank; by_cases hpC : p ∈ C
-          · simp [hpC]
-          · simp only [hpC, ↓reduceIte, hHCom', HComState.mk.injEq, true_and, and_true]
-            funext j; by_cases hj : j < cap κ
-            · simp [hj]
-            · simp only [hj, ↓reduceIte]
-              cases (sim.simHCom.hcom.bank p).bits j
-              · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-              · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-                exact effScratchBit_congr hpC (fun s' _ => hA s' _) (fun _ _ _ => rfl)
-                  (fun _ => rfl) (hChoice _ _)
-        · funext dir sid; unfold realFotEntry
-          have hB : ∀ r, effB C κ dir sid.otId ideal' (track dir sid.otId)
-                (getSlotTape τ dir sid.otId) r =
-              effB C κ dir sid.otId ideal (track dir sid.otId) (getSlotTape τ dir sid.otId) r :=
-            fun r => by unfold effB effU; dsimp only; rw [hChoice dir sid.otId]
-          simp only [hA, hB]
-      have hHComEq : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom =
-          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom := by
-        simpa using congrArg RealFlatState.hcom hRealEq
-      have hFotEq : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).fot =
-          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot := by
-        simpa using congrArg RealFlatState.fot hRealEq
-      have hHybEq : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hyb =
+        · rcases hEq with ⟨rfl, rfl⟩
+          simp [ideal', ComOTState.setOT]
+        · rw [setOT_ne ideal i s otId ot _ (not_and_or.mp hEq)]
+          exact ⟨rfl, rfl⟩
+      have hChoice : ∀ s ot, idealChoiceBit s ot ideal' = idealChoiceBit s ot ideal :=
+        fun s ot => by
+          unfold idealChoiceBit
+          rw [(hOTR s ot).1]
+          rfl
+      have hB : ∀ s ot r, effB C κ s ot ideal' (track s ot) (getSlotTape τ s ot) r =
+          effB C κ s ot ideal (track s ot) (getSlotTape τ s ot) r := fun s ot r => by
+        unfold effB effU
+        dsimp only
+        rw [hChoice s ot]
+      have hHyb : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hyb =
           ({ (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb with
               senderAnn := Function.update
                 (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.senderAnn i
@@ -738,10 +674,53 @@ private theorem runWith_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : �
                   ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.senderAnn i) otId
                   (some ⟨slot0, slot1, slotOut⟩)) }).setSender
             i otId (.rotSend { slot0, slot1, slotOut, b0, b1 } 0) := by
-        simpa using congrArg RealFlatState.hyb hRealEq
+        dsimp only [realOf, ComOTHybridState.setSender]
+        rw [ComOTHybridState.mk.injEq]
+        refine ⟨rfl, ?_, funext fun s => funext fun ot => by simp [(hOTR s ot).1], rfl, ?_, ?_⟩
+        · funext s ot
+          by_cases hs' : s = i
+          · subst hs'
+            by_cases hot' : ot = otId
+            · subst hot'
+              simp [hi, ideal', ComOTState.setOT]
+            · simp [hi, ideal', ComOTState.setOT, Function.update_of_ne hot']
+          · simp [ideal', ComOTState.setOT, Function.update_of_ne hs']
+        · funext s ot
+          by_cases hEq : s = i ∧ ot = otId
+          · rcases hEq with ⟨rfl, rfl⟩
+            simp [realSenderPhase, realSenderData, hi, hIdle0, ideal', ComOTState.setOT, hb0, hb1]
+          · have hne := not_and_or.mp hEq
+            have hOT : ideal'.otSlots s ot = ideal.otSlots s ot :=
+              setOT_ne ideal i s otId ot _ hne
+            have hHCom' : ideal'.hcomAnd = ideal.hcomAnd := rfl
+            rw [update₂_of_ne _ i s otId ot _ hne]
+            unfold realSenderPhase realSenderData
+            dsimp only
+            simp only [hOT, hHCom', hA]
+        · funext s ot
+          have hU : effU s ot ideal' (track s ot) (getSlotTape τ s ot) =
+              effU s ot ideal (track s ot) (getSlotTape τ s ot) := by
+            unfold effU
+            rw [hChoice s ot]
+          obtain ⟨hY, hZ⟩ := effYZ_congr (fun _ => hA s ot) (fun _ _ _ _ => rfl) (hB s ot) hU
+          unfold realRecvPhase realRecvData effWire
+          dsimp only
+          simp only [(hOTR s ot).1, (hOTR s ot).2, hB s ot, hY, hU, hZ]
+          rfl
+      have hHCom : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom =
+          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom := by
+        dsimp only [realOf]
+        rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
+        refine ⟨funext fun p => realBank_eq_of_bank_eq hInv rfl (fun _ => rfl) fun hpC _ _ _ =>
+          effScratchBit_congr hpC (fun s' _ => hA s' _) (fun _ _ _ => rfl) (fun _ => rfl)
+            (hChoice _ _), rfl⟩
+      have hFot : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).fot =
+          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot :=
+        funext fun dir => funext fun sid =>
+          realFotEntry_congr dir sid rfl (fun _ _ => hA dir sid.otId) (fun _ _ => hB dir sid.otId)
       simp only [handlePartyInput, hlt, ↓reduceIte, hRealPh, hPB0, hPB1, hb0, hb1,
         ProbOracleComp.runWith_pure]
-      rw [hHybEq, hHComEq, hFotEq]
+      rw [hHyb, hHCom, hFot]
     · have hIdEq : ideal.stepInput i (.comOTSend otId slot0 slot1 slotOut) = (none, ideal) := by
         simp only [ComOTState.stepInput, hInv.otCapEq, hbI.idealCap, hot, hs0, hs1, hsOut,
           decide_true, Bool.and_self, Bool.true_and]
@@ -753,23 +732,27 @@ private theorem runWith_partyInput_comOTSend {C : Finset (Fin 2)} {cap otCap : �
             cases h1 : (ideal.hcomAnd.hcom.bank i).bits slot1 <;>
             first | rfl | exact absurd ⟨hSub, by simp [h0], by simp [h1]⟩ hFire
         simp [hF]
-      dsimp only; rw [hIdEq]
+      dsimp only
+      rw [hIdEq]
       simp only [handlePartyInput, hlt, ↓reduceIte, hPB0, hPB1]
       cases hPh : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.senderPhase i otId <;>
         cases h0 : (ideal.hcomAnd.hcom.bank i).bits slot0 <;>
         cases h1 : (ideal.hcomAnd.hcom.bank i).bits slot1 <;>
         try exact ProbOracleComp.runWith_pure _ _ _
-      exfalso; apply hFire; refine ⟨?_, by simp [h0], by simp [h1]⟩
-      dsimp only [realOf, realSenderPhase] at hPh; simp only [hi, ↓reduceIte] at hPh
+      exfalso
+      apply hFire
+      refine ⟨?_, by simp [h0], by simp [h1]⟩
+      dsimp only [realOf, realSenderPhase] at hPh
+      simp only [hi, ↓reduceIte] at hPh
       cases hs : sim.simSender i otId <;> simp only [hs] at hPh
       · cases hSub : (ideal.otSlots i otId).senderSub <;> simp [hSub] at hPh ⊢
       all_goals cases hPh
-  · have hF : (decide (otId < otCap κ) && decide (slot0 < cap κ) && decide (slot1 < cap κ) &&
-        decide (slotOut < cap κ)) = false := Bool.eq_false_iff.mpr hlt
+  · have hF := Bool.eq_false_iff.mpr hlt
     have hIdEq : ideal.stepInput i (.comOTSend otId slot0 slot1 slotOut) = (none, ideal) := by
       simp only [ComOTState.stepInput, hInv.otCapEq, hbI.idealCap,
         hF, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    dsimp only; rw [hIdEq]
+    dsimp only
+    rw [hIdEq]
     simp only [handlePartyInput, hF, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
 
 private theorem runWith_partyInput_comOTRecv {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
@@ -800,10 +783,9 @@ private theorem runWith_partyInput_comOTRecv {C : Finset (Fin 2)} {cap otCap : �
         ((ideal.hcomAnd.hcom.bank i).bits slotC).isSome = true
     · obtain ⟨hSubNone, hcS⟩ := hFire
       obtain ⟨cBit, hcBit⟩ := Option.isSome_iff_exists.mp hcS
-      have hAnnNone : sim.simRecvAnn sender otId = none :=
-        Option.eq_none_iff_forall_ne_some.mpr fun _ ha => by
-          have := (hR0.annMatch _ ha).1; rw [hSubNone] at this; cases this
-      have hIdle0 : sim.simRecv sender otId = .idle := hR0.idleIff.mpr hAnnNone
+      have hIdle0 : sim.simRecv sender otId = .idle :=
+        hR0.idleIff.mpr (Option.eq_none_iff_forall_ne_some.mpr fun _ ha => by
+          simpa [hSubNone] using (hR0.annMatch _ ha).1)
       have hRealPh : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvPhase sender otId =
           .idle := by simp [realOf, realRecvPhase, hr, hIdle0, hSubNone]
       have hDF : (track sender otId).rOpenedD = false := by simpa [hIdle0] using hR0.rOpenedDEq
@@ -812,116 +794,101 @@ private theorem runWith_partyInput_comOTRecv {C : Finset (Fin 2)} {cap otCap : �
       have hResEq : ideal.stepInput i (.comOTRecv otId slotC slotOut) = (none, ideal') := by
         simp [ComOTState.stepInput, ideal', sender, hInv.otCapEq, hbI.idealCap, hot, hsC, hsOut,
           hSubNone, hcBit]
-      dsimp only; rw [hResEq]
+      dsimp only
+      rw [hResEq]
       have hOTS : ∀ s ot, (ideal'.otSlots s ot).senderSub = (ideal.otSlots s ot).senderSub :=
         fun s ot => by
           by_cases hEq : s = sender ∧ ot = otId
-          · rcases hEq with ⟨rfl, rfl⟩; simp [ideal', ComOTState.setOT]
+          · rcases hEq with ⟨rfl, rfl⟩
+            simp [ideal', ComOTState.setOT]
           · rw [setOT_ne ideal sender s otId ot _ (not_and_or.mp hEq)]
       have hU : ∀ s ot, effU s ot ideal' (track s ot) (getSlotTape τ s ot) =
           effU s ot ideal (track s ot) (getSlotTape τ s ot) := fun s ot => by
         by_cases hEq : s = sender ∧ ot = otId
-        · rcases hEq with ⟨rfl, rfl⟩; simp [effU, hDF]
+        · rcases hEq with ⟨rfl, rfl⟩
+          simp [effU, hDF]
         · have hOT := setOT_ne ideal sender s otId ot
             { ideal.otSlots sender otId with recvSub := some ⟨slotC, slotOut⟩ } (not_and_or.mp hEq)
-          unfold effU idealChoiceBit; dsimp only [ideal']; rw [hOT]; rfl
+          unfold effU idealChoiceBit
+          dsimp only [ideal']
+          rw [hOT]
+          rfl
       have hA : ∀ s ot r b',
           effA C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) r b' =
             effA C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r b' := fun s ot =>
         effA_congr rfl (fun _ => rfl) (fun _ br => by unfold targetE; rw [hOTS s ot]; rfl) rfl
       have hB : ∀ s ot r, effB C κ s ot ideal' (track s ot) (getSlotTape τ s ot) r =
           effB C κ s ot ideal (track s ot) (getSlotTape τ s ot) r := fun s ot r => by
-        unfold effB; dsimp only; rw [hU s ot]
-      have hY : ∀ s ot r, effY C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) r =
-          effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r := fun s ot r => by
-        unfold effY; dsimp only; rw [hB]; split_ifs <;> [rfl; exact hA s ot r _]
-      have hZ : ∀ s ot, effZ C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) =
-          effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := fun s ot =>
-        funext fun j => by
-          unfold effZ effBlockY; dsimp only
-          by_cases hj : j < majWidth κ
-          · simp only [hj, ↓reduceIte]; rw [xorRange_congr fun k _ => hY .., hU]
-          · simp only [hj, ↓reduceIte]
-      have hRealEq : realOf C (cap κ) (otCap κ) κ sim ideal' track τ =
-          { realOf C (cap κ) (otCap κ) κ sim ideal track τ with
-            hyb := ({ (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb with
-                recvAnn := Function.update
-                  (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvAnn sender
-                  (Function.update
-                    ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvAnn sender) otId
-                    (some ⟨slotC, slotOut⟩)) }).setRecv
-              sender otId (.rotChoose { slotC, slotOut, cBit } 0) } := by
-        dsimp only [realOf, ComOTHybridState.setRecv]
-        rw [RealFlatState.mk.injEq]
-        refine ⟨?_, ?_, ?_⟩
-        · rw [ComOTHybridState.mk.injEq]
-          refine ⟨rfl, ?_, ?_, rfl, ?_, ?_⟩
-          · funext s ot; simp [hOTS s ot]
-          · funext s ot; by_cases hs' : s = sender
-            · subst hs'; by_cases hot' : ot = otId
-              · subst hot'; simp [hr, ideal', ComOTState.setOT]
-              · simp [hr, ideal', ComOTState.setOT, Function.update_of_ne hot']
-            · simp [ideal', ComOTState.setOT, Function.update_of_ne hs']
-          · funext s ot; unfold realSenderPhase realSenderData; dsimp only
-            simp only [hOTS s ot, hA]; rfl
-          · funext s ot; by_cases hEq : s = sender ∧ ot = otId
-            · rcases hEq with ⟨rfl, rfl⟩
-              have hSub : 1 - sender = i := fin2_sub_self i
-              simp [realRecvPhase, realRecvData, hi, hIdle0, ideal', ComOTState.setOT, hSub, hcBit]
-            · have hne : s ≠ sender ∨ ot ≠ otId := not_and_or.mp hEq
-              have hUpd : Function.update (fun s ot => realRecvPhase C (cap κ) κ s ot sim ideal
-                    (track s ot) (getSlotTape τ s ot)) sender
-                  (Function.update (fun ot => realRecvPhase C (cap κ) κ sender ot sim ideal
-                    (track sender ot) (getSlotTape τ sender ot)) otId
-                    (.rotChoose { slotC, slotOut, cBit } 0)) s ot =
-                  realRecvPhase C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := by
-                exact update₂_of_ne _ sender s otId ot _ hne
-              have hOT : ideal'.otSlots s ot = ideal.otSlots s ot :=
-                setOT_ne ideal sender s otId ot
-                  { ideal.otSlots sender otId with recvSub := some ⟨slotC, slotOut⟩ } hne
-              have hHCom' : ideal'.hcomAnd = ideal.hcomAnd := rfl
-              rw [hUpd]; unfold realRecvPhase realRecvData effWire; dsimp only
-              simp only [hOT, hHCom', hB, hY, hU, hZ]
-        · rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
-          refine ⟨funext fun p => ?_, rfl⟩
-          have hHCom' : ideal'.hcomAnd = ideal.hcomAnd := rfl
-          unfold realBank; by_cases hpC : p ∈ C
-          · simp [hpC]
-          · simp only [hpC, ↓reduceIte, hHCom', HComState.mk.injEq, true_and, and_true]
-            funext j; by_cases hj : j < cap κ
-            · simp [hj]
-            · simp only [hj, ↓reduceIte]
-              cases (sim.simHCom.hcom.bank p).bits j
-              · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-              · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
-                unfold effScratchBit effScratchOff; dsimp only; split_ifs
-                · exact hA ..
-                · rfl
-                · exact hB ..
-                · exact hY ..
-                · exact hU ..
-                · exact congrFun (hZ ..) _
-                · unfold effWire; rw [hZ]
-        · funext dir sid; unfold realFotEntry; simp only [hA, hB]
-      have hHComEq : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom =
-          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom := by
-        simpa using congrArg RealFlatState.hcom hRealEq
-      have hFotEq : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).fot =
-          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot := by
-        simpa using congrArg RealFlatState.fot hRealEq
-      have hHybEq : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hyb =
+        unfold effB
+        dsimp only
+        rw [hU s ot]
+      have hYZ : ∀ s ot,
+          (∀ r, effY C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) r =
+            effY C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) r) ∧
+          effZ C (cap κ) κ s ot sim ideal' (track s ot) (getSlotTape τ s ot) =
+            effZ C (cap κ) κ s ot sim ideal (track s ot) (getSlotTape τ s ot) := fun s ot =>
+        effYZ_congr (fun _ => hA s ot) (fun _ _ _ _ => rfl) (hB s ot) (hU s ot)
+      have hHyb : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hyb =
           ({ (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb with
               recvAnn := Function.update
-                (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvAnn (1 - i)
+                (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvAnn sender
                 (Function.update
-                  ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvAnn (1 - i)) otId
+                  ((realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvAnn sender) otId
                   (some ⟨slotC, slotOut⟩)) }).setRecv
-            (1 - i) otId (.rotChoose { slotC, slotOut, cBit } 0) := by
-        simpa [sender] using congrArg RealFlatState.hyb hRealEq
-      dsimp only [sender] at hRealPh
+            sender otId (.rotChoose { slotC, slotOut, cBit } 0) := by
+        dsimp only [realOf, ComOTHybridState.setRecv]
+        rw [ComOTHybridState.mk.injEq]
+        refine ⟨rfl, funext fun s => funext fun ot => by simp [hOTS s ot], ?_, rfl, ?_, ?_⟩
+        · funext s ot
+          by_cases hs' : s = sender
+          · subst hs'
+            by_cases hot' : ot = otId
+            · subst hot'
+              simp [hr, ideal', ComOTState.setOT]
+            · simp [hr, ideal', ComOTState.setOT, Function.update_of_ne hot']
+          · simp [ideal', ComOTState.setOT, Function.update_of_ne hs']
+        · funext s ot
+          unfold realSenderPhase realSenderData
+          dsimp only
+          simp only [hOTS s ot, hA]
+          rfl
+        · funext s ot
+          by_cases hEq : s = sender ∧ ot = otId
+          · rcases hEq with ⟨rfl, rfl⟩
+            have hSub : 1 - sender = i := fin2_sub_self i
+            simp [realRecvPhase, realRecvData, hi, hIdle0, ideal', ComOTState.setOT, hSub, hcBit]
+          · have hne := not_and_or.mp hEq
+            have hOT : ideal'.otSlots s ot = ideal.otSlots s ot :=
+              setOT_ne ideal sender s otId ot _ hne
+            have hHCom' : ideal'.hcomAnd = ideal.hcomAnd := rfl
+            rw [update₂_of_ne _ sender s otId ot _ hne]
+            unfold realRecvPhase realRecvData effWire
+            dsimp only
+            simp only [hOT, hHCom', hB s ot, (hYZ s ot).1, hU s ot, (hYZ s ot).2]
+      have hHCom : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).hcom =
+          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hcom := by
+        dsimp only [realOf]
+        rw [HComAndState.mk.injEq, HCom2State.mk.injEq]
+        refine ⟨funext fun p => realBank_eq_of_bank_eq hInv rfl (fun _ => rfl) fun _ j _ _ => by
+          unfold effScratchBit effScratchOff
+          dsimp only
+          split_ifs
+          · exact hA ..
+          · rfl
+          · exact hB ..
+          · exact (hYZ ..).1 _
+          · exact hU ..
+          · exact congrFun (hYZ ..).2 _
+          · unfold effWire
+            rw [(hYZ ..).2], rfl⟩
+      have hFot : (realOf C (cap κ) (otCap κ) κ sim ideal' track τ).fot =
+          (realOf C (cap κ) (otCap κ) κ sim ideal track τ).fot :=
+        funext fun dir => funext fun sid =>
+          realFotEntry_congr dir sid rfl (fun _ _ => hA dir sid.otId) (fun _ _ => hB dir sid.otId)
+      dsimp only [sender] at hRealPh hHyb
       simp only [handlePartyInput, hlt, ↓reduceIte, hRealPh, hPBC, hcBit,
         ProbOracleComp.runWith_pure]
-      rw [hHybEq, hHComEq, hFotEq]
+      rw [hHyb, hHCom, hFot]
     · have hIdEq : ideal.stepInput i (.comOTRecv otId slotC slotOut) = (none, ideal) := by
         simp only [ComOTState.stepInput, hInv.otCapEq, hbI.idealCap, hot, hsC, hsOut,
           decide_true, Bool.and_self, Bool.true_and]
@@ -931,22 +898,26 @@ private theorem runWith_partyInput_comOTRecv {C : Finset (Fin 2)} {cap otCap : �
             cases h0 : (ideal.hcomAnd.hcom.bank i).bits slotC <;>
             first | rfl | exact absurd ⟨hSub, by simp [h0]⟩ hFire
         simp [hF]
-      dsimp only; rw [hIdEq]
+      dsimp only
+      rw [hIdEq]
       simp only [handlePartyInput, hlt, ↓reduceIte, hPBC]
       cases hPh : (realOf C (cap κ) (otCap κ) κ sim ideal track τ).hyb.recvPhase sender otId <;>
         cases h0 : (ideal.hcomAnd.hcom.bank i).bits slotC <;>
         try exact ProbOracleComp.runWith_pure _ _ _
-      exfalso; apply hFire; refine ⟨?_, by simp [h0]⟩
-      dsimp only [realOf, realRecvPhase] at hPh; simp only [hr, ↓reduceIte] at hPh
+      exfalso
+      apply hFire
+      refine ⟨?_, by simp [h0]⟩
+      dsimp only [realOf, realRecvPhase] at hPh
+      simp only [hr, ↓reduceIte] at hPh
       cases hs : sim.simRecv sender otId <;> simp only [hs] at hPh
       · cases hSub : (ideal.otSlots sender otId).recvSub <;> simp [hSub] at hPh ⊢
       all_goals cases hPh
-  · have hF : (decide (otId < otCap κ) && decide (slotC < cap κ) &&
-        decide (slotOut < cap κ)) = false := Bool.eq_false_iff.mpr hlt
+  · have hF := Bool.eq_false_iff.mpr hlt
     have hIdEq : ideal.stepInput i (.comOTRecv otId slotC slotOut) = (none, ideal) := by
       simp only [ComOTState.stepInput, hInv.otCapEq, hbI.idealCap,
         hF, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    dsimp only; rw [hIdEq]
+    dsimp only
+    rw [hIdEq]
     simp only [handlePartyInput, hF, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
 
 private theorem runWith_partyInput_queryOT {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ : ℕ}
@@ -967,10 +938,12 @@ private theorem runWith_partyInput_queryOT {C : Finset (Fin 2)} {cap otCap : ℕ
       cases (ideal.otSlots sender otId).senderSub <;>
       cases (ideal.otSlots sender otId).recvSub <;>
       cases (ideal.otSlots sender otId).outputBit <;> rfl
-  dsimp only; rw [hRes2]
+  dsimp only
+  rw [hRes2]
   simp only [handlePartyInput, ComOTState.stepInput]
   by_cases his : i = sender
-  · subst his; simp only [↓reduceIte]
+  · subst his
+    simp only [↓reduceIte]
     by_cases hot : otId < otCap κ
     · have hS := hInv.senderSlot i hi otId hot
       cases hDel : (ideal.otSlots i otId).senderDelivered with
@@ -987,10 +960,11 @@ private theorem runWith_partyInput_queryOT {C : Finset (Fin 2)} {cap otCap : ℕ
           simp [realOf, realSenderPhase, hi, hAbS, ProbOracleComp.runWith_pure]
         | false =>
           have hNotDone : ∀ sc sl, sim.simSender i otId ≠ .done sc sl := fun sc sl h => by
-            have := ((hS.doneIff sc sl).mp h).1; rw [hDel] at this; cases this
+            simpa [hDel] using ((hS.doneIff sc sl).mp h).1
           have hNotAb : sim.simSender i otId ≠ .aborted := fun h => by
-            have := hS.abortedIff.mp h; rw [hAb] at this; cases this
-          dsimp only [realOf, realSenderPhase]; simp only [hi, ↓reduceIte]
+            simpa [hAb] using hS.abortedIff.mp h
+          dsimp only [realOf, realSenderPhase]
+          simp only [hi, ↓reduceIte]
           cases hph : sim.simSender i otId with
           | done sc sl => exact absurd hph (hNotDone sc sl)
           | aborted => exact absurd hph hNotAb
@@ -1020,11 +994,11 @@ private theorem runWith_partyInput_queryOT {C : Finset (Fin 2)} {cap otCap : ℕ
           simp [realOf, realRecvPhase, hr, hAbR, ProbOracleComp.runWith_pure]
         | false =>
           have hNotDone : ∀ s0 s1 sl, sim.simRecv sender otId ≠ .done s0 s1 sl :=
-            fun s0 s1 sl h =>
-              by have := ((hR.doneIff s0 s1 sl).mp h).1; rw [hDel] at this; cases this
+            fun s0 s1 sl h => by simpa [hDel] using ((hR.doneIff s0 s1 sl).mp h).1
           have hNotAb : sim.simRecv sender otId ≠ .aborted := fun h => by
-            have := hR.abortedIff.mp h; rw [hAb] at this; cases this
-          dsimp only [realOf, realRecvPhase]; simp only [hr, ↓reduceIte]
+            simpa [hAb] using hR.abortedIff.mp h
+          dsimp only [realOf, realRecvPhase]
+          simp only [hr, ↓reduceIte]
           cases hph : sim.simRecv sender otId with
           | done s0 s1 sl => exact absurd hph (hNotDone s0 s1 sl)
           | aborted => exact absurd hph hNotAb
@@ -1038,18 +1012,18 @@ private theorem runWith_partyInput_queryOT {C : Finset (Fin 2)} {cap otCap : ℕ
 
 /-- Exact `0`-error single-step `midKernel` intertwining on honest party-port inputs. -/
 theorem midKernel_step_inl (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (i : Fin 2) (x : ComOTInput) (s : (midMachine cap otCap κ C).State)
+    (i : Fin 2) (x : ComOTInput) (s : (comOTMidMachine cap otCap κ C).State)
     (hs : midInv cap otCap κ C s) :
     (midKernel cap otCap κ C s).bind
         (fun s₁ => Machine.closeEval (((corruptRouter C
           (comOTProtocol cap otCap κ C)).handle (.inl (i, x))).run s₁)) =
-      (Machine.closeEval (((midMachine cap otCap κ C).handle (.inl (i, x))).run s)).bind
+      (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle (.inl (i, x))).run s)).bind
         (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) := by
   rcases s with ⟨sim, ideal, track⟩ | real
   swap
   · exact midKernel_bind_midHandle_escaped cap otCap κ C _ real
   have hInv : GoodInv C cap otCap κ sim ideal track := hs
-  dsimp only [midKernel, midMachine, StateT.run]
+  dsimp only [midKernel, comOTMidMachine, StateT.run]
   rw [PMF.bind_map]
   by_cases hi : i ∈ C
   · simp only [hi, ↓reduceIte, Machine.closeEval_pure, PMF.pure_bind, PMF.map_comp]
@@ -1088,7 +1062,7 @@ private theorem midKernel_step_inr_inl (cap otCap : ℕ → ℕ) (κ : ℕ) (C :
     (midKernel cap otCap κ C (.good sim ideal track)).bind
         (fun s₁ => Machine.closeEval (((corruptRouter C
           (comOTProtocol cap otCap κ C)).handle (.inr (.inl (i, x)))).run s₁)) =
-      (Machine.closeEval (((midMachine cap otCap κ C).handle (.inr (.inl (i, x)))).run
+      (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle (.inr (.inl (i, x)))).run
           (.good sim ideal track))).bind
         (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) := by
   rw [midKernel_bind_midHandle_inr]

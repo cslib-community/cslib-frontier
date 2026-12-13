@@ -28,7 +28,7 @@ import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop1RecvB
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop1RecvHelpers
 
 /-!
-# Hop 1 (`comOTProtocol` ↔ `midMachine`): Receiver Stage-1 Phases
+# Hop 1 (`comOTProtocol` ↔ `comOTMidMachine`): Receiver Stage-1 Phases
 
 Proves exact `0`-error single-step `midKernel` intertwining for `stage1Init` and `stage1Delta`.
 -/
@@ -59,22 +59,31 @@ private theorem realOf_lensU_indep_stage1Init {C : Finset (Fin 2)} {cap otCap : 
       (getSlotTape τ' s' ot').a = (getSlotTape τ s' ot').a ∧
       (getSlotTape τ' s' ot').cS = (getSlotTape τ s' ot').cS ∧
       (getSlotTape τ' s' ot').b = (getSlotTape τ s' ot').b := fun s' ot' => by
-    dsimp only [τ', lensU]; rw [getSlotTape_update_eq]; split_ifs <;> simp
+    dsimp only [τ', lensU]
+    rw [getSlotTape_update_eq]
+    split_ifs <;> simp
+  have hTapeNe : ∀ s' ot',
+      s' ≠ sender ∨ ot' ≠ otId → getSlotTape τ' s' ot' = getSlotTape τ s' ot' :=
+    fun _ _ hne => by
+      dsimp only [τ', lensU]
+      exact getSlotTape_update_of_ne τ hne _
   have hB : ∀ s' ot' r,
       effB C κ s' ot' ideal (track s' ot') (getSlotTape τ' s' ot') r =
         effB C κ s' ot' ideal (track s' ot') (getSlotTape τ s' ot') r := fun s' ot' r => by
     by_cases hso : s' = sender ∧ ot' = otId
-    · obtain ⟨hsEq, hotEq⟩ := hso; subst s'; subst ot'
-      unfold effB; dsimp only; rw [hDel0, (hSameOther sender otId).2.2]
+    · rcases hso with ⟨rfl, rfl⟩
+      unfold effB
+      dsimp only
+      rw [hDel0, (hSameOther s' ot').2.2]
       simp only [Nat.not_lt_zero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    · have hl : getSlotTape τ' s' ot' = getSlotTape τ s' ot' := by
-        dsimp only [τ', lensU]; exact getSlotTape_update_of_ne τ (by tauto) _
-      rw [hl]
+    · rw [hTapeNe s' ot' (not_and_or.mp hso)]
   have hY : ∀ s' ot' r,
       effY C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') r =
         effY C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ s' ot') r :=
     fun s' ot' r => by
-      unfold effY; dsimp only; rw [hB]
+      unfold effY
+      dsimp only
+      rw [hB]
       split_ifs <;> [rfl; exact effA_congr_tapeA (hSameOther s' ot').1 _ _]
   have hA : ∀ s' ot' r b,
       effA C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') r b =
@@ -82,31 +91,38 @@ private theorem realOf_lensU_indep_stage1Init {C : Finset (Fin 2)} {cap otCap : 
     fun s' ot' r b => effA_congr_tapeA (hSameOther s' ot').1 r b
   have hCS : ∀ s' ot' p, effCS κ (track s' ot') (getSlotTape τ' s' ot') p =
       effCS κ (track s' ot') (getSlotTape τ s' ot') p := fun s' ot' p => by
-    unfold effCS; rw [(hSameOther s' ot').2.1]
+    unfold effCS
+    rw [(hSameOther s' ot').2.1]
   have hmkS : ∀ s' ot' d0 nR nP,
       realSenderData C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') d0 nR nP =
         realSenderData C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ s' ot') d0 nR
           nP := fun s' ot' d0 nR nP => by
-    unfold realSenderData; simp only [hA, hCS]
-  dsimp only [τ'] at hA hCS hB hY hmkS
+    unfold realSenderData
+    simp only [hA, hCS]
+  dsimp only [τ'] at hTapeNe hA hCS hB hY hmkS
   refine realOf_ext (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) rfl
-    (fun s' ot' => by unfold realSenderPhase; simp only [hmkS])
     (fun s' ot' => by
-      unfold realRecvPhase; by_cases hr' : (1 - s') ∈ C
+      unfold realSenderPhase
+      simp only [hmkS])
+    (fun s' ot' => by
+      unfold realRecvPhase
+      by_cases hr' : (1 - s') ∈ C
       · simp [hr']
       · simp only [hr', ↓reduceIte]
         by_cases hso : s' = sender ∧ ot' = otId
-        · obtain ⟨hsEq, hotEq⟩ := hso; subst s'; subst ot'
-          simp only [hph]; congr 1; unfold realRecvData
+        · rcases hso with ⟨rfl, rfl⟩
+          simp only [hph]
+          congr 1
+          unfold realRecvData
           simp only [hB, hY, Bool.false_eq_true, Nat.not_lt_zero, ↓reduceIte]
-        · have hl : getSlotTape τ' s' ot' = getSlotTape τ s' ot' := by
-            dsimp only [τ', lensU]; exact getSlotTape_update_of_ne τ (by tauto) _
-          rw [hl])
+        · rw [hTapeNe s' ot' (not_and_or.mp hso)])
     (fun p => by
-      unfold realBank; by_cases hpC : p ∈ C
+      unfold realBank
+      by_cases hpC : p ∈ C
       · simp [hpC]
       · simp only [hpC, ↓reduceIte, HComState.mk.injEq, true_and, and_true]
-        funext id; by_cases hid : id < cap κ
+        funext id
+        by_cases hid : id < cap κ
         · simp [hid]
         · simp only [hid, ↓reduceIte]
           cases hBit : (sim.simHCom.hcom.bank p).bits id
@@ -114,47 +130,30 @@ private theorem realOf_lensU_indep_stage1Init {C : Finset (Fin 2)} {cap otCap : 
           · simp only [Option.isSome_some, ↓reduceIte, Option.some.injEq]
             have hlt := (hInv.bankRel p).simBitsLt id (by simp [hBit])
             have hGe : cap κ ≤ id := by omega
-            unfold effScratchBit effScratchOff; dsimp only
+            have hTapePost : ∀ (h1 : ¬slotOff (cap κ) κ id < 4 * numPairs κ)
+                (h2 : ¬slotOff (cap κ) κ id < 5 * numPairs κ)
+                (h3 : ¬slotOff (cap κ) κ id < 9 * numPairs κ),
+                getSlotTape τ' (1 - p) (slotOTId (cap κ) κ id) =
+                  getSlotTape τ (1 - p) (slotOTId (cap κ) κ id) := fun h1 h2 h3 => by
+              by_cases hso : (1 - p) = sender ∧ slotOTId (cap κ) κ id = otId
+              · rcases hso with ⟨hpEq, hotEq⟩
+                have hOcc := (hInv.bankRel p).honestScratchBits hpC id hGe hlt false (by
+                  unfold scratchOcc
+                  simp only [h1, h2, h3, ↓reduceIte, hotEq, hpEq, hph, recvULim, recvWireLim,
+                    Nat.not_lt_zero, decide_false, ite_self])
+                rw [hBit] at hOcc
+                cases hOcc
+              · exact hTapeNe _ _ (not_and_or.mp hso)
+            unfold effScratchBit effScratchOff
+            dsimp only
             split_ifs with h1 h2 h3 h4 h5 h6
             · exact hA ..
             · exact hCS ..
             · exact hB ..
             · exact hY ..
-            · by_cases hso : (1 - p) = sender ∧ slotOTId (cap κ) κ id = otId
-              · rcases hso with ⟨hpEq, hotEq⟩
-                have hOcc := (hInv.bankRel p).honestScratchBits hpC id hGe hlt false (by
-                  unfold scratchOcc
-                  simp only [h1, h2, h3, ↓reduceIte]
-                  simp only [h5, ↓reduceIte, hotEq, hpEq, hph, recvULim])
-                rw [hBit] at hOcc; cases hOcc
-              · have hl : getSlotTape τ' (1 - p) (slotOTId (cap κ) κ id) =
-                    getSlotTape τ (1 - p) (slotOTId (cap κ) κ id) := by
-                  dsimp only [τ', lensU]; exact getSlotTape_update_of_ne τ (by tauto) _
-                rw [hl]
-            · by_cases hso : (1 - p) = sender ∧ slotOTId (cap κ) κ id = otId
-              · rcases hso with ⟨hpEq, hotEq⟩
-                have hOcc := (hInv.bankRel p).honestScratchBits hpC id hGe hlt false (by
-                  unfold scratchOcc
-                  simp only [h1, h2, h3, ↓reduceIte]
-                  simp only [h5, ↓reduceIte, hotEq, hpEq, hph, recvWireLim,
-                    Nat.not_lt_zero, decide_false])
-                rw [hBit] at hOcc; cases hOcc
-              · have hl : getSlotTape τ' (1 - p) (slotOTId (cap κ) κ id) =
-                    getSlotTape τ (1 - p) (slotOTId (cap κ) κ id) := by
-                  dsimp only [τ', lensU]; exact getSlotTape_update_of_ne τ (by tauto) _
-                rw [hl]
-            · by_cases hso : (1 - p) = sender ∧ slotOTId (cap κ) κ id = otId
-              · rcases hso with ⟨hpEq, hotEq⟩
-                have hOcc := (hInv.bankRel p).honestScratchBits hpC id hGe hlt false (by
-                  unfold scratchOcc
-                  simp only [h1, h2, h3, ↓reduceIte]
-                  simp only [h5, ↓reduceIte, hotEq, hpEq, hph, recvWireLim,
-                    Nat.not_lt_zero, decide_false])
-                rw [hBit] at hOcc; cases hOcc
-              · have hl : getSlotTape τ' (1 - p) (slotOTId (cap κ) κ id) =
-                    getSlotTape τ (1 - p) (slotOTId (cap κ) κ id) := by
-                  dsimp only [τ', lensU]; exact getSlotTape_update_of_ne τ (by tauto) _
-                rw [hl])
+            · rw [hTapePost h1 h2 h3]
+            · rw [hTapePost h1 h2 h3]
+            · rw [hTapePost h1 h2 h3])
     (fun _ _ => rfl)
     (fun dir sid => by
       unfold realFotEntry
@@ -185,7 +184,9 @@ private theorem stage1Init_pt {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ
   let r := 1 - sender
   have hR0 := hInv.recvSlot sender hr otId hot
   have hD0 : (track sender otId).rOpenedD = false := by simpa [hph] using hR0.rOpenedDEq
-  have hUOff : 9 * numPairs κ < comOTStride κ := by unfold comOTStride; omega
+  have hUOff : 9 * numPairs κ < comOTStride κ := by
+    unfold comOTStride
+    omega
   have hULt : uSlot (cap κ) κ otId < cap κ + otCap κ * comOTStride κ := otBase_add_lt hot hUOff
   have hUGe : ¬(uSlot (cap κ) κ otId < cap κ) := uSlot_not_lt_cap (cap κ) κ otId
   have hUNone : (sim.simHCom.hcom.bank r).bits (uSlot (cap κ) κ otId) = none := by
@@ -205,7 +206,8 @@ private theorem stage1Init_pt {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ
     ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
   erw [PMF.bind_pure_comp]
   refine congrArg (PMF.map · _) (funext fun u => ?_)
-  simp only [Prod.mk.injEq, true_and]; congr 1
+  simp only [Prod.mk.injEq, true_and]
+  congr 1
   let τ' := L.set τ u
   have hIndep := realOf_lensU_indep_stage1Init hInv hr hot hph u τ
   have hEffU : effU sender otId ideal (track sender otId) (getSlotTape τ' sender otId) = u := by
@@ -244,17 +246,24 @@ private theorem stage1Init_pt {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ
           blockOthers C κ s' ot' sim (track s' ot') (getSlotTape τ' s' ot') j br := fun _ _ => rfl
       have hb0 : ∀ br, block0Val C κ s' ot' sim' ideal (track s' ot') (getSlotTape τ' s' ot') br =
           block0Val C κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') br := fun _ => rfl
-      unfold effA; cases decodeRot κ r' with
-      | mk j k side => dsimp only; simp only [h1, ↓reduceIte, hraw, hbo, hb0]
+      unfold effA
+      cases decodeRot κ r' with
+      | mk j k side =>
+        dsimp only
+        simp only [h1, ↓reduceIte, hraw, hbo, hb0]
   have hY_sim' : ∀ s' ot' r',
       effY C (cap κ) κ s' ot' sim' ideal (track s' ot') (getSlotTape τ' s' ot') r' =
         effY C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') r' :=
-    fun s' ot' r' => by unfold effY; dsimp only; split_ifs <;> [rfl; exact hA_sim' ..]
+    fun s' ot' r' => by
+      unfold effY
+      dsimp only
+      split_ifs <;> [rfl; exact hA_sim' ..]
   have hZ_sim' : ∀ s' ot',
       effZ C (cap κ) κ s' ot' sim' ideal (track s' ot') (getSlotTape τ' s' ot') =
         effZ C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') :=
     fun s' ot' => funext fun j' => by
-      unfold effZ effBlockY; dsimp only
+      unfold effZ effBlockY
+      dsimp only
       by_cases hj' : j' < majWidth κ
       · simp only [hj', ↓reduceIte]
         exact congrArg (· ^^ _) (xorRange_congr fun k' _ => hY_sim' s' ot' _)
@@ -262,14 +271,17 @@ private theorem stage1Init_pt {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ
   have hScr_sim' : ∀ p id,
       effScratchBit C (cap κ) (otCap κ) κ sim' ideal track τ' p id =
         effScratchBit C (cap κ) (otCap κ) κ sim ideal track τ' p id := fun p id => by
-    unfold effScratchBit effScratchOff; dsimp only; split_ifs
+    unfold effScratchBit effScratchOff
+    dsimp only
+    split_ifs
     · exact hA_sim' ..
     · rfl
     · rfl
     · exact hY_sim' ..
     · rfl
     · exact congrFun (hZ_sim' ..) _
-    · unfold effWire; rw [hZ_sim']
+    · unfold effWire
+      rw [hZ_sim']
   have hRealEq : real = realOf C (cap κ) (otCap κ) κ sim ideal track τ' := hIndep.symm
   rw [hRealEq]
   dsimp only [realOf, HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender,
@@ -279,13 +291,22 @@ private theorem stage1Init_pt {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ
       realSenderData C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') d0 nR nP =
         realSenderData C (cap κ) κ s' ot' sim' ideal (track s' ot') (getSlotTape τ' s' ot') d0 nR
           nP :=
-    fun s' ot' d0 nR nP => by unfold realSenderData; simp only [hA_sim']
+    fun s' ot' d0 nR nP => by
+      unfold realSenderData
+      simp only [hA_sim']
   dsimp only [τ'] at hmkS hA_sim' hY_sim' hZ_sim' hScr_sim' hEffU
-  rw [RealFlatState.mk.injEq]; refine ⟨?_, ?_, ?_⟩
+  rw [RealFlatState.mk.injEq]
+  refine ⟨?_, ?_, ?_⟩
   · congr 1
-    · funext s' ot'; unfold realSenderPhase; dsimp only [τ']; simp only [hSimSender, hmkS]
-    · funext s' ot'; by_cases hEq : s' = sender ∧ ot' = otId
-      · obtain ⟨hsEq, hotEq⟩ := hEq; subst s'; subst ot'
+    · funext s' ot'
+      unfold realSenderPhase
+      dsimp only [τ']
+      simp only [hSimSender, hmkS]
+    · funext s' ot'
+      by_cases hEq : s' = sender ∧ ot' = otId
+      · obtain ⟨hsEq, hotEq⟩ := hEq
+        subst s'
+        subst ot'
         simp only [Function.update_self, realRecvPhase, hr, ↓reduceIte, hSimRecvSelf]
         have hT : realRecvData C (cap κ) κ sender otId sim ideal (track sender otId)
             (getSlotTape τ' sender otId) d (numRots κ) (numRots κ) false 0 =
@@ -293,8 +314,13 @@ private theorem stage1Init_pt {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ
               (getSlotTape τ sender otId) d (numRots κ) (numRots κ) false 0 := by
           have hP := congrFun (congrFun (congrArg (fun x => x.hyb.recvPhase) hIndep) sender) otId
           simpa [realOf, realRecvPhase, hr, hph] using hP
-        congr 1; rw [← hT]; unfold realRecvData; dsimp only [τ']; congr 1
-        · funext r'; split_ifs <;> [exact (hY_sim' sender otId r').symm; rfl]
+        congr 1
+        rw [← hT]
+        unfold realRecvData
+        dsimp only [τ']
+        congr 1
+        · funext r'
+          split_ifs <;> [exact (hY_sim' sender otId r').symm; rfl]
         · exact hEffU.symm
       · have hne : s' ≠ sender ∨ ot' ≠ otId := not_and_or.mp hEq
         have hUpd : ∀ v, Function.update (fun s ot => realRecvPhase C (cap κ) κ s ot sim ideal
@@ -304,33 +330,49 @@ private theorem stage1Init_pt {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} {κ
             realRecvPhase C (cap κ) κ s' ot' sim ideal (track s' ot') (getSlotTape τ' s' ot') :=
               fun v => by
           exact update₂_of_ne _ sender s' otId ot' _ hne
-        rw [hUpd]; unfold realRecvPhase realRecvData effWire; dsimp only [τ']
+        rw [hUpd]
+        unfold realRecvPhase realRecvData effWire
+        dsimp only [τ']
         have hSimRecvNe : sim'.simRecv s' ot' = sim.simRecv s' ot' := by
           simp [sim', setRecv_ne _ sender s' otId ot' _ hne, ComOTSimState.commitSlot,
             ComOTSimState.setBank]
-        rw [hSimRecvNe]; simp only [hY_sim', hZ_sim']
+        rw [hSimRecvNe]
+        simp only [hY_sim', hZ_sim']
   · rw [HComAndState.mk.injEq]
     refine ⟨?_, by funext p idD; simp only [hSimAnd]⟩
-    rw [HCom2State.mk.injEq]; funext p
+    rw [HCom2State.mk.injEq]
+    funext p
     by_cases hpr : p = 1 - sender
-    · subst hpr; rw [Function.update_self]; unfold realBank
+    · subst hpr
+      rw [Function.update_self]
+      unfold realBank
       simp only [hr, ↓reduceIte, hSimBankSelf, (hInv.bankRel (1 - sender)).simCap,
         HComState.mk.injEq, true_and, and_true]
-      funext id; by_cases hEq : id = uSlot (cap κ) κ otId
-      · subst hEq; dsimp only [τ']
+      funext id
+      by_cases hEq : id = uSlot (cap κ) κ otId
+      · subst hEq
+        dsimp only [τ']
         simp only [Function.update_self, hUGe, ↓reduceIte, Option.isSome_some,
           effScratchBit_uSlot C (cap κ) (otCap κ) κ sim' ideal track (L.set τ u) sender otId, hEffU]
       · rw [Function.update_of_ne hEq, Function.update_of_ne hEq]
         by_cases hid : id < cap κ
         · simp [hid]
-        · dsimp only [τ']; simp only [hid, ↓reduceIte, hScr_sim']
-    · rw [Function.update_of_ne hpr]; unfold realBank; by_cases hpC : p ∈ C
+        · dsimp only [τ']
+          simp only [hid, ↓reduceIte, hScr_sim']
+    · rw [Function.update_of_ne hpr]
+      unfold realBank
+      by_cases hpC : p ∈ C
       · simp [hpC, hSimBankNe p hpr]
       · simp only [hpC, ↓reduceIte, hSimBankNe p hpr, HComState.mk.injEq, true_and, and_true]
-        funext id; by_cases hid : id < cap κ
+        funext id
+        by_cases hid : id < cap κ
         · simp [hid]
-        · dsimp only [τ']; simp only [hid, ↓reduceIte, hScr_sim']
-  · funext dir sid; unfold realFotEntry; rw [hSimFOT]; dsimp only [τ']
+        · dsimp only [τ']
+          simp only [hid, ↓reduceIte, hScr_sim']
+  · funext dir sid
+    unfold realFotEntry
+    rw [hSimFOT]
+    dsimp only [τ']
     cases sim.simFOT dir sid with
     | none => rfl
     | some st =>
@@ -556,16 +598,21 @@ private theorem stage1Delta_step {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
           hcom := { real.hcom with
             hcom := { bank := Function.update real.hcom.hcom.bank r newBank } } }) := by
   intro r j k sSide hidx hdec hrot L ld deltaVal sim' tr' real newPh newBank
-  have hBGe : ¬(bSlot (cap κ) κ otId j k sSide < cap κ) := by unfold bSlot otBase; omega
+  have hBGe : ¬(bSlot (cap κ) κ otId j k sSide < cap κ) := by
+    unfold bSlot otBase
+    omega
   have hUGe : ¬(uSlot (cap κ) κ otId < cap κ) := uSlot_not_lt_cap (cap κ) κ otId
   have hLdNU : ld.all (· < cap κ) = false := by simp [ld, hBGe]
   have hBOcc : ((sim.simHCom.hcom.bank r).bits (bSlot (cap κ) κ otId j k sSide)).isSome = true := by
     have hLt := bSlot_lt (c := cap κ) (oc := otCap κ) (side := sSide) hot hdec.1 hdec.2
     have hOff : 5 * numPairs κ + 2 * rotIdx κ j k sSide < comOTStride κ := by
-      unfold numRots at hrot; unfold comOTStride; omega
+      unfold numRots at hrot
+      unfold comOTStride
+      omega
     have hEq : bSlot (cap κ) κ otId j k sSide =
         otBase (cap κ) κ otId + (5 * numPairs κ + 2 * rotIdx κ j k sSide) := by
-      unfold bSlot; omega
+      unfold bSlot
+      omega
     refine (hInv.bankRel r).honestScratchBits hr _ (by unfold bSlot otBase; omega) hLt true ?_
     rw [hEq, slotOTId_eq_of_offset hOff, slotOff_eq_of_offset hOff, fin2_sub_self]
     simp only [scratchOcc,
@@ -605,8 +652,11 @@ private theorem stage1Delta_step {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
   simp only [handleRecvStep, hPh, hcS, hcR, ProbOracleComp.runWith_bind, realSubOracle_qHCom hr,
     HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender, r, hAllC, ↓reduceIte,
     hXor, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
-  congr 1; simp only [Prod.mk.injEq, true_and]; congr 1
-  rw [RealFlatState.mk.injEq]; refine ⟨?_, ?_, rfl⟩
+  congr 1
+  simp only [Prod.mk.injEq, true_and]
+  congr 1
+  rw [RealFlatState.mk.injEq]
+  refine ⟨?_, ?_, rfl⟩
   · congr 1
     dsimp only [newPh, realRecvPhase, sim', ComOTSimState.setRecv]
     simp only [hr, ↓reduceIte, Function.update_self]
@@ -623,10 +673,17 @@ private theorem stage1Delta_step {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
           (getSlotTape τ sender otId)
           { d with deltaBits := Function.update d.deltaBits idx deltaVal }
           (numRots κ) (numRots κ) true 0 := by
-      unfold realRecvData; dsimp only; congr 1
-      · funext r'; split_ifs <;> [exact stage1Delta_effB_same hInv hr hot hph τ r'; rfl]
-      · funext r'; split_ifs with hlt
-        · unfold effY; dsimp only; rw [stage1Delta_effB_same hInv hr hot hph τ r']; split_ifs
+      unfold realRecvData
+      dsimp only
+      congr 1
+      · funext r'
+        split_ifs <;> [exact stage1Delta_effB_same hInv hr hot hph τ r'; rfl]
+      · funext r'
+        split_ifs with hlt
+        · unfold effY
+          dsimp only
+          rw [stage1Delta_effB_same hInv hr hot hph τ r']
+          split_ifs
           · rfl
           · exact effA_congr_fields (sim₁ := sim) (sim₂ := sim') rfl
               (by simp [r, sim', ComOTSimState.setRecv, ComOTSimState.openSlot,
@@ -645,9 +702,12 @@ private theorem stage1Delta_step {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
     by_cases hlt : idx + 1 < numPairs κ
     · simp only [hlt, ↓reduceIte]
       exact congrArg (fun x => RecvOTPhase.stage1Delta x (idx + 1)) hDataEq
-    · simp only [hlt, ↓reduceIte]; exact congrArg (fun x => RecvOTPhase.stage2Z x 0) hDataEq
-  · rw [HComAndState.mk.injEq]; refine ⟨?_, rfl⟩
-    rw [HCom2State.mk.injEq]; funext p
+    · simp only [hlt, ↓reduceIte]
+      exact congrArg (fun x => RecvOTPhase.stage2Z x 0) hDataEq
+  · rw [HComAndState.mk.injEq]
+    refine ⟨?_, rfl⟩
+    rw [HCom2State.mk.injEq]
+    funext p
     by_cases hpr : p = 1 - sender
     · subst hpr
       simp only [r, Function.update_self, newBank, HComState.mk.injEq, true_and, and_true]
@@ -713,35 +773,48 @@ private theorem stage1Delta_main {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
       effB C κ s' ot' ideal (tr' s' ot') (getSlotTape τ s' ot') r' =
         effB C κ s' ot' ideal (track s' ot') (getSlotTape τ₂ s' ot') r' := fun s' ot' r' => by
     by_cases hso : s' = sender ∧ ot' = otId
-    · obtain ⟨hsEq, hotEq⟩ := hso; subst s'; subst ot'
+    · obtain ⟨hsEq, hotEq⟩ := hso
+      subst s'
+      subst ot'
       refine stage1Delta_effB_rel hInv hr hot hph deltaVal τ τ₂ r' (hMaskIndep τ _).symm ?_
         fun i hi => ?_
       · simp [τ₂, L, lensB, getSlotTape, hot, updateSlotTape_self, mask, j, k, sSide]
       · simp [τ₂, L, lensB, getSlotTape, hot, updateSlotTape_self, j, k, sSide,
           Function.update_of_ne hi]
     · have hl : getSlotTape τ₂ s' ot' = getSlotTape τ s' ot' := by
-        dsimp only [τ₂, L, lensB]; exact getSlotTape_update_of_ne τ (by tauto) _
-      dsimp only [tr']; rw [hl, MidTrack.set_ne track sender s' otId ot' _ (not_and_or.mp hso)]
+        dsimp only [τ₂, L, lensB]
+        exact getSlotTape_update_of_ne τ (by tauto) _
+      dsimp only [tr']
+      rw [hl, MidTrack.set_ne track sender s' otId ot' _ (not_and_or.mp hso)]
   have hEffU : ∀ s' ot',
       effU s' ot' ideal (tr' s' ot') (getSlotTape τ s' ot') =
         effU s' ot' ideal (track s' ot') (getSlotTape τ₂ s' ot') := fun s' ot' => by
     by_cases hso : s' = sender ∧ ot' = otId
-    · obtain ⟨hsEq, hotEq⟩ := hso; subst s'; subst ot'
+    · obtain ⟨hsEq, hotEq⟩ := hso
+      subst s'
+      subst ot'
       have h1 : effU sender otId ideal (tr' sender otId) (getSlotTape τ sender otId) = mask τ := by
         simp [mask, effU, tr', MidTrack.set_self]
-      rw [h1]; exact (hMaskIndep τ _).symm
+      rw [h1]
+      exact (hMaskIndep τ _).symm
     · have hl : getSlotTape τ₂ s' ot' = getSlotTape τ s' ot' := by
-        dsimp only [τ₂, L, lensB]; exact getSlotTape_update_of_ne τ (by tauto) _
-      dsimp only [tr']; rw [hl, MidTrack.set_ne track sender s' otId ot' _ (not_and_or.mp hso)]
+        dsimp only [τ₂, L, lensB]
+        exact getSlotTape_update_of_ne τ (by tauto) _
+      dsimp only [tr']
+      rw [hl, MidTrack.set_ne track sender s' otId ot' _ (not_and_or.mp hso)]
   have hOther : ∀ s' ot',
       (getSlotTape τ s' ot').a = (getSlotTape τ₂ s' ot').a ∧
       (getSlotTape τ s' ot').cS = (getSlotTape τ₂ s' ot').cS := fun s' ot' => by
     by_cases hso : s' = sender ∧ ot' = otId
-    · obtain ⟨hsEq, hotEq⟩ := hso; subst s'; subst ot'
+    · obtain ⟨hsEq, hotEq⟩ := hso
+      subst s'
+      subst ot'
       simp [τ₂, L, lensB, getSlotTape, hot, updateSlotTape_self]
     · have hl : getSlotTape τ₂ s' ot' = getSlotTape τ s' ot' := by
-        dsimp only [τ₂, L, lensB]; exact getSlotTape_update_of_ne τ (by tauto) _
-      rw [hl]; exact ⟨rfl, rfl⟩
+        dsimp only [τ₂, L, lensB]
+        exact getSlotTape_update_of_ne τ (by tauto) _
+      rw [hl]
+      exact ⟨rfl, rfl⟩
   have hTrSend : ∀ s' ot',
       (tr' s' ot').sCS = (track s' ot').sCS ∧ (tr' s' ot').sCR = (track s' ot').sCR ∧
       (tr' s' ot').sDelta = (track s' ot').sDelta ∧ (tr' s' ot').sAlign0 = (track s' ot').sAlign0 ∧
@@ -752,8 +825,12 @@ private theorem stage1Delta_main {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
       (tr' s' ot').sOpenedE = (track s' ot').sOpenedE ∧ (tr' s' ot').pivot = (track s' ot').pivot :=
     fun s' ot' => by
       by_cases hso : s' = sender ∧ ot' = otId
-      · obtain ⟨hsEq, hotEq⟩ := hso; subst s'; subst ot'; simp [tr', MidTrack.set_self]
-      · dsimp only [tr']; rw [MidTrack.set_ne track sender s' otId ot' _ (not_and_or.mp hso)]
+      · obtain ⟨hsEq, hotEq⟩ := hso
+        subst s'
+        subst ot'
+        simp [tr', MidTrack.set_self]
+      · dsimp only [tr']
+        rw [MidTrack.set_ne track sender s' otId ot' _ (not_and_or.mp hso)]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hSimBits : ∀ q,
       (sim'.simHCom.hcom.bank q).bits = (sim.simHCom.hcom.bank q).bits := fun q => by
@@ -786,7 +863,10 @@ private theorem stage1Delta_main {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
         (tr' sender otId) (getSlotTape τ sender otId) r' =
         effY C (cap κ) κ sender otId sim' ideal
         (tr' sender otId) (getSlotTape τ₂ sender otId) r' := fun r' => by
-      unfold effY; dsimp only; rw [hB2 r']; split_ifs
+      unfold effY
+      dsimp only
+      rw [hB2 r']
+      split_ifs
       · rfl
       · exact effA_congr_tapeA (hOther sender otId).1 _ _
     have hU_τ : effU sender otId ideal (tr' sender otId) (getSlotTape τ sender otId) =
@@ -796,23 +876,29 @@ private theorem stage1Delta_main {C : Finset (Fin 2)} {cap otCap : ℕ → ℕ} 
       have h2 : effU sender otId ideal (tr' sender otId) (getSlotTape τ₂ sender otId) =
           mask τ₂ := by
         simp [mask, effU, tr', MidTrack.set_self]
-      rw [h1, h2]; exact (hMaskIndep τ _).symm
+      rw [h1, h2]
+      exact (hMaskIndep τ _).symm
     have hZ_τ : effZ C (cap κ) κ sender otId sim' ideal
         (tr' sender otId) (getSlotTape τ sender otId) =
         effZ C (cap κ) κ sender otId sim' ideal
           (tr' sender otId) (getSlotTape τ₂ sender otId) :=
       funext fun j' => by
-        unfold effZ effBlockY; dsimp only; rw [hU_τ]
+        unfold effZ effBlockY
+        dsimp only
+        rw [hU_τ]
         by_cases hj' : j' < majWidth κ
-        · simp only [hj', ↓reduceIte]; exact congrArg (· ^^ _) (xorRange_congr fun k' _ => hY _)
+        · simp only [hj', ↓reduceIte]
+          exact congrArg (· ^^ _) (xorRange_congr fun k' _ => hY _)
         · simp only [hj', ↓reduceIte]
     have hmkR : ∀ d0 bc yc hu wc,
         realRecvData C (cap κ) κ sender otId sim' ideal (tr' sender otId)
             (getSlotTape τ sender otId) d0 bc yc hu wc =
           realRecvData C (cap κ) κ sender otId sim' ideal (tr' sender otId)
             (getSlotTape τ₂ sender otId) d0 bc yc hu wc := fun d0 bc yc hu wc => by
-      unfold realRecvData effWire; simp only [hB2, hY, hU_τ, hZ_τ]
-    unfold newPh realRecvPhase; simp only [hmkR]
+      unfold realRecvData effWire
+      simp only [hB2, hY, hU_τ, hZ_τ]
+    unfold newPh realRecvPhase
+    simp only [hmkR]
   rw [← hPhEq]
   exact realOf_recv_open_phase (sim := sim) (sim' := sim') (ideal := ideal)
     (ideal' := ideal) (track := track) (track' := tr') hr rfl rfl rfl rfl

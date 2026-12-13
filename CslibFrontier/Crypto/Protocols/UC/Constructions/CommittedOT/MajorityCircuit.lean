@@ -317,13 +317,19 @@ private theorem buildGeConst_spec {m : ℕ} {b : CircBuilder} (hwf : BuilderWF m
       set gP := b.emitAnd a ge
       have hwf1 : BuilderWF m gP.2 := builderWF_emitAnd hwf ha hge
       have hnw1 : gP.2.nextWire = b.nextWire + 1 := rfl
-      have hge1 : gP.1 < gP.2.nextWire := by change b.nextWire < b.nextWire + 1; omega
+      have hge1 : gP.1 < gP.2.nextWire := by
+        change b.nextWire < b.nextWire + 1
+        omega
       have hrest1 : ∀ x ∈ rest, x < gP.2.nextWire := fun x hx =>
         lt_trans (hacc x (List.mem_cons_of_mem a hx)) (by omega)
       obtain ⟨hwf2, hlt2, hle2, hand2⟩ := ih hwf1 (pos + 1) hge1 hrest1
       have hc1 : gP.2.revGates.countP MajGate.isAnd = b.revGates.countP MajGate.isAnd + 1 := by
         simp [gP, CircBuilder.emitAnd, CircBuilder.emit, List.countP_cons, MajGate.isAnd]
-      refine ⟨hwf2, hlt2, ?_, ?_⟩ <;> (simp only [List.length_cons]; omega)
+      refine ⟨hwf2, hlt2, ?_, ?_⟩
+      · simp only [List.length_cons]
+        omega
+      · simp only [List.length_cons]
+        omega
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       set naP := b.emitXor [a] true
@@ -332,25 +338,41 @@ private theorem buildGeConst_spec {m : ℕ} {b : CircBuilder} (hwf : BuilderWF m
       set geP := pP.2.emitXor [pP.1] true
       have hwf1 : BuilderWF m naP.2 := builderWF_emitXor hwf (by simpa using ha)
       have hwf2 : BuilderWF m ngP.2 := builderWF_emitXor hwf1 (by
-        intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; rw [hx]
-        change ge < b.nextWire + 1; omega)
+        intro x hx
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+        rw [hx]
+        change ge < b.nextWire + 1
+        omega)
       have hwf3 : BuilderWF m pP.2 := builderWF_emitAnd hwf2
-        (by change b.nextWire < b.nextWire + 1 + 1; omega)
-        (by change b.nextWire + 1 < b.nextWire + 1 + 1; omega)
+        (by
+          change b.nextWire < b.nextWire + 1 + 1
+          omega)
+        (by
+          change b.nextWire + 1 < b.nextWire + 1 + 1
+          omega)
       have hwf4 : BuilderWF m geP.2 := builderWF_emitXor hwf3 (by
-        intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; subst hx
-        change b.nextWire + 1 + 1 < b.nextWire + 1 + 1 + 1; omega)
+        intro x hx
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+        subst hx
+        change b.nextWire + 1 + 1 < b.nextWire + 1 + 1 + 1
+        omega)
       have hnw4 : geP.2.nextWire = b.nextWire + 4 := by
-        change b.nextWire + 1 + 1 + 1 + 1 = b.nextWire + 4; omega
+        change b.nextWire + 1 + 1 + 1 + 1 = b.nextWire + 4
+        omega
       have hge4 : geP.1 < geP.2.nextWire := by
-        change b.nextWire + 1 + 1 + 1 < b.nextWire + 1 + 1 + 1 + 1; omega
+        change b.nextWire + 1 + 1 + 1 < b.nextWire + 1 + 1 + 1 + 1
+        omega
       have hrest4 : ∀ x ∈ rest, x < geP.2.nextWire := fun x hx =>
         lt_trans (hacc x (List.mem_cons_of_mem a hx)) (by omega)
       obtain ⟨hwf5, hlt5, hle5, hand5⟩ := ih hwf4 (pos + 1) hge4 hrest4
       have hc4 : geP.2.revGates.countP MajGate.isAnd = b.revGates.countP MajGate.isAnd + 1 := by
         simp [geP, pP, ngP, naP, CircBuilder.emitXor, CircBuilder.emitAnd, CircBuilder.emit,
           List.countP_cons, MajGate.isAnd]
-      refine ⟨hwf5, hlt5, ?_, ?_⟩ <;> (simp only [List.length_cons]; omega)
+      refine ⟨hwf5, hlt5, ?_, ?_⟩
+      · simp only [List.length_cons]
+        omega
+      · simp only [List.length_cons]
+        omega
 
 private theorem majCircuit_builder_spec (κ : ℕ) :
     let m := majWidth κ
@@ -846,18 +868,26 @@ theorem soundness_product_bound (κ : ℕ) :
     ((3 : ℝ≥0) / 4) ^ (majThreshold κ) ≤ (2 : ℝ≥0)⁻¹ ^ κ := by
   have hnat : 3 ^ (3 * κ + 1) ≤ 2 ^ (5 * κ + 2) := by
     have h1 : 3 ^ (3 * κ + 1) = 3 * 27 ^ κ := by
-      rw [pow_succ, pow_mul]; norm_num; ring
+      rw [pow_succ, pow_mul]
+      norm_num
+      ring
     have h2 : 2 ^ (5 * κ + 2) = 4 * 32 ^ κ := by
-      rw [pow_add, pow_mul]; norm_num; ring
+      rw [pow_add, pow_mul]
+      norm_num
+      ring
     rw [h1, h2]
     exact Nat.mul_le_mul (by decide) (Nat.pow_le_pow_left (by decide) κ)
   have hcast : (3 : ℝ≥0) ^ (3 * κ + 1) ≤ (2 : ℝ≥0) ^ (5 * κ + 2) := by exact_mod_cast hnat
   rw [div_pow, inv_pow]
   have h4 : (4 : ℝ≥0) ^ (3 * κ + 1) = (2 : ℝ≥0) ^ (6 * κ + 2) := by
     have : (4 : ℝ≥0) = 2 ^ 2 := by norm_num
-    rw [this, ← pow_mul]; congr 1; omega
+    rw [this, ← pow_mul]
+    congr 1
+    omega
   have hpow : (2 : ℝ≥0) ^ (6 * κ + 2) = (2 : ℝ≥0) ^ (5 * κ + 2) * (2 : ℝ≥0) ^ κ := by
-    rw [← pow_add]; congr 1; omega
+    rw [← pow_add]
+    congr 1
+    omega
   rw [h4, hpow, div_le_iff₀ (by positivity)]
   calc (3 : ℝ≥0) ^ (3 * κ + 1)
       ≤ (2 : ℝ≥0) ^ (5 * κ + 2) := hcast

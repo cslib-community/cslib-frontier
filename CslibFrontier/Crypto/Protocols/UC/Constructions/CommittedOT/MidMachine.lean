@@ -18,17 +18,17 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Intermediate Machine `midMachine`, State Kernel `midKernel`, and Supermartingale Potential
+# Intermediate Machine `comOTMidMachine`, State Kernel `midKernel`, and Supermartingale Potential
 
 This internal proof-support module constructs the two-mode intermediate closed machine
-`midMachine cap otCap κ C` sitting between `comOTProtocol` (Hop 1, exact `0`-error intertwining
+`comOTMidMachine cap otCap κ C` sitting between `comOTProtocol` (Hop 1, exact `0`-error intertwining
 via `midKernel`) and `fComOT ∘ comOTSim` (Hop 2, 1-step supermartingale with initial budget
 `≤ 3 * otCap κ * 2⁻¹ ^ κ`):
 
 * `MidState`: `.good sim ideal track` or `.escaped real` (storing `RealFlatState`).
 * `midKernel`: pushes `PMF.uniformOfFintype (FullTape (otCap κ) κ)` through `packReal ∘ realOf`
   on `.good`, and returns `PMF.pure (packReal real)` on `.escaped`.
-* `midMachine`: runs `comOTSim` against `fComOT`, updates monotonic `MidTrack`, and jumps to
+* `comOTMidMachine`: runs `comOTSim` against `fComOT`, updates monotonic `MidTrack`, and jumps to
   `.escaped` (drawing a fresh `FullTape`) only when `escapeRecv` (at `coinOpen`) or `escapeSend`
   (at `coinSend`) holds.
 * `midBudget`: per-slot supermartingale potential dominating `1` upon escape and bounded initially
@@ -265,7 +265,7 @@ private def updateTrack (C : Finset (Fin 2)) (c oc κ : ℕ)
     else track
   | _ => track
 
-/-- Whether `midMachine` escapes to `.escaped` right after `(nq, sim → sim', track')`. -/
+/-- Whether `comOTMidMachine` escapes to `.escaped` right after `(nq, sim → sim', track')`. -/
 private def shouldEscape (C : Finset (Fin 2)) (oc κ : ℕ)
     (nq : RoutedNetQ 2 ComOTInput ComOTFullNetQ) (sim : ComOTSimState) (track' : MidTrack) :
     Bool :=
@@ -284,21 +284,21 @@ private def shouldEscape (C : Finset (Fin 2)) (oc κ : ℕ)
     else false
   | _ => false
 
-/-! ### `MidState`, `midKernel`, and `midMachine` -/
+/-! ### `MidState`, `midKernel`, and `comOTMidMachine` -/
 
-/-- Two-mode state of `midMachine`: either `.good sim ideal track` or `.escaped real`. -/
+/-- Two-mode state of `comOTMidMachine`: either `.good sim ideal track` or `.escaped real`. -/
 private inductive MidState : Type where
   | good (sim : ComOTSimState) (ideal : ComOTState) (track : MidTrack)
   | escaped (real : RealFlatState)
 
-/-- Initial `.good` state of `midMachine`. -/
+/-- Initial `.good` state of `comOTMidMachine`. -/
 private def MidState.init (cap otCap : ℕ → ℕ) (κ : ℕ) : MidState :=
   .good { simHCom := HComAndState.init (comOTExtCap cap otCap κ) }
     (ComOTState.init (cap κ) (otCap κ)) (fun _ _ => {})
 
 /-- Intermediate closed machine interpolating between `comOTProtocol` (Hop 1, exact `0`-error
 intertwining) and `fComOT ∘ comOTSim` (Hop 2, 1-step supermartingale). -/
-noncomputable def midMachine (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+noncomputable def comOTMidMachine (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     Machine OracleSpec.empty
       (execSpec 2 ComOTInput ComOTOutput
         (RoutedNetQ 2 ComOTInput ComOTFullNetQ) (RoutedNetR ComOTOutput ComOTFullNetR)) where
@@ -330,7 +330,8 @@ noncomputable def midMachine (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (F
 /-- State kernel mapping `.good` states to the uniform-tape pushforward through `packReal ∘ realOf`
 and `.escaped` states to `PMF.pure (packReal real)`. -/
 noncomputable def midKernel (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (midMachine cap otCap κ C).State → PMF (corruptRouter C (comOTProtocol cap otCap κ C)).State
+    (comOTMidMachine cap otCap κ C).State →
+      PMF (corruptRouter C (comOTProtocol cap otCap κ C)).State
   | .good sim ideal track =>
     (PMF.uniformOfFintype (FullTape (otCap κ) κ)).map fun τ =>
       packReal cap otCap κ C (realOf C (cap κ) (otCap κ) κ sim ideal track τ)
@@ -356,12 +357,12 @@ private theorem midKernel_escape_cancel {R : Type} (cap otCap : ℕ → ℕ) (κ
       PMF.bind_bind, PMF.pure_bind, midKernel, PMF.pure_map]
     rfl
 
-/-- Closed evaluation of `midMachine.handle (.inr nq)` on `.good sim ideal track` composed with
+/-- Closed evaluation of `comOTMidMachine.handle (.inr nq)` on `.good sim ideal track` composed with
 `midKernel` cancels `shouldEscape` completely. -/
 private theorem midKernel_bind_midHandle_inr (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (nq : RoutedNetQ 2 ComOTInput ComOTFullNetQ) (sim : ComOTSimState) (ideal : ComOTState)
     (track : MidTrack) :
-    (Machine.closeEval (((midMachine cap otCap κ C).handle (.inr nq)).run
+    (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle (.inr nq)).run
         (MidState.good sim ideal track))).bind
       (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) =
     (ProbOracleComp.runWith (idealPureOracle C)
@@ -373,14 +374,14 @@ private theorem midKernel_bind_midHandle_inr (cap otCap : ℕ → ℕ) (κ : ℕ
   congr 1; funext ⟨⟨r, sim'⟩, ideal'⟩
   exact midKernel_escape_cancel cap otCap κ C r sim' ideal' _ _
 
-/-- Closed evaluation of `midMachine.handle q` on `.escaped real` commutes identically with
+/-- Closed evaluation of `comOTMidMachine.handle q` on `.escaped real` commutes identically with
 `midKernel`. -/
 private theorem midKernel_bind_midHandle_escaped (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × ComOTInput) ⊕ RoutedNetQ 2 ComOTInput ComOTFullNetQ) (real : RealFlatState) :
     (midKernel cap otCap κ C (.escaped real)).bind
         (fun s₁ => Machine.closeEval (((corruptRouter C
           (comOTProtocol cap otCap κ C)).handle q).run s₁)) =
-      (Machine.closeEval (((midMachine cap otCap κ C).handle q).run
+      (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle q).run
           (MidState.escaped real))).bind
         (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) := by
   rw [midKernel, PMF.pure_bind]

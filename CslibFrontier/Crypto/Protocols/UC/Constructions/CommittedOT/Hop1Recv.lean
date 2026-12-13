@@ -31,7 +31,7 @@ import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop1RecvS
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.CommittedOT.Hop1RecvStage2Circ
 
 /-!
-# Hop 1 (`comOTProtocol` ↔ `midMachine`): Master `midKernel_step_recvStep`
+# Hop 1 (`comOTProtocol` ↔ `comOTMidMachine`): Master `midKernel_step_recvStep`
 
 Dispatches `midKernel_step_recvStep` across all receiver phases by combining `Hop1RecvBase`,
 `Hop1RecvStage1`, `Hop1RecvStage2Z`, and `Hop1RecvStage2Circ`.
@@ -47,13 +47,13 @@ open Cslib.Probability
 
 /-- Exact `0`-error single-step `midKernel` intertwining on outer `recvStep` queries. -/
 theorem midKernel_step_recvStep (cap otCap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (sender : Fin 2) (otId : ℕ) (s : (midMachine cap otCap κ C).State)
+    (sender : Fin 2) (otId : ℕ) (s : (comOTMidMachine cap otCap κ C).State)
     (hs : midInv cap otCap κ C s) :
     (midKernel cap otCap κ C s).bind
         (fun s₁ => Machine.closeEval (((corruptRouter C
           (comOTProtocol cap otCap κ C)).handle
             (.inr (.inr (.outer (.recvStep sender otId))))).run s₁)) =
-      (Machine.closeEval (((midMachine cap otCap κ C).handle
+      (Machine.closeEval (((comOTMidMachine cap otCap κ C).handle
           (.inr (.inr (.outer (.recvStep sender otId))))).run s)).bind
         (fun y => (midKernel cap otCap κ C y.2).map fun s₁ => (y.1, s₁)) := by
   refine midKernel_outer_party_dispatch (.recvStep sender otId) (1 - sender) sender otId s hs
