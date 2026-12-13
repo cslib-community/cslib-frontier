@@ -598,11 +598,6 @@ theorem closeTo_eval_run_pvwBothHonestMachineSampled {β : Type} (F : PrimeOrder
         clampCRS_crsOfExponents, Machine.closeEval_pure, PMF.pure_bind]
       exact hk _ st st ⟨rfl, hst⟩
 
-private theorem pvwUnifExp_bind_zmod_uc {α : Type} (q : ℕ) [NeZero q] (f : ℕ → PMF α) :
-    (pvwUnifExp q).eval.bind f =
-      (PMF.uniformOfFintype (ZMod q)).bind fun y => f y.val := by
-  rw [bind_eval_pvwUnifExp]
-
 private theorem closeTo_pvwDDHDistinguisherSampled_pt (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (Z : PVWEnvironment)
     (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) (α b c : ZMod (F.order (d κ))) :
@@ -636,7 +631,7 @@ private theorem closeTo_pvwDDHDistinguisherSampled_pt (F : DecodablePrimeOrderGr
             ((pvwBothHonestMachine Fp (d κ) (crsOfExponents Fp (d κ) α y (α * y))
               { a := F.encode (d κ) (b • F.generator (d κ)),
                 b := F.encode (d κ) (c • F.generator (d κ)) } false).run (Z κ z)).eval := by
-      simp only [pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, pvwUnifExp_bind_zmod_uc,
+      simp only [pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, bind_eval_pvwUnifExp,
         F.smul_encode, ZMod.natCast_zmod_val, smul_smul, crsOfExponents, Fp]
       refine congrArg _ (funext fun y => ?_)
       rw [mul_comm y α]
