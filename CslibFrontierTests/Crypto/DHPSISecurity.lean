@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Computability.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -642,7 +641,10 @@ private theorem succProbability_ideal_server2Broken_le
                 (S ⟨n, d23, [], 2⟩) []).support
             · have hlen : p.2.length ≤ Q := by
                 simpa only [List.length_nil, zero_add] using
-                  runWith_dhpsiROOracle_length_le schnorrDecodableGroups d23 (hqb n) [] hp
+                  (Cslib.RandomOracle.memoize_cache_bounds_prob _ (S ⟨n, d23, [], 2⟩)
+                    (fun _ => 0) Q 0 (hqb n)
+                    (OracleComp.QueriesSatisfy.of_forall (by rintro (_ | _) <;> simp) _)
+                    [] p.2 p.1 hp).1
               exact mul_le_mul_of_nonneg_left (uniformList_guess_le n p.1 p.2 hlen) (by positivity)
             · have hz : (ProbOracleComp.runWith (dhpsiROOracle schnorrDecodableGroups d23)
                   (S ⟨n, d23, [], 2⟩) []) p = 0 :=

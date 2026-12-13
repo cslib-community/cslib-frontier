@@ -11,41 +11,22 @@ public import CslibFrontier.Crypto.Protocols.DHPSI.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Foundations.Control.Monad.Memoize
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
-import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
@@ -577,11 +558,6 @@ private theorem runWith_memoize_lookup_congr {Query Digest α : Type} [BEq Query
   rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
   exact runWith_memoize_lookup_congr_gen ν p (fun a _ => PMF.pure a) (fun _ _ _ _ => rfl) h
 
-private theorem lookup_cons_ne {Query Digest : Type} [BEq Query] [LawfulBEq Query]
-    {q q' : Query} (hne : q' ≠ q) (v : Digest) (c : List (Query × Digest)) :
-    ((q, v) :: c).lookup q' = c.lookup q' := by
-  simp [List.lookup, beq_false_of_ne hne]
-
 private theorem lookup_cons_cons_comm {Query Digest : Type} [BEq Query] [LawfulBEq Query]
     {q q' : Query} (hne : q' ≠ q) (v w : Digest) (c : List (Query × Digest)) :
     ∀ k, ((q, v) :: (q', w) :: c).lookup k = ((q', w) :: (q, v) :: c).lookup k := by
@@ -608,12 +584,12 @@ private theorem runWith_memoize_discard_fresh {Query Digest α : Type} [BEq Quer
         (ProbOracleComp.runWith (memoize ν) (cont a.1) a.2).map Prod.fst) = fun v =>
         (ν q').bind fun w =>
           (ProbOracleComp.runWith (memoize ν) (cont w) ((q', w) :: (q, v) :: c)).map Prod.fst :=
-      funext fun v => memoize_bind_of_none ν (by rw [lookup_cons_ne hqq' v c, h2]) _
+      funext fun v => memoize_bind_of_none ν (by rw [List.lookup_cons_of_ne hqq', h2]) _
     rw [memoize_bind_of_none ν h1, memoize_bind_of_none ν h2]
     dsimp only; rw [hstep, PMF.bind_comm]
     refine congrArg (PMF.bind (ν q')) (funext fun w => ?_)
     have hih' := hih w ((q', w) :: c)
-    rw [memoize_bind_of_none ν (by rw [lookup_cons_ne hqq'.symm w c, h1])] at hih'
+    rw [memoize_bind_of_none ν (by rw [List.lookup_cons_of_ne hqq'.symm, h1])] at hih'
     dsimp only at hih'; rw [← hih']
     exact congrArg (PMF.bind (ν q)) (funext fun v =>
       runWith_memoize_lookup_congr ν (cont w) (lookup_cons_cons_comm hqq'.symm w v c))
@@ -622,7 +598,7 @@ private theorem runWith_memoize_discard_fresh {Query Digest α : Type} [BEq Quer
     have hstep : (fun v => (memoize ν q' ((q, v) :: c)).bind fun a =>
         (ProbOracleComp.runWith (memoize ν) (cont a.1) a.2).map Prod.fst) = fun v =>
         (ProbOracleComp.runWith (memoize ν) (cont w) ((q, v) :: c)).map Prod.fst :=
-      funext fun v => memoize_bind_of_some ν (by rw [lookup_cons_ne hqq', h2]) _
+      funext fun v => memoize_bind_of_some ν (by rw [List.lookup_cons_of_ne hqq', h2]) _
     rw [hstep, ← memoize_bind_of_none ν h1
       (fun r => (ProbOracleComp.runWith (memoize ν) (cont w) r.2).map Prod.fst)]
     exact hih w c
@@ -702,19 +678,6 @@ private noncomputable def dhpsiEncodeCache (F : DecodablePrimeOrderGroupFamily) 
     (c : List ((Unit × List Bool) × ZMod (F.order d))) : List ((Unit × List Bool) × List Bool) :=
   c.map fun p => (p.1, F.encode d (p.2 • F.generator d))
 
-private theorem lookup_dhpsiEncodeCache (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (c : List ((Unit × List Bool) × ZMod (F.order d))) (q : Unit × List Bool) :
-    (dhpsiEncodeCache F d c).lookup q =
-      (c.lookup q).map fun t => F.encode d (t • F.generator d) := by
-  induction c with
-  | nil => rfl
-  | cons p c ih =>
-    by_cases h : p.1 = q
-    · subst h; simp [dhpsiEncodeCache, List.lookup]
-    · unfold dhpsiEncodeCache
-      simp only [List.map_cons, List.lookup, beq_false_of_ne (Ne.symm h)]
-      exact ih
-
 private theorem runWith_dhpsiZModOracle_eq (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     {α : Type} (program : FunctionOracleComp Unit α)
     (c : List ((Unit × List Bool) × ZMod (F.order d))) :
@@ -733,12 +696,14 @@ private theorem runWith_dhpsiZModOracle_eq (F : DecodablePrimeOrderGroupFamily) 
   intro q s
   rcases h : s.lookup q with _ | t
   · have h' : (dhpsiEncodeCache F d s).lookup q = none := by
-      rw [lookup_dhpsiEncodeCache, h]; rfl
+      rw [dhpsiEncodeCache, List.lookup_map_snd s (fun t => F.encode d (t • F.generator d)) q, h]
+      rfl
     simp only [dhpsiZModOracle, dhpsiROOracle, memoize, h, h']
     simp [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
       PMF.bind_bind, PMF.pure_bind, dhpsiEncodeCache]
   · have h' : (dhpsiEncodeCache F d s).lookup q = some (F.encode d (t • F.generator d)) := by
-      rw [lookup_dhpsiEncodeCache, h]; rfl
+      rw [dhpsiEncodeCache, List.lookup_map_snd s (fun t => F.encode d (t • F.generator d)) q, h]
+      rfl
     simp [dhpsiZModOracle, dhpsiROOracle, memoize, h, h']
 
 private noncomputable def dhpsiPrefixComp (F : DecodablePrimeOrderGroupFamily)
@@ -956,24 +921,11 @@ private noncomputable def dhpsiCacheFunc (F : DecodablePrimeOrderGroupFamily) (d
     (s : List ((Unit × List Bool) × List Bool)) (x : List Bool) : F.Carrier d :=
   (F.decode d ((s.lookup ((), x)).getD (F.encode d 0))).getD 0
 
-private theorem lookup_eq_some_of_mem_nodup {α β : Type} [BEq α] [LawfulBEq α]
-    {l : List (α × β)} (hn : (l.map Prod.fst).Nodup) {k : α} {v : β} (hm : (k, v) ∈ l) :
-    l.lookup k = some v := by
-  induction l with
-  | nil => cases hm
-  | cons p l ih =>
-    simp only [List.map_cons, List.nodup_cons] at hn
-    rcases List.mem_cons.mp hm with rfl | hmem
-    · simp [List.lookup]
-    · have hne : k ≠ p.1 := fun h => hn.1 (h ▸ List.mem_map_of_mem (f := Prod.fst) hmem)
-      simp only [List.lookup, beq_false_of_ne hne]
-      exact ih hn.2 hmem
-
 private theorem dhpsiCacheFunc_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     {s : List ((Unit × List Bool) × List Bool)} (hs : dhpsiROInv F d s)
     {x w : List Bool} (hx : (((), x), w) ∈ s) :
     F.encode d (dhpsiCacheFunc F d s x) = w := by
-  rw [dhpsiCacheFunc, lookup_eq_some_of_mem_nodup hs.1 hx, Option.getD_some]
+  rw [dhpsiCacheFunc, (List.lookup_eq_some_iff_mem hs.1).mpr hx, Option.getD_some]
   obtain ⟨t, rfl⟩ := hs.2 (((), x), w) hx
   rw [F.decode_encode, Option.getD_some]
 
@@ -1732,18 +1684,13 @@ private def dhpsiEraseEntries (st : List DHPSIROEntry) : List ((Unit × List Boo
 private theorem lookup_dhpsiEraseEntries (st : List DHPSIROEntry) (q : List Bool) :
     (dhpsiEraseEntries st).lookup ((), q) = (st.find? fun e => e.query == q).map
       DHPSIROEntry.elemWord := by
-  induction st with
-  | nil => rfl
-  | cons e st ih =>
-    by_cases h : e.query = q
-    · subst h; simp [dhpsiEraseEntries, List.find?]
-    · rw [show dhpsiEraseEntries (e :: st) =
-          (((), e.query), e.elemWord) :: dhpsiEraseEntries st from rfl,
-        List.lookup, List.find?]
-      have h1 : (((), q) == ((), e.query)) = false := by simp [Ne.symm h]
-      have h2 : (e.query == q) = false := beq_false_of_ne h
-      simp only [h1, h2]
-      exact ih
+  rw [dhpsiEraseEntries, List.lookup_eq_map_find?, List.find?_map, Option.map_map]
+  rw [show ((fun e : (Unit × List Bool) × List Bool => ((), q) == e.1) ∘
+        fun e : DHPSIROEntry => (((), e.query), e.elemWord)) = fun e => e.query == q from
+      funext fun e => Bool.eq_iff_iff.mpr (by
+        rw [Function.comp_apply, beq_iff_eq, beq_iff_eq, Prod.mk.injEq]
+        exact ⟨fun h => h.2.symm, fun h => ⟨rfl, h.symm⟩⟩)]
+  rfl
 
 private theorem runWith_dhpsiUnifiedOracle_to_ro (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (idx : ℕ) {α : Type} (p : FunctionOracleComp Unit α) (st : List DHPSIROEntry) :
@@ -3202,7 +3149,7 @@ private theorem dhpsiStage1_unified_support_spec (F : DecodablePrimeOrderGroupFa
     rw [← hfst, List.mem_map] at hq'
     rcases hq' with ⟨p, hp, rfl⟩
     have hlookup : (dhpsiEraseEntries st₁).lookup ((), p.1) = some p.2 :=
-      heq ▸ lookup_eq_some_of_mem_nodup hro₁.1 (hpairs p hp)
+      heq ▸ (List.lookup_eq_some_iff_mem hro₁.1).mpr (hpairs p hp)
     have henc := dhpsiCacheFunc_encode F d hro₁ (hpairs p hp)
     rw [← heq] at henc
     simp [hlookup, henc]
@@ -3810,41 +3757,6 @@ private theorem length_mem_dhpsiExactRandWords_le (F : DecodablePrimeOrderGroupF
     · exact length_mem_dhpsiExactRandWord_le F d u w st y _ ha
     · exact hall x hx'
 
-public theorem runWith_dhpsiROOracle_length_le (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) {α : Type} {p : FunctionOracleComp Unit α} {q : ℕ}
-    (hq : ProbOracleComp.IsQueryBounded p q)
-    (st : List ((Unit × List Bool) × List Bool)) {r : α}
-    {st' : List ((Unit × List Bool) × List Bool)}
-    (hm : (r, st') ∈ (ProbOracleComp.runWith (dhpsiROOracle F d) p st).support) :
-    st'.length ≤ st.length + q := by
-  induction hq generalizing st with
-  | pure a n =>
-    simp only [ProbOracleComp.runWith_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hm
-    rcases hm with ⟨-, rfl⟩; exact Nat.le_add_right _ _
-  | liftBind op cont n _ ih =>
-    cases op with
-    | inl m =>
-      simp only [Sum.elim_inl, Nat.add_zero, ProbOracleComp.runWith, OracleComp.runWith_bind,
-        OracleComp.runWith_query, OracleComp.sumHandler, PMF.bind_map, Function.comp_apply,
-        PMF.support_bind, Set.mem_iUnion] at hm ⊢
-      rcases hm with ⟨x, _, hm'⟩
-      exact ih x st hm'
-    | inr req =>
-      simp only [Sum.elim_inr, ProbOracleComp.runWith, OracleComp.runWith_bind,
-        OracleComp.runWith_query, OracleComp.sumHandler, PMF.support_bind, Set.mem_iUnion] at hm ⊢
-      rcases hm with ⟨res, hres, hm'⟩
-      have hlen : res.2.length ≤ st.length + 1 := by
-        simp only [dhpsiROOracle, memoize] at hres
-        rcases hl : st.lookup req with _ | w
-        · simp only [hl, Bind.bind, Pure.pure, PMF.bind_map, Function.comp_apply,
-            PMF.support_bind, Set.mem_iUnion, PMF.support_pure, Set.mem_singleton_iff] at hres
-          rcases hres with ⟨t, -, ht⟩
-          rw [ht]; simp
-        · simp only [hl, Pure.pure, PMF.support_pure, Set.mem_singleton_iff] at hres
-          rw [hres]; simp
-      exact (ih res.1 res.2 hm').trans (by omega)
-
 private theorem mem_support_runWith_dhpsiSpecStage1 {F : DecodablePrimeOrderGroupFamily}
     {V : Type} {spec : DHPSIHybridSpec F V} {State : Type}
     (o : Unit × List Bool → StateT State PMF (List Bool)) {n : ℕ} {d : F.Desc}
@@ -4146,10 +4058,15 @@ private theorem dhpsiSpec_poly_bounds (F : DecodablePrimeOrderGroupFamily) {V : 
     by dsimp [q_g, B_max, H_max, L_k, L_c, L_in, D_max]; fun_prop,
     hq1_bound, fun n d hd _ o s _ ch _ hm =>
       (spec.hrand_len ch).trans (hc_bound n d hd o s _ ch _ hm),
-    fun n d hd ⟨⟨ch, _⟩, st₁⟩ hm₁ _ _ hm₂ => by
-      have h1 := runWith_dhpsiROOracle_length_le F d (hq1_bound n d hd) [] hm₁
-      have h2 := runWith_dhpsiROOracle_length_le F d (spec.hrand_canon ch ▸
-        dhpsiQueryHashes_isQueryBounded (dhpsiHashLen F d) (spec.randQueries ch)) st₁ hm₂
+    fun n d hd ⟨⟨ch, _⟩, st₁⟩ hm₁ _ st₂ hm₂ => by
+      have h1 := (memoize_cache_bounds_prob _ _ (fun _ => 0) (q1 n) 0
+        (hq1_bound n d hd) (OracleComp.QueriesSatisfy.of_forall (by rintro (_ | _) <;> simp) _)
+        [] st₁ _ hm₁).1
+      have h2 := (memoize_cache_bounds_prob _ _ (fun _ => 0) _ 0
+        (spec.hrand_canon ch ▸ dhpsiQueryHashes_isQueryBounded (dhpsiHashLen F d)
+          (spec.randQueries ch))
+        (OracleComp.QueriesSatisfy.of_forall (by rintro (_ | _) <;> simp) _)
+        st₁ st₂ _ hm₂).1
       have h3 := (spec.hrand_len ch).trans (hc_bound n d hd _ [] st₁ ch _ hm₁)
       change st₁.length ≤ 0 + q1 n at h1; dsimp [Q]; omega,
     fun n d hd u v w idx ch hK st₁ hm₁ localExp hloc st₂ _ randWords hrw => by
@@ -4209,9 +4126,9 @@ private noncomputable def dhpsiSpecIdxTripleGame (F : DecodablePrimeOrderGroupFa
                   (ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d v) idx)
                     (spec.env.guess gIn) st₂).map Prod.fst
 
-private theorem advantage_ddhReal_dhpsiSpecToDDH_le (F : DecodablePrimeOrderGroupFamily)
+private theorem advantage_ddhGame_dhpsiSpecToDDH_le (F : DecodablePrimeOrderGroupFamily)
     {V : Type} (spec : DHPSIHybridSpec F V) (setup : ℕ → PMF F.Desc) (Q q1 q_c q_g : ℕ → ℕ)
-    (n : ℕ) [NeZero (Q n)]
+    (isReal : Bool) (n : ℕ) [NeZero (Q n)]
     (hq1 : ∀ d ∈ (setup n).support, (dhpsiSpecStage1 F spec n d).IsQueryBounded (q1 n))
     (hqc : ∀ d ∈ (setup n).support, ∀ (_u v : F.Carrier d) (idx : ℕ) (choice : DHPSIChoice)
       (hK : List (List Bool × List Bool)) (st₁ : List DHPSIROEntry),
@@ -4230,84 +4147,62 @@ private theorem advantage_ddhReal_dhpsiSpecToDDH_le (F : DecodablePrimeOrderGrou
       (spec.env.guess (spec.buildGuessInput ⟨n, d, choice, localExp,
         dhpsiBuildKeepEntries F d (F.encode d u) localExp (spec.keepQueries choice) st₁,
         randWords⟩)).IsQueryBounded (q_g n)) :
-    Game.advantage (F.toPrimeOrderGroupFamily.ddhRealGame setup (dhpsiSpecToDDH F spec Q) n)
-        ((setup n).bind fun d => (PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
-          dhpsiSpecIdxExact F spec true i.val n d) ≤
+    Game.advantage
+      (if isReal then F.toPrimeOrderGroupFamily.ddhRealGame setup (dhpsiSpecToDDH F spec Q) n
+        else F.toPrimeOrderGroupFamily.ddhRandomGame setup (dhpsiSpecToDDH F spec Q) n)
+      ((setup n).bind fun d => (PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
+        dhpsiSpecIdxExact F spec isReal i.val n d) ≤
       (1 + q1 n + q_c n + q_c n + q_g n : ℝ≥0) / 2 ^ n := by
-  simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ddhRealExperiment,
-    ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-  have hcomm : ((PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
-        dhpsiSpecIdxExact F spec true i.val n d) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
-            dhpsiSpecIdxTripleGame F spec n d (a • F.generator d) (b • F.generator d)
-              ((a * b) • F.generator d) i.val := by
-    simp only [dhpsiSpecIdxExact, dhpsiSpecIdxTripleGame, Bind.bind, Pure.pure, ↓reduceIte,
-      PMF.pure_bind]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun a => ?_)
-    rw [PMF.bind_comm]
-  rw [hcomm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun a =>
-    Game.advantage_bind_le_nnreal _ _ _ fun b => ?_
-  exact dhpsiSpecToDDH_triple_advantage_le F spec Q n d (a • F.generator d) (b • F.generator d)
-    ((a * b) • F.generator d) (hq1 d hd) (fun idx => hqc d hd (a • F.generator d)
-      (b • F.generator d) idx) (fun idx => hg_bound d hd (a • F.generator d)
-        (b • F.generator d) ((a * b) • F.generator d) idx)
-
-private theorem advantage_ddhRandom_dhpsiSpecToDDH_le (F : DecodablePrimeOrderGroupFamily)
-    {V : Type} (spec : DHPSIHybridSpec F V) (setup : ℕ → PMF F.Desc) (Q q1 q_c q_g : ℕ → ℕ)
-    (n : ℕ) [NeZero (Q n)]
-    (hq1 : ∀ d ∈ (setup n).support, (dhpsiSpecStage1 F spec n d).IsQueryBounded (q1 n))
-    (hqc : ∀ d ∈ (setup n).support, ∀ (_u v : F.Carrier d) (idx : ℕ) (choice : DHPSIChoice)
-      (hK : List (List Bool × List Bool)) (st₁ : List DHPSIROEntry),
-      ((choice, hK), st₁) ∈ (ProbOracleComp.runWith
-        (dhpsiExactOracle F d (F.encode d v) idx) (dhpsiSpecStage1 F spec n d) []).support →
-        (spec.randQueries choice).length ≤ q_c n)
-    (hg_bound : ∀ d ∈ (setup n).support, ∀ (u v w : F.Carrier d) (idx : ℕ)
-      (choice : DHPSIChoice) (hK : List (List Bool × List Bool)) (st₁ : List DHPSIROEntry),
-      ((choice, hK), st₁) ∈ (ProbOracleComp.runWith
-        (dhpsiExactOracle F d (F.encode d v) idx) (dhpsiSpecStage1 F spec n d) []).support →
-      ∀ localExp ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support,
-      ∀ st₂ ∈ (ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d v) idx)
-        (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁).support,
-      ∀ randWords ∈ ((spec.randQueries choice).mapM
-        (dhpsiExactRandWord F d u w st₂.2)).support,
-      (spec.env.guess (spec.buildGuessInput ⟨n, d, choice, localExp,
-        dhpsiBuildKeepEntries F d (F.encode d u) localExp (spec.keepQueries choice) st₁,
-        randWords⟩)).IsQueryBounded (q_g n)) :
-    Game.advantage ((setup n).bind fun d => (PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
-          dhpsiSpecIdxExact F spec false i.val n d)
-        (F.toPrimeOrderGroupFamily.ddhRandomGame setup (dhpsiSpecToDDH F spec Q) n) ≤
-      (1 + q1 n + q_c n + q_c n + q_g n : ℝ≥0) / 2 ^ n := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, ddhRandomExperiment,
-    ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-  have hcomm : ((PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
-        dhpsiSpecIdxExact F spec false i.val n d) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+  cases isReal
+  · simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame,
+      Game.withSetup, ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
+    rw [Game.advantage_comm]
+    refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
+    have hcomm : ((PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
+          dhpsiSpecIdxExact F spec false i.val n d) =
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+              (PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
+                dhpsiSpecIdxTripleGame F spec n d (a • F.generator d) (b • F.generator d)
+                  (c • F.generator d) i.val := by
+      simp only [dhpsiSpecIdxExact, dhpsiSpecIdxTripleGame, Bind.bind, Pure.pure,
+        Bool.false_eq_true, ↓reduceIte]
+      rw [PMF.bind_comm]
+      refine congrArg (PMF.bind _) (funext fun a => ?_)
+      rw [PMF.bind_comm]
+      refine congrArg (PMF.bind _) (funext fun b => ?_)
+      rw [PMF.bind_comm]
+    rw [hcomm, Game.advantage_comm]
+    refine Game.advantage_bind_le_nnreal _ _ _ fun a =>
+      Game.advantage_bind_le_nnreal _ _ _ fun b =>
+        Game.advantage_bind_le_nnreal _ _ _ fun c => ?_
+    exact dhpsiSpecToDDH_triple_advantage_le F spec Q n d (a • F.generator d) (b • F.generator d)
+      (c • F.generator d) (hq1 d hd) (fun idx => hqc d hd (a • F.generator d)
+        (b • F.generator d) idx) (fun idx => hg_bound d hd (a • F.generator d)
+          (b • F.generator d) (c • F.generator d) idx)
+  · simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ddhRealExperiment,
+      ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
+    have hcomm : ((PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
+          dhpsiSpecIdxExact F spec true i.val n d) =
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
             (PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
               dhpsiSpecIdxTripleGame F spec n d (a • F.generator d) (b • F.generator d)
-                (c • F.generator d) i.val := by
-    simp only [dhpsiSpecIdxExact, dhpsiSpecIdxTripleGame, Bind.bind, Pure.pure, Bool.false_eq_true,
-      ↓reduceIte]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun a => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun b => ?_)
-    rw [PMF.bind_comm]
-  rw [hcomm, Game.advantage_comm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun a =>
-    Game.advantage_bind_le_nnreal _ _ _ fun b =>
-      Game.advantage_bind_le_nnreal _ _ _ fun c => ?_
-  exact dhpsiSpecToDDH_triple_advantage_le F spec Q n d (a • F.generator d) (b • F.generator d)
-    (c • F.generator d) (hq1 d hd) (fun idx => hqc d hd (a • F.generator d)
-      (b • F.generator d) idx) (fun idx => hg_bound d hd (a • F.generator d)
-        (b • F.generator d) (c • F.generator d) idx)
+                ((a * b) • F.generator d) i.val := by
+      simp only [dhpsiSpecIdxExact, dhpsiSpecIdxTripleGame, Bind.bind, Pure.pure, ↓reduceIte,
+        PMF.pure_bind]
+      rw [PMF.bind_comm]
+      refine congrArg (PMF.bind _) (funext fun a => ?_)
+      rw [PMF.bind_comm]
+    rw [hcomm]
+    refine Game.advantage_bind_le_nnreal _ _ _ fun a =>
+      Game.advantage_bind_le_nnreal _ _ _ fun b => ?_
+    exact dhpsiSpecToDDH_triple_advantage_le F spec Q n d (a • F.generator d) (b • F.generator d)
+      ((a * b) • F.generator d) (hq1 d hd) (fun idx => hqc d hd (a • F.generator d)
+        (b • F.generator d) idx) (fun idx => hg_bound d hd (a • F.generator d)
+          (b • F.generator d) ((a * b) • F.generator d) idx)
 
 private theorem negligible_advantage_dhpsiHybrid_of_DDH (F : DecodablePrimeOrderGroupFamily)
     {V : Type} (setup : ℕ → PMF F.Desc)
@@ -4338,10 +4233,10 @@ private theorem negligible_advantage_dhpsiHybrid_of_DDH (F : DecodablePrimeOrder
     have : NeZero (Q n) := ⟨by have := hQ_pos n; omega⟩
     rw [advantage_setup_hybrid_le]
     refine mul_le_mul_of_nonneg_left ?_ (zero_le : (0 : ℝ≥0) ≤ _)
-    have hR := advantage_ddhReal_dhpsiSpecToDDH_le F spec setup Q q1 q_c q_g n
+    have hR := advantage_ddhGame_dhpsiSpecToDDH_le F spec setup Q q1 q_c q_g true n
       (hq1 n) (fun d hd _ v _ choice hK st₁ hm => hqc n d hd _ _ _ choice hK hm)
       (fun d hd => hqg n d hd)
-    have hF := advantage_ddhRandom_dhpsiSpecToDDH_le F spec setup Q q1 q_c q_g n
+    have hF := advantage_ddhGame_dhpsiSpecToDDH_le F spec setup Q q1 q_c q_g false n
       (hq1 n) (fun d hd _ v _ choice hK st₁ hm => hqc n d hd _ _ _ choice hK hm)
       (fun d hd => hqg n d hd)
     have ht1 := Game.advantage_triangle
@@ -4355,8 +4250,8 @@ private theorem negligible_advantage_dhpsiHybrid_of_DDH (F : DecodablePrimeOrder
       (F.toPrimeOrderGroupFamily.ddhRandomGame setup (dhpsiSpecToDDH F spec Q) n)
       ((setup n).bind fun d => (PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
         dhpsiSpecIdxExact F spec false i.val n d)
+    simp only [↓reduceIte, Bool.false_eq_true] at hR hF
     rw [Game.advantage_comm (F.toPrimeOrderGroupFamily.ddhRealGame setup _ n)] at hR
-    rw [Game.advantage_comm _ (F.toPrimeOrderGroupFamily.ddhRandomGame setup _ n)] at hF
     refine (ht1.trans (add_le_add hR (ht2.trans (add_le_add le_rfl hF)))).trans_eq (by ring)
   negligible using hle
 
@@ -4375,55 +4270,6 @@ private theorem dhpsiBlindWord_mul (F : DecodablePrimeOrderGroupFamily) (d : F.D
     simp only [dhpsiBlindWord_encode, smul_smul]
     push_cast; rfl
   · simp [dhpsiBlindWord, h, F.smul_encode]
-
-private theorem advantage_bind_le_add_mul_expected_inv_order
-    (F : DecodablePrimeOrderGroupFamily) (setup : PMF F.Desc) (ε₀ : ℝ≥0) (C : ℕ)
-    (f g : F.Desc → Game)
-    (h : ∀ d ∈ setup.support,
-      Game.advantage (f d) (g d) ≤ ε₀ + (C : ℝ≥0) / F.order d) :
-    Game.advantage (setup.bind f) (setup.bind g) ≤
-      ε₀ + (C : ℝ≥0) * (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-  let E : ℝ≥0∞ := ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹
-  have hE_le : E ≤ 1 := by
-    calc E ≤ ∑' d, setup d * 1 := tsum_le_tsum fun d =>
-          mul_le_mul_of_nonneg_left
-            (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)) zero_le
-      _ = 1 := by simp [setup.tsum_coe]
-  have hE_ne : E ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hE_le
-  have hpt : ∀ a b : F.Desc → Game,
-      (∀ d ∈ setup.support, Game.advantage (a d) (b d) ≤ ε₀ + (C : ℝ≥0) / F.order d) →
-      (setup.bind a) true ≤ (setup.bind b) true + ((ε₀ + (C : ℝ≥0) * E.toNNReal : ℝ≥0) : ℝ≥0∞) := by
-    intro a b hab
-    have hce : ((ε₀ + (C : ℝ≥0) * E.toNNReal : ℝ≥0) : ℝ≥0∞) =
-        (ε₀ : ℝ≥0∞) + (C : ℝ≥0∞) * E := by
-      rw [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_toNNReal hE_ne]
-    rw [hce, PMF.bind_apply, PMF.bind_apply]
-    have hsum : ∑' d, setup d * a d true ≤
-        ∑' d, (setup d * b d true + (setup d * (ε₀ : ℝ≥0∞) +
-          (C : ℝ≥0∞) * (setup d * (F.order d : ℝ≥0∞)⁻¹))) := by
-      refine tsum_le_tsum fun d => ?_
-      by_cases hd : d ∈ setup.support
-      · have hle := (Game.apply_true_le_of_advantage_le (hab d hd)).1
-        rw [ENNReal.coe_add, ENNReal.coe_div (by exact_mod_cast (F.prime_order d).ne_zero),
-          ENNReal.coe_natCast, div_eq_mul_inv] at hle
-        calc setup d * a d true
-            ≤ setup d * (b d true + ((ε₀ : ℝ≥0∞) + (C : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹)) :=
-              mul_le_mul_of_nonneg_left hle zero_le
-          _ = setup d * b d true + (setup d * (ε₀ : ℝ≥0∞) +
-              (C : ℝ≥0∞) * (setup d * (F.order d : ℝ≥0∞)⁻¹)) := by ring
-      · have h0 : setup d = 0 := by simpa [PMF.mem_support_iff] using hd
-        simp [h0]
-    have hsum1 : ∑' d, (setup d * b d true + (setup d * (ε₀ : ℝ≥0∞) +
-        (C : ℝ≥0∞) * (setup d * (F.order d : ℝ≥0∞)⁻¹))) =
-        (∑' d, setup d * b d true) +
-          ((∑' d, setup d * (ε₀ : ℝ≥0∞)) +
-            ∑' d, (C : ℝ≥0∞) * (setup d * (F.order d : ℝ≥0∞)⁻¹)) := by
-      rw [tsum_add, tsum_add]
-    refine hsum.trans_eq ?_
-    rw [hsum1, ENNReal.tsum_mul_right, ENNReal.tsum_mul_left, setup.tsum_coe, one_mul]
-  have hadv := Game.advantage_le_of_apply_le ENNReal.coe_ne_top (hpt f g h)
-    (hpt g f fun d hd => (Game.advantage_comm _ _).trans_le (h d hd))
-  exact NNReal.coe_le_coe.mp (hadv.trans_eq (ENNReal.coe_toReal _))
 
 private theorem negligible_expected_inv_order_mul (F : DecodablePrimeOrderGroupFamily)
     {setup : ℕ → PMF F.Desc} (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
@@ -4596,9 +4442,9 @@ private theorem memoize_bind_comm_lookup {Query Digest γ : Type} [BEq Query] [L
   · have h21 : q₂ ≠ q₁ := fun h => h12 h.symm
     rcases h₁ : c.lookup q₁ with _ | v₁ <;> rcases h₂ : c.lookup q₂ with _ | v₂
     · have ha : ∀ v, ((q₁, v) :: c).lookup q₂ = none :=
-        fun v => by rw [lookup_cons_ne h21 v c, h₂]
+        fun v => by rw [List.lookup_cons_of_ne h21, h₂]
       have hb : ∀ w, ((q₂, w) :: c).lookup q₁ = none :=
-        fun w => by rw [lookup_cons_ne h12 w c, h₁]
+        fun w => by rw [List.lookup_cons_of_ne h12, h₁]
       simp only [memoize_bind_of_none ν h₁, memoize_bind_of_none ν h₂]
       have hL : (fun v => (memoize ν q₂ ((q₁, v) :: c)).bind fun s => k s.2) =
           fun v => (ν q₂).bind fun w => k ((q₂, w) :: (q₁, v) :: c) :=
@@ -4611,10 +4457,10 @@ private theorem memoize_bind_comm_lookup {Query Digest γ : Type} [BEq Query] [L
         congrArg (PMF.bind (ν q₁)) (funext fun v => hk _ _ (lookup_cons_cons_comm h12 w v c)))
     · simp only [memoize_bind_of_none ν h₁, memoize_bind_of_some ν h₂]
       exact congrArg (PMF.bind (ν q₁)) (funext fun v =>
-        memoize_bind_of_some ν (by rw [lookup_cons_ne h21 v c, h₂]) (fun s => k s.2))
+        memoize_bind_of_some ν (by rw [List.lookup_cons_of_ne h21, h₂]) (fun s => k s.2))
     · simp only [memoize_bind_of_some ν h₁, memoize_bind_of_none ν h₂]
       exact congrArg (PMF.bind (ν q₂)) (funext fun w =>
-        (memoize_bind_of_some ν (by rw [lookup_cons_ne h12 w c, h₁]) (fun s => k s.2)).symm)
+        (memoize_bind_of_some ν (by rw [List.lookup_cons_of_ne h12, h₁]) (fun s => k s.2)).symm)
     · simp [memoize_bind_of_some ν h₁, memoize_bind_of_some ν h₂]
 
 private theorem runWith_dhpsiROOracle_queryOne_comm_list (F : DecodablePrimeOrderGroupFamily)
@@ -4782,7 +4628,7 @@ private theorem pairs_eq_map_lookup_of_nodup {α : Type}
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   have hi' : i < pairs.length := by simpa [← hfst] using hi
   simp only [List.getElem_map, Function.comp_apply]
-  rw [lookup_eq_some_of_mem_nodup hnod (hget _ (List.getElem_mem hi')), Option.getD_some]
+  rw [(List.lookup_eq_some_iff_mem hnod).mpr (hget _ (List.getElem_mem hi')), Option.getD_some]
 
 private theorem dhpsiBlindWord_zmod_val (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (e : ℕ) (w : List Bool) :
@@ -5193,28 +5039,79 @@ private theorem advantage_choose_bind_unitExp_uniform_le_of_eq (G₁ G₂ : Game
 
 private theorem negligible_dhpsi_four_step {setup : ℕ → PMF F.Desc}
     (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
-    {GReal GNoCol GTop GBot GIdeal : ℕ → Game}
+    {V : Type} (spec : DHPSIHybridSpec F V) (Q : ℕ → ℕ)
+    {GReal GIdeal : ℕ → Game} {GRealD GNoColD : ℕ → F.Desc → Game}
+    (hreal : ∀ n, GReal n = (setup n).bind (GRealD n))
     {q_pre : ℕ → ℕ} (hqpre : PolynomiallyBounded q_pre)
-    (hnoCol : ∀ n, Game.advantage (GReal n) (GNoCol n) ≤
-      ((q_pre n * q_pre n : ℕ) : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)
-    (htop : ∀ n, Game.advantage (GNoCol n) (GTop n) ≤
-      1 / 2 ^ n + (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)
-    (hhyb : Negligible fun n => Game.advantage (GTop n) (GBot n))
-    (hbot : Negligible fun n => Game.advantage (GBot n) (GIdeal n)) :
+    (hnoCol : ∀ n, ∀ d ∈ (setup n).support,
+      Game.advantage (GRealD n d) (GNoColD n d) ≤ ((q_pre n).choose 2 : ℝ≥0) / F.order d)
+    (htop : ∀ n, ∀ d ∈ (setup n).support,
+      Game.advantage (GNoColD n d) (dhpsiHybridGame F spec (Q n) n d) ≤
+        1 / 2 ^ n + 1 / F.order d)
+    (hhyb : Negligible fun n => Game.advantage ((setup n).bind (dhpsiHybridGame F spec (Q n) n))
+      ((setup n).bind (dhpsiHybridGame F spec 0 n)))
+    (hbot : Negligible fun n =>
+      Game.advantage ((setup n).bind (dhpsiHybridGame F spec 0 n)) (GIdeal n)) :
     Negligible fun n => Game.advantage (GReal n) (GIdeal n) := by
   have hinv_pre := negligible_expected_inv_order_mul F hDDH (by fun_prop :
     PolynomiallyBounded fun n => q_pre n * q_pre n)
   have hinv_one : Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
     simpa only [Nat.cast_one, one_mul] using
       negligible_expected_inv_order_mul F hDDH (by fun_prop : PolynomiallyBounded fun _ => 1)
+  have hnoCol_bind : ∀ n, Game.advantage (GReal n) ((setup n).bind (GNoColD n)) ≤
+      ((q_pre n * q_pre n : ℕ) : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+    intro n
+    rw [hreal n]
+    exact F.toPrimeOrderGroupFamily.advantage_bind_le_mul_expected_inv_order (setup n) _ _ _
+      fun d hd => (hnoCol n d hd).trans
+        (div_le_div_of_nonneg_right (by exact_mod_cast choose_two_le_sq (q_pre n)) (by positivity))
+  have htop_bind : ∀ n, Game.advantage ((setup n).bind (GNoColD n))
+      ((setup n).bind (dhpsiHybridGame F spec (Q n) n)) ≤
+      1 / 2 ^ n + (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+    intro n
+    simpa only [one_mul] using
+      F.toPrimeOrderGroupFamily.advantage_bind_le_add_mul_expected_inv_order (setup n)
+        (1 / 2 ^ n) 1 _ _ fun d hd => by
+          simpa only [one_mul, ← div_eq_mul_inv] using htop n d hd
   have hle : ∀ n, Game.advantage (GReal n) (GIdeal n) ≤
       ((q_pre n * q_pre n : ℕ) : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
       (1 / 2 ^ n + (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) +
-      Game.advantage (GTop n) (GBot n) + Game.advantage (GBot n) (GIdeal n) := fun n =>
+      Game.advantage ((setup n).bind (dhpsiHybridGame F spec (Q n) n))
+        ((setup n).bind (dhpsiHybridGame F spec 0 n)) +
+      Game.advantage ((setup n).bind (dhpsiHybridGame F spec 0 n)) (GIdeal n) := fun n =>
     (Game.advantage_triangle _ _ _).trans (add_le_add
       ((Game.advantage_triangle _ _ _).trans (add_le_add
-        ((Game.advantage_triangle _ _ _).trans (add_le_add (hnoCol n) (htop n)))
+        ((Game.advantage_triangle _ _ _).trans (add_le_add (hnoCol_bind n) (htop_bind n)))
         le_rfl)) le_rfl)
+  negligible using hle
+
+private theorem negligible_dhpsi_bot_to_ideal {setup : ℕ → PMF F.Desc}
+    (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
+    {GBotD GUniformD GIdealD : ℕ → F.Desc → Game} {GIdeal : ℕ → Game}
+    (hideal : ∀ n, GIdeal n = (setup n).bind (GIdealD n))
+    {q_c : ℕ → ℕ} (hqc_poly : PolynomiallyBounded q_c)
+    (hbot : ∀ n, ∀ d ∈ (setup n).support,
+      Game.advantage (GUniformD n d) (GBotD n d) ≤ (q_c n : ℝ≥0) / 2 ^ n)
+    (hunif : ∀ n, ∀ d ∈ (setup n).support,
+      Game.advantage (GIdealD n d) (GUniformD n d) ≤ 1 / 2 ^ n + 1 / F.order d) :
+    Negligible fun n => Game.advantage ((setup n).bind (GBotD n)) (GIdeal n) := by
+  have hinv_one : Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+    simpa only [Nat.cast_one, one_mul] using
+      negligible_expected_inv_order_mul F hDDH (by fun_prop : PolynomiallyBounded fun _ => 1)
+  have hqc_neg : Negligible fun n => (q_c n : ℝ≥0) / 2 ^ n := hqc_poly.negligible_div_two_pow
+  have hle : ∀ n, Game.advantage ((setup n).bind (GBotD n)) (GIdeal n) ≤
+      (q_c n : ℝ≥0) / 2 ^ n +
+        (1 / 2 ^ n + (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := fun n => by
+    rw [hideal n]
+    refine (Game.advantage_triangle _ ((setup n).bind (GUniformD n)) _).trans
+      (add_le_add (Game.advantage_bind_le_of_support _ _ _ fun d hd => by
+          rw [Game.advantage_comm]
+          exact hbot n d hd) ?_)
+    simpa only [one_mul] using
+      F.toPrimeOrderGroupFamily.advantage_bind_le_add_mul_expected_inv_order (setup n)
+        (1 / 2 ^ n) 1 (GUniformD n) (GIdealD n) fun d hd => by
+          rw [Game.advantage_comm]
+          simpa only [one_mul, ← div_eq_mul_inv] using hunif n d hd
   negligible using hle
 
 private theorem computableInPolyTime_dhpsiGuessInput_of_view {V : Type} (encV : V ↪ List Bool)
@@ -5271,7 +5168,7 @@ private theorem dhpsiBuildMixedWords_eq_blindWords_map_lookup (n : ℕ) (d : F.D
     conv_lhs => rw [List.map_map]
     refine List.map_congr_left fun p hp => ?_
     dsimp only [Function.comp_apply]
-    rw [lookup_eq_some_of_mem_nodup hinv₂.1 (hsub _ (hAmem p (List.mem_filter.mp hp).1)),
+    rw [(List.lookup_eq_some_iff_mem hinv₂.1).mpr (hsub _ (hAmem p (List.mem_filter.mp hp).1)),
       Option.getD_some]
   rw [hfilt]
 
@@ -5287,7 +5184,7 @@ private theorem runWith_dhpsiROOracle_queryHashes_filter_of_pairs
         st).map Prod.snd := by
   have h := runWith_dhpsiROOracle_queryHashes_filter F d keep xs st fun x hx => by
     rcases List.mem_map.mp (hfst ▸ hx) with ⟨p, hp, rfl⟩
-    rw [lookup_eq_some_of_mem_nodup hnod (hmem p hp)]; rfl
+    rw [(List.lookup_eq_some_iff_mem hnod).mpr (hmem p hp)]; rfl
   simpa [dhpsiCanonWords_idem] using h
 
 private theorem dhpsiIdealUniformD_randElems_advantage_le
@@ -5605,45 +5502,22 @@ private theorem dhpsiClient2Real_negligible (setup : ℕ → PMF F.Desc)
   obtain ⟨q_pre, hqpre_poly, hqpre⟩ :=
     dhpsiPrefixComp_isQueryBounded F Z.choose hZ.1 true hdesc
   obtain ⟨q_c, hqc_poly, hqc⟩ := exists_poly_randQueries_length_le F spec hdesc
-  refine negligible_dhpsi_four_step F hDDH hqpre_poly
-    (GNoCol := fun n => (setup n).bind (dhpsiClient2RealNoColD F Z n)) ?_ ?_ hhyb ?_
-  · intro n
-    rw [show dhpsiClient2RealGame F setup Z n = (setup n).bind fun d =>
-        dhpsiClient2RealGame F (fun _ => PMF.pure d) Z n by simp [dhpsiClient2RealGame]]
-    refine (advantage_bind_le_add_mul_expected_inv_order F (setup n) 0 (q_pre n * q_pre n)
-      (fun d => dhpsiClient2RealGame F (fun _ => PMF.pure d) Z n)
-      (dhpsiClient2RealNoColD F Z n) (fun d hd => ?_)).trans_eq (zero_add _)
-    simpa using (dhpsiClient2Real_advantage_noCol_le F Z n d (hqpre n d hd)).trans
-      (div_le_div_of_nonneg_right (by exact_mod_cast choose_two_le_sq (q_pre n)) (by positivity))
-  · intro n
-    simpa only [Nat.cast_one, one_mul] using
-      advantage_bind_le_add_mul_expected_inv_order F (setup n) (1 / 2 ^ n) 1
-        (dhpsiClient2RealNoColD F Z n) (dhpsiHybridGame F spec (Q n) n) fun d hd => by
-          rw [← dhpsiClient2RealUniformβD_eq_hybrid_top F Z hZ (Q n) n d (hL n d hd)]
-          simpa only [Nat.cast_one] using dhpsiClient2RealNoCol_advantage_uniformβ_le F Z n d
-  · have hinv_one : Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-      simpa only [Nat.cast_one, one_mul] using
-        negligible_expected_inv_order_mul F hDDH (by fun_prop : PolynomiallyBounded fun _ => 1)
-    have hqc_neg : Negligible fun n => (q_c n : ℝ≥0) / 2 ^ n := hqc_poly.negligible_div_two_pow
-    have hle : ∀ n, Game.advantage ((setup n).bind (dhpsiHybridGame F spec 0 n))
-        (dhpsiClient2IdealGame F setup (dhpsiClient2Sim F) Z n) ≤
-        (q_c n : ℝ≥0) / 2 ^ n +
-          (1 / 2 ^ n + (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := fun n => by
-      rw [show dhpsiClient2IdealGame F setup (dhpsiClient2Sim F) Z n = (setup n).bind fun d =>
-          dhpsiClient2IdealGame F (fun _ => PMF.pure d) (dhpsiClient2Sim F) Z n by
-        simp [dhpsiClient2IdealGame]]
-      refine (Game.advantage_triangle _ ((setup n).bind (dhpsiClient2IdealUniformβD F Z n)) _).trans
-        (add_le_add (Game.advantage_bind_le_of_support _ _ _ fun d hd => by
-            rw [Game.advantage_comm]
-            exact dhpsiClient2IdealUniformβD_advantage_bot_le F Z hZ n d (hqc n d hd)) ?_)
-      simpa only [Nat.cast_one, one_mul] using
-        advantage_bind_le_add_mul_expected_inv_order F (setup n) (1 / 2 ^ n) 1
-          (dhpsiClient2IdealUniformβD F Z n)
-          (fun d => dhpsiClient2IdealGame F (fun _ => PMF.pure d) (dhpsiClient2Sim F) Z n)
-          fun d _ => by
-            rw [Game.advantage_comm]
-            simpa only [Nat.cast_one] using dhpsiClient2Ideal_advantage_uniformβ_le F Z n d
-    negligible using hle
+  refine negligible_dhpsi_four_step F hDDH spec Q
+    (GRealD := fun n d => dhpsiClient2RealGame F (fun _ => PMF.pure d) Z n)
+    (GNoColD := dhpsiClient2RealNoColD F Z)
+    (fun n => by simp [dhpsiClient2RealGame]) hqpre_poly
+    (fun n d hd => dhpsiClient2Real_advantage_noCol_le F Z n d (hqpre n d hd))
+    (fun n d hd => by
+      rw [← dhpsiClient2RealUniformβD_eq_hybrid_top F Z hZ (Q n) n d (hL n d hd)]
+      simpa only [Nat.cast_one] using dhpsiClient2RealNoCol_advantage_uniformβ_le F Z n d)
+    hhyb
+    (negligible_dhpsi_bot_to_ideal F hDDH
+      (GUniformD := dhpsiClient2IdealUniformβD F Z)
+      (GIdealD := fun n d => dhpsiClient2IdealGame F (fun _ => PMF.pure d) (dhpsiClient2Sim F) Z n)
+      (fun n => by simp [dhpsiClient2IdealGame]) hqc_poly
+      (fun n d hd => dhpsiClient2IdealUniformβD_advantage_bot_le F Z hZ n d (hqc n d hd))
+      (fun n d _ => by
+        simpa only [Nat.cast_one] using dhpsiClient2Ideal_advantage_uniformβ_le F Z n d))
 
 private theorem dhpsiClient2Secure_of_hdesc (setup : ℕ → PMF F.Desc)
     (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
@@ -5751,10 +5625,11 @@ private theorem dhpsiClient3Real_advantage_client2Real_le
         (setup n).bind fun d =>
           dhpsiClient2RealGame F (fun _ => PMF.pure d) (dhpsiClient2To3Env F Z) n by
           simp [dhpsiClient2RealGame]]
-    refine (advantage_bind_le_add_mul_expected_inv_order F (setup n) 0 (q_pre n * q_pre n)
+    refine F.toPrimeOrderGroupFamily.advantage_bind_le_mul_expected_inv_order (setup n)
+      ((q_pre n * q_pre n : ℕ) : ℝ≥0)
       (fun d => dhpsiClient3RealGame F (fun _ => PMF.pure d) Z n)
       (fun d => dhpsiClient2RealGame F (fun _ => PMF.pure d) (dhpsiClient2To3Env F Z) n)
-      fun d hd => ?_).trans_eq (zero_add _)
+      fun d hd => ?_
     simpa only [zero_add] using (dhpsiClient3Real_advantage_client2Real_pt_le F Z n d
       (hqpre n d hd)).trans (div_le_div_of_nonneg_right (Nat.cast_le.mpr (choose_two_le_sq
       (q_pre n))) (zero_le : 0 ≤ (F.order d : ℝ≥0)))
@@ -5984,32 +5859,26 @@ private theorem dhpsiServer2Secure_of_hdesc (setup : ℕ → PMF F.Desc)
   obtain ⟨Q, -, -, hL, hhyb⟩ := negligible_advantage_dhpsiHybrid_of_DDH F setup hDDH hdesc spec
   obtain ⟨q_pre, hqpre_poly, hqpre⟩ := dhpsiPrefixComp_isQueryBounded F Z.choose hZ.1 true hdesc
   obtain ⟨q_c, hqc_poly, hqc⟩ := exists_poly_randQueries_length_le F spec hdesc
-  refine negligible_dhpsi_four_step F hDDH hqpre_poly
-    (GNoCol := fun n => (setup n).bind (dhpsiServer2RealNoColD F Z n)) ?_ ?_ hhyb ?_
-  · intro n
-    rw [show dhpsiServer2RealGame F setup Z n = (setup n).bind fun d =>
-        dhpsiServer2RealGame F (fun _ => PMF.pure d) Z n by simp [dhpsiServer2RealGame]]
-    refine (advantage_bind_le_add_mul_expected_inv_order F (setup n) 0 (q_pre n * q_pre n)
-      (fun d => dhpsiServer2RealGame F (fun _ => PMF.pure d) Z n)
-      (dhpsiServer2RealNoColD F Z n) (fun d hd => ?_)).trans_eq (zero_add _)
-    simpa using (dhpsiServer2Real_advantage_noCol_le F Z n d (hqpre n d hd)).trans
-      (div_le_div_of_nonneg_right (by exact_mod_cast choose_two_le_sq (q_pre n)) (by positivity))
-  · intro n
-    simpa only [Nat.cast_one, one_mul] using
-      advantage_bind_le_add_mul_expected_inv_order F (setup n) (1 / 2 ^ n) 1
-        (dhpsiServer2RealNoColD F Z n) (dhpsiHybridGame F spec (Q n) n) fun d hd => by
-          rw [← dhpsiServer2RealUniformαD_eq_hybrid_top F Z hZ (Q n) n d (hL n d hd)]
-          simpa only [Nat.cast_one] using dhpsiServer2RealNoCol_advantage_uniformα_le F Z n d
-  · have hle : ∀ n, Game.advantage ((setup n).bind (dhpsiHybridGame F spec 0 n))
-        (dhpsiServer2IdealGame F setup (dhpsiServer2Sim F) Z n) ≤
-        (q_c n : ℝ≥0) / 2 ^ n := fun n => by
-      rw [show dhpsiServer2IdealGame F setup (dhpsiServer2Sim F) Z n = (setup n).bind fun d =>
-          dhpsiServer2IdealGame F (fun _ => PMF.pure d) (dhpsiServer2Sim F) Z n by
-        simp [dhpsiServer2IdealGame]]
-      exact Game.advantage_bind_le_of_support _ _ _ fun d hd => by
-        rw [Game.advantage_comm]
-        exact dhpsiServer2Ideal_advantage_bot_le F Z hZ n d (hqc n d hd)
-    negligible using hle
+  refine negligible_dhpsi_four_step F hDDH spec Q
+    (GRealD := fun n d => dhpsiServer2RealGame F (fun _ => PMF.pure d) Z n)
+    (GNoColD := dhpsiServer2RealNoColD F Z)
+    (fun n => by simp [dhpsiServer2RealGame]) hqpre_poly
+    (fun n d hd => dhpsiServer2Real_advantage_noCol_le F Z n d (hqpre n d hd))
+    (fun n d hd => by
+      rw [← dhpsiServer2RealUniformαD_eq_hybrid_top F Z hZ (Q n) n d (hL n d hd)]
+      simpa only [Nat.cast_one] using dhpsiServer2RealNoCol_advantage_uniformα_le F Z n d)
+    hhyb
+    ?_
+  have hle : ∀ n, Game.advantage ((setup n).bind (dhpsiHybridGame F spec 0 n))
+      (dhpsiServer2IdealGame F setup (dhpsiServer2Sim F) Z n) ≤
+      (q_c n : ℝ≥0) / 2 ^ n := fun n => by
+    rw [show dhpsiServer2IdealGame F setup (dhpsiServer2Sim F) Z n = (setup n).bind fun d =>
+        dhpsiServer2IdealGame F (fun _ => PMF.pure d) (dhpsiServer2Sim F) Z n by
+      simp [dhpsiServer2IdealGame]]
+    exact Game.advantage_bind_le_of_support _ _ _ fun d hd => by
+      rw [Game.advantage_comm]
+      exact dhpsiServer2Ideal_advantage_bot_le F Z hZ n d (hqc n d hd)
+  negligible using hle
 
 end Server2Security
 
@@ -6350,45 +6219,22 @@ private theorem dhpsiServer3Secure_of_hdesc (setup : ℕ → PMF F.Desc)
   obtain ⟨Q, -, -, hL, hhyb⟩ := negligible_advantage_dhpsiHybrid_of_DDH F setup hDDH hdesc spec
   obtain ⟨q_pre, hqpre_poly, hqpre⟩ := dhpsiPrefixComp_isQueryBounded F Z.choose hZ.1 true hdesc
   obtain ⟨q_c, hqc_poly, hqc⟩ := exists_poly_randQueries_length_le F spec hdesc
-  refine negligible_dhpsi_four_step F hDDH hqpre_poly
-    (GNoCol := fun n => (setup n).bind (dhpsiServer3RealNoColD F Z n)) ?_ ?_ hhyb ?_
-  · intro n
-    rw [show dhpsiServer3RealGame F setup Z n = (setup n).bind fun d =>
-        dhpsiServer3RealGame F (fun _ => PMF.pure d) Z n by simp [dhpsiServer3RealGame]]
-    refine (advantage_bind_le_add_mul_expected_inv_order F (setup n) 0 (q_pre n * q_pre n)
-      (fun d => dhpsiServer3RealGame F (fun _ => PMF.pure d) Z n)
-      (dhpsiServer3RealNoColD F Z n) (fun d hd => ?_)).trans_eq (zero_add _)
-    simpa using (dhpsiServer3Real_advantage_noCol_le F Z n d (hqpre n d hd)).trans
-      (div_le_div_of_nonneg_right (by exact_mod_cast choose_two_le_sq (q_pre n)) (by positivity))
-  · intro n
-    simpa only [Nat.cast_one, one_mul] using
-      advantage_bind_le_add_mul_expected_inv_order F (setup n) (1 / 2 ^ n) 1
-        (dhpsiServer3RealNoColD F Z n) (dhpsiHybridGame F spec (Q n) n) fun d hd => by
-          rw [← dhpsiServer3RealUniformαD_eq_hybrid_top F Z hZ (Q n) n d (hL n d hd)]
-          simpa only [Nat.cast_one] using dhpsiServer3RealNoCol_advantage_uniformα_le F Z n d
-  · have hinv_one : Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-      simpa only [Nat.cast_one, one_mul] using
-        negligible_expected_inv_order_mul F hDDH (by fun_prop : PolynomiallyBounded fun _ => 1)
-    have hqc_neg : Negligible fun n => (q_c n : ℝ≥0) / 2 ^ n := hqc_poly.negligible_div_two_pow
-    have hle : ∀ n, Game.advantage ((setup n).bind (dhpsiHybridGame F spec 0 n))
-        (dhpsiServer3IdealGame F setup (dhpsiServer3Sim F) Z n) ≤
-        (q_c n : ℝ≥0) / 2 ^ n +
-          (1 / 2 ^ n + (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := fun n => by
-      rw [show dhpsiServer3IdealGame F setup (dhpsiServer3Sim F) Z n = (setup n).bind fun d =>
-          dhpsiServer3IdealGame F (fun _ => PMF.pure d) (dhpsiServer3Sim F) Z n by
-        simp [dhpsiServer3IdealGame]]
-      refine (Game.advantage_triangle _ ((setup n).bind (dhpsiServer3IdealUniformαD F Z n)) _).trans
-        (add_le_add (Game.advantage_bind_le_of_support _ _ _ fun d hd => by
-            rw [Game.advantage_comm]
-            exact dhpsiServer3IdealUniformαD_advantage_bot_le F Z hZ n d (hqc n d hd)) ?_)
-      simpa only [Nat.cast_one, one_mul] using
-        advantage_bind_le_add_mul_expected_inv_order F (setup n) (1 / 2 ^ n) 1
-          (dhpsiServer3IdealUniformαD F Z n)
-          (fun d => dhpsiServer3IdealGame F (fun _ => PMF.pure d) (dhpsiServer3Sim F) Z n)
-          fun d _ => by
-            rw [Game.advantage_comm]
-            simpa only [Nat.cast_one] using dhpsiServer3Ideal_advantage_uniformα_le F Z n d
-    negligible using hle
+  refine negligible_dhpsi_four_step F hDDH spec Q
+    (GRealD := fun n d => dhpsiServer3RealGame F (fun _ => PMF.pure d) Z n)
+    (GNoColD := dhpsiServer3RealNoColD F Z)
+    (fun n => by simp [dhpsiServer3RealGame]) hqpre_poly
+    (fun n d hd => dhpsiServer3Real_advantage_noCol_le F Z n d (hqpre n d hd))
+    (fun n d hd => by
+      rw [← dhpsiServer3RealUniformαD_eq_hybrid_top F Z hZ (Q n) n d (hL n d hd)]
+      simpa only [Nat.cast_one] using dhpsiServer3RealNoCol_advantage_uniformα_le F Z n d)
+    hhyb
+    (negligible_dhpsi_bot_to_ideal F hDDH
+      (GUniformD := dhpsiServer3IdealUniformαD F Z)
+      (GIdealD := fun n d => dhpsiServer3IdealGame F (fun _ => PMF.pure d) (dhpsiServer3Sim F) Z n)
+      (fun n => by simp [dhpsiServer3IdealGame]) hqc_poly
+      (fun n d hd => dhpsiServer3IdealUniformαD_advantage_bot_le F Z hZ n d (hqc n d hd))
+      (fun n d _ => by
+        simpa only [Nat.cast_one] using dhpsiServer3Ideal_advantage_uniformα_le F Z n d))
 
 end Server3Security
 
