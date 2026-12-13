@@ -16,8 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumul
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
-import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
-import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.Image
 import CslibFrontier.Computability.Complexity.Problems.Primes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv

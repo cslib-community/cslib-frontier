@@ -234,21 +234,16 @@ namespace RingLawful
 
 variable {α : Type} {R : Type*} [CommRing R] {ops : FieldOps α} {toRing : α → R}
 
-private theorem map_foldl {β : Type*} {f : α → β} {op : α → α → α} {op' : β → β → β}
-    (hop : ∀ a b, f (op a b) = op' (f a) (f b)) (init : α) (ls : List α) :
-    f (ls.foldl op init) = (ls.map f).foldl op' (f init) := by
-  induction ls generalizing init with
-  | nil => rfl
-  | cons x ls ih => rw [List.foldl_cons, List.map_cons, List.foldl_cons, ih, hop]
-
 /-- `toRing` commutes with `ops.listProd`. -/
 theorem map_listProd (h : ops.RingLawful toRing) (ls : List α) :
     toRing (ops.listProd ls) = (ls.map toRing).prod := by
-  rw [listProd, map_foldl h.toRing_mul, h.toRing_one, List.prod_eq_foldl]
+  rw [listProd, List.prod_eq_foldl, ← h.toRing_one,
+    List.foldl_map_hom (fun a b => (h.toRing_mul a b).symm)]
 
 private theorem map_foldl_add (h : ops.RingLawful toRing) (ls : List α) :
     toRing (ls.foldl ops.add ops.zero) = (ls.map toRing).sum := by
-  rw [map_foldl h.toRing_add, h.toRing_zero, List.sum_eq_foldl]
+  rw [List.sum_eq_foldl, ← h.toRing_zero,
+    List.foldl_map_hom (fun a b => (h.toRing_add a b).symm)]
 
 /-- Coefficient-list addition represents polynomial addition. -/
 theorem ofCoeffList_padd (h : ops.RingLawful toRing) (P Q : List α) :
