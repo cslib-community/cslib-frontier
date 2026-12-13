@@ -18,43 +18,60 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete `(t, q, ε)` security, finite-control `q`-SDH bounds, and refutations for Boneh–Boyen
+# Conditional intermediate concrete steps, degree/query bounds, and refutations for Boneh–Boyen
 
 Packages the Weak and Full Boneh–Boyen signature reductions of
 `CslibFrontier.Crypto.Computational.BonehBoyenSig.Security` and
-`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity` into explicit concrete `(t, q, ε)`,
-finite-control `ControlProfile`, and `0`-query sharpness/refutation results ([BonehShoup2023]):
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity` into finite-control `q`-SDH
+predicates, degree/query-cap instantiations, conditional intermediate concrete reduction steps,
+and `0`-query sharpness/refutation results ([BonehShoup2023]):
 
+* **Conditional intermediate reduction steps (`#4088`, `#5285`)**:
+  `weakCma_succWithin_of_reduction_le`, `fullSufCma_succWithin_of_reduction_le`, and
+  `fullEufCma_succWithin_of_reduction_le` are **conditional intermediate reduction steps** and NOT
+  self-contained concrete Boneh–Boyen security theorems or [BonehShoup2023], Section 13.1.1
+  (Attack Game 13.1). `WithinWeakControlResources` and `WithinFullControlResources` are
+  type-(iv) caller-supplied predicates assuming `WithinQSDHControl` directly on the proof's
+  constructed `q`-SDH reductions (`qsdhAdversary`, `fullType1QSDHAdversary`,
+  `fullType2QSDHAdversary`) rather than lifting a finite-control budget on the forger (`#4088`,
+  `#5285`).
 * **Finite-control `q`-SDH predicate and asymptotic recovery**: `WithinQSDHControl` and
   `qsdhHard_of_controlWithin`, plus `not_qsdh_succWithin_of_guessGen` from `qsdhGuessGen`.
-* **Weak Boneh–Boyen concrete `(t, ε)` and finite-control reductions**: `weakCommitInputLen`,
+* **Weak Boneh–Boyen degree-cap instantiation and asymptotic recovery**: `weakCommitInputLen`,
   `weakCmaConcreteSlack`, `weakCmaConcreteSlack_lt_one`,
-  `succProbability_weakCmaGame_le_of_computesInTimeOn`, `WithinWeakControlResources`,
-  `weakCmaConcreteError`, `weakCma_succWithin_of_control`,
-  `exists_withinQSDHControl_qsdhAdversary`, and asymptotic recovery `weakCma_of_controlWithin`.
-* **Full Boneh–Boyen concrete `(t, q, ε)`, `(t, ε)`, and finite-control reductions**:
-  `fullForgerInputLen`, `fullCmaConcreteSlack`, `fullCmaConcreteSlack_lt_one`, native
-  `ComputesOracleInTimeAndQueriesOn` and `ComputesOracleInTimeOn` bounds for both
-  `fullSufCmaWordGame` and `fullEufCmaWordGame`, `WithinFullControlResources`,
-  `fullCmaConcreteError`, `fullSufCma_succWithin_of_control`, `fullEufCma_succWithin_of_control`,
-  `exists_withinQSDHControl_fullTypeQSDHAdversary`, and asymptotic recovery
-  `fullSufCma_of_controlWithin` / `fullEufCma_of_controlWithin`.
+  `succProbability_weakCmaGame_le_of_computesInTimeOn` (a degree-cap instantiation of
+  `succProbability_weakCmaGame_le`; it does not bound the running time of `qsdhAdversary`),
+  `WithinWeakControlResources`, `weakCmaConcreteError`, `weakCma_succWithin_of_reduction_le`,
+  and asymptotic recovery `weakCma_of_controlWithin`.
+* **Full Boneh–Boyen degree/query-cap instantiations and asymptotic recovery**:
+  `fullForgerInputLen`, `fullCmaConcreteSlack`, `fullCmaConcreteSlack_lt_one`,
+  `succProbability_fullSufCmaWordGame_le_of_queryBounded` and
+  `succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn` (degree/query-cap
+  instantiations of `succProbability_fullSufCmaWordGame_le`; neither bounds the running time of
+  `fullType1QSDHAdversary` or `fullType2QSDHAdversary`), `WithinFullControlResources`,
+  `fullCmaConcreteError`, `fullSufCma_succWithin_of_reduction_le`,
+  `fullEufCma_succWithin_of_reduction_le`, `exists_withinQSDHControl_fullTypeQSDHAdversary`, and
+  asymptotic recovery `fullSufCma_of_controlWithin` / `fullEufCma_of_controlWithin`.
 * **`0`-query uniform strict-PPT `G₁` exponent-decoding refutation witnesses**:
   `weakZeroQueryDLogForger` and `fullZeroQueryDLogForger`, winning `weakCmaGame`,
   `fullSufCmaWordGame`, and `fullEufCmaWordGame` with exact probability `1` and zero queries
   whenever `G₁` exponents are efficiently decodable, refuting concrete `Game.SuccWithin`,
-  asymptotic `WeakCMA` / `FullSUFCMA` / `FullEUFCMA`, and `QSDHHard`.
+  asymptotic `WeakCMA` / `FullEUFCMA`, and `QSDHHard`.
 
 ## Main definitions
 
 * `Cslib.Crypto.BonehBoyenSig.WithinQSDHControl`: finite-control concrete predicate for
   `QSDHAdversary` over `encProd encUnary (encQSDHInput P)`.
-* `Cslib.Crypto.BonehBoyenSig.weakCommitInputLen`, `weakCmaConcreteSlack`,
-  `WithinWeakControlResources`, `weakCmaConcreteError`: Weak-CMA input envelope, slack,
-  finite-control resource predicate, and error surface.
-* `Cslib.Crypto.BonehBoyenSig.fullForgerInputLen`, `fullCmaConcreteSlack`,
-  `WithinFullControlResources`, `fullCmaConcreteError`: Full Boneh–Boyen public-key input envelope,
-  statistical slack, finite-control resource predicate, and error surface.
+* `Cslib.Crypto.BonehBoyenSig.weakCommitInputLen`,
+  `Cslib.Crypto.BonehBoyenSig.weakCmaConcreteSlack`,
+  `Cslib.Crypto.BonehBoyenSig.WithinWeakControlResources`,
+  `Cslib.Crypto.BonehBoyenSig.weakCmaConcreteError`: Weak-CMA input envelope, slack, type-(iv)
+  reduction-side finite-control resource predicate, and error surface.
+* `Cslib.Crypto.BonehBoyenSig.fullForgerInputLen`,
+  `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteSlack`,
+  `Cslib.Crypto.BonehBoyenSig.WithinFullControlResources`,
+  `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteError`: Full Boneh–Boyen public-key input envelope,
+  statistical slack, type-(iv) reduction-side finite-control resource predicate, and error surface.
 * `Cslib.Crypto.BonehBoyenSig.weakZeroQueryDLogForger`,
   `Cslib.Crypto.BonehBoyenSig.fullZeroQueryDLogForger`: `0`-query uniform strict-PPT forgers
   exploiting efficiently decodable `G₁` generator exponents.
@@ -65,20 +82,17 @@ finite-control `ControlProfile`, and `0`-query sharpness/refutation results ([Bo
   `Cslib.Crypto.BonehBoyenSig.not_qsdh_succWithin_of_guessGen`: asymptotic `QSDHHard` recovery and
   trivial generator-guessing refutation.
 * `Cslib.Crypto.BonehBoyenSig.succProbability_weakCmaGame_le_of_computesInTimeOn`,
-  `Cslib.Crypto.BonehBoyenSig.weakCma_succWithin_of_control`,
-  `Cslib.Crypto.BonehBoyenSig.exists_withinQSDHControl_qsdhAdversary`,
-  `Cslib.Crypto.BonehBoyenSig.weakCma_of_controlWithin`: Weak-CMA concrete `(t, ε)` and
-  finite-control reductions.
-* `succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeAndQueriesOn`,
-  `succProbability_fullEufCmaWordGame_le_of_computesOracleInTimeAndQueriesOn`,
+  `Cslib.Crypto.BonehBoyenSig.weakCma_succWithin_of_reduction_le`,
+  `Cslib.Crypto.BonehBoyenSig.weakCma_of_controlWithin`: Weak-CMA degree-cap instantiation,
+  conditional intermediate finite-control reduction step, and asymptotic recovery.
+* `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaWordGame_le_of_queryBounded`,
   `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn`,
-  `Cslib.Crypto.BonehBoyenSig.succProbability_fullEufCmaWordGame_le_of_computesOracleInTimeOn`,
-  `Cslib.Crypto.BonehBoyenSig.fullSufCma_succWithin_of_control`,
-  `Cslib.Crypto.BonehBoyenSig.fullEufCma_succWithin_of_control`,
+  `Cslib.Crypto.BonehBoyenSig.fullSufCma_succWithin_of_reduction_le`,
+  `Cslib.Crypto.BonehBoyenSig.fullEufCma_succWithin_of_reduction_le`,
   `Cslib.Crypto.BonehBoyenSig.exists_withinQSDHControl_fullTypeQSDHAdversary`,
   `Cslib.Crypto.BonehBoyenSig.fullSufCma_of_controlWithin`,
-  `Cslib.Crypto.BonehBoyenSig.fullEufCma_of_controlWithin`: Full Boneh–Boyen concrete `(t, q, ε)`,
-  `(t, ε)`, and finite-control reductions.
+  `Cslib.Crypto.BonehBoyenSig.fullEufCma_of_controlWithin`: Full Boneh–Boyen query-cap
+  instantiations, conditional intermediate finite-control reduction steps, and asymptotic recovery.
 * `Cslib.Crypto.BonehBoyenSig.weakCmaConcreteSlack_lt_one`,
   `Cslib.Crypto.BonehBoyenSig.fullCmaConcreteSlack_lt_one`,
   `Cslib.Crypto.BonehBoyenSig.weakCmaGame_weakZeroQueryDLogForger_eq_pure_true`,
@@ -88,10 +102,8 @@ finite-control `ControlProfile`, and `0`-query sharpness/refutation results ([Bo
   `Cslib.Crypto.BonehBoyenSig.fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true`,
   `Cslib.Crypto.BonehBoyenSig.fullSufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true`,
   `Cslib.Crypto.BonehBoyenSig.not_fullEufCma_succWithin_of_zeroQueryDLog`,
-  `Cslib.Crypto.BonehBoyenSig.not_fullSufCma_succWithin_of_zeroQueryDLog`,
-  `Cslib.Crypto.BonehBoyenSig.not_fullEufCma_of_zeroQueryDLog`,
-  `Cslib.Crypto.BonehBoyenSig.not_fullSufCma_of_zeroQueryDLog`: concrete `< 1` regime criteria and
-  `0`-query sharpness/refutation witnesses.
+  `Cslib.Crypto.BonehBoyenSig.not_fullEufCma_of_zeroQueryDLog`: concrete `< 1` regime criteria
+  and `0`-query sharpness/refutation witnesses.
 
 ## References
 
@@ -130,16 +142,15 @@ theorem qsdhHard_of_controlWithin {P : PairingGroupFamily} {setup : ℕ → PMF 
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hadv
   exact negligible_of_le (hneg deg hdeg B hB) fun n => hQSDH deg hdeg n B adversary (hw n)
 
-/-- Any concrete resource predicate `Within` admitting all uniform strict-PPT `q`-SDH adversaries at
-`(n, r)` cannot satisfy `Game.SuccWithin (qsdhGame P deg setup) Within ε` below
-`E_{d ← setup n}[(order d)⁻¹]`. -/
+/-- Any concrete resource predicate `Within` admitting `qsdhGuessGen P` at `(n, r)` cannot satisfy
+`Game.SuccWithin (qsdhGame P deg setup) Within ε` below `E_{d ← setup n}[(order d)⁻¹]`. -/
 theorem not_qsdh_succWithin_of_guessGen (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) {Resource : Type*}
     {Within : ℕ → Resource → QSDHAdversary P → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {n : ℕ} {r : Resource} (hw : ∀ A : QSDHAdversary P, A.IsPPT → Within n r A)
+    {n : ℕ} {r : Resource} (hw : Within n r (qsdhGuessGen P))
     (hε : ε n r < (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal) :
     ¬ Game.SuccWithin (qsdhGame P deg setup) Within ε := by
-  refine Game.SuccWithin.not_of_lt n r (qsdhGuessGen P) (hw _ (isPPT_qsdhGuessGen P)) ?_
+  refine Game.SuccWithin.not_of_lt n r (qsdhGuessGen P) hw ?_
   rwa [Game.succProbability, qsdhGame_qsdhGuessGen_apply_true]
 
 /-! ### Weak Boneh–Boyen concrete `(t, ε)` and finite-control reductions -/
@@ -169,9 +180,9 @@ theorem weakCmaConcreteSlack_lt_one {n : ℕ} (hn : 2 ≤ n) : weakCmaConcreteSl
       _ ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hn
   exact_mod_cast (by omega : 3 < 2 ^ n)
 
-/-- **Concrete `(t, ε)` Weak-CMA reduction from native `ComputesInTimeOn`**: derives the
-commit-stage degree bound `deg := stepEnvelope t₁ (weakCommitInputLen n LD)` directly from a
-halting commit clock `t₁` without existential schedule unpacking. -/
+/-- Degree-cap instantiation of `succProbability_weakCmaGame_le`: derives `deg := stepEnvelope
+t₁ (weakCommitInputLen n LD)` from a halting `ComputesInTimeOn` commit clock `t₁` without
+existential schedule unpacking (this does not bound the running time of `qsdhAdversary`). -/
 theorem succProbability_weakCmaGame_le_of_computesInTimeOn
     (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ) {LD : ℕ} {t₁ : ℕ → ℕ}
@@ -191,9 +202,10 @@ theorem succProbability_weakCmaGame_le_of_computesInTimeOn
   have hlenIn := length_weakCommitInput_le P.toPairingGroupFamily n (hGroup d hd)
   exact hlen1.trans (hlen2.trans (hlen3.trans (le_stepEnvelope t₁ hlenIn)))
 
-/-- Caller-supplied finite-control admissibility predicate for a Weak-CMA forger `A` relative to
-degree schedule `deg` and `ControlProfile` `B`: bounds `A.commit` message list length by `deg n`
-on supported descriptors and assumes `WithinQSDHControl` on `qsdhAdversary P deg A`. -/
+/-- Type-(iv) caller-supplied reduction-side finite-control admissibility predicate for a Weak-CMA
+forger `A` relative to degree schedule `deg` and `ControlProfile` `B`: bounds `A.commit` message
+list length by `deg n` on supported descriptors and assumes `WithinQSDHControl` directly on the
+constructed reduction `qsdhAdversary P deg A` (`#4088`, `#5285`). -/
 @[expose] def WithinWeakControlResources (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) (B : ControlProfile) (A : WeakForger P) : Prop :=
   (∀ d ∈ (setup n).support, ∀ res ∈ (ProbComp.eval (A.commit n d)).support,
@@ -206,8 +218,11 @@ on supported descriptors and assumes `WithinQSDHControl` on `qsdhAdversary P deg
     (n : ℕ) (B : ControlProfile) : ℝ≥0 :=
   εQSDH n B + weakCmaConcreteSlack n
 
-/-- **Concrete finite-control Weak-CMA transfer (`Game.SuccWithin`)**. -/
-theorem weakCma_succWithin_of_control (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ)
+/-- Conditional intermediate concrete step for Weak-CMA (`Game.SuccWithin`; not a self-contained
+concrete Weak-CMA security theorem or [BonehShoup2023], Section 13.1.1). Assumes caller-supplied
+type-(iv) `WithinWeakControlResources` finite-control bounds directly on the constructed reduction
+`qsdhAdversary P deg A` rather than lifting a control budget on `A` (`#4088`, `#5285`). -/
+theorem weakCma_succWithin_of_reduction_le (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
     (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
       (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
@@ -219,19 +234,9 @@ theorem weakCma_succWithin_of_control (P : DecodablePairingGroupFamily) (deg : �
   have h2 := hQSDH n B _ hctrl
   exact h1.trans (add_le_add h2 le_rfl)
 
-/-- Every uniform strict-PPT Weak-CMA forger `A` and polynomial-time degree schedule `deg` admit
-one polynomially bounded finite-control `ControlProfile` covering `qsdhAdversary P deg A` across
-all `n`. -/
-theorem exists_withinQSDHControl_qsdhAdversary (P : PairingGroupFamily) {deg : ℕ → ℕ}
-    (hdeg : ComputableInPolyTime deg encUnary encUnary) {A : WeakForger P} (hA : A.IsPPT) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, WithinQSDHControl P n B (qsdhAdversary P deg A) :=
-  exists_withinControlProfile_of_isPPTOn (isPPT_qsdhAdversary P hdeg hA)
-
-/-- **Asymptotic Weak-CMA recovery from concrete finite-control `q`-SDH**: whenever concrete `q`-SDH
-success against `WithinQSDHControl P` is negligible along every polynomially bounded degree and step
-profile for a polynomially sized parameter setup, `weakCma_succWithin_of_control` recovers
-`WeakCMA`. -/
+/-- **Asymptotic Weak-CMA recovery from concrete finite-control `q`-SDH**: delegates to
+`QSDHHard.weakCma` and `qsdhHard_of_controlWithin` when concrete `q`-SDH success against
+`WithinQSDHControl P` is negligible along every polynomially bounded degree and step profile. -/
 theorem weakCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {εQSDH : (ℕ → ℕ) → ℕ → ControlProfile → ℝ≥0}
     (hQSDH : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
@@ -240,26 +245,8 @@ theorem weakCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : ℕ 
     (hneg : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
       ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εQSDH deg n B)
     (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
-    WeakCMA P setup := by
-  intro A hA
-  obtain ⟨cₛ, kₛ, hs⟩ := hsetup
-  obtain ⟨cₐ, kₐ, ha⟩ := hA.1.length_le
-  let deg : ℕ → ℕ := fun n => cₐ * (2 * n + 1 + cₛ * (n + 1) ^ kₛ + 1) ^ kₐ
-  have hdegPoly : PolynomiallyBounded deg := by dsimp only [deg]; fun_prop
-  have hdegPt : ComputableInPolyTime deg encUnary encUnary := by realize_ppt [deg]
-  obtain ⟨B, hBpoly, hB⟩ := exists_withinQSDHControl_qsdhAdversary P.toPairingGroupFamily hdegPt hA
-  have hbound : ∀ n, ∀ d ∈ (setup n).support, ∀ res ∈ (ProbComp.eval (A.commit n d)).support,
-      res.1.length ≤ deg n := fun n d hd res hres => by
-    have hlen1 := length_le_length_encList encNat res.1
-    have hlen2 := length_le_encProd_left (encList encNat) A.encState res
-    have hlen3 := ha (n, d) res hres
-    have hsd := hs n d hd
-    exact hlen1.trans (hlen2.trans (hlen3.trans
-      (Nat.mul_le_mul_left cₐ (Nat.pow_le_pow_left (by enc_len) kₐ))))
-  have hconc := weakCma_succWithin_of_control P deg setup (hQSDH deg hdegPoly)
-  have hε := hneg deg hdegPoly B hBpoly
-  negligible [weakCmaConcreteError, weakCmaConcreteSlack]
-    using fun n => hconc n B A ⟨hbound n, hB n⟩
+    WeakCMA P setup :=
+  QSDHHard.weakCma P setup (qsdhHard_of_controlWithin hQSDH hneg) hsetup
 
 /-! ### Full Boneh–Boyen concrete `(t, q, ε)`, `(t, ε)`, and finite-control reductions -/
 
@@ -310,22 +297,20 @@ theorem fullCmaConcreteSlack_lt_one {qₛ invDenom n : ℕ} {invOrderExp : ℝ�
         (1 / 2 : ℝ≥0) + (1 / 2 : ℝ≥0) := add_lt_add h1 h2
     _ = 1 := by norm_num
 
-/-- **Concrete `(t, q, ε)` Full `sEUF-CMA` reduction from `ComputesOracleInTimeAndQueriesOn`**:
-tracks the exact `stepEnvelope`-bounded signing-query cap `Qₛ` induced by `fullForgerInputLen`
-without existential schedule unpacking. -/
-theorem succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeAndQueriesOn
+/-- Degree/query-cap instantiation of `succProbability_fullSufCmaWordGame_le` from any
+length-indexed query bound `qₐ` via `fullForgerInputLen`: tracks the explicit signing-query cap
+`Qₛ` without existential schedule unpacking (this does not bound the running time of
+`fullType1QSDHAdversary` or `fullType2QSDHAdversary`). -/
+theorem succProbability_fullSufCmaWordGame_le_of_queryBounded
     (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
-    (A : FullForger P.toPairingGroupFamily) (n : ℕ) {LD LE₀ LE₁ : ℕ} {tₐ qₐ : ℕ → ℕ}
+    (A : FullForger P.toPairingGroupFamily) (n : ℕ) {LD LE₀ LE₁ : ℕ} {qₐ : ℕ → ℕ}
     (hGroup : ∀ d ∈ (setup n).support,
       (P.G₀.encDesc d).length ≤ LD ∧
         (∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤ LE₀) ∧
         (∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ LE₁))
-    (hA : ComputesOracleInTimeAndQueriesOn
-      (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily))
-      (encProd encNat encFullSigWord)
-      (fun x => tₐ (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily) x).length)
-      (fun x => qₐ (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily) x).length)
-      (fun input => A input.1 input.2))
+    (hA : ∀ x : ℕ × FullPublicKeyWord P.toPairingGroupFamily,
+      (A x.1 x.2).IsQueryBounded
+        (qₐ (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily) x).length))
     (hdeg : stepEnvelope qₐ (fullForgerInputLen n LD LE₀ LE₁) ≤ deg n) :
     let Qₛ := fun _ : ℕ => stepEnvelope qₐ (fullForgerInputLen n LD LE₀ LE₁)
     Game.succProbability (fullSufCmaWordGame P setup A n) ≤
@@ -343,40 +328,15 @@ theorem succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeAndQueriesO
     obtain ⟨hdLen, hE₀, hE₁⟩ := hGroup d hd
     have hlen := length_fullForgerInput_le P.toPairingGroupFamily n hdLen
       (hE₀ pk.g₀') (hE₁ pk.u) (hE₁ pk.v)
-    exact (hA.2 (n, ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩)).mono
+    exact (hA (n, ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩)).mono
       (le_stepEnvelope qₐ hlen)
   simpa only [fullCmaConcreteSlack, add_assoc] using
     succProbability_fullSufCmaWordGame_le P deg Qₛ setup A n hdeg hqb
 
-/-- **Concrete `(t, q, ε)` Full `EUF-CMA` reduction from `ComputesOracleInTimeAndQueriesOn`**. -/
-theorem succProbability_fullEufCmaWordGame_le_of_computesOracleInTimeAndQueriesOn
-    (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
-    (A : FullForger P.toPairingGroupFamily) (n : ℕ) {LD LE₀ LE₁ : ℕ} {tₐ qₐ : ℕ → ℕ}
-    (hGroup : ∀ d ∈ (setup n).support,
-      (P.G₀.encDesc d).length ≤ LD ∧
-        (∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤ LE₀) ∧
-        (∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ LE₁))
-    (hA : ComputesOracleInTimeAndQueriesOn
-      (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily))
-      (encProd encNat encFullSigWord)
-      (fun x => tₐ (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily) x).length)
-      (fun x => qₐ (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily) x).length)
-      (fun input => A input.1 input.2))
-    (hdeg : stepEnvelope qₐ (fullForgerInputLen n LD LE₀ LE₁) ≤ deg n) :
-    let Qₛ := fun _ : ℕ => stepEnvelope qₐ (fullForgerInputLen n LD LE₀ LE₁)
-    Game.succProbability (fullEufCmaWordGame P setup A n) ≤
-      Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType1QSDHAdversary P.toPairingGroupFamily Qₛ A) n) +
-      Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType2QSDHAdversary P Qₛ A) n) +
-      fullCmaConcreteSlack (Qₛ n)
-        (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n :=
-  (succProbability_fullEufCmaWordGame_le_sufCma P setup A n).trans
-    (succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeAndQueriesOn
-      P deg setup A n hGroup hA hdeg)
-
-/-- **Concrete `(t, ε)` Full `sEUF-CMA` reduction from `ComputesOracleInTimeOn` clocks alone**:
-derives the signing-query cap directly from `ComputesOracleInTimeOn.isQueryBounded`. -/
+/-- Degree/query-cap instantiation of `succProbability_fullSufCmaWordGame_le` deriving the
+signing-query cap `Qₛ := stepEnvelope tₐ (fullForgerInputLen n LD LE₀ LE₁)` from
+`ComputesOracleInTimeOn.isQueryBounded` (this does not bound the running time of
+`fullType1QSDHAdversary` or `fullType2QSDHAdversary`). -/
 theorem succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn
     (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
     (A : FullForger P.toPairingGroupFamily) (n : ℕ) {LD LE₀ LE₁ : ℕ} {tₐ : ℕ → ℕ}
@@ -398,44 +358,17 @@ theorem succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn
         (fullType2QSDHAdversary P Qₛ A) n) +
       fullCmaConcreteSlack (Qₛ n)
         (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n :=
-  succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeAndQueriesOn
-    P deg setup A n hGroup ⟨hA, fun _ => hA.isQueryBounded _⟩ hdeg
+  succProbability_fullSufCmaWordGame_le_of_queryBounded
+    P deg setup A n hGroup (fun _ => hA.isQueryBounded _) hdeg
 
-/-- **Concrete `(t, ε)` Full `EUF-CMA` reduction from `ComputesOracleInTimeOn` clocks alone**. -/
-theorem succProbability_fullEufCmaWordGame_le_of_computesOracleInTimeOn
-    (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
-    (A : FullForger P.toPairingGroupFamily) (n : ℕ) {LD LE₀ LE₁ : ℕ} {tₐ : ℕ → ℕ}
-    (hGroup : ∀ d ∈ (setup n).support,
-      (P.G₀.encDesc d).length ≤ LD ∧
-        (∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤ LE₀) ∧
-        (∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ LE₁))
-    (hA : ComputesOracleInTimeOn
-      (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily))
-      (encProd encNat encFullSigWord)
-      (fun x => tₐ (encProd encUnary (encFullPublicKeyWord P.toPairingGroupFamily) x).length)
-      (fun input => A input.1 input.2))
-    (hdeg : stepEnvelope tₐ (fullForgerInputLen n LD LE₀ LE₁) ≤ deg n) :
-    let Qₛ := fun _ : ℕ => stepEnvelope tₐ (fullForgerInputLen n LD LE₀ LE₁)
-    Game.succProbability (fullEufCmaWordGame P setup A n) ≤
-      Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType1QSDHAdversary P.toPairingGroupFamily Qₛ A) n) +
-      Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType2QSDHAdversary P Qₛ A) n) +
-      fullCmaConcreteSlack (Qₛ n)
-        (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n :=
-  (succProbability_fullEufCmaWordGame_le_sufCma P setup A n).trans
-    (succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn
-      P deg setup A n hGroup hA hdeg)
-
-/-- Caller-supplied finite-control admissibility predicate for an adaptive `FullForger` relative to
-degree bound `deg`, query bound `qₛ`, and `ControlProfile` `B`: requires `A` to be
-`qₛ n`-query-bounded on supported canonical keys and assumes `WithinQSDHControl` on both
-`fullType1QSDHAdversary` and `fullType2QSDHAdversary`. -/
-@[expose] def WithinFullControlResources (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
+/-- Type-(iv) caller-supplied reduction-side finite-control admissibility predicate for an adaptive
+`FullForger` relative to query bound `qₛ` and `ControlProfile` `B`: requires `A` to be
+`qₛ n`-query-bounded on supported canonical keys and assumes `WithinQSDHControl` directly on both
+constructed reductions `fullType1QSDHAdversary` and `fullType2QSDHAdversary` (`#4088`, `#5285`). -/
+@[expose] def WithinFullControlResources (P : DecodablePairingGroupFamily) (qₛ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) (B : ControlProfile)
     (A : FullForger P.toPairingGroupFamily) : Prop :=
-  qₛ n ≤ deg n ∧
-    (∀ d ∈ (setup n).support, ∀ pk : FullPublicKey P.toPairingGroupFamily d,
+  (∀ d ∈ (setup n).support, ∀ pk : FullPublicKey P.toPairingGroupFamily d,
       (A n ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩).IsQueryBounded
         (qₛ n)) ∧
     WithinQSDHControl P.toPairingGroupFamily n B
@@ -451,47 +384,40 @@ degree bound `deg`, query bound `qₛ`, and `ControlProfile` `B`: requires `A` t
     fullCmaConcreteSlack (qₛ n)
       (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n
 
-/-- **Concrete finite-control Full `sEUF-CMA` transfer (`Game.SuccWithin`)**. -/
-theorem fullSufCma_succWithin_of_control (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
+/-- Conditional intermediate concrete step for Full `sEUF-CMA` (`Game.SuccWithin`; not a
+self-contained concrete Boneh–Boyen security theorem or [BonehShoup2023], Section 13.1.1). Assumes
+caller-supplied type-(iv) `WithinFullControlResources` finite-control bounds directly on
+`fullType1QSDHAdversary` and `fullType2QSDHAdversary` rather than lifting a control budget on `A`
+(`#4088`, `#5285`). -/
+theorem fullSufCma_succWithin_of_reduction_le (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
+    (hqdeg : ∀ n, qₛ n ≤ deg n)
     (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
       (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
-    Game.SuccWithin (fullSufCmaWordGame P setup) (WithinFullControlResources P deg qₛ setup)
+    Game.SuccWithin (fullSufCmaWordGame P setup) (WithinFullControlResources P qₛ setup)
       (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) := by
-  intro n B A ⟨hdeg, hqb, hc1, hc2⟩
-  have h1 := succProbability_fullSufCmaWordGame_le P deg qₛ setup A n hdeg hqb
+  intro n B A ⟨hqb, hc1, hc2⟩
+  refine (succProbability_fullSufCmaWordGame_le P deg qₛ setup A n (hqdeg n) hqb).trans ?_
   have hq1 := hQSDH n B _ hc1
   have hq2 := hQSDH n B _ hc2
   dsimp only [fullCmaConcreteError, fullCmaConcreteSlack]
-  calc
-    Game.succProbability (fullSufCmaWordGame P setup A n)
-        ≤ Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-            (fullType1QSDHAdversary P.toPairingGroupFamily qₛ A) n) +
-          Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-            (fullType2QSDHAdversary P qₛ A) n) +
-          ((4 * qₛ n : ℕ) : ℝ≥0) *
-            (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal +
-          ((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n := h1
-    _ ≤ (εQSDH n B + εQSDH n B) +
-          (((4 * qₛ n : ℕ) : ℝ≥0) *
-            (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal +
-          ((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n) := by
-        rw [add_assoc (Game.succProbability _ + _)]
-        exact add_le_add (add_le_add hq1 hq2) le_rfl
-    _ = 2 * εQSDH n B +
-          (((4 * qₛ n : ℕ) : ℝ≥0) *
-            (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal +
-          ((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n) := by ring
+  rw [two_mul, add_assoc (Game.succProbability _ + _)]
+  gcongr
 
-/-- **Concrete finite-control Full `EUF-CMA` transfer (`Game.SuccWithin`)**. -/
-theorem fullEufCma_succWithin_of_control (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
+/-- Conditional intermediate concrete step for Full `EUF-CMA` (`Game.SuccWithin`; not a
+self-contained concrete Boneh–Boyen security theorem or [BonehShoup2023], Section 13.1.1). Assumes
+caller-supplied type-(iv) `WithinFullControlResources` finite-control bounds directly on
+`fullType1QSDHAdversary` and `fullType2QSDHAdversary` rather than lifting a control budget on `A`
+(`#4088`, `#5285`). -/
+theorem fullEufCma_succWithin_of_reduction_le (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
+    (hqdeg : ∀ n, qₛ n ≤ deg n)
     (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
       (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
-    Game.SuccWithin (fullEufCmaWordGame P setup) (WithinFullControlResources P deg qₛ setup)
+    Game.SuccWithin (fullEufCmaWordGame P setup) (WithinFullControlResources P qₛ setup)
       (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) :=
   fun n B A hw => (succProbability_fullEufCmaWordGame_le_sufCma P setup A n).trans
-    (fullSufCma_succWithin_of_control P deg qₛ setup hQSDH n B A hw)
+    (fullSufCma_succWithin_of_reduction_le P deg qₛ setup hqdeg hQSDH n B A hw)
 
 /-- Every uniform strict oracle-PPT `FullForger` and polynomial-time query schedule `qₛ` yield one
 polynomially bounded finite-control `ControlProfile` covering both `fullType1QSDHAdversary` and
@@ -514,40 +440,8 @@ theorem exists_withinQSDHControl_fullTypeQSDHAdversary (P : DecodablePairingGrou
   · exact (hw₁ n).mono (le_max_left _ _) (le_max_left _ _) fun _ => Nat.le_add_right _ _
   · exact (hw₂ n).mono (le_max_right _ _) (le_max_right _ _) fun _ => Nat.le_add_left _ _
 
-private theorem exists_poly_fullQueryBounds (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc)
-    (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
-    {A : FullForger P.toPairingGroupFamily} (hA : A.IsPPT) :
-    ∃ qₛ : ℕ → ℕ, PolynomiallyBounded qₛ ∧ ComputableInPolyTime qₛ encUnary encUnary ∧
-      ∀ n, ∀ d ∈ (setup n).support, ∀ pk : FullPublicKey P.toPairingGroupFamily d,
-        (A n ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩).IsQueryBounded
-          (qₛ n) := by
-  obtain ⟨cₛ, kₛ, hs⟩ := hsetup
-  obtain ⟨c₀, k₀, hlen₀⟩ := P.G₀.exists_length_encode_le
-  obtain ⟨c₁, k₁, hlen₁⟩ := P.G₁.toFamily.exists_length_encode_le
-  obtain ⟨cₐ, kₐ, ha⟩ := hA.query_bounds
-  let L_d : ℕ → ℕ := fun n => cₛ * (n + 1) ^ kₛ
-  let L_0 : ℕ → ℕ := fun n => c₀ * (L_d n + 1) ^ k₀
-  let L_1 : ℕ → ℕ := fun n => c₁ * (L_d n + 1) ^ k₁
-  let q₀ : ℕ → ℕ := fun n => cₐ * (fullForgerInputLen n (L_d n) (L_0 n) (L_1 n) + 1) ^ kₐ
-  have hq₀ : PolynomiallyBounded q₀ := by
-    dsimp only [q₀, fullForgerInputLen, L_1, L_0, L_d]
-    fun_prop
-  obtain ⟨c_q, k_q, hle⟩ := polynomiallyBounded_iff_le.mp hq₀
-  let qₛ : ℕ → ℕ := fun n => c_q * (n + 1) ^ k_q
-  refine ⟨qₛ, by dsimp only [qₛ]; fun_prop, by realize_ppt [qₛ], fun n d hd pk => ?_⟩
-  have hsd := hs n d hd
-  have h0 : (P.G₀.encode d pk.g₀').length ≤ L_0 n :=
-    (hlen₀ d pk.g₀').trans (Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left (Nat.succ_le_succ hsd) k₀))
-  have h1 : (P.G₁.encode d pk.u).length ≤ L_1 n :=
-    (hlen₁ d pk.u).trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ hsd) k₁))
-  have h2 : (P.G₁.encode d pk.v).length ≤ L_1 n :=
-    (hlen₁ d pk.v).trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ hsd) k₁))
-  have hIn := length_fullForgerInput_le P.toPairingGroupFamily n hsd h0 h1 h2
-  exact (ha (n, ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩)).1.mono
-    ((Nat.mul_le_mul_left cₐ (Nat.pow_le_pow_left (Nat.succ_le_succ hIn) kₐ)).trans (hle n))
-
-/-- **Asymptotic Full `sEUF-CMA` recovery from concrete finite-control `q`-SDH**. -/
+/-- **Asymptotic Full `sEUF-CMA` recovery from concrete finite-control `q`-SDH**: delegates to
+`QSDHHard.fullSufCma` and `qsdhHard_of_controlWithin`. -/
 theorem fullSufCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {εQSDH : (ℕ → ℕ) → ℕ → ControlProfile → ℝ≥0}
     (hQSDH : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
@@ -556,24 +450,11 @@ theorem fullSufCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : �
     (hneg : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
       ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εQSDH deg n B)
     (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
-    FullSUFCMA P setup := by
-  intro A hA
-  obtain ⟨qₛ, hqₛPoly, hqₛPt, hqb⟩ := exists_poly_fullQueryBounds P setup hsetup hA
-  obtain ⟨B, hBpoly, hB⟩ := exists_withinQSDHControl_fullTypeQSDHAdversary P hqₛPt hA
-  have hconc := fullSufCma_succWithin_of_control P qₛ qₛ setup (hQSDH qₛ hqₛPoly)
-  obtain ⟨B₀, hB₀, hw₀⟩ :=
-    exists_withinControlProfile_of_isPPTOn (isPPT_qsdhGuessGen P.toPairingGroupFamily)
-  have hG : Negligible fun n =>
-      (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal := by
-    refine negligible_of_le (hneg (fun _ => 0) (PolynomiallyBounded.const 0) B₀ hB₀) fun n => ?_
-    simpa only [Game.succProbability, qsdhGame_qsdhGuessGen_apply_true] using
-      hQSDH (fun _ => 0) (PolynomiallyBounded.const 0) n B₀
-        (qsdhGuessGen P.toPairingGroupFamily) (hw₀ n)
-  have hε := hneg qₛ hqₛPoly B hBpoly
-  negligible [fullCmaConcreteError, fullCmaConcreteSlack]
-    using fun n => hconc n B A ⟨le_rfl, hqb n, (hB n).1, (hB n).2⟩
+    FullSUFCMA P setup :=
+  QSDHHard.fullSufCma P setup (qsdhHard_of_controlWithin hQSDH hneg) hsetup
 
-/-- **Asymptotic Full `EUF-CMA` recovery from concrete finite-control `q`-SDH**. -/
+/-- **Asymptotic Full `EUF-CMA` recovery from concrete finite-control `q`-SDH**: delegates to
+`QSDHHard.fullEufCma` and `qsdhHard_of_controlWithin`. -/
 theorem fullEufCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {εQSDH : (ℕ → ℕ) → ℕ → ControlProfile → ℝ≥0}
     (hQSDH : ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
@@ -583,8 +464,7 @@ theorem fullEufCma_of_controlWithin (P : DecodablePairingGroupFamily) (setup : �
       ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εQSDH deg n B)
     (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
     FullEUFCMA P setup :=
-  fun A hA => negligible_of_le (fullSufCma_of_controlWithin P setup hQSDH hneg hsetup A hA)
-    (succProbability_fullEufCmaWordGame_le_sufCma P setup A)
+  QSDHHard.fullEufCma P setup (qsdhHard_of_controlWithin hQSDH hneg) hsetup
 
 /-! ### `0`-query uniform strict-PPT `G₁` exponent-decoding refutation witnesses -/
 
@@ -650,21 +530,20 @@ theorem weakCmaGame_weakZeroQueryDLogForger_eq_pure_true (P : DecodablePairingGr
   dsimp only [mStar, xNat, q] at hver
   exact congrArg PMF.pure hver
 
-/-- Any concrete resource predicate `Within` admitting all uniform strict-PPT `WeakForger`s at
-`(n, r)` cannot satisfy `Game.SuccWithin (weakCmaGame P setup) Within ε` below `1` when `G₁`
-generator exponents are efficiently decodable. -/
+/-- Any concrete resource predicate `Within` admitting `weakZeroQueryDLogForger P decodeG1Exp`
+at `(n, r)` cannot satisfy `Game.SuccWithin (weakCmaGame P setup) Within ε` below `1` when `G₁`
+generator exponents are decodable by `decodeG1Exp`. -/
 theorem not_weakCma_succWithin_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     {Resource : Type*} {Within : ℕ → Resource → WeakForger P.toPairingGroupFamily → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hw : ∀ A : WeakForger P.toPairingGroupFamily, A.IsPPT → Within n r A)
+    (hw : Within n r (weakZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp))
     (hε : ε n r < 1) :
     ¬ Game.SuccWithin (weakCmaGame P setup) Within ε := by
   refine Game.SuccWithin.not_of_lt n r (weakZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp)
-    (hw _ (isPPT_weakZeroQueryDLogForger P.toPairingGroupFamily hExpPoly)) ?_
+    hw ?_
   rw [weakCmaGame_weakZeroQueryDLogForger_eq_pure_true P setup hExp n]
   simpa [Game.succProbability] using hε
 
@@ -681,15 +560,50 @@ theorem not_weakCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily) (setup : 
     Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const (c := 1) one_ne_zero hneg
 
-/-- Asymptotic `QSDHHard` refutation via `QSDHHard.weakCma` and `not_weakCma_of_zeroQueryDLog`. -/
-theorem not_qsdhHard_of_zeroQueryDLog (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
+private def qsdhZeroQueryDLogAdversary (P : PairingGroupFamily)
+    (decodeG1Exp : P.G₀.Desc × List Bool → ℕ) : QSDHAdversary P :=
+  fun _ inp =>
+    let q := P.G₀.order inp.desc
+    let x := decodeG1Exp (inp.desc, inp.uWord)
+    pure ((q - x % q + 1) % q, P.G₀.encode inp.desc (P.G₀.generator inp.desc))
+
+private theorem isPPT_qsdhZeroQueryDLogAdversary (P : PairingGroupFamily)
+    {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
+    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat) :
+    (qsdhZeroQueryDLogAdversary P decodeG1Exp).IsPPT := by
+  rw [QSDHAdversary.IsPPT]
+  realize_ppt [qsdhZeroQueryDLogAdversary]
+
+/-- Asymptotic `QSDHHard` refutation whenever `G₁` generator exponents are efficiently decodable
+(directly via `qsdhZeroQueryDLogAdversary`, without requiring `DecodablePairingGroupFamily` or a
+polynomial-length setup hypothesis). -/
+theorem not_qsdhHard_of_zeroQueryDLog (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s) :
-    ¬ QSDHHard P.toPairingGroupFamily setup := fun hQSDH =>
-  not_weakCma_of_zeroQueryDLog P setup hExpPoly hExp (QSDHHard.weakCma P setup hQSDH hsetup)
+    ¬ QSDHHard P setup := by
+  intro hQSDH
+  have hneg := hQSDH (fun _ => 0) (PolynomiallyBounded.const 0)
+    (qsdhZeroQueryDLogAdversary P decodeG1Exp) (isPPT_qsdhZeroQueryDLogAdversary P hExpPoly)
+  have hwin : ∀ n, qsdhGame P (fun _ => 0) setup
+      (qsdhZeroQueryDLogAdversary P decodeG1Exp) n = PMF.pure true := fun n => by
+    simp only [qsdhGame, qsdhZeroQueryDLogAdversary, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
+    refine PMF.bind_eq_pure_of_forall_mem_support fun x _ => ?_
+    have hq : (P.G₀.order d).Prime := P.G₀.prime_order d
+    have : Fact (P.G₀.order d).Prime := ⟨hq⟩
+    have hxm : x + (((P.G₀.order d -
+        decodeG1Exp (d, P.G₁.encode d (x • P.G₁.generator d)) % P.G₀.order d + 1) %
+        P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) = 1 := by
+      simpa only [ZMod.natCast_zmod_val] using
+        verify_zeroQueryDLog_scalar hq _ x.val
+          (by simpa only [ZMod.natCast_zmod_val] using hExp d x)
+    rw [hxm]
+    simp
+  simp only [hwin, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hneg
+  exact not_negligible_const (c := 1) one_ne_zero hneg
 
 /-- A `0`-query uniform strict-PPT adaptive `FullForger` exploiting any deterministic `G₁` exponent
 extractor `decodeG1Exp`: recovers `x` from `pk.uWord`, sets `mStar = (q - x % q + 1) % q`, and
@@ -778,48 +692,25 @@ theorem fullSufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true (P : DecodablePa
   refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, sk⟩ hkeys => ?_
   simp [fullVerifyWord_zeroQueryDLog P hExp n d hkeys]
 
-/-- Any concrete resource predicate `Within` admitting all `0`-query uniform strict-PPT
-`FullForger`s at `(n, r)` cannot satisfy `Game.SuccWithin (fullEufCmaWordGame P setup) Within ε`
-below `1` when `G₁` generator exponents are efficiently decodable. -/
+/-- Any concrete resource predicate `Within` admitting `fullZeroQueryDLogForger P decodeG1Exp`
+at `(n, r)` cannot satisfy `Game.SuccWithin (fullEufCmaWordGame P setup) Within ε` below `1` when
+`G₁` generator exponents are decodable by `decodeG1Exp`. -/
 theorem not_fullEufCma_succWithin_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     {Resource : Type*} {Within : ℕ → Resource → FullForger P.toPairingGroupFamily → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hw : ∀ A : FullForger P.toPairingGroupFamily,
-      A.IsPPT → (∀ pk, (A n pk).IsQueryBounded 0) → Within n r A)
+    (hw : Within n r (fullZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp))
     (hε : ε n r < 1) :
     ¬ Game.SuccWithin (fullEufCmaWordGame P setup) Within ε := by
   refine Game.SuccWithin.not_of_lt n r (fullZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp)
-    (hw _ (isPPT_fullZeroQueryDLogForger P.toPairingGroupFamily hExpPoly)
-      (isQueryBounded_fullZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp n)) ?_
+    hw ?_
   rw [fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true P setup hExp n]
   simpa [Game.succProbability] using hε
 
-/-- Any concrete resource predicate `Within` admitting all `0`-query uniform strict-PPT
-`FullForger`s at `(n, r)` cannot satisfy `Game.SuccWithin (fullSufCmaWordGame P setup) Within ε`
-below `1` when `G₁` generator exponents are efficiently decodable. -/
-theorem not_fullSufCma_succWithin_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
-      (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    {Resource : Type*} {Within : ℕ → Resource → FullForger P.toPairingGroupFamily → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hw : ∀ A : FullForger P.toPairingGroupFamily,
-      A.IsPPT → (∀ pk, (A n pk).IsQueryBounded 0) → Within n r A)
-    (hε : ε n r < 1) :
-    ¬ Game.SuccWithin (fullSufCmaWordGame P setup) Within ε := by
-  refine Game.SuccWithin.not_of_lt n r (fullZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp)
-    (hw _ (isPPT_fullZeroQueryDLogForger P.toPairingGroupFamily hExpPoly)
-      (isQueryBounded_fullZeroQueryDLogForger P.toPairingGroupFamily decodeG1Exp n)) ?_
-  rw [fullSufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true P setup hExp n]
-  simpa [Game.succProbability] using hε
-
-/-- Asymptotic `FullEUFCMA` refutation whenever `G₁` generator exponents are efficiently decodable.
--/
+/-- Asymptotic `FullEUFCMA` refutation whenever `G₁` generator exponents are efficiently decodable
+(which also rules out `FullSUFCMA` via `succProbability_fullEufCmaWordGame_le_sufCma`). -/
 theorem not_fullEufCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
@@ -829,20 +720,6 @@ theorem not_fullEufCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
   intro hFull
   have hneg := hFull _ (isPPT_fullZeroQueryDLogForger P.toPairingGroupFamily hExpPoly)
   simp only [fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true P setup hExp,
-    Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hneg
-  exact not_negligible_const (c := 1) one_ne_zero hneg
-
-/-- Asymptotic `FullSUFCMA` refutation whenever `G₁` generator exponents are efficiently decodable.
--/
-theorem not_fullSufCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
-    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
-      (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s) :
-    ¬ FullSUFCMA P setup := by
-  intro hFull
-  have hneg := hFull _ (isPPT_fullZeroQueryDLogForger P.toPairingGroupFamily hExpPoly)
-  simp only [fullSufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true P setup hExp,
     Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const (c := 1) one_ne_zero hneg
 

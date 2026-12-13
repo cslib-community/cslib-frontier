@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # Tests and nonvacuity witness for Weak and Full Boneh–Boyen concrete and asymptotic security
@@ -21,9 +23,11 @@ for `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`:
 
 * `inputReadingForger`, `inputReadingForger_isPPT`, and `qsdhAdversary_inputReadingForger_isPPT`:
   checked non-trivial input-reading `WeakForger.IsPPT` witness and `qsdhAdversary` reduction
-  efficiency instantiation (`#11067`).
-* `not_qsdhHard_const`: nonvacuity of `Cslib.Crypto.BonehBoyenSig.QSDHHard` against fixed group
-  descriptors.
+  efficiency instantiation (`#11067`), plus concrete input-reading witnesses for
+  `WithinQSDHControl`, `WithinWeakControlResources`, and `WithinFullControlResources`.
+* `not_qsdhHard_const` and concrete `primeDecodablePairing` / `primePairing` refutations: nonvacuity
+  against fixed group descriptors and `WithinQSDHControl` / `WithinWeakControlResources` /
+  `WithinFullControlResources` finite-control predicates via `0`-query exponent decoding.
 * Ordinary-import exposure checks for `PrimeOrderGroupFamily.polyMulLinear` and
   `PrimeOrderGroupFamily.evalPowers` (`#14393`).
 -/
@@ -163,62 +167,129 @@ private example (P : PairingGroupFamily) (deg : ℕ → ℕ) (A : WeakForger P) 
   simp only [qsdhAdversary, hcommit, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hlt,
     ↓reduceIte]
 
-/-! ### Concrete bounds, finite-control transfers, and 0-query refutations (`#4088`) -/
+/-! ### Concrete `Within*Control*` witnesses, `< 1` regime criteria, and refutations (`#4088`) -/
 
-private example : weakCmaConcreteSlack 2 < 1 :=
-  weakCmaConcreteSlack_lt_one le_rfl
+/-- Non-trivial input-reading `FullForger`: reads `(n, pk)`, queries the signing oracle once on
+`encNat (P.G₀.order pk.desc % (n + 1))`, and forms its candidate forgery from `(n, pk, raw)`. -/
+private def inputReadingFullForger (P : PairingGroupFamily) : FullForger P :=
+  fun n pk => do
+    let reply ← List.take (pk.g₀Word.length + 1) <$>
+      ProbOracleComp.query ((), encNat (P.G₀.order pk.desc % (n + 1)))
+    return (n + pk.uWord.length, ⟨reply, pk.vWord.length⟩)
 
-private example : fullCmaConcreteSlack 1 ((10 : ℝ≥0)⁻¹) 5 < 1 :=
-  fullCmaConcreteSlack_lt_one le_rfl (by decide) (by decide)
+private theorem inputReadingFullForger_isPPT (P : PairingGroupFamily) :
+    (inputReadingFullForger P).IsPPT := by
+  rw [FullForger.IsPPT]
+  realize_ppt [inputReadingFullForger]
 
-private example (P : PairingGroupFamily) (deg : ℕ → ℕ) (d : P.G₀.Desc) :
-    ¬ Game.SuccWithin (qsdhGame P deg (fun _ => PMF.pure d)) (fun _ (_ : Unit) _ => True)
-      (fun _ (_ : Unit) => ((P.G₀.order d + 1 : ℕ) : ℝ≥0)⁻¹) := by
-  refine not_qsdh_succWithin_of_guessGen P deg (fun _ => PMF.pure d) (n := 0) (r := ())
-    (fun _ _ => trivial) ?_
-  have hsum : (∑' d' : P.G₀.Desc, (PMF.pure d) d' * ((P.G₀.order d' : ℝ≥0∞)⁻¹)).toNNReal =
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-    simp [ENNReal.toNNReal_inv]
-  rw [hsum]
-  exact inv_strictAnti₀ (Nat.cast_pos.mpr (P.G₀.prime_order d).pos) (by norm_num)
+private theorem isQueryBounded_inputReadingFullForger (P : PairingGroupFamily) (n : ℕ)
+    (pk : FullPublicKeyWord P) :
+    (inputReadingFullForger P n pk).IsQueryBounded 1 := by
+  unfold inputReadingFullForger
+  refine OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (OracleComp.IsCostBounded.query (Sum.inr ((), encNat (P.G₀.order pk.desc % (n + 1)))))
 
-private example (P : PairingGroupFamily) (decodeG1Exp : P.G₀.Desc × List Bool → ℕ)
-    (n : ℕ) (pk : FullPublicKeyWord P) :
-    (fullZeroQueryDLogForger P decodeG1Exp n pk).IsQueryBounded 0 :=
-  isQueryBounded_fullZeroQueryDLogForger P decodeG1Exp n pk
+-- Concrete input-reading non-vacuity witnesses for `WithinQSDHControl`,
+-- `WithinWeakControlResources`, and `WithinFullControlResources`.
+private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) :
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinQSDHControl P.toPairingGroupFamily n B
+        (qsdhAdversary P.toPairingGroupFamily (fun n => n + 2)
+          (inputReadingForger P.toPairingGroupFamily))) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinWeakControlResources P.toPairingGroupFamily (fun n => n + 2) setup n B
+        (inputReadingForger P.toPairingGroupFamily)) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinFullControlResources P (fun _ => 1) setup n B
+        (inputReadingFullForger P.toPairingGroupFamily)) := by
+  obtain ⟨Bw, hBw, hw⟩ :=
+    exists_withinControlProfile_of_isPPTOn
+      (qsdhAdversary_inputReadingForger_isPPT P.toPairingGroupFamily)
+  obtain ⟨Bf, hBf, hf⟩ := exists_withinQSDHControl_fullTypeQSDHAdversary P
+    (ComputableInPolyTime.const 1) (inputReadingFullForger_isPPT P.toPairingGroupFamily)
+  refine ⟨⟨Bw, hBw, hw⟩, ⟨Bw, hBw, fun n => ⟨fun d _ res hres => ?_, hw n⟩⟩,
+    ⟨Bf, hBf, fun n => ⟨fun d _ pk =>
+      isQueryBounded_inputReadingFullForger P.toPairingGroupFamily n _, (hf n).1, (hf n).2⟩⟩⟩
+  simp only [inputReadingForger, ProbComp.eval_pure, PMF.support_pure] at hres
+  rcases Set.mem_singleton_iff.mp hres with rfl
+  simp
 
-private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    (decodeG1Exp : P.G₀.Desc × List Bool → ℕ)
-    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
-    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
-      (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (n : ℕ) :
-    ¬ Game.SuccWithin (weakCmaGame P setup) (fun _ (_ : Unit) _ => True)
-        (fun _ (_ : Unit) => (1 : ℝ≥0) / 2) ∧
-      ¬ Game.SuccWithin (fullEufCmaWordGame P setup)
-        (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) => (1 : ℝ≥0) / 2) ∧
-      ¬ Game.SuccWithin (fullSufCmaWordGame P setup)
-        (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) => (1 : ℝ≥0) / 2) :=
-  ⟨not_weakCma_succWithin_of_zeroQueryDLog P setup hExpPoly hExp (n := n) (r := ())
-      (fun _ _ => trivial) (by norm_num),
-    not_fullEufCma_succWithin_of_zeroQueryDLog P setup hExpPoly hExp (n := n) (r := ())
-      (fun _ _ _ => trivial) (by norm_num),
-    not_fullSufCma_succWithin_of_zeroQueryDLog P setup hExpPoly hExp (n := n) (r := ())
-      (fun _ _ _ => trivial) (by norm_num)⟩
+private example : weakCmaConcreteSlack 2 < 1 ∧ fullCmaConcreteSlack 1 ((10 : ℝ≥0)⁻¹) 5 < 1 :=
+  ⟨weakCmaConcreteSlack_lt_one le_rfl, fullCmaConcreteSlack_lt_one le_rfl (by decide) (by decide)⟩
 
-private example (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
-    (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-      (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
-    Game.SuccWithin (weakCmaGame P setup)
-        (WithinWeakControlResources P.toPairingGroupFamily deg setup)
-        (weakCmaConcreteError εQSDH) ∧
-      Game.SuccWithin (fullSufCmaWordGame P setup) (WithinFullControlResources P deg qₛ setup)
-        (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) ∧
-      Game.SuccWithin (fullEufCmaWordGame P setup) (WithinFullControlResources P deg qₛ setup)
-        (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) :=
-  ⟨weakCma_succWithin_of_control P deg setup hQSDH,
-    fullSufCma_succWithin_of_control P deg qₛ setup hQSDH,
-    fullEufCma_succWithin_of_control P deg qₛ setup hQSDH⟩
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups in
+private def primeDecodeG1Exp : PrimeDesc × List Bool → ℕ :=
+  fun p => ofBits p.2
+
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups in
+private theorem computableInPolyTime_primeDecodeG1Exp :
+    ComputableInPolyTime primeDecodeG1Exp (encProd encPrime encBits) encNat := by
+  unfold primeDecodeG1Exp
+  exact Decoder.nat.computableInPolyTime.comp (ComputableInPolyTime.snd encPrime encBits)
+
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups in
+private theorem primeDecodeG1Exp_spec (d : PrimeDesc)
+    (s : ZMod (primeDecodablePairing.G₀.order d)) :
+    (primeDecodeG1Exp (d, primeDecodablePairing.G₁.encode d
+        (s • primeDecodablePairing.G₁.generator d)) :
+      ZMod (primeDecodablePairing.G₀.order d)) = s := by
+  have : NeZero d.val := ⟨d.property.ne_zero⟩
+  simp only [primeDecodeG1Exp, primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+    primeDecodableFields, primeFields, PrimeOrderGroupFamily.self, smul_eq_mul, mul_one,
+    ofBits_bits, ZMod.natCast_zmod_val]
+
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups in
+-- Concrete finite-control refutations and asymptotic impossibility on `primeDecodablePairing`.
+private example (deg : ℕ → ℕ) (setup : ℕ → PMF PrimeDesc) :
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin (qsdhGame primeDecodablePairing.toPairingGroupFamily deg
+          (fun _ => PMF.pure d7))
+        (WithinQSDHControl primeDecodablePairing.toPairingGroupFamily)
+        (fun _ _ => (8 : ℝ≥0)⁻¹)) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin (weakCmaGame primeDecodablePairing setup)
+        (WithinWeakControlResources primeDecodablePairing.toPairingGroupFamily (fun _ => 0) setup)
+        (fun _ _ => (1 : ℝ≥0) / 2)) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin (fullEufCmaWordGame primeDecodablePairing setup)
+        (WithinFullControlResources primeDecodablePairing (fun _ => 0) setup)
+        (fun _ _ => (1 : ℝ≥0) / 2)) ∧
+    ¬ QSDHHard primeDecodablePairing.toPairingGroupFamily setup ∧
+    ¬ WeakCMA primeDecodablePairing setup ∧
+    ¬ FullEUFCMA primeDecodablePairing setup := by
+  obtain ⟨Bq, hBq, hq⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_qsdhGuessGen primeDecodablePairing.toPairingGroupFamily)
+  obtain ⟨Bw, hBw, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_qsdhAdversary primeDecodablePairing.toPairingGroupFamily (ComputableInPolyTime.const 0)
+      (isPPT_weakZeroQueryDLogForger primeDecodablePairing.toPairingGroupFamily
+        computableInPolyTime_primeDecodeG1Exp))
+  obtain ⟨Bf, hBf, hf⟩ := exists_withinQSDHControl_fullTypeQSDHAdversary primeDecodablePairing
+    (ComputableInPolyTime.const 0)
+    (isPPT_fullZeroQueryDLogForger primeDecodablePairing.toPairingGroupFamily
+      computableInPolyTime_primeDecodeG1Exp)
+  refine ⟨⟨Bq, hBq, ?_⟩, ⟨Bw, hBw, ?_⟩, ⟨Bf, hBf, ?_⟩,
+    not_qsdhHard_of_zeroQueryDLog primeDecodablePairing.toPairingGroupFamily setup
+      computableInPolyTime_primeDecodeG1Exp primeDecodeG1Exp_spec,
+    not_weakCma_of_zeroQueryDLog primeDecodablePairing setup
+      computableInPolyTime_primeDecodeG1Exp primeDecodeG1Exp_spec,
+    not_fullEufCma_of_zeroQueryDLog primeDecodablePairing setup
+      computableInPolyTime_primeDecodeG1Exp primeDecodeG1Exp_spec⟩
+  · refine not_qsdh_succWithin_of_guessGen primeDecodablePairing.toPairingGroupFamily deg
+      (fun _ => PMF.pure d7) (n := 0) (r := Bq) (hq 0) ?_
+    have hsum : (∑' d' : PrimeDesc, (PMF.pure d7) d' *
+        ((primeDecodablePairing.G₀.order d' : ℝ≥0∞)⁻¹)).toNNReal = (7 : ℝ≥0)⁻¹ := by
+      simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, d7]
+    rw [hsum]
+    norm_num
+  · refine not_weakCma_succWithin_of_zeroQueryDLog primeDecodablePairing setup
+      primeDecodeG1Exp_spec (n := 0) (r := Bw) ⟨fun d _ res hres => ?_, hw 0⟩ (by norm_num)
+    simp only [weakZeroQueryDLogForger, ProbComp.eval_pure, PMF.support_pure] at hres
+    rcases Set.mem_singleton_iff.mp hres with rfl
+    simp
+  · refine not_fullEufCma_succWithin_of_zeroQueryDLog primeDecodablePairing setup
+      primeDecodeG1Exp_spec (n := 0) (r := Bf) ⟨fun d _ pk =>
+        isQueryBounded_fullZeroQueryDLogForger primeDecodablePairing.toPairingGroupFamily
+          primeDecodeG1Exp 0 _, (hf 0).1, (hf 0).2⟩ (by norm_num)
 
 end CslibFrontierTests.Crypto.BonehBoyenSigSecurity
