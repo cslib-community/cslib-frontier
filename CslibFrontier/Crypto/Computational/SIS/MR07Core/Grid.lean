@@ -264,46 +264,17 @@ theorem mem_dual_intLattice_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠
     (x : EuclideanSpace ℝ (Fin n)) :
     x ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B) ↔
       ∃ c : Fin n → ℤ, WithLp.ofLp x = (matR B)⁻¹ᵀ *ᵥ fun j => (c j : ℝ) := by
-  have hmul : (matR B)ᵀ * (matR B)⁻¹ᵀ = 1 := by
-    rw [← Matrix.transpose_mul, matR_inv_mul hB, Matrix.transpose_one]
-  have hmul' : (matR B)⁻¹ᵀ * (matR B)ᵀ = 1 := by
-    rw [← Matrix.transpose_mul, matR_mul_inv hB, Matrix.transpose_one]
-  have hinner_col : ∀ j : Fin n,
-      inner ℝ x (intCol B j) = ((matR B)ᵀ *ᵥ WithLp.ofLp x) j := fun j => by
-    simp only [intCol, matR, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct,
-      Matrix.mulVec, Matrix.transpose_apply, Matrix.map_apply]
-  constructor
-  · intro hx
-    have hcoord : ∀ j : Fin n, ∃ k : ℤ, ((matR B)ᵀ *ᵥ WithLp.ofLp x) j = (k : ℝ) := fun j => by
-      obtain ⟨k, hk⟩ := Submodule.mem_one.mp (hx (intCol B j) (Submodule.subset_span ⟨j, rfl⟩))
-      refine ⟨k, ?_⟩
-      rw [← hinner_col j]
-      simpa only [innerₗ_apply_apply, algebraMap_int_eq, eq_intCast] using hk.symm
-    choose c hc using hcoord
-    refine ⟨c, ?_⟩
-    have hvec : (matR B)ᵀ *ᵥ WithLp.ofLp x = fun j => (c j : ℝ) := funext hc
-    rw [← hvec, Matrix.mulVec_mulVec, hmul', Matrix.one_mulVec]
-  · rintro ⟨c, hx⟩
-    rw [LinearMap.BilinForm.mem_dualSubmodule]
-    intro y hy
-    obtain ⟨k, rfl⟩ := (mem_intLattice_iff B y).mp hy
-    rw [Submodule.mem_one]
-    refine ⟨∑ j : Fin n, k j * c j, ?_⟩
-    have htrans : (matR B)ᵀ *ᵥ WithLp.ofLp x = fun j => (c j : ℝ) := by
-      rw [hx, Matrix.mulVec_mulVec, hmul, Matrix.one_mulVec]
-    have hsum : inner ℝ x (toVecℤ (B *ᵥ k)) = ∑ j : Fin n, (k j : ℝ) * (c j : ℝ) := by
-      calc
-        inner ℝ x (toVecℤ (B *ᵥ k))
-          = WithLp.ofLp x ⬝ᵥ (matR B *ᵥ fun j => (k j : ℝ)) := by
-            rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm,
-              ofLp_toVecℤ_mulVec]
-        _ = ((matR B)ᵀ *ᵥ WithLp.ofLp x) ⬝ᵥ (fun j => (k j : ℝ)) := by
-            rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose]
-        _ = ∑ j : Fin n, (k j : ℝ) * (c j : ℝ) := by
-            rw [htrans, dotProduct_comm]
-            rfl
-    simpa only [innerₗ_apply_apply, algebraMap_int_eq, eq_intCast, Int.cast_sum,
-      Int.cast_mul] using hsum.symm
+  rw [show intLattice B =
+        Submodule.span ℤ (Set.range fun j : Fin n => WithLp.toLp 2 fun i => matR B i j) from rfl,
+    ZLattice.dualSubmodule_span_matrix_cols (B := matR B) (isUnit_matR_det hB).ne_zero,
+    Submodule.mem_span_range_iff_exists_fun]
+  refine exists_congr fun c => ?_
+  have hsum : WithLp.toLp 2 ((matR B)⁻¹ᵀ *ᵥ fun j => (c j : ℝ)) =
+      ∑ j : Fin n, c j • WithLp.toLp 2 fun i => (matR B)⁻¹ᵀ i j := by
+    ext i
+    simp [Matrix.mulVec, dotProduct, mul_comm]
+  rw [← hsum, eq_comm]
+  exact ⟨congrArg WithLp.ofLp, fun h => by ext i; exact congrFun h i⟩
 
 /-- Characterization of membership in `gridLattice n q`. -/
 theorem mem_gridLattice_iff {q : ℕ} (x : EuclideanSpace ℝ (Fin n)) :

@@ -28,7 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.OfFnGetD
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurStable
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
@@ -234,8 +234,8 @@ theorem qAdicLift_exact {q K : ℕ} (hq : 0 < q) {M : Matrix (Fin n) (Fin n) ℝ
   exact qAdicLiftCoords_reconstruct c₀ s horacle j
 
 /-- Primal-lattice specialization of the finite-round step `qAdicLift_exact` for `intLattice B`:
-recovers exact integer basis coordinates `c₀` and the exact closest vector
-`WithLp.toLp 2 (matR B *ᵥ cHat) = toVecℤ (B *ᵥ c₀) ∈ intLattice B`. -/
+recovers the integer basis coordinates `cHat = c₀` and the lattice vector
+`WithLp.toLp 2 (matR B *ᵥ fun j => (cHat j : ℝ)) = toVecℤ (B *ᵥ c₀) ∈ intLattice B`. -/
 theorem qAdicLift_exact_primal {q K : ℕ} (hq : 0 < q) {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (c₀ : Fin n → ℤ) (e₀ : Fin n → ℝ) (s : ℕ → Fin n → ℤ)
     (horacle : ∀ i < K, ∀ j : Fin n,
@@ -258,9 +258,9 @@ theorem qAdicLift_exact_primal {q K : ℕ} (hq : 0 < q) {B : Matrix (Fin n) (Fin
     exact (mem_intLattice_iff B _).mpr ⟨c₀, rfl⟩
 
 /-- Dual-lattice specialization of the finite-round step `qAdicLift_exact` for `(intLattice B)*`:
-using dual basis `M = (matR B)⁻¹ᵀ` (whose inverse is `M⁻¹ = (matR B)ᵀ`), recovers exact dual
-coordinates `c₀` and the exact closest dual lattice vector
-`WithLp.toLp 2 ((matR B)⁻¹ᵀ *ᵥ cHat) ∈ (intLattice B)*`. -/
+using dual basis `M = (matR B)⁻¹ᵀ` (whose inverse is `M⁻¹ = (matR B)ᵀ`), recovers the dual
+coordinates `cHat = c₀` and shows the reconstructed dual lattice vector
+`WithLp.toLp 2 ((matR B)⁻¹ᵀ *ᵥ fun j => (cHat j : ℝ)) ∈ (intLattice B)*`. -/
 theorem qAdicLift_exact_dual {q K : ℕ} (hq : 0 < q) {B : Matrix (Fin n) (Fin n) ℤ}
     (hB : B.det ≠ 0) (c₀ : Fin n → ℤ) (e₀ : Fin n → ℝ) (s : ℕ → Fin n → ℤ)
     (horacle : ∀ i < K, ∀ j : Fin n,
@@ -662,7 +662,8 @@ private theorem qAdicLiftFinish_eq_of_good {q K : ℕ} (hq : 0 < q)
     apply round_rat_eq_of_cast_abs_sub_lt_half
     have hmulR : (((ratSolve ⟨RowTable.ofMatrix M, st.target⟩).solution.getD []).getD j.val 0 : ℝ) =
         ((M.map (Rat.cast : ℚ → ℝ))⁻¹ *ᵥ fun r => (st.target.getD r.val 0 : ℝ)) j := by
-      rw [ratSolve_ofMatrix_eq_inv_mulVec M hM st.target j, ← hMinv]
+      rw [ratSolve_ofMatrix_eq_inv_mulVec M hM st.target, Option.getD_some,
+        List.getD_eq_getElem _ _ (by simp), List.getElem_ofFn, ← hMinv]
       simp [Matrix.mulVec, dotProduct]
     have ht_fun : (fun r : Fin n => (st.target.getD r.val 0 : ℝ)) =
         M.map (Rat.cast : ℚ → ℝ) *ᵥ (fun i => (cK i : ℝ)) + ((q : ℝ) ^ K)⁻¹ • e₀ :=
