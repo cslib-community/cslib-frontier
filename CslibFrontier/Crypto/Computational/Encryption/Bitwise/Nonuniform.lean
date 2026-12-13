@@ -24,16 +24,12 @@ single-bit `NonuniformINDCPA` through the coordinate hybrid reduction `bitwiseTo
 (`advantage_bitwiseEncrypt_eq`) to multi-bit `NonuniformINDCPAOn` and `NonuniformWordINDCPA`.
 
 Because the reduction may carry the length bound `maxLen n` in unary inside its advice word
-alongside the adversary's own advice, the bounded-word hybrid steps
-(`NonuniformINDCPA.nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt` and
-`NonuniformINDCPA.nonuniformINDCPAOn_bitwiseEncrypt`) require only `PolynomiallyBounded maxLen`
-(no computability assumption on `maxLen`).
+alongside the adversary's own advice, the bounded-word hybrid step
+`NonuniformINDCPA.nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt` requires only
+`PolynomiallyBounded maxLen` (no computability assumption on `maxLen`).
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.NonuniformINDCPA.nonuniformINDCPAOn_bitwiseEncrypt`: bounded-length
-  nonuniform bitwise hybrid step for any polynomial-time admissibility predicate and
-  `PolynomiallyBounded` length cap `maxLen`.
 * `Cslib.Crypto.Encryption.NonuniformINDCPA.nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt`:
   nonuniform bitwise hybrid step for `validBoundedWords maxLen` with any `PolynomiallyBounded`
   (not necessarily computable) length cap `maxLen`.
@@ -142,77 +138,7 @@ private theorem withAdvice_advisedBitwiseToSingle
   rw [h1, h2] at hchoose hguess
   exact congrArg₂ AdversaryOf.mk hchoose hguess
 
-private theorem polynomiallyBounded_dyadicSize {maxLen : ℕ → ℕ}
-    (hmax : PolynomiallyBounded maxLen) :
-    PolynomiallyBounded (fun n => dyadicSize (maxLen n)) :=
-  ((PolynomiallyBounded.const 2).mul (hmax.add (.const 1))).mono_of_le fun n =>
-    dyadicSize_le (maxLen n)
-
-private theorem nonuniformINDCPAOn_bitwiseEncrypt_of_ctx
-    {validCtx : ℕ → List Bool → List Bool → List Bool → List Bool → Bool}
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen : ℕ → ℕ}
-    (hvalidCtx : ComputableInPolyTime (fun ⟨⟨n, a⟩, pk, m₀, m₁⟩ => validCtx n a pk m₀ m₁)
-      (encProd (encProd encUnary encBits) (encProd encBits (encProd encBits encBits))) encBool)
-    (hvalidEq : ∀ advice n, validCtx n (bitwiseHybridAdvice maxLen advice n) = valid n)
-    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
-    (hmax : PolynomiallyBounded maxLen)
-    (hlen : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ m₀ m₁,
-      valid n keys.1 m₀ m₁ = true → m₀.length = m₁.length ∧ m₀.length ≤ maxLen n)
-    (h : NonuniformINDCPA keyGen encrypt) :
-    NonuniformINDCPAOn valid encBits keyGen (bitwiseEncrypt encrypt) := by
-  intro advice hadvice adversary hadversary
-  let maxLenCtx : ℕ → List Bool → ℕ := fun _ a => (undelimit a).length
-  have hmaxCtx : ComputableInPolyTime (fun ⟨n, a⟩ => maxLenCtx n a)
-      (encProd encUnary encBits) encUnary := by
-    dsimp only [maxLenCtx]
-    realize_ppt
-  have hmEq (n : ℕ) : maxLenCtx n (bitwiseHybridAdvice maxLen advice n) = maxLen n := by
-    simp [maxLenCtx, bitwiseHybridAdvice]
-  have hsingle := h (bitwiseHybridAdvice maxLen advice)
-    (polynomiallyBounded_bitwiseHybridAdvice hmax hadvice)
-    (advisedBitwiseToSingle validCtx encrypt maxLenCtx adversary)
-    (isPPT_advisedBitwiseToSingle hvalidCtx hencrypt hmaxCtx hadversary)
-  change Negligible (fun n => advantage (game keyGen encrypt
-    ((advisedBitwiseToSingle validCtx encrypt maxLenCtx adversary).withAdvice
-      (bitwiseHybridAdvice maxLen advice))) n) at hsingle
-  rw [withAdvice_advisedBitwiseToSingle validCtx valid encrypt maxLenCtx maxLen advice adversary
-    (hvalidEq advice) hmEq] at hsingle
-  have hdyadic : PolynomiallyBounded (fun n => dyadicSize (maxLen n)) :=
-    polynomiallyBounded_dyadicSize hmax
-  negligible using fun n =>
-    (advantage_bitwiseEncrypt_eq valid keyGen encrypt maxLen (adversary.withAdvice advice) n
-      (hlen n)).le
-
 /-! ### Asymptotic nonuniform 1-bit-to-multi-bit chosen-plaintext security -/
-
-/-- Bounded-length nonuniform bitwise hybrid step: for any polynomial-time admissibility predicate
-`valid` and polynomially bounded (not necessarily computable) length schedule `maxLen` such that
-admissible pairs on supported keys have equal lengths at most `maxLen n`, single-bit
-`NonuniformINDCPA keyGen encrypt` and strict-PPT `encrypt` imply
-`NonuniformINDCPAOn valid encBits keyGen (bitwiseEncrypt encrypt)`. -/
-theorem NonuniformINDCPA.nonuniformINDCPAOn_bitwiseEncrypt
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen : ℕ → ℕ}
-    (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
-      (encChallengePairInput encBits) encBool)
-    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
-    (hmax : PolynomiallyBounded maxLen)
-    (hlen : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ m₀ m₁,
-      valid n keys.1 m₀ m₁ = true → m₀.length = m₁.length ∧ m₀.length ≤ maxLen n)
-    (h : NonuniformINDCPA keyGen encrypt) :
-    NonuniformINDCPAOn valid encBits keyGen (bitwiseEncrypt encrypt) :=
-  nonuniformINDCPAOn_bitwiseEncrypt_of_ctx
-    (validCtx := fun n _ pk m₀ m₁ => valid n pk m₀ m₁)
-    (by
-      have _ := hvalid
-      unfold encChallengePairInput at hvalid
-      realize_ppt)
-    (fun _ _ => rfl) hencrypt hmax hlen h
 
 /-- Length-bounded nonuniform bitwise hybrid step for `validBoundedWords maxLen`: for any
 `PolynomiallyBounded` length cap `maxLen` (computable or not), single-bit
@@ -225,18 +151,41 @@ theorem NonuniformINDCPA.nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
     (hmax : PolynomiallyBounded maxLen)
     (h : NonuniformINDCPA keyGen encrypt) :
-    NonuniformINDCPAOn (validBoundedWords maxLen) encBits keyGen (bitwiseEncrypt encrypt) :=
-  nonuniformINDCPAOn_bitwiseEncrypt_of_ctx
-    (validCtx := fun _ a _ m₀ m₁ =>
-      (m₀.length == m₁.length) && decide (m₀.length ≤ (undelimit a).length))
-    (by realize_ppt)
-    (fun advice n => by
-      funext _ m₀ m₁
-      simp [validBoundedWords, bitwiseHybridAdvice])
-    hencrypt hmax
-    (fun _ _ _ _ _ hv => by
-      simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hv)
-    h
+    NonuniformINDCPAOn (validBoundedWords maxLen) encBits keyGen (bitwiseEncrypt encrypt) := by
+  intro advice hadvice adversary hadversary
+  let validCtx : ℕ → List Bool → List Bool → List Bool → List Bool → Bool :=
+    fun _ a _ m₀ m₁ => (m₀.length == m₁.length) && decide (m₀.length ≤ (undelimit a).length)
+  let maxLenCtx : ℕ → List Bool → ℕ := fun _ a => (undelimit a).length
+  have hvalidCtx : ComputableInPolyTime (fun ⟨⟨n, a⟩, pk, m₀, m₁⟩ => validCtx n a pk m₀ m₁)
+      (encProd (encProd encUnary encBits) (encProd encBits (encProd encBits encBits))) encBool := by
+    dsimp only [validCtx]
+    realize_ppt
+  have hmaxCtx : ComputableInPolyTime (fun ⟨n, a⟩ => maxLenCtx n a)
+      (encProd encUnary encBits) encUnary := by
+    dsimp only [maxLenCtx]
+    realize_ppt
+  have hvEq (n : ℕ) :
+      validCtx n (bitwiseHybridAdvice maxLen advice n) = validBoundedWords maxLen n := by
+    funext _ m₀ m₁
+    simp [validCtx, validBoundedWords, bitwiseHybridAdvice]
+  have hmEq (n : ℕ) : maxLenCtx n (bitwiseHybridAdvice maxLen advice n) = maxLen n := by
+    simp [maxLenCtx, bitwiseHybridAdvice]
+  have hsingle := h (bitwiseHybridAdvice maxLen advice)
+    (polynomiallyBounded_bitwiseHybridAdvice hmax hadvice)
+    (advisedBitwiseToSingle validCtx encrypt maxLenCtx adversary)
+    (isPPT_advisedBitwiseToSingle hvalidCtx hencrypt hmaxCtx hadversary)
+  change Negligible (fun n => advantage (game keyGen encrypt
+    ((advisedBitwiseToSingle validCtx encrypt maxLenCtx adversary).withAdvice
+      (bitwiseHybridAdvice maxLen advice))) n) at hsingle
+  rw [withAdvice_advisedBitwiseToSingle validCtx (validBoundedWords maxLen) encrypt maxLenCtx
+    maxLen advice adversary hvEq hmEq] at hsingle
+  have hdyadic : PolynomiallyBounded (fun n => dyadicSize (maxLen n)) :=
+    dyadicSize_polynomiallyBounded.comp hmax
+  negligible using fun n =>
+    (advantage_bitwiseEncrypt_eq (validBoundedWords maxLen) keyGen encrypt maxLen
+      (adversary.withAdvice advice) n fun _ _ _ _ hv => by
+        simpa only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+          using hv).le
 
 /-- For any word encryption `encWord` and key generator `keyGen` whose supported public keys have
 polynomially bounded bit-length `pkBound n`, nonuniform chosen-plaintext security on
@@ -296,9 +245,7 @@ theorem NonuniformINDCPA.nonuniformWordINDCPA_bitwiseEncrypt_of_publicKey_length
     (h : NonuniformINDCPA keyGen encrypt) :
     NonuniformWordINDCPA keyGen (bitwiseEncrypt encrypt) :=
   nonuniformWordINDCPA_of_nonuniformINDCPAOn_validBoundedWords hpkBound hpkLen fun _ hmax =>
-    h.nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt hencrypt
-      (PolyBounded.polynomiallyBounded (by simpa [encUnary_apply] using hmax.polyBounded_length :
-        PolyBounded (fun n : ℕ => n) _))
+    h.nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt hencrypt hmax.polynomiallyBounded
 
 /-- Nonuniform bitwise hybrid step for strict-PPT key generation: when `keyGen` and `encrypt` are
 uniform strict PPT, single-bit `NonuniformINDCPA keyGen encrypt` implies
@@ -310,11 +257,9 @@ theorem NonuniformINDCPA.nonuniformWordINDCPA_bitwiseEncrypt
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
     (h : NonuniformINDCPA keyGen encrypt) :
     NonuniformWordINDCPA keyGen (bitwiseEncrypt encrypt) := by
-  obtain ⟨c, d, hlen⟩ := hkeyGen.length_le
-  refine h.nonuniformWordINDCPA_bitwiseEncrypt_of_publicKey_length_le
-    (pkBound := fun n => c * (n + 1) ^ d) (by fun_prop) (fun n keys hkeys => ?_) hencrypt
-  have h1 : keys.1.length ≤ (encProd encBits encBits keys).length := by enc_len
-  exact h1.trans (by simpa [encUnary_apply] using hlen n keys hkeys)
+  obtain ⟨c, d, hcap, hbound⟩ := exists_keyLength_bound hkeyGen
+  exact h.nonuniformWordINDCPA_bitwiseEncrypt_of_publicKey_length_le hcap.polynomiallyBounded
+    (fun n keys hkeys => (Nat.le_add_right _ _).trans (hbound n keys hkeys)) hencrypt
 
 /- A constant single-bit ciphertext is nonuniformly `INDCPA`, and hence its bitwise encryption is
 `NonuniformWordINDCPA`. -/
