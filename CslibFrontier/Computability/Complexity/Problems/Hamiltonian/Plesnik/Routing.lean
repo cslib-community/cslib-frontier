@@ -411,6 +411,11 @@ inductive ColumnPiece (A : Type*) where
   | .straight lane => [lane]
   | .crossing lower upper => [lower, upper]
 
+/-- The lane order on exit from a piece. -/
+@[expose] def ColumnPiece.after : ColumnPiece A → List A
+  | .straight lane => [lane]
+  | .crossing lower upper => [upper, lower]
+
 /-- Partition a column into straight lanes and the indicated pairs of crossing lanes. -/
 @[expose] def columnPieces : List Nat → List A → List (ColumnPiece A)
   | 0 :: ks, a :: b :: tail =>
@@ -431,5 +436,100 @@ theorem columnPieces_before (ks : List Nat) (xs : List A) :
       List.nil_append, columnPieces_before _ tail]
   | [], _ | 0 :: _, [] | 0 :: _, [_] | (_ + 1) :: _, [] =>
     simp [columnPieces, ColumnPiece.before, List.flatMap_map]
+
+private theorem offsets {ks : List Nat} {b n : Nat}
+    (hfit : ∀ k ∈ ks, k + 1 < n)
+    (hpair : ks.Pairwise (fun k l => k + 1 < l))
+    (hmin : ∀ k ∈ ks, b ≤ k) :
+    (∀ k ∈ ks.map (· - b), k + 1 < n - b) ∧
+      (ks.map (· - b)).Pairwise (fun k l => k + 1 < l) := by
+  constructor
+  · intro k hk
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hk
+    have h₁ := hfit j hj
+    have h₂ := hmin j hj
+    omega
+  · rw [List.pairwise_map, List.pairwise_iff_getElem]
+    intro i j hi hj hij
+    have h := (List.pairwise_iff_getElem.mp hpair) i j hi hj hij
+    have h₁ := hmin _ (List.getElem_mem hi)
+    have h₂ := hmin _ (List.getElem_mem hj)
+    omega
+
+private theorem route_keep_offset (ks : List Nat) (a : A) (xs : List A)
+    (hmin : ∀ k ∈ ks, 1 ≤ k) :
+    route ks (a :: xs) = a :: route (ks.map (· - 1)) xs := by
+  have heq : (ks.map (· - 1)).map (· + 1) = ks := by
+    rw [List.map_map]
+    conv_rhs => rw [← List.map_id ks]
+    apply List.map_congr_left
+    intro k hk
+    have h := hmin k hk
+    change k - 1 + 1 = k
+    omega
+  rw [← route_keep, heq]
+
+/-- For a layer of disjoint in-range swaps, reading the pieces' exits implements the layer. -/
+theorem columnPieces_after (ks : List Nat) (xs : List A)
+    (hf : ∀ k ∈ ks, k + 1 < xs.length)
+    (hd : ks.Pairwise (fun k l => k + 1 < l)) :
+    (columnPieces ks xs).flatMap ColumnPiece.after = route ks xs := by
+  match ks, xs with
+  | [], xs => simp [columnPieces, ColumnPiece.after, List.flatMap_map, route]
+  | k :: ks, [] =>
+    have := hf k (by simp)
+    simp at this
+  | 0 :: ks, [a] =>
+    have := hf 0 (by simp)
+    simp at this
+  | 0 :: ks, a :: b :: tail =>
+    have hmin (k : Nat) (hk : k ∈ ks) : 2 ≤ k := (List.pairwise_cons.mp hd).1 k hk
+    obtain ⟨hf', hd'⟩ :=
+      offsets (fun k hk => hf k (List.mem_cons_of_mem _ hk)) (List.pairwise_cons.mp hd).2 hmin
+    have h₁ : ∀ k ∈ ks, 1 ≤ k := fun k hk => Nat.le_trans (by decide) (hmin k hk)
+    have h₂ : ∀ k ∈ ks.map (· - 1), 1 ≤ k := by
+      intro k hk
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hk
+      have := hmin j hj
+      omega
+    have hoffset : ((ks.map (· - 1)).map (· - 1)) = ks.map (· - 2) := by
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro k _
+      change k - 1 - 1 = k - 2
+      omega
+    change (columnPieces (0 :: ks) (a :: b :: tail)).flatMap ColumnPiece.after =
+      route ks (b :: a :: tail)
+    rw [route_keep_offset _ _ _ h₁, route_keep_offset _ _ _ h₂, hoffset]
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
+      List.nil_append, columnPieces_after _ tail (by simpa using hf') hd']
+  | (k + 1) :: ks, a :: tail =>
+    have hmin (j : Nat) (hj : j ∈ ks) : 1 ≤ j := by
+      have := (List.pairwise_cons.mp hd).1 j hj
+      omega
+    obtain ⟨hf', hd'⟩ :=
+      offsets (fun j hj => hf j (List.mem_cons_of_mem _ hj)) (List.pairwise_cons.mp hd).2 hmin
+    have h₁ : ∀ j ∈ k :: ks.map (· - 1), j + 1 < tail.length := by
+      intro j hj
+      rcases List.mem_cons.mp hj with h | hj
+      · subst j
+        have := hf (k + 1) (by simp)
+        simp only [List.length_cons] at this
+        omega
+      · simpa using hf' j hj
+    have h₂ : (k :: ks.map (· - 1)).Pairwise (fun j l => j + 1 < l) := by
+      refine List.pairwise_cons.mpr ⟨?_, hd'⟩
+      intro j hj
+      obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hj
+      have := (List.pairwise_cons.mp hd).1 l hl
+      omega
+    have h₃ : ∀ j ∈ (k + 1) :: ks, 1 ≤ j := by
+      intro j hj
+      rcases List.mem_cons.mp hj with rfl | hj
+      · omega
+      · exact hmin j hj
+    rw [route_keep_offset _ _ _ h₃]
+    simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
+      List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail h₁ h₂]
 
 end Cslib.Complexity.Plesnik.Layout

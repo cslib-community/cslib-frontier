@@ -3690,6 +3690,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Restrict
 public import CslibFrontier.GameTheory.Polymatrix.Correlation
 public import CslibFrontier.Foundations.Analysis.Fourier.FiniteAbelian
 public import CslibFrontier.Logics.Propositional.CSP.Boolean.FiniteSignature
+public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Translate
 public import CslibFrontier.Computability.WordRAM.Turing.ListOutput
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
@@ -12075,6 +12076,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayo
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.ProductBounds
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RelayGeometry
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThresholdWeight
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability
