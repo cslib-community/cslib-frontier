@@ -353,15 +353,21 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
         ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_pure]
       uc_norm [μ]
 
+/-- Exact dummy-adversary realization of `fHCom2 cap` from `fHCom 0 cap` and `fHCom 1 cap` with
+simulator call budget `1` and error `0`. -/
+theorem emulatesDummyWithin_hCom2_of_fHCom (cap : ℕ → ℕ) :
+    EmulatesDummyWithin (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol)
+      (fHCom2 cap).toProtocol 1 (fun _ _ => 0) :=
+  ⟨hCom2Sim, hCom2Sim_polyBounded, fun C Z _ _ κ z => by
+    unfold advantage
+    rw [eval_exec_hCom2_dummy_eq cap C Z κ z, Game.advantage_self]⟩
+
 /-- Concrete exact `0`-error UC realization of `fHCom2 cap` from two directional `fHCom` sessions
 via `hCom2Hybrid`. -/
 theorem realizesWithin_hCom2_of_fHCom (cap : ℕ → ℕ) :
     RealizesWithin (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol) (fHCom2 cap)
       (compSimPoly 1) (fun _ _ _ => 0) :=
-  EmulatesDummyWithin.emulatesWithin
-    ⟨hCom2Sim, hCom2Sim_polyBounded, fun C Z _ _ κ z => by
-      unfold advantage
-      rw [eval_exec_hCom2_dummy_eq cap C Z κ z, Game.advantage_self]⟩
+  (emulatesDummyWithin_hCom2_of_fHCom cap).emulatesWithin
 
 /-- Unconditional asymptotic UC realization of `fHCom2 cap` from two directional `fHCom`
 sessions. -/

@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.Concrete
 import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
 import Mathlib.Tactic.NormNum
 
@@ -24,6 +25,10 @@ threshold protocols `netThreshProto 2` and `netThreshProto 12` (scaling factor `
 * `zero_query_boundary`: an environment that only samples a private coin has advantage `0`
   between `netThreshProto 0` and `netThreshProto 5`, which `probeSimEnv` separates with
   advantage `1`.
+* `hCom_empty_univ_zero_errors`, `hCom_nonvacuous_regime`, `hComAnd_soundness_sharpness`:
+  checked corruption-pattern `0`-error checks, `< 1` non-vacuous `hCom0HonestEnv` regime
+  (`κ = 80, qA = 4, qZ = 340`), and `κ = 0`, `C = {0}` `advantage = 1` sharpness checks for
+  `OTHomomorphicCommitment.Concrete`.
 
 All declarations are `private`.
 -/
@@ -104,5 +109,58 @@ private theorem zero_query_boundary :
       (ProbOracleComp.IsQueryBounded.sample _),
     advantage_netThreshProto_eq_one (Nat.le_refl 0) (by norm_num : 0 < 5) idleAdv 0
       (idleAdv_isBounded 0 ∅) []⟩
+
+private theorem hCom_empty_univ_zero_errors (cap : ℕ → ℕ) (κ qZ : ℕ) :
+    hComFixedLenError 0 ∅ κ = 0 ∧
+      hComFixedLenError 0 Finset.univ κ = 0 ∧
+      hComFotError 0 ∅ κ qZ = 0 ∧
+      hComFotError 0 Finset.univ κ qZ = 0 ∧
+      hCom2FixedLenError ∅ κ = 0 ∧
+      hCom2FixedLenError Finset.univ κ = 0 ∧
+      hCom2FotError cap ∅ κ qZ = 0 ∧
+      hCom2FotError cap Finset.univ κ qZ = 0 ∧
+      hComAndFotError cap ∅ κ qZ = hComAndError cap κ :=
+  ⟨hComFixedLenError_eq_zero_empty 0 κ,
+    hComFixedLenError_eq_zero_univ 0 κ,
+    by simp [hComFotError, show (∅ : Finset (Fin 2)) ≠ {0} by decide,
+      show (∅ : Finset (Fin 2)) ≠ {1} by decide],
+    by simp [hComFotError, show (Finset.univ : Finset (Fin 2)) ≠ {0} by decide,
+      show (Finset.univ : Finset (Fin 2)) ≠ {1} by decide],
+    hCom2FixedLenError_eq_zero_empty κ,
+    hCom2FixedLenError_eq_zero_univ κ,
+    hCom2FotError_eq_zero_empty cap κ qZ,
+    hCom2FotError_eq_zero_univ cap κ qZ,
+    hComAndFotError_eq_empty cap κ qZ⟩
+
+private theorem hCom_nonvacuous_regime :
+    let cap : ℕ → ℕ := fun κ => κ + 4
+    ucWithinCalls 80 340 ⟨∅, hCom0HonestEnv 0 1 true false, []⟩ ∧
+      (exec (hComProtocol0 cap) (dummyAdversary 2 _ _) ∅
+        (hCom0HonestEnv 0 1 true false) 80 []).eval = PMF.pure true ∧
+      hComFixedLenError 0 {0} 80 < 1 ∧
+      hComAndFotError cap {0} 80 (ucAbsorbBound 340 4) < 1 :=
+  hCom0HonestEnv_nonvacuous_regime
+
+private theorem hComAnd_soundness_sharpness
+    (S : ExecAdversary 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
+      (RoutedNetQ 2 HComAndInput ComAndFullNetQ) (RoutedNetR HComAndOutput ComAndFullNetR))
+    (z : List Bool) :
+    advantage (comAndProtocol (fun _ => 3)) (fHComAnd (fun _ => 3)).toProtocol
+        (dummyAdversary 2 _ _) S {0} comAndCheatEnv 0 z = 1 ∧
+      ¬ Game.IndistinguishableWithin (ucDummyGame (comAndProtocol (fun _ => 3)))
+        (ucGame (fHComAnd (fun _ => 3)).toProtocol S) ucWithinCalls
+        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Computational.ConcreteEmulates
+        (ucCallProfile 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR
+          (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
+          (RoutedNetR HComAndOutput ComAndFullNetR) (fun _ => 1))
+        (ucCallProfile 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
+          (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
+          (RoutedNetR HComAndOutput ComAndFullNetR) (fun _ => 1))
+        (comAndProtocol (fun _ => 3)) (fHComAnd (fun _ => 3)).toProtocol
+        (fun _ qZ => qZ) (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨advantage_comAndCheatEnv_eq_one S z,
+    not_indistinguishableWithin_comAndCheatEnv S (le_refl 18) (by norm_num),
+    not_concreteEmulates_comAndCheatEnv (le_refl 18) (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcEmulation
