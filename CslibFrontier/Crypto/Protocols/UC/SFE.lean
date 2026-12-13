@@ -389,13 +389,14 @@ theorem SFEState.monotone_of_mem_support_execMachine {n : ℕ} {In Out AdvQ AdvR
       AdvQ AdvR)
     (κ : ℕ) (C : Finset (Fin n)) (prog : ProbOracleComp (execSpec n (SFEInput In) (SFEOutput Out)
       AdvQ AdvR) α)
-    (st₀ : (execMachine (fsfe f).toProtocol S κ C).State) {x : α × _}
-    (hx : x ∈ (Machine.closeEval
-      ((execMachine (fsfe f).toProtocol S κ C).runFrom prog st₀)).support) :
-    SFEState.Monotone st₀.2 x.2.2 :=
+    {sA₀ : (liftAdversary (S κ C)).State} {sP₀ : SFEState n In}
+    {a : α} {sA₁ : (liftAdversary (S κ C)).State} {sP₁ : SFEState n In}
+    (hx : (a, sA₁, sP₁) ∈ (Machine.closeEval
+      ((execMachine (fsfe f).toProtocol S κ C).runFrom prog (sA₀, sP₀))).support) :
+    SFEState.Monotone sP₀ sP₁ :=
   execMachine_invariant_of_mem_support_runFrom (fsfe f).toProtocol S κ C
     SFEState.Monotone SFEState.Monotone.refl (fun hab hbc => hab.trans hbc)
-    (fsfe_single_step_monotone f κ C) prog st₀ hx
+    (fsfe_single_step_monotone f κ C) prog (sA₀, sP₀) hx
 
 /-! ### Honest evaluation agreement and abort correctness -/
 

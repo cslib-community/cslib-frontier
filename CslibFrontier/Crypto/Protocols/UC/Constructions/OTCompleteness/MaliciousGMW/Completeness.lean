@@ -454,26 +454,26 @@ theorem eval_exec_fsfe_maliciousGMWAuthHonestEnv_ne {n wIn wOut : ℕ}
   dsimp only [Machine.link, maliciousGMWAuthHonestEnv, queryParty] at hclose
   erw [Machine.runFrom_bind, hrun₁, pure_bind, ← bind_assoc, Machine.runFrom_bind,
     Machine.closeEval_bind, PMF.mem_support_bind_iff] at hclose
-  obtain ⟨⟨_, st₃⟩, hadv, hq⟩ := hclose
-  have hin₃ : ∀ j : Fin n, st₃.2.inputs j = some (x j) := fun j =>
-    (SFEState.monotone_of_mem_support_execMachine g S κ ∅ _ (sA₀, sP₁) hadv).inputs_lock
+  obtain ⟨⟨_, ⟨sA₃, sP₃⟩⟩, hadv, hq⟩ := hclose
+  have hin₃ : ∀ j : Fin n, sP₃.inputs j = some (x j) := fun j =>
+    (SFEState.monotone_of_mem_support_execMachine g S κ ∅ _ hadv).inputs_lock
       j (x j) (hin₁ j (List.mem_finRange j))
   rw [Machine.runFrom_bind, Machine.runFrom_query,
     execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty target)] at hq
-  have hstep : (((fsfe g).toProtocol κ ∅).handle (.inl (target, SFEInput.query))).run st₃.2 =
-      pure (st₃.2.partyOutput g target, st₃.2) := rfl
+  have hstep : (((fsfe g).toProtocol κ ∅).handle (.inl (target, SFEInput.query))).run sP₃ =
+      pure (sP₃.partyOutput g target, sP₃) := rfl
   uc_norm [hstep] at hq
   erw [PMF.mem_support_pure_iff] at hq
   obtain ⟨rfl, _⟩ := hq
   dsimp only [SFEState.partyOutput]
-  by_cases hd : st₃.2.delivered target = true
+  by_cases hd : sP₃.delivered target = true
   · simp only [hd, ↓reduceIte, SFEState.eval?]
     split_ifs with hsome
-    · simpa [show (fun j => (st₃.2.inputs j).get (hsome j)) = x from
+    · simpa [show (fun j => (sP₃.inputs j).get (hsome j)) = x from
         funext fun j => by simp [hin₃ j], SFEOutput.output.injEq] using hne
     · exact False.elim (hsome fun j => by simp [hin₃ j])
   · simp only [hd, Bool.false_eq_true, ↓reduceIte]
-    cases st₃.2.aborted <;> simp
+    cases sP₃.aborted <;> simp
 
 /-! ### Concrete circuit witnesses (2-party AND and 3-party De Morgan circuit) -/
 
