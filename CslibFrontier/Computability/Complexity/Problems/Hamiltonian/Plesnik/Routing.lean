@@ -447,12 +447,6 @@ private theorem pairwise_sub_offsets {ks : List Nat} {b : Nat}
   have h₂ := hmin _ (List.getElem_mem hj)
   omega
 
-private theorem map_shift_cancel {ks : List Nat} {b : Nat} (hmin : ∀ k ∈ ks, b ≤ k) :
-    (ks.map (· - b)).map (· + b) = ks := by
-  rw [List.map_map]
-  conv_rhs => rw [← List.map_id ks]
-  exact List.map_congr_left fun k hk => Nat.sub_add_cancel (hmin k hk)
-
 /-- Reading the exits of a column's pieces performs the listed disjoint swaps.
 A swap past the end of the lane list has no effect. -/
 theorem columnPieces_after (ks : List Nat) (xs : List A)
@@ -467,7 +461,7 @@ theorem columnPieces_after (ks : List Nat) (xs : List A)
   | 0 :: ks, a :: b :: tail =>
     obtain ⟨hmin, hpair⟩ := List.pairwise_cons.mp hd
     have hs : ((ks.map (· - 2)).map (· + 1)).map (· + 1) = ks := by
-      simpa only [List.map_map, Function.comp_def, Nat.add_assoc] using map_shift_cancel hmin
+      simpa only [List.map_map, Function.comp_def, Nat.add_assoc] using List.map_sub_add_cancel hmin
     change (columnPieces (0 :: ks) (a :: b :: tail)).flatMap ColumnPiece.after =
       route ks (b :: a :: tail)
     conv_rhs => rw [← hs, route_keep, route_keep]
@@ -482,7 +476,7 @@ theorem columnPieces_after (ks : List Nat) (xs : List A)
         omega
     have hd' := pairwise_sub_offsets hd hmin
     simp only [List.map_cons, Nat.add_sub_cancel] at hd'
-    conv_rhs => rw [← map_shift_cancel hmin, route_keep]
+    conv_rhs => rw [← List.map_sub_add_cancel hmin, route_keep]
     simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
       List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail hd']
 
