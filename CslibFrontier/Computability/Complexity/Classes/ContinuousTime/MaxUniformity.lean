@@ -4207,8 +4207,13 @@ private theorem evalL_6_a3 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       · by_cases hsb : s.val + b < N
         · simp only [hs0, hsb, decide_true, ↓reduceIte] at hs
           rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)] at hs
-          simp [evalL, show 1 ≤ s.val by omega, hsb] at hs
-          exact hs.2
+          by_cases hb0 : 0 < b
+          · simp only [evalL, true_and, show 1 ≤ s.val by omega, show s.val < s.val + b by omega,
+              hsb, ↓reduceIte] at hs
+            exact hs
+          · have hff : ¬ (0 = 0 ∧ 1 ≤ s.val ∧ s.val < s.val + b ∧ s.val + b < N) := by omega
+            simp only [evalL, hff, ↓reduceIte] at hs
+            exact Bool.noConfusion hs
         · simp [hs0, hsb, maxVal_constFalse] at hs
       · simp [hs0, maxVal_constFalse] at hs
   · rw [evalL_gateLayer_or0 layer6 x q (by simp [layer6, hbN])]
@@ -4645,8 +4650,14 @@ private theorem evalL_10_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       simpa [evalL, hsm'.1.1.1.1, hsm'.1.1.1.2.1, hbN] using hsm
     · have hsN : s.val < N := s.isLt
       rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)] at hs
-      simp [evalL, hbN] at hs
-      exact hs.2
+      by_cases hsb : 1 ≤ s.val ∧ s.val < b
+      · simp only [evalL, show (1 = 0) ↔ False by decide, true_and, hsb.1, hsb.2, hbN,
+          ↓reduceIte] at hs
+        exact hs
+      · have hff : ¬ (1 = 1 ∧ 1 ≤ s.val ∧ s.val < b ∧ b < N) := fun h => hsb ⟨h.2.1, h.2.2.1⟩
+        simp only [evalL, show (1 = 0) ↔ False by decide, show (1 = 2) ↔ False by decide,
+          hff, false_and, ↓reduceIte] at hs
+        exact Bool.noConfusion hs
   · rw [evalL_gateLayer_or0 (layer10 q.bound?) x q (by simp [layer10, hbN])]
     simp [evalL, hbN]
 
@@ -4687,8 +4698,14 @@ private theorem evalL_10 (q : MaxTCQuery) {N a b c d : ℕ}
         simpa [evalL, hb0, hp, hsm'.1.1.1.2.1] using hsm
       · have hpN : p.val < N := p.isLt
         rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)] at hp
-        simp [evalL, hb0, hpN] at hp
-        exact hp.2
+        by_cases hbp : b < p.val
+        · simp only [evalL, show (1 = 0) ↔ False by decide, true_and, hb0, hbp, hpN,
+            ↓reduceIte] at hp
+          exact hp
+        · have hff : ¬ (1 = 1 ∧ 1 ≤ b ∧ b < p.val ∧ p.val < N) := fun h => hbp h.2.2.1
+          simp only [evalL, show (1 = 0) ↔ False by decide, show (1 = 2) ↔ False by decide,
+            hff, false_and, ↓reduceIte] at hp
+          exact Bool.noConfusion hp
     · rw [evalL_gateLayer_or0 (layer10 q.bound?) x q (by simp [layer10, hcond])]
       simp [evalL, hcond]
   rw [evalL_gateLayer_or0 (layer10 q.bound?) x q (by simp [layer10, h0, h1, h2, h3])]
@@ -4713,8 +4730,13 @@ private theorem evalL_11 (q : MaxTCQuery) {N a b c d : ℕ}
       simpa [evalL, hsm'.1.1, hs] using hsm
     · have hsN : s.val < N := s.isLt
       rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)] at hs
-      simp [evalL, hsN] at hs
-      exact hs.2
+      by_cases hs0 : 1 ≤ s.val
+      · simp only [evalL, show (1 = 0) ↔ False by decide, true_and, hs0, hsN, ↓reduceIte] at hs
+        exact hs
+      · have hff : ¬ (1 = 1 ∧ 1 ≤ s.val ∧ s.val < N) := fun h => hs0 h.2.1
+        simp only [evalL, show (1 = 0) ↔ False by decide, show (1 = 2) ↔ False by decide,
+          show (1 = 3) ↔ False by decide, hff, false_and, ↓reduceIte] at hs
+        exact Bool.noConfusion hs
   by_cases h1 : a = 1
   · subst h1
     by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N
