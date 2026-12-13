@@ -238,7 +238,7 @@ private theorem rank_eq_of_right_inv {r n : ℕ} (A : Matrix (Fin r) (Fin n) (ZM
   simpa [hAB, Matrix.rank_one] using Matrix.rank_mul_le_left A B
 
 /-- Packaged `[7, 4, 3]` Hamming code instance for `FiniteOW`. -/
-def hamming7Code : FiniteCode 4 3 7 where
+private def hamming7Code : FiniteCode 4 3 7 where
   G := G7
   H := H7
   t := 1
@@ -330,7 +330,7 @@ private theorem hamming7DecodeWord_spec (y : Fin 7 → ZMod 2) :
     hsub, hR7, ← htab, Option.map_some]
 
 /-- Constant-dimension `[7, 4, 3]` Hamming `WordCodeParams` instantiation. -/
-def hamming7WordParams : WordCodeParams where
+private def hamming7WordParams : WordCodeParams where
   dim _ := 4
   codim _ := 3
   blockLen _ := 7
@@ -356,14 +356,15 @@ def hamming7WordParams : WordCodeParams where
 
 /-- Constant finite dimension `k = 4` yields non-negligible guessing advantage `2⁻⁴`, falsifying
 `WordMcElieceOWCPA`. -/
-theorem not_wordMcElieceOWCPA_hamming7 : ¬ WordMcElieceOWCPA hamming7WordParams := by
+private theorem not_wordMcElieceOWCPA_hamming7 : ¬ WordMcElieceOWCPA hamming7WordParams := by
   intro hM
   exact not_negligible_const (by positivity : (2⁻¹ : ℝ≥0) ^ 4 ≠ 0)
     (negligible_inv_two_pow_dim_of_wordMcElieceOWCPA hamming7WordParams hM)
 
 /-- By `wordMcElieceOWCPA_iff_wordNiederreiterOWCPA`, `WordNiederreiterOWCPA` also fails at
 constant dimension `k = 4`. -/
-theorem not_wordNiederreiterOWCPA_hamming7 : ¬ WordNiederreiterOWCPA hamming7WordParams := by
+private theorem not_wordNiederreiterOWCPA_hamming7 :
+    ¬ WordNiederreiterOWCPA hamming7WordParams := by
   intro hN
   exact not_wordMcElieceOWCPA_hamming7
     ((wordMcElieceOWCPA_iff_wordNiederreiterOWCPA hamming7WordParams).mpr hN)
