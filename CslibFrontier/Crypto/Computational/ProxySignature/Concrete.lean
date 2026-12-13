@@ -570,25 +570,20 @@ theorem inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
   classical
   refine Game.le_succProbability_iff_le_apply_true.mpr ?_
   have hpow : (((1 / 2 ^ m : ℝ≥0) : ℝ≥0∞)) = (Fintype.card (BitString m) : ℝ≥0∞)⁻¹ := by
-    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
     simp [one_div]
   rw [hpow]
   unfold wordProxyWarrantEufCmaGame worldGame
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, eval_world_worldRealize]
   refine Probability.PMF.le_bind_apply_on_support _ fun keys hkeys => ?_
   obtain ⟨kO, kP, rfl⟩ := F.mem_support_proxyWarrantNativeKeyGen_iff d n hkeys
-  dsimp only
-  simp only [zeroChallengeWarrantForger, decodeProxyWarrantKeys.decode_enc]
-  rw [ROMSignature.runWith_runLogged_routeWordProgram]
-  simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind,
-    List.map_nil, List.contains_nil, Bool.not_false, Bool.and_true]
-  simp only [proxyWarrantNativeROMScheme, proxyWarrantEncodedROMScheme,
-    decodeProxyWarrantKeys.decode_enc, OracleComp.interpret_bind, OracleComp.interpret_query,
-    OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [zeroChallengeWarrantForger, decodeProxyWarrantKeys.decode_enc,
+    ROMSignature.runWith_runLogged_routeWordProgram, ProbOracleComp.runWith_pure, PMF.pure_map,
+    PMF.pure_bind, List.map_nil, List.contains_nil, Bool.not_false, Bool.and_true,
+    proxyWarrantNativeROMScheme, proxyWarrantEncodedROMScheme, OracleComp.interpret_bind,
+    OracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind]
   have hzero : F.toPrimeOrderGroupFamily.schnorrCommitBits (d, []) = F.encode d 0 := by
-    have hnil : ofBits [] = 0 := rfl
-    simp [PrimeOrderGroupFamily.schnorrCommitBits, F.smul_encode, hnil]
+    simp [PrimeOrderGroupFamily.schnorrCommitBits, F.smul_encode, ofBits]
   have hneg : F.add (d, F.encode d 0,
       F.smul (d, F.order d - 1, F.encode d ((kP : ZMod (F.order d)) • F.generator d))) =
       F.encode d (-((kP : ZMod (F.order d)) • F.generator d)) := by
@@ -611,18 +606,17 @@ theorem inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
           ⟨[], F.encode d (-uP), F.encode d 0, []⟩, List.ofFn c0, List.ofFn eRes.1))) =
         fun _ => PMF.pure true :=
       funext fun eRes => congrArg PMF.pure (F.proxyVerifyWord_zeroChallenge_true d m uO uP eRes.1)
-    rw [hfn, PMF.bind_const]
-    simp
+    simp [hfn]
   calc (Fintype.card (BitString m) : ℝ≥0∞)⁻¹
-      = (oracle (BitString m) qW).run [] (c0, [(qW, c0)]) := by
+      = (oracle (BitString m) qW).run [] (c0, [(qW, c0)]) * 1 := by
         simp [oracle, memoize, StateT.run]
     _ = (oracle (BitString m) qW).run [] (c0, [(qW, c0)]) *
           (((oracle (BitString m) qM).run [(qW, c0)]).bind fun eRes =>
             PMF.pure (F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
               ⟨[], F.encode d (-uP), F.encode d 0, []⟩, List.ofFn c0, List.ofFn eRes.1))) true := by
-        rw [hinner, mul_one]
+        rw [hinner]
     _ ≤ _ := by
-        rw [PMF.bind_apply]
+        conv_rhs => rw [PMF.bind_apply]
         exact le_tsum (α := ℝ≥0∞) (fun a => ((oracle (BitString m) qW).run [] a) *
           (((oracle (BitString m) qM).run a.2).bind fun eRes =>
             PMF.pure (F.proxyVerifyWord (d, F.encode d uO, F.encode d uP,
@@ -670,4 +664,3 @@ theorem not_proxyWarrantEUFCMA_of_not_negligible {description : ℕ → F.Desc}
 end Refutations
 
 end Cslib.Crypto.DecodablePrimeOrderGroupFamily
-
