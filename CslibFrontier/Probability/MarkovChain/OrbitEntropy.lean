@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.RotationOrbit
 public import CslibFrontier.Probability.Entropy
-import CslibFrontier.Probability.Divergence
 import Mathlib.Algebra.Order.Antidiag.FinsuppEquiv
-import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Entropies of the walk on rotation orbits
