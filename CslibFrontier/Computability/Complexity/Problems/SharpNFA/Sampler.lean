@@ -9,16 +9,48 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SharpNFA.Basic
 public import CslibFrontier.Languages.Probabilistic.Rational
-import Mathlib.Data.Nat.Log
+public import Mathlib.Data.Nat.Log
 
 /-!
 # A capped word-counting sampler for binary automata
 
 A layer retains sample lists and thinning rates for each state. A word extension is assigned to
 its first eligible predecessor before the normalization draw, so its two distinct extensions do
-not share that draw. This changes Algorithms 2 and 4 of [MeelDeColnet2025, pp. 9–10].
-The program supplies an executable probability model for the sampler.
-Approximation and machine-time bounds are tracked in cslib-frontier #9669.
+not share that draw. This modifies Algorithms 2 and 4 of [MeelDeColnet2025, pp. 9–10].
+The module supplies executable `ProbComp` models for the global-cap and per-replica clipped
+samplers together with the two-candidate product law and bounded-count rate update.
+Approximation guarantees and Word RAM machine-time bounds remain open and are tracked in
+cslib-frontier #9669.
+
+## Main definitions
+
+* `Cslib.Complexity.SharpNFA.SamplerParameters`: replica, batch, and sample-cap parameters.
+* `Cslib.Complexity.SharpNFA.StateSamples`: per-state thinning rate and replica word lists.
+* `Cslib.Complexity.SharpNFA.normalize`: independent per-extension rational thinning in `ProbComp`.
+* `Cslib.Complexity.SharpNFA.rateOfCount`, `Cslib.Complexity.SharpNFA.rateOfSamples`: median-based
+  rate update from batch totals.
+* `Cslib.Complexity.SharpNFA.sampleState`: single-state normalization, rate update, and thinning
+  step.
+* `Cslib.Complexity.SharpNFA.runCore`, `Cslib.Complexity.SharpNFA.estimate`: globally capped
+  `ProbComp` estimator and its median-of-repetitions wrapper.
+* `Cslib.Complexity.SharpNFA.runClippedCore`, `Cslib.Complexity.SharpNFA.clippedParameters`,
+  `Cslib.Complexity.SharpNFA.estimateClipped`: per-replica clipped variant and finite-history
+  parameter schedule.
+
+## Main results
+
+* `Cslib.Complexity.SharpNFA.normalize_two`: two extensions are retained with the product of their
+  individual `ProbComp.bernoulliRat` probabilities.
+* `Cslib.Complexity.SharpNFA.rateOfSamples_has_bounded_count`: bounded replica sizes restrict the
+  next rate to at most `batchSize * bound + 1` values for a fixed predecessor rate.
+* `Cslib.Complexity.SharpNFA.runCore_eq_pure_zero`,
+  `Cslib.Complexity.SharpNFA.runClippedCore_eq_pure_zero`: immediate zero-output guard laws on cap
+  violation or empty accepted slices.
+
+## References
+
+* [MeelDeColnet2025] Kuldeep S. Meel and Alexis de Colnet, *Towards Practical FPRAS for #NFA:
+  Exploiting the Power of Dependence*, PACMMOD 3(2), 2025.
 -/
 
 public section
@@ -34,8 +66,11 @@ structure SamplerParameters where
   /-- Cumulative sample limit. The clipped core applies this separately to each replica. -/
   sampleCap : ℕ
 
-private structure StateSamples where
+/-- Per-state thinning rate and stored word lists across all replicas. -/
+structure StateSamples where
+  /-- Current thinning rate for the state. -/
   rate : ℚ
+  /-- Stored sample word lists indexed by replica. -/
   replicas : Array (List (List Bool))
 
 private def emptySamples : StateSamples := ⟨1, #[]⟩
@@ -85,7 +120,7 @@ theorem normalize_two (rho p p' : ℚ) (w w' : List Bool) :
 
 /-- The median count determines the next rate once the predecessor rates have been fixed.
 A zero median leaves the rate at the minimum predecessor rate. -/
-def rateOfCount (rho : ℚ) (batchSize middle : ℕ) : ℚ :=
+@[expose] def rateOfCount (rho : ℚ) (batchSize middle : ℕ) : ℚ :=
   if middle = 0 then rho else min rho (rho * batchSize / middle)
 
 private def batchTotals (params : SamplerParameters) (size : ℕ → ℕ) : List ℕ :=
@@ -126,7 +161,9 @@ theorem rateOfSamples_has_bounded_count (params : SamplerParameters) (rho : ℚ)
       exact htotal _ ((List.mergeSort_perm _ _).mem_iff.mp hm)
   exact ⟨⟨median 0 totals, Nat.lt_succ_of_le hmedian⟩, rfl⟩
 
-private def sampleState (x : Instance) (params : SamplerParameters) (prev : Array StateSamples)
+/-- Sample the next thinning rate and thinned replica word lists for state `j` from the previous
+layer `prev`, skipping inactive replicas. -/
+def sampleState (x : Instance) (params : SamplerParameters) (prev : Array StateSamples)
     (j : Fin x.states) (active : ℕ → Bool := fun _ => true) : ProbComp StateSamples := do
   let rho := (List.finRange x.states).foldl (fun rate i =>
     if x.transition i false j || x.transition i true j then
@@ -167,6 +204,17 @@ def runCore (x : Instance) (params : SamplerParameters) : ProbComp ℚ := do
   | none => 0
   | some (rows, _) => (rows[x.accept.val]?.getD emptySamples).rate⁻¹
 
+/-- `runCore` returns `pure 0` when the initial replica count already reaches `params.sampleCap`
+or when no word of length `x.length` reaches `x.accept`. -/
+theorem runCore_eq_pure_zero {x : Instance} {params : SamplerParameters}
+    (h : params.sampleCap ≤ params.batchSize * params.batches ∨
+      x.reachableAtLength x.length x.accept = false) :
+    runCore x params = pure 0 := by
+  have hcond : (decide (params.batchSize * params.batches ≥ params.sampleCap) ||
+      !x.reachableAtLength x.length x.accept) = true := by
+    rcases h with h | h <;> simp [h]
+  simp [runCore, hcond]
+
 /-- Repeat the capped estimator and return the upper median of its estimates. -/
 def estimate (x : Instance) (params : SamplerParameters) (repetitions : ℕ) : ProbComp ℚ :=
   median 0 <$> (List.range repetitions).mapM (fun _ => runCore x params)
@@ -192,10 +240,20 @@ def runClippedCore (x : Instance) (params : SamplerParameters) : ProbComp ℚ :=
     clippedLayer x params rows totals) (initialSamples x count, Array.replicate count 1)
   return (rows[x.accept.val]?.getD emptySamples).rate⁻¹
 
+/-- `runClippedCore` returns `pure 0` when `params.sampleCap ≤ 1` or when no word of length
+`x.length` reaches `x.accept`. -/
+theorem runClippedCore_eq_pure_zero {x : Instance} {params : SamplerParameters}
+    (h : params.sampleCap ≤ 1 ∨ x.reachableAtLength x.length x.accept = false) :
+    runClippedCore x params = pure 0 := by
+  have hcond : (decide (params.sampleCap ≤ 1) ||
+      !x.reachableAtLength x.length x.accept) = true := by
+    rcases h with h | h <;> simp [h]
+  simp [runClippedCore, hcond]
+
 /-- Parameters for the finite-history analysis with inverse relative error `p`.
 The batch count allows a union bound over all possible prior rates.
 The accuracy analysis for these parameters is tracked in cslib-frontier #9669. -/
-def clippedParameters (x : Instance) (p : ℕ) : SamplerParameters :=
+@[expose] def clippedParameters (x : Instance) (p : ℕ) : SamplerParameters :=
   let stateCount := 1 + x.length * x.states
   let batchSize := 64 * (x.length + 1) * (p + 1)^2
   let cap := 16 * batchSize * stateCount

@@ -5,13 +5,19 @@ Authors: Christian Reitwiessner
 -/
 
 module
+-- upstream: local-only (tests)
 
-import all CslibFrontier.Computability.Complexity.Problems.SharpNFA.Sampler
-public meta import CslibFrontier.Computability.Complexity.Problems.SharpNFA.Sampler
-public meta import CslibFrontier.Languages.Probabilistic.Rational
+import CslibFrontier.Computability.Complexity.Problems.SharpNFA.Sampler
 import CslibFrontier.Computability.WordRAM.Randomized.Threshold
+meta import CslibFrontier.Computability.Complexity.Problems.SharpNFA.Sampler
+meta import CslibFrontier.Languages.Probabilistic.Rational
 
-/-! The ambiguous word, two-label thinning, and adaptive sampling. -/
+/-!
+# Concrete tests for `#NFA` sampling and Word RAM threshold draws
+
+Checks the ambiguous-word count, empty-slice and cap-breach guard paths, two-label independent
+thinning, the one-replica adaptive-rate counterexample, and a concrete Word RAM threshold draw.
+-/
 
 set_option linter.privateModule false
 set_option linter.hashCommand false
@@ -29,6 +35,8 @@ private def ambiguous : Instance where
 
 example : acceptedWordCount ambiguous = 1 := by decide +kernel
 
+example : acceptedWordCount { ambiguous with length := 1 } = 0 := by decide +kernel
+
 -- This uses the same normalization as the layer sampler. In the paper's shared-draw version
 -- both extensions would be retained with probability 1/2.
 example :
@@ -39,7 +47,21 @@ example :
 
 #guard ProbComp.evalRat (runCore ambiguous ⟨1, 1, 8⟩) 1 == 1
 
-example : ProbComp.evalRat (runCore ambiguous ⟨1, 1, 1⟩) 0 = 1 := by decide +kernel
+example : ProbComp.evalRat (runCore ambiguous ⟨1, 1, 1⟩) 0 = 1 := by
+  rw [runCore_eq_pure_zero (Or.inl (by decide))]
+  rfl
+
+example : ProbComp.evalRat (runCore { ambiguous with length := 1 } ⟨1, 1, 8⟩) 0 = 1 := by
+  rw [runCore_eq_pure_zero (Or.inr (by decide))]
+  rfl
+
+example : ProbComp.evalRat (runClippedCore ambiguous ⟨1, 1, 1⟩) 0 = 1 := by
+  rw [runClippedCore_eq_pure_zero (Or.inl le_rfl)]
+  rfl
+
+example : ProbComp.evalRat (runClippedCore { ambiguous with length := 1 } ⟨1, 1, 8⟩) 0 = 1 := by
+  rw [runClippedCore_eq_pure_zero (Or.inr (by decide))]
+  rfl
 
 #guard ProbComp.evalRat (runClippedCore ambiguous ⟨1, 1, 8⟩) 1 == 1
 
@@ -58,7 +80,7 @@ private def twoWords : Instance where
 -- encode this observation.
 private def adaptiveTrial : ProbComp (Bool × Bool) := do
   let first ← sampleState twoWords ⟨1, 1, 8⟩ #[⟨1, #[[[]]]⟩] ⟨1, by decide +kernel⟩
-  let last ← sampleState twoWords ⟨1, 1, 8⟩ #[emptySamples, first] ⟨2, by decide +kernel⟩
+  let last ← sampleState twoWords ⟨1, 1, 8⟩ #[⟨1, #[]⟩, first] ⟨2, by decide +kernel⟩
   pure (last.rate == 1 / 4, (last.replicas[0]?.getD []).length == 2)
 
 #guard ProbComp.evalRat (Prod.fst <$> adaptiveTrial) true == 1 / 4

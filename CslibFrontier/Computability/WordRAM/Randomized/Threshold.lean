@@ -16,9 +16,22 @@ import CslibFrontier.Probability.UniformNat
 
 Compare a uniform word to a threshold to implement exact rational thinning with one random
 instruction. The source register holds the denominator minus one.
+
+## Main definitions
+
+* `Cslib.WordRAM.thresholdSample`: structured randomized word-RAM subroutine comparing a uniform
+  draw in `[0, regs bound]` against `regs threshold` and writing a Boolean word to `out`.
+
+## Main results
+
+* `Cslib.WordRAM.thresholdSample_law`: `ExecRandLaw` specification giving a 4-instruction,
+  1-`rand`-call bound, memory and untouched-register frame preservation, output-bit bound, and the
+  exact uniform threshold law.
+* `Cslib.WordRAM.thresholdSample_program`: flat compiled program halting in 5 instructions with at
+  most 1 `rand` call and exact acceptance probability `regs threshold / (regs bound + 1)`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM
 
@@ -29,15 +42,18 @@ variable {B : Basis} {r : ℕ}
 
 /-- Write the Boolean outcome of a uniform draw falling below a threshold.
 The random draw overwrites `scratch`. -/
-def thresholdSample (bound threshold scratch out : Fin r) : Code B r :=
+@[expose] def thresholdSample (bound threshold scratch out : Fin r) : Code B r :=
   .seq (.rand scratch bound) (.branch (.lt scratch threshold)
     (.op (.const out 1)) (.op (.const out 0)))
 
-/-- The subroutine takes at most four instructions and one draw, and the output bit realizes
-the threshold event on a uniform word. -/
+/-- The subroutine takes at most four instructions and one draw, preserves memory and all
+registers other than `scratch` and `out`, writes `0` or `1` to `out`, and realizes the threshold
+event on a uniform word. -/
 theorem thresholdSample_law {w : ℕ} {x : Data r} {bound threshold scratch out : Fin r}
     (hbound : Fits w (x.regs bound)) (hbit : Fits w 1) (hs : scratch ≠ threshold) :
-    ExecRandLaw (B := B) w (thresholdSample bound threshold scratch out) x (fun _ => True) 4 1
+    ExecRandLaw (B := B) w (thresholdSample bound threshold scratch out) x
+      (fun y => y.mem = x.mem ∧ y.regs out ≤ 1 ∧
+        ∀ j, j ≠ scratch → j ≠ out → y.regs j = x.regs j) 4 1
       (fun y => decide (y.regs out = 1))
       ((PMF.uniformOfFintype (Fin (x.regs bound + 1))).map
         fun k => decide (k.val < x.regs threshold)) := by
@@ -54,8 +70,14 @@ theorem thresholdSample_law {w : ℕ} {x : Data r} {bound threshold scratch out 
         (ExecWithin.branch_pos (hc.mpr hk) (ExecWithin.const hbit)).mono (by decide : 2 ≤ 3)
     · simpa only [finish, ite_eq_right hk] using
         ExecWithin.branch_neg (fun h => hk (hc.mp h)) (ExecWithin.const (fits_zero w))
+  have hP (k : Fin (x.regs bound + 1)) :
+      (finish k).mem = x.mem ∧ (finish k).regs out ≤ 1 ∧
+        ∀ j, j ≠ scratch → j ≠ out → (finish k).regs j = x.regs j := by
+    refine ⟨rfl, ?_, fun j hjs hjo => ?_⟩
+    · by_cases hk : k.val < x.regs threshold <;> simp [finish, Data.set_regs, hk]
+    · simp [finish, Data.set_regs, Function.update_of_ne hjo, Function.update_of_ne hjs]
   unfold thresholdSample
-  refine (ExecRandLaw.rand_seq hbound he (fun _ => trivial)).congr_law ?_
+  refine (ExecRandLaw.rand_seq hbound he hP).congr_law ?_
   congr 1 with k : 1
   by_cases hk : k.val < x.regs threshold <;> simp [finish, Data.set_regs, hk]
 
