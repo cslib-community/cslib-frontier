@@ -12,20 +12,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Crypto.Computational.UnitSampling
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.ShamirIBS
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
-import Mathlib.GroupTheory.OrderOfElement
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Word-level RSA Shamir Identity-Based Signatures
@@ -453,11 +444,7 @@ theorem pmf_simSignCoreWord_eq_signCoreWord (desc : RSADesc) (he : 2 ≤ desc.e)
           (zmodUnitToNat r) c) =
       (PMF.uniformOfFintype (ZMod desc.modulus)ˣ).map
         (fun r => signCoreWord desc.modulus desc.e (zmodUnitToNat u) (zmodUnitToNat r) c) := by
-  let shift := Equiv.mulRight (u ^ (-(BinaryGcd.modInv c desc.e : ℤ)))
-  conv_rhs =>
-    rw [← Probability.PMF.uniformOfFintype_map_equiv shift, PMF.map_comp]
-  congr 1
-  funext r
+  relabel_uniform Equiv.mulRight (u ^ (-(BinaryGcd.modInv c desc.e : ℤ))) with r
   exact (signCoreWord_eq_simSignCoreWord desc he hc u r).symm
 
 /-- Keyless simulated signatures always pass `verifyWord` whenever `c` is coprime to `pk.e` and
@@ -673,40 +660,9 @@ theorem computableInPolyTime_verifyWord {α : Type} {enc : α ↪ List Bool}
     (hc : ComputableInPolyTime c enc encNat)
     (hsig : ComputableInPolyTime sig enc encBits) :
     ComputableInPolyTime (fun a => verifyWord (pk a) (idVal a) (c a) (sig a)) enc encBool := by
-  unfold verifyWord
-  have hN : ComputableInPolyTime (fun a => (pk a).N) enc encNat :=
-    encRSAPublicKey_N_polyTime hpk
-  have he : ComputableInPolyTime (fun a => (pk a).e) enc encNat :=
-    encRSAPublicKey_e_polyTime hpk
-  have hts := computableInPolyTime_decodeSig.comp hsig
-  have ht := hts.fst'
-  have hs := hts.snd'
-  have h0 : ComputableInPolyTime (fun _ : α => 0) enc encNat := ComputableInPolyTime.const 0
-  have h1 : ComputableInPolyTime (fun _ : α => 1) enc encNat := ComputableInPolyTime.const 1
-  have hpos : ComputableInPolyTime (fun a => decide (0 < (pk a).N)) enc encBool :=
-    ComputableInPolyTime.binary_lt' h0 hN
-  have htlt : ComputableInPolyTime (fun a => decide ((decodeSig (sig a)).1 < (pk a).N))
-      enc encBool :=
-    ComputableInPolyTime.binary_lt' ht hN
-  have hslt : ComputableInPolyTime (fun a => decide ((decodeSig (sig a)).2 < (pk a).N))
-      enc encBool :=
-    ComputableInPolyTime.binary_lt' hs hN
-  have htcop : ComputableInPolyTime
-      (fun a => decide (Nat.Coprime (decodeSig (sig a)).1 (pk a).N)) enc encBool :=
-    ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' ht hN) h1
-  have hscop : ComputableInPolyTime
-      (fun a => decide (Nat.Coprime (decodeSig (sig a)).2 (pk a).N)) enc encBool :=
-    ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' hs hN) h1
-  have hpowS := computableInPolyTime_powMod hN hs he
-  have hpowT := computableInPolyTime_powMod hN ht hc
-  have hrhs := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.binary_mod' hid hN) hpowT) hN
-  have heq : ComputableInPolyTime
-      (fun a => powMod (pk a).N (decodeSig (sig a)).2 (pk a).e ==
-        (idVal a % (pk a).N) * powMod (pk a).N (decodeSig (sig a)).1 (c a) % (pk a).N)
-      enc encBool :=
-    ComputableInPolyTime.decide_eq' hpowS hrhs
-  exact ((((hpos.bool_and' htlt).bool_and' hslt).bool_and' htcop).bool_and' hscop).bool_and' heq
+  have _ := @ComputableInPolyTime.binary_gcd'
+  have _ := @computableInPolyTime_powMod
+  realize_ppt [verifyWord]
 
 @[fun_prop]
 theorem computableInPolyTime_simCommitWord {α : Type} {enc : α ↪ List Bool}
@@ -714,14 +670,10 @@ theorem computableInPolyTime_simCommitWord {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc encNat) (hid : ComputableInPolyTime idVal enc encNat)
     (hr : ComputableInPolyTime r enc encNat) (hc : ComputableInPolyTime c enc encNat) :
     ComputableInPolyTime
-      (fun a => simCommitWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat :=
-  ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN hr he)
-      (computableInPolyTime_powMod hN
-        (ComputableInPolyTime.binary_modInv' hid hN)
-        (ComputableInPolyTime.binary_modInv' hc he)))
-    hN
+      (fun a => simCommitWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat := by
+  have _ := @ComputableInPolyTime.binary_modInv'
+  have _ := @computableInPolyTime_powMod
+  realize_ppt [simCommitWord]
 
 @[fun_prop]
 theorem computableInPolyTime_simRespondWord {α : Type} {enc : α ↪ List Bool}
@@ -729,16 +681,13 @@ theorem computableInPolyTime_simRespondWord {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc encNat) (hid : ComputableInPolyTime idVal enc encNat)
     (hr : ComputableInPolyTime r enc encNat) (hc : ComputableInPolyTime c enc encNat) :
     ComputableInPolyTime
-      (fun a => simRespondWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat :=
-  let k := ComputableInPolyTime.binary_modInv' hc he
-  let m := ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_mul' hc k)
-      (ComputableInPolyTime.const 1)) he
-  ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN hr hc)
-      (computableInPolyTime_powMod hN (ComputableInPolyTime.binary_modInv' hid hN) m))
-    hN
+      (fun a => simRespondWord (N a) (e a) (idVal a) (r a) (c a)) enc encNat := by
+  have _ := ComputableInPolyTime.binary_modInv' hc he
+  have hm : ComputableInPolyTime (fun a => (c a * BinaryGcd.modInv (c a) (e a) - 1) / e a)
+      enc encNat := by polytime
+  have _ := computableInPolyTime_powMod hN hr hc
+  have _ := computableInPolyTime_powMod hN (ComputableInPolyTime.binary_modInv' hid hN) hm
+  polytime [simRespondWord]
 
 @[fun_prop]
 theorem computableInPolyTime_simSignCoreWord {α : Type} {enc : α ↪ List Bool}
@@ -758,14 +707,15 @@ private theorem computableInPolyTime_forkExtractStep {α : Type} {enc : α ↪ L
     (hc₂ : ComputableInPolyTime c₂ enc encNat) (ht : ComputableInPolyTime t enc encNat)
     (hs₁ : ComputableInPolyTime s₁ enc encNat) (hs₂ : ComputableInPolyTime s₂ enc encNat) :
     ComputableInPolyTime
-      (fun a => forkExtractStep (N a) (e a) (c₁ a) (c₂ a) (t a) (s₁ a) (s₂ a)) enc encNat :=
-  let w := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' hs₁ (ComputableInPolyTime.binary_modInv' hs₂ hN)) hN
-  let r := computableInPolyTime_commonRoot hN he (ComputableInPolyTime.binary_sub' hc₁ hc₂) w ht
-  ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' hs₁
-      (ComputableInPolyTime.binary_modInv' (computableInPolyTime_powMod hN r hc₁) hN))
-    hN
+      (fun a => forkExtractStep (N a) (e a) (c₁ a) (c₂ a) (t a) (s₁ a) (s₂ a)) enc encNat := by
+  have hw : ComputableInPolyTime (fun a => s₁ a * BinaryGcd.modInv (s₂ a) (N a) % N a)
+      enc encNat := by
+    have _ := ComputableInPolyTime.binary_modInv' hs₂ hN
+    realize_ppt
+  have hr := computableInPolyTime_commonRoot hN he
+    (by polytime : ComputableInPolyTime (fun a => c₁ a - c₂ a) enc encNat) hw ht
+  have _ := ComputableInPolyTime.binary_modInv' (computableInPolyTime_powMod hN hr hc₁) hN
+  realize_ppt [forkExtractStep]
 
 @[fun_prop]
 theorem computableInPolyTime_forkExtractKeyWord {α : Type} {enc : α ↪ List Bool}
@@ -776,23 +726,16 @@ theorem computableInPolyTime_forkExtractKeyWord {α : Type} {enc : α ↪ List B
     ComputableInPolyTime
       (fun a => forkExtractKeyWord (N a) (e a) (c₁ a) (c₂ a) (t a) (s₁ a) (s₂ a))
       enc encNat := by
-  unfold forkExtractKeyWord
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.binary_lt' hc₂ hc₁)
-    (computableInPolyTime_forkExtractStep hN he hc₁ hc₂ ht hs₁ hs₂)
-    (computableInPolyTime_forkExtractStep hN he hc₂ hc₁ ht hs₂ hs₁)
+  realize_ppt [forkExtractKeyWord]
 
 @[fun_prop]
 theorem isPPTOn_sampleNonceWord {α : Type} {enc : α ↪ List Bool}
     {n N : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hN : ComputableInPolyTime N enc encNat) :
     IsPPTOn enc encNat (fun a => sampleNonceWord (n a) (N a)) := by
-  unfold sampleNonceWord
-  have hwidth : ComputableInPolyTime (fun a => n a + (encNat (N a)).length) enc encUnary :=
-    hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  exact (isPPTOn_sampleModNat hwidth hN).map_with
-    (computableInPolyTime_unitOrOne (hN.comp' (ComputableInPolyTime.fst enc encNat))
-      (ComputableInPolyTime.snd enc encNat))
+  have _ := @computableInPolyTime_unitOrOne
+  have _ := @isPPTOn_sampleModNat
+  realize_ppt [sampleNonceWord]
 
 /-! ### Statistical closeness for unit-nonce sampling -/
 
@@ -804,13 +747,7 @@ theorem closeTo_sampleNonceWord_uniform (desc : RSADesc) (n : ℕ)
       ((PMF.uniformOfFintype (ZMod desc.modulus)ˣ).map zmodUnitToNat)
       (5 / 2 ^ n : ℝ≥0) := by
   have : NeZero (desc.p * desc.q) := ⟨desc.modulus_pos.ne'⟩
-  refine Game.closeTo_iff_forall_advantage_map_le.mpr fun f => ?_
-  rw [sampleNonceWord, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
-  have h := Game.advantage_sampleModNat_units_le desc.hp desc.hq desc.hpq hpn hqn
-    fun r => PMF.pure (f (unitOrOne (desc.p * desc.q) r))
-  simp only [← PMF.bind_pure_comp, Function.comp_def, zmodUnitToNat]
-  convert h using 3
-  ext u
-  simp [unitOrOne_val_coe_unit]
+  rw [sampleNonceWord, ProbComp.eval_map]
+  exact closeTo_sampleModNat_unitOrOne desc.hp desc.hq desc.hpq hpn hqn
 
 end Cslib.Crypto.ShamirIBS

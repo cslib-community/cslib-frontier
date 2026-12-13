@@ -8,11 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
@@ -371,10 +367,8 @@ theorem not_eufIdCma_rsa35 : ¬ EUFIDCMA (fun _ => PMF.pure desc35) (fun _ => 2)
   have hone : ∀ n, Game.succProbability
       (shamirIBSEufIdCmaGame (fun _ => PMF.pure desc35) (fun _ => 2) constKeyForger n) = 1 :=
     fun n => by
-      apply NNReal.coe_injective
-      rw [← ENNReal.coe_toReal, Game.coe_succProbability_ennreal,
-        shamirIBSEufIdCmaGame_rsa35_constKeyForger n]
-      simp
+      rw [shamirIBSEufIdCmaGame_rsa35_constKeyForger n]
+      simp [Game.succProbability]
   simp_rw [hone] at hneg
   exact not_negligible_const one_ne_zero hneg
 

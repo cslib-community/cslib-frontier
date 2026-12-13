@@ -11,19 +11,11 @@ public import CslibFrontier.Crypto.Computational.ShamirIBS.Scheme
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 public import CslibFrontier.Languages.Probabilistic.Forking
 public import Cslib.Foundations.Data.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native forking pass for RSA Shamir IBS
@@ -79,10 +71,16 @@ private theorem ShamirOracleOp.toBoolPair_injective :
 instance : Finite ShamirOracleOp :=
   Finite.of_injective _ ShamirOracleOp.toBoolPair_injective
 
-/-- Canonical binary encoding of `ShamirOracleOp`. -/
-def encShamirOracleOp : ShamirOracleOp ↪ List Bool :=
-  ⟨fun op => encProd encBool encBool op.toBoolPair,
-    (encProd encBool encBool).injective.comp ShamirOracleOp.toBoolPair_injective⟩
+/-- Canonical binary encoding of `ShamirOracleOp`, mapping each channel through
+`ShamirOracleOp.toBoolPair` to `encProd encBool encBool` (the first bit framed by `delimit`,
+followed by the unframed second bit). -/
+@[expose] def encShamirOracleOp : ShamirOracleOp ↪ List Bool :=
+  ⟨fun op => encProd encBool encBool op.toBoolPair, fun a b h => by
+    have h' := (encProd encBool encBool).injective h
+    cases a <;> cases b <;> simp_all [ShamirOracleOp.toBoolPair]⟩
+
+@[simp] theorem encShamirOracleOp_apply (op : ShamirOracleOp) :
+    encShamirOracleOp op = encProd encBool encBool op.toBoolPair := rfl
 
 /-- Encoding of a Shamir IBS forgery tuple `(id, msg, sig)` with `id` and `msg` framed and
 `sig` unframed (`encProd encBits (encProd encBits encBits)`). -/
@@ -122,20 +120,10 @@ external channels passed explicitly. -/
     IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encShamirForgery
       (savedShamirReplay machine (fun op word => ProbOracleComp.query (op, word))
         c d keyC keyD) := by
-  change IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encShamirForgery
-    fun p : ℕ × List Bool × List Bool =>
-      savedShamirReplay machine (fun op word => ProbOracleComp.query (op, word))
-        c d keyC keyD (p.1, p.2.1, p.2.2)
-  simp only [savedShamirReplay]
-  refine IsOraclePPTOn.ite (by fun_prop)
-    (IsOraclePPTOn.map ?_ shamirForgeryDecoder.computableInPolyTime)
-    (ComputableInPolyTime.const ([], [], [])).isOraclePPTOn
-  refine machine.isOraclePPTOn_runCoins.preprocess
-    (prepare := fun p : ℕ × List Bool × List Bool =>
-      (p.2.2.take (c * ((encProd encUnary encBits (p.1, p.2.1)).length + 1) ^ d),
-        encProd encUnary encBits (p.1, p.2.1))) ?_
-  exact (ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)).prod
-    (ComputableInPolyTime.encoding_comp (by fun_prop))
+  have _ := machine.isOraclePPTOn_runCoins
+  have _ := shamirForgeryDecoder.computableInPolyTime
+  have _ := @ComputableInPolyTime.bitsTakeWithInput
+  realize_ppt [savedShamirReplay]
 
 theorem savedShamirReplay_eq_interpret {k : ℕ} {Control Query : Type} {spec : OracleSpec Query}
     (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
@@ -400,73 +388,7 @@ enc_structure encShamirForkResult : ShamirForkResult where
 /-! ### Polynomial-time certificates for `shamirForkStep`, `shamirForkFinish`, and `shamirForkPass`
 -/
 
-private theorem poly_shamirEnsureId_miss {α : Type} {enc : α ↪ List Bool}
-    {pk : α → RSAPublicKey} {banks : α → ShamirForkBanks}
-    {st : α → ShamirForkState} {idWord : α → List Bool}
-    (hpk : ComputableInPolyTime pk enc encRSAPublicKey)
-    (hb : ComputableInPolyTime banks enc encShamirForkBanks)
-    (hst : ComputableInPolyTime st enc encShamirForkState)
-    (hid : ComputableInPolyTime idWord enc encBits) :
-    ComputableInPolyTime
-      (fun a => if (st a).used < (banks a).uSlots.length then
-        let slot := (st a).used
-        let u := (banks a).uSlots.getD slot 1
-        let uPow := powMod (pk a).N u (pk a).e
-        let idVal := if (pk a).N = 0 then 0 else
-          if slot == (banks a).targetIdx then ((banks a).y * uPow) % (pk a).N else uPow % (pk a).N
-        (slot, idVal, ShamirForkState.mk (⟨idWord a, slot, idVal⟩ :: (st a).h1Table)
-          (st a).h2Table (st a).extractLog (st a).signLog (st a).aborted (st a).count (st a).used)
-      else (0, if (pk a).N = 0 then 0 else 1 % (pk a).N, st a))
-      enc (encProd encUnary (encProd encNat encShamirForkState)) := by
-  have hN := encRSAPublicKey_N_polyTime hpk
-  have he := encRSAPublicKey_e_polyTime hpk
-  have hslot : ComputableInPolyTime (fun a => (st a).used) enc encUnary := by fun_prop
-  have huSlots : ComputableInPolyTime (fun a => (banks a).uSlots) enc (encList encNat) := by
-    fun_prop
-  have huLen : ComputableInPolyTime (fun a => (banks a).uSlots.length) enc encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp huSlots
-  have hu : ComputableInPolyTime (fun a => (banks a).uSlots.getD (st a).used 1) enc encNat :=
-    ComputableInPolyTime.listGetDWithInput huSlots hslot 1
-  have huPow := computableInPolyTime_powMod hN hu he
-  have hy : ComputableInPolyTime (fun a => (banks a).y) enc encNat := by fun_prop
-  have htarget : ComputableInPolyTime (fun a => (banks a).targetIdx) enc encUnary := by fun_prop
-  have hzero : ComputableInPolyTime (fun a => decide ((pk a).N = 0)) enc encBool :=
-    ComputableInPolyTime.decide_eq' hN (ComputableInPolyTime.const 0)
-  have hidValBranch := ComputableInPolyTime.ite (hslot.beq htarget)
-    (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hy huPow) hN)
-    (ComputableInPolyTime.binary_mod' huPow hN)
-  have hidVal := ComputableInPolyTime.ite_decide hzero (ComputableInPolyTime.const 0) hidValBranch
-  have hcond : ComputableInPolyTime (fun a => decide ((st a).used < (banks a).uSlots.length))
-      enc encBool := ComputableInPolyTime.unary_lt.comp (hslot.prod huLen)
-  have hentry : ComputableInPolyTime (fun a => (⟨idWord a, (st a).used,
-      if (pk a).N = 0 then 0 else
-        if (st a).used == (banks a).targetIdx then
-          ((banks a).y * powMod (pk a).N ((banks a).uSlots.getD (st a).used 1) (pk a).e) %
-            (pk a).N
-        else powMod (pk a).N ((banks a).uSlots.getD (st a).used 1) (pk a).e % (pk a).N⟩ :
-        ShamirH1Entry)) enc encShamirH1Entry := by fun_prop
-  have hst' : ComputableInPolyTime (fun a => ShamirForkState.mk
-      (⟨idWord a, (st a).used,
-        if (pk a).N = 0 then 0 else
-          if (st a).used == (banks a).targetIdx then
-            ((banks a).y * powMod (pk a).N ((banks a).uSlots.getD (st a).used 1) (pk a).e) %
-              (pk a).N
-          else powMod (pk a).N ((banks a).uSlots.getD (st a).used 1) (pk a).e % (pk a).N⟩ ::
-        (st a).h1Table)
-      (st a).h2Table (st a).extractLog (st a).signLog (st a).aborted (st a).count (st a).used)
-      enc encShamirForkState := by fun_prop
-  have hbranch1 := hslot.prod (hidVal.prod hst')
-  have hzUnary : ComputableInPolyTime (fun _ : α => (0 : ℕ)) enc encUnary :=
-    ComputableInPolyTime.const 0
-  have hzNat : ComputableInPolyTime (fun _ : α => (0 : ℕ)) enc encNat :=
-    ComputableInPolyTime.const 0
-  have hoNat : ComputableInPolyTime (fun _ : α => (1 : ℕ)) enc encNat :=
-    ComputableInPolyTime.const 1
-  have hbranch2 := hzUnary.prod
-    ((ComputableInPolyTime.ite_decide hzero hzNat
-      (ComputableInPolyTime.binary_mod' hoNat hN)).prod hst)
-  exact ComputableInPolyTime.ite_decide hcond hbranch1 hbranch2
-
+@[fun_prop]
 private theorem poly_shamirEnsureId {α : Type} {enc : α ↪ List Bool}
     {pk : α → RSAPublicKey} {banks : α → ShamirForkBanks}
     {st : α → ShamirForkState} {idWord : α → List Bool}
@@ -476,236 +398,8 @@ private theorem poly_shamirEnsureId {α : Type} {enc : α ↪ List Bool}
     (hid : ComputableInPolyTime idWord enc encBits) :
     ComputableInPolyTime (fun a => shamirEnsureId (pk a) (banks a) (st a) (idWord a))
       enc (encProd encUnary (encProd encNat encShamirForkState)) := by
-  unfold shamirEnsureId
-  have htable : ComputableInPolyTime (fun a => (st a).h1Table) enc
-      (encList encShamirH1Entry) := by fun_prop
-  have htest : ComputableInPolyTime
-      (fun p : α × ShamirH1Entry => p.2.id == idWord p.1)
-      (encProd enc encShamirH1Entry) encBool := by
-    have hfst := ComputableInPolyTime.fst enc encShamirH1Entry
-    have hid1 := hid.comp hfst
-    have hid2 : ComputableInPolyTime (fun p : α × ShamirH1Entry => p.2.id)
-        (encProd enc encShamirH1Entry) encBits := by fun_prop
-    exact hid2.beq hid1
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun a entry => entry.id == idWord a) htable htest
-  have hhit : ComputableInPolyTime
-      (fun p : α × ShamirH1Entry =>
-        (p.2.slot, if (pk p.1).N = 0 then 0 else p.2.idVal % (pk p.1).N, st p.1))
-      (encProd enc encShamirH1Entry)
-      (encProd encUnary (encProd encNat encShamirForkState)) := by
-    have hfst := ComputableInPolyTime.fst enc encShamirH1Entry
-    have hpk1 := hpk.comp hfst
-    have hN := encRSAPublicKey_N_polyTime hpk1
-    have hidVal : ComputableInPolyTime (fun p : α × ShamirH1Entry => p.2.idVal)
-        (encProd enc encShamirH1Entry) encNat := by fun_prop
-    have hmod := ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' hN (ComputableInPolyTime.const 0))
-      (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.binary_mod' hidVal hN)
-    have hst1 := hst.comp hfst
-    have hslot : ComputableInPolyTime (fun p : α × ShamirH1Entry => p.2.slot)
-        (encProd enc encShamirH1Entry) encUnary := by fun_prop
-    exact hslot.prod (hmod.prod hst1)
-  exact ComputableInPolyTime.optionElimWithInput hfind
-    (poly_shamirEnsureId_miss hpk hb hst hid)
-    (body := fun a entry =>
-      (entry.slot, if (pk a).N = 0 then 0 else entry.idVal % (pk a).N, st a)) hhit
-
-private theorem poly_shamirStepHashId {α : Type} {enc : α ↪ List Bool}
-    {pk : α → RSAPublicKey} {banks : α → ShamirForkBanks}
-    {word : α → List Bool} {st : α → ShamirForkState}
-    (hpk : ComputableInPolyTime pk enc encRSAPublicKey)
-    (hb : ComputableInPolyTime banks enc encShamirForkBanks)
-    (hw : ComputableInPolyTime word enc encBits)
-    (hst : ComputableInPolyTime st enc encShamirForkState) :
-    ComputableInPolyTime (fun a => shamirStepHashId (pk a) (banks a) (word a) (st a))
-      enc (encProd encBits encShamirForkState) := by
-  unfold shamirStepHashId
-  have hens := poly_shamirEnsureId hpk hb hst hw
-  have hidVal := hens.snd'.fst'
-  have hst1 := hens.snd'.snd'
-  exact (ComputableInPolyTime.encoding_comp hidVal).prod (by fun_prop)
-
-private theorem poly_shamirStepHashMsg_miss {α : Type} {enc : α ↪ List Bool}
-    {pk : α → RSAPublicKey} {banks : α → ShamirForkBanks}
-    {word : α → List Bool} {st : α → ShamirForkState}
-    (hpk : ComputableInPolyTime pk enc encRSAPublicKey)
-    (hb : ComputableInPolyTime banks enc encShamirForkBanks)
-    (hw : ComputableInPolyTime word enc encBits)
-    (hst : ComputableInPolyTime st enc encShamirForkState) :
-    ComputableInPolyTime
-      (fun a =>
-        let st₁ := (shamirEnsureId (pk a) (banks a) (st a) (idOfHashPoint (word a))).2.2
-        if st₁.count < (banks a).answers.length then
-          let ch := (banks a).answers.getD st₁.count []
-          (ch, ShamirForkState.mk st₁.h1Table (⟨word a, ch, st₁.count + 1⟩ :: st₁.h2Table)
-            st₁.extractLog st₁.signLog st₁.aborted (st₁.count + 1) (st₁.used + 1))
-        else
-          ([], ShamirForkState.mk st₁.h1Table st₁.h2Table st₁.extractLog st₁.signLog
-            st₁.aborted st₁.count (st₁.used + 1)))
-      enc (encProd encBits encShamirForkState) := by
-  have hidPoint := computableInPolyTime_idOfHashPoint.comp hw
-  have hst1 := (poly_shamirEnsureId hpk hb hst hidPoint).snd'.snd'
-  have hcount : ComputableInPolyTime
-      (fun a => (shamirEnsureId (pk a) (banks a) (st a) (idOfHashPoint (word a))).2.2.count)
-      enc encUnary := by fun_prop
-  have hans : ComputableInPolyTime (fun a => (banks a).answers) enc (encList encBits) := by
-    fun_prop
-  have haLen : ComputableInPolyTime (fun a => (banks a).answers.length) enc encUnary :=
-    (ComputableInPolyTime.length_list encBits).comp hans
-  have hch := ComputableInPolyTime.listGetDWithInput hans hcount []
-  have hcond : ComputableInPolyTime
-      (fun a => decide ((shamirEnsureId (pk a) (banks a) (st a)
-        (idOfHashPoint (word a))).2.2.count < (banks a).answers.length)) enc encBool :=
-    ComputableInPolyTime.unary_lt.comp (hcount.prod haLen)
-  have hb1 : ComputableInPolyTime
-      (fun a =>
-        let st₁ := (shamirEnsureId (pk a) (banks a) (st a) (idOfHashPoint (word a))).2.2
-        let ch := (banks a).answers.getD st₁.count []
-        (ch, ShamirForkState.mk st₁.h1Table (⟨word a, ch, st₁.count + 1⟩ :: st₁.h2Table)
-          st₁.extractLog st₁.signLog st₁.aborted (st₁.count + 1) (st₁.used + 1)))
-      enc (encProd encBits encShamirForkState) := by fun_prop
-  have hb2 : ComputableInPolyTime
-      (fun a =>
-        let st₁ := (shamirEnsureId (pk a) (banks a) (st a) (idOfHashPoint (word a))).2.2
-        ([], ShamirForkState.mk st₁.h1Table st₁.h2Table st₁.extractLog st₁.signLog
-          st₁.aborted st₁.count (st₁.used + 1)))
-      enc (encProd encBits encShamirForkState) := by fun_prop
-  exact ComputableInPolyTime.ite_decide hcond hb1 hb2
-
-private theorem poly_shamirStepHashMsg {α : Type} {enc : α ↪ List Bool}
-    {pk : α → RSAPublicKey} {banks : α → ShamirForkBanks}
-    {word : α → List Bool} {st : α → ShamirForkState}
-    (hpk : ComputableInPolyTime pk enc encRSAPublicKey)
-    (hb : ComputableInPolyTime banks enc encShamirForkBanks)
-    (hw : ComputableInPolyTime word enc encBits)
-    (hst : ComputableInPolyTime st enc encShamirForkState) :
-    ComputableInPolyTime (fun a => shamirStepHashMsg (pk a) (banks a) (word a) (st a))
-      enc (encProd encBits encShamirForkState) := by
-  unfold shamirStepHashMsg
-  have hidPoint := computableInPolyTime_idOfHashPoint.comp hw
-  have hens := poly_shamirEnsureId hpk hb hst hidPoint
-  have hst1 := hens.snd'.snd'
-  have htable : ComputableInPolyTime
-      (fun a => (shamirEnsureId (pk a) (banks a) (st a) (idOfHashPoint (word a))).2.2.h2Table)
-      enc (encList encShamirForkEntry) := by fun_prop
-  have htest : ComputableInPolyTime
-      (fun p : α × ShamirForkEntry => p.2.point == word p.1)
-      (encProd enc encShamirForkEntry) encBool := by
-    have hw1 := hw.comp (ComputableInPolyTime.fst enc encShamirForkEntry)
-    have hpt : ComputableInPolyTime (fun p : α × ShamirForkEntry => p.2.point)
-        (encProd enc encShamirForkEntry) encBits := by fun_prop
-    exact hpt.beq hw1
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun a entry => entry.point == word a) htable htest
-  have hhit : ComputableInPolyTime
-      (fun p : α × ShamirForkEntry =>
-        let st₁ := (shamirEnsureId (pk p.1) (banks p.1) (st p.1) (idOfHashPoint (word p.1))).2.2
-        (p.2.challenge, ShamirForkState.mk st₁.h1Table st₁.h2Table st₁.extractLog
-          st₁.signLog st₁.aborted st₁.count (st₁.used + 1)))
-      (encProd enc encShamirForkEntry) (encProd encBits encShamirForkState) := by
-    have hst1' := hst1.comp (ComputableInPolyTime.fst enc encShamirForkEntry)
-    fun_prop
-  exact ComputableInPolyTime.optionElimWithInput hfind
-    (poly_shamirStepHashMsg_miss hpk hb hw hst)
-    (body := fun a entry =>
-      let st₁ := (shamirEnsureId (pk a) (banks a) (st a) (idOfHashPoint (word a))).2.2
-      (entry.challenge, ShamirForkState.mk st₁.h1Table st₁.h2Table st₁.extractLog
-        st₁.signLog st₁.aborted st₁.count (st₁.used + 1))) hhit
-
-private theorem poly_shamirStepExtract {α : Type} {enc : α ↪ List Bool}
-    {pk : α → RSAPublicKey} {banks : α → ShamirForkBanks}
-    {word : α → List Bool} {st : α → ShamirForkState}
-    (hpk : ComputableInPolyTime pk enc encRSAPublicKey)
-    (hb : ComputableInPolyTime banks enc encShamirForkBanks)
-    (hw : ComputableInPolyTime word enc encBits)
-    (hst : ComputableInPolyTime st enc encShamirForkState) :
-    ComputableInPolyTime (fun a => shamirStepExtract (pk a) (banks a) (word a) (st a))
-      enc (encProd encBits encShamirForkState) := by
-  unfold shamirStepExtract
-  have hens := poly_shamirEnsureId hpk hb hst hw
-  have hslot := hens.fst'
-  have hst1 := hens.snd'.snd'
-  have hN := encRSAPublicKey_N_polyTime hpk
-  have hzero := ComputableInPolyTime.decide_eq' hN (ComputableInPolyTime.const 0)
-  have huSlots : ComputableInPolyTime (fun a => (banks a).uSlots) enc (encList encNat) := by
-    fun_prop
-  have hu := ComputableInPolyTime.listGetDWithInput huSlots hslot 1
-  have hsk := ComputableInPolyTime.ite_decide hzero (ComputableInPolyTime.const 0)
-    (ComputableInPolyTime.binary_mod' hu hN)
-  have htarget : ComputableInPolyTime (fun a => (banks a).targetIdx) enc encUnary := by fun_prop
-  have hb1 : ComputableInPolyTime
-      (fun a =>
-        let st₁ := (shamirEnsureId (pk a) (banks a) (st a) (word a)).2.2
-        ([], ShamirForkState.mk st₁.h1Table st₁.h2Table (word a :: st₁.extractLog) st₁.signLog
-          true st₁.count (st₁.used + 1)))
-      enc (encProd encBits encShamirForkState) := by fun_prop
-  have hb2 : ComputableInPolyTime
-      (fun a =>
-        let slot := (shamirEnsureId (pk a) (banks a) (st a) (word a)).1
-        let st₁ := (shamirEnsureId (pk a) (banks a) (st a) (word a)).2.2
-        let sk := if (pk a).N = 0 then 0 else ((banks a).uSlots.getD slot 1) % (pk a).N
-        (encNat sk, ShamirForkState.mk st₁.h1Table st₁.h2Table (word a :: st₁.extractLog)
-          st₁.signLog st₁.aborted st₁.count (st₁.used + 1)))
-      enc (encProd encBits encShamirForkState) := by
-    have hesk := ComputableInPolyTime.encoding_comp hsk
-    have hstOut : ComputableInPolyTime
-        (fun a =>
-          let st₁ := (shamirEnsureId (pk a) (banks a) (st a) (word a)).2.2
-          ShamirForkState.mk st₁.h1Table st₁.h2Table (word a :: st₁.extractLog)
-            st₁.signLog st₁.aborted st₁.count (st₁.used + 1))
-        enc encShamirForkState := by fun_prop
-    exact hesk.prod hstOut
-  exact ComputableInPolyTime.ite (hslot.beq htarget) hb1 hb2
-
-private theorem poly_shamirStepSign {α : Type} {enc : α ↪ List Bool}
-    {pk : α → RSAPublicKey} {banks : α → ShamirForkBanks}
-    {word : α → List Bool} {st : α → ShamirForkState}
-    (hpk : ComputableInPolyTime pk enc encRSAPublicKey)
-    (hb : ComputableInPolyTime banks enc encShamirForkBanks)
-    (hw : ComputableInPolyTime word enc encBits)
-    (hst : ComputableInPolyTime st enc encShamirForkState) :
-    ComputableInPolyTime (fun a => shamirStepSign (pk a) (banks a) (word a) (st a))
-      enc (encProd encBits encShamirForkState) := by
-  unfold shamirStepSign
-  have him : ComputableInPolyTime (fun a => (Decoder.bits.pair Decoder.bits).decode (word a))
-      enc (encProd encBits encBits) :=
-    (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp hw
-  have hens := poly_shamirEnsureId hpk hb hst him.fst'
-  have hidVal := hens.snd'.fst'
-  have hst1 := hens.snd'.snd'
-  have hused : ComputableInPolyTime (fun a => (shamirEnsureId (pk a) (banks a) (st a)
-      ((Decoder.bits.pair Decoder.bits).decode (word a)).1).2.2.used) enc encUnary := by
-    fun_prop
-  have hN := encRSAPublicKey_N_polyTime hpk
-  have he := encRSAPublicKey_e_polyTime hpk
-  have hnonces : ComputableInPolyTime (fun a => (banks a).signNonces) enc (encList encNat) := by
-    fun_prop
-  have hchals : ComputableInPolyTime (fun a => (banks a).signChals) enc (encList encBits) := by
-    fun_prop
-  have hzero := ComputableInPolyTime.decide_eq' hN (ComputableInPolyTime.const 0)
-  have hr := ComputableInPolyTime.ite_decide hzero (ComputableInPolyTime.const 0)
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.listGetDWithInput hnonces hused 1) hN)
-  have hch := ComputableInPolyTime.listGetDWithInput hchals hused []
-  have hc := computableInPolyTime_challengeVal hch
-  have hsig := ComputableInPolyTime.ite_decide hzero
-    (ComputableInPolyTime.const (encodeSig (0, 0)))
-    (computableInPolyTime_simSignCoreWord hN he hidVal hr hc)
-  have ht := (computableInPolyTime_decodeSig.comp hsig).fst'
-  have hpt := computableInPolyTime_hashPoint him.fst' ht him.snd'
-  have hmkEntry : ComputableInPolyTime
-      (fun p : List Bool × List Bool × ℕ => ShamirForkEntry.mk p.1 p.2.1 p.2.2)
-      (encProd encBits (encProd encBits encUnary)) encShamirForkEntry := by fun_prop
-  have hentry := hmkEntry.comp (hpt.prod (hch.prod (ComputableInPolyTime.const 0)))
-  have hupd : ComputableInPolyTime
-      (fun p : ShamirForkState × ShamirForkEntry × (List Bool × List Bool) =>
-        ShamirForkState.mk p.1.h1Table (p.2.1 :: p.1.h2Table) p.1.extractLog
-          (p.2.2 :: p.1.signLog) p.1.aborted p.1.count (p.1.used + 1))
-      (encProd encShamirForkState (encProd encShamirForkEntry (encProd encBits encBits)))
-      encShamirForkState := by fun_prop
-  exact hsig.prod (hupd.comp (hst1.prod (hentry.prod him)))
+  have _ := @computableInPolyTime_powMod
+  realize_ppt [shamirEnsureId]
 
 theorem computableInPolyTime_shamirForkStep :
     ComputableInPolyTime
@@ -714,69 +408,36 @@ theorem computableInPolyTime_shamirForkStep :
       (encProd encRSAPublicKey (encProd encShamirForkBanks
         (encProd (encProd encShamirOracleOp encBits) encShamirForkState)))
       (encProd encBits encShamirForkState) := by
-  unfold shamirForkStep
-  let E := encProd encRSAPublicKey (encProd encShamirForkBanks
-    (encProd (encProd encShamirOracleOp encBits) encShamirForkState))
-  have hpk : ComputableInPolyTime (fun x => x.1) E encRSAPublicKey := by fun_prop
-  have hb : ComputableInPolyTime (fun x => x.2.1) E encShamirForkBanks := by fun_prop
-  have hop : ComputableInPolyTime (fun x => x.2.2.1.1) E encShamirOracleOp := by fun_prop
-  have hw : ComputableInPolyTime (fun x => x.2.2.1.2) E encBits := by fun_prop
-  have hst : ComputableInPolyTime (fun x => x.2.2.2) E encShamirForkState := by fun_prop
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' hop (ComputableInPolyTime.const ShamirOracleOp.hashId))
-    (poly_shamirStepHashId hpk hb hw hst)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' hop (ComputableInPolyTime.const ShamirOracleOp.hashMsg))
-      (poly_shamirStepHashMsg hpk hb hw hst)
-      (ComputableInPolyTime.ite_decide
-        (ComputableInPolyTime.decide_eq' hop (ComputableInPolyTime.const ShamirOracleOp.extract))
-        (poly_shamirStepExtract hpk hb hw hst)
-        (poly_shamirStepSign hpk hb hw hst)))
+  have _ := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  realize_ppt [shamirForkStep, shamirStepHashId, shamirStepHashMsg, shamirStepExtract,
+    shamirStepSign]
 
 private theorem idVal_encLength_le (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (st : ShamirForkState) (id : List Bool) :
     (encNat (shamirEnsureId pk banks st id).2.1).length ≤ (encNat pk.N).length := by
   unfold shamirEnsureId
-  cases h : st.h1Table.find? (fun entry => entry.id == id) with
-  | some entry =>
-    simp only [Option.elim_some]
-    by_cases h0 : pk.N = 0
-    · simp [h0]
-    · simp only [h0, ↓reduceIte]
-      exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
-  | none =>
-    simp only [Option.elim_none]
-    by_cases hlt : st.used < banks.uSlots.length
-    · simp only [hlt, ↓reduceIte]
-      by_cases h0 : pk.N = 0
-      · simp [h0]
-      · simp only [h0, ↓reduceIte]
-        by_cases hslot : st.used == banks.targetIdx
-        · simp only [hslot, ↓reduceIte]
-          exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
-        · simp only [hslot, Bool.false_eq_true, ↓reduceIte]
-          exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
-    · simp only [hlt, ↓reduceIte]
-      by_cases h0 : pk.N = 0
-      · simp [h0]
-      · simp only [h0, ↓reduceIte]
-        exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
+  by_cases h0 : pk.N = 0
+  · cases st.h1Table.find? _ <;> dsimp only <;> split_ifs <;> simp [h0]
+  · have hpos := Nat.pos_of_ne_zero h0
+    cases st.h1Table.find? _ <;> dsimp only <;> simp only [h0, ↓reduceIte]
+    · split_ifs <;> exact length_encNat_mono (Nat.mod_lt _ hpos).le
+    · exact length_encNat_mono (Nat.mod_lt _ hpos).le
+
+private theorem length_getD_le_of_encList {l : List (List Bool)} {bound : ℕ}
+    (hl : (encList encBits l).length ≤ bound) (idx : ℕ) :
+    (l.getD idx []).length ≤ bound := by
+  rw [List.getD_eq_getElem?_getD]
+  cases hg : l[idx]? with
+  | none => simp
+  | some ch =>
+    simpa only [encBits_apply, Option.getD_some] using
+      (length_le_encList_of_mem encBits (List.mem_of_getElem? hg)).trans hl
 
 private theorem shamirForkInvariant_step (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (request : ShamirOracleOp × List Bool) (st : ShamirForkState)
     (hinv : ∀ entry ∈ st.h2Table, entry.challenge.length ≤ (encShamirForkBanks banks).length) :
     ∀ entry ∈ (shamirForkStep pk banks request st).2.h2Table,
       entry.challenge.length ≤ (encShamirForkBanks banks).length := by
-  have he_lt (b : ShamirForkBanks) (l : List (List Bool))
-      (hl : (encList encBits l).length ≤ (encShamirForkBanks b).length) (idx : ℕ) :
-      (l.getD idx []).length ≤ (encShamirForkBanks b).length := by
-    rw [List.getD_eq_getElem?_getD]
-    cases hg : l[idx]? with
-    | none => simp
-    | some ch =>
-      have hmem := (length_le_encList_of_mem encBits (List.mem_of_getElem? hg)).trans hl
-      simp only [encBits_apply] at hmem
-      exact hmem
   have hbank_ans : (encList encBits banks.answers).length ≤ (encShamirForkBanks banks).length := by
     enc_len [encShamirForkBanks_apply]
   have hbank_ch : (encList encBits banks.signChals).length ≤ (encShamirForkBanks banks).length := by
@@ -799,7 +460,7 @@ private theorem shamirForkInvariant_step (pk : RSAPublicKey) (banks : ShamirFork
       · intro e he
         simp only [List.mem_cons] at he
         rcases he with rfl | he
-        · exact he_lt banks banks.answers hbank_ans _
+        · exact length_getD_le_of_encList hbank_ans _
         · rw [hens_tab] at he; exact hinv e he
       · rw [hens_tab]; exact hinv
   · simp only [shamirStepExtract]
@@ -808,7 +469,7 @@ private theorem shamirForkInvariant_step (pk : RSAPublicKey) (banks : ShamirFork
     intro e he
     simp only [List.mem_cons] at he
     rcases he with rfl | he
-    · exact he_lt banks banks.signChals hbank_ch _
+    · exact length_getD_le_of_encList hbank_ch _
     · rw [hens_tab] at he; exact hinv e he
 
 private theorem polyBounded_stepAux :
@@ -842,10 +503,7 @@ private theorem encShamirForkState_length_add (st st' : ShamirForkState)
     (hc : st'.count ≤ st.count + dc) (hu : st'.used ≤ st.used + du) :
     (encShamirForkState st').length ≤
       (encShamirForkState st).length + 2 * d1 + 2 * d2 + 2 * d3 + 2 * d4 + 2 * dc + du := by
-  have hab : (encBool st'.aborted).length = (encBool st.aborted).length := by
-    cases st'.aborted <;> cases st.aborted <;> rfl
-  simp only [encShamirForkState_apply, length_encProd, hab, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encShamirForkState_apply]
 
 private theorem shamirEnsureId_growth (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (st : ShamirForkState) (id : List Bool) (stepCap : ℕ) (hstep_pos : 1 ≤ stepCap)
@@ -876,9 +534,7 @@ private theorem shamirEnsureId_growth (pk : RSAPublicKey) (banks : ShamirForkBan
           split_ifs <;> exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
       have hslot_le : st.used ≤ stepCap := hlt.le.trans huSlots_cap
       refine ⟨?_, trivial, trivial, trivial, trivial, trivial⟩
-      simp only [encList_cons, List.length_append, length_delimit, encShamirH1Entry_apply,
-        length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encShamirH1Entry_apply]
     · simp only [hlt, ↓reduceIte]
       exact ⟨by simp, trivial, trivial, trivial, trivial, trivial⟩
 
@@ -940,21 +596,13 @@ private theorem shamirStepHashMsg_bounds (pk : RSAPublicKey) (banks : ShamirFork
     simp only [Option.elim_none]
     by_cases hcnt : st₁.count < banks.answers.length
     · simp only [hcnt, ↓reduceIte]
-      have hch_len : (banks.answers.getD st₁.count []).length ≤ stepCap := by
-        rw [List.getD_eq_getElem?_getD]
-        cases hget : banks.answers[st₁.count]? with
-        | none => simp
-        | some ch =>
-          have hmc := (length_le_encList_of_mem encBits (List.mem_of_getElem? hget)).trans hbans_cap
-          simpa only [encBits_apply, Option.getD_some] using hmc
+      have hch_len := length_getD_le_of_encList hbans_cap st₁.count
       have hcnt_len : st₁.count ≤ stepCap :=
         (hcnt.le.trans (length_le_length_encList encBits banks.answers)).trans hbans_cap
       have h2add : (encList encShamirForkEntry (⟨word, banks.answers.getD st₁.count [],
           st₁.count + 1⟩ :: st₁.h2Table)).length ≤
           (encList encShamirForkEntry st₁.h2Table).length + 20 * stepCap := by
-        simp only [encList_cons, List.length_append, length_delimit, encShamirForkEntry_apply,
-          length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-        omega
+        enc_len [encShamirForkEntry_apply]
       refine ⟨hch_len.trans (by omega), ?_⟩
       exact encShamirForkState_length_add_ensureId pk banks st _ (idOfHashPoint word)
         hstep_pos hNcap huSlots_cap hdec1 (d2 := 20 * stepCap) (d3 := 0) (d4 := 0) (dc := 1)
@@ -976,8 +624,7 @@ private theorem shamirStepExtract_bounds (pk : RSAPublicKey) (banks : ShamirFork
   set st₁ := (shamirEnsureId pk banks st word).2.2
   have hexAdd : (encList encBits (word :: st₁.extractLog)).length ≤
       (encList encBits st₁.extractLog).length + 3 * stepCap := by
-    simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
-    omega
+    enc_len
   by_cases hslot : (shamirEnsureId pk banks st word).1 == banks.targetIdx
   · simp only [hslot, ↓reduceIte]
     refine ⟨by simp, ?_⟩
@@ -1011,7 +658,6 @@ private theorem shamirStepSign_bounds (pk : RSAPublicKey) (banks : ShamirForkBan
   set im := (Decoder.bits.pair Decoder.bits).decode word
   have him1_len : im.1.length ≤ stepCap := by enc_len at hdec2 ⊢
   have him2_len : im.2.length ≤ stepCap := by enc_len at hdec2 ⊢
-  have hg := shamirEnsureId_growth pk banks st im.1 stepCap hstep_pos hNcap huSlots_cap him1_len
   set st₁ := (shamirEnsureId pk banks st im.1).2.2
   set sig := if pk.N = 0 then encodeSig (0, 0) else
     simSignCoreWord pk.N pk.e (shamirEnsureId pk banks st im.1).2.1
@@ -1037,34 +683,19 @@ private theorem shamirStepSign_bounds (pk : RSAPublicKey) (banks : ShamirForkBan
   have hpt_len : (hashPoint im.1 (decodeSig sig).1 im.2).length ≤ 6 * stepCap + 8 := by
     have hb1 := (length_encNat_mono ht_len).trans hNcap
     enc_len [hashPoint] at him1_len him2_len hb1 ⊢
-  have hch_len : (banks.signChals.getD st₁.used []).length ≤ stepCap := by
-    rw [List.getD_eq_getElem?_getD]
-    cases hget : banks.signChals[st₁.used]? with
-    | none => simp
-    | some ch =>
-      have hmc := (length_le_encList_of_mem encBits (List.mem_of_getElem? hget)).trans hbch_cap
-      simpa only [encBits_apply, Option.getD_some] using hmc
+  have hch_len := length_getD_le_of_encList hbch_cap st₁.used
   have h2add : (encList encShamirForkEntry
       (⟨hashPoint im.1 (decodeSig sig).1 im.2, banks.signChals.getD st₁.used [], 0⟩ ::
         st₁.h2Table)).length ≤
-      (encList encShamirForkEntry st.h2Table).length + 65 * stepCap := by
-    rw [hg.2.1]
-    simp only [encList_cons, List.length_append, length_delimit, encShamirForkEntry_apply,
-      length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-    omega
+      (encList encShamirForkEntry st₁.h2Table).length + 65 * stepCap := by
+    enc_len [encShamirForkEntry_apply]
   have hsgAdd : (encList (encProd encBits encBits) (im :: st₁.signLog)).length ≤
-      (encList (encProd encBits encBits) st.signLog).length + 3 * stepCap := by
-    rw [hg.2.2.2.1]
-    simp only [encList_cons, List.length_append, length_delimit]
-    omega
-  have hstate := encShamirForkState_length_add st
-    (ShamirForkState.mk st₁.h1Table
-      (⟨hashPoint im.1 (decodeSig sig).1 im.2, banks.signChals.getD st₁.used [], 0⟩ :: st₁.h2Table)
-      st₁.extractLog (im :: st₁.signLog) st₁.aborted st₁.count (st₁.used + 1))
-    (d3 := 0) (dc := 0) (du := 1)
-    hg.1 h2add (by rw [hg.2.2.1]; exact le_rfl) hsgAdd
-    (by rw [hg.2.2.2.2.1]; exact le_rfl) (by rw [hg.2.2.2.2.2])
-  refine ⟨hsig_len.trans (by omega), hstate.trans (by omega)⟩
+      (encList (encProd encBits encBits) st₁.signLog).length + 3 * stepCap := by
+    enc_len at hdec2 ⊢
+  refine ⟨hsig_len.trans (by omega), ?_⟩
+  exact encShamirForkState_length_add_ensureId pk banks st _ im.1 hstep_pos hNcap huSlots_cap
+    him1_len (d2 := 65 * stepCap) (d3 := 0) (d4 := 3 * stepCap) (dc := 0) (du := 1)
+    h2add le_rfl hsgAdd le_rfl le_rfl (by omega)
 
 private theorem shamirForkStep_bounds (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (request : ShamirOracleOp × List Bool) (st : ShamirForkState)
@@ -1080,35 +711,18 @@ private theorem shamirForkStep_bounds (pk : RSAPublicKey) (banks : ShamirForkBan
       (encShamirForkState st).length +
         200 * ((encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length +
           c₀ * (request.2.length + 1) ^ d₀ + request.2.length + 1) := by
-  have hbLen : (encShamirForkBanks banks).length ≤
-      (encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length := by enc_len
-  have hNlen : (encNat pk.N).length ≤
-      (encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length := by
-    have h1 : (encNat pk.N).length ≤ (encRSAPublicKey pk).length := by
-      enc_len [encRSAPublicKey_apply]
-    have h2 : (encRSAPublicKey pk).length ≤
-        (encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length := by enc_len
-    exact h1.trans h2
-  have huSlots : (encList encNat banks.uSlots).length ≤
-      (encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length := by
-    have h1 : (encList encNat banks.uSlots).length ≤ (encShamirForkBanks banks).length := by
-      enc_len [encShamirForkBanks_apply]
-    exact h1.trans hbLen
-  have hbans : (encList encBits banks.answers).length ≤
-      (encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length := by
-    have h1 : (encList encBits banks.answers).length ≤ (encShamirForkBanks banks).length := by
-      enc_len [encShamirForkBanks_apply]
-    exact h1.trans hbLen
-  have hbch : (encList encBits banks.signChals).length ≤
-      (encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length := by
-    have h1 : (encList encBits banks.signChals).length ≤ (encShamirForkBanks banks).length := by
-      enc_len [encShamirForkBanks_apply]
-    exact h1.trans hbLen
   set stepCap := (encProd encRSAPublicKey encShamirForkBanks (pk, banks)).length +
     c₀ * (request.2.length + 1) ^ d₀ + request.2.length + 1
+  have hbLen : (encShamirForkBanks banks).length ≤ stepCap := by enc_len [stepCap]
+  have hNcap : (encNat pk.N).length ≤ stepCap := by enc_len [stepCap, encRSAPublicKey_apply]
+  have huSlots : (encList encNat banks.uSlots).length ≤ stepCap := by
+    enc_len [stepCap, encShamirForkBanks_apply]
+  have hbans : (encList encBits banks.answers).length ≤ stepCap := by
+    enc_len [stepCap, encShamirForkBanks_apply]
+  have hbch : (encList encBits banks.signChals).length ≤ stepCap := by
+    enc_len [stepCap, encShamirForkBanks_apply]
   have huSlots_cap : banks.uSlots.length ≤ stepCap :=
-    ((length_le_length_encList encNat banks.uSlots).trans huSlots).trans (by omega)
-  have hNcap : (encNat pk.N).length ≤ stepCap := hNlen.trans (by omega)
+    (length_le_length_encList encNat banks.uSlots).trans huSlots
   cases h1 : request.1 <;> simp only [shamirForkStep, h1, ite_true, ite_false,
     show (ShamirOracleOp.hashMsg = .hashId) = False by decide,
     show (ShamirOracleOp.extract = .hashId) = False by decide,
@@ -1122,13 +736,12 @@ private theorem shamirForkStep_bounds (pk : RSAPublicKey) (banks : ShamirForkBan
     exact encShamirForkState_length_add_ensureId pk banks st _ request.2 (by omega) hNcap
       huSlots_cap (by omega) (d2 := 0) (d3 := 0) (d4 := 0) (dc := 0) (du := 1)
       le_rfl le_rfl le_rfl le_rfl le_rfl (by omega)
-  · exact shamirStepHashMsg_bounds pk banks request.2 st stepCap (by omega) hinv
-      (hbLen.trans (by omega)) hNcap huSlots_cap (hbans.trans (by omega))
-      (hdec.1.trans (by omega)) (by omega)
+  · exact shamirStepHashMsg_bounds pk banks request.2 st stepCap (by omega) hinv hbLen hNcap
+      huSlots_cap hbans (hdec.1.trans (by omega)) (by omega)
   · exact shamirStepExtract_bounds pk banks request.2 st stepCap (by omega) hNcap huSlots_cap
       (by omega)
   · exact shamirStepSign_bounds pk banks request.2 st stepCap (by omega) hNcap huSlots_cap
-      (hbch.trans (by omega)) (hdec.2.trans (by omega))
+      hbch (hdec.2.trans (by omega))
 
 theorem isPPTOn_shamirForkRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp) (c d keyC keyD : ℕ) :
@@ -1163,137 +776,13 @@ theorem isPPTOn_shamirForkRun {k : ℕ} {Control : Type} [Finite Control]
   intro caller request st hinv result hresult
   simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
   subst hresult
-  refine ⟨shamirForkInvariant_step caller.publicKey caller.banks request st hinv, ?_, ?_⟩
-  · have hb := (shamirForkStep_bounds caller.publicKey caller.banks request st hinv c₀ d₀
-      (hdec request.2)).1
-    have hpb :
-        (encProd encRSAPublicKey encShamirForkBanks (caller.publicKey, caller.banks)).length ≤
-          (encShamirForkPassInput caller).length := by
-      enc_len [encShamirForkPassInput_apply]
-    omega
-  · have hb := (shamirForkStep_bounds caller.publicKey caller.banks request st hinv c₀ d₀
-      (hdec request.2)).2
-    have hpb :
-        (encProd encRSAPublicKey encShamirForkBanks (caller.publicKey, caller.banks)).length ≤
-          (encShamirForkPassInput caller).length := by
-      enc_len [encShamirForkPassInput_apply]
-    omega
-
-private theorem poly_shamirForkFinish_lookup :
-    ComputableInPolyTime
-      (fun x : (RSAPublicKey × ShamirForkBanks) ×
-          ((List Bool × List Bool × List Bool) × ShamirForkState) =>
-        let r := (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2
-        (r.h2Table.find? (fun entry =>
-          entry.point == hashPoint x.2.1.1 (decodeSig x.2.1.2.2).1 x.2.1.2.1)).elim
-            (x.1.2.answers.getD r.count [], r.count + 1, r.count + 1)
-            (fun entry => (entry.challenge, entry.tag, r.count)))
-      (encProd (encProd encRSAPublicKey encShamirForkBanks)
-        (encProd (encProd encBits (encProd encBits encBits)) encShamirForkState))
-      (encProd encBits (encProd encUnary encUnary)) := by
-  let E := encProd (encProd encRSAPublicKey encShamirForkBanks)
-    (encProd (encProd encBits (encProd encBits encBits)) encShamirForkState)
-  have hpk : ComputableInPolyTime (fun x => x.1.1) E encRSAPublicKey := by fun_prop
-  have hb : ComputableInPolyTime (fun x => x.1.2) E encShamirForkBanks := by fun_prop
-  have hid : ComputableInPolyTime (fun x => x.2.1.1) E encBits := by fun_prop
-  have hmsg : ComputableInPolyTime (fun x => x.2.1.2.1) E encBits := by fun_prop
-  have hsig : ComputableInPolyTime (fun x => x.2.1.2.2) E encBits := by fun_prop
-  have hst : ComputableInPolyTime (fun x => x.2.2) E encShamirForkState := by fun_prop
-  have hens := poly_shamirEnsureId hpk hb hst hid
-  have hst1 := hens.snd'.snd'
-  have ht := (computableInPolyTime_decodeSig.comp hsig).fst'
-  have hpt := computableInPolyTime_hashPoint hid ht hmsg
-  have htable : ComputableInPolyTime
-      (fun x => (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.h2Table)
-      E (encList encShamirForkEntry) := by fun_prop
-  have htest : ComputableInPolyTime
-      (fun p : ((RSAPublicKey × ShamirForkBanks) ×
-          ((List Bool × List Bool × List Bool) × ShamirForkState)) × ShamirForkEntry =>
-        p.2.point == hashPoint p.1.2.1.1 (decodeSig p.1.2.1.2.2).1 p.1.2.1.2.1)
-      (encProd E encShamirForkEntry) encBool := by
-    have hpt1 := hpt.comp (ComputableInPolyTime.fst E encShamirForkEntry)
-    have hpt2 : ComputableInPolyTime (fun p : _ × ShamirForkEntry => p.2.point)
-        (encProd E encShamirForkEntry) encBits := by fun_prop
-    exact hpt2.beq hpt1
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x entry =>
-      entry.point == hashPoint x.2.1.1 (decodeSig x.2.1.2.2).1 x.2.1.2.1)
-    htable htest
-  have hcount : ComputableInPolyTime
-      (fun x => (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.count) E encUnary := by fun_prop
-  have hans : ComputableInPolyTime (fun x => x.1.2.answers) E (encList encBits) := by fun_prop
-  have hfresh := ComputableInPolyTime.listGetDWithInput hans hcount []
-  have hmiss : ComputableInPolyTime
-      (fun x => ((x.1.2.answers.getD (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.count []),
-        (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.count + 1,
-        (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.count + 1))
-      E (encProd encBits (encProd encUnary encUnary)) := by fun_prop
-  have hhit : ComputableInPolyTime
-      (fun p : ((RSAPublicKey × ShamirForkBanks) ×
-          ((List Bool × List Bool × List Bool) × ShamirForkState)) × ShamirForkEntry =>
-        (p.2.challenge, p.2.tag,
-          (shamirEnsureId p.1.1.1 p.1.1.2 p.1.2.2 p.1.2.1.1).2.2.count))
-      (encProd E encShamirForkEntry)
-      (encProd encBits (encProd encUnary encUnary)) := by
-    have hcount' := hcount.comp (ComputableInPolyTime.fst E encShamirForkEntry)
-    fun_prop
-  exact ComputableInPolyTime.optionElimWithInput hfind hmiss
-    (body := fun x entry =>
-      (entry.challenge, entry.tag, (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.count))
-    hhit
-
-private theorem poly_shamirForkFinish_valid :
-    ComputableInPolyTime
-      (fun x : (RSAPublicKey × ShamirForkBanks) ×
-          ((List Bool × List Bool × List Bool) × ShamirForkState) =>
-        let r := (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2
-        let res := (r.h2Table.find? (fun entry =>
-          entry.point == hashPoint x.2.1.1 (decodeSig x.2.1.2.2).1 x.2.1.2.1)).elim
-            (x.1.2.answers.getD r.count [], r.count + 1, r.count + 1)
-            (fun entry => (entry.challenge, entry.tag, r.count))
-        (((!r.aborted && verifyWord x.1.1
-              (shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.1 (challengeVal res.1) x.2.1.2.2) &&
-            !r.extractLog.contains x.2.1.1) &&
-            !r.signLog.contains (x.2.1.1, x.2.1.2.1)) &&
-          decide (0 < res.2.1) && decide (res.2.1 ≤ x.1.2.answers.length) &&
-          decide (res.2.1 ≤ res.2.2))
-      (encProd (encProd encRSAPublicKey encShamirForkBanks)
-        (encProd (encProd encBits (encProd encBits encBits)) encShamirForkState))
-      encBool := by
-  let E := encProd (encProd encRSAPublicKey encShamirForkBanks)
-    (encProd (encProd encBits (encProd encBits encBits)) encShamirForkState)
-  have hpk : ComputableInPolyTime (fun x => x.1.1) E encRSAPublicKey := by fun_prop
-  have hb : ComputableInPolyTime (fun x => x.1.2) E encShamirForkBanks := by fun_prop
-  have hid : ComputableInPolyTime (fun x => x.2.1.1) E encBits := by fun_prop
-  have hsig : ComputableInPolyTime (fun x => x.2.1.2.2) E encBits := by fun_prop
-  have hst : ComputableInPolyTime (fun x => x.2.2) E encShamirForkState := by fun_prop
-  have hidVal := (poly_shamirEnsureId hpk hb hst hid).snd'.fst'
-  have hst1 := (poly_shamirEnsureId hpk hb hst hid).snd'.snd'
-  have hlookup := poly_shamirForkFinish_lookup
-  have hch := hlookup.fst'
-  have htag := hlookup.snd'.fst'
-  have hqueries := hlookup.snd'.snd'
-  have hans : ComputableInPolyTime (fun x => x.1.2.answers) E (encList encBits) := by fun_prop
-  have haLen : ComputableInPolyTime (fun x => x.1.2.answers.length) E encUnary :=
-    (ComputableInPolyTime.length_list encBits).comp hans
-  have hver := computableInPolyTime_verifyWord hpk hidVal
-    (computableInPolyTime_challengeVal hch) hsig
-  have hab : ComputableInPolyTime
-      (fun x => !(shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.aborted) E encBool := by fun_prop
-  have hex : ComputableInPolyTime
-      (fun x => !(shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.extractLog.contains x.2.1.1)
-      E encBool := by fun_prop
-  have hsg : ComputableInPolyTime
-      (fun x => !(shamirEnsureId x.1.1 x.1.2 x.2.2 x.2.1.1).2.2.signLog.contains
-        (x.2.1.1, x.2.1.2.1))
-      E encBool := by fun_prop
-  have hwon := ((hab.bool_and' hver).bool_and' hex).bool_and' hsg
-  have hzlt : ComputableInPolyTime (fun _ : _ => (0 : ℕ)) E encUnary :=
-    ComputableInPolyTime.const 0
-  have c1 := ComputableInPolyTime.unary_lt.comp (hzlt.prod htag)
-  have c2 := ComputableInPolyTime.unary_le.comp (htag.prod haLen)
-  have c3 := ComputableInPolyTime.unary_le.comp (htag.prod hqueries)
-  exact ((hwon.bool_and' c1).bool_and' c2).bool_and' c3
+  have hb := shamirForkStep_bounds caller.publicKey caller.banks request st hinv c₀ d₀
+    (hdec request.2)
+  have hpb :
+      (encProd encRSAPublicKey encShamirForkBanks (caller.publicKey, caller.banks)).length ≤
+        (encShamirForkPassInput caller).length := by
+    enc_len [encShamirForkPassInput_apply]
+  exact ⟨shamirForkInvariant_step caller.publicKey caller.banks request st hinv, by omega, by omega⟩
 
 theorem computableInPolyTime_shamirForkFinish :
     ComputableInPolyTime
@@ -1303,24 +792,7 @@ theorem computableInPolyTime_shamirForkFinish :
       (encProd (encProd encRSAPublicKey encShamirForkBanks)
         (encProd encShamirForgery encShamirForkState))
       encShamirForkResult := by
-  unfold shamirForkFinish
-  let E := encProd (encProd encRSAPublicKey encShamirForkBanks)
-    (encProd encShamirForgery encShamirForkState)
-  have hpk : ComputableInPolyTime (fun x => x.1.1) E encRSAPublicKey := by fun_prop
-  have hb : ComputableInPolyTime (fun x => x.1.2) E encShamirForkBanks := by fun_prop
-  have hid : ComputableInPolyTime (fun x => x.2.1.1) E encBits := by fun_prop
-  have hmsg : ComputableInPolyTime (fun x => x.2.1.2.1) E encBits := by fun_prop
-  have hsig : ComputableInPolyTime (fun x => x.2.1.2.2) E encBits := by fun_prop
-  have hst : ComputableInPolyTime (fun x => x.2.2) E encShamirForkState := by fun_prop
-  have hslot := (poly_shamirEnsureId hpk hb hst hid).fst'
-  have hlookup := poly_shamirForkFinish_lookup
-  have hzlt : ComputableInPolyTime (fun _ : _ => (0 : ℕ)) E encUnary :=
-    ComputableInPolyTime.const 0
-  have hforkTag := ComputableInPolyTime.ite poly_shamirForkFinish_valid hlookup.snd'.fst' hzlt
-  have hfin := hforkTag.prod (hslot.prod (hlookup.fst'.prod (hid.prod (hmsg.prod hsig))))
-  exact (show ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool × List Bool × List Bool =>
-    ShamirForkResult.mk p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) _ _ by
-    fun_prop).comp hfin
+  realize_ppt [shamirForkFinish]
 
 theorem isPPTOn_shamirForkPass {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp) (c d keyC keyD : ℕ) :
@@ -1433,28 +905,6 @@ private theorem shamirForkStep_eq_typed {w : ℕ} (pk : RSAPublicKey) (banks : S
   · simp [shamirTypedStep, shamirForkStep, h1, runWithAnswers_pure]
   · simp [shamirTypedStep, shamirForkStep, h1, runWithAnswers_pure]
 
-private theorem shamirForkStep_count_le (pk : RSAPublicKey) (banks : ShamirForkBanks)
-    (req : ShamirOracleOp × List Bool) (st : ShamirForkState) :
-    (shamirForkStep pk banks req st).2.count ≤ st.count + 1 ∧
-    st.count ≤ (shamirForkStep pk banks req st).2.count := by
-  have hcnt : ∀ id, (shamirEnsureId pk banks st id).2.2.count = st.count :=
-    shamirEnsureId_count pk banks st
-  cases h1 : req.1 <;> simp only [shamirForkStep, h1, shamirStepHashId, shamirStepHashMsg,
-    shamirStepExtract, shamirStepSign, ite_true, ite_false,
-    show (ShamirOracleOp.hashMsg = .hashId) = False by decide,
-    show (ShamirOracleOp.extract = .hashId) = False by decide,
-    show (ShamirOracleOp.extract = .hashMsg) = False by decide,
-    show (ShamirOracleOp.sign = .hashId) = False by decide,
-    show (ShamirOracleOp.sign = .hashMsg) = False by decide,
-    show (ShamirOracleOp.sign = .extract) = False by decide]
-  · rw [hcnt]; exact ⟨Nat.le_succ _, le_rfl⟩
-  · cases h : (shamirEnsureId pk banks st (idOfHashPoint req.2)).2.2.h2Table.find? _
-    · dsimp only [Option.elim_none]
-      split_ifs <;> rw [hcnt] <;> exact ⟨by (try dsimp only); omega, by (try dsimp only); omega⟩
-    · simp only [Option.elim_some]; rw [hcnt]; exact ⟨Nat.le_succ _, le_rfl⟩
-  · split_ifs <;> simp only [] <;> rw [hcnt] <;> exact ⟨Nat.le_succ _, le_rfl⟩
-  · rw [hcnt]; exact ⟨Nat.le_succ _, le_rfl⟩
-
 private theorem shamirForkStep_count_eq {w : ℕ} (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (answers : List (BitString w)) (hb_ans : banks.answers = answers.map List.ofFn)
     (req : ShamirOracleOp × List Bool) (st : ShamirForkState)
@@ -1503,12 +953,12 @@ private theorem run_shamirFork_eq_typed {α : Type} {w : ℕ} (pk : RSAPublicKey
     simp [interp_norm, runWithAnswers_pure]
   | @liftBind req cont rem hrem ih =>
     have hstep := shamirForkStep_eq_typed pk banks answers hb_ans default req st (by omega)
+    have hcnt_step := shamirForkStep_count_eq pk banks answers hb_ans req st (by omega)
     have hq_next : (shamirForkStep pk banks req st).2.count + rem + 1 ≤ answers.length := by
-      have hc := (shamirForkStep_count_le pk banks req st).1
-      omega
+      rw [hcnt_step]
+      split_ifs <;> omega
     obtain ⟨r₂, hr₂, hr₂_1, hr₂_2, hr₂_cnt, hr₂_le⟩ :=
       ih ((shamirForkStep pk banks req st).1) ((shamirForkStep pk banks req st).2) hq_next
-    have hcnt_step := shamirForkStep_count_eq pk banks answers hb_ans req st (by omega)
     let qs := if req.1 = .hashMsg ∧
         ((shamirEnsureId pk banks st (idOfHashPoint req.2)).2.2.h2Table.find?
           (fun entry => entry.point == req.2)).isNone
