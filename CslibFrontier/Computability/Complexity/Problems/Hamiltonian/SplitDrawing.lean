@@ -382,11 +382,6 @@ private theorem positionIndex_interior (f : SplitFrame G) (v : Declared G) {part
   unfold positionIndex
   split_ifs at hc ⊢ <;> omega
 
-private theorem point_support (f : SplitFrame G) (v : Declared G) {part : ℕ}
-    (hpart : part ≤ 2) :
-    realPoint (f.point v part) ∈ support (f.drawing.routes.getD (f.chosenEdge v).val []) :=
-  f.pointAt_support _ ((f.positionIndex_le v hpart).trans_lt (f.farIndex_bound _))
-
 private theorem point_on_path (f : SplitFrame G) (e : Fin G.edges.length)
     (v : Declared G) {part i : ℕ} (hpart : part ≤ 2) (hi : i ≤ f.farIndex e)
     (he : (f.path e).getD i (0, 0) = f.point v part) :
