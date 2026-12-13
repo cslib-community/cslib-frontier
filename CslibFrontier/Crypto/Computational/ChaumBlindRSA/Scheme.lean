@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.RSASignatureAttacks
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word-level Chaum blind RSA scheme over `(ZMod N)ˣ`

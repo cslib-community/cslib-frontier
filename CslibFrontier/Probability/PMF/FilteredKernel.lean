@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Conditioning
 public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -24,6 +25,10 @@ the filtered laws to an absolute difference of the original kernel masses.
 ## Main results
 
 * `Cslib.Probability.PMF.mul_filter_bind_pair_apply_toReal`: the restricted joint mass identity.
+* `Cslib.Probability.PMF.weighted_abs_kernelEventProbability_sub_le`: bound a slice's event
+  probability deviation by the filtered first-coordinate marginal distance.
+* `Cslib.Probability.PMF.conditionalSnd_filteredKernel_eq_filter`: conditioning a filtered
+  joint kernel on a supported first coordinate gives the filtered kernel.
 * `Cslib.Probability.PMF.restrictedKernelL1_le`: recover the absolute difference on the
   original event from filtered joint and marginal distances.
 -/
@@ -58,7 +63,99 @@ theorem mul_filter_bind_pair_apply_toReal (μ : PMF U) (K : U → PMF R) (E : Se
   · have hmem : (q, r) ∉ Prod.snd ⁻¹' E := hr
     simp only [hmem, hr, ite_false, mul_zero]
 
-variable [Fintype U] [Fintype R]
+private theorem mul_kernelEventProbability_eq (μ : PMF U) (K : U → PMF R) (E : Set R)
+    (J : PMF (U × R))
+    (hJ : J = μ.bind fun q => (K q).map (q, ·))
+    (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) :
+    let p := (J.toOuterMeasure (Prod.snd ⁻¹' E)).toReal
+    let Q := J.filter (Prod.snd ⁻¹' E) hE
+    (μ a).toReal * ((K a).toOuterMeasure E).toReal = p * ((Q.map Prod.fst) a).toReal := by
+  subst J
+  intro p Q
+  have henn : (Q.map Prod.fst) a *
+      (μ.bind fun q => (K q).map (q, ·)).toOuterMeasure (Prod.snd ⁻¹' E) =
+      μ a * (K a).toOuterMeasure E := by
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+      toOuterMeasure_filter_mul_eq_inter, PMF.toOuterMeasure_bind_apply, tsum_eq_single a]
+    · rw [PMF.toOuterMeasure_map_apply]
+      congr 2
+      ext r
+      simp
+    · intro q hq
+      have hempty : (fun r => (q, r)) ⁻¹' (Prod.snd ⁻¹' E ∩ Prod.fst ⁻¹' {a}) = ∅ := by
+        ext r
+        simp [hq]
+      rw [PMF.toOuterMeasure_map_apply, hempty]
+      simp
+  have hreal := congrArg ENNReal.toReal henn.symm
+  rw [ENNReal.toReal_mul, ENNReal.toReal_mul, mul_comm ((Q.map Prod.fst) a).toReal] at hreal
+  exact hreal
+
+private theorem mul_conditionalSnd_filteredKernel_apply_toReal (μ : PMF U) (K : U → PMF R)
+    (E : Set R) [DecidablePred (· ∈ E)] (J : PMF (U × R))
+    (hJ : J = μ.bind fun q => (K q).map (q, ·))
+    (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) (ha : (μ a).toReal ≠ 0) (r : R) :
+    let Q := J.filter (Prod.snd ⁻¹' E) hE
+    ((K a).toOuterMeasure E).toReal * (conditionalSnd Q a r).toReal =
+      if r ∈ E then (K a r).toReal else 0 := by
+  classical
+  subst J
+  let J := μ.bind fun q => (K q).map (q, ·)
+  intro Q
+  apply mul_left_cancel₀ ha
+  have h := congrArg ENNReal.toReal (marginal_mul_conditionalSnd Q a r)
+  rw [ENNReal.toReal_mul] at h
+  have hmass := mul_kernelEventProbability_eq μ K E J rfl hE a
+  dsimp only at hmass
+  rw [← mul_assoc, hmass, mul_assoc, h, mul_filter_bind_pair_apply_toReal μ K E hE a r]
+  split <;> simp
+
+/-- Conditioning the filtered law on a supported prior slice gives the kernel restricted
+to the event, whenever the event has positive probability in that slice. -/
+theorem conditionalSnd_filteredKernel_eq_filter (μ : PMF U) (K : U → PMF R)
+    (E : Set R) (J : PMF (U × R)) (hJ : J = μ.bind fun q => (K q).map (q, ·))
+    (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) (ha : (μ a).toReal ≠ 0)
+    (hEa : ∃ r ∈ E, r ∈ (K a).support) :
+    conditionalSnd (J.filter (Prod.snd ⁻¹' E) hE) a = (K a).filter E hEa := by
+  classical
+  have hp := (toOuterMeasure_toReal_pos_iff (K a) E).mpr hEa
+  ext r
+  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+  have h := mul_conditionalSnd_filteredKernel_apply_toReal μ K E J hJ hE a ha r
+  dsimp only at h
+  rw [filter_apply_toReal]
+  by_cases hr : r ∈ E
+  · rw [ite_eq_left hr]
+    exact (eq_div_iff hp.ne').mpr (by rw [mul_comm]; simpa only [ite_eq_left hr] using h)
+  · rw [ite_eq_right hr]
+    exact (mul_eq_zero.mp (by simpa only [ite_eq_right hr] using h)).resolve_left hp.ne'
+
+variable [Fintype U]
+
+/-- The deviation of a slice's event probability costs at most the distance of the filtered
+first-coordinate marginal from its prior, with the appropriate prior and event weights. -/
+theorem weighted_abs_kernelEventProbability_sub_le (μ : PMF U) (K : U → PMF R)
+    (E : Set R) (J : PMF (U × R))
+    (hJ : J = μ.bind fun q => (K q).map (q, ·))
+    (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) :
+    let p := (J.toOuterMeasure (Prod.snd ⁻¹' E)).toReal
+    let Q := J.filter (Prod.snd ⁻¹' E) hE
+    (μ a).toReal * |p - ((K a).toOuterMeasure E).toReal| ≤ p * dist (Q.map Prod.fst) μ := by
+  intro p Q
+  let p₀ := ((K a).toOuterMeasure E).toReal
+  let P := Q.map Prod.fst
+  let b := (μ a).toReal
+  have hb : 0 ≤ b := ENNReal.toReal_nonneg
+  have hp : 0 ≤ p := ENNReal.toReal_nonneg
+  have ha : b * p₀ = p * (P a).toReal := mul_kernelEventProbability_eq μ K E J hJ hE a
+  have h := abs_toOuterMeasure_toReal_sub_le_dist P μ {a}
+  simp only [PMF.toOuterMeasure_apply_singleton] at h
+  change b * |p - p₀| ≤ p * dist P μ
+  rw [← abs_of_nonneg hb, ← abs_mul, mul_sub, ha, mul_comm b p, ← mul_sub,
+    abs_mul, abs_of_nonneg hp, abs_sub_comm]
+  exact mul_le_mul_of_nonneg_left h hp
+
+variable [Fintype R]
 
 /-- Compare the original kernels on the retained event. The factor `μ a` pays for
 using the filtered conditional law of one particular first coordinate. The weight of
@@ -86,33 +183,16 @@ theorem restrictedKernelL1_le (μ : PMF U) (K : U → PMF R) (E : Set R)
       p * (Q (q, r)).toReal = if r ∈ E then (μ q).toReal * (K q r).toReal else 0 := by
     have h := mul_filter_bind_pair_apply_toReal μ K E hE q r
     exact h
-  have ha : b * p₀ = p * (P a).toReal := by
-    change (μ a).toReal * ((K a).toOuterMeasure E).toReal = p * ((Q.map Prod.fst) a).toReal
-    rw [toOuterMeasure_apply_toReal, map_fst_apply, tsum_fintype,
-      ENNReal.toReal_sum (fun r _ => PMF.apply_ne_top Q (a, r)), mul_sum, mul_sum]
-    apply sum_congr rfl
-    intro r _
-    rw [hmass]
-    split <;> simp
-  have htail : b * |p - p₀| ≤ p * dist P μ := by
-    have h := abs_toOuterMeasure_toReal_sub_le_dist P μ {a}
-    simp only [PMF.toOuterMeasure_apply_singleton] at h
-    rw [← abs_of_nonneg hb, ← abs_mul, mul_sub, ha, mul_comm b p, ← mul_sub,
-      abs_mul, abs_of_nonneg hp, abs_sub_comm]
-    exact mul_le_mul_of_nonneg_left h hp
+  have htail : b * |p - p₀| ≤ p * dist P μ :=
+    weighted_abs_kernelEventProbability_sub_le μ K E J rfl hE a
   change b * _ ≤ p * (2 * b * dist Q Q₀ + dist P μ)
   by_cases hb0 : b = 0
   · rw [hb0, zero_mul]
     positivity
   have hanchor (r : R) (hr : r ∈ E) :
       (K a r).toReal = p₀ * (conditionalSnd Q a r).toReal := by
-    apply mul_left_cancel₀ hb0
-    have h := congrArg ENNReal.toReal (marginal_mul_conditionalSnd Q a r)
-    rw [ENNReal.toReal_mul] at h
-    rw [← mul_assoc, ha, mul_assoc]
-    change b * (K a r).toReal = p * ((P a).toReal * (conditionalSnd Q a r).toReal)
-    rw [show (P a).toReal * (conditionalSnd Q a r).toReal = (Q (a, r)).toReal from h,
-      hmass, ite_eq_left hr]
+    have h := mul_conditionalSnd_filteredKernel_apply_toReal μ K E J rfl hE a hb0 r
+    simpa only [ite_eq_left hr] using h.symm
   have hpoint (q : U) (r : R) (hr : r ∈ E) :
       (μ q).toReal * |(K q r).toReal - (K a r).toReal| ≤
         p * |(Q (q, r)).toReal - (Q₀ (q, r)).toReal| + |p - p₀| * (Q₀ (q, r)).toReal := by

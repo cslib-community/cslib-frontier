@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
@@ -400,15 +401,6 @@ private theorem isOraclePPTOn_resolveClaimsPhase :
   exact IsOraclePPTOn.iterateWith_of_bounded_growth hcount hinit isOraclePPTOn_resolveStep
     hpoly resolveStep_growth
 
-private theorem list_idxOf_beq_eq {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
-    (x : α) (xs : List α) :
-    @List.idxOf α ‹BEq α› x xs = @List.idxOf α instBEqOfDecidableEq x xs := by
-  induction xs with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.idxOf_cons, ih]
-    by_cases h : hd = x <;> simp [h]
-
 /-- `omufToOMRSA A` is uniform strict oracle-PPT whenever `A` is uniform strict oracle-PPT. -/
 theorem isOraclePPT_omufToOMRSA {A : OMUFAdversary} (hA : IsOraclePPT (encList encClaim) A) :
     IsOraclePPT (encList encOMRSAClaim) (omufToOMRSA A) := by
@@ -419,7 +411,7 @@ theorem isOraclePPT_omufToOMRSA {A : OMUFAdversary} (hA : IsOraclePPT (encList e
       (encProd (encList encBits) encBits) encNat := by
     have heq : (fun p : List (List Bool) × List Bool => p.1.idxOf p.2) =
         fun p => @List.idxOf (List Bool) instBEqOfDecidableEq p.2 p.1 :=
-      funext fun p => list_idxOf_beq_eq p.2 p.1
+      funext fun p => List.idxOf_beq_congr inferInstance instBEqOfDecidableEq p.2 p.1
     rw [heq]
     exact ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.idxOf encBits)
   realize_ppt [omufToOMRSA]
