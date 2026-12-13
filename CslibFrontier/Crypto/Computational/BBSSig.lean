@@ -13,8 +13,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Probability.StatisticalDistance.Filter
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
@@ -34,17 +32,16 @@ no `s` component:
 `msgCommit params m = params.g₁ + ∑ i : Fin r, m i • params.h i`,
 `A = (x + e)⁻¹ • msgCommit params m`.
 
-This module formalizes Layer 1 of the BBS stack:
+This module provides:
 
 1. Core signing, verification, and boundary characterizations: `Params`, `Sig`, `msgCommit`,
    `publicKey`, `Verify`, `signVal`, `sign`, completeness (`verify_signVal`,
-   `verify_of_sign_eq_some`), left-nondegenerate `A`-uniqueness (`eq_signVal_of_verify`,
+   `verify_of_sign_eq_some`), left-nondegenerate characterizations (`verify_iff_smul_eq_msgCommit`,
    `verify_iff_eq_signVal`), nonzero-`A` consequence (`sig_A_ne_zero_of_verify`), forbidden-nonce
-   impossibility (`not_verify_of_add_eq_zero`), degenerate zero-commitment acceptance
-   (`verify_zero_of_msgCommit_eq_zero`), and blinded/partially-blinded issuance without unblinding
-   (`blindSignVal`, `blindSignVal_eq_signVal`, `blindSignVal_disclosed_add_hidden_eq_signVal`).
-2. Collision and strong-freshness algebra for `q`-SDH reductions: `smul_eq_msgCommit_of_verify`,
-   `smul_sub_eq_of_verify_e_eq`, and `msg_ne_of_verify_e_eq_of_ne`.
+   impossibility (`not_verify_of_add_eq_zero`), and the degenerate zero-`A` verification boundary
+   (`verify_zero_iff`).
+2. Same-nonce collision and strong-freshness algebra: `smul_sub_eq_of_verify_e_eq` and
+   `msg_ne_of_verify_e_eq_of_ne`.
 3. Exact `PMF` signing, statistical distance, and `Signature.Scheme` packaging: `signProb`
    (sampling a uniform nonzero denominator `t ←$ (ZMod q)ˣ` and setting `e = t - x`), exact
    `(q - 1)⁻¹` mass (`eval_signProb_apply_signVal`), support characterization
@@ -60,15 +57,16 @@ This module formalizes Layer 1 of the BBS stack:
 
 ## Scope
 
-* This module is a fixed-group algebraic and exact-`PMF` foundation (Layer 1), not a registered
-  security theorem. Computational `q`-SDH `sEUF-CMA` security reductions and interactive
-  selective-disclosure zero-knowledge proof-of-knowledge protocols belong to downstream layers.
+* This module formalizes the fixed-group algebraic and exact-`PMF` core of BBS signatures; it does
+  not formalize computational `sEUF-CMA` security reductions (e.g. from `q`-SDH) or interactive
+  selective-disclosure zero-knowledge proof-of-knowledge protocols.
 * `Verify` checks the pairing equation
   `pair sig.A (pk + sig.e • g₂) = pair (msgCommit params m) g₂` without an extra `sig.A ≠ 0`
   conjunct so `scheme_correct` holds unconditionally for all `m : Fin r → ZMod q`.
   `sig_A_ne_zero_of_verify` shows `sig.A ≠ 0` is implied whenever
-  `pair (msgCommit params m) g₂ ≠ 0`, while `verify_zero_of_msgCommit_eq_zero` records the
-  degenerate `msgCommit params m = 0` boundary (excluded in IETF BBS by checking `A ≠ 1_{G₁}`).
+  `pair (msgCommit params m) g₂ ≠ 0`, while `verify_zero_iff` characterizes the complementary
+  degenerate `pair (msgCommit params m) g₂ = 0` boundary (including `msgCommit params m = 0`,
+  excluded in IETF BBS by checking `A ≠ 1_{G₁}`).
 * Tessaro–Zhu (EUROCRYPT 2023) and the IETF CFRG BBS draft are cited in plain prose; no local copy
   was inspected, so no internal section, algorithm, or theorem locators are claimed.
 
@@ -77,8 +75,8 @@ This module formalizes Layer 1 of the BBS stack:
 * `Cslib.Crypto.BBSSig.Params`, `Cslib.Crypto.BBSSig.Sig`: public parameters `(g₁, h, g₂, pair)`
   and BBS signatures `⟨A, e⟩`.
 * `Cslib.Crypto.BBSSig.msgCommit`, `Cslib.Crypto.BBSSig.publicKey`, `Cslib.Crypto.BBSSig.Verify`,
-  `Cslib.Crypto.BBSSig.signVal`, `Cslib.Crypto.BBSSig.sign`, `Cslib.Crypto.BBSSig.blindSignVal`:
-  message commitment without `s`, public key, pairing verification, signing, and blind issuance.
+  `Cslib.Crypto.BBSSig.signVal`, `Cslib.Crypto.BBSSig.sign`: message commitment without `s`,
+  public key, pairing verification, and deterministic/partial signing.
 * `Cslib.Crypto.BBSSig.signProb`, `Cslib.Crypto.BBSSig.keyGenProb`, `Cslib.Crypto.BBSSig.scheme`:
   probabilistic signing, key generation, and `Signature.Scheme` packaging.
 * `Cslib.Crypto.BBSSig.RandomizedSig`, `Cslib.Crypto.BBSSig.randomizeSig`,
@@ -90,15 +88,11 @@ This module formalizes Layer 1 of the BBS stack:
 
 * `Cslib.Crypto.BBSSig.verify_signVal`, `Cslib.Crypto.BBSSig.verify_of_sign_eq_some`:
   deterministic signing completeness.
-* `Cslib.Crypto.BBSSig.smul_eq_msgCommit_of_verify`, `Cslib.Crypto.BBSSig.eq_signVal_of_verify`,
+* `Cslib.Crypto.BBSSig.verify_iff_smul_eq_msgCommit`,
   `Cslib.Crypto.BBSSig.verify_iff_eq_signVal`, `Cslib.Crypto.BBSSig.sig_A_ne_zero_of_verify`:
-  left-nondegenerate verification characterization, `A`-uniqueness, and nonzero `A`.
+  left-nondegenerate verification characterizations, `A`-uniqueness, and nonzero `A`.
 * `Cslib.Crypto.BBSSig.not_verify_of_add_eq_zero`,
-  `Cslib.Crypto.BBSSig.verify_zero_of_msgCommit_eq_zero`: forbidden-nonce and zero-commitment
-  boundaries.
-* `Cslib.Crypto.BBSSig.blindSignVal_eq_signVal`,
-  `Cslib.Crypto.BBSSig.blindSignVal_disclosed_add_hidden_eq_signVal`: blind and partially-blind
-  issuance correctness with no unblinding step.
+  `Cslib.Crypto.BBSSig.verify_zero_iff`: forbidden-nonce and degenerate zero-`A` boundaries.
 * `Cslib.Crypto.BBSSig.smul_sub_eq_of_verify_e_eq`,
   `Cslib.Crypto.BBSSig.msg_ne_of_verify_e_eq_of_ne`: same-nonce collision and strong-freshness
   lemmas.
@@ -138,7 +132,7 @@ structure Params (G₁ G₂ GT : Type*) (q r : ℕ)
     [AddCommGroup GT] [Module (ZMod q) GT] where
   /-- Base generator `g₁` in `G₁`. -/
   g₁ : G₁
-  /-- Message-slot generators `h₀, …, h_{r - 1}` in `G₁`. -/
+  /-- Message-slot generators `h 0, …, h (r - 1)` in `G₁`. -/
   h : Fin r → G₁
   /-- Base generator `g₂` in `G₂`. -/
   g₂ : G₂
@@ -223,30 +217,9 @@ instance instDecidableVerify [DecidableEq GT] (params : Params G₁ G₂ GT q r)
     (e : ZMod q) : Option (Sig G₁ q) :=
   if x + e = 0 then none else some (signVal params x m e)
 
-/-- Blind BBS signature value on a message-slot commitment `C : G₁`, requiring no unblinding
-scalar. -/
-@[expose] def blindSignVal (params : Params G₁ G₂ GT q r) (x : ZMod q) (C : G₁)
-    (e : ZMod q) : Sig G₁ q :=
-  ⟨(x + e)⁻¹ • (params.g₁ + C), e⟩
-
-/-- Blind issuance on `C = ∑ i, m i • h i` directly produces `signVal params x m e` with no
-unblinding step. -/
-theorem blindSignVal_eq_signVal (params : Params G₁ G₂ GT q r) (x : ZMod q)
-    (m : Fin r → ZMod q) (e : ZMod q) :
-    blindSignVal params x (∑ i : Fin r, m i • params.h i) e = signVal params x m e :=
-  rfl
-
-/-- Partially-blind issuance combining disclosed slots `D` and a hidden commitment
-`C = ∑ i ∈ Dᶜ, m i • h i` directly produces `signVal params x m e`. -/
-theorem blindSignVal_disclosed_add_hidden_eq_signVal (params : Params G₁ G₂ GT q r)
-    (x : ZMod q) (D : Finset (Fin r)) (m : Fin r → ZMod q) (e : ZMod q) :
-    blindSignVal params x ((∑ i ∈ D, m i • params.h i) + ∑ i ∈ Dᶜ, m i • params.h i) e =
-      signVal params x m e := by
-  rw [Finset.sum_add_sum_compl, blindSignVal_eq_signVal]
-
 /-- Under `publicKey params x`, verification is equivalent to `(x + sig.e) • sig.A - msgCommit`
 lying in the left kernel of `params.pair (·) params.g₂`. -/
-theorem verify_publicKey_iff (params : Params G₁ G₂ GT q r) (x : ZMod q)
+private theorem verify_publicKey_iff (params : Params G₁ G₂ GT q r) (x : ZMod q)
     (m : Fin r → ZMod q) (sig : Sig G₁ q) :
     Verify params (publicKey params x) m sig ↔
       params.pair ((x + sig.e) • sig.A - msgCommit params m) params.g₂ = 0 := by
@@ -255,7 +228,7 @@ theorem verify_publicKey_iff (params : Params G₁ G₂ GT q r) (x : ZMod q)
 
 /-- Under left non-degeneracy of `pair (·) g₂`, verification under `publicKey params x` is
 equivalent to the group equation `(x + sig.e) • sig.A = msgCommit params m`. -/
-theorem smul_eq_msgCommit_of_verify (params : Params G₁ G₂ GT q r)
+theorem verify_iff_smul_eq_msgCommit (params : Params G₁ G₂ GT q r)
     (hnd : ∀ a : G₁, params.pair a params.g₂ = 0 → a = 0)
     (x : ZMod q) (m : Fin r → ZMod q) (sig : Sig G₁ q) :
     Verify params (publicKey params x) m sig ↔
@@ -291,16 +264,16 @@ theorem not_verify_of_add_eq_zero (params : Params G₁ G₂ GT q r) (x : ZMod q
   rw [Verify, hzero, map_zero] at hver
   exact hver.symm
 
-/-- Degenerate zero-commitment boundary: if `msgCommit params m = 0`, then `⟨0, e⟩` satisfies
-`Verify` for every public key `pk` and nonce `e`. -/
-theorem verify_zero_of_msgCommit_eq_zero (params : Params G₁ G₂ GT q r) (pk : G₂)
-    (m : Fin r → ZMod q) (e : ZMod q) (hm : msgCommit params m = 0) :
-    Verify params pk m ⟨0, e⟩ := by
-  rw [Verify, hm, map_zero, LinearMap.zero_apply, LinearMap.zero_apply]
+/-- Degenerate zero-`A` verification boundary: `⟨0, e⟩` satisfies `Verify` if and only if
+`params.pair (msgCommit params m) params.g₂ = 0` (for example, when `msgCommit params m = 0` or
+the pairing degenerates), for every public key `pk` and nonce `e`. -/
+theorem verify_zero_iff (params : Params G₁ G₂ GT q r) (pk : G₂)
+    (m : Fin r → ZMod q) (e : ZMod q) :
+    Verify params pk m ⟨0, e⟩ ↔ params.pair (msgCommit params m) params.g₂ = 0 := by
+  rw [Verify, map_zero, LinearMap.zero_apply, eq_comm]
 
-/-- Same-nonce collision equation (supporting Layer-2 Type-2 `q`-SDH reductions): under left
-non-degeneracy, two valid signatures with equal nonce `e` satisfy
-`(x + e) • (sig₁.A - sig₂.A) = ∑ i, (m₁ i - m₂ i) • h i`. -/
+/-- Same-nonce collision equation: under left non-degeneracy, two valid signatures with equal
+nonce `e` satisfy `(x + e) • (sig₁.A - sig₂.A) = ∑ i, (m₁ i - m₂ i) • h i`. -/
 theorem smul_sub_eq_of_verify_e_eq (params : Params G₁ G₂ GT q r)
     (hnd : ∀ a : G₁, params.pair a params.g₂ = 0 → a = 0)
     (x : ZMod q) {m₁ m₂ : Fin r → ZMod q} {sig₁ sig₂ : Sig G₁ q}
@@ -308,8 +281,8 @@ theorem smul_sub_eq_of_verify_e_eq (params : Params G₁ G₂ GT q r)
     (h₂ : Verify params (publicKey params x) m₂ sig₂)
     (he : sig₁.e = sig₂.e) :
     (x + sig₁.e) • (sig₁.A - sig₂.A) = ∑ i : Fin r, (m₁ i - m₂ i) • params.h i := by
-  have heq₁ := (smul_eq_msgCommit_of_verify params hnd x m₁ sig₁).mp h₁
-  have heq₂ := (smul_eq_msgCommit_of_verify params hnd x m₂ sig₂).mp h₂
+  have heq₁ := (verify_iff_smul_eq_msgCommit params hnd x m₁ sig₁).mp h₁
+  have heq₂ := (verify_iff_smul_eq_msgCommit params hnd x m₂ sig₂).mp h₂
   rw [← he] at heq₂
   rw [smul_sub, heq₁, heq₂, msgCommit, msgCommit, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -373,12 +346,12 @@ theorem pair_randomizeSig (params : Params G₁ G₂ GT q r) (pk : G₂) (m : Fi
 
 /-- Under left non-degeneracy, randomizing a valid signature under `publicKey params x` produces
 `⟨r₁ • sig.A, x • (r₁ • sig.A)⟩`, independent of `m` and `sig.e`. -/
-theorem randomizeSig_eq_smul_publicKey (params : Params G₁ G₂ GT q r)
+private theorem randomizeSig_eq_smul_publicKey (params : Params G₁ G₂ GT q r)
     (hnd : ∀ a : G₁, params.pair a params.g₂ = 0 → a = 0)
     (x : ZMod q) (m : Fin r → ZMod q) (sig : Sig G₁ q)
     (hver : Verify params (publicKey params x) m sig) (r₁ : ZMod q) :
     randomizeSig params m sig r₁ = ⟨r₁ • sig.A, x • (r₁ • sig.A)⟩ := by
-  have heq := (smul_eq_msgCommit_of_verify params hnd x m sig).mp hver
+  have heq := (verify_iff_smul_eq_msgCommit params hnd x m sig).mp hver
   refine RandomizedSig.ext rfl ?_
   dsimp only [randomizeSig]
   rw [← heq]
@@ -413,30 +386,24 @@ theorem verify_of_sign_eq_some (params : Params G₁ G₂ GT q r) (x : ZMod q)
     rw [← hsig]
     exact verify_signVal params x m e hxe
 
-/-- Left-nondegenerate `A`-uniqueness: when `x + sig.e ≠ 0`, any valid signature `sig` under
-`publicKey params x` equals `signVal params x m sig.e`. -/
-theorem eq_signVal_of_verify (params : Params G₁ G₂ GT q r)
-    (hnd : ∀ a : G₁, params.pair a params.g₂ = 0 → a = 0)
-    (x : ZMod q) (m : Fin r → ZMod q) (sig : Sig G₁ q)
-    (hxe : x + sig.e ≠ 0) (hver : Verify params (publicKey params x) m sig) :
-    sig = signVal params x m sig.e := by
-  refine Sig.ext ?_ rfl
-  have heq := (smul_eq_msgCommit_of_verify params hnd x m sig).mp hver
-  have hinv := congrArg ((x + sig.e)⁻¹ • ·) heq
-  simpa only [signVal, ← mul_smul, inv_mul_cancel₀ hxe, one_smul] using hinv
-
 /-- Exact characterization of valid signatures with `x + sig.e ≠ 0` under left non-degeneracy. -/
 theorem verify_iff_eq_signVal (params : Params G₁ G₂ GT q r)
     (hnd : ∀ a : G₁, params.pair a params.g₂ = 0 → a = 0)
     (x : ZMod q) (m : Fin r → ZMod q) (sig : Sig G₁ q) (hxe : x + sig.e ≠ 0) :
-    Verify params (publicKey params x) m sig ↔ sig = signVal params x m sig.e :=
-  ⟨eq_signVal_of_verify params hnd x m sig hxe, fun h => by
+    Verify params (publicKey params x) m sig ↔ sig = signVal params x m sig.e := by
+  constructor
+  · intro hver
+    refine Sig.ext ?_ rfl
+    have heq := (verify_iff_smul_eq_msgCommit params hnd x m sig).mp hver
+    have hinv := congrArg ((x + sig.e)⁻¹ • ·) heq
+    simpa only [signVal, ← mul_smul, inv_mul_cancel₀ hxe, one_smul] using hinv
+  · intro h
     rw [h]
-    exact verify_signVal params x m sig.e hxe⟩
+    exact verify_signVal params x m sig.e hxe
 
-/-- Strong-freshness message separation (supporting Layer-2 Type-2 `q`-SDH reductions): under left
-non-degeneracy, two distinct valid message-signature pairs sharing a nonce `e` with `x + e ≠ 0`
-must sign distinct messages (`m₁ ≠ m₂`). -/
+/-- Strong-freshness message separation: under left non-degeneracy, two distinct valid
+message-signature pairs sharing a nonce `e` with `x + e ≠ 0` must sign distinct messages
+(`m₁ ≠ m₂`). -/
 theorem msg_ne_of_verify_e_eq_of_ne (params : Params G₁ G₂ GT q r)
     (hnd : ∀ a : G₁, params.pair a params.g₂ = 0 → a = 0)
     (x : ZMod q) {m₁ m₂ : Fin r → ZMod q} {sig₁ sig₂ : Sig G₁ q}
@@ -447,8 +414,8 @@ theorem msg_ne_of_verify_e_eq_of_ne (params : Params G₁ G₂ GT q r)
   intro hm
   apply hne
   subst hm
-  have hs₁ := eq_signVal_of_verify params hnd x m₁ sig₁ hxe h₁
-  have hs₂ := eq_signVal_of_verify params hnd x m₁ sig₂ (he ▸ hxe) h₂
+  have hs₁ := (verify_iff_eq_signVal params hnd x m₁ sig₁ hxe).mp h₁
+  have hs₂ := (verify_iff_eq_signVal params hnd x m₁ sig₂ (he ▸ hxe)).mp h₂
   rw [hs₁, hs₂, he]
 
 /-- Completeness of `RandomizedVerify` for a nonzero valid signature blinded by `r₁ ≠ 0`. -/
@@ -606,8 +573,8 @@ private theorem eval_signProb_eq_map (params : Params G₁ G₂ GT q r) (x : ZMo
     PMF.map_comp, Function.comp_def]
   exact PMF.bind_pure_comp _ _
 
-/-- Valid-nonce hitting bound (supporting Layer-2 `q`-SDH nonce collision bounds): the probability
-that `signProb` draws a nonce in `B : Finset (ZMod q)` is at most `|B| / (q - 1)`. -/
+/-- Valid-nonce hitting bound: the probability that `signProb` draws a nonce in
+`B : Finset (ZMod q)` is at most `|B| / (q - 1)`. -/
 theorem toOuterMeasure_signProb_e_mem_le (params : Params G₁ G₂ GT q r) (x : ZMod q)
     (m : Fin r → ZMod q) (B : Finset (ZMod q)) :
     (ProbComp.eval (signProb params x m)).toOuterMeasure {sig | sig.e ∈ B} ≤
@@ -630,48 +597,26 @@ theorem closeTo_signProb_uniform (params : Params G₁ G₂ GT q r) (x : ZMod q)
     Probability.CloseTo (ProbComp.eval (signProb params x m))
       ((PMF.uniformOfFintype (ZMod q)).map (signVal params x m))
       ((q : ℝ≥0∞)⁻¹) := by
-  let E : Set (ZMod q) := {e | x + e ≠ 0}
-  let S : Finset (ZMod q) := Finset.univ.erase (-x)
-  have hmemE : ∀ e : ZMod q, e ∈ S ↔ e ∈ E := fun e => by
-    simp only [S, E, Finset.mem_erase, Finset.mem_univ, and_true, Set.mem_ofPred_eq, ne_eq,
-      add_eq_zero_iff_eq_neg']
-  have h1x : 1 - x ∈ E := by
-    change x + (1 - x) ≠ 0
-    rw [add_sub_cancel]
-    exact one_ne_zero
-  have hS : S.Nonempty := ⟨1 - x, (hmemE (1 - x)).mpr h1x⟩
-  have hE : ∃ e ∈ E, e ∈ (PMF.uniformOfFintype (ZMod q)).support :=
-    ⟨1 - x, h1x, Probability.PMF.mem_support_uniformOfFintype _⟩
-  let eqv : (ZMod q)ˣ ≃ S :=
-    { toFun := fun t => ⟨(t : ZMod q) - x, (hmemE _).mpr (by simp [E])⟩
-      invFun := fun e => Units.mk0 (x + e.val) ((hmemE e.val).mp e.property)
-      left_inv := fun t => Units.ext (by simp)
-      right_inv := fun e => Subtype.ext (by simp) }
-  have hmap : ((PMF.uniformOfFintype (ZMod q)ˣ).map fun t : (ZMod q)ˣ => (t : ZMod q) - x) =
-      PMF.uniformOfFinset S hS := by
-    have : Nonempty S := ⟨⟨1 - x, (hmemE (1 - x)).mpr h1x⟩⟩
-    rw [← Probability.PMF.uniformOfFintype_finset_map_val]
-    relabel_uniform eqv with t
-  have hfilter : (PMF.uniformOfFintype (ZMod q)).filter E hE =
-      ((PMF.uniformOfFintype (ZMod q)ˣ).map fun t : (ZMod q)ˣ => (t : ZMod q) - x) := by
-    rw [hmap]
-    refine Probability.PMF.pmf_eq_uniformOfFinset_of_ite_const hS
-      (c := (Fintype.card (ZMod q) : ℝ≥0∞)⁻¹ *
-        (∑' a, E.indicator (PMF.uniformOfFintype (ZMod q)) a)⁻¹) fun e => ?_
-    by_cases he : e ∈ S
-    · simp [PMF.filter_apply, Set.indicator_apply, PMF.uniformOfFintype_apply, he, (hmemE e).mp he]
-    · simp [PMF.filter_apply, Set.indicator_apply, PMF.uniformOfFintype_apply, he,
-        mt (hmemE e).mpr he]
-  have hcompl : (PMF.uniformOfFintype (ZMod q)).toOuterMeasure Eᶜ ≤ (q : ℝ≥0∞)⁻¹ := by
-    have hset : Eᶜ = {-x} := by
-      ext e
-      simp [E, add_eq_zero_iff_eq_neg']
-    rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card]
-  have he := (Probability.closeTo_self_filter_of_le (PMF.uniformOfFintype (ZMod q)) E hE
-    hcompl).symm
-  rw [hfilter] at he
+  have hclose :
+      Probability.CloseTo (PMF.uniformOfFintype (ZMod q))
+        ((PMF.uniformOfFintype (ZMod q)ˣ).map fun t : (ZMod q)ˣ => (t : ZMod q) - x)
+        ((q : ℝ≥0∞)⁻¹) := by
+    have hbad : (PMF.uniformOfFintype (ZMod q)).toOuterMeasure ({-x} : Set (ZMod q)) =
+        (q : ℝ≥0∞)⁻¹ := by
+      rw [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card]
+    rw [← hbad]
+    refine Probability.CloseTo.of_le_off_event ({-x} : Set (ZMod q)) fun e he => ?_
+    have hxe : x + e ≠ 0 := fun h0 =>
+      he (Set.mem_singleton_iff.mpr (add_eq_zero_iff_eq_neg'.mp h0))
+    rw [PMF.map_apply, tsum_eq_single (Units.mk0 (x + e) hxe)]
+    · simp only [Units.val_mk0, add_sub_cancel_left, ↓reduceIte, PMF.uniformOfFintype_apply,
+        Fintype.card_units, ZMod.card]
+      exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (Nat.sub_le q 1))
+    · intro t ht
+      refine ite_eq_right fun hEq => ht (Units.ext ?_)
+      rw [Units.val_mk0, hEq, add_sub_cancel]
   rw [eval_signProb_eq_map]
-  exact he.map (signVal params x m)
+  exact hclose.symm.map (signVal params x m)
 
 /-- Fixed-group BBS key generation drawing a uniform secret scalar `x ←$ ZMod q` and returning
 `(publicKey params x, x)`. -/

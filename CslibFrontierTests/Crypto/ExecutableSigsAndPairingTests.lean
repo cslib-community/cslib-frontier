@@ -245,9 +245,9 @@ private def zeroParams7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 :=
   ⟨1, ![2, 5], 2, 0⟩
 
 /-- Over `ZMod 7` (`r = 2`) and `ZMod 11` (`r = 0`), deterministic signing, verification,
-`A`-uniqueness, blind/partially-blind issuance without unblinding, and randomized presentation
-completeness + recovery all hold concretely via `decide +kernel`. -/
-private theorem zmod7_sign_blind_and_presentation_decide :
+`A`-uniqueness, and randomized presentation completeness + recovery all hold concretely via
+`decide +kernel`. -/
+private theorem zmod7_sign_and_presentation_decide :
     sign params7 3 m7 2 = some sig7 ∧
       Verify params7 pk7 m7 sig7 ∧
       sig7.A ≠ 0 ∧
@@ -255,13 +255,12 @@ private theorem zmod7_sign_blind_and_presentation_decide :
       (∀ e : ZMod 7, (3 : ZMod 7) + e ≠ 0 →
         sign params7 3 m7 e = some (signVal params7 3 m7 e) ∧
           Verify params7 pk7 m7 (signVal params7 3 m7 e)) ∧
-      blindSignVal params7 3 (∑ i : Fin 2, m7 i • params7.h i) 2 = sig7 ∧
       RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5) ∧
       PresentationRelation params7 ({0} : Finset (Fin 2)) m7
         (randomizeSig params7 m7 sig7 5) (5 : ZMod 7)⁻¹ ((5 : ZMod 7)⁻¹ * sig7.e) m7 ∧
       Verify params11₀ (publicKey params11₀ 5) Fin.elim0
         (signVal params11₀ 5 Fin.elim0 3) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-- Negative and degenerate boundaries: (1) `e = -x` (`4` mod `7`) gives `sign = none` and fails
 `Verify` for every `A`; (2) tampering with `m`, `A`, or `e` breaks `Verify`; (3) a zero-commitment
