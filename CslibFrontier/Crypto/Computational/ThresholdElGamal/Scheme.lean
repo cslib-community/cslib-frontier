@@ -7,11 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.RealizePPT
 
@@ -19,30 +19,27 @@ import CslibFrontier.Tactic.RealizePPT
 # Word-Level Threshold ElGamal Scheme, Efficiency Certificates, and Algebraic Bridges
 
 This module defines word-level encodings, uniform polynomial-time / strict-PPT algorithms, and
-exact algebraic bridges for `(t, n)` threshold ElGamal public-key encryption and decryption over any
-`DecodablePrimeOrderGroupFamily`, connecting
-`CslibFrontier/Crypto/Protocols/SecretSharing/ThresholdElGamal.lean`,
+exact algebraic bridges for `(t, n)` threshold ElGamal public-key encryption and decryption,
+connecting `CslibFrontier/Crypto/Protocols/SecretSharing/ThresholdElGamal.lean`,
 `CslibFrontier/Crypto/Computational/ElGamal.lean`, and
-`CslibFrontier/Crypto/Computational/DiscreteLog/Interpolation.lean`:
+`CslibFrontier/Crypto/Computational/DiscreteLog/Interpolation.lean` (key dealing works over any
+`PrimeOrderGroupFamily`, while share combination and decryption require
+`DecodablePrimeOrderGroupFamily`):
 
 1. **Structures and `enc_structure` word layouts:**
    `ThresholdParams` (`encThresholdParams`, unary threshold and party count), `PartyShare`
    (`encPartyShare`), `PublicKey` (`encPublicKey`), `KeyBundle` (`encKeyBundle`), `Ciphertext`
    (`encCiphertext`), and `DecryptionShare` (`encDecryptionShare`).
 2. **Word-level threshold algorithms and uniform strict-PPT / polytime certificates:**
-   - Shamir polynomial evaluation `evalPolyMod` (`computableInPolyTime_evalPolyMod`),
    - Shamir key-share and verification-key dealing `dealKeySharesWord` and probabilistic key
      generation `thresholdKeyGenWord` (`computableInPolyTime_dealKeySharesWord`,
      `isPPTOn_thresholdKeyGenWord`),
-   - Homomorphic ciphertext addition `addCiphertextWord` (`computableInPolyTime_addCiphertextWord`),
    - Partial decryption `partialDecryptWord` (`computableInPolyTime_partialDecryptWord`),
    - Sanitized Lagrange-at-zero combination `combineDecryptionsWord` and threshold decryption
      `thresholdDecryptWord` (`computableInPolyTime_combineDecryptionsWord`,
      `computableInPolyTime_thresholdDecryptWord`).
-3. **Exact correctness and homomorphism bridges:**
-   `thresholdDecryptWord_eq_thresholdDecrypt`, `thresholdDecryptWord_smul`,
-   `thresholdDecryptWord_sum_shares`, `partialDecryptWord_add`, `thresholdDecryptWord_add`, and
-   `thresholdDecryptWord_eq_elGamalDecrypt`.
+3. **Exact correctness bridges:**
+   `thresholdDecryptWord_eq_thresholdDecrypt` and `thresholdDecryptWord_smul`.
 
 ## References
 
@@ -162,85 +159,37 @@ structure DecryptionShare where
 enc_structure encDecryptionShare : DecryptionShare where
   party : encNat, shareElem : encBits
 
-/-! ## Shamir polynomial evaluation, key-share dealing, and multi-dealer combination -/
+/-! ## Shamir key-share dealing -/
 
-/-- Horner evaluation of a coefficient list `coeffs = [a_0, a_1, ...]` at point `x` modulo `q`. -/
-@[expose] def evalPolyMod (q : ℕ) (coeffs : List ℕ) (x : ℕ) : ℕ :=
-  coeffs.reverse.foldl (fun acc c => (c + x * acc) % q) 0
-
-private theorem foldl_horner_cast (q : ℕ) (x : ℕ) :
-    ∀ (l : List ℕ) (acc : ℕ),
-      ((l.foldl (fun a c => (c + x * a) % q) acc : ℕ) : ZMod q) =
-        l.foldl (fun (a : ZMod q) (c : ℕ) => (c : ZMod q) + (x : ZMod q) * a) (acc : ZMod q)
-  | [], _ => rfl
-  | c :: l, acc => by
-    simp only [List.foldl_cons, foldl_horner_cast, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
-
-private theorem foldr_horner_eq_sum {F : Type*} [CommSemiring F] (x : F) :
-    ∀ (l : List ℕ),
-      l.foldr (fun (c : ℕ) (acc : F) => (c : F) + x * acc) 0 =
-        ∑ k : Fin l.length, (l[k] : F) * x ^ k.val
-  | [] => by simp
-  | c :: l => by
-    simp only [List.foldr_cons, foldr_horner_eq_sum x l, List.length_cons, Fin.sum_univ_succ,
-      Fin.val_zero, pow_zero, mul_one, Fin.getElem_fin, List.getElem_cons_zero, Fin.val_succ,
-      List.getElem_cons_succ, Finset.mul_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [pow_succ']
-    ring
-
-/-- `evalPolyMod (F.order d) (sk :: rList) x` modulo `F.order d` equals `Shamir.share` for secret
-`sk` and tail coefficients `rList`. -/
-theorem evalPolyMod_cast_eq_share (F : PrimeOrderGroupFamily) (d : F.Desc)
+/-- `Polynomial.evalCoeffListMod (F.order d) (i.val + 1) (sk :: rList)` modulo `F.order d` equals
+`Shamir.share` for secret `sk` and tail coefficients `rList`. -/
+theorem evalCoeffListMod_cast_eq_share (F : PrimeOrderGroupFamily) (d : F.Desc)
     (params : ThresholdParams) (h : params.Valid F d) (sk : ℕ) (rList : List ℕ)
     (hr : rList.length = params.threshold - 1) (i : Fin params.numParties) :
-    (evalPolyMod (F.order d) (sk :: rList) (i.val + 1) : ZMod (F.order d)) =
+    (Polynomial.evalCoeffListMod (F.order d) (i.val + 1) (sk :: rList) : ZMod (F.order d)) =
       Shamir.share (params.shamirParams F d h)
         (fun j => (rList[j.val]'(by
           dsimp only [ThresholdParams.shamirParams, Shamir.zmodShamirParams] at j
           exact lt_of_lt_of_eq j.isLt hr.symm) : ZMod (F.order d))) (sk : ZMod (F.order d)) i := by
-  have h1 : (evalPolyMod (F.order d) (sk :: rList) (i.val + 1) : ZMod (F.order d)) =
-      (sk : ZMod (F.order d)) + ((i.val + 1 : ℕ) : ZMod (F.order d)) *
-        rList.foldr (fun (c : ℕ) (acc : ZMod (F.order d)) =>
-          (c : ZMod (F.order d)) + ((i.val + 1 : ℕ) : ZMod (F.order d)) * acc) 0 := by
-    unfold evalPolyMod
-    rw [foldl_horner_cast, ← List.foldr_reverse]
-    simp only [Nat.cast_zero, List.reverse_reverse, List.foldr_cons]
-  rw [h1, foldr_horner_eq_sum, Shamir.share, Shamir.Polynomial.sharingPolynomial_eval]
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  rw [Polynomial.natCast_evalCoeffListMod, List.map_cons, _root_.Polynomial.ofCoeffList_cons,
+    _root_.Polynomial.eval_add, _root_.Polynomial.eval_C, _root_.Polynomial.eval_mul,
+    _root_.Polynomial.eval_X, Polynomial.eval_ofCoeffList,
+    Polynomial.evalCoeffList_map_eq_sum_range (Nat.cast : ℕ → ZMod (F.order d)) 0 Nat.cast_zero
+      _ rList (le_of_eq hr),
+    ← Fin.sum_univ_eq_sum_range, Shamir.share, Shamir.Polynomial.sharingPolynomial_eval]
   dsimp only [ThresholdParams.shamirParams, Shamir.zmodShamirParams]
   congr 2
   rw [Shamir.Polynomial.eval_tailPolynomial]
-  refine Fintype.sum_equiv (Fin.castOrderIso hr).toEquiv _ _ fun k => ?_
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (lt_of_lt_of_eq j.isLt hr.symm)]
   rfl
-
-/-- `evalPolyMod (F.order d) coeffs x` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_evalPolyMod (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {coeffs : α → List ℕ} {x : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hc : ComputableInPolyTime coeffs enc (encList encNat))
-    (hx : ComputableInPolyTime x enc encNat) :
-    ComputableInPolyTime (fun a => evalPolyMod (F.order (d a)) (coeffs a) (x a)) enc encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
-  unfold evalPolyMod
-  refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encNat) (encL := encList encNat) (encB := encNat)
-    (encP := encProd F.encDesc encNat)
-    (par := fun a => (d a, x a)) (list := fun a => (coeffs a).reverse) (init := fun _ => 0)
-    (step := fun p acc c => (c + p.2 * acc) % F.order p.1)
-    (by realize_ppt) (by realize_ppt) (.const 0) (by realize_ppt)
-    (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
-  intro a acc c _
-  have hlt := Nat.mod_lt (c + x a * acc) (F.prime_order (d a)).pos
-  simp only [encNat_apply, Nat.size_eq_bits_len]
-  exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
 
 /-- Deal a full `(t, n)` threshold key bundle from coefficient list `coeffs = [sk, a_1, ...]`. -/
 @[expose] def dealKeySharesWord (F : PrimeOrderGroupFamily) (d : F.Desc)
     (params : ThresholdParams) (coeffs : List ℕ) : KeyBundle F.Desc :=
   let parties := (List.range params.numParties).map (· + 1)
-  let shares := parties.map fun p => ⟨p, evalPolyMod (F.order d) coeffs p⟩
+  let shares := parties.map fun p => ⟨p, Polynomial.evalCoeffListMod (F.order d) p coeffs⟩
   let jointKey := F.encodeElGamalPublicKey (d, coeffs.headD 0)
   let verifyKeys := shares.map fun sh => F.encodeElGamalPublicKey (d, sh.secretShare)
   ⟨⟨d, params, jointKey, verifyKeys⟩, shares⟩
@@ -272,31 +221,7 @@ theorem isPPTOn_thresholdKeyGenWord (F : PrimeOrderGroupFamily) {d : ℕ → F.D
     IsPPTOn encUnary (encKeyBundle F.Desc F.encDesc) (thresholdKeyGenWord F d params) := by
   realize_ppt [thresholdKeyGenWord]
 
-/-! ## Homomorphism, partial decryption, and threshold decryption -/
-
-/-- Componentwise homomorphic addition of encoded threshold ElGamal ciphertexts. -/
-@[expose] def addCiphertextWord (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (ct₁ ct₂ : Ciphertext) : Ciphertext :=
-  ⟨F.add (d, ct₁.ephemeral, ct₂.ephemeral), F.add (d, ct₁.body, ct₂.body)⟩
-
-/-- On encoded group elements, `addCiphertextWord` adds both ciphertext components in
-`F.Carrier d`. -/
-theorem addCiphertextWord_encode (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (v₁ e₁ v₂ e₂ : F.Carrier d) :
-    addCiphertextWord F d ⟨F.encode d v₁, F.encode d e₁⟩ ⟨F.encode d v₂, F.encode d e₂⟩ =
-      ⟨F.encode d (v₁ + v₂), F.encode d (e₁ + e₂)⟩ := by
-  simp only [addCiphertextWord, F.add_encode]
-
-/-- `addCiphertextWord` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_addCiphertextWord (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {ct₁ ct₂ : α → Ciphertext}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (h1 : ComputableInPolyTime ct₁ enc encCiphertext)
-    (h2 : ComputableInPolyTime ct₂ enc encCiphertext) :
-    ComputableInPolyTime (fun a => addCiphertextWord F (d a) (ct₁ a) (ct₂ a)) enc
-      encCiphertext := by
-  realize_ppt [addCiphertextWord]
+/-! ## Partial decryption and threshold decryption -/
 
 /-- Party `sh.party`'s word-level partial decryption `sh.secretShare • ct.ephemeral`. -/
 @[expose] def partialDecryptWord (F : PrimeOrderGroupFamily) (d : F.Desc) (sh : PartyShare)
@@ -321,33 +246,13 @@ theorem computableInPolyTime_partialDecryptWord (F : PrimeOrderGroupFamily) {α 
       encDecryptionShare := by
   realize_ppt [partialDecryptWord]
 
-/-- Word-level partial decryptions are additive in the encoded ciphertext. -/
-theorem partialDecryptWord_add (F : PrimeOrderGroupFamily) (d : F.Desc) (sh : PartyShare)
-    (v₁ e₁ v₂ e₂ : F.Carrier d) :
-    partialDecryptWord F d sh (addCiphertextWord F d ⟨F.encode d v₁, F.encode d e₁⟩
-        ⟨F.encode d v₂, F.encode d e₂⟩) =
-      ⟨sh.party,
-        F.add (d,
-          (partialDecryptWord F d sh ⟨F.encode d v₁, F.encode d e₁⟩).shareElem,
-          (partialDecryptWord F d sh ⟨F.encode d v₂, F.encode d e₂⟩).shareElem)⟩ := by
-  rw [addCiphertextWord_encode, partialDecryptWord_encode, partialDecryptWord_encode,
-    partialDecryptWord_encode, F.add_encode, ← Prod.mk_add_mk, partialDecrypt_add]
-
-private def combineStep (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (w : ℕ → ℕ)
-    (acc : List Bool) (s : DecryptionShare) : List Bool :=
-  let zw := F.smul (d, 0, F.encode d (F.generator d))
-  let elem := if F.isElem (d, s.shareElem) then s.shareElem else zw
-  F.add (d, acc, F.smul (d, w s.party, elem))
-
 /-- Combine partial decryption shares at `0` using Lagrange-at-zero weights modulo `F.order d`,
 sanitizing any malformed words to `0` so intermediate accumulator lengths stay polynomially bounded
 on arbitrary adversarial inputs. -/
-def combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+@[expose] def combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (shares : List DecryptionShare) : List Bool :=
-  shares.foldl
-    (combineStep F d
-      (PrimeOrderGroupFamily.lagrangeWeightNat (F.order d) (shares.map DecryptionShare.party) · 0))
-    (F.smul (d, 0, F.encode d (F.generator d)))
+  F.encode d (F.toPrimeOrderGroupFamily.lagrangeCombine d 0
+    (shares.map fun s => (s.party, (F.decode d s.shareElem).getD 0)))
 
 /-- `combineDecryptionsWord` is computable in polynomial time on arbitrary share lists. -/
 @[fun_prop]
@@ -357,59 +262,23 @@ theorem computableInPolyTime_combineDecryptionsWord (F : DecodablePrimeOrderGrou
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hsh : ComputableInPolyTime shares enc (encList encDecryptionShare)) :
     ComputableInPolyTime (fun a => combineDecryptionsWord F (d a) (shares a)) enc encBits := by
-  obtain ⟨c, k, hlen⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
-  have hzero_gen : ∀ {β : Type} {e : β ↪ List Bool} {f : β → F.Desc},
-      ComputableInPolyTime f e F.encDesc →
-      ComputableInPolyTime (fun b => F.smul (f b, 0, F.encode (f b) (F.generator (f b))))
-        e encBits := fun hf =>
-    (F.toPrimeOrderGroupFamily.computableInPolyTime_encode_zero hf).of_enc_eq fun b => by
-      simp [F.smul_encode]
-  unfold combineDecryptionsWord
-  refine (ComputableInPolyTime.foldlWith_spec
-    (encP := encProd F.encDesc (encList encNat)) (encA := encDecryptionShare)
-    (encL := encList encDecryptionShare) (encB := encBits)
-    (par := fun a => (d a, (shares a).map DecryptionShare.party))
-    (list := shares)
-    (init := fun a => F.smul (d a, 0, F.encode (d a) (F.generator (d a))))
-    (step := fun p acc s =>
-      combineStep F p.1 (PrimeOrderGroupFamily.lagrangeWeightNat (F.order p.1) p.2 · 0) acc s)
-    (by realize_ppt) hsh (hzero_gen hd)
-    (by
-      have _ := F.computableInPolyTime_isElem
-      have _ := @hzero_gen
-      realize_ppt [combineStep])
-    (fun a _ state => state ∈ Set.range (F.encode (d a)))
-    (fun a => ⟨0, by simp [F.smul_encode]⟩)
-    (fun a _ _ s _ ⟨g, hg⟩ => by
-      have helem : ∃ x : F.Carrier (d a),
-          F.encode (d a) x =
-            if F.isElem (d a, s.shareElem) then s.shareElem
-            else F.smul (d a, 0, F.encode (d a) (F.generator (d a))) := by
-        split_ifs with his
-        · obtain ⟨x, _, hx⟩ := F.exists_decode_eq_some_of_isElem his; exact ⟨x, hx⟩
-        · exact ⟨0, by simp [F.smul_encode]⟩
-      obtain ⟨x, hx⟩ := helem
-      refine ⟨g + (PrimeOrderGroupFamily.lagrangeWeightNat (F.order (d a))
-          ((shares a).map DecryptionShare.party) s.party 0 : ZMod (F.order (d a))) • x, ?_⟩
-      simp only [combineStep]
-      rw [← hx, ← hg, F.smul_encode, F.add_encode])
-    (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k) (by growth_poly)
-    (fun a _ _ _ ⟨g, hg⟩ => by simpa [← hg] using hlen (d a) g)).1
-
-private theorem foldl_combineShares_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (w : ℕ → ℕ) (elems : List (ℕ × F.Carrier d)) (g : F.Carrier d) :
-    (elems.map fun e => (⟨e.1, F.encode d e.2⟩ : DecryptionShare)).foldl
-        (combineStep F d w) (F.encode d g) =
-      F.encode d (g + (elems.map fun e => (w e.1 : ZMod (F.order d)) • e.2).sum) := by
-  induction elems generalizing g with
-  | nil => simp
-  | cons e rest ih =>
-    rw [List.map_cons, List.foldl_cons]
-    have hstep : combineStep F d w (F.encode d g) ⟨e.1, F.encode d e.2⟩ =
-        F.encode d (g + (w e.1 : ZMod (F.order d)) • e.2) := by
-      simp only [combineStep, DecodablePrimeOrderGroupFamily.isElem_encode, ↓reduceIte,
-        F.smul_encode, F.add_encode]
-    rw [hstep, ih, List.map_cons, List.sum_cons, add_assoc]
+  have hstep : ComputableInPolyTime
+      (fun q : F.Desc × DecryptionShare =>
+        (q.2.party, if F.isElem (q.1, q.2.shareElem) then q.2.shareElem else F.encode q.1 0))
+      (encProd F.encDesc encDecryptionShare) (encProd encNat encBits) :=
+    (by realize_ppt : ComputableInPolyTime (fun q : F.Desc × DecryptionShare => q.2.party)
+      (encProd F.encDesc encDecryptionShare) encNat).prod
+      ((F.computableInPolyTime_isElem_app (by fun_prop) (by realize_ppt)).ite
+        (by realize_ppt) (F.toPrimeOrderGroupFamily.computableInPolyTime_encode_zero (by fun_prop)))
+  have hsan : ComputableInPolyTime
+      (fun a => ((shares a).map fun s => (s.party, (F.decode (d a) s.shareElem).getD 0)).map
+        fun s => (s.1, F.encode (d a) s.2))
+      enc (encList (encProd encNat encBits)) := by
+    refine (ComputableInPolyTime.mapWith
+        (encP := F.encDesc) (encA := encDecryptionShare) (encB := encProd encNat encBits)
+        hstep hd hsh).of_enc_eq fun a => ?_
+    simp [List.map_map, Function.comp_def, F.encode_decode_getD]
+  exact F.toPrimeOrderGroupFamily.computableInPolyTime_encode_lagrangeCombine hd (.const 0) hsan
 
 /-- On encoded group-element shares, `combineDecryptionsWord` equals `F.encode d (lagrangeCombine
 ...)`. -/
@@ -418,19 +287,12 @@ theorem combineDecryptionsWord_encode (F : DecodablePrimeOrderGroupFamily) (d : 
     combineDecryptionsWord F d
         (elems.map fun e => (⟨e.1, F.encode d e.2⟩ : DecryptionShare)) =
       F.encode d (F.toPrimeOrderGroupFamily.lagrangeCombine d 0 elems) := by
-  have hzero : F.smul (d, 0, F.encode d (F.generator d)) = F.encode d 0 := by
-    simp [F.smul_encode]
-  have hmap :
-      (elems.map fun e => (⟨e.1, F.encode d e.2⟩ : DecryptionShare)).map DecryptionShare.party =
-        elems.map Prod.fst := by
-    simp [List.map_map, Function.comp_def]
-  rw [combineDecryptionsWord, hmap, hzero, foldl_combineShares_encode, zero_add]
-  rfl
+  simp [combineDecryptionsWord, List.map_map, Function.comp_def, F.decode_encode]
 
 /-- Threshold ElGamal decryption on ciphertext `ct` from coalition partial decryptions `shares`. -/
 @[expose] def thresholdDecryptWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (shares : List DecryptionShare) (ct : Ciphertext) : List Bool :=
-  F.add (d, ct.body, F.smul (d, F.order d - 1, combineDecryptionsWord F d shares))
+  F.wordSub d ct.body (combineDecryptionsWord F d shares)
 
 /-- `thresholdDecryptWord` is computable in polynomial time. -/
 @[fun_prop]
@@ -510,10 +372,8 @@ theorem thresholdDecryptWord_eq_thresholdDecrypt (F : DecodablePrimeOrderGroupFa
         ⟨F.encode d v, F.encode d e⟩ =
       F.encode d (thresholdDecrypt (params.shamirParams F.toPrimeOrderGroupFamily d h)
         sList.toFinset dMap (v, e)) := by
-  have hneg : ((F.order d - 1 : ℕ) : ZMod (F.order d)) = -1 := by
-    rw [Nat.cast_sub (F.prime_order d).one_lt.le, ZMod.natCast_self, zero_sub, Nat.cast_one]
   rw [thresholdDecryptWord, combineDecryptionsWord_eq_combineDecryptions F d params h hs dMap,
-    F.smul_encode, hneg, neg_one_smul, F.add_encode, thresholdDecrypt, sub_eq_add_neg]
+    F.wordSub_encode, thresholdDecrypt]
 
 /-- **Authorized word-level threshold decryption correctness**: any `Nodup` coalition list `sList`
 of length at least `params.threshold` recovers `F.encode d m` from partial decryptions of
@@ -544,89 +404,5 @@ theorem thresholdDecryptWord_smul (F : DecodablePrimeOrderGroupFamily) (d : F.De
   exact congrArg (F.encode d)
     (Protocols.SecretSharing.ThresholdElGamal.thresholdDecrypt_smul
       (params.shamirParams F.toPrimeOrderGroupFamily d h) r sk (F.generator d) m β hauth)
-
-/-- **Multi-dealer word-level threshold decryption correctness**: summing Shamir shares across a
-dealer set `Q` and running `thresholdDecryptWord` recovers `F.encode d m`. -/
-theorem thresholdDecryptWord_sum_shares {Dealer : Type*} (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (params : ThresholdParams) (h : params.Valid F.toPrimeOrderGroupFamily d)
-    (Q : Finset Dealer) (secrets : Dealer → ZMod (F.order d))
-    (coeffs : Dealer → Randomness (params.shamirParams F.toPrimeOrderGroupFamily d h))
-    (m : F.Carrier d) (β : ZMod (F.order d))
-    {sList : List (Fin params.numParties)} (hs : sList.Nodup)
-    (hlen : params.threshold ≤ sList.length) :
-    let pk := (∑ j ∈ Q, secrets j) • F.generator d
-    let skShares := fun i =>
-      ∑ j ∈ Q, Shamir.share (params.shamirParams F.toPrimeOrderGroupFamily d h)
-        (coeffs j) (secrets j) i
-    let ct := Ciphertext.mk (F.encode d (β • F.generator d)) (F.encode d (β • pk + m))
-    let dMap := fun i => partialDecrypt (skShares i) (β • F.generator d, β • pk + m)
-    thresholdDecryptWord F d
-        (sList.map fun i => (⟨i.val + 1, F.encode d (dMap i)⟩ : DecryptionShare)) ct =
-      F.encode d m := by
-  have hauth :
-      Shamir.authorized (params.shamirParams F.toPrimeOrderGroupFamily d h) sList.toFinset := by
-    rw [Shamir.authorized, List.toFinset_card_of_nodup hs]
-    change (params.threshold - 1) + 1 ≤ sList.length
-    have := h.1
-    omega
-  dsimp only
-  rw [thresholdDecryptWord_eq_thresholdDecrypt F d params h hs _
-    (β • F.generator d) (β • ((∑ j ∈ Q, secrets j) • F.generator d) + m)]
-  exact congrArg (F.encode d)
-    (Protocols.SecretSharing.ThresholdElGamal.thresholdDecrypt_sum_shares
-      (params.shamirParams F.toPrimeOrderGroupFamily d h) Q secrets coeffs (F.generator d) m β
-      hauth)
-
-/-- **Word-level threshold decryption homomorphism**: decrypting `addCiphertextWord d ct₁ ct₂`
-adds the threshold decryptions of `ct₁` and `ct₂`. -/
-theorem thresholdDecryptWord_add (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (params : ThresholdParams) (h : params.Valid F.toPrimeOrderGroupFamily d)
-    {sList : List (Fin params.numParties)} (hs : sList.Nodup)
-    (skShares : Fin params.numParties → ZMod (F.order d))
-    (v₁ e₁ v₂ e₂ : F.Carrier d) :
-    let ct₁ : Ciphertext := ⟨F.encode d v₁, F.encode d e₁⟩
-    let ct₂ : Ciphertext := ⟨F.encode d v₂, F.encode d e₂⟩
-    let mkShares (ct : F.Carrier d × F.Carrier d) :=
-      sList.map fun i => (⟨i.val + 1, F.encode d (partialDecrypt (skShares i) ct)⟩ :
-        DecryptionShare)
-    thresholdDecryptWord F d (mkShares ((v₁, e₁) + (v₂, e₂)))
-        (addCiphertextWord F.toPrimeOrderGroupFamily d ct₁ ct₂) =
-      F.add (d, thresholdDecryptWord F d (mkShares (v₁, e₁)) ct₁,
-        thresholdDecryptWord F d (mkShares (v₂, e₂)) ct₂) := by
-  dsimp only
-  rw [addCiphertextWord_encode, thresholdDecryptWord_eq_thresholdDecrypt F d params h hs,
-    thresholdDecryptWord_eq_thresholdDecrypt F d params h hs,
-    thresholdDecryptWord_eq_thresholdDecrypt F d params h hs, F.add_encode]
-  exact congrArg (F.encode d)
-    (Protocols.SecretSharing.ThresholdElGamal.thresholdDecrypt_add
-      (params.shamirParams F.toPrimeOrderGroupFamily d h) sList.toFinset skShares
-      (v₁, e₁) (v₂, e₂))
-
-/-- **Agreement with single-key word-level ElGamal decryption**: authorized `thresholdDecryptWord`
-equals `F.encode d (F.elGamalDecrypt d sk (v, e))`. -/
-theorem thresholdDecryptWord_eq_elGamalDecrypt (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (params : ThresholdParams) (h : params.Valid F.toPrimeOrderGroupFamily d)
-    (r : Randomness (params.shamirParams F.toPrimeOrderGroupFamily d h)) (sk : ZMod (F.order d))
-    (v e : F.Carrier d) {sList : List (Fin params.numParties)} (hs : sList.Nodup)
-    (hlen : params.threshold ≤ sList.length) :
-    let dMap : Fin params.numParties → F.Carrier d :=
-      fun i => partialDecrypt (Shamir.share (params.shamirParams F.toPrimeOrderGroupFamily d h) r
-        sk i) (v, e)
-    thresholdDecryptWord F d
-        (sList.map fun i => (⟨i.val + 1, F.encode d (dMap i)⟩ : DecryptionShare))
-        ⟨F.encode d v, F.encode d e⟩ =
-      F.encode d (F.elGamalDecrypt d sk (v, e)) := by
-  have hauth :
-      Shamir.authorized (params.shamirParams F.toPrimeOrderGroupFamily d h) sList.toFinset := by
-    rw [Shamir.authorized, List.toFinset_card_of_nodup hs]
-    change (params.threshold - 1) + 1 ≤ sList.length
-    have := h.1
-    omega
-  dsimp only
-  rw [thresholdDecryptWord_eq_thresholdDecrypt F d params h hs _ v e]
-  exact congrArg (F.encode d)
-    (Protocols.SecretSharing.ThresholdElGamal.thresholdDecrypt_eq_elGamalDecrypt
-      F.toPrimeOrderGroupFamily d (params.shamirParams F.toPrimeOrderGroupFamily d h)
-      r sk (v, e) hauth)
 
 end Cslib.Crypto.ThresholdElGamal

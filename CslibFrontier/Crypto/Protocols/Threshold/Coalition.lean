@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Deterministic coalition extension for threshold reductions
 
-Static-corruption threshold signature reductions pad a corrupted party list `corrupt` of size at
+Static-corruption threshold reductions pad a corrupted party list `corrupt` of size at most `t`
 most `t` (with indices `< N`) to exact size `t` by appending the first `t - corrupt.length`
 uncorrupted indices from `List.range N`.
 
@@ -29,8 +29,7 @@ uncorrupted indices from `List.range N`.
 ## Main results
 
 * `Cslib.Crypto.Protocols.Threshold.extendCorruptList_nodup`, `.extendCorruptList_lt`,
-  `.extendCorruptList_length`, `.mem_extendCorruptList_of_mem`: structural properties of the
-  extended coalition list.
+  `.extendCorruptList_length`: structural properties of the extended coalition list.
 * `Cslib.Crypto.Protocols.Threshold.computableInPolyTime_extendCorruptList`,
   `.computableInPolyTime_extendCorruptList_unary`: uniform polynomial-time certificates for binary
   (`encList encNat`) and unary (`encList encUnary`) index lists.
@@ -83,11 +82,6 @@ theorem extendCorruptList_length {N t : ℕ} {corrupt : List ℕ}
     hc.trans ((List.toFinset_card_le _).trans (by rw [List.length_append]))
   rw [List.length_append, List.length_take_of_le (by omega)]
   omega
-
-/-- Every original corrupted party remains in `extendCorruptList N t corrupt`. -/
-theorem mem_extendCorruptList_of_mem {N t : ℕ} {corrupt : List ℕ} {i : ℕ} (hi : i ∈ corrupt) :
-    i ∈ extendCorruptList N t corrupt :=
-  List.mem_append_left _ hi
 
 /-- `extendCorruptList` is polynomial-time computable on binary-encoded party lists. -/
 @[fun_prop, program_certificate]
