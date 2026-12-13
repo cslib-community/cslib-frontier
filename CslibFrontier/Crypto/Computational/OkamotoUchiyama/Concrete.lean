@@ -355,7 +355,7 @@ theorem isPPTOn_encrypt :
 /-- `validMessages` is computable in polynomial time. -/
 theorem computableInPolyTime_validMessages :
     ComputableInPolyTime (fun (n, pk, m₀, m₁) => validMessages n pk m₀ m₁)
-      (encProd encUnary (encProd encBits (encProd encNat encNat))) encBool := by
+      (encChallengePairInput encNat) encBool := by
   have hcube : ∀ m : ℕ, m ^ 3 = m * m * m := fun m => by ring
   simp only [validMessages, hcube]
   realize_ppt

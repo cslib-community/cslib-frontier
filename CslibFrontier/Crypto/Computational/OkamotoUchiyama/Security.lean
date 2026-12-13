@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Foundations.NumberTheory.Primality.EulerLiars
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -166,55 +167,24 @@ private theorem modulus_odd (d : ModulusDesc) : Odd (modulus d.p d.q) := by
   have hq : Odd d.q := d.prime_q.odd_of_ne_two (by have := d.two_lt_q; omega)
   exact (hp.pow).mul hq
 
-private theorem jacobiSym_unit_cases (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
-    jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = 1 ∨
-      jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = -1 :=
-  jacobiSym.eq_one_or_neg_one
-    ((Int.gcd_natCast_natCast _ _).trans (ZMod.val_coe_unit_coprime u))
-
-private def jacobiUnitsHom (d : ModulusDesc) : (ZMod (modulus d.p d.q))ˣ →* ℤˣ where
-  toFun u := if jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = 1
-    then 1 else -1
-  map_one' := by
-    have : Fact (1 < modulus d.p d.q) := ⟨modulus_one_lt d⟩
-    simp [ZMod.val_one]
-  map_mul' u v := by
-    let N := modulus d.p d.q
-    have hmul : jacobiSym (((u * v).val : ZMod N).val : ℤ) N =
-        jacobiSym ((u.val : ZMod N).val : ℤ) N * jacobiSym ((v.val : ZMod N).val : ℤ) N := by
-      have hval : ((u * v).val : ZMod N).val = ((u.val : ZMod N).val * (v.val : ZMod N).val) % N :=
-        ZMod.val_mul u.val v.val
-      rw [hval, Int.natCast_emod, ← jacobiSym.mod_left, Nat.cast_mul, jacobiSym.mul_left]
-    change (if jacobiSym (((u * v).val : ZMod N).val : ℤ) N = 1 then (1 : ℤˣ) else -1) =
-      (if jacobiSym ((u.val : ZMod N).val : ℤ) N = 1 then (1 : ℤˣ) else -1) *
-      (if jacobiSym ((v.val : ZMod N).val : ℤ) N = 1 then (1 : ℤˣ) else -1)
-    rw [hmul]
-    rcases jacobiSym_unit_cases d u with hu | hu <;>
-      rcases jacobiSym_unit_cases d v with hv | hv <;>
-      simp only [N, hu, hv] <;> decide
-
-private theorem coe_jacobiUnitsHom (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
-    ((jacobiUnitsHom d u : ℤˣ) : ℤ) =
-      jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) := by
-  change ((if jacobiSym ((u.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q) = 1
-      then (1 : ℤˣ) else -1 : ℤˣ) : ℤ) = _
-  rcases jacobiSym_unit_cases d u with hu | hu <;> simp only [hu] <;> decide
-
-private theorem map_jacobiUnitsHom_zpowers (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
-    (PMF.uniformOfFintype (Subgroup.zpowers u)).map (fun x => jacobiUnitsHom d x.val) =
-      if jacobiUnitsHom d u = 1 then PMF.pure 1 else PMF.uniformOfFintype ℤˣ := by
-  let χ : Subgroup.zpowers u →* ℤˣ := (jacobiUnitsHom d).comp (Subgroup.zpowers u).subtype
+private theorem map_jacobiSymUnit_zpowers (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))ˣ) :
+    (PMF.uniformOfFintype (Subgroup.zpowers u)).map
+        (fun x => ZMod.jacobiSymUnit (modulus d.p d.q) x.val) =
+      if ZMod.jacobiSymUnit (modulus d.p d.q) u = 1 then PMF.pure 1
+      else PMF.uniformOfFintype ℤˣ := by
+  let χ : Subgroup.zpowers u →* ℤˣ :=
+    (ZMod.jacobiSymUnit (modulus d.p d.q)).comp (Subgroup.zpowers u).subtype
   change (PMF.uniformOfFintype (Subgroup.zpowers u)).map χ = _
   split_ifs with h1
   · have hconst : ∀ x : Subgroup.zpowers u, χ x = 1 := by
       intro x
       rcases Subgroup.mem_zpowers_iff.mp x.property with ⟨k, hk⟩
-      change jacobiUnitsHom d x.val = 1
+      change ZMod.jacobiSymUnit (modulus d.p d.q) x.val = 1
       rw [← hk, map_zpow, h1, one_zpow]
     rw [show (⇑χ : Subgroup.zpowers u → ℤˣ) = Function.const _ 1 from funext hconst]
     exact PMF.map_const _ _
-  · have hneg : jacobiUnitsHom d u = -1 := by
-      rcases Int.units_eq_one_or (jacobiUnitsHom d u) with h | h
+  · have hneg : ZMod.jacobiSymUnit (modulus d.p d.q) u = -1 := by
+      rcases Int.units_eq_one_or (ZMod.jacobiSymUnit (modulus d.p d.q) u) with h | h
       · exact False.elim (h1 h)
       · exact h
     have hsurj : Function.Surjective χ := fun z => by
@@ -231,21 +201,22 @@ theorem map_jacobiSym_pSubgroupReal_eq_ideal (d : ModulusDesc) (g : validBaseUni
       (PMF.uniformOfFintype (Subgroup.zpowers g.val)).map
         (fun x => jacobiSym ((x.val.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q)) := by
   have hodd : Odd (modulus d.p d.q) := modulus_odd d
-  have hh : jacobiUnitsHom d (publicHUnit d.p d.q g.val) = jacobiUnitsHom d g.val := by
+  have hh : ZMod.jacobiSymUnit (modulus d.p d.q) (publicHUnit d.p d.q g.val) =
+      ZMod.jacobiSymUnit (modulus d.p d.q) g.val := by
     rw [publicHUnit, map_pow]
-    rcases Int.units_eq_one_or (jacobiUnitsHom d g.val) with h | h
+    rcases Int.units_eq_one_or (ZMod.jacobiSymUnit (modulus d.p d.q) g.val) with h | h
     · rw [h, one_pow]
     · rw [h, hodd.neg_one_pow]
   have hreal : (fun x : Subgroup.zpowers (publicHUnit d.p d.q g.val) =>
       jacobiSym ((x.val.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q)) =
-      (fun z : ℤˣ => (z : ℤ)) ∘ (fun x => jacobiUnitsHom d x.val) :=
-    funext fun x => (coe_jacobiUnitsHom d x.val).symm
+      (fun z : ℤˣ => (z : ℤ)) ∘ (fun x => ZMod.jacobiSymUnit (modulus d.p d.q) x.val) :=
+    funext fun x => (ZMod.val_jacobiSymUnit (modulus d.p d.q) x.val).symm
   have hideal : (fun x : Subgroup.zpowers g.val =>
       jacobiSym ((x.val.val : ZMod (modulus d.p d.q)).val : ℤ) (modulus d.p d.q)) =
-      (fun z : ℤˣ => (z : ℤ)) ∘ (fun x => jacobiUnitsHom d x.val) :=
-    funext fun x => (coe_jacobiUnitsHom d x.val).symm
-  rw [hreal, hideal, ← PMF.map_comp, ← PMF.map_comp, map_jacobiUnitsHom_zpowers,
-    map_jacobiUnitsHom_zpowers, hh]
+      (fun z : ℤˣ => (z : ℤ)) ∘ (fun x => ZMod.jacobiSymUnit (modulus d.p d.q) x.val) :=
+    funext fun x => (ZMod.val_jacobiSymUnit (modulus d.p d.q) x.val).symm
+  rw [hreal, hideal, ← PMF.map_comp, ← PMF.map_comp, map_jacobiSymUnit_zpowers,
+    map_jacobiSymUnit_zpowers, hh]
 
 /-! ### Reduction from Factoring `N = p ^ 2 * q` to `PSubgroupHard` -/
 
@@ -467,7 +438,7 @@ theorem isPPTOn_ouDistinguisher {adversary : Encryption.AdversaryOf ℕ}
     IsPPTOn (encProd encUnary encPSubgroupChallenge) encBool
       (fun p => ouDistinguisher adversary bit p.1 p.2) := by
   have _ : ComputableInPolyTime (fun (n, pk, m₀, m₁) => validMessages n pk m₀ m₁)
-      (encProd encUnary (encProd encBits (encProd encNat encNat))) encBool :=
+      (Encryption.encChallengePairInput encNat) encBool :=
     computableInPolyTime_validMessages
   dsimp only [ouDistinguisher, PSubgroupChallenge.toPublicKey, publicKeyOf]
   cases bit <;> realize_ppt

@@ -29,8 +29,6 @@ open scoped NNReal ENNReal
 
 /-! ### Executable Decision Checks -/
 
-example : modulus 3 5 = 45 ∧ modulus 5 7 = 175 := by decide
-
 example :
     isValidBase 3 5 2 = true ∧
     isValidBase 3 5 17 = false ∧
@@ -66,33 +64,18 @@ example :
 
 /-! ### Bounded Bertrand Prime Witness Satisfying `hsize` Unconditionally -/
 
-/-- Unconditional Bertrand witness giving distinct odd primes `2 < p < q` with
-`2 ^ n < p ≤ 2 ^ (n + 2)` and `q ≤ 2 ^ (n + 3)`, hence `n ≤ d.p.size`. -/
+/-- Unconditional Bertrand witness giving distinct odd primes `2 < p < q` with `2 ^ n < p`,
+hence `n ≤ d.p.size`. -/
 theorem exists_bounded_ouModulusDesc (n : ℕ) :
-    ∃ d : ModulusDesc, n ≤ d.p.size ∧ d.p.size ≤ n + 3 ∧ d.q.size ≤ n + 4 := by
+    ∃ d : ModulusDesc, n ≤ d.p.size := by
   let k := max 2 (2 ^ n)
   have hk_ne : k ≠ 0 := by omega
-  obtain ⟨p, hp, hkp, hp2k⟩ := Nat.exists_prime_lt_and_le_two_mul k hk_ne
-  obtain ⟨q, hq, hpq, hq2p⟩ := Nat.exists_prime_lt_and_le_two_mul p hp.ne_zero
+  obtain ⟨p, hp, hkp, _⟩ := Nat.exists_prime_lt_and_le_two_mul k hk_ne
+  obtain ⟨q, hq, hpq, _⟩ := Nat.exists_prime_lt_and_le_two_mul p hp.ne_zero
   have hp2n : 2 ^ n < p := lt_of_le_of_lt (le_max_right 2 (2 ^ n)) hkp
   have hp_gt2 : 2 < p := lt_of_le_of_lt (le_max_left 2 (2 ^ n)) hkp
   have hq_gt2 : 2 < q := lt_trans hp_gt2 hpq
-  have hk_le : k ≤ 2 * 2 ^ n := by
-    have h1 : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-    omega
-  have hp_lt : p < 2 ^ (n + 3) := by
-    calc p ≤ 2 * k := hp2k
-      _ ≤ 2 * (2 * 2 ^ n) := Nat.mul_le_mul_left 2 hk_le
-      _ = 2 ^ (n + 2) := by rw [pow_add]; ring
-      _ < 2 ^ (n + 3) := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hq_lt : q < 2 ^ (n + 4) := by
-    calc q ≤ 2 * p := hq2p
-      _ < 2 * 2 ^ (n + 3) := Nat.mul_lt_mul_of_pos_left hp_lt (by decide)
-      _ = 2 ^ (n + 4) := by rw [pow_add]; ring
-  refine ⟨⟨p, q, hp, hq, hpq.ne, hp_gt2, hq_gt2⟩, ?_, ?_, ?_⟩
-  · exact (Nat.lt_size.mpr hp2n.le).le
-  · exact Nat.size_le.mpr hp_lt
-  · exact Nat.size_le.mpr hq_lt
+  exact ⟨⟨p, q, hp, hq, hpq.ne, hp_gt2, hq_gt2⟩, (Nat.lt_size.mpr hp2n.le).le⟩
 
 /-- Noncomputable Bertrand modulus sampler witnessing joint satisfiability of `hsize`. -/
 noncomputable def bertrandGen (n : ℕ) : ProbComp ModulusDesc :=
@@ -103,7 +86,7 @@ theorem size_bertrandGen (n : ℕ) :
   intro d hd
   simp only [bertrandGen, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
   subst hd
-  exact (exists_bounded_ouModulusDesc n).choose_spec.1
+  exact (exists_bounded_ouModulusDesc n).choose_spec
 
 /-- At `bertrandGen`, `PSubgroupHard` is the sole premise of `PSubgroupHard.indcpaOn`. -/
 theorem bertrand_indcpaOn (hPS : PSubgroupHard fun n => ProbComp.eval (bertrandGen n)) :

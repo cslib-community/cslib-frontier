@@ -278,31 +278,21 @@ private theorem fallbackValidBase_eq_unit_val (d : ModulusDesc) :
     fallbackValidBase d.p d.q = ((fallbackUnit d).val : ZMod (modulus d.p d.q)).val := by
   have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
   have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
+  have : Fact (1 < d.q) := ⟨d.prime_q.one_lt⟩
   let hcop := modulus_coprime_parts d
-  let up := Paillier.oneAddUnit d.p
-  have h1p : 1 + d.p < d.p ^ 2 := by
-    have := d.two_lt_p
-    nlinarith
-  have hu : ZMod.unitsChineseRemainder hcop (fallbackUnit d) = (up, 1) :=
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply (up, 1)
+  have h1p : 1 + d.p < d.p ^ 2 := by nlinarith [d.two_lt_p]
+  have hu : ZMod.unitsChineseRemainder hcop (fallbackUnit d) = (Paillier.oneAddUnit d.p, 1) :=
+    (ZMod.unitsChineseRemainder hcop).apply_symm_apply _
   have hp1 : ((fallbackUnit d).val : ZMod (modulus d.p d.q)).val % d.p ^ 2 = 1 + d.p := by
-    have hc : (ZMod.chineseRemainder hcop (fallbackUnit d).val).1 = up.val := by
-      rw [← ZMod.coe_unitsChineseRemainder_fst hcop (fallbackUnit d), hu]
-    rw [← ZMod.natCast_zmod_val (fallbackUnit d).val, map_natCast, Prod.fst_natCast] at hc
-    have hmod : ((fallbackUnit d).val : ZMod (modulus d.p d.q)).val % d.p ^ 2 =
-        (up.val : ZMod (d.p ^ 2)).val := by
-      simpa only [ZMod.val_natCast] using congrArg ZMod.val hc
-    have hup_val : (up.val : ZMod (d.p ^ 2)).val = 1 + d.p := by
-      have hcast : (1 + (d.p : ZMod (d.p ^ 2))) = ((1 + d.p : ℕ) : ZMod (d.p ^ 2)) := by
-        push_cast; rfl
-      rw [Paillier.coe_oneAddUnit, hcast, ZMod.val_natCast_of_lt h1p]
-    exact hmod.trans hup_val
+    have h := congrArg ZMod.val
+      (ZMod.natCast_val_eq_unitsChineseRemainder_fst hcop (fallbackUnit d))
+    rw [ZMod.val_natCast, hu, Paillier.coe_oneAddUnit, ← Nat.cast_one, ← Nat.cast_add,
+      ZMod.val_natCast_of_lt h1p] at h
+    exact h
   have hq1 : ((fallbackUnit d).val : ZMod (modulus d.p d.q)).val % d.q = 1 := by
-    have hc : (ZMod.chineseRemainder hcop (fallbackUnit d).val).2 = 1 := by
-      rw [← ZMod.coe_unitsChineseRemainder_snd hcop (fallbackUnit d), hu, Units.val_one]
-    rw [← ZMod.natCast_zmod_val (fallbackUnit d).val, map_natCast, Prod.snd_natCast] at hc
-    have : Fact (1 < d.q) := ⟨d.prime_q.one_lt⟩
-    simpa only [ZMod.val_natCast, ZMod.val_one] using congrArg ZMod.val hc
+    have h := congrArg ZMod.val
+      (ZMod.natCast_val_eq_unitsChineseRemainder_snd hcop (fallbackUnit d))
+    simpa only [ZMod.val_natCast, hu, Units.val_one, ZMod.val_one] using h
   have hinv : (BinaryGcd.modInv (d.p ^ 2) d.q : ZMod d.q) * (d.p ^ 2 : ℕ) = 1 := by
     have hm := BinaryGcd.mul_modInv_modEq_one d.prime_q.pos hcop
     rwa [← ZMod.natCast_eq_natCast_iff, Nat.cast_mul, Nat.cast_one, mul_comm] at hm
@@ -312,34 +302,19 @@ private theorem isValidBase_fallbackValidBase (d : ModulusDesc) :
     isValidBase d.p d.q (fallbackValidBase d.p d.q) = true := by
   have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
   have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
-  let hcop := modulus_coprime_parts d
-  let up := Paillier.oneAddUnit d.p
+  have : Fact (1 < d.p) := ⟨d.prime_p.one_lt⟩
   rw [fallbackValidBase_eq_unit_val d,
     ← mem_validBaseUnits_iff_isValidBase d.prime_p.one_lt (fallbackUnit d)]
   simp only [validBaseUnits, Finset.mem_filter, Finset.mem_univ, true_and, ne_eq]
-  have hu : ZMod.unitsChineseRemainder hcop (fallbackUnit d) = (up, 1) :=
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply (up, 1)
-  have hred : reducePSq d.p d.q (fallbackUnit d).val = up.val := by
-    have hc := ZMod.coe_unitsChineseRemainder_fst hcop (fallbackUnit d)
-    rw [hu] at hc
-    exact (chineseRemainder_fst_eq_reducePSq d (fallbackUnit d).val).symm.trans hc.symm
-  rw [hred, ← Units.val_pow_eq_pow_val]
+  have hred : reducePSq d.p d.q (fallbackUnit d).val = 1 + d.p := by
+    rw [← chineseRemainder_fst_eq_reducePSq, ← ZMod.coe_unitsChineseRemainder_fst, fallbackUnit,
+      (ZMod.unitsChineseRemainder _).apply_symm_apply, Paillier.coe_oneAddUnit]
+  rw [hred, ZMod.one_add_natCast_pow]
   intro hpow
   have hlog := congrArg (Paillier.logOneAdd d.p) hpow
-  have hone_val : (1 : ZMod d.p).val = 1 := by
-    have : Fact (1 < d.p) := ⟨d.prime_p.one_lt⟩
-    exact ZMod.val_one d.p
-  have hup_hom : up = Paillier.oneAddPowHom d.p (Multiplicative.ofAdd 1) := by
-    rw [Paillier.oneAddPowHom_apply, toAdd_ofAdd, hone_val, pow_one]
-  have hpow_oneAdd :
-      up ^ (d.p - 1) = Paillier.oneAddPowHom d.p (Multiplicative.ofAdd (-1)) := by
-    rw [hup_hom, ← map_pow]
-    congr 1
-    apply Multiplicative.toAdd.injective
-    simp only [toAdd_pow, toAdd_ofAdd, nsmul_eq_mul, mul_one]
-    rw [Nat.cast_sub d.prime_p.pos, CharP.cast_eq_zero, Nat.cast_one, zero_sub]
-  rw [hpow_oneAdd, logOneAdd_one_eq_zero d.prime_p.one_lt,
-    Paillier.logOneAdd_oneAddPowHom d.prime_p.one_lt, toAdd_ofAdd, neg_eq_zero] at hlog
+  rw [Paillier.logOneAdd_one_add_natCast_mul d.prime_p.one_lt,
+    logOneAdd_one_eq_zero d.prime_p.one_lt, Nat.cast_sub d.prime_p.pos,
+    CharP.cast_eq_zero, Nat.cast_one, zero_sub, neg_eq_zero] at hlog
   exact one_ne_zero hlog
 
 private def validBaseSpec (p q : ℕ) : BlockRejectionSpec ℕ where
