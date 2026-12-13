@@ -310,16 +310,8 @@ private theorem multiDist_loopGeometric (hw₂ : 2 ≤ w₂) (cond : Cond r)
         rw [show decodeMultiData r D base S w₁ w₂ tailMem tgt = x from hdec_tgt]
         exact hr,
       fun _ _ => rfl⟩, hdec_tgt.symm ▸ hsy⟩ (hdec_tgt.symm ▸ hx)
-  refine ⟨μ, hμ.mono ?_, fun z hz => (hsup z hz).1, by rwa [hdec_tgt] at hmap⟩
-  refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
-  have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 := by
-    have := randMultiStepFactor_ge_cond C a maxBits
-    exact_mod_cast (by omega : sC + 2 ≤ F * 2)
-  rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
-  calc ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 + sC
-      = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
-    _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
-        add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2
+  exact ⟨μ, hμ.mono (randMulti_loopGeometric_cost_le C a maxBits B_body p_exit),
+    fun z hz => (hsup z hz).1, by rwa [hdec_tgt] at hmap⟩
 
 private theorem multiDist_loopExit (isU : Bool) (cond : Cond r)
     (body : Code (wordBasis isExact) r) {tailMem : ℕ → ℕ} {x : Data r}

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Randomized.ExpectedCalls
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.Dist
-public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable.RSim
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Union
 

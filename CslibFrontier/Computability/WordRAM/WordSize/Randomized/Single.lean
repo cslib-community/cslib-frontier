@@ -713,9 +713,25 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
       exact tsum_congr fun _ => by ac_rfl
     rw [hsum, mul_add, mul_add]
     exact add_le_add (add_le_add le_rfl he) le_rfl
-  induction h with
+  let Ok (baseMem : ℕ → ℕ) (u : Data (singleRegs r)) :=
+    SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = baseMem a
+  have liftBind {c₂ : Code (wordBasis isExact) r} {μ₁ : PMF (Data r)} {μ₂ : Data r → PMF (Data r)}
+      {T₂ : Data r → ℝ≥0∞} {tgt : Data (singleRegs r)} {μ₁' : PMF (Data (singleRegs r))}
+      (hs₁ : ∀ u ∈ μ₁'.support, Ok tgt.mem u) (hm₁ : μ₁'.map dec = μ₁)
+      (ih₂ : ∀ y ∈ μ₁.support, (∀ a, S ≤ a → y.mem a = tailMem a) → ∀ u,
+        SingleRel r base S w₁ w₂ y u → ∃ μ₂', ExecCodeDistBounded w₂ L
+          (compileCodeSingleWithRand isExact (singleRandCode r) c₂) u μ₂'
+          ((singleStepFactor : ℝ≥0∞) * T₂ y) ∧ (∀ v ∈ μ₂'.support, Ok u.mem v) ∧
+          μ₂'.map dec = μ₂ y) :=
+    ExecCodeDistBy.bind_pick_of_proj (leaf' := ExecRandBounded w₂ L)
+      (T₂' := fun y => (singleStepFactor : ℝ≥0∞) * T₂ y) dec (Ok tgt.mem) (Ok tgt.mem) hs₁ hm₁
+      fun u hu hok =>
+        let ⟨μ₂', hμ₂', hs₂, hm₂⟩ := ih₂ (dec u) hu (htail_dec u) u hok.1
+        ⟨μ₂', hμ₂', fun v hv => ⟨(hs₂ v hv).1, fun a ha => (hs₂ v hv).2 a ha |>.trans (hok.2 a ha)⟩,
+          hm₂⟩
+  intro tgt hrel
+  induction h generalizing tgt with
   | @of_execRand _ _ m hm =>
-    intro tgt hrel
     obtain ⟨m', hm', htr, hd, he⟩ := single_execRandBounded hw₂ hle hfit htail hrel hm
     refine ⟨(Prod.fst <$> m').eval, (ExecCodeDistBounded.of_execRandBounded hm').mono he,
       fun u hu => ?_, hd⟩
@@ -725,27 +741,17 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
     obtain ⟨_, _, _, ⟨hr, ht, hmem⟩, -⟩ := htr z' q' hq'
     exact ⟨by dsimp only [dec]; rwa [decodeSingle_eq hr ht], hmem⟩
   | mono _ hleT ih =>
-    intro tgt hrel
     obtain ⟨μ', hμ', hs, hm⟩ := ih htail tgt hrel
     exact ⟨μ', hμ'.mono (mul_le_mul_right hleT _), hs, hm⟩
-  | @seq c₁ c₂ _ μ₁ μ₂ T₁ T₂ _ _ ih₁ ih₂ =>
-    intro tgt hrel
+  | @seq _ _ _ μ₁ _ T₁ T₂ _ _ ih₁ ih₂ =>
     obtain ⟨μ₁', hμ₁', hs₁, hm₁⟩ := ih₁ htail tgt hrel
-    let Ok (u : Data (singleRegs r)) :=
-      SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = tgt.mem a
-    obtain ⟨pick, hc₂, hsup, hmap, hsum⟩ := ExecCodeDistBy.bind_pick_of_proj
-      (leaf' := ExecRandBounded w₂ L) (T₂' := fun y => (singleStepFactor : ℝ≥0∞) * T₂ y)
-      dec Ok Ok hs₁ hm₁ fun u hu hok => by
-        obtain ⟨μ₂', hμ₂', hs₂, hm₂⟩ := ih₂ (dec u) hu (htail_dec u) u hok.1
-        exact ⟨μ₂', hμ₂', fun v hv =>
-          ⟨(hs₂ v hv).1, fun a ha => (hs₂ v hv).2 a ha |>.trans (hok.2 a ha)⟩, hm₂⟩
+    obtain ⟨pick, hc₂, hsup, hmap, hsum⟩ := liftBind hs₁ hm₁ ih₂
     exact ⟨μ₁'.bind pick, by
       rw [compileCodeSingleWithRand_seq]
-      refine (hμ₁'.seq hc₂).mono ?_
-      rw [hsum]
-      simpa only [add_zero] using hscale T₁ 0 μ₁ T₂ (by simp), hsup, hmap⟩
+      exact (hμ₁'.seq hc₂).mono
+        (hsum.symm ▸ by simpa only [add_zero] using hscale T₁ 0 μ₁ T₂ (by simp)),
+      hsup, hmap⟩
   | @branch_pos _ _ _ _ _ _ hc _ ih | @branch_neg _ _ _ _ _ _ hc _ ih =>
-    intro tgt hrel
     obtain ⟨μ', hμ', hs, hm⟩ := ih htail tgt hrel
     refine ⟨μ', ?_, hs, hm⟩
     rw [compileCodeSingleWithRand_branch]
@@ -756,20 +762,12 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
       | exact (hμ'.branch_neg (mt (cond_holds_single hrel _).mp hc)).mono (by
           rw [mul_add]
           exact add_le_add le_rfl (by norm_num [singleStepFactor]))
-  | @loop_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl
-  | @loopUntil_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl =>
-    intro tgt hrel
+  | @loop_iter _ _ _ μb _ Tb Tl hc _ _ ihb ihl
+  | @loopUntil_iter _ _ _ μb _ Tb Tl hc _ _ ihb ihl =>
     obtain ⟨μb', hμb', hsb, hmb⟩ := ihb htail tgt hrel
-    let Ok (u : Data (singleRegs r)) :=
-      SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = tgt.mem a
-    obtain ⟨pick, hcl, hsup, hmap, hsum⟩ := ExecCodeDistBy.bind_pick_of_proj
-      (leaf' := ExecRandBounded w₂ L) (T₂' := fun y => (singleStepFactor : ℝ≥0∞) * Tl y)
-      dec Ok Ok hsb hmb fun u hu hok => by
-        obtain ⟨μ₂', hμ₂', hs₂, hm₂⟩ := ihl (dec u) hu (htail_dec u) u hok.1
-        exact ⟨μ₂', hμ₂', fun v hv =>
-          ⟨(hs₂ v hv).1, fun a ha => (hs₂ v hv).2 a ha |>.trans (hok.2 a ha)⟩, hm₂⟩
-    refine ⟨μb'.bind pick, ?_, hsup, hmap⟩
+    obtain ⟨pick, hcl, hsup, hmap, hsum⟩ := liftBind hsb hmb ihl
     have hcost := hsum.symm ▸ hscale Tb 2 μb Tl (by norm_num [singleStepFactor])
+    refine ⟨μb'.bind pick, ?_, hsup, hmap⟩
     first
       | (rw [compileCodeSingleWithRand_loop]
          exact (ExecCodeDistBounded.loop_iter ((cond_holds_single hrel _).mpr hc) hμb'
@@ -780,20 +778,16 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
              simpa only [compileCodeSingleWithRand_loopUntil] using hcl u hu).mono hcost)
   | @loop_geometric cond body I Q μ_body T_body B_body p_exit _ hp_pos hp_top _ hB hinv hp_exit
       hx ihb =>
-    intro tgt hrel
-    let Ok (u : Data (singleRegs r)) : Prop :=
-      SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = tgt.mem a
     have hdec_tgt : dec tgt = _ := decodeSingle_eq hrel htail
     obtain ⟨μ', hμ', hsup, hmap⟩ := ExecCodeDistBy.loop_geometric_of_proj
       (leaf' := ExecRandBounded w₂ L) (cond := cond.Holds) (cond' := cond.rename (singleReg r))
-      (body' := compileCodeSingleWithRand isExact (singleRandCode r) body) dec Ok
+      (body' := compileCodeSingleWithRand isExact (singleRandCode r) body) dec (Ok tgt.mem)
       (fun hu => cond_holds_single hu.1 cond)
       (T_body' := fun z => (singleStepFactor : ℝ≥0∞) * T_body z)
       (B_body' := (singleStepFactor : ℝ≥0∞) * B_body) hp_pos hp_top
-      (fun u hu hIu hcu => by
-        obtain ⟨ν, hν, hs, hm⟩ := ihb (dec u) hIu hcu (htail_dec u) u hu.1
-        exact ⟨ν, hν, fun v hv => ⟨(hs v hv).1, fun a ha => (hs v hv).2 a ha |>.trans (hu.2 a ha)⟩,
-          hm⟩)
+      (fun u hu hIu hcu =>
+        let ⟨ν, hν, hs, hm⟩ := ihb (dec u) hIu hcu (htail_dec u) u hu.1
+        ⟨ν, hν, fun v hv => ⟨(hs v hv).1, fun a ha => (hs v hv).2 a ha |>.trans (hu.2 a ha)⟩, hm⟩)
       (fun z hIz hcz => mul_le_mul_right (hB z hIz hcz) _) hinv hp_exit
       ⟨hdec_tgt.symm ▸ hrel, fun _ _ => rfl⟩ (hdec_tgt.symm ▸ hx)
     refine ⟨μ', ?_, hsup, by rwa [hdec_tgt] at hmap⟩

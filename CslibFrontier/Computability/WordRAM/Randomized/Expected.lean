@@ -1494,30 +1494,21 @@ theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'
     subst hx₀; exact branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
   | branch_neg hc _ ih =>
     subst hx₀; exact branch_neg (fun h => hc ((Cond.holds_rename _ _).1 h)) (ih rfl)
-  | @loop_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl =>
+  | @loop_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl
+  | @loopUntil_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl =>
     subst hx₀
-    have hloop := (loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
-      (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
-      (Tl := fun y' => Tl (y'.comap f)) fun y' hy' => by
-        supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-        simpa only [Code.rename, Code.loop, Cslib.Program.Code.map, Data.comap_extend hf,
-          Data.extend_extend hf] using
-          ihl y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x))
-    refine hloop.congr_dist ?_ ?_
-    · rw [PMF.map_bind, PMF.bind_map]
-      exact congrArg (μb.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
-    · rw [Cslib.Probability.PMF.tsum_map_mul]
-      simp [Data.comap_extend hf]
-  | @loopUntil_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl =>
-    subst hx₀
-    have hloop := (loopUntil_iter (mt (Cond.holds_rename _ _).1 hc) (ihb rfl)
-      (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
-      (Tl := fun y' => Tl (y'.comap f)) fun y' hy' => by
-        supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-        simpa only [Code.rename, Code.loopUntil, Cslib.Program.Code.map, Data.comap_extend hf,
-          Data.extend_extend hf] using
-          ihl y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x))
-    refine hloop.congr_dist ?_ ?_
+    first
+      | refine (loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
+          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist ?_ ?_
+      | refine (loopUntil_iter (mt (Cond.holds_rename _ _).1 hc) (ihb rfl)
+          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist ?_ ?_
+    · intro y' hy'
+      supp_cases hy' with ⟨y₁, hy₁, rfl⟩
+      simpa only [Code.rename, Code.loop, Code.loopUntil, Cslib.Program.Code.map,
+        Data.comap_extend hf, Data.extend_extend hf] using
+        ihl y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x)
     · rw [PMF.map_bind, PMF.bind_map]
       exact congrArg (μb.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
     · rw [Cslib.Probability.PMF.tsum_map_mul]

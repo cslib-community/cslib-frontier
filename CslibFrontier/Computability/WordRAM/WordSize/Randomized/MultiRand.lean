@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
-public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample.Dist
 import CslibFrontier.Tactic.SuppCases
@@ -260,6 +259,25 @@ private theorem cond_steps_le_multiStepFactor (C a maxBits : ℕ) :
 theorem randMultiStepFactor_ge_cond (C a maxBits : ℕ) :
     6 * (3 * oversampleCap C a) + 7 ≤ randMultiStepFactor C a maxBits :=
   (cond_steps_le_multiStepFactor C a maxBits).trans (le_max_left _ _)
+
+/-- ENNReal geometric-loop step budget: body-plus-condition overhead fits within
+`randMultiStepFactor C a maxBits` times the source geometric-loop bound, leaving room to absorb
+the initial condition check `6 * (3 * oversampleCap C a) + 5`. -/
+theorem randMulti_loopGeometric_cost_le (C a maxBits : ℕ) (B_body p_exit : ℝ≥0∞) :
+    let sC : ℕ := 6 * (3 * oversampleCap C a) + 5
+    let F : ℕ := randMultiStepFactor C a maxBits
+    ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 ≤
+      (F : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) - sC := by
+  intro sC F
+  refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
+  have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 := by
+    have := randMultiStepFactor_ge_cond C a maxBits
+    exact_mod_cast (show sC + 2 ≤ F * 2 by omega)
+  rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
+  calc ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 + sC
+      = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
+    _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
+        add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2
 
 /-- The first-try step factor dominates condition evaluation plus dispatch. -/
 theorem randMultiFirstTryFactor_ge_cond (C a maxBits : ℕ) :
