@@ -293,21 +293,14 @@ def InsertNewPre (U V w₀ n_max h_space w : ℕ)
 def InsertNewGenPre (w : ℕ)
     (d : DictParams × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
   DictEnvGen w d.1 (nestedCallBase d.2) ∧
-  nestedCallBucket d.2 < numBuckets (dpNMax d.1) ∧
-  insertArgMicro d.2 < numMicroPerBucket (dpNMax d.1) ∧
-  insertArgQuot d.2 < 2 ^ quotientBits (dpU d.1) (dpNMax d.1) ∧
-  insertArgVal d.2 < 2 ^ valBits (dpV d.1) ∧
-  SlotStoreInv (dpNMax d.1)
-    (gmAt (nestedCallBase d.2) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem) ∧
-  lmHead (dpNMax d.1)
-    (lmAt (nestedCallBase d.2) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (nestedCallBucket d.2) (insertArgMicro d.2) ≤ effBucketCap (dpNMax d.1)
+  InsertNewPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem insertNewGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     InsertNewGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      InsertNewPre U V w₀ n_max h_space w d s := Iff.rfl
+      InsertNewPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_insertNewGen :
     Realizes .exact insertNewGenProg
@@ -376,15 +369,15 @@ def InsertBodyPre (U V w₀ n_max h_space w : ℕ)
 @[expose]
 def InsertBodyGenPre (w : ℕ)
     (d : DictParams × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  SearchMicroChainGenPre w (d.1, (insertArgQuery d.2, insertArgMicro d.2)) s ∧
-  insertArgQuot d.2 < 2 ^ quotientBits (dpU d.1) (dpNMax d.1) ∧
-  insertArgVal d.2 < 2 ^ valBits (dpV d.1)
+  DictEnvGen w d.1 (nestedCallBase d.2) ∧
+  InsertBodyPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem insertBodyGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     InsertBodyGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      InsertBodyPre U V w₀ n_max h_space w d s := Iff.rfl
+      InsertBodyPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1.env, h⟩⟩
 
 theorem realizes_insertBodyGen :
     Realizes .exact insertBodyGenProg
@@ -392,31 +385,27 @@ theorem realizes_insertBodyGen :
       (WordEncoding.encode (α := Unit))
       InsertBodyGenPre
       (fun _ _ => 0) := by
-  realize [realizes_searchBucketGen, realizes_writeValGen, realizes_insertNewGen]
-  all_goals (
-    rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1.1
-    simpDictParamsWith [insertBodyGenPre_mk, InsertBodyPre,
-      searchMicroChainGenPre_mk, SearchMicroChainPre, searchBucketGenProg_mk,
-      insertNewGenPre_mk, InsertNewPre, insertNewGenProg_mk,
-      nestedCallBase, insertArgQuery, insertArgQuot, insertArgVal, insertArgMicro,
-      searchResFound]
-  )
+  realizeDictWith [insertBodyGenPre_mk, InsertBodyPre,
+    searchMicroChainGenPre_mk, searchBucketGenProg_mk,
+    insertNewGenPre_mk, InsertNewPre, insertNewGenProg_mk,
+    nestedCallBase, insertArgQuery, insertArgQuot, insertArgVal, insertArgMicro,
+    searchResFound] using [realizes_searchBucketGen, realizes_writeValGen, realizes_insertNewGen]
   · exact h.1
-  · exact fits_const_of_dictEnv h.1.1 (by decide)
-  · exact h.1.1
-  · obtain ⟨L, hchain, hc_lt⟩ := h.1.2.2.2.2
+  · exact fits_const_of_dictEnv h.1.env (by decide)
+  · exact h.1.env
+  · obtain ⟨L, hchain, hc_lt⟩ := h.1.chain_exists
     have hspec := (searchBucketProg_spec (d := (d.1.1, d.2))
-      h.1.1 h.1.2.1 h.1.2.2.1 h.1.2.2.2.1 hchain hc_lt).2.2
+      h.1.env h.1.bucket_lt h.1.micro_lt h.1.slotStoreInv hchain hc_lt).2.2
     dsimp only [ovfSearchFound, ovfSearchIdx] at hspec
     split_ifs at hspec with hex
     · rw [hspec.2.2.2.2]
-      exact (slotOf_lt_and_injective h.1.2.2.2.1).1 d.1.1.1.2 h.1.2.1 _ hspec.2.1
+      exact (slotOf_lt_and_injective h.1.slotStoreInv).1 d.1.1.1.2 h.1.bucket_lt _ hspec.2.1
     · omega
-  · obtain ⟨L, hchain, hc_lt⟩ := h.1.2.2.2.2
+  · obtain ⟨L, hchain, hc_lt⟩ := h.1.chain_exists
     rw [(searchBucketProg_spec (d := (d.1.1, d.2))
-      h.1.1 h.1.2.1 h.1.2.2.1 h.1.2.2.2.1 hchain hc_lt).1]
-    exact ⟨h.1.1, h.1.2.1, h.1.2.2.1, h.2.1, h.2.2, h.1.2.2.2.1, hchain.head_le_cap⟩
+      h.1.env h.1.bucket_lt h.1.micro_lt h.1.slotStoreInv hchain hc_lt).1]
+    exact ⟨h.1.env, h.1.bucket_lt, h.1.micro_lt, h.2.1, h.2.2,
+      h.1.slotStoreInv, hchain.head_le_cap⟩
 
 /-- Updating `valAt` in place at slot `slotOf b j₀` updates `B b q_target` to `some v_new`. -/
 private theorem bucketStateInv_updateVal {U V w₀ n_max h_space base b j₀ q_target v_new : ℕ}
