@@ -16,13 +16,9 @@ public import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 public import Mathlib.Algebra.Group.Subgroup.Even
 public import Mathlib.Data.ZMod.Units
 public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
+import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Quadratic residuosity, Jacobi symbols, and Blum integers
@@ -45,8 +41,9 @@ computational quadratic residuosity assumption.
   `Cslib.Crypto.QuadraticResiduosityHard`: modulus descriptions, their composite modulus
   `N = p * q`, their binary encoding as `(p, q)`, the distinguisher input `(1ⁿ, (N, y))`, and the
   computational quadratic residuosity experiment and assumption.
-* `Cslib.Crypto.qrEulerTest`, `Cslib.Crypto.factorToQR`: explicit PPT reduction from quadratic
-  residuosity distinguishing to integer factoring via Euler's criterion.
+* `Cslib.Crypto.isQuadResidueNat`, `Cslib.Crypto.qrEulerTest`, `Cslib.Crypto.factorToQR`:
+  Euler-criterion quadratic-residuosity test modulo `(p, q)` and explicit PPT reduction from
+  quadratic residuosity distinguishing to integer factoring.
 
 ## Main results
 
@@ -57,9 +54,18 @@ computational quadratic residuosity assumption.
   distinct odd primes `p ≠ q`.
 * `Cslib.Crypto.isSquare_mul_of_mem_positiveNonresidues`: `QNR_N^{+1}` is one coset of `QR_N`,
   so the product of two of its elements is a quadratic residue.
-* `Cslib.Crypto.neg_one_mem_positiveNonresidues`: `-1 ∈ QNR_N^{+1}` for any Blum modulus.
+* `Cslib.Crypto.quadResidueSet_nonempty`, `Cslib.Crypto.uniform_units_map_sq`: squaring maps a
+  uniform unit modulo `p * q` to the uniform distribution on `QR_N`.
+* `Cslib.Crypto.neg_one_mem_positiveNonresidues`,
+  `Cslib.Crypto.neg_mem_positiveNonresidues_of_mem_quadResidueSet`,
+  `Cslib.Crypto.neg_mem_quadResidueSet_of_mem_positiveNonresidues`: `-1 ∈ QNR_N^{+1}` and negation
+  swaps `QR_N` and `QNR_N^{+1}` for any Blum modulus.
 * `Cslib.Crypto.blumSqrt_sq`, `Cslib.Crypto.sq_bijOn_quadResidueSet`: squaring is a bijection
   on `QR_N` for any Blum modulus, with inverse `blumSqrt p q`.
+* `Cslib.Crypto.computableInPolyTime_modulusDesc_p`,
+  `Cslib.Crypto.computableInPolyTime_modulusDesc_q`, `Cslib.Crypto.isQuadResidueNat_unit_eq`,
+  `Cslib.Crypto.computableInPolyTime_isQuadResidueNat`: polynomial-time `ModulusDesc` projections
+  and Euler-criterion quadratic-residuosity test.
 * `Cslib.Crypto.advantage_qrGame_factorToQR`,
   `Cslib.Crypto.QuadraticResiduosityHard.modulusFactoringHard`: quadratic residuosity hardness
   implies integer factoring hardness.
@@ -76,9 +82,13 @@ encodings (`encQRInput`).
 
 ## References
 
+* [D. Boneh, C. Gentry, M. Hamburg, *Space-Efficient Identity Based Encryption Without
+  Pairings*][BonehGentryHamburg2007], Section 2.1, Definition 2.2, pp. 3–4 (author full version;
+  two-world PPT quadratic residuosity assumption).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
   Section 15.4 (Sections 15.4.1–15.4.3, Proposition 15.23 and Definition 15.27: quadratic
-  residues modulo a prime and a composite, and the quadratic residuosity assumption).
+  residues modulo a prime and a composite, and the quadratic residuosity assumption; locator not
+  verified).
 -/
 
 @[expose] public section
@@ -140,6 +150,27 @@ def quadResidueSet (p q : ℕ) [NeZero (p * q)] : Finset (ZMod (p * q))ˣ :=
 theorem mem_quadResidueSet_iff (p q : ℕ) [NeZero (p * q)] (x : (ZMod (p * q))ˣ) :
     x ∈ quadResidueSet p q ↔ x ∈ Subgroup.square (ZMod (p * q))ˣ := by
   simp [quadResidueSet, Subgroup.mem_square]
+
+/-- `1` is always a quadratic residue modulo `p * q`. -/
+theorem quadResidueSet_nonempty (p q : ℕ) [NeZero (p * q)] :
+    (quadResidueSet p q).Nonempty :=
+  ⟨1, Finset.mem_filter.mpr ⟨Finset.mem_univ 1, ⟨1, (one_mul 1).symm⟩⟩⟩
+
+/-- Squaring maps a uniform unit in `(ZMod (p * q))ˣ` to the uniform distribution on
+`quadResidueSet p q`. -/
+theorem uniform_units_map_sq (p q : ℕ) [NeZero (p * q)] :
+    (PMF.uniformOfFintype (ZMod (p * q))ˣ).map (fun u => u ^ 2) =
+      PMF.uniformOfFinset (quadResidueSet p q) (quadResidueSet_nonempty p q) := by
+  refine Probability.PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
+    (fun u : (ZMod (p * q))ˣ => u ^ 2)
+    (quadResidueSet p q) (quadResidueSet_nonempty p q)
+    (fun u => Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨u, pow_two u⟩⟩)
+    fun y₁ hy₁ y₂ hy₂ => ?_
+  obtain ⟨r₁, hr₁⟩ := (Finset.mem_filter.mp hy₁).2
+  obtain ⟨r₂, hr₂⟩ := (Finset.mem_filter.mp hy₂).2
+  refine ⟨Equiv.mulLeft (r₂ * r₁⁻¹), fun r => ?_⟩
+  simp only [Equiv.coe_mulLeft, mul_pow, inv_pow, ← pow_two] at hr₁ hr₂ ⊢
+  rw [hr₁, hr₂, mul_assoc, mul_eq_left, inv_mul_eq_one, eq_comm]
 
 open Classical in
 /-- Quadratic nonresidues in `(ZMod (p * q))ˣ` with Jacobi symbol `+1` (`QNR_N^{+1}`). -/
@@ -283,6 +314,35 @@ theorem neg_one_mem_positiveNonresidues (p q : ℕ) [Fact p.Prime] [Fact q.Prime
   rw [← legendreSym_crt_fst p q hcop (-1)] at hp_eq
   omega
 
+/-- For any Blum modulus, negating a quadratic residue produces an element of
+`positiveNonresidues`. -/
+theorem neg_mem_positiveNonresidues_of_mem_quadResidueSet (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
+    (h : IsBlumModulus p q) {y : (ZMod (p * q))ˣ} (hy : y ∈ quadResidueSet p q) :
+    -y ∈ positiveNonresidues p q := by
+  have hcop : p.Coprime q := (Nat.coprime_primes h.1.1 h.2.1.1).mpr h.2.2
+  have hp2 : 2 < p := by have := h.1.2; omega
+  have hq2 : 2 < q := by have := h.2.1.2; omega
+  have hneg := (mem_positiveNonresidues_iff_unitsChineseRemainder p q hcop hp2 hq2 (-1)).mp
+    (neg_one_mem_positiveNonresidues p q h)
+  have hycrt := (ZMod.isSquare_iff_unitsChineseRemainder hcop y).mp (Finset.mem_filter.mp hy).2
+  have not_sq_mul {G : Type} [CommGroup G] {a b : G} (ha : ¬ IsSquare a) (hb : IsSquare b) :
+      ¬ IsSquare (a * b) :=
+    fun hmul => ha (by simpa only [mul_div_cancel_right] using hmul.div hb)
+  rw [mem_positiveNonresidues_iff_unitsChineseRemainder p q hcop hp2 hq2 (-y),
+    neg_eq_neg_one_mul y, map_mul, Prod.fst_mul, Prod.snd_mul]
+  exact ⟨not_sq_mul hneg.1 hycrt.1, not_sq_mul hneg.2 hycrt.2⟩
+
+/-- For any Blum modulus, negating an element of `positiveNonresidues` produces an element of
+`quadResidueSet`. -/
+theorem neg_mem_quadResidueSet_of_mem_positiveNonresidues (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
+    (h : IsBlumModulus p q) {y : (ZMod (p * q))ˣ} (hy : y ∈ positiveNonresidues p q) :
+    -y ∈ quadResidueSet p q := by
+  have hp2 : 2 < p := by have := h.1.2; omega
+  have hq2 : 2 < q := by have := h.2.1.2; omega
+  rw [quadResidueSet, Finset.mem_filter, neg_eq_neg_one_mul y]
+  exact ⟨Finset.mem_univ _, isSquare_mul_of_mem_positiveNonresidues p q h.2.2 hp2 hq2
+    (neg_one_mem_positiveNonresidues p q h) hy⟩
+
 /-- Principal square root in `(ZMod (p * q))ˣ` for a Blum modulus:
 `y ^ (((p - 1)(q - 1) + 4) / 8)`. -/
 def blumSqrt (p q : ℕ) (y : (ZMod (p * q))ˣ) : (ZMod (p * q))ˣ :=
@@ -387,6 +447,18 @@ def ModulusDesc.toPair : ModulusDesc ↪ ℕ × ℕ :=
 def encModulusDesc : ModulusDesc ↪ List Bool :=
   ModulusDesc.toPair.trans (encProd encNat encNat)
 
+/-- Extracting the first prime factor `ModulusDesc.p` is computable in polynomial time. -/
+theorem computableInPolyTime_modulusDesc_p :
+    ComputableInPolyTime ModulusDesc.p encModulusDesc encNat :=
+  (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair) (encIn := encModulusDesc)
+    (encOut := encProd encNat encNat) fun _ => rfl).fst'
+
+/-- Extracting the second prime factor `ModulusDesc.q` is computable in polynomial time. -/
+theorem computableInPolyTime_modulusDesc_q :
+    ComputableInPolyTime ModulusDesc.q encModulusDesc encNat :=
+  (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair) (encIn := encModulusDesc)
+    (encOut := encProd encNat encNat) fun _ => rfl).snd'
+
 noncomputable instance (d : ModulusDesc) : Nonempty (quadResidueSet d.p d.q) :=
   ⟨⟨1, Finset.mem_filter.mpr ⟨Finset.mem_univ 1, ⟨1, (one_mul 1).symm⟩⟩⟩⟩
 
@@ -397,6 +469,35 @@ noncomputable instance (d : ModulusDesc) : Nonempty (positiveNonresidues d.p d.q
       ⟨1, Finset.mem_filter.mpr ⟨Finset.mem_univ 1, ⟨1, (one_mul 1).symm⟩⟩⟩
   obtain ⟨x, hx⟩ := Finset.card_pos.mp hcard
   exact ⟨⟨x, hx⟩⟩
+
+/-- Every valid `ModulusDesc` has `1 ∈ jacobiPosSet d.p d.q`. -/
+noncomputable instance (d : ModulusDesc) : Nonempty (jacobiPosSet d.p d.q) :=
+  ⟨⟨1, Finset.mem_filter.mpr
+    ⟨Finset.mem_univ _, jacobiSymbol_eq_one_of_isSquare d.p d.q (by simp)⟩⟩⟩
+
+/-- Every valid `ModulusDesc` has an element in `jacobiNegSet d.p d.q`. -/
+noncomputable instance (d : ModulusDesc) : Nonempty (jacobiNegSet d.p d.q) := by
+  have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
+  have hp2 : d.p ≠ 2 := by have := d.two_lt_p; omega
+  obtain ⟨g, hg⟩ :=
+    quadraticChar_exists_neg_one (F := ZMod d.p) (by rw [ZMod.ringChar_zmod_n]; exact hp2)
+  have hg0 : g ≠ 0 := by
+    rintro rfl
+    simp at hg
+  let u : (ZMod d.p)ˣ := Units.mk0 g hg0
+  let x : (ZMod (d.p * d.q))ˣ := (ZMod.unitsChineseRemainder hcop).symm (u, 1)
+  have hx := (ZMod.unitsChineseRemainder hcop).apply_symm_apply (u, 1)
+  have hp_leg : legendreSym d.p ((x : ZMod (d.p * d.q)).val : ℤ) = -1 := by
+    rw [legendreSym_crt_fst d.p d.q hcop x, congrArg Prod.fst hx]
+    simpa [u, legendreSym, ZMod.natCast_zmod_val] using hg
+  have hq_leg : legendreSym d.q ((x : ZMod (d.p * d.q)).val : ℤ) = 1 := by
+    rw [legendreSym_crt_snd d.p d.q hcop x, congrArg Prod.snd hx]
+    have h1q : Fact (1 < d.q) := ⟨by have := d.two_lt_q; omega⟩
+    rw [Units.val_one, ZMod.val_one, Nat.cast_one, legendreSym.at_one]
+  refine ⟨⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩⟩
+  unfold jacobiSymbol
+  rw [hp_leg, hq_leg]
+  norm_num
 
 /-- Input `(1ⁿ, (N, y))` of a quadratic residuosity distinguisher: the security parameter `n` in
 unary, then the modulus `N` and the challenge residue `y` in binary. The parameter and `N` are
@@ -420,10 +521,11 @@ noncomputable def qrIdealGame (setup : ℕ → PMF ModulusDesc)
   let y ← PMF.uniformOfFintype (positiveNonresidues d.p d.q)
   ProbComp.eval (adversary n (d.p * d.q, y.val.val.val))
 
-/-- The computational quadratic residuosity assumption ([KatzLindell2020], Section 15.4.3;
-locator not independently inspected in the 3rd-edition PDF): no uniform strict PPT distinguisher
-can distinguish a random quadratic residue in `QR_N` from a random quadratic nonresidue in
-`QNR_N^{+1}` given `N = p * q`, relative to the arbitrary modulus law `setup`. -/
+/-- The computational quadratic residuosity assumption ([BonehGentryHamburg2007], Section 2.1,
+Definition 2.2, pp. 3–4 of the author full version): no uniform strict PPT distinguisher can
+distinguish a random quadratic residue in `QR_N` from a random quadratic nonresidue in
+`QNR_N^{+1}` given `N = p * q`, relative to the arbitrary modulus law `setup` (in place of a
+PPT equal-size prime generator `RSAgen`). -/
 def QuadraticResiduosityHard (setup : ℕ → PMF ModulusDesc) : Prop :=
   Game.Indistinguishable
     (fun adversary n => qrRealGame setup adversary n)
@@ -440,54 +542,23 @@ def qrEulerTest (N y a b : ℕ) : Bool :=
     y ^ (a / 2) % (if a = 0 then 1 else a) = 1)
 
 /-- Explicit PPT reduction from quadratic residuosity distinguishing to integer factoring
-([KatzLindell2020], Section 15.4): given `(N, y)`, run the factoring algorithm `F n N` to obtain
-`(a, b)` and test Euler's criterion modulo `a`. -/
+([KatzLindell2020], Section 15.4; locator not verified): given `(N, y)`, run the factoring
+algorithm `F n N` to obtain `(a, b)` and test Euler's criterion modulo `a`. -/
 def factorToQR (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp Bool := do
   let ab ← F n Ny.1
   return qrEulerTest Ny.1 Ny.2 ab.1 ab.2
-
-private theorem computableInPolyTime_qrEulerTest {α : Type} {enc : α ↪ List Bool}
-    {N y a b : α → ℕ}
-    (hN : ComputableInPolyTime N enc encNat)
-    (hy : ComputableInPolyTime y enc encNat)
-    (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun x => qrEulerTest (N x) (y x) (a x) (b x)) enc encBool := by
-  unfold qrEulerTest
-  have ha_pos : ∀ x, 0 < (if a x = 0 then 1 else a x) := fun x => by
-    split_ifs <;> omega
-  have ha' : ComputableInPolyTime (fun x => if a x = 0 then 1 else a x) enc encNat := by fun_prop
-  have hpow : ComputableInPolyTime
-      (fun x => y x ^ (a x / 2) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) ha' ha_pos
-  have hcheck : ∀ {r : α → ℕ}, ComputableInPolyTime r enc encNat →
-      ComputableInPolyTime
-        (fun x => decide (1 < a x ∧ 1 < b x ∧ a x * b x = N x ∧ r x = 1)) enc encBool := by
-    intro r hr
-    fun_prop
-  exact hcheck hpow
 
 /-- `factorToQR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToQR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool (fun input => factorToQR F input.1 input.2) := by
-  unfold factorToQR
-  have htest := @computableInPolyTime_qrEulerTest
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
-      (by fun_prop)) ?_
-  ppt
-
-private theorem nat_pow_mod_eq_one_iff_zmod {m y t : ℕ} [Fact (1 < m)] :
-    y ^ t % m = 1 ↔ (y : ZMod m) ^ t = 1 := by
-  rw [← Nat.cast_pow, ← ZMod.natCast_mod]
-  constructor
-  · intro h
-    rw [h, Nat.cast_one]
-  · intro h
-    have hval := congrArg ZMod.val h
-    rwa [ZMod.val_natCast, Nat.mod_mod, ZMod.val_one] at hval
+  have _ : ComputableInPolyTime
+      (fun x : (ℕ × ℕ × ℕ) × ℕ × ℕ => x.1.2.2 ^ (x.2.1 / 2) % (if x.2.1 = 0 then 1 else x.2.1))
+      (encProd encModulusChallengeInput (encProd encNat encNat)) encNat :=
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      fun x => by split_ifs <;> omega
+  realize_ppt [factorToQR, qrEulerTest]
 
 private theorem pow_div_two_mod_eq_one_iff_isSquare {a y : ℕ} (ha : a.Prime) {u : (ZMod a)ˣ}
     (hy : (y : ZMod a) = (u : ZMod a)) :
@@ -497,6 +568,39 @@ private theorem pow_div_two_mod_eq_one_iff_isSquare {a y : ℕ} (ha : a.Prime) {
   rw [nat_pow_mod_eq_one_iff_zmod, hy, ← Units.val_pow_eq_pow_val, ← Units.val_one,
     ← Units.ext_iff, ← ZMod.euler_criterion_units a u, isSquare_iff_exists_sq]
   simp_rw [eq_comm]
+
+/-- Quadratic-residuosity test modulo `p * q` via Euler's criterion modulo `p` and `q`. -/
+def isQuadResidueNat (p q c : ℕ) : Bool :=
+  (powMod p c ((p - 1) / 2) == 1) && (powMod q c ((q - 1) / 2) == 1)
+
+/-- Euler's criterion on `(ZMod (d.p * d.q))ˣ`: `isQuadResidueNat d.p d.q` decides `IsSquare u`. -/
+theorem isQuadResidueNat_unit_eq (d : ModulusDesc) (u : (ZMod (d.p * d.q))ˣ) :
+    isQuadResidueNat d.p d.q u.val.val = decide (IsSquare u) := by
+  have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
+  have hp_half : (d.p - 1) / 2 = d.p / 2 := by
+    have := Nat.odd_iff.mp (d.prime_p.odd_of_ne_two (by have := d.two_lt_p; omega)); omega
+  have hq_half : (d.q - 1) / 2 = d.q / 2 := by
+    have := Nat.odd_iff.mp (d.prime_q.odd_of_ne_two (by have := d.two_lt_q; omega)); omega
+  have hp := pow_div_two_mod_eq_one_iff_isSquare d.prime_p
+    (ZMod.natCast_val_eq_unitsChineseRemainder_fst hcop u)
+  have hq := pow_div_two_mod_eq_one_iff_isSquare d.prime_q
+    (ZMod.natCast_val_eq_unitsChineseRemainder_snd hcop u)
+  unfold isQuadResidueNat
+  rw [powMod_of_ne_zero d.prime_p.ne_zero, powMod_of_ne_zero d.prime_q.ne_zero, hp_half, hq_half]
+  exact Bool.eq_iff_iff.mpr (by
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, hp, hq,
+      ZMod.isSquare_iff_unitsChineseRemainder hcop u])
+
+/-- `isQuadResidueNat` is computable in polynomial time. -/
+theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List Bool}
+    {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
+    (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
+    ComputableInPolyTime (fun a => isQuadResidueNat (p a) (q a) (c a)) input encBool := by
+  have _ : ComputableInPolyTime (fun a => powMod (p a) (c a) ((p a - 1) / 2)) input encNat :=
+    computableInPolyTime_powMod hp hc (by realize_ppt)
+  have _ : ComputableInPolyTime (fun a => powMod (q a) (c a) ((q a - 1) / 2)) input encNat :=
+    computableInPolyTime_powMod hq hc (by realize_ppt)
+  realize_ppt [isQuadResidueNat]
 
 private theorem qrEulerTest_of_mem_quadResidueSet (d : ModulusDesc) {x : (ZMod (d.p * d.q))ˣ}
     (hx : x ∈ quadResidueSet d.p d.q) (a b : ℕ) :

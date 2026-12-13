@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -49,7 +48,7 @@ variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 
 /-- Constraint and scope positions of each existing argument occurrence, in edge-list order. -/
 @[expose] def argumentPositions (F : CSP Rel V) : List (ℕ × ℕ) :=
-  F.occurrences.map fun (constraint, (argument, _variable)) => (constraint, argument)
+  F.occurrences.map fun r => (r.constraint, r.pos)
 
 /-- A constraint's actual scope length, read from the input list. Missing constraints return zero;
 relation arities are never used as clocks. -/
@@ -70,10 +69,12 @@ theorem argumentPositions_nodup (F : CSP Rel V) : (argumentPositions F).Nodup :=
   obtain rfl : j = l := Fin.ext (congrArg Prod.snd hab)
   rfl
 
-private theorem getElem_argumentPositions (o : F.Occurrence) :
+/-- Indexing `argumentPositions` at an occurrence's edge index recovers its constraint and
+argument positions. -/
+theorem getElem_argumentPositions (o : F.Occurrence) :
     (argumentPositions F)[incidenceEdgeIndex o]'(by
       simpa only [argumentPositions, List.length_map, incidenceGraph_edges]
-        using incidenceEdgeIndex_lt o) = (o.1.val, o.2.val) := by
+        using incidenceEdgeIndex_lt o) = (o.constraint.val, o.pos.val) := by
   simp only [argumentPositions, List.getElem_map, incidenceEdgeIndex]
   rw [List.getElem_idxOf (List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩))]
   rfl
@@ -81,8 +82,9 @@ private theorem getElem_argumentPositions (o : F.Occurrence) :
 omit [DecidableEq V] in
 /-- The executable length reader uses the occurrence's actual scope. -/
 theorem scopeLength_occurrence (o : F.Occurrence) :
-    scopeLength F o.1 = F[o.1.val].scope.length := by
-  rw [scopeLength, List.getD_eq_getElem _ _ (by simpa only [List.length_map] using o.1.isLt),
+    scopeLength F o.constraint = F[o.constraint.val].scope.length := by
+  rw [scopeLength, List.getD_eq_getElem _ _
+      (by simpa only [List.length_map] using o.constraint.isLt),
     List.getElem_map]
 
 private theorem nextPosition_finRotate {n : ℕ} (j : Fin n) :
@@ -94,20 +96,19 @@ private theorem nextPosition_finRotate {n : ℕ} (j : Fin n) :
 
 /-- The native next-index calculation is precisely the existing cyclic argument successor. -/
 theorem argumentNextIndex_occurrence (o : F.Occurrence) :
-    argumentNextIndex F o.1 o.2 = incidenceEdgeIndex (argumentSuccessor o) := by
+    argumentNextIndex F o.constraint o.pos = incidenceEdgeIndex (argumentSuccessor o) := by
   unfold argumentNextIndex
   rw [scopeLength_occurrence o, nextPosition_finRotate]
   change (argumentPositions F).idxOf
-    ((argumentSuccessor o).1.val, (argumentSuccessor o).2.val) = _
+    ((argumentSuccessor o).constraint.val, (argumentSuccessor o).pos.val) = _
   rw [← getElem_argumentPositions (argumentSuccessor o)]
   exact (argumentPositions_nodup F).idxOf_getElem _ _
 
 /-- Verify the constraint-side successor at every actual argument occurrence. -/
 @[expose] def verifyArgumentOrder (F : CSP Rel V) (c : Graph.RotationCertificate) : Bool :=
   F.occurrences.zipIdx.all fun entry =>
-    let ((constraint, (argument, _variable)), k) := entry
-    decide (c.successor.getD (2 * k + 1) 0 =
-      2 * argumentNextIndex F constraint argument + 1)
+    decide (c.successor.getD (2 * entry.2 + 1) 0 =
+      2 * argumentNextIndex F entry.1.constraint entry.1.pos + 1)
 
 /-- Framed CSP followed by its finite graph-rotation certificate. The source variable encoding
 is explicit; graph labels and certificate successor indices remain binary. -/
@@ -143,7 +144,8 @@ theorem verifyArgumentOrder_eq_true_iff {c : Graph.RotationCertificate}
     rw [Graph.RotationCertificate.index_decode_rotate] at hh
     dsimp only [Graph.Dart.index, incidenceDart, Bool.toNat_true] at hh
     rw [← argumentNextIndex_occurrence] at hh
-    change c.successor.getD (2 * entry.2 + 1) 0 = 2 * argumentNextIndex F entry.1.1 entry.1.2.1 + 1
+    change c.successor.getD (2 * entry.2 + 1) 0 =
+      2 * argumentNextIndex F entry.1.constraint entry.1.pos + 1
     rw [← ho.trans hrecord, ← hk]
     exact hh
 
@@ -189,18 +191,17 @@ any fixed relation and variable encodings, including binary natural variable nam
 theorem polyBounded_rotationCertificateBound (encRel : Rel ↪ List Bool)
     (encV : V ↪ List Bool) :
     PolyBounded (fun F : CSP Rel V => (encCSP encRel encV F).length)
-      (fun F => 10 * ((encGraph (incidenceGraph F)).length + 1) ^ 2) :=
-  (PolyBounded.const 10).mul
-    (((computableInPolyTime_incidenceGraph encRel encV).polyBounded_length.add
-      (PolyBounded.const 1)).pow 2)
+      (fun F => 10 * ((encGraph (incidenceGraph F)).length + 1) ^ 2) := by
+  growth_poly [computableInPolyTime_incidenceGraph encRel encV]
 
 omit [DecidableEq V] in
-private theorem argumentPositions_polyTime (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
+/-- Computing the list of `(constraint, argument)` position pairs of all occurrences is
+polynomial-time in unary coordinates. -/
+theorem argumentPositions_polyTime (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (argumentPositions (Rel := Rel) (V := V)) (encCSP encRel encV)
       (encList (encProd encUnary encUnary)) := by
   unfold argumentPositions
   have ho := computableInPolyTime_occurrences encRel encV
-  unfold encOccurrenceRecord at ho
   fun_prop
 
 omit [DecidableEq V] in
@@ -230,31 +231,15 @@ actual constraint, scope and occurrence lists, independently of relation arities
     (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel V × Graph.RotationCertificate =>
       verifyArgumentOrder p.1 p.2) (encCSPRotationCertificate encRel encV) encBool := by
-  have ho := computableInPolyTime_occurrences encRel encV
-  have hn := argumentNextIndex_polyTime encRel encV
-  unfold verifyArgumentOrder
-  apply ComputableInPolyTime.allWithInput ((ComputableInPolyTime.zipIdx
-    (encOccurrenceRecord encV)).comp (ho.comp (by fun_prop)) : ComputableInPolyTime
-      (fun p : CSP Rel V × Graph.RotationCertificate => p.1.occurrences.zipIdx)
-      (encCSPRotationCertificate encRel encV)
-      (encList (encProd (encOccurrenceRecord encV) encUnary)))
-  have hk : ComputableInPolyTime
-      (fun p : (CSP Rel V × Graph.RotationCertificate) × ((ℕ × ℕ × V) × ℕ) => 2 * p.2.2 + 1)
-      (encProd (encCSPRotationCertificate encRel encV)
-        (encProd (encOccurrenceRecord encV) encUnary)) encUnary := by
-    unfold encCSPRotationCertificate encOccurrenceRecord
-    fun_prop
-  have hnext : ComputableInPolyTime
-      (fun p : (CSP Rel V × Graph.RotationCertificate) × ((ℕ × ℕ × V) × ℕ) =>
-        argumentNextIndex p.1.1 p.2.1.1 p.2.1.2.1)
-      (encProd (encCSPRotationCertificate encRel encV)
-        (encProd (encOccurrenceRecord encV) encUnary)) encUnary :=
-    hn.comp (g := fun p : (CSP Rel V × Graph.RotationCertificate) × ((ℕ × ℕ × V) × ℕ) =>
-      ((p.1.1, p.2.1.1), p.2.1.2.1)) (by unfold encOccurrenceRecord; fun_prop)
-  apply ComputableInPolyTime.decide_eq'
-  · unfold encCSPRotationCertificate
-    fun_prop
-  · exact ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+  unfold verifyArgumentOrder encCSPRotationCertificate
+  refine ComputableInPolyTime.allWithInput
+    (encA := encProd (encOccurrenceRecord encV) encUnary) (by polytime) ?_
+  have _ := (argumentNextIndex_polyTime encRel encV).comp
+    (encIn := encProd (encProd (encCSP encRel encV) Graph.encRotationCertificate)
+      (encProd (encOccurrenceRecord encV) encUnary))
+    (g := fun p => ((p.1.1, p.2.1.constraint), p.2.1.pos)) (by polytime)
+  exact ComputableInPolyTime.decide_eq' (by polytime)
+    (ComputableInPolyTime.unary_to_binary.comp (by polytime))
 
 /-- Native polynomial-time verification of the supplied incidence rotation, componentwise
 numerical genus zero and the CSP's actual cyclic argument order. This supplies no solver or

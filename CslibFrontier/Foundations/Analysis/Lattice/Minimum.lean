@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Module.Submodule.Pointwise
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.MeasureTheory.Group.GeometryOfNumbers
@@ -32,9 +33,9 @@ linearly independent lattice vectors of norm at most `r` bound `λ_k(L)` by `r`
 
 Minkowski's first theorem bounds `λ₁` by the covolume. In any finite-dimensional normed space,
 if the closed ball of radius `r` has measure at least `2ⁿ` times the covolume, then `L` has a
-nonzero vector of norm at most `r` (`ZLattice.exists_ne_zero_mem_norm_le`); this specializes
-Mathlib's `MeasureTheory.exists_ne_zero_mem_lattice_of_measure_mul_two_pow_le_measure`. For a
-full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) ≤ det(L)^{1/n}`
+nonzero vector of norm at most `r` (`Cslib.ForMathlib.ZLattice.exists_ne_zero_mem_norm_le`); this
+specializes Mathlib's `MeasureTheory.exists_ne_zero_mem_lattice_of_measure_mul_two_pow_le_measure`.
+For a full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) ≤ det(L)^{1/n}`
 (`ZLattice.minimum_le_covolume_rpow`), and in `EuclideanSpace ℝ (Fin n)` it gives the bound
 `λ₁(L) ≤ √n · det(L)^{1/n}` ([MicciancioGoldwasser2002], Chapter 1)
 (`ZLattice.minimum_le_sqrt_mul_covolume_rpow`).
@@ -51,7 +52,10 @@ full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) ≤ de
 * `ZLattice.successiveMinimum_mono`: `λ_j(L) ≤ λ_k(L)` for `j ≤ k ≤ n`.
 * `ZLattice.exists_linearIndependent_norm_le_successiveMinimum`: a full-rank discrete lattice has
   `k` linearly independent vectors of norm at most `λ_k(L)`.
-* `ZLattice.exists_ne_zero_mem_norm_le`: Minkowski's first theorem for closed balls.
+* `ZLattice.minimum_smul` and `ZLattice.successiveMinimum_smul`: scaling of `λ₁` and `λ_k` by
+  `|c|` for arbitrary `ℤ`-submodules, nonzero real scalars `c`, and indices `k`.
+* `Cslib.ForMathlib.ZLattice.exists_ne_zero_mem_norm_le`: Minkowski's first theorem for closed
+  balls.
 * `ZLattice.minimum_le_sqrt_mul_covolume_rpow`: `λ₁(L) ≤ √n · det(L)^{1/n}` in the Euclidean
   norm.
 
@@ -64,6 +68,7 @@ full-rank lattice in `ℝⁿ` with the supremum norm this gives `λ₁(L) ≤ de
 public section
 
 open Module Metric MeasureTheory
+open scoped Pointwise
 
 namespace ZLattice
 
@@ -248,7 +253,71 @@ theorem minimum_le_successiveMinimum (L : Submodule ℤ E) [DiscreteTopology L] 
 
 end SuccessiveMinimum
 
-section Minkowski
+section Scaling
+
+/-- Scaling a `ℤ`-submodule by a nonzero real scalar `c` scales its first minimum by `|c|`. -/
+theorem minimum_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) :
+    minimum (c • L) = |c| * minimum L := by
+  have habs : 0 < |c| := abs_pos.mpr hc
+  have hset : norm '' {v : E | v ∈ c • L ∧ v ≠ 0} =
+      |c| • (norm '' {v : E | v ∈ L ∧ v ≠ 0}) := by
+    ext r
+    simp only [Set.mem_image, Set.mem_ofPred_eq, Set.mem_smul_set, smul_eq_mul,
+      Submodule.mem_smul_pointwise_iff_exists]
+    constructor
+    · rintro ⟨_, ⟨⟨u, hu, rfl⟩, hcu0⟩, rfl⟩
+      exact ⟨‖u‖, ⟨u, ⟨hu, fun h0 ↦ hcu0 (by rw [h0, smul_zero])⟩, rfl⟩,
+        by rw [norm_smul, Real.norm_eq_abs]⟩
+    · rintro ⟨_, ⟨u, ⟨hu, hu0⟩, rfl⟩, rfl⟩
+      exact ⟨c • u, ⟨⟨u, hu, rfl⟩, smul_ne_zero hc hu0⟩, by rw [norm_smul, Real.norm_eq_abs]⟩
+  rw [minimum, minimum, hset, Real.sInf_smul_of_nonneg habs.le, smul_eq_mul]
+
+/-- Scaling an arbitrary `ℤ`-submodule by a nonzero real scalar `c` scales every successive minimum
+by `|c|`. -/
+theorem successiveMinimum_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) (k : ℕ) :
+    successiveMinimum (c • L) k = |c| * successiveMinimum L k := by
+  have habs : 0 < |c| := abs_pos.mpr hc
+  let φ : E ≃ₗ[ℝ] E := LinearEquiv.smulOfNeZero ℝ E c hc
+  have hfinrank (r : ℝ) :
+      finrank ℝ (Submodule.span ℝ {v : E | v ∈ c • L ∧ ‖v‖ ≤ |c| * r}) =
+        finrank ℝ (Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ r}) := by
+    have himg : {v : E | v ∈ c • L ∧ ‖v‖ ≤ |c| * r} =
+        φ '' {v : E | v ∈ L ∧ ‖v‖ ≤ r} := by
+      ext v
+      simp only [Set.mem_ofPred_eq, Set.mem_image, Submodule.mem_smul_pointwise_iff_exists,
+        φ, LinearEquiv.smulOfNeZero_apply]
+      constructor
+      · rintro ⟨⟨u, hu, rfl⟩, hnorm⟩
+        rw [norm_smul, Real.norm_eq_abs] at hnorm
+        exact ⟨u, ⟨hu, le_of_mul_le_mul_left hnorm habs⟩, rfl⟩
+      · rintro ⟨u, ⟨hu, hnorm⟩, rfl⟩
+        refine ⟨⟨u, hu, rfl⟩, ?_⟩
+        rw [norm_smul, Real.norm_eq_abs]
+        exact mul_le_mul_of_nonneg_left hnorm habs.le
+    rw [himg]
+    change finrank ℝ (Submodule.span ℝ (φ.toLinearMap '' {v : E | v ∈ L ∧ ‖v‖ ≤ r})) = _
+    rw [← Submodule.map_span]
+    exact ((Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ r}).equivMapOfInjective φ.toLinearMap
+      φ.injective).symm.finrank_eq
+  have hset :
+      {r : ℝ | 0 ≤ r ∧ k ≤ finrank ℝ (Submodule.span ℝ {v : E | v ∈ c • L ∧ ‖v‖ ≤ r})} =
+      |c| • {r : ℝ | 0 ≤ r ∧ k ≤ finrank ℝ (Submodule.span ℝ {v : E | v ∈ L ∧ ‖v‖ ≤ r})} := by
+    ext r
+    rw [Set.mem_smul_set_iff_inv_smul_mem₀ habs.ne']
+    have hmul : |c| * (|c|⁻¹ * r) = r := by rw [← mul_assoc, mul_inv_cancel₀ habs.ne', one_mul]
+    simp only [Set.mem_ofPred_eq, smul_eq_mul, mul_nonneg_iff_of_pos_left (inv_pos.mpr habs)]
+    rw [← hfinrank (|c|⁻¹ * r), hmul]
+  rw [successiveMinimum, successiveMinimum, hset, Real.sInf_smul_of_nonneg habs.le, smul_eq_mul]
+
+end Scaling
+
+end ZLattice
+
+open ZLattice
+
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
@@ -271,12 +340,18 @@ theorem exists_ne_zero_mem_norm_le [Nontrivial E] (L : Submodule ℤ E) [Discret
     (isCompact_closedBall 0 r) (hμF ▸ h)
   exact ⟨v, hv, by simpa using hv0, by simpa using hvr⟩
 
+end Cslib.ForMathlib.ZLattice
+
+namespace ZLattice
+
+section Minkowski
+
 /-- Minkowski's bound in the supremum norm: a full-rank lattice in `ℝⁿ`, `n ≥ 1`, has a nonzero
 vector of supremum norm at most `det(L)^{1/n}`. -/
 theorem exists_ne_zero_mem_norm_le_covolume_rpow {ι : Type*} [Fintype ι] [Nonempty ι]
     (L : Submodule ℤ (ι → ℝ)) [DiscreteTopology L] [IsZLattice ℝ L] :
     ∃ v ∈ L, v ≠ 0 ∧ ‖v‖ ≤ covolume L ^ ((Fintype.card ι : ℝ)⁻¹) := by
-  refine exists_ne_zero_mem_norm_le L volume (le_of_eq ?_)
+  refine Cslib.ForMathlib.ZLattice.exists_ne_zero_mem_norm_le L volume (le_of_eq ?_)
   have hc := (covolume_pos L volume).le
   have hn : Fintype.card ι ≠ 0 := Fintype.card_ne_zero
   rw [Real.volume_pi_closedBall _ (Real.rpow_nonneg hc _), mul_pow,

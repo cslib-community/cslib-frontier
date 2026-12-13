@@ -13,6 +13,8 @@ public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.LinearAlgebra.Matrix.Basis
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Pochhammer
 
@@ -334,27 +336,10 @@ lemma wronskian_taylor {K : Type*} [CommRing K] {h : ℕ}
 lemma natDegree_wronskian_le {K : Type*} [CommRing K] {h : ℕ}
     (f : Fin h → K[X]) (D : ℕ) (hd : ∀ j, (f j).natDegree ≤ D) :
     (wronskianFamily f).natDegree ≤ h * D := by
-  unfold wronskianFamily
-  rw [Matrix.det_apply]
-  refine natDegree_sum_le_of_forall_le _ _ fun g _ =>
-    (natDegree_smul_le _ _).trans ((natDegree_prod_le _ _).trans ?_)
-  calc
-    ∑ j : Fin h, (derivative^[(g j).val] (f j)).natDegree
-        ≤ ∑ _j : Fin h, D := Finset.sum_le_sum fun j _ =>
-          (natDegree_iterate_derivative _ _).trans ((Nat.sub_le _ _).trans (hd j))
-    _ = h * D := by simp
-
-lemma sum_rootMultiplicity_le_natDegree {K : Type*} [Field K]
-    (f : K[X]) (s : Finset K) :
-    ∑ a ∈ s, f.rootMultiplicity a ≤ f.natDegree := by
-  classical
-  simp only [← count_roots]
-  calc
-    ∑ a ∈ s, f.roots.count a ≤ ∑ a ∈ s ∪ f.roots.toFinset, f.roots.count a :=
-      Finset.sum_le_sum_of_subset Finset.subset_union_left
-    _ = f.roots.card := Multiset.sum_count_eq_card (fun a ha =>
-      Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ha))
-    _ ≤ f.natDegree := card_roots' f
+  simp only [wronskianFamily, Matrix.det_apply, Matrix.of_apply]
+  have _ (j : Fin h) (k : ℕ) :=
+    (natDegree_iterate_derivative (f j) k).trans ((Nat.sub_le _ _).trans (hd j))
+  nat_degree
 
 lemma wronskian_order_at {K : Type*} [Field K] [CharZero K] {h : ℕ}
     (a : K) (f : Fin h → K[X]) (hf : ∀ j, f j ≠ 0)
@@ -403,7 +388,8 @@ theorem wronskian_order_bound {K : Type*} [Field K] [CharZero K]
   apply Nat.add_le_add_right
   let W := wronskianFamily (fun j => (b j : K[X]))
   rw [← Finset.sum_image (f := fun x => W.rootMultiplicity x) fun _ _ _ _ hij => ha hij]
-  refine (sum_rootMultiplicity_le_natDegree W _).trans (natDegree_wronskian_le _ _ fun j => ?_)
+  refine (Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree W _).trans
+    (natDegree_wronskian_le _ _ fun j => ?_)
   exact Nat.le_sub_one_of_lt (hV (b j) (b j).property fun hz => b.ne_zero j (Subtype.ext hz))
 
 /-- Every polynomial subspace `V` of degree below `d` has a basis whose members have pairwise

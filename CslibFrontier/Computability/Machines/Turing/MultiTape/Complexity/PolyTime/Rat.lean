@@ -124,7 +124,7 @@ theorem rat_neg : ComputableInPolyTime (fun q : ℚ => -q) encRat encRat := by
   have h : ComputableInPolyTime (fun q : ℚ => (-q.num, q.den)) encRat encRatData := by fun_prop
   exact h.of_enc_eq fun q => by
     rw [encRat_apply]
-    exact congrArg encRatData <| Prod.ext (Rat.num_neg_eq_neg_num q) (Rat.den_neg_eq_den q)
+    exact congrArg encRatData <| Prod.ext (Rat.neg_num q) (Rat.neg_den q)
 
 /-- Negation of a computed rational number. -/
 @[fun_prop]

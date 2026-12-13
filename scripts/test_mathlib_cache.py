@@ -219,6 +219,18 @@ class MathlibCacheTests(unittest.TestCase):
         time.sleep(.1)
         self.assertEqual((self.artifacts / "heartbeat").read_text(), heartbeat)
 
+    def test_only_a_complete_download_is_reported_to_the_workflow(self):
+        for mode, expected in (("", "restored=true\n"), ("fail", "")):
+            with self.subTest(mode=mode):
+                output = self.root / f"output-{mode}"
+                output.touch()
+                env = {**self.env, "MATHLIB_TEST_MODE": mode, "GITHUB_OUTPUT": str(output),
+                       "COMPLEXITYLIB_CACHE_CHECKOUT": str(self.root)}
+                with patch.object(cache, "RETRY_SECONDS", 0), patch.dict(os.environ, env, clear=True), \
+                        patch.object(sys, "argv", ["get_mathlib.py"]):
+                    self.assertEqual(cache.main(), 0)
+                self.assertEqual(output.read_text(), expected)
+
     @unittest.skipUnless(shutil.which("git"), "git is required for the real build wrapper")
     def test_cache_failure_still_runs_and_preserves_the_strict_build_failure(self):
         for name in ("scripts/build.sh", "scripts/cache/ensure.sh", "scripts/cache/get.sh",
@@ -258,6 +270,15 @@ class WorkflowWiringTests(unittest.TestCase):
                 self.assertIn("continue-on-error: true", step)
                 self.assertIn("timeout-minutes: 10", step)
                 self.assertIn("python3 -B scripts/cache/get_mathlib.py --lean-action", step)
+        # Lean CI skips the download only after an exact packages hit (#12389).
+        lean_ci = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
+        step = lean_ci.split("      - name: Restore Mathlib cache with retries\n", 1)[1].split("      - ", 1)[0]
+        self.assertIn("!(steps.packages-cache.outcome == 'success' &&", step)
+        self.assertIn("steps.packages-cache.outputs.cache-hit == 'true')", step)
+        self.assertLess(lean_ci.index("id: packages-cache"),
+                        lean_ci.index("      - name: Restore Mathlib cache with retries"))
+        # The packages save reads this step's `restored` output (scripts/test_full_check.py).
+        self.assertIn("id: mathlib-cache", step)
         ci = "\n".join(
             line.split("#", 1)[0]
             for line in (REPO / ".github/workflows/lean_action_ci.yml").read_text().splitlines()

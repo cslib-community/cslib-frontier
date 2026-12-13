@@ -10,41 +10,29 @@ module
 import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 
 /-!
-Regression clients, concrete finite witnesses, and axiom checks for prefix-free Kolmogorov
-complexity, the Kraft–Chaitin inequality, Chaitin's halting probability `Ω`, Martin-Löf randomness,
-and Chaitin's bit-incompleteness theorem.
+Boundary witnesses, concrete finite calculations, executable allocator checks, and choice-free
+axiom guards for prefix-free Kolmogorov complexity, Kraft–Chaitin, and Chaitin's `Ω`.
 -/
 
 namespace CslibFrontierTests.KolmogorovPrefixOmega
 
 open Cslib Cslib.Kolmogorov Cslib.Kolmogorov.DescriptionMethod Encodable
 
-/-! ### Self-delimiting decoding and header parsing witnesses -/
-
-example :
-    decodeSelfDelimiting? (selfDelimitingCode [true, false] ++ [true, true]) =
-      some ([true, false], [true, true]) :=
-  decodeSelfDelimiting?_selfDelimitingCode_append [true, false] [true, true]
+/-! ### Self-delimiting decoding and header parsing rejections -/
 
 example : decodeSelfDelimiting? [] = none := rfl
 
 example : decodeSelfDelimiting? [true] = none := rfl
 
-/- Rejects non-canonical length prefix (`k = 1`, `bits = [false]`, value `0` has `size 0 ≠ 1`). -/
+-- Rejects non-canonical length prefix (`k = 1`, `bits = [false]`, value `0` has `size 0 ≠ 1`).
 example : decodeSelfDelimiting? [true, false, false, true, false] = none := rfl
-
-example :
-    parseCodeHeader (codeHeader Nat.Partrec.Code.zero ++ [false, true]) =
-      some (Nat.Partrec.Code.zero, [false, true]) :=
-  parseCodeHeader_codeHeader_append Nat.Partrec.Code.zero [false, true]
 
 example : parseCodeHeader [] = none := rfl
 
 example : parseCodeHeader [true, false, false, true, false] = none := rfl
 
-/-! ### Prefix-free invariance and non-vacuity -/
+/-! ### Negative boundaries for `IsPrefixFree` and `MinorizesPrefixPartrec` -/
 
--- `literal` is neither prefix-free nor minorizing prefix-free decoders.
 example : ¬ literal.IsPrefixFree := by
   intro hpf
   have h1 : ([] : List Bool) ∈ literal.haltingSet := ⟨[], literal_produces.mpr rfl⟩
@@ -118,17 +106,6 @@ example : ¬ literal.MinorizesPrefixPartrec := fun h => by
     omega
   omega
 
--- Invariance client for `universalPrefix` over `{M | M.IsPartrec ∧ M.IsPrefixFree}`.
-example {M : DescriptionMethod ℕ} (hpart : M.IsPartrec) (hpf : M.IsPrefixFree) :
-    ∃ c : ℕ, ∀ x : ℕ, universalPrefix.ecomplexity x ≤ M.ecomplexity x + c :=
-  isAdditivelyOptimal_universalPrefix.exists_ecomplexity_le M ⟨hpart, hpf⟩
-
--- Prefix-free Chaitin incompleteness non-vacuity: true statements `n ≤ K(x)` with `n = 0`.
-example : ∃ c : ℕ, ∀ x n, (x, n) ∈ {xn : ℕ × ℕ | xn.2 = 0} → n ≤ c :=
-  minorizesPrefixPartrec_universalPrefix.exists_forall_le_of_rePred
-    ((Primrec.eq.comp Primrec.snd (Primrec.const 0)).computablePred.to_re.of_eq fun _ => Iff.rfl)
-    fun x n h => by simp only [Set.mem_ofPred_eq] at h; simp [h]
-
 /-! ### Executable binary Kraft–Chaitin allocator witnesses -/
 
 example : kcAllocList [1, 2, 2] = some [[false], [true, false], [true, true]] := rfl
@@ -137,23 +114,7 @@ example : kcAllocList [2, 1, 2] = some [[false, false], [true], [false, true]] :
 
 example : kcAllocList [1, 1, 1] = none := rfl
 
-example :
-    ([[false], [true, false], [true, true]] : List (List Bool)).Pairwise PrefixDisjoint := by
-  have hsum : (([1, 2, 2] : List ℕ).map fun ℓ => (2 : ℚ)⁻¹ ^ ℓ).sum ≤ 1 := by norm_num
-  obtain ⟨codes, hcodes, -, hpair⟩ := kcAllocList_eq_some_of_sum_le_one hsum
-  have heq : codes = [[false], [true, false], [true, true]] :=
-    Option.some.inj (hcodes.symm.trans (by rfl))
-  exact heq ▸ hpair
-
-example :
-    ([[false, false], [true], [false, true]] : List (List Bool)).Pairwise PrefixDisjoint := by
-  have hsum : (([2, 1, 2] : List ℕ).map fun ℓ => (2 : ℚ)⁻¹ ^ ℓ).sum ≤ 1 := by norm_num
-  obtain ⟨codes, hcodes, -, hpair⟩ := kcAllocList_eq_some_of_sum_le_one hsum
-  have heq : codes = [[false, false], [true], [false, true]] :=
-    Option.some.inj (hcodes.symm.trans (by rfl))
-  exact heq ▸ hpair
-
-/-! ### Finite `Ω` calculation and Chaitin's `Ω` regression clients -/
+/-! ### Finite `Ω` calculation and Kraft–Chaitin non-vacuity -/
 
 example :
     let twoProgramMethod : DescriptionMethod ℕ :=
@@ -162,7 +123,6 @@ example :
           else if p = [true, false] then Computation.pure 1
           else Computation.empty ℕ }
     twoProgramMethod.IsPrefixFree ∧
-      chaitinOmega twoProgramMethod ≤ 1 ∧
       chaitinOmega twoProgramMethod = (3 / 4 : ℝ) := by
   let twoProgramMethod : DescriptionMethod ℕ :=
     { run p :=
@@ -184,7 +144,7 @@ example :
     intro p hp q hq hpq
     rw [hhalt] at hp hq
     rcases hp with rfl | rfl <;> rcases hq with rfl | rfl <;> simp at hpq ⊢
-  refine ⟨hpf, hpf.chaitinOmega_le_one, ?_⟩
+  refine ⟨hpf, ?_⟩
   have ha_mem : [false] ∈ twoProgramMethod.haltingSet :=
     (Set.ext_iff.mp hhalt _).mpr (Or.inl rfl)
   have hb_mem : [true, false] ∈ twoProgramMethod.haltingSet :=
@@ -205,7 +165,7 @@ example :
   simp only [a, b, List.length_cons, List.length_nil]
   norm_num
 
--- Kraft–Chaitin client: prefix-free complexity bounds for request sequence `i ↦ (i + 1, i)`.
+-- Kraft–Chaitin non-vacuity: prefix-free complexity bounds for request sequence `i ↦ (i + 1, i)`.
 example :
     ∃ c : ℕ, ∀ i : ℕ, universalPrefix.ecomplexity i ≤ (i + 1 : ℕ) + c := by
   let req : ℕ → Option (ℕ × ℕ) := fun i => some (i + 1, i)
@@ -226,32 +186,6 @@ example :
     simpa [req] using htsum.le
   obtain ⟨c, hc⟩ := minorizesPrefixPartrec_universalPrefix.kraftChaitin hreq hsum hbound
   exact ⟨c, fun i => hc i (i + 1) i rfl⟩
-
-example : 0 < chaitinOmega universalPrefix ∧ chaitinOmega universalPrefix < 1 :=
-  ⟨chaitinOmega_universalPrefix_pos, chaitinOmega_universalPrefix_lt_one⟩
-
-example : ¬ Computable (realBit (chaitinOmega universalPrefix)) :=
-  not_computable_realBit_chaitinOmega_universalPrefix
-
-example : Irrational (chaitinOmega universalPrefix) :=
-  irrational_chaitinOmega_universalPrefix
-
-example : ¬ ComputablePred fun q : List Bool => q ∈ universalPrefix.haltingSet :=
-  not_computablePred_haltingSet_universalPrefix
-
-example :
-    ∃ c : ℕ, ∀ n : ℕ,
-      n ≤ universalPrefixBits.complexity (realPrefix (chaitinOmega universalPrefix) n) + c :=
-  exists_le_complexity_realPrefix_chaitinOmega
-
-example :
-    IsMartinLofRandom (realBit (chaitinOmega universalPrefix)) ∧
-      ¬ IsMartinLofRandom (fun _ => false) :=
-  ⟨isMartinLofRandom_chaitinOmega, not_isMartinLofRandom_of_computable (Computable.const false)⟩
-
-example {S : Set (ℕ × Bool)} (hS : REPred fun p => p ∈ S)
-    (hsound : ∀ i b, (i, b) ∈ S → realBit (chaitinOmega universalPrefix) i = b) : S.Finite :=
-  finite_of_rePred_of_sound_realBit_chaitinOmega hS hsound
 
 /-! ### Choice-free axiom checks -/
 

@@ -110,7 +110,8 @@ private theorem step_compile {w : ℕ} {code : List (Instr M L)}
       simp only [Cslib.WordRAM.Cond.holds_eq, hz.ptr, Instr.effect]
       exact ptrWord_injective.eq_iff
     refine ⟨z, n + m, by omega, ?_, hz.with_pc _⟩
-    simpa only [Instr.next, hcond, mul_ite] using (he.runs hc.append_left).trans hmrun
+    simpa only [Instr.next, Instr.nextWith, decide_eq_true_eq, hcond, mul_ite] using
+      (he.runs hc.append_left).trans hmrun
   | ifTest p a b t =>
     simp only [rawBlock] at hc
     obtain ⟨m, hm, hmrun⟩ := branch_jump_runs (w := w) (z := z)

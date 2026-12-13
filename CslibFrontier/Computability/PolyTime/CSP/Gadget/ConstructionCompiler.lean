@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.PlanarCompiler
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Native certified compilation from fixed construction trees
@@ -68,8 +67,8 @@ theorem compileConstructions_of_sourceGuard_true
           (fun r => (trees r).gadget.template)
           (fun r => freeBoundaryBlocks (trees r).gadget (trees r).orderedWitness)
           (fun r => auxiliaryBoundaryBlocks (trees r).gadget (trees r).orderedWitness)
-          p.1 p.2) := by
-  simp only [compileConstructions, compileGadgets, compile, hp, ite_true]
+          p.1 p.2) :=
+  compile_of_sourceGuard_true _ _ _ _ _ p hp
 
 /-- The rejection branch is available for every target alphabet, including the empty one. -/
 theorem compileConstructions_of_sourceGuard_false

@@ -13,8 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Computability.Languages.Slice
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
@@ -61,6 +60,8 @@ others with `false`; it shows that extending a function by ignored inputs does n
 ## Main results
 
 * `Cslib.Circuits.Boolean.complexity_substitute_le`: a substitution costs at most two gates.
+* `Cslib.Circuits.Boolean.complexity_not_xor_substitute_le`: comparing a substituted function
+  against a coordinate projection costs at most seven more gates.
 * `Cslib.Circuits.Boolean.complexity_le_extend`: ignored inputs do not make a function easier.
 * `Cslib.Circuits.Boolean.exists_complexity_le_of_agree_prefix`: fixing ignored inputs.
 * `Cslib.Circuits.Boolean.complexity_le_of_append_take`: hardwiring a prefix of a language's input.
@@ -186,6 +187,23 @@ theorem complexity_substitute_le (ρ : Fin N → Fin n ⊕ Bool) (f : BooleanFun
   have h := complexity_comp_le (I := interpretation) (substitute ρ) (single f)
   rw [add_comm] at h
   exact h.trans (Nat.add_le_add_left (complexity_substitute_le_two ρ) _)
+
+/-- Substituting `Fin.append (Sum.inl ∘ σ) (Sum.inr ∘ z)` feeds the first `d` inputs via `σ` and
+fixes the last `p` inputs to `z`. -/
+@[simp] theorem substitute_append_inl_inr {d m p : ℕ} (σ : Fin d → Fin m) (z : Fin p → Bool)
+    (y : Fin m → Bool) :
+    substitute (Fin.append (Sum.inl ∘ σ) (Sum.inr ∘ z)) y = Fin.append (fun i => y (σ i)) z := by
+  funext k
+  refine Fin.addCases (fun i => ?_) (fun i => ?_) k <;> simp [substitute]
+
+/-- Comparing a substituted Boolean function against a coordinate projection with `!(· ^^ ·)`
+costs at most seven more gates than the function: two for the substitution and five for the
+comparison. -/
+theorem complexity_not_xor_substitute_le {N m : ℕ} (ρ : Fin N → Fin m ⊕ Bool)
+    (H : BooleanFunction N) (j : Fin m) :
+    complexity interpretation (single fun y : Fin m → Bool => !(H (substitute ρ y) ^^ y j)) ≤
+      complexity interpretation (single H) + 7 := by
+  grw [complexity_not_le, complexity_xor_le, complexity_single_proj, complexity_substitute_le]
 
 /-- The substitution fixing the last `p` inputs of a function of `n + p` variables to `r`. -/
 def appendInputs {p : ℕ} (r : Fin p → Bool) : Fin (n + p) → Fin n ⊕ Bool :=
@@ -336,19 +354,12 @@ theorem exists_complexity_le_of_agree_prefix (hle : n ≤ N) (E : BooleanFunctio
       refine ⟨funext fun j => ?_, heq_of_eq (funext (hleft x z))⟩
       simp only [Fin.cast_cast, Fin.cast_eq_self, Fin.append_right]
   -- some fixing carries at least the average agreement
-  have hex : ∃ z : BitString p, δ * 2 ^ n < #{x | g (substitute (ρ z) x) = E x} := by
-    by_contra hall
-    push Not at hall
-    have hsum : (#{y | g y = E fun i => y (Fin.castLE hle i)} : ℝ) ≤
-        ∑ _z : BitString p, δ * 2 ^ n := by
-      rw [hsplit, Nat.cast_sum]
-      exact sum_le_sum fun z _ => hall z
-    rw [sum_const, card_univ, nsmul_eq_mul] at hsum
-    have hcard : (Fintype.card (BitString p) : ℝ) * (δ * 2 ^ n) = δ * 2 ^ N := by
-      rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-      rw [mul_left_comm, ← pow_add, ← hN, add_comm]
-    linarith
-  obtain ⟨z, hz⟩ := hex
+  obtain ⟨z, -, hz⟩ := exists_lt_of_card_mul_lt_sum (s := (univ : Finset (BitString p)))
+    (f := fun z => (#{x | g (substitute (ρ z) x) = E x} : ℝ)) (c := δ * 2 ^ n) <| by
+      have hcard : (Fintype.card (BitString p) : ℝ) * (δ * 2 ^ n) = δ * 2 ^ N := by
+        rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat, mul_left_comm, ← pow_add, add_comm, ← hN]
+      rw [← Nat.cast_sum, ← hsplit, card_univ, hcard]
+      exact hagree
   exact ⟨fun x => g (substitute (ρ z) x), complexity_substitute_le (ρ z) g, hz⟩
 
 

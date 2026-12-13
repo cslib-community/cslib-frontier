@@ -20,7 +20,8 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Parity-prediction security from semantic security (Boneh–Shoup §2.2.3.2)
@@ -251,7 +252,7 @@ theorem wordParity_flipLastBitWord {L : ℕ} (hL : 1 ≤ L) {w : List Bool} (hw 
   choose n _ := do
     let choice ← (parityReduction (BitString.sampleList (msgLen n))
       (flipLastBitWord (msgLen n)) BitString.wordParity (A n)).choose ()
-    return ((choice.1.msg₀, choice.1.msg₁), [choice.2])
+    return ⟨choice.1, [choice.2]⟩
   guess n st ct :=
     (parityReduction (BitString.sampleList (msgLen n))
       (flipLastBitWord (msgLen n)) BitString.wordParity (A n)).guess
@@ -263,30 +264,16 @@ private theorem computableInPolyTime_wordParity {α : Type} {enc : α ↪ List B
   simpa only [BitString.wordParity, List.foldr_eq_foldl] using
     ComputableInPolyTime.bitsFoldlWithInput Bool.xor hf (.const false)
 
-private theorem computableInPolyTime_flipLastBitWord {α : Type} {enc : α ↪ List Bool}
-    {L : α → ℕ} {w : α → List Bool}
-    (hL : ComputableInPolyTime L enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => flipLastBitWord (L a) (w a)) enc encBits := by
-  have hmask := ComputableInPolyTime.bitsAppend
-    ((ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.unary_sub' hL (ComputableInPolyTime.const 1)))
-    (ComputableInPolyTime.const [true])
-  exact ComputableInPolyTime.bitsXorWithInput hL
-    (ComputableInPolyTime.cons' hw
-      (ComputableInPolyTime.cons' hmask (ComputableInPolyTime.const [])))
-
-attribute [local fun_prop] computableInPolyTime_wordParity computableInPolyTime_flipLastBitWord
+attribute [local fun_prop] computableInPolyTime_wordParity
 
 /-- Uniform strict PPT certificate for `parityWordToDEMAdversary`. -/
 theorem isPPT_parityWordToDEMAdversary {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp Bool}
     (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
-    AdversaryOf.IsPPT encBits (parityWordToDEMAdversary msgLen A) := by
-  refine ⟨?_, ?_⟩ <;>
-  · dsimp only [parityWordToDEMAdversary, parityReduction]
-    ppt
+    AdversaryOf.IsPPT encBits (parityWordToDEMAdversary msgLen A) :=
+  ⟨by realize_ppt [parityWordToDEMAdversary, parityReduction, flipLastBitWord],
+    by realize_ppt [parityWordToDEMAdversary, parityReduction]⟩
 
 /-- Exact word-level advantage identity of the proof of Theorem 2.8 ([BonehShoup2023], p. 21) at
 each `n` with `1 ≤ msgLen n`: `Parityadv[A, E](n) = (1 / 2) · SSadv[B, E](n)` for
@@ -317,7 +304,7 @@ theorem parityWordAdvantage_eq_half_mul_demKeyGameOn (msgLen keyLen : ℕ → �
             (flipLastBitWord (msgLen n)) BitString.wordParity (A n)) b) := by
     cases b <;>
       simp only [demKeyGameOn, E_word, valid, Cipher.oneTimeExperiment, lrExperiment,
-        parityWordToDEMAdversary, parityReduction, ChoiceOut.msg₀, ChoiceOut.msg₁,
+        parityWordToDEMAdversary, parityReduction,
         MessagePair.select_false, MessagePair.select_true, Bool.false_eq_true, ↓reduceIte,
         BitString.wordParity_cons, BitString.wordParity_nil, Bool.xor_false, pmf_norm]
   rw [parityWordAdvantage, Game.advantage, hgame false, hgame true]
@@ -351,11 +338,9 @@ theorem DEMOneTimeKeyINDCPAOn.negligible_parityWordAdvantage {msgLen keyLen : �
     {A : ℕ → List Bool → ProbComp Bool}
     (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
     Negligible (parityWordAdvantage msgLen keyLen encryptSym A) := by
-  refine ((hsec _ (isPPT_parityWordToDEMAdversary hmsgLen hA)).const_mul (1 / 2 : ℝ≥0)).congr
-    fun n => ?_
-  apply NNReal.coe_injective
-  simpa [NNReal.coe_mul] using
-    (parityWordAdvantage_eq_half_mul_demKeyGameOn msgLen keyLen encryptSym A (hpos n)).symm
+  have _ := hsec _ (isPPT_parityWordToDEMAdversary hmsgLen hA)
+  negligible using fun n =>
+    (parityWordAdvantage_eq_half_mul_demKeyGameOn msgLen keyLen encryptSym A (hpos n)).le
 
 end ParityPredictionWord
 

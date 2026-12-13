@@ -59,16 +59,17 @@ private theorem sum_sq_sub_le {κ : Type*} [Fintype κ] (a x y : κ → ℝ) :
   rw [mul_sum, mul_sum, ← sum_add_distrib]
   exact sum_le_sum fun i _ => by nlinarith [sq_nonneg (a i - x i + (a i - y i))]
 
-/-- **Dudley's chaining bound** [ShalevShwartzBenDavid2014, Lemma 27.4]: let the vectors
-`a j : κ → ℝ`, `j : ι`, have Euclidean norm at most `r`, and let every `a j` lie within Euclidean
-distance `r / 2 ^ n` of a point of the finite set `T n`, for every level `n`. Then for every
-`K`, the expected maximum of their correlations with a uniformly random sign vector is at most
+/-- **Dudley's chaining bound** [ShalevShwartzBenDavid2014, Lemma 27.4]: for a nonempty index type
+`ι`, let the vectors `a j : κ → ℝ`, `j : ι`, have Euclidean norm at most `r`, and let every `a j`
+lie within Euclidean distance `r / 2 ^ n` of a point of the finite set `T n`, for every level `n`.
+Then for every `K`, the expected maximum of their correlations with a uniformly random sign vector
+is at most
 `2 r √(2 log |T 0|) + ∑_{n < K} 2 r / 2 ^ n · √(2 log (|T (n + 1)| |T n|)) + r / 2 ^ K · √|κ|`.
 
 The index type `ι` need not be finite; only the sets `T n` are. The source takes `T 0 = {0}`, so
 that its first term vanishes, and bounds the differences at level `n` by `3 r / 2 ^ n` through the
 triangle inequality. -/
-theorem expect_ciSup_sum_mul_signVal_le_chaining {ι κ : Type*} [Fintype κ]
+theorem expect_ciSup_sum_mul_signVal_le_chaining {ι κ : Type*} [Nonempty ι] [Fintype κ]
     [DecidableEq κ] (a : ι → κ → ℝ) {r : ℝ} (hr : 0 ≤ r) (ha : ∀ j, ∑ i, a j i ^ 2 ≤ r ^ 2)
     (T : ℕ → Finset (κ → ℝ))
     (hT : ∀ n j, ∃ u ∈ T n, ∑ i, (a j i - u i) ^ 2 ≤ (r / 2 ^ n) ^ 2) (K : ℕ) :
@@ -77,10 +78,6 @@ theorem expect_ciSup_sum_mul_signVal_le_chaining {ι κ : Type*} [Fintype κ]
         ∑ n ∈ range K, 2 * r / 2 ^ n * √(2 * Real.log ((T (n + 1)).card * (T n).card)) +
           r / 2 ^ K * √(Fintype.card κ) := by
   classical
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · simp only [Real.iSup_of_isEmpty, expect_const_zero]
-    exact add_nonneg (add_nonneg (by positivity) (sum_nonneg fun n _ => by positivity))
-      (by positivity)
   have j₀ : ι := Classical.arbitrary ι
   choose p hpT hpa using hT
   -- The level-`0` approximations, and the differences of consecutive approximations, as finite
@@ -135,6 +132,7 @@ theorem expect_ciSup_sum_mul_signVal_le_chaining {ι κ : Type*} [Fintype κ]
       (sum_le_sum fun n _ => hB_le n σ j)) (hres σ j)
   -- Massart's lemma at each level.
   have hEA : 𝔼 σ : κ → Bool, A σ ≤ 2 * r * √(2 * Real.log (T 0).card) := by
+    have : Nonempty L₀ := ⟨⟨p 0 j₀, hp0 j₀⟩⟩
     refine (expect_ciSup_sum_mul_signVal_le (fun u : L₀ => (u : κ → ℝ)) (by positivity)
       fun u => (mem_filter.1 u.property).2).trans ?_
     have hlog : Real.log (Fintype.card L₀) ≤ Real.log (T 0).card := by
@@ -144,6 +142,7 @@ theorem expect_ciSup_sum_mul_signVal_le_chaining {ι κ : Type*} [Fintype κ]
     exact mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by linarith)) (by positivity)
   have hEB (n : ℕ) : 𝔼 σ : κ → Bool, B n σ ≤
       2 * r / 2 ^ n * √(2 * Real.log ((T (n + 1)).card * (T n).card)) := by
+    have : Nonempty (L n) := ⟨⟨(p (n + 1) j₀, p n j₀), hpL n j₀⟩⟩
     refine (expect_ciSup_sum_mul_signVal_le
       (fun q : L n => fun i => (q : (κ → ℝ) × (κ → ℝ)).1 i - (q : (κ → ℝ) × (κ → ℝ)).2 i)
       (by positivity) fun q => (mem_filter.1 q.property).2).trans ?_

@@ -74,7 +74,8 @@ theorem PolyTimeReducible.PWithOracle_subset {A B : Set (List Bool)}
 /-- **`NP` relative to an oracle is monotone under polynomial-time reductions of the oracle.** -/
 theorem PolyTimeReducible.NPWithOracle_subset {A B : Set (List Bool)}
     (hAB : PolyTimeReducible encBits encBits A B) (enc : α ↪ List Bool) :
-    NPWithOracle A enc ⊆ NPWithOracle B enc := fun _ ⟨p, V, hV, hL⟩ =>
-  ⟨p, V, hV.of_polyTimeReducible hAB, hL⟩
+    NPWithOracle A enc ⊆ NPWithOracle B enc := fun _ hL =>
+  let ⟨p, V, hV, hL⟩ := Cslib.Complexity.mem_NPWithOracle.1 hL
+  Cslib.Complexity.mem_NPWithOracle.2 ⟨p, V, hV.of_polyTimeReducible hAB, hL⟩
 
 end Cslib.Complexity

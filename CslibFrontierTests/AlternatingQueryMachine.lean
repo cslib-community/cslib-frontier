@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 
-/-! Tests for the acceptance of alternating query machines: the player of a state matters, an
-infinite play never accepts, and a purely existential machine agrees with
-`Turing.NondeterministicQueryMachine.Accepts`. -/
+/-! Tests for the acceptance and compilation of alternating query machines: player roles,
+non-acceptance of infinite plays, agreement with `NondeterministicQueryMachine.Accepts`, guessing
+machine rejection/replay, and the native guess register. -/
 
 set_option linter.privateModule false
 
@@ -66,5 +67,43 @@ example : ¬ loop.Accepts [] := by
     | existsChoice _ _ hu _ _ => exact absurd hu (by simp [loop])
     | forallChoice _ _ _ ih => exact ih true
   exact h _
+
+/-! ### Compilation and native guess register -/
+
+section Compiler
+
+open Turing.NondeterministicQueryMachine
+
+/-- A wrong guess of the player (`false` at a universal state) halts the guessing machine in a
+rejecting state. -/
+example : (pick true).guess.step [] (0, none) false = (0, some false) ∧
+    (pick true).guess.halted (0, some false) = true ∧
+    (pick true).guess.accept (0, some false) = false := by
+  decide
+
+/-- A right guess is followed by a move of the guessed player, here to the rejecting state. -/
+example : (pick true).guess.replay [] [true, false] (0, none) = (2, none) := by decide
+
+/-- At an existential state the right guess is `false`, followed by the accepting move. -/
+example : (pick false).guess.replay [] [false, true] (0, none) = (1, none) ∧
+    (pick false).guess.accept (1, none) = true := by
+  decide
+
+/-- The guess register records a guess, and the following move clears it. -/
+example : Native.nextGuess none true = some true ∧
+    Native.nextGuess (Native.nextGuess none true) false = none := by
+  decide
+
+/-- Only the choice state with the recorded guess `true` is universal. -/
+example :
+    Native.isUniversal (SI := Unit) (SP := fun _ => Unit) (SF := Unit) (.choose, some true) = true ∧
+    Native.isUniversal (SI := Unit) (SP := fun _ => Unit) (SF := Unit) (.choose, some false) =
+      false ∧
+    Native.isUniversal (SI := Unit) (SP := fun _ => Unit) (SF := Unit) (.choose, none) = false ∧
+    Native.isUniversal (SI := Unit) (SP := fun _ => Unit) (SF := Unit) (.check, some true) =
+      false :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+end Compiler
 
 end CslibFrontierTests.AlternatingQueryMachine

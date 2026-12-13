@@ -140,7 +140,7 @@ theorem isLUB_isAchievableRate (p : I) :
 /-- **The capacity of `BSC_p` is `1 - h₂(p)`**: the supremum of its achievable rates. -/
 theorem sSup_isAchievableRate (p : I) :
     sSup {R | IsAchievableRate p R} = 1 - Real.binEntropy p / Real.log 2 :=
-  (isLUB_isAchievableRate p).csSup_eq ⟨0, isAchievableRate_of_nonpos p le_rfl⟩
+  (isLUB_isAchievableRate p).sSup_eq
 
 /-- Away from the capacity, a rate is achievable on `BSC_p` exactly when it is below the capacity
 `1 - h₂(p)`. -/

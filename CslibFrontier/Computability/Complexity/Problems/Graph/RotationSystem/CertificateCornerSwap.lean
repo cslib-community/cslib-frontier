@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMerge
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateTransport
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
 import Mathlib.Data.List.GetD
 
 /-!

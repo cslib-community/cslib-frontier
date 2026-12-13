@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -89,15 +90,10 @@ private theorem gaussianWeight_le_gaussianWeight_two_mul (s : ℝ) (x : E) :
     exact div_le_div_of_nonneg_left (by positivity) (sq_pos_of_ne_zero hs)
       (by rw [mul_pow]; linarith [sq_nonneg s])
 
-private theorem gaussianWeight_mul_exp_three_quarters (s : ℝ) (hs : 0 < s) (x : E) :
+private theorem gaussianWeight_mul_exp_three_quarters (s : ℝ) (x : E) :
     Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x =
       gaussianWeight (2 * s) x := by
-  unfold gaussianWeight
-  rw [← Real.exp_add]
-  congr 1
-  have hs0 : s ≠ 0 := hs.ne'
-  field_simp
-  ring
+  real_log [gaussianWeight]
 
 private theorem norm_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     ‖x‖ * gaussianWeight s x ≤ s * gaussianWeight (2 * s) x := by
@@ -106,7 +102,7 @@ private theorem norm_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     _ ≤ s * (Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x) := by
         have := (gaussianWeight_pos s x).le; have := hs.le
         gcongr; exact real_le_exp_three_quarters_pi_sq _
-    _ = s * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s hs x]
+    _ = s * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s x]
 
 private theorem norm_sq_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     ‖x‖ ^ 2 * gaussianWeight s x ≤ s ^ 2 * gaussianWeight (2 * s) x := by
@@ -115,7 +111,7 @@ private theorem norm_sq_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     _ ≤ s ^ 2 * (Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x) := by
         have := (gaussianWeight_pos s x).le; have := sq_nonneg s
         gcongr; exact sq_le_exp_three_quarters_pi_sq _
-    _ = s ^ 2 * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s hs x]
+    _ = s ^ 2 * gaussianWeight (2 * s) x := by rw [gaussianWeight_mul_exp_three_quarters s x]
 
 private theorem gaussianWeight_sub_smul_le [NormedSpace ℝ E]
     (s : ℝ) (hs : 0 < s) (x u : E) {t : ℝ} (ht : |t| ≤ 1) :
@@ -266,36 +262,6 @@ end SummabilityAndBridges
 section DiscreteMoments
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-
-private theorem gaussianMass_eq_tsum_dual_cos [MeasurableSpace E] [BorelSpace E]
-    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
-    (s : ℝ) (hs : 0 < s) (c : E) :
-    gaussianMass L s c = s ^ finrank ℝ E / covolume L *
-      ∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L,
-        gaussianWeight (1 / s) (w : E) * Real.cos (2 * Real.pi * ⟪c, (w : E)⟫) := by
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have hsum :
-      Summable (fun w : D ↦ (gaussianWeight (1 / s) (w : E) : ℂ) *
-        (Real.fourierChar (-⟪c, (w : E)⟫) : ℂ)) := by
-    apply summable_norm_iff.mp
-    simpa only [norm_mul, Complex.norm_real, Real.norm_of_nonneg (gaussianWeight_pos _ _).le,
-      Circle.norm_coe, mul_one, sub_zero] using
-        summable_gaussianWeight D (1 / s) (one_div_pos.mpr hs) 0
-  have h := congrArg Complex.re (gaussianMass_eq_tsum_dual L s hs c)
-  have hpre :
-      ((s : ℂ) ^ finrank ℝ E / (covolume L : ℂ)) =
-        (((s ^ finrank ℝ E / covolume L : ℝ) : ℂ)) := by
-    push_cast
-    rfl
-  rw [Complex.ofReal_re, hpre, Complex.re_ofReal_mul] at h
-  rw [h]
-  congr 1
-  rw [← Complex.reCLM_apply, Complex.reCLM.map_tsum hsum]
-  refine tsum_congr fun w ↦ ?_
-  rw [Complex.reCLM_apply, Real.fourierChar_apply, Complex.re_ofReal_mul,
-    Complex.exp_ofReal_mul_I_re, show 2 * Real.pi * -⟪c, (w : E)⟫ = -(2 * Real.pi * ⟪c, (w : E)⟫)
-      by ring, Real.cos_neg]
 
 omit [FiniteDimensional ℝ E] in
 private theorem hasDerivAt_gaussianWeight_sub_smul (s : ℝ) (x u : E) (t : ℝ) :

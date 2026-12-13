@@ -124,7 +124,7 @@ noncomputable def plaintext : ℕ → List Bool → Bool → ProbComp (List Bool
 
 /-- Challenge with `false` and `true`, and output the ciphertext's bit. -/
 noncomputable def copyCiphertext : Encryption.Adversary where
-  choose _ _ := pure ((false, true), [])
+  choose _ _ := pure { msg₀ := false, msg₁ := true, state := [] }
   guess _ _ c := pure (c.headD false)
 
 theorem copyCiphertext_isPPT : copyCiphertext.IsPPT where
@@ -500,7 +500,7 @@ theorem not_singleSecretMultiDDH_const :
   have hneg := h (singleSecretAllZeroTest F) (singleSecretAllZeroTest_isPPT F)
   simp only [Game.advantage, succProbability_singleSecretReal_allZero,
     succProbability_singleSecretRandom_allZero] at hneg
-  exact not_negligible_const (mt nndist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
+  exact not_negligible_const (mt nnDist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
 
 /-- **`MultiDDH` fails for a fixed group**: with one secret and one pair, testing whether the
 sole block is `(0, [(0, 0)])` has the same constant advantage `1 / q² - 1 / q³ > 0`. -/
@@ -530,7 +530,7 @@ theorem not_multiDDH_const :
       and_true, Prod.mk.injEq, Bool.decide_and]
   simp only [hreal, hrand, Game.advantage, succProbability_singleSecretReal_allZero,
     succProbability_singleSecretRandom_allZero] at hneg
-  exact not_negligible_const (mt nndist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
+  exact not_negligible_const (mt nnDist_eq_zero.mp (inv_sq_ne_inv_cube F d)) hneg
 
 /-! ### Boolean PRFs, weak PRFs, and block ciphers (`PRP` / `StrongPRP`) -/
 
@@ -712,17 +712,17 @@ theorem not_weakOneWayAt_id {α : ℕ → ℝ} (hα : ∀ᶠ n in Filter.atTop, 
 noncomputable def plaintextCommitment : CommitmentScheme Unit where
   encodeKey := ⟨fun _ => [], fun _ _ _ => rfl⟩
   ValidMessage _ _ := True
-  commitDist _ m := PMF.pure (m, [])
+  commitDist _ _ m := PMF.pure (m, [])
   verify _ m c _ := decide (c = m)
   validMessage_of_verify _ _ _ _ _ := trivial
-  verify_of_mem_support _ m co _ hco := by
+  verify_of_mem_support _ _ m co _ hco := by
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hco
     simp [hco]
 
 /-- Challenge `plaintextCommitment` with `([false], [true])` and output the first commitment bit.
 -/
 noncomputable def copyCommitmentBit : Encryption.WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
+  choose _ _ := pure { msg₀ := [false], msg₁ := [true], state := [] }
   guess _ _ c := pure (c.headD false)
 
 theorem copyCommitmentBit_isPPT : copyCommitmentBit.IsPPT :=

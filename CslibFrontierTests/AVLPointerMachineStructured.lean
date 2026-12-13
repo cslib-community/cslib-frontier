@@ -106,3 +106,38 @@ example (query value : ℕ) : ∃ t tree time,
     AddressesDistinct.nil (Stores.empty (M := model) 0) rfl
   obtain ⟨time, bound, exec⟩ := run.executes rfl
   exact ⟨t, tree, time, by simpa [Code.program] using exec, bound, result⟩
+
+-- Right-heavy single and double rotations, plus framing of an unrelated heap record.
+private def initialRight (query value : ℕ) : State model (layout 2 3) where
+  pc := 0
+  ptr i := if i = 1 then some 0 else none
+  data i := if i = 0 then query else if i = 3 then value else 77
+  heap := [record none (some 1) none (label 0 10 2 100),
+    record none none (some 0) (label 1 20 1 200),
+    record none none none (label 2 80 1 800)]
+
+example : (runCount writeCode 400 (initialRight 25 250)).1.ptr 1 = some 1 ∧
+    (runCount writeCode 400 (initialRight 15 150)).1.ptr 1 = some 3 ∧
+    ((runCount writeCode 400 (initialRight 15 150)).1.heap[2]?.map
+      (fun n => (n.data 0, n.data 2))) = some (80, 800) := by
+  decide +kernel
+
+-- A minimal layout without optional payload fields (`layout 1 1`) is also admissible for insert.
+example : ∃ t, ∃ (result : BinaryTree (Label model 1)), ∃ time,
+    Executes (AVLTree.PointerMachine.Structured.insert (M := model)
+        (.constant 0) .maxSucc .lt .heavy .le 1 (fun _ : Fin 2 => (0 : Fin 3))).program
+      (State.empty : State model (layout 1 1)) t time ∧ time ≤ 22 ∧
+    Matches (M := model) id 1 result (.node 0 1 .nil .nil) ∧ t.heap.length ≤ 1 := by
+  obtain ⟨t, result, exec, _, outcome⟩ :=
+    AVLTree.PointerMachine.Structured.insert_correct (M := model)
+      (.constant 0) .maxSucc .lt .heavy .le id
+      (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+      1 (by decide +kernel) (fun _ : Fin 2 => (0 : Fin 3))
+      (fun f h1 h0 => by
+        match f with
+        | 0 => exact (h0 rfl).elim
+        | 1 => exact (h1 rfl).elim)
+      (State.empty : State model (layout 1 1)) .nil .nil trivial
+      AddressesDistinct.nil trivial AVLTree.valid_nil rfl rfl
+  obtain ⟨time, bound, run⟩ := exec.executes rfl
+  exact ⟨_, result, time, run, bound, outcome.matched, outcome.space.2⟩

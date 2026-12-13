@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeClosure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 
 /-! # Direct degree bounds from encoding capabilities
 

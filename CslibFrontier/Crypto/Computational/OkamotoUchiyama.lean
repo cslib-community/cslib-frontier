@@ -11,8 +11,9 @@ public import Cslib.Init
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Okamoto–Uchiyama Additively Homomorphic Encryption
@@ -169,6 +170,14 @@ theorem logOneAdd_pow_of_val_mod_eq_one {p : ℕ} (hp : 1 < p) {a : ZMod (p ^ 2)
 
 /-- Okamoto–Uchiyama modulus `n = p ^ 2 * q`. -/
 abbrev modulus (p q : ℕ) : ℕ := p ^ 2 * q
+
+/-- Whenever `p` and `q` are positive, `modulus p q = p ^ 2 * q` is positive. -/
+theorem modulus_pos {p q : ℕ} (hp : 0 < p) (hq : 0 < q) : 0 < modulus p q :=
+  mul_pos (pow_pos hp 2) hq
+
+/-- Whenever `p` and `q` are nonzero, `modulus p q = p ^ 2 * q` is nonzero. -/
+instance instNeZeroModulus (p q : ℕ) [NeZero p] [NeZero q] : NeZero (modulus p q) :=
+  ⟨Nat.mul_ne_zero (pow_ne_zero 2 (NeZero.ne p)) (NeZero.ne q)⟩
 
 /-- Canonical ring homomorphism reducing `ZMod (p ^ 2 * q)` modulo `p ^ 2`. -/
 @[expose] def reducePSq (p q : ℕ) : ZMod (modulus p q) →+* ZMod (p ^ 2) :=
@@ -355,10 +364,8 @@ theorem eval_rerandSubgroup_of_mem {p q : ℕ} [NeZero (modulus p q)] (g : ZMod 
   classical
   simp only [encSubgroup, rerandSubgroup, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
-  conv_rhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulLeft u₀), PMF.bind_map]
-  congr 1 with u
-  simp only [Function.comp_apply, Equiv.coe_mulLeft, Subgroup.coe_mul, Units.val_mul]
-  rw [mul_assoc]
+  relabel_uniform (fun u => u₀ * u) with u
+  simp only [Subgroup.coe_mul, Units.val_mul, mul_assoc]
 
 /-- **Exact coset rerandomization invariance** over `Subgroup.zpowers hUnit`: rerandomizing a
 fresh ciphertext from `encSubgroup` leaves the idealized subgroup-uniform distribution invariant. -/
@@ -373,10 +380,7 @@ theorem eval_rerandSubgroup_encSubgroup {p q : ℕ} [NeZero (modulus p q)] (g : 
   have hcongr : ∀ c ∈ (ProbComp.eval (encSubgroup g hUnit m)).support,
       ProbComp.eval (rerandSubgroup hUnit c) = ProbComp.eval (encSubgroup g hUnit m) := by
     intro c hc
-    simp only [encSubgroup, rerandSubgroup, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and,
-      PMF.mem_support_pure_iff] at hc
-    obtain ⟨u₀, rfl⟩ := hc
+    supp_cases hc [encSubgroup, rerandSubgroup] with ⟨u₀, rfl⟩
     exact eval_rerandSubgroup_of_mem g hUnit m u₀
   rw [Cslib.Probability.PMF.bind_congr_on_support _ _ _ hcongr, PMF.bind_const]
 
@@ -390,10 +394,7 @@ theorem dec_of_mem_support_encSubgroup {p q : ℕ} [Fact p.Prime] [NeZero (modul
     dec p q (gUnit : ZMod (modulus p q)) c = m := by
   classical
   have hq0 : 0 < q := Nat.pos_of_ne_zero (right_ne_zero_of_mul (NeZero.ne (modulus p q)))
-  simp only [encSubgroup, rerandSubgroup, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and,
-    PMF.mem_support_pure_iff] at hc
-  obtain ⟨u, rfl⟩ := hc
+  supp_cases hc [encSubgroup, rerandSubgroup] with ⟨u, rfl⟩
   obtain ⟨k, hk⟩ := (isOfFinOrder_of_finite (publicHUnit p q gUnit)).mem_powers_iff_mem_zpowers.mpr
     u.prop
   have hcoe : (u.val : ZMod (modulus p q)) = (publicH p q (gUnit : ZMod (modulus p q))) ^ k := by

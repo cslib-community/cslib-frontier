@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Corr
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Tactic.FinCases
 
 /-!
 # Exponential extension-complexity lower bound for stable set polytopes
@@ -300,13 +299,12 @@ end Gadget
 section LowerBound
 
 private noncomputable def stabHardEmb (m : ℕ) :
-    CorrGadgetV (Nat.sqrt (m / 2)) ↪ Fin m := by
-  let p := Nat.sqrt (m / 2)
-  have hle : Fintype.card (CorrGadgetV p) ≤ m := by
-    rw [card_corrGadgetV]
-    have hsq : p ^ 2 ≤ m / 2 := Nat.sqrt_le' (m / 2)
-    omega
-  exact (Fintype.equivFin (CorrGadgetV p)).toEmbedding.trans (Fin.castLEEmb hle)
+    CorrGadgetV (Nat.sqrt (m / 2)) ↪ Fin m :=
+  (Fintype.equivFin (CorrGadgetV (Nat.sqrt (m / 2)))).toEmbedding.trans <|
+    Fin.castLEEmb <| by
+      rw [card_corrGadgetV]
+      have hsq := Nat.sqrt_le' (m / 2)
+      omega
 
 /-- An explicit `m`-vertex graph (`m ≥ 2`) obtained by embedding `corrGadgetGraph ⌊√(m / 2)⌋`
 together with isolated vertices [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 10]. -/

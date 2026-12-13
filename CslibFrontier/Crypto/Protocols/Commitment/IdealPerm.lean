@@ -14,13 +14,12 @@ public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 
@@ -61,6 +60,8 @@ inverse `π⁻¹` queries), this module formalizes two information-theoretic sec
 
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.PermCommitmentSpec`: commitment encoding into
   `State` and output decomposition `State ≃ Digest × Tail`.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.digestFintypeOfStateEquiv`: `Fintype Digest`
+  induced by `State ≃ Digest × Tail` on a finite nonempty `State`.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHidingWorld`: bidirectional ideal-permutation
   hiding experiment for a fixed message.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permFwdCost`,
@@ -73,6 +74,8 @@ inverse `π⁻¹` queries), this module formalizes two information-theoretic sec
 
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHiding_advantage_le`: static hiding bound
   `2 * Q * (|Opening|⁻¹ + |Tail|⁻¹)`.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.card_digest_fiber`: cardinality `|Tail|` of each
+  `stateEquiv`-fiber over a digest.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComTargetPreimage_succProbability_le`:
   fixed-target preimage bound
   `((Q_fwd + 1) * |Tail| + Q_inv * |Valid|) / (|State| - (Q_fwd + Q_inv + 1))`.
@@ -95,6 +98,16 @@ structure PermCommitmentSpec (Msg Opening Digest Tail State : Type) where
   encode : Msg → Opening → State
   /-- Distinct openings map to distinct permutation states for each fixed message. -/
   encode_inj : ∀ m, Function.Injective (encode m)
+
+/-- A decomposition `State ≃ Digest × Tail` on a finite nonempty `State` yields `Fintype Digest`. -/
+@[expose, instance_reducible] noncomputable def digestFintypeOfStateEquiv
+    {Digest Tail State : Type} [Fintype State] [Nonempty State]
+    (stateEquiv : State ≃ Digest × Tail) : Fintype Digest :=
+  have : Nonempty Tail := ⟨(stateEquiv (Classical.arbitrary State)).2⟩
+  have : Finite Digest := Finite.of_injective
+    (fun d : Digest => stateEquiv.symm (d, Classical.arbitrary Tail))
+    fun _ _ h => (Prod.mk.inj (stateEquiv.symm.injective h)).1
+  Fintype.ofFinite Digest
 
 section PermHiding
 
@@ -137,12 +150,12 @@ private theorem permComHidingWorld_eq_swap
               (A (spec.stateEquiv yStar).1)) := by
   simp only [permComHidingWorld, Probability.PMF.monad_bind_eq_bind]
   rw [PMF.bind_comm]
-  refine congrArg _ (funext fun r => ?_)
+  peel_binds r
   conv_lhs =>
     rw [← uniformPerm_swap_eq_uniform (α := State) (spec.encode m r), PMF.bind_bind]
-  refine congrArg _ (funext fun π => ?_)
+  peel_binds π
   simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-  refine congrArg _ (funext fun yStar => ?_)
+  peel_binds yStar
   simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left]
 
 private abbrev PermTraceM (State : Type) := StateM (List (PermQuery State))
@@ -292,10 +305,7 @@ private theorem permComHidingWorld_closeTo_ideal
     Probability.CloseTo (permComHidingWorld spec m A) (permComHidingIdeal spec A)
       ((Q : ℝ≥0∞) * ((Fintype.card Opening : ℝ≥0∞)⁻¹ + (Fintype.card Tail : ℝ≥0∞)⁻¹)) := by
   have : Nonempty Digest := ⟨(spec.stateEquiv (Classical.arbitrary State)).1⟩
-  have : Finite Digest := Finite.of_injective
-    (fun d : Digest => spec.stateEquiv.symm (d, Classical.arbitrary Tail))
-    fun _ _ h => (Prod.mk.inj (spec.stateEquiv.symm.injective h)).1
-  let : Fintype Digest := Fintype.ofFinite Digest
+  let : Fintype Digest := digestFintypeOfStateEquiv spec.stateEquiv
   have hy_split :
       PMF.uniformOfFintype State =
         (PMF.uniformOfFintype (Digest × Tail)).map spec.stateEquiv.symm := by
@@ -310,11 +320,9 @@ private theorem permComHidingWorld_closeTo_ideal
                   (ProbOracleComp.fixCoins (A cStar) ω)) := by
     simp only [permComHidingIdeal, Probability.PMF.monad_bind_eq_bind, hy_split,
       ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.bind_bind]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun cStar => ?_)
+    peel_binds π cStar
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
       Equiv.apply_symm_apply, PMF.bind_const]
-    refine congrArg _ (funext fun π => ?_)
     rw [← ProbOracleComp.bind_interpret_fixCoins (A cStar) (evalPerm π)]
   have hreal_eq :
       permComHidingWorld spec m A =
@@ -330,30 +338,17 @@ private theorem permComHidingWorld_closeTo_ideal
     conv_lhs =>
       enter [2, r, 2, π]
       rw [hy_split, ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.bind_bind]
-    rw [PMF.bind_comm]
-    conv_lhs =>
-      enter [2, π]
-      rw [PMF.bind_comm]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun cStar => ?_)
-    refine congrArg _ (funext fun π => ?_)
+    peel_binds cStar π
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
       Equiv.apply_symm_apply]
     conv_lhs =>
       enter [2, r, 2, z]
       rw [← ProbOracleComp.bind_interpret_fixCoins (A cStar)]
-    rw [PMF.bind_comm]
-    conv_lhs =>
-      enter [2, r]
-      rw [PMF.bind_comm]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun ω => ?_)
-    rw [PMF.bind_comm, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+    peel_binds ω
+    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
   rw [hreal_eq, hideal_eq]
-  refine Probability.CloseTo.bind_right _ fun cStar _ => ?_
-  refine Probability.CloseTo.bind_right _ fun π _ => ?_
-  refine Probability.CloseTo.bind_right _ fun ω _ => ?_
+  peel_binds cStar π ω
   let p := ProbOracleComp.fixCoins (A cStar) ω
   let qs := (detPermRun π p []).2
   let bad : Set (Opening × Tail) :=
@@ -404,10 +399,7 @@ theorem permComHiding_advantage_le
   have h1 := permComHidingWorld_closeTo_ideal spec m₁ A hQ
   have hclose := h0.trans h1.symm
   rw [← two_mul] at hclose
-  have hadv := (Game.closeTo_iff_coe_advantage_le).mp hclose
-  refine ENNReal.coe_le_coe.mp ?_
-  simpa only [ENNReal.coe_mul, ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_ofNat,
-    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), mul_assoc] using hadv
+  ennreal_to_nnreal [mul_assoc] using Game.closeTo_iff_coe_advantage_le.mp hclose
 
 end PermHiding
 
@@ -442,7 +434,8 @@ private def HasTargetHit (stateEquiv : State ≃ Digest × Tail) (Valid : Finset
   ∃ e ∈ cache, e.1 ∈ Valid ∧ (stateEquiv e.2).1 = cStar
 
 omit [DecidableEq State] [Nonempty State] in
-private lemma card_digest_fiber (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) :
+/-- Every `stateEquiv`-fiber over a digest `cStar` has cardinality `|Tail|`. -/
+theorem card_digest_fiber (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) :
     (Finset.univ.filter fun y : State => (stateEquiv y).1 = cStar).card = Fintype.card Tail := by
   classical
   have hset : Finset.univ.filter (fun y : State => (stateEquiv y).1 = cStar) =
@@ -618,22 +611,13 @@ theorem permComTargetPreimage_succProbability_le
           (PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
             OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
               (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) := by
-    have hinner (π : Equiv.Perm State) :
-        (OracleComp.interpret
-          (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A).bind
-          (fun x => PMF.pure (decide (x ∈ Valid ∧ (stateEquiv (π x)).1 = cStar))) =
-        (ProbOracleComp.coinLaw A).bind fun ω =>
-          OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
-            (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) := by
-      rw [← ProbOracleComp.bind_interpret_fixCoins A (evalPerm π), PMF.bind_bind]
-      refine congrArg _ (funext fun ω => ?_)
-      simp only [checkTargetProg, OracleComp.interpret_bind, OracleComp.interpret_query,
-        OracleComp.interpret_pure, evalPerm_forward, Probability.PMF.monad_bind_eq_bind,
-        Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
-    rw [PMF.bind_comm (ProbOracleComp.coinLaw A)]
-    simp only [permComTargetPreimageGame, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure]
-    exact congrArg _ (funext hinner)
+    unfold permComTargetPreimageGame
+    peel_binds π
+    rw [← ProbOracleComp.bind_interpret_fixCoins A (evalPerm π)]
+    peel_binds ω
+    simp only [checkTargetProg, OracleComp.interpret_bind, OracleComp.interpret_query,
+      OracleComp.interpret_pure, evalPerm_forward, Probability.PMF.monad_bind_eq_bind,
+      Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
   rw [Game.coe_succProbability_ennreal, hgame_eq, ← PMF.toOuterMeasure_apply_singleton]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_
   have hlazy := uniform_interpret_eq_lazy

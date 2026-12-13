@@ -124,34 +124,64 @@ where `N_gh` is the number of incidences of the pair and `d_gh` the entry `g J +
 /-! ### Descriptors and the network -/
 
 /-- A block of a group vertex: the incidences of a pair of groups and their selected number. -/
-abbrev Block : Type := List (ℕ × ℕ) × ℕ
+@[ext]
+structure Block : Type where
+  /-- The incidences of a pair of groups. -/
+  incidences : List (ℕ × ℕ)
+  /-- The selected number of incidences. -/
+  selected : ℕ
 
-/-- **The descriptor of a vertex**: a test group (`inl`: the precision `P`, the truncation order
-`ℓ`, the monomials of its tests and its blocks), a variable group (`inr (inl …)`: the precision,
-its variables and its blocks), or a fixed table (`inr (inr …)`), read as in an explicit network. -/
-abbrev Desc : Type :=
-  (ℕ × ℕ × List (List (List ℕ)) × List Block) ⊕ (ℕ × List ℕ × List Block) ⊕ List ℕ
+instance : DecidableEq Block := fun a b =>
+  decidable_of_iff (a.incidences = b.incidences ∧ a.selected = b.selected)
+    ⟨fun ⟨hi, hs⟩ => Block.ext hi hs, fun h => h ▸ ⟨rfl, rfl⟩⟩
+
+/-- The descriptor of a row: the precision `P`, the truncation order `ℓ`, the tests of its group
+and its blocks. -/
+structure RowDesc where
+  /-- Precision parameter `P` for working modulo `2 ^ P`. -/
+  P : ℕ
+  /-- Truncation order `ℓ` for polynomial coefficients modulo `V ^ ℓ`. -/
+  ℓ : ℕ
+  /-- Sparse equations (tests) belonging to this test group. -/
+  tests : List (List (List ℕ))
+  /-- Incidence blocks of this test group. -/
+  blocks : List Block
+  deriving DecidableEq, Inhabited
+
+/-- The descriptor of a column: the precision `P`, the variables of its group and its blocks. -/
+structure ColDesc where
+  /-- Precision parameter `P` for working modulo `2 ^ P`. -/
+  P : ℕ
+  /-- Variable indices belonging to this variable group. -/
+  vars : List ℕ
+  /-- Incidence blocks of this variable group. -/
+  blocks : List Block
+  deriving DecidableEq, Inhabited
+
+/-- **The descriptor of a vertex**: a test group (`inl`: `RowDesc`), a variable group
+(`inr (inl …)`: `ColDesc`), or a fixed table (`inr (inr …)`), read as in an explicit network. -/
+abbrev Desc : Type := RowDesc ⊕ ColDesc ⊕ List ℕ
 
 /-- The blocks of test group `g`: the pairs `(g, 0), …, (g, J - 1)`. -/
 @[expose] def rowBlocks (J : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) (g : ℕ) :
     List Block :=
-  (List.range J).map fun h => (pairInc J sys g h, d.getD (g * J + h) 0)
+  (List.range J).map fun h => ⟨pairInc J sys g h, d.getD (g * J + h) 0⟩
 
 /-- The blocks of variable group `h`: the pairs `(0, h), …, (J - 1, h)`. -/
 @[expose] def colBlocks (J : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) (h : ℕ) :
     List Block :=
-  (List.range J).map fun g => (pairInc J sys g h, d.getD (g * J + h) 0)
+  (List.range J).map fun g => ⟨pairInc J sys g h, d.getD (g * J + h) 0⟩
 
 /-- The vertex of test group `g`. -/
 @[expose] def rowVertex (P ℓ J : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) (g : ℕ) :
     List ℕ × Desc :=
-  (rowPorts J sys d g, .inl (P, ℓ, (List.residueClass J sys.length g).map (sys.getD · []),
-    rowBlocks J sys d g))
+  (rowPorts J sys d g, .inl ⟨P, ℓ, (List.residueClass J sys.length g).map (sys.getD · []),
+    rowBlocks J sys d g⟩)
 
 /-- The vertex of variable group `h` among `n` variables. -/
 @[expose] def colVertex (P J n : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) (h : ℕ) :
     List ℕ × Desc :=
-  (colPorts J sys d h, .inr (.inl (P, List.residueClass J n h, colBlocks J sys d h)))
+  (colPorts J sys d h, .inr (.inl ⟨P, List.residueClass J n h, colBlocks J sys d h⟩))
 
 /-- The padding row on edge `e`: the table `[1, 0]`, that is `[x = 0]`. -/
 @[expose] def padRow (e : ℕ) : List ℕ × Desc := ([e], .inr (.inr [1, 0]))

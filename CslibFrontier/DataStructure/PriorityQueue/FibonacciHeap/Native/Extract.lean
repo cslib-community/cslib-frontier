@@ -79,10 +79,9 @@ private theorem realizes_extractBody : Realizes .exact extractBody (.refl _)
   all_goals try have hdom := h.2 (by assumption)
   all_goals try simp (disch := omega) only [Function.update_of_ne] at *
   all_goals first
-    | exact h.1.of_le (by have := h.2 (by assumption); omega)
+    | fits [h.1]
     | exact (h.2 (by assumption)).2.1
     | exact (h.2 (by assumption)).2.2
-    | exact h.1.of_le (by omega)
     | omega
 
 private theorem erase_fin_check (n u key : ℕ) :
@@ -114,7 +113,6 @@ private theorem extractBody_eq (d : Fin 2 → ℕ) : extractBody d =
       DataStructure.link, PFunctor.FreeM.liftM_bind, bind_assoc, erase_fin_check, pure_if]
     rfl
 
-
 /-- The original allocated indexed-heap invariant and its current word envelope. Capacity zero
 is retained; this predicate introduces no stronger key, layout or abstract-space contract. -/
 @[expose] def extractValid (w : ℕ) (d : Fin 2 → ℕ) (s : Memory.State) : Prop :=
@@ -133,9 +131,8 @@ private theorem extractSafe_of_valid {w : ℕ} {d : Fin 2 → ℕ} {mem : Memory
   obtain ⟨cs, roots, hD⟩ := FibRawInv.detach hI hmin
   have hmem : m ∈ IndexedMinPQ.dom (abs (d 0) ((layout (d 0) (d 1)).abs mem)) :=
     IndexedMinPQ.mem_dom_iff.mpr ⟨_, (FibRawInv.findMin_eq_some hI hmin).2.1⟩
-  have hsz : 1 ≤ (view (d 0) ((layout (d 0) (d 1)).abs mem)).sz := by
-    rw [hD.sz]
-    exact Finset.card_pos.mpr ⟨m, hmem⟩
+  have hsz : 1 ≤ (view (d 0) ((layout (d 0) (d 1)).abs mem)).sz :=
+    hD.sz ▸ Finset.card_pos.mpr ⟨m, hmem⟩
   let next : Memory.State :=
     ⟨Function.update (Function.update mem.mem (d 1 + 7 * d 0 + m.val) 0)
       (d 1 + 9 * d 0 + 4) (mem.mem (d 1 + 9 * d 0 + 4) - 1), mem.frontier⟩
@@ -155,7 +152,7 @@ private theorem extractSafe_of_valid {w : ℕ} {d : Fin 2 → ℕ} {mem : Memory
   have hnr : mem.mem (d 1 + 9 * d 0 + 2) = roots.length + 1 := hD.numRoots
   have hdeg : mem.mem (d 1 + 5 * d 0 + m.val) = cs.length := by
     simpa only [view, Record.Layout.abs, Cell.ok, m.isLt, ite_true, layout] using hD.deg
-  refine ⟨m.isLt, hsz, ?_, hfit.of_le (by omega)⟩
+  refine ⟨m.isLt, hsz, ?_, by fits⟩
   change forestSafe w ![d 0, d 1, mem.mem (d 1 + 9 * d 0 + 2),
     mem.mem (d 1 + 4 * d 0 + m.val), mem.mem (d 1 + 5 * d 0 + m.val),
     mem.mem (d 1 + 2 * d 0 + m.val)] next

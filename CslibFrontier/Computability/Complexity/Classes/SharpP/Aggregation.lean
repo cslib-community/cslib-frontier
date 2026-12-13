@@ -12,10 +12,8 @@ public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -102,19 +100,14 @@ private theorem polyTime_verifier {r k : α → ℕ} {V W : α × List Bool → 
     (hW : ComputableInPolyTime W (encProd enc encBits) encBool) (b : Bool) :
     ComputableInPolyTime (verifier r k V W b) (encProd enc encBits) encBool := by
   let encS := encProd encBool encBool
-  have hstep : ComputableInPolyTime
-      (fun x : (α × State) × List Bool => mul x.1.2 (V (x.1.1, x.2), W (x.1.1, x.2)))
-      (encProd (encProd enc encS) encBits) encS := by dsimp [mul, encS]; fun_prop
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encBits) (encB := encS) (par := fun x : α × List Bool => x.1)
+    (encIn := encProd enc encBits) (encP := enc) (encA := encBits) (encL := encList encBits)
+    (encB := encS) (par := fun x : α × List Bool => x.1)
     (list := fun x => BitString.listRows (r x.1) (k x.1) x.2)
     (init := fun _ => (true, false))
     (step := fun a s row => mul s (V (a, row), W (a, row)))
-    (ComputableInPolyTime.fst enc encBits) (by fun_prop)
-    (ComputableInPolyTime.const (true, false)) hstep
-    (growth := fun _ => 0) (PolyBounded.const 0) (by
-      intro x s row _
-      simp [encS, encBool_apply])
+    (by polytime) (by polytime) (by polytime) (by polytime [mul, encS])
+    (growth := fun _ => 0) (PolyBounded.const 0) fun _ _ _ _ => by simp [encS, encBool_apply]
   cases b
   · exact hfold.fst'
   · exact hfold.snd'
@@ -154,14 +147,14 @@ theorem GapP.pow_mem_polyTime {g : α → ℤ} {r : α → ℕ} (hg : g ∈ GapP
   let k : α → ℕ := fun a => (p₁ + p₂).eval (enc a).length
   let V := padVerifier (fun a => p₁.eval (enc a).length) V₁
   let W := padVerifier (fun a => p₂.eval (enc a).length) V₂
-  have hk : ComputableInPolyTime k enc encUnary := by dsimp [k]; fun_prop
-  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by dsimp [V]; fun_prop
-  have hW : ComputableInPolyTime W (encProd enc encBits) encBool := by dsimp [W]; fun_prop
-  have hlength := ComputableInPolyTime.unary_mul.comp (hr.prod hk)
+  have hk : ComputableInPolyTime k enc encUnary := by polytime [k]
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by polytime [V]
+  have hW : ComputableInPolyTime W (encProd enc encBits) encBool := by polytime [W]
+  have hlength : ComputableInPolyTime (fun a => r a * k a) enc encUnary := by polytime
   refine ⟨_, mem_SharpP_of_polyTime_length
-    ((SignedProduct.polyTime_verifier hr hk hV hW false)) hlength,
-    _, mem_SharpP_of_polyTime_length ((SignedProduct.polyTime_verifier hr hk hV hW true))
-      hlength,
+      (SignedProduct.polyTime_verifier hr hk hV hW false) hlength,
+    _, mem_SharpP_of_polyTime_length
+      (SignedProduct.polyTime_verifier hr hk hV hW true) hlength,
     fun a => ?_⟩
   change g a ^ r a =
     (acceptCount (SignedProduct.verifier r k V W false) a (r a * k a) : ℤ) -

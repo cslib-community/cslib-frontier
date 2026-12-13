@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Delayed-opening simulation against corrupted OT commitment receivers
@@ -66,11 +67,9 @@ private theorem receiverCommit_received {State : Type} (A : Receiver State) (b :
   induction k generalizing st with
   | zero => intro i; exact Fin.elim0 i
   | succ k ih =>
-      simp only [receiverCommit_succ, transfer_eq, Probability.PMF.monad_bind_eq_bind,
-        Probability.PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at h
-      obtain ⟨⟨j, next⟩, _, r, _, next', _, ⟨restMasks, rest, final'⟩, hrest, he⟩ := h
-      cases he
+      supp_cases h [receiverCommit_succ, transfer_eq, Probability.PMF.monad_bind_eq_bind,
+        Probability.PMF.monad_pure_eq_pure] with
+        ⟨⟨j, next⟩, -, r, next', -, ⟨restMasks, rest, final'⟩, hrest, rfl, rfl, rfl⟩
       exact fun i => Fin.cases rfl (fun i => ih next' hrest i) i
 
 /-- An actual honest opening is the unique parity-correct completion of the receiver's selected

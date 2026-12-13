@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Total decoding of binary signed integers
@@ -55,22 +55,20 @@ theorem decodeIntBin_encIntBin (z : ℤ) : decodeIntBin (encIntBin z) = z := by
 theorem computableInPolyTime_decodeIntBin :
     ComputableInPolyTime decodeIntBin encBits encIntBin := by
   have hsign := Internal.DecoderWords.bool_degree.computableInPolyTime
-  have hmag := Decoder.nat.computableInPolyTime.comp ComputableInPolyTime.bitsTail
   have hassemble : ComputableInPolyTime
       (fun p : Bool × ℕ => if p.1 then -(p.2 : ℤ) else p.2)
       (encProd encBool encNat) encIntBin := by
-    have hbits : ComputableInPolyTime (fun p : Bool × ℕ => p.2.bits)
+    have _ : ComputableInPolyTime (fun p : Bool × ℕ => p.2.bits)
         (encProd encBool encNat) encBits :=
       (ComputableInPolyTime.snd encBool encNat).of_enc_eq fun _ => rfl
-    have htag := ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.fst encBool encNat).prod
-        (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.bitsIsEmpty.comp hbits)))
-    refine (ComputableInPolyTime.bitsCons htag hbits).of_enc_eq fun ⟨sign, n⟩ => ?_
+    refine (by polytime : ComputableInPolyTime
+        (fun p : Bool × ℕ => (p.1 && !p.2.bits.isEmpty) :: p.2.bits)
+        (encProd encBool encNat) encBits).of_enc_eq fun ⟨sign, n⟩ => ?_
     have hz : n.bits.isEmpty = decide (n = 0) := by
       rw [Bool.eq_iff_iff, List.isEmpty_iff, decide_eq_true_eq, ← List.length_eq_zero_iff,
         Nat.size_eq_bits_len, Nat.size_eq_zero]
     cases sign <;> simp [hz, Nat.pos_iff_ne_zero]
-  exact hassemble.comp (hsign.prod hmag)
+  exact hassemble.comp (hsign.prod (by polytime))
 
 /-- Total polynomial-time decoder for signed binary integers. -/
 def Decoder.intBin : Decoder encIntBin where

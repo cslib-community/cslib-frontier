@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Foundations.Data.Finset.CountSum
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Double-counting transcripts for a circuit layer
@@ -21,8 +20,11 @@ true gates to be represented, and matching the sum then forces every selected tr
 minimum. If the layer is min-isolated, exactly one transcript passes.
 
 This is the transcript argument for PromiseWeightEval in Algorithm 2 of van Melkebeek and
-Prakriya [VanMelkebeekPrakriya2019], March 20, 2017 preprint, Appendix A.
-The stack implementation and its resource bounds are tracked in #7920.
+Prakriya [VanMelkebeekPrakriya2019], March 20, 2017 preprint, Appendix A. The uniform stack
+implementation, its resource bounds, and the `LogCFL = UAuxPDA = coUAuxPDA` endpoint (via
+`SemiUnbounded.DoubleCounting`) are proved in
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan` and
+`CslibFrontier.Computability.Complexity.Classes.LogCFL.Unambiguous`.
 
 ## Main result
 
@@ -43,9 +45,9 @@ abbrev LayerTranscript (C : LayeredSemiUnboundedCircuit G) (k : ℕ) :=
 
 /-- Gates represented in a transcript. -/
 @[expose] noncomputable def LayerTranscript.selected [Fintype G] (t : LayerTranscript C k) :
-    Finset {g // C.layer g = k} := by
-  classical
-  exact univ.filter fun g => (t g).isSome
+    Finset {g // C.layer g = k} :=
+  open scoped Classical in
+  univ.filter fun g => (t g).isSome
 
 /-- Weight contributed by a selected tree, with zero for a skipped gate. -/
 @[expose] def LayerTranscript.weightAt (t : LayerTranscript C k) (w : G → ℕ)

@@ -12,16 +12,15 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.Independence
-import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.MutualInformation.DirectSum
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
-import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -171,7 +170,8 @@ theorem condLaw_apply (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) {c : γ}
     (hc : c ∈ (ν.map C).support) (a : α) :
     condLaw ν C A c a = (ν.map fun ω ↦ (C ω, A ω)) (c, a) / (ν.map C) c := by
   have hfst : (ν.map fun ω ↦ (C ω, A ω)).map Prod.fst = ν.map C := by
-    rw [PMF.map_comp]; rfl
+    rw [PMF.map_comp]
+    rfl
   have hc' : c ∈ ((ν.map fun ω ↦ (C ω, A ω)).map Prod.fst).support := by rwa [hfst]
   rw [condLaw, conditionalSnd_apply _ _ hc', hfst]
 
@@ -179,7 +179,8 @@ theorem condLaw_apply (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) {c : γ}
 theorem marginal_mul_condLaw (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) (c : γ) (a : α) :
     (ν.map C) c * condLaw ν C A c a = (ν.map fun ω ↦ (C ω, A ω)) (c, a) := by
   have hfst : (ν.map fun ω ↦ (C ω, A ω)).map Prod.fst = ν.map C := by
-    rw [PMF.map_comp]; rfl
+    rw [PMF.map_comp]
+    rfl
   unfold condLaw
   simpa only [hfst] using marginal_mul_conditionalSnd (ν.map fun ω ↦ (C ω, A ω)) c a
 
@@ -206,22 +207,9 @@ theorem support_condLaw_subset (ν : PMF Ω) (C : Ω → γ) (B : Ω → β) (A 
 /-- On a supported conditioning value `c`, `condLaw ν C A c` is the pushforward of the posterior
 distribution on `Ω`. -/
 theorem condLaw_eq_map_conditionalSnd (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) {c : γ}
-    (hc : c ∈ (ν.map C).support) :
-    condLaw ν C A c = (conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map A := by
-  classical
-  ext a
-  rw [condLaw_apply ν C A hc]
-  have hterm (ω : Ω) :
-      (if a = A ω then conditionalSnd (ν.map fun ω' ↦ (C ω', ω')) c ω else 0) =
-        (if (c, a) = (C ω, A ω) then ν ω else 0) / (ν.map C) c := by
-    rw [conditionalSnd_map_prodMk_apply ν C hc]
-    by_cases hA : a = A ω <;> simp [hA, eq_comm (a := c) (b := C ω)]
-  conv_lhs => rw [PMF.map_apply]
-  conv_rhs => rw [PMF.map_apply, tsum_congr hterm]
-  simp_rw [div_eq_mul_inv]
-  rw [ENNReal.tsum_mul_right]
-  congr 1
-  exact tsum_congr fun _ ↦ by split_ifs <;> rfl
+    (_hc : c ∈ (ν.map C).support) :
+    condLaw ν C A c = (conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map A :=
+  (map_conditionalSnd_eq ν C A c).symm
 
 /-- Conditioning a pairing bind on a supported first coordinate recovers its kernel. -/
 theorem condLaw_bind_pair (p : PMF γ) (K : γ → PMF α) {c : γ} (hc : c ∈ p.support) :
@@ -241,7 +229,8 @@ theorem condMutualInfo_le_entropy_snd_obs [Finite γ] [Finite α] [Finite β]
     ((ν.map fun ω ↦ (C ω, A ω, B ω)).map (Prod.map id Prod.snd))
   have hB : (((ν.map fun ω ↦ (C ω, A ω, B ω)).map (Prod.map id Prod.snd)).map Prod.snd) =
       ν.map B := by
-    rw [PMF.map_comp, PMF.map_comp]; rfl
+    rw [PMF.map_comp, PMF.map_comp]
+    rfl
   rw [hB] at h2
   exact h1.trans h2
 
@@ -304,15 +293,29 @@ private theorem entropy_map_pair_indep {Ω' α' β' τ : Type*} [Finite β'] [Fi
       entropy (ν.map fun ω ↦ f (X ω)) + entropy (ν.map D) := by
   have hmap : (ν.map fun ω ↦ (f (X ω), D ω)) =
       (ν.map fun ω ↦ (X ω, D ω)).map (Prod.map f id) := by
-    rw [PMF.map_comp]; rfl
+    rw [PMF.map_comp]
+    rfl
   rw [hmap, hind, PMF.map_bind]
   have hstep : ((ν.map X).bind fun x ↦ ((ν.map D).map (x, ·)).map (Prod.map f id)) =
       (ν.map fun ω ↦ f (X ω)).bind fun y ↦ (ν.map D).map (y, ·) := by
-    have hcomp : ν.map (fun ω ↦ f (X ω)) = (ν.map X).map f := by rw [PMF.map_comp]; rfl
+    have hcomp : ν.map (fun ω ↦ f (X ω)) = (ν.map X).map f := by
+      rw [PMF.map_comp]
+      rfl
     conv_rhs => rw [hcomp, PMF.bind_map]
     refine congrArg _ (funext fun x ↦ ?_)
-    rw [PMF.map_comp]; rfl
+    rw [PMF.map_comp]
+    rfl
   rw [hstep, entropy_prod]
+
+private theorem entropy_map_pair_swap {τ : Type*} [Finite γ] [Finite δ] [Finite τ]
+    (ν : PMF Ω) (C : Ω → γ) (D : Ω → δ) (F : Ω → τ) :
+    entropy (ν.map fun ω ↦ ((C ω, D ω), F ω)) =
+      entropy (ν.map fun ω ↦ ((C ω, F ω), D ω)) :=
+  entropy_map_eq_of_comp ν (e := fun p : (γ × τ) × δ ↦ ((p.1.1, p.2), p.1.2))
+    (fun ⟨⟨_, _⟩, _⟩ ⟨⟨_, _⟩, _⟩ h ↦ by
+      cases h
+      rfl)
+    (fun _ _ ↦ rfl)
 
 /-- Conditioning on an independent variable does not change conditional mutual information. -/
 theorem condMutualInfo_map_indep_cond [Finite γ] [Finite δ] [Finite α] [Finite β]
@@ -322,18 +325,6 @@ theorem condMutualInfo_map_indep_cond [Finite γ] [Finite δ] [Finite α] [Finit
     condMutualInfo (ν.map fun ω ↦ ((C ω, D ω), A ω, B ω)) =
       condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) := by
   rw [condMutualInfo_map, condMutualInfo_map]
-  have e1 : entropy (ν.map fun ω ↦ ((C ω, D ω), A ω)) =
-      entropy (ν.map fun ω ↦ ((C ω, A ω), D ω)) :=
-    entropy_map_eq_of_comp ν (e := fun p : (γ × α) × δ ↦ ((p.1.1, p.2), p.1.2))
-      (fun ⟨⟨_, _⟩, _⟩ ⟨⟨_, _⟩, _⟩ h ↦ by cases h; rfl) (fun _ _ ↦ rfl)
-  have e2 : entropy (ν.map fun ω ↦ ((C ω, D ω), B ω)) =
-      entropy (ν.map fun ω ↦ ((C ω, B ω), D ω)) :=
-    entropy_map_eq_of_comp ν (e := fun p : (γ × β) × δ ↦ ((p.1.1, p.2), p.1.2))
-      (fun ⟨⟨_, _⟩, _⟩ ⟨⟨_, _⟩, _⟩ h ↦ by cases h; rfl) (fun _ _ ↦ rfl)
-  have e3 : entropy (ν.map fun ω ↦ ((C ω, D ω), A ω, B ω)) =
-      entropy (ν.map fun ω ↦ ((C ω, A ω, B ω), D ω)) :=
-    entropy_map_eq_of_comp ν (e := fun p : (γ × α × β) × δ ↦ ((p.1.1, p.2), p.1.2))
-      (fun ⟨⟨_, _, _⟩, _⟩ ⟨⟨_, _, _⟩, _⟩ h ↦ by cases h; rfl) (fun _ _ ↦ rfl)
   have h1 : entropy (ν.map fun ω ↦ ((C ω, A ω), D ω)) =
       entropy (ν.map fun ω ↦ (C ω, A ω)) + entropy (ν.map D) :=
     entropy_map_pair_indep ν (fun ω ↦ (C ω, A ω, B ω)) D (fun x ↦ (x.1, x.2.1)) hind
@@ -346,7 +337,8 @@ theorem condMutualInfo_map_indep_cond [Finite γ] [Finite δ] [Finite α] [Finit
   have h4 : entropy (ν.map fun ω ↦ (C ω, D ω)) =
       entropy (ν.map C) + entropy (ν.map D) :=
     entropy_map_pair_indep ν (fun ω ↦ (C ω, A ω, B ω)) D Prod.fst hind
-  rw [e1, e2, e3, h1, h2, h3, h4]
+  rw [entropy_map_pair_swap ν C D A, entropy_map_pair_swap ν C D B,
+    entropy_map_pair_swap ν C D (fun ω ↦ (A ω, B ω)), h1, h2, h3, h4]
   ring
 
 /-- Conditional mutual information splits over an additional conditioning variable `D`:
@@ -361,21 +353,9 @@ theorem condMutualInfo_eq_sum_condMutualInfo [Fintype δ] [Finite γ] [Finite α
   have hCA := entropy_map_prodMk_eq_add_sum ν D (fun ω ↦ (C ω, A ω))
   have hCB := entropy_map_prodMk_eq_add_sum ν D (fun ω ↦ (C ω, B ω))
   have hCAB := entropy_map_prodMk_eq_add_sum ν D (fun ω ↦ (C ω, A ω, B ω))
-  have eCA : entropy (ν.map fun ω ↦ ((D ω, C ω), A ω)) =
-      entropy (ν.map fun ω ↦ (D ω, (C ω, A ω))) :=
-    entropy_map_eq_of_comp ν (e := (Equiv.prodAssoc δ γ α).symm)
-      (Equiv.prodAssoc δ γ α).symm.injective (fun _ _ ↦ rfl)
-  have eCB : entropy (ν.map fun ω ↦ ((D ω, C ω), B ω)) =
-      entropy (ν.map fun ω ↦ (D ω, (C ω, B ω))) :=
-    entropy_map_eq_of_comp ν (e := (Equiv.prodAssoc δ γ β).symm)
-      (Equiv.prodAssoc δ γ β).symm.injective (fun _ _ ↦ rfl)
-  have eCAB : entropy (ν.map fun ω ↦ ((D ω, C ω), A ω, B ω)) =
-      entropy (ν.map fun ω ↦ (D ω, (C ω, A ω, B ω))) :=
-    entropy_map_eq_of_comp ν (e := (Equiv.prodAssoc δ γ (α × β)).symm)
-      (Equiv.prodAssoc δ γ (α × β)).symm.injective (fun _ _ ↦ rfl)
-  rw [condMutualInfo_map, eCA, eCB, eCAB, hC, hCA, hCB, hCAB]
-  simp only [condMutualInfo_map, mul_sub, mul_add, Finset.sum_sub_distrib, Finset.sum_add_distrib]
-  ring
+  rw [condMutualInfo_map, entropy_map_pair_assoc ν D C A, entropy_map_pair_assoc ν D C B,
+    entropy_map_pair_assoc ν D C (fun ω ↦ (A ω, B ω)), hC, hCA, hCB, hCAB]
+  sum_ring [condMutualInfo_map]
 
 /-- Conditional mutual information equals expected conditional KL divergence in bits:
 `I(A; B | C) = E_{(C, B)} [ D_2(dist(A | C, B) ‖ dist(A | C)) ]`. -/
@@ -401,15 +381,8 @@ theorem condMutualInfo_eq_expected_klDivBits [Fintype γ] [Fintype β] [Finite �
   let Q : PMF α := condLaw ν C A c
   have hdisint : μ.bind (fun b ↦ (P b).map (·, b)) = νc.map (fun ω ↦ (A ω, B ω)) := by
     ext ⟨a, b⟩
-    have hbind : (μ.bind fun b' ↦ (P b').map (·, b')) (a, b) = μ b * P b a := by
-      rw [PMF.bind_apply, tsum_eq_single b]
-      · rw [PMF.map_apply, tsum_eq_single a]
-        · simp
-        · intro a' ha'; simp [ha'.symm]
-      · intro b' hb'
-        have h0 : ((P b').map (·, b')) (a, b) = 0 := by
-          simp [PMF.map_apply, hb'.symm]
-        simp [h0]
+    have hbind : (μ.bind fun b' ↦ (P b').map (·, b')) (a, b) = μ b * P b a :=
+      bind_map_apply_eq_of_unique μ rfl fun _ _ _ _ h => ⟨(Prod.mk.inj h).2, (Prod.mk.inj h).1⟩
     have hmul : (ν.map C) c * (μ.bind (fun b' ↦ (P b').map (·, b'))) (a, b) =
         (ν.map C) c * (νc.map (fun ω ↦ (A ω, B ω))) (a, b) := by
       rw [hbind, ← mul_assoc, marginal_mul_condLaw, marginal_mul_condLaw,
@@ -475,8 +448,7 @@ theorem expected_tvd_le_sqrt_condMutualInfo [Fintype γ] [Fintype β] [Fintype �
   have hkl : ∑ cb : γ × β, (pCB cb).toReal *
       ((klDivBits (condLaw ν (fun ω ↦ (C ω, B ω)) A cb) (condLaw ν C A cb.1)).toReal / 2) =
       condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) / 2 := by
-    rw [condMutualInfo_eq_expected_klDivBits ν C A B, Finset.sum_div]
-    refine Finset.sum_congr rfl fun cb _ ↦ by ring
+    sum_ring [condMutualInfo_eq_expected_klDivBits ν C A B]
   rw [hkl] at hcs
   exact Real.le_sqrt_of_sq_le hcs
 
@@ -512,14 +484,8 @@ theorem tvd_chain_rule :
             dist (condLaw μ (tuplePrefix i) (fun x ↦ x i) p)
                  (condLaw ν (tuplePrefix i) (fun x ↦ x i) p)
   | 0, X, _, μ, ν => by
-    have : Subsingleton ((i : Fin 0) → X i) := ⟨fun a b ↦ funext fun i ↦ Fin.elim0 i⟩
-    have hμν : μ = ν := by
-      ext x
-      have h1 := μ.tsum_coe
-      have h2 := ν.tsum_coe
-      rw [tsum_fintype, Fintype.sum_subsingleton _ x] at h1 h2
-      exact h1.trans h2.symm
-    simp [hμν]
+    have : Subsingleton ((i : Fin 0) → X i) := ⟨fun _ _ ↦ funext fun i ↦ Fin.elim0 i⟩
+    simp [eq_of_subsingleton μ ν]
   | n + 1, X, _, μ, ν => by
     let splitEquiv : ((i : Fin (n + 1)) → X i) ≃
         (((j : Fin n) → X (Fin.castSucc j)) × X (Fin.last n)) :=
@@ -536,7 +502,8 @@ theorem tvd_chain_rule :
     have hpair := tvd_chain_rule_pair (μ.map splitEquiv) (ν.map splitEquiv)
     have hfst_eq (ρ : PMF ((i : Fin (n + 1)) → X i)) :
         (ρ.map splitEquiv).map Prod.fst = ρ.map (fun x (j : Fin n) ↦ x j.castSucc) := by
-      rw [PMF.map_comp]; rfl
+      rw [PMF.map_comp]
+      rfl
     have hih := tvd_chain_rule (μ.map fun x (j : Fin n) ↦ x j.castSucc)
       (ν.map fun x (j : Fin n) ↦ x j.castSucc)
     rw [hdist]
@@ -546,11 +513,14 @@ theorem tvd_chain_rule :
     · refine Finset.sum_congr rfl fun i _ ↦ ?_
       refine Finset.sum_congr rfl fun p _ ↦ ?_
       have hm1 : (μ.map fun x (j : Fin n) ↦ x j.castSucc).map (tuplePrefix i) =
-          μ.map (tuplePrefix i.castSucc) := by rw [PMF.map_comp]; rfl
+          μ.map (tuplePrefix i.castSucc) := by
+        rw [PMF.map_comp]
+        rfl
       have hcl (ρ : PMF ((k : Fin (n + 1)) → X k)) :
           condLaw (ρ.map fun x (j : Fin n) ↦ x j.castSucc) (tuplePrefix i) (fun x ↦ x i) p =
             condLaw ρ (tuplePrefix i.castSucc) (fun x ↦ x i.castSucc) p := by
-        simp only [condLaw, PMF.map_comp]; rfl
+        simp only [condLaw, PMF.map_comp]
+        rfl
       rw [hm1, hcl μ, hcl ν]
     · have hlast_pref : (fun x : (k : Fin (n + 1)) → X k ↦ fun j : Fin n ↦ x j.castSucc) =
           tuplePrefix (Fin.last n) := rfl
@@ -585,8 +555,7 @@ theorem dist_bind_middle_eq [Fintype α] [Fintype β] [Fintype γ]
   have hrew (mid : α → PMF β) :
       (seed.bind fun a ↦ (mid a).bind fun b ↦ (tail a b).map fun c ↦ (a, b, c)) =
         (L mid).bind K := by
-    simp only [L, K, PMF.bind_bind, PMF.bind_map]
-    rfl
+    simp only [L, K, PMF.bind_bind, PMF.bind_map, Function.comp_def]
   have hle : dist ((L mid₁).bind K) ((L mid₂).bind K) ≤ dist (L mid₁) (L mid₂) :=
     dist_bind_le (L mid₁) (L mid₂) K
   have hproj (mid : α → PMF β) :
@@ -688,7 +657,9 @@ private theorem condMutualInfo_indepUniform_cond {ι ζ : Type*}
       condMutualInfo ((conditionalSnd (ν.map fun ω ↦ (K ω, ω)) k).map fun ω ↦
           (C (K ω) (Z ω), A (K ω) (Z ω), B (K ω) (Z ω))) =
         condMutualInfo (ν.map fun ω ↦ (C k (Z ω), A k (Z ω), B k (Z ω))) := by
-    have hk_supp : k ∈ (ν.map K).support := by rw [hK_unif]; exact mem_support_uniformOfFintype k
+    have hk_supp : k ∈ (ν.map K).support := by
+      rw [hK_unif]
+      exact mem_support_uniformOfFintype k
     have hcond_law : (conditionalSnd (ν.map fun ω ↦ (K ω, ω)) k).map Z = ν.map Z := by
       rw [← condLaw_eq_map_conditionalSnd ν K Z hk_supp, condLaw, indepUniform_swap_pair ν Z K hK,
         conditionalSnd_bind_pair _ _ k (mem_support_uniformOfFintype k)]

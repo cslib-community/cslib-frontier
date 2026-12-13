@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Closure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ArborescenceIndep
 import CslibFrontier.Computability.Circuit.FanIn
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Arborescence 2-SAT frontier bounds for fan-in-two `U₂` circuits
@@ -227,24 +225,17 @@ theorem logb_indepSetCount_u2ClauseGraph_le {p : Program σ n s} (hfan : p.FanIn
   rw [← u2ClauseGraph_eq_fromRel, Nat.card_coe_set_eq] at h
   exact h
 
-private theorem logb_ncard_le_logb_pos {m k : ℕ} (hle : m ≤ k) (hk : 0 < k) :
-    Real.logb 2 (m : ℝ) ≤ Real.logb 2 (k : ℝ) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp only [Nat.cast_zero, Real.logb_zero]
-    have hk1 : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    exact Real.logb_nonneg (by norm_num) hk1
-  · exact Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.mpr hm) (by exact_mod_cast hle)
-
 /-- **Combined `D*(∂)` + Arborescence frontier state bound.** Along any layout `π` of a fan-in-2
-Boolean circuit `c`, for any `D` with `D₀(W_t) ⊆ D ⊆ D*(W_t)` (`W_t = cutWires c (π.initial t)`),
-the base-`2` log of the number of distinct frontier states at step `t` is at most
+Boolean circuit `c`, for any `D` with `D₀(W_t) ⊆ D ⊆ D*(W_t)` (`W_t = cutWires c (π.initial t)`)
+and any nonempty input set `X`, the base-`2` log of the number of distinct frontier states at step
+`t` is at most
 `|W_t| - |D| - (53 / 200) * clauseCappedEdges - (33 / 1000) * |clauseActiveRoots|`. -/
 theorem logb_ncard_frontierValues_le_arborescence {c : Circuit σ n m} (hfan : c.FanInAtMost 2)
     (I : Interpretation σ Bool) (Acc : Fin m → Set Bool) (π : Layout (Compiler.Vertex c)) (t : ℕ)
     {D : Set (Wire n c.size)}
     (hD₀ : c.program.depthOneDetermined (cutWires c (π.initial t)) ⊆ D)
     (hD : D ⊆ c.program.forwardDetermined (cutWires c (π.initial t)))
-    (X : Set (Fin n → Bool)) :
+    {X : Set (Fin n → Bool)} (hX : X.Nonempty) :
     Real.logb 2 (((fun x => (Compiler.network c I Acc).frontierValues π t
         (fun e => c.program.trace I x e.signal.val)) '' X).ncard : ℝ) ≤
       ((cutWires c (π.initial t)).ncard : ℝ) - (D.ncard : ℝ) -
@@ -254,16 +245,12 @@ theorem logb_ncard_frontierValues_le_arborescence {c : Circuit σ n m} (hfan : c
   set W := cutWires c (π.initial t)
   set R := W \ D
   have hindep := ncard_frontierValues_le_indepSetCount c I Acc π t hD X
-  have hpos : 0 < (u2ClauseGraph c.program I R).indepSetCount :=
-    (u2ClauseGraph c.program I R).indepSetCount_pos
-  have hlog := logb_ncard_le_logb_pos hindep hpos
+  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
+    (Nat.cast_pos (α := ℝ).mpr ((ncard_pos (toFinite _)).mpr (hX.image _)))
+    (Nat.cast_le (α := ℝ).mpr hindep)
   have harb := logb_indepSetCount_u2ClauseGraph_le_capped hfan I
     (W := W) (R := R) (fun _ hw => ⟨hw.1, fun hd => hw.2 (hD₀ hd)⟩)
-  have hcard : (R.ncard : ℝ) = (W.ncard : ℝ) - (D.ncard : ℝ) := by
-    have hadd := c.program.ncard_sdiff_add_ncard_of_subset_forwardDetermined hD
-    have hcast : (R.ncard : ℝ) + (D.ncard : ℝ) = (W.ncard : ℝ) := by exact_mod_cast hadd
-    linarith
-  linarith
+  cast_linarith [c.program.ncard_sdiff_add_ncard_of_subset_forwardDetermined hD]
 
 /-- Exponential (`2 ^ ·`) companion to `logb_ncard_frontierValues_le_arborescence`. -/
 theorem ncard_frontierValues_le_rpow_arborescence {c : Circuit σ n m} (hfan : c.FanInAtMost 2)
@@ -286,13 +273,14 @@ theorem ncard_frontierValues_le_rpow_arborescence {c : Circuit σ n m} (hfan : c
   · rw [← Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1)
       (Nat.cast_pos.mpr hpos)]
     exact Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (logb_ncard_frontierValues_le_arborescence hfan I Acc π t hD₀ hD X)
+      (logb_ncard_frontierValues_le_arborescence hfan I Acc π t hD₀ hD
+        (image_nonempty.mp (nonempty_of_ncard_ne_zero hpos.ne')))
 
 /-- Specialization of `logb_ncard_frontierValues_le_arborescence` to
 `D = c.program.depthOneDetermined (cutWires c (π.initial t))`. -/
 theorem logb_ncard_frontierValues_le_arborescence_depthOne {c : Circuit σ n m}
     (hfan : c.FanInAtMost 2) (I : Interpretation σ Bool) (Acc : Fin m → Set Bool)
-    (π : Layout (Compiler.Vertex c)) (t : ℕ) (X : Set (Fin n → Bool)) :
+    (π : Layout (Compiler.Vertex c)) (t : ℕ) {X : Set (Fin n → Bool)} (hX : X.Nonempty) :
     Real.logb 2 (((fun x => (Compiler.network c I Acc).frontierValues π t
         (fun e => c.program.trace I x e.signal.val)) '' X).ncard : ℝ) ≤
       ((cutWires c (π.initial t)).ncard : ℝ) -
@@ -304,7 +292,7 @@ theorem logb_ncard_frontierValues_le_arborescence_depthOne {c : Circuit σ n m}
           (cutWires c (π.initial t) \
             c.program.depthOneDetermined (cutWires c (π.initial t)))).ncard : ℝ) :=
   logb_ncard_frontierValues_le_arborescence hfan I Acc π t Subset.rfl
-    (c.program.depthOneDetermined_subset_forwardDetermined _) X
+    (c.program.depthOneDetermined_subset_forwardDetermined _) hX
 
 /-! ### Amortized `1 / 4`-per-clause `D₀`-free bound -/
 
@@ -450,26 +438,20 @@ theorem twoCappedClauseEdges_le_add_four_mul {p : Program σ n s} (hfan : p.FanI
   omega
 
 /-- **`D₀`-free amortized `1 / 4`-per-clause frontier state bound.** Along any layout `π` of a
-fan-in-at-most-2 Boolean circuit `c`, each wire in `D₀` touches at most `4` two-capped clauses (`2`
-in + `2` out), so `53 / 200 ≥ 1 / 4` amortizes `D₀` completely:
+fan-in-at-most-2 Boolean circuit `c` and any nonempty input set `X`, each wire in `D₀` touches at
+most `4` two-capped clauses (`2` in + `2` out), so `53 / 200 ≥ 1 / 4` amortizes `D₀` completely:
 `Real.logb 2 |States_t| ≤ |cutWires| - (1 / 4) * twoCappedClauseEdges`. -/
 theorem logb_ncard_frontierValues_le_quarter_sub {c : Circuit σ n m} (hfan : c.FanInAtMost 2)
     (I : Interpretation σ Bool) (Acc : Fin m → Set Bool) (π : Layout (Compiler.Vertex c)) (t : ℕ)
-    (X : Set (Fin n → Bool)) :
+    {X : Set (Fin n → Bool)} (hX : X.Nonempty) :
     Real.logb 2 (((fun x => (Compiler.network c I Acc).frontierValues π t
         (fun e => c.program.trace I x e.signal.val)) '' X).ncard : ℝ) ≤
       ((cutWires c (π.initial t)).ncard : ℝ) -
         (1 / 4 : ℝ) * (twoCappedClauseEdges c.program I (cutWires c (π.initial t)) : ℝ) := by
   set W := cutWires c (π.initial t)
   set D₀ := c.program.depthOneDetermined W
-  have harb := logb_ncard_frontierValues_le_arborescence_depthOne hfan I Acc π t X
-  have hamort : (twoCappedClauseEdges c.program I W : ℝ) ≤
-      (clauseCappedEdges c.program I (W \ D₀) : ℝ) + 4 * (D₀.ncard : ℝ) := by
-    exact_mod_cast twoCappedClauseEdges_le_add_four_mul hfan I W
-  have hcap_nn : (0 : ℝ) ≤ (clauseCappedEdges c.program I (W \ D₀) : ℝ) := Nat.cast_nonneg _
-  have hroot_nn : (0 : ℝ) ≤ ((clauseActiveRoots c.program I (W \ D₀)).ncard : ℝ) :=
-    Nat.cast_nonneg _
-  linarith
+  have harb := logb_ncard_frontierValues_le_arborescence_depthOne hfan I Acc π t hX
+  cast_linarith [twoCappedClauseEdges_le_add_four_mul hfan I W]
 
 end OutForest
 

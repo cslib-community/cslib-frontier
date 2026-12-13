@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Errors
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Normed
 
@@ -1083,10 +1084,8 @@ theorem countQueries_certificate_derandomized_le (γ : ℕ) (hγ : 0 < γ) :
       positivity
     linarith
   refine ⟨fun c hc S' hS' => ⟨h3 c hc S' hS', ?_⟩, fun κ hκ hK => ?_⟩
-  · refine (List.single_le_sum (by simp) _ (List.mem_map_of_mem hS')).trans
-      ((List.single_le_sum (fun x hx => by
-        obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx
-        exact List.sum_nonneg (by simp)) _ (List.mem_map_of_mem hc)).trans hsum)
+  · exact (List.single_le_sum_map (fun _ _ => Nat.cast_nonneg _) hS').trans <|
+      (List.single_le_sum_map (fun _ _ => List.sum_map_nonneg fun _ _ => by simp) hc).trans hsum
   · have hmsfK : ((calls cfg o (Instance.root X ends S)).map fun c =>
         ((msfInputs cfg o c).map fun S' => ((msfSub c.ends S').countQueries o : ℝ)).sum).sum ≤
         κ * ((calls cfg o (Instance.root X ends S)).map fun c =>

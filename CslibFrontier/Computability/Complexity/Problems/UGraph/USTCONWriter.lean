@@ -84,14 +84,14 @@ private theorem bounded3 {a₀ a₁ a₂ : ℕ} (h₀ : a₀ ≤ B) (h₁ : a₁
 /-- Writing the entry `(r, c)` of the matrix. -/
 private theorem reachesOut_entry {r c : ℕ} (hb : ∀ z ∈ [G.n, r, c], z ≤ B) :
     (ustconWriter numV within position endpoint).ReachesOut G.encode
-      ((ustconWriter numV within position endpoint).Active B) (16, [G.n, r, c])
-      (15, [G.n, r, c]) [entryOf within position endpoint G r c] := by
+      ((ustconWriter numV within position endpoint).Active B) ⟨16, [G.n, r, c]⟩
+      ⟨15, [G.n, r, c]⟩ [entryOf within position endpoint G r c] := by
   have hemit (b : Bool) (l : ℕ)
       (hl : (ustconWriter numV within position endpoint).instr l =
         if b then emit true 15 else emit false 15) :
       (ustconWriter numV within position endpoint).ReachesOut G.encode
-        ((ustconWriter numV within position endpoint).Active B) (l, [G.n, r, c])
-        (15, [G.n, r, c]) [b] := by
+        ((ustconWriter numV within position endpoint).Active B) ⟨l, [G.n, r, c]⟩
+        ⟨15, [G.n, r, c]⟩ [b] := by
     cases b <;> exact ReachesOut.emit hl hb (.refl _)
   refine ReachesOut.lt rfl hb ?_
   rw [eval_const]
@@ -117,37 +117,16 @@ private theorem reachesOut_entry {r c : ℕ} (hb : ∀ z ∈ [G.n, r, c], z ≤ 
 private theorem reachesOut_rows {N : ℕ} (hN : ∀ r c, numV.eval [G.n, r, c] = N) (hnB : G.n ≤ B)
     (hB : N ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     ∃ regs, (ustconWriter numV within position endpoint).ReachesOut G.encode
-      ((ustconWriter numV within position endpoint).Active B) (10, [G.n, i₀, 0]) (21, regs)
+      ((ustconWriter numV within position endpoint).Active B) ⟨10, [G.n, i₀, 0]⟩ ⟨21, regs⟩
       ((List.range N).flatMap fun r =>
         (List.range N).map (entryOf within position endpoint G r)) ∧ ∀ x ∈ regs, x ≤ B := by
-  have hreg {r c : ℕ} (hr : r ≤ N) (hc : c ≤ N) := bounded3 hnB (hr.trans hB) (hc.trans hB)
-  have hcode₁ : (ustconWriter numV within position endpoint).CodeAt 10 (forCode 10 1 numV 13 21) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  have hcode₂ : (ustconWriter numV within position endpoint).CodeAt 13 (forCode 13 2 numV 16 12) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := G.encode)
-    (N := N) (o := fun r => (List.range N).map (entryOf within position endpoint G r))
-    hcode₁ (fun r regs => ∃ x, regs = [G.n, r, x] ∧ r ≤ N ∧ x ≤ N) hB
-    (by
-      rintro r _ ⟨x, rfl, hr, hx⟩
-      exact ⟨rfl, hN r x, by simp, hreg hr hx⟩)
-    (by
-      rintro r hr _ ⟨x, rfl, -, hx⟩
-      obtain ⟨_, hreach, rfl, -⟩ := reachesOut_forCode (w := G.encode)
-        (N := N) (o := fun c => [entryOf within position endpoint G r c]) hcode₂
-        (fun c regs => regs = [G.n, r, c] ∧ c ≤ N) hB
-        (by
-          rintro c _ ⟨rfl, hc⟩
-          exact ⟨rfl, hN r c, by simp, hreg hr.le hc⟩)
-        (by
-          rintro c hc _ ⟨rfl, -⟩
-          exact ⟨_, reachesOut_entry G (hreg hr.le hc.le), rfl, hreg hr.le hc.le,
-            by simp, by omega⟩)
-        [G.n, r, x] (hreg hr.le hx) ⟨by simp, Nat.zero_le _⟩
-      rw [← List.map_eq_flatMap] at hreach
-      exact ⟨_, hreach, rfl, hreg hr.le le_rfl, N, by simp, by omega, le_rfl⟩)
-    [G.n, i₀, 0] (bounded3 hnB hi₀ (Nat.zero_le _)) ⟨0, by simp, Nat.zero_le _, Nat.zero_le _⟩
-  exact ⟨_, hreach, hreg le_rfl hx⟩
+  simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
+    (fun r c => [G.n, r, c]) (fun r c => [entryOf within position endpoint G r c])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) hN
+    (fun hr hc => bounded3 hnB (hr.trans hB) (hc.trans hB))
+    (fun r hr c hc => reachesOut_entry G (bounded3 hnB (hr.le.trans hB) (hc.le.trans hB)))
+    (bounded3 hnB hi₀ (Nat.zero_le _))
 
 /-- **Instances whose entries are input bits or arithmetic are computed in logarithmic space.**
 Let `F` map undirected graphs to instances of undirected connectivity with source `0` and target
@@ -188,20 +167,12 @@ theorem computableInLogSpace_of_entryExprs {F : UGraphInstance → USTCONInstanc
   -- the unary header `1^N` of the output
   have hcode : (ustconWriter numV within position endpoint).CodeAt 2 (forCode 2 1 numV 5 6) :=
     codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨_, hones, rfl, -⟩ := reachesOut_forCode (w := G.encode) (N := (F G).n)
-    (o := fun _ => [true]) hcode (fun u regs => regs = [G.n, u, 0] ∧ u ≤ (F G).n) hB
-    (by
-      rintro u _ ⟨rfl, hu⟩
-      exact ⟨rfl, hN G u 0, by simp, hreg hu⟩)
-    (by
-      rintro u hu _ ⟨rfl, -⟩
-      exact ⟨_, ReachesOut.emit rfl (hreg hu.le) (.refl _), rfl, hreg hu.le, by simp, by omega⟩)
-    [G.n, 0, 0] (hreg (Nat.zero_le _)) ⟨by simp, Nat.zero_le _⟩
-  rw [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] at hones
+  have hones := reachesOut_forCode_emit (w := G.encode) (N := (F G).n) (bit := true)
+    (fun u => [G.n, u, 0]) hcode rfl (fun _ => rfl) (fun _ _ => rfl)
+    (fun u => hN G u 0) (fun hu => hreg hu) (hreg (Nat.zero_le _))
   obtain ⟨regs, hrows, hregs⟩ := reachesOut_rows G (hN G) hn hB (i₀ := (F G).n) hB
   have hr := hreg le_rfl
-  refine ⟨(21, regs), _, [], hcount.trans (hones.trans
+  refine ⟨⟨21, regs⟩, _, [], hcount.trans (hones.trans
     (.emit rfl hr (.emit rfl hr (.emit rfl hr (.emit rfl hr hrows))))), rfl, ?_, hregs⟩
   rw [encUSTCON, Function.Embedding.coeFn_mk, USTCONInstance.encode,
     USTCONInstance.toSTCONInstance, STCONInstance.encode,

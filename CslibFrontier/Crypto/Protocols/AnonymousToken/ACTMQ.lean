@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 public import CslibFrontier.Crypto.Protocols.UOV.Attacks
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
@@ -17,6 +20,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.Dedup
 
 /-!
@@ -86,8 +91,9 @@ game nor a security reduction.
   binding block `G : Opening → Tail` (meaningful when fed an explicit reduction).
 * `anyInvalidReply`, `invalidReplyExperiment`: explicit event that an issuer oracle reply fails
   verification during an extracted run.
-* `clawReduction`, `gCollisionReduction`: explicit reductions from `AnonymousToken.ExtractedForger`
-  to `clawExperiment` and `gCollisionExperiment`.
+* `clawReduction`, `stepValidClaim`, `clawExecutionOfExtracted`, `gCollisionReduction`: explicit
+  reductions (and deterministic execution transform) from `AnonymousToken.ExtractedForger` to
+  `clawExperiment` and `gCollisionExperiment`.
 * `actCom`, `actTag`, `actEmbed`: affine-homomorphic VOLE-ACT-MQ commitment and tag encoders
   matching `UOV.structuredTarget`.
 * `NoteInRange`, `requestInRange`, `rangeBoundedAdversary`, `actMQConservationExperiment`:
@@ -128,6 +134,9 @@ game nor a security reduction.
   `clawExperiment` with probability `1` for homogeneous quadratic verifiers when `F 0 = 0` and
   `G 0 = 0` (`UOV.verify_scale_of_quadratic` / `UOV.verify_scale_option_of_quadratic`), and fails
   identically (`PMF.pure false`) when `G 0 ≠ 0`.
+* `validStatement_issue_to_conservation`, `validStatement_spend_to_conservation`: every accepted
+  `Unlinkability.validStatement` issuance or spend witness (with an in-range refund) yields a
+  `Conservation.Request` satisfying `Conservation.acceptLocal` and `ACTMQ.requestInRange`.
 
 ## References
 
@@ -236,7 +245,7 @@ end
 -/
 
 /-- Pure transcript transition filtering verified log entries with pairwise distinct `J`-targets. -/
-private def stepValidClaim [DecidableEq Target]
+@[expose] def stepValidClaim [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (pk : PK) (acc : List (ClawClaim M R Sig)) (entry : Payload Message R × Sig) :
     List (ClawClaim M R Sig) :=
@@ -373,16 +382,13 @@ theorem invalidReplyExperiment_eq_zero_of_correct
     {S : Signature.Scheme PK SK Target Sig} (hS : S.Correct)
     (target : Message → R → Target) (B : ExtractedForger PK Message R Sig) :
     Experiment.succProbability (invalidReplyExperiment S target B) = 0 := by
-  have hfalse : ProbComp.eval (invalidReplyExperiment S target B) = PMF.pure false := by
-    simp only [invalidReplyExperiment, ProbComp.eval_map]
-    apply PMF.map_eq_pure_iff.mpr
-    intro run hrun
-    simp only [runExtracted, ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hrun
-    obtain ⟨keys, hkeys, res, hres, rfl⟩ := hrun
-    simp only [anyInvalidReply, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
-    exact ProbOracleComp.forall_mem_runLog (fun p σ hσ => hS keys hkeys _ σ hσ) (B keys.1) hres
-  simp [Experiment.succProbability, Game.succProbability, hfalse]
+  rw [Experiment.succProbability, Game.succProbability_eq_zero_iff]
+  simp only [invalidReplyExperiment, ProbComp.eval_map]
+  apply PMF.map_eq_pure_iff.mpr
+  intro run hrun
+  supp_cases hrun [runExtracted] with ⟨keys, hkeys, res, hres, rfl⟩
+  simp only [anyInvalidReply, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
+  exact ProbOracleComp.forall_mem_runLog (fun p σ hσ => hS keys hkeys _ σ hσ) (B keys.1) hres
 
 /-- `rangeBoundedAdversary` preserves any `q`-query bound from the underlying adversary `A`. -/
 theorem rangeBoundedAdversary_queryBound {Nullifier Context Opening Commitment : Type}
@@ -403,26 +409,10 @@ theorem clawReduction_queryBound [DecidableEq Target]
     (B : ExtractedForger PK Message R Sig) (pk : PK) {q : ℕ}
     (hB : (B pk).IsQueryBounded q) :
     (clawReduction S J embed B pk).IsQueryBounded q := by
-  have hbody :
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (clawReductionHandler S J embed pk))
-        (B pk)).run []).IsQueryBounded q := by
-    refine OracleComp.IsCostBounded.run_interpret (fun r acc => ?_) hB []
-    rcases r with k | payload
-    · simpa [OracleComp.sumHandler, StateT.run, StateT.lift] using
-        (ProbOracleComp.IsQueryBounded.sample
-          (spec := fun _ : M × R => Sig) (ProbComp.unifFin k)).bind
-          fun a => OracleComp.IsCostBounded.pure (a, acc) 0
-    · simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, clawReductionHandler]
-      exact (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M × R => Sig)
-        (embed payload.message, payload.opening)).bind fun sig =>
-          OracleComp.IsCostBounded.pure (sig, stepValidClaim S J embed pk acc (payload, sig)) 0
-  rw [clawReduction, ← Nat.add_zero q]
-  refine hbody.bind fun res => ?_
-  dsimp only
-  split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+  unfold clawReduction
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun payload acc => ?_) hB []).bind_zero_right
+    fun res => by dsimp only; split_ifs <;> exact .pure _ 0
+  exact (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M × R => Sig) _).bind_pure
 
 /-- `Credit.target` instantiated with `actCom` and `actTag` equals `UOV.structuredTarget` at
 `actEmbed`. -/
@@ -517,7 +507,7 @@ theorem structuredTarget_collision {Message' : Type} [AddCommGroup Message]
 /-! ### Reduction proofs and extracted VOLE-ACT-MQ credit conservation -/
 
 /-- Transform an `ExtractedForger` execution into the corresponding `clawReduction` execution. -/
-private def clawExecutionOfExtracted [DecidableEq Target]
+@[expose] def clawExecutionOfExtracted [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (run : Execution PK Message R Sig) : ClawExecution PK M R Sig :=
   let logged := run.log.foldl (stepValidClaim S J embed run.publicKey) []
@@ -530,7 +520,10 @@ private def clawExecutionOfExtracted [DecidableEq Target]
       []
   ⟨run.publicKey, claims, run.log.map fun (p, sig) => ((embed p.message, p.opening), sig)⟩
 
-private theorem eval_runClaw_clawReduction_eq [DecidableEq Target]
+/-- Running `clawReduction S J embed B` inside `runClaw S J` has the exact `PMF` law of mapping
+`clawExecutionOfExtracted S J embed` over `runExtracted S target B` whenever
+`target m r = J (embed m) r`. -/
+theorem eval_runClaw_clawReduction_eq [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (target : Message → R → Target) (htarget : ∀ m r, target m r = J (embed m) r)
     (B : ExtractedForger PK Message R Sig) :
@@ -743,11 +736,6 @@ theorem extractedExperiment_succProbability_le_claw_add_binding_add_invalid
     bindingReduction, invalidReplyExperiment, ProbComp.eval_map,
     eval_runClaw_clawReduction_eq S J embed target htarget, PMF.map_comp, Function.comp_def,
     Game.succProbability]
-  rw [← ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ← ENNReal.toNNReal_add (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-      (PMF.apply_ne_top _ _)]
-  apply ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr
-    ⟨ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩, PMF.apply_ne_top _ _⟩)
   let μ := ProbComp.eval (runExtracted S target B)
   have hsplit1 :
       (μ.map (extractedAccept S target)) true ≤
@@ -767,7 +755,8 @@ theorem extractedExperiment_succProbability_le_claw_add_binding_add_invalid
             (checkBindingWitness target)) true +
           (μ.map (anyInvalidReply S target)) true :=
     Cslib.Probability.PMF.map_true_le_add μ fun _ _ h => Bool.or_eq_true_iff.mp h
-  exact (hsplit1.trans (add_le_add le_rfl hsplit2)).trans_eq (add_assoc _ _ _).symm
+  ennreal_to_nnreal using
+    (hsplit1.trans (add_le_add le_rfl hsplit2)).trans_eq (add_assoc _ _ _).symm
 
 /-- When every supported execution of `B` keeps its output message and all logged messages in
 `{m | P m}`, and `embed` is `Set.InjOn` on `{m | P m}`, target binding collisions against
@@ -892,9 +881,7 @@ private theorem actMQConservationExperiment_zero_eq_pure_false
     Conservation.runExtractedConservation, ProbComp.eval_map]
   apply Probability.PMF.map_eq_pure_iff.mpr
   intro run hrun
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, res, hres, rfl⟩ := hrun
+  supp_cases hrun with ⟨keys, _, res, hres, rfl⟩
   have hnil : res.2 = [] := by
     dsimp only [rangeBoundedAdversary] at hres
     rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
@@ -903,9 +890,8 @@ private theorem actMQConservationExperiment_zero_eq_pure_false
       res.1 res.2 hres
     intro req log rfl a log' hstep
     have hfalse : requestInRange 0 req = false := by cases req <;> simp [requestInRange]
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-    exact hstep.2
+    supp_cases hstep [hfalse, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
+    rfl
   simp [Conservation.extractedConservationAccept, hnil, Conservation.spentDebit,
     Conservation.spendsIn, Conservation.spends]
 
@@ -924,13 +910,11 @@ private theorem noteForger_rangeBoundedAdversary_support
       (Conservation.noteForger com tag S (rangeBoundedAdversary bound A)))).support) :
     NoteInRange bound run.output.payload.message ∧
       ∀ entry ∈ run.log, NoteInRange bound entry.1.message := by
-  simp only [runExtracted, Conservation.noteForger, rangeBoundedAdversary, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, result, hres, rfl⟩ := hrun
-  simp only [ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_pure,
-    StateT.run_bind, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-  obtain ⟨⟨⟨_, accepted⟩, outerLog⟩, hcomp, rfl⟩ := hres
+  supp_cases hrun [runExtracted, Conservation.noteForger, rangeBoundedAdversary] with
+    ⟨keys, _, result, hres, rfl⟩
+  supp_cases hres [ProbOracleComp.runLog, ProbOracleComp.runState_bind,
+    ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure] with
+    ⟨⟨⟨_, accepted⟩, outerLog⟩, hcomp, rfl⟩
   have hhandler :
       (fun req => OracleComp.interpret
         (OracleComp.sumHandler
@@ -945,8 +929,7 @@ private theorem noteForger_rangeBoundedAdversary_support
     · rw [OracleComp.interpret_pure]; rfl
   rw [ProbOracleComp.interpret_simulate, hhandler, ProbOracleComp.eval_runState,
     ProbOracleComp.runWith_run_interpret] at hcomp
-  simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hcomp
-  rcases hcomp with ⟨⟨_, accepted', outerLog'⟩, hcomp', ⟨-, rfl⟩, rfl⟩
+  supp_cases hcomp with ⟨⟨_, accepted', outerLog'⟩, hcomp', ⟨_, rfl⟩, rfl⟩
   have hinv :
       (∀ r ∈ accepted', requestInRange bound r = true) ∧
         ∀ e ∈ outerLog', NoteInRange bound e.1.message := by
@@ -957,17 +940,13 @@ private theorem noteForger_rangeBoundedAdversary_support
           ∀ e ∈ st.2, NoteInRange bound e.1.message)
       (fun req st ⟨hacc, hlog⟩ a st' hstep => ?_)
       (A keys.1) ([], []) ⟨by simp, by simp⟩ _ _ hcomp'
-    obtain ⟨⟨⟨a', acc'⟩, log'⟩, hinner, hwrap⟩ := (PMF.mem_support_map_iff _ _ _).mp hstep
-    dsimp only at hwrap
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hwrap
+    supp_cases hstep with ⟨⟨⟨a', acc'⟩, log'⟩, hinner, _, rfl⟩
     simp only [boundedNoteForgerHandler, StateT.run] at hinner
     by_cases hrange : requestInRange bound req = true
     · simp only [hrange, ↓reduceIte, Conservation.noteForgerHandler] at hinner
       split_ifs at hinner
-      · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_pure, ProbComp.eval_map, PMF.mem_support_bind_iff,
-          PMF.mem_support_map_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hinner
-        obtain ⟨⟨_, midLog⟩, ⟨σ, -, rfl, rfl⟩, ⟨-, rfl⟩, rfl⟩ := hinner
+      · supp_cases hinner [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          ProbOracleComp.runWith_pure] with ⟨⟨_, midLog⟩, ⟨σ, _, rfl, rfl⟩, ⟨_, rfl⟩, rfl⟩
         refine ⟨fun r hr_mem => ?_, fun e he_mem => ?_⟩
         · rcases List.mem_append.mp hr_mem with hr_mem | hr_mem
           · exact hacc r hr_mem
@@ -980,12 +959,9 @@ private theorem noteForger_rangeBoundedAdversary_support
             | spend sr =>
               simp only [requestInRange, decide_eq_true_eq] at hrange
               exact ⟨hrange.2.2.1, hrange.2.2.2.1⟩
-      · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hinner
-        obtain ⟨⟨-, rfl⟩, rfl⟩ := hinner
+      · supp_cases hinner [ProbOracleComp.runWith_pure]
         exact ⟨hacc, hlog⟩
-    · simp only [hrange, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hinner
-      obtain ⟨⟨-, rfl⟩, rfl⟩ := hinner
+    · supp_cases hinner [hrange, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
       exact ⟨hacc, hlog⟩
   refine ⟨?_, hinv.2⟩
   cases hfn : Conservation.findNoteForgery accepted' with
@@ -1206,11 +1182,9 @@ theorem clawExperiment_clawReduction_gCollisionForger_eq_pure_false
   intro run' hrun'
   rw [eval_runClaw_clawReduction_eq S (UOV.structuredTarget F G) id (UOV.structuredTarget F G)
     (fun _ _ => rfl)] at hrun'
-  obtain ⟨run, hrun, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hrun'
-  simp only [runExtracted, gCollisionForger, ProbOracleComp.runLog_query_bind_pure,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, _, ⟨σ, -, rfl⟩, rfl⟩ := hrun
+  supp_cases hrun' with ⟨run, hrun, rfl⟩
+  supp_cases hrun [runExtracted, gCollisionForger, ProbOracleComp.runLog_query_bind_pure] with
+    ⟨keys, _, _, ⟨σ, _, rfl⟩, rfl⟩
   dsimp only [clawAccept, clawExecutionOfExtracted, id_eq]
   rw [Bool.and_eq_false_iff, decide_eq_false_iff_not]
   left
@@ -1282,9 +1256,8 @@ theorem clawExperiment_zeroOpeningClawAttack_succProbability_eq_one {K : Type} [
     Experiment.succProbability
         (clawExperiment S (UOV.structuredTarget F G)
           (zeroOpeningClawAttack scaleSig scalars μ)) = 1 := by
-  have hev := clawExperiment_zeroOpeningClawAttack_eq_pure_true S F G hF scaleSig scalars hlen
-    hnodup μ hμ hverify
-  simp [Experiment.succProbability, Game.succProbability, hev]
+  exact Game.succProbability_eq_one_iff.mpr
+    (clawExperiment_zeroOpeningClawAttack_eq_pure_true _ _ _ hF _ _ hlen hnodup _ hμ hverify)
 
 /-- Composed zero-opening scaling attack (`Sig = X`): when `S` is a correct homogeneous quadratic
 scheme and both `F 0 = 0` and `G 0 = 0`, `zeroOpeningClawAttack` breaks `clawExperiment` with
@@ -1356,10 +1329,8 @@ private theorem clawExperiment_zeroOpeningClawAttack_eq_false_of_exists
   simp only [clawExperiment, ProbComp.eval_map]
   apply Probability.PMF.map_eq_pure_iff.mpr
   intro run hrun
-  simp only [runClaw, zeroOpeningClawAttack, ProbOracleComp.runLog_query_bind_pure,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, hkeys, _, ⟨sig, hsig, rfl⟩, rfl⟩ := hrun
+  supp_cases hrun [runClaw, zeroOpeningClawAttack, ProbOracleComp.runLog_query_bind_pure] with
+    ⟨keys, hkeys, _, ⟨sig, hsig, rfl⟩, rfl⟩
   dsimp only [clawAccept]
   rw [Bool.and_eq_false_iff, List.all_map]
   exact Or.inr (Bool.eq_false_iff.mpr fun h =>
@@ -1428,5 +1399,64 @@ theorem clawExperiment_zeroOpeningClawAttack_eq_false_of_tail_ne_zero
 end StructuralAttacks
 
 end
+
+section ValidStatementBridge
+
+/-- Every accepted `Unlinkability.validStatement` issuance witness yields a
+`Conservation.IssueRequest` satisfying both `Conservation.acceptLocal` (for any verification key
+`pk`) and `ACTMQ.requestInRange`. -/
+theorem validStatement_issue_to_conservation
+    {CommitKey PK C Context Nullifier O Sig Target SK : Type} [DecidableEq C]
+    (Com : Unlinkability.OpeningCommitment CommitKey
+      (Unlinkability.CommitMsg Nullifier Context) C O)
+    (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
+    (ck : CommitKey) (pk : PK) (st : Unlinkability.IssueStmt C Context)
+    (w : Unlinkability.IssueWit Nullifier O)
+    (h : Unlinkability.validStatement Com tag S bound ck (.issue st) (.issue w) = true) :
+    Conservation.acceptLocal (fun nf ctx bal r => Com.eval ck ⟨nf, ctx, bal⟩ r) tag S pk
+        (.issue ⟨st.ctx, st.t, st.c, w.nf, w.r⟩) = true ∧
+      requestInRange (Sig := Sig) bound
+        (.issue ⟨st.ctx, st.t, st.c, w.nf, w.r⟩) = true := by
+  simp only [Unlinkability.validStatement, decide_eq_true_eq] at h
+  obtain ⟨hpos, hlt, hcom⟩ := h
+  refine ⟨?_, ?_⟩
+  · simp only [Conservation.acceptLocal, hcom, decide_true]
+  · simp only [requestInRange, decide_eq_true_eq]
+    exact ⟨hlt, by omega⟩
+
+/-- Every accepted `Unlinkability.validStatement` spend witness (paired with an in-range issuer
+refund `refund < bound`) yields a `Conservation.SpendRequest` satisfying both
+`Conservation.acceptLocal` and `ACTMQ.requestInRange`. -/
+theorem validStatement_spend_to_conservation
+    {CommitKey PK C Context Nullifier O Sig Target SK : Type} [DecidableEq C]
+    (Com : Unlinkability.OpeningCommitment CommitKey
+      (Unlinkability.CommitMsg Nullifier Context) C O)
+    (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)
+    (ck : CommitKey) (st : Unlinkability.SpendStmt PK C Context Nullifier)
+    (w : Unlinkability.SpendWit O Sig Nullifier) (refund : ℕ)
+    (h : Unlinkability.validStatement Com tag S bound ck (.spend st) (.spend w) = true)
+    (href : refund < bound) :
+    Conservation.acceptLocal (fun nf ctx bal r => Com.eval ck ⟨nf, ctx, bal⟩ r) tag S st.pk
+        (.spend
+          { ctx := st.ctx, nullifier := st.nf, debit := st.d, refund := refund,
+            changeCommitment := st.cPrime, oldCredit := w.t, oldOpening := w.r, oldRefund := w.x,
+            signature := w.s, newNullifier := w.nfPrime, newCredit := w.tPrime,
+            newOpening := w.rPrime }) = true ∧
+      requestInRange bound
+        (.spend
+          { ctx := st.ctx, nullifier := st.nf, debit := st.d, refund := refund,
+            changeCommitment := st.cPrime, oldCredit := w.t, oldOpening := w.r, oldRefund := w.x,
+            signature := w.s, newNullifier := w.nfPrime, newCredit := w.tPrime,
+            newOpening := w.rPrime }) = true := by
+  simp only [Unlinkability.validStatement, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hsig, hnew, hle, ht', hwt, hwx, hwt', hd⟩ := h
+  refine ⟨?_, ?_⟩
+  · simp only [Conservation.acceptLocal, Conservation.SpendRequest.inputNote, Credit.target,
+      hsig, hnew, decide_true, Bool.true_and, decide_eq_true_eq]
+    omega
+  · simp only [requestInRange, decide_eq_true_eq]
+    exact ⟨hwt, hwx, hwt', href, hd⟩
+
+end ValidStatementBridge
 
 end Cslib.Crypto.AnonymousToken.ACTMQ

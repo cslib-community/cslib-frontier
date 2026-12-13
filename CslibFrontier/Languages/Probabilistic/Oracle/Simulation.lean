@@ -40,6 +40,7 @@ from the first by `Cslib.ProbOracleComp.runWith_eq_run_interpret`.
   calls, followed by the external oracle, is one stateful handler on the joint state.
 * `Cslib.ProbOracleComp.runWith_readOnly`, `Cslib.ProbOracleComp.runWith_invariant`,
   `Cslib.ProbOracleComp.runWith_simulation_of_invariant`,
+  `Cslib.ProbOracleComp.runWith_map_fst_simulation_of_invariant`,
   `Cslib.ProbOracleComp.runWith_simulation`, `Cslib.ProbOracleComp.runWith_map_state_of_invariant`,
   `Cslib.ProbOracleComp.runWith_map_fst_of_invariant`,
   `Cslib.ProbOracleComp.runWith_map_state`, `Cslib.ProbOracleComp.runWith_map_response_state`,
@@ -163,6 +164,23 @@ theorem runWith_simulation_of_invariant
         program s hs
     _ = _ := congrArg (PMF.bind (relate s)) (funext fun state =>
       (runWith_eq_run_interpret oracle' program state).symm)
+
+/-- Output-marginal corollary of `runWith_simulation_of_invariant`. -/
+theorem runWith_map_fst_simulation_of_invariant
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (oracle' : (q : Query) → StateT State' PMF (spec q))
+    (relate : State → PMF State') (invariant : State → Prop)
+    (preserve : ∀ q s, invariant s → ∀ a s', (a, s') ∈ (oracle q s).support → invariant s')
+    (step : ∀ q s, invariant s →
+      (oracle q s).bind (fun (a, s') => (relate s').map (a, ·)) =
+        (relate s).bind (oracle' q))
+    (program : ProbOracleComp spec α) (s : State) (hs : invariant s) :
+    (runWith oracle program s).map Prod.fst =
+      (relate s).bind fun s' => (runWith oracle' program s').map Prod.fst := by
+  have h := congrArg (·.map Prod.fst)
+    (runWith_simulation_of_invariant oracle oracle' relate invariant preserve step program s hs)
+  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] at h
+  exact h
 
 /-- A local probabilistic state simulation extends to clients with fresh private samples. -/
 theorem run_interpret_simulation (oracle : (q : Query) → StateT State PMF (spec q))

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.OfFinite
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
 
 /-!
 # Canonical planarization after finite serialization
@@ -35,14 +34,12 @@ namespace Cslib.Complexity.NCL.Planar
 
 open Diagram
 
-private theorem loopFree_ofFinite {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m))
+/-- Finite serialization preserves loop-freedom from the enumerated vertex list. -/
+theorem loopFree_ofFinite {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m))
     (hl : ConstraintGraph.LoopFree (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i)) :
-    (AndOrGraph.ofFinite G).graph.LoopFree := by
-  apply AndOrGraph.ofFinite_loopFree
-  rw [listGraph_eq] at hl
-  intro i
-  simpa only [Function.comp_apply, Equiv.apply_symm_apply] using
-    hl ((Cslib.Complexity.NCL.Planar.vertexEquiv G).symm i)
+    (AndOrGraph.ofFinite G).graph.LoopFree :=
+  AndOrGraph.ofFinite_loopFree G fun i => by
+    simpa [List.get_ofFn] using hl (i.cast List.length_ofFn.symm)
 
 private theorem planeDiagram_congr {m : ℕ} {vs ws : List (Vertex (Fin m))} (he : vs = ws)
     (hv : ConstraintGraph.WellFormed (fun i : Fin vs.length => vs.get i))
@@ -93,10 +90,11 @@ theorem planarize_bits_ofFinite {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m)
     (hl : ConstraintGraph.LoopFree (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i))
     (s : Fin m → Bool) :
     (planarizeDiagram (AndOrGraph.ofFinite G) h).bits
-      ((planarizeDiagramSimulation (AndOrGraph.ofFinite G) h (by exact loopFree_ofFinite G hl)).enc
+      ((planarizeDiagramSimulation (AndOrGraph.ofFinite G) h (loopFree_ofFinite G hl)).enc
         ((AndOrGraph.ofFinite G).config (List.ofFn s))) =
       (Embedding.planeDiagram (List.ofFn G) hw).bits
         ((Embedding.planeSimulation (List.ofFn G) ha hw hl).enc s) := by
+  rw [planarizeDiagramSimulation_enc]
   let ha₀ := ofFn_andOr (AndOrGraph.ofFinite G).graph h.2.1
   let hw₀ := ofFn_wellFormed (AndOrGraph.ofFinite G).graph h.2.2
   let hl₀ := ofFn_loopFree (AndOrGraph.ofFinite G).graph (loopFree_ofFinite G hl)

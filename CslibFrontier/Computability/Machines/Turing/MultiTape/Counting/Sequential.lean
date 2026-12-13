@@ -158,4 +158,36 @@ theorem haltsWithin_runList_seq_ofDeterministic (machine : MultiTapeTM k Symbol 
   · rw [← List.flatMap_singleton' (l := (first.runList t cfg.tapes).map
           (fun c => (finish c).withState none)), List.flatMap_map]
 
+/-- A deterministic continuation preserves a list of indexed first-phase occurrences up to
+permutation, including repeated endpoints. -/
+theorem haltsWithin_runList_perm_seq_ofDeterministic {α : Type*}
+    (machine : MultiTapeTM k Symbol State₁) (cfg : Config k Symbol State₀ Empty input)
+    {t u : ℕ} (hnon : first.Nonblocking) (hfirst : first.HaltsWithin t cfg.tapes)
+    {indices : List α} {entry : α → Cfg k Symbol State₀ input}
+    (hperm : (first.runList t cfg.tapes).Perm (indices.map entry))
+    (finish : α → Cfg k Symbol Unit input)
+    (hfinish : ∀ a ∈ indices,
+      machine.runFrom ((entry a).withState (some machine.q₀)) u = (finish a).withState none) :
+    let next := ofDeterministic machine
+    let start := (Sequential.left next cfg).tapes
+    HaltsWithin (first.seq next) (t + u) start ∧
+      (runList (first.seq next) (t + u) start).Perm
+        (indices.map fun a => (finish a).withState none) := by
+  let post (c : Cfg k Symbol State₀ input) : Cfg k Symbol Unit input :=
+    (machine.runFrom (c.withState (some machine.q₀)) u).withState none
+  have hs := haltsWithin_runList_seq_ofDeterministic machine cfg hnon hfirst post (fun c hc => by
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hc)
+    dsimp only [post]
+    rw [hfinish a ha]
+    rfl)
+  refine ⟨hs.1, ?_⟩
+  rw [hs.2]
+  refine (hperm.map _).trans (List.Perm.of_eq ?_)
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro a ha
+  change (post (entry a)).withState none = (finish a).withState none
+  dsimp only [post]
+  rw [hfinish a ha]
+  rfl
 end Turing.MultiTapeCTM

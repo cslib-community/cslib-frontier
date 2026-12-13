@@ -200,4 +200,47 @@ theorem iterate_card_pow_eq_lfp [Fintype M]
   simpa only [Fintype.card_fun, Fintype.card_fin, stepHom, OrderHom.coe_mk, Set.bot_eq_empty] using
     (stepHom body hpos ρ v).iterate_card_bot_eq_lfp
 
+/-- Any operator interpretation on `LFP.shape` that agrees with `OrderHom.lfp` on every monotone
+body assigns the same truth value as `LFP.interpretation` to every well-formed `FO(LFP)` formula. -/
+theorem realize_eq_of_agrees_lfp (I : Operator.Interpretation shape M)
+    (hI : ∀ {k : ℕ} (F : Set (Fin k → M) →o Set (Fin k → M)) (xs : Fin k → M),
+      I k (fun _ δ ys => ys ∈ F (δ .here)) xs ↔ xs ∈ F.lfp) :
+    ∀ {Γ : List ℕ} {α : Type w} (φ : RawFormula L Γ α),
+      φ.wellFormed policy = true → ∀ (ρ : Operator.RelEnv Γ M) (v : α → M),
+        φ.Realize interpretation ρ v ↔ φ.Realize I ρ v
+  | _, _, .ofFO _, _, _, _ => Iff.rfl
+  | _, _, .rel _ _, _, _, _ => Iff.rfl
+  | _, _, .neg φ, hwf, ρ, v => not_congr (realize_eq_of_agrees_lfp I hI φ hwf ρ v)
+  | _, _, .conj φ₁ φ₂, hwf, ρ, v => by
+    have ⟨h₁, h₂⟩ : φ₁.wellFormed policy = true ∧ φ₂.wellFormed policy = true := by
+      simpa only [Operator.Formula.wellFormed, Bool.and_eq_true] using hwf
+    exact and_congr (realize_eq_of_agrees_lfp I hI φ₁ h₁ ρ v)
+      (realize_eq_of_agrees_lfp I hI φ₂ h₂ ρ v)
+  | _, _, .ex φ, hwf, ρ, v =>
+    exists_congr fun x => realize_eq_of_agrees_lfp I hI φ hwf ρ (Option.elim · x v)
+  | _, _, .op k body args, hwf, ρ, v => by
+    have hop : Operator.Formula.op k body args = lfp (body 0) args := by
+      unfold lfp; congr 1 with i : 1; rw [Subsingleton.elim i 0]
+    rw [hop] at hwf ⊢
+    obtain ⟨hbody, hpos⟩ := (wellFormed_lfp (body 0) args).mp hwf
+    rw [realize_lfp (body 0) hpos args ρ v]
+    have hfun : (fun (_ : Fin 1) (δ : Operator.RelEnv [k] M) (ys : Fin k → M) =>
+          (body 0).Realize I (δ.append ρ) (Sum.elim v ys)) =
+        (fun (_ : Fin 1) (δ : Operator.RelEnv [k] M) (ys : Fin k → M) =>
+          ys ∈ stepHom (body 0) hpos ρ v (δ .here)) := by
+      funext _ δ ys
+      have hδ : δ.append ρ = ScopedEnv.cons (D := fun n => Set (Fin n → M)) (δ .here) ρ := by
+        ext m r
+        cases r with
+        | here => rfl
+        | there r => rfl
+      rw [hδ]
+      simp only [stepHom, OrderHom.coe_mk, step, Set.mem_ofPred_eq]
+      exact propext (realize_eq_of_agrees_lfp I hI (body 0) hbody
+        (ScopedEnv.cons (D := fun n => Set (Fin n → M)) (δ .here) ρ) (Sum.elim v ys)).symm
+    change _ ↔ I k (fun (_ : Fin 1) (δ : Operator.RelEnv [k] M) (ys : Fin k → M) =>
+      (body 0).Realize I (δ.append ρ) (Sum.elim v ys)) _
+    rw [hfun]
+    exact (hI (stepHom (body 0) hpos ρ v) _).symm
+
 end Cslib.Logic.FO.LFP

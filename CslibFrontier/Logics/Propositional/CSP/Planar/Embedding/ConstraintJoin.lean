@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Actual incidence transport for joining two constraint centers
@@ -30,11 +32,9 @@ variable {Rel Other V W : Type} [DecidableEq V] [DecidableEq W]
 
 private theorem update_add (v a b c : ℕ) :
     Function.update id (v + b) (v + a) (v + c) = v + Function.update id b a c := by
-  by_cases hc : c = b
-  · subst c
-    simp only [Function.update_self]
-  · rw [Function.update_of_ne (by omega : v + c ≠ v + b), Function.update_of_ne hc]
-    rfl
+  rcases eq_or_ne c b with rfl | hc
+  · update_simp
+  · update_simp
 
 /-- Transport retained edge/end positions after the literal constraint-center merge. -/
 @[expose] noncomputable def constraintJoinDartEquiv {F : CSP Rel V} {T : CSP Other W}
@@ -49,8 +49,8 @@ theorem constraintJoinDartEquiv_vertex_eq_iff {F : CSP Rel V} {T : CSP Other W}
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (d f : Dart (mergeGraph h k)) :
     (constraintJoinDartEquiv e h k d).vertex = (constraintJoinDartEquiv e h k f).vertex ↔
       d.vertex = f.vertex := by
@@ -81,8 +81,8 @@ theorem constraintJoinDartEquiv_vertex_eq_iff {F : CSP Rel V} {T : CSP Other W}
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) : RotationSystem (incidenceGraph T) :=
   (r.mergeVertices h k (by rw [hh, hk]; omega)).transport (constraintJoinDartEquiv e h k)
     (constraintJoinDartEquiv_vertex_eq_iff e a b h k hh hk hv hc)
@@ -102,8 +102,8 @@ theorem numericalGenusZero_constraintJoinRotation {F : CSP Rel V} {T : CSP Other
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) (hr : r.NumericalGenusZero)
     (hd : ¬ RotationCertificate.SameComponent (incidenceGraph F) h.vertex k.vertex) :
     (constraintJoinRotation e a b hab h k hh hk hv hc r).NumericalGenusZero := by
@@ -122,8 +122,8 @@ theorem rotate_constraintJoinRotation {F : CSP Rel V} {T : CSP Other W}
     (h k : Dart (incidenceGraph F))
     (hh : h.vertex = F.numVars + a) (hk : k.vertex = F.numVars + b)
     (hv : ∀ o p, (e o).var = (e p).var ↔ o.var = p.var)
-    (hc : ∀ o p, (e o).1 = (e p).1 ↔
-      Function.update id b a o.1.val = Function.update id b a p.1.val)
+    (hc : ∀ o p, (e o).constraint = (e p).constraint ↔
+      Function.update id b a o.constraint.val = Function.update id b a p.constraint.val)
     (r : RotationSystem (incidenceGraph F)) (d : Dart (incidenceGraph F)) :
     (constraintJoinRotation e a b hab h k hh hk hv hc r).rotate (occurrenceDartEquiv e d) =
       occurrenceDartEquiv e (r.rotate (Equiv.swap h k d)) := by

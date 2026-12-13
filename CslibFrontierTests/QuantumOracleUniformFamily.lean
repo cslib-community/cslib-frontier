@@ -26,7 +26,7 @@ abbrev phaseDescription (n ℓ : ℕ) : OracleCircuitDescription where
   quantumInputWidth := 1
   outputWidth := 2 * n + 1 + ℓ + 1
   instructions := List.replicate (2 * (n + ℓ)) .query ++
-    [.gate (true, true, 2 * n + 1 + ℓ, []), .gate (false, true, 2 * n + 1 + ℓ, [])]
+    [.gate ⟨true, ⟨true, 2 * n + 1 + ℓ, []⟩⟩, .gate ⟨false, ⟨true, 2 * n + 1 + ℓ, []⟩⟩]
 
 private theorem polyTime_phaseDescription : ComputableInPolyTime
     (fun s : OracleInputSize => phaseDescription s.securityParameter s.classicalInputLength)
