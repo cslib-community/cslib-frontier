@@ -63,7 +63,7 @@ and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8
   protocols in `GarbledConversions` prove output correctness, exact garbler privacy (`{0}`), and
   concrete fixed-`k` PRF-bounded evaluator privacy (`{1}`) in `batchOTWorld k (K × Bool)`. No
   asymptotic security parameter, OT-extension instantiation, C-OT bit truncation (§IV-E), PPT
-  simulator certification, or malicious security is formalized.
+  simulator/reduction certification, or malicious security is formalized.
 * **Sign convention and `k`-OT realization in `y2aGarbledProtocol`:** `y2aGarbledProtocol`
   realizes `Y2B` + garbled-`B2A` (`k` OTs via `batchOTWorld k (K × Bool)` inside `MPC.Yao`),
   computing `(-r, x + r)` over `y2aAdderCircuit k` rather than DSZ15 §IV-F's 0-OT wire-key-reuse

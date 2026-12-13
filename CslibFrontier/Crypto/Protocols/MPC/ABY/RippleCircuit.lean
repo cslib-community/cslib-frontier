@@ -61,7 +61,7 @@ Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections IV-C, IV-D, IV-F, pp. 7
   one non-XOR gate per carry-out.
 * **Sign convention & XOR decoding vs. [DemmlerSchneiderZohner2015] §IV-F**: `y2aAdderCircuit k`
   computes `rippleAdd (p₀ + c₁) r` (matching the additive-share sign convention `(-r, x + r)` of
-  `CslibFrontier.Crypto.Protocols.MPC.ABY.GarbledConversions`'s `y2aGarbledFunctionality`, where
+  `CslibFrontier.Crypto.Protocols.MPC.ABY.OTConversions`'s `y2aViaB2AFunctionality`, where
   `(-r) + (x + r) = x` in `ZMod (2 ^ k)`) and includes `k` explicit XOR decoding gates on `(p₀, c₁)`
   so the circuit accepts plain Boolean inputs in `MPC.Yao` rather than reusing `YShare` wire keys
   directly.
