@@ -4616,6 +4616,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevAverage
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Geometry
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SignedCountingPolynomial
 public import CslibFrontier.GameTheory.Mechanism.Ironing
 public import CslibFrontier.Probability.SubspaceRankEntropy
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
@@ -11424,7 +11425,6 @@ public import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
-public import CslibFrontier.Computability.Circuit.Arithmetic.SignedCountingPolynomial
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedCrossover
 public import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 public import CslibFrontier.Computability.Languages.RegularLanguage

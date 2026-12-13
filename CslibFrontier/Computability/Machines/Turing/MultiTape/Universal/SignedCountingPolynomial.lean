@@ -18,6 +18,17 @@ Each pair of variables records one input bit. The coefficient of the monomial ch
 its bits is the signed count of the program encoded at the start of that input, run for
 `n ^ 100` simulated steps. These coordinates commute with reduction to any field.
 
+## Main definitions
+
+* `Turing.MultiTapeTM.Universal.Signed.wordExponent` records the variable for each input bit.
+* `Turing.MultiTapeTM.Universal.Signed.polynomial` weights the monomials by the signed count.
+
+## Main results
+
+* `coeff_polynomial` recovers the signed count at each word.
+* `map_polynomial_eq_sum_word_products` expands the polynomial over any commutative ring.
+* `isSetMultilinear_polynomial` and `isHomogeneous_polynomial` describe its support and degree.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 12,
@@ -94,12 +105,5 @@ theorem isHomogeneous_polynomial (n : ℕ) : (polynomial n).IsHomogeneous n := b
   intro x _
   apply isHomogeneous_monomial
   exact degree_wordExponent x
-
-/-- Changing coefficients to any commutative ring preserves the signed count for each word. -/
-theorem coeff_map_polynomial {R : Type*} [CommRing R] (x : Fin n → Bool) :
-    (MvPolynomial.map (Int.castRingHom R) (polynomial n)).coeff (wordExponent x) =
-      (universalCount (List.ofFn x) : R) := by
-  rw [coeff_map, coeff_polynomial]
-  rfl
 
 end Turing.MultiTapeTM.Universal.Signed
