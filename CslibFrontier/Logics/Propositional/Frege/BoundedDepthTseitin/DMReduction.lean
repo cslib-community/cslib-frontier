@@ -1,14 +1,14 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
+import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthTseitin.Routing
 public import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 public import CslibFrontier.Logics.Propositional.Tseitin
@@ -395,7 +395,7 @@ private theorem dm_derives_and_or_branch {n : ℕ} (P negs : List (CountEdge (2 
   · refine (List.mem_cons.mp hf).elim (fun h => h ▸ DMFormula.depth_or_le fun x hx =>
       (List.mem_cons.mp hx).elim (fun h' => by
         rw [h']
-        simp)
+        simp only [DMFormula.depth_lit, Nat.zero_le])
         (dm_depth_clause_side_le_one P negs rest)) (hdep0 f)
   · simp only [side, PHP.DMFrege.proofSize, List.map_cons, List.sum_cons, List.length_cons,
       DMFormula.subSize_or, DMFormula.subSize_lit] at hsz0 ⊢

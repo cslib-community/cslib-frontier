@@ -505,7 +505,7 @@ theorem exists_polynomiallyBounded_frege_grid3Tseitin :
   exists_polynomiallyBounded_frege_of_grid_ub (fun n => grid3Ends (2 * n + 1)) grid3Charge 3 2 3
     (fun n => card_incidence_grid3Ends_le (2 * n + 1)) parityOn_grid3Charge
     (fun n => by
-      simp [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool, pow_two]
+      simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool, pow_two]
       ring)
     (fun n => by
       simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, Nat.add_sub_cancel, sq]
