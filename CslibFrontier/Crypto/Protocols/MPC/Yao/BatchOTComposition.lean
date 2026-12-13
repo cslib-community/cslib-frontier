@@ -595,10 +595,6 @@ variable {Fn : Type} {G : Scheme Fn} {Desc : Type} {spec₂ : ℕ → Desc → M
   {sc₂ : (n : ℕ) → (d : Desc) → Schedule 2 (spec₂ n d)}
   {Coins₂ : (n : ℕ) → (d : Desc) → Fin 2 → Type}
 
-/-- Garbler coin tuple built from the garbler's bit string `gCoins`. -/
-private def yaoCoinTuple (gCoins : List Bool) : (i : Fin 2) → Coins i :=
-  fun i => Fin.cases (motive := fun i => Coins i) gCoins (fun _ => ()) i
-
 /-- Input tuple rebuilt from decoded `TransferEnvState` bit strings. -/
 private def inputOfState (c : Params G) (st : TransferEnvState) : (i : Fin 2) → Input c i :=
   fun i => Fin.cases (motive := fun i => Input c i)
@@ -620,7 +616,7 @@ noncomputable def oneSidedTransferEnv (G : Scheme Fn) (c : ℕ → Params G)
     let ch ← Z.choose n d
     let gCoins ← BitString.sampleList (G.coins n (c n).fn)
     let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
-    return ⟨transferQueries n (c n) ch.inputs (yaoCoinTuple gCoins),
+    return ⟨transferQueries n (c n) ch.inputs (coinTuple gCoins),
       encTransferEnvState ⟨ch.state, List.ofFn (ch.inputs 0), List.ofFn (ch.inputs 1),
         gCoins, msg.fn, msg.labels, msg.decInfo⟩⟩
   guess n d st r :=
@@ -635,7 +631,7 @@ noncomputable def oneSidedTransferEnv (G : Scheme Fn) (c : ℕ → Params G)
     Z.guess n d s.envState
       (fun i : I =>
         ⟨x i.val,
-          (yaoCoinTuple s.garblerCoins i.val,
+          (coinTuple s.garblerCoins i.val,
             (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I (fun t => (otSub t).coins) i,
               ())),
           (Round.deliverMessage (spec := spec₂ n d) (sender := 0) (receiver := 1) msg i.val,
@@ -656,7 +652,7 @@ noncomputable def transferEnv (G : Scheme Fn) (c : ℕ → Params G)
     let ch ← Z.choose n d
     let gCoins ← BitString.sampleList (G.coins n (c n).fn)
     let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
-    return ⟨transferQueries n (c n) ch.inputs (yaoCoinTuple gCoins),
+    return ⟨transferQueries n (c n) ch.inputs (coinTuple gCoins),
       encTransferEnvState ⟨ch.state, List.ofFn (ch.inputs 0), List.ofFn (ch.inputs 1),
         gCoins, msg.fn, msg.labels, msg.decInfo⟩⟩
   guess n d st r :=
@@ -671,7 +667,7 @@ noncomputable def transferEnv (G : Scheme Fn) (c : ℕ → Params G)
     Z.guess n d s.envState
       (fun i : I =>
         ⟨x i.val,
-          (yaoCoinTuple s.garblerCoins i.val,
+          (coinTuple s.garblerCoins i.val,
             (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I (fun t => (otSub t).coins) i,
               ())),
           (Round.deliverMessage (spec := spec₂ n d) (sender := 0) (receiver := 1) msg i.val,
@@ -753,7 +749,7 @@ private theorem isPPT_transferEnv_choose {encFn : Fn ↪ List Bool} {c : ℕ →
         let gCoins ← BitString.sampleList (G.coins n (c n).fn)
         let msg := garblerMessage G n (c n) (p.1 0) gCoins
         return (fun i => (batchOTInputEncoding c).rep n d i
-            (transferQueries n (c n) p.1 (yaoCoinTuple gCoins) i),
+            (transferQueries n (c n) p.1 (coinTuple gCoins) i),
           encTransferEnvState ⟨p.2, List.ofFn (p.1 0), List.ofFn (p.1 1),
             gCoins, msg.fn, msg.labels, msg.decInfo⟩) := by
   let E_arg := encProd (encProd (encProd encUnary encDesc)
@@ -813,14 +809,6 @@ private noncomputable def evalOutputFromGuess {c : ℕ → Params G}
   (G.decode s.msgDecInfo (G.evalGarbled s.msgFn
     (s.msgLabels ++ List.ofFn (x.outputs 1)).flatten)).getD []
 
-private theorem encAll_apply_polyTime {m : ℕ} {X : ℕ → Desc → Fin m → Type}
-    (e : PartyEncoding Desc m X) {γ : Type} {enc : γ ↪ List Bool}
-    {n : γ → ℕ} {d : γ → Desc} {v : (c : γ) → (i : Fin m) → X (n c) (d c) i}
-    (h : ComputableInPolyTime (fun c => e.encAll (n c) (d c) (v c)) enc encBits) (i : Fin m) :
-    ComputableInPolyTime (fun c => e.rep (n c) (d c) i (v c i)) enc (e.enc i) :=
-  (ComputableInPolyTime.dpi_apply e.enc i).comp
-    (h.of_enc_eq (g := fun c j => e.rep (n c) (d c) j (v c j)) (encD := encDPi e.enc) fun _ => rfl)
-
 private theorem evalOutputFromGuess_polyTime {encFn : Fn ↪ List Bool} {c : ℕ → Params G}
     {OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
@@ -836,7 +824,7 @@ private theorem evalOutputFromGuess_polyTime {encFn : Fn ↪ List Bool} {c : ℕ
     (encGuessInput_state_polyTime (I := I) E .id')
   have hot1 : ComputableInPolyTime (fun x : GuessInput (batchOTFamily c OT) I =>
       List.ofFn (x.outputs 1)) (encGuessInput E) (encList encBits) :=
-    encAll_apply_polyTime E.output (encGuessInput_outputs_polyTime (I := I) E .id') 1
+    E.output.encAll_apply_polyTime (encGuessInput_outputs_polyTime (I := I) E .id') 1
   have := heff.decode
   have := heff.evalGarbled
   have := (ComputableInDegree.listAppend encBits).computableInPolyTime
@@ -942,23 +930,22 @@ private theorem isPPT_transferEnv_guess {P : ProtocolFamily 2} {c : ℕ → Para
   refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ rfl)))
   exact congrArg (encDPi fun i : I => E_c.view.enc i) (funext (hv_eq x))
 
-/-- Encoding equality reducing `pullScheduleReceived ∘ pushScheduleReceivedRestrict` on a
-`GuessInput`. -/
+/-- Encoding equality reducing `pullScheduleReceived ∘ pushScheduleReceivedRestrict` for any
+coalition `I` and member `i ∈ I`. -/
 private theorem enc_recvOT_pull_push {c : ℕ → Params G}
-    {OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
-      ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
-      ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ())}
-    {I : Finset (Fin 2)} (recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i)
-    (x : GuessInput (batchOTFamily c OT) I) (i : Fin 2) (hi : i ∈ I) :
-    recvOT.enc i (recvOT.rep x.secParam x.desc i (x.views ⟨i, hi⟩).received) =
-      recvOT.enc i (recvOT.rep x.secParam x.desc i
-        (pullScheduleReceived (Function.Embedding.refl (Fin 2)) (sc₂ x.secParam x.desc) rfl
-          (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I (sc₂ x.secParam x.desc)
-            (fun t => (x.views ⟨t.val, mem_subCoalition.1 t.property⟩).received) ⟨i, hi⟩))) :=
-  congrArg (fun r => recvOT.enc i (recvOT.rep x.secParam x.desc i r))
+    (recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i) (n : ℕ) (d : Desc)
+    (I : Finset (Fin 2))
+    (views : (i : I) → PartyView ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ())
+      (Coins₂ n d) (sc₂ n d) i.val)
+    (i : Fin 2) (hi : i ∈ I) :
+    recvOT.enc i (recvOT.rep n d i
+      (pullScheduleReceived (Function.Embedding.refl (Fin 2)) (sc₂ n d) rfl
+        (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I (sc₂ n d)
+          (fun t => (views ⟨t.val, mem_subCoalition.1 t.property⟩).received) ⟨i, hi⟩))) =
+      recvOT.enc i (recvOT.rep n d i (views ⟨i, hi⟩).received) :=
+  congrArg (fun r => recvOT.enc i (recvOT.rep n d i r))
     (pullScheduleReceived_pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I
-      (sc₂ x.secParam x.desc)
-      (fun t => (x.views ⟨t.val, mem_subCoalition.1 t.property⟩).received) (s := i) hi).symm
+      (sc₂ n d) (fun t => (views ⟨t.val, mem_subCoalition.1 t.property⟩).received) (s := i) hi)
 
 /-- Shared garbler base-view builder for `isPPT_oneSidedTransferEnv` and `isPPT_transferEnv`. -/
 private noncomputable def garblerViewBaseFromGuess {c : ℕ → Params G}
@@ -1077,13 +1064,13 @@ theorem isPPT_oneSidedTransferEnv {encFn : Fn ↪ List Bool} {c : ℕ → Params
           composedOneSidedGarblerViewWords c coinsOT recvOT x.secParam x.desc _
         simp only [garblerViewBaseFromGuess, composedOneSidedGarblerViewWords,
           Schedule.Received.split_append]
-        exact congrArg _ (enc_recvOT_pull_push recvOT x 0 h0))
+        exact congrArg _ (enc_recvOT_pull_push recvOT x.secParam x.desc I x.views 0 h0).symm)
       (fun x h1 => by
         change evaluatorViewFromGuess coinsOT recvOT h1 x =
           composedOneSidedEvaluatorViewWords c coinsOT recvOT x.secParam x.desc _
         simp only [evaluatorViewFromGuess, composedOneSidedEvaluatorViewWords,
           Schedule.Received.split_append]
-        exact congrArg _ (enc_recvOT_pull_push recvOT x 1 h1))
+        exact congrArg _ (enc_recvOT_pull_push recvOT x.secParam x.desc I x.views 1 h1).symm)
 
 /-- **Uniform strict-PPT certificate for `transferEnv`**: holds for **every** coalition
 `I : Finset (Fin 2)` whenever `G.IsEfficient encFn`, `c` is polynomial time, and `Z` is PPT for
@@ -1130,28 +1117,15 @@ theorem isPPT_transferEnv {encFn : Fn ↪ List Bool} {c : ℕ → Params G}
         simp only [garblerViewBaseFromGuess, composedGarblerViewWords,
           Schedule.Received.split_append]
         exact congrArg (fun r => ComposedGarblerView.mk _ _ _ r _)
-          (enc_recvOT_pull_push recvOT x 0 h0))
+          (enc_recvOT_pull_push recvOT x.secParam x.desc I x.views 0 h0).symm)
       (fun x h1 => by
         change evaluatorViewFromGuess coinsOT recvOT h1 x =
           composedEvaluatorViewWords c coinsOT recvOT x.secParam x.desc _
         simp only [evaluatorViewFromGuess, composedEvaluatorViewWords,
           Schedule.Received.split_append]
-        exact congrArg _ (enc_recvOT_pull_push recvOT x 1 h1))
+        exact congrArg _ (enc_recvOT_pull_push recvOT x.secParam x.desc I x.views 1 h1).symm)
 
 /-! ### Exact both-world equalities linking transfer environments to `PlainComposition` -/
-
-private theorem eval_pi_yaoSampleCoins (n : ℕ) (c : Params G) :
-    ProbComp.eval (OracleComp.pi (oneSidedProtocol G n c).sampleCoins) =
-      (BitString.uniformList (G.coins n c.fn)).map yaoCoinTuple := by
-  have h1 : ProbComp.eval ((oneSidedProtocol G n c).sampleCoins (Fin.succ 0)) =
-      PMF.pure (show Coins (Fin.succ 0) from ()) := rfl
-  simp only [OracleComp.pi_succ, OracleComp.pi_zero, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, h1]
-  erw [PMF.pure_bind]
-  simp only [PMF.pure_map]
-  erw [BitString.eval_sampleList]
-  refine congrArg (PMF.map · _) (funext fun g => funext fun i => ?_)
-  fin_cases i <;> rfl
 
 private theorem inputOfState_ofFn (c : Params G) (envSt gCoins fn dec : List Bool)
     (labels : List (List Bool)) (x : (i : Fin 2) → Input c i) :
@@ -1173,7 +1147,7 @@ private theorem eval_batchOTGame_transferEnv_core (c : ℕ → Params G)
       let p ← chooseZ d
       let gCoins ← BitString.sampleList (G.coins n (c n).fn)
       let msg := garblerMessage G n (c n) (p.1 0) gCoins
-      return ⟨transferQueries n (c n) p.1 (yaoCoinTuple gCoins),
+      return ⟨transferQueries n (c n) p.1 (coinTuple gCoins),
         encTransferEnvState ⟨p.2, List.ofFn (p.1 0), List.ofFn (p.1 1),
           gCoins, msg.fn, msg.labels, msg.decInfo⟩⟩)
     (dist : (d : Desc) → ((i : Fin 2) → Input (c n) i) → ((i : Fin 2) → Coins i) → List Bool →
@@ -1189,7 +1163,7 @@ private theorem eval_batchOTGame_transferEnv_core (c : ℕ → Params G)
           (garblerMessage G n (c n) (x 0) gCoins).fn,
           (garblerMessage G n (c n) (x 0) gCoins).labels,
           (garblerMessage G n (c n) (x 0) gCoins).decInfo⟩) otRes =
-        dist d x (yaoCoinTuple gCoins) st
+        dist d x (coinTuple gCoins) st
           (fun s => otRes.1 ⟨s.val, mem_subCoalition.1 s.property⟩, otRes.2)) :
     (if b then (batchOTFamily c OT).realGame W₂ setup I E n
      else (batchOTFamily c OT).idealGame
@@ -1202,23 +1176,23 @@ private theorem eval_batchOTGame_transferEnv_core (c : ℕ → Params G)
               (subCoalition (Function.Embedding.refl (Fin 2)) I)
               ((subCoalition_refl I).symm ▸ S_OT n d) (transferQueries n (c n) p.1 r))).bind
             fun otRes => ProbComp.eval (dist d p.1 r p.2 otRes) := by
-  rw [eval_pi_yaoSampleCoins]
+  rw [eval_pi_sampleCoins G]
   have hcast (d : Desc) (x : (i : Fin 2) → Input (c n) i) (st gCoins : List Bool)
       (h : subCoalition (Function.Embedding.refl (Fin 2)) I = I) :
-      (if b then (OT n d).realJoint (W₂ n d) I (transferQueries n (c n) x (yaoCoinTuple gCoins))
+      (if b then (OT n d).realJoint (W₂ n d) I (transferQueries n (c n) x (coinTuple gCoins))
        else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool)) I
-          (S_OT n d) (transferQueries n (c n) x (yaoCoinTuple gCoins)))).bind
+          (S_OT n d) (transferQueries n (c n) x (coinTuple gCoins)))).bind
         (fun otRes => ProbComp.eval (E.guess n d
           (encTransferEnvState ⟨st, List.ofFn (x 0), List.ofFn (x 1), gCoins,
             (garblerMessage G n (c n) (x 0) gCoins).fn,
             (garblerMessage G n (c n) (x 0) gCoins).labels,
             (garblerMessage G n (c n) (x 0) gCoins).decInfo⟩) otRes)) =
       (if b then (OT n d).realJoint (W₂ n d) (subCoalition (Function.Embedding.refl (Fin 2)) I)
-          (transferQueries n (c n) x (yaoCoinTuple gCoins))
+          (transferQueries n (c n) x (coinTuple gCoins))
        else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool))
           (subCoalition (Function.Embedding.refl (Fin 2)) I)
-          (h.symm ▸ S_OT n d) (transferQueries n (c n) x (yaoCoinTuple gCoins)))).bind
-        (fun otRes => ProbComp.eval (dist d x (yaoCoinTuple gCoins) st otRes)) := by
+          (h.symm ▸ S_OT n d) (transferQueries n (c n) x (coinTuple gCoins)))).bind
+        (fun otRes => ProbComp.eval (dist d x (coinTuple gCoins) st otRes)) := by
     have hstep : ∀ (J : Finset (Fin 2)) (hJ : J = I)
         (dist' : ((s : J) → PartyView ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ())
             (Coins₂ n d) (sc₂ n d) s.val) ×
@@ -1228,21 +1202,21 @@ private theorem eval_batchOTGame_transferEnv_core (c : ℕ → Params G)
             (garblerMessage G n (c n) (x 0) gCoins).labels,
             (garblerMessage G n (c n) (x 0) gCoins).decInfo⟩) otRes =
           dist' (fun s => otRes.1 ⟨s.val, hJ ▸ s.property⟩, otRes.2)) →
-        (if b then (OT n d).realJoint (W₂ n d) I (transferQueries n (c n) x (yaoCoinTuple gCoins))
+        (if b then (OT n d).realJoint (W₂ n d) I (transferQueries n (c n) x (coinTuple gCoins))
          else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool)) I
-            (S_OT n d) (transferQueries n (c n) x (yaoCoinTuple gCoins)))).bind
+            (S_OT n d) (transferQueries n (c n) x (coinTuple gCoins)))).bind
           (fun otRes => ProbComp.eval (E.guess n d
             (encTransferEnvState ⟨st, List.ofFn (x 0), List.ofFn (x 1), gCoins,
               (garblerMessage G n (c n) (x 0) gCoins).fn,
               (garblerMessage G n (c n) (x 0) gCoins).labels,
               (garblerMessage G n (c n) (x 0) gCoins).decInfo⟩) otRes)) =
-        (if b then (OT n d).realJoint (W₂ n d) J (transferQueries n (c n) x (yaoCoinTuple gCoins))
+        (if b then (OT n d).realJoint (W₂ n d) J (transferQueries n (c n) x (coinTuple gCoins))
          else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool)) J
-            (hJ.symm ▸ S_OT n d) (transferQueries n (c n) x (yaoCoinTuple gCoins)))).bind
+            (hJ.symm ▸ S_OT n d) (transferQueries n (c n) x (coinTuple gCoins)))).bind
           (fun otRes => ProbComp.eval (dist' otRes)) := by
       rintro J rfl dist' hd
       exact congrArg (PMF.bind _) (funext fun otRes => congrArg ProbComp.eval (hd otRes))
-    exact hstep _ h (dist d x (yaoCoinTuple gCoins) st) (hguess d x st gCoins)
+    exact hstep _ h (dist d x (coinTuple gCoins) st) (hguess d x st gCoins)
   cases b <;>
     simp only [Bool.false_eq_true, ↓reduceIte, ProtocolFamily.realGame, ProtocolFamily.idealGame,
       hchoose, BitString.eval_sampleList, pmf_norm] <;>
@@ -1697,23 +1671,6 @@ private theorem isPPT_composedGarblerSim_of_pair {P : ProtocolFamily 2} {encFn :
   rw [heval x]
   simp only [pmf_norm, ← PMF.bind_pure_comp]
 
-/-- Encoding equality reducing `pullScheduleReceived ∘ pushScheduleReceivedRestrict` for the
-garbler simulator at `{0}`. -/
-private theorem enc_recvOT_pull_push_sim {c : ℕ → Params G}
-    (recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i) (n : ℕ) (d : Desc)
-    (otV : (i : ({0} : Finset (Fin 2))) →
-      PartyView ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d) (sc₂ n d)
-        i.val) :
-    recvOT.enc 0 (recvOT.rep n d 0 (pullScheduleReceived (Function.Embedding.refl (Fin 2))
-      (sc₂ n d) rfl (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) {0} (sc₂ n d)
-        (fun s => (otV ⟨s.val, mem_subCoalition.1 s.property⟩).received)
-        ⟨0, Finset.mem_singleton_self 0⟩))) =
-      recvOT.enc 0 (recvOT.rep n d 0 (otV ⟨0, Finset.mem_singleton_self 0⟩).received) :=
-  congrArg (fun r => recvOT.enc 0 (recvOT.rep n d 0 r))
-    (pullScheduleReceived_pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) {0}
-      (sc₂ n d) (fun s => (otV ⟨s.val, mem_subCoalition.1 s.property⟩).received) (s := 0)
-      (Finset.mem_singleton_self 0))
-
 private theorem simInput_garblerInput_polyTime {P : ProtocolFamily 2} (E_c : P.Encoding) :
     ComputableInPolyTime
       (fun p : SimInput P {0} => E_c.input.rep p.secParam p.desc 0
@@ -1757,7 +1714,7 @@ private theorem isPPT_composedOneSidedGarblerSim {encFn : Fn ↪ List Bool} {c :
   change composedOneSidedGarblerViewWords c coinsOT recvOT n d _ = _
   simp only [composedOneSidedGarblerViewWords, Schedule.Received.split_append]
   congr 1
-  exact enc_recvOT_pull_push_sim recvOT n d otV
+  exact enc_recvOT_pull_push recvOT n d {0} otV 0 (Finset.mem_singleton_self 0)
 
 private theorem isPPT_composedGarblerSim {encFn : Fn ↪ List Bool} {c : ℕ → Params G}
     {OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
@@ -1806,7 +1763,7 @@ private theorem isPPT_composedGarblerSim {encFn : Fn ↪ List Bool} {c : ℕ →
   change composedGarblerViewWords c coinsOT recvOT n d _ = _
   simp only [composedGarblerViewWords, Schedule.Received.split_append]
   congr 1
-  exact enc_recvOT_pull_push_sim recvOT n d otV
+  exact enc_recvOT_pull_push recvOT n d {0} otV 0 (Finset.mem_singleton_self 0)
 
 private theorem composed_garbler_advantage_eq {c : ℕ → Params G}
     {OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
