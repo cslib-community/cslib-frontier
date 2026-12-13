@@ -155,15 +155,6 @@ private theorem quadForm_cfc_re {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f :
   simpa only [RCLike.re_to_complex, Complex.normSq_eq_norm_sq, mul_comm] using
     hA.re_star_dotProduct_cfc_mulVec f v
 
-/-- Quadratic continuous functional calculus identity for Hermitian matrices:
-`cfc (fun x ↦ a + b * x + c * x ^ 2) A = a • 1 + b • A + c • (A * A)`. -/
-theorem cfc_quad_eq {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (a b c : ℝ) :
-    cfc (fun x : ℝ ↦ a + b * x + c * x ^ 2) A = a • (1 : Matrix ι ι ℂ) + b • A + c • (A * A) := by
-  rw [cfc_add A (fun x : ℝ ↦ a + b * x) (fun x : ℝ ↦ c * x ^ 2)
-      (continuousOn_spectrum_matrix A _) (continuousOn_spectrum_matrix A _),
-    hA.cfc_affine a b, cfc_const_mul c (fun x : ℝ ↦ x ^ 2) A (continuousOn_spectrum_matrix A _),
-    cfc_pow_id (R := ℝ) A 2 hA.isSelfAdjoint, sq]
-
 /-- `matExp A` is positive definite for any Hermitian `A`. -/
 theorem posDef_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : (matExp A).PosDef :=
   hA.posDef_cfc_iff.mpr fun _ ↦ Real.exp_pos _
@@ -401,12 +392,7 @@ theorem posDef_inv_anti {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
     refine (cfc_congr fun x hx ↦ ?_).trans (cfc_one ℝ B (ha := hB.isHermitian.isSelfAdjoint))
     obtain ⟨i, rfl⟩ := hB.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
     exact inv_mul_cancel₀ (Real.sqrt_pos.mpr (hB.eigenvalues_pos i)).ne'
-  have hBph_inv : Bph * Bmh = 1 := by
-    rw [← cfc_mul Real.sqrt _ B (continuousOn_spectrum_matrix B _)
-      (continuousOn_spectrum_matrix B _)]
-    refine (cfc_congr fun x hx ↦ ?_).trans (cfc_one ℝ B (ha := hB.isHermitian.isSelfAdjoint))
-    obtain ⟨i, rfl⟩ := hB.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
-    exact mul_inv_cancel₀ (Real.sqrt_pos.mpr (hB.eigenvalues_pos i)).ne'
+  have hBph_inv : Bph * Bmh = 1 := mul_eq_one_comm.mp hBmh_inv
   have hB_eq : B = Bph * Bph := by
     rw [← cfc_mul Real.sqrt Real.sqrt B (continuousOn_spectrum_matrix B _)
       (continuousOn_spectrum_matrix B _)]
@@ -415,7 +401,7 @@ theorem posDef_inv_anti {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
     exact (Real.mul_self_sqrt (hB.eigenvalues_pos i).le).symm
   have hBB : Bmh * B * Bmh = 1 := by
     calc Bmh * B * Bmh = (Bmh * Bph) * (Bph * Bmh) := by
-          rw [hB_eq]; simp only [Matrix.mul_assoc]
+          simp only [hB_eq, Matrix.mul_assoc]
       _ = 1 := by rw [hBmh_inv, hBph_inv, Matrix.mul_one]
   set M := Bmh * A * Bmh
   have hM_pd : M.PosDef := by
@@ -446,7 +432,7 @@ theorem posDef_inv_anti {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
   have hBinv : Bmh * Bmh = B⁻¹ := by
     refine (Matrix.inv_eq_right_inv ?_).symm
     calc B * (Bmh * Bmh) = Bph * (Bph * Bmh) * Bmh := by
-          rw [hB_eq]; simp only [Matrix.mul_assoc]
+          simp only [hB_eq, Matrix.mul_assoc]
       _ = 1 := by rw [hBph_inv, Matrix.mul_one, hBph_inv]
   rw [show A⁻¹ - B⁻¹ = Bmhᴴ * (M⁻¹ - 1) * Bmh by
     rw [hBmh_h.eq, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hAinv, hBinv]]
@@ -477,10 +463,10 @@ private theorem quadForm_resolvent_eq {X : Matrix ι ι ℂ} (hX : X.PosDef) (v 
 private theorem continuousOn_inv_add_sub_inv_add {a R : ℝ} (ha : 0 < a) (hR : 0 ≤ R) :
     ContinuousOn (fun t : ℝ ↦ (t + 1)⁻¹ - (t + a)⁻¹) (Set.uIcc 0 R) := by
   rw [Set.uIcc_of_le hR]
-  exact ((continuous_id.add continuous_const).continuousOn.inv₀ fun t ht ↦ by
-    dsimp only [Pi.add_apply, id_eq]; linarith [ht.1]).sub
-    ((continuous_id.add continuous_const).continuousOn.inv₀ fun t ht ↦ by
-      dsimp only [Pi.add_apply, id_eq]; linarith [ht.1])
+  exact ((continuous_id.add continuous_const).continuousOn.inv₀ fun t (ht : t ∈ Set.Icc 0 R) ↦
+    (add_pos_of_nonneg_of_pos ht.1 zero_lt_one).ne').sub
+    ((continuous_id.add continuous_const).continuousOn.inv₀ fun t (ht : t ∈ Set.Icc 0 R) ↦
+      (add_pos_of_nonneg_of_pos ht.1 ha).ne')
 
 private theorem intervalIntegral_inv_add_sub_inv_add {a R : ℝ} (ha : 0 < a) (hR : 0 ≤ R) :
     ∫ t in (0 : ℝ)..R, ((t + 1)⁻¹ - (t + a)⁻¹) = Real.log a + Real.log ((R + 1) / (R + a)) := by
@@ -490,10 +476,10 @@ private theorem intervalIntegral_inv_add_sub_inv_add {a R : ℝ} (ha : 0 < a) (h
     rw [Set.uIcc_of_le hR] at ht
     have h1 : HasDerivAt (fun s : ℝ ↦ Real.log (s + 1)) (t + 1)⁻¹ t := by
       simpa only [one_div, id_eq] using ((hasDerivAt_id t).add_const (1 : ℝ)).log
-        (by dsimp only [id_eq]; linarith [ht.1])
+        (add_pos_of_nonneg_of_pos ht.1 zero_lt_one).ne'
     have h2 : HasDerivAt (fun s : ℝ ↦ Real.log (s + a)) (t + a)⁻¹ t := by
       simpa only [one_div, id_eq] using ((hasDerivAt_id t).add_const a).log
-        (by dsimp only [id_eq]; linarith [ht.1])
+        (add_pos_of_nonneg_of_pos ht.1 ha).ne'
     exact h1.sub h2
   rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
       (continuousOn_inv_add_sub_inv_add ha hR).intervalIntegrable,
@@ -576,10 +562,10 @@ theorem matLog_mono {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
           (t • (1 : Matrix ι ι ℂ) + B)⁻¹) *ᵥ v).re := by
       intro t ht
       rw [Set.uIcc_of_le hR] at ht
-      have htA : (t • (1 : Matrix ι ι ℂ) + A).PosDef := by
-        rw [add_comm]; exact hA.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
-      have htB : (t • (1 : Matrix ι ι ℂ) + B).PosDef := by
-        rw [add_comm]; exact hB.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
+      have htA : (t • (1 : Matrix ι ι ℂ) + A).PosDef :=
+        add_comm (t • (1 : Matrix ι ι ℂ)) A ▸ hA.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
+      have htB : (t • (1 : Matrix ι ι ℂ) + B).PosDef :=
+        add_comm (t • (1 : Matrix ι ι ℂ)) B ▸ hB.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
       have htAB : ((t • (1 : Matrix ι ι ℂ) + B) - (t • (1 : Matrix ι ι ℂ) + A)).PosSemidef := by
         simpa [add_sub_add_left_eq_sub] using hAB
       have hanti := (posDef_inv_anti htA htB htAB).re_dotProduct_nonneg v

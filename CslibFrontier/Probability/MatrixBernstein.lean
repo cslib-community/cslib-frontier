@@ -209,6 +209,17 @@ private theorem exp_le_one_add_add_bernstein {x L θ : ℝ} (hL : 0 < L) (hθ : 
       div_le_div_of_nonneg_left (by positivity) hden (by linarith)
     linarith
 
+/-- Quadratic continuous functional calculus identity for Hermitian matrices:
+`cfc (fun x ↦ a + b * x + c * x ^ 2) A = a • 1 + b • A + c • (A * A)`. -/
+private theorem cfc_quad_eq {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (a b c : ℝ) :
+    cfc (fun x : ℝ ↦ a + b * x + c * x ^ 2) A = a • (1 : Matrix ι ι ℂ) + b • A + c • (A * A) := by
+  have hcont (f : ℝ → ℝ) : ContinuousOn f (spectrum ℝ A) := by
+    rw [continuousOn_iff_continuous_domRestrict]
+    fun_prop
+  rw [cfc_add A (fun x : ℝ ↦ a + b * x) (fun x : ℝ ↦ c * x ^ 2) (hcont _) (hcont _),
+    hA.cfc_affine a b, cfc_const_mul c (fun x : ℝ ↦ x ^ 2) A (hcont _),
+    cfc_pow_id (R := ℝ) A 2 hA.isSelfAdjoint, sq]
+
 /-- Zero-variance degenerate case of Matrix Bernstein: if `∑_k E[X_k^2] ⪯ 0`, every supported
 summand vanishes, so the upper tail at any `t > 0` has probability `0`. -/
 private theorem matrix_bernstein_tail_of_var_zero {m : ℕ} {α : Fin m → Type*} [∀ k, Fintype (α k)]
@@ -365,8 +376,7 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
   have hVh : V.IsHermitian := (hV_psd.smul hg_nonneg).isHermitian
   have hstepB : (matExp V - ((1 : Matrix ι ι ℂ) + V)).PosSemidef := by
     have h1V : (1 : Matrix ι ι ℂ) + V = cfc (fun x : ℝ ↦ (1 : ℝ) + x) V := by
-      simpa only [one_smul, one_mul, zero_smul, add_zero, zero_mul] using
-        (cfc_quad_eq hVh 1 1 0).symm
+      simpa only [one_smul, one_mul] using (hVh.cfc_affine 1 1).symm
     rw [matExp_eq_cfc, h1V]
     exact Matrix.le_iff.mp (hVh.cfc_le_cfc_iff.mpr fun i ↦ by
       linarith [Real.add_one_le_exp (hVh.eigenvalues i)])
