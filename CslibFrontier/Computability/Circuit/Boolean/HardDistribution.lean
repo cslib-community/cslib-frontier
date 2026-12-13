@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
-public import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
+import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
 import CslibFrontier.Computability.Circuit.Boolean.Memorize
-public import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
+import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
@@ -23,7 +23,7 @@ import Mathlib.Tactic.Ring
 
 The first two steps of the proof of [ChukhinKulikovMihajlinSmal2026], Lemma 6.3 (printed p. 15;
 PDF p. 16). This is not Lemma 6.3 itself: its final step, rounding the distribution to a set, is
-not formalized here.
+not formalized here (tracked in `#4665`).
 
 * **A hard distribution** (`exists_hardDistribution`). If `D(g) > d + 18 + 3 ⌈log₂ n⌉`, some
   distribution `μ` on `{0, 1}ⁿ` makes every formula of `binaryCost` depth at most `d` predict `g`
@@ -46,7 +46,7 @@ The source states the spread step for the formulas of depth at most `t ≤ d`; h
 to `d` are covered. The source's assumption that the support of `μ` has more than `K` points is not
 needed. If there are at most `K` points, they are all memorized and the accuracy would be one.
 
-Still missing for Lemma 6.3:
+Still missing for Lemma 6.3 (tracked in `#4665`):
 * rounding `ν` to a random set `S` (including `x` with probability `K ν(x)`);
 * Bernstein's inequality for `w_h = Σ_{x ∈ S} (1[h(x) = g(x)] - 2/3)`;
 * the union bound over `depthFunctions n t` with `K = c_K 2^t log₂(4n + 4)`.
@@ -75,7 +75,7 @@ open Formula Cslib.Probability.PMF
 variable {n : ℕ}
 
 /-- The accuracy of a formula and its probability of missing `g` add up to one. -/
-theorem accuracy_add_toOuterMeasure_ne (ν : PMF (BitString n)) (g : BitString n → Bool)
+private theorem accuracy_add_toOuterMeasure_ne (ν : PMF (BitString n)) (g : BitString n → Bool)
     (F : Formula signature n) :
     accuracy ν g F + (ν.toOuterMeasure {x | F.eval interpretation x ≠ g x}).toReal = 1 := by
   rw [toOuterMeasure_apply_toReal, accuracy, ← Finset.sum_add_distrib]
@@ -191,7 +191,7 @@ private theorem exists_heavy (μ : PMF (BitString n)) (K : ℕ) :
 open scoped Classical in
 /-- **Removing the heavy points** ([ChukhinKulikovMihajlinSmal2026], proof of Lemma 6.3, printed
 p. 15; PDF p. 16). Let every formula of `binaryCost` depth at most `d` have accuracy below `9/16`
-under `μ`, where `d ≥ ⌈log₂ n⌉ + ⌈log₂ K⌉` and `K ≥ 1`. Memorizing `g` on the `K` heaviest points
+under `μ`, where `d ≥ ⌈log₂ n⌉ + ⌈log₂ K⌉`. Memorizing `g` on the `K` heaviest points
 and using the better constant elsewhere would have accuracy `μ(T) + (1 - μ(T))/2`, so `μ(T) < 1/8`.
 The conditional distribution `ν` of `μ` outside `T` then has `ν(x) < 1/(7K)` at every point, and
 every formula of depth at most `d` has accuracy below `(9/16)/(7/8) = 9/14` under `ν`. -/
@@ -303,5 +303,22 @@ theorem exists_lt_formulaDepth {t : ℕ} (ht : (4 * n + 4) ^ 2 ^ t < 2 * 2 ^ 2 ^
   obtain ⟨F, hF, hd⟩ := exists_computes_depthWith_eq_formulaDepth g
   have := (eval_mem_depthFunctions F (hd.trans_le hle)).1
   rwa [computes_iff.1 hF] at this
+
+-- Concrete nonvacuous instance at `n = 60, K = 1`: `(4 · 60 + 4)^{2^42} < 2 · 2^{2^60}`, so some
+-- 60-bit function has `formulaDepth > 42` and admits a spread hard distribution for depth `≤ 6`.
+private example : ∃ g : BooleanFunction 60, ∃ ν : PMF (BitString 60),
+    (∀ x, 7 * (1 : ℕ) * (ν x).toReal < 1) ∧ ∀ F : Formula signature 60,
+      F.depthWith binaryCost ≤ Nat.clog 2 60 + Nat.clog 2 1 → accuracy ν g F < 9 / 14 := by
+  obtain ⟨g, hg⟩ := exists_lt_formulaDepth (n := 60) (t := 42) (by
+    have hpow {a b c : ℕ} (ha : a ≤ 2 ^ 8) (hbc : 8 * b ≤ c) : a ^ b < 2 * 2 ^ c := by
+      have h₁ : a ^ b ≤ 2 ^ c :=
+        (Nat.pow_le_pow_left ha b).trans ((pow_mul 2 8 b).symm.le.trans
+          (Nat.pow_le_pow_right two_pos hbc))
+      have h₂ : 0 < 2 ^ c := pow_pos two_pos c
+      omega
+    exact hpow (by norm_num) (by norm_num))
+  have h60 : Nat.clog 2 60 = 6 := by decide
+  have h1 : Nat.clog 2 1 = 0 := by decide
+  exact ⟨g, exists_spread_hardDistribution_of_lt_formulaDepth (K := 1) g (by omega)⟩
 
 end Cslib.Circuits.Boolean

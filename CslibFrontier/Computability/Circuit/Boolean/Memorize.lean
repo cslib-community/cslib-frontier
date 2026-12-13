@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 
 A De Morgan formula of `binaryCost` depth at most `⌈log₂ n⌉ + ⌈log₂ K⌉` agrees with any
 `g : BitString n → Bool` on a set `T` of `K` points and is a chosen constant `b` elsewhere
-(`exists_memorize`). It is the balanced disjunction of the minterms (`Formula.minterm`) of
+(`exists_memorize`). It is the balanced disjunction of the equality tests (`Formula.minterm`) of
 the points of `T` where `g` is not `b`, negated when `b` is true. This is the memorization step of
 [ChukhinKulikovMihajlinSmal2026], proof of Lemma 6.3 (printed p. 15; PDF p. 16).
 
@@ -24,18 +24,6 @@ the points of `T` where `g` is not `b`, negated when `b` is true. This is the me
 -/
 
 public section
-
-namespace Cslib.Circuits.Formula
-
-open Boolean
-
-/-- A minterm has binary-gate depth at most `⌈log₂ n⌉`. -/
-theorem depthWith_binaryCost_minterm_le {n : ℕ} (z : BitString n) :
-    (minterm z).depthWith binaryCost ≤ Nat.clog 2 n := by
-  simpa [minterm] using depthWith_binaryCost_andList_le (d := 0)
-    (l := (List.finRange n).map (literal z)) (by simp)
-
-end Cslib.Circuits.Formula
 
 namespace Cslib.Circuits.Boolean
 
@@ -67,7 +55,8 @@ theorem exists_memorize (g : BitString n → Bool) (T : Finset (BitString n)) (b
       depthWith_binaryCost_orList_le fun F hF => by
         simp only [l, List.mem_map] at hF
         obtain ⟨z, -, rfl⟩ := hF
-        exact depthWith_binaryCost_minterm_le z
+        simpa [minterm] using depthWith_binaryCost_andList_le (d := 0)
+          (l := (List.finRange n).map (literal z)) (by simp)
     have := Nat.clog_mono_right 2 hlen
     cases b <;> simp only [Bool.false_eq_true, ite_false, ite_true, depthWith_not,
       binaryCost_not, add_zero] <;> omega

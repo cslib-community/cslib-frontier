@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.ParamsInit
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -43,9 +44,8 @@ Re-exports `RuntimeReducedKWise.ParamsInit` (`HashParams`, `mkHashParams`, `init
 * `evalHashGenProg_spec`, `realizesBounded_evalHashGen`: exact agreement with
   `Cslib.Probability.reducedPolyHash`, `O(k)` memory cost,
     and `RealizesBounded .exact` certificate.
-* `not_readsWidth_resampleHashCode`, `isGrowFree_resampleHashCode`,
-  `resampleHashCode_execRCodeDist`: width-independence, `grow`-freedom, and `ExecRCodeDist` uniform
-  seed-sampling specification on the Resizable Word RAM.
+* `not_readsWidth_resampleHashCode`, `resampleHashCode_execRCodeDist`: width-independence and
+  `ExecRCodeDist` uniform seed-sampling specification on the Resizable Word RAM.
 
 ## References
 
@@ -486,12 +486,6 @@ theorem not_readsWidth_resampleHashCode {r : ℕ}
     ¬(resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal).ReadsWidth := by
   simp [resampleHashCode, randFillRLoop, randFillRBody, RCode.ReadsWidth, Op.ReadsWidth,
     Op.exactBin]
-
-/-- `resampleHashCode` performs no `RCode.grow` instructions. -/
-theorem isGrowFree_resampleHashCode {r : ℕ}
-    (rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal : Fin r) :
-    (resampleHashCode rBase rMaskM rBotWords rMaskC rPtr rEnd rMask rOne rVal).IsGrowFree := by
-  simp [resampleHashCode, randFillRLoop, randFillRBody, RCode.IsGrowFree]
 
 /-- **Compositional `ExecRCodeDist` specification of `resampleHashCode`**. -/
 theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}

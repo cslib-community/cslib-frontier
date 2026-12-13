@@ -7,14 +7,17 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
+public import CslibFrontier.Computability.Circuit.Boolean.Formula
+public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Computability.Circuit.Formula.DepthBind
+import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
+import CslibFrontier.Computability.Circuit.Formula.Composition
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Resample
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.SplitIfs
 
 /-!
 # Predicting `g` from a protocol for a dense restriction
@@ -139,28 +142,19 @@ private theorem ind_Phi_add_le
     (Z : Fin m → BitString n) {q₀ q₁ : BitString m → Bool}
     (hdisj : ∀ c, q₀ c = true → q₁ c = false) :
     ind (Phi φ q₀ Z) + ind (Phi φ q₁ Z) ≤ ind (Phi φ (fun c => q₀ c || q₁ c) Z) := by
-  have hle {q q' : BitString m → Bool} (h : ∀ c, q c = true → q' c = true) :
-      φ.eval interpretation (auxInput Z q) ≤ φ.eval interpretation (auxInput Z q') :=
-    hmono Z fun c => by
-      have := h c
-      revert this
-      cases q c <;> cases q' c <;> simp
-  have h₁ := hle (q := q₀) (q' := fun c => q₀ c || q₁ c) fun c h => by simp [h]
-  have h₂ := hle (q := q₁) (q' := fun c => q₀ c || q₁ c) fun c h => by simp [h]
-  have h₃ := hle (q := fun c => !(q₀ c || q₁ c)) (q' := fun c => !q₀ c) fun c h => by
-    simpa using (Bool.or_eq_false_iff.1 (by simpa using h)).1
-  have h₄ := hle (q := fun c => !(q₀ c || q₁ c)) (q' := fun c => !q₁ c) fun c h => by
-    simpa using (Bool.or_eq_false_iff.1 (by simpa using h)).2
-  have h₅ := hle (q := q₀) (q' := fun c => !q₁ c) fun c h => by simp [hdisj c h]
-  simp only [Phi]
-  revert h₁ h₂ h₃ h₄ h₅
-  generalize φ.eval interpretation (auxInput Z q₀) = a₀
-  generalize φ.eval interpretation (auxInput Z q₁) = a₁
-  generalize φ.eval interpretation (auxInput Z fun c => !q₀ c) = b₀
-  generalize φ.eval interpretation (auxInput Z fun c => !q₁ c) = b₁
-  generalize φ.eval interpretation (auxInput Z fun c => q₀ c || q₁ c) = a
-  generalize φ.eval interpretation (auxInput Z fun c => !(q₀ c || q₁ c)) = b
-  cases a₀ <;> cases a₁ <;> cases b₀ <;> cases b₁ <;> cases a <;> cases b <;> simp [ind]
+  have hphi {q q' : BitString m → Bool} (h : q ≤ q') : Phi φ q Z ≤ Phi φ q' Z := by
+    have h₁ := hmono Z h
+    have h₂ := hmono Z (a := fun c => !q' c) (b := fun c => !q c) fun c => by
+      simpa [Bool.le_iff_imp] using mt (Bool.le_iff_imp.1 (h c))
+    cases hq : φ.eval interpretation (auxInput Z q) <;>
+      cases hq' : φ.eval interpretation (auxInput Z fun c => !q c) <;>
+      simp_all [Phi, Bool.le_iff_imp]
+  have h₀ : Phi φ q₀ Z ≤ Phi φ (fun c => q₀ c || q₁ c) Z := hphi fun c => by cases q₀ c <;> simp
+  have h₁ : Phi φ q₁ Z ≤ Phi φ (fun c => q₀ c || q₁ c) Z := hphi fun c => by cases q₁ c <;> simp
+  have hle := hmono Z (a := q₀) (b := fun c => !q₁ c) fun c => by
+    cases hq : q₀ c <;> simp [hdisj c, hq]
+  cases hP₀ : Phi φ q₀ Z <;> cases hP₁ : Phi φ q₁ Z <;>
+    cases hP : Phi φ (fun c => q₀ c || q₁ c) Z <;> simp_all [ind, Phi, Bool.le_iff_imp]
 
 /-- The vectors `c` agreeing with `g` on the first `r` rows of `Z`: the source's `C_r(Z)`. -/
 private def agreeRows (g : BitString n → Bool) (r : ℕ) (Z : Fin m → BitString n) :
@@ -176,12 +170,12 @@ private noncomputable def Mr (ν : PMF (BitString n)) (g : BitString n → Bool)
     (φ : Formula signature (m * n + 2 ^ m)) (r : ℕ) : ℝ :=
   expect ν fun Z => ind (Phi φ (agreeRows g r Z) Z)
 
-/-- The pointwise identity behind the mixed predictor: if `h₀` and `h₁` are not both true, then
-`1[h₁ = b] + 1[¬h₀ = b] = 1 + 2 · h_b - h₀ - h₁`. -/
-private theorem ind_eq_add_ind_not_eq (a₀ a₁ b : Bool) (h : ¬ (a₀ = true ∧ a₁ = true)) :
-    ((if a₁ = b then 1 else 0) + if (!a₀) = b then 1 else 0 : ℝ) =
-      1 + 2 * ind (if b then a₁ else a₀) - ind a₀ - ind a₁ := by
-  cases a₀ <;> cases a₁ <;> cases b <;> simp_all [ind] <;> norm_num
+/-- The pointwise inequality behind the mixed predictor: when `a₀ + a₁ ≤ p`,
+`1 + 2 · a_b - p ≤ 1[a₁ = b] + 1[¬a₀ = b]`. -/
+private theorem two_mul_ind_sub_le (a₀ a₁ p b : Bool) (h : ind a₀ + ind a₁ ≤ ind p) :
+    1 + 2 * ind (if b then a₁ else a₀) - ind p ≤
+      (if a₁ = b then 1 else 0) + (if (!a₀) = b then 1 else 0) := by
+  cases a₀ <;> cases a₁ <;> cases p <;> cases b <;> simp [ind] at h ⊢ <;> linarith
 
 /-- **One step of the recursion** (proof of [ChukhinKulikovMihajlinSmal2026], Lemma 6.2):
 if every formula of depth at most `D + 1` predicts `g` under `ν` with accuracy at most
@@ -197,107 +191,43 @@ private theorem Mr_succ_le (ν : PMF (BitString n)) {D : ℕ} (hD : φ.depthWith
   unfold Mr expect
   rw [sum_pi_mul_update (fun _ => ν) i (F := fun Z => ind (Phi φ (agreeRows g (r + 1) Z) Z)),
     sum_pi_mul_update (fun _ => ν) i (F := fun Z => ind (Phi φ (agreeRows g r Z) Z))]
-  have hw0 (Z : Fin m → BitString n) : 0 ≤ ((pi fun _ : Fin m => ν) Z).toReal :=
-    ENNReal.toReal_nonneg
-  have hw1 : ∑ Z, ((pi fun _ : Fin m => ν) Z).toReal = 1 := sum_toReal _
-  -- The bound for each fixing of the other rows.
-  have hpt (Z : Fin m → BitString n) :
-      ∑ x, (ν x).toReal * ind (Phi φ (agreeRows g (r + 1) (Function.update Z i x))
-          (Function.update Z i x)) ≤
-        (∑ x, (ν x).toReal * ind (Phi φ (agreeRows g r (Function.update Z i x))
-          (Function.update Z i x))) / 2 + α := by
-    set C := agreeRows g r Z
-    have hC (x : BitString n) : agreeRows g r (Function.update Z i x) = C := by
-      funext c
-      change decide (∀ j : Fin m, j.val < r → c j = g (Function.update Z i x j)) =
-        decide (∀ j : Fin m, j.val < r → c j = g (Z j))
-      refine decide_eq_decide.2 (forall_congr' fun j => imp_congr_right fun hj => ?_)
-      rw [Function.update_of_ne (Fin.ne_of_val_ne (by change j.val ≠ r; omega))]
-    let q (b : Bool) : BitString m → Bool := fun c => C c && (c i == b)
-    have hC' (x : BitString n) :
-        agreeRows g (r + 1) (Function.update Z i x) = q (g x) := by
-      funext c
-      change decide (∀ j : Fin m, j.val < r + 1 → c j = g (Function.update Z i x j)) =
-        (decide (∀ j : Fin m, j.val < r → c j = g (Z j)) && (c i == g x))
-      rw [Bool.eq_iff_iff]
-      simp only [decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq]
-      constructor
-      · intro h
-        refine ⟨fun j hj => ?_, by simpa using h i (by simp [i])⟩
-        have hne : j ≠ i := Fin.ne_of_val_ne (by change j.val ≠ r; omega)
-        have := h j (by omega)
-        rwa [Function.update_of_ne hne] at this
-      · rintro ⟨h, hi⟩ j hj
-        by_cases hji : j = i
-        · subst hji
-          simpa using hi
-        · rw [Function.update_of_ne hji]
-          refine h j ?_
-          have : j.val ≠ r := fun h' => hji (Fin.ext h')
-          omega
-    have hq : (fun c => q false c || q true c) = C := by
-      funext c
-      simp only [q]
-      cases C c <;> cases c i <;> rfl
-    have hdisj (c : BitString m) : q false c = true → q true c = false := by
-      simp only [q]
-      cases C c <;> cases c i <;> simp
-    -- The formulas `h_b` and their accuracies.
-    let hb (b : Bool) : Formula signature n :=
-      (specialize φ Z i (q b)).and (specialize φ Z i fun c => !q b c).not
-    have heval (b : Bool) (x : BitString n) :
-        (hb b).eval interpretation x = Phi φ (q b) (Function.update Z i x) := by
-      simp [hb, eval_specialize, Phi]
-    have hdepth (b : Bool) : (hb b).depthWith binaryCost ≤ D + 1 := by
-      simp only [hb, depthWith_and, depthWith_not, binaryCost_and, binaryCost_not, add_zero]
-      have := depthWith_specialize_le φ Z i (q b)
-      have := depthWith_specialize_le φ Z i fun c => !q b c
-      omega
-    have hacc := add_le_add (hα _ (hdepth true))
-      (hα (hb false).not (by simpa using hdepth false))
-    simp only [accuracy, eval_not, heval, ← Finset.sum_add_distrib, ← mul_add] at hacc
-    have hsplit (x : BitString n) := ind_Phi_add_le hmono (Function.update Z i x) hdisj
-    rw [hq] at hsplit
-    have hnot (x : BitString n) : ¬ (Phi φ (q false) (Function.update Z i x) = true ∧
-        Phi φ (q true) (Function.update Z i x) = true) := fun ⟨h₀, h₁⟩ => by
-      have := hsplit x
-      rw [h₀, h₁] at this
-      have := ind_le_one (Phi φ C (Function.update Z i x))
-      simp [ind] at *
-      linarith
-    simp only [fun x => ind_eq_add_ind_not_eq _ _ (g x) (hnot x)] at hacc
-    simp only [hC, hC']
-    have hgq (x : BitString n) : Phi φ (q (g x)) (Function.update Z i x) =
-        if g x then Phi φ (q true) (Function.update Z i x)
-        else Phi φ (q false) (Function.update Z i x) := by
-      cases g x <;> rfl
-    simp only [hgq]
-    have hsum : ∑ x, (ν x).toReal = 1 := sum_toReal ν
-    set w : BitString n → ℝ := fun x => (ν x).toReal
-    set A : BitString n → ℝ := fun x => ind (Phi φ (q true) (Function.update Z i x))
-    set B : BitString n → ℝ := fun x => ind (Phi φ (q false) (Function.update Z i x))
-    set P : BitString n → ℝ := fun x => ind (Phi φ C (Function.update Z i x))
-    set G : BitString n → ℝ := fun x => ind (if g x then Phi φ (q true) (Function.update Z i x)
-      else Phi φ (q false) (Function.update Z i x))
-    have h1 : ∑ x, w x * (1 + 2 * G x - B x - A x) =
-        ∑ x, w x + 2 * ∑ x, w x * G x - ∑ x, w x * (B x + A x) := by
-      rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun x _ => by ring
-    have h2 : ∑ x, w x * (B x + A x) ≤ ∑ x, w x * P x :=
-      Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (by linarith [hsplit x])
-        ENNReal.toReal_nonneg
-    change ∑ x, w x * G x ≤ (∑ x, w x * P x) / 2 + α
-    change ∑ x, w x * (1 + 2 * G x - B x - A x) ≤ 1 / 2 + α + (1 / 2 + α) at hacc
-    linarith
-  calc ∑ Z, ((pi fun _ : Fin m => ν) Z).toReal * ∑ x, (ν x).toReal *
-        ind (Phi φ (agreeRows g (r + 1) (Function.update Z i x)) (Function.update Z i x))
-      ≤ ∑ Z, ((pi fun _ : Fin m => ν) Z).toReal * ((∑ x, (ν x).toReal *
-        ind (Phi φ (agreeRows g r (Function.update Z i x)) (Function.update Z i x))) / 2 + α) :=
-        Finset.sum_le_sum fun Z _ => mul_le_mul_of_nonneg_left (hpt Z) (hw0 Z)
-    _ = (∑ Z, ((pi fun _ : Fin m => ν) Z).toReal * ∑ x, (ν x).toReal *
-        ind (Phi φ (agreeRows g r (Function.update Z i x)) (Function.update Z i x))) / 2 + α := by
-        simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hw1, one_mul,
-          Finset.sum_div, mul_div_assoc]
+  rw [add_comm _ α, div_eq_inv_mul, ← one_div]
+  refine sum_le_affine (pi fun _ : Fin m => ν) fun Z => ?_
+  set C := agreeRows g r Z
+  let q (b : Bool) : BitString m → Bool := fun c => C c && (c i == b)
+  have hC (x : BitString n) : agreeRows g r (Function.update Z i x) = C := funext fun c =>
+    decide_eq_decide.2 (forall_congr' fun j => imp_congr_right fun hj => by
+      rw [Function.update_of_ne (Fin.ne_of_val_ne (Nat.ne_of_lt hj))])
+  have hC' (x : BitString n) : agreeRows g (r + 1) (Function.update Z i x) = q (g x) := by
+    funext c
+    rw [show q (g x) c = (agreeRows g r (Function.update Z i x) c && (c i == g x)) by
+      rw [hC x], Bool.eq_iff_iff]
+    simp only [agreeRows, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq,
+      Nat.lt_succ_iff_lt_or_eq, or_imp, forall_and]
+    exact and_congr_right fun _ => ⟨fun h => by simpa [i] using h i rfl,
+      fun h j hj => by simpa [show j = i from Fin.ext hj] using h⟩
+  let hb (b : Bool) : Formula signature n :=
+    (specialize φ Z i (q b)).and (specialize φ Z i fun c => !q b c).not
+  have hdepth (b : Bool) : (hb b).depthWith binaryCost ≤ D + 1 := by
+    simp only [hb, depthWith_and, depthWith_not, binaryCost_and, binaryCost_not, add_zero]
+    exact Nat.add_le_add_right (max_le ((depthWith_specialize_le ..).trans hD)
+      ((depthWith_specialize_le ..).trans hD)) 1
+  have hacc := add_le_add (hα _ (hdepth true)) (hα (hb false).not (by simpa using hdepth false))
+  have hq : (fun c => q false c || q true c) = C :=
+    funext fun c => by cases hCc : C c <;> cases hci : c i <;> simp [q, hCc, hci]
+  have hsum := Finset.sum_le_sum (s := Finset.univ) fun x _ =>
+    mul_le_mul_of_nonneg_left (two_mul_ind_sub_le _ _ _ (g x)
+      (hq ▸ ind_Phi_add_le hmono (Function.update Z i x) fun c => by
+        cases hCc : C c <;> cases hci : c i <;> simp [q, hCc, hci]))
+      (ENNReal.toReal_nonneg (a := ν x))
+  have hgq (x : BitString n) :
+      (if g x = true then Phi φ (q true) (Function.update Z i x)
+        else Phi φ (q false) (Function.update Z i x)) =
+      Phi φ (q (g x)) (Function.update Z i x) := by cases g x <;> rfl
+  simp only [hC, hC', hgq, mul_sub, mul_add, mul_one, mul_left_comm _ (2 : ℝ),
+    Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, sum_toReal] at hsum ⊢
+  simp only [accuracy, hb, eval_and, eval_not, eval_specialize, ← Phi.eq_def] at hacc
+  linarith
 
 /-- **The density bound behind Lemma 6.2.** If `R_g(X)` has a protocol of depth `d` and every
 formula of depth at most `d + 1` predicts `g` under `ν` with accuracy at most `1/2 + α`, then
@@ -310,32 +240,23 @@ theorem density_le_of_forall_accuracy_le (ν : PMF (BitString n)) {X : Set (Fin 
     density ν X ≤ (1 / 2) ^ m + 2 * α * (1 - (1 / 2) ^ m) := by
   classical
   obtain ⟨φ, hD, hmono, hφ⟩ := exists_auxFormula hp
-  have hw0 (Z : Fin m → BitString n) : 0 ≤ ((pi fun _ : Fin m => ν) Z).toReal :=
-    ENNReal.toReal_nonneg
-  have hw1 : ∑ Z, ((pi fun _ : Fin m => ν) Z).toReal = 1 := sum_toReal _
   -- `M_r ≤ 2⁻ʳ + 2α(1 - 2⁻ʳ)` for `r ≤ m`.
   have hiter : ∀ r ≤ m, Mr ν g φ r ≤ (1 / 2) ^ r + 2 * α * (1 - (1 / 2) ^ r) := by
     intro r
     induction r with
     | zero =>
       intro _
-      have : Mr ν g φ 0 ≤ ∑ Z, ((pi fun _ : Fin m => ν) Z).toReal := by
-        unfold Mr expect
-        exact Finset.sum_le_sum fun Z _ => mul_le_of_le_one_right (hw0 Z) (ind_le_one _)
-      rw [hw1] at this
-      simpa using this
+      simpa [Mr, expect] using sum_mul_le (pi fun _ : Fin m => ν) _ 1 fun _ => ind_le_one _
     | succ r ih =>
       intro hr
-      have h := Mr_succ_le ν hD hmono hα (r := r) (by omega)
+      have := Mr_succ_le ν hD hmono hα (r := r) (by omega)
       have := ih (by omega)
       rw [pow_succ]
       linarith
-  refine le_trans ?_ (hiter m le_rfl)
-  refine Finset.sum_le_sum fun Z _ => mul_le_mul_of_nonneg_left ?_ (hw0 Z)
+  refine (Finset.sum_le_sum fun Z _ => mul_le_mul_of_nonneg_left ?_
+    ENNReal.toReal_nonneg).trans (hiter m le_rfl)
   split_ifs with hZ
-  · change 1 ≤ ind (Phi φ (agreeRows g m Z) Z)
-    rw [Phi_of_mem hφ hZ]
-    simp [agreeRows, rowValues, ind]
+  · simp [Phi_of_mem hφ hZ, agreeRows, rowValues, ind]
   · exact ind_nonneg _
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Lemma 6.2.** Let `m ≥ 1`, let `ν` be a distribution on
@@ -380,6 +301,36 @@ theorem exists_accuracy_ge (ν : PMF (BitString n)) {X : Set (Fin m → BitStrin
   have key : (2 ^ m * density ν X - 1) / (2 * (2 ^ m - 1)) ≤ accuracy ν g h - 1 / 2 := by
     rw [div_le_iff₀ hpos]
     nlinarith
+  linarith
+
+-- Concrete `m = 1` check: `density ν Set.univ = 1` and `cellProtocol.depth = 2`, so the bound
+-- evaluates to depth `≤ 3` and accuracy `≥ 1` for every `ν`.
+private example (ν : PMF (BitString 1)) :
+    ∃ h : Formula signature 1, h.depthWith binaryCost ≤ 3 ∧
+      (1 : ℝ) ≤ accuracy ν (fun x : BitString 1 => x 0) h := by
+  let g₁ : BitString 1 → Bool := fun x => x 0
+  let cellProtocol :
+      Protocol (Fin 1 → BitString 1) (Fin 1 → BitString 1) (Option (Fin 1 × Fin 1)) :=
+    .alice (fun A => A 0 0)
+      (.bob (fun B => B 0 0) (.output none) (.output (some (0, 0))))
+      (.bob (fun B => B 0 0) (.output (some (0, 0))) (.output none))
+  have hsolves : cellProtocol.Solves (composeKW g₁) Set.univ Set.univ := by
+    intro A _ B _
+    have hA : A = fun _ _ => A 0 0 := funext fun i => funext fun j => by
+      rw [Fin.eq_zero i, Fin.eq_zero j]
+    have hB : B = fun _ _ => B 0 0 := funext fun i => funext fun j => by
+      rw [Fin.eq_zero i, Fin.eq_zero j]
+    rw [hA, hB]
+    cases A 0 0 <;> cases B 0 0 <;> simp [cellProtocol, composeKW, g₁]
+  have hdepth : cellProtocol.depth = 2 := rfl
+  have hdens : density (m := 1) ν Set.univ = 1 := by
+    simp only [density, Set.mem_univ, ↓reduceIte, mul_one]
+    have h1 := (pi fun _ : Fin 1 => ν).tsum_coe
+    rw [tsum_fintype] at h1
+    rw [← ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _), h1, ENNReal.toReal_one]
+  obtain ⟨h, hd, hacc⟩ := exists_accuracy_ge ν hsolves le_rfl
+  refine ⟨h, by omega, ?_⟩
+  rw [hdens] at hacc
   linarith
 
 end Cslib.Circuits.Boolean

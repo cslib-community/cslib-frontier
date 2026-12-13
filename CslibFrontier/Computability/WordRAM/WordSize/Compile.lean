@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Multi
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
@@ -23,14 +24,17 @@ together with re-exports of the limb conversion (`Compile.Limbs`), growing singl
 
 ## Main definitions
 
-* `Cslib.WordRAM.WordSize.bidirRegs`, `bidirSingleMap`, `unpackAllRegsCode`, `packAllRegsCode`,
-  `compileCodeWithRand`, `compileCode`.
+* `Cslib.WordRAM.WordSize.bidirRegs`, `bidirSingleMap`, `multiEncodeRegs`, `unpackAllRegsCode`,
+  `packAllRegsCode`, `compileCodeWithRand`, `compileCode`, `doubleWidthInit`.
 
 ## Main results
 
-* `bidirSingleMap_injective`, `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`,
+* `bidirSingleMap_injective`, `multiLimb_div_mod`, `multiEncodeRegs_fits`,
+  `multiEncodeRegs_multiRel`, `unpackAllRegsCode_isRegOnlyCode`, `unpackAllRegsCode_exec`,
   `packAllRegsCode_isRegOnlyCode`, `packAllRegsCode_exec`, `compileCodeWithRand_def`,
-  `compileCodeWithRand_execBounded`, `compileCode_execBounded`.
+  `compileCodeWithRand_execBounded`, `compileCode_execBounded`, `runWidthRule_execWithin`,
+  `isRegOnlyCode_mapSimulates`, `runWidthRule_execBounded`, `doubleWidthInit_isRegOnlyCode`,
+  `doubleWidthInit_exec`.
 -/
 
 public section
@@ -109,7 +113,7 @@ theorem unpackAllRegsCode_isRegOnlyCode (r d : ℕ) : IsRegOnlyCode (unpackAllRe
 /-- When `w₁ ≤ w₂` and `2 ≤ w₂`, `unpackAllRegsCode r (3 * C)` populates a valid `SingleRel` view
 along `bidirSingleMap r C` in `r * (10 * (3 * C) + 17)` instructions without touching memory. -/
 theorem unpackAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂)
-    {src : Data r} {x : Data (bidirRegs r C)} (hxb : x.Bounded w₂)
+    {src : Data r} {x : Data (bidirRegs r C)}
     (hrel : MultiRel r (3 * C) base S w₁ w₂ src (x.comap (Fin.castAdd r))) :
     ∃ y, ExecWithin w₂ (unpackAllRegsCode r (3 * C)) x y (r * (10 * (3 * C) + 17)) ∧
       y.Bounded w₂ ∧ y.mem = x.mem ∧
@@ -117,15 +121,15 @@ theorem unpackAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
   let d := 3 * C
   have go (k : ℕ) (hk : k ≤ r) :
       ∃ y, ExecWithin w₂ (unpackPrefixRegs r d k hk) x y (k * (10 * d + 17)) ∧
-        y.Bounded w₂ ∧ y.mem = x.mem ∧
+        y.mem = x.mem ∧
         MultiRel r d base S w₁ w₂ src (y.comap (Fin.castAdd r)) ∧
         ∀ j : Fin r, j.val < k → y.regs (Fin.natAdd (multiRegs r d) j) = src.regs j := by
     induction k with
     | zero =>
-      exact ⟨x, (Cslib.Program.ExecWithin.skip (T := 0)).mono (by omega), hxb, rfl, hrel,
+      exact ⟨x, (Cslib.Program.ExecWithin.skip (T := 0)).mono (by omega), rfl, hrel,
         fun _ hj => by omega⟩
     | succ k ih =>
-      obtain ⟨u, hu, hub, hum, hru, huj⟩ := ih (by omega)
+      obtain ⟨u, hu, hum, hru, huj⟩ := ih (by omega)
       let i : Fin r := ⟨k, hk⟩
       obtain ⟨v₁, hv₁, hrv₁, hmv₁, hmap₁, _⟩ :=
         copyToScratch_rel_exec (L := 0) (by omega : 9 + d ≤ _) hru i
@@ -137,6 +141,7 @@ theorem unpackAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
         (comap_slice_map hmA (show 9 + d ≤ d + 9 by omega) v₁).trans hmap₁
       obtain ⟨z, hz, _, _, hzout, hzm, _⟩ := assembleLimbsCode_exec hw₂
         (v₁.comap (scratchEmbed r d _ hmA)) (bounded_of_map_eq hma (hru.limbs_bounded i))
+      have hzb : z.Bounded w₂ := hz.bounded (hrv₁.tgt_bounded.comap _)
       have hcomp : u₁.comap (Fin.castAdd r ∘ scratchEmbed r d _ hmA) =
           v₁.comap (scratchEmbed r d _ hmA) :=
         Data.ext (funext fun _ => (Fin.castAdd_injective _ r).extend_apply v₁.regs u.regs _) rfl
@@ -156,14 +161,25 @@ theorem unpackAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
         (hu.seq (hu₁.seq (hu₂.seq (copyEqW hu₂_5)))).mono (by
           rw [Nat.add_mul, Nat.one_mul]
           omega)
+      have hycb : (y.comap (Fin.castAdd r)).Bounded w₂ := by
+        refine ⟨fun l => ?_, hzb.2⟩
+        have hne_li : Fin.castAdd r l ≠ Fin.natAdd (multiRegs r d) i := by fin_index
+        change Fits w₂ (y.regs (Fin.castAdd r l))
+        simp only [y, Data.set_regs, Function.update_of_ne hne_li, u₂]
+        by_cases hm : ∃ m, fA m = Fin.castAdd r l
+        · obtain ⟨m, hm⟩ := hm
+          simpa [← hm, Data.extend, hfA.extend_apply] using hzb.1 m
+        · rw [Data.extend_regs_of_forall_ne _ _ _ fun m h => hm ⟨m, h⟩]
+          simpa [u₁, Data.extend, (Fin.castAdd_injective _ _).extend_apply] using
+            hrv₁.tgt_bounded.1 l
       have hlow : ∀ l : Fin (multiRegs r d), l.val < r * d + 2 →
           y.regs (Fin.castAdd r l) = v₁.regs l := fun l hl => by
         have hne_li : Fin.castAdd r l ≠ Fin.natAdd (multiRegs r d) i := by fin_index
         simp only [y, u₂, u₁, Data.set_regs, Function.update_of_ne hne_li, Data.extend]
         rw [Function.extend_apply' _ _ _ (fun ⟨m, hm⟩ => by fin_index [fA, Function.comp_apply]),
           (Fin.castAdd_injective _ _).extend_apply]
-      refine ⟨y, hall, hall.bounded hxb, hzm.trans (hmv₁.trans hum),
-        multiRel_frame_ge hrv₁ ((hall.bounded hxb).comap _) hlow hzm, fun j hj => ?_⟩
+      refine ⟨y, hall, hzm.trans (hmv₁.trans hum),
+        multiRel_frame_ge hrv₁ hycb hlow hzm, fun j hj => ?_⟩
       by_cases hjk : j = i
       · subst hjk
         simp [y]
@@ -173,7 +189,14 @@ theorem unpackAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
               fin_index [fA, Function.comp_apply, scratchEmbed, multiRegs, multiScratchCount]),
           Function.extend_apply' _ _ _ (fun ⟨_, h⟩ => by fin_index)]
         exact huj j (by fin_index [i])
-  obtain ⟨y, hy, hyb, hym, hry, hyj⟩ := go r le_rfl
+  obtain ⟨y, hy, hym, hry, hyj⟩ := go r le_rfl
+  have hyb : y.Bounded w₂ := ⟨fun q => by
+    by_cases hq : q.val < multiRegs r d
+    · exact hry.tgt_bounded.1 ⟨q.val, hq⟩
+    · let j : Fin r := ⟨q.val - multiRegs r d, by omega⟩
+      have hqj : q = Fin.natAdd (multiRegs r d) j := Fin.ext (by dsimp [j]; omega)
+      exact hqj ▸ (hyj j j.isLt).symm ▸ (hrel.src_regs_lt j).mono hle,
+    hry.tgt_bounded.2⟩
   exact ⟨y, hy, hyb, hym, ⟨⟨fun k => hyb.1 _, hyb.2⟩, hrel.src_regs_lt,
     by simpa [bidirSingleMap, singleBaseReg] using hry.base_eq,
     by simpa [bidirSingleMap, singleWidthReg] using hry.width_eq,
@@ -383,7 +406,7 @@ theorem compileCodeWithRand_execBounded {isExact : Bool} {C r base S w₁ w₂ n
   have hw_eq : t₁.regs (Fin.castAdd r (multiWidthReg r (3 * C))) = w₁ := hrel₁.width_eq
   have ht1_w : t₁.regs wSlot = w₂ := by simp [t₁]
   by_cases hle : w₁ ≤ w₂
-  · obtain ⟨u, hu, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle ht₁b hrel₁
+  · obtain ⟨u, hu, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle hrel₁
     obtain ⟨v, hv, hrv, hmv⟩ :=
       compileCodeSingleWithRand_execBounded randSingle (by omega) hle hfit hru h
     let u₁ := v.extend (bidirSingleMap r C) u
@@ -433,5 +456,143 @@ theorem compileCode_execBounded {isExact : Bool} {C r base S w₁ w₂ n : ℕ}
       y.Bounded w₂ ∧ MultiRel r (3 * C) base S w₁ w₂ src' (y.comap (Fin.castAdd r)) ∧
       ∀ addr < base, y.mem addr = tgt.mem addr :=
   compileCodeWithRand_execBounded _ _ hw₂ hC hfit htb hrel h
+
+/-- Basis simulation preserves register-only code (`IsRegOnlyCode`). -/
+theorem isRegOnlyCode_mapSimulates {B B' : Basis} {r : ℕ} (φ : B.Simulates B')
+    {c : Code B r} (h : IsRegOnlyCode c) : IsRegOnlyCode (c.mapSimulates φ) := by
+  induction c with
+  | op o => cases o <;> exact h
+  | skip | rand _ _ => exact h
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁ h.1, ih₂ h.2⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
+
+/-- Any register-only `ExecWithin` execution leaves memory unchanged. -/
+theorem execWithin_mem_eq_of_isRegOnlyCode {B : Basis} {r w T : ℕ} {c : Code B r}
+    (hreg : IsRegOnlyCode c) {x y : Data r} (h : ExecWithin w c x y T) : y.mem = x.mem :=
+  let ⟨_, _, hex⟩ := ExecBounded.of_execWithin_regOnly (L := 0) hreg h
+  funext fun a => hex.mem_eq_of_ge (Nat.zero_le a)
+
+/-- Execute a write-free 2-register width rule `initW : Code B 2` renamed onto distinct registers
+`(d, s)`, setting `v.regs d = v₀` while preserving memory and every register outside `{d, s}`. -/
+theorem runWidthRule_execWithin {B : Basis} {n w v₀ T_w : ℕ} {d s : Fin n} (hne : d ≠ s)
+    {initW : Code B 2}
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initW x y T_w ∧ y.mem = x.mem ∧ y.regs 0 = v₀)
+    {u : Data n} (hu : u.Bounded w) :
+    ∃ v, ExecWithin w (initW.rename (fun | 0 => d | 1 => s : Fin 2 → Fin n)) u v T_w ∧
+      v.Bounded w ∧ v.mem = u.mem ∧ v.regs d = v₀ ∧
+      ∀ q, q ≠ d → q ≠ s → v.regs q = u.regs q := by
+  let emb : Fin 2 → Fin n | 0 => d | 1 => s
+  have hinj : Function.Injective emb := by
+    rintro ⟨a, ha⟩ ⟨b, hb⟩ hab
+    match a, b with
+    | 0, 0 | 1, 1 => rfl
+    | 0, 1 => exact absurd hab hne
+    | 1, 0 => exact absurd hab.symm hne
+  obtain ⟨z, hz, hzm, hz0⟩ := hinit (u.comap emb) (hu.comap _)
+  have hren := hz.rename hinj
+  refine ⟨z.extend emb u, hren, hren.bounded hu, hzm,
+    (hinj.extend_apply z.regs u.regs 0).trans hz0, fun q hqd hqs =>
+      Data.extend_regs_of_forall_ne z u q fun ⟨k, hk⟩ h => match k with
+        | 0 => hqd h.symm
+        | 1 => hqs h.symm⟩
+
+/-- Execute a register-only 2-register width rule `initW : Code B 2` renamed onto distinct
+registers `(d, s)` under an arbitrary address bound `L`, setting `v.regs d = v₀` while preserving
+memory and every register outside `{d, s}`. -/
+theorem runWidthRule_execBounded {B : Basis} {n w v₀ T_w L : ℕ} {d s : Fin n} (hne : d ≠ s)
+    {initW : Code B 2} (hreg : IsRegOnlyCode initW)
+    (hinit : ∀ x : Data 2, x.Bounded w → ∃ y, ExecWithin w initW x y T_w ∧ y.regs 0 = v₀)
+    {u : Data n} (hu : u.Bounded w) :
+    ∃ v, ExecBounded w L (initW.rename (fun | 0 => d | 1 => s : Fin 2 → Fin n)) u v T_w ∧
+      v.Bounded w ∧ v.mem = u.mem ∧ v.regs d = v₀ ∧
+      ∀ q, q ≠ d → q ≠ s → v.regs q = u.regs q := by
+  obtain ⟨v, hv, hvb, hvm, hv0, hout⟩ := runWidthRule_execWithin hne
+    (fun x hx => let ⟨y, hy, hy0⟩ := hinit x hx
+      ⟨y, hy, execWithin_mem_eq_of_isRegOnlyCode hreg hy, hy0⟩) hu
+  exact ⟨v, ExecBounded.of_execWithin_regOnly (isRegOnlyCode_rename _ _ hreg) hv, hvb, hvm, hv0,
+    hout⟩
+
+/-- Standard 2-instruction register-only width rule setting register `0` to `2 * w₂` on target width
+`w₂` (`3 ≤ w₂`). -/
+def doubleWidthInit : Code .exact 2 :=
+  .seq (.op (.exactWidth 0)) (.op (.exactBin .add 0 0 0))
+
+/-- `doubleWidthInit` executes only register instructions. -/
+theorem doubleWidthInit_isRegOnlyCode : IsRegOnlyCode doubleWidthInit :=
+  ⟨trivial, trivial⟩
+
+/-- Execute `doubleWidthInit` in `2` steps on any width `3 ≤ w₂`, setting register `0` to `2 * w₂`
+without modifying memory. -/
+theorem doubleWidthInit_exec {w₂ : ℕ} (hw₂ : 3 ≤ w₂) (x : Data 2) :
+    ∃ y, ExecWithin w₂ doubleWidthInit x y 2 ∧ y.mem = x.mem ∧ y.regs 0 = 2 * w₂ := by
+  let x1 := x.set 0 w₂
+  have h1 : ExecWithin (B := .exact) w₂ (.op (.exactWidth 0)) x x1 1 :=
+    ExecWithin.alu rfl (fits_self w₂)
+  have h2 : ExecWithin (B := .exact) w₂ (.op (.exactBin .add 0 0 0)) x1 (x1.set 0 (2 * w₂)) 1 :=
+    ExecWithin.alu (by
+      simp only [Basis.exact, StandardOp.evalExact, BinOp.evalExact, x1, Data.set_regs, Nat.two_mul]
+      rfl) (Nat.two_mul_lt_two_pow hw₂)
+  exact ⟨_, h1.seq h2, rfl, by simp⟩
+
+/-- Recover the logical register index and limb offset encoded by `multiLimb r d i k`. -/
+theorem multiLimb_div_mod (r d : ℕ) (i : Fin r) (k : Fin d) :
+    (multiLimb r d i k).val / d = i.val ∧ (multiLimb r d i k).val % d = k.val := by
+  have hd : 0 < d := Nat.zero_lt_of_lt k.isLt
+  dsimp only [multiLimb]
+  rw [Nat.mul_comm i.val d, Nat.mul_add_div hd, Nat.mul_add_mod,
+    Nat.div_eq_of_lt k.isLt, Nat.mod_eq_of_lt k.isLt, Nat.add_zero]
+  exact ⟨rfl, rfl⟩
+
+/-- Canonical multi-limb register value at index `q` encoding `srcRegs` (`d` radix-`w₂` digits per
+register), target base `base` at `r * d`, logical width `w₁` at `r * d + 1`, and `0` elsewhere. -/
+@[expose] def multiEncodeRegs (r d base w₁ w₂ : ℕ) (srcRegs : Fin r → ℕ) (q : ℕ) : ℕ :=
+  if h : q < r * d then
+    (srcRegs ⟨q / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h)⟩ /
+      radix w₂ ^ (q % d)) % radix w₂
+  else if q = r * d then base
+  else if q = r * d + 1 then w₁
+  else 0
+
+/-- Every entry of `multiEncodeRegs` fits in `w₂` bits once `base` and `w₁` do. -/
+theorem multiEncodeRegs_fits {r d base w₁ w₂ : ℕ} (hbase : Fits w₂ base)
+    (hw₁ : Fits w₂ w₁) (srcRegs : Fin r → ℕ) (q : ℕ) :
+    Fits w₂ (multiEncodeRegs r d base w₁ w₂ srcRegs q) := by
+  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
+  dsimp only [multiEncodeRegs]
+  split_ifs
+  · exact lt_of_lt_of_le (Nat.mod_lt _ hrad)
+      (Nat.pow_le_pow_right (by decide) (Nat.div_le_self w₂ 2))
+  · exact hbase
+  · exact hw₁
+  · exact fits_zero w₂
+
+/-- Any `w₂`-bounded `Data (multiRegs r d)` matching `multiEncodeRegs` below `r * d + 2` and
+carrying a valid `PackedMem` image satisfies `MultiRel`. -/
+theorem multiEncodeRegs_multiRel {r d base S w₁ w₂ : ℕ}
+    (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) {src : Data r} {tgt : Data (multiRegs r d)}
+    (htb : tgt.Bounded w₂) (hsrc : ∀ i, Fits w₁ (src.regs i))
+    (hregs : ∀ j : Fin (multiRegs r d), j.val < r * d + 2 →
+      tgt.regs j = multiEncodeRegs r d base w₁ w₂ src.regs j.val)
+    (hpack : PackedMem base S w₁ w₂ src.mem tgt.mem) :
+    MultiRel r d base S w₁ w₂ src tgt := by
+  have hrad : 0 < radix w₂ := Nat.two_pow_pos _
+  have hdig (i : Fin r) (k : Fin d) :
+      tgt.regs (multiLimb r d i k) = (src.regs i / radix w₂ ^ k.val) % radix w₂ := by
+    have hlt := multiLimb_lt r d i k
+    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
+    rw [hregs _ (Nat.lt_trans hlt (Nat.lt_add_of_pos_right (by decide)))]
+    simp [multiEncodeRegs, hlt, hdiv, hmod]
+  refine ⟨htb, hsrc,
+    by simpa [multiBaseReg, multiEncodeRegs] using hregs (multiBaseReg r d) (by simp),
+    by simpa [multiWidthReg, multiEncodeRegs] using hregs (multiWidthReg r d) (by simp),
+    fun i j hj => by
+      obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
+      simpa only [hdig i k] using Nat.mod_lt _ hrad,
+    fun i => by
+      obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn (lt_of_lt_of_le (hsrc i) hcap)
+      simp only [value, multiLimbList, List.map_ofFn, Function.comp_def, hdig]
+      simpa only [funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k] using hval,
+    hpack⟩
 
 end Cslib.WordRAM.WordSize

@@ -14,8 +14,6 @@ import Mathlib.Tactic.NormNum
 
 /-! Machinery toward Lemma 6.3 of submission 865: formula majority, memorization, counting. -/
 
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.CircuitHardSetMachinery
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Formula
 

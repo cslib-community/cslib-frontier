@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 public import CslibFrontier.Foundations.Combinatorics.MajorityTree
-import CslibFrontier.Computability.Circuit.Formula.DepthBind
+import CslibFrontier.Computability.Circuit.Formula.Composition
 import Mathlib.Tactic.FinCases
 
 /-!
