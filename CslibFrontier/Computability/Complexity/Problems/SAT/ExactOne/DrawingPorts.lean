@@ -69,12 +69,12 @@ def portsMatch (n : Fin 4) (a b c : Fin 4) (s : PortAssignment) : Bool :=
 /-- Matching constrains exactly the indexed ports that are present in the source clause. -/
 theorem portsMatch_iff (n : Fin 4) (a b c : Fin 4) (s : PortAssignment) :
     portsMatch n a b c s = true ↔
-      ∀ j : Fin 3, j.val < n.val → s.side j = PortAssignment.side (a, b, c) j := by
+      ∀ j : Fin 3, j.val < n.val → s.side j = PortAssignment.side ⟨a, b, c⟩ j := by
   fin_cases n <;> simp [portsMatch, Fin.forall_fin_succ, PortAssignment.side, and_assoc]
 
 /-- Select the first ordered collar assignment extending the present source exits. -/
 def choosePorts (n : Fin 4) (a b c : Fin 4) : PortAssignment :=
-  (collarAssignments.find? (portsMatch n a b c)).getD (0, 1, 2)
+  (collarAssignments.find? (portsMatch n a b c)).getD ⟨0, 1, 2⟩
 
 /-- A partial source assignment needs pairwise distinct exits exactly at its present positions. -/
 def PresentDirectionsDistinct (n : Fin 4) (a b c : Fin 4) : Prop :=
@@ -95,7 +95,7 @@ theorem choosePorts_spec (n : Fin 4) (a b c : Fin 4)
 /-- Each prescribed exit is retained by the selected collar assignment. -/
 theorem choosePorts_matches (n : Fin 4) (a b c : Fin 4)
     (h : PresentDirectionsDistinct n a b c) (j : Fin 3) (hj : j.val < n.val) :
-    (choosePorts n a b c).side j = PortAssignment.side (a, b, c) j :=
+    (choosePorts n a b c).side j = PortAssignment.side ⟨a, b, c⟩ j :=
   (portsMatch_iff n a b c _).mp (choosePorts_spec n a b c h).2 j hj
 
 /-- A literal position identifies its own incidence, including repeated literals. -/

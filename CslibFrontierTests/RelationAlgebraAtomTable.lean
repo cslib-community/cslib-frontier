@@ -5,40 +5,44 @@ Authors: Chris Henson
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.RelationAlgebra.AtomTable
-public import CslibFrontier.Foundations.RelationAlgebra.Finite
-public import Cslib.Foundations.RelationAlgebra.Group
-public import Mathlib.Algebra.Group.TypeTags.Finite
-public import Mathlib.Data.Fin.VecNotation
-public import Mathlib.Data.ZMod.Defs
+import CslibFrontier.Computability.RelationAlgebra.Tiling.Reduction
+import CslibFrontier.Foundations.RelationAlgebra.AtomTable
+import CslibFrontier.Foundations.RelationAlgebra.Finite
+import Cslib.Foundations.RelationAlgebra.Group
+import Mathlib.Algebra.Group.TypeTags.Finite
+import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.ZMod.Defs
 
-/-! # Atom tables: checked instances
+/-!
+# Relation algebra atom tables and tiling reduction: checked instances
 
-A table that presents an atom structure with a representable complex algebra, a table that
-presents a relation algebra with no representation, and a table that presents nothing. -/
+Covers a representable group table (`cyclicTwo`), the 4-atom non-representable relation algebra
+`14₃₇` (`fourAtoms`), a malformed table that presents nothing, and concrete frame/table/tiling
+checks for `RA(τ)`.
+-/
 
-@[expose] public section
+set_option linter.privateModule false
 
-namespace Cslib.Tests.RelationAlgebraAtomTable
+namespace CslibFrontierTests.RelationAlgebraAtomTable
 
-open Cslib.RelationAlgebra
+open Cslib Cslib.RelationAlgebra Cslib.WangTile
 
-/-! ### A yes-instance: the group of order two -/
+/-! ### Atom tables: representable, non-representable `14₃₇`, and malformed -/
 
-/-- The table of the group of order two: the identity `0` and one other atom `1`, with
-`1;1 = 0`. -/
-def cyclicTwo : AtomTable := ⟨2, [0, 1], [0], [(0, 0, 0), (0, 1, 1), (1, 0, 1), (1, 1, 0)]⟩
+section AtomTables
 
-/-- The atom structure of the group of order two, with its atoms numbered. -/
-def cyclicTwoStructure : AtomStructure (Fin 2) :=
+private def cyclicTwo : AtomTable :=
+  ⟨2, [0, 1], [0], [(0, 0, 0), (0, 1, 1), (1, 0, 1), (1, 1, 0)]⟩
+
+private def cyclicTwoStructure : AtomStructure (Fin 2) :=
   (AtomStructure.ofGroup (Multiplicative (ZMod 2))).map Multiplicative.toAdd
 
-instance : LawfulAtomStructure cyclicTwoStructure :=
+private instance : LawfulAtomStructure cyclicTwoStructure :=
   AtomStructure.instLawfulAtomStructureMap _ _
 
-theorem presents_cyclicTwo : cyclicTwo.Presents cyclicTwoStructure where
+private theorem presents_cyclicTwo : cyclicTwo.Presents cyclicTwoStructure where
   conv := by decide
   id := by
     change ∀ a : Fin 2, Multiplicative.ofAdd (a : ZMod 2) = 1 ↔ a.val ∈ [0]
@@ -48,9 +52,7 @@ theorem presents_cyclicTwo : cyclicTwo.Presents cyclicTwoStructure where
       Multiplicative.ofAdd c ↔ (a.val, b.val, c.val) ∈ cyclicTwo.cycles
     decide
 
-/-- The table of the group of order two satisfies the predicate of the representation problem, by
-the Cayley representation. -/
-theorem isRepresentable_cyclicTwo : cyclicTwo.IsRepresentable := by
+example : cyclicTwo.IsRepresentable := by
   change ∃ A : AtomStructure (Fin 2), cyclicTwo.Presents A ∧
     ∃ _ : LawfulAtomStructure A, Representable (ComplexAlgebra A)
   have h : Representable (ComplexAlgebra
@@ -59,35 +61,19 @@ theorem isRepresentable_cyclicTwo : cyclicTwo.IsRepresentable := by
       (ComplexAlgebra.representable_ofGroup _)
   exact ⟨cyclicTwoStructure, presents_cyclicTwo, inferInstance, h⟩
 
-/-! ### A no-instance that presents a relation algebra
-
-The integral relation algebra `14₃₇` with four atoms: the identity `0`, an atom `1` with converse
-`2`, and a symmetric atom `3`. It is listed as not representable in
-[BodirskyJahnKnauerKonecnyWinkler2026], Table 9 and Theorem 4.2, where the proof is cited to
-Maddux, *Relation Algebras* (2006) (that book was not read; locator not verified). The same source
-states that four is the least number of atoms of a relation algebra with no representation. The
-proof here does not rely on the source: it is by Theorem 1 of [HirschHodkinson2001], and ∀ wins
-the game in three rounds. -/
-
-/-- The table of `14₃₇`. Writing `r`, `r˘`, `a` for the atoms `1`, `2`, `3`, the cycles other than
-those with the identity are the Peircean transforms of `r ≤ r;r`, `r ≤ a;r`, `r ≤ r;a` and
-`a ≤ r;a`. -/
-def fourAtoms : AtomTable := ⟨4, [0, 2, 1, 3], [0],
+private def fourAtoms : AtomTable := ⟨4, [0, 2, 1, 3], [0],
   [(0, 0, 0), (0, 1, 1), (0, 2, 2), (0, 3, 3), (1, 0, 1), (1, 1, 1), (1, 2, 0), (1, 2, 1),
     (1, 2, 2), (1, 2, 3), (1, 3, 1), (1, 3, 3), (2, 0, 2), (2, 1, 0), (2, 1, 1), (2, 1, 2),
     (2, 1, 3), (2, 2, 2), (2, 3, 2), (2, 3, 3), (3, 0, 3), (3, 1, 1), (3, 1, 3), (3, 2, 2),
     (3, 2, 3), (3, 3, 0), (3, 3, 1), (3, 3, 2)]⟩
 
-/-- The atom structure of `14₃₇`. -/
-def fourAtomsStructure : AtomStructure (Fin 4) where
+private def fourAtomsStructure : AtomStructure (Fin 4) where
   conv := ![0, 2, 1, 3]
   id := {a | a.val ∈ fourAtoms.id}
   cycles := {(a, b, c) | (a.val, b.val, c.val) ∈ fourAtoms.cycles}
 
--- The instances deciding the laws nest five bounded quantifiers.
 set_option synthInstance.maxSize 1024 in
-/-- The table of `14₃₇` satisfies the laws, associativity among them. -/
-instance : LawfulAtomStructure fourAtomsStructure where
+private instance : LawfulAtomStructure fourAtomsStructure where
   assoc {r q p s t} :=
     (by decide : ∀ r q p s t : Fin 4, (r.val, q.val, p.val) ∈ fourAtoms.cycles →
       (s.val, t.val, q.val) ∈ fourAtoms.cycles → ∃ q' : Fin 4,
@@ -103,17 +89,12 @@ instance : LawfulAtomStructure fourAtomsStructure where
     (by decide : ∀ r s t : Fin 4, (r.val, s.val, t.val) ∈ fourAtoms.cycles →
       ((![0, 2, 1, 3] r : Fin 4).val, t.val, s.val) ∈ fourAtoms.cycles) r s t
 
-theorem presents_fourAtoms : fourAtoms.Presents fourAtomsStructure where
+private theorem presents_fourAtoms : fourAtoms.Presents fourAtomsStructure where
   conv := by decide
   id _ := .rfl
   cycles _ _ _ := .rfl
 
-/-- The table of `14₃₇` presents a relation algebra but fails the predicate of the representation
-problem. In a saturated network with an edge `m → n` labelled `r`, take `p₂` with
-`m → p₂ → n` labelled `r`, `a`, then `p₃` with `m → p₃ → n` labelled `a`, `a`, then `p₄` with
-`m → p₄ → p₂` labelled `a`, `a`. No labels of the edges `p₂ p₃`, `n p₄`, `p₃ p₄` make all the
-triangles on these five nodes cycles. -/
-theorem not_isRepresentable_fourAtoms : ¬fourAtoms.IsRepresentable := by
+example : ¬fourAtoms.IsRepresentable := by
   change ¬∃ A : AtomStructure (Fin 4), fourAtoms.Presents A ∧
     ∃ _ : LawfulAtomStructure A, Representable (ComplexAlgebra A)
   rintro ⟨A, hA, _, hrep⟩
@@ -152,11 +133,56 @@ theorem not_isRepresentable_fourAtoms : ¬fourAtoms.IsRepresentable := by
   rw [h₂₄] at t₇
   exact key _ _ _ ⟨t₁, t₂, t₃, t₄, t₅, t₆, t₇⟩
 
-/-! ### A table that presents nothing -/
-
-/-- A table whose converse list is too short presents no atom structure, so it is a no-instance
-of the representation problem. -/
 example : ¬(⟨1, [], [0], [(0, 0, 0)]⟩ : AtomTable).IsRepresentable := fun ⟨_, h, _⟩ =>
   nomatch h.conv (0 : Fin 1)
 
-end Cslib.Tests.RelationAlgebraAtomTable
+end AtomTables
+
+/-! ### Tiling reduction frame and table checks -/
+
+section Tiling
+
+open Tiling Tiling.Atom
+
+private def tiles : List WangTile := [⟨0, 0, 0, 0⟩, ⟨1, 2, 0, 3⟩]
+private def t₀ : Fin tiles.length := ⟨0, by decide⟩
+private def t₁ : Fin tiles.length := ⟨1, by decide⟩
+
+example :
+    (green .one .reverse, green .two .forward, tile t₁ .forward) ∈ (tilingFrame tiles).cycles ∧
+    (green .one .reverse, green .two .forward, white .one .two) ∉ (tilingFrame tiles).cycles ∧
+    (tile t₁ .forward, tile t₀ .reverse, step .one .reverse) ∈ (tilingFrame tiles).cycles ∧
+    (tile t₀ .forward, tile t₁ .reverse, step .one .reverse) ∉ (tilingFrame tiles).cycles ∧
+    (tile t₁ .reverse, tile t₁ .forward, step .two .reverse) ∉ (tilingFrame tiles).cycles ∧
+    (u .one .reverse, green .two .forward, tile t₁ .forward) ∉ (tilingFrame tiles).cycles ∧
+    (u .one .reverse, green .two .forward, tile t₀ .forward) ∈ (tilingFrame tiles).cycles ∧
+    (green .one .forward, step .one .reverse, v .one .forward) ∉ (tilingFrame tiles).cycles := by
+  decide
+
+private def sample : List (Atom (Fin tiles.length)) :=
+  [unit .one, white .one .two, white .two .one, green .one .forward, green .one .reverse,
+    green .two .forward, u .one .reverse, u .two .reverse, v .one .reverse, v .two .forward,
+    step .one .forward, step .one .reverse, step .two .reverse, tile t₀ .forward,
+    tile t₀ .reverse, tile t₁ .forward, tile t₁ .reverse]
+
+example : (tilingTable tiles).size = 32 ∧
+    (tilingTable tiles).conv =
+      [0, 1, 2, 3, 6, 9, 4, 7, 10, 5, 8, 11, 13, 12, 15, 14, 17, 16, 19, 18, 21, 20, 23, 22,
+        25, 24, 27, 26, 29, 28, 31, 30] ∧
+    ∀ r ∈ sample, ∀ s ∈ sample, ∀ t ∈ sample,
+      (CycleCode tiles r.code s.code t.code ↔ (r, s, t) ∈ (tilingFrame tiles).cycles) := by
+  decide
+
+example : freshTile tiles = ⟨4, 4, 4, 4⟩ := rfl
+
+example : ¬EveryTileOccurs [⟨0, 1, 0, 0⟩] ∧ ¬(tilingTable [⟨0, 1, 0, 0⟩]).IsRepresentable := by
+  have h : ¬EveryIndexOccurs [⟨0, 1, 0, 0⟩] := fun h => by
+    obtain ⟨F, -, hF⟩ := h ⟨0, by decide⟩
+    have := (hF 0 0).2
+    simp [Fin.fin_one_eq_zero] at this
+  exact ⟨fun h' => h (everyTileOccurs_iff_everyIndexOccurs.mp h'),
+    fun h' => h (everyIndexOccurs_of_hasWinningStrategy (isRepresentable_tilingTable_iff.mp h'))⟩
+
+end Tiling
+
+end CslibFrontierTests.RelationAlgebraAtomTable

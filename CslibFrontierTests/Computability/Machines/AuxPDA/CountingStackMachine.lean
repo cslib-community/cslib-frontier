@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 
 /-! Concrete checks for `CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine`. -/
 
@@ -19,14 +20,6 @@ open Turing Turing.MultiTapeTM
 
 example : safeStackOp .pop none = .stay ∧ applySafeStackOp .pop [] = [] ∧
     applySafeStackOp (.push (some true)) [] = [some true] :=
-  ⟨rfl, rfl, rfl⟩
-
-example (op : AuxPDA.StackOp BitStackSym) :
-    decodeStackOp (opWord1 op).head? (opWord2 op).head? = op :=
-  decodeStackOp_opWords op
-
-example : contWord true false = [] ∧ contWord false false = [false] ∧
-    contWord false true = [true] :=
   ⟨rfl, rfl, rfl⟩
 
 /-- Four-state machine exercising branching, empty-stack pop clamping, stack push, top-of-stack

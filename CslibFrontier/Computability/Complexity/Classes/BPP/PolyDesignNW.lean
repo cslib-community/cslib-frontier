@@ -20,8 +20,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
@@ -272,6 +274,22 @@ open ComputableInPolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
+/-- Accumulator state for the base-`p` evaluation loop of `evalPolyMod`. -/
+private structure PolyEvalState where
+  /-- Partial polynomial value modulo `p` (unary `encUnary`). -/
+  acc : ℕ
+  /-- Current power `x^k mod p` (unary `encUnary`). -/
+  pow : ℕ
+  /-- Remaining quotient of the coefficient index `j` (unary `encUnary`). -/
+  rem : ℕ
+
+/-- Purely private flat right-nested encoding of `PolyEvalState`: framed unary `acc`, framed unary
+`pow`, then unary `rem`. -/
+private enc_structure encPolyEvalState : PolyEvalState where
+  acc : encUnary,
+  pow : encUnary,
+  rem : encUnary
+
 /-- `evalPolyMod` is polynomial-time in unary parameters. -/
 @[fun_prop]
 theorem computableInPolyTime_evalPolyMod {p a j x : α → ℕ}
@@ -280,40 +298,26 @@ theorem computableInPolyTime_evalPolyMod {p a j x : α → ℕ}
     (hj : ComputableInPolyTime j input encUnary)
     (hx : ComputableInPolyTime x input encUnary) :
     ComputableInPolyTime (fun u => evalPolyMod (p u) (a u) (j u) (x u)) input encUnary := by
-  let encS := encProd (encProd encUnary encUnary) encUnary
-  let stepFn (px : ℕ × ℕ) (st : (ℕ × ℕ) × ℕ) (_ : ℕ) : (ℕ × ℕ) × ℕ :=
-    if px.1 = 0 then ((0, 0), 0) else
-    (((st.1.1 + (st.2 % px.1) * st.1.2) % px.1, (st.1.2 * px.2) % px.1), st.2 / px.1)
+  let stepFn (px : ℕ × ℕ) (st : PolyEvalState) (_ : ℕ) : PolyEvalState :=
+    if px.1 = 0 then ⟨0, 0, 0⟩ else
+    ⟨(st.acc + (st.rem % px.1) * st.pow) % px.1,
+      (st.pow * px.2) % px.1, st.rem / px.1⟩
   have hstep : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encProd (encProd (encProd encUnary encUnary) encS) encUnary) encS := by
-    dsimp only [stepFn, encS]
-    have h0 : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ => decide (q.1.1.1 = 0))
-        (encProd (encProd (encProd encUnary encUnary) encS) encUnary) encBool := by fun_prop
-    have helse : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ =>
-          (((q.1.2.1.1 + (q.1.2.2 % q.1.1.1) * q.1.2.1.2) % q.1.1.1,
-            (q.1.2.1.2 * q.1.1.2) % q.1.1.1), q.1.2.2 / q.1.1.1))
-        (encProd (encProd (encProd encUnary encUnary) encS) encUnary) encS := by
-      dsimp only [encS]
-      fun_prop
-    exact ite_decide h0 (const ((0, 0), 0)) helse
+      (fun q : ((ℕ × ℕ) × PolyEvalState) × ℕ => stepFn q.1.1 q.1.2 q.2)
+      (encProd (encProd (encProd encUnary encUnary) encPolyEvalState) encUnary) encPolyEvalState :=
+    (by polytime [stepFn] :
+        ComputableInPolyTime (fun q : (ℕ × ℕ) × PolyEvalState => stepFn q.1 q.2 0)
+          (encProd (encProd encUnary encUnary) encPolyEvalState) encPolyEvalState).comp (fst _ _)
   have hsz : PolyBounded (fun u => (input u).length)
       (fun u => 4 * (p u + 1) + 2 * (p u + 1) + j u + 10) := by
     have h1 := hp.polyBounded.add (.const 1)
-    have h2 := hj.polyBounded
     exact (((PolyBounded.const 4).mul h1).add ((PolyBounded.const 2).mul h1)).add
-      (h2.add (.const 10))
-  have hinit : ComputableInPolyTime (fun u => ((0, 1 % p u), j u)) input encS :=
-    ((const 0).prod (unary_mod' (const 1) hp)).prod hj
-  have hlist : ComputableInPolyTime (fun u => List.range (a u + 1)) input (encList encUnary) :=
-    unary_range' (unary_add' ha (const 1))
-  have hfold := (foldlWith_spec (encA := encUnary) (encL := encList encUnary) (encB := encS)
-    (par := fun u => (p u, x u)) (list := fun u => List.range (a u + 1))
-    (init := fun u => ((0, 1 % p u), j u)) (step := stepFn)
-    (hp.prod hx) hlist hinit hstep
-    (fun u _ st => st.1.1 ≤ p u ∧ st.1.2 ≤ p u + 1 ∧ st.2 ≤ j u)
+      (hj.polyBounded.add (.const 10))
+  have hfold := (foldlWith_spec (encA := encUnary) (encL := encList encUnary)
+    (encB := encPolyEvalState) (par := fun u => (p u, x u))
+    (list := fun u => List.range (a u + 1)) (init := fun u => (⟨0, 1 % p u, j u⟩ : PolyEvalState))
+    (step := stepFn) (by polytime) (by polytime) (by polytime) hstep
+    (fun u _ st => st.acc ≤ p u ∧ st.pow ≤ p u + 1 ∧ st.rem ≤ j u)
     (fun u => ⟨Nat.zero_le _, (Nat.mod_le 1 (p u)).trans (by omega), le_rfl⟩)
     (fun u _ st _ _ h => by
       dsimp only [stepFn]
@@ -323,21 +327,33 @@ theorem computableInPolyTime_evalPolyMod {p a j x : α → ℕ}
         exact ⟨(Nat.mod_lt _ hpos).le, (Nat.mod_lt _ hpos).le.trans (by omega),
           (Nat.div_le_self _ _).trans h.2.2⟩)
     hsz (fun u _ st _ h => by
-      simp only [encS, length_encProd, encUnary_apply, List.length_replicate]
+      simp only [encPolyEvalState_apply, encPolyEvalStateFields, length_encProd, encUnary_apply,
+        List.length_replicate]
       omega)).1
-  have hres := ite_decide (decide_eq' hp (const 0)) (const 0) hfold.fst'.fst'
+  have hres : ComputableInPolyTime
+      (fun u => if p u = 0 then 0 else
+        ((List.range (a u + 1)).foldl (stepFn (p u, x u)) ⟨0, 1 % p u, j u⟩).acc)
+      input encUnary := by
+    polytime
   convert hres using 1
   funext u
   unfold evalPolyMod
   by_cases hp0 : p u = 0
   · simp [hp0]
   · simp only [hp0, ↓reduceIte]
-    have hfeq : stepFn (p u, x u) =
-        fun ((acc, pow), rem) (_ : ℕ) =>
-          (((acc + (rem % p u) * pow) % p u, (pow * x u) % p u), rem / p u) := by
-      funext ⟨⟨acc, pow⟩, rem⟩ _
-      simp [stepFn, hp0]
-    rw [hfeq]
+    have hfoldEq (l : List ℕ) (acc pow rem : ℕ) :
+        (l.foldl (stepFn (p u, x u)) ⟨acc, pow, rem⟩).acc =
+          (l.foldl (fun s (_ : ℕ) =>
+            (((s.1.1 + (s.2 % p u) * s.1.2) % p u, (s.1.2 * x u) % p u), s.2 / p u))
+            ((acc, pow), rem)).1.1 := by
+      induction l generalizing acc pow rem with
+      | nil => rfl
+      | cons _ tl ih =>
+        rw [List.foldl_cons, List.foldl_cons]
+        dsimp only [stepFn]
+        rw [ite_eq_right (fun h => absurd h hp0)]
+        exact ih _ _ _
+    exact (hfoldEq (List.range (a u + 1)) 0 (1 % p u) (j u)).symm
 
 /-- `polyRestrict` is computable in time polynomial in unary `(p, nIn, a, j)` and the seed `z`. -/
 @[fun_prop]

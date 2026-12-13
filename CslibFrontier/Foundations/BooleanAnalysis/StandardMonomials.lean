@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
+import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import Mathlib.Combinatorics.Colex
 
 /-!
@@ -70,6 +71,53 @@ namespace Cslib.BitString
 
 open Finset Module Submodule
 
+section Restrictions
+
+variable {R V : Type*} [CommRing R] [DecidableEq V]
+
+variable (R) in
+/-- The **restriction** that sets the variables in `D` to the values of `b`. -/
+def restrictOn (D : Finset V) (b : V → Bool) : ((V → Bool) → R) →ₐ[R] ((V → Bool) → R) where
+  toFun g x := g (D.piecewise b x)
+  map_one' := rfl
+  map_mul' _ _ := rfl
+  map_zero' := rfl
+  map_add' _ _ := rfl
+  commutes' _ := rfl
+
+theorem restrictOn_apply (D : Finset V) (b : V → Bool) (g : (V → Bool) → R) (x : V → Bool) :
+    restrictOn R D b g x = g (D.piecewise b x) := by rfl
+
+/-- A restriction sends a monomial to its part outside `D`, or to `0` when it sets one of the
+variables of the monomial to `false`. -/
+theorem restrictOn_monomial (D : Finset V) (b : V → Bool) (S : Finset V) :
+    restrictOn R D b (monomial R S) =
+      if ∀ i ∈ S ∩ D, b i = true then monomial R (S \ D) else 0 := by
+  funext x
+  by_cases hb : ∀ i ∈ S ∩ D, b i = true
+  · have hiff : (∀ i ∈ S, D.piecewise b x i = true) ↔ ∀ i ∈ S \ D, x i = true := by
+      constructor
+      · intro h i hi
+        have := h i (mem_sdiff.1 hi).1
+        rwa [Finset.piecewise_eq_of_notMem _ _ _ (mem_sdiff.1 hi).2] at this
+      · intro h i hi
+        by_cases hiD : i ∈ D
+        · rw [Finset.piecewise_eq_of_mem _ _ _ hiD]
+          exact hb i (mem_inter.2 ⟨hi, hiD⟩)
+        · rw [Finset.piecewise_eq_of_notMem _ _ _ hiD]
+          exact h i (mem_sdiff.2 ⟨hi, hiD⟩)
+    rw [ite_eq_left hb, restrictOn_apply, monomial_apply, monomial_apply]
+    exact if_congr hiff rfl rfl
+  · rw [ite_eq_right hb, restrictOn_apply, monomial_apply, Pi.zero_apply, ite_eq_right]
+    simp only [not_forall] at hb
+    obtain ⟨i, hi, hbi⟩ := hb
+    intro h
+    have := h i (mem_inter.1 hi).1
+    rw [Finset.piecewise_eq_of_mem _ _ _ (mem_inter.1 hi).2] at this
+    exact hbi this
+
+end Restrictions
+
 variable {𝕜 V : Type*} [Field 𝕜]
 
 /-! ### The monomial basis -/
@@ -87,7 +135,7 @@ noncomputable def monomialBasis : Basis (Finset V) 𝕜 ((V → Bool) → 𝕜) 
 @[simp] theorem monomialBasis_apply (S : Finset V) : monomialBasis 𝕜 V S = monomial 𝕜 S :=
   Basis.mk_apply _ _ _
 
-theorem coe_monomialBasis : ⇑(monomialBasis 𝕜 V) = monomial 𝕜 :=
+private theorem coe_monomialBasis : ⇑(monomialBasis 𝕜 V) = monomial 𝕜 :=
   funext monomialBasis_apply
 
 /-- Every function is the combination of the monomials with its coefficients. -/
@@ -97,7 +145,7 @@ theorem eq_sum_repr_smul_monomial (g : (V → Bool) → 𝕜) :
   simp
 
 /-- The coefficients of a combination of monomials. -/
-theorem repr_sum_smul_monomial [DecidableEq V] (c : Finset V → 𝕜) (f : Finset V → Finset V)
+private theorem repr_sum_smul_monomial [DecidableEq V] (c : Finset V → 𝕜) (f : Finset V → Finset V)
     (U : Finset V) :
     (monomialBasis 𝕜 V).repr (∑ T, c T • monomial 𝕜 (f T)) U =
       ∑ T, if f T = U then c T else 0 := by
@@ -207,63 +255,6 @@ end AdmissibleOrder
 
 /-! ### Restrictions -/
 
-section Restrictions
-
-variable [DecidableEq V]
-
-/-- The assignment taking the values of `b` on `D` and those of `x` elsewhere. -/
-@[expose] def setOn (D : Finset V) (b x : V → Bool) : V → Bool :=
-  fun i => if i ∈ D then b i else x i
-
-theorem setOn_of_mem {D : Finset V} {i : V} (h : i ∈ D) (b x : V → Bool) : setOn D b x i = b i :=
-  ite_eq_left h
-
-theorem setOn_of_notMem {D : Finset V} {i : V} (h : i ∉ D) (b x : V → Bool) :
-    setOn D b x i = x i :=
-  ite_eq_right h
-
-variable (𝕜) in
-/-- The **restriction** that sets the variables in `D` to the values of `b`. -/
-def restrictOn (D : Finset V) (b : V → Bool) : ((V → Bool) → 𝕜) →ₐ[𝕜] ((V → Bool) → 𝕜) where
-  toFun g x := g (setOn D b x)
-  map_one' := rfl
-  map_mul' _ _ := rfl
-  map_zero' := rfl
-  map_add' _ _ := rfl
-  commutes' _ := rfl
-
-theorem restrictOn_apply (D : Finset V) (b : V → Bool) (g : (V → Bool) → 𝕜) (x : V → Bool) :
-    restrictOn 𝕜 D b g x = g (setOn D b x) := by
-  rfl
-
-/-- A restriction sends a monomial to its part outside `D`, or to `0` when it sets one of the
-variables of the monomial to `false`. -/
-theorem restrictOn_monomial (D : Finset V) (b : V → Bool) (S : Finset V) :
-    restrictOn 𝕜 D b (monomial 𝕜 S) =
-      if ∀ i ∈ S ∩ D, b i = true then monomial 𝕜 (S \ D) else 0 := by
-  funext x
-  by_cases hb : ∀ i ∈ S ∩ D, b i = true
-  · have hiff : (∀ i ∈ S, setOn D b x i = true) ↔ ∀ i ∈ S \ D, x i = true := by
-      constructor
-      · intro h i hi
-        have := h i (mem_sdiff.1 hi).1
-        simpa [setOn, (mem_sdiff.1 hi).2] using this
-      · intro h i hi
-        by_cases hiD : i ∈ D
-        · simpa [setOn, hiD] using hb i (mem_inter.2 ⟨hi, hiD⟩)
-        · simpa [setOn, hiD] using h i (mem_sdiff.2 ⟨hi, hiD⟩)
-    rw [ite_eq_left hb, restrictOn_apply, monomial_apply, monomial_apply]
-    exact if_congr hiff rfl rfl
-  · rw [ite_eq_right hb, restrictOn_apply, monomial_apply, Pi.zero_apply, ite_eq_right]
-    simp only [not_forall] at hb
-    obtain ⟨i, hi, hbi⟩ := hb
-    intro h
-    have := h i (mem_inter.1 hi).1
-    simp only [setOn, (mem_inter.1 hi).2, ↓reduceIte] at this
-    exact hbi this
-
-end Restrictions
-
 /-! ### Leading and standard monomials -/
 
 variable [Fintype V] [DecidableEq V] (o : AdmissibleOrder V)
@@ -352,11 +343,14 @@ theorem IsLeading.monomial_mul {g : (V → Bool) → 𝕜} {S W : Finset V} (h :
         · rw [o.injective heq] at hU
           exact lt_irrefl _ hU
       · have h₁ := card_union_add_card_inter W T
-        have h₂ := card_union_add_card_inter W S
-        rw [disjoint_iff_inter_eq_empty.1 hW, card_empty] at h₂
+        have h₂ := card_union_of_disjoint hW
         have h₃ : 0 < #(W ∩ T) := card_pos.2 (not_disjoint_iff_nonempty_inter.1 hWT)
         have h₄ := o.card_le_of_key_le hle
-        exact absurd (o.lt_of_card_lt (by omega : #(W ∪ T) < #(W ∪ S))) (not_lt.2 hU.le)
+        have hlt : #(W ∪ T) < #(W ∪ S) :=
+          Nat.lt_of_add_lt_add_right (n := #(W ∩ T)) <| by
+            rw [h₁, h₂]
+            exact (Nat.add_le_add_left h₄ #W).trans_lt (Nat.lt_add_of_pos_right h₃)
+        exact absurd (o.lt_of_card_lt hlt) (not_lt.2 hU.le)
     · rfl
 
 /-- **The standard monomials of an ideal are closed under subsets**: if a subset were the leading
@@ -504,13 +498,13 @@ theorem normalForm_normalForm_of_le (h : I₁ ≤ I₂) (g : (V → Bool) → �
 
 /-- The normal form of a monomial is a combination of standard monomials that do not come after
 it. -/
-theorem normalForm_monomial_mem (S : Finset V) :
+private theorem normalForm_monomial_mem (S : Finset V) :
     normalForm o I (monomial 𝕜 S) ∈
       span 𝕜 (monomial 𝕜 '' {T | IsStandard o I T ∧ o.key T ≤ o.key S}) := by
   obtain ⟨a, ha, c, hc, hac⟩ := mem_sup.1 (monomial_mem_sup o I S)
-  rw [normalForm_eq_of_sub_mem (span_le_standardSpan o I _ ha)
-    (by rw [← hac, add_sub_cancel_left]; exact hc)]
-  exact ha
+  rw [normalForm_eq_of_sub_mem (span_le_standardSpan o I _ ha) _]
+  · exact ha
+  · rwa [← hac, add_sub_cancel_left]
 
 /-- A monomial of the normal form of `S` is standard and does not come after `S`. -/
 theorem repr_normalForm_monomial {S T : Finset V}
@@ -539,7 +533,7 @@ private theorem restrictOn_eq_sum (D : Finset V) (b : V → Bool) (g : (V → Bo
   rw [map_smul, restrictOn_monomial]
   split_ifs <;> simp
 
-theorem repr_restrictOn (D : Finset V) (b : V → Bool) (g : (V → Bool) → 𝕜) (U : Finset V) :
+private theorem repr_restrictOn (D : Finset V) (b : V → Bool) (g : (V → Bool) → 𝕜) (U : Finset V) :
     (monomialBasis 𝕜 V).repr (restrictOn 𝕜 D b g) U = ∑ T, if T \ D = U then
       (if ∀ i ∈ T ∩ D, b i = true then (monomialBasis 𝕜 V).repr g T else 0) else 0 := by
   rw [restrictOn_eq_sum, repr_sum_smul_monomial]
@@ -556,7 +550,7 @@ private theorem disjoint_of_repr_restrictOn_ne_zero {D : Finset V} {b : V → Bo
   all_goals exact absurd rfl hT
 
 /-- A restriction does not change a function whose monomials avoid the restricted variables. -/
-theorem restrictOn_eq_self {D : Finset V} (b : V → Bool) {g : (V → Bool) → 𝕜}
+private theorem restrictOn_eq_self {D : Finset V} (b : V → Bool) {g : (V → Bool) → 𝕜}
     (hg : ∀ T, (monomialBasis 𝕜 V).repr g T ≠ 0 → Disjoint T D) : restrictOn 𝕜 D b g = g := by
   rw [restrictOn_eq_sum]
   conv_rhs => rw [eq_sum_repr_smul_monomial g]
@@ -587,7 +581,7 @@ theorem IsLeading.restrictOn {g : (V → Bool) → 𝕜} {S D : Finset V} (h : I
     all_goals rfl
 
 /-- A restriction maps a combination of standard monomials modulo an ideal to another. -/
-theorem restrictOn_mem_standardSpan {g : (V → Bool) → 𝕜} (hg : g ∈ standardSpan o I)
+private theorem restrictOn_mem_standardSpan {g : (V → Bool) → 𝕜} (hg : g ∈ standardSpan o I)
     (D : Finset V) (b : V → Bool) : restrictOn 𝕜 D b g ∈ standardSpan o I := by
   rw [mem_standardSpan_iff] at hg ⊢
   intro U hU
@@ -629,7 +623,8 @@ theorem subset_of_repr_ne_zero {T : Finset V} {g : (V → Bool) → 𝕜}
   have hfix : restrictOn 𝕜 (univ \ T) (fun _ => false) g = g := by
     funext x
     rw [restrictOn_apply]
-    exact hg _ _ fun i hi => by simp [setOn, hi]
+    refine hg _ _ fun i hi => ?_
+    exact Finset.piecewise_eq_of_notMem _ _ _ (by simp [hi])
   rw [← hfix] at hU
   intro i hi
   by_contra hiT
@@ -637,10 +632,20 @@ theorem subset_of_repr_ne_zero {T : Finset V} {g : (V → Bool) → 𝕜}
 
 omit [Fintype V] [DecidableEq V] in
 /-- A function that depends only on at most `D` variables has degree at most `D`. -/
-theorem mem_lowDegree_of_dependsOn [Finite V] {T : Finset V} {D : ℕ} (hT : #T ≤ D)
-    {g : (V → Bool) → 𝕜} (hg : ∀ x y : V → Bool, (∀ i ∈ T, x i = y i) → g x = g y) :
-    g ∈ lowDegree 𝕜 V D :=
+theorem mem_lowDegree_of_dependsOn {R : Type*} [CommRing R] [Finite V] {T : Finset V} {D : ℕ}
+    (hT : #T ≤ D) {g : (V → Bool) → R}
+    (hg : ∀ x y : V → Bool, (∀ i ∈ T, x i = y i) → g x = g y) :
+    g ∈ lowDegree R V D := by
+  classical
   have := Fintype.ofFinite V
-  mem_lowDegree_iff_repr.2 fun _ hU => (card_le_card (subset_of_repr_ne_zero hg hU)).trans hT
+  have hEq : g = ∑ S ∈ T.powerset,
+      subsetMobius (fun W => g fun v => decide (v ∈ W)) S • monomial R S := by
+    funext x
+    rw [eq_sum_subsetMobius_of_local hg x]
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, monomial_apply]
+    exact sum_congr rfl fun S _ => by congr
+  rw [hEq]
+  exact sum_mem fun S hS =>
+    Submodule.smul_mem _ _ (monomial_mem_lowDegree ((card_le_card (mem_powerset.1 hS)).trans hT))
 
 end Cslib.BitString

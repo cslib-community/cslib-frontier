@@ -99,7 +99,7 @@ def geometry : LocalGeometry where
   variablePositions := variableList.map variablePosition
   clausePositions := clausePositions
   incidenceRoutes := incidenceRoutes.map fun e =>
-    (e.clause, variableList.idxOf e.var, e.route)
+    ⟨e.clause, variableList.idxOf e.var, e.route⟩
   terminalVariables :=
     ((List.finRange 4).flatMap (fun s => (List.finRange 2).map (s, ·))).map fun i =>
       variableList.idxOf (Variable.port i.1 i.2)

@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.ElementaryMove
 public import CslibFrontier.Foundations.Combinatorics.Expander.Lazy
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Transvection
 public import CslibFrontier.Probability.PairwiseIndependentHash.ConditionalAveraging
-import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
@@ -123,7 +122,7 @@ omit [Fact P.Prime] in
 theorem Frame.mapSL_transvection_apply_zero {a b : Fin H} (h : a ≠ b) (F : Frame P H 1) :
     (Frame.mapSL (SpecialLinearGroup.transvection h 1) F).val 0 =
       RotationMap.elementaryMove a b (F.val 0) := by
-  rw [Frame.mapSL_apply, SpecialLinearGroup.map_transvection,
+  rw [Frame.mapSL_apply, Cslib.ForMathlib.Matrix.SpecialLinearGroup.map_transvection,
     SpecialLinearGroup.transvection_mulVec, map_one, one_mul]
   rfl
 
@@ -230,7 +229,7 @@ theorem affineMove_inl {r : ℕ} (p : {p : Fin H × Fin H // p.1 ≠ p.2})
       (Frame.mapSL (SpecialLinearGroup.transvection p.property 1) q.1,
         update q.2 p.val.1 (q.2 p.val.1 + q.2 p.val.2)) := by
   simp only [affineMove, affineGenerator, coordMove, Sum.elim_inl, Equiv.prodCongr_apply,
-    Prod.map, affineSL_apply, SpecialLinearGroup.map_transvection,
+    Prod.map, affineSL_apply, Cslib.ForMathlib.Matrix.SpecialLinearGroup.map_transvection,
     SpecialLinearGroup.transvection_mulVec, map_one, one_mul]
   exact Prod.ext rfl (funext fun _ ↦ by simp)
 

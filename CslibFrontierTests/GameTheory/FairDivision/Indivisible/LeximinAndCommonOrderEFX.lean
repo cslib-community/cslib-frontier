@@ -233,24 +233,78 @@ example :
   obtain ⟨hc, hefx⟩ := W.isComplete_and_isEFX_sortedEnvyCycleAllocate (by decide) hord
   exact ⟨W, σ, by decide, hord, by decide, hc, hefx⟩
 
--- Boundary regimes `n = 0`, `n = 1`, and `m = 0` across `IsLeximinPPMax`, `leximinPPAllocate`,
--- `twoAgentEFX`, and `sortedEnvyCycleAllocate`.
+-- Strict-marginal plain `IsLeximinValMax` nonvacuity via `exists_isLeximinValMax` on `n = 3`,
+-- `m = 4` with a non-additive strictly monotone valuation (complementarity bonus `+2` on `{0, 1}`):
+-- directly produces a complete `IsLeximinValMax` allocation that is both `IsEFX` and
+-- `IsParetoOptimal`, without hand-constructing the maximizer.
 example :
-    let v : Finset (Fin 0) → ℕ := fun _ => 0
+    ∃ (v : Finset (Fin 4) → ℕ) (hstrict : StrictMono v) (A : BundleAllocation 3 4),
+      IsLeximinValMax v A ∧
+        A.IsComplete ∧
+        (MonotoneValuation.identical 3 v hstrict.monotone).IsEFX A ∧
+        (MonotoneValuation.identical 3 v hstrict.monotone).IsParetoOptimal A := by
+  let w : Fin 4 → ℕ := ![3, 2, 2, 1]
+  let v : Finset (Fin 4) → ℕ := fun S =>
+    (∑ g ∈ S, w g) + if (0 : Fin 4) ∈ S ∧ (1 : Fin 4) ∈ S then 2 else 0
+  have hw_pos : ∀ g : Fin 4, 0 < w g := by decide
+  have hstrict : StrictMono v := fun S T hST => by
+    obtain ⟨g, hgT, hgS⟩ := Finset.exists_of_ssubset hST
+    have hsub : insert g S ⊆ T := Finset.insert_subset hgT hST.subset
+    have hsum : ∑ x ∈ S, w x < ∑ x ∈ T, w x :=
+      calc ∑ x ∈ S, w x < ∑ x ∈ insert g S, w x := by
+            rw [Finset.sum_insert hgS]
+            exact Nat.lt_add_of_pos_left (hw_pos g)
+        _ ≤ ∑ x ∈ T, w x := Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => Nat.zero_le _
+    have hbonus : (if (0 : Fin 4) ∈ S ∧ (1 : Fin 4) ∈ S then 2 else 0) ≤
+        if (0 : Fin 4) ∈ T ∧ (1 : Fin 4) ∈ T then 2 else 0 := by
+      split_ifs with hS hT
+      · exact le_rfl
+      · exact absurd ⟨hST.subset hS.1, hST.subset hS.2⟩ hT
+      · exact Nat.zero_le _
+      · exact le_rfl
+    dsimp only [v]
+    omega
+  obtain ⟨A, hmax⟩ := exists_isLeximinValMax 3 v
+  have hboth := hmax.isEFX_and_isParetoOptimal hstrict
+  exact ⟨v, hstrict, A, hmax, hmax.1, hboth.1, hboth.2⟩
+
+-- Boundary regimes `n = 0`, `n = 1`, and `m = 0` across `IsLeximinPPMax`, `leximinPPAllocate`,
+-- `IsLeximinValMax`, `exists_isLeximinValMax`, `twoAgentEFX`, and `sortedEnvyCycleAllocate`,
+-- plus the negative boundary `n = 0, m = 1` witnessing sharpness of `[NeZero n]`.
+example :
+    let v0 : Finset (Fin 0) → ℕ := fun _ => 0
+    let v1 : Finset (Fin 1) → ℕ := fun S => S.card
     let W : AdditiveValuation 1 0 ℕ :=
       { weight := fun _ g => g.elim0, weight_nonneg := fun _ g => g.elim0 }
-    (MonotoneValuation.identical 0 v (fun _ _ _ => le_rfl)).IsEFX
+    (MonotoneValuation.identical 0 v0 (fun _ _ _ => le_rfl)).IsEFX
         (BundleAllocation.empty : BundleAllocation 0 0) ∧
-      IsLeximinPPMax v (leximinPPAllocate 1 v) ∧
+      IsLeximinPPMax v0 (leximinPPAllocate 1 v0) ∧
+      IsLeximinValMax v0 (BundleAllocation.empty : BundleAllocation 0 0) ∧
+      (∃ A : BundleAllocation 1 1, IsLeximinValMax v1 A ∧ A.bundle 0 = Finset.univ) ∧
+      (¬ ∃ A : BundleAllocation 0 1, IsLeximinValMax v1 A) ∧
       W.toMonotoneValuation.IsEFX (W.sortedEnvyCycleAllocate Nat.one_pos (Equiv.refl (Fin 0))) ∧
-      (MonotoneValuation.identical 2 v (fun _ _ _ => le_rfl)).twoAgentEFX.IsComplete := by
-  intro v W
-  have h0max : IsLeximinPPMax v (BundleAllocation.empty : BundleAllocation 0 0) :=
+      (MonotoneValuation.identical 2 v0 (fun _ _ _ => le_rfl)).twoAgentEFX.IsComplete := by
+  intro v0 v1 W
+  have h0max : IsLeximinPPMax v0 (BundleAllocation.empty : BundleAllocation 0 0) :=
     ⟨fun g => g.elim0, fun B _ => by simp [leximinPPSort]⟩
+  have h0val : IsLeximinValMax v0 (BundleAllocation.empty : BundleAllocation 0 0) :=
+    ⟨fun g => g.elim0, fun B _ => by simp [leximinValSort]⟩
+  have h1val : ∃ A : BundleAllocation 1 1, IsLeximinValMax v1 A ∧ A.bundle 0 = Finset.univ := by
+    obtain ⟨A, hA⟩ := exists_isLeximinValMax 1 v1
+    refine ⟨A, hA, Finset.eq_univ_iff_forall.2 fun g => ?_⟩
+    obtain ⟨i, hi⟩ := hA.1 g
+    rwa [Subsingleton.elim i 0] at hi
+  have h01_no : ¬ ∃ A : BundleAllocation 0 1, IsLeximinValMax v1 A := by
+    rintro ⟨A, hcomp, -⟩
+    obtain ⟨i, -⟩ := hcomp 0
+    exact Fin.elim0 i
   have hord : W.HasCommonGoodOrder (Equiv.refl (Fin 0)) := fun _ r => r.elim0
   exact ⟨h0max.isEFX (fun _ _ _ => le_rfl),
-    isLeximinPPMax_leximinPPAllocate 1 v,
+    isLeximinPPMax_leximinPPAllocate 1 v0,
+    h0val,
+    h1val,
+    h01_no,
     (W.isComplete_and_isEFX_sortedEnvyCycleAllocate Nat.one_pos hord).2,
-    (MonotoneValuation.identical 2 v (fun _ _ _ => le_rfl)).isComplete_and_isEFX_twoAgentEFX.1⟩
+    (MonotoneValuation.identical 2 v0 (fun _ _ _ => le_rfl)).isComplete_and_isEFX_twoAgentEFX.1⟩
 
 end Cslib.GameTheory.FairDivision.Indivisible.LeximinTests

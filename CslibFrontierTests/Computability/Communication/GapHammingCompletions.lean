@@ -21,6 +21,7 @@ depth, bounded-entry matrix rank, and approximate factorization norm `γ₂^α`.
 -/
 
 open Cslib Cslib.Communication
+open scoped ENNReal
 
 /-! ### Concrete non-vacuity witnesses -/
 
@@ -141,7 +142,7 @@ example (p : Protocol (BitString 1000) (BitString 1000) Bool)
 /-- Explicit `γ₂^3` approximate factorization norm lower bound at `n = 400, g = √400 = 20`. -/
 example :
     let maj : BitString 400 → BitString 400 → Bool := fun x y => decide (2 * hammingDist x y ≤ 400)
-    (2 : ℝ) ≤ gamma2Approx 3 (signMatrix ℝ maj) := by
+    (2 : ℝ≥0∞) ≤ gamma2Approx 3 (signMatrix ℝ maj) := by
   intro maj
   have hsq : Real.sqrt (400 : ℝ) = 20 := by
     rw [show (400 : ℝ) = 20 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]

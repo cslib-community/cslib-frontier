@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Commute time and cover time of simple random walks on finite graphs
@@ -262,10 +262,7 @@ private theorem visitSurvival_insert_le_add_sum (S : Finset V) (v : V) :
               ∑ j ∈ range (t + 2), firstHit P v j x * visitSurvival P S (t + 1 - j) v := by
             rw [survival_succ_of_ne hxv, sum_range_succ', firstHit_zero_of_ne hxv, zero_mul,
               add_zero]
-            simp_rw [firstHit_succ_of_ne hxv, Nat.add_sub_add_right, sum_mul]
-            rw [sum_comm, ← sum_add_distrib]
-            refine sum_congr rfl fun y _ => ?_
-            simp_rw [mul_assoc, ← mul_sum, ← mul_add]
+            sum_ring [firstHit_succ_of_ne hxv, Nat.add_sub_add_right]
 
 /-- **Subadditivity of finite-set visit time**: to visit every vertex of `insert v S` from `x`,
 one can first hit `v` from `x` and then visit all of `S` from `v`. -/
@@ -369,9 +366,7 @@ private theorem sum_dirichlet_energy (φ : V → ℝ) :
       (1 / 2 : ℝ) * ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
   have h1 : ∀ x : V, φ x * ((G.degree x : ℝ) * φ x - ∑ y ∈ G.neighborFinset x, φ y) =
       ∑ y ∈ G.neighborFinset x, φ x * (φ x - φ y) := fun x => by
-    simp only [mul_sub, Finset.sum_sub_distrib, Finset.sum_const, card_neighborFinset_eq_degree,
-      nsmul_eq_mul, Finset.mul_sum]
-    ring
+    sum_ring [mul_sub, card_neighborFinset_eq_degree]
   have hsym : ∑ x : V, ∑ y ∈ G.neighborFinset x, φ x * (φ x - φ y) =
       ∑ x : V, ∑ y ∈ G.neighborFinset x, φ y * (φ y - φ x) := by
     have hrew (f : V → V → ℝ) :
@@ -389,11 +384,7 @@ private theorem sum_dirichlet_energy (φ : V → ℝ) :
       (∑ x : V, ∑ y ∈ G.neighborFinset x, φ x * (φ x - φ y)) +
         (∑ x : V, ∑ y ∈ G.neighborFinset x, φ y * (φ y - φ x)) =
       ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
-    rw [← Finset.sum_add_distrib]
-    refine sum_congr rfl fun x _ => ?_
-    rw [← Finset.sum_add_distrib]
-    refine sum_congr rfl fun y _ => ?_
-    ring
+    sum_ring
   simp_rw [h1]
   linarith
 
@@ -429,9 +420,7 @@ theorem commuteTime_randomWalk_le_of_adj (hG : G.Connected) {u v : V} (huv : G.A
             (hittingTime (randomWalk G) u x).toReal) -
           ∑ y ∈ G.neighborFinset x, ((hittingTime (randomWalk G) v y).toReal -
             (hittingTime (randomWalk G) u y).toReal)) / M := by
-      simp only [φ]
-      rw [← Finset.sum_div]
-      ring
+      sum_ring [φ]
     rw [hdiv, hsub]
     have hMne : M ≠ 0 := hm_pos.ne'
     split_ifs <;> field_simp [hMne] <;> ring

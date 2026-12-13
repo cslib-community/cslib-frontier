@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Local classes of pure oracle circuits
@@ -213,18 +214,12 @@ theorem exists_circuit_of_forall_notMem {O L : Language Bool} {d : ℕ} (hd : 1 
 `O(1/ε)` levels. -/
 private theorem le_two_pow_of_rpow_le {n k : ℕ} {ε : ℝ} (hn : 1 ≤ n) (hε : 0 < ε)
     (hk : (n : ℝ) ^ ε ≤ 4 ^ k) : n ≤ 2 ^ (k * ⌈2 / ε⌉₊) := by
-  have h2 : (2 : ℝ) ≤ ε * ⌈2 / ε⌉₊ := by
-    rw [mul_comm, ← div_le_iff₀ hε]
-    exact Nat.le_ceil _
-  have : (n : ℝ) ^ 2 ≤ (2 ^ (k * ⌈2 / ε⌉₊)) ^ 2 :=
-    calc (n : ℝ) ^ 2 = (n : ℝ) ^ (2 : ℝ) := (Real.rpow_two _).symm
-      _ ≤ (n : ℝ) ^ (ε * ⌈2 / ε⌉₊) := Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.2 hn) h2
-      _ = ((n : ℝ) ^ ε) ^ ⌈2 / ε⌉₊ := by rw [Real.rpow_mul (Nat.cast_nonneg _), Real.rpow_natCast]
-      _ ≤ (4 ^ k) ^ ⌈2 / ε⌉₊ := pow_le_pow_left₀ (by positivity) hk _
-      _ = _ := by
-        rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, ← pow_mul, ← pow_mul]
-        ring
-  exact_mod_cast (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).1 this
+  have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn
+  have h2 : (2 : ℝ) ≤ ε * ⌈2 / ε⌉₊ := ((div_le_iff₀ hε).mp (Nat.le_ceil _)).trans_eq (mul_comm _ _)
+  have hle : (n : ℝ) ≤ 2 ^ (k * ⌈2 / ε⌉₊) := by
+    real_log [hk, mul_le_mul_of_nonneg_right h2 (Real.log_nonneg hn1),
+      show (0 : ℝ) ≤ ⌈2 / ε⌉₊ by positivity]
+  exact_mod_cast hle
 
 /-- **Block circuits of a suitable height.** Let the functions `g r` be answered bit by bit by the
 oracle on queries of at most `s 2 ^ r` bits, and computed without oracle gates by circuits `E r`.

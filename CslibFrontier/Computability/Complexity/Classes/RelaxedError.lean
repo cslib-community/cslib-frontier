@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Set.Finite.List
 
@@ -184,15 +185,12 @@ private theorem two_mul_le_mul_sub_of_le {m g q : ℕ} (hq : 0 < q)
 /-- `x ^ (-c) ≥ x ^ (-⌈c⌉₊)` for `x ≥ 1`. -/
 private theorem inv_pow_ceil_le_rpow_neg {x : ℝ} (hx : 1 ≤ x) (c : ℝ) :
     (x ^ ⌈c⌉₊)⁻¹ ≤ x ^ (-c) := by
-  rw [← Real.rpow_natCast, ← Real.rpow_neg (by linarith)]
-  exact Real.rpow_le_rpow_of_exponent_le hx (neg_le_neg (Nat.le_ceil c))
+  real_log [Nat.le_ceil c]
 
 /-- `2 ^ (-x ^ ⌈d⌉₊) ≤ 2 ^ (-x ^ d)` for `x ≥ 1`. -/
 private theorem inv_two_pow_pow_ceil_le {x : ℝ} (hx : 1 ≤ x) (d : ℝ) :
     ((2 : ℝ) ^ (x ^ ⌈d⌉₊))⁻¹ ≤ (2 : ℝ) ^ (-x ^ d) := by
-  rw [← Real.rpow_neg_one, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), mul_neg_one]
-  exact Real.rpow_le_rpow_of_exponent_le (by norm_num)
-    (neg_le_neg (Real.rpow_le_rpow_of_exponent_le hx (Nat.le_ceil d)))
+  real_log [Real.rpow_natCast x ⌈d⌉₊ ▸ Real.rpow_le_rpow_of_exponent_le hx (Nat.le_ceil d)]
 
 /-- The polynomial `(X + 1) ^ k` is positive and evaluates to `(n + 1) ^ k`. -/
 private theorem cast_eval_X_add_one_pow (k n : ℕ) :

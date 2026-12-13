@@ -24,14 +24,15 @@ development (split across `ROM.Extract`, `ROM.PolyTime`, `ROM.Protocol`, `ROM.St
 ([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024], Chapter 23 Definitions 23.2.1–23.2.3,
 printed pp. 261–262; Construction 25.1.1, Remark 25.1.3, Theorem 25.2.1, Lemma 25.2.2, and
 Construction 25.2.3, printed pp. 274–280; Theorem 26.1.1, Lemma 26.1.2, and Construction 26.1.3,
-printed pp. 288–290; Chapter 31 Definitions 31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and
-Theorem 31.3.1, printed pp. 383, 386, 388, 391, composed with Merkle trace extraction from Chapter
+printed pp. 288–290; Chapter 31 Definitions 31.1.1–31.1.2 and Theorem 31.2.1, printed pp.
+382–383 and 388, composed with Merkle trace extraction from Chapter
 18, Construction 18.5.3 and Lemma 18.5.7, printed pp. 199 and 204–207), proving adaptive
-round-by-round ROM soundness and straight-line knowledge-soundness bounds (`bcsROMSoundness_bound`,
-`bcsROMKnowledgeSoundness_bound`), IOP state-restoration soundness and knowledge soundness from
-round-by-round hypotheses (`stateRestorationSoundness_of_roundByRound`,
-`stateRestorationKnowledgeSoundness_of_roundByRound`), and adaptive BCS ROM soundness and
-straight-line knowledge soundness from state-restoration IOPs
+round-by-round ROM soundness and deterministic-extraction straight-line knowledge-soundness bounds
+(`bcsROMSoundness_bound`, `bcsROMKnowledgeSoundness_bound`), IOP state-restoration soundness from
+round-by-round soundness (`stateRestorationSoundness_of_roundByRound`) alongside the
+deterministic-extraction special case
+(`stateRestorationKnowledgeSoundness_of_deterministicRoundByRound`), and adaptive BCS ROM soundness
+and straight-line knowledge soundness from state-restoration IOPs
 (`bcsROMSoundness_of_stateRestoration`, `bcsROMKnowledgeSoundness_of_stateRestoration`) alongside
 standard-model Merkle trace-binding reductions:
 
@@ -72,11 +73,13 @@ standard-model Merkle trace-binding reductions:
    Fiat–Shamir queries and `Q_MT` total Merkle queries by
    `(t_FS + r) * (ε_rbr + (t_FS + r) * (1 / |Chal|)) +`
    `Q_MT * ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))`.
-4. **Adaptive straight-line ROM knowledge soundness (`IOPRoundByRoundKnowledgeSoundness`,
-   `bcsROMKnowledgeSoundness_bound`, `bcsROMKnowledgeSoundness_bound_of_prover_verifier`).** From
-   `IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep` (which also implies
-   `IOPRoundByRoundSoundness` for `{x | ∃ w, rel x w}` via
-   `IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`), `bcsKnowledgeSoundnessGame`
+4. **Adaptive straight-line ROM knowledge soundness under deterministic RBR extraction
+   (`IOPDeterministicRoundByRoundKnowledgeSoundness`, `bcsROMKnowledgeSoundness_bound`,
+   `bcsROMKnowledgeSoundness_bound_of_prover_verifier`).** From
+   `IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep` (which also
+   implies `IOPRoundByRoundSoundness` for `{x | ∃ w, rel x w}` via
+   `IOPDeterministicRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`),
+   `bcsKnowledgeSoundnessGame`
    reconstructs `bcsExtractWitness iopExtract decSym defaultSym tr_P x prf.roots` straight-line
    from the prover's own Merkle query trace `tr_P` *before* running `bcsVerifyROM`, with zero
    rewinding, and bounds the probability that `bcsVerifyROM` accepts while `rel x w` fails by the
@@ -85,9 +88,10 @@ standard-model Merkle trace-binding reductions:
    state-restoration IOP oracle (`SRIOPSpec`, `sriopHandler`), `IOPStateRestorationSoundness`,
    and `IOPStateRestorationKnowledgeSoundness` (with `κ_sr : ℕ → ℝ≥0∞` bounded against every
    `b`-query deterministic state-restoration prover and lifted to randomized `ProbOracleComp`
-   provers via coin fixing), derives `stateRestorationSoundness_of_roundByRound` and
-   `stateRestorationKnowledgeSoundness_of_roundByRound` (`b * ε_rbr`), constructs the explicit
-   BCS-to-state-restoration prover `bcsToSRProver` (`isQueryBounded_bcsToSRProver`, budget
+   provers via coin fixing), derives `stateRestorationSoundness_of_roundByRound` and the
+   deterministic-extraction special case
+   `stateRestorationKnowledgeSoundness_of_deterministicRoundByRound` (`b * ε_rbr`), constructs the
+   explicit BCS-to-state-restoration prover `bcsToSRProver` (`isQueryBounded_bcsToSRProver`, budget
    `t_FS + r`), and proves `bcsROMSoundness_of_stateRestoration` and
    `bcsROMKnowledgeSoundness_of_stateRestoration` (together with `_of_prover_verifier` corollaries).
 
@@ -106,15 +110,16 @@ standard-model Merkle trace-binding reductions:
   288 / PDF p. 304) formulate BCS ROM soundness and knowledge soundness via IOP state-restoration
   soundness and state-restoration knowledge soundness (Chapter 23, Definitions 23.2.1–23.2.3,
   printed pp. 261–262 / PDF pp. 277–278), while [ChiesaYogev2024], Chapter 31 (Definitions
-  31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 383, 386, 388,
-  391 / PDF pp. 399, 402, 404, 407) reduces state-restoration soundness and knowledge soundness to
-  round-by-round hypotheses. This development factors through state restoration:
-  `ROM.StateRestoration` derives `IOPStateRestorationSoundness` /
-  `IOPStateRestorationKnowledgeSoundness` from `IOPRoundByRoundSoundness` /
-  `IOPRoundByRoundKnowledgeSoundness` (whose deterministic `extract_of_doomed` on complete
-  `doomed` transcripts is stronger than Definition 31.1.6's two-phase per-round experiment) with
-  per-round escape probability `≤ ε_rbr` and proves the state-restoration BCS ROM theorems directly
-  from `IOPStateRestorationSoundness` / `IOPStateRestorationKnowledgeSoundness`, while
+  31.1.1–31.1.2 and Theorem 31.2.1, printed pp. 382–383 and 388 / PDF pp. 398–399 and 404) reduces
+  state-restoration soundness to round-by-round soundness. This development factors through state
+  restoration: `ROM.StateRestoration` derives `IOPStateRestorationSoundness` from
+  `IOPRoundByRoundSoundness` (Theorem 31.2.1) and provides the deterministic-extraction special case
+  `stateRestorationKnowledgeSoundness_of_deterministicRoundByRound` from
+  `IOPDeterministicRoundByRoundKnowledgeSoundness` (whose deterministic `extract_of_doomed` on
+  complete `doomed` transcripts is strictly stronger than Definition 31.1.6's two-phase per-round
+  experiment, and is not a formalization of Theorem 31.3.1, which remains open in #6042 and #5293)
+  with per-round escape probability `≤ ε_rbr` and proves the state-restoration BCS ROM theorems
+  directly from `IOPStateRestorationSoundness` / `IOPStateRestorationKnowledgeSoundness`, while
   `ROM.Soundness` and `ROM.KnowledgeSoundness` compose the two steps to obtain the round-by-round
   BCS ROM bounds. (Rewinding state-restoration knowledge soundness, privacy salts, and BCS zero
   knowledge remain open in #6042.)
@@ -159,8 +164,9 @@ standard-model Merkle trace-binding reductions:
   `Cslib.Crypto.Protocols.BCS.bcsOracleDist`, `Cslib.Crypto.Protocols.BCS.bcsHonestROMProg`,
   `Cslib.Crypto.Protocols.BCS.bcsHonestROMGame`: oracle-program BCS prover, verifier, and honest
   ROM completeness experiment.
-* `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness`: round-by-round knowledge
-  soundness of a `PublicCoinIOP` with a straight-line IOP extractor.
+* `Cslib.Crypto.Protocols.BCS.IOPDeterministicRoundByRoundKnowledgeSoundness`: deterministic
+  straight-line round-by-round extraction predicate for a `PublicCoinIOP` (strictly stronger than
+  [ChiesaYogev2024], Definition 31.1.6, which remains open in #6042 and #5293).
 * `Cslib.Crypto.Protocols.BCS.BCSTraceState`, `Cslib.Crypto.Protocols.BCS.bcsMemoize`,
   `Cslib.Crypto.Protocols.BCS.ValidFSChain`, `Cslib.Crypto.Protocols.BCS.bcsExtractTranscript`,
   `Cslib.Crypto.Protocols.BCS.bcsForbiddenDigests`,
@@ -194,10 +200,10 @@ standard-model Merkle trace-binding reductions:
   `Cslib.Crypto.Protocols.BCS.bcsVerifyROM_bcsProveROM_eq_true`,
   `Cslib.Crypto.Protocols.BCS.bcsHonestROMGame_eq_pure_true`: deterministic simulation and perfect
   completeness of the BCS transform in the two-channel random-oracle model.
-* `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`,
-  `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`:
-  round-by-round knowledge soundness implies round-by-round soundness for `{x | ∃ w, rel x w}` and
-  witness recovery along good challenge steps.
+* `IOPDeterministicRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`,
+  `IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`:
+  deterministic round-by-round extraction implies round-by-round soundness for `{x | ∃ w, rel x w}`
+  and witness recovery along good challenge steps.
 * `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsFSCost_bcsVerifyROM`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM`,
   `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le`: verifier query
@@ -207,16 +213,19 @@ standard-model Merkle trace-binding reductions:
   soundness bounds for the BCS transform.
 * `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound`,
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound_of_prover_verifier`: adaptive
-  straight-line ROM knowledge soundness bounds without rewinding.
+  straight-line ROM knowledge-soundness bounds under deterministic round-by-round extraction,
+  without rewinding.
 * `Cslib.Crypto.Protocols.BCS.stateRestorationSoundness_of_roundByRound`,
-  `Cslib.Crypto.Protocols.BCS.stateRestorationKnowledgeSoundness_of_roundByRound`,
+  `Cslib.Crypto.Protocols.BCS.stateRestorationKnowledgeSoundness_of_deterministicRoundByRound`,
   `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsToSRProver`,
   `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_of_stateRestoration`,
   `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_of_stateRestoration_of_prover_verifier`,
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_of_stateRestoration`,
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_of_stateRestoration_of_prover_verifier`:
-  round-by-round-to-state-restoration reductions and adaptive BCS ROM soundness and straight-line
-  knowledge soundness from state-restoration IOPs.
+  round-by-round soundness to state-restoration soundness (Theorem 31.2.1), deterministic-extraction
+  RBR to straight-line state-restoration knowledge soundness (open for Definition 31.1.6 /
+  Theorem 31.3.1 in #6042 and #5293), and adaptive BCS ROM soundness and straight-line knowledge
+  soundness from state-restoration IOPs.
 * `Cslib.Crypto.Protocols.BCS.bcs_trace_sound_or_collision`,
   `Cslib.Crypto.Protocols.BCS.isCollision_bcsExtractTraceCollision`: deterministic trace-extraction
   binding and collision extraction.
@@ -241,6 +250,5 @@ standard-model Merkle trace-binding reductions:
   Chapter 25 (Construction 25.1.1, Remark 25.1.3, Theorem 25.2.1, Lemma 25.2.2, and Construction
   25.2.3, printed pp. 274–280 / PDF pp. 290–296), Chapter 26 (Theorem 26.1.1, Lemma 26.1.2, and
   Construction 26.1.3, printed pp. 288–290 / PDF pp. 304–306), and Chapter 31 (Definitions
-  31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 383, 386, 388,
-  391 / PDF pp. 399, 402, 404, 407).
+  31.1.1–31.1.2 and Theorem 31.2.1, printed pp. 382–383 and 388 / PDF pp. 398–399 and 404).
 -/

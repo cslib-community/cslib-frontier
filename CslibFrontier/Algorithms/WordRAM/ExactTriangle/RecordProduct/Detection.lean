@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Produ
 public import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 public import CslibFrontier.Algorithms.ExactTriangle.Witnesses
 public import Mathlib.Data.Nat.Count
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.MatrixSpec
 import CslibFrontier.Tactic.StrideOmega
 
 /-!

@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHier
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAtomCutoff
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Reference
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowEntry
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Actual uncentered normalized atom outputs
@@ -48,19 +45,12 @@ private lemma clip_dist (v w : ℝ) : |clip v - clip w| ≤ |v-w| := by
 
 private noncomputable def denominatorRoot (v : ℝ) : ℝ := (clip v) ^ (-(4⁻¹ : ℝ))
 private lemma denominatorRoot_pow (v : ℝ) : denominatorRoot v ^ 4 = (clip v)⁻¹ := by
-  rw [denominatorRoot, ← Real.rpow_natCast, ← Real.rpow_mul (by linarith [clip_bounds v] : 0 ≤
-    clip v)]
-  norm_num [Real.rpow_neg_one]
+  have hc : 0 < clip v := by linarith [clip_bounds v]
+  real_log [denominatorRoot]
 private lemma denominatorRoot_bounds (v : ℝ) : 1 ≤ denominatorRoot v ∧ denominatorRoot v ≤ 2 := by
   have hc := clip_bounds v
   have hpos : 0 < clip v := by linarith
-  have hr0 : 0 ≤ denominatorRoot v := Real.rpow_nonneg hpos.le _
-  have hp := denominatorRoot_pow v
-  have hi1 : 1 ≤ (clip v)⁻¹ := (one_le_inv₀ hpos).mpr hc.2
-  have hi2 : (clip v)⁻¹ ≤ 2 := (inv_le_comm₀ hpos (by norm_num : (0:ℝ)<2)).mpr (by simpa using hc.1)
-  refine ⟨by_contra fun h => ?_, by_contra fun h => ?_⟩
-  · nlinarith [pow_lt_pow_left₀ (not_le.mp h) hr0 four_ne_zero]
-  · nlinarith [pow_lt_pow_left₀ (not_le.mp h) (by norm_num) four_ne_zero]
+  exact ⟨by real_log [denominatorRoot, hc.2], by real_log [denominatorRoot, hc.1]⟩
 private lemma denominatorRoot_dist (v w : ℝ) :
     |denominatorRoot v - denominatorRoot w| ≤ 4 * |v-w| := by
   have hv := denominatorRoot_bounds v

@@ -1,14 +1,15 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.SearchTree.Impl
-public import CslibFrontierTests.OrderedSet
+import CslibFrontier.DataStructure.SearchTree.Erase
+import CslibFrontier.DataStructure.SearchTree.Impl
+import CslibFrontierTests.OrderedSet
 
 /-!
 # Worked search-tree examples
@@ -17,12 +18,12 @@ Insert the same seven keys in two orders. The median-first order happens to prod
 sorted insertion produces a right spine of height seven. This implementation does not rebalance.
 The exact node-visit counts expose that difference without claiming machine instruction costs.
 
-The final examples execute `firstTwo`: its successor argument comes from the minimum it observed,
-so the query history differs between an empty and a nonempty set. All computation is checked by
-the kernel, with no `native_decide`.
+The later examples execute `firstTwo` (whose query history differs between an empty and a
+nonempty set), check malformed-tree boundaries, and test `SearchTree.Erase` deletion cases.
+All computation is checked by the kernel, with no `native_decide`.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SearchTree
 
@@ -159,5 +160,34 @@ example :
       ¬ Ordered malformed ∧
       ¬ sortedFirst.height ≤ 3 :=
   ⟨by decide, rfl, by simp [malformed, Ordered, elements], by decide⟩
+
+/-! ### Deletion examples -/
+
+example :
+    erase 4 medianFirst =
+        .node 5 (.node 2 (.node 1 .nil .nil) (.node 3 .nil .nil))
+          (.node 6 .nil (.node 7 .nil .nil)) ∧
+      elements (erase 4 medianFirst) = {1, 2, 3, 5, 6, 7} ∧
+      elements (erase 4 medianFirst) = (elements medianFirst).erase 4 ∧
+      Ordered (erase 4 medianFirst) ∧
+      eraseVisits 4 medianFirst = 3 :=
+  ⟨rfl, by decide, elements_erase (ordered_build _) 4, ordered_erase (ordered_build _) 4, rfl⟩
+
+example :
+    eraseVisits 4 sortedFirst = 5 ∧ eraseVisits 7 sortedFirst = 7 ∧
+      (erase 4 sortedFirst).height = 6 ∧ (erase 7 sortedFirst).height = 6 ∧
+      contains 4 (erase 4 sortedFirst) = false ∧ contains 5 (erase 4 sortedFirst) = true ∧
+      erase 1 medianFirst =
+        .node 4 (.node 2 .nil (.node 3 .nil .nil))
+          (.node 6 (.node 5 .nil .nil) (.node 7 .nil .nil)) ∧
+      erase 5 (build [5]) = .nil ∧ erase 5 (build [5, 3]) = .node 3 .nil .nil :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example :
+    erase 8 medianFirst = medianFirst ∧ erase 0 (.nil : BinaryTree Nat) = .nil ∧
+      eraseVisits 8 sortedFirst = 7 ∧
+      elements (insert 4 (erase 4 medianFirst)) = elements medianFirst ∧
+      insert 4 (erase 4 medianFirst) ≠ medianFirst :=
+  ⟨erase_eq_of_notMem (by decide), rfl, rfl, by decide, by decide⟩
 
 end CslibFrontierTests.SearchTree

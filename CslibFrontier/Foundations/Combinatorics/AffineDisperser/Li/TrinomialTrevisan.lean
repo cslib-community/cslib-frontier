@@ -15,12 +15,10 @@ import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Explicit `𝔽₂`-Linear Strong Seeded Extractor via Polynomial Weak Designs and Trinomial Fields
@@ -422,29 +420,7 @@ theorem isLinearStrongExtractor_trevisanTrinomial {n m s p D : ℕ} [Fact p.Prim
   refine isLinearStrongExtractor_trevisan hm_pos hε (by positivity : (0 : ℝ) ≤ 1 / (2 * δ ^ 2))
     (polyWeakDesign p D (2 * 3 ^ s + 2 * 3 ^ s) m hD ht hm) (trinomialRSHadamardCode n s)
     (rsHadamardCodeOf_add (TrinomialField.equivBits s) n) hlist ?_
-  have hratio_pos : 0 < (m : ℝ) / ε := div_pos hmR hε
-  have hpow : (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ) + 3 * Real.logb 2 ((m : ℝ) / ε) + 2) ≤
-      (2 : ℝ) ^ k :=
-    Real.rpow_le_rpow_of_exponent_le one_le_two hk
-  have hlog_pow : (2 : ℝ) ^ (3 * Real.logb 2 ((m : ℝ) / ε)) = ((m : ℝ) / ε) ^ 3 := by
-    rw [mul_comm (3 : ℝ), Real.rpow_mul zero_le_two,
-      Real.rpow_logb two_pos (by norm_num) hratio_pos, Real.rpow_ofNat]
-  have hexpand : (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ) + 3 * Real.logb 2 ((m : ℝ) / ε) + 2) =
-      4 * ((m : ℝ) / ε) ^ 3 * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) := by
-    rw [Real.rpow_add two_pos, Real.rpow_add two_pos, hlog_pow, Real.rpow_ofNat]
-    ring
-  rw [hexpand] at hpow
-  have hsimp : 1 / (2 * δ ^ 2) * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) * (2 : ℝ) ^ (-k) =
-      (2 * (m : ℝ) ^ 2 / ε ^ 2) * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) / (2 : ℝ) ^ k := by
-    simp only [δ, Real.rpow_neg zero_le_two]
-    field_simp
-  rw [hsimp, div_le_iff₀ (by positivity)]
-  have hmul : (ε / (2 * (m : ℝ))) *
-      (4 * ((m : ℝ) / ε) ^ 3 * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ))) =
-      2 * (m : ℝ) ^ 2 / ε ^ 2 * (2 : ℝ) ^ ((2 : ℝ) ^ (D - 1) * (m : ℝ)) := by
-    field_simp
-    ring
-  nlinarith [mul_le_mul_of_nonneg_left hpow (by positivity : 0 ≤ ε / (2 * (m : ℝ)))]
+  real_log [δ, Real.logb, hk]
 
 end TrevisanTrinomial
 

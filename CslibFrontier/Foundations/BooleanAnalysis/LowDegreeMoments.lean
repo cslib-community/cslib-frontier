@@ -24,7 +24,7 @@ cube [O'Donnell, Section 9.5][ODonnell2014]:
 * **the `L^p`–`L^2` comparison** (`BitString.lpNorm_two_le_exp_mul_lpNorm`): for `0 < p ≤ 2`,
   `‖f‖_2 ≤ e ^ (k (2 / p - 1)) ‖f‖_p`, in particular `‖f‖_2 ≤ e ^ k ‖f‖_1`
   (`BitString.lpNorm_two_le_exp_mul_lpNorm_one`) [O'Donnell, Theorem 9.22][ODonnell2014];
-* **the low-degree tail bound** (`BitString.dens_le_exp_neg_mul_rpow`): if `f ≢ 0` and
+* **the low-degree tail bound** (`BitString.dens_le_exp_neg_mul_rpow`): if `k > 0`, `f ≢ 0` and
   `t ≥ √(2 e) ^ k`, then `Pr[|f| ≥ t ‖f‖_2] ≤ exp (-(k / (2 e)) t ^ (2 / k))`
   [O'Donnell, Theorem 9.23][ODonnell2014];
 * **one-sided anticoncentration** (`BitString.exp_neg_two_mul_div_four_le_dens_lt`): if `f` is
@@ -168,18 +168,15 @@ theorem exp_neg_two_mul_le_of_sq_expect_abs_le {k : ℕ} {f : (ι → Bool) → 
   rw [Real.exp_neg, inv_le_iff_one_le_mul₀' (Real.exp_pos _)]
   nlinarith only [hsq, hC, hm, Real.exp_pos (2 * k)]
 
-/-- **The tail bound for low-degree functions**: if `f ≢ 0` has degree at most `k` and
+/-- **The tail bound for low-degree functions**: if `k > 0`, `f ≢ 0` has degree at most `k`, and
 `t ≥ √(2 e) ^ k`, then `Pr[|f| ≥ t ‖f‖_2] ≤ exp (-(k / (2 e)) t ^ (2 / k))`
 [O'Donnell, Theorem 9.23][ODonnell2014]. The hypothesis `‖f‖_2 > 0` replaces the book's
 normalization `‖f‖_2 = 1`: for `f = 0` the event is everything. -/
-theorem dens_le_exp_neg_mul_rpow {k : ℕ} {f : (ι → Bool) → ℝ} (hf : f ∈ lowDegree ℝ ι k)
-    (hf0 : 0 < lpNorm 2 f) {t : ℝ} (ht : √(2 * Real.exp 1) ^ k ≤ t) :
+theorem dens_le_exp_neg_mul_rpow {k : ℕ} (hk : 0 < k) {f : (ι → Bool) → ℝ}
+    (hf : f ∈ lowDegree ℝ ι k) (hf0 : 0 < lpNorm 2 f) {t : ℝ} (ht : √(2 * Real.exp 1) ^ k ≤ t) :
     (dens {x | t * lpNorm 2 f ≤ |f x|} : ℝ) ≤
       Real.exp (-(k / (2 * Real.exp 1) * t ^ (2 / k : ℝ))) := by
   classical
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simp only [Nat.cast_zero, zero_div, zero_mul, neg_zero, Real.exp_zero]
-    exact_mod_cast dens_le_one
   set N := lpNorm 2 f with hN
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 hk
   have he : 0 < Real.exp 1 := Real.exp_pos 1

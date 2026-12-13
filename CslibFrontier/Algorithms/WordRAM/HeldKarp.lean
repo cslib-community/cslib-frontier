@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Order.Bounds.Basic
 import Mathlib.Tactic.Linarith
@@ -384,8 +385,7 @@ private theorem exec_setup {w : ℕ} (I : Instance) (hwS : Fits w I.spaceBound) 
           by_cases hjeq : j = k
           · subst hjeq
             simp
-          · rw [Function.update_of_ne (by omega)]
-            exact hwr j (by omega) hjlt
+          · update_simp using hwr j (by omega) hjlt
       · intro v₃ m₃ _ ⟨hdist, hwr⟩
         wram_exec * [setupMaskInit, hdp₁]
         refine ⟨by regs_frame, by wram_simp [hdist], fun m hm t => ?_,
@@ -611,8 +611,7 @@ private theorem exec_maskStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
       by_cases hjeq : j = tIdx
       · subst hjeq
         simpa [dp0] using hleast
-      · rw [Function.update_of_ne (by omega)]
-        exact hcur j (by omega) hjlt
+      · update_simp using hcur j (by omega) hjlt
   · intro v m _ ⟨hdist, htab, hcur⟩
     wram_exec * [maskInc, hmb_next]
     refine ⟨?_, by wram_simp [hdist], fun m' hm' t' => ?_, by wram_simp *, by wram_simp *⟩

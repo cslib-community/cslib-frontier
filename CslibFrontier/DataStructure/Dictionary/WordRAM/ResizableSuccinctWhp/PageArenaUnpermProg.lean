@@ -60,7 +60,9 @@ private theorem fits_of_lt_tail {L : PageArenaLayout} (hv : L.Valid L.w) {k : �
     (hk : k < 16 * L.pgB) : Fits L.w k :=
   hk.trans hv.tailBounds.2.1
 
-private def pageWriteCleanProg (hb ph cvp coff : ℕ) : Memory.Prog Unit :=
+/-- Write the 3-word clean-progress header tuple `(cleanPhase, cleanVp, cleanOff)` at
+`hb + 0`, `hb + 1`, and `hb + 12`. -/
+@[expose] def pageWriteCleanProg (hb ph cvp coff : ℕ) : Memory.Prog Unit :=
   pageWriteScalarTripleProg ((hb + 0, (hb + 1, hb + 12)), (ph, (cvp, coff)))
 
 private theorem extractPageUnperm_writeClean {L : PageArenaLayout} (hvL : L.Valid L.w)
@@ -93,7 +95,8 @@ private theorem extractPageUnperm_writeClean {L : PageArenaLayout} (hvL : L.Vali
   dsimp only [extractPageUnperm, m']
   update_simp
 
-private theorem pageWriteClean_owned_framed {L : PageArenaLayout} {s : Memory.State}
+/-- Framed postcondition over `S ⊇ L.hdrSet` for `pageWriteCleanProg`, preserving `arenaPairAt`. -/
+theorem pageWriteClean_owned_framed {L : PageArenaLayout} {s : Memory.State}
     {S : Set ℕ} (hsub : L.hdrSet ⊆ S) {ph cvp coff c : ℕ} (hc : 3 ≤ c)
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
     (hph : Fits L.w ph) (hcvp : Fits L.w cvp) (hcoff : Fits L.w coff) :
@@ -530,7 +533,7 @@ private theorem pageUnpermPhase2_swap_clean_framed {L : PageArenaLayout} {s : Me
   have h2_w : Fits L.w 2 := fits_of_lt_tail hvL (by
     have := hvL.hpgB
     omega)
-  refine ((pageSwapPhysProg_framedTriple hwf hvL hfr hp1_lt hp2_lt
+  refine ((pageSwapPhysProg_framedTriple hwf hvL hfr
     Set.subset_union_right).call (c₂ := 3) Set.Subset.rfl
     fun _ t₁ ⟨_, hwft1, ht1⟩ _ => ?_).mono (by decide) fun _ _ h => h
   have hfrt1 : t₁.frontier = s.frontier := by
@@ -683,7 +686,7 @@ private theorem pageUnpermPhase2Prog_framed {L : PageArenaLayout} {s : Memory.St
       · exact (hi.phase2_pos hp2 (Nat.pos_of_ne_zero hco)).1
     obtain ⟨hcvp_lt, _, _, _, hcvp_div, _⟩ :=
       pageUnpermPhase2_slotBounds hvL hi.valid hps hti hvp_lt (off := 0) hB
-    have hrpo := pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp) hcvp_lt
+    have hrpo := pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp)
     rw [show (if true = true then 1 else 0) = 1 from rfl] at hrpo
     rw [ite_eq_right hdone, ite_eq_left ⟨hcvp_lt, hcvp_div⟩]
     refine (hrpo.call (c₂ := 54) (Set.empty_subset _) fun _ t₀ ⟨hpcur, ht0⟩ _ => ?_).mono
@@ -790,7 +793,8 @@ private theorem realizesBounded_pageUnpermPhase3 :
     have := hv.hnCapFit
     omega)
 
-private theorem hdr_nCap_guards {L : PageArenaLayout} {mem : ℕ → ℕ}
+/-- Derive the header-level `nCap` partition guards from `pageSize` and `totalItems ≤ L.nCap`. -/
+theorem hdr_nCap_guards {L : PageArenaLayout} {mem : ℕ → ℕ}
     (hB : 0 < L.pgB) (hps : (extractPagePair L mem).pageSize = L.pgB)
     (hti : (extractPagePair L mem).totalItems ≤ L.nCap) :
     (mem (L.hdrBase + 3) + mem (L.hdrBase + 4)) * L.pgB + mem (L.hdrBase + 5) +

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Reductions of linear size
@@ -201,45 +202,27 @@ theorem DecidableInSubexpTime.of_expReduction {f : α → β} {m : α → ℕ}
     one_le_pow₀ (by linarith [(Nat.cast_nonneg L : (0 : ℝ) ≤ L)])
   have hP : 1 ≤ P := one_le_mul_of_one_le_of_one_le hP_exp1 hP_poly1
   have hX₁ : 1 ≤ X₁ := Real.one_le_rpow (by norm_num) (by positivity)
-  have hP_nat : ((2 ^ (C * m a) * (L + 1) ^ D : ℕ) : ℝ) = P := by
-    simp only [P, P_exp, P_poly]
-    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-    push_cast
-    rfl
+  have hP_nat : ((2 ^ (C * m a) * (L + 1) ^ D : ℕ) : ℝ) = P := by real_log [P, P_exp, P_poly]
   have hexp : (2 : ℝ) ^ (δ * μB (f a)) ≤ 2 ^ (δ * c) * X₁ := by
     have hcδ : (c : ℝ) * δ ≤ ε / 2 := by
       simpa only [δ, div_div] using natCast_mul_div_add_one_le (half_pos hε).le c
-    rw [← Real.rpow_add (by norm_num)]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
     have hμ' : (μB (f a) : ℝ) ≤ c * (m a * Nat.log 2 (m a) : ℕ) + c := by
       exact_mod_cast hμ a
     have hmul := mul_le_mul_of_nonneg_right hcδ (Nat.cast_nonneg (m a * Nat.log 2 (m a)))
-    nlinarith
+    push_cast at hμ' hmul
+    real_log [X₁]
   have hstep1 : P + (t (f a) : ℝ) ≤ K₁ * (X₁ * P ^ (e + 1)) :=
     reduction_add_time_le (C := (2 : ℝ) ^ (δ * c)) hP hX₁ (by positivity)
       (by rw [← hP_nat]; exact_mod_cast hl a) hexp (ht (f a))
   have hP_exp_pow : P_exp ^ (e + 1) ≤ K₀ * X₁ := by
-    have hrpow : P_exp ^ (e + 1) = 2 ^ ((C' : ℝ) * m a) := by
-      simp only [P_exp, C', ← Real.rpow_natCast]
-      rw [← Real.rpow_mul (by norm_num)]
-      congr 1
-      push_cast
-      ring
-    rw [hrpow]
-    have hK₀X₁ : K₀ * X₁ =
-        2 ^ ((C' : ℝ) * ((2 ^ M : ℕ) : ℝ) + (ε / 2) * (m a * Nat.log 2 (m a) : ℕ)) := by
-      simp only [K₀, X₁]
-      rw [← Real.rpow_add (by norm_num)]
-    rw [hK₀X₁]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-    simpa only [Nat.cast_mul] using mul_le_pow_add_mul_log C' hε (m a)
+    have hmul : (C' : ℝ) * (m a : ℝ) ≤
+        (C' : ℝ) * ((2 ^ M : ℕ) : ℝ) + (ε / 2) * (m a * Nat.log 2 (m a) : ℕ) := by
+      simpa only [Nat.cast_mul] using mul_le_pow_add_mul_log C' hε (m a)
+    push_cast [C'] at hmul
+    real_log [P_exp, K₀, X₁, C']
   have hP_poly_pow : P_poly ^ (e + 1) = ((L : ℝ) + 1) ^ E := by
     simp only [P_poly, E, ← pow_mul]
-  have hX₁_sq : X₁ * X₁ = X := by
-    simp only [X₁, X]
-    rw [← Real.rpow_add (by norm_num)]
-    congr 1
-    ring
+  have hX₁_sq : X₁ * X₁ = X := by real_log [X₁, X]
   have hstep2 : X₁ * P ^ (e + 1) ≤ K₀ * (X * ((L : ℝ) + 1) ^ E) := by
     have hsplit : X₁ * P ^ (e + 1) = X₁ * P_exp ^ (e + 1) * P_poly ^ (e + 1) := by
       simp only [P, mul_pow]

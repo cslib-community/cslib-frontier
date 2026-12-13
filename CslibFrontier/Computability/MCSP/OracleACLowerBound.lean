@@ -296,8 +296,8 @@ private theorem dens_filter_not_shallow_query_le (hn : 4 ≤ n) (hn0 : n ≠ 0) 
     rw [h]
     push_cast
     rfl
-  have h56 := toReal_toOuterMeasure_lt_complexity_comp_fill_le (k := n ^ 2) (s := n ^ 2 - 1) hμ t
-    hd f fun i => by
+  have h56 := toReal_toOuterMeasure_lt_complexity_comp_fill_le (k := n ^ 2) (s := n ^ 2 - 1)
+    (by omega) hμ t hd f fun i => by
       rw [hfree, inv_pow, ← pow_mul, inv_mul_le_iff₀ (by positivity), mul_one]
       exact_mod_cast hq
   rw [hμdef, _root_.PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype_toReal,

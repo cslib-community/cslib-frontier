@@ -136,6 +136,7 @@ by [FreedmanIshaiPinkasReingold2005] and [NaorReingold2004]) and plain-model Nao
   `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_rfPSI_le`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.realJoint_oprfPSI_receiver_eq`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_oprfPSI_ne_receiver_le_crossCollision`,
+  `Cslib.Crypto.Protocols.OPRF.FIPR.advantage_oprfPSI_ideal_rf_le`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_oprfPSI_receiver_le`: OPRF-hybrid privacy.
 * `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_oprfPSIGroupOT_eq`,
   `Cslib.Crypto.Protocols.OPRF.FIPR.semiHonestAdvantage_oprfPSIDDHOT_ne_receiver_le_crossCollision`,
@@ -978,6 +979,25 @@ theorem semiHonestAdvantage_oprfPSI_ne_receiver_le_crossCollision {L mY : ℕ}
     advantage_oprfPSIProtocolOf_ne_receiver_le g q mY (ProbComp.uniform (NRUnitKey q L))
       (nrUnitEval g) h1 x D
 
+/-- The ideal corrupted-receiver joint distribution of `oprfPSIProtocol` with `oprfPSISim` is
+within `mY * (x 0).card / q` of the random-function receiver joint distribution. -/
+theorem advantage_oprfPSI_ideal_rf_le {L mY : ℕ}
+    (hinj : Function.Injective fun c : ZMod q => c • g)
+    (x : (i : Fin 2) → PSIIn (BitString L) mY i)
+    (D : ((i : ({1} : Finset (Fin 2))) →
+        PartyView (PSIIn (BitString L) mY) (oprfPSICoins (NRUnitKey q L))
+          (oprfPSISchedule mY (NRUnitKey q L) (BitString L) G) i) ×
+      ((i : Fin 2) → PSIOut (BitString L) i) → ProbComp Bool) :
+    Game.advantage
+      ((ProbComp.eval (idealJoint psiFunctionality {1} (oprfPSISim g q L mY {1}) x)).bind
+        fun r => ProbComp.eval (D r))
+      ((PMF.uniformOfFintype (BitString L → ZMod q)).bind fun R =>
+        ProbComp.eval (D (oprfPSIReceiverJoint (K := NRUnitKey q L) (fun a => R a • g) x))) ≤
+      ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
+  unfold oprfPSISim
+  exact advantage_oprfPSISimOf_receiver_rf_le g q mY hinj
+    (ProbComp.uniform (NRUnitKey q L)) (nrUnitEval g) x D
+
 /-- OPRF-hybrid semi-honest receiver (`I = {1}`) privacy of `oprfPSIProtocol`: bounded by the
 `NRUnitKey`-vs-RF advantage of `D` evaluated on `oprfPSIReceiverJoint`, plus
 `(mY * (x 0).card) / q`. -/
@@ -1000,10 +1020,8 @@ theorem semiHonestAdvantage_oprfPSI_receiver_le {L mY : ℕ}
     ProbComp.eval (D (oprfPSIReceiverJoint (K := NRUnitKey q L) (fun a => R a • g) x))
   have hmid : Game.advantage
       ((ProbComp.eval (idealJoint psiFunctionality {1} (oprfPSISim g q L mY {1}) x)).bind
-        fun r => ProbComp.eval (D r)) gRF ≤ ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
-    unfold oprfPSISim
-    exact advantage_oprfPSISimOf_receiver_rf_le g q mY hinj
-      (ProbComp.uniform (NRUnitKey q L)) (nrUnitEval g) x D
+        fun r => ProbComp.eval (D r)) gRF ≤ ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) :=
+    advantage_oprfPSI_ideal_rf_le g q hinj x D
   unfold semiHonestAdvantage
   rw [ProbComp.eval_bind, realJoint_oprfPSI_receiver_eq, PMF.bind_map, add_comm]
   dsimp only [Function.comp_def]

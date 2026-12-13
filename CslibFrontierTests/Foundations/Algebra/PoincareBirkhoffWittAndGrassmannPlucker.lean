@@ -21,7 +21,7 @@ Strictly computable (`0 noncomputable`), zero-`Real`, and zero-`Complex`
 public theorem across both pillars (including `UniversalEnvelopingAlgebra` bridged to Mathlib's
 `LieAlgebra.SpecialLinear.sl (Fin 2) (ZMod 4)` and `(ZMod 2)`, `ZMod 3`, `d = 0`, `k = 0`,
 `k = 3 > n = 2`, and `G(3, 5)` strictly beyond Klein's `G(2, 4)`), plus exhaustive `#guard_msgs`
-`#print axioms` checks for all `91` public declarations.
+`#print axioms` checks for all public headline and interface declarations.
 -/
 
 set_option linter.privateModule false
@@ -53,8 +53,9 @@ example :
       lieBracketVec L u u = 0 ∧
       lieBracketVec L v u = -lieBracketVec L u v ∧
       lieBracketVec L u (lieBracketVec L v w) + lieBracketVec L v (lieBracketVec L w u) +
-        lieBracketVec L w (lieBracketVec L u v) = 0 :=
-  lieBracketVec_lie_axioms (sl2LieStruct (ZMod 4)) 3 ![1, 2, 0] ![0, 1, 3] ![1, 0, 1]
+        lieBracketVec L w (lieBracketVec L u v) = 0 := by
+  have hL := lieBracketVec_lie_axioms (sl2LieStruct (ZMod 4))
+  exact ⟨hL.linear_left 3 _ _ _, hL.linear_right 3 _ _ _, hL.alt _, hL.skew _ _, hL.jacobi _ _ _⟩
 
 /-- Binder-free witness exercising the split PBW embedding, ordered-product, Kronecker-duality,
 and injectivity theorems on `sl2LieStruct (ZMod 4)` and `sl2LieStruct (ZMod 2)`. -/
@@ -330,8 +331,6 @@ and `klein_quadric_g24_decomposable_iff` across `ZMod 2`, `ZMod 3`, and `ZMod 4`
 example :
     let i01 := plueckerPair4 0 1 (by decide)
     let i02 := plueckerPair4 0 2 (by decide)
-    let i03 := plueckerPair4 0 3 (by decide)
-    let i12 := plueckerPair4 1 2 (by decide)
     let i13 := plueckerPair4 1 3 (by decide)
     let i23 := plueckerPair4 2 3 (by decide)
     let pBad : PlueckerIdx 4 2 → ZMod 2 := fun I => if I = i01 ∨ I = i23 then 1 else 0
@@ -340,32 +339,22 @@ example :
     let M₁ : Matrix (Fin 2) (Fin 4) (ZMod 3) := !![1, 0, 1, 2; 0, 1, 2, 1]
     let G : Matrix (Fin 2) (Fin 2) (ZMod 3) := !![1, 1; 0, 2]
     let M₂ : Matrix (Fin 2) (Fin 4) (ZMod 3) := G * M₁
-    (((∃ (c : ZMod 2) (M : Matrix (Fin 2) (Fin 4) (ZMod 2)),
-          c ≠ 0 ∧ Function.Injective M.vecMul ∧ pBad = c • plueckerMinorVec M) ↔
-        SatisfiesSingleSwapPluecker pBad) ∧
+    ((IsPlueckerDecomposable pBad ↔ SatisfiesSingleSwapPluecker pBad) ∧
       (SatisfiesSingleSwapPluecker pBad ↔ SatisfiesSylvesterPluecker pBad)) ∧
-      (¬ ∃ (c : ZMod 2) (M : Matrix (Fin 2) (Fin 4) (ZMod 2)),
-          c ≠ 0 ∧ Function.Injective M.vecMul ∧ pBad = c • plueckerMinorVec M) ∧
+      ¬ IsPlueckerDecomposable pBad ∧
       ¬ SatisfiesSingleSwapPluecker pBad ∧
       ¬ SatisfiesSylvesterPluecker pBad ∧
-      (∃ (c : ZMod 2) (M : Matrix (Fin 2) (Fin 4) (ZMod 2)),
-          c ≠ 0 ∧ Function.Injective M.vecMul ∧ pGood = c • plueckerMinorVec M) ∧
+      IsPlueckerDecomposable pGood ∧
       SatisfiesSingleSwapPluecker pGood ∧
       SatisfiesSylvesterPluecker pGood ∧
       plueckerMinorVec (G * M₁) = G.det • plueckerMinorVec M₁ ∧
       (∃! H : Matrix (Fin 2) (Fin 2) (ZMod 3), M₂ = H * M₁ ∧ IsUnit H ∧ H.det = 2) ∧
       (∀ (i j : Fin 4) (hij : i < j), (plueckerPair4 i j hij).val = ![i, j]) ∧
       (let M₀ : Matrix (Fin 2) (Fin 4) (ZMod 4) := !![1, 2, 3, 1; 2, 1, 0, 3]
-       plueckerMinorVec M₀ i01 * plueckerMinorVec M₀ i23 -
-        plueckerMinorVec M₀ i02 * plueckerMinorVec M₀ i13 +
-        plueckerMinorVec M₀ i03 * plueckerMinorVec M₀ i12 = 0) ∧
-      ((∃ (c : ZMod 2) (M : Matrix (Fin 2) (Fin 4) (ZMod 2)),
-          c ≠ 0 ∧ Function.Injective M.vecMul ∧ pGood = c • plueckerMinorVec M) ↔
-        pGood i01 * pGood i23 - pGood i02 * pGood i13 + pGood i03 * pGood i12 = 0) := by
+       kleinQuadric (plueckerMinorVec M₀) = 0) ∧
+      (IsPlueckerDecomposable pGood ↔ kleinQuadric pGood = 0) := by
   let i01 := plueckerPair4 0 1 (by decide)
   let i02 := plueckerPair4 0 2 (by decide)
-  let i03 := plueckerPair4 0 3 (by decide)
-  let i12 := plueckerPair4 1 2 (by decide)
   let i13 := plueckerPair4 1 3 (by decide)
   let i23 := plueckerPair4 2 3 (by decide)
   let pBad : PlueckerIdx 4 2 → ZMod 2 := fun I => if I = i01 ∨ I = i23 then 1 else 0
@@ -384,19 +373,12 @@ example :
   have hklein_good := klein_quadric_g24_decomposable_iff hpGood
   obtain ⟨hgp_bad, hss_bad⟩ := grassmann_pluecker_decomposable_iff hpBad
   obtain ⟨hgp_good, hss_good⟩ := grassmann_pluecker_decomposable_iff hpGood
-  have hbad_quad : pBad i01 * pBad i23 - pBad i02 * pBad i13 + pBad i03 * pBad i12 ≠ 0 := by
-    decide
-  have hgood_quad :
-      pGood i01 * pGood i23 - pGood i02 * pGood i13 + pGood i03 * pGood i12 = 0 := by
-    decide
-  have hnot_dec : ¬ ∃ (c : ZMod 2) (M : Matrix (Fin 2) (Fin 4) (ZMod 2)),
-      c ≠ 0 ∧ Function.Injective M.vecMul ∧ pBad = c • plueckerMinorVec M :=
-    fun h => hbad_quad (hklein_bad.mp h)
+  have hbad_quad : kleinQuadric pBad ≠ 0 := by decide
+  have hgood_quad : kleinQuadric pGood = 0 := by decide
+  have hnot_dec : ¬ IsPlueckerDecomposable pBad := fun h => hbad_quad (hklein_bad.mp h)
   have hnot_ss : ¬ SatisfiesSingleSwapPluecker pBad := fun h => hnot_dec (hgp_bad.mpr h)
   have hnot_sylv : ¬ SatisfiesSylvesterPluecker pBad := fun h => hnot_ss (hss_bad.mpr h)
-  have hgood_dec : ∃ (c : ZMod 2) (M : Matrix (Fin 2) (Fin 4) (ZMod 2)),
-      c ≠ 0 ∧ Function.Injective M.vecMul ∧ pGood = c • plueckerMinorVec M :=
-    hklein_good.mpr hgood_quad
+  have hgood_dec : IsPlueckerDecomposable pGood := hklein_good.mpr hgood_quad
   have hgood_ss : SatisfiesSingleSwapPluecker pGood := hgp_good.mp hgood_dec
   have hgood_sylv : SatisfiesSylvesterPluecker pGood := hss_good.mp hgood_ss
   let M₁ : Matrix (Fin 2) (Fin 4) (ZMod 3) := !![1, 0, 1, 2; 0, 1, 2, 1]
@@ -427,8 +409,7 @@ example :
       SatisfiesSingleSwapPluecker pGood35 ∧
       SatisfiesSylvesterPluecker pGood35 ∧
       ¬ SatisfiesSingleSwapPluecker pBad35 ∧
-      ¬ (∃ (c : ZMod 2) (M : Matrix (Fin 3) (Fin 5) (ZMod 2)),
-          c ≠ 0 ∧ Function.Injective M.vecMul ∧ pBad35 = c • plueckerMinorVec M) := by
+      ¬ IsPlueckerDecomposable pBad35 := by
   let i012 : PlueckerIdx 5 3 := ⟨![0, 1, 2], by decide⟩
   let i034 : PlueckerIdx 5 3 := ⟨![0, 3, 4], by decide⟩
   let M35 : Matrix (Fin 3) (Fin 5) (ZMod 2) :=
@@ -1113,5 +1094,65 @@ info: 'Cslib.Algebra.PBWAndGrassmannPlucker.klein_quadric_g24_decomposable_iff' 
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Algebra.PBWAndGrassmannPlucker.klein_quadric_g24_decomposable_iff
+
+/-- info: 'Cslib.Algebra.PBWAndGrassmannPlucker.IsLieBracket' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.IsLieBracket
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.pbwLinearLift' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.pbwLinearLift
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.pbwLinearLift_monomialElem' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.pbwLinearLift_monomialElem
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.pbwCoeff_pbwGen_mul_monomialElem_ne_zero'
+depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.pbwCoeff_pbwGen_mul_monomialElem_ne_zero
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.pbwBasisOfAlgEquiv' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.pbwBasisOfAlgEquiv
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.pbwBasisOfAlgEquiv_repr_apply' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.pbwBasisOfAlgEquiv_repr_apply
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.IsPlueckerRealization' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.IsPlueckerRealization
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.IsPlueckerDecomposable' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.IsPlueckerDecomposable
+
+/--
+info: 'Cslib.Algebra.PBWAndGrassmannPlucker.kleinQuadric' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Cslib.Algebra.PBWAndGrassmannPlucker.kleinQuadric
 
 end CslibFrontierTests.Foundations.Algebra.PoincareBirkhoffWittAndGrassmannPlucker

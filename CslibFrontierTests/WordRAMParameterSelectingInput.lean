@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
 
 /-!
 # Admitted complete initialized small and large executions

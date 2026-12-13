@@ -13,17 +13,10 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CoinStep
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Preconditioned Richardson iteration and layered Neumann-series error reduction
@@ -240,11 +233,7 @@ theorem sum_abs_mul_le {ι κ μ : Type*} [Fintype κ] [Fintype μ]
   calc ∑ j, |(X * Y) i j|
       = ∑ j, |∑ k, X i k * Y k j| := rfl
     _ ≤ ∑ j, ∑ k, |X i k * Y k j| := Finset.sum_le_sum fun j _ => abs_sum_le_sum_abs _ _
-    _ = ∑ k, ∑ j, |X i k| * |Y k j| := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun j _ => abs_mul _ _
-    _ = ∑ k, |X i k| * ∑ j, |Y k j| :=
-        Finset.sum_congr rfl fun k _ => (Finset.mul_sum ..).symm
+    _ = ∑ k, |X i k| * ∑ j, |Y k j| := by sum_ring [abs_mul]
     _ ≤ ∑ k, |X i k| * c₂ :=
         Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (hY k) (abs_nonneg _)
     _ = (∑ k, |X i k|) * c₂ := (Finset.sum_mul ..).symm
@@ -266,6 +255,13 @@ theorem abs_mulVec_le_of_sum_abs_le {ι κ : Type*} [Fintype κ]
 
 variable {ι : Type*} [Fintype ι]
 
+/-- Every row of the identity matrix has `ℓ₁` norm `1`. -/
+theorem sum_abs_one_apply {R : Type*} [Ring R] [LinearOrder R] [IsOrderedRing R]
+    [DecidableEq ι] (i : ι) :
+    ∑ j : ι, |(1 : Matrix ι ι R) i j| = 1 := by
+  simp only [Matrix.one_apply, apply_ite abs, abs_one, abs_zero, Finset.sum_ite_eq,
+    Finset.mem_univ, ↓reduceIte]
+
 /-- Power contraction in the row-`ℓ₁` (`∞`-operator) norm: `‖E ^ k‖_∞ ≤ η ^ k`. -/
 theorem sum_abs_pow_le [DecidableEq ι] {E : Matrix ι ι ℝ} {η : ℝ}
     (hE : ∀ i, ∑ j, |E i j| ≤ η) (k : ℕ) (i : ι) :
@@ -273,12 +269,7 @@ theorem sum_abs_pow_le [DecidableEq ι] {E : Matrix ι ι ℝ} {η : ℝ}
   have hη : 0 ≤ η := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans (hE i)
   induction k generalizing i with
   | zero =>
-    simp only [pow_zero, Matrix.one_apply]
-    rw [Finset.sum_eq_single i]
-    · simp only [↓reduceIte, abs_one, le_refl]
-    · intro j _ hji
-      simp only [ite_eq_right (Ne.symm hji), abs_zero]
-    · intro hi; exact absurd (mem_univ i) hi
+    simp only [pow_zero, sum_abs_one_apply, le_refl]
   | succ k ih =>
     rw [pow_succ']
     simpa only [pow_succ'] using sum_abs_mul_le (pow_nonneg hη k) hE ih i
@@ -817,10 +808,7 @@ theorem sum_abs_intervalProd_sub_richardson_le [Fintype S] [DecidableEq S] {L : 
     _ ≤ ∑ t, ∑ q : Fin (L + 1) × S, |(E ^ k) (a, s) q * A⁻¹ q (b, t)| :=
         Finset.sum_le_sum fun t _ => abs_sum_le_sum_abs _ _
     _ = ∑ q : Fin (L + 1) × S, |(E ^ k) (a, s) q| * ∑ t : S, |A⁻¹ q (b, t)| := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun q _ => ?_
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun t _ => abs_mul _ _
+        sum_ring [abs_mul]
     _ ≤ ∑ q : Fin (L + 1) × S, |(E ^ k) (a, s) q| * 1 :=
         Finset.sum_le_sum fun q _ =>
           mul_le_mul_of_nonneg_left (hinv_sum q.1 q.2) (abs_nonneg _)

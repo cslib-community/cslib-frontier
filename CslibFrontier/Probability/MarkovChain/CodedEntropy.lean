@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.MarkovChain.PathLaw
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Block entropies from a tracked description
@@ -115,24 +116,16 @@ private theorem sum_pathLaw_sum_step (ρ : PMF V) (K : V → PMF V) (hK : ρ.bin
       · refine Finset.sum_congr rfl fun k _ => ?_
         rw [Fin.snoc_castSucc, ← Fin.castSucc_succ (i := k), Fin.snoc_castSucc]
       · rw [Fin.snoc_castSucc, Fin.succ_last, Fin.snoc_last]
-    simp only [hsum, mul_add, Finset.sum_add_distrib]
-    rw [Finset.sum_comm]
-    have h1 : ∑ y, ∑ v, (pathLaw ρ K n y).toReal * (K (y (Fin.last n)) v).toReal *
-        ∑ k : Fin n, f (y k.castSucc) (y k.succ) =
-        ∑ y, (pathLaw ρ K n y).toReal * ∑ k : Fin n, f (y k.castSucc) (y k.succ) := by
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [← Finset.sum_mul, ← Finset.mul_sum, sum_toReal, mul_one]
-    have h2 : ∑ v, ∑ y, (pathLaw ρ K n y).toReal * (K (y (Fin.last n)) v).toReal *
-        f (y (Fin.last n)) v = ∑ u, (ρ u).toReal * ∑ v, (K u v).toReal * f u v := by
-      rw [Finset.sum_comm]
-      have := sum_map_mul (pathLaw ρ K n) (fun y => y (Fin.last n))
-        (fun u => ∑ v, (K u v).toReal * f u v)
-      rw [pathLaw_map_last ρ K hK n] at this
-      rw [this]
-      exact Finset.sum_congr rfl fun y _ => by rw [Finset.mul_sum]; simp only [mul_assoc]
-    rw [h1, h2, ih]
-    push_cast
-    ring
+    have hlast := sum_map_mul (pathLaw ρ K n) (fun y => y (Fin.last n))
+      (fun u => ∑ v, (K u v).toReal * f u v)
+    rw [pathLaw_map_last ρ K hK n] at hlast
+    rw [Nat.cast_succ, add_mul, one_mul, ← ih, hlast]
+    have h1 : ∑ y, (pathLaw ρ K n y).toReal * ∑ k : Fin n, f (y k.castSucc) (y k.succ) =
+        ∑ y, (pathLaw ρ K n y).toReal * (∑ v, (K (y (Fin.last n)) v).toReal) *
+          ∑ k : Fin n, f (y k.castSucc) (y k.succ) := by
+      simp only [sum_toReal, mul_one]
+    rw [h1]
+    sum_ring [hsum]
 
 omit [Fintype V] in
 /-- Every step of a path of positive probability has positive probability. -/

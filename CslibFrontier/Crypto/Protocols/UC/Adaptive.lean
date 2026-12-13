@@ -28,7 +28,7 @@ p. 74).
   histories omit intra-activation discarded coins while exposing global inner-activation counts.
   `PartyMemory` controls only whether `CorruptionReport.history` returns `none` or that snapshot
   list; establishing [Canetti2020] §7.1.1's write-once / non-erasing storage restriction, mandatory
-  coin exposure, and per-party activation granularity remains open.
+  coin exposure, and per-party activation granularity remains open (#8377, #10521).
 * **Status query and adversary class:** `AdaptivePartyQ.status` models the identity-revealing
   (`f = id`) "Report corruption status" query on the corruption aggregation ITI (p. 28:70).
   `AdaptiveEmulatesWithin` / `AdaptiveEmulates` are call-bounded statistical notions.
@@ -38,8 +38,8 @@ p. 74).
 [Canetti2020] §7.1.1 write-once / non-erasing storage restrictions and mandatory coin-exposure /
 per-party activation-granularity guarantees, universal composition under adaptive corruption,
 multiple sessions, proactive/passive modes, subroutine corruption paths, PPT bounds, and
-[CanettiFischlin2001] Theorems 8 and 11 remain open and out of scope. Existing static definitions
-in `Execution`, `Emulation`, `DummyAdversary`, and `Composition` are unchanged.
+[CanettiFischlin2001] Theorems 8 and 11 remain open (#8377, #10521) and out of scope. Existing
+static definitions in `Execution`, `Emulation`, `DummyAdversary`, and `Composition` are unchanged.
 
 ## Main definitions
 
@@ -478,10 +478,10 @@ theorem Environment.PolyBounded.toAdaptive {Z : Environment n In Out AdvQ AdvR}
 /-- Concrete adaptive UC emulation under `mode` in the snapshot corruption model (statistical,
 call-bounded notion inspired by [Canetti2020], Section 7.1.1, p. 28:71, not a theorem of the
 paper; §7.1.1's write-once storage restriction, coin exposure, and per-party activation
-granularity remain open). Every adversary `A` with per-activation call budget `pA` has a simulator
-`S` with per-activation call budget `pS` bounded by `g` at `κ + pA.eval κ`, such that every
-environment `Z` with call budget `pZ` distinguishes `(P, A)` from `(Q, S)` with advantage at most
-`ε pA pZ κ`. -/
+granularity remain open under #8377 / #10521). Every adversary `A` with per-activation call budget
+`pA` has a simulator `S` with per-activation call budget `pS` bounded by `g` at `κ + pA.eval κ`,
+such that every environment `Z` with call budget `pZ` distinguishes `(P, A)` from `(Q, S)` with
+advantage at most `ε pA pZ κ`. -/
 @[expose] def AdaptiveEmulatesWithin (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁)
     (Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂)
@@ -497,7 +497,7 @@ environment `Z` with call budget `pZ` distinguishes `(P, A)` from `(Q, S)` with 
 /-- Asymptotic adaptive UC emulation under `mode` with negligible error in the snapshot corruption
 model (statistical, call-bounded notion inspired by [Canetti2020], Section 7.1.1, p. 28:71, not
 a theorem of the paper; §7.1.1's write-once storage, coin exposure, and activation granularity
-remain open). -/
+remain open under #8377 / #10521). -/
 @[expose] def AdaptiveEmulates (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁)
     (Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂) : Prop :=

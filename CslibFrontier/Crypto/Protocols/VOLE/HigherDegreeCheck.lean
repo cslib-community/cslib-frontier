@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Interactive.StrategyEffect
 public import CslibFrontier.Computability.Interactive.ThreeMove
 public import CslibFrontier.Crypto.Protocols.FAEST.Challenge
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
-public import CslibFrontier.Crypto.Protocols.VOLE.ScalarMulCheck
+public import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
 public import CslibFrontier.Crypto.Protocols.VOLE.World
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -58,7 +58,7 @@ role-local adaptive receiver strategies (`qsMaskedCheckReceiverView_eq_simulate`
 ideal correlation world with trusted uniform setup and fresh masks, using a straight-line
 witness-free simulator whose efficiency is not certified; it introduces no new ZK predicate and
 makes no reset, concurrent-session, VOLE-in-the-head, plain-model, or malicious-verifier ZK claim
-(matching `VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck`). Single-shot independent-weight
+(matching `VOLE.MaskedMulCheck`). Single-shot independent-weight
 soundness (`1 / |F| + (1 - 1 / |F|) * (d / |C|)`) is proved at the value level for
 `qsMaskedCheckValue` (`toOuterMeasure_qsMaskedCheckValue_le`, via
 `toOuterMeasure_qsHomogLinearBatch_le`); unmasked challenge-embedding soundness (`d / |C|`) and
@@ -92,10 +92,11 @@ and Fiat–Shamir multi-round soundness are not formalized here.
 
 ## Source correspondence and gaps
 
-* [YangSarkarWengWang2021]: Sections 3.1 and 4.2 describe the circuit-satisfiability protocol
-  background (`VOLE.Circuit` / `VOLE.MulCheck`); the arbitrary-degree polynomial-set construction
-  is in Section 3.2 and Section 5 (Figure 6), with security stated in Theorem 3 (Section 5.1)
-  and proved in Appendix C (the Lean results remain finite algebraic and conditional).
+* [YangSarkarWengWang2021] (locator not verified): Sections 3.1 and 4.2 describe the
+  circuit-satisfiability protocol background (`VOLE.Circuit` / `VOLE.MulCheck`); the
+  arbitrary-degree polynomial-set construction is in Section 3.2 and Section 5 (Figure 6), with
+  security stated in Theorem 3 (Section 5.1) and proved in Appendix C (the Lean results remain
+  finite algebraic and conditional).
 * [BaumBMRS2023Eprint], Appendix B.1 (printed p. 46; full version of [BaumBMRS2023]): sketches
   generalization of sVOLE checks to arbitrary degree `d` via `(d - 1)` masks.
 * [BaumEtAl2023FAEST], Section 2.3.2: affine masking and scalar-power batched VOLE checks.
@@ -113,7 +114,7 @@ and Fiat–Shamir multi-round soundness are not formalized here.
   in `src/act/spend.hpp:383` and hashed at `src/uov/circuit.hpp:63–64`), and `H_2^4` (`12`) in
   `src/voleith.hpp:126`. Full VOLEitH ROM extraction beyond the bounded single-repetition step in
   `VOLE.ROExtractor`, and end-to-end ACT protocol security, remain tracked in #7068.
-  (`VOLE.MaskedMulCheck` and `VOLE.AdaptiveMulCheck` instantiate `qsMaskedCheck`,
+  (`VOLE.MaskedMulCheck` instantiates `qsMaskedCheck`,
   `qsMaskedCheckView`, `qsMaskedCheckSimulate`, `qsMaskedCheckReceiverView`, and
   `qsMaskedCheckReceiverSimulate` at `d = 2`.)
 
@@ -170,7 +171,8 @@ and Fiat–Shamir multi-round soundness are not formalized here.
 ## References
 
 * [K. Yang, P. Sarkar, C. Weng, X. Wang, *QuickSilver: Efficient and Affordable Zero-Knowledge
-  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021]
+  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021] (locator not
+  verified)
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
   VOLE-in-the-Head* (full version, ePrint 2023/996)][BaumBMRS2023Eprint]
 * [C. Baum et al., *FAEST: Algorithm Specifications*, version 1.0][BaumEtAl2023FAEST]
@@ -643,7 +645,7 @@ theorem qsMaskedCheck_output (d : ℕ) (constraints : ι → MvPolynomial (Fin n
   (voleWorld F (n + (d - 1))).eval do
     let receiver ← ProbOracleComp.query (.inr ())
     let result ← (qsMaskedCheck d constraints).run () w
-    return (receiver, result.1)
+    return (receiver, result.transcript)
 
 /-- Assemble the full `Fin d` reply from its constant coefficient and `d - 1` higher
 coefficients when `1 ≤ d`. -/
@@ -721,9 +723,9 @@ theorem qsMaskedCheck_complete (d : ℕ) (constraints : ι → MvPolynomial (Fin
       (do
         let c ← voleIdealDist F (n + (d - 1))
         let r ← PMF.uniformOfFintype (ι → F)
-        return ((voleCommitWitness w (fun i => c.u (Fin.castAdd (d - 1) i)),
+        return ⟨(voleCommitWitness w (fun i => c.u (Fin.castAdd (d - 1) i)),
           (r, (qsMaskedCheckReply d constraints w c.u c.v r, ()))),
-            some (), ((), ()))) := by
+            some (), ((), ())⟩) := by
     simp only [World.eval, Reduction.run, Verifier.execute, qsMaskedCheck_output]
     simp only [interp_norm, pmf_norm, qsMaskedCheck, liftProver, runStrategy, qsMaskedCheckSpec,
       threeMoveSpec, voleWorld, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
@@ -1231,7 +1233,8 @@ private theorem uniform_linearBatch_split_le [Fintype F]
 /-- Scalar-batched arbitrary-degree QuickSilver soundness: given `t` degree-`≤ d` multivariate
 constraints `constraints`, scalar challenge `chi ← uniformOfFintype F`, adaptive reply
 `a chi`, and hidden key `c ← uniformOfFintype C` via `ι : C ↪ F`, any false witness passes with
-probability at most `t / |F| + d / |C|`, generalizing `ScalarMulCheck` from `d = 2` to any `d`. -/
+probability at most `t / |F| + d / |C|`, generalizing the `d = 2` scalar-challenge check in
+`VOLE.MulCheck` to any `d`. -/
 theorem toOuterMeasure_qsHomogScalarBatch_le [Fintype F] [DecidableEq F] {C : Type}
     [Fintype C] [Nonempty C] {n t d : ℕ} (ι : C ↪ F)
     (constraints : Fin t → MvPolynomial (Fin n) F)

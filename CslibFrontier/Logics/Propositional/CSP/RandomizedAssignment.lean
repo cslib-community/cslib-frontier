@@ -48,10 +48,7 @@ relation, compute `satProb` from the multilinear expansion of its predicate
 (`Logic.PL.Constraint.satProb_eq_sum_fourierCoeff`), as `Logic.PL.CSP.satProb_paritySem` does for
 linear equations. An instance listing one constraint for each outcome of a uniform choice over a
 nonempty `Finset` (`s.toList.map c`) has value the expectation over that choice
-(`Logic.PL.CSP.satFraction_map_toList`, `Logic.PL.CSP.expectedSatFraction_map_toList`). The checked
-clients in [CslibFrontierTests/BooleanAnalysisHastadTest.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHastadTest.lean)
-evaluate a constraint whose scope repeats a variable, which is read position by position, so
-`x₀ + x₀ + x₂ = false` at means `1/2, 1/2, 1` holds with probability `5/8`, not `1`.
+(`Logic.PL.CSP.satFraction_map_toList`, `Logic.PL.CSP.expectedSatFraction_map_toList`).
 
 ## Main definitions
 

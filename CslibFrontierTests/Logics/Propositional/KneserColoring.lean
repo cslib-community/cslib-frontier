@@ -1,20 +1,22 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Logics.Propositional.KneserColoring
+import CslibFrontier.Logics.Propositional.CountingPrinciple
+import CslibFrontier.Logics.Propositional.KneserColoring
 
-/-!
-# Tests for Kneser graph coloring CNF formulas
--/
+/-! # Tests for Kneser coloring and MOD₂ counting principle CNF formulas -/
 
-public section
+set_option linter.privateModule false
 
+/-! ## Logics/Propositional/KneserColoring.lean -/
+
+section
 namespace Cslib.Logic.PL.Tests.KneserColoring
 
 open Cslib.Logic.PL CNF
@@ -22,16 +24,77 @@ open Cslib.Logic.PL CNF
 /-! ## Small exact clause-count and threshold checks -/
 
 example : (kneserColoringCNF 3 1 2).length = 9 := by
-  rw [kneserColoringCNF_length]
+  rw [kneserColoringCNF_length _ _ _ (by omega)]
   decide
 
 example : (kneserColoringCNF 5 2 2).length = 40 := by
-  rw [kneserColoringCNF_length]
+  rw [kneserColoringCNF_length _ _ _ (by omega)]
   decide
 
 example : (kneserColoringCNF 5 2 3).length = 55 := by
-  rw [kneserColoringCNF_length]
+  rw [kneserColoringCNF_length _ _ _ (by omega)]
   decide
+
+example : (kneserColoringCNF 0 0 2).length = 1 := by
+  classical
+  let _ := kSubsetLinearOrder 0 0
+  rw [kneserColoringCNF_eq_graphColoringCNF, graphColoringCNF_length]
+  have hempty : (SimpleGraph.kneserGraph 0 0).edgeFinset = ∅ := by
+    ext e
+    induction e using Sym2.ind with
+    | _ S T =>
+      simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, SimpleGraph.kneserGraph_adj,
+        Finset.notMem_empty, iff_false, not_and]
+      intro hne
+      exact absurd (Subtype.ext (by rw [Finset.card_eq_zero.1 S.property,
+        Finset.card_eq_zero.1 T.property])) hne
+  simp [hempty]
+
+/-! ## External-module `@[expose]`, order, `graphColoringCNF_length`, and `Nodup` witnesses -/
+
+example : (singletonEquiv 2 0).val = {0} := rfl
+
+example : subsetMask ({0} : Finset (Fin 2)) = ∑ i ∈ ({0} : Finset (Fin 2)), 2 ^ i.val := rfl
+
+example : subsetMask ({0} : Finset (Fin 2)) = 1 := by simp
+
+example :
+    (kSubsetLinearOrder 2 1).le (singletonEquiv 2 0) (singletonEquiv 2 1) =
+      (subsetMask (singletonEquiv 2 0).val ≤ subsetMask (singletonEquiv 2 1).val) := rfl
+
+example : (kSubsetLinearOrder 2 1).lt (singletonEquiv 2 0) (singletonEquiv 2 1) := by
+  simp [kSubsetLinearOrder_lt_iff]
+
+example : (graphColoringCNF (⊥ : SimpleGraph (Fin 2)) 1).length = 2 := by
+  rw [graphColoringCNF_length]
+  simp
+
+example : (graphColoringCNF (⊥ : SimpleGraph (Fin 2)) 1).Nodup :=
+  (nodup_graphColoringCNF_iff _ _).2 (Or.inl le_rfl)
+
+example : ¬ (graphColoringCNF (⊥ : SimpleGraph (Fin 2)) 0).Nodup := by
+  rw [nodup_graphColoringCNF_iff]
+  simp
+
+example : (graphColoringCNF (⊥ : SimpleGraph (Fin 1)) 0).Nodup := by
+  rw [nodup_graphColoringCNF_iff]
+  simp
+
+example {V : Type*} [Fintype V] [LinearOrder V] (G : SimpleGraph V) [DecidableRel G.Adj] (c : ℕ) :
+    graphColoringCNF G c =
+      let verts := (Finset.univ : Finset V).sort (· ≤ ·)
+      verts.map (graphVertexClause c) ++
+        (List.finRange c).flatMap fun j =>
+          verts.flatMap fun u =>
+            (verts.filter fun v => decide (u < v ∧ G.Adj u v)).map fun v =>
+              graphEdgeClause u v j := rfl
+
+example (n k c : ℕ) :
+    kneserColoringCNF n k c =
+      (letI := kSubsetLinearOrder n k
+       letI : DecidableRel (SimpleGraph.kneserGraph n k).Adj := fun S T =>
+         decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (SimpleGraph.kneserGraph_adj S T).symm
+       graphColoringCNF (SimpleGraph.kneserGraph n k) c) := rfl
 
 example : ∀ cl ∈ kneserColoringCNF 5 2 3, cl.length ≤ 3 := fun _ h =>
   (length_le_of_mem_kneserColoringCNF h).trans (by decide)
@@ -100,7 +163,48 @@ example : (kneserColoringCNF 4 2 2).Satisfiable :=
 
 example :
     ((pigeonhole 3 2).relabel (Prod.map (singletonEquiv 3) id)).length = 9 := by
-  rw [relabel_pigeonhole_eq, kneserColoringCNF_length]
+  rw [relabel_pigeonhole_eq, kneserColoringCNF_length _ _ _ (by omega)]
   decide
 
 end Cslib.Logic.PL.Tests.KneserColoring
+end
+
+/-! ## Logics/Propositional/CountingPrinciple.lean -/
+
+section
+namespace CslibFrontierTests.Logics.Propositional.CountingPrinciple
+
+open Cslib.Logic.PL Cslib.Logic.PL.CNF
+
+example :
+    countEdgeOfNe (0 : Fin 3) 2 (by decide) = countEdgeOfNe (2 : Fin 3) 0 (by decide) ∧
+    (countEdgeOfNe (1 : Fin 3) 0 (by decide)).fst = 0 ∧
+    (countEdgeOfNe (1 : Fin 3) 0 (by decide)).snd = 1 :=
+  ⟨countEdgeOfNe_comm (by decide), rfl, rfl⟩
+
+example : ¬ (countTwo 1).Satisfiable ∧ ¬ (countTwo 3).Satisfiable :=
+  ⟨not_satisfiable_countTwo 0, not_satisfiable_countTwo 1⟩
+
+example : (countTwo 0).Satisfiable ∧ (countTwo 2).Satisfiable ∧ (countTwo 4).Satisfiable :=
+  ⟨(satisfiable_countTwo_iff 0).mpr ⟨0, rfl⟩,
+    satisfiable_countTwo_two_mul 1,
+    satisfiable_countTwo_two_mul 2⟩
+
+example :
+    (countTwo 2).eval (fun _ => true) = true ∧
+    (countTwo 4).eval (fun e => decide (e.fst.val % 2 = 0 ∧ e.snd.val = e.fst.val + 1)) = true := by
+  refine ⟨?_, by decide⟩
+  rw [eval_countTwo_eq_true_iff]
+  refine ⟨fun u => ⟨⟨1 - u.val, by omega⟩, Fin.ne_of_val_ne (by dsimp; omega), rfl⟩,
+    fun u v w huv huw _ _ => Fin.ext (by
+      have := Fin.val_ne_of_ne huv
+      have := Fin.val_ne_of_ne huw
+      omega)⟩
+
+example :
+    (countTwo 3).length ≤ 3 + 3 ^ 3 ∧
+    ∀ c ∈ countTwo 3, c.length ≤ 3 :=
+  ⟨length_countTwo_le 3, fun _ hc => length_le_of_mem_countTwo hc⟩
+
+end CslibFrontierTests.Logics.Propositional.CountingPrinciple
+end

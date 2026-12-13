@@ -180,21 +180,6 @@ abbrev PHHard {β : Type*} (encB : β ↪ List Bool) (B : Set β) : Prop :=
 abbrev PHComplete {β : Type} (encB : β ↪ List Bool) (B : Set β) : Prop :=
   PolyTimeComplete @PH encB B
 
-theorem phComplete_iff {β : Type} {encB : β ↪ List Bool} {B : Set β} :
-    PHComplete encB B ↔
-      B ∈ PH encB ∧
-        ∀ {α : Type} (enc : α ↪ List Bool) (A : Set α),
-          A ∈ PH enc → PolyTimeReducible enc encB A B :=
-  Iff.rfl
-
-/-- The complement of a `Σₖ`-complete problem is `Πₖ`-complete. -/
-theorem SigmaPComplete.compl {k : ℕ} (h : SigmaPComplete k encB B) : PiPComplete k encB Bᶜ :=
-  PolyTimeComplete.compl (fun _ _ => compl_mem_SigmaP_iff.symm) h
-
-/-- The complement of a `Πₖ`-complete problem is `Σₖ`-complete. -/
-theorem PiPComplete.compl {k : ℕ} (h : PiPComplete k encB B) : SigmaPComplete k encB Bᶜ :=
-  PolyTimeComplete.compl (fun _ _ => compl_mem_PiP_iff.symm) h
-
 /-- `Σ₁`-hardness coincides with `NP`-hardness. -/
 @[simp]
 theorem sigmaPHard_one_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :

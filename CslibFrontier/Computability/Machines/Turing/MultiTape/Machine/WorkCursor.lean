@@ -11,19 +11,11 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
 
--- The upstream machines expose run laws but not their tables. These imports are used only
--- to identify those upstream machines with the executable tables below.
-import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
-import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
-import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RewindWork
-
 /-!
 # Explicit work-tape cursor tables
 
-These retained effect-free transition tables scan, rewind, mark and clear one work tape. For
-`forwardWork`, `rewindWork` and `clearWork`, exact execution, head ranges and workspace bounds
-follow by identifying their ordinary projections with the established upstream deterministic
-plumbing machines; `runFrom_markWork` proves the two-step run directly via `toTM_ofTr`.
+These retained effect-free transition tables scan, rewind, mark and clear one work tape. Exact
+execution, head ranges and workspace bounds are proved directly via `toTM_ofTr` and `toTM_seq`.
 
 ## Main definitions
 
@@ -56,9 +48,20 @@ def forwardWork (Symbol : Type*) : MultiTapeMachine 1 Symbol Unit Empty Id :=
     | some _ => ⟨0, fun _ => (none, 1), none, some ()⟩
     | none => ⟨0, fun _ => (none, 0), none, none⟩
 
-private theorem toTM_forwardWork :
-    (forwardWork Symbol).toTM = MultiTapeTM.forwardWork Symbol :=
-  toTM_ofTr _ _
+private theorem runFrom_forwardWork_walk {input : List Symbol} (inpos : Fin (input.length + 2))
+    (w : List Symbol) (out : List Symbol) {p : ℕ} (n : ℕ) (hn : p + n ≤ w.length) :
+    (forwardWork Symbol).toTM.runFrom
+        ⟨some (), inpos, fun _ => Turing.tapeOfList w, fun _ => (p : ℤ), out⟩ n =
+      ⟨some (), inpos, fun _ => Turing.tapeOfList w, fun _ => (p : ℤ) + n, out⟩ := by
+  induction n with
+  | zero => simp [MultiTapeTM.runFrom]
+  | succ n ih =>
+    have hsym : Turing.tapeOfList w ((p : ℤ) + n) = some (w[p + n]'(by lia)) := by
+      rw [← Nat.cast_add, Turing.tapeOfList_ofNat]
+      exact List.getElem?_eq_getElem (by lia)
+    rw [MultiTapeTM.runFrom, Function.iterate_succ_apply', ← MultiTapeTM.runFrom, ih (by lia),
+      MultiTapeTM.step_of_state rfl]
+    simp [forwardWork, toTM_ofTr, Action.apply, Cfg.workTapeSymbols, hsym, add_assoc]
 
 /-- Exact run of the explicit frontier scanner. -/
 theorem runFrom_forwardWork {input : List Symbol} (inpos : Fin (input.length + 2))
@@ -67,8 +70,10 @@ theorem runFrom_forwardWork {input : List Symbol} (inpos : Fin (input.length + 2
         ⟨some (forwardWork Symbol).initial, inpos, fun _ => Turing.tapeOfList w,
           fun _ => (p : ℤ), out⟩ (n + 1) =
       ⟨none, inpos, fun _ => Turing.tapeOfList w, fun _ => (w.length : ℤ), out⟩ := by
-  rw [toTM_forwardWork]
-  exact MultiTapeTM.runFrom_forwardWork inpos w out hpn
+  rw [MultiTapeTM.runFrom, Function.iterate_succ_apply', ← MultiTapeTM.runFrom,
+    show (forwardWork Symbol).initial = () from rfl, runFrom_forwardWork_walk _ _ _ _ hpn.le,
+    show (p : ℤ) + n = w.length by lia, MultiTapeTM.step_of_state rfl]
+  simp [forwardWork, toTM_ofTr, Action.apply, Cfg.workTapeSymbols]
 
 /-- Every prefix of the explicit frontier scan keeps its head between the start and frontier. -/
 theorem workTapePos_runFrom_forwardWork {input : List Symbol}
@@ -77,8 +82,14 @@ theorem workTapePos_runFrom_forwardWork {input : List Symbol}
     ((forwardWork Symbol).toTM.runFrom
       ⟨some (forwardWork Symbol).initial, inpos, fun _ => Turing.tapeOfList w,
         fun _ => (p : ℤ), out⟩ steps).workTapePos 0 ∈ Set.Icc (p : ℤ) w.length := by
-  rw [toTM_forwardWork]
-  exact MultiTapeTM.workTapePos_runFrom_forwardWork inpos w out hp steps
+  rcases Nat.lt_or_ge steps (w.length - p + 1) with hlt | hge
+  · rw [show (forwardWork Symbol).initial = () from rfl,
+      runFrom_forwardWork_walk _ _ _ steps (by lia)]
+    simp only [Set.mem_Icc]
+    constructor <;> lia
+  · have hrun := runFrom_forwardWork inpos w out (Nat.add_sub_cancel' hp)
+    rw [MultiTapeTM.runFrom_eq_of_halt _ _ hge (by rw [hrun]), hrun]
+    simp [hp]
 
 /-- The explicit transition table that rewinds one work-tape head, optionally overwriting cells. -/
 def rewindWork (Symbol : Type*) (write : Option (Option Symbol) := none) :
@@ -89,9 +100,50 @@ def rewindWork (Symbol : Type*) (write : Option (Option Symbol) := none) :
     | .scan, some _ => ⟨0, fun _ => (write, -1), none, some .scan⟩
     | .scan, none => ⟨0, fun _ => (none, 1), none, none⟩
 
-private theorem toTM_rewindWork (write : Option (Option Symbol)) :
-    (rewindWork Symbol write).toTM = MultiTapeTM.rewindWork Symbol write :=
-  toTM_ofTr _ _
+private theorem step_rewindWork_start {input : List Symbol} (write : Option (Option Symbol))
+    (ip : Fin (input.length + 2)) (tape : ℤ → Option Symbol) (out : List Symbol) (p : ℤ) :
+    (rewindWork Symbol write).toTM.step ⟨some .start, ip, fun _ => tape, fun _ => p, out⟩ =
+      ⟨some .scan, ip, fun _ => tape, fun _ => p - 1, out⟩ := by
+  rw [MultiTapeTM.step_of_state rfl]
+  simp [rewindWork, toTM_ofTr, Action.apply, sub_eq_add_neg]
+
+private theorem step_rewindWork_scan_some {input : List Symbol} (write : Option (Option Symbol))
+    (ip : Fin (input.length + 2)) (tape : ℤ → Option Symbol) (out : List Symbol) (p : ℤ)
+    {s : Symbol} (hs : tape p = some s) :
+    (rewindWork Symbol write).toTM.step ⟨some .scan, ip, fun _ => tape, fun _ => p, out⟩ =
+      ⟨some .scan, ip, fun _ => write.elim tape (Function.update tape p), fun _ => p - 1, out⟩ := by
+  rw [MultiTapeTM.step_of_state rfl]
+  cases write <;>
+    simp [rewindWork, toTM_ofTr, Action.apply, Cfg.workTapeSymbols, hs, sub_eq_add_neg]
+
+private theorem runFrom_rewindWork_scan {input : List Symbol} (write : Option (Option Symbol))
+    (ip : Fin (input.length + 2)) (tape : ℤ → Option Symbol) (out : List Symbol) {w : List Symbol}
+    (hw : tape = Turing.tapeOfList w) {l : ℕ} (hl : l ≤ w.length) (n : ℕ) (hn : n ≤ l) :
+    (rewindWork Symbol write).toTM.runFrom
+        ⟨some .scan, ip, fun _ => tape, fun _ => (l : ℤ) - 1, out⟩ n =
+      ⟨some .scan, ip,
+        fun _ z => if (l : ℤ) - n ≤ z ∧ z < l then write.getD (tape z) else tape z,
+        fun _ => (l : ℤ) - 1 - n, out⟩ := by
+  induction n with
+  | zero => simp [MultiTapeTM.runFrom, show ∀ z : ℤ, ¬((l : ℤ) ≤ z ∧ z < l) by omega]
+  | succ n ih =>
+    have hsym : (fun z => if (l : ℤ) - n ≤ z ∧ z < l then write.getD (tape z) else tape z)
+        ((l : ℤ) - 1 - n) = some (w[l - 1 - n]'(by omega)) := by
+      dsimp only
+      rw [ite_eq_right (by omega), hw,
+        show (l : ℤ) - 1 - n = ((l - 1 - n : ℕ) : ℤ) by omega, Turing.tapeOfList_ofNat]
+      exact List.getElem?_eq_getElem (by omega)
+    rw [MultiTapeTM.runFrom, Function.iterate_succ_apply', ← MultiTapeTM.runFrom, ih (by omega),
+      step_rewindWork_scan_some _ _ _ _ _ hsym]
+    congr 2
+    · cases write with
+      | none => simp
+      | some c =>
+        funext _ z
+        simp only [Option.elim_some, Function.update_apply, Option.getD_some]
+        split_ifs <;> first | rfl | omega
+    · funext _
+      omega
 
 /-- Exact run of the explicit work-tape rewinder. -/
 theorem runFrom_rewindWork {input : List Symbol} (write : Option (Option Symbol))
@@ -103,8 +155,14 @@ theorem runFrom_rewindWork {input : List Symbol} (write : Option (Option Symbol)
       ⟨none, ip,
         fun _ z => if 0 ≤ z ∧ z < p then write.getD (tape z) else tape z,
         fun _ => 0, out⟩ := by
-  rw [toTM_rewindWork]
-  exact MultiTapeTM.runFrom_rewindWork write ip tape out hw hp
+  rw [show (rewindWork Symbol write).initial = .start from rfl, MultiTapeTM.runFrom,
+    Function.iterate_succ_apply, step_rewindWork_start, Function.iterate_succ_apply',
+    ← MultiTapeTM.runFrom, runFrom_rewindWork_scan write ip tape out hw hp p le_rfl,
+    show (p : ℤ) - 1 - p = -1 by omega, MultiTapeTM.step_of_state rfl]
+  have hblank : tape (-1) = none := by
+    rw [hw, Turing.tapeOfList_eq_none_iff]
+    omega
+  simp [rewindWork, toTM_ofTr, Action.apply, Cfg.workTapeSymbols, hblank]
 
 /-- Rewinding without writing preserves the tape contents. -/
 theorem runFrom_rewindWork_none {input : List Symbol} (ip : Fin (input.length + 2))
@@ -113,8 +171,7 @@ theorem runFrom_rewindWork_none {input : List Symbol} (ip : Fin (input.length + 
     (rewindWork Symbol).toTM.runFrom
         ⟨some (rewindWork Symbol).initial, ip, fun _ => tape, fun _ => (p : ℤ), out⟩
         (p + 2) = ⟨none, ip, fun _ => tape, fun _ => 0, out⟩ := by
-  rw [toTM_rewindWork]
-  exact MultiTapeTM.runFrom_rewindWork_none ip tape out hw hp
+  simpa using runFrom_rewindWork none ip tape out hw hp
 
 /-- Rewinding from the frontier while erasing leaves the work tape blank. -/
 theorem runFrom_rewindWork_erase {input : List Symbol} (ip : Fin (input.length + 2))
@@ -124,8 +181,13 @@ theorem runFrom_rewindWork_erase {input : List Symbol} (ip : Fin (input.length +
         ⟨some (rewindWork Symbol (some none)).initial, ip, fun _ => tape,
           fun _ => (w.length : ℤ), out⟩ (w.length + 2) =
       ⟨none, ip, fun _ _ => none, fun _ => 0, out⟩ := by
-  rw [toTM_rewindWork]
-  exact MultiTapeTM.runFrom_rewindWork_erase ip tape out hw
+  rw [runFrom_rewindWork _ ip tape out hw le_rfl]
+  congr 2
+  funext _ z
+  split_ifs with h
+  · rfl
+  · rw [hw, Turing.tapeOfList_eq_none_iff]
+    omega
 
 /-- Every prefix of the explicit rewind stays between the blank before the word and its start. -/
 theorem workTapePos_runFrom_rewindWork {input : List Symbol}
@@ -135,8 +197,17 @@ theorem workTapePos_runFrom_rewindWork {input : List Symbol}
     ((rewindWork Symbol write).toTM.runFrom
       ⟨some (rewindWork Symbol write).initial, ip, fun _ => tape,
         fun _ => (p : ℤ), out⟩ steps).workTapePos 0 ∈ Set.Icc (-1) (p : ℤ) := by
-  rw [toTM_rewindWork]
-  exact MultiTapeTM.workTapePos_runFrom_rewindWork write ip tape out hw hp steps
+  rcases steps with _ | m
+  · simp [MultiTapeTM.runFrom]
+  rcases Nat.lt_or_ge m (p + 1) with hlt | hge
+  · rw [show (rewindWork Symbol write).initial = .start from rfl, MultiTapeTM.runFrom,
+      Function.iterate_succ_apply, step_rewindWork_start, ← MultiTapeTM.runFrom,
+      runFrom_rewindWork_scan write ip tape out hw hp m (by omega)]
+    simp only [Set.mem_Icc]
+    constructor <;> omega
+  · have hrun := runFrom_rewindWork write ip tape out hw hp
+    rw [MultiTapeTM.runFrom_eq_of_halt _ _ (by omega : p + 2 ≤ m + 1) (by rw [hrun]), hrun]
+    simp
 
 end WorkCursor
 
@@ -164,11 +235,6 @@ def clearWork (Symbol : Type) :
     MultiTapeMachine 1 Symbol (Unit ⊕ MultiTapeTM.RewindWorkState) Empty Id :=
   (forwardWork Symbol).seq (rewindWork Symbol (some none))
 
-private theorem toTM_clearWork :
-    (clearWork Symbol).toTM = MultiTapeTM.clearWork Symbol := by
-  rw [clearWork, toTM_seq, toTM_forwardWork, toTM_rewindWork]
-  rfl
-
 /-- The explicit clear table erases its work-tape word with the established time and
 workspace bounds. -/
 theorem transformsTapes_clearWork (word : List Symbol) :
@@ -176,7 +242,32 @@ theorem transformsTapes_clearWork (word : List Symbol) :
       (fun _ tapes => tapes 0 = word)
       (fun _ _ tapes' emitted => tapes' = (fun _ => []) ∧ emitted = [])
       (3 * (word.length + 1)) (word.length + 2) := by
-  rw [toTM_clearWork]
-  exact MultiTapeTM.transformsTapes_clearWork word
+  intro input ws out hws
+  obtain rfl : ws = fun _ => word := funext fun x => Fin.fin_one_eq_zero x ▸ hws
+  rw [clearWork, toTM_seq]
+  let p₀ := MultiTapeNTM.RunPath.ofDeterministic (forwardWork Symbol).toTM
+    (wordsCfg input (some (forwardWork Symbol).initial) (fun _ => word) out) (word.length + 1)
+  let p₁ := MultiTapeNTM.RunPath.ofDeterministic (rewindWork Symbol (some none)).toTM
+    (⟨some (rewindWork Symbol (some none)).initial, 1, fun _ => Turing.tapeOfList word,
+      fun _ => word.length, out⟩ : Cfg 1 Symbol MultiTapeTM.RewindWorkState input) (word.length + 2)
+  have h₀ : p₀.last = _ := runFrom_forwardWork (input := input) 1 word out (zero_add _)
+  have h₁ : p₁.last = _ := runFrom_rewindWork_erase (input := input) 1 (Turing.tapeOfList word)
+    out rfl
+  obtain ⟨p, hh, hl, ht, _, hvisited⟩ := MultiTapeTM.exists_runPath_seq (p₀ := p₀) (p₁ := p₁)
+    (by rw [h₀]) (by
+      rw [h₀]
+      rfl)
+  refine ⟨fun _ => [], [], ⟨rfl, rfl⟩, p, hh, ?_,
+    (show p.length ≤ word.length + 1 + (word.length + 2) from ht).trans (by lia), ?_⟩
+  · rw [hl, h₁]
+    simp [Cfg.mapState, wordsCfg]
+  · rw [MultiTapeNTM.RunPath.space, Fin.sum_univ_one]
+    refine (Finset.card_le_card (t := .Icc (-1 : ℤ) word.length)
+      ((hvisited 0).trans (Finset.union_subset ?_ ?_))).trans (by simp) <;>
+      refine Finset.image_subset_iff.mpr fun m _ => Finset.mem_Icc.2 ?_
+    · exact Set.Icc_subset_Icc_left (by lia)
+        (workTapePos_runFrom_forwardWork (input := input) 1 word out (Nat.zero_le word.length) m)
+    · exact workTapePos_runFrom_rewindWork (some none) (input := input) 1 (Turing.tapeOfList word)
+        out rfl le_rfl m
 
 end Turing.MultiTapeMachine

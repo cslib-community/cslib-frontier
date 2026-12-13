@@ -12,6 +12,7 @@ import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Finset.Basic
 import Mathlib.Data.Nat.Choose.Bounds
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Visit counts of expander walks
@@ -215,12 +216,7 @@ theorem dens_filter_visitCount_half_lt (W : Finset V) (t : ℕ)
         mul_le_mul (mod_cast Nat.choose_le_two_pow (t + 1) k)
           (Real.rpow_le_rpow_of_exponent_ge (by positivity) (by linarith) hkr)
           (by positivity) (by positivity)
-      _ = _ := by
-        rw [show (2 : ℝ) ^ (t + 1) = (16 : ℝ) ^ (((t + 1 : ℕ) : ℝ) / 4) by
-          rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℝ) by norm_num, ← Real.rpow_mul (by norm_num),
-            show (4 : ℝ) * (((t + 1 : ℕ) : ℝ) / 4) = ((t + 1 : ℕ) : ℝ) by ring, Real.rpow_natCast],
-          ← Real.mul_rpow (by norm_num) (by positivity)]
-        congr 1; ring
+      _ = (32 * ρ) ^ (((t + 1 : ℕ) : ℝ) / 4) := by real_log
   · have hd : (dens {p : V × (Fin t → D) | (t + 1) / 2 < G.visitCount W p} : ℝ) ≤ 1 := by
       exact_mod_cast (dens_le_one (s := {p : V × (Fin t → D) | (t + 1) / 2 < G.visitCount W p}))
     exact hd.trans_lt (Real.one_lt_rpow (by change 1 < 32 * ρ; linarith) (by positivity))

@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Josh Liebow-Feeser, Olivia Daniels
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.StandardMonomials
@@ -46,31 +47,34 @@ register_result "expansion-pseudo-reduction" where
   ]
   review := .recorded
   reviewNote := "Statements compared with the 10 November 2026 release of ECCC TR26-316 and the \
-    arXiv version of Mikša–Nordström by their author only; independent statement-to-source check \
-    pending. TR26-316 is a preprint that is not peer reviewed."
+    arXiv version of Mikša–Nordström by their author only; independent delta statement-to-source \
+    check pending after unifying AdmissibleOrder, splitting IsLocal into IsCompatible and \
+    HasWidth, and deriving c > 0 in Lemma 5.3. TR26-316 is a preprint that is not peer reviewed."
   scope := "Functions on the cube {0,1}^V for a finite type V, over any field (the report works \
     over F₂), with a total order on the squarefree monomials that compares degrees first and is \
     kept by multiplying by a monomial on other variables (BitString.AdmissibleOrder; the graded \
     order shows one exists). Normal forms modulo any ideal (BitString.normalForm) are the \
     projection onto the span of the standard monomials along the ideal, which is a complement \
-    (Fact 3.11, stated without proof in the source). A clustered representation \
-    (PC.ClusteredAxioms) has background axioms F₀, left clusters F_u (u ∈ L), a partition of the \
-    variables into right clusters V_v (v ∈ R) and a graph between L and R. Hypotheses: an \
-    (s, c)-boundary expander with c > 0 (IsBoundaryExpander, real s and c), s ≥ 1, K + 1 ≤ cs/2, \
-    each axiom of F_u depending on at most K variables, all in clusters adjacent to u (IsLocal; \
-    for clause polynomials, as in the report, this is degree at most K, and the report's graph \
-    joining u to the clusters its axioms use satisfies it), and for every edge (u, v) an \
-    assignment to V_v that zeroes F_u and zeroes or fixes each background axiom (IsRespectful, \
-    the report's condition with J = {u}). Proposition 5.1 needs only c > 0 and |A| ≤ cs/2. The \
-    operator sends a function of degree at most K to the combination over the standard monomials \
-    t of its normal form modulo F₀ of the normal forms of t modulo F₀ and the clusters of \
-    Sup_s(t) (Definition 5.2, with Sup_s taken over clusters that have a neighbour, which does \
-    not change it). Lemma 5.3: it is a degree-K pseudo-reduction operator (PC.IsPseudoReduction) \
-    for F₀ ∪ ⋃ F_u modulo ⟨F₀⟩, and the image of a function congruent modulo F₀ to one of degree \
-    at most D has degree at most D. Equation (13): a standard monomial with empty support is \
-    fixed; if 1 ∉ ⟨F₀⟩ (for instance if F₀ has a common zero), the operator fixes 1, so there is \
-    no refutation of degree at most K modulo F₀. Additions to the source: s ≥ 1 is needed (for \
-    s < 1 every support is empty and an axiom need not map to 0), and the locality reading of \
-    the degree bound on axioms (for a general polynomial of degree K, such as a linear pigeon \
-    axiom, Lemma 5.3 can fail). Not claimed: the rank estimates of Section 5.2 (Theorem 5.4 and \
-    Lemma 5.5)."
+    (Fact 3.11, stated without proof in arXiv:1505.01358; proved as Fact 2.7 in JACM 2024). A \
+    clustered representation (PC.ClusteredAxioms) has background axioms F₀, left clusters F_u \
+    (u ∈ L), a partition of the variables into right clusters V_v (v ∈ R) and a graph between L \
+    and R. Hypotheses: an (s, c)-boundary expander (IsBoundaryExpander, real s and c), s ≥ 1, \
+    K + 1 ≤ cs/2 (which implies c > 0), each axiom of F_u depending only on variables in \
+    clusters adjacent to u (IsCompatible) and on at most K variables (HasWidth K; for clause \
+    polynomials, as in the report, this is degree at most K, and the report's graph joining u to \
+    the clusters its axioms use satisfies both), and for every edge (u, v) an assignment to V_v \
+    that zeroes F_u and zeroes or fixes each background axiom (IsRespectful, the report's \
+    condition with J = {u}). Proposition 5.1 needs only c > 0 and |A| ≤ cs/2. The operator sends a \
+    function of degree at most K to the combination over the standard monomials t of its normal \
+    form modulo F₀ of the normal forms of t modulo F₀ and the clusters of Sup_s(t) (Definition \
+    5.2, with Sup_s taken over clusters that have a neighbour, which does not change it). Lemma \
+    5.3: it \
+    is a degree-K pseudo-reduction operator (PC.IsPseudoReduction) for F₀ ∪ ⋃ F_u modulo ⟨F₀⟩, \
+    and the image of a function congruent modulo F₀ to one of degree at most D has degree at most \
+    D. Equation (13): a standard monomial with empty support is fixed; if 1 ∉ ⟨F₀⟩ (for instance \
+    if F₀ has a common zero), the operator fixes 1, so there is no refutation of degree at most K \
+    modulo F₀. Additions to the source: s ≥ 1 is needed (for s < 1 every support is empty and an \
+    axiom need not map to 0), and the variable-count reading of the degree bound on axioms \
+    (HasWidth K; for a general polynomial of degree K, such as a linear pigeon axiom, Lemma 5.3 \
+    can fail; JACM 2024 Theorem 4.11 explicitly assumes a variable-count bound). Not claimed: the \
+    rank estimates of Section 5.2 (Theorem 5.4 and Lemma 5.5)."

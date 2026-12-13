@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Correlation of one circuit with a quadratic form
@@ -63,19 +62,12 @@ section Circuit
 variable {σ : Signature} {n : ℕ} (I : Interpretation σ Bool) (Acc : Set Bool)
   (c : Circuit σ n 1)
 
-/-- **Unread inputs.** If a circuit does not read the inputs in `D`, the inputs it accepts and those
-it rejects are rectangles for the cut `D`, so its correlation with the quadratic form of `Q`
-satisfies `correlation² · 2^{ρ(D)} ≤ 2`, where `ρ` is the cut rank of `Q + Qᵀ`. -/
-theorem sq_correlation_quadForm_mul_le_of_unread (Q : Matrix (Fin n) (Fin n) (ZMod 2))
-    {D : Set (Fin n)} (hD : D ⊆ (Compiler.network c I fun _ => Acc).readᶜ) :
-    correlation {x | BitString.quadForm Q x} {x | c.eval I x 0 ∈ Acc} ^ 2 *
-      2 ^ (Q + Qᵀ).cutRank D ≤ 2 := by
+/-- A target depending only on the coordinates outside `D` and its complement give two
+rectangles across `D`, independently of how the target is computed. -/
+theorem sq_correlation_quadForm_mul_le_of_dependsOn (Q : Matrix (Fin n) (Fin n) (ZMod 2))
+    (T : Set (Fin n → Bool)) {D : Set (Fin n)} (hdep : DependsOn (· ∈ T) Dᶜ) :
+    correlation {x | BitString.quadForm Q x} T ^ 2 * 2 ^ (Q + Qᵀ).cutRank D ≤ 2 := by
   classical
-  set T := {x : Fin n → Bool | c.eval I x 0 ∈ Acc}
-  have hdep : DependsOn (· ∈ T) Dᶜ := by
-    have h := (Compiler.network c I fun _ => Acc).dependsOn_read
-    rw [accepted_network_eq_eval] at h
-    exact h.mono (subset_compl_comm.mp hD)
   have hdep' : DependsOn (· ∈ Tᶜ) Dᶜ := fun x y hxy => congrArg Not (hdep hxy)
   refine (sq_correlation_quadForm_mul_le Q T (fun x => decide (x ∈ T)) D
     (fun x y h => by simpa using h) fun x => ?_).trans ?_
@@ -87,6 +79,18 @@ theorem sq_correlation_quadForm_mul_le_of_unread (Q : Matrix (Fin n) (Fin n) (ZM
   · have := ncard_le_card (range fun x => decide (x ∈ T))
     rw [Nat.card_eq_fintype_card, Fintype.card_bool] at this
     exact_mod_cast this
+
+/-- **Unread inputs.** If a circuit does not read the inputs in `D`, the inputs it accepts and those
+it rejects are rectangles for the cut `D`, so its correlation with the quadratic form of `Q`
+satisfies `correlation² · 2^{ρ(D)} ≤ 2`, where `ρ` is the cut rank of `Q + Qᵀ`. -/
+theorem sq_correlation_quadForm_mul_le_of_unread (Q : Matrix (Fin n) (Fin n) (ZMod 2))
+    {D : Set (Fin n)} (hD : D ⊆ (Compiler.network c I fun _ => Acc).readᶜ) :
+    correlation {x | BitString.quadForm Q x} {x | c.eval I x 0 ∈ Acc} ^ 2 *
+      2 ^ (Q + Qᵀ).cutRank D ≤ 2 := by
+  apply sq_correlation_quadForm_mul_le_of_dependsOn
+  have h := (Compiler.network c I fun _ => Acc).dependsOn_read
+  rw [accepted_network_eq_eval] at h
+  exact h.mono (subset_compl_comm.mp hD)
 
 /-- A rectangle for a cut is a rectangle for any equal cut. -/
 private theorem exists_rectangle_eq {Y X : Set (Fin n)} (h : Y = X) (A : Set (Y → Bool))
@@ -187,11 +191,9 @@ theorem ncard_le_cutRank_add_of_bisection {M : Matrix (Fin n) (Fin n) (ZMod 2)} 
 /-- A bound `y · 2^ρ ≤ 2 · 2^m` with `ρ ≥ r` gives `y ≤ 2^{1 + m - r}` in real exponents. -/
 theorem le_rpow_of_mul_two_pow_le {y : ℝ} {ρ m : ℕ} {r : ℝ} (hy : y * 2 ^ ρ ≤ 2 * 2 ^ m)
     (hr : r ≤ ρ) : y ≤ (2 : ℝ) ^ (1 + m - r) := by
-  have h₂ : (2 * 2 ^ m / 2 ^ ρ : ℝ) = (2 : ℝ) ^ ((1 + m - ρ : ℝ)) := by
-    rw [Real.rpow_sub (by norm_num), Real.rpow_add (by norm_num), Real.rpow_one,
-      Real.rpow_natCast, Real.rpow_natCast]
-  exact ((le_div_iff₀ (by positivity)).mpr hy).trans
-    (h₂ ▸ Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
+  rcases le_or_gt y 0 with hy0 | hy0
+  · exact hy0.trans (by positivity)
+  · real_log [hy, hr]
 
 /-- **Unread inputs, finite form.** If every set of `⌊n/2⌋` coordinates has cut rank at least
 `⌊n/2⌋ - e` in `Q + Qᵀ`, a circuit that leaves at least `k ≤ ⌊n/2⌋` inputs unread has

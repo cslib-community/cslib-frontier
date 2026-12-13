@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Time.WordRAM
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -142,36 +142,23 @@ private theorem bitOpStep_inSpace (op : Bool → Bool → Bool) :
       (encProd (encProd encNat encNat) (encProd encNat encNat))
       (encProd (encProd encNat encNat) (encProd encNat encNat))
       (fun s => (encProd (encProd encNat encNat) (encProd encNat encNat) s).length) := by
-  have hid : ComputableInSpace (fun s : (ℕ × ℕ) × (ℕ × ℕ) => s)
-      (encProd (encProd encNat encNat) (encProd encNat encNat))
-      (encProd (encProd encNat encNat) (encProd encNat encNat))
+  have hop : ComputableInSpace (fun s : (ℕ × ℕ) × (ℕ × ℕ) =>
+      op (decide (s.1.1 % 2 = 1)) (decide (s.1.2 % 2 = 1)))
+      (encProd (encProd encNat encNat) (encProd encNat encNat)) encBool
       (fun s => (encProd (encProd encNat encNat) (encProd encNat encNat) s).length) :=
-    budget_id (.refl _)
-  have ha := fst' (fst' hid)
-  have hb := snd' (fst' hid)
-  have hpw := fst' (snd' hid)
-  have hacc := snd' (snd' hid)
-  have hba := budget_natEq (budget_natMod ha (budget_const 2)) (budget_const 1)
-  have hbb := budget_natEq (budget_natMod hb (budget_const 2)) (budget_const 1)
-  have hcond := budget_finite (encC := encBool) (fun p : Bool × Bool => op p.1 p.2)
-    (budget_prod hba hbb)
-  exact budget_prod
-    (budget_prod (budget_natDiv ha (budget_const 2)) (budget_natDiv hb (budget_const 2)))
-    (budget_prod (budget_natMul (budget_const 2) hpw)
-      (budget_ite hcond (budget_natAdd hacc hpw) hacc))
+    budget_finite (encC := encBool) (fun p : Bool × Bool => op p.1 p.2)
+      (by space : ComputableInSpace
+        (fun s : (ℕ × ℕ) × (ℕ × ℕ) => (decide (s.1.1 % 2 = 1), decide (s.1.2 % 2 = 1)))
+        (encProd (encProd encNat encNat) (encProd encNat encNat)) (encProd encBool encBool)
+        (fun s => (encProd (encProd encNat encNat) (encProd encNat encNat) s).length))
+  space [bitOpStep]
 
 private theorem bitOpEval_inSpace (op : Bool → Bool → Bool) :
     ComputableInSpace (fun p : ℕ × ℕ => bitOpEval op p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length) := by
   let encS := encProd (encProd encNat encNat) (encProd encNat encNat)
-  have hid : ComputableInSpace (fun p : ℕ × ℕ => p) (encProd encNat encNat)
-      (encProd encNat encNat) (fun p => (encProd encNat encNat p).length) := budget_id (.refl _)
-  have hx := fst' hid
-  have hy := snd' hid
-  have hn := budget_natAdd (budget_comp_linear natSize hx) (budget_comp_linear natSize hy)
-  have hinit := budget_prod (budget_prod hx hy)
-    (budget_prod (budget_const (encB := encNat) 1) (budget_const (encB := encNat) 0))
+  have _ := natSize
   have hst : ∀ p : ℕ × ℕ, ∀ k ≤ p.1.size + p.2.size,
       (encS ((bitOpStep op)^[k] ((p.1, p.2), (1, 0)))).length ≤
         8 * (encProd encNat encNat p).length + 32 := by
@@ -186,7 +173,7 @@ private theorem bitOpEval_inSpace (op : Bool → Bool → Bool) :
     dsimp only [encS]
     simp only [length_encProd, length_encNat_eq_size] at *
     omega
-  exact snd' (snd' (budget_iterate hn hinit (bitOpStep_inSpace op) hst
+  exact snd' (snd' (budget_iterate (by space) (by space) (bitOpStep_inSpace op) hst
     (.of_le_linear 8 32 fun _ => le_rfl)))
 
 private theorem encBasisArg_dominates :
@@ -196,18 +183,16 @@ private theorem encBasisArg_dominates :
     rw [length_encProd, length_encNat_eq_size]
     have := Nat.size_le.mpr (Nat.lt_two_pow_self (n := q.1)); omega
 
+@[local fun_prop]
 private theorem checkFits_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {w v : α → ℕ} (hw : ComputableInSpace w encIn encNat Bs)
     (hv : ComputableInSpace v encIn encNat Bs) :
     ComputableInSpace (fun x => if v x < 2 ^ w x then some (v x) else none)
       encIn (encOption encNat) Bs := by
-  refine (budget_ite (budget_natLe (budget_comp_linear natSize hv) hw)
-    (budget_optionSome hv) (budget_const none)).of_enc_eq fun x => ?_
-  by_cases h : v x < 2 ^ w x
-  · have hs : (v x).size ≤ w x := Nat.size_le.mpr h
-    simp [h, hs]
-  · have hs : ¬ (v x).size ≤ w x := fun hc => h (Nat.size_le.mp hc)
-    simp [h, hs]
+  have _ := natSize
+  refine (show ComputableInSpace (fun x => if (v x).size ≤ w x then some (v x) else none)
+      encIn (encOption encNat) Bs by space).of_enc_eq fun x => ?_
+  simp only [Nat.size_le]
 
 private theorem binOpChecked_inSpace (op : BinOp) :
     ComputableInSpace
@@ -216,88 +201,52 @@ private theorem binOpChecked_inSpace (op : BinOp) :
         if v < 2 ^ q.1 then some v else none)
       (encProd encNat (encList encNat)) (encOption encNat)
       (fun q => q.1 + (encList encNat q.2).length) := by
-  let Bs : ℕ × List ℕ → ℕ := fun q => q.1 + (encList encNat q.2).length
-  have hid := budget_id encBasisArg_dominates
-  have hw := fst' hid
-  have hl := snd' hid
-  have hx := budget_getD hl (budget_const 0)
-  have hy := budget_getD hl (budget_const 1)
+  have hdom := encBasisArg_dominates
+  have hp : ComputableInSpace (fun q : ℕ × List ℕ => (q.2.getD 0 0, q.2.getD 1 0))
+      (encProd encNat (encList encNat)) (encProd encNat encNat)
+      (fun q => q.1 + (encList encNat q.2).length) := by space
   cases op with
-  | add => exact checkFits_inSpace hw (budget_natAdd hx hy)
-  | sub => exact checkFits_inSpace hw (budget_natSub hx hy)
-  | mul => exact checkFits_inSpace hw (budget_natMul hx hy)
-  | div => exact checkFits_inSpace hw (budget_natDiv hx hy)
-  | mod => exact checkFits_inSpace hw (budget_natMod hx hy)
+  | add | sub | mul | div | mod => space [BinOp.eval]
   | and =>
-    refine (checkFits_inSpace hw (budget_comp_linear (bitOpEval_inSpace and)
-      (budget_prod hx hy))).of_enc_eq fun q => by
+    refine (checkFits_inSpace (w := Prod.fst) (by space)
+      (budget_comp_linear (bitOpEval_inSpace and) hp)).of_enc_eq fun q => by
       simp [BinOp.eval, bitOpEval_eq and rfl _ _ (· &&& ·) (Nat.testBit_and _ _)]
   | or =>
-    refine (checkFits_inSpace hw (budget_comp_linear (bitOpEval_inSpace or)
-      (budget_prod hx hy))).of_enc_eq fun q => by
+    refine (checkFits_inSpace (w := Prod.fst) (by space)
+      (budget_comp_linear (bitOpEval_inSpace or) hp)).of_enc_eq fun q => by
       simp [BinOp.eval, bitOpEval_eq or rfl _ _ (· ||| ·) (Nat.testBit_or _ _)]
   | xor =>
-    refine (checkFits_inSpace hw (budget_comp_linear (bitOpEval_inSpace xor)
-      (budget_prod hx hy))).of_enc_eq fun q => by
+    refine (checkFits_inSpace (w := Prod.fst) (by space)
+      (budget_comp_linear (bitOpEval_inSpace xor) hp)).of_enc_eq fun q => by
       simp [BinOp.eval, bitOpEval_eq xor rfl _ _ (· ^^^ ·) (Nat.testBit_xor _ _)]
   | shiftLeft =>
-    have hyCap := budget_ite (budget_natLt hy hw) hy (budget_const 0)
+    let Bs := fun q : ℕ × List ℕ => q.1 + (encList encNat q.2).length
     have hpow : ComputableInSpace
-        (fun q => 2 ^ (if decide (q.2.getD 1 0 < q.1) then q.2.getD 1 0 else 0))
+        (fun q : ℕ × List ℕ => 2 ^ (if q.2.getD 1 0 < q.1 then q.2.getD 1 0 else 0))
         (encProd encNat (encList encNat)) encNat Bs :=
-      budget_twoPow hyCap (.of_le fun q => by
-        dsimp only [Bs]; split_ifs with h <;> simp only [decide_eq_true_eq] at * <;> omega)
-    have hprod := budget_natMul hx hpow
-    have hbody := budget_ite (budget_natIsZero hx)
-      (budget_optionSome (budget_const 0))
-      (budget_ite (budget_natLt hy hw) (checkFits_inSpace hw hprod) (budget_const none))
-    refine hbody.of_enc_eq fun q => congrArg (encOption encNat) ?_
+      budget_twoPow (by space) (.of_le fun q => by dsimp only [Bs]; split_ifs <;> omega)
+    refine (show ComputableInSpace (fun q : ℕ × List ℕ =>
+        if q.2.getD 0 0 = 0 then some 0
+        else if q.2.getD 1 0 < q.1 then
+          let v := q.2.getD 0 0 * 2 ^ (if q.2.getD 1 0 < q.1 then q.2.getD 1 0 else 0)
+          if v < 2 ^ q.1 then some v else none
+        else none) (encProd encNat (encList encNat)) (encOption encNat) Bs by space).of_enc_eq
+      fun q => congrArg (encOption encNat) ?_
     have hsl : BinOp.shiftLeft.eval (q.2.getD 0 0) (q.2.getD 1 0) =
         q.2.getD 0 0 * 2 ^ q.2.getD 1 0 := Nat.shiftLeft_eq _ _
     by_cases hx0 : q.2.getD 0 0 = 0
     · have h0 : BinOp.shiftLeft.eval (q.2.getD 0 0) (q.2.getD 1 0) = 0 := by
         rw [hsl, hx0, Nat.zero_mul]
-      split_ifs <;> simp_all
+      split_ifs; simp_all
     · by_cases hyw : q.2.getD 1 0 < q.1
-      · split_ifs <;> simp_all
+      · split_ifs; simp_all
       · have hge : 2 ^ q.1 ≤ q.2.getD 0 0 * 2 ^ q.2.getD 1 0 :=
           (Nat.pow_le_pow_right Nat.two_pos (by omega)).trans
             (Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hx0))
-        split_ifs <;> simp_all
+        split_ifs; simp_all
   | shiftRight =>
-    have hxs := budget_comp_linear natSize hx
-    have hyCap := budget_ite (budget_natLt hy hxs) hy (budget_const 0)
-    have hxs_le : (fun q : ℕ × List ℕ =>
-        if decide (q.2.getD 1 0 < (q.2.getD 0 0).size) then q.2.getD 1 0 else 0) ≼ Bs := by
-      refine .of_le fun q => ?_
-      dsimp only [Bs]
-      split_ifs with h
-      · simp only [decide_eq_true_eq] at h
-        have hlen : (q.2.getD 0 0).size ≤ (encList encNat q.2).length := by
-          cases q.2 with
-          | nil => simp
-          | cons a rest =>
-            simp only [List.getD_cons_zero, length_encList, List.map_cons, List.sum_cons,
-              length_encNat_eq_size]; omega
-        omega
-      · omega
-    have hpow := budget_twoPow hyCap hxs_le
-    have hval := budget_ite (budget_natLt hy hxs) (budget_natDiv hx hpow) (budget_const 0)
-    refine (checkFits_inSpace hw hval).of_enc_eq fun q => congrArg (encOption encNat) ?_
-    have heq : (if decide (q.2.getD 1 0 < (q.2.getD 0 0).size) = true then
-        q.2.getD 0 0 / 2 ^ (if decide (q.2.getD 1 0 < (q.2.getD 0 0).size) = true
-          then q.2.getD 1 0 else 0)
-        else 0) = q.2.getD 0 0 >>> q.2.getD 1 0 := by
-      rw [Nat.shiftRight_eq_div_pow]
-      by_cases h : q.2.getD 1 0 < (q.2.getD 0 0).size
-      · rw [decide_eq_true h]; simp
-      · rw [decide_eq_false h]; simp only [Bool.false_eq_true, ↓reduceIte]
-        exact (Nat.div_eq_of_lt ((Nat.lt_size_self (q.2.getD 0 0)).trans_le
-          (Nat.pow_le_pow_right Nat.two_pos (by omega)))).symm
-    have hf : ∀ a b : ℕ, a = b →
-        (if b < 2 ^ q.1 then some b else none) = (if a < 2 ^ q.1 then some a else none) := by
-      rintro _ _ rfl; rfl
-    exact hf _ _ heq
+    have _ := natShiftRight
+    space [BinOp.eval]
 
 /-- The standard word-RAM basis satisfies `LinearSpaceBasis`. -/
 theorem linearSpaceBasis_standard : LinearSpaceBasis .standard := by

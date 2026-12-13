@@ -59,7 +59,7 @@ variable {Operation α : Type}
 
 /-- Run `round` up to `k` times in sequence, stopping at the first rejection; accept when all `k`
 runs accept. -/
-def sequentialRepeat : ℕ → WordOracleComp Operation Bool → WordOracleComp Operation Bool
+def sequentialRepeat : ℕ → FunctionOracleComp Operation Bool → FunctionOracleComp Operation Bool
   | 0, _ => pure true
   | k + 1, round => do
     let ok ← round
@@ -68,7 +68,7 @@ def sequentialRepeat : ℕ → WordOracleComp Operation Bool → WordOracleComp 
 /-- Running `rest` after an accepting run of `round` is accepted with the probability of `rest`
 from each final prover state of an accepting run, averaged over those states. -/
 private theorem acceptProb_bind_ite (P : Prover Operation)
-    (round rest : WordOracleComp Operation Bool) :
+    (round rest : FunctionOracleComp Operation Bool) :
     acceptProb (do let ok ← round; if ok then rest else pure false) P =
       ∑' s, P.run round P.init (true, s) * acceptProb rest { P with init := s } := by
   simp only [acceptProb, Prover.run_bind, PMF.map_bind]
@@ -79,7 +79,7 @@ private theorem acceptProb_bind_ite (P : Prover Operation)
 
 /-- If the acceptance probability of one round is at most `ε` from every state of a fixed
 prover, then the acceptance probability of `k` successive rounds is at most `ε ^ k`. -/
-theorem acceptProb_sequentialRepeat_le_of_forall_init {round : WordOracleComp Operation Bool}
+theorem acceptProb_sequentialRepeat_le_of_forall_init {round : FunctionOracleComp Operation Bool}
     {ε : ENNReal} (P : Prover Operation) (h : ∀ s, acceptProb round { P with init := s } ≤ ε)
     (k : ℕ) : acceptProb (sequentialRepeat k round) P ≤ ε ^ k := by
   suffices ∀ s, acceptProb (sequentialRepeat k round) { P with init := s } ≤ ε ^ k from this _
@@ -99,14 +99,14 @@ theorem acceptProb_sequentialRepeat_le_of_forall_init {round : WordOracleComp Op
 
 /-- **Soundness amplification.** If every prover is accepted by one run with probability at most
 `ε`, every prover is accepted by `k` sequential runs with probability at most `ε ^ k`. -/
-theorem acceptProb_sequentialRepeat_le {round : WordOracleComp Operation Bool} {ε : ENNReal}
+theorem acceptProb_sequentialRepeat_le {round : FunctionOracleComp Operation Bool} {ε : ENNReal}
     (h : ∀ P : Prover Operation, acceptProb round P ≤ ε) (k : ℕ) (P : Prover Operation) :
     acceptProb (sequentialRepeat k round) P ≤ ε ^ k :=
   acceptProb_sequentialRepeat_le_of_forall_init P (fun _ => h _) k
 
 /-- **Completeness under repetition.** A prover accepted by one run with probability at least `c`
 from each of its states is accepted by `k` sequential runs with probability at least `c ^ k`. -/
-theorem le_acceptProb_sequentialRepeat {round : WordOracleComp Operation Bool} {c : ENNReal}
+theorem le_acceptProb_sequentialRepeat {round : FunctionOracleComp Operation Bool} {c : ENNReal}
     (P : Prover Operation) (h : ∀ s, c ≤ acceptProb round { P with init := s }) (k : ℕ) :
     c ^ k ≤ acceptProb (sequentialRepeat k round) P := by
   suffices ∀ s, c ^ k ≤ acceptProb (sequentialRepeat k round) { P with init := s } from this _
@@ -123,7 +123,7 @@ theorem le_acceptProb_sequentialRepeat {round : WordOracleComp Operation Bool} {
 
 /-- `sequentialRepeat k round` is `k` iterations of the step that runs `round` while the
 accumulator is `true` and stays at `false` once a run rejects, starting from `true`. -/
-theorem sequentialRepeat_eq_iterate (k : ℕ) (round : WordOracleComp Operation Bool) :
+theorem sequentialRepeat_eq_iterate (k : ℕ) (round : FunctionOracleComp Operation Bool) :
     sequentialRepeat k round =
       OracleComp.iterate k (fun ok => if ok then round else pure false) true := by
   induction k with
@@ -142,7 +142,7 @@ theorem sequentialRepeat_eq_iterate (k : ℕ) (round : WordOracleComp Operation 
 PPT. -/
 theorem _root_.Cslib.Probability.IsOraclePPTOn.sequentialRepeat_count
     [DecidableEq Operation] [Finite Operation]
-    {input : α ↪ List Bool} {k : α → ℕ} {round : α → WordOracleComp Operation Bool}
+    {input : α ↪ List Bool} {k : α → ℕ} {round : α → FunctionOracleComp Operation Bool}
     (h : IsOraclePPTOn input encBool round)
     (hk : ComputableInPolyTime k input encUnary) :
     IsOraclePPTOn input encBool (fun a => sequentialRepeat (k a) (round a)) := by
@@ -155,7 +155,7 @@ theorem _root_.Cslib.Probability.IsOraclePPTOn.sequentialRepeat_count
 
 /-- A constant number of sequential runs of a strict oracle PPT verifier is strict oracle PPT. -/
 theorem isOraclePPTOn_sequentialRepeat [DecidableEq Operation] [Finite Operation]
-    {input : α ↪ List Bool} {round : α → WordOracleComp Operation Bool}
+    {input : α ↪ List Bool} {round : α → FunctionOracleComp Operation Bool}
     (h : IsOraclePPTOn input encBool round) (k : ℕ) :
     IsOraclePPTOn input encBool (fun a => sequentialRepeat k (round a)) :=
   h.sequentialRepeat_count (ComputableInPolyTime.const k)

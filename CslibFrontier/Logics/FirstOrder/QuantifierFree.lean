@@ -41,7 +41,11 @@ Aesop rule set `FirstOrder`, used by the tactic `fo_qf`.
 
 @[expose] public section
 
-namespace FirstOrder.Language
+section
+
+open FirstOrder FirstOrder.Language FirstOrder.Language.BoundedFormula
+
+namespace Cslib.ForMathlib.FirstOrder.Language
 
 variable {L L' : Language} {α β : Type*} {n : ℕ}
 
@@ -67,17 +71,6 @@ theorem iSup [Finite β] (f : β → L.BoundedFormula α n) (h : ∀ b, (f b).Is
   | nil => exact isQF_bot
   | cons b _ ih => exact (h b).sup ih
 
-/-- A biimplication of quantifier-free formulas is quantifier-free. -/
-@[aesop safe apply (rule_sets := [FirstOrder])]
-theorem iff {φ ψ : L.BoundedFormula α n} (hφ : φ.IsQF) (hψ : ψ.IsQF) : (φ.iff ψ).IsQF :=
-  (hφ.imp hψ).inf (hψ.imp hφ)
-
-/-- A conditional between quantifier-free formulas is quantifier-free. -/
-@[aesop safe apply (rule_sets := [FirstOrder])]
-theorem ite {P : Prop} [Decidable P] {φ ψ : L.BoundedFormula α n}
-    (hφ : φ.IsQF) (hψ : ψ.IsQF) : (if P then φ else ψ).IsQF := by
-  split_ifs <;> assumption
-
 /-- Mapping relation and function symbols preserves quantifier-freeness. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem onBoundedFormula {φ : L.BoundedFormula α n} (h : φ.IsQF) (f : L →ᴸ L') :
@@ -90,10 +83,42 @@ theorem onBoundedFormula {φ : L.BoundedFormula α n} (h : φ.IsQF) (f : L →�
     | rel => exact (IsAtomic.rel _ _).isQF
   | imp _ _ ih₁ ih₂ => exact ih₁.imp ih₂
 
+end BoundedFormula.IsQF
+
+namespace Formula
+
+/-- Equality of two terms is an atomic formula. -/
+@[aesop safe apply (rule_sets := [FirstOrder])]
+theorem isAtomic_equal (t₁ t₂ : L.Term α) : (t₁.equal t₂).IsAtomic :=
+  .equal _ _
+
+end Formula
+
+end Cslib.ForMathlib.FirstOrder.Language
+
+end
+
+namespace FirstOrder.Language
+
+variable {L L' : Language} {α β : Type*} {n : ℕ}
+
+namespace BoundedFormula.IsQF
+
+/-- A biimplication of quantifier-free formulas is quantifier-free. -/
+@[aesop safe apply (rule_sets := [FirstOrder])]
+theorem iff {φ ψ : L.BoundedFormula α n} (hφ : φ.IsQF) (hψ : ψ.IsQF) : (φ.iff ψ).IsQF :=
+  (hφ.imp hψ).inf (hψ.imp hφ)
+
+/-- A conditional between quantifier-free formulas is quantifier-free. -/
+@[aesop safe apply (rule_sets := [FirstOrder])]
+theorem ite {P : Prop} [Decidable P] {φ ψ : L.BoundedFormula α n}
+    (hφ : φ.IsQF) (hψ : ψ.IsQF) : (if P then φ else ψ).IsQF := by
+  split_ifs <;> assumption
+
 /-- Mapping relation and function symbols of a formula preserves quantifier-freeness. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem onFormula {φ : L.Formula α} (h : φ.IsQF) (f : L →ᴸ L') : (f.onFormula φ).IsQF :=
-  h.onBoundedFormula f
+  Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.onBoundedFormula h f
 
 end BoundedFormula.IsQF
 
@@ -114,11 +139,6 @@ theorem isAtomic_rel₂ (r : L.Relations 2) (t₁ t₂ : L.Term (α ⊕ Fin n)) 
 end BoundedFormula
 
 namespace Formula
-
-/-- Equality of two terms is an atomic formula. -/
-@[aesop safe apply (rule_sets := [FirstOrder])]
-theorem isAtomic_equal (t₁ t₂ : L.Term α) : (t₁.equal t₂).IsAtomic :=
-  .equal _ _
 
 /-- A relation symbol applied to a tuple of terms is an atomic formula. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
@@ -144,13 +164,13 @@ theorem isQF_relabel {φ : L.Formula α} (h : φ.IsQF) (g : α → β) : (φ.rel
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_iInf [Finite β] (f : β → L.Formula α) (h : ∀ b, (f b).IsQF) :
     (Formula.iInf f).IsQF :=
-  BoundedFormula.IsQF.iInf f h
+  Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.iInf f h
 
 /-- A finite disjunction of quantifier-free formulas is quantifier-free. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_iSup [Finite β] (f : β → L.Formula α) (h : ∀ b, (f b).IsQF) :
     (Formula.iSup f).IsQF :=
-  BoundedFormula.IsQF.iSup f h
+  Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.iSup f h
 
 end Formula
 
@@ -169,7 +189,7 @@ variable {L : Language} {V : Type*}
 /-- Equality of two variables is atomic. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isAtomic_varEq (u w : V) : (varEq (L := L) u w).IsAtomic :=
-  Formula.isAtomic_equal _ _
+  ForMathlib.FirstOrder.Language.Formula.isAtomic_equal _ _
 
 /-- A unary relation symbol applied to a variable is atomic. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
@@ -225,7 +245,9 @@ theorem IsQF.onBoundedFormula [Finite ι] [L'.IsRelational] {I : Interpretation 
   | falsum => exact .falsum
   | of_isAtomic h =>
     cases h with
-    | equal => exact BoundedFormula.IsQF.iInf _ fun _ => (BoundedFormula.IsAtomic.equal _ _).isQF
+    | equal =>
+      exact ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.iInf _ fun _ =>
+        (BoundedFormula.IsAtomic.equal _ _).isQF
     | rel R ts => exact (hI.rel R).relabel _
   | imp _ _ ih₁ ih₂ => exact ih₁.imp ih₂
 
@@ -245,7 +267,8 @@ theorem isQF_id (L : Language) : (Interpretation.id L).IsQF :=
 theorem IsQF.comp [Finite ι] [Finite κ] [L'.IsRelational]
     {J : Interpretation L' L'' κ} {I : Interpretation L L' ι} (hJ : J.IsQF) (hI : I.IsQF) :
     (J.comp I).IsQF :=
-  ⟨(BoundedFormula.IsQF.iInf _ fun _ => hI.domain.relabel _).inf (hI.onFormula hJ.domain),
+  ⟨(ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.iInf _ fun _ => hI.domain.relabel _).inf
+      (hI.onFormula hJ.domain),
     fun R => (hI.onFormula (hJ.rel R)).relabel _⟩
 
 end Interpretation

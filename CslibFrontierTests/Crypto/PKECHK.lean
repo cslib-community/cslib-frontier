@@ -1,15 +1,19 @@
 /-
-Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa
+Authors: Abdulrahman Diaa, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.PKE.TagCHK
+import CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -35,6 +39,10 @@ non-degenerate schemes and boundary cases:
    breaks oracle simulation (`cca2Decrypt` answers where `restrictedDec` refuses), while on a
    hiding `TagPKE` with the correct `parityOTS`, `Game.uniform_bool_bind_map_beq_const` gives
    `selTagAdvantage = 0`, `oneTimeSufCmaExperiment.succProbability = 0`, and `cca2Advantage = 0`.
+5. **Typed `PKE` CPA and CPA-oracle separation (absorbed from `PKEScheme`)**: `maskPKE` is correct
+   and its challenge bits are separated with advantage `1` in both `PKE.cpaExperiment` (via
+   `unmask`) and `PKE.cpaOracleExperiment` / `oracleUnmask.toTwoStage` (via
+   `PKE.cpaOracleExperiment_eq_cpaExperiment`).
 -/
 
 set_option linter.privateModule false
@@ -316,3 +324,122 @@ example :
           hidingTagPKE.cca2Advantage_le (OTS := parityOTS) id Function.injective_id benignAdv
       _ = 0 := by rw [hsel, hforge, add_zero]
   exact ⟨hsel, hforge, le_antisymm hle zero_le⟩
+
+/-! ### Typed `PKE` CPA and CPA-oracle separation witness -/
+
+private noncomputable def maskPKE : PKE Bool Bool Bool Bool where
+  keyGen := do
+    let key ← ProbComp.uniform Bool
+    pure (key, key)
+  encrypt pk m := pure (m ^^ pk)
+  decrypt sk c := some (c ^^ sk)
+
+example : maskPKE.Correct := by
+  intro keys hkeys m c hc
+  simp only [maskPKE, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.support_pure, Set.mem_singleton_iff] at hkeys hc
+  obtain ⟨key, -, rfl⟩ := hkeys
+  simp [maskPKE, hc]
+
+private def unmask : TwoStage Bool (MessagePair Bool) Bool Bool Bool where
+  choose pk := pure (⟨false, true⟩, pk)
+  guess pk c := pure (c ^^ pk)
+
+private def oracleUnmask : PKE.CPAOracleAdversary Bool Bool Bool Bool where
+  choose _ := do
+    let mask ← ProbOracleComp.query false
+    pure (⟨false, true⟩, mask)
+  guess mask c := pure (c ^^ mask)
+
+/-- `maskPKE` separates the two challenge bits with advantage `1` in both `cpaExperiment` and
+`cpaOracleExperiment` (and via `oracleUnmask.toTwoStage`). -/
+example :
+    Experiment.advantage (maskPKE.cpaExperiment (fun _ _ _ => true) unmask false)
+        (maskPKE.cpaExperiment (fun _ _ _ => true) unmask true) = 1 ∧
+      Experiment.advantage
+        (maskPKE.cpaExperiment (fun _ _ _ => true) (oracleUnmask.toTwoStage maskPKE) false)
+        (maskPKE.cpaExperiment (fun _ _ _ => true) (oracleUnmask.toTwoStage maskPKE) true) = 1 := by
+  have hconst (c : Bool) : (PMF.uniformOfFintype Bool).map (fun _ => c) = PMF.pure c :=
+    PMF.map_const _ _
+  have h1 (b : Bool) :
+      ProbComp.eval (maskPKE.cpaExperiment (fun _ _ _ => true) unmask b) = PMF.pure b := by
+    cases b <;> simp [PKE.cpaExperiment, lrExperiment, maskPKE, unmask, hconst]
+  have h2 (b : Bool) :
+      ProbComp.eval (maskPKE.cpaOracleExperiment (fun _ _ _ => true) oracleUnmask b) =
+        PMF.pure b := by
+    cases b <;> simp [PKE.cpaOracleExperiment, maskPKE, oracleUnmask, hconst]
+  refine ⟨?_, ?_⟩
+  · rw [Experiment.advantage, h1, h1]
+    simp [Game.advantage, Game.succProbability]
+  · rw [← PKE.cpaOracleExperiment_eq_cpaExperiment, ← PKE.cpaOracleExperiment_eq_cpaExperiment,
+      Experiment.advantage, h2, h2]
+    simp [Game.advantage, Game.succProbability]
+
+/-! ### Word-level CHK non-vacuity and canonical-framing boundary witnesses -/
+
+private def plaintextTagPKE : WordTagPKE where
+  keyGen _ := pure ([], [])
+  encrypt _ _ _ μ := pure [μ]
+  decrypt _ _ _ _ ct := match ct with | [b] => some b | _ => none
+
+private theorem plaintextTagPKE_correct : plaintextTagPKE.Correct := by
+  intro n keys _ tag μ ct hct
+  simp only [plaintextTagPKE, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+  subst hct
+  rfl
+
+private def trivialWordOTS : WordSignatureScheme where
+  keyGen _ := pure ([], [])
+  sign _ _ := pure []
+  verify _ _ _ := true
+  keyGen_ppt := by realize_ppt
+  sign_ppt := by realize_ppt
+  verify_polyTime := by realize_ppt
+  verify_sign := fun _ _ _ _ _ _ _ => rfl
+
+private def leakSelTagAdv : WordSelTagAdversary where
+  commit _ := pure ([], [])
+  phase1 _ st _ := pure st
+  phase2 _ _ ct := pure (ct.headD false)
+
+private theorem isPPT_leakSelTagAdv : leakSelTagAdv.IsPPT where
+  commit := by realize_ppt [leakSelTagAdv]
+  phase1 := by realize_ppt [leakSelTagAdv]
+  phase2 := by realize_ppt [leakSelTagAdv]
+
+/-- Non-vacuity witness for `WordTagPKE.SelTagCCA`: the plaintext-exposing tag-based scheme
+`plaintextTagPKE` fails `SelTagCCA` against the strict oracle-PPT adversary `leakSelTagAdv`
+(guessing advantage `1 / 2` at every security parameter). -/
+theorem not_selTagCCA_plaintextTagPKE : ¬ plaintextTagPKE.SelTagCCA := by
+  intro h
+  have hneg := h.negligible leakSelTagAdv isPPT_leakSelTagAdv
+  have hval : (fun n => Game.guessingAdvantage (ProbComp.eval (plaintextTagPKE.selTagGame
+      leakSelTagAdv n))) = fun _ => (1 : ℝ≥0) / 2 := funext fun n => by
+    have heval : ProbComp.eval (plaintextTagPKE.selTagGame leakSelTagAdv n) = PMF.pure true := by
+      simp only [WordTagPKE.selTagGame, plaintextTagPKE, leakSelTagAdv, OracleComp.interpret_pure,
+        StateT.run_pure, pmf_norm, List.headD_cons, beq_self_eq_true]
+      exact PMF.bind_const (ProbComp.eval (ProbComp.uniform Bool)) (PMF.pure true)
+    apply NNReal.coe_injective
+    rw [heval, Game.coe_guessingAdvantage]
+    simp [Game.succProbability]
+    norm_num
+  rw [hval] at hneg
+  exact not_negligible_const (by positivity) hneg
+
+/-- Boundary witness: `TagPKE.wordDecrypt` recovers honestly encrypted bits via
+`TagPKE.word_correct` on canonically framed ciphertexts and rejects malformed framing (`[]`,
+lacking delimiters) even when the signature verifier always accepts (`trivialWordOTS`). -/
+example :
+    (∀ μ : Bool,
+      ∀ cWord ∈ (ProbComp.eval
+          (TagPKE.wordEncrypt plaintextTagPKE trivialWordOTS (fun _ vk => vk) 0 [] μ)).support,
+        TagPKE.wordDecrypt plaintextTagPKE trivialWordOTS (fun _ vk => vk) 0
+          (Cslib.Encoding.delimit [] ++ []) cWord = some μ) ∧
+    TagPKE.wordDecrypt plaintextTagPKE trivialWordOTS (fun _ vk => vk) 0
+      (Cslib.Encoding.delimit [] ++ []) [] = none := by
+  have hk : ([], Cslib.Encoding.delimit [] ++ []) ∈
+      (ProbComp.eval (TagPKE.wordKeyGen plaintextTagPKE 0)).support := by
+    simp [TagPKE.wordKeyGen, plaintextTagPKE, ProbComp.eval_pure]
+  exact ⟨fun μ cWord hc => TagPKE.word_correct trivialWordOTS (fun _ vk => vk)
+      plaintextTagPKE_correct 0 ([], Cslib.Encoding.delimit [] ++ []) hk μ cWord hc,
+    by decide⟩

@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
+public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.EqualPlaintexts
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
-import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -90,15 +90,6 @@ Fiat–Shamir hash).
   under `DDH`, no uniform strict-PPT adversary distinguishes a re-encrypted ciphertext paired with
   an interactive honest-verifier fair-coin proof (`c ← sampleExp n d`) from an independent random
   ciphertext pair paired with a simulated proof.
-
-## Ideal-sampling steps
-
-* `Cslib.Crypto.PrimeOrderGroupFamily.efficientSpecialHVZK_equalPlaintexts_ideal`: statistical
-  special HVZK against the ideal-nonce prover `equalPlaintextsFamily`, consumed by
-  `advantage_chvzkGame_equalPlaintextsProbFamily_le`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.computationalSpecialHVZK_equalPlaintexts_ideal`:
-  computational special HVZK against the ideal-nonce prover `equalPlaintextsFamily`, consumed by
-  `computationalSpecialHVZK_equalPlaintexts`.
 
 ## Steps toward Theorems 20.2 and 20.3
 
@@ -341,7 +332,7 @@ replacing the statement encoding of `chaumPedersenEncoding` with `encEqualPlaint
 
 /-- Polynomial-time statement map on words taking an encoded statement `(pk, (v₀, e₀), (v₁, e₁))`
 to the Chaum–Pedersen statement word `(pk, v₀ - v₁, e₀ - e₁)`. -/
-def equalPlaintextsTripleWord : (ℕ × F.Desc) × List Bool → List Bool
+@[expose] def equalPlaintextsTripleWord : (ℕ × F.Desc) × List Bool → List Bool
   | ((_, d), y) =>
     let pkW := undelimit y
     let ct₀W := undelimit (dropDelimited y)
@@ -384,7 +375,7 @@ theorem equalPlaintextsProbFamily_complete (i : ℕ × F.Desc) :
   F.chaumPedersenCommit i β (equalPlaintextsTriple y)
 
 /-- Word-level fair-coin commitment sampler for `equalPlaintextsProbFamily`. -/
-noncomputable def equalPlaintextsCommitWord (p : (ℕ × F.Desc) × List Bool) :
+@[expose] noncomputable def equalPlaintextsCommitWord (p : (ℕ × F.Desc) × List Bool) :
     ProbComp (List Bool × List Bool) :=
   F.chaumPedersenCommitWord (p.1, F.equalPlaintextsTripleWord p)
 
@@ -414,7 +405,7 @@ theorem schnorrRespondBits_equalPlaintexts (i : ℕ × F.Desc) (β : ZMod (F.ord
   F.schnorrRespondBits_chaumPedersen i β (equalPlaintextsTriple y) r c
 
 /-- Deterministic polynomial-time word verifier for `equalPlaintexts`. -/
-def equalPlaintextsVerifyWord :
+@[expose] def equalPlaintextsVerifyWord :
     (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → Bool
   | (i, stmtW, rest) => F.chaumPedersenVerifyWord (i, F.equalPlaintextsTripleWord (i, stmtW), rest)
 
@@ -460,7 +451,7 @@ theorem efficientSpecialSoundness_equalPlaintextsProb :
 
 /-- Fair-coin simulator for `equalPlaintexts`, running `chaumPedersenSimulator` on
 `equalPlaintextsTriple`. -/
-noncomputable def equalPlaintextsSimulator :
+@[expose] noncomputable def equalPlaintextsSimulator :
     Simulator (ℕ × F.Desc)
       (fun i =>
         F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2))
@@ -469,7 +460,7 @@ noncomputable def equalPlaintextsSimulator :
   fun i y c => F.chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
 /-- Word-level simulator for `equalPlaintexts`. -/
-noncomputable def equalPlaintextsSimulateWord :
+@[expose] noncomputable def equalPlaintextsSimulateWord :
     (ℕ × F.Desc) × List Bool × List Bool → ProbComp (List Bool × List Bool)
   | (i, stmtW, cW) => F.chaumPedersenSimulateWord (i, F.equalPlaintextsTripleWord (i, stmtW), cW)
 
@@ -511,11 +502,7 @@ theorem simulatorRealizedBy_equalPlaintextsSimulator :
       F.equalPlaintextsSimulator (fun i => 1 / 2 ^ i.1) :=
   fun i y c => F.simulatorRealizedBy_chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
-/-- Ideal-sampling step toward `computationalSpecialHVZK_equalPlaintexts`, not the cited Theorem
-19.10 / Definition 19.5(ii) special HVZK: transfers `efficientSpecialHVZK_chaumPedersen_ideal`
-against the ideal-nonce prover `equalPlaintextsFamily` via `EfficientSpecialHVZK.comap`. Consumed by
-`advantage_chvzkGame_equalPlaintextsProbFamily_le`. -/
-theorem efficientSpecialHVZK_equalPlaintexts_ideal :
+private theorem efficientSpecialHVZK_equalPlaintexts_ideal :
     EfficientSpecialHVZK F.equalPlaintextsFamily
       (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
       (fun i y c =>
@@ -536,11 +523,7 @@ theorem accepts_equalPlaintextsSimulator (i : ℕ × F.Desc)
       {tz | (F.equalPlaintextsFamily i).Accepts y tz.1 c tz.2} = 1 :=
   F.accepts_chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
-/-- Ideal-sampling step toward `computationalSpecialHVZK_equalPlaintexts`, not the cited Theorem
-19.10 / Definition 20.6 computational special HVZK: runs against the ideal-nonce prover
-`equalPlaintextsFamily` with zero acceptance error. Consumed by
-`computationalSpecialHVZK_equalPlaintexts`. -/
-theorem computationalSpecialHVZK_equalPlaintexts_ideal (setup : ℕ → PMF F.Desc) :
+private theorem computationalSpecialHVZK_equalPlaintexts_ideal (setup : ℕ → PMF F.Desc) :
     ComputationalSpecialHVZK F.equalPlaintextsFamily
       (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
       (fun i => F.encScalar i.2) (fun n => (setup n).map (n, ·))
@@ -616,6 +599,7 @@ theorem computationalSpecialHVZK_equalPlaintexts (setup : ℕ → PMF F.Desc) :
       (fun i => F.encScalar i.2) (fun n => (setup n).map (n, ·))
       F.equalPlaintextsSimulator (fun _ => 0) :=
   (F.computationalSpecialHVZK_equalPlaintexts_ideal setup).of_closeTo_transcript
+    (P' := F.equalPlaintextsProbFamily)
     (fun _ _ _ _ _ h => h)
     ⟨fun n => (1 / 2 : ℝ≥0) ^ n, negligible_geometric (by norm_num), fun n i hi β y _ c => by
       obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
@@ -651,39 +635,38 @@ private theorem closeTo_fiatShamirNIZKRealGame_equalPlaintextsProbFamily (i : �
     CloseTo (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
       (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D)
       ((Qp * (1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  simpa [fiatShamirNIZKRealGame, runWith_eq_run_interpret, ← PMF.bind_pure_comp,
-      Function.comp_def, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ENNReal.coe_mul,
-      ENNReal.coe_natCast, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one,
-      ENNReal.coe_pow, ENNReal.coe_ofNat] using
-    ((hD.1.closeTo_runWith (ε := ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞)) (fun q cache => by
+  have hcommit (β : ZMod (F.order i.2))
+      (y : F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2)) :
+      CloseTo ((F.equalPlaintextsProbFamily i).commit β y)
+        ((F.equalPlaintextsFamily i).commit β y) ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) := by
+    have h := ((F.closeTo_uniform_sampleExp i.1 i.2).symm).map
+      (fun r : ZMod (F.order i.2) => ((r • F.generator i.2, r • y.1), r))
+    simp only [PMF.map_comp, Function.comp_def] at h
+    simp only [equalPlaintextsProbFamily, equalPlaintextsFamily, SigmaProtocol.comap,
+      chaumPedersenProbFamily, chaumPedersenFamily, chaumPedersen, linearProbFamily,
+      linearProbCommit, linear, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
+      LinearMap.prod_apply]
+    exact h
+  have hrun :
+      CloseTo
+        (runWith (nizkRealHandler (F.equalPlaintextsProbFamily i) valid) D [])
+        (runWith (nizkRealHandler (F.equalPlaintextsFamily i) valid) D [])
+        ((Qp : ℝ≥0∞) * ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞)) :=
+    hD.1.closeTo_runWith (ε := ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞)) (fun q cache => by
       rcases q with ⟨β, y⟩ | yt
       · by_cases hv : valid β y = true
         · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkRealHandler, hv, ↓reduceIte,
             PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-          have hc : CloseTo ((F.equalPlaintextsProbFamily i).commit β y)
-              ((F.equalPlaintextsFamily i).commit β y) ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) := by
-            have h1 : (F.equalPlaintextsProbFamily i).commit β y =
-                ((ProbComp.eval (F.sampleExp i.1 i.2)).map
-                  (Nat.cast : ℕ → ZMod (F.order i.2))).map
-                  fun r => ((r • F.generator i.2, r • y.1), r) := by
-              simp only [equalPlaintextsProbFamily, SigmaProtocol.comap, chaumPedersenProbFamily,
-                linearProbFamily, linearProbCommit, ProbComp.eval_map, PMF.map_comp,
-                Function.comp_def, LinearMap.prod_apply]
-              rfl
-            have h2 : (F.equalPlaintextsFamily i).commit β y =
-                (PMF.uniformOfFintype (ZMod (F.order i.2))).map
-                  fun r => ((r • F.generator i.2, r • y.1), r) := by
-              simp only [equalPlaintextsFamily, SigmaProtocol.comap, chaumPedersenFamily,
-                chaumPedersen, linear, LinearMap.prod_apply]
-              rfl
-            rw [h1, h2]
-            exact ((F.closeTo_uniform_sampleExp i.1 i.2).symm).map _
-          exact hc.bind_left _
+          exact (hcommit β y).bind_left _
         · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkRealHandler, hv, Bool.false_eq_true,
             ↓reduceIte]
           exact (CloseTo.refl _).mono zero_le
       · simp only [Sum.elim_inr, Nat.cast_zero, zero_mul]
-        exact CloseTo.refl _) []).map Prod.fst)
+        exact CloseTo.refl _) []
+  simpa only [fiatShamirNIZKRealGame, runWith_eq_run_interpret, ← PMF.bind_pure_comp,
+    Function.comp_def, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ENNReal.coe_mul,
+    ENNReal.coe_natCast, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one,
+    ENNReal.coe_pow, ENNReal.coe_ofNat] using hrun.map Prod.fst
 
 /-- Concrete query-bounded step toward [BonehShoup2023], Theorem 20.3 (not the cited asymptotic
 niZK theorem, Definition 20.5, which remains open in `#5293`/`#5767`): single-instance adaptive
@@ -843,7 +826,8 @@ membership, samples an independent random ciphertext pair `ct₁ = (v₁ • g, 
 
 /-- Typed `DDH` distinguisher built from `WordEqualPlaintextsReencryptAdversary`: shifts `ct₀` by
 `(u₁, u₂)` and simulates the interactive transcript without a witness. -/
-noncomputable def equalPlaintextsReencryptToDDH (A : WordEqualPlaintextsReencryptAdversary F) :
+@[expose] noncomputable def equalPlaintextsReencryptToDDH
+    (A : WordEqualPlaintextsReencryptAdversary F) :
     F.toPrimeOrderGroupFamily.DDHDistinguisher := fun n d pk u₁ u₂ => do
   let pkW := F.encode d pk
   let (ct₀, state) ← A.choose n (d, pkW)

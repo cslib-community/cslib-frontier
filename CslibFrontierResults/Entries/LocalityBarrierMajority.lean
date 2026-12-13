@@ -43,7 +43,7 @@ register_result "chen-et-al-locality-barrier-majority-oracle-ac0-mod2" where
     Deviations: the source's condition \
     ∏ O i ≤ √N/ω(log N)^d is written as the product times (ln n)^d being o(√n); the hypothesis \
     O n i ≥ 1 is explicit, and without it Proposition 39 fails already at d = 2 when every gate \
-    counts a level (CslibFrontierTests.OracleModGates has the circuit of two gates); the source \
+    counts a level (CslibFrontierTests.OracleCircuits has the circuit of two gates); the source \
     fixes neither a majority convention on ties nor whether negations count toward levels. Not \
     claimed by this entry: the classes [q, ℓ, a]-C of Definition 11, Proposition 39 (A1O) and \
     the other results on the locality barrier in Section 5."

@@ -84,6 +84,14 @@ theorem prefixBranchFactor_three_eq : prefixBranchFactor 3 = (15 / 8 : ℝ) := b
   unfold prefixBranchFactor
   norm_num
 
+/-- At `r = 0`, Lean's `0 ^ (-d) = 0` junk convention evaluates `charSum [1, 2] 0 = 0`, breaking
+antitonicity (`charSum [1, 2] 1 = 2`); the positive-base helpers require `0 < r`. -/
+example : charSum [1, 2] 0 = 0 ∧ charSum [1, 2] 1 = 2 ∧
+    charSum [1] (2 : ℝ) ≤ charSum [1, 2] (2 : ℝ) := by
+  refine ⟨by norm_num [charSum], ?_, charSum_sublist (by decide) (by norm_num)⟩
+  rw [charSum_eq_sum_inv_pow [1, 2] zero_lt_one]
+  norm_num
+
 /-! ### 2. Covering vs partitioning SAT branching and `2`-CNF golden-ratio tree bound -/
 
 theorem cover_not_partition_fin3 :

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import Mathlib.LinearAlgebra.Matrix.Block
 import CslibFrontier.Foundations.Analysis.ODE.VariationOfConstants
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.FDeriv.WithLp
 import Mathlib.Topology.Instances.Matrix
@@ -98,7 +99,7 @@ certificate-level forms are in `CslibFrontier.Algorithms.LinearAlgebra.CascadeIn
 
 ## Main results
 
-* `Matrix.spectrum_fromBlocks_zero₁₂`, `Matrix.spectrum_fromBlocks_zero₂₁`,
+* `Matrix.spectrum_fromBlocks_zero₁₂`, `Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₂₁`,
   `Matrix.BlockTriangular.mem_spectrum_iff`, `Matrix.spectrum_submatrix_equiv`: the spectrum of a
   block triangular or relabelled matrix, and `LTISystem.mem_spectrum_series_A_iff`.
 * `Matrix.isHurwitz_fromBlocks_zero₁₂_iff`, `Matrix.isHurwitz_fromBlocks_zero₂₁_iff`,
@@ -137,6 +138,14 @@ theorem spectrum_fromBlocks_zero₁₂ (A : Matrix m m K) (C : Matrix n m K) (D 
   simp only [Set.mem_union, mem_spectrum_iff_isRoot_charpoly, charpoly_fromBlocks_zero₁₂,
     Polynomial.root_mul]
 
+end Spectrum
+
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+variable {K : Type*} [Field K] {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n]
+
 /-- The spectrum of a block upper triangular matrix is the union of the spectra of its diagonal
 blocks. -/
 theorem spectrum_fromBlocks_zero₂₁ (A : Matrix m m K) (B : Matrix m n K) (D : Matrix n n K) :
@@ -144,6 +153,15 @@ theorem spectrum_fromBlocks_zero₂₁ (A : Matrix m m K) (B : Matrix m n K) (D 
   ext μ
   simp only [Set.mem_union, mem_spectrum_iff_isRoot_charpoly, charpoly_fromBlocks_zero₂₁,
     Polynomial.root_mul]
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+section Spectrum
+
+variable {K : Type*} [Field K] {m n ι α : Type*} [Fintype m] [DecidableEq m] [Fintype n]
+  [DecidableEq n] [Fintype ι] [DecidableEq ι]
 
 /-- **The spectrum of a block triangular matrix** is the union of the spectra of its diagonal
 blocks `A.toSquareBlock b a`. -/
@@ -188,7 +206,8 @@ private theorem mem_spectrum_map_fromBlocks_zero₂₁_iff (A : Matrix m m ℝ) 
     (D : Matrix n n ℝ) {μ : ℂ} :
     μ ∈ spectrum ℂ ((fromBlocks A B 0 D).map (algebraMap ℝ ℂ)) ↔
       μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (D.map (algebraMap ℝ ℂ)) := by
-  rw [fromBlocks_map, Matrix.map_zero _ (map_zero _), spectrum_fromBlocks_zero₂₁, Set.mem_union]
+  rw [fromBlocks_map, Matrix.map_zero _ (map_zero _),
+    Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₂₁, Set.mem_union]
 
 /-- **A block lower triangular matrix is Hurwitz iff its diagonal blocks are**, whatever the
 off-diagonal block. -/
@@ -287,9 +306,7 @@ private theorem mul_exp_neg_le {α β : ℝ} (h : α < β) (t : ℝ) :
   rw [le_div_iff₀ (mul_pos (Real.exp_pos 1) (sub_pos.2 h))]
   have h1 := Real.add_one_le_exp ((β - α) * t - 1)
   have h2 : Real.exp ((β - α) * t - 1) * (Real.exp 1 * Real.exp (-(β * t))) =
-      Real.exp (-(α * t)) := by
-    rw [← Real.exp_add, ← Real.exp_add]
-    ring_nf
+      Real.exp (-(α * t)) := by real_log
   calc t * Real.exp (-(β * t)) * (Real.exp 1 * (β - α)) =
         ((β - α) * t - 1 + 1) * (Real.exp 1 * Real.exp (-(β * t))) := by ring
     _ ≤ Real.exp ((β - α) * t - 1) * (Real.exp 1 * Real.exp (-(β * t))) := by gcongr
@@ -353,8 +370,7 @@ theorem norm_le_of_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁ ℝ} {K : Matr
     have hfs : ‖f s‖ ≤ k * (M₁ * Real.exp (-(α₁ * s)) * u₀) :=
       (norm_toLp_mulVec_le_of_sum_sq_le K hk hK _).trans (by gcongr; exact hd₁ s hs0)
     have hexp : Real.exp (-(α₂ * (t - s))) * Real.exp (-(α₁ * s)) ≤ Real.exp (-(β * t)) := by
-      rw [← Real.exp_add, Real.exp_le_exp]
-      nlinarith [mul_nonneg (sub_nonneg.2 (min_le_right α₁ α₂)) hts,
+      real_log [mul_nonneg (sub_nonneg.2 (min_le_right α₁ α₂)) hts,
         mul_nonneg (sub_nonneg.2 (min_le_left α₁ α₂)) hs0]
     calc ‖NormedSpace.exp ((t - s) • A) (f s)‖ ≤ M₂ * Real.exp (-(α₂ * (t - s))) * ‖f s‖ :=
           hE _ hts _

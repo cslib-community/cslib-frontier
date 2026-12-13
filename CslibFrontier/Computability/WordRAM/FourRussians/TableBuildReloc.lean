@@ -41,7 +41,7 @@ open Cslib.WordRAM
 
 /-- Relocate `.load` and `.store` operations of `ofProgramCode p` by adding register `rScrBase`
 (`r_p + 3`), using `rAddr` (`r_p + 4`, kept `0` on entry and exit) as scratch address register. -/
-private def relocateEvalOp (r_p : ℕ) : Op .standard (r_p + 3) → Code .standard (r_p + 5)
+@[expose] def relocateEvalOp (r_p : ℕ) : Op .standard (r_p + 3) → Code .standard (r_p + 5)
   | .load d a =>
     let lift := Fin.castAdd 2
     let rScrBase : Fin (r_p + 5) := ⟨r_p + 3, by omega⟩
@@ -59,13 +59,8 @@ slice `[rScrBase, rScrBase + 2 ^ w₀)` without modifying memory outside that sl
 def relocateEvalCode {r_p : ℕ} (p : Program .standard r_p) : Code .standard (r_p + 5) :=
   expandCode (relocateEvalOp r_p) (Fin.castAdd 2) (ofProgramCode p)
 
-private theorem expandCode_not_readsWidth_of {B B' : Basis} {r r' : ℕ}
-    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} {c : Code B r}
-    (hc : ¬c.ReadsWidth) (hop : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth) :
-    ¬(expandCode compileOp liftReg c).ReadsWidth := by
-  induction c <;> simp_all [expandCode, Code.ReadsWidth]
-
-private theorem relocateEvalOp_not_readsWidth {r_p : ℕ} {o : Op .standard (r_p + 3)}
+/-- Relocating a width-blind operator preserves width-blindness. -/
+theorem relocateEvalOp_not_readsWidth {r_p : ℕ} {o : Op .standard (r_p + 3)}
     (ho : ¬o.ReadsWidth) : ¬(relocateEvalOp r_p o).ReadsWidth := by
   cases o with
   | load | store => simp [relocateEvalOp, readAt, writeAt, Code.ReadsWidth, Op.ReadsWidth, Op.bin]
@@ -74,8 +69,8 @@ private theorem relocateEvalOp_not_readsWidth {r_p : ℕ} {o : Op .standard (r_p
 
 theorem relocateEvalCode_not_readsWidth {r_p : ℕ} {p : Program .standard r_p}
     (hp : ¬p.ReadsWidth) : ¬(relocateEvalCode p).ReadsWidth :=
-  expandCode_not_readsWidth_of (ofProgramCode_not_readsWidth hp) fun _ =>
-    relocateEvalOp_not_readsWidth
+  expandCode_not_readsWidth (fun _ => relocateEvalOp_not_readsWidth)
+    (ofProgramCode_not_readsWidth hp)
 
 private def relocEvalEmb {r_p : ℕ} (scrBase len : ℕ) (baseMem : ℕ → ℕ)
     (u : Data (r_p + 3)) : Data (r_p + 5) :=
