@@ -719,11 +719,10 @@ private lemma oracleDispatch_c2_calls {B : Basis} {r : ℕ} {p : Program B r} {w
     have hanc_eq : ancFree (oracleEnv r (2 ^ w) (l.drop k)) =
         (g.i + 2) + ancFree (oracleEnv r (2 ^ w) (oracleFrame tau addr k :: l)) := by
       simp only [hsav_env, hora_env, ancFree]
-    have hc2_bd := hgbC1 h1
     obtain ⟨r1, hr1_calls, hr1_eq, hr1_bd, _⟩ :=
       hEval (2 * ancFree (oracleEnv r (2 ^ w) (l.drop k))) (by omega)
         (oracleFrame tau addr k :: l) g.L (g.L + g.j) addr (g.i + 2) g.σL (by rw [← hanc_eq])
-        hgbL (hc2_bd.1.trans hgbR) haddr (by omega) (hgbSigV (by omega)) hgbSigW hgbSigL
+        hgbL ((hgbC1 h1).1.trans hgbR) haddr (by omega) (hgbSigV (by omega)) hgbSigW hgbSigL
         (fun g' hg' => (List.mem_cons.mp hg').elim (· ▸ hsav) (hlmem g'))
         (by
           rw [← hanc_eq, cost_cons]
@@ -741,16 +740,18 @@ private lemma oracleDispatch_c2_calls {B : Basis} {r : ℕ} {p : Program B r} {w
     · refine ⟨⟨true, true, r1.val, TMCPU.defaultCPU⟩,
         hpvCalls_call hw (by omega) hstep_inl hf0 ho hr1_calls
           (hpvCalls_ret (n := nRootCap p w T_root - cost encHPVFrame l) hw (by omega)
-            (by simpa only [hpvBody_oracle p _ _ _ _ _ rfl, hrw, ↓reduceIte] using rfl)
+            (by
+              rw [hpvBody_oracle p _ _ _ _ _ rfl]
+              simp [hrw])
             hsav hr1_bd) (by omega),
         ?_, ⟨hr1_bd.1, Or.inl rfl, ⟨Nat.zero_le _, fun _ h => by cases h⟩, Nat.zero_le _⟩⟩
       simp only [HPVRet.toEval, hora_env, oracleHPV_c2, hmw, Bool.false_eq_true, ↓reduceIte,
         ← hr1_wrote, ← hr1_val, hrw]
-    · have hrw_f : r1.wrote = false := Bool.eq_false_iff.mpr hrw
-      obtain ⟨res, hres_calls, hres_eq, hres_bd⟩ := hNext r1 hrw_f hr1_bd hsav
+    · obtain ⟨res, hres_calls, hres_eq, hres_bd⟩ :=
+        hNext r1 (Bool.eq_false_iff.mpr hrw) hr1_bd hsav
       exact ⟨res, hpvCalls_call hw (by omega) hstep_inl hf0 ho hr1_calls hres_calls le_rfl,
         by simpa only [hora_env, oracleHPV_c2, hmw, Bool.false_eq_true, ↓reduceIte,
-          ← hr1_wrote, hrw_f] using hres_eq,
+          ← hr1_wrote, Bool.eq_false_iff.mpr hrw] using hres_eq,
         hres_bd⟩
 
 private lemma codeLookup_lt {hi V : ℕ} (hV : 0 < V) :
@@ -1313,15 +1314,14 @@ private lemma baseRun_sq_some_calls {B : Basis} {r : ℕ} {p : Program B r} {w :
   have hsav_env : oracleEnv r (2 ^ w) (saved :: l) = oracleEnv r (2 ^ w) l :=
     oracleEnv_cons_nonLayer r (2 ^ w) (by simp [saved, hk0])
       (by simp [HPVFrame.toLayer?, saved, hla0]) l
+  have hsl1 : frameBaseConst p * unitU w T_root ≤ stepSlope p w T_root := by
+    unfold stepSlope
+    exact Nat.mul_le_mul_right _ (by omega)
   have hsl : 2 * (frameBaseConst p * unitU w T_root) ≤ stepSlope p w T_root * f0.budget :=
-    (Nat.mul_le_mul_left 2 (by
-      unfold stepSlope
-      exact Nat.mul_le_mul_right _ (by omega))).trans
-      (by
-        rw [Nat.mul_comm]
-        exact Nat.mul_le_mul_left _ hbd.ge2B)
+    (Nat.mul_le_mul_left 2 hsl1).trans
+      (Nat.mul_comm 2 (stepSlope p w T_root) ▸ Nat.mul_le_mul_left _ hbd.ge2B)
   have htau : f.L + f.j ≤ T_root := by
-    have ⟨hL, hR, hleRT, hiLe, hltLR⟩ := ⟨hbd.eqL, hbd.eqR, hbd.leRT, hbd.iLe, hbd.ltLR⟩
+    let (hL, hR, hleRT, hiLe, hltLR) := (hbd.eqL, hbd.eqR, hbd.leRT, hbd.iLe, hbd.ltLR)
     split_ifs at hj_lt <;> omega
   have hPot' := hPot
   rw [Nat.mul_add] at hPot'
@@ -1853,7 +1853,6 @@ private lemma baseRun_loop_step {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ
     split_ifs with hd1
     · rw [ite_eq_left (by rw [hiL, hbdL.eqL, hbdL.eqR]; exact hd1),
         heq_f, hspL, hiL, hqL, hbdL.eqSig] at hunf0
-      dsimp only at hunf0
       exact hbodyL.trans hunf0
     · rw [ite_eq_right (by rw [hiL, hbdL.eqL, hbdL.eqR]; exact hd1),
         heq_f, hiL, hbdL.eqTA, hbdL.eqSig] at hunf0
@@ -1975,20 +1974,20 @@ private lemma baseBody_calls {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ}
     · refine ⟨HPVRet.fail, .ret (by simp [hpvBody_eq, baseBody, f0, evalFrame_eq, hRL, hflt])
         (frameCost_cap hw hf0_bd) (ret_enc_le_of_opt hw trivial) (prod_state_le hw) (by omega),
         ?_, hfail_bd, fun h => nomatch h⟩
-      by simp [evalHPV_eq, HPVRet.fail, HPVRet.toEval, hRL, hflt, TMCPU.toCPU,
+      simp [evalHPV_eq, HPVRet.fail, HPVRet.toEval, hRL, hflt, TMCPU.toCPU,
         EvalRet.fail, CPUState.isFaulted]
     · refine ⟨⟨true, false, 0, σL⟩,
         .ret (by simp [hpvBody_eq, baseBody, f0, evalFrame_eq, hRL, Bool.eq_false_iff.mpr hflt])
           (frameCost_cap hw hf0_bd) (ret_enc_le_of_opt hw trivial) (prod_state_le hw) (by omega),
         ?_, ⟨Nat.two_pow_pos w, Or.inr hσv, hσw, hσl⟩, hσv⟩
-      by simp [evalHPV_eq, HPVRet.toEval, hRL,
+      simp [evalHPV_eq, HPVRet.toEval, hRL,
         (TMCPU.isFaulted_toCPU σL).trans (Bool.eq_false_iff.mpr hflt)]
   · have hLR : L < R := Nat.lt_of_not_le hRL
     by_cases hB2 : budget < 2
     · refine ⟨HPVRet.fail, .ret (by simp [hpvBody_eq, baseBody, f0, evalFrame_eq, hRL, hB2])
         (frameCost_cap hw hf0_bd) (ret_enc_le_of_opt hw trivial) (prod_state_le hw) (by omega),
         ?_, hfail_bd, fun h => nomatch h⟩
-      by simp [evalHPV_eq, HPVRet.fail, HPVRet.toEval, hRL, hB2, TMCPU.toCPU, EvalRet.fail]
+      simp [evalHPV_eq, HPVRet.fail, HPVRet.toEval, hRL, hB2, TMCPU.toCPU, EvalRet.fail]
     · have hB2' : 2 ≤ budget := Nat.le_of_not_lt hB2
       have ⟨hf0L, hf0R, hf0TA, hf0B, hf0S⟩ : f0.L = L ∧ f0.R = R ∧ f0.targetA = targetA ∧
           f0.budget = budget ∧ f0.σL = σL := by simp [f0, evalFrame_eq]
@@ -2279,7 +2278,7 @@ private lemma stepMidSplit_ret_adv_calls {B : Basis} {r : ℕ} {p : Program B r}
     (haM_lt : aM < 2 ^ w) (haM_eq : stepQuery p (evalHPV p w x (oracleEnv r (2 ^ w) l)
       f.L (f.L + f.j) 0 Bleft (f.σL.toCPU r)).endCPU = some aM)
     (hrm_val : (let rm' := evalHPV p w x (oracleEnv r (2 ^ w) l)
-        f.L (f.L + f.j) aM Bleft (f.σL.toCPU r)
+        f.L (f.L + f.j) aM Bleft (f.σL.toCPU r);
       if rm'.wrote then rm'.val else
         oracleHPV p w x (oracleEnv r (2 ^ w) l) (f.L + f.j) aM) = rret.val)
     (hk : sav.kind = f.kind) (hL : sav.L = f.L) (hR : sav.R = f.R)
@@ -2876,20 +2875,21 @@ private lemma tryC2_inner_midOk_calls {B : Basis} {r : ℕ} {p : Program B r} {w
             L R targetA budget (σL.toCPU r) := by
   set B2 := budget - 2 - (i + 2)
   set sav3 := tryC2Frame L R targetA budget σL i j av σM1 mw' 3 true
-  have hsav3_bd : FrameBounded p w T_root (hpvBudgetMax T_root) (nRootCap p w T_root) sav3 :=
-    tryC2Frame_bounded (p := p) (by omega) hRT htAw hBT hσv hσw hσl (Or.inr hmv) hmw hml
-      hmww' (by omega) hi6 hav
+  have hsav3_bd := tryC2Frame_bounded (p := p) (L := L) (i := i) (j := j) (sp := 3) (la := true)
+    (by omega) hRT htAw hBT hσv hσw hσl (Or.inr hmv) hmw hml hmww' (by omega) hi6 hav
   have hsav3_env : oracleEnv r (2 ^ w) (sav3 :: l) = .c2 L (L + j) (i + 2) (σL.toCPU r) mw' ::
       oracleEnv r (2 ^ w) l := oracleEnv_cons_layer r (2 ^ w) (by simp [sav3, tryC2Frame])
     (by simp [HPVFrame.toLayer?, sav3, tryC2Frame]) l
+  have hanc3 : ancFree (oracleEnv r (2 ^ w) (sav3 :: l)) =
+      (i + 2) + ancFree (oracleEnv r (2 ^ w) l) := by simp only [hsav3_env, ancFree]
   have hstep_s2 := stepSlope_nonC1_cost hw hsav3_bd (by simp [sav3, tryC2Frame])
     (show (B2 + (i + 2)) + 2 ≤ budget by omega) (by decide)
   rw [Nat.mul_add] at hstep_s2 hPot
   obtain ⟨r2, hr2_calls, hr2_eq, hr2_bd, hr2_vr⟩ := hEval
-    (2 * (B2 + ancFree (oracleEnv r (2 ^ w) (sav3 :: l)))) (by omega) (sav3 :: l) (L + j + 1) R
-    targetA B2 σM1 (by rw [hsav3_env]) (by omega) hRT htAw (by omega) hmv hmw hml
+    (2 * (B2 + ancFree (oracleEnv r (2 ^ w) (sav3 :: l)))) (by rw [hanc3]; omega) (sav3 :: l)
+    (L + j + 1) R targetA B2 σM1 (by rw [hsav3_env]) (by omega) hRT htAw (by omega) hmv hmw hml
     (fun g' hg' => (List.mem_cons.mp hg').elim (· ▸ hsav3_bd) (hlmem g')) (by
-      simp only [hsav3_env, cost_cons, ancFree, Nat.mul_add]
+      rw [cost_cons, hanc3, Nat.mul_add, Nat.mul_add]
       omega)
   have hbody3 : hpvBody p ((((sav3, some r2), l), (w, 2 ^ w)), (x, T_root)) =
       combineRet sav3 (w, 2 ^ w) tryC2Next 4 (i + 2) r2 := by
@@ -2898,12 +2898,11 @@ private lemma tryC2_inner_midOk_calls {B : Basis} {r : ℕ} {p : Program B r} {w
       oracleEnv r (2 ^ w) l) (L + j + 1) R targetA B2 (σM1.toCPU r)).ok := by
     simpa [HPVRet.toEval, hsav3_env] using congrArg EvalRet.ok hr2_eq
   by_cases hr2ok : r2.ok = true
-  · have hsav4_bd : FrameBounded p w T_root (hpvBudgetMax T_root) (nRootCap p w T_root)
-        { sav3 with layerActive := false, subPhase := 4, auxCPU := r2.endCPU } :=
-      tryC2Frame_bounded (la := false) (sp := 4) (by omega) hRT htAw hBT hσv hσw hσl
-        (Or.inr hr2_vr) hr2_bd.2.2.1 hr2_bd.2.2.2 hmww' (by omega) hi6 hav
+  · have hsav4_bd := tryC2Frame_bounded (L := L) (i := i) (j := j) (la := false) (sp := 4)
+      (by omega) hRT htAw hBT hσv hσw hσl (Or.inr hr2_vr) hr2_bd.2.2.1 hr2_bd.2.2.2
+      hmww' (by omega) hi6 hav
     have hsav4_cost := stepSlope_nonC1_cost hw hsav4_bd (by simp [sav3, tryC2Frame])
-      (by simp only [sav3, tryC2Frame]; omega) le_rfl
+      (by dsimp only [B2]; omega) le_rfl
     obtain ⟨res, hcomb_calls, hcomb_bd, hcomb_vr, hcomb_eq⟩ := combineRet_ok_calls hw hEval hlmem
       (by simpa only [sav3, tryC2Frame] using hBM)
       (by rw [Nat.mul_add]; simpa only [sav3, tryC2Frame] using hPot)
@@ -2922,13 +2921,13 @@ private lemma tryC2_inner_midOk_calls {B : Basis} {r : ℕ} {p : Program B r} {w
         dsimp only
         rw [firstOkFrom, ite_eq_left hjLt, ite_eq_left hres_ok, hitem_eq,
           ite_eq_left (hitem_eq ▸ hres_ok)]⟩
-  · have hr2f : r2.ok = false := Bool.eq_false_iff.mpr hr2ok
-    obtain ⟨res, hnxt_calls, hnxt_bd, hnxt_vr, hnxt_eq⟩ :=
+  · obtain ⟨res, hnxt_calls, hnxt_bd, hnxt_vr, hnxt_eq⟩ :=
       hOnFail (sav3, some r2) hsav3_bd hr2_bd (by
-        rw [hbody3]
-        simp only [combineRet, hr2f, Bool.not_false, ↓reduceIte,
-          tryC2Next, tryC1Start, tryC1Init, sav3, tryC2Frame])
-        (by simp [tryC2Item, hsm_eq, combineSplit, ← hr2_ok_iff, hr2f, EvalRet.fail, B2])
+        simp only [hbody3, combineRet, Bool.eq_false_iff.mpr hr2ok, Bool.not_false, ↓reduceIte,
+          tryC2Next, tryC1Start, tryC1Init, sav3, tryC2Frame]
+        rfl)
+        (by simp [tryC2Item, hsm_eq, combineSplit, ← hr2_ok_iff,
+          Bool.eq_false_iff.mpr hr2ok, EvalRet.fail, B2])
     exact ⟨res, hpvCalls_call hw (by omega) hbf' hc'1 hc'2 hr2_calls hnxt_calls le_rfl,
       hnxt_bd, hnxt_vr, hnxt_eq⟩
 
@@ -3159,7 +3158,9 @@ private lemma tryC2_inner_calls {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ
       (fun hsm f' c' hk hL hR hT hB hS hI hJ hAB hCode hQ hav' hauv' hauw' haul' hmww'
           hc'1 hc'2 hbf' =>
         hOnFail c' f'.auxVal f'.auxCPU f'.mw hav' hauv' hauw' haul' hmww' hc'1 hc'2
-          (hbf'.trans (tryC2Next_congr hk hL hR hT hB hS hI hJ hAB hCode hQ rfl rfl rfl))
+          (hbf'.trans (tryC2Next_congr
+            (g := tryC2Frame L R targetA budget σL i j f'.auxVal f'.auxCPU f'.mw)
+            hk hL hR hT hB hS hI hJ hAB hCode hQ rfl rfl rfl))
           (by
             have hsm' := hsm
             simp only [f, tryC2Frame] at hsm'
@@ -3269,7 +3270,10 @@ private lemma tryC1StartCode_tryC1Frame {L R tA B : ℕ} {σL : TMCPU}
     {la1 la2 : Bool} {s : ℕ × ℕ} {sc : ℕ} :
     tryC1StartCode (tryC1Frame L R tA B σL M_c1 j c1 q1 av aux mw1 sp1 la1) s σM mw sc =
       tryC1StartCode (tryC1Frame L R tA B σL M_c1 j c2 q2 av aux mw1 sp2 la2) s σM mw sc :=
-  tryC1StartCode_congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  tryC1StartCode_congr
+    (f₁ := tryC1Frame L R tA B σL M_c1 j c1 q1 av aux mw1 sp1 la1)
+    (f₂ := tryC1Frame L R tA B σL M_c1 j c2 q2 av aux mw1 sp2 la2)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 private lemma stepSlope_c1_cost {B : Basis} {r w T_root budget M_c1 : ℕ} {p : Program B r}
     (hw : 0 < w) {f : HPVFrame}
@@ -3319,8 +3323,9 @@ private lemma tryC1Frame_nl_setup {B : Basis} {r : ℕ} {p : Program B r} {w : �
       stepSlope p w T_root * ((budget - 2 - M_c1) + ancFree (oracleEnv r (2 ^ w) (sav :: l))) ≤
       nRootCap p w T_root := by
   intro sav
-  have hsav_bd := tryC1Frame_bounded (p := p) hLT hRT htAw hBT hσv hσw hσl hauv hauw haul hmww
-    hj hM4 hsp hq hav hcode
+  have hsav_bd : FrameBounded p w T_root (hpvBudgetMax T_root) (nRootCap p w T_root) sav :=
+    tryC1Frame_bounded (p := p) (sp := sp) (la := false) hLT hRT htAw hBT hσv hσw hσl hauv hauw
+      haul hmww hj hM4 hsp hq hav hcode
   have hsav_env : oracleEnv r (2 ^ w) (sav :: l) = oracleEnv r (2 ^ w) l :=
     oracleEnv_cons_nonLayer r (2 ^ w) (by simp [sav, tryC1Frame])
       (by simp [HPVFrame.toLayer?, sav, tryC1Frame]) l
@@ -3352,8 +3357,12 @@ private lemma tryC1Frame_c1_setup {B : Basis} {r : ℕ} {p : Program B r} {w : �
       stepSlope p w T_root * ((budget - 2 - M_c1) + ancFree (oracleEnv r (2 ^ w) (sav :: l))) ≤
       nRootCap p w T_root := by
   intro sav
-  have hsav_bd := tryC1Frame_bounded (p := p) hLT hRT htAw hBT hσv hσw hσl (Or.inr hmv) hmw hml
-    hmww hj hM4 hsp hq hav (by rw [ite_eq_left hsp3]; exact hcode.le)
+  have hcode' : code ≤ if 3 ≤ sp then (R * 2 ^ w) ^ M_c1 else 0 := by
+    rw [ite_eq_left hsp3]
+    exact hcode.le
+  have hsav_bd : FrameBounded p w T_root (hpvBudgetMax T_root) (nRootCap p w T_root) sav :=
+    tryC1Frame_bounded (p := p) (sp := sp) (la := true) hLT hRT htAw hBT hσv hσw hσl
+      (Or.inr hmv) hmw hml hmww hj hM4 hsp hq hav hcode'
   have hsav_env : oracleEnv r (2 ^ w) (sav :: l) =
       .c1 R (2 ^ w) M_c1 code mw :: oracleEnv r (2 ^ w) l :=
     oracleEnv_cons_layer r (2 ^ w) (by simp [sav, tryC1Frame])
@@ -4609,7 +4618,7 @@ private lemma tryC2_calls_aux {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ}
           htAw hBT hσv hσw hσl hBM hPot hc'1 hc'2 (hb'.trans (by
             simp [tryC2Next, tryC2Frame, evalFrame_eq,
               show ¬ (j0 + 1 < R - L) by omega, hIN, tryC1Start, tryC1Init]))
-        exact ⟨res, hrc, hrb, hvr, fun _ => hfailTail ▸ hreq⟩
+        exact ⟨res, hrc, hrb, hvr, fun _ => by simp [hfailTail, EvalRet.fail, hreq]⟩
     obtain ⟨res, hrc, hrb, hvr, hreq⟩ := tryC2_inner_calls hw hEval hOra hlmem hL2 hRT htAw hB6 hBT
       hσv hσw hσl hBM hPot hi6 hOuterNext (R - L) 0 av aux mw le_rfl (by omega) hav hauv hauw
       haul hmww (fun _ h => by omega) c0 hc01 hc02 (by simpa using hbody)
@@ -5267,7 +5276,7 @@ private lemma hpvLoop_inSpace {B : Basis} {α : Type} {enc : α ↪ List Bool}
   let N_of (a : α) : ℕ := Classical.choose (hterm a)
   let finalSt (a : α) : ℕ × HPVRet :=
     ((fun st : ℕ × HPVRet => (hpvStep evalTM (st, enc a)).getD st)^[N_of a] (1, evalTM (enc a, 1)))
-  obtain ⟨_, c_ev, _, hev_len⟩ := hevalTM_space
+  have ⟨_, c_ev, _, hev_len⟩ := hevalTM_space
   obtain ⟨K_mul, hK_mul⟩ := hpvBudgetMax_mul_unit_le k (2 * c + 1) 1
   have hloop := hpvLoop_finalSt_inSpace hk ht hevalTM_space hev_len
     (fun n' T' hT' => hK_mul t n' T' (ht n') hT') N_of (fun a => Classical.choose_spec (hterm a))
