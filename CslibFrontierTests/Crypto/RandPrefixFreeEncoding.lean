@@ -273,9 +273,7 @@ private def tagEncode : ℕ → List Bool → List Bool :=
 private theorem computableInPolyTime_tagEncode :
     ComputableInPolyTime (fun p : ℕ × List Bool => tagEncode p.1 p.2)
       (encProd encUnary encBits) encBits := by
-  have hp := ComputableInPolyTime.snd encUnary encBits
-  exact ((ComputableInPolyTime.const [true]).bitsAppend hp).bitsAppend
-    (ComputableInPolyTime.const [false])
+  polytime [tagEncode]
 
 private theorem tagEncode_inj (n : ℕ) :
     Set.InjOn (tagEncode n) {q | decide (q.length ≤ n) = true} := by
@@ -285,9 +283,7 @@ private theorem tagEncode_inj (n : ℕ) :
 private theorem computableInPolyTime_boundedLen :
     ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.2.length ≤ p.1))
       (encProd encUnary encBits) encBool := by
-  have hfst := ComputableInPolyTime.fst encUnary encBits
-  have hsnd := ComputableInPolyTime.snd encUnary encBits
-  exact hsnd.length_bits_comp.unary_le' hfst
+  polytime
 
 /-- Genuine non-vacuous `Game.WithinQueries` injective precomposition transfer with `0 < 1`
 advantage at every `(n, q)` for `q ≤ 1`, instantiated with `F k _ := k`, `outLen := id`, and
@@ -590,8 +586,9 @@ example :
     (encode := randBlockEncode) (outLen := id) (F := fun k _ => k)
     (ε := fun _ => 1 / 4) (δ := fun _ q => if q ≤ 1 then 0 else 1)
     hflat
-    (fun n _ _ msg hmsg => targetValid_flatMap_ofFn (hflat n) (randBlockEncode_eq_flatMap n)
-      _ msg hmsg)
+    (fun n key _ msg hmsg =>
+      targetValid_flatMap_ofFn (randBlockEncode_eq_flatMap n) key msg hmsg
+        ((hflat n).ne_nil key ⟨msg, hmsg⟩))
     (fun _ _ _ => le_rfl) (fun _ _ _ h => h)
     (fun _ _ _ h => isQueryBounded_guardedReduction _ _ _ _ _ h)
     (fun _ _ _ h => isQueryBounded_guardedConflictDistinguisher _ _ _ _ _ h)

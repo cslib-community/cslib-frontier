@@ -151,7 +151,8 @@ theorem randomizedBlockPrecomposition_indistinguishableWithin_of_reduction_withi
       WithinSrc (fun n r => 2 * δ n (mapRes n r) + ((qBound n r).choose 2 : ℝ≥0) * ε n) :=
   let hflat (n : ℕ) := isRandPrefixFreeEncoding_flatMap_ofFn (hwidth n) (hrpf n) (hencode n)
   randomizedPrecomposition_indistinguishableWithin_of_reduction_within hflat
-    (fun n _ _ msg hmsg => targetValid_flatMap_ofFn (hflat n) (hencode n) _ msg hmsg)
+    (fun n key _ msg hmsg =>
+      targetValid_flatMap_ofFn (hencode n) key msg hmsg ((hflat n).ne_nil key ⟨msg, hmsg⟩))
     hlen hQuery hmapB hmapC hPfx
 
 /-! ### Concrete collision and prefix-extension breaks -/
@@ -220,7 +221,7 @@ theorem not_randomizedPrecomposition_indistinguishableWithin_of_extension
   exact Game.IndistinguishableWithin.not_of_lt n r _ hw (lt_of_lt_of_le hlt
     (twoQueryRelation_advantage_ge_of_eval_ge (valid := valid) (outLen := outLen)
       (realGame := randomizedPrecompositionRealGame seed valid encode F)
-      (x₀ := x₀) (x₁ := x₁) (ext := ext) (p := 1) hv₀ hv₁ hne hreal))
+      (x₀ := x₀) (x₁ := x₁) (ext := ext) (p := 1) hv₁ hne hreal))
 
 /-- **Probabilistic seed-collision break**: when `encode n key (x₀ n) = encode n key (x₁ n)` occurs
 under `seed n` with probability at least `p` (for instance `p = 2 ^ (-r)` for `r`-bit seeds, or
@@ -262,6 +263,6 @@ theorem not_randomizedPrecomposition_indistinguishableWithin_of_seedCollisionPro
   exact Game.IndistinguishableWithin.not_of_lt n r _ hw (lt_of_lt_of_le hlt
     (twoQueryRelation_advantage_ge_of_eval_ge (valid := valid) (outLen := outLen)
       (realGame := randomizedPrecompositionRealGame seed valid encode F)
-      (x₀ := x₀) (x₁ := x₁) (ext := fun _ y => y) (p := p) hv₀ hv₁ hne hreal_ge))
+      (x₀ := x₀) (x₁ := x₁) (ext := fun _ y => y) (p := p) hv₁ hne hreal_ge))
 
 end Cslib.Crypto.PRF

@@ -183,7 +183,7 @@ theorem toBitwise_indistinguishableWithin_queries
 /-- Explicit two-query distinguisher: queries `x₀ n` and `x₁ n`, truncating both replies to
 `outLen n` bits, and outputs `y₁ == ext n y₀`. Taking `ext := fun _ y => y` gives an equality
 collision distinguisher. -/
-@[expose] noncomputable def twoQueryRelationDistinguisher (outLen : ℕ → ℕ)
+@[expose] def twoQueryRelationDistinguisher (outLen : ℕ → ℕ)
     (x₀ x₁ : ℕ → List Bool) (ext : ℕ → List Bool → List Bool) : OracleDistinguisher :=
   fun n _ => do
     let y₀ ← List.take (outLen n) <$> ProbOracleComp.query ((), x₀ n)
@@ -241,26 +241,44 @@ private theorem eval_ideal_twoQueryRelation_apply_true
     List.take_of_length_le (BitString.length_of_mem_support_uniformList hy₁).le]
 
 /-- In the ideal PRF game, `twoQueryRelationDistinguisher` accepts with probability at most
-`2 ^ (-(outLen n))` on any two distinct valid queries. -/
+`2 ^ (-(outLen n))` on any two distinct queries where `x₁ n` is valid. -/
 theorem eval_ideal_twoQueryRelation_true_le
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} {x₀ x₁ : ℕ → List Bool}
     {ext : ℕ → List Bool → List Bool} {n : ℕ}
-    (hv₀ : valid n (x₀ n) = true) (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n) :
+    (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n) :
     ProbComp.eval
         (prfIdealGameOn valid outLen (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n) true ≤
       ((2 : ℝ≥0∞) ^ outLen n)⁻¹ := by
-  rw [eval_ideal_twoQueryRelation_apply_true hv₀ hv₁ hne, PMF.bind_apply]
-  calc ∑' y₀ : List Bool, BitString.uniformList (outLen n) y₀ *
-        ((BitString.uniformList (outLen n)).map fun y₁ => y₁ == ext n y₀) true
-      = ∑' y₀ : List Bool, BitString.uniformList (outLen n) y₀ *
-          BitString.uniformList (outLen n) (ext n y₀) := by
-        refine tsum_congr fun y₀ => congrArg _ ?_
-        rw [PMF.map_apply, tsum_eq_single (ext n y₀) fun y hy => by simp [hy]]
-        simp
-    _ ≤ ∑' y₀ : List Bool, BitString.uniformList (outLen n) y₀ * ((2 : ℝ≥0∞) ^ outLen n)⁻¹ :=
-        tsum_le_tsum fun y₀ => mul_le_mul_right (by
-          simpa only [one_div] using BitString.uniformList_apply_le (outLen n) (ext n y₀)) _
-    _ = ((2 : ℝ≥0∞) ^ outLen n)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  by_cases hv₀ : valid n (x₀ n) = true
+  · rw [eval_ideal_twoQueryRelation_apply_true hv₀ hv₁ hne, PMF.bind_apply]
+    calc ∑' y₀ : List Bool, BitString.uniformList (outLen n) y₀ *
+          ((BitString.uniformList (outLen n)).map fun y₁ => y₁ == ext n y₀) true
+        = ∑' y₀ : List Bool, BitString.uniformList (outLen n) y₀ *
+            BitString.uniformList (outLen n) (ext n y₀) := by
+          refine tsum_congr fun y₀ => congrArg _ ?_
+          rw [PMF.map_apply, tsum_eq_single (ext n y₀) fun y hy => by simp [hy]]
+          simp
+      _ ≤ ∑' y₀ : List Bool, BitString.uniformList (outLen n) y₀ * ((2 : ℝ≥0∞) ^ outLen n)⁻¹ :=
+          tsum_le_tsum fun y₀ => mul_le_mul_right (by
+            simpa only [one_div] using BitString.uniformList_apply_le (outLen n) (ext n y₀)) _
+      _ = ((2 : ℝ≥0∞) ^ outLen n)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  · have hv₀f : valid n (x₀ n) = false := Bool.eq_false_iff.mpr hv₀
+    have hid :
+        ProbComp.eval
+            (prfIdealGameOn valid outLen (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n) true =
+          ((BitString.uniformList (outLen n)).map fun y₁ => y₁ == ext n []) true := by
+      simp only [prfIdealGameOn, twoQueryRelationDistinguisher, ProbComp.eval_map,
+        ProbOracleComp.eval_run_interpret_eq_runWith]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, cachedRandomFunctionOracle,
+        cachedSamplerOracle, hv₀f, hv₁, Bool.false_eq_true, ↓reduceIte, memoize, List.lookup_nil,
+        ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, pmf_norm,
+        Function.comp_def, Prod.map_apply, id_eq, List.take_nil]
+      refine congrArg (· true) (PMF.map_congr_on_support _ _ _ fun y₁ hy₁ => ?_)
+      rw [List.take_of_length_le (BitString.length_of_mem_support_uniformList hy₁).le]
+    rw [hid, PMF.map_apply, tsum_eq_single (ext n []) fun y hy => by simp [hy]]
+    simpa only [beq_self_eq_true, ↓reduceIte, one_div] using
+      BitString.uniformList_apply_le (outLen n) (ext n [])
 
 /-- In the ideal PRF game, `twoQueryRelationDistinguisher` with equality relation
 `ext := fun _ y => y` accepts with probability exactly `2 ^ (-(outLen n))` on any two distinct
@@ -302,13 +320,14 @@ private theorem eval_real_twoQueryRelation_true_eq
     _ = 1 := PMF.tsum_coe _
 
 /-- Any real PRF-like game `realGame` accepting `twoQueryRelationDistinguisher outLen x₀ x₁ ext`
-with probability at least `p` on distinct valid queries `(x₀ n, x₁ n)` achieves distinguishing
-advantage at least `p - ((2 : ℝ≥0) ^ outLen n)⁻¹` against `prfIdealGameOn valid outLen`. -/
+with probability at least `p` on distinct queries `(x₀ n, x₁ n)` where `x₁ n` is valid achieves
+distinguishing advantage at least `p - ((2 : ℝ≥0) ^ outLen n)⁻¹` against
+`prfIdealGameOn valid outLen`. -/
 theorem twoQueryRelation_advantage_ge_of_eval_ge
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
     {realGame : OracleDistinguisher → ℕ → ProbComp Bool}
     {x₀ x₁ : ℕ → List Bool} {ext : ℕ → List Bool → List Bool} {p : ℝ≥0} {n : ℕ}
-    (hv₀ : valid n (x₀ n) = true) (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n)
+    (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n)
     (hreal : (p : ℝ≥0∞) ≤
       ProbComp.eval (realGame (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n) true) :
     p - ((2 : ℝ≥0) ^ outLen n)⁻¹ ≤
@@ -325,7 +344,7 @@ theorem twoQueryRelation_advantage_ge_of_eval_ge
       (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n)) ≤ ((2 : ℝ≥0) ^ outLen n)⁻¹ := by
     rw [Game.succProbability, ← ENNReal.coe_le_coe,
       ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-    simpa using eval_ideal_twoQueryRelation_true_le hv₀ hv₁ hne
+    simpa using eval_ideal_twoQueryRelation_true_le hv₁ hne
   rw [← NNReal.coe_le_coe, Game.coe_advantage, NNReal.coe_sub_def]
   have hr : (p : ℝ) ≤ Game.succProbability
       (ProbComp.eval (realGame (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n)) := hreal_nn
@@ -348,7 +367,7 @@ theorem twoQueryRelation_advantage_ge
         (ProbComp.eval (prfRealGameOn valid G (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n))
         (ProbComp.eval (prfIdealGameOn valid outLen
           (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n)) :=
-  twoQueryRelation_advantage_ge_of_eval_ge hv₀ hv₁ hne (by
+  twoQueryRelation_advantage_ge_of_eval_ge hv₁ hne (by
     rw [eval_real_twoQueryRelation_true_eq hv₀ hv₁ fun k hk => by
       rw [List.take_of_length_le (hlen k hk).1, List.take_of_length_le (hlen k hk).2,
         hrel k hk]]
